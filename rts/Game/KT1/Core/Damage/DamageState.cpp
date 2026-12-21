@@ -278,7 +278,7 @@ int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const Damage
 }
 
 bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
-	int32_t attacker, int32_t step) {
+	int32_t attacker, int32_t step, Projectiles::HitEnd end) {
 	const WeaponRules* w = defs.Weapon(weaponDef);
 	if (w == nullptr || (w->pattern != Pattern::Incendiary && w->pattern != Pattern::TwoStage)) return false;
 	auto schedule = [&](int32_t at, float amount) {
@@ -286,6 +286,7 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 		p.atStep = at; p.weaponDef = weaponDef; p.attacker = attacker;
 		p.pos[0] = pos[0]; p.pos[1] = pos[1]; p.pos[2] = pos[2];
 		p.radius = w->radius; p.amount = amount;
+		p.end = end;
 		state.stages.push_back(p);
 	};
 	if (w->pattern == Pattern::Incendiary && w->dotPulses >= MIN_PULSES && w->dotTime > 0) {            // R3
@@ -612,7 +613,7 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 			t.radius = p.radius;
 			world.Show(t);
 		}
-		if (w != nullptr && w->pattern == Pattern::TwoStage && w->hasHitEffect) world.HitEffect(p.weaponDef, p.pos);   // the second stage shows
+		if (w != nullptr && w->pattern == Pattern::TwoStage && w->hasHitEffect) world.HitEffect(p.weaponDef, p.pos, p.end);   // the second stage shows
 	}
 	state.stages = std::move(keep);
 }

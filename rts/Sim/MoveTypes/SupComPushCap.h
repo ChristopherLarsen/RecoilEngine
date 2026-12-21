@@ -1,8 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 /* SupCom pathing fix (game docs/engine/PATHING-ROOT-CAUSE.md cause 3 and 4): a SupComGroundMoveType unit is moved by its own step
- * and, in the same frame, by the engine collision push. The push is capped so that the step and the push together stay within a
- * fraction of the unit top speed (no visible jump), with a floor so an overlap still resolves. Included only by SupComGroundMoveType.cpp. */
+ * and, in the same frame, by the engine collision push. The push is limited so that the step and the push together stay within
+ * the original's limit, a multiple of the unit top speed (no visible jump). Included only by SupComGroundMoveType.cpp. */
 #ifndef SUPCOM_PUSH_CAP_H
 #define SUPCOM_PUSH_CAP_H
 
@@ -12,35 +12,25 @@
 #include <cmath>
 
 namespace SupComPushCap {
-	// the cap itself, free of options: the part of the push that cancels the unit's own step is kept whole (capped, a mover at full
-	// speed crept through an idle or enemy unit: pin-next10 PTH-002-B/D/E, PTH-004-F, MOV-018-F); only the rest (sideways, or beyond
-	// the step) is limited to `limit`
+	// PARITY: a pushed unit's own movement and the push together are at most twice its top speed (community patched original: 0.2 of
+	// the speed per second in a tick of 0.1 s)
+	constexpr float TOTAL_FRACTION = 2.0f;
+
+	// the limit itself, free of options: step plus push is cut to `limit` in length, its direction kept. A push that cancels the
+	// unit's own step makes the sum smaller, so it is never cut (cut, a mover at full speed crept through an idle or enemy unit:
+	// pin-next10 PTH-002-B/D/E, PTH-004-F, MOV-018-F). A step longer than the limit is the unit's own: only the push is refused.
 	inline void CapPush(float3& push, const float3& step, float limit)
 	{
-		const float stepLen = std::sqrt(step.x * step.x + step.z * step.z);
-		const float len = std::sqrt(push.x * push.x + push.z * push.z);
-		if (len <= limit || len <= 0.0f)
+		if (push.x == 0.0f && push.z == 0.0f)
 			return;
-
-		float3 keep;
-		if (stepLen > 0.0f) {
-			const float sx = step.x / stepLen, sz = step.z / stepLen;
-			const float along = push.x * sx + push.z * sz;
-			if (along < 0.0f) {
-				const float cancel = std::min(-along, stepLen);
-				keep.x = -sx * cancel;
-				keep.z = -sz * cancel;
-			}
-		}
-		float3 rest(push.x - keep.x, 0.0f, push.z - keep.z);
-		const float restLen = std::sqrt(rest.x * rest.x + rest.z * rest.z);
-		if (restLen > limit && restLen > 0.0f) {
-			const float k = limit / restLen;
-			rest.x *= k;
-			rest.z *= k;
-		}
-		push.x = keep.x + rest.x;
-		push.z = keep.z + rest.z;
+		const float stepLen = std::sqrt(step.x * step.x + step.z * step.z);
+		const float most = std::max(limit, stepLen);
+		const float x = step.x + push.x, z = step.z + push.z;
+		const float len = std::sqrt(x * x + z * z);
+		if (len <= most)
+			return;
+		push.x = x * (most / len) - step.x;
+		push.z = z * (most / len) - step.z;
 	}
 	// push: this frame collision push (applied after the step); step: this frame own step; maxSpeed: top speed, elmos per frame
 	void Clamp(float3& push, const float3& step, float maxSpeed);

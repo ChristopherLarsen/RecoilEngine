@@ -7,6 +7,7 @@
 #include <array>
 #include <tuple>
 
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 #include "Sim/Objects/WorldObject.h"
 #include "System/Threading/ThreadPool.h"
 #include "Rendering/GL/RenderBuffersFwd.h"
@@ -26,6 +27,7 @@ public:
 
 	~CExpGenSpawnable() override;
 	virtual void Init(const CUnit* owner, const float3& offset);
+	virtual void SetHitEnd(KT1::Core::Projectiles::HitEnd) {}   // KT1 hook: the hit its effect shows; before Init
 
 	static bool GetSpawnableMemberInfo(const std::string& spawnableName, SExpGenSpawnableMemberInfo& memberInfo);
 	static int GetSpawnableID(const std::string& spawnableName);

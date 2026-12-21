@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/FxEvents/FxBudget.h"
 #include "Game/KT1/Core/FxEvents/FxStrategic.h"
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 
 class float3;
 
@@ -35,8 +36,11 @@ int32_t EffectId(std::string_view name);
 // the library name sp_<faction>_<class>_<scale>_<part> written into `out` (cut to size); false: it did not fit
 bool Name(std::string_view faction, std::string_view fxClass, std::string_view scale, std::string_view part,
 	char* out, size_t size);
-bool Spawn(int32_t effect, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length = 0.0f);
-bool Spawn(std::string_view name, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length = 0.0f);
+// end: the hit a hit effect shows, for its layers of one ending
+bool Spawn(int32_t effect, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length = 0.0f,
+	Core::Projectiles::HitEnd end = Core::Projectiles::HitEnd());
+bool Spawn(std::string_view name, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length = 0.0f,
+	Core::Projectiles::HitEnd end = Core::Projectiles::HitEnd());
 // movement dust, spray, wake ...: priority "state"; the option decides which kinds draw
 bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos);
 // a charge or torpedo met by a counter-shot at pos, fired from `from` (nullptr: unknown)

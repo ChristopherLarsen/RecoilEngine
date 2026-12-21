@@ -1228,6 +1228,7 @@ bool CCustomExplosionGenerator::Explosion(
 			CExpGenSpawnable* projectile = CExpGenSpawnable::CreateSpawnable(psi.spawnableID);
 			ExecuteExplosionCode(&psi.code[0], damage, (char*) projectile, c, dir);
 			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, pos);
+			projectile->SetHitEnd(ChildEnd({struck, cause}));
 			projectile->Init(owner, pos);
 		}
 	}

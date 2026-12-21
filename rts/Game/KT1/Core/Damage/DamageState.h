@@ -169,7 +169,7 @@ public:
 	// CMB-006 v5 R6, CMB-022 v4 R3, R4: a pulse or a later stage is an area hit of its own for the bubbles (CMB-010 R4, R8):
 	// called before its damage, which the shields then shelter by it
 	virtual void FollowUpShield(int32_t, const float (&)[3], float, float, int32_t) {}
-	virtual void HitEffect(int32_t weaponDef, const float (&pos)[3]) = 0;   // the second stage's look (GG.Fx.Spawn)
+	virtual void HitEffect(int32_t weaponDef, const float (&pos)[3], Projectiles::HitEnd end) = 0;   // the second stage's look (GG.Fx.Spawn)
 	// split torpedoes
 	virtual bool ProjectilePosition(int32_t projectile, float (&pos)[3]) = 0;     // false: gone
 	virtual void ProjectileVelocity(int32_t projectile, float (&velocity)[3]) = 0;
@@ -242,7 +242,7 @@ int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const Damage
 	int32_t attacker, World& world);
 // Explosion, cmb_impact_patterns (and GG.CmbPatterns.Impact): schedules a pattern's pulses; false: no pattern
 bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
-	int32_t attacker, int32_t step);
+	int32_t attacker, int32_t step, Projectiles::HitEnd end = Projectiles::HitEnd());
 // Explosion, a cluster bomb's first impact: the visual children once (its parent entry is the guard); no SetAim/Delete
 void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
 	int32_t attacker, int32_t projectile, World& world);

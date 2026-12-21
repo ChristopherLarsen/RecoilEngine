@@ -80,3 +80,14 @@ KT1_CASE("END-KIND-CAUSE", "an explosion's cause: shot down before what was stru
 	KT1_CHECK(ExplosionCause(EndCause::ShotDown, true) == EndCause::ShotDown);   // struck: its own weapon
 	KT1_CHECK(ExplosionCause(EndCause::ShotDown, false) == EndCause::ShotDown);
 }
+
+KT1_CASE("END-KIND-CHILD", "a delayed child effect is told its parent's hit; a shot-down layer's child is told none, so its ordinary layers show") {
+	const HitEnd unit = ChildEnd({Struck::AirUnit, EndCause::Struck});
+	KT1_CHECK(unit.struck == Struck::AirUnit && unit.cause == EndCause::Struck);
+	const HitEnd open = ChildEnd({Struck::Nothing, EndCause::InPlace});
+	KT1_CHECK(open.struck == Struck::Nothing && open.cause == EndCause::InPlace);
+	for (const EndCause cause : {EndCause::ShotDown, EndCause::Removed}) {
+		const HitEnd down = ChildEnd({Struck::Shot, cause});
+		KT1_CHECK(down.struck == Struck::Nothing && down.cause == EndCause::Unknown);
+	}
+}

@@ -22,9 +22,9 @@ using Core::Fx::FxEnv;
 float PerStep(float perSecond) { return perSecond / static_cast<float>(Core::Rate::StepsPerSecond()); }
 
 bool SpawnRef(System& s, const Core::Fx::EffectRef& ref, const float3& pos, const float3& dir, Core::Fx::Priority priority,
-	float length) {
+	float length, Core::Projectiles::HitEnd end) {
 	return s.Run([&](const FxEnv& env) {
-		return Core::Fx::Spawn(env, ref, ToVec(pos), ToVec(dir), priority, length);
+		return Core::Fx::Spawn(env, ref, ToVec(pos), ToVec(dir), priority, length, end);
 	});
 }
 
@@ -57,14 +57,14 @@ bool Name(std::string_view faction, std::string_view fxClass, std::string_view s
 	return n >= 0 && static_cast<size_t>(n) < size;
 }
 
-bool Spawn(int32_t effect, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length) {
+bool Spawn(int32_t effect, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length, Core::Projectiles::HitEnd end) {
 	System* s = Live();
-	return s != nullptr && SpawnRef(*s, s->RefOf(effect), pos, dir, priority, length);
+	return s != nullptr && SpawnRef(*s, s->RefOf(effect), pos, dir, priority, length, end);
 }
 
-bool Spawn(std::string_view name, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length) {
+bool Spawn(std::string_view name, const float3& pos, const float3& dir, Core::Fx::Priority priority, float length, Core::Projectiles::HitEnd end) {
 	System* s = Live();
-	return s != nullptr && SpawnRef(*s, s->Ref(name), pos, dir, priority, length);
+	return s != nullptr && SpawnRef(*s, s->Ref(name), pos, dir, priority, length, end);
 }
 
 bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos) {

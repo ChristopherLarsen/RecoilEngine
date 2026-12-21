@@ -6,7 +6,6 @@
 #include "System/SupComSimSwitch.h"
 #include "System/StringUtil.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -24,10 +23,8 @@ namespace {
 		return (end != it->second.c_str() && std::isfinite(v) && v >= 0.0f)? v: def;
 	}
 
-	// PLACEHOLDER (pending the Reference pathing release): step plus push per frame, as a fraction of top speed
-	float TotalFrac() { static const float v = Opt("supcompushcap_total", 1.0f); return v; }
-	// PLACEHOLDER (pending the Reference pathing release): the push always allowed, as a fraction of top speed
-	float FloorFrac() { static const float v = Opt("supcompushcap_floor", 0.25f); return v; }
+	// step plus push per frame, as a fraction of top speed
+	float TotalFrac() { static const float v = Opt("supcompushcap_total", SupComPushCap::TOTAL_FRACTION); return v; }
 }
 
 bool SupComPushCap::On()
@@ -41,9 +38,7 @@ void SupComPushCap::Clamp(float3& push, const float3& step, float maxSpeed)
 	if (!On() || maxSpeed <= 0.0f)
 		return;
 
-	const float stepLen = std::sqrt(step.x * step.x + step.z * step.z);
-	const float limit = std::max(TotalFrac() * maxSpeed - stepLen, FloorFrac() * maxSpeed);
-	CapPush(push, step, limit);
+	CapPush(push, step, TotalFrac() * maxSpeed);
 }
 
 float SupComPushCap::PushClearFrac() { static const float v = Opt("supcompushclear", 0.1f); return v; }

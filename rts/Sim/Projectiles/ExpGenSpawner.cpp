@@ -15,6 +15,8 @@ CR_REG_METADATA(CExpGenSpawner,
 		CR_MEMBER(damage),
 		CR_IGNORED(explosionGenerator),
 	CR_MEMBER_ENDFLAG(CM_Config),
+	CR_MEMBER(struck),
+	CR_MEMBER(cause),
 	CR_SERIALIZER(Serialize)
 ))
 
@@ -45,9 +47,18 @@ void CExpGenSpawner::Serialize(creg::ISerializer* s) {
 	explosionGenerator = explGenHandler.GetGenerator(generatorID);
 }
 
+void CExpGenSpawner::SetHitEnd(KT1::Core::Projectiles::HitEnd end)
+{
+	struck = static_cast<unsigned char>(end.struck);
+	cause = static_cast<unsigned char>(end.cause);
+}
+
 void CExpGenSpawner::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	ExplosionHitObject hitObject;
+	hitObject = static_cast<KT1::Core::Projectiles::Struck>(struck);
+	hitObject = static_cast<KT1::Core::Projectiles::EndCause>(cause);
 	if ((deleteMe |= ((delay--) <= 0)))
 		explosionGenerator->Explosion(
 			pos,
@@ -56,7 +67,7 @@ void CExpGenSpawner::Update()
 			0.0f,
 			0.0f,
 			owner(),
-			ExplosionHitObject(),
+			hitObject,
 			true
 		);
 }

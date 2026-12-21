@@ -15,7 +15,7 @@ constexpr size_t ID_BYTES = 4;        // DESIGN: an I32
 constexpr size_t HURT_BYTES = 27;     // DESIGN: a hurt slot as written below (id, HitResult, KillRecord)
 constexpr size_t SHOT_BYTES = 11;     // DESIGN: ShotMemory with no units hit
 constexpr size_t DOT_BYTES = 33;      // DESIGN: DotPulse as written below
-constexpr size_t STAGE_BYTES = 32;    // DESIGN: PatternPulse as written below
+constexpr size_t STAGE_BYTES = 34;    // DESIGN: PatternPulse as written below
 constexpr size_t PARENT_BYTES = 20;   // DESIGN: SplitParent as written below (incl. stage, seenStep)
 constexpr size_t CHILD_BYTES = 16;    // DESIGN: SplitChild (with its share)
 constexpr size_t MARK_BYTES = 72;     // DESIGN: a marked slot as written below
@@ -52,6 +52,15 @@ bool GetKind(Reader& r, BlastKind& k) {
 	const uint8_t v = r.U8();
 	if (v > static_cast<uint8_t>(BlastKind::Landed)) return false;
 	k = static_cast<BlastKind>(v);
+	return true;
+}
+
+void PutEnd(Writer& w, Projectiles::HitEnd e) { w.U8(static_cast<uint8_t>(e.struck)); w.U8(static_cast<uint8_t>(e.cause)); }
+bool GetEnd(Reader& r, Projectiles::HitEnd& e) {
+	const uint8_t struck = r.U8(), cause = r.U8();
+	if (struck > static_cast<uint8_t>(Projectiles::Struck::Shot) || cause > static_cast<uint8_t>(Projectiles::EndCause::Removed)) return false;
+	e.struck = static_cast<Projectiles::Struck>(struck);
+	e.cause = static_cast<Projectiles::EndCause>(cause);
 	return true;
 }
 
@@ -92,11 +101,13 @@ bool Get(Reader& r, DotPulse& p, const SaveLimits& l) {
 
 void Put(Writer& w, const PatternPulse& p) {
 	w.I32(p.atStep); w.I32(p.weaponDef); w.I32(p.attacker); PutPos(w, p.pos); w.F32(p.radius); w.F32(p.amount);
+	PutEnd(w, p.end);
 }
 bool Get(Reader& r, PatternPulse& p, const SaveLimits& l) {
 	p.atStep = r.I32(); p.weaponDef = r.I32(); p.attacker = r.I32();
 	GetPos(r, p.pos);
 	p.radius = r.F32(); p.amount = r.F32();
+	if (!GetEnd(r, p.end)) return false;
 	return r.Ok() && InWeapons(p.weaponDef, l) && UnitOrNone(p.attacker, l);
 }
 

@@ -117,6 +117,7 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	if (u.moveDef->speedModClass == MoveDef::Ship) return false;   // FAC-002 R8 is the land factories: ships keep their dock exit (FAC-002 C, D)
 	// an AI builder is not driven: FAC-002 R8 was measured on players' script-made factories only, and the drive held the AI's tasking of a
 	// new unit until it ended (AI-009 A/B/D: expansion late on 8c6eb2f117, L16052 against L16056); the AI's own orders take it from creation
+	// DESIGN: the original drives them too; to do the same, first show AI-009 no later with it (a drive ends at the unit's first order)
 	// only the AI's builders: its army units are driven like a player's, or they hold the exit and the factory's mix shifts to air (AI-020-C, L16302)
 	if (Core::Rally::SkipsDrive(skirmishAIHandler.HasSkirmishAIsInTeam(u.team), d.builder)) return false;
 	const float maxSpeed = u.moveType->GetMaxSpeed();

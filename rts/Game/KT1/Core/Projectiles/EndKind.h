@@ -14,7 +14,7 @@ enum class Struck : unsigned char { Nothing, GroundUnit, AirUnit, Feature, Shiel
 // why a shot is gone. PARITY: the original goes by the cause: only a contact is a land or water impact, an end of life is an air
 // impact at any height (an underwater one below the water), and a shot shot down draws a set of its own in place of an impact.
 enum class EndCause : unsigned char {
-	Unknown,     // not told: the effect is no shot's (a beam, a delayed effect), or the shot was deleted without an explosion
+	Unknown,     // not told: the effect is no shot's (a beam), or the shot was deleted without an explosion
 	InPlace,     // its life or path ran out, or a rule burst it, with nothing struck
 	Surface,     // met the ground or the water
 	Struck,      // a unit, feature, shield or shot
@@ -29,6 +29,10 @@ struct HitEnd {
 };
 
 constexpr bool IsShotDown(EndCause cause) { return cause == EndCause::ShotDown || cause == EndCause::Removed; }
+
+// what an effect started by a layer of another one is told. A shot-down layer already chose its child, whose own layers are
+// ordinary ones: told the same, a child would show nothing.
+constexpr HitEnd ChildEnd(HitEnd parent) { return IsShotDown(parent.cause) ? HitEnd() : parent; }
 
 // told: what the caller knows (Unknown: nothing)
 constexpr EndCause ExplosionCause(EndCause told, bool struckSomething) {

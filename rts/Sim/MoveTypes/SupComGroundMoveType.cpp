@@ -3987,7 +3987,7 @@ bool CSupComGroundMoveType::Update()
 		LOG("[SupComYield] f=%d unit %d on impassable squares: moved between updates (%.2f, %.2f) to (%.1f, %.1f)", gs->frameNum, owner->id, updStart.x - dbgEndPos.x, updStart.z - dbgEndPos.z, updStart.x, updStart.z);
 
 	// pathing fix (game PATHING-ROOT-CAUSE causes 3, 4): this frame's collision push (resultantForces, computed after the step was
-	// applied) is capped so the step and the push together stay within a fraction of top speed (SupComPushCap; values PLACEHOLDER)
+	// applied) is limited so the step and the push together stay within the original's multiple of top speed (SupComPushCap)
 	const float3 originalPush = resultantForces;
 	SupComPushCap::Clamp(resultantForces, owner->speed, maxSpeed);
 	ClipPlayableStep(owner, resultantForces);

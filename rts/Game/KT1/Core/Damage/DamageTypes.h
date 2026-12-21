@@ -10,6 +10,8 @@
 
 #include <cstdint>
 
+#include "Game/KT1/Core/Projectiles/EndKind.h"
+
 namespace KT1::Core::Damage {
 
 constexpr int32_t NONE = -1;
@@ -76,6 +78,7 @@ struct PatternPulse {
 	float pos[3] = {};
 	float radius = 0;
 	float amount = 0;
+	Projectiles::HitEnd end;       // of the impact that scheduled it, for the later stage's look
 };
 
 // the killing hit on a unit (GG.Cmb.lastKill; REQ CMB-008 R3: the wreck rules read the overkill)

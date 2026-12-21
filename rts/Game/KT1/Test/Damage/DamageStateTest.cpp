@@ -13,6 +13,7 @@
 #include <vector>
 
 using namespace KT1::Core::Damage;
+namespace Projectiles = KT1::Core::Projectiles;
 
 namespace {
 
@@ -31,6 +32,7 @@ struct FakeWorld : World {
 	struct Follow { int32_t wd; float pos[3]; float radius, amount; int32_t attacker; };
 	std::vector<Follow> follows;
 	int hitFx = 0;
+	Projectiles::HitEnd hitEnd;                 // the last hit effect's
 	std::map<int32_t, std::array<float, 3>> proPos;
 	int32_t nextId = 100;
 	std::vector<int32_t> spawned, deleted, burst, aimed;
@@ -75,7 +77,7 @@ struct FakeWorld : World {
 	void FollowUpShield(int32_t wd, const float (&p)[3], float r, float amount, int32_t attacker) override {
 		follows.push_back({wd, {p[0], p[1], p[2]}, r, amount, attacker});
 	}
-	void HitEffect(int32_t, const float (&)[3]) override { hitFx += 1; }
+	void HitEffect(int32_t, const float (&)[3], Projectiles::HitEnd e) override { hitFx += 1; hitEnd = e; }
 	bool ProjectilePosition(int32_t p, float (&out)[3]) override {
 		auto it = proPos.find(p);
 		if (it == proPos.end()) return false;
@@ -407,6 +409,20 @@ KT1_CASE("DMG-CMB-022-R4", "two stage: the engine hit is the first fraction; the
 	KT1_CHECK_EQ(w.hitFx, 1);
 	s.inStage = true;
 	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 75, TWO, -1, NONE), 0, w).damage, 75.0f);   // the second stage is whole
+}
+
+KT1_CASE("DMG-STAGE-HIT-END", "a second stage's look is told what the first impact struck and why the bomb ended, each bomb its own") {
+	using Projectiles::EndCause;
+	using Projectiles::Struck;
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(30);
+	const float at[3] = {0, 0, 0};
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at, NONE, 10, {Struck::GroundUnit, EndCause::Struck}));
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at, NONE, 11, {Struck::Nothing, EndCause::Surface}));
+	RunPatternPulses(s, d, 55, w);
+	KT1_CHECK(w.hitFx == 1 && w.hitEnd.struck == Struck::GroundUnit && w.hitEnd.cause == EndCause::Struck);
+	RunPatternPulses(s, d, 56, w);
+	KT1_CHECK(w.hitFx == 2 && w.hitEnd.struck == Struck::Nothing && w.hitEnd.cause == EndCause::Surface);
 }
 
 KT1_RATE_CASE("DMG-CMB-022-R4-DEFAULTS", "the default config: 0.26 of a 100 hit at impact, the second stage 0.74 after 1.55 s") {

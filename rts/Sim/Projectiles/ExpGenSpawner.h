@@ -17,6 +17,7 @@ public:
 	void Serialize(creg::ISerializer* s);
 
 	void Update() override;
+	void SetHitEnd(KT1::Core::Projectiles::HitEnd end) override;   // KT1 hook
 
 	int GetProjectilesCount() const override { return 0; }
 
@@ -27,6 +28,10 @@ private:
 	float damage = 0.0f;
 
 	IExplosionGenerator* explosionGenerator = nullptr;
+
+	// KT1 hook: a HitEnd, for the effect it starts
+	unsigned char struck = 0;
+	unsigned char cause = 0;
 };
 
 #endif // EXP_GEN_SPAWNER_H

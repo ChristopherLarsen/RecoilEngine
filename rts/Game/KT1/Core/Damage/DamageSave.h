@@ -29,7 +29,7 @@
 
 namespace KT1::Core::Damage {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: bump when what DamageSave writes changes (4: a child's share, 07-061; 5: a parent's seenStep, 07-019)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: bump when what DamageSave writes changes (4: a child's share, 07-061; 5: a parent's seenStep, 07-019; 6: a later stage's HitEnd)
 constexpr int HOOK_COUNT = 14;         // DESIGN: the Lua hooks Spring.KT1.Damage.Hooks takes (DamageWorld.h LuaHooks)
 
 struct AdapterSave {

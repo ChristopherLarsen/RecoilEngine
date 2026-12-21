@@ -16,6 +16,7 @@
 #include <vector>
 
 using namespace KT1::Core::Damage;
+namespace Projectiles = KT1::Core::Projectiles;
 using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
@@ -72,7 +73,9 @@ struct FakeWorld : BlastWorld {
 	}
 	void ClearBlocking(int32_t u) override { T({2, static_cast<float>(u)}); }
 	void Show(const DotTick& t) override { T({3, static_cast<float>(t.unit), t.pos[0], t.pos[2], t.radius}); }
-	void HitEffect(int32_t wd, const float (&p)[3]) override { T({4, static_cast<float>(wd), p[0], p[2]}); }
+	void HitEffect(int32_t wd, const float (&p)[3], Projectiles::HitEnd e) override {
+		T({4, static_cast<float>(wd), p[0], p[2], static_cast<float>(e.struck), static_cast<float>(e.cause)});
+	}
 	bool ProjectilePosition(int32_t p, float (&out)[3]) override {
 		auto it = proPos.find(p);
 		if (it == proPos.end()) return false;
@@ -213,7 +216,7 @@ void Busy(Run& r, const Game& g) {
 	Chain(r, g, H(3, 1, 20, RIFLE, 13, 9), 1);               // a kill
 	const float at[3] = {5, 0, 0};
 	PatternImpact(r.damage, g.defs, g.params, FIRE, at, 9, 0);
-	PatternImpact(r.damage, g.defs, g.params, TWO, at, 9, 1);
+	PatternImpact(r.damage, g.defs, g.params, TWO, at, 9, 1, {Projectiles::Struck::Feature, Projectiles::EndCause::Struck});
 	ProjectileCreated(r.damage, g.defs, 50, 9, TORP);
 	ProjectileCreated(r.damage, g.defs, 51, 9, TORP);
 	w.proPos[50] = {0, -1, 0};                               // under water: it splits
@@ -277,6 +280,9 @@ KT1_CASE("DMG-SAVE-ROUNDTRIP", "a loaded damage state writes the same bytes and 
 	KT1_CHECK_EQ(b.damage.children[0].share, 0.26f);   // the cluster child's share survived the save, bit for bit
 	KT1_CHECK(b.adapter.driven && b.adapter.luaLog && b.adapter.hooked && b.adapter.hooks[1] == 4 && b.adapter.deadDef.size() == 3);
 
+	const PatternPulse& second = b.damage.stages.back();
+	KT1_CHECK(second.weaponDef == TWO && second.end.struck == Projectiles::Struck::Feature && second.end.cause == Projectiles::EndCause::Struck);
+
 	{   // the loaded child's share scales its hit (07-061); checked on a copy before the steps, which end the child by its self-destruct age
 		DamageState copy = b.damage;
 		HitResult in; in.damage = 100;
@@ -321,4 +327,21 @@ KT1_CASE("DMG-SAVE-REFUSE", "a chunk cut short, with bytes past its end, of anot
 	c.Init(MAX_UNITS);
 	Reader in2(bytes);
 	KT1_CHECK(!LoadAll(c.damage, c.blast, c.adapter, in2, fewDefs));
+}
+
+KT1_CASE("DMG-SAVE-STAGE-END", "a later stage's hit end outside its kinds is refused") {
+	const Game g;
+	Run a;
+	Busy(a, g);
+	const PatternPulse good = a.damage.stages.back();
+	a.damage.stages.back().end.struck = static_cast<Projectiles::Struck>(6);
+	Run b;
+	KT1_CHECK(!LoadInto(b, Saved(a)));
+	a.damage.stages.back() = good;
+	a.damage.stages.back().end.cause = static_cast<Projectiles::EndCause>(6);
+	Run c;
+	KT1_CHECK(!LoadInto(c, Saved(a)));
+	a.damage.stages.back() = good;
+	Run d;
+	KT1_CHECK(LoadInto(d, Saved(a)));
 }

@@ -94,7 +94,7 @@ struct FakeWorld : BlastWorld {
 	void AddDamage(int32_t u, float amount, int32_t, int32_t wd) override { adds.push_back({u, amount, wd}); }
 	void ClearBlocking(int32_t) override {}
 	void Show(const DotTick&) override {}
-	void HitEffect(int32_t, const float (&)[3]) override {}
+	void HitEffect(int32_t, const float (&)[3], KT1::Core::Projectiles::HitEnd) override {}
 	bool ProjectilePosition(int32_t, float (&)[3]) override { return false; }
 	void ProjectileVelocity(int32_t, float (&v)[3]) override { v[0] = v[1] = v[2] = 0; }
 	ProjectileAim Aim(int32_t) override { return {}; }

@@ -235,10 +235,11 @@ public:
 		u->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
 	}
 	void Show(const DotTick& tick) override { DisplayEvents::Send(tick); }
-	void HitEffect(int32_t weaponDef, const float (&pos)[3]) override {
+	void HitEffect(int32_t weaponDef, const float (&pos)[3], Core::Projectiles::HitEnd end) override {
 		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
 		const std::string* hit = wd != nullptr ? Param(wd->customParams, "fx_hit") : nullptr;
-		if (hit != nullptr) Fx::Spawn(*hit, float3(pos[0], pos[1], pos[2]), float3(0.0f, 1.0f, 0.0f), Core::Fx::ParsePriority("hit"));
+		if (hit != nullptr)
+			Fx::Spawn(*hit, float3(pos[0], pos[1], pos[2]), float3(0.0f, 1.0f, 0.0f), Core::Fx::ParsePriority("hit"), 0.0f, end);
 	}
 	bool ProjectilePosition(int32_t projectile, float (&pos)[3]) override {
 		const CProjectile* p = P(projectile);

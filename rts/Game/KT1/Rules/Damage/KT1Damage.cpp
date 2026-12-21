@@ -426,7 +426,8 @@ private:
 			const int32_t attacker = p.owner != nullptr ? p.owner->id : NONE;
 			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), pos);   // before its damage: the pulses' centre
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
-			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum);      // cmb_impact_patterns (-9)
+			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum,      // cmb_impact_patterns (-9)
+				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
 			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);   // takes a cluster_visual parent first
 			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();
 			const bool airHit = hitUnit != nullptr && hitUnit->IsInAir();   // 07-061: an air hit spawns no cluster (latch taken)

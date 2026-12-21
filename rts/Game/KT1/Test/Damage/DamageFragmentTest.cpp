@@ -47,7 +47,7 @@ struct FakeWorld : World {
 	void AddDamage(int32_t, float, int32_t, int32_t) override {}
 	void ClearBlocking(int32_t) override {}
 	void Show(const DotTick&) override {}
-	void HitEffect(int32_t, const float (&)[3]) override {}
+	void HitEffect(int32_t, const float (&)[3], KT1::Core::Projectiles::HitEnd) override {}
 	bool ProjectilePosition(int32_t p, float (&out)[3]) override {
 		auto it = proPos.find(p);
 		if (it == proPos.end()) return false;
