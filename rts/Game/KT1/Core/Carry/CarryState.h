@@ -132,6 +132,7 @@ struct State {
 	float FreePlaces(int32_t carrier, int32_t carrierDef) const;   // a carrier def's storage less what it stores
 	float UnreservedPlaces(int32_t carrier, int32_t carrierDef) const;
 	int32_t Destination(int32_t aircraft) const;
+	bool Redirected(int32_t aircraft, int32_t platform) const;   // DS-000157: flying down to another platform than this one
 	bool Inbound(int32_t carrier, int32_t aircraft) const;   // on its way to this carrier, not yet stored
 	bool QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool dock);
 	void CancelArrival(int32_t aircraft);
@@ -232,6 +233,11 @@ inline int32_t GlideFrames(float flat, float high, float step) {
 }
 inline bool DeckStart(float flat, float reach, bool shut, bool paced, int32_t frame, int32_t lead, int32_t due) {
 	return flat <= reach && !shut && (!paced || frame + lead >= due);
+}
+// DS-000157: whether the front Dock asks for `platform` (it names it, or names none). A landing goes on only while it does;
+// a Dock queued behind the front one changes nothing.
+inline bool DockAsksFor(bool frontIsDock, bool named, int32_t target, int32_t platform) {
+	return frontIsDock && (!named || target == platform);
 }
 enum class DeckStep : uint8_t { BreakOff, Descend, Store };
 inline DeckStep DeckTurn(bool inbound, bool shut, bool there, int32_t frame, int32_t due) {

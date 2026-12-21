@@ -2,6 +2,7 @@
 // KT1 Carry core cases (LUA-FREE S13): spc_cargo.lua's and spc_staging.lua's books and sums, by hand from the Lua.
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 
 #include "Game/KT1/Core/Carry/CarryState.h"
@@ -318,6 +319,23 @@ KT1_CASE("CARRY-DECK-LANDING", "DS-000158: an aircraft in reach flies down to th
 	KT1_CHECK(s.Inbound(5, 20) && !s.Inbound(6, 20));
 	s.CancelArrival(20);
 	KT1_CHECK(!s.Inbound(5, 20));
+}
+
+KT1_CASE("CARRY-DOCK-REDIRECTED", "DS-000157: a new Dock on another pad ends the descent; the same pad, no pad or a queued Dock keeps it") {
+	State s;
+	s.landing[20] = 5;                               // flying down to pad 5
+	KT1_CHECK(s.Redirected(20, 6));                  // Dock on pad 6: the landing on 5 is dropped
+	KT1_CHECK(!s.Redirected(20, 5) && !s.Redirected(21, 6));
+	KT1_CHECK(s.Destination(20) == 5);               // a Dock that names no pad stays with 5
+	KT1_CHECK(DockAsksFor(true, true, 5, 5));        // also with Dock 6 queued behind it: the front order counts
+	KT1_CHECK(DockAsksFor(true, false, -1, 5));
+	KT1_CHECK(!DockAsksFor(true, true, 6, 5));       // redirected: no attach on 5
+	KT1_CHECK(!DockAsksFor(false, true, 5, 5));      // Move or Stop
+
+	s.QueueArrival(6, 20, false, true);
+	KT1_CHECK(s.Destination(20) == 6);               // the new approach wins over the old landing
+	s.landing.erase(20);
+	KT1_CHECK(!s.Redirected(20, 6) && s.Destination(20) == 6);
 }
 
 KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {

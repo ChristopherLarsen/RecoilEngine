@@ -49,7 +49,13 @@ int32_t State::Destination(int32_t aircraft) const {
 		if (std::find(list.begin(), list.end(), aircraft) != list.end()) return carrier;
 	for (const auto& [pad, list] : waiting)
 		if (std::find(list.begin(), list.end(), aircraft) != list.end()) return pad;
+	if (const auto at = landing.find(aircraft); at != landing.end()) return at->second;   // a Dock that names no pad keeps its landing
 	return -1;
+}
+
+bool State::Redirected(int32_t aircraft, int32_t platform) const {
+	const auto it = landing.find(aircraft);
+	return it != landing.end() && it->second != platform;
 }
 
 bool State::Inbound(int32_t carrier, int32_t aircraft) const {

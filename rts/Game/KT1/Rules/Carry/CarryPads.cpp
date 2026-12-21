@@ -64,7 +64,8 @@ bool Carry::ActiveDock(int32_t pad, int32_t aircraft) const {
 	const CUnit* u = Unit(aircraft);
 	if (u == nullptr || u->isDead || FrontId(*u) != CMD_DOCK) return false;
 	const auto& front = u->commandAI->commandQue.front();
-	return front.GetNumParams() == 0 || static_cast<int32_t>(front.GetParam(0)) == pad;
+	const bool named = front.GetNumParams() > 0;
+	return CY::DockAsksFor(true, named, named ? static_cast<int32_t>(front.GetParam(0)) : pad, pad);
 }
 
 // Remove just this Dock. Orders queued behind it belong to the aircraft.
@@ -229,7 +230,7 @@ void Carry::LandingFrame() {
 		CUnit* u = Unit(a);
 		const CUnit* p = Unit(pad);
 		if (u == nullptr || u->isDead || !IsPad(pad) || p == nullptr || p->team != u->team || u->GetTransporter() != nullptr
-			|| FrontId(*u) != CMD_DOCK || !u->UsingScriptMoveType()) { Leave(a); continue; }
+			|| !ActiveDock(pad, a) || !u->UsingScriptMoveType()) { Leave(a); continue; }
 		const float3 to = SlotPos(*p, state.slotOf.at(a));
 		const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
 		const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, to.x, to.y, to.z, step);
@@ -287,7 +288,8 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 		state.CancelArrival(o.unit);
 		return;
 	}
-	if (const auto l = state.landing.find(o.unit); l != state.landing.end() && l->second == pad) { remove = false; return; }   // flying down
+	if (state.Redirected(o.unit, pad)) Leave(o.unit);   // DS-000157 (PARITY:CUnitRefuel): a Dock on another platform ends this landing
+	if (state.landing.count(o.unit)) { remove = false; return; }   // flying down
 	const auto at = state.padOf.find(o.unit);
 	if (at != state.padOf.end() && at->second == pad) {                       // SPC-012 R4: held until full, R7 then the next order
 		if (Needs(o.unit)) { remove = false; return; }
