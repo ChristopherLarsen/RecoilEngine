@@ -246,6 +246,7 @@ KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
 	KT1_CHECK(Saves::Wrong("a:b") == "chars" && Saves::Wrong("a b") == "space" && Saves::Wrong("LPT1") == "reserved" && Saves::Wrong("com12").empty());
 	const SaveNote mine{"K", "1", "E"};
 	KT1_CHECK(mine.Fits(std::nullopt) && mine.Fits(mine.Write()) && !mine.Fits("x") && !SaveNote({"K", "2", "E"}).Fits(mine.Write()));
+	KT1_CHECK(SaveNote({"K", "1", "E (Headless)"}).Fits(mine.Write()) && !SaveNote({"K", "1", "F (Headless)"}).Fits(mine.Write()));
 	KT1_CHECK(mine.Fits("return { game = \"K\" }") && !mine.Fits("return { _v = 2, game = \"K\" }"));
 }
 
