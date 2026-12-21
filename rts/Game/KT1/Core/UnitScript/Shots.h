@@ -52,6 +52,10 @@ struct ShotWorld {
 constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
 inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
+// ORD-002 R4: hold fire stops a weapon, also on an attack order. DS-000074: a weapon fired by its own order (the command
+// unit's special shot, a launcher's) goes whatever the fire state, as on the other commander scripts
+inline bool FireHeld(bool holdFire, bool exempt, bool manual) { return holdFire && !exempt && !manual; }
+
 // DS-000080, CMB-003 R4: the horizontal offset to the aim point, a unit or a ground point, lies inside the minimum range
 inline bool TooClose(float rangeMin, float dx, float dz) { return rangeMin > 0 && dx * dx + dz * dz < rangeMin * rangeMin; }
 

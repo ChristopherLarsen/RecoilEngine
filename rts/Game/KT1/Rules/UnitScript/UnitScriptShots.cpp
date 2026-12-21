@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -24,9 +25,11 @@
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
+namespace Ara = KT1::Core::UnitAnim::AraCommander;
 
 namespace {
 
+constexpr int REARM_GAP = 30;   // KT1 lint: allow frame-literal DESIGN: CommanderScript.cpp's, frames whatever the sim rate
 constexpr float PITCH_TOLERANCE = 0.02f;   // PLACEHOLDER: aim.lua's floor of the pitch tolerance, radians
 
 // the charge rule (GG.Charge) and the store, for one weapon
@@ -89,6 +92,10 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	ProbeAim(weapon, pitch);
 	State& s = *state;
 	const int f = gs->GetLuaSimFrame();
+	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, REARM_GAP)) {   // REQ CMD-005 v4 R4
+		unit->weapons[weapon]->AimScriptFinished(false);
+		return;
+	}
 	heading = Wrap(heading);
 	float yaw = 0, pit = 0;
 	const bool reach = Reach(*w, heading, pitch, yaw, pit);
@@ -154,7 +161,15 @@ void CKT1UnitScript::PollAims(int f) {
 }
 
 // ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
-bool CKT1UnitScript::HoldsFire() const { return !definition->holdExempt && unit->fireState == FIRESTATE_HOLDFIRE; }
+bool CKT1UnitScript::HoldsFire(const WeaponDef& w) const {
+	return US::FireHeld(unit->fireState == FIRESTATE_HOLDFIRE, definition->holdExempt, w.manual);
+}
+
+// DS-000074: what the special shot's gate reads, as CommanderScript's ReadShot
+Ara::ShotInput CKT1UnitScript::ReadShot() const {
+	return {teamHandler.Team(unit->team)->res.energy, state->building, ParamIs1(unit, "cmd_upgrading"),
+		CGround::GetHeightReal(unit->pos) < 0.0f, ParamIs1(unit, "cmd_arriving")};
+}
 
 // 13-096, REQ CMD-006 v4 R8: a command unit on the plain script holds its gun while it builds, or stands on a work order
 bool CKT1UnitScript::CommandWorking() const {
@@ -170,7 +185,8 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	US::ShotState& s = state->shots[weapon];
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
-	if (HoldsFire()) return true;   // before the charge: a held gun does not wind up
+	if (HoldsFire(*w)) return true;   // before the charge: a held gun does not wind up
+	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
 	if (definition->animated) {
 		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test
 		if (US::BlockAim(w->shot, s, id, f)) return true;
@@ -221,6 +237,7 @@ void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 void CKT1UnitScript::FireWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
+	if (SpecialShot(*w)) state->special.armedAt = -1;   // the next shot arms again
 	// UpdateSalvo queries the piece again after FireWeapon. Both calls must
 	// see this shot's tip. Keep the established rack ordering on other models.
 	const bool cheeks = weapon == 0 && definition->vtol.Twin();
