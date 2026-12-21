@@ -246,6 +246,12 @@ KT1_CASE("UNITSCRIPT-GROUND-CHARGE", "DS-000149: a charged shot at a ground poin
 	KT1_CHECK(!blocked(51) && w.paid == 100);
 }
 
+KT1_CASE("UNITSCRIPT-MIN-RANGE", "DS-000080: the minimum range is horizontal and closed at its edge") {
+	KT1_CHECK(TooClose(40, 24, 31) && TooClose(40, 0, 0));
+	KT1_CHECK(!TooClose(40, 24, 32) && !TooClose(40, -41, 0));
+	KT1_CHECK(!TooClose(0, 0, 0));   // no minimum range
+}
+
 KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
 	const std::vector<int> pieces{11, 17, -1};
 	KT1_CHECK(EmissionPiece(7, {}, 0) == 7);

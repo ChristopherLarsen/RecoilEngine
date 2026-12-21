@@ -177,9 +177,10 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	}
 	if (weapon == 0 && definition->commandUnit && CommandWorking()) return true;   // 13-096 (REQ CMD-006 v4 R8)
 	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
-	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
-		const float dx = target->pos.x - unit->pos.x, dz = target->pos.z - unit->pos.z;
-		if (dx * dx + dz * dz < w->rangeMin * w->rangeMin) return true;
+	const SWeaponTarget& aimed = unit->weapons[weapon]->GetCurrentTarget();
+	if (target != nullptr || aimed.type == Target_Pos) {   // CMB-003 R4: inside the minimum range
+		const float3& at = target != nullptr ? target->pos : aimed.groundPos;
+		if (US::TooClose(w->rangeMin, at.x - unit->pos.x, at.z - unit->pos.z)) return true;
 	}
 	return US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
 }

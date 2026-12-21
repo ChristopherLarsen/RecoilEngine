@@ -52,6 +52,9 @@ struct ShotWorld {
 constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
 inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
+// DS-000080, CMB-003 R4: the horizontal offset to the aim point, a unit or a ground point, lies inside the minimum range
+inline bool TooClose(float rangeMin, float dx, float dz) { return rangeMin > 0 && dx * dx + dz * dz < rangeMin * rangeMin; }
+
 // aim.lua R7: one tick of a weapon's unpack. It opens over unpackS while wanted and closes over the same time once
 // not; an unpack time of 0 opens and closes at once.
 inline float DeployStep(float deploy, bool want, float dt, float unpackS) {
