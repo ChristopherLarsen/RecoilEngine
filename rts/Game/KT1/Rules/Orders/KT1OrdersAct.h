@@ -55,6 +55,7 @@ public:
 
 	void StartAMove(Core::Orders::UnitId unit, uint32_t tag, float x, float y, float z) override;
 	void Remove(Core::Orders::UnitId unit, std::span<const uint32_t> tags) override;
+	void Hold(Core::Orders::UnitId unit) override;
 	bool Insert(Core::Orders::UnitId unit, const Core::Orders::StepOrderSpec& order, uint32_t& tag) override;
 
 private:

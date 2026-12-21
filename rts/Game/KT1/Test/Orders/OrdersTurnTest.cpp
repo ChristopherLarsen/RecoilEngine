@@ -361,6 +361,29 @@ KT1_RATE_CASE("ORD-TURN-NEXTCHECK", "the first check at once, then the unit's ow
 	}
 }
 
+KT1_RATE_CASE("ORD-TURN-PATROL-JOB", "DS-000245: a patrol's clock stands while its own job runs, and the next check comes the step the job is gone") {
+	const TurnParams p = MakeTurnParams(OrdersConfig{});
+	auto s = NewState();
+	const TurnUnit bare = U(4, {E(K::Patrol, 7)}, true);
+	TurnUnit busy = U(4, {E(K::Reclaim, 9, true, 1, 1006), E(K::Patrol, 7)}, true);
+	busy.own = {9, OwnKind::Reclaim, 1006};
+	VisitUnit(*s, p, 0, bare);
+	const Step end = 2 * p.patrolCheck + 3;   // between two ticks of a clock that ran on
+	for (Step f = 1; f < end; ++f)
+		KT1_CHECK(!VisitUnit(*s, p, f, busy).patrolCheck);
+	KT1_CHECK(VisitUnit(*s, p, end, bare).patrolCheck);
+	KT1_CHECK_EQ(Next(*s, 4), end + p.patrolCheck);
+	KT1_CHECK(!VisitUnit(*s, p, end + 1, bare).patrolCheck);
+	// a chosen job is dropped when the patrol is no longer the order, and by a new patrol
+	const auto slot = s->SlotOf(4);
+	s->pending[slot] = {true, K::Reclaim, OwnKind::Reclaim, 1006};
+	VisitUnit(*s, p, end + 2 * p.patrolCheck, bare);
+	KT1_CHECK(s->pending[slot].active);
+	VisitUnit(*s, p, end + 2 * p.patrolCheck + 1, U(4, {E(K::Move, 11)}, true));
+	KT1_CHECK(!s->pending[slot].active && Next(*s, 4) == NO_STEP);
+	KT1_CHECK(EndsPendingJob(K::Patrol, false) && !EndsPendingJob(K::Patrol, true) && !EndsPendingJob(K::FireState, false));
+}
+
 KT1_RATE_CASE("ORD-TURN-GUARD-STEP", "a guard is checked every interval and an assisting one looked at between") {
 	const TurnParams p = MakeTurnParams(OrdersConfig{});
 	auto s = NewState();

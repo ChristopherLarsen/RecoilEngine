@@ -11,6 +11,7 @@
 #include "QueueRules.h"
 #include "TurnActions.h"
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Orders {
 
@@ -380,6 +381,36 @@ bool InLeg(const LegBox& b, float x, float z) {
 	return along >= -b.reach && along <= b.len + b.reach && across >= -b.reach && across <= b.reach;
 }
 
+// PARITY:faf-re CUnitPatrolTask, CUnitReclaimTask (DS-000245): the job a check chose starts one check interval later. A unit
+// that will reclaim stands still until then; any other goes on along its route.
+void ChooseJob(Actor& a, UnitId unit, CommandKind kind, int32_t param, OwnKind own) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (a.params.patrolDelay <= 0 || slot == DenseIndex::NONE) {
+		InsertOnUnit(a, unit, kind, param, own, param);
+		return;
+	}
+	a.state.pending[slot] = {true, kind, own, param};
+	a.state.nextCheck[slot] = a.now + a.params.patrolDelay;
+	if (kind == CommandKind::Reclaim)
+		a.port.Hold(unit);
+}
+
+// the chosen job starts now; false: there is none, or its target is gone
+bool StartChosenJob(Actor& a, UnitId unit) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (slot == DenseIndex::NONE || !a.state.pending[slot].active)
+		return false;
+	const PatrolPending job = a.state.pending[slot];
+	a.state.pending[slot] = {};
+	UnitView v;
+	float x = 0, z = 0, radius = 0;
+	const bool there = job.param >= a.params.maxUnits ? a.port.Feature(job.param - a.params.maxUnits, x, z, radius)
+	                                                  : a.port.Unit(job.param, v) && !v.dead;
+	if (there)
+		InsertOnUnit(a, unit, job.kind, job.param, job.own, job.param);
+	return there;
+}
+
 // 11-106: the patrol helper minimizes weighted squared distance.
 constexpr float REPAIR_WEIGHT = 2.0f;
 constexpr float OBJECT_WEIGHT = 1.0f;
@@ -461,7 +492,7 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	if (best.id != NO_UNIT && picks != nullptr && param >= a.params.maxUnits)
 		picks->features.push_back(param);
 	if (best.id != NO_UNIT)
-		InsertOnUnit(a, unit, kind, param, kind == CommandKind::Repair ? OwnKind::Repair : OwnKind::Reclaim, param);
+		ChooseJob(a, unit, kind, param, kind == CommandKind::Repair ? OwnKind::Repair : OwnKind::Reclaim);
 }
 
 } // namespace
@@ -477,6 +508,7 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.energyGate = config.patrol.energy_gate;
 	p.pursuitLimit = config.patrol.pursuit_limit_mu * config.elmos_per_mu;
 	p.patrolReachScale = config.patrol.reach_scale;
+	p.patrolDelay = Rate::Every(config.patrol.patrol_check_s);
 	p.maxUnits = maxUnits;
 	return p;
 }
@@ -500,6 +532,8 @@ bool AtOwnStep(Actor& a, UnitId unit) {
 void CheckPatrol(Actor& a, UnitId unit) {
 	if (AtOwnStep(a, unit))   // PARITY: the original's patrol does not look for work until its present work has ended
 		return;
+	if (StartChosenJob(a, unit))
+		return;
 	const DefFacts* def = a.state.DefOf(unit);
 	UnitView me;
 	if (def == nullptr || !a.port.Unit(unit, me))
@@ -512,7 +546,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 		}
 		const UnitId e = NearestPatrolEnemy(a, unit, me, def->guardScan > 0 ? def->guardScan : def->reach);
 		if (e != NO_UNIT) {
-			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
+			ChooseJob(a, unit, CommandKind::Attack, e, OwnKind::Attack);
 			return;
 		}
 	}

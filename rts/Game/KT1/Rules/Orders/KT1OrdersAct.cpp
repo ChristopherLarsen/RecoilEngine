@@ -363,6 +363,11 @@ void EngineActPort::Remove(CO::UnitId unit, std::span<const uint32_t> tags) {
 	}
 }
 
+void EngineActPort::Hold(CO::UnitId unit) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (write && u != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
+}
+
 bool EngineActPort::Insert(CO::UnitId unit, const CO::StepOrderSpec& order, uint32_t& tag) {
 	const int id = order.kind == CO::CommandKind::Build ? order.id : CommandId(order.kind);
 	std::array<float, CO::ISSUE_PARAMS> params{};

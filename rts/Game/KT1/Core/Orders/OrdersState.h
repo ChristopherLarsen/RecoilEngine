@@ -108,6 +108,14 @@ struct PatrolPicks {
 	std::vector<int32_t> features;   // reclaim parameters
 };
 
+// PARITY:faf-re CUnitPatrolTask (DS-000245): the job a patrol check chose. The unit starts it one check interval later.
+struct PatrolPending {
+	bool active = false;
+	CommandKind kind = CommandKind::Other;
+	OwnKind own = OwnKind::None;
+	int32_t param = 0;               // the job order's parameter
+};
+
 struct ReachStall {                  // a builder's repair or reclaim target out of reach
 	bool active = false;
 	CommandKind kind = CommandKind::Other;
@@ -243,6 +251,7 @@ public:
 	Column<std::vector<GivenWork>> given;
 	Column<ReachStall> stall;
 	Column<PatrolPicks> picks;
+	Column<PatrolPending> pending;
 	Column<ReachWalk> walk;
 
 	// tracking

@@ -107,6 +107,7 @@ public:
 	void StartAMove(UnitId u, uint32_t tag, float, float, float) override {
 		log.push_back("amove " + std::to_string(u) + " " + std::to_string(tag));
 	}
+	void Hold(UnitId u) override { log.push_back("hold " + std::to_string(u)); }
 	void Remove(UnitId u, std::span<const uint32_t> tags) override {
 		std::string line = "remove " + std::to_string(u);
 		for (const uint32_t tag: tags) {
@@ -170,6 +171,7 @@ struct Rig {
 		escort.vision = 300;
 		escort.Set(DefFlag::PointerOnly, true);
 		params = MakeActParams(config, MAX_UNITS, {Cos, Sin, Atan2});
+		params.patrolDelay = 0;   // a chosen job starts at once; ORD-ACT-PATROL-PENDING covers the delay
 	}
 	void Put(UnitId id, int32_t def, int32_t ally, float x, float z, float health = 100) {
 		UnitView v;
@@ -214,6 +216,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a 
 	OrdersConfig config;
 	config.patrol.pursuit_limit_mu = 10;
 	rig.params = MakeActParams(config, MAX_UNITS, {Cos, Sin, Atan2});
+	rig.params.patrolDelay = 0;   // a chosen job starts at once; ORD-ACT-PATROL-PENDING covers the delay
 	auto left = Order(CommandKind::Patrol, 1, 100);
 	auto right = Order(CommandKind::Patrol, 2, 300);
 	left.numParams = right.numParams = 3;
@@ -425,6 +428,58 @@ KT1_RATE_CASE("ORD-ACT-REACH-OFF-ROUTE", "DS-000246: on patrol a wreck with no w
 		if (patrol && !rig.world.log.empty())
 			KT1_CHECK_EQ(rig.world.log.back(), std::string("remove 2 30"));
 	}
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-PENDING", "DS-000245: a job chosen on patrol starts one check later; only a unit that will reclaim stands still until then") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.patrolDelay = Rate::Every(OrdersConfig{}.patrol.patrol_check_s);
+	const Step delay = rig.params.patrolDelay;
+	KT1_CHECK(delay > 1);
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	const auto slot = rig.state.SlotOf(2);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[9] = {130, 100};
+	rig.world.features[6] = {200, 100};
+	rig.world.energyEmpty = true;
+	Actor first = rig.At(10);
+	CheckPatrol(first, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("hold 2"));
+	KT1_CHECK(rig.state.pending[slot].active && rig.state.pending[slot].param == 1009);
+	KT1_CHECK_EQ(rig.state.nextCheck[slot], 10 + delay);
+	KT1_CHECK(rig.Own(2).kind == OwnKind::None);
+	Actor start = rig.At(10 + delay);
+	CheckPatrol(start, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+	KT1_CHECK(!rig.state.pending[slot].active && rig.Own(2).kind == OwnKind::Reclaim);
+
+	// the job has ended: the same check chooses the next one. Its target goes before the start: a fresh choice at once
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.state.own[slot] = {};
+	rig.world.features.erase(9);
+	Actor next = rig.At(100);
+	CheckPatrol(next, 2);
+	KT1_CHECK_EQ(rig.state.pending[slot].param, 1006);
+	rig.world.features.erase(6);
+	rig.world.features[5] = {150, 100};
+	Actor gone = rig.At(100 + delay);
+	CheckPatrol(gone, 2);
+	KT1_CHECK_EQ(rig.state.pending[slot].param, 1005);
+	KT1_CHECK_EQ(rig.state.nextCheck[slot], 100 + 2 * delay);
+
+	// a repair waits as well, but the unit walks on
+	rig.world.features.clear();
+	rig.world.energyEmpty = false;
+	rig.state.pending[slot] = {};
+	rig.world.log.clear();
+	rig.Put(3, DEF_TANK, 0, 150, 100, 50);
+	Actor repair = rig.At(200);
+	CheckPatrol(repair, 2);
+	KT1_CHECK(rig.world.log.empty());
+	KT1_CHECK(rig.state.pending[slot].active && rig.state.pending[slot].kind == CommandKind::Repair);
+	Actor go = rig.At(200 + delay);
+	CheckPatrol(go, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed and nothing is repaired; above it the other way") {

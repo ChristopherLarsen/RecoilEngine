@@ -408,6 +408,7 @@ void DryRun(const CO::TurnUnit& unit) {
 		if (turn.energyGate > 0) turn.config.patrol.energy_gate = turn.energyGate;
 		turn.config.patrol.pursuit_limit_mu = Internal::Config().patrol.pursuit_limit_mu;
 		actParams = CO::MakeActParams(turn.config, unitHandler.MaxUnits(), {TrigCos, TrigSin, TrigAtan2});
+		actParams.patrolDelay = 0;   // check mode writes no state: the job is reported at the check that chooses it
 		turn.paramsStale = false;
 	}
 	turn.port.SetUp(false);
