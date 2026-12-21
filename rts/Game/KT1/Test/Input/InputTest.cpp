@@ -843,6 +843,23 @@ KT1_CASE("INPUT-PANEL-ACTIONS", "native panel shortcuts can be assigned without 
 	KT1_CHECK(list[1].id == "select_drones" && list[2].id == "context_template" && list[3].id == "chatcam");
 }
 
+KT1_CASE("INPUT-ORDER-KEYS", "every special order has a key slot that reaches its button by the button's own name") {
+	ActionParts parts;
+	parts.specials = SpecialOrders({});
+	KT1::Core::HudActions::KeyMap map;
+	map.actions = ActionList(parts);
+	for (const char* id: {"shielddischarge", "loadunits", "unloadunits", "stay_in_water", "remoteview"})
+		KT1_CHECK(map.Find(id) != nullptr && map.Find(id)->engine == id && map.Keys(id).empty());
+	KT1_CHECK(map.Find("autosurface") != nullptr && map.Find("autosurface")->engine == "auto_surface" && map.Keys("autosurface").empty());
+	for (const char* id: {"toggle_shield", "cycle_firestate", "upgradehover_pause"})
+		KT1_CHECK(map.Find(id) != nullptr && map.Find(id)->engine.empty());
+	map.SetKeys("stay_in_water", {"j"});
+	map.SetKeys("autosurface", {"o"});
+	const auto commands = map.Build();
+	const auto bound = [&](const char* command) { return std::find(commands.begin(), commands.end(), command) != commands.end(); };
+	KT1_CHECK(bound("bind j stay_in_water") && bound("bind o auto_surface") && !bound("bind o autosurface"));
+}
+
 KT1_CASE("INPUT-TEXTS", "the localised lookup: plural forms, named and ordered arguments, the English text, a missing key") {
 	using namespace KT1::Core::HudKit;
 	const TextTable english{{"cap", {"{1} of {2} used", "", {}}}, {"count", {"", "", {{"one", "{n} unit"}, {"other", "{n} units"}}}}, {"pct", {"100%{x}", "", {}}}};
@@ -963,15 +980,43 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 		m.kind.engineer = engineer;
 		return m;
 	};
-	KT1_CHECK(!I::LeadEngineer({member(1, 3, false)}));
-	KT1_CHECK(I::LeadEngineer({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)}) == 7);
+	const auto none = I::FilterEngineers({member(1, 3, false)});
+	KT1_CHECK(none.keep.empty() && none.assist.empty());
+	const auto plan = I::FilterEngineers({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)});
+	KT1_CHECK(plan.keep == I::Units({7, 9}) && plan.assist == I::Units({2, 5, 9}));
 	KT1::Core::HudKit::Def engineer;
 	engineer.builder = engineer.canMove = true;
 	engineer.params["eco_code"] = "T3-ENG-A";
 	auto factory = engineer;
 	factory.factory = true;
 	factory.params["eco_tier"] = "4";
-	KT1_CHECK(I::LeadEngineer({member(9, 2, true), {7, 0, 0, I::KindOf(engineer, {true})}, {3, 0, 0, I::KindOf(factory, {true})}}) == 7);
+	const auto top = I::FilterEngineers({member(9, 2, true), {7, 0, 0, I::KindOf(engineer, {true})}, {3, 0, 0, I::KindOf(factory, {true})}});
+	KT1_CHECK(top.keep == I::Units({7}) && top.assist == I::Units({3, 9}));
+}
+
+KT1_CASE("INPUT-ASSIST-FACTION", "UI-194: the top engineers of their majority faction stay selected, the rest but a command unit assist") {
+	const auto unit = [](int id, const char* code, bool command = false) {
+		KT1::Core::HudKit::Def d;
+		d.canMove = d.builder = true;
+		d.params["eco_code"] = code;
+		if (command) d.params["command_unit"] = "1";
+		return Member{id, 0, 0, KindOf(d, {true})};
+	};
+	// only the top tier votes: two T3 Arachnids beat one T3 Human, whatever the T1 Humans say
+	Members units{unit(1, "T3-ENG-A"), unit(5, "T3-LAND-DEPUTY-X"), unit(4, "T3-ENG-X"), unit(2, "T1-ENG-A"), unit(3, "T1-ENG-A")};
+	const auto majority = FilterEngineers(units);
+	KT1_CHECK(majority.keep == Units({4, 5}) && majority.assist == Units({1, 2, 3, 5}));
+	// a tie: the original's faction order, not the lowest id
+	const auto human = FilterEngineers({unit(1, "T2-ENG-X"), unit(2, "T2-ENG-Y"), unit(3, "T2-ENG-A")});
+	KT1_CHECK(human.keep == Units({3}) && human.assist == Units({1, 2}));
+	KT1_CHECK(FilterEngineers({unit(1, "T2-ENG-Z"), unit(2, "T2-ENG-X"), unit(3, "T2-ENG-Y")}).keep == Units({3}));
+	// a field engineer comes after T2 and before T1
+	KT1_CHECK(FilterEngineers({unit(1, "T2-ENG-B-A"), unit(2, "T2-ENG-X")}).keep == Units({2}));
+	KT1_CHECK(FilterEngineers({unit(1, "T1-ENG-X"), unit(2, "T2-ENG-B-A")}).keep == Units({2}));
+	// a command unit neither leads nor assists
+	const auto command = FilterEngineers({unit(1, "", true), unit(2, "T1-ENG-A"), unit(3, "T1-ENG-A")});
+	KT1_CHECK(command.keep == Units({2, 3}) && command.assist == Units({3}));
+	KT1_CHECK(FilterEngineers({unit(1, "", true)}).keep.empty());
 }
 
 KT1_CASE("INPUT-WRECK-BLUEPRINT", "a shared model cannot offer a different wreck rebuild to a lower-tier engineer") {

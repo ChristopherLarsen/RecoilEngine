@@ -228,23 +228,25 @@ private:
 		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params), o.options});
 		return out;
 	}
-	static bool CanHelp(int u, int def) {
-		if (!Input::CanAssist(def)) return false;
+	static bool HasGuard(int u) {
 		for (const auto& button: U::Buttons(u)) if (button.id == Input::GUARD && !button.disabled) return true;
 		return false;
 	}
-	// port 10-015: the other selected engineers get a guard order on the highest-tier one
-	void AssistHighest() const {
+	static bool CanHelp(int u, int def) { return Input::CanAssist(def) && HasGuard(u); }
+	// port 10-015, UI-194: the selection guards the best engineer, and the best engineers of its faction stay selected
+	void AssistHighest() {
 		I::Members seen;
 		for (const int u: M::Selection()) {
 			if (U::TeamOf(u) != M::MyTeam()) continue;
 			if (const auto* d = U::Of(L, u)) seen.push_back({u, 0.0f, 0.0f, I::KindOf(*d, {Input::CanAssist(d->id)})});
 		}
-		const auto lead = I::LeadEngineer(seen);
-		if (!lead) return;
-		std::vector<int> others;
-		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead && CanHelp(m.id, m.kind.def)) others.push_back(m.id);
-		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
+		auto plan = I::FilterEngineers(std::move(seen));
+		if (plan.keep.empty()) return;
+		std::erase_if(plan.assist, [](int u) { return !HasGuard(u); });
+		// PARITY: the original clears every unit's orders first, the lead's too, with or without Shift
+		Input::Give(L, {plan.keep.front()}, Input::STOP, {}, 0);
+		if (!plan.assist.empty()) Input::Give(L, plan.assist, Input::GUARD, {static_cast<float>(plan.keep.front())}, 0);
+		U::Select(L, plan.keep);
 	}
 	// port 17-103: ask the abort-navigation rule to drop the selection's current path
 	void AbortNav() const {
