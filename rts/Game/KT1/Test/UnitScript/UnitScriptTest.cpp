@@ -251,6 +251,24 @@ KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
 	KT1_CHECK(SleepFrames(1, 10) == 1 && SleepFrames(250, 10) == 2 && SleepFrames(100, 30) == 3);
 }
 
+KT1_CASE("UNITSCRIPT-DS114", "DS-000114: a rack's flash, kick and projectile use the same barrel for each shot") {
+	const std::vector<int> muzzles{11, 12, 13, 14};
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 5; ++shot) {
+		const int f = 100 + 10 * shot, barrel = shot % 4;
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f - 1)), muzzles[barrel]);   // it aims with the barrel that fires next
+		++s.shots; s.shotFrame = f;                                                     // the shot leaves
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f)), muzzles[barrel]);
+		Kicked(BarrelOrder::Alternate, 4, s.shots, k);
+		KT1_CHECK(k.size() == 1 && k[0] == barrel);
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f + 1)), muzzles[(barrel + 1) % 4]);
+	}
+	s = {};
+	s.shotFrame = 3;
+	KT1_CHECK_EQ(ShotSlot(s, 3), 0);
+}
+
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {
 	const auto near = [](float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; };
 	constexpr float STEP = 0.07f;

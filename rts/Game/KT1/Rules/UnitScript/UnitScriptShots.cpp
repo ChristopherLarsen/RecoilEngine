@@ -59,7 +59,7 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 	if (w == nullptr) return definition->base;
 	if (weapon == 0 && definition->vtol.Twin())
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
-	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, state->shots[weapon].shots) : w->muzzle;
+	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(state->shots[weapon], gs->GetLuaSimFrame())) : w->muzzle;
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -228,6 +228,7 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 	if (!definition->animated) return;
 	US::ShotState& s = state->shots[weapon];
 	++s.shots;
+	s.shotFrame = gs->GetLuaSimFrame();
 	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
 	s.cstart = US::UNSET;
 	state->unit.W[weapon].charging = false;

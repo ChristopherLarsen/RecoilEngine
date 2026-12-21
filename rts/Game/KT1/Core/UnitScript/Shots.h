@@ -37,7 +37,8 @@ struct ShotState {
 	int32_t pulseTarget = NO_TARGET, cycle = UNSET, paidCycle = UNSET;
 	int32_t cstart = UNSET, ctarget = NO_TARGET, cseen = UNSET;   // aim.lua: the charge the probes and the glow show
 	float deploy = 0;                                                // aim.lua R7: 0 packed, 1 ready
-	int32_t shots = 0;
+	int32_t shots = 0;       // fired so far, the one leaving now included
+	int32_t shotFrame = UNSET;   // the frame the last one left; not saved, only that frame reads it
 };
 
 struct ShotWorld {
@@ -170,6 +171,11 @@ inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int compl
 	const int piece = pieces[static_cast<std::size_t>(completed) % pieces.size()];
 	return piece < 0 ? fallback : piece;
 }
+
+// DS-000114: the slot of a cycling muzzle at frame f. In the frame a shot leaves, its flash and its projectile share the
+// slot of that shot; at any other time the weapon aims with the barrel that fires next.
+// PARITY:lua DefaultProjectileWeapon: one muzzle bone for a shot's flash and its projectile
+inline int ShotSlot(const ShotState& s, int f) { return s.shotFrame == f && s.shots > 0 ? s.shots - 1 : s.shots; }
 
 // the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one
 enum class BarrelOrder : uint8_t { Single, Together, Alternate };
