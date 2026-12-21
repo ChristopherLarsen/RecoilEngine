@@ -141,7 +141,9 @@ std::optional<Refund> Upgrades::Return(UnitId unit, const Task& task, World& wor
 	if (task.progress <= 0) return std::nullopt;
 	const int team = world.Team(unit);
 	if (team == NONE) return std::nullopt;
-	const Refund r{unit, team, task.m * task.progress, task.e * task.progress};
+	// DS-000160: never more than the discounted price
+	Refund r{unit, team, task.m * task.progress, task.e * task.progress};
+	world.Discount(unit, r.m, r.e);
 	const float amount[RESOURCES] = {r.m, r.e};
 	for (int res = MASS; res <= ENERGY; ++res) {
 		float stored = 0;

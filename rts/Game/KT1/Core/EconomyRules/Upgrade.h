@@ -140,6 +140,8 @@ public:
 	virtual float Radius(UnitId unit) = 0;
 	// the larger side of the unit's footprint, elmos (Core/Common/Reach.h); 0: none known
 	virtual float Side(UnitId) { return 0; }
+	// REQ ECO-014: multiplies the unit's own build cost by its neighbours' factors
+	virtual void Discount(UnitId, float& /*mass*/, float& /*energy*/) {}
 	// as Spring.GetUnitsInCylinder, in its order
 	virtual void Near(const Point& at, float radius, std::vector<UnitId>& out) = 0;
 	virtual bool Allied(int team, int other) = 0;             // as Spring.AreTeamsAllied(other, team)
@@ -164,17 +166,31 @@ public:
 // DS-000019 (parity: FAF CUnitRepairTask/CBuildTaskHelper, each assisting builder spends from its own army; REQ ECO-006
 // R2/R3): the upgrade's rate split by paying army. The upgraded unit's army comes first with its own rate; each
 // assistant's rate goes to its own army, so an allied engineer's army pays its own share.
+// DS-000160 (REQ ECO-014; PARITY:FAF Unit.lua UpdateConsumptionValues): each builder pays with its own neighbours' build
+// factors, so an army's factors are the rate-weighted mean of its builders'.
 struct TeamRate {
 	int team;
 	float rate;
+	float mass = 1;                           // of the raw cost
+	float energy = 1;
 };
-inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpers, std::vector<TeamRate>& out) {
+inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpers, std::vector<TeamRate>& out,
+	float mass = 1, float energy = 1) {
 	out.clear();
-	out.push_back({owner, own});
+	out.push_back({owner, own, mass, energy});
 	for (const TeamRate& h : helpers) {
 		bool merged = false;
 		for (TeamRate& o : out)
-			if (o.team == h.team) { o.rate += h.rate; merged = true; break; }
+			if (o.team == h.team) {
+				const float sum = o.rate + h.rate;
+				if (sum > 0) {
+					o.mass = (o.mass * o.rate + h.mass * h.rate) / sum;
+					o.energy = (o.energy * o.rate + h.energy * h.rate) / sum;
+				}
+				o.rate = sum;
+				merged = true;
+				break;
+			}
 		if (!merged) out.push_back(h);
 	}
 }

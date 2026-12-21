@@ -234,6 +234,7 @@ private:
 			t.allied = Input::Allied(id);
 			t.hasDef = Input::TargetDef(def, t.repairable, t.reclaimable, t.capturable);
 			t.ecoReclaimable = !off("eco_reclaimable");
+			t.airborne = cmd == Input::RECLAIM && Input::NoReclaimInAir(id);
 			const auto selected = M::Selection();
 			t.self = cmd == Input::RECLAIM && selected.size() == 1 && selected.front() == id;         // ECO-019 R3
 			if (cmd == Input::LOAD) for (const int u: selected) t.canLoad = t.canLoad || (u != id && Input::CanLoad(u, def));

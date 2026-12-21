@@ -93,6 +93,8 @@ float UpgradeWorld::Side(CR::UnitId unit) {
 	return u != nullptr ? KT1::Core::Reach::Side(u->unitDef->xsize, u->unitDef->zsize) : 0.0f;
 }
 
+void UpgradeWorld::Discount(CR::UnitId unit, float& mass, float& energy) { Economy::DiscountBuild(unit, mass, energy); }
+
 // as Spring.GetUnitsInCylinder: the quadfield's answer, held to the circle by the unit's middle; fake contacts are left
 // out, as the game's Spring table leaves them out
 void UpgradeWorld::Near(const CR::Point& at, float radius, std::vector<CR::UnitId>& out) {

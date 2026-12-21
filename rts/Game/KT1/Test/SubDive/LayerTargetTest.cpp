@@ -5,6 +5,8 @@
 
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
 
+#include <vector>
+
 using namespace KT1::Core::SubDive;
 
 namespace {
@@ -47,4 +49,18 @@ KT1_CASE("SUBDIVE-LAYER-ATTACK", "a surface gun attacks a surfaced sub; the atta
 	KT1_CHECK(LayerAllows(down, UNDER, true, false, true));    // a torpedo can attack the dived sub
 	KT1_CHECK(!LayerAllows(down, UNDER, false, false, true));  // a weapon that is not a water weapon cannot reach under water
 	KT1_CHECK(LayerAllows(down, UNDER, false, true, true));    // unless its owner is itself under water
+}
+
+KT1_CASE("SUBDIVE-GROUND-POINT-AIR-ONLY", "DS-000162: a weapon that takes aircraft only has no ground point, and a unit with only such weapons no ground attack") {
+	KT1_CHECK(!GroundPointAllowed(AIR, AIR));
+	KT1_CHECK(GroundPointAllowed(SURF, AIR) && GroundPointAllowed(UNDER, AIR) && GroundPointAllowed(AIR | SURF, AIR));
+	KT1_CHECK(GroundPointAllowed(~0u, AIR) && GroundPointAllowed(0, AIR));
+	KT1_CHECK(GroundPointAllowed(AIR, 0));                     // a game with no air category
+	const auto uses = [](unsigned int cat) { return cat != UNDER; };   // UNDER stands for a weapon the order does not use
+	const auto takes = [](unsigned int cat) { return GroundPointAllowed(cat, AIR); };
+	using Weapons = std::vector<unsigned int>;
+	KT1_CHECK(!GroundOrderAllowed(Weapons{AIR, AIR}, uses, takes));
+	KT1_CHECK(GroundOrderAllowed(Weapons{AIR, SURF}, uses, takes));
+	KT1_CHECK(!GroundOrderAllowed(Weapons{AIR, UNDER}, uses, takes));
+	KT1_CHECK(GroundOrderAllowed(Weapons{}, uses, takes) && GroundOrderAllowed(Weapons{UNDER}, uses, takes));
 }

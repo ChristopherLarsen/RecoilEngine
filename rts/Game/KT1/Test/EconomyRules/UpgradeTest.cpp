@@ -106,6 +106,8 @@ public:
 	float storage[2] = {100, 100};
 	int looked = 0;
 	float radius = 0;
+	float massFactor = 1, energyFactor = 1;   // DS-000160
+	void Discount(UnitId, float& m, float& e) override { m *= massFactor; e *= energyFactor; }
 
 	bool Alive(UnitId u) override { return units.count(u) != 0 && !units[u].dead; }
 	int Def(UnitId u) override { return units.count(u) != 0 ? units[u].def : NONE; }
@@ -750,4 +752,24 @@ KT1_CASE("UPG-DS19-ALLY-PAYS-OWN-SHARE", "DS-000019: an allied assistant's army 
 	KT1_CHECK(out.size() == 1 && out[0].team == 0 && out[0].rate == 20);
 	RatesByTeam(0, 20, {{1, 5}, {2, 5}, {1, 5}}, out);       // two allies, one with two engineers
 	KT1_CHECK(out.size() == 3 && out[1].rate == 10 && out[2].team == 2 && out[2].rate == 5);
+}
+
+KT1_CASE("UPG-DS160-ADJACENT-UPGRADE-COST", "DS-000160: an upgrade costs each builder its own neighbours' price, and cancelling returns no more than that") {
+	std::vector<TeamRate> out;
+	RatesByTeam(0, 20, {{1, 5}}, out, 0.9f, 0.875f);         // the helper stands beside nothing
+	KT1_CHECK(out.size() == 2 && out[0].mass == 0.9f && out[0].energy == 0.875f && out[1].mass == 1 && out[1].energy == 1);
+	RatesByTeam(0, 15, {{0, 5}}, out, 1, 0.5f);              // one army: (15 * 0.5 + 5) / 20
+	KT1_CHECK(out.size() == 1 && out[0].rate == 20 && out[0].mass == 1 && std::fabs(out[0].energy - 0.625f) < 1e-6f);
+	RatesByTeam(0, 0, {{0, 0}}, out, 1, 0.5f);               // no rate at all: no division
+	KT1_CHECK(out.size() == 1 && out[0].rate == 0 && out[0].energy == 0.5f);
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 3};
+	w.massFactor = 0.5f;
+	w.energyFactor = 0.75f;
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	up.Grant(1, up.Find(1)->serial, 0.5f, 1.0f, w);
+	const Answer a = up.Command(1, MEX1, STOP, false, false, std::nullopt, w);
+	KT1_CHECK(a.refund && a.refund->m == 10 && a.refund->e == 30);   // half of 40 and 80, at its price
 }

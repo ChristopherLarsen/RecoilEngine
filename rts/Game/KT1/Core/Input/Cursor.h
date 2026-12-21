@@ -40,6 +40,7 @@ struct TargetFacts {
 	bool hasDef = false, repairable = false, reclaimable = false, capturable = false;   // of the unit's definition
 	bool ecoReclaimable = true;           // eco_reclaimable is not "0"
 	bool self = false, canLoad = false;
+	bool airborne = false;                // DS-000163: finished and in the air, no reclaim
 	bool featureReclaimable = false;
 };
 // A mixed selection may put an escort or an unupgraded unit first.
@@ -66,7 +67,7 @@ inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetF
 	if (cmd == c.repair) return unit && t.allied && t.hasDef && t.repairable;
 	if (cmd == c.reclaim) {
 		if (!unit) return t.featureReclaimable;
-		return !t.self && t.hasDef && t.reclaimable && t.ecoReclaimable;
+		return !t.self && !t.airborne && t.hasDef && t.reclaimable && t.ecoReclaimable;
 	}
 	if (cmd == c.capture) return unit && t.hasDef && !t.allied && t.capturable;
 	if (cmd == c.load) return unit && t.allied && t.canLoad;

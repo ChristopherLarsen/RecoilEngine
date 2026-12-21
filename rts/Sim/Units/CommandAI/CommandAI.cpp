@@ -18,6 +18,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -32,6 +33,7 @@
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061
 #include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000086
+#include "Game/KT1/Core/SubDive/LayerTarget.h" // KT1 hook: DS-000162
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
@@ -723,6 +725,14 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 							      || c.GetNumParams() == 3;
 				if (isGroundTargeted && !IsCommandInMap(c))
 					return false; // don't allow direct ground attack out of map
+
+				// KT1 hook: DS-000162, a unit whose weapons take aircraft only gets no ground attack
+				const unsigned int air = CCategoryHandler::Instance()->GetCategory("air");
+				if (isGroundTargeted && !ud->canKamikaze && !KT1::Core::SubDive::GroundOrderAllowed(owner->weapons,
+				    [&](const CWeapon* w) { return !w->weaponDef->isShield && w->weaponDef->interceptor == 0
+					&& (!ud->canManualFire || w->weaponDef->manualfire == (cmdID == CMD_MANUALFIRE)); },
+				    [&](const CWeapon* w) { return KT1::Core::SubDive::GroundPointAllowed(w->onlyTargetCategory, air); }))
+					return false;
 
 				AdjustGroundAttackCommand(c, fromSynced, aiOrder);
 			}

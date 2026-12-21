@@ -74,6 +74,7 @@ CB::UnitFacts EngineWorld::Unit(CB::UnitId unit) {
 	f.health = u->health;
 	f.maxHealth = u->maxHealth;
 	f.progress = u->buildProgress;
+	f.airborne = u->unitDef->canfly && u->IsInAir();
 	f.regenPerSecond = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED);
 	// Synced scripts can protect a particular unit with a zero rules parameter. Clearing
 	// the flag restores the blueprint policy, including commander exemptions.

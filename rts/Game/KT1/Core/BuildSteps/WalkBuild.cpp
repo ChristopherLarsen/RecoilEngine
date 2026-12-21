@@ -169,7 +169,7 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 		const bool repairing = At(builder).guardRepair && m.progress >= 1 && m.health < m.maxHealth;
 		if (m.exists && Def(m.def).factory && !repairing) {
 			key = {WorkKind::Factory, maker};              // one set-up per factory assisted
-			SetHold(builder, HoldOf(maker));               // the assistant says why too
+			SetHold(builder, SharedHold(maker));           // the assistant says why too
 			// REQ ECO-012 R5: the assistant works on the unit the factory is building
 			const UnitId made = world.Building(maker);
 			if (made != NONE) {
@@ -181,7 +181,7 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 			}
 		}
 		if (viaFactory && BuiltBy(target) == NONE && Valid(target)) At(target).builtBy = maker;
-		if (HoldOf(builder) == FREE && BuiltBy(target) != NONE) SetHold(builder, HoldOf(BuiltBy(target)));
+		if (HoldOf(builder) == FREE && BuiltBy(target) != NONE) SetHold(builder, SharedHold(BuiltBy(target)));
 	}
 	if (target != NONE && At(builder).rate > 0) WorkOn(builder, target, key, viaFactory, now, world);
 }
@@ -256,8 +256,10 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 	const UnitId maker = BuiltBy(target);
 	const bool fixed = TeamAt(team).isFixed;
 	// a fixed-time army has no roll-off gap, tech freeze or set-up time; a pause still holds (ECO-012 R3, R4; ORD-008)
-	const bool blocked = (maker != NONE && ((Holding(maker, now, world) && !fixed) || world.Paused(maker)
-		|| (Valid(maker) && At(maker).frozen && !fixed))) || world.Paused(builder);
+	// DS-000164 (REQ ECO-012 v14 R4b; PARITY:faf-re CUnitRepairTask, CBuildTaskHelper): each builder obeys its own pause
+	// only, so an assistant works on and pays its share while the factory is paused.
+	const bool held = maker != NONE && Holding(maker, now, world);   // always asked: it also ends a finished watch
+	const bool blocked = world.Paused(builder) || (!fixed && (held || (Valid(maker) && At(maker).frozen)));
 	if (!u.exists || u.dead || blocked) return;
 	Aim aim;
 	if (!stationJobs.contains(builder) && u.exists) {

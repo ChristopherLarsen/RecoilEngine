@@ -34,6 +34,10 @@ inline bool RepairRefused(const RepairFacts& f) {
 	return (f.flyer && !f.beingBuilt) ? f.airborne : f.moved;
 }
 
+// DS-000163 (PARITY:faf-re Sim ProcessIssuedUnitCommand, CUnitReclaimTask): a finished unit in the air takes no reclaim, at
+// the order and at every step of the work; one still being built does
+constexpr bool ReclaimRefused(bool airborne, bool beingBuilt) { return airborne && !beingBuilt; }
+
 } // namespace KT1::Core::Builders
 
 #endif

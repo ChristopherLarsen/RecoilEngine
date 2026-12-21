@@ -15,6 +15,7 @@
 #include "Lua/LuaConfig.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -1230,6 +1231,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		} break;
 		case Target_Pos: {
 			if (!weaponDef->canAttackGround)
+				return false;
+			// KT1 hook: DS-000162, an anti-air weapon has no ground target
+			if (!KT1::Core::SubDive::GroundPointAllowed(onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air")))
 				return false;
 		} break;
 		case Target_Intercept: {

@@ -20,6 +20,7 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
@@ -216,6 +217,7 @@ void EcoFrame::UpgradeStep(int unit) {
 		others += rate;
 		const CUnit* bu = Doors::Unit(b);
 		helpers.push_back({bu != nullptr ? bu->team : u->team, rate});
+		Economy::DiscountBuild(b, helpers.back().mass, helpers.back().energy);
 	}
 	std::optional<float> fixed;
 	if (const auto it = state.fixed.find(u->team); it != state.fixed.end()) fixed = it->second;
@@ -227,12 +229,14 @@ void EcoFrame::UpgradeStep(int unit) {
 	else {
 		// DS-000019: each paying army asks for its own rate's share of this step
 		std::vector<CR::Upgrade::TeamRate> shares;
-		CR::Upgrade::RatesByTeam(c.team, own, helpers, shares);
+		float mass = 1, energy = 1;   // DS-000160: the structure's own neighbours
+		Economy::DiscountBuild(unit, mass, energy);
+		CR::Upgrade::RatesByTeam(c.team, own, helpers, shares, mass, energy);
 		const float total = own + others;
 		for (const CR::Upgrade::TeamRate& s : shares) {
 			const float f = total > 0 ? s.rate / total : (s.team == c.team ? 1.0f : 0.0f);
 			if (f <= 0) continue;
-			Ask(s.team, {c.m * f, c.e * f}, {EF::UPGRADE, unit, static_cast<int32_t>(c.serial), c.part * f});
+			Ask(s.team, {c.m * f * s.mass, c.e * f * s.energy}, {EF::UPGRADE, unit, static_cast<int32_t>(c.serial), c.part * f});
 		}
 	}
 }
