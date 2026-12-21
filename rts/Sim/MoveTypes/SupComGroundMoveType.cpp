@@ -579,7 +579,9 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	seabedSwitchDepth = std::max(0.0f, CustomParam(ud, "supcom_seabed_switch_depth", 0.0f));
 	// 03-070, 03-075: seconds of blend between the land and water heights (0 = snap) and the flip point's shift (elmos)
 	layerTransFrames = std::max(0, int(CustomParam(ud, "supcom_layer_transition_time", 0.0f) * GAME_SPEED + 0.5f));
-	layerChangeOffset = CustomParam(ud, "supcom_layer_change_offset", 0.0f);
+	layerChangeOffset = KT1::Core::Move::LayerTransition::ChangeOffset(md->speedModClass == MoveDef::Hover,
+		ud->customParams.find("supcom_layer_change_offset") != ud->customParams.end(),
+		CustomParam(ud, "supcom_layer_change_offset", 0.0f), seabedSwitchDepth); // DS-000127
 
 	// submarine: depth in elmos, dive time in seconds
 	submarine = (CustomParam(ud, "supcom_submarine", 0.0f) != 0.0f);

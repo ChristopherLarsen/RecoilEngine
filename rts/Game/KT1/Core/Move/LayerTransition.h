@@ -31,6 +31,18 @@ inline bool Wet(float terrainHeight, float changeOffset) {
 	return (terrainHeight < changeOffset);
 }
 
+// DS-000127: the depth at which a hover-class unit changes to the water layer. PARITY: the original's
+// LayerChangeOffsetHeight, -0.1 map units when a blueprint gives none (every hover unit), so a hovercraft over
+// ground less than 0.8 elmos deep still counts as on land.
+constexpr float HOVER_CHANGE_OFFSET = -0.8f;
+
+// the unit's change offset, elmos: its own offset when the def gives one; else, for a hover-class unit, the def's
+// switch depth (positive down) or the original's default; every other unit changes at the surface
+inline float ChangeOffset(bool hoverClass, bool hasOwn, float own, float switchDepth) {
+	if (hasOwn || !hoverClass) return own;
+	return (switchDepth > 0.0f) ? -switchDepth : HOVER_CHANGE_OFFSET;
+}
+
 // 03-120: do not swap to a footprint that cannot sail at the current location.
 // The walking hull can already be afloat where the ship class is still too deep to fit.
 inline bool CanLockToWater(float terrainHeight, float changeOffset, float minDepth) {
