@@ -4,10 +4,10 @@
 // Unit data:  customParams kt1_stillhide_on = "1" (KT1UnitData.h), from the roster's intel.hide_when_still
 // Switch:     mod option kt1_stillhide (default on; a game with no such unit does nothing)
 // Config:     data/kt1/stillhide.json: wait_s, radius_scale, stealth_mu (Core/StillHide/StillHide.h)
-// Each step, for each such unit: built, toggle on and not carried, and neither moving nor reloading after a shot, for wait_s:
+// Each step, for each such unit: built, its cloak switch on (Toggles; off when built) and not carried, and neither moving nor reloading after a shot, for wait_s:
 // it hides: int_cloak = 1 (IntelCoverage reads it), its own radar stealth field (unless its def has one), fire state hold,
 // vision, sight and radar times radius_scale. Moving, firing, the toggle off or being carried shows it again at once.
-// Not done: the original's energy upkeep while hidden (PLACEHOLDER: none; game-build docs/parity/port-missing-12.md).
+// Its def's own radar stealth (IntelLos) and its upkeep (Economy) run only while it is hidden: StillHideApi.h.
 // Determinism: units in id order (std::map); synced reads only.
 // Saved game: Persist::Saved, Core/StillHide/StillHide.h.
 // ORDER: 4003, before IntelCoverage (4005), so its pass sees the change in the same step.
@@ -22,6 +22,8 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Game/KT1/Rules/StillHide/StillHideApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/GlobalUnsynced.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -37,9 +39,11 @@ namespace {
 namespace SH = Core::StillHide;
 namespace IC = Core::IntelCoverage;
 
+constexpr const char* NAME = "StillHide";
+
 class StillHide : public Rule {
 public:
-	StillHide() : Rule({"StillHide", 1, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
+	StillHide() : Rule({NAME, 1, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -63,7 +67,7 @@ public:
 		std::erase_if(state.units, [this](const auto& p) { return !std::binary_search(ids.begin(), ids.end(), p.first); });
 		for (const int id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
-			const SH::Input in{!u->beingBuilt && u->activated && u->GetTransporter() == nullptr, Busy(*u, f)};
+			const SH::Input in{!u->beingBuilt && SwitchOn(*u) && u->GetTransporter() == nullptr, Busy(*u, f)};
 			switch (state.Step(id, in, f, wait)) {
 				case SH::Action::Hide: Hide(*u, cov); break;
 				case SH::Action::Show: Show(*u, cov); break;
@@ -76,7 +80,22 @@ public:
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == SH::SAVE_VERSION && state.Load(in); }
 
+	static StillHide* Find() {
+		Rule* r = Registry::Get().Find(NAME);
+		return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<StillHide*>(r) : nullptr;
+	}
+	bool Hides(int32_t def) const { return def >= 0 && def < static_cast<int32_t>(hideDef.size()) && hideDef[def] != 0; }
+	bool Hidden(int32_t unit) const {
+		const auto it = state.units.find(unit);
+		return it != state.units.end() && it->second.hidden;
+	}
+
 private:
+	static bool SwitchOn(const CUnit& u) {
+		constexpr auto cloak = Core::Toggles::Cap::Cloak;
+		return SH::SwitchOn(Toggles::Active() && Toggles::Test(u.id, cloak), Toggles::Working(u.id, cloak), u.activated);
+	}
+
 	static bool Busy(const CUnit& u, int f) {
 		if (u.speed.SqLength() > 0.0001f) return true;
 		for (const CWeapon* w : u.weapons)
@@ -134,6 +153,13 @@ private:
 };
 
 } // namespace
+
+namespace StillHideApi {
+
+bool Hides(int32_t def) { const StillHide* r = StillHide::Find(); return r != nullptr && r->Hides(def); }
+bool Hidden(int32_t unit) { const StillHide* r = StillHide::Find(); return r != nullptr && r->Hidden(unit); }
+
+} // namespace StillHideApi
 
 KT1_REGISTER_SYSTEM(StillHide, 4003, StillHide)
 

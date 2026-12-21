@@ -32,6 +32,13 @@ struct Config {
 struct Input { bool ready; bool busy; };   // ready: built, toggle on, not carried; busy: moving or firing
 enum class Action : uint8_t { None, Hide, Show };
 
+// PARITY:DS-000211 a unit with a cloak switch hides only while that switch is on; one without uses the engine's activation.
+constexpr bool SwitchOn(bool hasCloakSwitch, bool working, bool activated) { return hasCloakSwitch ? working : activated; }
+
+// PARITY:DS-000212 the radar stealth a hiding unit's def names, and its upkeep, run only while it is hidden; any other
+// unit's follow its own switch.
+constexpr bool FollowsHiding(bool hides, bool hidden, bool other) { return hides ? hidden : other; }
+
 struct Unit {
 	int32_t stillSince = -1;       // frame it last became still (-1: not still)
 	bool hidden = false;

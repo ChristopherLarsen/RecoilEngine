@@ -28,6 +28,7 @@ enum class Cap : uint32_t {
 	Cloak = 256,
 };
 
+uint32_t StartBits(uint32_t caps, bool hides);        // a new unit's script bits; hides: it cloaks by standing still (Core/StillHide)
 uint32_t InitialBits(uint32_t caps, bool activated); // old saves with only a native on/off switch
 inline bool SlotVisible(bool disabled, int mode, bool alternate) {
 	return !disabled && (mode < 0 || alternate == (mode == 1));

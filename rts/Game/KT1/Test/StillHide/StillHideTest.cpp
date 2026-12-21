@@ -3,7 +3,9 @@
 
 #include <string>
 
+#include "Game/KT1/Core/Intel/IntelContact.h"
 #include "Game/KT1/Core/StillHide/StillHide.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -46,4 +48,41 @@ KT1_CASE("HIDE-SAVE", "the saved state comes back and writes the same bytes; a c
 	const std::string part = bytes.substr(0, bytes.size() - 3);
 	KT1::Core::Registry::Reader cut(part);
 	KT1_CHECK(!c.Load(cut));
+}
+
+KT1_CASE("HIDE-SWITCH", "DS-000211: the scout is built with its cloak off, hides only once it is switched on, and off reveals it") {
+	namespace T = KT1::Core::Toggles;
+	const uint32_t caps = T::MaskFromKinds("cloak");
+	uint32_t bits = T::StartBits(caps, true);
+	KT1_CHECK(!T::Working(bits, T::Cap::Cloak));
+	KT1_CHECK(T::Working(T::StartBits(caps, false), T::Cap::Cloak));   // an ordinary cloak still starts on
+	KT1_CHECK(T::Working(T::StartBits(T::MaskFromKinds("shield, cloak"), true), T::Cap::Shield));
+
+	State s;
+	const auto step = [&](int32_t frame) { return s.Step(1, {SwitchOn(true, T::Working(bits, T::Cap::Cloak), true), false}, frame, 16); };
+	KT1_CHECK(step(0) == Action::None && step(100) == Action::None);   // still activated, but switched off
+	bits = T::Flip(bits, T::Cap::Cloak);
+	KT1_CHECK(step(101) == Action::None && step(110) == Action::None);
+	bits = T::Flip(bits, T::Cap::Cloak);   // off during the wait: it starts again
+	KT1_CHECK(step(111) == Action::None);
+	bits = T::Flip(bits, T::Cap::Cloak);
+	KT1_CHECK(step(112) == Action::None && step(127) == Action::None && step(128) == Action::Hide);
+	bits = T::Flip(bits, T::Cap::Cloak);
+	KT1_CHECK(step(129) == Action::Show);
+	KT1_CHECK(SwitchOn(false, false, true) && !SwitchOn(false, true, false));   // no switch: the engine's activation
+}
+
+KT1_CASE("HIDE-RADAR-STEALTH", "DS-000212: enemy radar sees the scout until it is hidden, and again once it moves") {
+	State s;
+	const auto seen = [&]() {
+		const KT1::Core::IntelDetect::Target target{false, false, false, FollowsHiding(true, s.units[1].hidden, true), false};
+		return target.Radar(false, false, false);
+	};
+	s.Step(1, STILL, 0, 16);
+	KT1_CHECK(seen());
+	s.Step(1, STILL, 16, 16);
+	KT1_CHECK(!seen());
+	s.Step(1, BUSY, 17, 16);
+	KT1_CHECK(seen());
+	KT1_CHECK(FollowsHiding(false, false, true) && !FollowsHiding(false, true, false));   // any other unit: its own switch
 }

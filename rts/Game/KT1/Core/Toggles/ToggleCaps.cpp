@@ -33,6 +33,13 @@ std::string KindName(std::string_view text) {
 
 } // namespace
 
+// PARITY:DS-000211 a shield starts on; the hiding scout's cloak switch starts off, so it is built revealed
+uint32_t StartBits(uint32_t caps, bool hides) {
+	uint32_t bits = Allowed(caps, Cap::Shield) ? Value(Cap::Shield) : 0;
+	if (hides && Allowed(caps, Cap::Cloak)) bits = Set(bits, Cap::Cloak, true);
+	return bits;
+}
+
 uint32_t InitialBits(uint32_t caps, bool activated) {
 	uint32_t bits = 0;
 	for (const Cap cap : CAPS) {
