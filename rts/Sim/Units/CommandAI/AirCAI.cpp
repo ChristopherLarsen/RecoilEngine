@@ -2,10 +2,9 @@
 
 
 #include "AirCAI.h"
-#include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
-#include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: air guard retaliation
+#include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: air guard retaliation, guard ends aboard a transport (KT1-NEXT-1317)
 #include "Lua/SupComTargeting.h" // supcom
 #include "Game/KT1/Core/Targeting/TargetPick.h" // KT1 hook: AutoInitiate pick
 #include "Game/GameHelper.h"
