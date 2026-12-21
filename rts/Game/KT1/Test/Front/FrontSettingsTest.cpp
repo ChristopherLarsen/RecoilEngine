@@ -402,6 +402,11 @@ KT1_CASE("OPTIONS-STEPS", "the volume sliders step by 1 and shadow resolution ru
 	KT1_CHECK(res.size() == 7 && res.front() == 512 && res.back() == 2048 && res[2] == SHADOW_RES_DEFAULT);
 }
 
+KT1_CASE("OPTIONS-ANTIALIAS", "anti-aliasing offers 16 samples only where the device has them") {
+	KT1_CHECK(AntiAliasSamples(16) == std::vector<int>({0, 2, 4, 8, 16}) && AntiAliasSamples(32) == AntiAliasSamples(16));
+	KT1_CHECK(AntiAliasSamples(8) == std::vector<int>({0, 2, 4, 8}) && AntiAliasSamples(1) == AntiAliasSamples(8));
+}
+
 KT1_CASE("OPTIONS-HUD-VIDEO", "the in-game options dialog gets the Video tab once, and every video row but the display's") {
 	using Tabs = std::vector<std::string>;
 	KT1_CHECK(TabsWithVideo({"Gameplay", "Interface", "Accessibility", "Camera", "Sound"}) == Tabs({"Gameplay", "Interface", "Accessibility", "Camera", "Video", "Sound"}));

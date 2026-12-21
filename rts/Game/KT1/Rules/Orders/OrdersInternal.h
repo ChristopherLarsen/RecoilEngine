@@ -155,6 +155,14 @@ void LoadShared(const Core::Orders::RuleSave& in);
 void SaveTransportTimes(Core::Orders::RuleSave& out);
 void LoadTransportTimes(const Core::Orders::RuleSave& in);
 
+// coordinated attacks (OrdersCoordinate.cpp): the HUD's message (false: another message; `act` false: read only, check mode),
+// a new game, a unit gone, and the saved groups
+bool CoordinateMessage(std::string_view msg, int player, bool act);
+void ResetCoordinated();
+void ForgetCoordinated(int unit);
+void SaveCoordinated(Core::Orders::RuleSave& out);
+void LoadCoordinated(const Core::Orders::RuleSave& in);
+
 } // namespace Internal
 } // namespace Orders
 } // namespace KT1

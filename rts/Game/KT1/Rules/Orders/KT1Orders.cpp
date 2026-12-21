@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Data/Report.h"
@@ -82,6 +83,11 @@ public:
 	void Save(Core::Registry::Writer& out) const override { Orders::Turn::Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		return version == Core::Orders::SAVE_VERSION && Orders::Turn::Load(in);
+	}
+
+	// port 17-074: the HUD links attack orders (OrdersCoordinate.cpp)
+	bool PlayerMessage(const std::string& msg, int player) override {
+		return Orders::Internal::CoordinateMessage(msg, player, SwitchMode() == Mode::On);
 	}
 
 	void PushLua(lua_State* L) override {

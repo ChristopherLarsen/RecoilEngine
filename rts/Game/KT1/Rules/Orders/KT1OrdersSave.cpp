@@ -39,6 +39,7 @@ void Save(Core::Registry::Writer& out) {
 	Internal::SaveShared(k);
 	Internal::SaveTransportTimes(k);
 	SaveRings(k.rings);
+	Internal::SaveCoordinated(k);
 	k.taken = turn.taken;
 	k.paramsStale = turn.paramsStale;
 	k.guardCheckS = turn.config.guard.check_s;
@@ -72,6 +73,7 @@ bool Load(Core::Registry::Reader& in) {
 	Internal::LoadShared(k);
 	Internal::LoadTransportTimes(k);
 	LoadRings(k.rings);
+	Internal::LoadCoordinated(k);
 	turn.guardRadius = k.guardRadius;
 	turn.repairThreshold = k.repairThreshold;
 	turn.massGate = k.massGate;

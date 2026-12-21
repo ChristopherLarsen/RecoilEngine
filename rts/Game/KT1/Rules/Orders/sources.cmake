@@ -5,6 +5,7 @@ kt1_system(NAMES Orders SOURCES KT1Orders.cpp KT1OrdersFallback.cpp KT1OrdersFer
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersApi.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersBridge.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/OrdersCoordinate.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersForeign.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersRowActions.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersShared.cpp"

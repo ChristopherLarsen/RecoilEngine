@@ -459,6 +459,7 @@ void NativeCreated(int unit, int defID) {
 
 // UnitDestroyed: the ferry ends first (its marker goes), then every record of the unit
 void NativeLeave(int unit) {
+	Internal::ForgetCoordinated(unit);
 	if (turn.state == nullptr) return;
 	const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
 	if (slot != Core::DenseIndex::NONE && turn.state->ferry[slot].active) Internal::EndFerry(unit);

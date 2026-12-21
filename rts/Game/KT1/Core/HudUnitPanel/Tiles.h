@@ -19,6 +19,7 @@ inline int Preferred(const std::string& action) {
 	if (action == "ord_attack_move") return 0; // PARITY:UI-ORDERS
 	if (action == "manualfire" || action == "toggle_shield" || action == "toggle_weapon") return 7; // PARITY:UI-ORDERS
 	if (action == "silobuild" || action == "unloadunits" || action == "toggle_intel" || action == "toggle_jamming") return 8; // PARITY:UI-ORDERS
+	if (action == "drone_assist") return 9; // PARITY:UI-ORDERS the first drone button; ours is one tile for all drones
 	if (action == "cmd_teleport" || action == "missilelaunch" || action == "strategiclaunch" || action == "ferry"
 			|| action == "sacrifice" || action == "toggle_stealth" || action == "toggle_production") return 9; // PARITY:UI-ORDERS
 	if (action == "dive" || action == "toggle_generic") return 10; // PARITY:UI-ORDERS

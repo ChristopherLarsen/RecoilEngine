@@ -495,7 +495,11 @@ private:
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled(c.id)))) return;   // no missile ready
 		if (right && c.id == O::DOCK) { Call("WG.hudQueueEdit.DockDamaged"); return; }
 		if (right && c.id == O::ATTACK) return TogglePriorities();
-		if (right && c.id == O::TRANSPORT) return ToggleAutoDeploy();
+		if (right && c.id == O::TRANSPORT) {
+			if (O::TransportRightClick(AutoDeployOf().has_value()) == O::TransportClick::Deploy) return ToggleAutoDeploy();
+			Call("WG.hudQueueEdit.LoadSelected");
+			return;
+		}
 		if (c.id == O::FIRE_STATE) {
 			if (expanded) { expanded = false; PlaceTiles(); }
 			if (popup) ClosePopup(); else OpenPopup();

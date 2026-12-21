@@ -18,6 +18,7 @@
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "Sim/Misc/GlobalSynced.h"
 
@@ -43,6 +44,12 @@ constexpr int AREA_SIDES = 48, HANDLE_SIDES = 16;                               
 constexpr char PATROL_TEXT[] = "Patrol Initiated to location!";                // PARITY: the original's cursor text (Engine0012)
 constexpr float PATROL_S = 3.0f;                                                 // PARITY: the original's cursor text seconds
 constexpr float PATROL_SIZE = 14.0f, PATROL_UP = 20.0f;                         // PLACEHOLDER: pixels
+constexpr char COORDINATE_RIGHT[] = "Double right-click for coordinated attack";   // PARITY: the original's cursor text (port 17-074)
+constexpr char COORDINATE_LEFT[] = "Double left-click for coordinated attack";     // PARITY: the same, with the attack order armed
+constexpr char COORDINATED_TEXT[] = "Coordinated Attack!";                       // PARITY: the original's cursor text on the second click
+constexpr float CLICK_PX = 6.0f, SAME_PLACE = 4.0f;                              // DESIGN: pixels, elmos
+constexpr int CLICK_MS = 200;                                                    // DESIGN: the engine's DoubleClickTime default
+constexpr float MS = 1000.0f;                                                    // DESIGN: milliseconds in a second
 
 struct Waypoint {
 	I::Point pos;
@@ -84,7 +91,7 @@ protected:
 			{"callin", "MouseRelease", "release"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"callin", "DrawWorld", "draw"},
-			{"callin", "DrawScreen", "label"},
+			{"callin", "DrawScreen", "label", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Stop", "stop"},
 			{"api", "hudQueueEdit.ToEngineers", "engineers"},
 			{"api", "hudQueueEdit.StopClear", "stop"},
@@ -92,6 +99,7 @@ protected:
 			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
 			{"api", "hudQueueEdit.AreaAttack", "area"},
 			{"api", "hudQueueEdit.LoadTransports", "load"},
+			{"api", "hudQueueEdit.LoadSelected", "loadselected"},
 			{"api", "hudQueueEdit.DockDamaged", "dockdamaged"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
@@ -103,6 +111,8 @@ protected:
 		drag.reset();
 		area.reset();
 		patrolText.reset();
+		offered.reset();
+		clicks = {};
 		upgradePauses.clear();
 		capTaps = {};
 	}
@@ -178,7 +188,7 @@ protected:
 		if (name == "move") Move(ArgNumber(0), ArgNumber(1));
 		else if (name == "release") Release(ArgNumber(0), ArgNumber(1));
 		else if (name == "draw") Draw();
-		else if (name == "label") PatrolText();
+		else if (name == "label") { CoordinateHint(ArgBool(0)); PatrolText(); }
 		else if (name == "stopall") Stop(M::Selection());
 		else if (name == "stop") Stop(Listed(0));
 		else if (name == "copy") Copy(ArgBool(0));
@@ -189,7 +199,8 @@ protected:
 		else if (name == "abortnav") AbortNav();
 		else if (name == "upgradehover" || name == "upgradepause") UpgradeHovered(name == "upgradepause");
 		else if (name == "dockdamaged") DockDamaged();
-		else if (name == "load") LoadTransports();
+		else if (name == "load") LoadTransports(true);
+		else if (name == "loadselected") LoadTransports(false);   // the transport tile's right-click: never calls a transport from outside the selection
 		else if (name == "engineers") ToEngineers();
 		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
 		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
@@ -200,7 +211,8 @@ protected:
 private:
 	struct Drag { Waypoint w; std::optional<I::Point> to; bool moveArmed = false; };
 	struct AreaDrag { I::Point centre; std::optional<float> radius; };
-	struct CursorText { float x = 0, y = 0, at = 0; };
+	struct CursorText { float x = 0, y = 0, at = 0; bool attack = false; };
+	struct Offered { Waypoint w; unsigned tag = 0; };
 
 	static I::Queue QueueOf(lua_State* L, int unit) {
 		I::Queue out;
@@ -301,10 +313,10 @@ private:
 		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
 	}
 	// port 17-111, 11-118 smart load: the selected units board the selected (else nearby idle) empty transports, spread by room
-	void LoadTransports() const {
+	void LoadTransports(bool nearby) const {
 		const bool shift = U::Keys().shift;
 		std::set<int> loading;
-		for (const auto& l: HudUnits::SmartLifts(L, M::Selection())) {
+		for (const auto& l: HudUnits::SmartLifts(L, M::Selection(), nearby)) {
 			const bool first = loading.insert(l.transport).second;
 			// Pickup starts the rider's walk immediately. A subsequent STOP cancels that reservation.
 			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});
@@ -389,6 +401,7 @@ private:
 	}
 
 	bool Press(bool key, float x, float y, int button) {
+		if (CoordinatePress(key, x, y, button)) return true;
 		if (area && button != Input::LEFT_BUTTON) {
 			area.reset();
 			return true;
@@ -551,7 +564,6 @@ private:
 		}
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
-		if (d->w.cmd == Input::ATTACK) Coordinate(d->w, dest, hit);
 	}
 	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
@@ -590,19 +602,68 @@ private:
 		if (!patrolText) return;
 		if (HudKit::Now() - patrolText->at >= PATROL_S) return patrolText.reset();
 		const float s = Scale();
-		HudDraw::Text(PATROL_TEXT, patrolText->x, patrolText->y + PATROL_UP * s, PATROL_SIZE * s, {0.0f, 1.0f, 0.0f, 1.0f}, HudDraw::Align::Centre);
+		const HudDraw::Rgba colour = patrolText->attack ? HudDraw::Rgba{1.0f, 0.0f, 0.0f, 1.0f} : HudDraw::Rgba{0.0f, 1.0f, 0.0f, 1.0f};
+		HudDraw::Text(patrolText->attack ? COORDINATED_TEXT : PATROL_TEXT, patrolText->x, patrolText->y + PATROL_UP * s, PATROL_SIZE * s, colour, HudDraw::Align::Centre);
 		HudDraw::End();
 	}
-	// port 17-074 (CWldSession CoordinatedAttack): the selected units without the dragged attack queued join it, so the
-	// whole selection attacks the one target together
-	void Coordinate(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
-		std::vector<int> joining;
+	// port 17-074 (CWldSession CoordinatedAttack): with the queued orders shown, a double click on a queued attack that no
+	// selected unit has gives the selection that attack (the first click) and links the two (the second): whoever reaches
+	// its order first waits for the others (Rules/Orders/OrdersCoordinate.cpp)
+	static bool AttackArmed() { return U::ActiveId().value_or(0) == Input::ATTACK; }
+	std::optional<Offered> Offer(bool key, float x, float y) const {
+		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
+		const bool attacks = AttackArmed() || (U::ActiveId().value_or(0) == 0 && Input::DefaultCommand().value_or(0) == Input::ATTACK);
+		if (!attacks) return std::nullopt;              // before the search over every queue
+		const auto w = At(x, y);
+		if (!w) return std::nullopt;
+		bool selected = false, shared = false;
 		for (const int u: M::Selection()) {
-			if (!I::SharesWaypoint(QueueOf(L, u), w.cmd, w.pos, w.target)) joining.push_back(u);
+			if (Input::Dead(u)) continue;
+			selected = true;
+			shared = shared || I::SharesWaypoint(QueueOf(L, u), w->cmd, w->pos, w->target);
 		}
-		if (joining.empty()) return;
-		if (hit && hit->kind == I::Drop::Kind::Unit && !hit->own) Input::Give(L, joining, Input::ATTACK, {static_cast<float>(hit->id)}, Input::SHIFT);
-		else if (dest) Input::Give(L, joining, Input::ATTACK, {dest->x, dest->y, dest->z}, Input::SHIFT);
+		if (!I::CoordinateOffered(w->cmd == Input::ATTACK && !w->rally, selected, shared, attacks)) return std::nullopt;
+		const auto queue = QueueOf(L, w->unit);
+		if (w->index >= queue.size()) return std::nullopt;
+		return Offered{*w, queue[w->index].tag};
+	}
+	bool CoordinatePress(bool key, float x, float y, int button) {
+		const float gap = static_cast<float>(configHandler->GetIntSafe("DoubleClickTime", CLICK_MS)) / MS;
+		if (!clicks.Second(button, HudKit::Now(), x, y, gap, CLICK_PX * Scale())) {
+			const auto offer = button == (AttackArmed() ? Input::LEFT_BUTTON : Input::RIGHT_BUTTON) ? Offer(key, x, y) : std::nullopt;
+			if (offer) {
+				clicked = *offer;
+				clicks.First(button, HudKit::Now(), x, y);
+			}
+			return false;
+		}
+		std::string units;
+		for (const int u: M::Selection()) {
+			if (Input::Dead(u)) continue;
+			if (!units.empty()) units += ',';
+			units += std::to_string(u);
+		}
+		if (units.empty()) return false;
+		RulesMsg("coordattack:" + std::to_string(clicked.w.unit) + ":" + std::to_string(clicked.tag) + ":" + units);
+		area.reset();
+		offered.reset();
+		patrolText = CursorText{x, y, HudKit::Now(), true};
+		return true;
+	}
+	// the original's hint at the pointer, from the offer until the pointer leaves that waypoint
+	void CoordinateHint(bool key) {
+		const auto m = Input::Mouse();
+		if (offered) {
+			const auto w = key ? At(m.x, m.y) : std::nullopt;
+			const bool same = w && w->cmd == offered->w.cmd && w->target == offered->w.target &&
+				(w->target || (std::abs(w->pos.x - offered->w.pos.x) <= SAME_PLACE && std::abs(w->pos.z - offered->w.pos.z) <= SAME_PLACE));
+			if (!same) offered.reset();
+		}
+		if (!offered) offered = Offer(key, m.x, m.y);
+		if (!offered || patrolText) return;
+		const float s = Scale();
+		HudDraw::Text(AttackArmed() ? COORDINATE_LEFT : COORDINATE_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
+		HudDraw::End();
 	}
 	static std::optional<I::Drop> HitAt(float x, float y) {
 		const auto t = Input::TraceAt(x, y);
@@ -876,6 +937,9 @@ private:
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
 	std::optional<CursorText> patrolText;   // port 17-060
+	std::optional<Offered> offered;         // port 17-074: the attack under the pointer the hint is about
+	Offered clicked;                        // and the one the first click was on
+	I::CoordinateClicks clicks;
 
 	// test only (mod option kt1_portleavestest): the first unit of the player's team gets three moves; the middle waypoint
 	// "dropped" in place must restart the rest as patrols (17-160) and the cursor text must last 3 s (17-060)

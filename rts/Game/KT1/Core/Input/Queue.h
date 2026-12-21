@@ -9,6 +9,7 @@
 #include <cmath>
 #include <optional>
 #include <set>
+#include <utility>
 
 namespace KT1::Core::Input {
 
@@ -82,6 +83,25 @@ inline bool AssistResumes(bool own, bool structure, bool waiting, bool enabled, 
 	return own && structure && waiting && (enabled || startingUpgrade);
 }
 struct Point { float x = 0, y = 0, z = 0; };
+
+// port 17-074 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a queued attack under the pointer
+// that no living selected unit has offers a coordinated attack, while a click there would attack
+inline bool CoordinateOffered(bool attack, bool selected, bool shared, bool clickAttacks) {
+	return attack && selected && !shared && clickAttacks;
+}
+// The second click of a double click on such an attack links the first click's order with it, and gives none of its own.
+class CoordinateClicks {
+public:
+	void First(int button, float now, float x, float y) { first = Click{button, now, x, y}; }   // on an offered attack
+	// Any press ends the wait: true when it is the second click, false when it may be a new first one.
+	bool Second(int button, float now, float x, float y, float gap, float px) {
+		const auto before = std::exchange(first, std::nullopt);
+		return before && before->button == button && now - before->at <= gap && std::abs(x - before->x) <= px && std::abs(y - before->y) <= px;
+	}
+private:
+	struct Click { int button = 0; float at = 0, x = 0, y = 0; };
+	std::optional<Click> first;
+};
 
 namespace QueueDetail {
 constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours

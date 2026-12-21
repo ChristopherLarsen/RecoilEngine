@@ -303,6 +303,7 @@ const std::vector<Core::Orders::DefFacts>& Defs() {
 
 void ResetShared() {
 	ResetAutoSurface();
+	ResetCoordinated();
 	Shared& s = Data();
 	s.config.reset();
 	s.defs.clear();

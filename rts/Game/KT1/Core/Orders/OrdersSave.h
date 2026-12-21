@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Orders/CoordinatedAttack.h"
 #include "Game/KT1/Core/Orders/OrdersState.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/TurnRun.h"
@@ -27,7 +28,8 @@
 
 namespace KT1::Core::Orders {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.amoveStrip)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.amoveStrip;
+                                       // 6: coordinated attacks)
 
 // Spring.KT1.Orders.Native's values as Orders' shared config took them (Rules/Orders OrdersInternal.h HandedValues)
 struct HandedSave {
@@ -67,6 +69,7 @@ struct RuleSave {
 	float guardCheckS = 0, patrolCheckS = 0, fightCheckS = 0;   // the adapter's config over orders.json
 	float guardRadius = 0, repairThreshold = 0, massGate = 0, energyGate = 0;
 	TrackValuesSave track;
+	std::vector<LinkedGroup> coordinated;        // the attack orders that wait for each other
 	bool hasState = false;           // a State follows the rule's part
 };
 

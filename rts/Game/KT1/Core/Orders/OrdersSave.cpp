@@ -22,6 +22,8 @@ constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
 constexpr size_t RING_BYTES = 17;    // DESIGN: RingEntry as written below
+constexpr size_t LINK_BYTES = 8;     // DESIGN: LinkedOrder as written below
+constexpr size_t LINKED_BYTES = 5;   // DESIGN: an empty LinkedCommand (its flag and its count)
 
 void PutCount(Writer& w, size_t n) { w.U32(static_cast<uint32_t>(n)); }
 // a count read back: false (the chunk is refused) past `most` or past what is left
@@ -438,6 +440,15 @@ void SaveRule(const RuleSave& k, Writer& w) {
 	w.F32(t.arrivalMu); w.F32(t.giveUpS);
 	w.Bool(t.schedule); w.Bool(t.skipFarOrderFill); w.Bool(t.skipFarRefill); w.Bool(t.fillBudget); w.Bool(t.routeFollow);
 	w.Bool(t.terrainDeforms);
+	PutCount(w, k.coordinated.size());
+	for (const LinkedGroup& g : k.coordinated) {
+		PutCount(w, g.size());
+		for (const LinkedCommand& c : g) {
+			w.Bool(c.started);
+			PutCount(w, c.orders.size());
+			for (const LinkedOrder& o : c.orders) { w.I32(o.unit); w.U32(o.tag); }
+		}
+	}
 	w.Bool(k.hasState);
 }
 
@@ -481,6 +492,21 @@ bool LoadRule(RuleSave& k, Reader& r, int32_t defCount, int32_t maxUnits) {
 	t.arrivalMu = r.F32(); t.giveUpS = r.F32();
 	t.schedule = r.Bool(); t.skipFarOrderFill = r.Bool(); t.skipFarRefill = r.Bool(); t.fillBudget = r.Bool();
 	t.routeFollow = r.Bool(); t.terrainDeforms = r.Bool();
+	if (!GetCount(r, n, MOST, ID_BYTES)) return false;   // a group is at least its count
+	k.coordinated.assign(n, {});
+	for (LinkedGroup& g : k.coordinated) {
+		if (!GetCount(r, n, MOST, LINKED_BYTES)) return false;
+		g.assign(n, {});
+		for (LinkedCommand& c : g) {
+			c.started = r.Bool();
+			if (!GetCount(r, n, MOST, LINK_BYTES)) return false;
+			c.orders.assign(n, {});
+			for (LinkedOrder& o : c.orders) {
+				o.unit = r.I32(); o.tag = r.U32();
+				if (!r.Ok() || !InUnits(o.unit, units)) return false;
+			}
+		}
+	}
 	k.hasState = r.Bool();
 	return r.Ok();
 }

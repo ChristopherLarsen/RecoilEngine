@@ -36,6 +36,28 @@ KT1_CASE("INPUT-QUEUE-KEY-AT-PRESS", "DS-000006: append or replace is the Shift 
 	KT1_CHECK(QueueKeyFromPress(false, false, true));   // no press held (keyboard order): live Shift
 }
 
+KT1_CASE("INPUT-COORDINATE-CLICKS", "port 17-074: a double click on a queued attack the selection does not have links the attacks") {
+	KT1_CHECK(CoordinateOffered(true, true, false, true));
+	KT1_CHECK(!CoordinateOffered(false, true, false, true));    // not an attack
+	KT1_CHECK(!CoordinateOffered(true, false, false, true));    // nothing selected
+	KT1_CHECK(!CoordinateOffered(true, true, true, true));      // a selected unit has it already
+	KT1_CHECK(!CoordinateOffered(true, true, false, false));    // a click there would not attack
+
+	constexpr float GAP = 0.2f, PX = 6.0f;
+	CoordinateClicks c;
+	KT1_CHECK(!c.Second(3, 1.0f, 50, 50, GAP, PX));             // no first click
+	c.First(3, 1.0f, 50, 50);
+	KT1_CHECK(c.Second(3, 1.15f, 53, 48, GAP, PX));
+	KT1_CHECK(!c.Second(3, 1.2f, 53, 48, GAP, PX));             // the pair is used up
+	c.First(3, 2.0f, 50, 50);
+	KT1_CHECK(!c.Second(3, 2.5f, 50, 50, GAP, PX));             // too late
+	c.First(3, 3.0f, 50, 50);
+	KT1_CHECK(!c.Second(1, 3.1f, 50, 50, GAP, PX));             // the other button
+	KT1_CHECK(!c.Second(3, 3.15f, 50, 50, GAP, PX));            // and it ended the wait
+	c.First(3, 4.0f, 50, 50);
+	KT1_CHECK(!c.Second(3, 4.1f, 60, 50, GAP, PX));             // elsewhere
+}
+
 KT1_CASE("INPUT-ORDER-HOLD", "17-041: mode replacement and quick Shift releases follow UI-139") {
 	OrderHold h;
 	KT1_CHECK(!h.Sample(10, true) && !h.Sample(10, false));  // no order

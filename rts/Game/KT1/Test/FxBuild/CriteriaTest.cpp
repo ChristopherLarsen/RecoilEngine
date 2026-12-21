@@ -131,6 +131,23 @@ KT1_CASE("FXC-SHAKE", "the shake falls with distance and time and ends; its offs
 	KT1_CHECK(!s);
 }
 
+KT1_CASE("FXC-SHAKE-FLOOR", "a shake with a minimum falls in a line to it at the reach and keeps it beyond, until it ends") {
+	const ShakeConfig c;
+	Shake k{{0, 0, 0}, 20, 1, 1.0f, 10.0f};
+	k.floor = 0.5f;
+	KT1_CHECK(Near(ShakeAmp(c, k, 0, 0), 4.0f) && Near(ShakeAmp(c, k, 80, 0), 3.0f));
+	KT1_CHECK(Near(ShakeAmp(c, k, 160, 0), 2.0f) && Near(ShakeAmp(c, k, 5000, 0), 2.0f));
+	KT1_CHECK(Near(ShakeAmp(c, k, 5000, 1.1f), 0));
+	ShakeState s;
+	s = k;
+	Fx::Vec3 offset;
+	KT1_CHECK(CameraOffset(s, c, {5000, 0, 0}, 10.1f, offset));
+	k.floor = 0.0f;
+	ShakeState plain;
+	plain = k;
+	KT1_CHECK(!CameraOffset(plain, c, {5000, 0, 0}, 10.1f, offset));
+}
+
 KT1_CASE("FXC-SHAKE-PAUSED", "a paused game holds the offset: nothing is computed or dropped, even at an earlier time") {
 	const ShakeConfig c;
 	ShakeState s;

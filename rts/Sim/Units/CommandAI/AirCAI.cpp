@@ -414,6 +414,10 @@ void CAirCAI::ExecuteAttack(Command& c)
 	assert(owner->unitDef->canAttack);
 	targetAge++;
 
+	// KT1 hook: port 17-074, a coordinated attack holds its fire and its place until the linked attacks are reached
+	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
+		return;
+
 	if (tempOrder && owner->moveState == MOVESTATE_MANEUVER) {
 		// limit how far away we fly
 		if (orderTarget && LinePointDist(commandPos1, commandPos2, orderTarget->pos) > 1500) {

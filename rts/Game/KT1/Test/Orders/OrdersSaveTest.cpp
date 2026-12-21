@@ -121,6 +121,7 @@ RuleSave Handed() {
 	k.guardRadius = 40;
 	k.track.giveUpS = 6;
 	k.track.terrainDeforms = true;
+	k.coordinated = {{{true, {{4, 70}, {9, 71}}}, {false, {{5, 12}}}}};
 	k.hasState = true;
 	return k;
 }
@@ -206,6 +207,15 @@ KT1_CASE("ORDS-SAVE-RULE", "the rule's part (what the game handed over) loads ba
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(Saved(back) == bytes);
 	KT1_CHECK(back.accepts == k.accepts && back.advance == k.advance && back.rings.size() == k.rings.size());
+
+	KT1_CHECK(back.coordinated.size() == 1 && back.coordinated[0].size() == 2 && back.coordinated[0][0].started);
+	KT1_CHECK(back.coordinated[0][1].orders == k.coordinated[0][1].orders);
+
+	RuleSave stranger = Handed();
+	stranger.coordinated[0][1].orders[0].unit = MAX_UNITS;      // no such unit
+	const std::string strangerBytes = Saved(stranger);
+	Reader r0(strangerBytes);
+	KT1_CHECK(!LoadRule(back, r0, DEFS, MAX_UNITS));
 
 	RuleSave unordered = Handed();
 	std::swap(unordered.rings[0], unordered.rings[1]);

@@ -279,6 +279,11 @@ struct Grid {
 	std::string rml;
 };
 
+// audit-order-panel op-25: a right-click on the transport tile. The original loads the selected units into the selected
+// transports; port 13-093: with an auto-deploying carrier selected it flips that switch instead.
+enum class TransportClick { Load, Deploy };
+inline TransportClick TransportRightClick(bool carrierSelected) { return carrierSelected ? TransportClick::Deploy : TransportClick::Load; }
+
 inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool droneMixed) {
 	if (spec && !spec->label.empty()) return spec->label;
 	if (c.id == DRONE_ASSIST && droneMixed) return "Auto-assist mixed";
@@ -287,6 +292,11 @@ inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool dro
 		if (at >= 0 && at < static_cast<int>(c.params.size())) return c.params[at];
 	}
 	return c.name;
+}
+
+// audit-order-panel op-12: the original puts a question mark in the corner of a button whose units differ
+inline std::string MixedMark() {   // DESIGN: the text mark, its corner and colour (the mixed ring's)
+	return "<div class=\"mixmark\" style=\"position: absolute; right: 1dp; top: 0dp; font-size: 11dp; line-height: 12dp; color: #f5cd7e;\">?</div>";
 }
 
 inline Grid Build(const Input& in) {
@@ -335,10 +345,12 @@ inline Grid Build(const Input& in) {
 		if (c && in.active == c->id) cls += " armed";
 		if (c && c->id == TRANSPORT && in.autoDeploy)     // port 13-093: the ring marks auto-deploy on
 			cls += in.autoDeploy->mixed ? " deploy-mixed" : in.autoDeploy->value.value_or(0.0f) > 0.0f ? " deploy-on" : "";
+		if (c && c->id == TRANSPORT && !disabled && in.autoDeploy && in.autoDeploy->mixed) extra += MixedMark();
 		if (c && c->type == TYPE_MODE) {
 			const auto m = in.mode(c->id);
 			if (!disabled && (m.mixed || (c->id == DRONE_ASSIST && in.droneMixed))) {
 				cls += " mixed";
+				extra += MixedMark();
 				label = (spec ? spec->label : c->name) + " (mixed)";
 			} else if (c->id == FIRE_STATE) {
 				const int v = m.value ? static_cast<int>(*m.value) : 1;
@@ -359,7 +371,7 @@ inline Grid Build(const Input& in) {
 			label = (c->id == SILO_BUILD ? label : "Launch") + " \xC2\xB7 " + stock.Label();
 			const int pips = std::min(stock.count, PIP_CAP);
 			if (pips > 0) {
-				extra = "<div style=\"display: block; height: 4dp; margin-top: 0dp; line-height: 4dp; text-align: center;\">";
+				extra += "<div style=\"display: block; height: 4dp; margin-top: 0dp; line-height: 4dp; text-align: center;\">";
 				for (int k = 0; k < pips; ++k)
 					extra += "<span style=\"display: inline-block; width: 3dp; height: 3dp; margin: 0dp 1dp; background-color: #e6a03c;\"></span>";
 				extra += "</div>";
@@ -372,7 +384,9 @@ inline Grid Build(const Input& in) {
 		}
 		std::string tip = "tip=\"" + HudKit::Esc(label) + "\" ";
 		if (!action.empty()) tip += "tipaction=\"" + HudKit::Esc(action) + "\" ";
-		if (c && c->id == TRANSPORT && in.autoDeploy) tip += "tipdesc=\"Right-click this button to toggle automatic deployment.\" ";
+		if (c && c->id == TRANSPORT) tip += TransportRightClick(in.autoDeploy.has_value()) == TransportClick::Deploy
+			? "tipdesc=\"Right-click this button to toggle automatic deployment.\" "
+			: "tipdesc=\"Right-click this button to load the selected units into the selected transports. Hold Shift to queue.\" ";
 		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + HudKit::Esc(action)
 			+ "\"><div class=\"tc\"><div class=\"ti ic-" + icon + "\"" + (in.accents ? Accent(action) : "") + "></div>" + extra + "</div></div>";
 	}
@@ -383,7 +397,7 @@ inline Grid Build(const Input& in) {
 		const auto key = in.letter ? in.letter("toggle_" + t.kind) : std::string();
 		const auto shortcut = key.empty() ? std::string() : "<div class=\"tk\">" + HudKit::Esc(key) + "</div>";
 		out.rml += "<div tip=\"" + HudKit::Esc(label) + "\" tipaction=\"toggle_" + t.kind + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
-			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div>" + shortcut + "</div></div>";
+			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div>" + (t.mode.mixed ? MixedMark() : "") + shortcut + "</div></div>";
 		out.toggleKinds.push_back(t.kind);
 	}
 	return out;

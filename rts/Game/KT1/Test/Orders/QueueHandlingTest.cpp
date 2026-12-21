@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/CoordinatedAttack.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
@@ -879,6 +880,36 @@ KT1_CASE("ORD-DS32-GROUND-ATTACK-TRIES", "DS-000032: a ground attack gives way t
 	KT1_CHECK(!GroundAttackDone(10, false));       // a lone ground attack keeps firing
 	KT1_CHECK_EQ(GroundShots(2, 7u, 7u), 2);       // same front order keeps its count
 	KT1_CHECK_EQ(GroundShots(2, 7u, 8u), 0);       // a new front order starts again
+}
+
+KT1_CASE("ORD-COORD-ATTACK", "port 17-074: linked attacks hold until each of the commands has a unit that reached its order") {
+	const auto holds = [](const LinkedOrder&) { return true; };
+	CoordinatedAttacks book;
+	KT1_CHECK(book.Empty() && !book.Wait({1, 10}, holds));                     // not linked: attacks at once
+	book.Link({1, 10}, {false, {{1, 10}, {2, 20}}}, {false, {{3, 30}, {4, 40}}});
+	KT1_CHECK(book.Wait({1, 10}, holds) && book.Wait({2, 20}, holds));         // the whole first command waits for the second
+	KT1_CHECK(!book.Wait({3, 30}, holds) && book.Empty());                     // one unit of the second is there: all attack
+	KT1_CHECK(!book.Wait({1, 10}, holds) && !book.Wait({4, 40}, holds));
+
+	book.Link({1, 11}, {true, {{1, 11}}}, {false, {{3, 31}}});                 // the hovered attack is under way already
+	KT1_CHECK(!book.Wait({3, 31}, holds));
+}
+
+KT1_CASE("ORD-COORD-GROUP", "port 17-074: a third command joins the same group; an order that is gone holds nobody up") {
+	const auto holds = [](const LinkedOrder&) { return true; };
+	CoordinatedAttacks book;
+	book.Link({1, 10}, {false, {{1, 10}}}, {false, {{2, 20}}});
+	book.Link({2, 20}, {false, {{2, 20}}}, {false, {{3, 30}}});
+	KT1_CHECK(book.Groups().size() == 1 && book.Groups()[0].size() == 3);
+	book.Link({1, 10}, {false, {{1, 10}}}, {false, {{3, 30}}});                // linked already: not twice
+	KT1_CHECK(book.Groups()[0].size() == 3);
+	KT1_CHECK(book.Wait({1, 10}, holds) && book.Wait({2, 20}, holds));
+	KT1_CHECK(!book.Wait({1, 10}, [](const LinkedOrder& o) { return o.unit != 3; }));   // the third dropped its order
+
+	book.Link({1, 12}, {false, {{1, 12}}}, {false, {{2, 22}}});
+	KT1_CHECK(book.Wait({1, 12}, holds));
+	book.Forget(2);                                                            // it died
+	KT1_CHECK(book.Empty() && !book.Wait({1, 12}, holds));
 }
 
 KT1_CASE("ORD-DS42-PATROL-REMOVE-CLEARS-RECLAIM", "DS-000042: removing a Patrol or Fight takes its leading internal reclaim/repair too") {

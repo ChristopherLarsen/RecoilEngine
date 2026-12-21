@@ -53,6 +53,14 @@ inline std::vector<int> ShadowResolutions() {
 	return out;
 }
 
+// PARITY: anti-aliasing off, 2, 4, 8, and 16 where the graphics device has it. Lower steps stay on every device: the window falls back by itself.
+constexpr int AA_TOP = 16;
+inline std::vector<int> AntiAliasSamples(int deviceMax) {
+	std::vector<int> out = {0, 2, 4, 8};
+	if (deviceMax >= AA_TOP) out.push_back(AA_TOP);
+	return out;
+}
+
 // PARITY: the in-game options dialog has the Video tab. The display rows (mode, monitor, resolution, refresh) stay on the game
 // menu's Options page, which keeps or reverts a display change; every other video row is in the HUD dialog too.
 inline bool HudVideoRow(std::string_view id) {

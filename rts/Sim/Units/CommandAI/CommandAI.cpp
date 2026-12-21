@@ -1618,6 +1618,10 @@ void CCommandAI::ExecuteAttack(Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(owner->unitDef->canAttack);
 
+	// KT1 hook: port 17-074, a coordinated attack holds its fire and its place until the linked attacks are reached
+	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
+		return;
+
 	if (inCommand == CMD_ATTACK) {
 		if (targetDied || (c.GetNumParams() == 1 && UpdateTargetLostTimer(int(c.GetParam(0))) == 0)) {
 			FinishCommand();

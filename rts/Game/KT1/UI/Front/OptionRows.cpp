@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Common/SettingKeys.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Rendering/GL/FBO.h"
 
 namespace KT1::Front {
 namespace {
@@ -172,7 +173,9 @@ void EngineRows(std::vector<OptionRow>& rows) {
 	shadowSize.get = [] { return Value(Presets::ShadowSizeOf(Video::Int("ShadowMapSize", F::SHADOW_RES_DEFAULT))); };
 	shadowSize.set = [](const Value& v) { Video::Presets().SetShadowSize(v.Int(F::SHADOW_RES_DEFAULT)); };
 	rows.push_back(std::move(shadowSize));
-	auto aa = Engine("v_aa", "options.video.aa", {Value(0), Value(2), Value(4), Value(8)}, 0, "MSAALevel", nullptr);   // DESIGN: samples
+	std::vector<Value> samples;
+	for (const int n: F::AntiAliasSamples(FBO::GetMaxSamples())) samples.emplace_back(n);
+	auto aa = Engine("v_aa", "options.video.aa", std::move(samples), 0, "MSAALevel", nullptr);
 	aa.show = [](const Value& v) { return v.n == 0.0f ? T("options.off") : T("options.times", One(v.Text())); };
 	aa.restart = true;
 	rows.push_back(std::move(aa));

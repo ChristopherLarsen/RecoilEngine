@@ -1164,6 +1164,10 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(owner->unitDef->canAttack);
 
+	// KT1 hook: port 17-074, a coordinated attack holds its fire and its place until the linked attacks are reached
+	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
+		return;
+
 	// KT1 hook: ORD-004 v6 R8, a patrolling ground unit follows its target up to the pursuit limit off its route, in place
 	// of the move-state leash below
 	const float kt1Limit = ((tempOrder || c.IsInternalOrder()) && orderTarget != nullptr && KT1OnPatrol(commandQue))

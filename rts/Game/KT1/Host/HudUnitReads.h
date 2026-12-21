@@ -82,7 +82,7 @@ struct Lift { int transport = 0, rider = 0; };
 std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units);
 // port 11-118 smart load: the selection's riders spread over its empty flying transports, or, with none selected, over the
 // team's idle empty ones near the riders; by room class (Cargo::Spread). The plain Lifts when the room data is not read.
-std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units);   // which empty flying transport of these takes which other
+std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units, bool nearby = true);   // which empty flying transport of these takes which other; nearby: with none selected, call idle ones near the riders
 bool Drawn(int unit);                                       // a unit of mine Spring.GetVisibleUnits lists
 std::optional<int> UnitAt(int x, int y);                    // Spring.TraceScreenRay's unit at a window point from the top left
 std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2);   // selectable armies, Spring.GetUnitsInScreenRectangle

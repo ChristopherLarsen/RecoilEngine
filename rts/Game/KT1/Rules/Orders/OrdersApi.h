@@ -8,6 +8,7 @@
 #ifndef KT1_RULES_ORDERS_API_H
 #define KT1_RULES_ORDERS_API_H
 
+#include <cstdint>
 #include <span>
 #include <utility>
 #include <vector>
@@ -23,6 +24,10 @@ struct SimContext;
 namespace Orders {
 
 void QueueReplaced(int unit); // accepted replacement invalidates deferred waypoint work
+
+// port 17-074 (PARITY:faf-re CUnitAttackTargetTask): the unit has reached this attack order, and it is linked with attacks no
+// unit has reached yet: it holds, neither moving nor firing on it. False for every order that is not linked.
+bool AttackWaits(int unit, std::uint32_t tag);
 
 // ---- attack-move (asks system AMove) -------------------------------------------------------------------------------
 

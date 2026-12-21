@@ -595,7 +595,7 @@ std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units) {
 	}
 	return out;
 }
-std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units) {
+std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units, bool nearby) {
 	constexpr float NEARBY = 1024.0f;      // PLACEHOLDER: elmos from the riders' mean position an unselected transport is called from (the original takes selected transports only)
 	if (!Cargo::Ready()) return Lifts(L, units);
 	const auto empty = [](const CUnit* u) {
@@ -618,6 +618,7 @@ std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units) {
 	mx /= static_cast<float>(riders.size());
 	mz /= static_cast<float>(riders.size());
 	if (cands.empty()) {
+		if (!nearby) return {};
 		for (const auto* u: unitHandler.GetUnitsByTeam(TeamOf(riders.front())))
 			if (empty(u)) cands.push_back({u->id, u->pos.x, u->pos.z, false, u->commandAI->commandQue.empty()});
 	}

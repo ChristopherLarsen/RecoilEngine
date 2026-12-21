@@ -243,6 +243,44 @@ KT1_CASE("HUD-ORDERS-MIXED", "only participating modes contribute and a disabled
 	KT1_CHECK(disabled.find("mixed") == std::string::npos);
 }
 
+KT1_CASE("HUD-ORDERS-QUESTION-MARK", "op-12: a button whose units differ carries a question mark, no other button does") {
+	const auto marks = [](const Input& in) {
+		const auto rml = Build(in).rml;
+		int n = 0;
+		for (size_t at = rml.find(">?</div>"); at != std::string::npos; at = rml.find(">?</div>", at + 1)) ++n;
+		return n;
+	};
+	auto in = Base();
+	in.cmds = {Of(MOVE), Of(FIRE_STATE, TYPE_MODE), Of(TRANSPORT)};
+	in.toggles = {{"shield", Mode{1.0f, false}}, {"intel", Mode{0.0f, false}}};
+	in.autoDeploy = Mode{0.0f, false};
+	KT1_CHECK_EQ(marks(in), 0);
+	in.toggles[0].mode.mixed = true;
+	KT1_CHECK_EQ(marks(in), 1);
+	in.autoDeploy->mixed = true;
+	KT1_CHECK_EQ(marks(in), 2);
+	in.mode = [](int) { return Mode{0.0f, true}; };
+	KT1_CHECK_EQ(marks(in), 3);
+	in.cmds[1].disabled = in.cmds[2].disabled = true;
+	KT1_CHECK_EQ(marks(in), 1);
+}
+
+KT1_CASE("HUD-ORDERS-TRANSPORT-RIGHT", "op-25: a right-click on the transport tile loads the selected units, or flips a selected carrier's deployment") {
+	KT1_CHECK(TransportRightClick(false) == TransportClick::Load && TransportRightClick(true) == TransportClick::Deploy);
+	auto in = Base();
+	in.cmds = {Of(TRANSPORT)};
+	KT1_CHECK(Build(in).rml.find("load the selected units into the selected transports") != std::string::npos);
+	in.autoDeploy = Mode{0.0f, false};
+	KT1_CHECK(Build(in).rml.find("load the selected units") == std::string::npos);
+}
+
+KT1_CASE("HUD-ORDERS-DRONE-PLACE", "op-06: the drone button keeps the original's place, and gives way when that place is taken") {
+	using namespace KT1::Core::HudUnitPanel;
+	KT1_CHECK_EQ(Preferred("drone_assist"), 9);
+	KT1_CHECK(Arrange({"other", "drone_assist", "reclaim"}) == std::vector<int>({7, 9, 11}));
+	KT1_CHECK(Arrange({"ferry", "drone_assist"}) == std::vector<int>({9, 7}));
+}
+
 KT1_CASE("HUD-ORDERS-ICON-MODES", "selection modes, mixed state and monochrome scheme") {
 	auto in = Base();
 	in.accents = false;
