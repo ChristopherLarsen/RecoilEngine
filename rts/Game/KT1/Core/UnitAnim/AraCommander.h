@@ -135,6 +135,9 @@ struct Charge {
 	int lastAim = -1;
 };
 
+// What a save keeps of the charge, as sim frames.
+template<class A> void Walk(A& a, Charge& s) { a.I(s.armedAt); a.I(s.lastAim); }
+
 inline bool ShotAllowed(ShotInput in, float minEnergy)
 {
 	return !(in.energy < minEnergy || in.building || in.upgrading || in.submerged || in.arriving);

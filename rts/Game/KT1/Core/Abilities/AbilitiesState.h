@@ -17,8 +17,9 @@ namespace KT1::Core::Abilities {
 
 // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
 // 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2; 6: regen aura and stun pulse roles and the aura buffs, 13-010/
-// 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger). Older saves are refused.
-constexpr uint32_t SAVE_VERSION = 7;
+// 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
+// 8: a definition's command unit mark). Older saves are refused.
+constexpr uint32_t SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -46,7 +47,7 @@ struct Def {
 	}
 	bool DroneSwitch() const { return reach.has_value() && drones > 0; }   // DS-000144: a station that works itself has no drones to switch
 	template<class A> void Walk(A& a) {
-		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, preset);
+		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, command, preset);
 	}
 };
 struct Upgrade {

@@ -173,7 +173,7 @@ private:
 		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
-		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; not saved, as in CommanderScript
+		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;

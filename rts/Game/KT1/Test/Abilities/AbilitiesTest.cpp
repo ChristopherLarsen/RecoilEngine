@@ -260,6 +260,24 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	KT1_CHECK(!broken.Ok());
 }
 
+KT1_CASE("ABIL-SAVE-COMMAND", "a definition's command unit mark comes back, so a unit made after a load is still no deputy") {
+	State s = Set(), t;
+	s.defs.assign(2, Def());
+	s.defs[0].command = true;
+	for (Def& d : s.defs) d.upgrades = 1;
+	s.defs[0].preset = {3, 5};
+	s.defs[1].preset = {4};
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	Reader r(w.Bytes());
+	WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd() && t.defs.size() == 2);
+	KT1_CHECK(t.defs[0].command && !t.defs[1].command);
+	KT1_CHECK(t.defs[0].upgrades == 1 && t.defs[0].preset == s.defs[0].preset && t.defs[1].preset == s.defs[1].preset);
+}
+
 KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save from before them is refused unread") {
 	State s = Set(), t;
 	s.sets[0][1].upkeep = 25.0f;
@@ -275,7 +293,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 7");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
