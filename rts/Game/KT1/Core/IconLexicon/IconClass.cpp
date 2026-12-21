@@ -35,6 +35,8 @@ Domain DomainOf(std::string_view outline) {
 	if (outline == "square" || outline == "circle" || outline == "wall") return Domain::Build;
 	if (outline == "ship" || outline == "sub" || outline == "carrier") return Domain::Sea;
 	if (outline == "land" || outline == "hover" || outline == "amph") return Domain::Land;
+	// PARITY: the commander's and support commander's own outlines are ground units, not aircraft (icon_map.lua)
+	if (outline == "command" || outline == "support" || outline == "crest") return Domain::Land;
 	return Domain::Air;
 }
 

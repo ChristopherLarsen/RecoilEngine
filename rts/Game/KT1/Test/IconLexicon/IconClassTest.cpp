@@ -97,6 +97,17 @@ KT1_CASE("ICOCLS-FIELDS", "tier bars, mark, domain, draw group and size follow t
 	KT1_CHECK(ClassFor(sized, config).fake);
 }
 
+KT1_CASE("ICOCLS-COMMAND-LAND", "commander outlines count as ground units, never as aircraft") {
+	const IconConfig config;
+	const struct { const char* outline; const char* command; } rows[] = {{"command", "cmd"}, {"support", "support"}, {"crest", "cmd"}};
+	for (const auto& row : rows) {
+		const IconClass c = ClassFor(Def(row.outline, "star", "1", row.command), config);
+		KT1_CHECK(c.domain == Domain::Land && !c.air);
+		KT1_CHECK(c.mobile && !c.rotates && c.shape == Shape::Circle);
+		KT1_CHECK_EQ(static_cast<int>(c.drawGroup), 4);
+	}
+}
+
 KT1_CASE("ICOCLS-ROTATE", "icons stay upright unless the size config turns rotation on, and buildings never turn") {
 	IconConfig config;
 	config.sizes.rotate = true;
