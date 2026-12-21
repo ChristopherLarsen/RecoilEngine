@@ -45,7 +45,12 @@ constexpr float NO_DISTANCE = 1;            // DESIGN: elmos; nothing to look al
 
 F::Flat At(const CUnit& u) { return {u.pos.x, u.pos.z}; }
 F::Flat Sub(F::Flat a, F::Flat b) { return {a.x - b.x, a.z - b.z}; }
-bool Living(int32_t id) { return Doors::Living(id) != nullptr; }
+// a unit inside a transport is out of the formation: it neither leads nor steers while it is carried
+CUnit* Afoot(int32_t id) {
+	CUnit* u = Doors::Living(id);
+	return u != nullptr && u->GetTransporter() == nullptr ? u : nullptr;
+}
+bool Living(int32_t id) { return Afoot(id) != nullptr; }
 CSupComGroundMoveType* Ground(const CUnit& u) { return dynamic_cast<CSupComGroundMoveType*>(u.moveType); }
 CSupComAirMoveType* Air(const CUnit& u) { return dynamic_cast<CSupComAirMoveType*>(u.moveType); }
 
@@ -161,14 +166,14 @@ bool Formations::InPlace(const CUnit& u, const F::HoldRecord& m) const {
 bool Formations::LegReady(int32_t key, const F::Group& g, F::LeadState& lead, int32_t frame) const {
 	bool ready = true;
 	for (const int32_t id : g.ids) {
-		const CUnit* u = Doors::Living(id);
+		const CUnit* u = Afoot(id);
 		const F::HoldRecord* m = state.HoldIn(id, key);
 		if (u == nullptr || m == nullptr || lead.Counted(id) || Engaged(*u, *m)) continue;
 		const auto f = state.follow.find(id);
 		if (f != state.follow.end() && f->second.stillSet && frame - f->second.stillAt >= Core::Rate::Every(F::WAIT_GIVE_UP_S)) continue;
 		const auto h = state.held.find(id);
 		if (h == state.held.end() || &h->second != m || !InPlace(*u, *m)) ready = false;
-		else if (InfoOf(*u).fly) lead.counted.push_back(id);   // an aircraft does not stand at its place: once is enough
+		else if (InfoOf(*u).fly) lead.Count(id);   // an aircraft does not stand at its place: once is enough
 	}
 	return ready;
 }
@@ -185,14 +190,14 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 	std::vector<CUnit*> members;
 	for (const int32_t id : g.ids) {
 		const auto h = state.held.find(id);
-		CUnit* u = Doors::Living(id);
+		CUnit* u = Afoot(id);
 		if (u != nullptr && h != state.held.end() && h->second.group == key) members.push_back(u);
 	}
 	if (members.empty()) {   // not begun yet, or a patrol's leg that comes again
 		lead.NewLeg();
 		return;
 	}
-	const CUnit* leader = Doors::Living(state.LeaderNow(key, Living));
+	const CUnit* leader = Afoot(state.LeaderNow(key, Living));
 	const F::HoldRecord* slot = nullptr;    // the leader's, once it is on this leg
 	if (leader != nullptr) {
 		const auto h = state.held.find(leader->id);

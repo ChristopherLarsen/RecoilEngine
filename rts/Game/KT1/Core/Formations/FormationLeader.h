@@ -44,7 +44,12 @@ struct LeadState {                          // a formation move's leader, by gro
 		arrived = formed = false;
 		counted.clear();
 	}
-	bool Counted(int32_t id) const { return std::find(counted.begin(), counted.end(), id) != counted.end(); }
+	// kept in id order: a 2,000-strong air group asks this for every member each step, so it must not be a scan
+	bool Counted(int32_t id) const { return std::binary_search(counted.begin(), counted.end(), id); }
+	void Count(int32_t id) {
+		const auto at = std::lower_bound(counted.begin(), counted.end(), id);
+		if (at == counted.end() || *at != id) counted.insert(at, id);
+	}
 };
 struct Follower {                           // by unit
 	bool placeSet = false;

@@ -114,7 +114,7 @@ struct State {
 		LeadState* lead = FormOf(group);
 		if (lead == nullptr) return;
 		if (const auto it = groups.find(group); it != groups.end() && it->second.leader == id) lead->arrived = true;
-		if (!lead->Counted(id)) lead->counted.push_back(id);
+		lead->Count(id);
 	}
 	// FRM-006 R10: a patrol's running leg is over and the queued hold at `index` begins; the one it leaves queues up again
 	bool TakePatrolLeg(UnitId id, size_t index) {

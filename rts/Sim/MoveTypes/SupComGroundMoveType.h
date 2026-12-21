@@ -97,7 +97,7 @@ public:
 	bool FollowingLeader() const { return followOn && !followFinal && progressState == Active; }
 	/// started as a follower and still going, to the moving place or to its own final slot
 	bool StartedAsFollower() const { return followOn && progressState == Active; }
-	void SetFollowAim(const float3& aim) { followAim = aim * XZVector; followFinal = false; }
+	void SetFollowAim(const float3& aim) { followAim = (aim * XZVector).cClampInBounds(); followFinal = false;   // never off the map }
 	void FollowToSlot() { followFinal = true; }   ///< straight on to the goal
 	void FollowOwnPath();                         ///< a path of its own to the goal, at the present speed
 	void FollowAgain();                           ///< back from its own path to the place

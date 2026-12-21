@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <vector>
 
 #include "Game/KT1/Core/Formations/FormationLeader.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
@@ -179,4 +180,24 @@ KT1_CASE("FRM-006-PATROL-LEG", "R10: a new patrol leg takes the queued hold and 
 	s.leads[a].NewLeg();
 	KT1_CHECK(!s.leads[a].arrived && !s.leads[a].formed && s.leads[a].counted.empty());
 	KT1_CHECK(s.TakePatrolLeg(1, 0) && s.held[1].group == a);
+}
+
+KT1_CASE("FRM-006-COUNTED-SORTED", "R10: the members a leg no longer waits for are kept in id order and counted once, so asking for a big group is not a scan") {
+	LeadState lead;
+	for (const int32_t id: {9, 3, 7, 3, 9, 1}) lead.Count(id);
+	KT1_CHECK(lead.counted == (std::vector<int32_t>{1, 3, 7, 9}));
+	KT1_CHECK(lead.Counted(7) && !lead.Counted(8) && !lead.Counted(0) && !lead.Counted(10));
+	lead.NewLeg();
+	KT1_CHECK(lead.counted.empty() && !lead.Counted(7));
+}
+
+KT1_CASE("FRM-006-LEADER-CARRIED", "R2: a leader that is carried (not living for the formation) passes the lead on, and takes it back once it is out") {
+	State s;
+	const int32_t g = Move(s, {{1, 2}, {2, 7}, {3, 7}});
+	Alive living;
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 2);
+	living.dead.insert(2);                       // carried: the rule's predicate says no, the hold stays
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 3);
+	living.dead.clear();
+	KT1_CHECK_EQ(s.LeaderOf(g, living), 3);      // the group keeps the one it has until that one is gone
 }

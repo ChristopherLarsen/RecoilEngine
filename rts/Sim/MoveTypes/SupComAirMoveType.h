@@ -72,7 +72,7 @@ public:
 	/// formation follower (FRM-006): steers to a place the formation rule moves; the goal stays its own final slot
 	bool FollowingLeader() const { return followOn && !followFinal && progressState == Active; }
 	bool StartedAsFollower() const { return followOn && progressState == Active; }
-	void SetFollowAim(const float3& aim) { followAim = aim * XZVector; followFinal = false; }
+	void SetFollowAim(const float3& aim) { followAim = (aim * XZVector).cClampInBounds(); followFinal = false;   // never off the map }
 	void FollowToSlot() { followFinal = true; }
 
 	/// Lua (Spring.MoveCtrl.SetGunshipMoveTypeData): supcomRise90 (winged: seconds to 90 % of the top speed),
