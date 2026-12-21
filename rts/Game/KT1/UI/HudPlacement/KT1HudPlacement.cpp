@@ -22,7 +22,7 @@ namespace U = HudUnits;
 
 constexpr char NAME[] = "HudPlacement";
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds between scans of my structures in view
-constexpr float MODEL_ALPHA = 0.60f;      // DESIGN: the ghost's model
+constexpr float MODEL_ALPHA = 0xD8 / 255.0f;   // the ghost model, as the original (faf-re ghost alpha 0xD8, ~0.85)
 constexpr int LEFT = 1, MIDDLE = 2, RIGHT = 3;        // DESIGN: the engine's mouse buttons
 constexpr int ESCAPE = 27;                // DESIGN: the key code
 
