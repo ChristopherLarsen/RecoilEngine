@@ -77,7 +77,7 @@ bool Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	const float rate = At(builder).rate * StationShare(builder);
 	const float step = values.reclaimFactor * rate / values.settlesPerSecond;          // REQ ECO-008 R1
 	const bool mass = f.left.m > USED_UP;
-	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, values.settlesPerSecond);
+	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, PROP_TIME_MULT, values.settlesPerSecond);
 	if (mass) {
 		if (room <= NOTHING) Full(builder, team);
 		if (!(std::min(step, f.left.m) > 0)) return false;

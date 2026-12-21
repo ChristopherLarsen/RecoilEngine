@@ -80,15 +80,29 @@ KT1_CASE("ECOB-WRECK", "a wreck is used up mass and energy evenly; the last step
 	KT1_CHECK(t.gone && t.gain.m == 0.0f);
 }
 
-KT1_CASE("ECOB-PROP", "a prop gives mass at the rate with energy in proportion; mass is banked in full (DS-000007; settlement decides what fits)") {
-	Taken t = PropStep({20, 40}, {20, 40}, 5, 4, 10);   // 2 mass a settle
-	KT1_CHECK(t.gain.m == 2.0f && t.gain.e == 4.0f && t.left.m == 18.0f && t.left.e == 36.0f && !t.gone);
-	t = PropStep({20, 40}, {20, 40}, 5, 4, 10);   // DS-000007: no storage cap here, the whole step is gained
-	KT1_CHECK(t.gain.m == 2.0f && t.left.m == 18.0f);
-	t = PropStep({0, 3}, {0, 40}, 5, 4, 10);             // energy only
-	KT1_CHECK(t.gain.e == 2.0f && t.left.e == 1.0f && !t.gone);
-	t = PropStep({0, 1}, {0, 40}, 5, 4, 10);
-	KT1_CHECK(t.gain.e == 1.0f && t.gone);
+KT1_CASE("ECOB-PROP", "a prop is used up in mult x max(mass, energy) / (factor x rate) seconds, both paid evenly; mass is banked in full (DS-000007; settlement decides what fits)") {
+	// factor 4, rate 5, mult 0.5, 10 settles a second: max 40 -> a tenth of 40 x ... part = 4*5/(0.5*40)/10 = 0.1
+	Taken t = PropStep({20, 40}, {20, 40}, 5, 4, 0.5f, 10);
+	KT1_CHECK(Near(t.gain.m, 2) && Near(t.gain.e, 4) && Near(t.left.m, 18) && Near(t.left.e, 36) && !t.gone);
+	// energy-heavy tree: time follows the energy, not the mass
+	t = PropStep({1, 40}, {1, 40}, 5, 4, 0.5f, 10);
+	KT1_CHECK(Near(t.gain.e, 4) && Near(t.gain.m, 0.1f));
+	t = PropStep({0, 3}, {0, 40}, 5, 4, 0.5f, 10);       // energy only: 4 a settle, 3 left
+	KT1_CHECK(Near(t.gain.e, 3) && t.gone);
+	t = PropStep({0, 40}, {0, 40}, 5, 4, 0.5f, 10);
+	KT1_CHECK(Near(t.gain.e, 4) && Near(t.left.e, 36) && !t.gone);
+	t = PropStep({0, 0}, {0, 0}, 5, 4, 0.5f, 10);
+	KT1_CHECK(t.gone);
+	// whole job: 10 mass / 20 energy, factor 5, rate 1, mult 0.5: 20/(10) = 2 s = 20 settles at 10 a second
+	Amounts left{10, 20};
+	int settles = 0;
+	while (settles < 100) {
+		t = PropStep(left, {10, 20}, 1, 5, PROP_TIME_MULT, 10);
+		++settles;
+		if (t.gone) break;
+		left = t.left;
+	}
+	KT1_CHECK(settles >= 19 && settles <= 21);
 }
 
 KT1_CASE("ECOB-UNITRECLAIM", "a unit takes multiplier x cost / (factor x rate) seconds, at least one settle") {

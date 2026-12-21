@@ -82,32 +82,34 @@ Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float mul
 	return t;
 }
 
-Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps) {
+Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float multiplier, float tps) {
 	Taken t;
 	t.left = left;
-	const float step = factor * rate / tps;
-	if (left.m > USED_UP) {
-		const float taken = std::min(step, left.m);
-		float energy = 0;
-		if (taken > 0) {
-			t.gain.m = taken;   // DS-000007, ECO-008 v4 R3: banked in full; settlement spends, shares or clamps it (FAF CUnitReclaimTask)
-			if (left.e > USED_UP) energy = left.e * taken / left.m;
-			t.left.m = left.m - taken;
-			if (energy > 0) {
-				t.gain.e = energy;
-				t.left.e = left.e - energy;
-			}
-		}
-		t.gone = t.left.m <= USED_UP;
-		t.progress = t.left.m / std::max(maxima.m, NOTHING);
-	} else {
-		const float energy = std::min(step, std::max(0.0f, left.e));
-		if (energy > 0) t.gain.e = energy;
-		t.left = {0, std::max(0.0f, left.e - energy)};
-		t.gone = t.left.e <= USED_UP;
-		t.progress = t.left.e / std::max(maxima.e, NOTHING);
+	// original Prop.lua GetReclaimCosts: time = multiplier x max(mass, energy) / rate, mass and energy paid evenly
+	const float m0 = std::max(0.0f, left.m);
+	const float e0 = std::max(0.0f, left.e);
+	const float vm = maxima.m > NOTHING ? maxima.m : m0;
+	const float ve = maxima.e > NOTHING ? maxima.e : e0;
+	const float full = std::max(vm, ve);
+	if (full <= NOTHING) {
+		t.gone = true;
+		return t;
 	}
-	t.changed = !t.gone;
+	const float part = factor * rate / (multiplier * full) / tps;
+	const float takeM = std::min(m0, vm * part);
+	const float takeE = std::min(e0, ve * part);
+	const float m1 = m0 - takeM;
+	const float e1 = e0 - takeE;
+	t.gain.m = takeM;   // DS-000007, ECO-008 v4 R3: banked in full; settlement spends, shares or clamps it (FAF CUnitReclaimTask)
+	t.gain.e = takeE;
+	t.left = {m1, e1};
+	t.gone = m1 <= USED_UP && e1 <= USED_UP;
+	if (t.gone) {
+		t.gain = {m0, e0};
+		return t;
+	}
+	t.progress = std::max(m1 / std::max(vm, NOTHING), e1 / std::max(ve, NOTHING));
+	t.changed = true;
 	return t;
 }
 
