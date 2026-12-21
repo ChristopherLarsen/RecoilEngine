@@ -38,6 +38,11 @@ inline bool RepairRefused(const RepairFacts& f) {
 // the order and at every step of the work; one still being built does
 constexpr bool ReclaimRefused(bool airborne, bool beingBuilt) { return airborne && !beingBuilt; }
 
+// DS-000174 (PARITY:faf-re CUnitCaptureTask::TaskTick): a target in the air ends the capture order at every step of the task,
+// the walk included. The order itself is accepted (Sim checks no layer for a capture), so one queued behind others still
+// works on an aircraft that has landed by then
+constexpr bool CaptureRefused(bool airborne) { return airborne; }
+
 } // namespace KT1::Core::Builders
 
 #endif

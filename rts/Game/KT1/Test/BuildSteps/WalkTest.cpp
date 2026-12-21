@@ -808,6 +808,51 @@ KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete cap
 	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Captured && events[0].other == 7 && events[0].team == 0);
 }
 
+// PARITY:faf-re CUnitCaptureTask::TaskTick: a target in the air ends the order before any work; on the ground it is captured.
+KT1_CASE("ECOB-WALK-CAPTURE-AIRBORNE", "DS-000174: an aircraft in the air takes no capture and the order ends; landed, it is captured") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.units[3].airborne = true;
+	Values v = Active();
+	v.captureFactor = 1000;
+	Input values = Change(Op::Values, NONE);
+	values.values = v;
+	r.walk.Apply(values);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	KT1_CHECK((r.world.ended == std::vector<std::pair<UnitId, UnitId>>{{1, 3}}));
+	for (const float asked : r.world.asked) KT1_CHECK_EQ(asked, 0.0f);
+	r.Step(3);
+	KT1_CHECK(r.world.ended.size() == 1 && !r.world.Did("destroy 3") && r.world.units.contains(3));
+	r.world.units[3].airborne = false;
+	r.world.asked.clear();
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(6);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(9);
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
+	KT1_CHECK(r.world.ended.size() == 1);
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-TAKEOFF", "DS-000174: a target that takes off before the complete capture settles keeps its side, and the order ends") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	Values v = Active();
+	v.captureFactor = 1000;
+	Input values = Change(Op::Values, NONE);
+	values.values = v;
+	r.walk.Apply(values);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.world.units[3].airborne = true;
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(!r.world.Did("destroy 3") && r.world.units.contains(3) && !r.world.units.contains(7));
+	KT1_CHECK((r.world.ended == std::vector<std::pair<UnitId, UnitId>>{{1, 3}}));
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE-CARGO", "a captured transport's cargo is held before the destroy and boards the successor (DS-000045)") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
