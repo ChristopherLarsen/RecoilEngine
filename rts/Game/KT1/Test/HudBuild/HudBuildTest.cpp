@@ -373,7 +373,7 @@ KT1_CASE("HUD-BUILD-CARD-PRODUCTION", "first-minute 11: the card shows separate 
 	c.upgradeTitle = "Big Generator";
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Build time 00:12") != std::string::npos);   // audit-unit-rollover: whole seconds, rounded down
-	KT1_CHECK(rml.find("Produces Power +20/s") != std::string::npos);
+	KT1_CHECK(rml.find("Produces Power +20.0/s") != std::string::npos);
 	KT1_CHECK(rml.find("Neighbours: power upkeep -6.3% - 1.3%") != std::string::npos);
 	KT1_CHECK(rml.find("Upgrades to Big Generator") != std::string::npos);
 	KT1_CHECK(rml.find("Hazard") == std::string::npos && rml.find("Upkeep") == std::string::npos);
