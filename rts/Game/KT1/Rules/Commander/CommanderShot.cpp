@@ -9,6 +9,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -181,11 +182,12 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 
 // the nearest enemy in sight within the shot's range that a manual-fire order may take (ties: the lower id)
 int32_t Commander::NearestInReach(const CUnit& u, int32_t team, float range) const {
+	const auto noRush = MatchStartApi::NoRushOf(u.team);   // DS-000268
 	int32_t best = Doors::NO_UNIT;
 	float bestD = 0;
 	for (const int32_t id : Doors::InCylinder(u.pos.x, u.pos.z, range)) {
 		const CUnit* t = Doors::Unit(id);
-		if (teamHandler.AlliedTeams(t->team, team) || !losHandler->InLos(t, u.allyteam) || Refused(u.id, id)) continue;
+		if (teamHandler.AlliedTeams(t->team, team) || !losHandler->InLos(t, u.allyteam) || Refused(u.id, id) || !noRush.Contains(t->pos.x, t->pos.z)) continue;
 		const float d = u.midPos.distance(t->midPos);
 		if (best != Doors::NO_UNIT && (d > bestD || (d == bestD && id > best))) continue;
 		best = id;
@@ -266,7 +268,7 @@ void Commander::ShotFrame(int32_t f) {
 		if (armed || status.autoPaused || state.automatic.count(id) == 0 || AtWork(*u, q)) continue;
 		const CUnit* near = CGameHelper::GetClosestEnemyUnit(u, u->pos, range, u->allyteam);
 		int32_t target = near != nullptr ? near->id : Doors::NO_UNIT;
-		if (near != nullptr && Refused(id, target)) target = NearestInReach(*u, team, range);
+		if (near != nullptr && (Refused(id, target) || !MatchStartApi::NoRushOf(team).Contains(near->pos.x, near->pos.z))) target = NearestInReach(*u, team, range);
 		if (target != Doors::NO_UNIT) Doors::Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MANUALFIRE), 0.0f, static_cast<float>(target)}, ALT_KEY);
 	}
 }

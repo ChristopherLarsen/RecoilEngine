@@ -209,6 +209,33 @@ KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hol
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
+KT1_RATE_CASE("ORD-ACT-NO-RUSH", "DS-000268: a patrol and a guard pass over enemies outside the no-rush circle, and take them when it is over") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(4, DEF_TANK, 1, 200, 100);
+	rig.world.queues[1] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.area = {50, 100, 149};
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.area = {};
+	CheckPatrol(a, 1);
+	KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 4");
+
+	Rig guard(testCase.StepsPerSecond());
+	guard.Put(1, DEF_TANK, 0, 100, 100);
+	guard.Put(2, DEF_TANK, 0, 120, 100);
+	guard.Put(4, DEF_TANK, 1, 200, 100);
+	guard.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	guard.world.area = {50, 100, 149};
+	Actor g = guard.At(0);
+	CheckGuard(g, 1, 2, 7);
+	for (const std::string& line : guard.world.log) KT1_CHECK(line.find("attack") == std::string::npos);
+	guard.world.area.radius = 150;            // it stands on the edge
+	CheckGuard(g, 1, 2, 7);
+	KT1_CHECK(!guard.world.log.empty() && guard.world.log.back() == "insert 1 attack 4");
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a detour outside the route limit") {
 	Rig rig(testCase.StepsPerSecond());
 	OrdersConfig config;

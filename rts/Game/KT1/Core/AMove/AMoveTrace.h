@@ -77,6 +77,7 @@ public:
 	FrontOrder Front(UnitId unit) override;
 	StepOrder OwnStepOf(UnitId unit) override;
 	int32_t ScanSteps(UnitId unit) override;
+	MatchStart::NoRush PickArea(UnitId unit) override;
 	Engaged Engage(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) override;
 	EngagedPair Engage2(UnitId unit, UnitId target) override;
 	bool BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& rank) override;
@@ -118,6 +119,7 @@ public:
 	FrontOrder Front(UnitId unit) override;
 	StepOrder OwnStepOf(UnitId unit) override;
 	int32_t ScanSteps(UnitId unit) override;
+	MatchStart::NoRush PickArea(UnitId unit) override;
 	Engaged Engage(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) override;
 	EngagedPair Engage2(UnitId unit, UnitId target) override;
 	bool BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& rank) override;

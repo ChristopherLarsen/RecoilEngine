@@ -35,6 +35,7 @@ public:
 	int32_t refused = 0;
 	Refusal lastRefusal = Refusal::None;
 	int32_t setTargets = 0;
+	KT1::Core::MatchStart::NoRush circle;   // of every shooter's army
 
 	FakeUnit* F(int32_t id) { auto it = u.find(id); return it == u.end() ? nullptr : &it->second; }
 	bool ValidUnit(int32_t id) override { return F(id) != nullptr; }
@@ -75,6 +76,7 @@ public:
 	int32_t WeaponTarget(int32_t id, int32_t) override { return F(id) ? F(id)->weaponTarget : NONE; }
 	int32_t ChosenTarget(int32_t id, int32_t n) override { auto it = chosen.find(id * 100 + n); return it == chosen.end() ? NONE : it->second; }
 	void SetWeaponTarget(int32_t id, int32_t, int32_t t) override { if (F(id)) F(id)->weaponTarget = t; ++setTargets; }
+	bool OpenToPick(int32_t, int32_t t) override { return F(t) != nullptr && circle.Contains(F(t)->pos[0], F(t)->pos[2]); }
 	void WriteRefusal(int32_t, Refusal r, int32_t) override { ++refused; lastRefusal = r; }
 };
 
@@ -339,6 +341,25 @@ KT1_RATE_CASE("TGT-COMMAND-GUN", "unit_cmd_gun: scan on its delay, first class t
 	RunCommandGuns(s, c, p.gunScanSteps + 1, w);
 	KT1_CHECK_EQ(s.gunner[s.units.index.SlotOf(1)].target, NONE);
 	KT1_CHECK(AllowTarget(s, c, 1, 10, 1, 3, 0, w) == false);
+}
+
+KT1_RATE_CASE("TGT-GUN-NO-RUSH", "DS-000268 PARITY:faf-re Unit::UpdateBlipsInRange: a gun picks nothing outside its army's no-rush circle, the edge is inside") {
+	const TargetingDefs d = Defs();
+	const TargetingParams p = Params();
+	const TargetingContext c{d, p};
+	FakeWorld w = World();
+	w.u[1].def = 3;
+	w.u[1].range = {{1, 200}};
+	w.order = {10, 11, 12};
+	w.circle = {0, 0, 99};
+	TargetState s;
+	s.Init(64);
+	TargetUnitCreated(s, c, 1, 3, 0);
+	RunCommandGuns(s, c, p.gunScanSteps, w);
+	KT1_CHECK_EQ(s.gunner[s.units.index.SlotOf(1)].target, NONE);
+	w.circle.radius = 100;                    // the nearest stands on the edge
+	RunCommandGuns(s, c, 2 * p.gunScanSteps, w);
+	KT1_CHECK_EQ(s.gunner[s.units.index.SlotOf(1)].target, 10);
 }
 
 KT1_RATE_CASE("TGT-GUN-TIE", "COMBAT risk 8: equal rank and equal distance keep the first in the engine query order") {

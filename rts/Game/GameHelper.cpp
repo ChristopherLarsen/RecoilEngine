@@ -9,6 +9,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Damage/BlastArea.h"
 #include "Game/KT1/Core/Damage/FireRate.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
 #include "Lua/LuaUI.h"
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
@@ -419,9 +420,11 @@ namespace {
 		 */
 		struct EnemyAircraft : public Enemy_InLos
 		{
-			EnemyAircraft(const CUnit* exclUnit, int allyTeam) : Enemy_InLos(exclUnit, allyTeam) {}
+			const KT1::Core::MatchStart::NoRush noRush;   // KT1 hook: DS-000268
+			EnemyAircraft(const CUnit* exclUnit, int allyTeam, int pickerTeam) :
+				Enemy_InLos(exclUnit, allyTeam), noRush(KT1::MatchStartApi::NoRushOf(pickerTeam)) {}
 			bool Unit(const CUnit* u) {
-				return (u->unitDef->canfly && (modInfo.fireAtCrashing || !u->IsCrashing()) && Enemy_InLos::Unit(u));
+				return (u->unitDef->canfly && (modInfo.fireAtCrashing || !u->IsCrashing()) && noRush.Contains(u->pos.x, u->pos.z) && Enemy_InLos::Unit(u));
 			}
 		};
 
@@ -490,13 +493,14 @@ namespace {
 		struct ClosestValidTarget : public ClosestUnit
 		{
 			const CMobileCAI* const cai;
+			const KT1::Core::MatchStart::NoRush noRush;   // KT1 hook: DS-000268
 
 			ClosestValidTarget(const float3& pos, float searchRadius, const CMobileCAI* cai) :
-				ClosestUnit(pos, searchRadius), cai(cai) {}
+				ClosestUnit(pos, searchRadius), cai(cai), noRush(KT1::MatchStartApi::NoRushOf(cai->owner->team)) {}
 
 			void AddUnit(CUnit* u) {
 				const float sqDist = (pos - u->midPos).SqLength2D();
-				if (sqDist <= closeSqDist && cai->IsValidTarget(u, nullptr)) {
+				if (sqDist <= closeSqDist && noRush.Contains(u->pos.x, u->pos.z) && cai->IsValidTarget(u, nullptr)) {
 					closeSqDist = sqDist;
 					closeUnit = u;
 				}
@@ -657,6 +661,7 @@ size_t CGameHelper::GenerateWeaponTargets(const CWeapon* weapon, const CUnit* av
 	targets.reserve(32);
 
 	const int tempNum = gs->GetTempNum();
+	const auto noRush = KT1::MatchStartApi::NoRushOf(weaponOwner->team);   // KT1 hook: DS-000268
 
 	for (int t = 0; t < teamHandler.ActiveAllyTeams(); ++t) {
 		if (teamHandler.Ally(weaponOwner->allyteam, t))
@@ -671,7 +676,7 @@ size_t CGameHelper::GenerateWeaponTargets(const CWeapon* weapon, const CUnit* av
 
 				targetUnit->tempNum = tempNum;
 
-				if (!weapon->TestTarget(testPos, SWeaponTarget(targetUnit)))
+				if (!noRush.Contains(targetUnit->pos.x, targetUnit->pos.z) || !weapon->TestTarget(testPos, SWeaponTarget(targetUnit)))
 					continue;
 
 				const unsigned short targetLOSState = targetUnit->losStatus[weaponOwner->allyteam];
@@ -814,11 +819,11 @@ CUnit* CGameHelper::GetClosestFriendlyUnit(const CUnit* excludeUnit, const float
 	return q.GetClosestUnit();
 }
 
-CUnit* CGameHelper::GetClosestEnemyAircraft(const CUnit* excludeUnit, const float3& pos, float searchRadius, int searchAllyteam)
+CUnit* CGameHelper::GetClosestEnemyAircraft(const CUnit* excludeUnit, const float3& pos, float searchRadius, int searchAllyteam, int pickerTeam)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	Query::ClosestUnit q(pos, searchRadius);
-	QueryUnits(Filter::EnemyAircraft(excludeUnit, searchAllyteam), q);
+	QueryUnits(Filter::EnemyAircraft(excludeUnit, searchAllyteam, pickerTeam), q);
 	return q.GetClosestUnit();
 }
 

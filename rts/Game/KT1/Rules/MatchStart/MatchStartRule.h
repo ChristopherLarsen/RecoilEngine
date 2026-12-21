@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/MatchStart/NoRush.h"
 #include "Game/KT1/Core/MatchStart/StartLayout.h"
 #include "Game/KT1/Core/MatchStart/StartState.h"
 #include "Game/KT1/KT1Rule.h"
@@ -35,7 +36,7 @@ public:
 	// the layout (mch_start): the armies in team order; spec without points
 	Core::MatchStart::Layout MakeLayout(Core::MatchStart::Spec spec);
 	int32_t Prebuilt(int32_t team, const std::vector<int32_t>& defs);   // R7: how many were made
-	bool ProtectCentre(int32_t team, float& x, float& z) const;   // the no-rush circle's centre (spawn + the map's offset); false: no spot
+	bool Circle(int32_t team, Core::MatchStart::NoRush& out) const;   // the no-rush circle: the spawn + the map's offset, the match's radius; false: no spot
 	bool Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const;   // R9
 	// the armies (game_spawn): where each starts, then its units
 	int32_t Spawn(const StartArmy& army, bool base, const std::vector<Core::MatchStart::Point>& points);   // the unit, -1: none
@@ -51,9 +52,8 @@ private:
 	bool Civilian(int32_t team) const;
 	std::vector<int32_t> Teams() const;   // playable armies only, ascending
 	void Base(const StartArmy& army, float x, float z, const std::vector<Core::MatchStart::Point>& points);
-	// PARITY:15-060 the map's no-rush offsets by start point (from 1, index point - 1), elmos; read from the map list at
-	// every Initialize, so not saved
-	std::vector<Core::MatchStart::Place> protectOffsets;
+	// PARITY:15-060 the map's no-rush circle; read from the map list at every Initialize, so not saved
+	Core::MatchStart::NoRushMap noRushMap;
 };
 
 } // namespace KT1

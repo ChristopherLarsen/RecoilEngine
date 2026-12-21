@@ -17,7 +17,7 @@ namespace {
 
 	enum class Q : uint8_t {
 		Valid, Position, Facts, AllyOf, HoldsFire, Front, OwnStepOf, ScanSteps, Engage, Engage2, BestKey, Seen, SeesNow,
-		Friends, Wrecks, Path, SetMaxSpeed
+		Friends, Wrecks, Path, SetMaxSpeed, PickArea
 	};
 	Question Ask(Q q, int32_t a, int32_t b = 0, int32_t c = 0) { return {static_cast<uint8_t>(q), a, b, c}; }
 	int32_t Bits(float v) { return std::bit_cast<int32_t>(v); }
@@ -88,6 +88,7 @@ namespace {
 		switch (q) {
 			case Q::Valid: case Q::HoldsFire: case Q::SeesNow: case Q::SetMaxSpeed: GetBool(r); break;
 			case Q::Position: GetBool(r); r.Get<float>(); r.Get<float>(); break;
+			case Q::PickArea: r.Get<float>(); r.Get<float>(); r.Get<float>(); break;
 			case Q::Facts: case Q::AllyOf: case Q::ScanSteps: GetInt(r); break;
 			case Q::Front: case Q::OwnStepOf: r.Get<uint8_t>(); GetInt(r); break;
 			case Q::Engage: GetEngaged(r); break;
@@ -242,6 +243,16 @@ StepOrder RecordPort::OwnStepOf(UnitId unit) {
 	if (New(Ask(Q::OwnStepOf, unit))) {
 		row->Put(static_cast<uint8_t>(v.kind));
 		PutInt(*row, static_cast<int32_t>(v.tag));
+	}
+	return v;
+}
+
+MatchStart::NoRush RecordPort::PickArea(UnitId unit) {
+	const MatchStart::NoRush v = inner.PickArea(unit);
+	if (New(Ask(Q::PickArea, unit))) {
+		row->Put(v.x);
+		row->Put(v.z);
+		row->Put(v.radius);
 	}
 	return v;
 }
@@ -420,6 +431,17 @@ StepOrder ReplayPort::OwnStepOf(UnitId unit) {
 	if (!found) return v;
 	v.kind = static_cast<Orders::OwnKind>(r.Get<uint8_t>());
 	v.tag = static_cast<uint32_t>(GetInt(r));
+	return v;
+}
+
+MatchStart::NoRush ReplayPort::PickArea(UnitId unit) {
+	bool found = false;
+	ByteReader r = Find(Ask(Q::PickArea, unit), found);
+	MatchStart::NoRush v;
+	if (!found) return v;
+	v.x = r.Get<float>();
+	v.z = r.Get<float>();
+	v.radius = r.Get<float>();
 	return v;
 }
 

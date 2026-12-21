@@ -267,7 +267,7 @@ bool CAirCAI::AirAutoGenerateTarget(AAirMoveType* myPlane) {
 		const int pick = KT1::Core::Targeting::AutoAttackPick(true, gunTarget, -1);
 		tgt = (pick >= 0)? unitHandler.GetUnit(pick): nullptr;
 	} else if (ownerDef->IsFighterAirUnit()) {
-		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * 10.0f, searchRadius, owner->allyteam);
+		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * 10.0f, searchRadius, owner->allyteam, owner->team);
 	} else {
 		tgt = CGameHelper::GetClosestValidTarget(owner->pos + owner->speed * 20.0f, searchRadius, owner->allyteam, this);
 	}
@@ -357,7 +357,7 @@ void CAirCAI::ExecuteFight(Command& c)
 			const float3 ofs = owner->speed * 10.0f;
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
-			enemy = CGameHelper::GetClosestEnemyAircraft(nullptr, pos, 1000.0f * owner->moveState, owner->allyteam);
+			enemy = CGameHelper::GetClosestEnemyAircraft(nullptr, pos, 1000.0f * owner->moveState, owner->allyteam, owner->team);
 		}
 
 		if (IsValidTarget(enemy, nullptr) && (owner->moveState != MOVESTATE_MANEUVER || LinePointDist(commandPos1, commandPos2, enemy->pos) < 1000)) {

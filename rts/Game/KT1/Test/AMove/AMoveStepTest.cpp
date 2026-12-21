@@ -164,6 +164,20 @@ KT1_RATE_CASE("AM-PICK-ORDER", "weapon 1's targets first, then rank, then distan
 	KT1_CHECK(!c.primary);
 }
 
+KT1_RATE_CASE("AM-NO-RUSH", "DS-000268: an attack-move passes over a threat outside the no-rush circle and takes it when the time is over") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 100, Soldier(), 1);
+	run.world.area = {0, 0, 310};             // the threat is 316 from its centre
+	run.Start(1, 1000, 0);
+	run.Steps(3 * run.params.tick);
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	run.world.area = {};
+	run.Steps(3 * run.params.tick);
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+}
+
 KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in sight halts a ground unit, never an aircraft") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier());
