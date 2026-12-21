@@ -242,7 +242,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 		const LuaRulesParams::Param* hold = ReadableParam(*u, "hold_reason");
 		const float* code = hold != nullptr ? std::get_if<float>(&hold->value) : nullptr;
 		constexpr float HOLD_PAUSED = 2.0f;   // DESIGN (eco_readout.lua): the economy's pause code
-		out.paused = (code != nullptr && *code == HOLD_PAUSED) || (u->unitDef->onoffable && !u->activated && !u->beingBuilt);
+		out.paused = (code != nullptr && *code == HOLD_PAUSED) || (!u->beingBuilt && ((u->unitDef->onoffable && !u->activated) || Toggles::PausedLook(u->id)));
 	}
 	return true;
 }

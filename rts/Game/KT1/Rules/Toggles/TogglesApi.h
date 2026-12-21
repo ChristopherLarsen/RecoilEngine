@@ -15,6 +15,7 @@ bool Active();
 bool Test(int32_t unit, Core::Toggles::Cap cap);       // the def names the cap
 bool Allowed(int32_t unit, Core::Toggles::Cap cap);    // the runtime mask still has it
 bool Working(int32_t unit, Core::Toggles::Cap cap);    // shield set=on, the rest clear=on
+bool PausedLook(int32_t unit);                         // one of its switches is off (the icon's pause badge)
 
 // Only definitions without a mode switch should use the general activation
 // flag. A custom toggle order updates the saved script bit independently.
