@@ -96,8 +96,11 @@ public:
 		const float radius,
 		std::vector<CUnit*>& units,
 		std::vector<CFeature*>& features,
-		std::vector<CPlasmaRepulser*>* repulsers = nullptr
+		std::vector<CPlasmaRepulser*>* repulsers = nullptr,
+		const float boundsScale = 1.0f // how much of each unit's and feature's bounding radius to allow for
 	);
+	/// the candidates of an area blast, the ones only its cube reaches included (KT1 Core/Damage/BlastArea.h)
+	void GetBlastTargets(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features);
 
 	/**
 	 * Returns all units within @c radius of @c pos,
@@ -115,6 +118,11 @@ public:
 	 * mins and maxs, which extends infinitely along the y-axis
 	 */
 	void GetUnitsExact(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
+	/**
+	 * KT1 hook: as above, by each unit's mid point instead of its position (DS-000146);
+	 * for callers that then test the mid point
+	 */
+	void GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
 	/**
 	 * Returns all features within @c radius of @c pos,
 	 * takes the 3D model radius of each feature into account,

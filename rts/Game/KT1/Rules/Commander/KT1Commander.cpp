@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <limits>
 
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
@@ -107,7 +108,23 @@ bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 	if (version != CO::SAVE_VERSION) return false;
 	Core::Registry::WalkIn a(r);
 	a(state);
-	return a.Ok();
+	if (!a.Ok()) return false;
+	// as DS-000143: the engine does not save these flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
+	const auto shipOut = [this](int32_t def) {
+		const auto it = ships.find(def);
+		return it != ships.end() ? PlanOf(it->second).out : std::numeric_limits<int32_t>::max();
+	};
+	for (const CO::ArrivalLook& l : state.ArrivalLooks(gs->GetLuaSimFrame(), shipOut)) {
+		CUnit* u = Doors::Unit(l.unit);
+		if (u == nullptr) continue;
+		Hide(*u, l.hidden);
+		u->noSelect = true;
+	}
+	for (const int32_t id : state.Carriers()) {
+		CUnit* u = Doors::Unit(id);
+		if (u != nullptr) u->noSelect = true;
+	}
+	return true;
 }
 
 void Commander::Log(const char* format, ...) {

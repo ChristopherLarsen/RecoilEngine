@@ -212,7 +212,15 @@ private:
 	void BuildOne(UnitId builder, int32_t now, World& world);
 	void WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, int32_t now, World& world);
 	UnitId GuardedFactory(UnitId builder, int32_t now, World& world);
-	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world);
+	struct Aim {
+		bool has = false;          // the target has a place
+		float x = 0;
+		float z = 0;
+	};
+	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world, const Aim& aim);
+	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world) {
+		return SetupDone(builder, key, anySpeed, now, world, Aim{});
+	}
 	void MarkWorking(UnitId builder, int32_t now, int32_t target, bool feature, World& world);
 	void Ask(int32_t team, Amounts amount, UnitId unit, const Job& job, World& world);
 	void Advance(UnitId target, float part, int32_t now, World& world);
@@ -281,6 +289,7 @@ private:
 	// the settle under way
 	Stage stage = Stage::Idle;
 	std::vector<UnitId> walk;                      // scratch: the ids of the walk under way
+	std::vector<UnitId> captorList;                // scratch: one capture target's captors
 	std::map<UnitId, float> shieldAsked;           // scratch: help reserved for the same shield this settle
 	std::vector<float> proposed;                   // scratch: progress or health after earlier builders' requests
 	std::map<UnitId, StationJob> stationJobs;       // scratch: idle stations' auto work, from this settle's scan

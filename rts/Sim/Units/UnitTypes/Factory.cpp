@@ -6,6 +6,8 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Core/Orders/FactoryWork.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include <algorithm>
+
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
@@ -41,6 +43,8 @@
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Core/Rally/FactoryGuard.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 
 CR_BIND_DERIVED(CFactory, CUnit, )
 CR_REG_METADATA(CFactory, (
@@ -513,7 +517,14 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 	const CFactoryCAI* factoryCAI = static_cast<CFactoryCAI*>(commandAI);
 	const CCommandQueue& factoryCmdQue = factoryCAI->newUnitCommands;
 
-	if (factoryCmdQue.empty() && unitCmdQue.empty()) {
+	// KT1 hook: DS-000133 the factory's own assist order is not one for its units
+	const int kt1AssistOf = KT1::RallyApi::AssistOf(id);
+	const auto kt1Inherits = [kt1AssistOf](const Command& c) {
+		const bool guard = c.GetID() == CMD_GUARD && c.GetNumParams() > 0;
+		return KT1::Core::Rally::ProductInherits(guard, guard ? static_cast<int>(c.GetParam(0)) : -1, kt1AssistOf);
+	};
+
+	if (std::none_of(factoryCmdQue.begin(), factoryCmdQue.end(), kt1Inherits) && unitCmdQue.empty()) {
 		SendToEmptySpot(unit);
 		return;
 	}
@@ -555,6 +566,7 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 
 		// copy factory orders for new unit
 		for (auto ci = factoryCmdQue.begin(); ci != factoryCmdQue.end(); ++ci) {
+			if (!kt1Inherits(*ci)) continue;
 			Command c = *ci;
 			c.SetOpts(c.GetOpts() | SHIFT_KEY);
 

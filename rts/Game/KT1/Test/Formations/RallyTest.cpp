@@ -191,6 +191,39 @@ KT1_CASE("RALLY-CORE-EXITRALLY", "ord_rally.lua GroundExit with a rally: R3d's e
 	KT1_CHECK(out[0].internal && out[0].order.x == 1000 && out[0].order.z > 1000 && out[1].order.z == 3000);
 }
 
+KT1_CASE("RALLY-DS84-PATROL-FIRST", "DS-000084: a rally that begins with Patrol loops from the factory, not the exit side point") {
+	GroundExitFacts f;
+	f.fx = 1000;
+	f.fz = 1000;
+	f.facXsize = f.facZsize = 8;
+	f.unitXsize = f.unitZsize = 3;
+	f.exitSide = f.exitFwd = 4;
+	const std::vector<ExitPoint> land = {{3, 0}, {-3, 0}};
+	const std::vector<RallyOrder> patrol = {Point(Kind::Patrol, 1500, 1000), Point(Kind::Patrol, 1600, 1200)};
+	f.points = land;
+	f.rally = patrol;
+	std::vector<ExitOrder> out;
+	GroundExit(f, out);
+	KT1_CHECK_EQ(out.size(), size_t(4));   // side point, the start, A, B
+	if (out.size() != 4) return;
+	KT1_CHECK(out[0].internal && out[0].order.x == 1024 && !out[0].anchor);
+	KT1_CHECK(out[1].anchor && out[1].shift && !out[1].internal && out[1].order.kind == Kind::Patrol);
+	KT1_CHECK(out[1].order.x == 1000 && out[1].order.z == 1000);
+	KT1_CHECK(!out[2].anchor && out[2].order.x == 1500 && !out[3].anchor && out[3].order.x == 1600);
+	// an assisting factory's product inherits the assisted factory's rally: its loop starts there
+	f.rest = true;
+	f.restX = 1200;
+	f.restZ = 900;
+	GroundExit(f, out);
+	KT1_CHECK(out.size() == 4 && out[1].anchor && out[1].order.x == 1200 && out[1].order.z == 900);
+	f.rest = false;
+	// Move first: the loop starts at the move's point as before (ORD-004 R16), no start of its own here
+	const std::vector<RallyOrder> move = {Point(Kind::Move, 1500, 1000), Point(Kind::Patrol, 1600, 1200)};
+	f.rally = move;
+	GroundExit(f, out);
+	KT1_CHECK(out.size() == 3 && !out[0].anchor && !out[1].anchor && !out[2].anchor);
+}
+
 KT1_CASE("RALLY-CORE-EXITRALLY-FACING", "DS-000003: with a rally, east/west-facing factories use the map-axis exit points (FAF CalculateRollOffPoint)") {
 	GroundExitFacts f;
 	f.fx = 1000;

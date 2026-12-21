@@ -606,7 +606,10 @@ private:
 	}
 	static std::optional<I::Drop> HitAt(float x, float y) {
 		const auto t = Input::TraceAt(x, y);
-		if (t.kind == Input::Hit::Unit) return I::Drop{I::Drop::Kind::Unit, t.id, {}, Input::Allied(t.id)};
+		if (t.kind == Input::Hit::Unit) {
+			const auto* d = U::Find(U::Seen(t.id).def);
+			return I::Drop{I::Drop::Kind::Unit, t.id, {}, Input::Allied(t.id), d == nullptr || d->Param("eco_reclaimable") != "0"};
+		}
 		if (t.kind == Input::Hit::Feature) return I::Drop{I::Drop::Kind::Feature, t.id, {}, false};
 		const auto p = Ground(x, y);
 		return p ? std::optional<I::Drop>(I::Drop{I::Drop::Kind::Ground, 0, *p, false}) : std::nullopt;

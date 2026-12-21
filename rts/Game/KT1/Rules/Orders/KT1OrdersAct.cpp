@@ -182,7 +182,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 void EngineActPort::InCylinder(float x, float z, float radius, std::vector<CO::UnitId>& out) {
 	out.clear();
 	QuadFieldQuery query;
-	quadField.GetUnitsExact(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	quadField.GetUnitsExactMid(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *query.units) {
 		if (!Fakes::Is(u) && u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius) out.push_back(u->id);
 	}

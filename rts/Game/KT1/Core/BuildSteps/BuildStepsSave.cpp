@@ -99,16 +99,22 @@ template<class T> void GetTeam(Reader& r, T& t) {
 // ---- the parts
 
 void SaveAccess::Save(const Latency& s, Writer& w) {
-	PutSparse(w, s.work, [](const Latency::State& x) { return x.key.kind != WorkKind::None || x.since != 0 || x.last != 0; },
-		[&w](const Latency::State& x) { w.U8(static_cast<uint8_t>(x.key.kind)); w.I32(x.key.target); w.I32(x.since); w.I32(x.last); });
+	PutSparse(w, s.work, [](const Latency::State& x) { return x.key.kind != WorkKind::None || x.since != 0 || x.last != 0 || x.unfolded || x.angle != 0; },
+		[&w](const Latency::State& x) {
+			w.U8(static_cast<uint8_t>(x.key.kind)); w.I32(x.key.target); w.I32(x.since); w.I32(x.last);
+			w.Bool(x.unfolded); w.Bool(x.waiting); w.Bool(x.building); w.F32(x.unfolding); w.F32(x.angle); w.I32(x.armLast);   // DS-000119
+		});
 }
 
-bool SaveAccess::Load(Latency& s, Reader& r) {
-	return GetSparse(r, s.work, [&r](Latency::State& x) {
+bool SaveAccess::Load(Latency& s, Reader& r, uint32_t version) {
+	return GetSparse(r, s.work, [&r, version](Latency::State& x) {
 		const uint8_t kind = r.U8();
 		if (kind > static_cast<uint8_t>(WorkKind::Capture)) return false;
 		x.key.kind = static_cast<WorkKind>(kind);
 		x.key.target = r.I32(); x.since = r.I32(); x.last = r.I32();
+		if (version >= 4) {   // DS-000119
+			x.unfolded = r.Bool(); x.waiting = r.Bool(); x.building = r.Bool(); x.unfolding = r.F32(); x.angle = r.F32(); x.armLast = r.I32();
+		}
 		return true;
 	});
 }
@@ -233,7 +239,7 @@ bool SaveAccess::Load(Walk& s, Reader& r, uint32_t version) {
 		list->Clear();
 		if (!GetIds(r, [&](UnitId id) { return s.Valid(id) && list->Insert(id); })) return false;
 	}
-	if (!Load(s.latency, r) || !Load(s.rolloff, r) || !Load(s.paid, r) || !Load(s.capture, r)) return false;
+	if (!Load(s.latency, r, version) || !Load(s.rolloff, r) || !Load(s.paid, r) || !Load(s.capture, r)) return false;
 	if (!GetMap(r, s.unitReclaim, [&](UnitId builder, UnitId& target) {
 			target = r.I32();
 			return s.Valid(builder);

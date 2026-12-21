@@ -85,7 +85,10 @@ struct SaveNote {
 		if (!stamp.IsNil() && (stamp.kind != Value::Kind::Number || stamp.n < 0.0f || stamp.n > VERSION || stamp.n != std::floor(stamp.n))) return false;
 		for (const auto& [key, mine]: {std::pair{"game", &game}, std::pair{"version", &version}, std::pair{"engine", &engine}}) {
 			const Value v = note->At(Value(key));
-			if (!v.IsNil() && v.Text() != *mine) return false;
+			if (v.IsNil()) continue;
+			const std::string saved = v.Text();
+			// a headless build and a windowed one of the same version write the same saves
+			if (&*mine == &engine ? BuildStamp::PlainVersion(saved) != BuildStamp::PlainVersion(*mine) : saved != *mine) return false;
 		}
 		return true;
 	}

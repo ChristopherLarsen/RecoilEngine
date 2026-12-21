@@ -6,6 +6,7 @@
 #define KT1_HOST_VIEWERRULES_H
 
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/DrawHost/ViewerSight.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
@@ -13,23 +14,25 @@
 
 namespace KT1::ViewerRules {
 
+static_assert(LOS_INLOS == Core::DrawHost::SIGHT_NOW && LOS_INRADAR == Core::DrawHost::SIGHT_RADAR
+	&& LOS_PREVLOS == Core::DrawHost::SIGHT_BEFORE && LOS_CONTRADAR == Core::DrawHost::SIGHT_TRACKED);
+
 inline bool ReadsAsAlly(const CUnit& u) { return gu->spectatingFullView || u.allyteam == gu->myAllyTeam; }
 
-// IsUnitVisible: the unit exists for the viewer
+// IsUnitVisible, and a remembered structure (INT-006 v4 R1): the unit exists for the viewer
 inline bool Seen(const CUnit& u) {
-	return ReadsAsAlly(u) || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) && (u.losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) != 0);
+	return ReadsAsAlly(u) || (teamHandler.IsValidAllyTeam(gu->myAllyTeam)
+		&& Core::DrawHost::Exists(u.losStatus[gu->myAllyTeam], u.unitDef->IsImmobileUnit()));
 }
 
 // IsUnitInLos
 inline bool InSight(const CUnit& u) { return ReadsAsAlly(u) || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) && (u.losStatus[gu->myAllyTeam] & LOS_INLOS) != 0); }
 
-// IsUnitTyped: in sight, or seen before and not lost from radar since
+// IsUnitTyped: in sight, or seen before and not lost from radar since; a structure seen before stays typed
 inline bool Typed(const CUnit& u) {
 	if (ReadsAsAlly(u)) return true;
 	if (!teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
-	const unsigned short los = u.losStatus[gu->myAllyTeam];
-	constexpr unsigned short prev = LOS_PREVLOS | LOS_CONTRADAR;
-	return (los & LOS_INLOS) != 0 || (los & prev) == prev;
+	return Core::DrawHost::TypeKnown(u.losStatus[gu->myAllyTeam], u.unitDef->IsImmobileUnit());
 }
 
 // GetUnitDefID: the def id the viewer may know, 0 when the type is unknown

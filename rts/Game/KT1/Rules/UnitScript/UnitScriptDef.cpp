@@ -13,14 +13,19 @@
 #include "Game/KT1/Core/UnitScript/FxBones.h"   // airfx-hover-naval-bones
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
+#include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Lua/LuaParser.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 
 using namespace KT1::UnitScripts;
@@ -239,6 +244,26 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		if (d.weapons.size() > 1 && (d.weapons[1].yaw < 0 || d.weapons[1].pitch < 0 || in.P("muzzle2") < 0))
 			throw content_error("incomplete T3-AIR-GUN-A rail rig");
 	}
+	// Spit Mound R2 encodes its parked bore in a single direction vertex.
+	// R1's empty muzzle keeps its original binding. Preserve the weapon's arc and recoil band.
+	if (def.name == "t2_arty_x" && d.weapons.size() == 1) {
+		auto& w = d.weapons.front();
+		const int tip = in.P("muzzle1");
+		if (tip >= 0 && model->pieceObjects[tip]->GetVerticesVec().size() == 1) {
+			const auto* muzzle = model->pieceObjects[tip];
+			const int slide = in.P("gun1");
+			const auto axis = muzzle->GetEmitDir();
+			if (w.pitch < 0 || w.muzzle != tip || slide < 0 || muzzle->parent != model->pieceObjects[slide] ||
+			    muzzle->parent->parent != model->pieceObjects[w.pitch] || axis.x != 0 || !(axis.y > 0 && axis.z > 0))
+				throw content_error("invalid Spit Mound pitch, slide or muzzle axis");
+
+			// Aim subtracts the rest angle. The slide travels in the pitch piece's local frame.
+			w.rest = math::atan2(axis.y, axis.z);
+			w.gunKick = slide;
+			w.kick.angle = w.rest;
+			w.kick.back = std::min(w.kick.back, 0.8f);   // DESIGN: R2 slide travel in elmos, limited by the breech well
+		}
+	}
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
 	return d;
@@ -282,6 +307,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
 		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
 		w.rangeMin = Param(cp, "range_min", 0) * MU;
+		w.manual = def.GetWeapon(i).def->manualfire;
 		w.restDelayS = std::max(0.0f, Param(cp, "scan_interval", 0));   // PARITY: the weapon's TargetCheckInterval also times its reset
 		w.shot.aimCharge = out.animated ? Param(cp, "charge_time", 0) : 0.0f;
 		w.shot.charge = Param(cp, "charge_time", 0) + Param(cp, "muzzle_charge_delay", 0);
@@ -295,11 +321,28 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		if (fx != cp.end()) w.effect = fx->second;
 		out.weapons.push_back(std::move(w));
 	}
+	if (std::any_of(out.weapons.begin(), out.weapons.end(), [&](const WeaponDef& w) { return out.commandUnit && w.manual; })) ReadSpecialShot(out);
+}
+
+// DS-000074: the launch delay and the stored energy of the command units' special shot, the values CommanderScript reads
+void CKT1UnitScript::ReadSpecialShot(Definition& out) {
+	LuaParser values("gamedata/kt1/ara_commander.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
+	KT1::Data::AddModOptions(values);
+	if (!values.Execute()) throw content_error(values.GetErrorLog());
+	const LuaTable v = values.GetRoot();
+	out.shotMinEnergy = v.GetFloat("min_energy", 0);
+	constexpr int TICKS = 10, HALF = 5;   // DESIGN: units_helpers.lua ticks_to_frames, 10 ticks a second, rounded
+	out.shotLaunchDelay = static_cast<int>(std::ceil(v.GetFloat("launch_ticks", 0) * std::max(1, (GAME_SPEED + HALF) / TICKS)));
 }
 
 // pm/aim.lua Init: the aim kind of each weapon row decides which pieces move
 void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Definition& out) {
 	const US::Desc& D = in.desc;
+	// Older Crane models do not have a second launch tube. Keep their descriptor unchanged.
+	if (def.name == "t3_land_msl_a" && out.weapons.size() == 1 && in.P("muzzle1b") >= 0) {
+		out.crane = US::CraneBattery::Bind([&](const char* name) { return in.P(name); });
+		if (!out.crane.Active()) throw content_error("incomplete Crane Battery lift or paired launcher pieces");
+	}
 	std::vector<US::TurretRow> rows;
 	std::map<int, int> first;   // the first weapon of each mount
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
@@ -318,7 +361,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		const std::string n = std::to_string(i + 1), p = std::to_string(first[t.mount]);
 		w.mount = first[t.mount];
 		std::string aim = t.aim;
-		if (aim == "hull_fixed" && in.P("traversing_pods" + p) >= 0) aim = "traverse_elevate";
+		if (out.crane.Active()) aim = "elevate_only";   // common pitch axle, hull steering
+		else if (aim == "hull_fixed" && in.P("traversing_pods" + p) >= 0) aim = "traverse_elevate";
 		w.turret = aim != "hull_fixed" ? in.P("turret" + p) : -1;
 		w.barrel = in.P("barrel" + p);
 		w.barrelb = in.P("barrel" + p + "b");
@@ -339,6 +383,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		}
 		w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 		w.order = t.order == "together" ? US::BarrelOrder::Together : (t.order == "alternate" ? US::BarrelOrder::Alternate : US::BarrelOrder::Single);
+		w.muzzles = US::DualMuzzles(t.dual && w.order == US::BarrelOrder::Alternate, w.barrelCount, w.muzzle,
+			in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
 		w.shot.unpack = t.unpack;
 		w.unpackLocks = t.unpackLocks;
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
@@ -352,6 +398,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		if (rack > 1 && t.mount == w.mount) {
 			w.rack = true;
 			w.barrels.clear();
+			w.muzzles.clear();
 			for (int k = 1; k <= rack; ++k) {
 				const std::string at = std::to_string(k);
 				w.barrels.push_back(in.P("gun" + p + "_" + at));
@@ -441,6 +488,13 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.wr = D.Num("wr", 1);
 	const bool rolling = U.loco == UA::L_TREADS || U.loco == UA::L_WHEELS;
 	U.stride = D.Num("stride", rolling ? TAU * U.wr : std::max(MIN_STRIDE, U.vmax * D.Num("gait", 1)));
+	// Only the authored biped has both complete jack assemblies and sole markers.
+	const auto code = def.customParams.find("eco_code");
+	if (code != def.customParams.end() && code->second == "T2-LAND-SUICIDE-X" && U.loco == UA::L_LEGS &&
+		U.base >= 0 && legs == 2 && U.knees.size() == 2 && U.feet[0] >= 0 && U.feet[1] >= 0) {
+		out.burster = US::Burster::Bind([&](const std::string& n) { return in.P(n); });
+		if (out.burster.active) U.stride = US::Burster::STRIDE;
+	}
 	U.swing = Rad(D.Num("swing", GaitSwing(D.Str("a_gait", "stride"))));
 	U.bob = D.Num("bob", GaitBob(D.Str("a_gait", "none")));
 	U.lift = Rad(D.Num("lift", 35));                                     // PLACEHOLDER: loco.lua's default lift, degrees
@@ -498,6 +552,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	UA::WorkSaved& W = out.work;
 	out.armLimits.yaw = Rad(std::clamp(Param(def.customParams, "anm_arm_yaw_range", 180.0f), 0.0f, 180.0f));
 	out.armLimits.pitch = Rad(std::clamp(Param(def.customParams, "anm_arm_pitch_range", 90.0f), 0.0f, 90.0f));
+	if (KT1::IsHatchery(def)) out.armLimits = UA::Work::HatcheryLimits(out.armLimits);
 	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
 	if (work == "arm_emit" && in.P("arm_yaw_r") >= 0 && in.P("arm_r") >= 0) {
 		out.secondArmYaw = in.P("arm_yaw_r");

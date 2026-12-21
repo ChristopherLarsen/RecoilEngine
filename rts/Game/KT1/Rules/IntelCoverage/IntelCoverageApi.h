@@ -5,12 +5,14 @@
 #define KT1_RULES_INTEL_COVERAGE_API_H
 
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
+#include "Game/KT1/Core/IntelCoverage/PointSight.h"
 
 namespace KT1::IntelCoverageApi {
 
 bool Active();
 bool ReadRadii(int unit, int owner, Core::IntelCoverage::RingRadii& out);
 int ReconAt(int allyTeam, float x, float z);
+Core::IntelCoverage::WaterSight WaterSightAt(int allyTeam, float x, float z);   // the water vision of the army and its allies
 bool HasArmy(int allyTeam);
 const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; nullptr: none yet
 bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses

@@ -67,8 +67,14 @@ void Carry::Start() {
 void Carry::Save(Core::Registry::Writer& w) const { Core::Carry::Save(state, w); }
 bool Carry::Load(Core::Registry::Reader& r, uint32_t version) {
 	const bool ok = Core::Carry::Load(state, unitHandler.MaxUnits(), r, version);
-	if (ok) hoverRebuild = true;   // MOV-015 v5: the tracked transports are found again on the next cargo frame
-	return ok;
+	if (!ok) return false;
+	hoverRebuild = true;   // MOV-015 v5: the tracked transports are found again on the next cargo frame
+	// DS-000143: the engine does not save these two flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
+	for (const int32_t a : state.HiddenUnits()) {
+		CUnit* u = CarryWorld::Unit(a);
+		if (u != nullptr) u->noDraw = u->noSelect = true;
+	}
+	return true;
 }
 
 namespace CarryWorld {

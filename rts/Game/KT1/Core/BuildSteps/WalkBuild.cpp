@@ -188,7 +188,7 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 
 // REQ ORD-006 v3 R2: work starts a latency after the builder stands in reach of a new piece of work. The command unit
 // keeps its own start rule and factories their roll-off.
-bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world) {
+bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world, const Aim& aim) {
 	const Place p = world.Where(builder);
 	const DefFacts& d = Def(DefOfBuilder(builder, world));
 	Latency::Call call;
@@ -202,6 +202,27 @@ bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, Wo
 		|| At(builder).guardRepair;
 	call.latencySteps = (key.kind == WorkKind::Feature || key.kind == WorkKind::Unit) ? values.reclaimLatency
 		: values.workLatency;
+	// DS-000119 (REQ ORD-006 v4 R2; PARITY: the original's build, repair and reclaim tasks wait until the builder arm is on
+	// target; capture does not). The arm's unfold is its own wait: the latency after it is the work start latency.
+	call.armGated = values.armTurn > 0 && d.hasArm && key.kind != WorkKind::Capture && key.kind != WorkKind::Factory
+		&& !At(builder).carrier && !At(builder).guardRepair && !d.factory;
+	if (call.armGated) {
+		call.latencySteps = values.workLatency;
+		call.buildKind = key.kind == WorkKind::Site;
+		call.unfoldCalls = d.armUnfold * values.armRefTick * values.settlesPerSecond;
+		call.turnPerCall = values.armTurn / values.settlesPerSecond;
+		call.onTarget = values.armOnTarget;
+		const float len = std::sqrt(p.fx * p.fx + p.fz * p.fz);
+		if (aim.has && len > 0) {
+			const float dx = aim.x - p.x;
+			const float dz = aim.z - p.z;
+			if (dx * dx + dz * dz > 0) {
+				call.hasBearing = true;
+				// signed angle from the hull's front to the target, over the ground (x, z)
+				call.bearing = std::atan2(p.fx * dz - p.fz * dx, p.fx * dx + p.fz * dz);
+			}
+		}
+	}
 	const bool done = latency.Done(builder, call);
 	world.Note(Column::WorkSince, builder, 0, static_cast<float>(latency.Since(builder)));
 	return done;
@@ -238,7 +259,12 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 	const bool blocked = (maker != NONE && ((Holding(maker, now, world) && !fixed) || world.Paused(maker)
 		|| (Valid(maker) && At(maker).frozen && !fixed))) || world.Paused(builder);
 	if (!u.exists || u.dead || blocked) return;
-	const bool setUp = stationJobs.contains(builder) || SetupDone(builder, key, viaFactory || key.kind == WorkKind::Factory, now, world);
+	Aim aim;
+	if (!stationJobs.contains(builder) && u.exists) {
+		const Place at = world.Where(target);
+		aim = {true, at.x, at.z};
+	}
+	const bool setUp = stationJobs.contains(builder) || SetupDone(builder, key, viaFactory || key.kind == WorkKind::Factory, now, world, aim);
 	if (!setUp && !fixed) return;
 	const DefFacts& d = Def(u.def);
 	const float rate = At(builder).rate * StationShare(builder);

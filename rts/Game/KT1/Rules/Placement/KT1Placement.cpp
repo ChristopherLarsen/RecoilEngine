@@ -272,6 +272,7 @@ void PlacementRule::ReadDefs() {
 		float px = 0, pz = 0;
 		d.hasPlace = ParseFloat(Param(*ud, "place_x"), px) && ParseFloat(Param(*ud, "place_z"), pz);
 		d.placeX = px;
+		if (d.hasPlace) { d.kind.placeX = px; d.kind.placeZ = pz; }   // DS-000113
 		d.placeZ = pz;
 		d.buildDistance = ud->buildDistance;
 		if (const std::string to = Param(*ud, "eco_upgrade_to"); !to.empty()) {

@@ -41,7 +41,7 @@ constexpr std::array namedCues{
 	NamedCue{"alert_intercept", "alert", "launch_intercepted"},
 	NamedCue{"alert_energy_low", "alert", "energy_low"}, NamedCue{"alert_storage_full", "alert", "storage_full"},
 	NamedCue{"alert_unit_cap", "alert", "unit_cap"}, NamedCue{"alert_mass_low", "alert", "material_low"},
-	NamedCue{"alert_mass_empty", "alert", "material_empty"}, NamedCue{"alert_experimental", "alert", "experimental_detected"},
+	NamedCue{"alert_mass_empty", "alert", "material_empty"}, NamedCue{"alert_experimental", "alert", "experimental_unit_sighted"},
 	NamedCue{"alert_shot_ready", "alert", "shot_ready"},
 };
 

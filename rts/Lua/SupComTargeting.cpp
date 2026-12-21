@@ -150,11 +150,11 @@ double HDist(const CUnit* a, const CUnit* b) {
 }
 
 bool LayerOK(const WDef& w, const CUnit* t) {
-	if (t->unitDef->canfly)
+	const std::string_view l = SupComLayer::Name(*t);
+	if (l == "air")   // a landed aircraft is on the land layer (DS-000112)
 		return (!w.below && w.air);
 	if (w.noGround)
 		return false;
-	const std::string_view l = SupComLayer::Name(*t);
 	if (l == "seabed") {
 		if (!w.above && (w.seafloor || w.under)) return true;
 		// PARITY: UnitWeapon.cpp, an above-water-only weapon takes a seabed target with a point above the water
@@ -299,7 +299,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const float radSqr = fr * fr;
 	const bool behindOff = u->speed.w > 0.1f && u->unitDef->customParams.count("spc_drop_behind") > 0;
 	QuadFieldQuery qfq;
-	quadField.GetUnitsExact(qfq, float3(fx - fr, 0.0f, fz - fr), float3(fx + fr, 0.0f, fz + fr));
+	quadField.GetUnitsExactMid(qfq, float3(fx - fr, 0.0f, fz - fr), float3(fx + fr, 0.0f, fz + fr));
 	namespace TG = KT1::Core::Targeting;
 	const CWeapon* wp = (g.n >= 0 && g.n < (int)u->weapons.size())? u->weapons[g.n]: nullptr;
 	const bool autoInit = wp != nullptr && WFlag(wp, "auto_initiate");

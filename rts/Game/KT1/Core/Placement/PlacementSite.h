@@ -30,6 +30,7 @@ struct Kind {
 	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
 	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth (WATER-1 G2), else 0; water and sub alike
 	float skirtX = 0, skirtZ = 0;      // elmos, facing 0; > 0: the slope is the ring one square outside it (PARITY:FLATTEN-4)
+	float placeX = 0, placeZ = 0;      // elmos, facing 0; > 0: the placement skirt, which must lie on the map too (DS-000113)
 };
 
 struct SiteValues {
@@ -54,6 +55,8 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 	Snap(x, z, h, v.cell, k.fine, bx, bz);
 	const Rect r = Around(bx, bz, h);
 	if (outside(r)) return Reason::OUTSIDE_MAP;
+	// PARITY DS-000113: the original refuses a site whose skirt, not only its footprint, leaves the map
+	if (outside(Around(bx, bz, PlaceHalf(k.xsize, k.zsize, k.placeX > 0 && k.placeZ > 0, k.placeX, k.placeZ, facing)))) return Reason::OUTSIDE_MAP;
 	// PARITY:FLATTEN-4: the original tests the slope only on the ring one square outside the skirt (the skirt itself is levelled)
 	const bool ring = k.skirtX > 0 && k.skirtZ > 0;
 	const float inside = ring ? std::numeric_limits<float>::infinity() : k.variation;

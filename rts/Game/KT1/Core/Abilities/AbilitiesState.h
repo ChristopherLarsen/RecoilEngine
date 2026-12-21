@@ -47,6 +47,7 @@ struct Def {
 	bool StationCanAssist(bool canAssist, bool factory) const {
 		return reach.has_value() && (canAssist || (factory && drones > 0));
 	}
+	bool DroneSwitch() const { return reach.has_value() && drones > 0; }   // DS-000144: a station that works itself has no drones to switch
 	template<class A> void Walk(A& a) {
 		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, preset);
 	}
@@ -314,7 +315,7 @@ inline int ReachTab(int installed, std::span<const int> steps) {
 	}
 	return tab;
 }
-bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction);
+bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading = false);   // DS-000126: a running (unpaused) command-unit upgrade takes it too
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none

@@ -216,3 +216,9 @@ KT1_CASE("TERRAIN-SCAR-PICK", "an explosion with no scar list picks only the sco
 	KT1_CHECK(ExplosionScarCount(4) == 4);       // a smaller atlas keeps all it has
 	KT1_CHECK(ExplosionScarCount(0) == 0);
 }
+
+KT1_CASE("TERRAIN-HEALTH-DIRECT", "the ground's health change moves health itself, stops at full and ends at 0 (DS-000147)") {
+	KT1_CHECK_EQ(HealthAfter(500.0f, 1000.0f, -20.0f), 480.0f);
+	KT1_CHECK_EQ(HealthAfter(10.0f, 1000.0f, -20.0f), 0.0f);
+	KT1_CHECK_EQ(HealthAfter(990.0f, 1000.0f, 20.0f), 1000.0f);
+}

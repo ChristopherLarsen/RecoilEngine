@@ -357,6 +357,9 @@ KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {
 	KT1_CHECK(BuildStamp::Read("game: 0.2-1\r\nengine: e 1\r\n", "x").Short() == "0.2-1");
 	KT1_CHECK(BuildStamp::Read("game: 0.2 1\nengine: e 1", "").Machine("e 2") == "[BUILD] game=0.21 engine=e 2" && BuildStamp::Read("", "").Machine("e") == "[BUILD] game=unknown engine=e");
 	KT1_CHECK(BuildStamp::Read("game: 1\nengine: e 1", "").Fits("e 1") && !BuildStamp::Read("game: 1\nengine: e 1", "").Fits("e") && BuildStamp::Read("", "d").Fits("e"));
+	const auto pinned = BuildStamp::Read("game: 1\nengine: 2026.11.09-3559-gad69a6b", "");
+	KT1_CHECK(pinned.Fits("2026.11.09-3559-gad69a6b (Headless)") && pinned.Fits("2026.11.09-3559-gad69a6b gs10") && pinned.Fits("2026.11.09-3559-gad69a6b"));
+	KT1_CHECK(!pinned.Fits("2026.11.09-3560-gad69a6c (Headless)") && BuildStamp::PlainVersion("e (Debug) x") == "e (Debug) x");
 	KT1_CHECK(BuildStamp::Read("0.2.0\n", "d").Short() == "d (dev)" && BuildStamp::Read("", "").Short() == "dev build");
 	const auto join = LuaReader::Read("return { hostIP = 'h', password = 'p', at = 1000 }").value();
 	KT1_CHECK(CanRejoin(join, 2000.0f) && !CanRejoin(join, 1000.0f + 7 * 3600.0f) && !CanRejoin(Value(false), 0.0f));

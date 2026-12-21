@@ -98,6 +98,7 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 	const Num outLen = facDepth + static_cast<Num>(std::max(f.unitXsize, f.unitZsize)) * HALF_SQUARE + EXIT_CLEAR;
 	std::vector<RallyOrder> orders;
 	int32_t nExit = 1;
+	size_t anchor = 0;   // the place of the patrol start in the orders; 0: none (the exit step is always first)
 	if (!f.rally.empty()) {
 		const RallyOrder& r1 = f.rally[0];
 		if (!f.points.empty() && r1.point) {   // ECO-012 v10 R3d: the exit point nearest the first rally point
@@ -127,7 +128,16 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 		for (size_t i = 0; i < f.rally.size(); ++i) {   // ORD-010 R7: the rally orders in their order
 			const RallyOrder& o = f.rally[i];
 			const bool valid = i < f.guardValid.size() ? f.guardValid[i] : true;
-			if (o.kind != Kind::Guard || valid) orders.push_back(o);
+			if (o.kind == Kind::Guard && !valid) continue;
+			// DS-000084 (parity: the original keeps the patrol's start in the factory's own queue, at the factory whose rally
+			// it is, and the unit inherits it): a rally that begins with a patrol loops from that factory, not the exit point
+			if (orders.size() == 1 && o.kind == Kind::Patrol) {
+				RallyOrder start = MoveTo(f.rest ? f.restX : f.fx, f.rest ? f.restZ : f.fz);
+				start.kind = Kind::Patrol;
+				anchor = orders.size();
+				orders.push_back(start);
+			}
+			orders.push_back(o);
 		}
 	} else {
 		// no rally set (FAC-002 v7 R8): the factory's default rally lies straight ahead of its centre, turned with its facing (R8a (a));
@@ -155,7 +165,7 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 		}
 	}
 	for (size_t i = 0; i < orders.size(); ++i)
-		out.push_back({orders[i], i != 0, static_cast<int32_t>(i) < nExit});
+		out.push_back({orders[i], i != 0, static_cast<int32_t>(i) < nExit, anchor != 0 && i == anchor});
 }
 
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first, Num& x, Num& z) {

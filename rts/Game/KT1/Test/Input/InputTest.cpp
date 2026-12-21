@@ -21,6 +21,15 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-LOOK-GATE", "DS-000072: over the spin gate the look key leaves the pointer free, below it the pointer is pinned") {
+	KT1::Core::Input::LookPin pin{100, 100};
+	KT1_CHECK(!pin.Move(100, 100, true) && !pin.Moved());
+	KT1_CHECK(pin.Move(110, 95, true) && pin.dx == 10 && pin.dy == -5 && pin.x == 100 && pin.y == 100);
+	KT1_CHECK(!pin.Move(140, 100, false) && pin.Moved() && pin.x == 140 && pin.y == 100);
+	KT1_CHECK(!pin.Move(140, 100, true) && !pin.Moved());      // the gate opens: no jump by the way moved over it
+	KT1_CHECK(pin.Move(141, 100, true) && pin.dx == 1);
+}
+
 KT1_CASE("INPUT-QUEUE-KEY-AT-PRESS", "DS-000006: append or replace is the Shift state at the press, not at the release (FAF)") {
 	KT1_CHECK(QueueKeyFromPress(true, true, false));    // Shift at press, let go before release: appends
 	KT1_CHECK(!QueueKeyFromPress(true, false, true));   // Shift only at release: replaces
@@ -312,6 +321,9 @@ KT1_CASE("INPUT-RETARGET", "a dropped order keeps to the targets it takes") {
 	KT1_CHECK(Retarget(GUARD, own, 100) == std::vector<float>{7} && !Retarget(GUARD, enemy, 100));
 	KT1_CHECK(Retarget(RECLAIM, rock, 100) == std::vector<float>{105} && Retarget(RECLAIM, enemy, 100) == std::vector<float>{8});
 	KT1_CHECK(Retarget(-12, ground, 100).has_value() && !Retarget(0, ground, 100));
+	// DS-000088: a Reclaim dropped on a unit that cannot be reclaimed (commander, air pad) leaves the order where it was
+	const Drop pad{Drop::Kind::Unit, 9, {}, true, false};
+	KT1_CHECK(!Retarget(RECLAIM, pad, 100) && Retarget(GUARD, pad, 100) == std::vector<float>{9});
 }
 
 KT1_CASE("INPUT-ASSIST-OPTIONS", "assist respects pause preferences and only upgrades boosted T2 structures") {
@@ -432,6 +444,22 @@ KT1_CASE("INPUT-ZOOMLOCK", "lock_zoom gates wheel notches only; keys pass and a 
 	KT1_CHECK(lock.on && lock.Gate(-2.5f, true) == 0.0f && lock.Gate(-2.5f, false) == -2.5f);   // 2: locked, wheel gated, key passes
 	lock.Toggle();
 	KT1_CHECK(!lock.on && lock.Gate(-2.5f, true) == -2.5f);   // 3: unlocked again, the wheel passes
+}
+
+KT1_CASE("INPUT-RIGHTCLICK-CAPTURE", "a right click on a finished capturable enemy takes Capture, never a nanoframe or a vetoed unit") {
+	KT1_CHECK(RightClickCapture(true, true, false, false));
+	KT1_CHECK(!RightClickCapture(false, true, false, false) && !RightClickCapture(true, false, false, false));
+	KT1_CHECK(!RightClickCapture(true, true, true, false) && !RightClickCapture(true, true, false, true));
+}
+
+KT1_CASE("INPUT-MINIMAP-ARMED-UNIT", "an armed unit-target order on the overview map takes the unit under the click, by its side") {
+	constexpr int MOVE = 10, ATTACK = 20, GUARD = 25, REPAIR = 40, RECLAIM = 90, CAPTURE = 130;
+	KT1_CHECK(ArmedTakesUnit(CAPTURE, false) && !ArmedTakesUnit(CAPTURE, true));
+	KT1_CHECK(ArmedTakesUnit(ATTACK, false) && !ArmedTakesUnit(ATTACK, true));
+	KT1_CHECK(ArmedTakesUnit(REPAIR, true) && !ArmedTakesUnit(REPAIR, false));
+	KT1_CHECK(ArmedTakesUnit(GUARD, true) && !ArmedTakesUnit(GUARD, false));
+	KT1_CHECK(ArmedTakesUnit(RECLAIM, true) && ArmedTakesUnit(RECLAIM, false));
+	KT1_CHECK(!ArmedTakesUnit(MOVE, false) && !ArmedTakesUnit(MOVE, true));   // a point order stays a point
 }
 
 KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {

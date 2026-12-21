@@ -153,7 +153,7 @@ public:
 	}
 	void UnitsInSphere(const float (&p)[3], float r, std::vector<int32_t>& out) override {
 		const float3 c(p[0], p[1], p[2]);
-		Query(p[0], p[2], r);
+		Query(p[0], p[2], r, true);
 		for (const CUnit* x : scratch) if (!Fakes::Is(x) && x->midPos.SqDistance(c) <= r * r) out.push_back(x->id);
 	}
 	void UnitsInCylinder(float px, float pz, float r, std::vector<int32_t>& out) override {
@@ -240,9 +240,11 @@ public:
 	}
 
 private:
-	void Query(float x, float z, float r) {
+	void Query(float x, float z, float r, bool byMid = false) {
 		QuadFieldQuery q;
-		quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
+		const float3 mins(x - r, 0.0f, z - r), maxs(x + r, 0.0f, z + r);
+		if (byMid) quadField.GetUnitsExactMid(q, mins, maxs);   // DS-000146
+		else quadField.GetUnitsExact(q, mins, maxs);
 		scratch.assign(q.units->begin(), q.units->end());
 	}
 	std::vector<CUnit*> scratch;

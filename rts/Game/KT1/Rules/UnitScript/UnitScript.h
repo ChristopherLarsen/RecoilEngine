@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Misc.h"
@@ -19,6 +20,8 @@
 #include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
+#include "Game/KT1/Core/UnitScript/Burster.h"
+#include "Game/KT1/Core/UnitScript/CraneBattery.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/UnitScript/RocketVtol.h"
@@ -57,7 +60,9 @@ public:
 	bool HasBlockShot(int weapon) const override;
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
-	void FireWeapon(int weapon) override;
+	void FireWeapon(int weapon) override;   // once a salvo
+	void Shot(int weapon) override;         // each of its shots, before the projectile's QueryWeapon
+	void PitchUpdated(int piece, float angle) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
 	int QueryTransport(const CUnit* unit) override;   // the first free attach_point_NN; -1 without them (piece 0, as before)
@@ -96,6 +101,7 @@ private:
 		float elevMin = 0, elevMax = 0, rest = 0;
 		float rangeMin = 0;              // elmos
 		float restDelayS = 0;            // anim-rest-delay: customParams scan_interval, seconds; 0: the unit-wide rest delay
+		bool manual = false;             // fired by the manual order only (commandFire)
 		std::string effect;              // the muzzle effect
 	};
 	enum class Base { Combat, Factory, Builder, Static };
@@ -104,6 +110,8 @@ private:
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
+		float shotMinEnergy = 0;         // DS-000074: a command unit's special shot (gamedata/kt1/ara_commander.lua)
+		int shotLaunchDelay = 0;         // frames from the first aim to the launch
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
 		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
@@ -112,8 +120,10 @@ private:
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
 		KT1::Core::UnitScript::RocketVtol::Rig vtol;
 		std::vector<WeaponDef> weapons;
+		KT1::Core::UnitScript::CraneBattery::Rig crane;
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
+		KT1::Core::UnitScript::Burster::Rig burster;
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
@@ -159,6 +169,7 @@ private:
 		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
+		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; not saved, as in CommanderScript
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
@@ -168,6 +179,7 @@ private:
 	static const Definition& DefinitionFor(const UnitDef& def);
 	static Definition ReadDefinition(const UnitDef& def);
 	static void ReadWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadSpecialShot(Definition& out);
 	static void ReadAimWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
@@ -193,7 +205,9 @@ private:
 	void PollAims(int frame);
 	void MuzzleEffect(const WeaponDef& w, int piece);
 	void Kick(const WeaponDef& w, int piece, float reload);
-	bool HoldsFire() const;
+	bool HoldsFire(const WeaponDef& w) const;
+	bool SpecialShot(const WeaponDef& w) const { return definition->commandUnit && w.manual; }   // DS-000074
+	KT1::Core::UnitAnim::AraCommander::ShotInput ReadShot() const;
 	bool CommandWorking() const;      // 13-096
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);

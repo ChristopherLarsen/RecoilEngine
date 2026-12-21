@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/Silo/Mandibles.h"
 #include "Game/KT1/Core/Silo/SiloState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -533,4 +534,41 @@ KT1_CASE("SILO-AUTO-START", "a new silo takes its starting stock and auto build 
 	KT1_CHECK(s.automatic && s.store == 2.0f && s.def == 7 && s.serial == 3 && s.prog == 0.0f);
 	d.autoStart = false;
 	KT1_CHECK(!NewSilo(d, 7, 4).automatic);
+}
+
+KT1_RATE_CASE("SILO-MANDIBLES", "R3 seals at rest, clears before launch and shuts after departure") {
+	const float fps = testCase.StepsPerSecond();
+	State state;
+	state.values.tacticalDelay = 3.6f;   // DESIGN: played roster delay
+	state.defs.resize(2);
+	const auto pose = [&](float t) { return MandibleDegrees(state, 7, Frames(t, fps), fps); };
+	state.silos[7].store = 1;
+	KT1_CHECK(pose(0) == 80);
+	Missile& m = state.all[1];
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.owner = 7;
+	m.def = 1;
+	m.launchFrame = Frames(state.values.tacticalDelay, fps);
+	KT1_CHECK(pose(0) == 80);
+	KT1_CHECK(pose(2.8f) == 40);
+	KT1_CHECK(pose(3.4f) == 0 && pose(3.6f) == 0 && pose(4.0f) == 0);
+	KT1_CHECK(pose(4.6f) == 40 && pose(5.2f) == 80);
+	m.redirected = true;
+	m.launchFrame = Frames(6, fps);
+	KT1_CHECK(pose(4.6f) == 40 && pose(6) == 80);
+	Missile& next = state.all[2];
+	next = m;
+	next.redirected = false;
+	next.orderFrame = Frames(1, fps);
+	next.launchFrame = Frames(4.6f, fps);
+	KT1_CHECK(pose(3.6f) == 0 && pose(4.6f) == 0);
+	next.splitChild = true;
+	KT1_CHECK(pose(4.6f) == 40);
+	next.splitChild = false;
+	next.dead = static_cast<int32_t>(Dead::ShotDown);
+	next.deadFrame = next.launchFrame;
+	state.Purge(next.deadFrame + 1);
+	KT1_CHECK(pose(4.7f) > 40 && pose(5.2f) == 80);
+	state.ReuseUnit(7);
+	KT1_CHECK(pose(3.6f) == 80);
 }

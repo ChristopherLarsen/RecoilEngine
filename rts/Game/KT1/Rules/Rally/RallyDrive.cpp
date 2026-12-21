@@ -8,7 +8,8 @@
 // A rally set by script keeps the default first leg and corner, then goes straight to the rally (R8e). Left on today's
 // behaviour: a rally set by the player (ECO-012 v11 R3d until OPEN-FAC2-1 is settled) and the assisting factory's units (R10).
 // R14 / FAC-002-U: when another unit or a wall stands on the path just ahead, the drive ends and the unit is ordered
-// under normal movement to the rest point, or the nearest spot round it no unit stands on; it goes round. A wreck does not
+// under normal movement to the rest point, or the nearest spot round it no unit stands on; it goes round. Only where
+// structures leave no way out of the factory does it stop inside them, its order ended (DS-000102). A wreck does not
 // end the drive (features are not looked at). An order given to the unit while it is driven ends the drive and is carried out.
 #pragma GCC optimize("fp-contract=off")
 
@@ -17,6 +18,8 @@
 #include <string>
 
 #include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
+#include "Game/KT1/Core/Rally/WalledIn.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/QuadField.h"
@@ -25,6 +28,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
@@ -63,6 +67,22 @@ constexpr float NEAR_REST = 128;                          // DESIGN: elmos searc
 float Half(const CUnit& u) { return static_cast<float>(std::max(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
 float HalfMin(const CUnit& u) { return static_cast<float>(std::min(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
 
+// the factory the driven unit was built in (R13)
+bool OwnFactory(const CUnit& o, const RA::DrivePlan& p) {
+	return o.unitDef->IsFactoryUnit() && std::abs(o.pos.x - p.x0) < Half(o) && std::abs(o.pos.z - p.z0) < Half(o);
+}
+
+// R14: structures close the factory in, so the unit has no way out
+bool NoWayOut(const CUnit& u, const RA::DrivePlan& p) {
+	std::vector<RA::Slab> slabs;
+	for (const int32_t id : Doors::InCylinder(p.x0, p.z0, NEAR_REST * 2.0f)) {
+		const CUnit* o = Doors::Unit(id);
+		if (o == nullptr || id == u.id || o->beingBuilt || !o->unitDef->IsImmobileUnit() || OwnFactory(*o, p)) continue;
+		slabs.push_back({o->pos.x, o->pos.z, o->xsize * SQUARE_SIZE * 0.5f, o->zsize * SQUARE_SIZE * 0.5f});
+	}
+	return RA::WalledIn(p.x0, p.z0, HalfMin(u), NEAR_REST, slabs);
+}
+
 int32_t SlowTicks(const UnitDef& d) {
 	if (d.IsBuilderUnit()) return SLOW_TICKS_ENGINEER;
 	if (d.name.rfind("t1_land_tank_x", 0) == 0) return SLOW_TICKS_TANK_X;   // DESIGN: the def name of the X faction's first-tier tank
@@ -77,7 +97,14 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 	u.Move(at, false);
 	if (p.useHeading) u.SetHeading(static_cast<short>(p.heading), !u.upright, false, 0.0f);
 	else u.SetHeading(GetHeadingFromVector(p.dx, p.dz), !u.upright, false, 0.0f);
-	u.SetVelocityAndSpeed(at - old);
+	// The source id survives a save/load. Never select a neighbouring factory
+	// while the unit is driven, or lift a unit after its factory was destroyed.
+	if (auto* ground = dynamic_cast<CSupComGroundMoveType*>(u.prevMoveType)) {
+		const CUnit* fac = Doors::Living(u.exitFactoryId);
+		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && FactoryDeck(fac, &u).platen > 0.0f;
+		ground->SnapToFactoryDeck(onDeck ? fac : nullptr);
+	}
+	u.SetVelocityAndSpeed(u.pos - old);
 	quadField.MovedUnit(&u);   // the unit lookup follows the pose now, as a load rebuilds it from positions (save/load exact)
 }
 
@@ -141,8 +168,8 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	RA::DrivePlan p = RA::MakePlan(f, gs->GetLuaSimFrame());
 	if (p.corner) p.h2 = GetHeadingFromVector(p.rx - p.cx, p.rz - p.cz);
 	bool fixed = false;
-	if (!Clear(u, p, 0, &fixed)) {   // the lane is not clear: today's orders; a structure just ahead: it stays (R14)
-		if (!fixed) return false;
+	if (!Clear(u, p, 0, &fixed)) {   // the lane is not clear: today's orders, which go round; walled in: it stays (R14)
+		if (!fixed || !NoWayOut(u, p)) return false;
 		Doors::Order(u, CMD_STOP, {});
 		return true;
 	}
@@ -171,7 +198,7 @@ bool Rally::Clear(const CUnit& u, const RA::DrivePlan& p, int32_t n, bool* fixed
 			if (id == u.id) continue;
 			const CUnit* o = Doors::Unit(id);
 			if (o == nullptr || o->beingBuilt || o->unitDef->canfly) continue;
-			if (o->unitDef->IsFactoryUnit() && std::abs(o->pos.x - p.x0) < Half(*o) && std::abs(o->pos.z - p.z0) < Half(*o)) continue;   // its own factory (R13)
+			if (OwnFactory(*o, p)) continue;
 			const float reach = REACH * (mine + HalfMin(*o));
 			const float dx = o->pos.x - s.x, dz = o->pos.z - s.z;
 			if (dx * dx + dz * dz < reach * reach) {
@@ -285,8 +312,8 @@ void Rally::DriveFrame(int32_t f) {
 		if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u->moveType)) { smt->extrapolate = false; smt->trackGround = false; }
 		const int32_t n = f - p.start;
 		bool fixed = false;
-		// FAC-002-U, R14: round a unit standing on the path; a structure (a wall) in the way: the unit stops there and its order ends
-		if (!Clear(*u, p, n, &fixed)) { EndDrive(*u, !fixed); continue; }
+		// FAC-002-U, R14: round a unit or a wall standing on the path; walled in: the unit stops there and its order ends
+		if (!Clear(*u, p, n, &fixed)) { EndDrive(*u, !(fixed && NoWayOut(*u, p))); continue; }
 		const RA::DrivePose pose = RA::PoseAt(p, n);
 		Pose(*u, pose);
 		if (pose.done) EndDrive(*u, false);

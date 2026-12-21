@@ -223,3 +223,87 @@ KT1_CASE("ECOB-CAPTURE-OWNER", "transfer or death releases pending capture grant
 	c.Given(1);
 	KT1_CHECK(!c.Progress(8, progress));
 }
+
+namespace {
+
+// DS-000119 (REQ ORD-006 v4 R2, SF-ORD-6): latency 3 ticks, arm turn 30 deg a tick, on target 12 deg, unfold 4 ticks (B1)
+constexpr float DEG = 3.14159265358979f / 180.0f;
+
+Latency::Call Arm(int32_t now, WorkKind kind, int32_t target, float unfold, bool bearing, float bearingDeg = 0) {
+	Latency::Call c;
+	c.key = {kind, target};
+	c.now = now;
+	c.settleSteps = 1;
+	c.latencySteps = 3;
+	c.armGated = kind != WorkKind::Capture;
+	c.buildKind = kind == WorkKind::Site;
+	c.hasBearing = bearing;
+	c.bearing = bearingDeg * DEG;
+	c.unfoldCalls = unfold;
+	c.turnPerCall = 30 * DEG;
+	c.onTarget = 12 * DEG;
+	return c;
+}
+
+// the first tick (from 1) on which the work is done, or 0
+int32_t FirstWork(Latency& l, WorkKind kind, int32_t target, float unfold, bool bearing, float bearingDeg, int32_t from = 1) {
+	for (int32_t now = from; now < from + 30; ++now)
+		if (l.Done(1, Arm(now, kind, target, unfold, bearing, bearingDeg))) return now - from + 1;
+	return 0;
+}
+
+} // namespace
+
+KT1_CASE("ECOB-ARM-AHEAD", "a reclaim ahead starts on the 4th tick with no fold, the 8th when the arm unfolds first (ORD-006 v4 cases E, F)") {
+	Latency l;
+	l.Init(8);
+	KT1_CHECK_EQ(FirstWork(l, WorkKind::Feature, 5, 0, true, 0), 4);   // B0: latency only
+	Latency m;
+	m.Init(8);
+	KT1_CHECK_EQ(FirstWork(m, WorkKind::Feature, 5, 4, true, 0), 8);   // B1: unfold 4, then on target, then latency 3
+}
+
+KT1_CASE("ECOB-ARM-BEHIND", "a target behind makes the arm turn first: 168 degrees at 30 a tick is on target on the 7th tick, work on the 10th (case G)") {
+	Latency l;
+	l.Init(8);
+	KT1_CHECK_EQ(FirstWork(l, WorkKind::Feature, 5, 0, true, 168), 10);
+	KT1_CHECK(Near(l.ArmAngle(1), 168 * DEG, 1e-4f));
+	// a target within the tolerance needs no turn
+	Latency m;
+	m.Init(8);
+	KT1_CHECK_EQ(FirstWork(m, WorkKind::Feature, 5, 0, true, 10), 4);
+}
+
+KT1_CASE("ECOB-ARM-UNFOLDED", "an arm left unfolded by a reclaim starts the next target at once; a build folds it again (cases H, I)") {
+	Latency l;
+	l.Init(8);
+	KT1_CHECK_EQ(FirstWork(l, WorkKind::Feature, 5, 4, true, 0), 8);
+	KT1_CHECK(l.Unfolded(1));
+	// the next reclaim, right after: no unfolding, the 4th tick
+	KT1_CHECK_EQ(FirstWork(l, WorkKind::Unit, 6, 4, true, 0, 9), 4);
+	KT1_CHECK(l.Unfolded(1));
+	// a build after it works; once it is over (a gap) the arm is folded and unfolds again: 7 ticks after the order (case I)
+	KT1_CHECK_EQ(FirstWork(l, WorkKind::Site, 7, 4, true, 0, 13), 4);
+	KT1_CHECK(l.Unfolded(1));
+	KT1_CHECK_EQ(FirstWork(l, WorkKind::Site, 8, 4, true, 0, 30), 8);   // another build after a gap: folded, unfold, latency
+	Latency m;
+	m.Init(8);
+	KT1_CHECK_EQ(FirstWork(m, WorkKind::Site, 5, 4, true, 0), 8);
+}
+
+KT1_CASE("ECOB-ARM-CAPTURE", "capture and a builder without arm values wait for no arm (case J)") {
+	Latency l;
+	l.Init(8);
+	Latency::Call c = Arm(1, WorkKind::Capture, 5, 4, true, 168);
+	KT1_CHECK(!l.Done(1, c));                  // still the latency
+	for (int now : {2, 3}) KT1_CHECK(!l.Done(1, Arm(now, WorkKind::Capture, 5, 4, true, 168)));
+	c = Arm(4, WorkKind::Capture, 5, 4, true, 168);
+	KT1_CHECK(l.Done(1, c));
+	KT1_CHECK(!l.Unfolded(1));                 // the arm was never touched
+	Latency m;
+	m.Init(8);
+	Latency::Call plain = At(1, 5);            // units without the values: today's behaviour
+	KT1_CHECK(!m.Done(1, plain));
+	KT1_CHECK(!m.Done(1, At(4, 5)));
+	KT1_CHECK(m.Done(1, At(7, 5)));
+}

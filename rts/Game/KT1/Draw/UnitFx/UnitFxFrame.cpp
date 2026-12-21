@@ -96,8 +96,9 @@ void System::Gather(const DrawContext& ctx) {
 	const float3 camera = ctx.facts.Camera().pos;
 	UnitView u;
 	for (const int id : ctx.facts.VisibleUnits()) {
-		if (!ctx.view.Unit(id, u) || u.icon || u.hidden) continue;
+		if (!ctx.view.Unit(id, u) || u.hidden) continue;
 		SeenUnit s;
+		s.icon = u.icon;   // DS-000103: a damaged icon still smokes; the ambience and the trails skip icons themselves
 		s.sample = samples->Current(id);
 		s.def = defs->Current(u.defId);
 		s.contrail = contrails != nullptr ? contrails->Current(id) : nullptr;

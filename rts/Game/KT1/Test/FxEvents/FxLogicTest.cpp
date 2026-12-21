@@ -219,6 +219,27 @@ KT1_RATE_CASE("FXEV-SHOTS", "a projectile's start, depth launch and end, and the
 	KT1_CHECK_EQ(r.state.intercepts, 2u);
 }
 
+KT1_RATE_CASE("FXEV-DS110-HIT-POINT", "DS-000110: a shot that struck a unit or feature ends at the hit, not where its step began; others end where they are") {
+	Rig r;
+	r.AllRows();
+	r.defs.weapons.resize(8);
+	r.Init();
+	const Vec3 start = {10.0f, 5.0f, 0.0f}, hit = {16.0f, 5.0f, 0.0f}, other = {90.0f, 5.0f, 0.0f};
+	OnExplosion(r.Env(5), {1, 3, hit, false, 42});
+	OnExplosion(r.Env(5), {1, 3, other, false, 44});
+	OnExplosion(r.Env(5), {1, 3, other});                         // ground: no shot is named
+	r.out.Clear();
+	OnProjectileDestroyed(r.Env(5), {42, 1, 3, start, {10.0f, 0.0f, 0.0f}});
+	OnProjectileDestroyed(r.Env(5), {43, 1, 3, start, {10.0f, 0.0f, 0.0f}});
+	OnProjectileDestroyed(r.Env(6), {44, 1, 3, start, {10.0f, 0.0f, 0.0f}});     // its hit was a step ago: it flew on
+	KT1_CHECK_EQ(r.Get<ShotEnd>(0).pos.x, 16.0f);
+	KT1_CHECK_EQ(r.Get<ShotEnd>(0).vel.x, 10.0f);
+	KT1_CHECK_EQ(r.Get<ShotEnd>(1).pos.x, 10.0f);
+	KT1_CHECK_EQ(r.Get<ShotEnd>(2).pos.x, 10.0f);
+	OnExplosion(r.Env(7), {1, 3, hit, false, 45});
+	KT1_CHECK_EQ(r.state.objectHits.size(), size_t(1));
+}
+
 KT1_RATE_CASE("FXEV-RELAY", "the ability relays fill what they must and share the step's limit") {
 	Rig r;
 	r.config.relay.ability_events_a_step = 4;

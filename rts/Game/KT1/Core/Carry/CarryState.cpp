@@ -26,6 +26,12 @@ int32_t State::StoredCount(int32_t carrier) const {
 	return it == stored.end() ? 0 : static_cast<int32_t>(it->second.size());
 }
 
+std::vector<int32_t> State::HiddenUnits() const {
+	std::vector<int32_t> out;
+	for (const auto& [carrier, aircraft] : stored) out.insert(out.end(), aircraft.begin(), aircraft.end());
+	return out;
+}
+
 float State::FreePlaces(int32_t carrier, int32_t carrierDef) const {
 	return Of(carrierDef).storage.value_or(0.0f) - static_cast<float>(StoredCount(carrier));
 }
@@ -61,7 +67,20 @@ bool State::QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool 
 	return !queued;
 }
 
+void State::NoteLoad(int32_t carrier, int32_t aircraft, bool queued, bool hasOrders) {
+	if (queued && hasOrders && Destination(aircraft) == carrier) loadWaits.insert(aircraft);
+	else loadWaits.erase(aircraft);
+}
+
+bool State::HoldsLoad(int32_t aircraft, bool hasOrders) {
+	if (loadWaits.count(aircraft) == 0) return false;
+	if (hasOrders) return true;
+	loadWaits.erase(aircraft);
+	return false;
+}
+
 void State::CancelArrival(int32_t aircraft) {
+	loadWaits.erase(aircraft);
 	for (auto it = waiting.begin(); it != waiting.end();) {
 		std::erase(it->second, aircraft);
 		if (it->second.empty()) it = waiting.erase(it);
@@ -163,6 +182,13 @@ void State::LeaveQueue(int32_t pad, int32_t unit) {
 	if (it != waiting.end()) std::erase(it->second, unit);
 }
 
+void State::BeginLanding(int32_t pad, int32_t aircraft) {
+	CancelArrival(aircraft);
+	occupants[pad].push_back(aircraft);
+	slotOf[aircraft] = FreeSlot(pad, aircraft);
+	landing[aircraft] = pad;
+}
+
 int32_t State::FreeSlot(int32_t pad, int32_t aircraft) const {
 	std::set<int32_t> taken;
 	const auto it = occupants.find(pad);
@@ -187,8 +213,10 @@ void State::DropStored(int32_t carrier, int32_t aircraft) {
 void State::DropPending(int32_t carrier) {
 	const auto it = pending.find(carrier);
 	if (it == pending.end()) return;
-	for (const int32_t a : it->second)
+	for (const int32_t a : it->second) {
+		loadWaits.erase(a);
 		if (carrierOf.count(a) == 0) dockOrdered.erase(a);
+	}
 	pending.erase(it);
 }
 

@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -24,9 +25,11 @@
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
+namespace Ara = KT1::Core::UnitAnim::AraCommander;
 
 namespace {
 
+constexpr int REARM_GAP = 30;   // KT1 lint: allow frame-literal DESIGN: CommanderScript.cpp's, frames whatever the sim rate
 constexpr float PITCH_TOLERANCE = 0.02f;   // PLACEHOLDER: aim.lua's floor of the pitch tolerance, radians
 
 // the charge rule (GG.Charge) and the store, for one weapon
@@ -59,7 +62,9 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 	if (w == nullptr) return definition->base;
 	if (weapon == 0 && definition->vtol.Twin())
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
-	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, state->shots[weapon].shots) : w->muzzle;
+	if (definition->crane.Active() && US::CraneBattery::Tube(state->shots[weapon].shots) == 1)
+		return definition->crane.secondMuzzle;
+	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(state->shots[weapon], gs->GetLuaSimFrame()));   // no list: the one muzzle
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -89,9 +94,16 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	ProbeAim(weapon, pitch);
 	State& s = *state;
 	const int f = gs->GetLuaSimFrame();
+	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, REARM_GAP)) {   // REQ CMD-005 v4 R4
+		unit->weapons[weapon]->AimScriptFinished(false);
+		return;
+	}
 	heading = Wrap(heading);
 	float yaw = 0, pit = 0;
 	const bool reach = Reach(*w, heading, pitch, yaw, pit);
+	// Test the target against the existing arc first. Only the launcher and its
+	// alignment check use the lofted pitch, including subsequent AimPoll calls.
+	if (definition->crane.Active()) pitch = pit = US::CraneBattery::LaunchPitch(pit);
 	const auto drop = [&] { std::erase_if(s.aims, [&](const AimWait& a) { return definition->weapons[a.weapon].mount == w->mount; }); };
 	if (definition->animated) {
 		Wake();
@@ -154,7 +166,15 @@ void CKT1UnitScript::PollAims(int f) {
 }
 
 // ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
-bool CKT1UnitScript::HoldsFire() const { return !definition->holdExempt && unit->fireState == FIRESTATE_HOLDFIRE; }
+bool CKT1UnitScript::HoldsFire(const WeaponDef& w) const {
+	return US::FireHeld(unit->fireState == FIRESTATE_HOLDFIRE, definition->holdExempt, w.manual);
+}
+
+// DS-000074: what the special shot's gate reads, as CommanderScript's ReadShot
+Ara::ShotInput CKT1UnitScript::ReadShot() const {
+	return {teamHandler.Team(unit->team)->res.energy, state->building, ParamIs1(unit, "cmd_upgrading"),
+		CGround::GetHeightReal(unit->pos) < 0.0f, ParamIs1(unit, "cmd_arriving")};
+}
 
 // 13-096, REQ CMD-006 v4 R8: a command unit on the plain script holds its gun while it builds, or stands on a work order
 bool CKT1UnitScript::CommandWorking() const {
@@ -170,17 +190,18 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	US::ShotState& s = state->shots[weapon];
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
+	if (HoldsFire(*w)) return true;   // before the charge: a held gun does not wind up
+	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
 	if (definition->animated) {
 		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test
-		bool blocked = false;
-		if (US::BlockAim(w->shot, s, id, f, GAME_SPEED, world, blocked)) return blocked;
+		if (US::BlockAim(w->shot, s, id, f)) return true;
 	}
-	if (HoldsFire()) return true;
 	if (weapon == 0 && definition->commandUnit && CommandWorking()) return true;   // 13-096 (REQ CMD-006 v4 R8)
 	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
-	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
-		const float dx = target->pos.x - unit->pos.x, dz = target->pos.z - unit->pos.z;
-		if (dx * dx + dz * dz < w->rangeMin * w->rangeMin) return true;
+	const SWeaponTarget& aimed = unit->weapons[weapon]->GetCurrentTarget();
+	if (target != nullptr || aimed.type == Target_Pos) {   // CMB-003 R4: inside the minimum range
+		const float3& at = target != nullptr ? target->pos : aimed.groundPos;
+		if (US::TooClose(w->rangeMin, at.x - unit->pos.x, at.z - unit->pos.z)) return true;
 	}
 	return US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
 }
@@ -219,25 +240,34 @@ void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 }
 
 void CKT1UnitScript::FireWeapon(int weapon) {
+	if (Weapon(weapon) == nullptr || !definition->animated) return;
+	state->shots[weapon].cstart = US::UNSET;
+	state->unit.W[weapon].charging = false;
+}
+
+// DS-000071: every shot of a salvo has its own flash and kick (WVFX-AA-001 R6, WVFX-T1D-001 R3)
+void CKT1UnitScript::Shot(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
-	// UpdateSalvo queries the piece again after FireWeapon. Both calls must
-	// see this shot's tip. Keep the established rack ordering on other models.
-	const bool cheeks = weapon == 0 && definition->vtol.Twin();
-	if (!cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
-	if (!definition->animated) return;
+	if (SpecialShot(*w)) state->special.armedAt = -1;   // the next shot arms again
 	US::ShotState& s = state->shots[weapon];
-	++s.shots;
-	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
-	s.cstart = US::UNSET;
-	state->unit.W[weapon].charging = false;
+	if (!US::CountShot(s, gs->GetLuaSimFrame())) return;
+	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
+	MuzzleEffect(*w, QueryWeapon(weapon));
+	if (!definition->animated) return;
+	if (weapon == 0 && definition->crane.Active()) {
+		ProbeKicks(weapon, {US::CraneBattery::Tube(s.shots)});
+		return;
+	}
 	std::vector<int> list;
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
 	ProbeKicks(weapon, list);
 	if (!w->kicks) return;
 	// The deadline has already been set, including speed modifiers. A buff
 	// triggered by this event may have changed the next cycle's base time.
-	const int remaining = unit->weapons[weapon]->reloadStatus - gs->frameNum;
+	// Within a salvo the barrel is home again for the next shot.
+	const CWeapon* gun = unit->weapons[weapon];
+	const int remaining = gun->salvoLeft > 0 ? 0 : gun->reloadStatus - gs->frameNum;
 	const float reload = static_cast<float>(std::max(0, remaining)) / GAME_SPEED;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;

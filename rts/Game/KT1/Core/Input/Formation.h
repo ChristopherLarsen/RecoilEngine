@@ -135,7 +135,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		plan.slots.insert(plan.slots.end(), layers.air.slots.begin(), layers.air.slots.end());
 		std::sort(plan.slots.begin(), plan.slots.end(), [](const F::Slot& a, const F::Slot& b) { return a.id < b.id; });
 	};
-	Point at = d.press;                   // the formation's point: a drag's front rank is at the press
+	Point at = d.press;                   // where the slots are laid from: a drag's front rank is at the press
 	for (;;) {                            // until every slot is a place
 		plan = {};
 		F::PlanOrder o;
@@ -172,7 +172,12 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	}
 	std::vector<int> ids;
 	for (const auto& s: plan.slots) ids.push_back(s.id);
-	order(ids, CMD_FORMATION, {at.x, at.y, at.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)});
+	// DS-000095: the order's point is the press, as the original's command target; the lines, the marker and a patrol use
+	// it. A click whose slots are laid from another origin adds that origin (FormationParams).
+	std::vector<float> params{d.press.x, d.press.y, d.press.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)};
+	constexpr float SAME_POINT = 0.01f;   // DESIGN: elmos; under it the two points are one
+	if (std::abs(at.x - d.press.x) > SAME_POINT || std::abs(at.z - d.press.z) > SAME_POINT) params.insert(params.end(), {at.x, at.z});
+	order(ids, CMD_FORMATION, params);
 	std::sort(out.sent.begin(), out.sent.end());
 	std::sort(out.dropped.begin(), out.dropped.end());
 	order(out.sent, d.order, dest);

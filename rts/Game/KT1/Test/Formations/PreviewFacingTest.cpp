@@ -4,6 +4,7 @@
 // at (103, 0, 104) faces (3, 4) normalised, exactly (0.6, 0.8).
 
 #include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Input;
@@ -46,11 +47,14 @@ KT1_CASE("FRM-PREVIEW-MIXED", "03-033/043: drag and centred click preview the sa
 		const auto result = Decide(d, units, [](int, float, float) { return true; }, {});
 		KT1_CHECK(result.plan && result.plan->type == F::FormationType::Mixed && result.plan->slots.size() == 4);
 		KT1_CHECK(result.orders.size() == 1 && result.travel == drag);
-		const auto& p = result.orders.front().params;
+		F::Batch batch;
+		batch.params = result.orders.front().params;
+		const auto p = batch.Params();
+		KT1_CHECK(p.x == d.press.x && p.z == d.press.z);
 		std::vector<F::Member> members;
 		for (const auto& u: units) members.push_back(u.member);
 		F::LayerPlans synced;
-		F::PlanLayers(members, {p[0], p[2], p[3], p[4], p[5], 8}, {}, [](int n) { return n; }, synced);
+		F::PlanLayers(members, {p.LayX(), p.LayZ(), p.fx, p.fz, p.kind, 8}, {}, [](int n) { return n; }, synced);
 		for (const auto& layer: {synced.ground, synced.air})
 			for (const auto& s: layer.slots) KT1_CHECK(result.plan->slots[s.id - 1] == s);
 		float x = 0, z = 0;

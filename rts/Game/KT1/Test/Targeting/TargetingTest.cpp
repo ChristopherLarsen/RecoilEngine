@@ -15,7 +15,7 @@ struct FakeUnit {
 	int32_t def = 1, team = 0, ally = 0;
 	float pos[3] = {0, 0, 0};
 	float height = 10, radius = 8;
-	bool dead = false, arriving = false, exempt = false;
+	bool dead = false, arriving = false, exempt = false, landed = false;
 	Layer layer = Layer::Land;
 	int32_t los = 1;              // bits as seen by ally 1 (the other side)
 	int32_t fire = 2;
@@ -56,6 +56,7 @@ public:
 	float Height(int32_t id) override { return F(id) ? F(id)->height : 0; }
 	float Radius(int32_t id) override { return F(id) ? F(id)->radius : 0; }
 	Layer MovementLayer(int32_t id) override { return F(id) ? F(id)->layer : Layer::Unknown; }
+	bool Landed(int32_t id) override { return F(id) && F(id)->landed; }
 	float GroundHeight(float, float) override { return ground; }
 	void UnitsInCylinder(float, float, float, std::vector<int32_t>& out) override { out = order; }
 	void UnitsInRectangle(float, float, float, float, std::vector<int32_t>& out) override { out = order; }
@@ -205,6 +206,19 @@ KT1_RATE_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a
 	KT1_CHECK(!Acceptable(c, 1, 1, 10, false, w).ok);
 	KT1_CHECK(Acceptable(c, 1, 1, 10, true, w).ok);   // noLine
 	KT1_CHECK(!Acceptable(c, 1, 1, 12, false, w).ok); // a ground weapon on a plane
+}
+
+KT1_RATE_CASE("TGT-LANDED-AIR", "DS-000112: a landed aircraft is a land target: the ground gun takes it, the anti-air gun does not") {
+	const TargetingDefs d = Defs();
+	const TargetingParams p = Params();
+	const TargetingContext c{d, p};
+	FakeWorld w = World();
+	KT1_CHECK(!Acceptable(c, 1, 1, 12, true, w).ok);   // flying
+	KT1_CHECK(Acceptable(c, 1, 2, 12, true, w).ok);
+	w.u[12].landed = true; w.u[12].pos[1] = 0;
+	KT1_CHECK(Acceptable(c, 1, 1, 12, true, w).ok);
+	KT1_CHECK(!Acceptable(c, 1, 2, 12, true, w).ok);
+	KT1_CHECK(OrderRefusal(c, 1, 12, false, w) == Refusal::None);   // the player's attack order stands
 }
 
 KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on hold fire; only one weapon") {

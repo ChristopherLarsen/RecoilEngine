@@ -18,7 +18,9 @@
 	#include "Sim/Projectiles/Projectile.h"
 	#include "Sim/Units/Unit.h"
 	#include "Sim/Weapons/PlasmaRepulser.h"
+	#include "Game/KT1/Core/Common/MidRect.h" // KT1 hook: DS-000146
 	#include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-QUAD
+	#include "Game/KT1/Core/Damage/BlastArea.h" // KT1 hook: HIT-AREA
 #endif
 
 #include "System/Misc/TracyDefs.h"
@@ -411,7 +413,8 @@ void CQuadField::GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, con
 static float UnitQuadReach(const CUnit* unit)
 {
 	const float3 c = unit->relMidPos + unit->collisionVolume.GetOffsets();
-	return KT1::Core::Projectiles::QuadReach(unit->radius, unit->collisionVolume.GetBoundingRadius(), c.x, c.y, c.z);
+	const float reach = KT1::Core::Projectiles::QuadReach(unit->radius, unit->collisionVolume.GetBoundingRadius(), c.x, c.y, c.z);
+	return KT1::Core::Common::FiledReach(reach, unit->relMidPos.x, unit->relMidPos.y, unit->relMidPos.z);   // DS-000146
 }
 
 bool CQuadField::InsertUnitIf(CUnit* unit, const float3& wpos)
@@ -797,6 +800,35 @@ void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& mins, const fl
 	return;
 }
 
+// KT1 hook: DS-000146
+void CQuadField::GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const float3& maxs)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	auto curThread = qfq.threadOwner;
+	QuadFieldQuery qfQuery;
+	qfQuery.threadOwner = curThread;
+	GetQuadsRectangle(qfQuery, mins, maxs);
+	const int tempNum = gs->GetMtTempNum(curThread);
+	qfq.units = tempUnits[curThread].ReserveVector();
+
+	for (const int qi: *qfQuery.quads) {
+		for (CUnit* unit: baseQuads[qi].units) {
+
+			if (unit->mtTempNum[curThread] == tempNum)
+				continue;
+
+			unit->mtTempNum[curThread] = tempNum;
+
+			if (!KT1::Core::Common::InRect(unit->midPos.x, unit->midPos.z, mins.x, mins.z, maxs.x, maxs.z))
+				continue;
+
+			qfq.units->push_back(unit);
+		}
+	}
+
+	return;
+}
+
 
 void CQuadField::GetFeaturesExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)
 {
@@ -1045,13 +1077,21 @@ static inline bool SupComColVolFar(const float3& pos, const CSolidObject* o, con
 	return (pos.SqDistance(colvol->GetWorldSpacePos(o)) >= (totRad * totRad));
 }
 
+// DS-000092: a wide blast also takes what touches the cube around it, whose corners stand outside its sphere
+void CQuadField::GetBlastTargets(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features)
+{
+	using namespace KT1::Core::Damage;
+	GetUnitsAndFeaturesColVol(pos, BlastGatherRadius(radius), units, features, nullptr, BlastGatherBounds(radius));
+}
+
 // optimization specifically for projectile collisions
 void CQuadField::GetUnitsAndFeaturesColVol(
 	const float3& pos,
 	const float radius,
 	std::vector<CUnit*>& units,
 	std::vector<CFeature*>& features,
-	std::vector<CPlasmaRepulser*>* repulsers
+	std::vector<CPlasmaRepulser*>* repulsers,
+	const float boundsScale
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int tempNum = gs->GetTempNum();
@@ -1071,7 +1111,7 @@ void CQuadField::GetUnitsAndFeaturesColVol(
 			u->tempNum = tempNum;
 
 			const auto* colvol = &u->collisionVolume;
-			const float totRad = radius + colvol->GetBoundingRadius();
+			const float totRad = radius + colvol->GetBoundingRadius() * boundsScale;
 
 			if (SupComColVolFar(pos, u, colvol, totRad)) // supcom: same answer, cheaper (above)
 				continue;
@@ -1087,7 +1127,7 @@ void CQuadField::GetUnitsAndFeaturesColVol(
 			f->tempNum = tempNum;
 
 			const auto* colvol = &f->collisionVolume;
-			const float totRad = radius + colvol->GetBoundingRadius();
+			const float totRad = radius + colvol->GetBoundingRadius() * boundsScale;
 
 			if (SupComColVolFar(pos, f, colvol, totRad)) // supcom: same answer, cheaper (above)
 				continue;

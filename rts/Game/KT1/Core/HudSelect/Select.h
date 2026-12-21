@@ -147,19 +147,27 @@ Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const 
 	return mods.shift ? Toggled(before, u) : Units{u};            // R2, R1
 }
 
+// SEL-002 R3, SEL-004-H: Ctrl+click takes the clicked kind across the map, the units a transport carries too.
+struct KindFact { bool same = false, selectable = false, carried = false; float build = 1.0f; };
+inline bool KindAcrossMap(const KindFact& f) {
+	return f.same && f.selectable && f.build >= 1.0f;   // PARITY: faf-re CWldSession Ctrl-click skips units being built, not carried ones
+}
+
 // REQ UI-HANDOFF v7 UI-109/110: drone stations are stationary builders too, but do not produce units.
 inline bool GroupFactory(const HudKit::Def& d) {
 	return d.ProductionFactory() && d.Structure();
 }
 
+// "add" and "combine" take the whole group; a plain recall leaves the factories out unless there is nothing else
 template<class Kind>
-Units RecallUnits(const Units& members, bool factoriesOnly, Kind kind) {
+Units RecallUnits(const Units& members, std::string_view mode, Kind kind) {
+	if (mode == "add" || mode == "combine") return members;
 	Units others, factories;
 	for (const int u: members) {
 		const auto* d = kind(u);
 		(d != nullptr && GroupFactory(*d) ? factories : others).push_back(u);
 	}
-	if (factoriesOnly || others.empty()) return factories;
+	if (mode == "factories" || others.empty()) return factories;
 	return others;
 }
 
@@ -246,6 +254,7 @@ public:
 		last = Press{group, now};
 		return false;
 	}
+	void Clear() { last.reset(); }   // the previous selection came back: the next press recalls the group, it does not jump
 
 private:
 	struct Press { int group; float at; };

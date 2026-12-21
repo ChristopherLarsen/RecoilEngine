@@ -122,6 +122,24 @@ KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed ov
 	KT1_CHECK(!s.HandedOver(1));
 }
 
+KT1_CASE("RELATIONS-FOCUS-CONTROL", "DS-000150, MCH-004 R3: focus grants real control of the focused army only, until released or defeated") {
+	State s;
+	s.focus[0] = 1;
+	KT1_CHECK(!s.Commands(0, 1));                            // separate
+	s.control = "focus";
+	KT1_CHECK(s.Commands(0, 1) && !s.Commands(1, 0) && !s.Commands(0, 2));
+	s.focus[0] = 2;
+	KT1_CHECK(s.Commands(0, 2) && !s.Commands(0, 1));
+	s.focus[3] = 0;
+	s.focus[4] = 5;
+	s.DropFocus(0);
+	KT1_CHECK(!s.Commands(0, 2) && !s.Commands(3, 0) && s.Commands(4, 5));
+	s.control = "union_on_disconnect";
+	KT1_CHECK(!s.Commands(4, 5));
+	s.disconnected.insert(5);
+	KT1_CHECK(s.Commands(4, 5) && s.Commands(3, 5));
+}
+
 KT1_CASE("RELATIONS-TAKEOVER", "recheck 01-019: a connected ally takes over an abandoned army, a defeated one too; never itself, an enemy or an abandoned ally") {
 	KT1_CHECK(State::TakesOver(1, 0, true, true, false));    // defeat is no input: a defeated, connected ally qualifies
 	KT1_CHECK(!State::TakesOver(1, 0, false, true, false));  // gone

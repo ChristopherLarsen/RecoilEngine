@@ -267,12 +267,19 @@ struct BatchKey {
 	Num x = 0, z = 0, fx = 0, fz = 0;
 	int32_t kind = 0, travel = 0;
 	Num order = 0;
+	Num layX = 0, layZ = 0;   // the slots' origin
 	bool operator==(const BatchKey&) const = default;
 };
 struct FormationParams {   // the order's params L.P_* (present: the param is there)
 	Num x = 0, z = 0, fx = 0, fz = 0, kind = 0, order = 0;
 	bool hasTravel = false;
 	Num travel = 0;
+	// DS-000095: x, z is the point the order was given at; a click's slots are laid from another origin, so that they
+	// are centred on that point
+	bool hasOrigin = false;
+	Num originX = 0, originZ = 0;
+	Num LayX() const { return hasOrigin ? originX : x; }
+	Num LayZ() const { return hasOrigin ? originZ : z; }
 };
 BatchKey KeyOf(int32_t team, const FormationParams& p, bool shift);
 

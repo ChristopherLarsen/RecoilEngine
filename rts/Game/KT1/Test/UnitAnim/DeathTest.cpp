@@ -2,6 +2,7 @@
 // KT1 UnitAnim core cases (LUA-FREE S36): the animation part of scripts/pm/death.lua Killed: spins stop, each class poses as the
 // Lua's M.Play in its order and values, and M.Throw's pieces explode and hide last.
 
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
@@ -57,6 +58,22 @@ KT1_CASE("ANM-DEATH-POSE", "the animated body stays attached while other debris 
 		KT1_CHECK(calls[4].op == DTH_EXPLODE && calls[4].piece == 2 && calls[4].flags == 9);
 		KT1_CHECK(calls[5].op == DTH_EXPLODE && calls[5].piece == 3 && calls[5].flags == 1 && calls[6].op == DTH_HIDE);
 	}
+}
+
+KT1_CASE("ANM-DEATH-DS141-THROWN", "DS-000141: a ground death throws 1, 2, 3 or 5 pieces, turret first, never the base; a burst, crash or sink throws none") {
+	const std::vector<std::string> names = {"wheel1", "base", "leg1", "Barrel1", "hull", "turret1", "gun1", "arm1"};
+	using List = std::vector<int32_t>;
+	KT1_CHECK((Death::Thrown(DC_TOPPLE, names, 1, 9.9f) == List{5}));
+	KT1_CHECK((Death::Thrown(DC_TOPPLE, names, 1, 10.0f) == List{5, 3}));
+	KT1_CHECK((Death::Thrown(DC_COLLAPSE, names, 1, 22.0f) == List{5, 3, 6}));
+	KT1_CHECK((Death::Thrown(DC_COLLAPSE, names, 1, 44.0f) == List{5, 3, 6, 2, 7}));
+	KT1_CHECK(Death::Thrown(DC_BURST, names, 1, 44.0f).empty());
+	KT1_CHECK(Death::Thrown(DC_CRASH, names, 1, 44.0f).empty());
+	KT1_CHECK(Death::Thrown(DC_SINK, names, 1, 44.0f).empty());
+	KT1_CHECK((Death::Thrown(DC_TOPPLE, {"base", "turret2", "turret1"}, 0, 44.0f) == List{2, 1}));   // only what the model has, by name
+	KT1_CHECK((Death::Thrown(DC_TOPPLE, {"root", "hull"}, 0, 44.0f) == List{1}));                     // the base by its number
+	KT1_CHECK(Death::Thrown(DC_TOPPLE, {"base"}, -1, 44.0f).empty());
+	KT1_CHECK((Death::THROW_FLAGS & Death::NO_HEAT) != 0 && (Death::THROW_FLAGS & Death::NO_TRAIL) != 0);
 }
 
 KT1_CASE("ANM-DEATH-SINK-WATER", "only a sinking unit over water is held for the slow sink") {

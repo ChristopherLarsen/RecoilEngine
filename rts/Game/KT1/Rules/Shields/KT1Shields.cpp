@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,7 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
@@ -180,9 +182,14 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
 		look.clear();   // look only: events of the run before the load
-		bubbleOrig.clear();   // the loaded units carry their defs' volumes; StepOne swaps an up bubble again
+		bubbleOrig.clear();
+		loadedSpheres.clear();
 		shown = 0;
-		return SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in);
+		if (!SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in)) return false;
+		// DS-000104: a unit saved under its up bubble comes back wearing the sphere: StepOne gives it its own volume first
+		const std::vector<int32_t> worn = SH::SphereWearers(state);
+		loadedSpheres.insert(worn.begin(), worn.end());
+		return true;
 	}
 
 	void PushLua(lua_State* L) override {
@@ -315,6 +322,18 @@ private:
 	};
 	std::map<int32_t, SavedVolume> bubbleOrig;   // personal-bubble owners swapped to the sphere, by unit
 
+	std::set<int32_t> loadedSpheres;   // units loaded with the sphere as their volume, until their first step
+
+	// the unit's own volume, as CUnit::PreInit sets it
+	static void OwnVolume(CUnit& u) {
+		if (u.model == nullptr) return;
+		quadField.RemoveUnit(&u);
+		u.collisionVolume = u.unitDef->collisionVolume;
+		u.collisionVolume.InitDefault(float4(u.model->radius, u.model->height, u.xsize * SQUARE_SIZE, u.zsize * SQUARE_SIZE));
+		u.SetRadiusAndHeight(u.model);
+		quadField.MovedUnit(&u);
+	}
+
 	void RestoreBubble(CUnit& u, int32_t unit) {
 		const auto it = bubbleOrig.find(unit);
 		if (it == bubbleOrig.end()) return;
@@ -351,6 +370,7 @@ private:
 			if (b.tier != NONE) SH::SetTier(state, s, AbilitiesApi::Installed(u->id, b.tierGate));
 		}
 		const SH::ShieldDef& d = state.defs[s.def];
+		if (!loadedSpheres.empty() && loadedSpheres.erase(s.unit) != 0) OwnVolume(*u);
 		SH::StepInputs in;
 		if (d.byUpgrade)   // 11-115: the shield an installed upgrade grants: up while granted and toggled on
 			in.active = Toggles::Active() && Toggles::Allowed(u->id, Core::Toggles::Cap::Shield)
@@ -462,6 +482,7 @@ private:
 		if (r != nullptr) {
 			const int32_t unit = luaL_checkint(L, 1);
 			if (CUnit* u = unitHandler.GetUnit(unit)) r->RestoreBubble(*u, unit);   // best effort: the unit is going
+			r->loadedSpheres.erase(unit);
 			r->state.UnitDestroyed(unit, gs->frameNum);
 			r->look.erase(unit);
 		}
@@ -650,7 +671,7 @@ public:
 	}
 	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner, const char* kind, float vsStructure) {
 		const int32_t seq = ++book.blastSeq;
-		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, vsStructure);
+		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, SH::NONE, vsStructure);
 		return seq;
 	}
 	bool NativeRoom(int32_t unit, float& room, float& max, float* perWork) const {

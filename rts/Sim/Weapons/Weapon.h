@@ -231,6 +231,8 @@ public:
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
 	int kt1AimedKey;                        // KT1: the target the aim script was last asked for (AimKey)
+	float kt1ReaimStepSq;                   // KT1 DS-000108: the bearing change that asks for a new aim (ReaimStepSq; -1: stock)
+	float3 kt1AimedLocal;                   // KT1 DS-000108: the direction last asked for, in the hull's frame
 	int kt1RackLeft;                        // KT1: the shots a cut-short rack keeps (RackReloadTimeout)
 	int kt1RackUntil;                       // KT1: the frame they are dropped
 	int kt1RackTimeout;                     // KT1: customParams.rack_timeout, frames

@@ -116,8 +116,8 @@ KT1_CASE("CARRY-NAMED-LAUNCH", "11-071 one selected launch keeps the rest of the
 	KT1_CHECK_EQ(t.StoredCount(5), 2);
 
 	// v7 ended before the single selection and queued count, and always launched in deck order.
-	Writer v9;                                                                   // the V9 tail: four empty containers
-	for (int i = 0; i < 4; ++i) KT1::Core::Registry::PutCount(v9, 0);
+	Writer v9;                                                                   // the V9 and V10 tail: five empty containers
+	for (int i = 0; i < 5; ++i) KT1::Core::Registry::PutCount(v9, 0);
 	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - v9.Bytes().size() - sizeof(int32_t) - sizeof(uint32_t));
 	Reader old(legacy);
 	State u;
@@ -146,6 +146,24 @@ KT1_CASE("CARRY-SHIFT-LAUNCH", "11-071 selected launches keep order, destination
 	KT1_CHECK(!t.launching.count(5) && t.stored[5] == std::vector<int32_t>({21}));
 	s.ForgetCargo(22);
 	KT1_CHECK_EQ(s.LaunchFront(5, 10, 1, 30), 20);
+}
+
+KT1_CASE("CARRY-DS143-HIDDEN-AFTER-LOAD", "a loaded game knows every stored aircraft to hide again, and none that left") {
+	State s;
+	s.stored[5] = {20, 21};
+	s.stored[7] = {30};
+	s.stored[8] = {};
+	for (int32_t a : s.stored[5]) s.carrierOf[a] = 5;
+	s.carrierOf[30] = 7;
+	s.launching[5].aircraft = 20;
+	KT1_CHECK_EQ(s.LaunchFront(5, 10, 1.0f, 30), 20);
+	Writer w;
+	Save(s, w);
+	Reader r(w.Bytes());
+	State t;
+	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
+	KT1_CHECK(t.HiddenUnits() == std::vector<int32_t>({21, 30}));
+	KT1_CHECK(State{}.HiddenUnits().empty());
 }
 
 KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
@@ -270,6 +288,42 @@ KT1_CASE("CARRY-PAD-GLIDE", "airpad: level flight while the pad is far, then a g
 	KT1_CHECK(!near.there && near.y < 167 && near.z > 0);
 	const ApproachPos end = GlideStep(0, 40, 99, 0, 36, 100, 10);
 	KT1_CHECK(end.there && end.y == 36 && end.z == 100);
+}
+
+KT1_CASE("CARRY-PAD-QUEUE-LANDS", "DS-000090: a waiting aircraft called to a free slot reserves it and flies down; it is not docked yet") {
+	State s;
+	s.occupants[1] = {7};
+	s.slotOf[7] = 1;
+	s.padOf[7] = 1;
+	s.waiting[1] = {8, 9};
+	s.BeginLanding(1, 8);
+	KT1_CHECK(!s.WaitsAt(1, 8) && s.WaitsAt(1, 9));       // the queue moves up
+	KT1_CHECK(s.landing.at(8) == 1 && s.slotOf.at(8) == 2);
+	KT1_CHECK_EQ(s.occupants.at(1).size(), 2u);           // the slot is taken while it flies down
+	KT1_CHECK(s.padOf.count(8) == 0 && s.repairDue.count(8) == 0);
+}
+
+KT1_CASE("CARRY-SHIFT-LOAD-WAITS", "DS-000091: a Shift-loaded aircraft runs its earlier orders before it flies to the carrier; a plain load does not wait") {
+	State s;
+	s.QueueArrival(5, 20, true, false);
+	s.NoteLoad(5, 20, true, true);
+	KT1_CHECK(s.HoldsLoad(20, true));
+	Writer w;
+	Save(s, w);
+	Reader r(w.Bytes());
+	State t;
+	KT1_CHECK(Load(t, 100, r) && r.AtEnd() && t.HoldsLoad(20, true));
+	KT1_CHECK(!s.HoldsLoad(20, false));   // its queue ran out: it comes in now
+	KT1_CHECK(!s.HoldsLoad(20, true));    // and the approach order we give it does not hold it again
+	s.NoteLoad(5, 20, false, true);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // a plain load replaces its orders
+	s.NoteLoad(5, 20, true, false);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // nothing queued: it comes at once
+	s.NoteLoad(5, 20, true, true);
+	s.CancelArrival(20);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // no longer on its way
+	s.NoteLoad(6, 20, true, true);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // the carrier did not take it
 }
 
 KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {

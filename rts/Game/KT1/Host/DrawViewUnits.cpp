@@ -76,10 +76,9 @@ void ReadLos(const CUnit& u, UnitStatus& out) {
 		return;
 	}
 	const unsigned short los = u.losStatus[gu->myAllyTeam];
-	constexpr unsigned short prev = LOS_PREVLOS | LOS_CONTRADAR;
 	out.inLos = (los & LOS_INLOS) != 0;
 	out.inRadar = (los & LOS_INRADAR) != 0;
-	out.seenBefore = (los & prev) == prev;
+	out.seenBefore = Core::DrawHost::KnownBefore(los, out.immobile);
 }
 
 // GetUnitHealth, GetUnitIsBeingBuilt, GetUnitDirection
@@ -228,9 +227,11 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	out.allyTeam = u->allyteam;
 	out.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
 	out.readAsAlly = ViewerRules::ReadsAsAlly(*u);
+	out.immobile = u->unitDef->IsImmobileUnit();
 	ReadLos(*u, out);
 
-	const float3 error = out.readAsAlly ? float3() : u->GetLuaErrorVector(gu->myAllyTeam, false);
+	// REQ INT-006 v4 R1: a structure seen before stands where it was seen, without the radar error
+	const float3 error = (out.readAsAlly || (out.seenBefore && out.immobile)) ? float3() : u->GetLuaErrorVector(gu->myAllyTeam, false);
 	out.pos = u->pos + error;
 	out.midPos = u->midPos + error;
 	out.drawPos = u->drawPos + error;
@@ -242,7 +243,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 		const LuaRulesParams::Param* hold = ReadableParam(*u, "hold_reason");
 		const float* code = hold != nullptr ? std::get_if<float>(&hold->value) : nullptr;
 		constexpr float HOLD_PAUSED = 2.0f;   // DESIGN (eco_readout.lua): the economy's pause code
-		out.paused = (code != nullptr && *code == HOLD_PAUSED) || (u->unitDef->onoffable && !u->activated && !u->beingBuilt);
+		out.paused = (code != nullptr && *code == HOLD_PAUSED) || (!u->beingBuilt && ((u->unitDef->onoffable && !u->activated) || Toggles::PausedLook(u->id)));
 	}
 	return true;
 }

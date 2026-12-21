@@ -54,6 +54,15 @@ bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed);
 // `positional`: a move, fight, patrol or attack-move with a point. `player`: playerID >= 0. The rule skips its own
 // orders (the Lua's `issuing`).
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player);
+// A queued order to (px, pz) is the hold's own slot order: of the hold's kind (`own`: FirstIsOwn, no attack) and at the slot
+// or where the game rewrote it to. A patrol start laid at the queue's tail has the slot's point but not its kind.
+bool RunsSlot(bool own, Num px, Num pz, const HoldRecord& m, Num mu);
+// The original's unit is in the formation of its front order only: an order queued behind a hold still under way (`runs`)
+// leaves the hold alone. One of the hold's kind at the slot (`onSlot`) may take the slot's order back: it ends the hold.
+bool QueuedBehind(bool shift, bool runs, bool onSlot);
+// The slot's order is done and the player's next order is at the front: the unit has left the formation. The hold's internal
+// steps and a plain attack (11-049) are no such order. `firstPoint`: a positional order.
+bool HoldPassed(bool slotInQueue, bool hasQueue, bool firstInternal, bool firstPoint, bool firstIsOwn);
 
 // FRM-005 v1: do two units share a formation lane? `a`/`b` are hold groups (issued from 1; absent is -1, never shared);
 // an attacking unit shares no lane
@@ -122,6 +131,8 @@ RestStep AtRest(const HoldRecord& m, bool none, bool stopped, Num off, Num mu, b
 // 11-049: a plain attack is the hold's own too (FormAttack: the member fights while it keeps formation); an area
 // attack is not, and still ends the hold
 bool FirstIsOwn(int32_t front, int32_t held, int32_t move, int32_t waypoint, int32_t fight, int32_t amove, int32_t attack);
+// a queued order's pace cap goes on once the order is the unit's own: the last one left, or at the front (DS-000128)
+bool QueuedCapDue(bool capPending, size_t queued, bool atFront);
 // a retry is due at frame f (sets retries and retryAt)
 bool RetryDue(HoldRecord& m, int32_t f, int32_t fps);
 // the retry: true: the waypoint step to the slot; false: the back point (out), then the slot

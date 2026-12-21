@@ -38,9 +38,20 @@ public:
 		bool anySpeed = false;     // a factory's work does not ask whether it stands
 		bool immediate = false;    // a command unit, factory, carrier, factory assistant or guard repair waits for nothing
 		float latencySteps = 0;    // the kind's own latency
+		// DS-000119 (PARITY: the original's build, repair and reclaim tasks wait for the arm to be on target): where the
+		// work starts only when the arm has unfolded and turned onto the target
+		bool armGated = false;     // the builder has an arm and the work is gated by it (not capture, a factory's assistant, a carrier)
+		bool hasBearing = false;   // the target has a place; without one the arm is taken as on target
+		bool buildKind = false;    // a new build: the arm folds again after it ends
+		float bearing = 0;         // radians, from the hull's heading to the target, -pi to pi
+		float unfoldCalls = 0;     // calls the arm takes to unfold; 0: needs none
+		float turnPerCall = 0;     // radians the arm turns each call
+		float onTarget = 0;        // radians off target still counted on target
 	};
 	bool Done(UnitId builder, const Call& call);
 	int32_t Since(UnitId builder) const { return work[static_cast<size_t>(builder)].since; }
+	bool Unfolded(UnitId builder) const { return work[static_cast<size_t>(builder)].unfolded; }
+	float ArmAngle(UnitId builder) const { return work[static_cast<size_t>(builder)].angle; }
 
 private:
 	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
@@ -48,7 +59,15 @@ private:
 		WorkKey key;
 		int32_t since = 0;
 		int32_t last = 0;
+		// DS-000119: the work arm
+		bool unfolded = false;
+		bool waiting = false;      // the arm is not on target: the latency has not begun
+		bool building = false;     // the last work was a build (the arm folds after it)
+		float unfolding = 0;       // calls of unfolding done
+		float angle = 0;           // radians off the hull's heading
+		int32_t armLast = -1;      // the step the arm last moved on
 	};
+	bool ArmReady(State& w, const Call& call);
 	std::vector<State> work;
 };
 

@@ -210,6 +210,16 @@ void EngineWorld::ReclaimOrder(CB::UnitId builder, int32_t feature) {
 	u->commandAI->GiveCommand(c, -1, true, true);   // KT1 lint: allow direct-write,number-label Writable asks MayWrite; no player
 }
 
+// DS-000093: the order a refused capture leaves behind finishes, as FAF ends it on the first refused transfer
+void EngineWorld::EndCapture(CB::UnitId captor, CB::UnitId target) {
+	CUnit* u = Writable(captor);
+	if (u == nullptr || u->commandAI == nullptr) return;
+	const CCommandQueue& q = u->commandAI->commandQue;
+	if (q.empty() || q.front().GetID() != CMD_CAPTURE || q.front().GetNumParams() != 1
+			|| static_cast<CB::UnitId>(q.front().GetParam(0)) != target) return;
+	u->commandAI->FinishCommand();   // KT1 lint: allow direct-write Writable asks MayWrite
+}
+
 void EngineWorld::Reclaimed(CB::UnitId builder, float metal, float energy) {
 	CUnit* u = Doors::Unit(builder);
 	if (u == nullptr || !(metal > 0.0f || energy > 0.0f)) return;

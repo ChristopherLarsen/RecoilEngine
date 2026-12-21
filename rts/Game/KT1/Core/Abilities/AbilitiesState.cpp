@@ -167,13 +167,21 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 		const int32_t name = v.roles[static_cast<size_t>(r)];
 		return name != 0 && u.installed.count(name) > 0 ? s.Find(u, name) : nullptr;
 	};
+	const auto HasExtra = [&](ExtraRole r) -> const Upgrade* {
+		const int32_t name = s.extraRoles[static_cast<size_t>(r)];
+		return name != 0 && u.installed.count(name) > 0 ? s.Find(u, name) : nullptr;
+	};
+	// PARITY: DS-000136: a regen aura also gives its own unit health and regeneration; the advanced one replaces the first
+	const Upgrade* aura = HasExtra(AURA_ADV) != nullptr ? HasExtra(AURA_ADV) : HasExtra(AURA);
 	const Upgrade* suite = Has(ENG3) != nullptr ? Has(ENG3) : Has(ENG2);   // R1: an extending suite replaces
 	const Upgrade* repair = Has(REPAIR);
 	const Upgrade* gun = Has(GUN);
 	const Upgrade* res = Has(RES);
 	Effects e;
-	e.healthAdd = (suite != nullptr ? suite->healthAdd : 0.0f) + (repair != nullptr ? repair->healthAdd : 0.0f);
-	e.regen = v.regen + (suite != nullptr ? suite->regenAdd : 0.0f) + (repair != nullptr ? repair->regenAdd : 0.0f);
+	e.healthAdd = (suite != nullptr ? suite->healthAdd : 0.0f) + (repair != nullptr ? repair->healthAdd : 0.0f)
+		+ (aura != nullptr ? aura->healthAdd : 0.0f);
+	e.regen = v.regen + (suite != nullptr ? suite->regenAdd : 0.0f) + (repair != nullptr ? repair->regenAdd : 0.0f)
+		+ (aura != nullptr ? aura->regenAdd : 0.0f);
 	e.rate = suite != nullptr && suite->rate ? *suite->rate : u.baseRate;
 	e.gunDamage = v.gunDamage + (gun != nullptr ? gun->damageAdd : 0.0f);
 	e.gunRange = gun != nullptr && gun->rangeUp ? *gun->rangeUp : v.gunRange;
@@ -249,8 +257,8 @@ std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
 
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading) { return underConstruction || damaged || upgrading; }
 
-bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction) {
-	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && underConstruction;
+bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading) {
+	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && (underConstruction || upgrading);
 }
 
 float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {

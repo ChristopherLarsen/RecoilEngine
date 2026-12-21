@@ -43,6 +43,7 @@ public:
 	UnitId radarOnly = NO_UNIT;
 	PatrolArea WorkArea(UnitId) override { return area; }
 	bool BeingReclaimed(UnitId unit) override { return unit == reclaiming; }
+	bool dropInserts = false;       // simulate an accepted order disappearing immediately
 	bool refuse = false;             // inserts are refused
 	bool energyEmpty = false;
 	float massShare = 1;
@@ -126,7 +127,7 @@ public:
 		v.tag = tag = nextTag++;
 		v.numParams = s.numParams;
 		std::copy_n(s.params, s.numParams, v.params.begin());
-		queues[u].insert(queues[u].begin(), v);
+		if (!dropInserts) queues[u].insert(queues[u].begin(), v);
 		return true;
 	}
 };
@@ -308,6 +309,44 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the neare
 	KT1_CHECK(rig.Own(2).kind == OwnKind::Reclaim);
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-LEG-SET", "DS-000120: a map object chosen on this leg is not chosen again on it; a new leg starts the set again") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	auto leg = Order(CommandKind::Patrol, 7, 0);
+	leg.numParams = 3;
+	rig.world.queues[2] = {leg};
+	rig.world.features[6] = {200, 100};
+	rig.world.features[9] = {130, 100};
+	rig.world.energyEmpty = true;
+	rig.world.dropInserts = true;   // the reclaim was cut short
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1006"));
+	leg.params[0] = 300;
+	rig.world.queues[2] = {leg};
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-LEG-BOX", "DS-000085: the work is looked for in the box of the current leg, beyond the unit's own scan radius") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 0, 0);
+	auto start = Order(CommandKind::Patrol, 7, 0);
+	auto end = Order(CommandKind::Patrol, 8, 1000);
+	start.numParams = end.numParams = 3;
+	start.params[2] = end.params[2] = 0;
+	rig.world.queues[2] = {end, start};   // the leg runs from `start` (last) to `end` (front)
+	rig.world.features[6] = {1250, 250};  // in the box's corner (the leg's reach past its end and to its side), out of a rounded route
+	rig.world.features[9] = {500, 400};   // off the leg
+	rig.world.energyEmpty = true;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1006"));
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed and nothing is repaired; above it the other way") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
@@ -413,6 +452,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM-STORES", "L20174 brief: tree 1 mass / 11.3
 		rig.world.features[6] = {120, 100};   // the wreck, nearer
 		rig.world.features[9] = {150, 100};   // the tree
 		rig.state.own[rig.state.SlotOf(2)] = {};
+		rig.state.picks[rig.state.SlotOf(2)] = {};
 		rig.world.log.clear();
 	};
 	rig.world.wreckIds = {6};

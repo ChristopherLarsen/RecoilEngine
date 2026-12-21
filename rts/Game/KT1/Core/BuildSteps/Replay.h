@@ -75,6 +75,7 @@ public:
 	void Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) override;
 	void Gain(int32_t team, Amounts amount) override;
 	void ReclaimOrder(UnitId builder, int32_t feature) override;
+	void EndCapture(UnitId captor, UnitId target) override { inner.EndCapture(captor, target); }
 	void UnitValue(UnitId unit, Param param, float value) override;
 	void SetTeamValue(int32_t team, Param param, float value, bool allied) override;
 	void Rolled(const RollLine& line) override { inner.Rolled(line); }

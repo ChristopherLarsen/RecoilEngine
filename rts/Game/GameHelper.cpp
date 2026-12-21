@@ -132,12 +132,16 @@ void CGameHelper::DoExplosionDamage(
 	const float3& volPos = vol->GetWorldSpacePos(unit, lhpPos);
 
 	// linear damage falloff with distance
-	const float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(unit, lhp, expPos) : 0.0f;
-	const float expRim = expDist * expEdgeEffect;
+	float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(unit, lhp, expPos) : 0.0f;
 
-	// return early if (distance > radius)
-	if (expDist > expRadius)
-		return;
+	// return early if (distance > radius), unless the blast's cube reaches the unit (DS-000092): then it is at the rim
+	if (expDist > expRadius) {
+		if (!vol->InBlastCube(unit, lhp, expPos, expRadius))
+			return;
+		expDist = expRadius;
+	}
+
+	const float expRim = expDist * expEdgeEffect;
 
 	// expEdgeEffect should be in [0, 1], so expRadius >= expDist >= expDist*expEdgeEffect
 	assert(expRadius >= expRim);
@@ -193,11 +197,15 @@ void CGameHelper::DoExplosionDamage(
 	const float3& lhpPos = (lhp != nullptr && vol == lhp->GetCollisionVolume())? lhp->GetAbsolutePos(): ZeroVector;
 	const float3& volPos = vol->GetWorldSpacePos(feature, lhpPos);
 
-	const float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(feature, nullptr, expPos) : 0.0f;
-	const float expRim = expDist * expEdgeEffect;
+	float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(feature, nullptr, expPos) : 0.0f;
 
-	if (expDist > expRadius)
-		return;
+	if (expDist > expRadius) {
+		if (!vol->InBlastCube(feature, nullptr, expPos, expRadius)) // DS-000092, as for units
+			return;
+		expDist = expRadius;
+	}
+
+	const float expRim = expDist * expEdgeEffect;
 
 	assert(expRadius >= expRim);
 
@@ -227,7 +235,7 @@ void CGameHelper::DamageObjectsInExplosionRadius(
 	const unsigned int oldNumUnits = unitCache.size();
 	const unsigned int oldNumFeatures = featureCache.size();
 
-	quadField.GetUnitsAndFeaturesColVol(params.pos, expRad, unitCache, featureCache);
+	quadField.GetBlastTargets(params.pos, expRad, unitCache, featureCache);
 
 	const unsigned int newNumUnits = unitCache.size();
 	const unsigned int newNumFeatures = featureCache.size();

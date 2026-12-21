@@ -117,6 +117,8 @@ struct HiddenFeature {
 struct KeyStep { int64_t key = 0; int32_t step = 0; };
 struct BeamLast { int64_t key = 0; int32_t step = 0; float x = 0.0f, z = 0.0f; };   // a beam's last scorch mark: shooter and weapon, step, place     // a rate limit's last step, sorted by key
 
+struct ObjectHit { int32_t projectile = -1, step = -1; Vec3 pos; };   // where a shot struck a unit or a feature
+
 struct FxState {
 	Budget budget;
 
@@ -131,6 +133,7 @@ struct FxState {
 	uint32_t spawnedTotal = 0;
 
 	// per step limits
+	std::vector<ObjectHit> objectHits;               // this step's; the sim puts such a shot back before it goes (DS-000110)
 	int32_t limitStep = -1;
 	int32_t abilityUsed = 0, scriptUsed = 0, scorchUsed = 0, blastUsed = 0;
 

@@ -25,6 +25,17 @@ KT1_CASE("MOVE-STAY-WATER", "03-120 a water-only footprint cannot be activated o
 	KT1_CHECK(CanLockToWater(-12, -8, 12));
 }
 
+KT1_CASE("MOVE-HOVER-SHORE", "DS-000127 a hover unit changes to water at the original's depth, not at the surface") {
+	using namespace LayerTransition;
+	const float plain = ChangeOffset(true, false, 0.0f, 0.0f);
+	KT1_CHECK(!Wet(0.5f, plain) && !Wet(-0.5f, plain));       // shallows: still land
+	KT1_CHECK(Wet(-1.0f, plain));
+	KT1_CHECK_EQ(ChangeOffset(true, false, 0.0f, 4.8f), -4.8f);    // the def's switch depth
+	KT1_CHECK_EQ(ChangeOffset(true, true, -8.0f, 4.8f), -8.0f);    // its own offset wins
+	KT1_CHECK_EQ(ChangeOffset(true, true, 0.0f, 0.0f), 0.0f);
+	KT1_CHECK_EQ(ChangeOffset(false, false, 0.0f, 4.8f), 0.0f);    // seabed walkers use their switch depth elsewhere
+}
+
 KT1_CASE("MOVE-AMPHIB-SHORE", "03-070/075 a floating hull crosses the configured shoreline in both directions") {
 	using namespace LayerTransition;
 	// The parity floating destroyer changes at one map unit of depth over four seconds.

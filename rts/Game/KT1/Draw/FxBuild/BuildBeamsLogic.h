@@ -57,6 +57,7 @@ struct FrameIn {                         // a unit under construction, in view a
 	int32_t xsize = 0, zsize = 0;        // def squares; 0: not known
 	float dist = 0.0f;                   // camera distance (only the order counts)
 	bool shaded = false;                 // the model shader draws the seam on the actual surface
+	bool worked = true;                  // a builder works at it now: DS-000073, no band while its only builder is paused
 };
 
 // the nearest max_beams builders' beams and welds, then the sparks; the list is rewritten

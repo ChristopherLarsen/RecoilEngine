@@ -307,6 +307,11 @@ bool Intercept(const FxEnv& env, const Vec3& pos, const Vec3* from) {
 
 void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
 	if (in.weaponDef < 0) return;
+	if (in.shot >= 0) {
+		std::vector<ObjectHit>& hits = env.state.objectHits;
+		if (!hits.empty() && hits.back().step != env.step) hits.clear();
+		hits.push_back({in.shot, env.step, in.pos});
+	}
 	if (in.weaponDef < static_cast<int32_t>(env.defs.weapons.size())) {
 		const SynWeapon& w = env.defs.weapons[in.weaponDef];
 		HitSet(env, w, in);
@@ -342,7 +347,11 @@ void OnProjectileCreated(const FxEnv& env, const ProjectileIn& in) {
 }
 
 void OnProjectileDestroyed(const FxEnv& env, const ProjectileIn& in) {
-	if (in.weaponDef >= 0 && Mapped(env.config, "ProjectileDestroyed", "ShotEnd")) RaiseShot<ShotEnd>(env, in);
+	if (in.weaponDef < 0 || !Mapped(env.config, "ProjectileDestroyed", "ShotEnd")) return;
+	ProjectileIn end = in;
+	for (const ObjectHit& hit : env.state.objectHits)
+		if (hit.projectile == in.projectile && hit.step == env.step) end.pos = hit.pos;     // the last one, for a shot that pierces
+	RaiseShot<ShotEnd>(env, end);
 }
 
 bool ForwardBlast(const FxEnv& env, BlastClass cls, BlastFamily family, Faction faction, const Vec3& pos, int32_t weaponDef) {
@@ -399,7 +408,7 @@ bool RelaySacrifice(const FxEnv& env, Sacrifice event) {
 		event.sitePos = site.pos;
 		event.siteRadius = site.radius;
 		event.siteHeight = site.height;
-		event.seen |= env.world.seen(env.world.ctx, site.pos);
+		event.seen |= env.world.seen(env.world.ctx, SightPos(site));
 	}
 	env.out.Raise(event);
 	return true;

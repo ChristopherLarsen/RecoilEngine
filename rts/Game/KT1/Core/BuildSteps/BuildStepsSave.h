@@ -19,14 +19,14 @@
 namespace KT1::Core::BuildSteps {
 
 constexpr uint32_t MIN_SAVE_VERSION = 2;   // DESIGN: before builders retained their initial wreck rates
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what BuildStepsSave or the rule's System writes changes
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: bump when what BuildStepsSave or the rule's System writes changes
 
 struct SaveAccess {
 	static void Save(const Walk& walk, Registry::Writer& out);
 	static bool Load(Walk& walk, Registry::Reader& in, uint32_t version = SAVE_VERSION);   // on false the walk is not to be used
 
 	static void Save(const Latency& latency, Registry::Writer& out);
-	static bool Load(Latency& latency, Registry::Reader& in);
+	static bool Load(Latency& latency, Registry::Reader& in, uint32_t version = SAVE_VERSION);
 	static void Save(const Rolloff& rolloff, Registry::Writer& out);
 	static bool Load(Rolloff& rolloff, Registry::Reader& in);
 	static void Save(const Paid& paid, Registry::Writer& out);

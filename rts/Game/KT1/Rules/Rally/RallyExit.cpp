@@ -103,20 +103,28 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 	if (r != nullptr) { f.restX = r->pos.x; f.restZ = r->pos.z; f.restFacing = r->buildFacing; }
 	std::vector<RA::ExitOrder> out;
 	RA::GroundExit(f, out);
-	std::vector<std::pair<Kept, int32_t>> give;
+	struct Give { Kept k; int32_t options; bool anchor; };
+	std::vector<Give> give;
 	size_t kept = 0;
 	for (const RA::ExitOrder& e : out) {
 		Kept k;
 		k.cmd = CMD_MOVE;
 		k.x = e.order.x; k.z = e.order.z;
-		if (n > 0 && !e.internal) {                                 // the rally's own orders, in their order
+		if (e.anchor) {
+			k.cmd = CMD_PATROL;
+			k.y = CGround::GetHeightReal(k.x, k.z);
+		} else if (n > 0 && !e.internal) {                                 // the rally's own orders, in their order
 			k = (*list)[kept++];
 		} else {
 			k.y = CGround::GetHeightReal(k.x, k.z);
 		}
-		give.emplace_back(k, (e.shift ? SHIFT_KEY : 0) | (e.internal ? INTERNAL_ORDER : 0));
+		give.push_back({k, (e.shift ? SHIFT_KEY : 0) | (e.internal ? INTERNAL_ORDER : 0), e.anchor});
 	}
-	for (const auto& [k, options] : give) Order(u, k, options);
+	for (const Give& g : give) {
+		// DS-000084: the start goes in as the rule's own order, so the command AI adds no second one at the exit point
+		if (g.anchor) Doors::Order(u, g.k.cmd, {g.k.x, g.k.y, g.k.z}, g.options);
+		else Order(u, g.k, g.options);
+	}
 }
 
 void Rally::FromFactory(int32_t id, int32_t facId) {

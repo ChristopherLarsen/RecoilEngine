@@ -272,7 +272,15 @@ struct BuildStamp {
 		for (const char c: describe) if (std::isspace(static_cast<unsigned char>(c)) == 0) game += c;
 		return "[BUILD] game=" + (game.empty() ? "unknown" : game) + " engine=" + engine;
 	}
-	bool Fits(const std::string& engine) const { return pin.empty() || pin == engine; }
+	// the pin is the plain version: the build flags " (Headless)" and the sim rate " gs10" name no other engine
+	static std::string PlainVersion(const std::string& engine) {
+		std::string out = Trim(engine);
+		if (const size_t flags = out.rfind(" ("); flags != std::string::npos && out.back() == ')') out.resize(flags);
+		const size_t rate = out.rfind(" gs");
+		if (rate != std::string::npos && rate + 3 < out.size() && out.find_first_not_of("0123456789", rate + 3) == std::string::npos) out.resize(rate);
+		return out;
+	}
+	bool Fits(const std::string& engine) const { return pin.empty() || PlainVersion(pin) == PlainVersion(engine); }
 	std::string Short() const { return describe.empty() ? "dev build" : describe + (dev ? " (dev)" : ""); }
 };
 

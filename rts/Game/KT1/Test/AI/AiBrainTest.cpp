@@ -187,6 +187,14 @@ Config MakeConfig() {
 }
 } // namespace
 
+KT1_CASE("AI-TEMPLATE-SIDE", "DS-000140 a team's lowercase side name finds its faction's template") {
+	Config c = MakeConfig();
+	for (const char* side : {"Human", "Arachnid", "The Grey", "Hadean"}) c.templates[SideKey(side)].hasNaval = true;
+	for (const char* side : {"human", "arachnid", "the grey", "hadean", "Human", "The Grey"}) KT1_CHECK(c.TemplateOf(side) != nullptr);
+	KT1_CHECK(c.TemplateOf("human") != c.TemplateOf("hadean"));
+	KT1_CHECK(c.TemplateOf("") == nullptr && c.TemplateOf("gaia") == nullptr);
+}
+
 KT1_CASE("AI-FIELD-START", "14-001 explicit modes reach AI units only and do not override a transfer") {
 	Fake w;
 	Brain b(w);

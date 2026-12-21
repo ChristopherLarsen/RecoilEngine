@@ -130,6 +130,8 @@ public:
 	bool Allowed(int32_t unit, Cap cap) const { return TC::Allowed(CapsOf(unit), cap); }
 	bool Working(int32_t unit, Cap cap) const { return Allowed(unit, cap) && TC::Working(BitsOf(unit), cap); }
 
+	bool PausedLook(int32_t unit) const { return TC::PausedLook(CapsOf(unit), BitsOf(unit)); }
+
 	bool Set(int32_t unit, Cap cap, bool on) {
 		CUnit* u = unitHandler.GetUnit(unit);
 		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
@@ -302,6 +304,7 @@ bool Active() { return TogglesRule::Find() != nullptr; }
 bool Test(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Test(unit, cap); }
 bool Allowed(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Allowed(unit, cap); }
 bool Working(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Working(unit, cap); }
+bool PausedLook(int32_t unit) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->PausedLook(unit); }
 bool Set(int32_t unit, Cap cap, bool on) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Set(unit, cap, on); }
 bool Toggle(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Toggle(unit, cap); }
 void SyncUpgrades(int32_t unit, uint32_t managed, uint32_t installed) {

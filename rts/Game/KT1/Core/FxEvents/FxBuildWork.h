@@ -39,7 +39,7 @@ struct BuilderOrder {
 	int32_t command = 0;              // its current command; 0: none
 	int32_t parameter = -1;           // the command's first parameter
 	int32_t parameters = 0;           // how many it has (an area order has more than one: no single target)
-	bool paused = false;              // a wait in front of its own queue: the original stops the build effects on pause
+	bool paused = false;              // DS-000073: a pause (CMD_WAIT) is at its queue front: it keeps its build but does no work
 };
 
 struct BuildTarget { bool working = false; BuildWork kind = BuildWork::Build; int32_t target = -1; bool feature = false; };

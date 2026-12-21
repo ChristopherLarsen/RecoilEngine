@@ -35,6 +35,8 @@ public:
 	}
 	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
+	std::map<int32_t, float> bursts;   // projectile -> the burst's x
+	void BurstShot(int32_t p, const float (&v)[3]) override { bursts[p] = v[0]; }
 };
 
 constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3, PERSONAL_BUBBLE = 4;
@@ -99,6 +101,44 @@ KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one
 	KT1_CHECK(s.notes.size() == 2 && s.notes[0].kind == NoteKind::Hit && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].weapon == SHOT);
 }
 
+KT1_CASE("SHD-PASS-THROUGH", "DS-000111: a shot that crosses a whole bubble between two steps is stopped at its surface; one whose path misses the sphere passes") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {300, 0, 0, 0};
+	w.shots[11] = {300, 0, 120, 0};
+	w.shots[12] = {300, 0, 0, 0};
+	for (const int32_t pro : {10, 11, 12}) b.Created(s, pro, 7, 1, SHOT, w, w);
+	w.shots[10].x = w.shots[11].x = -300;
+	w.shots[12].x = 110;   // stops short
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && s.Find(5)->health == 960);
+	KT1_CHECK(s.notes.size() == 2 && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].p[0] == 100);
+}
+
+KT1_CASE("SHD-HIT-SAME-STEP", "DS-000111: a direct shot that lands in the step it enters the bubble hits the bubble, once; one from inside hits the unit") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {50, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {300, 0, 0, 0};
+	w.shots[11] = {80, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHOT, w, w);
+	b.Created(s, 11, 7, 1, SHOT, w, w);
+	w.shots[10].x = w.shots[11].x = 50;
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 10, 7}, 40, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped && s.Find(5)->health == 960);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 10, 7}, 40, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(s.Find(5)->health == 960);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, 11, 7}, 40, 1, stopped, w, w), 40.0f);
+	KT1_CHECK(!stopped && s.Find(5)->health == 960);
+}
+
 KT1_CASE("SHD-OVERLAP-ORDER", "shield-overlap-order: a shot entering two overlapping bubbles in one step hits the one its path touches first, not the lowest id") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
@@ -126,6 +166,9 @@ KT1_CASE("SHD-MISSILE-STOP", "silo-tml-bubble: a tactical missile entering an en
 	KT1_CHECK(s.Find(5)->health == 1000);
 	KT1_CHECK(b.MissileStop(s, {300, 0}, {50, 0}, 1, 7, 100, 1, w));
 	KT1_CHECK(s.Find(5)->health == 900);
+	KT1_CHECK(b.MissileStop(s, {300, 0}, {-300, 0}, 1, 7, 100, 2, w));   // DS-000111: right through in one step
+	KT1_CHECK(!b.MissileStop(s, {300, 120}, {-300, 120}, 1, 7, 100, 2, w));   // its path misses the bubble
+	KT1_CHECK(s.Find(5)->health == 800);
 	s.Find(5)->up = false;
 	KT1_CHECK(!b.MissileStop(s, {300, 0}, {50, 0}, 1, 7, 100, 2, w));   // down
 }
@@ -183,6 +226,48 @@ KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, ar
 	w.shots[10].x = w.shots[13].x = 90;
 	b2.Crossing(s2, 2, w, w);
 	KT1_CHECK((w.deleted == std::vector<int32_t>{10, 13}));
+}
+
+KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast without spill, a unit under it is sheltered, one outside is hit") {
+	ShieldState s = Make();
+	s.defs[BUBBLE].spill = 0.5f;
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};    // under the bubble, in the blast
+	w.units[8] = {110, 0, 0, 0};   // outside, in the blast
+	w.units[9] = {-150, 0, 0, 0};  // an overlapping bubble out of the blast's reach
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(9, BUBBLE);
+	w.shots[10] = {200, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	w.shots[10].x = 40;
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && w.bursts.count(10) == 1 && w.bursts[10] >= 100 && w.bursts[10] < 101);
+	KT1_CHECK(s.Find(5)->health == 900 && s.Find(9)->health == 1000);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 100.0f);
+}
+
+KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubble in the step it enters counts as a blast at the surface; one fired from inside does not") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {40, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {200, 0, 0, 0};
+	w.shots[11] = {80, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	b.Created(s, 11, 7, 1, SHELL, w, w);
+	const float p[3] = {40, 0, 0};
+	bool stopped = false;
+	b.Exploded(s, SHELL, p, 7, 1, 10, 1, w);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(s.Find(5)->health == 900);
+	b.Exploded(s, SHELL, p, 7, 1, 11, 1, w);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 11, 7}, 100, 1, stopped, w, w), 100.0f);
 }
 
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
@@ -496,6 +581,21 @@ KT1_CASE("SHD-TRANSPORT-HEALTH", "shield-transport-health: a hit on the carrier 
 	KT1_CHECK(stopped && !s.Find(8)->up && s.Find(8)->collapsed);
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 30, 2, stopped, w, w), 30.0f);
 	KT1_CHECK(!stopped);
+}
+
+KT1_CASE("SHD-SAVE-SPHERE", "DS-000104: a loaded game names the units saved with their personal bubble's sphere as hit area: up ones only") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(20, PERSONAL_BUBBLE);
+	s.UnitCreated(21, PERSONAL_BUBBLE);
+	s.UnitCreated(22, PERSONAL);
+	Down(s, *s.Find(21), 3, Reason::Off);
+	const std::string bytes = Bytes(s, b);
+	ShieldState s2 = Make();
+	ShieldBook b2 = Book();
+	KT1_CHECK(Loads(bytes, s2, b2));
+	KT1_CHECK(SphereWearers(s2) == std::vector<int32_t>{20});
 }
 
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {

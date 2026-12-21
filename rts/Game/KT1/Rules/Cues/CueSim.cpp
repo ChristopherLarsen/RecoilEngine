@@ -177,6 +177,13 @@ uint8_t BeamOn(const CUnit* u) {
 	return Cue::PausedWork(BeamOnWork(u), paused);
 }
 
+// DS-000106: the front capture order's target died before this builder started on it: no capture lane
+bool CaptureOver(const CUnit* u, const CSolidObject* target) {
+	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
+	const CUnit* t = static_cast<const CUnit*>(target);   // a capture's target is a unit
+	return Cue::CaptureEnds(t->isDead, builder != nullptr && builder->curCapture == t);
+}
+
 uint8_t BeamOnWork(const CUnit* u) {
 	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
 	if (builder != nullptr && builder->curBuild != nullptr) return Cue::LANE_BUILD;
@@ -190,7 +197,7 @@ uint8_t BeamOnWork(const CUnit* u) {
 	if (std::sqrt(dx * dx + dz * dz) > u->unitDef->buildDistance + target->radius + RANGE_SLACK) return 0;
 	const int cmd = queue->front().GetID();
 	if (cmd == CMD_RECLAIM) return Cue::LANE_RECLAIM;
-	if (cmd == CMD_CAPTURE) return Cue::LANE_CAPTURE;
+	if (cmd == CMD_CAPTURE) return CaptureOver(u, target) ? uint8_t(0) : Cue::LANE_CAPTURE;
 	return Cue::LANE_BUILD;   // a repair, like a construction
 }
 
@@ -199,7 +206,7 @@ uint8_t Capturing(const CUnit* u) {
 	const CCommandQueue* queue = CurrentQueue(u);
 	if (queue == nullptr || queue->empty() || queue->front().GetID() != CMD_CAPTURE) return 0;
 	const CSolidObject* target = OrderTarget(queue->front());
-	if (target == nullptr) return 0;
+	if (target == nullptr || CaptureOver(u, target)) return 0;
 	CaptureProgress(target->id, u->id, static_cast<const CUnit*>(target)->captureProgress);
 	return Cue::LANE_CAPTURE;
 }
@@ -571,10 +578,10 @@ void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
 	Subject s = Of(owner);
 	s.weapon = weaponDef;
 	s.pos = pos;
-	// port 23-001: a shot fired from the water sounds underwater, as the original chose FireUnderWater over Fire
-	if (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f) { Send("fire_underwater", s); return; }
-	// a shot fired underwater by a weapon that opts in sounds its water fire (the draw side's twin reads the same facts)
-	if (UnderWater(owner) && CustomOn(wd, "snd_fire_underwater")) {
+	// a shot fired underwater by a weapon that opts in sounds its water fire (the draw side's twin reads the same facts).
+	// DS-000105: the shooter's layer decides, as in the original; the ground's height put every ship and aircraft over
+	// water on the torpedo's sound
+	if (Cue::FiresUnderwater(UnderWater(owner), CustomOn(wd, "snd_fire_underwater"))) {
 		const Audio::Rules::WeaponFacts facts{wd->type, CustomText(wd, "fx_class"), CustomText(wd, "fx_variant"), wd->damages.Get(0)};
 		fireVariant = Cue::WaterVariant(Audio::Rules::WeaponVariant(&facts), true, true);
 		s.variant = fireVariant;
@@ -658,20 +665,24 @@ void CueSim::Trigger(std::string_view on, const Subject& subject, std::string_vi
 	for (size_t i = 0; i < config.rows.size(); ++i) {
 		const Cue::CueRow& row = config.rows[i];
 		if (!Cue::RowFits(row, on, unitClass, weapon)) continue;
-		if (!Cue::RowAdmit(state, config, static_cast<int32_t>(i))) continue;
+		if (!Cue::Admitted(state, config, static_cast<int32_t>(i), on)) continue;
 		Subject s = subject;
 		if (!row.variant.empty()) s.variant = row.variant;   // a caller's own variant (a water fire) stands where the row gives none
-		Send(row.cue, s);
+		Deliver(row.cue, s);
 	}
 }
 
 bool CueSim::Send(std::string_view cue, const Subject& subject) {
 	if (!Cue::Admit(state)) return false;
+	Deliver(cue, subject);
+	return true;
+}
+
+void CueSim::Deliver(std::string_view cue, const Subject& subject) {
 	if (logSent && !check)   // proof: the cues the limit let through, as snd_events logs them
 		LOG("[CUE] f=%d %.*s u=%d x=%.2f z=%.2f", gs->frameNum, static_cast<int>(cue.size()), cue.data(), subject.unit,
 		    subject.pos.x, subject.pos.z);
 	Emit(cue, subject);
-	return true;
 }
 
 void CueSim::Emit(std::string_view cue, const Subject& s) {

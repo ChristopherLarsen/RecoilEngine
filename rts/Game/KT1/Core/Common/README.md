@@ -14,6 +14,7 @@ and its allocation rule.
 | `DueWheel.h` | ids by due step; `Take()` once per step returns that step's ids ascending and unique |
 | `DetMath.h` | the Lua's number maths in float (this engine's `LUA_NUMBER` is float, luaconf.h) and in the Lua's evaluation order (lerp, clamp, Lua 5.1 mod, floor(x + 0.5), dot, dist, sum) |
 | `FixedPool.h` | a fixed number of T by integer handle, last released reused first |
+| `SettingKeys.h` | KT1 settings that were renamed: the old key's value counts until the new key is set |
 
 Steady state allocates nothing: storage is sized at `Init`. The tests count every `operator new` to prove it.
 

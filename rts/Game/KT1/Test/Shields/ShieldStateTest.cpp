@@ -259,7 +259,28 @@ KT1_CASE("SHD-STATE", "CMB-009 R7, R8, R10: off and carried drop it; back after 
 	StepShield(s, sh, 581, in);
 	KT1_CHECK(sh.up && sh.health == 0);
 	StepShield(s, sh, 582, in);
+	StepShield(s, sh, 640, in);
+	KT1_CHECK(sh.health == 0);   // DS-000132: 60 steps of regeneration delay from the raise
+	StepShield(s, sh, 641, in);
 	KT1_CHECK(sh.health == 1);
+}
+
+KT1_CASE("SHD-RAISE-REGEN-DELAY", "DS-000132: a damaged bubble switched off and on comes back at its health and waits the regeneration delay") {
+	ShieldState s = Make();
+	s.UnitCreated(5, BUBBLE);
+	Shield& sh = *s.Find(5);
+	sh.health = 400;
+	StepInputs in;
+	in.active = false;
+	StepShield(s, sh, 10, in);
+	in.active = true;
+	StepShield(s, sh, 11, in);
+	StepShield(s, sh, 191, in);
+	KT1_CHECK(sh.up && sh.health == 400 && sh.regenAt == 251);
+	StepShield(s, sh, 250, in);
+	KT1_CHECK(sh.health == 400);
+	StepShield(s, sh, 251, in);
+	KT1_CHECK(sh.health == 401);
 }
 
 KT1_CASE("SHD-INITIAL-STATE", "08-036/043: no protection before completion or installation of the required upgrade") {

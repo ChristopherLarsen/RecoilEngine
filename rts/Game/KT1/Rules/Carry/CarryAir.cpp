@@ -456,8 +456,7 @@ void Carry::ServeQueues() {   // SPC-012 R1: a freed slot goes to the first wait
 		const float3 d = Unit(pad)->pos - Unit(head)->pos;
 		const float reach = HEAD_REACH * MU;
 		if (d.x * d.x + d.z * d.z > reach * reach) continue;
-		state.LeaveQueue(pad, head);
-		Attach(pad, head);
+		Land(pad, head);   // DS-000090: it reserves the slot, glides down and settles; the refuel starts only then
 	}
 }
 

@@ -92,6 +92,25 @@ KT1_RATE_CASE("FXEV-DEATH-ORDER", "a giant's death raises Death, FogDeath, its b
 	KT1_CHECK_EQ(r.Get<Death>().finished, 1);
 }
 
+KT1_RATE_CASE("FXEV-DS98-DEATH-SIGHT", "a death is seen at the unit's top: a ship above the water, a submarine under it") {
+	for (const float y : {-10.0f, -60.0f}) {
+		Rig r;
+		r.AllRows();
+		Units(r);
+		r.config.death.enabled = false;
+		r.query.seen = [](void*, const Vec3& p) { return SeenMask(p.y < 0.0f ? 0 : 5); };
+		r.Init();
+		UnitNow boat = Land(1);
+		boat.pos.y = y;
+		boat.height = 30.0f;
+		OnUnitDestroyed(r.Env(10), {7, boat});
+		const SeenMask want = y + boat.height < 0.0f ? 0 : 5;
+		KT1_CHECK_EQ(r.Get<Death>().seen, want);
+		KT1_CHECK_EQ(r.Get<FogDeath>().seen, want);
+		KT1_CHECK_EQ(r.Get<CritDeath>().seen, want);
+	}
+}
+
 KT1_RATE_CASE("FXEV-DEATH-SITE", "an unfinished site raises Death marked unfinished and the crit death, no fog death") {
 	Rig r;
 	r.AllRows();

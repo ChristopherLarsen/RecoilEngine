@@ -16,6 +16,12 @@ constexpr float EPS = 1e-6f;         // DESIGN (gamedata/eco_adjacency.lua)
 constexpr float MAP_UNIT = 8;        // REQ OUT-0001: elmos per map unit
 constexpr float REACH_PAD = 2 * 8;   // DESIGN (eco_adjacency.lua RefreshNear): how much further than the gap is looked
 
+// the original gives point defences of the smallest class nothing and artillery of that class its own share
+float ReloadShare(const Gives& g, const DefInput& r, int size) {
+	if (!r.armed) return 0;
+	return size == 0 && r.artillery ? g.reloadArtillery : g.reload.v[size];
+}
+
 } // namespace
 
 Contribution Applicable(const Gives& g, const DefInput& r, int size) {
@@ -25,7 +31,7 @@ Contribution Applicable(const Gives& g, const DefInput& r, int size) {
 		r.upkeepEnergy > 0 ? g.upkeep.v[size] : 0.0f,
 		r.builds ? g.buildEnergy.v[size] : 0.0f,
 		r.builds ? g.buildMass.v[size] : 0.0f,
-		r.armed ? g.reload.v[size] : 0.0f,
+		ReloadShare(g, r, size),
 		r.armed ? g.weaponEnergy.v[size] : 0.0f
 	};
 }
@@ -45,6 +51,10 @@ BySize ReadSizes(const char* at) {
 		x = last;
 	}
 	return out;
+}
+
+bool IsArtillery(const std::string& classes, bool silo) {
+	return !silo && ("," + classes + ",").find(",siege,") != std::string::npos;
 }
 
 int SizeClass(float width, float depth) {

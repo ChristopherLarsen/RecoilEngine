@@ -17,13 +17,41 @@ namespace KT1::Core::Move {
 
 inline constexpr float RAISED_PLATFORM_MIN_SPAN = 0.011f;   // DESIGN: the smallest quad span (elmos) that still lifts
 
+// DESIGN: Hatchery R3, local elmos. The existing three deck strips supply the ramp
+// stations and bed height. Extend them across the side aprons and clipped front
+// corners. A vehicle bridges the two narrow tread channels. The assembly point
+// is the top of the octagon, including the small bevel down to the bed.
+inline float HatcheryLift(const float* q, float x, float z, float top) {
+	const float halfWidth = q[3], back = q[1], backLip = q[7], bed = q[8];
+	const float frontLip = q[19], front = q[31];
+	const float side = front - halfWidth;
+	const float u = std::fabs(x), v = std::fabs(z);
+	const float ramp = std::min((z - back) / (backLip - back), (front - z) / (front - frontLip));
+	const float apron = (front - u - std::max(0.0f, z - frontLip)) / side;
+	const float height = bed * std::clamp(std::min(ramp, apron), 0.0f, 1.0f);
+	constexpr float HALF_X = 5.04f, HALF_Z = 6.03f, DIAGONAL = 8.33f, BEVEL = 0.27f; // DESIGN: Hatchery platen
+	const float edge = std::max({u - HALF_X, v - HALF_Z, (u + v - DIAGONAL) * 0.70710678f});
+	return height + (top - bed) * std::clamp(1.0f - edge / BEVEL, 0.0f, 1.0f);
+}
+
+// A plane fit to the corners alone cuts through a convex ramp lip. Support both
+// diagonals and the centre until the trailing corners are clear. Upright units
+// cannot pitch down the ramp, so their highest contact determines the height.
+inline float DeckSupport(float centre, float a, float b, float c, float d, bool upright) {
+	if (upright)
+		return std::max({centre, a, b, c, d});
+	return std::max({centre, (a + d) * 0.5f, (b + c) * 0.5f});
+}
+
 // the lift (elmos) of world point (x,z) over the ground under quads[0..n) owned at (ox,oz), or 0
-inline float Lift(const float* quads, int n, float ox, float oz, float x, float z, int facing = 0) {
+inline float Lift(const float* quads, int n, float ox, float oz, float x, float z, int facing = 0, float hatcheryTop = 0.0f) {
 	// Convert world coordinates back to the model's unrotated +Z exit.
 	// Build facings are south, east, north, west, in quarter turns.
 	const float dx = x - ox, dz = z - oz;
 	const float lx = (facing == 1 ? -dz : facing == 2 ? -dx : facing == 3 ? dz : dx);
 	const float lz = (facing == 1 ? dx : facing == 2 ? -dz : facing == 3 ? -dx : dz);
+	if (hatcheryTop > 0.0f && n == 36 && quads[7] > quads[1] && quads[31] > quads[19] && quads[31] > quads[3])
+		return HatcheryLift(quads, lx, lz, hatcheryTop);
 	for (int b = 0; b + 11 < n; b += 12) {
 		const float x0 = quads[b + 0], z0 = quads[b + 1], y0 = quads[b + 2];
 		const float x1 = quads[b + 3], y1 = quads[b + 5];

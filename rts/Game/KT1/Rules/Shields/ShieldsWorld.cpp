@@ -5,9 +5,11 @@
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "System/float3.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 
+#include "Game/GameHelper.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -15,8 +17,10 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
 
 namespace KT1::ShieldsSide {
 
@@ -90,7 +94,7 @@ bool EngineWorld::TeamsAllied(int32_t a, int32_t b) {
 void EngineWorld::UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) {
 	out.clear();
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
+	quadField.GetUnitsExactMid(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
 	const float3 c(x, y, z);
 	for (const CUnit* u : *q.units)
 		if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r * r) out.push_back(u->id);
@@ -113,6 +117,37 @@ void EngineWorld::DeleteShot(int32_t projectile) {
 	if (pro == nullptr) return;
 	pro->quietDelete = true;   // DS-000014: the shot's own land/unit impact is not drawn (FAF FxImpactShield)
 	pro->Delete();
+}
+// DS-000094: the area damage CWeaponProjectile::Explode would deal, at p; the units under the bubble are sheltered by the
+// shield rule's UnitPreDamaged, which knows this shot's blast. No Explosion call-in: the blast is in the book already
+void EngineWorld::BurstShot(int32_t projectile, const float (&p)[3]) {
+	const CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (pro == nullptr || !pro->weapon) return;
+	const auto* shot = static_cast<const CWeaponProjectile*>(pro);
+	const WeaponDef* def = shot->GetWeaponDef();
+	if (def == nullptr || def->impactOnly) return;
+	const float3 pos(p[0], p[1], p[2]);   // DESIGN: x, y, z
+	const DamageArray damages = shot->damages->GetDynamicDamages(shot->GetStartPos(), pos);
+	float3 dir = shot->speed;
+	const CExplosionParams params = {
+		.pos                  = pos,
+		.dir                  = dir.SafeNormalize(),
+		.damages              = damages,
+		.weaponDef            = def,
+		.owner                = shot->owner(),
+		.hitObject            = ExplosionHitObject(),
+		.craterAreaOfEffect   = shot->damages->craterAreaOfEffect,
+		.damageAreaOfEffect   = shot->damages->damageAreaOfEffect,
+		.edgeEffectiveness    = shot->damages->edgeEffectiveness,
+		.explosionSpeed       = shot->damages->explosionSpeed,
+		.gfxMod               = 1.0f,
+		.maxGroundDeformation = 0.0f,
+		.impactOnly           = false,
+		.ignoreOwner          = def->noExplode || def->noSelfDamage,
+		.damageGround         = false,
+		.projectileID         = static_cast<uint32_t>(projectile)
+	};
+	helper->DamageObjectsInExplosionRadius(params, std::max(1.0f, params.damageAreaOfEffect), def->id);
 }
 
 } // namespace KT1::ShieldsSide

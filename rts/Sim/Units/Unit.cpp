@@ -26,7 +26,6 @@
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
-#include "UnitTypes/Factory.h"
 #include "UnitTypes/Builder.h"
 #include "Scripts/CobInstance.h" // for TAANG2RAD
 
@@ -343,6 +342,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	harvestStorage = unitDef->harvestStorage;
 
 	moveType = MoveTypeFactory::GetMoveType(this, unitDef);
+	KT1::HitLand::SyncAirCategory(this, dynamic_cast<const AAirMoveType*>(moveType) != nullptr); // KT1 hook: an aircraft starts landed (DS-000112)
 	script = CUnitScriptFactory::CreateScript(this, unitDef);
 
 	if (unitDef->selfdExpWeaponDef != nullptr)

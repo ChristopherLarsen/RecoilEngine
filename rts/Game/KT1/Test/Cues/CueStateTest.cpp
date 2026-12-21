@@ -34,6 +34,12 @@ KT1_CASE("CUES-PAUSE-RECLAIM-LOOP", "DS-000017: a paused reclaim sounds no recla
 	KT1_CHECK(PausedWork(LANE_RECLAIM, false) == LANE_RECLAIM);
 }
 
+KT1_CASE("CUES-DS106-CAPTURE-DEAD", "DS-000106: a capture of an already dead target ends before it starts; one under way and a live target go on") {
+	KT1_CHECK(CaptureEnds(true, false));
+	KT1_CHECK(!CaptureEnds(true, true));
+	KT1_CHECK(!CaptureEnds(false, false) && !CaptureEnds(false, true));
+}
+
 namespace {
 
 struct Fixture {
@@ -260,3 +266,21 @@ KT1_CASE("SND-LIMIT-FIRST", "a cue raised before the first step passes, under th
 	KT1_CHECK_EQ(n, 16);
 }
 
+KT1_CASE("CUES-DS97-LOOP-EDGE", "a movement loop's start and stop pass a full step and their rows' limits; other cues do not") {
+	Fixture f(30);
+	f.config.rows = {PlainRow("move_stop", "move_stop"), PlainRow("Explosion", "impact")};
+	f.config.rows[0].max_per_s = 1.0f;
+	f.config.rows[0].min_gap_s = 1.0f;
+	f.state.Init(64, 8, f.config);
+	BeginStep(f.state, f.params, 0);
+	while (Admit(f.state)) {}
+	const uint32_t sent = f.state.sent;
+	for (int k = 0; k < 40; ++k) KT1_CHECK(Admitted(f.state, f.config, 0, "move_stop"));
+	KT1_CHECK_EQ(f.state.sent, sent + 40u);
+	KT1_CHECK(!Admitted(f.state, f.config, 1, "Explosion"));
+	BeginStep(f.state, f.params, 1);
+	KT1_CHECK(Admitted(f.state, f.config, 0, "move_start"));
+	KT1_CHECK_EQ(f.state.budget, f.params.cuesPerStep);   // a loop edge takes no other cue's place
+	KT1_CHECK(Admitted(f.state, f.config, 1, "Explosion"));
+	KT1_CHECK(LoopEdge("move_start") && LoopEdge("move_stop") && !LoopEdge("move_loop") && !LoopEdge("fire"));
+}

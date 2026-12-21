@@ -130,8 +130,11 @@ KT1_CASE("FXREL-BUILDWORK", "a builder's target, reach and nano piece") {
 	KT1_CHECK(TargetOf({-1, 130, 7, 1}, 1000).kind == BuildWork::Capture);
 	KT1_CHECK(!TargetOf({-1, 10, 7, 1}, 1000).working);
 	KT1_CHECK(!TargetOf({-1, 0, -1, 0}, 1000).working);
-	KT1_CHECK(!TargetOf({5, 0, -1, 0, true}, 1000).working);   // paused: no beam
+	// DS-000073: paused, it is at no work though it keeps its build; unpaused, it is again
+	KT1_CHECK(!TargetOf({5, 0, -1, 0, true}, 1000).working);
+	KT1_CHECK(!TargetOf({-1, 90, 7, 1, true}, 1000).working);
 	KT1_CHECK(!TargetOf({-1, 90, 1007, 1, true}, 1000).working);
+	KT1_CHECK(TargetOf({5, 0, -1, 0, false}, 1000).working);
 	const BuildWorkConfig c;
 	KT1_CHECK(InReach(c, 154.0f, 100.0f, 30.0f));
 	KT1_CHECK(!InReach(c, 154.5f, 100.0f, 30.0f));

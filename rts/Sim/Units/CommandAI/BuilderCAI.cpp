@@ -4,9 +4,11 @@
 
 #include "BuilderCAI.h"
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
+#include "Game/KT1/Core/Input/Cursor.h"    // KT1 hook: right-click capture (DS-000109)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
+#include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -1121,7 +1123,8 @@ void CBuilderCAI::ExecuteCapture(Command& c)
 		// capture unit
 		CUnit* unit = unitHandler.GetUnit(c.GetParam(0));
 
-		if (unit == nullptr) {
+		// KT1 hook (DS-000106): a target killed before the capture started ends the order, not its later deletion
+		if (unit == nullptr || KT1::Core::Cues::CaptureEnds(unit->isDead, ownerBuilder->curCapture == unit)) {
 			StopMoveAndFinishCommand();
 			return;
 		}
@@ -1714,6 +1717,11 @@ int CBuilderCAI::GetDefaultCmd(const CUnit* pointed, const CFeature* feature)
 		if (!teamHandler.Ally(gu->myAllyTeam, pointed->allyteam)) {
 			if (owner->unitDef->canAttack && (owner->maxRange > 0.0f))
 				return CMD_ATTACK;
+
+			// KT1 hook (DS-000109): a finished, capturable enemy takes Capture before Reclaim
+			if (KT1::Core::Input::RightClickCapture(owner->unitDef->canCapture, pointed->unitDef->capturable,
+					KT1::Doors::ParamOf(*pointed, "eco_capturable", 1) == 0, pointed->beingBuilt))
+				return CMD_CAPTURE;
 
 			if (owner->unitDef->canReclaim && pointed->isReclaimable)
 				return CMD_RECLAIM;

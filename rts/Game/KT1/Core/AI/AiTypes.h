@@ -93,6 +93,8 @@ struct JobValues {
 
 struct Weighted { std::string code; float weight = 0; };
 // a faction's template (design data; none with the parity data)
+std::string SideKey(std::string side);                          // a side name as a key: the engine lowers a team's, the tables do not
+
 struct Template {
 	struct Economy {
 		std::optional<float> engineers;
@@ -144,7 +146,8 @@ struct Config {
 	std::vector<std::string> army;                              // the roles the picker chooses between
 	Mix base;
 	std::map<std::string, Mix> counter;                         // threat kind -> role -> weight
-	std::map<std::string, Template> templates;                  // by side
+	std::map<std::string, Template> templates;                  // by SideKey
+	const Template* TemplateOf(const std::string& side) const;   // nullptr: none
 	std::vector<Placement::Deposit> points;
 	float pointCell = 16;                                       // DESIGN: set by the adapter
 	int strategicLaunch = 0;                                    // the silo's launch order; 0: no silos

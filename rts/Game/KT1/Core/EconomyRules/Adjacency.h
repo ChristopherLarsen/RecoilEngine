@@ -33,8 +33,9 @@ struct Gives {
 	BySize buildEnergy;        // adj_build_energy: what it takes off a builder's energy drain
 	BySize buildMass;          // adj_build_mass
 	BySize reload;             // adj_reload: what it takes off a weapon's reload time
+	float reloadArtillery = 0; // adj_reload_artillery: the same for artillery of the smallest size class, which reload leaves out (DS-000107)
 	BySize weaponEnergy;       // adj_weapon_energy: what it takes off a weapon's energy per shot (the original's *PowerEnergyWeaponBonus)
-	bool Any() const { return energy.Any() || mass.Any() || upkeep.Any() || buildEnergy.Any() || buildMass.Any() || reload.Any() || weaponEnergy.Any(); }
+	bool Any() const { return energy.Any() || mass.Any() || upkeep.Any() || buildEnergy.Any() || buildMass.Any() || reload.Any() || reloadArtillery > 0 || weaponEnergy.Any(); }
 };
 
 // what a unit def says, as the gadget reads it at load
@@ -48,6 +49,7 @@ struct DefInput {
 	bool getsMass = true;
 	bool builds = false;       // a structure that spends on building: a builder or a silo
 	bool armed = false;        // a structure with a weapon
+	bool artillery = false;    // an armed structure IsArtillery names
 	float width = 1;           // adj_w, map units
 	float depth = 1;           // adj_d
 	bool Relevant() const { return gives.Any() || productionEnergy > 0 || productionMass > 0 || upkeepEnergy > 0 || builds || armed; }
@@ -82,6 +84,8 @@ struct Factors {
 };
 
 BySize ReadSizes(const char* text);
+// target_classes names siege, and it is no missile silo (a tactical launcher is siege too, and is no artillery in the original)
+bool IsArtillery(const std::string& classes, bool silo);
 int SizeClass(float width, float depth);
 inline int SizeClass(const DefInput& d) { return SizeClass(d.width, d.depth); }   // 0 to SIZES - 1
 

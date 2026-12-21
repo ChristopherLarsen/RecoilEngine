@@ -57,4 +57,9 @@ KT1_CASE("SND-WEAPON-WATER", "the water variant needs water and the opt-in") {
 	KT1_CHECK_EQ(WaterVariant("heavy", false, true), std::string("heavy"));
 	KT1_CHECK_EQ(WaterVariant("heavy", false, false), std::string("heavy"));
 	KT1_CHECK_EQ(WaterVariant("medium", true, true), std::string("medium_water"));
+	// DS-000105: a ship or an aircraft over water (not in the water layer) keeps its own fire, opt-in or not
+	KT1_CHECK(!FiresUnderwater(false, false));
+	KT1_CHECK(!FiresUnderwater(false, true));
+	KT1_CHECK(!FiresUnderwater(true, false));
+	KT1_CHECK(FiresUnderwater(true, true));
 }

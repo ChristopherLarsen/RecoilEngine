@@ -220,19 +220,41 @@ KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carryin
 KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a ground point") {
 	ShotDef d; d.unpack = true;
 	ShotState s;
-	World w;
-	bool blocked = false;
-	KT1_CHECK(BlockAim(d, s, 3, 0, 10, w, blocked) && blocked);
+	KT1_CHECK(BlockAim(d, s, 3, 0));
 	s.deploy = 1;
-	KT1_CHECK(!BlockAim(d, s, 3, 0, 10, w, blocked));
+	KT1_CHECK(!BlockAim(d, s, 3, 0));
 	d.aimCharge = 1;
-	KT1_CHECK(!BlockAim(d, s, 3, 0, 10, w, blocked));                       // a unit: the combat script's charge
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 5, 10, w, blocked) && blocked);
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 14, 10, w, blocked) && blocked);
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 15, 10, w, blocked) && !blocked);
-	KT1_CHECK(!ChargeExpired(s, 30) && ChargeExpired(s, 31));
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 31, 10, w, blocked) && blocked);    // not asked for 16 frames: again
-	KT1_CHECK(!ChargeExpired(s, 31) && s.cstart == 31);
+	KT1_CHECK(!BlockAim(d, s, 3, 0) && s.cstart == 0);
+	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 5) && s.cstart == 5);    // a ground point too: the combat script's charge
+	KT1_CHECK(!ChargeExpired(s, 20) && ChargeExpired(s, 21));
+	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 21) && s.cstart == 21);   // not asked for 16 frames: again
+	KT1_CHECK(!ChargeExpired(s, 21));
+}
+
+KT1_CASE("UNITSCRIPT-GROUND-CHARGE", "DS-000149: a charged shot at a ground point waits for its charge and pays its energy") {
+	ShotDef d; d.aimCharge = d.charge = 1; d.cost = 50; d.again = true;
+	ShotState s;
+	World w;
+	const auto blocked = [&](int f) { return BlockAim(d, s, NO_TARGET, f) || BlockSalvo(d, s, NO_TARGET, f, 10, w); };
+	KT1_CHECK(blocked(0) && blocked(9) && w.paid == 0);
+	KT1_CHECK(!blocked(10) && w.paid == 50);
+	KT1_CHECK(blocked(11) && blocked(20) && w.paid == 50);   // the next salvo charges again
+	KT1_CHECK(blocked(40) && blocked(49));                   // left alone past the gap: a whole new charge
+	w.rich = false;
+	KT1_CHECK(blocked(50) && w.paid == 50);                  // charged, but the store cannot pay
+	w.rich = true;
+	KT1_CHECK(!blocked(51) && w.paid == 100);
+}
+
+KT1_CASE("UNITSCRIPT-MANUAL-HOLD", "DS-000074: hold fire stops a gun but not a shot fired by its own order") {
+	KT1_CHECK(FireHeld(true, false, false) && !FireHeld(false, false, false));
+	KT1_CHECK(!FireHeld(true, false, true) && !FireHeld(true, true, false));
+}
+
+KT1_CASE("UNITSCRIPT-MIN-RANGE", "DS-000080: the minimum range is horizontal and closed at its edge") {
+	KT1_CHECK(TooClose(40, 24, 31) && TooClose(40, 0, 0));
+	KT1_CHECK(!TooClose(40, 24, 32) && !TooClose(40, -41, 0));
+	KT1_CHECK(!TooClose(0, 0, 0));   // no minimum range
 }
 
 KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
@@ -249,6 +271,51 @@ KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
 	KT1_CHECK(k[0] == 1);
 	KT1_CHECK(TickMs(100, 200, 400) == 100 && TickMs(400, 200, 400) == 200 && TickMs(4000, 200, 400) == 400);
 	KT1_CHECK(SleepFrames(1, 10) == 1 && SleepFrames(250, 10) == 2 && SleepFrames(100, 30) == 3);
+}
+
+KT1_CASE("UNITSCRIPT-DS114", "DS-000114: a rack's flash, kick and projectile use the same barrel for each shot") {
+	const std::vector<int> muzzles{11, 12, 13, 14};
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 5; ++shot) {
+		const int f = 100 + 10 * shot, barrel = shot % 4;
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f - 1)), muzzles[barrel]);   // it aims with the barrel that fires next
+		KT1_CHECK(CountShot(s, f));                                                     // the shot leaves
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f)), muzzles[barrel]);
+		Kicked(BarrelOrder::Alternate, 4, s.shots, k);
+		KT1_CHECK(k.size() == 1 && k[0] == barrel);
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f + 1)), muzzles[(barrel + 1) % 4]);
+	}
+	s = {};
+	s.shotFrame = 3;
+	KT1_CHECK_EQ(ShotSlot(s, 3), 0);
+}
+
+KT1_CASE("UNITSCRIPT-DS071", "DS-000071: each shot of a salvo is counted once, however many projectiles it has") {
+	ShotState s;
+	int flashes = 0;
+	for (int shot = 0; shot < 3; ++shot)
+		for (int projectile = 0; projectile < 2; ++projectile) flashes += CountShot(s, 50 + 3 * shot);
+	KT1_CHECK_EQ(flashes, 3);
+	KT1_CHECK_EQ(s.shots, 3);
+	KT1_CHECK_EQ(s.shotFrame, 56);
+}
+
+KT1_CASE("UNITSCRIPT-DS152", "DS-000152: two barrels that fire in turn use their own muzzles") {
+	const std::vector<int> pair = DualMuzzles(true, 2, 5, 6, -1, -1);
+	KT1_CHECK(pair == std::vector<int>({5, 6}));
+	KT1_CHECK(DualMuzzles(true, 2, 5, -1, 8, 9) == std::vector<int>({8, 9}));   // named by their side
+	KT1_CHECK(DualMuzzles(true, 2, 5, -1, -1, -1).empty());                     // one muzzle in the model
+	KT1_CHECK(DualMuzzles(false, 2, 5, 6, 8, 9).empty());                       // together, or no pair
+	KT1_CHECK(DualMuzzles(true, 1, 5, 6, 8, 9).empty());
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 4; ++shot) {
+		CountShot(s, 20 + shot);
+		Kicked(BarrelOrder::Alternate, 2, s.shots, k);
+		KT1_CHECK_EQ(EmissionPiece(5, pair, ShotSlot(s, 20 + shot)), pair[k[0]]);
+	}
+	KT1_CHECK_EQ(EmissionPiece(5, {}, ShotSlot(s, 23)), 5);
 }
 
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {

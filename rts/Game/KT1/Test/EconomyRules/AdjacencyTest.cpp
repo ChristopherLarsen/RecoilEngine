@@ -253,3 +253,25 @@ KT1_CASE("ECOR-ADJ-GIVER-OFF", "a giver that is off gives nothing; on again, it 
 	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.25 1 1", "11 1 1 1", "12 1 1 1", "13 1.125 1 1"}));
 	KT1_CHECK(!a.SetGiving(99, false, 1, log.Set()));    // not placed
 }
+
+
+KT1_CASE("ECOR-ADJ-ARTILLERY", "DS-000107: a power generator shortens the smallest artillery's reload, and no point defence's or launcher's") {
+	KT1_CHECK(IsArtillery("fixture,grade_2,siege", false));
+	KT1_CHECK(!IsArtillery("fixture,grade_2,siege", true));      // a tactical missile launcher
+	KT1_CHECK(!IsArtillery("fixture,grade_2,gunpost", false));
+	KT1_CHECK(!IsArtillery("fixture,siegeworks", false));        // the whole word
+	Gives power;
+	power.reload.v[1] = 0.0625f;                                 // the smallest class: nothing
+	power.reloadArtillery = 0.04f;
+	DefInput gun;
+	gun.armed = true;
+	KT1_CHECK_EQ(Applicable(power, gun, 0).reload, 0.0f);
+	gun.artillery = true;
+	KT1_CHECK_EQ(Applicable(power, gun, 0).reload, 0.04f);
+	KT1_CHECK_EQ(Applicable(power, gun, 1).reload, 0.0625f);     // larger artillery: its class's share
+	gun.armed = false;
+	KT1_CHECK_EQ(Applicable(power, gun, 0).reload, 0.0f);
+	Gives only;
+	only.reloadArtillery = 0.04f;
+	KT1_CHECK(only.Any());
+}

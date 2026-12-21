@@ -597,6 +597,28 @@ KT1_CASE("FRM-PORT-FORMATTACK", "11-049 FormAttack: an attack keeps the hold whi
 	KT1_CHECK(OrderEndsHold(true, false, 999, 999, h, 8, true));
 }
 
+KT1_CASE("FRM-QUEUED-PLAIN-ORDER", "a plain order queued behind a formation move leaves the hold until it is the unit's front order") {
+	// engine ids: move 10, patrol 15, fight 16, attack 20, area attack 21; the waypoint 50 and amove 39404 literals as FRM-CORE-REST
+	HoldRecord h;
+	h.x = 100;
+	h.z = 100;
+	h.order = 10;
+	const auto own = [&h](int32_t cmd) { return FirstIsOwn(cmd, h.order, 10, 50, 16, 39404, 20); };
+	// the slot's order: at the slot or rewritten 30 off; not 33 off, and not a patrol start at the very point
+	KT1_CHECK(RunsSlot(own(10), 100, 100, h, 8) && RunsSlot(own(10), 130, 100, h, 8) && !RunsSlot(own(10), 133, 100, h, 8));
+	KT1_CHECK(!RunsSlot(own(15), 100, 100, h, 8));
+	// Shift move or patrol while the move runs: kept. At the slot, without Shift or after the move: the older rule decides
+	KT1_CHECK(QueuedBehind(true, true, false));
+	KT1_CHECK(!QueuedBehind(true, true, true) && !QueuedBehind(false, true, false) && !QueuedBehind(true, false, false));
+	KT1_CHECK(!HoldPassed(true, true, false, true, own(10)));    // the slot's order still to do
+	KT1_CHECK(HoldPassed(false, true, false, true, own(10)));    // the queued move is under way (a move is of the hold's kind)
+	KT1_CHECK(HoldPassed(false, true, false, true, own(15)));    // the queued patrol, its start at the slot
+	KT1_CHECK(HoldPassed(false, true, false, false, own(21)));   // a queued area attack
+	KT1_CHECK(!HoldPassed(false, false, false, false, own(0)));  // nothing queued: the turn at the slot
+	KT1_CHECK(!HoldPassed(false, true, true, true, own(10)));    // an internal step
+	KT1_CHECK(!HoldPassed(false, true, false, false, own(20)));  // 11-049: a plain attack keeps it
+}
+
 KT1_CASE("FRM-CORE-RINGS", "FRM-005 v1 R3 on SF-FRM-5 (cases A, B): ring 1 holds 4 at 2, ring 2 4 at 4; 5 units squeeze into ring 1") {
 	// P = { 1, 4, 1.5, 1 }, footprint 1: step 2. 8 units: 8 < 1.5 * 4 no -> take 4 (0, 90, 180, 270 at 2); 4 < 1.5 * 8 -> take 4 at 4
 	const GuardValues P{1, 4, static_cast<Num>(1.5), 1};
@@ -725,10 +747,9 @@ KT1_CASE("FRM-TYPE-GROWTH-AIR", "FRM-001 v10 growth (Compact): front row first, 
 	}
 }
 
-KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always takes shields, stepped two apart; shield units take exactly those places") {
-	// ring_places 6, squeeze 1.17: 12 places, ring 1 indices 0-5, ring 2 (squeezed) 6-11. Ring 1: 3 shields is under
-	// both pool shares (0.193 / 0.133 of 12 + 6 + 6.1), so none; ring 2 always qualifies for half: min(3, 3) = 3,
-	// stepped every 6/3 = 2 places from index 7: 7, 9, 11.
+KT1_CASE("FRM-TYPE-GUARD", "FRM-005 v1 R4 guard rings: the first ring always takes shields, stepped two apart; shield units take exactly those places") {
+	// ring_places 6, squeeze 1.17: 12 places, ring 1 indices 0-5, ring 2 (squeezed) 6-11. Ring 1 always qualifies for
+	// half (DS-000154): min(3, 3) = 3, stepped every 6/3 = 2 places from index 1: 1, 3, 5; none is left for ring 2.
 	const GuardValues G{1, 6, static_cast<Num>(1.17), 0};
 	std::vector<RingPlace> places;
 	Places(std::vector<Num>(12, 1), G, places);
@@ -736,9 +757,7 @@ KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always take
 	std::vector<int32_t> designated;
 	ShieldIndices(places, 3, G, designated);
 	KT1_CHECK_EQ(designated.size(), size_t(3));
-	bool inRing2 = false;
-	for (const int32_t d: designated) inRing2 = inRing2 || places[static_cast<size_t>(d)].ring == 2;
-	KT1_CHECK(inRing2);
+	for (const int32_t d: designated) KT1_CHECK_EQ(places[static_cast<size_t>(d)].ring, 1);
 	for (size_t i = 1; i < designated.size(); ++i)
 		if (places[static_cast<size_t>(designated[i])].ring == places[static_cast<size_t>(designated[i - 1])].ring)
 			KT1_CHECK(designated[i] - designated[i - 1] >= 2);
@@ -753,6 +772,21 @@ KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always take
 		if (g.unit >= 10) KT1_CHECK(designatedPlace);
 		else KT1_CHECK(!designatedPlace);
 	}
+}
+
+KT1_CASE("FRM-DS154-SHIELDS-INNER", "DS-000154: 15 guards with 2 shields on the default rings put both shields on the inner ring") {
+	// first ring 2 (12 places), then ring 3 (3 places); 2 shields are under both pool shares of 15 + 12 + 6.1
+	const GuardValues G;
+	std::vector<RingPlace> places;
+	Places(std::vector<Num>(15, 1), G, places);
+	KT1_CHECK_EQ(places.size(), size_t(15));
+	KT1_CHECK(places[11].ring == 2 && places[12].ring == 3);
+	std::vector<int32_t> designated;
+	ShieldIndices(places, 2, G, designated);
+	KT1_CHECK_EQ(designated.size(), size_t(2));
+	for (const int32_t d: designated) KT1_CHECK_EQ(places[static_cast<size_t>(d)].ring, 2);
+	ShieldIndices(places, 0, G, designated);
+	KT1_CHECK(designated.empty());
 }
 
 namespace {
@@ -970,6 +1004,53 @@ KT1_CASE("FRM-CORE-CENTREMOVE", "FRM-001 v10: moving the centre re-lays each hel
 		KT1_CHECK(h.x == slot.x + 100 && h.z == slot.z + 200);
 		KT1_CHECK(h.across == slot.across && h.behind == slot.behind);
 	}
+}
+
+KT1_CASE("FRM-DS128-QUEUED-HOLD", "DS-000128: a queued formation move leaves the running one's hold, group and pace alone until its order is done") {
+	State s;
+	std::vector<Num> queue;   // the unit's queue, by each order's x
+	const auto inQueue = [&queue](const HoldRecord& h) { return std::find(queue.begin(), queue.end(), h.x) != queue.end(); };
+	const auto hold = [&s](Num x) {
+		HoldRecord h;
+		h.x = x;
+		h.group = s.NewGroup(0, 0);
+		s.groups[h.group].ids = {1};
+		return h;
+	};
+	HoldRecord a = hold(100);
+	a.capped = true;
+	s.held[1] = a;
+	queue = {100, 200, 300, 400};
+	KT1_CHECK(s.HoldRuns(1, inQueue));
+	HoldRecord b = hold(200), c = hold(300), d = hold(400);
+	b.capPending = true;
+	s.next[1] = {b, c, d};
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.size() == 4);                          // a waiting hold keeps its group
+	KT1_CHECK(s.NextDue(1, inQueue) == nullptr);              // A still under way
+	KT1_CHECK(s.held[1].x == 100 && s.held[1].capped);
+	// A done: B's hold is due, its cap goes on although C is still queued behind it
+	queue = {200, 300, 400};
+	KT1_CHECK(!s.HoldRuns(1, inQueue));
+	KT1_CHECK(s.NextDue(1, inQueue) != nullptr);
+	s.TakeNext(1);
+	KT1_CHECK(s.held[1].x == 200 && s.held[1].capPending && s.next[1].size() == 2);
+	KT1_CHECK(QueuedCapDue(true, 3, true) && QueuedCapDue(true, 1, false));
+	KT1_CHECK(!QueuedCapDue(true, 2, false) && !QueuedCapDue(false, 1, true));
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.size() == 3 && s.groups.count(a.group) == 0);
+	// C taken back while it waited: D follows B
+	queue = {400};
+	const HoldRecord* due = s.NextDue(1, inQueue);
+	KT1_CHECK(due != nullptr && due->x == 400);
+	s.TakeNext(1);
+	KT1_CHECK(s.held[1].x == 400 && s.next.empty());
+	// the last one over: its hold stays for the turn at the slot
+	queue = {};
+	KT1_CHECK(s.NextDue(1, inQueue) == nullptr && s.held.count(1) == 1);
+	s.next[1] = {b};
+	s.DropHold(1);
+	KT1_CHECK(s.held.empty() && s.next.empty());
 }
 
 KT1_CASE("FRM-CORE-RIGIDTURN", "PARITY:MOVE-ATK-2: a turn under 108 degrees turns the held template about the centre") {

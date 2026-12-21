@@ -26,6 +26,66 @@ using KT1::Test::AllocationCount;
 
 using namespace KT1::Test::ShotTrackFixture;
 
+KT1_RATE_CASE("SHOTT-TORPEDO-WAKE", "submerged wake joins the interpolated hull at normal quality and never joins across air") {
+	Rig rig(testCase.StepsPerSecond());
+	auto& recipe = rig.config.recipes[0];
+	recipe.ribbon.on = false; // no main streak to supply a head
+	auto& w = recipe.wake;
+	w.on = true;
+	w.look = "torpedo_wake";
+	w.life = 0.4f;
+	w.w0 = w.w1 = 0.25f;
+	w.max_depth = 64.0f;
+	rig.config.ribbon_looks.push_back({w.look, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	NamedRibbons* pool = rig.Ribbons("torpedo_wake");
+	using KT1::Core::Fx::WeaponType;
+	rig.weapons[0].type = WeaponType::TorpedoLauncher;
+	ShotSample& shot = rig.Shot(0);
+	rig.Step();
+	rig.Heads(0.5f);
+	KT1_CHECK_EQ(pool->head.used, 0);
+	shot.pos.y = -6.0f;
+	for (int i = 0; i < 6; ++i) rig.Step();
+	rig.Heads(0.5f);
+	KT1_CHECK(pool->core.used > 0);
+	KT1_CHECK_EQ(pool->head.used, 1);
+	const auto& last = pool->core.slots[pool->core.used - 1];
+	const auto& head = pool->head.slots[0];
+	KT1_CHECK(Near(last.p1t[1], -6.0f) && Near(last.p1t[0], head.p0t[0]));
+	KT1_CHECK(Near(head.p1t[0], shot.preFramePos.x + 0.5f * shot.vel.x));
+	KT1_CHECK(Near(head.p1t[1], -6.0f));
+	const int used = pool->core.used;
+	rig.Heads(0.75f);
+	KT1_CHECK_EQ(pool->core.used, used);
+	KT1_CHECK_EQ(pool->head.used, 1);
+	KT1_CHECK(Near(head.p1t[0], shot.preFramePos.x + 0.75f * shot.vel.x));
+	shot.pos.y = 4.0f;
+	shot.vel.y = 10.0f;
+	rig.Step();
+	rig.Heads(0.9f);
+	KT1_CHECK(Near(head.p1t[1], 0.0f));
+	shot.vel.y = 0.0f;
+	rig.Step();
+	rig.Heads(0.5f);
+	KT1_CHECK_EQ(pool->head.used, 0);
+	shot.pos.y = -3.0f;
+	rig.Step();
+	rig.Heads(0.5f);
+	KT1_CHECK(Near(head.p0t[0], shot.preFramePos.x) && Near(head.shape[3], 0.0f));
+	rig.scale = 0.0f;
+	rig.Step();
+	rig.Heads(0.5f);
+	KT1_CHECK_EQ(pool->head.used, 0);
+	rig.scale = 2.0f;
+	rig.weapons[0].type = WeaponType::Cannon; // shared recipe
+	const int prior = pool->core.used;
+	for (int i = 0; i < 5; ++i) rig.Step();
+	rig.Heads(0.5f);
+	KT1_CHECK_EQ(pool->core.used, prior);
+	KT1_CHECK_EQ(pool->head.used, 0);
+}
+
 KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past their size") {
 	using namespace KT1::FxDraw;
 	RibbonPool pool;

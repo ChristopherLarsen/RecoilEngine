@@ -6,6 +6,7 @@
 #include "FrontVideo.h"
 #include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/GameVersion.h"
+#include "Game/KT1/Core/Common/SettingKeys.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 
@@ -70,7 +71,10 @@ OptionRow Row(const char* id, const char* label, std::vector<Value> values, Valu
 OptionRow Scale(const char* id, const char* label, const char* key, std::vector<Value> values, float def, std::function<std::string(const Value&)> show) {
 	auto r = Row(id, label, std::move(values), Value::Float(def));
 	r.show = std::move(show);
-	r.get = [key, def] { return Value::Float(F::SettingNumber(HudMatch::Config(key)).value_or(def)); };
+	r.get = [key, def] {
+		const auto text = Core::SettingKeys::Read([](const std::string& k) { return HudMatch::Config(k.c_str()); }, key);
+		return Value::Float(F::SettingNumber(text).value_or(def));
+	};
 	r.set = [key](const Value& v) { Video::Presets().Set(key, v.Text(), Video::Hardware()); };
 	return r;
 }

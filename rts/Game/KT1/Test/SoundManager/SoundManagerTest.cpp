@@ -188,7 +188,7 @@ KT1_CASE("SOUND-VOICE-LOCK", "a line is locked per army and kind for its gap") {
 
 KT1_CASE("SOUND-VOICE-CUE", "the new alert rows reach their cue names through the faction ladder") {
 	const KT1::Audio::CueMap cues{{"uef.alert.unit_cap", {"uef_unit_cap"}}, {"human.alert.material_low", {"human_mass_low"}},
-		{"shared.alert.experimental_detected", {"shared_experimental"}}, {"shared.alert.shot_ready", {"shared_shot_ready"}}};
+		{"shared.alert.experimental_unit_sighted", {"shared_experimental"}}, {"shared.alert.shot_ready", {"shared_shot_ready"}}};
 	KT1::Audio::CueQuery q;
 	q.classification.family = "alert";
 	q.faction = "uef";
@@ -204,6 +204,16 @@ KT1_CASE("SOUND-VOICE-CUE", "the new alert rows reach their cue names through th
 	q.event = "alert_shot_ready";
 	const auto shot = KT1::Audio::SelectMappedCue(cues, {}, q, {});
 	KT1_CHECK(shot && shot->item == "shared_shot_ready");
+}
+
+KT1_CASE("SOUND-EXPERIMENTAL-SIGHTED", "the experimental alert uses the faction's experimental_unit_sighted line") {
+	const KT1::Audio::CueMap cues{{"human.alert.experimental_unit_sighted", {"human_experimental"}}};   // the key in sound_events.json
+	KT1::Audio::CueQuery q;
+	q.classification.family = "alert";
+	q.faction = "human";
+	q.event = "alert_experimental";
+	const auto line = KT1::Audio::SelectMappedCue(cues, {}, q, {});
+	KT1_CHECK(line && line->item == "human_experimental" && line->key == "human.alert.experimental_unit_sighted");
 }
 
 KT1_CASE("SOUND-SONAR-PING", "12-053 the sonar ping resolves to the faction's intel_sonar ping, small size") {

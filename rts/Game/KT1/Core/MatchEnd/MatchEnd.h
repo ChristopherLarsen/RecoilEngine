@@ -116,7 +116,9 @@ public:
 	const char* Refusal(int32_t team, float f) const;                    // nullptr: it may be requested
 	const char* RequestRecall(int32_t team, int32_t f);
 	const char* Cast(int32_t team, bool yes, int32_t f);
-	bool Resign(int32_t team);
+	// a player's message to the rule; false: not one of the match end's (MCH-002 R7: there is no resignation, a player leaves)
+	bool Message(int32_t team, const std::string& verb, const std::string& rest, int32_t f);
+	bool Resign(int32_t team);                                           // the dev checks' door only, no player's message reaches it
 	bool Leave(int32_t team, int32_t f, int32_t wait = 0);               // MCH-002 v6 R7: every player of it has left; out after `wait` steps (15-056)
 	bool Return(int32_t team);                                           // 15-056: a player of a leaving army is back in time
 	bool Leaving(int32_t team) const { return s.leaving.count(team) > 0; }

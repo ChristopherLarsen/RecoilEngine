@@ -108,6 +108,20 @@ KT1_CASE("ICOSET-KIND", "past the switch every known unit; below it radar-only e
 	KT1_CHECK(KindOf(tank, neutral, past) == IconKind::Contact);
 }
 
+KT1_CASE("ICOSET-SPECTATOR-ONE-SIDE", "DS-000076: a spectator without the full view gets radar contacts, as the side being followed does") {
+	World w;
+	IconParams past;
+	past.force = true;
+	IconUnitFacts unit = w.Enemy(7, false, true);
+	unit.fullView = ReadsAll(true, false);
+	KT1_CHECK(!unit.fullView);
+	KT1_CHECK(KindOf(nullptr, unit, past) == IconKind::Contact);
+	unit.inRadar = false;
+	KT1_CHECK(KindOf(&w.classes[0], unit, past) == IconKind::None);
+	unit.fullView = ReadsAll(true, true);
+	KT1_CHECK(KindOf(&w.classes[0], unit, past) == IconKind::Full);
+}
+
 KT1_CASE("ICOSET-SWITCH", "parity I-2: a class switches at its own zoom, clamped to a share of the widest view") {
 	World w;
 	const IconClass tank = w.classes[0];

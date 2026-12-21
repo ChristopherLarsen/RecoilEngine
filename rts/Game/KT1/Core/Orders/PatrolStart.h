@@ -20,6 +20,10 @@ inline bool AddsPatrolStart(OrderOrigin origin, bool queueHasPatrol) {
 // cancels a queued patrol point (its own start, or another point) by the stock COMMAND_CANCEL_DIST test
 inline bool PatrolNearClickCancels(bool newIsPatrol, bool queuedIsPatrol) { return !(newIsPatrol && queuedIsPatrol); }
 
+// DS-000135 (parity: FAF drops a repeat only when it replaces the queue; a queued order is always appended): a queued
+// order on a unit that an earlier order already targets keeps that order and joins the queue behind it
+inline bool SameTargetCancels(bool queued, bool sameTarget) { return sameTarget && !queued; }
+
 // DS-000016 (parity: FAF ResolveGroupMoveAnchorOrDetectPatrol is group-wide): with shift, one member already patrolling
 // means no member of the group patrol gets a start; each gets only the clicked point.
 inline bool GroupPatrolAddsStart(bool shift, bool anyMemberHasPatrol, bool memberHasPatrol) {

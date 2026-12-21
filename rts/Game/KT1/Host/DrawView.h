@@ -41,6 +41,7 @@ struct UnitView {
 	bool inLos = false;      // the local view sees it (always, with a full view)
 	bool inRadar = false;
 	bool hidden = false;     // not to be drawn: noDraw, or out of the world (transported inside)
+	bool noMinimap = false;  // kept off the minimap (Spring.SetUnitNoMinimap)
 	bool icon = false;       // the engine draws its icon in place of the model
 };
 
