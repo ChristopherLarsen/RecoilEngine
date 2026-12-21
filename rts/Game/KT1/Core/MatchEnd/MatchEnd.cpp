@@ -300,6 +300,14 @@ bool Book::Leave(int32_t team, int32_t f, int32_t wait) {
 
 bool Book::Return(int32_t team) { return s.leaving.erase(team) > 0; }
 
+bool Book::Message(int32_t team, const std::string& verb, const std::string& rest, int32_t f) {
+	if (verb == "draw") Draw(team, rest == "1", f);
+	else if (verb == "recall") RequestRecall(team, f);
+	else if (verb == "vote") Cast(team, rest == "1", f);
+	else return false;
+	return true;
+}
+
 bool Book::Resign(int32_t team) {
 	if (s.inPlay.count(team) == 0) return false;
 	s.resigned.insert(team);
