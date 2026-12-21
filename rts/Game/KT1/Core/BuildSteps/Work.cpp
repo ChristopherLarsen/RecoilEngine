@@ -4,6 +4,7 @@
 #include "Work.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace KT1::Core::BuildSteps {
 
@@ -14,15 +15,56 @@ constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound
 
 } // namespace
 
+namespace {
+float Wrap(float a) {
+	constexpr float PI = 3.14159265358979f;
+	while (a > PI) a -= 2 * PI;
+	while (a < -PI) a += 2 * PI;
+	return a;
+}
+} // namespace
+
+// DS-000119: one call moves the arm once. A folded arm unfolds first (it does not turn meanwhile), then turns toward the
+// target at its rate; on target is within the tolerance. A call that finds the arm on target is the first ready.
+bool Latency::ArmReady(State& w, const Call& call) {
+	if (!w.unfolded && call.unfoldCalls <= 0) w.unfolded = true;   // an arm that does not fold is open
+	if (w.unfolded && (!call.hasBearing || std::fabs(Wrap(call.bearing - w.angle)) <= call.onTarget)) return true;
+	if (w.armLast == call.now) return false;   // moved already this step
+	w.armLast = call.now;
+	if (!w.unfolded) {
+		w.unfolding += 1;
+		if (w.unfolding >= call.unfoldCalls) { w.unfolded = true; w.unfolding = 0; }
+		return false;
+	}
+	const float off = Wrap(call.bearing - w.angle);
+	w.angle = std::fabs(off) <= call.turnPerCall ? call.bearing : Wrap(w.angle + (off > 0 ? call.turnPerCall : -call.turnPerCall));
+	return false;
+}
+
 bool Latency::Done(UnitId builder, const Call& call) {
 	State& w = work[static_cast<size_t>(builder)];
 	const bool moving = !call.anySpeed && call.moving;
-	if (w.key.kind == WorkKind::None || !(w.key == call.key) || w.last < call.now - call.settleSteps - 1 || moving) {
+	const bool gap = w.last < call.now - call.settleSteps - 1;
+	if (call.armGated) {
+		// a build's arm folds when the build ends or the builder idles; an idle arm turns back ahead
+		if (gap) w.angle = 0;
+		if (w.building && (gap || !(w.key == call.key))) w.unfolded = false;
+	}
+	if (w.key.kind == WorkKind::None || !(w.key == call.key) || gap || moving) {
 		w.key = call.key;
 		// REQ ORD-006 v3 R2 (case D): the latency counts from the builder's stop. A builder still moving on this
 		// settle stands on the next settle at the earliest, so its clock starts there, not on this moving settle
 		// (that started the work a settle early: 0.20 to 0.27 s after arrival instead of 0.3 s)
 		w.since = moving ? call.now + call.settleSteps : call.now;
+	}
+	if (call.armGated) {
+		if (!ArmReady(w, call)) {
+			w.waiting = true;
+			w.last = call.now;
+			return false;
+		}
+		if (w.waiting) { w.waiting = false; w.since = std::max(w.since, call.now); }
+		w.building = call.buildKind;
 	}
 	w.last = call.now;
 	if (call.immediate) return true;

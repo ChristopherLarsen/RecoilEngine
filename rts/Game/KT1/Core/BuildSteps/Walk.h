@@ -212,7 +212,12 @@ private:
 	void BuildOne(UnitId builder, int32_t now, World& world);
 	void WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, int32_t now, World& world);
 	UnitId GuardedFactory(UnitId builder, int32_t now, World& world);
-	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world);
+	struct Aim {
+		bool has = false;          // the target has a place
+		float x = 0;
+		float z = 0;
+	};
+	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world, const Aim& aim = {});
 	void MarkWorking(UnitId builder, int32_t now, int32_t target, bool feature, World& world);
 	void Ask(int32_t team, Amounts amount, UnitId unit, const Job& job, World& world);
 	void Advance(UnitId target, float part, int32_t now, World& world);

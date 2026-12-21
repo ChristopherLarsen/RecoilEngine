@@ -33,6 +33,16 @@ float Number(lua_State* L, const char* key) {
 	return value;
 }
 
+// DS-000119: a value the older Lua does not hand in is 0 (no work arm gate)
+float Optional(lua_State* L, const char* key) {
+	lua_getfield(L, 1, key);
+	const float value = lua_type(L, VALUE) == LUA_TNUMBER && std::isfinite(lua_tofloat(L, VALUE)) ? lua_tofloat(L, VALUE) : 0.0f;
+	lua_pop(L, 1);
+	return value;
+}
+
+constexpr float ARM_RADIANS = 3.14159265358979f / 180.0f;   // DESIGN: the data gives the arm in degrees
+
 int Whole(lua_State* L, const char* key, int least) {
 	const float value = Number(L, key);
 	if (value != std::floor(value) || value < static_cast<float>(least))
@@ -77,6 +87,9 @@ int Values(lua_State* L) {
 	v.clearAirS = Number(L, "clear_air_s");
 	v.padFree = Number(L, "pad_free");
 	v.cell = Number(L, "cell");
+	v.armTurn = Optional(L, "arm_turn") * ARM_RADIANS;     // DS-000119 (REQ ORD-006 v4 R2), degrees per second; 0: no arm gate
+	v.armOnTarget = Optional(L, "arm_on_target") * ARM_RADIANS;
+	v.armRefTick = Optional(L, "ref_tick");
 	if (!Same(v, system->Core().ActiveValues())) system->Do(in);   // handed every step: kept on change
 	return 0;
 }

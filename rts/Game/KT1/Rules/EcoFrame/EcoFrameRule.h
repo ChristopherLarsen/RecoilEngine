@@ -61,6 +61,7 @@ private:
 	struct Config {
 		Core::BuildSteps::Values build;
 		float refTick = 0, workTicks = 0, reclaimTicks = 0, exitWaitS = 0, animS = 0;
+		float armTurnDegS = 0, armOnTargetDeg = 0;   // DS-000119: the work arm, degrees
 		std::vector<Hold> holds;
 		std::vector<Ideal> ideals;
 		float window = 0, fieldRestart = 0, stallRestart = -1;   // stallRestart below 0: the economy's own

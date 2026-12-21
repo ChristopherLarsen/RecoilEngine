@@ -52,6 +52,8 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	v.padFree = b.GetFloat("pad_free", 0);
 	v.idealStartS = b.GetFloat("ideal_start_s", -1);   // REQ ECO-012 v13 R3c; below 0: off
 	v.cell = b.GetFloat("cell", 1);
+	config.armTurnDegS = b.GetFloat("arm_turn", 0);        // DS-000119 (REQ ORD-006 v4 R2): degrees per second, 0: no arm gate
+	config.armOnTargetDeg = b.GetFloat("arm_on_target", 0);
 	config.refTick = b.GetFloat("ref_tick", 0);
 	config.workTicks = b.GetFloat("work_latency", 0);
 	config.reclaimTicks = b.GetFloat("reclaim_latency", 0);
@@ -115,6 +117,10 @@ void EcoFrame::HandBuildValues() {
 	v.settlesPerSecond = settlesPerSecond;
 	v.workLatency = config.workTicks * perTick;
 	v.reclaimLatency = config.reclaimTicks * perTick;
+	constexpr float RADIANS = 3.14159265358979f / 180.0f;   // DESIGN: the data gives the arm in degrees
+	v.armTurn = config.armTurnDegS * RADIANS;               // DS-000119 (REQ ORD-006 v4 R2)
+	v.armOnTarget = config.armOnTargetDeg * RADIANS;
+	v.armRefTick = config.refTick;
 	v.exitWait = Core::Rate::Every(config.exitWaitS);
 	v.animSteps = std::floor(config.animS * static_cast<float>(sps) + HALF);
 	build->Do(in);
