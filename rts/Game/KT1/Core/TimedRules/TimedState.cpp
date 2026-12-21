@@ -474,7 +474,7 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 		float pos[3];
 		if (!world.Position(u, pos)) continue;
 		int32_t& side = state.footfallSide[s];
-		if (side == 0) {                                 // first sight, or after a load: seed, no footfall
+		if (side == 0) {                                 // first sight, or after the load of a save before 5: seed, no footfall
 			state.footfallLastX[s] = pos[0];
 			state.footfallLastZ[s] = pos[2];
 			state.footfallTravelled[s] = 0;

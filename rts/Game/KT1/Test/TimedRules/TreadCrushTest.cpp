@@ -209,7 +209,7 @@ KT1_CASE("TMR-TREAD-2", "at a pulse: itself, allies, the air, the dead, Experime
 	KT1_CHECK_EQ(Hits(f.world, 2), hits2 + 1);
 }
 
-KT1_CASE("TMR-TREAD-3", "a unit that is no tread crusher never fires and a destroyed tread crusher stops at once; a save keeps the treadCrushers list only, so it fires on the first moving step after a load") {
+KT1_CASE("TMR-TREAD-3", "a unit that is no tread crusher never fires and a destroyed tread crusher stops at once; a save keeps the step of the next pulse (DS-000256), so a load brings no early pulse") {
 	Fixture f;
 	FakeUnit plain = At(0, 100, 0, PLAIN); plain.vel[0] = 1; plain.radius = 20; f.Add(1, plain);   // moving, but no tread crusher
 	f.Add(2, Crusher());
@@ -244,8 +244,10 @@ KT1_CASE("TMR-TREAD-3", "a unit that is no tread crusher never fires and a destr
 	KT1_CHECK(Load(h.state, h.cx, in) && in.Ok() && in.AtEnd());
 	KT1_CHECK(h.state.treadCrushers.Contains(1));
 	const auto slot = h.state.units.index.SlotOf(1);
-	KT1_CHECK_EQ(h.state.treadDueStep[slot], 0);          // reset: not saved
-	h.Run(1);                                // the first moving step after the load: fires at once
+	KT1_CHECK_EQ(h.state.treadDueStep[slot], 5);          // DS-000256: the pulse's step is kept
+	for (int32_t step = 1; step <= 4; ++step) h.Run(step);
+	KT1_CHECK_EQ(Hits(h.world, 2), 0);       // no early pulse from the load
+	h.Run(5);                                // the step of the unbroken run
 	KT1_CHECK_EQ(Hits(h.world, 2), 1);
 	KT1_CHECK_EQ(h.world.damaged[0].attacker, 1);
 	KT1_CHECK(std::fabs(h.world.damaged[0].damage - 100.0f) < 1e-6f);

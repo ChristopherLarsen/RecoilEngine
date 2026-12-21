@@ -284,7 +284,7 @@ KT1_CASE("TMR-FOOTFALL-5", "while the Damage rule is not live the footfall stand
 	KT1_CHECK(f.world.armourTypes.back() == "ExperimentalFootfall");
 }
 
-KT1_CASE("TMR-FOOTFALL-SAVE", "a save keeps the footfallers list only: the last position, travel and side reset, so the first sight after a load seeds without firing") {
+KT1_CASE("TMR-FOOTFALL-SAVE", "DS-000256: a save keeps each footfaller's last position, travel and side, so the next foot lands at the step and on the side of the unbroken walk") {
 	Fixture f;
 	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;
 	f.Add(1, w);
@@ -306,13 +306,19 @@ KT1_CASE("TMR-FOOTFALL-SAVE", "a save keeps the footfallers list only: the last 
 	KT1_CHECK(Load(g.state, g.cx, in) && in.Ok() && in.AtEnd());
 	KT1_CHECK(g.state.footfallers.Contains(1));
 	const auto slot2 = g.state.units.index.SlotOf(1);
-	KT1_CHECK_EQ(g.state.footfallSide[slot2], 0);          // reset: unseeded
-	KT1_CHECK(std::fabs(g.state.footfallTravelled[slot2]) < 1e-6f);
-	int32_t step2 = 0;
-	g.Run(step2);                            // seeds at 5, no footfall
-	KT1_CHECK(g.world.damaged.empty());
-	g.MoveTo(1, 15, step2);                  // a full step from the seed: the (first, side -) foot lands
-	KT1_CHECK_EQ(Hits(g.world, 2), 1);
+	KT1_CHECK_EQ(g.state.footfallSide[slot2], 1);
+	KT1_CHECK_EQ(g.state.footfallTravelled[slot2], f.state.footfallTravelled[slot]);
+	KT1_CHECK_EQ(g.state.footfallLastX[slot2], 5.0f);
+	int32_t step2 = step;
+	for (const float x : {10.0f, 15.0f, 20.0f, 25.0f, 30.0f}) {   // three feet, sides -, +, -
+		f.MoveTo(1, x, step);
+		g.MoveTo(1, x, step2);
+		KT1_CHECK_EQ(g.state.footfallSide[slot2], f.state.footfallSide[slot]);
+		KT1_CHECK_EQ(g.state.footfallTravelled[slot2], f.state.footfallTravelled[slot]);
+		KT1_CHECK_EQ(static_cast<int>(g.world.featureHits.size()), static_cast<int>(f.world.featureHits.size()));
+		KT1_CHECK_EQ(Hits(g.world, 2), Hits(f.world, 2));
+	}
+	KT1_CHECK_EQ(static_cast<int>(g.world.featureHits.size()), 3);
 }
 
 KT1_CASE("TMR-FOOTFALL-WRECKS", "each footfall also damages features (wrecks) at the foot with the full amount and the walker as attacker, the original DamageArea hitting props; none while stationary or with Damage off") {

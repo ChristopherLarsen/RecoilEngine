@@ -179,12 +179,12 @@ struct TimedState {
 	Column<uint8_t> stunEnabled;            // REQ CMB-023 R6: GG.Stun.SetEnabled
 	SortedIdList crushers;
 	SortedIdList footfallers;
-	Column<float> footfallLastX;            // the last position each footfaller was seen at (reseeded, not saved)
+	Column<float> footfallLastX;            // the last position each footfaller was seen at (these four and treadDueStep: save 5)
 	Column<float> footfallLastZ;
 	Column<float> footfallTravelled;        // travel since the last footfall, elmos
 	Column<int32_t> footfallSide;           // 0: unseeded; else the side of the foot now planting (+1/-1)
 	SortedIdList treadCrushers;
-	Column<int32_t> treadDueStep;           // the step of the next pulse (reseeded, not saved)
+	Column<int32_t> treadDueStep;           // the step of the next pulse (save 5)
 	SortedIdList charging;                  // units with a used charge slot
 	SortedIdList pulsers;                   // port 13-094: units with the stun pulse fitted (save 4)
 	Column<int32_t> pulseReady;             // the step its pulse may fire again (save 4)

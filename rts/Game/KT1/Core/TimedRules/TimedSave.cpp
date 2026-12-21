@@ -27,6 +27,8 @@ constexpr size_t STUN_LOG_BYTES = 16;       // DESIGN: step, unit, weapon def, s
 constexpr size_t SHOT_LOG_BYTES = 8;        // DESIGN: step, unit
 constexpr size_t PULSE_ROW_BYTES = 12;      // DESIGN: id, ready, protected
 constexpr size_t PULSE_BYTES = 16;          // DESIGN: unit, team, fire step, slice
+constexpr size_t FOOT_BYTES = 16;           // DESIGN: last x and z, travel, side
+constexpr size_t TREAD_BYTES = 4;           // DESIGN: due step
 static_assert(MAX_RULES < 32 && MAX_UNIT_WEAPONS < 32, "the slot masks are one U32");   // DESIGN: U32 bits
 
 bool SameBits(float a, float b) { return std::memcmp(&a, &b, sizeof a) == 0; }
@@ -157,6 +159,11 @@ void Save(const TimedState& s, Registry::Writer& w) {
 	}
 	PutCount(w, s.pulses.size());
 	for (const ActivePulse& p : s.pulses) { w.I32(p.unit); w.I32(p.team); w.I32(p.fireStep); w.I32(p.slice); }
+	for (const SortedIdList::Id id : s.footfallers) {                    // save 5: in the lists' order
+		const DenseIndex::Slot sl = s.units.index.SlotOf(id);
+		w.F32(s.footfallLastX[sl]); w.F32(s.footfallLastZ[sl]); w.F32(s.footfallTravelled[sl]); w.I32(s.footfallSide[sl]);
+	}
+	for (const SortedIdList::Id id : s.treadCrushers) w.I32(s.treadDueStep[s.units.index.SlotOf(id)]);
 	w.I32(s.lookStep);
 	w.I32(s.lookCount);
 	PutCount(w, s.stunLog.size());
@@ -229,6 +236,22 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 		for (ActivePulse& p : s.pulses) {
 			p.unit = r.I32(); p.team = r.I32(); p.fireStep = r.I32(); p.slice = r.I32();
 			if (!r.Ok() || !s.units.index.InRange(p.unit) || p.slice < 1) return false;
+		}
+	}
+	if (version >= 5) {   // save 5: the footfall and tread timers (an older save seeds them at the first step)
+		if (!r.Fits(static_cast<size_t>(s.footfallers.Size()), FOOT_BYTES)) return false;
+		for (const SortedIdList::Id id : s.footfallers) {
+			if (!s.units.index.Has(id)) return false;
+			const DenseIndex::Slot slot = s.units.index.SlotOf(id);
+			s.footfallLastX[slot] = r.F32(); s.footfallLastZ[slot] = r.F32(); s.footfallTravelled[slot] = r.F32();
+			const int32_t side = r.I32();
+			if (!r.Ok() || side < -1 || side > 1) return false;
+			s.footfallSide[slot] = side;
+		}
+		if (!r.Fits(static_cast<size_t>(s.treadCrushers.Size()), TREAD_BYTES)) return false;
+		for (const SortedIdList::Id id : s.treadCrushers) {
+			if (!s.units.index.Has(id)) return false;
+			s.treadDueStep[s.units.index.SlotOf(id)] = r.I32();
 		}
 	}
 	s.lookStep = r.I32();

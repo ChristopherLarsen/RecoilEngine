@@ -449,7 +449,7 @@ public:
 		world.L = nullptr;
 		world.handle = 0;
 		world.energyRequest = world.look = LUA_NOREF;
-		if (version != SAVE_VERSION && version != Core::TimedRules::LEGACY_VERSION) return false;   // 3: before the stun pulse
+		if (version < Core::TimedRules::LEGACY_VERSION || version > SAVE_VERSION) return false;   // 3: before the stun pulse, 4: before the footfall and tread timers
 		TimedHooks h;
 		if (!LoadHooks(h, in)) return false;
 		lua_State* L = nullptr;
