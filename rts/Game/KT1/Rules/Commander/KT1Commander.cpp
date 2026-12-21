@@ -107,10 +107,8 @@ void Commander::Save(Core::Registry::Writer& w) const {
 	a(control);
 }
 bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != CO::SAVE_VERSION && version != CO::SAVE_VERSION + 1) return false;
 	Core::Registry::WalkIn a(r);
-	a(state);
-	if (!a.Ok()) return false;
+	if (!CO::ReadSaved(a, version, state, controlFrame)) return false;   // before any unit is touched
 	// as DS-000143: the engine does not save these flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
 	const auto shipOut = [this](int32_t def) {
 		const auto it = ships.find(def);
@@ -126,10 +124,7 @@ bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 		CUnit* u = Doors::Unit(id);
 		if (u != nullptr) u->noSelect = true;
 	}
-	if (version == CO::SAVE_VERSION + 1) {
-		a(controlFrame);
-	} else {                           // a version 1 save: derive the epoch from the arrival timing
-		controlFrame = CO::NONE;
+	if (version == CO::SAVE_VERSION) {   // a save from before controlFrame: derive the epoch from the arrival timing
 		bool any = false, arriving = false;
 		for (const auto& [id, c] : state.units) {
 			if (!c.atStart) continue;

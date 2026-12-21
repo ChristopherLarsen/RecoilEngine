@@ -256,3 +256,34 @@ KT1_CASE("COMMANDER-SAVE-VERSION", "batch 4's def fields come back, and a save f
 	KT1_CHECK(Registry::RestoreChunk({{"Commander", CO::SAVE_VERSION, w.Bytes()}}, "Commander", CO::SAVE_VERSION, CO::SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && e.experimental && e.mobile && e.size == 96 && e.regen == 3 && e.ship == CO::NONE);
 }
+
+KT1_CASE("COMMANDER-SAVE-CUT", "the match clock's start frame comes back; a save cut off anywhere is refused, a version 3 one still loads") {
+	CO::State s;
+	s.units[7].atStart = true;
+	s.lastShot[7] = 40;
+	int32_t control = 153;
+	Registry::Writer w, old;
+	Registry::WalkOut out(w), outOld(old);
+	out(s);
+	out(control);
+	outOld(s);
+	const auto load = [](const std::string& bytes, uint32_t version, CO::State& t, int32_t& frame) {
+		Registry::Reader r(bytes);
+		Registry::WalkIn in(r);
+		return CO::ReadSaved(in, version, t, frame) && r.AtEnd();
+	};
+	const std::string full = w.Bytes();
+	CO::State t;
+	int32_t frame = 0;
+	KT1_CHECK(load(full, CO::RULE_SAVE_VERSION, t, frame));
+	KT1_CHECK(frame == 153 && t.units.size() == 1 && t.units[7].atStart && t.lastShot[7] == 40);
+	for (size_t cut = 0; cut < full.size(); ++cut) {   // the last four bytes are the frame's own
+		CO::State u;
+		int32_t f = 0;
+		KT1_CHECK(!load(full.substr(0, cut), CO::RULE_SAVE_VERSION, u, f));
+	}
+	CO::State v;
+	KT1_CHECK(load(old.Bytes(), CO::SAVE_VERSION, v, frame));
+	KT1_CHECK(frame == CO::NONE && v.units.size() == 1);
+	KT1_CHECK(!load(full, CO::RULE_SAVE_VERSION + 1, v, frame));
+}

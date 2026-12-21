@@ -187,6 +187,16 @@ struct State {
 	int32_t Release(int32_t projectile);   // prior share count, or 0 if already resolved or unknown
 	void ForgetTarget(int32_t unit);
 };
+// The rule's saved block: the state, then (from RULE_SAVE_VERSION) the frame the match clock starts. A SAVE_VERSION block
+// ends after the state and leaves controlFrame NONE. False: another version, or a block cut off anywhere.
+constexpr uint32_t RULE_SAVE_VERSION = SAVE_VERSION + 1;
+template<class In> bool ReadSaved(In& a, uint32_t version, State& state, int32_t& controlFrame) {
+	if (version != SAVE_VERSION && version != RULE_SAVE_VERSION) return false;
+	controlFrame = NONE;
+	a(state);
+	if (version == RULE_SAVE_VERSION) a(controlFrame);
+	return a.Ok();
+}
 
 struct Wanted {                            // F36: one unit near the impact
 	float hp = 0, personal = 0;

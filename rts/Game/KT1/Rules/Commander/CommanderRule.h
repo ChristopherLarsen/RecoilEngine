@@ -26,7 +26,8 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	bool PlayerMessage(const std::string& msg, int player) override;
 	void PushLua(lua_State* L) override;
-	uint32_t SaveVersion() const override { return Core::Commander::SAVE_VERSION + 1; }   // 2: the state, then controlFrame
+	uint32_t MinLoadVersion() const override { return Core::Commander::SAVE_VERSION; }   // the state alone
+	uint32_t SaveVersion() const override { return Core::Commander::RULE_SAVE_VERSION; }   // the state, then controlFrame
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Commander* Find();   // the running rule, else nullptr
