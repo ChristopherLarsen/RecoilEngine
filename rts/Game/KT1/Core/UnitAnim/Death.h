@@ -7,7 +7,9 @@
 #ifndef KT1_CORE_UNITANIM_DEATH_H
 #define KT1_CORE_UNITANIM_DEATH_H
 
+#include <algorithm>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace KT1::Core::UnitAnim {
@@ -52,6 +54,44 @@ namespace Death {
 	constexpr float SCALE_PER_HEIGHT = 0.125f;   // DESIGN: scale from the unit's height in elmos (8 elmos per scale step)
 	constexpr int ODD_VARIANT = 2;       // DESIGN: death.lua, even variants turn +, odd -
 	constexpr int Z_VARIANT = 2;         // DESIGN: death.lua, variants from 2 turn about z
+
+	// The engine's piece projectile flags (Sim/Projectiles/PieceProjectile.h; the script checks that they match)
+	constexpr int32_t SHATTER = 1, FALL = 4, NO_TRAIL = 64, NO_HEAT = 128;
+	constexpr int32_t SHATTER_FLAGS = SHATTER | NO_HEAT;
+	constexpr int32_t THROW_FLAGS = FALL | NO_HEAT | NO_TRAIL;
+
+	// DESIGN: docs/fx/UNIT-FX.md, how many pieces a ground unit's death throws, by its longest side in elmos
+	inline int ThrowCount(float side) {
+		constexpr float SMALL = 10, MEDIUM = 22, LARGE = 44;
+		return side < SMALL ? 1 : (side < MEDIUM ? 2 : (side < LARGE ? 3 : 5));
+	}
+	// (DS-000141) the pieces a death throws: turret and barrel pieces first, then legs and arms, then any other, each kind by
+	// name; never the base. Only a unit that topples or collapses throws: a burst or a crash shatters, a sinking one stays whole.
+	// `names` is indexed by piece number.
+	inline std::vector<int32_t> Thrown(int32_t cls, const std::vector<std::string>& names, int32_t base, float side) {
+		static constexpr const char* ORDER[] = {"turret", "barrel", "gun", "leg", "arm", "sole", "foot", "track", "wheel"};
+		constexpr int KINDS = sizeof(ORDER) / sizeof(ORDER[0]);
+		std::vector<int32_t> out;
+		if (cls != DC_TOPPLE && cls != DC_COLLAPSE) return out;
+		const auto rank = [&names](int32_t p) {
+			std::string lower = names[p];
+			for (char& c : lower) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+			int kind = 0;
+			while (kind < KINDS && lower.find(ORDER[kind]) == std::string::npos) ++kind;
+			return kind;
+		};
+		for (int32_t p = 0; p < static_cast<int32_t>(names.size()); ++p) {
+			if (p != base && names[p] != "base") out.push_back(p);
+		}
+		std::sort(out.begin(), out.end(), [&](int32_t a, int32_t b) {
+			const int ra = rank(a), rb = rank(b);
+			if (ra != rb) return ra < rb;
+			return names[a] != names[b] ? names[a] < names[b] : a < b;
+		});
+		const size_t most = static_cast<size_t>(ThrowCount(side));
+		if (out.size() > most) out.resize(most);
+		return out;
+	}
 
 	// how long the death plays: a sinking unit over water takes at least SINK_WATER_S
 	// (02-077) the water sink scales with the unit: 4 s * clamp(scale, 2, 7)
