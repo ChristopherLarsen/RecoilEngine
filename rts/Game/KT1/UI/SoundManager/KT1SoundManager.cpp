@@ -104,6 +104,16 @@ public:
 		if (e.on != 0) laneOf[e.unit] = e.kind;
 		else laneOf.erase(e.unit);
 	}
+	void Resume(const Core::Cues::LoopOn& loop) override {
+		using Kind = Core::Cues::LoopOn::Kind;
+		if (loop.kind == Kind::Move) loops[loop.unit] = player.Now();   // no start one-shot to wait for
+		else if (loop.kind == Kind::Lane) laneOf[loop.unit] = loop.lane;
+		else if (loop.kind == Kind::Beam) ++beamUnits[loop.unit];
+		else {
+			const auto facts = SoundReads::Weapon(loop.weapon);
+			barrelLoops[loop.unit] = {player.Now(), C::WeaponVariant(loop.weapon > 0 && facts ? &*facts : nullptr)};
+		}
+	}
 	void Alert(const Core::Cues::CueAlertEvent& e) override {
 		if (!M::FullView() && e.allyTeam != M::MyAllyTeam()) return;
 		Audio::AlertRequest r{e.kind, {}, {}};
@@ -152,6 +162,11 @@ protected:
 	}
 	void Taken() override {
 		selection = {};
+		// DS-000184: SetManager gives back the loops that are on, as after a load; none is held twice
+		loops.clear();
+		laneOf.clear();
+		beamUnits.clear();
+		barrelLoops.clear();
 		CueAudio::SetManager(this);
 		Sounds::Current() = this;
 		for (const auto& [event, cut]: {std::pair{"fire", cuts.fire}, std::pair{"impact", cuts.impact}})

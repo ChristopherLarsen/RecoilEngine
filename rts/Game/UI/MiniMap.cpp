@@ -104,6 +104,8 @@ CMiniMap::CMiniMap()
 	, allyColor(0.3f, 0.3f, 0.9f, 1.0f)
 	, enemyColor(0.9f, 0.2f, 0.2f, 1.0f)
  {
+	SupComMiniMapZoom::Reset(); // DS-000186: the last match's region is not this map's
+
 	if (!globalRendering->dualScreenMode) {
 		ParseGeometry(configHandler->GetString("MiniMapGeometry"));
 	}

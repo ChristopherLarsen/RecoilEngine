@@ -183,6 +183,16 @@ bool LaneStep(CueState& state, int32_t id, uint8_t lane, bool on);
 // the lane a bitmask sounds: a work lane (capture, reclaim, enhance, teleport) over build over active; the beam
 // bit never suppresses. Returns a Lane kind number (0: none, never the beam's 7).
 uint8_t TopLane(uint8_t bits);
+// DS-000184: the unit loops that are on. Their start edges are over, so a sound manager that comes later (after a load, or
+// a reload of the interface) asks for them here. By unit id (move, lane, barrel), then the beams by weapon.
+struct LoopOn {
+	enum class Kind : uint8_t { Move, Lane, Barrel, Beam };
+	int32_t unit = -1;
+	Kind kind = Kind::Move;
+	uint8_t lane = 0;                // Kind::Lane: the Lane that sounds
+	int32_t weapon = 0;              // Kind::Beam: the weapon def
+};
+std::vector<LoopOn> LoopsOn(CueState& state);
 BarrelCue BarrelStep(CueState& state, int32_t id, bool tracking);  // start and stop of the barrel tracking sound
 ChargeCue ChargeStep(CueState& state, int32_t id, float progress); // once per charge episode: first progress over 0 after a reset
 // the original's motion-event sounds: climbing from the ground takes off, starting down lands, reaching the ground has

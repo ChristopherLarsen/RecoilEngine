@@ -27,6 +27,8 @@ namespace SupComMiniMapZoom {
 
 	/// the zoom from engine code, as Spring.SetMiniMapZoom (KT1 minimap wheel, UI-GAP-005 v4 R7)
 	void Set(float centreX, float centreZ, float zoom);
+	/// DS-000186: the whole map again; the minimap of each new match calls it (the original gives each match a new view)
+	void Reset();
 	/// the zoomed region's centre in world units (the map's centre at zoom 1)
 	void Centre(float& x, float& z);
 

@@ -43,6 +43,7 @@ public:
 	// synced, default on (proof complete 2026-11-29), check-safe, intel's fakes (no), saved (H06)
 	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", true, true, false, Core::Registry::Persist::Saved}) {}
 	~CuesRule() override {
+		CueAudio::SetLoops({});
 		sim.Unlisten();
 		SetActiveSim(nullptr);
 	}
@@ -60,6 +61,7 @@ public:
 		sim.Listen();
 		SetActiveSim(&sim);
 		CueAudio::Install();
+		CueAudio::SetLoops([this](CueAudio::Manager& manager) { sim.ResumeLoops(manager); });   // DS-000184
 	}
 
 	void PushLua(lua_State* L) override { PushCuesBridge(L); }
