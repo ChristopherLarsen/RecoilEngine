@@ -145,6 +145,9 @@ int EcoFrame::Replace(int unit, int def) {
 	const int facing = u->buildFacing, team = u->team;
 	const float health = u->health, maxHealth = u->maxHealth;
 	const UpgradeOrders orders(unit, *u->commandAI);
+	// DS-000096: the old unit's death drops the assist records of and on it
+	Rally* rally = Rally::Find();
+	const Core::Rally::State::AssistCarry assist = rally != nullptr ? rally->state.CarryAssist(unit) : Core::Rally::State::AssistCarry();
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
 	// PARITY: the upgraded unit keeps the old one's fire state (as the original's upgrade task)
 	const Core::Orders::State* orderState = Orders::Internal::State();
@@ -163,6 +166,7 @@ int EcoFrame::Replace(int unit, int def) {
 	MoveGuards(unit, *made);
 	if (fire) Orders::Internal::SetFireState(made->id, *fire);
 	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
+	if (rally != nullptr && Rally::Factory(*made)) rally->state.RestoreAssist(assist, made->id);
 	return made->id;
 }
 
