@@ -193,6 +193,33 @@ KT1_CASE("VET-NO-DAMAGE-KILL", "a kill with no damage on record pays nobody, the
 	KT1_CHECK_EQ(Xp(g, 2), 0.0f);
 }
 
+KT1_CASE("VET-ALLY-TRANSFER", "a damager allied by payment is still paid; a transferred unit's damage records do not carry (parity)") {
+	Fixture f;
+	f.Add(1, TANK, 2); f.Add(5, TANK, 2); f.Add(9, TANK, 0);                     // victim, mass 100
+	VetUnitDamaged(f.state, {9, 0, 1, 2, 10, false}, f.world);
+	VetUnitDamaged(f.state, {9, 0, 5, 2, 10, false}, f.world);
+	f.world.units[1].team = 1;                                                   // the damager now sits on a team allied with the victim's
+	VetUnitDestroyed(f.state, f.cx, {9, TANK, 0, 5, 2}, 10, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 50.0f);                                               // enemy at the hit: still paid
+	KT1_CHECK_EQ(Xp(f, 5), 50.0f);
+	Fixture g;
+	g.Add(1, TANK, 2); g.Add(9, TANK, 3);
+	VetUnitDamaged(g.state, {9, 3, 1, 2, 10, false}, g.world);
+	g.world.units[1].team = 4;                                                   // the damager is given away, still an enemy of 3
+	VetUnitGiven(g.state, g.cx, 1, g.world);
+	VetUnitDestroyed(g.state, g.cx, {9, TANK, 3, 1, 4}, 10, g.world);
+	KT1_CHECK_EQ(Xp(g, 1), 0.0f);                                                // its record went with the old unit
+	Fixture h;
+	h.Add(1, TANK, 2); h.Add(2, TANK, 2); h.Add(9, TANK, 3);
+	VetUnitDamaged(h.state, {9, 3, 1, 2, 10, false}, h.world);
+	h.world.units[9].team = 4;                                                   // the victim is given away
+	VetUnitGiven(h.state, h.cx, 9, h.world);
+	VetUnitDamaged(h.state, {9, 4, 2, 2, 10, false}, h.world);
+	VetUnitDestroyed(h.state, h.cx, {9, TANK, 4, 2, 2}, 10, h.world);
+	KT1_CHECK_EQ(Xp(h, 1), 0.0f);
+	KT1_CHECK_EQ(Xp(h, 2), 100.0f);                                              // only the record after the transfer
+}
+
 KT1_CASE("VET-CRASH-SHARE", "DS-000021: an aircraft killed in flight pays by damage dealt, killing shot included, not all to the killer") {
 	Fixture f;
 	f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(9, HEAVY, 0);                     // victim, mass 400
