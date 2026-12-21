@@ -55,3 +55,20 @@ KT1_CASE("SUBDIVE-SURFACE-NOT-ENDED", "surfacing is never ended by the floor; a 
 	KT1_CHECK(!FloorEndsDive(false, 2.0f, 0.0f, -1.0f, CLEAR));
 	KT1_CHECK(!FloorEndsDive(true, 0.0f, 0.0f, -1.0f, CLEAR));
 }
+
+KT1_CASE("SUBDIVE-SINE-CURVE", "audit-dive-surface: the original's sine-speed dive, same ends, monotone, symmetric") {
+	for (const float d : {1.5f, 2.0f, 3.0f}) {
+		KT1_CHECK(Near(SineFraction(0.0f, d), 0.0f));
+		KT1_CHECK(Near(SineFraction(1.0f, d), 1.0f));
+		float last = 0.0f;
+		for (int i = 1; i <= 100; ++i) {
+			const float f = SineFraction(i / 100.0f, d);
+			KT1_CHECK(f >= last - 0.0001f);
+			last = f;
+		}
+		KT1_CHECK(std::fabs(SineFraction(0.5f, d) - 0.5f) <= 0.08f);   // the middle of the time is near the middle of the depth
+		KT1_CHECK(SineFraction(0.1f, d) < 0.1f);                      // slow at the start
+		KT1_CHECK(SineFraction(0.9f, d) > 0.9f);                      // slow at the end
+	}
+	KT1_CHECK(Near(SineFraction(0.5f, 0.0f), 1.0f));                  // no move: already there
+}

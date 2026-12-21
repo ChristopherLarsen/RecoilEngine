@@ -7,7 +7,38 @@
 #ifndef KT1_CORE_SUBDIVE_DIVE_STATE_H
 #define KT1_CORE_SUBDIVE_DIVE_STATE_H
 
+#include <cmath>
+
 namespace KT1::Core::SubDive {
+
+// PARITY (audit-dive-surface): the original moves a diving or surfacing hull each 10 Hz tick by
+// max(0.01, 0.1 * sin(pi * phase)) map units, phase the fraction of the move done, folded at the middle, the same
+// both ways. The total time is given (supcom_dive_time, from that same loop), so this maps the time fraction u (0..1)
+// to the depth fraction by replaying the loop for a move of depthMu map units and interpolating between its ticks.
+inline float SineFraction(float u, float depthMu)
+{
+	if (u <= 0.0f) return 0.0f;
+	if (u >= 1.0f || depthMu <= 0.0f) return 1.0f;
+	constexpr float PI = 3.14159265f;
+	constexpr int MAX_TICKS = 4096;
+	// first pass: the tick count of the whole move
+	int n = 0;
+	for (float s = 0.0f; s < depthMu && n < MAX_TICKS; ++n) {
+		float ph = s / depthMu; if (ph > 0.5f) ph = 1.0f - ph;
+		s = std::fmin(depthMu, s + std::fmax(0.01f, 0.1f * std::sin(ph * PI)));
+	}
+	if (n <= 0) return 1.0f;
+	const float at = u * static_cast<float>(n);
+	const int whole = static_cast<int>(at);
+	float s = 0.0f, prev = 0.0f;
+	for (int i = 0; i <= whole && i < n; ++i) {
+		prev = s;
+		float ph = s / depthMu; if (ph > 0.5f) ph = 1.0f - ph;
+		s = std::fmin(depthMu, s + std::fmax(0.01f, 0.1f * std::sin(ph * PI)));
+	}
+	const float frac = at - static_cast<float>(whole);
+	return (prev + (s - prev) * frac) / depthMu;
+}
 
 // 03-122: a built hull stays surfaced until the completion order. Direct spawns keep their initial depth.
 inline bool StartSubmerged(bool requested, bool beingBuilt, bool diveOnCompletion) {
