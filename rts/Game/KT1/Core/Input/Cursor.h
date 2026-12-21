@@ -73,6 +73,12 @@ inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetF
 	return unit && unitOrder ? std::optional<bool>(true) : std::nullopt;
 }
 
+// DS-000109 (PARITY:faf-re CWldSession right-click): over an enemy that cannot be attacked, a finished capturable unit takes
+// Capture before Reclaim
+inline bool RightClickCapture(bool canCapture, bool capturable, bool vetoed, bool beingBuilt) {
+	return canCapture && capturable && !vetoed && !beingBuilt;
+}
+
 // the special shot's prediction (gamedata cmd_values shot)
 struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0, radius = 0; };
 

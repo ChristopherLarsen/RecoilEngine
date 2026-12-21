@@ -434,6 +434,12 @@ KT1_CASE("INPUT-ZOOMLOCK", "lock_zoom gates wheel notches only; keys pass and a 
 	KT1_CHECK(!lock.on && lock.Gate(-2.5f, true) == -2.5f);   // 3: unlocked again, the wheel passes
 }
 
+KT1_CASE("INPUT-RIGHTCLICK-CAPTURE", "a right click on a finished capturable enemy takes Capture, never a nanoframe or a vetoed unit") {
+	KT1_CHECK(RightClickCapture(true, true, false, false));
+	KT1_CHECK(!RightClickCapture(false, true, false, false) && !RightClickCapture(true, false, false, false));
+	KT1_CHECK(!RightClickCapture(true, true, true, false) && !RightClickCapture(true, true, false, true));
+}
+
 KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	OrderIds c{20, 105, 130, 90, 40, 75};
 	TargetFacts ally, enemy, rock;
