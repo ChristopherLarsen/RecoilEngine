@@ -191,6 +191,15 @@ const std::vector<std::string> NOTHING;
 
 } // namespace
 
+KT1_CASE("ECOR-UP-HEALTH", "the upgraded structure carries the old one's damage by the original's formula") {
+	KT1_CHECK(std::fabs(CarriedHealth(1000.0f, 1000.0f, 2000.0f) - 2000.0f) < 1e-3f);   // undamaged: full
+	KT1_CHECK(std::fabs(CarriedHealth(500.0f, 1000.0f, 2000.0f) - 1500.0f) < 1e-3f);   // 500 damage stays 500 damage
+	KT1_CHECK(std::fabs(CarriedHealth(1.0f, 1000.0f, 1000.0f) - 1.0f) < 1e-3f);        // nearly dead stays alive
+	KT1_CHECK(std::fabs(CarriedHealth(900.0f, 1000.0f, 500.0f) - 400.0f) < 1e-3f);     // a smaller new maximum
+	KT1_CHECK(std::fabs(CarriedHealth(1200.0f, 1000.0f, 2000.0f) - 2000.0f) < 1e-3f);  // capped at the new maximum
+	KT1_CHECK(CarriedHealth(0.0f, 1000.0f, 1000.0f) >= 1.0f);
+}
+
 KT1_CASE("ECOR-UP-DEFS", "the buttons of a def: an upgrade by name, reject a non-factory plant target or unknown name, an enhancement") {
 	Upgrades up;
 	Fake w;

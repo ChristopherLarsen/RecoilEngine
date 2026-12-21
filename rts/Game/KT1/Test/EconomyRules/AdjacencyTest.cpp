@@ -136,6 +136,20 @@ KT1_CASE("ECOR-ADJ-FLOOR", "the upkeep factor never goes below 0, and a shared c
 	KT1_CHECK(a.Bonus(a.All().at(1), 0).mass == 1.5f);
 }
 
+KT1_CASE("ECOR-ADJ-UPGRADE", "an upgrade removes the old structure and adds the new one in the same place: the contact forms again") {
+	Adjacency a;
+	a.Reset(Defs());
+	Log log;
+	a.Add(10, PLANT, 0, 80, 80, 1, log.Set());
+	a.Add(11, STORE, 0, 96, 80, 1, log.Set());            // touching east
+	log.Take();
+	a.Remove(11, 1, log.Set());                           // the old one is destroyed
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1 1 1", "11 1 1 1"}));
+	a.Add(12, STORE_TWIN, 0, 96, 80, 1, log.Set());       // the new one takes its place under a new id
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "12 1 1 1"}));
+	KT1_CHECK(a.All().size() == 2);
+}
+
 KT1_CASE("ECOR-ADJ-REACH", "only structures near the one that changed are written; no giver: nothing at all") {
 	Adjacency a;
 	a.Reset(Defs());
