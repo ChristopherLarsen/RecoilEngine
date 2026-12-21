@@ -179,6 +179,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		const auto it = w->weaponDef->customParams.find("enhancement");
 		if (it != w->weaponDef->customParams.end()) w->kt1Off = !AB::GatedOn(state, s, it->second);   // KT1 lint: allow direct-write the rule has no check mode
 	}
+	Doors::EditDescDisabled(*u, SACRIFICE, !SacrificeOpen(*u));   // PARITY: the order comes and goes with its upgrade
 	const float delta = e.healthAdd - s.bonusHealth;   // R1: maximum and current health move by the same amount
 	if (delta != 0) {
 		const float hp = u->health;

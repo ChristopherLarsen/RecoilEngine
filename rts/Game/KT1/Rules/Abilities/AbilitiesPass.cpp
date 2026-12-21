@@ -117,6 +117,10 @@ void Abilities::RunPass(const std::string& name, int frame) {
 	Flush();
 }
 
+bool Abilities::SacrificeOpen(const CUnit& u) const {
+	return Core::Abilities::SacrificeOpen(state, u.id, DefParams::Text(*u.unitDef, "spc_sacrifice_enhancement"));
+}
+
 void Abilities::SpecialButtons(CUnit& u) {
 	const UnitDef& ud = *u.unitDef;
 	if (DefParams::Has(ud, "spc_sacrifice_mass_share")) {
@@ -162,7 +166,10 @@ int Abilities::SpecialCallIn(const std::string& callin, lua_State* L, int first)
 		return Yes(L, true) + Yes(L, remove);
 	}
 	if (callin == "UnitCreated") {
-		if (CUnit* u = Doors::Unit(unit)) SpecialButtons(*u);
+		if (CUnit* u = Doors::Unit(unit)) {
+			SpecialButtons(*u);
+			Doors::EditDescDisabled(*u, SACRIFICE, !SacrificeOpen(*u));
+		}
 		Created(unit, def);
 	}
 	if (callin == "UnitFinished") Finished(unit, def);

@@ -311,6 +311,8 @@ inline int ReachTab(int installed, std::span<const int> steps) {
 	}
 	return tab;
 }
+// PARITY: a deputy sacrifices only while the upgrade that grants the order (its def's gate) is installed; no gate: always
+bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate);
 bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction);
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);

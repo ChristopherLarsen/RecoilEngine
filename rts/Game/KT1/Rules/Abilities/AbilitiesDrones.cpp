@@ -659,7 +659,7 @@ int32_t Abilities::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector
 	if (cmd != SACRIFICE) return 0;
 	const AB::Def& d = state.Of(def);
 	const CUnit* site = p.empty() ? nullptr : Doors::Unit(static_cast<int32_t>(p[0]));
-	return SacrificeSite(d, u, site) ? 0 : REFUSE;
+	return SacrificeOpen(*u) && SacrificeSite(d, u, site) ? 0 : REFUSE;
 }
 
 bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, float& after) {
@@ -668,7 +668,7 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	CUnit* site = Doors::Unit(static_cast<int32_t>(target));
 	if (u == nullptr) return false;
 	const AB::Def& d = state.Of(u->unitDef->id);
-	if (!SacrificeSite(d, u, site)) return false;
+	if (!SacrificeOpen(*u) || !SacrificeSite(d, u, site)) return false;   // the upgrade may be gone on arrival
 	if (u->IsStunned() || u->GetTransporter() != nullptr) { remove = false; return false; }
 	const float reach = u->unitDef->buildDistance > 0 ? u->unitDef->buildDistance : REACH_MU * MU;
 	const float r = reach + site->radius;

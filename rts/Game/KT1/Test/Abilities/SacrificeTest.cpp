@@ -32,3 +32,19 @@ KT1_CASE("SPC-007", "a roster engineer's 0.63 shares: the smaller fraction, ener
 	KT1_CHECK(Sacrificed(0.25f, 100, 0, -0.5f, 0.5f, 100, 0) == 0.25f);
 	KT1_CHECK(Sacrificed(0.25f, 100, 0, 0.5f, 0.5f, 0, 0) == 0.25f);
 }
+
+KT1_CASE("SPC-007-DEPUTY", "a deputy sacrifices only while the upgrade that grants the order is installed") {
+	State s;
+	s.names = {"SHIELD", "SACRIFICE"};
+	Upgraded deputy;
+	deputy.other = true;
+	deputy.installed = {1};
+	s.units[7] = deputy;
+	KT1_CHECK(SacrificeOpen(s, 7, ""));            // an engineer's def names no upgrade
+	KT1_CHECK(!SacrificeOpen(s, 7, "SACRIFICE"));
+	s.units[7].installed.insert(2);
+	KT1_CHECK(SacrificeOpen(s, 7, "SACRIFICE"));
+	s.units[7].installed.erase(2);
+	KT1_CHECK(!SacrificeOpen(s, 7, "SACRIFICE"));  // gone with the upgrade, also for an order under way
+	KT1_CHECK(!SacrificeOpen(s, 8, "SACRIFICE"));  // no upgrade set at all
+}

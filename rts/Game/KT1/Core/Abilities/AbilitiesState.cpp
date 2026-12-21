@@ -242,6 +242,12 @@ std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
 
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading) { return underConstruction || damaged || upgrading; }
 
+bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate) {
+	if (gate.empty()) return true;
+	const auto it = s.units.find(unit);
+	return it != s.units.end() && GatedOn(s, it->second, gate);
+}
+
 bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction) {
 	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && underConstruction;
 }
