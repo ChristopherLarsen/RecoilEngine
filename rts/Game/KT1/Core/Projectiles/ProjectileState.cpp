@@ -137,7 +137,8 @@ ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const
 			return true;
 		});
 	}
-	if (w.spread > 0) {
+	// DS-000166: firing randomness is the original's error; the ground spread is only for a weapon that gives none
+	if (w.spread > 0 && !(w.randomness > 0)) {
 		const float r1 = world.Random();
 		const float r2 = world.Random();
 		const SpreadResult s = Spread(p.x, p.z, a.x, a.z, w.spread, r1, r2);
@@ -147,7 +148,12 @@ ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const
 		log.along = s.along;
 		log.across = s.across;
 	}
-	const Launch l = HighArc(trig, p.x, p.z, a.x, a.z, g, th);
+	Launch l = HighArc(trig, p.x, p.z, a.x, a.z, g, th);
+	if (w.randomness > 0) {
+		const NormalPair n = DrawNormals(trig, [&world] { return world.Random(); });
+		const float sigma = w.randomness * trig.pi / 180;   // DESIGN: degrees to radians
+		l.vel = JitterLaunch(trig, l.vel, n.first * sigma, n.second * sigma);
+	}
 	world.SetShotGravity(pro, -g);
 	f.extraG = g - w.gravity;   // the engine moves shells with the weapon's own gravity; the rest is made up each step
 	world.SetShotVelocity(pro, l.vel);

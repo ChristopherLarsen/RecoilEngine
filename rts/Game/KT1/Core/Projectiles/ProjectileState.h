@@ -37,6 +37,7 @@ struct Spec {
 	float termMult = 0.27f;        // 07-018: the terminal shrink's multiplier on zig
 	float turn = 0;                // radians a step
 	float spread = 0;              // elmos
+	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
 	float speed = 0;               // elmos a step
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
