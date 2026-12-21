@@ -1257,3 +1257,29 @@ KT1_CASE("AI-DS66-NO-DEFENCE-IN-BUILDUP", "AI-020 R6: no defence or sensor while
 	n.fac = 1;
 	KT1_CHECK(!DefencesOpen(n, 2.0f, false));
 }
+
+KT1_CASE("AI-DS215-EFFICIENCY", "DS-000215: income 10 against 20 asked is 0.5, which holds the jobs that need more; a filled store counts as 2") {
+	const float stocked = 0.25f;
+	KT1_CHECK_EQ((Store{10, 100, 10, 20}).Efficiency(stocked), 0.5f);
+	KT1_CHECK_EQ((Store{25, 100, 10, 20}).Efficiency(stocked), 2.0f);
+	KT1_CHECK_EQ((Store{10, 100, 10, 0}).Efficiency(stocked), 2.0f);
+	JobValues v;
+	v.air.t1 = 30;
+	v.t1FightersOnly = false;
+	v.economy["air"] = {0.9f, 0.9f};
+	const Offer bomber = {1, "bomber", 1, "air", "T1-AIR-BOMB-A"};
+	JobContext c;
+	c.effEnergy = 2;
+	c.effMass = (Store{10, 100, 10, 20}).Efficiency(stocked);
+	KT1_CHECK(JobsFor(v, bomber, c).empty());
+	c.effMass = (Store{25, 100, 10, 20}).Efficiency(stocked);
+	KT1_CHECK(!JobsFor(v, bomber, c).empty());
+}
+
+KT1_CASE("AI-DS216-CAP", "DS-000216: with a cap of 20 and a margin of 2 the computer holds from 18 used, counted by cap cost") {
+	KT1_CHECK(NearCap(18, 20, 2));
+	KT1_CHECK(!NearCap(17.9f, 20, 2));
+	Fake w;
+	w.units[6] = {1, 0, {}};
+	KT1_CHECK_EQ(w.UnitsUsed(0), 1.0f);   // a world without cap costs counts units
+}

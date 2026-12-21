@@ -292,12 +292,7 @@ void Brain::Efficiency(Team& t) {
 	const float dt = (now - (t.effFrame != NEVER ? t.effFrame : now)) / static_cast<float>(config.fps);
 	const float a = t.hasEff && A.eff_window > 0 ? 1 - world.Exp(-dt / A.eff_window) : 1.0f;
 	t.effFrame = now;
-	const auto Of = [&](const Store& s) {
-		if (s.size > 0 && s.now >= A.eff_stocked * s.size) return 2.0f;   // DESIGN: the Lua's
-		if (s.expense > 0.01f) return std::min(2.0f, s.income / s.expense);   // DESIGN: the Lua's
-		return 2.0f;   // DESIGN: the Lua's
-	};
-	const float mass = Of(world.Mass(t.team)), energy = Of(world.Energy(t.team));
+	const float mass = world.Mass(t.team).Efficiency(A.eff_stocked), energy = world.Energy(t.team).Efficiency(A.eff_stocked);
 	t.effMass = t.hasEff ? t.effMass + a * (mass - t.effMass) : mass;
 	t.effEnergy = t.hasEff ? t.effEnergy + a * (energy - t.effEnergy) : energy;
 	t.hasEff = true;

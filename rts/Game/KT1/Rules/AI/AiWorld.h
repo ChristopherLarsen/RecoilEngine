@@ -50,6 +50,7 @@ public:
 	CA::Store Energy(int team) override;
 	float Income(int team, bool mass) override;
 	int UnitLimit(int team) override;
+	float UnitsUsed(int team) override;
 	int AllyOf(int team) override;
 	bool Allied(int a, int b) override;
 	std::vector<int> Teams() override;

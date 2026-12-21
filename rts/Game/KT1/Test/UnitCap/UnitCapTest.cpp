@@ -374,3 +374,26 @@ KT1_CASE("UCAP-REQUIRED-ARCHIVES", "UnitCap retirement has its own package ident
 	KT1_CHECK(Registry::HasRequiredPackageSaveSeal("engine HEAD kt1-m1-v1:checksum"));
 	KT1_CHECK(Registry::HasRequiredPackageSaveSeal("engine HEAD kt1-m1-m3-v1:checksum"));
 }
+
+KT1_CASE("UCAP-CORE-USE", "DS-000216: the use of a cap is by cap cost against the army's own cap; none without a cap or for gaia") {
+	Fake f;
+	Cap c;
+	c.gaia = 9;
+	c.SetCost(6, 0.1f);
+	c.Start({0, 1, 9}, true, 20);
+	c.Created(10, 5, 0);
+	for (int32_t wall = 20; wall < 30; ++wall) c.Created(wall, 6, 0);
+	c.Created(40, 5, 1);
+	N used = 0, limit = 0;
+	KT1_CHECK(c.Use(f.w, 0, used, limit));
+	KT1_CHECK_EQ(used, N(2));   // one unit and ten walls
+	KT1_CHECK_EQ(limit, N(20));
+	c.SetCap(f.w, 0, 30);        // a defeated army's share
+	KT1_CHECK(c.Use(f.w, 0, used, limit) && limit == N(30));
+	c.commonMode = true;
+	KT1_CHECK(c.Use(f.w, 1, used, limit) && used == N(3) && limit == N(30));
+	KT1_CHECK(!c.Use(f.w, 9, used, limit));
+	Cap none;
+	none.Start({0}, false, 0);
+	KT1_CHECK(!none.Use(f.w, 0, used, limit));
+}
