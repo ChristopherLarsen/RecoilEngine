@@ -144,9 +144,9 @@ KT1_CASE("ECOR-ADJ-UPGRADE", "an upgrade removes the old structure and adds the 
 	a.Add(11, STORE, 0, 96, 80, 1, log.Set());            // touching east
 	log.Take();
 	a.Remove(11, 1, log.Set());                           // the old one is destroyed
-	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1 1 1", "11 1 1 1"}));
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"11 1 1 1", "10 1 1 1"}));   // the one that goes is written first, then its neighbours
 	a.Add(12, STORE_TWIN, 0, 96, 80, 1, log.Set());       // the new one takes its place under a new id
-	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "12 1 1 1"}));
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "12 1 1 0.75"}));   // it pays upkeep, so the plant takes a quarter off
 	KT1_CHECK(a.All().size() == 2);
 }
 
