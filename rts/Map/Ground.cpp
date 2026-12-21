@@ -16,6 +16,7 @@
 #undef far // avoid collision with windef.h
 #undef near
 
+using KT1::Core::Placement::FirstHitAlong;
 using KT1::Core::Placement::HeightCell;
 
 // the height cell under a point and the point's place in it (0..1 across the cell)
@@ -213,35 +214,15 @@ float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 	}
 
 	if (fsx == tsx) {
-		// ray is parallel to z-axis
-		int zp = fsz;
-
-		for (unsigned int i = 0, n = Square(mapDims.mapyp1); (Square(i) <= n && zp != tsz); i++) {
-			const float ret = LineGroundSquareCol(hm,  from, to,  fsx, zp);
-
-			if (ret >= 0.0f)
-				return (ret + skippedDist);
-
-			zp += dirz;
-		}
-
-		return -1.0f;
+		// the ray stays in one column of squares
+		const float ret = FirstHitAlong(fsz, tsz, [&](int zp) { return LineGroundSquareCol(hm,  from, to,  fsx, zp); });
+		return (ret >= 0.0f) ? (ret + skippedDist) : -1.0f;
 	}
 
 	if (fsz == tsz) {
-		// ray is parallel to x-axis
-		int xp = fsx;
-
-		for (unsigned int i = 0, n = Square(mapDims.mapxp1); (Square(i) <= n && xp != tsx); i++) {
-			const float ret = LineGroundSquareCol(hm,  from, to,  xp, fsz);
-
-			if (ret >= 0.0f)
-				return (ret + skippedDist);
-
-			xp += dirx;
-		}
-
-		return -1.0f;
+		// the ray stays in one row of squares
+		const float ret = FirstHitAlong(fsx, tsx, [&](int xp) { return LineGroundSquareCol(hm,  from, to,  xp, fsz); });
+		return (ret >= 0.0f) ? (ret + skippedDist) : -1.0f;
 	}
 
 	{
