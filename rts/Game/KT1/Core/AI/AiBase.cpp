@@ -42,10 +42,17 @@ Team* Brain::Find(int team) {
 	return it != state.teams.end() ? &it->second : nullptr;
 }
 
-const Template* Brain::Tpl(const Team& t) const {
-	const auto it = config.templates.find(t.side);
-	return it != config.templates.end() ? &it->second : nullptr;
+std::string SideKey(std::string side) {
+	for (char& c : side) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+	return side;
 }
+
+const Template* Config::TemplateOf(const std::string& side) const {
+	const auto it = templates.find(SideKey(side));
+	return it != templates.end() ? &it->second : nullptr;
+}
+
+const Template* Brain::Tpl(const Team& t) const { return config.TemplateOf(t.side); }
 
 // the army's level over the shared values; a template (data=design) sets a few between them
 void Brain::Use(const Team& t) {

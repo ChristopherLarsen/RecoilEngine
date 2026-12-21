@@ -364,7 +364,7 @@ void ReadTemplates(CA::Config& c) {
 	for (const auto& [side, folder] : SIDES) {
 		const auto t = MF::Table(std::string("design/ai/") + folder);
 		if (!t) throw content_error(std::string("data/tables/design/ai/") + folder + ".json is missing");
-		ReadTemplate(Tab(&*t), c.templates[side]);
+		ReadTemplate(Tab(&*t), c.templates[CA::SideKey(side)]);
 	}
 }
 } // namespace
