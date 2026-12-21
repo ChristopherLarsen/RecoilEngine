@@ -150,7 +150,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 			if (key.submarine && in.pool != Pool::Spark) continue;     // PARITY:DMGFX-SUB: no smoke or fire under water
 			if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
 			const Rgb colour = PartColour(f, key.faction, p);
-			p.count *= std::max(1, s.plays[slot]);     // bigger units play the effect more times
+			if (detail != DetailBand::None) p.count *= std::max(1, s.plays[slot]);     // bigger units play the effect more times; an icon shows one puff
 			for (int32_t i = 0; i < p.count; i++) {
 				const Vec3 at = DamageSpot(s.random, e, unit, now, p.onBody, i);
 				EmitPart(s, f, p, at, colour, mul);
@@ -351,7 +351,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 	}
 	std::vector<Candidate> found;
 	for (const SeenUnit& u : structures) {
-		if (u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;
+		if (u.icon || u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;   // an icon takes no place
 		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
 	}
 	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);

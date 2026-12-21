@@ -84,6 +84,26 @@ KT1_CASE("UFXD-DETAIL", "half detail drops secondary parts; at icon distance onl
 	KT1_CHECK(Near(icon.P(Pool::Smoke).slots[0].shape[0], 3.5f));
 }
 
+KT1_CASE("UFX-DMG-ICON-GATHER", "DS-000103: a damaged unit drawn as an icon keeps its slot and smokes one half size puff; an icon has no ambience") {
+	Rig model(testCase, 30), icon(testCase, 30), unseen(testCase, 30);
+	std::vector<Seen> a{Seen(1, 20, 100)}, b{Seen(1, 20, 100)}, c{Seen(1, 20, 100)};
+	b[0].view.icon = c[0].view.icon = true;
+	c[0].view.visible = false;
+	Burn(model, model.Ask(), a, 2.0f);
+	Burn(icon, icon.Ask(), b, 2.0f);
+	Burn(unseen, unseen.Ask(), c, 2.0f);
+	KT1_CHECK(icon.s.damaged.Has(1));
+	KT1_CHECK(icon.Added(Pool::Smoke) > 0 && icon.Added(Pool::Smoke) < model.Added(Pool::Smoke));
+	KT1_CHECK_EQ(icon.Total(), icon.Added(Pool::Smoke));     // no fire, sparks or burst
+	KT1_CHECK(Near(icon.P(Pool::Smoke).slots[0].shape[0], 3.5f));
+	KT1_CHECK(!unseen.s.damaged.Has(1) && unseen.Total() == 0u);
+	std::vector<Seen> jammers{Seen(1, 100), Seen(2, 100)};
+	for (Seen& s : jammers) s.def.ambient = Fx::AmbientKind::Jammer;
+	jammers[0].view.icon = true;
+	PollAmbient(icon.s, icon.At(0), icon.Ask(), Views(jammers));
+	KT1_CHECK((icon.s.ambient == std::vector<int32_t>{2}));
+}
+
 KT1_CASE("UFXD-POLL", "who burns: damaged, seen, not a hidden cloak; the nearest under the cap; none while the switch is off") {
 	Rig rig(testCase, 30);
 	std::vector<Seen> units{Seen(1, 100), Seen(2, 50, 300), Seen(3, 50, 100), Seen(4, 50, 200), Seen(5, 50, 50), Seen(6, 50, 60)};
