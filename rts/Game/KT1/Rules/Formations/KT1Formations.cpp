@@ -157,6 +157,15 @@ int32_t Live(const CCommandQueue& q) {   // of the first two: the unit's own ord
 	for (size_t i = 0; i < std::min<size_t>(q.size(), 2); ++i) n += q.at(i).IsInternalOrder() ? 0 : 1;   // DESIGN: two looked at
 	return n;
 }
+// a slot's order in a unit's queue: its command goes to the slot
+bool IsSlotOrder(const Command& c, const F::HoldRecord& m) {
+	return c.GetNumParams() >= 3 && c.GetParam(0) == static_cast<float>(m.x) && c.GetParam(2) == static_cast<float>(m.z);   // DESIGN: x, y, z
+}
+auto InQueue(const CUnit& u) {
+	return [&q = Doors::Queue(u)](const F::HoldRecord& m) {
+		return std::any_of(q.begin(), q.end(), [&m](const Command& c) { return IsSlotOrder(c, m); });
+	};
+}
 void Hold(int32_t unit, bool on) {
 	if (CUnit* u = Doors::Unit(unit)) Doors::Param(*u, "frm_hold", on ? 1.0f : 0.0f, Doors::ALLIED);
 }
@@ -336,9 +345,11 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r);
-	a(state);
+	state.next.clear();
+	if (version == F::SAVE_VERSION_NO_NEXT) state.WalkNoNext(a);
+	else a(state);
 	return a.Ok();
 }
 
@@ -399,8 +410,15 @@ void Formations::EndHold(int32_t unit) {
 	const auto it = state.held.find(unit);
 	if (it == state.held.end()) return;
 	Uncap(unit, it->second);
-	state.held.erase(unit);
+	state.DropHold(unit);
 	Hold(unit, false);
+}
+
+void Formations::Advance(const CUnit& u) {
+	if (state.NextDue(u.id, InQueue(u)) == nullptr) return;
+	if (const auto old = state.held.find(u.id); old != state.held.end()) Uncap(u.id, old->second);
+	state.TakeNext(u.id);
+	Hold(u.id, true);
 }
 
 // ORD-004 v13 R10: one patrol for a group, no formation (see Move). Returns a slot per unit at the patrol point.
@@ -487,7 +505,13 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	// centre differs, so the unit-to-slot assignment is kept and no plan is laid. Any other change lays a new plan.
 	int32_t heldGroup = -1;
 	bool oneGroup = !members.empty();
-	for (const F::Member& m : members) {
+	if (o.shift) {   // DS-000128: a queued move never moves the slots of the move under way
+		for (const F::Member& m : members) {
+			const CUnit* u = Doors::Unit(m.id);
+			if (u != nullptr && state.HoldRuns(m.id, InQueue(*u))) oneGroup = false;
+		}
+	}
+	if (oneGroup) for (const F::Member& m : members) {
 		const auto it = state.held.find(m.id);
 		if (it == state.held.end() || it->second.group < 0) { oneGroup = false; break; }
 		if (heldGroup < 0) heldGroup = it->second.group;
@@ -627,6 +651,15 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		m.group = sg;
 		m.slowest = cap ? slowest : 0;   // only a pace-matched move may resume after combat
 		state.groups[sg].ids.push_back(s.id);
+		if (o.shift) {
+			Advance(*u);
+			if (state.HoldRuns(s.id, InQueue(*u))) {   // DS-000128: the move under way keeps its hold; this one's waits
+				m.capPending = cap;
+				state.next[s.id].push_back(m);
+				continue;
+			}
+		}
+		state.next.erase(s.id);
 		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
 		if (cap && o.shift) m.capPending = true;                              // from when this order is next
 		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; no move type or a refused member leaves it uncapped
@@ -937,13 +970,14 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) {
-		state.held.erase(id);
+		state.DropHold(id);
 		return;
 	}
+	Advance(*u);   // writes the next hold into this record
 	const CGroundMoveType* mover = dynamic_cast<const CGroundMoveType*>(u->moveType);
 	if (mover != nullptr && mover->KT1BackingUp()) return;   // R15: neither at rest nor to be sent to its slot again
 	const CCommandQueue& q = Doors::Queue(*u);
-	if (m.capPending && q.size() <= 1) {                // a queued order is now the unit's own
+	if (F::QueuedCapDue(m.capPending, q.size(), !q.empty() && IsSlotOrder(q.front(), m))) {   // a queued order is now the unit's own
 		const auto g = state.groups.find(m.group);
 		m.capped = SetSpeed(*u, g != state.groups.end() ? F::GroupPace(m.slowest, g->second.speed) : m.slowest);
 		m.capPending = false;
@@ -981,7 +1015,7 @@ void Formations::Turn(CUnit& u, F::HoldRecord& m, int32_t f) {
 	const Num a = F::TurnStep(want, have, InfoOf(u).turnRate);
 	u.ForcedSpin(float3(math::sin(a), 0.0f, math::cos(a)).SafeNormalize());   // KT1 lint: allow direct-write a rule without a check mode (SetUnitDirection)
 	if (a == want && F::SettleEnds(m, f, GAME_SPEED)) {
-		state.held.erase(u.id);
+		state.DropHold(u.id);
 		Hold(u.id, false);
 	}
 }

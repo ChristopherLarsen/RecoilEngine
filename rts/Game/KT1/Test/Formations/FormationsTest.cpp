@@ -972,6 +972,53 @@ KT1_CASE("FRM-CORE-CENTREMOVE", "FRM-001 v10: moving the centre re-lays each hel
 	}
 }
 
+KT1_CASE("FRM-DS128-QUEUED-HOLD", "DS-000128: a queued formation move leaves the running one's hold, group and pace alone until its order is done") {
+	State s;
+	std::vector<Num> queue;   // the unit's queue, by each order's x
+	const auto inQueue = [&queue](const HoldRecord& h) { return std::find(queue.begin(), queue.end(), h.x) != queue.end(); };
+	const auto hold = [&s](Num x) {
+		HoldRecord h;
+		h.x = x;
+		h.group = s.NewGroup(0, 0);
+		s.groups[h.group].ids = {1};
+		return h;
+	};
+	HoldRecord a = hold(100);
+	a.capped = true;
+	s.held[1] = a;
+	queue = {100, 200, 300, 400};
+	KT1_CHECK(s.HoldRuns(1, inQueue));
+	HoldRecord b = hold(200), c = hold(300), d = hold(400);
+	b.capPending = true;
+	s.next[1] = {b, c, d};
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.size() == 4);                          // a waiting hold keeps its group
+	KT1_CHECK(s.NextDue(1, inQueue) == nullptr);              // A still under way
+	KT1_CHECK(s.held[1].x == 100 && s.held[1].capped);
+	// A done: B's hold is due, its cap goes on although C is still queued behind it
+	queue = {200, 300, 400};
+	KT1_CHECK(!s.HoldRuns(1, inQueue));
+	KT1_CHECK(s.NextDue(1, inQueue) != nullptr);
+	s.TakeNext(1);
+	KT1_CHECK(s.held[1].x == 200 && s.held[1].capPending && s.next[1].size() == 2);
+	KT1_CHECK(QueuedCapDue(true, 3, true) && QueuedCapDue(true, 1, false));
+	KT1_CHECK(!QueuedCapDue(true, 2, false) && !QueuedCapDue(false, 1, true));
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.size() == 3 && s.groups.count(a.group) == 0);
+	// C taken back while it waited: D follows B
+	queue = {400};
+	const HoldRecord* due = s.NextDue(1, inQueue);
+	KT1_CHECK(due != nullptr && due->x == 400);
+	s.TakeNext(1);
+	KT1_CHECK(s.held[1].x == 400 && s.next.empty());
+	// the last one over: its hold stays for the turn at the slot
+	queue = {};
+	KT1_CHECK(s.NextDue(1, inQueue) == nullptr && s.held.count(1) == 1);
+	s.next[1] = {b};
+	s.DropHold(1);
+	KT1_CHECK(s.held.empty() && s.next.empty());
+}
+
 KT1_CASE("FRM-CORE-RIGIDTURN", "PARITY:MOVE-ATK-2: a turn under 108 degrees turns the held template about the centre") {
 	State s;
 	const int32_t group = s.NewGroup(0, 0);

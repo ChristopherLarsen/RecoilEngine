@@ -75,6 +75,7 @@ private:
 	bool PatrolStart(CUnit& u, bool shift);   // UI-153 v11 R25: the start of a player-given patrol
 	void Uncap(int32_t unit, Core::Formations::HoldRecord& m);
 	void EndHold(int32_t unit);
+	void Advance(const CUnit& u);   // DS-000128: the next queued move's hold, once the running move is over
 	const Info& InfoOf(const CUnit& u) const;
 
 	std::map<std::string, Layout> layouts;   // "": the running data set's; the rest fixtures

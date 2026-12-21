@@ -148,6 +148,8 @@ RestStep AtRest(const HoldRecord& m, bool none, bool stopped, Num off, Num mu, b
 	return RestStep::None;
 }
 
+bool QueuedCapDue(bool capPending, size_t queued, bool atFront) { return capPending && (queued <= 1 || atFront); }
+
 bool RetryDue(HoldRecord& m, int32_t f, int32_t fps) {
 	if (f < m.retryAt) return false;
 	m.retries = m.retries + 1;

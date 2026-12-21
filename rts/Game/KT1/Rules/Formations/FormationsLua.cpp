@@ -116,7 +116,7 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 		if (rings) Orders::Internal::DropRing(unit);
 		else {
 			state.CancelPending(unit);
-			state.held.erase(unit);
+			state.DropHold(unit);
 		}
 		return 0;
 	}

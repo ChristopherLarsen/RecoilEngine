@@ -16,7 +16,8 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128)
+constexpr uint32_t SAVE_VERSION_NO_NEXT = 5;   // still read: a save without the queued holds
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
 	std::vector<int32_t> ids;
@@ -63,7 +64,38 @@ struct State {
 	int32_t lastGroup = 0, served = 0;    // served: formation orders answered
 	std::vector<Batch> batches;
 	std::map<int32_t, Guards> guards;     // by guarded unit
-	template<class A> void Walk(A& a) { a(held, groups, lastGroup, served, batches, guards); }
+	std::map<int32_t, std::vector<HoldRecord>> next;   // DS-000128: by unit, the holds of its queued formation moves, in order
+	template<class A> void WalkNoNext(A& a) { a(held, groups, lastGroup, served, batches, guards); }
+	template<class A> void Walk(A& a) { WalkNoNext(a); a(next); }
+
+	// DS-000128 (each queued command has its own formation in the original): a formation move queued behind a running one
+	// waits here, and the running one keeps its slot, group and pace until its order has left the unit's queue.
+	// `inQueue(hold)`: the hold's order is still in the unit's queue.
+	template<class Q> bool HoldRuns(UnitId id, const Q& inQueue) const {
+		const auto it = held.find(id);
+		return it != held.end() && inQueue(it->second);
+	}
+	// The next queued hold due now that the running one is over; the queued ones whose order was taken back go. Null: none.
+	template<class Q> const HoldRecord* NextDue(UnitId id, const Q& inQueue) {
+		const auto it = next.find(id);
+		if (it == next.end() || HoldRuns(id, inQueue)) return nullptr;
+		auto& list = it->second;
+		list.erase(list.begin(), std::find_if(list.begin(), list.end(), inQueue));
+		if (!list.empty()) return &list.front();
+		next.erase(it);
+		return nullptr;
+	}
+	void TakeNext(UnitId id) {
+		const auto it = next.find(id);
+		if (it == next.end()) return;
+		held[id] = it->second.front();
+		it->second.erase(it->second.begin());
+		if (it->second.empty()) next.erase(it);
+	}
+	void DropHold(UnitId id) {
+		held.erase(id);
+		next.erase(id);
+	}
 
 	// 11-017: a formation order waits for the next frame. A replacement before then
 	// supersedes just this member's pending orders, including any queued waypoints.
@@ -152,6 +184,8 @@ struct State {
 			for (const int32_t id : it->second.ids) {
 				const auto h = held.find(id);
 				used = used || (h != held.end() && h->second.group == it->first);
+				const auto n = next.find(id);
+				used = used || (n != next.end() && std::any_of(n->second.begin(), n->second.end(), [&](const HoldRecord& m) { return m.group == it->first; }));
 			}
 			it = used ? std::next(it) : groups.erase(it);
 		}
