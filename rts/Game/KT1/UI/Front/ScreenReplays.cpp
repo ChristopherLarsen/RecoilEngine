@@ -21,6 +21,8 @@
 
 #include <zlib.h>
 
+#include "Game/KT1/Core/Common/Utf8File.h"
+
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -474,8 +476,8 @@ private:
 		const std::string writeDir = dataDirLocater.GetWriteDirPath();
 		const std::string script = writeDir + "kt1-replay-relaunch.txt";
 		{
-			std::ofstream out(script, std::ios::binary);
-			out << "[GAME]\n{\n\tDemoFile=" << path << ";\n}\n";
+			std::ofstream out;
+			if (::KT1::Core::Utf8File::OpenWrite(out, script)) out << "[GAME]\n{\n\tDemoFile=" << path << ";\n}\n";
 			if (!out) {
 				host.Echo("replay relaunch: cannot write " + script);
 				return;

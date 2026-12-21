@@ -16,6 +16,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileQueryFlags.h"
+#include "Game/KT1/Core/Common/Utf8File.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -101,8 +102,7 @@ File* FileOf(const char* system) {
 	const std::string engine = PathPart(SpringVersion::GetSync());
 	const std::string relative = "traces/" + engine + "/" + state.scene + "/" + PathPart(system) + ".kt1t";
 	f.path = dataDirsAccess.LocateFile(relative, FileQueryFlags::WRITE | FileQueryFlags::CREATE_DIRS);
-	f.out.open(f.path, std::ios::binary | std::ios::trunc);
-	if (!f.out.is_open()) {
+	if (!::KT1::Core::Utf8File::OpenWrite(f.out, f.path)) {
 		LOG_L(L_ERROR, "[KT1TRACE] %s cannot write %s", system, f.path.c_str());
 		return nullptr;
 	}

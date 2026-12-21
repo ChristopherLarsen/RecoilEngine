@@ -8,6 +8,9 @@
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/FileSystem/FileSystem.h"
 
+#include "Game/KT1/Core/Common/Utf8File.h"
+#include "System/Log/ILog.h"
+
 #include <fstream>
 
 namespace KT1::HudActions {
@@ -62,8 +65,9 @@ A::FileState Load() {
 void Save() {
 	if (Now().keep) return;
 	FileSystem::CreateDirectory("LuaUI/Config");
-	std::ofstream out(dataDirsAccess.LocateFile(KEYFILE, FileQueryFlags::WRITE), std::ios::binary);
-	out << A::WriteKeys(Now().map.overrides);
+	const std::string path = dataDirsAccess.LocateFile(KEYFILE, FileQueryFlags::WRITE);
+	if (!::KT1::Core::Utf8File::WriteAll(path, A::WriteKeys(Now().map.overrides)))
+		LOG_L(L_ERROR, "[HUD-KEYS] cannot write %s", path.c_str());
 }
 std::string KeyName(const std::string& id) {
 	const auto keys = Map().Keys(id);

@@ -12,6 +12,7 @@
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/FileSystem/FileSystem.h"
+#include "Game/KT1/Core/Common/Utf8File.h"
 #include "System/Log/ILog.h"
 
 #include <algorithm>
@@ -54,7 +55,8 @@ private:
 		const auto key = std::to_string(start);
 		std::vector<std::string> lines;
 		{
-			std::ifstream in(dataDirsAccess.LocateFile(FILE_PATH, FileQueryFlags::WRITE));
+			std::ifstream in;
+			::KT1::Core::Utf8File::OpenRead(in, dataDirsAccess.LocateFile(FILE_PATH, FileQueryFlags::WRITE));
 			for (std::string line; std::getline(in, line);) {
 				if (!line.empty() && line.back() == '\r') line.pop_back();
 				const auto tab = line.find('\t');
@@ -63,8 +65,8 @@ private:
 		}
 		if (lines.size() >= KEEP) lines.erase(lines.begin(), lines.end() - (KEEP - 1));
 		FileSystem::CreateDirectory("LuaUI/Config");
-		std::ofstream out(dataDirsAccess.LocateFile(FILE_PATH, FileQueryFlags::WRITE));
-		if (!out) {
+		std::ofstream out;
+		if (!::KT1::Core::Utf8File::OpenWrite(out, dataDirsAccess.LocateFile(FILE_PATH, FileQueryFlags::WRITE))) {
 			LOG("[REPLAY-MARK] cannot write %s", FILE_PATH);
 			return;
 		}
