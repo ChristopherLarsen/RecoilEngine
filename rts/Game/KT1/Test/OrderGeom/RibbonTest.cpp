@@ -267,7 +267,8 @@ KT1_CASE("RIBBON-FERRY", "ORD-007 R5: a shown transport's route from its beacon,
 	KT1_CHECK(at >= 0 && b.ferries[9].nInst == 3);                               // one piece on flat ground, two rings
 	const Instance& piece = b.inst[at];
 	KT1_CHECK(piece[0] == 100 && piece[4] == 500 && piece[13] == 0 && piece[18] == 1 && Near(piece[12], 4) && Near(piece[11], 0.67f));
-	KT1_CHECK(Near(piece[8], 0.6f) && Near(piece[9], 0.1f) && piece[15] == 0);  // the new hues' ferry colour, not following a unit
+	KT1_CHECK(Near(piece[8], 101.0f / 255.0f) && Near(piece[9], 75.0f / 255.0f) && Near(piece[10], 194.0f / 255.0f));   // the original's transport colour 654bc2 (b76b85235c)
+	KT1_CHECK(piece[15] == 0);                                                  // not following a unit
 	const Instance& ring = b.inst[at + 2];
 	KT1_CHECK(ring[0] == 500 && ring[13] == 1 && ring[17] == 123 && ring[12] == 16 && ring[11] == 1);
 	KT1_CHECK(piece[19] == -static_cast<float>(at + 1) && b.unitOf[at] == -1);  // normal key, no unit data

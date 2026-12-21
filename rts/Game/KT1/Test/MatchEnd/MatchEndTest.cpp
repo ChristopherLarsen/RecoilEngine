@@ -115,8 +115,7 @@ KT1_CASE("MATCHEND-LAPSED-PROPOSAL", "DS-000179, MCH-002 v6: a lapsed proposal k
 	State s;
 	s.values = Set();
 	Fake w;
-	w.teams = {0, 1};
-	w.alive = {0, 1};
+	w.alive = {0, 1};                          // army 2, their opponent, falls at the first check; without one the match has one side and never proposes (15-006)
 	w.friends = {{0, 1}};
 	Book b(s, w);
 	b.Begin("command");
