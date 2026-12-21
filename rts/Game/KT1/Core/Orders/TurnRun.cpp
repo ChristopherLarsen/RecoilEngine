@@ -368,6 +368,15 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	// a target this builder stalled on and dropped (CheckReach) is not taken again while the stall remembers it
 	const DenseIndex::Slot slot = SlotOf(a, unit);
 	const ReachStall* dropped = (slot != DenseIndex::NONE && a.state.stall[slot].active && a.state.stall[slot].tries >= a.params.reach.tries)? &a.state.stall[slot]: nullptr;
+	// DS-000120: the objects chosen on this leg; a new leg (another next patrol point) starts the set again
+	PatrolPicks* picks = slot != DenseIndex::NONE ? &a.state.picks[slot] : nullptr;
+	if (picks != nullptr && !route.empty() &&
+	    (!picks->set || picks->legX != route.front().params[0] || picks->legZ != route.front().params[2])) {
+		picks->set = true;
+		picks->legX = route.front().params[0];
+		picks->legZ = route.front().params[2];
+		picks->features.clear();
+	}
 	Nearest best;
 	CommandKind kind = CommandKind::Repair;
 	int32_t param = 0;
@@ -378,6 +387,9 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		if (!area.Contains(x, z) || (!chain && !NearRoute(route, x, z, reach)))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
+			return;
+		if (picks != nullptr && p >= a.params.maxUnits &&
+		    std::find(picks->features.begin(), picks->features.end(), p) != picks->features.end())
 			return;
 		const float dx = me.x - x, dz = me.z - z;
 		const float d = (dx * dx + dz * dz) * weight;
@@ -414,6 +426,8 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT, wreck && sweep);
 		}
 	}
+	if (best.id != NO_UNIT && picks != nullptr && param >= a.params.maxUnits)
+		picks->features.push_back(param);
 	if (best.id != NO_UNIT)
 		InsertOnUnit(a, unit, kind, param, kind == CommandKind::Repair ? OwnKind::Repair : OwnKind::Reclaim, param);
 }

@@ -66,6 +66,7 @@ void OwnTurnColumns(State& s) {
 	s.units.Own(s.guardShield, NO_UNIT);
 	s.units.Own(s.given);
 	s.units.Own(s.stall);
+	s.units.Own(s.picks);
 	s.units.Own(s.walk);
 }
 
