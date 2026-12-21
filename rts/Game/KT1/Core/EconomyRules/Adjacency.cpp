@@ -92,6 +92,10 @@ bool Adjacency::Relevant(int def) const {
 	return def >= 0 && static_cast<size_t>(def) < defs.size() && defs[def].relevant;
 }
 
+bool Adjacency::Gives(int def) const {
+	return Relevant(def) && values[defs[def].code].has_value();
+}
+
 bool Adjacency::Place(UnitId unit, int def, int team, float x, float z, bool turned, Structure& out) {
 	if (!any || !Relevant(def)) return false;
 	const DefInput& in = defs[def].in;
@@ -119,7 +123,7 @@ Factors Adjacency::Bonus(const Structure& s, float gap) const {
 	for (const auto& [unit, n] : structures) {
 		if (unit == s.unit) continue;
 		const std::optional<Gives>& v = values[defs[n.def].code];
-		if (!v || n.team != s.team || !Touching(s, n, gap)) continue;
+		if (!v || !n.giving || n.team != s.team || !Touching(s, n, gap)) continue;
 		const auto add = Applicable(*v, mine, c);
 		e += add.energy;
 		m += add.mass;

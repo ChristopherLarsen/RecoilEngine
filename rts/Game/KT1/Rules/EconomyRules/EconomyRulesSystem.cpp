@@ -198,7 +198,7 @@ bool System::Load(Core::Registry::Reader& in, uint32_t version) {
 	if (m.upgrades) ResetUpgrades({});
 	if (m.cancels) ResetCancels({});
 	return in.Ok() && (!m.scouts || Access::Load(scouts, in)) && (!m.tech || Access::Load(tech, in))
-		&& (!m.adjacency || Access::Load(adjacency, in)) && (!m.reasons || Access::Load(reasons, in))
+		&& (!m.adjacency || Access::Load(adjacency, in, version)) && (!m.reasons || Access::Load(reasons, in))
 		&& (!m.upgrades || Access::Load(upgrades, in)) && (!m.cancels || Access::Load(cancels, in, version));
 }
 
@@ -257,6 +257,22 @@ void System::Add(int unit, int def, float gap) {
 
 void System::Remove(int unit, float gap) {
 	adjacency.Remove(unit, gap, [this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
+}
+
+// PARITY: a mass extractor or fabricator gives its bonus only while it is on (MassCollectionUnit and MassFabricationUnit
+// OnConsumptionInActive remove it). Here: while its upkeep is paid; a giver with no upkeep always gives. Before a settle.
+void System::RefreshGiving(float gap) {
+	if (!made.adjacency || !adjacency.Any()) return;
+	const SimContext context = Doors::Now();
+	changed.clear();
+	for (const auto& [unit, s] : adjacency.All()) {
+		if (!adjacency.Gives(s.def)) continue;
+		float energy = 0;
+		const bool on = !Economy::UpkeepEnergy(context, unit, energy) || Economy::UpkeepOn(context, unit);
+		if (on != s.giving) changed.emplace_back(unit, on);
+	}
+	for (const auto& [unit, on] : changed)
+		adjacency.SetGiving(unit, on, gap, [this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
 }
 
 bool System::Frozen(int unit) const {

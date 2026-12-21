@@ -232,3 +232,24 @@ KT1_CASE("ECOR-ADJ-WEAPON-ENERGY", "a power generator takes the original's share
 		}
 	}
 }
+
+KT1_CASE("ECOR-ADJ-GIVER-OFF", "a giver that is off gives nothing; on again, it gives; its neighbours are written each time") {
+	Adjacency a;
+	a.Reset(Defs());
+	Log log;
+	a.Add(10, PLANT, 0, 80, 80, 1, log.Set());
+	a.Add(11, STORE, 0, 96, 80, 1, log.Set());
+	a.Add(12, STORE, 0, 64, 80, 1, log.Set());
+	log.Take();
+	KT1_CHECK(a.Gives(STORE));
+	KT1_CHECK(!a.Gives(PLAIN));
+	KT1_CHECK(a.SetGiving(11, false, 1, log.Set()));
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "11 1 1 1", "12 1 1 1"}));
+	KT1_CHECK(!a.SetGiving(11, false, 1, log.Set()));    // no change: nothing written
+	KT1_CHECK(log.Take().empty());
+	a.Add(13, PLANT, 0, 112, 80, 1, log.Set());          // a new neighbour of the one that is off gets nothing from it
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "11 1 1 1", "12 1 1 1", "13 1 1 1"}));
+	KT1_CHECK(a.SetGiving(11, true, 1, log.Set()));
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.25 1 1", "11 1 1 1", "12 1 1 1", "13 1.125 1 1"}));
+	KT1_CHECK(!a.SetGiving(99, false, 1, log.Set()));    // not placed
+}

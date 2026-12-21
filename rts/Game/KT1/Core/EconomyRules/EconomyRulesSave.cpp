@@ -80,14 +80,15 @@ bool SaveAccess::Load(Tech::Tech& s, Reader& r) {
 
 void SaveAccess::Save(const Adjacency::Adjacency& s, Writer& w) {
 	PutMap(w, s.structures, [&w](const Adjacency::Structure& x) {
-		w.I32(x.def); w.I32(x.team); w.F32(x.x); w.F32(x.z); w.F32(x.hx); w.F32(x.hz);
+		w.I32(x.def); w.I32(x.team); w.F32(x.x); w.F32(x.z); w.F32(x.hx); w.F32(x.hz); w.Bool(x.giving);
 	});
 }
 
-bool SaveAccess::Load(Adjacency::Adjacency& s, Reader& r) {
+bool SaveAccess::Load(Adjacency::Adjacency& s, Reader& r, uint32_t version) {
 	return GetMap(r, s.structures, [&](UnitId unit, Adjacency::Structure& x) {
 		x.unit = unit;
 		x.def = r.I32(); x.team = r.I32(); x.x = r.F32(); x.z = r.F32(); x.hx = r.F32(); x.hz = r.F32();
+		x.giving = version < 3 || r.Bool();   // version 3: whether it gives
 		return s.any && s.Relevant(x.def);   // only such a def is placed
 	});
 }

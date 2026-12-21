@@ -148,6 +148,7 @@ public:
 	// adjacency: a structure finished, or one gone; the factors are the economy's
 	void Add(int unit, int def, float gap);
 	void Remove(int unit, float gap);
+	void RefreshGiving(float gap);   // before each settle: a giver gives while it is on (its upkeep paid)
 
 	bool Frozen(int unit) const;                          // GG.Tech.Frozen
 
@@ -174,6 +175,7 @@ private:
 	void Factors(int unit, const CR::Adjacency::Factors& f);
 
 	Made made;
+	std::vector<std::pair<int, bool>> changed;   // RefreshGiving's scratch: not saved
 };
 
 // what each unit def says, as the gadgets read it at load (EconomyRulesDefs.cpp)

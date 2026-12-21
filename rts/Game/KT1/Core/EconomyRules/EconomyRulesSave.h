@@ -24,7 +24,7 @@
 
 namespace KT1::Core::EconomyRules {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what EconomyRulesSave or the rule's System writes changes
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what EconomyRulesSave or the rule's System writes changes
 
 struct SaveAccess {
 	// on a false Load the part is not to be used
@@ -35,7 +35,7 @@ struct SaveAccess {
 	static void Save(const Tech::Tech& s, Registry::Writer& out);
 	static bool Load(Tech::Tech& s, Registry::Reader& in);
 	static void Save(const Adjacency::Adjacency& s, Registry::Writer& out);
-	static bool Load(Adjacency::Adjacency& s, Registry::Reader& in);
+	static bool Load(Adjacency::Adjacency& s, Registry::Reader& in, uint32_t version = SAVE_VERSION);
 	static void Save(const Reasons::Reasons& s, Registry::Writer& out);
 	static bool Load(Reasons::Reasons& s, Registry::Reader& in);
 	static void Save(const Upgrade::Upgrades& s, Registry::Writer& out);
