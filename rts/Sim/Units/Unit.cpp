@@ -2872,6 +2872,11 @@ bool CUnit::DetachUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (DetachUnitCore(unit)) {
+		// owner 2026-12-19: never leave a released ground unit hanging in the air (Attachment.h FallsOnRelease)
+		if (KT1::Core::Carry::FallsOnRelease(unit->unitDef->canfly, unit->pos.y - CGround::GetHeightReal(unit->pos.x, unit->pos.z))) {
+			unit->Drop(unit->pos + UpVector * unit->height, frontdir, this);
+			return true;
+		}
 		unit->Block();
 
 		// erase command queue unless it's a wait command
