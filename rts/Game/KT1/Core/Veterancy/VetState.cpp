@@ -172,6 +172,17 @@ void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t att
 	(void)attacker;
 }
 
+void ForgetTaken(VetState& s, int32_t u, DenseIndex::Slot slot) {       // the damage on record on this unit
+	for (const VetShare& sh : s.dealt[slot]) {
+		const DenseIndex::Slot as = SlotOf(s, sh.attacker);
+		if (as == DenseIndex::NONE) continue;
+		std::vector<int32_t>& h = s.victims[as];
+		h.erase(std::remove(h.begin(), h.end(), u), h.end());
+	}
+	s.dealt[slot].clear();
+	s.dealtSum[slot] = 0;
+}
+
 void ForgetShares(VetState& s, int32_t u, DenseIndex::Slot slot) {
 	for (int32_t v : s.victims[slot]) {                                // its share stays in the sum
 		const DenseIndex::Slot vs = SlotOf(s, v);
@@ -179,15 +190,8 @@ void ForgetShares(VetState& s, int32_t u, DenseIndex::Slot slot) {
 		std::vector<VetShare>& d = s.dealt[vs];
 		d.erase(std::remove_if(d.begin(), d.end(), [u](const VetShare& x) { return x.attacker == u; }), d.end());
 	}
-	for (const VetShare& sh : s.dealt[slot]) {
-		const DenseIndex::Slot as = SlotOf(s, sh.attacker);
-		if (as == DenseIndex::NONE) continue;
-		std::vector<int32_t>& h = s.victims[as];
-		h.erase(std::remove(h.begin(), h.end(), u), h.end());
-	}
 	s.victims[slot].clear();
-	s.dealt[slot].clear();
-	s.dealtSum[slot] = 0;
+	ForgetTaken(s, u, slot);
 }
 
 } // namespace
@@ -374,7 +378,7 @@ void VetNoteLethal(VetState& s, int32_t t, int32_t step, VetWorld& world) {
 
 void CreditCargo(VetState& s, const VetContext& cx, int32_t t, int32_t team, int32_t attacker, int32_t attackerTeam, int32_t step,
 	VetWorld& world) {
-	if (!(attacker != NONE && attacker != t && attackerTeam != NONE) || world.Allied(team, attackerTeam)) return;
+	(void)attackerTeam;                                                    // DS-000180: whoever killed it, its recorded damagers are paid
 	std::vector<float> shares;
 	LiveCargo(s, cx, t, step, shares, world);
 	for (float m : shares) Pay(s, cx, t, team, attacker, m, world);
@@ -382,6 +386,7 @@ void CreditCargo(VetState& s, const VetContext& cx, int32_t t, int32_t team, int
 
 void PayKill(VetState& s, const VetContext& cx, int32_t victim, int32_t team, int32_t attacker, float mass, VetWorld& world) {
 	Pay(s, cx, victim, team, attacker, mass, world);
+	if (const DenseIndex::Slot slot = SlotOf(s, victim); slot != DenseIndex::NONE) ForgetTaken(s, victim, slot);   // DS-000180: settled; its crash pays nobody again
 }
 
 void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int32_t step, VetWorld& world) {
@@ -402,7 +407,7 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 				for (float m : s.cargoDue[us2]) due.push_back(m);                                   // R4 nesting
 		}
 	}
-	if (enemyKill) {
+	if (!e.removed) {                                                      // DS-000180: any death, not only an enemy's kill (parity: Unit.OnKilled)
 		const DenseIndex::Slot slot = SlotOf(s, u);
 		const VetDef* def = cx.defs.Unit(e.unitDef);
 		float mass = (slot != DenseIndex::NONE && s.cost[slot] >= 0) ? s.cost[slot] : (def != nullptr ? def->mass : 0.0f) + world.AddedMass(u);   // PARITY: port 10-093

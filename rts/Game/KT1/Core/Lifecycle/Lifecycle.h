@@ -32,6 +32,13 @@ inline Unit* DetachFailedJob(Unit*& current, Credit credit) {
 	return failed ? job : nullptr;
 }
 
+// DS-000180: the engine's "reclaimed" (no wreck, no death sequence) also covers real deaths: spent health, a
+// self-destruct before completion, and a weapon that leaves no wreck. `cause` is the engine's weaponDefID (above 0 a
+// weapon); the two causes are its own (negative) codes.
+inline bool RemovedNotKilled(bool reclaimed, int cause, int spentHealth, int selfDestruct) {
+	return reclaimed && cause <= 0 && cause != spentHealth && cause != selfDestruct;
+}
+
 // a unit code is of a family when it is the family or continues it with '-' (T1-PD-X is of T1-PD)
 inline bool OfFamily(const std::string& code, const std::vector<std::string>& families) {
 	for (const std::string& f : families) {

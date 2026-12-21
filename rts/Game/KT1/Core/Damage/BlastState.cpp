@@ -118,12 +118,12 @@ void Blast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_
 
 void Credit(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, int32_t attacker, int32_t attackerTeam,
 	int32_t step, BlastWorld& world) {
-	if (!(attacker != NONE && attacker != u && attackerTeam != NONE) || world.Allied(team, attackerTeam)) return;
+	const bool enemy = attacker != NONE && attacker != u && attackerTeam != NONE && !world.Allied(team, attackerTeam);
 	const DenseIndex::Slot slot = Enter(s, u);
-	if (slot != DenseIndex::NONE) s.crashKill[slot] = {true, attacker, attackerTeam, step};
+	if (enemy && slot != DenseIndex::NONE) s.crashKill[slot] = {true, attacker, attackerTeam, step};
 	const BlastDef* d = cx.blasts.Unit(def);
 	const float mass = d != nullptr ? d->mass : 0.0f;
-	if (mass > 0) world.CreditKill(u, team, attacker, mass);
+	if (mass > 0) world.CreditKill(u, team, enemy ? attacker : NONE, mass);   // DS-000180: any killer; its recorded damagers are paid
 }
 
 void Contact(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], int32_t step,

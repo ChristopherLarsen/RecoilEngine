@@ -8,6 +8,7 @@
 
 #include "Game/GameHelper.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
@@ -116,7 +117,7 @@ std::vector<int> EngineWorld::UnitsIn(float x, float z, float radius, int team) 
 	quadField.GetUnitsExactMid(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	std::vector<int> out;
 	for (const CUnit* u : *q.units) {
-		if (team != CA::NONE && u->team != team) continue;
+		if ((team != CA::NONE && u->team != team) || Fakes::Is(u)) continue;   // DS-000182: as the Lua's filtered unit lists
 		if (u->midPos.SqDistance2D(float3{x, 0.0f, z}) <= r2) out.push_back(u->id);
 	}
 	return out;

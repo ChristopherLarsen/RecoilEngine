@@ -10,6 +10,7 @@
 #include "OrderRulesAdapter.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
@@ -89,7 +90,7 @@ bool Held(const CUnit& transport, float x, float z, float query) {
 	quadField.GetUnitsExactMid(found, float3(x - query, 0, z - query), float3(x + query, 0, z + query));
 	const float3 spot(x, 0, z);
 	for (const CUnit* u : *found.units) {
-		if (u == &transport || u->GetTransporter() != nullptr || u->isDead || u->IsInAir() || u->IsFalling()) continue;
+		if (u == &transport || u->GetTransporter() != nullptr || u->isDead || u->IsInAir() || u->IsFalling() || Fakes::Is(u)) continue;   // DS-000182
 		if (u->midPos.SqDistance2D(spot) > query * query) continue;
 		if (Rows::HoldsSpot(u->pos.x, u->pos.z, u->radius, x, z, cargoRadius)) return true;
 	}

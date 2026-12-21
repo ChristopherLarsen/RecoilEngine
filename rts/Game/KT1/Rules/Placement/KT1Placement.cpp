@@ -54,6 +54,7 @@
 #include "Game/KT1/Core/Placement/PlacementSave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -94,14 +95,14 @@ std::string Param(const UnitDef& ud, const char* key) {
 	return it == ud.customParams.end() ? std::string() : it->second;
 }
 
-// Spring.GetUnitsInRectangle(r - margin, r + margin), synced full read
+// Spring.GetUnitsInRectangle(r - margin, r + margin), synced full read, without intel's fake contacts (DS-000182)
 std::vector<CUnit*> UnitsNear(const P::Rect& r) {
 	const float x1 = r.x1 - MARGIN, z1 = r.z1 - MARGIN, x2 = r.x2 + MARGIN, z2 = r.z2 + MARGIN;
 	QuadFieldQuery q;
 	quadField.GetUnitsExact(q, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
 	std::vector<CUnit*> out;
 	for (CUnit* u : *q.units) {
-		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2) continue;
+		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2 || Fakes::Is(u)) continue;
 		out.push_back(u);
 	}
 	return out;
@@ -263,6 +264,7 @@ void PlacementRule::ReadDefs() {
 		f.needsPoint = Param(*ud, "eco_needs_point") == "1";
 		f.needsHydrocarbon = Param(*ud, "eco_needs_hydrocarbon") == "1";
 		f.fine = Param(*ud, "supcom_footprint_squares") == "1";
+		f.fake = Fakes::IsDef(ud);
 		f.mobileBuild = Param(*ud, "need_mobile_build") == "1";
 		if (float sx = 0, sz = 0; ParseFloat(Param(*ud, "skirt_x"), sx) && ParseFloat(Param(*ud, "skirt_z"), sz)) { f.skirtX = sx; f.skirtZ = sz; }
 		DefRow& d = defs[id];

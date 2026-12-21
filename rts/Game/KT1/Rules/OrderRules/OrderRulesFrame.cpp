@@ -16,6 +16,7 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/DefFacts.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SyncState.h"
@@ -115,7 +116,7 @@ void SetDownShort(Table& table, const SimContext& c, int cargo, int transport) {
 		QuadFieldQuery nearUnits;
 		quadField.GetUnitsExact(nearUnits, pos, u->radius, false);
 		for (const CUnit* other : *nearUnits.units) {
-			if (other == u || other == carrier || other->isDead || other->GetTransporter()) continue;
+			if (other == u || other == carrier || other->isDead || other->GetTransporter() || Fakes::Is(other)) continue;   // DS-000182
 			if (!other->IsInAir() || other->IsFalling()) return false;
 		}
 		return true;

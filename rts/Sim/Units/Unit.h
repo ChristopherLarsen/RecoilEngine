@@ -514,6 +514,8 @@ public:
 	bool activated = false;
 	// prevent damage from hitting an already dead unit (causing multi wreck etc)
 	bool isDead = false;
+	// KT1 hook: DS-000180, set at its death: taken away (reclaimed, upgraded, cancelled), not killed
+	bool removedNotKilled = false;
 
 	bool armoredState = false;
 

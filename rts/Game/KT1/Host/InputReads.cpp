@@ -137,6 +137,7 @@ static std::vector<int> Around(lua_State* L, float x, float z, float radius, boo
 	std::vector<int> out;
 	for (const auto* unit: *query.units) {
 		if ((enemies && unit->allyteam == ally) || !LuaUtils::IsUnitVisible(L, unit)) continue;
+		if (HudUnits::KnownFake(unit->id)) continue;   // DS-000182: own fakes are never picked; an enemy's stays a contact
 		const float3 at = unit->midPos + unit->GetLuaErrorVector(ally, full);
 		if (at.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius) out.push_back(unit->id);
 	}

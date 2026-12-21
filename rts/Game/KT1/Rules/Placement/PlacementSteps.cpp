@@ -15,6 +15,7 @@
 
 #include "Game/GameHelper.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
@@ -204,7 +205,7 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 	quadField.GetUnitsExact(query, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
 	for (const CUnit* u : *query.units) {
 		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2) continue;   // Spring.GetUnitsInRectangle
-		if (u->isDead || StructureOnSite(*u)) continue;
+		if (u->isDead || Fakes::Is(u) || StructureOnSite(*u)) continue;   // DS-000182: a fake is not in the way
 		P::SiteUnit r = Record(*u);
 		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
 		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
