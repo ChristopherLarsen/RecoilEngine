@@ -56,6 +56,7 @@ public:
 	bool IsInBuildRange(const float3& pos, const float radius) const;
 	float GetBuildRange(const float targetRadius) const;
 	bool HasCurrentBuild() const;
+	bool KT1RunsWhilePaused(const Command& c) const;   // KT1 hook: DS-000202
 	bool GetCurrentBuildCommandTag(unsigned int& commandTag) const;
 
 public:
@@ -102,6 +103,8 @@ private:
 	bool MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed = false);
 	bool MoveInBuildRange(const float3& pos, float radius, const bool checkMoveTypeForFailed = false);
 	bool KT1StandWalk(float objRadius);
+	bool KT1WorkOrder(const Command& c, bool& outOfRange) const;
+	bool KT1PausedUpdate();   // KT1 hook: DS-000202
 
 	bool IsBuildPosBlocked(const BuildInfo& bi, const CUnit** nanoFrame) const;
 	bool IsBuildPosBlocked(const BuildInfo& bi) const {
@@ -155,6 +158,7 @@ private:
 	int kt1StandState = 0;
 	int kt1StandFrame = 0;
 	int kt1StandTries = 0;
+	bool kt1PauseLifted = false;   // DS-000202: this update runs the order behind the pause
 
 	bool range3D;
 };

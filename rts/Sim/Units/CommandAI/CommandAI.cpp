@@ -1083,10 +1083,11 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 
 	// flush the queue for immediate commands
 	// NOTE: CMD_STOP can be a queued order (!)
+	bool kt1KeepWait = false;
 	if (!(c.GetOpts() & SHIFT_KEY)) {
 		// KT1 10-057: only an accepted replacement should break a builder's
 		// current work. Rejected placements, state changes and tail edits keep it.
-		const bool kt1KeepWait = KT1::Core::Orders::KeepsPauseOnFlush(dynamic_cast<CBuilderCAI*>(this) != nullptr,
+		kt1KeepWait = KT1::Core::Orders::KeepsPauseOnFlush(dynamic_cast<CBuilderCAI*>(this) != nullptr,
 			!commandQue.empty() && commandQue.front().GetID() == CMD_WAIT, c.GetID(), CMD_WAIT, CMD_STOP);   // DS-000086
 		if (auto* builder = dynamic_cast<CBuilderCAI*>(this))
 			builder->InterruptWork();
@@ -1151,7 +1152,8 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	if (c.GetID() == KT1::Core::Abilities::TELEPORT_ORDER)
 		KT1::Core::Abilities::PriceQueuedTeleport(commandQue.back(), commandQue.begin(), commandQue.end() - 1, CMD_MOVE);
 
-	if (commandQue.size() == 1 && !owner->beingBuilt && !owner->IsStunned()) {
+	// DS-000202: behind a kept pause the new order starts its movement at once
+	if (commandQue.size() == (kt1KeepWait ? 2u : 1u) && !owner->beingBuilt && !owner->IsStunned()) {
 		SlowUpdate();
 	}
 }
@@ -1185,8 +1187,11 @@ void CCommandAI::GiveWaitCommand(const Command& c)
 		inCommand = CMD_STOP;
 		targetDied = false;
 
+		// KT1 hook: DS-000202 a builder's pause holds its work, not its movement
+		const auto* builder = dynamic_cast<const CBuilderCAI*>(this);
+		const bool goesOn = builder != nullptr && c.GetNumParams() == 0 && builder->KT1RunsWhilePaused(commandQue.front());
 		commandQue.push_front(c);
-		StopMove(); // see the wait at the head, so the old route cannot coast through it
+		if (!goesOn) StopMove(); // see the wait at the head, so the old route cannot coast through it
 		return;
 	}
 
@@ -1297,7 +1302,11 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		ClearTargetLock(cmd);
 	}
 
-	const bool waitNow = queue == &commandQue && insertIt == queue->begin() && newCmd.GetID() == CMD_WAIT;
+	bool waitNow = queue == &commandQue && insertIt == queue->begin() && newCmd.GetID() == CMD_WAIT;
+	if (waitNow && !queue->empty() && newCmd.GetNumParams() == 0) {   // KT1 hook: DS-000202 a builder's pause keeps its movement
+		const auto* builder = dynamic_cast<const CBuilderCAI*>(this);
+		if (builder != nullptr && builder->KT1RunsWhilePaused(queue->front())) waitNow = false;
+	}
 	KT1::Core::Abilities::PriceQueuedTeleport(newCmd, queue->begin(), insertIt, CMD_MOVE);
 	queue->insert(insertIt, newCmd);
 	if (waitNow) StopMove(); // 11-073: a wait inserted ahead of a move also parks the navigator
@@ -1339,6 +1348,10 @@ void CCommandAI::ExecuteRemove(const Command& c)
 		const auto selectedOrOwned = [&](const Command& order) {
 			return selected(order) || std::find(ownedTags.begin(), ownedTags.end(), order.GetTag()) != ownedTags.end();
 		};
+		// DS-000202: a paused builder moves for the order behind its pause; removing that order ends the movement
+		const bool pausedMove = commandQue.size() > 1 && commandQue.front().GetID() == CMD_WAIT && commandQue.front().GetNumParams() == 0
+			&& selectedOrOwned(commandQue[1]) && dynamic_cast<CBuilderCAI*>(this) != nullptr;
+		if (pausedMove) StopMove();
 		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selectedOrOwned, [this](const Command& order) {
 			if (order.GetID() == CMD_WAIT) waitCommandsAI.RemoveWaitCommand(owner, order);
 		});

@@ -570,3 +570,17 @@ KT1_CASE("ORD-PAUSE-KEEP", "DS-000086: a non-Shift order on a paused mobile buil
 	KT1_CHECK(!KeepsPauseOnFlush(false, true, BUILD, WAIT, STOP));   // not a mobile builder
 	KT1_CHECK(!KeepsPauseOnFlush(true, true, WAIT, WAIT, STOP) && !KeepsPauseOnFlush(true, true, STOP, WAIT, STOP));
 }
+
+KT1_CASE("ORD-DS202-PAUSE-MOVES", "DS-000202: a paused builder moves and walks to its job, and holds the work itself") {
+	using KT1::Core::Orders::RunsWhilePaused;
+	KT1_CHECK(RunsWhilePaused(true, false, false));    // a move, patrol or attack
+	KT1_CHECK(RunsWhilePaused(false, true, true));     // walking to a job
+	KT1_CHECK(!RunsWhilePaused(false, true, false));   // at the job: no work
+	KT1_CHECK(!RunsWhilePaused(false, false, false));  // any other order waits
+}
+
+KT1_CASE("ORD-DS202-PAUSED-PATROL", "DS-000202: a paused patrolling builder gets no repair or reclaim job from the turn") {
+	auto s = NewState();
+	KT1_CHECK(VisitUnit(*s, FAST, 100, U(1, {E(K::Patrol, 5)}, true)).patrolCheck);
+	KT1_CHECK(!VisitUnit(*s, FAST, 100, U(2, {E(K::Wait, 4), E(K::Patrol, 5)}, true)).patrolCheck);
+}

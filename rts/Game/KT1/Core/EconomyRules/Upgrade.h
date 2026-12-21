@@ -214,6 +214,14 @@ inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpe
 	}
 }
 
+// DS-000199 (PARITY:faf-re CUnitUpgradeTask, CBuildTaskHelper): the pause is the structure's alone. Its own rate stops and its
+// assistants build on at theirs. An upgrade paused before any progress has no product to assist yet. False: nothing works.
+inline bool PausedShare(bool paused, float progress, float others, float& own) {
+	if (!paused) return true;
+	own = 0;
+	return progress > 0 && others > 0;
+}
+
 struct Cost {
 	uint32_t serial = 0;
 	int team = NONE;

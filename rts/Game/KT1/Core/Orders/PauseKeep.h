@@ -11,6 +11,12 @@ inline bool KeepsPauseOnFlush(bool mobileBuilder, bool frontWait, int cmd, int w
 	return mobileBuilder && frontWait && cmd != waitCmd && cmd != stopCmd;
 }
 
+// DS-000202 (PARITY:faf-re CUnitMobileBuildTask, CUnitRepairTask, CUnitReclaimTask): only work reads the pause flag. A movement
+// order goes on, and a builder walks to its job and waits there in build range without working.
+inline bool RunsWhilePaused(bool movement, bool work, bool outOfRange) {
+	return movement || (work && outOfRange);
+}
+
 } // namespace KT1::Core::Orders
 
 #endif

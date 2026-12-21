@@ -3,6 +3,7 @@
 #include <cassert>
 
 #include "BuilderCAI.h"
+#include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000202 what a pause lets go on
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Input/Cursor.h"    // KT1 hook: right-click capture (DS-000109)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
@@ -96,6 +97,7 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(kt1StandState),
 	CR_MEMBER(kt1StandFrame),
 	CR_MEMBER(kt1StandTries),
+	CR_IGNORED(kt1PauseLifted),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -580,6 +582,113 @@ void CBuilderCAI::GiveCommandReal(const Command& c, bool fromSynced)
 }
 
 
+// a work order (build, repair, capture, guard, restore, reclaim, resurrect), and whether its target or site is out of
+// build range. Pure IsInBuildRange only: MoveInBuildRange would set a goal
+bool CBuilderCAI::KT1WorkOrder(const Command& c, bool& outOfRange) const
+{
+	const CWorldObject* target = nullptr;
+	float3 targetPos;
+	float targetRadius = 0.0f;
+	bool havePos = false;
+	bool work = false;
+	const int cmd = c.GetID();
+
+	if (cmd < 0) {
+		work = true;
+
+		BuildInfo bi;
+		if (bi.Parse(c) && bi.def != nullptr) {
+			if (!SupComBuildSnap::Fine(bi.def)) {
+				bi.pos.x = math::floor(c.GetParam(0) / SQUARE_SIZE) * SQUARE_SIZE;
+				bi.pos.z = math::floor(c.GetParam(2) / SQUARE_SIZE) * SQUARE_SIZE;
+			}
+
+			float radius = bi.def->buildeeBuildRadius;
+			if (radius < 0.f) {
+				auto* model = bi.def->LoadModel();
+				radius = std::max(0.f, model->radius);
+			}
+
+			targetPos = CGameHelper::Pos2BuildPos(bi, true);
+			targetRadius = KT1SiteRadius(*owner, *bi.def, bi.buildFacing, targetPos, range3D, radius);
+			havePos = true;
+		}
+	} else if (cmd == CMD_REPAIR || cmd == CMD_CAPTURE || cmd == CMD_GUARD) {
+		work = true;
+
+		if (c.GetNumParams() == 1 || c.GetNumParams() == 5 || cmd == CMD_GUARD)
+			target = unitHandler.GetUnit(c.GetParam(0));
+		else if (c.GetNumParams() == 4) {
+			// area repair/capture: the area centre and radius stand in for a target
+			targetPos = c.GetPos(0);
+			targetRadius = c.GetParam(3);
+			havePos = true;
+		}
+	} else if (cmd == CMD_RESTORE) {
+		if (c.GetNumParams() >= 4) {
+			work = true;
+			targetPos = float3(c.GetParam(0), CGround::GetHeightReal(c.GetParam(0), c.GetParam(2)), c.GetParam(2));
+			targetRadius = std::min(c.GetParam(3), 200.0f) * 0.7f;
+			havePos = true;
+		}
+	} else if (cmd == CMD_RECLAIM || cmd == CMD_RESURRECT) {
+		work = true;
+
+		if (c.GetNumParams() == 4) {
+			// area reclaim/resurrect: the area centre and radius stand in for a target
+			targetPos = c.GetPos(0);
+			targetRadius = c.GetParam(3);
+			havePos = true;
+		} else if (c.GetNumParams() == 1 || c.GetNumParams() == 5) {
+			const int signedId = static_cast<int>(c.GetParam(0));
+
+			if (signedId >= 0) {
+				const unsigned int uid = static_cast<unsigned int>(signedId);
+
+				if (uid >= unitHandler.MaxUnits())
+					target = featureHandler.GetFeature(uid - unitHandler.MaxUnits());
+				else
+					target = unitHandler.GetUnit(uid);
+			}
+		}
+	}
+
+	outOfRange = work && ((target != nullptr && !IsInBuildRange(target)) || (havePos && !IsInBuildRange(targetPos, targetRadius)));
+	return work;
+}
+
+// DS-000202 (PARITY:faf-re Unit::SetPaused): pause holds a builder's work, not its movement
+bool CBuilderCAI::KT1RunsWhilePaused(const Command& c) const
+{
+	bool outOfRange = false;
+	const bool work = KT1WorkOrder(c, outOfRange);
+	switch (c.GetID()) {
+		case CMD_MOVE: case CMD_PATROL: case CMD_FIGHT: case CMD_ATTACK: case CMD_LOAD_ONTO:
+		case CMD_GUARD:   // the follow half only, see SlowUpdate
+			return KT1::Core::Orders::RunsWhilePaused(true, false, false);
+		default:
+			return KT1::Core::Orders::RunsWhilePaused(false, work, outOfRange);
+	}
+}
+
+// The pause is a plain CMD_WAIT at the queue front. Every reader of the pause finds it there; only this update runs the
+// order behind it, as far as that order moves the unit.
+bool CBuilderCAI::KT1PausedUpdate()
+{
+	if (kt1PauseLifted || commandQue.size() < 2 || commandQue.front().GetID() != CMD_WAIT || commandQue.front().GetNumParams() != 0)
+		return false;
+
+	const Command wait = commandQue.front();
+	commandQue.pop_front();
+	kt1PauseLifted = true;
+	SlowUpdate();
+	kt1PauseLifted = false;
+	if (commandQue.empty() || commandQue.front().GetID() != CMD_WAIT)
+		commandQue.push_front(wait);
+	return true;
+}
+
+
 void CBuilderCAI::SlowUpdate()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -592,11 +701,15 @@ void CBuilderCAI::SlowUpdate()
 		return;
 
 	if (commandQue.empty()) {
-		CMobileCAI::SlowUpdate();
+		if (!kt1PauseLifted)
+			CMobileCAI::SlowUpdate();
 		return;
 	}
 
 	if (owner->beingBuilt || owner->IsStunned())
+		return;
+
+	if (KT1PausedUpdate())   // KT1 hook: DS-000202
 		return;
 
 	Command& c = commandQue.front();
@@ -622,76 +735,12 @@ void CBuilderCAI::SlowUpdate()
 			return;
 		}
 
-		const CWorldObject* target = nullptr;
-		float3 targetPos;
-		float targetRadius = 0.0f;
-		bool havePos = false;
-		bool work = false;
+		bool outOfRange = false;
 
-		if (cmd < 0) {
-			work = true;
-
-			BuildInfo bi;
-			if (bi.Parse(c) && bi.def != nullptr) {
-				if (!SupComBuildSnap::Fine(bi.def)) {
-					bi.pos.x = math::floor(c.GetParam(0) / SQUARE_SIZE) * SQUARE_SIZE;
-					bi.pos.z = math::floor(c.GetParam(2) / SQUARE_SIZE) * SQUARE_SIZE;
-				}
-
-				float radius = bi.def->buildeeBuildRadius;
-				if (radius < 0.f) {
-					auto* model = bi.def->LoadModel();
-					radius = std::max(0.f, model->radius);
-				}
-
-				targetPos = CGameHelper::Pos2BuildPos(bi, true);
-				targetRadius = KT1SiteRadius(*owner, *bi.def, bi.buildFacing, targetPos, range3D, radius);
-				havePos = true;
-			}
-		} else if (cmd == CMD_REPAIR || cmd == CMD_CAPTURE || cmd == CMD_GUARD) {
-			work = true;
-
-			if (c.GetNumParams() == 1 || c.GetNumParams() == 5 || cmd == CMD_GUARD)
-				target = unitHandler.GetUnit(c.GetParam(0));
-			else if (c.GetNumParams() == 4) {
-				// area repair/capture: the area centre and radius stand in for a target
-				targetPos = c.GetPos(0);
-				targetRadius = c.GetParam(3);
-				havePos = true;
-			}
-		} else if (cmd == CMD_RESTORE) {
-			if (c.GetNumParams() >= 4) {
-				work = true;
-				targetPos = float3(c.GetParam(0), CGround::GetHeightReal(c.GetParam(0), c.GetParam(2)), c.GetParam(2));
-				targetRadius = std::min(c.GetParam(3), 200.0f) * 0.7f;
-				havePos = true;
-			}
-		} else if (cmd == CMD_RECLAIM || cmd == CMD_RESURRECT) {
-			work = true;
-
-			if (c.GetNumParams() == 4) {
-				// area reclaim/resurrect: the area centre and radius stand in for a target
-				targetPos = c.GetPos(0);
-				targetRadius = c.GetParam(3);
-				havePos = true;
-			} else if (c.GetNumParams() == 1 || c.GetNumParams() == 5) {
-				const int signedId = static_cast<int>(c.GetParam(0));
-
-				if (signedId >= 0) {
-					const unsigned int uid = static_cast<unsigned int>(signedId);
-
-					if (uid >= unitHandler.MaxUnits())
-						target = featureHandler.GetFeature(uid - unitHandler.MaxUnits());
-					else
-						target = unitHandler.GetUnit(uid);
-				}
-			}
-		}
-
-		if (work) {
+		if (KT1WorkOrder(c, outOfRange)) {
 			abortedMove = false;
 
-			if ((target != nullptr && !IsInBuildRange(target)) || (havePos && !IsInBuildRange(targetPos, targetRadius))) {
+			if (outOfRange) {
 				StopMoveAndFinishCommand();
 				return;
 			}
@@ -701,6 +750,23 @@ void CBuilderCAI::SlowUpdate()
 	if (OutOfImmobileRange(c)) {
 		FinishCommand();
 		return;
+	}
+
+	// KT1 hook: DS-000202, a paused builder walks but does not work
+	if (kt1PauseLifted) {
+		if (!KT1RunsWhilePaused(c))
+			return;
+		if (c.GetID() == CMD_GUARD) {
+			const CUnit* guardee = unitHandler.GetUnit(c.GetParam(0));
+			if (guardee == nullptr || guardee == owner || UpdateTargetLostTimer(guardee->id) == 0
+			    || KT1::Core::Orders::GuardEndsAboard(guardee->GetTransporter() != nullptr, guardee->beingBuilt)) {
+				StopMoveAndFinishCommand();
+				return;
+			}
+			if (owner->unitDef->canGuard)
+				MoveInBuildRange(guardee);
+			return;
+		}
 	}
 
 	switch (c.GetID()) {
@@ -1596,7 +1662,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	const bool kt1Patrol = KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue);
 
 	// Priority 1: Repair
-	if (!kt1Patrol && !reclaimEnemyOnlyMode && (ownerDef->canRepair || ownerDef->canAssist) && FindRepairTargetAndRepair(curPosOnLine, searchRadius, c.GetOpts(), true, resurrectMode)){
+	if (!kt1Patrol && !kt1PauseLifted && !reclaimEnemyOnlyMode && (ownerDef->canRepair || ownerDef->canAssist) && FindRepairTargetAndRepair(curPosOnLine, searchRadius, c.GetOpts(), true, resurrectMode)){
 		tempOrder = true;
 		inCommand = CMD_STOP;
 
@@ -1609,7 +1675,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	}
 
 	// Priority 2: Resurrect (optional)
-	if (!kt1Patrol && !reclaimEnemyOnlyMode && resurrectMode && ownerDef->canResurrect && FindResurrectableFeatureAndResurrect(curPosOnLine, searchRadius, c.GetOpts(), false)) {
+	if (!kt1Patrol && !kt1PauseLifted && !reclaimEnemyOnlyMode && resurrectMode && ownerDef->canResurrect && FindResurrectableFeatureAndResurrect(curPosOnLine, searchRadius, c.GetOpts(), false)) {
 		tempOrder = true;
 		inCommand = CMD_STOP;
 
@@ -1622,7 +1688,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	}
 
 	// Priority 3: Reclaim / reclaim non resurrectable (optional) / reclaim enemy units (optional)
-	if (!kt1Patrol && ownerDef->canReclaim && FindReclaimTargetAndReclaim(curPosOnLine, searchRadius, c.GetOpts(), recopt)) {
+	if (!kt1Patrol && !kt1PauseLifted && ownerDef->canReclaim && FindReclaimTargetAndReclaim(curPosOnLine, searchRadius, c.GetOpts(), recopt)) {
 		tempOrder = true;
 		inCommand = CMD_STOP;
 
