@@ -71,6 +71,14 @@ bool State::React(int32_t unit, bool switchedOn, int32_t step, int32_t reactStep
 	return true;
 }
 
+bool State::Recharge(int32_t unit, bool built, bool on, int32_t step, int32_t reactSteps, ReactSwitch which) {
+	if (built) return React(unit, on, step, reactSteps, which);
+	const int32_t u = unit | static_cast<int32_t>(which);
+	reactOff.erase(u);
+	reactUntil.erase(u);
+	return false;
+}
+
 void State::UnitGiven(int32_t u) {
 	fresh.insert(u);
 	for (auto& [a, army] : armies) {

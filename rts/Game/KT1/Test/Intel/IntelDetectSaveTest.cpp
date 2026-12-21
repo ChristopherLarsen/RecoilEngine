@@ -33,6 +33,9 @@ namespace {
 		s.recs.assign(UNITS, UnitRec{});
 		s.recs[7] = UnitRec{true, 1, true, false};
 		s.recs[42] = UnitRec{true, 0, false, true};
+	s.defs[4].reactSteps = 150;
+	s.recs[42].stealth = {1, 400};
+	s.recs[43].stealth.prevOn = 0;   // differs from a new record by its wait alone
 		Army& a0 = s.armies[0];
 		a0.group = {0, 2};
 		a0.st.assign(UNITS, St{});
@@ -85,6 +88,8 @@ KT1_CASE("INTDET-SAVE", "save, load into a fresh state: the same bytes and the s
 	KT1_CHECK(loaded.defs[4].jam && loaded.defs[4].canMove && !loaded.defs[4].floater && loaded.defs[4].hover && loaded.defs[4].layered && loaded.defs[4].radarStealth && !loaded.defs[2].radarStealth && !loaded.defs[2].hover);
 	KT1_CHECK(loaded.recs[42].fake && loaded.recs[42].seen);
 	KT1_CHECK_EQ(loaded.recs[42].ally, 0);
+	KT1_CHECK_EQ(loaded.defs[4].reactSteps, 150);
+	KT1_CHECK(loaded.recs[42].stealth.prevOn == 1 && loaded.recs[42].stealth.holdUntil == 400 && loaded.recs[43].stealth.prevOn == 0);
 	KT1_CHECK_EQ(loaded.armies.size(), size_t(2));
 	KT1_CHECK_EQ(loaded.armies[2].st.size(), size_t(UNITS + 20));
 	KT1_CHECK_EQ(loaded.armies[2].group[0], 2);
@@ -106,6 +111,23 @@ KT1_CASE("INTDET-SAVE-V4", "12-048: a v4 contact loads without assuming which se
 	auto& ship = loaded.armies.at(0).st.at(0);
 	KT1_CHECK(ship.now == ST_CONTACT && ship.frame == 20 && !ship.Has(CH_RADAR));
 	KT1_CHECK(!ship.Update(ST_CONTACT, false, CH_SONAR, 25) && ship.Has(CH_SONAR));
+}
+
+KT1_CASE("INTDET-SAVE-V5", "DS-000229: a v5 save loads with its own stealth working and no wait running") {
+	State old;
+	old.defs.assign(1, Def{});
+	old.defs[0].radarStealth = true;
+	old.recs.assign(1, UnitRec{true, 1, true, false});
+	std::string bytes = Saved(old);
+	const size_t armies = 4, recs = 4 + 4 + (4 + 7 + 8);   // the last count; two counts, then one index, v5 record and v6 wait
+	bytes.erase(bytes.size() - armies - 8, 8);
+	bytes.erase(bytes.size() - armies - (recs - 8) - 4, 4);
+	Reader r(bytes);
+	State loaded;
+	KT1_CHECK(Load(loaded, r, 5) && r.AtEnd());
+	KT1_CHECK(loaded.defs.size() == 1 && loaded.defs[0].radarStealth && loaded.defs[0].reactSteps == 0);
+	KT1_CHECK(loaded.recs.size() == 1 && loaded.recs[0].seen && loaded.recs[0].ally == 1 && loaded.recs[0].cloak);
+	KT1_CHECK(loaded.recs[0].stealth.Plain());
 }
 
 KT1_CASE("INTDET-SAVE-REFUSE", "a cut chunk or a state code the rule never makes is refused and the state is left as it was") {

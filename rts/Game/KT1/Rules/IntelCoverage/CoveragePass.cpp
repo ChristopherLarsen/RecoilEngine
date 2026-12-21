@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
+#include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -115,7 +116,8 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	d.canMove = ud.canmove && !ud.IsBuildingUnit();
 	d.air = ud.canfly;
 	d.onoff = ud.onoffable;
-	d.react = std::max(0.0f, Number(ud, "kt1_intel_reactivate_s"));   // PARITY:12-057 seconds, the def's ReactivateTime
+	// PARITY:12-057, DS-000229 seconds, the def's ReactivateTime
+	d.react = Text(ud, "kt1_intel_reactivate_s") == nullptr ? Core::Intel::REACTIVATE_DEFAULT_S : std::max(0.0f, Number(ud, "kt1_intel_reactivate_s"));
 	d.radarStealth = Yes(ud, "int_stealth_radar_self");   // 12-013 DESIGN: our own key names, set by the unit data
 	d.sonarStealth = Yes(ud, "int_stealth_sonar_self");
 	d.cloak = Yes(ud, "int_cloak");
