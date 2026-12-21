@@ -68,6 +68,12 @@ KT1_CASE("HUD-INFO-02", "orders, held lines and the veterancy section") {
 	KT1_CHECK(HeldLine({}, {}, 99.9f) == "Stalled: work at 99 %" && HeldLine({}, {}, 100.0f).empty());
 	KT1_CHECK(VeteranSection({}).empty());
 	KT1_CHECK(VeteranSection({1.0f, 30.0f, 20.0f, 40.0f}).find("width: 50%") != std::string::npos);
+	{   // PARITY unitview.lua vetIcons: one star image per level
+		const auto three = VeteranSection({3.0f, 30.0f, 20.0f, 40.0f});
+		size_t n = 0;
+		for (size_t at = three.find("vet_star.png"); at != std::string::npos; at = three.find("vet_star.png", at + 1)) ++n;
+		KT1_CHECK_EQ(n, size_t(3));
+	}
 	KT1_CHECK(VeteranSection({5.0f, 90.0f, 80.0f, 0.0f}).find("Mass killed  90") != std::string::npos);
 	KT1_CHECK(VeteranSection({1.0f, 5.0f, 0.0f, {}}).find("ic-vet-bar") == std::string::npos);
 	KT1_CHECK(VeteranSection({1.0f, 30.0f, 20.0f, 40.0f}).find("Veterancy  30/40") != std::string::npos);

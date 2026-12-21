@@ -111,7 +111,7 @@ inline std::string VeteranSection(const Veteran& v) {
 	if (!v.next && v.level <= 0.0f && v.xp <= 0.0f) return {};
 	std::string out = "<div class=\"ic-vet\" id=\"ic-vet\" style=\"height: 14dp;\">";
 	for (int i = 1; static_cast<float>(i) <= v.level; ++i)
-		out += std::string("<span style=\"display: inline-block; width: 7dp; height: 7dp; margin-right: 3dp; background-color: ") + MARK + ";\"></span>";
+		out += "<img class=\"vet-star\" src=\"../../LuaUI/skin/img/vet_star.png\" style=\"width: 11dp; height: 11dp; margin-right: 2dp;\"/>";   // PARITY ui/game/unitview.lua vetIcons: a star per level (our own art, tools/ui/make_vet_star.py)
 	std::optional<float> part;
 	std::string label;
 	if (v.next && *v.next > 0.0f) {
