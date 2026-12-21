@@ -125,6 +125,7 @@ struct Task {
 	float m = 0;
 	float e = 0;
 	float progress = 0;
+	bool begun = false;                       // DS-000267: an unpaused step has run, so the product exists (faf-re CUnitUpgradeTask 274-337)
 	int start = 0;
 	std::optional<float> chainTo;             // the later step of the chain the order named
 	std::optional<float> share;               // the last grant's
@@ -215,11 +216,13 @@ inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpe
 }
 
 // DS-000199 (PARITY:faf-re CUnitUpgradeTask, CBuildTaskHelper): the pause is the structure's alone. Its own rate stops and its
-// assistants build on at theirs. An upgrade paused before any progress has no product to assist yet. False: nothing works.
-inline bool PausedShare(bool paused, float progress, float others, float& own) {
+// assistants build on at theirs. An upgrade paused before its first unpaused step has no product to assist yet; the original
+// makes the product on that first unpaused tick even at a zero resource share, so "begun", not progress, decides
+// (DS-000267). False: nothing works.
+inline bool PausedShare(bool paused, bool begun, float progress, float others, float& own) {
 	if (!paused) return true;
 	own = 0;
-	return progress > 0 && others > 0;
+	return (begun || progress > 0) && others > 0;
 }
 
 struct Cost {
@@ -252,6 +255,7 @@ public:
 		World& world, bool shift = false, bool priorWork = false);
 
 	// a step's work on one unit, in the Lua's order: Visit; then, unless it is paused, Assist, Cost, the request
+	void Begin(UnitId unit);                                  // DS-000267: an unpaused step ran, so the product exists
 	const Task* Visit(UnitId unit, World& world);             // nullptr: no task (dropped when the unit is gone)
 	void Assist(UnitId unit, World& world, std::vector<UnitId>& builders);   // the guards in reach, counted on the task
 	bool CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out, float pending = 0) const;

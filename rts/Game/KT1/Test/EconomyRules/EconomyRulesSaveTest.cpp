@@ -285,6 +285,7 @@ KT1_CASE("ECOR-SAVE-UPGRADES", "settings, tasks and the serial come back; an unk
 	a.Command(6, 0, 101, false, false, std::nullopt, w);
 	KT1_CHECK(a.Count() == 2);
 	a.Grant(8, a.Find(8)->serial, 0.25f, 0.5f, w);
+	a.Begin(8);                                                  // DS-000267: saved and loaded
 	const auto fresh = [](Upgrade::Upgrades& u) {
 		Upgrade::Settings engine;
 		engine.waitCommand = 5;
@@ -292,6 +293,7 @@ KT1_CASE("ECOR-SAVE-UPGRADES", "settings, tasks and the serial come back; an unk
 	};
 	KT1_CHECK(RoundTrip(a, b, fresh));
 	KT1_CHECK(b.Count() == 2 && b.Find(8)->progress == a.Find(8)->progress && b.Find(8)->progress > 0);
+	KT1_CHECK(b.Find(8)->begun && !b.Find(6)->begun);               // DS-000267
 	KT1_CHECK(b.Find(8)->share == a.Find(8)->share && b.Values().waitCommand == 5 && b.Values().upgradeName == "Up");
 	a.Command(9, 0, 100, false, false, std::nullopt, w);
 	b.Command(9, 0, 100, false, false, std::nullopt, w);

@@ -411,6 +411,14 @@ bool PlacementRule::OnHydro(float x, float z, float hx, float hz, bool fine) con
 	return P::Find(hydroPoints, P::Around(sx, sz, P::Half{hx, hz}), cell) >= 0;
 }
 
+// BLD-001 v12 R7, R10: a hydrocarbon kind snaps as the engine does (SnapKind: a fine kind by its skirt) before the deposit nests
+bool PlacementRule::OnHydroSite(const P::Kind& kind, float x, float z, int facing) const {
+	const float cell = config.cell_elmos;
+	float sx = 0, sz = 0;
+	P::SnapKind(x, z, kind.xsize, kind.zsize, kind.placeX, kind.placeZ, facing, cell, kind.fine, sx, sz);
+	return P::Find(hydroPoints, P::Around(sx, sz, P::FootprintHalf(kind.xsize, kind.zsize, facing)), cell) >= 0;
+}
+
 // ---------------------------------------------------------------------- the check (GG.Placement.Check)
 P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known) {
 	const bool listed = builder == nullptr || Listed(*builder, def);
@@ -426,7 +434,7 @@ P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, 
 		[&](P::DepositKind want, float ox, float oz, float hx, float hz, bool fine) {
 			switch (want) {
 				case P::DepositKind::MASS: return OnPoint(ox, oz, hx, hz, fine);
-				case P::DepositKind::HYDROCARBON: return OnHydro(ox, oz, hx, hz, fine);
+				case P::DepositKind::HYDROCARBON: return OnHydroSite(kind, ox, oz, facing);
 				default: return (placementState.havePoints && OnPoint(ox, oz, hx, hz, fine)) || OnHydro(ox, oz, hx, hz, fine);
 			}
 		}, bx, bz);

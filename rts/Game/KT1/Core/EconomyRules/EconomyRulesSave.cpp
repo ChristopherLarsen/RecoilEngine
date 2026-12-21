@@ -173,7 +173,7 @@ void SaveAccess::Save(const Upgrade::Upgrades& s, Writer& w) {
 	PutMap(w, s.tasks, [&w](const Upgrade::Task& t) {
 		w.U32(t.serial); w.U8(static_cast<uint8_t>(t.kind)); w.I32(t.target); w.F32(t.work); w.F32(t.m); w.F32(t.e);
 		w.F32(t.progress); w.I32(t.start); PutOptional(w, t.chainTo); PutOptional(w, t.share); w.I32(t.assistSteps);
-		w.I32(t.guardSteps); w.F32(t.maxAssistDist);
+		w.I32(t.guardSteps); w.F32(t.maxAssistDist); w.Bool(t.begun);
 	});
 	w.U32(s.serial);
 }
@@ -192,7 +192,7 @@ bool SaveAccess::Load(Upgrade::Upgrades& s, Reader& r) {
 		t.kind = static_cast<Upgrade::Kind>(kind);
 		t.target = r.I32(); t.work = r.F32(); t.m = r.F32(); t.e = r.F32(); t.progress = r.F32(); t.start = r.I32();
 		t.chainTo = GetOptional(r); t.share = GetOptional(r); t.assistSteps = r.I32(); t.guardSteps = r.I32();
-		t.maxAssistDist = r.F32();
+		t.maxAssistDist = r.F32(); t.begun = r.Bool();
 		highest = t.serial > highest ? t.serial : highest;
 		if (kind > static_cast<uint8_t>(Upgrade::Kind::Enhance)) return false;
 		return t.target == NONE || InRange(t.target, s.defs.size());

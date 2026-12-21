@@ -231,6 +231,11 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 	return a;
 }
 
+void Upgrades::Begin(UnitId unit) {
+	const auto it = tasks.find(unit);
+	if (it != tasks.end()) it->second.begun = true;
+}
+
 const Task* Upgrades::Visit(UnitId unit, World& world) {
 	const auto it = tasks.find(unit);
 	if (it == tasks.end()) return nullptr;

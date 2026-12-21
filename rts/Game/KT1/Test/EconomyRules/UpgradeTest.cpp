@@ -802,13 +802,29 @@ KT1_CASE("UPG-DS19-ALLY-PAYS-OWN-SHARE", "DS-000019: an allied assistant's army 
 KT1_CASE("UPG-DS199-PAUSED-ASSISTANTS", "DS-000199: a paused upgrade goes on at its assistants' rate and only they pay") {
 	std::vector<TeamRate> out;
 	float own = 20;
-	KT1_CHECK(PausedShare(false, 0, 0, own) && own == 20);   // not paused: its own rate
-	KT1_CHECK(PausedShare(true, 0.25f, 5, own) && own == 0);
+	KT1_CHECK(PausedShare(false, false, 0, 0, own) && own == 20);   // not paused: its own rate
+	KT1_CHECK(PausedShare(true, true, 0.25f, 5, own) && own == 0);
 	RatesByTeam(0, own, {{1, 5}}, out);
 	KT1_CHECK(out.size() == 2 && out[0].rate == 0 && out[1].team == 1 && out[1].rate == 5);   // the owner pays nothing
 	own = 20;
-	KT1_CHECK(!PausedShare(true, 0.25f, 0, own));            // paused alone: it stops
-	KT1_CHECK(!PausedShare(true, 0, 5, own));                // paused before it began: nothing to assist
+	KT1_CHECK(!PausedShare(true, true, 0.25f, 0, own));      // paused alone: it stops
+	KT1_CHECK(!PausedShare(true, false, 0, 5, own));         // paused before its first unpaused step: nothing to assist
+}
+
+KT1_CASE("UPG-DS267-BEGUN-AT-ZERO", "DS-000267: an upgrade that ran one unpaused step at zero progress keeps its assistants going when paused") {
+	float own = 20;
+	KT1_CHECK(PausedShare(true, true, 0, 5, own) && own == 0);   // begun, no progress yet: the product exists, helpers go on
+	own = 20;
+	KT1_CHECK(!PausedShare(true, true, 0, 0, own));              // begun but nobody assists: it stops
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 0, 1.0f};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Find(1) != nullptr && !up.Find(1)->begun && up.Find(1)->progress == 0);
+	up.Begin(1);                                                  // the first unpaused step, at a zero share
+	KT1_CHECK(up.Find(1)->begun && up.Find(1)->progress == 0);
+	up.Begin(99);                                                 // no task: nothing happens
 }
 
 KT1_CASE("ECOR-UP-DIFFERENTIAL", "a target flagged differential costs its cost less the source's, not below 0; the work stays whole") {

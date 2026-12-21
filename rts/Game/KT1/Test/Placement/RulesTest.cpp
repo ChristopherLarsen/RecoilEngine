@@ -524,6 +524,22 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 	KT1_CHECK(CheckSite(k, 203, 203, 0, true, v, [](float, float) { return 10.0f; }, [](float, float) { return false; },
 		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz) == Reason::NONE);
 	KT1_CHECK(bx == 200 && bz == 200);
+	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's skirt snap (PlacementRule::OnHydroSite),
+	// not at the footprint snap: a plant (3 squares, skirt 48) at 207 builds at 208, off a deposit [184, 216]
+	const Deposit hydro[] = {Deposit{200, 200, 2, 2}};
+	auto onHydro = [&](float x, float z) {
+		float sx = 0, sz = 0;
+		SnapKind(x, z, 3, 3, 48, 48, 0, CELL, true, sx, sz);
+		return Find(hydro, Around(sx, sz, FootprintHalf(3, 3, 0)), CELL) >= 0;
+	};
+	auto onHydroFootprint = [&](float x, float z) {   // the old check
+		float sx = 0, sz = 0;
+		Snap(x, z, FootprintHalf(3, 3, 0), CELL, true, sx, sz);
+		return Find(hydro, Around(sx, sz, FootprintHalf(3, 3, 0)), CELL) >= 0;
+	};
+	KT1_CHECK(onHydro(203, 203) && onHydro(200, 200));          // the engine builds at 200: on the deposit
+	KT1_CHECK(!onHydro(207, 207) && !onHydro(216, 216));        // the engine builds at 208 or 216: off it, so no order is accepted
+	KT1_CHECK(onHydroFootprint(207, 207));                      // the footprint snap accepted it: the order the build start refused
 }
 
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
