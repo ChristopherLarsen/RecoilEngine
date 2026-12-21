@@ -94,8 +94,6 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	tr.prevX = r.F32(); tr.prevZ = r.F32(); tr.prevHeading = r.F32(); tr.lastFrame = r.I32(); tr.seeded = r.Bool();
 	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
-	// anim-rest-delay: the per-weapon rest delay is not in the record; it comes from the definition, as at creation
-	for (size_t i = 0; i < s.unit.W.size() && i < definition->weapons.size(); ++i) s.unit.W[i].restDelayS = definition->weapons[i].restDelayS;
 	*state = std::move(s);
 	return true;
 }
