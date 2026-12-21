@@ -75,9 +75,10 @@ public:
 			AddDamage(by, dealt, amount);
 		});
 		classOf.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, NS::Land);
+		classesOf.assign(classOf.size(), 1u << NS::Land);
 		for (int id = 1; id <= static_cast<int>(unitDefHandler->NumUnitDefs()); ++id) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
-			if (ud != nullptr) classOf[static_cast<size_t>(id)] = NS::ClassOf(Facts(*ud));
+			if (ud != nullptr) classOf[static_cast<size_t>(id)] = NS::ClassOf(Facts(*ud)), classesOf[static_cast<size_t>(id)] = NS::ClassesOf(Facts(*ud));
 		}
 	}
 	void PushLua(lua_State* L) override {
@@ -112,7 +113,7 @@ public:
 		const CUnit* u = Doors::Unit(luaL_checkint(L, first));
 		if (u == nullptr || u->unitDef == nullptr) return 0;
 		if (callin == "UnitFinished") {
-			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, ClassOf(*u), u->unitDef->id);
+			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, *u);
 		} else if (callin == "UnitDestroyed") {
 			constexpr int ATTACKER_TEAM = 5;   // DESIGN: the call-in's sixth argument
 			Destroyed(*u, lua_isnumber(L, first + ATTACKER_TEAM) ? lua_toint(L, first + ATTACKER_TEAM) : Doors::NO_UNIT);
@@ -311,7 +312,9 @@ private:
 				value("mch_score_ed"), value("mch_score_el"), value("mch_score_kills")};
 		}
 	}
-	void Bump(int32_t team, NS::Kind k, NS::Class c, int32_t def) { Show(team, k, c, state.Bump(team, k, c, def)); }
+	void Bump(int32_t team, NS::Kind k, const CUnit& u) {   // audit-score-stats: in every class of the unit
+		state.BumpAll(team, k, classesOf[static_cast<size_t>(u.unitDef->id)], u.unitDef->id, [team, k](NS::Class c, int32_t n) { Show(team, k, c, n); });
+	}
 
 	void Destroyed(const CUnit& u, int32_t attackerTeam) {
 		const int32_t gaia = teamHandler.GaiaTeamID(), team = u.team;
@@ -322,11 +325,11 @@ private:
 		}
 		if (u.buildProgress < 1) return;                   // never counted as built
 		const NS::Class c = ClassOf(u);
-		Bump(team, NS::Lost, c, u.unitDef->id);
+		Bump(team, NS::Lost, u);
 		int32_t killer = Doors::NO_UNIT;
 		if (attackerTeam >= 0 && attackerTeam != team && attackerTeam != gaia && !teamHandler.AlliedTeams(team, attackerTeam)) {
 			killer = attackerTeam;
-			Bump(killer, NS::Kills, c, u.unitDef->id);
+			Bump(killer, NS::Kills, u);
 		}
 		// 15-054: preserve the deciding kill across delayed defeat cleanup.
 		// Zero means no enemy credit. Team zero is encoded as one.
@@ -352,6 +355,7 @@ private:
 
 	NS::State state;
 	std::vector<NS::Class> classOf;   // by unit def
+	std::vector<uint32_t> classesOf;   // by unit def: every class it counts in (audit-score-stats)
 };
 
 } // namespace

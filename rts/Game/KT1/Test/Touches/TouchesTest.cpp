@@ -42,6 +42,28 @@ KT1_CASE("SMALL-COUNT", "each army, kind and class counts by itself") {
 	s.Bump(1, MS::Built, MS::Air);
 	KT1_CHECK(s.Bump(1, MS::Built, MS::Air) == 2 && s.Bump(0, MS::Built, MS::Air) == 1 && s.Bump(1, MS::Kills, MS::Land) == 1);
 }
+KT1_CASE("STAT-CLASS-OVERLAP", "as the original's categories: a commander also counts as land, a super unit also by how it moves") {
+	MS::DefFacts f;
+	f.speed = 1;
+	KT1_CHECK(MS::ClassesOf(f) == (1u << MS::Land));
+	f.commandUnit = true;
+	KT1_CHECK(MS::ClassesOf(f) == ((1u << MS::Commander) | (1u << MS::Land)));
+	f.commandUnit = false;
+	f.tier = MS::SUPER_TIER;
+	f.canFly = true;
+	KT1_CHECK(MS::ClassesOf(f) == ((1u << MS::Super) | (1u << MS::Air)));
+	f.canFly = false;
+	f.speed = 0;
+	KT1_CHECK(MS::ClassesOf(f) == ((1u << MS::Super) | (1u << MS::Structure)));
+}
+KT1_CASE("STAT-BUMP-ALL", "one unit: its statistic row once, each of its classes once") {
+	MS::State s;
+	int shown = 0;
+	s.BumpAll(1, MS::Built, (1u << MS::Super) | (1u << MS::Land), 9, [&](MS::Class, int32_t n) { shown += n; });
+	KT1_CHECK(shown == 2 && s.Get(1, "Units_History") == 1.0f);
+	KT1_CHECK(s.counts[MS::State::Key(1, MS::Built, MS::Super)] == 1 && s.counts[MS::State::Key(1, MS::Built, MS::Land)] == 1);
+	KT1_CHECK(s.counts.count(MS::State::Key(1, MS::Built, MS::Air)) == 0);
+}
 KT1_CASE("SMALL-HOLD", "a release hold ends at its step, in unit order") {
 	TO::State s;
 	s.holds = {{5, 30}, {2, 30}, {3, 31}};
