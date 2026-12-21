@@ -168,6 +168,7 @@ public:
 	virtual int32_t AllyTeam(int32_t unit) = 0;
 	virtual bool Allied(int32_t teamA, int32_t teamB) = 0;
 	virtual bool TargetExempt(int32_t unit, int32_t target) = 0;
+	virtual bool OpenToPick(int32_t) { return true; }       // TargetPick.h OpenToPick: a gun may choose it unordered
 	virtual bool Arriving(int32_t unit) = 0;                // the rules param cmd_arriving is 1
 	virtual bool ScriptAI(int32_t team) = 0;                // Spring.GetTeamLuaAI is set
 	virtual int32_t LosBits(int32_t unit, int32_t allyTeam) = 0;   // 1 sight, 2 radar, 4 seen before

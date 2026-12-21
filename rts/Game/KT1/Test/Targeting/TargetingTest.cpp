@@ -5,6 +5,7 @@
 
 #include <map>
 
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 #include "Game/KT1/Core/Targeting/TargetState.h"
 
 using namespace KT1::Core::Targeting;
@@ -536,4 +537,16 @@ KT1_CASE("TGT-NOT-CATEGORIES", "06-094: a weapon's not_target_categories keep de
 	w.notCategories = {"SATELLITE"};
 	KT1_CHECK(!ClassAllowed(w, sat));                   // by target class, case ignored
 	KT1_CHECK(ClassAllowed(w, tank));
+}
+
+KT1_CASE("TGT-PICK-GATE", "guns pass over units still inside a factory, aircraft carried or unfinished, and ground units off the playable map") {
+	// air layer, attached, under construction, inside the playable rectangle
+	KT1_CHECK(OpenToPick(false, false, false, true));    // a tank
+	KT1_CHECK(OpenToPick(false, false, true, true));     // a building under construction
+	KT1_CHECK(!OpenToPick(false, true, true, true));     // the unfinished tank in its factory
+	KT1_CHECK(OpenToPick(false, true, false, true));     // a finished ground unit carried by a transport
+	KT1_CHECK(!OpenToPick(true, true, false, true));     // an aircraft docked on a carrier
+	KT1_CHECK(!OpenToPick(true, false, true, true));     // an unfinished aircraft
+	KT1_CHECK(!OpenToPick(false, false, false, false));  // a tank off the playable map
+	KT1_CHECK(OpenToPick(true, false, false, false));    // an aircraft may be off it
 }

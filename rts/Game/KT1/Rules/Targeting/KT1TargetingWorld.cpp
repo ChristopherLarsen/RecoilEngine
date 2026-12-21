@@ -66,6 +66,10 @@ bool EngineWorld::TargetExempt(int32_t unit, int32_t target) {
 	return SupComTargeting::TargetExempt(unit, target);
 }
 
+bool EngineWorld::OpenToPick(int32_t target) {
+	return SupComTargeting::OpenToPick(target);
+}
+
 // (Spring.GetUnitRulesParam(t, "cmd_arriving") or 0) == 1
 bool EngineWorld::Arriving(int32_t unit) {
 	const CUnit* u = U(unit);

@@ -589,7 +589,7 @@ int32_t GunScan(const TargetingContext& c, TargetingWorld& world, int32_t u) {
 	for (const int32_t t : near) {   // in the engine's order, as Spring.GetUnitsInCylinder gives it: ties keep the first
 		const int32_t td = world.UnitDef(t);
 		const int32_t r = (td >= 0 && static_cast<size_t>(td) < c.defs.gunRanks.size()) ? c.defs.gunRanks[td] : 0;
-		if (r == 0 || !GunAcceptable(world, u, t)) continue;
+		if (r == 0 || !world.OpenToPick(t) || !GunAcceptable(world, u, t)) continue;
 		float d = 0;
 		if (!HDistUnits(world, u, t, d)) d = FAR;
 		if (d <= reach && d >= c.params.gunRangeMin && (best == NONE || r < bestRank || (r == bestRank && d < bestDist))) {

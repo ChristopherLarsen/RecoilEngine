@@ -35,6 +35,15 @@ struct Candidate {
 	int solution = 0;        // SolutionStatus: 0 available; a worse one than the best so far is skipped
 };
 
+// PARITY CAiAttackerImpl::FindBestEnemy: what a gun may pick for itself (an order is not held to this). An attached unit is
+// left out while it is in the air layer or under construction, so guns pass over the unfinished unit inside a factory; so
+// is any aircraft under construction, and anything but an aircraft outside the playable rectangle (its edges count as inside).
+inline bool OpenToPick(bool airLayer, bool attached, bool beingBuilt, bool insidePlayable) {
+	if (attached && (airLayer || beingBuilt))
+		return false;
+	return airLayer? !beingBuilt: insidePlayable;
+}
+
 enum SolutionStatus { SOL_AVAILABLE = 0, SOL_INSIDE_MIN_RANGE = 1, SOL_NO_SOLUTION = 2, SOL_OUTSIDE_MAX_RANGE = 3 };
 
 // The original keeps an inside-min-range or no-solution candidate only for a mobile unit whose weapon is AutoInitiate or

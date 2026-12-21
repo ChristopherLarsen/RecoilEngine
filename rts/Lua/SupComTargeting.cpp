@@ -43,6 +43,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Game/KT1/Core/Targeting/TargetPick.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"   // KT1 hook: the playable rectangle
 
 namespace {
 
@@ -289,6 +290,17 @@ double WNum(const CWeapon* wp, const char* key, double fallback) {
 	return it != cp.end() ? std::atof(it->second.c_str()) : fallback;
 }
 
+// KT1 hook: may a gun choose this unit by itself? A unit under construction in a factory counts as attached to it, as in
+// the original (ours is held there by the factory, not by a transporter).
+bool Open(const CUnit* t) {
+	const CUnit* maker = (t->beingBuilt && t->exitFactoryId >= 0)? unitHandler.GetUnit(t->exitFactoryId): nullptr;
+	const bool attached = t->GetTransporter() != nullptr || (maker != nullptr && maker->unitDef->IsFactoryUnit());
+	const auto& play = KT1::Core::TerrainTypes::PathBounds();
+	const bool inside = !play.bounded ||
+		(t->pos.x >= play.x0 && t->pos.x <= play.x1 && t->pos.z >= play.z0 && t->pos.z <= play.z1);
+	return KT1::Core::Targeting::OpenToPick(std::string_view(SupComLayer::Name(*t)) == "air", attached, t->beingBuilt, inside);
+}
+
 int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
 	stScans++;
 	const double reach = range - inset;
@@ -322,6 +334,8 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 			continue;
 		stCand++;
 		if (t->allyteam == u->allyteam || t->IsNeutral())   // 06-112: a docked drone is neutral, never picked
+			continue;
+		if (!Open(t))
 			continue;
 		if (behindOff && (t->pos.x - fx) * u->frontdir.x + (t->pos.z - fz) * u->frontdir.z < 0.0f)
 			continue;   // port 06-109: a moving walker re-picks only ahead
@@ -1001,6 +1015,11 @@ bool SupComTargeting::TargetExempt(int unitID, int targetID) {
 	const CUnit* u = U(unitID);
 	const CUnit* t = U(targetID);
 	return u == nullptr || t == nullptr || t->IsNeutral() || Exempt(u, t);
+}
+
+bool SupComTargeting::OpenToPick(int targetID) {
+	const CUnit* t = U(targetID);
+	return t != nullptr && Open(t);
 }
 
 int SupComTargeting::TargetOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->target: -1; }
