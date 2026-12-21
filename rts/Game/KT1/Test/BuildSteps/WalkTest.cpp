@@ -250,6 +250,75 @@ KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, includi
 	KT1_CHECK(!helps({{MOVE}}, true));                // player picked new work before the next drone scan
 }
 
+KT1_RATE_CASE("ECOB-COMMAND-SETUP", "ORD-006 v4 R2: command latency resets on a new job and leaves existing shortcuts intact") {
+	const int sps = testCase.StepsPerSecond();
+	const int step = sps / 10;   // ten economy settles per second
+	const auto setup = [=](Run& r, bool builder = true, bool turn = true) {
+		auto defs = Defs();
+		defs[BUILDER].command = true;
+		defs[BUILDER].builder = builder;
+		defs[BUILDER].hasArm = true;   // REQ ORD-006 v4 R2: armUnfold defaults to zero
+		defs[VICTIM].factory = true;
+		auto v = Active();
+		v.stepsPerSecond = sps;
+		v.settleSteps = step;
+		v.armTurn = turn ? 6.2831853f : 0.0f;   // PARITY:G0-ORD, a full turn per second
+		v.workLatency = 2 * step;   // PARITY:T0-LAND-CMD-A
+		v.reclaimLatency = 9 * step;   // PARITY:G0-ECO legacy wait must not apply
+		r.walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	};
+	// Small supplies no direction. An open arm is ready, then the work latency applies once.
+	Run site;
+	setup(site);
+	site.world.Add(3, SITE, 0, 0.5f, 50);
+	for (int tick = 1; tick <= 8; ++tick) {
+		site.world.building[1] = tick <= 4 ? 2 : 3;
+		site.world.asked.clear();
+		site.Step(tick * step);
+		const bool ready = tick == 3 || tick == 4 || tick == 7 || tick == 8;
+		KT1_CHECK_EQ(!site.world.asked.empty(), ready);
+		if (ready) site.walk.Grant(0, 1, tick * step, site.world);
+	}
+	Run unit;
+	setup(unit);
+	unit.world.Add(3, SITE, 1, 0.5f, 50);
+	unit.world.orders[1] = {true, true, false, 1, 3.0f};
+	for (int tick = 1; tick <= 3; ++tick) {
+		unit.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+		unit.Step(tick * step);
+		KT1_CHECK_EQ(unit.world.units[3].progress < 0.5f, tick == 3);
+	}
+	Run capture;
+	setup(capture);
+	capture.world.Add(3, SITE, 1, 1, 60);
+	capture.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	capture.Step(step);
+	KT1_CHECK(!capture.world.asked.empty());
+	Run assistant;
+	setup(assistant);
+	assistant.world.Add(3, VICTIM, 0, 1, 100);
+	assistant.world.building[3] = 2;
+	assistant.world.guards[1] = {1, {3}};
+	assistant.Step(step);
+	KT1_CHECK(!assistant.world.asked.empty());
+	Run disabled;
+	setup(disabled, true, false);
+	disabled.world.building[1] = 2;
+	disabled.Step(step);
+	KT1_CHECK(!disabled.world.asked.empty());
+	Run scripted;
+	setup(scripted, false);
+	scripted.world.building[1] = 2;
+	scripted.Step(step);
+	KT1_CHECK(scripted.world.asked.empty());
+	Input speed = Change(Op::BuildSpeed, 1);
+	speed.value = 10;
+	scripted.walk.Apply(speed);
+	scripted.Step(2 * step);
+	KT1_CHECK(!scripted.world.asked.empty());
+}
+
 KT1_CASE("ECOB-LIVE-RATE", "construction and repair follow the current build speed including zero") {
 	Run r;
 	r.world.building[1] = 2;
