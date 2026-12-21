@@ -225,7 +225,7 @@ private:
 					!M::Spectating() && !M::Allied(army.team, M::MyTeam()), army.team + 1) : std::nullopt;
 				if (shown) HudDraw::Text(*shown, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
 					{static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
-				if (!name.empty()) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
+				if (!name.empty() && !(shown && name == army.name)) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
 			}
 		}
 		HudDraw::End();

@@ -275,3 +275,9 @@ KT1_CASE("RELATIONS-DS64-HANDOVER-ORDERS", "a defeated ally holding a handed-ove
 	KT1_CHECK(ClientMayOrder(true, true, false));     // god mode
 	KT1_CHECK(State::TakesOver(1, 0, true, true, false));    // the defeated connected ally is a valid taker
 }
+
+KT1_CASE("RELATIONS-COMMANDER-NAME", "audit-match-start: a player's starting commander carries the player's name, an AI's none") {
+	KT1_CHECK(CommanderName("Ann", false, 40) == "Ann" && CommanderName("Ann\nB", false, 40) == "Ann B");
+	KT1_CHECK(CommanderName("abcdef", false, 3) == "abc");
+	KT1_CHECK(!CommanderName("Ann", true, 40) && !CommanderName("", false, 40) && !CommanderName(" ", false, 40));
+}

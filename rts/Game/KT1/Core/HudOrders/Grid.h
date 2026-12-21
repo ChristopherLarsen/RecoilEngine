@@ -22,8 +22,8 @@ constexpr int POSITIONS = 16, RING1 = 7, PIP_CAP = 5;   // DESIGN: the bar's til
 constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, MOVE_STATE = 50, RECLAIM = 90;   // DESIGN: ids
 constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511, SILO_BUILD = 39512;   // DESIGN: ids
 constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
-// shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
-inline constexpr std::array<int, 7> SKIPPED{45, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
+// shown elsewhere or not player orders: move state (the original has no movement stance), fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
+inline constexpr std::array<int, 8> SKIPPED{45, 65, 76, 6, 7, 8, 9, MOVE_STATE};   // DESIGN: ids
 
 // 17-136: filter the native orders checked against spc_accepts. The HUD
 // fire mode uses GameFireState, handled separately from native FireState.
@@ -65,10 +65,10 @@ inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
 		{PATROL, "Patrol", "patrol", "patrol"}, {STOP, "Stop", "stop", "stop"}, {GUARD, "Assist", "guard", "guard"}, {RECLAIM, "Reclaim", "reclaim", "reclaim"}}};
 	return list;
 }
-inline const std::array<Spec, 11>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
-	static const std::array<Spec, 11> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
+inline const std::array<Spec, 10>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
+	static const std::array<Spec, 10> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
 		{MANUAL_FIRE, "Special", "manualfire", "manualfire", 4}, {FIRE_STATE, "Fire", "firestate", "firestate", 1, true},             // DESIGN: places
-		{MOVE_STATE, "Move state", "", "movestate", 2, true}, {TACTICAL, "Launch", "missilelaunch", "tactical", 5},                 // DESIGN: places
+		{TACTICAL, "Launch", "missilelaunch", "tactical", 5},                 // DESIGN: places
 		{STRATEGIC, "Launch", "strategiclaunch", "strategiclaunch", 5}, {REPEAT, "Repeat", "repeat", "repeat", 6, true},
 		{PAUSE, "Pause", "pauseunit", "pauseunit", 7, true},
 		{LOAD, "", "loadunits", "load", FERRY_PLACE}, {UNLOAD, "", "unloadunits", "unload", FERRY_PLACE}}};   // A13 13-030: load, unload and ferry side by side   // UI-T7: the engine's wait order, shown as a mode tile                                                                 // DESIGN: places
@@ -345,10 +345,6 @@ inline Grid Build(const Input& in) {
 				label = in.fire[v >= 0 && v < static_cast<int>(in.fire.size()) ? v : 1];
 				if (v == 0) icon = "holdfire";
 				if (v == 2) icon = "groundfire";
-			} else if (c->id == MOVE_STATE) {
-				if (m.value == 0.0f) icon = "holdposition";
-				if (m.value == 2.0f) icon = "roam";
-				if (!c->params.empty()) label = Label(*c, std::nullopt, false);
 			} else {
 				if (c->id == DIVE && m.value == 0.0f) icon = "surface";
 				if (c->id == 145 && m.value == 1.0f) icon = "land";
@@ -374,9 +370,8 @@ inline Grid Build(const Input& in) {
 			const auto k = in.letter(action);
 			if (!k.empty()) extra += "<div class=\"tk\">" + HudKit::Esc(k) + "</div>";
 		}
-		const auto tipAction = c && c->id == MOVE_STATE ? "movestate" : action;
 		std::string tip = "tip=\"" + HudKit::Esc(label) + "\" ";
-		if (!tipAction.empty()) tip += "tipaction=\"" + HudKit::Esc(tipAction) + "\" ";
+		if (!action.empty()) tip += "tipaction=\"" + HudKit::Esc(action) + "\" ";
 		if (c && c->id == TRANSPORT && in.autoDeploy) tip += "tipdesc=\"Right-click this button to toggle automatic deployment.\" ";
 		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + HudKit::Esc(action)
 			+ "\"><div class=\"tc\"><div class=\"ti ic-" + icon + "\"" + (in.accents ? Accent(action) : "") + "></div>" + extra + "</div></div>";

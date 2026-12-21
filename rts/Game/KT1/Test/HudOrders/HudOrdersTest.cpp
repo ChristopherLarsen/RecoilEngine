@@ -67,11 +67,10 @@ KT1_CASE("HUD-ORDERS-BLUEPRINT", "17-136: only a unit that both offers and accep
 
 KT1_CASE("HUD-ORDERS-TOOLTIPS", "18-118/119: state, toggle and unbound orders expose titles and applicable mouse hints") {
 	auto in = Base();
-	in.cmds = {Of(MOVE_STATE, TYPE_MODE, {"0", "Hold", "Roam"}), Of(TRANSPORT), Of(39406)};
+	in.cmds = {Of(TRANSPORT), Of(39406)};
 	in.autoDeploy = Mode{0.0f, false};
 	in.toggles.push_back({"shield", Mode{1.0f, false}});
 	const auto g = Build(in);
-	KT1_CHECK(g.rml.find("tipaction=\"movestate\"") != std::string::npos);
 	KT1_CHECK(g.rml.find("tipaction=\"toggle_shield\"") != std::string::npos);
 	KT1_CHECK(g.rml.find("tipdesc=\"Right-click this button to toggle automatic deployment.") != std::string::npos);
 	KT1_CHECK(g.rml.find("tip=\"name39406\"") != std::string::npos);
@@ -82,11 +81,11 @@ KT1_CASE("HUD-ORDERS-RING2", "abilities, then states, known orders first, the re
 		Of(39512, TYPE_MODE, {"1", "Off", "On"})};
 	in.mode = [](int id) { return id == FIRE_STATE ? Mode{0.0f, false} : Mode{1.0f, false}; };
 	const auto g = Build(in);
-	const int ids[] = {CAPTURE, 39403, FIRE_STATE, MOVE_STATE, REPEAT, 39512};   // UI-T7: the repeat order is a mode tile
-	for (int i = 0; i < 6; ++i) KT1_CHECK(g.slots[RING1 + i] && g.slots[RING1 + i]->cmd->id == ids[i]);
-	KT1_CHECK(!g.slots[RING1 + 6]);
+	const int ids[] = {CAPTURE, 39403, FIRE_STATE, REPEAT, 39512};   // UI-T7: the repeat order is a mode tile
+	for (int i = 0; i < 5; ++i) KT1_CHECK(g.slots[RING1 + i] && g.slots[RING1 + i]->cmd->id == ids[i]);   // the move state has no tile
+	KT1_CHECK(!g.slots[RING1 + 5]);
 	KT1_CHECK(g.rml.find("data-name=\"Hold\" data-action=\"firestate\"><div class=\"tc\"><div class=\"ti ic-holdfire\"") != std::string::npos);
-	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-13\" data-name=\"On\"") != std::string::npos);
+	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-12\" data-name=\"On\"") != std::string::npos);
 }
 
 KT1_CASE("HUD-ORDERS-LAUNCH", "the launch tile shows its missiles as pips and is off without one") {
@@ -247,16 +246,14 @@ KT1_CASE("HUD-ORDERS-MIXED", "only participating modes contribute and a disabled
 KT1_CASE("HUD-ORDERS-ICON-MODES", "selection modes, mixed state and monochrome scheme") {
 	auto in = Base();
 	in.accents = false;
-	for (int id: {MOVE_STATE, FIRE_STATE, DIVE, 135, 145}) in.cmds.push_back(Of(id, TYPE_MODE));
+	for (int id: {FIRE_STATE, DIVE, 135, 145}) in.cmds.push_back(Of(id, TYPE_MODE));
 	for (int n = 0; n < 4; ++n) {
 		in.mode = [n](int) { return Mode{static_cast<float>(n), false}; };
 		const auto rml = Build(in).rml;
 		KT1_CHECK(rml.find("image-color") == std::string::npos);
 		KT1_CHECK(rml.find("ic-autorepair" + std::to_string(n)) != std::string::npos);
 		if (n < 3) {
-			const char* moves[] = {"ic-holdposition", "ic-movestate", "ic-roam"};
 			const char* fire[] = {"ic-holdfire", "ic-firestate", "ic-groundfire"};
-			KT1_CHECK(rml.find(moves[n]) != std::string::npos);
 			KT1_CHECK(rml.find(fire[n]) != std::string::npos);
 		}
 		if (n < 2) {
@@ -267,5 +264,13 @@ KT1_CASE("HUD-ORDERS-ICON-MODES", "selection modes, mixed state and monochrome s
 	in.mode = [](int) { return Mode{0.0f, true}; };
 	const auto rml = Build(in).rml;
 	KT1_CHECK(rml.find("sec-state mixed") != std::string::npos);
-	KT1_CHECK(rml.find("ic-holdfire") == std::string::npos && rml.find("ic-holdposition") == std::string::npos);
+	KT1_CHECK(rml.find("ic-holdfire") == std::string::npos);
+}
+
+KT1_CASE("HUD-ORDERS-NO-MOVE-STATE", "audit-order-panel: the original has no movement stance, so a move-state order gives no tile") {
+	auto in = Base();
+	in.cmds = {Of(MOVE_STATE, TYPE_MODE, {"1", "Hold", "Roam"})};
+	const auto g = Build(in);
+	KT1_CHECK(!g.slots[RING1] && g.extra.empty());
+	KT1_CHECK(g.rml.find("movestate") == std::string::npos && g.rml.find("Roam") == std::string::npos);
 }

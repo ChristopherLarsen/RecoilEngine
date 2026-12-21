@@ -54,7 +54,6 @@ struct Button { int index = 0, id = 0; bool disabled = false; std::string name, 
 std::vector<Button> ActiveButtons(bool visibleOnly = false);                    // Spring.GetActiveCmdDescs
 std::vector<Button> Buttons(int unit);                  // Spring.GetUnitCmdDescs of a unit of mine
 std::optional<int> ActiveId();                          // the armed order's id
-std::optional<float> MoveState(lua_State* L, int unit);
 std::optional<float> ButtonState(lua_State* L, int unit, int id);   // the first parameter of an allied unit's own button
 bool HasButton(lua_State* L, int unit, int id);
 bool EnabledButton(lua_State* L, int unit, int id);

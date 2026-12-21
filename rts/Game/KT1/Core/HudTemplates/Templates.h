@@ -22,6 +22,9 @@ constexpr int MAX_SEND = 20;              // REQ BLD-TPL: the owner's "up to abo
 constexpr char FIELD = '\x1f', RECORD = '\x1e';   // DESIGN: the stored form's separators
 inline const std::string PREFIX = "tpl1"; // the message header of a sent template
 
+// as the original, factory templates are off until the player turns them on
+inline bool FactoryTemplatesOn(std::optional<bool> stored) { return stored.value_or(false); }
+
 struct Part { std::string name; int dx = 0, dz = 0, facing = 0, n = 1; };   // n: a factory template's run
 // The structures are already snapped. Their centres need not fall on the same grid.
 inline int Offset(float delta) { return static_cast<int>(std::lround(delta)); }

@@ -25,6 +25,7 @@ KT1_CASE("HUD-TOOLTIPS-DELAY", "18-118: disabled and hidden controls, forced hel
 KT1_CASE("HUD-TOOLTIPS-ACTIONS", "18-119/120: mouse gestures and the live order identifiers have help text") {
 	for (const char* id: {"attack", "manualfire", "dive", "ping_attack"}) KT1_CHECK(Description(id).find("Right-click") != std::string::npos);
 	KT1_CHECK(Description("drone_assist").find("Ctrl-click") != std::string::npos);
-	for (const char* id: {"movestate", "pauseunit", "loadunits", "unloadunits", "ferry", "toggle_stealth", "cmd_upgrade_eng2"})
+	for (const char* id: {"pauseunit", "loadunits", "unloadunits", "ferry", "toggle_stealth", "cmd_upgrade_eng2"})
 		KT1_CHECK(!Description(id).empty());
+	KT1_CHECK(Description("movestate").empty());   // audit-order-panel: no movement stance, as the original
 }
