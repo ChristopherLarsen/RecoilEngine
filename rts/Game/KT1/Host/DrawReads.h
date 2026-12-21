@@ -27,7 +27,7 @@ struct ViewerView {
 	bool globalLos = false;    // GetGlobalLos of the local ally team (lobby fog None)
 };
 
-// a unit the viewer sees: allied, in sight or on radar, or any with a full view
+// a unit the viewer sees: allied, in sight or on radar, a structure seen before, or any with a full view
 struct UnitStatus {
 	int id = -1;
 	int defId = 0;             // GetUnitDefID: the type as far as known (an enemy decoy: its decoy type); 0: unknown
@@ -39,7 +39,7 @@ struct UnitStatus {
 	bool inLos = false;
 	bool inRadar = false;
 	bool immobile = false;     // a structure; known of any contact (PARITY 19-049: its generic shape tells it from a mobile unit)
-	bool seenBefore = false;   // the previous-sight bit; given only while the type is still known (both "previous" bits)
+	bool seenBefore = false;   // the previous-sight bit; given only while the type is still known (both "previous" bits, or a structure)
 	// GetUnitPosition: a unit not read as an ally carries the radar error
 	float3 pos;
 	float3 midPos;

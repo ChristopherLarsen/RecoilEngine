@@ -2,6 +2,7 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/DrawHost/MeshRefresh.h"
 #include "Game/KT1/Core/DrawHost/MinimapModel.h"
+#include "Game/KT1/Core/DrawHost/ViewerSight.h"
 #include <array>
 #include <limits>
 
@@ -50,4 +51,17 @@ KT1_CASE("MINIMAP-MODEL-HIDDEN", "DS-000087: a hidden unit or prop, or a unit ke
 	KT1_CHECK(!OnMinimap({true, false, true}));    // stored in a carrier, or a prop under a building
 	KT1_CHECK(!OnMinimap({false, true, true}));    // Spring.SetUnitNoMinimap
 	KT1_CHECK(!OnMinimap({false, false, false}));  // an enemy out of sight
+}
+
+KT1_CASE("VIEWER-REMEMBERED", "INT-006 v4 R1, DS-000116: a structure seen before stays known with no sight and no radar; a mobile unit does not") {
+	using namespace KT1::Core::DrawHost;
+	KT1_CHECK(Exists(SIGHT_BEFORE, true) && TypeKnown(SIGHT_BEFORE, true) && KnownBefore(SIGHT_BEFORE, true));
+	KT1_CHECK(!Exists(SIGHT_BEFORE, false) && !TypeKnown(SIGHT_BEFORE, false) && !KnownBefore(SIGHT_BEFORE, false));
+	KT1_CHECK(!Exists(0, true) && !TypeKnown(0, true));
+	const int contact = SIGHT_RADAR | SIGHT_TRACKED;   // never seen
+	for (const bool immobile: {false, true}) {
+		KT1_CHECK(Exists(contact, immobile) && !TypeKnown(contact, immobile) && !KnownBefore(contact, immobile));
+		KT1_CHECK(Exists(contact | SIGHT_BEFORE, immobile) && TypeKnown(contact | SIGHT_BEFORE, immobile));
+		KT1_CHECK(Exists(SIGHT_NOW, immobile) && TypeKnown(SIGHT_NOW, immobile));
+	}
 }
