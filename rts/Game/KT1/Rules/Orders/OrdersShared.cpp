@@ -121,8 +121,10 @@ void SetTransport(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 	d.Set(DefFlag::Transport, ud.IsTransportUnit() || ud.transportCapacity > 0);
 	d.Set(DefFlag::AirLoadHeight, Param(ud.customParams, "supcom_air_load_height") != nullptr);
 	d.Set(DefFlag::UnloadAll, Is(ud, "supcom_unload_all", "1"));
-	d.Set(DefFlag::IdleLands,
-		Is(ud, "supcom_air", "1") && NumberOf(ud.customParams, "supcom_air_idle_land_delay", land));
+	// the defs' row is air_idle_land_delay (CarryAir pushes it into the move type at creation); supcom_air_idle_land_delay
+	// is only the move type's start value, set by test fixtures
+	d.Set(DefFlag::IdleLands, Is(ud, "supcom_air", "1") && (NumberOf(ud.customParams, "air_idle_land_delay", land)
+		|| NumberOf(ud.customParams, "supcom_air_idle_land_delay", land)));
 	if (ud.transportCapacity > 0 && NumberOf(ud.customParams, "air_land_short_gap", land)
 			&& NumberOf(ud.customParams, "air_cargo_short_gap", cargo)) {
 		d.landShortGap = land;

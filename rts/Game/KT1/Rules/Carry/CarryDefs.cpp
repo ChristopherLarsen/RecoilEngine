@@ -92,12 +92,14 @@ void Carry::LoadConfig(const LuaTable& t) {
 	config.repairSteps = t.GetFloat("repair_steps", 1);
 	config.empty = {t.GetFloat("speed", 1), t.GetFloat("accel", 1), t.GetFloat("turn", 1)};
 	config.slotBig = t.GetFloat("slot_big", 1);
-	config.cargoCap = t.GetFloat("cargo_cap", 0.68f);
-	config.cargoT1 = t.GetFloat("cargo_reduction_t1", 0.16f);
-	config.cargoT2 = t.GetFloat("cargo_reduction_t2", 0.32f);
-	config.cargoT3 = t.GetFloat("cargo_reduction_t3", 0.62f);
-	config.cargoCommander = t.GetFloat("cargo_reduction_commander", 1.05f);
-	config.cargoOther = t.GetFloat("cargo_reduction_other", 1.05f);
+	// PARITY (air audit 2026-12-19): the original's TransportSpeedReduction by tier (0.15, 0.30, 0.60; commanders and
+	// others 1.0) and its floor at 30 % of the transport's base speed (cap 0.70 of it)
+	config.cargoCap = t.GetFloat("cargo_cap", 0.70f);
+	config.cargoT1 = t.GetFloat("cargo_reduction_t1", 0.15f);
+	config.cargoT2 = t.GetFloat("cargo_reduction_t2", 0.30f);
+	config.cargoT3 = t.GetFloat("cargo_reduction_t3", 0.60f);
+	config.cargoCommander = t.GetFloat("cargo_reduction_commander", 1.0f);
+	config.cargoOther = t.GetFloat("cargo_reduction_other", 1.0f);
 	const LuaTable classes = t.SubTable("size_of_class"), slots = t.SubTable("slot_size"), none = t.SubTable("no_pad_use"), each = t.SubTable("pad_size_each");
 	std::vector<int> ids;
 	classes.GetKeys(ids);

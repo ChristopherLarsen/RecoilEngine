@@ -90,11 +90,11 @@ KT1_CASE("CARRY-REPAIR-AGAIN", "13-048: a fresh hit during refuelling restarts r
 }
 
 KT1_CASE("CARRY-CARGOSPEED", "cargo reductions slow a transport to a floor of (1 - cap) of its max speed") {
-	KT1_CHECK(std::abs(TransportSpeedFactor(10, 0.16f + 0.32f, 0.68f) - 0.952f) < 1e-6f);
-	KT1_CHECK(std::abs(TransportSpeedFactor(10, 5 * 0.62f, 0.68f) - 0.69f) < 1e-6f);   // five T3: below the cap
-	KT1_CHECK(std::abs(TransportSpeedFactor(10, 11 * 0.62f, 0.68f) - 0.32f) < 1e-6f);   // past the cap at 6.8: the floor
-	KT1_CHECK(TransportSpeedFactor(10, 0, 0.68f) == 1.0f);   // no cargo: full speed
-	KT1_CHECK(TransportSpeedFactor(0, 3.1f, 0.68f) == 1.0f);   // no max speed: full factor
+	KT1_CHECK(std::abs(TransportSpeedFactor(10, 0.15f + 0.30f, 0.70f) - 0.955f) < 1e-6f);   // the original's T1 + T2
+	KT1_CHECK(std::abs(TransportSpeedFactor(10, 5 * 0.60f, 0.70f) - 0.70f) < 1e-6f);   // five T3: below the cap
+	KT1_CHECK(std::abs(TransportSpeedFactor(10, 12 * 0.60f, 0.70f) - 0.30f) < 1e-6f);   // past the cap at 7: the original's 30 % floor
+	KT1_CHECK(TransportSpeedFactor(10, 0, 0.70f) == 1.0f);   // no cargo: full speed
+	KT1_CHECK(TransportSpeedFactor(0, 3.1f, 0.70f) == 1.0f);   // no max speed: full factor
 }
 
 KT1_CASE("CARRY-NAMED-LAUNCH", "11-071 one selected launch keeps the rest of the deck and survives a save") {
