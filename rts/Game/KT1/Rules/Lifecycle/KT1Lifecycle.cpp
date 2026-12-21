@@ -161,7 +161,9 @@ public:
 			const int unit = in.I32();
 			locked[unit] = in.I32();
 		}
-		return in.Ok();
+		if (!in.Ok()) return false;
+		LC::Relock(locked, [](int id) { return unitHandler.GetUnit(id); });
+		return true;
 	}
 
 	// 02-084. Synced scenarios subscribe for the lifetime of their LuaRules VM.

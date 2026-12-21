@@ -79,6 +79,16 @@ inline float ValueOf(const std::string& name, const std::vector<std::string>& en
 	return 0.0f;
 }
 
+// DS-000156: the engine does not save a unit's unselectable flag, so a load sets it again on every unit still activating
+// (`locked`: unit -> release step; the release clears it as usual). `unitOf(id)`: the unit, or null.
+template<class Locked, class UnitOf>
+inline void Relock(const Locked& locked, UnitOf unitOf) {
+	for (const auto& [id, until] : locked) {
+		auto* u = unitOf(id);
+		if (u != nullptr && !u->isDead) u->noSelect = true;
+	}
+}
+
 // 16-bit headings (65536 a turn): `want` rounded to the nearest whole `step` away from `from`; step 0: `want`
 inline short SnapHeading(short from, short want, int step) {
 	if (step <= 0) return want;
