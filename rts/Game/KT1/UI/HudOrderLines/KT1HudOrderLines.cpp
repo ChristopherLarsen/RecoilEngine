@@ -4,6 +4,7 @@
 // drawing runs here, in the widgets' world call-in, so the layer is theirs.
 
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
@@ -371,12 +372,12 @@ private:
 		if (order->params.size() >= 3 && OG::FormationCentres::Shared().Centre(unit, order->params[0], order->params[2], cx, cz)) {
 			at.x = cx;
 			at.z = cz;
-			at.y = CGround::GetHeightReal(cx, cz, false);
+			at.y = Core::HudMarks::MarkHeight(CGround::GetHeightReal(cx, cz, false));
 		}
 		const int facing = order->cmd < 0 && order->params.size() >= 4 ? static_cast<int>(order->params[3]) : 0;
 		if (order->cmd < 0 && U::Find(-order->cmd) != nullptr) {
 			const auto site = HudSites::Snap(-order->cmd, at.x, at.z, facing);
-			at = {site.x, site.y, site.z};
+			at = {site.x, HudSites::DrawHeight(site.def, site.x, site.z), site.z};
 		}
 		if (book.Same(at.x, at.z, now)) return;
 		OG::Ack m{at.x, at.y, at.z, now, fam, order->cmd, std::max(0, -order->cmd), M::MyTeam(), order->params.size() >= 3};   // DESIGN: a place
@@ -479,7 +480,7 @@ private:
 					return v / HALF;
 				};
 				const float hx = half("place_x", def.xsize), hz = half("place_z", def.zsize);
-				const float ground = view.GroundHeight(l.x, l.z), y = ground + SITE_LIFT;
+				const float y = Core::HudMarks::MarkHeight(view.GroundHeight(l.x, l.z)) + SITE_LIFT;
 				glColor4f(c[0], c[1], c[2], 1.0f);
 				glLineWidth(SITE_LINE);
 				glBegin(GL_LINE_LOOP);
@@ -487,7 +488,7 @@ private:
 				glEnd();
 				glLineWidth(2.0f);                // DESIGN: the widget's
 				glColor4f(1.0f, 1.0f, 1.0f, SITE_ALPHA);
-				Shape(-l.id, M::MyTeam(), l.x, ground, l.z);
+				Shape(-l.id, M::MyTeam(), l.x, HudSites::DrawHeight(-l.id, l.x, l.z), l.z);
 			}
 		}
 	}
@@ -580,7 +581,7 @@ private:
 				if (static_cast<int>(labels.size()) >= ETA_MAX) return;
 				const auto& l = g.legs[i];
 				const float t = eta[i];
-				labels.push_back({{l.x, view.GroundHeight(l.x, l.z) + ETA_LIFT, l.z},
+				labels.push_back({{l.x, Core::HudMarks::MarkHeight(view.GroundHeight(l.x, l.z)) + ETA_LIFT, l.z},
 					Core::HudKit::Fmt("%d:%02d", static_cast<int>(t / MINUTE), static_cast<int>(std::fmod(t, MINUTE)))});
 			}
 		}

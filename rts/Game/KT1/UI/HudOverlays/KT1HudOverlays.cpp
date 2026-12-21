@@ -15,6 +15,7 @@
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
 #include "Game/KT1/Core/Front/OptionChoices.h"
+#include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
@@ -149,7 +150,7 @@ private:
 		const int team = static_cast<int>(ArgNumber(TEAM, -1)), id = static_cast<int>(ArgNumber(ID, -1));
 		if (team < 0 || id < 0 || !M::Army(team)) return;
 		const float x = ArgNumber(X), z = ArgNumber(Z);
-		C::EdgePing marker{x, U::Height(x, z), z, HudKit::Now(), ArgString(TITLE), team, id};
+		C::EdgePing marker{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z, HudKit::Now(), ArgString(TITLE), team, id};
 		if (LostAlly(marker)) return;
 		std::erase_if(arrows, [&](const Arrow& a) { return a.ping.team == team && a.ping.marker == id; });
 		C::ChangeEdgeMarker(pings, ArgString(OP), std::move(marker));

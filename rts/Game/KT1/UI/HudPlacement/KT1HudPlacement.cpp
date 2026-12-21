@@ -291,7 +291,7 @@ private:
 		const auto& v = hover->verdict;
 		const auto& text = v.reason.empty() ? v.note : v.reason;
 		if (text.empty()) return;
-		const auto at = H::OnScreen(hover->x, hover->y, hover->z);
+		const auto at = H::OnScreen(hover->x, H::DrawHeight(hover->def, hover->x, hover->z), hover->z);
 		constexpr P::Colour warn{1.0f, 0.86f, 0.5f, 1.0f}, bad{1.0f, 0.56f, 0.5f, 1.0f};
 		H::DrawLabel(text, at.x, at.y - 32.0f * Scale(), 13.0f * Scale(), v.reason.empty() ? warn : bad);
 		H::DrawEnd();

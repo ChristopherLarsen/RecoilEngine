@@ -110,7 +110,7 @@ private:
 				const int facing = o.params.size() > PLACE ? static_cast<int>(o.params[PLACE]) : 0;
 				// Queued coordinates are already snapped. Camera zoom must not
 				// move an existing order to a different deposit.
-				const H::Site site{o.params[0], o.params[1], o.params[2], -o.id, facing};
+				const H::Site site{o.params[0], H::DrawHeight(-o.id, o.params[0], o.params[2]), o.params[2], -o.id, facing};
 				const Key key{-o.id, static_cast<int>(std::floor(site.x / GRID)), static_cast<int>(std::floor(site.z / GRID))};
 				const auto [at, fresh] = now.try_emplace(key);
 				auto& q = at->second;

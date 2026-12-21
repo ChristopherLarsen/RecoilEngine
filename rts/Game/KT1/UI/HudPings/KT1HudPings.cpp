@@ -10,6 +10,7 @@
 // Reads:      the globals LuaRules/Gadgets/mch_pings.lua calls, alliances, the cursor
 // Lua:        WG.hudPings { Ping, Marker, Goto, Markers, Pings, Rename, Move, Delete, Renew }
 
+#include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
@@ -257,7 +258,7 @@ private:
 	// ---- from the rules ----
 	void Pinged(int team, const std::string& kind, float x, float z) {
 		if (!Allied(team, kind == "launch")) return;
-		const U::Spot at{x, U::Height(x, z), z};
+		const U::Spot at{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
 		if (C::ScoreFlash(kind, team == M::MyTeam())) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row
 		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
@@ -267,7 +268,7 @@ private:
 	void Marked(const std::string& op, int team, int id, float x, float z, const std::string& title) {
 		if (M::Replay()) {
 			if (op == "del") replayMarkers[team].erase(id);
-			else replayMarkers[team][id] = {{x, U::Height(x, z), z}, title};
+			else replayMarkers[team][id] = {{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z}, title};
 		}
 		if (!Allied(team)) return;
 		auto& list = markers[team];
@@ -277,7 +278,7 @@ private:
 			list.erase(id);
 			return;
 		}
-		const U::Spot at{x, U::Height(x, z), z};
+		const U::Spot at{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z};
 		const bool fresh = op == "add" && !list.contains(id);   // renewals restore the marker without a second chat link
 		list[id] = {at, title};
 		if (fresh) {

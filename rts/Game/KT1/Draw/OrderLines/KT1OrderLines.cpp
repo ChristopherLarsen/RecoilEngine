@@ -236,7 +236,11 @@ private:
 				glLineWidth(2.0f);   // DESIGN: the Lua's gl.LineWidth(2)
 				for (const OG::Group& g : groups) {
 					LuaNumber px = 0.0f, py = 0.0f, pz = 0.0f;
-					if (g.n > 1) { px = g.x; pz = g.z; py = dv.GroundHeight(px, pz); }
+					if (g.n > 1) {   // PARITY: the line starts at the mean of the units' own places, height too
+						px = g.x; pz = g.z;
+						for (const int i : g.members) py += entries[i].y;
+						py /= static_cast<LuaNumber>(g.members.size());
+					}
 					else { const OG::Entry& m = entries[g.members[0]]; px = m.x; py = m.y; pz = m.z; }
 					for (const OG::Leg& l : g.legs) {
 						const auto& c = view.oldHues ? OG::PaletteOld(l.fam) : OG::PaletteNew(l.fam);
