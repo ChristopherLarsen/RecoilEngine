@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Profile.h"
+#include "Game/KT1/Core/HudSelect/BandBox.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
@@ -17,6 +18,26 @@ KT1_CASE("HUD-SELECT-QUIET", "a scripted change suppresses only the matching cal
 	cue.Quiet({9});
 	KT1_CHECK(cue.Changed({8}) == 8 && cue.Changed({9}) == 9);
 	KT1_CHECK(!cue.Changed({}));
+}
+
+KT1_CASE("SEL-BAND-BOX-EDGE", "DS-000173: a drag box takes a unit whose box it touches, not only one whose middle it holds") {
+	// the eye at the origin looking along +z; the rectangle is x and y in -0.1..0.1 at depth 1, so -10..10 at depth 100
+	const BandSolid band({0, 0, 0}, {Vec{-0.1f, 0.1f, 1}, Vec{0.1f, 0.1f, 1}, Vec{0.1f, -0.1f, 1}, Vec{-0.1f, -0.1f, 1}}, {0, 0, 1}, 1000.0f);
+	const auto at = [](float x, float y, float z, float half) { return UnitBox{{x, y, z}, {Vec{1, 0, 0}, Vec{0, 1, 0}, Vec{0, 0, 1}}, {half, half, half}}; };
+	KT1_CHECK(band.Takes(at(0, 0, 100, 1)));        // inside
+	KT1_CHECK(band.Takes(at(0, 0, 100, 50)));       // larger than the rectangle on every side
+	for (const float side: {-1.0f, 1.0f}) {
+		KT1_CHECK(band.Takes(at(side * 14, 0, 100, 5)));    // the middle is outside, the edge is in
+		KT1_CHECK(band.Takes(at(0, side * 14, 100, 5)));
+		KT1_CHECK(!band.Takes(at(side * 14, 0, 100, 2)));   // wholly outside
+		KT1_CHECK(!band.Takes(at(0, side * 14, 100, 2)));
+	}
+	KT1_CHECK(!band.Takes(at(0, 0, -100, 5)));      // behind the camera
+	KT1_CHECK(!band.Takes(at(0, 0, 1100, 5)));      // beyond its reach
+	// a long unit lying across the view reaches the rectangle; the same unit turned along the view does not
+	const float half = 20.0f;
+	KT1_CHECK(band.Takes({{25, 0, 100}, {Vec{0, 0, -1}, Vec{0, 1, 0}, Vec{1, 0, 0}}, {2, 2, half}}));
+	KT1_CHECK(!band.Takes({{25, 0, 100}, {Vec{1, 0, 0}, Vec{0, 1, 0}, Vec{0, 0, 1}}, {2, 2, half}}));
 }
 
 KT1_CASE("HUD-SELECT-CUE-ADDED", "audit-ui-sounds-selection: only the first added unit speaks, once per change; a deselect or shrink is silent") {

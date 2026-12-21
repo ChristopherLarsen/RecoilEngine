@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudSelect/BandBox.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -58,6 +59,7 @@
 #include <SDL_keycode.h>
 #include <SDL_mouse.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <unordered_map>
 
@@ -640,16 +642,22 @@ std::optional<int> UnitAt(int x, int y) {
 	return unit == nullptr ? std::nullopt : std::optional<int>(unit->id);
 }
 std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2) {
-	const auto gl = [](float y) { return static_cast<float>(globalRendering->viewSizeY) - y - 1.0f; };
-	const float left = std::min(x1, x2) - static_cast<float>(globalRendering->viewPosX), right = std::max(x1, x2) - static_cast<float>(globalRendering->viewPosX);
-	const float low = std::min(gl(y1), gl(y2)), high = std::max(gl(y1), gl(y2));
+	namespace S = Core::HudSelect;
+	const auto vec = [](const float3& v) { return S::Vec{v.x, v.y, v.z}; };
+	// at least a pixel each way: a flat rectangle has no solid
+	const int left = static_cast<int>(std::floor(std::min(x1, x2))), right = std::max(left + 1, static_cast<int>(std::ceil(std::max(x1, x2))));
+	const int top = static_cast<int>(std::floor(std::min(y1, y2))), bottom = std::max(top + 1, static_cast<int>(std::ceil(std::max(y1, y2))));
+	const auto ray = [&](int x, int y) { return vec(camera->CalcPixelDir(x, y)); };
+	const S::BandSolid solid(vec(camera->GetPos()), {ray(left, top), ray(right, top), ray(right, bottom), ray(left, bottom)},
+		vec(camera->GetForward()), camera->GetFarPlaneDist());
 	std::vector<int> out;
 	for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
 		if (!CanSelectTeam(team)) continue;
 		for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
 			if (unit->noSelect || unit->isDead || unit->GetTransporter() != nullptr || !LuaUtils::IsUnitVisible(L, unit)) continue;
-			const float3 at = camera->CalcViewPortCoordinates(unit->drawPos);
-			if (at.x < left || at.x > right || at.y < low || at.y > high || at.z < 0.0f || at.z > 1.0f) continue;
+			const auto& box = unit->selectionVolume;   // DS-000173: the box a click picks, where the unit is drawn
+			const float3 middle = unit->drawMidPos + unit->GetObjectSpaceVec(box.GetOffsets());
+			if (!solid.Takes({vec(middle), {vec(unit->rightdir), vec(unit->updir), vec(unit->frontdir)}, vec(box.GetHScales())})) continue;
 			out.push_back(unit->id);
 		}
 	}
