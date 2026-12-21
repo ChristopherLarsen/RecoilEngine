@@ -23,6 +23,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
+#include "Game/KT1/Rules/MatchStart/NoRush.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/Features/Feature.h"
@@ -132,9 +133,9 @@ bool MatchStart::ProtectCentre(int32_t team, float& x, float& z) const {
 	const auto it = state.positions.find(team);
 	if (it == state.positions.end()) return false;
 	const auto point = state.pointOf.find(team);   // PARITY:15-060 the map's offset for the army's start point moves the centre
-	const size_t k = point != state.pointOf.end() && point->second > 0 ? static_cast<size_t>(point->second - 1) : protectOffsets.size();
-	x = it->second.x + (k < protectOffsets.size() ? protectOffsets[k].x : 0);
-	z = it->second.z + (k < protectOffsets.size() ? protectOffsets[k].z : 0);
+	const auto centre = NoRush::Centre(it->second, protectOffsets, point != state.pointOf.end() ? point->second : 0);
+	x = centre.x;
+	z = centre.z;
 	return true;
 }
 

@@ -16,6 +16,7 @@
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
+#include "Game/KT1/Rules/MatchStart/NoRush.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
@@ -105,26 +106,14 @@ std::vector<MS::Place> ListedSpots(size_t armies) {
 	}
 	return {};
 }
-// PARITY:15-060 the map list's no-rush offsets (data/map_list.json "noRushOffsets": one [dx, dz] per start spot): the
-// no-rush circle's centre moved off the start point
-std::vector<MS::Place> ListedOffsets() {
-	std::vector<MS::Place> out;
+// PARITY:15-060 the map's no-rush circle in the map list
+NoRush::Circle ListedNoRush() {
 	std::string text, error;
 	CFileHandler file("data/map_list.json", SPRING_VFS_ZIP);
 	Data::Node root;
-	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject("{\"list\":" + text + "}", root, error)) return out;
+	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject("{\"list\":" + text + "}", root, error)) return {};
 	const Data::Node* list = root.Find("list");
-	if (list == nullptr) return out;
-	for (const Data::Node& m : list->items) {
-		const Data::Node* offsets = MatchFacts::At(&m, "noRushOffsets");
-		if (MatchFacts::Text(&m, "name") != mapInfo->map.name || offsets == nullptr) continue;
-		for (const Data::Node& p : offsets->items) {
-			const bool pair = p.items.size() > 1 && p.kind == Data::Node::Kind::List;
-			out.push_back({MatchFacts::Number(pair ? &p.items[0] : nullptr, 0), 0, MatchFacts::Number(pair ? &p.items[1] : nullptr, 0)});
-		}
-		return out;
-	}
-	return out;
+	return list != nullptr ? NoRush::Listed(*list, mapInfo->map.name) : NoRush::Circle();
 }
 void Showcase(int team) {
 	std::vector<MS::Exhibit> units;
@@ -230,8 +219,10 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	const Data::Node* v = MatchFacts::At(times ? &*times : nullptr, "start");
 	state.revealed = MatchOptionsApi::Yes("start_revealed");
 	state.protectSteps = MatchOptionsApi::Number("protect_time", 0) * MINUTE * static_cast<float>(GAME_SPEED);
-	state.protectRadius = MatchFacts::Number(v, "protect_radius", 0) * ELMOS;
-	protectOffsets = ListedOffsets();
+	// the map's own radius; a map without one has the match values'
+	const auto circle = ListedNoRush();
+	state.protectRadius = circle.radius > 0 ? circle.radius : MatchFacts::Number(v, "protect_radius", 0) * ELMOS;
+	protectOffsets = circle.offsets;
 	MS::Spec spec;
 	spec.mode = MatchOptionsApi::Text("start_assignment", "fixed");
 	spec.autoTeam = MatchOptionsApi::Text("auto_team", "none");
