@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/SettingKeys.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/UI/GuiHandler.h"
 #include "System/Config/ConfigHandler.h"
@@ -49,7 +50,8 @@ bool SettingOn(const std::string& key, bool fallback) {
 }
 
 float SettingNumber(const std::string& key, float fallback) {
-	return configHandler->IsSet(key) ? configHandler->GetFloatSafe(key, fallback) : fallback;
+	const std::string holder = Core::SettingKeys::Holder([](const std::string& k) { return configHandler->IsSet(k); }, key);
+	return configHandler->IsSet(holder) ? configHandler->GetFloatSafe(holder, fallback) : fallback;
 }
 
 bool GuardLimits() { return Text("KardashevFxGuardLimiting") == "1" && SettingOn("KardashevFxGuard", true); }

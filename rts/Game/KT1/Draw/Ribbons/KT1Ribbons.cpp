@@ -48,6 +48,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Common/SettingKeys.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Ribbons/RibbonsConfig.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
@@ -414,7 +415,8 @@ private:
 	// ---- settings (configHandler; Lua's SetLimits wins while set)
 	void ReadSettings() {
 		setting = lockSetting ? setting : std::clamp(configHandler->GetIntSafe("KardashevFxShots", 1), 0, 2);   // DESIGN: setting codes 0 none, 1 short, 2 full
-		scale = lockScale ? scale : configHandler->GetFloatSafe("KardashevFxScale", 1.0f);
+		scale = lockScale ? scale : configHandler->GetFloatSafe(
+			KT1::Core::SettingKeys::Holder([](const std::string& k) { return configHandler->IsSet(k); }, "KardashevFxScale"), 1.0f);
 		if (!lockHeavy) {
 			extrasNow = configHandler->GetIntSafe("KardashevRibbonExtrasMax", extrasMax);
 			lifeMaxNow = configHandler->GetIntSafe("KardashevRibbonLifeMax", lifeMax);

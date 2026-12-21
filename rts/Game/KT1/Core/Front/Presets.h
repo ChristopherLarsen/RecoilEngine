@@ -6,6 +6,7 @@
 #define KT1_CORE_FRONT_PRESETS_H
 
 #include "Launch.h"
+#include "Game/KT1/Core/Common/SettingKeys.h"
 
 #include <algorithm>
 
@@ -161,7 +162,7 @@ public:
 			bool all = !list.empty() && SettingNumber(settings.get("GrassDetail")) == static_cast<float>(Grass(name, hw));
 			for (const auto& [key, value]: list) {
 				const bool guarded = limiting && (key == "KardashevDecalScale" || key == "KardashevTrackScale" || key == "KardashevFxScale");
-				all = all && (guarded || SettingNumber(settings.get(key)) == SettingNumber(value));
+				all = all && (guarded || SettingNumber(SettingKeys::Read(settings.get, key)) == SettingNumber(value));
 			}
 			if (all) return name;
 		}
