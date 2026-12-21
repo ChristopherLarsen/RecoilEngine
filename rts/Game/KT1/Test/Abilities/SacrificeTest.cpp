@@ -25,6 +25,16 @@ KT1_CASE("SPC-007-SITE", "a queued sacrifice requires an allied ground site stil
 	KT1_CHECK(!CanSacrifice(donor, true, false, true));
 }
 
+KT1_CASE("SPC-007-UPGRADE", "a running command-unit upgrade takes a sacrifice like a site, banked into its progress (DS-000126)") {
+	Def donor;
+	donor.shareM = 0.6f;
+	donor.shareE = 0.6f;
+	KT1_CHECK(!CanSacrifice(donor, true, false, false, false));
+	KT1_CHECK(CanSacrifice(donor, true, false, false, true));
+	KT1_CHECK(!CanSacrifice(donor, false, false, false, true));
+	KT1_CHECK(Near(Sacrificed(0.5f, 100, 1000, 0.6f, 0.6f, 400, 4000), 0.65f));
+}
+
 KT1_CASE("SPC-007", "a roster engineer's 0.63 shares: the smaller fraction, energy when it limits, capped at 1 (SPC-007 R2, R3)") {
 	KT1_CHECK(Near(Sacrificed(0.25f, 100, 1000, 0.63f, 0.63f, 100, 1000), 0.88f));
 	KT1_CHECK(Near(Sacrificed(0.25f, 100, 1000, 0.63f, 0.63f, 100, 2000), 0.565f));

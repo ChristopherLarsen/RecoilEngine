@@ -100,6 +100,14 @@ struct GivenWork {                   // a repair or reclaim order given to the u
 	float target = 0;
 };
 
+// ORD-004 v14 R6 (DS-000120): the map objects a patrolling builder chose on the leg it walks now. A reclaim that is cut
+// short does not choose the same object again on that leg; the set is emptied when the leg changes.
+struct PatrolPicks {
+	bool set = false;
+	float legX = 0, legZ = 0;        // the patrol point the leg leads to
+	std::vector<int32_t> features;   // reclaim parameters
+};
+
 struct ReachStall {                  // a builder's repair or reclaim target out of reach
 	bool active = false;
 	CommandKind kind = CommandKind::Other;
@@ -224,6 +232,7 @@ public:
 	Column<UnitId> guardShield;      // GG.Ord.guardShield: the guarded unit whose shield it tops up
 	Column<std::vector<GivenWork>> given;
 	Column<ReachStall> stall;
+	Column<PatrolPicks> picks;
 	Column<ReachWalk> walk;
 
 	// tracking

@@ -3,6 +3,7 @@
 #include <cassert>
 
 #include "BuilderCAI.h"
+#include "Game/KT1/Core/Input/Cursor.h"    // KT1 hook: right-click capture (DS-000109)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
@@ -1708,6 +1709,11 @@ int CBuilderCAI::GetDefaultCmd(const CUnit* pointed, const CFeature* feature)
 		if (!teamHandler.Ally(gu->myAllyTeam, pointed->allyteam)) {
 			if (owner->unitDef->canAttack && (owner->maxRange > 0.0f))
 				return CMD_ATTACK;
+
+			// KT1 hook (DS-000109): a finished, capturable enemy takes Capture before Reclaim
+			if (KT1::Core::Input::RightClickCapture(owner->unitDef->canCapture, pointed->unitDef->capturable,
+					KT1::Doors::ParamOf(*pointed, "eco_capturable", 1) == 0, pointed->beingBuilt))
+				return CMD_CAPTURE;
 
 			if (owner->unitDef->canReclaim && pointed->isReclaimable)
 				return CMD_RECLAIM;

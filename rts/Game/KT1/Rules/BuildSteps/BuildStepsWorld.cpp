@@ -74,6 +74,7 @@ CB::UnitFacts EngineWorld::Unit(CB::UnitId unit) {
 	f.health = u->health;
 	f.maxHealth = u->maxHealth;
 	f.progress = u->buildProgress;
+	f.regenPerSecond = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED);
 	// Synced scripts can protect a particular unit with a zero rules parameter. Clearing
 	// the flag restores the blueprint policy, including commander exemptions.
 	f.noCapture = Doors::ParamOf(*u, "eco_capturable", 1) == 0;
@@ -84,7 +85,7 @@ CB::UnitFacts EngineWorld::Unit(CB::UnitId unit) {
 CB::Place EngineWorld::Where(CB::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return {};
-	return {u->pos.x, u->pos.y, u->pos.z, u->speed.w, u->radius};
+	return {u->pos.x, u->pos.y, u->pos.z, u->speed.w, u->radius, u->frontdir.x, u->frontdir.z};
 }
 
 CB::UnitId EngineWorld::Building(CB::UnitId unit) {
@@ -145,6 +146,8 @@ CB::FeatureFacts EngineWorld::Feature(int32_t feature) {
 	f.prop = o->def->customParams.find("prop_class") != o->def->customParams.end();
 	f.left = {o->resources.metal, o->resources.energy};
 	f.maxima = {o->defResources.metal, o->defResources.energy};
+	f.x = o->pos.x;
+	f.z = o->pos.z;
 	return f;
 }
 

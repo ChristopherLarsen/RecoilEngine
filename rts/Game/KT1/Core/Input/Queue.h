@@ -100,7 +100,17 @@ inline Want Target(int id) {
 		default: return Want::None;
 	}
 }
+// DS-000117 (PARITY:faf-re CommandModeData): an armed unit-target order over a picked unit takes the unit, never its point
+inline bool ArmedTakesUnit(int cmd, bool allied) {
+	switch (Target(cmd)) {
+		case Want::Enemy: return !allied;
+		case Want::Friend: return allied;
+		case Want::Any: return true;
+		default: return false;
+	}
+}
 } // namespace QueueDetail
+using QueueDetail::ArmedTakesUnit;
 using QueueDetail::RallyOrder;
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
@@ -114,6 +124,7 @@ struct Drop {
 	int id = 0;
 	Point at;
 	bool own = false;
+	bool reclaimable = true;   // a unit whose data flags it not reclaimable (eco_reclaimable "0") refuses a Reclaim drop
 };
 // the new params of an order that targets a unit or feature, dropped there; nothing: the order stays as it was (UI-151 v2 R5)
 inline std::optional<std::vector<float>> Retarget(int cmd, const Drop& hit, int maxUnits) {
@@ -125,6 +136,7 @@ inline std::optional<std::vector<float>> Retarget(int cmd, const Drop& hit, int 
 	}
 	if (want == Want::None) return std::nullopt;
 	if (hit.kind == Drop::Kind::Unit) {
+		if (cmd == RECLAIM && !hit.reclaimable) return std::nullopt;   // DS-000088: the refused drop leaves the order as it was
 		if (want == Want::Any || (want == Want::Enemy) == !hit.own) return std::vector<float>{static_cast<float>(hit.id)};
 		return std::nullopt;
 	}

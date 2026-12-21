@@ -44,11 +44,14 @@ struct Values {
 	float padFree = 0;             // DESIGN: clearance as a share of the footprint side, where the def gives none
 	float cell = 1;                // PLACEHOLDER: the build cell, elmos
 	float idealStartS = -1;        // REQ ECO-012 v13 R3c: start-up before the ideal motion; below 0: clearance measured on the unit
+	float armTurn = 0;             // DS-000119 (REQ ORD-006 v4 R2): the work arm's turn rate, radians per second; 0: no arm gate
+	float armOnTarget = 0;         // DS-000119: radians off target still on target
+	float armRefTick = 0;          // DS-000119: seconds of one reference tick, for the defs' unfold ticks
 
 	template<class S> void Visit(S&& s) {
 		s(settleSteps); s(stepsPerSecond); s(settlesPerSecond); s(startHealth); s(reclaimFactor); s(captureFactor);
 		s(repairFactor); s(unitReclaimFactor); s(unitReclaimMult); s(wreckMult); s(workLatency); s(reclaimLatency);
-		s(captureGrace); s(exitWait); s(animSteps); s(checkS); s(restartS); s(clearAirS); s(padFree); s(cell); s(idealStartS);
+		s(captureGrace); s(exitWait); s(animSteps); s(checkS); s(restartS); s(clearAirS); s(padFree); s(cell); s(idealStartS); s(armTurn); s(armOnTarget); s(armRefTick);
 	}
 };
 
@@ -66,6 +69,7 @@ struct DefFacts {
 	float maxSpeed = 0;            // ud.speed, elmos per second
 	float accel = 0;               // ud.maxAcc, elmos per second squared
 	float reclaimMult = 0;         // reclaim_time_mult
+	float armUnfold = 0;           // DS-000119: work_arm_unfold_ticks, reference ticks the work arm takes to unfold
 	int32_t xsize = 0;
 	int32_t zsize = 0;
 	bool builder = false;          // ud.isBuilder with a build speed
@@ -81,12 +85,13 @@ struct DefFacts {
 	bool hasPad = false;           // eco_pad_free_fraction given
 	bool hasClear = false;
 	bool hasReclaimMult = false;
+	bool hasArm = false;           // DS-000119: work_arm_unfold_ticks given: the unit's work waits for its arm
 
 	bool Gap() const { return hasGap || hasPad; }   // the factory holds until its unit is clear
 	template<class S> void Visit(S&& s) {
 		s(buildSpeed); s(buildDistance); s(buildTime); s(metal); s(energy); s(padFree); s(extraHold); s(clearDistance);
-		s(rolloff); s(reclaimMult); s(xsize); s(zsize); s(builder); s(factory); s(command); s(canFly); s(capturable);
-		s(reclaimable); s(needsPoint); s(needsHydrocarbon); s(fine); s(hasGap); s(hasPad); s(hasClear); s(hasReclaimMult);
+		s(rolloff); s(reclaimMult); s(armUnfold); s(xsize); s(zsize); s(builder); s(factory); s(command); s(canFly); s(capturable);
+		s(reclaimable); s(needsPoint); s(needsHydrocarbon); s(fine); s(hasGap); s(hasPad); s(hasClear); s(hasReclaimMult); s(hasArm);
 	}
 };
 
@@ -110,9 +115,10 @@ struct UnitFacts {
 	float maxHealth = 0;
 	float progress = 0;            // build progress
 	bool noCapture = false, noReclaim = false;   // PARITY:02-086 per-instance script vetoes
+	float regenPerSecond = 0;      // DS-000118: self-heal a reclaim has to out-drain
 
 	template<class S> void Visit(S&& s) {
-		s(exists); s(dead); s(beingBuilt); s(def); s(team); s(facing); s(health); s(maxHealth); s(progress);
+		s(exists); s(dead); s(beingBuilt); s(def); s(team); s(facing); s(health); s(maxHealth); s(progress); s(regenPerSecond);
 	}
 };
 
@@ -142,8 +148,10 @@ struct Place {
 	float z = 0;
 	float speed = 0;
 	float radius = 0;
+	float fx = 0;                  // DS-000119: the hull's front direction on the ground (zero: unknown)
+	float fz = 0;
 
-	template<class S> void Visit(S&& s) { s(x); s(y); s(z); s(speed); s(radius); }
+	template<class S> void Visit(S&& s) { s(x); s(y); s(z); s(speed); s(radius); s(fx); s(fz); }
 };
 
 // the guard orders among the first orders of a queue, in order
@@ -174,8 +182,10 @@ struct FeatureFacts {
 	bool prop = false;             // a map prop (customParams.prop_class), not a wreck
 	Amounts left;
 	Amounts maxima;
+	float x = 0;                   // DS-000119: where it lies (the work arm turns toward it)
+	float z = 0;
 
-	template<class S> void Visit(S&& s) { s(exists); s(prop); s(left.m); s(left.e); s(maxima.m); s(maxima.e); }
+	template<class S> void Visit(S&& s) { s(exists); s(prop); s(left.m); s(left.e); s(maxima.m); s(maxima.e); s(x); s(z); }
 };
 
 // a unit near a deposit
@@ -247,6 +257,7 @@ public:
 	virtual Amounts BuildFactors(UnitId) { return {1, 1}; }   // REQ ECO-014: adjacency at request time
 	virtual void Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) = 0;   // an economy request
 	virtual void Gain(int32_t team, Amounts amount) = 0;                     // reclaim income of this settle
+	virtual void EndCapture(UnitId /*captor*/, UnitId /*target*/) {}   // DS-000093: a refused transfer finishes the captor's order
 	virtual void ReclaimOrder(UnitId builder, int32_t feature) = 0;          // in front of the queue
 	virtual void Reclaimed(UnitId /*builder*/, float /*metal*/, float /*energy*/) {}   // leaf 18-179: what this unit has taken
 	virtual void UnitValue(UnitId unit, Param param, float value) = 0;       // allied; a unit that is gone: nothing

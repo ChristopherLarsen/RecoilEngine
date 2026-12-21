@@ -70,6 +70,7 @@ CB::DefFacts Read(const UnitDef& def) {
 	d.hasClear = Number(def, "eco_clear_distance", d.clearDistance);
 	Number(def, "eco_rolloff", d.rolloff);
 	d.hasReclaimMult = Number(def, "reclaim_time_mult", d.reclaimMult);
+	d.hasArm = Number(def, "work_arm_unfold_ticks", d.armUnfold);   // DS-000119
 	return d;
 }
 

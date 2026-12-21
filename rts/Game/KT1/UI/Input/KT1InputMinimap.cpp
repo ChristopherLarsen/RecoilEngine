@@ -128,25 +128,32 @@ private:
 		if (logged++ < LOGGED) Echo("[MM-ORDER] " + what + " order at " + HudKit::Number(at.x, "%.0f") + "," + HudKit::Number(at.z, "%.0f"));
 	}
 
+	std::optional<std::pair<float, int>> PickUnit(const U::Spot& at) {
+		const auto size = Input::MapSize();
+		std::optional<std::pair<float, int>> pick;
+		for (const int u: Input::UnitsNear(L, at.x, at.z, std::max(size.x, size.z) * PICK)) {
+			const auto p = HudSites::Place(L, u);
+			const float d = p ? SquareTo(p->x, p->z, at.x, at.z) : 0.0f;
+			if (p && (!pick || d < pick->first)) pick = {d, u};
+		}
+		return pick;
+	}
 	// R3: the armed order at the point (R2), else the main view's smart order there
 	bool Order(float x, float y, int button, unsigned char options) {
 		const auto units = M::Selection();
 		const auto at = units.empty() || !OnMap(x, y) ? std::nullopt : ToWorld(x, y);
 		if (!at) return false;
 		if (const int armed = U::ActiveId().value_or(0); armed > 0) {
-			Input::Give(L, units, armed, {at->x, at->y, at->z}, options);
+			const auto hit = PickUnit(*at);
+			if (hit && I::ArmedTakesUnit(armed, Input::SameAllyTeam(hit->second)))   // DS-000117: the unit, as the main view
+				Input::Give(L, units, armed, {static_cast<float>(hit->second)}, options);
+			else Input::Give(L, units, armed, {at->x, at->y, at->z}, options);
 			Log("armed " + std::to_string(armed), *at);
 			if ((options & Input::SHIFT) == 0) Input::Disarm();           // REQ UI-139 v2 R2
 			return true;
 		}
 		if (button != Input::RIGHT_BUTTON) return false;
-		const auto size = Input::MapSize();
-		std::optional<std::pair<float, int>> pick;
-		for (const int u: Input::UnitsNear(L, at->x, at->z, std::max(size.x, size.z) * PICK)) {
-			const auto p = HudSites::Place(L, u);
-			const float d = p ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
-			if (p && (!pick || d < pick->first)) pick = {d, u};
-		}
+		const auto pick = PickUnit(*at);
 		if (pick && !Input::SameAllyTeam(pick->second)) Input::Give(L, units, Input::ATTACK, {static_cast<float>(pick->second)}, options);
 		else if (pick && !(units.size() == 1 && units.front() == pick->second)) Input::Give(L, units, Input::GUARD, {static_cast<float>(pick->second)}, options);
 		else {                             // a move waits for the release: a drag is a formation move, a click a move
