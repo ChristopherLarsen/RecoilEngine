@@ -291,6 +291,8 @@ float UpkeepOf(const State& s, const Upgraded& u);   // the installed upgrades' 
 // 06-075: a weapon gated by an upgrade name is on while that upgrade is installed; ungated (empty) always on.
 // PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
 bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
+// CMB-023 R6: whether the unit's gated stun works. `stunning`: the upgrades of its set that switch it on; none: not the set's to say
+std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
 // A waiting task can retain progress. An install merely queued behind a
 // wait must not activate effects or interrupt the navigator before its turn.
@@ -316,6 +318,8 @@ inline int ReachTab(int installed, std::span<const int> steps) {
 	return tab;
 }
 bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading = false);   // DS-000126: a running (unpaused) command-unit upgrade takes it too
+// PARITY: a deputy sacrifices only while the upgrade that grants the order (its def's gate) is installed; no gate: always
+bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate);
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none

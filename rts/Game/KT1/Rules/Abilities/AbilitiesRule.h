@@ -86,11 +86,13 @@ private:
 	std::vector<std::map<int32_t, std::string>> tips;        // by set and name's place: the install order's tooltip
 	std::vector<std::map<int32_t, std::vector<Core::Buffs::Buff>>> buffs;   // 13-008: by set and name's place; config, not saved
 	std::vector<std::map<int32_t, uint32_t>> toggleCaps;   // 11-115: toggle caps an installed upgrade grants, by set and name; config, not saved
+	std::vector<std::set<int32_t>> stunUps;                // CMB-023 R6: by set, the upgrades that switch the gun's stun on; config, not saved
 	void BuildDefs();
 	Core::Abilities::Def DefOf(const UnitDef& ud) const;
 	void Do(const Doors::Note& n);
 	static void DoEffects(CUnit& u, const std::vector<float>& v);
 	void SpecialButtons(CUnit& u) const;
+	bool SacrificeOpen(const CUnit& u) const;                // a def's spc_sacrifice_enhancement: the upgrade that grants the order
 	void Sacrifice(int32_t unit, float site, bool& remove);
 	int SpecialCallIn(const std::string& callin, lua_State* L, int first);
 	void UpgradeButtons(CUnit& u, int32_t set);

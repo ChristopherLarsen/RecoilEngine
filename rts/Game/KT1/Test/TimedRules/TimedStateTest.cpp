@@ -389,3 +389,21 @@ KT1_CASE("TMR-LIMITS", "weapon numbers 1 to MAX_UNIT_WEAPONS have a charge slot,
 	KT1_CHECK_EQ(static_cast<int>(s.rowIds.size()), MAX_RULES);
 	KT1_CHECK_EQ(RuleIndex(s, "extra" + std::to_string(MAX_RULES)), NONE);
 }
+
+KT1_CASE("TMR-EMP-CHARGE", "the deputy's EMP charge: the stun lasts by tier, spares the excluded, and stops when the upgrade goes") {
+	Fixture f(30);
+	f.defs.stuns[GATED].entries = {Entry(4.0f, 24.0f, {GRADE1}, {RAMPART}, 30), Entry(3.0f, 24.0f, {ANYTHING}, {GRADE1}, 30)};
+	f.Add(1, At(0, 0));
+	f.Add(2, At(5, 2));
+	f.Add(3, At(6, 2, WALL));
+	const float at[3] = {5, 0, 0};
+	SetStunEnabled(f.state, 1, true, f.world);
+	StunExplosion(f.state, f.cx, GATED, at, 1, 0, f.world);
+	KT1_CHECK(Stunned(f.state, 2));
+	KT1_CHECK(!Stunned(f.state, 3));
+	SetStunEnabled(f.state, 1, false, f.world);
+	f.Add(4, At(4, 2));
+	StunExplosion(f.state, f.cx, GATED, at, 1, 1, f.world);
+	KT1_CHECK(!Stunned(f.state, 4));
+	KT1_CHECK(!f.world.units[1].stunParam);
+}

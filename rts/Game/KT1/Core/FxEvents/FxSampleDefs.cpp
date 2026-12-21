@@ -308,7 +308,7 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.faction = UnitFactionOf(code != nullptr ? std::string_view(*code) : std::string_view(), code != nullptr, unit.name);
 	out.deathKind = synced.deathKind;
 	const bool stealthField = Number(Find(p, "int_stealth_radar")).value_or(0.0f) > 0.0f || Number(Find(p, "int_stealth_sonar")).value_or(0.0f) > 0.0f;   // INT-002 field radius (map units); self stealth has none
-	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr, stealthField);
+	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr && Find(p, "spc_jam_enhancement") == nullptr, stealthField);
 	out.buildSlot = synced.buildSlot;
 	ReadMoveDesc(Value(p, "pm_desc"), out);
 	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);

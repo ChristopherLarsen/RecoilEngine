@@ -177,12 +177,15 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	const AB::Effects e = AB::EffectsOf(state, s);
 	const int32_t pulse = state.extraRoles[AB::PULSE];   // 13-094: the stun pulse runs in TimedRules
 	if (!s.other) TimedRules::SetPulse(id, pulse != 0 && s.installed.count(pulse) != 0);
+	if (s.set >= 0 && static_cast<size_t>(s.set) < stunUps.size())   // PARITY: the EMP charge gives the gun its stun while installed
+		if (const auto on = AB::StunGate(stunUps[static_cast<size_t>(s.set)], s.installed)) TimedRules::SetStunEnabled(id, *on);
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
 	for (CWeapon* w : u->weapons) {   // 06-075: weapons a fitted upgrade brings, on while it is installed
 		const auto it = w->weaponDef->customParams.find("enhancement");
 		if (it != w->weaponDef->customParams.end()) w->kt1Off = !AB::GatedOn(state, s, it->second);   // KT1 lint: allow direct-write the rule has no check mode
 	}
+	Doors::EditDescDisabled(*u, SACRIFICE, !SacrificeOpen(*u));   // PARITY: the order comes and goes with its upgrade
 	const float delta = e.healthAdd - s.bonusHealth;   // R1: maximum and current health move by the same amount
 	if (delta != 0) {
 		const float hp = u->health;

@@ -44,9 +44,15 @@ public:
 	bool ShotAllow(int32_t unit, int32_t team);
 	void ShotCreated(int32_t projectile, int32_t owner);
 	void ShotGone(int32_t projectile);
-	void Impact(int32_t projectile, const float (&p)[3], int32_t attacker);
+	void Impact(int32_t projectile, const float (&p)[3], int32_t attacker, int32_t weapon = Doors::NO_UNIT);   // weapon: a deputy's own shot
+	// the shot of a unit: the Commander's, or a deputy's own overcharge weapon (customParams cmd_shot = 1); nullptr: none
+	const Core::Commander::Shot* ShotOfDef(int32_t def) const;
+	bool ShotOpen(const CUnit& u) const;        // a Commander's always; a deputy's while the upgrade that brings the weapon is fitted
+	bool IsShotWeapon(int32_t weapon) const { return weapon == static_cast<int32_t>(state.values.shot.weapon) || shots.count(weapon) != 0; }
 	void ShotFrame(int32_t f);
 	void ShotForget(int32_t unit);
+	static constexpr int32_t SHOT_AUTO = 39100;   // DESIGN (unit_cmd_shot.lua): the toggle's command
+	void SetAuto(int32_t unit, bool on);
 	// the death blast (unit_cmd_death)
 	void Died(int32_t unit);
 
@@ -67,6 +73,8 @@ public:
 		Clip landing, cargo, takeoff;     // Landing over the descent, CargoBay from touchdown, Takeoff from liftoff
 	};
 	std::map<int32_t, Ship> ships;
+	std::map<int32_t, Core::Commander::Shot> shots;   // [weapon def] the deputies' overcharges: rebuilt at load, not saved
+	std::map<int32_t, int32_t> shotDefs;              // [unit def] its weapon def in shots
 	bool IsShip(int32_t def) const { return ships.count(def) != 0; }
 
 private:
@@ -81,7 +89,7 @@ private:
 	void Step(int32_t unit, Core::Commander::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy);
 	void StartPod(int32_t unit, Core::Commander::Unit& c);
 	void EndArrival(int32_t unit, Core::Commander::Unit& c, int32_t f);
-	int32_t NearestInReach(const CUnit& u, int32_t team) const;
+	int32_t NearestInReach(const CUnit& u, int32_t team, float range) const;
 	void Log(const char* format, ...) __attribute__((format(printf, 2, 3)));   // DESIGN: the arguments' places
 	bool passing = false;             // inside a stop of its own; not kept between calls
 };

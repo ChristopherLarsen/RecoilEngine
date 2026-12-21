@@ -2,6 +2,10 @@
 // KT1 Core tests: command units, as the unit_cmd gadgets have it.
 #include "Game/KT1/Core/Commander/CommanderState.h"
 
+#include <map>
+#include <optional>
+#include <string>
+
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -201,4 +205,32 @@ KT1_CASE("COMMANDER-SHIP-RAMP", "the commander walks from the bay down the ramp 
 	float wx = 0, wz = 0;   // model +x is the unit's left: facing +z, the right is world -x
 	CO::ModelToWorld(5, 10, 0, 1, -1, 0, wx, wz);
 	KT1_CHECK(wx == 5 && wz == 10);
+}
+
+KT1_CASE("CMD-005-DEPUTY-OVERCHARGE", "a deputy's overcharge takes its own weapon's numbers, and the Commander's for the rest") {
+	CO::Shot base;
+	base.weapon = 7;
+	base.period = 100;
+	base.radius = 20;
+	base.detect = 24;
+	base.range = 176;
+	base.minStored = 5000;
+	base.dmgMin = 2500;
+	base.dmgMax = 15000;
+	base.fraction = 0.9f;
+	base.perDamage = 4;
+	base.vsStructure = 800;
+	base.vsCommand = 400;
+	const std::map<std::string, float> own = {{"cmd_shot_radius", 2.5f}, {"cmd_shot_period", 7.5f}, {"cmd_shot_min_stored", 7500.0f}, {"cmd_shot_dmg_min", 1250.0f}};
+	const CO::Shot v = CO::ShotOf(base, 42, 200, 8, 10, [&own](const char* key) -> std::optional<float> {
+		const auto it = own.find(key);
+		return it != own.end() ? std::optional<float>(it->second) : std::nullopt;
+	});
+	KT1_CHECK(v.weapon == 42 && v.range == 200 && v.radius == 20 && v.period == 75);
+	KT1_CHECK(v.minStored == 7500 && v.dmgMin == 1250 && v.dmgMax == 15000 && v.detect == 24);
+	KT1_CHECK(v.vsStructure == 800 && v.vsCommand == 400 && v.perDamage == 4);
+	KT1_CHECK(CO::HitOf(v, 10000, 1, 100).damage == 1250);      // its own floor, not the Commander's
+	KT1_CHECK(CO::ReadShotStatus(v, 200, CO::NONE, 7499, false, false).manualPaused);
+	KT1_CHECK(!CO::ReadShotStatus(v, 200, CO::NONE, 7500, false, false).manualPaused);
+	KT1_CHECK(CO::ReadShotStatus(v, 200, CO::NONE, 7500, true, false).manualPaused);   // not fitted: given as inactive
 }

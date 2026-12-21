@@ -111,6 +111,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 	tips.clear();
 	buffs.clear();
 	toggleCaps.clear();
+	stunUps.clear();
 	for (int i = 1; i <= names.GetLength(); ++i) state.names.push_back(names.GetString(i, ""));
 	for (int i = 1; i <= sets.GetLength(); ++i) {
 		const LuaTable set = sets.SubTable(i);
@@ -118,6 +119,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 		tips.emplace_back();
 		buffs.emplace_back();
 		toggleCaps.emplace_back();
+		stunUps.emplace_back();
 		for (int k = 1; k <= set.GetLength(); ++k) {
 			const LuaTable row = set.SubTable(k);
 			const AB::Upgrade u = UpgradeAt(row);
@@ -125,6 +127,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 			tips.back()[u.name] = row.GetString("tip", "");
 			// 11-115: optional toggles = "shield, stealth": caps the upgrade grants while installed (as the original's enhancements add toggle caps)
 			if (const uint32_t caps = Core::Toggles::MaskFromKinds(row.GetString("toggles", "")); caps != 0) toggleCaps.back()[u.name] = caps;
+			if (row.GetBool("stun", false)) stunUps.back().insert(u.name);   // optional stun = true: the EMP charge
 			// 13-008: optional buffs = {{affect = "vision", add = 0, mult = 1}, ...}; kinds in Core/Buffs/BuffLayer.h
 			const LuaTable list = row.SubTable("buffs");
 			for (int b = 1; list.IsValid() && b <= list.GetLength(); ++b) {
@@ -134,6 +137,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 				if (buff.affect == Core::Buffs::Affect::Count) continue;
 				buff.add = e.GetFloat("add", 0.0f);     // DESIGN: no add
 				buff.mult = e.GetFloat("mult", 1.0f);   // DESIGN: no mult
+				buff.weapon = e.GetInt("weapon", 0);   // from 1: that weapon alone (a deputy's main gun)
 				buffs.back()[u.name].push_back(buff);
 			}
 		}

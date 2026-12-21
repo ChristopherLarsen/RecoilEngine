@@ -14,7 +14,6 @@
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "Sim/Misc/GlobalSynced.h"
-#include "System/Log/ILog.h"
 #include "Rendering/GL/myGL.h"
 
 #include <map>
@@ -435,7 +434,7 @@ private:
 		const auto found = intelOf.find(d.id);
 		if (found != intelOf.end()) return found->second;
 		const auto i = Core::HudKit::IntelOf(d, {});
-		const float jam = d.Number("spc_jam_radius").value_or(0.0f);
+		const float jam = d.Param("spc_jam_enhancement").empty() ? d.Number("spc_jam_radius").value_or(0.0f) : 0.0f;
 		return intelOf[d.id] = {i.radar, i.sonar, i.omni, i.stealthRadar, i.stealthSonar, i.cloakField, jam};
 	}
 	void Sources(const U::Def& d, const U::Spot& p, float alpha, float width, int unit = -1) {

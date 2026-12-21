@@ -21,6 +21,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
@@ -47,8 +48,24 @@ bool AtWork(const CUnit& u, const CCommandQueue& q) {   // R2: no shot while bui
 }
 } // namespace
 
+const CO::Shot* Commander::ShotOfDef(int32_t def) const {
+	if (state.IsCommand(def)) return &state.values.shot;
+	const auto w = shotDefs.find(def);
+	return w != shotDefs.end() ? &shots.at(w->second) : nullptr;
+}
+
+bool Commander::ShotOpen(const CUnit& u) const {
+	if (state.IsCommand(u.unitDef->id)) return true;
+	const CO::Shot* v = ShotOfDef(u.unitDef->id);
+	return v != nullptr && std::any_of(u.weapons.begin(), u.weapons.end(), [&](const CWeapon* w) {
+		return w != nullptr && w->weaponDef->id == static_cast<int>(v->weapon) && !w->kt1Off;
+	});
+}
+
 bool Commander::ShotAllow(int32_t id, int32_t team) {   // R2: refused below the stored energy
-	if (Energy(team) >= state.values.shot.minStored) return true;
+	const CUnit* own = Doors::Unit(id);
+	const CO::Shot* shot = own != nullptr ? ShotOfDef(own->unitDef->id) : nullptr;
+	if (Energy(team) >= (shot != nullptr ? *shot : state.values.shot).minStored) return true;
 	Log("[M1] special shot refused for unit %d: stored energy below the threshold", id);
 	if (CUnit* u = Doors::Unit(id)) {
 		Doors::Param(*u, "cmb_refused", std::string("cmd_shot"));
@@ -72,11 +89,12 @@ void Commander::ShotGone(int32_t projectile) {
 	state.shells.erase(projectile);
 }
 
-void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker) {
+void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker, int32_t weapon) {
 	// 13-041: claim settlement before any resource writes or nested callbacks.
 	const int32_t split = state.Release(projectile);
 	if (split == 0) return;
-	const CO::Shot& v = state.values.shot;
+	const auto deputy = shots.find(weapon);
+	const CO::Shot& v = deputy != shots.end() ? deputy->second : state.values.shot;
 	CO::Shell s = state.shells.at(projectile);
 	const int32_t team = s.team;
 	if (s.target != CO::NONE && Doors::Living(s.target) == nullptr) s.ground = true;   // case I: it lands on the ground
@@ -162,10 +180,10 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 }
 
 // the nearest enemy in sight within the shot's range that a manual-fire order may take (ties: the lower id)
-int32_t Commander::NearestInReach(const CUnit& u, int32_t team) const {
+int32_t Commander::NearestInReach(const CUnit& u, int32_t team, float range) const {
 	int32_t best = Doors::NO_UNIT;
 	float bestD = 0;
-	for (const int32_t id : Doors::InCylinder(u.pos.x, u.pos.z, state.values.shot.range)) {
+	for (const int32_t id : Doors::InCylinder(u.pos.x, u.pos.z, range)) {
 		const CUnit* t = Doors::Unit(id);
 		if (teamHandler.AlliedTeams(t->team, team) || !losHandler->InLos(t, u.allyteam) || Refused(u.id, id)) continue;
 		const float d = u.midPos.distance(t->midPos);
@@ -205,34 +223,50 @@ void Commander::GameFrame(int frame) {
 
 void Commander::ShotFrame(int32_t f) {
 	if (MatchFreezeApi::Frozen()) return;
-	const CO::Shot& v = state.values.shot;
 	if (f % static_cast<int32_t>(state.values.arrival.tick) != 0) return;
 	std::vector<int32_t> keys;
 	for (const auto& [id, c] : state.units) keys.push_back(id);
+	const size_t commanders = keys.size();
+	for (const auto& [def, weapon] : shotDefs)
+		for (int t = 0; t < teamHandler.ActiveTeams(); ++t)
+			for (const CUnit* u : unitHandler.GetUnitsByTeamAndDef(t, def))
+				if (state.units.count(u->id) == 0) keys.push_back(u->id);
+	std::sort(keys.begin() + commanders, keys.end());   // a fixed order: synced
 	for (const int32_t id : keys) {
 		const auto c = state.units.find(id);
 		CUnit* u = Doors::Unit(id);
-		if (c == state.units.end() || c->second.dead || c->second.arriving || u == nullptr) continue;
+		if (u == nullptr || u->isDead || (c != state.units.end() && (c->second.dead || c->second.arriving))) continue;
+		const CO::Shot* shot = ShotOfDef(u->unitDef->id);
+		if (shot == nullptr) continue;
+		const CO::Shot& v = *shot;
+		const bool open = ShotOpen(*u);
 		// Current owner pays for new actions. Existing events retain their original owner.
 		const int32_t team = u->team;
 		const float energy = Energy(team);
 		const CCommandQueue& q = Doors::Queue(*u);
 		const bool armed = !q.empty() && q.front().GetID() == CMD_MANUALFIRE;
-		const bool inactive = u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr;
+		const bool inactive = !open || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr;
 		const bool reloading = std::any_of(u->weapons.begin(), u->weapons.end(), [&](const CWeapon* w) {
 			return w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon) && w->reloadStatus > gs->frameNum;
 		});
 		const auto last = state.lastShot.find(id);
 		const auto status = CO::ReadShotStatus(v, f, last != state.lastShot.end() ? last->second : CO::NONE, energy, inactive, reloading);
 		Doors::EditDescDisabled(*u, CMD_MANUALFIRE, status.manualPaused);
-		if (armed && energy < v.minStored) {   // R2: became impossible
+		float range = v.range;
+		if (!state.IsCommand(u->unitDef->id)) {
+			Doors::EditDescDisabled(*u, SHOT_AUTO, !open);   // PARITY: both orders come and go with the upgrade
+			if (!open && state.automatic.count(id) != 0) SetAuto(id, false);
+			for (const CWeapon* w : u->weapons)   // a range upgrade reaches the automatic shot too
+				if (w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon)) range = w->range;
+		}
+		if (armed && (!open || energy < v.minStored)) {   // R2: became impossible
 			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(CMD_MANUALFIRE)}, ALT_KEY);
 			continue;
 		}
 		if (armed || status.autoPaused || state.automatic.count(id) == 0 || AtWork(*u, q)) continue;
-		const CUnit* near = CGameHelper::GetClosestEnemyUnit(u, u->pos, v.range, u->allyteam);
+		const CUnit* near = CGameHelper::GetClosestEnemyUnit(u, u->pos, range, u->allyteam);
 		int32_t target = near != nullptr ? near->id : Doors::NO_UNIT;
-		if (near != nullptr && Refused(id, target)) target = NearestInReach(*u, team);
+		if (near != nullptr && Refused(id, target)) target = NearestInReach(*u, team, range);
 		if (target != Doors::NO_UNIT) Doors::Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MANUALFIRE), 0.0f, static_cast<float>(target)}, ALT_KEY);
 	}
 }

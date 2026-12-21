@@ -60,4 +60,32 @@ KT1_CASE("BUFFS-DS67-FRESH-REWRITES", "after a load the first recompute re-deriv
 	KT1_CHECK_EQ(ApplyReload(36.0f, neutral), 36.0f);  // the rewrite from the def gives hum_cmd_gun's 36 ticks back
 	KT1_CHECK_EQ(ApplyReload(36.0f, gun), 18.0f);
 }
+
+// The deputies' gun upgrades. PARITY: community-patched values, map units; the ranges and radii reach the engine in elmos.
+KT1_CASE("BUFFS-DEPUTY-HE", "HE ordnance: the main gun reaches 35 with 2 more damage radius, the other weapons stay") {
+	const Buff he[] = {{Affect::Range, 80.0f, 1.0f, 1}, {Affect::Splash, 16.0f, 1.0f, 1}};
+	const Sums gun = Total(he, 1), other = Total(he, 2), unit = Total(he);
+	KT1_CHECK_EQ(Apply(200.0f, gun[size_t(Affect::Range)]), 280.0f);   // 25 -> 35 map units
+	KT1_CHECK_EQ(Apply(0.0f, gun[size_t(Affect::Splash)]), 16.0f);     // 0 -> 2
+	KT1_CHECK(Neutral(other[size_t(Affect::Range)]) && Neutral(other[size_t(Affect::Splash)]));
+	KT1_CHECK(Neutral(unit[size_t(Affect::Range)]));
+}
+
+KT1_CASE("BUFFS-DEPUTY-FOCUS", "focus convertor: 200 more damage and range 35 on the main gun alone, and both go with it") {
+	const Buff focus[] = {{Affect::Damage, 200.0f, 1.0f, 1}, {Affect::Range, 80.0f, 1.0f, 1}};
+	const Sums gun = Total(focus, 1);
+	KT1_CHECK_EQ(ApplyDamage(300.0f, gun[size_t(Affect::Damage)]), 500.0f);
+	KT1_CHECK_EQ(Apply(200.0f, gun[size_t(Affect::Range)]), 280.0f);
+	KT1_CHECK(Neutral(Total(focus, 2)[size_t(Affect::Damage)]));
+	const Sums removed = Total({}, 1);
+	KT1_CHECK(MustWrite(false, removed[size_t(Affect::Damage)], gun[size_t(Affect::Damage)]));   // removal writes the def's value back
+	KT1_CHECK(MustWrite(true, removed[size_t(Affect::Range)], removed[size_t(Affect::Range)]));  // and so does a removal after a load
+}
+
+KT1_CASE("BUFFS-DEPUTY-SUPPRESS", "stability suppressant: 3.5 more damage radius and range 40; a buff for every weapon still adds up") {
+	const Buff list[] = {{Affect::Splash, 28.0f, 1.0f, 1}, {Affect::Range, 80.0f, 1.0f, 1}, {Affect::Range, 0.0f, 0.5f}};
+	KT1_CHECK_EQ(Apply(0.0f, Total(list, 1)[size_t(Affect::Splash)]), 28.0f);
+	KT1_CHECK_EQ(Apply(240.0f, Total(list, 1)[size_t(Affect::Range)]), 160.0f);   // (240 + 80) * 0.5
+	KT1_CHECK_EQ(Apply(240.0f, Total(list, 2)[size_t(Affect::Range)]), 120.0f);
+}
 }

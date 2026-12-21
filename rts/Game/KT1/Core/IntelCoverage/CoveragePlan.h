@@ -44,6 +44,14 @@ float ContactCentre(float displaced, float cell, float extent);
 std::array<float, 2> JamOffset(float minMu, float maxMu, float elmosPerMu, float uRadius, float uAngle, float uMagnitude,
                                float (*cos)(float), float (*sin)(float));
 
+// does the jammer's own switching let it work? A jammer of its own follows the unit's activation, and its jamming switch when
+// it has one. One an upgrade brings (gated) works only while the upgrade has given the unit the switch, and not off the unit's
+// activation (PARITY: the original's RadarJammer upgrade turns the jammer on when fitted and off when removed).
+constexpr bool JamSwitchedOn(bool gated, bool activated, bool hasSwitch, bool allowed, bool working) {
+	if (gated) return allowed && working;
+	return activated && (!hasSwitch || (allowed && working));
+}
+
 struct Plan {
 	bool stagger = false;
 	int32_t SG = 0;         // the detection slice period

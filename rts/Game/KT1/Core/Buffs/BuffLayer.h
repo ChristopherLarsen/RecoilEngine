@@ -29,6 +29,7 @@ struct Buff {
 	Affect affect = Affect::MaxHealth;
 	float add = 0.0f;    // added to the base
 	float mult = 1.0f;   // PARITY: multipliers stack by multiplying (1 = none)
+	int32_t weapon = 0;  // damage, range, splash, rate of fire: only this weapon, from 1 (0: every weapon)
 };
 
 struct Sum {
@@ -38,11 +39,12 @@ struct Sum {
 
 using Sums = std::array<Sum, AFFECT_COUNT>;
 
-inline Sums Total(std::span<const Buff> buffs) {
+// weapon: the sums for that weapon, from 1, with the buffs meant for it alone; 0: the unit's own, without those
+inline Sums Total(std::span<const Buff> buffs, int32_t weapon = 0) {
 	Sums s{};
 	for (const Buff& b : buffs) {
 		const size_t i = static_cast<size_t>(b.affect);
-		if (i >= AFFECT_COUNT) continue;
+		if (i >= AFFECT_COUNT || (b.weapon != 0 && b.weapon != weapon)) continue;
 		s[i].add += b.add;
 		s[i].mult *= b.mult;
 	}

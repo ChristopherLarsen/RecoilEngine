@@ -7,10 +7,12 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/PassDoors.h"
@@ -147,19 +149,12 @@ constexpr const char* CORE = "Command unit core";
 constexpr const char* DEATH = "Command unit death blast";
 constexpr const char* MOVES = "Command unit order latency";
 constexpr const char* SHOTS = "Command unit special shot";
-constexpr int32_t SHOT_AUTO = 39100;   // DESIGN (unit_cmd_shot.lua): the toggle's command
+constexpr int32_t SHOT_AUTO = Commander::SHOT_AUTO;
 constexpr const char* AUTO_OFF = "Auto shot off";
 constexpr const char* AUTO_ON = "Auto shot on";
 
-void SetAuto(Commander& r, int id, bool on) {
-	CUnit* u = Doors::Living(id);
-	if (u == nullptr || !r.state.IsCommand(u->unitDef->id)) return;
-	if (on) r.state.automatic[id] = 1;
-	else r.state.automatic.erase(id);
-	Doors::EditDescParams(*u, SHOT_AUTO, {on ? "1" : "0", AUTO_OFF, AUTO_ON});
-}
 int LAuto(lua_State* L) {
-	SetAuto(*Self(L), Int(L, A1), lua_isnumber(L, A2) ? Num(L, A2) != 0 : Bool(L, A2));
+	Self(L)->SetAuto(Int(L, A1), lua_isnumber(L, A2) ? Num(L, A2) != 0 : Bool(L, A2));
 	return 0;
 }
 int LCoreAllow(lua_State* L) {   // u, cmd, numeric player (including zero), fromLua
@@ -190,7 +185,7 @@ int LMoveOrder(lua_State* L) {   // u, cmd, params, options
 }
 int LShotDesc(lua_State* L) {    // u, its def
 	CUnit* u = Doors::Unit(Int(L, A1));
-	if (u == nullptr || !Self(L)->state.IsCommand(Int(L, A2))) return 0;
+	if (u == nullptr || Self(L)->ShotOfDef(Int(L, A2)) == nullptr) return 0;
 	SCommandDescription d;
 	d.id = SHOT_AUTO;
 	d.type = CMDTYPE_ICON_MODE;
@@ -198,21 +193,23 @@ int LShotDesc(lua_State* L) {    // u, its def
 	d.action = "cmd_shot_auto";
 	d.tooltip = "Special shot automatic mode (REQ CMD-005 v3 R1)";
 	d.params = {"0", AUTO_OFF, AUTO_ON};
+	d.disabled = !Self(L)->ShotOpen(*u);
 	Doors::InsertDesc(*u, std::move(d));
 	return 0;
 }
 int LShotOrder(lua_State* L) {   // u, its def, team, cmd, params
 	Commander* r = Self(L);
 	const int cmd = Int(L, A4);
-	if ((cmd != SHOT_AUTO && cmd != CMD_MANUALFIRE) || !r->state.IsCommand(Int(L, A2))) return Yes(L, true);
+	if ((cmd != SHOT_AUTO && cmd != CMD_MANUALFIRE) || r->ShotOfDef(Int(L, A2)) == nullptr) return Yes(L, true);
 	const int u = Int(L, A1);
+	if (const CUnit* unit = Doors::Unit(u); unit != nullptr && !r->ShotOpen(*unit)) return Yes(L, false);   // the upgrade is not fitted
 	if (cmd == CMD_MANUALFIRE) return Yes(L, r->ShotAllow(u, Int(L, A3)));
 	const std::vector<float> params = Numbers(L, A5);
 	const bool on = !params.empty() && params[0] == 1.0f;
-	SetAuto(*r, u, on);
+	r->SetAuto(u, on);
 	return Yes(L, false);
 }
-bool IsShot(lua_State* L, int i) { return lua_isnumber(L, i) && lua_toint(L, i) == static_cast<int>(Self(L)->state.values.shot.weapon); }
+bool IsShot(lua_State* L, int i) { return lua_isnumber(L, i) && Self(L)->IsShotWeapon(lua_toint(L, i)); }
 int LShotMade(lua_State* L) {    // projectile, owner, weapon def
 	if (IsShot(L, A3) && lua_isnumber(L, A2)) Self(L)->ShotCreated(Int(L, A1), Int(L, A2));
 	return 0;
@@ -220,11 +217,25 @@ int LShotMade(lua_State* L) {    // projectile, owner, weapon def
 int LShotBlast(lua_State* L) {   // weapon def, x, y, z, attacker, projectile
 	if (!IsShot(L, A1)) return Yes(L, false);
 	const float p[3] = {Num(L, A2), Num(L, A3), Num(L, A4)};
-	Self(L)->Impact(luaL_optint(L, A6, Doors::NO_UNIT), p, lua_isnumber(L, A5) ? lua_toint(L, A5) : Doors::NO_UNIT);
+	Self(L)->Impact(luaL_optint(L, A6, Doors::NO_UNIT), p, lua_isnumber(L, A5) ? lua_toint(L, A5) : Doors::NO_UNIT, lua_toint(L, A1));
 	return Yes(L, false);
 }
 
+// a deputy's overcharge weapon
+bool DeputyShot(const WeaponDef& wd) {
+	const auto it = wd.customParams.find("cmd_shot");
+	return it != wd.customParams.end() && it->second == "1";
+}
+
 } // namespace
+
+void Commander::SetAuto(int32_t id, bool on) {
+	CUnit* u = Doors::Living(id);
+	if (u == nullptr || ShotOfDef(u->unitDef->id) == nullptr) return;
+	if (on) state.automatic[id] = 1;
+	else state.automatic.erase(id);
+	Doors::EditDescParams(*u, SHOT_AUTO, {on ? "1" : "0", AUTO_OFF, AUTO_ON});
+}
 
 void Commander::LoadConfig(const LuaTable& t) {
 	const LuaTable v = t.SubTable("values");
@@ -249,8 +260,19 @@ void Commander::BuildDefs() {
 	state.values.arrival.podDef = pod != nullptr ? static_cast<float>(pod->id) : static_cast<float>(Doors::NO_UNIT);
 	state.values.shot.weapon = weapon("hum_cmd_shot");
 	state.values.death.weapon = weapon("hum_cmd_deathfx");
+	shots.clear();
+	shotDefs.clear();
+	for (const WeaponDef& wd : weaponDefHandler->GetWeaponDefsVec()) {
+		if (!DeputyShot(wd)) continue;
+		shots[wd.id] = CO::ShotOf(state.values.shot, wd.id, wd.range, state.values.death.elmosPerMu, Core::Rate::StepsPerSecond(), [&wd](const char* key) -> std::optional<float> {
+			const auto it = wd.customParams.find(key);
+			return it != wd.customParams.end() && !it->second.empty() ? std::optional<float>(std::strtof(it->second.c_str(), nullptr)) : std::nullopt;
+		});
+	}
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 		if (ud.id <= 0) continue;
+		for (size_t i = 0; i < ud.NumWeapons(); ++i)
+			if (const WeaponDef* wd = ud.GetWeapon(i).def; wd != nullptr && shots.count(wd->id) != 0) shotDefs[ud.id] = wd->id;
 		const auto param = [&ud](const char* key) {
 			const auto it = ud.customParams.find(key);
 			return it != ud.customParams.end() ? it->second : std::string();
@@ -340,11 +362,14 @@ void Commander::LuaPasses(std::vector<LuaPass>& out) const {
 	// the registry lists the passes before Start() (BuildDefs): read the shot's weapon now, or the shot pass is never listed and no shot is
 	// watched (CMD-005 B to J, CMD-011-C, ORD-010-K: no impact, no hit; as AirAttack, MOV-016)
 	const WeaponDef* wd = weaponDefHandler->GetWeaponDef("hum_cmd_shot");
-	const std::vector<int32_t> shot = {wd != nullptr ? static_cast<int32_t>(wd->id) : static_cast<int32_t>(Doors::NO_UNIT)};
+	std::vector<int32_t> shot;
+	if (wd != nullptr) shot.push_back(static_cast<int32_t>(wd->id));
+	for (const WeaponDef& own : weaponDefHandler->GetWeaponDefsVec())
+		if (DeputyShot(own)) shot.push_back(own.id);
 	out.push_back({CORE, -10, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "UnitPreDamaged"}, {}, {}});   // DESIGN: the gadget layer
 	out.push_back({DEATH, 0, {"UnitDestroyed"}, {}, {}});
 	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitDestroyed"}, {}, {}});
-	if (shot[0] < 0) return;
+	if (shot.empty()) return;
 	out.push_back({SHOTS, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "ProjectileCreated", "ProjectileDestroyed", "Explosion"}, shot, shot});
 }
 

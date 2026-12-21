@@ -268,9 +268,10 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		const CUnit* u = unitHandler.GetUnit(j);
 		if (u == nullptr) continue;
 		const auto cap = Core::Toggles::Cap::Jamming;
-		const bool hasToggle = Toggles::Active() && Toggles::Test(j, cap);
+		const bool switches = Toggles::Active(), hasToggle = switches && Toggles::Test(j, cap);
+		const bool gated = u->unitDef->customParams.count("spc_jam_enhancement") != 0;   // read live: the kept Def is saved
 		// For a multi-switch unit CMD_ONOFF controls activation separately from the jamming switch.
-		const bool active = u->activated && (!hasToggle || (Toggles::Allowed(j, cap) && Toggles::Working(j, cap)));
+		const bool active = IC::JamSwitchedOn(gated, u->activated, hasToggle, switches && Toggles::Allowed(j, cap), switches && Toggles::Working(j, cap));
 		// 12-057: the jammer and its other fields have independent switch histories.
 		const bool ready = state.React(j, active, f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
 		// 12-035; intel-stun-check: stun keeps the false contacts, as the original (IntelReasons::StunOff).

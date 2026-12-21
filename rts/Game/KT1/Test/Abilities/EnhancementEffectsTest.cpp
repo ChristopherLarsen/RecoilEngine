@@ -156,3 +156,10 @@ KT1_CASE("ABILITIES-UPKEEP-STEALTH-CLOAK", "installed upgrades sum their energy 
 	u.installed.clear();
 	KT1_CHECK(UpkeepOf(s, u) == 0.0f);
 }
+
+KT1_CASE("ABILITIES-EMP-CHARGE", "CMB-023 R6: the EMP charge switches the gun's stun on while installed; a set without one leaves the switch alone") {
+	KT1_CHECK(!StunGate({}, {1, 2}).has_value());
+	KT1_CHECK(StunGate({3}, {1, 2}) == std::optional<bool>(false));
+	KT1_CHECK(StunGate({3}, {1, 3}) == std::optional<bool>(true));
+	KT1_CHECK(StunGate({3}, {}) == std::optional<bool>(false));   // removed
+}

@@ -19,7 +19,7 @@ void ChargeWind(int32_t unit, int32_t weapon, float progress) { if (ChargeActive
 void ChargeGrant(int32_t, int32_t, float, float) {}
 
 bool Stunned(int32_t) { return false; }
-void SetStunEnabled(int32_t, bool) {}
+void SetStunEnabled(int32_t unit, bool on) { if (ChargeActive()) answers->OnSetStunEnabled(unit, on); }
 void SetPulse(int32_t unit, bool on) { if (ChargeActive()) answers->OnSetPulse(unit, on); }
 
 int32_t RuleIndex(std::string_view) { return -1; }

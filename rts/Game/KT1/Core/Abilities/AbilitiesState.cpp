@@ -161,6 +161,11 @@ float UpkeepOf(const State& s, const Upgraded& u) {
 	return e;
 }
 
+std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed) {
+	if (stunning.empty()) return std::nullopt;
+	return std::any_of(stunning.begin(), stunning.end(), [&](int32_t n) { return installed.count(n) != 0; });
+}
+
 Effects EffectsOf(const State& s, const Upgraded& u) {
 	const Values& v = s.values;
 	const auto Has = [&](Role r) -> const Upgrade* {
@@ -259,6 +264,12 @@ bool RepairedItself(bool underConstruction, bool damaged, bool upgrading) { retu
 
 bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading) {
 	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && (underConstruction || upgrading);
+}
+
+bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate) {
+	if (gate.empty()) return true;
+	const auto it = s.units.find(unit);
+	return it != s.units.end() && GatedOn(s, it->second, gate);
 }
 
 float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {
