@@ -6,10 +6,13 @@
 
 #include "../HudKit/UnitText.h"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace KT1::Core::Input {
 
