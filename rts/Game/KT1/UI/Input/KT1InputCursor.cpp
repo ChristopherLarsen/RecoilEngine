@@ -237,7 +237,7 @@ private:
 			const auto selected = M::Selection();
 			t.self = cmd == Input::RECLAIM && selected.size() == 1 && selected.front() == id;         // ECO-019 R3
 			if (cmd == Input::LOAD) for (const int u: selected) t.canLoad = t.canLoad || (u != id && Input::CanLoad(u, def));
-			if (cmd == Input::CAPTURE && off("eco_capturable")) return false;                          // ECO-010 case E
+			if (cmd == Input::CAPTURE && (off("eco_capturable") || U::Seen(id).beingBuilt)) return false;   // ECO-010 case E; DS-000115: no capture of a nanoframe
 			if (cmd == Input::ATTACK && !t.allied && std::none_of(selected.begin(), selected.end(), [id](int u) { return Input::CanAttack(u, id); }))
 				return false;                                                                          // port 17-157
 		}

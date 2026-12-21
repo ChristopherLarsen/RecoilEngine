@@ -844,6 +844,16 @@ KT1_CASE("ECOB-WALK-CAPTURE-CAP", "a blocked transfer leaves the target intact w
 	KT1_CHECK(r.world.asked.size() == asked);
 }
 
+KT1_CASE("ECOB-WALK-CAPTURE-UNBUILT", "a capture order on a unit still being built is refused and no step runs") {
+	Run r;
+	r.world.Add(3, SITE, 1, 0.5f, 60);   // DS-000115: FAF refuses capture of a being-built target
+	const CommandAsk ask{1, CAPTURE_COMMAND, false, 1, {3.0f, 0, 0, 0}};
+	KT1_CHECK(!r.walk.AllowCommand(ask, r.world));
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	KT1_CHECK(r.world.asked.empty());
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE-ALLIED", "capture refuses allied orders and in-progress requests after an alliance change") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
