@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Shields core cases (LUA-FREE S22): the flights and blasts of cmb_shields.lua, its UnitPreDamaged and the saved state.
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
