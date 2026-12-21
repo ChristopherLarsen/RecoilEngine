@@ -1385,7 +1385,10 @@ CGameHelper::BuildSquareStatus CGameHelper::TestBuildSquare(
 	const float groundHeight = CGround::GetApproximateHeightUnsafe(sqx, sqz, synced);
 	const UnitDef* unitDef = buildInfo.def;
 
-	if (!CheckTerrainConstraints(unitDef, moveDef, pos.y, groundHeight, CGround::GetSlope(pos.x, pos.z, synced)))
+	// supcom (DS-000255): a mobile unit stands where its class may drive
+	const float groundSlope = (moveDef != nullptr && synced)? CMoveMath::ClassSlope(*moveDef, pos): CGround::GetSlope(pos.x, pos.z, synced);
+
+	if (!CheckTerrainConstraints(unitDef, moveDef, pos.y, groundHeight, groundSlope))
 		return BUILDSQUARE_BLOCKED;
 
 	if (!buildingMaskMap.TestTileMaskUnsafe(sqx >> 1, sqz >> 1, unitDef->buildingMask))

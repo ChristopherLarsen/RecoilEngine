@@ -82,6 +82,11 @@ public:
 	}
 	static float GetPosSpeedMod(const MoveDef& moveDef, unsigned squareIndex);
 
+	// supcom (DS-000255): the slope a class sees in a square; above moveDef.maxSlope the square is blocked
+	static float ClassSlope(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare);
+	static float ClassSlope(const MoveDef& moveDef, const float3& pos);
+	static bool SupComAdjacentSlopeOn();
+
 	// tells whether a position is blocked (inaccessible for a given object's MoveDef)
 	static inline BlockType IsBlocked(const MoveDef& moveDef, const float3& pos, const CSolidObject* collider, int thread);
 	static inline BlockType IsBlocked(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread);

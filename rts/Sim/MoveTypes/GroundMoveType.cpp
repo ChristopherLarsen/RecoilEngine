@@ -3540,7 +3540,8 @@ bool CGroundMoveType::OnSlope(float minSlideTolerance) {
 	// (otherwise the unit could stop on an invalid path location, and be teleported
 	// back)
 	const float slopeMul = mix(ud->slideTolerance, 1.0f, (minSlideTolerance <= 0.0f));
-	const float curSlope = CGround::GetSlope(pos.x, pos.z);
+	// supcom (DS-000255): the path rule's own slope where the limit is the path limit, so a passable square is never "too steep"
+	const float curSlope = (minSlideTolerance <= 0.0f)? CMoveMath::ClassSlope(*md, pos): CGround::GetSlope(pos.x, pos.z);
 	const float maxSlope = md->maxSlope * slopeMul;
 
 	return (curSlope > maxSlope);
