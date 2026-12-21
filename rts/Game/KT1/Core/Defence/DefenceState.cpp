@@ -167,6 +167,13 @@ void DriftFlare(const DefenceWeapon& w, float (&v)[3]) {
 	Clamp(v, w.maxSpeed);
 }
 
+// PARITY: some anti-torpedoes brake or sink once their target is gone
+void DriftLost(const DefenceWeapon& w, float (&v)[3]) {
+	const float len = Length(v);
+	if (len > 0 && w.lostAccel < 0) for (float& x : v) x *= std::max(0.0f, len + w.lostAccel) / len;
+	v[1] -= w.lostFall;
+}
+
 Missile* FindMissile(DefenceState& state, int32_t projectile) {
 	if (projectile == NONE) return nullptr;
 	const auto it = std::lower_bound(state.missiles.begin(), state.missiles.end(), projectile,
@@ -203,12 +210,13 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 		}
 		if (c.target == NONE && !c.lost) {
 			c.lost = true;
-			if (w.tracks) world.SetLife(c.projectile, std::max<int32_t>(1, static_cast<int32_t>(std::floor(LOST_LIFE_S * sps + 0.5f))));
+			if (w.tracks && w.lostFall <= 0) world.SetLife(c.projectile, std::max<int32_t>(1, static_cast<int32_t>(std::floor(LOST_LIFE_S * sps + 0.5f))));
 		}
 		if (w.flare) DriftFlare(w, v);
 		else if (w.straight) {}   // PARITY: it was aimed where the missile would be, and does not steer
 		else if (!w.tracks) Drift(c, w, p, v);
 		else if (seen) SteerAt(v, p, mp, w.turnCos, w.turnSin, w.accel > 0 ? std::min(w.speed, Length(v) + w.accel) : w.speed);
+		else if (c.lost) DriftLost(w, v);
 		for (int k = 0; k < 3; ++k) c.last[k] = p[k];
 		++c.age;
 		world.SetVelocity(c.projectile, v);

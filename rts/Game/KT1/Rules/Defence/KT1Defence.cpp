@@ -11,6 +11,8 @@
 //             depthcharge_lure / depthcharge_radius / depthcharge_deflect; range_min (map units: no missile nearer);
 //             a torpedo defence's charge: depthcharge_speed_max, depthcharge_water_speed, depthcharge_sink (elmos/s),
 //             depthcharge_accel (elmos/s2, below 0 falls), depthcharge_accel_delay (s);
+//             a homing one once its target is gone: defence_lost_accel (elmos/s2 along its path, below 0 slows),
+//             defence_lost_fall (elmos/s2: it falls and lives out its flight time instead of 0.5 s);
 //             a missile defence's shot: defence_flight = straight | homing | flare | redirect (none: it hits at once),
 //             defence_speed_max (elmos/s), defence_accel (elmos/s2 along its path, below 0 slows), defence_fall (elmos/s2, a flare's)
 // Phases:     none: the gadget's call-ins drive it
@@ -488,6 +490,8 @@ private:
 		w.speed = wd.projectilespeed;
 		w.maxSpeed = ParamNumber(cp, "depthcharge_speed_max", 0) / sps;
 		w.accelY = ParamNumber(cp, "depthcharge_accel", 0) / (sps * sps);
+		w.lostAccel = ParamNumber(cp, "defence_lost_accel", 0) / (sps * sps);
+		w.lostFall = ParamNumber(cp, "defence_lost_fall", 0) / (sps * sps);
 		w.accelDelay = static_cast<int32_t>(std::floor(ParamNumber(cp, "depthcharge_accel_delay", 0) * sps + ROUND));
 		w.waterSpeed = ParamNumber(cp, "depthcharge_water_speed", 0) / sps;
 		w.waterSink = ParamNumber(cp, "depthcharge_sink", 0) / sps;

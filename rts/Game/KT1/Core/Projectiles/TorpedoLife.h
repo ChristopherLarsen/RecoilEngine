@@ -18,6 +18,14 @@ inline TorpedoStep TorpedoStepOf(int32_t ttlLeft) {
 	return (ttlLeft > 0) ? TorpedoStep::Run : TorpedoStep::Detonate;
 }
 
+// a bolt or steered missile (LaserProjectile): its last collision check is at 0; live: it has not hit anything yet
+inline bool EndsInPlace(int32_t ttlLeft, bool live, bool noExplode) { return ttlLeft < 0 && live && !noExplode; }
+
+// the life a LaserCannon gives its shot: the stock one covers its range in a straight line; its def's flight time can be longer
+inline int32_t LaserLife(int32_t stock, int32_t flightTime, bool selfExplode) {
+	return (selfExplode || flightTime <= stock) ? stock : flightTime;
+}
+
 } // namespace KT1::Core::Projectiles
 
 #endif

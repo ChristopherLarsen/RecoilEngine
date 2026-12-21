@@ -2,6 +2,7 @@
 
 
 #include "Game/Camera.h"
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "LaserProjectile.h"
 #include "Map/Ground.h"
 #include "Rendering/Env/Particles/Classes/SimpleParticleSystem.h"
@@ -72,7 +73,11 @@ void CLaserProjectile::Update()
 
 	// pre-decrement ttl: if projectile has to live for N frames
 	// we want to check for collisions only N (not N + 1) times!
-	checkCol &= ((ttl -= 1) >= 0);
+	ttl -= 1;
+	// KT1: the original fuzes a shot where it is when its lifetime ends; one that has hit is only fading
+	if (KT1::Core::Projectiles::EndsInPlace(ttl, checkCol, weaponDef->noExplode))
+		Collision();
+	checkCol &= (ttl >= 0);
 	deleteMe |= ((curLength <= 0.01f) && ( weaponDef->laserHardStop));
 	deleteMe |= ((intensity <= 0.01f) && (!weaponDef->laserHardStop));
 }

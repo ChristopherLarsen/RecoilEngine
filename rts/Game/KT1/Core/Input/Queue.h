@@ -107,7 +107,7 @@ private:
 };
 
 namespace QueueDetail {
-constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours
+constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, STEP = 39401, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours
 constexpr size_t PLACE = 3;               // DESIGN: x, y, z
 constexpr float SAME = 4.0f;              // DESIGN: elmos, waypoints closer than this are the same
 // C-MIXED (parity: SplitSelectionByRallyPointCategory runs only for Move, Patrol and CallTransport): a factory in the
@@ -142,6 +142,34 @@ inline std::optional<int> MapSmartOrder(bool onlySelf, std::optional<int> smart)
 using QueueDetail::ArmedTakesUnit;
 using QueueDetail::MapSmartOrder;
 using QueueDetail::RallyOrder;
+
+// port 17-160 (PARITY:faf-re CWldSession CanRestartMoveCommandAsPatrol): the queued moves by the marker the player sees.
+// `mark` gives an order's point its marker: a formation's shared centre for a slot, else the point itself.
+template <typename MarkOf> bool HasMoveMark(const Order& c, const Point& mark, MarkOf markOf) {
+	if (c.id != QueueDetail::MOVE || c.params.size() < QueueDetail::PLACE) return false;
+	const Point p = markOf(Point{c.params[0], c.params[1], c.params[2]});   // DESIGN: x, y, z
+	return std::abs(p.x - mark.x) <= QueueDetail::SAME && std::abs(p.z - mark.z) <= QueueDetail::SAME;
+}
+// how many moves with the marker come after place `index`: a route may visit a point twice, and units of one route have
+// done different shares of it, so a visit is counted from the end
+template <typename MarkOf> int MoveMarksAfter(const Queue& queue, size_t index, const Point& mark, MarkOf markOf) {
+	int n = 0;
+	for (size_t i = index + 1; i < queue.size(); ++i) n += HasMoveMark(queue[i], mark, markOf);
+	return n;
+}
+// the place of the move with the marker that has `after` more of them behind it
+template <typename MarkOf> std::optional<size_t> MoveAtMark(const Queue& queue, const Point& mark, int after, MarkOf markOf) {
+	for (size_t i = queue.size(); i-- > 0;)
+		if (HasMoveMark(queue[i], mark, markOf) && after-- == 0) return i;
+	return std::nullopt;
+}
+// it can restart as a patrol from there: not the last order, and moves only (the rules' own route step counts as one)
+template <typename MarkOf> bool RestartsAsPatrol(const Queue& queue, const Point& mark, int after, MarkOf markOf) {
+	const auto i = MoveAtMark(queue, mark, after, markOf);
+	return i && *i + 1 < queue.size() && std::all_of(queue.begin(), queue.end(), [](const Order& c) {
+		return c.id == QueueDetail::MOVE || c.id == QueueDetail::STEP;
+	});
+}
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
 inline bool SamePlace(const std::vector<float>& params, const Point& p) {
@@ -408,9 +436,10 @@ inline std::optional<float> AreaRadius(const Point& centre, const std::optional<
 // port 17-160: how a dragged queue marker ends. A plain drop moves only that marker and keeps its order (FAF 3840
 // keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only a marker dragged with the Move order armed restarts the
 // moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Off the map it is deleted.
-enum class DragEnd { Moved, Patrol, Deleted };
+// One that can no longer restart (reached or changed since the press) leaves the armed Move an ordinary order.
+enum class DragEnd { Moved, Patrol, Deleted, Ordered };
 inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
-	if (moveArmed && canPatrol) return DragEnd::Patrol;
+	if (moveArmed) return canPatrol ? DragEnd::Patrol : DragEnd::Ordered;
 	return onMap ? DragEnd::Moved : DragEnd::Deleted;
 }
 

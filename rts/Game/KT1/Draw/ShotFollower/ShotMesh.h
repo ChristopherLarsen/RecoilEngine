@@ -10,7 +10,7 @@ struct S3DModel;
 
 namespace KT1::ShotFollower::Mesh {
 	void Clear();
-	// loads the model; false (and the slug stays) when it does not load
+	// loads the model; false (and the slug stays, with one warning a file) when there is no such file
 	bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff);
 	// the weapons with a bound mesh, header-only so engine-free code (ShotTrack) can ask
 	inline std::vector<bool> bound;

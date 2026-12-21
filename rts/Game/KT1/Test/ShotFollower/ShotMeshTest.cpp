@@ -15,3 +15,10 @@ KT1_CASE("SHOT-MESH-CUTOFF", "a projectile mesh draws at its scale inside its cu
 	KT1_CHECK(SlugDraws(false));
 	KT1_CHECK(!SlugDraws(true));
 }
+
+KT1_CASE("SHOT-MESH-MISSING", "a missing projectile mesh is reported once a file, not once a weapon") {
+	std::set<std::string> reported;
+	KT1_CHECK(FirstReport(reported, "a.s3o"));
+	KT1_CHECK(!FirstReport(reported, "a.s3o"));
+	KT1_CHECK(FirstReport(reported, "b.s3o"));
+}

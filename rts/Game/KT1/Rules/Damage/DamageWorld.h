@@ -294,6 +294,12 @@ public:
 		params.speed = float3(v[0], v[1], v[2]);
 		params.ownerID = owner;
 		params.teamID = team != NONE ? team : teamHandler.GaiaTeamID();
+		if (params.weaponDef->projectileType == WEAPON_TORPEDO_PROJECTILE) {   // a torpedo without a life explodes on its first step in the water
+			const auto& cp = params.weaponDef->customParams;
+			const auto it = cp.find("split_child_self_destruct");   // its countdown ends it, not its flight time
+			const float countdown = it != cp.end() ? static_cast<float>(std::atof(it->second.c_str())) : 0;
+			params.ttl = std::max(params.weaponDef->flighttime, static_cast<int>(std::ceil(countdown * GAME_SPEED)) + 1);
+		}
 		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as the Lua
 		return id == static_cast<unsigned int>(-1) ? NONE : static_cast<int32_t>(id);
 	}

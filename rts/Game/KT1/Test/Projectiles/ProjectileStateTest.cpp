@@ -111,6 +111,8 @@ bool Loads(const std::string& bytes, ProjectileState& s) {
 	KT1::Core::Registry::Reader r(bytes);
 	return LoadProjectiles(s, r) && r.Ok() && r.AtEnd();
 }
+
+bool Near(float a, float b, float eps) { return std::abs(a - b) <= eps; }
 } // namespace
 
 KT1_CASE("PRJ-LOAD-DRAW", "01-039: loaded effects retain balanced renderer creation and retirement events") {
@@ -358,6 +360,86 @@ KT1_CASE("PRJ-LOST-OWN-RULES", "a ground aim never expires; a split torpedo expi
 	KT1_CHECK(own.callbacks.empty() && own.asks == 0);
 	run(TORPEDO, true, 15, true, aimed);
 	KT1_CHECK(aimed.callbacks.empty() && aimed.asks == 1);
+}
+
+KT1_CASE("PRJ-LOST-SLOWS", "a shot that slows once its target is gone brakes to a stop on its heading, asks nothing and has no 0.5 s end; a new aim starts it again") {
+	const auto fly = [](int32_t from, int32_t to, bool save, ProjectileState& s, Field& w) {
+		for (int32_t k = from; k <= to; ++k) {
+			if (save && k == 6) {
+				ProjectileState o = Make();
+				o.specs = s.specs;
+				KT1_CHECK(Loads(Bytes(s), o));
+				s = o;
+			}
+			s.GameFrame(k, w);
+		}
+	};
+	for (const bool save : {false, true}) {
+		ProjectileState s = Make();
+		Spec& t = s.specs[MISSILE];
+		t.zig = 0; t.lostLife = 0; t.lostTop = 2; t.lostAccel = 0.1f; t.lostStop = 10;
+		Field w;
+		w.units[2] = {{4000, 50, 0}, {}, 1};
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		fly(1, 1, save, s, w);
+		KT1_CHECK(!s.Slowing(10) && w.shots[10].vel.x == 4);
+		w.units[2].dead = true;
+		fly(2, 2, save, s, w);                // held to its new top at once, and already braking
+		KT1_CHECK(s.Slowing(10) && Near(w.shots[10].vel.x, 1.9f, 1e-4f));
+		s.UnitGone(2);
+		fly(3, 11, save, s, w);
+		KT1_CHECK(Near(w.shots[10].vel.x, 1.0f, 1e-4f));
+		fly(12, 60, save, s, w);              // 10 steps after the loss it stops, whatever speed is left
+		const V3 v = w.shots[10].vel;
+		KT1_CHECK(v.x == 0 && v.y == 0 && v.z == 0);
+		KT1_CHECK(s.Slowing(10) && w.asks == 0 && w.callbacks.empty());
+		KT1_CHECK(s.flights.at(10).dir && s.flights.at(10).dir->x == 1);
+		ReplaceTarget(s.flights.at(10), {NONE, V3{4000, 50, 0}});
+		s.GameFrame(61, w);
+		KT1_CHECK(!s.Slowing(10) && w.shots[10].vel.x > 3.9f);
+	}
+}
+
+KT1_CASE("PRJ-SELF-DESTRUCT", "a shot with its own countdown explodes where it is that long after its creation, steered or not, and lives until then") {
+	for (const bool steered : {false, true}) {
+		ProjectileState s = Make();
+		s.specs[MISSILE].steer = steered;
+		s.specs[MISSILE].selfDestruct = 20;
+		Field w;
+		w.ttl = 5;
+		w.units[2] = {{4000, 50, 0}, {}, 1};
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, MISSILE, 3, w);
+		KT1_CHECK(w.ttl == 21);
+		for (int32_t k = 3; k <= 22; ++k) s.GameFrame(k, w);
+		KT1_CHECK(w.callbacks.empty());
+		for (int32_t k = 23; k <= 40; ++k) s.GameFrame(k, w);
+		KT1_CHECK(w.callbacks == std::vector<int32_t>{10});
+	}
+}
+
+KT1_CASE("PRJ-LOFT-LAST-PLACE", "a lofted missile whose target dies goes on to where the target last was: no question, no 0.5 s end") {
+	for (const bool removed : {false, true}) {   // the unit is dying, or it left the game before the missile's next step
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 0;
+		s.specs[MISSILE].loft = true;
+		Field w;
+		w.units[2] = {{400, 50, 0}, {}, 1};
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		w.units[2].pos = {400, 50, 80};       // it moved on after the launch
+		s.GameFrame(2, w);
+		if (removed) { s.UnitGone(2); w.units.erase(2); }
+		else w.units[2].dead = true;
+		ProjectileState o = Make();
+		o.specs = s.specs;
+		KT1_CHECK(Loads(Bytes(s), o));
+		for (int32_t k = 3; k <= 60; ++k) o.GameFrame(k, w);
+		const Flight& f = o.flights.at(10);
+		KT1_CHECK(f.unit == NONE && !f.lost && f.aim && f.aim->x == 400 && f.aim->z == 80);
+		KT1_CHECK(w.asks == 0 && w.callbacks.empty());
+	}
 }
 
 KT1_CASE("PRJ-ZIG-DATA", "zigzag 1.05 mu every 0.42 s: three signed draws, held for 13 steps, then re-rolled") {

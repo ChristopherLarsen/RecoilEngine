@@ -5,6 +5,9 @@
 // Pure: no engine types.
 #pragma once
 
+#include <set>
+#include <string>
+
 namespace KT1::Core::ShotFollower {
 	struct MeshLook {
 		float scale = 1.0f;     // uniform scale of the model
@@ -17,6 +20,9 @@ namespace KT1::Core::ShotFollower {
 		if (m.cutoff > 0.0f && depth > m.cutoff) return 0.0f;
 		return m.scale;
 	}
+
+	// a missing model file is reported once, however many weapons name it
+	inline bool FirstReport(std::set<std::string>& reported, const std::string& file) { return reported.insert(file).second; }
 
 	// whether the slug draws: only when no mesh replaced it
 	inline bool SlugDraws(bool meshLoaded) { return !meshLoaded; }

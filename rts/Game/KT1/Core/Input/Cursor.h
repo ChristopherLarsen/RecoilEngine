@@ -176,7 +176,8 @@ inline std::string PickCursor(const CursorFacts& s) {
 	if (s.middle) return "grab";
 	if (s.wpDrag) return s.wpPatrol ? "Patrol" : "waypoint_drag";
 	if (s.forceFight) return "Fight";
-	if (s.wpHover && !s.left && !s.active) return s.wpPatrol ? "Patrol" : "waypoint_hover";
+	if (s.wpPatrol && !s.left) return "Patrol";   // also with Move armed
+	if (s.wpHover && !s.left && !s.active) return "waypoint_hover";
 	if (s.active) {
 		if (*s.active < 0) return {};
 		if (s.valid == false) return "notallowed";

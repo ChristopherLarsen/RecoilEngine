@@ -46,6 +46,10 @@ struct Spec {
 	float top = 0, accel = 0;      // a shot that starts at `speed` and speeds up to `top` (elmos a step, a step squared)
 	float range = 0;               // DS-000039: the weapon's range (elmos), for a speeding-up shot's lifetime
 	int32_t lostLife = 0;          // steps a steered shot lives on once its target is gone and it has no new one; 0: it flies out its own life
+	// a shot that slows once its target is gone (lostStop > 0): held to lostTop, then losing lostAccel a step, still after lostStop steps
+	float lostTop = 0, lostAccel = 0;   // elmos a step; elmos a step squared, above 0 slows
+	int32_t lostStop = 0;          // steps
+	int32_t selfDestruct = 0;      // steps after its creation it explodes where it is; 0: never
 	bool lostAsks = true;          // it asks its weapon for a new target first (a split torpedo has no weapon to ask)
 };
 
@@ -122,6 +126,7 @@ struct Flight {
 	static constexpr int32_t ASKED = -2;
 	int32_t askAt = NONE;          // step; NONE: has its target; ASKED: done
 	int32_t endAt = NONE;          // step; NONE: no such end
+	int32_t lostAt = NONE;         // step a shot that slows lost its target; NONE: it has one
 };
 
 struct Pass {
@@ -139,11 +144,11 @@ struct ShotTarget {
 inline void ReplaceTarget(Flight& f, const ShotTarget& target) {
 	f.unit = target.unit;
 	f.aim = target.unit == NONE ? target.ground : std::nullopt;
-	f.point.reset();
+	if (target.unit != Flight::DETACHED) f.point.reset();   // a lofted shot flies on to where the lost unit last was
 	f.lastAim.reset();
 	f.lastOff = {};
 	f.lost = f.unit < 0 && !f.aim;
-	if (target.unit != Flight::DETACHED) f.askAt = f.endAt = NONE;   // a new aim; a lost unit leaving the game changes nothing
+	if (target.unit != Flight::DETACHED) f.askAt = f.endAt = f.lostAt = NONE;   // a new aim; a lost unit leaving the game changes nothing
 }
 
 class World {
@@ -172,7 +177,7 @@ public:
 	virtual float Ground(float x, float z) = 0;
 	virtual float Random() = 0;                               // the synced math.random()
 	virtual int32_t Retarget(int32_t pro) { return NONE; }    // what the firing weapon aims at now; NONE: nothing
-	virtual bool LauncherGone(int32_t pro) { return false; }  // the unit that fired it is dead
+	virtual bool LauncherGone(int32_t pro) { return false; }  // the unit that fired it has left the game
 	virtual void Detonate(int32_t pro) {}                     // it explodes where it is
 };
 
@@ -198,6 +203,10 @@ public:
 	void Destroyed(int32_t pro, World& world);
 	void UnitGone(int32_t unit);
 	void GameFrame(int32_t step, World& world);
+	bool Slowing(int32_t pro) const {   // it lost its target and slows down: nothing may speed it up
+		const auto it = flights.find(pro);
+		return it != flights.end() && it->second.lostAt >= 0;
+	}
 
 private:
 	void Refresh(int32_t unit, World& world);

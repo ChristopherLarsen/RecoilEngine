@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputWorld.h"
+#include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Rally/RallyCore.h"
 #include "Map/Ground.h"
@@ -60,6 +61,8 @@ struct Waypoint {
 	int unit = 0;                         // the unit whose marker was grabbed, and the order's place in its queue (Q1-H2)
 	size_t index = 0;
 	bool rally = false;                   // audit-waypoint-editing W2, W3: a factory rally node (index from 0 in its rally list)
+	I::Point mark{};                      // a move's marker as drawn: the formation's centre, or pos
+	int after = 0;                        // the moves behind it in that queue with the same marker
 };
 
 class InputQueue final: public InputPanel {
@@ -365,8 +368,15 @@ private:
 		const auto at = HudSites::Place(L, id);
 		return at ? std::optional<I::Point>(ToPoint(*at)) : std::nullopt;
 	}
-	// the queued order under a screen point
-	std::optional<Waypoint> At(float x, float y) const {
+	// UI-153 R7: a formation slot's marker is drawn at the formation's centre
+	static auto MarkOf(int unit) {
+		return [unit](I::Point p) {
+			Core::OrderGeom::FormationCentres::Shared().Centre(unit, p.x, p.z, p.x, p.z);
+			return p;
+		};
+	}
+	// the queued order under a screen point; centres: a formation's shared marker counts too (an edit of one is not offered)
+	std::optional<Waypoint> At(float x, float y, bool centres = false) const {
 		std::optional<Waypoint> best;
 		float nearest = GRAB * Scale();
 		for (const int u: OwnUnits()) {
@@ -376,10 +386,20 @@ private:
 				const auto p = I::Draggable(c.id) ? PointOf(c) : std::nullopt;
 				if (!p) continue;
 				const auto at = HudSites::OnScreen(p->x, p->y, p->z);
-				const float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
+				float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
+				const bool move = centres && c.id == Input::MOVE;
+				const I::Point mark = move ? MarkOf(u)(*p) : *p;
+				if (mark.x != p->x || mark.z != p->z) {
+					const auto centre = HudSites::OnScreen(mark.x, CGround::GetHeightReal(mark.x, mark.z, false), mark.z);
+					d = std::min(d, std::max(std::abs(centre.x - x), std::abs(centre.y - y)));
+				}
 				if (d > nearest || (best && d >= nearest)) continue;
 				nearest = d;
 				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
+				if (move) {
+					best->mark = mark;
+					best->after = I::MoveMarksAfter(queue, i, mark, MarkOf(u));
+				}
 			}
 			// audit-waypoint-editing W2, W3: a factory's rally points (KT1Rally rules params), grabbed like waypoints
 			const int n = static_cast<int>(U::Rule(u, "rally_n").value_or(0.0f));
@@ -434,7 +454,9 @@ private:
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
 		const bool moveArmed = id == Input::MOVE;                      // port 17-160: a marker grabbed in Move mode may patrol
 		if ((id.value_or(0) != 0 && !moveArmed) || HudKit::OverHud()) return false;
-		const auto w = key ? At(x, y) : std::nullopt;                   // R1: without the key no marker can be grabbed
+		// R1: without the key no marker can be grabbed. With Move armed only one that can restart as a patrol is; on any other
+		// marker the click is the engine's move
+		const auto w = moveArmed ? Convertible(key, x, y) : key ? At(x, y) : std::nullopt;
 		if (w) drag = Drag{*w, std::nullopt, moveArmed};
 		return w.has_value();
 	}
@@ -590,6 +612,13 @@ private:
 		// UI-T13: off the map the waypoint goes; port 17-160: Move armed restarts the moves as a patrol; else only it moves
 		const auto end = I::WaypointDragEnd(d->moveArmed, d->moveArmed && CanRestartAsPatrol(d->w), hit || d->to);
 		if (end == I::DragEnd::Deleted) return DeleteWaypoint(d->w);
+		if (end == I::DragEnd::Ordered) {
+			const auto to = Ground(x, y);
+			std::vector<int> units;
+			for (const int u: M::Selection()) if (!Input::Dead(u)) units.push_back(u);
+			if (to && !units.empty()) Input::Give(L, units, Input::MOVE, {to->x, to->y, to->z}, Input::SHIFT);
+			return;
+		}
 		if (end == I::DragEnd::Patrol) {
 			RestartAsPatrol(d->w);
 			patrolText = CursorText{x, y, HudKit::Now()};       // port 17-060
@@ -609,10 +638,7 @@ private:
 			if (Input::Dead(u)) continue;
 			live = true;
 			if (Input::InCategory(u, "POD")) return false;
-			const auto queue = QueueOf(L, u);
-			const auto i = I::WaypointIn(queue, w.pos);
-			if (queue.size() <= 1 || !i || *i + 1 >= queue.size()) return false;
-			for (const auto& c: queue) if (c.id != Input::MOVE) return false;
+			if (!I::RestartsAsPatrol(QueueOf(L, u), w.mark, w.after, MarkOf(u))) return false;
 		}
 		return live;
 	}
@@ -621,7 +647,7 @@ private:
 		for (const int u: M::Selection()) {
 			if (Input::Dead(u)) continue;
 			const auto queue = QueueOf(L, u);
-			const auto i = I::WaypointIn(queue, w.pos);
+			const auto i = I::MoveAtMark(queue, w.mark, w.after, MarkOf(u));
 			if (!i) continue;
 			for (size_t j = *i; j < queue.size(); ++j) {
 				if (queue[j].id != Input::MOVE) continue;
@@ -636,7 +662,7 @@ private:
 		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
 		const int armed = U::ActiveId().value_or(0), byDefault = Input::DefaultCommand().value_or(0);
 		if (I::PatrolOffered(armed, byDefault, true) == I::ConvertBy::None) return std::nullopt;   // before the search over every queue
-		const auto w = At(x, y);
+		const auto w = At(x, y, true);
 		return w && CanRestartAsPatrol(*w) ? w : std::nullopt;
 	}
 	void ConvertHint(bool key) const {

@@ -381,6 +381,14 @@ KT1_CASE("INPUT-PATROL-DROP", "only an eligible move drag previews patrol before
 	KT1_CHECK(PickCursor(s) == "Patrol");
 	s.wpDrag = false;
 	KT1_CHECK(PickCursor(s) == "Patrol");          // 17-160 (PARITY:worldview.lua OnCursorCommandHover)
+	s.wpHover = false;
+	s.active = 10;                                 // Move armed: the left click will patrol
+	KT1_CHECK(PickCursor(s) == "Patrol");
+	s.left = true;
+	KT1_CHECK(PickCursor(s) != "Patrol");
+	s.left = false;
+	s.active.reset();
+	s.wpHover = true;
 	s.wpPatrol = false;
 	KT1_CHECK(PickCursor(s) == "waypoint_hover");
 }
@@ -1107,7 +1115,31 @@ KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves i
 	KT1_CHECK(WaypointDragEnd(false, false, true) == DragEnd::Moved);    // the last marker
 	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Deleted);  // dropped off the map
 	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's Move-mode drag
-	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Moved);     // Move armed on the last marker
+	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Ordered);   // reached since the press: the armed Move gives its order
+	KT1_CHECK(WaypointDragEnd(true, false, false) == DragEnd::Ordered);
+}
+
+KT1_CASE("INPUT-PATROL-MARKS", "17-160: a queued move is found by the marker drawn for it: a formation's shared centre, and the right visit of a point") {
+	const auto own = [](Point p) { return p; };
+	const auto formation = [](Point p) { return Point{p.x + 40, p.y, p.z}; };   // this unit's slots stand 40 beside the centre
+	const Point a{100, 0, 100}, b{300, 0, 100};
+	const Queue twice{{10, 1, {100, 0, 100}}, {10, 2, {300, 0, 100}}, {10, 3, {100, 0, 100}}, {10, 4, {500, 0, 100}}};
+	KT1_CHECK_EQ(MoveMarksAfter(twice, 0, a, own), 1);
+	KT1_CHECK_EQ(MoveMarksAfter(twice, 2, a, own), 0);
+	KT1_CHECK(MoveAtMark(twice, a, 1, own) == size_t{0} && MoveAtMark(twice, a, 0, own) == size_t{2} && !MoveAtMark(twice, a, 2, own));
+	KT1_CHECK(RestartsAsPatrol(twice, a, 0, own) && RestartsAsPatrol(twice, a, 1, own));
+	const Queue back(twice.begin(), twice.begin() + 3);                         // A, B, A
+	KT1_CHECK(!RestartsAsPatrol(back, a, 0, own) && RestartsAsPatrol(back, a, 1, own));   // the last one has nowhere to go on to
+	const Queue further(twice.begin() + 1, twice.end());                        // a unit that has done the first A
+	KT1_CHECK(MoveAtMark(further, a, 0, own) == size_t{1} && !RestartsAsPatrol(further, a, 1, own));
+	const Queue slots{{10, 1, {60, 0, 100}}, {10, 2, {260, 0, 100}}};
+	KT1_CHECK(RestartsAsPatrol(slots, a, 0, formation) && !RestartsAsPatrol(slots, a, 0, own));
+	KT1_CHECK(!RestartsAsPatrol(slots, b, 0, formation));                       // the last
+	Queue stepped = slots;                                                      // the rules' route step on the way to the first slot
+	stepped.insert(stepped.begin(), Order{39401, 9, {10, 0, 10}, 8});
+	KT1_CHECK(RestartsAsPatrol(stepped, a, 0, formation));
+	stepped.push_back({16, 10, {700, 0, 100}});                                 // an attack-move: not moves only
+	KT1_CHECK(!RestartsAsPatrol(stepped, a, 0, formation));
 }
 
 KT1_CASE("INPUT-CONVERT-PATROL", "17-160: a click on a queued move that can restart as a patrol does it: right by default, left with Move armed") {

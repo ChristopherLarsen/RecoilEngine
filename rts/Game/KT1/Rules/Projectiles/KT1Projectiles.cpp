@@ -11,7 +11,9 @@
 //             firing_randomness, shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
 //             CCannon reads the last too, for both arcs),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
-//             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on)
+//             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on),
+//             lost_target_life (s), lost_target_stop (s), lost_target_speed_max (mu/s), lost_target_accel (mu/s^2, below 0
+//             slows), self_destruct_time (s from its creation)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Projectiles/ProjectileState.h
 // Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
@@ -196,7 +198,7 @@ private:
 			s.high = arc != nullptr && *arc == "high";
 			s.loft = s.steer && ParamIs(cp, "loft", "1");
 			s.burst = ParamIs(cp, "detonate", "target_height");
-			s.flight = s.steer || s.high || s.burst;
+			s.flight = s.steer || s.high || s.burst || ParamNumber(cp, "self_destruct_time", 0) > 0;
 			s.under = ParamIs(cp, "underwater", "1");
 			s.lead = !ParamIs(cp, "lead_target", "0");
 			s.guidedLead = !ParamIs(cp, "guided_lead", "0");   // DS-000165: absent = leads, the original's default
@@ -205,8 +207,15 @@ private:
 			// PARITY: OnLostTarget gives a shot without a target 0.5 s unless its projectile names its own time. Ground aims never lose
 			// theirs. A split torpedo asks no weapon, and one with its own self-destruct keeps that.
 			s.lostAsks = !ParamIs(cp, "impact_pattern", "split_on_water");
-			if (s.steer && !s.ground && Param(cp, "split_child_self_destruct") == nullptr)
-				s.lostLife = Core::Rate::Every(ParamNumber(cp, "lost_target_life", 0.5f));   // PARITY:faf-re Projectile UpdateTracking, seconds
+			// PARITY: a few torpedoes and depth charges slow to a stop instead and wait for their own countdown (map units, seconds)
+			if (s.steer && !s.ground) s.lostStop = PR::StepsOf(ParamNumber(cp, "lost_target_stop", 0), rate);
+			s.lostTop = ParamNumber(cp, "lost_target_speed_max", 0) * mu / rate;
+			s.lostAccel = -ParamNumber(cp, "lost_target_accel", 0) * mu / (rate * rate);
+			s.selfDestruct = PR::StepsOf(ParamNumber(cp, "self_destruct_time", 0), rate);
+			// PARITY: a bomber's dropped torpedo has no such end either: without a target it runs on
+			const float lostLife = s.water && arc != nullptr && *arc == "drop" ? 0.0f : 0.5f;   // PARITY:faf-re Projectile UpdateTracking, seconds
+			if (s.steer && !s.ground && s.lostStop <= 0 && Param(cp, "split_child_self_destruct") == nullptr)
+				s.lostLife = Core::Rate::Every(ParamNumber(cp, "lost_target_life", lostLife));
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);
@@ -477,6 +486,10 @@ bool SetTurn(int32_t projectile, float radiansPerStep) {
 	f->turn = radiansPerStep;
 	f->apex.reset();
 	return true;
+}
+bool Slowing(int32_t projectile) {
+	const ProjectilesRule* r = static_cast<const ProjectilesRule*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() && r->state.Slowing(projectile);
 }
 } // namespace ProjectilesApi
 

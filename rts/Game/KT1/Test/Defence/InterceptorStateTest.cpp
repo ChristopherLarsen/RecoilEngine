@@ -261,6 +261,30 @@ KT1_CASE("INTERCEPT-TRACKS", "a tracking interceptor turns at its rate at its ow
 	KT1_CHECK(Near(v[2], 4));                          // straight on
 }
 
+KT1_CASE("INTERCEPT-LOST-BRAKES", "with its target gone one anti-torpedo brakes for its half second, and another falls and lives out its flight time") {
+	const auto fly = [](float accel, float fall, World& w) {
+		DefenceState s = Make();
+		s.weapons[DEF].tracks = true;
+		Turn(s, 0.2f);
+		s.weapons[DEF].speed = 4;
+		s.weapons[DEF].lostAccel = accel;
+		s.weapons[DEF].lostFall = fall;
+		Torpedo(s, w, 40, Body{{800, -8, 0}});
+		Flying(s, w, 100, 40, Body{{0, -8, 0}, {4, 0, 0}});
+		Step(s, 100, Values(), w);
+		KT1_CHECK(Near(w.bodies[100].v[0], 4) && Near(w.bodies[100].v[1], 0));   // it has its target: nothing changes
+		s.MissileGone(40);
+		for (int32_t f = 101; f <= 110; ++f) Step(s, f, Values(), w);
+	};
+	World brakes, falls, stops;
+	fly(-0.1f, 0, brakes);
+	KT1_CHECK(Near(brakes.bodies[100].v[0], 3) && Near(brakes.bodies[100].v[1], 0) && brakes.lives.size() == 1);
+	fly(0, 0.1f, falls);
+	KT1_CHECK(Near(falls.bodies[100].v[0], 4) && Near(falls.bodies[100].v[1], -1) && falls.lives.empty());
+	fly(-1, 0, stops);   // it never runs backwards
+	KT1_CHECK(stops.bodies[100].v[0] == 0 && stops.bodies[100].v[1] == 0);
+}
+
 KT1_CASE("INTERCEPT-TURN-GIVEN", "a tracking interceptor turns by the cosine and sine it was given, and works out none of its own") {
 	DefenceState s = Make();
 	s.weapons[DEF].tracks = true;

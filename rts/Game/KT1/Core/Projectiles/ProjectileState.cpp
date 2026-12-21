@@ -238,6 +238,10 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 		if (w.loft) Loft(pro, f, p, world);
 		if (w.vary > 0) Vary(pro, w.vary, world);
 	}
+	if (w.selfDestruct > 0) {   // its countdown ends it, not its flight time
+		const int32_t ttl = world.ShotTtl(pro);
+		if (ttl >= 0 && ttl <= w.selfDestruct) world.SetShotTtl(pro, w.selfDestruct + 1);
+	}
 	if (w.burst) {   // port 07-032: the aimed height, taken once at launch
 		const std::optional<V3> a = TargetPos(f, nullptr, world);
 		if (a) {
@@ -247,6 +251,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 	}
 	if (const std::optional<V3> a = TargetPos(f, nullptr, world))   // 07-018: the terminal phase is a share of this distance
 		f.launchDist = Length(V3{a->x - p.x, a->y - p.y, a->z - p.z});
+	if (w.loft && f.unit != NONE) f.point = TargetPos(f, nullptr, world);
 	flights[pro] = f;
 	return log;
 }
@@ -377,12 +382,20 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	if (torp) speed = TorpSpeed(ticks, f.airSpeed, values.entryStopTicks, values.ramp, values.elmosPerMu, values.stepsPerSecond, w.speed);
 	else if (speed < TINY) speed = w.speed;
 	else if (w.accel > 0 && speed < w.top) speed = std::min(w.top, speed + w.accel);
+	if (w.loft && f.unit != NONE) {   // PARITY: a lofted missile goes on to where its target last was
+		if (const std::optional<V3> now = TargetPos(f, nullptr, world)) f.point = now;
+		else { f.unit = NONE; f.aim = f.point; }
+	}
 	std::optional<V3> aim = TargetPos(f, &at, world);
 	if (!aim && f.unit != NONE) {
 		LostTarget(pro, f, w, step, world);
 		aim = TargetPos(f, &at, world);
 	}
 	f.lost = !aim;   // R5
+	const bool slows = f.lost && f.unit != NONE && w.lostStop > 0;
+	if (!slows) f.lostAt = NONE;
+	else if (f.lostAt == NONE) f.lostAt = step;
+	if (slows) speed = step - f.lostAt >= w.lostStop ? 0 : std::max(0.0f, std::min(Length(v), w.lostTop) - w.lostAccel);
 	if (f.apex && aim) {   // port 07-017: it climbs to the top of its arc before it goes for the target
 		const float ax = f.apex->x - at.x, az = f.apex->z - at.z;
 		const bool past = ax * (aim->x - at.x) + az * (aim->z - at.z) <= 0;
@@ -394,7 +407,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 		else if (!(f.unit != NONE && aim->y < -0.5f * values.elmosPerMu)) aim->y = -values.runDepth * values.elmosPerMu;   // DESIGN: the Lua's half map unit
 	}
 	const float had = Length(v) > TINY ? Length(v) : speed;
-	V3 dir{v.x / had, v.y / had, v.z / had};
+	V3 dir = Length(v) > TINY ? V3{v.x / had, v.y / had, v.z / had} : f.dir.value_or(V3{});   // a stopped one keeps its heading
 	if (torp) dir = f.dir.value_or(V3{1, 0, 0});
 	const V3 nose = dir;
 	const bool submerged = w.under && at.y < 0;
@@ -402,7 +415,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	if (submerged) dir = FlattenUnderSurface(dir, at.y, values.elmosPerMu);
 	if (torp && f.dirOwn) f.dir = dir;
 	// a shot with its own acceleration loses speed in a turn and makes it up again; one without keeps it, as nothing would restore it
-	if (!torp && w.accel > 0) speed = std::min(w.top, had * TurnKeep(trig, nose, dir, values.stepsPerTick) + w.accel);
+	if (!torp && !slows && w.accel > 0) speed = std::min(w.top, had * TurnKeep(trig, nose, dir, values.stepsPerTick) + w.accel);
 	V3 out{dir.x * speed, dir.y * speed, dir.z * speed};
 	if (submerged) out.y = std::min(out.y, -UNDER_HOLD_MU * values.elmosPerMu - at.y);
 	world.SetShotVelocity(pro, out);
@@ -442,6 +455,12 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 		if (f.endAt >= 0 && step >= f.endAt) {
 			f.endAt = NONE;
 			f.burstAt.reset();
+			burst.emplace_back(pro, f.created);
+			continue;
+		}
+		if (w.selfDestruct > 0 && step == f.created + w.selfDestruct) {
+			f.burstAt.reset();
+			f.endAt = NONE;
 			burst.emplace_back(pro, f.created);
 			continue;
 		}

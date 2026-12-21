@@ -48,6 +48,8 @@ struct DefenceWeapon {             // per weapon def that defends
 	float turnSin = 0;             // ... out with the engine's trig: the C library's differs between machines
 	float speed = 0;               // tracks: its speed
 	float maxSpeed = 0;            // a charge: its speed cap; 0: none
+	float lostAccel = 0;           // tracks: what its speed changes once its target is gone (below 0 slows); 0: nothing
+	float lostFall = 0;            // tracks: once its target is gone it falls this much faster a step and keeps its life; 0: it does not
 	float accelY = 0;              // a charge or a flare: its fall (below 0) or rise
 	int32_t accelDelay = 0;        // a charge: steps before accelY acts
 	float waterSpeed = 0;          // a charge that enters the water from above: its cap from then on; 0: the entry changes nothing

@@ -2,6 +2,7 @@
 
 #include "LaserCannon.h"
 #include "WeaponDef.h"
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
@@ -68,6 +69,7 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 	params.ttl = (weaponDef->supcomRangeHorizontal && weaponDef->selfExplode)
 		? ttlreq
 		: mix(std::max(ttlreq, ttlmax), std::min(ttlreq, ttlmax), weaponDef->selfExplode);
+	params.ttl = KT1::Core::Projectiles::LaserLife(params.ttl, ttl, weaponDef->selfExplode);   // KT1: the original's own lifetime
 
 	WeaponProjectileFactory::LoadProjectile(params);
 }

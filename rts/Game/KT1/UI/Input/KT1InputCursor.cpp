@@ -120,7 +120,7 @@ protected:
 		if (s.forced.empty() && !mode && !m.middle) {
 			s.wpDrag = ArgBool(DRAGGING);
 			s.wpHover = !m.left && active.value_or(0) == 0 && ArgBool(HOVERING);
-			s.wpPatrol = (s.wpDrag || s.wpHover) && ArgBool(PATROL_DROP);
+			s.wpPatrol = (s.wpDrag || !m.left) && ArgBool(PATROL_DROP);   // the queue's door knows which orders can be armed
 			if (s.wpHover) s.active.reset();
 			Gather(s, m, active);
 		}

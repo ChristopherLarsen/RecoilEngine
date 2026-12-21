@@ -7,6 +7,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/ShotFollower/TorpedoWake.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -134,7 +135,9 @@ void CTorpedoProjectile::Update()
 				const KT1::Core::Projectiles::WaterEntryRamp ramp{weaponDef->waterEntryRampDelay, weaponDef->waterEntryRampStep};
 				if (ramp.On() && startedAbove && waterSteps < 0)
 					waterSteps = 0;   // KT1 depth-charge-water-entry: first step in the water
-				if (waterSteps >= 0) {
+				if (KT1::ProjectilesApi::Slowing(id)) {
+					// its rule sets the speed until it has a target again
+				} else if (waterSteps >= 0) {
 					// the original: velocity 0 at entry, then acceleration 0.5 and 1..6 map units/s^2
 					speed.w = ramp.Next(speed.w, waterSteps, maxSpeed, GAME_SPEED);
 					waterSteps += (waterSteps < (1 << 20));

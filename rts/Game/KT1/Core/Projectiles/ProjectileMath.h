@@ -126,6 +126,7 @@ float TorpSpeed(float ticks, float airSpeed, float entryStopTicks, const std::ve
 	float elmosPerMu, int32_t stepsPerSecond, float topSpeed);
 
 // CMB-005 R2: the zigzag offset's scale near the aim point
+inline int32_t StepsOf(float seconds, float rate) { return seconds > 0 ? static_cast<int32_t>(seconds * rate + 0.5f) : 0; }
 float ZigScale(float zig, float dist);
 
 // CMB-016 v2 R1: does unit u at (x, z), radius r, stand on the line from o to t (the pass corridor test)
