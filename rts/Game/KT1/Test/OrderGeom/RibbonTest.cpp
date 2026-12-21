@@ -723,3 +723,39 @@ KT1_CASE("RIBBON-SHARED-2000", "2,000 spread units with one three-point queue: o
 	KT1_CHECK_EQ(MarkersAtLeg(b, 2), 1);
 	KT1_CHECK_EQ(MarkersAtLeg(b, 3), 1);
 }
+
+
+KT1_CASE("RIBBON-QUEUE-TAIL", "bug-queue-lines: units part way along one queued path (its tail left) make one group; the path is the longest queue's") {
+	const LuaNumber pts[4][2] = {{1000, 1000}, {1400, 1200}, {1300, 1650}, {1700, 1550}};
+	const int ids[4] = {10, 16, 10, 15};   // move, attack-move, move, patrol
+	const auto entry = [&](int unit, LuaNumber x, LuaNumber z, int passed, LuaNumber jitter) {
+		REntry e;
+		e.unit = unit; e.x = x; e.z = z;
+		for (int i = passed; i < 4; ++i) {
+			RLeg l; l.id = ids[i]; l.fam = Fam::Movement; l.x = pts[i][0] + jitter; l.z = pts[i][1] - jitter;
+			e.legs.push_back(l);
+		}
+		return e;
+	};
+	RibbonGrouper g;
+	const int first = g.Add(entry(0, 900, 1000, 0, 0), PW);
+	for (int u = 1; u < 40; ++u) {
+		const int passed = u % 4;   // 0..3 waypoints already reached
+		const LuaNumber x = passed == 0 ? 900 + (u % 5) * 20 : pts[passed - 1][0] + 30, z = passed == 0 ? 1000 : pts[passed - 1][1];
+		KT1_CHECK_EQ(g.Add(entry(u, x, z, passed, static_cast<LuaNumber>(u % 3)), PW), first);
+	}
+	KT1_CHECK_EQ(g.list.size(), static_cast<size_t>(1));
+	const RGroup& gr = g.pool[first];
+	KT1_CHECK_EQ(gr.legs.size(), static_cast<size_t>(4));
+	KT1_CHECK(std::fabs(gr.legs[0].x - 1000) < 3 && std::fabs(gr.legs[3].x - 1700) < 3);
+	KT1_CHECK_EQ(g.entries.at(3).skip, 3);                  // one point left: the path's last leg
+	KT1_CHECK_EQ(g.entries.at(0).skip, 0);
+	KT1_CHECK(gr.x < 1000);                                   // the head's centre: only members still at the start
+	// a unit whose remaining queue ends elsewhere stays apart, as does one whose tail orders differ
+	REntry other = entry(90, 1300, 1650, 3, 0);
+	other.legs[0].x = 2600;
+	KT1_CHECK(g.Add(other, PW) != first);
+	REntry kind = entry(91, 1300, 1650, 2, 0);
+	kind.legs[0].id = 16;
+	KT1_CHECK(g.Add(kind, PW) != first);
+}

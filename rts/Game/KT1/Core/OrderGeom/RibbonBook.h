@@ -712,6 +712,18 @@ private:
 				g.waypoints.push_back({e.x, e.z, li, leg.id});
 			}
 		}
+		// bug-queue-lines (PARITY): a member further along the shared path draws only its own short leg to its next point
+		if (g.n > 1) for (const int m : g.members) {
+			const REntry& me = grouper.entries.at(m);
+			const size_t at = static_cast<size_t>(std::max(0, me.skip));
+			if (at == 0 || at >= g.legs.size() || static_cast<int>(tmp.size()) >= look.maxInst) continue;
+			LuaNumber mx = me.x, mz = me.z;
+			rd.UnitPos(m, mx, mz);
+			const RLeg& to = g.legs[at];
+			LuaNumber u0 = 0;
+			const std::vector<FPt> mf = Follow({P3{mx, 0, mz}, P3{to.x, 0, to.z}}, H, u0, look.lift, look, pw);
+			EmitRibbon(tmp, look, mf, RibbonColour(to.fam, oldHues), static_cast<LuaNumber>(at + 1), ThinHalf(radius, look), false, 0, true, 0);
+		}
 		g.lines = static_cast<int>(g.legs.size());
 		g.rallies = 0;
 		if (lead.factory && rallyMarkers && !g.legs.empty()) {       // INT-53 without hud_rally: the rally marker at the last order
