@@ -122,8 +122,8 @@ KT1_CASE("CARRY-NAMED-LAUNCH", "11-071 one selected launch keeps the rest of the
 	KT1_CHECK_EQ(t.StoredCount(5), 2);
 
 	// v7 ended before the single selection and queued count, and always launched in deck order.
-	Writer v9;                                                                   // the V9 and V10 tail: five empty containers
-	for (int i = 0; i < 5; ++i) KT1::Core::Registry::PutCount(v9, 0);
+	Writer v9;                                                                   // the V9 to V11 tail: six empty containers
+	for (int i = 0; i < 6; ++i) KT1::Core::Registry::PutCount(v9, 0);
 	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - v9.Bytes().size() - sizeof(int32_t) - sizeof(uint32_t));
 	Reader old(legacy);
 	State u;
@@ -170,6 +170,37 @@ KT1_CASE("CARRY-DS143-HIDDEN-AFTER-LOAD", "a loaded game knows every stored airc
 	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
 	KT1_CHECK(t.HiddenUnits() == std::vector<int32_t>({21, 30}));
 	KT1_CHECK(State{}.HiddenUnits().empty());
+}
+
+KT1_CASE("CARRY-DS204-REPAIR-BANK", "DS-000204: the part of a repair step already paid for survives a save; an older save has none") {
+	State s;
+	KT1_CHECK_EQ(s.Bank(7, 0.5f), 0.0f);
+	KT1_CHECK_EQ(s.Bank(8, 0.25f), 0.0f);
+	Writer w;
+	Save(s, w);
+	Reader r(w.Bytes());
+	State t;
+	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
+	KT1_CHECK_EQ(t.Bank(7, 0.5f), 1.0f);     // the two halves pay one step, with nothing left over
+	KT1_CHECK(!t.repairBank.count(7));
+	KT1_CHECK_EQ(t.Bank(8, 0.5f), 0.0f);
+	KT1_CHECK_EQ(t.Bank(8, 0.5f), 1.0f);
+	KT1_CHECK_EQ(t.repairBank[8], 0.25f);    // the rest stays
+
+	Writer full, bank;
+	Save(State{}, full);
+	KT1::Core::Registry::PutCount(bank, 0);
+	const std::string v10 = full.Bytes().substr(0, full.Bytes().size() - bank.Bytes().size());
+	Reader old(v10);
+	State u;
+	KT1_CHECK(Load(u, 100, old, 10) && old.AtEnd() && u.repairBank.empty());
+
+	s.repairBank[9] = 1.5f;                  // never a value the rule leaves behind
+	Writer bad;
+	Save(s, bad);
+	Reader b(bad.Bytes());
+	State v;
+	KT1_CHECK(!Load(v, 100, b));
 }
 
 KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is refused") {

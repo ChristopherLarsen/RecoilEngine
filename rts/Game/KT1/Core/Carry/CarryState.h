@@ -21,7 +21,7 @@
 namespace KT1::Core::Carry {
 
 constexpr uint32_t MIN_SAVE_VERSION = 7;
-constexpr uint32_t SAVE_VERSION = 10;       // DESIGN: the save's format (10: State.loadWaits; 9: State.landing, patrolSince, lowDue, settle; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
+constexpr uint32_t SAVE_VERSION = 11;       // DESIGN: the save's format (11: State.repairBank; 10: State.loadWaits; 9: State.landing, patrolSince, lowDue, settle; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater

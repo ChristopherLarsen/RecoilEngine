@@ -82,6 +82,34 @@ KT1_CASE("AIRMOVE-TOUCHDOWN", "03-013 a landing spot occupied during descent mus
 	KT1_CHECK_EQ(checks, 2);
 }
 
+KT1_CASE("AIRMOVE-DS210-LANDING-SPOT", "DS-000210: over a taken spot an idle aircraft picks the nearest free one of the first ring that has any") {
+	// footprint side 16 elmos: rings 32 elmos apart round (1000, 1000)
+	int asked = 0;
+	float x = 1000, z = 1000;
+	KT1_CHECK(AM::FindLandingSpot(x, z, 1003, 990, 16, [&](float, float) { ++asked; return true; }));
+	KT1_CHECK(x == 1000 && z == 968);
+	KT1_CHECK(asked <= 8);
+
+	// the first ring is full: the second one, on the side of the aircraft
+	x = z = 1000;
+	KT1_CHECK(AM::FindLandingSpot(x, z, 900, 1001, 16, [](float cx, float cz) {
+		return cx < 960 || cx > 1040 || cz < 960 || cz > 1040;
+	}));
+	KT1_CHECK(x == 936 && z == 1000);
+
+	// nowhere free: the search ends and the point stays
+	asked = 0;
+	x = z = 1000;
+	KT1_CHECK(!AM::FindLandingSpot(x, z, 1000.5f, 1000.5f, 16, [&](float, float) { ++asked; return false; }));
+	KT1_CHECK(x == 1000 && z == 1000);
+	KT1_CHECK_EQ(asked, 960);   // 15 whole rings: 4 x 15 x 16 spots
+	KT1_CHECK(!AM::FindLandingSpot(x, z, 0, 0, 0, [](float, float) { return true; }));
+
+	// a spot another aircraft is lowering onto is taken; side by side is not
+	KT1_CHECK(AM::SpotsOverlap(1000, 1000, 8, 8, 1015, 990, 8, 8));
+	KT1_CHECK(!AM::SpotsOverlap(1000, 1000, 8, 8, 1016, 1000, 8, 8));
+}
+
 KT1_CASE("AIRMOVE-HOVER-BANK", "a hovering aircraft can bank sideways without pitching, with less lean near the ground") {
 	// t2_air_gun_x: a_pfwd=0, cruise altitude 80 elmos, bank factor 0.1 and gravity 39.2 elmos/s².
 	const bool pitch = AM::BankForward("a_loco=rotor;a_pfwd=0;a_spin=0");

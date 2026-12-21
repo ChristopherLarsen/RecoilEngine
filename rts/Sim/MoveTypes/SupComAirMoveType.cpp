@@ -24,6 +24,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/CategoryHandler.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/SupComSimSwitch.h"
@@ -115,6 +116,8 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(bankFactor),
 	CR_MEMBER(bankLastSpeed),
 	CR_MEMBER(bankForward),
+	CR_MEMBER(landAtSpot),
+	CR_MEMBER(landSpot),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -428,6 +431,7 @@ void CSupComAirMoveType::UpdateIdle()
 	// Docking may force the transport's heading, which bypasses CanLandAt.
 	// Once the order ends, idle landings must check the footprint normally.
 	forceHeading = false;
+	landAtSpot = false;
 	// arrived: hover in place, or circle the point (winged); the queue emptied during the last frame
 	idleStage = IDLE_WAIT;
 	idleFrame = gs->frameNum - 1;
@@ -437,6 +441,51 @@ void CSupComAirMoveType::UpdateIdle()
 	// the waypoint step still steers to its point
 	if (owner->commandAI->commandQue.empty())
 		goalPos = owner->pos * XZVector;
+}
+
+bool CSupComAirMoveType::LandingSpotFree(const float3& p) const
+{
+	if (!CanLandAt(p))
+		return false;
+
+	const float hx = owner->xsize * SQUARE_SIZE * 0.5f, hz = owner->zsize * SQUARE_SIZE * 0.5f;
+
+	// an aircraft starts lowering within its start-turn distance of its spot, so its claim is found from there; one missed
+	// (a much larger aircraft, further off) is caught by the footprint check at touchdown
+	QuadFieldQuery qfQuery;
+	quadField.GetUnitsExact(qfQuery, p, startTurnDist + 2.0f * std::max(hx, hz), false);
+	for (const CUnit* u: *qfQuery.units) {
+		if (u == owner)
+			continue;
+		const auto* air = dynamic_cast<const CSupComAirMoveType*>(u->moveType);
+		if (air == nullptr || air->aircraftState == AIRCRAFT_LANDED || !(air->idleStage >= IDLE_LOWER || (air->idleStage == IDLE_WAIT && air->landAtSpot)))
+			continue;
+		if (KT1::Core::AirMove::SpotsOverlap(p.x, p.z, hx, hz, air->landSpot.x, air->landSpot.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f))
+			return false;
+	}
+	return true;
+}
+
+bool CSupComAirMoveType::ChooseLandingSpot(const float3& p)
+{
+	if (LandingSpotFree(p)) {
+		landSpot = p * XZVector;
+		return true;
+	}
+	if (!CanLand(false))
+		return false;
+
+	const float side = std::max(owner->xsize, owner->zsize) * SQUARE_SIZE;
+	float3 spot = p * XZVector;
+	const auto free = [&](float x, float z) {
+		return x >= side && z >= side && x <= float3::maxxpos - side && z <= float3::maxzpos - side && LandingSpotFree({x, 0.0f, z});
+	};
+	if (!KT1::Core::AirMove::FindLandingSpot(spot.x, spot.z, owner->pos.x, owner->pos.z, side, free))
+		return false;
+
+	landSpot = spot;
+	landAtSpot = true;
+	return true;
 }
 
 
@@ -602,6 +651,11 @@ void CSupComAirMoveType::UpdateFlight()
 	if (maxWantedSpeed > 0.0f)
 		topSpeed = std::min(topSpeed, maxWantedSpeed);
 
+	// DS-000210: the free spot found for this landing, whatever point the command AI re-issues meanwhile
+	const bool toSpot = idle && landAtSpot;
+	if (toSpot)
+		goalPos = landSpot;
+
 	const float3 toGoal = (goalPos - pos) * XZVector;
 	const float goalDist = toGoal.Length2D();
 
@@ -687,7 +741,9 @@ void CSupComAirMoveType::UpdateFlight()
 
 		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
 		if (idleStage >= IDLE_LOWER) {
-			horSpeed = std::min(prevHorSpeed * LAND_SLOW_KEEP, aimDist * (1.0f - LAND_SLOW_KEEP));
+			// DS-000210: onto a chosen spot it keeps its speed until the braking brings it there, so it cannot stop short
+			const float carried = toSpot? std::max(prevHorSpeed, topSpeed * 0.1f): (prevHorSpeed * LAND_SLOW_KEEP);   // DESIGN: 0.1, never stuck at rest
+			horSpeed = std::min(carried, aimDist * (1.0f - LAND_SLOW_KEEP));
 			dir = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
 		}
 	} else {
@@ -705,7 +761,7 @@ void CSupComAirMoveType::UpdateFlight()
 		// exponential approach to the top speed, and to rest at the goal
 		// recheck 04-008: a hovering aircraft whose only queued order is the waypoint step flies it (the step ends a cut move);
 		// idling in place, it coasted to rest short of the point
-		const bool holdStill = idle && owner->commandAI->commandQue.empty();
+		const bool holdStill = idle && !toSpot && owner->commandAI->commandQue.empty();
 		const float target = holdStill? 0.0f: topSpeed;
 		horSpeed = target - (target - horSpeed) * math::exp(-response);
 
@@ -734,11 +790,14 @@ void CSupComAirMoveType::UpdateFlight()
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand, transportHoverHeight > 0.0f) && QueueIdle(owner)) {
 		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
-		    KT1::Core::AirMove::AtIdlePoint(winged, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
-			if (!CanLandAt(winged? goalPos: pos)) {
-				// MOV-PAR M-1: no room (or water it cannot float on): wait the delay again, then retry
-				idleFrame = gs->frameNum;
-			} else {
+		    KT1::Core::AirMove::AtIdlePoint(winged || toSpot, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
+			if (!ChooseLandingSpot((winged || toSpot)? goalPos: pos)) {
+				// MOV-PAR M-1: no room anywhere near (or water it cannot float on): wait the delay again, then retry
+				// (a second at least: the search is not run every frame)
+				landAtSpot = false;
+				idleFrame = gs->frameNum + std::max(0, GAME_SPEED - int(idleLandDelay));
+			} else if (((landSpot - pos) * XZVector).Length2D() <= startTurnDist || !landAtSpot) {
+				// a free spot further off is flown to first (goalPos, from the next frame)
 				// the lowering starts at the end of the delay (or once back near the point)
 				idleStage = IDLE_LOWER;
 				idleFrame = std::max(idleFrame + int(idleLandDelay), gs->frameNum - 1);
@@ -764,7 +823,7 @@ void CSupComAirMoveType::UpdateFlight()
 		}
 
 		using KT1::Core::AirMove::Touchdown;
-		const auto touchdown = KT1::Core::AirMove::CheckTouchdown(hoverHold, h, LAND_HEIGHT, [&] { return CanLandAt(pos); });
+		const auto touchdown = KT1::Core::AirMove::CheckTouchdown(hoverHold || (toSpot && goalDist > GetGoalRadius()), h, LAND_HEIGHT, [&] { return CanLandAt(pos); });
 		if (touchdown == Touchdown::Land) {
 			// Touchdown discards horizontal motion. Settle on the ground at pos, not the projected next step.
 			step.y = ReferenceHeight(pos.x, pos.z) - pos.y;
@@ -778,6 +837,11 @@ void CSupComAirMoveType::UpdateFlight()
 		}
 
 		if (touchdown == Touchdown::Retry) {
+			// DS-000210: a winged aircraft that stopped short beside its point flies the next landing onto the point itself
+			if (winged && !landAtSpot) {
+				landAtSpot = true;
+				landSpot = goalPos;
+			}
 			idleStage = IDLE_WAIT;
 			idleFrame = gs->frameNum;
 			SetState(AIRCRAFT_FLYING);

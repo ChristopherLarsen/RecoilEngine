@@ -25,8 +25,9 @@ struct UnitDef;
  *    horizontal velocity it had, tumbling at `supcom_air_tumble_rate` (degrees per second), and is destroyed
  *    when it reaches the ground;
  *  - an idle aircraft that may land waits `supcom_air_idle_land_delay` seconds; once within
- *    `supcom_air_start_turn_distance` of its idle point it lands there if it can (CanLandAt), else it waits the delay
- *    again and retries (never into water it cannot float on). It lowers at `supcom_air_land_descent` (MOV-PAR M-1;
+ *    `supcom_air_start_turn_distance` of its idle point it lands there if it can, else at the nearest free spot around it that
+ *    no other aircraft is lowering onto (DS-000210); with none it waits the delay again and retries (never into water it
+ *    cannot float on). It lowers at `supcom_air_land_descent` (MOV-PAR M-1;
  *    0: exponentially at `supcom_air_land_decay`, optionally holding `supcom_air_land_hold_height` for
  *    `supcom_air_land_hold_time` seconds), a winged aircraft slowing onto the point as it lowers, and lands under
  *    0.1 map units above the ground. Winged aircraft make no passes while idle (MOV-PAR M-1);
@@ -116,6 +117,10 @@ private:
 	};
 
 	void UpdateIdle();
+	/// DS-000210: the aircraft can land at p and no other aircraft is already lowering onto it
+	bool LandingSpotFree(const float3& p) const;
+	/// DS-000210: p, or when it is taken the nearest free spot around it, becomes the spot to land on; false: nowhere
+	bool ChooseLandingSpot(const float3& p);
 	void UpdateFlight();
 	/// MOV-PAR M-5, M-6: steer by the combat states towards tpos (target: the attacked unit, or null for a ground point);
 	/// sets the wanted heading and lowers topSpeed; false when the states do not apply (beyond the engage distance)
@@ -231,6 +236,8 @@ private:
 	int idleStage = IDLE_NONE;
 	int idleFrame = 0;           ///< frame the current idle stage started
 	float idleHeight = 0.0f;     ///< height above the ground when the current lowering stage started
+	bool landAtSpot = false;     ///< DS-000210: land on landSpot itself, not where the aircraft happens to stop
+	float3 landSpot;             ///< the ground kept for this landing (from the start of the lowering, or once landAtSpot)
 	bool hoverHold = false;      ///< the lowering was held at transportHoverHeight; it resumes from the held height when that clears
 	bool falling = false;
 	bool fallLanded = false;     ///< the fall touched the ground: no further movement (recheck 03-026)

@@ -103,6 +103,7 @@ template<class A> void All(A& a, State& s, uint32_t version) {
 	// V9: the flight down to a pad slot and the patrol's low-fuel check
 	if (version >= 9) { F(a, s.landing); F(a, s.patrolSince); F(a, s.lowDue); F(a, s.settle); }
 	if (version >= 10) F(a, s.loadWaits);   // V10: Shift-loaded aircraft with orders left
+	if (version >= 11) F(a, s.repairBank);  // V11 (DS-000204): the part of a repair step already paid for
 }
 
 } // namespace
@@ -122,6 +123,8 @@ bool Load(State& s, size_t maxUnits, Reader& r, uint32_t version) {
 		if (!valid(launch.aircraft) || launch.queued.size() > maxUnits) return false;
 		for (const auto& pending : launch.queued) if (!valid(pending.aircraft)) return false;
 	}
+	for (const auto& [aircraft, share] : s.repairBank)
+		if (!valid(aircraft) || !(share >= 0.0f && share < 1.0f)) return false;   // a whole share is paid out at once
 	return true;
 }
 

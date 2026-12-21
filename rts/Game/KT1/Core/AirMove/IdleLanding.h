@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <limits>
+
 namespace KT1::Core::AirMove {
 
 // Winged aircraft circle back. Hovering aircraft with no order brake where
@@ -40,6 +42,51 @@ inline Touchdown CheckTouchdown(bool hold, float height, float threshold, Clear 
 	if (hold || height >= threshold)
 		return Touchdown::Airborne;
 	return clear() ? Touchdown::Land : Touchdown::Retry;
+}
+
+// DS-000210: the spot is taken, so look around it, as the original does: square rings two footprints apart, and of the
+// first ring with a free spot the one nearest the aircraft. Returns false (x, z unchanged) when none is free.
+constexpr int LANDING_SPOTS_TRIED = 900;   // PARITY: Unit::PrepareMove stops after the ring that reaches this many spots
+
+template<class Free>
+inline bool FindLandingSpot(float& x, float& z, float unitX, float unitZ, float side, Free free)
+{
+	const float step = 2.0f * side;   // PARITY: Unit::PrepareMove, twice the longer footprint side
+	if (!(step > 0.0f))
+		return false;
+
+	int tried = 0;
+	for (int ring = 1; tried < LANDING_SPOTS_TRIED; ++ring) {
+		float best = std::numeric_limits<float>::infinity();
+		float bestX = x, bestZ = z;
+		for (int i = -ring; i <= ring; ++i) {
+			const int across = (i == -ring || i == ring) ? 1 : 2 * ring;   // whole edges, else only the two ends
+			for (int j = -ring; j <= ring; j += across) {
+				++tried;
+				const float cx = x + i * step, cz = z + j * step;
+				const float dx = cx - unitX, dz = cz - unitZ;
+				const float d = dx * dx + dz * dz;
+				if (d < best && free(cx, cz)) {
+					best = d;
+					bestX = cx;
+					bestZ = cz;
+				}
+			}
+		}
+		if (best < std::numeric_limits<float>::infinity()) {
+			x = bestX;
+			z = bestZ;
+			return true;
+		}
+	}
+	return false;
+}
+
+// Two landing footprints (centre and half sizes) share ground.
+inline constexpr bool SpotsOverlap(float ax, float az, float ahx, float ahz, float bx, float bz, float bhx, float bhz)
+{
+	const float dx = ax < bx ? bx - ax : ax - bx, dz = az < bz ? bz - az : az - bz;
+	return dx < ahx + bhx && dz < ahz + bhz;
 }
 
 } // namespace KT1::Core::AirMove
