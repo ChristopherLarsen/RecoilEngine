@@ -65,6 +65,7 @@ protected:
 	bool DoSpin(float& cur, float dest, float& speed, float accel, int divisor);
 
 	AnimContainerTypeIt FindAnim(AnimType type, int piece, int axis);
+	float TurnedAngle(int piece, int axis);   // KT1 hook: a piece's angle once this frame's animations have run
 	void RemoveAnim(AnimType type, const AnimContainerTypeIt& animInfoIt);
 	void AddAnim(AnimType type, int piece, int axis, float speed, float dest, float accel);
 

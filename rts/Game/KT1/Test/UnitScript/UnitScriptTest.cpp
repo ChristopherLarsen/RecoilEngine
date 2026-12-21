@@ -500,6 +500,17 @@ KT1_CASE("UNITSCRIPT-AIM-CROSSING", "a tight firing tolerance: a turret that kee
 	}
 }
 
+KT1_CASE("UNITSCRIPT-AIM-COMMAND", "a command unit's gun keeps firing at a crossing target its turret can follow, and never far off it") {
+	constexpr float TURRET = 90, RAD = 3.14159265358979f / 180;   // degrees a second
+	for (const float crossing : {5.0f, 30.0f, 60.0f, 80.0f}) KT1_CHECK(ReadyShare(COMMAND_TOLERANCE, crossing, TURRET) > 0.99f);
+	KT1_CHECK(ReadyShare(COMMAND_TOLERANCE, TURRET, TURRET / 3) < 0.2f);   // it falls behind
+	constexpr float TOL = COMMAND_TOLERANCE * RAD, UP = -10 * RAD;
+	KT1_CHECK(OnAim(1.9f * RAD, 0, UP, UP, TOL));
+	KT1_CHECK(!OnAim(2.1f * RAD, 0, UP, UP, TOL));      // either piece holds the shot
+	KT1_CHECK(!OnAim(0, 0, UP + 2.1f * RAD, UP, TOL));
+	KT1_CHECK(OnAim(359 * RAD, -0.5f * RAD, 350 * RAD, UP, TOL));   // a piece keeps its angle from 0 to a full turn
+}
+
 KT1_CASE("UNITSCRIPT-AIM-STILL", "a firing tolerance of 0 accepts a turret on its target at every bearing, and nothing a step further") {
 	constexpr float PI = 3.14159265358979f, TAU = 2 * PI, H = PI / 3;
 	constexpr int BEARINGS = 7200;

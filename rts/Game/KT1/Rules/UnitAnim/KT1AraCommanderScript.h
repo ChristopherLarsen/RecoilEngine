@@ -38,12 +38,11 @@ public:
 	bool HasBlockShot(int weapon) const override { return weapon == 0 || weapon == 1; }
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
-	void AnimFinished(AnimType type, int piece, int axis) override;
 	void FireWeapon(int weapon) override;
 	void Killed() override;
 
 	int NextGaitFrame() const { return poseFrame; }
-	bool AimWaiting(int weapon) const { return aimWait[weapon] != Idle; }
+	bool AimWaiting(int weapon) const { return aimWait[weapon] != 0; }
 	int DeathFrame() const { return deathFrame; }
 	float GunYawRate() const { return definition->cfg.yaw; }
 	float ShotMinEnergy() const { return definition->cfg.minEnergy; }
@@ -64,13 +63,13 @@ private:
 		float yaw = 0, gunPitch = 0, shotPitch = 0, rangeMin = 0;
 		float minEnergy = 0, deathWait = 0, deathVariation = 0;
 		int launchDelay = 0;
+		std::array<float, 2> tolerance = {}; // radians
 	};
 	struct Definition {
 		Config cfg;
 		Clip walk, turn;
 		int turret = -1, barrel = -1, muzzle = -1, flash = -1, nano = -1, nano2 = -1;
 	};
-	enum AimWait : uint8_t { Idle, Turret, Barrel };
 
 	static std::map<int, Definition> definitions;
 	static const Definition& DefinitionFor(const UnitDef& def);
@@ -81,7 +80,8 @@ private:
 	void Serialize(creg::ISerializer* s);
 	void StepPose();
 	void ApplyAim(int weapon, float heading, float pitch);
-	void ContinueAim(int weapon, AimWait waitFor);
+	bool AimReady(int weapon);
+	void PollAims();
 	bool Param(const char* name) const;
 	bool Submerged() const;
 	GunInput ReadGun() const;
@@ -90,8 +90,8 @@ private:
 	const Definition* definition = nullptr;
 	Gait gait;
 	Charge charge;
-	std::array<uint8_t, 2> aimWait = {Idle, Idle};
-	bool gunPitchReady = false;
+	std::array<uint8_t, 2> aimWait = {0, 0}; // asked to aim and not there yet
+	std::array<float, 2> aimYaw = {0, 0}, aimPitch = {0, 0}; // the pieces' angles it was asked for
 	bool moving = false;
 	bool secondNano = false;
 	int poseFrame = -1;

@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
+#include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -103,6 +104,7 @@ void CKT1UnitScript::Created() {
 		if (d.hasRam) RamStart(f);
 		if (d.hasRadar) RadarStart(f);
 	}
+	if (d.commandUnit) HoldToTolerance(*unit);
 	state->started = true;
 	if (d.animated || d.kind == Base::Combat) unitScriptEngine->AddNativeInstance(this);
 }

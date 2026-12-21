@@ -6,7 +6,9 @@
 #include <cmath>
 #include <limits>
 
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
 #include "Lua/LuaParser.h"
@@ -56,7 +58,7 @@ float FiniteField(const LuaTable& table, const char* key) {
 CR_BIND_DERIVED(CKT1CommanderScript, CNullUnitScript, (nullptr))
 CR_REG_METADATA(CKT1CommanderScript, (
 	CR_IGNORED(definition), CR_IGNORED(charge),
-	CR_MEMBER(aimWait), CR_MEMBER(moving), CR_MEMBER(building), CR_MEMBER(started), CR_MEMBER(openState), CR_MEMBER(gun),
+	CR_MEMBER(aimWait), CR_MEMBER(aimYaw), CR_MEMBER(aimPitch), CR_MEMBER(moving), CR_MEMBER(building), CR_MEMBER(started), CR_MEMBER(openState), CR_MEMBER(gun),
 	CR_MEMBER(phase), CR_MEMBER(weight), CR_MEMBER(open),
 	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(lastAim), CR_MEMBER(stepFrame), CR_MEMBER(closeFrame),
 	CR_SERIALIZER(Serialize),
@@ -169,6 +171,8 @@ CKT1CommanderScript::Definition CKT1CommanderScript::ReadDefinition(const UnitDe
 	cfg.deathVariation = FiniteField(v, "death_variation");
 	constexpr int TICKS = 10, HALF = 5;   // DESIGN: units_helpers.lua ticks_to_frames, 10 ticks a second, rounded
 	cfg.launchDelay = static_cast<int>(std::ceil(FiniteField(v, "launch_ticks") * std::max(1, (GAME_SPEED + HALF) / TICKS)));
+	for (int w = 0; w < std::min(static_cast<int>(cfg.tolerance.size()), static_cast<int>(def.NumWeapons())); ++w)
+		cfg.tolerance[w] = US::ToleranceDegrees(def.GetWeapon(w).def) * Ara::RADIANS;
 	if (d.panels) return d;
 
 	LuaParser file("scripts/clips/hum_cmd_01_walk.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
@@ -201,6 +205,7 @@ void CKT1CommanderScript::Create() {
 	}
 	const int f = gs->GetLuaSimFrame();
 	if (!definition->panels) Walk();   // its first sample inside Create
+	US::HoldToTolerance(*unit);
 	poseFrame = f + 1;
 	unitScriptEngine->AddNativeInstance(this);
 }
@@ -215,6 +220,7 @@ void CKT1CommanderScript::NativeFrame(int f) {
 	if (f < poseFrame) return;
 	if (definition->panels) Panels(f);
 	else Walk();
+	PollAims();
 	poseFrame = f + 1;
 }
 
@@ -275,9 +281,6 @@ void CKT1CommanderScript::Panels(int f) {
 		if ((building || f - lastAim > CLOSE_AFTER) && openState != Closed) PanelRun(false, f);
 		closeFrame = f + Ara::SleepFrames(CLOSER_MS, GAME_SPEED);
 	}
-	for (int w = 0; w < static_cast<int>(aimWait.size()); ++w) {
-		if (aimWait[w] == Opening && openState == Open) ContinueAim(w, Yaw);
-	}
 }
 
 // ---- aim and fire
@@ -314,6 +317,7 @@ void CKT1CommanderScript::AimWeapon(int weapon, float heading, float pitch) {
 	const Definition& d = *definition;
 	const int f = gs->GetLuaSimFrame();
 	lastAim = f;
+	aimWait[weapon] = 0;
 	if (weapon == 0) {
 		const bool working = Working(), locked = Locked();
 		if (working || locked) {   // the Human torso follows the target while the unit works (CMD-004 v3 R7)
@@ -331,24 +335,28 @@ void CKT1CommanderScript::AimWeapon(int weapon, float heading, float pitch) {
 		return;
 	}
 	Turn(d.yaw, Y, d.cfg.yaw, heading);
-	TurnGuns(weapon == 0 ? pitch : std::min(pitch, d.cfg.shotPitchLimit), weapon == 0 ? d.cfg.gunPitch : d.cfg.shotPitch);
+	if (weapon != 0) pitch = std::min(pitch, d.cfg.shotPitchLimit);
+	TurnGuns(pitch, weapon == 0 ? d.cfg.gunPitch : d.cfg.shotPitch);
 	if (d.panels) PanelRun(true, f);
-	ContinueAim(weapon, (d.panels && openState != Open) ? Opening : Yaw);
+	aimYaw[weapon] = heading;
+	aimPitch[weapon] = -std::clamp(pitch, -d.pitchMax, d.pitchMax);
+	aimWait[weapon] = AimReady(weapon) ? 0 : 1;
+	if (aimWait[weapon] == 0) unit->weapons[weapon]->AimScriptFinished(true);
 }
 
-void CKT1CommanderScript::ContinueAim(int weapon, AimWait waitFor) {
-	if (waitFor == Opening) { aimWait[weapon] = Opening; return; }
-	if (waitFor == Yaw && NeedsWait(ATurn, definition->yaw, Y)) { aimWait[weapon] = Yaw; return; }
-	if (waitFor != Idle && NeedsWait(ATurn, definition->pitch[0], X)) { aimWait[weapon] = Pitch; return; }
-	aimWait[weapon] = Idle;
-	unit->weapons[weapon]->AimScriptFinished(true);
+// The gun may fire as soon as the panels are open and the pieces are within the firing tolerance. Waiting for the turn to end
+// instead leaves it unready for as long as the target crosses, since the drift asks for a new turn every frame
+bool CKT1CommanderScript::AimReady(int weapon) {
+	const Definition& d = *definition;
+	if (d.panels && openState != Open) return false;
+	return KT1::Core::UnitScript::OnAim(TurnedAngle(d.yaw, Y), aimYaw[weapon], TurnedAngle(d.pitch[0], X), aimPitch[weapon], d.cfg.tolerance[weapon]);
 }
 
-void CKT1CommanderScript::AnimFinished(AnimType type, int piece, int axis) {
-	if (type != ATurn) return;
+void CKT1CommanderScript::PollAims() {
 	for (int w = 0; w < static_cast<int>(aimWait.size()); ++w) {
-		if (aimWait[w] == Yaw && piece == definition->yaw && axis == Y) ContinueAim(w, Pitch);
-		else if (aimWait[w] == Pitch && piece == definition->pitch[0] && axis == X) ContinueAim(w, Idle);
+		if (aimWait[w] == 0 || !AimReady(w)) continue;
+		aimWait[w] = 0;
+		unit->weapons[w]->AimScriptFinished(true);
 	}
 }
 
@@ -411,7 +419,7 @@ void CKT1CommanderScript::Recoil(int weapon) {
 
 void CKT1CommanderScript::StartBuilding(float heading, float pitch) {
 	building = true;
-	aimWait[0] = Idle;
+	aimWait[0] = 0;
 	Turn(definition->yaw, Y, definition->cfg.yaw, heading);
 	TurnGuns(pitch, definition->cfg.gunPitch);   // the arms point at what is being built
 	SetUnitVal(INBUILDSTANCE, 1);
@@ -425,7 +433,7 @@ void CKT1CommanderScript::StopBuilding() {
 
 // REQ CMD-012 v3 R6: no collision, no sensors until it is removed; the blast is the death rule's, on the kill tick
 void CKT1CommanderScript::Killed() {
-	aimWait = {Idle, Idle};
+	aimWait = {0, 0};
 	unit->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
 	unit->UnBlock();
 	unit->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES);

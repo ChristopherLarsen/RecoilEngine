@@ -9,7 +9,9 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRules.h"
@@ -74,7 +76,7 @@ CR_BIND_DERIVED(CKT1AraCommanderScript, CNullUnitScript, (nullptr))
 CR_REG_METADATA(CKT1AraCommanderScript, (
 	CR_IGNORED(definition),
 	CR_IGNORED(gait), CR_IGNORED(charge),
-	CR_MEMBER(aimWait), CR_MEMBER(gunPitchReady), CR_MEMBER(moving), CR_MEMBER(secondNano),
+	CR_MEMBER(aimWait), CR_MEMBER(aimYaw), CR_MEMBER(aimPitch), CR_MEMBER(moving), CR_MEMBER(secondNano),
 	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(flashFrames),
 	CR_SERIALIZER(Serialize),
 	CR_POSTLOAD(RestoreModel),
@@ -198,6 +200,8 @@ CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const 
 	cfg.minEnergy = FiniteField(v, "min_energy");
 	cfg.deathWait = FiniteField(v, "death_wait");
 	cfg.deathVariation = FiniteField(v, "death_variation");
+	for (int w = 0; w < std::min(static_cast<int>(cfg.tolerance.size()), static_cast<int>(def.NumWeapons())); ++w)
+		cfg.tolerance[w] = KT1::UnitScripts::ToleranceDegrees(def.GetWeapon(w).def) * Ara::RADIANS;
 	const float launchTicks = FiniteField(v, "launch_ticks");
 	if (launchTicks < 0 || launchTicks > std::numeric_limits<int>::max() / GAME_SPEED)
 		throw content_error("Arachnid commander config: invalid launch delay");
@@ -260,6 +264,7 @@ void CKT1AraCommanderScript::Create()
 	}
 	StepPose(); // Lua's StartThread runs to its first Sleep during Create.
 	poseFrame = gs->GetLuaSimFrame() + 1;
+	KT1::UnitScripts::HoldToTolerance(*unit);
 	unitScriptEngine->AddNativeInstance(this);
 }
 
@@ -280,6 +285,7 @@ void CKT1AraCommanderScript::NativeFrame(int frame)
 		StepPose();
 		poseFrame = frame + 1;
 	}
+	PollAims();
 	if (std::erase_if(flashFrames, [frame](int due) { return due <= frame; }) > 0)
 		SetVisibility(definition->flash, false);
 	if (deathFrame >= 0 && frame >= deathFrame) {
@@ -320,6 +326,7 @@ CKT1AraCommanderScript::ShotInput CKT1AraCommanderScript::ReadShot() const
 void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 {
 	if (!HasBlockShot(weapon)) return;
+	aimWait[weapon] = 0;
 	if (weapon == 0) {
 		const auto aim = Ara::AimGun(ReadGun());
 		if (aim != Ara::GunAim::Aim) {
@@ -327,7 +334,6 @@ void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 			unit->weapons[weapon]->AimScriptFinished(false);
 			return;
 		}
-		gunPitchReady = Ara::GunPitchReady(pitch);
 	} else if (!Ara::AimShot(charge, ReadShot(), definition->cfg.minEnergy,
 			gs->GetLuaSimFrame(), LEGACY_REARM_GAP_FRAMES)) {
 		unit->weapons[weapon]->AimScriptFinished(false);
@@ -342,29 +348,30 @@ void CKT1AraCommanderScript::ApplyAim(int weapon, float heading, float pitch)
 	// as Signal(SIG_AIM1/2) did. The physical axes are still shared.
 	Turn(definition->turret, Y, definition->cfg.yaw, heading);
 	Turn(definition->barrel, X, weapon == 0 ? definition->cfg.gunPitch : definition->cfg.shotPitch, Ara::BarrelPitch(pitch));
-	ContinueAim(weapon, Turret);
-}
-
-void CKT1AraCommanderScript::ContinueAim(int weapon, AimWait waitFor)
-{
-	if (waitFor == Turret && NeedsWait(ATurn, definition->turret, Y)) {
-		aimWait[weapon] = Turret;
+	if (weapon == 0 && !Ara::GunPitchReady(pitch)) { // the model's limit: turned as far as it goes, never ready
+		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
-	if (waitFor != Idle && NeedsWait(ATurn, definition->barrel, X)) {
-		aimWait[weapon] = Barrel;
-		return;
-	}
-	aimWait[weapon] = Idle;
-	unit->weapons[weapon]->AimScriptFinished(weapon != 0 || gunPitchReady);
+	aimYaw[weapon] = heading;
+	aimPitch[weapon] = Ara::BarrelPitch(pitch);
+	aimWait[weapon] = AimReady(weapon) ? 0 : 1;
+	if (aimWait[weapon] == 0) unit->weapons[weapon]->AimScriptFinished(true);
 }
 
-void CKT1AraCommanderScript::AnimFinished(AnimType type, int piece, int axis)
+// Ready within the firing tolerance. Waiting for the turn to end instead leaves the gun
+// unready for as long as the target crosses, since the drift asks for a new turn every frame.
+bool CKT1AraCommanderScript::AimReady(int weapon)
 {
-	if (type != ATurn) return;
+	return KT1::Core::UnitScript::OnAim(TurnedAngle(definition->turret, Y), aimYaw[weapon],
+		TurnedAngle(definition->barrel, X), aimPitch[weapon], definition->cfg.tolerance[weapon]);
+}
+
+void CKT1AraCommanderScript::PollAims()
+{
 	for (int weapon = 0; weapon < static_cast<int>(aimWait.size()); ++weapon) {
-		if (aimWait[weapon] == Turret && piece == definition->turret && axis == Y) ContinueAim(weapon, Barrel);
-		else if (aimWait[weapon] == Barrel && piece == definition->barrel && axis == X) ContinueAim(weapon, Idle);
+		if (aimWait[weapon] == 0 || !AimReady(weapon)) continue;
+		aimWait[weapon] = 0;
+		unit->weapons[weapon]->AimScriptFinished(true);
 	}
 }
 
@@ -413,7 +420,7 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 
 void CKT1AraCommanderScript::StartBuilding(float heading, float)
 {
-	aimWait[0] = Idle;
+	aimWait[0] = 0;
 	Turn(definition->turret, Y, definition->cfg.yaw, heading);
 	SetUnitVal(INBUILDSTANCE, 1);
 }

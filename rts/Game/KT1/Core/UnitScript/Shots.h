@@ -184,6 +184,15 @@ inline float TurnStep(float now, float dest, float step) {
 constexpr float ANGLE_ROUNDING = 1e-5f;
 inline bool WithinTolerance(float error, float tolerance) { return error <= tolerance + ANGLE_ROUNDING; }
 
+// PARITY: FiringTolerance of all four command units' guns and overcharge, degrees; for a weapon whose data states none
+constexpr float COMMAND_TOLERANCE = 2;
+
+// the command units' guns: the angles the two pieces have at the end of the tick (TurnStep) against the angles asked for
+inline bool OnAim(float yaw, float wantedYaw, float pitch, float wantedPitch, float tolerance) {
+	return WithinTolerance(std::fabs(WrapAngle(yaw - wantedYaw)), tolerance)
+		&& WithinTolerance(std::fabs(WrapAngle(pitch - wantedPitch)), tolerance);
+}
+
 // The script and its flash read the same model piece before the animation
 // advances. Non-cycling models use the resolved mount piece.
 inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int completed) {

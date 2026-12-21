@@ -41,7 +41,6 @@ public:
 	bool HasBlockShot(int weapon) const override { return weapon == 0 || weapon == 1; }
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
-	void AnimFinished(AnimType type, int piece, int axis) override;
 	void FireWeapon(int weapon) override;
 	void EndBurst(int weapon) override;
 	void Killed() override;
@@ -55,6 +54,7 @@ private:
 		float yaw = 0, gunPitch = 0, shotPitch = 0, rangeMin = 0, yawLimit = 0, pitchLimit = 0, shotPitchLimit = 0;
 		float minEnergy = 0, deathWait = 0, deathVariation = 0;
 		int launchDelay = 0;
+		std::array<float, 2> tolerance = {};   // radians
 	};
 	struct Definition {
 		Config cfg;
@@ -67,7 +67,6 @@ private:
 		std::vector<Track> walk;
 		int walkFrames = 0;
 	};
-	enum AimWait : uint8_t { Idle, Opening, Yaw, Pitch };
 	enum OpenState : uint8_t { Closed, RunsOpen, Open, RunsClosed };
 
 	static std::map<int, Definition>& Definitions();
@@ -82,7 +81,8 @@ private:
 	void PanelPose(float panel, float gun);
 	void PanelStep();
 	void PanelRun(bool open, int frame);
-	void ContinueAim(int weapon, AimWait waitFor);
+	bool AimReady(int weapon);
+	void PollAims();
 	void TurnGuns(float pitch, float rate);
 	bool Param(const char* name) const;
 	bool Submerged() const;
@@ -92,7 +92,8 @@ private:
 
 	const Definition* definition = nullptr;
 	Charge charge;
-	std::array<uint8_t, 2> aimWait = {Idle, Idle};
+	std::array<uint8_t, 2> aimWait = {0, 0};             // the weapon was asked to aim and is not there yet
+	std::array<float, 2> aimYaw = {0, 0}, aimPitch = {0, 0};   // the pieces' angles it was asked for
 	bool moving = false, building = false, started = false;
 	uint8_t openState = Closed;
 	int gun = 0;

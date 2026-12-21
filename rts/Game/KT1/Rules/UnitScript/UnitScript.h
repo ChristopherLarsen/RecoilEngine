@@ -206,7 +206,6 @@ private:
 	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
 	void TurnYaw(const WeaponDef& w, float yaw);   // port 06-113
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch);   // frames to wait; 0: ready
-	float TurnedAngle(int piece, int axis);
 	void PollAims(int frame);
 	void MuzzleEffect(const WeaponDef& w, int piece);
 	void Kick(const WeaponDef& w, int piece, float reload);

@@ -12,6 +12,7 @@
 #ifndef _CONSOLE
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: TurnStep
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -339,6 +340,16 @@ bool CUnitScript::TickScaleAnim(int tickRate, LocalModelPiece& lmp, AnimInfo& ai
 	lmp.SetScalingNoInterpolation(false);
 
 	return ret;
+}
+
+// KT1 hook: the aim is asked before the pieces turn (Core/UnitScript/Shots.h TurnStep)
+float CUnitScript::TurnedAngle(int piece, int axis)
+{
+	const auto* p = SafeGetPiece(piece);
+	if (p == nullptr) return 0.0f;
+	const float now = p->GetRotation()[axis];
+	const auto turn = FindAnim(ATurn, piece, axis);
+	return (turn == anims.end()) ? now : KT1::Core::UnitScript::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED));
 }
 
 CUnitScript::AnimContainerTypeIt CUnitScript::FindAnim(AnimType type, int piece, int axis)

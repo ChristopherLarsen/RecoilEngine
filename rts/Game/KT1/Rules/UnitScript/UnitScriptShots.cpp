@@ -139,15 +139,6 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	else s.aims.push_back({weapon, f + wait, heading, pitch});
 }
 
-// the angle a piece has once this frame's animations have run (US::TurnStep)
-float CKT1UnitScript::TurnedAngle(int piece, int axis) {
-	const auto* p = SafeGetPiece(piece);
-	if (p == nullptr) return 0.0f;
-	const float now = p->GetRotation()[axis];
-	const auto turn = FindAnim(ATurn, piece, axis);
-	return turn == anims.end() ? now : US::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED));
-}
-
 // R2: ready as soon as the pieces are within the tolerance. Otherwise the frames to the next look: a piece turns at most its
 // rate, so all but the last of the frames it needs are skipped.
 // The pieces are read as they stand after this frame's turn: a target that crosses is asked for again every frame or two, and
