@@ -91,7 +91,8 @@ int PreDamaged(const Book& b, lua_State* L, int first) {   // unit, def, team, d
 	const int32_t attacker = lua_isnumber(L, first + ATTACKER_TEAM) ? lua_toint(L, first + ATTACKER_TEAM) : -1;
 	const bool truce = Truce(b.setup, attacker, luaL_checkint(L, first + TEAM));
 	lua_pushnumber(L, truce ? 0.0f : lua_tonumber(L, first + DAMAGE));
-	lua_pushnumber(L, truce ? 0.0f : 1.0f);   // DESIGN: the impulse's share
+	if (!truce) return 1;   // No impulse override outside a truce.
+	lua_pushnumber(L, 0.0f);
 	return 2;                                 // DESIGN: damage, impulse
 }
 

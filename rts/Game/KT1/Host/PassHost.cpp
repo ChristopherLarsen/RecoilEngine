@@ -207,12 +207,13 @@ public:
 	void UnitDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer) override {
 		Tell("UnitDamaged", u, [&](lua_State* L) { Damage(L, *u, attacker, damage, weapon, projectile, paralyzer); });
 	}
-	bool UnitPreDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer, float* newDamage, float* impulse) override {
+	bool UnitPreDamaged(const CUnit* u, const CUnit* attacker, float /*damage*/, int weapon, int projectile, bool paralyzer, float* newDamage, float* impulse) override {
 		const Only only(*this, Fakes::Is(u));
-		return Change("UnitPreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) { Damage(L, *u, attacker, d, weapon, projectile, paralyzer); });
+		// Unit.cpp seeds both outputs. Earlier event clients may have changed them.
+		return Change("UnitPreDamaged", *newDamage, *impulse, newDamage, impulse, [&](lua_State* L, float d) { Damage(L, *u, attacker, d, weapon, projectile, paralyzer); });
 	}
 	bool FeaturePreDamaged(const CFeature* f, const CUnit* attacker, float damage, int weapon, int projectile, float* newDamage, float* impulse) override {
-		return Change("FeaturePreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) {
+		return Change("FeaturePreDamaged", damage, 1.0f, newDamage, impulse, [&](lua_State* L, float d) {
 			lua_pushnumber(L, f->id);
 			lua_pushnumber(L, f->def->id);
 			lua_pushnumber(L, f->team);
@@ -375,8 +376,7 @@ private:
 		}, false);
 	}
 	// each pass gets the damage the one before returned; the last impulse given stands
-	template<class Args> bool Change(const char* callin, float damage, float* newDamage, float* impulse, Args args) {
-		float now = damage, push = 1.0f;
+	template<class Args> bool Change(const char* callin, float now, float push, float* newDamage, float* impulse, Args args) {
 		Each(callin, [&](lua_State* L) { args(L, now); }, [&](lua_State* L, int first) {
 			if (lua_isnumber(L, first)) now = lua_tofloat(L, first);
 			if (lua_gettop(L) > first && lua_isnumber(L, first + 1)) push = lua_tofloat(L, first + 1);
