@@ -171,6 +171,19 @@ inline float UpperYaw(float yaw, float centre, float upperHalf) {
 	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
 }
 
+// PARITY:RE CAimManipulator::ManipulatorUpdate / Track: a turret steps toward its target first and is held against the firing
+// tolerance after that, in the same tick. The aim is asked before the pieces turn here, so the test takes the angle a piece
+// has at the end of the tick: `dest` once it is within one step (radians a frame), else one step nearer
+inline float TurnStep(float now, float dest, float step) {
+	const float off = WrapAngle(dest - now);
+	return std::fabs(off) <= step ? dest : now + (off > 0 ? step : -step);
+}
+
+// DESIGN: an angle carried over the +-pi seam comes back a few float steps off (about 5e-7 radians), so a tolerance of 0
+// would refuse a turret that is dead on its target; 0.0006 of a degree is far below any tolerance the data states
+constexpr float ANGLE_ROUNDING = 1e-5f;
+inline bool WithinTolerance(float error, float tolerance) { return error <= tolerance + ANGLE_ROUNDING; }
+
 // The script and its flash read the same model piece before the animation
 // advances. Non-cycling models use the resolved mount piece.
 inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int completed) {

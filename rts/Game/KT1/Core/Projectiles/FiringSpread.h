@@ -39,8 +39,8 @@ inline int AimKey(bool isUnit, int unitId, bool isGround) { return isUnit ? unit
 inline bool AimOnTargetChange(int aimedKey, int currentKey) { return currentKey != kAimNone && aimedKey != currentKey; }
 
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track (DS-000108): the turret is held against the weapon's firing tolerance
-// every tick, so a shot never leaves with the target further off the bore than that. Here the script holds the pieces against
-// the tolerance when it is asked to aim, so it must be asked again before the target's bearing, seen from the hull, has moved
+// every tick, so a shot never leaves with the target further off the bore than that. Here the script holds the pieces, as they
+// stand after the frame's turn, against the tolerance when it is asked to aim, so it must be asked again before the target's bearing, seen from the hull, has moved
 // that far: a target that moves and a hull that turns both count.
 // DESIGN: half the tolerance, so a turret that keeps up is still inside it when asked and does not lose a shot; never less than
 // a tenth of a degree, which float directions can still tell apart

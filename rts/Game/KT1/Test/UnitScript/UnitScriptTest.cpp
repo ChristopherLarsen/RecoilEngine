@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 
 using namespace KT1::Core::UnitScript;
@@ -458,6 +459,65 @@ KT1_CASE("UNITSCRIPT-07", "port 06-001: a heading arc sits on its centre; rear a
 	const float up = UpperYaw(PI - 0.6f, PI, 0.4f);
 	KT1_CHECK(near(up, PI - 0.4f) && near(WrapAngle((PI - 0.6f) - up), -0.2f));
 	KT1_CHECK(near(UpperYaw(0.3f, 0, 0.4f), 0.3f));
+}
+
+namespace {
+// a turret on a crossing target, in the engine's order: the aim (when the bearing has drifted far enough), the shot, the look
+// at the waiting aim, then the pieces turn. The share of the last ten seconds in which the weapon may fire
+float ReadyShare(float toleranceDeg, float crossingDeg, float turretDeg) {
+	constexpr float RAD = 3.14159265358979f / 180, TAU = 2 * 3.14159265358979f;
+	constexpr int FPS = 30, RUN = 20 * FPS, COUNTED = 10 * FPS;
+	const auto held = [](float a) { return a < 0 ? a + TAU : a; };   // a piece keeps its angle from 0 to a full turn
+	const float tolerance = toleranceDeg * RAD, step = turretDeg * RAD / FPS;
+	const float drift = std::max(0.1f, toleranceDeg * 0.5f);   // FiringSpread.h ReaimStepSq
+	float now = 0, dest = 0, heading = 0, asked = -1000;
+	bool ready = false;
+	int count = 0;
+	for (int f = 0; f < RUN; ++f) {
+		const float bearing = 30 + crossingDeg * f / FPS;
+		if (bearing - asked >= drift) {
+			asked = bearing;
+			heading = WrapAngle(bearing * RAD);
+			dest = held(heading);
+			ready = false;
+		}
+		const auto look = [&] { return WithinTolerance(std::fabs(WrapAngle(TurnStep(now, dest, step) - heading)), tolerance); };
+		ready = ready || look();
+		if (f >= RUN - COUNTED && ready) ++count;
+		now = held(WrapAngle(TurnStep(now, dest, step)));
+	}
+	return static_cast<float>(count) / COUNTED;
+}
+}
+
+KT1_CASE("UNITSCRIPT-AIM-CROSSING", "a tight firing tolerance: a turret that keeps up with a crossing target may fire, one that cannot may not") {
+	constexpr float FAST = 120, SLOW = 4;
+	for (const float tolerance : {0.0f, 0.1f, 0.5f}) {
+		for (const float crossing : {5.0f, 20.0f, 60.0f}) {
+			KT1_CHECK(ReadyShare(tolerance, crossing, FAST) > 0.99f);
+			KT1_CHECK(ReadyShare(tolerance, crossing, SLOW) < 0.05f);   // it falls behind, and meets the target only as it comes round
+		}
+	}
+}
+
+KT1_CASE("UNITSCRIPT-AIM-STILL", "a firing tolerance of 0 accepts a turret on its target at every bearing, and nothing a step further") {
+	constexpr float PI = 3.14159265358979f, TAU = 2 * PI, H = PI / 3;
+	constexpr int BEARINGS = 7200;
+	int refused = 0, outside = 0, loose = 0;
+	for (int i = 0; i < BEARINGS; ++i) {
+		const float heading = WrapAngle(-PI + TAU * i / BEARINGS);
+		const float piece = heading < 0 ? heading + TAU : heading;
+		if (!WithinTolerance(std::fabs(WrapAngle(TurnStep(piece, piece, 0.1f) - heading)), 0)) ++refused;
+		if (WithinTolerance(std::fabs(WrapAngle(piece + 0.0002f - heading)), 0)) ++loose;   // a hundredth of a degree
+		// a rear arc: a bearing inside it is reached, whichever side of the seam it is on
+		if (std::fabs(WrapAngle(heading - PI)) < H - 0.001f && !WithinTolerance(std::fabs(WrapAngle(heading - ArcYaw(heading, PI, H))), 0)) ++outside;
+	}
+	KT1_CHECK_EQ(refused, 0);
+	KT1_CHECK_EQ(outside, 0);
+	KT1_CHECK_EQ(loose, 0);
+	// the step goes the short way over the seam, and stops on the target
+	KT1_CHECK(std::fabs(WrapAngle(TurnStep(0.05f, TAU - 0.05f, 0.02f) - 0.03f)) < 1e-5f);
+	KT1_CHECK_EQ(TurnStep(1.0f, 1.01f, 0.02f), 1.01f);
 }
 
 KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire while its unit moves") {

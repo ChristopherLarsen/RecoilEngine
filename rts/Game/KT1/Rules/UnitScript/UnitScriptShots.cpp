@@ -87,7 +87,8 @@ bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float
 	yaw = US::ArcYaw(heading, w.yawCentre, reachYaw);   // port 06-001: the arc sits on its centre, not always the bow
 	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
 	if (w.elevation) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
-	return !(math::fabs(US::WrapAngle(heading - yaw)) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
+	return US::WithinTolerance(math::fabs(US::WrapAngle(heading - yaw)), w.tolerance)
+		&& US::WithinTolerance(math::fabs(pitch - pit), std::max(w.tolerance, PITCH_TOLERANCE));
 }
 
 // port 06-113: the upper joint takes the bearing as far as its arc allows, the gun's yaw the rest
@@ -138,20 +139,30 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	else s.aims.push_back({weapon, f + wait, heading, pitch});
 }
 
+// the angle a piece has once this frame's animations have run (US::TurnStep)
+float CKT1UnitScript::TurnedAngle(int piece, int axis) {
+	const auto* p = SafeGetPiece(piece);
+	if (p == nullptr) return 0.0f;
+	const float now = p->GetRotation()[axis];
+	const auto turn = FindAnim(ATurn, piece, axis);
+	return turn == anims.end() ? now : US::TurnStep(now, turn->dest, turn->speed / float(GAME_SPEED));
+}
+
 // R2: ready as soon as the pieces are within the tolerance. Otherwise the frames to the next look: a piece turns at most its
-// rate, so all but the last of the frames it needs are skipped
-int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float heading, float pitch) const {
+// rate, so all but the last of the frames it needs are skipped.
+// The pieces are read as they stand after this frame's turn: a target that crosses is asked for again every frame or two, and
+// a turret that keeps up with it would else always be found one step behind and never be ready
+int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float heading, float pitch) {
 	const float ptol = std::max(w.tolerance, PITCH_TOLERANCE);
-	const auto rotation = [this](int p) { const auto* piece = SafeGetPiece(p); return piece != nullptr ? piece->GetRotation() : ZeroVector; };
 	const bool packed = definition->animated && w.shot.unpack && s.deploy < 1;   // R7: never ready below 1
 	float ey = 0, ep = 0;
 	bool ok = !packed;
 	if (w.yaw >= 0) {
-		const float upper = w.yaw2 >= 0 ? float(rotation(w.yaw2).y) : 0.0f;   // port 06-113: the two joints add
-		ey = math::fabs(Wrap(float(rotation(w.yaw).y) + upper - heading));
-		ok = ok && ey <= w.tolerance;
+		const float upper = w.yaw2 >= 0 ? TurnedAngle(w.yaw2, 1) : 0.0f;   // port 06-113: the two joints add
+		ey = math::fabs(Wrap(TurnedAngle(w.yaw, 1) + upper - heading));
+		ok = ok && US::WithinTolerance(ey, w.tolerance);
 	}
-	if (w.pitch >= 0) { ep = math::fabs(Wrap(-float(rotation(w.pitch).x) + w.rest - pitch)); ok = ok && ep <= ptol; }
+	if (w.pitch >= 0) { ep = math::fabs(Wrap(-TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::WithinTolerance(ep, ptol); }
 	if (ok) return 0;
 	if (packed || !definition->animated) return 1;
 	float bound = 0;
