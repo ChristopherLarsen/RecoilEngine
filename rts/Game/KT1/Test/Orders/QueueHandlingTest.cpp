@@ -782,6 +782,12 @@ KT1_CASE("ORD-DS135-SHIFT-SAME-TARGET", "DS-000135: Shift+Guard on an ally alrea
 	KT1_CHECK(!SameTargetCancels(false, false));
 }
 
+KT1_CASE("ORD-DS148-QUEUE-LIMIT", "DS-000148: a unit with more than 500 queued orders refuses a Shift order, never a replacement") {
+	KT1_CHECK(QueueTakesOrder(true, 0) && QueueTakesOrder(true, 500));
+	KT1_CHECK(!QueueTakesOrder(true, 501) && !QueueTakesOrder(true, 5000));
+	KT1_CHECK(QueueTakesOrder(false, 501));
+}
+
 KT1_CASE("ORD-PATROL-NEAR-CLICK", "DS-000005: a patrol click within 17 elmos of a queued patrol point (its start too) cancels nothing") {
 	KT1_CHECK(!PatrolNearClickCancels(true, true));
 	KT1_CHECK(PatrolNearClickCancels(false, false));   // other near clicks keep the stock cancel
