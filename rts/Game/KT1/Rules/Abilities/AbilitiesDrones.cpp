@@ -38,8 +38,8 @@ constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
 // SPC-007: ownership or the unit behind a queued target id can change while the donor approaches.
-bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site) {
-	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site));
+bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site, bool upgrading = false) {
+	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site), upgrading);
 }
 int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 
@@ -659,7 +659,16 @@ int32_t Abilities::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector
 	if (cmd != SACRIFICE) return 0;
 	const AB::Def& d = state.Of(def);
 	const CUnit* site = p.empty() ? nullptr : Doors::Unit(static_cast<int32_t>(p[0]));
-	return SacrificeSite(d, u, site) ? 0 : REFUSE;
+	return SacrificeSite(d, u, site, Installing(site)) ? 0 : REFUSE;
+}
+
+// DS-000126: the site is a command unit running (not paused) an install.
+bool Abilities::Installing(const CUnit* site) const {
+	if (site == nullptr) return false;
+	const auto it = state.units.find(site->id);
+	if (it == state.units.end() || !it->second.task || static_cast<AB::Task>(it->second.task->kind) != AB::Task::Install) return false;
+	const CCommandQueue& q = Doors::Queue(*site);
+	return q.empty() || q.front().GetID() != CMD_WAIT;
 }
 
 bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, float& after) {
@@ -668,7 +677,7 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	CUnit* site = Doors::Unit(static_cast<int32_t>(target));
 	if (u == nullptr) return false;
 	const AB::Def& d = state.Of(u->unitDef->id);
-	if (!SacrificeSite(d, u, site)) return false;
+	if (!SacrificeSite(d, u, site, Installing(site))) return false;
 	if (u->IsStunned() || u->GetTransporter() != nullptr) { remove = false; return false; }
 	const float reach = u->unitDef->buildDistance > 0 ? u->unitDef->buildDistance : REACH_MU * MU;
 	const float r = reach + site->radius;
@@ -680,8 +689,19 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	}
 	const auto& a = u->unitDef->cost;
 	const auto& b = site->unitDef->cost;
-	before = site->buildProgress;
 	const float am = a.metal + Doors::ParamOf(*u, "cmd_value_mass", 0), ae = a.energy + Doors::ParamOf(*u, "cmd_value_energy", 0);   // PARITY: port 10-093
+	if (Installing(site)) {   // DS-000126: the donation goes into the running upgrade's progress (capped at 1; the original's WorkProgress)
+		Upgraded& s = state.units.at(site->id);
+		TaskNow& t = *s.task;
+		before = t.progress;
+		after = AB::Sacrificed(before, am, ae, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), t.mass, t.energy);
+		if (!(after > before)) return false;
+		t.progress = after;
+		Doors::Param(*site, "cmd_upgrade_progress", after);
+		if (after >= 1 - AB::DONE) Complete(site->id, s);
+		return true;
+	}
+	before = site->buildProgress;
 	after = AB::Sacrificed(before, am, ae, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
 	if (!(after > before)) return false;
 	Doors::HealthAndBuild(*site, std::min(site->maxHealth, site->health + (after - before) * site->maxHealth), after);
