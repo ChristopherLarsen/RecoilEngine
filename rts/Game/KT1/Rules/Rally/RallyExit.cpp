@@ -127,6 +127,37 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 	}
 }
 
+// chosen once, as the build starts, and kept for it (SupComFactoryPad::BuildSpin reads it): the exit point GroundExit or
+// SidePoint will pick with the rally as it is now
+void Rally::Spin(const CUnit& u, CUnit& fac) {
+	const auto codeOf = [](const CUnit& of) {
+		const auto it = of.unitDef->customParams.find("eco_code");
+		return it != of.unitDef->customParams.end() ? it->second : std::string();
+	};
+	const int32_t assisted = state.AssistRoot(fac.id, Of(fac.id));
+	const auto rally = state.rally.find(assisted != Doors::NO_UNIT ? assisted : fac.id);
+	RA::RallyOrder first;
+	RA::BuildSpinFacts f;
+	if (rally != state.rally.end()) {
+		const auto live = std::find_if_not(rally->second.begin(), rally->second.end(), GuardGone);
+		if (live != rally->second.end()) {
+			first = CoreOf(*live);
+			f.first = &first;
+		}
+	}
+	f.fx = fac.pos.x; f.fz = fac.pos.z;
+	f.facing = fac.buildFacing;
+	f.turned = u.unitDef->canfly || u.unitDef->minWaterDepth > 0;
+	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
+	f.points = points;
+	// a factory def with its own exit (eco_side_x) has no turns listed
+	const auto spins = configSpins.find(codeOf(fac));
+	if (spins != configSpins.end() && !fac.unitDef->customParams.contains("eco_side_x")) f.spins = spins->second;
+	const auto own = productSpins.find(codeOf(u));
+	if (own != productSpins.end()) f.own = &own->second;
+	Doors::Param(fac, "supcom_build_spin", static_cast<float>(RA::BuildSpin(f)));
+}
+
 void Rally::FromFactory(int32_t id, int32_t facId) {
 	CUnit* u = Doors::Unit(id);
 	const CUnit* fac = Doors::Unit(facId);

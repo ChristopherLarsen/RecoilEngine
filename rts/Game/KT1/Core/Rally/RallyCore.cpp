@@ -197,6 +197,25 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 	return true;
 }
 
+Num BuildSpin(const BuildSpinFacts& f) {
+	if (f.points.empty() || (f.first != nullptr && !f.first->point)) return 0;
+	if (f.own != nullptr) return *f.own;
+	Num f1 = 0, f2 = 1;
+	Forward(f.facing, f1, f2);
+	const Num rx = f.first != nullptr ? f.first->x : f.fx + f1 * DEFAULT_RALLY_AHEAD * SQUARE;
+	const Num rz = f.first != nullptr ? f.first->z : f.fz + f2 * DEFAULT_RALLY_AHEAD * SQUARE;
+	size_t nearest = 0;
+	Num best = 0;
+	for (size_t i = 0; i < f.points.size(); ++i) {
+		const ExitPoint& pt = f.points[i];
+		const Num ox = f.turned ? f2 * pt.side + f1 * pt.fwd : pt.side;
+		const Num oz = f.turned ? -f1 * pt.side + f2 * pt.fwd : pt.fwd;
+		const Num d = Sq(f.fx + ox * SQUARE - rx) + Sq(f.fz + oz * SQUARE - rz);
+		if (i == 0 || d < best) { best = d; nearest = i; }   // strict: a tie keeps the first listed
+	}
+	return nearest < f.spins.size() ? f.spins[nearest] : 0;
+}
+
 bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> rallyCmds, int32_t given, bool fly, bool side,
                   bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop) {
 	drop.clear();

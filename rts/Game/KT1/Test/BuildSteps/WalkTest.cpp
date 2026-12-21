@@ -3,6 +3,7 @@
 // holds, feature and unit reclaim, capture, the Allow call-ins, and a recorded run replayed (docs/engine/
 // LUA-FREE-REPLAY.md). With --traces each BuildSteps.kt1t runs as a case. Amounts are chosen to be exact in float.
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -70,6 +71,9 @@ struct Small: World {
 	ShieldWork shield;
 	ShieldWork ShieldOf(UnitId id) override { return id == 2 ? shield : ShieldWork{}; }
 	void RepairShield(UnitId id, float amount) override { if (id == 2) shield.room -= amount; }
+	FuelWork tank;      // unit 2's
+	FuelWork FuelOf(UnitId id) override { return id == 2 ? tank : FuelWork{}; }
+	void Refuel(UnitId id, float seconds) override { if (id == 2) tank.room = std::max(0.0f, tank.room - seconds); }
 	std::map<int32_t, FeatureFacts> features;
 	std::map<int32_t, int32_t> building;
 	std::map<int32_t, Guards> guards;
@@ -375,6 +379,58 @@ KT1_CASE("ECOB-SHIELD-REPAIR", "08-027/039: share work between hull and shield, 
 	r.walk.Grant(0, 1, 3, r.world);
 	r.walk.Grant(1, 1, 3, r.world);
 	KT1_CHECK(r.world.units[2].health == 100 && r.world.shield.room == 0);
+}
+
+KT1_CASE("ECOB-REFUEL", "DS-000167: a repair fills a landed aircraft's tank at the tank's own speed and the full repair cost") {
+	Run r;
+	r.world.Add(2, SITE, 0, 1, 100);
+	r.world.building[1] = 2;
+	const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+	r.Step(0);
+	KT1_CHECK(r.world.asked.empty());                    // whole, and no tank: nothing to do
+	r.world.tank = {50, 20};                             // 50 s missing, 20 s of fuel a second
+	r.Step(3);
+	KT1_CHECK(r.world.asked.size() == 3 && near(r.world.asked[1], 1) && near(r.world.asked[2], 2));
+	r.walk.Grant(0, 0, 3, r.world);
+	KT1_CHECK(near(r.world.tank.room, 50));              // unpaid: none
+	r.walk.Grant(0, 0.5f, 3, r.world);
+	KT1_CHECK(near(r.world.tank.room, 48));              // a shortage does not slow it
+	r.world.units[2].health = 50;
+	r.world.asked.clear();
+	r.Step(6);
+	KT1_CHECK(r.world.asked.size() == 3 && near(r.world.asked[1], 1) && near(r.world.asked[2], 2));
+	r.walk.Grant(0, 1, 6, r.world);
+	KT1_CHECK(near(r.world.tank.room, 47) && near(r.world.units[2].health, 50.5f));   // damaged: both at half
+	r.world.units[2].health = 100;
+	r.world.tank.room = 1;
+	r.Step(9);
+	r.walk.Grant(0, 1, 9, r.world);
+	KT1_CHECK(r.world.tank.room == 0);
+	r.world.asked.clear();
+	r.Step(12);
+	KT1_CHECK(r.world.asked.empty());                    // full: the work is over
+}
+
+KT1_CASE("ECOB-REFUEL-AIRBORNE", "DS-000167: an aircraft in the air takes no fuel from a repair; a fixed-time army fills the tank at once") {
+	Run r;
+	r.world.Add(2, SITE, 0, 1, 100);
+	r.world.building[1] = 2;
+	r.world.tank = {50, 20};
+	r.world.units[2].airborne = true;
+	r.Step(0);
+	KT1_CHECK(r.world.asked.empty() && r.world.tank.room == 50);
+	r.world.units[2].airborne = false;
+	r.Step(3);
+	KT1_CHECK(r.world.asked.size() == 3);
+	r.world.units[2].airborne = true;                    // it took off before the grant
+	r.walk.Grant(0, 1, 3, r.world);
+	KT1_CHECK(r.world.tank.room == 50);
+	r.world.units[2].airborne = false;
+	Input facts = Change(Op::Facts, NONE);
+	facts.facts.fixed.emplace_back(0, 1.0f);
+	r.walk.Apply(facts);
+	r.Step(6);
+	KT1_CHECK(r.world.tank.room == 0);
 }
 
 KT1_CASE("ECOB-ASSIST-REMAINDER", "several builders share only the remaining build or repair cost, including after shortage") {

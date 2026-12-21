@@ -129,6 +129,11 @@ void Recorder::RepairShield(UnitId unit, float amount) {
 	inner.RepairShield(unit, amount);
 	Returned(Write::RepairShield, unit, amount);
 }
+FuelWork Recorder::FuelOf(UnitId unit) { return Answer(Read::FuelOf, unit, inner.FuelOf(unit)); }
+void Recorder::Refuel(UnitId unit, float seconds) {
+	inner.Refuel(unit, seconds);
+	Returned(Write::Refuel, unit, seconds);
+}
 
 void Recorder::SetHealth(UnitId unit, float health) {
 	inner.SetHealth(unit, health);

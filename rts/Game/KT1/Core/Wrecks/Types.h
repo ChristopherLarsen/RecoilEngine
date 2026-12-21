@@ -78,6 +78,7 @@ struct Settings {
 struct UnitFacts {
 	bool exists = false;
 	float health = 0, maxHealth = 0, progress = 1;
+	float baseHealth = 0;      // the def's own maximum, without veterancy or enhancements; 0: maxHealth
 	float x = 0, y = 0, z = 0;
 	int heading = 0;
 	bool airborne = false;

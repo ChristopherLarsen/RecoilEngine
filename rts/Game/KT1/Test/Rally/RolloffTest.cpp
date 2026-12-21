@@ -57,3 +57,65 @@ KT1_CASE("ROLLOFF-SIZE", "SeaFactoryUnit.lua CalculateRollOffPoint: SizeZ 3 grow
 	KT1_CHECK_EQ(x, static_cast<Num>(1000));
 	KT1_CHECK_EQ(z, static_cast<Num>(1084.8));
 }
+
+namespace {
+
+const std::vector<ExitPoint> LAND = {{3, 0}, {-3, 0}};
+const std::vector<Num> LAND_SPINS = {90, -90};
+const std::vector<ExitPoint> AIR = {{0, 3}, {-3, 0}};
+const std::vector<Num> AIR_SPINS = {0, -90};
+
+BuildSpinFacts Spun(const std::vector<ExitPoint>& points, const std::vector<Num>& spins, int32_t facing, bool turned) {
+	BuildSpinFacts f;
+	f.fx = 1000; f.fz = 1000;
+	f.facing = facing;
+	f.turned = turned;
+	f.points = points;
+	f.spins = spins;
+	return f;
+}
+
+} // namespace
+
+KT1_CASE("ROLLOFF-SPIN", "DS-000171: FactoryUnit.lua CalculateRollOffPoint: a product is built turned by the exit point nearest the rally") {
+	const RallyOrder east = At(3000, 1000), west = At(-1000, 1000);
+	BuildSpinFacts f = Spun(LAND, LAND_SPINS, 0, false);
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));      // the default rally ahead: a tie keeps the first
+	f.first = &east;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));
+	f.first = &west;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(-90));
+	f.facing = 2;                                          // land points lie on the map's axes at every facing
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(-90));
+	BuildSpinFacts a = Spun(AIR, AIR_SPINS, 0, true);
+	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(0));       // the default rally ahead takes the point ahead
+	a.first = &west;
+	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(-90));
+	a.facing = 2;                                          // turned with the factory: (1000, 976) and (1024, 1000)
+	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(0));
+	a.first = &east;
+	KT1_CHECK_EQ(BuildSpin(a), static_cast<Num>(-90));
+}
+
+KT1_CASE("ROLLOFF-SPIN-OWN", "DS-000171: a product's own turn (ForcedBuildSpin) wins, 0 too; without exit points or data nothing turns") {
+	const Num side = 90, none = 0;
+	BuildSpinFacts f = Spun(AIR, AIR_SPINS, 0, true);
+	f.own = &side;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(90));
+	const RallyOrder west = At(-1000, 1000);
+	f.first = &west;
+	f.own = &none;
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(0));
+	f.own = nullptr;
+	f.spins = {};
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(0));       // a point without a turn
+	f.own = &side;
+	f.points = {};
+	KT1_CHECK_EQ(BuildSpin(f), static_cast<Num>(0));       // no exit points
+	RallyOrder guard;
+	guard.kind = Kind::Guard;
+	guard.point = false;
+	BuildSpinFacts g = Spun(LAND, LAND_SPINS, 0, false);
+	g.first = &guard;
+	KT1_CHECK_EQ(BuildSpin(g), static_cast<Num>(0));       // a rally on a unit picks no exit point
+}

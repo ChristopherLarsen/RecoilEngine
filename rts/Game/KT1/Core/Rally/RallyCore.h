@@ -154,6 +154,19 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first,
                const ExitCorrection& correction, Num& x, Num& z);
 
+// DS-000171 PARITY: FactoryUnit.lua CalculateRollOffPoint: the turn (degrees from the factory's front towards its side axis) in
+// which a product stands on the build point: the product's own, else that of the exit point nearest the rally, the first on a tie
+struct BuildSpinFacts {
+	Num fx = 0, fz = 0;
+	int32_t facing = 0;
+	bool turned = false;                   // the points turn with the factory (air and naval: SidePoint); land: map axes (GroundExit)
+	std::span<const ExitPoint> points;     // empty: no turn
+	std::span<const Num> spins;            // one per point; none for a point: no turn
+	const RallyOrder* first = nullptr;     // the first rally order; none: the default rally ahead
+	const Num* own = nullptr;              // the product's own turn
+};
+Num BuildSpin(const BuildSpinFacts& f);
+
 // Rebuild: which of the unit's queued orders are the engine's steps to drop (by tag)
 struct QueueEntry {
 	int32_t cmd = 0;

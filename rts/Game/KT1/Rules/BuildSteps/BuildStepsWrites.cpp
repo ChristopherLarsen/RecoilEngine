@@ -5,6 +5,7 @@
 #include "BuildStepsSystem.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 
 #include <algorithm>
@@ -57,6 +58,15 @@ CB::ShieldWork EngineWorld::ShieldOf(CB::UnitId unit) {
 
 void EngineWorld::RepairShield(CB::UnitId unit, float amount) {
 	if (Writable(unit) != nullptr) ShieldsApi::TopUp(unit, amount);
+}
+
+CB::FuelWork EngineWorld::FuelOf(CB::UnitId unit) {
+	CB::FuelWork tank;
+	return FuelApi::Room(unit, tank.room, tank.perSecond) ? tank : CB::FuelWork{};
+}
+
+void EngineWorld::Refuel(CB::UnitId unit, float seconds) {
+	if (Writable(unit) != nullptr) FuelApi::Add(unit, seconds);
 }
 
 void EngineWorld::SetHealth(CB::UnitId unit, float health) {

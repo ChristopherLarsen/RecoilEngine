@@ -263,6 +263,16 @@ public:
 		at[id] = Core::Fuel::SetFrame(at[id], stepped);
 	}
 	bool NativeShort(int id) { return Tracked(id) && fuel[id] < cap[owners.Of(id)->unitDef->id]; }
+	bool NativeRoom(int id, float& room, float& perSecond) {
+		if (!Tracked(id)) return false;
+		const int d = owners.Of(id)->unitDef->id;
+		room = std::max(0.0f, cap[d] - fuel[id]);
+		perSecond = recharge[d];
+		return true;
+	}
+	void NativeAdd(int id, float seconds) {   // at[id] stays: the steps since then still count for the pad or the ground
+		if (Tracked(id) && seconds > 0.0f) fuel[id] = std::min(cap[owners.Of(id)->unitDef->id], fuel[id] + seconds);
+	}
 	void NativeDock(int id, float m) { if (Tracked(id)) mult[id] = m < 0.0f ? -1.0f : m; }
 	void NativeLowDefault(float f) { lowDefault = f; }
 	void NativeDrive() { luaDriven = true; }
@@ -471,6 +481,8 @@ bool Active() { return Fuel::Live() != nullptr; }
 bool Get(int unit, float& v) { Fuel* r = Fuel::Live(); return r != nullptr && r->NativeGet(unit, v); }
 void Set(int unit, float v) { if (Fuel* r = Fuel::Live()) r->NativeSet(unit, v); }
 bool Short(int unit) { Fuel* r = Fuel::Live(); return r != nullptr && r->NativeShort(unit); }
+bool Room(int unit, float& room, float& perSecond) { Fuel* r = Fuel::Live(); return r != nullptr && r->NativeRoom(unit, room, perSecond); }
+void Add(int unit, float seconds) { if (Fuel* r = Fuel::Live()) r->NativeAdd(unit, seconds); }
 void Dock(int unit, float m) { if (Fuel* r = Fuel::Live()) r->NativeDock(unit, m); }
 void SetLowDefault(float f) { if (Fuel* r = Fuel::Live()) r->NativeLowDefault(f); }
 void Drive() { if (Fuel* r = Fuel::Live()) r->NativeDrive(); }

@@ -25,9 +25,9 @@ namespace KT1::Core::BuildSteps {
 
 enum class Row : uint8_t { Init, Input, Step, Grant, AllowCommand, AllowCreation, Read, Return };
 enum class Read : uint8_t { Unit, Where, Building, Paused, Queued, HasOrders, GuardsOf, Order, Feature, Stored, Storage,
-	TeamValue, Near, CargoOf, Allied, MayCreate, BuildFactors, ShieldOf };
+	TeamValue, Near, CargoOf, Allied, MayCreate, BuildFactors, ShieldOf, FuelOf };
 enum class Write : uint8_t { Health, Build, MaxHealth, Capture, Destroy, Create, DestroyFeature, SetFeature, Request,
-	Gain, ReclaimOrder, UnitValue, TeamValue, RepairShield };
+	Gain, ReclaimOrder, UnitValue, TeamValue, RepairShield, Refuel };
 
 void PutInit(Trace::Bytes& bytes, int32_t maxUnits, int32_t teams, const Values& values, std::span<const DefFacts> defs,
 	CommandIds commands);
@@ -46,6 +46,8 @@ public:
 
 	ShieldWork ShieldOf(UnitId unit) override;
 	void RepairShield(UnitId unit, float amount) override;
+	FuelWork FuelOf(UnitId unit) override;
+	void Refuel(UnitId unit, float seconds) override;
 	Amounts BuildFactors(UnitId unit) override;
 	UnitFacts Unit(UnitId unit) override;
 	CaptureCargo CargoOf(UnitId unit) override;
@@ -110,6 +112,8 @@ public:
 
 	ShieldWork ShieldOf(UnitId unit) override;
 	void RepairShield(UnitId unit, float amount) override;
+	FuelWork FuelOf(UnitId unit) override;
+	void Refuel(UnitId unit, float seconds) override;
 	Amounts BuildFactors(UnitId unit) override;
 	UnitFacts Unit(UnitId unit) override;
 	CaptureCargo CargoOf(UnitId unit) override;
