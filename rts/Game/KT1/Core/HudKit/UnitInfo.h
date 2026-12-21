@@ -98,25 +98,39 @@ inline std::string Bar(const char* id, float part, const char* colour, int heigh
 }
 
 struct Veteran { float level = 0.0f, xp = 0.0f, previous = 0.0f; std::optional<float> next; };
+// the vet bar's figure: whole below 10K, then K or M (unitview.lua's steps; our own code)
+inline std::string VetFigure(float v, float scale) {
+	if (scale >= 1000000.0f) return Fmt("%.2fM", v / 1000000.0f);
+	if (scale >= 100000.0f) return Fmt("%.0fK", v / 1000.0f);
+	if (scale >= 10000.0f) return Fmt("%.1fK", v / 1000.0f);
+	return Fmt("%d", static_cast<int>(std::floor(v + 1e-4f)));   // DESIGN: whole, never rounded up
+}
+// leaf hud-unit-minor: the bar reads "Veterancy xp/next", at the top level "Mass killed total", as the original
 inline std::string VeteranSection(const Veteran& v) {
 	constexpr const char* MARK = "#e8c84a";                // PLACEHOLDER (art pass)
-	if (v.level <= 0.0f && v.xp <= 0.0f) return {};
+	if (!v.next && v.level <= 0.0f && v.xp <= 0.0f) return {};
 	std::string out = "<div class=\"ic-vet\" id=\"ic-vet\" style=\"height: 14dp;\">";
 	for (int i = 1; static_cast<float>(i) <= v.level; ++i)
 		out += std::string("<span style=\"display: inline-block; width: 7dp; height: 7dp; margin-right: 3dp; background-color: ") + MARK + ";\"></span>";
 	std::optional<float> part;
-	std::string label = Fmt("Level %d", static_cast<int>(v.level));
+	std::string label;
 	if (v.next && *v.next > 0.0f) {
 		part = std::clamp((v.xp - v.previous) / std::max(1e-6f, *v.next - v.previous), 0.0f, 1.0f);   // DESIGN: not by zero
-		label += "  " + CardFigure(v.xp) + " / " + CardFigure(*v.next);
+		label = "Veterancy  " + VetFigure(v.xp, *v.next) + "/" + VetFigure(*v.next, *v.next);
 	} else if (v.next == 0.0f) {
 		part = 1.0f;
-		label += "  (max)";
+		label = "Mass killed  " + VetFigure(v.xp, v.xp);
+	} else {
+		label = Fmt("Level %d", static_cast<int>(v.level));
 	}
 	out += "<span>" + label + "</span></div>";
 	if (part) out += Fmt("<div id=\"ic-vet-bar\" style=\"height: 3dp; background-color: #0e1116; margin: 1dp 0dp 2dp 0dp;\">"
 		"<div style=\"height: 3dp; width: %d%%; background-color: %s;\"></div></div>", Percent(*part), MARK);
 	return out;
+}
+// leaf hud-unit-minor: the health line carries the unit's repair rate, "hp / max +N/s", as the original
+inline std::string HealthLine(float hp, float most, float regen) {
+	return Whole(hp) + " / " + Whole(most) + Fmt(" +%d/s", static_cast<int>(std::floor(std::max(0.0f, regen) + 1e-4f)));
 }
 
 struct SiloFacts { std::string kind; float store = 0.0f, most = 1.0f, progress = 0.0f; bool paused = false, buildOn = true; };

@@ -168,9 +168,9 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	Count(e, &Counters::bursts);
 }
 
-// the ambient effect a structure shows; a mobile jammer pulses too (the Lua's Info)
+// the ambient effect a structure shows; a mobile jammer or stealth field shows it too (the Lua's Info)
 AmbientKind AmbientOf(const Core::Fx::UnitDefFx& def) {
-	return (def.ambient == AmbientKind::Jammer || IsStructure(def)) ? def.ambient : AmbientKind::None;
+	return (def.ambient == AmbientKind::Jammer || def.ambient == AmbientKind::Stealth || IsStructure(def)) ? def.ambient : AmbientKind::None;
 }
 
 bool PartShows(const Part& p, bool smoky, DetailBand detail) {
@@ -208,6 +208,7 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	const AmbientKind kind = AmbientOf(*seen.def);
 	if (kind == AmbientKind::None) return;
 	const Recipe& recipe = e.book->ambient[static_cast<int>(kind) - 1];
+	if (recipe.parts.empty() || recipe.period <= 0) return;   // a book without this recipe (older game data)
 	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
 	const DetailBand detail = DetailOf(f.config, seen.dist, seen.icon, e.fullOpen, e.anyOpen);
 	if ((seen.sample->flags & UnitFlag::Active) == 0 || detail == DetailBand::None) return;

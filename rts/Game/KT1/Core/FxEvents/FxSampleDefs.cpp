@@ -197,8 +197,9 @@ Faction UnitFactionOf(std::string_view ecoCode, bool hasEcoCode, std::string_vie
 	return Faction::Human;
 }
 
-AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams) {
+AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField) {
 	if (jams) return AmbientKind::Jammer;
+	if (stealthField) return AmbientKind::Stealth;
 	// "^T%d+%-(%u+)"
 	if (ecoCode.empty() || ecoCode[0] != 'T') return AmbientKind::None;
 	size_t at = 1;
@@ -306,7 +307,8 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	const std::string* code = Find(p, "eco_code");
 	out.faction = UnitFactionOf(code != nullptr ? std::string_view(*code) : std::string_view(), code != nullptr, unit.name);
 	out.deathKind = synced.deathKind;
-	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr);
+	const bool stealthField = Number(Find(p, "int_stealth_radar")).value_or(0.0f) > 0.0f || Number(Find(p, "int_stealth_sonar")).value_or(0.0f) > 0.0f;   // INT-002 field radius (map units); self stealth has none
+	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr, stealthField);
 	out.buildSlot = synced.buildSlot;
 	ReadMoveDesc(Value(p, "pm_desc"), out);
 	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);

@@ -108,6 +108,7 @@ Book MakeBook(const UnitFxConfig& c) {
 	Take(c, "ambient.power", book.ambient[0], missing);
 	Take(c, "ambient.extract", book.ambient[1], missing);
 	Take(c, "ambient.jammer", book.ambient[2], missing);
+	Take(c, "ambient.stealth", book.ambient[3], missing);
 	return book;
 }
 

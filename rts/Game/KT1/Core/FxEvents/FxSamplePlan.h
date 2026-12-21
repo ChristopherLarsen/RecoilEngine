@@ -35,7 +35,7 @@ bool ReadMuzzleColour(std::string_view text, float (&rgb)[3]);
 // gamedata/fx_unit_fx.lua U.Faction: the eco code's last letter, else the name's prefix, else Human
 Faction UnitFactionOf(std::string_view ecoCode, bool hasEcoCode, std::string_view name);
 // U.AmbientKind: a jammer by spc_jam_radius, else power or extractor by the eco code's class
-AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams);
+AmbientKind AmbientKindOf(std::string_view ecoCode, bool jams, bool stealthField = false);
 // the movement descriptor (customParams pm_desc, "key=value;..."): fills loco, legs, parts, desc*, and the TreadMarks and
 // AnimatedDeath flags
 void ReadMoveDesc(std::string_view desc, UnitDefFx& out);

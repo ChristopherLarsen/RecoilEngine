@@ -143,6 +143,8 @@ KT1_CASE("FXSM-FACTION", "the eco code's letter, else the name's prefix, else Hu
 KT1_CASE("FXSM-AMBIENT", "a jammer, else a power plant or an extractor by the code's class") {
 	KT1_CHECK(AmbientKindOf("T1-PGEN-A", true) == AmbientKind::Jammer);
 	KT1_CHECK(AmbientKindOf("T1-PGEN-A", false) == AmbientKind::Power);
+	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, true) == AmbientKind::Stealth);
+	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", true, true) == AmbientKind::Jammer);
 	KT1_CHECK(AmbientKindOf("T12-HYDRO-A", false) == AmbientKind::Power);
 	KT1_CHECK(AmbientKindOf("T2-MEX-X", false) == AmbientKind::Extract);
 	KT1_CHECK(AmbientKindOf("T1-LAND-TANK-A", false) == AmbientKind::None);

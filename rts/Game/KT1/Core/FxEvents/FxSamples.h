@@ -83,7 +83,7 @@ constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
-enum class AmbientKind : uint8_t { None, Power, Extract, Jammer };
+enum class AmbientKind : uint8_t { None, Power, Extract, Jammer, Stealth };   // Stealth: a radar or sonar stealth field
 
 struct UnitDefFx {
 	char name[NAME_LEN] = {0};
