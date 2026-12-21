@@ -39,7 +39,7 @@ struct Spec {
 	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
 	float speed = 0;               // elmos a step
 	float speedRandom = 0;         // a high shell: the standard deviation of its launch speed (elmos a step)
-	float reduceDist = 0;          // a high shell: closer than this (elmos) its speed falls (ShortShotSpeed)
+	float reduceDist = 0;          // a high shell: closer than this (elmos) its speed falls (ShortShotSpeed); a low one leaves CCannon slowed
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
 	float vary = 0;                // each shot's speed and heading differ by up to this share
@@ -78,7 +78,6 @@ struct Values {
 	float groundPointMargin = 0, groundPointSpreadUnit = 0, groundPointSpreadGround = 0;
 	float zeroTurn = 0;            // radians a step
 	float shellGravity = 0;        // elmos a step squared
-	float highArc = 0;             // radians
 	bool hasTorpDrop = false;
 	float entryStopTicks = 0, sinkDepth = 0, runDepth = 0;   // ticks; map units
 	std::vector<std::pair<float, float>> ramp;       // ticks, map units a second

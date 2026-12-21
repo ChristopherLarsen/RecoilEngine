@@ -14,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+#include "Ballistic.h"
+
 namespace KT1::Core::Projectiles {
 
 struct V3 { float x = 0, y = 0, z = 0; };
@@ -70,10 +72,7 @@ struct Arc { bool ok = false; float theta = 0, R = 0, hx = 0, hz = 0; };
 Arc LowArc(const Trig& trig, float v, float g, const V3& p, const V3& a);
 
 // A high shell's launch (CMB-014 v4 R2, PARITY:BAL-ARC, BAL-MV, BAL-LEAD): the weapon's own speed is given and the angle solved.
-// ShortShotSpeed: closer than reduceDist the speed falls with the square root of the distance over it
-inline float ShortShotSpeed(float v, float dist, float reduceDist) {
-	return reduceDist > dist && dist > 0 ? v * std::sqrt(dist / reduceDist) : v;
-}
+// The short-shot speed (ShortShotSpeed) is in Ballistic.h.
 // ArcPitch: the elevation (radians) that carries a shot of speed v a horizontal distance d and a height dy under gravity g; high
 // takes the steeper of the two. Empty: no arc gets there
 std::optional<float> ArcPitch(const Trig& trig, float v, float g, float d, float dy, bool high);

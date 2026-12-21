@@ -22,8 +22,14 @@ protected:
 	/// projectile gravity
 	float gravity = 0.0f;
 
+	/// KT1 BAL-MV: a target closer than this gets a slower shot (elmos, customParams.shot_speed_reduce_distance); 0 = none
+	float shortShotDist = 0.0f;
+
 	/// indicates high trajectory on/off state
 	bool highTrajectory = false;
+
+	/// KT1 BAL-MV: the lead reads the speed the shot will have
+	float GetPredictedImpactTime(const float3& p) const override final;
 
 public:
 	CCannon(CUnit* owner = nullptr, const WeaponDef* def = nullptr): CWeapon(owner, def) {}
@@ -42,6 +48,9 @@ public:
 	static float GetStaticRange2D(const float2& baseConsts, const float2& projConsts, const float2& boostFacts);
 
 private:
+	/// KT1 BAL-MV: the launch speed for a target this far away
+	float ShotSpeed(float dist) const;
+
 	/// tells where to point the gun to hit the point at pos+diff
 	float3 GetWantedDir(const float3& diff);
 	float3 CalcWantedDir(const float3& diff) const;

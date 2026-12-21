@@ -58,7 +58,7 @@ ProjectileState Make() {
 		[](float a) { return std::atan(a); }, [](float a, float b) { return std::pow(a, b); }, 3.14159265f};
 	Values& v = s.values;
 	v.elmosPerMu = 8; v.stepsPerSecond = 30; v.stepsPerTick = 3; v.sweepSteps = 30;
-	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f; v.highArc = 1.0f;
+	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f;
 	v.hasTorpDrop = true; v.entryStopTicks = 2; v.sinkDepth = 1; v.runDepth = 2; v.ramp = {{2, 0}, {6, 4}};
 	s.specs.resize(3);
 	Spec m;

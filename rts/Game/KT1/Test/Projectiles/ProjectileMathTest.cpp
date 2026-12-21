@@ -44,6 +44,29 @@ KT1_CASE("PRJ-SHORT-SHOT", "PARITY:BAL-MV: closer than the reduce distance the s
 	KT1_CHECK(a.ok && Near(std::sin(2 * a.pitch), 4.9f * 7 / 49, 1e-4f) && a.pitch > 3.14159265f / 4);
 }
 
+KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows down near too, and still lands on its point") {
+	// the original's T2 artillery: 27.8 a second, reduce distance 115, gravity 4.9 (map units); stepped as CProjectile::Update does
+	constexpr float V = 27.8f, REDUCE = 115, G = 4.9f, DT = 1.0f / 30;
+	KT1_CHECK(Near(ShortShotSpeed(V, 60, REDUCE), 20.08f, 0.01f));
+	KT1_CHECK(ShortShotSpeed(V, 115, REDUCE) == V && ShortShotSpeed(V, 0, REDUCE) == V);
+	for (const float d : {20.0f, 60.0f, 100.0f, 115.0f}) {
+		const float v = ShortShotSpeed(V, d, REDUCE);
+		const auto pitch = ArcPitch(T, v, G, d, 0, false);
+		KT1_CHECK(pitch && Near(*pitch, 0.5f * std::asin(G * REDUCE / (V * V)), 1e-3f));   // the speed's rule keeps one angle near
+		if (!pitch) continue;
+		const float vx = v * std::cos(*pitch);
+		float x = 0, y = 0, vy = SteppedLaunchVy(v * std::sin(*pitch), -G * DT);
+		do { vy -= G * DT; x += vx * DT; y += vy * DT; } while (y > 0);
+		KT1_CHECK(Near(x, d, vx * DT + 0.01f));
+	}
+	// full speed at 60 leaves flatter and gets there sooner than the slowed shell
+	const auto fast = ArcPitch(T, V, G, 60, 0, false), slow = ArcPitch(T, ShortShotSpeed(V, 60, REDUCE), G, 60, 0, false);
+	KT1_CHECK(fast && slow && *fast < *slow);
+	// up a slope of 0.4 the slowed shell has no arc, where the full speed one has
+	KT1_CHECK(ArcReaches(V, -G, 60, 24) && !ArcReaches(ShortShotSpeed(V, 60, REDUCE), -G, 60, 24));
+	KT1_CHECK(ArcReaches(ShortShotSpeed(V, 60, REDUCE), -G, 60, 0));
+}
+
 KT1_CASE("PRJ-SHELL-LEAD", "PARITY:BAL-LEAD: the flight time and the led place are found in turn, height too; a still target is aimed at") {
 	const V3 tv{0, 0.2f, 1};
 	const ShellAim a = AimHighShell(T, V3{}, V3{25, 0, 0}, tv, 14, 0, 4.9f, 0.1f);
