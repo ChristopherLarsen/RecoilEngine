@@ -250,6 +250,12 @@ void System::GatherFrames(const DrawContext& ctx) {
 	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
 	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
 	if (units == nullptr || defs == nullptr) return;
+	// the units a builder works at now, seen or not (a paused one publishes no work)
+	worked.clear();
+	if (const auto* samples = ctx.view.Snapshots<Fx::BuildSample>())
+		for (const int id : samples->Ids())
+			if (const Fx::BuildSample* w = samples->Current(id); w != nullptr && w->targetIsFeature == 0) worked.push_back(w->target);
+	std::sort(worked.begin(), worked.end());
 	const float3 eye = ctx.facts.Camera().pos;
 	UnitView u;
 	for (const int id : ctx.facts.VisibleUnits()) {
@@ -261,7 +267,8 @@ void System::GatherFrames(const DrawContext& ctx) {
 		const Vec3 at{u.drawPos.x, u.drawPos.y, u.drawPos.z};
 		const bool turn = (s->facing & 1) != 0;
 		frames.push_back({id, at, s->height, s->build, turn ? def->zsize : def->xsize, turn ? def->xsize : def->zsize,
-			SquaredFrom(eye, at), UnitArtShade::Shades(u.defId)});
+			SquaredFrom(eye, at), UnitArtShade::Shades(u.defId),
+			std::binary_search(worked.begin(), worked.end(), id)});
 		framed.push_back({u.defId, u.team, s->facing, at, s->build});
 	}
 }

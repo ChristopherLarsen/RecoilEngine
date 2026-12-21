@@ -186,6 +186,17 @@ KT1_CASE("FXB-MESH-BAND", "20-036: a shaded construction seam has no extra float
 	KT1_CHECK(Near3(rig.s.beams.items[0].startW, -8, 2, -8));
 }
 
+KT1_CASE("FXB-DS73-PAUSED-BAND", "a unit nobody works at (its builder paused) keeps its ghost and has no band") {
+	Rig rig;
+	const std::vector<FrameIn> frames = {{1, {}, 30, 0.5f, 4, 6, 4, false, false}, {2, {}, 10, 0.2f, 2, 2, 9, false, true}};
+	std::vector<int32_t> drawn;
+	StepBands(rig.s, rig.c, frames, drawn);
+	KT1_CHECK((drawn == std::vector<int32_t>{1, 2}));
+	KT1_CHECK_EQ(rig.s.stats.bands, 1u);
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(4));
+	KT1_CHECK(Near3(rig.s.beams.items[0].startW, -8, 2, -8));
+}
+
 KT1_CASE("FXB-START-DELAY", "BFX-02: an Arachnid builder's beam waits 0.2 s from the start of work on a target; others draw at once") {
 	Rig rig;
 	const Fx::BuildSample a = Work(Fx::BuildWork::Repair, 50);
