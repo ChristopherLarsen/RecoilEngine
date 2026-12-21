@@ -282,6 +282,7 @@ KT1_CASE("ECOB-ARM-CAPTURE", "capture and a builder without arm values wait for 
 	l.Init(8);
 	Latency::Call c = Arm(1, WorkKind::Capture, 5, 4, true, 168);
 	KT1_CHECK(!l.Done(1, c));                  // still the latency
+	for (int now : {2, 3}) KT1_CHECK(!l.Done(1, Arm(now, WorkKind::Capture, 5, 4, true, 168)));
 	c = Arm(4, WorkKind::Capture, 5, 4, true, 168);
 	KT1_CHECK(l.Done(1, c));
 	KT1_CHECK(!l.Unfolded(1));                 // the arm was never touched

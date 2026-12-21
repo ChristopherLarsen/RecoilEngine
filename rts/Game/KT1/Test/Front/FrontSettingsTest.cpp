@@ -90,7 +90,7 @@ KT1_CASE("FRONT-PRESETS", "presets are written, matched, migrated and recommende
 
 namespace SettingKeys = KT1::Core::SettingKeys;
 KT1_CASE("FRONT-OLD-SETTING-KEYS", "a scale saved under the old key counts until the new key is set") {
-	std::map<std::string, std::string> cfg{{"SplinterFxScale", "0.5"}, {"SplinterDecalScale", "2"}, {"GrassDetail", "7"}};
+	std::map<std::string, std::string> cfg{{"SplinterFxScale", "0.5"}, {"SplinterDecalScale", "2"}, {"GrassDetail", "7"}, {"GroundDetail", "120"}};
 	const auto get = [&](const std::string& k) { return cfg[k]; };
 	const auto isSet = [&](const std::string& k) { return !cfg[k].empty(); };
 	const Presets p({[](const std::string& f) -> std::optional<std::string> {

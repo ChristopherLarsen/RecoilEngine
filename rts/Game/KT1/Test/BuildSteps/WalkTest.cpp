@@ -535,7 +535,7 @@ KT1_CASE("ECOB-WALK-RECLAIM-REGEN", "reclaiming a finished unit also drains its 
 		r.world.units[3].regenPerSecond = i ? 20.0f : 0.0f;
 		r.world.orders[1] = {true, true, false, 1, 3.0f};
 		r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
-		r.Step(1);
+		r.Step(0);
 		left[i] = r.world.units[3].health;
 	}
 	// rate 10 settles a second: 20 a second of regeneration is 2 more health off per settle
@@ -578,9 +578,22 @@ KT1_CASE("ECOB-RECLAIM-RATE", "an uninterrupted wreck keeps its starting build r
 	r.walk.Apply(faster);
 	KT1::Core::Registry::Writer out;
 	SaveAccess::Save(r.walk, out);
-	for (const uint32_t version : {MIN_SAVE_VERSION, SAVE_VERSION}) {
-		// The single reclaimer's starting rate is the only field missing from a v2 save.
+	// Recreate the sole latency record to locate its v4 arm extension in this fixture.
+	Latency latency;
+	latency.Init(16);
+	Latency::Call call;
+	call.key = {WorkKind::Feature, 5};
+	latency.Done(1, call);
+	KT1::Core::Registry::Writer record;
+	SaveAccess::Save(latency, record);
+	const auto pos = out.Bytes().find(record.Bytes());
+	KT1_CHECK(pos != std::string::npos);
+	if (pos == std::string::npos) return;
+	KT1_CHECK(out.Bytes().find(record.Bytes(), pos + 1) == std::string::npos);
+	constexpr size_t armBytes = 3 + 2 * sizeof(float) + sizeof(int32_t);
+	for (uint32_t version = MIN_SAVE_VERSION; version <= SAVE_VERSION; ++version) {
 		std::string bytes = out.Bytes();
+		if (version < 4) bytes.erase(pos + record.Bytes().size() - armBytes, armBytes);
 		if (version == 2) bytes.resize(bytes.size() - sizeof(float));
 		KT1::Core::Registry::Reader in(bytes);
 		Run resume;

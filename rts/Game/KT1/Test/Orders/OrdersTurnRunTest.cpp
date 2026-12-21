@@ -312,7 +312,9 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the neare
 KT1_RATE_CASE("ORD-ACT-PATROL-LEG-SET", "DS-000120: a map object chosen on this leg is not chosen again on it; a new leg starts the set again") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
-	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	auto leg = Order(CommandKind::Patrol, 7, 0);
+	leg.numParams = 3;
+	rig.world.queues[2] = {leg};
 	rig.world.features[6] = {200, 100};
 	rig.world.features[9] = {130, 100};
 	rig.world.energyEmpty = true;
@@ -322,7 +324,8 @@ KT1_RATE_CASE("ORD-ACT-PATROL-LEG-SET", "DS-000120: a map object chosen on this 
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1006"));
-	rig.world.queues[2] = {Order(CommandKind::Patrol, 8, 0)};
+	leg.params[0] = 300;
+	rig.world.queues[2] = {leg};
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
 }
@@ -330,8 +333,8 @@ KT1_RATE_CASE("ORD-ACT-PATROL-LEG-SET", "DS-000120: a map object chosen on this 
 KT1_RATE_CASE("ORD-ACT-PATROL-LEG-BOX", "DS-000085: the work is looked for in the box of the current leg, beyond the unit's own scan radius") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 0, 0);
-	auto start = Order(CommandKind::Patrol, 0, 0);
-	auto end = Order(CommandKind::Patrol, 1000, 0);
+	auto start = Order(CommandKind::Patrol, 7, 0);
+	auto end = Order(CommandKind::Patrol, 8, 1000);
 	start.numParams = end.numParams = 3;
 	start.params[2] = end.params[2] = 0;
 	rig.world.queues[2] = {end, start};   // the leg runs from `start` (last) to `end` (front)
@@ -449,6 +452,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM-STORES", "L20174 brief: tree 1 mass / 11.3
 		rig.world.features[6] = {120, 100};   // the wreck, nearer
 		rig.world.features[9] = {150, 100};   // the tree
 		rig.state.own[rig.state.SlotOf(2)] = {};
+		rig.state.picks[rig.state.SlotOf(2)] = {};
 		rig.world.log.clear();
 	};
 	rig.world.wreckIds = {6};

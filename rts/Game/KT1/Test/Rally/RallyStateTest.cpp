@@ -226,7 +226,7 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	s.held[9].group = a;                                   // moved on to the first group
 	s.batches.push_back({1, true, {1, 2, 3}, {7, 8}});
 	s.guards[10] = {30, {11}};
-	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 5u);
+	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 6u && KT1::Core::Formations::SAVE_VERSION_NO_NEXT == 5u);
 	Writer w;
 	WalkOut out(w);
 	out(s);
