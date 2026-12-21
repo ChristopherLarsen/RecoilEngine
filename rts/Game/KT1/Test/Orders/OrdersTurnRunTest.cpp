@@ -326,6 +326,23 @@ KT1_RATE_CASE("ORD-ACT-PATROL-LEG-SET", "DS-000120: a map object chosen on this 
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-LEG-BOX", "DS-000085: the work is looked for in the box of the current leg, beyond the unit's own scan radius") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 0, 0);
+	auto start = Order(CommandKind::Patrol, 0, 0);
+	auto end = Order(CommandKind::Patrol, 1000, 0);
+	start.numParams = end.numParams = 3;
+	start.params[2] = end.params[2] = 0;
+	rig.world.queues[2] = {end, start};   // the leg runs from `start` (last) to `end` (front)
+	rig.world.features[6] = {1250, 250};  // in the box's corner (the leg's reach past its end and to its side), out of a rounded route
+	rig.world.features[9] = {500, 400};   // off the leg
+	rig.world.energyEmpty = true;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1006"));
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed and nothing is repaired; above it the other way") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);

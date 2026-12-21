@@ -348,6 +348,38 @@ bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reac
 	return false;
 }
 
+// ORD-004 v14 R6 (DS-000085): the box of the leg the builder walks (from the point it came from to the next one), grown by
+// `reach` on every side: centred on the leg's middle, `reach` to each side and half the leg plus `reach` along it
+struct LegBox {
+	bool on = false;
+	float px = 0, pz = 0, ux = 0, uz = 0, len = 0, reach = 0;   // (ux, uz): unit direction
+	float cx = 0, cz = 0, radius = 0;                           // a circle round the box, for the map queries
+};
+LegBox LegOf(const std::vector<OrderView>& route, float reach) {
+	LegBox b;
+	if (route.size() < 2)
+		return b;
+	const OrderView& p = route.back();    // the point behind: the queue's front patrol entry is the one ahead
+	const OrderView& q = route.front();
+	const float dx = q.params[0] - p.params[0], dz = q.params[2] - p.params[2];
+	b.len = DetMath::Dist2(dx, dz);
+	b.ux = b.len > 0 ? dx / b.len : 0.0f;
+	b.uz = b.len > 0 ? dz / b.len : 0.0f;
+	b.on = true;
+	b.px = p.params[0];
+	b.pz = p.params[2];
+	b.reach = reach;
+	b.cx = p.params[0] + dx * 0.5f;
+	b.cz = p.params[2] + dz * 0.5f;
+	b.radius = DetMath::Dist2(b.len * 0.5f + reach, reach);
+	return b;
+}
+bool InLeg(const LegBox& b, float x, float z) {
+	const float rx = x - b.px, rz = z - b.pz;
+	const float along = rx * b.ux + rz * b.uz, across = rx * -b.uz + rz * b.ux;
+	return along >= -b.reach && along <= b.len + b.reach && across >= -b.reach && across <= b.reach;
+}
+
 // 11-106: the patrol helper minimizes weighted squared distance.
 constexpr float REPAIR_WEIGHT = 2.0f;
 constexpr float OBJECT_WEIGHT = 1.0f;
@@ -383,8 +415,12 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	// ORD-004 v12 R6 (CG-17): with the mass store below the gate, a builder that has left the route for a wreck goes on to
 	// the next wreck within its own scan radius (a chain), however far that lies from the route
 	const bool sweep = may.wrecks && route.size() >= 2 && !NearRoute(route, me.x, me.z, def.buildReach);
+	// the work is looked for in the box of the current leg; a builder off the route for a wreck looks round itself
+	const LegBox leg = LegOf(route, reach);
+	const bool inBox = leg.on && !sweep;
+	const float qx = inBox ? leg.cx : me.x, qz = inBox ? leg.cz : me.z, qr = inBox ? leg.radius : scan;
 	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight, bool chain = false) {
-		if (!area.Contains(x, z) || (!chain && !NearRoute(route, x, z, reach)))
+		if (!area.Contains(x, z) || (!chain && (inBox ? !InLeg(leg, x, z) : !NearRoute(route, x, z, reach))))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
@@ -402,7 +438,7 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	};
 	a.scratch.near.clear();
 	if ((repairs && may.repair) || (reclaims && may.enemies))
-		a.port.InCylinder(me.x, me.z, scan, a.scratch.near);
+		a.port.InCylinder(qx, qz, qr, a.scratch.near);
 	for (const UnitId v: a.scratch.near) {
 		UnitView o;
 		if (v == unit || !a.port.Unit(v, o) || o.dead || o.airborne || o.neutral || !StandsStill(o.vx, o.vz))
@@ -416,7 +452,7 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		}
 	}
 	if (reclaims && (may.wrecks || may.objects)) {
-		a.port.Reclaimable(me.x, me.z, scan, a.scratch.features);
+		a.port.Reclaimable(qx, qz, qr, a.scratch.features);
 		for (const int32_t f: a.scratch.features) {
 			float x = 0, z = 0, radius = 0;
 			const bool wreck = a.port.IsWreck(f);
