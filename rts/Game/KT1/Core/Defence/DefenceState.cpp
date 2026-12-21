@@ -37,6 +37,7 @@ void DefenceState::FlareCreated(int32_t projectile, int32_t ally, int32_t launch
 void DefenceState::FlareGone(int32_t projectile) {
 	flares.erase(std::remove_if(flares.begin(), flares.end(),
 		[projectile](const Flare& f) { return f.projectile == projectile; }), flares.end());
+	for (Missile& m : missiles) if (m.lure == projectile) m.lure = NONE;   // it flies on until its delayed kill
 }
 
 void DefenceState::ChargeCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef) {
@@ -89,7 +90,10 @@ void DefenceState::DefenderGone(int32_t unit) {
 	sharedReady.erase(unit);
 	// Pending callbacks can outlive their source. Keep the event and its
 	// deadline, but release the unit ID before another unit inherits it.
-	for (Missile& m : missiles) if (m.launcher == unit) m.launcher = NONE;
+	for (Missile& m : missiles) {
+		if (m.launcher == unit) m.launcher = NONE;
+		if (m.returnTo == unit) m.returnTo = NONE;
+	}
 	for (Flare& f : flares) if (f.launcher == unit) f.launcher = NONE;
 	for (Charge& c : charges) if (c.launcher == unit) c.launcher = NONE;
 	for (Interceptor& i : interceptors) if (i.launcher == unit) i.launcher = NONE;
@@ -155,6 +159,14 @@ void Drift(Interceptor& c, const DefenceWeapon& w, const float (&p)[3], float (&
 	if (c.wet && p[1] + v[1] > -UNDER_SURFACE) v[1] = std::min(v[1], -UNDER_SURFACE - p[1]);
 }
 
+// a flare slows along its path and falls; it never flies backwards
+void DriftFlare(const DefenceWeapon& w, float (&v)[3]) {
+	const float len = Length(v);
+	if (len > 0) for (float& x : v) x *= std::max(0.0f, len + w.accel) / len;
+	v[1] += w.accelY;
+	Clamp(v, w.maxSpeed);
+}
+
 Missile* FindMissile(DefenceState& state, int32_t projectile) {
 	if (projectile == NONE) return nullptr;
 	const auto it = std::lower_bound(state.missiles.begin(), state.missiles.end(), projectile,
@@ -193,8 +205,10 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 			c.lost = true;
 			if (w.tracks) world.SetLife(c.projectile, std::max<int32_t>(1, static_cast<int32_t>(std::floor(LOST_LIFE_S * sps + 0.5f))));
 		}
-		if (!w.tracks) Drift(c, w, p, v);
-		else if (seen) SteerAt(v, p, mp, w.turn, w.speed);
+		if (w.flare) DriftFlare(w, v);
+		else if (w.straight) {}   // PARITY: it was aimed where the missile would be, and does not steer
+		else if (!w.tracks) Drift(c, w, p, v);
+		else if (seen) SteerAt(v, p, mp, w.turn, w.accel > 0 ? std::min(w.speed, Length(v) + w.accel) : w.speed);
 		for (int k = 0; k < 3; ++k) c.last[k] = p[k];
 		++c.age;
 		world.SetVelocity(c.projectile, v);
@@ -202,7 +216,43 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 	}
 }
 
+// a redirect replaces the missile: the new one is the defence's, with the health the old one had left
+void RedirectMissile(DefenceState& state, int32_t unit, int32_t ally, int32_t target, int32_t f, float sps, DefenceWorld& world) {
+	const Missile* old = FindMissile(state, target);
+	if (old == nullptr || old->redirected) return;   // PARITY: a missile is redirected once; the shot is spent
+	const float health = old->health;
+	const MissileKind kind = old->kind;
+	int32_t launcher = NONE;
+	const int32_t made = world.Redirect(unit, target, launcher);
+	if (made == NONE) return;
+	state.MissileGone(target);
+	state.MissileCreated(made, ally, health, kind);
+	Missile* m = FindMissile(state, made);
+	m->redirected = true;
+	m->launcher = unit;
+	m->returnTo = launcher;
+	m->returnAt = f + std::max<int32_t>(1, static_cast<int32_t>(std::floor(REDIRECT_RETURN_S * sps + 0.5f)));
+}
+
 } // namespace
+
+void MeetPoint(const float (&from)[3], float speed, const float (&at)[3], const float (&v)[3], float (&out)[3]) {
+	const float d[3] = {at[0] - from[0], at[1] - from[1], at[2] - from[2]};
+	// |d + v t| = speed t
+	const float a = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - speed * speed;
+	const float b = 2 * (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]);
+	const float c = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+	float t = 0;
+	if (std::abs(a) < 1e-6f) {
+		if (b < 0) t = -c / b;
+	} else if (const float under = b * b - 4 * a * c; under >= 0) {
+		const float root = std::sqrt(under);
+		const float t0 = (-b - root) / (2 * a), t1 = (-b + root) / (2 * a);
+		const float lo = std::min(t0, t1), hi = std::max(t0, t1);
+		t = lo > 0 ? lo : std::max(hi, 0.0f);
+	}
+	for (int k = 0; k < 3; ++k) out[k] = at[k] + v[k] * t;
+}
 
 void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld& world) {
 	const float sps = static_cast<float>(std::max<int32_t>(1, values.stepsPerSecond));
@@ -215,6 +265,18 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 		if (m.killAt == NONE || f < m.killAt) { ++i; continue; }
 		const int32_t projectile = m.projectile;
 		const int32_t launcher = m.launcher;
+		state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i));
+		world.Kill(launcher, f, projectile);
+	}
+	if (state.missiles.empty()) return;
+	// a redirected one turns back at its launcher, or dies with none to go for
+	for (size_t i = 0; i < state.missiles.size();) {
+		Missile& m = state.missiles[i];
+		if (m.returnAt == NONE || f < m.returnAt) { ++i; continue; }
+		const int32_t projectile = m.projectile, launcher = m.launcher, back = m.returnTo;
+		m.returnAt = NONE;
+		m.returnTo = NONE;
+		if (back != NONE) { world.ReturnTo(projectile, back); ++i; continue; }
 		state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i));
 		world.Kill(launcher, f, projectile);
 	}
@@ -243,10 +305,12 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 				world.Lure(m.projectile, flare.projectile);
 				m.redirected = true;
 				m.launcher = flare.launcher;
+				m.lure = flare.projectile;
 				const float seconds = FLARE_KILL_BASE_S + FLARE_KILL_SPREAD_S * world.Random();
 				m.killAt = f + static_cast<int32_t>(std::floor(seconds * sps + 0.5f));
 				++flare.redirected;
 			}
+			if (m.lure == flare.projectile) world.LureAim(m.projectile, fp);   // its own flight steers it, not the engine's target
 			++i;
 		}
 		if (state.missiles.empty()) return;
@@ -316,16 +380,19 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 					i.ally = ally;
 					i.launcher = u;
 					i.weaponDef = gun.weaponDef;
-					i.target = best;
+					i.target = w.flare ? NONE : best;
+					i.lost = w.flare;   // it has no target to lose
 					float v[3];
 					if (world.Motion(i.projectile, i.last, v)) i.wet = i.last[1] < 0;
 					state.InterceptorCreated(i);
 				}
 			}
+			if (w.redirects) RedirectMissile(state, u, ally, best, f, sps, world);
+			const bool instant = !w.launches && !w.redirects;
 			auto it = std::find_if(state.missiles.begin(), state.missiles.end(),
 				[best](const Missile& m) { return m.projectile == best; });
-			for (int32_t k = 0; !w.launches && k < shots && (k == 0 || it->health > 0); ++k) it->health = it->health - w.damage;
-			if (!w.launches && it->health <= 0) {   // 07-026 (CMB-015 v1 R4): dies only at 0 or below; no health (0) dies on the first hit
+			for (int32_t k = 0; instant && k < shots && (k == 0 || it->health > 0); ++k) it->health = it->health - w.damage;
+			if (instant && it->health <= 0) {   // 07-026 (CMB-015 v1 R4): dies only at 0 or below; no health (0) dies on the first hit
 				state.missiles.erase(it);
 				world.Kill(u, f, best);
 			}

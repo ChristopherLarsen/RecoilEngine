@@ -466,6 +466,13 @@ bool SetZigZagInterval(int32_t projectile, int32_t everySteps) {
 	f->zigEvery = everySteps;
 	return true;
 }
+bool SetTurn(int32_t projectile, float radiansPerStep) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
+	f->turn = radiansPerStep;
+	f->apex.reset();
+	return true;
+}
 } // namespace ProjectilesApi
 
 KT1_REGISTER_SYSTEM(Projectiles, 4720, ProjectilesRule)

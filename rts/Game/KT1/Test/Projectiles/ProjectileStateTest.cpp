@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -198,6 +199,28 @@ KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead targe
 	w.shots.erase(10);
 	s.GameFrame(8, w);
 	KT1_CHECK(s.flights.empty());
+}
+
+KT1_CASE("PRJ-OWN-TURN", "a turn rate set on one shot replaces its weapon's, for that shot only, and survives a save") {
+	const auto turned = [](std::optional<float> turn, bool saved) {
+		ProjectileState s = Make();
+		Field w;
+		w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+		w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+		w.draws = {0.5f, 0.5f, 0.5f};
+		s.Created(10, 1, MISSILE, 1, w);
+		s.flights[10].turn = turn;
+		if (saved) {
+			ProjectileState o = Make();
+			KT1_CHECK(Loads(Bytes(s), o) && o.flights[10].turn == turn);
+			s = o;
+		}
+		s.GameFrame(1, w);
+		return w.shots[10].vel.x;
+	};
+	const float own = turned(std::nullopt, false), wide = turned(0.4f, false);
+	KT1_CHECK(own < 0.45f && wide > 1.2f && wide < 1.8f);   // at most about 0.4 rad x speed 4
+	KT1_CHECK(turned(0.4f, true) == wide && turned(std::nullopt, true) == own);
 }
 
 KT1_CASE("PRJ-REFERENCE-REUSE", "07-027: losing a unit clears the old reference even without a pass list") {

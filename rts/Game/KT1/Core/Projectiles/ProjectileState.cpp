@@ -330,8 +330,8 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
 	const V3 u{t.x / tn, t.y / tn, t.z / tn};
-	float turn = w.turn > 0 ? w.turn : values.zeroTurn;
-	if (w.loft) {   // the turn that lies on the circle through the aim point, so it tightens as the distance closes
+	float turn = f.turn.value_or(w.turn > 0 ? w.turn : values.zeroTurn);
+	if (w.loft && !f.turn) {   // the turn that lies on the circle through the aim point, so it tightens as the distance closes
 		const V3 c{dir.y * u.z - dir.z * u.y, dir.z * u.x - dir.x * u.z, dir.x * u.y - dir.y * u.x};
 		turn = std::max(turn, 2 * Length(c) * speed / tn);
 	}

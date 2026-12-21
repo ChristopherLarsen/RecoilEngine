@@ -132,7 +132,7 @@ KT1_CASE("DEPTHCHARGE-LURE-LOST", "a lured torpedo is steered at its charge ever
 }
 
 KT1_CASE("DEPTHCHARGE-SAVE", "the charge, its deflected count and the torpedo's redirect survive a save byte-identically (v4); a charge of a def that does not charge and a cut chunk are refused") {
-	KT1_CHECK_EQ(SAVE_VERSION, 4u);
+	KT1_CHECK_EQ(SAVE_VERSION, 5u);
 	DefenceState s = Make();
 	World w;
 	s.ChargeCreated(100, 0, 5, 2);

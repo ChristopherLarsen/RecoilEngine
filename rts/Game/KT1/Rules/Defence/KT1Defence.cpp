@@ -10,12 +10,15 @@
 //             below_water_only, prj_health, targets, interceptor, fire_period, flare_lure / flare_radius / flare_damage,
 //             depthcharge_lure / depthcharge_radius / depthcharge_deflect; range_min (map units: no missile nearer);
 //             a torpedo defence's charge: depthcharge_speed_max, depthcharge_water_speed, depthcharge_sink (elmos/s),
-//             depthcharge_accel (elmos/s2, below 0 falls), depthcharge_accel_delay (s)
+//             depthcharge_accel (elmos/s2, below 0 falls), depthcharge_accel_delay (s);
+//             a missile defence's shot: defence_flight = straight | homing | flare | redirect (none: it hits at once),
+//             defence_speed_max (elmos/s), defence_accel (elmos/s2 along its path, below 0 slows), defence_fall (elmos/s2, a flare's)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Defence/DefenceState.h: missiles, defenders, flares, charges, interceptors in flight, the periods shared with the silo missile defence
 // Saved game: Persist::Saved, Core/Defence/DefenceSave.h
 // Writes:     the deletion of a missile that is shot down or flare-killed; a lured missile's new target and lifetime;
-//             a torpedo defence's interceptors: their launch, velocity each step, lifetime and impact
+//             a defence's interceptors: their launch, velocity each step, lifetime and impact;
+//             a redirected missile: the old one's deletion, the new one's launch and its turn back
 // Lua (synced handles only), called by cmb_defence.lua and spc_silo.lua:
 //   ProjectileCreated(pro, owner, wd), ProjectileDestroyed(pro), UnitCreated(u, def), UnitDestroyed(u)
 //   Adopt(u, def): a unit made before the gadget (one it has is left alone)
@@ -76,10 +79,19 @@ using Data::ParamIs;
 using Data::ParamNumber;
 using Rules::Defence::DefendsTorpedo;
 using Rules::Defence::LaunchesInterceptor;
+using Rules::Defence::RocketFlight;
+using Rules::Defence::RocketFlightOf;
 
 constexpr const char* NAME = "Defence";
 constexpr int32_t NONE = DF::NONE;
 constexpr float ROUND = 0.5f;   // DESIGN: the Lua's floor(x + 0.5)
+constexpr float LURE_TURN = 120;          // PARITY:projectiles flare lure: degrees a second
+constexpr float REDIRECT_TURN = 240;      // PARITY:projectiles missile redirect: degrees a second while it climbs
+constexpr float RETURN_TURN = 80;         // PARITY: ... and once it goes for its launcher
+constexpr float REDIRECT_LIFE_S = 30;     // PARITY: ... and its lifetime from the redirect
+constexpr float REDIRECT_CLIMB = 12;      // PARITY: ... it heads for a point this far up, map units
+constexpr float REDIRECT_ASIDE = 2;       // PARITY: ... and up to this far aside, map units
+constexpr float LIFE_OF_RANGE = 1.5f;     // DESIGN: a missile interceptor with no flight time of its own lives 1.5 times its range
 
 struct MissileDef { bool known = false; float health = 0; DF::MissileKind kind = DF::MissileKind::Rocket; };
 struct Entry { bool kill = false; int32_t unit = NONE, step = 0, target = NONE; bool at = false; float x = 0, z = 0; };
@@ -87,6 +99,8 @@ struct Entry { bool kill = false; int32_t unit = NONE, step = 0, target = NONE; 
 int32_t Period(float seconds) {   // Lua: math.max(1, math.floor(seconds * FPS + 0.5))
 	return std::max(1, static_cast<int32_t>(std::floor(seconds * static_cast<float>(Core::Rate::StepsPerSecond()) + ROUND)));
 }
+
+float TurnPerStep(float degreesPerSecond) { return degreesPerSecond * math::DEG_TO_RAD / static_cast<float>(Core::Rate::StepsPerSecond()); }
 
 // the death dependence a weapon projectile's constructor registers for a target of this kind (DamageWorld::DepType):
 // without it DependentDied never nulls the target when the target dies
@@ -112,7 +126,7 @@ Look Classify(const WeaponDef& wd) {
 }
 
 // what a def's projectiles are to the defence. An interceptor may look like a missile: it never is one
-Look MissileLook(const WeaponDef& wd) { return DefendsTorpedo(wd) ? Look{} : Classify(wd); }
+Look MissileLook(const WeaponDef& wd) { return DefendsTorpedo(wd) || RocketFlightOf(wd) != RocketFlight::None ? Look{} : Classify(wd); }
 
 CWeaponProjectile* WeaponShot(int32_t projectile) {
 	CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectile);
@@ -166,9 +180,11 @@ public:
 		CProjectile* f = projectileHandler.GetProjectileBySyncedID(flare);
 		if (w == nullptr || f == nullptr) return;
 		Aim(*w, f);
-		w->SetTimeToLive(Period(3.05f));   // DESIGN: near the original 3 s; Recoil has no per-shot turn-rate setter, the def's turnrate steers it
+		w->SetTimeToLive(Period(3.05f));   // DESIGN: near the original 3 s
+		ProjectilesApi::SetTurn(missile, TurnPerStep(LURE_TURN));   // a missile with a flight steers by that: LureAim gives it the flare
+		ProjectilesApi::SetWeave(missile, 0, 0);
 	}
-	// from the k-th muzzle of the firing, along it
+	// from the k-th muzzle of the firing: a torpedo's along it, a missile's at where the two meet (its turret does not follow missiles)
 	int32_t Launch(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shot, int32_t missile) override {
 		CUnit* u = unitHandler.GetUnit(unit);
 		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
@@ -192,6 +208,17 @@ public:
 		params.teamID = u->team;
 		params.weaponNum = num;
 		params.ttl = params.weaponDef->flighttime;
+		if (w.kind == DF::MissileKind::Rocket) {
+			const float from[3] = {params.pos.x, params.pos.y, params.pos.z}, at[3] = {m->pos.x, m->pos.y, m->pos.z};
+			const float still[3] = {0, 0, 0}, moves[3] = {m->speed.x, m->speed.y, m->speed.z};
+			const float top = w.tracks ? std::max(speed, w.speed) : speed;
+			float meet[3];
+			if (w.flare) DF::MeetPoint(from, speed, at, still, meet);   // DESIGN: a flare only has to come near
+			else DF::MeetPoint(from, top, at, moves, meet);
+			params.end = float3(meet[0], meet[1], meet[2]);
+			params.speed = (params.end - params.pos).SafeNormalize() * speed;
+			if (params.ttl <= 0 && speed > 0) params.ttl = static_cast<int>(std::ceil(LIFE_OF_RANGE * w.range / speed));
+		}
 		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as the Lua
 		return id == static_cast<unsigned int>(-1) ? NONE : static_cast<int32_t>(id);
 	}
@@ -233,6 +260,45 @@ public:
 		Aim(*s, at);
 		if (at != nullptr) ProjectilesApi::SetAim(missile, at->id);
 		else s->SetTimeToLive(Period(DF::LOST_LIFE_S));
+	}
+	int32_t Redirect(int32_t unit, int32_t missile, int32_t& launcher) override {
+		CUnit* u = unitHandler.GetUnit(unit);
+		CWeaponProjectile* s = WeaponShot(missile);
+		if (u == nullptr || s == nullptr || s->deleteMe) return NONE;
+		const CUnit* owner = unitHandler.GetUnit(s->GetOwnerID());
+		const auto aside = [] { return (gsRNG.NextFloat() * 2 - 1) * REDIRECT_ASIDE * static_cast<float>(SQUARE_SIZE); };
+		const float ax = aside(), az = aside();
+		ProjectileParams params;
+		params.weaponDef = s->GetWeaponDef();
+		params.pos = s->pos;
+		params.speed = s->speed;
+		params.end = s->pos + float3(ax, REDIRECT_CLIMB * static_cast<float>(SQUARE_SIZE), az);
+		params.owner = u;
+		params.ownerID = u->id;
+		params.teamID = u->team;
+		params.ttl = Period(REDIRECT_LIFE_S);
+		params.upTime = 0;   // it has been launched already
+		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as Launch
+		if (id == static_cast<unsigned int>(-1)) return NONE;
+		const int32_t made = static_cast<int32_t>(id);
+		if (CWeaponProjectile* n = WeaponShot(made)) {   // what its launch changed: a redirect keeps the old heading and speed
+			n->SetVelocityAndSpeed(params.speed);
+			n->SetTimeToLive(params.ttl);
+			const float up[3] = {params.end.x, params.end.y, params.end.z};
+			if (ProjectilesApi::SetAimAt(made, up)) ProjectilesApi::SetTurn(made, TurnPerStep(REDIRECT_TURN));
+			else n->SetVelocityAndSpeed((params.end - params.pos).SafeNormalize() * params.speed.Length());   // DESIGN: one that cannot steer is turned at once
+		}
+		launcher = owner != nullptr && !owner->isDead ? owner->id : NONE;
+		s->Delete();   // it does not split: it was not shot down
+		return made;
+	}
+	void ReturnTo(int32_t missile, int32_t unit) override {
+		CWeaponProjectile* s = WeaponShot(missile);
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (s == nullptr || u == nullptr) return;
+		Aim(*s, u);
+		if (ProjectilesApi::SetAim(missile, unit)) ProjectilesApi::SetTurn(missile, TurnPerStep(RETURN_TURN));
+		else s->SetVelocityAndSpeed((u->midPos - s->pos).SafeNormalize() * s->speed.Length());
 	}
 	float Random() override { return gsRNG.NextFloat(); }
 	void Kill(int32_t unit, int32_t step, int32_t missile) override {
@@ -353,7 +419,7 @@ private:
 		if (ParamIs(cp, "flare_lure", "1")) {   // DESIGN: the Aeon flare projectile's lure (07-002); a flare need not defend
 			state.isFlare[id] = true;
 			DF::FlareWeapon& fw = state.flareWeapons[id];
-			fw.radii[2] = ParamNumber(cp, "flare_radius", 23.5f);   // the outer sphere; the inner radii are not checked
+			fw.radii[2] = ParamNumber(cp, "flare_radius", fw.radii[2]);   // the outer sphere; the inner radii are not checked
 			fw.damage = ParamNumber(cp, "flare_damage", 205);
 		}
 		if (ParamIs(cp, "depthcharge_lure", "1")) {   // DESIGN: the smart-charge decoy (07-001); a charge need not defend
@@ -375,14 +441,32 @@ private:
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
+		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
 		if (w.kind == DF::MissileKind::Torpedo) ReadInterceptor(w, wd);
+		else if (RocketFlightOf(wd) != RocketFlight::None) ReadRocketFlight(w, wd);
+	}
+
+	// a missile defence's shot: given a second, kept a step
+	void ReadRocketFlight(DF::DefenceWeapon& w, const WeaponDef& wd) const {
+		const auto& cp = wd.customParams;
+		const float sps = static_cast<float>(Core::Rate::StepsPerSecond());
+		const RocketFlight flight = RocketFlightOf(wd);
+		w.redirects = flight == RocketFlight::Redirect;
+		w.launches = LaunchesInterceptor(wd);
+		w.straight = flight == RocketFlight::Straight;
+		w.tracks = flight == RocketFlight::Homing;
+		w.flare = flight == RocketFlight::Flare;
+		w.turn = wd.turnrate;
+		w.maxSpeed = ParamNumber(cp, "defence_speed_max", 0) / sps;
+		w.speed = w.maxSpeed > 0 ? w.maxSpeed : wd.projectilespeed;
+		w.accel = ParamNumber(cp, "defence_accel", 0) / (sps * sps);
+		w.accelY = -ParamNumber(cp, "defence_fall", 0) / (sps * sps);
 	}
 
 	// what its launched interceptors do in flight: given a second, kept a step
 	void ReadInterceptor(DF::DefenceWeapon& w, const WeaponDef& wd) const {
 		const auto& cp = wd.customParams;
 		const float sps = static_cast<float>(Core::Rate::StepsPerSecond());
-		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
 		w.seabedOnly = ParamIs(cp, "fires_from", "seabed");
 		w.launches = LaunchesInterceptor(wd);
 		w.tracks = ParamIs(cp, "steer", "1");

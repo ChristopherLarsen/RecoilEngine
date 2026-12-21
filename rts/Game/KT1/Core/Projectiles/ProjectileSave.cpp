@@ -29,7 +29,7 @@ void PutFlight(Writer& w, const Flight& f) {
 	PutV(w, f.off);
 	PutV(w, f.lastOff);
 	for (const auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) PutOptI(w, *v);
-	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt}) Registry::PutOptional(w, *v);
+	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt, &f.turn}) Registry::PutOptional(w, *v);
 }
 
 bool GetFlight(Reader& r, Flight& f) {
@@ -40,7 +40,7 @@ bool GetFlight(Reader& r, Flight& f) {
 	f.off = GetV(r);
 	f.lastOff = GetV(r);
 	for (auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) *v = GetOptI(r);
-	for (auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt}) *v = Registry::GetOptional(r);
+	for (auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt, &f.turn}) *v = Registry::GetOptional(r);
 	return r.Ok();
 }
 

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Defence core (LUA-FREE S22): missile and torpedo defence (REQ CMB-015 v1, CMB-025 v1), ported from cmb_defence.lua.
-// Torpedo defence launches real interceptors (projectiles that fly and hit); missile defence still kills at the shot.
+// Torpedo defence launches real interceptors (projectiles that fly and hit). Missile defence does what its weapon's flight
+// says: an interceptor (straight or homing), a flare that lures, or a redirect; with no flight the shot hits at once.
 // No engine include. C-PRJ-1: the nearest missile is chosen over ascending projectile id (the Lua: hash order on a tie).
 
 #ifndef KT1_CORE_DEFENCE_DEFENCESTATE_H
@@ -16,10 +17,11 @@ namespace KT1::Core::Defence {
 constexpr int32_t NONE = -1;
 enum class MissileKind : uint8_t { Rocket, Torpedo };
 
-constexpr float FLARE_CONTACT_RADIUS = 1.05f;   // DESIGN: near the flare projectile body's 1.0
+constexpr float FLARE_CONTACT_RADIUS = 8.4f;    // DESIGN: elmos, near the flare projectile body's 1 map unit
 constexpr int32_t FLARE_MAX_REDIRECTED = 3;     // the original cap, exact
 constexpr float FLARE_KILL_BASE_S = 1.05f;      // DESIGN: near the original 1.0-1.5 s delayed kill
 constexpr float FLARE_KILL_SPREAD_S = 0.5f;
+constexpr float REDIRECT_RETURN_S = 1.0f;       // PARITY:projectiles missile redirect: it climbs this long, then goes for its launcher
 constexpr int32_t LURE_LOST = -2;               // Missile::lure: its charge is gone, the torpedo looks for a new target
 constexpr float LOST_LIFE_S = 0.5f;             // PARITY:projectiles OnLostTarget: a tracking interceptor's life once its target is gone
 constexpr float ELMOS_PER_MU = 8.0f;            // DESIGN: the map scale, for the homing hit's slack
@@ -37,18 +39,22 @@ struct DefenceWeapon {             // per weapon def that defends
 	bool seabedOnly = false;       // it fires only while its unit stands below the water
 	// a real interceptor; speeds in elmos a step, accelerations in elmos a step a step
 	bool launches = false;         // false: the shot hits at once
+	bool redirects = false;        // no harm: the missile becomes the defence's own and flies back at its launcher
+	bool straight = false;         // it flies on as it was launched, with or without its target
+	bool flare = false;            // it goes for no missile: it lures (FlareWeapon), slows and falls
+	float accel = 0;               // tracks: what its speed gains until it is `speed`, 0: at once; a flare: its slowing (below 0)
 	bool tracks = false;           // it steers at its target; false: a charge, which sinks and lures
 	float turn = 0;                // tracks: radians a step
 	float speed = 0;               // tracks: its speed
 	float maxSpeed = 0;            // a charge: its speed cap; 0: none
-	float accelY = 0;              // a charge: its fall (below 0) or rise
+	float accelY = 0;              // a charge or a flare: its fall (below 0) or rise
 	int32_t accelDelay = 0;        // a charge: steps before accelY acts
 	float waterSpeed = 0;          // a charge that enters the water from above: its cap from then on; 0: the entry changes nothing
 	float waterSink = 0;           // ... and its speed straight down at the entry
 };
 
 struct FlareWeapon {                 // per weapon def that spawns a lure flare
-	float radii[3] = {13.5f, 18.5f, 23.5f};   // elmos; only radii[2] (the outer) is checked
+	float radii[3] = {108, 148, 188};   // elmos; only radii[2] (the outer) is checked. DESIGN: near the original's
 	float damage = 205;
 };
 
@@ -60,7 +66,9 @@ struct ChargeWeapon {                // per weapon def that spawns a decoy charg
 struct Missile {
 	int32_t projectile = NONE; int32_t ally = NONE; float health = 0; MissileKind kind = MissileKind::Rocket;
 	bool redirected = false; int32_t killAt = NONE; int32_t launcher = NONE;   // a flare's delayed kill, by its launcher unit
-	int32_t lure = NONE;             // the charge projectile it steers at; LURE_LOST: that charge is gone
+	int32_t lure = NONE;             // the charge or flare projectile it steers at; LURE_LOST: that charge is gone
+	int32_t returnTo = NONE;         // redirected by a defence: the unit that launched it; NONE: that one is gone
+	int32_t returnAt = NONE;         // ... and the step it turns back at; NONE: not pending
 };
 struct Flare { int32_t projectile = NONE; int32_t ally = NONE; int32_t launcher = NONE; int32_t weaponDef = NONE; int32_t redirected = 0; };
 struct Charge { int32_t projectile = NONE; int32_t ally = NONE; int32_t launcher = NONE; int32_t weaponDef = NONE; int32_t deflected = 0; };
@@ -125,13 +133,19 @@ public:
 	virtual void SetLife(int32_t projectile, int32_t steps) {}
 	virtual void Burst(int32_t projectile) {}                                   // an interceptor's own impact
 	virtual void LureTorpedo(int32_t missile, int32_t charge) {}                // retarget the torpedo onto the charge
-	virtual void LureAim(int32_t missile, const float (&p)[3]) {}               // each step: steer the lured torpedo at the charge
+	virtual void LureAim(int32_t missile, const float (&p)[3]) {}               // each step: steer the lured one at the charge or flare
 	virtual void LureLost(int32_t missile) {}                                   // its weapon's target again, or a short life
+	// the missile is replaced by the unit's own, which climbs: its id, and who launched the old one; NONE: it could not be
+	virtual int32_t Redirect(int32_t unit, int32_t missile, int32_t& launcher) { return NONE; }
+	virtual void ReturnTo(int32_t missile, int32_t unit) {}
 };
 
 // scan_extra_tick x steps per tick; stepsPerSecond handed in by the adapter. threshold (the config's death_threshold) is kept
 // harmless for the config's sake: since 07-026 a missile dies only when its health reaches 0 (CMB-015 v1 R4)
 struct StepValues { float threshold = 0; int32_t extraSteps = 0; int32_t stepsPerSecond = 1; };
+
+// where a shot leaving `from` at `speed` meets a target at `at` moving `v` a step; out of reach: where the target is now
+void MeetPoint(const float (&from)[3], float speed, const float (&at)[3], const float (&v)[3], float (&out)[3]);
 
 // one GameFrame: each defender ascending, each gun ascending
 void Step(DefenceState& state, int32_t step, const StepValues& values, DefenceWorld& world);

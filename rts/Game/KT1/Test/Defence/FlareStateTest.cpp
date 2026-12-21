@@ -32,6 +32,8 @@ public:
 	void Kill(int32_t u, int32_t, int32_t m) override { kills.push_back(m); killUnits.push_back(u); }
 	void Lure(int32_t m, int32_t f) override { lures.emplace_back(m, f); }
 	float Random() override { return 0; }
+	std::vector<std::pair<int32_t, float>> aims;   // (missile, x it is steered at)
+	void LureAim(int32_t m, const float (&p)[3]) override { aims.emplace_back(m, p[0]); }
 };
 
 DefenceState Make() {
@@ -93,7 +95,7 @@ KT1_CASE("FLARE-CAP-CONTACT", "a flare lures three rockets and no fourth; any ro
 	KT1_CHECK(w.lures.size() == 3 && w.lures[0].first == 40 && w.lures[1].first == 41 && w.lures[2].first == 42);
 	KT1_CHECK_EQ(s.flares[0].redirected, 3);
 	KT1_CHECK(!s.missiles[3].redirected && s.missiles[3].killAt == NONE);
-	w.missiles[43] = {1, 0, 0};   // inside the 1.05 contact radius
+	w.missiles[43] = {1, 0, 0};   // inside the 8.4 contact radius
 	Step(s, 101, Values(), w);
 	KT1_CHECK(w.kills.size() == 1 && w.kills[0] == 43 && w.killUnits[0] == 5);
 	KT1_CHECK_EQ(w.lures.size(), static_cast<size_t>(3));
@@ -131,4 +133,26 @@ KT1_CASE("FLARE-KILL-SAVE", "a lured rocket is killed at its killAt by the flare
 		DefenceState x = Make();
 		KT1_CHECK(!(LoadDefence(x, rc) && rc.Ok() && rc.AtEnd()));
 	}
+}
+
+KT1_CASE("FLARE-STEERS", "a lured rocket is steered at the flare every step, wherever the flare has got to; with the flare gone it flies on to its kill") {
+	DefenceState s = Make();
+	World w;
+	s.FlareCreated(100, 0, 5, 2);
+	w.missiles[100] = {0, 0, 0};
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	s.MissileCreated(41, 1, 1, MissileKind::Rocket);   // out of the sphere
+	w.missiles[40] = {20, 0, 0};
+	w.missiles[41] = {200, 0, 0};
+	Step(s, 100, Values(), w);
+	w.missiles[100][0] = 3;
+	Step(s, 101, Values(), w);
+	KT1_CHECK(w.aims == (std::vector<std::pair<int32_t, float>>{{40, 0.0f}, {40, 3.0f}}));
+	KT1_CHECK(w.lures.size() == 1 && s.missiles[0].lure == 100);
+	s.FlareGone(100);
+	KT1_CHECK(s.missiles[0].lure == NONE && s.missiles[0].redirected);
+	Step(s, 102, Values(), w);
+	KT1_CHECK_EQ(w.aims.size(), static_cast<size_t>(2));
+	Step(s, 121, Values(), w);
+	KT1_CHECK(w.kills == std::vector<int32_t>({40}) && s.missiles.size() == 1);
 }

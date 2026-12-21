@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Defence core: what a saved game keeps (LUA-FREE H06 pattern). No engine include.
 //
-// Saved: the missiles in flight (with a flare's redirect and delayed kill), each defender's guns with the step they are
+// Saved: the missiles in flight (with a flare's redirect and delayed kill, a defence's redirect and return), each defender's guns with the step they are
 // ready at, the periods shared with the silo missile defence, the flares with their redirected counts, the charges
 // with their deflected counts, and the interceptors in flight.
 // Not saved: the weapon tables (rebuilt at Start). Refused: ids out of order, a gun of a def that does not defend, a flare
@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Defence {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: bump when what SaveDefence writes changes (2: flares, missile redirects; 3: charges; 4: interceptors, lures)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: bump when what SaveDefence writes changes (2: flares, missile redirects; 3: charges; 4: interceptors, lures; 5: a missile's return)
 
 void SaveDefence(const DefenceState& state, Registry::Writer& w);
 bool LoadDefence(DefenceState& state, Registry::Reader& r);

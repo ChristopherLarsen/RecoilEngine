@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Defence core cases: a torpedo defence's real interceptors. They fly, hit only the torpedo they were launched at, and miss.
+// KT1 Defence core cases: the real interceptors of torpedo and missile defences. They fly, hit only the target they were
+// launched at, and miss. A redirect sends the missile back at its launcher.
 
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,16 @@ public:
 	void SetVelocity(int32_t id, const float (&v)[3]) override { for (int k = 0; k < 3; ++k) bodies[id].v[k] = v[k]; }
 	void SetLife(int32_t id, int32_t steps) override { lives.emplace_back(id, steps); }
 	void Burst(int32_t id) override { bursts.push_back(id); bodies.erase(id); }
+	int32_t owner = 9;                                   // who launched the missiles
+	std::vector<std::pair<int32_t, int32_t>> redirects, returns;   // (unit, old missile), (new missile, unit)
+	int32_t Redirect(int32_t unit, int32_t missile, int32_t& launcher) override {
+		redirects.emplace_back(unit, missile);
+		launcher = owner;
+		bodies[next] = bodies[missile];
+		bodies.erase(missile);
+		return next++;
+	}
+	void ReturnTo(int32_t missile, int32_t unit) override { returns.emplace_back(missile, unit); }
 };
 
 constexpr int32_t DEF = 1;
@@ -86,6 +97,19 @@ void Flying(DefenceState& s, World& w, int32_t id, int32_t target, Body b) {
 void Torpedo(DefenceState& s, World& w, int32_t id, Body b, float health = 0) {
 	w.bodies[id] = b;
 	s.MissileCreated(id, 1, health, MissileKind::Torpedo);
+}
+
+void Rocket(DefenceState& s, World& w, int32_t id, Body b, float health = 0) {
+	w.bodies[id] = b;
+	s.MissileCreated(id, 1, health, MissileKind::Rocket);
+}
+
+// a missile defence: its gun fires once a second at rockets
+DefenceState Against() {
+	DefenceState s = Make();
+	s.weapons[DEF].kind = MissileKind::Rocket;
+	s.weapons[DEF].shots = 1;
+	return s;
 }
 
 bool Near(float a, float b) { return std::abs(a - b) < 1e-3f; }
@@ -283,4 +307,160 @@ KT1_CASE("INTERCEPT-SAVE", "interceptors in flight come back byte-identically an
 		DefenceState x = Make();
 		KT1_CHECK(!(LoadDefence(x, rc) && rc.Ok() && rc.AtEnd()));
 	}
+}
+
+KT1_CASE("ABM-MEET", "a straight shot is aimed where the missile will be; one it cannot catch is aimed at where the missile is") {
+	const float from[3] = {0, 0, 0}, at[3] = {300, 0, 0}, across[3] = {0, 0, 3}, away[3] = {8, 0, 0}, still[3] = {0, 0, 0};
+	float out[3];
+	MeetPoint(from, 5, at, across, out);   // 75 steps: 225 across, 375 flown
+	KT1_CHECK(std::abs(out[0] - 300) < 0.01f && out[1] == 0 && std::abs(out[2] - 225) < 0.05f);
+	MeetPoint(from, 5, at, away, out);
+	KT1_CHECK(out[0] == 300 && out[2] == 0);
+	MeetPoint(from, 5, at, still, out);
+	KT1_CHECK(out[0] == 300 && out[2] == 0);
+	const float toward[3] = {-5, 0, 0};    // as fast as the shot
+	MeetPoint(from, 5, at, toward, out);
+	KT1_CHECK(Near(out[0], 150));
+}
+
+KT1_CASE("ABM-STRAIGHT", "a missile defence's straight shot keeps its way, hits the missile it was led at and misses one that turned; with its target gone it flies on") {
+	const auto fly = [](bool turns) {
+		DefenceState s = Against();
+		s.weapons[DEF].straight = true;
+		s.weapons[DEF].range = 90;
+		World w;
+		s.DefenderCreated(5, {{1, DEF}});
+		Rocket(s, w, 40, Body{{80, 0, 0}, {0, 0, 1.5f}});
+		w.muzzle = Body{{0, 0, 0}, {8, 0, 1.5f}};   // meets it at (80, 0, 15) in 10 steps
+		Step(s, 100, Values(), w);
+		KT1_CHECK(w.launched.size() == 1 && w.kills.empty());
+		if (turns) w.bodies[40].v[2] = -1.5f;
+		for (int32_t f = 101; f < 113; ++f) { w.Fly(); Step(s, f, Values(), w); }
+		return std::make_pair(w, s);
+	};
+	const auto hit = fly(false);
+	KT1_CHECK(hit.first.bursts == std::vector<int32_t>({100}) && hit.first.kills == std::vector<int32_t>({40}) && hit.first.killUnits[0] == 5);
+	const auto miss = fly(true);
+	KT1_CHECK(miss.first.bursts.empty() && miss.first.kills.empty() && miss.second.interceptors.size() == 1);
+	DefenceState s = miss.second;
+	World w = miss.first;
+	s.MissileGone(40);
+	Step(s, 113, Values(), w);
+	KT1_CHECK(w.lives.empty() && Near(w.bodies[100].v[0], 8) && w.bodies[100].v[1] == 0 && Near(w.bodies[100].v[2], 1.5f));
+}
+
+KT1_CASE("ABM-HOMING", "a homing shot gains its speed a step at a time up to its top speed") {
+	DefenceState s = Against();
+	s.weapons[DEF].tracks = true;
+	s.weapons[DEF].turn = 3;
+	s.weapons[DEF].speed = 4;
+	s.weapons[DEF].accel = 1.25f;
+	World w;
+	Rocket(s, w, 40, Body{{0, 0, 200}});
+	Flying(s, w, 100, 40, Body{{0, 0, 0}, {0, 0, 1}});
+	const float (&v)[3] = w.bodies[100].v;
+	Step(s, 100, Values(), w);
+	KT1_CHECK(Near(v[2], 2.25f));
+	Step(s, 101, Values(), w);
+	KT1_CHECK(Near(v[2], 3.5f));
+	Step(s, 102, Values(), w);
+	KT1_CHECK(Near(v[2], 4));
+}
+
+KT1_CASE("ABM-FLARE-FLIGHT", "a flare is launched for one reload with no target: it slows, falls, is held to its cap, never flies backwards and kills nothing by itself") {
+	DefenceState s = Against();
+	s.weapons[DEF].flare = true;
+	s.weapons[DEF].accel = -0.5f;
+	s.weapons[DEF].accelY = -0.25f;
+	s.weapons[DEF].maxSpeed = 4;
+	World w;
+	w.muzzle = Body{{0, 100, 0}, {2, 0, 0}};
+	s.DefenderCreated(5, {{1, DEF}});
+	Rocket(s, w, 40, Body{{50, 100, 0}});
+	Step(s, 100, Values(), w);
+	KT1_CHECK(s.interceptors.size() == 1 && s.interceptors[0].target == NONE && s.interceptors[0].lost);
+	w.bodies[40] = w.bodies[100];   // right on it: only the flare's own sphere acts on missiles
+	Step(s, 101, Values(), w);
+	const float (&v)[3] = w.bodies[100].v;
+	KT1_CHECK(Near(v[0], 1.5f) && Near(v[1], -0.25f) && w.kills.empty() && w.bursts.empty() && w.lives.empty());
+	for (int32_t f = 102; f < 129; ++f) Step(s, f, Values(), w);
+	KT1_CHECK(v[0] >= 0 && v[0] < 0.1f && v[1] < 0 && std::sqrt(v[0] * v[0] + v[1] * v[1]) <= 4.001f);
+}
+
+KT1_CASE("ABM-INSTANT", "a missile defence with no flight of its own still hits at the shot") {
+	DefenceState s = Against();
+	s.weapons[DEF].launches = false;
+	World w;
+	s.DefenderCreated(5, {{1, DEF}});
+	Rocket(s, w, 40, Body{{50, 0, 0}});
+	Step(s, 100, Values(), w);
+	KT1_CHECK(w.launched.empty() && w.redirects.empty() && w.kills == std::vector<int32_t>({40}) && s.missiles.empty());
+}
+
+namespace {
+DefenceState Redirecting() {
+	DefenceState s = Against();
+	s.weapons[DEF].launches = false;
+	s.weapons[DEF].redirects = true;
+	s.DefenderCreated(5, {{1, DEF}});
+	return s;
+}
+} // namespace
+
+KT1_CASE("ABM-REDIRECT", "a redirect makes the missile the defence's own with its health left; a second later it goes for its launcher. Nothing is killed") {
+	DefenceState s = Redirecting();
+	World w;
+	Rocket(s, w, 40, Body{{50, 0, 0}}, 3);
+	Step(s, 100, Values(), w);
+	KT1_CHECK(w.redirects == (std::vector<std::pair<int32_t, int32_t>>{{5, 40}}) && w.kills.empty());
+	KT1_CHECK(s.missiles.size() == 1 && s.missiles[0].projectile == 100 && s.missiles[0].ally == 0 && s.missiles[0].health == 3);
+	KT1_CHECK(s.missiles[0].redirected && s.missiles[0].launcher == 5 && s.missiles[0].returnTo == 9 && s.missiles[0].returnAt == 130);
+	KT1_CHECK_EQ(s.defenders[0].guns[0].ready, 130);
+	Step(s, 129, Values(), w);
+	KT1_CHECK(w.returns.empty());
+	Step(s, 130, Values(), w);
+	KT1_CHECK(w.returns == (std::vector<std::pair<int32_t, int32_t>>{{100, 9}}) && w.kills.empty() && s.missiles.size() == 1);
+	Step(s, 160, Values(), w);
+	KT1_CHECK(w.returns.size() == 1 && w.redirects.size() == 1);   // its own side's missile now
+}
+
+KT1_CASE("ABM-REDIRECT-DEAD", "a redirected missile whose launcher is dead, at the redirect or by the time it turns back, is killed a second after") {
+	for (const bool later : {false, true}) {
+		DefenceState s = Redirecting();
+		World w;
+		w.owner = later ? 9 : NONE;
+		Rocket(s, w, 40, Body{{50, 0, 0}});
+		Step(s, 100, Values(), w);
+		if (later) s.DefenderGone(9);
+		Step(s, 129, Values(), w);
+		KT1_CHECK(w.kills.empty());
+		Step(s, 130, Values(), w);
+		KT1_CHECK(w.returns.empty() && w.kills == std::vector<int32_t>({100}) && w.killUnits[0] == 5 && s.missiles.empty());
+	}
+}
+
+KT1_CASE("ABM-REDIRECT-ONCE", "a shot at a missile already redirected, by a flare or another defence, is spent") {
+	DefenceState s = Redirecting();
+	World w;
+	Rocket(s, w, 40, Body{{50, 0, 0}});
+	s.missiles[0].redirected = true;
+	Step(s, 100, Values(), w);
+	KT1_CHECK(w.redirects.empty() && w.kills.empty() && s.missiles.size() == 1 && s.missiles[0].projectile == 40);
+	KT1_CHECK_EQ(s.defenders[0].guns[0].ready, 130);
+}
+
+KT1_CASE("ABM-REDIRECT-SAVE", "a redirected missile's launcher and its turn back survive a save") {
+	DefenceState s = Redirecting();
+	World w;
+	Rocket(s, w, 40, Body{{50, 0, 0}}, 3);
+	Step(s, 100, Values(), w);
+	KT1::Core::Registry::Writer wr;
+	SaveDefence(s, wr);
+	const std::string bytes = wr.Bytes();
+	DefenceState o = Redirecting();
+	KT1::Core::Registry::Reader r(bytes);
+	KT1_CHECK(LoadDefence(o, r) && r.Ok() && r.AtEnd());
+	KT1_CHECK(o.missiles.size() == 1 && o.missiles[0].returnTo == 9 && o.missiles[0].returnAt == 130);
+	Step(o, 130, Values(), w);
+	KT1_CHECK(w.returns == (std::vector<std::pair<int32_t, int32_t>>{{100, 9}}));
 }

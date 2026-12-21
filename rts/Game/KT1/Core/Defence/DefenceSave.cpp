@@ -16,6 +16,8 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 		w.I32(m.killAt);
 		w.I32(m.launcher);
 		w.I32(m.lure);
+		w.I32(m.returnTo);
+		w.I32(m.returnAt);
 	}
 	Registry::PutCount(w, state.defenders.size());
 	for (const Defender& d : state.defenders) {
@@ -78,7 +80,9 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 		m.killAt = r.I32();
 		m.launcher = r.I32();
 		m.lure = r.I32();
-		if (m.killAt < NONE || m.launcher < NONE || m.lure < LURE_LOST) return false;
+		m.returnTo = r.I32();
+		m.returnAt = r.I32();
+		if (m.killAt < NONE || m.launcher < NONE || m.lure < LURE_LOST || m.returnTo < NONE || m.returnAt < NONE) return false;
 		state.missiles.push_back(m);
 		return r.Ok();
 	});
