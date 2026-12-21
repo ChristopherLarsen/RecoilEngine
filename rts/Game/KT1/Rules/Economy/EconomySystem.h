@@ -37,6 +37,7 @@ public:
 	float IncomeScale(int32_t team) const override;
 	Core::Economy::Amounts Stored(int32_t team) const override;
 	Core::Economy::Amounts Storage(int32_t team) const override;
+	Core::Economy::Amounts Lost(int32_t team) const override;
 	bool Passes(int32_t team) const override;
 	bool Takes(int32_t from, int32_t to) const override;
 

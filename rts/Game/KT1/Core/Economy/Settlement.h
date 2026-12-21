@@ -26,6 +26,7 @@ class OverflowRules {
 public:
 	virtual ~OverflowRules() = default;
 	virtual Amounts Storage(int32_t team) const = 0;                  // current capacity, including work just finished
+	virtual Amounts Lost(int32_t) const { return {}; }                 // DS-000264: stored amount a capacity loss just cut off
 	virtual bool Passes(int32_t team) const = 0;                       // the army's overflow switch
 	virtual bool Takes(int32_t from, int32_t to) const = 0;            // allied and alive (to != from)
 };

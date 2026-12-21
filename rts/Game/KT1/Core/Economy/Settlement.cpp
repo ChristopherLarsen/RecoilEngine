@@ -239,6 +239,7 @@ float Settlement::ShareOfStanding(size_t index) {
 void Settlement::Overflow(const OverflowRules& rules) {
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
+		const Amounts cut = rules.Lost(team);
 		if (a.active) a.after = {a.available.m - a.drawn.m, a.available.e - a.drawn.e};
 		else a.after = a.stored;   // REQ MCH-004 R4: even an idle ally can receive surplus
 		// REQ ECO-001 R3/R6: grants can finish or remove storage. A loss cuts the
@@ -250,6 +251,12 @@ void Settlement::Overflow(const OverflowRules& rules) {
 			if (cap < old && balance > cap) balance = cap + std::max(0.0f, balance - old);
 		}
 		a.max = capacity;
+		// DS-000264 PARITY:faf-re CEconomy.cpp:483-538: FAF leaves mStored alone when max storage falls, so the amount between
+		// the new and old cap is excess and is offered to allies before the clamp. It cannot fund work (SetStore cut it).
+		if (cut.m > 0 || cut.e > 0) {
+			a.after = {a.after.m + cut.m, a.after.e + cut.e};
+			a.active = true;   // an idle army's cut surplus is settled (and written back) too
+		}
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
