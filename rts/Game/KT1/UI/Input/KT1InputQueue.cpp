@@ -620,14 +620,49 @@ private:
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
 	}
 	// audit-waypoint-editing W2, W3: a rally node moves to the ground dropped on, or off the map is removed
+	// PARITY:DS-000208 with the same order of every other factory and of the units that already took it
 	void DropRally(const Waypoint& w, const std::optional<I::Drop>& hit, std::optional<I::Point> to) const {
-		const std::string fac = std::to_string(w.unit) + ":" + std::to_string(w.index + 1);
 		std::optional<I::Point> dest = hit && hit->kind == I::Drop::Kind::Ground ? std::optional<I::Point>(hit->at) : to;
-		if (!hit && !to) return RulesMsg("rally_del:" + fac);
-		if (!dest) return;
-		const auto map = Input::MapSize();
-		dest = I::Inside(*dest, map.x, map.z);
+		const bool gone = !hit && !to;
+		if (!gone) {
+			if (!dest) return;
+			const auto map = Input::MapSize();
+			dest = I::Inside(*dest, map.x, map.z);
+		} else dest = std::nullopt;
+		EditRally({w.unit, w.index}, dest);
+		EditRallies(w.pos, w.cmd, dest, w.unit);
+		std::vector<std::pair<int, I::Queue>> queues;
+		for (const int u: OwnUnits()) queues.emplace_back(u, QueueOf(L, u));
+		for (const auto& h: I::OrderHolders(queues, w.pos, w.cmd)) {
+			const auto at = std::find_if(queues.begin(), queues.end(), [&](const auto& q) { return q.first == h.unit; });
+			const auto& c = at->second[h.index];
+			if (dest) Replace(h.unit, c, h.index, I::MovedParams(c, *dest));
+			else Input::Give(L, {h.unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+		}
+	}
+	// a rally order to dest, or removed
+	void EditRally(const I::Holder& h, const std::optional<I::Point>& dest) const {
+		const std::string fac = std::to_string(h.unit) + ":" + std::to_string(h.index + 1);
+		if (!dest) return RulesMsg("rally_del:" + fac);
 		RulesMsg("rally_move:" + fac + ":" + std::to_string(dest->x) + ":" + std::to_string(dest->y) + ":" + std::to_string(dest->z));
+	}
+	// the same in every own factory's rally that holds the order (but the one given)
+	void EditRallies(const I::Point& pos, int cmd, const std::optional<I::Point>& dest, int but = 0) const {
+		std::vector<std::pair<int, I::Queue>> rallies;
+		for (const int u: OwnUnits()) if (u != but) if (auto r = RallyOf(u); !r.empty()) rallies.emplace_back(u, std::move(r));
+		for (const auto& h: I::OrderHolders(rallies, pos, cmd)) EditRally(h, dest);
+	}
+	// a factory's rally as a queue, each order in its place (a guard rally has its unit alone)
+	static I::Queue RallyOf(int fac) {
+		I::Queue out;
+		const int n = static_cast<int>(U::Rule(fac, "rally_n").value_or(0.0f));
+		for (int i = 1; i <= n; ++i) {
+			const std::string at = "rally_" + std::to_string(i) + "_";
+			const auto rule = [&](const char* key) { return U::Rule(fac, (at + key).c_str()).value_or(0.0f); };
+			const float target = rule("t");
+			out.push_back({static_cast<int>(rule("cmd")), 0, target != 0.0f ? std::vector<float>{target} : std::vector<float>{rule("x"), rule("y"), rule("z")}});
+		}
+		return out;
 	}
 	// UI-T13: the shared order is removed from every own unit's queue
 	// the grabbed unit's queue (Q1-H1)
@@ -640,6 +675,7 @@ private:
 				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
 			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
 		}
+		if (!w.target) EditRallies(w.pos, w.cmd, std::nullopt);
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
 	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
@@ -662,6 +698,7 @@ private:
 				Replace(u, c, *i, I::MovedParams(c, *dest));
 			}
 		}
+		if (!w.target && dest) EditRallies(w.pos, w.cmd, dest);
 	}
 
 	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack, then

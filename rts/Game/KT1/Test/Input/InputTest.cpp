@@ -430,6 +430,21 @@ KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in con
 	KT1_CHECK(CopyPlan(q, {}, true, false).empty());
 }
 
+KT1_CASE("INPUT-RALLY-HOLDERS", "DS-000208: a rally edit reaches every factory and product with that order at that place, wherever it is in its list") {
+	const Point at{100, 0, 200};
+	const std::vector<std::pair<int, Queue>> lists = {
+		{1, {{10, 0, {50, 0, 50}}, {10, 0, {100, 0, 200}}}},           // the other factory of the selection
+		{2, {{10, 7, {101, 5, 199}}, {15, 8, {300, 0, 300}}}},         // a product, its first order done
+		{3, {{15, 9, {100, 0, 200}}}},                                 // another order at the place
+		{4, {{10, 3, {50, 0, 50}}, {10, 4, {400, 0, 200}}}},           // the same order kinds, another place
+		{5, {{25, 0, {12}}}}, {6, {}}};                                // a guard rally, no orders
+	const auto held = OrderHolders(lists, at, 10);
+	KT1_CHECK_EQ(held.size(), size_t(2));
+	KT1_CHECK(held[0].unit == 1 && held[0].index == 1);
+	KT1_CHECK(held[1].unit == 2 && held[1].index == 0);
+	KT1_CHECK(OrderHolders(lists, {0, 0, 0}, 10).empty());
+}
+
 KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn stay in range") {
 	const CamValues v;
 	const auto wide = LimitsOf(v, 1600, 900, 8192, 8192), tall = LimitsOf(v, 900, 1600, 8192, 8192);

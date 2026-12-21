@@ -171,6 +171,19 @@ inline std::optional<size_t> SharedWaypoint(const Queue& queue, const Point& pos
 	}
 	return WaypointIn(queue, pos, command);
 }
+// PARITY:DS-000208 the original gives a selection of factories one order, and a unit they make takes that same order, so
+// an edit reaches every holder. Ours are copies at the same place: the holders of the order, by unit and place in its
+// list. A list index says nothing here: a unit has already finished the orders in front.
+struct Holder {
+	int unit = 0;
+	size_t index = 0;
+};
+inline std::vector<Holder> OrderHolders(const std::vector<std::pair<int, Queue>>& lists, const Point& pos, int command) {
+	std::vector<Holder> out;
+	for (const auto& [unit, list]: lists)
+		if (const auto i = WaypointIn(list, pos, command)) out.push_back({unit, *i});
+	return out;
+}
 // A command of the same type elsewhere in the queue does not mean this
 // unit already shares the dragged marker.
 inline bool SharesWaypoint(const Queue& queue, int command, const Point& pos, std::optional<float> target) {
