@@ -4,6 +4,7 @@
 #include "AirCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
+#include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: air guard retaliation, guard ends aboard a transport (KT1-NEXT-1317)
 #include "Lua/SupComTargeting.h" // supcom
 #include "Game/KT1/Core/Targeting/TargetPick.h" // KT1 hook: AutoInitiate pick
@@ -296,7 +297,8 @@ void CAirCAI::ExecuteMove(Command& c)
 	const float sqRadius    = Square(mtRadius);
 
 	// we're either circling or will get to the target in 8 frames
-	if ((owner->pos - cmdPos).SqLength2D() < sqRadius || (owner->pos + owner->speed * 8.0f - cmdPos).SqLength2D() < Square(127.0f))
+	if (((owner->pos - cmdPos).SqLength2D() < sqRadius || (owner->pos + owner->speed * 8.0f - cmdPos).SqLength2D() < Square(127.0f))
+			&& !KT1::FormationMoves::WaitsForFormation(owner))   // KT1 hook (FRM-006 R10)
 		StopMoveAndFinishCommand();
 }
 

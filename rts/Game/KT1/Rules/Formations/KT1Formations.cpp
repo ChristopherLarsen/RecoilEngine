@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Formations (version 2; LUA-FREE S15). Formation moves (REQ FRM-001 to FRM-004) and group guard rings (REQ FRM-005 R3).
+// KT1 rule: Formations (version 3; LUA-FREE S15). Formation moves (REQ FRM-001 to FRM-004) and group guard rings (REQ FRM-005 R3).
 //
 // Replaces:   LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua
 // Switch:     mod option kt1_formations (default on)
@@ -158,6 +158,7 @@ int32_t Live(const CCommandQueue& q) {   // of the first two: the unit's own ord
 	return n;
 }
 bool OwnKind(int32_t cmd, const F::HoldRecord& m) {
+	if (m.order == CMD_PATROL && cmd == CMD_FIGHT) return true;   // a patrol runs each leg as a fight order to its point
 	return F::FirstIsOwn(cmd, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE, CMD_ATTACK);
 }
 // a slot's order in a unit's queue: its command goes to the slot (a patrol start there is another order)
@@ -311,6 +312,7 @@ void Formations::LoadConfig(const LuaTable& t) {
 }
 
 void Formations::Start() {
+	ReadLeaderSwitch();
 	CTimeProfiler::RegisterTimer("KT1::Formations");
 	infos.assign(unitDefHandler->NumUnitDefs() + 1, {});
 	for (unsigned id = 1; id <= unitDefHandler->NumUnitDefs(); ++id) {
@@ -358,10 +360,13 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r);
 	state.next.clear();
+	state.leads.clear();
+	state.follow.clear();
 	if (version == F::SAVE_VERSION_NO_NEXT) state.WalkNoNext(a);
+	else if (version == F::SAVE_VERSION_NO_LEAD) state.WalkNoLead(a);
 	else a(state);
 	return a.Ok();
 }
@@ -423,6 +428,7 @@ void Formations::EndHold(int32_t unit) {
 	const auto it = state.held.find(unit);
 	if (it == state.held.end()) return;
 	Uncap(unit, it->second);
+	ReleaseFollower(unit);
 	state.DropHold(unit);
 	Hold(unit, false);
 }
@@ -499,7 +505,10 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	// over the whole selection, every unit gets the same route: the same patrol points, no slot offsets, no pace cap, no
 	// hold. The start (R16 for one unit) is one shared point for the group, so the loop is one route and is drawn once.
 	// DESIGN (PARITY-open): the original's group start is not captured; the group's centre at order time stands in for it.
-	if (order == CMD_PATROL && members.size() > 1) return PatrolGroup(members, o);
+	// FRM-006 R10 (FRM-A3): a patrol ordered in formation (a drag) keeps its slots at every point.
+	const bool form = o.travel && members.size() > 1 && leaderOn;
+	if (order == CMD_PATROL && members.size() > 1 && !form) return PatrolGroup(members, o);
+	if (order == CMD_PATROL && form && !o.leg) return PatrolInFormation(members, o);
 	const Layout& values = layouts[layout];
 	const F::RankWidthFn rankWidth = [&values](int32_t n) { return F::RankWidthTable(values.ranks, n); };
 	// Per layer, each layer's slowest top speed paces its own layer.
@@ -553,6 +562,12 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			g.orderFrame = gs->GetLuaSimFrame();
 			g.backedUp = false;
 			g.ids.clear();   // the loop below puts the members back, in slot order
+			F::LeadState& lead = state.leads[heldGroup];   // FRM-006
+			lead.form = form;
+			lead.NewLeg();
+			lead.follows = 0;                              // on its own now
+			for (const F::Member& m : members) lead.priority.emplace(m.id, 0);
+			state.LeaderNow(heldGroup, [](int32_t id) { return Doors::Living(id) != nullptr; });
 			std::vector<F::Member> ordered = members;
 			std::sort(ordered.begin(), ordered.end(), [](const F::Member& a, const F::Member& b) { return a.id < b.id; });
 			for (const F::Member& m : ordered) {
@@ -590,7 +605,11 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			g.rx = plan.rx;
 			g.rz = plan.rz;
 			g.kind = plan.kind;
+			F::LeadState& lead = state.leads[gid];         // FRM-006
+			lead.form = form;
+			if (layer == F::Layer::Air && lp.merged) lead.follows = group;
 			for (const F::Slot& s: plan.slots) {
+				lead.priority[s.id] = s.leaderPriority;
 				slots.push_back(s);
 				slotGroup.push_back(gid);
 			}
@@ -641,13 +660,15 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			assigned.push_back({px, pz, InfoOf(*u).member.footprint, fly});
 		}
 		const float startX = u->pos.x, startZ = u->pos.z;
-		const bool started = order == CMD_PATROL && PatrolStart(*u, o.shift);   // R25
+		const bool started = order == CMD_PATROL && !o.leg && PatrolStart(*u, o.shift);   // R25
 		if (started) centres.Note(s.id, startX, startZ, meanX, meanZ, o.shift);
 		if (started) u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
 		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
+		pending = {s.id, sg, px, pz};   // FRM-006: the move can start inside the order
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
+		pending = {};
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		const Num slowest = mergedSlowest >= 0 ? mergedSlowest : (fly ? airSlowest : groundSlowest);
@@ -680,6 +701,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (cap && o.shift) m.capPending = true;                              // from when this order is next
 		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; no move type or a refused member leaves it uncapped
 		state.held[s.id] = m;
+		state.follow.erase(s.id);
 		Hold(s.id, true);
 	}
 	state.DropEmptyGroups();
@@ -722,6 +744,7 @@ void Formations::RunPass(const std::string& name, int frame) {
 		return;
 	}
 	Serve();
+	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) LeadPass(frame);
 	if (frame % Core::Rate::Every(LAG_S) == 0) Lags();
 	std::vector<int32_t> keys;
 	for (const auto& [id, m] : state.held) keys.push_back(id);
@@ -761,7 +784,8 @@ void Formations::Serve() {
 void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (auto& [key, g] : state.groups) {
-		std::vector<int32_t> ids;
+		const bool form = leaderOn && state.FormOf(key) != nullptr;   // FRM-006
+		std::vector<int32_t> ids, fighting;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
 			CUnit* u = Doors::Unit(id);
@@ -770,7 +794,11 @@ void Formations::Lags() {
 			F::HoldRecord& m = it->second;
 			// FRM-A2: a follower leaves for its target only once the lead has one (the original's HasFormationLeadDesiredTarget)
 			const CUnit* leadUnit = Doors::Unit(g.leader);
-			const bool attacking = F::AttackLeavesLane(u->HaveTarget(), id == g.leader, leadUnit != nullptr, leadUnit != nullptr && leadUnit->HaveTarget());
+			// FRM-006 R8: in a formation attack-move or patrol a member that finds a target leaves by itself, on a move none does
+			const CCommandQueue& q = Doors::Queue(*u);
+			const bool ordered = !form || (!q.empty() && q.front().GetID() == CMD_ATTACK && !q.front().IsInternalOrder() && m.order == CMD_MOVE);
+			const bool attacking = !ordered ? Engaged(*u, m) : F::AttackLeavesLane(u->HaveTarget(), id == g.leader, leadUnit != nullptr, leadUnit != nullptr && leadUnit->HaveTarget());
+			if (form && attacking) fighting.push_back(id);
 			const auto step = F::LaneStepOf(m, attacking, u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
 			if (step == F::LaneStep::Out) continue;
 			if (step == F::LaneStep::Leave) {
@@ -803,7 +831,9 @@ void Formations::Lags() {
 		for (const int32_t id : ids) {
 			const CUnit* u = Doors::Unit(id);
 			const F::HoldRecord& m = state.held[id];
-			const Num lag = F::LagTo(cx, cz, u->pos.x, u->pos.z, g.dx, g.dz, MU) + F::PlaceOffset(F::LagTo(m.x, m.z, cx, cz, g.dx, g.dz, MU));
+			const auto placed = form ? state.follow.find(id) : state.follow.end();   // FRM-006 R6: to its moving place
+			const Num lag = placed != state.follow.end() ? placed->second.lag
+				: F::LagTo(cx, cz, u->pos.x, u->pos.z, g.dx, g.dz, MU) + F::PlaceOffset(F::LagTo(m.x, m.z, cx, cz, g.dx, g.dz, MU));
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
@@ -841,13 +871,20 @@ void Formations::Lags() {
 					groundHas = true;
 				}
 			}
-			const Num groundRef = F::MidpointLag(groundLags);
-			const Num airRef = F::MidpointLag(airLags);
+			std::vector<Num> groundAll = groundLags, airAll = airLags;
+			for (const int32_t id : fighting) {   // FRM-006 R6: a member that fights has no common speed, but its distance counts
+				const auto placed = state.follow.find(id);
+				if (placed != state.follow.end()) (InfoOf(*Doors::Unit(id)).fly ? airAll : groundAll).push_back(placed->second.lag);
+			}
+			const Num groundRef = F::MidpointLag(groundAll);
+			const Num airRef = F::MidpointLag(airAll);
 			for (size_t i = 0; i < lags.size(); ++i) {
 				CUnit* u = Doors::Unit(lags[i].first);
 				F::HoldRecord& m = state.held[lags[i].first];
 				const bool fly = InfoOf(*u).fly;
-				const Num want = F::TravelWant(lags[i].second, fly ? airRef : groundRef, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
+				const Num ref = fly ? airRef : groundRef;
+				const bool ownPath = form && (u->id == g.leader || (!fly && OnOwnPath(*u)));   // FRM-006 R6: the plain share
+				const Num want = F::TravelWant(ownPath ? ref : lags[i].second, ref, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
 				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;
@@ -999,6 +1036,7 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 		state.DropHold(id);
 		return;
 	}
+	NextPatrolLeg(*u, m);
 	Advance(*u);   // writes the next hold into this record
 	const CGroundMoveType* mover = dynamic_cast<const CGroundMoveType*>(u->moveType);
 	if (mover != nullptr && mover->KT1BackingUp()) return;   // R15: neither at rest nor to be sent to its slot again

@@ -13,10 +13,12 @@
 #include <vector>
 
 #include "FormationHold.h"
+#include "FormationLeader.h"
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128)
+constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006)
+constexpr uint32_t SAVE_VERSION_NO_LEAD = 6;   // still read: a save without leaders; its moves go on, each unit on its own path
 constexpr uint32_t SAVE_VERSION_NO_NEXT = 5;   // still read: a save without the queued holds
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
@@ -67,7 +69,67 @@ struct State {
 	std::map<int32_t, Guards> guards;     // by guarded unit
 	std::map<int32_t, std::vector<HoldRecord>> next;   // DS-000128: by unit, the holds of its queued formation moves, in order
 	template<class A> void WalkNoNext(A& a) { a(held, groups, lastGroup, served, batches, guards); }
-	template<class A> void Walk(A& a) { WalkNoNext(a); a(next); }
+	std::map<int32_t, LeadState> leads;   // FRM-006: by group
+	std::map<int32_t, Follower> follow;   // FRM-006: by unit, held
+	template<class A> void WalkNoLead(A& a) { WalkNoNext(a); a(next); }
+	template<class A> void Walk(A& a) { WalkNoLead(a); a(leads, follow); }
+
+	// FRM-006: the group's leader record when its units move in formation, else null
+	LeadState* FormOf(int32_t group) {
+		const auto it = leads.find(group);
+		return (it != leads.end() && it->second.form) ? &it->second : nullptr;
+	}
+	const LeadState* FormOf(int32_t group) const { return const_cast<State*>(this)->FormOf(group); }
+	// the unit's hold of this group: the running one, or one still queued; null: it has left the formation
+	const HoldRecord* HoldIn(UnitId id, int32_t group) const {
+		const auto h = held.find(id);
+		if (h != held.end() && h->second.group == group) return &h->second;
+		const auto n = next.find(id);
+		if (n == next.end()) return nullptr;
+		for (const HoldRecord& m: n->second) {
+			if (m.group == group) return &m;
+		}
+		return nullptr;
+	}
+	// FRM-006 R1, R2: the group's leader, another once it has died or left; -1 none
+	template<class L> UnitId LeaderOf(int32_t group, const L& living) const {
+		const auto it = groups.find(group);
+		if (it == groups.end()) return -1;
+		const Group& g = it->second;
+		const LeadState* lead = FormOf(group);
+		if (lead == nullptr) return g.leader;
+		if (lead->arrived) return g.leader;   // the others finish at their own slots
+		if (const UnitId over = LeaderOf(lead->follows, living); over != -1) return over;
+		const auto in = [&](int32_t id) { return living(id) && HoldIn(id, group) != nullptr; };
+		return in(g.leader) ? g.leader : NextLeader(lead->priority, in);
+	}
+	// the same, and the group keeps it
+	template<class L> UnitId LeaderNow(int32_t group, const L& living) {
+		const UnitId leader = LeaderOf(group, living);
+		if (const auto it = groups.find(group); it != groups.end()) it->second.leader = leader;
+		return leader;
+	}
+	// its order there is done and it goes on: a leader has arrived, and the leg no longer counts it
+	void LeftDone(UnitId id, int32_t group) {
+		LeadState* lead = FormOf(group);
+		if (lead == nullptr) return;
+		if (const auto it = groups.find(group); it != groups.end() && it->second.leader == id) lead->arrived = true;
+		lead->Count(id);
+	}
+	// FRM-006 R10: a patrol's running leg is over and the queued hold at `index` begins; the one it leaves queues up again
+	bool TakePatrolLeg(UnitId id, size_t index) {
+		const auto h = held.find(id);
+		const auto n = next.find(id);
+		if (h == held.end() || n == next.end() || index >= n->second.size()) return false;
+		const HoldRecord take = n->second[index];
+		n->second.erase(n->second.begin() + index);
+		n->second.push_back(h->second);
+		LeftDone(id, h->second.group);
+		if (LeadState* on = FormOf(take.group); on != nullptr) std::erase(on->counted, id);
+		h->second = take;
+		follow.erase(id);
+		return true;
+	}
 
 	// DS-000128 (each queued command has its own formation in the original): a formation move queued behind a running one
 	// waits here, and the running one keeps its slot, group and pace until its order has left the unit's queue.
@@ -89,13 +151,16 @@ struct State {
 	void TakeNext(UnitId id) {
 		const auto it = next.find(id);
 		if (it == next.end()) return;
+		if (const auto h = held.find(id); h != held.end()) LeftDone(id, h->second.group);
 		held[id] = it->second.front();
+		follow.erase(id);
 		it->second.erase(it->second.begin());
 		if (it->second.empty()) next.erase(it);
 	}
 	void DropHold(UnitId id) {
 		held.erase(id);
 		next.erase(id);
+		follow.erase(id);
 	}
 
 	// 11-017: a formation order waits for the next frame. A replacement before then
@@ -188,6 +253,7 @@ struct State {
 				const auto n = next.find(id);
 				used = used || (n != next.end() && std::any_of(n->second.begin(), n->second.end(), [&](const HoldRecord& m) { return m.group == it->first; }));
 			}
+			if (!used) leads.erase(it->first);
 			it = used ? std::next(it) : groups.erase(it);
 		}
 	}

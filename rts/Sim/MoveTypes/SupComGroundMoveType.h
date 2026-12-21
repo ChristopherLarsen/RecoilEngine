@@ -93,6 +93,19 @@ public:
 	/// true while SetWaypointDir steers straight at the goal instead of along the path's waypoints (read-only: the
 	/// last straight-line answer for this goal, never a new test)
 	bool GetDirectSteer() const;
+	/// formation follower (FRM-006): no path; steers to a place the formation rule moves (elmos), braking to rest there
+	bool FollowingLeader() const { return followOn && !followFinal && progressState == Active; }
+	/// started as a follower and still going, to the moving place or to its own final slot
+	bool StartedAsFollower() const { return followOn && progressState == Active; }
+	/// `aim` is on the map (the formation rule clamps it)
+	void SetFollowAim(const float3& aim) { followAim = aim * XZVector; followFinal = false; }
+	void FollowToSlot() { followFinal = true; }   ///< straight on to the goal
+	void FollowOwnPath();                         ///< a path of its own to the goal, at the present speed
+	void FollowAgain();                           ///< back from its own path to the place
+	/// where it steers now: the route's aim point, the path's waypoint, or the goal
+	float3 SteerPoint() const;
+	/// the straight line from a to b is open to its footprint
+	bool FollowLineClear(const float3& a, const float3& b) const { return RouteLineClear(a, b); }
 	/// the footprint this move type drives with (elmos)
 	float GetFootprintX() const { return footprintX; }
 	float GetFootprintZ() const { return footprintZ; }
@@ -505,4 +518,13 @@ private:
 	float3 directGoal;
 	int directCheckFrame = 0;
 	bool directClear = false;
+
+	// formation follower (FRM-006)
+	void StartFollowing(const float3& goal, float radius);
+	float3 SteerGoal() const { return (FollowingLeader()? followAim: static_cast<float3>(goalPos)); }
+
+	bool followOn = false;       ///< the current move started as a follower's
+	bool followFinal = false;    ///< to its own final slot instead of the moving place
+	bool followOwn = false;      ///< a start of its own path is running (never set between calls, not saved)
+	float3 followAim;            ///< the place, moved by the formation rule
 };

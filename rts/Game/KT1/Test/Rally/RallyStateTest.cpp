@@ -226,7 +226,13 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	s.held[9].group = a;                                   // moved on to the first group
 	s.batches.push_back({1, true, {1, 2, 3}, {7, 8}});
 	s.guards[10] = {30, {11}};
-	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 6u && KT1::Core::Formations::SAVE_VERSION_NO_NEXT == 5u);
+	s.leads[a].form = s.leads[a].arrived = true;           // FRM-006: the leader record and a follower's place
+	s.leads[a].priority = {{7, 4}, {8, 2}};
+	s.leads[a].counted = {8};
+	s.follow[8].MovePlace({5, 6});
+	s.follow[8].ownUntil = 900;
+	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 7u && KT1::Core::Formations::SAVE_VERSION_NO_LEAD == 6u
+	       && KT1::Core::Formations::SAVE_VERSION_NO_NEXT == 5u);
 	Writer w;
 	WalkOut out(w);
 	out(s);
@@ -235,10 +241,20 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	WalkIn in(rd);
 	in(t);
 	KT1_CHECK(in.Ok() && rd.AtEnd() && t.groups[a].leader == 7 && t.groups[a].layer == Layer::Ground && t.groups[b].leader == 9 && t.groups[b].layer == Layer::Air);
+	KT1_CHECK(t.leads[a].form && t.leads[a].arrived && t.leads[a].priority[7] == 4 && t.leads[a].Counted(8) && t.follow[8].x == 5 && t.follow[8].ownUntil == 900);
+	Writer old;                                            // a version 6 save: no leaders, so its moves go on without
+	WalkOut before(old);
+	s.WalkNoLead(before);
+	Reader oldBytes(old.Bytes());
+	KT1::Core::Formations::State v6;
+	WalkIn oldIn(oldBytes);
+	v6.WalkNoLead(oldIn);
+	KT1_CHECK(oldIn.Ok() && oldBytes.AtEnd() && v6.held[8].group == a && v6.leads.empty() && v6.follow.empty() && v6.FormOf(a) == nullptr);
 	KT1_CHECK(Same(s));
 	s.DropEmptyGroups();
 	KT1_CHECK(s.groups.size() == 1 && s.groups.count(a) == 1);
 	s.held.clear();
 	s.DropEmptyGroups();
+	KT1_CHECK(s.leads.empty());                            // and its leader record with it
 	KT1_CHECK(s.groups.empty() && s.NewGroup(0, 0) == b + 1);   // a number is never used again
 }

@@ -168,7 +168,7 @@ namespace {
 			if (w.now >= w.state.due[slot])
 				w.state.due[slot] = NextUpkeep(w.state.flags[slot], unit, w.now, w.params.tick);
 			Tick(w, unit, 0);
-			if (AtGoal(w, unit)) {
+			if (AtGoal(w, unit) && !w.port.WaitsForFormation(unit)) {
 				const uint32_t tag = w.state.tag[slot];
 				w.state.events.push_back({unit, EventKind::Arrived});
 				EndTask(w, unit);

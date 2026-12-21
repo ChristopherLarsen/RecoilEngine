@@ -69,6 +69,13 @@ public:
 	// KT1-WRAP-1414 (L20208 air): through a queued travel point, reached within a second of top speed (PARITY: AtTarget)
 	bool IsAtGoal() const override;
 
+	/// formation follower (FRM-006): steers to a place the formation rule moves; the goal stays its own final slot
+	bool FollowingLeader() const { return followOn && !followFinal && progressState == Active; }
+	bool StartedAsFollower() const { return followOn && progressState == Active; }
+	/// `aim` is on the map (the formation rule clamps it)
+	void SetFollowAim(const float3& aim) { followAim = aim * XZVector; followFinal = false; }
+	void FollowToSlot() { followFinal = true; }
+
 	/// Lua (Spring.MoveCtrl.SetGunshipMoveTypeData): supcomRise90 (winged: seconds to 90 % of the top speed),
 	/// supcomSpeedResponse (hovering: speed response per second) and supcomClimbRate (elmos per second), so the game
 	/// can change them at run time (SPC-012 R10: an empty aircraft accelerates and climbs slower); every other key
@@ -249,4 +256,9 @@ private:
 	float passSpeedFactor = 1.0f;   ///< customParams supcom_air_pass_speed_factor: speed on the run-out and turn back, fraction of top speed
 	float lastAimDist = 0.0f;
 	float3 fallVelocity;         ///< elmos per frame
+
+	// formation follower (FRM-006)
+	bool followOn = false;       ///< the current move started as a follower's
+	bool followFinal = false;    ///< to its own final slot instead of the moving place
+	float3 followAim;            ///< the place, moved by the formation rule
 };

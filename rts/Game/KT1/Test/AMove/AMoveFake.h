@@ -73,6 +73,7 @@ public:
 	std::map<UnitId, float> maxSpeed;
 	std::map<UnitId, std::pair<Mode, UnitId>> shown;
 	int seenAsks = 0, engage2Asks = 0, scan = 0;
+	bool waits = false;           // the formation of the unit at its goal is not together yet
 	Body none;
 
 	Body& At(UnitId u) {
@@ -108,6 +109,7 @@ public:
 	FrontOrder Front(UnitId u) override { return At(u).front; }
 	StepOrder OwnStepOf(UnitId u) override { return At(u).own; }
 	int32_t ScanSteps(UnitId) override { return scan; }
+	bool WaitsForFormation(UnitId) override { return waits; }
 
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {
 		const Body& by = At(u);

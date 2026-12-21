@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
+#include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
 #include "Lua/SupComTargeting.h" // supcom
 #include "ExternalAI/EngineOutHandler.h"
@@ -522,6 +523,10 @@ void CMobileCAI::ExecuteMove(Command& c)
 
 	const float sqGoalDist = cmdPos.SqDistance2D(ownPos);
 
+	// KT1 hook (FRM-006 R10): in its place at the end of a leg, it waits for its formation; the move under way goes on to its stop
+	if (KT1::FormationMoves::WaitsForFormation(owner))
+		return;
+
 	// this check is important to process failed orders properly
 	// NB: only works if the *non-extended* goal radius is passed
 	if (!moveType->IsMovingTowards(cmdPos, moveType->GetGoalRadius(0.0f), false))
@@ -733,7 +738,7 @@ void CMobileCAI::ExecuteFight(Command& c)
 	// KT1 hook: ORD-004 v7 R12, R14: a patrolling unit standing after a fight within reach of the point it was approaching goes
 	// straight on to the next point from where it stands. DESIGN: "after a fight" is a shot in the last 2 s, the reach is the
 	// unit's weapon range (the reference tanks went on 2 to 6 short of the point, the frigates from where they fired)
-	if (c.IsInternalOrder() && KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)
+	if (c.IsInternalOrder() && KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue) && !KT1::FormationMoves::KeepsLeg(owner)
 			&& owner->lastFireWeapon > 0 && gs->frameNum - owner->lastFireWeapon <= 2 * GAME_SPEED
 			&& owner->speed.SqLength2D() < 0.01f && owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
 		StopMoveAndFinishCommand();

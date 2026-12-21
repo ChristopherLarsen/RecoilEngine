@@ -50,6 +50,21 @@ KT1_RATE_CASE("AM-ARRIVE", "at the goal the task ends and removes its order") {
 	KT1_CHECK(run.state.SlotOf(1) == KT1::Core::DenseIndex::NONE);
 }
 
+KT1_CASE("AM-FORMATION-WAIT", "FRM-006 R10: a unit at the goal keeps its order until its formation is together") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.Start(1, 1000, 0);
+	run.Steps(run.params.tick * 2);
+	run.world.At(1).x = 995;
+	run.world.waits = true;
+	run.world.Take();
+	run.Steps(run.params.tick * 2);
+	KT1_CHECK(run.world.Take().find("remove") == std::string::npos && run.state.SlotOf(1) != KT1::Core::DenseIndex::NONE);
+	run.world.waits = false;
+	run.Steps(run.params.tick);
+	KT1_CHECK(run.world.Take().find("remove 1 tag7") != std::string::npos && run.state.SlotOf(1) == KT1::Core::DenseIndex::NONE);
+}
+
 KT1_RATE_CASE("AM-NEAR-GOAL", "near the goal without headway for two seconds counts as arrived") {
 	Run run;
 	run.world.Add(1, 980, 0, Soldier());   // 20 elmos out: past the arrival radius, within four of it
