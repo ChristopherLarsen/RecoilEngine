@@ -220,11 +220,17 @@ bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> ra
                   bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop) {
 	drop.clear();
 	const int32_t q = static_cast<int32_t>(queue.size());
-	const int32_t n = given;
-	if (n <= 0 || q < n || rallyCmds.size() != static_cast<size_t>(n)) return false;
+	if (given <= 0 || rallyCmds.size() != static_cast<size_t>(given)) return false;
+	std::vector<int32_t> tail;   // the rally as it stands in the unit's queue
+	for (size_t k = 0; k < rallyCmds.size(); ++k) {
+		if (rallyCmds[k] == PATROL_CMD && (k == 0 || rallyCmds[k - 1] != PATROL_CMD)) tail.push_back(PATROL_CMD);
+		tail.push_back(rallyCmds[k]);
+	}
+	const int32_t n = static_cast<int32_t>(tail.size());
+	if (q < n) return false;
 	for (int32_t k = 0; k < n; ++k) {   // the tail must still be the rally orders
 		const QueueEntry& c = queue[static_cast<size_t>(q - n + k)];
-		if (!(c.cmd == rallyCmds[static_cast<size_t>(k)] || c.cmd == WAYPOINT_CMD)) return false;
+		if (!(c.cmd == tail[static_cast<size_t>(k)] || c.cmd == WAYPOINT_CMD)) return false;
 	}
 	for (int32_t i = 0; i < q - n; ++i) {
 		const QueueEntry& c = queue[static_cast<size_t>(i)];

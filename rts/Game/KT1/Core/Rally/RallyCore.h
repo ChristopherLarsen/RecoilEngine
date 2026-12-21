@@ -180,8 +180,10 @@ struct QueueEntry {
 	Num x = 0, z = 0;
 	int32_t tag = 0;
 };
-// `rallyCmds`: the rally orders' command ids in order; `given`: how many were given. False: the queue's tail is not the
-// rally any more (leave the unit alone for good).
+// `rallyCmds`: the rally orders' command ids in order; `given`: how many were given. Each patrol that does not follow a
+// patrol has its loop's start in front of it (DS-000244). False: the queue's tail is not the rally any more (leave the unit
+// alone for good).
+constexpr int32_t PATROL_CMD = 15;   // DESIGN: CMD_PATROL
 bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> rallyCmds, int32_t given, bool fly, bool side,
                   bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop);
 

@@ -182,6 +182,14 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	}
 	if (list.empty()) return;                                       // aircraft keep their launch, ships their dock exit (T36)
 	RA::Leaving p;
+	static_assert(RA::PATROL_CMD == CMD_PATROL);
+	if (list.front().cmd == CMD_PATROL) {
+		// DS-000244: a rally that begins with Patrol loops from the factory whose rally it is, as GroundExit has it. Behind
+		// a move the command AI adds the start at that move's point.
+		const CUnit* from = Doors::Unit(home);
+		const float3 start = from != nullptr ? from->pos : fac->pos;
+		Doors::Order(*u, CMD_PATROL, {start.x, start.y, start.z}, SHIFT_KEY);
+	}
 	for (const Kept& o : list) {                                    // R7: the rally orders, queued behind the engine's steps
 		Order(*u, o, SHIFT_KEY);
 		p.given++;
