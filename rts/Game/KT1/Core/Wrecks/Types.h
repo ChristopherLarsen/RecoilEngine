@@ -97,8 +97,10 @@ struct Wreck {
 	float dryMetal = 0, dryEnergy = 0, health = 0;
 	float metal = 0, energy = 0;          // after the water factor of its place
 	float x = 0, z = 0;
+	float y = 0;                          // the unit's own height, used when keepY
 	float overkill = 0;
 	bool water = false;
+	bool keepY = false;                   // a half-built unit: its wreck stays at the unit's height, as in the original
 	int heading = 0, def = NONE, unit = NONE;
 	int at = 0;                           // the step it appears
 };

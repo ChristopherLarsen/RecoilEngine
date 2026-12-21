@@ -88,7 +88,7 @@ void Book::StartWreck(int32_t seq, World& world) {
 	creation.unit = w.unit;
 	creation.def = (w.def >= 0 && static_cast<size_t>(w.def) < defs.size()) ? defs[w.def].wreck : NONE;
 	creation.x = w.x;
-	creation.y = world.Ground(w.x, w.z);                            // REQ ECO-009 R7: on the ground or sea floor
+	creation.y = w.keepY ? w.y : world.Ground(w.x, w.z);                         // REQ ECO-009 R7: on the ground or sea floor
 	creation.z = w.z;
 	creation.heading = w.heading;
 	current = {};
