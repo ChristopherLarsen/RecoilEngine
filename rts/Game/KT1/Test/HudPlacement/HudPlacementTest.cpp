@@ -72,8 +72,9 @@ KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part o
 	};
 	KT1_CHECK(add(0));
 	KT1_CHECK(!add(12));
-	KT1_CHECK(add(20));
-	KT1_CHECK(!add(20));
+	KT1_CHECK(!add(20));   // PARITY: skirts may not overlap (SiteClash): by 4 here, though the blocking only touches
+	KT1_CHECK(add(24));    // flush with the part at 0; the refused parts at 12 and 20 would have blocked it
+	KT1_CHECK(!add(24));
 }
 
 KT1_CASE("HUD-PLACE-RANGE", "stationary builders cannot reach a remote site while a mobile builder can approach") {

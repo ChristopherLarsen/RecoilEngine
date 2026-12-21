@@ -50,7 +50,7 @@ KT1_RATE_CASE("AM-ARRIVE", "at the goal the task ends and removes its order") {
 	KT1_CHECK(run.state.SlotOf(1) == KT1::Core::DenseIndex::NONE);
 }
 
-KT1_CASE("AM-FORMATION-WAIT", "FRM-006 R10: a unit at the goal keeps its order until its formation is together") {
+KT1_RATE_CASE("AM-FORMATION-WAIT", "FRM-006 R10: a unit at the goal keeps its order until its formation is together") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier());
 	run.Start(1, 1000, 0);
