@@ -21,6 +21,13 @@
 
 namespace KT1::Audio::Rules {
 
+// a volume slider's value: the player's own choice, else the engine setting (a muted test run sets 0), else the slider's default
+inline float SliderVolume(std::optional<float> chosen, int setting, float def) {
+	constexpr int MOST = 100;                              // DESIGN: per cent
+	if (chosen) return *chosen;
+	return setting >= 0 && setting <= MOST ? static_cast<float>(setting) : def;
+}
+
 // a run of refused plays of different sounds: the device is lost until it takes one again, with one try now and then (Q52)
 class Device {
 public:

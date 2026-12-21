@@ -225,6 +225,13 @@ KT1_CASE("SOUND-SONAR-PING", "12-053 the sonar ping resolves to the faction's in
 	KT1_CHECK(ping && ping->item == "human_intel_sonar_ping" && ping->key == "human.intel_sonar.ping.s");
 }
 
+KT1_CASE("SOUND-SLIDER-START", "DS-000190: a volume is the player's choice, else the engine setting, else the slider's default") {
+	KT1_CHECK(SliderVolume(70.0f, 100, 100.0f) == 70.0f && SliderVolume(0.0f, 100, 100.0f) == 0.0f);
+	KT1_CHECK(SliderVolume(std::nullopt, 0, 100.0f) == 0.0f);      // a muted test run stays muted
+	KT1_CHECK(SliderVolume(std::nullopt, 100, 90.0f) == 100.0f);
+	KT1_CHECK(SliderVolume(std::nullopt, -1, 100.0f) == 100.0f && SliderVolume(std::nullopt, 150, 90.0f) == 90.0f);
+}
+
 KT1_CASE("SOUND-VOICE-KINDS", "every requested alert kind has its row") {
 	const auto d = Read();
 	KT1_CHECK(d.alerts.kinds.size() == 19);

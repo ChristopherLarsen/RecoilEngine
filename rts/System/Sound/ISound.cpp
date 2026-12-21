@@ -30,7 +30,8 @@ CONFIG(bool, UseSDLAudio).defaultValue( true).safemodeValue(false).headlessValue
 CONFIG(int, MaxSounds).defaultValue(128).headlessValue(1).minimumValue(1).description("Maximum sounds played in parallel.");
 CONFIG(int, PitchAdjust).defaultValue(0).description("Adjusts sound pitch proportional to [if set to 1, the square root of] game speed. Set to 2 for linear scaling.");
 
-CONFIG(int, snd_volmaster).defaultValue(60).minimumValue(0).maximumValue(200).description("Master sound volume.");
+// KT1 hook: SoundManager: 100, not the stock 60 (DS-000190: the volume the Options screen shows, UI-648)
+CONFIG(int, snd_volmaster).defaultValue(100).minimumValue(0).maximumValue(200).description("Master sound volume.");
 CONFIG(int, snd_volgeneral).defaultValue(100).minimumValue(0).maximumValue(200).description("Volume for \"general\" sound channel.");
 CONFIG(int, snd_volunitreply).defaultValue(100).minimumValue(0).maximumValue(200).description("Volume for \"unit reply\" sound channel.");
 CONFIG(int, snd_volbattle).defaultValue(100).minimumValue(0).maximumValue(200).description("Volume for \"battle\" sound channel.");

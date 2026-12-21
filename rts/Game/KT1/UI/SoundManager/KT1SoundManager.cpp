@@ -45,7 +45,6 @@ constexpr float SHARED_ONE = 0.7f;         // DESIGN (port 23-031): a shared loo
 constexpr float SHARED_FULL = 8.0f;        // DESIGN: the further units that bring it to full
 constexpr float EXPERIMENTAL = 4.0f;       // DESIGN (port 23-024): the experimentals' tier
 constexpr int AMOVE = 39404;               // DESIGN: the game's attack-move
-constexpr int VOLUME_MOST = 100;           // DESIGN: per cent
 constexpr int PARENTS = 3;                 // DESIGN: a click's element and two above it
 constexpr float LEFT = 12.0f, TOP = 240.0f, LINE = 14.0f, TEXT = 12.0f;   // DESIGN: the debug text, pixels
 
@@ -335,13 +334,9 @@ private:
 
 	float SliderValue(const C::Slider& s) {
 		const auto value = Profile(("snd_" + s.id).c_str());
-		float v = 0.0f;
-		if (const auto* f = std::get_if<float>(&value)) v = *f;
-		else if (const auto kept = unmuted.find(s.id); kept != unmuted.end()) return kept->second;
-		else {
-			const int c = SoundReads::ConfigInt(s.cvar, -1);
-			v = c >= 0 && c <= VOLUME_MOST ? static_cast<float>(c) : s.def;
-		}
+		const auto* f = std::get_if<float>(&value);
+		if (const auto kept = unmuted.find(s.id); f == nullptr && kept != unmuted.end()) return kept->second;
+		const float v = C::SliderVolume(f == nullptr ? std::nullopt : std::optional<float>(*f), SoundReads::ConfigInt(s.cvar, -1), s.def);
 		unmuted[s.id] = v;
 		return v;
 	}
