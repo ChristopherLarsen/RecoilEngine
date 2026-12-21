@@ -182,11 +182,11 @@ public:
 	void UnitsInBlast(const float (&p)[3], float radius, std::vector<int32_t>& out) override {
 		const float3 c(p[0], p[1], p[2]);
 		blastUnits.clear(); blastFeatures.clear();
-		quadField.GetUnitsAndFeaturesColVol(c, radius, blastUnits, blastFeatures);
+		quadField.GetBlastTargets(c, radius, blastUnits, blastFeatures);
 		for (const CUnit* u : blastUnits) {
 			if (Fakes::Is(u)) continue;
 			const CollisionVolume* vol = u->GetCollisionVolume(nullptr);
-			if (vol->GetPointSurfaceDistance(u, nullptr, c) <= radius) out.push_back(u->id);
+			if (vol->GetPointSurfaceDistance(u, nullptr, c) <= radius || vol->InBlastCube(u, nullptr, c, radius)) out.push_back(u->id);
 		}
 		std::sort(out.begin(), out.end());   // DESIGN: ascending ids, a synced order
 	}
