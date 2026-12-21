@@ -114,6 +114,7 @@ struct Drop {
 	int id = 0;
 	Point at;
 	bool own = false;
+	bool reclaimable = true;   // a unit whose data flags it not reclaimable (eco_reclaimable "0") refuses a Reclaim drop
 };
 // the new params of an order that targets a unit or feature, dropped there; nothing: the order stays as it was (UI-151 v2 R5)
 inline std::optional<std::vector<float>> Retarget(int cmd, const Drop& hit, int maxUnits) {
@@ -125,6 +126,7 @@ inline std::optional<std::vector<float>> Retarget(int cmd, const Drop& hit, int 
 	}
 	if (want == Want::None) return std::nullopt;
 	if (hit.kind == Drop::Kind::Unit) {
+		if (cmd == RECLAIM && !hit.reclaimable) return std::nullopt;   // DS-000088: the refused drop leaves the order as it was
 		if (want == Want::Any || (want == Want::Enemy) == !hit.own) return std::vector<float>{static_cast<float>(hit.id)};
 		return std::nullopt;
 	}

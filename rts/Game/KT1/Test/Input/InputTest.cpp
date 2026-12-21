@@ -309,6 +309,9 @@ KT1_CASE("INPUT-RETARGET", "a dropped order keeps to the targets it takes") {
 	KT1_CHECK(Retarget(GUARD, own, 100) == std::vector<float>{7} && !Retarget(GUARD, enemy, 100));
 	KT1_CHECK(Retarget(RECLAIM, rock, 100) == std::vector<float>{105} && Retarget(RECLAIM, enemy, 100) == std::vector<float>{8});
 	KT1_CHECK(Retarget(-12, ground, 100).has_value() && !Retarget(0, ground, 100));
+	// DS-000088: a Reclaim dropped on a unit that cannot be reclaimed (commander, air pad) leaves the order where it was
+	const Drop pad{Drop::Kind::Unit, 9, {}, true, false};
+	KT1_CHECK(!Retarget(RECLAIM, pad, 100) && Retarget(GUARD, pad, 100) == std::vector<float>{9});
 }
 
 KT1_CASE("INPUT-ASSIST-OPTIONS", "assist respects pause preferences and only upgrades boosted T2 structures") {
