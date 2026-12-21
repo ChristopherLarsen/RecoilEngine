@@ -2,7 +2,7 @@
 // KT1 rule: MatchEnd (version 2; LUA-FREE S27). Defeat, victory, draw, recall votes, resignation and the match end.
 //
 // Replaces:   LuaRules/Gadgets/game_end.lua (REQ CMD-013, MCH-002, MCH-020). An H07 pass keeps its place ("Match end", layer 0):
-//             its start, its step and the players' messages mch:draw, recall, vote, resign, allied_victory. Each defeat is told to UnitCap
+//             its start, its step and the players' messages mch:draw, recall, vote, allied_victory. Each defeat is told to UnitCap
 //             (the cap share), Relations (the units) and MatchObservers (the players), in that order.
 // Switch:     mod option kt1_matchend (default off)
 // Config:     data tables gamedata/cmd_values (match), mch_recall_roster or, design, match_times (recall); read at the pass's Initialize, saved
@@ -350,12 +350,8 @@ bool MatchEnd::Message(int32_t team, const std::string& msg) {
 	const std::string verb = msg.substr(HEAD, end - HEAD);
 	const std::string rest = end < msg.size() && msg[end] == ':' ? msg.substr(end + 1) : msg.substr(end);
 	Asked a(*this);
-	if (verb == "draw") a.book.Draw(team, rest == "1", gs->GetLuaSimFrame());
-	else if (verb == "recall") a.book.RequestRecall(team, gs->GetLuaSimFrame());
-	else if (verb == "vote") a.book.Cast(team, rest == "1", gs->GetLuaSimFrame());
-	else if (verb == "resign") a.book.Resign(team);
-	else if (verb == "allied_victory") AlliedVictory(team, rest == "1");
-	else return false;
+	if (verb != "allied_victory") return a.book.Message(team, verb, rest, gs->GetLuaSimFrame());
+	AlliedVictory(team, rest == "1");
 	return true;
 }
 

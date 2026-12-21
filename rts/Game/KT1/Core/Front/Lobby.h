@@ -486,7 +486,7 @@ private:
 			return Refuse(peer, Refusal("version", T("lobby.refuse_version", {world.game, world.engine, game.Text(), engine.Text()}), std::move(e)));
 		}
 		const auto name = LobbyName(m.At("name").IsNil() ? "" : m.At("name").Text());
-		if (name.empty() || room.Find(name) != nullptr) return Refuse(peer, Refusal("name", T("lobby.refuse_name")));
+		if (name.empty() || room.Find(name) != nullptr || room.Observes(name)) return Refuse(peer, Refusal("name", T("lobby.refuse_name")));
 		const bool spectate = m.At("spectate").Truthy();
 		if (spectate) {
 			if (const std::string why = room.AddObserver(name); !why.empty()) return Refuse(peer, Refusal("observer", T(why.c_str())));

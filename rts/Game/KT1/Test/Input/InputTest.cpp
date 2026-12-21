@@ -18,6 +18,15 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-LOOK-GATE", "DS-000072: over the spin gate the look key leaves the pointer free, below it the pointer is pinned") {
+	KT1::Core::Input::LookPin pin{100, 100};
+	KT1_CHECK(!pin.Move(100, 100, true) && !pin.Moved());
+	KT1_CHECK(pin.Move(110, 95, true) && pin.dx == 10 && pin.dy == -5 && pin.x == 100 && pin.y == 100);
+	KT1_CHECK(!pin.Move(140, 100, false) && pin.Moved() && pin.x == 140 && pin.y == 100);
+	KT1_CHECK(!pin.Move(140, 100, true) && !pin.Moved());      // the gate opens: no jump by the way moved over it
+	KT1_CHECK(pin.Move(141, 100, true) && pin.dx == 1);
+}
+
 KT1_CASE("INPUT-QUEUE-KEY-AT-PRESS", "DS-000006: append or replace is the Shift state at the press, not at the release (FAF)") {
 	KT1_CHECK(QueueKeyFromPress(true, true, false));    // Shift at press, let go before release: appends
 	KT1_CHECK(!QueueKeyFromPress(true, false, true));   // Shift only at release: replaces

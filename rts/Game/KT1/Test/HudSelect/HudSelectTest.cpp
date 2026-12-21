@@ -187,10 +187,13 @@ KT1_CASE("HUD-SELECT-GROUP-FACTORIES", "a drone station stays with ordinary unit
 	defs[Uplink].params["tier"] = "4";
 	const auto kind = [&](int u) { return &defs[u]; };
 	const Units mixed{Tank, Plant, Uplink, Station};
-	KT1_CHECK(RecallUnits(mixed, true, kind) == Units({Plant, Uplink}));
-	KT1_CHECK(RecallUnits(mixed, false, kind) == Units({Tank, Station}));
-	KT1_CHECK(RecallUnits({Plant, Uplink}, false, kind) == Units({Plant, Uplink}));
-	KT1_CHECK(RecallUnits({Station}, true, kind).empty());
+	KT1_CHECK(RecallUnits(mixed, "factories", kind) == Units({Plant, Uplink}));
+	KT1_CHECK(RecallUnits(mixed, "recall", kind) == Units({Tank, Station}));
+	KT1_CHECK(RecallUnits({Plant, Uplink}, "recall", kind) == Units({Plant, Uplink}));
+	KT1_CHECK(RecallUnits({Station}, "factories", kind).empty());
+	KT1_CHECK(RecallUnits(mixed, "add", kind) == mixed);       // DS-000070: Shift and combine take the factories too
+	KT1_CHECK(RecallUnits(mixed, "combine", kind) == mixed);
+	KT1_CHECK(RecallUnits({Plant}, "add", kind) == Units({Plant}));
 	KT1_CHECK(FaceScore(defs[Station]) > FaceScore(defs[Plant]));
 	KT1_CHECK(FaceScore(defs[Tank]) > FaceScore(defs[Uplink]));
 }
@@ -227,6 +230,12 @@ KT1_CASE("HUD-SELECT-FACTORY", "only own production with inheritance enabled joi
 	KT1_CHECK(groups.Of(5) == Units({0, 5}) && groups.Of(1) == groups.Of(5));
 }
 
+KT1_CASE("HUD-SELECT-KIND-CARRIED", "DS-000129: Ctrl+click takes carried units of the kind, not unfinished or unselectable ones") {
+	KT1_CHECK(KindAcrossMap({true, true, false, 1.0f}) && KindAcrossMap({true, true, true, 1.0f}));
+	KT1_CHECK(!KindAcrossMap({true, true, true, 0.5f}) && !KindAcrossMap({true, false, false, 1.0f}));
+	KT1_CHECK(!KindAcrossMap({false, true, false, 1.0f}));
+}
+
 KT1_CASE("HUD-SELECT-RECALL-TAPS", "the configured window is in milliseconds and a jump consumes the pair") {
 	RecallTaps taps;
 	KT1_CHECK(!taps.Tap(1, 0.0f, 100));
@@ -235,6 +244,14 @@ KT1_CASE("HUD-SELECT-RECALL-TAPS", "the configured window is in milliseconds and
 	KT1_CHECK(!taps.Tap(1, 0.8f, 1000));
 	KT1_CHECK(!taps.Tap(0, 1.0f, 1000));
 	KT1_CHECK(taps.Tap(0, 1.75f, 1000));
+}
+
+KT1_CASE("HUD-SELECT-RECALL-PREVIOUS", "DS-000069: going back to the previous selection ends the pair, the next press is a first one") {
+	RecallTaps taps;
+	KT1_CHECK(!taps.Tap(1, 0.0f, 500));
+	taps.Clear();
+	KT1_CHECK(!taps.Tap(1, 0.2f, 500));
+	KT1_CHECK(taps.Tap(1, 0.4f, 500));
 }
 
 KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {

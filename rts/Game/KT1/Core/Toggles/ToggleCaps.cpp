@@ -138,6 +138,13 @@ bool Working(uint32_t bits, Cap cap) {
 	return Inverted(cap) ? !set : set;
 }
 
+// PARITY (icons I-7): the shield or an inverted switch turned off; weapon and special are modes, never a pause
+bool PausedLook(uint32_t runtime, uint32_t bits) {
+	for (const Cap cap : CAPS)
+		if ((cap == Cap::Shield || Inverted(cap)) && Allowed(runtime, cap) && !Working(bits, cap)) return true;
+	return false;
+}
+
 bool Wanted(bool hasParam, float param, bool current) { return hasParam ? param >= 0.5f : !current; }
 
 } // namespace KT1::Core::Toggles

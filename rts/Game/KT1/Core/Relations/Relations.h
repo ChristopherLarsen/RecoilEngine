@@ -154,6 +154,8 @@ struct State {
 	void SetNeutral(int32_t a, int32_t b, bool on);               // both ways; a == b: nothing
 	const char* MayOrder(int32_t issuer, int32_t owner) const;    // of an ally: nullptr: yes, else why not
 	bool HandedOver(int32_t owner) const;                        // its allies hold real control of it (union_on_disconnect, owner disconnected)
+	bool Commands(int32_t issuer, int32_t owner) const;          // of an ally: the engine lets the issuer select and order it
+	void DropFocus(int32_t team);                                // a defeated army takes no army over and none takes it
 	// recheck 01-019: a connected player of army `taker` may take over abandoned army `owner`: allied both ways and not
 	// abandoned itself. Defeat does not count: the original lets a defeated ally rejoin by taking control
 	static bool TakesOver(int32_t owner, int32_t taker, bool connected, bool alliedBothWays, bool takerAbandoned) {

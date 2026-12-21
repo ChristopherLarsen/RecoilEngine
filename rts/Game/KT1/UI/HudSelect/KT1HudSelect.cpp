@@ -206,7 +206,7 @@ protected:
 			RefreshBar();
 		} else if (name == "append" || name == "combine") {
 			groups.Add(a, M::Selection(), Steal());
-			if (name == "combine") Recall(a, "recall");
+			if (name == "combine") Recall(a, name);
 			RefreshBar();
 		} else if (name == "assign") groups.Assign(a, Listed(1), Steal());
 		else if (name == "add") groups.Add(a, Listed(1), Steal());
@@ -217,6 +217,7 @@ protected:
 		} else if (name == "refresh") RefreshBar();
 		else if (name == "sameall") SameAll();
 		else if (name == "previous") {
+			recallTaps.Clear();
 			if (previous) U::Select(L, *previous);
 		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument place
 		else if (name == "destroyed") {
@@ -374,8 +375,8 @@ private:
 	}
 	Units OfKind(const U::Def* def, int team) const {
 		Units out;
-		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def && U::Selectable(u) && !U::Transporter(u)
-		    && M::Unit(L, u).build >= 1.0f) out.push_back(u);   // PARITY: faf-re CWldSession Ctrl-click skips units being built
+		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def
+		    && S::KindAcrossMap({true, U::Selectable(u), U::Transporter(u).has_value(), M::Unit(L, u).build})) out.push_back(u);
 		return out;
 	}
 
@@ -468,7 +469,7 @@ private:
 			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
 			return;
 		}
-		const auto pick = S::RecallUnits(units, mode == "factories", [this](int u) { return U::Of(L, u); });
+		const auto pick = S::RecallUnits(units, mode, [this](int u) { return U::Of(L, u); });
 		if (mode != "factories" && mode != "add") {
 			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
 				JumpTo(pick, ProfileString("grouptap"));

@@ -88,6 +88,25 @@ KT1_CASE("FRONT-PRESETS", "presets are written, matched, migrated and recommende
 	KT1_CHECK(EffectOn(" TRUE ", false) && !EffectOn("0", true) && EffectOn("", true));
 }
 
+namespace SettingKeys = KT1::Core::SettingKeys;
+KT1_CASE("FRONT-OLD-SETTING-KEYS", "a scale saved under the old key counts until the new key is set") {
+	std::map<std::string, std::string> cfg{{"SplinterFxScale", "0.5"}, {"SplinterDecalScale", "2"}, {"GrassDetail", "7"}};
+	const auto get = [&](const std::string& k) { return cfg[k]; };
+	const auto isSet = [&](const std::string& k) { return !cfg[k].empty(); };
+	const Presets p({[](const std::string& f) -> std::optional<std::string> {
+		if (f == "gamedata/presets/high.cfg") return "KardashevFxScale=0.5\nKardashevDecalScale=2\n";
+		return std::nullopt;
+	}, get, [&](const std::string& k, const std::string& v) { cfg[k] = v; }, [](const std::string&) {}});
+	Hardware nv;
+	nv.vendor = "NVIDIA Corporation";
+	KT1_CHECK(p.Current(nv) == "high");
+	KT1_CHECK(SettingKeys::Read(get, "KardashevFxScale") == "0.5" && SettingKeys::Holder(isSet, "KardashevDecalScale") == "SplinterDecalScale");
+	cfg["KardashevFxScale"] = "1";   // the new key wins
+	KT1_CHECK(SettingKeys::Read(get, "KardashevFxScale") == "1" && SettingKeys::Holder(isSet, "KardashevFxScale") == "KardashevFxScale");
+	KT1_CHECK(p.Current(nv) == "custom");
+	KT1_CHECK(SettingKeys::Read(get, "KardashevTrackScale").empty() && SettingKeys::Holder(isSet, "KardashevTrackScale") == "KardashevTrackScale");
+}
+
 KT1_CASE("FRONT-VIDEO", "shadow changes resize live maps, terrain presets honour explicit overrides") {
 	std::map<std::string, std::string> cfg;
 	std::vector<std::string> commands;
@@ -227,6 +246,7 @@ KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
 	KT1_CHECK(Saves::Wrong("a:b") == "chars" && Saves::Wrong("a b") == "space" && Saves::Wrong("LPT1") == "reserved" && Saves::Wrong("com12").empty());
 	const SaveNote mine{"K", "1", "E"};
 	KT1_CHECK(mine.Fits(std::nullopt) && mine.Fits(mine.Write()) && !mine.Fits("x") && !SaveNote({"K", "2", "E"}).Fits(mine.Write()));
+	KT1_CHECK(SaveNote({"K", "1", "E (Headless)"}).Fits(mine.Write()) && !SaveNote({"K", "1", "F (Headless)"}).Fits(mine.Write()));
 	KT1_CHECK(mine.Fits("return { game = \"K\" }") && !mine.Fits("return { _v = 2, game = \"K\" }"));
 }
 

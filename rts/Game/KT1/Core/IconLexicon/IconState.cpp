@@ -171,7 +171,8 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 	const bool contact = kind == IconKind::Contact;
 	Shape shape = Shape::Diamond;
 	if (!contact) shape = cls->shape;
-	else shape = GenericShape(GenericLayerOf(false, LayerOf(unit.pos[1], unit.groundHeight, config.view)));   // 19-049
+	// PARITY 19-049, DS-000101: faf-re CWldSession.cpp:2892-2913: an unidentified structure has the structure shape
+	else shape = GenericShape(GenericLayerOf(unit.immobile, LayerOf(unit.pos[1], unit.groundHeight, config.view)));   // 19-049
 	const float scale = params.scale;
 	const IconBox box = BoxFor(shape, scale, config);
 	float w = box.w, h = box.h;

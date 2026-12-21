@@ -83,6 +83,16 @@ KT1_CASE("FXG-OVERLAY-PLAYER", "publishes the player's own value while it holds 
 	KT1_CHECK_EQ(f.set["KardashevDecalScalePlayer"], "");
 }
 
+KT1_CASE("FXG-OVERLAY-OLD-KEY", "a scale saved under the old key is the player's own value") {
+	Fake f;
+	f.set["SplinterFxScale"] = "0.25";
+	Overlay o;
+	o.Apply(true, true, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.25");   // never raised above the player's own
+	o.Release(f.Io());
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.25");
+}
+
 KT1_CASE("FXG-LADDER", "steps down in order, once each, and puts back what the player kept") {
 	Fake f;
 	f.set = {{"Water", "4"}, {"Shadows", "1"}, {"ShadowMapSize", "8192"}};

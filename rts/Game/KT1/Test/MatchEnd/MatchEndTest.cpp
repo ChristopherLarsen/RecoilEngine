@@ -110,6 +110,21 @@ KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately 
 	KT1_CHECK(s.endingAt && !b.SetAlliedVictory(0, false, false));
 }
 
+KT1_CASE("MATCHEND-NO-RESIGN", "DS-000134, MCH-002 R7: a player's message cannot resign an army; draws still arrive") {
+	for (const char* mode : {"command", "open"}) {
+		State s;
+		s.values = Set();
+		Fake w;
+		Book b(s, w);
+		b.Begin(mode);
+		KT1_CHECK(!b.Message(0, "resign", "", 1));
+		b.Frame(1, false, true);
+		KT1_CHECK(s.inPlay.count(0) == 1 && s.defeatHow.count(0) == 0);
+		KT1_CHECK(b.Message(0, "draw", "1", 2) && s.offers.count(0) == 1);
+		KT1_CHECK(b.Message(0, "draw", "0", 3) && s.offers.count(0) == 0);
+	}
+}
+
 KT1_CASE("MATCHEND-CIVILIAN", "surviving civilians neither veto allied victory nor need to consent to a draw") {
 	State s;
 	s.values = Set();

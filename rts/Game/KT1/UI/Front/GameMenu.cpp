@@ -190,7 +190,7 @@ void GameMenu::Info() {
 
 // The game menu (also the pause menu)
 void GameMenu::AddMatch(std::vector<Item>& items, bool replay, bool several, int recallVote) {
-	if (!replay && !ended && !M::Spectating()) {   // MCH-002 R5-R7; game_end.lua decides
+	if (!replay && !ended && !M::Spectating()) {   // MCH-002 R5, MCH-020; the match-end rule decides. R7: no resign item, a player leaves (AddLeave)
 		const auto send = [this](const char* message) { return [this, message] { host.Ask("rules", {Value(message)}); }; };
 		if (recallVote == 1) {
 			items.push_back({"game.vote_yes", send("mch:vote:1"), true});
@@ -200,7 +200,6 @@ void GameMenu::AddMatch(std::vector<Item>& items, bool replay, bool several, int
 			send("mch:draw:1")();
 			host.Toast(T("game.draw_offered"), SHORT);
 		}});
-		items.push_back({"game.resign", [this, send] { host.Confirm(T("game.resign"), T("game.resign_text"), T("game.resign"), send("mch:resign")); }});
 	}
 	if (!replay && !several && RestartSetup(host.Recall("lastMatch")))
 		items.push_back({"game.restart", [this] { host.Confirm(T("game.restart"), T("game.restart_text"), T("game.restart"), [this] { Rematch(); }); }});

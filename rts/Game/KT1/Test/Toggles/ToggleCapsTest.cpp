@@ -147,6 +147,15 @@ KT1_CASE("TOGGLES-WORKING", "on, off and absent flips; shield set is on while ge
 	KT1_CHECK_EQ(Set(1u, Cap::Shield, false), 0u);
 }
 
+KT1_CASE("TOGGLES-PAUSED-LOOK", "DS-000068: a unit whose shield, radar or other switch is off shows the pause badge") {
+	const uint32_t shield = Value(Cap::Shield), intel = Value(Cap::Intel), weapon = Value(Cap::Weapon), special = Value(Cap::Special);
+	KT1_CHECK(!PausedLook(shield, shield) && PausedLook(shield, 0));
+	KT1_CHECK(!PausedLook(intel, 0) && PausedLook(intel, intel));
+	KT1_CHECK(PausedLook(shield | intel, shield | intel) && !PausedLook(shield | intel, shield));
+	KT1_CHECK(!PausedLook(weapon | special, 0) && !PausedLook(weapon | special, weapon | special));
+	KT1_CHECK(!PausedLook(0, intel) && !PausedLook(0, 0));   // a switch the unit lacks says nothing
+}
+
 KT1_CASE("TOGGLES-ORDER", "the toggle command is 39412 and parses as toggle") {
 	using KT1::Core::Orders::CommandKind;
 	KT1_CHECK_EQ(KT1::Core::Orders::CUSTOM_TOGGLE, 39412);

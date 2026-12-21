@@ -169,7 +169,7 @@ protected:
 	}
 
 private:
-	struct Held { float x = 0, y = 0; int key = 0; bool forced = false, release = false; };
+	struct Held { I::LookPin pin; int key = 0; bool forced = false, release = false; };
 	struct Spin { int key = 0; float dir = 0; };
 	struct Pace {                          // config/camera.lua
 		float keySpin = 90.0f, keySpinFast = 2.0f;   // DESIGN: the rotate keys, degrees a second; the Ctrl factor
@@ -353,16 +353,14 @@ private:
 	void StartLook(int key, bool forced) {
 		if (look) return;
 		const auto m = Input::Mouse();
-		look = Held{m.x, m.y, key, forced, false};
+		look = Held{{static_cast<float>(m.x), static_cast<float>(m.y)}, key, forced, false};
 	}
 	void Look() {
 		if (look && !look->release && (look->forced || Input::KeyDown(look->key))) {
 			const auto m = Input::Mouse();
-			const float dx = m.x - look->x, dy = m.y - look->y;
-			if (dx != 0.0f || dy != 0.0f) {
-				Input::SetCamera({{"spinX", dx}, {"spinY", dy}});
-				Input::Warp(look->x, look->y);
-			}
+			const bool warp = look->pin.Move(m.x, m.y, Field(M::CameraState().state, "spinAllowed", 1.0f) != 0.0f);
+			if (look->pin.Moved()) Input::SetCamera({{"spinX", look->pin.dx}, {"spinY", look->pin.dy}});   // over the gate the camera lets a turn go
+			if (warp) Input::Warp(look->pin.x, look->pin.y);
 		} else if (look) {
 			look.reset();
 			Input::State end{{"look", 0.0f}};

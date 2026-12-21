@@ -17,6 +17,7 @@
 
 #include "LookConfig.h"
 
+#include "Game/KT1/Core/DrawHost/MinimapModel.h"
 #include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Game/KT1/Draw/Common/DrawTarget.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
@@ -165,7 +166,8 @@ private:
 		for (const int id: view->UnitIds()) {
 			UnitView u;
 			if (!view->Unit(id, u) || !Big(u.radius)) continue;
-			if (!who.fullView && u.allyTeam != who.allyTeam && !u.inLos) continue;
+			const bool inSight = who.fullView || u.allyTeam == who.allyTeam || u.inLos;
+			if (!Core::DrawHost::OnMinimap({u.hidden, u.noMinimap, inSight})) continue;
 			UnitStatus s;
 			if (view->Status(id, s) && s.defId > 0) list.push_back({id, s.defId, u.radius, true});
 		}
@@ -187,7 +189,7 @@ private:
 		view->FeatureIds(featureIds);
 		for (const int id: featureIds) {
 			FeatureView f;
-			if (view->Feature(id, f) && Big(f.radius)) props.push_back({id, f.defId, f.radius, false});
+			if (view->Feature(id, f) && Big(f.radius) && Core::DrawHost::OnMinimap({f.hidden, false, true})) props.push_back({id, f.defId, f.radius, false});
 		}
 	}
 

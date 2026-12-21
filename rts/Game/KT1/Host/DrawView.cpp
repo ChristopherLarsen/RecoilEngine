@@ -9,6 +9,7 @@
 #include "Game/TraceRay.h"
 #include "Game/KT1/Core/Intel/BeamSight.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Core/DrawHost/ViewerSight.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -28,9 +29,7 @@ namespace {
 bool KnownFake(const CUnit* u) {   // KT1 hot
 	if (!Fakes::Is(u)) return false;
 	if (gu->spectatingFullView || u->allyteam == gu->myAllyTeam || !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return true;
-	const auto los = u->losStatus[gu->myAllyTeam];
-	const int typed = LOS_PREVLOS | LOS_CONTRADAR;
-	return (los & LOS_INLOS) != 0 || (los & typed) == typed;
+	return Core::DrawHost::TypeKnown(u->losStatus[gu->myAllyTeam], u->unitDef->IsImmobileUnit());
 }
 
 } // namespace
@@ -64,6 +63,7 @@ bool DrawView::Unit(int id, UnitView& out) const {   // KT1 hot
 	out.inLos = full || (los & LOS_INLOS) != 0;
 	out.inRadar = full || (los & LOS_INRADAR) != 0;
 	out.hidden = u->noDraw || u->IsInVoid();
+	out.noMinimap = u->noMinimap;
 	out.icon = u->GetIsIcon();
 	return true;
 }

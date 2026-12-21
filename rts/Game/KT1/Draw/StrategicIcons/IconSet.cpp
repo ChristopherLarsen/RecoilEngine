@@ -110,9 +110,10 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	out.team = s.team;
 	out.unitSlot = s.uniformSlot;
 	out.relation = RelationOf(from, who, s.team);
-	out.fullView = who.spectating || who.fullView;
+	out.fullView = IL::ReadsAll(who.spectating, who.fullView);
 	out.inLos = s.inLos;
 	out.inRadar = s.inRadar;
+	out.immobile = s.immobile;
 	out.seenBefore = s.seenBefore;
 	out.cloaked = s.cloaked;
 	out.health = s.hasHealth ? s.health : 0.0f;

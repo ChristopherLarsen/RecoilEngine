@@ -2,6 +2,7 @@
 // KT1 FxGuard Core: Guard.h.
 
 #include "Guard.h"
+#include "Game/KT1/Core/Common/SettingKeys.h"
 
 #include <algorithm>
 #include <array>
@@ -127,7 +128,7 @@ void Guard::Force(std::optional<float> average) {
 
 void Overlay::Apply(bool decalsOn, bool limiting, const SettingsIo& io) {
 	for (const Row& r: ROWS) {
-		const std::string now = io.get(r.key);
+		const std::string now = SettingKeys::Read(io.get, r.key);
 		const auto at = held.find(r.key);
 		if (!limiting && (!r.decal || decalsOn)) {
 			if (at == held.end()) continue;
