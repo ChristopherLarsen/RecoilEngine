@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "MoveMath.h"
+#include "Game/KT1/Core/Move/FootprintStep.h" // DS-000153
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/ShoreSlope.h" // DS-000027
 #include "SupComPathFast.h" // supcom
@@ -28,9 +29,6 @@
 
 bool CMoveMath::noHoverWaterMove = false;
 float CMoveMath::waterDamageCost = 0.0f;
-
-static constexpr int FOOTPRINT_XSTEP = 2;
-static constexpr int FOOTPRINT_ZSTEP = 2;
 
 MoveTypes::CheckCollisionQuery::CheckCollisionQuery(const CSolidObject* ref)
 	: unit(ref)
@@ -220,10 +218,10 @@ CMoveMath::BlockType CMoveMath::IsBlockedNoSpeedModCheckDiff(const MoveDef& move
 	const int tempNum = gs->GetMtTempNum(thread);
 
 	// footprints are point-symmetric around <xSquare, zSquare>
-	for (int z = zmin; z <= zmax; z = (z == zmax || z + FOOTPRINT_ZSTEP <= zmax)? z + FOOTPRINT_ZSTEP: zmax) {
+	for (int z = zmin; z <= zmax; z = KT1::Core::Move::NextFootprintSquare(z)) {
 		const int zOffset = z * mapDims.mapx;
 
-		for (int x = xmin; x <= xmax; x = (x == xmax || x + FOOTPRINT_XSTEP <= xmax)? x + FOOTPRINT_XSTEP: xmax) {
+		for (int x = xmin; x <= xmax; x = KT1::Core::Move::NextFootprintSquare(x)) {
 
 			if (		z <= prev_zmax && z >= prev_zmin
 			 		&& 	x <= prev_xmax && x >= prev_xmin)
@@ -499,10 +497,10 @@ CMoveMath::BlockType CMoveMath::RangeIsBlockedMt(int xmin, int xmax, int zmin, i
 	BlockType ret = BLOCK_NONE;
 
 	// footprints are point-symmetric around <xSquare, zSquare>
-	for (int z = zmin; z <= zmax; z = (z == zmax || z + FOOTPRINT_ZSTEP <= zmax)? z + FOOTPRINT_ZSTEP: zmax) {
+	for (int z = zmin; z <= zmax; z = KT1::Core::Move::NextFootprintSquare(z)) {
 		const int zOffset = z * mapDims.mapx;
 
-		for (int x = xmin; x <= xmax; x = (x == xmax || x + FOOTPRINT_XSTEP <= xmax)? x + FOOTPRINT_XSTEP: xmax) {
+		for (int x = xmin; x <= xmax; x = KT1::Core::Move::NextFootprintSquare(x)) {
 			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(zOffset + x);
 
 			for (size_t i = 0, n = cell.size(); i < n; i++) {
@@ -552,10 +550,10 @@ CMoveMath::BlockType CMoveMath::RangeIsBlockedHashedMt(int xmin, int xmax, int z
 	}
 
 	// footprints are point-symmetric around <xSquare, zSquare>
-	for (int z = zmin; z <= zmax; z = (z == zmax || z + FOOTPRINT_ZSTEP <= zmax)? z + FOOTPRINT_ZSTEP: zmax) {
+	for (int z = zmin; z <= zmax; z = KT1::Core::Move::NextFootprintSquare(z)) {
 		const int zOffset = z * mapDims.mapx;
 
-		for (int x = xmin; x <= xmax; x = (x == xmax || x + FOOTPRINT_XSTEP <= xmax)? x + FOOTPRINT_XSTEP: xmax) {
+		for (int x = xmin; x <= xmax; x = KT1::Core::Move::NextFootprintSquare(x)) {
 			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(zOffset + x);
 
 			for (size_t i = 0, n = cell.size(); i < n; i++) {
@@ -784,8 +782,8 @@ void CMoveMath::FloodFillRangeIsBlocked(const MoveDef& moveDef, const CSolidObje
 }
 
 bool CMoveMath::RangeHasExitOnly(int xmin, int xmax, int zmin, int zmax, const ObjectCollisionMapHelper& object) {
-	for (int z = zmin; z <= zmax; z = (z == zmax || z + FOOTPRINT_ZSTEP <= zmax)? z + FOOTPRINT_ZSTEP: zmax) {
-		for (int x = xmin; x <= xmax; x = (x == xmax || x + FOOTPRINT_XSTEP <= xmax)? x + FOOTPRINT_XSTEP: xmax)
+	for (int z = zmin; z <= zmax; z = KT1::Core::Move::NextFootprintSquare(z)) {
+		for (int x = xmin; x <= xmax; x = KT1::Core::Move::NextFootprintSquare(x))
 			if (object.IsExitOnlyAt(x, z)) return true;
 	}
 	return false;

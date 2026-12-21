@@ -4,6 +4,7 @@
 
 #include <optional>
 
+#include "Game/KT1/Core/Move/FootprintStep.h" // DS-000153
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -12,9 +13,6 @@
 #include "System/Log/ILog.h"
 
 CONFIG(int, SupComPathFast).defaultValue(0).minimumValue(0).maximumValue(2).description("supcom: path blocking test without the collision query on empty footprint squares (0 stock (default until proven faster), 1 on, 2 on and cross-checked against stock; same results)");
-
-static constexpr int FOOTPRINT_XSTEP = 2;   // as MoveMath.cpp
-static constexpr int FOOTPRINT_ZSTEP = 2;
 
 static thread_local bool inStockCheck = false;
 
@@ -43,10 +41,10 @@ static CMoveMath::BlockType FastDiff(const MoveDef& moveDef, int2 prevSqr, int2 
 	std::optional<MoveTypes::CheckCollisionQuery> colliderInfo;
 	int tempNum = 0;
 
-	for (int z = zmin; z <= zmax; z = (z == zmax || z + FOOTPRINT_ZSTEP <= zmax)? z + FOOTPRINT_ZSTEP: zmax) {
+	for (int z = zmin; z <= zmax; z = KT1::Core::Move::NextFootprintSquare(z)) {
 		const int zOffset = z * mapDims.mapx;
 
-		for (int x = xmin; x <= xmax; x = (x == xmax || x + FOOTPRINT_XSTEP <= xmax)? x + FOOTPRINT_XSTEP: xmax) {
+		for (int x = xmin; x <= xmax; x = KT1::Core::Move::NextFootprintSquare(x)) {
 			if (z <= prev_zmax && z >= prev_zmin && x <= prev_xmax && x >= prev_xmin)
 				continue;
 
