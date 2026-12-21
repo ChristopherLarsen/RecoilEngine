@@ -463,23 +463,24 @@ KT1_CASE("ECOB-STATION-DISCOUNT", "a station with no build menu pays its own adj
 KT1_CASE("ECOB-STATION-RECLAIM", "station reclaims a wreck or prop in proportion to live drones, stops on pause or idle") {
 	for (const bool prop : {false, true}) {
 		Run r;
-		r.world.features[5] = {true, prop, {8, 4}, {8, 4}};
+		const float k = prop ? 2 : 1;   // PARITY: a prop goes in half a wreck's time (PROP_TIME_MULT), so twice the value in the same steps
+		r.world.features[5] = {true, prop, {8 * k, 4 * k}, {8 * k, 4 * k}};
 		Input station = Change(Op::StationWork, 1, 5);
 		station.on = true;
 		station.value = 0.5f;
 		r.walk.Apply(station);
 		r.Step(0);
-		KT1_CHECK(r.world.gained.m == 2 && r.world.gained.e == 1);
+		KT1_CHECK(r.world.gained.m == 2 * k && r.world.gained.e == k);
 		station.value = 1;
 		r.walk.Apply(station);
 		r.Step(3);
-		KT1_CHECK(r.world.gained.m == 6 && r.world.gained.e == 3);
+		KT1_CHECK(r.world.gained.m == 6 * k && r.world.gained.e == 3 * k);
 		r.world.paused = true;
 		r.walk.Apply(station);
 		r.Step(6);
 		r.world.paused = false;
 		r.Step(9);
-		KT1_CHECK(r.world.features[5].left.m == 2 && r.world.features[5].left.e == 1);
+		KT1_CHECK(r.world.features[5].left.m == 2 * k && r.world.features[5].left.e == k);
 	}
 }
 
