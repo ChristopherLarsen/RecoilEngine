@@ -149,6 +149,8 @@ struct Direct {                        // a short move driven by its goal
 	int32_t since = 0;
 	template<class A> void Walk(A& a) { a(x, y, z, since); }
 };
+// What an arriving command unit shows: nothing, or (walking out of its dropship) itself but not yet clickable.
+struct ArrivalLook { int32_t unit = NONE; bool hidden = true; };
 struct State {
 	Values values;
 	std::map<int32_t, Def> defs;
@@ -159,6 +161,22 @@ struct State {
 	std::map<int32_t, int32_t> automatic;  // by unit: 1
 	std::map<int32_t, Direct> direct;
 	template<class A> void Walk(A& a) { a(values, defs, units, shells, inFlight, lastShot, automatic, direct); }
+	// The engine does not save the hidden and unselectable flags: after a load at `frame` these are set again.
+	// `shipOut(def)`: the age at which a dropship lets its commander out.
+	template<class F> std::vector<ArrivalLook> ArrivalLooks(int32_t frame, const F& shipOut) const {
+		std::vector<ArrivalLook> out;
+		for (const auto& [id, c] : units) {
+			if (c.dead || !c.arriving) continue;
+			const bool walking = c.ship != NONE && c.pod != NONE && frame - c.born >= shipOut(c.ship);
+			out.push_back({id, !walking});
+		}
+		return out;
+	}
+	std::vector<int32_t> Carriers() const {   // the pods and dropships in the world, never clickable (a ship stays for its takeoff)
+		std::vector<int32_t> out;
+		for (const auto& [id, c] : units) if (!c.dead && c.pod != NONE) out.push_back(c.pod);
+		return out;
+	}
 	const Def* DefOf(int32_t def) const;
 	bool IsCommand(int32_t def) const;
 	bool Begin(int32_t projectile, int32_t team, int32_t target);
