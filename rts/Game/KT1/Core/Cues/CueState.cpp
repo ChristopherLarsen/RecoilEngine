@@ -179,6 +179,14 @@ bool RowAdmit(CueState& state, const CueConfig& config, int32_t row) {
 	return true;
 }
 
+bool Admitted(CueState& state, const CueConfig& config, int32_t row, std::string_view on) {
+	if (LoopEdge(on)) {
+		++state.sent;
+		return true;
+	}
+	return RowAdmit(state, config, row) && Admit(state);
+}
+
 bool BeamAdmit(CueState& state, const CueParams& params, int32_t weaponDef) {
 	if (weaponDef < 0 || weaponDef >= static_cast<int32_t>(state.beamStep.size())) return false;
 	int32_t& last = state.beamStep[weaponDef];

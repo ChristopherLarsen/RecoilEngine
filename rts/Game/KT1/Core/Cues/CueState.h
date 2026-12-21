@@ -162,6 +162,11 @@ void Log(CueState& state, int32_t unit, int32_t cue, const float (&pos)[3]);
 bool RowFits(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon);
 bool RowMatches(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon, TeamRelation relation);
 bool RowAdmit(CueState& state, const CueConfig& config, int32_t row);
+// DS-000097: the cue starts or stops a unit's movement loop. The sound side holds the loop until its stop arrives, so
+// no limit may drop it: a dropped stop left the loop running on a standing unit.
+constexpr bool LoopEdge(std::string_view on) { return on == "move_start" || on == "move_stop"; }
+// a mapped cue's place under its row's limits and the step's; a loop edge always passes and takes no one's place
+bool Admitted(CueState& state, const CueConfig& config, int32_t row, std::string_view on);
 bool BeamAdmit(CueState& state, const CueParams& params, int32_t weaponDef);
 // the beam loop of one weapon def, from its last admitted impact (BeamAdmit): Start on the first, Stop once the stop
 // delay has run since the last; call it on an admitted hit and again while it is on to catch the expiry

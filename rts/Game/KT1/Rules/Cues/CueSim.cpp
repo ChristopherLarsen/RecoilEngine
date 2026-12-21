@@ -658,20 +658,24 @@ void CueSim::Trigger(std::string_view on, const Subject& subject, std::string_vi
 	for (size_t i = 0; i < config.rows.size(); ++i) {
 		const Cue::CueRow& row = config.rows[i];
 		if (!Cue::RowFits(row, on, unitClass, weapon)) continue;
-		if (!Cue::RowAdmit(state, config, static_cast<int32_t>(i))) continue;
+		if (!Cue::Admitted(state, config, static_cast<int32_t>(i), on)) continue;
 		Subject s = subject;
 		if (!row.variant.empty()) s.variant = row.variant;   // a caller's own variant (a water fire) stands where the row gives none
-		Send(row.cue, s);
+		Deliver(row.cue, s);
 	}
 }
 
 bool CueSim::Send(std::string_view cue, const Subject& subject) {
 	if (!Cue::Admit(state)) return false;
+	Deliver(cue, subject);
+	return true;
+}
+
+void CueSim::Deliver(std::string_view cue, const Subject& subject) {
 	if (logSent && !check)   // proof: the cues the limit let through, as snd_events logs them
 		LOG("[CUE] f=%d %.*s u=%d x=%.2f z=%.2f", gs->frameNum, static_cast<int>(cue.size()), cue.data(), subject.unit,
 		    subject.pos.x, subject.pos.z);
 	Emit(cue, subject);
-	return true;
 }
 
 void CueSim::Emit(std::string_view cue, const Subject& s) {
