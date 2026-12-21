@@ -351,9 +351,6 @@ private:
 	void BuildDefs() {
 		const auto& uds = unitDefHandler->GetUnitDefsVec();
 		defs.units.assign(uds.size(), VetDef{});
-		// Some interceptor-only definitions use a positive damage slot restricted to NOUNIT.
-		uint32_t unitCategories = 0;
-		for (size_t id = 1; id < uds.size(); ++id) unitCategories |= uds[id].category;
 		commandDefs = 0;
 		std::vector<std::string> naval;
 		{
@@ -385,10 +382,7 @@ private:
 				for (const auto& w : ud.weapons) {
 					const WeaponDef* wd = w.def;
 					if (wd == nullptr) continue;
-					float damage = wd->damages.GetDefault();
-					for (int t = 1; t < wd->damages.GetNumTypes(); ++t) damage = std::max(damage, wd->damages.Get(t));
-					const bool interceptor = wd->interceptor > 0 || Param(wd->customParams, "interceptor") != nullptr;
-					if (!CountsForVeterancy(w.onlyTargetCat, unitCategories, damage, wd->isShield, interceptor)) continue;
+					if (!CountsForVeterancy(wd->isShield)) continue;
 					d.canGain = true;
 					break;
 				}

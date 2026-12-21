@@ -37,9 +37,10 @@ struct VetMark {
 
 enum class VetClass : uint8_t { T1, T2, T3, SupportCommand, Experimental, Command, Other };
 
-// VET-001 R5. Harmless pointers and slots that can only target projectiles do not qualify.
-inline bool CountsForVeterancy(uint32_t targets, uint32_t unitCategories, float damage, bool shield, bool interceptor) {
-	return !shield && !interceptor && damage > 0 && (targets & unitCategories) != 0;
+// VET-001 R5, PARITY (audit-veterancy-gain gap 4): any weapon slot qualifies, as in the original (which excludes only
+// its death weapons, not slots here); a shield is not a weapon there, so it does not qualify
+inline bool CountsForVeterancy(bool shield) {
+	return !shield;
 }
 
 // per unit def, made at Start from def data

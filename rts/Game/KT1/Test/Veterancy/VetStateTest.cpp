@@ -245,13 +245,9 @@ KT1_CASE("VET-ASSIGN", "direct assignments apply and remove level bonuses once w
 	KT1_CHECK_EQ(f.world.params[1].regen, 3.0f);
 }
 
-KT1_CASE("VET-ELIGIBILITY", "only a damaging slot that can target units qualifies for experience") {
-	constexpr uint32_t LAND = 1, AIR = 2, NOUNIT = 4, ROSTER = LAND | AIR;
-	KT1_CHECK(CountsForVeterancy(AIR, ROSTER, 1, false, false));
-	KT1_CHECK(!CountsForVeterancy(NOUNIT, ROSTER, 1, false, false));
-	KT1_CHECK(!CountsForVeterancy(LAND, ROSTER, 0, false, false));
-	KT1_CHECK(!CountsForVeterancy(AIR, ROSTER, 1, true, false));
-	KT1_CHECK(!CountsForVeterancy(AIR, ROSTER, 1, false, true));
+KT1_CASE("VET-ELIGIBILITY", "any weapon slot but a shield qualifies for experience, as in the original (interceptors and pointers too)") {
+	KT1_CHECK(CountsForVeterancy(false));
+	KT1_CHECK(!CountsForVeterancy(true));
 }
 
 KT1_CASE("VET-FACTORY-DEATH", "02-079/091: credit the unfinished job once while linked and spare a finished unit awaiting rollout") {
