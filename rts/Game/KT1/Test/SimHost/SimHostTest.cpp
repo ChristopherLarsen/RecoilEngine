@@ -565,6 +565,23 @@ KT1_CASE("SIMHOST-DISPLAY", "display events: after publish, in emit order, once"
 	KT1_CHECK(std::string(d.text).size() == DISPLAY_TEXT - 1);
 }
 
+KT1_CASE("SIMHOST-DISPLAY-END", "an effect's display event keeps the hit it shows until the replay; not told by default") {
+	using KT1::Core::Projectiles::EndCause;
+	using KT1::Core::Projectiles::Struck;
+	DisplayQueue q;
+	DisplayEvent d;
+	d.kind = DisplayKind::Effect;
+	q.Emit(d);
+	d.end = {Struck::AirUnit, EndCause::Struck};
+	q.Emit(d);
+	q.Publish(1);
+	std::vector<KT1::Core::Projectiles::HitEnd> ends;
+	q.Replay([&](const DisplayEvent& e) { ends.push_back(e.end); });
+	KT1_CHECK_EQ(ends.size(), static_cast<size_t>(2));
+	KT1_CHECK(ends[0].struck == Struck::Nothing && ends[0].cause == EndCause::Unknown);
+	KT1_CHECK(ends[1].struck == Struck::AirUnit && ends[1].cause == EndCause::Struck);
+}
+
 KT1_CASE("SIMHOST-DISPLAY-CAP", "with no replay the published events stay bounded: the oldest go, counted") {
 	DisplayQueue q;
 	const int total = static_cast<int>(DISPLAY_PUBLISHED_MAX) + 10;

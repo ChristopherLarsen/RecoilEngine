@@ -18,11 +18,13 @@
 #include <type_traits>
 #include <vector>
 
+#include "Game/KT1/Core/Projectiles/EndKind.h"
+
 namespace KT1::Core::SimHost {
 
 enum class DisplayKind : uint8_t {
 	Sound,      // id = sound id; a = position; value = volume
-	Effect,     // id = explosion generator id; a = position; b = direction; value = damage; size = radius; unit = owner
+	Effect,     // id = explosion generator id; a = position; b = direction; value = damage; size = radius; unit = owner; end = the hit it shows
 	Log,        // text
 	DebugLine,  // a, b = ends; size = width; value = lifetime in seconds
 	Ping,       // a = position; text = label; unit = player
@@ -41,6 +43,7 @@ struct DisplayEvent {
 	float b[3] = {0.0f, 0.0f, 0.0f};
 	float value = 0.0f;
 	float size = 0.0f;
+	Projectiles::HitEnd end;
 	char text[DISPLAY_TEXT] = {0};
 
 	void SetText(const char* s) {

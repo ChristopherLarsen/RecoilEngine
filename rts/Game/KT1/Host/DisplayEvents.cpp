@@ -38,7 +38,8 @@ void DisplayEvents::Sound(int soundId, const float3& pos, float volume) {
 	Emit(e);
 }
 
-void DisplayEvents::Effect(int generatorId, const float3& pos, const float3& dir, float damage, float radius, int ownerId) {
+void DisplayEvents::Effect(int generatorId, const float3& pos, const float3& dir, float damage, float radius, int ownerId,
+		Core::Projectiles::HitEnd end) {
 	DisplayEvent e;
 	e.kind = DisplayKind::Effect;
 	e.id = generatorId;
@@ -47,6 +48,7 @@ void DisplayEvents::Effect(int generatorId, const float3& pos, const float3& dir
 	Set(e.b, dir);
 	e.value = damage;
 	e.size = radius;
+	e.end = end;
 	Emit(e);
 }
 

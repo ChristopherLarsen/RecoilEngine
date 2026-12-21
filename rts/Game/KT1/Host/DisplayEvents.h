@@ -22,7 +22,8 @@ public:
 	static bool Emit(const Core::SimHost::DisplayEvent& e);   // false: skipped (check mode)
 
 	static void Sound(int soundId, const float3& pos, float volume);
-	static void Effect(int generatorId, const float3& pos, const float3& dir, float damage, float radius, int ownerId);
+	static void Effect(int generatorId, const float3& pos, const float3& dir, float damage, float radius, int ownerId,
+		Core::Projectiles::HitEnd end = Core::Projectiles::HitEnd());   // end: the hit it shows; default: not told
 	static void Log(const char* text);
 	static void DebugLine(const float3& from, const float3& to, float width, float seconds);
 	static void Ping(const float3& pos, const char* label, int playerId);

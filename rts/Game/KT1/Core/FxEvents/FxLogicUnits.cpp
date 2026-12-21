@@ -85,7 +85,8 @@ void ConfirmHit(const FxEnv& env, const UnitHitIn& in) {
 	tier = std::min(tier, static_cast<int32_t>(Tier::Xl));
 	const float share = env.config.core.confirm_surface;
 	const Vec3 pos = {hit.mid.x + dx * r * share, hit.mid.y, hit.mid.z + dz * r * share};
-	Spawn(env, w.confirm[tier], pos, {dx, env.config.core.confirm_dir_y, dz}, Priority::Hit);
+	Spawn(env, w.confirm[tier], pos, {dx, env.config.core.confirm_dir_y, dz}, Priority::Hit, 0.0f,
+		{in.inAir ? Projectiles::Struck::AirUnit : Projectiles::Struck::GroundUnit, Projectiles::EndCause::Struck});
 }
 
 // fx_death_sets R11: a hit that leaves a unit at or below the highest threshold starts tracking it

@@ -9,7 +9,7 @@
 
 namespace KT1::Core::Projectiles {
 
-enum class Struck { Nothing, GroundUnit, AirUnit, Feature, Shield, Shot };
+enum class Struck : unsigned char { Nothing, GroundUnit, AirUnit, Feature, Shield, Shot };
 
 // why a shot is gone. PARITY: the original goes by the cause: only a contact is a land or water impact, an end of life is an air
 // impact at any height (an underwater one below the water), and a shot shot down draws a set of its own in place of an impact.
@@ -20,6 +20,12 @@ enum class EndCause : unsigned char {
 	Struck,      // a unit, feature, shield or shot
 	ShotDown,    // an interceptor or a beam ended it, and it explodes
 	Removed,     // the defence rule shot it down: it goes without an explosion
+};
+
+// what an effect is told of the hit it shows, as a plain value: the struck object may be gone when the effect is drawn
+struct HitEnd {
+	Struck struck = Struck::Nothing;
+	EndCause cause = EndCause::Unknown;
 };
 
 constexpr bool IsShotDown(EndCause cause) { return cause == EndCause::ShotDown || cause == EndCause::Removed; }

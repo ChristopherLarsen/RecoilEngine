@@ -7,6 +7,8 @@
 
 using namespace KT1::Test::Fx;
 using KT1::Core::Rate;
+using KT1::Core::Projectiles::EndCause;
+using KT1::Core::Projectiles::Struck;
 
 namespace {
 
@@ -68,6 +70,37 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	KT1_CHECK_EQ(r.Get<Blast>().weaponDef, 1);
 	KT1_CHECK(r.Get<ScriptBlast>().tree == ScriptTree::ClsA);
 	KT1_CHECK_EQ(r.Get<Impact>().owner, 3);
+}
+
+KT1_RATE_CASE("FXEV-HIT-END", "the hit and blast effects are told what the shot struck and why it ended; the puff is not") {
+	Rig r;
+	FullWeapon(r);
+	r.Init();
+	OnExplosion(r.Env(7), {1, 3, {100.0f, 20.0f, 200.0f}, false, -1, {Struck::Shot, EndCause::Struck}});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
+	KT1_CHECK(r.out.spawns[0].end.struck == Struck::Shot && r.out.spawns[0].end.cause == EndCause::Struck);
+	KT1_CHECK(r.out.spawns[1].end.struck == Struck::Nothing && r.out.spawns[1].end.cause == EndCause::Unknown);
+	KT1_CHECK(r.out.spawns[2].end.struck == Struck::Shot && r.out.spawns[2].end.cause == EndCause::Struck);
+	r.out.Clear();
+	OnExplosion(r.Env(8), {1, 3, {100.0f, 20.0f, 200.0f}});   // not told
+	KT1_CHECK(r.out.spawns[0].end.struck == Struck::Nothing && r.out.spawns[0].end.cause == EndCause::Unknown);
+}
+
+KT1_RATE_CASE("FXEV-SHOT-REMOVED", "a shot shot down without an explosion shows its hit effect as removed, and nothing else") {
+	Rig r;
+	r.AllRows();
+	FullWeapon(r);
+	r.Init();
+	OnShotRemoved(r.Env(7), 1, {100.0f, 90.0f, 200.0f});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
+	KT1_CHECK_EQ(r.out.spawns[0].effect, 10);
+	KT1_CHECK_EQ(r.out.spawns[0].pos.y, 90.0f);
+	KT1_CHECK(r.out.spawns[0].end.struck == Struck::Nothing && r.out.spawns[0].end.cause == EndCause::Removed);
+	KT1_CHECK(r.out.events.empty());
+	OnShotRemoved(r.Env(7), -1, {});
+	OnShotRemoved(r.Env(7), 8, {});
+	OnShotRemoved(r.Env(7), 2, {});                      // no hit effect
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
 }
 
 KT1_RATE_CASE("FXEV-MAP", "without a row a sim event raises nothing, and the spawns stay") {
@@ -195,6 +228,20 @@ KT1_RATE_CASE("FXEV-UNIT-HIT", "a unit at the explosion takes the unit set, and 
 	OnUnitDamaged(r.Env(200), {3, -1, 1, 0.0f});         // no damage
 	OnUnitDamaged(r.Env(200), {3, -1, 2, 5.0f});         // no confirmation
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+}
+
+KT1_RATE_CASE("FXEV-CONFIRM-END", "the confirmation is told whether the unit it struck flies") {
+	Rig r;
+	r.defs.weapons.resize(8);
+	r.defs.weapons[1].confirm[1] = Ref(21);
+	r.defs.weapons[1].unitHitTier = 1;
+	r.Init();
+	r.world.units[3] = UnitNow{};
+	OnUnitDamaged(r.Env(50), {3, -1, 1, 5.0f});
+	OnUnitDamaged(r.Env(200), {3, -1, 1, 5.0f, true});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK(r.out.spawns[0].end.struck == Struck::GroundUnit && r.out.spawns[0].end.cause == EndCause::Struck);
+	KT1_CHECK(r.out.spawns[1].end.struck == Struck::AirUnit && r.out.spawns[1].end.cause == EndCause::Struck);
 }
 
 KT1_RATE_CASE("FXEV-SHOTS", "a projectile's start, depth launch and end, and the counter-shot") {

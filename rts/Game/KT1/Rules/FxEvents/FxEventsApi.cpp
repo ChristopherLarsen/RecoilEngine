@@ -81,6 +81,11 @@ bool Intercept(const float3& pos, const float3* from) {
 	});
 }
 
+void ShotRemoved(int32_t weaponDef, const float3& pos) {
+	System* s = Live();
+	if (s != nullptr) s->Run([&](const FxEnv& env) { Core::Fx::OnShotRemoved(env, weaponDef, ToVec(pos)); });
+}
+
 float Scale() {
 	const System* s = Live();
 	return (s != nullptr) ? s->state.budget.ScaleValue() : 0.0f;

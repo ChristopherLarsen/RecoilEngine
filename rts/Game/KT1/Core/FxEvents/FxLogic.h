@@ -31,15 +31,23 @@ void InitFx(FxState& s, const FxEventsConfig& config, const FxCapacity& capacity
 void StartStep(const FxEnv& env);       // the budget's step, the per step limits, the Scale event
 
 // the effect budget (GG.Fx.Spawn): false when pooled, unknown or refused
-bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length = 0.0f);
+bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length = 0.0f,
+	Projectiles::HitEnd end = Projectiles::HitEnd());
 bool Intercept(const FxEnv& env, const Vec3& pos, const Vec3* from);     // GG.Fx.Intercept
 
 // sim events, in the order raised
-struct ExplosionIn { int32_t weaponDef = -1, owner = -1; Vec3 pos; bool onGroundUnit = false; int32_t shot = -1; };   // onGroundUnit: it hit a unit standing on land; shot: the projectile, when it struck a unit or feature at pos
+struct ExplosionIn {
+	int32_t weaponDef = -1, owner = -1;
+	Vec3 pos;
+	bool onGroundUnit = false;    // it hit a unit standing on land
+	int32_t shot = -1;            // the projectile, when it struck a unit or feature at pos
+	Projectiles::HitEnd end;      // what it struck and why it ended, for the hit set
+};
 // hit set, own and gated marks, depth hit, script tree, scorch request, blast core and blast, wreck push, Impact
 void OnExplosion(const FxEnv& env, const ExplosionIn& in);
+void OnShotRemoved(const FxEnv& env, int32_t weaponDef, const Vec3& pos);   // shot down without an explosion: the hit set's layers for that alone
 
-struct UnitHitIn { int32_t unit = -1, attacker = -1, weaponDef = -1; float damage = 0.0f; };
+struct UnitHitIn { int32_t unit = -1, attacker = -1, weaponDef = -1; float damage = 0.0f; bool inAir = false; };   // inAir: the unit flies
 void OnUnitDamaged(const FxEnv& env, const UnitHitIn& in);               // confirmation; damage-state tracking
 
 struct UnitGoneIn { int32_t unit = -1; UnitNow now; bool setsLater = false; };   // now: read while the unit exists; setsLater: OnDeathSets follows

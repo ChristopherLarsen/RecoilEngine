@@ -137,7 +137,7 @@ struct Sink {
 	void Event(const Core::SimHost::DisplayEvent& e) { c.Emit(e); }
 	void Spawn(const Core::Fx::EffectSpawn& s) {
 		// as Spring.SpawnCEG(name, pos, dir, 0, length): no radius, the length in the damage place
-		DisplayEvents::Effect(s.effect, ToFloat3(s.pos), ToFloat3(s.dir), s.length, 0.0f, -1);
+		DisplayEvents::Effect(s.effect, ToFloat3(s.pos), ToFloat3(s.dir), s.length, 0.0f, -1, s.end);
 	}
 	// SetFeatureMoveCtrl(true), SetFeaturePosition, SetFeatureRotation
 	void Wreck(const Core::Fx::WreckWrite& w) {
@@ -197,7 +197,7 @@ public:
 	}
 	void UnitDamaged(const CUnit* u, const CUnit* attacker, float damage, int weaponDefID, int, bool) override {
 		if (Fakes::Is(u)) return;
-		const Core::Fx::UnitHitIn in = {u->id, (attacker != nullptr) ? attacker->id : -1, weaponDefID, damage};
+		const Core::Fx::UnitHitIn in = {u->id, (attacker != nullptr) ? attacker->id : -1, weaponDefID, damage, u->IsInAir()};
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitDamaged(env, in); });
 	}
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override {
@@ -223,7 +223,8 @@ public:
 		const bool struck = hit != nullptr || params.hitObject.GetTyped<CFeature>() != nullptr;
 		const bool flying = params.weaponDef != nullptr && !params.weaponDef->IsHitScanWeapon();
 		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround,
-			(struck && flying) ? static_cast<int32_t>(params.projectileID) : -1};
+			(struck && flying) ? static_cast<int32_t>(params.projectileID) : -1,
+			{params.hitObject.GetStruck(), params.hitObject.GetCause()}};
 		s.Run([&](const FxEnv& env) {
 			Core::Fx::OnExplosion(env, in);
 			s.PushWrecks(env, weaponDefID, params.pos);

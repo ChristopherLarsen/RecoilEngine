@@ -44,7 +44,8 @@ void Play(const DisplayEvent& e) {
 			if (!skipping) Channels::Battle->PlaySample(e.id, ToFloat3(e.a), e.value);
 		} break;
 		case DisplayKind::Effect: {
-			explGenHandler.GenExplosion(e.id, ToFloat3(e.a), ToFloat3(e.b), e.value, e.size, 1.0f, nullptr, ExplosionHitObject());
+			explGenHandler.GenExplosion(e.id, ToFloat3(e.a), ToFloat3(e.b), e.value, e.size, 1.0f, nullptr,
+				ExplosionHitObject(e.end.struck, e.end.cause));
 		} break;
 		case DisplayKind::Log: {
 			LOG("%s", e.text);

@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 
 namespace KT1::Core::Fx {
 
@@ -50,6 +51,7 @@ struct EffectSpawn {
 	Vec3 dir = {0.0f, 1.0f, 0.0f};
 	float length = 0.0f;
 	Priority priority = Priority::Hit;
+	Projectiles::HitEnd end;          // the hit it shows; default: not told
 };
 
 // An effect name resolved at Start (Rules/FxEvents): what a request for it does.

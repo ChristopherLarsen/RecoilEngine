@@ -96,7 +96,7 @@ void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		hit = Spaced(env.state.contact, OwnerBase(env, in.owner) + in.weaponDef, env.step, w.contactSteps);
 	}
 	if (hit && w.unitHitTier >= 0 && env.world.unitsNear(env.world.ctx, in.pos, env.config.core.unit_hit_sphere)) hit = false;
-	if (hit) Spawn(env, w.hit, in.pos, UP, Priority::Hit);
+	if (hit) Spawn(env, w.hit, in.pos, UP, Priority::Hit, 0.0f, in.end);
 }
 
 void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size, float lifeS) {
@@ -186,7 +186,7 @@ void BlastPart(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		const int32_t gap = Rate::Every(env.config.blast.beam_gap_s);
 		if (!Spaced(env.state.beamBlast, key, env.step, gap)) return;
 	}
-	Spawn(env, w.blastCore, in.pos, UP, Priority::Hit);
+	Spawn(env, w.blastCore, in.pos, UP, Priority::Hit, 0.0f, in.end);
 	if (Mapped(env.config, "Explosion", "Blast"))
 		ForwardBlast(env, w.blastClass, w.blastFamily, w.faction, in.pos, in.weaponDef);
 }
@@ -284,12 +284,12 @@ void StartStep(const FxEnv& env) {
 }
 
 // KT1 hot
-bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length) {
+bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length, Projectiles::HitEnd end) {
 	if (effect.pooled || effect.effect == NO_EFFECT) return false;   // no budget request
 	if (!env.state.budget.Admit(priority)) return false;
 	const bool low = priority == Priority::Hit && env.state.budget.ScaleValue() < 1 && effect.lowEffect != NO_EFFECT;
 	++env.state.spawnedTotal;
-	env.out.spawns.push_back({low ? effect.lowEffect : effect.effect, pos, dir, length, priority});
+	env.out.spawns.push_back({low ? effect.lowEffect : effect.effect, pos, dir, length, priority, end});
 	return true;
 }
 
@@ -332,6 +332,12 @@ void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
 		e.seen = env.world.seen(env.world.ctx, in.pos);
 		env.out.Raise(e);
 	}
+}
+
+void OnShotRemoved(const FxEnv& env, int32_t weaponDef, const Vec3& pos) {
+	if (weaponDef < 0 || weaponDef >= static_cast<int32_t>(env.defs.weapons.size())) return;
+	Spawn(env, env.defs.weapons[weaponDef].hit, pos, UP, Priority::Hit, 0.0f,
+		{Projectiles::Struck::Nothing, Projectiles::EndCause::Removed});
 }
 
 void OnProjectileCreated(const FxEnv& env, const ProjectileIn& in) {

@@ -75,6 +75,10 @@ public:
 	/// KT1 hook (air-end-1221): why the shot ended (effects only)
 	void operator=(KT1::Core::Projectiles::EndCause c) { cause = c; }
 	KT1::Core::Projectiles::EndCause GetCause() const { return cause; }
+	/// KT1 hook: what was struck, told without the object (effects only)
+	void operator=(KT1::Core::Projectiles::Struck s) { told = s; }
+	/// the object's kind, else the told one
+	KT1::Core::Projectiles::Struck GetStruck() const;
 
 	template<typename T>
 	T* GetTyped() const {
@@ -96,6 +100,7 @@ public:
 private:
 	VariantType hitObject;
 	KT1::Core::Projectiles::EndCause cause = KT1::Core::Projectiles::EndCause::Unknown;
+	KT1::Core::Projectiles::Struck told = KT1::Core::Projectiles::Struck::Nothing;
 };
 
 struct CExplosionParams {

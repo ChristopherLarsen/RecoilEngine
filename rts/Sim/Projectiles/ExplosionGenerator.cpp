@@ -1139,26 +1139,23 @@ bool CCustomExplosionGenerator::Explosion(
 	flags |= CEG_SPWF_INTERCEPTED * (hitWeapon && !shieldCollision);
 
 	// KT1 hook: the water hit by what was struck
-	const KT1::Core::Projectiles::WaterHit waterHit = KT1::Core::Projectiles::WaterHitOf(
+	using namespace KT1::Core::Projectiles;
+	const Struck struck = hitObject.GetStruck();
+	const bool shotStruck = struck == Struck::Shot;
+	const WaterHit waterHit = WaterHitOf(
 		(flags & CEG_SPWF_WATER) != 0, (flags & CEG_SPWF_UNDERWATER) != 0,
-		unitCollision || hitObject.HasStored<CFeature>() || hitWeapon != nullptr);
+		(struck != Struck::Nothing && !shotStruck) || hitWeapon != nullptr);
 	flags |= CEG_SPWF_WATER_OPEN        * waterHit.open;
 	flags |= CEG_SPWF_WATER_STRUCK      * waterHit.struck;
-	const bool shotStruck = hitObject.HasStored<CWeaponProjectile>();
 	flags |= CEG_SPWF_UNDERWATER_OPEN   * (waterHit.underOpen && !shotStruck);
 	flags |= CEG_SPWF_UNDERWATER_STRUCK * waterHit.underStruck;
 
 	// KT1 hook (air-end-1221): the ending itself, by its cause
-	using namespace KT1::Core::Projectiles;
 	unsigned int lookFlags = 0;
 	for (const ProjectileSpawnInfo& psi: expGenParams.projectiles)
 		lookFlags |= psi.flags;
 
 	const EndCause cause = hitObject.GetCause();
-	const CUnit* hitUnit = hitObject.GetTyped<CUnit>();
-	const Struck struck = shotStruck ? Struck::Shot : shieldCollision ? Struck::Shield
-		: hitUnit != nullptr ? (hitUnit->IsInAir() ? Struck::AirUnit : Struck::GroundUnit)
-		: hitObject.HasStored<CFeature>() ? Struck::Feature : Struck::Nothing;
 	const Place enginePlace = (flags & CEG_SPWF_UNDERWATER) != 0 ? Place::Under : (flags & CEG_SPWF_WATER) != 0 ? Place::Water
 		: (flags & (CEG_SPWF_GROUND | CEG_SPWF_VOIDGROUND | CEG_SPWF_AIR)) != 0 ? Place::Dry : Place::None;
 	const Place place = PlaceOf(enginePlace, struck, cause, pos.y);

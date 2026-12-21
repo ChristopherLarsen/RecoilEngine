@@ -39,6 +39,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/PlasmaRepulser.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/EventHandler.h"
@@ -50,6 +51,20 @@
 
 static CGameHelper gGameHelper;
 CGameHelper* helper = &gGameHelper;
+
+KT1::Core::Projectiles::Struck ExplosionHitObject::GetStruck() const
+{
+	using KT1::Core::Projectiles::Struck;
+	if (const CUnit* unit = GetTyped<CUnit>(); unit != nullptr)
+		return unit->IsInAir() ? Struck::AirUnit : Struck::GroundUnit;
+	if (HasStored<CFeature>())
+		return Struck::Feature;
+	if (HasStored<CWeaponProjectile>())
+		return Struck::Shot;
+	if (dynamic_cast<CPlasmaRepulser*>(GetTyped<CWeapon>()) != nullptr)
+		return Struck::Shield;
+	return told;
+}
 
 void CGameHelper::Init()
 {
