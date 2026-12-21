@@ -480,6 +480,15 @@ static float HitDistAlong(const CollisionQuery& cq, const float3& ppos0, const f
 	return std::max(0.0f, (cq.GetHitPos() - ppos0).dot(dirUnit));
 }
 
+// KT1 hook (air-end-1221): Collision(), and a weapon shot's effect knows that it met the ground or water
+static void CollideWithSurface(CProjectile* p)
+{
+	if (p->weapon)
+		static_cast<CWeaponProjectile*>(p)->CollideWithSurface();
+	else
+		p->Collision();
+}
+
 // fires one recorded hit the way the checks fired it inline before: a temporary move to the hit
 // position, the collision, and (for units and features) a move back to the segment start; surface
 // hits keep the hit position, as the ground check left it
@@ -513,11 +522,11 @@ static void FireHitCandidate(CProjectile* p, const ProjectileHitCandidate& cand,
 			if (p->blockPreciseCol || p->speed.w <= 0.0f)
 				hitPos.y = CGround::GetHeightReal(hitPos.x, hitPos.z, synced);
 			p->SetPosition(hitPos);
-			p->Collision();
+			CollideWithSurface(p);
 		} break;
 		case ProjectileHitKind::Water: {
 			p->SetPosition(cand.hitPos);
-			p->Collision();
+			CollideWithSurface(p);
 		} break;
 		case ProjectileHitKind::Shield: {
 			// resolved by the caller, which probes the shield exactly once; kept for completeness

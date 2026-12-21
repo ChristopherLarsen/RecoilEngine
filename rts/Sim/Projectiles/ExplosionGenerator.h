@@ -233,6 +233,7 @@ public:
 		CEG_SPWF_UNIT_AIR       = 1 << 17,  // a unit in the air
 		CEG_SPWF_FEATURE_STRUCK = 1 << 18,  // a feature, not under water
 		CEG_SPWF_SHOT_STRUCK    = 1 << 19,  // an interceptor that met its shot
+		CEG_SPWF_SHOT_DOWN      = 1 << 20,  // a shot shot down; a look with such a layer shows no other one then
 		CEG_SPWF_ALWAYS_VISIBLE = 1 << 31,
 	};
 

@@ -105,6 +105,7 @@ unsigned int CCustomExplosionGenerator::GetFlagsFromTable(const LuaTable& table)
 	flags |= (CEG_SPWF_UNIT_AIR       * table.GetBool(      "unitair", false));
 	flags |= (CEG_SPWF_FEATURE_STRUCK * table.GetBool("featurestruck", false));
 	flags |= (CEG_SPWF_SHOT_STRUCK    * table.GetBool(   "shotstruck", false));
+	flags |= (CEG_SPWF_SHOT_DOWN      * table.GetBool(     "shotdown", false));
 	flags |= (CEG_SPWF_ALWAYS_VISIBLE * table.SubTable("properties").GetBool("alwaysvisible", false));
 
 	return flags;
@@ -1147,20 +1148,39 @@ bool CCustomExplosionGenerator::Explosion(
 	flags |= CEG_SPWF_UNDERWATER_OPEN   * (waterHit.underOpen && !shotStruck);
 	flags |= CEG_SPWF_UNDERWATER_STRUCK * waterHit.underStruck;
 
-	// KT1 hook (air-end-1221): the ending itself. A shot shot down (hitWeapon is its own) ends in the air like one that runs out.
-	using KT1::Core::Projectiles::Struck;
+	// KT1 hook (air-end-1221): the ending itself, by its cause
+	using namespace KT1::Core::Projectiles;
+	unsigned int lookFlags = 0;
+	for (const ProjectileSpawnInfo& psi: expGenParams.projectiles)
+		lookFlags |= psi.flags;
+
+	const EndCause cause = hitObject.GetCause();
 	const CUnit* hitUnit = hitObject.GetTyped<CUnit>();
 	const Struck struck = shotStruck ? Struck::Shot : shieldCollision ? Struck::Shield
 		: hitUnit != nullptr ? (hitUnit->IsInAir() ? Struck::AirUnit : Struck::GroundUnit)
 		: hitObject.HasStored<CFeature>() ? Struck::Feature : Struck::Nothing;
-	const KT1::Core::Projectiles::EndKind end = KT1::Core::Projectiles::EndKindOf(struck, pos.y - groundHeight,
-		(flags & (CEG_SPWF_GROUND | CEG_SPWF_VOIDGROUND | CEG_SPWF_AIR)) != 0, (flags & CEG_SPWF_UNDERWATER) != 0);
+	const Place enginePlace = (flags & CEG_SPWF_UNDERWATER) != 0 ? Place::Under : (flags & CEG_SPWF_WATER) != 0 ? Place::Water
+		: (flags & (CEG_SPWF_GROUND | CEG_SPWF_VOIDGROUND | CEG_SPWF_AIR)) != 0 ? Place::Dry : Place::None;
+	const Place place = PlaceOf(enginePlace, struck, cause, pos.y);
+	const EndKind end = EndKindOf(struck, cause, pos.y - groundHeight, place, (lookFlags & CEG_SPWF_SHOT_DOWN) != 0);
+
+	// a look that tells its endings apart shows no water hit where nothing met the water; any other keeps the one it had
+	if ((lookFlags & (CEG_SPWF_AIR_OPEN | CEG_SPWF_LAND_OPEN)) != 0 && (place != enginePlace || IsShotDown(cause))) {
+		flags &= ~(CEG_SPWF_WATER_OPEN | CEG_SPWF_WATER_STRUCK | CEG_SPWF_UNDERWATER_OPEN | CEG_SPWF_UNDERWATER_STRUCK);
+		flags |= CEG_SPWF_UNDERWATER_OPEN * (place == Place::Under && !IsShotDown(cause));
+	}
+	// no impact: only the ending's own layers, so a look without them shows nothing more than before
+	const bool endingOnly = end.shotDown || cause == EndCause::Removed;
+	if (endingOnly)
+		flags = 0;
+
 	flags |= CEG_SPWF_AIR_OPEN       * end.airOpen;
 	flags |= CEG_SPWF_LAND_OPEN      * end.landOpen;
 	flags |= CEG_SPWF_UNIT_GROUND    * end.unitGround;
 	flags |= CEG_SPWF_UNIT_AIR       * end.unitAir;
 	flags |= CEG_SPWF_FEATURE_STRUCK * end.feature;
 	flags |= CEG_SPWF_SHOT_STRUCK    * end.shot;
+	flags |= CEG_SPWF_SHOT_DOWN      * end.shotDown;
 
 	const std::vector<ProjectileSpawnInfo>& spawnInfo = expGenParams.projectiles;
 	const GroundFlashInfo& groundFlash = expGenParams.groundFlash;
@@ -1215,7 +1235,7 @@ bool CCustomExplosionGenerator::Explosion(
 		}
 	}
 
-	if (groundExplosion && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1)) {
+	if (groundExplosion && !endingOnly && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1)) {
 		projMemPool.alloc<CStandardGroundFlash>(pos, groundFlash);
 		if (KT1::FxDraw::LogOn())
 			LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=flash class=groundflash n=1 size0=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",
@@ -1223,7 +1243,7 @@ bool CCustomExplosionGenerator::Explosion(
 				pos.x, pos.y, pos.z, gs->frameNum / float(GAME_SPEED));
 	}
 
-	if (expGenParams.useDefaultExplosions) {
+	if (expGenParams.useDefaultExplosions && !endingOnly) {
 		return (explGenHandler.GenExplosion(
 			CExplosionGeneratorHandler::EXPGEN_ID_STANDARD,
 			pos,

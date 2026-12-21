@@ -508,7 +508,7 @@ void CBeamLaser::FireInternal(float3 curDir)
 				beamLength = hitDist;
 				hitUnit = nullptr;
 				hitFeature = nullptr;
-				hitProj->Collision(this);
+				hitProj->CollideShotDown(this);   // KT1 hook: Collision(this), and the effect knows
 
 				stoppedByProjectile = true;
 			}

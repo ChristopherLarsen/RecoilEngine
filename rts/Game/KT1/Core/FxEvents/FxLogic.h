@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "Game/KT1/Core/FxEvents/FxState.h"
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 
 namespace KT1::Core::Fx {
 
@@ -48,7 +49,12 @@ void OnDeathSets(const FxEnv& env, const UnitGoneIn& in);                // the 
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build);
 void OnUnitFinished(const FxEnv& env, int32_t unit);
 
-struct ProjectileIn { int32_t projectile = -1, weaponDef = -1, owner = -1; Vec3 pos, vel; bool quiet = false; };   // quiet: gone without an impact
+struct ProjectileIn {
+	int32_t projectile = -1, weaponDef = -1, owner = -1;
+	Vec3 pos, vel;
+	bool quiet = false;   // gone without an impact
+	Projectiles::EndCause cause = Projectiles::EndCause::Unknown;
+};
 void OnProjectileCreated(const FxEnv& env, const ProjectileIn& in);      // ShotStart, DepthLaunch
 void OnProjectileDestroyed(const FxEnv& env, const ProjectileIn& in);    // ShotEnd, at the place it struck a unit or feature this step, else at in.pos
 void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Vec3& pos);   // hides a unit wreck

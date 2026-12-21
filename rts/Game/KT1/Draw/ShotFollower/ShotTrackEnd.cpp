@@ -103,7 +103,7 @@ void Impact(Ctx& c, Slot slot, const ImpactPart& i, const FollowWorld& world) {
 // a pooled look's impact by what is at the end point: a unit (its set and fragments), under the water (the
 // underwater set at a quarter size), on the water, else the ground; an empty water or underwater set falls back to
 // the ground set. Clear of both, the air set where the look has one
-void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
+void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world, Core::Projectiles::EndCause cause) {
 	if (r.muzzle.empty() && r.land.empty() && r.unit_hit.empty() && r.fragments.empty() && r.water.empty()
 		&& r.underwater.empty() && r.air.empty()) return;
 	const ShotTracks& t = c.s.tracks;
@@ -112,9 +112,10 @@ void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 	const Plan::Vec3 end = Plan::EndPoint({p.x, p.y, p.z}, {v.x, v.y, v.z}, c.in.config.plan.endLiftImpact,
 		[&world](float x, float z) { return Ground(world, x, z); });
 	const Vec3 at{end.x, end.y, end.z};
-	const bool onUnit = world.unitNear != nullptr && world.unitNear(world.ctx, at, c.in.config.track.unit_hit_radius);
+	const bool nearUnit = world.unitNear != nullptr && world.unitNear(world.ctx, at, c.in.config.track.unit_hit_radius);
 	const float ground = Ground(world, at.x, at.z);
-	const bool inAir = !onUnit && !r.air.empty() && EndsInAir(at.y, ground, world.waterLevel, c.in.config.plan.endLiftImpact);
+	const bool inAir = !r.air.empty() && (!nearUnit || EndedInPlace(cause)) && EndsInAir(cause, at.y, ground, world.waterLevel, c.in.config.plan.endLiftImpact);
+	const bool onUnit = nearUnit && !inAir;
 	const HitSurface surface = onUnit ? HitSurface::Unit : inAir ? HitSurface::Air : SurfaceAt(at.y, ground, world.waterLevel);
 	c.logLook = r.name.c_str();
 	const Vec3 up{0.0f, 1.0f, 0.0f};
@@ -151,7 +152,7 @@ void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end,
 	Parts::Close(c, slot, r, world);
 	if (!end.quiet) {     // DS-000014: a shield stop draws only the shield's own hit (FAF FxImpactShield)
 		if (c.mode.puffs && r.impact.on) Parts::Impact(c, slot, r.impact, world);
-		Parts::Hit(c, slot, r, world);
+		Parts::Hit(c, slot, r, world, end.cause);
 	}
 	Parts::RemoveTrack(s, end.projectile);
 }

@@ -18,6 +18,7 @@
 
 #include "Game/KT1/Core/Common/DisplayTypes.h"
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 #include "Game/KT1/Core/SimHost/DisplayQueue.h"
 
 namespace KT1::Core::Fx {
@@ -117,6 +118,7 @@ struct ShotEnd {                        // a followed projectile is gone from th
 	Vec3 pos, vel;                      // as last known
 	SeenMask seen = 0;
 	bool quiet = false;                 // gone without an impact (a bubble stopped it): no hit drawn (DS-000014)
+	Projectiles::EndCause cause = Projectiles::EndCause::Unknown;   // why it ended
 };
 
 struct Impact {                         // an explosion a draw system watches (ground shade, lights)

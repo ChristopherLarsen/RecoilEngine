@@ -3,6 +3,7 @@
 #ifndef WEAPON_PROJECTILE_H
 #define WEAPON_PROJECTILE_H
 
+#include "Game/KT1/Core/Projectiles/EndKind.h"   // KT1 hook
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileParams.h" // easier to include this here
 #include "Sim/Weapons/WeaponDef.h"
@@ -30,6 +31,14 @@ public:
 	void Collision(CWeapon* weapon) override;
 	/// KT1 hook (air-end-1221): this interceptor's own end on the shot it met: Collision(), and the effect knows what was struck
 	void CollideWithShot(CWeaponProjectile* shot);
+	/// KT1 hook (air-end-1221): Collision() on the ground or water it met; a plain Collision() is an end in place
+	void CollideWithSurface();
+	/// KT1 hook (air-end-1221): an interceptor or beam ended this shot: it explodes as before, and the effect knows. by: may be null
+	void CollideShotDown(CWeapon* by);
+	/// KT1 hook (air-end-1221): shot down without an explosion: draws the layers its look has for that, then deletes it
+	void DeleteShotDown();
+	/// KT1 hook: why it ended (graphics only); Unknown while it flies
+	KT1::Core::Projectiles::EndCause GetEndCause() const { return endCause; }
 	void Update() override;
 
 	/// @return 0=unaffected, 1=instant repulse, 2=gradual repulse
@@ -104,6 +113,8 @@ protected:
 	float3 bounceParams;
 
 	CWeaponProjectile* struckShot = nullptr;   // KT1 hook: set only while CollideWithShot runs
+	KT1::Core::Projectiles::EndCause toldCause = KT1::Core::Projectiles::EndCause::Unknown;   // KT1 hook: set only while a Collide* call runs
+	KT1::Core::Projectiles::EndCause endCause = KT1::Core::Projectiles::EndCause::Unknown;    // KT1 hook: for the draw side's end event
 };
 
 #endif /* WEAPON_PROJECTILE_H */

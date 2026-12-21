@@ -220,6 +220,7 @@ template<class T> void RaiseShot(const FxEnv& env, const ProjectileIn& in) {
 	e.pos = in.pos;
 	e.vel = in.vel;
 	if constexpr (requires { e.quiet; }) e.quiet = in.quiet;
+	if constexpr (requires { e.cause; }) e.cause = in.cause;
 	e.seen = env.world.seen(env.world.ctx, in.pos);
 	env.out.Raise(e);
 }

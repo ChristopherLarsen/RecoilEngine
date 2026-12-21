@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Game/KT1/Core/Projectiles/EndKind.h"   // KT1 hook
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Projectiles/ExplosionListener.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -71,6 +72,10 @@ public:
 		hitObject = {};
 	}
 
+	/// KT1 hook (air-end-1221): why the shot ended (effects only)
+	void operator=(KT1::Core::Projectiles::EndCause c) { cause = c; }
+	KT1::Core::Projectiles::EndCause GetCause() const { return cause; }
+
 	template<typename T>
 	T* GetTyped() const {
 		if (!std::holds_alternative<T*>(hitObject))
@@ -90,6 +95,7 @@ public:
 	}
 private:
 	VariantType hitObject;
+	KT1::Core::Projectiles::EndCause cause = KT1::Core::Projectiles::EndCause::Unknown;
 };
 
 struct CExplosionParams {

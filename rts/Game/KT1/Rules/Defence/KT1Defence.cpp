@@ -319,7 +319,8 @@ public:
 			e.x = m->pos.x;
 			e.z = m->pos.z;
 			Damage::ShotDown(missile, {m->pos.x, m->pos.y, m->pos.z});   // DS-000222: before it goes
-			m->Delete();
+			if (CWeaponProjectile* s = WeaponShot(missile)) s->DeleteShotDown();   // PARITY: its shot-down effect
+			else m->Delete();
 		}
 		entries.push_back(e);
 	}

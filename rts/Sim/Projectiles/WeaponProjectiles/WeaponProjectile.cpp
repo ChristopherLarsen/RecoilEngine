@@ -46,6 +46,8 @@ CR_REG_METADATA(CWeaponProjectile,(
 	CR_MEMBER(bounces),
 	CR_MEMBER(weaponNum),
 	CR_IGNORED(struckShot),
+	CR_IGNORED(toldCause),
+	CR_IGNORED(endCause),
 
 	CR_POSTLOAD(PostLoad)
 ))
@@ -200,13 +202,15 @@ void CWeaponProjectile::Explode(
 	float3 impactDir
 ) {
 	const DamageArray& damageArray = damages->GetDynamicDamages(startPos, impactPos);
+	const KT1::Core::Projectiles::EndCause cause = KT1::Core::Projectiles::ExplosionCause(toldCause,
+		hitUnit != nullptr || hitFeature != nullptr || hitWeapon != nullptr || struckShot != nullptr);
 	const CExplosionParams params = {
 		.pos                  = impactPos,
 		.dir                  = impactDir.SafeNormalize(),
 		.damages              = damageArray,
 		.weaponDef            = weaponDef,
 		.owner                = owner(),
-		.hitObject            = ExplosionHitObject(hitUnit, hitFeature, hitWeapon, struckShot),
+		.hitObject            = ExplosionHitObject(hitUnit, hitFeature, hitWeapon, struckShot, cause),
 		.craterAreaOfEffect   = damages->craterAreaOfEffect,
 		.damageAreaOfEffect   = damages->damageAreaOfEffect,
 		.edgeEffectiveness    = damages->edgeEffectiveness,
@@ -226,6 +230,7 @@ void CWeaponProjectile::Explode(
 
 	// remove ourselves from the simulation (otherwise
 	// keep traveling and generating more explosions)
+	endCause = cause;
 	CProjectile::Collision();
 }
 
@@ -250,6 +255,36 @@ void CWeaponProjectile::CollideWithShot(CWeaponProjectile* shot)
 	struckShot = shot;
 	Collision();
 	struckShot = nullptr;
+}
+
+void CWeaponProjectile::CollideWithSurface()
+{
+	toldCause = KT1::Core::Projectiles::EndCause::Surface;
+	Collision();
+	toldCause = KT1::Core::Projectiles::EndCause::Unknown;
+}
+
+void CWeaponProjectile::CollideShotDown(CWeapon* by)
+{
+	toldCause = KT1::Core::Projectiles::EndCause::ShotDown;
+	if (by != nullptr)
+		Collision(by);
+	else
+		Collision();
+	toldCause = KT1::Core::Projectiles::EndCause::Unknown;
+}
+
+void CWeaponProjectile::DeleteShotDown()
+{
+	// the standard generator has no layers to pick from
+	if (!deleteMe && weaponDef->impactExplosionGeneratorID != CExplosionGeneratorHandler::EXPGEN_ID_STANDARD) {
+		float3 endDir = speed;
+		explGenHandler.GenExplosion(weaponDef->impactExplosionGeneratorID, pos, endDir.SafeNormalize(),
+			damages->GetDynamicDamages(startPos, pos).GetDefault(), damages->damageAreaOfEffect, 1.0f, owner(),
+			ExplosionHitObject(KT1::Core::Projectiles::EndCause::Removed));
+	}
+	endCause = KT1::Core::Projectiles::EndCause::Removed;
+	Delete();
 }
 
 void CWeaponProjectile::Collision(CFeature* feature)
@@ -359,10 +394,7 @@ void CWeaponProjectile::UpdateInterception()
 				KT1::Core::Projectiles::V3{po->pos.x, po->pos.y, po->pos.z}, frac);
 			const float slackSq = KT1::Core::Projectiles::HomingSlackSq(static_cast<float>(SQUARE_SIZE));
 			if (distSq <= po->speed.SqLength() + slackSq) {
-				if (auto* weapon = GetWeapon(po); weapon)
-					po->Collision(weapon);
-				else
-					po->Collision();
+				po->CollideShotDown(GetWeapon(po));
 				CollideWithShot(po);
 			}
 		}
@@ -372,10 +404,7 @@ void CWeaponProjectile::UpdateInterception()
 			return;
 		// FIXME: if (pos.SqDistance(po->pos) < Square(weaponDef->collisionSize)) {
 		if (pos.SqDistance(po->pos) < Square(damages->damageAreaOfEffect)) {
-			if (auto* weapon = GetWeapon(po); weapon)
-				po->Collision(weapon);
-			else
-				po->Collision();
+			po->CollideShotDown(GetWeapon(po));
 			CollideWithShot(po);
 		}
 	}

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string_view>
 
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
 
@@ -34,9 +35,16 @@ inline HitSurface SurfaceAt(float y, float ground, float waterLevel) {
 	if (ground >= waterLevel) return HitSurface::Land;
 	return y < waterLevel - WATER_BAND ? HitSurface::Underwater : HitSurface::Water;
 }
-constexpr float AIR_END_CLEAR = 4.0f;       // DESIGN: elmos over the end point's own lift that count as mid-air
-// a shot that struck no unit ended in mid-air: clear of the ground, or of the water plane where that is higher
-inline bool EndsInAir(float y, float ground, float waterLevel, float lift) {
+constexpr float AIR_END_CLEAR = 4.0f;       // DESIGN: elmos over the end point's own lift that count as mid-air, where the cause does not tell
+// it ended with nothing struck and no surface met
+inline bool EndedInPlace(Core::Projectiles::EndCause cause) {
+	return cause == Core::Projectiles::EndCause::InPlace || Core::Projectiles::IsShotDown(cause);
+}
+// a shot that struck no unit ended in mid-air: by its cause (PARITY: at any height over the ground or the water), else
+// clear of the ground, or of the water plane where that is higher
+inline bool EndsInAir(Core::Projectiles::EndCause cause, float y, float ground, float waterLevel, float lift) {
+	if (cause == Core::Projectiles::EndCause::Surface) return false;
+	if (EndedInPlace(cause)) return ground >= waterLevel || y >= waterLevel;
 	return y >= (ground > waterLevel ? ground : waterLevel) + lift + AIR_END_CLEAR;
 }
 enum Salt : uint32_t { SALT_PUFF = 1, SALT_PATH = 2, SALT_ENTER = 3, SALT_MUZZLE = 4, SALT_HIT = 5, SALT_FRAGMENT = 6 };

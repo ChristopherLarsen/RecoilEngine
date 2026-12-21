@@ -250,6 +250,7 @@ private:
 		in.pos = ToVec(p.pos);
 		in.vel = ToVec(p.speed);
 		in.quiet = p.quietDelete;
+		in.cause = static_cast<const CWeaponProjectile&>(p).GetEndCause();
 		return in;
 	}
 

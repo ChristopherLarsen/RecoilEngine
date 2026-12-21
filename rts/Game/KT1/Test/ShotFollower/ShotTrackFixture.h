@@ -147,8 +147,9 @@ struct Rig {
 	}
 	void Heads(float offset = 0.0f) { RebuildRibbonHeads(state, config, offset, HeadTime(offset)); }
 	// the end event carries the place the shot ended: one step on from the last sample
-	void End(int32_t projectile, bool quiet = false) {
+	void End(int32_t projectile, bool quiet = false, Core::Projectiles::EndCause cause = Core::Projectiles::EndCause::Unknown) {
 		ShotEnd end;
+		end.cause = cause;
 		end.quiet = quiet;
 		end.projectile = projectile;
 		end.owner = 7;

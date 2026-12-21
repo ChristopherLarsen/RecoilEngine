@@ -305,9 +305,10 @@ KT1_RATE_CASE("SHOTT-WATER-HITS", "a pooled hit picks its water or underwater se
 }
 
 KT1_RATE_CASE("SHOTT-AIR-END", "a pooled shot that ends in mid-air shows its air set, or nothing where that set is a layer without births; without one, the land set") {
+	using KT1::Core::Projectiles::EndCause;
 	using namespace KT1::ShotFollower::Parts;
-	KT1_CHECK(!EndsInAir(2.0f, 0.0f, -100.0f, 2.0f) && EndsInAir(6.0f, 0.0f, -100.0f, 2.0f));
-	KT1_CHECK(!EndsInAir(2.0f, -50.0f, 0.0f, 2.0f) && EndsInAir(30.0f, -50.0f, 0.0f, 2.0f));   // over the water plane, not the sea bed
+	KT1_CHECK(!EndsInAir(EndCause::Unknown, 2.0f, 0.0f, -100.0f, 2.0f) && EndsInAir(EndCause::Unknown, 6.0f, 0.0f, -100.0f, 2.0f));
+	KT1_CHECK(!EndsInAir(EndCause::Unknown, 2.0f, -50.0f, 0.0f, 2.0f) && EndsInAir(EndCause::Unknown, 30.0f, -50.0f, 0.0f, 2.0f));   // over the water plane, not the sea bed
 
 	Rig rig(testCase.StepsPerSecond());
 	ShotRecipe& r = rig.config.recipes[1];
@@ -331,5 +332,34 @@ KT1_RATE_CASE("SHOTT-AIR-END", "a pooled shot that ends in mid-air shows its air
 	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand == land);
 	r.air.clear();   // no air set: as before
 	rig.End(4);
+	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand > land);
+}
+
+KT1_RATE_CASE("SHOTT-AIR-END-CAUSE", "a pooled shot that runs out just over the ground or the water shows its air set; one that met the ground never does") {
+	using namespace KT1::ShotFollower::Parts;
+	using KT1::Core::Projectiles::EndCause;
+	for (const EndCause cause : {EndCause::InPlace, EndCause::ShotDown, EndCause::Removed}) {
+		KT1_CHECK(EndsInAir(cause, 0.0f, 0.0f, -100.0f, 2.0f));
+		KT1_CHECK(EndsInAir(cause, 1.0f, -50.0f, 0.0f, 2.0f) && !EndsInAir(cause, -5.0f, -50.0f, 0.0f, 2.0f));
+	}
+	KT1_CHECK(!EndsInAir(EndCause::Surface, 500.0f, 0.0f, -100.0f, 2.0f));
+
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = rig.config.recipes[1];
+	PoolLayer puff = r.land.front();
+	puff.code = "airpuff";
+	puff.births = {{0.0f, 3}};
+	r.air = {puff};
+	InitFollower(rig.state, rig.config, 1024);
+	for (int n = 0; n < 3; ++n) rig.Shot(1);
+	rig.Step();
+	rig.End(1, false, EndCause::Surface);
+	KT1_CHECK(rig.state.stats.pfxAir == 0 && rig.state.stats.pfxLand > 0);
+	const auto land = rig.state.stats.pfxLand;
+	rig.world.waterLevel = 100.0f;   // right on the water plane, where the height alone tells of no mid-air end
+	rig.End(2, false, EndCause::InPlace);
+	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand == land);
+	r.air.clear();   // no air set: as before
+	rig.End(3, false, EndCause::InPlace);
 	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand > land);
 }
