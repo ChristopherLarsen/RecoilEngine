@@ -20,12 +20,12 @@
 
 namespace KT1::Core::EconomyRules::Upgrade {
 
-// PARITY (2026-12-19, the original's unit finish hook): the new structure carries the damage of the old one in whole points, scaled by the
-// new maximum. damage = oldMax - oldHealth; share = damage / newMax; health = oldMax * (1 - share). Never below 1, never above newMax.
+// PARITY (2026-12-20): the new structure carries the old one's damage in points: newMax - (oldMax - oldHealth). The original's finish hook
+// sets the OLD unit to oldMax * (1 - damage / newMax), and its engine then gives the new unit the old one's health share, which comes to
+// newMax - damage; an undamaged structure is full after the upgrade. Never below 1, never above newMax.
 inline float CarriedHealth(float oldHealth, float oldMax, float newMax) {
 	if (!(newMax > 0.0f) || !(oldMax > 0.0f)) return newMax;
-	const float share = (oldMax - oldHealth) / newMax;
-	const float health = oldMax * (1.0f - share);
+	const float health = newMax - (oldMax - oldHealth);
 	return health < 1.0f ? 1.0f : (health > newMax ? newMax : health);
 }
 
