@@ -114,6 +114,7 @@ public:
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
 	bool IsSubmergedOrdered() const { return subOrdered; }
+	int DepthStartFrame() const { return depthStartFrame; }   // the last dive or surface order; the creation frame before any
 	/// 03-120: the stay-in-water toggle as ordered (true while the water-only move def drives)
 	bool IsStayInWater() const { return stayInWater; }
 	/// 03-023: the live formation facts the priority rules compare (group, lead, slot order, lag to the lead)

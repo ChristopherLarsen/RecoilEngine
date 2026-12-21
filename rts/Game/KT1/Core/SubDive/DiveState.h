@@ -45,6 +45,13 @@ inline bool StartSubmerged(bool requested, bool beingBuilt, bool diveOnCompletio
 	return requested && !(beingBuilt && diveOnCompletion);
 }
 
+// PARITY: the Seraphim destroyer and mobile sonar (supcom_dive_on_completion) take a dive order when a builder finishes
+// them; one that is spawned complete stays surfaced. A spawned hull finishes on the frame it is created, a built one later.
+// The start layer has no say in it: MOV-011 v4 starts every submarine surfaced.
+inline bool DiveWhenBuilt(bool diveOnCompletion, bool submerged, int createdFrame, int finishedFrame) {
+	return diveOnCompletion && !submerged && finishedFrame > createdFrame;
+}
+
 // 03-085/121: Down starts the restrictions and Top releases them. Layer queries alone
 // cannot distinguish a descending hull from one that is still at the surface.
 inline bool BelowSurface(bool ordered, bool changing) {

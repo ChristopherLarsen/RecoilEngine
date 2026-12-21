@@ -22,6 +22,13 @@ KT1_CASE("SUBDIVE-COMPLETION", "only a deferred hull under construction waits fo
 	KT1_CHECK(!StartSubmerged(false, false, true));
 }
 
+KT1_CASE("SUBDIVE-DIVE-WHEN-BUILT", "PARITY: a hull with the dive-on-completion flag dives when a builder finishes it, not when it is spawned") {
+	KT1_CHECK(DiveWhenBuilt(true, false, 100, 900));
+	KT1_CHECK(!DiveWhenBuilt(true, false, 100, 100));   // spawned complete
+	KT1_CHECK(!DiveWhenBuilt(true, true, 100, 900));    // already ordered down
+	KT1_CHECK(!DiveWhenBuilt(false, false, 100, 900));  // every other submarine stays up
+}
+
 KT1_CASE("SUBDIVE-FINAL-STEP", "03-071/084 idle units still apply the final pose on the frame their layer changes") {
 	// Surfacing from 1.75 of a 3-unit dive takes 17.5 of 30 frames.
 	for (const float duration : {17.5f, 18.0f}) {

@@ -23,6 +23,7 @@
 
 #include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/SubDive/DiveState.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Buttons.h"
@@ -34,6 +35,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/MapDamage.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -157,8 +159,8 @@ public:
 			const auto* mt = u ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
 			if (mt == nullptr) return 0;
 			// 03-122: factory and engineer builds use the normal dive order, including its time and button.
-			if (mt->IsSubmarine() && !mt->IsSubmergedOrdered() && Custom(*u->unitDef, "supcom_dive_on_completion") == "1"
-					&& Custom(*u->unitDef, "supcom_start_submerged") == "1")
+			if (mt->IsSubmarine() && KT1::Core::SubDive::DiveWhenBuilt(Custom(*u->unitDef, "supcom_dive_on_completion") == "1",
+					mt->IsSubmergedOrdered(), mt->DepthStartFrame(), gs->frameNum))
 				OI::SetDive(u->id, true);
 			// 03-120: only human armies lock by default. Movement refuses the lock on land.
 			if (mt->StayInWaterCapable() && MatchEndApi::Human(u->team))
