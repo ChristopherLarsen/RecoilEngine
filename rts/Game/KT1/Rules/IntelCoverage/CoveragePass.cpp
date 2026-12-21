@@ -123,7 +123,7 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	d.mayCloak = ud.canCloak || d.cloak || Yes(ud, "int_cloak_param") || Yes(ud, "kt1_stillhide_on");
 	const std::string* code = Text(ud, "eco_code");
 	int32_t fakes = static_cast<int32_t>(std::floor(Number(ud, "spc_jam_blips") + HALF));
-	if (code != nullptr && jamOff.count(*code) > 0) fakes = 0;
+	if (code != nullptr && jamOff.count(*code) > 0 && Text(ud, "spc_jam_enhancement") == nullptr) fakes = 0;   // an upgrade's jammer has its own gate
 	const bool jams = Text(ud, "spc_jam_radius") != nullptr;
 	if (jams && fakes > 0) {
 		d.jamRadius = Number(ud, "spc_jam_radius");

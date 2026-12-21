@@ -92,6 +92,7 @@ private:
 			if (view.UnitDefParam(defId, "spc_jam_radius", param)) {
 				try { spc = std::stof(std::string(param)); } catch (...) { spc = 0.0f; }   // tonumber: a bad value is none
 			}
+			if (view.UnitDefParam(defId, "spc_jam_enhancement", param)) spc = 0.0f;   // an upgrade's jammer: the input view draws its live ring
 			r = JR::JamRadius(spc, view.UnitDefInfo(defId, def) ? def.jammerRadius : 0.0f, look);
 		}
 		return r;

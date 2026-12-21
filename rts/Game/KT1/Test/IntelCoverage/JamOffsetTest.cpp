@@ -107,3 +107,14 @@ KT1_CASE("JAMOFF-SAVE", "a fake's offset and the def's minimum radius save and r
 	Save(t, again);
 	KT1_CHECK(again.Bytes() == w.Bytes());
 }
+
+KT1_CASE("SPC-006-DEPUTY-JAMMER", "an upgrade's jammer works only while the upgrade gives the unit its switch; other jammers follow activation") {
+	KT1_CHECK(!JamSwitchedOn(true, true, false, false, true));    // not fitted: an active unit jams nothing
+	KT1_CHECK(JamSwitchedOn(true, true, true, true, true));       // fitted: on
+	KT1_CHECK(JamSwitchedOn(true, false, true, true, true));      // not off the unit's activation
+	KT1_CHECK(!JamSwitchedOn(true, true, true, true, false));     // switched off by the player
+	KT1_CHECK(!JamSwitchedOn(true, true, false, false, false));   // removed
+	KT1_CHECK(JamSwitchedOn(false, true, false, false, false));   // a jammer of its own, no switch
+	KT1_CHECK(!JamSwitchedOn(false, false, true, true, true));
+	KT1_CHECK(!JamSwitchedOn(false, true, true, true, false));
+}
