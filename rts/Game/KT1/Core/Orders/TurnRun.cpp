@@ -710,9 +710,16 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	if (def->Has(DefFlag::Repairs)) {   // R4
 		// DS-000167 PARITY:faf-re CUnitGuardTask: a landed aircraft short of fuel is work too
 		if ((g.health < g.maxHealth || (g.fuelShort && !g.airborne)) && !g.beingBuilt) {
-			if (frontOwn)
-				RemoveOne(a, unit, front.tag);
-			InsertOnUnit(a, unit, CommandKind::Repair, guarded, OwnKind::Repair, guarded);
+			// L20866: BuilderCAI can begin the same repair before our first guard turn.
+			// Own that exact step so the construction handoff removes the only repair.
+			if (!frontOwn && hasFront && front.internal && front.kind == CommandKind::Repair
+			    && front.numParams == 1 && front.params[0] == static_cast<float>(guarded)) {
+				a.state.own[slot] = {front.tag, OwnKind::Repair, guarded};
+			} else {
+				if (frontOwn)
+					RemoveOne(a, unit, front.tag);
+				InsertOnUnit(a, unit, CommandKind::Repair, guarded, OwnKind::Repair, guarded);
+			}
 			a.state.guardRepair[slot] = guarded;
 			SetShield(a, unit, slot, NO_UNIT);
 			return;

@@ -1347,7 +1347,9 @@ void CBuilderCAI::ExecuteGuard(Command& c)
 		if (pushRepairCommand) {
 			StopSlowGuard();
 
-			commandQue.push_front(Command(CMD_REPAIR, c.GetOpts(), guardee->id));
+			// KT1 ORD-005: this is a guard subcommand, like assisting curBuild above.
+			// Leave the actual guard visible to OrderIndex and out of repeat copies.
+			commandQue.push_front(Command(CMD_REPAIR, c.GetOpts() | INTERNAL_ORDER, guardee->id));
 			inCommand = CMD_STOP;
 			return;
 		}
