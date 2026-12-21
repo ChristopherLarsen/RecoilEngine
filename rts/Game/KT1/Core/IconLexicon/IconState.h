@@ -33,6 +33,9 @@ struct Rgb {
 	float r = 0.0f, g = 0.0f, b = 0.0f;
 };
 
+// DS-000076: a spectator who follows one side sees with that side's sight, so only the full view turns contacts off
+constexpr bool ReadsAll([[maybe_unused]] bool spectating, bool fullView) { return fullView; }
+
 // what the adapter reads of one unit
 struct IconUnitFacts {
 	int32_t id = -1;
@@ -40,7 +43,7 @@ struct IconUnitFacts {
 	int32_t team = 0;
 	int32_t unitSlot = 0;              // its per-object uniform index
 	Relation relation = Relation::Enemy;
-	bool fullView = false;             // spectator or full local view: no contacts, no ghosts
+	bool fullView = false;             // the local view reads every unit (ReadsAll): no contacts, no ghosts
 	bool inLos = false, inRadar = false;
 	bool seenBefore = false;           // sight once had (the previous-LOS bit): a structure keeps a ghost icon
 	bool selected = false;
