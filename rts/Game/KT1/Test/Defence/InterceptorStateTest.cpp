@@ -262,7 +262,7 @@ KT1_CASE("INTERCEPT-TRACKS", "a tracking interceptor turns at its rate at its ow
 }
 
 KT1_CASE("INTERCEPT-LOST-BRAKES", "with its target gone one anti-torpedo brakes for its half second, and another falls and lives out its flight time") {
-	const auto fly = [](float accel, float fall, World& w) {
+	const auto fly = [&testCase](float accel, float fall, World& w) {
 		DefenceState s = Make();
 		s.weapons[DEF].tracks = true;
 		Turn(s, 0.2f);
@@ -393,7 +393,7 @@ KT1_CASE("ABM-MEET", "a straight shot is aimed where the missile will be; one it
 }
 
 KT1_CASE("ABM-STRAIGHT", "a missile defence's straight shot keeps its way, hits the missile it was led at and misses one that turned; with its target gone it flies on") {
-	const auto fly = [](bool turns) {
+	const auto fly = [&testCase](bool turns) {
 		DefenceState s = Against();
 		s.weapons[DEF].straight = true;
 		s.weapons[DEF].range = 90;
