@@ -101,7 +101,7 @@ Refusal LayerOf(const LayerReach& r, int32_t t, const TargetingContext& c, Targe
 	const bool hasPos = world.Position(t, pos);
 	const Layer layer = world.MovementLayer(t);
 	// no position: the Lua's `y and ...` is false, the land rule stands in
-	return LayerCheck(r, td != nullptr && td->air, layer, hasPos ? pos[1] : 0, hasPos ? world.Height(t) : 0);
+	return LayerCheck(r, td != nullptr && td->air && !world.Landed(t), layer, hasPos ? pos[1] : 0, hasPos ? world.Height(t) : 0);
 }
 
 bool Overkill(const TargetingParams& p) { return p.overkillFactor > 0; }

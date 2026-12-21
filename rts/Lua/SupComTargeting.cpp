@@ -150,11 +150,11 @@ double HDist(const CUnit* a, const CUnit* b) {
 }
 
 bool LayerOK(const WDef& w, const CUnit* t) {
-	if (t->unitDef->canfly)
+	const std::string_view l = SupComLayer::Name(*t);
+	if (l == "air")   // a landed aircraft is on the land layer (DS-000112)
 		return (!w.below && w.air);
 	if (w.noGround)
 		return false;
-	const std::string_view l = SupComLayer::Name(*t);
 	if (l == "seabed") {
 		if (!w.above && (w.seafloor || w.under)) return true;
 		// PARITY: UnitWeapon.cpp, an above-water-only weapon takes a seabed target with a point above the water

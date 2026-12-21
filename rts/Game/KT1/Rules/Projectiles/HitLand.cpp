@@ -4,7 +4,9 @@
 #include "HitLand.h"
 
 #include "Game/KT1/Core/Projectiles/HitBox.h"
+#include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/QuadField.h"
@@ -50,6 +52,14 @@ void Apply(CUnit* unit, Core::Projectiles::LandShape shape) {
 
 void OnAircraftState(CUnit* unit, bool wasLanded, bool landed) {
 	Apply(unit, Core::Projectiles::LandSwitch(wasLanded, landed));
+	SyncAirCategory(unit, landed);
+}
+
+void SyncAirCategory(CUnit* unit, bool landed) {
+	if (unit == nullptr || unit->unitDef == nullptr || !unit->unitDef->canfly) return;
+	CCategoryHandler* categories = CCategoryHandler::Instance();
+	unit->category = Core::SubDive::AirLayerCategory(unit->category, unit->unitDef->category,
+		categories->GetCategory("air"), categories->GetCategory("surface"), landed);
 }
 
 void OnBuildState(CUnit* unit, bool wasBeingBuilt, bool beingBuilt) {

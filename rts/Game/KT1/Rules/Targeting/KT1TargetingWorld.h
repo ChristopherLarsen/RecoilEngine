@@ -28,6 +28,7 @@ public:
 	float Height(int32_t unit) override;
 	float Radius(int32_t unit) override;
 	Core::Targeting::Layer MovementLayer(int32_t unit) override;
+	bool Landed(int32_t unit) override;
 	float GroundHeight(float x, float z) override;
 	void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) override;
 	void UnitsInRectangle(float x1, float z1, float x2, float z2, std::vector<int32_t>& out) override;

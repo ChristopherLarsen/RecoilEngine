@@ -121,12 +121,18 @@ float EngineWorld::Radius(int32_t unit) { const CUnit* u = U(unit); return u ? u
 // Spring.GetUnitMoveTypeData(t).supcomLayer
 TG::Layer EngineWorld::MovementLayer(int32_t unit) {
 	const CUnit* u = U(unit);
-	if (u == nullptr || u->unitDef->canfly) return TG::Layer::Unknown; // air has its own target flag
+	if (u == nullptr) return TG::Layer::Unknown;
 	const char* name = SupComLayer::Name(*u);
+	if (std::strcmp(name, "air") == 0) return TG::Layer::Unknown; // air has its own target flag
 	if (std::strcmp(name, "seabed") == 0) return TG::Layer::Seabed;
 	if (std::strcmp(name, "water") == 0) return TG::Layer::Water;
 	if (std::strcmp(name, "sub") == 0) return TG::Layer::Sub;
 	return TG::Layer::Land;
+}
+
+bool EngineWorld::Landed(int32_t unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && u->unitDef->canfly && std::strcmp(SupComLayer::Name(*u), "air") != 0;
 }
 
 // Spring.GetGroundHeight in synced code
