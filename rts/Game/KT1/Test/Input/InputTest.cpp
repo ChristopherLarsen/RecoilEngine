@@ -803,6 +803,24 @@ KT1_CASE("INPUT-ACTIONS", "the action list: the table, the build groups with the
 	KT1_CHECK(list[4].id == "silobuild" && list[4].keys.empty());
 }
 
+KT1_CASE("INPUT-HELPER-SHIFT", "UI-604: order helpers also take their key with Shift held, and yield it to an action bound there") {
+	ActionParts parts;
+	for (const auto* id: {"ringstorage", "ringfab", "ringpower", "assisthighest", "menu"}) parts.table.push_back({id, "Orders", "", id, {}});
+	KT1::Core::HudActions::KeyMap map;
+	map.actions = ActionList(parts);
+	map.SetKeys("ringstorage", {"x"});
+	map.Build();
+	KT1_CHECK(map.Pressed('x', {}, 27) == Specs({"ringstorage"}) && map.Pressed('x', {false, true, false}, 27) == Specs({"ringstorage"}));
+	map.SetKeys("menu", {"shift+x"});
+	map.Build();
+	KT1_CHECK(map.Pressed('x', {false, true, false}, 27) == Specs({"menu"}));
+	KT1_CHECK(map.TwinConflicts().size() == 1 && map.TwinConflicts().front().twinOf == "ringstorage");
+	map.SetKeys("ringstorage", {});
+	map.SetKeys("menu", {"x"});
+	map.Build();
+	KT1_CHECK(map.Pressed('x', {}, 27) == Specs({"menu"}) && map.Pressed('x', {false, true, false}, 27).empty());
+}
+
 KT1_CASE("INPUT-ACTIONS-UNBOUND", "keys the original gives to another action come off the build keys; the rest stay") {
 	ActionParts parts;
 	parts.groups = {{"power", "l", "Power", ""}, {"factory", "o", "Factories", ""}};
@@ -1007,6 +1025,26 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 	const I::Half pgen{8, 8};
 	const auto round = I::RingSpots(I::Ring::Perimeter, mex, pgen);
 	KT1_CHECK(round.size() == 8 && apart(round, pgen));
+}
+
+KT1_CASE("INPUT-RING-SHORTCUT", "UI-195: a second storage press within half a second rings the extractor with fabricators; other quick repeats do nothing") {
+	namespace I = KT1::Core::Input;
+	using K = I::RingKind;
+	constexpr float FPS = 30;
+	I::RingPresses p;
+	KT1_CHECK(p.Press(1, K::Storages, true, 0, FPS) == K::Storages);   // the match's first frame is no repeat
+	KT1_CHECK(p.Press(1, K::Storages, true, 14, FPS) == K::Fabricators);
+	KT1_CHECK(!p.Press(1, K::Storages, true, 20, FPS));
+	KT1_CHECK(!p.Press(1, K::Storages, true, 34, FPS));                // the ignored press restarted both waits
+	KT1_CHECK(p.Press(1, K::Storages, true, 49, FPS) == K::Storages);  // exactly half a second is a new press
+	KT1_CHECK(p.Press(2, K::Storages, true, 50, FPS) == K::Storages);  // each structure has its own wait
+	KT1_CHECK(p.Press(1, K::Storages, true, 51, FPS) == K::Fabricators);
+	KT1_CHECK(!p.Press(1, K::Fabricators, true, 52, FPS));
+	KT1_CHECK(p.Press(3, K::Power, false, 60, FPS) == K::Power);
+	KT1_CHECK(!p.Press(3, K::Power, false, 74, FPS));
+	KT1_CHECK(p.Press(3, K::Power, false, 75, FPS) == K::Power);       // here an ignored press does not restart the wait
+	KT1_CHECK(p.Press(4, K::Storages, false, 80, FPS) == K::Storages);
+	KT1_CHECK(!p.Press(4, K::Storages, false, 81, FPS));               // only extractors get the second ring
 }
 
 KT1_CASE("INPUT-AREA-RADIUS", "17-001: only horizontal ground distance controls click versus area drag") {

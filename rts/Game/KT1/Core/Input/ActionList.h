@@ -36,6 +36,11 @@ inline void IncludePanelActions(ActionParts& parts) {
 
 inline std::vector<Action> ActionList(const ActionParts& parts) {
 	auto out = parts.table;
+	// UI-604: these read Shift to append their orders, as the original's shift_ actions do
+	for (auto& a: out) {
+		for (const char* id: {"assisthighest", "dockdamaged", "loadtransports", "upgradehover", "ringstorage", "ringfab", "ringpower"})
+			if (a.id == id) a.appendWithShift = true;
+	}
 	for (const auto& g: parts.groups) {
 		if (!g.action.empty()) continue;
 		out.push_back({"buildgrp_" + g.id, "Build", "", "Build: " + g.label, {g.key, "shift+" + g.key}});   // Shift: the factory batch
