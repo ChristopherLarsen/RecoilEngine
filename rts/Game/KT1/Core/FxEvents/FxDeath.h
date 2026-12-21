@@ -88,6 +88,19 @@ struct DeathConfig {
 	int timed_pause_ticks = 0;        // DATA: before the final sets
 	std::string timed_set;            // DATA: the timed run's hit (empty: none)
 	std::string air_kill_set;         // DATA: one hit at a kill in flight (empty: none)
+	// DS-000189: a sinking ship or submarine keeps making effects at random places of its hull while it goes down.
+	// A name left empty makes nothing for that depth; all four empty: no sinking effects.
+	std::string sink_above_set;       // DATA: a place still above the water
+	std::string sink_surface_set;     // DATA: a place within sink_surface_units of the water: ripples, wash
+	std::string sink_burst_set;       // DATA: a place under that: the burst or flash under water
+	std::string sink_bubble_set;      // DATA: a place under that: bubbles (made with the burst)
+	int sink_rounds = 4;              // DESIGN: rounds of the sinking effects
+	float sink_round_s = 0.3f;        // DESIGN: round i waits i times this, plus the random wait
+	float sink_wait_s[2] = {0.4f, 1.0f};   // DESIGN: the random wait of one round
+	float sink_surface_units = 1.0f;  // DESIGN: map units under the water that still count as the surface
+	float sink_seconds_per_size = 4.0f;    // DESIGN: the sink lasts this per map unit of size ...
+	float sink_size_min = 2.0f;       // DESIGN: ... the size clamped to this
+	float sink_size_max = 7.0f;       // DESIGN: ... and this
 	std::vector<DamageCountRow> damage_counts;        // DATA
 	std::vector<DamageStateRow> damage_states;        // DATA
 	template<class S> void Describe(S& s) {
@@ -109,6 +122,17 @@ struct DeathConfig {
 		s.Field("timed_pause_ticks", timed_pause_ticks);
 		s.Field("timed_set", timed_set);
 		s.Field("air_kill_set", air_kill_set);
+		s.Field("sink_above_set", sink_above_set);
+		s.Field("sink_surface_set", sink_surface_set);
+		s.Field("sink_burst_set", sink_burst_set);
+		s.Field("sink_bubble_set", sink_bubble_set);
+		s.Field("sink_rounds", sink_rounds);
+		s.Field("sink_round_s", sink_round_s);
+		s.Field("sink_wait_s", sink_wait_s);
+		s.Field("sink_surface_units", sink_surface_units);
+		s.Field("sink_seconds_per_size", sink_seconds_per_size);
+		s.Field("sink_size_min", sink_size_min);
+		s.Field("sink_size_max", sink_size_max);
 		s.List("damage_counts", damage_counts, [](auto& o, DamageCountRow& r) { r.Describe(o); });
 		s.List("damage_states", damage_states, [](auto& o, DamageStateRow& r) { r.Describe(o); });
 	}
@@ -124,6 +148,7 @@ struct DeathPlan {
 	std::vector<DamageState> states[3];         // by fx class: mobile, structure, sub
 	std::vector<std::string> sets;              // the set names the indexes above point at
 	int32_t timedSet = -1, airKillSet = -1;
+	int32_t sinkAbove = -1, sinkSurface = -1, sinkBurst = -1, sinkBubble = -1;   // DS-000189
 	float topFraction = 0.0f;                   // the highest threshold of any class
 };
 

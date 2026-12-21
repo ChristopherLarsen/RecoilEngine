@@ -129,6 +129,42 @@ void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, cons
 	env.state.pending.push_back({at, set, in.unit, in.now.defId, pos});
 }
 
+// DS-000189 (the original's sinking effects): a ship or submarine that goes down keeps making effects at random places of
+// its hull, in rounds, while it sinks. The hull is taken to go down by its own height over the sink time. A place above the
+// water pops, one at the surface ripples, one under it bursts and bubbles. Everything is drawn and queued at the death.
+void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, float sx, float sy, float sz) {
+	const DeathConfig& c = env.config.death;
+	const DeathPlan& plan = env.defs.death;
+	if (layer != DeathLayer::Water && layer != DeathLayer::Sub) return;
+	if (KindOf(env, in.now.defId) == DeathKind::Structure) return;
+	if (plan.sinkAbove < 0 && plan.sinkSurface < 0 && plan.sinkBurst < 0 && plan.sinkBubble < 0) return;
+	const Vec3& p = in.now.pos;
+	const float mu = c.map_unit;
+	const float size = std::clamp(std::max(sx, sz), c.sink_size_min, c.sink_size_max);
+	const int32_t last = env.step + Rate::Steps(c.sink_seconds_per_size * size);
+	const float drop = sy * mu;                       // the hull goes down by its own height
+	const float floorY = env.world.groundHeight(env.world.ctx, p.x, p.z);
+	int32_t at = env.step;
+	for (int32_t round = 0; round < c.sink_rounds; ++round) {
+		const float wait = c.sink_wait_s[0] + Random(env) * (c.sink_wait_s[1] - c.sink_wait_s[0]);
+		at += Rate::Steps(static_cast<float>(round) * c.sink_round_s + wait);
+		const Vec3 spot = {p.x + (Random(env) - HALF) * sx * mu, Random(env) * sy * mu,
+			p.z + (Random(env) - HALF) * sz * mu};
+		if (at > last) break;
+		const float gone = last > env.step ? static_cast<float>(at - env.step) / static_cast<float>(last - env.step) : 1.0f;
+		const float y = p.y + spot.y - drop * gone;   // where that place of the hull is by then
+		if (y < floorY) break;                         // on the sea floor: the sinking is over
+		const Vec3 at3 = {spot.x, y, spot.z};
+		const float depth = -y / mu;                  // map units under the water
+		if (depth < 0.0f) Later(env, at, plan.sinkAbove, in, at3);
+		else if (depth < c.sink_surface_units) Later(env, at, plan.sinkSurface, in, at3);
+		else {
+			Later(env, at, plan.sinkBurst, in, at3);
+			Later(env, at, plan.sinkBubble, in, at3);
+		}
+	}
+}
+
 // fx_death_sets: the wait (one draw), a structure's timed hits (four draws each), then the base and extra sets
 void QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const DeathConfig& c = env.config.death;
@@ -159,6 +195,7 @@ void QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const Vec3 middle = {p.x, p.y + sy * mu * HALF, p.z};
 	if (parts.base >= 0) Later(env, at, parts.base, in, middle);
 	if (parts.extra >= 0) Later(env, at, parts.extra, in, middle);
+	QueueSinkSets(env, in, layer, sx, sy, sz);
 }
 
 void RingMark(const FxEnv& env, const Vec3& pos) {

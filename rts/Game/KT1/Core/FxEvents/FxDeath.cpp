@@ -107,6 +107,10 @@ bool ResolveDeathPlan(const DeathConfig& c, DeathPlan& out) {
 	const bool states = ResolveStates(c, out);
 	out.timedSet = SetIndex(out, c.timed_set);
 	out.airKillSet = SetIndex(out, c.air_kill_set);
+	out.sinkAbove = SetIndex(out, c.sink_above_set);
+	out.sinkSurface = SetIndex(out, c.sink_surface_set);
+	out.sinkBurst = SetIndex(out, c.sink_burst_set);
+	out.sinkBubble = SetIndex(out, c.sink_bubble_set);
 	return selection && states;
 }
 
