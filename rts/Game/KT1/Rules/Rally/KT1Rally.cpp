@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -202,6 +203,11 @@ void Rally::Given(int32_t u) {
 int32_t Rally::Of(int32_t fac) const {
 	const auto it = state.assist.find(fac);
 	return it != state.assist.end() ? it->second.of : Doors::NO_UNIT;
+}
+
+int32_t RallyApi::AssistOf(int32_t factory) {
+	const Rally* r = Rally::Find();
+	return r != nullptr ? r->Of(factory) : Doors::NO_UNIT;
 }
 
 bool Rally::GuardAllow(int32_t id, int32_t cmd, const std::vector<float>& p, bool fromLua) {
