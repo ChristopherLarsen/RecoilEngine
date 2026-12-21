@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/BuildSteps/BuildStepsSave.h"
 #include "Game/KT1/Core/BuildSteps/Replay.h"
+#include "Game/KT1/Core/BuildSteps/ReplayFields.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Test/KT1TraceCase.h"
@@ -1247,4 +1248,30 @@ KT1_CASE("ECOB-REPLAY", "a recorded run replays with every column the same, chan
 		if (i != rows.size() / 2) cut.Add(rows[i]);
 	cut.Run();
 	KT1_CHECK(cut.Failed() || cut.Computed().size() != notes.size());
+}
+
+KT1_CASE("ECOB-WALK-TRACE-UNIT", "a unit's trace row carries the vetoes and airborne; a row without them keeps its older, shorter form") {
+	size_t plain = 0;
+	for (int bits = 0; bits < 8; ++bits) {
+		UnitFacts in;
+		in.exists = true;
+		in.def = SITE;
+		in.health = 30;
+		in.regenPerSecond = 2;
+		in.noCapture = (bits & 1) != 0;
+		in.noReclaim = (bits & 2) != 0;
+		in.airborne = (bits & 4) != 0;
+		Trace::Bytes bytes;
+		Fields::Put put{bytes};
+		Fields::Each(put, in);
+		if (bits == 0) plain = bytes.Size();
+		KT1_CHECK(bytes.Size() == plain + (in.airborne ? 3 : (bits != 0 ? 2 : 0)));
+		Trace::ByteReader reader(bytes.View());
+		Fields::Get get{reader};
+		UnitFacts out;
+		Fields::Each(get, out);
+		KT1_CHECK(!reader.Failed() && reader.Left() == 0);
+		KT1_CHECK(out.noCapture == in.noCapture && out.noReclaim == in.noReclaim && out.airborne == in.airborne);
+		KT1_CHECK(out.exists && out.def == SITE && out.health == 30 && out.regenPerSecond == 2);
+	}
 }
