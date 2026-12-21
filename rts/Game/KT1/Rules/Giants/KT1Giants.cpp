@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <vector>
 #include <map>
+#include "Game/KT1/Core/Giants/Claw.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include <unordered_set>
 
@@ -211,12 +212,12 @@ private:
 			if (c.target >= 0) { held.erase(c.target); c.target = -1; }
 			if (frame < c.nextGrab) return;
 			c.nextGrab = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_reload", 15));
-			const float lo = ParamNumber(cp, "spc_tractor_min", 2), hi = ParamNumber(cp, "spc_tractor_range", 30);
+			const float lo = ParamNumber(cp, "spc_tractor_min", Core::Giants::CLAW_MIN), hi = ParamNumber(cp, "spc_tractor_range", Core::Giants::CLAW_RANGE);
 			float best = hi * hi + 1;
 			for (CUnit* o: unitHandler.GetActiveUnits()) {
 				if (!Grabbable(g, o)) continue;
 				const float d2 = g->pos.SqDistance2D(o->pos);
-				if (d2 >= lo * lo && d2 <= hi * hi && (d2 < best || (d2 == best && t && o->id < t->id))) { best = d2; t = o; }
+				if (Core::Giants::ClawReaches(d2, lo, hi) && (d2 < best || (d2 == best && t && o->id < t->id))) { best = d2; t = o; }
 			}
 			if (t == nullptr) return;
 			c.target = t->id; c.instance = t->GetSyncID(); held.insert(t->id);
@@ -230,7 +231,7 @@ private:
 		}
 		static const char* const SPEED[3] = {"spc_tractor_speed_t1", "spc_tractor_speed_t2", "spc_tractor_speed_t3"};
 		const int tier = std::max(1, std::min(3, Tier(t)));
-		const float step = ParamNumber(cp, SPEED[tier - 1], 16.0f - 3.0f * (tier - 1)) / GAME_SPEED;
+		const float speed = ParamNumber(cp, SPEED[tier - 1], Core::Giants::ClawSpeed(tier));
 		const float3 to = g->pos + UpVector * g->height * 0.5f - t->pos;
 		const float d = to.Length();
 		if (d <= g->radius || t->health <= floorHp) {
@@ -238,7 +239,7 @@ private:
 			t->ForcedKillUnit(g, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write no check mode
 			return;
 		}
-		t->Move(to * (std::min(step, d) / d), true);   // KT1 lint: allow direct-write no check mode
+		t->Move(to * (Core::Giants::ClawStep(speed, d, GAME_SPEED) / d), true);   // KT1 lint: allow direct-write no check mode
 	}
 
 	std::vector<int> owners;
