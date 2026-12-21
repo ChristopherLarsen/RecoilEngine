@@ -328,8 +328,8 @@ void MatchEnd::Left(uint8_t reason) {
 }
 
 bool MatchEnd::AlliedVictory(int32_t team, bool on) {
-	// MCH-002 v6 R3 / MCH-001 v2 R5: accepted while a victory is only proposed (the next check drops the proposal when the
-	// toggle turns it off); ignored once the victory is confirmed, and while team_lock is on
+	// MCH-002 v6 R3 / MCH-001 v2 R5: accepted while a victory is only proposed (turning it off
+	// holds the victory back but keeps the proposal, DS-000179); ignored once the victory is confirmed, and while team_lock is on
 	if (state.endingAt) {
 		LOG("[M1] allied victory change ignored: the victory is confirmed");
 		return false;

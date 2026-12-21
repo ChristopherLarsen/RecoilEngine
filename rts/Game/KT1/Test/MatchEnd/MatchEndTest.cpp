@@ -85,7 +85,7 @@ KT1_CASE("MATCHEND-ALLIED", "allies win together only with allied victory on") {
 	KT1_CHECK(s.proposal && s.proposal->set == std::vector<int32_t>({0, 1}));
 }
 
-KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately and one withdrawal cancels a proposal") {
+KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately and one withdrawal holds a victory back") {
 	State s;
 	s.values = Set();
 	Fake w;
@@ -102,12 +102,43 @@ KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately 
 	KT1_CHECK(s.proposal && b.SetAlliedVictory(1, false, false));
 	KT1_CHECK(b.SetAlliedVictory(0, true, false) && !w.AlliedVictory(1));
 	b.Frame(3, false, true);
-	KT1_CHECK(!s.proposal);
-	w.alive.erase(1);
 	b.Frame(4, false, true);
-	KT1_CHECK(s.proposal && s.proposal->frame == 4 && !b.SetAlliedVictory(1, true, false));
-	b.Frame(6, false, true);
+	KT1_CHECK(s.proposal && s.proposal->frame == 2 && !s.endingAt);   // DS-000179: kept, but no victory
+	w.alive.erase(1);
+	b.Frame(5, false, true);
+	KT1_CHECK(s.proposal && s.proposal->frame == 5 && !b.SetAlliedVictory(1, true, false));
+	b.Frame(7, false, true);
 	KT1_CHECK(s.endingAt && !b.SetAlliedVictory(0, false, false));
+}
+
+KT1_CASE("MATCHEND-LAPSED-PROPOSAL", "DS-000179, MCH-002 v6: a lapsed proposal keeps its first frame for the same armies; other armies start a new wait") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.teams = {0, 1};
+	w.alive = {0, 1};
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	b.Frame(1, false, true);
+	KT1_CHECK(s.proposal && s.proposal->frame == 1);
+	KT1_CHECK(b.SetAlliedVictory(1, false, false));
+	for (int32_t f = 2; f <= 5; ++f) b.Frame(f, false, true);
+	KT1_CHECK(!s.endingAt);
+	KT1_CHECK(b.SetAlliedVictory(1, true, false));
+	b.Frame(6, false, true);
+	KT1_CHECK_EQ(s.endingAt.value_or(0), 9);   // confirm (2) passed since frame 1: victory at once, the end 3 later
+
+	State again;
+	again.values = Set();
+	Book c(again, w);
+	c.Begin("command");
+	c.Frame(1, false, true);
+	KT1_CHECK(c.SetAlliedVictory(1, false, false));
+	c.Frame(5, false, true);
+	w.alive.erase(1);
+	c.Frame(6, false, true);
+	KT1_CHECK(again.proposal && again.proposal->frame == 6 && !again.endingAt);
 }
 
 KT1_CASE("MATCHEND-NO-RESIGN", "DS-000134, MCH-002 R7: a player's message cannot resign an army; draws still arrive") {

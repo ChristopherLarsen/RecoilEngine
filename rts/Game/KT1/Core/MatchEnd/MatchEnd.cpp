@@ -417,7 +417,8 @@ void Book::Victory(int32_t f, bool alliedVictory) {
 	bool together = true;
 	for (size_t i = 0; i < list.size(); ++i) for (size_t j = i + 1; j < list.size(); ++j) together = together && w.Allied(list[i], list[j]);
 	const bool consent = list.size() == 1 || (alliedVictory && std::all_of(list.begin(), list.end(), [&](int32_t t) { return w.AlliedVictory(t); }));
-	if (!together || !consent) { s.proposal.reset(); return; }
+	// DS-000179 (parity: FAF AbstractVictoryCondition; MCH-002 v6): a lapsed proposal is kept, so the same armies win at once when the wait has passed
+	if (!together || !consent) return;
 	if (!s.proposal || s.proposal->set != list) {
 		std::set<int32_t> winners;
 		for (const int32_t t : list) winners.insert(w.AllyTeam(t));
