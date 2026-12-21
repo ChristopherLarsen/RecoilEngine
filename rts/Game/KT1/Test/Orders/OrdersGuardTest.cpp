@@ -313,3 +313,10 @@ KT1_CASE("ORD-DS31-HOVER-SHIP-NAVAL", "DS-000031: a hover-primary amphibious shi
 	f.land = true;
 	KT1_CHECK(Near(GuardScanRadiusMu(f), 80));
 }
+
+
+KT1_CASE("ORD-GUARD-ABOARD", "KT1-NEXT-1317: a guard ends when its unit is loaded, as in the original's guard task") {
+	KT1_CHECK(GuardEndsAboard(true, false));
+	KT1_CHECK(!GuardEndsAboard(false, false));
+	KT1_CHECK(!GuardEndsAboard(true, true));
+}

@@ -3,6 +3,7 @@
 
 #include "MobileCAI.h"
 #include "Game/KT1/Core/Orders/GroundTries.h"
+#include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Core/Carry/Attachment.h"
@@ -789,6 +790,11 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		return;
 	}
 	if (UpdateTargetLostTimer(guardee->id) == 0) {
+		StopMoveAndFinishCommand();
+		return;
+	}
+	// KT1 hook: KT1-NEXT-1317, the guard ends when the guarded unit is loaded into a transport, as in the original
+	if (KT1::Core::Orders::GuardEndsAboard(guardee->GetTransporter() != nullptr, guardee->beingBuilt)) {
 		StopMoveAndFinishCommand();
 		return;
 	}

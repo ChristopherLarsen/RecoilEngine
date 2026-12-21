@@ -37,6 +37,10 @@ struct BestEnemy {
 	void Offer(UnitId unit, int32_t lane, float d, bool lowestIdTie);
 };
 
+// KT1-NEXT-1317: a guard of a unit ends when that unit is aboard a transport (the original's guard task returns at once when
+// the guarded unit is attached and not being built, CUnitGuardTask 0x00614434), as at its death; it does not wait for the unload
+inline bool GuardEndsAboard(bool guardeeTransported, bool guardeeBeingBuilt) { return guardeeTransported && !guardeeBeingBuilt; }
+
 // a unit at or below the threshold share of its health, and not full (ORD-004 v1 R3)
 bool NeedsRepair(float health, float maxHealth, float threshold, float epsilon);
 

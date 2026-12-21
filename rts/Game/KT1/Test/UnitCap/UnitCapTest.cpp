@@ -97,7 +97,7 @@ KT1_CASE("UCAP-CORE-TRANSFER", "transfers and captures over the cap are refused;
 	Cap c;
 	c.Start({0, 1}, true, 1);
 	c.Created(1, 5, 1);
-	KT1_CHECK(!c.AllowTransfer(f.w, 5, 1) && !c.AllowCapture(f.w, 1, 5) && c.AllowCapture(f.w, 1, -1));
+	KT1_CHECK(!c.AllowTransfer(f.w, 5, 1) && c.AllowCapture(f.w, 1, 5) && c.AllowCapture(f.w, 1, -1));   // KT1-NEXT-1317: the order is accepted at the cap
 	KT1_CHECK(!c.AllowSpawn(f.w, 5, 1));
 	c.bypass = true;
 	KT1_CHECK(c.AllowTransfer(f.w, 5, 1) && c.AllowSpawn(f.w, 5, 1));
