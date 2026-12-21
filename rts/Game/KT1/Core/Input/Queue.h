@@ -414,6 +414,16 @@ inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
 	return onMap ? DragEnd::Moved : DragEnd::Deleted;
 }
 
+// port 17-160 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a click on a queued move that the
+// selection can restart as a patrol does so in place of a move there; the pointer over it shows the hint. The right button
+// does it with no order armed and a move as the default order, the left button with Move armed.
+enum class ConvertBy { None, Left, Right };
+inline ConvertBy PatrolOffered(int armed, int defaultOrder, bool canPatrol) {
+	if (!canPatrol) return ConvertBy::None;
+	if (armed == QueueDetail::MOVE) return ConvertBy::Left;
+	return armed == 0 && defaultOrder == QueueDetail::MOVE ? ConvertBy::Right : ConvertBy::None;
+}
+
 // PARITY-VALUES: the area ground attack's spread (FAF lua sim/commands/area-attack-ground-order.lua, read for reference).
 // count points over a disc of the given radius: the outer ring holds about 2 sqrt(count) of them, the rest fill the inside
 // evenly, each turned on from the last by the golden angle. y is left at 0 for the caller's ground height.

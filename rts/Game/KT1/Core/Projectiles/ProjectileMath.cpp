@@ -86,7 +86,7 @@ float TurnKeep(const Trig& trig, const V3& a, const V3& b, int32_t stepsPerTick)
 	const float ticks = static_cast<float>(std::max(stepsPerTick, 1));
 	const float tickAngle = trig.acos(dot) * ticks;
 	if (tickAngle < 1e-3f) return 1;   // DESIGN: below what acos of a float can tell from straight on
-	if (tickAngle >= trig.pi / 2) return 0;
+	if (tickAngle >= trig.pi / 2) return 0;   // DESIGN: a quarter turn, as cos stays above 0
 	return trig.pow(trig.cos(tickAngle), 1 / ticks);
 }
 
@@ -102,7 +102,7 @@ V3 FlattenUnderSurface(const V3& dir, float y, float mu) {
 	if (t >= 1) return dir;
 	const V3 r{dir.x, dir.y * t, dir.z};
 	const float n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
-	return n > 1e-4f ? V3{r.x / n, r.y / n, r.z / n} : dir;
+	return n > 1e-4f ? V3{r.x / n, r.y / n, r.z / n} : dir;   // DESIGN: too short to have a direction
 }
 
 float TorpSpeed(float ticks, float airSpeed, float stop, const std::vector<std::pair<float, float>>& r, float mu,

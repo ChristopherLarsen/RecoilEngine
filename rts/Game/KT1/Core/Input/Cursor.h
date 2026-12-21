@@ -166,7 +166,7 @@ struct CursorFacts {
 	std::string actionKind, shot;
 	bool reclaimFar = false, groundAttack = false, alt = false, ctrl = false, altFight = false, hover = false, hostile = false, reclaim = false;
 	bool forceFight = false;              // ForcedFight
-	bool wpPatrol = false;                // 17-060: show the order the drag will produce
+	bool wpPatrol = false;                // 17-060, 17-160: show the order the drag or the click will produce
 	bool queued = false;                  // UI-GAP-024 R9: Shift held over a queueable default order: the queued-waypoint cursor
 };
 // the cursor's name; own kinds as "Sp..." or their kind, the engine's as they are; empty: left to the engine
@@ -176,7 +176,7 @@ inline std::string PickCursor(const CursorFacts& s) {
 	if (s.middle) return "grab";
 	if (s.wpDrag) return s.wpPatrol ? "Patrol" : "waypoint_drag";
 	if (s.forceFight) return "Fight";
-	if (s.wpHover && !s.left && !s.active) return "waypoint_hover";
+	if (s.wpHover && !s.left && !s.active) return s.wpPatrol ? "Patrol" : "waypoint_hover";
 	if (s.active) {
 		if (*s.active < 0) return {};
 		if (s.valid == false) return "notallowed";

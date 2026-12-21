@@ -46,6 +46,8 @@ constexpr float PATROL_S = 3.0f;                                                
 constexpr float PATROL_SIZE = 14.0f, PATROL_UP = 20.0f;                         // PLACEHOLDER: pixels
 constexpr char COORDINATE_RIGHT[] = "Double right-click for coordinated attack";   // PARITY: the original's cursor text (port 17-074)
 constexpr char COORDINATE_LEFT[] = "Double left-click for coordinated attack";     // PARITY: the same, with the attack order armed
+constexpr char CONVERT_RIGHT[] = "Right-click to convert moves into patrol";       // PARITY: the original's cursor text (Engine0010, port 17-160)
+constexpr char CONVERT_LEFT[] = "Left-click to convert moves into patrol";         // PARITY: the same, with Move armed (Engine0009)
 constexpr char COORDINATED_TEXT[] = "Coordinated Attack!";                       // PARITY: the original's cursor text on the second click
 constexpr float CLICK_PX = 6.0f, SAME_PLACE = 4.0f;                              // DESIGN: pixels, elmos
 constexpr int CLICK_MS = 200;                                                    // DESIGN: the engine's DoubleClickTime default
@@ -104,12 +106,13 @@ protected:
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
-			{"api", "hudQueueEdit.PatrolDrop", "patroldrop"},
+			{"api", "hudQueueEdit.PatrolDrop", "patroldrop", {"hudOrderLines.QueueKey"}},
 		}};
 	}
 	void Taken() override {
 		drag.reset();
 		area.reset();
+		convert.reset();
 		patrolText.reset();
 		offered.reset();
 		clicks = {};
@@ -173,7 +176,11 @@ protected:
 		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
-		if (name == "patroldrop") return Answer(drag && drag->moveArmed && CanRestartAsPatrol(drag->w));
+		if (name == "patroldrop") {
+			if (drag) return Answer(drag->moveArmed && CanRestartAsPatrol(drag->w));
+			const auto m = Input::Mouse();
+			return Answer(Convertible(ArgBool(KEY), m.x, m.y).has_value());
+		}
 		if (name == "hovering") {
 			const auto m = Input::Mouse();
 			return Answer(!m.left && U::ActiveId().value_or(0) == 0 && ArgBool(KEY) && At(m.x, m.y));
@@ -189,7 +196,7 @@ protected:
 		if (name == "move") Move(ArgNumber(0), ArgNumber(1));
 		else if (name == "release") Release(ArgNumber(0), ArgNumber(1));
 		else if (name == "draw") Draw();
-		else if (name == "label") { CoordinateHint(ArgBool(0)); PatrolText(); }
+		else if (name == "label") { CoordinateHint(ArgBool(0)); ConvertHint(ArgBool(0)); PatrolText(); }
 		else if (name == "stopall") Stop(M::Selection());
 		else if (name == "stop") Stop(Listed(0));
 		else if (name == "copy") Copy(ArgBool(0));
@@ -214,6 +221,7 @@ private:
 	struct AreaDrag { I::Point centre; std::optional<float> radius; };
 	struct CursorText { float x = 0, y = 0, at = 0; bool attack = false; };
 	struct Offered { Waypoint w; unsigned tag = 0; };
+	struct Convert { Waypoint w; float x = 0, y = 0; };
 
 	static I::Queue QueueOf(lua_State* L, int unit) {
 		I::Queue out;
@@ -402,10 +410,15 @@ private:
 	}
 
 	bool Press(bool key, float x, float y, int button) {
+		convert.reset();
 		if (CoordinatePress(key, x, y, button)) return true;
 		if (area && button != Input::LEFT_BUTTON) {
 			area.reset();
 			return true;
+		}
+		if (button == Input::RIGHT_BUTTON && U::ActiveId().value_or(0) == 0) {
+			if (const auto w = Convertible(key, x, y)) convert = Convert{*w, x, y};   // port 17-160: done at the release
+			return convert.has_value();
 		}
 		if (button != Input::LEFT_BUTTON) return false;
 		const auto id = U::ActiveId();
@@ -553,6 +566,12 @@ private:
 		if (area) area->radius = Radius(*area, x, y);
 	}
 	void Release(float x, float y) {
+		if (const auto c = std::exchange(convert, std::nullopt)) {
+			if (!CanRestartAsPatrol(c->w)) return;             // reached or changed since the press
+			RestartAsPatrol(c->w);
+			patrolText = CursorText{c->x, c->y, HudKit::Now()};
+			return;
+		}
 		if (const auto a = std::exchange(area, std::nullopt)) {
 			const bool shift = U::Keys().shift;
 			Attack(M::Selection(), a->centre, Radius(*a, x, y), shift);
@@ -581,7 +600,7 @@ private:
 	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
 	bool CanRestartAsPatrol(const Waypoint& w) const {
-		if (w.target || w.cmd != Input::MOVE) return false;
+		if (w.target || w.rally || w.cmd != Input::MOVE) return false;
 		const auto selected = M::Selection();
 		bool live = false;
 		for (const int u: selected) {
@@ -609,6 +628,23 @@ private:
 				Replace(u, patrol, j, queue[j].params);
 			}
 		}
+	}
+	// port 17-160: the queued move under the pointer that a click restarts as a patrol, with no drag needed
+	std::optional<Waypoint> Convertible(bool key, float x, float y) const {
+		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
+		const int armed = U::ActiveId().value_or(0), byDefault = Input::DefaultCommand().value_or(0);
+		if (I::PatrolOffered(armed, byDefault, true) == I::ConvertBy::None) return std::nullopt;   // before the search over every queue
+		const auto w = At(x, y);
+		return w && CanRestartAsPatrol(*w) ? w : std::nullopt;
+	}
+	void ConvertHint(bool key) const {
+		if (patrolText || drag || offered) return;
+		const auto m = Input::Mouse();
+		if (!Convertible(key, m.x, m.y)) return;
+		const float s = Scale();
+		const bool left = I::PatrolOffered(U::ActiveId().value_or(0), Input::DefaultCommand().value_or(0), true) == I::ConvertBy::Left;
+		HudDraw::Text(left ? CONVERT_LEFT : CONVERT_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
+		HudDraw::End();
 	}
 	// port 17-060: the original's green cursor text where the waypoint was dropped, for a few seconds
 	void PatrolText() {
@@ -949,6 +985,7 @@ private:
 
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
+	std::optional<Convert> convert;         // port 17-160: the marker the right button went down on
 	std::optional<CursorText> patrolText;   // port 17-060
 	std::optional<Offered> offered;         // port 17-074: the attack under the pointer the hint is about
 	Offered clicked;                        // and the one the first click was on

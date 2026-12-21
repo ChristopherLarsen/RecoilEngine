@@ -371,7 +371,7 @@ KT1_CASE("INPUT-UPGRADE-TARGETS", "an eligible hovered structure takes priority,
 	KT1_CHECK(UpgradeTargets(-1, {2}, enabled).empty());
 }
 
-KT1_CASE("INPUT-PATROL-DROP", "only an eligible move drag previews patrol before release") {
+KT1_CASE("INPUT-PATROL-DROP", "only an eligible move drag previews patrol before release, and an eligible marker under the pointer before a click") {
 	CursorFacts s;
 	s.wpHover = true;
 	KT1_CHECK(PickCursor(s) == "waypoint_hover");
@@ -380,6 +380,8 @@ KT1_CASE("INPUT-PATROL-DROP", "only an eligible move drag previews patrol before
 	s.wpPatrol = true;
 	KT1_CHECK(PickCursor(s) == "Patrol");
 	s.wpDrag = false;
+	KT1_CHECK(PickCursor(s) == "Patrol");          // 17-160 (PARITY:worldview.lua OnCursorCommandHover)
+	s.wpPatrol = false;
 	KT1_CHECK(PickCursor(s) == "waypoint_hover");
 }
 
@@ -1061,6 +1063,16 @@ KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves i
 	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Deleted);  // dropped off the map
 	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's Move-mode drag
 	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Moved);     // Move armed on the last marker
+}
+
+KT1_CASE("INPUT-CONVERT-PATROL", "17-160: a click on a queued move that can restart as a patrol does it: right by default, left with Move armed") {
+	constexpr int MOVE = 10, ATTACK = 20;   // the engine's order ids
+	KT1_CHECK(PatrolOffered(0, MOVE, true) == ConvertBy::Right);
+	KT1_CHECK(PatrolOffered(MOVE, MOVE, true) == ConvertBy::Left);
+	KT1_CHECK(PatrolOffered(MOVE, ATTACK, true) == ConvertBy::Left);
+	KT1_CHECK(PatrolOffered(0, ATTACK, true) == ConvertBy::None);      // an enemy under the pointer: the click attacks
+	KT1_CHECK(PatrolOffered(ATTACK, MOVE, true) == ConvertBy::None);   // another order armed
+	KT1_CHECK(PatrolOffered(0, MOVE, false) == ConvertBy::None);       // the last marker, or not a queue of moves
 }
 
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {

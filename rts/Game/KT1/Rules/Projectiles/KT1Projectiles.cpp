@@ -206,7 +206,7 @@ private:
 			// theirs. A split torpedo asks no weapon, and one with its own self-destruct keeps that.
 			s.lostAsks = !ParamIs(cp, "impact_pattern", "split_on_water");
 			if (s.steer && !s.ground && Param(cp, "split_child_self_destruct") == nullptr)
-				s.lostLife = Core::Rate::Every(ParamNumber(cp, "lost_target_life", 0.5f));
+				s.lostLife = Core::Rate::Every(ParamNumber(cp, "lost_target_life", 0.5f));   // PARITY:faf-re Projectile UpdateTracking, seconds
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);

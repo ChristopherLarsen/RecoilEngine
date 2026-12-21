@@ -119,8 +119,8 @@ protected:
 		s.active = active;
 		if (s.forced.empty() && !mode && !m.middle) {
 			s.wpDrag = ArgBool(DRAGGING);
-			s.wpPatrol = s.wpDrag && ArgBool(PATROL_DROP);
 			s.wpHover = !m.left && active.value_or(0) == 0 && ArgBool(HOVERING);
+			s.wpPatrol = (s.wpDrag || s.wpHover) && ArgBool(PATROL_DROP);
 			if (s.wpHover) s.active.reset();
 			Gather(s, m, active);
 		}
