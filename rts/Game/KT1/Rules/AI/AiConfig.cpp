@@ -209,6 +209,7 @@ void ReadDef(const UnitDef& ud, CA::Def& d) {
 	const std::string* surface = Param(cp, "ai_surface_to_attack");
 	d.fields = CA::UnitFields::Read(mode ? mode->c_str() : "", surface ? surface->c_str() : "",
 		ParamNumber(cp, "ai_attack_angle", 0), ParamIs(cp, "supcom_submarine", "1"));
+	d.fields.divesInFleet = CA::UnitFields::DivesInFleet(d.code, ParamIs(cp, "supcom_submarine", "1"));
 	d.size = std::max(Place(ud, "place_x", ud.xsize), Place(ud, "place_z", ud.zsize));
 	d.place = Param(cp, "place_x") != nullptr;
 	d.canMove = ud.canmove;

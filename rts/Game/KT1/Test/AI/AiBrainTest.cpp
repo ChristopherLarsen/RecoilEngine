@@ -54,6 +54,8 @@ public:
 			if ((team == NONE || u.team == team) && std::hypot(u.pos.x - x, u.pos.z - z) <= r) out.push_back(id);
 		return out;
 	}
+	std::vector<int> down;   // the submersibles ordered down
+	bool Submerged(int u) override { return std::find(down.begin(), down.end(), u) != down.end(); }
 	int CommandCount(int u) override { return units.count(u) != 0 ? units[u].commands : NONE; }
 	int paused = NONE;
 	std::map<int, Order> fronts;
@@ -843,6 +845,34 @@ KT1_CASE("AI-WAVE-GATHER", "AI-005 v2 R3 (case E): a unit out of gather_radius: 
 	w.frame = 30 + static_cast<int>(21 * fps);   // past the cap
 	b.GameFrame(w.frame);
 	KT1_CHECK(w.Had("set_off") && b.state.teams[0].waves[0].phase == Phase::Target);
+}
+
+KT1_CASE("AI-NAV-GROUP-DIVES", "MOV-011 v5: a naval group's submersibles that are up go down before the group sets out") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[3] = MakeDef("T1-NAV-SHIP-X", true);
+	b.config.defs[4] = MakeDef("T1-NAV-SUB-X", true);
+	b.config.defs[4].fields.divesInFleet = true;
+	b.config.defs[3].move = b.config.defs[4].move = "";   // no path query: the straight line
+	b.config.values.naval_wave = 3;
+	b.UseConfig();
+	b.state.started = true;
+	b.state.teams[0].team = 0;
+	w.units[6] = {4, 0, {1050, 0, 1050}};   // a submarine that is up
+	w.units[7] = {4, 0, {1100, 0, 1100}};   // one that is down
+	w.units[8] = {3, 0, {1150, 0, 1150}};   // a ship
+	w.down = {7};
+	b.UnitFinished(6, 4, 0);
+	b.UnitFinished(7, 4, 0);
+	KT1_CHECK(w.given.empty());             // the group is not full
+	b.UnitFinished(8, 3, 0);
+	KT1_CHECK(w.given.size() == 4 && b.state.teams[0].navPool.empty());
+	if (w.given.size() == 4) {
+		KT1_CHECK(w.given[0].unit == 6 && w.given[0].cmd == KT1::Core::Orders::CUSTOM_DIVE);
+		KT1_CHECK(w.given[0].params == std::vector<float>{1.0f} && w.given[0].opts == 0);
+		for (size_t i = 1; i < 4; ++i) KT1_CHECK(w.given[i].unit == static_cast<int>(i) + 5 && w.given[i].cmd == CMD_FIGHT);
+	}
 }
 
 KT1_CASE("AI-POOL-OWNERSHIP", "14-052/076: a gift leaves its group, reservations and old team's holding queues") {

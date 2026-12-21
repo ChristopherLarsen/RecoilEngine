@@ -212,6 +212,7 @@ public:
 	virtual bool BeingBuilt(int unit) = 0;
 	virtual float HealthShare(int) { return 1.0f; }
 	virtual float BuildProgress(int unit) = 0;
+	virtual bool Submerged(int) { return false; }               // ordered down (a submersible that is up: false)
 	virtual std::vector<int> TeamUnits(int team) = 0;
 	virtual std::vector<int> AllUnits() = 0;
 	virtual std::vector<int> UnitsIn(float x, float z, float radius, int team) = 0;   // in the engine's order; team NONE: every

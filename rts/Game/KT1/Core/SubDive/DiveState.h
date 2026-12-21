@@ -40,16 +40,13 @@ inline float SineFraction(float u, float depthMu)
 	return (prev + (s - prev) * frac) / depthMu;
 }
 
-// 03-122: a built hull stays surfaced until the completion order. Direct spawns keep their initial depth.
-inline bool StartSubmerged(bool requested, bool beingBuilt, bool diveOnCompletion) {
-	return requested && !(beingBuilt && diveOnCompletion);
-}
-
-// PARITY: the Seraphim destroyer and mobile sonar (supcom_dive_on_completion) take a dive order when a builder finishes
-// them; one that is spawned complete stays surfaced. A spawned hull finishes on the frame it is created, a built one later.
-// The start layer has no say in it: MOV-011 v4 starts every submarine surfaced.
-inline bool DiveWhenBuilt(bool diveOnCompletion, bool submerged, int createdFrame, int finishedFrame) {
-	return diveOnCompletion && !submerged && finishedFrame > createdFrame;
+// PARITY (MOV-011 v5): the original gives a hull its layer when it is created, from its definition alone: being built or
+// spawned makes no difference (supcom_start_submerged). The Seraphim destroyer and mobile sonar (supcom_dive_on_completion)
+// then take one dive order when a builder finishes them, and that order is a toggle: the destroyer, down from its
+// creation, comes up; the sonar, which starts up, goes down. A hull spawned complete finishes on the frame it is created
+// and takes no such order.
+inline bool TogglesWhenBuilt(bool toggleOnCompletion, int createdFrame, int finishedFrame) {
+	return toggleOnCompletion && finishedFrame > createdFrame;
 }
 
 // 03-085/121: Down starts the restrictions and Top releases them. Layer queries alone
@@ -65,6 +62,15 @@ struct DiveTiming { bool changing; bool needsUpdate; };
 inline DiveTiming Timing(int elapsed, float duration) {
 	if (duration <= 0.0f) return {false, false};
 	return {static_cast<float>(elapsed) < duration, static_cast<float>(elapsed - 1) < duration};
+}
+
+// The ordered depth now, elmos (positive down): along the curve during a move, else the end depth. A hull that starts
+// submerged has no move (duration 0), so it is at its full depth from its first step (MOV-011 v5).
+// PARITY (audit-dive-surface): the original's sine-speed profile over the same total time (8 elmos a map unit)
+inline float DepthNow(float from, float to, int elapsed, float duration) {
+	if (!Timing(elapsed, duration).changing) return to;
+	const float u = std::fmax(0.0f, std::fmin(1.0f, elapsed / duration));
+	return from + (to - from) * SineFraction(u, std::fabs(to - from) / 8.0f);
 }
 
 // elmos of depth (positive down, the surface is 0) a dive can reach above floorY (negative under water)

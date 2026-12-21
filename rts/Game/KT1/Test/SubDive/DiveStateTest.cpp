@@ -7,6 +7,7 @@
 #include <initializer_list>
 
 #include "Game/KT1/Core/SubDive/DiveState.h"
+#include "Game/KT1/Core/SubDive/SubDiveHeight.h"
 
 using namespace KT1::Core::SubDive;
 
@@ -15,18 +16,26 @@ namespace {
 	constexpr float CLEAR = 0.26f;   // PARITY: the 0.25 floor clearance of the original, as our default (DESIGN rounding)
 }
 
-KT1_CASE("SUBDIVE-COMPLETION", "only a deferred hull under construction waits for a completion order") {
-	KT1_CHECK(!StartSubmerged(true, true, true));
-	KT1_CHECK(StartSubmerged(true, false, true));
-	KT1_CHECK(StartSubmerged(true, true, false));
-	KT1_CHECK(!StartSubmerged(false, false, true));
+KT1_CASE("SUBDIVE-TOGGLE-WHEN-BUILT", "MOV-011 v5: a hull with the completion order takes it when a builder finishes it, not when it is spawned") {
+	KT1_CHECK(TogglesWhenBuilt(true, 100, 900));
+	KT1_CHECK(!TogglesWhenBuilt(true, 100, 100));    // spawned complete
+	KT1_CHECK(!TogglesWhenBuilt(false, 100, 900));   // every other submarine keeps its start layer
 }
 
-KT1_CASE("SUBDIVE-DIVE-WHEN-BUILT", "PARITY: a hull with the dive-on-completion flag dives when a builder finishes it, not when it is spawned") {
-	KT1_CHECK(DiveWhenBuilt(true, false, 100, 900));
-	KT1_CHECK(!DiveWhenBuilt(true, false, 100, 100));   // spawned complete
-	KT1_CHECK(!DiveWhenBuilt(true, true, 100, 900));    // already ordered down
-	KT1_CHECK(!DiveWhenBuilt(false, false, 100, 900));  // every other submarine stays up
+KT1_CASE("SUBDIVE-FIRST-STEP", "MOV-011 v5: a hull that starts submerged is at its full depth from its first step, with no dive") {
+	// DESIGN test values: depth 5.2, sea floor at -40 and at -3
+	for (const int elapsed : {0, 1, 2, 900}) {   // created, the next steps, out of the factory
+		KT1_CHECK(!Timing(elapsed, 0.0f).changing);
+		const float depth = DepthNow(5.2f, 5.2f, elapsed, 0.0f);
+		KT1_CHECK_EQ(depth, 5.2f);
+		KT1_CHECK(Near(TargetHeight(-40.0f, -depth, CLEAR, 0.0f), -5.2f));
+		KT1_CHECK(Near(TargetHeight(-3.0f, -depth, CLEAR, 0.0f), -2.74f));   // shallow: the floor holds it up
+	}
+	// the destroyer's completion order: from full depth to the surface over the whole time
+	KT1_CHECK(Near(DepthNow(5.2f, 0.0f, 0, 60.0f), 5.2f));
+	const float half = DepthNow(5.2f, 0.0f, 30, 60.0f);
+	KT1_CHECK(half > 0.0f && half < 5.2f);
+	KT1_CHECK_EQ(DepthNow(5.2f, 0.0f, 60, 60.0f), 0.0f);
 }
 
 KT1_CASE("SUBDIVE-FINAL-STEP", "03-071/084 idle units still apply the final pose on the frame their layer changes") {

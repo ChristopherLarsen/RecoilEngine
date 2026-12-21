@@ -14,11 +14,16 @@ struct Fields {
 	StartMode startMode = StartMode::Default;   // PARITY:14-001 none set means the unit's normal default
 	bool hasSurfaceOverride = false;
 	bool surfaceToAttack = false;               // PARITY:14-001 off unless the definition says so
+	bool divesInFleet = false;                  // PARITY (MOV-011 v5): goes down when its naval group sets out
 	float attackAngle = 0;                      // PARITY:14-001 degrees off the direct line; 0 means straight in
 };
 
 // Explicit AI overrides only. An absent field leaves the game's unit default in place.
 Fields Read(std::string_view mode, std::string_view surface, float angle, bool submarine);
+
+// PARITY (MOV-011 v5): the original's AI sends a dive order to every submersible of a naval group that is up before the
+// group sets out, except the Aeon experimental battleship, which stays on the surface.
+bool DivesInFleet(std::string_view code, bool submarine);
 
 // the angle in degrees the AI uses for this unit's attack approach, clamped to 0..90
 float ApproachAngle(const Fields& f);
