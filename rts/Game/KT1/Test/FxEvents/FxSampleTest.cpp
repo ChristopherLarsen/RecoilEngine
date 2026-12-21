@@ -150,6 +150,9 @@ KT1_CASE("FXSM-AMBIENT", "a jammer, else a power plant or an extractor by the co
 	KT1_CHECK(AmbientKindOf("T1-LAND-TANK-A", false) == AmbientKind::None);
 	KT1_CHECK(AmbientKindOf("T-MEX-X", false) == AmbientKind::None);
 	KT1_CHECK(AmbientKindOf("", false) == AmbientKind::None);
+	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, true) == AmbientKind::Stealth);   // a stealth field shows the field ambient
+	KT1_CHECK(AmbientKindOf("T2-COUNTER-Y", true, true) == AmbientKind::Jammer);         // a jammer stays a jammer
+	KT1_CHECK(AmbientKindOf("T2-LAND-STEALTH-X", false, false) == AmbientKind::None);
 }
 
 KT1_CASE("FXSM-DESC", "the movement descriptor gives the locomotion, the legs and the track values") {
