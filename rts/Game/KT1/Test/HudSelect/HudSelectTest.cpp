@@ -230,6 +230,12 @@ KT1_CASE("HUD-SELECT-FACTORY", "only own production with inheritance enabled joi
 	KT1_CHECK(groups.Of(5) == Units({0, 5}) && groups.Of(1) == groups.Of(5));
 }
 
+KT1_CASE("HUD-SELECT-KIND-CARRIED", "DS-000129: Ctrl+click takes carried units of the kind, not unfinished or unselectable ones") {
+	KT1_CHECK(KindAcrossMap({true, true, false, 1.0f}) && KindAcrossMap({true, true, true, 1.0f}));
+	KT1_CHECK(!KindAcrossMap({true, true, true, 0.5f}) && !KindAcrossMap({true, false, false, 1.0f}));
+	KT1_CHECK(!KindAcrossMap({false, true, false, 1.0f}));
+}
+
 KT1_CASE("HUD-SELECT-RECALL-TAPS", "the configured window is in milliseconds and a jump consumes the pair") {
 	RecallTaps taps;
 	KT1_CHECK(!taps.Tap(1, 0.0f, 100));

@@ -375,8 +375,8 @@ private:
 	}
 	Units OfKind(const U::Def* def, int team) const {
 		Units out;
-		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def && U::Selectable(u) && !U::Transporter(u)
-		    && M::Unit(L, u).build >= 1.0f) out.push_back(u);   // PARITY: faf-re CWldSession Ctrl-click skips units being built
+		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def
+		    && S::KindAcrossMap({true, U::Selectable(u), U::Transporter(u).has_value(), M::Unit(L, u).build})) out.push_back(u);
 		return out;
 	}
 

@@ -147,6 +147,12 @@ Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const 
 	return mods.shift ? Toggled(before, u) : Units{u};            // R2, R1
 }
 
+// SEL-002 R3, SEL-004-H: Ctrl+click takes the clicked kind across the map, the units a transport carries too.
+struct KindFact { bool same = false, selectable = false, carried = false; float build = 1.0f; };
+inline bool KindAcrossMap(const KindFact& f) {
+	return f.same && f.selectable && f.build >= 1.0f;   // PARITY: faf-re CWldSession Ctrl-click skips units being built, not carried ones
+}
+
 // REQ UI-HANDOFF v7 UI-109/110: drone stations are stationary builders too, but do not produce units.
 inline bool GroupFactory(const HudKit::Def& d) {
 	return d.ProductionFactory() && d.Structure();
