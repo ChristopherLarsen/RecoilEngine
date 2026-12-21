@@ -26,8 +26,8 @@ CONFIG(int, SupComModelCutoff).defaultValue(1).minimumValue(0).maximumValue(1).d
 	"model_cutoff_zoom, map units; default by size). 0: the stock icon test. Presentation only.");
 
 CONFIG(int, SupComModelCutoffDepth).defaultValue(1).minimumValue(0).maximumValue(1).description(
-	"Kardashev: the model cut-off and dissolve use each unit's own camera depth, as the original (1), or the "
-	"view's single zoom width (0). Presentation only.");
+	"Kardashev: the model cut-off, dissolve and LOD mesh use the view width at each unit's own depth, as the "
+	"original (1), or the view's single zoom measure (0). Presentation only.");
 
 CONFIG(int, SupComMeshDissolve).defaultValue(1).minimumValue(0).maximumValue(1).description(
 	"Kardashev: unit models fade out over a zoom band below their model cutoff instead of popping (ren_MeshDissolve).");
@@ -36,7 +36,7 @@ CONFIG(float, SupComMeshDissolveBand).defaultValue(20.0f).minimumValue(0.0f).des
 
 CONFIG(int, SupComModelLod).defaultValue(1).minimumValue(0).maximumValue(1).description(
 	"Kardashev: unit models switch along their LOD mesh chain (custom parameters lod_models, lod_cutoffs) with the "
-	"view's zoom width, in the draw and the shadow pass. 0: always the full mesh. Presentation only.");
+	"view width at the unit (SupComModelCutoffDepth), in the draw and the shadow pass. 0: always the full mesh. Presentation only.");
 
 namespace SupComModelCutoff {
 	static bool dissolveOn = true;
@@ -45,7 +45,7 @@ namespace SupComModelCutoff {
 	static bool on = true;
 	static float width = 0.0f;
 	static bool byDepth = true;
-	static float eye[3] = {0, 0, 0}, dir[3] = {0, 0, 1};   // set per frame on the main thread, read by workers
+	static KT1::Core::MeshDissolve::WidthRow widthRow;   // set per frame on the main thread, read by workers
 	// by def id; < 0: not read yet. Sized on the main thread in Update(); HideModel runs on the unit drawer's worker
 	// threads (for_mt_chunk), so a lookup never resizes and an entry is a relaxed atomic (every writer stores the
 	// same value for a def).
@@ -59,6 +59,13 @@ namespace SupComModelCutoff {
 	static bool lodOn = true;
 	static std::vector<LodChain> lodChains;  // by def id; sized and filled on the main thread only (Update)
 	static bool lodLoaded = false;
+
+	// the view width that decides this unit's LOD mesh, dissolve and cut-off, map units
+	static float WidthOf(const CUnit* unit) {
+		if (!byDepth) return width;
+		const float3& p = unit->drawPos;   // PARITY: the interpolated unit position, not the model's middle
+		return KT1::Core::MeshDissolve::WidthAt(widthRow, p.x, p.y, p.z);
+	}
 
 	static void LoadLodChains() {
 		if (lodLoaded || unitDefHandler == nullptr) return;
@@ -95,7 +102,7 @@ namespace SupComModelCutoff {
 		if (id >= lodChains.size()) return own;
 		const LodChain& chain = lodChains[id];
 		if (chain.meshes.empty() || chain.meshes[0] != own) return own;
-		const int i = KT1::Core::ModelLod::Pick(width, chain.cutoffs.data(), static_cast<int>(chain.cutoffs.size()));
+		const int i = KT1::Core::ModelLod::Pick(WidthOf(unit), chain.cutoffs.data(), static_cast<int>(chain.cutoffs.size()));
 		return chain.meshes[static_cast<size_t>(i)];
 	}
 
@@ -135,8 +142,9 @@ namespace SupComModelCutoff {
 		byDepth = configHandler->GetInt("SupComModelCutoffDepth") != 0 && camera != nullptr;
 		if (byDepth) {
 			const float3 p = camera->GetPos(), f = camera->GetDir();
-			eye[0] = p.x; eye[1] = p.y; eye[2] = p.z;
-			dir[0] = f.x; dir[1] = f.y; dir[2] = f.z;
+			const float eye[3] = {p.x, p.y, p.z}, dir[3] = {f.x, f.y, f.z};
+			const float tanHalfHFov = camera->GetTanHalfFov() * camera->GetAspectRatio();   // the camera's fov is vertical
+			widthRow = KT1::Core::MeshDissolve::WidthRowOf(eye, dir, tanHalfHFov, float(SQUARE_SIZE));
 		}
 		SizeCutoffs();
 		dissolveOn = configHandler->GetInt("SupComMeshDissolve") != 0;
@@ -151,13 +159,7 @@ namespace SupComModelCutoff {
 
 	float DissolveAlpha(const CUnit* unit) {
 		if (unit->unitDef == nullptr || !on) return 1.0f;
-		float w = width;
-		if (byDepth) {
-			const float3& q = unit->drawMidPos;
-			const float pos[3] = {q.x, q.y, q.z};
-			w = KT1::Core::MeshDissolve::DepthWidth(eye, dir, pos, float(SQUARE_SIZE));
-		}
-		return KT1::Core::MeshDissolve::Alpha(w, CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
+		return KT1::Core::MeshDissolve::Alpha(WidthOf(unit), CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
 	}
 
 	void WriteDissolve(const CUnit* unit) {
