@@ -5,8 +5,10 @@
 
 #include "../HudKit/UnitText.h"
 
+#include <algorithm>
 #include <array>
 #include <set>
+#include <string>
 
 namespace KT1::Core::Input {
 
