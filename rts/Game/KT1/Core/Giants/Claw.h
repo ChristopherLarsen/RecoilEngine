@@ -29,6 +29,17 @@ constexpr int CLAW_SLOTS[] = {1, 2};
 constexpr int CLAW_TICK = 3;                    // REQ OUT-0001: frames of one of the original's ticks
 constexpr int CLAW_REST = 5 * CLAW_TICK;        // PARITY:lua ADFTractorClaw OnInvalidTargetThread: an arm that fired at a unit it cannot take
 
+enum class ClawGrab : int { Wait = 0, Refuse = 1, Take = 2 };
+
+// What an empty arm does this frame. fired: its weapon just shot at a unit; may: it can take that unit. A refusal lets the
+// target go and rests the arm, which then takes what its weapon picks next (by the weapon's own priorities).
+inline ClawGrab ClawTry(bool fired, bool may, int frame, int& nextGrab) {
+	if (!fired || frame < nextGrab) return ClawGrab::Wait;
+	if (may) return ClawGrab::Take;
+	nextGrab = frame + CLAW_REST;
+	return ClawGrab::Refuse;
+}
+
 enum class ClawStage : int { Reach = 0, Pull = 1, Crush = 2 };   // on its way out; bringing the unit in; at the arm
 enum class ClawAct : int { None = 0, Hurt = 1, Drop = 2 };
 

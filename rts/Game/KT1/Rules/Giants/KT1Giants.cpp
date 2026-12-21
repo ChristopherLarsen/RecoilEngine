@@ -308,14 +308,13 @@ private:
 		const bool fired = c.lastReload >= 0 && w->reloadStatus > c.lastReload;
 		c.lastReload = w->reloadStatus;
 		if (c.target < 0) {
-			if (!fired || frame < c.nextGrab || !w->HaveUnitTarget()) return;
+			if (!w->HaveUnitTarget()) return;
 			CUnit* t = w->GetCurrentTarget().unit;
 			const float lo = ParamNumber(cp, "spc_tractor_min", Core::Giants::CLAW_MIN), hi = ParamNumber(cp, "spc_tractor_range", Core::Giants::CLAW_RANGE);
-			if (!Grabbable(g, t) || !Core::Giants::ClawReaches(g->pos.SqDistance2D(t->pos), lo, hi)) {
-				w->DropCurrentTarget();   // KT1 lint: allow direct-write no check mode
-				c.nextGrab = frame + Core::Giants::CLAW_REST;
-				return;
-			}
+			const bool may = Grabbable(g, t) && Core::Giants::ClawReaches(g->pos.SqDistance2D(t->pos), lo, hi);
+			const Core::Giants::ClawGrab grab = Core::Giants::ClawTry(fired, may, frame, c.nextGrab);
+			if (grab == Core::Giants::ClawGrab::Refuse) w->DropCurrentTarget();   // KT1 lint: allow direct-write no check mode
+			if (grab != Core::Giants::ClawGrab::Take) return;
 			c.target = t->id; c.instance = t->GetSyncID(); held.insert(t->id);
 			c.hold.Start(frame, w->weaponMuzzlePos.distance(t->pos));
 			return;

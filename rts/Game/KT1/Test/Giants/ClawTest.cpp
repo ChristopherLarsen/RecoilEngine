@@ -1,6 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Core/Giants/Claw.h (port 13-028), engine-free: the tractor claw's reach and pull are in elmos.
 
+#include <iterator>
+#include <set>
+
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Giants/Claw.h"
@@ -48,6 +51,32 @@ KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only 
 	KT1_CHECK_EQ(firstHit, arrived + 3);
 	KT1_CHECK_EQ(hits, 2);                         // 700, 460, 220: below 241
 	KT1_CHECK_EQ(dropped, lastHit + 33);
+}
+
+KT1_CASE("GIANTS-CLAW-TWO-ARMS", "each arm holds a unit of its own; the one that fires at a held unit rests 5 ticks, then takes another") {
+	KT1_CHECK_EQ(std::size(CLAW_SLOTS), size_t(2));
+	KT1_CHECK_EQ(CLAW_REST, 15);
+	// both weapons put unit 3 (tier 3) first; it is no target while it is pulled in, so the second arm's weapon goes on to unit 1
+	std::set<int> held;
+	int target[2] = {-1, -1}, nextGrab[2] = {0, 0}, took[2] = {-1, -1}, refused = 0;
+	ClawHold hold[2];
+	for (int frame = 100; frame < 200; ++frame) {
+		const bool hidden = (target[0] == 3 && hold[0].Hidden()) || (target[1] == 3 && hold[1].Hidden());
+		const int picked = hidden ? 1 : 3;
+		for (int arm = 0; arm < 2; ++arm) {
+			if (target[arm] >= 0) { hold[arm].Step(frame, 80, 30, 5000, 241, 33); continue; }
+			const ClawGrab grab = ClawTry(frame % 3 == 1, held.count(picked) == 0, frame, nextGrab[arm]);
+			if (grab == ClawGrab::Refuse) { ++refused; KT1_CHECK_EQ(nextGrab[arm], frame + 15); }
+			if (grab != ClawGrab::Take) continue;
+			target[arm] = picked; took[arm] = frame; held.insert(picked);
+			hold[arm].Start(frame, 160);
+		}
+	}
+	KT1_CHECK_EQ(target[0], 3);
+	KT1_CHECK_EQ(target[1], 1);
+	KT1_CHECK_EQ(refused, 1);
+	KT1_CHECK_EQ(took[1] - took[0], 15);
+	KT1_CHECK(hold[0].Attached() && hold[1].Attached());   // both held at once
 }
 
 KT1_CASE("GIANTS-CLAW-WEAK", "a unit already below the floor is brought in and dropped without a hit; one at the floor is hit") {
