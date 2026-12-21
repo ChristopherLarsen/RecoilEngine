@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Cues/CueSave.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaHandle.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -476,7 +477,8 @@ void CueSim::Loops() {   // KT1 hot
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: Forget stops its loop
 		const uint8_t before = Cue::TopLane(state.lane[slot]);
 		// port 23-001: every live unit has its active lane (finished, and the def gives it one) under its work lane
-		ApplyLane(u, Cue::LANE_ACTIVE, state.active[slot] != 0 && u->buildProgress >= 1.0f);
+		const bool hasLoop = state.active[slot] != 0;
+		ApplyLane(u, Cue::LANE_ACTIVE, Cue::ActiveLoopOn(hasLoop, u->buildProgress >= 1.0f, hasLoop && Toggles::PausedLook(id)));
 		const uint8_t work = state.builder[slot] != 0 ? BeamOn(u) : 0;
 		if (work == Cue::LANE_CAPTURE) Capturing(u);
 		ApplyLane(u, Cue::LANE_RECLAIM, work == Cue::LANE_RECLAIM);
