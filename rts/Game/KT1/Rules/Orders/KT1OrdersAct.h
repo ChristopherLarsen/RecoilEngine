@@ -47,7 +47,6 @@ public:
 	float EnergyShare(Core::Orders::UnitId unit) override;
 	Core::Orders::PatrolArea WorkArea(Core::Orders::UnitId unit) override;
 	bool BeingReclaimed(Core::Orders::UnitId unit) override;
-	bool IsWreck(int32_t feature) override;
 	void FeatureYield(int32_t feature, float& mass, float& energy) override;
 	bool EnergyEmpty(Core::Orders::UnitId unit) override;
 	void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) override;
@@ -56,6 +55,7 @@ public:
 
 	void StartAMove(Core::Orders::UnitId unit, uint32_t tag, float x, float y, float z) override;
 	void Remove(Core::Orders::UnitId unit, std::span<const uint32_t> tags) override;
+	void Hold(Core::Orders::UnitId unit) override;
 	bool Insert(Core::Orders::UnitId unit, const Core::Orders::StepOrderSpec& order, uint32_t& tag) override;
 
 private:

@@ -62,6 +62,7 @@ void Busy(State& s) {
 	s.stall[a].kind = CommandKind::Reclaim;
 	s.stall[a].tried = 2;
 	s.stall[a].spots[1] = {1.5f, -2.25f};
+	s.pending[a] = {true, CommandKind::Reclaim, OwnKind::Reclaim, 1009};
 	s.walk[a].active = true;
 	s.walk[a].count = 1;
 	s.walk[a].tags[0] = 501;
@@ -145,6 +146,8 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(LoadState(b, r));
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(Saved(b) == bytes);
+	const PatrolPending& job = b.pending[b.SlotOf(3)];   // DS-000245
+	KT1_CHECK(job.active && job.kind == CommandKind::Reclaim && job.own == OwnKind::Reclaim && job.param == 1009);
 	KT1_CHECK(b.defs[2].escortHalt == a.defs[2].escortHalt && b.defs[2].Has(DefFlag::PointerOnly));
 	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
 	KT1_CHECK_EQ(b.turn.Size(), a.turn.Size());

@@ -163,6 +163,7 @@ void NoteGiven(int unit, const ::Command& command) {
 	for (size_t i = 0; i < n; ++i) params[i] = command.GetParam(i);
 	CO::RecordGiven(state->given[slot], KindOf(command.GetID()), std::span<const float>(params.data(), n),
 		(command.GetOpts() & SHIFT_KEY) != 0);
+	if (CO::EndsPendingJob(KindOf(command.GetID()), (command.GetOpts() & SHIFT_KEY) != 0)) state->pending[slot] = {};
 }
 
 void ToggleSelfDestruct(int unit, int frame, bool now) {

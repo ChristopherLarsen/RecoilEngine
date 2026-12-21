@@ -2,7 +2,6 @@
 // KT1 ORDERS: see KT1OrdersAct.h. Each question is the engine form of the call ord_orders.lua makes.
 
 #include "KT1OrdersAct.h"
-#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Game/KT1/Core/Orders/AutoReclaim.h"
 
 #include <algorithm>
@@ -32,6 +31,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -306,11 +306,6 @@ bool EngineActPort::BeingReclaimed(CO::UnitId unit) {
 	return u != nullptr && CBuilderCaches::IsUnitBeingReclaimed(u);
 }
 
-bool EngineActPort::IsWreck(int32_t feature) {
-	const CFeature* f = featureHandler.GetFeature(feature);
-	return f != nullptr && Wrecks::IsWreckDef(f->def->name);
-}
-
 void EngineActPort::FeatureYield(int32_t feature, float& mass, float& energy) {
 	const CFeature* f = featureHandler.GetFeature(feature);
 	mass = f != nullptr ? f->resources.metal : 0.0f;
@@ -367,6 +362,11 @@ void EngineActPort::Remove(CO::UnitId unit, std::span<const uint32_t> tags) {
 		removed.push_back(tag);
 		std::erase_if(inserted, [tag](const CO::OrderView& c) { return tag != 0 && c.tag == tag; });
 	}
+}
+
+void EngineActPort::Hold(CO::UnitId unit) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (write && u != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
 }
 
 bool EngineActPort::Insert(CO::UnitId unit, const CO::StepOrderSpec& order, uint32_t& tag) {

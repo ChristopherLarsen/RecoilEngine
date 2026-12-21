@@ -56,6 +56,15 @@ static bool KT1OnPatrol(const CCommandQueue& queue) {
 	return false;
 }
 
+// KT1 hook: DS-000245, a patrolling builder that has chosen something to reclaim waits where it is until it starts on it
+static bool KT1PatrolHold(CUnit* owner, const CCommandQueue& queue) {
+	if (!KT1::Orders::PatrolHolds(KT1::Doors::Now(), owner->id) || !KT1OnPatrol(queue))
+		return false;
+	owner->moveType->StopMoving();
+	if (owner->unitDef->canfly) owner->moveType->goalPos = owner->pos;   // its stop keeps the old goal, which would not be given again
+	return true;
+}
+
 // KT1 hook (BLD-005 R5/R6): a ground builder works from the footprint edge even when the art is
 // smaller than the building. Keep explicit radii, aircraft and stationary builders on their normal path.
 static float KT1SiteRadius(const CUnit& builder, const UnitDef& def, int facing, const float3& pos, bool range3D, float radius) {
@@ -1589,6 +1598,8 @@ void CBuilderCAI::ExecutePatrol(Command& c)
 
 	if (c.GetNumParams() < 3)
 		return;
+	if (KT1PatrolHold(owner, commandQue))   // KT1 hook: DS-000245
+		return;
 
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));
 
@@ -1606,6 +1617,8 @@ void CBuilderCAI::ExecuteFight(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(c.IsInternalOrder() || owner->unitDef->canFight);
+	if (KT1PatrolHold(owner, commandQue))   // KT1 hook: DS-000245
+		return;
 
 	if (tempOrder) {
 		tempOrder = false;

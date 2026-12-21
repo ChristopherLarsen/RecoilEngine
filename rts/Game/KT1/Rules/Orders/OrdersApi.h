@@ -52,6 +52,8 @@ bool Refused(const SimContext& context, int unit);
 float PatrolPursuitLimit(const SimContext& context);
 // ORD-004 v6 R8: after a fight a patrolling unit goes on to its next patrol point, not back to where it left the route
 bool PatrolGoesOn(const SimContext& context);
+// DS-000245: a patrolling unit stands still between choosing something to reclaim and starting on it
+bool PatrolHolds(const SimContext& context, int unit);
 // ORD-003 v3 R13, R16, R18: how far from the target's centre a ground unit given an attack order on a unit comes to rest,
 // elmos; 0: the stock approach (system Orders off, or none set)
 float AttackStopDistance(const SimContext& context);

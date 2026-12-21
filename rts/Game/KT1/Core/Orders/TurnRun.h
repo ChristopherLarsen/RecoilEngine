@@ -77,7 +77,6 @@ public:
 	virtual float EnergyShare(UnitId unit) = 0;            // the energy store of the unit's team, 0 to 1
 	virtual PatrolArea WorkArea(UnitId unit) = 0;
 	virtual bool BeingReclaimed(UnitId unit) = 0;
-	virtual bool IsWreck(int32_t feature) = 0;
 	virtual void FeatureYield(int32_t feature, float& mass, float& energy) = 0;   // what reclaiming it gives now
 	// the reclaimable features of the circle; `out` is cleared
 	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
@@ -87,6 +86,8 @@ public:
 	virtual void StartAMove(UnitId unit, uint32_t tag, float x, float y, float z) = 0;
 	// one CMD.REMOVE order naming the tags
 	virtual void Remove(UnitId unit, std::span<const uint32_t> tags) = 0;
+	// the unit stands still: it has chosen something to reclaim on its patrol and starts it at the next check
+	virtual void Hold(UnitId unit) { (void)unit; }
 	// one internal order inserted at the front; true when it then is the front, `tag` its tag
 	virtual bool Insert(UnitId unit, const StepOrderSpec& order, uint32_t& tag) = 0;
 };
@@ -100,6 +101,7 @@ struct ActParams {
 	float energyGate = 0;            // ORD-004 v6 R3
 	float pursuitLimit = 0;          // ORD-004 R8: distance from the patrol route in elmos, zero disables the limit
 	float patrolReachScale = 1;      // ORD-004 v11 R6: share of the scan radius off the route (config patrol.reach_scale)
+	Step patrolDelay = 0;            // DS-000245: from a patrol's choice of a job to its start; 0: at once
 	int32_t maxUnits = 0;            // reclaim parameters from here up name features
 };
 ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig& trig);   // needs Core::Rate

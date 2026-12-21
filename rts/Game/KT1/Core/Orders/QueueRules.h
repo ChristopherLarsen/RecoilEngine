@@ -62,6 +62,9 @@ int32_t LeadWorkIndex(std::span<const OrderView> queue, const ReachWalk& walk, s
 // unqueued one forgets the rest); another unqueued order that is not an insert, remove or state change forgets all.
 void RecordGiven(std::vector<GivenWork>& given, CommandKind kind, std::span<const float> params, bool shift);
 
+// a new patrol ends the job the patrol before it had chosen and not started
+inline bool EndsPendingJob(CommandKind kind, bool shift) { return kind == CommandKind::Patrol && !shift; }
+
 // WorkOf: the work of the entry a lead is on. Reclaim parameters from maxUnits up name features.
 struct WorkFacts {
 	bool targetValid = false;       // parameter 1 names a valid unit

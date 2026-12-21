@@ -197,6 +197,12 @@ void ApplySafetyNet(State& state, const TurnParams& params, Step now, std::span<
 		state.turn.Add(unit);
 }
 
+// the family's own step stands in front of the order at `at`
+static bool OwnStepAhead(const TurnUnit& unit, int32_t at) {
+	return unit.own.kind != OwnKind::None && std::any_of(unit.queue.begin(), unit.queue.begin() + at,
+		[&unit](const OrderView& o) { return o.tag == unit.own.tag; });
+}
+
 // they alone keep a next check
 void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params, Step now, Step& next) {
 	const CommandKind order = work.front.order;
@@ -214,6 +220,11 @@ void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params
 	}
 	if (order == CommandKind::Fight || order == CommandKind::Patrol) {
 		work.stripBelow = at;
+		// PARITY:faf-re CUnitPatrolTask (DS-000245): no check while the patrol's own job runs, and one as soon as it has ended
+		if (order == CommandKind::Patrol && OwnStepAhead(unit, at)) {
+			next = now;
+			return;
+		}
 		if (CheckDue(next, now)) {
 			const bool patrol = order == CommandKind::Patrol;
 			next = NextPatrolCheck(next, now, patrol ? params.patrolCheck : params.fightCheck, unit.unit);
@@ -246,6 +257,8 @@ TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnU
 	if (slot == DenseIndex::NONE)
 		return work;
 	ScheduleTurn(work, unit, params, now, state.nextCheck[slot]);
+	if (work.front.order != CommandKind::Patrol)
+		state.pending[slot] = {};
 	state.frontClass[slot] = static_cast<uint8_t>(work.front.frontClass);
 	state.turnThisStep.push_back(unit.unit);
 	return work;
@@ -259,8 +272,10 @@ void FinishUnit(State& state, int32_t& cursor, UnitId unit, int32_t queueLenAfte
 		return;
 	}
 	const DenseIndex::Slot slot = state.SlotOf(unit);
-	if (slot != DenseIndex::NONE)
+	if (slot != DenseIndex::NONE) {
 		state.nextCheck[slot] = NO_STEP;
+		state.pending[slot] = {};
+	}
 	state.turn.Remove(unit);
 }
 

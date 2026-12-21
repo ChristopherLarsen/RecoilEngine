@@ -327,6 +327,29 @@ KT1_CASE("RALLY-CORE-REBUILD", "ord_rally.lua Rebuild: drop the engine's steps b
 	KT1_CHECK(!RebuildDrops(q, cmds, 4, false, false, false, 0, 1000, 1000, drop));
 }
 
+KT1_CASE("RALLY-DS244-PATROL-STEPS", "DS-000244: the engine's free-spot steps leave the queue under a Patrol rally too") {
+	const auto step = [](Num x, int32_t tag) { return QueueEntry{10, true, false, true, x, 1000, tag}; };
+	const auto patrol = [](Num x, int32_t tag) { return QueueEntry{15, false, false, true, x, 1000, tag}; };
+	std::vector<int32_t> drop;
+	// an aircraft: launch, two free-spot steps, Move A, the loop's start at A, Patrol B, C
+	const std::vector<QueueEntry> move = {step(1100, 1), step(1200, 2), step(1250, 3), step(3000, 4), patrol(3000, 5), patrol(4000, 6), patrol(5000, 7)};
+	const std::vector<int32_t> moveCmds = {10, 15, 15};
+	KT1_CHECK(RebuildDrops(move, moveCmds, 3, true, false, false, 0, 1000, 1000, drop) && drop == std::vector<int32_t>({2, 3}));
+	// a ship: only the side point (tag 1) stays in front of the rally
+	KT1_CHECK(RebuildDrops(move, moveCmds, 3, false, true, true, 1, 1000, 1000, drop) && drop == std::vector<int32_t>({2, 3}));
+	// the rally begins with Patrol: the start stands in front of it
+	const std::vector<QueueEntry> first = {step(1200, 1), patrol(1000, 2), patrol(4000, 3)};
+	const std::vector<int32_t> firstCmds = {15};
+	KT1_CHECK(RebuildDrops(first, firstCmds, 1, true, false, false, 0, 1000, 1000, drop) && drop == std::vector<int32_t>{1});
+	// a second loop behind a move has its own start
+	const std::vector<QueueEntry> two = {step(1200, 1), patrol(1000, 2), patrol(4000, 3), step(5000, 4), patrol(5000, 5), patrol(6000, 6)};
+	const std::vector<int32_t> twoCmds = {15, 10, 15};
+	KT1_CHECK(RebuildDrops(two, twoCmds, 3, true, false, false, 0, 1000, 1000, drop) && drop == std::vector<int32_t>{1});
+	// without its start the tail is not the rally
+	const std::vector<QueueEntry> none = {step(1200, 1), patrol(4000, 3)};
+	KT1_CHECK(!RebuildDrops(none, firstCmds, 1, true, false, false, 0, 1000, 1000, drop) && drop.empty());
+}
+
 KT1_CASE("RALLY-CORE-FACEXIT", "fac_exit.lua on the FAC-002 v5 fixture (cases A, C to F) and the move-off delay") {
 	KT1_CHECK_EQ(PassLimit(static_cast<Num>(2.5), 2), static_cast<Num>(4.5));
 	const std::vector<WorldPoint> slip = {{1000, 1200}, {1000, 800}};

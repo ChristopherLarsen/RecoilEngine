@@ -71,6 +71,11 @@ float PatrolPursuitLimit(const SimContext&) {
 	return Internal::State() != nullptr ? Internal::Config().patrol.pursuit_limit_mu * ELMOS_PER_MU : 0.0f;
 }
 bool PatrolGoesOn(const SimContext&) { return Internal::State() != nullptr; }
+bool PatrolHolds(const SimContext&, int unit) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	return Kept(unit, s, slot) && s->pending[slot].active && s->pending[slot].kind == CO::CommandKind::Reclaim;
+}
 float AttackStopDistance(const SimContext&) {
 	return Internal::State() != nullptr ? Internal::Config().attack_order.stop_mu * ELMOS_PER_MU : 0.0f;
 }

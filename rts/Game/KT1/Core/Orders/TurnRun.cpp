@@ -11,6 +11,7 @@
 #include "QueueRules.h"
 #include "TurnActions.h"
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Orders {
 
@@ -380,6 +381,36 @@ bool InLeg(const LegBox& b, float x, float z) {
 	return along >= -b.reach && along <= b.len + b.reach && across >= -b.reach && across <= b.reach;
 }
 
+// PARITY:faf-re CUnitPatrolTask, CUnitReclaimTask (DS-000245): the job a check chose starts one check interval later. A unit
+// that will reclaim stands still until then; any other goes on along its route.
+void ChooseJob(Actor& a, UnitId unit, CommandKind kind, int32_t param, OwnKind own) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (a.params.patrolDelay <= 0 || slot == DenseIndex::NONE) {
+		InsertOnUnit(a, unit, kind, param, own, param);
+		return;
+	}
+	a.state.pending[slot] = {true, kind, own, param};
+	a.state.nextCheck[slot] = a.now + a.params.patrolDelay;
+	if (kind == CommandKind::Reclaim)
+		a.port.Hold(unit);
+}
+
+// the chosen job starts now; false: there is none, or its target is gone
+bool StartChosenJob(Actor& a, UnitId unit) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (slot == DenseIndex::NONE || !a.state.pending[slot].active)
+		return false;
+	const PatrolPending job = a.state.pending[slot];
+	a.state.pending[slot] = {};
+	UnitView v;
+	float x = 0, z = 0, radius = 0;
+	const bool there = job.param >= a.params.maxUnits ? a.port.Feature(job.param - a.params.maxUnits, x, z, radius)
+	                                                  : a.port.Unit(job.param, v) && !v.dead;
+	if (there)
+		InsertOnUnit(a, unit, job.kind, job.param, job.own, job.param);
+	return there;
+}
+
 // 11-106: the patrol helper minimizes weighted squared distance.
 constexpr float REPAIR_WEIGHT = 2.0f;
 constexpr float OBJECT_WEIGHT = 1.0f;
@@ -412,15 +443,12 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	Nearest best;
 	CommandKind kind = CommandKind::Repair;
 	int32_t param = 0;
-	// ORD-004 v12 R6 (CG-17): with the mass store below the gate, a builder that has left the route for a wreck goes on to
-	// the next wreck within its own scan radius (a chain), however far that lies from the route
-	const bool sweep = may.wrecks && route.size() >= 2 && !NearRoute(route, me.x, me.z, def.buildReach);
-	// the work is looked for in the box of the current leg; a builder off the route for a wreck looks round itself
+	// PARITY: the work is looked for in the box of the current leg, also by a builder that a wreck has led off the route
+	// (DS-000246: before, it swept from wreck to wreck); a patrol of one point looks round the builder
 	const LegBox leg = LegOf(route, reach);
-	const bool inBox = leg.on && !sweep;
-	const float qx = inBox ? leg.cx : me.x, qz = inBox ? leg.cz : me.z, qr = inBox ? leg.radius : scan;
-	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight, bool chain = false) {
-		if (!area.Contains(x, z) || (!chain && (inBox ? !InLeg(leg, x, z) : !NearRoute(route, x, z, reach))))
+	const float qx = leg.on ? leg.cx : me.x, qz = leg.on ? leg.cz : me.z, qr = leg.on ? leg.radius : scan;
+	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight) {
+		if (!area.Contains(x, z) || (leg.on && !InLeg(leg, x, z)))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
@@ -455,17 +483,16 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		a.port.Reclaimable(qx, qz, qr, a.scratch.features);
 		for (const int32_t f: a.scratch.features) {
 			float x = 0, z = 0, radius = 0;
-			const bool wreck = a.port.IsWreck(f);
 			float mass = 0, energy = 0;
 			a.port.FeatureYield(f, mass, energy);
 			if (WorthReclaiming(may, mass, energy) && a.port.Feature(f, x, z, radius))
-				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT, wreck && sweep);
+				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT);
 		}
 	}
 	if (best.id != NO_UNIT && picks != nullptr && param >= a.params.maxUnits)
 		picks->features.push_back(param);
 	if (best.id != NO_UNIT)
-		InsertOnUnit(a, unit, kind, param, kind == CommandKind::Repair ? OwnKind::Repair : OwnKind::Reclaim, param);
+		ChooseJob(a, unit, kind, param, kind == CommandKind::Repair ? OwnKind::Repair : OwnKind::Reclaim);
 }
 
 } // namespace
@@ -481,6 +508,7 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.energyGate = config.patrol.energy_gate;
 	p.pursuitLimit = config.patrol.pursuit_limit_mu * config.elmos_per_mu;
 	p.patrolReachScale = config.patrol.reach_scale;
+	p.patrolDelay = Rate::Every(config.patrol.patrol_check_s);
 	p.maxUnits = maxUnits;
 	return p;
 }
@@ -504,6 +532,8 @@ bool AtOwnStep(Actor& a, UnitId unit) {
 void CheckPatrol(Actor& a, UnitId unit) {
 	if (AtOwnStep(a, unit))   // PARITY: the original's patrol does not look for work until its present work has ended
 		return;
+	if (StartChosenJob(a, unit))
+		return;
 	const DefFacts* def = a.state.DefOf(unit);
 	UnitView me;
 	if (def == nullptr || !a.port.Unit(unit, me))
@@ -516,7 +546,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 		}
 		const UnitId e = NearestPatrolEnemy(a, unit, me, def->guardScan > 0 ? def->guardScan : def->reach);
 		if (e != NO_UNIT) {
-			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
+			ChooseJob(a, unit, CommandKind::Attack, e, OwnKind::Attack);
 			return;
 		}
 	}
@@ -755,12 +785,7 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	float sx = 0, sz = 0;
 	const bool found = FindSpot(a, stall, me.defId, unit, me, t, reach, sx, sz);
 	NoteSpotSearch(stall, dist, a.now);
-	// ORD-004 v12 R6: a wreck taken in a chain (below the mass gate) may be walked to off the route, within the scan radius
-	const bool chained = onPatrol && found && t.feature && a.port.IsWreck(t.id) &&
-	                     PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyShare(unit), a.port.EnergyEmpty(unit),
-	                                   a.params.massGate, a.params.energyGate).wrecks &&
-	                     DetMath::Dist2(me.x - sx, me.z - sz) <= scan;
-	if (onPatrol && (!found || (!chained && !NearRoute(a.scratch.queue, sx, sz, routeReach)))) {
+	if (onPatrol && (!found || !NearRoute(a.scratch.queue, sx, sz, routeReach))) {
 		drop();
 		return;
 	}
