@@ -26,13 +26,18 @@ enum PuffPool : int { SMOKE = 0, GLOW = 1, BUBBLE = 2, NO_PUFF = -1 };
 
 // the random streams of one shot in one step
 // what a pooled hit lands on (PARITY: the original's surface-keyed impact sets)
-enum class HitSurface : uint8_t { Land, Water, Underwater, Unit };
+enum class HitSurface : uint8_t { Land, Water, Underwater, Unit, Air };
 constexpr float UNDERWATER_SCALE = 0.25f;   // PARITY: an underwater hit's set is drawn at a quarter size
 constexpr float WATER_BAND = 1.0f;          // DESIGN: elmos under the water plane still counted as its surface
 // land when the ground is at or above the water plane, else under or on the water by the end point's height
 inline HitSurface SurfaceAt(float y, float ground, float waterLevel) {
 	if (ground >= waterLevel) return HitSurface::Land;
 	return y < waterLevel - WATER_BAND ? HitSurface::Underwater : HitSurface::Water;
+}
+constexpr float AIR_END_CLEAR = 4.0f;       // DESIGN: elmos over the end point's own lift that count as mid-air
+// a shot that struck no unit ended in mid-air: clear of the ground, or of the water plane where that is higher
+inline bool EndsInAir(float y, float ground, float waterLevel, float lift) {
+	return y >= (ground > waterLevel ? ground : waterLevel) + lift + AIR_END_CLEAR;
 }
 enum Salt : uint32_t { SALT_PUFF = 1, SALT_PATH = 2, SALT_ENTER = 3, SALT_MUZZLE = 4, SALT_HIT = 5, SALT_FRAGMENT = 6 };
 

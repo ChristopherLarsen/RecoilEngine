@@ -226,6 +226,13 @@ public:
 		CEG_SPWF_WATER_STRUCK      = 1 << 11,  // on the water surface, a unit, feature or shield struck
 		CEG_SPWF_UNDERWATER_OPEN   = 1 << 12,  // under water, nothing struck
 		CEG_SPWF_UNDERWATER_STRUCK = 1 << 13,  // under water, a unit, feature or shield struck
+		// KT1 hook (air-end-1221): the ending itself, whatever the height
+		CEG_SPWF_AIR_OPEN       = 1 << 14,  // in mid-air, nothing struck
+		CEG_SPWF_LAND_OPEN      = 1 << 15,  // on the ground, nothing struck
+		CEG_SPWF_UNIT_GROUND    = 1 << 16,  // a unit that stands or floats, not under water
+		CEG_SPWF_UNIT_AIR       = 1 << 17,  // a unit in the air
+		CEG_SPWF_FEATURE_STRUCK = 1 << 18,  // a feature, not under water
+		CEG_SPWF_SHOT_STRUCK    = 1 << 19,  // an interceptor that met its shot
 		CEG_SPWF_ALWAYS_VISIBLE = 1 << 31,
 	};
 

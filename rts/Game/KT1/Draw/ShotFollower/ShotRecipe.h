@@ -313,6 +313,7 @@ struct ShotRecipe {
 	RibbonPart ribbon, dash, thread;
 	std::vector<PoolLayer> muzzle, land, unit_hit, fragments;   // DATA
 	std::vector<PoolLayer> water, underwater;   // DATA: hit sets on and under the water; empty: the land set
+	std::vector<PoolLayer> air;       // DATA: the set of a shot that ends in mid-air; empty: the land set, one layer without births: nothing
 	WakePart wake;
 	PuffStream puffs;                 // pool empty: none
 	std::vector<PuffStream> extra_puffs;   // DATA
@@ -351,6 +352,7 @@ struct ShotRecipe {
 		s.List("unit_hit", unit_hit, layer);
 		s.List("water", water, layer);
 		s.List("underwater", underwater, layer);
+		s.List("air", air, layer);
 		s.List("fragments", fragments, layer);
 		s.Object("wake", [&](auto& o) { wake.Describe(o); });
 		s.Object("puffs", [&](auto& o) { puffs.Describe(o); });

@@ -245,8 +245,8 @@ public:
 	void SetLife(int32_t projectile, int32_t steps) override {
 		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetTimeToLive(steps);
 	}
-	void Burst(int32_t projectile) override {
-		if (CWeaponProjectile* s = WeaponShot(projectile)) s->Collision();
+	void Burst(int32_t projectile, int32_t missile) override {
+		if (CWeaponProjectile* s = WeaponShot(projectile)) s->CollideWithShot(WeaponShot(missile));
 	}
 	void LureTorpedo(int32_t missile, int32_t charge) override {
 		CWeaponProjectile* w = WeaponShot(missile);

@@ -51,7 +51,7 @@ public:
 	}
 	void SetVelocity(int32_t id, const float (&v)[3]) override { for (int k = 0; k < 3; ++k) bodies[id].v[k] = v[k]; }
 	void SetLife(int32_t id, int32_t steps) override { lives.emplace_back(id, steps); }
-	void Burst(int32_t id) override { bursts.push_back(id); bodies.erase(id); }
+	void Burst(int32_t id, int32_t) override { bursts.push_back(id); bodies.erase(id); }
 	int32_t owner = 9;                                   // who launched the missiles
 	std::vector<std::pair<int32_t, int32_t>> redirects, returns;   // (unit, old missile), (new missile, unit)
 	int32_t Redirect(int32_t unit, int32_t missile, int32_t& launcher) override {

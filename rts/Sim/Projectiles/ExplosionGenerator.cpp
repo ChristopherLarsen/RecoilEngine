@@ -6,6 +6,7 @@
 #include <cinttypes>
 
 #include "ExplosionGenerator.h"
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 #include "Game/KT1/Core/Projectiles/WaterHit.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "ExpGenSpawner.h" //!!
@@ -51,6 +52,7 @@ void CCustomExplosionGenerator::ReloadCullConfig() {
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/ProjectileMemPool.h"
 
+#include "Sim/Units/Unit.h"
 #include "Sim/Weapons/PlasmaRepulser.h"
 
 #include "System/creg/STL_Map.h"
@@ -97,6 +99,12 @@ unsigned int CCustomExplosionGenerator::GetFlagsFromTable(const LuaTable& table)
 	flags |= (CEG_SPWF_WATER_STRUCK      * table.GetBool(     "waterstruck", false));
 	flags |= (CEG_SPWF_UNDERWATER_OPEN   * table.GetBool(  "underwateropen", false));
 	flags |= (CEG_SPWF_UNDERWATER_STRUCK * table.GetBool("underwaterstruck", false));
+	flags |= (CEG_SPWF_AIR_OPEN       * table.GetBool(      "airopen", false));   // KT1 hook
+	flags |= (CEG_SPWF_LAND_OPEN      * table.GetBool(     "landopen", false));
+	flags |= (CEG_SPWF_UNIT_GROUND    * table.GetBool(   "unitground", false));
+	flags |= (CEG_SPWF_UNIT_AIR       * table.GetBool(      "unitair", false));
+	flags |= (CEG_SPWF_FEATURE_STRUCK * table.GetBool("featurestruck", false));
+	flags |= (CEG_SPWF_SHOT_STRUCK    * table.GetBool(   "shotstruck", false));
 	flags |= (CEG_SPWF_ALWAYS_VISIBLE * table.SubTable("properties").GetBool("alwaysvisible", false));
 
 	return flags;
@@ -1114,7 +1122,8 @@ bool CCustomExplosionGenerator::Explosion(
 	bool withMutex
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	unsigned int flags = GetFlagsFromHeight(pos.y, CGround::GetHeightReal(pos.x, pos.z));
+	const float groundHeight = CGround::GetHeightReal(pos.x, pos.z);
+	unsigned int flags = GetFlagsFromHeight(pos.y, groundHeight);
 
 	auto* hitWeapon = hitObject.GetTyped<CWeapon>();
 
@@ -1134,8 +1143,24 @@ bool CCustomExplosionGenerator::Explosion(
 		unitCollision || hitObject.HasStored<CFeature>() || hitWeapon != nullptr);
 	flags |= CEG_SPWF_WATER_OPEN        * waterHit.open;
 	flags |= CEG_SPWF_WATER_STRUCK      * waterHit.struck;
-	flags |= CEG_SPWF_UNDERWATER_OPEN   * waterHit.underOpen;
+	const bool shotStruck = hitObject.HasStored<CWeaponProjectile>();
+	flags |= CEG_SPWF_UNDERWATER_OPEN   * (waterHit.underOpen && !shotStruck);
 	flags |= CEG_SPWF_UNDERWATER_STRUCK * waterHit.underStruck;
+
+	// KT1 hook (air-end-1221): the ending itself. A shot shot down (hitWeapon is its own) ends in the air like one that runs out.
+	using KT1::Core::Projectiles::Struck;
+	const CUnit* hitUnit = hitObject.GetTyped<CUnit>();
+	const Struck struck = shotStruck ? Struck::Shot : shieldCollision ? Struck::Shield
+		: hitUnit != nullptr ? (hitUnit->IsInAir() ? Struck::AirUnit : Struck::GroundUnit)
+		: hitObject.HasStored<CFeature>() ? Struck::Feature : Struck::Nothing;
+	const KT1::Core::Projectiles::EndKind end = KT1::Core::Projectiles::EndKindOf(struck, pos.y - groundHeight,
+		(flags & (CEG_SPWF_GROUND | CEG_SPWF_VOIDGROUND | CEG_SPWF_AIR)) != 0, (flags & CEG_SPWF_UNDERWATER) != 0);
+	flags |= CEG_SPWF_AIR_OPEN       * end.airOpen;
+	flags |= CEG_SPWF_LAND_OPEN      * end.landOpen;
+	flags |= CEG_SPWF_UNIT_GROUND    * end.unitGround;
+	flags |= CEG_SPWF_UNIT_AIR       * end.unitAir;
+	flags |= CEG_SPWF_FEATURE_STRUCK * end.feature;
+	flags |= CEG_SPWF_SHOT_STRUCK    * end.shot;
 
 	const std::vector<ProjectileSpawnInfo>& spawnInfo = expGenParams.projectiles;
 	const GroundFlashInfo& groundFlash = expGenParams.groundFlash;

@@ -225,7 +225,7 @@ struct FollowerStats {
 	uint32_t shots = 0, ribbons = 0, capped = 0, segments = 0, puffs = 0, bodies = 0, puffsCapped = 0, enemy = 0, fogged = 0,
 		collapsed = 0, enemySeen = 0, wake = 0, arcs = 0, waves = 0, implode = 0, impacts = 0, stains = 0;
 	uint32_t prims = 0, primsDrawn = 0;   // cumulative instances and current submitted world draw
-	uint32_t pfxMuzzle = 0, pfxLand = 0, pfxUnit = 0, pfxWater = 0, pfxUnderwater = 0, pfxFrag = 0, pfxTrail = 0;
+	uint32_t pfxMuzzle = 0, pfxLand = 0, pfxUnit = 0, pfxWater = 0, pfxUnderwater = 0, pfxAir = 0, pfxFrag = 0, pfxTrail = 0;
 };
 
 struct FollowerState {

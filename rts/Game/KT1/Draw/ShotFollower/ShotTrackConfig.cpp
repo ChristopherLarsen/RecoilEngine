@@ -101,7 +101,7 @@ void InitLayerPools(FollowerState& s, const FollowerConfig& c) {
 				if ((spec.dark != 0.0f) == dark) AddLayerPool(s, c, spec);
 		};
 		for (const ShotRecipe& r : c.recipes) {
-			add(r.muzzle); add(r.land); add(r.unit_hit); add(r.water); add(r.underwater); add(r.fragments); add(r.puffs.pfx);
+			add(r.muzzle); add(r.land); add(r.unit_hit); add(r.water); add(r.underwater); add(r.air); add(r.fragments); add(r.puffs.pfx);
 			for (const PuffStream& stream : r.extra_puffs) add(stream.pfx);
 		}
 	}

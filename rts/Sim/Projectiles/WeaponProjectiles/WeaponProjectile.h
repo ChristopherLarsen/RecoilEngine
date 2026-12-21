@@ -28,6 +28,8 @@ public:
 	void Collision(CFeature* feature) override;
 	void Collision(CUnit* unit) override;
 	void Collision(CWeapon* weapon) override;
+	/// KT1 hook (air-end-1221): this interceptor's own end on the shot it met: Collision(), and the effect knows what was struck
+	void CollideWithShot(CWeaponProjectile* shot);
 	void Update() override;
 
 	/// @return 0=unaffected, 1=instant repulse, 2=gradual repulse
@@ -100,6 +102,8 @@ protected:
 
 	float3 bounceHitPos;
 	float3 bounceParams;
+
+	CWeaponProjectile* struckShot = nullptr;   // KT1 hook: set only while CollideWithShot runs
 };
 
 #endif /* WEAPON_PROJECTILE_H */

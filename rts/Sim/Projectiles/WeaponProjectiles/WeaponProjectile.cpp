@@ -45,6 +45,7 @@ CR_REG_METADATA(CWeaponProjectile,(
 	CR_MEMBER(ttl),
 	CR_MEMBER(bounces),
 	CR_MEMBER(weaponNum),
+	CR_IGNORED(struckShot),
 
 	CR_POSTLOAD(PostLoad)
 ))
@@ -205,7 +206,7 @@ void CWeaponProjectile::Explode(
 		.damages              = damageArray,
 		.weaponDef            = weaponDef,
 		.owner                = owner(),
-		.hitObject            = ExplosionHitObject(hitUnit, hitFeature, hitWeapon),
+		.hitObject            = ExplosionHitObject(hitUnit, hitFeature, hitWeapon, struckShot),
 		.craterAreaOfEffect   = damages->craterAreaOfEffect,
 		.damageAreaOfEffect   = damages->damageAreaOfEffect,
 		.edgeEffectiveness    = damages->edgeEffectiveness,
@@ -242,6 +243,13 @@ void CWeaponProjectile::Collision()
 	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())   // port 06-063
 		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, -1, gs->frameNum);
 	Explode(nullptr, nullptr, nullptr, impactPos, impactDir);
+}
+
+void CWeaponProjectile::CollideWithShot(CWeaponProjectile* shot)
+{
+	struckShot = shot;
+	Collision();
+	struckShot = nullptr;
 }
 
 void CWeaponProjectile::Collision(CFeature* feature)
@@ -355,7 +363,7 @@ void CWeaponProjectile::UpdateInterception()
 					po->Collision(weapon);
 				else
 					po->Collision();
-				Collision();
+				CollideWithShot(po);
 			}
 		}
 	} else {
@@ -368,7 +376,7 @@ void CWeaponProjectile::UpdateInterception()
 				po->Collision(weapon);
 			else
 				po->Collision();
-			Collision();
+			CollideWithShot(po);
 		}
 	}
 }

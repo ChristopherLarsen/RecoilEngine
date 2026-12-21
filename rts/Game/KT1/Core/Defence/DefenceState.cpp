@@ -203,7 +203,7 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 				const bool dead = m->health <= 0;
 				state.interceptors.erase(state.interceptors.begin() + static_cast<std::ptrdiff_t>(i));
 				if (dead) state.MissileGone(target);
-				world.Burst(projectile);
+				world.Burst(projectile, target);
 				if (dead) world.Kill(launcher, f, target);
 				continue;
 			}

@@ -22,6 +22,7 @@ class CGameHelper;
 
 class CUnit;
 class CWeapon;
+class CWeaponProjectile;
 class CSolidObject;
 class CFeature;
 class CMobileCAI;
@@ -35,7 +36,7 @@ namespace QueuedBuildOverlap {
 
 class ExplosionHitObject {
 private:
-	using VariantType = std::variant<std::monostate, CUnit*, CFeature*, CWeapon*>;
+	using VariantType = std::variant<std::monostate, CUnit*, CFeature*, CWeapon*, CWeaponProjectile*>;   // KT1 hook: a shot, struck by its interceptor (effects only)
 public:
 	ExplosionHitObject()
 		: hitObject({})

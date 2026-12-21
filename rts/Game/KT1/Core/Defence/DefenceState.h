@@ -135,7 +135,7 @@ public:
 	virtual bool Motion(int32_t projectile, float (&p)[3], float (&v)[3]) { return false; }
 	virtual void SetVelocity(int32_t projectile, const float (&v)[3]) {}
 	virtual void SetLife(int32_t projectile, int32_t steps) {}
-	virtual void Burst(int32_t projectile) {}                                   // an interceptor's own impact
+	virtual void Burst(int32_t projectile, int32_t missile) {}                  // an interceptor's own impact on that missile
 	virtual void LureTorpedo(int32_t missile, int32_t charge) {}                // retarget the torpedo onto the charge
 	virtual void LureAim(int32_t missile, const float (&p)[3]) {}               // each step: steer the lured one at the charge or flare
 	virtual void LureLost(int32_t missile) {}                                   // its weapon's target again, or a short life

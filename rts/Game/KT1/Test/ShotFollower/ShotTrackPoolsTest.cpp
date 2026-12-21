@@ -303,3 +303,33 @@ KT1_RATE_CASE("SHOTT-WATER-HITS", "a pooled hit picks its water or underwater se
 	rig.End(3);
 	KT1_CHECK(rig.state.stats.pfxUnderwater == 2 && rig.state.stats.pfxLand > 0);
 }
+
+KT1_RATE_CASE("SHOTT-AIR-END", "a pooled shot that ends in mid-air shows its air set, or nothing where that set is a layer without births; without one, the land set") {
+	using namespace KT1::ShotFollower::Parts;
+	KT1_CHECK(!EndsInAir(2.0f, 0.0f, -100.0f, 2.0f) && EndsInAir(6.0f, 0.0f, -100.0f, 2.0f));
+	KT1_CHECK(!EndsInAir(2.0f, -50.0f, 0.0f, 2.0f) && EndsInAir(30.0f, -50.0f, 0.0f, 2.0f));   // over the water plane, not the sea bed
+
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = rig.config.recipes[1];
+	PoolLayer puff = r.land.front();
+	puff.code = "airpuff";
+	puff.births = {{0.0f, 3}};
+	r.air = {puff};
+	InitFollower(rig.state, rig.config, 1024);
+	for (int n = 0; n < 4; ++n) rig.Shot(1);
+	rig.Step();
+
+	rig.End(1);   // 100 elmos up
+	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand == 0);
+	rig.world.waterLevel = 100.0f;   // on the water plane: no mid-air end
+	rig.End(2);
+	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand > 0);
+	rig.world.waterLevel = -1000.0f;
+	const auto land = rig.state.stats.pfxLand;
+	r.air.front().births.clear();   // the look shows nothing there
+	rig.End(3);
+	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand == land);
+	r.air.clear();   // no air set: as before
+	rig.End(4);
+	KT1_CHECK(rig.state.stats.pfxAir == 3 && rig.state.stats.pfxLand > land);
+}

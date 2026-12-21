@@ -26,7 +26,7 @@ void Set(uint16_t& flags, uint16_t bit, bool on) { flags = static_cast<uint16_t>
 
 bool HasLayers(const ShotRecipe& r) {
 	return !r.muzzle.empty() || !r.land.empty() || !r.unit_hit.empty() || !r.fragments.empty()
-		|| !r.water.empty() || !r.underwater.empty();
+		|| !r.water.empty() || !r.underwater.empty() || !r.air.empty();
 }
 
 // the recipe of a shot's weapon; NO_KEY: not followed
