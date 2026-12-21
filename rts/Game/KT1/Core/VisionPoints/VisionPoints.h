@@ -54,6 +54,12 @@ struct State {
 		}
 		return out;
 	}
+	// every point's marker unit, ascending
+	std::vector<int32_t> Markers() const {
+		std::vector<int32_t> out;
+		for (const auto& [id, p] : points) out.push_back(id);
+		return out;
+	}
 	bool Remove(int32_t unit) { return points.erase(unit) != 0; }
 	// External removals detach the viewer before the unit id can be reused. Its next step starts cooldown.
 	bool Destroyed(int32_t unit) {

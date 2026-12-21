@@ -112,7 +112,12 @@ public:
 
 	uint32_t SaveVersion() const override { return VP::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
-	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == VP::SAVE_VERSION && state.Load(in); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != VP::SAVE_VERSION || !state.Load(in)) return false;
+		for (const int32_t id : state.Markers())   // DS-000206: the units are loaded by now, their draw state is not saved
+			if (CUnit* m = Marker(id)) Hide(*m);
+		return true;
+	}
 
 	// a point for team at x, z; its marker's id, else -1
 	int32_t Add(int32_t team, float x, float z, float r, float seconds, bool omni, int f) {
@@ -120,8 +125,7 @@ public:
 		if (def == nullptr || r <= 0) return -1;
 		CUnit* m = Doors::Create(def, x, 0, z, 0, team);
 		if (m == nullptr) return -1;
-		m->engineDrawMask = 0;                                           // KT1 lint: allow direct-write never drawn. Draw state
-		m->noMinimap = true;                                             // KT1 lint: allow direct-write not on the minimap. Draw state
+		Hide(*m);
 		m->SetNeutral(true);                                             // KT1 lint: allow direct-write nothing targets it
 		m->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);   // KT1 lint: allow direct-write blocks nothing
 		m->UnBlock();                                                    // KT1 lint: allow direct-write blocks nothing
@@ -234,6 +238,11 @@ private:
 			}
 		}
 		Economy::Running()->Done(false);
+	}
+
+	static void Hide(CUnit& m) {
+		m.engineDrawMask = 0;   // KT1 lint: allow direct-write never drawn. Draw state
+		m.noMinimap = true;     // KT1 lint: allow direct-write not on the minimap. Draw state
 	}
 
 	static CUnit* Marker(int32_t id) {
