@@ -302,7 +302,7 @@ KT1_RATE_CASE("ORDQ-SELFD-REISSUE", "ORD-010 v11 R4 (PARITY: the original's togg
 	KT1_CHECK_EQ(at, 9 * sps);                                                                   // the full delay again
 }
 
-KT1_CASE("ORDQ-SELFD-BATCH", "ORD-010 v11 R4 (PARITY: the original's toggle): a selection with any unit counting down only cancels those") {
+KT1_RATE_CASE("ORDQ-SELFD-BATCH", "ORD-010 v11 R4 (PARITY: the original's toggle): a selection with any unit counting down only cancels those") {
 	SelfDestructBatch b;
 	// units 1 and 3 idle, 2 counting down (at 300), handed out in id order in one step: 1 starts, then 2 turns the order into a
 	// cancel that also stops 1; 3 does not start

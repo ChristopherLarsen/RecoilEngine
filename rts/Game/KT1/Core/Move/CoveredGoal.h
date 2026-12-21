@@ -45,20 +45,21 @@ inline bool GoalPlaceClear(float gx, float gz, const std::vector<CoverBox>& stan
 	return true;
 }
 
-// a straight way from the goal outwards along (dx, dz) wider than the mover: a gap exactly as wide as it is not passed (R4c)
+// a straight way from the goal outwards along (dx, dz) wider than the mover: a gap exactly as wide as it is not passed (R4c).
+// The mover's footprint is a square that does not turn, as in GoalPlaceClear: on a slanted way it is wider than its side
 inline bool CoverWayOpen(float gx, float gz, float dx, float dz, const std::vector<CoverBox>& standing, float half)
 {
 	for (const CoverBox& b: standing) {
 		const float x = b.x - gx, z = b.z - gz;
 		if (dx * x + dz * z + std::fabs(dx) * b.hx + std::fabs(dz) * b.hz <= 0.0f)
 			continue;
-		if (std::fabs(dx * z - dz * x) - (std::fabs(dz) * b.hx + std::fabs(dx) * b.hz) <= half + 0.01f)
+		if (std::fabs(dx * z - dz * x) - (std::fabs(dz) * b.hx + std::fabs(dx) * b.hz) <= half * (std::fabs(dx) + std::fabs(dz)) + 0.01f)
 			return false;
 	}
 	return true;
 }
 
-// the circle round the goal that is outside every footprint in the set
+// the circle round the goal on which the mover's square, corners included, stays outside every footprint in the set
 inline float CoverRoundRadius(float gx, float gz, const std::vector<CoverBox>& standing, float half)
 {
 	float r = 0.0f;
@@ -66,7 +67,7 @@ inline float CoverRoundRadius(float gx, float gz, const std::vector<CoverBox>& s
 		const float x = std::fabs(b.x - gx) + b.hx, z = std::fabs(b.z - gz) + b.hz;
 		r = std::max(r, x * x + z * z);
 	}
-	return std::sqrt(r) + half + COVER_ROUND_CLEAR;
+	return std::sqrt(r) + half * 1.41421356f + COVER_ROUND_CLEAR;
 }
 
 // the way to a clear goal for a mover at (mx, mz) outside the crowd: along the circle to the nearest open way in, then the goal.

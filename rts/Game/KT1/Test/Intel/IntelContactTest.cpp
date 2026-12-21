@@ -115,7 +115,7 @@ KT1_CASE("INTEL-ALLIED-OMNI-CLOAK", "an ally's omni over a cloaked enemy identif
 }
 
 KT1_CASE("INTEL-SELFSTEALTH-SAVE", "12-013 the sonar-stealth flag survives a save and load") {
-	KT1_CHECK_EQ(SAVE_VERSION, 5u);
+	KT1_CHECK_EQ(SAVE_VERSION, 6u);   // v6 adds the wait of a unit's own stealth (DS-000229); v4 and v5 load: INTDET-SAVE-V4, -V5
 	State s;
 	s.defs.assign(3, Def{});
 	s.defs[1].sonarStealth = true;

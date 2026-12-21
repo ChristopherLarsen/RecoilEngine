@@ -52,9 +52,11 @@ KT1_CASE("MOV-008-SURFACES", "in a twisted cell the two surfaces part by a quart
 }
 
 KT1_CASE("HIT-TERR-DIAGONAL", "a ray meets the triangles split from the top left corner to the bottom right one") {
-	// down through the middle: the split line is at 309.7189 there; split the other way it was 294.9677
+	// down through the middle: the split line is at 309.7189 there and the ray at 310, still above it; it goes in just past the
+	// line, where the far triangle falls to the low corner: 324.5020 - 29.5662 x = 360 - 100 x at x = 0.50399, 309.6009 high.
+	// Split the other way the middle was at 294.9677
 	const float t = TWISTED.Hit({0.4f, 320, 0.5f}, {0.6f, 300, 0.5f});
-	KT1_CHECK(t >= 0 && Near(320 - 20 * t, 309.72f, 0.1f));
+	KT1_CHECK(t >= 0 && Near(320 - 20 * t, 309.6009f, 0.002f));
 	// nearly level over the middle, below the split line: into the ground on the left of it
 	KT1_CHECK(TWISTED.Hit({0.9f, 303, 0.1f}, {0.1f, 302, 0.9f}) >= 0);
 	KT1_CHECK(TWISTED.Hit({0.1f, 312, 0.9f}, {0.9f, 311, 0.1f}) == -1);   // above it all the way

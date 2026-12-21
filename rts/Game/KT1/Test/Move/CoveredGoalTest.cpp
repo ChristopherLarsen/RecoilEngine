@@ -89,6 +89,23 @@ KT1_CASE("COVER-CLEAR-GOAL", "L-0001: a clear goal between three standing tanks 
 		}
 		KT1_CHECK(clear);
 	}
+	// the same at twice the size: a wide mover's corners stay clear of the crowd too, all the way round
+	const std::vector<CoverBox> large = {{gx - 44.0f, gz, 16.0f, 16.0f}, {gx + 8.0f, gz + 44.0f, 16.0f, 16.0f}, {gx + 8.0f, gz - 44.0f, 16.0f, 16.0f}};
+	for (const int side: {1, -1}) {
+		const std::vector<CoverPoint> way = CoverRoute(gx, gz, gx - 120.0f, gz, large, 16.0f, side);
+		KT1_CHECK(way.size() >= 3u);
+		float px = gx - 120.0f, pz = gz;
+		bool clear = true;
+		for (const CoverPoint& p: way) {
+			for (int n = 0; n <= 64; n++) {
+				const float t = n / 64.0f;
+				clear &= GoalPlaceClear(px + (p.x - px) * t, pz + (p.z - pz) * t, large, 15.0f);
+			}
+			px = p.x;
+			pz = p.z;
+		}
+		KT1_CHECK(clear);
+	}
 	// from the east the line is open: straight in
 	KT1_CHECK(CoverRoute(gx, gz, gx + 60.0f, gz, r.lane, 8.0f, 1).size() == 1u);
 	// a mover too wide for every gap does not fit at the goal or between them: as before, not an arrival
