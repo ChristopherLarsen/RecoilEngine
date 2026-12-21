@@ -6,7 +6,7 @@
 //             and keeps GG.CmbDefence as a bridge
 // Switch:     mod option kt1_defence = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/defence.lua
-// Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_plain_class / fx_class,
+// Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_design_class, fx_plain_class / fx_class,
 //             below_water_only, prj_health, targets, interceptor, fire_period, flare_lure / flare_radius / flare_damage,
 //             depthcharge_lure / depthcharge_radius / depthcharge_deflect
 // Phases:     none: the gadget's call-ins drive it
@@ -33,6 +33,7 @@
 #include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Defence/DefenceSave.h"
+#include "Game/KT1/Core/Defence/MissileClass.h"
 #include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
@@ -82,16 +83,18 @@ DependenceType TargetDependence(const CWorldObject* o) {
 }
 
 // how a weapon def's projectile is classified (ReadWeapon and, before Start fills the tables, LuaPasses read it alike)
-struct Look { bool rocket = false, torpedo = false; };
+using Look = DF::MissileClass;
 Look Classify(const WeaponDef& wd) {
 	const auto& cp = wd.customParams;
+	const std::string* own = Param(cp, "fx_design_class");   // DS-000131
 	const std::string* look = Param(cp, "fx_plain_class");
 	if (look == nullptr) look = Param(cp, "fx_class");
-	Look l;
-	l.rocket = ParamIs(cp, "targetable", "1")
-		|| (look != nullptr && *look == "missile" && !ParamIs(cp, "below_water_only", "1"));
-	l.torpedo = !l.rocket && look != nullptr && *look == "torpedo";   // REQ CMB-025 v1 R1
-	return l;
+	DF::MissileClassInput in;
+	if (own != nullptr) in.designClass = *own;
+	if (look != nullptr) in.plainClass = *look;
+	in.targetable = ParamIs(cp, "targetable", "1");
+	in.belowWaterOnly = ParamIs(cp, "below_water_only", "1");
+	return DF::ClassifyMissile(in);
 }
 
 class EngineWorld final : public DF::DefenceWorld {
