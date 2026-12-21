@@ -44,6 +44,7 @@ protected:
 			{"api", "fpsCounter.Drawn", "steps"},
 			{"api", "fpsCounter.TextDrawn", "texts"},
 			{"api", "fpsCounter.Set", "set"},
+			{"action", "togglefps", "toggle"},   // REQ audit-hotkeys 2026-12-19: the original's show-fps key (NumSlash)
 		}};
 	}
 	void Attach() override {
@@ -86,7 +87,11 @@ protected:
 			return 1;
 		}
 		if (name == "enabled" || name == "rate" || name == "steps" || name == "texts" || name == "text") return Check(name);
-		if (name == "set") {
+		if (name == "toggle") {
+			SetProfile("showfps", !On());
+			Call("WG.hud.SaveProfile");
+			Show();
+		} else if (name == "set") {
 			SetProfile("showfps", ArgBool(0));
 			Call("WG.hud.SaveProfile");
 		} else if (name == "open") SetOpen(ArgBool(0));
