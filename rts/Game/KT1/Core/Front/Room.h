@@ -59,7 +59,7 @@ struct Room {
 		return allow == options.end() || allow->second.Int(1) != 0;
 	}
 	const char* AddObserver(const std::string& who) {
-		if (Observes(who)) return "lobby.refuse_name";
+		if (Observes(who) || Find(who) != nullptr) return "lobby.refuse_name";   // one name, one seat of either kind
 		if (!ObserversAllowed()) return "lobby.refuse_observing";
 		// No observer cap. PARITY: faforever.faf lua/ui/lobby/lobby.lua:515,1586-1591 (gameInfo.Observers is an open list,
 		// listed in full) and :2168-2172 (a new observer takes the next free index, no limit); the engine's client limit stays.

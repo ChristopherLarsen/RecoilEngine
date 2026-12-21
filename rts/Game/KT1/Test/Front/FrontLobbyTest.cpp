@@ -114,6 +114,23 @@ KT1_CASE("FRONT-WIRE", "one line of the lobby's wire") {
 	KT1_CHECK(!Wire::Decode(std::string(20, '[') + std::string(20, ']')) && !Wire::Decode(std::string(70000, ' ') + "1"));
 }
 
+KT1_CASE("FRONT-LOBBY-NAME-OBSERVER", "a name held by a seated observer is refused to a joining player and to a second observer") {
+	Table t;
+	auto& host = t.Add("Host");
+	host.Host("Big 0.0.1", {}, 9000, false);
+	auto& watcher = t.Add("Watcher");
+	watcher.Join("x", true);
+	t.Run(1);
+	KT1_CHECK(host.Now()->players.size() == 1 && host.Now()->observers.size() == 1);
+	for (const bool observer: {false, true}) {
+		auto& twin = t.Add("Watcher");
+		twin.Join("x", observer);
+		t.Run(1);
+		KT1_CHECK(t.LastCode() == "name");
+		KT1_CHECK(host.Now()->players.size() == 1 && host.Now()->observers.size() == 1);
+	}
+}
+
 KT1_CASE("FRONT-LOBBY-REPLAY", "a returning player joins as a viewer without colliding with the recorded roster") {
 	Table t;
 	auto& host = t.Add("Host");
