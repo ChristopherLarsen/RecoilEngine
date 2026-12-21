@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/Features/Feature.h"
@@ -94,6 +95,7 @@ int32_t MatchStart::Spawn(const StartArmy& army, bool base, const std::vector<MS
 	const float dx = MapX() / 2 - x, dz = MapZ() / 2 - z;   // DESIGN: the middle
 	const float len = math::sqrt(dx * dx + dz * dz);
 	if (u != nullptr && len > 0) u->ForcedSpin(float3(dx / len, 0.0f, dz / len).SafeNormalize());
+	if (u != nullptr) RelationsApi::NameCommander(*u);
 	if (base && u != nullptr) Base(army, x, z, points);
 	return u != nullptr ? u->id : Doors::NO_UNIT;
 }

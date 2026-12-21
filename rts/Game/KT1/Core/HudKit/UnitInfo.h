@@ -22,6 +22,16 @@ inline std::string CardFigure(float v) {  // the hover card's: whole, one or two
 // a unit out of sight (radar only) shows none
 inline bool CardShowsEconomy(bool allied, bool inSight, bool fullView) { return allied || inSight || fullView; }
 inline std::string SignedFigure(float v) { return (v >= 0.0f ? "+" : "") + CardFigure(v); }
+// as the original: a resource the unit neither makes nor uses has no figure; neither: no row
+struct CardFlow { float made = 0.0f, used = 0.0f; };
+inline std::string EconomyRow(CardFlow material, CardFlow power) {
+	const auto cell = [](const char* cls, const char* word, CardFlow f) {
+		if (!(f.made > 0.0f || f.used > 0.0f)) return std::string();
+		return std::string("<span class=\"ic-cell ") + cls + "\">" + word + " " + SignedFigure(f.made - f.used) + "</span>";
+	};
+	const auto cells = cell("ic-r1", "Material", material) + cell("ic-r2", "Power", power);
+	return cells.empty() ? cells : "<div class=\"ic-row\">" + cells + "</div>";
+}
 
 struct OrderName { int id; const char* key; const char* label; const char* glyph; };
 // DESIGN: the order ids the cards name: the engine's (static_assert in Host/HudUnitReads.cpp) and the game's own

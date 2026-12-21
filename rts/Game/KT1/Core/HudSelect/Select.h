@@ -273,4 +273,8 @@ inline float FaceScore(const HudKit::Def& d) {
 	return 10.0f * static_cast<float>(tier) + d.metalCost / COST;                             // DESIGN: by tier
 }
 
+// As the original: one second into the match the camera glides to the commander over one second, once, while it still arrives.
+constexpr float START_CAMERA_AT = 1.0f, START_CAMERA_GLIDE = 1.0f;   // REQ audit-match-start: seconds
+inline bool StartCameraDue(int frame, float fps, bool moved) { return !moved && static_cast<float>(frame) >= START_CAMERA_AT * fps; }
+
 } // namespace KT1::Core::HudSelect

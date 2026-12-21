@@ -157,7 +157,11 @@ private:
 	void Dirty() { Call("WG.hudBuild.Dirty"); }
 
 	// ---- offers ----
-	bool ProdOn() const { return !ProfileIs("prodtemplates", false); }   // on unless turned off
+	bool ProdOn() const {
+		const auto value = Profile("prodtemplates");
+		const auto* on = std::get_if<bool>(&value);
+		return T::FactoryTemplatesOn(on == nullptr ? std::nullopt : std::optional<bool>(*on));
+	}
 	std::vector<int> Factories(const std::vector<int>& sel) {            // empty: not only factories
 		for (const int u: sel) {
 			const auto* d = U::Of(L, u);

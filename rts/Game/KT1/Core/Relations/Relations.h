@@ -175,6 +175,8 @@ inline bool MayShare(bool allied, bool alliedBack, bool neutral, bool giverOut, 
 	return allied && alliedBack && !neutral && !giverOut && !receiverOut;
 }
 std::string CleanName(const std::string& name, int limit, bool marker);
+// as the original, a player's starting commander carries the player's name; an AI's has none
+std::optional<std::string> CommanderName(const std::string& player, bool ai, int limit);
 bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished = false);
 bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner);
 ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax);

@@ -277,3 +277,9 @@ KT1_CASE("HUD-SELECT-GRID", "selection strip tiles order by class bucket, then l
 	KT1_CHECK(G::Order(G::CONSTRUCTION, 4, 1, 1, 0) < G::Order(G::LOW_FUEL, 1, 1, 1, 0));
 	KT1_CHECK(!G::ShowCount(0) && !G::ShowCount(1) && G::ShowCount(2));
 }
+
+KT1_CASE("HUD-SELECT-START-CAMERA", "audit-match-start: the camera goes to the commander once, one second into the match") {
+	KT1_CHECK(!StartCameraDue(1, 30.0f, false) && !StartCameraDue(29, 30.0f, false));
+	KT1_CHECK(StartCameraDue(30, 30.0f, false) && StartCameraDue(45, 30.0f, false));
+	KT1_CHECK(!StartCameraDue(30, 30.0f, true) && !StartCameraDue(900, 30.0f, true));
+}

@@ -112,3 +112,11 @@ KT1_CASE("HUD-CARD-ENEMY-ECONOMY", "audit-unit-rollover: the hover card shows ec
 	KT1_CHECK(!CardShowsEconomy(false, false, false));
 	KT1_CHECK(SignedFigure(-2.5f) == "-2.50" && SignedFigure(12.0f) == "+12.0");
 }
+KT1_CASE("HUD-CARD-ECONOMY-ZERO", "audit-unit-rollover: a resource the unit neither makes nor uses has no figure on the hover card") {
+	KT1_CHECK(EconomyRow({}, {}).empty());
+	const auto metal = EconomyRow({2.0f, 0.0f}, {});
+	KT1_CHECK(metal.find("Material +2.00") != std::string::npos && metal.find("Power") == std::string::npos);
+	const auto power = EconomyRow({}, {0.0f, 20.0f});
+	KT1_CHECK(power.find("Power -20.0") != std::string::npos && power.find("Material") == std::string::npos);
+	KT1_CHECK(EconomyRow({3.0f, 3.0f}, {}).find("Material +0.00") != std::string::npos);   // balanced is still a flow
+}

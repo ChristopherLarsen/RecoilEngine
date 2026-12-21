@@ -131,6 +131,13 @@ std::string CleanName(const std::string& name, int limit, bool marker) {
 	return out;
 }
 
+std::optional<std::string> CommanderName(const std::string& player, bool ai, int limit) {
+	if (ai) return std::nullopt;
+	auto name = CleanName(player, limit, false);
+	if (name.find_first_not_of(' ') == std::string::npos) return std::nullopt;
+	return name;
+}
+
 // MCH-004 R6, ORD-012 R8: the same rules apply to a transport and every passenger.
 bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished) {
 	return owner == giver && !unfinished && !commander && !capturing && (mode == "all" || (mode == "no_builders" && !builder));

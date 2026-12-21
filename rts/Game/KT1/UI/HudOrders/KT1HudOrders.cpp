@@ -188,7 +188,7 @@ private:
 				if (!U::HasButton(L, u, id)) continue;
 				const auto name = M::String(U::Param(L, u, "fire_state"));
 				for (size_t i = 0; i < FIRE.size(); ++i) if (name == FIRE[i]) v = static_cast<float>(i);
-			} else v = id == O::MOVE_STATE ? U::MoveState(L, u) : U::ButtonState(L, u, id);
+			} else v = U::ButtonState(L, u, id);
 			out.Observe(v);
 		}
 		return out;

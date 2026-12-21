@@ -231,11 +231,8 @@ private:
 		return {};
 	}
 	std::string EconomyRow() const {
-		const int u = *id;
-		std::string out = "<div class=\"ic-row\">";
-		if (const auto f = U::ResourcesSeen(L, u)) out += "<span class=\"ic-cell ic-r1\">Material " + K::SignedFigure(f->metalMade - f->metalUsed)
-			+ "</span><span class=\"ic-cell ic-r2\">Power " + K::SignedFigure(f->energyMade - f->energyUsed) + "</span>";
-		return out + "</div>";
+		const auto f = U::ResourcesSeen(L, *id);
+		return f ? K::EconomyRow({f->metalMade, f->metalUsed}, {f->energyMade, f->energyUsed}) : std::string();
 	}
 	std::string OwnRows(const U::Def& def) const {
 		const int u = *id;

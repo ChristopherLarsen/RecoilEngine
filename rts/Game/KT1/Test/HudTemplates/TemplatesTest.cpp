@@ -101,3 +101,6 @@ KT1_CASE("HUD-TEMPLATES-PROFILE", "the profile bridge reads the writer's rows, i
 	KT1_CHECK(Store(structures, false) == Store(all, false) && Store(queues, true) == Store(all, true));
 	KT1_CHECK(StoredTemplates("", false).empty() && StoredTemplates("broken", true).empty());
 }
+KT1_CASE("HUD-TEMPLATES-FACTORY-DEFAULT", "audit-build-templates G6: factory templates stay off until the player turns them on") {
+	KT1_CHECK(!FactoryTemplatesOn(std::nullopt) && !FactoryTemplatesOn(false) && FactoryTemplatesOn(true));
+}

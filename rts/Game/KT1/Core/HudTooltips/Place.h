@@ -32,7 +32,6 @@ inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
 	{"capture", "Take an enemy unit over."},
 	{"manualfire", "Click a target for a special shot. Right-click this button to toggle automatic shots."},
 	{"firestate", "Choose when the unit fires on its own."},
-	{"movestate", "Choose how far the unit chases."},
 	{"repeat", "Run the order queue over and over."},
 	{"onoff", "Switch the unit's function on or off."},
 	{"selfd", "Destroy the unit after a short countdown."},

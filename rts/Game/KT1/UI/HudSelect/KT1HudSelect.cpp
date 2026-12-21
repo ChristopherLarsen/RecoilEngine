@@ -598,7 +598,7 @@ private:
 		std::erase_if(lost, [](auto& item) { return ++item.second.age > LOST_TICKS; });
 	}
 
-	void AutoSelect() {                   // UI-SPEC 3.3, UIA-007: after the command unit's arrival
+	void AutoSelect() {                   // UI-SPEC 3.3, UIA-007: the camera at the start, the selection after the command unit's arrival
 		const int frame = M::Frame();
 		if (autoDone || frame < 1) return;
 		if (static_cast<float>(frame) > GIVE_UP * M::FramesPerSecond()) {
@@ -610,8 +610,11 @@ private:
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !d->CommandUnit()) continue;
 			const auto f = M::Unit(L, u);
-			if (U::Rule(u, "cmd_arriving").value_or(0.0f) != 0.0f || frame <= 1 || !f.valid) return;
-			Call("Spring.SetCameraTarget", {f.x, f.y, f.z, 1.0f});
+			if (f.valid && S::StartCameraDue(frame, M::FramesPerSecond(), cameraDone)) {
+				cameraDone = true;
+				Call("Spring.SetCameraTarget", {f.x, f.y, f.z, Glide(S::START_CAMERA_GLIDE)});
+			}
+			if (U::Rule(u, "cmd_arriving").value_or(0.0f) != 0.0f || !cameraDone) return;
 			U::Select(L, {u});
 			if (M::Selection().empty()) return;
 			autoDone = true;
@@ -635,7 +638,7 @@ private:
 	S::RecallTaps recallTaps;
 	std::optional<float> shiftInspect, noted;
 	float barSince = 0.0f;
-	bool down = false, autoDone = false;
+	bool down = false, autoDone = false, cameraDone = false;
 };
 
 } // namespace

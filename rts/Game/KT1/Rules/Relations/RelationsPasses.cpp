@@ -6,6 +6,7 @@
 #include <cstring>
 #include <charconv>
 
+#include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
@@ -14,6 +15,7 @@
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
 #include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -187,6 +189,16 @@ static void NameUnit(int32_t team, const std::string& msg) {
 	LuaRulesParams::Param& p = u->modParams["kt1_name"];   // as Spring.SetUnitRulesParam writes it, { allied = true }
 	p.los = LuaRulesParams::RULESPARAMLOS_ALLIED;
 	p.value.emplace<std::string>(Core::Relations::CleanName(msg.substr(at + 1), NAME_MAX_CHARS, false));
+}
+
+void RelationsApi::NameCommander(CUnit& unit) {
+	const int leader = teamHandler.Team(unit.team)->GetLeader();
+	if (leader < 0 || !playerHandler.IsValidPlayer(leader)) return;
+	const auto name = Core::Relations::CommanderName(playerHandler.Player(leader)->name, !skirmishAIHandler.GetSkirmishAIsInTeam(unit.team).empty(), NAME_MAX_CHARS);
+	if (!name) return;
+	LuaRulesParams::Param& p = unit.modParams["kt1_name"];
+	p.los = LuaRulesParams::RULESPARAMLOS_ALLIED | LuaRulesParams::RULESPARAMLOS_INLOS;
+	p.value.emplace<std::string>(*name);
 }
 
 int Relations::PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) {
