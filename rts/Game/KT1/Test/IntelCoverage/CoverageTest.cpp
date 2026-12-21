@@ -219,6 +219,17 @@ KT1_CASE("INTCOV-REACT", "switched back on, a source waits its reactivate time b
 	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
 }
 
+KT1_CASE("INTCOV-RECHARGE-BUILT", "DS-000229: a finished building's field works at once; lost energy or storage makes it wait") {
+	State s;
+	const int32_t hold = 150;   // PARITY:DS-000229 5 s ReactivateTime at 30 steps a second
+	KT1_CHECK(!s.Recharge(7, false, false, 0, hold));      // under construction, not yet switched on
+	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
+	KT1_CHECK(s.Recharge(7, true, true, 10, hold));
+	KT1_CHECK(!s.Recharge(7, true, false, 20, hold));      // no energy
+	KT1_CHECK(!s.Recharge(7, true, true, 30, hold));
+	KT1_CHECK(!s.Recharge(7, true, true, 179, hold) && s.Recharge(7, true, true, 180, hold));
+}
+
 KT1_CASE("INTCOV-DUAL-REACT", "12-057: jamming and stealth toggles cannot restart or cancel each other's recharge") {
 	State s;
 	s.book.Reset(64);

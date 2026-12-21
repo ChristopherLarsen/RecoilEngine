@@ -64,7 +64,7 @@ struct Def {                              // from the gadget's tables, per unit 
 	float jamRadius = 0;                  // map units; fakes 0: no jammer
 	float jamRadiusMin = 0;               // map units; the picked radius is in [min, max)
 	int32_t fakes = 0;
-	float react = 0;                      // PARITY:12-057 seconds a switched-on source waits before it works (ReactivateTime); 0 none
+	float react = 0;                      // PARITY:12-057 seconds a switched-on source waits before it works (ReactivateTime, 1 when it names none); 0 none
 	float spoof = NONE;                   // map units; NONE: the def's spoof is not its own value
 	bool spoofs = false, spoofAsJammer = false;   // spoofAsJammer: only with jam_spoof
 	std::array<float, KINDS> r{};         // radii, map units; 0 none
@@ -191,6 +191,9 @@ struct State {
 	// 12-015/12-057: may source u work this step? Switched off it may not; switched back on it waits reactSteps steps
 	// (PARITY:12-057 ReactivateTime) for its fields and its jam fakes alike. Same answer for repeat calls in a step.
 	bool React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps, ReactSwitch which = ReactSwitch::Primary);
+	// DS-000229: React for a unit that may still be under construction: finishing it starts no wait. on: no reason holds it off
+	// (switch, energy, storage, reset gap).
+	bool Recharge(int32_t u, bool built, bool on, int32_t step, int32_t reactSteps, ReactSwitch which = ReactSwitch::Primary);
 	void UnitGiven(int32_t u);
 	void UnitGone(int32_t u);             // after its armies' memories were told
 

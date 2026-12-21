@@ -130,7 +130,7 @@ void IntelCoverage::SetDefs(std::vector<IC::Def> defs) {
 	state.defs = std::move(defs);
 	needInit = true;
 	std::vector<Core::IntelDetect::Def> d;
-	for (const IC::Def& x : state.defs) d.push_back({x.floater, x.fakes > 0, x.canMove, x.hover, true, x.radarStealth, x.sonarStealth});
+	for (const IC::Def& x : state.defs) d.push_back({x.floater, x.fakes > 0, x.canMove, x.hover, true, x.radarStealth, x.sonarStealth, IC::Steps(x.react, stepsPerSecond)});
 	IntelDetectApi::Defs(d);
 }
 
@@ -273,10 +273,11 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		// For a multi-switch unit CMD_ONOFF controls activation separately from the jamming switch.
 		const bool active = IC::JamSwitchedOn(gated, u->activated, hasToggle, switches && Toggles::Allowed(j, cap), switches && Toggles::Working(j, cap));
 		// 12-057: the jammer and its other fields have independent switch histories.
-		const bool ready = state.React(j, active, f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
+		// PARITY:DS-000229 lost energy, carrier storage and the reset gap start the wait too, not only the switch.
+		const bool ready = state.Recharge(j, !u->beingBuilt, active && !u->kt1Stored && Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0,
+			f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
 		// 12-035; intel-stun-check: stun keeps the false contacts, as the original (IntelReasons::StunOff).
-		const bool on = ready && !u->beingBuilt && !Core::IntelReasons::StunOff(u->IsStunned()) && u->GetTransporter() == nullptr && !u->kt1Stored
-			&& Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0;
+		const bool on = ready && !Core::IntelReasons::StunOff(u->IsStunned()) && u->GetTransporter() == nullptr;
 		const bool placed = state.jamming.count(j) != 0;
 		if (on == placed) continue;
 		actions.push_back({j, on});

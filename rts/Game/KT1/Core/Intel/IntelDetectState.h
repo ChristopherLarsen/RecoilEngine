@@ -15,18 +15,19 @@
 #include <map>
 #include <vector>
 
+#include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::IntelDetect {
 
-constexpr uint32_t MIN_SAVE_VERSION = 4, SAVE_VERSION = 5;   // DESIGN: v5 adds the active channels per army and unit
+constexpr uint32_t MIN_SAVE_VERSION = 4, SAVE_VERSION = 6;   // DESIGN: v5 adds the active channels per army and unit, v6 the wait of a unit's own stealth
 
 // DESIGN: a pair's detection state (rules/intel.md; int_coverage F.NOW)
 constexpr unsigned char ST_NONE = 0, ST_CONTACT = 1, ST_SEEN = 2;   // DESIGN
 
 struct RulesT { bool exact = false, waterSeesSub = false, sonarShips = false, losVerify = false; float cell = 0.0f; int rate = 1; };
-struct Def { bool floater = false, jam = false, canMove = false, hover = false, layered = false, radarStealth = false, sonarStealth = false; };   // layered: the def table carried hover (S07g); radarStealth, sonarStealth: the unit hides itself from radar, from sonar (12-027, 12-013)
-struct UnitRec { bool seen = false; int ally = -1; bool cloak = false, fake = false; };   // seen: visited since it was made
+struct Def { bool floater = false, jam = false, canMove = false, hover = false, layered = false, radarStealth = false, sonarStealth = false; int reactSteps = 0; };   // layered: the def table carried hover (S07g); radarStealth, sonarStealth: the unit hides itself from radar, from sonar (12-027, 12-013); reactSteps: how long that stealth waits when switched back on (DS-000229)
+struct UnitRec { bool seen = false; int ally = -1; bool cloak = false, fake = false; Intel::Recharge stealth; };   // seen: visited since it was made
 // 12-048: simultaneous detections survive independently, even if the aggregate state stays the same.
 enum Channel : uint8_t { CH_RADAR = 1, CH_SONAR = 2, CH_OMNI = 4, CH_VISION = 8, CH_WATER = 16 };   // DESIGN: saved bits
 constexpr uint8_t CHANNELS = CH_RADAR | CH_SONAR | CH_OMNI | CH_VISION | CH_WATER;

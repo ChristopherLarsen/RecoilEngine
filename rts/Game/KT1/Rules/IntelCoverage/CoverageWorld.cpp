@@ -150,8 +150,7 @@ void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 	for (size_t d = 0; d < n; ++d) {
 		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(d));
 		if (def == nullptr) continue;
-		const float react = DefNum(*def, "kt1_intel_reactivate_s");           // PARITY:12-057 seconds, the def's ReactivateTime
-		if (react > 0.0f) c.reactDef[d] = static_cast<int>(react * stepsPerSecond);
+		c.reactDef[d] = IC::Steps(state.DefOf(static_cast<int32_t>(d)).react, stepsPerSecond);   // PARITY:12-057
 		c.defOff[d] = DefNum(*def, "kt1_intel_default_off_human") > 0.0f;     // PARITY:12-067
 		const float mx = DefNum(*def, "kt1_intel_expand_max");                // PARITY:12-066 radii in MU
 		if (mx <= 0.0f) continue;
@@ -376,8 +375,10 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	const bool cloak = d.mayCloak && IsCloaked(*u, d);
 	const int32_t hold = IC::Steps(d.react, stepsPerSecond);
 	// 12-057: the personal cloak uses its actual switch, including a human player's initial off state.
-	const bool cloakReady = !d.cloak || state.React(unit, cloak, f, hold);
-	state.cloaked[slot] = cloak && cloakReady && available ? 1 : 0;
+	// PARITY:DS-000229 a cloak that an upgrade or standing still grants waits as well; IsCloaked already asks for energy.
+	const bool stored = (flags & IntelFactsLua::FL_STORED) != 0;
+	const bool cloakReady = d.mayCloak && state.Recharge(unit, built, cloak && !stored, f, hold);
+	state.cloaked[slot] = cloakReady && available ? 1 : 0;
 	if (d.fakes > 0) state.jamSlot[unit] = slot;   // REQ SPC-006 v3 R2: its fakes ask its cover
 	const auto it = state.sources.find(unit);
 	if (it == state.sources.end()) return;
@@ -392,8 +393,12 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 		const Cap cap = Toggles::Test(unit, Cap::Stealth) ? Cap::Stealth : Cap::Cloak;
 		if (Toggles::Test(unit, cap)) active = active && Toggles::Allowed(unit, cap) && Toggles::Working(unit, cap);
 	}
-	const auto which = d.fakes > 0 || d.cloak ? IC::ReactSwitch::SeparateField : IC::ReactSwitch::Primary;
-	const bool ready = state.React(unit, active, f, hold, which);
+	const auto which = d.fakes > 0 || d.mayCloak ? IC::ReactSwitch::SeparateField : IC::ReactSwitch::Primary;
+	// PARITY:DS-000229 fields wait after lost energy and carrier storage too. One wait covers a unit's fields: its energy is one.
+	bool scaled = false;
+	for (size_t k = 0; k < IC::FIELDS; ++k) scaled |= s.field[k].has && IC::FieldScales(k);
+	const bool powered = scaled ? Economy::FieldScale(c, unit) > 0 : !Economy::EnergyIntelOff(c, unit);
+	const bool ready = state.Recharge(unit, built, active && powered && !stored, f, hold, which);
 	for (size_t k = 0; k < IC::FIELDS; ++k) {
 		IC::Field& field = s.field[k];
 		if (!field.has) continue;

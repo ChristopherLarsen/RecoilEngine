@@ -206,7 +206,7 @@ private:
 		if (a.size() != b.size()) return false;
 		for (size_t i = 0; i < a.size(); ++i)
 			if (a[i].floater != b[i].floater || a[i].jam != b[i].jam || a[i].canMove != b[i].canMove || a[i].hover != b[i].hover
-				|| a[i].layered != b[i].layered || a[i].radarStealth != b[i].radarStealth || a[i].sonarStealth != b[i].sonarStealth) return false;
+				|| a[i].layered != b[i].layered || a[i].radarStealth != b[i].radarStealth || a[i].sonarStealth != b[i].sonarStealth || a[i].reactSteps != b[i].reactSteps) return false;
 		return true;
 	}
 	St& StOf(Army& ar, int id) {
@@ -232,7 +232,7 @@ private:
 		return (first ? LOS_CODE_FIRST : 0) + b;
 	}
 
-	void Decide(CUnit* u, const UnitRec& r, int f, bool fresh) {
+	void Decide(CUnit* u, UnitRec& r, int f, bool fresh) {
 		using SupComIntIndex::SeesAny;
 		const int owner = u->allyteam;
 		const int d = u->unitDef->id;
@@ -249,11 +249,14 @@ private:
 		const bool grantStealth = Toggles::Active() && !Toggles::Test(u->id, Core::Toggles::Cap::Stealth)
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
 		const bool powered = !((df.radarStealth || df.sonarStealth || grantStealth) && Unpowered(u->id, f));
+		// PARITY:DS-000229 own stealth waits like every other intel: after its switch, energy, carrier storage or an upgrade
+		const bool own = df.radarStealth || df.sonarStealth || grantStealth || !r.stealth.Plain();
+		const bool stealthOn = own && r.stealth.Step(!u->beingBuilt, powered && !u->kt1Stored && (stealth || grantStealth), f, df.reactSteps);
 		const int modes = Visibility::Read(u->modParams);
 		const bool skipOn = modes < 0 && SkipOn();
 		// KT1 hook: INTEL_RadarStealth (12-027), INTEL_SonarStealth (12-030): cache the effective flags, including grants.
 		const Core::IntelDetect::Target target{sub, sub || (rules.sonarShips && OnWaterSurface(u, df)), r.cloak,
-			powered && ((df.radarStealth && stealth) || grantStealth), powered && ((df.sonarStealth && stealth) || grantStealth)};
+			stealthOn && (df.radarStealth || grantStealth), stealthOn && (df.sonarStealth || grantStealth)};
 		for (auto& p : armies) {
 			const int a = p.first;
 			if (a < 0 || a >= int(fieldOwners.size()) || a == gaia || (a == owner && modes < 0)) continue;
