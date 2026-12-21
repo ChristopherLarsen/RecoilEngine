@@ -3,6 +3,7 @@
 
 #include "Ground.h"
 #include "ReadMap.h"
+#include "Game/KT1/Core/Placement/HeightCell.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/SpringMath.h"
@@ -15,65 +16,43 @@
 #undef far // avoid collision with windef.h
 #undef near
 
-static inline float InterpolateCornerHeight(float x, float z, const float* cornerHeightMap)
+using KT1::Core::Placement::HeightCell;
+
+// the height cell under a point and the point's place in it (0..1 across the cell)
+static inline HeightCell CornerCell(float x, float z, const float* cornerHeightMap, float& fx, float& fz)
 {
-	// NOTE:
-	// This isn't a bilinear interpolation. Instead it interpolates
-	// on the 2 triangles that form the ground quad:
-	//
-	// TL __________ TR
-	//    |        /|
-	//    | dx+dz / |
-	//    | \<1  /  |
-	//    |     /   |
-	//    |    /    |
-	//    |   /     |
-	//    |  / dx+dz|
-	//    | /  \>=1 |
-	//    |/        |
-	// BL ---------- BR
-	//
+	// maxxpos and maxzpos lie short of the last corner, so the cell's four corners are always on the map
 	x = std::clamp(x, 0.0f, float3::maxxpos) / SQUARE_SIZE;
 	z = std::clamp(z, 0.0f, float3::maxzpos) / SQUARE_SIZE;
 
 	const int ix = x;
 	const int iz = z;
-	const int hs = ix + iz * mapDims.mapxp1;
 
-	const float dx = x - ix;
-	const float dz = z - iz;
+	fx = x - ix;
+	fz = z - iz;
 
-	float h = 0.0f;
+	return HeightCell::At(cornerHeightMap, ix + iz * mapDims.mapxp1, mapDims.mapxp1);
+}
 
-	if (dx + dz < 1.0f) {
-		// top-left triangle
-		const float h00 = cornerHeightMap[hs + 0                 ];
-		const float h10 = cornerHeightMap[hs + 1                 ];
-		const float h01 = cornerHeightMap[hs + 0 + mapDims.mapxp1];
+// KT1 MOV-008 v3 (DS-000231): bilinear between the corners, the surface units stand on
+static inline float InterpolateCornerHeight(float x, float z, const float* cornerHeightMap)
+{
+	float fx, fz;
+	const HeightCell cell = CornerCell(x, z, cornerHeightMap, fx, fz);
+	return cell.Height(fx, fz);
+}
 
-		const float xdif = dx * (h10 - h00);
-		const float zdif = dz * (h01 - h00);
-
-		h = h00 + xdif + zdif;
-	} else {
-		// bottom-right triangle
-		const float h10 = cornerHeightMap[hs + 1                 ];
-		const float h01 = cornerHeightMap[hs + 0 + mapDims.mapxp1];
-		const float h11 = cornerHeightMap[hs + 1 + mapDims.mapxp1];
-
-		const float xdif = (1.0f - dx) * (h01 - h11);
-		const float zdif = (1.0f - dz) * (h10 - h11);
-
-		h = h11 + xdif + zdif;
-	}
-
-	return h;
+// the surface rays meet (DS-000232): two triangles a cell, split from its top left corner to its bottom right one
+static inline float FaceHeight(float x, float z, const float* cornerHeightMap)
+{
+	float fx, fz;
+	const HeightCell cell = CornerCell(x, z, cornerHeightMap, fx, fz);
+	return cell.Face(fx, fz);
 }
 
 
 static inline float LineGroundSquareCol(
 	const float* heightmap,
-	const float3* normalmap,
 	const float3& from,
 	const float3& to,
 	const int xs,
@@ -85,66 +64,13 @@ static inline float LineGroundSquareCol(
 	if (!inMap)
 		return -1.0f;
 
-	// The terrain grid is "composed" of two right-isosceles triangles
-	// per square, so we have to check both faces (triangles) whether an
-	// intersection exists
-	// for each triangle, we pick one representative vertex
+	const HeightCell cell = HeightCell::At(heightmap, ys * mapDims.mapxp1 + xs, mapDims.mapxp1);
+	const float alpha = cell.Hit(
+		{from.x / SQUARE_SIZE - xs, from.y, from.z / SQUARE_SIZE - ys},
+		{  to.x / SQUARE_SIZE - xs,   to.y,   to.z / SQUARE_SIZE - ys}
+	);
 
-	// top-left corner vertex
-	{
-		float3 cornerVertex;
-		cornerVertex.x = xs * SQUARE_SIZE;
-		cornerVertex.z = ys * SQUARE_SIZE;
-		cornerVertex.y = heightmap[ys * mapDims.mapxp1 + xs];
-
-		// project \<to - cornerVertex\> vector onto the TL-normal
-		// if \<to\> lies below the terrain, this will be negative
-		const float3 faceNormalTL = normalmap[(ys * mapDims.mapx + xs) * 2    ];
-		float toFacePlaneDist = (to - cornerVertex).dot(faceNormalTL);
-
-		if (toFacePlaneDist <= 0.0f) {
-			// project \<from - cornerVertex\> onto the TL-normal
-			const float fromFacePlaneDist = (from - cornerVertex).dot(faceNormalTL);
-
-			if (fromFacePlaneDist != toFacePlaneDist) {
-				const float alpha = fromFacePlaneDist / (fromFacePlaneDist - toFacePlaneDist);
-				const float3 col = mix(from, to, alpha);
-
-				// point of intersection is inside the TL triangle
-				if ((col.x >= cornerVertex.x) && (col.z >= cornerVertex.z) && (col.x + col.z <= cornerVertex.x + cornerVertex.z + SQUARE_SIZE))
-					return col.distance(from);
-			}
-		}
-	}
-
-	// bottom-right corner vertex
-	{
-		float3 cornerVertex;
-		cornerVertex.x = (xs + 1) * SQUARE_SIZE;
-		cornerVertex.z = (ys + 1) * SQUARE_SIZE;
-		cornerVertex.y = heightmap[(ys + 1) * mapDims.mapxp1 + (xs + 1)];
-
-		// project \<to - cornerVertex\> vector onto the TL-normal
-		// if \<to\> lies below the terrain, this will be negative
-		const float3 faceNormalBR = normalmap[(ys * mapDims.mapx + xs) * 2 + 1];
-		float toFacePlaneDist = (to - cornerVertex).dot(faceNormalBR);
-
-		if (toFacePlaneDist <= 0.0f) {
-			// project \<from - cornerVertex\> onto the BR-normal
-			const float fromFacePlaneDist = (from - cornerVertex).dot(faceNormalBR);
-
-			if (fromFacePlaneDist != toFacePlaneDist) {
-				const float alpha = fromFacePlaneDist / (fromFacePlaneDist - toFacePlaneDist);
-				const float3 col = mix(from, to, alpha);
-
-				// point of intersection is inside the BR triangle
-				if ((col.x <= cornerVertex.x) && (col.z <= cornerVertex.z) && (col.x + col.z >= cornerVertex.x + cornerVertex.z - SQUARE_SIZE))
-					return col.distance(from);
-			}
-		}
-	}
-
-	return -2.0f;
+	return (alpha >= 0.0f) ? mix(from, to, alpha).distance(from) : -2.0f;
 }
 
 
@@ -215,8 +141,7 @@ inline static bool ClampInMapHeight(float3& from, float3& to)
 float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float* hm  = readMap->GetSharedCornerHeightMap(synced);
-	const float3* nm = readMap->GetSharedFaceNormals(synced);
+	const float* hm = readMap->GetSharedCornerHeightMap(synced);
 
 	const float3 pfrom = from;
 
@@ -239,14 +164,24 @@ float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 
 	const float skippedDist = pfrom.distance(from);
 
+	if (from.x == to.x && from.z == to.z) {
+		// a vertical ray meets the ground where a unit would stand, as in the original
+		const float height = InterpolateCornerHeight(from.x, from.z, hm);
+
+		if (synced && from.y < height)
+			return skippedDist;
+
+		return (from.y >= height && to.y <= height) ? (from.y - height + skippedDist) : -1.0f;
+	}
+
 	if (synced) {
 		// TODO: do this in unsynced too?
 		// check if our start position is underground (assume ground is unpassable for cannons etc.)
-		// compare against the interpolated surface rather than the corner vertex of the square:
+		// compare against the surface the ray itself meets rather than the corner vertex of the square:
 		// next to a steep rise that vertex can sit far above a start point that is well clear of
 		// the ground, and a start exactly on the surface is not underground (LineGroundSquareCol
 		// reports a hit at distance 0 for it if the ray points into the ground)
-		if (from.y < InterpolateCornerHeight(from.x, from.z, hm))
+		if (from.y < FaceHeight(from.x, from.z, hm))
 			return 0.0f + skippedDist;
 	}
 
@@ -269,7 +204,7 @@ float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 
 	if ((fsx == tsx) && (fsz == tsz)) {
 		// <from> and <to> are the same
-		const float ret = LineGroundSquareCol(hm, nm,  from, to,  fsx, fsz);
+		const float ret = LineGroundSquareCol(hm,  from, to,  fsx, fsz);
 
 		if (ret >= 0.0f)
 			return (ret + skippedDist);
@@ -282,7 +217,7 @@ float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 		int zp = fsz;
 
 		for (unsigned int i = 0, n = Square(mapDims.mapyp1); (Square(i) <= n && zp != tsz); i++) {
-			const float ret = LineGroundSquareCol(hm, nm,  from, to,  fsx, zp);
+			const float ret = LineGroundSquareCol(hm,  from, to,  fsx, zp);
 
 			if (ret >= 0.0f)
 				return (ret + skippedDist);
@@ -298,7 +233,7 @@ float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 		int xp = fsx;
 
 		for (unsigned int i = 0, n = Square(mapDims.mapxp1); (Square(i) <= n && xp != tsx); i++) {
-			const float ret = LineGroundSquareCol(hm, nm,  from, to,  xp, fsz);
+			const float ret = LineGroundSquareCol(hm,  from, to,  xp, fsz);
 
 			if (ret >= 0.0f)
 				return (ret + skippedDist);
@@ -336,7 +271,7 @@ float CGround::LineGroundCol(float3 from, float3 to, bool synced)
 
 		for (unsigned int i = 0, n = Square(mapDims.mapxp1) + Square(mapDims.mapyp1); !stopTrace; i++) {
 			// test for collision with the ground-square triangles
-			const float ret = LineGroundSquareCol(hm, nm,  from, to,  curx, curz);
+			const float ret = LineGroundSquareCol(hm,  from, to,  curx, curz);
 
 			if (ret >= 0.0f)
 				return (ret + skippedDist);
