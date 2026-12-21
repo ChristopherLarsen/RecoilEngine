@@ -371,18 +371,49 @@ void Carry::Pend(int32_t c, int32_t a, bool dock) {
 	HoverHold(c);   // MOV-015 v5: a pending load is loading (it may idle before the first one arrives)
 }
 
+void Carry::Recall(int32_t carrier, const CUnit& a, bool shift) {
+	const bool hasOrders = !a.commandAI->commandQue.empty()
+		&& (state.Destination(a.id) < 0 || state.loadWaits.count(a.id) != 0);   // already flying in: the move is ours
+	Pend(carrier, a.id);
+	state.NoteLoad(carrier, a.id, shift, hasOrders);
+}
+
+CY::ClassFacts Carry::ClassOf(int32_t tDef, int32_t cDef) const {
+	const Def& t = state.Of(tDef);
+	const UnitDef* c = unitDefHandler->GetUnitDefByID(cDef);
+	CY::ClassFacts f;
+	f.platform = t.storage.has_value() || t.padSlots.has_value();
+	f.slots = t.hasSlots;
+	f.flies = c != nullptr && c->canfly;
+	f.docks = state.Of(cDef).canDock;
+	return f;
+}
+
+std::vector<int32_t> Carry::Boarding(int32_t t, int32_t c) const {
+	std::vector<int32_t> out;
+	const CUnit* tu = Unit(t);
+	if (tu == nullptr) return out;
+	const auto Add = [&out, c](int32_t id) {
+		if (id != c && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+	};
+	for (const Command& q : tu->commandAI->commandQue)
+		if ((q.GetID() == CMD_LOAD_UNITS || q.GetID() == Core::Orders::CUSTOM_PICKUP) && q.GetNumParams() == 1) Add(static_cast<int32_t>(q.GetParam(0)));
+	for (const CUnit* u : unitHandler.GetUnitsByTeam(tu->team)) {
+		const CCommandQueue& queue = u->commandAI->commandQue;
+		if (std::any_of(queue.begin(), queue.end(), [t](const Command& q) {
+			return q.GetID() == CMD_LOAD_ONTO && q.GetNumParams() == 1 && static_cast<int32_t>(q.GetParam(0)) == t;
+		})) Add(u->id);
+	}
+	return out;
+}
+
 // false: the order is taken here
 bool Carry::AllowCargoOrder(const OrderIn& o) {
 	if (o.id == CMD_LOAD_UNITS && state.Of(o.def).hasSlots && !LoadRoom(o)) return false;
 	if (!state.Of(o.def).storage) return true;
 	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
 		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
-		if (a != nullptr && a->team == o.team && a->unitDef->canfly) {
-			const bool hasOrders = !a->commandAI->commandQue.empty()
-				&& (state.Destination(a->id) < 0 || state.loadWaits.count(a->id) != 0);   // already flying in: the move is ours
-			Pend(o.unit, a->id);
-			state.NoteLoad(o.unit, a->id, o.shift, hasOrders);
-		}
+		if (a != nullptr && a->team == o.team && a->unitDef->canfly) Recall(o.unit, *a, o.shift);
 		return false;
 	}
 	if (o.id != CMD_UNLOAD_UNITS && o.id != CMD_UNLOAD_UNIT) return true;
@@ -644,6 +675,15 @@ void Carry::DropRefused() {   // drop the orders for units that do not fit
 			}
 			for (const uint32_t tag : tags) Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
 			NoteRefused(t, static_cast<int32_t>(tags.size()), true);
+			// DS-000257: the cargo's own order goes too, or the unit waits beside the full transport for good
+			for (const int32_t c : set) {
+				CUnit* cu = Unit(c);
+				if (cu == nullptr || cu->GetTransporter() != nullptr) continue;
+				std::vector<uint32_t> own;
+				for (const Command& q : cu->commandAI->commandQue)
+					if (q.GetID() == CMD_LOAD_ONTO && q.GetNumParams() == 1 && static_cast<int32_t>(q.GetParam(0)) == t) own.push_back(q.GetTag());
+				for (const uint32_t tag : own) Order(*cu, CMD_REMOVE, {static_cast<float>(tag)});
+			}
 		}
 		state.refused.erase(t);
 	}

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -67,6 +68,11 @@ public:
 	float LandingRoom(int32_t c, bool countPending) const;   // unfinished builds reserve slots from their first frame
 	bool AllowCargoOrder(const OrderIn& o);
 	bool AllowLoad(int32_t t, int32_t c);
+	// DS-000257: the unit kinds a transport, carrier or pad takes, and the cargo's own load order onto it
+	Core::Carry::ClassFacts ClassOf(int32_t tDef, int32_t cDef) const;
+	bool TakesClass(int32_t tDef, int32_t cDef) const { return Core::Carry::TakesClass(ClassOf(tDef, cDef)); }
+	void Recall(int32_t carrier, const CUnit& a, bool shift);   // a plain load: it flies in and stays aboard
+	std::vector<int32_t> Boarding(int32_t t, int32_t c) const;  // the units ordered onto t before c, by either side's order
 	bool LoadRoom(const OrderIn& o);
 	bool Reserve(int32_t t, const std::vector<int32_t>& pending, int32_t c);   // port 13-077: c still fits beside pending   // port 13-077: false: the queued loads already fill the transport
 	bool PreDamaged(int32_t u, float damage);   // true: the unit rides a transport and takes none

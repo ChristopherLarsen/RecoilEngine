@@ -22,6 +22,28 @@ bool CanAttach(const Entity* parent, const Entity* child) {
 // Forced transfers (gifts of a loaded transport) do not pass through here.
 inline bool MayLoad(int transporteeTeam, int transporterTeam) { return transporteeTeam == transporterTeam; }
 
+// DS-000257 (PARITY: faf-re TransportCanCarryUnit and the hover order of CWldSession): a carrier or an air pad takes only
+// aircraft that may use air staging, a slot transport takes no aircraft. A unit that is neither is left to the engine.
+struct ClassFacts {
+	bool platform = false;   // stores aircraft or has pads for them
+	bool slots = false;      // carries units in transport slots
+	bool flies = false;      // the unit to carry flies
+	bool docks = false;      // and may use air staging
+};
+constexpr bool TakesClass(const ClassFacts& f) {
+	if (f.flies) return f.platform ? f.docks : !f.slots;
+	return f.slots || !f.platform;
+}
+
+// What the cargo's own load order onto such a unit of its army becomes. PARITY: faf-re gives an aircraft a plain landing
+// on a carrier (CUnitCarrierLand: it stays aboard) and a refuel on a staging platform (CUnitRefuel).
+enum class Onto { Pass, Refuse, Land, Dock };
+constexpr Onto LoadOnto(const ClassFacts& f, bool storage) {
+	if (!f.flies) return TakesClass(f) ? Onto::Pass : Onto::Refuse;
+	if (f.platform) return !f.docks ? Onto::Refuse : storage ? Onto::Land : Onto::Dock;
+	return f.slots ? Onto::Refuse : Onto::Pass;
+}
+
 // Owner 2026-12-19: a builder picked up by a transport stops building at once. The original gets there by the load
 // replacing the cargo's task (its attach only aborts the move, CAiTransportImpl::AttachUnitToBone); KT1 stops the
 // build and clears the queue, so no queued build resumes from the air.

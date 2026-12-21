@@ -207,7 +207,7 @@ void Carry::BuildDefs() {
 
 void Carry::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({STAGING, -1, {"GameFrame", "UnitDamaged", "UnitCreated", "UnitGiven", "CommandFallback", "AllowCommand", "UnitCommand", "UnitDestroyed"}, {}, {}});   // DESIGN: the gadget layer
-	out.push_back({CARGO, -1, {"GameFrame", "UnitLoaded", "UnitUnloaded", "AllowCommand", "AllowUnitTransportLoad", "AllowUnitTransportUnload", "UnitPreDamaged", "UnitDestroyed"}, {}, {}});
+	out.push_back({CARGO, -1, {"GameFrame", "UnitLoaded", "UnitUnloaded", "AllowCommand", "AllowUnitTransport", "AllowUnitTransportLoad", "AllowUnitTransportUnload", "UnitPreDamaged", "UnitDestroyed"}, {}, {}});
 }
 void Carry::RunPass(const std::string& name, int frame) {
 	ScopedTimer t(hashString("KT1::Carry"));
@@ -284,6 +284,8 @@ int Carry::CargoCallIn(const std::string& callin, lua_State* L, int first) {
 		OrderIn o = OrderAt(L, first);
 		o.shift = Shift(L, first + SHIFT_OPTS);
 		return Yes(L, AllowCargoOrder(o));
+	} else if (callin == "AllowUnitTransport") {
+		return Yes(L, TakesClass(lua_toint(L, first + 1), lua_toint(L, first + 4)));   // DESIGN: the call-in's arguments
 	} else if (callin == "AllowUnitTransportLoad") {
 		return Yes(L, AllowLoad(unit, lua_toint(L, first + 3)));          // DESIGN: the call-in's arguments
 	} else if (callin == "AllowUnitTransportUnload") {

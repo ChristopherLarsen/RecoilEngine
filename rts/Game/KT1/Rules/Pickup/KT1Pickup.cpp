@@ -398,7 +398,11 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
 		// that replaces the queue ends the route (R10)
 		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift)) return false;
-		if (!PK::TakenAsPickup(lf)) return true;   // DS-000121: the route is settled; the engine's own order boards the unit
+		if (!PK::TakenAsPickup(lf)) {   // DS-000121: the route is settled; the engine's own order boards the unit
+			// DS-000257: with or without pickup values the transport keeps a place for each unit ordered aboard
+			Carry* c = Carry::Find();
+			return c == nullptr || c->Reserve(other->id, c->Boarding(other->id, id), id);
+		}
 		// port 13-077: the units already ordered aboard hold their places; one past the room is refused, not sent
 		if (Carry* r = Carry::Find()) {
 			std::vector<int32_t> pending;

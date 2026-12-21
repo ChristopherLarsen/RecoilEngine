@@ -7,6 +7,7 @@
 #include "ViewerRules.h"
 #include "Game/KT1/Core/Builders/RepairHold.h"
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 
@@ -217,7 +218,9 @@ bool TargetDef(int id, bool& repairable, bool& reclaimable, bool& capturable) {
 bool CanLoad(int transport, int def) {
 	const auto* t = Unit(transport);
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
-	return t != nullptr && d != nullptr && t->unitDef->IsTransportUnit() && !d->cantBeTransported && t->unitDef->transportMass >= d->mass;
+	if (t == nullptr || d == nullptr || !t->unitDef->IsTransportUnit() || d->cantBeTransported || t->unitDef->transportMass < d->mass) return false;
+	const auto* carry = ::KT1::Carry::Find();   // DS-000257: aircraft onto carriers and pads, other units into transports
+	return carry == nullptr || carry->TakesClass(t->unitDef->id, def);
 }
 bool FeatureReclaimable(int id) {
 	const auto* f = featureHandler.GetFeature(id);

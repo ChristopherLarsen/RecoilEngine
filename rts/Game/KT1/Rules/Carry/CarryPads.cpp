@@ -338,6 +338,23 @@ Carry::Allow Carry::AllowOrder(const OrderIn& o) {
 		if (!IsPad(pad) || pad == o.unit || p->team != o.team) return Allow::Refuse;
 		if (state.Of(p->unitDef->id).padSlots && Size(pad, o.unit) > Capacity(pad)) return Allow::Refuse;   // T45: too big for this pad (11-046: the pad's own size first)
 	}
+	// DS-000257: the cargo's own load order meets the same checks as a Dock or a carrier's load; refused, the unit keeps its orders
+	int32_t recall = -1;   // DESIGN: -1 none
+	if (o.id == CMD_LOAD_ONTO && o.params.size() == 1) {
+		CUnit* u = Unit(o.unit);
+		const CUnit* p = Unit(static_cast<int32_t>(o.params[0]));
+		if (u != nullptr && p != nullptr && p != u && p->team == o.team) {
+			const Def& d = state.Of(p->unitDef->id);
+			CY::Onto way = CY::LoadOnto(ClassOf(p->unitDef->id, o.def), d.storage.has_value());
+			if (way == CY::Onto::Land && o.shift && state.padOf.count(o.unit)) way = CY::Onto::Dock;   // held on a pad now: it waits in the queue
+			if (way == CY::Onto::Refuse || (way == CY::Onto::Land && !IsPad(p->id))) return Allow::Refuse;
+			if (way == CY::Onto::Dock) {
+				Order(*u, CMD_DOCK, {static_cast<float>(p->id)}, o.shift ? SHIFT_KEY : 0);
+				return Allow::No;
+			}
+			if (way == CY::Onto::Land) recall = p->id;
+		}
+	}
 	if (const auto at = state.padOf.find(o.unit); at != state.padOf.end() && !Neutral(o.id)) {
 		if (o.shift && ActiveDock(at->second, o.unit)) return Allow::Yes;
 		if (Needs(o.unit)) return o.shift ? Allow::Yes : Allow::No;
@@ -355,6 +372,10 @@ Carry::Allow Carry::AllowOrder(const OrderIn& o) {
 		Orbit(o.unit, 0);
 	}
 	if (o.id == CMD_DOCK) state.dockSince[o.unit] = gs->GetLuaSimFrame();
+	if (recall >= 0) {
+		Recall(recall, *Unit(o.unit), o.shift);
+		return Allow::No;
+	}
 	return Allow::Yes;
 }
 

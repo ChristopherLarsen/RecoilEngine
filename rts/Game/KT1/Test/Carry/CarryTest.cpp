@@ -340,6 +340,26 @@ KT1_CASE("CARRY-PAD-QUEUE-LANDS", "DS-000090: a waiting aircraft called to a fre
 	KT1_CHECK(s.padOf.count(8) == 0 && s.repairDue.count(8) == 0);
 }
 
+KT1_CASE("CARRY-LOAD-CLASS", "DS-000257: a carrier or pad takes only aircraft that may dock, a slot transport no aircraft") {
+	const ClassFacts tank, plane{false, false, true, true}, lifter{false, false, true, false};
+	const auto On = [](ClassFacts f, bool platform, bool slots) { f.platform = platform; f.slots = slots; return f; };
+	KT1_CHECK(TakesClass(On(plane, true, false)) && !TakesClass(On(lifter, true, false)) && !TakesClass(On(tank, true, false)));
+	KT1_CHECK(TakesClass(On(tank, false, true)) && !TakesClass(On(plane, false, true)));
+	KT1_CHECK(TakesClass(On(tank, true, true)) && TakesClass(On(plane, true, true)));       // both kinds of room
+	KT1_CHECK(TakesClass(On(tank, false, false)) && TakesClass(On(plane, false, false)));   // not ours to judge
+}
+
+KT1_CASE("CARRY-LOAD-ONTO", "DS-000257: the cargo's own load order lands on a carrier, docks on a pad, is refused by the wrong transport") {
+	const ClassFacts platform{true, false, true, true}, slots{false, true, false, false};
+	KT1_CHECK(LoadOnto(platform, true) == Onto::Land);
+	KT1_CHECK(LoadOnto(platform, false) == Onto::Dock);
+	KT1_CHECK(LoadOnto({true, false, true, false}, true) == Onto::Refuse);
+	KT1_CHECK(LoadOnto({true, false, false, false}, true) == Onto::Refuse);   // a tank onto a carrier
+	KT1_CHECK(LoadOnto(slots, false) == Onto::Pass);                          // the pickup rule checks the room
+	KT1_CHECK(LoadOnto({false, true, true, true}, false) == Onto::Refuse);    // an aircraft into a transport
+	KT1_CHECK(LoadOnto({}, false) == Onto::Pass);
+}
+
 KT1_CASE("CARRY-SHIFT-LOAD-WAITS", "DS-000091: a Shift-loaded aircraft runs its earlier orders before it flies to the carrier; a plain load does not wait") {
 	State s;
 	s.QueueArrival(5, 20, true, false);
