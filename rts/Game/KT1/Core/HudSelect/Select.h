@@ -171,6 +171,10 @@ Units RecallUnits(const Units& members, std::string_view mode, Kind kind) {
 	return others;
 }
 
+// PARITY:DS-000213 which recalls keep the selection they replace for "previous selection": the plain one and the factories,
+// not Shift's add or combine
+inline bool KeepsPrevious(std::string_view mode) { return mode != "add" && mode != "combine"; }
+
 // REQ UI-HANDOFF v7 UI-114. The right button appends even when a modifier is down.
 inline std::string_view BarAction(int button, Mods mods) {
 	if (button == 1) return "append";   // DESIGN: RmlUi right button

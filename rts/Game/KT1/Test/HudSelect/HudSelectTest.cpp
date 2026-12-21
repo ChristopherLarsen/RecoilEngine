@@ -200,6 +200,11 @@ KT1_CASE("HUD-SELECT-GROUP-PANEL", "the bar routes left, Shift, Ctrl+Shift and r
 	KT1_CHECK(BarAction(1, {true, true}) == "append");
 }
 
+KT1_CASE("HUD-SELECT-DS213-PREVIOUS", "DS-000213: a recall and a factory recall keep the previous selection, add and combine do not") {
+	KT1_CHECK(KeepsPrevious("recall") && KeepsPrevious("factories") && KeepsPrevious(""));
+	KT1_CHECK(!KeepsPrevious("add") && !KeepsPrevious("combine"));
+}
+
 KT1_CASE("HUD-SELECT-GROUP-FACTORIES", "a drone station stays with ordinary units on recall, a tier-4 factory stays last on the bar") {
 	enum Unit { Tank, Station, Plant, Uplink };
 	KT1::Core::HudKit::Def defs[4];
