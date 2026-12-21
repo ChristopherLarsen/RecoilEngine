@@ -71,7 +71,8 @@ constexpr int32_t DIRECT = 1, MISSILE = 2, SHELL = 3, TORPEDO = 4, POINT = 5;
 ProjectileState Make() {
 	ProjectileState s;
 	s.trig = {[](float a) { return std::sin(a); }, [](float a) { return std::cos(a); }, [](float a) { return std::acos(a); },
-		[](float a) { return std::atan(a); }, [](float a, float b) { return std::pow(a, b); }, 3.14159265f};
+		[](float a) { return std::atan(a); }, [](float a, float b) { return std::pow(a, b); }, 3.14159265f,
+		[](float a) { return std::log(a); }};
 	Values& v = s.values;
 	v.elmosPerMu = 8; v.stepsPerSecond = 30; v.stepsPerTick = 3; v.sweepSteps = 30;
 	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f; v.highArc = 1.0f;
@@ -279,6 +280,63 @@ KT1_CASE("PRJ-SHELL", "CMB-014: along then across drawn, the shell gravity set a
 	const float vy = w.shots[10].vel.y;
 	s.GameFrame(2, w);
 	KT1_CHECK(std::fabs(w.shots[10].vel.y - vy - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
+}
+
+KT1_CASE("PRJ-HIGH-JITTER", "DS-000166, PARITY:BAL-FR: firing randomness turns a high shell's launch by two normal draws, pitch then heading, in the shell's own frame; the speed is kept and the ground spread is not used") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};
+	const auto fire = [&](float randomness, std::vector<float> draws) {
+		s.specs[SHELL].randomness = randomness;
+		w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+		w.draws = std::move(draws);
+		w.drawn = 0;
+		const ShellLog l = s.Created(10, 1, SHELL, 1, w);
+		KT1_CHECK(l.made && !l.spread && l.aimX == 400 && l.aimZ == 0);
+		return w.shots[10].vel;
+	};
+	s.specs[SHELL].spread = 0;
+	const V3 exact = fire(0, {});
+	KT1_CHECK(w.drawn == 0 && exact.z == 0);
+	s.specs[SHELL].spread = 12;   // given too: the randomness wins
+	const float speed = std::sqrt(exact.x * exact.x + exact.y * exact.y);
+	const float sigma = 2 * 3.14159265f / 180;
+	const float n = std::sqrt(-2 * std::log(0.25f) / 0.25f) * 0.5f;   // the polar method on (0.5, 0)
+	// the first pair lies outside the unit circle and is redrawn; pitch only: the elevation 1.0 rises, the heading stays
+	const V3 up = fire(2, {1.0f, 1.0f, 0.75f, 0.5f});
+	KT1_CHECK(w.drawn == 4 && std::fabs(std::atan2(up.y, up.x) - (1.0f + n * sigma)) < 1e-4f && std::fabs(up.z) < 1e-4f);
+	// heading only: the angle at the shell is n sigma, whatever its elevation
+	const V3 side = fire(2, {0.5f, 0.75f});
+	KT1_CHECK(w.drawn == 2 && std::fabs(std::fabs(side.z) / speed - std::sin(n * sigma)) < 1e-4f);
+	KT1_CHECK(std::fabs(side.y / side.x - exact.y / exact.x) < 1e-3f);
+	for (const V3& v : {up, side}) KT1_CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - speed) < 1e-3f);
+}
+
+KT1_CASE("PRJ-HIGH-JITTER-SIGMA", "DS-000166: over many shells the error on each axis has mean 0 and a standard deviation of firing_randomness degrees") {
+	ProjectileState s = Make();
+	s.specs[SHELL].spread = 0;
+	s.specs[SHELL].randomness = 1.35f;
+	Field w;
+	w.units[2] = {{0, 0, 400}, {0, 0, 0}, 1};
+	constexpr int N = 4000;
+	uint32_t seed = 1;
+	for (int i = 0; i < 4 * N; ++i) {   // a fixed generator, so the case gives the same result every run
+		seed = seed * 1664525u + 1013904223u;
+		w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f);
+	}
+	double sp = 0, sh = 0, pp = 0, hh = 0, ph = 0;
+	for (int i = 0; i < N; ++i) {
+		w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+		s.Created(10, 1, SHELL, 1, w);
+		const V3 v = w.shots[10].vel;
+		const double speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+		const double h = std::asin(v.x / speed) * 180 / 3.14159265, p = (std::atan2(v.y, v.z) - 1.0) * 180 / 3.14159265;
+		sp += p; sh += h; pp += p * p; hh += h * h; ph += p * h;
+	}
+	KT1_CHECK(w.drawn < w.draws.size());
+	KT1_CHECK(std::fabs(sp / N) < 0.1 && std::fabs(sh / N) < 0.1);
+	KT1_CHECK(std::fabs(std::sqrt(pp / N) - 1.35) < 0.08 && std::fabs(std::sqrt(hh / N) - 1.35) < 0.08);
+	KT1_CHECK(std::fabs(ph / N) < 0.12);
 }
 
 KT1_CASE("PRJ-POINT-TORP", "CMB-005 v3 R6: one ground point from three draws; CMB-022 v2 R8: straight to the water, then the entry stop") {

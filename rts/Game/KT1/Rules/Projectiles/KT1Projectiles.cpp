@@ -73,6 +73,7 @@ float EngCos(float a) { return math::cos(a); }
 float EngAcos(float a) { return math::acos(a); }
 float EngAtan(float a) { return math::atan(a); }
 float EngPow(float a, float b) { return math::pow(a, b); }
+float EngLog(float a) { return math::log(a); }
 float Rad(float degrees) { return degrees * math::DEG_TO_RAD; }   // Lua: math.rad
 
 class ProjectilesRule : public Rule {
@@ -98,7 +99,7 @@ public:
 			const LuaTable p = ramp.SubTable(i);
 			v.ramp.emplace_back(p.GetFloat("ticks", 0), p.GetFloat("speed", 0));
 		}
-		state.trig = {EngSin, EngCos, EngAcos, EngAtan, EngPow, math::PI};
+		state.trig = {EngSin, EngCos, EngAcos, EngAtan, EngPow, math::PI, EngLog};
 	}
 
 	void ConfigValues(Data::Values& v) const override {
@@ -204,6 +205,7 @@ private:
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.spread = ParamNumber(cp, "spread", 0) * mu;
+			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
 			s.groundSpread = ParamNumber(cp, "ground_point_fuzziness", ParamNumber(cp, "ground_point_spread", NONE));
 			s.groundMargin = ParamNumber(cp, "ground_point_offset", ParamNumber(cp, "ground_point_margin", NONE));

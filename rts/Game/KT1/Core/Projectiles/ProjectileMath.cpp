@@ -41,6 +41,17 @@ Launch HighArc(const Trig& trig, float px, float pz, float ax, float az, float g
 	return l;
 }
 
+V3 JitterLaunch(const Trig& trig, const V3& v, float pitch, float heading) {
+	const float flat = std::sqrt(v.x * v.x + v.z * v.z);
+	const float speed = std::sqrt(flat * flat + v.y * v.y);
+	if (!(speed > 0)) return v;
+	const float hx = flat > 0 ? v.x / flat : 0, hz = flat > 0 ? v.z / flat : 1;   // straight up: any heading will do
+	const float c = flat / speed, s = v.y / speed;
+	const float forward = trig.cos(heading) * trig.cos(pitch), up = trig.sin(pitch), side = trig.sin(heading) * trig.cos(pitch);
+	const float level = forward * c - up * s;   // along the horizontal line of fire
+	return V3{speed * (hx * level + hz * side), speed * (forward * s + up * c), speed * (hz * level - hx * side)};
+}
+
 V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA) {
 	const float dot = std::max(-1.0f, std::min(1.0f, v.x * t.x + v.y * t.y + v.z * t.z));
 	const float a = trig.acos(dot);

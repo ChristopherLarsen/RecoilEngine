@@ -36,6 +36,7 @@ struct Trig {
 	float (*atan)(float) = nullptr;
 	float (*pow)(float, float) = nullptr;
 	float pi = 0;
+	float (*log)(float) = nullptr;   // natural; only a shot with firing randomness reads it
 };
 
 // ShellLead: one step of lead (CMB-021 v1 R1, R2): the flight time to the target's place now times its velocity.
@@ -74,6 +75,23 @@ SpreadResult Spread(float px, float pz, float ax, float az, float spread, float 
 // the high-arc launch (CMB-014 v2 R2): speed v = sqrt(R g / sin 2 theta) and the velocity along the line
 struct Launch { float v = 0, R = 0; V3 vel; };
 Launch HighArc(const Trig& trig, float px, float pz, float ax, float az, float g, float theta);
+
+// two independent standard normal draws by the polar method. uniform() gives [0, 1); pairs outside the unit circle are redrawn
+struct NormalPair { float first = 0, second = 0; };
+template<class Uniform>
+NormalPair DrawNormals(const Trig& trig, Uniform&& uniform) {
+	float a, b, s;
+	do {
+		a = 2 * uniform() - 1;
+		b = 2 * uniform() - 1;
+		s = a * a + b * b;
+	} while (s >= 1 || s == 0);
+	const float m = std::sqrt(-2 * trig.log(s) / s);
+	return {a * m, b * m};
+}
+// DS-000166 (PARITY:BAL-FR, CMB-014 R3): velocity v turned by pitch (up) and then heading (sideways), radians, both in the
+// shot's own frame: a steep shell's sideways error is an angle at the shell, not a turn of its compass heading. Speed kept
+V3 JitterLaunch(const Trig& trig, const V3& v, float pitch, float heading);
 
 // CMB-005 R4: turn unit vector v towards unit vector t by at most maxA radians
 V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA);
