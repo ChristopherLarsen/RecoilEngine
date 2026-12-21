@@ -235,6 +235,14 @@ std::optional<int> DefaultCommand() {
 	if (index < 0 || index >= static_cast<int>(guihandler->commands.size())) return std::nullopt;
 	return guihandler->commands[index].id;
 }
+std::optional<int> DefaultCommandOn(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (guihandler == nullptr || unit == nullptr) return std::nullopt;
+	const int cmd = selectedUnitsHandler.GetDefaultCmd(unit, nullptr);
+	const auto& known = guihandler->commands;   // as CGuiHandler::GetDefaultCommand: only a command the selection has
+	const bool has = std::any_of(known.begin(), known.end(), [cmd](const auto& command) { return command.id == cmd; });
+	return has ? std::optional<int>(cmd) : std::nullopt;
+}
 void Disarm() { if (guihandler != nullptr) guihandler->SetActiveCommand(-1, false); }
 std::vector<float> Params(lua_State* L, int from, int count) {
 	std::vector<float> out;

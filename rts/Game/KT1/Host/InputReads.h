@@ -67,6 +67,7 @@ struct Piece { int def = 0; float halfX = 0, halfZ = 0; };
 std::optional<Piece> PieceOf(int builder, const std::string& kind);
 
 std::optional<int> DefaultCommand();                                        // Spring.GetDefaultCommand's id
+std::optional<int> DefaultCommandOn(int unit);                              // the same for a given unit, wherever the pointer is
 void Disarm();                                                              // Spring.SetActiveCommand(-1)
 std::vector<float> Params(lua_State* L, int from, int count);
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options = 0);

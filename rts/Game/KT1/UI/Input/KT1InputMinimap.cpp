@@ -154,8 +154,9 @@ private:
 		}
 		if (button != Input::RIGHT_BUTTON) return false;
 		const auto pick = PickUnit(*at);
-		if (pick && !Input::SameAllyTeam(pick->second)) Input::Give(L, units, Input::ATTACK, {static_cast<float>(pick->second)}, options);
-		else if (pick && !(units.size() == 1 && units.front() == pick->second)) Input::Give(L, units, Input::GUARD, {static_cast<float>(pick->second)}, options);
+		const bool onlySelf = pick && units.size() == 1 && units.front() == pick->second;
+		const auto smart = pick ? I::MapSmartOrder(onlySelf, Input::DefaultCommandOn(pick->second)) : std::nullopt;   // DS-000177
+		if (smart) Input::Give(L, units, *smart, {static_cast<float>(pick->second)}, options);
 		else {                             // a move waits for the release: a drag is a formation move, a click a move
 			right = Right{x, y, *at, units, options};
 			return true;

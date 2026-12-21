@@ -462,6 +462,16 @@ KT1_CASE("INPUT-MINIMAP-ARMED-UNIT", "an armed unit-target order on the overview
 	KT1_CHECK(!ArmedTakesUnit(MOVE, false) && !ArmedTakesUnit(MOVE, true));   // a point order stays a point
 }
 
+KT1_CASE("INPUT-MINIMAP-SMART-UNIT", "DS-000177: an unarmed right click on the overview map gives the main view's order for the unit, else a move") {
+	constexpr int STOP = 0, MOVE = 10, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, LOAD_ONTO = 76, RECLAIM = 90, CAPTURE = 130;
+	for (const int order: {ATTACK, GUARD, REPAIR, LOAD_ONTO, RECLAIM, CAPTURE}) {
+		KT1_CHECK(MapSmartOrder(false, order) == order);
+		KT1_CHECK(!MapSmartOrder(true, order));   // the lone selected unit under its own click moves
+	}
+	KT1_CHECK(!MapSmartOrder(false, MOVE) && !MapSmartOrder(false, FIGHT) && !MapSmartOrder(false, STOP));
+	KT1_CHECK(!MapSmartOrder(false, std::nullopt));   // no order the selection can take on that unit
+}
+
 KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	OrderIds c{20, 105, 130, 90, 40, 75};
 	TargetFacts ally, enemy, rock;

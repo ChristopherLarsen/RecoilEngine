@@ -109,8 +109,15 @@ inline bool ArmedTakesUnit(int cmd, bool allied) {
 		default: return false;
 	}
 }
+// DS-000177 (parity: FAF's overview map resolves a right click as any world view does): the main view's smart order for the
+// picked unit, when it takes a unit; none: a move to the point (no order there, a point order, or the lone selected unit)
+inline std::optional<int> MapSmartOrder(bool onlySelf, std::optional<int> smart) {
+	if (onlySelf || !smart || *smart <= 0 || AtPoint(*smart)) return std::nullopt;   // DESIGN: 0 is the engine's Stop, "no order"
+	return smart;
+}
 } // namespace QueueDetail
 using QueueDetail::ArmedTakesUnit;
+using QueueDetail::MapSmartOrder;
 using QueueDetail::RallyOrder;
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
