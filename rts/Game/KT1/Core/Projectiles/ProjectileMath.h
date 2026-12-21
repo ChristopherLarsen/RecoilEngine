@@ -143,7 +143,7 @@ inline int32_t LostLifeSteps(const LostRule& r, float rate) {
 	constexpr float LOST_LIFE = 0.5f;   // PARITY: Projectile.lua RetargetThread, seconds
 	if (!r.tracks || r.stops || r.ownCountdown) return 0;
 	if (r.named >= 0) return std::max(1, StepsOf(r.named, rate));
-	return r.waterDrop ? 1 : StepsOf(LOST_LIFE, rate);   // as Rate::Every(0) gave: the fault, kept for the next commit
+	return r.waterDrop && !r.splits ? 0 : StepsOf(LOST_LIFE, rate);
 }
 
 // CMB-016 v2 R1: does unit u at (x, z), radius r, stand on the line from o to t (the pass corridor test)
