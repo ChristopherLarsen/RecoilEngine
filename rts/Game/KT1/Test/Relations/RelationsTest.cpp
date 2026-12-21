@@ -175,6 +175,14 @@ KT1_CASE("RELATIONS-SHARED-LOANS", "full and partial shares keep only eligible l
 	KT1_CHECK(!KeepLoan("until_death", true) && !KeepLoan("keep", false));
 }
 
+KT1_CASE("RELATIONS-PARTIAL-KIND", "partial share hands over structures and engineers; a mobile factory or repair ship is destroyed, a commander is never handed over") {
+	KT1_CHECK(PartialHandover(true, false, false) && PartialHandover(false, true, false));
+	KT1_CHECK(!PartialHandover(false, false, false));                                   // a carrier, whatever it builds
+	KT1_CHECK(!PartialHandover(false, true, true) && !PartialHandover(false, false, true));
+	KT1_CHECK(KeepLoan("partial", PartialKind(false, true, true)));                     // a lent commander is an engineer and stays
+	KT1_CHECK(!KeepLoan("partial", PartialKind(false, false, false)));
+}
+
 KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an abandoned army's commanders; they explode before the rest is handed over") {
 	KT1_CHECK(AbandonedCommand("destroy") == CommandFate::Explode);
 	KT1_CHECK(AbandonedCommand("share") == CommandFate::Share);

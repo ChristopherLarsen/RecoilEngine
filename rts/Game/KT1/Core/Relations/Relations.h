@@ -32,9 +32,14 @@ inline CommandFate AbandonedCommand(const std::string& option) {
 	return CommandFate::Keep;                                // DESIGN: kept, destroyed after the grace (MCH-002 v6 R7)
 }
 
-inline bool KeepLoan(const std::string& mode, bool structureOrBuilder) {
-	return mode == "share" || (mode == "partial" && structureOrBuilder);
+// PARITY:FAF lua/SimUtils.lua partialShareCategory: structures and engineers, not every mobile unit with a build rate
+// (a carrier, a repair ship or a factory giant is neither)
+constexpr bool PartialKind(bool structure, bool engineer, bool command) { return structure || engineer || command; }
+inline bool KeepLoan(const std::string& mode, bool partialKind) {
+	return mode == "share" || (mode == "partial" && partialKind);
 }
+// a beaten army's own unit goes over under partial share: that kind, but never a commander
+constexpr bool PartialHandover(bool structure, bool engineer, bool command) { return !command && PartialKind(structure, engineer, command); }
 constexpr int32_t COMMAND_SAFE_S = 120;   // PARITY: CommanderSafeTime
 constexpr int32_t EARLIEST_RECALL_S = 300;   // PARITY: MinimumShareTime
 inline int32_t RecallAt(int32_t now, int32_t fps) {

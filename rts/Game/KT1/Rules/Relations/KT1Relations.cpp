@@ -31,6 +31,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Core/MatchEnd/ComputerArmy.h"
@@ -76,6 +77,11 @@ bool BuilderKind(const UnitDef& d) { return d.IsBuilderUnit() || d.builder || d.
 bool CommandUnit(const UnitDef& d) {
 	const auto it = d.customParams.find("command_unit");
 	return it != d.customParams.end() && it->second == "1";
+}
+// the original's ENGINEER category (our target class "maker")
+bool EngineerUnit(const UnitDef& d) {
+	const auto it = d.customParams.find("target_classes");
+	return it != d.customParams.end() && Core::Orders::EngineerClass(it->second);
 }
 // the original's INSIGNIFICANTUNIT category, as a def flag (game data customParams.mch_no_gift = "1")
 bool NoGift(const UnitDef& d) {
@@ -517,7 +523,7 @@ void Relations::TakeBack(int32_t team) {
 }
 
 // A full share makes outstanding loans permanent. Partial share only keeps
-// buildings and builders. Borrowed units return before the remaining handover.
+// buildings and engineers. Borrowed units return before the remaining handover.
 void Relations::Removing(int32_t team, const std::string& mode) {
 	for (const int32_t t : Teams()) {
 		if (t == team) continue;
@@ -525,7 +531,7 @@ void Relations::Removing(int32_t team, const std::string& mode) {
 			CUnit* u = Doors::Unit(id);
 			if (u == nullptr || u->isDead || u->team != t || OldOwner(*u) != team) continue;
 			Doors::Param(*u, OLDOWNER, 0.0f);
-			if (!RL::KeepLoan(mode, u->unitDef->IsImmobileUnit() || u->unitDef->builder)) Doors::Kill(*u, false, false);
+			if (!RL::KeepLoan(mode, RL::PartialKind(u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), CommandUnit(*u->unitDef)))) Doors::Kill(*u, false, false);
 		}
 	}
 	if (mode == "share") return;
@@ -699,7 +705,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		if (NoGift(*u->unitDef)) continue;                      // PARITY:FAF lua/SimUtils.lua:259-260: never handed over; it stays with the beaten army
 		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
 		const bool cmd = CommandUnit(*u->unitDef);
-		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
+		const bool keepKind = how == "partial" ? RL::PartialHandover(u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), cmd) : !wall && !cmd;
 		if (to == -2 || (!temporary && (p.share || how == "civilian") && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
 			Doors::Kill(*u, false, true);
 			continue;
