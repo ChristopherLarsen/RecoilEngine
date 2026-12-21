@@ -115,7 +115,7 @@ inline Action Taunt(const std::string& rest, int roll) {
 	return {Action::Kind::Taunt, rest};
 }
 
-// one typed line as an action; an unknown /command is sent as chat (parity)
+// one typed line as an action; an unknown /command is a local error and is never sent (DS-000192); a lone / is chat
 inline Action Parse(const std::string& typed, const Context& ctx) {
 	auto text = Trim(typed);
 	if (text.empty()) return {};
@@ -190,6 +190,8 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 
 		if (word == "taunt") return Taunt(rest, ctx.roll);
 		if (word == "recall" || word == "surrender") return {K::Recall};   // surrender: the on-screen name (owner 2026-11-08)
+		if (const auto name = FirstWord(Trim(text.substr(1))).first; !name.empty())
+			return {K::Error, "There is no command /" + name + ". /help lists them."};
 	}
 	if (ctx.target.kind == Target::Kind::Player) return Whisper(ctx, ctx.target.name, text);
 	return {Action::Kind::Say, text, {}, ctx.target.kind == Target::Kind::Allies};

@@ -14,13 +14,25 @@ KT1_CASE("HUD-CHAT-MARKER-CAMERA", "a marker link cancels follow and pending zoo
 	KT1_CHECK(MarkerView("ta", 300, 7, 900).view.contains("height"));
 }
 
+KT1_CASE("HUD-CHAT-UNKNOWN", "DS-000192: an unknown command is a local error to every target; a lone slash is chat") {
+	for (const auto kind : {Target::Kind::All, Target::Kind::Allies, Target::Kind::Player}) {
+		const Context ctx{{kind, kind == Target::Kind::Player ? "Bob" : ""}, false, {"Ann", "Bob"}, 1};
+		const auto a = Parse("/Nothing x", ctx);
+		KT1_CHECK(a.kind == K::Error && a.text == "There is no command /Nothing. /help lists them.");
+		for (const char* line : {"/surender", "/alll hi", "/123", "/ hello", "//"}) KT1_CHECK(Parse(line, ctx).kind == K::Error);
+		const auto lone = Parse(" / ", ctx);
+		KT1_CHECK(lone.kind == (kind == Target::Kind::Player ? K::Whisper : K::Say) && lone.text == "/");
+		KT1_CHECK(Parse("1/2", ctx).kind != K::Error && Parse("/help", ctx).kind == K::Help);
+	}
+	KT1_CHECK(Parse("/nothing", {{}, false, {}, 1, true}).kind == K::Engine);   // console mode runs any line
+}
+
 KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	const Context ctx{{}, false, {"Ann", "Anton", "Bob"}, 2};
 	KT1_CHECK(Parse("  ", ctx).kind == K::None);
 	const auto say = Parse(" hello ", ctx);
 	KT1_CHECK(say.kind == K::Say && say.text == "hello" && !say.allies);
 	KT1_CHECK(Parse("/allies go", ctx).allies && Parse("/all ", ctx).kind == K::Recipient);
-	KT1_CHECK(Parse("/nothing x", ctx).text == "/nothing x");
 	const auto w = Parse("/w bob hi there", ctx);
 	KT1_CHECK(w.kind == K::Whisper && w.name == "Bob" && w.text == "hi there");
 	KT1_CHECK(Parse("/w an hi", ctx).text == "No player an." && Parse("/w ann hi", ctx).name == "Ann");
