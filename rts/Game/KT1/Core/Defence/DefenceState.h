@@ -44,7 +44,8 @@ struct DefenceWeapon {             // per weapon def that defends
 	bool flare = false;            // it goes for no missile: it lures (FlareWeapon), slows and falls
 	float accel = 0;               // tracks: what its speed gains until it is `speed`, 0: at once; a flare: its slowing (below 0)
 	bool tracks = false;           // it steers at its target; false: a charge, which sinks and lures
-	float turn = 0;                // tracks: radians a step
+	float turnCos = 1;             // tracks: the cosine and sine of its turn a step (at most half a circle). Rules works them
+	float turnSin = 0;             // ... out with the engine's trig: the C library's differs between machines
 	float speed = 0;               // tracks: its speed
 	float maxSpeed = 0;            // a charge: its speed cap; 0: none
 	float accelY = 0;              // a charge or a flare: its fall (below 0) or rise

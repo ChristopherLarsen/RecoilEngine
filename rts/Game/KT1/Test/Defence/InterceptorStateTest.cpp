@@ -78,6 +78,11 @@ DefenceState Make() {
 	return s;
 }
 
+void Turn(DefenceState& s, float radians) {   // a step
+	s.weapons[DEF].turnCos = std::cos(radians);
+	s.weapons[DEF].turnSin = std::sin(radians);
+}
+
 StepValues Values() { return StepValues{0.5f, 0, 30}; }
 
 // an interceptor already in flight, with the torpedo it was launched at
@@ -168,7 +173,7 @@ KT1_CASE("INTERCEPT-MIN-RANGE", "a torpedo nearer than the minimum range is not 
 KT1_CASE("INTERCEPT-HIT-OWN", "an interceptor passes through a torpedo it was not launched at and hits its own; both are spent, the launcher has the kill") {
 	DefenceState s = Make();
 	s.weapons[DEF].tracks = true;   // straight at its target
-	s.weapons[DEF].turn = 1;
+	Turn(s, 1);
 	s.weapons[DEF].speed = 8;
 	World w;
 	Torpedo(s, w, 40, Body{{24, -8, 0}});
@@ -213,7 +218,7 @@ KT1_CASE("INTERCEPT-TOLERANCE", "the hit reaches the slack, plus what the torped
 KT1_CASE("INTERCEPT-TRACKS", "a tracking interceptor turns at its rate at its own speed; with its target gone it lives half a second more") {
 	DefenceState s = Make();
 	s.weapons[DEF].tracks = true;
-	s.weapons[DEF].turn = 0.2f;
+	Turn(s, 0.2f);
 	s.weapons[DEF].speed = 4;
 	World w;
 	Torpedo(s, w, 40, Body{{0, -8, 200}});
@@ -228,6 +233,20 @@ KT1_CASE("INTERCEPT-TRACKS", "a tracking interceptor turns at its rate at its ow
 	Step(s, 111, Values(), w);
 	KT1_CHECK(w.lives == (std::vector<std::pair<int32_t, int32_t>>{{100, 15}}));   // once
 	KT1_CHECK(Near(v[2], 4));                          // straight on
+}
+
+KT1_CASE("INTERCEPT-TURN-GIVEN", "a tracking interceptor turns by the cosine and sine it was given, and works out none of its own") {
+	DefenceState s = Make();
+	s.weapons[DEF].tracks = true;
+	s.weapons[DEF].turnCos = 0.75f;   // no real angle's pair: only the given numbers give this course
+	s.weapons[DEF].turnSin = 0.5f;
+	s.weapons[DEF].speed = 4;
+	World w;
+	Torpedo(s, w, 40, Body{{0, -8, 200}});
+	Flying(s, w, 100, 40, Body{{0, -8, 0}, {1, 0, 0}});
+	Step(s, 100, Values(), w);
+	const float (&v)[3] = w.bodies[100].v;
+	KT1_CHECK(v[0] == 3 && v[1] == 0 && v[2] == 2);
 }
 
 KT1_CASE("INTERCEPT-CHARGE-FLIGHT", "a charge does not steer: it is held to its cap, falls after its delay, and gets no short life when its target is gone") {
@@ -352,7 +371,7 @@ KT1_CASE("ABM-STRAIGHT", "a missile defence's straight shot keeps its way, hits 
 KT1_CASE("ABM-HOMING", "a homing shot gains its speed a step at a time up to its top speed") {
 	DefenceState s = Against();
 	s.weapons[DEF].tracks = true;
-	s.weapons[DEF].turn = 3;
+	Turn(s, 3);
 	s.weapons[DEF].speed = 4;
 	s.weapons[DEF].accel = 1.25f;
 	World w;

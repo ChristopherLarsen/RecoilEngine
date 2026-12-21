@@ -67,8 +67,10 @@
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/MathConstants.h"
 #include "System/ObjectDependenceTypes.h"
 #include "System/TimeProfiler.h"
+#include "streflop_cond.h"   // math:: trig, the same on every machine
 
 namespace KT1 {
 namespace {
@@ -456,11 +458,17 @@ private:
 		w.straight = flight == RocketFlight::Straight;
 		w.tracks = flight == RocketFlight::Homing;
 		w.flare = flight == RocketFlight::Flare;
-		w.turn = wd.turnrate;
+		SetTurn(w, wd.turnrate);
 		w.maxSpeed = ParamNumber(cp, "defence_speed_max", 0) / sps;
 		w.speed = w.maxSpeed > 0 ? w.maxSpeed : wd.projectilespeed;
 		w.accel = ParamNumber(cp, "defence_accel", 0) / (sps * sps);
 		w.accelY = -ParamNumber(cp, "defence_fall", 0) / (sps * sps);
+	}
+
+	static void SetTurn(DF::DefenceWeapon& w, float radians) {   // a step
+		const float turn = std::min(radians, math::PI);
+		w.turnCos = math::cos(turn);
+		w.turnSin = math::sin(turn);
 	}
 
 	// what its launched interceptors do in flight: given a second, kept a step
@@ -470,7 +478,7 @@ private:
 		w.seabedOnly = ParamIs(cp, "fires_from", "seabed");
 		w.launches = LaunchesInterceptor(wd);
 		w.tracks = ParamIs(cp, "steer", "1");
-		w.turn = wd.turnrate;
+		SetTurn(w, wd.turnrate);
 		w.speed = wd.projectilespeed;
 		w.maxSpeed = ParamNumber(cp, "depthcharge_speed_max", 0) / sps;
 		w.accelY = ParamNumber(cp, "depthcharge_accel", 0) / (sps * sps);

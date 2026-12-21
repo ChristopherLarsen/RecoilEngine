@@ -123,8 +123,8 @@ bool Hits(const float (&from)[3], const float (&to)[3], const float (&at)[3], co
 	return distSq <= travel * travel + PR::HomingSlackSq(ELMOS_PER_MU);
 }
 
-// turn v toward the point by at most turn radians, at the given speed
-void SteerAt(float (&v)[3], const float (&from)[3], const float (&to)[3], float turn, float speed) {
+// turn v toward the point by at most the angle of the given cosine and sine, at the given speed
+void SteerAt(float (&v)[3], const float (&from)[3], const float (&to)[3], float turnCos, float turnSin, float speed) {
 	float want[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
 	const float wl = Length(want), vl = Length(v);
 	if (wl <= 0) { if (vl > 0) for (float& x : v) x *= speed / vl; return; }
@@ -132,7 +132,7 @@ void SteerAt(float (&v)[3], const float (&from)[3], const float (&to)[3], float 
 	if (vl <= 0) { for (int k = 0; k < 3; ++k) v[k] = want[k] * speed; return; }
 	float dir[3] = {v[0] / vl, v[1] / vl, v[2] / vl};
 	const float dot = std::clamp(dir[0] * want[0] + dir[1] * want[1] + dir[2] * want[2], -1.0f, 1.0f);
-	if (dot >= std::cos(std::min(turn, 3.14159265f))) { for (int k = 0; k < 3; ++k) v[k] = want[k] * speed; return; }
+	if (dot >= turnCos) { for (int k = 0; k < 3; ++k) v[k] = want[k] * speed; return; }
 	// the part of the wanted direction across the present one; straight behind: any level sideways turn
 	float side[3] = {want[0] - dir[0] * dot, want[1] - dir[1] * dot, want[2] - dir[2] * dot};
 	float sl = Length(side);
@@ -141,8 +141,8 @@ void SteerAt(float (&v)[3], const float (&from)[3], const float (&to)[3], float 
 		sl = Length(side);
 		if (sl < 1e-4f) { side[0] = 1; side[2] = 0; sl = 1; }
 	}
-	const float c = std::cos(turn), s = std::sin(turn) / sl;
-	for (int k = 0; k < 3; ++k) v[k] = (dir[k] * c + side[k] * s) * speed;
+	const float s = turnSin / sl;
+	for (int k = 0; k < 3; ++k) v[k] = (dir[k] * turnCos + side[k] * s) * speed;
 }
 
 // a charge does not steer: it slows to its cap, falls or rises, and stays under water once it is there
@@ -208,7 +208,7 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 		if (w.flare) DriftFlare(w, v);
 		else if (w.straight) {}   // PARITY: it was aimed where the missile would be, and does not steer
 		else if (!w.tracks) Drift(c, w, p, v);
-		else if (seen) SteerAt(v, p, mp, w.turn, w.accel > 0 ? std::min(w.speed, Length(v) + w.accel) : w.speed);
+		else if (seen) SteerAt(v, p, mp, w.turnCos, w.turnSin, w.accel > 0 ? std::min(w.speed, Length(v) + w.accel) : w.speed);
 		for (int k = 0; k < 3; ++k) c.last[k] = p[k];
 		++c.age;
 		world.SetVelocity(c.projectile, v);
