@@ -555,6 +555,19 @@ KT1_CASE("DMG-CMB-007-R2", "armour: a listed class and type multiply; an unliste
 	KT1_CHECK_EQ(t.TypeIndex("plasma"), NONE);
 }
 
+KT1_CASE("DMG-CMB-007-F-J", "armour: a multiplier of 0 is immunity, not an unlisted type; a type listed twice keeps the last value") {
+	DamageConfig c;
+	c.default_armour_class = "plain";
+	c.default_damage_type = "kinetic";
+	c.armour = {{"plain", {{"kinetic", 1.0f}}}, {"r", {{"quake", 0.0f}}}, {"s", {{"kinetic", 0.5f}, {"kinetic", 0.25f}}}};
+	ArmourTable t; t.Build(c);
+	const int32_t r = t.ClassIndex("r");
+	KT1_CHECK_EQ(50.0f * t.Mult(r, t.TypeIndex("quake")), 0.0f);                       // F: immune
+	KT1_CHECK_EQ(50.0f * t.Mult(r, t.TypeIndex("kinetic")), 50.0f);                    // G: the same class, an unlisted type
+	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("plain"), t.TypeIndex("quake")), 50.0f);  // only that class is immune
+	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("s"), t.TypeIndex("kinetic")), 12.5f);    // J: the last value listed
+}
+
 KT1_CASE("DMG-ARMOUR-API", "DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
 	DamageConfig c;
 	c.default_armour_class = "light";

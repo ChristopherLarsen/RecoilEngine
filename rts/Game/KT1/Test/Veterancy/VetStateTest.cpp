@@ -149,6 +149,37 @@ KT1_CASE("VET-HEAL-BASE", "a level-up heals a share of the def's max health, not
 	KT1_CHECK(std::fabs(f.world.units[1].hp - 70.0f) < 1e-3f);                   // + 0.2 x 100, not 0.2 x 200
 }
 
+KT1_CASE("VET-002-E-F", "a kill's credit is at most one level's width, counted from where the unit stands: 90 + 500 gives 190, then 20 gives 210") {
+	Fixture f;
+	f.defs.units[HEAVY].ownFactor = 0.25f;                                        // 0.25 x 400: thresholds 100, 200, 300
+	f.Add(1, HEAVY, 0);
+	Credit(f.state, f.cx, 1, 90, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 0);
+	KT1_CHECK_EQ(Xp(f, 1), 90.0f);
+	Credit(f.state, f.cx, 1, 500, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 190.0f);                                              // E: + 100, not up to the threshold and not + 500
+	KT1_CHECK_EQ(Level(f, 1), 1);
+	Credit(f.state, f.cx, 1, 20, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 210.0f);                                              // F
+	KT1_CHECK_EQ(Level(f, 1), 2);
+}
+
+KT1_CASE("VET-003-C-E", "a command unit credited kill by kill: 480 is level 0, 500 is level 1, 1000 is still level 1, 1400 is level 2") {
+	Fixture f;
+	f.config.command_vet_mass = {{"default", {{500}, {900}}}};
+	f.Add(1, CMD, 0);
+	Credit(f.state, f.cx, 1, 480, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 0);                                                // C
+	Credit(f.state, f.cx, 1, 20, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 500.0f);
+	KT1_CHECK_EQ(Level(f, 1), 1);                                                // D
+	Credit(f.state, f.cx, 1, 500, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 1000.0f);
+	KT1_CHECK_EQ(Level(f, 1), 1);                                                // E
+	Credit(f.state, f.cx, 1, 400, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 2);                                                // 500 + 900
+}
+
 KT1_CASE("VET-003-R1", "a kill is shared by damage dealt; allies and self do not count; a dead attacker's share is dropped, or redistributed") {
 	Fixture f;
 	f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(3, TANK, 3);
