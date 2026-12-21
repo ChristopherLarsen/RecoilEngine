@@ -99,7 +99,7 @@ private:
 	void Controls();
 	void ClickQueue(const QueueCell& cell, int button);
 	void RemoveRun(int unit, const std::vector<Run>& runs, int index, int n);
-	void ClearProduction(const std::vector<int>& producers);
+	void ClearProduction(const std::vector<int>& producers, bool keepActive = false);
 	void Reorder(int unit, int from, int to);
 	void Apply(int unit, const Core::HudBuild::Plan& plan);
 	void DragPress(int i);

@@ -123,6 +123,26 @@ KT1_CASE("HUD-BUILD-QUEUE", "adding behind a run, moving a run and the drag's or
 	KT1_CHECK(!SingleQueue(0) && SingleQueue(1) && !SingleQueue(2));
 	KT1_CHECK(StepOf("4") == 4 && StepOf("") == 5 && StepOf("0") == 5 && StepOf("10") == 5 && StepOf("x") == 5 && StepOf("-3") == 5);
 }
+KT1_CASE("HUD-BUILD-REPLACE", "DS-000224, DS-000225: Alt replace keeps the unit being built and resets every selected factory, also one that does not offer the item") {
+	std::vector<TaggedRun> runs;
+	AppendBuild(runs, 5, 10);   // WAIT
+	AppendBuild(runs, -1, 11);
+	AppendBuild(runs, -1, 12);
+	AppendBuild(runs, -2, 13);
+	KT1_CHECK(ClearTags(runs, true) == std::vector<float>({13, 12}));
+	KT1_CHECK(ClearTags(runs, false) == std::vector<float>({13, 12, 11}));   // nothing being built, or the clear button
+	std::vector<TaggedRun> last;
+	KT1_CHECK(ClearTags(last, true).empty());
+	AppendBuild(last, -1, 11);
+	KT1_CHECK(ClearTags(last, true).empty() && ClearTags(last).size() == 1);
+	const std::vector<int> landAirLand = {7, 8, 9};
+	const auto land = [](int f) { return f != 8; };
+	const auto replace = OptionTargets(landAirLand, true, land);
+	KT1_CHECK(replace.reset == landAirLand);
+	KT1_CHECK(replace.order == std::vector<int>({7, 9}));
+	const auto add = OptionTargets(landAirLand, false, land);
+	KT1_CHECK(add.reset.empty() && add.order == replace.order);
+}
 KT1_CASE("HUD-BUILD-QUEUE-TAGS", "a cell targets its own tail, a build icon only the last matching run") {
 	std::vector<TaggedRun> runs;
 	AppendBuild(runs, 5, 10);   // WAIT
