@@ -519,6 +519,19 @@ KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close back
 	KT1_CHECK(std::fabs(x - 11.0f) < 1e-4f && z == 0.0f);
 }
 
+KT1_CASE("SILO-BLAST-SPHERE", "DS-000159: a missile's blast is a sphere at the burst, so aircraft high over it are not hit") {
+	const auto gap = [](float across, float up, float size) { return std::max(0.0f, std::sqrt(across * across + up * up) - size); };
+	KT1_CHECK(InBlast(gap(0, 0, 1), -1, 2));          // tactical, radius 2: the unit under it
+	KT1_CHECK(InBlast(gap(2.5f, 0, 1), -1, 2));       // its body reaches in though its centre does not
+	KT1_CHECK(!InBlast(gap(3.5f, 0, 1), -1, 2));
+	KT1_CHECK(!InBlast(gap(0.125f, 16, 1), -1, 2));   // an aircraft 128 elmos up, almost overhead
+	KT1_CHECK(InBlast(gap(0, 2, 1), -1, 2));          // a low one
+	KT1_CHECK(InBlast(gap(20, 16, 1), -1, 40));       // strategic, radius 40
+	KT1_CHECK(!InBlast(gap(39, 16, 1), -1, 40));
+	KT1_CHECK(InBlast(2, -1, 2) && !InBlast(2, 2, 4) && InBlast(4, 2, 4));   // the edge is inside, once over a spreading zone's bands
+	KT1_CHECK(BurstHeight(50) == 50 && BurstHeight(-200) == 0);   // over water it bursts at the surface
+}
+
 KT1_CASE("SILO-HOLDFIRE", "06-032: a launcher on hold fire keeps a ready launch; other steps and free fire go on") {
 	KT1_CHECK(HoldsLaunch(FireAt::Fire, true));
 	KT1_CHECK(!HoldsLaunch(FireAt::Fire, false));

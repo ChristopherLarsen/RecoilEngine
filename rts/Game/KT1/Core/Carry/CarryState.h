@@ -121,11 +121,11 @@ struct State {
 	std::map<int32_t, float> repairBank;   // granted share kept until a whole step is paid, as the original's economy request
 	int32_t nextAsk = 1;
 	std::map<int32_t, AirPhase> airPhase;   // each aircraft's last reported phase, for the landing edges
-	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked
+	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked; or down to a carrier's deck (still in pending)
 	std::map<int32_t, int32_t> patrolSince;  // V9: the frame its patrol (re)started: the phase of the low-fuel check
 	std::set<int32_t> lowDue;                // V9: below the low fuel fraction, not yet sent to a pad
 	std::set<int32_t> loadWaits;             // V10 (DS-000091): Shift-loaded aircraft still running their own earlier orders
-	std::map<int32_t, int32_t> settle;       // V9: on the slot, the frame it attaches (and starts refuelling)
+	std::map<int32_t, int32_t> settle;       // V9: on the slot, the frame it attaches (and starts refuelling); on a deck, the frame it may be stored
 
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
@@ -133,6 +133,8 @@ struct State {
 	float FreePlaces(int32_t carrier, int32_t carrierDef) const;   // a carrier def's storage less what it stores
 	float UnreservedPlaces(int32_t carrier, int32_t carrierDef) const;
 	int32_t Destination(int32_t aircraft) const;
+	bool Redirected(int32_t aircraft, int32_t platform) const;   // DS-000157: flying down to another platform than this one
+	bool Inbound(int32_t carrier, int32_t aircraft) const;   // on its way to this carrier, not yet stored
 	bool QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool dock);
 	void CancelArrival(int32_t aircraft);
 	// a load order for an aircraft on its way in: a queued one lets the orders it already has run first
@@ -223,6 +225,29 @@ inline ApproachPos GlideStep(float x, float y, float z, float tx, float ty, floa
 		return {x + dx * k, y, z + dz * k, false};
 	}
 	return ApproachStep(x, y, z, tx, ty, tz, step * GLIDE_SPEED);
+}
+
+// DS-000158 (PARITY:faf-re CUnitCarrierLand::Execute): an aircraft in reach of its carrier flies down to the deck and is
+// stored only there; the approach holds while a dived carrier has its deck shut, and ends with its place on the deck.
+// GlideFrames: about how long GlideStep takes, so that a paced carrier's aircraft touches down as its turn comes.
+inline int32_t GlideFrames(float flat, float high, float step) {
+	if (!(step > 0)) return 0;
+	high = std::max(high, 0.0f);
+	const float down = std::min(flat, GLIDE_START * high);
+	return static_cast<int32_t>((flat - down) / step + std::sqrt(down * down + high * high) / (step * GLIDE_SPEED));
+}
+inline bool DeckStart(float flat, float reach, bool shut, bool paced, int32_t frame, int32_t lead, int32_t due) {
+	return flat <= reach && !shut && (!paced || frame + lead >= due);
+}
+// DS-000157: whether the front Dock asks for `platform` (it names it, or names none). A landing goes on only while it does;
+// a Dock queued behind the front one changes nothing.
+inline bool DockAsksFor(bool frontIsDock, bool named, int32_t target, int32_t platform) {
+	return frontIsDock && (!named || target == platform);
+}
+enum class DeckStep : uint8_t { BreakOff, Descend, Store };
+inline DeckStep DeckTurn(bool inbound, bool shut, bool there, int32_t frame, int32_t due) {
+	if (!inbound || shut) return DeckStep::BreakOff;
+	return there && frame >= due ? DeckStep::Store : DeckStep::Descend;
 }
 
 // SPC-012 R2/R8 and ORD-004 R9. Candidates are live own platforms able

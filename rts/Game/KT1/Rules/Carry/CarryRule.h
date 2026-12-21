@@ -90,6 +90,7 @@ public:
 	void Attach(int32_t pad, int32_t a);
 	void Land(int32_t pad, int32_t a);              // KT1 airpad: fly down to the slot, then Attach
 	void LandingFrame();
+	void DeckFrame(int32_t carrier, int32_t aircraft);   // DS-000158: down to a carrier's deck, stored there
 	float3 SlotPos(const CUnit& p, int32_t k) const;
 	void LowDueFrame(int32_t f);
 	void Fallback(const OrderIn& o, bool& remove);

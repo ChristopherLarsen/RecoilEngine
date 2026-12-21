@@ -209,6 +209,11 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 // 07-003 (SPC-011 v2): send a missile at its turn point back to its launcher's point; false (no change) if already
 // redirected, its kind is not allowed, or the turn is outside the redirector's range. Speed in MU a second; mu elmos a MU.
 bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu);
+// DS-000159 (PARITY:faf-re SIM_DoDamageArea): a blast is a sphere at the impact point, the edge inside. dist: the straight-line
+// distance from that point to the unit's collision volume (0 inside it); lo and hi in the same unit, lo -1 for the centre too
+inline bool InBlast(float dist, float lo, float hi) { return dist > lo + EPS && dist <= hi + EPS; }
+// a missile bursts on the ground, or on the water over it (the water's surface is at 0)
+inline float BurstHeight(float ground) { return ground > 0 ? ground : 0; }
 std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6 R10, in delivery order
 // steps an interceptor needs to cover d elmos from speed v (map units a second)
 float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);

@@ -127,6 +127,16 @@ KT1_RATE_CASE("LIFE-ACTIVATION", "02-116 lock only the two activating walkers fo
 	KT1_CHECK(ValueOf("T4-LAND-MEGA-B-X", values) == 0 && ValueOf("T4-LAND-MEGA-Y", values) == 0);
 }
 
+KT1_CASE("LIFE-ACTIVATION-AFTER-LOAD", "DS-000156: a walker saved while it activates cannot be selected after the load either") {
+	struct Unit { bool isDead = false, noSelect = false; };
+	std::map<int, Unit> units{{7, {}}, {8, {}}, {9, {true, false}}};   // as loaded: the flag is not in the save
+	const std::map<int, int> locked{{7, 130}, {9, 130}, {10, 130}};    // 9 is dead, 10 is gone
+	Relock(locked, [&](int id) { const auto it = units.find(id); return it != units.end() ? &it->second : nullptr; });
+	KT1_CHECK(units[7].noSelect);
+	KT1_CHECK(!units[8].noSelect);   // not activating: selectable as before
+	KT1_CHECK(!units[9].noSelect);
+}
+
 KT1_CASE("LIFE-SNAP", "02-069 #3/#6: headings snap to whole steps from the start, flooring halves") {
 	KT1_CHECK(SnapHeading(0, 1000, 0) == 1000);
 	KT1_CHECK(SnapHeading(0, 16000, 16384) == 16384 && SnapHeading(0, 8000, 16384) == 0);

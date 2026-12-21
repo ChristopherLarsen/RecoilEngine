@@ -648,7 +648,7 @@ void Carry::DropRefused() {   // drop the orders for units that do not fit
 	}
 }
 
-// the first aircraft in reach is stored (true: one per frame)
+// the first aircraft in reach starts down to the deck (true: one per frame); DeckFrame stores it there
 bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& list) {
 	const Def& d = state.Of(carrier.unitDef->id);
 	const bool spaced = d.naval && !d.spacing.empty();
@@ -664,6 +664,7 @@ bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& 
 		const int32_t a = list[i];
 		CUnit* u = Unit(a);
 		if (state.HoldsLoad(a, !u->commandAI->commandQue.empty())) continue;   // DS-000091: a queued load
+		if (state.landing.count(a)) continue;   // flying down already (or breaking off another landing: next frame)
 		const float d2 = Sq(u->pos.x - cx) + Sq(u->pos.z - cz);
 		if (f % every == (static_cast<int32_t>(i) + 1) % every) {
 			if (state.dockOrdered.count(a))
@@ -675,15 +676,19 @@ bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& 
 			}
 		}
 		const float reach = (u->unitDef->canfly ? AIR_REACH : DOCK_REACH) * MU;
-		if (d2 > reach * reach || (d.naval && f < due)) continue;
-		if (d.naval && carrier.IsUnderWater()) continue;   // port 13-013 (PARITY:CUnitCarrierLand): aircraft hold until a dived carrier surfaces
-		list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
-		Store(c, a);
+		const float flat = std::sqrt(d2);
+		const int32_t lead = CY::GlideFrames(flat, u->pos.y - carrier.midPos.y, u->moveType->GetMaxSpeed());
+		// port 13-013 (PARITY:CUnitCarrierLand): aircraft hold until a dived carrier surfaces
+		if (!CY::DeckStart(flat, reach, d.naval && carrier.IsUnderWater(), d.naval, f, lead, due)) continue;
+		const int32_t at = d.naval ? std::max(due, f + lead) : f;   // the frame it is stored: the pace counts from there
+		state.landing[a] = c;
+		state.settle[a] = at;
+		u->EnableScriptMoveType();
 		if (spaced) {
-			state.runStart.emplace(c, f);
+			state.runStart.emplace(c, at);
 			state.runCount[c] = Get(state.runCount) + 1;
 		} else if (d.naval) {
-			state.nextNaval[c] = f + CY::FramesOf(Interval(d), FPS);
+			state.nextNaval[c] = at + CY::FramesOf(Interval(d), FPS);
 		}
 		return true;
 	}

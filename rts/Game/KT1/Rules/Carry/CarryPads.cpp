@@ -64,7 +64,8 @@ bool Carry::ActiveDock(int32_t pad, int32_t aircraft) const {
 	const CUnit* u = Unit(aircraft);
 	if (u == nullptr || u->isDead || FrontId(*u) != CMD_DOCK) return false;
 	const auto& front = u->commandAI->commandQue.front();
-	return front.GetNumParams() == 0 || static_cast<int32_t>(front.GetParam(0)) == pad;
+	const bool named = front.GetNumParams() > 0;
+	return CY::DockAsksFor(true, named, named ? static_cast<int32_t>(front.GetParam(0)) : pad, pad);
 }
 
 // Remove just this Dock. Orders queued behind it belong to the aircraft.
@@ -222,10 +223,11 @@ void Carry::LandingFrame() {
 	for (const auto& l : state.landing) keys.push_back(l.first);
 	for (const int32_t a : keys) {
 		const int32_t pad = state.landing.at(a);
+		if (IsCarrier(pad)) { DeckFrame(pad, a); continue; }
 		CUnit* u = Unit(a);
 		const CUnit* p = Unit(pad);
 		if (u == nullptr || u->isDead || !IsPad(pad) || p == nullptr || p->team != u->team || u->GetTransporter() != nullptr
-			|| FrontId(*u) != CMD_DOCK || !u->UsingScriptMoveType()) { Leave(a); continue; }
+			|| !ActiveDock(pad, a) || !u->UsingScriptMoveType()) { Leave(a); continue; }
 		const float3 to = SlotPos(*p, state.slotOf.at(a));
 		const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
 		const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, to.x, to.y, to.z, step);
@@ -240,6 +242,31 @@ void Carry::LandingFrame() {
 		state.DropOccupant(pad, a);
 		Attach(pad, a);
 	}
+}
+
+// DS-000158: one frame of the flight down to a carrier's deck. The aircraft keeps its place in the arrival list until it
+// is stored; whatever takes it off that list (another order, a full or lost carrier) lets it fly again here.
+void Carry::DeckFrame(int32_t c, int32_t a) {
+	CUnit* u = Unit(a);
+	const CUnit* carrier = Unit(c);
+	if (u == nullptr || u->isDead || carrier == nullptr || carrier->isDead || carrier->team != u->team
+		|| u->GetTransporter() != nullptr || !u->UsingScriptMoveType()) { Leave(a); return; }
+	const float3 deck = carrier->midPos;
+	const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
+	const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, deck.x, deck.y, deck.z, step);
+	const int32_t f = gs->GetLuaSimFrame();
+	const auto due = state.settle.find(a);
+	switch (CY::DeckTurn(state.Inbound(c, a), carrier->IsUnderWater(), at.there, f, due != state.settle.end() ? due->second : f)) {
+		case CY::DeckStep::BreakOff: Leave(a); return;
+		case CY::DeckStep::Descend: break;
+		case CY::DeckStep::Store:
+			state.settle.erase(a);
+			state.landing.erase(a);
+			Store(c, a);
+			if (!state.carrierOf.count(a)) u->DisableScriptMoveType();
+			return;
+	}
+	static_cast<CScriptMoveType*>(u->moveType)->SetPosition(float3(at.x, at.y, at.z));
 }
 
 // the dock order each step; remove: it is done
@@ -258,7 +285,8 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 		state.CancelArrival(o.unit);
 		return;
 	}
-	if (const auto l = state.landing.find(o.unit); l != state.landing.end() && l->second == pad) { remove = false; return; }   // flying down
+	if (state.Redirected(o.unit, pad)) Leave(o.unit);   // DS-000157 (PARITY:CUnitRefuel): a Dock on another platform ends this landing
+	if (state.landing.count(o.unit)) { remove = false; return; }   // flying down
 	const auto at = state.padOf.find(o.unit);
 	if (at != state.padOf.end() && at->second == pad) {                       // SPC-012 R4: held until full, R7 then the next order
 		if (Needs(o.unit)) { remove = false; return; }

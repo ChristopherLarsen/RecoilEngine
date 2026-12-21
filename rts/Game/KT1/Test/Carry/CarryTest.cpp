@@ -2,6 +2,7 @@
 // KT1 Carry core cases (LUA-FREE S13): spc_cargo.lua's and spc_staging.lua's books and sums, by hand from the Lua.
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 
 #include "Game/KT1/Core/Carry/CarryState.h"
@@ -324,6 +325,53 @@ KT1_CASE("CARRY-SHIFT-LOAD-WAITS", "DS-000091: a Shift-loaded aircraft runs its 
 	KT1_CHECK(!s.HoldsLoad(20, true));    // no longer on its way
 	s.NoteLoad(6, 20, true, true);
 	KT1_CHECK(!s.HoldsLoad(20, true));    // the carrier did not take it
+}
+
+KT1_CASE("CARRY-DECK-LANDING", "DS-000158: an aircraft in reach flies down to the carrier's deck and is stored only there, at its turn") {
+	KT1_CHECK(!DeckStart(161, 160, false, false, 0, 0, 0));    // out of reach
+	KT1_CHECK(DeckStart(160, 160, false, false, 0, 0, 50));    // unpaced: at once
+	KT1_CHECK(!DeckStart(100, 160, true, true, 90, 20, 100));  // a dived carrier's deck is shut
+	KT1_CHECK(!DeckStart(100, 160, false, true, 79, 20, 100) && DeckStart(100, 160, false, true, 80, 20, 100));
+
+	float x = 160, y = 180;
+	int32_t f = 0;
+	for (; f < 1000; ++f) {
+		const ApproachPos at = GlideStep(x, y, 0, 0, 20, 0, 8);
+		const DeckStep turn = DeckTurn(true, false, at.there, f, 0);
+		if (turn == DeckStep::Store) break;
+		KT1_CHECK(turn == DeckStep::Descend);
+		x = at.x; y = at.y;
+	}
+	KT1_CHECK(f > 10 && f < 1000);                             // not at cruise height, not on the first frame
+	KT1_CHECK(std::fabs(x) <= 12 && std::fabs(y - 20) <= 12);  // within one glide step of the deck
+	KT1_CHECK(std::abs(f - GlideFrames(160, 160, 8)) <= 2);
+
+	KT1_CHECK(DeckTurn(true, false, true, 99, 100) == DeckStep::Descend);   // on the deck before its turn
+	KT1_CHECK(DeckTurn(false, false, true, 100, 100) == DeckStep::BreakOff);
+	KT1_CHECK(DeckTurn(true, true, false, 100, 100) == DeckStep::BreakOff);
+
+	State s;
+	s.QueueArrival(5, 20, true, true);
+	KT1_CHECK(s.Inbound(5, 20) && !s.Inbound(6, 20));
+	s.CancelArrival(20);
+	KT1_CHECK(!s.Inbound(5, 20));
+}
+
+KT1_CASE("CARRY-DOCK-REDIRECTED", "DS-000157: a new Dock on another pad ends the descent; the same pad, no pad or a queued Dock keeps it") {
+	State s;
+	s.landing[20] = 5;                               // flying down to pad 5
+	KT1_CHECK(s.Redirected(20, 6));                  // Dock on pad 6: the landing on 5 is dropped
+	KT1_CHECK(!s.Redirected(20, 5) && !s.Redirected(21, 6));
+	KT1_CHECK(s.Destination(20) == 5);               // a Dock that names no pad stays with 5
+	KT1_CHECK(DockAsksFor(true, true, 5, 5));        // also with Dock 6 queued behind it: the front order counts
+	KT1_CHECK(DockAsksFor(true, false, -1, 5));
+	KT1_CHECK(!DockAsksFor(true, true, 6, 5));       // redirected: no attach on 5
+	KT1_CHECK(!DockAsksFor(false, true, 5, 5));      // Move or Stop
+
+	s.QueueArrival(6, 20, false, true);
+	KT1_CHECK(s.Destination(20) == 6);               // the new approach wins over the old landing
+	s.landing.erase(20);
+	KT1_CHECK(!s.Redirected(20, 6) && s.Destination(20) == 6);
 }
 
 KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {
