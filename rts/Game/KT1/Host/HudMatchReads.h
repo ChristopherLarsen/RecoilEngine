@@ -38,6 +38,7 @@ namespace HudMatch {
 	std::string LocalReplay();   // the recording this machine opened, empty for a remote viewer
 	bool Cheating();
 	bool Paused();
+	bool ReplayPaused();         // a local replay's pause as asked for here: Paused() stays false in a replay
 	float WantedSpeed();
 	float ActualSpeed();
 	int Frame();                                    // Spring.GetGameFrame

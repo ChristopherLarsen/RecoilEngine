@@ -1491,7 +1491,11 @@ public:
 
 		// do not need to update lastReadNetTime, gets
 		// done when NETMSG_PAUSE makes the round-trip
+		const bool wasPaused = game->paused;
 		InverseOrSetBool(game->paused, action.GetArgs());
+		// KT1: the server of a replay toggles on every request, so "pause 1" while paused would resume it
+		if (gameSetup->hostDemo && game->paused == wasPaused)
+			return true;
 		clientNet->Send(CBaseNetProtocol::Get().SendPause(gu->myPlayerNum, game->paused));
 		return true;
 	}

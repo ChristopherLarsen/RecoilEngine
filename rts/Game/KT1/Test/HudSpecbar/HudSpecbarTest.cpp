@@ -35,6 +35,19 @@ KT1_CASE("HUD-SPECBAR-FASTFORWARD", "DS-000243: a jump runs fast, arrives at the
 	// a target already within reach: arrives at once (the pause still applies)
 	f.Begin(30.2f, true, 1.0f);
 	KT1_CHECK(f.Step(30.0f, false) == Act::Arrive);
+	// a new jump's speed: the saved one while a jump runs and until the server has answered its end, then the wanted one
+	KT1_CHECK(f.UserSpeed(FAST_SPEED) == 1.0f && f.UserSpeed(3.0f) == 3.0f);
+	f.Settle(FAST_SPEED);
+	KT1_CHECK(f.UserSpeed(FAST_SPEED) == 1.0f);
+	f.Settle(1.0f);
+	KT1_CHECK(f.UserSpeed(FAST_SPEED) == FAST_SPEED);   // now the user's own choice
+	// a new jump's pause: made during the running jump or taken away by it; a jump that is over gives none
+	KT1_CHECK(!f.PauseFor(false) && f.PauseFor(true));
+	f.Begin(90.0f, true, 2.0f);
+	KT1_CHECK(f.PauseFor(false) && f.UserSpeed(FAST_SPEED) == 2.0f);
+	f.Begin(95.0f, false, 2.0f);
+	KT1_CHECK(!f.PauseFor(false) && f.PauseFor(true));
+	KT1_CHECK(Startable("demos/a b.sdfz") && !Startable("") && !Startable("a;b.sdfz") && !Startable("a\nb.sdfz"));
 	// the speed commands are the slider's and none is a /skip
 	const auto commands = FastForward::SpeedCommands(FAST_SPEED);
 	KT1_CHECK(commands.size() == 5 && commands[1] == "setminspeed 20" && commands[2] == "setmaxspeed 20");

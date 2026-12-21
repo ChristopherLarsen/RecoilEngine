@@ -128,6 +128,9 @@ std::string LocalReplay() {
 }
 bool Cheating() { return gs->cheatEnabled; }
 bool Paused() { return gs->paused; }
+// The server toggles a replay's pause on each request and tells the clients only in words; the pause command flips
+// game->paused at once with the request it sends.
+bool ReplayPaused() { return Replay() && game != nullptr && game->paused; }
 float WantedSpeed() { return gs->wantedSpeedFactor; }
 float ActualSpeed() { return gs->speedFactor; }
 int Frame() { return gs->GetLuaSimFrame(); }

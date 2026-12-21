@@ -107,6 +107,7 @@ protected:
 			B::PendingSeek().reset();
 			Jump(request->seconds, request->pause);
 		}
+		fast.Settle(M::WantedSpeed());
 		if (fast.Active() && M::Frame() > 0) Seeking();
 		if (M::Frame() != lastFrame) {
 			lastFrame = M::Frame();
@@ -203,20 +204,24 @@ private:
 	// every jump (Skip, timeline, marker, /to-tick): forward fast-forwards now, backward restarts the replay with it handed over
 	void Seek(float to) {
 		const float target = std::max(0.0f, length ? std::min(*length, std::floor(to)) : std::floor(to));
-		// a running jump has unpaused the game: keep the pause it was going to restore
-		Jump(target, fast.Active() ? fast.PauseAtEnd() : IsPaused() && !Finished());
+		Jump(target, fast.PauseFor(M::ReplayPaused()));
 	}
 	void Jump(float target, bool pause) {
 		if (!M::Replay()) return;
-		const float now = M::Seconds();
-		const float speed = fast.Active() ? fast.UserSpeed() : M::WantedSpeed();
+		// frames run on after the demo's end: the place in the replay is its end then, and nothing lies ahead
+		const float now = demoEnded && length ? std::min(M::Seconds(), *length) : M::Seconds();
+		if (demoEnded && target >= now) return;
+		const float speed = fast.UserSpeed(M::WantedSpeed());
 		LOG("[REPLAYBAR] seek from %.1f to %d s (%s)", now, static_cast<int>(target), target >= now ? "forward" : "restart");
 		if (target >= now) {
-			if (IsPaused()) Command("pause");   // the fast-forward runs the game: unpause, pause again there
+			// the fast-forward runs the game: unpause, pause again there. Not IsPaused(): it lags by STALL and by a frame
+			if (M::ReplayPaused()) Command("pause");
 			StartSeek(target, pause, speed);
 		} else {
-			fast = {};
-			M::SetConfig("KardashevReplaySpeed", HudKit::Number(speed, "%.14g"));
+			if (B::Startable(M::LocalReplay())) {   // else the restart is refused: a running jump goes on
+				fast = {};
+				M::SetConfig("KardashevReplaySpeed", HudKit::Number(speed, "%.14g"));
+			}
 			Call("WG.feGame.RestartReplay", {target, pause});
 		}
 	}
@@ -240,7 +245,7 @@ private:
 	}
 	void Resume(float speed, bool pause) {
 		for (const auto& command: B::FastForward::SpeedCommands(speed)) Command(command);
-		if (pause) Command("pause");   // the jump unpaused the game, so this pauses it
+		if (pause && !M::ReplayPaused()) Command("pause");   // the user may have paused during the jump
 	}
 
 	void ScanMarks() {

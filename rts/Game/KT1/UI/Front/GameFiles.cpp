@@ -7,6 +7,7 @@
 #include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 // KT1 lint: allow draw-sim-include the game's name, fixed before the match
 #include "Sim/Misc/ModInfo.h"
@@ -291,7 +292,7 @@ bool GameFiles::RestartReplay(int seconds, bool paused) {
 	return StartReplay(M::LocalReplay(), seconds, paused);
 }
 bool GameFiles::StartReplay(const std::string& path, int seconds, bool paused) {
-	if (path.empty() || path.find_first_of(";\r\n") != std::string::npos) {
+	if (!Core::HudSpecbar::Startable(path)) {
 		host.Toast(T("game.no_setup"), SAVED);
 		return false;
 	}

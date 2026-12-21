@@ -22,6 +22,8 @@ constexpr float STALL = 0.6f;             // DESIGN: a replay whose frame stood 
 constexpr float ENGINE_FLOOR = 0.25f;     // DESIGN (coordinator 2026-11-08): the slowest speed the engine takes
 
 inline bool EndNotice(std::string_view line) { return line == "End of demo reached"; }
+// a recording a start script can name; the restart refuses any other
+inline bool Startable(std::string_view path) { return !path.empty() && path.find_first_of(";\r\n") == std::string_view::npos; }
 inline int StepIndex(float speed) {       // from 1, the first nearest
 	int best = NORMAL;
 	float distance = 1e9f;                // DESIGN: larger than any difference
@@ -168,12 +170,18 @@ public:
 	float Target() const { return target.value_or(0.0f); }
 	bool PauseAtEnd() const { return pause; }
 	float UserSpeed() const { return saved; }
+	// the user's speed for a new jump: the wanted speed reads FAST_SPEED during a jump and until the server answers its end
+	float UserSpeed(float wanted) const { return Active() || (settling && wanted == FAST_SPEED) ? saved : wanted; }
+	// each update: the server has answered the end of a jump once the wanted speed is no longer the fast one
+	void Settle(float wanted) { settling = settling && wanted == FAST_SPEED; }
+	// what a new jump restores: a pause made now, or the one a running jump took away
+	bool PauseFor(bool paused) const { return paused || (Active() && pause); }
 	// a request while one runs keeps the speed first saved (the running speed is the fast one)
 	void Begin(float to, bool pauseAtEnd, float userSpeed) {
 		if (!Active()) saved = userSpeed;
 		target = to;
 		pause = pauseAtEnd;
-		sent = false;
+		sent = settling = false;
 	}
 	// the next step at the game time `now`; Accelerate once at the start, Arrive when the target is reached.
 	Act Step(float now, bool demoEnded) {
@@ -193,11 +201,12 @@ private:
 	Act Finish(Act act) {
 		target.reset();
 		sent = false;
+		settling = true;
 		return act;
 	}
 	std::optional<float> target;
 	float saved = 1.0f;
-	bool pause = false, sent = false;
+	bool pause = false, sent = false, settling = false;
 };
 
 // A jump asked for outside the replay bar (the chat's /to-tick), taken by the bar on its next update.
