@@ -33,8 +33,9 @@ public:
 	void StartBuilding(float heading, float) override;
 	void StopBuilding() override;
 	int QueryNanoPiece() override;
-	int QueryWeapon(int weapon) override { return HasBlockShot(weapon) ? definition->muzzle : -1; }
-	int AimFromWeapon(int weapon) override { return HasBlockShot(weapon) ? definition->turret : -1; }
+	// the upgrades' beam and torpedoes leave from the chest: the front of the torso is the gun's muzzle piece on this model
+	int QueryWeapon(int) override { return definition->muzzle; }
+	int AimFromWeapon(int) override { return definition->turret; }
 	bool HasBlockShot(int weapon) const override { return weapon == 0 || weapon == 1; }
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
@@ -64,6 +65,7 @@ private:
 		float minEnergy = 0, deathWait = 0, deathVariation = 0;
 		int launchDelay = 0;
 		std::array<float, 2> tolerance = {}; // radians
+		int laser = -1; // the chest beam's weapon number; -1: the def has none
 	};
 	struct Definition {
 		Config cfg;
@@ -82,6 +84,8 @@ private:
 	void ApplyAim(int weapon, float heading, float pitch);
 	bool AimReady(int weapon);
 	void PollAims();
+	void AimUpgrade(int weapon, float heading, float pitch);
+	void PollLaser();
 	bool Param(const char* name) const;
 	bool Submerged() const;
 	GunInput ReadGun() const;
@@ -92,6 +96,9 @@ private:
 	Charge charge;
 	std::array<uint8_t, 2> aimWait = {0, 0}; // asked to aim and not there yet
 	std::array<float, 2> aimYaw = {0, 0}, aimPitch = {0, 0}; // the pieces' angles it was asked for
+	KT1::Core::UnitAnim::AraCommander::Mount laser;
+	float laserHeading = 0, laserPitch = 0; // the last aim asked for, from the hull
+	bool laserAsked = false;
 	bool moving = false;
 	bool secondNano = false;
 	int poseFrame = -1;

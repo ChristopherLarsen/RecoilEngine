@@ -112,6 +112,39 @@ KT1_CASE("ANM-ARA-04", "recoil and the flash and death sleeps retain Lua's sim-r
 	KT1_CHECK_EQ(Ara::SleepFrames(Ara::DeathMillis(0.5f, 0.2f, 0.75f), 10), 6);
 }
 
+KT1_CASE("ANM-ARA-07", "the chest beam turns on its own mount, 30 degrees each way of the torso, and is ready within 1 degree") {
+	constexpr float R = Ara::RADIANS;
+	const auto after = [](int frames, float heading, float torso) {
+		Ara::Mount m;
+		for (int i = 0; i < frames; ++i) m = Ara::StepLaser(m, heading, 0, torso, 30);
+		return m;
+	};
+	// 20 degrees at 110 a second: 5.18 frames to within a degree
+	KT1_CHECK(!Ara::LaserReady(after(5, 20 * R, 0), 20 * R, 0, 0));
+	KT1_CHECK(Ara::LaserReady(after(6, 20 * R, 0), 20 * R, 0, 0));
+	// outside the arc: held at its edge, never ready, until the torso comes round
+	const auto edge = after(60, 40 * R, 0);
+	KT1_CHECK(std::abs(edge.yaw - Ara::LASER_YAW_HALF) < 1e-5f);
+	KT1_CHECK(!Ara::LaserReady(edge, 40 * R, 0, 0));
+	KT1_CHECK(Ara::LaserReady(after(60, 40 * R, 15 * R), 40 * R, 0, 15 * R));
+	// a torso turned away takes the beam off its target
+	KT1_CHECK(!Ara::LaserReady(after(60, 0, 0), 0, 0, 5 * R));
+	// torso and target on either side of the seam behind the hull
+	KT1_CHECK(Ara::LaserReady(after(60, -175 * R, 175 * R), -175 * R, 0, 175 * R));
+	// elevation, and its limit
+	Ara::Mount up;
+	for (int i = 0; i < 60; ++i) up = Ara::StepLaser(up, 0, 85 * R, 0, 30);
+	KT1_CHECK(!Ara::LaserReady(up, 0, 85 * R, 0) && Ara::LaserReady(up, 0, 80 * R, 0));
+	// a target crossing at 30 degrees a second stays inside the tolerance
+	Ara::Mount m;
+	bool held = true;
+	for (int i = 1; i <= 25; ++i) {
+		m = Ara::StepLaser(m, i * R, 0, 0, 30);
+		held = held && Ara::LaserReady(m, i * R, 0, 0);
+	}
+	KT1_CHECK(held);
+}
+
 KT1_CASE("ANM-ARA-05", "retired marked packages require native ownership and legacy packages honor overrides") {
 	const std::optional<std::string_view> omitted, off{"0"}, on{"1"}, empty{""};
 	KT1_CHECK(!Ara::SelectNative(omitted, false, true));

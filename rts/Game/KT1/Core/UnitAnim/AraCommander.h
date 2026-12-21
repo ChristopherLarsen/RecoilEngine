@@ -11,6 +11,8 @@
 #include <span>
 #include <string_view>
 
+#include "Game/KT1/Core/UnitScript/Shots.h"
+
 namespace KT1::Core::UnitAnim::AraCommander {
 
 constexpr float RADIANS = std::numbers::pi_v<float> / 180.0f;
@@ -160,6 +162,36 @@ inline int SleepFrames(int ms, int fps)
 inline int DeathMillis(float wait, float variation, float roll)
 {
 	return static_cast<int>(std::floor((wait + roll * variation) * 1000.0f));
+}
+
+// The chest beam of the upgrade: a mount of its own on the torso, so it turns while the gun aims elsewhere, and a target
+// outside its arc is not fired at until the torso comes round. Angles are radians, yaw is from the torso's own heading.
+constexpr float LASER_YAW_HALF = 30 * RADIANS;     // PARITY: TurretYawRange
+constexpr float LASER_PITCH_HALF = 80 * RADIANS;   // PARITY: TurretPitchRange
+constexpr float LASER_YAW_RATE = 110 * RADIANS;    // PARITY: TurretYawSpeed, a second
+constexpr float LASER_PITCH_RATE = 90 * RADIANS;   // PARITY: TurretPitchSpeed, a second
+constexpr float LASER_TOLERANCE_DEG = 1;           // PARITY: FiringTolerance
+
+struct Mount {
+	float yaw = 0;
+	float pitch = 0;
+};
+
+// the mount one frame on, toward a target at `heading` from the hull and `pitch`, the torso being at `torso`
+inline Mount StepLaser(Mount m, float heading, float pitch, float torso, int fps)
+{
+	namespace US = KT1::Core::UnitScript;
+	const float yaw = std::clamp(US::WrapAngle(heading - torso), -LASER_YAW_HALF, LASER_YAW_HALF);
+	// inside its arc a mount never turns through the back, so the step is a plain difference
+	m.yaw += std::clamp(yaw - m.yaw, -LASER_YAW_RATE / fps, LASER_YAW_RATE / fps);
+	const float up = std::clamp(pitch, -LASER_PITCH_HALF, LASER_PITCH_HALF);
+	m.pitch += std::clamp(up - m.pitch, -LASER_PITCH_RATE / fps, LASER_PITCH_RATE / fps);
+	return m;
+}
+
+inline bool LaserReady(Mount m, float heading, float pitch, float torso)
+{
+	return KT1::Core::UnitScript::OnAim(m.yaw, heading - torso, m.pitch, pitch, LASER_TOLERANCE_DEG * RADIANS);
 }
 
 inline float RecoilDistance(int weapon)

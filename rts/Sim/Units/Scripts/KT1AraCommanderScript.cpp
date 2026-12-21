@@ -75,7 +75,8 @@ float FiniteField(const LuaTable& table, const char* key)
 CR_BIND_DERIVED(CKT1AraCommanderScript, CNullUnitScript, (nullptr))
 CR_REG_METADATA(CKT1AraCommanderScript, (
 	CR_IGNORED(definition),
-	CR_IGNORED(gait), CR_IGNORED(charge),
+	CR_IGNORED(gait), CR_IGNORED(charge), CR_IGNORED(laser),
+	CR_MEMBER(laserHeading), CR_MEMBER(laserPitch), CR_MEMBER(laserAsked),
 	CR_MEMBER(aimWait), CR_MEMBER(aimYaw), CR_MEMBER(aimPitch), CR_MEMBER(moving), CR_MEMBER(secondNano),
 	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(flashFrames),
 	CR_SERIALIZER(Serialize),
@@ -123,6 +124,8 @@ void CKT1AraCommanderScript::Serialize(creg::ISerializer* s)
 	s->SerializeInt(&gait.haveHeading, sizeof(gait.haveHeading));
 	s->SerializeInt(&charge.armedAt, sizeof(charge.armedAt));
 	s->SerializeInt(&charge.lastAim, sizeof(charge.lastAim));
+	s->Serialize(&laser.yaw, sizeof(laser.yaw));
+	s->Serialize(&laser.pitch, sizeof(laser.pitch));
 }
 
 void CKT1AraCommanderScript::ResetDefinitions()
@@ -202,6 +205,9 @@ CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const 
 	cfg.deathVariation = FiniteField(v, "death_variation");
 	for (int w = 0; w < std::min(static_cast<int>(cfg.tolerance.size()), static_cast<int>(def.NumWeapons())); ++w)
 		cfg.tolerance[w] = KT1::UnitScripts::ToleranceDegrees(def.GetWeapon(w).def) * Ara::RADIANS;
+	for (int w = static_cast<int>(cfg.tolerance.size()); w < static_cast<int>(def.NumWeapons()); ++w) {
+		if (def.GetWeapon(w).def->type == "BeamLaser") cfg.laser = w;
+	}
 	const float launchTicks = FiniteField(v, "launch_ticks");
 	if (launchTicks < 0 || launchTicks > std::numeric_limits<int>::max() / GAME_SPEED)
 		throw content_error("Arachnid commander config: invalid launch delay");
@@ -265,6 +271,8 @@ void CKT1AraCommanderScript::Create()
 	StepPose(); // Lua's StartThread runs to its first Sleep during Create.
 	poseFrame = gs->GetLuaSimFrame() + 1;
 	KT1::UnitScripts::HoldToTolerance(*unit);
+	if (const int w = definition->cfg.laser; w >= 0 && w < static_cast<int>(unit->weapons.size()))
+		unit->weapons[w]->kt1ReaimStepSq = KT1::Core::Projectiles::ReaimStepSq(Ara::LASER_TOLERANCE_DEG, true);
 	unitScriptEngine->AddNativeInstance(this);
 }
 
@@ -286,6 +294,7 @@ void CKT1AraCommanderScript::NativeFrame(int frame)
 		poseFrame = frame + 1;
 	}
 	PollAims();
+	PollLaser();
 	if (std::erase_if(flashFrames, [frame](int due) { return due <= frame; }) > 0)
 		SetVisibility(definition->flash, false);
 	if (deathFrame >= 0 && frame >= deathFrame) {
@@ -325,7 +334,7 @@ CKT1AraCommanderScript::ShotInput CKT1AraCommanderScript::ReadShot() const
 
 void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 {
-	if (!HasBlockShot(weapon)) return;
+	if (!HasBlockShot(weapon)) { AimUpgrade(weapon, heading, pitch); return; }
 	aimWait[weapon] = 0;
 	if (weapon == 0) {
 		const auto aim = Ara::AimGun(ReadGun());
@@ -364,6 +373,36 @@ bool CKT1AraCommanderScript::AimReady(int weapon)
 {
 	return KT1::Core::UnitScript::OnAim(TurnedAngle(definition->turret, Y), aimYaw[weapon],
 		TurnedAngle(definition->barrel, X), aimPitch[weapon], definition->cfg.tolerance[weapon]);
+}
+
+// The upgrades' weapons. The torpedo tube has no turret: it is ready at any bearing, under water only (PARITY: Seabed).
+void CKT1AraCommanderScript::AimUpgrade(int weapon, float heading, float pitch)
+{
+	if (weapon != definition->cfg.laser) {
+		unit->weapons[weapon]->AimScriptFinished(Submerged());
+		return;
+	}
+	laserHeading = heading;
+	laserPitch = pitch;
+	laserAsked = true;
+	// asked before the mount turns this frame, so the answer takes the angle it ends the frame with
+	const float torso = TurnedAngle(definition->turret, Y);
+	unit->weapons[weapon]->AimScriptFinished(
+		Ara::LaserReady(Ara::StepLaser(laser, heading, pitch, torso, GAME_SPEED), heading, pitch, torso));
+}
+
+// The torso turns for the gun and for work, so the beam's answer is renewed every frame while it has a target.
+void CKT1AraCommanderScript::PollLaser()
+{
+	const int w = definition->cfg.laser;
+	if (!laserAsked || w < 0 || w >= static_cast<int>(unit->weapons.size())) return;
+	if (!unit->weapons[w]->HaveTarget()) {
+		laserAsked = false;
+		return;
+	}
+	const float torso = TurnedAngle(definition->turret, Y);
+	laser = Ara::StepLaser(laser, laserHeading, laserPitch, torso, GAME_SPEED);
+	unit->weapons[w]->AimScriptFinished(Ara::LaserReady(laser, laserHeading, laserPitch, torso));
 }
 
 void CKT1AraCommanderScript::PollAims()
