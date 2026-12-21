@@ -140,6 +140,7 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			ShieldTopUp();
 			break;
 		case CB::Await::Capture: {
+			AbilitiesApi::EndAura(p.a);   // before its maximum health is read, here and in the walk
 			const CUnit* u = Doors::Unit(p.a);
 			carried.level = Veterancy::Level(p.a);
 			carried.hasXp = Veterancy::Xp(p.a, carried.xp);

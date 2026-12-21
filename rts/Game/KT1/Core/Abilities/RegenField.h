@@ -67,6 +67,17 @@ inline float AuraHealthDelta(float maxHealth, float& added, float mult) {
 	return delta;
 }
 
+// PARITY:fa-lua Buff.lua MaxHealth: max health = (blueprint + upgrades) x level factor x aura factor, so an upgrade's
+// health is scaled by both. `change`: the upgrades' health now less before, unscaled; `added`: the aura's part of
+// maxHealth (0: no aura), kept in step. Returns the change of the maximum.
+inline float UpgradeHealthDelta(float change, float levelFactor, float maxHealth, float& added) {
+	const float base = maxHealth - added;
+	const float aura = base > 0 ? maxHealth / base : 1.0f;
+	const float leveled = change * levelFactor;
+	added += leveled * (aura - 1.0f);
+	return leveled * aura;
+}
+
 // one frame's regen, never past max health
 inline float AuraHealed(float health, float maxHealth, float regenPerSecond, float framesPerSecond) {
 	if (health >= maxHealth) return health;

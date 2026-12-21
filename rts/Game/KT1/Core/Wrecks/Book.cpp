@@ -62,6 +62,7 @@ void Book::Reset(const Settings& s, std::vector<DefFacts> facts, bool wreckFeatu
 	ours.clear();
 	noWreck.clear();
 	noOverkill.clear();
+	refund = NONE;
 	made.clear();
 	posed.clear();
 	placedAt.clear();
@@ -134,13 +135,15 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	if (death.def < 0 || static_cast<size_t>(death.def) >= defs.size() || !defs[death.def].leaves) return Outcome::LeavesFalse;
 	const DefFacts def = defs[death.def];
 	const UnitFacts u = world.Unit(death.unit);
+	const bool refunded = refund != NONE && refund == death.unit && u.progress < 1 && !death.inFactory;
+	if (refunded && u.progress <= HALF) return Outcome::HalfBuilt;
 	const Hit hit = (death.unit >= 0 && static_cast<size_t>(death.unit) < hits.size()) ? hits[death.unit] : Hit{};
 	float overkill = 0;
 	if (hit.set && u.exists && u.maxHealth > 0) {
 		const float over = hit.damage - hit.before;
 		overkill = (over > 0 ? over : 0.0f) / u.maxHealth;
 	}
-	if (death.noOverkill || Get(noOverkill, death.unit)) {   // PROVISIONAL: reclaimed, a death without overkill
+	if (refunded || death.noOverkill || Get(noOverkill, death.unit)) {   // PROVISIONAL: reclaimed, a death without overkill
 		overkill = 0;
 		result.usedNoOverkill = true;
 	}
@@ -148,9 +151,9 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	// PARITY: Unit.lua CreateWreckage makes nothing at an overkill ratio above 1, whatever the limit (recheck 02-081)
 	if (overkill > 1.0f) return Outcome::Overkill;
 	const float build = u.progress;
-	if (build < values.minBuilt) return Outcome::HalfBuilt;
-	if (build < 1 && def.structure) return Outcome::UnfinishedStructure;
-	if (build < 1 && def.tier >= GIANT_TIER) return Outcome::UnfinishedGiant;
+	if (!refunded && build < values.minBuilt) return Outcome::HalfBuilt;
+	if (!refunded && build < 1 && def.structure) return Outcome::UnfinishedStructure;
+	if (!refunded && build < 1 && def.tier >= GIANT_TIER) return Outcome::UnfinishedGiant;
 	if (build < 1 && death.inFactory) return Outcome::UnfinishedStructure;   // ECO-009 R1: a product dies in its factory without a wreck (DS-000099)
 	// the factor of a whole tier the list holds, else 1
 	const float tier = GIANT_TIER < def.tier ? GIANT_TIER : def.tier;
@@ -171,7 +174,12 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	w.health = (u.baseHealth > 0 ? u.baseHealth : u.maxHealth) * def.healthFactor.value_or(values.healthFactor);
 	w.overkill = overkill;
 	w.def = death.def;
+	if (refunded) {
+		w.dryMetal = cost.metal * build;
+		w.dryEnergy = 0;
+	}
 	Place(w, u.x, u.y, u.z, world, u.airborne);
+	if (refunded) w.metal = w.dryMetal;   // no water loss either
 	w.y = u.y;
 	w.keepY = build < 1;   // PARITY: a half-built unit's wreck keeps the unit's height, not the ground's
 	// PARITY:02-121 keep the resource factor of the original layer. Only axes strictly outside
@@ -191,6 +199,7 @@ Result Book::Died(const Death& death, World& world) {
 		// The next occupant of a recycled id has its own death policy, including after early exits.
 		Set(noWreck, death.unit, false);
 		Set(noOverkill, death.unit, false);
+		refund = NONE;
 		if (death.unit >= 0 && static_cast<size_t>(death.unit) < hits.size()) hits[death.unit] = {};
 	};
 	if (death.cargo.kind == Cargo::Kind::None) {                    // REQ ORD-014 R3, R4

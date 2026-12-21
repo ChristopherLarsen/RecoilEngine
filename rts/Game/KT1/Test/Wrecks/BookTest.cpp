@@ -770,3 +770,30 @@ KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious un
 	KT1_CHECK_EQ(run(-40.0f), 90);   // 3 s at 30 steps
 	KT1_CHECK_EQ(run(0.0f), 6);      // 0.2 s
 }
+
+KT1_CASE("SHARE-4-REFUND", "an unfinished unit no army has room for leaves cost x progress in metal when more than half built, structures and giants too") {
+	const auto dies = [](int def, float progress, bool inFactory = false, float ground = 0) {
+		Game g;
+		g.world.ground = ground;
+		g.Spawn(LAND, progress, ground);
+		g.book.MarkRefund(LAND);
+		Death death;
+		death.inFactory = inFactory;
+		return g.Kill(LAND, def, 0, 0, death);
+	};
+	for (const int def : {T1, T2, STRUCTURE, GIANT}) {
+		const Result r = dies(def, 0.75f);
+		KT1_CHECK(r.outcome == Outcome::Pending && Near(r.wreck.metal, 75) && Near(r.wreck.energy, 0));
+	}
+	KT1_CHECK(Near(dies(STRUCTURE, 0.75f, false, -40).wreck.metal, 75));                 // no water loss
+	KT1_CHECK(dies(STRUCTURE, 0.5f).outcome == Outcome::HalfBuilt && dies(T1, 0.5f).outcome == Outcome::HalfBuilt);
+	KT1_CHECK(dies(T1, 0.75f, true).outcome == Outcome::UnfinishedStructure);           // in its factory
+	KT1_CHECK(dies(NOLEAVE, 0.75f).outcome == Outcome::LeavesFalse);
+	KT1_CHECK(Near(dies(T1, 1).wreck.metal, 80) && Near(dies(T1, 1).wreck.energy, 100));   // a finished one: the usual wreck
+	Game g;                                                                               // the mark ends with the death
+	g.Spawn(LAND, 0.75f);
+	g.book.MarkRefund(LAND);
+	KT1_CHECK(g.Kill(LAND, STRUCTURE, 0).outcome == Outcome::Pending);
+	g.Spawn(LAND, 0.75f);
+	KT1_CHECK(g.Kill(LAND, STRUCTURE, 1).outcome == Outcome::UnfinishedStructure);
+}

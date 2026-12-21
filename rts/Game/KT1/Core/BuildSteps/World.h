@@ -145,9 +145,13 @@ struct CaptureCargo {
 struct HeldCargo {
 	std::vector<UnitId> aboard;    // carried by the transport, now the captor's
 	std::vector<int32_t> pieces;   // the piece each one rode on
-	std::vector<UnitId> stored;    // aircraft stored inside a carrier, now the captor's
+	std::vector<UnitId> stored;    // aircraft stored inside a carrier, now the captor's (none since CargoSurvivesCapture)
 	bool Empty() const { return aboard.empty() && stored.empty(); }
 };
+
+// PARITY:fa-lua Unit.lua OnCaptured, OnStorageChange: a carrier's stored aircraft cannot be captured while stored, so they
+// die with its capture; cargo riding outside goes to the captor when its own kind can be captured
+inline bool CargoSurvivesCapture(bool capturable, bool stored) { return capturable && !stored; }
 
 struct Place {
 	float x = 0;

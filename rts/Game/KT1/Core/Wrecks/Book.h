@@ -54,6 +54,10 @@ public:
 	void MarkNoWreck(int unit) { Set(noWreck, unit, true); }        // cleared on death before reuse of this ID
 	void MarkNoOverkill(int unit) { Set(noOverkill, unit, true); }
 
+	// PARITY:fa-lua SimUtils.lua: an unfinished unit no army has room for leaves what was spent on it, if more than half is
+	// built: cost x progress in metal, no energy, no factors, structures and giants too. For the death that follows at once.
+	void MarkRefund(int unit) { refund = unit; }
+
 	// REQ ECO-009 R5: returns the damage the feature takes
 	float FeatureDamaged(int feature, float damage, bool byWeapon, World& world);
 	void FeatureDestroyed(int feature);
@@ -109,6 +113,7 @@ private:
 	std::vector<DefFacts> defs;
 	bool hasWreckFeature = false;
 
+	int refund = NONE;                              // the unit MarkRefund named, until the next death; never saved
 	std::vector<Hit> hits;                          // by unit id
 	std::vector<std::pair<int, Wreck>> held;        // by unit id, ascending
 	std::vector<std::pair<int32_t, Wreck>> pending; // in the order made: the Lua's list

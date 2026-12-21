@@ -13,6 +13,7 @@ namespace KT1::Veterancy {
 
 bool Active();   // the rule runs (the mod option veterancy "0" keeps it off)
 int32_t Level(int32_t unit);
+float HealthFactor(int32_t unit);                   // what its level multiplies its maximum health by; 1: no level
 void Credit(int32_t unit, float mass);              // REQ VET-001 R1, VET-002 R1
 bool Xp(int32_t unit, float& xp);                   // false: none set
 void Carry(int32_t unit, bool hasXp, float xp, int32_t level);   // a captured unit's go on to the new one
@@ -28,6 +29,7 @@ namespace Detail {
 struct Answers {
 	virtual bool Live() const = 0;
 	virtual int32_t LevelOf(int32_t unit) const = 0;
+	virtual float HealthFactorOf(int32_t unit) const = 0;
 	virtual void CreditUnit(int32_t unit, float mass) = 0;
 	virtual void PayKillOf(int32_t victim, int32_t team, int32_t attacker, float mass) = 0;
 	virtual void CreditCargoOf(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) = 0;

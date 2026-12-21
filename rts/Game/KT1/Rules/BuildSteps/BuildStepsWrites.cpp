@@ -115,7 +115,7 @@ CB::HeldCargo EngineWorld::HoldCargo(CB::UnitId transport, int32_t team) {
 	const std::vector<CUnit::TransportedUnit> aboard = t->transportedUnits;
 	for (const CUnit::TransportedUnit& c : aboard) {
 		if (c.unit == nullptr || c.unit->isDead) continue;
-		if (!Capturable(*c.unit)) { c.unit->KillUnit(nullptr, false, false); continue; }   // KT1 lint: allow direct-write MayWrite asked above
+		if (!CB::CargoSurvivesCapture(Capturable(*c.unit), false)) { c.unit->KillUnit(nullptr, false, false); continue; }   // KT1 lint: allow direct-write MayWrite asked above
 		if (!t->DetachUnit(c.unit)) continue;                                               // KT1 lint: allow direct-write MayWrite asked above
 		c.unit->ChangeTeam(team, CUnit::ChangeCaptured);                                    // KT1 lint: allow direct-write MayWrite asked above
 		held.aboard.push_back(c.unit->id);
@@ -128,7 +128,7 @@ CB::HeldCargo EngineWorld::HoldCargo(CB::UnitId transport, int32_t team) {
 		for (const int32_t a : list) {
 			CUnit* u = unitHandler.GetUnit(a);
 			if (u == nullptr || u->isDead) continue;
-			if (!Capturable(*u)) { u->KillUnit(nullptr, false, false); continue; }   // KT1 lint: allow direct-write MayWrite asked above
+			if (!CB::CargoSurvivesCapture(Capturable(*u), true)) { u->KillUnit(nullptr, false, false); continue; }   // KT1 lint: allow direct-write MayWrite asked above
 			u->ChangeTeam(team, CUnit::ChangeCaptured);                              // KT1 lint: allow direct-write MayWrite asked above
 			held.stored.push_back(a);
 		}

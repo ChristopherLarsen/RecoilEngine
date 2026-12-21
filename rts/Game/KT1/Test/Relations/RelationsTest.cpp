@@ -315,3 +315,13 @@ KT1_CASE("RELATIONS-COMMANDER-NAME", "audit-match-start: a player's starting com
 	KT1_CHECK(CommanderName("abcdef", false, 3) == "abc");
 	KT1_CHECK(!CommanderName("Ann", true, 40) && !CommanderName("", false, 40) && !CommanderName(" ", false, 40));
 }
+
+KT1_CASE("SHARE-6-KILLER", "the credited killer by victory mode: the command unit's, the last one's on the side, else the last unit's") {
+	const std::vector<KillerRow> rows{{0, true, 100, 3, 4}, {1, true, 200, 4, 3}, {2, false, 300, 1, 1}, {3, false, 0, 0, 0}};
+	KT1_CHECK_EQ(KillerChoice("command", 0, rows), 2);
+	KT1_CHECK_EQ(KillerChoice("team_command", 0, rows), 3);    // army 1's command unit died last; the enemy's 300 does not count
+	KT1_CHECK_EQ(KillerChoice("team_command", 1, rows), 3);    // its own was the last
+	KT1_CHECK_EQ(KillerChoice("annihilation", 0, rows), 3);    // the last unit's killer
+	KT1_CHECK_EQ(KillerChoice("command", 3, rows), -1);        // no killer: nobody is credited
+	KT1_CHECK_EQ(KillerChoice("command", 7, rows), -1);
+}

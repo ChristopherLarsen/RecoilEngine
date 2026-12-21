@@ -81,6 +81,22 @@ template<class Fits> int32_t RecipientWithRoom(const std::vector<Recipient>& ran
 	for (const auto& candidate : ranked) if (fits(candidate.team)) return candidate.team;
 	return -1;
 }
+// the army credited with a beaten army's end. PARITY: "command": who killed its command unit; "team_command": who killed the
+// one that died last on its side; else who last killed a unit of it. Killers are stored + 1, 0: none. -1: none.
+struct KillerRow {
+	int32_t team = -1;
+	bool allied = false;       // on the beaten army's side
+	float commandDeath = 0;    // the step its command unit died, 0: it did not
+	int32_t commandKiller = 0, lastKiller = 0;
+};
+inline int32_t KillerChoice(const std::string& mode, int32_t beaten, const std::vector<KillerRow>& rows) {
+	const KillerRow* pick = nullptr;
+	for (const KillerRow& r : rows) if (r.team == beaten) pick = &r;
+	if (pick == nullptr) return -1;
+	if (mode == "team_command")
+		for (const KillerRow& r : rows) if (r.allied && r.commandDeath > pick->commandDeath) pick = &r;
+	return (mode == "command" || mode == "team_command" ? pick->commandKiller : pick->lastKiller) - 1;
+}
 inline bool EligibleRecipient(const std::string& mode, bool allied, bool neutral, bool killed) {
 	if (mode == "killer") return killed && !allied && !neutral;
 	if (mode == "defect") return !allied && !neutral;

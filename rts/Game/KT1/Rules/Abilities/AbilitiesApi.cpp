@@ -4,6 +4,9 @@
 
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 
+#include <algorithm>
+
+#include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
@@ -48,6 +51,18 @@ std::optional<AB::CarriedUpgrades> CaptureUpgrades(int32_t unit) {
 
 void RestoreUpgrades(int32_t unit, const AB::CarriedUpgrades& carried) {
 	if (Abilities* r = Abilities::Find()) r->RestoreUpgrades(unit, carried);
+}
+
+void EndAura(int32_t unit) {
+	Abilities* r = Abilities::Find();
+	if (r == nullptr) return;
+	const auto it = r->state.auras.find(unit);
+	if (it == r->state.auras.end()) return;
+	if (CUnit* u = Doors::Unit(unit)) {
+		u->maxHealth = std::max(0.1f, u->maxHealth + AB::AuraHealthDelta(u->maxHealth, it->second.added, 1.0f));   // KT1 lint: allow direct-write the rule has no check mode
+		if (u->health > u->maxHealth) Doors::Health(*u, u->maxHealth);
+	}
+	r->state.auras.erase(it);
 }
 
 } // namespace AbilitiesApi

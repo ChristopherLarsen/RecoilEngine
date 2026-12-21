@@ -186,6 +186,7 @@ public:
 		const Core::DenseIndex::Slot t = state.units.index.SlotOf(u);
 		return t != Core::DenseIndex::NONE ? state.level[t] : 0;
 	}
+	float HealthFactorOf(int32_t u) const override { return Core::Veterancy::HealthFactor(state, Cx(), u); }
 	bool XpOf(int32_t u, float& xp) const override {
 		const Core::DenseIndex::Slot t = state.units.index.SlotOf(u);
 		if (t == Core::DenseIndex::NONE || state.hasXp[t] == 0) return false;

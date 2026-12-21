@@ -1275,3 +1275,9 @@ KT1_CASE("ECOB-WALK-TRACE-UNIT", "a unit's trace row carries the vetoes and airb
 		KT1_CHECK(out.exists && out.def == SITE && out.health == 30 && out.regenPerSecond == 2);
 	}
 }
+
+KT1_CASE("SHARE-2-STORED-CARGO", "a captured carrier's stored aircraft die; cargo riding outside changes hands when it can be captured") {
+	KT1_CHECK(KT1::Core::BuildSteps::CargoSurvivesCapture(true, false));
+	KT1_CHECK(!KT1::Core::BuildSteps::CargoSurvivesCapture(true, true));    // stored aircraft, whatever their kind
+	KT1_CHECK(!KT1::Core::BuildSteps::CargoSurvivesCapture(false, false));  // a commander aboard a transport
+}

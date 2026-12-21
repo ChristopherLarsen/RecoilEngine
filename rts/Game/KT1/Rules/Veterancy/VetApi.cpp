@@ -10,6 +10,7 @@ void Detail::Provide(Answers* a) { answers = a; }
 
 bool Active() { return answers != nullptr && answers->Live(); }
 int32_t Level(int32_t unit) { return Active() ? answers->LevelOf(unit) : 0; }
+float HealthFactor(int32_t unit) { return Active() ? answers->HealthFactorOf(unit) : 1.0f; }
 void Credit(int32_t unit, float mass) { if (Active()) answers->CreditUnit(unit, mass); }
 bool Xp(int32_t unit, float& xp) { return Active() && answers->XpOf(unit, xp); }
 void Carry(int32_t unit, bool hasXp, float xp, int32_t level) { if (Active()) answers->CarryUnit(unit, hasXp, xp, level); }

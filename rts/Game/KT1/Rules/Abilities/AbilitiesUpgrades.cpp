@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
@@ -186,8 +187,12 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		if (it != w->weaponDef->customParams.end()) w->kt1Off = !AB::GatedOn(state, s, it->second);   // KT1 lint: allow direct-write the rule has no check mode
 	}
 	Doors::EditDescDisabled(*u, SACRIFICE, !SacrificeOpen(*u));   // PARITY: the order comes and goes with its upgrade
-	const float delta = e.healthAdd - s.bonusHealth;   // R1: maximum and current health move by the same amount
-	if (delta != 0) {
+	// R1: maximum and current health move by the same amount, scaled by the unit's level and aura as the original's are
+	if (const float change = e.healthAdd - s.bonusHealth; change != 0) {
+		const auto aura = state.auras.find(id);
+		float none = 0;
+		const float delta = AB::UpgradeHealthDelta(change, Veterancy::HealthFactor(id), u->maxHealth,
+			aura != state.auras.end() ? aura->second.added : none);
 		const float hp = u->health;
 		constexpr float LEAST_HEALTH = 0.1f;            // DESIGN: as Spring.SetUnitMaxHealth
 		u->maxHealth = std::max(LEAST_HEALTH, u->maxHealth + delta);   // KT1 lint: allow direct-write the rule has no check mode

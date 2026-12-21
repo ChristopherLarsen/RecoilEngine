@@ -76,3 +76,33 @@ KT1_CASE("VET-DS56-AURA-COMPOSE", "a level-up scales the aura-raised max, the au
 	KT1_CHECK(std::fabs(mx - 1100.0f) < 0.01f);
 	KT1_CHECK(std::fabs(LevelMax(mx, 1, 2, 0.1f) - 1200.0f) < 0.01f);      // the next level, from the level-1 max
 }
+
+KT1_CASE("VET-7-UPGRADE-LEVEL", "an upgrade's health is scaled by the level and the aura, so the order of upgrade, level and aura does not matter") {
+	using KT1::Core::Veterancy::LevelMax;
+	const auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+	float none = 0;
+	const float first = LevelMax(1000.0f + UpgradeHealthDelta(500, 1, 1000, none), 0, 2, 0.1f);   // upgrade, then two levels
+	const float leveled = LevelMax(1000.0f, 0, 2, 0.1f);                                          // two levels, then the upgrade
+	const float second = leveled + UpgradeHealthDelta(500, 1.2f, leveled, none);
+	KT1_CHECK(near(first, 1800.0f) && near(second, 1800.0f));   // (1000 + 500) x 1.2, not 1700
+	KT1_CHECK_EQ(none, 0.0f);
+	float added = 0, mx = leveled;
+	mx += AuraHealthDelta(mx, added, REGEN_AURA.healthMult);                 // 1320, added 120
+	mx += UpgradeHealthDelta(500, 1.2f, mx, added);
+	KT1_CHECK(near(mx, 1980.0f) && near(added, 180.0f));                    // (1000 + 500) x 1.2 x 1.1
+	KT1_CHECK(near(AuraHealthDelta(mx, added, REGEN_AURA.healthMult), 0));  // a refresh adds nothing
+	mx += UpgradeHealthDelta(-500, 1.2f, mx, added);                        // the upgrade is removed
+	KT1_CHECK(near(mx, 1320.0f) && near(added, 120.0f));
+	mx += AuraHealthDelta(mx, added, 1.0f);                                 // the aura ends
+	KT1_CHECK(near(mx, 1200.0f));
+}
+
+KT1_CASE("SHARE-2-AURA-CAPTURE", "a unit captured under an aura: the aura ends before the health is read, so the successor keeps only its level's and upgrades' max") {
+	float added = 0, mx = 1650.0f;                                           // (1000 + 500) x 1.1
+	mx += AuraHealthDelta(mx, added, ADVANCED_REGEN_AURA.healthMult);
+	KT1_CHECK(std::fabs(mx - 1980.0f) < 0.01f);
+	mx += AuraHealthDelta(mx, added, 1.0f);                                  // AbilitiesApi::EndAura at the capture
+	KT1_CHECK(std::fabs(mx - 1650.0f) < 0.01f && std::fabs(added) < 0.01f);
+	float fresh = 0;                                                         // the captor's own aura on the successor
+	KT1_CHECK(std::fabs(mx + AuraHealthDelta(mx, fresh, REGEN_AURA.healthMult) - 1815.0f) < 0.01f);
+}

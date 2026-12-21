@@ -318,6 +318,11 @@ float CapturedBase(const VetState& s, const VetContext& cx, int32_t unit, float 
 	return maxHealth / (1 + static_cast<float>(level) * HealthStep(cx));
 }
 
+float HealthFactor(const VetState& s, const VetContext& cx, int32_t unit) {
+	const DenseIndex::Slot slot = SlotOf(s, unit);
+	return slot != DenseIndex::NONE ? 1 + static_cast<float>(s.level[slot]) * HealthStep(cx) : 1.0f;
+}
+
 void SetCost(VetState& s, int32_t unit, float mass) {
 	const DenseIndex::Slot slot = Enter(s, unit);
 	if (slot != DenseIndex::NONE) s.cost[slot] = mass;

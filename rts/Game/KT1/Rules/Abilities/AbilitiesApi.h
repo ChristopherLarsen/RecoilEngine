@@ -29,6 +29,7 @@ float ApproachRangeOf(const SimContext& context, int32_t unit);
 bool Installed(int32_t unit, const std::string& name);
 std::optional<Core::Abilities::CarriedUpgrades> CaptureUpgrades(int32_t unit);
 void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
+void EndAura(int32_t unit);   // a regen aura's buff ends now, with its max health (a capture's successor has no buff)
 } // namespace AbilitiesApi
 
 } // namespace KT1

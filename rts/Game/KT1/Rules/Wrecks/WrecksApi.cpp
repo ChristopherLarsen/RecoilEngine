@@ -96,6 +96,10 @@ void NoOverkill(const SimContext&, int unit) {
 	if (System* system = Writer()) system->Core().MarkNoOverkill(unit);
 }
 
+void Refund(const SimContext&, int unit) {
+	if (System* system = Writer()) system->Core().MarkRefund(unit);
+}
+
 // the contact is the caller's step (the header gives no other; the Lua's callers may name an earlier one)
 bool Release(const SimContext& context, int unit, float x, float y, float z) {
 	System* system = Writer();

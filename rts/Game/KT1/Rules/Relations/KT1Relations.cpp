@@ -41,6 +41,7 @@
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
 #include "Game/KT1/Rules/Relations/RelationsText.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -477,21 +478,11 @@ void Relations::Arrivals(int32_t /*frame*/, const std::string& giftMode) {
 namespace {
 
 int32_t KillerOf(int32_t team) {
-	const auto mode = MatchOptionsApi::Text("victory_mode", "command");
-	if (mode == "team_command") {
-		const int32_t victim = team;
-		float latest = UnitCapWorld::ScoreValue(team, "mch_command_death");
-		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
-			if (!teamHandler.AlliedTeams(victim, t)) continue;
-			const float at = UnitCapWorld::ScoreValue(t, "mch_command_death");
-			if (at > latest) {
-				team = t;
-				latest = at;
-			}
-		}
-	}
-	const bool command = mode == "command" || mode == "team_command";
-	return static_cast<int32_t>(UnitCapWorld::ScoreValue(team, command ? "mch_command_killer" : "mch_last_killer")) - 1;
+	std::vector<RL::KillerRow> rows;
+	for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t)
+		rows.push_back({t, teamHandler.AlliedTeams(team, t), UnitCapWorld::ScoreValue(t, "mch_command_death"),
+			static_cast<int32_t>(UnitCapWorld::ScoreValue(t, "mch_command_killer")), static_cast<int32_t>(UnitCapWorld::ScoreValue(t, "mch_last_killer"))});
+	return RL::KillerChoice(MatchOptionsApi::Text("victory_mode", "command"), team, rows);
 }
 
 RL::Recipient Rank(int32_t t, const Core::HudScore::ScoreValues& score) {
@@ -720,6 +711,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 			continue;
 		}
 		if (recipient < 0) {   // destroy only the surplus that no eligible army can accept
+			if (u->beingBuilt) Wrecks::Refund(Doors::Now(), id);
 			Doors::Kill(*u, false, true);
 			over++;
 			continue;

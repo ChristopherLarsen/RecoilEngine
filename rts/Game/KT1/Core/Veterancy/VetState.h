@@ -132,6 +132,8 @@ void SetCost(VetState& state, int32_t unit, float mass);                     // 
 // X1: the level-0 health a captured unit's successor takes: the unit's own stored base, so an upgrade's additive health is not
 // folded into it; with none stored, its maximum health over the level's factor (the old derivation)
 float CapturedBase(const VetState& state, const VetContext& context, int32_t unit, float maxHealth, int32_t level);
+// what the unit's level multiplies its maximum health by: 1 at level 0 or unknown
+float HealthFactor(const VetState& state, const VetContext& context, int32_t unit);
 // the economy's capture: the new unit takes the old one's experience and level (REQ VET-003 R4)
 void Carry(VetState& state, int32_t unit, bool hasXp, float xp, int32_t level);
 // Direct assignment also applies level bonuses, without a level-up heal.
