@@ -665,3 +665,19 @@ KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids pas
 		KT1_CHECK(!Loads(bytes.substr(0, cut), x, bx));
 	}
 }
+
+KT1_CASE("SHD-D18-OC-BLAST", "D18: the overcharge blast a rule asks for takes commandDamage (400) off a commander's shield, never the shot's own damage") {
+	for (const bool command: {true, false}) {
+		ShieldState s = Make();
+		s.defs[BUBBLE].structure = false;
+		s.defs[BUBBLE].command = command;
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		const float p[3] = {150, 0, 0};
+		// PARITY:D18 the four commanders' OverCharge weapon: commandDamage 400, structureDamage 800
+		b.NewBlast(s, {BlastKey::Called, 1, 0, 0}, p, 80, 900, "overcharge", 1, 9, 40, w, NONE, 800, 400);
+		KT1_CHECK_EQ(s.Find(5)->health, command ? 600.0f : 100.0f);   // any other mobile unit's shield: the shot's 900
+	}
+}
