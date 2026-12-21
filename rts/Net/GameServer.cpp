@@ -1238,8 +1238,21 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 							break;
 						}
 					}
-					if (!pauseOwner.Request(a, isPaused, inbuf[2] != 0, demoReader != nullptr))
-						break;
+					{
+						// PARITY pause.lua: with other players in the match, only the pauser resumes at once; others wait 10 s
+						const int humans = std::count_if(players.begin(), players.end(), [](const GameParticipant& p) {
+							return !p.spectator && !p.isFromDemo && p.myState == GameParticipant::INGAME;
+						});
+						const double now = spring_gettime().toSecs<double>();
+						const bool multi = demoReader == nullptr && humans > 1;
+						if (isPaused && inbuf[2] == 0 && !demoReader && !pauseOwner.MayResume(a, now, multi)) {
+							PrivateMessage(a, spring::format("Wait %d s before resuming a game another player paused",
+								static_cast<int>(KT1::Core::MatchGuard::PauseOwner::ResumeAfter - (now - pauseOwner.since)) + 1));
+							break;
+						}
+						if (!pauseOwner.Request(a, isPaused, inbuf[2] != 0, demoReader != nullptr, now, multi))
+							break;
+					}
 					if (!isPaused) // reset sync checker
 						syncErrorFrame = 0;
 					frameTimeLeft = 0.0f;

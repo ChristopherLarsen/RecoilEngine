@@ -146,10 +146,24 @@ KT1_CASE("MATCHGUARD-PAUSE-RACE", "15-061/062: simultaneous requests produce one
 	KT1_CHECK(p.Request(1, paused, true, false) && paused && p.by == 1);
 	KT1_CHECK(!p.Request(1, paused, true, false) && !p.Request(2, paused, true, false));
 	KT1_CHECK(paused && p.by == 1 && !p.Left(2));
-	KT1_CHECK(p.Request(2, paused, false, false) && !paused && p.by == PauseOwner::NONE);
+	KT1_CHECK(p.Request(1, paused, false, false) && !paused && p.by == PauseOwner::NONE);
 	KT1_CHECK(!p.Request(1, paused, false, false));
 	KT1_CHECK(p.Request(1, paused, true, true) && paused);
 	KT1_CHECK(p.Request(1, paused, true, true) && !paused);
+}
+
+KT1_CASE("MATCHGUARD-PAUSE-RESUME", "PARITY pause.lua: in multiplayer only the pauser resumes at once; others wait past 10 s") {
+	PauseOwner p;
+	bool paused = false;
+	KT1_CHECK(p.Request(1, paused, true, false, 100.0, true) && p.by == 1);
+	KT1_CHECK(!p.Request(2, paused, false, false, 101.0, true) && paused && p.by == 1);   // another player, too soon
+	KT1_CHECK(!p.Request(2, paused, false, false, 110.0, true) && paused);               // exactly 10 s: still waits
+	KT1_CHECK(p.Request(2, paused, false, false, 110.5, true) && !paused);               // past 10 s: allowed
+	KT1_CHECK(p.Request(1, paused, true, false, 200.0, true));
+	KT1_CHECK(p.Request(1, paused, false, false, 200.1, true) && !paused);               // the pauser resumes at once
+	KT1_CHECK(p.Request(1, paused, true, false, 300.0, false) && p.Request(2, paused, false, false, 300.1, false) && !paused);   // solo: free
+	paused = true; p.Set(PauseOwner::NONE, true);
+	KT1_CHECK(p.Request(3, paused, false, false, 302.0, true) && !paused);                 // nobody holds it: anyone resumes
 }
 
 KT1_CASE("MATCHGUARD-PAUSE-LEAVE", "recheck 01-019: a player who leaves while holding the pause resumes the game; anyone else leaving does not") {
