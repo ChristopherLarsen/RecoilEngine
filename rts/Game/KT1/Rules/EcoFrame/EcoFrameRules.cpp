@@ -376,8 +376,7 @@ bool EcoFrame::CancelSite(int32_t unit, std::optional<int> team) {
 	CR::ReportSite(unit, answer, EconomyRules::Reporter(false));
 	CUnit* u = answer ? Doors::Unit(unit) : nullptr;
 	if (u == nullptr) return answer;
-	Core::BuildSteps::Amounts paid;
-	CR::ReportUnitRefund(unit, rules->cancels.RefundUnit(unit, build->Core().PaidOf(unit, paid), true, rules->cancelWorld), EconomyRules::Reporter(false));
+	// ECO-016 R5 (PARITY:10-089, owner 2026-12-13): a player's site cancel returns nothing
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Doors::Kill(*u, false, true);
 	return true;
