@@ -33,6 +33,20 @@ KT1_CASE("MB-OCCUPANCY", "engineer-placed mobile frames stop claiming a structur
 	KT1_CHECK(!StructureOnSite(false, false, true));
 }
 
+KT1_CASE("PLACE-FAKE-CONTACT", "DS-000182: a jammer's false contact does not move but is no structure, so it holds no building site") {
+	namespace P = KT1::Core::Placement;
+	P::PlacementConfig c;
+	P::DefFacts d;                       // an immobile def, as spc_blip is
+	const P::Kind building = P::MakeKind(d, c);
+	KT1_CHECK(building.structure);
+	KT1_CHECK(P::StructureOnSite(building.structure, d.mobileBuild, false));
+	d.fake = true;
+	const P::Kind fake = P::MakeKind(d, c);
+	KT1_CHECK(!fake.structure);
+	KT1_CHECK(!P::StructureOnSite(fake.structure, d.mobileBuild, false));
+	KT1_CHECK(!P::StructureOnSite(fake.structure, d.mobileBuild, true));
+}
+
 KT1_CASE("MB-PLACED", "need_mobile_build=1 is Placed and not Structure; 0 or absent is neither") {
 	KT1::Core::HudKit::Def d;
 	d.canMove = true;

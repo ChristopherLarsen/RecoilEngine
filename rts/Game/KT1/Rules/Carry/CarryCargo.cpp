@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Carry/LaunchPose.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
@@ -107,7 +108,7 @@ std::optional<float3> LandingSpot(const CUnit& c, const CUnit& by) {
 		QuadFieldQuery qf;
 		quadField.GetUnitsExact(qf, p, c.radius);
 		bool taken = false;
-		for (const CUnit* u : *qf.units) if (u != &c && u != &by && !u->noDraw) { taken = true; break; }
+		for (const CUnit* u : *qf.units) if (u != &c && u != &by && !u->noDraw && !Fakes::Is(u)) { taken = true; break; }
 		if (taken) continue;
 		return p;
 	}

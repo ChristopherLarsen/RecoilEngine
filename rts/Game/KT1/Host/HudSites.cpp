@@ -8,6 +8,7 @@
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "DrawShape.h"
+#include "Fakes.h"
 #include "HudData.h"
 #include "HudMatchReads.h"
 
@@ -97,6 +98,7 @@ std::vector<Near> UnitsIn(lua_State* L, const C::Rect& r) {
 	quadField.GetUnitsExact(query, mins, maxs);
 	std::vector<Near> out;
 	for (const auto* unit: *query.units) {
+		if (Fakes::Is(unit)) continue;     // DS-000182: intel's false contacts stand on no site
 		if (!LuaUtils::IsAllyUnit(L, unit) && !LuaUtils::IsUnitVisible(L, unit)) continue;
 		const bool allied = LuaUtils::IsAllyUnit(L, unit);
 		const float3 error = allied ? float3() : unit->GetLuaErrorVector(ally, full);

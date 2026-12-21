@@ -25,6 +25,7 @@ struct DefFacts {
 	bool needsHydrocarbon = false;    // customParams.eco_needs_hydrocarbon == "1": a hydrocarbon deposit
 	bool fine = false;                // customParams.supcom_footprint_squares == "1"
 	bool mobileBuild = false;         // customParams.need_mobile_build == "1": placed by a builder, mobile when done
+	bool fake = false;                // customParams.spc_blip == "1": a jammer's false contact, never on a site (DS-000182)
 	float skirtX = 0, skirtZ = 0;     // customParams.skirt_x, skirt_z: the drawn skirt in elmos (0: none, the footprint's own test)
 };
 
