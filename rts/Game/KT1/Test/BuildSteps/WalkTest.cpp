@@ -81,6 +81,7 @@ struct Small: World {
 	std::function<void(const Input&)> changed;
 	std::vector<Noted> notes;
 	bool mayCreate = true;
+	std::vector<std::pair<UnitId, UnitId>> ended;
 	bool allies = false;
 	bool paused = false;
 	bool deferDeletion = false;
@@ -149,6 +150,7 @@ struct Small: World {
 		asked.insert(asked.end(), {static_cast<float>(tag), a.m, a.e});
 	}
 	void Gain(int32_t, Amounts a) override { gained = {gained.m + a.m, gained.e + a.e}; }
+	void EndCapture(UnitId c, UnitId t) override { ended.push_back({c, t}); }
 	void ReclaimOrder(UnitId b, int32_t f) override { done.push_back("order " + std::to_string(b) + " " + std::to_string(f)); }
 	void UnitValue(UnitId id, Param p, float v) override {
 		done.push_back("param " + std::to_string(id) + " " + std::to_string(static_cast<int>(p)) + " "
@@ -835,6 +837,11 @@ KT1_CASE("ECOB-WALK-CAPTURE-CAP", "a blocked transfer leaves the target intact w
 	r.Step(3);
 	KT1_CHECK(r.pauses == std::vector<Await>{Await::Shields});
 	KT1_CHECK(r.world.units[3].team == 1 && r.world.shown.at(3) == 0 && r.walk.Drain().empty());
+	// DS-000093: the refused captor's order ends, and no further step restarts the capture
+	KT1_CHECK((r.world.ended == std::vector<std::pair<UnitId, UnitId>>{{1, 3}}));
+	const size_t asked = r.world.asked.size();
+	r.Step(3);
+	KT1_CHECK(r.world.asked.size() == asked);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE-ALLIED", "capture refuses allied orders and in-progress requests after an alliance change") {

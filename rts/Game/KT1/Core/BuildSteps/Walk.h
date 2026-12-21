@@ -281,6 +281,7 @@ private:
 	// the settle under way
 	Stage stage = Stage::Idle;
 	std::vector<UnitId> walk;                      // scratch: the ids of the walk under way
+	std::vector<UnitId> captorList;                // scratch: one capture target's captors
 	std::map<UnitId, float> shieldAsked;           // scratch: help reserved for the same shield this settle
 	std::vector<float> proposed;                   // scratch: progress or health after earlier builders' requests
 	std::map<UnitId, StationJob> stationJobs;       // scratch: idle stations' auto work, from this settle's scan

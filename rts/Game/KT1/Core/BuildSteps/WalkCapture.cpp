@@ -42,6 +42,7 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 	while (cursor < walk.size()) {
 		const UnitId target = walk[cursor];
 		CaptureResult r;
+		capture.Captors(target, captorList);
 		if (capture.Resolve(target, now, army, r)) {
 			const UnitFacts u = world.Unit(target);
 			// PARITY:02-086 a script may protect the target after the final grant but before resolution.
@@ -57,6 +58,13 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 				stage = Stage::CaptureDestroy;
 				out = {Await::Capture, target, NONE};
 				return true;
+			}
+			// DS-000093 (PARITY:faf-re CaptureUnit): a transfer the unit cap refuses ends the order; it never retries
+			if (r.end == CaptureEnd::Done && u.exists && !u.dead && !world.Allied(r.team, u.team)) {
+				for (const UnitId c : captorList) {
+					if (At(c).captureStep == target) At(c).captureStep = NONE;
+					world.EndCapture(c, target);
+				}
 			}
 			if (u.exists && !u.dead) {
 				const float shown = r.end == CaptureEnd::Running ? r.progress : 0.0f;

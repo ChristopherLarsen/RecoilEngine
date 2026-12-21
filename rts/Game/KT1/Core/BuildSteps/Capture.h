@@ -84,6 +84,11 @@ public:
 	void Given(UnitId target);              // a target that changes army loses the capture
 	void Destroyed(UnitId unit);
 
+	void Captors(UnitId target, std::vector<UnitId>& out) const {   // who added progress to it
+		out.clear();
+		const auto it = targets.find(target);
+		if (it != targets.end()) for (const auto& entry : it->second.by) out.push_back(entry.first);
+	}
 	UnitId Of(UnitId captor) const { return of[static_cast<size_t>(captor)]; }
 	bool Progress(UnitId target, float& out) const;
 

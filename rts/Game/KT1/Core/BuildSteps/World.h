@@ -247,6 +247,7 @@ public:
 	virtual Amounts BuildFactors(UnitId) { return {1, 1}; }   // REQ ECO-014: adjacency at request time
 	virtual void Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) = 0;   // an economy request
 	virtual void Gain(int32_t team, Amounts amount) = 0;                     // reclaim income of this settle
+	virtual void EndCapture(UnitId /*captor*/, UnitId /*target*/) {}   // DS-000093: a refused transfer finishes the captor's order
 	virtual void ReclaimOrder(UnitId builder, int32_t feature) = 0;          // in front of the queue
 	virtual void Reclaimed(UnitId /*builder*/, float /*metal*/, float /*energy*/) {}   // leaf 18-179: what this unit has taken
 	virtual void UnitValue(UnitId unit, Param param, float value) = 0;       // allied; a unit that is gone: nothing
