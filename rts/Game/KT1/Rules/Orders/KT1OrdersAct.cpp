@@ -2,7 +2,6 @@
 // KT1 ORDERS: see KT1OrdersAct.h. Each question is the engine form of the call ord_orders.lua makes.
 
 #include "KT1OrdersAct.h"
-#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Game/KT1/Core/Orders/AutoReclaim.h"
 
 #include <algorithm>
@@ -304,11 +303,6 @@ CO::PatrolArea EngineActPort::WorkArea(CO::UnitId unit) {
 bool EngineActPort::BeingReclaimed(CO::UnitId unit) {
 	const CUnit* u = U(unit);
 	return u != nullptr && CBuilderCaches::IsUnitBeingReclaimed(u);
-}
-
-bool EngineActPort::IsWreck(int32_t feature) {
-	const CFeature* f = featureHandler.GetFeature(feature);
-	return f != nullptr && Wrecks::IsWreckDef(f->def->name);
 }
 
 void EngineActPort::FeatureYield(int32_t feature, float& mass, float& energy) {

@@ -88,7 +88,7 @@ public:
 	bool EnergyEmpty(UnitId) override { return energyEmpty; }
 	float MassShare(UnitId) override { return massShare; }
 	float EnergyShare(UnitId) override { return energyEmpty ? 0.0f : energyShare; }
-	bool IsWreck(int32_t f) override { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
+	bool IsWreck(int32_t f) const { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
 	void FeatureYield(int32_t f, float& mass, float& energy) override {
 		if (const auto y = yields.find(f); y != yields.end()) { mass = y->second.first; energy = y->second.second; return; }
 		mass = IsWreck(f) ? 100.0f : 0.0f;
@@ -371,6 +371,60 @@ KT1_RATE_CASE("ORD-ACT-PATROL-LEG-BOX", "DS-000085: the work is looked for in th
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
 	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1006"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-NO-SWEEP", "DS-000246: a builder that a wreck has led off the route takes the next one in the box of the leg, not the nearest one outside it") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_BUILDER].guardScan = 208;
+	rig.Put(2, DEF_BUILDER, 0, 400, 180);   // beside the route, farther from it than its build reach
+	auto start = Order(CommandKind::Patrol, 7, 0);
+	auto end = Order(CommandKind::Patrol, 8, 800);
+	start.numParams = end.numParams = 3;
+	start.params[2] = end.params[2] = 0;
+	rig.world.queues[2] = {end, start};
+	rig.world.features[6] = {400, 300};     // within its own scan radius, off the route
+	rig.world.features[9] = {250, 190};     // farther from it, in the box of the leg
+	rig.world.wreckIds = {6, 9};
+	rig.world.massShare = 0.2f;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+	rig.world.queues[2] = {end, start};
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.features.erase(9);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));   // nothing in the box: it goes on with the route
+}
+
+KT1_RATE_CASE("ORD-ACT-REACH-OFF-ROUTE", "DS-000246: on patrol a wreck with no working spot near the route is dropped; an ordered reclaim of it walks there") {
+	const int steps = testCase.StepsPerSecond();
+	for (const bool patrol: {true, false}) {
+		Rig rig(steps);
+		rig.state.defs[DEF_BUILDER].guardScan = 208;
+		rig.Put(2, DEF_BUILDER, 0, 400, 340);
+		auto start = Order(CommandKind::Patrol, 7, 0);
+		auto end = Order(CommandKind::Patrol, 8, 800);
+		start.numParams = end.numParams = 3;
+		start.params[2] = end.params[2] = 0;
+		rig.world.queues[2] = {Order(CommandKind::Reclaim, 30, 1006, patrol)};
+		if (patrol) {
+			rig.world.queues[2].push_back(end);
+			rig.world.queues[2].push_back(start);
+		}
+		rig.world.features[6] = {400, 460};
+		rig.world.wreckIds = {6};
+		rig.world.massShare = 0.2f;
+		Actor first = rig.At(0);
+		CheckReach(first, 2, CommandKind::Reclaim, 1006);
+		KT1_CHECK(rig.world.log.empty());   // the first look only records
+		Actor later = rig.At(steps);
+		CheckReach(later, 2, CommandKind::Reclaim, 1006);
+		KT1_CHECK_EQ(rig.state.walk[rig.state.SlotOf(2)].active, !patrol);
+		KT1_CHECK(!rig.world.log.empty());
+		if (patrol && !rig.world.log.empty())
+			KT1_CHECK_EQ(rig.world.log.back(), std::string("remove 2 30"));
+	}
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed and nothing is repaired; above it the other way") {

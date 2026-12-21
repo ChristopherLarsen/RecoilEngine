@@ -412,15 +412,12 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	Nearest best;
 	CommandKind kind = CommandKind::Repair;
 	int32_t param = 0;
-	// ORD-004 v12 R6 (CG-17): with the mass store below the gate, a builder that has left the route for a wreck goes on to
-	// the next wreck within its own scan radius (a chain), however far that lies from the route
-	const bool sweep = may.wrecks && route.size() >= 2 && !NearRoute(route, me.x, me.z, def.buildReach);
-	// the work is looked for in the box of the current leg; a builder off the route for a wreck looks round itself
+	// PARITY: the work is looked for in the box of the current leg, also by a builder that a wreck has led off the route
+	// (DS-000246: before, it swept from wreck to wreck); a patrol of one point looks round the builder
 	const LegBox leg = LegOf(route, reach);
-	const bool inBox = leg.on && !sweep;
-	const float qx = inBox ? leg.cx : me.x, qz = inBox ? leg.cz : me.z, qr = inBox ? leg.radius : scan;
-	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight, bool chain = false) {
-		if (!area.Contains(x, z) || (!chain && (inBox ? !InLeg(leg, x, z) : !NearRoute(route, x, z, reach))))
+	const float qx = leg.on ? leg.cx : me.x, qz = leg.on ? leg.cz : me.z, qr = leg.on ? leg.radius : scan;
+	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight) {
+		if (!area.Contains(x, z) || (leg.on && !InLeg(leg, x, z)))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
@@ -455,11 +452,10 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		a.port.Reclaimable(qx, qz, qr, a.scratch.features);
 		for (const int32_t f: a.scratch.features) {
 			float x = 0, z = 0, radius = 0;
-			const bool wreck = a.port.IsWreck(f);
 			float mass = 0, energy = 0;
 			a.port.FeatureYield(f, mass, energy);
 			if (WorthReclaiming(may, mass, energy) && a.port.Feature(f, x, z, radius))
-				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT, wreck && sweep);
+				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT);
 		}
 	}
 	if (best.id != NO_UNIT && picks != nullptr && param >= a.params.maxUnits)
@@ -755,12 +751,7 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	float sx = 0, sz = 0;
 	const bool found = FindSpot(a, stall, me.defId, unit, me, t, reach, sx, sz);
 	NoteSpotSearch(stall, dist, a.now);
-	// ORD-004 v12 R6: a wreck taken in a chain (below the mass gate) may be walked to off the route, within the scan radius
-	const bool chained = onPatrol && found && t.feature && a.port.IsWreck(t.id) &&
-	                     PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyShare(unit), a.port.EnergyEmpty(unit),
-	                                   a.params.massGate, a.params.energyGate).wrecks &&
-	                     DetMath::Dist2(me.x - sx, me.z - sz) <= scan;
-	if (onPatrol && (!found || (!chained && !NearRoute(a.scratch.queue, sx, sz, routeReach)))) {
+	if (onPatrol && (!found || !NearRoute(a.scratch.queue, sx, sz, routeReach))) {
 		drop();
 		return;
 	}
