@@ -187,6 +187,23 @@ inline std::vector<int> DualMuzzles(bool alternate, int barrels, int muzzle, int
 	return {};
 }
 
+// DS-000193: the muzzles of a mount whose own barrels (gun<n>_<k>, not a dual pair) fire in turn: muzzle, then the piece
+// more(k) of barrel k from 2, up to the first the model lacks; empty: the one muzzle.
+// PARITY:lua DefaultProjectileWeapon: with RackFireTogether off each shot leaves from its own muzzle bone
+template <typename More>
+std::vector<int> AlternateMuzzles(bool alternate, int barrels, int muzzle, More more) {
+	std::vector<int> out;
+	if (!alternate || barrels < 2 || muzzle < 0) return out;
+	out.push_back(muzzle);
+	for (int k = 2; k <= barrels; ++k) {
+		const int piece = more(k);
+		if (piece < 0) break;
+		out.push_back(piece);
+	}
+	if (out.size() < 2) out.clear();
+	return out;
+}
+
 // DS-000114: the slot of a cycling muzzle at frame f. In the frame a shot leaves, its flash and its projectile share the
 // slot of that shot; at any other time the weapon aims with the barrel that fires next.
 // PARITY:lua DefaultProjectileWeapon: one muzzle bone for a shot's flash and its projectile

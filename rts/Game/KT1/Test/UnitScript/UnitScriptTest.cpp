@@ -318,6 +318,27 @@ KT1_CASE("UNITSCRIPT-DS152", "DS-000152: two barrels that fire in turn use their
 	KT1_CHECK_EQ(EmissionPiece(5, {}, ShotSlot(s, 23)), 5);
 }
 
+KT1_CASE("UNITSCRIPT-DS193", "DS-000193: a mount's own barrels that fire in turn use their own muzzles") {
+	const auto model = [](int pieces) { return [pieces](int k) { return k <= pieces ? 10 + k : -1; }; };   // muzzle1_<k>; muzzle1 is 11
+	const std::vector<int> four = AlternateMuzzles(true, 4, 11, model(4));
+	KT1_CHECK(four == std::vector<int>({11, 12, 13, 14}));
+	KT1_CHECK(AlternateMuzzles(true, 2, 11, model(4)) == std::vector<int>({11, 12}));   // no more than the row's barrels
+	KT1_CHECK(AlternateMuzzles(true, 6, 11, model(2)) == std::vector<int>({11, 12}));   // nor than the model's
+	KT1_CHECK(AlternateMuzzles(true, 4, 11, model(1)).empty());                         // one muzzle in the model
+	KT1_CHECK(AlternateMuzzles(true, 4, -1, model(4)).empty());                         // no muzzle: the weapon's fallback piece
+	KT1_CHECK(AlternateMuzzles(false, 4, 11, model(4)).empty());                        // together, or a single barrel
+	KT1_CHECK(AlternateMuzzles(true, 1, 11, model(4)).empty());
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 8; ++shot) {   // two salvos of four, some frames apart: each shot its own muzzle, the one of its kick
+		const int f = 30 + 3 * shot;
+		KT1_CHECK(CountShot(s, f));
+		Kicked(BarrelOrder::Alternate, 4, s.shots, k);
+		KT1_CHECK_EQ(EmissionPiece(11, four, ShotSlot(s, f)), 11 + shot % 4);
+		KT1_CHECK_EQ(EmissionPiece(11, four, ShotSlot(s, f)), four[k[0]]);
+	}
+}
+
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {
 	const auto near = [](float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; };
 	constexpr float STEP = 0.07f;
