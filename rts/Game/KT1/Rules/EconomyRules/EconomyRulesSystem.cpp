@@ -266,7 +266,7 @@ void System::RefreshGiving(float gap) {
 	const SimContext context = Doors::Now();
 	changed.clear();
 	for (const auto& [unit, s] : adjacency.All()) {
-		if (!adjacency.Gives(s.def)) continue;
+		if (!adjacency.HasGives(s.def)) continue;
 		float energy = 0;
 		const bool on = !Economy::UpkeepEnergy(context, unit, energy) || Economy::UpkeepOn(context, unit);
 		if (on != s.giving) changed.emplace_back(unit, on);

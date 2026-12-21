@@ -102,7 +102,7 @@ bool Adjacency::Relevant(int def) const {
 	return def >= 0 && static_cast<size_t>(def) < defs.size() && defs[def].relevant;
 }
 
-bool Adjacency::Gives(int def) const {
+bool Adjacency::HasGives(int def) const {
 	return Relevant(def) && values[defs[def].code].has_value();
 }
 
