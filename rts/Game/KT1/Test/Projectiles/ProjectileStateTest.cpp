@@ -210,7 +210,7 @@ KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead targe
 }
 
 KT1_CASE("PRJ-OWN-TURN", "a turn rate set on one shot replaces its weapon's, for that shot only, and survives a save") {
-	const auto turned = [](std::optional<float> turn, bool saved) {
+	const auto turned = [&testCase](std::optional<float> turn, bool saved) {
 		ProjectileState s = Make();
 		Field w;
 		w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
@@ -293,7 +293,7 @@ KT1_CASE("PRJ-REFERENCE-REUSE", "07-027: losing a unit clears the old reference 
 }
 
 KT1_CASE("PRJ-LOST-EXPIRES", "a tracking shot whose target is gone asks its weapon once, a tick later; with no new target it explodes in place 0.5 s after that") {
-	const auto fly = [](int32_t def, bool save, int32_t last, Field& w) {
+	const auto fly = [&testCase](int32_t def, bool save, int32_t last, Field& w) {
 		ProjectileState s = Make();
 		w.units[2] = {{4000, def == TORPEDO ? -40.0f : 50.0f, 0}, {}, 1};
 		w.shots[10] = {{0, def == TORPEDO ? -40.0f : 50.0f, 0}, {4, 0, 0}, {2, {}}};
@@ -336,7 +336,7 @@ KT1_CASE("PRJ-LOST-EXPIRES", "a tracking shot whose target is gone asks its weap
 }
 
 KT1_CASE("PRJ-LOST-OWN-RULES", "a ground aim never expires; a split torpedo expires without asking; a shot with no such life flies on; a new aim cancels the end") {
-	const auto run = [](int32_t def, bool asks, int32_t life, bool aimAgain, Field& w) {
+	const auto run = [&testCase](int32_t def, bool asks, int32_t life, bool aimAgain, Field& w) {
 		ProjectileState s = Make();
 		s.specs[def].lostAsks = asks;
 		s.specs[def].lostLife = life;
@@ -363,7 +363,7 @@ KT1_CASE("PRJ-LOST-OWN-RULES", "a ground aim never expires; a split torpedo expi
 }
 
 KT1_CASE("PRJ-LOST-SLOWS", "a shot that slows once its target is gone brakes to a stop on its heading, asks nothing and has no 0.5 s end; a new aim starts it again") {
-	const auto fly = [](int32_t from, int32_t to, bool save, ProjectileState& s, Field& w) {
+	const auto fly = [&testCase](int32_t from, int32_t to, bool save, ProjectileState& s, Field& w) {
 		for (int32_t k = from; k <= to; ++k) {
 			if (save && k == 6) {
 				ProjectileState o = Make();

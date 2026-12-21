@@ -144,6 +144,7 @@ public:
 		const auto it = state.flights.find(projectile);
 		return it == state.flights.end() ? nullptr : &it->second;
 	}
+	bool Slowing(int32_t projectile) const { return state.Slowing(projectile); }   // ProjectilesApi.h
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "ProjectileCreated", LProjectileCreated);
@@ -191,7 +192,7 @@ private:
 			s.collideEntity = !ParamIs(cp, "collide_entity", "0") && !ParamIs(cp, "collide_entity", "false");
 			s.destroyOnWater = !ParamIs(cp, "destroy_on_water", "0") && !ParamIs(cp, "destroy_on_water", "false");
 			if (Param(cp, "scan_interval") == nullptr) continue;
-			if (Rules::Defence::LaunchesInterceptor(*wd)) continue;   // the Defence rule flies these
+			if (KT1::Rules::Defence::LaunchesInterceptor(*wd)) continue;   // the Defence rule flies these
 			const std::string* arc = Param(cp, "arc");
 			const bool beam = Param(cp, "beam_interval") != nullptr;
 			s.steer = ParamIs(cp, "steer", "1");
@@ -489,7 +490,7 @@ bool SetTurn(int32_t projectile, float radiansPerStep) {
 }
 bool Slowing(int32_t projectile) {
 	const ProjectilesRule* r = static_cast<const ProjectilesRule*>(Registry::Get().Find(NAME));
-	return r != nullptr && r->Enabled() && r->state.Slowing(projectile);
+	return r != nullptr && r->Enabled() && r->Slowing(projectile);
 }
 } // namespace ProjectilesApi
 

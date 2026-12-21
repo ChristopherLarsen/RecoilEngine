@@ -49,7 +49,7 @@ KT1_CASE("ANM-ARA-SAVE", "an armed special shot keeps its remaining launch delay
 	namespace Save = KT1::Core::Registry;
 	struct Out { Save::Writer& w; void I(int v) { w.I32(v); } };
 	struct In { Save::Reader& r; void I(int& v) { v = r.I32(); } };
-	const auto reload = [](Ara::Charge from) {
+	const auto reload = [&testCase](Ara::Charge from) {
 		Save::Writer w;
 		Out out{w};
 		Ara::Walk(out, from);

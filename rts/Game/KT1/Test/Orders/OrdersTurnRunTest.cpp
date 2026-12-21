@@ -317,7 +317,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-WALK-ROUND", "a patrolling builder on its walk rou
 	rig.world.features[6] = {140, 100};
 	rig.world.features[9] = {200, 100};
 	rig.world.energyEmpty = true;
-	const DenseIndex::Slot slot = rig.state.SlotOf(2);
+	const KT1::Core::DenseIndex::Slot slot = rig.state.SlotOf(2);
 	rig.state.own[slot] = {22, OwnKind::Reclaim, 1009};
 	ReachWalk& walk = rig.state.walk[slot];
 	walk.active = true;
