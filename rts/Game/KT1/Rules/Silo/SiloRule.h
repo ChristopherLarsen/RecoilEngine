@@ -38,6 +38,7 @@ public:
 	static void Ping(const Launched& o);        // a strategic launch's ping to its army's allies
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Silo::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Silo::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Silo* Find();   // the running rule, else nullptr
