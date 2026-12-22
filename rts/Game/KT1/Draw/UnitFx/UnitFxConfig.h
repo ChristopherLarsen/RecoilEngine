@@ -248,7 +248,7 @@ struct TrailRules {
 	float wreck_every_s = 0.1f;       // DESIGN
 	float wreck_min_air = 6.0f;       // DESIGN: a wreck this high leaves a trail
 	float contrail_every_s = 0.1f;    // DESIGN
-	float contrail_min_height = 0.0f;     // elmos above ground or water; 0: no condition, as the original (Unit.lua:2897)
+	float contrail_min_height = 0.0f;     // elmos above ground or water; 0: no condition, as the original (lua.nx2 Unit.lua:3661)
 	float contrail_min_speed = 60.0f;     // DESIGN: elmos per s (2 a frame); for a def with no top speed
 	float contrail_top_ratio = 0.8f;      // PARITY:faf-re CUnitMotion.cpp:4204-4206: TopSpeed is ground speed over this share of the top speed
 	// a contrail is a continuous ribbon from each contrail piece (else from behind the hull), 15 ticks long, fading
