@@ -96,11 +96,14 @@ public:
 	bool Known(std::string_view name) const { return knownNames.find(name) != knownNames.end(); }
 	void Pool(const FxTextMap& weaponParams);          // a pooled weapon's muzzle, hit, hitcore and confirm names
 	EffectRef Ref(std::string_view name) const;        // an unknown name: no effect
+	// the set a weapon's own hit effect has for a unit that is hit; no effect: the hit is the library's, or has no such set
+	EffectRef OwnUnitSet(std::string_view hit) const;
 
 private:
 	FxEffectIds ids;
 	std::map<std::string, std::string, std::less<>> knownNames;   // known name -> what a hit of it is drawn as below scale 1
 	std::set<std::string, std::less<>> pooledNames;
+	std::set<std::string, std::less<>> ownNames;                  // known names outside the class library
 };
 
 // ---------------------------------------------------------------- the tables
@@ -130,7 +133,7 @@ private:
 	void Hit(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const;
 	void Blast(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const;
 	void Marks(const FxTextMap& params, SynWeapon& out) const;
-	void UnitHits(const FxTextMap& params, SynWeapon& out) const;
+	void UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const;
 	uint8_t BuildSlotOf(const FxUnitFacts& unit) const;
 
 	const FxEventsConfig& config;

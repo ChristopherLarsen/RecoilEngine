@@ -149,17 +149,24 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 }
 
 // fx_core: the unit-hit confirmation, the unit set, a beam's contact gap and the depth class
-void FxDefsPlan::UnitHits(const FxTextMap& params, SynWeapon& out) const {
+// The weapon's own set shows where a shot strikes a unit (FxLogic HitSet); a weapon without one confirms each damaged unit
+// with the set of its class, faction and tier.
+void FxDefsPlan::UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const {
+	const FxTextMap& params = weapon.params;
 	const std::string* fxClass = Find(params, "fx_class");
 	const std::string* faction = Find(params, "fx_faction");
 	const std::string_view scale = Value(params, "fx_scale", "s");
-	if (fxClass != nullptr && faction != nullptr && Value(params, "fx_pooled") != "1") {
-		for (size_t t = 0; t < TIER_NAMES.size(); ++t)
-			out.confirm[t] = catalog.Ref(LibraryName(*faction, *fxClass, TIER_NAMES[t], "confirm"));
+	if (Value(params, "fx_pooled") != "1") {
+		out.unitSet = catalog.OwnUnitSet(Value(params, "fx_hit"));
+		if (out.unitSet.effect == NO_EFFECT && fxClass != nullptr && faction != nullptr) {
+			for (size_t t = 0; t < TIER_NAMES.size(); ++t)
+				out.confirm[t] = catalog.Ref(LibraryName(*faction, *fxClass, TIER_NAMES[t], "confirm"));
+		}
 	}
 	if (Value(params, "fx_unit_hit") == "1") out.unitHitTier = static_cast<int8_t>(TierOf(scale));
 	if (const std::optional<float> every = Number(Find(params, "fx_contact_every")))
 		out.contactSteps = Rate::Steps(*every / CONTACT_STEPS_PER_S);
+	if (weapon.type == "BeamLaser" && out.contactSteps == 0) out.unitSetSteps = Rate::Steps(config.core.confirm_gap_s);
 	if (fxClass != nullptr && *fxClass == "depth") {
 		out.depthTier = static_cast<uint8_t>(TierOf(scale) + 1);
 		out.depthLaunch = true;
@@ -171,7 +178,7 @@ SynWeapon FxDefsPlan::Weapon(const FxWeaponFacts& weapon) const {
 	const BlastPick pick = PickBlast(weapon);
 	Hit(weapon, pick, out);
 	Marks(weapon.params, out);
-	UnitHits(weapon.params, out);
+	UnitHits(weapon, out);
 	Blast(weapon, pick, out);
 	// gfx_scorch: the Lua compares damageAreaOfEffect (a radius) with its smallest diameter (kept)
 	out.scorchWatched = weapon.areaOfEffect >= config.relay.scorch_min_area && weapon.type != "BeamLaser";

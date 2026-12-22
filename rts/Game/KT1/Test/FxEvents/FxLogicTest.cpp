@@ -230,6 +230,98 @@ KT1_RATE_CASE("FXEV-UNIT-HIT", "a unit at the explosion takes the unit set, and 
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
 }
 
+namespace {
+
+// weapon 1 has a ground hit (10) and a unit set of its own (30); units 3 .. 6 stand around the strike, unit 7 shoots
+void OwnSetWeapon(Rig& r) {
+	r.defs.weapons.resize(8);
+	r.defs.weapons[1].hit = Ref(10);
+	r.defs.weapons[1].unitSet = Ref(30);
+	r.defs.weapons[1].unitHitTier = 1;
+	r.Init();
+	r.world.near = true;
+	for (const int unit : {3, 4, 5, 6}) r.world.units[unit].mid = {100.0f + 20.0f * unit, 8.0f, 100.0f};
+	r.world.units[7].pos = {500.0f, 0.0f, 100.0f};
+}
+
+constexpr KT1::Core::Projectiles::HitEnd ON_UNIT = {Struck::GroundUnit, EndCause::Struck};
+constexpr Vec3 STRIKE = {100.0f, 8.0f, 100.0f};
+
+} // namespace
+
+KT1_RATE_CASE("FXEV-OWN-UNIT-SET", "a direct hit shows the weapon's own unit set once, at the strike, however many units its blast damages") {
+	Rig r;
+	OwnSetWeapon(r);
+	OnExplosion(r.Env(50), {1, 7, STRIKE, true, 42, ON_UNIT});
+	for (const int unit : {3, 4, 5, 6}) OnUnitDamaged(r.Env(50), {unit, 7, 1, 5.0f});   // the one struck and three splashed
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
+	KT1_CHECK_EQ(r.out.spawns[0].effect, 30);
+	KT1_CHECK(r.out.spawns[0].pos.x == STRIKE.x && r.out.spawns[0].pos.y == STRIKE.y && r.out.spawns[0].pos.z == STRIKE.z);
+	KT1_CHECK_EQ(r.out.spawns[0].dir.x, 1.0f);           // towards the shooter
+	KT1_CHECK(r.out.spawns[0].end.struck == Struck::GroundUnit && r.out.spawns[0].end.cause == EndCause::Struck);
+	OnExplosion(r.Env(50), {1, 7, STRIKE, true, 43, ON_UNIT});   // a second shot in the same step is a strike of its own
+	OnExplosion(r.Env(51), {1, 7, STRIKE, false, 44, {Struck::AirUnit, EndCause::Struck}});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
+	KT1_CHECK(r.out.spawns[1].effect == 30 && r.out.spawns[2].effect == 30 && r.out.spawns[2].end.struck == Struck::AirUnit);
+}
+
+KT1_RATE_CASE("FXEV-OWN-GROUND", "a shot that meets the ground, a wreck or a shield shows the hit set alone, though it damages units beside it") {
+	Rig r;
+	OwnSetWeapon(r);
+	const Struck others[] = {Struck::Nothing, Struck::Feature, Struck::Shield};
+	for (const Struck struck : others) {
+		OnExplosion(r.Env(50), {1, 7, STRIKE, false, -1, {struck, struck == Struck::Nothing ? EndCause::Surface : EndCause::Struck}});
+		for (const int unit : {3, 4, 5}) OnUnitDamaged(r.Env(50), {unit, 7, 1, 5.0f});
+	}
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
+	for (const auto& s : r.out.spawns) KT1_CHECK_EQ(s.effect, 10);
+}
+
+KT1_RATE_CASE("FXEV-OWN-WATER", "a unit struck under water shows the hit set, whose underwater layers are the original's") {
+	Rig r;
+	OwnSetWeapon(r);
+	OnExplosion(r.Env(50), {1, 7, {100.0f, -5.0f, 100.0f}, false, 42, ON_UNIT});
+	OnExplosion(r.Env(50), {1, 7, {100.0f, -4.0f, 100.0f}, false, 43, ON_UNIT});   // at the waterline
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK(r.out.spawns[0].effect == 10 && r.out.spawns[1].effect == 30);
+}
+
+KT1_RATE_CASE("FXEV-OWN-NO-DAMAGE", "a strike without damage shows the unit set, and so does a weapon without a ground hit") {
+	Rig r;
+	OwnSetWeapon(r);
+	OnExplosion(r.Env(50), {1, 7, STRIKE, true, 42, ON_UNIT});
+	OnUnitDamaged(r.Env(50), {3, 7, 1, 0.0f});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
+	r.defs.weapons[1].hit = {};
+	OnExplosion(r.Env(51), {1, 7, STRIKE, true, 43, ON_UNIT});
+	OnExplosion(r.Env(51), {1, 7, STRIKE});               // the ground: nothing to show
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK(r.out.spawns[0].effect == 30 && r.out.spawns[1].effect == 30);
+}
+
+KT1_RATE_CASE("FXEV-OWN-BEAM", "a beam held on a unit shows its set at its gap, for each shooter; one with a contact gap shares it with the ground") {
+	Rig r;
+	OwnSetWeapon(r);
+	const int gap = 6;
+	r.defs.weapons[1].unitSetSteps = gap;
+	for (int step = 50; step <= 50 + gap; ++step) {
+		OnExplosion(r.Env(step), {1, 7, STRIKE, true, -1, ON_UNIT});
+		for (const int unit : {3, 4}) OnUnitDamaged(r.Env(step), {unit, 7, 1, 5.0f});
+	}
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));         // the first step and the one a gap later
+	OnExplosion(r.Env(51 + gap), {1, 6, STRIKE, true, -1, ON_UNIT});   // another shooter
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
+	for (const auto& s : r.out.spawns) KT1_CHECK_EQ(s.effect, 30);
+	r.out.Clear();
+	r.defs.weapons[1].unitSetSteps = 0;
+	r.defs.weapons[1].contactSteps = gap;
+	OnExplosion(r.Env(200), {1, 7, STRIKE, true, -1, ON_UNIT});
+	OnExplosion(r.Env(201), {1, 7, STRIKE});              // it slips off the unit inside the gap
+	OnExplosion(r.Env(200 + gap), {1, 7, STRIKE});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK(r.out.spawns[0].effect == 30 && r.out.spawns[1].effect == 10);
+}
+
 KT1_RATE_CASE("FXEV-CONFIRM-END", "the confirmation is told whether the unit it struck flies") {
 	Rig r;
 	r.defs.weapons.resize(8);

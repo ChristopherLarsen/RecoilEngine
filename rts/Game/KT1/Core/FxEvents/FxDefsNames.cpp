@@ -93,7 +93,8 @@ FxCatalog::FxCatalog(const std::vector<std::string>& lines, FxEffectIds effectId
 			if ((part == "hit" || part == "hitcore") && (scale == "l" || scale == "xl"))
 				below = LibraryName(faction, fxClass, LOW_SCALE, part);
 		}
-		knownNames.emplace(std::move(name), std::move(below));   // the first entry of a name counts
+		const auto [entry, added] = knownNames.emplace(std::move(name), std::move(below));   // the first entry of a name counts
+		if (added && w.size() != LIBRARY_WORDS) ownNames.insert(entry->first);
 	}
 }
 
@@ -117,6 +118,12 @@ EffectRef FxCatalog::Ref(std::string_view name) const {
 	// the lower tier's name is asked for as it is, known or not (the Lua spawns it without looking it up)
 	ref.lowEffect = found->second == found->first ? ref.effect : ids.id(ids.ctx, found->second);
 	return ref;
+}
+
+EffectRef FxCatalog::OwnUnitSet(std::string_view hit) const {
+	if (!hit.ends_with("_hit")) return {};
+	const std::string name = Swap(std::string(hit), "_hit", "_confirm");
+	return ownNames.contains(name) ? Ref(name) : EffectRef{};
 }
 
 } // namespace KT1::Core::Fx
