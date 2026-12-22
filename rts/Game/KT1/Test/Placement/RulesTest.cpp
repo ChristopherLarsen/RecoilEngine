@@ -192,21 +192,34 @@ KT1_CASE("BLD-QUEUED-ASSIST", "BLD-004 F/F2 and BLD-005 B2: queued overlapping s
 	const Rect shifted = Around(1184, 1312, FootprintHalf(4, 4, 0));
 	const Rect touching = Around(first.x2 + (first.x2 - first.x1) / 2, 1296, FootprintHalf(4, 4, 0));
 	KT1_CHECK(!SameBuildSite(YARD, first, YARD, shifted));
-	KT1_CHECK(QueuedBuildAssist(0, YARD, first, 0, YARD, first, true));
+	KT1_CHECK(QueuedBuildAssist(0, YARD, first, first, 0, YARD, first, first, true));
 	KT1_CHECK(PreferAssist(0, 9, 64, 1));
 	KT1_CHECK(!PreferAssist(64, 1, 0, 9));
 	KT1_CHECK(PreferAssist(64, 0, 64, 1));
 	KT1_CHECK(!PreferAssist(64, 1, 64, 0));
-	KT1_CHECK(QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, true));
-	KT1_CHECK(RedirectQueuedBuild(YARD, shifted, YARD, first, -1));
-	KT1_CHECK(!RedirectQueuedBuild(YARD, shifted, YARD, first, 9523));   // already assisting
-	KT1_CHECK(!RedirectQueuedBuild(YARD, first, YARD, first, -1));   // F2 uses the original order
-	KT1_CHECK(!RedirectQueuedBuild(YARD, touching, YARD, first, -1));
-	KT1_CHECK(!RedirectQueuedBuild(LAB, shifted, YARD, first, -1));
-	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 1, YARD, first, true));
-	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 0, LAB, first, true));
-	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, false));
-	KT1_CHECK(!QueuedBuildAssist(0, YARD, touching, 0, YARD, first, true));
+	KT1_CHECK(QueuedBuildAssist(0, YARD, shifted, shifted, 0, YARD, first, first, true));
+	KT1_CHECK(RedirectQueuedBuild(YARD, shifted, shifted, YARD, first, first, -1));
+	KT1_CHECK(!RedirectQueuedBuild(YARD, shifted, shifted, YARD, first, first, 9523));   // already assisting
+	KT1_CHECK(!RedirectQueuedBuild(YARD, first, first, YARD, first, first, -1));   // F2 uses the original order
+	KT1_CHECK(!RedirectQueuedBuild(YARD, touching, touching, YARD, first, first, -1));
+	KT1_CHECK(!RedirectQueuedBuild(LAB, shifted, shifted, YARD, first, first, -1));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, shifted, 1, YARD, first, first, true));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, shifted, 0, LAB, first, first, true));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, shifted, 0, YARD, first, first, false));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, touching, touching, 0, YARD, first, first, true));
+}
+
+KT1_CASE("BLD-QUEUED-ASSIST-SKIRT", "BLD-005 B2 one cell over: a generator (footprint one cell, skirt two) is assisted; two cells over is a site of its own") {
+	constexpr int GEN = 3;
+	const auto block = [](float x) { return Around(x, 1000, Half{4, 4}); };
+	const auto place = [](float x) { return Around(x, 1000, Half{8, 8}); };
+	KT1_CHECK(!Overlap(block(1008), block(1000)));   // the footprints only touch
+	KT1_CHECK(SiteClash(block(1008), place(1008), block(1000), place(1000)));
+	KT1_CHECK(QueuedBuildAssist(0, GEN, block(1008), place(1008), 0, GEN, block(1000), place(1000), true));
+	KT1_CHECK(RedirectQueuedBuild(GEN, block(1008), place(1008), GEN, block(1000), place(1000), -1));
+	KT1_CHECK(!RedirectQueuedBuild(GEN, block(1000), place(1000), GEN, block(1000), place(1000), -1));
+	KT1_CHECK(!SiteClash(block(1016), place(1016), block(1000), place(1000)));
+	KT1_CHECK(!QueuedBuildAssist(0, GEN, block(1016), place(1016), 0, GEN, block(1000), place(1000), true));
 }
 
 KT1_CASE("BLD-FOOTPRINT-REACH", "BLD-005 A: an undersized model must not pull a builder already within reach onto the site") {

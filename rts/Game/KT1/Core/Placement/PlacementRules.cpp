@@ -61,12 +61,13 @@ bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other) {
 		&& std::fabs(site.x2 - other.x2) < SAME && std::fabs(site.z2 - other.z2) < SAME;
 }
 
-bool QueuedBuildAssist(int team, int def, const Rect& site, int otherTeam, int otherDef, const Rect& other, bool unfinished) {
-	return unfinished && team >= 0 && team == otherTeam && def == otherDef && Overlap(site, other);
+bool QueuedBuildAssist(int team, int def, const Rect& block, const Rect& place, int otherTeam, int otherDef, const Rect& otherBlock,
+	const Rect& otherPlace, bool unfinished) {
+	return unfinished && team >= 0 && team == otherTeam && def == otherDef && SiteClash(block, place, otherBlock, otherPlace);
 }
 
-bool RedirectQueuedBuild(int def, const Rect& site, int frameDef, const Rect& frame, int building) {
-	return building < 0 && def == frameDef && Overlap(site, frame) && !SameBuildSite(def, site, frameDef, frame);
+bool RedirectQueuedBuild(int def, const Rect& block, const Rect& place, int frameDef, const Rect& frameBlock, const Rect& framePlace, int building) {
+	return building < 0 && def == frameDef && SiteClash(block, place, frameBlock, framePlace) && !SameBuildSite(def, block, frameDef, frameBlock);
 }
 
 float ConstructionRadius(Half half, float dx, float dz, float dy, float modelRadius) {
