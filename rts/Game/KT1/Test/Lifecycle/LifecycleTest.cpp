@@ -162,6 +162,13 @@ KT1_CASE("LIFE-CRASH-CREDIT", "02-079: credit survives the fall but never moves 
 	KT1_CHECK(!SameCrashAttacker(1, 5, 0, 9));
 }
 
+KT1_CASE("LIFE-QUIET", "a unit that is reclaimed or taken away has no death effects; the job of a killed factory has") {
+	const int factoryKilled = -15, lua = -21;   // our own codes: any two causes
+	KT1_CHECK(GoesQuietly(true, lua, factoryKilled));
+	KT1_CHECK(!GoesQuietly(true, factoryKilled, factoryKilled));
+	KT1_CHECK(!GoesQuietly(false, lua, factoryKilled));
+}
+
 KT1_CASE("LIFE-WRECK", "02-070 #3: rebuilt only after a death that leaves a wreck") {
 	KT1_CHECK(LeavesWreck(true, -50.0f, 100.0f, 1.0f) && LeavesWreck(true, -100.0f, 100.0f, 1.0f) && LeavesWreck(true, 0.0f, 100.0f, 1.0f));
 	KT1_CHECK(!LeavesWreck(true, -101.0f, 100.0f, 1.0f) && !LeavesWreck(false, -1.0f, 100.0f, 1.0f) && !LeavesWreck(true, -1.0f, 0.0f, 1.0f));

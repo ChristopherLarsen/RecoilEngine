@@ -165,7 +165,7 @@ bool System::RunPart(std::string_view part) {
 void System::Died(const CUnit& unit) {
 	if (!started || (driven & Core::Fx::PartBit(Core::Fx::FxPart::Deaths)) == 0) return;
 	if (checking) shadowRandom = gsRNG;
-	const Core::Fx::UnitGoneIn in = {unit.id, NowOf(unit)};
+	const Core::Fx::UnitGoneIn in = {unit.id, NowOf(unit), false, unit.removedNotKilled};
 	Run([&](const Core::Fx::FxEnv& env) { Core::Fx::OnDeathSets(env, in); });
 }
 

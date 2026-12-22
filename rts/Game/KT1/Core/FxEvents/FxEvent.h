@@ -134,6 +134,7 @@ struct Death {                          // a unit was destroyed: what the draw s
 	Vec3 pos;
 	float radius = 0.0f, height = 0.0f;
 	uint8_t finished = 1;               // 0: an unfinished site was removed
+	uint8_t quiet = 0;                  // 1: removed, not killed (reclaimed, captured): what belonged to it ends, nothing burns
 	SeenMask seen = 0;
 };
 

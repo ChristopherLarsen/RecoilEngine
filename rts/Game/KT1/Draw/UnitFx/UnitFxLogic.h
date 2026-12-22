@@ -108,7 +108,7 @@ void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
 // a unit died at `pos`: lingering smoke if it burned
-void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height);
+void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height, bool quiet = false);   // quiet: no smoke stays
 void EmitLingering(UnitFxState& s, const Frame& f, const Env& e);
 void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures);
 // `structures`: ascending unit id, as the last PollAmbient saw them
