@@ -568,6 +568,16 @@ KT1_CASE("DMG-CMB-007-F-J", "armour: a multiplier of 0 is immunity, not an unlis
 	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("s"), t.TypeIndex("kinetic")), 12.5f);    // J: the last value listed
 }
 
+KT1_CASE("DMG-CMB-007-I", "armour: a class name the table lacks takes a type no class changes in full") {
+	DamageConfig c;
+	c.default_armour_class = "plain";
+	c.default_damage_type = "kinetic";
+	c.armour = {{"plain", {{"kinetic", 1.0f}}}, {"q", {{"kinetic", 0.8f}, {"burst", 0.1f}, {"surge", 2.0f}}}};
+	ArmourTable t; t.Build(c);
+	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("T"), t.TypeIndex("surge")), 50.0f);
+	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("q"), t.TypeIndex("surge")), 100.0f);
+}
+
 KT1_CASE("DMG-ARMOUR-API", "DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
 	DamageConfig c;
 	c.default_armour_class = "light";

@@ -46,3 +46,32 @@ KT1_CASE("BAL-BOMB", "release point from the fall; inside the threshold release;
 	KT1_CHECK(!BombRelease(0.4f, 2, plane, nose, Vec{5, 0, 0}, tgt, 10, H));    // under a quarter of top speed
 	KT1_CHECK(!BombRelease(1, 2, plane, nose, std::nullopt, tgt, 10, H));       // no drop point
 }
+
+KT1_RATE_CASE("CMB-003-K-L", "a bomber in level flight releases at the first step its release point is near enough, late in the outer window only once it is behind, and never from 2.5 radii aside") {
+	// SF-CMB-3B in elmos: speed 20 map units a second, height 15, drop_radius 3, the target on flat ground at the origin
+	const float sps = testCase.StepsPerSecond(), radius = 24, ahead = 0.866f * 8;
+	const Vec vel{160 / sps, 0, 0}, nose{1, 0, 0}, target{0, 0, 0};
+	const float g = 90 / (sps * sps);
+	struct Release { bool any = false; float x = 0, point = 0, before = 1e9f; };
+	const auto fly = [&](float aside) {
+		Release r;
+		for (float x = -600; x < 200 && !r.any; x += vel.x) {
+			const Vec plane{x, 120, aside};
+			const auto drop = BombDropPoint(vel, g, target, plane);
+			KT1_CHECK(drop.has_value());
+			if (!drop) return r;
+			r.any = BombRelease(160, 160, plane, nose, drop, target, radius, ahead);
+			const float dx = drop->x - x, dz = drop->z - aside;
+			if (r.any) { r.x = x; r.point = drop->x; }
+			else r.before = std::sqrt(dx * dx + dz * dz);
+		}
+		return r;
+	};
+	const Release line = fly(0);
+	KT1_CHECK(line.any && line.point - line.x < radius && line.before >= radius);   // K: the first step inside the radius
+	KT1_CHECK(line.point - line.x > radius - vel.x - 0.01f);
+	const Release wide = fly(1.5f * radius);                                          // K: only the outer window can take it
+	KT1_CHECK(wide.any && wide.x >= wide.point && wide.x - wide.point < vel.x + 0.01f);
+	KT1_CHECK(target.x - wide.x >= ahead);
+	KT1_CHECK(!fly(2.5f * radius).any);                                               // L
+}

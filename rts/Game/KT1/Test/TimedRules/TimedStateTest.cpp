@@ -407,3 +407,32 @@ KT1_CASE("TMR-EMP-CHARGE", "the deputy's EMP charge: the stun lasts by tier, spa
 	KT1_CHECK(!Stunned(f.state, 4));
 	KT1_CHECK(!f.world.units[1].stunParam);
 }
+
+KT1_RATE_CASE("CMB-003-G2-G3", "with a full store the charge sets the pace, not the fire period; an empty store allows the free first shot and no other") {
+	const int sps = testCase.StepsPerSecond();
+	for (const bool full : {true, false}) {
+		Fixture f(sps);
+		f.defs.charges[CHARGED].firstFree = !full;     // G2: cost 30 at 15 a second, two seconds; G3: the same, first shot free
+		f.Add(1, At(0, 3));
+		ChargeArm(f.state, f.cx, 1, f.world);
+		std::vector<int> shots;
+		int ready = 0;                                 // the fire period: one second
+		for (int step = 1; step <= 15 * sps; ++step) {
+			if (step >= 5 * sps && step >= ready && ChargeFire(f.state, f.cx, 1, 2, step, f.world)) {   // five idle seconds, then ten with an enemy
+				shots.push_back(step);
+				ready = step + sps;
+			}
+			f.world.requests.clear();
+			RunCharges(f.state, f.cx, step, f.world);
+			const auto asked = f.world.requests;
+			for (const auto& q : asked) ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, full ? 1.0f : 0.0f);
+		}
+		KT1_CHECK(!shots.empty() && shots[0] == 5 * sps);
+		if (!full) {
+			KT1_CHECK_EQ(static_cast<int>(shots.size()), 1);
+			continue;
+		}
+		KT1_CHECK(shots.size() >= 5);
+		for (size_t i = 1; i < shots.size(); ++i) KT1_CHECK(std::abs(shots[i] - shots[i - 1] - 2 * sps) <= 1);
+	}
+}

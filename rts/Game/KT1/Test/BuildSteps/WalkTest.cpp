@@ -1411,3 +1411,47 @@ KT1_CASE("SHARE-2-STORED-CARGO", "a captured carrier's stored aircraft die; carg
 	KT1_CHECK(!KT1::Core::BuildSteps::CargoSurvivesCapture(true, true));    // stored aircraft, whatever their kind
 	KT1_CHECK(!KT1::Core::BuildSteps::CargoSurvivesCapture(false, false));  // a commander aboard a transport
 }
+
+KT1_CASE("ECO-006-G", "a factory of rate 8 and its assistant of rate 4 build two units of work 400 at 0.03 a second; the assistant takes up the second at once and pays its own share") {
+	Run r;
+	auto defs = Defs();
+	defs[BUILDER].buildSpeed = 4;
+	defs[SITE].buildTime = 400;
+	defs[SITE].metal = 60;
+	defs[SITE].energy = 600;
+	defs[VICTIM].factory = defs[VICTIM].builder = true;
+	defs[VICTIM].buildSpeed = 8;
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	r.world.Add(3, VICTIM, 0, 1, 100);
+	r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.walk.Apply(Change(Op::Existing, 3, NONE, VICTIM));
+	r.world.guards[1] = {1, {3}};
+	r.world.changed = [&r](const Input& in) {
+		if (in.op == Op::Finished) r.world.building.erase(3);
+		r.walk.Apply(in);
+	};
+	const auto Same = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+	int32_t step = 0;
+	for (const int32_t made : {2, 4}) {
+		r.world.Add(made, SITE, 0, 0, 4);
+		r.world.building[3] = made;
+		r.walk.Apply(Change(Op::Created, made, 3, SITE));
+		int settles = 0;
+		for (; r.world.units[made].beingBuilt && settles < 400; ++settles, step += 3) {
+			const float before = r.world.units[made].progress;
+			r.world.asked.clear();
+			r.Step(step);
+			const std::vector<float> asked = r.world.asked;
+			if (before < 0.99f) {
+				// builders in id order: the assistant's request, then the factory's; ten settles a second
+				KT1_CHECK(asked.size() == 6);
+				if (asked.size() != 6) return;
+				KT1_CHECK(Same(asked[1], 0.06f) && Same(asked[2], 0.6f));
+				KT1_CHECK(Same(asked[4], 0.12f) && Same(asked[5], 1.2f));
+			}
+			for (size_t i = 0; i + 2 < asked.size(); i += 3) r.walk.Grant(static_cast<uint32_t>(asked[i]), 1, step, r.world);
+			if (before < 0.99f) KT1_CHECK(Same(r.world.units[made].progress - before, 0.003f));
+		}
+		KT1_CHECK(settles == 334 || settles == 335);   // 33.33 s of work; a factory's unit finishes one settle after its last payment
+	}
+}
