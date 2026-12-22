@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Game/KT1/Draw/FxFields/NukeBlast.h"
+#include "Game/KT1/Draw/FxFields/Strategic.h"
 
 namespace KT1::FxFields {
 
@@ -25,6 +26,7 @@ struct FlightClass {                  // a strategic warhead class
 	float beamLength = 0.0f, beamWidth = 0.0f, a0 = 1.0f, a1 = 0.0f;
 	float rgb0[3] = {1, 1, 1}, rgb1[3] = {1, 1, 1}, rgb[3] = {1, 1, 1};
 	float width = 0.0f;
+	LaunchGlow glow;
 };
 
 struct TacticalLook {

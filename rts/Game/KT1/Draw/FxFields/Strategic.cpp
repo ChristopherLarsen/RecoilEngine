@@ -85,6 +85,10 @@ bool MergePing(const StrategicLookConfig& c, std::vector<RecentPing>& recent, fl
 	return false;
 }
 
+bool PartDue(const FlightPlan& plan, LaunchPart part, float now) {
+	return part == LaunchPart::Order ? now >= plan.order && now <= plan.liftoff : now >= plan.liftoff;
+}
+
 FlightPlan PlanFlight(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, float stepSeconds) {
 	FlightPlan p;
 	p.order = static_cast<float>(e.orderStep) * stepSeconds;

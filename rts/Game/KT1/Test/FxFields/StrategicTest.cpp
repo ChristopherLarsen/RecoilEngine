@@ -213,3 +213,23 @@ KT1_CASE("STW-LANDING", "step 21 at x 105 on flat ground; earlier on a shelf; no
 	KT1_CHECK(shelf < n && Near(at.y, 40.0f) && at.x > 50.0f);
 	KT1_CHECK(!Landing(c, {}, {5.0f, 10.0f, 0.0f}, 0.5f, STEP, FLAT, at, n));
 }
+
+KT1_CASE("STW-LAUNCH-PARTS", "the order's part of a launch starts at the order and is dropped once the missile has left; the lift-off's part waits") {
+	const StrategicLookConfig c;
+	const FlightPlan p = PlanFlight(c, Ev(), STEP);
+	KT1_CHECK(p.order < p.liftoff);
+	KT1_CHECK(!PartDue(p, LaunchPart::Order, p.order - STEP) && PartDue(p, LaunchPart::Order, p.order));
+	KT1_CHECK(!PartDue(p, LaunchPart::Order, p.liftoff + STEP));
+	KT1_CHECK(!PartDue(p, LaunchPart::Liftoff, p.liftoff - STEP) && PartDue(p, LaunchPart::Liftoff, p.liftoff));
+	FlightPlan now;     // no wait: both at once
+	now.order = now.liftoff = 1.0f;
+	KT1_CHECK(PartDue(now, LaunchPart::Order, 1.0f) && PartDue(now, LaunchPart::Liftoff, 1.0f));
+}
+
+KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the four old ones, all on") {
+	const LaunchGlow g;
+	KT1_CHECK(Near(g.wait[0], 1.0f) && Near(g.wait[1], 0.45f) && Near(g.wait[2], 0.15f));
+	KT1_CHECK(Near(g.ring[1], 0.7f) && Near(g.ring[2], 0.4f) && Near(g.lift[1], 0.75f) && Near(g.lift[2], 0.45f));
+	KT1_CHECK(Near(g.head[1], 0.97f) && Near(g.head[2], 0.92f));
+	KT1_CHECK(g.wait[3] == 1.0f && g.ring[3] == 1.0f && g.lift[3] == 1.0f && g.head[3] == 1.0f);
+}

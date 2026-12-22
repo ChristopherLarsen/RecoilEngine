@@ -177,7 +177,10 @@ void RibbonRenderer::Draw(RibbonPool& pool, const FrameFacts& facts, float now, 
 	sh.SetUniform("minPx", std::max(c.min_px, 1.0f));
 	sh.SetUniform("cap", c.cap);
 	sh.SetUniform("head", c.head ? 1.0f : 0.0f);
-	if (gl->additive) sh.SetUniform("strip", c.strip);
+	if (gl->additive) {
+		sh.SetUniform("strip", c.strip);
+		sh.SetUniform("fade", std::max(c.fade, 0.0f));
+	}
 	DrawFx(*gl, pool.used);
 	sh.Disable();
 }

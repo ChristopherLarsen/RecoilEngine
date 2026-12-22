@@ -317,3 +317,18 @@ KT1_CASE("NUKE-MESH-PLUME", "a plume starts at its set factor 0.229 and steps it
 	KT1_CHECK(Near(MeshScaleAt(plume, 4.4f).xz, 0.229f + 0.223f * 2.4f + 0.086f * 2.0f));
 	KT1_CHECK(Near(MeshScaleAt(plume, 2.4f).rise, 4.28f * 2.4f));
 }
+
+KT1_CASE("NUKE-LAUNCH-PARTS", "a launch layer marked from the order plays then and only then; the others wait for the lift-off") {
+	std::vector<NukeLayer> layers{Layer("vapour", "smoke", 6), Layer("dust", "smoke", 4), Layer("flame", "glow", 2)};
+	NukePlan order, lift;
+	PlanLaunch(layers, true, order);
+	PlanLaunch(layers, false, lift);
+	KT1_CHECK(order.layers.empty() && Ids(lift) == "vapour dust flame ");   // no mark: all as before, at the lift-off
+	layers[0].fromOrder = true;
+	PlanLaunch(layers, true, order);
+	PlanLaunch(layers, false, lift);
+	KT1_CHECK(Ids(order) == "vapour " && Ids(lift) == "dust flame ");
+	NukeEmitted out;
+	KT1_CHECK_EQ(Emitted(order, 7.0f, out).size(), size_t(6));
+	KT1_CHECK_EQ(Emitted(lift, 7.0f, out).size(), size_t(6));
+}

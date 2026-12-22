@@ -325,15 +325,28 @@ void StrategicRule::OnInterceptorEnd(const Core::Fx::StrategicInterceptorEnd& e,
 	at->second.ended = e.step;
 }
 
+void StrategicRule::LaunchLayers(const Strategic& m, bool fromOrder) {
+	if (!SeesPos(m.ev.sx, m.ev.sz, false)) return;
+	NukePlan plan;
+	PlanLaunch(m.look->launch, fromOrder, plan);
+	if (plan.layers.empty()) return;
+	const float seed = static_cast<float>(m.ev.id * 7919 + (fromOrder ? 17 : 13));   // DESIGN: the widget's seed, and one beside it
+	EmitPlan(plan, {m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz}, seed, {});
+}
+
 void StrategicRule::StrategicPlume(Strategic& m, int step) {
-	if (m.plumed || !m.launch || Time(step) < m.plan.liftoff) return;
+	if (!m.vented && m.launch && m.look != nullptr && PartDue(m.plan, LaunchPart::Order, Time(step))) {
+		m.vented = true;
+		LaunchLayers(m, true);
+	}
+	if (m.plumed || !m.launch || !PartDue(m.plan, LaunchPart::Liftoff, Time(step))) return;
 	Pool* plume = PoolOf("plume");
 	if (m.look == nullptr && plume == nullptr) return;
 	m.plumed = true;
+	if (m.look != nullptr) return LaunchLayers(m, false);
 	if (!SeesPos(m.ev.sx, m.ev.sz, false)) return;
 	const Vec3 at{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz};
 	const float seed = static_cast<float>(m.ev.id * 7919 + 13);   // DESIGN: the widget's seed
-	if (m.look != nullptr) return EmitLayers(m.look->launch, at, seed, {});
 	const float share = Looks::GuardLimits() ? large.puffReduced : 1.0f;
 	for (const auto& p: Puffs(large.strategicPuff, at, now, seed, share)) KT1::FxDraw::AddParticle(plume->pool, p);
 }

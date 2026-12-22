@@ -122,6 +122,10 @@ void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3&
 	if (layers.empty()) return;
 	NukePlan plan;
 	for (const NukeLayer& l: layers) plan.layers.push_back({&l, l.count, false});
+	EmitPlan(plan, at, seed, vel);
+}
+
+void StrategicRule::EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel) {
 	LayerLog log;
 	EmitNuke(plan, at, now, seed, [&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
 		p.vel = {p.vel.x + vel.x, p.vel.y + vel.y, p.vel.z + vel.z};

@@ -86,6 +86,7 @@ NukeLayer ReadLayer(const Node& n) {
 	Get(n, "extra", l.extra);
 	Get(n, "fog", l.fog);
 	Get(n, "unit_only", l.unitOnly);
+	Get(n, "from_order", l.fromOrder);
 	Get(n, "blend_code", l.blendCode);
 	l.births = Floats(n.Find("births"));
 	return l;
@@ -114,6 +115,7 @@ NamedPool ReadPool(const Node& n) {
 	Get(n, "soft", c.soft);
 	Get(n, "spin", c.spin);
 	Get(n, "elong", c.elong);
+	Get(n, "grow", c.grow);
 	if (const std::vector<float> grid = Floats(n.Find("grid")); grid.size() >= 2) {   // DESIGN: columns and rows
 		c.grid_cols = static_cast<int>(grid[0]);
 		c.grid_rows = static_cast<int>(grid[1]);
@@ -309,6 +311,10 @@ FlightClass ReadClass(const Node& n) {
 	}
 	Get(n, "rgb", c.rgb);
 	Get(n, "width", c.width);
+	Get(n, "wait_glow", c.glow.wait);
+	Get(n, "lift_ring", c.glow.ring);
+	Get(n, "lift_glow", c.glow.lift);
+	Get(n, "head_glow", c.glow.head);
 	return c;
 }
 
