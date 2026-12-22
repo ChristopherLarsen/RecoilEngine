@@ -145,6 +145,7 @@ void CUnitScriptEngine::NativeFrame(int frame)
 {
 	if (frame == lastNativeFrame) return;   // once a frame: the base unit-script gadget, or Tick without it
 	lastNativeFrame = frame;
+	SCOPED_TIMER("KT1::UnitScript");
 	// by index: a script may make units, which add theirs to the list; those start at the next frame
 	const size_t n = nativeScripts.size();
 	for (size_t i = 0; i < n && i < nativeScripts.size(); ++i)

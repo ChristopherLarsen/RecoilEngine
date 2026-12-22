@@ -15,7 +15,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
@@ -34,9 +33,9 @@ struct Clip {
 	bool Active() const { return seconds > 0 && !tracks.empty(); }
 };
 
-// DEATH: read and played like the others; the death rule starts it (CKT1UnitScript::PlayDeathClip)
-enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, N_ROLE };
-constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death"};
+// DEATH, DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
+enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, N_ROLE };
+constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand"};
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;
@@ -84,25 +83,28 @@ template<class A> void Walk(A& a, Head& h) {
 inline float Pace(const Clip& clip, float playS) { return playS > 0 ? clip.seconds / playS : 1.0f; }
 
 inline void Start(Head& h, Role role) { h = {}; h.role = role; }
-// a clip that takes over from any pose: `from` is the pieces' offsets now, one a track in the clip's order. A turn takes the short
-// way round, so `from` is within half a circle of the clip's first key.
-constexpr float BLEND_S = 0.1f;   // DESIGN: death-animations-plan.md E2, so that nothing jumps
-inline void StartFrom(Head& h, Role role, const Clip& clip, std::vector<float> from) {
+// a clip that takes over from any pose: `now` is the pieces' offsets, one a track in the clip's order. What each one stands off the
+// clip's first key is carried into the clip, a turn the short way round.
+constexpr float BLEND_S = 0.3f;   // DESIGN: the pose it took over fades into the clip over this time, so that nothing jumps
+inline void StartFrom(Head& h, Role role, const Clip& clip, const std::vector<float>& now) {
 	constexpr float CIRCLE = 360.0f;
 	Start(h, role);
-	h.from = std::move(from);
-	h.from.resize(clip.tracks.size(), 0.0f);
-	for (size_t i = 0; i < h.from.size(); ++i) {
-		if (!clip.tracks[i].turn || clip.tracks[i].keys.empty()) continue;
-		const float first = clip.tracks[i].keys.front().value;
-		const float off = h.from[i] - first;
-		h.from[i] = first + off - CIRCLE * std::floor(off / CIRCLE + 0.5f);   // DESIGN: half a circle either way
+	h.from.assign(clip.tracks.size(), 0.0f);
+	for (size_t i = 0; i < h.from.size() && i < now.size(); ++i) {
+		const Track& t = clip.tracks[i];
+		float off = now[i] - (t.keys.empty() ? 0.0f : t.keys.front().value);
+		if (t.turn) off -= CIRCLE * std::floor(off / CIRCLE + 0.5f);   // DESIGN: half a circle either way
+		h.from[i] = off;
 	}
 }
-// what a track shows now: its own value, or on the way to it from the pose the clip took over
-inline float Shown(const Head& h, size_t track, float value) {
-	if (track >= h.from.size() || h.time >= BLEND_S) return value;
-	return h.from[track] + (value - h.from[track]) * (h.time / BLEND_S);
+// What a track shows at `time`: its own value and what is left of the pose the clip took over. DESIGN: what a piece was turned to
+// about its upright axis stays (an aimed turret or a twisted body falls the way it faces).
+inline float Shown(const Head& h, const Clip& clip, size_t track, float time) {
+	constexpr int UPRIGHT = 1;
+	const Track& t = clip.tracks[track];
+	const float value = AraCommander::Sample(t.keys, time);
+	if (track >= h.from.size()) return value;
+	return value + h.from[track] * ((t.turn && t.axis == UPRIGHT) ? 1.0f : std::max(0.0f, 1.0f - time / BLEND_S));
 }
 // stops the clip for good in the pose it shows
 inline void Hold(Head& h) { h.held = true; }

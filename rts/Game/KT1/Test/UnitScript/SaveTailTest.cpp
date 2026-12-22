@@ -2,6 +2,7 @@
 // KT1 UnitScript core cases: the end of a saved unit script, read by the version it was written with.
 
 #include <string>
+#include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/UnitScript/SaveTail.h"
@@ -25,8 +26,8 @@ struct In {
 };
 }
 
-KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 8 read to their end; what one lacks starts as in a new unit") {
-	for (const uint32_t version : {5u, 6u, 7u, 8u}) {   // DESIGN: 5 is the 1226 and 1227 releases'; 6 only a trial's; 7 the 1228 release's
+KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 9 read to their end; what one lacks starts as in a new unit") {
+	for (const uint32_t version : {5u, 6u, 7u, 8u, 9u}) {   // DESIGN: 5 is the 1226 and 1227 releases'; 6 only a trial's; 7 the 1228 release's; 8 only a trial's
 		Writer w;                                    // the fields each version wrote, by hand
 		if (version >= 6) { w.F32(0.75f); w.F32(1.5f); }
 		if (version >= 7) { w.I32(UnitAnim::ClipPlayer::BUILD_OPEN); w.F32(0.5f); w.Bool(true); }
@@ -34,6 +35,7 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 8 read to their end; w
 			w.Bool(true); w.I32(2); w.F32(4.0f); w.F32(5.0f);
 			w.F32(0.1f); w.F32(0.2f); w.F32(0.3f); w.F32(0.4f); w.I32(77); w.Bool(true);
 		}
+		if (version >= 9) { w.F32(24.0f); w.F32(3.3f); w.F32(8.2f); }
 		const std::string bytes = w.Bytes();
 		Reader r(bytes);
 		In in{r};
@@ -45,16 +47,18 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 8 read to their end; w
 		clip.from = {1.0f};
 		UnitAnim::AraCommander::Gait gait;
 		gait.walkPhase = 9.0f;
-		UnitScript::SaveTail::Walk(in, version, arm, clip, gait);
+		UnitAnim::DeathClip::Fall fall{1.0f, 1.0f, 1.0f};
+		UnitScript::SaveTail::Walk(in, version, arm, clip, gait, fall);
 		KT1_CHECK(r.Ok() && r.AtEnd());
 		KT1_CHECK(arm.open == (version >= 6 ? 0.75f : 0.0f) && arm.phase == (version >= 6 ? 1.5f : 0.0f));
 		KT1_CHECK(clip.role == (version >= 7 ? UnitAnim::ClipPlayer::BUILD_OPEN : UnitAnim::ClipPlayer::NONE));
 		KT1_CHECK(clip.time == (version >= 7 ? 0.5f : 0.0f) && clip.posed == (version >= 7));
 		KT1_CHECK(clip.held == (version >= 8) && clip.from.size() == (version >= 8 ? 2u : 0u));
 		KT1_CHECK(gait.walkPhase == (version >= 8 ? 0.1f : 0.0f) && gait.lastHeading == (version >= 8 ? 77 : 0) && gait.haveHeading == (version >= 8));
+		KT1_CHECK(fall.depth == (version >= 9 ? 24.0f : 0.0f) && fall.start == (version >= 9 ? 3.3f : 0.0f) && fall.seconds == (version >= 9 ? 8.2f : 0.0f));
 		Writer again;
 		Out out{again};
-		UnitScript::SaveTail::Walk(out, version, arm, clip, gait);
+		UnitScript::SaveTail::Walk(out, version, arm, clip, gait, fall);
 		KT1_CHECK(again.Bytes() == bytes);
 	}
 }

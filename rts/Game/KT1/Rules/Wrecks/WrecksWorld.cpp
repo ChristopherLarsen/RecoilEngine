@@ -87,6 +87,7 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.z = u->pos.z;
 	f.heading = u->heading;
 	f.airborne = u->unitDef->canfly && u->IsInAir() && !u->IsInWater();
+	f.crashing = u->IsCrashing();
 	return f;
 }
 

@@ -142,6 +142,8 @@ void System::Step(int frame) {
 		} else {
 			const CW::Placed p = pause.placed;
 			if (keepMade) made[p.wreck.unit] = {"", p, pose, frame};
+			if (CFeature* f = featureHandler.GetFeature(p.feature); f != nullptr && Check::MayWrite())
+				UnitScripts::PoseWreck(p.wreck.unit, p.wreck.def, *f);   // it lies as its model's own death clip left it
 			if (p.posed) {
 				poses[p.feature] = p.laid;
 				Fx::SetWreckPose(p.feature, p.laid[0], p.laid[1], p.laid[2]);   // DESIGN (engine order): pitch, yaw, roll
