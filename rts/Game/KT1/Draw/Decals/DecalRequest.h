@@ -7,6 +7,7 @@
 #ifndef KT1_DECAL_REQUEST_H
 #define KT1_DECAL_REQUEST_H
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,6 +17,13 @@
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 
 namespace KT1::FxDecals {
+
+// PARITY (RND-006 R3): a mark is full up to fadeShare x its cut-off, then fades evenly to nothing at it, as the shader's CutRamp
+// (GroundDecalsVertProg.glsl)
+inline float MarkRamp(float cutoff, float fadeShare, float dist) {
+	constexpr float LEAST = 0.001f;     // DESIGN: no division by 0 at a share of 1
+	return std::clamp((cutoff - dist) / std::max(cutoff * (1.0f - fadeShare), LEAST), 0.0f, 1.0f);
+}
 
 enum class MarkKind : uint8_t { Scorch, Death, Weapon, Print, Scuff, Wash, Dressing, Crater };
 enum class DecalOp : uint8_t { Create, Alpha, Remove };

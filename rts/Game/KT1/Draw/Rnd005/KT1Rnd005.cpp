@@ -27,6 +27,7 @@
 #include <string>
 
 #include "Game/Camera.h"
+#include "Game/KT1/Draw/Decals/DecalRequest.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Rule.h"
@@ -51,14 +52,6 @@ std::map<std::string, float>& Cutoffs()
 {
 	static std::map<std::string, float> c = {{"unit_text", 80.0f}};   // DESIGN: unit timer text, in the camera measure (today's value; its old source is withdrawn)
 	return c;
-}
-
-float SmoothStep(float e0, float e1, float x)
-{
-	if (e1 <= e0)
-		return (x < e1) ? 0.0f : 1.0f;
-	const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
-	return t * t * (3.0f - 2.0f * t);   // DESIGN: smoothstep
 }
 
 // ---- Terrain ----
@@ -188,7 +181,7 @@ int LGetDrawnAlpha(lua_State* L)
 	const float y = d->userDefined[0].y;
 	float a = d->alpha;
 	if (d->info.type == static_cast<uint8_t>(GroundDecal::Type::DECAL_LUA) && y > 0.0f)   // the shader's rule: Lua decals with a cut-off only
-		a *= 1.0f - SmoothStep(y * SupComDecalCut::fade, y, measure);
+		a *= FxDecals::MarkRamp(y, SupComDecalCut::fade, measure);
 	lua_pushnumber(L, a);
 	return 1;
 }

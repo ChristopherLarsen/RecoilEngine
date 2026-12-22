@@ -213,6 +213,11 @@ vec3 RotateByNormalVector(vec3 p, vec3 newUpDir, vec3 rotAxis) {
 
 const float DECAL_EXPLOSION = 2.0;
 
+// KT1 (RND-006 R3): full up to fadeFrac x the cut-off, then an even (linear) fade to nothing at it
+float CutRamp(float cutoff, float fadeFrac, float dist) {
+	return clamp((cutoff - dist) / max(cutoff * (1.0 - fadeFrac), 0.001), 0.0, 1.0);
+}
+
 // uv ==> L, T, R, B
 void main() {
 	vec3 relPos = CUBE_VERT[gl_VertexID];
@@ -257,10 +262,10 @@ void main() {
 				: float(cutDist < userDefined0.y);
 			if (cut < userDefined1.z) cut = 0.0;
 		} else {
-			cut = 1.0 - smoothstep(userDefined0.y * fadeFrac, userDefined0.y, cutDist);
+			cut = CutRamp(userDefined0.y, fadeFrac, cutDist);
 		}
 		if (decalType == 1u && userDefined0.x > 0.0)
-			vRelief = 1.0 - smoothstep(userDefined0.x * fadeFrac, userDefined0.x, cutDist);
+			vRelief = CutRamp(userDefined0.x, fadeFrac, cutDist);
 		alphaMax *= cut;
 		vAlpha   *= cut;
 	}

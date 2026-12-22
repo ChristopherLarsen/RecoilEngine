@@ -119,7 +119,8 @@ struct DressingConfig {
 	std::string texture_format = "mainscar_%d";   // DESIGN
 	float albedo_factor = 15.8f;      // DESIGN (TER-008): a computed cut-off is this times the decal's diagonal, for Albedo, Water Albedo and Glow Mask
 	float normal_factor = 6.3f;       // DESIGN (TER-008): and this times it for every other type, Glow included
-	float fade_fraction = 0.52f;      // DESIGN (TER-008): share of the cut-off (and of a near cut-off) where the fade starts
+	float fade_fraction = 0.25f;      // PARITY (community patch, gamemain.lua ren_DecalFadeFraction; RND-006 R3 fade_start_share): share of
+	                                  // the cut-off (and of a near cut-off) where the fade starts, as SupComDecalCut::DEFAULT_FADE
 	float min_alpha = 0.0041f;        // DESIGN (TER-008): a terrain decal under this alpha is not drawn
 	int fidelity_index = 0;           // DESIGN (TER-008): decile 0..9 of LodThresholds a map decal's fidelity is held to
 	float flat_tolerance = 0.052f;    // DESIGN (TER-008): deferred with the splat batching it belongs to
