@@ -381,6 +381,7 @@ const FlightClass* LargeLook::ClassOf(const std::string& name) const {
 }
 
 std::string LargeLook::TreeOf(const std::string& name) const {
+	if (const auto own = trees.find(name); own != trees.end()) return own->second;
 	const char slot = SlotOf(name);
 	const auto at = slot != 0 ? trees.find(std::string(1, slot)) : trees.end();
 	return at != trees.end() ? at->second : std::string();
