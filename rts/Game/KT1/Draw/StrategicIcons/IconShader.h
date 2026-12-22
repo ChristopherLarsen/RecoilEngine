@@ -109,7 +109,7 @@ void main() {
 	col = mix(col, vec4(rgb * vcol.a, vcol.a), aIn);              // the team colour body (faded when cloaked)
 	if (base && (fl & 4) != 0) {                                  // the role mark: a small black dot
 		float m = clamp(0.5 - (length(p) - @MARK@), 0.0, 1.0);
-		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), m * aIn);
+		col = mix(col, vec4(hovered ? vec3(1.0) : vec3(0.0), 1.0), m * aIn);   // PARITY: the original's over art has a white mark
 	}
 	vec3 ring = hovered ? rgb : vec3(1.0);                        // PARITY (UI-424): the selection rim is white; hovered too, it takes the body colour
 	// A wider copy of the outline gives pointed shapes the same outside dimensions as rectangles.
