@@ -139,6 +139,42 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 		!DefParams::Is(ud, "spc_interceptor_leads_target", "false")};
 }
 
+namespace {
+// CMD-008 v6: the silo an upgrade weapon brings (customParams silo_*, map units). No stock at install, none built until
+// asked (the original queues silo work only on the player's build order).
+SI::Def WeaponSilo(const UnitDef& ud, const WeaponDef& w) {
+	using DefParams::Num;
+	const auto n = [&w](const char* key, float none) { return Num(w, key).value_or(none); };
+	const auto zone = [&w](const std::string& prefix) {
+		return SI::Zone{Num(w, (prefix + "radius").c_str()), Num(w, (prefix + "damage").c_str()),
+			std::max(1, static_cast<int32_t>(std::floor(Num(w, (prefix + "steps").c_str()).value_or(1.0f)))), Num(w, (prefix + "spread").c_str()).value_or(0.0f)};
+	};
+	SI::Def d;
+	d.silo = true;
+	d.mobile = ud.canmove && ud.speed > 0;
+	d.kind = KindOf(DefParams::Text(w, "silo_kind"));
+	d.max = n("silo_storage_max", 1);
+	d.manual = true;
+	d.autoStart = false;
+	d.friendly = !DefParams::Is(w, "silo_friendly_fire", "false");
+	d.rmin = n("silo_range_min", 0);
+	d.rmax = n("silo_range_max", 0);
+	d.damage = n("silo_damage", 0);
+	d.radius = n("silo_damage_radius", 0);
+	d.prjHealth = Num(w, "prj_health").value_or(0);
+	d.weaponDef = w.id;
+	d.zigMu = Num(w, "zigzag");
+	d.work = n("silo_missile_work", 1);
+	d.mass = n("silo_missile_cost_mass", 0);
+	d.energy = n("silo_missile_cost_energy", 0);
+	d.rate = Num(ud, "eco_build_rate").value_or(0);
+	d.inner = zone("silo_ring_inner_");
+	d.outer = zone("silo_ring_outer_");
+	d.firePeriod = w.reload;
+	return d;
+}
+} // namespace
+
 void Silo::BuildDefs() {
 	using DefParams::Num;
 	using DefParams::Text;
@@ -170,6 +206,16 @@ void Silo::BuildDefs() {
 			d.abmDamage = w.def->damages.Get(0);   // 07-026: each of its hits takes this off a missile's health
 		}
 	}
+	firstUpgradeDef = static_cast<int32_t>(state.defs.size());
+	upgradeSilos.clear();
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		if (ud.id <= 0 || ud.id >= firstUpgradeDef || state.defs[static_cast<size_t>(ud.id)].silo) continue;
+		for (const UnitDefWeapon& w : ud.weapons) {
+			if (w.def == nullptr || !DefParams::Has(*w.def, "silo_kind") || !DefParams::Has(*w.def, "enhancement")) continue;
+			upgradeSilos[{ud.id, w.def->id}] = static_cast<int32_t>(state.defs.size());
+			state.defs.push_back(WeaponSilo(ud, *w.def));
+		}
+	}
 	DefsRead();
 }
 
@@ -179,6 +225,13 @@ void Silo::LuaPasses(std::vector<LuaPass>& out) const {
 void Silo::RunPass(const std::string&, int frame) {
 	ScopedTimer t(hashString("KT1::Silo"));
 	Frame(frame);
+}
+
+void Silo::DropButtons(CUnit& u) {
+	for (size_t i = u.commandAI->GetPossibleCommands().size(); i-- > 0;) {
+		const int id = u.commandAI->GetPossibleCommands()[i]->id;
+		if (id == CMD_TACTICAL || id == CMD_STRATEGIC || id == CMD_BUILD) u.commandAI->RemoveCommandDescription(static_cast<unsigned>(i));   // KT1 lint: allow direct-write the rule has no check mode
+	}
 }
 
 void Silo::Buttons(CUnit& u, const SI::Def& d) {

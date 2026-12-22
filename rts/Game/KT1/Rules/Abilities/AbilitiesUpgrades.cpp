@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -227,6 +228,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	s.rate = e.rate;
 	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'
 	s.approachRange = approach;
+	SiloApi::Upgraded(id);   // CMD-008 v6: after the weapons are gated and the build rate is set
 	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f, approach});
 	if (s.carrier) SetUpgrades(id, s.other ? state.DroneUpgrades(s) : e.drones);
 	std::vector<std::string> on;

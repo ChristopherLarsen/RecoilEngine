@@ -41,6 +41,13 @@ bool Installed(int32_t unit, const std::string& name) {
 	return it != r->state.units.end() && AB::GatedOn(r->state, it->second, name);
 }
 
+float BuildRate(int32_t unit, float none) {
+	const Abilities* r = Abilities::Find();
+	if (r == nullptr) return none;
+	const auto it = r->state.units.find(unit);
+	return it != r->state.units.end() && it->second.rate > 0 ? it->second.rate : none;
+}
+
 std::optional<AB::CarriedUpgrades> CaptureUpgrades(int32_t unit) {
 	const Abilities* r = Abilities::Find();
 	if (r == nullptr) return std::nullopt;
