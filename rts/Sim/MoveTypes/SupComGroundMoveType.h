@@ -102,8 +102,9 @@ public:
 	void FollowToSlot() { followFinal = true; }   ///< straight on to the goal
 	void FollowOwnPath();                         ///< a path of its own to the goal, at the present speed
 	void FollowAgain();                           ///< back from its own path to the place
-	/// where it steers now: the route's aim point, the path's waypoint, or the goal
-	float3 SteerPoint() const;
+	/// the points it is still to pass, nearest first (elmos): the goal alone while it steers straight at it; none while its path is not
+	/// in yet. The engine's temporary waypoint (one square towards the goal while a search waits in the queue) is no point of the route
+	void RouteAhead(std::vector<float3>& points) const;
 	/// the straight line from a to b is open to its footprint
 	bool FollowLineClear(const float3& a, const float3& b) const { return RouteLineClear(a, b); }
 	/// the footprint this move type drives with (elmos)

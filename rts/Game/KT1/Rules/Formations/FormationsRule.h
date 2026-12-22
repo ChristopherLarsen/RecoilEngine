@@ -40,7 +40,7 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
-	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5, 6 and 7
+	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 8
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Formations* Find();   // the running rule, else nullptr
@@ -90,7 +90,7 @@ private:
 	void ReadLeaderSwitch();
 	void LeadPass(int32_t frame);
 	void LeadGroup(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame);
-	void SteerMember(CUnit& u, const Core::Formations::HoldRecord& m, Core::Formations::Follower& f, bool steering, bool arrived, int32_t still, int32_t frame);
+	void SteerMember(CUnit& u, const Core::Formations::HoldRecord& m, Core::Formations::Follower& f, bool steering, bool arrived, bool pathWait, int32_t still, int32_t frame);
 	bool LegReady(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame) const;
 	bool InPlace(const CUnit& u, const Core::Formations::HoldRecord& m) const;
 	static bool Engaged(const CUnit& u, const Core::Formations::HoldRecord& m);

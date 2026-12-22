@@ -791,13 +791,29 @@ void CSupComGroundMoveType::FollowAgain()
 	wpDipUntil = dipUntil;
 }
 
-float3 CSupComGroundMoveType::SteerPoint() const
+void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 {
-	if (useRawMovement || GetDirectSteer())
-		return goalPos;
-	if (RouteFollowOn() && rfActive && rfAimIdx >= 0)
-		return rfAim;
-	return ((currWayPoint.y == -1.0f)? goalPos: static_cast<float3>(currWayPoint));
+	points.clear();
+	if (useRawMovement || GetDirectSteer()) {
+		points.push_back(goalPos);
+		return;
+	}
+	if (RouteFollowOn() && rfActive && rfAimIdx >= 0) {
+		points.push_back(rfAim);
+		return;
+	}
+	if (pathID == 0)
+		return;
+
+	// the two points the engine has taken from the path (a temporary one has y -1, "no path" lies off the map), then the rest
+	std::vector<float3> rest;
+	std::vector<int> starts;
+	pathManager->GetPathWayPoints(pathID, rest, starts);
+	for (const float3 p: {static_cast<float3>(currWayPoint), static_cast<float3>(nextWayPoint)}) {
+		if (p.y != -1.0f && p.x >= 0.0f && p.z >= 0.0f)
+			points.push_back(p);
+	}
+	points.insert(points.end(), rest.begin(), rest.end());
 }
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)

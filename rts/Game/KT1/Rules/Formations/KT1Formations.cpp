@@ -360,13 +360,15 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r);
 	state.next.clear();
 	state.leads.clear();
 	state.follow.clear();
+	state.aims.clear();
 	if (version == F::SAVE_VERSION_NO_NEXT) state.WalkNoNext(a);
 	else if (version == F::SAVE_VERSION_NO_LEAD) state.WalkNoLead(a);
+	else if (version == F::SAVE_VERSION_NO_AIM) state.WalkNoAim(a);
 	else a(state);
 	return a.Ok();
 }
@@ -565,6 +567,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			F::LeadState& lead = state.leads[heldGroup];   // FRM-006
 			lead.form = form;
 			lead.NewLeg();
+			state.aims.erase(heldGroup);
 			lead.follows = 0;                              // on its own now
 			for (const F::Member& m : members) lead.priority.emplace(m.id, 0);
 			state.LeaderNow(heldGroup, [](int32_t id) { return Doors::Living(id) != nullptr; });
@@ -813,9 +816,11 @@ void Formations::Lags() {
 			ids.push_back(id);
 		}
 		if (ids.empty()) continue;
-		// 03-047 (CAiFormationInstance::Update): every REPLAN_S while the group travels, its slots are paired to its
-		// units again around their live centre, so a member the route swapped across takes the slot on its side
-		if (F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED, Core::Rate::Every(LAG_S)) && ids.size() > 1) Replan(g, ids);
+		// 03-047: every REPLAN_S while the group travels, its slots are paired to its units again around their live centre, so a
+		// member the route swapped across takes the slot on its side. Not with a leader: the original lays its plan again only for
+		// a unit that joins or a new scale or facing, never on a timer, and each exchange gave its members (the leader too, which
+		// shifts every place) new orders in mid-march
+		if (F::ReplansOnTimer(form) && F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED, Core::Rate::Every(LAG_S)) && ids.size() > 1) Replan(g, ids);
 		Num cx = 0, cz = 0;
 		for (const int32_t id : ids) {
 			cx = cx + state.held[id].x;
@@ -883,8 +888,8 @@ void Formations::Lags() {
 				F::HoldRecord& m = state.held[lags[i].first];
 				const bool fly = InfoOf(*u).fly;
 				const Num ref = fly ? airRef : groundRef;
-				const bool ownPath = form && (u->id == g.leader || (!fly && OnOwnPath(*u)));   // FRM-006 R6: the plain share
-				const Num want = F::TravelWant(ownPath ? ref : lags[i].second, ref, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
+				const bool ownPath = form && !fly && OnOwnPath(*u);   // FRM-006 R6: the plain share, but not for the leader
+				const Num want = F::TravelWant(F::ShareLag(u->id == g.leader, ownPath, lags[i].second, ref), ref, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
 				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;

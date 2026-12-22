@@ -17,7 +17,8 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006)
+constexpr uint32_t SAVE_VERSION = 8;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for)
+constexpr uint32_t SAVE_VERSION_NO_AIM = 7;    // still read: the leader's point is chosen again at the next step
 constexpr uint32_t SAVE_VERSION_NO_LEAD = 6;   // still read: a save without leaders; its moves go on, each unit on its own path
 constexpr uint32_t SAVE_VERSION_NO_NEXT = 5;   // still read: a save without the queued holds
 
@@ -72,7 +73,9 @@ struct State {
 	std::map<int32_t, LeadState> leads;   // FRM-006: by group
 	std::map<int32_t, Follower> follow;   // FRM-006: by unit, held
 	template<class A> void WalkNoLead(A& a) { WalkNoNext(a); a(next); }
-	template<class A> void Walk(A& a) { WalkNoLead(a); a(leads, follow); }
+	std::map<int32_t, LeadAim> aims;      // FRM-006: by group, while its leader steers
+	template<class A> void WalkNoAim(A& a) { WalkNoLead(a); a(leads, follow); }
+	template<class A> void Walk(A& a) { WalkNoAim(a); a(aims); }
 
 	// FRM-006: the group's leader record when its units move in formation, else null
 	LeadState* FormOf(int32_t group) {
@@ -253,7 +256,10 @@ struct State {
 				const auto n = next.find(id);
 				used = used || (n != next.end() && std::any_of(n->second.begin(), n->second.end(), [&](const HoldRecord& m) { return m.group == it->first; }));
 			}
-			if (!used) leads.erase(it->first);
+			if (!used) {
+				leads.erase(it->first);
+				aims.erase(it->first);
+			}
 			it = used ? std::next(it) : groups.erase(it);
 		}
 	}

@@ -6,7 +6,8 @@
 //             match start, so it cannot change under a formation that moves
 // Synced:     yes; saved with the rule's state
 //
-// Differences from the original: a follower starts at once and does not wait for the leader's path; an air leader's look-ahead is the
+// Differences from the original: a follower starts at once and does not stand until the leader has its path (its place stays beside the
+// leader meanwhile, and it asks for no path of its own); an air leader's look-ahead is the
 // straight line to its goal; mates on the move do not block a follower's line; a leg asks for the members' places, not their facing;
 // a member that has not moved for WAIT_GIVE_UP_S, or has moved but stayed on one spot for ROAM_GIVE_UP_S, no longer holds a leg up (the
 // original has no limit there: one member that jitters short of its place stops a patrol for good); an aircraft counts once it has been at its place.
@@ -14,6 +15,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
@@ -61,12 +64,25 @@ bool AtSlot(F::Flat p, const F::HoldRecord& m) { return F::Dist(p, {m.x, m.z}) <
 bool GoesTo(const Command& c, const F::HoldRecord& m) {
 	return c.GetNumParams() >= 3 && c.GetParam(0) == static_cast<float>(m.x) && c.GetParam(2) == static_cast<float>(m.z);   // DESIGN: x, y, z
 }
-// the leader's look-ahead before the clamp: to where it steers now
-F::Flat Ahead(const CUnit& leader) {
-	if (leader.moveType == nullptr || leader.moveType->progressState != AMoveType::Active) return {};
+// the leader's look-ahead before the clamp: to the point it steers for (R3). None: it still waits for its path (R4)
+std::optional<F::Flat> Ahead(const CUnit& leader, F::LeadAim& aim, int32_t frame) {
+	if (leader.moveType == nullptr || leader.moveType->progressState != AMoveType::Active) return F::Flat{};
+	const F::Flat at = At(leader);
 	const CSupComGroundMoveType* ground = Ground(leader);
-	const float3 to = ground != nullptr ? ground->SteerPoint() : static_cast<float3>(leader.moveType->goalPos);
-	return Sub({to.x, to.z}, At(leader));
+	if (ground == nullptr) return Sub({leader.moveType->goalPos.x, leader.moveType->goalPos.z}, at);
+	if (aim.Due(leader.id, at, frame)) {
+		std::vector<float3> points;
+		ground->RouteAhead(points);
+		if (points.empty()) {
+			aim = {};
+			return std::nullopt;
+		}
+		std::vector<F::Flat> route;
+		for (const float3& p : points) route.push_back({p.x, p.z});
+		const auto clear = [&](F::Flat p) { return ground->FollowLineClear(leader.pos, float3(p.x, leader.pos.y, p.z)); };
+		aim.Take(leader.id, at, F::FarthestClear(route, at, F::AIM_REACH * MU, clear), frame);
+	}
+	return Sub({aim.x, aim.z}, at);
 }
 // how far the leader's hull is turned from the formation's facing, radians in [-pi, pi]
 Num TurnError(const CUnit& leader, const F::Group& g) {
@@ -201,6 +217,7 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 	}
 	if (members.empty()) {   // not begun yet, or a patrol's leg that comes again
 		lead.NewLeg();
+		state.aims.erase(key);
 		return;
 	}
 	const CUnit* leader = Afoot(state.LeaderNow(key, Living));
@@ -215,9 +232,12 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 
 	const bool steering = !lead.arrived && slot != nullptr;
 	F::Flat ahead;
+	bool pathWait = false;
 	Num error = 0, farthest = F::TURN_MIN_SPAN * MU;
 	if (steering) {
-		ahead = F::ClampLength(Ahead(*leader), F::LEAD_LOOK_AHEAD * MU);
+		const std::optional<F::Flat> to = Ahead(*leader, state.aims[key], frame);
+		pathWait = !to.has_value();
+		if (to) ahead = F::ClampLength(*to, F::LEAD_LOOK_AHEAD * MU);
 		error = TurnError(*leader, g);
 		for (const CUnit* u : members) farthest = std::max(farthest, F::Dist(At(*u), At(*leader)));
 	}
@@ -228,7 +248,7 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 		if (Engaged(*u, m)) f.foughtAt = frame;   // KT1 lint: allow direct-write the follower record, no unit
 		if (!steering || u == leader) f.DropPlace();
 		if (u == leader) {
-			f.lag = F::Dist(ahead, {}) / MU;
+			f.lag = F::Dist(steering ? ahead : Sub({m.x, m.z}, At(*u)), {}) / MU;   // as the others' (R6)
 			f.ownUntil = 0;
 			if (CSupComGroundMoveType* mover = Ground(*u); mover != nullptr && mover->StartedAsFollower()) mover->FollowOwnPath();   // R2: the new leader's one path
 			else if (CSupComAirMoveType* flier = Air(*u); flier != nullptr && flier->StartedAsFollower()) flier->FollowToSlot();
@@ -242,13 +262,13 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 			f.lag = F::Dist(At(*u), goal) / MU;
 		}
 		if (lead.arrived || Engaged(*u, m)) f.lag = F::Dist(At(*u), {m.x, m.z}) / MU;   // R6: to its own slot
-		SteerMember(*u, m, f, steering, lead.arrived, still, frame);
+		SteerMember(*u, m, f, steering, lead.arrived, pathWait, still, frame);
 	}
 	if (!lead.formed && members.size() > 0 && state.held[members.front()->id].order != CMD_MOVE) lead.formed = LegReady(key, g, lead, frame);
 }
 
 // R3 to R5: the aim, the look ahead, and the member's own path where its place is blocked
-void Formations::SteerMember(CUnit& u, const F::HoldRecord& m, F::Follower& f, bool steering, bool arrived, int32_t still, int32_t frame) {
+void Formations::SteerMember(CUnit& u, const F::HoldRecord& m, F::Follower& f, bool steering, bool arrived, bool pathWait, int32_t still, int32_t frame) {
 	if (CSupComAirMoveType* flier = Air(u)) {   // R7: aircraft never search
 		if (!flier->StartedAsFollower()) return;
 		if (arrived) flier->FollowToSlot();
@@ -261,6 +281,7 @@ void Formations::SteerMember(CUnit& u, const F::HoldRecord& m, F::Follower& f, b
 	if (mover->StartedAsFollower()) {
 		if (arrived) mover->FollowToSlot();
 		else if (steering) mover->SetFollowAim(AimOf(f));
+		if (pathWait) return;   // R4: the way is not known yet, so nothing is in it
 		const bool stuck = still >= Core::Rate::Every(F::STALL_S) && f.lag > F::STALL_LAG;
 		const bool look = F::ProbeDue(u.id, frame / Core::Rate::Every(F::LEAD_STEP_S));
 		if (!stuck && !(look && LineBlocked(*mover, u, steering ? F::Flat{f.x, f.z} : slot))) return;

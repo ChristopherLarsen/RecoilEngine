@@ -2,14 +2,18 @@
 // KT1 Formations core cases (FRM-006): who leads, where a follower's place is, and what a leg waits for.
 // Each expected value is worked by hand from the requirement's rule named in the case text.
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Formations/FormationLayout.h"
 #include "Game/KT1/Core/Formations/FormationLeader.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Formations;
@@ -230,4 +234,102 @@ KT1_CASE("FRM-006-LEADER-CARRIED", "R2: a leader that is carried (not living for
 	KT1_CHECK_EQ(s.LeaderNow(g, living), 3);
 	living.dead.clear();
 	KT1_CHECK_EQ(s.LeaderOf(g, living), 3);      // the group keeps the one it has until that one is gone
+}
+
+namespace {
+// A leader on a straight route whose points lie a square apart, as the engine's do, and a member beside it: the least distance the
+// member's place is ahead of the member's spot beside the leader (elmos), from a second after the start. `far`: the rule's aim, else
+// the route's next point (what the places were laid from before).
+struct Ride { Num least = 1e9f; bool back = false; };
+Ride RideAlong(bool far) {
+	const Num mu = 8, step = 2.4f, reached = 10;   // 3 map units a second in steps of 0.1 s; the engine drops points within 10 elmos
+	const auto open = [](Flat) { return true; };
+	Ride out;
+	LeadAim aim;
+	Follower f;
+	Flat leader;
+	for (int32_t n = 0; n < 300; ++n, leader.z += step) {
+		std::vector<Flat> route;
+		for (int32_t k = 1; k <= 200; ++k)
+			if (k * mu - leader.z > reached) route.push_back({0, k * mu});
+		if (!far) aim.Take(1, leader, route.front(), n * 3);
+		else if (aim.Due(1, leader, n * 3)) aim.Take(1, leader, FarthestClear(route, leader, AIM_REACH * mu, open), n * 3);
+		const Flat ahead = ClampLength({aim.x - leader.x, aim.z - leader.z}, LEAD_LOOK_AHEAD * mu);
+		const Num before = f.z;
+		f.MovePlace({leader.x + 24 + ahead.x, leader.z + ahead.z});
+		if (n > 0 && f.z < before) out.back = true;
+		if (n >= 10) out.least = std::min(out.least, f.z - leader.z);
+	}
+	return out;
+}
+}
+
+KT1_CASE("FRM-006-AIM-AHEAD", "R3: the places stay well ahead of their members on a route of near points; laid from its next point they fell behind them") {
+	KT1::Core::Rate::SetStepsPerSecond(30);
+	const Ride rule = RideAlong(true), next = RideAlong(false);
+	// 20 map units less the nine steps a smoothed place trails: 160 - 9 * 2.4 = 138.4
+	KT1_CHECK(rule.least > 138 && rule.least < 139);
+	KT1_CHECK(!rule.back);
+	KT1_CHECK(next.least < 0);                   // at most 18 - 21.6: the member brakes for a place behind it
+}
+
+KT1_CASE("FRM-006-AIM-CHOICE", "R3: the farthest point in a clear straight line within reach, the nearest when none is clear") {
+	const std::vector<Flat> route = {{0, 8}, {0, 16}, {0, 24}, {8, 32}, {16, 40}};
+	const auto open = [](Flat) { return true; };
+	const auto wall = [](Flat p) { return p.x == 0; };
+	const auto none = [](Flat) { return false; };
+	const Flat at = {0, 0};
+	KT1_CHECK_EQ(FarthestClear(route, at, 400, open).z, Num(40));
+	KT1_CHECK_EQ(FarthestClear(route, at, 400, wall).z, Num(24));
+	KT1_CHECK_EQ(FarthestClear(route, at, 20, open).z, Num(16));
+	KT1_CHECK_EQ(FarthestClear(route, at, 400, none).z, Num(8));
+	KT1_CHECK_EQ(FarthestClear(std::vector<Flat>{}, {3, 4}, 400, open).z, Num(4));   // no route: where it is
+}
+
+KT1_CASE("FRM-006-AIM-KEPT", "R3: the point is kept until half the way to it is done, 0.7 s have gone or another unit leads") {
+	KT1::Core::Rate::SetStepsPerSecond(30);
+	LeadAim aim;
+	KT1_CHECK(aim.Due(4, {0, 0}, 0));            // none yet
+	aim.Take(4, {0, 0}, {0, 100}, 300);
+	KT1_CHECK(!aim.Due(4, {0, 49}, 310) && aim.Due(4, {0, 50}, 310));
+	KT1_CHECK(!aim.Due(4, {0, 10}, 320) && aim.Due(4, {0, 10}, 321));
+	KT1_CHECK(aim.Due(5, {0, 10}, 310));
+}
+
+KT1_CASE("FRM-006-LEADER-WAITS", "R6: the leader's own distance counts, so it slows while members trail; a follower on its own path keeps the plain share") {
+	// the leader 20 from its point, one member 20 and one 26 from theirs: the middle is 23
+	const Num middle = MidpointLag(std::vector<Num>{20, 20, 26});
+	KT1_CHECK_EQ(middle, Num(23));
+	const Num plain = LawWant(middle, middle, 10, 10, false);
+	const Num leader = LawWant(ShareLag(true, true, 20, middle), middle, 10, 10, false);
+	KT1_CHECK(Near(plain, 8.4f));
+	KT1_CHECK(Near(leader, 10 * 0.84f * (1 - 0.104f * 5.2f)));
+	KT1_CHECK_EQ(LawWant(ShareLag(false, true, 26, middle), middle, 10, 10, false), plain);
+	KT1_CHECK(LawWant(ShareLag(false, false, 26, middle), middle, 10, 10, false) > plain);
+}
+
+KT1_CASE("FRM-006-NO-TIMED-REPLAN", "R2: behind a leader the layout is made again for its members or a new order only, not every three seconds") {
+	KT1_CHECK(!ReplansOnTimer(true));
+	KT1_CHECK(ReplansOnTimer(false));
+}
+
+KT1_CASE("FRM-006-AIM-SAVE", "the leader's point is saved with its group; a save from before it still reads and chooses the point again") {
+	State s;
+	const int32_t g = Move(s, {{1, 2}, {2, 7}});
+	s.aims[g].Take(2, {0, 0}, {30, 40}, 60);
+	KT1::Core::Registry::Writer now, old;
+	KT1::Core::Registry::WalkOut out(now), outOld(old);
+	out(s);
+	s.WalkNoAim(outOld);
+	State back, before;
+	KT1::Core::Registry::Reader r(now.Bytes()), ro(old.Bytes());
+	KT1::Core::Registry::WalkIn in(r), inOld(ro);
+	in(back);
+	before.WalkNoAim(inOld);
+	KT1_CHECK(in.Ok() && inOld.Ok());
+	KT1_CHECK(back.aims.count(g) == 1 && Near(back.aims[g].dist, 50) && back.aims[g].unit == 2);
+	KT1_CHECK(before.aims.empty() && before.held.size() == 2);
+	s.held.clear();
+	s.DropEmptyGroups();
+	KT1_CHECK(s.aims.empty());                   // goes with its group
 }

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <vector>
 
 #include "FormationHold.h"
@@ -15,6 +16,9 @@ namespace KT1::Core::Formations {
 
 constexpr Num LEAD_STEP_S = 0.1f;           // PARITY: the places are laid again every tick of the original
 constexpr Num LEAD_LOOK_AHEAD = 20;         // PARITY: map units, at most, from the leader to the point it steers for (R3)
+constexpr Num AIM_REACH = 50;               // PARITY: map units, the farthest point of its route the leader steers for
+constexpr Num AIM_RENEW = 0.5f;             // PARITY: chosen again within this share of the distance it was chosen at
+constexpr Num AIM_CHECK_S = 0.7f;           // PARITY: and looked at again this often
 constexpr Num LEAD_ARRIVED = 5;             // PARITY: map units from its own slot where the leader has arrived (R3)
 constexpr Num PLACE_SMOOTH = 0.1f;          // PARITY: the new place's share, each step (R3)
 constexpr Num TURN_KEEP = 0.94f;            // PARITY: the kept share of the turn at the leader (R3)
@@ -53,6 +57,19 @@ struct LeadState {                          // a formation move's leader, by gro
 		if (at == counted.end() || *at != id) counted.insert(at, id);
 	}
 };
+// R3: the point the leader steers for, by group. The route's points lie a square apart near the unit, so its next one is only one or two
+// map units off: places laid from it fall behind their members (a place trails its goal by nine steps of the leader's way) and jump at
+// every point passed. The original's leader steers for the farthest point of its route in a straight clear line and keeps that one
+// until half the way to it is done.
+struct LeadAim {
+	int32_t unit = -1;                      // the leader it is for
+	Num x = 0, z = 0;                       // elmos
+	Num dist = 0;                           // elmos: how far off it was when chosen
+	int32_t checkAt = 0;                    // frame
+	template<class A> void Walk(A& a) { a(unit, x, z, dist, checkAt); }
+	bool Due(int32_t leader, Flat at, int32_t frame) const;
+	void Take(int32_t leader, Flat at, Flat aim, int32_t frame);
+};
 struct Follower {                           // by unit
 	bool placeSet = false;
 	Num x = 0, z = 0;                       // its place, smoothed, elmos
@@ -82,6 +99,16 @@ struct Follower {                           // by unit
 };
 
 Num Dist(Flat a, Flat b);
+// R3: the farthest of the route's points (nearest first, elmos) within `reach` that `clear` reaches in a straight line, else the nearest
+template<class L> Flat FarthestClear(std::span<const Flat> route, Flat at, Num reach, const L& clear) {
+	for (size_t k = route.size(); k > 1; --k) {
+		if (Dist(at, route[k - 1]) <= reach && clear(route[k - 1])) return route[k - 1];
+	}
+	return route.empty() ? at : route.front();
+}
+// R6: the lag a member's share of the group's speed is worked from. The leader's counts too: it slows while the others trail. A
+// follower on a path of its own keeps the plain share (`middle`).
+inline Num ShareLag(bool leads, bool ownPath, Num lag, Num middle) { return ownPath && !leads ? middle : lag; }
 // `v` cut to at most `len`
 Flat ClampLength(Flat v, Num len);
 // the point on the map nearest `p`; `last`: the map's far corner, elmos. A place beside a leader at the edge can lie outside.
