@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/Economy/Upkeep.h"
 #include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
@@ -252,13 +253,13 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	if (made) { IntelFactsApi::Reset(); FreeAllFields(NONE); }
 	++state.stamp;
 	state.book.SetPhases(plan.SG);
-	{ SCOPED_TIMER("KT1::IntelCoverage::Facts"); Facts(f, all0); }
+	{ const StepCosts::Slice t(StepCosts::ICFacts); SCOPED_TIMER("KT1::IntelCoverage::Facts"); Facts(f, all0); }
 	if (all0) FreeAllFields(state.stamp);   // circles not written this pass
 	const int32_t turn = plan.RT > 0 ? TurnArmy(f) : NONE;
 	// Retire old contacts immediately on alliance or global sight changes,
 	// even if they happen just after the affected army's normal turn.
 	bool refreshSight;
-	{ SCOPED_TIMER("KT1::IntelCoverage::Lists"); Lists(f, turn); refreshSight = Groups(); }
+	{ const StepCosts::Slice t(StepCosts::ICLists); SCOPED_TIMER("KT1::IntelCoverage::Lists"); Lists(f, turn); refreshSight = Groups(); }
 	const bool initialized = globalSight.size() == static_cast<size_t>(armyCount);
 	globalSight.resize(armyCount);
 	for (int a = 0; a < armyCount; ++a) {
@@ -271,16 +272,21 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 		for (int j = 1; j <= state.book.Count(); ++j)
 			if (state.book.UnitAt(j) != NONE) freshList.push_back(j);
 	}
-	{ SCOPED_TIMER("KT1::IntelCoverage::Detect"); Detect(f, turn, refreshSight); }
+	{ const StepCosts::Slice t(StepCosts::ICDetect); SCOPED_TIMER("KT1::IntelCoverage::Detect"); Detect(f, turn, refreshSight); }
 	for (int a = 0; a < armyCount; ++a) {
 		if (a == gaia) continue;
 		state.ArmyOf(a);
-		if (refreshSight) FakeContacts(f, a, freshList);
-		else if (plan.RT > 0) FakeContacts(f, a, a == turn ? turnList : freshList);
-		else FakeContacts(f, a, slice);
+		{
+			const StepCosts::Slice t(StepCosts::ICFake);
+			if (refreshSight) FakeContacts(f, a, freshList);
+			else if (plan.RT > 0) FakeContacts(f, a, a == turn ? turnList : freshList);
+			else FakeContacts(f, a, slice);
+		}
+		const StepCosts::Slice t(StepCosts::ICMemory);
 		SCOPED_TIMER("KT1::IntelCoverage::Memory");
 		Memory(f, a);
 	}
+	const StepCosts::Slice snapSlice(StepCosts::ICSnap);
 	SCOPED_TIMER("KT1::IntelCoverage::Snap");
 	for (const int32_t slot : slice) SpoofAndSnap(slot);
 	state.fresh.clear();

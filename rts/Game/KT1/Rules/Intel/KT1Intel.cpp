@@ -61,6 +61,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
@@ -389,6 +390,8 @@ private:
 			++epoch;
 		}
 		const int rate = rules.rate < 1 ? 1 : rules.rate;
+		{
+		const KT1::StepCosts::Slice prep(KT1::StepCosts::IDPrep);
 		ids.clear();
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u->isDead) continue;
@@ -399,12 +402,15 @@ private:
 			if (rate == 1 || due || !r.seen || r.ally != u->allyteam) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());                       // the active list is in synced order, not id order
+		}
 		if (SkipLog() && f % SKIP_LOG_FRAMES == 0) {
 			LOG("[INTELSKIP] f=%d decided %llu skipped %llu pairs since the last line", f, nDecide, nSkip);
 			nDecide = nSkip = 0;
 		}
 		const bool par = ParOn() && !SupComExactVerify::On();
 		if (par) work.clear();
+		{
+		const KT1::StepCosts::Slice serialDecide(KT1::StepCosts::IDDecide, !par);   // the serial loop; the parallel one is in RunParallel
 		for (const int id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
 			UnitRec& r = Rec(id);
@@ -414,6 +420,7 @@ private:
 			if (r.fake) continue;
 			if (par) work.push_back(Work{u, &r, fresh});
 			else Decide(u, r, f, fresh, probe, nDecide, nSkip);
+		}
 		}
 		if (par) RunParallel(f);
 	}
@@ -438,6 +445,7 @@ private:
 			}
 		}
 		if (SkipOn()) {                                          // make every kind's version grid now: Latest then only reads
+			const KT1::StepCosts::Slice warmSlice(KT1::StepCosts::IDWarm);
 			SupComIntIndex::Probe warm{PROBE_KINDS, 11, 0, {}};
 			unsigned long long ignored = 0;
 			SupComIntIndex::Latest(warm, 0.0, 0.0, ignored);
@@ -447,6 +455,8 @@ private:
 		outN.assign(size_t(n), 0);
 		const int jobs = KT1::Core::Move::JobCount(n, PAR_GROUP);
 		std::vector<unsigned long long> nd(size_t(jobs), 0), ns(size_t(jobs), 0);
+		{
+		const KT1::StepCosts::Slice computeSlice(KT1::StepCosts::IDDecide);   // the wall time of the compute phase, taken on this thread
 		for_mt(0, jobs, [&](const int job) {
 			SupComIntIndex::Probe local{PROBE_KINDS, 11, 0, {}};
 			KT1::Core::Move::RunGroup(n, PAR_GROUP, job, [&](int i) {
@@ -454,7 +464,9 @@ private:
 				Decide(w.u, *w.r, f, w.fresh, local, nd[size_t(job)], ns[size_t(job)], &outs[size_t(i) * slots], &outN[size_t(i)]);
 			});
 		});
+		}
 		for (int j = 0; j < jobs; ++j) { nDecide += nd[size_t(j)]; nSkip += ns[size_t(j)]; }
+		const KT1::StepCosts::Slice commitSlice(KT1::StepCosts::IDCommit);
 		for (int i = 0; i < n; ++i)                              // commit: id order, then army order, as the serial path
 			for (int k = 0; k < outN[size_t(i)]; ++k) Commit(work[size_t(i)].u, outs[size_t(i) * slots + size_t(k)]);
 	}
