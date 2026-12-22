@@ -75,8 +75,8 @@ inline int NextView(const std::vector<int>& armies, int current, bool all, int d
 	return next == 0 ? -1 : armies[next - 1];
 }
 // The picker's list (OBS-13): every army in order, then the observer's full view (-1); the current view is marked.
-// PARITY: faforever.faf lua/ui/game/score.lua:252-258 (a click on an army line sets the focus army), :268-277 (the army
-// lines in order, civilians left out, then the Observer line, focus army -1).
+// PARITY: lua.nx2 lua/ui/game/score.lua:399 (a click on an army line sets the focus army), replay.lua:42-64 (the list of
+// every army in order, then Observers, focus army -1).
 struct ViewChoice {
 	int target = -1;
 	std::string label;

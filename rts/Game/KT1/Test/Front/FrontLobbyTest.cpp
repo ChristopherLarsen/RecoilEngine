@@ -273,6 +273,18 @@ KT1_CASE("FRONT-LOBBY-RANDOM", "15-051: the host chooses before peers leave, or 
 	}
 }
 
+KT1_CASE("FRONT-LOBBY-FULL", "a joiner of a full room observes; with observers off they are refused") {
+	Table t;
+	auto& host = t.Add("Host");
+	host.Host("Small 0.0.1", {{"allow_observers", Value(0)}}, 9000, true);
+	t.Add("Guest").Join("x", false);
+	t.Run(1);
+	KT1_CHECK(host.Now()->players.size() == 2);
+	t.Add("Late").Join("x", false);
+	t.Run(1);
+	KT1_CHECK(t.LastCode() == "full" && t.errors.back().At("max").n == 2 && host.Now()->observers.empty());
+}
+
 KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	Table t;
 	auto& host = t.Add("Host");
@@ -300,7 +312,10 @@ KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	auto& late = t.Add("Late");
 	late.Join("x", false);
 	t.Run(1);
-	KT1_CHECK(t.LastCode() == "full" && t.errors.back().At("max").n == 2);
+	KT1_CHECK(host.Now()->players.size() == 2 && host.Now()->observers.size() == 2);   // a full room seats them as an observer
+	late.Leave();
+	t.Run(1);
+	KT1_CHECK(host.Now()->observers.size() == 1);
 	guest.Send("ready", V("value", true));
 	watcher.Send("ready", V("value", true));
 	t.Run(1);

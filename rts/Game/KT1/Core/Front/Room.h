@@ -61,14 +61,14 @@ struct Room {
 	const char* AddObserver(const std::string& who) {
 		if (Observes(who) || Find(who) != nullptr) return "lobby.refuse_name";   // one name, one seat of either kind
 		if (!ObserversAllowed()) return "lobby.refuse_observing";
-		// No observer cap. PARITY: faforever.faf lua/ui/lobby/lobby.lua:515,1586-1591 (gameInfo.Observers is an open list,
-		// listed in full) and :2168-2172 (a new observer takes the next free index, no limit); the engine's client limit stays.
+		// No observer cap. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:7217 (TryAddObserver: gameInfo.Observers is an open list,
+		// a new observer takes the next free index, no limit); the engine's client limit stays.
 		if (Frozen()) return "lobby.refuse_started";
 		observers.push_back(who);
 		return "";
 	}
-	// a seated player becomes an observer. PARITY: faforever.faf lua/ui/lobby/lobby.lua:444-446 (the host's slot menu
-	// 'remove_to_observer') and :2162-2201 (HostConvertPlayerToObserver: the seat is freed, the player is appended to the
+	// a seated player becomes an observer. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:652-655 (the host's slot menu
+	// 'remove_to_observer') and :6983 (ConvertPlayerToObserver: the seat is freed, the player is appended to the
 	// observers). KT1 also refuses it once the room is frozen, and while observers are not allowed (a seated observer
 	// would only block the start, Lobby StartMatch).
 	const char* ToObserver(const std::string& who) {
@@ -80,8 +80,8 @@ struct Room {
 		observers.push_back(who);
 		return "";
 	}
-	// an observer takes a free seat. PARITY: lobby.lua:397-410 (an observer's 'occupy' asks the host) and :2204-2234
-	// (HostConvertObserverToPlayer: refused when the seat is taken, else default options and the first free colour).
+	// an observer takes a free seat. PARITY: lobby.lua:5436-5447 (an observer's request to the host) and :7027
+	// (ConvertObserverToPlayer: refused when the seat is taken, else default options and the first free colour).
 	// KT1 seats have no numbers: a free seat is fewer players than the map's maximum.
 	const char* ToPlayer(const std::string& who, const std::string& faction) {
 		if (Frozen()) return "lobby.refuse_started";
