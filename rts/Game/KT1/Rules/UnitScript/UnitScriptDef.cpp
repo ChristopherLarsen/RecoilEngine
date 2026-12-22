@@ -496,6 +496,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end() && U.loco == UA::L_LEGS)
 		out.clips = ReadWalkClips(walk->second, [&](const std::string& n) { return in.P(n); });
+	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	{   // airfx-hover-naval-bones: the original's named effect bones
 		const auto find = [&](const std::string& n) { return in.P(n); };
@@ -553,6 +554,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.wr = D.Num("wr", 1);
 	const bool rolling = U.loco == UA::L_TREADS || U.loco == UA::L_WHEELS;
 	U.stride = D.Num("stride", rolling ? TAU * U.wr : std::max(MIN_STRIDE, U.vmax * D.Num("gait", 1)));
+	if (out.clips.Active() && out.clips.rate > 0 && U.vmax > 0) U.stride = out.clips.Stride(U.vmax);   // own clips at the original's walk rate
 	// Only the authored biped has both complete jack assemblies and sole markers.
 	const auto code = def.customParams.find("eco_code");
 	if (code != def.customParams.end() && code->second == "T2-LAND-SUICIDE-X" && U.loco == UA::L_LEGS &&

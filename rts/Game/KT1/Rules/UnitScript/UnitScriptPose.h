@@ -219,7 +219,7 @@ struct Pose {
 		namespace WC = Core::UnitScript::WalkClips;
 		const WC::Which which = WC::Pick(moving, turning, U.turn);
 		const WC::Clip& clip = set.clips[which == WC::REST ? WC::WALK : which];
-		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, U.phase, U.t);
+		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, U.phase, U.t, set.TurnPace());
 		for (const WC::Track& tr : clip.tracks) {
 			const LocalModelPiece& piece = u->localModel.pieces[tr.piece];
 			const float offset = which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time);
