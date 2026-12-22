@@ -375,8 +375,10 @@ std::vector<std::pair<bool, CO::TransportTimes>>& Handed() {
 
 CO::TransportTimes TimesOf(const CUnit& transport, const CO::DefFacts& facts) {
 	const size_t def = static_cast<size_t>(transport.unitDef->id);
-	if (def < Handed().size() && Handed()[def].first) return Handed()[def].second;
-	return CO::TimesFor(Config(), facts);
+	if (def >= Handed().size() || !Handed()[def].first) return CO::TimesFor(Config(), facts);
+	CO::TransportTimes times = Handed()[def].second;
+	CO::SetDownTogether(times, facts);
+	return times;
 }
 
 } // namespace

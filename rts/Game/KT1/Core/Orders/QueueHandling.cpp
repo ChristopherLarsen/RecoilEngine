@@ -160,7 +160,12 @@ TransportTimes TimesFor(const OrdersConfig& c, const DefFacts& t) {
 		times.intervalS = code.unload_interval_s;
 	}
 	times.dropAccuracy = accMu * c.elmos_per_mu;
+	SetDownTogether(times, t);
 	return times;
+}
+
+void SetDownTogether(TransportTimes& times, const DefFacts& t) {
+	if (t.Has(DefFlag::UnloadAll)) times.intervalS = 0;
 }
 
 // Lua gadget:UnitCommand for a load or unload order
