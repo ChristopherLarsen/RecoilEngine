@@ -583,12 +583,12 @@ KT1_CASE("SHD-BUBBLE-MID", "DS-000169, PARITY: a personal bubble's hit sphere is
 	KT1_CHECK(s.defs[tier].HitHeight() == 6.8f);
 }
 
-KT1_CASE("SHD-TIER-FIELD", "deputy-enhancements: a tier of another kind (UEL0301 Shield 26000/50, personal, to ShieldGeneratorField 52000/150, a bubble of size 20) switches the shield's kind, so it stops shots for others, and back on removal") {
+KT1_CASE("SHD-TIER-FIELD", "deputy-enhancements: a tier of another kind (UEL0301 Shield 26000/50, personal, to ShieldGeneratorField 52000/150, a bubble of size 20, which is a diameter: radius 10) switches the shield's kind, so it stops shots for others, and back on removal") {
 	ShieldState s = Make();
 	ShieldDef& p = s.defs[PERSONAL];
 	p.max = 26000; p.regen = 50; p.regenDelay = 1; p.recharge = 170; p.drainRecharge = 5; p.upkeep = 500; p.radius = 3;
-	const int32_t field = AddTier(s, PERSONAL, "SHIELD_FIELD", 52000, 150, 1, 215, 5, 1000, 20, Kind::Bubble, 2);
-	KT1_CHECK(s.defs[field].kind == Kind::Bubble && s.defs[field].radius == 20 && s.defs[field].height == 2);
+	const int32_t field = AddTier(s, PERSONAL, "SHIELD_FIELD", 52000, 150, 1, 215, 5, 1000, 10, Kind::Bubble, 2);
+	KT1_CHECK(s.defs[field].kind == Kind::Bubble && s.defs[field].radius == 10 && s.defs[field].height == 2);
 	KT1_CHECK(s.defs[PERSONAL].kind == Kind::Personal && s.defs[PERSONAL].tier == field && s.defs[PERSONAL].tierGate == "SHIELD_FIELD");
 	s.UnitCreated(7, PERSONAL);
 	Shield& sh = *s.Find(7);
