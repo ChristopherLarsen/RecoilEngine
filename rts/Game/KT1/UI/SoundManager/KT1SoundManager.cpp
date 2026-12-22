@@ -219,8 +219,10 @@ protected:
 		else if (name == "seen") Spotted(static_cast<int>(ArgNumber(0)));
 		else if (name == "begin") {
 			if ((M::Frame() > 0 || begun) && !FrontEnd()) player.StartAmbience();
+			const bool started = begun;
 			begun = true;                          // the second one is the match's start
 			player.GameOver(false);
+			if (started && !FrontEnd()) player.Play("match_rumble");   // PARITY: once, before the camera goes to the commander
 		} else if (name == "over") Over();
 		else if (name == "draw") Draw();
 		else if (name == "play") return PlayFromLua();

@@ -345,7 +345,7 @@ void CueSim::Created(const CUnit* u) {
 	const std::string open = DefText(d, "snd_open");
 	state.AddUnit(u->id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->builder && d->buildSpeed > 0.0f,
 	                    DefBool(d, "cues", "entity_loop", true),   // DESIGN (port 23-001): the def's entity-loop flag
-	                    d->canfly, open == "1" || open == "true", std::strtof(DefText(d, "snd_stride").c_str(), nullptr)});
+	                    d->canfly, open == "1" || open == "true" || open == "open", std::strtof(DefText(d, "snd_stride").c_str(), nullptr)});
 }
 
 // a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
@@ -504,7 +504,9 @@ void CueSim::Barrels() {   // KT1 hot
 			for (const CWeapon* w : u->weapons) any = any || (w != nullptr && Tracking(w));
 			const Cue::OpenCue oc = Cue::OpenStep(state, id, any);
 			if (oc != Cue::OpenCue::None) {
-				Send(oc == Cue::OpenCue::Open ? "unit_open" : "unit_close", Of(u));
+				// PARITY: a unit whose original has no Close sound shuts silently (snd_open "open")
+				if (oc == Cue::OpenCue::Open) Send("unit_open", Of(u));
+				else if (DefText(u->unitDef, "snd_open") != "open") Send("unit_close", Of(u));
 				for (const CWeapon* w : u->weapons) {
 					if (oc != Cue::OpenCue::Open || w == nullptr || w->weaponDef == nullptr || !Tracking(w)) continue;
 					if (!CustomOn(w->weaponDef, "snd_unpack")) continue;

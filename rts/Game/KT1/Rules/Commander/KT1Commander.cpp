@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <limits>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -315,7 +316,9 @@ void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
 	if (age < plan.land) {   // Landing ends at touchdown (its last key is the landed rest)
 		if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + plan.Height(age, s.height), c.startZ));
 		Pose(*ship, s.landing, s.landing.seconds - static_cast<float>(plan.land - age) / fps);
-	} else if (age < plan.takeoff) {   // CargoBay from touchdown: shut, open, held while the commander walks out, shut
+	} else if (age < plan.takeoff) {
+		if (age == plan.land) Cues::Raise("commander_arrive", id);   // PARITY: one arrival sound; ours starts at touchdown
+		// CargoBay from touchdown: shut, open, held while the commander walks out, shut
 		if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround, c.startZ));
 		SetVelocity(*ship, 0);
 		Pose(*ship, s.cargo, std::min(s.seconds, static_cast<float>(age - plan.land) / fps));
@@ -354,6 +357,7 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	if (c.ship == CO::NONE) {
 		if (CUnit* pod = Doors::Unit(c.pod)) Doors::Kill(*pod, false, true);
 		c.pod = CO::NONE;
+		Cues::Raise("commander_arrive", id);
 	} else if (u != nullptr) {   // the ship stays for its takeoff; the walk ended on the start point
 		u->noSelect = false;
 		if (CScriptMoveType* um = ScriptMove(*u)) {
