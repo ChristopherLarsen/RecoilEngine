@@ -5,6 +5,7 @@
 #include "PathManager.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Core/Move/PathQueue.h"
+#include "System/SupComSimSwitch.h"
 #include "System/Threading/SupComPathRequests.h"
 #include "PathingState.h"
 #include "PathConstants.h"
@@ -180,6 +181,7 @@ CPathManager::~CPathManager()
 	PathingState::KillStatic();
 
 	registry.clear();
+	callerIndex.Clear();
 }
 
 
@@ -450,10 +452,49 @@ void CPathManager::DeletePath(unsigned int pathID, bool /* force ignored*/) {
 		auto searchView = registry.view<PathSearch>();
 		for ( entt::entity entity : searchView ) {
 			auto& search = searchView.get<PathSearch>(entity);
-			if (search.pathId == pathID)
+			if (search.pathId == pathID) {
+				callerIndex.Remove(search.caller, entity);
 				registry.destroy(entity);
+			}
 		};
 	}
+}
+
+/*
+KT1 (march-speed): the queued request of one caller, or entt::null. With the SupComCallerIndex mod option on, an index
+answers instead of the scan over every queued request (n orders cost n*n steps in a large group order). A caller has
+at most one queued request, so both give the same entity. The index rebuilds by one scan whenever its count differs
+from the registry's, and every answer is checked against the registry.
+*/
+bool CPathManager::CallerIndexOn()
+{
+	if (callerIndexSwitch < 0)
+		callerIndexSwitch = SupComSimSwitch::Get("SupComCallerIndex", false) ? 1 : 0;
+	return (callerIndexSwitch == 1);
+}
+
+entt::entity CPathManager::FindSearchOf(const CSolidObject* caller)
+{
+	auto searchView = registry.view<PathSearch>();
+
+	if (caller != nullptr && CallerIndexOn()) {
+		if (!callerIndex.InSync(searchView.size_hint())) {
+			callerIndex.Rebuild(searchView, [&](entt::entity e) -> const void* {
+				return searchView.get<PathSearch>(e).caller;
+			});
+		}
+		entt::entity found = entt::null;
+		const bool hit = callerIndex.Find(caller, [&](entt::entity e) {
+			return registry.valid(e) && registry.all_of<PathSearch>(e) && registry.get<PathSearch>(e).caller == caller;
+		}, found);
+		return (hit ? found : entt::entity(entt::null));
+	}
+
+	for ( entt::entity entity : searchView ) {
+		if (searchView.get<PathSearch>(entity).caller == caller)
+			return entity;
+	}
+	return entt::null;
 }
 
 /*
@@ -477,15 +518,13 @@ unsigned int CPathManager::RequestPath(
 		assert(!ThreadPool::IsInMultiThreadedSection());
 
 		PathSearch* existingSearch = nullptr;
-		auto searchView = registry.view<PathSearch>();
-		for ( entt::entity entity : searchView ) {
-			auto& search = searchView.get<PathSearch>(entity);
-			if (caller != nullptr && search.caller == caller) {
+		if (caller != nullptr) {
+			const entt::entity found = FindSearchOf(caller);
+			if (found != entt::null) {
 				// A new destination replaces the whole route. Leaving the extension tag here
 				// would refine an empty path and leave its result permanently pending.
-				registry.remove<PathExtension>(entity);
-				existingSearch = &search;
-				break;
+				registry.remove<PathExtension>(found);
+				existingSearch = &registry.get<PathSearch>(found);
 			}
 		}
 
@@ -496,6 +535,7 @@ unsigned int CPathManager::RequestPath(
 			pathId = Store(newPath);
 			entt::entity searchEntity = registry.create();
 			registry.emplace<PathSearch>(searchEntity, caller, moveDef, startPos, goalPos, goalRadius, pathId);
+			callerIndex.Add(caller, searchEntity);
 		}
 		else {
 			pathId = existingSearch->pathId;
@@ -754,19 +794,11 @@ float3 CPathManager::NextWayPoint(
 	if (nextSegment() == Refinement::Queued) {
 		std::lock_guard<std::mutex> lock(pathMapUpdate);
 
-		PathSearch* existingSearch = nullptr;
-		auto searchView = registry.view<PathSearch>();
-		for ( entt::entity entity : searchView ) {
-			auto& search = searchView.get<PathSearch>(entity);
-			if (search.caller == owner) {
-				existingSearch = &search;
-				break;
-			}
-		}
+		const bool existingSearch = (FindSearchOf(owner) != entt::null);
 
 		// if found then a full path search is underway, so don't mess with it.
 		// Or an extension has been requested, but that doesn't need to be done twice in a row.
-		if (existingSearch == nullptr) {
+		if (!existingSearch) {
 			// try to look further ahead for the start point.
 			float3 startPos = (!maxResPath.path.empty()) ? maxResPath.path.back() : callerPos;
 			if (maxResPath.path.empty() && waypoint.y != (-1.f)) {
@@ -777,6 +809,7 @@ float3 CPathManager::NextWayPoint(
 					, const_cast<CSolidObject*>(owner) // TODO: sort this const issue out
 					, multiPath->moveDef, startPos, multiPath->peDef.wsGoalPos, radius, pathID);
 			registry.emplace<PathExtension>(pathExtendEntity, ExtendPathResType::EXTEND_MAX_RES );
+			callerIndex.Add(owner, pathExtendEntity);
 		}
 	}
 
@@ -936,7 +969,10 @@ void CPathManager::Update()
 		}
 
 		// Clear out the planned search entities (the ones over the cap stay queued).
-		for ( entt::entity entity : planned ) { registry.destroy(entity); }
+		for ( entt::entity entity : planned ) {
+			callerIndex.Remove(registry.get<PathSearch>(entity).caller, entity);
+			registry.destroy(entity);
+		}
 		SupComPathStats::Record(gs->frameNum, statRequests, (spring_gettime() - statStart).toMilliSecsf(), statLeft);
 	}
 }

@@ -12,6 +12,7 @@
 #include "IPathFinder.h"
 #include "PathFinderDef.h"
 #include "Registry.h"
+#include "Game/KT1/Core/Move/CallerIndex.h"
 #include "System/UnorderedMap.hpp"
 
 #include <mutex>
@@ -304,6 +305,12 @@ private:
 
 	unsigned int nextPathID;
 	int pathRequestCap = -1; // mod options belong to this match
+
+	// KT1 (march-speed): finds a caller's queued request without scanning (mod option SupComCallerIndex, default off)
+	KT1::Core::CallerIndex::Index<entt::entity> callerIndex;
+	int callerIndexSwitch = -1;
+	bool CallerIndexOn();
+	entt::entity FindSearchOf(const CSolidObject* caller);
 
 	std::int32_t frameNumToRefreshPathStateWorkloadRatio = 0;
 	std::uint32_t pathStateWorkloadRatio = 0;
