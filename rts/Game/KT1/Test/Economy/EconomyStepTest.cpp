@@ -457,6 +457,35 @@ KT1_CASE("ECOS-CONVERTER", "a converter goes off when energy runs low and comes 
 	KT1_CHECK(e.Units().UpkeepOn(7));
 }
 
+KT1_CASE("ECOS-CONVERTER-THRESHOLDS", "converters go off under 0.8 of the store and 105000, on again at 0.9 or above 108000") {
+	EconomyStep e;
+	e.Init(100, 2, At(30));
+	Game game;
+	game.team[7] = 0;
+	DefEconomy d;
+	d.production = {1, 0};
+	d.upkeep = {0, 40};
+	d.converter = true;
+	e.Units().Finished(7, d);
+	uint32_t frame = 0;
+	const auto idledAt = [&](float storage, float stored) {
+		game.storage[0].e = storage;
+		game.stored[0].e = stored;
+		Settle(e, game, frame);
+		frame += 3;
+		return e.Units().At(7).idled;
+	};
+	// PARITY: lua.nx2 FabricatorBehaviorParams.lua:2-6
+	KT1_CHECK(!idledAt(10000, 8100));
+	KT1_CHECK(idledAt(10000, 7900));
+	KT1_CHECK(idledAt(10000, 8900));
+	KT1_CHECK(!idledAt(10000, 9000));
+	KT1_CHECK(idledAt(200000, 104000));
+	KT1_CHECK(idledAt(200000, 107000));
+	KT1_CHECK(!idledAt(200000, 108500));
+	KT1_CHECK(!idledAt(200000, 106000));
+}
+
 KT1_RATE_CASE("ECOS-CONVERTER-CAPACITY", "a large fabricator shuts down after storage loss and respects a manual pause on recovery") {
 	const int sps = testCase.StepsPerSecond();
 	const int tick = sps / 10;
