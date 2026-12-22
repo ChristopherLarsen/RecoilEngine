@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "Game/KT1/Rules/UnitScript/ClipWalk.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
 struct UnitDef;
@@ -66,6 +67,7 @@ private:
 		std::array<int, 6> slides = {-1, -1, -1, -1, -1, -1};   // panel l, r, rail l1, r1, l2, r2
 		std::vector<Track> walk;
 		int walkFrames = 0;
+		KT1::UnitScripts::ClipWalk clips;      // the unit's own walk clips; then walk is empty
 	};
 	enum OpenState : uint8_t { Closed, RunsOpen, Open, RunsClosed };
 
@@ -97,6 +99,7 @@ private:
 	bool moving = false, building = false, started = false;
 	uint8_t openState = Closed;
 	int gun = 0;
+	KT1::Core::UnitAnim::AraCommander::Gait clipGait;
 	float phase = 0, weight = 0, open = 0;
 	int poseFrame = -1, deathFrame = -1, lastAim = -1000000000, stepFrame = -1, closeFrame = -1;   // DESIGN: no aim yet, the Lua's -1e9
 };
