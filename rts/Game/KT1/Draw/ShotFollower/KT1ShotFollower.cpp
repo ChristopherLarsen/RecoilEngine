@@ -322,9 +322,9 @@ FollowIn System::MakeIn(const DrawContext& ctx, int32_t step) const {
 	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	if (player != nullptr && configHandler->GetBool("KT1EffectCutByWidth"))
 		in.detailScale = Core::View::EffectCutScale(in.detailScale, player->GetTanHalfFov() * player->GetAspectRatio());
-	const CameraFacts& camera = ctx.facts.Camera();
-	in.camera = {camera.pos.x, camera.pos.y, camera.pos.z};
-	in.forward = {camera.forward.x, camera.forward.y, camera.forward.z};
+	const CameraFacts& camFacts = ctx.facts.Camera();
+	in.camPos = {camFacts.pos.x, camFacts.pos.y, camFacts.pos.z};
+	in.forward = {camFacts.forward.x, camFacts.forward.y, camFacts.forward.z};
 	return in;
 }
 

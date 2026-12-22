@@ -111,7 +111,7 @@ struct Rig {
 		in.simNow = static_cast<float>(step) * Rate::StepSeconds();
 		in.scale = scale;
 		in.setting = setting;
-		in.camera = camera;
+		in.camPos = camera;
 		in.forward = {0.0f, -1.0f, 0.0f};
 		return in;
 	}
