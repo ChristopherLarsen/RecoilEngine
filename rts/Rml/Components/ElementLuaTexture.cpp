@@ -110,6 +110,9 @@ void ElementLuaTexture::OnRender()
 	if (geometry_dirty)
 		GenerateGeometry();
 
+#ifndef HEADLESS
+	static_cast<RenderInterface_GL3_Recoil*>(RmlGui::GetRenderInterface())->DrawHeldCalls(); // KT1 hook: HUD picture reuse
+#endif
 	glBindTexture(GL_TEXTURE_2D, luaTexture.GetTextureID());
 	GetRenderInterface()->RenderGeometry(
 		geometry_handle,

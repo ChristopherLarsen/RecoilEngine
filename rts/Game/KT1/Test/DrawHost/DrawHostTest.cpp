@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/InstanceStore.h"
 #include "Game/KT1/Core/DrawHost/PhaseList.h"
+#include "Game/KT1/Core/DrawHost/PictureReuse.h"
 #include "Game/KT1/Core/DrawHost/RingRange.h"
 #include "Game/KT1/Core/DrawHost/SelectionTracker.h"
 #include "Game/KT1/Host/Snapshot.h"
@@ -316,4 +317,49 @@ KT1_CASE("DRAWHOST-RING", "blocks follow each other, stay inside the buffer and 
 	}
 	KT1_CHECK(inside);
 	KT1_CHECK(follows);
+}
+
+KT1_CASE("DRAWHOST-REUSE", "a frame with the last frame's calls draws nothing; any other draws all its calls in order") {
+	Core::DrawHost::PictureReuse<int> reuse;
+	std::vector<int> drawn;
+	const auto draw = [&](int call) { drawn.push_back(call); };
+	const auto Frame = [&](const std::vector<int>& calls, bool allowed = true) {
+		drawn.clear();
+		reuse.Begin(allowed);
+		for (const int call : calls) reuse.Add(call, draw);
+		return reuse.End(draw);
+	};
+	const std::vector<int> a{1, 2, 3}, changed{1, 2, 4}, shorter{1, 2}, longer{1, 2, 3, 4};
+	KT1_CHECK(!Frame(a) && drawn == a);
+	KT1_CHECK(Frame(a) && drawn.empty());
+	KT1_CHECK(Frame(a) && drawn.empty());             // reuse goes on, it does not need a drawn frame in between
+	KT1_CHECK(!Frame(changed) && drawn == changed);
+	KT1_CHECK(!Frame(shorter) && drawn == shorter);   // the start of the last frame is not the last frame
+	KT1_CHECK(!Frame(longer) && drawn == longer);
+	KT1_CHECK(Frame(longer) && drawn.empty());
+
+	reuse.Forget();                                   // between frames: a texture went away
+	KT1_CHECK(!Frame(longer) && drawn == longer);
+	KT1_CHECK(Frame(longer));
+	KT1_CHECK(!Frame(longer, false) && drawn == longer); // switched off
+	KT1_CHECK(!Frame(longer) && drawn == longer);
+
+	drawn.clear();                                    // held calls drawn halfway: the frame still counts for the next one
+	reuse.Begin(true);
+	reuse.Add(1, draw);
+	reuse.Add(2, draw);
+	KT1_CHECK(drawn.empty());
+	reuse.DrawHeld(draw);
+	KT1_CHECK(drawn == shorter);
+	reuse.Add(3, draw);
+	KT1_CHECK(!reuse.End(draw) && drawn == a);
+	KT1_CHECK(Frame(a));
+
+	reuse.Begin(true);                                // a call no list can describe: this frame draws, and so does the next
+	reuse.Add(1, draw);
+	reuse.DrawHeld(draw);
+	reuse.Forget();
+	KT1_CHECK(!reuse.End(draw));
+	KT1_CHECK(!Frame({1}) && drawn.size() == 1);
+	KT1_CHECK(Frame({1}));
 }

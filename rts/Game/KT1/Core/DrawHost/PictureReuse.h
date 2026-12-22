@@ -1,0 +1,45 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#pragma once
+#include <cstddef>
+#include <utility>
+#include <vector>
+
+namespace KT1::Core::DrawHost {
+	// Decides whether the picture of the last frame can stand for this one: it can when both frames make the same calls.
+	// Calls are held back while they repeat the last frame's; the first one that differs draws the held ones and then itself.
+	// Call needs ==, and two equal calls must draw the same. draw(call) makes one call for real.
+	template<typename Call>
+	class PictureReuse {
+	public:
+		void Begin(bool allowed) {
+			calls.clear();
+			holding = allowed && lastValid;
+			keep = allowed;
+		}
+		template<typename Draw> void Add(const Call& call, Draw&& draw) {
+			const size_t at = calls.size();
+			if (holding && !(at < last.size() && last[at] == call)) DrawHeld(draw);
+			calls.push_back(call);
+			if (!holding) draw(calls.back());
+		}
+		// From here on this frame draws at once: something the held calls need is about to change.
+		template<typename Draw> void DrawHeld(Draw&& draw) {
+			if (!holding) return;
+			holding = false;
+			for (const Call& call : calls) draw(call);
+		}
+		// The next frame cannot compare itself with this one (or with the last one, between frames).
+		void Forget() { keep = lastValid = false; }
+		// True: nothing was drawn and the last picture is this frame's.
+		template<typename Draw> bool End(Draw&& draw) {
+			if (holding && calls.size() == last.size()) return true;
+			DrawHeld(draw);
+			std::swap(calls, last);
+			lastValid = keep;
+			return false;
+		}
+	private:
+		std::vector<Call> calls, last;
+		bool lastValid = false, holding = false, keep = false;
+	};
+}
