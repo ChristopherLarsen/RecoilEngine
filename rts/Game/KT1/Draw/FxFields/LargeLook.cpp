@@ -185,6 +185,7 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 		Get(n, "light", v.light);
 		Get(n, "bodies", v.bodies);
 		if (v.bodies.empty()) Get(n, "body_set", v.bodies);   // DESIGN: either spelling of the set's name
+		Get(n, "effect", v.effect);
 		Get(n, "pulse", v.pulse);
 		Each(n, "shake", [&](const Node& p) {     // the variant's own phases (the Cybran and Seraphim warheads shake differently)
 			NukePhase ph;

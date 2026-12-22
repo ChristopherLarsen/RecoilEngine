@@ -10,12 +10,14 @@
 #include <cmath>
 
 #include "Game/Camera.h"
+#include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/Light.h"
 #include "Rendering/GL/LightHandler.h"
+#include "Sim/Projectiles/ExplosionGenerator.h"
 
 namespace KT1::FxFields {
 namespace {
@@ -57,6 +59,14 @@ void StrategicRule::WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::Lo
 	const Vec3& at) {
 	for (const auto& [l, made] : log)
 		made.Write("strategic", look, stage, l->id.c_str(), l->pool, "-", -1.0f, at, now, l->blendCode);
+}
+
+// Outside the sim step, like the host's DisplaySink: a generator makes unsynced projectiles only. FxEvents loaded the name at game setup
+// (FxEventsNames.cpp), so this gives out no new id.
+void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
+	const unsigned int id = explGenHandler.LoadCustomGeneratorID(name.c_str());
+	if (id == CExplosionGeneratorHandler::EXPGEN_ID_INVALID) return;
+	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), UpVector, 0.0f, 0.0f, 1.0f, nullptr, ExplosionHitObject());
 }
 
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team) {
@@ -115,6 +125,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	b.bodies = b.plan.bodies;
 	b.ends = now + std::max(out.last, BodyEnds(b.plan));
 	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
+	if (b.plan.effect != nullptr) PlayEffect(*b.plan.effect, base);
 	blasts.push_back(std::move(b));
 }
 

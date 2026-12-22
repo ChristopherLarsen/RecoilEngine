@@ -117,6 +117,7 @@ private:
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
 	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team);
+	void PlayEffect(const std::string& name, const Vec3& at);
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
 	void EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel);
