@@ -46,6 +46,7 @@ protected:
 	AtlasedTexture* texture;
 	CColorMap* colorMap;
 	bool directional;
+	bool evenCone; ///< KT1: the spread is as wide whichever way emitVector points (Core/Common/EvenCone.h)
 
 	float particleLife;
 	float particleLifeSpread;

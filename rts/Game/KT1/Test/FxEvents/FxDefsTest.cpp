@@ -193,6 +193,16 @@ KT1_CASE("FXDEFS-HIT", "hitcore where another effect owns the flash; none where 
 	CHECK(hit(Gun("shell", "l", {{"fx_hit", "sp_hum_shell_mortar_l_hit"}})) == "sp_hum_shell_mortar_l_hit", "no hitcore in the table");
 }
 
+KT1_CASE("FXDEFS-SWITCHES", "fx_hit_ball 0 gives the weapon its whole hit back; fx_hit_throw 1 turns the throw on; both change nothing else") {
+	Fixture f;
+	const auto hit = [&](const FxWeaponFacts& w) { return f.ids.Name(f.Weapon(w).hit.effect); };
+	CHECK(hit(Gun("shell", "m", {{"fx_hit_ball", "0"}})) == "sp_hum_shell_m_hit", "nothing else owns the flash");
+	CHECK(hit(Gun("shell", "m", {{"fx_hit_ball", "1"}})) == "sp_hum_shell_m_hitcore" && hit(Gun("shell", "m")) == "sp_hum_shell_m_hitcore", "on by default");
+	CHECK(f.Weapon(Gun("shell", "m", {{"fx_hit_ball", "0"}})).blastClass == BlastClass::TankShell, "the blast stays");
+	CHECK(!f.Weapon(Gun("shell", "m")).throws && !f.Weapon(Gun("shell", "m", {{"fx_hit_throw", "0"}})).throws, "upright by default");
+	CHECK(f.Weapon(Gun("shell", "m", {{"fx_hit_throw", "1"}})).throws, "thrown");
+}
+
 KT1_CASE("FXDEFS-BLAST", "the size class, family, faction and core of a weapon's blast") {
 	Fixture f;
 	const auto cls = [&](const FxWeaponFacts& w) { return static_cast<int>(f.Weapon(w).blastClass); };

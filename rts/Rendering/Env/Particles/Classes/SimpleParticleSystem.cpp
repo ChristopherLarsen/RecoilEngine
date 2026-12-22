@@ -12,6 +12,7 @@
 #include "Sim/Projectiles/ProjectileMemPool.h"
 #include "System/creg/DefTypes.h"
 #include "System/float3.h"
+#include "Game/KT1/Core/Common/EvenCone.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -38,6 +39,7 @@ CR_REG_METADATA(CSimpleParticleSystem,
 		CR_MEMBER(emitRot),
 		CR_MEMBER(emitRotSpread),
 		CR_MEMBER(directional),
+		CR_MEMBER(evenCone),
 		CR_MEMBER(sizeGrowth),
 		CR_MEMBER(sizeMod),
 	CR_MEMBER_ENDFLAG(CM_Config),
@@ -72,6 +74,7 @@ CSimpleParticleSystem::CSimpleParticleSystem()
 	, texture(nullptr)
 	, colorMap(nullptr)
 	, directional(false)
+	, evenCone(false)
 	, particleLife(0.0f)
 	, particleLifeSpread(0.0f)
 	, particleSize(0.0f)
@@ -199,8 +202,10 @@ void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
 	CProjectile::Init(owner, offset);
 
 	const float3 up = emitVector;
-	const float3 right = up.cross(float3(up.y, up.z, -up.x));
-	const float3 forward = up.cross(right);
+	float3 right = up.cross(float3(up.y, up.z, -up.x));
+	float3 forward = up.cross(right);
+	if (evenCone)
+		KT1::Core::EvenCone(up, right, forward);
 
 	// FIXME: should catch these earlier and for more projectile-types
 	if (colorMap == nullptr) {
@@ -263,6 +268,7 @@ bool CSimpleParticleSystem::GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo
 	CHECK_MEMBER_INFO_FLOAT (CSimpleParticleSystem, sizeMod            );
 	CHECK_MEMBER_INFO_INT   (CSimpleParticleSystem, numParticles       );
 	CHECK_MEMBER_INFO_BOOL  (CSimpleParticleSystem, directional        );
+	CHECK_MEMBER_INFO_BOOL  (CSimpleParticleSystem, evenCone           );
 	CHECK_MEMBER_INFO_PTR   (CSimpleParticleSystem, texture, projectileDrawer->textureAtlas->GetTexturePtr);
 	CHECK_MEMBER_INFO_PTR   (CSimpleParticleSystem, colorMap, CColorMap::LoadFromDefString                );
 

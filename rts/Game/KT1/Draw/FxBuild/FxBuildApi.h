@@ -22,7 +22,8 @@ bool Active();
 // the criteria flash is on: unit effects leave a death's mark and char to it
 bool CriteriaOn();
 // a weapon hit's flash (Draw/FxFields' blast pass; the Lua's GG.CriteriaFx.Hit)
-void Hit(float x, float y, float z, int32_t weaponDef);
+// underWater: its shake alone, no flash and no fire puffs
+void Hit(float x, float y, float z, int32_t weaponDef, bool underWater = false);
 // a footfall's camera shake (reach in map units, strength, time in seconds; the Lua's ShakeCamera on a step)
 void FootShake(float x, float y, float z, float reach, float strength, float time, float floor = 0.0f);
 

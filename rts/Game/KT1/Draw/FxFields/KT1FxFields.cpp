@@ -231,7 +231,10 @@ void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
 	if ((flags & Core::Fx::WeaponFlag::Pooled) != 0) return;   // the shot follower draws its whole impact
 	UnitFx::Blast(m.cls, m.pos.x, m.pos.y, m.pos.z, m.weaponDef);
 	const bool death = m.cls == Core::Fx::BlastClass::BuildingDeath || m.cls == Core::Fx::BlastClass::ExperimentalDeath;
-	if (!death && m.weaponDef >= 0) FxBuild::Hit(m.pos.x, m.pos.y, m.pos.z, m.weaponDef);
+	if (!death && m.weaponDef >= 0) {
+		const Core::Fx::Medium medium = MediumOf(config.blasts, m.pos.y, ctx.view.GroundHeight(m.pos.x, m.pos.z));
+		FxBuild::Hit(m.pos.x, m.pos.y, m.pos.z, m.weaponDef, medium == Core::Fx::Medium::Underwater);
+	}
 	if ((flags & Core::Fx::WeaponFlag::Charged) == 0 && blastsOn) PlayBlast(m, ctx);
 	AddShock(m);
 }

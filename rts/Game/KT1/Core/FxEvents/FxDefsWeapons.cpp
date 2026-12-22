@@ -87,7 +87,8 @@ void FxDefsPlan::Hit(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeap
 	if (named == nullptr || OwnedElsewhere(weapon.params) || Value(weapon.params, "fx_pooled") == "1") return;
 	std::string name = *named;
 	const bool death = Find(facts.deathOfWeapon, weapon.name) != nullptr;
-	if (!death && (criteriaOwnsHits || CoreOf(pick.cls) != nullptr) && name.ends_with("_hit")) {
+	const bool ball = Value(weapon.params, "fx_hit_ball") != "0";     // without the ball nothing else owns the flash: the whole hit
+	if (ball && !death && (criteriaOwnsHits || CoreOf(pick.cls) != nullptr) && name.ends_with("_hit")) {
 		const std::string core = name + "core";
 		if (catalog.Known(core)) name = core;
 	}
@@ -163,6 +164,7 @@ void FxDefsPlan::UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const {
 				out.confirm[t] = catalog.Ref(LibraryName(*faction, *fxClass, TIER_NAMES[t], "confirm"));
 		}
 	}
+	out.throws = Value(params, "fx_hit_throw") == "1";
 	if (Value(params, "fx_unit_hit") == "1") out.unitHitTier = static_cast<int8_t>(TierOf(scale));
 	if (const std::optional<float> every = Number(Find(params, "fx_contact_every")))
 		out.contactSteps = Rate::Steps(*every / CONTACT_STEPS_PER_S);
