@@ -22,6 +22,7 @@ Def Launcher(float start, float top) {
 	d.flight.accel = 3.0f;
 	d.flight.top = top;
 	d.flight.start = start;
+	d.zigMu = 1.0f;
 	return d;
 }
 Def Human() {   // PARITY:faf TIFMissileCruise01

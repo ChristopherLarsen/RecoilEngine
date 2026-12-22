@@ -137,6 +137,7 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	w.endDistance = Num(ud, "spc_silo_flight_end_distance");
 	w.splitSpeed = Num(ud, "spc_silo_flight_split_speed");
 	w.splitAccel = Num(ud, "spc_silo_flight_split_accel");
+	if (w.Set() && !d.zigMu) d.zigMu = Num(ud, "spc_silo_flight_weave");
 	d.work = n("spc_silo_missile_work", 1);
 	d.mass = n("spc_silo_missile_cost_mass", 0);
 	d.energy = n("spc_silo_missile_cost_energy", 0);
