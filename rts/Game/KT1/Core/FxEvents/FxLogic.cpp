@@ -30,8 +30,23 @@ bool Mapped(const FxEventsConfig& config, std::string_view on, std::string_view 
 	});
 }
 
+// the flat direction from a unit towards the one that shot it; none: 0, 0. Also used by FxLogicUnits.cpp.
+void TowardsAttacker(const FxEnv& env, int32_t attacker, const Vec3& from, float& dx, float& dz) {
+	dx = dz = 0;
+	UnitNow by;
+	if (attacker < 0 || !env.world.unit(env.world.ctx, attacker, by)) return;
+	const float ax = by.pos.x - from.x;
+	const float az = by.pos.z - from.z;
+	const float l = std::sqrt(ax * ax + az * az);
+	if (l > 1) {
+		dx = ax / l;
+		dz = az / l;
+	}
+}
+
 namespace {
 
+constexpr float UNDER_WATER_Y = -5;                  // the explosion generator's: at or below it a strike is under water
 constexpr float PRUNE_BEAMS_S = 10;                  // DESIGN: fx_blasts.lua forgets old beam cells this often
 constexpr int64_t CONTACT_KEY_UNIT = 4096;           // saved key stride for the stock roster
 constexpr int32_t BEAM_KEY_WEAPON = 1000003;         // DESIGN: fx_blasts.lua beam key factor of the weapon
@@ -89,14 +104,32 @@ int64_t OwnerBase(const FxEnv& env, int64_t unit) {
 	return unit * std::max<int64_t>(CONTACT_KEY_UNIT, env.defs.weapons.size());
 }
 
-// fx_core: the weapon's hit set
+// the shot itself met a unit above the water; units that only its blast reaches do not count
+bool StruckUnit(const ExplosionIn& in) {
+	using Projectiles::Struck;
+	return (in.end.struck == Struck::GroundUnit || in.end.struck == Struck::AirUnit) && in.pos.y > UNDER_WATER_Y;
+}
+
+// fx_core: the weapon's hit set, or its own unit set where the shot struck a unit.
+// PARITY:lua Projectile.OnImpact: one set per strike, by what was struck and whatever the damage; under water always the underwater
+// one, which is the hit set's
 void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
-	bool hit = w.hit.effect != NO_EFFECT || w.hit.pooled;
-	if (hit && w.contactSteps > 0 && in.owner >= 0) {
-		hit = Spaced(env.state.contact, OwnerBase(env, in.owner) + in.weaponDef, env.step, w.contactSteps);
+	const bool ground = w.hit.effect != NO_EFFECT || w.hit.pooled;
+	const bool ownSet = w.unitSet.effect != NO_EFFECT;
+	if (!ground && !ownSet) return;
+	const int64_t key = OwnerBase(env, in.owner) + in.weaponDef;
+	if (w.contactSteps > 0 && in.owner >= 0 && !Spaced(env.state.contact, key, env.step, w.contactSteps)) return;
+	if (ownSet && StruckUnit(in)) {
+		if (w.unitSetSteps > 0 && in.owner >= 0 && !Spaced(env.state.contact, key, env.step, w.unitSetSteps)) return;
+		float dx = 0, dz = 0;
+		TowardsAttacker(env, in.owner, in.pos, dx, dz);
+		Spawn(env, w.unitSet, in.pos, {dx, env.config.core.confirm_dir_y, dz}, Priority::Hit, 0.0f, in.end);
+		return;
 	}
-	if (hit && w.unitHitTier >= 0 && env.world.unitsNear(env.world.ctx, in.pos, env.config.core.unit_hit_sphere)) hit = false;
-	if (hit) Spawn(env, w.hit, in.pos, UP, Priority::Hit, 0.0f, in.end);
+	if (!ground) return;
+	// without a set of its own the unit's confirmation stands in for the hit
+	if (!ownSet && w.unitHitTier >= 0 && env.world.unitsNear(env.world.ctx, in.pos, env.config.core.unit_hit_sphere)) return;
+	Spawn(env, w.hit, in.pos, UP, Priority::Hit, 0.0f, in.end);
 }
 
 void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size, float lifeS) {

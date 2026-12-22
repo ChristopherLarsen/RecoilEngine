@@ -59,6 +59,8 @@ struct BeamScorch {                               // WVFX-BEAM-001 R7: the beam 
 struct SynWeapon {
 	EffectRef hit;                                   // spawned from the explosion; none: NO_EFFECT
 	EffectRef confirm[static_cast<int>(Tier::Count)];     // the unit-hit confirmation by tier; none: NO_EFFECT
+	EffectRef unitSet;                               // the weapon's own set for the unit it strikes, once per strike; none: confirm
+	int32_t unitSetSteps = 0;                        // the least steps between two of them per shooter: a beam without contactSteps
 	int8_t unitHitTier = -1;                         // fx_unit_hit: the unit set replaces the ground hit; -1: no
 	int32_t contactSteps = 0;                        // fx_contact_every: a beam's hit sets per shooter
 	uint8_t depthTier = 0;                           // 1 .. 4: the depth look class; 0: no

@@ -23,6 +23,7 @@ constexpr Vec3 UP = {0.0f, 1.0f, 0.0f};   // DESIGN: the Lua's spawn direction
 }
 
 bool Mapped(const FxEventsConfig& config, std::string_view on, std::string_view display);   // FxLogic.cpp
+void TowardsAttacker(const FxEnv& env, int32_t attacker, const Vec3& from, float& dx, float& dz);   // FxLogic.cpp
 
 namespace {
 
@@ -51,7 +52,8 @@ void ForgetDamaged(FxState& s, int32_t unit) {
 
 // ---------------------------------------------------------------- a hit
 
-// fx_core: a short flash on the unit that was hit, at its surface towards the attacker
+// fx_core: a short flash on the unit that was hit, at its surface towards the attacker. A weapon with its own unit set has none here:
+// that one shows once per strike, from the explosion (FxLogic.cpp HitSet).
 void ConfirmHit(const FxEnv& env, const UnitHitIn& in) {
 	if (in.weaponDef < 0 || in.weaponDef >= static_cast<int32_t>(env.defs.weapons.size()) || !(in.damage > 0)) return;
 	const SynWeapon& w = env.defs.weapons[in.weaponDef];
@@ -65,16 +67,7 @@ void ConfirmHit(const FxEnv& env, const UnitHitIn& in) {
 	if (!env.world.unit(env.world.ctx, in.unit, hit)) return;
 	const float r = hit.radius;
 	float dx = 0, dz = 0;
-	UnitNow attacker;
-	if (in.attacker >= 0 && env.world.unit(env.world.ctx, in.attacker, attacker)) {
-		const float ax = attacker.pos.x - hit.mid.x;
-		const float az = attacker.pos.z - hit.mid.z;
-		const float l = std::sqrt(ax * ax + az * az);
-		if (l > 1) {
-			dx = ax / l;
-			dz = az / l;
-		}
-	}
+	TowardsAttacker(env, in.attacker, hit.mid, dx, dz);
 	int32_t tier = w.unitHitTier;
 	if (tier < 0) {
 		const float* limit = env.config.core.confirm_radius;

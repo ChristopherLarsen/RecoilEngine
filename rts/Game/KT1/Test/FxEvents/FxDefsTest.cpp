@@ -267,15 +267,16 @@ KT1_RATE_CASE("FXDEFS-UNITHIT", "confirmations, the unit set, a beam's gap, dept
 KT1_CASE("FXDEFS-UNIT-SET", "a weapon's own set for a unit that is hit, else its class's") {
 	Fixture f;
 	for (const char* name : {"fxw_h001_hit", "fxw_h001_confirm", "fxw_h002_hit"}) f.facts.effects.push_back(name);
-	const auto sets = [&](const FxWeaponFacts& w) {
-		std::string names;
-		for (const EffectRef& r : f.Weapon(w).confirm) names += f.ids.Name(r.effect) + " ";
+	const auto sets = [&](const FxWeaponFacts& w) {   // the own set, then the confirmation of each tier
+		const SynWeapon made = f.Weapon(w);
+		std::string names = f.ids.Name(made.unitSet.effect) + " ";
+		for (const EffectRef& r : made.confirm) names += f.ids.Name(r.effect) + " ";
 		return names;
 	};
-	const std::string own = "fxw_h001_confirm fxw_h001_confirm fxw_h001_confirm fxw_h001_confirm ";
-	const std::string shared = "sp_hum_shell_s_confirm sp_hum_shell_m_confirm sp_hum_shell_l_confirm sp_hum_shell_xl_confirm ";
-	const std::string none = "- - - - ";
-	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_hit"}, {"fx_unit_hit", "1"}})) == own, "its own, for every size of unit");
+	const std::string own = "fxw_h001_confirm - - - - ";
+	const std::string shared = "- sp_hum_shell_s_confirm sp_hum_shell_m_confirm sp_hum_shell_l_confirm sp_hum_shell_xl_confirm ";
+	const std::string none = "- - - - - ";
+	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_hit"}, {"fx_unit_hit", "1"}})) == own, "its own, and no confirmation");
 	CHECK(sets(Gun("odd", "l", {{"fx_hit", "fxw_h001_hit"}})) == own, "its own where the class has none");
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h002_hit"}})) == shared, "its own hit without a unit set");
 	CHECK(sets(Gun("shell", "l")) == shared, "a library hit keeps a set per tier");
@@ -283,6 +284,12 @@ KT1_CASE("FXDEFS-UNIT-SET", "a weapon's own set for a unit that is hit, else its
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_confirm"}})) == shared, "a name that is no hit");
 	CHECK(sets(Gun("odd", "l")) == none, "neither");
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_hit"}, {"fx_pooled", "1"}})) == none, "pooled: no confirmation");
+	FxWeaponFacts beam = Gun("beam", "m", {{"fx_hit", "fxw_h001_hit"}});
+	CHECK(f.Weapon(beam).unitSetSteps == 0, "a shell shows every strike");
+	beam.type = "BeamLaser";
+	CHECK(f.Weapon(beam).unitSetSteps == Rate::Steps(f.config.core.confirm_gap_s), "a beam without a contact gap has the confirmation's");
+	beam.params["fx_contact_every"] = "3";
+	CHECK(f.Weapon(beam).unitSetSteps == 0 && f.Weapon(beam).contactSteps > 0, "a beam with a contact gap keeps that one");
 }
 
 KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprint of a unit") {
