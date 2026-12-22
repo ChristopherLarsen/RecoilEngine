@@ -2,6 +2,7 @@
 
 #include "HudKit.h"
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
+#include "Game/KT1/Core/HudKit/Kept.h"
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/GlobalUnsynced.h"
@@ -21,6 +22,8 @@
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
+#include <RmlUi/Core/StyleSheetSpecification.h>
+
 #include <cstdlib>
 #include <utility>
 
@@ -32,6 +35,12 @@ constexpr const char* HUD = "hud";
 // Track the actual controllers, not mod options. A LuaUI reload can destroy
 // the document without releasing every widget. Observer pointers then expire.
 Rml::ObserverPtr<Rml::Element> ordersDocument, buildDocument;
+
+// a search by id walks the whole document, and the panels ask for the same elements every frame
+Core::HudKit::FoundById<Rml::ObserverPtr<Rml::Element>> found;
+Core::HudKit::GivenMarkup<Rml::ObserverPtr<Rml::Element>> given;
+bool Alive(const Rml::ObserverPtr<Rml::Element>& ref) { return static_cast<bool>(ref); }
+
 void CommandOwner(const std::string& key, Rml::ObserverPtr<Rml::Element> doc) {
 	if (key == "hudorders") ordersDocument = doc;
 	if (key == "hudbuild") buildDocument = doc;
@@ -130,11 +139,44 @@ Rml::ElementDocument* Document() {
 
 Rml::Element* El(const std::string& id) {
 	auto* document = Document();
-	return document == nullptr ? nullptr : document->GetElementById(id);
+	if (document == nullptr) {
+		found.Clear();
+		given.Clear();
+		return nullptr;
+	}
+	return found.Find(id,
+		[&](const Rml::ObserverPtr<Rml::Element>& ref) -> Rml::Element* {
+			auto* e = ref.get();
+			return e != nullptr && e->GetOwnerDocument() == document && e->GetId() == id ? e : nullptr;   // one taken out has no document
+		},
+		[&]() -> Rml::Element* { return document->GetElementById(id); },
+		[](Rml::Element* e) { return e->GetObserverPtr(); });
 }
 
 void Text(Rml::Element& element, const std::string& rml) {
-	if (element.GetInnerRML() != rml) element.SetInnerRML(rml);
+	const auto written = element.GetInnerRML();
+	if (written == rml || given.Same(&element, rml, written, Alive)) return;
+	element.SetInnerRML(rml);
+	given.Note(&element, element.GetObserverPtr(), rml, element.GetInnerRML(), Alive);
+}
+
+void Style(Rml::Element& element, const char* property, const std::string& value) {
+	Rml::PropertyDictionary wanted;
+	if (Rml::StyleSheetSpecification::ParsePropertyDeclaration(wanted, property, value)) {
+		const auto& set = element.GetLocalStyleProperties();
+		bool same = true;
+		for (const auto& [id, want]: wanted.GetProperties()) {
+			const auto now = set.find(id);
+			same = same && now != set.end() && now->second == want;
+		}
+		if (same) return;
+	}
+	element.SetProperty(property, value);
+}
+
+void Attribute(Rml::Element& element, const char* name, const std::string& value) {
+	const auto* now = element.GetAttribute(name);
+	if (now == nullptr || now->GetType() != Rml::Variant::STRING || now->Get<Rml::String>() != value) element.SetAttribute(name, value);
 }
 
 void Text(const std::string& id, const std::string& rml) {

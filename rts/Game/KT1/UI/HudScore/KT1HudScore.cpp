@@ -390,9 +390,9 @@ private:
 		Class("rcol", "tall", height >= TALL * dp);
 		obsSeen = obsSeen || observer;
 		Class("sb-obs", "hidden", !obsSeen);
-		if (auto* e = HudKit::El("sb-obs")) e->SetProperty("height", Dp(replay ? rowReplay : rowLive));
-		if (auto* e = HudKit::El("sv-sl")) e->SetProperty("right", Dp(inset));
-		if (auto* e = HudKit::El("sv-sl-read")) e->SetProperty("width", Dp(inset));
+		if (auto* e = HudKit::El("sb-obs")) HudKit::Style(*e, "height", Dp(replay ? rowReplay : rowLive));
+		if (auto* e = HudKit::El("sv-sl")) HudKit::Style(*e, "right", Dp(inset));
+		if (auto* e = HudKit::El("sv-sl-read")) HudKit::Style(*e, "width", Dp(inset));
 		Class("sv-sl", "hidden", !replay);
 		Class("sv-sl-read", "hidden", !replay);
 		Class("sb-obs", "me", observer && M::FullView());

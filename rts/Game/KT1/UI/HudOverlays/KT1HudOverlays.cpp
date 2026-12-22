@@ -46,6 +46,7 @@ namespace U = HudUnits;
 constexpr char NAME[] = "HudOverlays";
 constexpr float PING_LIFE = 6.0f;         // UI-SPEC 11.2 starting value, PLACEHOLDER
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds
+constexpr float LOOK = 0.1f;              // DESIGN: seconds between two looks through all units for the ones with a label
 
 class HudOverlays final: public HudKit::Panel {
 public:
@@ -173,6 +174,7 @@ private:
 	void Screen() {
 		drawn = 0;
 		const bool bars = !ProfileIs("bars", false);
+		FindLabelled();
 		Upgrades(bars);
 		if (hidden) return;
 		if (bars) Names();
@@ -202,6 +204,26 @@ private:
 		drawn = labels.size();
 		HudDraw::End();
 	}
+	static bool Commander(int u) {
+		const auto* d = U::Find(U::Seen(u).def);
+		return d != nullptr && d->CommandUnit();
+	}
+	// The commanders and the units with a given name, all armies in team order. Every reader checks its units again, so a
+	// list some frames old only delays a label that is new.
+	void FindLabelled() {
+		const float now = HudKit::Now();
+		const std::pair key{pingView, ProfileIs("unitnames", true)};
+		if (lookedAt >= 0.0f && now >= lookedAt && now - lookedAt < LOOK && key == lookedFor) return;
+		lookedAt = now;
+		lookedFor = key;
+		labelled.clear();
+		for (const auto& army: M::Armies()) {
+			if (army.gaia) continue;
+			for (const int u: U::OfTeam(army.team)) {
+				if (Commander(u) || (key.second && !U::GivenName(u).empty())) labelled.push_back(u);
+			}
+		}
+	}
 	void Names() {
 		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);   // the options' defaults: on, off
 		if (!players && !given) return;
@@ -211,23 +233,21 @@ private:
 		const HudDraw::Rgba colour = chosen == "white" ? HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f}
 			: chosen == "yellow" ? HudDraw::Rgba{0.95f, 0.85f, 0.3f, 1.0f} : HudDraw::Rgba{0.15f, 0.75f, 0.2f, 1.0f};   // DESIGN (2026-12-11)
 		constexpr float FULL = 255.0f;                                   // DESIGN: bytes
-		for (const auto& army: M::Armies()) {
-			if (army.gaia) continue;
-			for (const int u: U::OfTeam(army.team)) {
-				if (!U::LabelVisible(L, u, attached)) continue;
-				const auto* d = U::Find(U::Seen(u).def);
-				const bool commander = players && d != nullptr && d->CommandUnit();
-				const auto name = given ? U::GivenName(u) : std::string();
-				if (!commander && name.empty()) continue;
-				const auto unit = M::Unit(L, u);
-				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
-				if (!unit.valid || at.z >= 1.0f) continue;
-				const auto shown = commander ? Core::Front::PlayerName(ProfileChoice("playernames"), army.name,
-					!M::Spectating() && !M::Allied(army.team, M::MyTeam()), army.team + 1) : std::nullopt;
-				if (shown) HudDraw::Text(*shown, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
-					{static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
-				if (!name.empty() && !(shown && name == army.name)) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
-			}
+		for (const int u: labelled) {
+			if (!U::LabelVisible(L, u, attached)) continue;
+			const bool commander = players && Commander(u);
+			const auto name = given ? U::GivenName(u) : std::string();
+			if (!commander && name.empty()) continue;
+			const auto army = M::Army(U::TeamOf(u));
+			if (!army || army->gaia) continue;
+			const auto unit = M::Unit(L, u);
+			const auto at = S::OnScreen({unit.x, unit.y, unit.z});
+			if (!unit.valid || at.z >= 1.0f) continue;
+			const auto shown = commander ? Core::Front::PlayerName(ProfileChoice("playernames"), army->name,
+				!M::Spectating() && !M::Allied(army->team, M::MyTeam()), army->team + 1) : std::nullopt;
+			if (shown) HudDraw::Text(*shown, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
+				{static_cast<float>(army->rgb[0]) / FULL, static_cast<float>(army->rgb[1]) / FULL, static_cast<float>(army->rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
+			if (!name.empty() && !(shown && name == army->name)) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
 		}
 		HudDraw::End();
 	}
@@ -238,30 +258,28 @@ private:
 		}
 		constexpr float HALF = 40.0f, FROM = 52.0f, TO = 58.0f, TEXT = 11.0f;   // DESIGN (2026-12-11): interface pixels over the unit
 		const bool attached = !ProfileIs("lifebars_attached", false);
-		for (const auto& army: M::Armies()) {
-			if (army.gaia || army.team == M::MyTeam() || !M::Allied(M::MyTeam(), army.team)) continue;   // 15-006
-			for (const int u: U::OfTeam(army.team)) {
-				const auto* d = U::Find(U::Seen(u).def);
-				if (d == nullptr || !d->CommandUnit()) continue;
-				const bool now = U::Rule(u, "cmd_upgrading") == 1.0f;
-				const auto name = U::TextParam(u, "cmd_upgrade_name");
-				const auto was = upgrading.find(u);
-				if (now && (was == upgrading.end() || was->second != name)) {
-					upgrading[u] = name;
-					Notice(u, army.name + " started an upgrade: " + name);
-				} else if (!now && was != upgrading.end()) {
-					Notice(u, army.name + (U::Rule(u, "cmd_upgrade_done") == 1.0f ? " completed an upgrade: " : " cancelled an upgrade: ") + was->second);
-					upgrading.erase(was);
-				}
-				if (!now || hidden || !bars || !U::LabelVisible(L, u, attached)) continue;
-				const auto unit = M::Unit(L, u);
-				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
-				if (!unit.valid || at.z >= 1.0f) continue;
-				const float s = Scale(), done = std::clamp(U::Rule(u, "cmd_upgrade_progress").value_or(0.0f), 0.0f, 1.0f);
-				HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.65f}, {at.x - HALF * s, at.y + FROM * s, at.x + HALF * s, at.y + TO * s});          // DESIGN (2026-12-11)
-				HudDraw::Rect({0.95f, 0.75f, 0.2f, 0.95f}, {at.x - HALF * s, at.y + FROM * s, at.x + (2.0f * done - 1.0f) * HALF * s, at.y + TO * s});   // DESIGN (2026-12-11)
-				HudDraw::Text(name, at.x, at.y + (TO + TEXT) * s, TEXT * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);
+		for (const int u: labelled) {
+			const int team = U::TeamOf(u), me = M::MyTeam();
+			if (team < 0 || team == me || !M::Allied(me, team) || !Commander(u)) continue;   // 15-006
+			const auto army = [team] { return M::Army(team).value_or(HudArmy{}); };
+			const bool now = U::Rule(u, "cmd_upgrading") == 1.0f;
+			const auto name = U::TextParam(u, "cmd_upgrade_name");
+			const auto was = upgrading.find(u);
+			if (now && (was == upgrading.end() || was->second != name)) {
+				upgrading[u] = name;
+				Notice(u, army().name + " started an upgrade: " + name);
+			} else if (!now && was != upgrading.end()) {
+				Notice(u, army().name + (U::Rule(u, "cmd_upgrade_done") == 1.0f ? " completed an upgrade: " : " cancelled an upgrade: ") + was->second);
+				upgrading.erase(was);
 			}
+			if (!now || hidden || !bars || !U::LabelVisible(L, u, attached)) continue;
+			const auto unit = M::Unit(L, u);
+			const auto at = S::OnScreen({unit.x, unit.y, unit.z});
+			if (!unit.valid || at.z >= 1.0f) continue;
+			const float s = Scale(), done = std::clamp(U::Rule(u, "cmd_upgrade_progress").value_or(0.0f), 0.0f, 1.0f);
+			HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.65f}, {at.x - HALF * s, at.y + FROM * s, at.x + HALF * s, at.y + TO * s});          // DESIGN (2026-12-11)
+			HudDraw::Rect({0.95f, 0.75f, 0.2f, 0.95f}, {at.x - HALF * s, at.y + FROM * s, at.x + (2.0f * done - 1.0f) * HALF * s, at.y + TO * s});   // DESIGN (2026-12-11)
+			HudDraw::Text(name, at.x, at.y + (TO + TEXT) * s, TEXT * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);
 		}
 		HudDraw::End();
 	}
@@ -353,6 +371,9 @@ private:
 	std::vector<C::EdgePing> pings;
 	std::pair<int, bool> pingView{-1, false};
 	std::vector<Arrow> arrows;            // drawn this frame
+	std::vector<int> labelled;            // FindLabelled's units, when and for which view and option they were found
+	float lookedAt = -1.0f;
+	std::pair<std::pair<int, bool>, bool> lookedFor;
 };
 
 } // namespace

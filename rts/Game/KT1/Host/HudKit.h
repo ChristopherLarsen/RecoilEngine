@@ -61,6 +61,10 @@ Rml::ElementDocument* Document();
 Rml::Element* El(const std::string& id);
 void Text(const std::string& id, const std::string& rml);              // hud.text: set when it differs
 void Text(Rml::Element& element, const std::string& rml);
+// The document lays itself out (or rebuilds the element's picture) again on every set, also of an equal value: these set a
+// property or attribute only when it differs from the one the element was given.
+void Style(Rml::Element& element, const char* property, const std::string& value);
+void Attribute(Rml::Element& element, const char* name, const std::string& value);
 void Class(const std::string& id, const char* name, bool on);          // hud.class: a missing element is skipped
 std::optional<Rect> PanelRect(const std::string& id);                  // hud.Rect without the hidden test
 struct Size { float width, height; };

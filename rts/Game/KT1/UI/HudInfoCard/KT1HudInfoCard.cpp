@@ -18,6 +18,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <set>
+#include <tuple>
 
 namespace KT1 {
 namespace {
@@ -126,7 +127,32 @@ private:
 		}
 		return false;
 	}
+	// What the card says changes with the simulation, so between two steps the last text stands. Orders also reach the units
+	// of a paused match, and names come with messages: hence the time as well.
+	bool Stale() {
+		constexpr float LONGEST = 0.1f;   // DESIGN: seconds a text may stand while the simulation does not move
+		const auto now = std::make_tuple(M::Frame(), id, kind);
+		const float at = HudKit::Now();
+		if (lastMarkup && composedFor == now && at - composedAt < LONGEST) return false;
+		composedFor = now;
+		composedAt = at;
+		return true;
+	}
 	void Render() {
+		std::string rml;
+		const bool stale = Stale();
+		if (stale) rml = Compose();
+		const bool on = !shown.empty() && !detail;
+		auto* e = HudKit::El("info");
+		if (stale && !shown.empty() && e != nullptr && rml != lastMarkup) {
+			e->SetInnerRML(rml);
+			lastMarkup = std::move(rml);
+		}
+		if (on != shownOn || (e != nullptr && e->IsClassSet("hidden") == (on && !hidden))) Show("info", on);
+		shownOn = on;
+		HudKit::Class("hud", "hover-card", hover && on && !hidden);   // hover takes the unit panel's place
+	}
+	std::string Compose() {               // the card's markup; sets what it shows
 		std::string rml;
 		shown.clear();
 		if (id && kind == "feature") {
@@ -144,15 +170,7 @@ private:
 				if (rml.empty()) rml = "<div class=\"ic-port\" id=\"ic-port\"><div class=\"face\">?</div></div><div class=\"ic-name\">Unknown unit</div>";   // leaf 18-167: the generic mark
 			}
 		}
-		const bool on = !shown.empty() && !detail;
-		auto* e = HudKit::El("info");
-		if (!shown.empty() && e != nullptr && rml != lastMarkup) {
-			e->SetInnerRML(rml);
-			lastMarkup = std::move(rml);
-		}
-		if (on != shownOn || (e != nullptr && e->IsClassSet("hidden") == (on && !hidden))) Show("info", on);
-		shownOn = on;
-		HudKit::Class("hud", "hover-card", hover && on && !hidden);   // hover takes the unit panel's place
+		return rml;
 	}
 
 	std::string FeatureCard() {
@@ -309,6 +327,8 @@ private:
 	std::map<int, Sighting> seen;         // units that left my sight
 	int seenBy = -1;
 	std::optional<std::string> lastMarkup;
+	std::optional<std::tuple<int, std::optional<int>, std::string>> composedFor;   // the simulation's frame, id, kind
+	float composedAt = 0.0f;
 	std::optional<bool> shownOn;
 	std::optional<int> id, single;        // single: the one selected unit
 	std::vector<HudPlates::CargoCell> cargo;

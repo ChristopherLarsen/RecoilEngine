@@ -190,9 +190,11 @@ class Groups {
 public:
 	void Assign(int g, const Units& units, bool steal) {
 		sets.erase(g);
+		named = false;
 		Add(g, units, steal);
 	}
 	void Add(int g, const Units& units, bool steal) {
+		named = false;
 		for (const int u: units) {
 			if (steal) for (auto& [n, set]: sets) if (n != g) set.erase(u);
 			sets[g].insert(u);
@@ -202,7 +204,7 @@ public:
 	Units Members(int g, Alive alive) {
 		const auto found = sets.find(g);
 		if (found == sets.end()) return {};
-		std::erase_if(found->second, [&](int u) { return !alive(u); });
+		if (std::erase_if(found->second, [&](int u) { return !alive(u); }) > 0) named = false;
 		Units out(found->second.begin(), found->second.end());
 		if (out.empty()) sets.erase(found);
 		return out;
@@ -212,9 +214,13 @@ public:
 		for (const auto& [n, set]: sets) if (set.contains(u)) out.push_back(n);
 		return out;
 	}
-	// Both label options follow the HUD's own groups in hotkey order (1 through 9, then 0).
-	std::map<int, std::string> LabelsByUnit(int count) const {
-		std::map<int, std::string> names;
+	// Both label options follow the HUD's own groups in hotkey order (1 through 9, then 0). Drawn every frame, so the
+	// texts are kept until a group changes; the reference holds until then.
+	const std::map<int, std::string>& LabelsByUnit(int count) const {
+		if (named && namedCount == count) return names;
+		names.clear();
+		named = true;
+		namedCount = count;
 		for (int n = 1; n <= count; ++n) {
 			const int key = n % count;
 			const auto found = sets.find(key);
@@ -229,6 +235,7 @@ public:
 	}
 	Units Forget(int u) {
 		const auto was = Of(u);
+		if (!was.empty()) named = false;
 		for (const int n: was) if (auto& set = sets[n]; set.erase(u) > 0 && set.empty()) sets.erase(n);
 		return was;
 	}
@@ -239,16 +246,25 @@ public:
 		Forget(u);
 		if (previous) std::erase(*previous, u);
 	}
-	void Join(int u, const Units& groups) { for (const int n: groups) sets[n].insert(u); }
+	void Join(int u, const Units& groups) {
+		if (!groups.empty()) named = false;
+		for (const int n: groups) sets[n].insert(u);
+	}
 	// REQ UI-HANDOFF v7 UI-111. Inheritance copies all memberships without stealing from the factory.
 	void Produced(int unit, int factory, bool own, bool inherit) {
 		if (own && inherit) Join(unit, Of(factory));
 	}
 	const std::map<int, std::set<int>>& All() const { return sets; }
-	void Clear() { sets.clear(); }
+	void Clear() {
+		sets.clear();
+		named = false;
+	}
 
 private:
 	std::map<int, std::set<int>> sets;
+	mutable std::map<int, std::string> names;   // LabelsByUnit's, while `named`
+	mutable bool named = false;
+	mutable int namedCount = 0;
 };
 
 // REQ UI-HANDOFF v7 UI-112. Both the bar and the number keys use this timer.

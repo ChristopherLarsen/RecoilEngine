@@ -675,8 +675,8 @@ void HudBuild::PlaceCard() {
 	const float ratio = HudKit::DpRatio();
 	const auto view = HudKit::ViewSize();
 	const float left = menu->GetAbsoluteLeft();
-	card->SetProperty("left", Fmt("%dpx", static_cast<int>(std::floor(std::max(0.0f, std::min(view.width - CARD_WIDTH * ratio, left))))));
-	card->SetProperty("bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - menu->GetAbsoluteTop() + CARD_GAP * ratio))));
+	HudKit::Style(*card, "left", Fmt("%dpx", static_cast<int>(std::floor(std::max(0.0f, std::min(view.width - CARD_WIDTH * ratio, left))))));
+	HudKit::Style(*card, "bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - menu->GetAbsoluteTop() + CARD_GAP * ratio))));
 }
 
 void HudBuild::ClickItem(const Item& it, int button, int forced) {

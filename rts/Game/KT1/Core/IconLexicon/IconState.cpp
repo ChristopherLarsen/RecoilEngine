@@ -50,6 +50,15 @@ void Dirty(IconState& state, int32_t place) {
 	state.dirty.push_back({place, 1});
 }
 
+void DirtyRange(IconState& state, int32_t first, int32_t count) {
+	if (state.dirty.size() == state.dirty.capacity() && !state.dirty.empty()) {
+		state.dirty.clear();
+		first = 0;
+		count = static_cast<int32_t>(state.instances.size());
+	}
+	state.dirty.push_back({first, count});
+}
+
 void SetContact(IconState& state, int32_t place, bool contact) {
 	const auto it = std::lower_bound(state.contacts.begin(), state.contacts.end(), place);
 	const bool listed = it != state.contacts.end() && *it == place;
@@ -95,6 +104,47 @@ void Remember(IconState& state, int32_t slot, const IconUnitFacts& unit, uint16_
 	state.bits[slot] = bits;
 	state.kind[slot] = static_cast<uint8_t>(kind);
 	state.run[slot] = static_cast<uint8_t>(run);
+}
+
+// where a rebuild would put the unit: before order entry `result`. The unit's own entry and the holes do not count. A dying
+// unit (born 0) keeps an old place in the middle of its run, so such an entry decides only when no other of the run does.
+int32_t TargetPlace(const IconState& state, int32_t id, uint32_t born, uint8_t run) {
+	int32_t behindUnborn = GONE;
+	for (int32_t at = static_cast<int32_t>(state.order.size()) - 1; at >= 0; --at) {
+		const int32_t other = state.order[at];
+		if (other == GONE || other == id) continue;
+		const int32_t slot = state.units.SlotOf(other);
+		if (state.run[slot] > run) continue;
+		if (state.run[slot] < run) return behindUnborn != GONE ? behindUnborn : at + 1;
+		const uint32_t theirs = state.born[slot];
+		if (theirs == 0 && born != 0) {
+			if (behindUnborn == GONE) behindUnborn = at + 1;
+		} else if (theirs < born || (theirs == born && other < id)) return at + 1;
+	}
+	return behindUnborn != GONE ? behindUnborn : 0;
+}
+
+// moves the entry at `at` before the entry `before`; the ones between close up. Returns its new place.
+int32_t MoveEntry(IconState& state, int32_t at, int32_t before) {
+	const int32_t to = before > at ? before - 1 : before;
+	if (to == at) return at;
+	const int32_t first = std::min(at, to), last = std::max(at, to);
+	const auto turn = [&](auto& list) {
+		const auto begin = list.begin();
+		if (to > at) std::rotate(begin + at, begin + at + 1, begin + to + 1);
+		else std::rotate(begin + to, begin + at, begin + at + 1);
+	};
+	turn(state.order);
+	turn(state.instances);
+	for (int32_t i = first; i <= last; ++i) {
+		if (state.order[i] != GONE) state.place[state.units.SlotOf(state.order[i])] = i;
+	}
+	const auto from = std::lower_bound(state.contacts.begin(), state.contacts.end(), first);
+	const auto end = std::upper_bound(from, state.contacts.end(), last);
+	for (auto it = from; it != end; ++it) *it = *it == at ? to : *it + (to > at ? -1 : 1);
+	std::sort(from, end);
+	DirtyRange(state, first, last - first + 1);
+	return to;
 }
 
 bool Friendly(const IconUnitFacts& unit) { return unit.relation == Relation::Self || unit.relation == Relation::Ally; }
@@ -315,6 +365,10 @@ void RefreshIconStatus(IconState& state, int32_t slot, const IconUnitFacts& unit
 
 void IconMarkAll(IconState& state) { state.rebuild = true; }
 
+int32_t IconHoles(const IconState& state) {
+	return static_cast<int32_t>(std::count(state.order.begin(), state.order.end(), GONE));
+}
+
 void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& params,
                   std::span<const IconUnitFacts> facts, std::span<const IconClass> classes, std::span<const Paint> paints) {
 	for (int32_t slot = 0; slot < state.units.Size(); ++slot) {
@@ -386,25 +440,36 @@ bool ApplyIcon(IconState& state, const IconConfig& config, const IconParams& par
 	IconInstance made;
 	const bool shown = MakeInstance(config, params, cls, unit, paint, kind, made);
 	if (!shown) kind = IconKind::None;
-	const Run run = RunOf(cls, unit, params, config, kind);
+	Run run = RunOf(cls, unit, params, config, kind);
 	int32_t at = state.place[slot];
-	if (at != GONE && shown && static_cast<uint8_t>(run) != state.run[slot]) {   // it moves to another run
-		state.rebuild = true;
-		return false;
+	if (at != GONE && !shown) run = static_cast<Run>(state.run[slot]);   // a hidden unit keeps its place, so its run too
+	if (at != GONE && static_cast<uint8_t>(run) != state.run[slot]) {   // it moves to another run
+		if (state.inserts <= 0) {
+			state.rebuild = true;
+			return false;
+		}
+		--state.inserts;
+		at = MoveEntry(state, at, TargetPlace(state, unit.id, state.born[slot], static_cast<uint8_t>(run)));
+		state.tailRun = std::max(state.tailRun, static_cast<uint8_t>(run));
 	}
 	if (at == GONE && shown) {
 		// only the newest unit of the latest run has its place at the end; any other has to be inserted inside the order
 		const bool room = static_cast<int32_t>(state.order.size()) < state.limit;
-		if (!room || state.born[slot] <= state.newestBorn || static_cast<uint8_t>(run) < state.tailRun) {
+		const bool last = state.born[slot] > state.newestBorn && static_cast<uint8_t>(run) >= state.tailRun;
+		if (!room || (!last && state.inserts <= 0)) {
 			state.rebuild = true;
 			return false;
 		}
-		state.newestBorn = state.born[slot];
-		state.tailRun = static_cast<uint8_t>(run);
 		at = static_cast<int32_t>(state.order.size());
 		state.order.push_back(unit.id);
 		state.instances.push_back(IconInstance{});
 		state.place[slot] = at;
+		if (!last) {
+			--state.inserts;
+			at = MoveEntry(state, at, TargetPlace(state, unit.id, state.born[slot], static_cast<uint8_t>(run)));
+		}
+		state.newestBorn = std::max(state.newestBorn, state.born[slot]);
+		state.tailRun = std::max(state.tailRun, static_cast<uint8_t>(run));
 	}
 	const bool was = state.kind[slot] != static_cast<uint8_t>(IconKind::None);
 	Remember(state, slot, unit, BitsOf(config.style, params, unit, kind), kind, run);

@@ -15,6 +15,7 @@
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawWrites.h"
+#include "Game/KT1/Prof/KT1ScopeTimer.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/Input/KeyInput.h"
@@ -29,6 +30,9 @@ constexpr float NONE_SIZE = 0.1f;        // DESIGN (icon_lex): the transparent e
 constexpr float NONE_DISTANCE = 1.0f;    // DESIGN (icon_lex): and its distance factor
 constexpr float HALF_UP = 0.5f;          // DESIGN: the switch distance rounds to a whole elmo, as the HUD set it
 constexpr int RGBA = 4;                  // DESIGN: red, green, blue, alpha
+constexpr int SLICES = 8;                // DESIGN: frames a look at every unit is spread over; at 60 fps, at most 133 ms
+constexpr int MOST_INSERTS = 16;         // DESIGN: units put inside the draw order in a frame; past it one rebuild costs less
+constexpr int FEW_HOLES = 64;            // DESIGN: places of units that left, kept without looking at their share
 constexpr float BLINK_OVER = 1e-6f;      // DESIGN: an end time already past, for the next blink step to clear
 
 std::string_view Param(const DrawView& view, int defId, const char* key) {
@@ -177,8 +181,19 @@ void Runtime::ReadParams(const FrameFacts& frame) {
 	pastDefault = !off && (force || zoom >= defaultZoom);
 	const float dist = SupComZoomLevel::DistForWidth(defaultZoom / lod);
 	switchDistance = dist > 0.0f ? std::floor(dist + HALF_UP) : -1.0f;
-	if (frame.SelectionChanges() != selectionChanges) IL::IconMarkAll(state);
+	if (frame.SelectionChanges() != selectionChanges && !state.rebuild) MarkSelection(frame);
 	selectionChanges = frame.SelectionChanges();
+}
+
+// a selection changes the icons of the units that joined or left it
+void Runtime::MarkSelection(const FrameFacts& frame) {
+	scratch.clear();
+	for (int32_t slot = 0; slot < state.units.Size(); ++slot) {
+		const int32_t id = state.units.IdOf(slot);
+		if (((state.bits[slot] & IL::ICON_SELECTED) != 0) != frame.IsSelected(id)) scratch.push_back(id);
+	}
+	if (static_cast<int>(scratch.size()) > MOST_INSERTS) return IL::IconMarkAll(state);
+	for (const int32_t id: scratch) IL::IconMark(state, id);
 }
 
 // the topmost box under the pointer: read when the pointer or the camera moved, and every few frames under a still one
@@ -194,8 +209,11 @@ void Runtime::Hover(const FrameFacts& frame) {
 	hoverAge = 0;
 	const int hit = IL::HitRect(Rects(), static_cast<float>(p.x), static_cast<float>(p.y));
 	if (hit == params.hovered) return;
+	// PARITY (icons I-4): the hovered unit draws last, above every other icon; the one before goes back to its own run
+	for (const int id: {params.hovered, hit}) {
+		if (id >= 0 && state.units.Has(id)) IL::IconMark(state, id);
+	}
 	params.hovered = hit;
-	IL::IconMarkAll(state);   // PARITY (icons I-4): the hovered unit draws last, above every other icon
 }
 
 bool Runtime::ApplyUnit(const DrawContext& ctx, int id) {
@@ -221,7 +239,26 @@ void Runtime::ApplyContacts(const DrawContext& ctx) {
 	}
 }
 
+// A change no event named: every refresh_frames each unit is written again, a slice a frame. Unchanged ones cost no upload.
+void Runtime::Sweep(const DrawContext& ctx) {
+	const int slice = age - config.view.refresh_frames;
+	if (slice < 0) return;
+	if (slice >= SLICES) {
+		age = 0;
+		const int holes = IL::IconHoles(state);
+		if (holes > FEW_HOLES && holes * 4 > static_cast<int>(state.order.size())) IL::IconMarkAll(state);   // DESIGN: a quarter
+		return;
+	}
+	if (slice == 0) ReadPaints(ctx.view);
+	for (int slot = slice; slot < state.units.Size(); slot += SLICES) IL::IconMark(state, state.units.IdOf(slot));
+	const auto& ids = ctx.view.UnitIds();   // and the ones no event ever named
+	for (size_t i = slice; i < ids.size(); i += SLICES) {
+		if (!state.units.Has(ids[i])) IL::IconMark(state, ids[i]);
+	}
+}
+
 void Runtime::Rebuild(const DrawContext& ctx) {
+	Prof::ScopeTimer timer("KT1::Icons::Rebuild");
 	facts.clear();
 	IL::IconUnitFacts unit;
 	for (const int id : ctx.view.UnitIds()) {
@@ -242,18 +279,19 @@ void Runtime::Update(const DrawContext& ctx) {
 	ReadViewer(ctx.view);
 	ReadParams(ctx.facts);
 	Hover(ctx.facts);
-	if (++age >= config.view.refresh_frames) IL::IconMarkAll(state);   // a change no event named
+	++age;
+	state.inserts = MOST_INSERTS;
 	// Pause, stun, transport and script markers can change without a draw
 	// event. Spread reads over eight frames and leave unchanged GPU data alone.
 	if (!state.rebuild) {
-		constexpr int SLICES = 8;   // DESIGN: at 60 fps, at most 133 ms
 		IL::IconUnitFacts unit;
 		for (int slot = (age - 1) % SLICES; slot < state.units.Size(); slot += SLICES) {
 			if (ReadUnit(ctx.view, viewer, state.units.IdOf(slot), unit))
 				IL::RefreshIconStatus(state, slot, unit);
 		}
-		Apply(ctx);
+		Sweep(ctx);
 	}
+	if (!state.rebuild) Apply(ctx);
 	if (!state.rebuild) ApplyContacts(ctx);
 	if (state.rebuild) Rebuild(ctx);
 	IL::BlinkStep(state, config.view, Seconds(ctx.facts));

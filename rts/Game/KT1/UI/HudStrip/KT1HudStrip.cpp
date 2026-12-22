@@ -165,7 +165,7 @@ private:
 	}
 	static void CountText(size_t i, size_t count) {
 		HudKit::Text(Id("ss-n", i), Core::HudSelect::Grid::ShowCount(count) ? std::to_string(count) : std::string());
-		if (auto* e = HudKit::El(Id("ss-n", i))) e->SetProperty("visibility", Core::HudSelect::Grid::ShowCount(count) ? "visible" : "hidden");
+		if (auto* e = HudKit::El(Id("ss-n", i))) HudKit::Style(*e, "visibility", Core::HudSelect::Grid::ShowCount(count) ? "visible" : "hidden");
 	}
 	static int Tech(int def) {
 		const auto* d = U::Find(def);
@@ -261,7 +261,7 @@ private:
 		constexpr float PERCENT = 100.0f;            // DESIGN: a whole in percent
 		auto* e = HudKit::El(id);
 		if (e == nullptr) return;
-		e->SetProperty("width", HudKit::Number(part * PERCENT, "%.1f") + "%");
+		HudKit::Style(*e, "width", HudKit::Number(part * PERCENT, "%.1f") + "%");
 		if (shield) return;
 		e->SetClass("damaged", part <= HEALTHY && part > CRITICAL);
 		e->SetClass("critical", part <= CRITICAL);
@@ -271,7 +271,7 @@ private:
 		Class(wrap, "hidden", t.shieldMost <= 0.0f);
 		if (t.shieldMost <= 0.0f) return;
 		Fill(shield, Part(t.shield, t.shieldMost), true);
-		if (auto* e = HudKit::El(wrap)) e->SetProperty("opacity", t.up ? "1" : SHIELD_DIM);
+		if (auto* e = HudKit::El(wrap)) HudKit::Style(*e, "opacity", t.up ? "1" : SHIELD_DIM);
 	}
 	void Bars() {
 		std::vector<int> all;
@@ -285,7 +285,7 @@ private:
 		if (auto* side = HudKit::El("ss-side")) {
 			auto tip = Fmt("%d types   Health %d / %d", static_cast<int>(kinds.size()), Whole(whole.health), Whole(whole.most));
 			if (whole.shieldMost > 0.0f) tip += Fmt("   Shield %d / %d", Whole(whole.shield), Whole(whole.shieldMost));
-			side->SetAttribute("tip", tip);
+			HudKit::Attribute(*side, "tip", tip);
 		}
 		Fills(whole, "ss-hp", "ss-shwrap", "ss-sh");
 		pulse = !pulse;

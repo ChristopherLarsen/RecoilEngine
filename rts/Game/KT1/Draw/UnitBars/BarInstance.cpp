@@ -64,6 +64,21 @@ constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
 constexpr float BAR_CLEAR = 2.0f;          // DESIGN (owner 2026-12-19): elmos between the model's drawn sphere and the bar
 
+// the unit parameters read for every bar, each frame: made once, since the longer ones would each take memory at every read
+namespace Param {
+const std::string CMD_UPGRADING = "cmd_upgrading";
+const std::string CMD_UPGRADE_PROGRESS = "cmd_upgrade_progress";
+const std::string ECO_UPGRADE_STATE = "eco_upgrade_state";
+const std::string ECO_UPGRADE_PROGRESS = "eco_upgrade_progress";
+const std::string VET_LEVEL = "vet_level";
+const std::string SELFD_FRAME = "selfd_frame";
+const std::string SELFD_CANCEL_FRAME = "selfd_cancel_frame";
+const std::string SHIELD_HEALTH = "shield_health";
+const std::string SHIELD_UP = "shield_up";
+const std::string SPC_FUEL = "spc_fuel";
+const std::string SPC_SILO_PROGRESS = "spc_silo_progress";
+} // namespace Param
+
 CB::BarState state;
 Core::UnitBars::BarOptions options;     // set by the HudBars panel; defaults: no HUD
 
@@ -340,31 +355,31 @@ private:
 			// An enhancement or a structure upgrade is work on the unit doing it (the original's SetWorkProgress); a unit
 			// being built shows its health row only (PARITY:BAR-ROW).
 			float upgrade = -1.0f;
-			if (view.UnitRulesParam(id, "cmd_upgrading", v) && v == 1.0f)
-				upgrade = view.UnitRulesParam(id, "cmd_upgrade_progress", v) ? v : 0.0f;
-			else if (u.allied && view.UnitRulesParam(id, "eco_upgrade_state", v) && v == 2.0f)   // DESIGN: active structure upgrade
-				upgrade = view.UnitRulesParam(id, "eco_upgrade_progress", v) ? v : 0.0f;
-			u.veterancy = view.UnitRulesParam(id, "vet_level", v) ? static_cast<int>(v) : 0;
+			if (view.UnitRulesParam(id, Param::CMD_UPGRADING, v) && v == 1.0f)
+				upgrade = view.UnitRulesParam(id, Param::CMD_UPGRADE_PROGRESS, v) ? v : 0.0f;
+			else if (u.allied && view.UnitRulesParam(id, Param::ECO_UPGRADE_STATE, v) && v == 2.0f)   // DESIGN: active structure upgrade
+				upgrade = view.UnitRulesParam(id, Param::ECO_UPGRADE_PROGRESS, v) ? v : 0.0f;
+			u.veterancy = view.UnitRulesParam(id, Param::VET_LEVEL, v) ? static_cast<int>(v) : 0;
 			if (u.allied && showCountdown) {   // PARITY:SELFD-TEXT hidden when zoomed far out
-				if (view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
+				if (view.UnitRulesParam(id, Param::SELFD_FRAME, v) && v > 0.0f)
 					u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
-				else if (view.UnitRulesParam(id, "selfd_cancel_frame", v) && v > 0.0f)
+				else if (view.UnitRulesParam(id, Param::SELFD_CANCEL_FRAME, v) && v > 0.0f)
 					u.selfDestructCancelAge = std::max(0.0f, (step - v) / GAME_FPS);
 			}
 			const DefFacts* d = DefOf(st.defId);
 			if (d != nullptr && d->noModel) return;
 			if (d != nullptr && d->hideBars) return;   // recheck 02-007: a def that hides its bars
-			if (d != nullptr && d->shieldMax > 0.0f && view.UnitRulesParam(id, "shield_health", v)) {
+			if (d != nullptr && d->shieldMax > 0.0f && view.UnitRulesParam(id, Param::SHIELD_HEALTH, v)) {
 				u.hasShield = true;
 				float upV = 0.0f;
-				u.shieldUp = view.UnitRulesParam(id, "shield_up", upV) && upV == 1.0f;
+				u.shieldUp = view.UnitRulesParam(id, Param::SHIELD_UP, upV) && upV == 1.0f;
 				u.shield = u.shieldUp ? std::max(0.0f, std::min(1.0f, v / d->shieldMax)) : 0.0f;
 			}
 			if (d != nullptr && d->fuelCapacity > 0.0f) {   // hud.Fuel(u)
-				const bool known = view.UnitRulesParam(id, "spc_fuel", v);
+				const bool known = view.UnitRulesParam(id, Param::SPC_FUEL, v);
 				CB::ReadFuel(u, d->fuelCapacity, known, v, lit);
 			}
-			if (u.allied && view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
+			if (u.allied && view.UnitRulesParam(id, Param::SPC_SILO_PROGRESS, v) && v > 0.0f && v < 1.0f) u.work = v;
 			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;
 			else if (u.allied && upgrade >= 0.0f) u.work = upgrade;
 			if (u.allied && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018
