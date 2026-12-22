@@ -179,6 +179,29 @@ KT1_CASE("HUD-SELECT-LABELS", "overhead set and control group labels follow mult
 	KT1_CHECK(changed.contains(5) && changed.at(5) == "3" && !changed.contains(7));
 }
 
+KT1_CASE("HUD-SELECT-LABELS-KEPT", "the kept label texts follow every way a group can change") {
+	Groups g;
+	const auto same = [&g] {
+		Groups fresh;
+		for (const auto& [n, set]: g.All()) fresh.Add(n, Units(set.begin(), set.end()), false);
+		return g.LabelsByUnit(10) == fresh.LabelsByUnit(10);
+	};
+	g.Assign(1, {5, 6}, false);
+	KT1_CHECK(same() && &g.LabelsByUnit(10) == &g.LabelsByUnit(10));
+	g.Add(2, {6, 7}, false);
+	KT1_CHECK(same());
+	g.Join(8, {1, 2});
+	KT1_CHECK(same());
+	g.Members(1, [](int u) { return u != 5; });
+	KT1_CHECK(same() && !g.LabelsByUnit(10).contains(5));
+	g.Forget(6);
+	KT1_CHECK(same());
+	g.Assign(2, {}, false);
+	KT1_CHECK(same());
+	g.Clear();
+	KT1_CHECK(same() && g.LabelsByUnit(10).empty());
+}
+
 KT1_CASE("HUD-SELECT-LABEL-ROWS", "names respect visible attachments and large text clears the group numbers") {
 	KT1_CHECK(!Labels::Visible(true, false, false, true));   // stored in a carrier
 	KT1_CHECK(!Labels::Visible(false, true, true, true));    // hidden transport slot
