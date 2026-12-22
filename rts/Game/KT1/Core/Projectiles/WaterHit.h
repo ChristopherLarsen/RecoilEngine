@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Core/Projectiles: WaterHit - which water hit an effect layer shows: open water, or something struck at or under the waterline.
+// KT1 Core/Projectiles: WaterHit - which water hit an effect layer shows: open water, or something struck at or under the waterline;
+//   and where a layer of a hit under the water starts.
 //   An effect layer's surface flags are joined by "or", so "on water with nothing struck" needs a flag of its own: with "water" and
 //   "nounit" a layer also shows on every land miss. Graphics only.
 
@@ -19,6 +20,16 @@ struct WaterHit {
 constexpr WaterHit WaterHitOf(bool onSurface, bool under, bool hitSomething) {
 	return {onSurface && !hitSomething, onSurface && hitSomething, under && !hitSomething, under && hitSomething};
 }
+
+// how deep a hit is, in elmos; 0 where it met no water
+constexpr float HitDepth(bool inWater, float y, float waterLevel) { return (inWater && y < waterLevel) ? waterLevel - y : 0.0f; }
+
+// a layer's "maxDepth": it is not made by a deeper hit; 0 or less: made at every depth
+constexpr bool ShownAtDepth(float depth, float maxDepth) { return !(maxDepth > 0.0f && depth > maxDepth); }
+
+// a layer's "atSurface": a hit below the water starts it at the water's level. PARITY: the original's SnapToWaterline, which
+// lifts an emission from below only.
+constexpr float LayerHeight(bool atSurface, float depth, float y) { return atSurface ? y + depth : y; }
 
 } // namespace KT1::Core::Projectiles
 

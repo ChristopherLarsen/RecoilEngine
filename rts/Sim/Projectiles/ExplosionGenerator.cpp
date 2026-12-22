@@ -1014,6 +1014,8 @@ bool CCustomExplosionGenerator::Load(CExplosionGeneratorHandler* handler, const 
 		psi.count = std::max(0, spawnTable.GetInt("count", 1));
 		psi.cullDistance = spawnTable.GetFloat("cullDistance", 0.0f); // Kardashev: CEG-ZOOM-CULL-SPEC, RND-006 R8
 		psi.minFidelity = KT1::Core::View::FidelityLevel(spawnTable.GetString("minSetting", "low")); // Kardashev: fidelity-row
+		psi.maxDepth = spawnTable.GetFloat("maxDepth", 0.0f); // KT1 hook
+		psi.atSurface = spawnTable.GetBool("atSurface", false);
 
 		std::string code;
 		spring::unordered_map<string, string> props;
@@ -1105,7 +1107,7 @@ void CCustomExplosionGenerator::LogCegLayer(const CExpGenSpawnable* p, int index
 		n = v.n * static_cast<int>(count);
 		life[0] = v.life; life[1] = v.life + v.lifeSpread;
 		s0[0] = v.size; s0[1] = v.size + v.sizeSpread;
-		s1[0] = s0[0] + v.growth * life[0]; s1[1] = s0[1] + v.growth * life[1];
+		s1[0] = s0[0] + v.growth * life[0]; s1[1] = s0[1] + (v.growth + v.growthSpread) * life[1];
 		life[0] /= GAME_SPEED; life[1] /= GAME_SPEED;
 	}
 	LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=l%d class=%s n=%d size0=%.3f,%.3f size1=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",
@@ -1159,6 +1161,9 @@ bool CCustomExplosionGenerator::Explosion(
 	const Place enginePlace = (flags & CEG_SPWF_UNDERWATER) != 0 ? Place::Under : (flags & CEG_SPWF_WATER) != 0 ? Place::Water
 		: (flags & (CEG_SPWF_GROUND | CEG_SPWF_VOIDGROUND | CEG_SPWF_AIR)) != 0 ? Place::Dry : Place::None;
 	const Place place = PlaceOf(enginePlace, struck, cause, pos.y);
+	const bool inWater = enginePlace == Place::Under || enginePlace == Place::Water;
+	const float waterLevel = CGround::GetWaterLevel(pos.x, pos.z);
+	const float depth = HitDepth(inWater, pos.y, waterLevel);
 	const EndKind end = EndKindOf(struck, cause, pos.y - groundHeight, place, (lookFlags & CEG_SPWF_SHOT_DOWN) != 0);
 
 	// a look that tells its endings apart shows no water hit where nothing met the water; any other keeps the one it had
@@ -1209,6 +1214,8 @@ bool CCustomExplosionGenerator::Explosion(
 		// spawn projectiles only if at least one bit matches
 		if ((psi.flags & flags) == 0)
 			continue;
+		if (!ShownAtDepth(depth, psi.maxDepth))
+			continue;
 
 		if (!KT1::Core::View::EffectAtFidelity(psi.minFidelity, cegFidelity)) {
 			cegCulled += psi.count;
@@ -1223,13 +1230,15 @@ bool CCustomExplosionGenerator::Explosion(
 		if (projectileHandler.GetParticleSaturation() > 1.0f)
 			break;
 
+		const float3 layerPos(pos.x, LayerHeight(psi.atSurface, depth, pos.y), pos.z);
 		const bool fxLog = KT1::FxDraw::LogOn();
 		for (unsigned int c = 0; c < psi.count; c++) {
 			CExpGenSpawnable* projectile = CExpGenSpawnable::CreateSpawnable(psi.spawnableID);
 			ExecuteExplosionCode(&psi.code[0], damage, (char*) projectile, c, dir);
-			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, pos);
+			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, layerPos);
 			projectile->SetHitEnd(ChildEnd({struck, cause}));
-			projectile->Init(owner, pos);
+			if (psi.atSurface && inWater) projectile->SetWaterSurface(waterLevel);
+			projectile->Init(owner, layerPos);
 		}
 	}
 
