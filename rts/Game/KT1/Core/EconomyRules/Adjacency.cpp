@@ -25,7 +25,6 @@ float ReloadShare(const Gives& g, const DefInput& r, int size) {
 } // namespace
 
 Contribution Applicable(const Gives& g, const DefInput& r, int size) {
-	if (size < 0 || size >= SIZES) return {};   // PARITY (lua.nx2 AdjacencyBuffs.lua): every buff asks for a SIZE category
 	return {
 		r.productionEnergy > 0 && r.getsEnergy ? g.energy.v[size] : 0.0f,
 		r.productionMass > 0 && r.getsMass ? g.mass.v[size] : 0.0f,
@@ -60,13 +59,6 @@ bool IsArtillery(const std::string& classes, bool silo) {
 
 int SizeClass(float width, float depth) {
 	return std::clamp(static_cast<int>(std::lround((width + depth) / 4)) - 1, 0, SIZES - 1);   // DESIGN (2026-12-11): a class per 4 of width + depth
-}
-
-int ReadSizeClass(const char* text) {
-	constexpr int STEP = 4;   // the classes' names go up by 4
-	if (text == nullptr || *text == 0) return BY_FOOTPRINT;
-	const int named = std::atoi(text);
-	return named <= 0 ? NO_CLASS : std::clamp(named / STEP - 1, 0, SIZES - 1);
 }
 
 bool SideContact(float dx, float dz, float ax, float az, float bx, float bz, float gap) {
