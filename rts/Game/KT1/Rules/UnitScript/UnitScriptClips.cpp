@@ -4,6 +4,10 @@
 // (UnitScriptWork.cpp) leaves it alone, but for a build arm's aim, which is added to the unfolded pose.
 #pragma GCC optimize("fp-contract=off")
 
+#include <iterator>
+#include <utility>
+#include <vector>
+
 #include "streflop_cond.h"
 
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -60,9 +64,10 @@ void CKT1UnitScript::ClipFrame() {
 
 // set, not turned: the clip has its own time, and the pieces are drawn between the frames
 void CKT1UnitScript::PoseClip(const CP::Clip& clip, float time) {
-	for (const CP::Track& t : clip.tracks) {
+	for (size_t i = 0; i < clip.tracks.size(); ++i) {
+		const CP::Track& t = clip.tracks[i];
 		LocalModelPiece* p = pieces[t.piece];
-		const float offset = UA::AraCommander::Sample(t.keys, time);
+		const float offset = CP::Shown(state->clip, i, UA::AraCommander::Sample(t.keys, time));
 		if (t.turn) {
 			float3 rotation = p->GetRotation();
 			rotation[t.axis] = Rad(offset);
@@ -77,12 +82,24 @@ void CKT1UnitScript::PoseClip(const CP::Clip& clip, float time) {
 	}
 }
 
-// The hook of the death rule: the model's Death clip starts now, from its first key, and plays while the hull is held
+// The hook of the death rule, for Killed: everything the unit was doing stops where it is, and the model's Death clip starts from that
+// pose. NativeFrame plays it on while the hull is held; it plays once and keeps its last pose.
 bool CKT1UnitScript::PlayDeathClip() {
 	if (!definition->roleClips.Has(CP::DEATH)) return false;
-	CP::Start(state->clip, CP::DEATH);
+	const CP::Clip& clip = definition->roleClips.clips[CP::DEATH];
+	while (!anims.empty()) RemoveAnim(anims.back().animType, std::prev(anims.end()));
+	std::vector<float> from;
+	from.reserve(clip.tracks.size());
+	for (const CP::Track& t : clip.tracks) {
+		const LocalModelPiece* p = pieces[t.piece];
+		from.push_back(t.turn ? p->GetRotation()[t.axis] / Rad(1.0f) : p->GetPosition()[t.axis] - p->original->offset[t.axis]);
+	}
+	CP::StartFrom(state->clip, CP::DEATH, clip, std::move(from));
 	return true;
 }
+
+// For the death rule: a clip stops for good in the pose it shows (a sinking hull that touches the floor)
+void CKT1UnitScript::HoldClip() { CP::Hold(state->clip); }
 
 // a loop moves the arms itself; a build arm aims once it has unfolded (PARITY: ConstructionUnit.lua OnPrepareArmToBuild)
 bool CKT1UnitScript::ArmsMayAim() const {
