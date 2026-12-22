@@ -1,5 +1,6 @@
 #include "UnitDrawerData.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
+#include "Game/KT1/Host/ShadowCull.h" // KT1 hook: shadows out of sight
 #include "SupComGhosts.h"
 
 #include "System/MemPoolTypes.h"
@@ -232,6 +233,8 @@ void CUnitDrawerData::Update()
 		dist = std::max(0.0f, CGround::LinePlaneCol(camPos, camDir, 150000.0f, readMap->GetCurrAvgHeight()));
 
 	iconZoomDist = dist;
+
+	KT1::ShadowCull::Begin(); // KT1 hook: shadows out of sight
 
 	const auto updateBody = [this](CUnit* u) {
 		UpdateDrawPos(u);
@@ -469,6 +472,9 @@ void CUnitDrawerData::UpdateObjectDrawFlags(CSolidObject* o) const
 			continue;
 
 		if (!cam->InView(u->drawMidPos, u->GetDrawRadius()))
+			continue;
+
+		if (camType == CCamera::CAMTYPE_SHADOW && KT1::ShadowCull::Skip(u->drawMidPos, u->GetDrawRadius())) // KT1 hook: shadows out of sight
 			continue;
 
 		switch (camType)

@@ -180,8 +180,9 @@ bool Shades(int unitDefID) {
 	return s.shading && unitDefID >= 0 && static_cast<size_t>(unitDefID) < s.shadedDef.size() && s.shadedDef[unitDefID] != 0;
 }
 
+void Seen() { s.seen = true; }
+
 bool BindType(Shader::IProgramObject* shader, int modelType, int textureType) {
-	s.seen = true;
 	if (!s.on || shader == nullptr)
 		return false;
 	const bool ours = modelType != MODELTYPE_3DO && textureType >= 0 &&

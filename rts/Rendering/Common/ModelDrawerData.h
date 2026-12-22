@@ -205,18 +205,19 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 template<typename T>
 inline void CModelDrawerDataBase<T>::UpdateObjectUniforms(const T* o)
 {
-	auto& uni = modelUniformsStorage.GetObjUniformsArray(o);
-	uni.drawFlag = o->drawFlag;
+	modelUniformsStorage.ChangeObjUniforms(o, [o](ModelUniformData& uni) { // KT1 hook: uniforms of still objects
+		uni.drawFlag = o->drawFlag;
 
-	if (gu->spectatingFullView || o->IsInLosForAllyTeam(gu->myAllyTeam)) {
-		uni.id = o->id;
-		uni.teamID = o->team;
-		// TODO remove drawPos, replace with pos
-		uni.drawPos = float4{ o->drawPos, o->heading * math::PI / SPRING_MAX_HEADING };
-		uni.speed = o->speed;
-		uni.maxHealth = o->maxHealth;
-		uni.health = o->health;
-	}
+		if (gu->spectatingFullView || o->IsInLosForAllyTeam(gu->myAllyTeam)) {
+			uni.id = o->id;
+			uni.teamID = o->team;
+			// TODO remove drawPos, replace with pos
+			uni.drawPos = float4{ o->drawPos, o->heading * math::PI / SPRING_MAX_HEADING };
+			uni.speed = o->speed;
+			uni.maxHealth = o->maxHealth;
+			uni.health = o->health;
+		}
+	});
 }
 
 template<typename T>

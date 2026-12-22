@@ -1,5 +1,6 @@
 #include "FeatureDrawerData.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
+#include "Game/KT1/Host/ShadowCull.h" // KT1 hook: shadows out of sight
 #include "SupComFeatureDrawSkip.h"
 
 #include "System/Config/ConfigHandler.h"
@@ -92,6 +93,7 @@ void CFeatureDrawerData::ConfigNotify(const std::string& key, const std::string&
 void CFeatureDrawerData::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::ShadowCull::Begin(); // KT1 hook: shadows out of sight
 	if (mtModelDrawer) {
 		for_mt_chunk(0, unsortedObjects.size(), [this](const int k) {
 			CFeature* f = unsortedObjects[k];
@@ -197,6 +199,9 @@ void CFeatureDrawerData::UpdateObjectDrawFlags(CSolidObject* o) const
 
 			case CCamera::CAMTYPE_SHADOW: {
 				if (f->drawAlpha <= 0.0f)
+					continue;
+
+				if (KT1::ShadowCull::Skip(f->drawMidPos, f->GetDrawRadius())) // KT1 hook: shadows out of sight
 					continue;
 
 				if unlikely(IsAlpha(f))

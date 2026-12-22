@@ -1937,17 +1937,19 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 	auto& smv = S3DModelVAO::GetInstance();
 	smv.Bind();
 
+	// KT1 plain shadows: no alpha test, so no texture; the units of all types go out in one draw after the loop
+	static vector<const ObjType*> plain;
+	plain.clear();
+
 	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
-		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		const auto& bin = mdlRenderer.GetObjectBin(i);
 
 		static vector<const ObjType*> beingBuilt;
-		static vector<const ObjType*> plain;
+		bool textured = false; // KT1 hook: a type none of whose units need its texture binds nothing
 		beingBuilt.clear();
-		plain.clear();
 
 		for (auto* o : bin) {
 			if (!ShouldDrawUnitShadow(o))
@@ -1965,34 +1967,39 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 			}
 
 			smv.AddToSubmission(o);
+			textured = true;
 		}
 
+		if (!textured && beingBuilt.empty())
+			continue;
+
+		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
-
-		if (!plain.empty()) {
-			// the Lua shadow material's state (LuaObjectDrawer SetupShadowUnitDrawState + art_shadow): polygon offset 1,1, no alpha
-			// discard, no slope bias
-			Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL_GL4);
-			po->SetUniform("alphaCtrl", 0.0f, 0.0f, 0.0f, 1.0f);
-			po->SetUniform("kt1NoBias", 1.0f);
-			glPolygonOffset(1.0f, 1.0f);
-			glEnable(GL_POLYGON_OFFSET_FILL);
-
-			for (auto* o : plain) {
-				smv.AddToSubmission(o);
-			}
-			smv.Submit(GL_TRIANGLES, false);
-
-			glDisable(GL_POLYGON_OFFSET_FILL);
-			po->SetUniform("alphaCtrl", 0.5f, 1.0f, 0.0f, 0.0f);
-			po->SetUniform("kt1NoBias", 0.0f);
-		}
 
 		for (auto* o : beingBuilt) {
 			DrawUnitModelBeingBuiltShadow(o, false);
 		}
 
 		CModelDrawerHelper::modelDrawerHelpers[modelType]->UnbindShadowTex();
+	}
+
+	if (!plain.empty()) {
+		// the Lua shadow material's state (LuaObjectDrawer SetupShadowUnitDrawState + art_shadow): polygon offset 1,1, no alpha
+		// discard, no slope bias
+		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL_GL4);
+		po->SetUniform("alphaCtrl", 0.0f, 0.0f, 0.0f, 1.0f);
+		po->SetUniform("kt1NoBias", 1.0f);
+		glPolygonOffset(1.0f, 1.0f);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+
+		for (auto* o : plain) {
+			smv.AddToSubmission(o);
+		}
+		smv.Submit(GL_TRIANGLES, false);
+
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		po->SetUniform("alphaCtrl", 0.5f, 1.0f, 0.0f, 0.0f);
+		po->SetUniform("kt1NoBias", 0.0f);
 	}
 
 	smv.Unbind();
@@ -2014,8 +2021,22 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 	auto& smv = S3DModelVAO::GetInstance();
 	smv.Bind();
 
+	if (!drawReflection && !drawRefraction) KT1::UnitArtShade::Seen(); // KT1 hook: D06b
+
 	for (unsigned int i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
+			continue;
+
+		// KT1 hook: a type with no unit in this pass binds nothing
+		static vector<const ObjType*> visible;
+		visible.clear();
+
+		for (auto* o : mdlRenderer.GetObjectBin(i)) {
+			if (ShouldDrawOpaqueUnit(o, thisPassMask))
+				visible.emplace_back(o);
+		}
+
+		if (visible.empty())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
@@ -2025,10 +2046,7 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 		static vector<const ObjType*> beingBuilt;
 		beingBuilt.clear();
 
-		for (auto* o : mdlRenderer.GetObjectBin(i)) {
-			if (!ShouldDrawOpaqueUnit(o, thisPassMask))
-				continue;
-
+		for (auto* o : visible) {
 			if (o->beingBuilt && o->unitDef->showNanoFrame && !kt1Shaded) { // KT1 hook: D06b: ours whole, as the Lua material
 				beingBuilt.emplace_back(o);
 				continue;
@@ -2068,7 +2086,7 @@ void CUnitDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, bool d
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
-		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		bool any = false; // KT1 hook: a type with nothing in this pass binds nothing
 
 		const auto& bin = mdlRenderer.GetObjectBin(i);
 
@@ -2077,8 +2095,13 @@ void CUnitDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, bool d
 				continue;
 
 			smv.AddToSubmission(o);
+			any = true;
 		}
 
+		if (!any)
+			continue;
+
+		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 	}
 
