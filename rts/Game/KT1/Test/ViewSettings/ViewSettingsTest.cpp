@@ -1,7 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 ViewSettings (LUA-FREE D07): the ported rules against the values the Lua computed.
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <vector>
 
 #include "Game/KT1/Draw/TerrainStack/CoastSchedule.h"
@@ -116,6 +118,38 @@ KT1_CASE("VIEW-DETAIL", "the detail option scales by the ratio of bracket midpoi
 	KT1_CHECK(DetailFactor(d, "effects", 0) == DetailFactor(d, "models_small", 0));
 	KT1_CHECK(DetailFactor(d, "nothing", 0) == 1);
 	KT1_CHECK(DetailFactor(DetailConfig(), "models", 0) == 1);     // no sweep by default
+}
+
+// RND-006 R14. PARITY: faf-re render/RCamManager.cpp 30 to 33 and 330 (1.2, 1.0, 0.9); FAF lua/options/options.lua 1743 to 1744
+// (0.70, set over the factor, not times it). The game's data gives these numbers (data/kt1/viewsettings.json).
+KT1_CASE("RND-006-L", "every cut-off lies at the middle value's zoom divided by the option's factor: 1.2, 1, 0.9, extreme 0.70") {
+	ViewSettingsConfig c;
+	c.detail = TestDetail();                       // a factor for the option goes before the sweeps
+	c.detail.lowest_below = 31;
+	c.detail.highest_from = 120;
+	c.detail.extreme_from = 200;
+	constexpr float FACTOR[DETAILS] = {1.2f, 1.0f, 0.9f, 0.70f};
+	std::copy(std::begin(FACTOR), std::end(FACTOR), c.detail.measure_factor);
+	KT1_CHECK(DetailIndex(c.detail, 30) == 0 && DetailIndex(c.detail, 60) == 1 && DetailIndex(c.detail, 120) == 2);
+	KT1_CHECK(DetailIndex(c.detail, 150) == 2 && DetailIndex(c.detail, 200) == 3);
+	c.rows = {Row("bars", "elmos", 0, 1600), Row("plants", "scale", 0, NO_END), Row("own", "elmos", 0, 100)};
+	c.rows[0].sweep = "bars";
+	c.rows[1].sweep = "plants";
+	c.rows[2].detail[0] = 0.5f;
+	c.rows[2].detail[2] = 2.0f;
+	c.model_cull.early = false;
+	ViewTable table;
+	KT1_CHECK(CompileRows(c, table));
+	for (int i = 0; i < DETAILS; ++i) {
+		for (const char* kind : {"models", "models_small", "models_lead", "bars", "icons", "plants", "effects"})
+			KT1_CHECK(Near(DetailFactor(c.detail, kind, i) * FACTOR[i], 1.0f));
+		KT1_CHECK(Near(CullZoom(c, ModelClass::Large, i) * FACTOR[i], CullZoom(c, ModelClass::Large, 1), 0.01f));
+		KT1_CHECK(Near(End(table.gates[0], i) * FACTOR[i], 1600.0f, 0.01f));
+		KT1_CHECK(Near(Factor(table.gates[1], i) * FACTOR[i], 1.0f));
+	}
+	KT1_CHECK(End(table.gates[2], 0) == 50 && End(table.gates[2], 2) == 200 && End(table.gates[2], 3) == 200);   // a row's own factors
+	KT1_CHECK(Near(End(table.gates[0], 3), 1600.0f / 0.70f, 0.01f));      // not 0.9 x 0.70
+	KT1_CHECK_EQ(DetailIndex(TestDetail(), 200), 2);                      // no extra value by default
 }
 
 KT1_CASE("VIEW-GATES", "rows hold by level or distance; a row is written only when its bit moves") {

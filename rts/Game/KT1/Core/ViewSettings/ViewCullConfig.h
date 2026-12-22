@@ -29,11 +29,17 @@ struct DetailSweep {
 	}
 };
 
+constexpr int DETAILS = 4;           // level-of-detail option values: 0 lowest, 1 middle, 2 highest, 3 extreme
+
 struct DetailConfig {
 	std::string setting = "GroundDetail";        // DESIGN: the engine config key of the level-of-detail option (RND-002 v3 R8)
 	int setting_default = 60;                    // DESIGN: Recoil's own default of GroundDetail (SMFGroundDrawer.cpp)
 	int lowest_below = 40;                       // DESIGN: option values below this are lowest
 	int highest_from = 100;                      // DESIGN: option values from this are highest
+	int extreme_from = 0;                        // DESIGN: option values from this are the extra value above the highest; 0: none
+	// RND-006 R14, lod_option_factor: what the option multiplies the measured view width by, per value. One factor for every kind,
+	// so a cut-off's own zoom is divided by it. All 0: none given, the sweeps below decide
+	float measure_factor[DETAILS] = {0.0f, 0.0f, 0.0f, 0.0f};
 	std::string effects_kind = "models_small";   // DESIGN (RND-006 v4 R8): "effects" has no sweep, the smallest kind stands in
 	std::vector<DetailSweep> sweeps;             // DESIGN: none, every factor is 1; the game's data may give them
 	template<class S> void Describe(S& s) {
@@ -41,6 +47,8 @@ struct DetailConfig {
 		s.Field("setting_default", setting_default);
 		s.Field("lowest_below", lowest_below);
 		s.Field("highest_from", highest_from);
+		s.Field("extreme_from", extreme_from);
+		s.Field("measure_factor", measure_factor);
 		s.Field("effects_kind", effects_kind);
 		s.List("sweeps", sweeps, [](auto& o, DetailSweep& w) { w.Describe(o); });
 	}

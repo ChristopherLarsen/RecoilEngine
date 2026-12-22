@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/ModelLod/ModelLod.h"
 #include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/Camera.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/IModelParser.h"
@@ -180,13 +181,14 @@ namespace SupComModelCutoff {
 
 	void Update() {
 		on = configHandler->GetInt("SupComModelCutoff") != 0;
-		width = SupComZoomLevel::ViewWidth();
+		const float cutScale = KT1::ZoomGates::DetailFactor("models");   // the level-of-detail option, RND-006 R14
+		width = SupComZoomLevel::ViewWidth() / cutScale;
 		byDepth = configHandler->GetInt("SupComModelCutoffDepth") != 0 && camera != nullptr;
 		if (byDepth) {
 			const float3 p = camera->GetPos(), f = camera->GetDir();
 			const float eye[3] = {p.x, p.y, p.z}, dir[3] = {f.x, f.y, f.z};
 			const float tanHalfHFov = camera->GetTanHalfFov() * camera->GetAspectRatio();   // the camera's fov is vertical
-			widthRow = KT1::Core::MeshDissolve::WidthRowOf(eye, dir, tanHalfHFov, float(SQUARE_SIZE));
+			widthRow = KT1::Core::MeshDissolve::Scaled(KT1::Core::MeshDissolve::WidthRowOf(eye, dir, tanHalfHFov, float(SQUARE_SIZE)), cutScale);
 		}
 		SizeCutoffs();
 		dissolveOn = configHandler->GetInt("SupComMeshDissolve") != 0;

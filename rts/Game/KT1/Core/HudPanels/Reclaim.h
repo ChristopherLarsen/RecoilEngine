@@ -70,10 +70,12 @@ public:
 	}
 };
 
+// PARITY (RND-003 R13, rnd.label_cap; FAF lua/ui/game/reclaim.lua 38, MaxLabels): the most labels drawn, the largest by metal
+constexpr std::size_t RECLAIM_LABELS = 1000;
+
 // Largest first, with reproducible seeds when equally valuable features enter the view in a different order.
 // Pack the sums into the front of the same array. A group of small props can outrank a single large wreck.
-inline void BatchReclaim(std::vector<ReclaimLabel>& labels, float reach) {
-	constexpr std::size_t LIMIT = 1000;   // 02-052: maximum number drawn
+inline void BatchReclaim(std::vector<ReclaimLabel>& labels, float reach, std::size_t most = RECLAIM_LABELS) {
 	const auto largest = [](const ReclaimLabel& a, const ReclaimLabel& b) {
 		if (a.metal != b.metal) return a.metal > b.metal;
 		return a.x != b.x ? a.x < b.x : a.y < b.y;
@@ -82,7 +84,7 @@ inline void BatchReclaim(std::vector<ReclaimLabel>& labels, float reach) {
 	if (reach > 0.0f) {
 		constexpr std::size_t DIRECT = 128;   // DESIGN: skip hash lookups for small views
 		const bool indexed = labels.size() > DIRECT;
-		ReclaimCells cells(reach, indexed ? std::min(labels.size(), LIMIT) : 0);
+		ReclaimCells cells(reach, indexed ? std::min(labels.size(), most) : 0);
 		std::size_t groups = 0;
 		for (const auto point: labels) {
 			std::size_t first = groups;
@@ -111,7 +113,7 @@ inline void BatchReclaim(std::vector<ReclaimLabel>& labels, float reach) {
 			std::sort(labels.begin(), labels.end(), largest);
 		}
 	}
-	if (labels.size() > LIMIT) labels.resize(LIMIT);
+	if (labels.size() > most) labels.resize(most);
 }
 
 } // namespace KT1::Core::HudPanels

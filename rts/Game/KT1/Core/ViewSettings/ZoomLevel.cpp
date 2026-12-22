@@ -29,11 +29,12 @@ int LevelFor(const ZoomBounds& bounds, float distance, int previous, bool wholeM
 
 int DetailIndex(const DetailConfig& config, int settingValue) {
 	if (settingValue < config.lowest_below) return 0;
+	if (config.extreme_from > 0 && settingValue >= config.extreme_from) return 3;   // DESIGN: the place of the extra value
 	return settingValue >= config.highest_from ? 2 : 1;   // DESIGN: the middle of a bracket
 }
 
 float SweepFactor(const DetailSweep& sweep, int detail) {
-	detail = std::clamp(detail, 0, DETAILS - 1);
+	detail = std::clamp(detail, 0, ROW_DETAILS - 1);
 	if (detail == 1) return 1;
 	if (sweep.mid[1] < 0 && detail == 2) return 1;        // middle open: "farther or equal" taken as equal; DESIGN: the middle of a bracket
 	const auto middle = [](const float (&b)[2]) {
@@ -44,6 +45,7 @@ float SweepFactor(const DetailSweep& sweep, int detail) {
 }
 
 float DetailFactor(const DetailConfig& config, const std::string& kind, int detail) {
+	if (const float f = config.measure_factor[std::clamp(detail, 0, DETAILS - 1)]; f > 0) return 1 / f;
 	const std::string& name = kind == "effects" ? config.effects_kind : kind;
 	for (const DetailSweep& s : config.sweeps)
 		if (s.kind == name) return SweepFactor(s, detail);
@@ -65,7 +67,7 @@ bool CompileRows(const ViewSettingsConfig& config, ViewTable& out) {
 		g.cap = row.cap;
 		g.hysteresis = row.hysteresis;
 		for (int i = 0; i < DETAILS; ++i)
-			g.detail[i] = row.sweep.empty() ? row.detail[i] : DetailFactor(config.detail, row.sweep, i);
+			g.detail[i] = row.sweep.empty() ? row.detail[std::min(i, ROW_DETAILS - 1)] : DetailFactor(config.detail, row.sweep, i);
 		out.gates[out.count++] = g;
 	}
 	return true;
