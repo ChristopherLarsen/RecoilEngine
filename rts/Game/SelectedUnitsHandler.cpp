@@ -7,7 +7,9 @@
 #include "GlobalUnsynced.h"
 #include "WaitCommandsAI.h"
 #include "Game/Players/Player.h"
+#include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/Relations/Relations.h"
+#include "Game/KT1/UI/SoundManager/Sounds.h"
 #include "Game/Players/PlayerHandler.h"
 #include "UI/CommandColors.h"
 #include "UI/GuiHandler.h"
@@ -351,7 +353,9 @@ void CSelectedUnitsHandler::HandleUnitBoxSelection(const float4& planeRight, con
 			Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
 		} break;
 		default: {
-			Channels::UserInterface->PlaySample(soundMultiselID);
+			// KT1 parity: a selection makes one sound, the first unit's (KT1SoundManager plays it for the player's own units)
+			if (KT1::Core::HudSelect::StockBoxSound(KT1::Sounds::Current() != nullptr, gu->spectating))
+				Channels::UserInterface->PlaySample(soundMultiselID);
 		} break;
 	}
 }

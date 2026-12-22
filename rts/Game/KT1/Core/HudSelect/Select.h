@@ -40,6 +40,10 @@ private:
 	std::optional<std::set<int>> quiet;
 };
 
+// The engine's own box-selection sample: only where the KT1 sound manager does not answer the selection itself
+// (it is off, or the viewer has no units of their own), so a box makes one sound.
+inline bool StockBoxSound(bool managed, bool spectating) { return !managed || spectating; }
+
 // The replay camera setting scales its own click tolerance. Both the engine
 // preview and HUD release use displacement from the press, never path length.
 inline float DragThreshold(float pixels, float scale, float multiplier = 1.0f) {
