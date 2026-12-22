@@ -62,7 +62,8 @@ uniform int shadingMode = 0; //NORMAL_SHADING
 uniform vec4 alphaCtrl = vec4(0.0, 0.0, 0.0, 1.0); //always pass
 uniform vec4 colorMult = vec4(1.0);
 flat in vec3 kt1Tint; // KT1 hook: model tint (ModelVertProgGL4.glsl)
-flat in float kt1Wreck; // KT1 hook: wreck-burn (ModelVertProgGL4.glsl)
+flat in float kt1Wreck; // KT1 hook: wreck look (ModelVertProgGL4.glsl): 0 not a wreck, else 1 + faction
+in vec4 kt1ModelPlace; // KT1 hook: wreck look
 flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
 in vec2 kt1Build;
 uniform vec4 nanoColor = vec4(0.0);
@@ -201,31 +202,72 @@ vec3 constructionSurface(vec3 material, float noise) {
 	return mix(mix(material, shellColour, shell), seam, 0.75 * edge);
 }
 
-// KT1 hook: wreck-burn: a unit wreck is its own model, charred in patches (as the original: same mesh, burnt material).
-// The same function and numbers as burn() in the game's tools/art/wrecks/wreck_sheet.py: change both together.
-float kt1CellHash(ivec2 p) {
-	uint h = (uint(p.x) * 1597334677u) ^ (uint(p.y) * 3812015801u);
+// KT1 hook: wreck look 2 (owner's pick 2026-12-22): a unit wreck is its own model, burnt in patches laid out in model space, so
+// they are the same size on every unit and run on across texture seams. Each faction keeps its own material.
+struct Kt1WreckLook {
+	vec3 tint;       // the finish that is left, times the unit's own colour
+	vec3 soot;       // the burnt patches
+	vec3 plain;      // colour the finish is levelled to first, keeping its light and dark
+	vec3 rim;        // heat stain between soot and finish
+	vec2 edge;       // where the noise turns from soot into finish; closer together = harder edge
+	float cellSize;  // elmos across one patch
+	float level;     // how far the finish is levelled to plain
+	float stain;     // strength of the rim
+	float cold;      // 1: glowing seams go out and turn black
+};
+const vec3 KT1_SEAM = vec3(0.043, 0.039, 0.043); // #0B0A0B
+const Kt1WreckLook KT1_WRECK_LOOKS[4] = Kt1WreckLook[4](
+	// Human: scorched steel, rust at the edge of the soot
+	Kt1WreckLook(vec3(0.62, 0.60, 0.58), vec3(0.090, 0.082, 0.059), vec3(0.0), vec3(0.353, 0.251, 0.188), vec2(0.40, 0.56), 2.9, 0.0, 0.75, 0.0),
+	// Arachnid: dead brown husk, charred black
+	Kt1WreckLook(vec3(0.95, 0.90, 0.84), vec3(0.078, 0.063, 0.055), vec3(0.416, 0.329, 0.267), vec3(0.627, 0.541, 0.424), vec2(0.40, 0.56), 2.1, 0.75, 0.35, 0.0),
+	// The Grey: dirty ceramic, burnt off in hard-edged patches
+	Kt1WreckLook(vec3(0.80, 0.77, 0.72), vec3(0.102, 0.098, 0.098), vec3(0.0), vec3(0.478, 0.416, 0.345), vec2(0.42, 0.52), 2.9, 0.0, 0.60, 0.0),
+	// Hadean: grey stone, every seam cold
+	Kt1WreckLook(vec3(1.05, 1.03, 1.00), vec3(0.165, 0.153, 0.145), vec3(0.486, 0.459, 0.424), vec3(0.0), vec2(0.38, 0.58), 2.9, 1.0, 0.0, 1.0)
+);
+
+float kt1CellHash3(ivec3 p) {
+	uint h = (uint(p.x) * 1597334677u) ^ (uint(p.y) * 3812015801u) ^ (uint(p.z) * 2798796415u);
 	h = (h ^ (h >> 15u)) * 2246822519u;
-	return float(h >> 16u) / 65535.0;
+	return float((h ^ (h >> 13u)) >> 16u) / 65535.0;
 }
-float kt1ValueNoise(vec2 p) {
-	ivec2 i = ivec2(floor(p));
-	vec2 f = fract(p);
+float kt1ValueNoise3(vec3 p) {
+	ivec3 i = ivec3(floor(p)) + 64;
+	vec3 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(kt1CellHash(i), kt1CellHash(i + ivec2(1, 0)), f.x),
-	           mix(kt1CellHash(i + ivec2(0, 1)), kt1CellHash(i + ivec2(1, 1)), f.x), f.y);
+	vec4 x = mix(vec4(kt1CellHash3(i), kt1CellHash3(i + ivec3(0, 1, 0)), kt1CellHash3(i + ivec3(0, 0, 1)), kt1CellHash3(i + ivec3(0, 1, 1))),
+	             vec4(kt1CellHash3(i + ivec3(1, 0, 0)), kt1CellHash3(i + ivec3(1, 1, 0)), kt1CellHash3(i + ivec3(1, 0, 1)), kt1CellHash3(i + ivec3(1, 1, 1))), f.x);
+	vec2 y = mix(x.xz, x.yw, f.y);
+	return mix(y.x, y.y, f.z);
 }
-float kt1WreckBurn(vec2 uv, vec2 dx, vec2 dy) {
-	const float CELLS = 24.0; // DESIGN: noise cells across a texture
-	float width = max(length(dx), length(dy)) * CELLS; // cells in a pixel: an octave too fine to see becomes its mean
-	float coarse = mix(kt1ValueNoise(uv * CELLS), 0.5, smoothstep(0.5, 1.5, width));
-	float fine = mix(kt1ValueNoise(uv * CELLS * 4.0 + 17.0), 0.5, smoothstep(0.5, 1.5, width * 4.0));
-	return mix(0.35, 1.35, smoothstep(0.15, 0.85, 0.55 * coarse + 0.45 * fine)); // DESIGN: charred to scorched
+// width: cells in a pixel; an octave too fine to see becomes its mean, so a distant wreck does not shimmer
+float kt1WreckNoise(vec3 p, float width) {
+	const vec4 SCALE = vec4(1.0, 2.1, 4.3, 9.1), WEIGHT = vec4(0.42, 0.27, 0.18, 0.13), SHIFT = vec4(0.0, 7.0, 13.0, 29.0);
+	float sum = 0.0;
+	for (int i = 0; i < 4; ++i)
+		sum += WEIGHT[i] * mix(kt1ValueNoise3(p * SCALE[i] + SHIFT[i]), 0.5, smoothstep(0.5, 1.5, width * SCALE[i]));
+	return sum;
+}
+// color, glow: texture 1 rgb and texture 2 red as sampled; p, dx, dy: model-space place in elmos and its screen derivatives;
+// up: y of the model-space normal; faction: FactionTeamColor::Faction (0 = none looks Human). Returns the new texture 1 rgb.
+vec3 kt1WreckColor(vec3 color, float glow, vec3 p, vec3 dx, vec3 dy, float up, int faction) {
+	Kt1WreckLook k = KT1_WRECK_LOOKS[clamp(faction, 1, 4) - 1];
+	float width = max(length(dx), length(dy)) / k.cellSize;
+	float n = kt1WreckNoise(p / k.cellSize, width);
+	float g = kt1WreckNoise(p / (k.cellSize * 0.22) + 50.0, width / 0.22);
+	float seam = k.cold * max(smoothstep(0.08, 0.30, glow), smoothstep(0.45, 0.65, color.r - color.b)); // lit, or painted as magma
+	vec3 finish = mix(color, k.plain * (0.35 + 1.3 * dot(color, vec3(1.0 / 3.0))), k.level);
+	float left = smoothstep(k.edge.x, k.edge.y, n + 0.25 * (g - 0.5) - 0.10 * (max(up, 0.0) - 0.5)); // 0 burnt, 1 finish left
+	vec3 c = mix(k.soot * (0.55 + 0.9 * g), finish * k.tint * (0.75 + 0.5 * g), left);
+	float b = (left - 0.5) / 0.28;
+	c = mix(c, k.rim * (0.6 + 0.8 * g), exp(-b * b) * k.stain);
+	return mix(c, KT1_SEAM, seam);
 }
 
 void main(void)
 {
-	vec2 kt1UvDx = dFdx(uvCoord.xy), kt1UvDy = dFdy(uvCoord.xy); // KT1 hook: wreck-burn: before any discard or branch
+	vec3 kt1Dx = dFdx(kt1ModelPlace.xyz), kt1Dy = dFdy(kt1ModelPlace.xyz); // KT1 hook: wreck look: before any discard or branch
 	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	if (grain < kt1Dissolve) discard;
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
@@ -238,10 +280,11 @@ void main(void)
 	if (kt1Art) alpha = 1.0;
 	if (AlphaDiscard(alpha))
 		discard;
-	if (kt1Wreck > 0.5) { // KT1 hook: wreck-burn: dead, so no team colour, no lights, no shine
-		texColor1 = vec4(texColor1.rgb * kt1WreckBurn(uvCoord.xy, kt1UvDx, kt1UvDy), 0.0);
+	if (kt1Wreck > 0.5) { // KT1 hook: wreck look: dead, so no team colour, no lights, no shine
+		texColor1 = vec4(kt1WreckColor(texColor1.rgb, texColor2.r, kt1ModelPlace.xyz, kt1Dx, kt1Dy, kt1ModelPlace.w, int(kt1Wreck + 0.5) - 1), 0.0);
 		texColor2.r = 0.0;
 		texColor2.g = kt1ArtShading != 0 ? max(texColor2.g, 0.85) : 0.0; // our textures: roughness; others: reflection
+		if (kt1ArtShading != 0) texColor2.a = 0.0; // metalness: a metal wreck would lose its colour. Only after alpha is taken
 	}
 
 #if (DEFERRED_MODE == 0)

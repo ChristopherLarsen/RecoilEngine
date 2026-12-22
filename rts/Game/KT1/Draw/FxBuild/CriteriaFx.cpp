@@ -62,6 +62,17 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	d.parts = def.parts > 0 ? def.parts : c.plume_parts;
 	d.xsize = def.xsize;
 	d.zsize = def.zsize;
+	d.chunks.pos = e.pos;
+	d.chunks.heading = e.heading;
+	d.chunks.team = e.team;
+	d.chunks.faction = def.faction;
+	if (e.size[1] > 0.0f) {
+		std::copy(std::begin(e.size), std::end(e.size), d.chunks.size);
+	} else {     // an event without the box: the footprint and the model's height
+		d.chunks.size[0] = static_cast<float>(def.xsize);
+		d.chunks.size[1] = def.height / timing.map_unit;
+		d.chunks.size[2] = static_cast<float>(def.zsize);
+	}
 	return d;
 }
 
@@ -89,6 +100,7 @@ void InitCriteria(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c)
 	s.queue.clear();
 	s.dying.clear();
 	s.plumes.clear();
+	s.chunks.clear();
 	s.shake.reset();
 	s.random.Seed(1);
 	s.frame = 0;

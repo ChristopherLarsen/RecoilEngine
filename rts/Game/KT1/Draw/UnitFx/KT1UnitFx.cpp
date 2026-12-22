@@ -226,18 +226,21 @@ uint32_t System::Particles() const {
 	return n;
 }
 
-// a wreck's burnt colour is the model shader's per-object tint; the old pass (an A/B shot) shows the model without it
-void System::Tint(int32_t feature) const {
+// a wreck's burnt look is made by the model shader, which knows it by the per-object tint's fourth number: 2 plus the
+// faction (ModelFragProgGL4.glsl kt1WreckColor); the tint multiplies the finished look. The old pass (an A/B shot) shows the model without it
+void System::Tint(const Wreck& wreck) const {
 	constexpr int TINT_SLOT = 12;     // DESIGN: the first of the four user uniforms the GL4 model shaders tint by (Rnd005 ModelTint)
 	std::array<float, 4> tint = {1.0f, 1.0f, 1.0f, 0.0f};   // DESIGN: off
-	if (!oldWreckPass) tint = {config.wreck_tint[0], config.wreck_tint[1], config.wreck_tint[2], 2.0f};   // DESIGN: red, green, blue, on and burnt (above 1.5: kt1Wreck)
-	DrawWrite::SetFeatureUniforms(feature, TINT_SLOT, tint);
+	constexpr float BURNT = 2.0f;     // DESIGN: above 1.5 the shader draws a wreck (kt1Wreck)
+	if (!oldWreckPass)     // DESIGN: red, green, blue, and burnt with the faction
+		tint = {config.wreck_tint[0], config.wreck_tint[1], config.wreck_tint[2], BURNT + static_cast<float>(wreck.look)};
+	DrawWrite::SetFeatureUniforms(wreck.feature, TINT_SLOT, tint);
 }
 
 void System::SetWreckPass(bool oldPass) {
 	if (oldWreckPass == oldPass) return;
 	oldWreckPass = oldPass;
-	for (const Wreck& w : wrecks) Tint(w.feature);
+	for (const Wreck& w : wrecks) Tint(w);
 }
 
 void System::Apply(const DecalOut& out) {

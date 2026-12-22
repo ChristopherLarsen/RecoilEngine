@@ -27,7 +27,7 @@ struct Step {
 	std::vector<DeathMarkAsk>& marks;
 };
 
-enum class Draws : uint32_t { Main = 1, Chain, Arc, Plume };     // what the generator is seeded for
+enum class Draws : uint32_t { Main = 1, Chain, Arc, Plume, Chunk };     // what the generator is seeded for
 
 KT1::FxDraw::ParticlePool& Pool(CriteriaState& s, CriteriaPool p) { return s.pools[static_cast<int>(p)]; }
 
@@ -103,6 +103,7 @@ void MainBlast(Step& st, const DeathRec& d) {
 	const float life = Between(st, st.c.death_flash_life, st.c.death_flash_life_random);
 	if (radius > 0.0f && !d.deep) Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
 	if (st.env.optional && !d.deep) DeathDebris(st, d);
+	if (!d.deep) st.s.stats.chunks += static_cast<uint32_t>(ThrowChunks(st.s.chunks, st.c.chunks, unit, d.chunks, st.now, st.s.random));
 	if (d.medium == DeathMedium::Land) {     // the death mark, footprint sized
 		// the original sizes it 0.25 x (SizeX + SizeZ) map units; the footprint is taken as engine squares
 		// of one map unit each, and a unit with no footprint falls back to its model radius
@@ -309,6 +310,11 @@ void StepCriteria(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c,
 	RunQueue(st);
 	RunArcs(st);
 	RunPlumes(st);
+	if (!s.chunks.empty()) {
+		Seed(st, Draws::Chunk, static_cast<int32_t>(s.chunks.size()), now);
+		StepChunks(s.chunks, c.chunks, shake.map_unit, {env.world, env.ground, env.seen, env.eye, env.optional}, now,
+			Pool(s, CriteriaPool::Smoke), s.random);
+	}
 	Forget(st);
 	std::erase_if(s.dying, [now](const Dying& g) { return now > g.until; });
 }

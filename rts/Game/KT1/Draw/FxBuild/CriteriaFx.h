@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/FxEvents/FxCriteria.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
+#include "Game/KT1/Draw/FxBuild/Chunks.h"
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 
@@ -25,6 +26,7 @@ enum class CriteriaPool : uint8_t { Flash, Core, Spark, Smoke, Count };
 
 struct CriteriaConfig {               // "criteria"
 	KT1::FxDraw::ParticlePoolConfig flash_pool, core_pool, spark_pool, smoke_pool;   // DATA
+	ChunksConfig chunks;              // the wreckage a death throws
 	int debris_per_frame = 400;       // DESIGN
 	float chain_radius = 1.5f;        // DESIGN: a chain blast's flash radius, U
 	float hit_colour[3] = {1.0f, 1.0f, 0.95f};    // DESIGN
@@ -81,6 +83,7 @@ struct CriteriaConfig {               // "criteria"
 		s.Object("core_pool", [&](auto& o) { core_pool.Describe(o); });
 		s.Object("spark_pool", [&](auto& o) { spark_pool.Describe(o); });
 		s.Object("smoke_pool", [&](auto& o) { smoke_pool.Describe(o); });
+		s.Object("chunks", [&](auto& o) { chunks.Describe(o); });
 		s.Field("debris_per_frame", debris_per_frame);
 		s.Field("chain_radius", chain_radius);
 		s.Field("hit_colour", hit_colour);
@@ -180,13 +183,14 @@ struct Dying {                        // the model drawn until the main blast
 };
 struct Plume { Core::Fx::Vec3 pos; float scale = 1.0f, until = 0.0f, next = 0.0f; };
 
-struct CriteriaStats { uint32_t hits = 0, deaths = 0, chains = 0, debris = 0, plumes = 0, scorches = 0, shakes = 0; };
+struct CriteriaStats { uint32_t hits = 0, deaths = 0, chains = 0, debris = 0, plumes = 0, scorches = 0, shakes = 0, chunks = 0; };
 
 struct CriteriaState {
 	KT1::FxDraw::ParticlePool pools[static_cast<int>(CriteriaPool::Count)];
 	std::vector<TimedEvent> queue;
 	std::vector<Dying> dying;
 	std::vector<Plume> plumes;
+	std::vector<Chunk> chunks;           // in the air
 	ShakeState shake;
 	KT1::FxDraw::Random random;
 	uint32_t frame = 0;

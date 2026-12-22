@@ -168,13 +168,13 @@ void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
 		const Core::Fx::FeatureFxSample* sample = features->Current(id);
 		const Core::Fx::FeatureDefFx* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
 		if (def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0) continue;
-		now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS});
+		now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS, def->wreckLook});
 	}
 	const auto byId = [](const Wreck& a, const Wreck& b) { return a.feature < b.feature; };
 	std::sort(now.begin(), now.end(), byId);
 	for (const Wreck& w : now) {
 		if (std::binary_search(wrecks.begin(), wrecks.end(), w, byId)) continue;
-		Tint(w.feature);
+		Tint(w);
 		if (!wrecksKnown) continue;
 		DecalOut out;
 		OnUnitWreck(state, f, e, features->Current(w.feature)->pos, w.radius, out);

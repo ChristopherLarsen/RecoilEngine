@@ -252,7 +252,7 @@ private:
 	void RadarIssue(const std::vector<KT1::Core::UnitAnim::RadarCall>& calls);
 	bool SilentCargo() const;
 	float DeathDelay() const;
-	void DeathPlay(float delay, int32_t clsOverride = -1, bool throwPieces = true);
+	void DeathPlay(float delay, int32_t clsOverride = -1);
 	// UnitScriptProbe.cpp: what only the probe reads; not saved
 	void ProbeAim(int weapon, float pitch);
 	void ProbeKicks(int weapon, const std::vector<int>& barrels);
