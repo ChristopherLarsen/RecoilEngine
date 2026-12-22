@@ -49,6 +49,16 @@ void Budget::NewStep(int32_t step) {
 	if (step % Rate::Every(1) == 0) secondUsed = 0;
 }
 
+bool Budget::AdmitUncapped(Priority priority) {
+	if (perSecond <= 0) return Admit(priority);      // off: refused and counted as any other
+	const size_t at = static_cast<size_t>(priority) - 1;
+	++stats.requested[at];
+	++stats.spawned[at];
+	++secondUsed;
+	++stepUsed;
+	return true;
+}
+
 // KT1 hot
 bool Budget::Admit(Priority priority, Refusal* why) {
 	int32_t code = static_cast<int32_t>(priority);

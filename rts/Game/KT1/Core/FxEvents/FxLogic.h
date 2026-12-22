@@ -32,7 +32,7 @@ void StartStep(const FxEnv& env);       // the budget's step, the per step limit
 
 // the effect budget (GG.Fx.Spawn): false when pooled, unknown or refused
 bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length = 0.0f,
-	Projectiles::HitEnd end = Projectiles::HitEnd());
+	Projectiles::HitEnd end = Projectiles::HitEnd(), bool capped = true);
 bool Intercept(const FxEnv& env, const Vec3& pos, const Vec3* from);     // GG.Fx.Intercept
 
 // sim events, in the order raised
