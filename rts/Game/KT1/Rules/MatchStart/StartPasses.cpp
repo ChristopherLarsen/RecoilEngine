@@ -10,12 +10,14 @@
 #include "Game/KT1/Core/MatchStart/Showcase.h"
 #include "Map/ReadMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Game/KT1/Rules/Commander/CommanderApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
@@ -128,6 +130,11 @@ MS::NoRushMap ListedNoRush() {
 	}
 	return out;
 }
+// an exhibit of the water strip: a ship or submarine, or a structure that needs water
+bool OfTheSea(const UnitDef& d) {
+	const auto* move = d.IsGroundUnit() ? moveDefHandler.GetMoveDefByPathType(d.pathType) : nullptr;
+	return d.minWaterDepth > 0 || (move && move->speedModClass == MoveDef::Ship);
+}
 void Showcase(int team) {
 	std::vector<MS::Exhibit> units;
 	for (const auto& d : unitDefHandler->GetUnitDefsVec()) {
@@ -143,21 +150,37 @@ void Showcase(int team) {
 			std::replace(key.begin(), key.end(), '-', '_');
 			if (key != d.name) continue;
 		}
-		const auto* move = d.IsGroundUnit() ? moveDefHandler.GetMoveDefByPathType(d.pathType) : nullptr;
-		const bool water = d.minWaterDepth > 0 || (move && move->speedModClass == MoveDef::Ship);
-		units.push_back({code->second, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), water});
+		units.push_back({code->second, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), OfTheSea(d)});
 	}
 	MS::Arrange(units, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE);
 	int placed = 0;
 	for (const auto& e : units) {
 		const auto* def = unitDefHandler->GetUnitDefByID(e.def);
-		if (e.x < 0 || !Doors::Create(def, e.x, CGround::GetHeightReal(e.x, e.z), e.z, FACING_SOUTH, team)) {
+		const CUnit* u = e.x < 0 ? nullptr : Doors::Create(def, e.x, CGround::GetHeightReal(e.x, e.z), e.z, FACING_SOUTH, team);
+		if (u == nullptr) {
 			LOG_L(L_ERROR, "[SHOWCASE] could not place %s", e.code.c_str());
 			continue;
 		}
+		const auto* hull = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		if (hull != nullptr && MS::GalleryRaises(hull->IsSubmarine(), hull->IsSubmergedOrdered())) Orders::Internal::SetDive(u->id, false);
 		++placed;
 	}
 	LOG("[SHOWCASE] check SPAWN-ALL %s placed=%d roster=%d", placed > 0 && placed == int(units.size()) ? "PASS" : "FAIL", placed, int(units.size()));
+}
+
+// once every hull has had time to rise: each exhibit of the water strip that is not where it belongs, then the verdict
+void ShowcaseAfloat(int team) {
+	int afloat = 0, seaBed = 0, sunk = 0;
+	for (const int32_t id : Doors::TeamUnits(team)) {
+		const CUnit* u = Doors::Unit(id);
+		if (u == nullptr || u->isDead || !OfTheSea(*u->unitDef)) continue;
+		const float floor = CGround::GetHeightReal(u->pos.x, u->pos.z);
+		const MS::Berth berth = MS::BerthOf(u->pos.y, floor, !u->FloatOnWater());
+		(berth == MS::Berth::Afloat ? afloat : berth == MS::Berth::SeaBed ? seaBed : sunk) += 1;
+		LOG("[SHOWCASE] berth %s %s y=%.2f floor=%.2f", berth == MS::Berth::Sunk ? "SUNK" : berth == MS::Berth::SeaBed ? "seabed" : "afloat",
+			u->unitDef->name.c_str(), u->pos.y, floor);
+	}
+	LOG("[SHOWCASE] check NAVAL-AFLOAT %s afloat=%d seabed=%d sunk=%d", sunk == 0 && afloat > 0 ? "PASS" : "FAIL", afloat, seaBed, sunk);
 }
 
 // the side's start unit, else the first side's
@@ -191,8 +214,10 @@ void MatchStart::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({SPAWN, SPAWN_LAYER, {"GameStart"}});
 }
 
-void MatchStart::RunPass(const std::string&, int f) {
+void MatchStart::RunPass(const std::string& pass, int f) {
 	if (f >= 1) Begin();
+	if (pass == START && f == static_cast<int>(MS::RISE_SECONDS * GAME_SPEED) && MatchFacts::Option("kt1_showcase") == "1")
+		if (const auto teams = Teams(); !teams.empty()) ShowcaseAfloat(teams.front());
 	// Scenario units can be placed by other GameStart callbacks. Remove
 	// only the initial civilian groups, without wrecks or touching Gaia.
 	if (f != 1 || MatchOptionsApi::Get("civilians") != Core::MatchOptions::Value::Bool(false)) return;

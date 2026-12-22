@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,6 +55,21 @@ inline void Arrange(std::vector<Exhibit>& units, int width, int depth) {
 		u.x = (at + 1) * CELL + span * CELL / 2;
 		u.z = depth - SHORE - HALF_CHANNEL + best + length / 2;
 	}
+}
+
+// DESIGN (owner 2026-12-19: "Boats should be floating on the water, not at the bottom of the sea"): submarines start at
+// their dive depth (MOV-011 v5), 12 to 16 elmos down in a channel 40 deep, so in the gallery they looked sunk. The gallery
+// alone gives each such hull one surface order when it places it; a match keeps the start layer of the definition.
+inline bool GalleryRaises(bool submersible, bool submerged) { return submersible && submerged; }
+
+// Where an exhibit of the water strip stands once every hull has had time to rise. A structure of the sea bed (it needs
+// water and does not float) belongs on the floor; everything else belongs at the surface (height 0).
+constexpr float RISE_SECONDS = 14.0f;    // DESIGN: longer than the slowest hull's whole dive time (12.8 s)
+enum class Berth { Afloat, SeaBed, Sunk };
+inline Berth BerthOf(float y, float floor, bool seaBed) {
+	constexpr float NEAR_ENOUGH = 0.5f;   // DESIGN: elmos
+	if (seaBed) return std::fabs(y - floor) <= NEAR_ENOUGH ? Berth::SeaBed : Berth::Sunk;
+	return std::fabs(y) <= NEAR_ENOUGH ? Berth::Afloat : Berth::Sunk;
 }
 
 } // namespace KT1::Core::MatchStart
