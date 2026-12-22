@@ -33,6 +33,13 @@ KT1_CASE("MARKS-BRACKETS", "20-063: hover stroke respects its pixel floor, rotat
 	KT1_CHECK(Near(width(180, 240, 1080), 4.5f) && Near(width(1000, 0, 1080), 12));
 }
 
+// The brackets take no zoom at all (KT1UnitMarks Set: selected units, every frame); what the zoom changes is their size on screen
+KT1_CASE("RND-006-I2", "RND-006 v5: at the farthest zoom a selected unit's corner marks keep their least width in pixels") {
+	constexpr float LEAST = 3.0f;     // PARITY (ren_SelectBracketMinPixelSize; uihover_roster thickness_min_px)
+	for (const float sidePx: {200.0f, 20.0f, 2.0f, 0.1f, 0.0f})
+		for (const float height: {720.0f, 1080.0f, 2160.0f}) KT1_CHECK(BracketWidth(sidePx, 0.0f, height, LEAST, 0.2f, 0.3f) >= LEAST);
+}
+
 KT1_CASE("MARKS-STAGES", "the badge fades first, the prop and the far icon cross-fade") {
 	KT1_CHECK(Near(StageAt(500.0f).badge, 1.0f) && Near(StageAt(500.0f).prop, 1.0f) && Near(StageAt(500.0f).icon, 0.0f));
 	KT1_CHECK(Near(StageAt(1500.0f).badge, 0.0f) && Near(StageAt(1500.0f).prop, 1.0f));
