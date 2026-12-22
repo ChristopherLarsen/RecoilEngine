@@ -248,9 +248,9 @@ struct TrailRules {
 	float wreck_every_s = 0.1f;       // DESIGN
 	float wreck_min_air = 6.0f;       // DESIGN: a wreck this high leaves a trail
 	float contrail_every_s = 0.1f;    // DESIGN
-	float contrail_min_height = 90.0f;    // DESIGN
+	float contrail_min_height = 0.0f;     // elmos above ground or water; 0: no condition, as the original (Unit.lua:2897)
 	float contrail_min_speed = 60.0f;     // DESIGN: elmos per s (2 a frame); for a def with no top speed
-	float contrail_top_ratio = 0.8f;      // PARITY: contrails show near top speed, at this share of the def's speed
+	float contrail_top_ratio = 0.8f;      // PARITY:faf-re CUnitMotion.cpp:4204-4206: TopSpeed is ground speed over this share of the top speed
 	// a contrail is a continuous ribbon from each contrail piece (else from behind the hull), 15 ticks long, fading
 	// with age
 	float contrail_life_s = 1.5f;         // the original's trail length, 15 ticks of 0.1 s
@@ -258,7 +258,10 @@ struct TrailRules {
 	float contrail_width1 = 2.4f;         // DESIGN: elmos at the end of its life (it spreads)
 	float contrail_alpha = 0.55f;         // DESIGN
 	int contrail_segments = 4096;         // DESIGN: ribbon segments alive; 0: no contrails
-	float contrail_lod = 1280.0f;     // PARITY: the contrail effect's own LOD cutoff, 160 map units (x 8 elmos), against camera distance
+	// PARITY:faf-re CEfxTrailEmitter.cpp:234-240: the effect's LOD cutoff of 160 goes by the width of the view at the
+	// aircraft's depth, map units. 0: by contrail_lod instead
+	float contrail_view_width = 160.0f;
+	float contrail_lod = 1280.0f;     // elmos of camera distance; only without contrail_view_width
 	int max_pieces = 64;              // DESIGN
 	int max_wrecks = 32;              // DESIGN
 	int max_air = 48;                 // DESIGN
@@ -285,6 +288,7 @@ struct TrailRules {
 		s.Field("contrail_width1", contrail_width1);
 		s.Field("contrail_alpha", contrail_alpha);
 		s.Field("contrail_segments", contrail_segments);
+		s.Field("contrail_view_width", contrail_view_width);
 		s.Field("contrail_lod", contrail_lod);
 		s.Field("max_pieces", max_pieces);
 		s.Field("max_wrecks", max_wrecks);

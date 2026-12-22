@@ -140,8 +140,16 @@ int32_t ContrailPoints(const SeenUnit& u, float backSteps, Vec3 (&out)[Core::Fx:
 	return 1;
 }
 
+// past the contrail's LOD cutoff
+static bool ContrailFar(const TrailRules& t, const Env& e, const SeenUnit& u) {
+	if (t.contrail_view_width > 0.0f && e.viewWidthKnown)
+		return Core::MeshDissolve::WidthAt(e.viewWidth, u.pos.x, u.pos.y, u.pos.z) > t.contrail_view_width;
+	return u.dist > t.contrail_lod;
+}
+
 // a ribbon per contrail point, laid from where it was at the last look to where it is now; an aircraft missed at a
-// look starts its ribbons afresh
+// look starts its ribbons afresh. What is laid fades by its own age, as in the original (CEfxTrailEmitter.cpp:484), so an
+// aircraft that slows down keeps the last 1.5 s of its trail
 void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft) {
 	const TrailRules& t = f.config.trails;
 	const int32_t every = Core::Rate::Every(t.contrail_every_s);
@@ -160,12 +168,12 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
 		if ((u.def->flags & Core::Fx::UnitDefFlag::Contrail) == 0 || (u.sample->flags & Core::Fx::UnitFlag::NoFuel) != 0) continue;   // listed contrails, and fuel
 		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
-		if (u.icon || !e.anyOpen || u.dist > t.contrail_lod) continue;   // PARITY: the effect's own LOD cutoff, not the shared detail bands
+		if (u.icon || !e.anyOpen || ContrailFar(t, e, u)) continue;   // PARITY: the effect's own LOD cutoff, not the shared detail bands
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float height = u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f);
-		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
+		const float speed = std::sqrt(v.x * v.x + v.z * v.z) * perSecond;     // over the ground: a climb or dive does not count
 		const float need = u.def->speed > 0.0f ? u.def->speed * t.contrail_top_ratio : t.contrail_min_speed;
-		if (height < t.contrail_min_height || speed < need) continue;
+		if ((t.contrail_min_height > 0.0f && height < t.contrail_min_height) || speed <= need) continue;
 		n++;
 		ContrailTail tail;
 		tail.unit = u.unit;

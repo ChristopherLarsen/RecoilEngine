@@ -83,6 +83,7 @@ void FrameFacts::ReadCamera() {
 	camFacts.right = CCamera::GetActive()->GetRight();
 	camFacts.up = CCamera::GetActive()->GetUp();
 	camFacts.viewProj = CCamera::GetActive()->GetViewProjectionMatrix();
+	camFacts.tanHalfHFov = CCamera::GetActive()->GetTanHalfFov() * CCamera::GetActive()->GetAspectRatio();   // the camera's fov is vertical
 	camFacts.viewW = globalRendering->viewSizeX;
 	camFacts.viewH = globalRendering->viewSizeY;
 }

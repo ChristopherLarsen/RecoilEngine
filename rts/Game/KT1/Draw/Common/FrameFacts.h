@@ -26,6 +26,7 @@ namespace KT1 {
 struct CameraFacts {
 	float3 pos, forward, right, up;
 	CMatrix44f viewProj;
+	float tanHalfHFov = 0.0f;   // tangent of half the horizontal field of view
 	int viewW = 0, viewH = 0;
 };
 

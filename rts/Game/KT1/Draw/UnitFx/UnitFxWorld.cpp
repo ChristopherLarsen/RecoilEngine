@@ -85,8 +85,14 @@ Env System::MakeEnv(const DrawContext& ctx) {
 	e.world.plant = &System::PlantAt;
 	e.gates = ReadGates();
 	e.counters = &counters;
-	const float3 camera = ctx.facts.Camera().pos;
+	const auto& facts = ctx.facts.Camera();
+	const float3 camera = facts.pos;
 	e.camera = {camera.x, camera.y, camera.z};
+	if (facts.tanHalfHFov > 0.0f) {
+		const float eye[3] = {camera.x, camera.y, camera.z}, dir[3] = {facts.forward.x, facts.forward.y, facts.forward.z};
+		e.viewWidth = Core::MeshDissolve::WidthRowOf(eye, dir, facts.tanHalfHFov);
+		e.viewWidthKnown = true;
+	}
 	e.allyTeam = KT1::FxDraw::View().LocalAllyTeam();
 	e.biome = biome;
 	e.scars = scars;

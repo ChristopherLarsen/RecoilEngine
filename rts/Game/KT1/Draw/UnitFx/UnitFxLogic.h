@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxBook.h"
@@ -78,6 +79,8 @@ struct Env {
 	Gates gates;
 	Counters* counters = nullptr;
 	Vec3 camera;
+	Core::MeshDissolve::WidthRow viewWidth;   // width of the view at a point's depth, map units
+	bool viewWidthKnown = false;          // no: LOD cutoffs go by camera distance
 	int32_t allyTeam = -1;                // the local one; -1: only a full view sees by a seen mask
 	std::string_view biome = "meadow";
 	std::span<const std::string> scars;   // the biome's scorch textures; empty: no burn or char marks
