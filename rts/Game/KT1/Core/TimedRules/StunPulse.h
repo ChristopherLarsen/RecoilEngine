@@ -19,6 +19,10 @@ struct StunPulseConfig {
 	int32_t sliceSteps = 3;        // sim steps between slices (PULSE_SLICE_TICKS)
 	int32_t protectSteps = 50;     // sim steps from the firing for which a unit it stunned is spared (PULSE_RELOAD_TICKS)
 	int32_t reloadSteps = 50;      // sim steps from one firing to the next (PULSE_RELOAD_TICKS)
+	// PARITY: UAL0001_unit.bp "Chrono Dampener", EnergyRequired, EnergyDrainPerSecond. The first pulse is free (its
+	// EnergyChargeForFirstShot is false); each firing starts the charge of the next, target or not
+	float energy = 200;
+	float drain = 200;             // a second
 };
 
 // The original's own units: ticks of a tenth of a second, and map units. Its slice wait is 4.5, which the yield cuts to 4
@@ -26,6 +30,7 @@ struct StunPulseConfig {
 inline constexpr int32_t PULSE_TICK_RATE = 10;       // PARITY:G0-CMD ticks a second
 inline constexpr int32_t PULSE_SLICE_TICKS = 3;      // PARITY:G0-CMD
 inline constexpr int32_t PULSE_RELOAD_TICKS = 50;    // PARITY:G0-CMD 5 s, the protection too
+inline constexpr float PULSE_PAID = 1e-3f;            // DESIGN: energy still owed that counts as paid (rounding)
 inline constexpr float PULSE_REACH_MU = 35;          // PARITY:G0-CMD
 
 // the pulse in this game's sim steps and elmos

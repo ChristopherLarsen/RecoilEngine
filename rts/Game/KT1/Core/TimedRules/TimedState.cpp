@@ -141,6 +141,9 @@ void TimedState::Init(int32_t maxUnits, const TimedRulesConfig& config) {
 	units.Own(treadDueStep);
 	units.Own(pulseReady);
 	units.Own(pulseProtected);
+	units.Own(pulseOwed);
+	units.Own(pulsePending);
+	pulseCharging.Init(maxIds);
 	pulsers.Init(maxIds);
 	pulses.clear();
 	crushers.Init(maxIds);
@@ -180,6 +183,7 @@ void TimedUnitDestroyed(TimedState& state, int32_t unit) {
 	state.treadCrushers.Erase(unit);
 	state.charging.Erase(unit);
 	state.pulsers.Erase(unit);
+	state.pulseCharging.Erase(unit);
 	std::erase_if(state.pulses, [unit](const ActivePulse& p) { return p.unit == unit; });   // the pulse stops with its unit
 	if (state.units.index.Has(unit)) state.units.RemoveUnit(unit);
 }
@@ -306,7 +310,7 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 	std::vector<int32_t> list;
 	for (int32_t unit : state.pulsers.Ids()) {   // ascending id
 		const DenseIndex::Slot ps = state.units.index.SlotOf(unit);
-		if (ps == DenseIndex::NONE || step < state.pulseReady[ps] || world.DeadUnit(unit) || !world.CanStartPulse(unit)) continue;
+		if (ps == DenseIndex::NONE || step < state.pulseReady[ps] || state.pulseOwed[ps] > 0 || world.DeadUnit(unit) || !world.CanStartPulse(unit)) continue;
 		const int32_t team = world.UnitTeam(unit);
 		float pos[3];
 		if (team == NONE || !world.MidPosition(unit, pos)) continue;
@@ -321,6 +325,9 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 		}
 		if (!any) continue;
 		state.pulseReady[ps] = step + c.reloadSteps;
+		state.pulseOwed[ps] = std::max(c.energy, 0.0f);             // the next pulse's charge starts with this one
+		state.pulsePending[ps] = 0;
+		if (state.pulseOwed[ps] > 0) state.pulseCharging.Insert(unit);
 		state.pulses.push_back({unit, team, step, 1});
 	}
 	for (size_t i = 0; i < state.pulses.size(); ) {
@@ -383,9 +390,19 @@ void ChargeSet(TimedState& state, const TimedContext& cx, int32_t unit, int32_t 
 
 void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float want, float share) {
 	// the Lua callback holds its slot even when the unit is gone: a gone unit's grant changes nothing anyone reads
-	if (weapon < 1 || weapon > MAX_UNIT_WEAPONS) return;
+	if (weapon < PULSE_WEAPON || weapon > MAX_UNIT_WEAPONS) return;
 	const DenseIndex::Slot s = state.units.index.SlotOf(unit);
 	if (s == DenseIndex::NONE) return;
+	if (weapon == PULSE_WEAPON) {
+		if (!state.pulseCharging.Contains(unit)) return;
+		state.pulsePending[s] = std::max(state.pulsePending[s] - want, 0.0f);
+		state.pulseOwed[s] -= want * share;
+		if (state.pulseOwed[s] <= PULSE_PAID) {
+			state.pulseOwed[s] = state.pulsePending[s] = 0;
+			state.pulseCharging.Erase(unit);
+		}
+		return;
+	}
 	ChargeSlot& c = state.charge[s][weapon - 1];
 	if (!c.used) return;
 	const float cost = ChargeCost(cx, c);
@@ -407,7 +424,21 @@ static bool ChargeBegin(ChargeSlot& c, const ChargeSpec& spec, int32_t unit, Tim
 	return false;
 }
 
+// REQ ECO-018 R1, R2, R4: the stun pulse's energy, asked for as a weapon's charge is; it goes on when the upgrade is taken off, as the original's event does
+static void ChargePulses(TimedState& state, const TimedContext& cx, TimedWorld& world) {
+	const std::vector<int32_t> ids(state.pulseCharging.begin(), state.pulseCharging.end());   // a grant may come at once
+	for (const int32_t u : ids) {
+		const DenseIndex::Slot s = state.units.index.SlotOf(u);
+		if (s == DenseIndex::NONE || !world.ValidUnit(u) || world.DeadUnit(u)) { state.pulseCharging.Erase(u); continue; }
+		const float want = std::min(cx.params.pulse.drain / static_cast<float>(cx.params.stepsPerSecond), state.pulseOwed[s] - state.pulsePending[s]);
+		if (!(want > cx.params.chargeMinRequest)) continue;
+		state.pulsePending[s] += want;
+		world.RequestEnergy(world.UnitTeam(u), want, u, PULSE_WEAPON);
+	}
+}
+
 void RunCharges(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
+	ChargePulses(state, cx, world);
 	std::vector<int32_t> ids(state.charging.begin(), state.charging.end());
 	for (int32_t u : ids) {
 		if (!world.ValidUnit(u) || world.DeadUnit(u)) {

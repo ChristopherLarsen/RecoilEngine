@@ -195,6 +195,9 @@ struct TimedState {
 	SortedIdList pulsers;                   // port 13-094: units with the stun pulse fitted (save 4)
 	Column<int32_t> pulseReady;             // the step its pulse may fire again (save 4)
 	Column<int32_t> pulseProtected;         // the step pulses may stun it again (save 4)
+	Column<float> pulseOwed;                // energy its next pulse still needs (save 7)
+	Column<float> pulsePending;             // of it, asked for and not yet answered (save 7)
+	SortedIdList pulseCharging;             // units with pulseOwed above 0 (from it on a load)
 	std::vector<ActivePulse> pulses;        // save 4, in firing order
 	DueWheel wheel;                         // key: rule * maxUnits + unit
 	std::vector<std::string> rowIds;        // row index to id
@@ -231,7 +234,8 @@ inline bool StunState(float paralysis, float threshold, bool inTransport, bool p
 }
 void SetStunEnabled(TimedState& state, int32_t unit, bool on, TimedWorld& world);
 
-// weapon charge; weapon numbers from 1
+// weapon charge; weapon numbers from 1, and the stun pulse, which is no weapon here, asks as this one
+inline constexpr int32_t PULSE_WEAPON = 0;   // DESIGN
 bool ChargeFire(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world);
 void ChargeWind(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float progress, int32_t step,
 	TimedWorld& world);
