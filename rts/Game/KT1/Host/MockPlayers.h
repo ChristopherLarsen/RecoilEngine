@@ -3,6 +3,7 @@
 // Development only: with none of these mod options in the start script nothing here runs. Doc: game-build docs/net/HARNESS.md
 //
 // Mod options (the lobby's start script passes on every launch option that starts with mp_):
+//   mp_x_<key>=<value>      the match gets the option <key> (any development option, which a lobby start would not pass on)
 //   mp_mock=1               the computer opponent plays each army that a player leads, and that player's own process sends the
 //                           army's orders over the network. Every client carries them out when they come back, as a real player's
 //   mp_mock=sim             the same armies, but every client gives the orders by itself (no order traffic), for comparison
