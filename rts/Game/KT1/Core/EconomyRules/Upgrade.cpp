@@ -106,10 +106,13 @@ void Upgrades::Created(UnitId unit, int def, World& world) {
 	}
 }
 
-// REQ BLD-003 R4: output and upkeep go on; the structure's own work is suspended while the task runs
+// PARITY:lua.nx2 StructureUnit.lua UpgradingState: a structure works on while it upgrades. Production, radar, sonar, omni, shield
+// and upkeep all go on; nothing there switches one off, and only the weapon, production, generic and special buttons go away.
+// Our own window has a radar on at 20 + 60 energy a second (WINDOW-2026-11-12-B, U4). BLD-003 v4 R4 (proposed design) said
+// "no coverage". Still said to the unit at each change: a save made in the middle of an upgrade under that rule holds it suspended.
 void Upgrades::State(UnitId unit, float state, World& world) {
 	world.State(unit, Param::State, state);
-	world.Suspend(unit, state == STATE_RUNNING);
+	world.Suspend(unit, false);
 	world.State(unit, Param::Ahead, 0.0f);
 	if (state != STATE_RUNNING) world.State(unit, Param::Progress, 0.0f);
 }

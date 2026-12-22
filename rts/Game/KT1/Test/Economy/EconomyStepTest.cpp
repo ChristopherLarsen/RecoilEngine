@@ -314,7 +314,7 @@ KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar whose store runs empty goes off, and a
 	KT1_CHECK(Near(e.Store(0).e, 100 - 1 - 8));   // at full supply the army's standing sum is drawn whole, as the Lua
 }
 
-KT1_RATE_CASE("ECOS-FIELD-POWER", "radar keeps full range through a short grant, but a manual pause or upgrade cuts range at once") {
+KT1_RATE_CASE("ECOS-FIELD-POWER", "radar keeps full range through a short grant, but a manual pause or suspended work cuts range at once") {
 	const int sps = testCase.StepsPerSecond();
 	const int tick = sps / 10;
 	EconomyStep e;
