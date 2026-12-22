@@ -60,6 +60,21 @@ void State::EndHatch(int32_t unit) {
 	std::erase_if(hatching, [unit](const Hatch& h) { return h.unit == unit; });
 }
 
+std::optional<float> State::OpenStep(int32_t unit, int32_t stepsPerSecond) {
+	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+	if (it == hatching.end() || stepsPerSecond <= 0) return std::nullopt;
+	const int32_t total = Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, stepsPerSecond);
+	if (it->openSteps >= total) return std::nullopt;
+	const float u = static_cast<float>(++it->openSteps) / static_cast<float>(total);
+	return u * u * (3.0f - 2.0f * u);
+}
+
+float State::SunkShare(int32_t unit, int32_t stepsPerSecond) const {
+	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+	if (it == hatching.end() || stepsPerSecond <= 0) return 0.0f;
+	return static_cast<float>(it->sinkSteps) / static_cast<float>(Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, stepsPerSecond));
+}
+
 bool State::SinkStep(int32_t unit, int32_t stepsPerSecond) {
 	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
 	if (it == hatching.end() || stepsPerSecond <= 0) return false;
