@@ -162,12 +162,12 @@ void IntelCoverage::RunPass(const std::string&, int f) {
 	const ScopedTimer timer(hashString(TimerName().c_str()));
 	if (!armed) {
 		armed = true;   // also after a load: the engine does not save them
-		if (state.values.On(IC::V::ContactSnap)) {
-			for (int a = 0; a < teamHandler.ActiveAllyTeams(); ++a) {
-				losHandler->SetAllyTeamRadarErrorSize(a, ERROR_SIZE);
-				losHandler->SetBaseRadarErrorMult(1);
-			}
-		}
+		// PARITY:IN2 (faf-re sim/ReconBlip.cpp:978-997): a contact stands exactly on its unit. Without the grid the engine's own
+		// radar error has to go as well, or every contact would wander.
+		const float error = state.values.On(IC::V::ContactSnap) ? ERROR_SIZE : 0.0f;
+		for (int a = 0; a < teamHandler.ActiveAllyTeams(); ++a) losHandler->SetAllyTeamRadarErrorSize(a, error);
+		if (error <= 0) losHandler->SetBaseRadarErrorSize(0);
+		losHandler->SetBaseRadarErrorMult(1);
 	}
 	const UnitDef* blip = unitDefHandler->GetUnitDefByName(BLIP);
 	const std::vector<JamAction> jam = Begin(f);

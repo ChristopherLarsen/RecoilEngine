@@ -84,6 +84,7 @@ struct Cfg {
 	int reactTicks = 0;                                  // 12-057: frames before re-enabled intel works (0: none)
 	std::vector<int> reactDef;                           // 12-015: per def reactivate frames (-1: use reactTicks)
 	float growStep = 0, growMin = 1;                     // 12-066: share gained or lost per pass, lowest share
+	float growMax = 1;                                   // IN8b: highest share (not saved: the rules are handed again after a load)
 	std::vector<uint8_t> grow, defOff, human;            // per def, per def, legacy Lua per ally team
 	std::vector<uint8_t> humanTeam;                       // native controller of each owning team, rebuilt on load
 	bool HumanOwner(int team, int allyTeam) const {

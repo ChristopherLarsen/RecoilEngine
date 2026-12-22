@@ -200,3 +200,20 @@ KT1_CASE("INTF-WATERVISION-LAYER", "02-038: water vision is live on water, seabe
 	KT1_CHECK(WaterVisionLive(true, false, true));     // aircraft
 	KT1_CHECK(!WaterVisionLive(false, true, false));   // the option off
 }
+
+// PARITY:IN8b units.nx2 XRB3301_script.lua:93-140, XRB3301_unit.bp:95-96: 10 to 200 map units, 1 a tick (0.1 s). A pass is
+// 0.2 s, so 2 map units; the shares are of the unit's own sight, 10.
+KT1_CASE("INTEL-GROWN", "a growing sight goes from 10 to 200 in 19 s while fed, back at the same pace when not, from where it is") {
+	constexpr float STEP = 0.2f, LOW = 1, HIGH = 20;
+	float g = LOW;
+	int up = 0;
+	while (g < HIGH && up < 1000) { g = Grown(g, true, STEP, LOW, HIGH); ++up; }
+	KT1_CHECK(up >= 95 && up <= 96 && g == HIGH);
+	KT1_CHECK(Grown(g, true, STEP, LOW, HIGH) == HIGH);
+	const float half = Grown(5, false, STEP, LOW, HIGH);
+	KT1_CHECK(half < 5 && half > 4.7f);
+	KT1_CHECK(Grown(half, true, STEP, LOW, HIGH) > half);
+	int down = 0;
+	while (g > LOW && down < 1000) { g = Grown(g, false, STEP, LOW, HIGH); ++down; }
+	KT1_CHECK(down >= 95 && down <= 96 && g == LOW);
+}

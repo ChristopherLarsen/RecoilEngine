@@ -122,6 +122,13 @@ inline bool VisionSettled(const Stamped& stamp, const Shots& shots) {
 // CMD-010 v6 R8 (VI.Reach): the radius in whole cells, as a length.
 inline float Reach(float radius, float MU, float c) { return std::floor(radius * MU / c + static_cast<float>(1e-9)) * c; }
 
+// PARITY:IN8b (units.nx2 XRB3301_script.lua:93-140): one pass of a growing sight. Up while its upkeep is paid in full and its
+// switch is on, else down at the same pace, from where it is. All are shares of the unit's own sight radius.
+inline float Grown(float now, bool powered, float step, float low, float high) {
+	const float to = powered ? high : low;
+	return now < to ? (now + step < to ? now + step : to) : (now - step > to ? now - step : to);
+}
+
 // The circle's squared reach in the index: the reach plus one cell (the index tests cell centres).
 inline float CircleR2(float cE, float c) { return Sq(cE + c); }
 

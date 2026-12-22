@@ -54,6 +54,7 @@ CE::DefEconomy Read(const UnitDef& def) {
 	// REQ CMB-009 R2/R2b, ECO-003 R5: shields and counter fields implement
 	// their own recovery. Keep asking for upkeep throughout that recovery.
 	if (def.customParams.count("shd_kind") != 0 || Param(def, "spc_jam_blips", 0) > 0
+			|| Param(def, "kt1_intel_expand_max", 0) > 0 || Param(def, "kt1_visionpoints_rv_r", 0) > 0   // PARITY:IN8a, IN8b
 			|| Param(def, "int_stealth_radar", 0) > 0 || Param(def, "int_stealth_sonar", 0) > 0)
 		d.restartDelay = 0;
 	const auto code = def.customParams.find("eco_code");

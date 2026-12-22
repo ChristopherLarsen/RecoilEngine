@@ -68,6 +68,7 @@ public:
 	// One-shot registrations belong to the current synced LuaRules VM, never to a save.
 	Core::IntelCoverage::BlipWatches blipWatches;
 	void FlushBlips();
+	bool Grows(int32_t def) const;   // its sight grows while its upkeep is paid (IN8b)
 	std::array<float, 2> ContactPosition(int32_t unit, float x, float z) const;
 
 private:

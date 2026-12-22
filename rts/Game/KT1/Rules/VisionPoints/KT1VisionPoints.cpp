@@ -9,10 +9,13 @@
 // Config:     data/kt1/visionpoints.json: elmos_per_mu
 // Lua (synced): Spring.KT1.VisionPoints.Add(team, x, z, radius, seconds [, omni]) -> point id (the marker's unit id) or nil
 //               Spring.KT1.VisionPoints.Move(id, x, z)   Spring.KT1.VisionPoints.Remove(id)
-// Remote viewing (12-049..051): a def with kt1_visionpoints_rv_r gets the map-target order CMD_REMOTE_VIEW. Given while idle and
-//   ready it asks the charge (kt1_visionpoints_rv_charge energy, once); granted in full it holds a point of rv_r at the target,
-//   paying kt1_visionpoints_rv_upkeep energy per second. The toggle off or upkeep not met in full removes it and the viewer
-//   waits kt1_visionpoints_rv_cooldown seconds. The order given while up moves the point.
+// Remote viewing (12-049..051, PARITY:IN8a): a def with kt1_visionpoints_rv_r gets the map-target order CMD_REMOTE_VIEW. Every
+//   order pays kt1_visionpoints_rv_charge energy over one second (only steps paid in full count, a shortage waits; a
+//   new order meanwhile only changes the place). Then one point of rv_r, seeing into water too, stands at the place and the
+//   unit pays kt1_visionpoints_rv_upkeep per second; idle it pays nothing. Upkeep not met in full, its sensor switch off or
+//   the army's store run empty take the view away; it is back kt1_visionpoints_rv_cooldown seconds later.
+//   The rule itself is Core/VisionPoints/VisionPoints.h, Viewer. The upkeep is the unit's own (Economy::AddUpkeep), so
+//   adjacency, the unit card and the army's demand count it; eco_upkeep_energy must be 0 on such a def.
 // A death point is made at the next step (a unit is not created inside a death call-in).
 // Determinism: points in id order; synced reads only.
 // Saved game: Persist::Saved, Core/VisionPoints/VisionPoints.h (the markers are units, saved by the engine).
@@ -31,6 +34,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Lua/LuaHandle.h"
@@ -52,6 +56,8 @@ constexpr const char* NAME = "VisionPoints";
 constexpr const char* MARKER = "spc_vision_point";
 constexpr int32_t CMD_REMOTE_VIEW = 39570;   // DESIGN: our own order id
 constexpr int FALLBACK_ORDER = 4004;         // DESIGN: the rule's own place
+constexpr float CHARGE_S = 1.0f;             // PARITY:IN8a RemoteViewing.lua:78
+constexpr float CHECK_S = 0.5f;              // PARITY:IN8a RemoteViewing.lua:182-186
 
 class VisionPoints : public Rule {
 public:
@@ -75,12 +81,10 @@ public:
 			anyViewer = anyViewer || rv[d].r > 0;
 		}
 		CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [this](const CUnit* u, const Command& c, Faked) { return Order(u, c); });
-		// A transfer can happen between the order and its payment. Cancel the old
-		// owner's request even if the structure is switched on again immediately.
+		// The original hands over a new unit: its charge and its view are gone. The upkeep and the old marker go at the next step.
 		SimHooks::AddUnitGiven(NAME, 0, [this](const CUnit* u, int oldTeam, int newTeam) {
 			const auto it = state.viewers.find(u->id);
-			if (oldTeam != newTeam && it != state.viewers.end() && it->second.phase == VP::Phase::Charging)
-				it->second.phase = VP::Phase::Idle;
+			if (oldTeam != newTeam && it != state.viewers.end()) it->second = VP::Handed(it->second);
 		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			if (u->unitDef->name == MARKER) {
@@ -110,17 +114,18 @@ public:
 		LuaPushRawNamedCFunc(L, "Remove", LRemove);
 	}
 
+	uint32_t MinLoadVersion() const override { return VP::OLD_SAVE_VERSION; }
 	uint32_t SaveVersion() const override { return VP::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != VP::SAVE_VERSION || !state.Load(in)) return false;
+		if ((version != VP::SAVE_VERSION && version != VP::OLD_SAVE_VERSION) || !state.Load(in, version)) return false;
 		for (const int32_t id : state.Markers())   // DS-000206: the units are loaded by now, their draw state is not saved
 			if (CUnit* m = Marker(id)) Hide(*m);
 		return true;
 	}
 
 	// a point for team at x, z; its marker's id, else -1
-	int32_t Add(int32_t team, float x, float z, float r, float seconds, bool omni, int f) {
+	int32_t Add(int32_t team, float x, float z, float r, float seconds, bool omni, int f, bool water = false) {
 		const UnitDef* def = unitDefHandler->GetUnitDefByName(MARKER);
 		if (def == nullptr || r <= 0) return -1;
 		CUnit* m = Doors::Create(def, x, 0, z, 0, team);
@@ -138,6 +143,7 @@ public:
 		if (IntelCoverage* cov = IntelCoverage::Find()) {
 			cov->SetRadius(m->id, IC::VISION, r);
 			if (omni) cov->SetRadius(m->id, IC::OMNI, r);
+			if (water) cov->SetRadius(m->id, IC::WATER_VISION, r);
 		}
 		state.Add(m->id, f, seconds, GAME_SPEED);
 		return m->id;
@@ -149,7 +155,16 @@ private:
 
 	const Rv& RvOf(const CUnit& u) const { return rv[u.unitDef->id]; }
 
-	// new viewers get the order; gone ones lose their point; each one up pays its upkeep or stops
+	VP::Times TimesOf(const CUnit& u) const {
+		return {static_cast<int32_t>(CHARGE_S * GAME_SPEED), static_cast<int32_t>(CHECK_S * GAME_SPEED), static_cast<int32_t>(RvOf(u).cooldown * GAME_SPEED)};
+	}
+
+	static bool SwitchedOn(const CUnit& u) {
+		constexpr auto cap = Core::Toggles::Cap::Intel;
+		return Toggles::Active() && Toggles::Test(u.id, cap) ? Toggles::Working(u.id, cap) : u.activated;
+	}
+
+	// new viewers get the order; gone ones lose their point; each other one takes a step, and its marker and upkeep follow
 	void Viewers(int f) {
 		for (const CUnit* cu : unitHandler.GetActiveUnits()) {
 			if (cu->beingBuilt || RvOf(*cu).r <= 0 || state.viewers.count(cu->id) != 0) continue;
@@ -168,29 +183,50 @@ private:
 			VP::Viewer& v = it->second;
 			const CUnit* u = Doors::Living(it->first);
 			if (u == nullptr) {
-				if (v.phase == VP::Phase::Up && state.Remove(v.point)) Drop(v.point);
+				Unplace(v);
 				it = state.viewers.erase(it);
 				continue;
 			}
-			if (v.phase == VP::Phase::Up) {
-				if (!LivePoint(*u, v)) Stop(it->first, v, f);
-				else if (consumer != 0) Economy::Request(ctx, u->team, {0, RvOf(*u).upkeep / GAME_SPEED}, consumer, -1, static_cast<uint32_t>(it->first) * 2 + 1);
-			}
+			float share = 0;
+			if (!Economy::Active() || RvOf(*u).upkeep <= 0) share = 1;
+			else if (!Economy::UpkeepShare(ctx, u->id, share)) share = 0;
+			v.Step(f, SwitchedOn(*u), !Economy::StoreDepleted(ctx, u->team), share, TimesOf(*u));
+			if (v.charging) Charge(ctx, *u, v, f);
+			Follow(ctx, *u, v, f);
 			++it;
 		}
 	}
 
-	bool LivePoint(const CUnit& u, const VP::Viewer& v) const {
-		const CUnit* m = state.points.contains(v.point) ? Marker(v.point) : nullptr;
-		return u.activated && m != nullptr && m->team == u.team;
+	// one step of the charge, cheaper beside generators as the upkeep is
+	void Charge(const SimContext& ctx, const CUnit& u, VP::Viewer& v, int f) {
+		const float charge = RvOf(u).charge;
+		if (consumer == 0 || charge <= 0) { v.Paid(f, TimesOf(u)); return; }
+		float energy = 1, mass = 1, upkeep = 1;
+		Economy::Adjacency(ctx, u.id, energy, mass, upkeep);
+		Economy::Request(ctx, u.team, {0, charge * upkeep / static_cast<float>(TimesOf(u).charge)}, consumer, -1, static_cast<uint32_t>(u.id));
 	}
 
-	void Stop(int32_t id, VP::Viewer& v, int f) {
-		if (v.phase == VP::Phase::Up && state.Remove(v.point)) Drop(v.point);
-		const CUnit* u = Doors::Unit(id);
-		v.phase = VP::Phase::Idle;
+	// the marker and the standing upkeep as the viewer's state has them
+	void Follow(const SimContext& ctx, const CUnit& u, VP::Viewer& v, int f) {
+		if (v.drain != v.drawn && Economy::Active()) {
+			Economy::AddUpkeep(ctx, u.id, {0, v.drain ? RvOf(u).upkeep : -RvOf(u).upkeep});
+			v.drawn = v.drain;
+		}
+		CUnit* m = state.points.contains(v.point) ? Marker(v.point) : nullptr;
+		if (!v.show || (m != nullptr && m->team != u.team)) {
+			Unplace(v);
+			m = nullptr;
+		}
+		if (!v.show || (m != nullptr && v.px == v.vx && v.pz == v.vz)) return;
+		if (m != nullptr) Doors::Place(*m, v.vx, v.vz);
+		else v.point = Add(u.team, v.vx, v.vz, RvOf(u).r, 0, false, f, true);
+		v.px = v.vx;
+		v.pz = v.vz;
+	}
+
+	void Unplace(VP::Viewer& v) {
+		if (state.Remove(v.point)) Drop(v.point);
 		v.point = -1;
-		v.readyAt = f + static_cast<int32_t>((u != nullptr ? RvOf(*u).cooldown : 0) * GAME_SPEED);
 	}
 
 	Fallback Order(const CUnit* u, const Command& c) {
@@ -198,44 +234,19 @@ private:
 		const auto it = state.viewers.find(u->id);
 		if (it == state.viewers.end() || c.GetNumParams() < 3) return Fallback::Done;
 		if (!float3(c.GetParam(0), 0, c.GetParam(2)).IsInBounds()) return Fallback::Done;
-		VP::Viewer& v = it->second;
-		v.x = c.GetParam(0);
-		v.z = c.GetParam(2);
-		const int f = gs->frameNum;
-		if (v.phase == VP::Phase::Up) {
-			if (LivePoint(*u, v)) Doors::Place(*Marker(v.point), v.x, v.z);
-		} else if (v.phase == VP::Phase::Idle && f >= v.readyAt && u->activated) {
-			v.phase = VP::Phase::Charging;
-			if (consumer != 0) Economy::Request(Doors::Now(), u->team, {0, RvOf(*u).charge}, consumer, -1, static_cast<uint32_t>(u->id) * 2);
-			else Up(u->id, v, f);
-		}
+		it->second.Order(c.GetParam(0), c.GetParam(2));
 		return Fallback::Done;
-	}
-
-	void Up(int32_t id, VP::Viewer& v, int f) {
-		const CUnit* u = Doors::Living(id);
-		if (u == nullptr || !u->activated) { v.phase = VP::Phase::Idle; return; }
-		v.point = Add(u->team, v.x, v.z, RvOf(*u).r, 0, false, f);
-		v.phase = v.point >= 0 ? VP::Phase::Up : VP::Phase::Idle;
 	}
 
 	static void Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
 		VisionPoints* r = static_cast<VisionPoints*>(self);
-		const int32_t id = static_cast<int32_t>(tag / 2);
+		const int32_t id = static_cast<int32_t>(tag);
 		const auto it = r->state.viewers.find(id);
-		// Only accept a complete charge for an active point. Rejecting the
-		// grant returns the exact amount drawn by this settlement.
-		if (it != r->state.viewers.end()) {
-			VP::Viewer& v = it->second;
-			if (tag % 2 == 0 && v.phase == VP::Phase::Charging) {
-				if (share >= 1.0f) r->Up(id, v, gs->frameNum);
-				else v.phase = VP::Phase::Idle;
-				if (v.phase == VP::Phase::Up) return;
-			} else if (tag % 2 == 1 && v.phase == VP::Phase::Up) {
-				const CUnit* u = Doors::Living(id);
-				if (share >= 1.0f && u != nullptr && r->LivePoint(*u, v)) return;
-				r->Stop(id, v, gs->frameNum);
-			}
+		const CUnit* u = Doors::Living(id);
+		// Only a step paid in full counts. Rejecting the grant returns the exact amount drawn by this settlement.
+		if (it != r->state.viewers.end() && u != nullptr && it->second.charging && share >= 1.0f) {
+			it->second.Paid(gs->frameNum, r->TimesOf(*u));
+			return;
 		}
 		Economy::Running()->Done(false);
 	}

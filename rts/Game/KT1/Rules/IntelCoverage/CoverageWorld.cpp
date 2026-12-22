@@ -159,8 +159,14 @@ void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 		c.grow[d] = 1;
 		if (growSet) continue;                                                // PLACEHOLDER 12-066: one step and floor for all growers (one in data)
 		growSet = true;
-		c.growStep = DefNum(*def, "kt1_intel_expand_step") / mx;             // share per pass
-		c.growMin = DefNum(*def, "kt1_intel_expand_min") / mx;
+		// shares of the unit's own sight radius, so a radius that is the smallest circle grows and one that is the largest shrinks
+		const float own = state.DefOf(static_cast<int32_t>(d)).r[IC::VISION];
+		const float full = own > 0 ? own : mx;
+		const float pass = static_cast<float>(c.rules.steps.FG) / static_cast<float>(stepsPerSecond);
+		const float every = DefNum(*def, "kt1_intel_expand_interval");       // seconds a step; none: one step a pass
+		c.growStep = DefNum(*def, "kt1_intel_expand_step") * (every > 0 ? pass / every : 1.0f) / full;
+		c.growMin = DefNum(*def, "kt1_intel_expand_min") / full;
+		c.growMax = mx / full;
 	}
 	// 12-067: allies share sight but can have different controllers and initial toggle states.
 	c.humanTeam.assign(teamHandler.ActiveTeams(), 0);
@@ -293,6 +299,11 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	return notes;
 }
 
+bool IntelCoverage::Grows(int32_t def) const {
+	const FC::Cfg* c = IntelFactsApi::Config();
+	return c != nullptr && def >= 0 && static_cast<size_t>(def) < c->grow.size() && c->grow[def] != 0;
+}
+
 // the facts pass over this step's slice, then what this rule finishes: cloak, jammers, the counter fields
 void IntelCoverage::Facts(int32_t f, bool all0) {
 	const SimContext c = Context(f);
@@ -312,6 +323,13 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			const auto& has = it->second.has;
 			return has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION];
 		};
+		if (const CUnit* unit = unitHandler.GetUnit(u); unit != nullptr && Grows(unit->unitDef->id)) {
+			// PARITY:IN8b anything but its whole upkeep counts as a shortage for a growing sight
+			float share = 0;
+			const bool fed = Economy::UpkeepShare(c, u, share) ? share >= 1.0f : !Economy::Active();
+			IntelFactsApi::Answers(u, !fed, Economy::FieldScale(c, u));
+			continue;
+		}
 		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
 			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
 	}
