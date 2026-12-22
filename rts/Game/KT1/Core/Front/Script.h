@@ -148,6 +148,7 @@ private:
 		for (const char* key: {"setup_writedir", "setup_config", "m0_autotest", "m0_quitframe", "m0_scenario", "ai_log", "match_probe", "e2e_player",
 				"e2e_plan", "rng_seed", "build_describe", "net_hash", "net_orders", "net_quitframe", "fe_netsecs", "fe_lobby", "fe_probe"})
 			if (facts.Has(key)) t.Set(key, facts.Get(key));
+		for (const auto& [key, value]: facts.options) if (key.starts_with("mp_")) t.Set(key, value);   // the stress harness (Host/MockPlayers.h)
 		// A mode can explicitly set one of the catalog switches. Never append its
 		// inherited value after it or the parser will silently undo the selection.
 		for (const auto& line: facts.switches) {

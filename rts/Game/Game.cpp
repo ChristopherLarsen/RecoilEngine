@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/LuaGate.h"
 #include "Game/KT1/Host/LuaGuard.h"
 #include "Game/KT1/Host/LuaRun.h"
+#include "Game/KT1/Host/MockPlayers.h" // KT1 hook: multiplayer stress harness
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/Core/MatchObservers/Observers.h" // KT1 hook: who hears a chat line
@@ -1293,6 +1294,7 @@ bool CGame::Update()
 		}
 	}
 
+	KT1::MockPlayers::Update(); // KT1 hook: multiplayer stress harness
 	return true;
 }
 
@@ -2014,6 +2016,7 @@ void CGame::SimFrame() {
 	gu->avgSimFrameTime = std::max(gu->avgSimFrameTime, 0.01f);
 
 	eventHandler.DbgTimingInfo(TIMING_SIM, lastFrameTime, lastSimFrameTime);
+	KT1::MockPlayers::StepEnd(gs->frameNum, (lastSimFrameTime - lastFrameTime).toMilliSecsf()); // KT1 hook: multiplayer stress harness
 
 	FrameMarkEnd(tracingSimFrameName);
 
@@ -2072,6 +2075,7 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 
 
 	KT1::LuaGuard::MatchEnd(); // KT1 hook: LuaGuard
+	KT1::MockPlayers::Ended(winningAllyTeams); // KT1 hook: multiplayer stress harness
 	gameOver = true;
 	eventHandler.GameOver(winningAllyTeams);
 

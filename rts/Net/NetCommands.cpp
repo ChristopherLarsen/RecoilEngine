@@ -7,6 +7,7 @@
 #include "Game/ClientSetup.h"
 #include "Game/KT1/Core/DrawHost/Pan.h"
 #include "Game/KT1/Host/AsyncView.h"
+#include "Game/KT1/Host/MockPlayers.h"
 #include "Game/KT1/Host/Patrol.h"
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/SupComFrameStep.h"
@@ -146,6 +147,7 @@ uint32_t CGame::GetNumQueuedSimFrameMessages(uint32_t maxFrames) const
 				// LOG_L(L_INFO, "[Game::%s][NETMSG_PING] tag=%u dt=%fms", __func__, packet->data[2], pktRecvTime.toMilliSecsf() - pktSendTime.toMilliSecsf());
 
 				eventHandler.Pong(packet->data[2], pktSendTime, pktRecvTime);
+				KT1::MockPlayers::Pong(packet->data[2], pktSendTime.toMilliSecsi(), pktRecvTime.toMilliSecsi()); // KT1 hook: multiplayer stress harness
 				clientNet->DeleteBufferPacketAt(packetPeekIndex);
 			} break;
 			case NETMSG_GAME_FRAME_PROGRESS: {
@@ -154,6 +156,7 @@ uint32_t CGame::GetNumQueuedSimFrameMessages(uint32_t maxFrames) const
 				// NOTE: this event should be unsynced, since its time reference frame is not related to the current
 				// progress of the game from the client's point of view
 				eventHandler.GameProgress(*reinterpret_cast<int32_t*>(packet->data + 1));
+				KT1::MockPlayers::ServerFrame(*reinterpret_cast<int32_t*>(packet->data + 1)); // KT1 hook: multiplayer stress harness
 				clientNet->DeleteBufferPacketAt(packetPeekIndex);
 			} break;
 
@@ -926,6 +929,8 @@ void CGame::ClientReadNet()
 					if (aiInstID != MAX_AIS)
 						throw netcode::UnpackPacketException("Invalid AI instance ID");
 
+					if (!unitIDs.empty() && !commands.empty()) KT1::MockPlayers::Arrived(playerID, unitIDs[0], unitCount, commands[0]); // KT1 hook: multiplayer stress harness
+
 					// apply the "AI" commands (which actually originate from LuaUnsyncedCtrl)
 					if (pairwise) {
 						for (int16_t x = 0; x < std::min(unitCount, commandCount); ++x) {
@@ -1635,8 +1640,9 @@ void CGame::ClientReadNet()
 			// if we received this packet here we are the local host player
 			// (for which GetNumQueuedSimFrameMessages is not called where
 			// it would normally be processed), so discard it
-			case NETMSG_PING:
+			case NETMSG_PING: break;
 			case NETMSG_GAME_FRAME_PROGRESS: {
+				KT1::MockPlayers::ServerFrame(*reinterpret_cast<const int32_t*>(inbuf + 1)); // KT1 hook: multiplayer stress harness
 			} break;
 
 			case NETMSG_GAMESTATE_DUMP: {

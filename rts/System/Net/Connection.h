@@ -62,6 +62,9 @@ public:
 	virtual bool NeedsReconnect() = 0;
 
 	unsigned int GetDataReceived() const { return dataRecv; }
+	// KT1: totals since the connection was made (Game/KT1/Host/MockPlayers.h); packets only where there are any (UDP)
+	struct Counters { unsigned int bytesSent = 0, bytesReceived = 0, packetsSent = 0, packetsReceived = 0, resent = 0, dropped = 0; };
+	virtual Counters GetCounters() const { return {dataSent, dataRecv}; }
 	unsigned int GetNumQueuedPings() const { return numPings; }
 	virtual unsigned int GetPacketQueueSize() const { return 0; }
 

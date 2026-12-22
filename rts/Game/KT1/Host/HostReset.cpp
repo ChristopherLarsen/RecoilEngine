@@ -9,6 +9,7 @@
 #include "DisplayEvents.h"
 #include "Fakes.h"
 #include "KT1Trace.h"
+#include "MockPlayers.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Phases.h"
@@ -32,6 +33,7 @@ void ResetSimHost() {
 	Phases::Reset();
 	Fakes::Reset();
 	Trace::Reset();
+	MockPlayers::Reset();
 }
 
 } // namespace KT1
