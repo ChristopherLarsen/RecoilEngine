@@ -39,6 +39,11 @@ inline bool RemovedNotKilled(bool reclaimed, int cause, int spentHealth, int sel
 	return reclaimed && cause <= 0 && cause != spentHealth && cause != selfDestruct;
 }
 
+// Reclaimed to the end, captured, cancelled or taken away by a rule: it goes with no death effects. PARITY: lua/sim/Unit.lua
+// OnReclaimed, OnDecayed and OnCaptured only Destroy the unit. `removed`: RemovedNotKilled. The job of a killed factory is killed with
+// it (FactoryUnit.lua KillUnitBeingBuilt), so it keeps them.
+inline bool GoesQuietly(bool removed, int cause, int factoryKilled) { return removed && cause != factoryKilled; }
+
 // a unit code is of a family when it is the family or continues it with '-' (T1-PD-X is of T1-PD)
 inline bool OfFamily(const std::string& code, const std::vector<std::string>& families) {
 	for (const std::string& f : families) {

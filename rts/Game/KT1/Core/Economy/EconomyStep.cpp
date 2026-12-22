@@ -80,8 +80,9 @@ void EconomyStep::ToggleConverters(const World& world) {
 		if (!ValidTeam(team) || toggled[static_cast<size_t>(team)]) continue;
 		const float stored = world.Stored(team).e;
 		const float storage = world.Storage(team).e;
-		const float usage = armies[static_cast<size_t>(team)].spend.granted.e;
-		const float room = storage - usage / values.settlesPerSecond;      // what is left above one settle's use
+		const float drawn = settlement.ArmyOf(team).drawn.e;           // the last settle's, not the average (component:159)
+		const float room = storage - drawn;                                // what is left above one settle's use
+		const float usage = drawn * values.settlesPerSecond;
 		const float draw = u.upkeep.perSecond.e * u.adjacency.upkeep / values.settlesPerSecond;
 		const bool off = room <= 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
 		const bool on = !off && (stored >= storage * ON_FILL || stored > ON_STORED
@@ -171,12 +172,12 @@ void EconomyStep::OpenIncome(const World& world) {
 }
 
 void EconomyStep::Open(Step now, const World& world) {
+	ToggleConverters(world);   // before Begin: it reads the last settle's draw
 	settlement.Begin();
 	for (const Grant& g: granted)
 		if (ledger.Valid(g.unit)) ledger.At(g.unit).displayDraw = {};
 	granted.clear();
 	fields.clear();
-	ToggleConverters(world);
 	OpenUpkeep(now, world);
 	for (int32_t team = 0; team < Teams(); ++team) {
 		settlement.SetStore(team, world.Stored(team), world.Storage(team));

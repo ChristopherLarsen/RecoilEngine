@@ -51,6 +51,7 @@ constexpr float TILT_DEG_S = 30;   // DESIGN: loco.lua nacelle tilt speed, degre
 struct Pose {
 	using MoveKind = Core::Fx::MoveKind;
 	int restDelay = 0;                 // frames with no aim before a mount turns to rest
+	int reaim = 0;                     // frames between two asks of a gun that holds its target
 	float restRate = 0, rollEps = 0, spinRate = 0;
 	int wakeEvery = 1;
 	Core::Fx::SizeBucket size = Core::Fx::SizeBucket::M;
@@ -456,7 +457,7 @@ struct Pose {
 	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned) {
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay), stunned);
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay, reaim), stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				w.rested = true;
 				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);

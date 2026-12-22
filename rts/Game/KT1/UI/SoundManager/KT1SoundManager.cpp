@@ -326,7 +326,8 @@ private:
 		// minor-sounds: the original's three death moments replace the single death cue for units. Killed (health 0) and a
 		// structure's explosion are this step (the engine blasts right after UnitDestroyed); destroyed is the unit's removal
 		// (RenderUnitDestroyed, after its death animation). Each sounds only where the unit has it (DS-000270).
-		if (!facts || !facts->inSight || facts->def == 0) return;
+		// PARITY: Unit.lua OnReclaimed and OnCaptured only Destroy the unit: no cue
+		if (!facts || !facts->inSight || facts->def == 0 || facts->removed) return;
 		const auto known = SoundReads::Facts(facts->def);
 		const C::DeathPlace place{facts->layer, known && known->building,
 			known && known->canFly && U::Height(facts->at.x, facts->at.z) < 0.0f};

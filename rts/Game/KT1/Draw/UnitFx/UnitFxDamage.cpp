@@ -294,12 +294,13 @@ void EmitDamage(UnitFxState& s, const Frame& f, const Env& e) {
 	for (const int32_t unit : s.damaged.AscendingIds()) EmitUnit(s, f, e, unit, s.damaged.SlotOf(unit));
 }
 
-void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height) {
+void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height, bool quiet) {
 	const Core::DenseIndex::Slot slot = s.damaged.SlotOf(unit);
 	if (slot == Core::DenseIndex::NONE) return;
 	const EmitterKey key = s.key[slot];
 	const float size = s.size[slot];
 	Forget(s, unit);
+	if (quiet) return;   // reclaimed or captured
 	bool smoke = false;   // a unit dying past the second step leaves smoke if any step it reached smokes
 	for (int32_t g = 0; g < std::min(static_cast<int32_t>(key.health), 3); g++) {
 		const Recipe& r = e.book->damage[static_cast<int>(key.faction)][g];

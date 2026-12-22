@@ -290,7 +290,7 @@ void System::Handle(const Ask& ask, const Frame& f, Env& e) {
 	} else if (const auto* crash = std::get_if<Core::Fx::Crash>(&ask)) {
 		OnCrash(state, f, e, *crash);
 	} else if (const auto* death = std::get_if<Core::Fx::Death>(&ask)) {
-		UnitGone(state, f, e, death->unit, death->pos, death->height);
+		UnitGone(state, f, e, death->unit, death->pos, death->height, death->quiet != 0);
 		std::erase_if(walkers.list, [death](const Walker& w) { return w.unit == death->unit; });
 	} else if (const auto* charge = std::get_if<Core::TimedRules::ChargeProgress>(&ask)) {
 		UnitNow u;

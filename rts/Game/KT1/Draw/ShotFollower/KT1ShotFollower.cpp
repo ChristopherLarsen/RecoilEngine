@@ -111,7 +111,6 @@ void System::ConfigReloaded() {
 	ownership.plannedStep = -1;
 	ownership.settledFrame = 0;
 	followedWeapons = 0;
-	commanderDefs.fill(-1);
 	for (auto& row : commanderKeys) row.fill(Core::Fx::NO_KEY);
 	ends.clear();
 	clock = {};
@@ -237,9 +236,7 @@ void System::ReadWeapons(const DrawContext& ctx) {
 		weaponPointers[id] = &weapons[id];
 		if (const MeshPart& mesh = config.recipes[weapons[id].look].mesh; !mesh.model.empty())
 			Mesh::Bind(id, mesh.model, mesh.scale, mesh.cutoff, mesh.min_px, mesh.max_grow);   // main thread, before any shot of it draws
-		if (std::string_view(def->fxClass) == "cmdbolt") {
-			const size_t kind = std::string_view(def->fxVariant) == "charged" ? 1 : 0;
-			commanderDefs[kind] = id;
+		if (const int kind = CommanderKind(*def); kind >= 0) {
 			auto copy = *def;
 			for (size_t i = 0; i < commanderKeys[kind].size(); ++i) {
 				copy.faction = static_cast<Core::Fx::Faction>(i);
@@ -359,8 +356,9 @@ bool System::UnitNear(void* ctx, const Vec3& pos, float radius) {
 
 // the weapon shots in view (pieces are the unit effects'), in the snapshot's order
 Core::Fx::RosterKey System::CommanderLook(const DrawContext& ctx, const Core::Fx::ShotSample& shot) const {
-	const int kind = shot.weaponDef == commanderDefs[0] ? 0 : shot.weaponDef == commanderDefs[1] ? 1 : -1;
-	if (kind < 0 || shot.weaponDef < 0 || shot.owner < 0) return Core::Fx::NO_KEY;
+	if (shot.owner < 0 || shot.weaponDef < 0 || static_cast<size_t>(shot.weaponDef) >= weapons.size()) return Core::Fx::NO_KEY;
+	const int kind = CommanderKind(weapons[shot.weaponDef]);
+	if (kind < 0) return Core::Fx::NO_KEY;
 	UnitView unit;
 	if (!ctx.view.Unit(shot.owner, unit) || !unit.inLos || unit.hidden) return Core::Fx::NO_KEY;
 	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();

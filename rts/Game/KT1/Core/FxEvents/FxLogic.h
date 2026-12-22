@@ -55,7 +55,7 @@ void OnShotRemoved(const FxEnv& env, int32_t weaponDef, const Vec3& pos);   // s
 struct UnitHitIn { int32_t unit = -1, attacker = -1, weaponDef = -1; float damage = 0.0f; bool inAir = false; };   // inAir: the unit flies
 void OnUnitDamaged(const FxEnv& env, const UnitHitIn& in);               // confirmation; damage-state tracking
 
-struct UnitGoneIn { int32_t unit = -1; UnitNow now; bool setsLater = false; };   // now: read while the unit exists; setsLater: OnDeathSets follows
+struct UnitGoneIn { int32_t unit = -1; UnitNow now; bool setsLater = false, quiet = false; };   // now: read while the unit exists; setsLater: OnDeathSets follows; quiet: removed, not killed
 void ForgetBeamEffects(const FxEnv& env, int32_t unit);
 void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in);            // death sets, Death, FogDeath, CritDeath, giant ring
 void OnDeathSets(const FxEnv& env, const UnitGoneIn& in);                // the death sets alone (fx_death_sets' place)
