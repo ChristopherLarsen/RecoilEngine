@@ -42,6 +42,7 @@ constexpr uint32_t MuzzleOff = 1u << 7;       // fx_muzzle 0
 constexpr uint32_t MuzzleColour = 1u << 8;    // muzzleRgb is fx_muzzle_color
 constexpr uint32_t BeamColour = 1u << 9;      // beamRgb is the weapon's visual colour
 constexpr uint32_t Bomb = 1u << 10;           // fx_class bomb
+constexpr uint32_t BallOff = 1u << 11;        // fx_hit_ball 0: no criteria flash and fire puffs at its hits
 }
 
 struct WeaponFx {

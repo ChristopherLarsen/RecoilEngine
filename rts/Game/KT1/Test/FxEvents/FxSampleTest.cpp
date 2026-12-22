@@ -123,6 +123,8 @@ KT1_CASE("FXSM-WEAPON2", "defaults, a death weapon, an orbital beam and a hit ow
 	const WeaponFx bomb = p.plan.SampleWeapon(Weapon("b", "AircraftBomb", {{"fx_class", "bomb"}, {"fx_scale", "l"}}));
 	KT1_CHECK(Has(bomb.flags, WeaponFlag::Bomb));
 	KT1_CHECK(bomb.blastClass == BlastClass::Artillery);
+	KT1_CHECK(!Has(bomb.flags, WeaponFlag::BallOff));
+	KT1_CHECK(Has(p.plan.SampleWeapon(Weapon("n", "Cannon", {{"fx_hit_ball", "0"}})).flags, WeaponFlag::BallOff));
 	const WeaponFx depth = p.plan.SampleWeapon(Weapon("d", "TorpedoLauncher", {{"fx_class", "depth"}}));
 	KT1_CHECK(Has(depth.flags, WeaponFlag::Depth));
 }

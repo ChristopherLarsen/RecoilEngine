@@ -24,7 +24,7 @@ namespace KT1::FxBuild {
 
 constexpr int32_t CRITERIA_POOLS = static_cast<int32_t>(CriteriaPool::Count);
 
-struct HitAsk { Core::Fx::Vec3 pos; int32_t weaponDef = -1; };
+struct HitAsk { Core::Fx::Vec3 pos; int32_t weaponDef = -1; bool underWater = false; };
 struct FootShakeAsk { Core::Fx::Vec3 pos; float reach = 0.0f, strength = 0.0f, time = 0.0f, floor = 0.0f; };
 struct FireAsk { Core::Fx::Vec3 pos; int32_t weaponDef = -1; };     // a shot was created: the weapon's fire shake
 // what arrived since the last drawn frame, in order

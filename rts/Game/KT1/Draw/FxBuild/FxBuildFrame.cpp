@@ -138,7 +138,9 @@ void System::HandleHit(const DrawContext& ctx, const HitAsk& hit, const Criteria
 	if (!KT1::FxDraw::View().State(Switch::Blasts).effects || !DrawSight::PosSeen(hit.pos.x, hit.pos.y, hit.pos.z)) return;
 	const auto* weapons = ctx.view.Snapshots<Fx::WeaponFx>();
 	const Fx::WeaponFx* weapon = (weapons != nullptr && hit.weaponDef >= 0) ? weapons->Current(hit.weaponDef) : nullptr;
-	OnHit(criteria, config.criteria, config.shake, hit.pos, weapon, env, clock.now);
+	CriteriaEnv at = env;
+	at.underWater = hit.underWater;
+	OnHit(criteria, config.criteria, config.shake, hit.pos, weapon, at, clock.now);
 }
 
 void System::HandleFootShake(const FootShakeAsk& ask, const CriteriaEnv& env) {

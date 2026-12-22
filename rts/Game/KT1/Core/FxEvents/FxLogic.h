@@ -42,7 +42,12 @@ struct ExplosionIn {
 	bool onGroundUnit = false;    // it hit a unit standing on land
 	int32_t shot = -1;            // the projectile, when it struck a unit or feature at pos
 	Projectiles::HitEnd end;      // what it struck and why it ended, for the hit set
+	Vec3 dir;                     // the shot's flight at the hit, any length; 0, 0, 0: not told
 };
+// Which way a hit throws, length 1 (weapons with fx_hit_throw 1; look only). The ground: on along the surface for a flat shot, off the
+// surface for a steep one, never into it. Water, and a burst in the air: the same over a level surface. Armour: back towards the shooter,
+// lifted. A flight not told: straight up.
+Vec3 ThrowDir(const FxEnv& env, const ExplosionIn& in);
 // hit set, own and gated marks, depth hit, script tree, scorch request, blast core and blast, wreck push, Impact
 void OnExplosion(const FxEnv& env, const ExplosionIn& in);
 void OnShotRemoved(const FxEnv& env, int32_t weaponDef, const Vec3& pos);   // shot down without an explosion: the hit set's layers for that alone

@@ -131,8 +131,10 @@ void OnHit(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, 
 		radius *= c.hit_scale_radius;
 		life *= c.hit_scale_life;
 	}
-	Flash(s, c, pos, radius, life, now);
-	HitCloud(s, c, pos, radius, now);
+	if (!env.underWater && (weapon == nullptr || (weapon->flags & Fx::WeaponFlag::BallOff) == 0)) {
+		Flash(s, c, pos, radius, life, now);
+		HitCloud(s, c, pos, radius, now);
+	}
 	s.stats.hits++;
 	if (weapon != nullptr && (weapon->flags & Fx::WeaponFlag::Gauss) != 0)
 		AddShake(s, env, pos, shake.gauss_reach, shake.gauss_strength, shake.gauss_time, now);

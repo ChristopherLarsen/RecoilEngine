@@ -5,6 +5,10 @@
 
 #include "FxTestWorld.h"
 
+#include <cmath>
+
+#include "Game/KT1/Core/Common/EvenCone.h"
+
 using namespace KT1::Test::Fx;
 using KT1::Core::Rate;
 using KT1::Core::Projectiles::EndCause;
@@ -320,6 +324,142 @@ KT1_RATE_CASE("FXEV-OWN-BEAM", "a beam held on a unit shows its set at its gap, 
 	OnExplosion(r.Env(200 + gap), {1, 7, STRIKE});
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
 	KT1_CHECK(r.out.spawns[0].effect == 30 && r.out.spawns[1].effect == 10);
+}
+
+namespace {
+
+float Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+bool Is(const Vec3& a, float x, float y, float z) { return Near(a.x, x) && Near(a.y, y) && Near(a.z, z); }
+
+// weapon 1 throws: a hit, a blast core; unit 7 shoots from the west, the ground is 10 high
+void ThrowWeapon(Rig& r) {
+	r.defs.weapons.resize(8);
+	r.defs.weapons[1].hit = Ref(10);
+	r.defs.weapons[1].blastClass = BlastClass::TankShell;
+	r.defs.weapons[1].blastCore = Ref(12);
+	r.defs.weapons[1].throws = true;
+	r.Init();
+	r.world.units[7].pos = {-500.0f, 0.0f, 100.0f};
+}
+// a flight of `speed` east, `down` degrees below level
+Vec3 East(float down, float speed = 7.0f) {
+	const float a = down * 3.14159265f / 180.0f;
+	return {std::cos(a) * speed, -std::sin(a) * speed, 0.0f};
+}
+constexpr Vec3 SOIL = {100.0f, 10.0f, 100.0f};
+constexpr KT1::Core::Projectiles::HitEnd ON_SOIL = {Struck::Nothing, EndCause::Surface};
+
+Vec3 Thrown(KT1::Test::Case& testCase, Rig& r, const Vec3& pos, const Vec3& flight, KT1::Core::Projectiles::HitEnd end = ON_SOIL, int owner = 7) {
+	r.out.Clear();
+	OnExplosion(r.Env(50), {1, owner, pos, false, -1, end, flight});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	const Vec3 d = r.out.spawns[0].dir, core = r.out.spawns[1].dir;
+	KT1_CHECK(Is(core, d.x, d.y, d.z));                  // the blast core goes the same way
+	KT1_CHECK(Near(Dot(d, d), 1.0f));
+	return d;
+}
+
+} // namespace
+
+KT1_RATE_CASE("FXEV-THROW-GROUND", "a flat shot throws onward and up, a steep one up; the speed does not matter") {
+	Rig r;
+	ThrowWeapon(r);
+	const Vec3 flat = Thrown(testCase, r, SOIL, East(2.0f));
+	KT1_CHECK(flat.x > 0.8f && flat.y > 0.45f && Near(flat.z, 0.0f));
+	const Vec3 fast = Thrown(testCase, r, SOIL, East(2.0f, 90.0f));
+	KT1_CHECK(Is(fast, flat.x, flat.y, flat.z));
+	const Vec3 mid = Thrown(testCase, r, SOIL, East(45.0f)), steep = Thrown(testCase, r, SOIL, East(80.0f));
+	KT1_CHECK(mid.y > flat.y && steep.y > mid.y);
+	KT1_CHECK(steep.y > 0.95f && steep.x > 0.0f);
+	KT1_CHECK(Is(Thrown(testCase, r, SOIL, {0.0f, -9.0f, 0.0f}), 0.0f, 1.0f, 0.0f));
+}
+
+KT1_RATE_CASE("FXEV-THROW-SLOPE", "on a slope a hit goes along the slope and never into it, from any side and height") {
+	Rig r;
+	ThrowWeapon(r);
+	const auto facingWest = [](void*, float, float, Vec3& n) { n = {-0.5f, 0.8660254f, 0.0f}; };     // rises 30 degrees to the east
+	r.query.groundNormal = facingWest;
+	const Vec3 n = {-0.5f, 0.8660254f, 0.0f};
+	const Vec3 up = Thrown(testCase, r, SOIL, East(0.0f));
+	KT1_CHECK(up.x > 0.0f && up.y > 0.8f);               // level flight into the slope: up along it
+	KT1_CHECK(Is(Thrown(testCase, r, SOIL, {0.5f, -0.8660254f, 0.0f}), n.x, n.y, n.z));     // square on: straight off it
+	for (int turn = 0; turn < 12; ++turn) {
+		for (int down = 0; down <= 90; down += 15) {
+			const float a = turn * 0.5235988f, b = down * 0.0174533f;
+			const Vec3 d = Thrown(testCase, r, SOIL, {std::cos(a) * std::cos(b), -std::sin(b), std::sin(a) * std::cos(b)});
+			KT1_CHECK(Dot(d, n) > 0.5f);
+		}
+	}
+}
+
+KT1_RATE_CASE("FXEV-THROW-WATER", "water and the open air are level, whatever the sea floor or the hill below") {
+	Rig r;
+	ThrowWeapon(r);
+	r.query.groundNormal = [](void*, float, float, Vec3& n) { n = {-1.0f, 0.0f, 0.0f}; };     // a wall: any use of it shows
+	const Vec3 air = Thrown(testCase, r, {100.0f, 200.0f, 100.0f}, East(0.0f), {Struck::Nothing, EndCause::InPlace});
+	KT1_CHECK(air.x > 0.8f && air.y > 0.5f);
+	r.world.ground = -60.0f;
+	const Vec3 sea = Thrown(testCase, r, {100.0f, 0.0f, 100.0f}, East(0.0f));
+	KT1_CHECK(Is(sea, air.x, air.y, air.z));
+	KT1_CHECK(Is(Thrown(testCase, r, {100.0f, 0.0f, 100.0f}, {0.0f, -9.0f, 0.0f}), 0.0f, 1.0f, 0.0f));
+	const Vec3 deep = Thrown(testCase, r, {100.0f, -20.0f, 100.0f}, East(0.0f), ON_UNIT);     // a hull under water: no armour rule
+	KT1_CHECK(Is(deep, sea.x, sea.y, sea.z));
+}
+
+KT1_RATE_CASE("FXEV-THROW-ARMOUR", "armour throws back towards the shooter, less so the steeper the shot; an aircraft, back along the flight") {
+	Rig r;
+	ThrowWeapon(r);
+	for (const Struck struck : {Struck::GroundUnit, Struck::Feature, Struck::Shield}) {
+		const Vec3 d = Thrown(testCase, r, STRIKE, East(2.0f), {struck, EndCause::Struck});
+		KT1_CHECK(d.x < -0.9f && d.y > 0.2f);
+	}
+	const Vec3 steep = Thrown(testCase, r, STRIKE, East(88.0f), ON_UNIT);
+	KT1_CHECK(steep.y > 0.98f);
+	r.world.units[7].pos = {100.0f, 0.0f, 900.0f};       // a guided shot came round: still towards the shooter
+	KT1_CHECK(Thrown(testCase, r, STRIKE, East(2.0f), ON_UNIT).z > 0.9f);
+	const Vec3 gone = Thrown(testCase, r, STRIKE, East(2.0f), ON_UNIT, -1);
+	KT1_CHECK(gone.x < -0.9f && gone.y > 0.2f);
+	const Vec3 plane = Thrown(testCase, r, {100.0f, 300.0f, 100.0f}, {3.0f, 4.0f, 0.0f}, {Struck::AirUnit, EndCause::Struck});
+	KT1_CHECK(Is(plane, -0.6f, -0.8f, 0.0f));
+	r.defs.weapons[1].unitSet = Ref(30);                 // a unit set of its own goes the same way
+	const Vec3 own = Thrown(testCase, r, STRIKE, East(2.0f), ON_UNIT, -1);
+	KT1_CHECK_EQ(r.out.spawns[0].effect, 30);
+	KT1_CHECK(Is(own, gone.x, gone.y, gone.z));
+}
+
+KT1_RATE_CASE("FXEV-THROW-OPT-IN", "without fx_hit_throw every direction is the old one, told or not; with it an untold flight is upright") {
+	Rig r;
+	ThrowWeapon(r);
+	r.query.groundNormal = [](void*, float, float, Vec3& n) { n = {-1.0f, 0.0f, 0.0f}; };
+	KT1_CHECK(Is(Thrown(testCase, r, SOIL, {}), 0.0f, 1.0f, 0.0f));
+	r.defs.weapons[1].throws = false;
+	for (const Vec3& flight : {Vec3{}, East(2.0f), East(80.0f)}) {
+		r.out.Clear();
+		r.defs.weapons[1].unitSet = {};
+		OnExplosion(r.Env(50), {1, 7, SOIL, false, -1, ON_SOIL, flight});
+		KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+		for (const auto& s : r.out.spawns) KT1_CHECK(s.dir.x == 0.0f && s.dir.y == 1.0f && s.dir.z == 0.0f);
+		r.defs.weapons[1].unitSet = Ref(30);
+		OnExplosion(r.Env(50), {1, 7, STRIKE, true, 42, ON_UNIT, flight});
+		const Vec3 unit = r.out.spawns[2].dir;
+		KT1_CHECK(unit.x == -1.0f && unit.y == r.config.core.confirm_dir_y && unit.z == 0.0f);
+	}
+}
+
+KT1_CASE("FXEV-EVEN-CONE", "the even spread's axes are square and full length every way; upright they are the old ones") {
+	Vec3 right, forward;
+	KT1::Core::EvenCone(Vec3{0.0f, 1.0f, 0.0f}, right, forward);
+	KT1_CHECK(right.x == 0.0f && right.y == 0.0f && right.z == -1.0f);
+	KT1_CHECK(forward.x == -1.0f && forward.y == 0.0f && forward.z == 0.0f);
+	const float k = 0.57735027f;                         // (-k, k, -k): the old axes have no length here
+	for (const Vec3& up : {Vec3{-k, k, -k}, Vec3{1.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, -1.0f}, Vec3{0.95f, 0.31f, 0.0f}, Vec3{0.0f, 2.0f, 0.0f}}) {
+		KT1::Core::EvenCone(up, right, forward);
+		KT1_CHECK(std::fabs(Dot(up, right)) < 1e-4f && std::fabs(Dot(up, forward)) < 1e-4f && std::fabs(Dot(right, forward)) < 1e-4f);
+		KT1_CHECK(std::fabs(Dot(right, right) - Dot(up, up)) < 1e-3f && std::fabs(Dot(forward, forward) - Dot(up, up)) < 1e-3f);
+	}
+	KT1::Core::EvenCone(Vec3{}, right, forward);
+	KT1_CHECK(Dot(right, right) == 0.0f && Dot(forward, forward) == 0.0f);
 }
 
 KT1_RATE_CASE("FXEV-CONFIRM-END", "the confirmation is told whether the unit it struck flies") {

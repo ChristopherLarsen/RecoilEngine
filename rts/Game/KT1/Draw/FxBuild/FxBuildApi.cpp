@@ -15,8 +15,8 @@ bool CriteriaOn() {
 	return s != nullptr && s->CriteriaEnabled();
 }
 
-void Hit(float x, float y, float z, int32_t weaponDef) {
-	if (System* s = System::Running()) s->Push(HitAsk{{x, y, z}, weaponDef});
+void Hit(float x, float y, float z, int32_t weaponDef, bool underWater) {
+	if (System* s = System::Running()) s->Push(HitAsk{{x, y, z}, weaponDef, underWater});
 }
 
 void FootShake(float x, float y, float z, float reach, float strength, float time, float floor) {

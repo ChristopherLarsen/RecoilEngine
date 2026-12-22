@@ -224,7 +224,7 @@ public:
 		const bool flying = params.weaponDef != nullptr && !params.weaponDef->IsHitScanWeapon();
 		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround,
 			(struck && flying) ? static_cast<int32_t>(params.projectileID) : -1,
-			{params.hitObject.GetStruck(), params.hitObject.GetCause()}};
+			{params.hitObject.GetStruck(), params.hitObject.GetCause()}, ToVec(params.dir)};
 		s.Run([&](const FxEnv& env) {
 			Core::Fx::OnExplosion(env, in);
 			s.PushWrecks(env, weaponDefID, params.pos);
