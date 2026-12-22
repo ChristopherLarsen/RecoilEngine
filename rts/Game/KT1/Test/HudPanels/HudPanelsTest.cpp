@@ -199,6 +199,23 @@ KT1_CASE("HUD-PANELS-RECLAIM-BATCH", "18-093/096: weighted centre, inclusive mer
 	BatchReclaim(labels, 1);
 	KT1_CHECK(labels.size() == 1000 && labels[0].metal == 20 && labels[0].x == 0.5f);
 }
+KT1_CASE("RND-003-K", "of 1530 labelled props in view the largest by metal keep a label: 790 at the case's cap, 1000 at ours") {
+	KT1_CHECK_EQ(RECLAIM_LABELS, std::size_t(1000));   // PARITY: reclaim.lua 38
+	constexpr int PROPS = 1530, STEP = 7;              // 7 and 1530 share no factor: every metal value 1..1530 once, unsorted
+	std::vector<ReclaimLabel> props;
+	for (int i = 0; i < PROPS; ++i) props.push_back({40.0f * (i % 45), 40.0f * (i / 45), 1.0f + (i * STEP) % PROPS});
+	for (const std::size_t most: {std::size_t(790), RECLAIM_LABELS}) {
+		for (const float reach: {0.0f, 14.0f}) {   // the props stand farther apart than the merge distance
+			auto labels = props;
+			BatchReclaim(labels, reach, most);
+			KT1_CHECK_EQ(labels.size(), most);
+			for (std::size_t i = 0; i < labels.size(); ++i) KT1_CHECK(labels[i].metal == static_cast<float>(PROPS - i));
+		}
+	}
+	props.resize(900);
+	BatchReclaim(props, 0.0f);
+	KT1_CHECK_EQ(props.size(), std::size_t(900));      // fewer than the cap: all of them
+}
 KT1_CASE("HUD-PANELS-RECLAIM-CELLS", "18-093: large views keep moving centroids indexed and prefer the earliest matching seed") {
 	std::vector<ReclaimLabel> small{
 		{9, 5, 40}, {15, 5, 30}, {21, 5, 20},          // after the first merge the next point is two cells from the seed
