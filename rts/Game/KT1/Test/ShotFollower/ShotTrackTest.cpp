@@ -137,11 +137,11 @@ KT1_RATE_CASE("SHOTT-LEAST", "a part's least size reaches its ribbon segments, a
 	KT1_CHECK_EQ(pool->core.slots[0].least, 2.0f);
 	KT1_CHECK_EQ(rig.state.bodies[0].items[0].dirWid[3], width);     // no camera pixel given: the size stays
 	rig.refPixel = 0.01f;
-	rig.Step();
+	for (int i = 0; i < 4; ++i) rig.Step();     // bodies are not written every step
 	const auto& body = rig.state.bodies[0].items[0];
 	const float away = std::sqrt(rig.state.tracks.d2[0]);
 	KT1_CHECK(away > 100.0f);
-	KT1_CHECK(Near(body.dirWid[3], 4.0f * 0.01f * away));
+	KT1_CHECK(Near(body.dirWid[3], 4.0f * 0.01f * away, 0.5f));     // it flew on a little since
 	KT1_CHECK(body.posLen[3] >= body.dirWid[3]);
 }
 
