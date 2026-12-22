@@ -449,33 +449,6 @@ private:
 		for (const auto& [role, r]: rows)
 			if (r > 0 && Ring(p, r * Core::HudKit::ELMOS_PER_MU, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
 	}
-	// the original draws every range profile of the selection with range_RenderSelected, on by default (FAF multifunction.lua:275-281;
-	// faf-re RangeRenderer.cpp RenderSelectedUnitsRange): weapon rings too, not only intel (PARITY, overlay-select-weapon-rings)
-	void SelectedWeapons() {
-		const auto zoom = ZoomNow();
-		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
-		if (!I::FadeShown(focus)) return;
-		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
-		for (const int u: M::Selection()) {
-			if (!Input::SameAllyTeam(u)) continue;
-			const auto* d = U::Find(U::Seen(u).def);
-			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
-			if (!p) continue;
-			Weapons(*d, *p, focus, width, u);
-		}
-	}
-	void SelectedIntel() {
-		const auto zoom = ZoomNow();
-		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true);
-		if (!I::FadeShown(focus)) return;
-		for (const int u: M::Selection()) {
-			const auto seen = U::Seen(u);
-			const auto* d = Input::SameAllyTeam(u) ? U::Find(seen.def) : nullptr;
-			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
-			if (!p || seen.beingBuilt) continue;
-			Sources(*d, *p, INTEL_BRIGHT * focus, I::RingWidth(INTEL_WIDTH, zoom.iconAlpha), u);
-		}
-	}
 	// which layer the next rings join: the selection merges, the hovered unit alone is drawn whole and bold
 	void Join(bool selected, bool hovered) {
 		layer = selected ? SELECTED : hovered ? 0 : OTHERS;
@@ -486,28 +459,21 @@ private:
 		drawn.clear();
 		weapons = intel = 0;
 		if (hidden) return;
-		filters = {text};   // the selection-only path also consumes the current filters
-		if (!ranges) {   // without the toggle the selection still shows its weapon and intel rings, as the original (PARITY; was intel only, 12-013)
-			if (filters.When("selected") && M::Config("HudRingsOnSelect") != "0") {
-				Join(true, false);
-				SelectedWeapons();
-				SelectedIntel();
-				DrawRings();
-				if (filters.Has("+intel")) Merged();
-			}
-			glLineWidth(1.0f);
-			glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-			return;
-		}
+		filters = {text};
+		// PARITY (overlay-select-weapon-rings; faf-re RangeRenderer::Render, RenderSelectedUnitsRange and RenderHighlightedUnitRange;
+		// FAF multifunction.lua:271-286, range_RenderSelected and range_RenderHighlighted on by default): the selected and the hovered
+		// own unit show every ring they have, and a structure being placed its own (range_RenderBuild), toggle on or off. The toggle (the military overlay) adds the rest.
+		const bool onSelect = M::Config("HudRingsOnSelect") != "0";
+		const bool mine = I::RingsShown(true, ranges, onSelect), rest = I::RingsShown(false, ranges, onSelect);
 		std::set<int> highlighted, selected;
-		if (filters.When("selected")) for (const int u: M::Selection()) highlighted.insert(u);
+		if (mine && filters.When("selected")) for (const int u: M::Selection()) if (ranges || Input::SameAllyTeam(u)) highlighted.insert(u);
 		selected = highlighted;
 		const auto m = Input::Mouse();
 		int hovered = -1;
-		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")
+		if (const auto t = Input::TraceAt(m.x, m.y); mine && t.kind == Input::Hit::Unit && filters.When("hovered")
 				&& I::HoverRange(M::MyTeam(), U::TeamOf(t.id))) highlighted.insert(hovered = t.id);
 		auto units = highlighted;
-		if (!filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
+		if (rest && !filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
 		const auto zoom = ZoomNow();
 		// DESIGN: keep the selected unit legible over terrain at strategic zoom.
 		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
@@ -528,7 +494,7 @@ private:
 		}
 		// PARITY (faf-re RangeRenderer::Render, the visible profiles over GetArmyUnitsInFrustum): the overlay draws the weapon
 		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
-		if (ranges && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+		if (rest && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !Truthy("weaponsall")) continue;
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
@@ -536,7 +502,7 @@ private:
 			if (p) Weapons(*d, *p, other, width, u);
 		}
 		auto sources = units;
-		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
+		if (rest && Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
 		for (const int u: sources) {
 			const bool own = highlighted.contains(u);
 			const float fade = own ? focus : other;
@@ -566,7 +532,7 @@ private:
 		Sources(*d, *p, INTEL_BRIGHT * focus, width);
 	}
 	void Label() {                         // UI-GAP-017 R4
-		if (!ranges || hidden || drawn.empty()) return;
+		if (hidden || drawn.empty()) return;
 		const auto m = Input::Mouse();
 		const auto p = Input::GroundAt(m.x, m.y);
 		const auto* g = p ? I::RingAt(drawn, p->x, p->z) : nullptr;
