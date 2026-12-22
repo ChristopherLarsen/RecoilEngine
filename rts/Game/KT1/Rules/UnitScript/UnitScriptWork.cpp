@@ -458,6 +458,7 @@ void CKT1UnitScript::Killed() {
 	s.aims.clear();
 	s.dead = true;
 	ClearDeathPose(unit->id);
+	if (d.shield >= 0) SetVisibility(d.shield, false);   // PARITY: XSB4202_script.lua and XSB4301_script.lua OnKilled, the shield's light goes at the kill
 	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
 	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
 	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)

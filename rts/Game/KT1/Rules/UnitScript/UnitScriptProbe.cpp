@@ -107,6 +107,7 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));
 	if (d.sensor) Bool(L, "sensor", Operating(unit));
 	if (d.shield >= 0) Bool(L, "shield_piece", ParamIs1(unit, "shield_up"));
+	if (d.shield >= 0) Bool(L, "shield_shown", pieces[d.shield]->GetScriptVisible());
 	if (d.hasShield) {   // ANM-004 v2 R5: shield.visible, shield.flash, shield.opacity, shield.impact = { n, live, age, x, y, z }
 		const auto& t = s.shield;
 		Bool(L, "shield_visible", t.visible);

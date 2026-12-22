@@ -243,6 +243,8 @@ bool CKT1UnitScript::Prepare(const UnitDef& def) {
 	}
 }
 
+int CKT1UnitScript::ShieldPiece(const UnitDef& def) { return Selected(def) && Prepare(def) ? DefinitionFor(def).shield : -1; }
+
 CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	const S3DModel* model = def.LoadModel();
 	if (model == nullptr) throw content_error("the model could not load");
