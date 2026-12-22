@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
@@ -52,6 +53,12 @@ void Abilities::Start() {
 	}
 	BuildDefs();
 	consumer = Economy::AddConsumer(NAME, this, &Abilities::Granted);
+	// OR4c: a player's click only: a script's order passes, as the original's scripts append theirs or clear the queue themselves
+	AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const ::Command& c, int player, bool, bool fromLua, Faked) {
+		if (player < 0 || fromLua) return true;
+		const auto it = state.units.find(u->id);
+		return it == state.units.end() || !AB::UpgradeHolds(it->second.task, c.GetID(), (c.GetOpts() & SHIFT_KEY) != 0);
+	});
 }
 
 void Abilities::Save(Core::Registry::Writer& w) const {

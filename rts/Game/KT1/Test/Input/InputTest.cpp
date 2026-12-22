@@ -332,6 +332,16 @@ KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") 
 	}
 }
 
+KT1_CASE("INPUT-STOP-LAUNCHER", "OR3a: Stop clears a launcher's orders and pauses its missile; a second Stop only clears") {
+	const Queue orders{{10, 4, {50, 0, 35}}, {20, 6, {7}}};
+	const auto first = StopLauncher(orders, true);
+	KT1_CHECK(first.pause && first.tags == (std::vector<float>{4, 6}));
+	KT1_CHECK(StopLauncher(Queue{}, true).pause && StopLauncher(Queue{}, true).tags.empty());
+	const auto again = StopLauncher(Queue{{5, 1, {}}, {10, 2, {}}}, true);
+	KT1_CHECK(!again.pause && again.tags == std::vector<float>{2});
+	KT1_CHECK(!StopLauncher(orders, false).pause);          // the store is full, or the switch is off
+}
+
 KT1_CASE("INPUT-SOFT-STOP", "a factory keeps only started work, ignoring waits and movement for product counting") {
 	const Queue orders{{5, 1, {}}, {-42, 2, {}}, {-42, 3, {}}, {10, 4, {50, 0, 35}}};
 	KT1_CHECK(SoftStopTags(orders, true) == std::vector<float>{3});
@@ -616,7 +626,7 @@ KT1_CASE("INPUT-RIGHTCLICK-CAPTURE", "a right click on a finished capturable ene
 KT1_CASE("INPUT-MINIMAP-ARMED-UNIT", "an armed unit-target order on the overview map takes the unit under the click, by its side") {
 	constexpr int MOVE = 10, ATTACK = 20, GUARD = 25, REPAIR = 40, RECLAIM = 90, CAPTURE = 130;
 	KT1_CHECK(ArmedTakesUnit(CAPTURE, false) && !ArmedTakesUnit(CAPTURE, true));
-	KT1_CHECK(ArmedTakesUnit(ATTACK, false) && !ArmedTakesUnit(ATTACK, true));
+	KT1_CHECK(!ArmedTakesUnit(ATTACK, false) && !ArmedTakesUnit(ATTACK, true));   // OR5b: always the ground
 	KT1_CHECK(ArmedTakesUnit(REPAIR, true) && !ArmedTakesUnit(REPAIR, false));
 	KT1_CHECK(ArmedTakesUnit(GUARD, true) && !ArmedTakesUnit(GUARD, false));
 	KT1_CHECK(ArmedTakesUnit(RECLAIM, true) && ArmedTakesUnit(RECLAIM, false));
@@ -1174,18 +1184,22 @@ KT1_CASE("INPUT-RING-SHORTCUT", "UI-195: a second storage press within half a se
 	KT1_CHECK(!p.Press(4, K::Storages, false, 81, FPS));               // only extractors get the second ring
 }
 
-KT1_CASE("INPUT-AREA-RADIUS", "17-001: only horizontal ground distance controls click versus area drag") {
+KT1_CASE("INPUT-AREA-RADIUS", "17-001, OR5b: 4 map units from the press on the ground make it an area; less is a click") {
 	const Point c{100, 0, 200};
 	KT1_CHECK(!AreaRadius(c, std::nullopt));
-	KT1_CHECK(!AreaRadius(c, Point{103.99f, 50, 200}));
-	KT1_CHECK(AreaRadius(c, Point{100, 50, 196}) == 4.0f);
-	KT1_CHECK(AreaRadius(c, Point{97, 50, 204}) == 5.0f);
+	KT1_CHECK(!AreaRadius(c, Point{116, 0, 200}));          // 2 map units
+	KT1_CHECK(!AreaRadius(c, Point{131.9f, 0, 200}));
+	KT1_CHECK(AreaRadius(c, Point{100, 0, 168}) == 32.0f);
+	KT1_CHECK(AreaRadius(c, Point{100, 24, 232}) == 40.0f); // up a slope: measured in space
 }
 
 KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves it and keeps the moves; only Move armed patrols") {
 	KT1_CHECK(WaypointDragEnd(false, true, true) == DragEnd::Moved);     // the middle of A-B-C: B moves, still a move
 	KT1_CHECK(WaypointDragEnd(false, false, true) == DragEnd::Moved);    // the last marker
-	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Deleted);  // dropped off the map
+	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Kept);     // dropped on nothing at all: it stays
+	const Area area{0, 960, 4096, 4096};                                 // a map whose playable area starts at z 960
+	const Point in = Inside({2000, 5, 832}, area), far = Inside({-40, 5, 5000}, area), same = Inside({100, 5, 2000}, area);
+	KT1_CHECK(in.x == 2000 && in.z == 968 && far.x == 8 && far.z == 4088 && same.x == 100 && same.z == 2000);
 	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's Move-mode drag
 	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Ordered);   // reached since the press: the armed Move gives its order
 	KT1_CHECK(WaypointDragEnd(true, false, false) == DragEnd::Ordered);

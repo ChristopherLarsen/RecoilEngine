@@ -6,19 +6,18 @@
 
 namespace KT1::HudUnits {
 
-// A double click expands the first click across the view. A structure
-// upgrading to another blueprint stays selectable directly, but is not
-// picked up from a neighbour. A blinking or unfinished unit may lack an
-// icon rectangle and still be in the camera frustum.
+// A double click expands the first click across the view, structures that
+// are upgrading included (PARITY:faf-re CWldSession.cpp:10830-10840 leaves out
+// only the unfinished new half, a unit ours does not have). A blinking or
+// unfinished unit may lack an icon rectangle and still be in the camera frustum.
 inline std::vector<int> SameInView(lua_State* L, int team, int clicked) {
 	std::vector<int> result;
 	const auto* def = Of(L, clicked);
 	if (def == nullptr || TeamOf(clicked) != team) return result;
 	result.push_back(clicked);
-	constexpr float UPGRADING = 2.0f;   // eco_upgrade_state: running
 	for (const int id: OfTeam(team)) {
-		if (id == clicked || Of(L, id) != def || !Valid(id) || !Drawn(id) || Transporter(id)) continue;
-		if (Rule(id, "eco_upgrade_state") != UPGRADING) result.push_back(id);
+		if (id == clicked || Of(L, id) != def || !Selectable(id) || !Drawn(id) || Transporter(id)) continue;
+		result.push_back(id);
 	}
 	return result;
 }

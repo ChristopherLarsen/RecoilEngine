@@ -191,37 +191,22 @@ KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a bl
 	KT1_CHECK(allowed(CMD_MOVE, 3, 8.0f, 8.0f, bounded));      // a ground order inside it, on free ground
 }
 
-KT1_CASE("TERRAIN-CLICK-CLAMP", "a ground click past the playable edge clamps 1 elmo inside, as the original does") {
+KT1_CASE("TERRAIN-ORDER-OUTSIDE", "a player's order on a point outside the playable rectangle is dropped, whatever gives it; inside it is obeyed") {
 	using namespace KT1::Core::TerrainTypes;
 	const PlayableRect r{true, 32.0f, 64.0f, 4064.0f, 3168.0f};
-	float x = 10.0f, z = 5000.0f;
-	r.ClampClick(x, z);
-	KT1_CHECK(x == 33.0f && z == 3167.0f);
-	x = 4100.0f; z = 100.0f;
-	r.ClampClick(x, z);
-	KT1_CHECK(x == 4063.0f && z == 100.0f);                 // inside on one axis: only the other moves
-	x = 500.0f; z = 500.0f;
-	r.ClampClick(x, z);
-	KT1_CHECK(x == 500.0f && z == 500.0f);                  // inside: untouched
-	const PlayableRect open;
-	x = -50.0f; z = 99999.0f;
-	open.ClampClick(x, z);
-	KT1_CHECK(x == -50.0f && z == 99999.0f);                // no rectangle: untouched
-	KT1_CHECK(IsGroundOrder(CMD_MOVE) && IsGroundOrder(CMD_ATTACK) && !IsGroundOrder(25) && !IsGroundOrder(-1));
-}
-
-KT1_CASE("TERRAIN-ORDER-CLAMP", "a minimap or drag order past the playable edge is pulled inside; a target or a build site is not") {
-	using namespace KT1::Core::TerrainTypes;
-	const PlayableRect r{true, 32.0f, 64.0f, 4064.0f, 3168.0f};
-	float move[] = {10.0f, 7.0f, 5000.0f};
-	ClampOrder(r, CMD_MOVE, move);
-	KT1_CHECK(move[0] == 33.0f && move[1] == 7.0f && move[2] == 3167.0f);
-	float target[] = {5.0f};
-	ClampOrder(r, CMD_ATTACK, target);
-	KT1_CHECK(target[0] == 5.0f);                           // a unit id, not a place
-	float site[] = {10.0f, 7.0f, 5000.0f, 0.0f};
-	ClampOrder(r, -12, site);
-	KT1_CHECK(site[0] == 10.0f && site[2] == 5000.0f);      // a site outside stays refused
+	const auto allowed = [&r](int id, std::vector<float> params) { return PlayerOrderInside(r, id, params); };
+	constexpr int FORMATION = 39410, AMOVE = 39404, INSERT = 1, REMOVE = 2;   // DESIGN: order ids
+	for (const int id: std::array<int, 7>{CMD_MOVE, CMD_PATROL, CMD_FIGHT, CMD_ATTACK, AMOVE, FORMATION, -12}) {
+		KT1_CHECK(!allowed(id, {500.0f, 0.0f, 3296.0f}));   // 16 map units past the far side
+		KT1_CHECK(!allowed(id, {10.0f, 0.0f, 500.0f}));
+		KT1_CHECK(allowed(id, {500.0f, 0.0f, 3136.0f}));    // 4 map units inside it
+		KT1_CHECK(PlayerOrderInside(PlayableRect{}, id, std::vector<float>{10.0f, 0.0f, 5000.0f}));   // no rectangle
+	}
+	KT1_CHECK(allowed(CMD_ATTACK, {5.0f}));                 // a unit, not a place
+	KT1_CHECK(allowed(REMOVE, {5.0f, 6.0f, 7.0f}));         // three tags, not a place
+	KT1_CHECK(!allowed(INSERT, {0.0f, 10.0f, 0.0f, 500.0f, 0.0f, 3296.0f}));
+	KT1_CHECK(allowed(INSERT, {0.0f, 10.0f, 0.0f, 500.0f, 0.0f, 3136.0f}));
+	KT1_CHECK(allowed(INSERT, {0.0f, 20.0f, 0.0f, 5.0f}));
 }
 
 KT1_CASE("TERRAIN-SCAR-PICK", "an explosion with no scar list picks only the scorch marks, never a dressing image") {

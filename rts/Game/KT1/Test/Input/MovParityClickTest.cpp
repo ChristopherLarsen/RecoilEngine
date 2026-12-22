@@ -40,6 +40,38 @@ KT1_CASE("INPUT-MOVPAR-CLICK", "ten units clicked to a point: one formation orde
 	KT1_CHECK(seen.size() == 10);                                            // no two units share a slot
 }
 
+KT1_CASE("INPUT-OR10-TIME", "OR10: a flick, however long, is a plain move; held 0.5 s it is a formation move, also with the mouse at rest") {
+	std::vector<FormationUnit> units(6);
+	for (int i = 0; i < 6; ++i) {
+		units[i].member.id = i + 1;
+		units[i].member.def = 1;
+		units[i].member.role = F::Role::Front;
+		units[i].member.footprint = 2;
+		units[i].member.speed = 20.0f;
+		units[i].member.x = 300.0f;
+		units[i].member.z = -400.0f + static_cast<float>(i);
+		units[i].mobile = true;
+	}
+	const auto stand = [](int, float, float) { return true; };
+	Release flick;
+	flick.press = {300, 5, 200};
+	flick.order = 10;
+	flick.release = Point{1100, 5, 200};    // 100 map units aside before the time is up
+	const auto plain = Decide(flick, units, stand, {});
+	KT1_CHECK(!plain.travel && plain.orders.size() == 1 && plain.orders[0].params[6] == 0.0f);
+	KT1_CHECK(plain.orders[0].params[3] < 0.01f && plain.orders[0].params[4] > 0.99f);   // the way the group comes, not the mouse
+	Release held = flick;
+	held.release.reset();
+	held.settled = true;
+	const auto still = Decide(held, units, stand, {});
+	KT1_CHECK(still.travel && still.orders[0].params[6] == 1.0f && still.orders[0].params[4] > 0.99f);
+	held.release = flick.release;
+	const auto turned = Decide(held, units, stand, {});
+	KT1_CHECK(turned.travel && turned.orders[0].params[3] > 0.99f);                     // now the mouse sets the direction
+	const auto one = Decide(held, {units[0]}, stand, {});
+	KT1_CHECK(one.orders.size() == 1 && one.orders[0].cmd == 10 && !one.travel && !one.plan);   // one unit: always the plain order
+}
+
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
 
@@ -77,6 +109,7 @@ KT1_CASE("INPUT-DS95-CLICK-POINT", "DS-000095: a click of more than one rank ord
 	KT1_CHECK(read.x == 300 && read.z == 200 && read.hasOrigin && read.LayX() == p[8] && read.LayZ() == p[9]);
 
 	d.release = Point{300, 5, 500};
+	d.settled = true;                      // held for half a second
 	const auto drag = Decide(d, units, stand, values);
 	KT1_CHECK(drag.orders.size() == 1 && drag.orders[0].params.size() == 8);
 	const F::FormationParams dragged = F::Batch{0, false, drag.orders[0].params, {}}.Params();

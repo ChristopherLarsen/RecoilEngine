@@ -98,7 +98,7 @@ protected:
 	}
 
 private:
-	struct Right { float x = 0, y = 0; U::Spot at; std::vector<int> units; unsigned char options = 0; };
+	struct Right { float x = 0, y = 0; U::Spot at; std::vector<int> units; unsigned char options = 0; float since = 0; };
 
 	// a screen point on the map, clamped to it (R1)
 	std::optional<U::Spot> ToWorld(float x, float y) const {
@@ -148,7 +148,12 @@ private:
 			const auto hit = PickUnit(*at);
 			if (hit && I::ArmedTakesUnit(armed, Input::SameAllyTeam(hit->second)))   // DS-000117: the unit, as the main view
 				Input::Give(L, units, armed, {static_cast<float>(hit->second)}, options);
-			else Input::Give(L, units, armed, {at->x, at->y, at->z}, options);
+			else if (armed == Input::ATTACK) {                                  // OR5b: the main view's own ground attack, no circle
+				std::vector<HudKit::Value> args;
+				for (const int u: units) args.emplace_back(static_cast<float>(u));
+				args.insert(args.end(), {at->x, at->y, at->z, std::monostate{}, (options & Input::SHIFT) != 0});
+				Call("WG.hudQueueEdit.AreaAttack", args);
+			} else Input::Give(L, units, armed, {at->x, at->y, at->z}, options);
 			Log("armed " + std::to_string(armed), *at);
 			if ((options & Input::SHIFT) == 0) Input::Disarm();           // REQ UI-139 v2 R2
 			return true;
@@ -158,8 +163,8 @@ private:
 		const bool onlySelf = pick && units.size() == 1 && units.front() == pick->second;
 		const auto smart = pick && !forced ? I::MapSmartOrder(onlySelf, Input::DefaultCommandOn(pick->second)) : std::nullopt;   // DS-000177
 		if (smart) Input::Give(L, units, *smart, {static_cast<float>(pick->second)}, options);
-		else {                             // a move waits for the release: a drag is a formation move, a click a move
-			right = Right{x, y, *at, units, options};
+		else {                             // a move waits for the release: held 0.5 s it is a formation move (OR10)
+			right = Right{x, y, *at, units, options, HudKit::Now()};
 			return true;
 		}
 		Log("smart", *at);
@@ -168,13 +173,14 @@ private:
 	void RightRelease(float x, float y) {
 		const auto r = std::exchange(right, std::nullopt);
 		if (!r || !Map()) return;
-		if (Past(x, y, r->x, r->y, DRAG) && r->units.size() > 1) {       // the formation's own path for a click with Ctrl
-			// 03-033/03-040: the release point goes too, so the drag branch faces press-to-release (as the main view)
+		if (r->units.size() > 1) {         // the main view's own path, plain or held
+			// 03-033/03-040: the release point goes too: a held button faces press to release, as in the main view
+			const bool settled = HudKit::Now() - r->since >= I::PREVIEW_ORIENT_S;
 			const U::Spot to = ToWorld(x, y).value_or(r->at);
-			std::vector<HudKit::Value> args{r->at.x, r->at.y, r->at.z, static_cast<float>(r->options), to.x, to.y, to.z};
+			std::vector<HudKit::Value> args{r->at.x, r->at.y, r->at.z, static_cast<float>(r->options), to.x, to.y, to.z, settled};
 			for (const int u: r->units) args.emplace_back(static_cast<float>(u));
 			Call("WG.hudFormation.AtPoint", args);
-			Log("formation", r->at);
+			Log(settled ? "formation" : "smart", r->at);
 		} else {
 			const bool alt = (r->options & Input::ALT) != 0;   // DS-000052
 			Input::Give(L, r->units, I::GroundMoveCommand(alt, Input::MOVE, Input::FIGHT), {r->at.x, r->at.y, r->at.z}, static_cast<unsigned char>(r->options & ~Input::ALT));

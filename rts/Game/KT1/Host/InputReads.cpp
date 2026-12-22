@@ -9,7 +9,6 @@
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
-#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include "Game/Camera.h"
@@ -158,7 +157,6 @@ static std::vector<int> Around(lua_State* L, float x, float z, float radius, boo
 	return out;
 }
 std::vector<int> UnitsNear(lua_State* L, float x, float z, float radius) { return Around(L, x, z, radius, false); }
-std::vector<int> EnemiesNear(lua_State* L, float x, float z, float radius) { return Around(L, x, z, radius, true); }
 Sight SightOf(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	if (unit == nullptr) return {};
@@ -271,11 +269,8 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 	if (units.empty() || gs->PreSimFrame() || gs->noHelperAIs) return;
 	const int team = CLuaHandle::GetHandleCtrlTeam(L);
 	if (!gu->GetMyPlayer()->CanControlTeam(team) && (gu->spectating || team != gu->myTeam || team < 0)) return;
-	// PARITY: a minimap, drag or smart order past the playable edge lands inside it, as GuiHandler's clicks do
-	auto inside = params;
-	Core::TerrainTypes::ClampOrder(Core::TerrainTypes::PathBounds(), id, inside);
 	Command c(id, options);
-	for (const float p: inside) c.PushParam(p);
+	for (const float p: params) c.PushParam(p);
 	selectedUnitsHandler.SendCommandsToUnits(units, {c});
 	if (given != nullptr) given(options);
 }
