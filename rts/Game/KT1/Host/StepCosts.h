@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <chrono>
+#include <string>
 #include "System/Log/ILog.h"
 
 // Host-only wall times in microseconds. Only the main thread advances the
@@ -25,7 +26,13 @@ namespace KT1::StepCosts {
 		// Ground split, same sample and x13 as Gap..CrossQuery: the whole Update, the base update, its parts, the moved event
 		GUpdate, GBase, GBSync, GBMove, GBKeep, GBWater, GBOwner, GMoved,
 		// Formations::Move, every call (not sampled): the whole move, member build, layout, slot loop, CanStand, fallback spiral, Give
-		MMove, MMembers, MPlan, MLoop, MCan, MFall, MGive, Parts };
+		MMove, MMembers, MPlan, MLoop, MCan, MFall, MGive,
+		// Sub-passes of Orders (serial, nested: OPre holds OReclaim..OFerry, OWalk holds OSafety..OCaps), of the intel coverage
+		// pass and of the Intel detection run (IDDecide is the serial loop or the parallel compute phase), every call, timing only
+		OPre, OInsert, OAMove, OWalk, ORepeat, OAssist, OReclaim, OSelfD, OTrack, OFerry, OSafety, OTurns, OCaps,
+		ICFacts, ICLists, ICDetect, ICFake, ICMemory, ICSnap,
+		IDPrep, IDWarm, IDDecide, IDCommit, Parts };
+	inline constexpr int SubFirst = OPre;
 	inline constexpr int SliceParts = CrossQuery + 1;
 	inline std::array<long long, Parts> times{};
 	inline std::array<int, Parts> calls{};
@@ -107,6 +114,20 @@ namespace KT1::StepCosts {
 		LOG("[KT1Ground] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",
 			tick,KT1_NS(GUpdate),KT1_NS(GBase),KT1_NS(GBSync),KT1_NS(GBMove),KT1_NS(GBKeep),KT1_NS(GBWater),KT1_NS(GBOwner),KT1_NS(GMoved));
 		#undef KT1_NS
+		{   // only a step where one of the sub-passes ran: one pair per part, calls then ns, in the enum's order from OPre
+			bool any = false;
+			for (int i = SubFirst; i < Parts; ++i) any = any || calls[i] > 0;
+			if (any) {
+				std::string line;
+				for (int i = SubFirst; i < Parts; ++i) {
+					line += ' ';
+					line += std::to_string(calls[i]);
+					line += ',';
+					line += std::to_string(times[i]);
+				}
+				LOG("[KT1Sub] f=%d ns=%s", tick, line.c_str() + 1);
+			}
+		}
 		if (calls[MMove] > 0) {   // only a step that ordered a formation; calls[MCan] = slots placed, calls[MGive] = orders given
 			#define KT1_NS(i) calls[i],times[i]
 			LOG("[KT1Move] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",

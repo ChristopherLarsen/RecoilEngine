@@ -25,6 +25,7 @@
 #include <string>
 
 #include "OrdersInternal.h"
+#include "Game/KT1/Host/StepCosts.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/Check.h"
@@ -184,11 +185,14 @@ void PreTurn(const SimContext& c) {
 	if (!turn.taken) return;
 	EnsureState();
 	if (turn.paramsStale) Derive();
-	DropLivingReclaims(c);
-	Internal::RunSelfDestructs(c);
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OReclaim); DropLivingReclaims(c); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OSelfD); Internal::RunSelfDestructs(c); }
 	const bool due = c.frame % Core::Rate::Every(turn.config.track.period_s) == 0;
-	if (due || turn.state->freshUnits.Size() > 0) Track::Run(c);
-	Internal::RunFerries(c);
+	{
+		const KT1::StepCosts::Slice t(KT1::StepCosts::OTrack);
+		if (due || turn.state->freshUnits.Size() > 0) Track::Run(c);
+	}
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OFerry); Internal::RunFerries(c); }
 }
 
 void Walk(const SimContext& c) {
@@ -197,13 +201,14 @@ void Walk(const SimContext& c) {
 	if (turn.paramsStale) Derive();
 	turn.state->BeginStep();
 	if (c.frame % turn.params.safetyNet == 0) {
+		const KT1::StepCosts::Slice t(KT1::StepCosts::OSafety);
 		static std::vector<CO::UnitId> busy;   // reused: synced code is one thread
 		BusyUnits(busy);
 		CO::ApplySafetyNet(*turn.state, turn.params, c.frame, busy);
 	}
 	LiveTurn live(c);
-	CO::WalkTurns(*turn.state, turn.params, c.frame, live);
-	AMove::CapGroups(c);
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OTurns); CO::WalkTurns(*turn.state, turn.params, c.frame, live); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OCaps); AMove::CapGroups(c); }
 }
 
 // ---- Lua ------------------------------------------------------------------------------------------------------------
@@ -292,12 +297,12 @@ void Step() {
 	const ScopedTimer timer(hashString(TIMER));
 	const Core::SimHost::EventBatch none;
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
-	{ SCOPED_TIMER("KT1::Orders::PreTurn"); RunPass(SYSTEM, PreTurn, context); }
-	RunPass(SYSTEM, Internal::InsertDueSteps, context);
-	RunPass(AMOVE, TimedAMove, context);
-	{ SCOPED_TIMER("KT1::Orders::Walk"); RunPass(SYSTEM, Walk, context); }
-	RunPass(ORDER_RULES, OrderRules::RepeatTrimsStep, context);
-	RunPass(ORDER_RULES, OrderRules::FactoryAssistStep, context);
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OPre); SCOPED_TIMER("KT1::Orders::PreTurn"); RunPass(SYSTEM, PreTurn, context); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OInsert); RunPass(SYSTEM, Internal::InsertDueSteps, context); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OAMove); RunPass(AMOVE, TimedAMove, context); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OWalk); SCOPED_TIMER("KT1::Orders::Walk"); RunPass(SYSTEM, Walk, context); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::ORepeat); RunPass(ORDER_RULES, OrderRules::RepeatTrimsStep, context); }
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::OAssist); RunPass(ORDER_RULES, OrderRules::FactoryAssistStep, context); }
 }
 
 bool Take(const Internal::TurnValues& values) {
