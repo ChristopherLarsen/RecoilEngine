@@ -8,14 +8,18 @@
 
 using namespace KT1::Core::OrbitBase;
 
-KT1_CASE("ORB-ONE", "a base with a living child orders none; after its death it orders one when idle") {
+KT1_CASE("ORB-ONE", "a base's first child is free (XEB2402_Script.lua:12-15, 51-60); with it living it orders none; after its death it orders one when idle") {
 	State s;
-	KT1_CHECK(s.Wants(10, false, true));
+	KT1_CHECK(s.First(10));
 	s.Adopt(10, 20);
+	KT1_CHECK(!s.First(10));
 	KT1_CHECK(!s.Wants(10, true, true));
 	KT1_CHECK(!s.Wants(10, false, false));
 	KT1_CHECK(s.Of(10) == NONE);
 	KT1_CHECK(s.Wants(10, false, true));
+	KT1_CHECK(!s.First(10));                    // only the first is free
+	s.Gone(10);
+	KT1_CHECK(s.First(10));                     // a new base of that id
 }
 
 KT1_CASE("ORB-GONE", "the base's end hands back its child once") {
@@ -31,7 +35,7 @@ KT1_CASE("ORB-SAVE", "the saved pairs come back and write the same bytes; a cut 
 	const std::string bytes = w.Bytes();
 	State b;
 	KT1::Core::Registry::Reader r(bytes);
-	KT1_CHECK(b.Load(r) && r.AtEnd() && b.Of(10) == 20);
+	KT1_CHECK(b.Load(r) && r.AtEnd() && b.Of(10) == 20 && !b.First(11));   // a base that lost its child gets no free one from a load
 	const std::string part = bytes.substr(0, bytes.size() - 1);
 	KT1::Core::Registry::Reader cut(part);
 	State c;

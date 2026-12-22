@@ -1,7 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 OrbitBase core (port leaf 12-065): a base that keeps one child unit (the satellite). No engine include.
 //
-// The base holds at most one child. With none it orders one built (when finished and idle); the child it builds is its
+// The base holds at most one child. Its first one is a gift: it is there, finished and free, as the base is. After that,
+// with none it orders one built (when idle); the child it builds is its
 // own. A satellite ordered by hand is refused while one exists or is already ordered. The base's death kills the child; the base given to another army takes the child with it.
 
 #ifndef KT1_CORE_ORBIT_BASE_H
@@ -20,7 +21,9 @@ constexpr int32_t NONE = -1;
 struct State {
 	std::map<int32_t, int32_t> child;   // base unit id -> its child (NONE: none); ordered: determinism
 
-	// whether the base should order a new child now
+	// a finished base not seen before gets its first child free. PARITY: XEB2402_Script.lua:12-15, 51-60, 80-95
+	bool First(int32_t base) const { return child.count(base) == 0; }
+	// whether the base should order a new child now: a replacement
 	bool Wants(int32_t base, bool childAlive, bool idle) {
 		int32_t& c = child.try_emplace(base, NONE).first->second;
 		if (!childAlive) c = NONE;

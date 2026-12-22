@@ -52,9 +52,7 @@ constexpr const char* NAME = "Exp";
 constexpr size_t LOOK = 32;              // DESIGN (spc_exp.lua Busy): orders looked at for a queued build
 constexpr float ROAM_S = 2;              // DESIGN (2026-11-21, spc_exp.lua): a new point every 2 s
 constexpr float ROLL_OFF_MARGIN = 2;     // DESIGN: map units of clearance between a carrier and its rolled-off build
-constexpr int32_t CMD_AMOVE = 39404;     // DESIGN: the custom order of ord_orders (spc_exp.lua MOVE_LIKE)
 
-bool MoveLike(int32_t c) { return c == CMD_MOVE || c == CMD_PATROL || c == CMD_FIGHT || c == CMD_AMOVE || c == CMD_GUARD; }
 bool Busy(const CUnit& u) {
 	if (Doors::Building(u) != Doors::NO_UNIT) return true;
 	size_t n = 0;
@@ -100,6 +98,16 @@ bool ExpApi::QueueProduct(int builderDef, const Command& command) {
 	if (exp == nullptr || command.GetID() >= 0) return false;
 	const UnitDef* product = unitDefHandler->GetUnitDefByID(-command.GetID());
 	return exp->state.QueueProduct(builderDef, (command.GetOpts() & SHIFT_KEY) != 0, product != nullptr && !product->IsImmobileUnit());
+}
+
+bool ExpApi::MobileFactory(int def) {
+	const Exp* exp = Exp::Find();
+	return exp != nullptr && exp->state.Of(def).builder;
+}
+bool ExpApi::Product(int builderDef, int command) {
+	if (command >= 0 || !MobileFactory(builderDef)) return false;
+	const UnitDef* product = unitDefHandler->GetUnitDefByID(-command);
+	return product != nullptr && !product->IsImmobileUnit();
 }
 
 void Exp::Start() {
@@ -182,23 +190,11 @@ bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& 
 	if (u == nullptr || !state.Of(def).builder) return true;
 	if (Core::Builders::ProductionOrder(cmd, cmd == CMD_INSERT, params.size() > 1 ? params[1] : 0.0f)
 		&& BuildersApi::ProductionLocked(id)) return false;
-	// Let the builder own every build, even with a full deck. A shifted waypoint can
-	// also wait there. If a move was already deferred, put it ahead of the new tail.
-	const bool move = MoveLike(cmd);
+	// The builder owns every build, even with a full deck. PARITY: lua/defaultcomponents.lua:858-908 (R1): the original's
+	// factory is a unit of its own on the vehicle, so an order to drive never waits for a build (CBuilderCAI::KT1BuildBeside)
 	if (cmd == CMD_WAIT || cmd == CMD_INSERT || cmd == CMD_REMOVE || (cmd != CMD_STOP && u->commandAI->nonQueingCommands.count(cmd))) return true;
 	if ((cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT) && IsCarrier(id)) return true;
-	if (shift) {
-		if (auto held = state.held.extract(id); !held.empty()) {
-			const EX::Order& o = held.mapped();
-			Doors::Order(*u, o.cmd, o.params, SHIFT_KEY);
-		}
-		return true;
-	}
-	state.CancelOrders(id);
-	if (move && Busy(*u)) {                                  // R1: a replacement move waits for the build
-		state.held[id] = {cmd, 0, params};
-		return false;
-	}
+	if (!shift && !ExpApi::Product(def, cmd)) state.CancelOrders(id);
 	return true;
 }
 
@@ -217,22 +213,31 @@ void Exp::Created(int32_t id, int32_t def, int32_t builder) {
 }
 
 // PARITY: UEL0401_script.lua: a mobile factory with a bay makes its unit on the bay's build point, out of sight until the bay is open.
-// noDraw is not saved: it is set again every step.
+// noDraw is not saved: it is set again every step. Without a bay the unit rides at the middle of its maker, which drives while it builds.
 void Exp::InBays() {
+	for (const auto& [id, carrier] : state.underBy) Inside(id);
 	for (const auto& [id, carrier] : state.external) {
 		CUnit* u = Doors::Unit(id);
 		const CUnit* c = Doors::Unit(carrier);
 		float3 at;
 		bool open = false;
-		if (u == nullptr || c == nullptr || !UnitScripts::ProductBay(*c, at, open)) continue;
-		u->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);   // it stands inside its carrier's hull; saved
+		if (u == nullptr || c == nullptr) continue;
+		if (!UnitScripts::ProductBay(*c, at, open)) { at = c->pos; open = true; }
+		Inside(id);
 		Doors::PlaceAt(*u, at.x, at.y, at.z);
 		u->SetHeading(c->heading, false, false, 0.0f);
 		u->noDraw = !open;
 	}
 }
+// a unit in the making stands inside its maker's hull: it stops nobody, the maker least; the bit is saved
+void Exp::Inside(int32_t id) {
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	u->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	u->UnBlock();
+}
 void Exp::LeaveBays(int32_t id) {
-	for (const auto& [product, carrier] : state.external) {
+	for (const auto* list : {&state.external, &state.underBy}) for (const auto& [product, carrier] : *list) {
 		CUnit* u = (product == id || carrier == id) ? Doors::Unit(product) : nullptr;
 		if (u == nullptr) continue;
 		u->noDraw = false;
@@ -340,8 +345,7 @@ void Exp::Orders() {
 		const auto it = state.held.find(c);
 		if (it == state.held.end()) continue;
 		CUnit* u = Doors::Unit(c);
-		if (u != nullptr && Busy(*u)) continue;
-		const EX::Order o = it->second;
+		const EX::Order o = it->second;                       // of a save made while a move still waited for the build
 		state.held.erase(it);
 		if (u != nullptr) Doors::Order(*u, o.cmd, o.params, o.options);
 	}

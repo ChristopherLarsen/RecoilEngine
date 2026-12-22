@@ -42,6 +42,8 @@ struct FakeWorld : TimedWorld {
 	bool damageLive = true;                   // the Damage rule is live (DamageActive)
 	TimedState* state = nullptr;
 
+	float reach = 280;                        // elmos: the gun's range
+	float PulseReach(int32_t) override { return reach; }
 	bool ready = true;
 	bool CanStartPulse(int32_t) override { return ready; }
 	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
@@ -116,10 +118,10 @@ FakeUnit At(float x, int32_t team) { FakeUnit u; u.pos[0] = x; u.team = team; re
 
 } // namespace
 
-KT1_CASE("TMR-PULSE-1", "slice radii grow 3.5 map units (28 elmos) a slice to a reach of 35 (280); nearer slices stun longer (3.6 s first, 0.45 s last)") {
-	const StunPulseConfig c = MakeStunPulse(10, 8);
-	KT1_CHECK(std::fabs(SliceRadius(c, 1) - 28.0f) < 1e-4f);
-	KT1_CHECK(std::fabs(PulseReach(c) - 280.0f) < 1e-3f);
+KT1_CASE("TMR-PULSE-1", "ten slices grow to the gun's range (here 280 elmos, 28 a slice); nearer slices stun longer (3.6 s first, 0.45 s last)") {
+	const StunPulseConfig c = MakeStunPulse(10);
+	KT1_CHECK(std::fabs(SliceRadius(c, 280, 1) - 28.0f) < 1e-4f);
+	KT1_CHECK(std::fabs(SliceRadius(c, 280, 10) - 280.0f) < 1e-3f);
 	KT1_CHECK(std::fabs(SliceSeconds(c, 1) - 3.6f) < 1e-5f);
 	KT1_CHECK(std::fabs(SliceSeconds(c, 10) - 0.45f) < 1e-5f);
 	KT1_CHECK_EQ(SliceFrame(c, 100, 1), 100);
@@ -127,12 +129,12 @@ KT1_CASE("TMR-PULSE-1", "slice radii grow 3.5 map units (28 elmos) a slice to a 
 }
 
 KT1_CASE("TMR-PULSE-2", "a slice hits inside its radius only, and not a protected unit") {
-	const StunPulseConfig c = MakeStunPulse(10, 8);
-	KT1_CHECK(SliceHits(c, 2, 56.0f * 56.0f, 0, 0));
-	KT1_CHECK(!SliceHits(c, 1, 56.0f * 56.0f, 0, 0));
-	KT1_CHECK(!SliceHits(c, 2, 1.0f, 10, 11));
-	KT1_CHECK(SliceHits(c, 2, 1.0f, 11, 11));
-	KT1_CHECK(!SliceHits(c, 11, 1.0f, 0, 0));
+	const StunPulseConfig c = MakeStunPulse(10);
+	KT1_CHECK(SliceHits(c, 280, 2, 56.0f * 56.0f, 0, 0));
+	KT1_CHECK(!SliceHits(c, 280, 1, 56.0f * 56.0f, 0, 0));
+	KT1_CHECK(!SliceHits(c, 280, 2, 1.0f, 10, 11));
+	KT1_CHECK(SliceHits(c, 280, 2, 1.0f, 11, 11));
+	KT1_CHECK(!SliceHits(c, 280, 11, 1.0f, 0, 0));
 }
 
 KT1_CASE("TMR-PULSE-3", "a pulser fires only with an enemy in reach; each enemy is stunned once per pulse; allies and air are spared; it reloads in 50 steps") {
@@ -157,6 +159,33 @@ KT1_CASE("TMR-PULSE-3", "a pulser fires only with an enemy in reach; each enemy 
 	KT1_CHECK(f.world.paralyze.count(2) == 0);  // slice 1 covers 28 only
 	f.Run(123);
 	KT1_CHECK(f.world.paralyze.count(2) == 1);
+}
+
+KT1_CASE("TMR-PULSE-REACH", "UAL0001_script.lua:51-54, 270-320: the pulse reaches as far as the main gun at that moment, 22 map units bare and 35 with the last range upgrade") {
+	Fixture f;
+	f.Add(1, At(0, 0));
+	f.Add(2, At(18 * 8, 2));
+	f.Add(3, At(28 * 8, 2));
+	SetPulse(f.state, 1, true);
+	f.world.reach = 22 * 8;
+	for (int32_t s = 0; s < 50; ++s) f.Run(s);
+	KT1_CHECK(f.world.paralyze.count(2) == 1 && f.world.paralyze.count(3) == 0);
+	f.world.reach = 35 * 8;
+	for (int32_t s = 50; s < 100; ++s) f.Run(s);
+	KT1_CHECK(f.world.paralyze.count(3) == 1);
+}
+
+KT1_CASE("TMR-PULSE-IMMUNE", "UAL0001_unit.bp:955-956: a commander and an aircraft on the ground are spared, a support commander is not") {
+	Fixture f;
+	f.defs.units[TREAD].pulseImmune = true;
+	f.Add(1, At(0, 0));
+	FakeUnit spared = At(16, 2); spared.def = TREAD; f.Add(2, spared);
+	SetPulse(f.state, 1, true);
+	for (int32_t s = 0; s < 50; ++s) f.Run(s);
+	KT1_CHECK(f.world.paralyze.empty() && f.state.pulseReady[f.state.units.index.SlotOf(1)] == 0);   // alone in reach it starts no pulse
+	f.Add(3, At(16, 2));
+	for (int32_t s = 50; s < 100; ++s) f.Run(s);
+	KT1_CHECK(f.world.paralyze.count(2) == 0 && f.world.paralyze.count(3) == 1);
 }
 
 KT1_CASE("TMR-PULSE-DISABLED", "13-056, 13-094: a disabled unit starts no pulse and spends no cooldown") {

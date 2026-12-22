@@ -51,6 +51,7 @@ private:
 	void BuildDefs();
 	void Flush();
 	void InBays();                                // builds that stand in their carrier's bay
+	void Inside(int32_t id);                     // a unit in the making stops nobody
 	void LeaveBays(int32_t id);                  // `id`, or what it was building, is seen again
 	void RollOff(int32_t id, int32_t carrier);   // a finished non-flying build leaves beside its carrier
 	void Make(const Core::Exp::Due& d);
