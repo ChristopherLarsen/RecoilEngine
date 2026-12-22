@@ -1,10 +1,12 @@
 /* This file is part of the Recoil engine fork of Kardashev Type One (GPL v2 or later). */
 #include "SupComModelCutoff.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
@@ -15,6 +17,9 @@
 #include "Rendering/Models/IModelParser.h"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/SupComZoomLevel.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -58,52 +63,78 @@ namespace SupComModelCutoff {
 	};
 	static bool lodOn = true;
 	static std::vector<LodChain> lodChains;  // by def id; sized and filled on the main thread only (Update)
+	static std::vector<LodChain> featureLodChains;  // the same for wrecks and props; empty when no feature def has a chain
 	static bool lodLoaded = false;
 
-	// the view width that decides this unit's LOD mesh, dissolve and cut-off, map units
-	static float WidthOf(const CUnit* unit) {
+	// the view width that decides this object's LOD mesh, dissolve and cut-off, map units
+	static float WidthOf(const CSolidObject* object) {
 		if (!byDepth) return width;
-		const float3& p = unit->drawPos;   // PARITY: the interpolated unit position, not the model's middle
+		const float3& p = object->drawPos;   // PARITY: the interpolated unit position, not the model's middle
 		return KT1::Core::MeshDissolve::WidthAt(widthRow, p.x, p.y, p.z);
 	}
 
+	// a def's chain from its lod_models and lod_cutoffs; no meshes: the def has none, or one that cannot be used
+	static LodChain ReadLodChain(const SolidObjectDef* def) {
+		LodChain chain;
+		const auto mi = def->customParams.find("lod_models");
+		const auto ci = def->customParams.find("lod_cutoffs");
+		if (mi == def->customParams.end() || ci == def->customParams.end()) return chain;
+		const std::vector<std::string> names = KT1::Core::ModelLod::SplitList(mi->second);
+		std::vector<float> cuts = KT1::Core::ModelLod::ParseCutoffs(ci->second);
+		if (names.empty() || cuts.size() != names.size() + 1) return chain;
+		const S3DModel* base = def->LoadModel();
+		if (base == nullptr) return chain;
+		chain.meshes.push_back(base);
+		for (const std::string& name: names) {
+			const S3DModel* m = modelLoader.LoadModel(name);
+			if (m == nullptr || m->numPieces != base->numPieces) return LodChain{};
+			chain.meshes.push_back(m);
+		}
+		chain.cutoffs = std::move(cuts);
+		return chain;
+	}
+
 	static void LoadLodChains() {
-		if (lodLoaded || unitDefHandler == nullptr) return;
+		if (lodLoaded || unitDefHandler == nullptr || featureDefHandler == nullptr) return;
 		lodLoaded = true;
 		lodChains.assign(unitDefHandler->NumUnitDefs() + 1, LodChain{});
 		for (size_t id = 1; id < lodChains.size(); ++id) {
 			const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(id));
-			if (def == nullptr) continue;
-			const auto mi = def->customParams.find("lod_models");
-			const auto ci = def->customParams.find("lod_cutoffs");
-			if (mi == def->customParams.end() || ci == def->customParams.end()) continue;
-			const std::vector<std::string> names = KT1::Core::ModelLod::SplitList(mi->second);
-			const std::vector<float> cuts = KT1::Core::ModelLod::ParseCutoffs(ci->second);
-			if (names.empty() || cuts.size() != names.size() + 1) continue;
-			const S3DModel* base = def->LoadModel();
-			if (base == nullptr) continue;
-			LodChain chain;
-			chain.meshes.push_back(base);
-			for (const std::string& name: names) {
-				const S3DModel* m = modelLoader.LoadModel(name);
-				if (m == nullptr || m->numPieces != base->numPieces) { chain.meshes.clear(); break; }
-				chain.meshes.push_back(m);
-			}
-			if (chain.meshes.empty()) continue;
-			chain.cutoffs = cuts;
-			lodChains[id] = std::move(chain);
+			if (def != nullptr) lodChains[id] = ReadLodChain(def);
 		}
+		// PARITY (RND-003 R5, R11): a wreck and a prop switch meshes as a unit does
+		bool any = false;
+		std::vector<LodChain> chains(featureDefHandler->NumFeatureDefs() + 1);
+		for (size_t id = 1; id < chains.size(); ++id) {
+			const FeatureDef* def = featureDefHandler->GetFeatureDefByID(static_cast<int>(id));
+			if (def == nullptr) continue;
+			chains[id] = ReadLodChain(def);
+			any |= !chains[id].meshes.empty();
+		}
+		if (any) featureLodChains = std::move(chains);
 	}
 
+	// the chain's mesh index for the object; -1: no chain that fits its model
+	static int PickMesh(const std::vector<LodChain>& chains, int defId, const CSolidObject* object) {
+		const size_t id = static_cast<size_t>(defId);
+		if (!lodOn || id >= chains.size()) return -1;
+		const LodChain& chain = chains[id];
+		if (chain.meshes.empty() || chain.meshes[0] != object->model) return -1;
+		return KT1::Core::ModelLod::Pick(WidthOf(object), chain.cutoffs.data(), static_cast<int>(chain.cutoffs.size()));
+	}
+
+	int LodMesh(const CUnit* unit) { return std::max(0, PickMesh(lodChains, unit->unitDef->id, unit)); }
+	int LodMesh(const CFeature* feature) { return std::max(0, PickMesh(featureLodChains, feature->def->id, feature)); }
+
 	const S3DModel* LodModel(const CUnit* unit) {
-		const S3DModel* own = unit->model;
-		if (!lodOn) return own;
-		const size_t id = static_cast<size_t>(unit->unitDef->id);
-		if (id >= lodChains.size()) return own;
-		const LodChain& chain = lodChains[id];
-		if (chain.meshes.empty() || chain.meshes[0] != own) return own;
-		const int i = KT1::Core::ModelLod::Pick(WidthOf(unit), chain.cutoffs.data(), static_cast<int>(chain.cutoffs.size()));
-		return chain.meshes[static_cast<size_t>(i)];
+		const int i = PickMesh(lodChains, unit->unitDef->id, unit);
+		return i < 0 ? unit->model : lodChains[static_cast<size_t>(unit->unitDef->id)].meshes[static_cast<size_t>(i)];
+	}
+
+	const S3DModel* LodModel(const CFeature* feature) {
+		if (featureLodChains.empty()) return feature->model;
+		const int i = PickMesh(featureLodChains, feature->def->id, feature);
+		return i < 0 ? feature->model : featureLodChains[static_cast<size_t>(feature->def->id)].meshes[static_cast<size_t>(i)];
 	}
 
 	static void SizeCutoffs() {

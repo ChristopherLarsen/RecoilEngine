@@ -33,6 +33,10 @@ KT1_CASE("MARKS-BRACKETS", "20-063: hover stroke respects its pixel floor, rotat
 	KT1_CHECK(Near(width(180, 240, 1080), 4.5f) && Near(width(1000, 0, 1080), 12));
 }
 
+KT1_CASE("MARKS-BRACKET-LIFT", "UI-GAP-028: the pack's 0.12 map units above the ground are 0.96 elmos") {
+	KT1_CHECK(Near(BracketLift(0.12f), 0.96f) && BracketLift(0.0f) == 0.0f);
+}
+
 KT1_CASE("MARKS-STAGES", "the badge fades first, the prop and the far icon cross-fade") {
 	KT1_CHECK(Near(StageAt(500.0f).badge, 1.0f) && Near(StageAt(500.0f).prop, 1.0f) && Near(StageAt(500.0f).icon, 0.0f));
 	KT1_CHECK(Near(StageAt(1500.0f).badge, 0.0f) && Near(StageAt(1500.0f).prop, 1.0f));

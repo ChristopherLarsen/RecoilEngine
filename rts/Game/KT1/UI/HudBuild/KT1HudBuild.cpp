@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
@@ -39,6 +40,8 @@ bool Upgradable(int unit) {
 	for (const auto& b: U::Buttons(unit)) if (b.id == UPGRADE_ORDER && !b.disabled) return true;
 	return false;
 }
+// CM-10: the match setup took this unit out, so no upgrade into it is offered
+bool TakenOut(const Core::HudKit::Def& def) { return MatchOptionsApi::Restricted(def.id); }
 std::set<std::string> InstallNames(const std::vector<U::Button>& buttons) {
 	std::set<std::string> names;
 	for (const auto& b: buttons)
@@ -242,6 +245,7 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 		if (def == nullptr || sources.contains(def->id) || (!single && !def->params.contains("eco_upgrade_to")) || !Upgradable(unit)) continue;
 		sources.insert(def->id);
 		if (single && def->Param("eco_support_to").empty()) {
+			if (const auto* next = U::Named(def->Param("eco_upgrade_to")); next != nullptr && TakenOut(*next)) continue;
 			Item it;
 			it.kind = Item::Kind::TierUp;
 			it.label = "Upgrade";
@@ -249,7 +253,7 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 			return;
 		}
 		// UI-247, UI-248: show every distinct reachable step, once per selection.
-		for (const auto* step: B::UpgradeChain(*def, U::Named)) {
+		for (const auto* step: B::UpgradeChain(*def, U::Named, TakenOut)) {
 			if (!targets.insert(step->id).second) continue;
 			const int tab = B::UpgradeTab(*step, factoryOnly, builderLed);
 			if (!def->factory) {

@@ -305,6 +305,20 @@ KT1_CASE("HUD-BUILD-CHAINS", "17-017 and 17-227 a later target is reachable only
 	sensor.params["eco_upgrade_to"] = "missing";
 	KT1_CHECK(UpgradeChain(sensor, named).empty());
 }
+KT1_CASE("HUD-BUILD-CHAIN-RESTRICTED", "CM-10 an upgrade the match took out is not offered, nor what lies behind it") {
+	HK::Def source, mid, high, support;
+	source.params["eco_upgrade_to"] = "mid";
+	mid.params["eco_upgrade_to"] = "high";
+	const std::map<std::string, const HK::Def*> defs{{"mid", &mid}, {"high", &high}, {"support", &support}};
+	const auto named = [&](const std::string& key) { return defs.contains(key) ? defs.at(key) : nullptr; };
+	const auto without = [&](const HK::Def& out) { return UpgradeChain(source, named, [&out](const HK::Def& d) { return &d == &out; }); };
+	KT1_CHECK(without(source) == std::vector<const HK::Def*>({&mid, &high}));   // nothing of the chain is out
+	KT1_CHECK(without(high) == std::vector<const HK::Def*>({&mid}));
+	KT1_CHECK(without(mid).empty());
+	source.params["eco_support_to"] = "support";
+	KT1_CHECK(without(support) == std::vector<const HK::Def*>({&mid, &high}));
+	KT1_CHECK(without(mid) == std::vector<const HK::Def*>({&support}));
+}
 KT1_CASE("HUD-BUILD-ORDER", "CM-05, CM-06 structures group by role, strategic before intel, then ascending sort priority") {
 	HK::Def mex, pgen, arty, radar, plain;
 	for (auto* d: {&mex, &pgen, &arty, &radar, &plain}) d->immobile = true;

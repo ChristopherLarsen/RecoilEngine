@@ -227,6 +227,20 @@ int PushLod(lua_State* L, bool feature) {
 int LUnitLodLevel(lua_State* L) { return PushLod(L, false); }
 int LFeatureLodLevel(lua_State* L) { return PushLod(L, true); }
 
+// UnitLodMesh(unitID) / FeatureLodMesh(featureID) -> the mesh of the def's LOD chain this view picks, 0 the full one (RND-003 B/G/H)
+int LUnitLodMesh(lua_State* L) {
+	const CUnit* u = Synced(L) ? nullptr : VisibleModel(L, luaL_checkint(L, 1));
+	if (u == nullptr) return 0;
+	lua_pushinteger(L, SupComModelCutoff::LodMesh(u));
+	return 1;
+}
+int LFeatureLodMesh(lua_State* L) {
+	const int id = luaL_checkint(L, 1);
+	if (Synced(L) || !VisibleFeature(L, id)) return 0;
+	lua_pushinteger(L, SupComModelCutoff::LodMesh(featureHandler.GetFeature(id)));
+	return 1;
+}
+
 // UnitDissolve(unitID) -> alpha 0..1 for the model shader's dissolve fade near the model cutoff; nil: no such unit (20-037)
 int LUnitDissolve(lua_State* L) {
 	if (Synced(L)) return 0;
@@ -251,7 +265,7 @@ void PushZoomBridge(lua_State* L) {
 		{"ZoomSwitch", LZoomSwitch}, {"ZoomSwitchLevels", LZoomSwitchLevels}, {"SetZoomSwitch", LSetZoomSwitch},
 		{"SetEngineFog", LSetEngineFog}, {"Report", LReport},
 		{"PropFade", LPropFade}, {"UnitLodLevel", LUnitLodLevel}, {"FeatureLodLevel", LFeatureLodLevel},
-		{"UnitDissolve", LUnitDissolve},
+		{"UnitLodMesh", LUnitLodMesh}, {"FeatureLodMesh", LFeatureLodMesh}, {"UnitDissolve", LUnitDissolve},
 	};
 	for (const auto& [name, fn] : calls) LuaPushRawNamedCFunc(L, name, fn);
 }

@@ -482,7 +482,9 @@ private:
 		for (const int u: units) {
 			const float fade = highlighted.contains(u) ? focus : other;
 			if (!I::FadeShown(fade)) continue;
-			const auto* d = U::Find(U::Seen(u).def);
+			const auto seen = U::Seen(u);
+			if (!I::OverlayRange(highlighted.contains(u), seen.beingBuilt)) continue;
+			const auto* d = U::Find(seen.def);
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
 			const float bold = I::RangeWidth(width, u == hovered && !selected.contains(u));
@@ -496,7 +498,8 @@ private:
 		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
 		if (rest && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !Truthy("weaponsall")) continue;
-			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
+			const auto seen = U::Seen(u);
+			const auto* d = units.contains(u) || !I::OverlayRange(false, seen.beingBuilt) ? nullptr : U::Find(seen.def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
 			if (p) Weapons(*d, *p, other, width, u);

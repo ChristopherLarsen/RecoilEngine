@@ -48,7 +48,7 @@ constexpr float CORNERS[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};   // DESIG
 // the brackets' values: gamedata/uihover_roster, else DESIGN numbers
 struct Look {
 	Rgb hover{120, 150, 190}, selected{40, 220, 230}, enemy{255, 120, 110}, neutral{240, 220, 40};   // DESIGN
-	float scale = 0.8f, fallback = 2.0f, lift = 1.0f, thickness = 0.2f, least = 2.0f;                // DESIGN
+	float scale = 0.8f, fallback = 2.0f, lift = 0.125f, thickness = 0.2f, least = 2.0f;              // DESIGN; lift in map units
 	float selectedSets = 1.0f;   // DESIGN: 0 = no brackets on selected units (owner 2026-12-09: the white reticle marks them)
 };
 Look ReadLook() {
@@ -72,6 +72,7 @@ Look ReadLook() {
 	number("selection_scale", out.scale);
 	number("fallback_extent_scale", out.fallback);
 	number("lift", out.lift);
+	out.lift = C::BracketLift(out.lift);
 	number("thickness_fraction", out.thickness);
 	number("thickness_min_px", out.least);
 	number("selected_sets", out.selectedSets);
@@ -143,6 +144,7 @@ protected:
 		return {121, {   // DESIGN: between the widgets' layers
 			{"step", "", ""},
 			{"action", "adjacency", "held"},
+			{"callin", "DrawWorldPreUnit", "ground"},
 			{"callin", "DrawWorld", "world"},
 			{"callin", "DrawScreen", "screen"},
 			{"callin", "UnitDamaged", "damaged"},
@@ -170,8 +172,9 @@ protected:
 		if (name == "world") {
 			Links();
 			Assist();
-			Brackets();
-		} else if (name == "screen") Combat();
+			glEnable(GL_DEPTH_TEST);
+		} else if (name == "ground") Brackets();
+		else if (name == "screen") Combat();
 		else if (name == "damaged") Damaged();
 		else if (name == "held") {
 			held = true;
@@ -363,7 +366,7 @@ private:
 		Leave();
 	}
 
-	// ---- corner brackets
+	// ---- corner brackets, on the ground before the units: a unit's model covers them (UI-GAP-028 R1, R2)
 	float base = 0.0f;   // the unit being bracketed: see HudMarks::ReticleFloor
 	float Ground(float x, float z) const { return std::max(U::Height(x, z), base) + look.lift; }
 	std::optional<Bracket> Set(int unit, const Rgb& colour) {
@@ -379,7 +382,6 @@ private:
 		out.thick = C::BracketWidth(right.x - left.x, right.y - left.y, HudKit::ViewSize().height, look.least, look.thickness, ARM);
 		glColor4f(colour[0], colour[1], colour[2], 1.0f);
 		glLineWidth(out.thick);
-		glDisable(GL_DEPTH_TEST);
 		bool first = true;
 		for (const auto& c: CORNERS) {
 			const float x = at->x + c[0] * h, z = at->z + c[1] * h;
@@ -398,9 +400,12 @@ private:
 		return out;
 	}
 	const Rgb& Colour(Relation r) const { return r == Relation::Enemy ? look.enemy : r == Relation::Neutral ? look.neutral : look.hover; }
-	bool Commander(int u) const { const auto* d = U::Of(L, u); return d != nullptr && d->CommandUnit(); }
 	void Brackets() {
 		last = {};
+		// over the ground whatever its slope, and into the depth buffer: the water drawn later stays under a ship's brackets
+		glEnable(GL_DEPTH_TEST);
+		glDepthMask(GL_TRUE);
+		glDepthFunc(GL_ALWAYS);
 		const auto mouse = U::Mouse();
 		const auto over = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
 		bool hoveringSelected = false;
@@ -417,13 +422,15 @@ private:
 			last.unit = *over;
 			last.mode = "selected";
 			last.relation = Relation::Own;
-		// UI-GAP-028 A/B: of our own units only the commander gets hover brackets; 20-017: any other side's unit in sight does too
+		// any unselected unit in sight, whichever side (20-017). The original's hover pass asks for no class of unit; its
+		// capture without brackets on a tank (UI-GAP-028 R2) is a model that covers them
 		} else if (over) {
 			const auto r = HudMarks::RelationOf(L, *over);
-			if (r != Relation::None && (r != Relation::Own || Commander(*over))) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};
+			if (r != Relation::None) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};
 		}
 		Leave();
-		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glDisable(GL_DEPTH_TEST);
 	}
 
 	// ---- combat cells

@@ -411,6 +411,9 @@ inline Classified Classify(const std::string& msg) {
 	if (s->rest.starts_with("Private:")) return {"whisper", s->first};
 	return {s->rest.starts_with("Allies:") ? "ally" : s->rest.starts_with("Spectators:") ? "spec" : "chat", s->first};
 }
+// The option that shows a gift's line: units (their line links to the place) and resources are muted apart
+// (the original's muteSharedUnits and muteSharedResources).
+inline const char* GiftOption(bool units) { return units ? "chatgifts" : "chatgifts_resources"; }
 // The giver and recipient must both still be allies of the viewing army.
 // Full-view observers can see everything. A replay in restricted view follows its army.
 inline bool ReceivesGift(bool muted, bool observer, bool replay, bool fullView, bool addressed, bool giverAlly, bool receiverAlly) {

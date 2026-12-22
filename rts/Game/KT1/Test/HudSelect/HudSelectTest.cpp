@@ -18,6 +18,7 @@ KT1_CASE("HUD-SELECT-QUIET", "a scripted change suppresses only the matching cal
 	cue.Quiet({9});
 	KT1_CHECK(cue.Changed({8}) == 8 && cue.Changed({9}) == 9);
 	KT1_CHECK(!cue.Changed({}));
+	KT1_CHECK(!StockBoxSound(true, false) && StockBoxSound(false, false) && StockBoxSound(true, true));   // a box: one sound
 }
 
 KT1_CASE("SEL-BAND-BOX-EDGE", "DS-000173: a drag box takes a unit whose box it touches, not only one whose middle it holds") {
