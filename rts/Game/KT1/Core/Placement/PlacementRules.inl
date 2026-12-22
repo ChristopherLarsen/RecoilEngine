@@ -84,6 +84,21 @@ bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variati
 	return true;
 }
 
+template<class HeightAt>
+bool TestArea(HeightAt&& heightAt, const Rect& area, float stride, float variation) {
+	if (!(variation < std::numeric_limits<float>::infinity())) return true;
+	const float step = stride > 0 ? stride : 8.0f;
+	float lo = std::numeric_limits<float>::infinity(), hi = -lo;
+	for (float z = area.z1; z < area.z2 + 0.5f * step; z += step) {
+		for (float x = area.x1; x < area.x2 + 0.5f * step; x += step) {
+			const float h = heightAt(std::min(x, area.x2), std::min(z, area.z2));
+			lo = std::min(lo, h);
+			hi = std::max(hi, h);
+		}
+	}
+	return hi - lo <= variation;
+}
+
 template<class IsFree>
 void Plan(const Rect& site, const std::vector<SiteUnit>& units, const std::vector<int>& move, const PlanOptions& o,
 	IsFree&& isFree, std::vector<Planned>& plan, std::vector<int>& none) {

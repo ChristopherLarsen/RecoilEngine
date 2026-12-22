@@ -29,7 +29,8 @@ struct Kind {
 	Layers layers;
 	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
 	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth (WATER-1 G2), else 0; water and sub alike
-	float skirtX = 0, skirtZ = 0;      // elmos, facing 0; > 0: the slope is the ring one square outside it (PARITY:FLATTEN-4)
+	float skirtX = 0, skirtZ = 0;      // elmos, facing 0; > 0: the slope is measured on it, see levels (0: on the footprint)
+	bool levels = true;                // the skirt is levelled at creation (UnitDef levelGround): the ring one square outside it counts, else its own area
 	float placeX = 0, placeZ = 0;      // elmos, facing 0; > 0: the placement skirt, which must lie on the map too (DS-000113)
 };
 
@@ -57,19 +58,22 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 	if (outside(r)) return Reason::OUTSIDE_MAP;
 	// PARITY DS-000113: the original refuses a site whose skirt, not only its footprint, leaves the map
 	if (outside(Around(bx, bz, PlaceHalf(k.xsize, k.zsize, k.placeX > 0 && k.placeZ > 0, k.placeX, k.placeZ, facing)))) return Reason::OUTSIDE_MAP;
-	// PARITY:FLATTEN-4: the original tests the slope only on the ring one square outside the skirt (the skirt itself is levelled)
-	const bool ring = k.skirtX > 0 && k.skirtZ > 0;
-	const float inside = ring ? std::numeric_limits<float>::infinity() : k.variation;
+	// PARITY:FLATTEN-4 (BLD-002 v3 draft R3a, R3b): a kind that levels its skirt is tested on the ring one square outside it, any
+	// other kind on the skirt's own area (faf-re STIMap.cpp 3670 to 3674)
+	const bool skirt = k.skirtX > 0 && k.skirtZ > 0;
+	const float inside = skirt ? std::numeric_limits<float>::infinity() : k.variation;
 	switch (TestTerrain(k.layers, heightAt, r, v.stride, k.surfaceDepth, inside, true, k.surfaceDepth)) {   // BLD-002; the original strips water and sub on one MinWaterDepth
 		case Terrain::WRONG_TERRAIN: return Reason::WRONG_TERRAIN;
 		case Terrain::TOO_STEEP: return Reason::TOO_STEEP;
 		case Terrain::OK: break;
 	}
-	// WATER-1 G4: a floating or sub site ignores the seabed slope, so the ring test does too
-	if (ring && heightAt(bx, bz) >= 0) {
+	// WATER-1 G4: a floating or sub site ignores the seabed slope, so the skirt's test does too
+	if (skirt && heightAt(bx, bz) >= 0) {
 		const bool turned = (facing & 1) != 0;
-		const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + v.stride, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + v.stride;
-		if (!TestRing(heightAt, Rect{bx - hx, bz - hz, bx + hx, bz + hz}, v.stride, k.variation, 8.0f))   // 8 elmos per map unit (OUT-0001)
+		const float out = k.levels ? v.stride : 0.0f;
+		const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + out, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + out;
+		const Rect at{bx - hx, bz - hz, bx + hx, bz + hz};
+		if (!(k.levels ? TestRing(heightAt, at, v.stride, k.variation, 8.0f) : TestArea(heightAt, at, v.stride, k.variation)))   // 8 elmos per map unit (OUT-0001)
 			return Reason::TOO_STEEP;
 	}
 	if (occupied(bx, bz)) return Reason::OVERLAPS;                             // BLD-001 R2

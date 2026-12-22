@@ -195,6 +195,15 @@ namespace SupComModelCutoff {
 		if (lodOn) LoadLodChains();
 	}
 
+	// a match started in the same process (globalReload) has new defs and, unless they are kept, new models; Update reads
+	// them again. Main thread, with no drawer running. Every static filled per def belongs here
+	void Reset() {
+		lodChains.clear();
+		lodLoaded = false;
+		cutoffs.reset();
+		numCutoffs = 0;   // also makes SizeCutoffs read the table again
+	}
+
 	bool HideModel(const CUnit* unit) {
 		return DissolveAlpha(unit) <= 0.0f;   // keep the icon handoff in lockstep with the shader
 	}

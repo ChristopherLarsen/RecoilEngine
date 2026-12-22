@@ -652,6 +652,52 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 	KT1_CHECK(std::string(ReasonText(Reason::ON_DEPOSIT)) == "on a deposit");
 }
 
+// BLD-002 v3 draft, cases M to P: a plain of height 10 map units, a skirt of 4 by 4 squares, limit 1 map unit (8 elmos)
+namespace {
+Reason SlopeOf(bool levels, float at, float height, int facing = 0, float skirtX = 32) {
+	Kind k;
+	k.structure = k.fine = k.layers.land = true;
+	k.xsize = k.zsize = 2;
+	k.variation = 8;
+	k.skirtX = skirtX;
+	k.skirtZ = 32;
+	k.levels = levels;
+	SiteValues v;
+	v.mapX = v.mapZ = 1024;
+	const auto ground = [=](float x, float z) { return x == at && z == 200 ? height : 80.0f; };   // one terrain point differs
+	float bx = 0, bz = 0;
+	return CheckSite(k, 200, 200, facing, true, v, ground, [](float, float) { return false; },
+		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz);
+}
+} // namespace
+
+KT1_CASE("BLD-002-M", "BLD-002 v3 draft R3a: a kind that levels is not refused for steep ground under its skirt") {
+	KT1_CHECK(SlopeOf(true, 200, 104) == Reason::NONE);
+	KT1_CHECK(SlopeOf(true, 216, 104) == Reason::NONE);             // the skirt's edge is still under the skirt
+}
+
+KT1_CASE("BLD-002-N", "BLD-002 v3 draft R3a: a kind that levels is refused when the ring one square outside the skirt is steep") {
+	KT1_CHECK(SlopeOf(true, 224, 92) == Reason::TOO_STEEP);
+	KT1_CHECK(SlopeOf(true, 224, 88) == Reason::NONE);              // exactly the limit
+	KT1_CHECK(SlopeOf(true, 232, 104) == Reason::NONE);             // two squares outside
+}
+
+KT1_CASE("BLD-002-O", "BLD-002 v3 draft R3b: a kind that does not level is refused for steep ground under its skirt, edges included") {
+	KT1_CHECK(SlopeOf(false, 200, 104) == Reason::TOO_STEEP);
+	KT1_CHECK(SlopeOf(false, 216, 92) == Reason::TOO_STEEP);
+	KT1_CHECK(SlopeOf(false, 216, 88) == Reason::NONE);             // exactly the limit
+	KT1_CHECK(SlopeOf(false, 216, 92, 1, 16) == Reason::TOO_STEEP); // 2 by 4 squares, turned: x 216 is inside
+	KT1_CHECK(SlopeOf(false, 216, 92, 0, 16) == Reason::NONE);      // not turned: outside
+}
+
+KT1_CASE("BLD-002-P", "BLD-002 v3 draft R3b: a kind that does not level is not refused for a steep ring outside its skirt") {
+	KT1_CHECK(SlopeOf(false, 224, 92) == Reason::NONE);
+	DefFacts d;                                                     // the unit def's flag reaches the kind
+	KT1_CHECK(MakeKind(d, PlacementConfig{}).levels);
+	d.levels = false;
+	KT1_CHECK(!MakeKind(d, PlacementConfig{}).levels);
+}
+
 KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
 	PlacementConfig c;                      // default_ground_variation 1 (map units; PARITY:FLATTEN-4)
 	DefFacts d;
