@@ -62,7 +62,8 @@ KT1_CASE("PATH-CALLER-INDEX", "the caller index finds the same request as the re
 		}
 		const bool found = index.Find(caller, alive, got);
 		++lookups;
-		if (found != had || (found && got != scan)) ++mismatches;
+		const bool has = Scan(reqs, caller, scan);   // again: this step may have made or destroyed the request
+		if (found != has || (found && got != scan)) ++mismatches;
 		const std::size_t live = static_cast<std::size_t>(std::count_if(reqs.begin(), reqs.end(), [](const Req& r) { return r.alive; }));
 		if (!index.InSync(live)) ++mismatches;
 	}

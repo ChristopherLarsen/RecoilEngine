@@ -828,8 +828,18 @@ KT1_CASE("ECOB-RECLAIM-RATE", "an uninterrupted wreck keeps its starting build r
 	if (pos == std::string::npos) return;
 	KT1_CHECK(out.Bytes().find(record.Bytes(), pos + 1) == std::string::npos);
 	constexpr size_t armBytes = 3 + 2 * sizeof(float) + sizeof(int32_t);
+	// the capture bank (v5) follows the empty roll-off, paid and capture ledgers; empty too, it is one count
+	KT1::Core::Registry::Writer ledgers;
+	SaveAccess::Save(Rolloff{}, ledgers);
+	SaveAccess::Save(Paid{}, ledgers);
+	SaveAccess::Save(Capture{}, ledgers);
+	const size_t bank = pos + record.Bytes().size() + ledgers.Bytes().size();
+	constexpr size_t bankBytes = sizeof(uint32_t);
+	KT1_CHECK(out.Bytes().compare(pos + record.Bytes().size(), ledgers.Bytes().size(), ledgers.Bytes()) == 0);
+	KT1_CHECK(out.Bytes().compare(bank, bankBytes, std::string(bankBytes, '\0')) == 0);
 	for (uint32_t version = MIN_SAVE_VERSION; version <= SAVE_VERSION; ++version) {
 		std::string bytes = out.Bytes();
+		if (version < 5) bytes.erase(bank, bankBytes);
 		if (version < 4) bytes.erase(pos + record.Bytes().size() - armBytes, armBytes);
 		if (version == 2) bytes.resize(bytes.size() - sizeof(float));
 		KT1::Core::Registry::Reader in(bytes);

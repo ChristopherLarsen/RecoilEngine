@@ -314,6 +314,7 @@ KT1_CASE("FRM-006-NO-TIMED-REPLAN", "R2: behind a leader the layout is made agai
 }
 
 KT1_CASE("FRM-006-AIM-SAVE", "the leader's point is saved with its group; a save from before it still reads and chooses the point again") {
+	KT1::Core::Rate::SetStepsPerSecond(30);
 	State s;
 	const int32_t g = Move(s, {{1, 2}, {2, 7}});
 	s.aims[g].Take(2, {0, 0}, {30, 40}, 60);
