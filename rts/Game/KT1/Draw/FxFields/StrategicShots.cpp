@@ -30,6 +30,8 @@ float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - 
 } // namespace
 
 // ---------------------------------------------------------------- long-range shells
+// Followed only for the effects where they land. PARITY: the original marks no landing place while a shell flies
+// (no decal, splat or ping in its artillery scripts); the shell itself and its trail are the shot follower's.
 
 void StrategicRule::StepShells(int step) {
 	if (shellWeapons.empty()) return;
@@ -51,7 +53,6 @@ void StrategicRule::StepShells(int step) {
 			int n = 0;
 			if (Landing(look, {p.pos.x, p.pos.y, p.pos.z}, {p.vel.x, p.vel.y, p.vel.z}, p.gravity, Core::Rate::StepSeconds(), Ground(), s.land, n)) {
 				s.hasLand = true;
-				s.landStep = step + n;
 			}
 		}
 		s.last = {p.pos.x, p.pos.y, p.pos.z};
