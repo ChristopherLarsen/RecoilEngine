@@ -3,6 +3,7 @@
 // unit, else the first selected one (nil: none). Events: those, "close", "soon", "redraw"; "visible" and "body" read it.
 
 #include "Game/KT1/Core/Registry/Switch.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/HudUnitDetail/Detail.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"
@@ -151,7 +152,7 @@ private:
 			rows += D::BarRml(part < LOW_HEALTH ? "hp low" : "hp", part);
 		}
 		if (const auto kills = U::Rule(u, "kills"); kills && *kills > 0) rows += D::RowRml({"Kills", Whole(*kills)});
-		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) rows += D::RowRml({"Upgrades", fitted});
+		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) rows += D::RowRml({"Upgrades", Core::HudOrders::UpgradeNames(fitted, HudData::Plain)});
 		if (const float most = def.Number("shd_max_health").value_or(0.0f); most > 0.0f) {
 			const float shield = U::Rule(u, "shield_health").value_or(0.0f);
 			rows += D::RowRml({"Shield", Whole(shield) + " / " + Whole(most) + (U::Rule(u, "shield_up") == 1.0f ? "" : " (down)")}) + D::BarRml("sh", shield / most);

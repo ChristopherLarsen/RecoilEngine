@@ -49,6 +49,10 @@ public:
 		float onTarget = 0;        // radians off target still counted on target
 	};
 	bool Done(UnitId builder, const Call& call);
+	// PARITY:faf-re CUnitReclaimTask, CUnitRepairTask, CUnitMobileBuildTask: a paused builder's task stays where it is and
+	// goes on at once when the pause ends, so its set-up is not lost. Asked and told once a settle while the pause lasts.
+	bool Engaged(UnitId builder, int32_t now, int32_t settleSteps) const;
+	void Hold(UnitId builder, int32_t now, int32_t settleSteps) { work[static_cast<size_t>(builder)].last = now + settleSteps; }
 	int32_t Since(UnitId builder) const { return work[static_cast<size_t>(builder)].since; }
 	bool Unfolded(UnitId builder) const { return work[static_cast<size_t>(builder)].unfolded; }
 	float ArmAngle(UnitId builder) const { return work[static_cast<size_t>(builder)].angle; }

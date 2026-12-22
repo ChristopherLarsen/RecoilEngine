@@ -42,12 +42,20 @@ CW::Cargo CargoOf(int unit, int weaponDef) {
 	return out;
 }
 
-// port 02-053: what a map prop (never a wreck of ours) still holds, as a share of what it held
+// port 02-053: a map prop (never a wreck of ours) made to hold this share of what it held
 void Fade(CFeature& f, float share) {
 	f.defResources.metal *= share;    // KT1 lint: allow direct-write callers test the mode first
 	f.defResources.energy *= share;   // KT1 lint: allow direct-write callers test the mode first
 	f.resources.metal *= share;       // KT1 lint: allow direct-write callers test the mode first
 	f.resources.energy *= share;      // KT1 lint: allow direct-write callers test the mode first
+}
+
+// a damaged map prop: its full value falls with its health; what a builder already took counts towards that (ECO-008 v4)
+void Wear(CFeature& f, float share) {
+	f.defResources.metal *= share;    // KT1 lint: allow direct-write callers test the mode first
+	f.defResources.energy *= share;   // KT1 lint: allow direct-write callers test the mode first
+	f.resources.metal = std::min(f.resources.metal, f.defResources.metal);      // KT1 lint: allow direct-write callers test the mode first
+	f.resources.energy = std::min(f.resources.energy, f.defResources.energy);   // KT1 lint: allow direct-write callers test the mode first
 }
 
 // port 02-053: the match option kt1_natural_reclaim scales every map prop once, as the match starts
@@ -99,7 +107,7 @@ float System::FeatureDamaged(int feature, float damage, int weaponDef) {
 	if (MatchFreezeApi::Frozen()) damage = 0.0f;
 	CFeature* f = book.Ours(feature) ? nullptr : featureHandler.GetFeature(feature);
 	if (f != nullptr && f->health > 0.0f && damage > 0.0f && Check::MayWrite())
-		Fade(*f, std::max(0.0f, f->health - damage) / f->health);   // port 02-053
+		Wear(*f, std::max(0.0f, f->health - damage) / f->health);   // port 02-053
 	return book.FeatureDamaged(feature, damage, weaponDef >= 0, world);
 }
 

@@ -91,6 +91,7 @@ const Data::Node& Combat() {
 	return table == nullptr ? none : *table;
 }
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args) { return Now().texts.T(key, args); }
+std::string Plain(const std::string& key) { return Now().texts.Plain(key); }
 std::string UnitText(const std::string& def, const char* field) { return Now().units.Plain("unit." + def + "." + field); }
 
 } // namespace KT1::HudData

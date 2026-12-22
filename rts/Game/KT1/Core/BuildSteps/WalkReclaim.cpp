@@ -115,10 +115,12 @@ void Walk::FeatureWalk(int32_t now, World& world) {
 		const FeatureFacts f = world.Feature(feature);
 		if (!f.exists || !(At(b).rate > 0)) continue;
 		if (!SetupDone(b, {WorkKind::Feature, feature}, false, now, world, Aim{true, f.x, f.z})) continue;
-		// REQ ECO-008 v4 R1: a change to build speed applies to the next job.
+		// REQ ECO-008 v4 R1: a change to build speed applies to the next job. A pause does not end the job (R5): the set-up
+		// it began with still stands.
 		Unit& u = At(b);
-		if (!u.workedFeature || u.workedTarget != feature || u.workedStep != now - values.settleSteps)
-			u.wreckRate = u.rate;
+		const bool same = u.workedFeature && u.workedTarget == feature
+			&& (u.workedStep == now - values.settleSteps || u.workedStep >= latency.Since(b));
+		if (!same) u.wreckRate = u.rate;
 		MarkWorking(b, now, feature, true, world);
 		const bool gone = f.prop ? ReclaimProp(b, feature, f, now, world) : ReclaimWreck(b, feature, f, now, world);
 		if (gone) depleted = feature;

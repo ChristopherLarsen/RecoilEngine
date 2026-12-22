@@ -16,10 +16,12 @@
 
 #include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/HudMarks/MarkHeight.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -263,7 +265,7 @@ private:
 			if (team < 0 || team == me || !M::Allied(me, team) || !Commander(u)) continue;   // 15-006
 			const auto army = [team] { return M::Army(team).value_or(HudArmy{}); };
 			const bool now = U::Rule(u, "cmd_upgrading") == 1.0f;
-			const auto name = U::TextParam(u, "cmd_upgrade_name");
+			const auto name = Core::HudOrders::UpgradeName(U::TextParam(u, "cmd_upgrade_name"), HudData::Plain);
 			const auto was = upgrading.find(u);
 			if (now && (was == upgrading.end() || was->second != name)) {
 				upgrading[u] = name;

@@ -31,6 +31,11 @@ KT1_CASE("HUD-INFO-UPGRADES", "visible upgrades retain slot order and use instal
 	const auto row = InstalledRow("SHIELD, eng3, <new>");
 	KT1_CHECK(row.find("ic-mod-shield") < row.find("ic-mod-eng3") && row.find("ic-mod-eng3") < row.find("ic-upgrade\""));
 	KT1_CHECK(row.find("&lt;new&gt;") != std::string::npos && row.find("<new>") == std::string::npos);
+	// the player reads the text of "hud.upgrade.<id>"; an id without one shows as it is, and the icon stays the id's
+	const auto text = [](const std::string& key) { return std::string(key == "hud.upgrade.shield" ? "Shield & <more>" : ""); };
+	const auto named = InstalledRow("SHIELD, eng3", text);
+	KT1_CHECK(named.find("Shield &amp; &lt;more&gt;</span>") != std::string::npos && named.find("SHIELD") == std::string::npos);
+	KT1_CHECK(named.find("ic-mod-shield") != std::string::npos && named.find(">eng3</span>") != std::string::npos);
 }
 
 KT1_CASE("HUD-INFO-01", "figures, rates and abilities read as unit_info.lua's") {

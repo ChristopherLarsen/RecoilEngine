@@ -82,7 +82,9 @@ Hold Walk::HoldReason(UnitId factory, int32_t now, World& world) {
 void Walk::HoldWalk(int32_t now, World& world) {
 	walk.assign(builders.begin(), builders.end());
 	for (const UnitId b : walk) {
-		if (builders.Contains(b) && Def(DefOfBuilder(b, world)).factory) SetHold(b, HoldReason(b, now, world));
+		if (!builders.Contains(b)) continue;
+		if (Def(DefOfBuilder(b, world)).factory) SetHold(b, HoldReason(b, now, world));
+		if (latency.Engaged(b, now, values.settleSteps) && world.Paused(b)) latency.Hold(b, now, values.settleSteps);   // REQ ECO-008 v4 R5
 	}
 }
 
