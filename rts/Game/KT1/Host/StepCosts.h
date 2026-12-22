@@ -23,7 +23,9 @@ namespace KT1::StepCosts {
 	// through all of them. Costs here are nanoseconds, not microseconds.
 	enum Part { Collect, Changes, Target, Rules, FrameStart, LuaFrame, Effects, Gap, Waypoints, Structures, Crossing, Yield, CrossQuery,
 		// Ground split, same sample and x13 as Gap..CrossQuery: the whole Update, the base update, its parts, the moved event
-		GUpdate, GBase, GBSync, GBMove, GBKeep, GBWater, GBOwner, GMoved, Parts };
+		GUpdate, GBase, GBSync, GBMove, GBKeep, GBWater, GBOwner, GMoved,
+		// Formations::Move, every call (not sampled): the whole move, member build, layout, slot loop, CanStand, fallback spiral, Give
+		MMove, MMembers, MPlan, MLoop, MCan, MFall, MGive, Parts };
 	inline constexpr int SliceParts = CrossQuery + 1;
 	inline std::array<long long, Parts> times{};
 	inline std::array<int, Parts> calls{};
@@ -105,5 +107,11 @@ namespace KT1::StepCosts {
 		LOG("[KT1Ground] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",
 			tick,KT1_NS(GUpdate),KT1_NS(GBase),KT1_NS(GBSync),KT1_NS(GBMove),KT1_NS(GBKeep),KT1_NS(GBWater),KT1_NS(GBOwner),KT1_NS(GMoved));
 		#undef KT1_NS
+		if (calls[MMove] > 0) {   // only a step that ordered a formation; calls[MCan] = slots placed, calls[MGive] = orders given
+			#define KT1_NS(i) calls[i],times[i]
+			LOG("[KT1Move] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",
+				tick,KT1_NS(MMove),KT1_NS(MMembers),KT1_NS(MPlan),KT1_NS(MLoop),KT1_NS(MCan),KT1_NS(MFall),KT1_NS(MGive));
+			#undef KT1_NS
+		}
 	}
 }

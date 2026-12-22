@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 #include "Game/KT1/Core/Common/DetMath.h"
@@ -234,6 +235,25 @@ struct AssignedSlot {
 // CAiFormationInstance::PosIsFree: no assigned slot of the candidate's layer within max(assigned size, candidate size)
 // map units of it on both axes (strict, both axes)
 bool PosIsFree(std::span<const AssignedSlot> assigned, Num x, Num z, Num sizeMu, Num mu, bool fly);
+// The slots handed out so far, kept in a hash grid so a probe tests only its neighbours instead of every slot (PosIsFree
+// over a 2,000-unit order scanned all of them per spiral probe). IsFree gives exactly PosIsFree(All(), ...): the same
+// boolean for any input (non-finite values and a reach wider than the grid fall back to the linear scan).
+class AssignedGrid {
+public:
+	explicit AssignedGrid(Num cell);
+	void Add(const AssignedSlot& s);
+	bool IsFree(Num x, Num z, Num sizeMu, Num mu, bool fly) const;
+	size_t Size() const { return all_.size(); }
+	const std::vector<AssignedSlot>& All() const { return all_; }
+private:
+	int64_t Key(int32_t cx, int32_t cz) const;
+	int32_t Cell(double v) const;
+	double cell_;
+	Num widest_ = 0;   // the widest finite sizeMu added
+	std::vector<AssignedSlot> all_;
+	std::vector<uint32_t> loose_;   // non-finite entries: tested every time
+	std::unordered_map<int64_t, std::vector<uint32_t>> cells_;
+};
 // CAiFormationInstance::FindSlotFor's spiral: the first free cell around (reqX, reqZ), (dx, dz) map units out
 // (ring by ring, the original's probe order); isFree is the caller's test of a candidate; false: none in the probe cap
 using FreeSlotFn = std::function<bool(Num x, Num z)>;

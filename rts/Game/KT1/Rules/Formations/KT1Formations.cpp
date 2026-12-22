@@ -20,12 +20,14 @@
 #include <cstdlib>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
@@ -491,16 +493,23 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o) {
 	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
 	const Num layX = o.hasOrigin ? o.originX : o.x, layZ = o.hasOrigin ? o.originZ : o.z;   // DS-000095
+	const StepCosts::Slice timeMove(StepCosts::MMove);   // [KT1Move]: timing only, when the step trace is on
 	std::vector<F::Member> members;
-	for (const int32_t id : units) {
-		const CUnit* u = Doors::Living(id);
-		if (u == nullptr || u->GetTransporter() != nullptr || !InfoOf(*u).mobile) continue;
-		if (std::any_of(members.begin(), members.end(), [id](const F::Member& m) { return m.id == id; })) continue;
-		F::Member m = InfoOf(*u).member;
-		m.id = id;
-		m.x = u->pos.x;
-		m.z = u->pos.z;
-		members.push_back(m);
+	{
+		const StepCosts::Slice timeMembers(StepCosts::MMembers);
+		std::unordered_set<int32_t> seen;   // the first occurrence of an id wins, as the scan of `members` did (was O(n^2))
+		seen.reserve(units.size());
+		members.reserve(units.size());
+		for (const int32_t id : units) {
+			const CUnit* u = Doors::Living(id);
+			if (u == nullptr || u->GetTransporter() != nullptr || !InfoOf(*u).mobile) continue;
+			if (!seen.insert(id).second) continue;
+			F::Member m = InfoOf(*u).member;
+			m.id = id;
+			m.x = u->pos.x;
+			m.z = u->pos.z;
+			members.push_back(m);
+		}
 	}
 	// ORD-004 v13 R10 (CG-07, case R): a group given one patrol does not keep formation. As the original's one IssuePatrol
 	// over the whole selection, every unit gets the same route: the same patrol points, no slot offsets, no pace cap, no
@@ -590,6 +599,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	std::vector<int32_t> slotGroup(slots.size(), group);   // the group of each slot (03-035: one per layer)
 	Num mergedSlowest = -1;                                   // 03-035: when the layers merge, both pace to this
 	if (group == 0) {
+		const StepCosts::Slice timePlan(StepCosts::MPlan);
 		// 03-035 (CAiFormationInstance, FRM-002 v2): ground and air laid apart, each its own group and leader; on
 		// overlap the air group follows the ground leader at the slower layer's speed
 		F::LayerPlans lp;
@@ -629,7 +639,8 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	float meanX = 0.0f, meanZ = 0.0f;
 	for (const F::Member& m : members) { meanX += static_cast<float>(m.x); meanZ += static_cast<float>(m.z); }
 	if (!members.empty()) { meanX /= static_cast<float>(members.size()); meanZ /= static_cast<float>(members.size()); }
-	std::vector<F::AssignedSlot> assigned;   // the slots this move has handed out, for the spiral below
+	F::AssignedGrid assigned(MU * 4);   // the slots this move has handed out, for the spiral below (a grid: was a scan per probe)
+	const StepCosts::Slice timeLoop(StepCosts::MLoop);
 	for (size_t si = 0; si < slots.size(); ++si) {
 		const F::Slot& s = slots[si];
 		const int32_t sg = slotGroup[si];
@@ -637,11 +648,16 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (u == nullptr) continue;
 		float px = s.x, pz = s.z;
 		const bool fly = InfoOf(*u).fly;
-		bool fallback = !CanStand(*u->unitDef, px, pz);
-		if (fallback && !fly) {   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): the first free cell round a blocked slot; air keeps its slot as it stands
+		bool fallback = true;
+		{
+			const StepCosts::Slice timeCan(StepCosts::MCan);
+			fallback = !CanStand(*u->unitDef, px, pz);
+		}
+		if (fallback && !fly) {
+			const StepCosts::Slice timeFall(StepCosts::MFall);   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): the first free cell round a blocked slot; air keeps its slot as it stands
 			const Num sizeMu = InfoOf(*u).member.footprint;
 			const F::FreeSlotFn isFree = [&u, &assigned, sizeMu](Num x, Num z) {
-				return CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z)) && F::PosIsFree(assigned, x, z, sizeMu, MU, false);
+				return CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z)) && assigned.IsFree(x, z, sizeMu, MU, false);
 			};
 			Num qx = px, qz = pz;
 			if (F::FindFreeSlot(px, pz, MU, isFree, qx, qz)) {
@@ -658,7 +674,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
 			Doors::TeamParam(u->team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
 		} else {
-			assigned.push_back({px, pz, InfoOf(*u).member.footprint, fly});
+			assigned.Add({px, pz, InfoOf(*u).member.footprint, fly});
 		}
 		const float startX = u->pos.x, startZ = u->pos.z;
 		const bool started = order == CMD_PATROL && !o.leg && PatrolStart(*u, o.shift);   // R25
@@ -668,7 +684,10 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
 		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
 		pending = {s.id, sg, px, pz};   // FRM-006: the move can start inside the order
-		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
+		{
+			const StepCosts::Slice timeGive(StepCosts::MGive);
+			Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
+		}
 		pending = {};
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
