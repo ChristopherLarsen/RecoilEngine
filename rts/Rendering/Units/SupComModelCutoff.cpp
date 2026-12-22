@@ -199,6 +199,7 @@ namespace SupComModelCutoff {
 	// them again. Main thread, with no drawer running. Every static filled per def belongs here
 	void Reset() {
 		lodChains.clear();
+		featureLodChains.clear();
 		lodLoaded = false;
 		cutoffs.reset();
 		numCutoffs = 0;   // also makes SizeCutoffs read the table again
