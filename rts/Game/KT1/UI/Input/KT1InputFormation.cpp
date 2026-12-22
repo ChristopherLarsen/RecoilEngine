@@ -30,7 +30,7 @@ namespace M = HudMatch;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "InputFormation";
-constexpr float DRAG = 12.0f;             // PLACEHOLDER: pixels
+constexpr float DRAG = 12.0f;             // DESIGN: pixels, an armed order's drag only (UI-149 R3); a move goes by time (OR10)
 constexpr float EVERY = 0.1f;             // DESIGN (2026-10-27): seconds between two layouts of the preview
 constexpr int STROKE_MOST = 200;          // PLACEHOLDER: segments a stroke
 constexpr int KEY_ESCAPE = 27;            // the escape key's code (SDLK_ESCAPE)
@@ -296,7 +296,7 @@ private:
 		u.mobile = d.speed > 0.0f;
 		return defs.emplace(d.id, u).first->second;
 	}
-	I::Decision Decide(const std::vector<int>& units, const I::Point& press, std::optional<I::Point> to, int cmd, bool ctrl) {
+	I::Decision Decide(const std::vector<int>& units, const I::Point& press, std::optional<I::Point> to, int cmd, bool ctrl, bool settled) {
 		std::vector<I::FormationUnit> list;
 		for (const int id: units) {
 			const auto* d = U::Of(L, id);
@@ -309,7 +309,7 @@ private:
 			u.transported = U::Transporter(id).has_value();
 			list.push_back(u);
 		}
-		return I::Decide({press, to, ctrl, pick, cmd}, std::move(list), [this](int id, float x, float z) { return CanStand(id, x, z); }, values);
+		return I::Decide({press, to, ctrl, pick, cmd, settled}, std::move(list), [this](int id, float x, float z) { return CanStand(id, x, z); }, values);
 	}
 	// a factory's rally goes to the rally rule as a message, so queued builds are never touched (coordinator 2026-11-07)
 	void Rally(int unit, int cmd, const std::vector<float>& p, bool shift) {
@@ -355,22 +355,25 @@ private:
 		}
 		unplaced = n;
 	}
-	void AtPoint() {                       // the overview map's drag: (press x, y, z, options, release x, y, z, units...)
-		constexpr int OPTIONS = 3, RELEASE = 4, UNITS = 7;  // DESIGN: argument places
+	void AtPoint() {                       // the overview map's right button: (press x, y, z, options, facing x, y, z, settled, units...)
+		constexpr int OPTIONS = 3, RELEASE = 4, SETTLED = 7, UNITS = 8;  // DESIGN: argument places
 		const I::Point p{ArgNumber(0), ArgNumber(1), ArgNumber(2)};             // DESIGN: argument places
 		const I::Point to{ArgNumber(RELEASE), ArgNumber(RELEASE + 1), ArgNumber(RELEASE + 2)};
 		const int options = static_cast<int>(ArgNumber(OPTIONS));
 		const bool shift = (options & Input::SHIFT) != 0;
 		const int cmd = I::GroundMoveCommand((options & Input::ALT) != 0, Input::MOVE, Input::FIGHT);   // DS-000052
-		// 03-033/03-040: a drag on the overview map is the main view's drag (press-to-release facing, travel)
-		Give(Decide(Listed(UNITS), p, to, cmd, true), p, shift);
+		// 03-033/03-040, OR10: the overview map's button is the main view's: a plain move, or held a formation move
+		const bool settled = ArgBool(SETTLED);
+		const auto facing = I::Turns(p, to) ? std::optional<I::Point>(to) : std::nullopt;
+		const auto units = Listed(UNITS);
+		Give(hard && !settled && cmd == Input::MOVE ? Plain(units, p) : Decide(units, p, facing, cmd, true, settled), p, shift);
 	}
 
 	void FightAt() {                       // the Attack order's ground click for a group: (x, y, z, options, units...)
 		constexpr int OPTIONS = 3, UNITS = 4;               // DESIGN: argument places
 		const I::Point p{ArgNumber(0), ArgNumber(1), ArgNumber(2)};             // DESIGN: argument places
 		const bool shift = (static_cast<int>(ArgNumber(OPTIONS)) & Input::SHIFT) != 0;
-		Give(Decide(Listed(UNITS), p, std::nullopt, Input::FIGHT, false), p, shift);   // C-ATTACK: one formation attack-move
+		Give(Decide(Listed(UNITS), p, std::nullopt, Input::FIGHT, false, false), p, shift);   // C-ATTACK: one formation attack-move
 	}
 
 	// cmd-form-attack-unit: a group's right press on an enemy (Attack the default order, nothing armed) starts a formation attack
@@ -381,12 +384,12 @@ private:
 		if (!I::FormAttackPress(selected.size(), U::ActiveId().has_value(), true, unit, unit && Input::Allied(t.id))) return std::nullopt;
 		return t.id;
 	}
-	// original: a click is Attack (the group keeps its formation), a drag is FormAttack (the group closes in the dragged
+	// original: a click is Attack (the group keeps its formation), a press held 0.5 s is FormAttack (the group closes in the dragged
 	// formation); ours: a formation attack-move to the slots, then the attack on the unit
-	void AttackUnit(const Drag& d, const std::optional<I::Point>& to, const U::Pressed& keys) {
+	void AttackUnit(const Drag& d, const std::optional<I::Point>& to, const U::Pressed& keys, bool settled) {
 		const float target = static_cast<float>(d.target);
-		const auto plan = I::PlanFormAttack(to.has_value(), keys.shift);
-		if (plan.fight) Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl), d.press, plan.fightShift);
+		const auto plan = I::PlanFormAttack(settled, keys.shift);
+		if (plan.fight) Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl, settled), d.press, plan.fightShift);
 		Input::Give(L, d.units, Input::ATTACK, {target}, plan.attackShift ? Input::SHIFT : 0);
 	}
 
@@ -450,19 +453,24 @@ private:
 	}
 	void Move(float x, float y) {
 		if (stroke) StrokeTo(x, y);
-		else if (drag && ((!drag->to && Past(x, y, drag->x, drag->y, DRAG)) || HudKit::Now() - drag->at >= EVERY)) Refresh(x, y);
+		else if (drag && ((drag->armed && !drag->to && Past(x, y, drag->x, drag->y, DRAG)) || HudKit::Now() - drag->at >= EVERY)) Refresh(x, y);
 	}
-	void Refresh(float x, float y) {
-		const auto mouse = Past(x, y, drag->x, drag->y, DRAG) ? Ground(x, y) : std::nullopt;
+	// 03-037, OR10: the timer runs from the press; the facing (drag->to) moves only on an accepted point
+	void Turn(float x, float y) {
+		const auto mouse = !drag->armed || Past(x, y, drag->x, drag->y, DRAG) ? Ground(x, y) : std::nullopt;
 		const float now = HudKit::Now();
 		const float dt = now - drag->lastTick;
 		drag->lastTick = now;
-		if (mouse) {   // 03-037: the gate runs only on a live drag point; drag->to (and Decide's facing) moves only on an accept
-			float fx = 0.0f, fz = 0.0f;
-			if (I::TickPreviewFacing(drag->orient, dt, drag->press, *mouse, fx, fz, !drag->to)) drag->to = mouse;
-		}
+		float fx = 0.0f, fz = 0.0f;
+		if (I::TickPreviewFacing(drag->orient, dt, drag->press, mouse.value_or(drag->press), fx, fz, drag->armed && !drag->to)) drag->to = mouse;
+	}
+	// a formation move: the button held long enough; an armed order's drag (ours) goes by distance
+	static bool Settled(const Drag& d) { return d.armed ? d.to.has_value() : d.orient.timeLeft <= 0.0f; }
+	void Refresh(float x, float y) {
+		Turn(x, y);
+		const float now = HudKit::Now();
 		preview.reset();
-		if (mouse && drag->to) preview = Decide(drag->units, drag->press, drag->to, drag->cmd, U::Keys().ctrl);
+		if (Settled(*drag)) preview = Decide(drag->units, drag->press, drag->to, drag->cmd, U::Keys().ctrl, true);
 		if (preview && !preview->plan) preview.reset();
 		std::string key;
 		if (preview) {
@@ -481,21 +489,26 @@ private:
 			stroke.reset();
 			return;
 		}
+		if (drag) Turn(x, y);
 		const auto d = std::exchange(drag, std::nullopt);
 		ClearPreview();
 		if (!d) return;
-		std::optional<I::Point> to;
-		if (Past(x, y, d->x, d->y, DRAG)) {                 // off the ground: the last point seen
-			to = Ground(x, y);
-			if (!to) to = d->to;
+		std::optional<I::Point> to = d->to;                 // off the ground: the last point seen
+		if (d->armed) {
+			to.reset();
+			if (Past(x, y, d->x, d->y, DRAG)) {
+				to = Ground(x, y);
+				if (!to) to = d->to;
+			}
 		}
+		const bool settled = d->armed ? to.has_value() : Settled(*d);
 		auto keys = U::Keys();
 		const bool liveShift = keys.shift;
 		keys.shift = I::QueueKeyFromPress(true, d->shift, liveShift);   // DS-000006: append or replace as at the press
-		if (d->target >= 0) return AttackUnit(*d, to, keys);
+		if (d->target >= 0) return AttackUnit(*d, to, keys, settled);
 		if (I::GuardClickKeepsArmed(d->guard, to.has_value())) return;                        // C-GUARD: a guard click on the ground gives nothing, and the order stays armed
 		if (d->armed && !to) return Input::Disarm();        // UI-140: a right-click cancels the armed order
-		Give(hard && !to && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl), d->press, keys.shift);
+		Give(hard && !settled && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl, settled), d->press, keys.shift);
 		if (d->armed && !liveShift) Input::Disarm();   // the armed order stays while Shift is held now
 	}
 	void ClearPreview() {

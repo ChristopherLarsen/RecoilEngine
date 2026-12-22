@@ -75,6 +75,24 @@ std::vector<float> SoftStopTags(const Orders& orders, bool started) {
 	return tags;
 }
 
+// PARITY:orders.lua Stop of the original's interface (OR3a): a missile launcher that is no builder never gets the engine's
+// Stop, which would throw the missile away. Its orders are cleared; a missile in the making is kept and the launcher paused,
+// unless it is already. The pause is the wait at the front of the queue, so that one stays.
+struct LauncherStop { std::vector<float> tags; bool pause = false; };
+template<class Orders>
+LauncherStop StopLauncher(const Orders& orders, bool building) {
+	constexpr int WAIT = 5;               // DESIGN: the engine's order id
+	LauncherStop out;
+	bool front = true, paused = false;
+	for (const auto& o: orders) {
+		if (front && o.id == WAIT) paused = true;
+		else out.tags.push_back(static_cast<float>(o.tag));
+		front = false;
+	}
+	out.pause = building && !paused;
+	return out;
+}
+
 inline bool NeedsDock(float health, float maxHealth) {
 	return maxHealth > 0.0f && health / maxHealth < 0.9f;
 }
@@ -128,6 +146,7 @@ inline Want Target(int id) {
 }
 // DS-000117 (PARITY:faf-re CommandModeData): an armed unit-target order over a picked unit takes the unit, never its point
 inline bool ArmedTakesUnit(int cmd, bool allied) {
+	if (cmd == ATTACK) return false;      // PARITY:worldview.lua (OR5b): an armed Attack is always on the ground, over an enemy too
 	switch (Target(cmd)) {
 		case Want::Enemy: return !allied;
 		case Want::Friend: return allied;
@@ -291,10 +310,11 @@ inline std::vector<float> InsertAt(size_t index, const Order& order, const std::
 	insert.insert(insert.end(), params.begin(), params.end());
 	return insert;
 }
-// UI-151 v2 R6: a drop outside the map is brought back inside
-inline Point Inside(const Point& p, float mapX, float mapZ) {
-	constexpr float MARGIN = 16.0f;       // DESIGN: elmos
-	return {std::min(std::max(p.x, MARGIN), mapX - MARGIN), p.y, std::min(std::max(p.z, MARGIN), mapZ - MARGIN)};
+// UI-151 v2 R6: a waypoint dropped outside the playable area is brought back inside it
+struct Area { float x0 = 0, z0 = 0, x1 = 0, z1 = 0; };
+inline Point Inside(const Point& p, const Area& a) {
+	constexpr float MARGIN = 8.0f;        // PARITY:faf-re CWldSession.cpp:6067-6081: elmos, one map unit from every side
+	return {std::min(std::max(p.x, a.x0 + MARGIN), a.x1 - MARGIN), p.y, std::min(std::max(p.z, a.z0 + MARGIN), a.z1 - MARGIN)};
 }
 
 // UI-152: a queue copied to every target, or shared by consecutive groups of like orders
@@ -428,22 +448,23 @@ inline Point OnMap(const Point& p, float mapX, float mapZ) {
 	return {std::min(std::max(p.x, 0.0f), mapX - 1.0f), p.y, std::min(std::max(p.z, 0.0f), mapZ - 1.0f)};
 }
 
-// 17-001: the drag threshold is measured on the map, independent of camera zoom.
+// 17-001: the drag threshold is measured on the map, independent of camera zoom, the height difference included.
 inline std::optional<float> AreaRadius(const Point& centre, const std::optional<Point>& end) {
-	constexpr float LEAST = 4.0f;   // PARITY: area-attack-order.lua, elmos
+	constexpr float LEAST = 32.0f;  // PARITY: area-attack-order.lua:29, 4 map units, in elmos
 	if (!end) return std::nullopt;
-	const float r = std::hypot(end->x - centre.x, end->z - centre.z);
+	const float r = std::hypot(end->x - centre.x, end->y - centre.y, end->z - centre.z);
 	return r >= LEAST ? std::optional<float>(r) : std::nullopt;
 }
 
 // port 17-160: how a dragged queue marker ends. A plain drop moves only that marker and keeps its order (FAF 3840
 // keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only a marker dragged with the Move order armed restarts the
-// moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Off the map it is deleted.
+// moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Over nothing at all it stays
+// where it was and is never deleted (PARITY:faf-re CWldSession.cpp:6016-6018).
 // One that can no longer restart (reached or changed since the press) leaves the armed Move an ordinary order.
-enum class DragEnd { Moved, Patrol, Deleted, Ordered };
+enum class DragEnd { Moved, Patrol, Kept, Ordered };
 inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
 	if (moveArmed) return canPatrol ? DragEnd::Patrol : DragEnd::Ordered;
-	return onMap ? DragEnd::Moved : DragEnd::Deleted;
+	return onMap ? DragEnd::Moved : DragEnd::Kept;
 }
 
 // port 17-160 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a click on a queued move that the

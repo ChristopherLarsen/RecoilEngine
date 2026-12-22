@@ -23,6 +23,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
 #include "Game/SelectedUnitsHandler.h"
+#include "Game/SupComSelect.h"
 #include "Game/UI/GuiHandler.h"
 #include "Game/UI/KeyCodes.h"
 #include "Game/UI/MouseHandler.h"
@@ -220,7 +221,8 @@ bool CanSelectTeam(int team) {
 }
 bool Selectable(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
-	return unit != nullptr && !unit->isDead && !unit->noSelect;
+	// an enemy's unfinished unit stays open to inspection; one the player could select does not
+	return unit != nullptr && !unit->isDead && !unit->noSelect && !(CanSelectTeam(unit->team) && SupComSelect::UnfinishedHidden(unit));
 }
 bool Valid(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
@@ -662,7 +664,7 @@ std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y
 	for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
 		if (!CanSelectTeam(team)) continue;
 		for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
-			if (unit->noSelect || unit->isDead || unit->GetTransporter() != nullptr || !LuaUtils::IsUnitVisible(L, unit)) continue;
+			if (unit->noSelect || unit->isDead || SupComSelect::UnfinishedHidden(unit) || unit->GetTransporter() != nullptr || !LuaUtils::IsUnitVisible(L, unit)) continue;
 			const auto& box = unit->selectionVolume;   // DS-000173: the box a click picks, where the unit is drawn
 			const float3 middle = unit->drawMidPos + unit->GetObjectSpaceVec(box.GetOffsets());
 			if (!solid.Takes({vec(middle), {vec(unit->rightdir), vec(unit->updir), vec(unit->frontdir)}, vec(box.GetHScales())})) continue;

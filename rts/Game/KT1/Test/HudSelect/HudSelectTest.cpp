@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/SupComSelect.h"
 #include "Game/KT1/Core/Front/Profile.h"
 #include "Game/KT1/Core/HudSelect/BandBox.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
@@ -89,6 +90,14 @@ KT1_CASE("HUD-SELECT-PRIORITY", "rank ties survive a plain band, Shift adds or r
 	KT1_CHECK(shifted == Units({Upgrading, Builder, Tank, Unfinished, Scout}));
 	KT1_CHECK(Band(shifted, {Tank}, true) == Units({Tank, Upgrading, Builder, Unfinished, Scout}));
 	KT1_CHECK(Band(shifted, shifted, true).empty());
+}
+
+KT1_CASE("HUD-SELECT-UNFINISHED", "an unfinished unit can be selected only as a factory, or when it takes orders while it is built") {
+	using SupComSelect::UnfinishedSelectable;
+	KT1_CHECK(UnfinishedSelectable(true, false, false));    // a half-built factory
+	KT1_CHECK(UnfinishedSelectable(false, false, true));    // a half-built tier 1 extractor
+	KT1_CHECK(!UnfinishedSelectable(false, false, false));  // a half-built tank or mass storage
+	KT1_CHECK(!UnfinishedSelectable(true, true, false));    // a drone station: a factory only in our engine
 }
 
 KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and aliases before using engine flags") {

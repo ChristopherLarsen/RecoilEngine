@@ -27,6 +27,23 @@ KT1_CASE("INSTALL-WAIT-REPLACE", "waiting holds a running install but cannot sta
 	KT1_CHECK(next.cancel && next.begin && next.step);
 }
 
+KT1_CASE("INSTALL-REFUSES-ORDERS", "a running upgrade refuses a player's order that clears the queue; Stop, Shift and switches pass") {
+	constexpr int32_t STOP = 0, WAIT = 5, FIRE_STATE = 45, MOVE = 10, ATTACK = 20, FORMATION = 39410, INSTALL = 39201, REMOVE_SLOT = 39251;
+	std::optional<TaskNow> task;
+	KT1_CHECK(!UpgradeHolds(task, MOVE, false));            // none runs: also one waiting behind another order
+	task = TaskNow{};
+	for (const Task kind: {Task::Install, Task::Remove}) {
+		task->kind = static_cast<int32_t>(kind);
+		for (const int32_t cmd: {MOVE, ATTACK, FORMATION, INSTALL, REMOVE_SLOT, -12}) {
+			KT1_CHECK(UpgradeHolds(task, cmd, false));
+			KT1_CHECK(!UpgradeHolds(task, cmd, true));
+		}
+		for (const int32_t cmd: {STOP, WAIT, FIRE_STATE}) KT1_CHECK(!UpgradeHolds(task, cmd, false));
+	}
+	task->kind = static_cast<int32_t>(Task::Teleport);
+	KT1_CHECK(!UpgradeHolds(task, MOVE, false));
+}
+
 KT1_CASE("INSTALL-BLOCKED", "a stunned or transported unit holds an active task, but still cancels a replaced one") {
 	const auto start = PlanTask(false, true, false, false, true);
 	KT1_CHECK(!start.cancel && !start.begin && !start.step);

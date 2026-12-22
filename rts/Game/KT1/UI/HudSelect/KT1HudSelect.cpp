@@ -222,7 +222,8 @@ protected:
 		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument place
 		else if (name == "destroyed") {
 			if (previous) std::erase(*previous, a);
-			if (const auto was = groups.Forget(a); !was.empty()) lost[a] = {was, 0};
+			const bool selected = U::Selected(a);
+			if (const auto was = groups.Forget(a); selected || !was.empty()) lost[a] = {was, 0, selected};
 		} else if (name == "transferred") {
 			// UnitTaken fires before the team field changes.
 			enum { UNIT, DEF, OLD_TEAM, NEW_TEAM };
@@ -293,7 +294,7 @@ private:
 
 	struct Boxed { float at = 0.0f; bool shift = false; };
 	struct Press { float x = 0, y = 0; Units before; };
-	struct Lost { Units groups; int age = 0; };
+	struct Lost { Units groups; int age = 0; bool selected = false; };
 	struct Entry { int group = 0, def = 0; };
 
 	Units Listed(int from) const {
@@ -361,14 +362,13 @@ private:
 		for (const int u: inspected) args.emplace_back(static_cast<float>(u));
 		Call("WG.hudSelect.Mirror", args);
 	}
-	static constexpr float UPGRADING = 2.0f;   // eco_upgrade_state: running
 	Units Boxable(const Units& list, bool shift = false) const {
 		return S::Boxable(list, shift, [this, shift](int u) -> std::optional<int> {
 			if (!U::CanSelectTeam(U::TeamOf(u)) || !U::Selectable(u) || U::Transporter(u)) return {};
 			const auto* d = U::Of(L, u);
 			if (d == nullptr) return {};
-			// PARITY: faf-re SelectionDragger skips a structure mid-upgrade, Shift or not; one being built keeps its rank
-			if (U::Rule(u, "eco_upgrade_state") == UPGRADING) return {};
+			// PARITY:faf-re SelectionDragger.cpp:381-383: an upgrading structure is taken; the original skips only the
+			// unfinished new half, and we have one unit during an upgrade
 			if (shift) return 0;
 			return ranks.Rank(*d);
 		});
@@ -431,6 +431,11 @@ private:
 		const auto u = U::UnitAt(static_cast<int>(p->x), static_cast<int>(p->y));
 		if (u && !U::Selectable(*u)) {
 			lastClick.reset();
+			// PARITY:faf-re CWldSession.cpp:10707: a plain click on a unit of one's own that cannot be selected empties the selection
+			if (!armed && !keys.shift && !keys.ctrl) {
+				Inspect({});
+				U::Select(L, {});
+			}
 			return;
 		}
 		if (u && !armed && !U::CanSelectTeam(U::TeamOf(*u))) {
@@ -585,13 +590,15 @@ private:
 		return image.empty() ? Core::HudKit::Esc(U::Find(def)->title) : image;
 	}
 
-	// UI-111: an upgraded structure's replacement takes over its groups
+	// UI-111: an upgraded structure's replacement takes over its groups, and its place in the selection when it had one
+	// (PARITY:faf-re UserUnit.cpp:1979-1993, OR9c)
 	void Tick() {
 		for (const int u: fresh) {
 			const auto from = U::Rule(u, "upgraded_from");
 			const auto found = from ? lost.find(static_cast<int>(*from)) : lost.end();
 			if (found == lost.end()) continue;
 			groups.Join(u, found->second.groups);
+			if (found->second.selected) U::Select(L, {u}, true);
 			lost.erase(found);
 		}
 		fresh.clear();

@@ -32,17 +32,18 @@ inline float GhostOpacity(float iconAlpha, float orderOpacity) {
 }
 
 constexpr int CMD_FORMATION = 39410;      // DESIGN: the formation order's id
-constexpr float TRAVEL_DRAG = 24.0f;      // DESIGN (2026-10-27): map units; a longer drag moves the group as one
-constexpr float PREVIEW_ORIENT_S = 0.52f;         // DESIGN (03-037): seconds the drag preview keeps the press facing (original 0.5 s)
-constexpr float PREVIEW_ORIENT_MIN_SQ = 0.0026f;  // DESIGN (03-037): elmos^2, the least move that re-orients the preview (original 0.0025)
+// OR10: only time tells a plain move from a formation move. A button let go before this is a plain move, however far the
+// mouse went; held as long as this it is a formation move, also with the mouse at rest.
+constexpr float PREVIEW_ORIENT_S = 0.5f;          // PARITY:faf-re CFormation.cpp:132, CWldSession.cpp:9461-9464: seconds
+constexpr float PREVIEW_ORIENT_MIN_SQ = 0.16f;    // PARITY:faf-re CFormation.cpp:176: elmos^2, 0.05 map units, the least move that turns the group
 
 struct PreviewFacing {
 	float timeLeft = PREVIEW_ORIENT_S;   // the one-shot countdown; never re-armed on an accept
 	Point last;                          // the last accepted mouse point; the press at first
 };
 
-// UI-149 R6/R7, UI-150 R4: the first placement appears as soon as the drag clears
-// the click threshold. The one-shot timer (03-037) gates changes of facing after that.
+// The one-shot timer (03-037) runs from the press. firstPlacement: an armed order's drag (UI-149 R3, ours) shows its first
+// placement at once; the timer then gates changes of facing.
 // A point too close to the last acceptance or the destination never changes the facing.
 inline bool TickPreviewFacing(PreviewFacing& state, float dt, const Point& finish, const Point& mouse, float& fx, float& fz, bool firstPlacement = false) {
 	state.timeLeft -= dt;
@@ -58,6 +59,12 @@ inline bool TickPreviewFacing(PreviewFacing& state, float dt, const Point& finis
 	return true;
 }
 
+// the pointer is far enough from the press to choose a direction
+inline bool Turns(const Point& press, const Point& at) {
+	const float dx = at.x - press.x, dy = at.y - press.y, dz = at.z - press.z;
+	return dx * dx + dy * dy + dz * dz >= PREVIEW_ORIENT_MIN_SQ;
+}
+
 struct FormationValues {
 	F::LayoutValues layout;
 	std::vector<F::RankPoint> ranks;
@@ -68,10 +75,11 @@ struct FormationUnit {
 };
 struct Release {
 	Point press;                          // the destination and the centre of the front rank
-	std::optional<Point> release;         // the drag's end; none: a click
+	std::optional<Point> release;         // the point a formation move faces; none: the way the group comes
 	bool ctrl = false;
 	int pick = -1;                        // the shape toggle's choice, -1: none
 	int order = 0;                        // the order the click would give
+	bool settled = false;                 // OR10: held for PREVIEW_ORIENT_S: a formation move (one pace, together), else a plain move
 };
 struct FormationOrder {
 	std::vector<int> units;
@@ -99,19 +107,17 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	const std::vector<float> dest{d.press.x, d.press.y, d.press.z};
 	const auto order = [&](const std::vector<int>& ids, int cmd, const std::vector<float>& params) { if (!ids.empty()) out.orders.push_back({ids, cmd, params}); };
 	// MOV-PAR M-2 (parity plan 3): a plain click with more than one mobile unit spreads them to formation slots round the
-	// point, as Ctrl did (was: every unit to the point); a single unit still goes to the exact point
-	if (mobile.empty() || (!d.release && mobile.size() == 1)) {     // the plain order at the point
+	// point, as Ctrl did (was: every unit to the point); a single unit always gets the plain order (PARITY:faf-re CWldSession.cpp:9608)
+	if (mobile.size() <= 1) {             // the plain order at the point
 		std::vector<int> ok;
 		for (const auto& u: units) (!u.mobile || canStand(u.member.id, d.press.x, d.press.z) ? ok : out.dropped).push_back(u.member.id);
 		order(ok, d.order, dest);
 		return out;
 	}
 	float fx = 0.0f, fz = 0.0f;
-	if (d.release) {
-		const float dx = d.release->x - d.press.x, dz = d.release->z - d.press.z;
-		F::Facing(dx, dz, fx, fz);
-		out.travel = std::sqrt(dx * dx + dz * dz) / HudKit::ELMOS_PER_MU >= TRAVEL_DRAG;
-	} else {                              // a click: facing from the group's centre towards the point; never travel (no speed matching)
+	out.travel = d.settled;               // the formation move keeps one pace, whatever the drag's length
+	if (d.settled && d.release) F::Facing(d.release->x - d.press.x, d.release->z - d.press.z, fx, fz);
+	else {                                // facing from the group's centre towards the point
 		float cx = 0.0f, cz = 0.0f;
 		for (const auto& m: mobile) {
 			cx += m.x;
@@ -137,7 +143,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		plan.slots.insert(plan.slots.end(), layers.air.slots.begin(), layers.air.slots.end());
 		std::sort(plan.slots.begin(), plan.slots.end(), [](const F::Slot& a, const F::Slot& b) { return a.id < b.id; });
 	};
-	Point at = d.press;                   // where the slots are laid from: a drag's front rank is at the press
+	Point at = d.press;                   // where the slots are laid from: a formation move's front rank is at the press
 	for (;;) {                            // until every slot is a place
 		plan = {};
 		F::PlanOrder o;
@@ -148,7 +154,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		o.kind = static_cast<float>(kind);
 		o.mu = HudKit::ELMOS_PER_MU;
 		layout(o);
-		if (!d.release && !plan.slots.empty()) {
+		if (!d.settled && !plan.slots.empty()) {
 			// MOV-PAR M-2: a click's block is centred on the point (the slots' mean), not its front rank
 			float sx = 0.0f, sz = 0.0f;
 			for (const auto& s: plan.slots) {
@@ -195,11 +201,11 @@ inline int GroundMoveCommand(bool alt, int move, int fight) { return alt ? fight
 inline bool FormAttackPress(size_t selected, bool armed, bool attackDefault, bool unitHit, bool allied) {
 	return selected >= 2 && !armed && attackDefault && unitHit && !allied;
 }
-// the orders it gives: a drag is a formation fight to the slots (shift: appended) then the attack, queued after it;
+// the orders it gives: a settled press is a formation fight to the slots (shift: appended) then the attack, queued after it;
 // a click is the plain attack (shift: appended)
 struct FormAttackPlan { bool fight; bool fightShift; bool attackShift; };
-inline FormAttackPlan PlanFormAttack(bool dragged, bool shift) {
-	return dragged ? FormAttackPlan{true, shift, true} : FormAttackPlan{false, false, shift};
+inline FormAttackPlan PlanFormAttack(bool settled, bool shift) {
+	return settled ? FormAttackPlan{true, shift, true} : FormAttackPlan{false, false, shift};
 }
 
 } // namespace KT1::Core::Input
