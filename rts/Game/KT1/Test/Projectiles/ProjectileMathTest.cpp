@@ -25,7 +25,7 @@ KT1_CASE("PRJ-ARCPITCH", "CMB-014 v4 R2, PARITY:BAL-ARC: the speed is given and 
 	KT1_CHECK(Near(14 * std::sin(*up) * t - 4.9f * t * t / 2, 5, 0.01f));
 }
 
-KT1_CASE("PRJ-SHELL-ARCS", "CMB-014 v4 cases A, B, E, K: 20/s under 6/s^2 at 30, 15 and 45 away; at 80 there is no arc") {
+KT1_CASE("PRJ-SHELL-ARCS", "CMB-014-A, CMB-014-B, CMB-014-E, CMB-014-K (v4): 20/s under 6/s^2 at 30, 15 and 45 away; at 80 there is no arc") {
 	struct Row { float d, deg, seconds, peak; };
 	for (const Row& r : {Row{30, 76.6f, 6.49f, 31.6f}, Row{15, 83.5f, 6.62f, 32.9f}, Row{45, 68.8f, 6.21f, 29.0f}}) {
 		const ShellAim a = AimHighShell(T, V3{}, V3{r.d, 0, 0}, V3{}, 20, 0, 6, 0.1f);
