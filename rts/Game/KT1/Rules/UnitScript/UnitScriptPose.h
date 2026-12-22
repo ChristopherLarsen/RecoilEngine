@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Scripts/UnitScript.h"
