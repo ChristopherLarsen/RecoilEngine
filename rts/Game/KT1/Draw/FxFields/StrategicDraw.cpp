@@ -47,16 +47,11 @@ public:
 } // namespace
 
 void StrategicRule::DrawDecals() {
-	if (impacts.empty() && blasts.empty()) return;
+	if (blasts.empty()) return;
 	State state;
 	KT1::FxBuild::WorldMatrices matrices;
 	Blend(false);
 	glDepthMask(GL_TRUE);
-	for (const Impact& i: impacts) {
-		if (!i.crater) continue;
-		const ImpactLook s = ShellImpactAt(look, now - i.t0);
-		if (s.crater > 0.0f) GroundDisc(Ground(), i.at.x, i.at.z, s.craterRadius, {0.06f, 0.05f, 0.04f, 0.85f * s.crater}, 0.0f, 2.0f);   // DESIGN
-	}
 	for (const Blast& b: blasts) {
 		if (b.plan.decals == nullptr) continue;
 		const float age = now - b.t0;
@@ -114,10 +109,6 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 			const float k = (now - b.t0) / look.burst_time;
 			Glow(cam, b.at, look.burst_radius * (0.3f + 0.7f * k), {0.7f, 0.9f, 1.0f, 1.0f - k}, DISC);      // DESIGN
 			Glow(cam, b.at, look.burst_radius * 0.4f * (1.0f - k), {1.0f, 1.0f, 1.0f, 1.0f - k}, DISC);      // DESIGN
-		}
-		for (const Impact& i: impacts) {
-			const ImpactLook s = ShellImpactAt(look, now - i.t0);
-			if (i.ring && s.ring > 0.0f) GroundRing(Ground(), i.at.x, i.at.z, s.ringRadius, 50.0f, {1.0f, 0.85f, 0.6f, 0.9f * s.ring}, 10.0f);   // DESIGN
 		}
 	}
 	DrawPools(ctx);

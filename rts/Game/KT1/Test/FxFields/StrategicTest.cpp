@@ -31,7 +31,6 @@ constexpr float STEP = 1.0f / 30.0f;
 
 bool Near(float a, float b, float by = 0.01f) { return std::fabs(a - b) <= by; }
 float FlatAt(void*, float, float) { return 0.0f; }
-float ShelfAt(void*, float x, float) { return x > 50.0f ? 40.0f : 0.0f; }
 const GroundAt FLAT = {nullptr, FlatAt};
 
 StrategicLaunch Ev() {
@@ -196,25 +195,6 @@ KT1_CASE("STW-SHAKE", "strongest at the impact, gone beyond its reach and time")
 	KT1_CHECK(at > 0.0f && at < 28.0f);
 	KT1_CHECK(Near(ShakeAt(4501.0f, 0.0f, 28.0f, 4500.0f, 1.6f), 0.0f) && Near(ShakeAt(0.0f, 1.6f, 28.0f, 4500.0f, 1.6f), 0.0f));
 	KT1_CHECK(Near(ShakeAt(2250.0f, 0.0f, 28.0f, 4500.0f, 1.6f, true), 14.0f));  // stacked phases are linear
-}
-
-KT1_CASE("STW-SHELL-CLASS", "long-range cannons of tier 3 and up; the weapon's own word wins") {
-	const StrategicLookConfig c;
-	KT1_CHECK(IsStrategicShell(c, {-1, true, 5000.0f, 3}) && IsStrategicShell(c, {-1, true, 9000.0f, 4}));
-	KT1_CHECK(!IsStrategicShell(c, {-1, true, 5000.0f, 2}) && !IsStrategicShell(c, {-1, true, 800.0f, 3}));
-	KT1_CHECK(!IsStrategicShell(c, {-1, false, 5000.0f, 4}));
-	KT1_CHECK(IsStrategicShell(c, {1, false, 100.0f, 1}) && !IsStrategicShell(c, {0, true, 9000.0f, 4}));
-}
-
-KT1_CASE("STW-LANDING", "step 21 at x 105 on flat ground; earlier on a shelf; none when it never comes down") {
-	const StrategicLookConfig c;
-	Vec3 at;
-	int32_t n = 0, shelf = 0;
-	KT1_CHECK(Landing(c, {}, {5.0f, 10.0f, 0.0f}, -1.0f, STEP, FLAT, at, n));
-	KT1_CHECK(n == 21 && Near(at.x, 105.0f) && Near(at.y, 0.0f));
-	KT1_CHECK(Landing(c, {}, {5.0f, 10.0f, 0.0f}, -1.0f, STEP, {nullptr, ShelfAt}, at, shelf));
-	KT1_CHECK(shelf < n && Near(at.y, 40.0f) && at.x > 50.0f);
-	KT1_CHECK(!Landing(c, {}, {5.0f, 10.0f, 0.0f}, 0.5f, STEP, FLAT, at, n));
 }
 
 KT1_CASE("STW-LAUNCH-PARTS", "the order's part of a launch starts at the order and is dropped once the missile has left; the lift-off's part waits") {

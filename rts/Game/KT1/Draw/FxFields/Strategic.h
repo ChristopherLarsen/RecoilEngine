@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 FxFields: the look rules of strategic missiles, interceptors and long-range shells (replaces
+// KT1 FxFields: the look rules of strategic missiles and interceptors (replaces
 // LuaUI/fx/strategic.lua). The widgets that draw and warn (gfx_strategic, gfx_tactical: step D17) stay Lua until then and
 // keep their own copy; their native ports call these. Fed by the Strategic* events. Times are seconds here (the Lua
 // counted frames). Engine-free.
@@ -74,15 +74,6 @@ struct StrategicLookConfig {          // "strategic"
 	float shake_reach = 4500.0f;      // DESIGN
 	float burst_time = 1.2f;          // DESIGN
 	float burst_radius = 320.0f;      // DESIGN
-	float shell_min_range = 1200.0f;  // DESIGN
-	int shell_min_tier = 3;           // DESIGN
-	float shell_impact_time = 1.1f;   // DESIGN
-	float shell_ring_radius = 360.0f; // DESIGN
-	float shell_crater_life = 60.0f;  // DESIGN
-	float shell_crater_fade = 10.0f;  // DESIGN
-	float shell_shake_amp = 6.0f;     // DESIGN
-	float shell_shake_reach = 1600.0f;    // DESIGN
-	float landing_max_s = 30.0f;      // KT1 lint: allow frame-literal DESIGN: seconds a shell's landing is looked ahead
 	template<class S> void Describe(S& s) {
 		s.Field("warn_own", warn_own);
 		s.Field("warn_enemy", warn_enemy);
@@ -128,15 +119,6 @@ struct StrategicLookConfig {          // "strategic"
 		s.Field("shake_reach", shake_reach);
 		s.Field("burst_time", burst_time);
 		s.Field("burst_radius", burst_radius);
-		s.Field("shell_min_range", shell_min_range);
-		s.Field("shell_min_tier", shell_min_tier);
-		s.Field("shell_impact_time", shell_impact_time);
-		s.Field("shell_ring_radius", shell_ring_radius);
-		s.Field("shell_crater_life", shell_crater_life);
-		s.Field("shell_crater_fade", shell_crater_fade);
-		s.Field("shell_shake_amp", shell_shake_amp);
-		s.Field("shell_shake_reach", shell_shake_reach);
-		s.Field("landing_max_s", landing_max_s);
 	}
 };
 
@@ -177,15 +159,7 @@ bool PartDue(const FlightPlan& plan, LaunchPart part, float now);
 enum class FlightPhase : uint8_t { None, Climb, Arc };
 struct FlightPoint { FlightPhase phase = FlightPhase::None; Core::Fx::Vec3 pos; float share = 0.0f; };
 
-struct ImpactLook {
-	float flash = 0.0f, flashRadius = 0.0f, ring = 0.0f, ringRadius = 0.0f, cloud = 0.0f, cloudHeight = 0.0f, capWidth = 0.0f,
-		stemWidth = 0.0f, crater = 0.0f, craterRadius = 0.0f;
-	bool done = false;
-};
-
 struct GroundAt { void* ctx = nullptr; float (*height)(void* ctx, float x, float z) = nullptr; };
-
-struct ShellInfo { int override_ = -1; bool cannon = false; float range = 0.0f; int tier = 0; };   // override_: -1 none, 0, 1
 
 bool Allowed(StrategicEffect effect, const EffectSwitches& switches);
 Viewer ViewerOf(int32_t allyTeam, int32_t viewerAllyTeam, bool spectatorFullView);
@@ -204,13 +178,8 @@ Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::St
 	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground,
 	const float* simMissile = nullptr);   // x, z of a missile that flies its own path; none: SimMissileAt
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
-ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age);
 float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear = false);
 bool StrategicOffset(const Core::ViewSettings::Shake& event, const Core::Fx::Vec3& eye, float now, bool ortho, float strength, Core::Fx::Vec3& offset);
-bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info);
-// where a shell comes down: velocity per step, gravity per step squared; false: not within landing_max_s
-bool Landing(const StrategicLookConfig& c, const Core::Fx::Vec3& pos, const Core::Fx::Vec3& vel, float gravity,
-	float stepSeconds, const GroundAt& ground, Core::Fx::Vec3& at, int32_t& steps);
 
 } // namespace KT1::FxFields
 
