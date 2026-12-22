@@ -53,11 +53,11 @@ void FerryOrder(CO::State& s, int t, int cmd, std::span<const float> params, std
 }
 
 // Lua Unload(t, fr, n)
-// via: first through the route points, in order (PARITY: faf-re CUnitFerryTask flies every point out)
-void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p, bool via) {
+// via: first through these route points, in order (PARITY: faf-re CUnitFerryTask flies every point out)
+void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p, std::span<const float> via) {
 	std::uint8_t opts = 0;
-	if (via) for (size_t i = 0; i + POINT <= fr.via.size(); i += POINT) {
-		FerryOrder(s, t, CMD_MOVE, std::span<const float>(fr.via.data() + i, POINT), opts);
+	for (size_t i = 0; i + POINT <= via.size(); i += POINT) {
+		FerryOrder(s, t, CMD_MOVE, via.subspan(i, POINT), opts);
 		opts = SHIFT_KEY;
 	}
 	if (n == UNLOAD_ONE) {
@@ -147,7 +147,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
-			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p, act.queued); break;
+			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p, act.queued ? std::span<const float>(fr.via) : std::span<const float>{}); break;
 			case K::Return: Return(s, t, fr, facts, p); break;
 			case K::MoveBack: {
 				float wx = mx, wz = mz;
@@ -210,6 +210,30 @@ void RunFerries(const SimContext& c) {
 		if (unitHandler.GetUnit(t) == nullptr || slot == Core::DenseIndex::NONE || !s->ferry[slot].active) { EndFerry(t); continue; }
 		Ferry(*s, t, s->ferry[slot], c.frame, p);
 	}
+}
+
+// a further ferry order while the transport is on its way out (Core EditFerryTrip); its queue is this trip's own orders
+void ExtendFerryTrip(int transport) {
+	CO::State* s = State();
+	const CUnit* tr = U(transport);
+	if (s == nullptr || tr == nullptr) return;
+	const auto slot = s->SlotOf(transport);
+	if (slot == Core::DenseIndex::NONE || !s->ferry[slot].active) return;
+	const CO::FerryRoute& fr = s->ferry[slot];
+	const auto Unloads = [](const Command& c) { return c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS; };
+	std::vector<float> moves, drop;
+	const CCommandQueue& q = tr->commandAI->commandQue;
+	for (const Command& c : q) {
+		const bool unload = Unloads(c);
+		if (!unload && (c.GetID() != CMD_MOVE || c.IsInternalOrder())) continue;
+		const float3 at = c.GetPos(0);
+		std::vector<float>& into = unload ? drop : moves;
+		into.insert(into.end(), {at.x, at.y, at.z});
+		if (unload) break;
+	}
+	const float end[] = {fr.ex, fr.ey, fr.ez};
+	const CO::FerryTripEdit edit = CO::EditFerryTrip(fr.onTrip, !q.empty() && Unloads(q.front()), moves, drop, end);
+	if (edit.change) Unload(*s, transport, fr, tr->transportedUnits.size(), CO::MakeFerryParams(Config()), edit.points);
 }
 
 namespace {

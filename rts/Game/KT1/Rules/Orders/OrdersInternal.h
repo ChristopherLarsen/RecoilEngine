@@ -122,6 +122,7 @@ void InsertDueSteps(const SimContext& context);
 // reclaims, RunSelfDestructs, move tracking, RunFerries
 void RunSelfDestructs(const SimContext& c);
 void RunFerries(const SimContext& c);
+void ExtendFerryTrip(int transport);                   // a further ferry order while it is on its way out
 void AddUnloadClient();   // the ferry's stop at set-down (UnitUnloaded)
 
 // ord_refuse.lua: rules params cmb_refused and cmb_refused_frame (the HUD shows the refusal once)
