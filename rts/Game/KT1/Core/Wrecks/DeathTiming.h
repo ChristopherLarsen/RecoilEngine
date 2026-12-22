@@ -42,8 +42,13 @@ inline float SinkSeconds(float scale, float depth, float blast, float accel) {
 inline bool Floats(std::string_view mode) { return mode == "hover" || mode == "floating amphibious"; }
 // PARITY: Unit.lua PlayAnimationThread plays a NAVAL unit's death animation only while it sinks: a walking destroyer that dies
 // ashore plays none. Our naval units are those whose code says so (T2-NAV-DEST-X is no "surface ship": it also walks).
-inline bool Naval(std::string_view code) { return code.find("-NAV-") != std::string_view::npos; }
-inline float LandAnimSeconds(float animS, bool naval) { return naval ? 0.0f : animS; }
+// A shipyard is a structure (T1-FAC-NAV-Z): its animation plays wherever it stands.
+inline bool Naval(std::string_view code) { return code.find("-NAV-") != std::string_view::npos && code.find("FAC-NAV-") == std::string_view::npos; }
+// landS: customParams death_land_s, what a naval unit killed ashore plays instead (URS0201 has a script and a clip of its own for it).
+// PARITY: AirUnit.lua, an aircraft killed in flight falls and plays none.
+inline float LandAnimSeconds(float animS, bool naval, float landS = 0.0f, bool airborne = false) {
+	return airborne ? 0.0f : (naval ? landS : animS);
+}
 // a death on land: the wreck waits for the death animation when it is longer than the death delay
 // (DeathThread waits the delay, then WaitFor the death animation)
 inline float LandSeconds(float delay, float animS) {

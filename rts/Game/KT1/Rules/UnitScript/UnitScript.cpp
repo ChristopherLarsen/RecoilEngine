@@ -117,6 +117,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (s.deathFrame >= 0) {
 		if (f < s.deathFrame) return;
 		s.deathFrame = -1;
+		KeepWreckPose(*unit, WreckPose());   // a wreck that comes later this frame, or after it
 		unit->KilledScriptFinished(0);
 		return;
 	}

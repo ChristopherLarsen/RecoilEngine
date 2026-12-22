@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
+#include "Game/KT1/Core/UnitAnim/DeathClip.h"
 #include "Game/KT1/Core/UnitAnim/FoldArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
@@ -80,6 +81,8 @@ public:
 	void TransportDrop(const CUnit*, const float3&) override { BayDoors(true); }
 	void EndTransport() override { BayDoors(false); }
 
+	static constexpr size_t WRECK_POSE_EACH = 6;
+	std::vector<float> WreckPose() const;   // what a death clip leaves its wreck: x, y, z, then the three turns, by piece; empty: none
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
@@ -126,6 +129,8 @@ private:
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
 		KT1::Core::Wrecks::Timing::FloorTouch floorTouch;   // customParams death_floor_s, death_floor_per_mu
+		float deathLandS = 0;            // customParams death_land_s: a naval unit killed ashore
+		float deathMinBuilt = KT1::Core::UnitAnim::DeathClip::MIN_BUILT;   // customParams death_clip_built: no death clip below this share
 		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
@@ -196,6 +201,7 @@ private:
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
 		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
+		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
@@ -244,7 +250,10 @@ private:
 	// UnitScriptClips.cpp
 	void ClipFrame();
 	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
-	bool PlayDeathClip();             // for the death rule: false, no Death clip in the model
+	bool PlayDeathClip(const KT1::Core::UnitAnim::DeathClip::Facts& facts, float depth);   // false: this death plays no clip
+	void PoseDeath(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time, float lowered);
+	float LoweredNow(int frame) const;
+	int RootIndex() const;
 	bool ArmsMayAim() const;
 	bool ArmsAreHome();
 	void AimArm(int piece, int axis, float speed, float angle);

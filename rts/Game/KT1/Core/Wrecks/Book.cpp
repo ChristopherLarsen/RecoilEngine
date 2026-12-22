@@ -86,9 +86,9 @@ int Book::Steps(float seconds) const {
 }
 
 // REQ ECO-009 R6, CMB-008 R5: the unit's own delay, else the live combat values', else the economy's
-int Book::DeathSteps(const DefFacts& def) const {
+int Book::DeathSteps(const DefFacts& def, bool airborne) const {
 	const float delay = def.deathDelay.value_or(values.landDeathDelay.value_or(values.delay));
-	return Steps(Timing::LandSeconds(delay, Timing::LandAnimSeconds(def.deathAnimS, def.naval)));   // death-wreck-timing: after the death animation
+	return Steps(Timing::LandSeconds(delay, Timing::LandAnimSeconds(def.deathAnimS, def.naval, def.deathLandS, airborne)));   // death-wreck-timing: after the death animation
 }
 
 // REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)
@@ -186,6 +186,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 		w.dryEnergy = 0;
 	}
 	Place(w, u.x, u.y, u.z, world, u.airborne);
+	result.airborne = u.airborne;
 	if (refunded) w.metal = w.dryMetal;   // no water loss either
 	w.y = u.y;
 	w.keepY = build < 1;   // PARITY: a half-built unit's wreck keeps the unit's height, not the ground's
@@ -238,7 +239,7 @@ Result Book::Died(const Death& death, World& world) {
 	int delay = 0;
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
 	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
-	if (delay == 0) delay = DeathSteps(def);
+	if (delay == 0) delay = DeathSteps(def, result.airborne);
 	w.at = death.frame + delay;
 	Add(w);
 	Record(death.unit, Made::Unknown);   // a reused unit ID must not report its previous feature

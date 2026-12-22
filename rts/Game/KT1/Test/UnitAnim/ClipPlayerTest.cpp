@@ -134,6 +134,7 @@ KT1_CASE("ANM-CLIP-PICK", "the role that has the pieces: its own build first, th
 	Set death;   // the death rule starts it: a living unit never picks it
 	death.clips[DEATH] = Make(2.0f);
 	KT1_CHECK(death.Has(DEATH) && death.Pick(false) == NONE && death.Pick(true) == NONE);
+	KT1_CHECK(!death.Owns(3));   // so its walk, aim and work go on
 }
 
 KT1_CASE("ANM-CLIP-SAVE", "a saved clip goes on as one that was never saved") {

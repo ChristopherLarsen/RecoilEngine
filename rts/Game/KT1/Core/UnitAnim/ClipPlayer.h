@@ -32,9 +32,9 @@ struct Clip {
 	bool Active() const { return seconds > 0 && !tracks.empty(); }
 };
 
-// DEATH: read and played like the others; the death rule starts it (CKT1UnitScript::PlayDeathClip)
-enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, N_ROLE };
-constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death"};
+// DEATH, DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
+enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, N_ROLE };
+constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand"};
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;
@@ -50,10 +50,11 @@ struct Set {
 		if (Has(BUILD_OPEN)) return BUILD_OPEN;
 		return Has(BUILD_LOOP) ? BUILD_LOOP : NONE;
 	}
+	// a build clip moves this piece, so the generic work motion leaves it alone. A death clip owns nothing while the unit lives.
 	bool Owns(int piece) const {
 		if (piece < 0) return false;
-		for (const Clip& c : clips)
-			for (const Track& t : c.tracks) if (t.piece == piece) return true;
+		for (int role = BUILD_OPEN; role < DEATH; ++role)
+			for (const Track& t : clips[role].tracks) if (t.piece == piece) return true;
 		return false;
 	}
 };

@@ -1,10 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitScript: the model's own clips for a job (customParams clips, clip_seconds, clip_aim). Core/UnitAnim/ClipPlayer.h keeps the
+// KT1 UnitScript: the model's own clips for a job or a death (customParams clips, clip_seconds, clip_aim). Core/UnitAnim/ClipPlayer.h keeps the
 // time and the rules; this reads the sim and moves the pieces. A piece with a track belongs to the clip: the generic work motion
 // (UnitScriptWork.cpp) leaves it alone, but for a build arm's aim, which is added to the unfolded pose.
 #pragma GCC optimize("fp-contract=off")
 
 #include "streflop_cond.h"
+
+#include <algorithm>
 
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
@@ -13,6 +15,7 @@
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 
 using namespace KT1::UnitScripts;
@@ -28,8 +31,16 @@ void CKT1UnitScript::ClipFrame() {
 	State& s = *state;
 	CP::Head& h = s.clip;
 	probe.clipDir = 0;
-	if (s.dead && h.role != CP::DEATH) return;   // a build clip stops where the unit died
-	const CP::Role role = h.role == CP::DEATH ? CP::DEATH : set.Pick(unit->beingBuilt);
+	if (UA::DeathClip::Is(h.role)) {   // it holds its last pose, the hull goes on down
+		const CP::Clip& fall = set.clips[h.role];
+		CP::StepOnce(h, fall, 1.0f / GAME_SPEED, true);
+		PoseDeath(fall, h.time, LoweredNow(gs->GetLuaSimFrame()));
+		h.posed = true;
+		probe.clipDir = 1;
+		return;
+	}
+	if (s.dead) return;   // a build clip stops where the unit died
+	const CP::Role role = set.Pick(unit->beingBuilt);
 	if (role != h.role) {
 		// a finished build stands at its clip's end, whatever share the last frame showed
 		if (h.role == CP::BUILD_PROGRESS && set.Has(h.role)) PoseClip(set.clips[h.role], set.clips[h.role].seconds);
@@ -38,7 +49,7 @@ void CKT1UnitScript::ClipFrame() {
 	if (!set.Has(role)) return;
 	const CP::Clip& clip = set.clips[role];
 	const float before = h.time;
-	const float step = CP::Pace(clip, role == CP::DEATH ? 0.0f : set.playS) / GAME_SPEED;
+	const float step = CP::Pace(clip, set.playS) / GAME_SPEED;
 	const bool building = s.building && !unit->beingBuilt;
 	switch (role) {
 		case CP::BUILD_OPEN:
@@ -49,7 +60,6 @@ void CKT1UnitScript::ClipFrame() {
 			CP::StepLoop(h, clip, step, building && !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id));
 			break;
 		case CP::BUILD_PROGRESS: CP::Follow(h, clip, unit->buildProgress); break;
-		case CP::DEATH: CP::StepOnce(h, clip, step, true); break;
 		default: break;
 	}
 	if (h.posed && h.time == before) return;
@@ -77,11 +87,83 @@ void CKT1UnitScript::PoseClip(const CP::Clip& clip, float time) {
 	}
 }
 
-// The hook of the death rule: the model's Death clip starts now, from its first key, and plays while the hull is held
-bool CKT1UnitScript::PlayDeathClip() {
-	if (!definition->roleClips.Has(CP::DEATH)) return false;
-	CP::Start(state->clip, CP::DEATH);
+int CKT1UnitScript::RootIndex() const {
+	const auto root = std::find(pieces.begin(), pieces.end(), rootPiece);
+	return root != pieces.end() ? static_cast<int>(root - pieces.begin()) : -1;
+}
+
+// The model's own death clip starts now and plays while the hull is held (Killed says how long); no piece is thrown or hidden.
+// `depth`: how far a sinking hull has to go, elmos.
+bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float depth) {
+	if (!definition->hasRoleClips) return false;
+	const CP::Set& set = definition->roleClips;
+	const CP::Role role = UA::DeathClip::Pick(set, facts);
+	if (role == CP::NONE) return false;
+	// every turn, move and spin stops where it is, a build or walk clip too
+	while (!anims.empty()) RemoveAnim(anims.back().animType, anims.end() - 1);
+	State& s = *state;
+	CP::Start(s.clip, role);
+	s.fall = {};
+	s.fall.depth = facts.sinks ? depth : 0.0f;
+	s.fall.start = definition->floorTouch.start;
+	for (const CP::Track& t : set.clips[role].tracks) {
+		const LocalModelPiece* p = pieces[t.piece];
+		s.fall.from.push_back(t.turn ? UA::DeathClip::Fold(Deg(p->GetRotation()[t.axis])) : p->GetPosition()[t.axis] - p->original->offset[t.axis]);
+	}
 	return true;
+}
+
+float CKT1UnitScript::LoweredNow(int frame) const {
+	const State& s = *state;
+	return UA::DeathClip::Lowered(s.fall, s.fall.seconds - static_cast<float>(std::max(0, s.deathFrame - frame)) / GAME_SPEED);
+}
+
+void CKT1UnitScript::PoseDeath(const CP::Clip& clip, float time, float lowered) {
+	const UA::DeathClip::Fall& fall = state->fall;
+	const int root = fall.depth > 0 ? RootIndex() : -1;
+	bool rootMoves = false;
+	for (size_t i = 0; i < clip.tracks.size(); ++i) {
+		const CP::Track& t = clip.tracks[i];
+		LocalModelPiece* p = pieces[t.piece];
+		float offset = UA::DeathClip::Offset(t, i < fall.from.size() ? fall.from[i] : 0.0f, time);
+		if (t.turn) {
+			float3 rotation = p->GetRotation();
+			rotation[t.axis] = Rad(offset);
+			p->SetRotation(rotation);
+			p->SetRotationNoInterpolation(false);
+			continue;
+		}
+		if (t.piece == root && t.axis == Y) {
+			offset -= lowered;
+			rootMoves = true;
+		}
+		float3 position = p->GetPosition();
+		position[t.axis] = p->original->offset[t.axis] + offset;
+		p->SetPosition(position);
+		p->SetPositionNoInterpolation(false);
+	}
+	if (root < 0 || rootMoves) return;
+	LocalModelPiece* p = pieces[root];
+	float3 position = p->GetPosition();
+	position.y = p->original->offset.y - lowered;
+	p->SetPosition(position);
+	p->SetPositionNoInterpolation(false);
+}
+
+// The pose the hull lies in now, for its wreck: every piece as it stands, without the way a sinking hull was lowered (the wreck is
+// made on the floor). Empty: no death clip.
+std::vector<float> CKT1UnitScript::WreckPose() const {
+	std::vector<float> out;
+	const State& s = *state;
+	if (!s.dead || !UA::DeathClip::Is(s.clip.role)) return out;
+	const int root = s.fall.depth > 0 ? RootIndex() : -1;
+	const float lowered = root >= 0 ? LoweredNow(gs->GetLuaSimFrame()) : 0.0f;
+	out.reserve(pieces.size() * WRECK_POSE_EACH);
+	for (int i = 0; i < static_cast<int>(pieces.size()); ++i) {
+		const float3 position = pieces[i]->GetPosition(), rotation = pieces[i]->GetRotation();
+		for (const float v : {position.x, position.y + (i == root ? lowered : 0.0f), position.z, rotation.x, rotation.y, rotation.z}) out.push_back(v);
+	}
+	return out;
 }
 
 // a loop moves the arms itself; a build arm aims once it has unfolded (PARITY: ConstructionUnit.lua OnPrepareArmToBuild)

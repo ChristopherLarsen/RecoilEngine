@@ -266,6 +266,8 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	{ const auto ac = cp.find("armour_class"); d.commandUnit = ac != cp.end() && ac->second == "command"; }
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
 	d.deathAnimS = std::max(0.0f, Param(cp, "death_anim_s", 0.0f));
+	d.deathLandS = std::max(0.0f, Param(cp, "death_land_s", 0.0f));
+	d.deathMinBuilt = Param(cp, "death_clip_built", UA::DeathClip::MIN_BUILT);
 	d.floorTouch = {Param(cp, "death_floor_s", 0.0f), Param(cp, "death_floor_per_mu", 0.0f)};
 	{ const auto m = cp.find("eco_mode"); d.ship = m != cp.end() && (m->second == "surface ship" || m->second == "submarine");
 		d.floats = m != cp.end() && KT1::Core::Wrecks::Timing::Floats(m->second); }

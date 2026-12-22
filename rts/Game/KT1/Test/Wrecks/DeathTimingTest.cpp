@@ -44,6 +44,9 @@ KT1_CASE("WRECK-TIME-NAVAL", "a naval unit is known by its code") {
 	KT1_CHECK(!Naval("T1-HOVER-TANK-A") && !Naval("T1-LAND-TANK-A") && !Naval(""));
 	KT1_CHECK_EQ(LandAnimSeconds(21.7f, true), 0.0f);
 	KT1_CHECK_EQ(LandAnimSeconds(3.5f, false), 3.5f);
+	KT1_CHECK(!Naval("T1-FAC-NAV-Z") && !Naval("T3-SFAC-NAV-Z"));   // a shipyard is a structure
+	KT1_CHECK_EQ(LandAnimSeconds(21.7f, true, 3.0f), 3.0f);          // a naval unit's own land clip
+	KT1_CHECK_EQ(LandAnimSeconds(3.5f, false, 0.0f, true), 0.0f);    // killed in flight
 }
 
 KT1_CASE("WRECK-TIME-SEA", "a ship with a death animation leaves its wreck when it ends; others at the sea floor") {
