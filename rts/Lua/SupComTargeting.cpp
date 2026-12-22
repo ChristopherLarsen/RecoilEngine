@@ -564,8 +564,7 @@ void Visit(int uid, int f) {
 					g.skipEnd = g.hasSkip? std::max(g.skipEnd, untilF): std::max(0, untilF);
 					g.hasSkip = true;
 				}
-				g.target = -1;
-				g.nextScan = KT1::Core::Targeting::NextScheduledScan(f, g.nextScan, w.scan);   // PARITY E4: waits for its interval
+				KT1::Core::Targeting::LoseTarget(g, f, w.scan);   // PARITY E4: waits for its interval
 			}
 		}
 		// overkill: at each scan a gun whose target is already doomed takes another one if there is one
@@ -597,15 +596,9 @@ void Visit(int uid, int f) {
 				g.nextScan = f + HOLD_REST;
 		} else if (g.target < 0 && f >= g.nextScan) {
 			const int c = Scan(u, g, w, range, f, -1);
-			if (c >= 0 && w.notice > 0 && !g.noticing) {
-				g.noticing = true;
-				g.nextScan = f + w.notice;
-			} else {
-				g.noticing = false;
-				g.target = c;
-				// R1; PARITY: an idle AutoInitiate weapon rechecks every 2 ticks
-				g.nextScan = f + ((c < 0 && WFlag(wp, "auto_initiate"))? KT1::Core::Targeting::AUTO_INITIATE_IDLE_TICKS * STEPS_PER_TICK: w.scan);
-			}
+			// R1; PARITY: an idle AutoInitiate weapon rechecks every 2 ticks
+			const int every = (c < 0 && WFlag(wp, "auto_initiate"))? KT1::Core::Targeting::AUTO_INITIATE_IDLE_TICKS * STEPS_PER_TICK: w.scan;
+			KT1::Core::Targeting::TakeScan(g, c, f, w.notice, every);
 		}
 		AgeOnNewTarget(g, seen);
 		if (apply && g.target >= 0) {

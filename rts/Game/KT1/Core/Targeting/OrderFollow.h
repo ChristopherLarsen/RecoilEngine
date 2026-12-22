@@ -57,7 +57,7 @@ void ForgetRegistration(Slots& slots, int removed, int nextFrame, NextOf nextOf)
 		if (slot.target != removed) continue;
 		slot.target = -1;
 		slot.misses = 0;
-		slot.noticing = false;
+		slot.noticing = true;   // the next scan takes a target at once (TargetPick.h LoseTarget)
 		slot.nextScan = nextOf(slot);
 	}
 	(void)nextFrame;
