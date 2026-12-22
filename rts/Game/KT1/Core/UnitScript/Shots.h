@@ -25,6 +25,7 @@ struct ShotDef {
 	float period = 0;       // beam_period, seconds
 	bool again = false;     // the charge repeats before every salvo (SPC-015)
 	bool unpack = false;
+	bool unpacksMoving = false;   // PARITY: WeaponUnpacks without NeedUnpack (DALK003, DSLK004): deploys, fires on the move
 	// anim-unpack-times: the original's per-weapon unpack (the unpack clip over its rate) and repack timeout
 	float unpackS = 0.4f;   // DESIGN: aim.lua DEPLOY_S, kept for a weapon without customParams unpack_s
 	float repackS = 8;      // DESIGN: aim.lua PACK_AFTER, kept for a weapon without customParams repack_s
@@ -52,6 +53,7 @@ struct ShotWorld {
 
 // 06-019: a weapon that must unpack fires only from a unit standing still
 constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
+inline bool NeedsStill(const ShotDef& d) { return d.unpack && !d.unpacksMoving; }
 inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
 // ORD-002 R4: hold fire stops a weapon, also on an attack order. DS-000074: a weapon fired by its own order (the command
@@ -73,7 +75,9 @@ inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(s
 // Use the same nearest-frame rounding for the simulated timer and the
 // script clock. Legacy definitions without a period keep engine truncation.
 // A repack timeout of 0 still holds the weapon open through the tick it aimed in, or it would never deploy.
-inline int RepackFrames(float repackS, float dt, int fps) { return std::max(Frames(repackS, fps), Frames(dt, fps) + 1); }
+// The engine aims again only every reaimFrames while it holds a target, so a shorter timeout holds over that gap too:
+// PARITY: the original's WeaponRepackTimeout runs from the loss of the target, not from the last aim.
+inline int RepackFrames(float repackS, float dt, int fps, int reaimFrames = 0) { return std::max(Frames(repackS, fps), reaimFrames + Frames(dt, fps) + 1); }
 
 inline int PeriodFrames(float ticks, bool scripted) {
 	return std::max(1, static_cast<int>(ticks + (scripted ? 0.5f : 0.0f)));

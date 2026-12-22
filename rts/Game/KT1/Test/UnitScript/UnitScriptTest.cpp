@@ -561,6 +561,11 @@ KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire 
 	KT1_CHECK(MoveBlocks(true, 1.5f));
 	KT1_CHECK(!MoveBlocks(true, 0));
 	KT1_CHECK(!MoveBlocks(false, 1.5f));
+	ShotDef deploys;   // DALK003, DSLK004: WeaponUnpacks, no NeedUnpack
+	deploys.unpack = true;
+	KT1_CHECK(NeedsStill(deploys));
+	deploys.unpacksMoving = true;
+	KT1_CHECK(!NeedsStill(deploys));
 }
 
 KT1_CASE("US-WALK-TURN-FLOOR", "a turning walker cycles at no less than the original's quarter-scale floor, moving or in place") {
@@ -612,6 +617,8 @@ KT1_CASE("UNITSCRIPT-UNPACK-04", "a repack timeout of 0 still deploys: the weapo
 	KT1_CHECK_EQ(RepackFrames(0.0f, 0.25f, 30), 9);   // 0.25 s tick = 7.5 -> 8 frames, held one past
 	KT1_CHECK_EQ(RepackFrames(8.0f, 0.25f, 30), 240);
 	KT1_CHECK(DeployStep(0.0f, 8 < RepackFrames(0.0f, 0.25f, 30), 0.25f, 0.1f) > 0.0f);
+	KT1_CHECK_EQ(RepackFrames(0.0f, 0.1f, 30, 15), 19);   // held over the engine's re-aim gap of 15 frames
+	KT1_CHECK_EQ(RepackFrames(8.0f, 0.1f, 30, 15), 240);
 }
 
 KT1_CASE("UNITSCRIPT-WALK-CLIPS", "own walk clips only with all three; the walk follows the phase, a turn on the spot the clock, left when the heading rises") {

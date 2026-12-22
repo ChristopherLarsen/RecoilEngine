@@ -26,6 +26,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Weapons/Weapon.h"
 #include "System/creg/ISerializer.h"
 
 using namespace KT1::UnitScripts;
@@ -309,7 +310,7 @@ void CKT1UnitScript::AimPose(int f) {
 		}
 		if (!w.shot.unpack) continue;
 		float& deploy = s.shots[i].deploy;
-		const bool want = f - s.unit.W[i].aimFrame < US::RepackFrames(w.shot.repackS, s.unit.dt, GAME_SPEED);
+		const bool want = f - s.unit.W[i].aimFrame < US::RepackFrames(w.shot.repackS, s.unit.dt, GAME_SPEED, i < unit->weapons.size() ? unit->weapons[i]->reaimTime : 0);
 		deploy = US::DeployStep(deploy, want, s.unit.dt, w.shot.unpackS);
 		const auto& rig = definition->crane;
 		if (rig.Active()) {
