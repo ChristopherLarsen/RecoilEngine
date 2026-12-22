@@ -12,8 +12,8 @@
 namespace KT1::Front {
 
 namespace Look {                          // DESIGN: the screen's sizes in dp (UI-STYLE-01)
-	constexpr int SLOT_ROW = 44, SLOTS_FRAME = 64, PALETTE = 40, COLUMN = 916, SPACE = 14, TABS = 38, HELP = 62, FRAME = 28;
-	constexpr int OCCUPANT = 160, FACTION = 140, TEAM = 104;
+	constexpr int SLOT_ROW = 44, SLOTS_FRAME = 96, PALETTE = 40, COLUMN = 916, SPACE = 14, TABS = 38, HELP = 62, FRAME = 28;
+	constexpr int OCCUPANT = 160, FACTION = 140, TEAM = 104, LEVEL = 124;
 	constexpr float TURN = 6.2831853f, QUARTER = 1.5707963f, WIDE = 0.38f, TALL = 0.34f;   // the schematic's ellipse
 	constexpr float STARTING = 30.0f;      // KT1 lint: allow frame-literal seconds the toast stays
 }
@@ -38,6 +38,7 @@ private:
 	void StepMap(int by);
 	bool RandomMap();
 	void Place(int position);
+	void Watch();                        // to the watch-only seat, or from it to an open slot
 	std::string Invalid() const;         // why the match cannot start; empty: it can
 	void Start();
 	void Set(const Value& cfg);
@@ -64,6 +65,8 @@ private:
 	std::string SlotDrops(int i);
 	std::string SlotColour(int i);
 	std::string SlotName(int i);
+	std::string SlotLevel(int i);
+	std::string Seats();
 	std::string Palette(int i);
 	std::string Options(int height);
 	std::string OptionRowMarkup(int number, const Row& o);

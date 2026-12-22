@@ -592,6 +592,22 @@ KT1_CASE("INPUT-ZOOMLOCK", "lock_zoom gates wheel notches only; keys pass and a 
 }
 
 KT1_CASE("INPUT-RIGHTCLICK-CAPTURE", "a right click on a finished capturable enemy takes Capture, never a nanoframe or a vetoed unit") {
+	{   // PARITY:OR1e faf-re CWldSession.cpp:15578-15657
+		FriendFacts f;
+		f.canAssist = f.canRepair = f.canGuard = true;             // an engineer; canAssist: the target is going up
+		f.beingBuilt = f.mobile = true;
+		KT1_CHECK(RightClickFriend(f) == FriendClick::Repair);     // a tank going up
+		f.mobile = false;
+		KT1_CHECK(RightClickFriend(f) == FriendClick::Repair);     // a generator going up
+		f.factoryOrSilo = true;
+		KT1_CHECK(RightClickFriend(f) == FriendClick::Guard);      // a factory going up
+		f.beingBuilt = f.canAssist = false;
+		KT1_CHECK(RightClickFriend(f) == FriendClick::Guard);      // finished and damaged
+		f.canLoad = true;
+		KT1_CHECK(RightClickFriend(f) == FriendClick::Load);
+		f.canLoad = f.canGuard = false;
+		KT1_CHECK(RightClickFriend(f) == FriendClick::Repair);     // no guard to give
+	}
 	KT1_CHECK(RightClickCapture(true, true, false, false));
 	KT1_CHECK(!RightClickCapture(false, true, false, false) && !RightClickCapture(true, false, false, false));
 	KT1_CHECK(!RightClickCapture(true, true, true, false) && !RightClickCapture(true, true, false, true));

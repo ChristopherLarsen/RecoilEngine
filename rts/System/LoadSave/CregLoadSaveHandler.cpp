@@ -376,6 +376,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 {
 #ifdef USING_CREG
 	LOG("[LSH::%s] saving game to \"%s\"", __func__, path.c_str());
+	LOG("[SAVETERRAIN] saved f=%d derived=%08x", gs->frameNum, readMap->CalcDerivedChecksum()); // KT1: a load must make the same
 
 	const auto request = SaveRequest::Take(path);
 	// NB: Selection leaves CObject reference as Unit's listener,
@@ -605,6 +606,7 @@ void CCregLoadSaveHandler::LoadGame()
 		projectileHandler.RenderLoadedProjectiles();
 
 		KT1::Registry::LoadState(iss); // KT1 hook: load state (LUA-FREE H06), after every rule's Start (Game.cpp Setup)
+		LOG("[SAVETERRAIN] loaded f=%d derived=%08x", gs->frameNum, readMap->CalcDerivedChecksum());
 	}
 
 	LEAVE_SYNCED_CODE();

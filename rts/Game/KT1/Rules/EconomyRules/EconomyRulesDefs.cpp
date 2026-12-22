@@ -117,6 +117,7 @@ CR::Tech::DefInput TechOf(const UnitDef& def) {
 	in.domain = Word(def, "tech_domain");
 	in.factory = def.IsFactoryUnit();
 	in.tier = Number(def, Text(def, "tier") != nullptr ? "tier" : "eco_tier", 1.0f);
+	in.mobile = !def.IsImmobileUnit();
 	return in;
 }
 

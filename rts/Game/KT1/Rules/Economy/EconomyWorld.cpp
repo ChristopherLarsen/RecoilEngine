@@ -8,6 +8,7 @@
 #include <string>
 
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -90,6 +91,8 @@ int32_t EngineWorld::Team(int32_t unit) const {
 }
 
 bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }
+
+bool EngineWorld::Human(int32_t team) const { return MatchEndApi::Human(team); }
 
 // the start script's Advantage or IncomeMultiplier for the team
 float EngineWorld::IncomeScale(int32_t team) const {

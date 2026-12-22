@@ -182,7 +182,6 @@ void EcoFrame::ResetRules() {
 	why.textRestricted = config.restricted;
 	why.textCap = config.cap;
 	ownRate.assign(unitDefHandler->NumUnitDefs() + 1, 0.0f);
-	isFactory.assign(unitDefHandler->NumUnitDefs() + 1, 0);
 	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
 		if (def.id <= 0) continue;   // slot 0 is no def
 		const auto tier = def.customParams.find(def.customParams.count("tier") != 0 ? "tier" : "eco_tier");
@@ -194,8 +193,6 @@ void EcoFrame::ResetRules() {
 		why.textTier[end != nullptr && end == tier->second.c_str() ? 1.0f : n] = text;
 		const float rate = Number(def, "eco_build_rate");
 		ownRate[def.id] = rate != 0 ? rate : def.buildSpeed;
-		const auto plant = def.customParams.find("plant");
-		isFactory[def.id] = def.IsFactoryUnit() || (plant != def.customParams.end() && plant->second == "1");
 	}
 	rules->ResetReasons(std::move(why), config.reasonsDebug);
 }

@@ -108,7 +108,6 @@ private:
 	float settlesPerSecond = 1;
 	Economy::ConsumerId consumer = 0;
 	std::vector<float> ownRate;                   // by unit def: an upgrading structure's own build rate
-	std::vector<uint8_t> isFactory;               // by unit def: a factory or a plant
 	struct {
 		int level = 0;
 		bool hasXp = false;

@@ -136,9 +136,9 @@ private:
 		bool won = false;
 		for (int i = 0; !ArgNil(i); ++i) won |= static_cast<int>(ArgNumber(i)) == M::MyAllyTeam();
 		const auto how = M::String(M::GameParam("mch_end_how"));   // game_end.lua
-		AskText("go-title", how == "draw" ? "game.draw" : won ? "game.victory" : "game.defeated");
+		AskText("go-title", how == "draw" ? "game.draw" : M::Watches() ? "game.match_over" : won ? "game.victory" : "game.defeated");
 		if (!how.empty()) AskText("go-text", "game.end_how." + how);
-		else HudKit::Text("go-text", won ? "Every enemy army is defeated." : "Your army is defeated.");
+		else HudKit::Text("go-text", M::Watches() ? "" : won ? "Every enemy army is defeated." : "Your army is defeated.");
 		Class("gameover", "hidden", false);
 	}
 	void AskText(const char* id, const std::string& key) {
@@ -161,12 +161,13 @@ private:
 	}
 
 	S::PauseState State() const {
-		int humans = 0;
-		for (const auto& p: M::Players()) humans += p.active && !p.spectator;
+		int humans = 0, connected = 0;
+		for (const auto& p: M::Players()) connected += p.active, humans += p.active && !p.spectator;
 		S::PauseState s;
 		s.replay = M::Replay();
 		s.solo = humans <= 1 && M::ModOption("mch_t3_multi") != "1";
 		s.observer = M::Spectating();
+		s.alone = connected <= 1 && M::ModOption("mch_t3_multi") != "1";
 		s.gameOver = gameOver;
 		s.paused = M::Paused();
 		s.used = used;
@@ -180,7 +181,7 @@ private:
 	}
 	void ShowPauseControl() {   // UIA-102: a player waiting to resume can still request it in chat.
 		const auto s = State();
-		Class("cb-pause", "disabled", s.paused ? s.observer && !s.replay : !S::CanPause(s));
+		Class("cb-pause", "disabled", s.paused ? s.observer && !s.replay && !s.alone : !S::CanPause(s));
 	}
 	void TogglePause() {
 		const auto s = State();

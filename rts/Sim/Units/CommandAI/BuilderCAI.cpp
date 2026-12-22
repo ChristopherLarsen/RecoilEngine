@@ -1820,18 +1820,17 @@ int CBuilderCAI::GetDefaultCmd(const CUnit* pointed, const CFeature* feature)
 			if (owner->unitDef->canReclaim && pointed->isReclaimable)
 				return CMD_RECLAIM;
 		} else {
-			const bool canAssistPointed = ownerBuilder->CanAssistUnit(pointed);
-			const bool canRepairPointed = ownerBuilder->CanRepairUnit(pointed);
-
-			if (canAssistPointed)
-				return CMD_REPAIR;
-			if (canRepairPointed)
-				return CMD_REPAIR;
-
-			if (pointed->CanTransport(owner))
-				return CMD_LOAD_ONTO;
-			if (owner->unitDef->canGuard)
-				return CMD_GUARD;
+			// KT1 hook (PARITY:OR1e): guard a damaged unit, not repair it; the order stays
+			const auto& params = pointed->unitDef->customParams;
+			const auto plant = params.find("plant");
+			switch (KT1::Core::Input::RightClickFriend({pointed->beingBuilt, !pointed->unitDef->IsImmobileUnit(),
+					(plant != params.end() && plant->second == "1") || params.find("spc_silo_kind") != params.end(),
+					ownerBuilder->CanAssistUnit(pointed), ownerBuilder->CanRepairUnit(pointed), pointed->CanTransport(owner), owner->unitDef->canGuard})) {
+				case KT1::Core::Input::FriendClick::Repair: return CMD_REPAIR;
+				case KT1::Core::Input::FriendClick::Load: return CMD_LOAD_ONTO;
+				case KT1::Core::Input::FriendClick::Guard: return CMD_GUARD;
+				case KT1::Core::Input::FriendClick::None: break;
+			}
 		}
 	}
 

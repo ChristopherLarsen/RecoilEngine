@@ -222,6 +222,7 @@ public:
 	uint32_t GetMapChecksum() const { return mapChecksum; }
 	uint32_t CalcHeightmapChecksum();
 	uint32_t CalcTypemapChecksum();
+	uint32_t CalcDerivedChecksum() const; // KT1: everything the simulation makes from the heights (a save keeps only those)
 
 	void UpdateHeightBounds();
 
