@@ -101,6 +101,7 @@ void CKT1UnitScript::Created() {
 		constexpr float PHASE_S = 6;   // DESIGN: loco.lua, the body clock starts 0 to 6 s in
 		state->unit.t = gsRNG.NextFloat() * PHASE_S;
 		state->unit.lastFrame = gs->frameNum;
+		if (d.hasRoleClips) ClipFrame();   // the clip's first pose, before anyone sees the unit
 		Tick(f);   // the Loop thread runs to its first Sleep inside Create
 		if (d.hasRam) RamStart(f);
 		if (d.hasRadar) RadarStart(f);
@@ -112,6 +113,7 @@ void CKT1UnitScript::Created() {
 
 void CKT1UnitScript::NativeFrame(int f) {
 	State& s = *state;
+	if (definition->hasRoleClips) ClipFrame();   // every frame, asleep or not; a death clip goes on while the hull is held
 	if (s.deathFrame >= 0) {
 		if (f < s.deathFrame) return;
 		s.deathFrame = -1;

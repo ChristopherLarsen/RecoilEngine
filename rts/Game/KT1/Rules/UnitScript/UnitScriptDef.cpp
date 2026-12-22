@@ -47,39 +47,53 @@ float Param(const Params& cp, const char* key, float fallback) {
 std::map<int, bool> selected;   // by unit def id: the def is this class's
 
 
-// The clip file of the model package (tools/art/model3d/convert.py). A missing file, clip or piece gives an empty set: the
-// generic cycle stays until the model that carries them is in.
+namespace CP = UA::ClipPlayer;
+
+// One clip of a model package's file (tools/art/model3d/convert.py); false: a track that does not fit the model. A clip the file
+// does not have is an empty one.
 template<class PieceOf>
-US::WalkClips::Set ReadWalkClips(const std::string& name, const PieceOf& pieceOf) {
-	namespace WC = US::WalkClips;
-	WC::Set out;
+bool ReadClip(const LuaTable& clip, const std::string& name, const PieceOf& pieceOf, CP::Clip& out) {
+	const LuaTable tracks = clip.SubTable("pieces");
+	std::vector<std::string> names;
+	tracks.GetKeys(names);
+	std::sort(names.begin(), names.end());
+	out.seconds = clip.GetFloat("seconds", 0);
+	for (const auto& key : names) {
+		const LuaTable t = tracks.SubTable(key);
+		const std::string kind = t.GetString("kind", ""), axis = t.GetString("axis", "");
+		const LuaTable keys = t.SubTable("keys");
+		const int piece = pieceOf(t.GetString("piece", key));
+		if (piece < 0 || (kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || keys.GetLength() < 1) {
+			LOG_L(L_WARNING, "[KT1] UnitScript: %s: clip track %s does not fit the model, the generic motion stays", name.c_str(), key.c_str());
+			return false;
+		}
+		CP::Track track{piece, axis[0] - 'x', kind == "turn", {}};
+		for (int i = 1; i <= keys.GetLength(); ++i)
+			track.keys.push_back({keys.SubTable(i).GetFloat(1, 0), keys.SubTable(i).GetFloat(2, 0)});
+		out.tracks.push_back(std::move(track));
+	}
+	return true;
+}
+
+// The clips a file has, by name. A missing file, clip or piece gives an empty clip: the generic motion stays until the model that
+// carries it is in. `all`: one that does not fit empties the others too.
+template<size_t N, class PieceOf>
+void ReadClips(const std::string& name, const char* const (&clipNames)[N], bool all, const PieceOf& pieceOf, CP::Clip* out) {
 	LuaParser file("scripts/clips/" + name, SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
 	file.SetLowerKeys(false);
 	file.SetLowerCppKeys(false);
-	if (!file.Execute()) return out;
-	for (int c = 0; c < WC::COUNT; ++c) {
-		const LuaTable clip = file.GetRoot().SubTable(WC::NAMES[c]);
-		const LuaTable tracks = clip.SubTable("pieces");
-		std::vector<std::string> names;
-		tracks.GetKeys(names);
-		std::sort(names.begin(), names.end());
-		out.clips[c].seconds = clip.GetFloat("seconds", 0);
-		for (const auto& key : names) {
-			const LuaTable t = tracks.SubTable(key);
-			const std::string kind = t.GetString("kind", ""), axis = t.GetString("axis", "");
-			const LuaTable keys = t.SubTable("keys");
-			const int piece = pieceOf(t.GetString("piece", key));
-			if (piece < 0 || (kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || keys.GetLength() < 1) {
-				LOG_L(L_WARNING, "[KT1] UnitScript: %s: clip track %s does not fit the model, the generic walk stays", name.c_str(), key.c_str());
-				return {};
-			}
-			WC::Track track{piece, axis[0] - 'x', kind == "turn", {}};
-			for (int i = 1; i <= keys.GetLength(); ++i)
-				track.keys.push_back({keys.SubTable(i).GetFloat(1, 0), keys.SubTable(i).GetFloat(2, 0)});
-			out.clips[c].tracks.push_back(std::move(track));
-		}
+	if (!file.Execute()) {
+		LOG_L(L_WARNING, "[KT1] UnitScript: no clip file %s, the generic motion stays", name.c_str());
+		return;
 	}
-	return out;
+	for (size_t c = 0; c < N; ++c) {
+		if (ReadClip(file.GetRoot().SubTable(clipNames[c]), name, pieceOf, out[c])) continue;
+		if (all) {
+			for (size_t k = 0; k < N; ++k) out[k] = {};
+			return;
+		}
+		out[c] = {};
+	}
 }
 
 } // namespace
@@ -509,7 +523,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end() && U.loco == UA::L_LEGS)
-		out.clips = ReadWalkClips(walk->second, [&](const std::string& n) { return in.P(n); });
+		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	{   // airfx-hover-naval-bones: the original's named effect bones
@@ -616,6 +630,25 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	}
 }
 
+// the model's own clips for a job (customParams clips), by role: Core/UnitAnim/ClipPlayer.h
+void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Definition& out) {
+	const auto file = def.customParams.find("clips");
+	if (file == def.customParams.end()) return;
+	CP::Set& set = out.roleClips;
+	ReadClips(file->second, CP::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+	set.playS = std::max(0.0f, Param(def.customParams, "clip_seconds", 0.0f));
+	set.aims = Param(def.customParams, "clip_aim", 0.0f) == 1.0f;
+	if (out.hasFoldArm) {   // DESIGN: that arm folds clear before the product leaves, which a frozen loop would not
+		for (const int piece : out.foldArm) {
+			if (!set.Owns(piece)) continue;
+			LOG_L(L_WARNING, "[KT1] UnitScript: %s: %s moves the fold-away arm, those tracks are left out", def.name.c_str(), file->second.c_str());
+			for (int role = CP::BUILD_OPEN; role < CP::DEATH; ++role)
+				std::erase_if(set.clips[role].tracks, [piece](const CP::Track& t) { return t.piece == piece; });
+		}
+	}
+	out.hasRoleClips = set.Any();
+}
+
 // pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init
 void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definition& out) {
 	const US::Desc& D = in.desc;
@@ -651,6 +684,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 			out.hasFoldArm = out.hasFoldArm && out.foldArm[k] >= 0;   // an incomplete arm stays folded
 		}
 	}
+	ReadRoleClips(def, in, out);
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
 	out.buildS = std::max(0.0f, static_cast<float>(D.Num("a_build_s", 0)));   // anim-open-clips: the unit's build clip length
 	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.wcyc = D.Is1("a_wcyc"); W.h = h;
