@@ -57,7 +57,10 @@ using Queue = std::vector<Order>;
 // its optional soft-stop key leaves factories out.
 // A plain (unshifted) Stop on a factory stops the current build and clears the
 // build queue; a shifted Stop is a queued order and clears nothing.
-inline bool FactoryStopClearsQueue(bool shift) { return !shift; }
+// The rules' own stop (INTERNAL_ORDER) is not the player's: an army change gives one to
+// drop the rally orders and must keep the item in progress.
+// PARITY:FAF lua/SimUtils.lua FactoryRebuildUnits: a given factory's current build carries on
+inline bool FactoryStopClearsQueue(bool shift, bool internal) { return !shift && !internal; }
 
 // The current build survives soft stop only once work has begun. A
 // paused factory's first waiting order is still cancellable.
