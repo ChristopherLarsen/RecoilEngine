@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine fork of Kardashev Type One (GPL v2 or later). */
 #include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -28,7 +29,7 @@ namespace {
 
 void Clear() { rows.clear(); bound.clear(); }
 
-bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff) {
+bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff, float minPx, float maxGrow) {
 	if (weaponDefId < 0 || model.empty()) return false;
 	// the loader never fails: it gives an empty model for a missing file (an invisible shot) and ends the game over it later
 	const std::string name = StringToLower(model);
@@ -40,7 +41,8 @@ bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff) 
 		return false;
 	}
 	if (static_cast<size_t>(weaponDefId) >= rows.size()) rows.resize(static_cast<size_t>(weaponDefId) + 1);
-	rows[weaponDefId] = {m, {scale, cutoff}};
+	const float3 size = m->maxs - m->mins;
+	rows[weaponDefId] = {m, {scale, cutoff, std::max({size.x, size.y, size.z}), minPx, maxGrow}};
 	if (static_cast<size_t>(weaponDefId) >= bound.size()) bound.resize(static_cast<size_t>(weaponDefId) + 1, false);
 	bound[weaponDefId] = true;
 	return true;
@@ -51,8 +53,8 @@ S3DModel* ModelOf(int weaponDefId) {
 	return r != nullptr ? r->model : nullptr;
 }
 
-float ScaleAt(int weaponDefId, float depth) {
+float ScaleAt(int weaponDefId, float depth, float refPixel) {
 	const Row* r = RowOf(weaponDefId);
-	return r != nullptr ? Core::ShotFollower::MeshScaleAt(r->look, depth) : 0.0f;
+	return r != nullptr ? Core::ShotFollower::MeshScaleAt(r->look, depth, refPixel) : 0.0f;
 }
 }

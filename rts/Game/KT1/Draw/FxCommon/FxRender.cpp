@@ -10,6 +10,7 @@
 
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ShotFollower/ShotMesh.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
 #include "Game/KT1/Draw/FxCommon/FxShapeShaders.h"
@@ -174,6 +175,7 @@ void RibbonRenderer::Draw(RibbonPool& pool, const FrameFacts& facts, float now, 
 	sh.SetUniform("simFps", static_cast<float>(Core::Rate::StepsPerSecond()));
 	sh.SetUniform("tile", c.tile > 0.0f ? c.tile : RIBBON_TILE[gl->additive ? 0 : 1]);
 	sh.SetUniform("pxWorld", PixelWorld(cam));
+	sh.SetUniform("refPixel", PixelWorld(cam) * static_cast<float>(std::max(cam.viewH, 1)) / Core::ShotFollower::REFERENCE_VIEW_HEIGHT);
 	sh.SetUniform("minPx", std::max(c.min_px, 1.0f));
 	sh.SetUniform("cap", c.cap);
 	sh.SetUniform("head", c.head ? 1.0f : 0.0f);

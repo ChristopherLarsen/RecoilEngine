@@ -17,7 +17,6 @@ namespace {
 
 constexpr float MAP_UNIT = 8.0f;             // REQ OUT-0001: elmos per map unit
 constexpr float SHELL_POLL_S = 0.1f;         // DESIGN
-constexpr float SHELL_TRAIL_S = 1.5f;        // DESIGN: seconds a shell's trail point lasts
 constexpr float TAC_TRAIL_S = 0.6f;          // DESIGN
 constexpr float SHOT_TRAIL_S = 0.4f;         // DESIGN
 constexpr float PEAK_FRACTION = 0.4f;        // DESIGN: peak height / path length (no tactical look in the data)
@@ -45,7 +44,6 @@ void StrategicRule::StepShells(int step) {
 		if (at == shells.end()) {
 			if (!poll) continue;
 			at = shells.emplace(p.id, Shell{}).first;
-			at->second.trailOn = May(StrategicEffect::Trail);
 		}
 		Shell& s = at->second;
 		s.live = true;
@@ -58,11 +56,9 @@ void StrategicRule::StepShells(int step) {
 		}
 		s.last = {p.pos.x, p.pos.y, p.pos.z};
 		s.hasLast = true;
-		s.trail.push_back({s.last, Time(step)});
 	}
 	for (auto it = shells.begin(); it != shells.end();) {
 		Shell& s = it->second;
-		while (!s.trail.empty() && Time(step) - s.trail.front().time > SHELL_TRAIL_S) s.trail.pop_front();
 		if (s.live || !poll) {
 			++it;
 			continue;

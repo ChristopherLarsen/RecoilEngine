@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 UnitScript core (airfx-hover-naval-bones): the model pieces a unit's movement effects sit on. The original puts a ship's
 // three wakes on named bones (Front_Left_Wake, Front_Right_Wake, Back_Wake) and a hover unit's ground kick-up on its exhaust
-// bones (Display.MovementEffects.<layer>.Effects Bones). A descriptor list (fx_wake_bones, fx_kick_bones: piece names split by
+// bones (Display.MovementEffects.<layer>.Effects Bones). A list in the def (customParams fx_wake_bones, fx_kick_bones: piece names split by
 // commas or spaces) names them; without one, wakes take the original's three names and kick-up the numbered kickup_01..
 // A model with none of them keeps one event at the unit centre (the caller falls back). No engine include.
 
@@ -37,6 +37,13 @@ std::vector<int> FindBones(Find find, const std::vector<std::string>& names) {
 		if (p >= 0 && static_cast<int>(out.size()) < FX_BONES_MAX) out.push_back(p);
 	}
 	return out;
+}
+
+// the def's list: a customParams value of its own (the game data writes it there), else the same key in pm_desc
+template<class Params, class Desc>
+std::string BoneListOf(const Params& params, const Desc& desc, const char* key) {
+	const auto it = params.find(key);
+	return it != params.end() && !it->second.empty() ? it->second : desc.Str(key);
 }
 
 template<class Find>
