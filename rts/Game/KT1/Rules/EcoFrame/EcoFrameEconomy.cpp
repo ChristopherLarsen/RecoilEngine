@@ -109,7 +109,6 @@ void EcoFrame::Construction(int frame) {
 void EcoFrame::Facts(int) {
 	const SimContext now = Doors::Now();
 	const Core::Economy::Ledger& ledger = Economy::Live()->Core().Units();
-	EconomyRules::System* rules = EconomyRules::Running();
 	const Carry* carry = Carry::Find();
 	CB::Input in = BuildSteps::System::Change(CB::Op::Facts, CB::NONE);
 	for (int id = 0; ledger.Valid(id); ++id) {
@@ -119,7 +118,7 @@ void EcoFrame::Facts(int) {
 		if (Orders::Refused(now, id)) in.facts.refused.push_back(id);
 		if (Orders::GuardRepairOf(now, id) >= 0) in.facts.guardRepair.push_back(id);
 		if (carry != nullptr && carry->IsCarrier(id)) in.facts.carriers.push_back(id);
-		if (isFactory[u->unitDef->id] != 0 && rules->Frozen(id)) in.facts.frozen.push_back(id);
+		// PARITY:BP2c faf-re CFactoryBuildTask.cpp:428-436: no factory is frozen; a lost primary stops no unit in progress
 	}
 	for (const auto& [team, seconds] : state.fixed) in.facts.fixed.emplace_back(team, seconds);
 	BuildSteps::System* build = BuildSteps::Live();

@@ -35,6 +35,8 @@ void Tech::Reset(const std::vector<DefInput>& inputs) {
 		const bool factory = Has(code, "FAC-") || (in.factory && !Has(code, "-ENGSTN-") && !Has(code, "-GATE-"));
 		DefTech& d = defs[i];
 		d.tier = in.tier;
+		d.mobile = in.mobile;
+		d.engineer = in.mobile && Has(code, "-ENG-");
 		if (in.role) {
 			if (*in.role == "primary") d.role = Role::Primary;
 			else if (*in.role == "secondary") d.role = Role::Secondary;
@@ -81,6 +83,30 @@ float Tech::Best(int team, int domain) const {
 	if (it == primaries.end()) return best;
 	for (const auto& [unit, tier] : it->second) best = std::max(best, tier);
 	return best;
+}
+
+namespace {
+std::string_view FactionOf(std::string_view domain) {
+	const size_t dash = domain.rfind('-');
+	return dash == std::string_view::npos ? std::string_view{} : domain.substr(dash + 1);
+}
+} // namespace
+
+float Tech::BestOfFaction(int team, int domain) const {
+	if (domain < 0 || static_cast<size_t>(domain) >= domains.size()) return 0;
+	float best = 0;
+	for (size_t i = 0; i < domains.size(); ++i) {
+		if (FactionOf(domains[i]) == FactionOf(domains[static_cast<size_t>(domain)])) best = std::max(best, Best(team, static_cast<int>(i)));
+	}
+	return best;
+}
+
+bool Tech::MayBuild(int factory, int product, int team) const {
+	constexpr float LIMITED_FROM = 2, LIMITED_TO = 3;   // PARITY:BP2c TECH2 and TECH3; tier 1 and experimentals are never barred
+	const DefTech* f = Def(factory);
+	const DefTech* p = Def(product);
+	if (f == nullptr || p == nullptr || f->role != Role::Secondary || !p->mobile || p->tier < LIMITED_FROM || p->tier > LIMITED_TO) return true;
+	return Best(team, f->domain) >= p->tier || (p->engineer && BestOfFaction(team, f->domain) >= p->tier);
 }
 
 // a secondary without a domain finds no primary, so it stays frozen (as the Lua: correction note C-ECO-R2)

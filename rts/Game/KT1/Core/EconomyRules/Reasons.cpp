@@ -70,10 +70,11 @@ void Reasons::Look(int frame, UnitId unit, const std::string& restricted, World&
 	Redo(unit, def, need, now.capped == Capped::Yes, state, world);
 }
 
-void Reasons::Redo(UnitId unit, int def, const std::optional<float>& need, bool capped, Unit& state, World& world) {
+void Reasons::Redo(UnitId unit, int def, const std::optional<float>& limits, bool capped, Unit& state, World& world) {
 	for (const int option : world.Options(def)) {
 		const int index = world.Find(unit, option);
 		if (index == NONE) continue;
+		const std::optional<float> need = limits ? world.NeededFor(unit, option) : std::nullopt;
 		const Reason reason = Pick(world.Restricted(option), need, capped);
 		const auto was = state.shown.find(option);
 		if (reason == (was == state.shown.end() ? Reason::None : was->second)) continue;

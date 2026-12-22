@@ -65,6 +65,7 @@ struct ButtonWorld: Reasons::World {
 	}
 	std::span<const int> Options(int) override { return options; }
 	std::optional<float> Needed(UnitId) override { return std::nullopt; }
+	std::optional<float> NeededFor(UnitId, int) override { return std::nullopt; }
 	bool Restricted(int def) override { return restricted.count(def) != 0; }
 	void Looked(UnitId, int, int, const std::optional<float>&) override {}
 	int Find(UnitId, int option) override { return option; }
