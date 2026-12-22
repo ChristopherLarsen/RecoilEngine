@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 engine-free
-// KT1 FxFields: the look rules of strategic missiles, interceptors and long-range shells (LUA-FREE D17; LuaUI/fx/strategic.lua).
+// KT1 FxFields: the look rules of strategic missiles and interceptors (LUA-FREE D17; LuaUI/fx/strategic.lua).
 
 #include "Game/KT1/Draw/FxFields/Strategic.h"
 
@@ -199,18 +199,6 @@ FlightPoint InterceptorAt(const FlightPlan& plan, const Vec3& from, const Vec3& 
 	return out;
 }
 
-ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age) {
-	ImpactLook s;
-	const float t = age / c.shell_impact_time;
-	s.flash = t < 0.5f ? 1.0f - t / 0.5f : 0.0f;             // DESIGN
-	s.ring = t < 1.0f ? 1.0f - t : 0.0f;
-	s.ringRadius = c.shell_ring_radius * std::pow(Clamp01(t), 0.6f);   // DESIGN
-	s.crater = age < c.shell_crater_life ? std::min(1.0f, (c.shell_crater_life - age) / c.shell_crater_fade) : 0.0f;
-	s.craterRadius = c.shell_ring_radius * 0.4f;             // DESIGN
-	s.done = age >= c.shell_crater_life;
-	return s;
-}
-
 float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear) {
 	if (age < 0.0f || age >= time || distance >= reach) return 0.0f;
 	const float near = 1.0f - distance / reach;
@@ -230,28 +218,6 @@ bool StrategicOffset(const Core::ViewSettings::Shake& event, const Vec3& eye, fl
 	offset = Core::ViewSettings::ShakeOffset(dx, dz, distance,
 		gain * std::sin(w * 1.7f), gain * std::sin(w * 1.3f + 2.0f));
 	return true;
-}
-
-bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info) {
-	if (info.override_ >= 0) return info.override_ == 1;
-	return info.cannon && info.range >= c.shell_min_range && info.tier >= c.shell_min_tier;
-}
-
-bool Landing(const StrategicLookConfig& c, const Vec3& pos, const Vec3& vel, float gravity, float stepSeconds,
-	const GroundAt& ground, Vec3& at, int32_t& steps) {
-	Vec3 p = pos, v = vel;
-	const int32_t most = static_cast<int32_t>(c.landing_max_s / stepSeconds);
-	for (int32_t n = 1; n <= most; ++n) {
-		p = {p.x + v.x, p.y + v.y, p.z + v.z};
-		v.y += gravity;
-		const float h = At(ground, p.x, p.z);
-		if (p.y <= h) {
-			at = {p.x, h, p.z};
-			steps = n;
-			return true;
-		}
-	}
-	return false;
 }
 
 } // namespace KT1::FxFields
