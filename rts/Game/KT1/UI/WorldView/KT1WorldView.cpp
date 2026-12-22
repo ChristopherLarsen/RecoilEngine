@@ -61,9 +61,9 @@ protected:
 		VisionOverlay::SetReducedMotion(ProfileIs("reducemotion", true));
 		CCameraController::StateMap state;
 		camHandler->GetState(state);
-		const auto most = state.find("dMax");
-		const float dist = camHandler->GetCurrentController().GetSupComDist();
-		carto.UpdateAtMax(dist, most != state.end() ? most->second : 0.0f);
+		const auto zoom = state.find("width");   // the zoom itself, as its maximum: on a tall view GetSupComDist is less
+		const float most = camHandler->GetCurrentController().GetSupComMaxDist();
+		carto.UpdateAtMax(zoom != state.end() ? zoom->second : -1.0f, most);
 		Apply();
 	}
 	int Event(const std::string& name) override {

@@ -56,6 +56,17 @@ KT1_CASE("TERRAIN-SKIRT", "05-030: use rotated placement bounds, with a tilted s
 	KT1_CHECK(!f.Level(true, read, write));
 }
 
+KT1_CASE("TERRAIN-TER010-C", "TER-010 v2 C: a level-marked site with corners 2, 4, 6 and 8 becomes level at 5, and nothing outside it moves") {
+	const auto f = Foundation::Skirt(24, 24, 32, 32, false, 8, 6, 6);
+	KT1_CHECK(f.x0 == 1 && f.x1 == 5 && f.z0 == 1 && f.z1 == 5);
+	float h[7][7];
+	for (auto& row : h) for (float& v : row) v = 9.0f;
+	h[1][1] = 2; h[1][5] = 4; h[5][1] = 6; h[5][5] = 8;
+	KT1_CHECK(f.Level(true, [&](int x, int z) { return h[z][x]; }, [&](int x, int z, float v) { h[z][x] = v; }));
+	for (int z = 0; z < 7; ++z) for (int x = 0; x < 7; ++x)
+		KT1_CHECK_EQ(h[z][x], (x >= 1 && x <= 5 && z >= 1 && z <= 5) ? 5.0f : 9.0f);
+}
+
 KT1_CASE("PLACEMENT-DEPOSIT-ROWS", "02-064/066: preserve deposit dimensions without creating malformed sites") {
 	KT1::Data::Node root;
 	std::string error;

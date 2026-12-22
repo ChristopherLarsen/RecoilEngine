@@ -156,6 +156,32 @@ KT1_CASE("ICOSET-SWITCH", "parity I-2: a class switches at its own zoom, clamped
 	KT1_CHECK(!PastSwitch(nullptr, p));
 }
 
+KT1_CASE("ICOSET-RIM-STATES", "UI-424: selected, then hovered too, then back: the shader's bits follow and the box keeps its size, at both scales") {
+	for (const float scale : {1.0f, 2.0f}) {
+		World w;
+		w.params.scale = scale;
+		IconUnitFacts u = w.Own(1);
+		w.Rebuild({u});
+		KT1_CHECK_EQ(w.state.order.size(), size_t(1));
+		const float width = w.At(0).width, height = w.At(0).height;
+		const auto look = [&](bool selected, bool hovered) {   // the bits after the unit's in-place rewrite
+			u.selected = selected;
+			w.params.hovered = hovered ? u.id : -1;
+			IconMark(w.state, u.id);
+			w.state.inserts = 1;
+			KT1_CHECK(w.Apply(u));
+			KT1_CHECK(w.At(0).width == width && w.At(0).height == height && w.At(0).scale == scale);
+			return static_cast<int>(w.At(0).flags) & (SHADE_SELECTED | SHADE_HOVERED);
+		};
+		KT1_CHECK_EQ(look(false, false), 0);
+		KT1_CHECK_EQ(look(true, false), SHADE_SELECTED);                    // a white rim
+		KT1_CHECK_EQ(look(true, true), SHADE_SELECTED | SHADE_HOVERED);     // the rim in the body colour
+		KT1_CHECK_EQ(look(true, false), SHADE_SELECTED);                    // the pointer left: white again
+		KT1_CHECK_EQ(look(false, true), SHADE_HOVERED);
+		KT1_CHECK_EQ(look(false, false), 0);                                // back to normal
+	}
+}
+
 KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carried; a paused friendly shows its badge alone") {
 	World w;
 	const IconClass* tank = &w.classes[0];

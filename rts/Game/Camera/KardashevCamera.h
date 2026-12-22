@@ -158,11 +158,12 @@ private:
 	float curW = -1.0f;           // zoom: the visible width at the focus (elmos); < 0 until the first fit
 	float tgtW = -1.0f;           // where the glide goes (notches accumulate here)
 	float curDist = 1000.0f;      // the eye's distance from the focus (elmos)
+	float curMeasure = 1000.0f;   // the width the zoom thresholds are compared with (elmos)
 public:
-	// the zoom measure the draw passes switch on (SupComZoomLevel, view settings): the eye distance from the focus, in
-	// elmos (the original's measure; the visible width differs from it once the field of view varies)
-	float GetSupComDist() const override { return curDist; }   // PARITY: the original's thresholds are the eye distance (with the fov curve the width is not it)
-	float GetSupComMaxDist() const override { return EyeOf(lim.wMax); }   // PARITY (icons I-2): the switch clamp, the eye distance at the widest view
+	// the zoom measure the draw passes switch on (SupComZoomLevel, view settings): the visible width at the focus, in
+	// elmos. PARITY: the original's (Core::Input::CameraZoom); the eye distance is 0.79 to 0.87 of it
+	float GetSupComDist() const override { return curMeasure; }
+	float GetSupComMaxDist() const override { return lim.wMax; }   // PARITY (icons I-2, GetMaxZoom): the switch clamp, the furthest zoom itself, no aspect
 	bool SupComIconsHidden() const override { return IconsHidden(); }   // PARITY (icons I-12, camera C-7): look key or free camera
 private:
 	bool rotated = false;         // the view is turned or tilted off the zoom's own north and angle (C-7)

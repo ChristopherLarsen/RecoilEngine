@@ -3,6 +3,10 @@
 
 #include <cmath>
 
+#include "Game/KT1/Core/IconLexicon/BarState.h"
+#include "Game/KT1/Core/IconLexicon/IconConfig.h"
+#include "Game/KT1/Core/IconLexicon/IconState.h"
+#include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/MeshDissolve/CutoffTable.h"
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Core/ModelLod/ModelLod.h"
@@ -79,6 +83,102 @@ KT1_CASE("DISSOLVE-UNIT-DEPTH-TILT", "a tilted camera far from the map origin: n
 	// 1000 elmos further along the ground adds 800 of depth
 	KT1_CHECK(Close(WidthAt(narrow, 8000, 0, 8600), 350.0f));
 	KT1_CHECK(Close(WidthAt(narrow, 9500, 0, 8600), 350.0f));   // sideways does not count
+}
+
+KT1_CASE("ZOOM-THRESHOLDS-WIDTH", "CAM-003: icons, health bars and models switch at the same view width at every field of view") {
+	namespace In = KT1::Core::Input;
+	namespace IL = KT1::Core::IconLexicon;
+	namespace UB = KT1::Core::UnitBars;
+	const IL::IconConfig icons;
+	const UB::BarConfig bars;
+	const IL::HudOptions shown{.bars = true};
+	constexpr float ELMOS = 8.0f, MODEL = 235.0f, DEG = 3.14159265f / 180.0f;   // elmos in a map unit; a T1 bot's cut-off
+	KT1_CHECK_EQ(icons.view.switch_zoom, 130.0f);
+	KT1_CHECK_EQ(bars.hide_zoom, 198.0f * ELMOS);
+	for (const float fov : {50.0f, 60.0f, 62.4f, 65.0f, 75.0f}) {
+		// a camera that shows `width` map units at the focus, straight above the origin
+		const auto view = [fov](float width) { return In::CameraZoom{width * ELMOS, fov}; };
+		const auto measure = [&](float width) { return view(width).Measure(); };   // elmos
+		const auto model = [&](float width) {
+			const float eye[3] = {0, view(width).Eye(), 0}, down[3] = {0, -1, 0};
+			return Alpha(WidthAt(WidthRowOf(eye, down, std::tan(fov * 0.5f * DEG)), 0, 0, 0), MODEL, 0.0f);
+		};
+		KT1_CHECK(measure(129.0f) / ELMOS < icons.view.switch_zoom && measure(131.0f) / ELMOS > icons.view.switch_zoom);
+		KT1_CHECK(UB::BarsShown(bars, shown, measure(197.0f), 1.0f) && !UB::BarsShown(bars, shown, measure(199.0f), 1.0f));
+		KT1_CHECK(model(234.0f) == 1.0f && model(236.0f) == 0.0f);
+		// the view's measure and a unit's own agree at the focus, so nothing is corrected twice
+		KT1_CHECK(std::fabs(measure(MODEL) / ELMOS - MODEL) < 0.05f);
+	}
+	// the eye distance is another number: at 60 degrees it reaches 130 only at a width of 150
+	KT1_CHECK(std::fabs(In::EyeOfWidth(150.1f, 60.0f) - 130.0f) < 0.1f);
+}
+
+namespace {
+// The visible width, map units, read off the picture alone: a pinhole camera with the engine's vertical fov looks at a
+// focus far from the map's origin, and the ground points that land on the left and the right screen edge are searched.
+struct Picture {
+	float eye, tanV, aspect;
+	float ScreenX(float side) const {     // -1 left edge .. 1 right edge, of a point `side` elmos to the right of the focus
+		constexpr double FOCUS[3] = {5000, 120, 7000}, UP = 0.8, AHEAD = 0.6;   // DESIGN: a view tilted by about 53 degrees
+		const double at[3] = {FOCUS[0], FOCUS[1] + UP * eye, FOCUS[2] + AHEAD * eye};
+		const double to[3] = {FOCUS[0] + side - at[0], FOCUS[1] - at[1], FOCUS[2] - at[2]};
+		const double depth = -UP * to[1] - AHEAD * to[2];
+		return static_cast<float>(to[0] / (depth * tanV * aspect));
+	}
+	float Edge(float sign) const {
+		float in = 0.0f, out = 1.0e6f;
+		for (int i = 0; i < 80; ++i) {
+			const float mid = 0.5f * (in + out);
+			(sign * ScreenX(sign * mid) < 1.0f ? in : out) = mid;
+		}
+		return in;
+	}
+	float Width() const { return (Edge(-1.0f) + Edge(1.0f)) / 8.0f; }
+};
+}
+
+KT1_CASE("ZOOM-THRESHOLDS-SEEN", "CAM-003: icons come at 130 and bars go at 198 of the width measured in the picture, at every fov, aspect and scale") {
+	namespace In = KT1::Core::Input;
+	namespace IL = KT1::Core::IconLexicon;
+	namespace UB = KT1::Core::UnitBars;
+	constexpr float DEG = 3.14159265f / 180.0f, ELMOS = 8.0f;
+	const IL::IconConfig icons;
+	const UB::BarConfig bars;
+	const IL::IconClass tank = IL::ClassFor(IL::IconDefFacts{}, icons);
+	IL::IconUnitFacts unit;
+	unit.id = 1;
+	unit.relation = IL::Relation::Self;
+	unit.inLos = true;
+	for (const float fov : {50.0f, 60.0f, 64.0f, 75.0f}) {
+		for (const float aspect : {0.75f, 1.0f, 4.0f / 3.0f, 16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f}) {
+			// what the rules are told, once the picture shows `width` map units
+			const auto told = [&](float width) {
+				const float unscaled = 100.0f * ELMOS;
+				const auto seen = [&](float zoom) {
+					const In::CameraZoom view{zoom, fov, aspect};
+					return Picture{view.Eye(), std::tan(In::VFovOf(fov, aspect) * 0.5f * DEG), aspect}.Width();
+				};
+				const float zoom = unscaled * width / seen(unscaled);
+				KT1_CHECK(std::fabs(seen(zoom) - width) < 0.05f);
+				return In::CameraZoom{zoom, fov, aspect}.Measure();
+			};
+			for (const float scale : {1.0f, 2.0f}) {
+				IL::IconParams params;
+				params.scale = scale;
+				IL::HudOptions options;
+				options.bars = true;
+				options.iconScale = options.uiScale = scale;
+				const auto icon = [&](float width) {
+					params.zoom = told(width) / ELMOS;
+					return IL::KindOf(&tank, unit, params) == IL::IconKind::Full;
+				};
+				const auto bar = [&](float width) { return UB::BarsShown(bars, options, told(width), 1.0f); };
+				KT1_CHECK(!icon(129.5f) && icon(130.5f) && !icon(129.5f));   // and back in
+				KT1_CHECK(bar(197.5f) && !bar(198.5f) && bar(197.5f));
+				KT1_CHECK(bar(130.5f) && icon(198.5f));                      // between them both show
+			}
+		}
+	}
 }
 
 KT1_CASE("DISSOLVE-UNIT-DEPTH-LOD", "in one view each unit takes the LOD mesh of its own depth") {
