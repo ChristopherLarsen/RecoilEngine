@@ -348,6 +348,7 @@ private:
 		cfg.options.erase("allow_observers");
 		cfg.options["observers"] = Value(room.ObserversAllowed() ? 1 : 0);
 		cfg.port = port + 1;
+		cfg.watch = room.Observes(me);   // OBS-06: a host may observe the match it runs
 		// The host draws once, before telling any peer to leave the room.
 		if (RandomAtStart(cfg)) {
 			const auto maps = RandomMaps(cfg, *world.catalog, {}, world.installed);

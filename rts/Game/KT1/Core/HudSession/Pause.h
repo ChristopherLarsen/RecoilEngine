@@ -19,20 +19,23 @@ namespace KT1::Core::HudSession {
 constexpr float RESUME_MIN = 10.0f;   // REQ (BATCH4_FOLLOWUP_INTERFACE_ANSWERS #27): a resume is accepted past this many seconds
 
 struct PauseState {
-	bool replay = false, solo = false, observer = false, gameOver = false, paused = false, mine = false;
+	// alone: nobody else is connected, as players or observers
+	bool replay = false, solo = false, observer = false, alone = false, gameOver = false, paused = false, mine = false;
 	float allowance = std::numeric_limits<float>::infinity(), used = 0.0f, elapsed = 0.0f;
 };
 
 inline bool CanPause(const PauseState& s) {
 	if (s.replay) return !s.paused;
-	if (s.gameOver || s.observer || s.paused) return false;
+	if (s.gameOver || s.paused) return false;
+	if (s.alone) return true;   // the watcher of an all-AI match holds its only controls
+	if (s.observer) return false;
 	return s.solo || s.allowance - s.used > 0.0f;
 }
 
 // may resume; otherwise the whole seconds still to wait, when there is a wait
 struct Resume { bool ok = false; std::optional<int> wait; };
 inline Resume CanResume(const PauseState& s) {
-	if (s.replay) return {true, std::nullopt};
+	if (s.replay || s.alone) return {true, std::nullopt};
 	if (s.observer) return {false, std::nullopt};
 	if (s.solo || s.mine) return {true, std::nullopt};
 	if (s.elapsed >= RESUME_MIN) return {true, std::nullopt};

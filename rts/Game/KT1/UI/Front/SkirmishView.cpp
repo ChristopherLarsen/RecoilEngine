@@ -239,13 +239,26 @@ std::string Skirmish::SlotColour(int i) {
 	if (!s.Army())
 		return "<div class=\"th-swatch none\"></div><div class=\"sk-cname th-dim\">" + TE(s.kind == "closed" ? "skirmish.occ.closed" : "skirmish.occ.open") + "</div>";
 	const auto& c = F::ColourOf(s.colour, i + 1);
+	const bool named = s.kind != "ai";        // a computer army's row has its level there; the swatch still names the colour
 	const auto id = "sl" + to_string(i + 1) + "c";
 	th.Focusable(id);
 	host.screen.On(id, [this, i] {
 		palette = palette == i ? -1 : i;
 		Render();
 	});
-	return "<div class=\"th-swatch\" id=\"" + id + "\" style=\"background-color: " + c.hex + ";\" title=\"" + c.name + "\"></div><div class=\"sk-cname\">" + c.name + "</div>";
+	return "<div class=\"th-swatch\" id=\"" + id + "\" style=\"background-color: " + c.hex + ";\" title=\"" + c.name + "\"></div>" + (named ? std::string("<div class=\"sk-cname\">") + c.name + "</div>" : std::string());
+}
+// each computer army's own level or style (AI-009); the AI tab's row sets them all
+std::string Skirmish::SlotLevel(int i) {
+	const auto& s = setup.cfg.slots[i];
+	if (s.kind != "ai") return {};
+	DropSpec d;
+	for (const char* level: {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech", "random", "adaptive"}) d.values.emplace_back(level);
+	d.cur = Value(s.level.empty() ? "standard" : s.level);
+	d.show = [](const Value& v) { return T("skirmish.level." + v.s); };
+	d.pick = [this, i](const Value& v) { setup.cfg.slots[i].level = v.s, Changed(); };
+	d.style = "width: " + Dp(Look::LEVEL) + (Compact() ? " position: absolute; top: 34dp; left: 78dp;" : "");
+	return th.Drop(host.screen, "sl" + to_string(i + 1) + "l", std::move(d));
 }
 std::string Skirmish::SlotName(int i) {
 	const auto& s = setup.cfg.slots[i];
@@ -256,7 +269,7 @@ std::string Skirmish::SlotName(int i) {
 		setup.cfg.slots[i].name = F::NextAiName(setup.cfg.slots[i].name);
 		Changed();
 	});
-	return "<div class=\"sk-ainame\" id=\"" + id + "\" title=\"" + TE("skirmish.ai_rename") + "\">" + Esc(s.name.empty() ? T("skirmish.ai_default") : s.name) + "</div>";
+	return std::string("<div class=\"sk-ainame\"") + (Compact() ? " style=\"left: 212dp;\"" : "") + " id=\"" + id + "\" title=\"" + TE("skirmish.ai_rename") + "\">" + Esc(s.name.empty() ? T("skirmish.ai_default") : s.name) + "</div>";
 }
 // a direct pick; a colour another army holds is greyed and cannot be taken
 std::string Skirmish::Palette(int i) {
@@ -293,15 +306,25 @@ std::string Skirmish::SlotRow(int i) {
 	});
 	t += SlotDrops(i);
 	t += SlotColour(i);
+	t += SlotLevel(i);
 	t += SlotName(i) + "</div>";
 	return t + Palette(i);
+}
+// the player's seat (an army, or watch only) and what fills the open slots
+std::string Skirmish::Seats() {
+	std::string t = "<div class=\"sk-chips\">" + th.Chip("sk-watch", T("skirmish.watch_only"), setup.cfg.watch) + th.Chip("sk-fill", T("skirmish.fill_ai"), false)
+		+ th.Chip("sk-clear", T("skirmish.clear_ai"), false);
+	host.screen.On("sk-watch", [this] { Watch(); });
+	host.screen.On("sk-fill", [this] { setup.FillWithAi(), Changed(); });
+	host.screen.On("sk-clear", [this] { setup.ClearAi(), Changed(); });
+	return t + (setup.cfg.watch ? "<span class=\"th-help sk-hint\">" + TE("skirmish.watching") + "</span>" : std::string()) + "</div>";
 }
 std::string Skirmish::Armies() {
 	// DESIGN: let crowded armies scroll independently of the options below.
 	const int rows = (Compact() ? 72 : Look::SLOT_ROW) * setup.cfg.Count();
 	const int height = std::min(ColumnHeight() / 2, Look::SLOTS_FRAME + rows + (palette >= 0 ? Look::PALETTE : 0));
 	std::string t = "<div class=\"sk-col sk-right\"><div class=\"th-glass sk-armies\" id=\"sk-armies\" style=\"height: " + Dp(height) + "\"><div class=\"th-h2\">" + TE("skirmish.armies_title")
-		+ "<span class=\"th-help sk-hint\">" + TE("skirmish.armies_hint") + "</span></div>";
+		+ "<span class=\"th-help sk-hint\">" + TE("skirmish.armies_hint") + "</span></div>" + Seats();
 	for (int i = 0; i < setup.cfg.Count(); ++i) t += SlotRow(i);
 	return t + "</div>" + Options(ColumnHeight() - Look::SPACE - height) + "</div>";
 }
