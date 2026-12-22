@@ -140,15 +140,15 @@ KT1_CASE("SILO-PATH-TURNED", "a missile split or sent back goes straight on from
 	KT1_CHECK(kids.size() == 3);
 	for (const Missile& c : kids) {
 		KT1_CHECK_EQ(c.hitFrame, 169);   // 50 to go: 0.67 s and 10 from 12 to 18, then 40 at 18
-		KT1_CHECK_EQ(*HeightAt(c, 140, 10), height);
-		KT1_CHECK_EQ(*HeightAt(c, 169, 10), 0.0f);
+		KT1_CHECK_EQ(HeightAt(c, 140, 10).value_or(-1.0f), height);
+		KT1_CHECK_EQ(HeightAt(c, 169, 10).value_or(-1.0f), 0.0f);
 	}
 	Def rd;
 	rd.redirectRange = 30.0f;
 	rd.redirectTactical = true;
 	KT1_CHECK(RedirectBack(m, rd, 140, at, 0, at, 0, 80, 0, 12, 10, MU));
-	KT1_CHECK_EQ(*HeightAt(m, 140, 10), height);
-	KT1_CHECK_EQ(*HeightAt(m, m.hitFrame, 10), 0.0f);
+	KT1_CHECK_EQ(HeightAt(m, 140, 10).value_or(-1.0f), height);
+	KT1_CHECK_EQ(HeightAt(m, m.hitFrame, 10).value_or(-1.0f), 0.0f);
 	float x = 0, z = 0;
 	PositionAt(m, m.hitFrame, 0, 10, MU, Sin, x, z);
 	KT1_CHECK(x == 80 && z == 0);
