@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudKit/Strings.h"
+#include "Game/KT1/Core/IconLexicon/IconConfig.h"
 #include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/Input/CameraPan.h"
@@ -531,8 +532,23 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(KeyZoom(v, 100, 1000, 0, -1, true) == 100.0f && Near(KeyZoom(v, 100, 1000, 0, 1, false), 100.0f + 0.03f * 900.0f, 0.01f));
 	KT1_CHECK(EaseTurn(1, 1.001f, 0.016f, 0.035f) == 1.001f && EaseTurn(0, 1, 0.016f, 0.035f) > 0 && EaseTurn(0, 1, 0.016f, 0.035f) < 1 && EaseTurn(0, 1, 0.016f, 0) == 1);
 	KT1_CHECK(Near(WrapAngle(7), 7 - 2 * std::numbers::pi_v<float>) && Near(WrapAngle(-4), -4 + 2 * std::numbers::pi_v<float>));
-	KT1_CHECK(IconAlpha(1000) == 0 && IconAlpha(1036) == 1 && FarShare(1500, 9000) == 0 && FarShare(9000, 9000) == 1);
+	KT1_CHECK(IconAlpha(1000) == 0 && IconAlpha(1040) == 1 && FarShare(1500, 9000) == 0 && FarShare(9000, 9000) == 1);
 	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
+}
+
+KT1_CASE("INPUT-ICON-LOOK", "CAM-003: lines and ghosts take the far look at the icons' own view width, 130 map units, at every aspect") {
+	const KT1::Core::IconLexicon::IconConfig icons;
+	constexpr float ELMOS = 8.0f;
+	KT1_CHECK_EQ(ICON_SWITCH, icons.view.switch_zoom * ELMOS);
+	for (const float aspect : {0.75f, 1.0f, 16.0f / 9.0f, 32.0f / 9.0f}) {
+		const float seen = std::min(1.0f, aspect);   // a tall view shows less than its zoom
+		const auto look = [&](float width) { return IconAlpha(CameraZoom{width * ELMOS / seen, 60.0f, aspect}.Measure()); };
+		KT1_CHECK(look(129.5f) == 0.0f && look(130.5f) == 1.0f);
+	}
+	// the eye distance is less than the width: at a width of 140 it is still below the switch
+	const CameraZoom between{140.0f * ELMOS, 60.0f, 16.0f / 9.0f};
+	KT1_CHECK(IconAlpha(between.Eye()) == 0.0f && IconAlpha(between.Measure()) == 1.0f);
+	KT1_CHECK(IconAlpha(1200.0f, 1300.0f) == 0.0f && IconAlpha(1300.0f, 1300.0f) == 1.0f);   // a detail option that moves the switch
 }
 
 KT1_CASE("INPUT-CAMERA-SHOT", "camera follows visible samples only and drops cached positions when the viewer narrows") {

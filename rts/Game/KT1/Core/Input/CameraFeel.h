@@ -199,9 +199,10 @@ inline float Smooth(float t) {
 	t = std::clamp(t, 0.0f, 1.0f);
 	return t * t * (3.0f - 2.0f * t);     // DESIGN: smoothstep
 }
-inline float IconAlpha(float d) {
-	constexpr float SWITCH = 1036.0f;     // REQ CAM-003 v3: elmos
-	return Smooth(d - (SWITCH - 1.0f));
+constexpr float ICON_SWITCH = 130.0f * 8.0f;   // PARITY (icons I-2): the default switch zoom, 130 map units of 8 elmos
+// 0 below the icon switch, 1 from it on. Both in elmos of visible width (CameraZoom::Measure), not of eye distance
+inline float IconAlpha(float measure, float at = ICON_SWITCH) {
+	return Smooth(measure - (at - 1.0f));
 }
 inline float FarShare(float d, float fit) {            // K: 0 at play zoom, 1 at the whole-map view
 	constexpr float START = 1500.0f;      // PLACEHOLDER: elmos

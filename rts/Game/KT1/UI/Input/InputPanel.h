@@ -8,8 +8,10 @@
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
+#include "Rendering/SupComZoomLevel.h"
 #include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
@@ -122,7 +124,9 @@ protected:
 		};
 		Zoom z;
 		z.dist = field("dist", 0.0f);
-		z.iconAlpha = Core::Input::IconAlpha(z.dist);
+		// the measure and the switch the icon pass uses this frame, so lines and ghosts change with the icons (CAM-003)
+		const float at = Icons::SwitchDistance();
+		z.iconAlpha = Core::Input::IconAlpha(SupComZoomLevel::Dist(), at >= 0.0f ? at : Core::Input::ICON_SWITCH);
 		if (c.name != "kardashev") return z;
 		z.farShare = Core::Input::FarShare(z.dist, field("dMax", z.dist));
 		z.elmosPerPixel = 2.0f * z.dist * std::tan(field("fov", 45.0f) * HALF_DEGREE) / std::max(1.0f, HudKit::ViewSize().height);   // DESIGN: the default fov
