@@ -32,6 +32,7 @@ namespace HudMatch {
 	int MyAllyTeam();
 	int MyPlayer();
 	bool Spectating();
+	bool Plays(int player);          // chat and allied pings: a player, or a defeated one whose human ally still plays
 	bool FullView();
 	bool Replay();
 	std::string LocalSave();

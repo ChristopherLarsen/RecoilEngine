@@ -373,7 +373,7 @@ private:
 			t += Cell("fe-td", width(c++), SayE("lobby.team", {std::to_string(p.team)}), "rp-t" + n);
 			t += Cell("fe-td", width(c++), std::string("<div class=\"fe-swatch\" style=\"background-color: ") + F::ColourOf(p.colour, 1).hex + ";\"></div>", "rp-c" + n);
 			t += Cell("fe-td", width(c++), mine ? "-" : SayE("lobby.ms", {std::to_string(p.ping)}));
-			// The host moves another player to the observers from the row. PARITY: faforever.faf lua/ui/lobby/lobby.lua:444-446
+			// The host moves another player to the observers from the row. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:652-655
 			// ('remove_to_observer' in the host's slot menu); KT1 has no slot menu, the row's last cell is the control.
 			const bool movable = !mine && r->host == lobby->Me() && r->status == "waiting";
 			t += Cell("fe-td", width(c++), TE(movable ? "lobby.to_observer" : "lobby.map_ok"), movable ? "rp-o" + n : std::string()) + "</div>";
@@ -457,7 +457,7 @@ private:
 			foot.On("rm-ready", [this, now = mine->ready] { lobby->Send("ready", Field("value", !now)); });
 		}
 		// A player may step out to the observers; an observer asks for a free seat, which the host grants. PARITY:
-		// faforever.faf lua/ui/lobby/lobby.lua:397-410 (an observer's 'occupy' of an open slot).
+		// lua.nx2 lua/ui/lobby/lobby.lua:4021-4033, 5436-5447 (the observer button and its request).
 		if (r->status == "waiting" && mine != nullptr) {
 			t += Button("rm-observe", T("lobby.become_observer"));
 			foot.On("rm-observe", [this] { lobby->Send("observe"); });

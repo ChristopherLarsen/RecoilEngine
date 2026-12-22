@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw host, engine-free: values uploaded on change only (Rendering/Models/KeepChange.h). The slots here follow the rules of
+// KT1 draw host, engine-free: values uploaded on change only (Core/DrawHost/KeepChange.h). The slots here follow the rules of
 // ModelUniformsStorage, FreeListMap and UpdateList: a freed slot is reused last in first out, add and delete reset the slot
 // and mark it, and a mark lasts for one upload into each of the buffers in turn.
 
@@ -11,7 +11,7 @@
 #include <map>
 #include <vector>
 
-#include "Rendering/Models/KeepChange.h"
+#include "Game/KT1/Core/DrawHost/KeepChange.h"
 
 using KT1::KeepChange;
 

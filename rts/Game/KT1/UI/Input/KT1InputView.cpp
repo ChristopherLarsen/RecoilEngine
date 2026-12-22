@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Input/CameraPositions.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/HudActions.h"
@@ -17,7 +18,6 @@
 #include "Rendering/GL/myGL.h"
 
 #include <map>
-#include <set>
 #include <sstream>
 
 namespace KT1 {
@@ -433,6 +433,10 @@ private:
 			++weapons;
 		}
 	}
+	static float BuildReach(const U::Def& d) {
+		const auto size = Input::SizesOf(d.id);
+		return I::BuildRingRadius(d, Input::BuildDistance(d.id), size.x, size.z);
+	}
 	Core::IntelCoverage::RingRadii IntelOf(const U::Def& d) {
 		const auto found = intelOf.find(d.id);
 		if (found != intelOf.end()) return found->second;
@@ -459,65 +463,74 @@ private:
 		drawn.clear();
 		weapons = intel = 0;
 		if (hidden) return;
-		filters = {text};
-		// PARITY (overlay-select-weapon-rings; faf-re RangeRenderer::Render, RenderSelectedUnitsRange and RenderHighlightedUnitRange;
-		// FAF multifunction.lua:271-286, range_RenderSelected and range_RenderHighlighted on by default): the selected and the hovered
-		// own unit show every ring they have, and a structure being placed its own (range_RenderBuild), toggle on or off. The toggle (the military overlay) adds the rest.
-		const bool onSelect = M::Config("HudRingsOnSelect") != "0";
-		const bool mine = I::RingsShown(true, ranges, onSelect), rest = I::RingsShown(false, ranges, onSelect);
-		std::set<int> highlighted, selected;
-		if (mine && filters.When("selected")) for (const int u: M::Selection()) if (ranges || Input::SameAllyTeam(u)) highlighted.insert(u);
-		selected = highlighted;
+		filters = {text};   // the selection-only path also consumes the current filters
+		const auto scope = I::ScopeOf(filters, ranges, M::Config("HudRingsOnSelect") == "0", Truthy("intelall"));
+		if (!scope.Any()) return;
+		// sorted ids, not sets: the selection can be thousands of units, every frame
+		const auto tidy = [](std::vector<int>& ids) {
+			std::sort(ids.begin(), ids.end());
+			ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+		};
+		const auto in = [](const std::vector<int>& ids, int u) { return std::binary_search(ids.begin(), ids.end(), u); };
+		std::vector<int> selected;
+		if (scope.selected) for (const int u: M::Selection()) if (ranges || Input::SameAllyTeam(u)) selected.push_back(u);
+		tidy(selected);
 		const auto m = Input::Mouse();
 		int hovered = -1;
-		if (const auto t = Input::TraceAt(m.x, m.y); mine && t.kind == Input::Hit::Unit && filters.When("hovered")
-				&& I::HoverRange(M::MyTeam(), U::TeamOf(t.id))) highlighted.insert(hovered = t.id);
-		auto units = highlighted;
-		if (rest && !filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
+		if (scope.hovered && !HudKit::OverHud())
+			if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && I::HoverRange(M::MyTeam(), U::TeamOf(t.id))) hovered = t.id;
+		auto units = selected;
+		if (hovered >= 0) units.push_back(hovered);
+		if (scope.all) for (const int u: Input::AlliedInView()) units.push_back(u);
+		tidy(units);
 		const auto zoom = ZoomNow();
 		// DESIGN: keep the selected unit legible over terrain at strategic zoom.
 		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
 		const float other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
 		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
 		for (const int u: units) {
-			const float fade = highlighted.contains(u) ? focus : other;
+			const bool picked = in(selected, u);
+			const float fade = picked || u == hovered ? focus : other;
 			if (!I::FadeShown(fade)) continue;
 			const auto seen = U::Seen(u);
-			if (!I::OverlayRange(highlighted.contains(u), seen.beingBuilt)) continue;
+			if (!I::OverlayRange(picked || u == hovered, seen.beingBuilt)) continue;
 			const auto* d = U::Find(seen.def);
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
-			const float bold = I::RangeWidth(width, u == hovered && !selected.contains(u));
-			Join(selected.contains(u), u == hovered);
+			const float bold = I::RangeWidth(width, u == hovered && !picked);
+			Join(picked, u == hovered);
 			Weapons(*d, *p, fade, bold, u);
-			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
+			const float reach = d->builder ? BuildReach(*d) : 0.0f;
 			const float buildWidth = I::RangeWidth(I::RingWidth(BUILD_WIDTH, zoom.iconAlpha), u == hovered);
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, focus) * fade, buildWidth}, "build", d->title)) ++weapons;
 		}
 		// PARITY (faf-re RangeRenderer::Render, the visible profiles over GetArmyUnitsInFrustum): the overlay draws the weapon
 		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
-		if (rest && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+		if (scope.overlay && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !Truthy("weaponsall")) continue;
 			const auto seen = U::Seen(u);
-			const auto* d = units.contains(u) || !I::OverlayRange(false, seen.beingBuilt) ? nullptr : U::Find(seen.def);
+			const auto* d = in(units, u) || !I::OverlayRange(false, seen.beingBuilt) ? nullptr : U::Find(seen.def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
 			if (p) Weapons(*d, *p, other, width, u);
 		}
 		auto sources = units;
-		if (rest && Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
+		if (scope.intelAll) {
+			for (const int u: Input::AlliedInView()) sources.push_back(u);
+			tidy(sources);
+		}
 		for (const int u: sources) {
-			const bool own = highlighted.contains(u);
+			const bool picked = in(selected, u), own = picked || u == hovered;
 			const float fade = own ? focus : other;
 			const auto seen = U::Seen(u);
 			const auto* d = Input::SameAllyTeam(u) && I::FadeShown(fade) ? U::Find(seen.def) : nullptr;
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			if (!p || seen.beingBuilt) continue;
 			const float intelWidth = I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha);
-			Join(selected.contains(u), u == hovered);
-			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered && !selected.contains(u)), u);
+			Join(picked, u == hovered);
+			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered && !picked), u);
 		}
-		Preview(m, focus, width);
+		if (scope.preview) Preview(m, focus, width);
 		DrawRings();
 		if (!filters.text.empty()) Merged();
 		glLineWidth(1.0f);
@@ -526,7 +539,7 @@ private:
 	// the structure being placed shows its own ranges at the placement point
 	void Preview(const Input::Pointer& m, float focus, float width) {
 		const int id = U::ActiveId().value_or(0);
-		const auto* d = id < 0 && filters.When("preview") && I::FadeShown(focus) ? U::Find(-id) : nullptr;
+		const auto* d = id < 0 && I::FadeShown(focus) ? U::Find(-id) : nullptr;
 		const auto p = d == nullptr ? std::nullopt : Input::GroundAt(m.x, m.y);
 		if (!p) return;
 		layer = 0;

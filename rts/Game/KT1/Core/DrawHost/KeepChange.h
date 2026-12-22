@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1, engine-free (test: KT1/Test/DrawHost/KeepChangeTest.cpp): write a slot of a mirrored buffer and mark it for upload only when its bytes differ.
+// KT1, engine-free (test: Test/DrawHost/KeepChangeTest.cpp): write a slot of a mirrored buffer and mark it for upload only when its bytes differ.
 // Holds as long as every other write to the slot (add, delete, direct access) marks it too.
 #ifndef KT1_KEEP_CHANGE_H
 #define KT1_KEEP_CHANGE_H

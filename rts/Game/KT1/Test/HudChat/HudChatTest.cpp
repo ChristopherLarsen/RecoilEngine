@@ -45,6 +45,14 @@ KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	KT1_CHECK(SayCommand(say, true) == "say s:hello" && SayCommand(Parse("/allies go", ctx), false) == "say a:go");
 }
 
+KT1_CASE("HUD-CHAT-DEFEATED", "a defeated player with a playing ally whispers, taunts and talks to allies, without army commands") {
+	const Context ctx{.players = {"Bob"}, .defeated = true};
+	KT1_CHECK(Parse("/w Bob hi", ctx).kind == K::Whisper && Parse("/taunt 1", ctx).kind == K::Taunt);
+	KT1_CHECK(SayCommand(Parse("/allies go", ctx), false) == "say a:go");
+	for (const char* line : {"/gift-units Bob", "/gift-units", "/gift-resources Bob", "/recall", "/surrender"})
+		KT1_CHECK(Parse(line, ctx).kind == K::Error);
+}
+
 KT1_CASE("HUD-CHAT-ROUTING", "view links follow the chat audience and observers cannot issue player actions") {
 	using K = Action::Kind;
 	Context ctx{{}, false, {"Bob"}, 1};

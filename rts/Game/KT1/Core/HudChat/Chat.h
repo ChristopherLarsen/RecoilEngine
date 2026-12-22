@@ -56,6 +56,7 @@ struct Context {
 	bool replay = false;
 	int frame = 0;
 	bool multiplayer = false;
+	bool defeated = false;  // no army left: a player's chat, without the commands an army needs
 };
 
 // an exact name, else a prefix only one name has; case is nothing
@@ -133,8 +134,8 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		using K = Action::Kind;
 		if (word == "all" || word == "allies" || word == "team") return {rest.empty() ? K::Recipient : K::Say, rest, {}, word != "all"};
 		if (word == "whisper" || word == "w" || word == "pm") return Whisper(ctx, who, more);
-		if (ctx.spectator && (word == "gift-units" || word == "gift-resources" || word == "recall" || word == "surrender" || word == "taunt"))
-			return {K::Error, "This command is unavailable to observers."};
+		if ((ctx.spectator && word == "taunt") || ((ctx.spectator || ctx.defeated) && (word == "gift-units" || word == "gift-resources" || word == "recall" || word == "surrender")))
+			return {K::Error, ctx.spectator ? "This command is unavailable to observers." : "Your army is out of the match."};
 		if (word == "gift-units") return rest.empty() ? Action{K::GiftUnits} : Named(K::GiftUnits, ctx, rest);
 		if (word == "gift-resources") {
 			// The percentage-first syntax selects one resource. Keep the existing player-first quick share.

@@ -12,6 +12,7 @@
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
+#include "Game/SupComLocalView.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRulesParams.h"
@@ -115,6 +116,7 @@ int MyTeam() { return gu->myTeam; }
 int MyAllyTeam() { return gu->myAllyTeam; }
 int MyPlayer() { return gu->myPlayerNum; }
 bool Spectating() { return gu->spectating; }
+bool Plays(int player) { return SupComLocalView::StillPlays(player); }
 bool FullView() { return gu->spectatingFullView; }
 bool Replay() { return gameSetup->hostDemo; }
 std::string LocalSave() {

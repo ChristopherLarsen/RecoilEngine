@@ -669,6 +669,20 @@ KT1_CASE("INPUT-MINIMAP-DRAG", "18-050: capture through release, with no double 
 	KT1_CHECK(!gesture.Press(120, 80, 1.0f, 6));
 }
 
+KT1_CASE("INPUT-RING-SCOPE", "a selected or hovered unit shows its rings without the military overlay, which only adds other units") {
+	const Filters on{" direct build radar -all "};
+	const auto off = ScopeOf(on, false, false, true);
+	KT1_CHECK(off.selected && off.hovered && off.preview && off.Any());
+	KT1_CHECK(!off.overlay && !off.all && !off.intelAll);          // other units need the toggle
+	const auto toggled = ScopeOf(on, true, false, true);
+	KT1_CHECK(toggled.selected && toggled.hovered && toggled.preview && toggled.overlay && toggled.intelAll && !toggled.all);
+	KT1_CHECK(ScopeOf(Filters{" direct "}, true, false, false).all && !ScopeOf(Filters{" direct "}, false, false, false).all);
+	KT1_CHECK(!ScopeOf(Filters{}, true, false, false).all);        // no saved filters: the panel's default is off
+	const auto noHover = ScopeOf(Filters{" direct -hovered "}, false, false, false);
+	KT1_CHECK(noHover.selected && !noHover.hovered && noHover.preview);
+	KT1_CHECK(!ScopeOf(on, false, true, true).Any());              // HudRingsOnSelect 0
+	KT1_CHECK(ScopeOf(on, true, true, false).hovered);
+}
 KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(WeaponRole("air", "", "", false) == "antiair" && WeaponRole("under water", "", "", false) == "antinaval");
 	KT1_CHECK(WeaponRole("land,air", "high", "", false) == "indirect" && WeaponRole("land", "", "", false) == "direct");
@@ -694,11 +708,19 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	builder.speed = 1.0f;
 	builder.options = 1;
 	KT1_CHECK(BuildRing(builder) && !f.Shown("build") && Filters{" build "}.Shown(FilterOf("build", false)));
+	// a T1 engineer: 5 map units of build distance, one square of its own, one of the target
+	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 1, 1), 56.0f);
+	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 1, 2), 64.0f);   // the larger side
+	KT1_CHECK_EQ(BuildRingRadius(builder, 0.0f, 1, 1), 0.0f);
 	builder.params["spc_unit_builder"] = "1";
 	KT1_CHECK(!BuildRing(builder));
+	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 1, 1), 0.0f);
 	builder.params.clear();
 	builder.immobile = true;
 	KT1_CHECK(!BuildRing(builder));   // stock draws static builder ranges
+	KT1_CHECK_EQ(BuildRingRadius(builder, 24.0f, 5, 5), 0.0f);    // a factory
+	builder.params["spc_station_reach"] = "15";                   // an engineering station: its reach, from the centre
+	KT1_CHECK_EQ(BuildRingRadius(builder, 120.0f, 2, 2), 120.0f);
 	std::vector<RangeRing> rings(3);
 	rings[0].r = rings[1].r = 100;
 	rings[1].x = 100;

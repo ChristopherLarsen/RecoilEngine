@@ -16,6 +16,8 @@
 #include "Game/KT1/Host/LuaRun.h"
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
+#include "Game/KT1/Core/MatchObservers/Observers.h" // KT1 hook: who hears a chat line
+#include "SupComLocalView.h"
 #include "Game/KT1/UI/Front/FrontLoading.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
@@ -2154,10 +2156,15 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 		CPlayer* player = (msg.fromPlayer >= 0 && static_cast<unsigned int>(msg.fromPlayer) == SERVER_PLAYER) ? nullptr : playerHandler.Player(msg.fromPlayer);
 		const bool myMsg = (msg.fromPlayer == gu->myPlayerNum);
 
+		// KT1: a defeated player whose human ally still plays talks and listens as a player
+		namespace Observers = KT1::Core::MatchObservers;
+		const bool listenerPlays = !gu->spectating || SupComLocalView::StillPlays(gu->myPlayerNum);
+		const bool senderPlays = !player || !player->spectator || SupComLocalView::StillPlays(msg.fromPlayer);
+
 		string label;
 		if (!player) {
 			label = "> ";
-		} else if (player->spectator) {
+		} else if (!senderPlays) {
 			if (player->isFromDemo)
 				// make clear that the message is from the replay
 				label = "[" + player->name + " (replay)" + "] ";
@@ -2182,20 +2189,20 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 		if (msg.destination == ChatMessage::TO_ALLIES && player) {
 			const int msgAllyTeam = teamHandler.AllyTeam(player->team);
 			const bool allied = teamHandler.Ally(msgAllyTeam, gu->myAllyTeam);
-			if (gu->spectating || (allied && !player->spectator)) {
+			if (Observers::Hears(Observers::Channel::Allies, listenerPlays, senderPlays, allied, myMsg, noSpectatorChat)) {
 				LOG("%sAllies: %s", label.c_str(), s.c_str());
 				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if (msg.destination == ChatMessage::TO_SPECTATORS) {
-			if (gu->spectating || myMsg) {
+			if (Observers::Hears(Observers::Channel::Observers, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
 				LOG("%sSpectators: %s", label.c_str(), s.c_str());
 				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if (msg.destination == ChatMessage::TO_EVERYONE) {
-			const bool specsOnly = noSpectatorChat && (player && player->spectator);
-			if (gu->spectating || !specsOnly) {
+			const bool specsOnly = noSpectatorChat && !senderPlays;
+			if (Observers::Hears(Observers::Channel::Everyone, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
 				if (specsOnly) {
 					LOG("%sSpectators: %s", label.c_str(), s.c_str());
 				} else {
@@ -2210,7 +2217,7 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 			// all replay whispers can be read when watching it
 			if (player->isFromDemo) {
 				LOG("%s whispered %s: %s", label.c_str(), playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
-			} else if (msg.destination == gu->myPlayerNum && player->spectator == gu->spectating) {
+			} else if (msg.destination == gu->myPlayerNum && senderPlays == listenerPlays) {
 				LOG("%sPrivate: %s", label.c_str(), s.c_str());
 				Channels::UserInterface->PlaySample(chatSound, 5);
 			}

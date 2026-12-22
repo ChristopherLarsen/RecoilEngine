@@ -72,12 +72,20 @@ static Trace Cast(float fx, float fy, bool ground) {
 	const float range = camera->GetFarPlaneDist() * 1.4f;                   // DESIGN: as Spring.TraceScreenRay
 	const float3 from = camera->GetPos();
 	const float3 dir = camera->CalcPixelDir(x + globalRendering->viewPosX, globalRendering->viewSizeY - 1 - y);
+	// The cursor and the hover rings ask for the same ray every frame: keep the last answer while nothing can have changed it.
+	static struct { float3 from, dir; unsigned int drawFrame = 0; int simFrame = -1; Trace trace; bool known = false; } last;
+	if (!ground && last.known && last.drawFrame == globalRendering->drawFrame && last.simFrame == gs->frameNum
+			&& last.from.same(from) && last.dir.same(dir)) return last.trace;
+	const auto keep = [&](const Trace& t) {
+		if (!ground) last = {from, dir, globalRendering->drawFrame, gs->frameNum, t, true};
+		return t;
+	};
 	const float dist = TraceRay::GuiTraceRay(from, dir, range, nullptr, unit, feature, true, ground, false);
 	const float3 at = from + dir * dist;
-	if (!ground && unit != nullptr) return {Hit::Unit, unit->id, {at.x, at.y, at.z}};
-	if (!ground && feature != nullptr) return {Hit::Feature, feature->id, {at.x, at.y, at.z}};
-	if ((dist < 0.0f || dist > range - 300.0f) && unit == nullptr && feature == nullptr) return {};   // DESIGN: as Spring.TraceScreenRay
-	return {Hit::Ground, -1, {at.x, at.y, at.z}};
+	if (!ground && unit != nullptr) return keep({Hit::Unit, unit->id, {at.x, at.y, at.z}});
+	if (!ground && feature != nullptr) return keep({Hit::Feature, feature->id, {at.x, at.y, at.z}});
+	if ((dist < 0.0f || dist > range - 300.0f) && unit == nullptr && feature == nullptr) return keep({});   // DESIGN: as Spring.TraceScreenRay
+	return keep({Hit::Ground, -1, {at.x, at.y, at.z}});
 }
 Trace TraceAt(float x, float y) { return Cast(x, y, false); }
 std::optional<Spot> GroundAt(float x, float y, bool onMinimap) {

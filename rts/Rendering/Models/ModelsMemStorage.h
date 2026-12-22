@@ -5,7 +5,7 @@
 
 #include "ModelsMemStorageDefs.h"
 #include "ModelsLock.h"
-#include "KeepChange.h" // KT1 hook: uniforms of still objects
+#include "Game/KT1/Core/DrawHost/KeepChange.h" // KT1 hook: uniforms of still objects
 #include "System/Transform.hpp"
 #include "System/MemPoolTypes.h"
 #include "System/FreeListMap.h"

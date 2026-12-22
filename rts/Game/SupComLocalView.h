@@ -13,6 +13,8 @@
 namespace SupComLocalView {
 	// supcom: a defeated player keeps allied sight only while a human ally still plays; then the full view opens
 	bool LockedView();          // full view and changing the observed side are locked
+	/// chat and allied pings: the player plays, or is defeated and still bound to their army (never in a replay)
+	bool StillPlays(int player);
 	void AlliedSight();          // asked again at each army's death
 
 	/// the local client is a player (not a spectator) of a game with fog of war off, and the setting is on

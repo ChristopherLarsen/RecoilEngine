@@ -44,6 +44,21 @@ inline bool LockedView(int32_t playedArmy, bool allowed, bool humanAlly) {
 	return playedArmy != NONE && (!allowed || humanAlly);
 }
 
+// PARITY: a defeated player keeps the army's focus while their view is locked, so chat and allied pings still treat them
+// as a player: the original only makes them an observer when observing is allowed and no human ally plays.
+inline bool StillPlays(bool spectator, int32_t playedArmy, bool allowed, bool humanAlly) {
+	return !spectator || LockedView(playedArmy, allowed, humanAlly);
+}
+
+// Who hears a chat line. An observer hears every line; a player hears players' lines, their allies' and their own.
+enum class Channel { Allies, Observers, Everyone };
+inline bool Hears(Channel channel, bool listenerPlays, bool senderPlays, bool allied, bool mine, bool observersApart) {
+	if (!listenerPlays) return true;
+	if (channel == Channel::Allies) return allied && senderPlays;
+	if (channel == Channel::Observers) return mine;
+	return senderPlays || !observersApart;
+}
+
 // R2: a defeated army's players become observers; their ids, in the order of their texts (the Lua's sort)
 inline std::vector<int32_t> OnDefeat(State& s, int32_t army, bool allowed = true) {
 	std::vector<int32_t> changed;

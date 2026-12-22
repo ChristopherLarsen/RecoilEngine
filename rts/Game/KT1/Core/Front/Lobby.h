@@ -429,9 +429,9 @@ private:
 		}
 	}
 	// observe: a player becomes an observer; seat: an observer takes a free seat. The host moves anyone, others only
-	// themselves; an observer's own seat request is granted by the host at once. PARITY: faforever.faf
-	// lua/ui/lobby/lobby.lua:397-410 (RequestConvertToPlayer, handled by HostConvertObserverToPlayer), :444-446
-	// (the host's 'remove_to_observer'), :2200 (the system line).
+	// themselves; an observer's own seat request is granted by the host at once. PARITY: lua.nx2
+	// lua/ui/lobby/lobby.lua:5436-5447 (the requests), :7027 (ConvertObserverToPlayer), :652-655 (the host's
+	// 'remove_to_observer').
 	void Move(const std::string& by, const std::string& name, bool toObserver) {
 		if (by != room.host && by != name) return;
 		const char* why = toObserver ? room.ToObserver(name) : room.ToPlayer(name, FirstRace());
@@ -487,11 +487,13 @@ private:
 		}
 		const auto name = LobbyName(m.At("name").IsNil() ? "" : m.At("name").Text());
 		if (name.empty() || room.Find(name) != nullptr || room.Observes(name)) return Refuse(peer, Refusal("name", T("lobby.refuse_name")));
-		const bool spectate = m.At("spectate").Truthy();
+		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:7255-7261 (TryAddPlayer: with no slot free a human is made an observer)
+		const bool full = static_cast<int>(room.players.size()) >= room.max;
+		const bool spectate = m.At("spectate").Truthy() || (full && room.ObserversAllowed() && !room.Frozen());
 		if (spectate) {
 			if (const std::string why = room.AddObserver(name); !why.empty()) return Refuse(peer, Refusal("observer", T(why.c_str())));
 		} else {
-			if (static_cast<int>(room.players.size()) >= room.max) {
+			if (full) {
 				Value e = Value::Table();
 				e.Set("players", static_cast<int>(room.players.size()));
 				e.Set("max", room.max);
