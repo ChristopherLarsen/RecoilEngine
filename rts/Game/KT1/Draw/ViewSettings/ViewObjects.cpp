@@ -54,10 +54,12 @@ void ViewObjects::BuildZooms() {
 		if (!d.model.empty()) put("pmu_" + d.model);
 		put(d.wreck);
 	}
-	// the engine's plate (colour with its normal map) takes the colour plate's cut-off; elmos, as the removal zoom
+	// the engine's plate (colour with its normal map) takes the colour plate's cut-off; elmos, as the removal zoom. The option is
+	// taken out here: DecalMeasure applies it to the zoom the plate is compared with
+	const float plateScale = PLATE_COLOUR_SINGLE / View::DetailFactor(c.detail, "effects", detail);
 	SupComDecalCut::plateCut.assign(unitZoom.size(), 0.0f);
 	for (size_t i = 0; i < unitZoom.size(); ++i)
-		if (unitZoom[i] != NOT_LISTED && unitZoom[i] > 0.0f) SupComDecalCut::plateCut[i] = PLATE_COLOUR_SINGLE * unitZoom[i];
+		if (unitZoom[i] != NOT_LISTED && unitZoom[i] > 0.0f) SupComDecalCut::plateCut[i] = plateScale * unitZoom[i];
 }
 
 namespace {
@@ -218,7 +220,7 @@ void ViewObjects::UpdateShadows(const ViewNow& now) {
 	StepShadowSweeps();
 	const float zoom = ShadowCameraDist(now) / c.elmos_per_map_unit;
 	// RND-006 R3 (owner 2026-12-06): every decal fades by its own cut-off against this zoom; the single gate only on request
-	SupComDecalCut::zoom = opt.frontend ? -1.0f : now.zoomDist;
+	SupComDecalCut::zoom = (opt.frontend || now.zoomDist < 0.0f) ? -1.0f : View::DecalMeasure(Shared().config.detail, now.zoomDist, Shared().view.detail);
 	if (opt.shadowCap && opt.decalGate) {
 		const bool far = View::ShadowNext(s.decalsFar, zoom, c.decal_cap_elmos / c.elmos_per_map_unit, c.hysteresis);
 		if (far != s.decalsFar) {

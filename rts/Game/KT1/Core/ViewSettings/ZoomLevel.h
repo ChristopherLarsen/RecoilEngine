@@ -122,6 +122,8 @@ int DetailIndex(const DetailConfig& config, int settingValue);
 float SweepFactor(const DetailSweep& sweep, int detail);
 // what a cut-off zoom of this kind is multiplied by: 1 / measure_factor when the config has one, else the kind's SweepFactor
 float DetailFactor(const DetailConfig& config, const std::string& kind, int detail);
+// RND-006 R14: the zoom a ground decal's own cut-off is compared with, so the option moves that cut-off like the others
+float DecalMeasure(const DetailConfig& config, float zoomDist, int detail);
 
 // ---- the compiled table ---------------------------------------------------------------------------------------------
 
