@@ -8,13 +8,11 @@
 
 using namespace KT1::Core::IntelReasons;
 
-KT1_CASE("INTEL-BUILD-GATE", "12-055/063 construction, transport and stun independently gate active sensors") {
+KT1_CASE("INTEL-BUILD-GATE", "12-055/063 construction and stun independently gate active sensors") {
 	KT1_CHECK(Available(false, WHY_STUN, false, false, true));
 	KT1_CHECK(!Available(false, WHY_NONE, false, false, false));
-	KT1_CHECK(!Available(false, WHY_NONE, true, true, true));
 	KT1_CHECK(!Available(true, WHY_NONE, false, false, true));
 	KT1_CHECK(!Available(true, WHY_STUN, true, false, true));
-	KT1_CHECK(!Available(true, WHY_NONE, true, true, true));
 	KT1_CHECK(Available(true, WHY_NONE, true, false, true));
 }
 
@@ -40,6 +38,17 @@ KT1_CASE("INTEL-STUN-PARITY", "intel-stun-check: as the original, stun never swi
 	KT1_CHECK_EQ(int(why), int(WHY_NONE));
 	KT1_CHECK(Works(true, why));
 	KT1_CHECK(Available(true, why, true, false, true));
+}
+
+// PARITY:fa-lua Unit.lua:4915 OnAttachedToTransport touches weapons and the bubble shield only; faf-re Entity::AdvanceCoords
+KT1_CASE("INTEL-CARRIED-CARGO", "a unit riding on a transport or a pad keeps its vision, radar, sonar, omni and fields; an unfinished one has vision only") {
+	KT1_CHECK(!CarriedOff(true) && !CarriedOff(false));
+	for (const bool switched : {false, true}) {
+		KT1_CHECK(Available(switched, WHY_NONE, true, true, true));
+		KT1_CHECK_EQ(Available(switched, WHY_NONE, false, true, true), !switched);
+		KT1_CHECK_EQ(Available(switched, WHY_TOGGLE, true, true, true), !switched);   // its own switch still counts
+		KT1_CHECK_EQ(Available(switched, Stored(true), true, true, true), !switched);  // carrier storage still stops it
+	}
 }
 
 KT1_CASE("INTEL-STORED-CARGO", "DS-000013: an aircraft in carrier storage loses radar, sonar and omni, keeps vision, and gets them back on release") {

@@ -20,6 +20,12 @@ enum Why : uint8_t { WHY_NONE = 0, WHY_TOGGLE = 1, WHY_UPGRADE = 2, WHY_STUN = 4
 constexpr bool kStunGatesIntel = false;
 constexpr bool StunOff(bool stunned) { return kStunGatesIntel && stunned; }
 
+// PARITY:fa-lua Unit.lua:4915 OnAttachedToTransport switches off weapons and a bubble shield, never intel; faf-re
+// Entity::AdvanceCoords moves every intel circle along with an attached unit. So a radar, stealth field, jammer or plain
+// sight riding on a transport or a pad keeps working. Only an aircraft carrier's storage stops intel (WHY_CARGO).
+constexpr bool kCarriedGatesIntel = false;
+constexpr bool CarriedOff(bool carried) { return kCarriedGatesIntel && carried; }
+
 constexpr uint8_t Collect(bool toggledOff, bool upgradeOff, bool stunned, bool held) {
 	return uint8_t((toggledOff ? WHY_TOGGLE : 0) | (upgradeOff ? WHY_UPGRADE : 0) | (stunned ? WHY_STUN : 0) | (held ? WHY_HOLD : 0));
 }
@@ -30,9 +36,9 @@ constexpr uint8_t Stored(bool stored) { return stored ? WHY_CARGO : WHY_NONE; }
 // does the sensor of this kind work for these reasons; switched: the kind is one the reasons can switch off
 constexpr bool Works(bool switched, uint8_t why) { return !switched || why == WHY_NONE; }
 
-// 12-063: only ordinary and water vision can operate during construction. Transport hides both.
+// 12-063: only ordinary and water vision can operate during construction.
 constexpr bool Available(bool switched, uint8_t why, bool built, bool carried, bool unfinishedVision) {
-	return !carried && (built || (!switched && unfinishedVision)) && Works(switched, why);
+	return !CarriedOff(carried) && (built || (!switched && unfinishedVision)) && Works(switched, why);
 }
 
 // the reason to show: the lowest bit that holds, WHY_NONE when none
