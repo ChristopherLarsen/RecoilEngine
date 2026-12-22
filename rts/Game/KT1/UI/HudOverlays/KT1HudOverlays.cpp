@@ -107,7 +107,7 @@ private:
 	static bool LostAlly(const C::EdgePing& p) {
 		if (p.team < 0) return false;   // map marks and local alerts
 		const int me = M::MyTeam();
-		return !C::ReceivesPing(M::Spectating(), M::Replay(), me == p.team, M::Allied(me, p.team), M::Allied(p.team, me), false, M::FullView());
+		return !C::ReceivesPing(M::Spectating() && !M::Plays(M::MyPlayer()), M::Replay(), me == p.team, M::Allied(me, p.team), M::Allied(p.team, me), false, M::FullView());
 	}
 
 	int Reply(const std::string& name) {

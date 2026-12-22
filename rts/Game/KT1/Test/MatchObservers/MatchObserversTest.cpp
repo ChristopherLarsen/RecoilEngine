@@ -33,6 +33,24 @@ KT1_CASE("OBSERVERS-ALLIED-SIGHT", "only permitted former players with no surviv
 	KT1_CHECK(!MO::LockedView(0, true, false));
 }
 
+KT1_CASE("OBSERVERS-STILL-PLAYS", "a defeated player talks as a player while a human ally plays or observing is off") {
+	KT1_CHECK(MO::StillPlays(false, 0, true, false));
+	KT1_CHECK(MO::StillPlays(true, 0, true, true) && MO::StillPlays(true, 0, false, false));
+	KT1_CHECK(!MO::StillPlays(true, 0, true, false));
+	KT1_CHECK(!MO::StillPlays(true, MO::NONE, false, true));   // a lobby observer never
+}
+
+KT1_CASE("OBSERVERS-CHAT", "who hears a line: observers every line, players no enemy's allied and no observer's line") {
+	using Ch = MO::Channel;
+	for (const auto ch : {Ch::Allies, Ch::Observers, Ch::Everyone}) KT1_CHECK(MO::Hears(ch, false, true, false, false, true));
+	KT1_CHECK(MO::Hears(Ch::Allies, true, true, true, false, true));
+	KT1_CHECK(!MO::Hears(Ch::Allies, true, true, false, false, true));    // an enemy's
+	KT1_CHECK(!MO::Hears(Ch::Allies, true, false, true, false, true));    // an observer's
+	KT1_CHECK(!MO::Hears(Ch::Observers, true, false, true, false, true) && MO::Hears(Ch::Observers, true, true, true, true, true));
+	KT1_CHECK(MO::Hears(Ch::Everyone, true, true, false, false, true));
+	KT1_CHECK(!MO::Hears(Ch::Everyone, true, false, false, false, true) && MO::Hears(Ch::Everyone, true, false, false, false, false));
+}
+
 KT1_CASE("OBSERVERS-JOIN", "R5: an observer joins a running match when allowed, a player never") {
 	KT1_CHECK(MO::JoinRefusal(true, true) == nullptr);
 	KT1_CHECK(std::string(MO::JoinRefusal(true, false)) == "observers are not allowed in this match");

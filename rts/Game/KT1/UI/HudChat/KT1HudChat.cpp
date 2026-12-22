@@ -244,7 +244,7 @@ private:
 
 	static std::vector<std::string> Players() {
 		std::vector<std::string> out;
-		for (const auto& p: M::Players()) if (p.id != M::MyPlayer() && p.active && !p.spectator) out.push_back(p.name);
+		for (const auto& p: M::Players()) if (p.id != M::MyPlayer() && p.active && M::Plays(p.id)) out.push_back(p.name);
 		std::sort(out.begin(), out.end());
 		return out;
 	}
@@ -252,7 +252,7 @@ private:
 		for (auto& p: M::Players()) if (p.name == name) return p;
 		return std::nullopt;
 	}
-	static bool Observing() { return M::Spectating() || M::Replay(); }
+	static bool Observing() { return M::Replay() || (M::Spectating() && !M::Plays(M::MyPlayer())); }   // a defeated player with a playing ally still talks as a player
 
 	void Add(const std::string& text, const std::string& kind, C::Link link = {}, std::optional<int> team = {}, std::optional<std::string> sender = {}, bool observer = false, bool diagnostic = false) {
 		lines.push_back({++lastId, text, kind, Core::HudKit::Clock(static_cast<int>(static_cast<float>(M::Frame()) / M::FramesPerSecond())),
@@ -419,13 +419,13 @@ private:
 			case K::None: break;
 			case K::Say:
 			case K::Taunt: {
-				const bool liveObserver = M::Spectating() && !M::Replay();
+				const bool liveObserver = Observing() && !M::Replay();
 				SendCamera(a, liveObserver);
 				for (const auto& part: C::SayCommands(a, liveObserver, ChatMessage::MAX_MSG_SIZE)) command(part);
 				break;
 			}
 			case K::Whisper:
-				if (const auto p = Player(a.name); p && p->active && !p->spectator && !Observing()) {
+				if (const auto p = Player(a.name); p && p->active && M::Plays(p->id) && !Observing()) {
 					for (const auto& part: C::WhisperCommands(p->id, a.text, ChatMessage::MAX_MSG_SIZE)) command(part);
 				}
 				break;
@@ -501,7 +501,7 @@ private:
 			Call("WG.hudChatData.Answer", {Core::HudKit::Trim(text)});
 			return;
 		}
-		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame(), !M::Replay() && M::Players().size() > 1});
+		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame(), !M::Replay() && M::Players().size() > 1, M::Spectating()});
 		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
 		else if (!console && !prompt && (a.kind == C::Action::Kind::Say || a.kind == C::Action::Kind::Whisper)) sentHistory.Push(Core::HudKit::Trim(text));   // PARITY: the last 32 sent lines
 		Do(a);
@@ -512,13 +512,13 @@ private:
 		const auto army = M::Army(team);
 		const auto leader = army && army->leader >= 0 ? M::Player(army->leader) : std::nullopt;
 		const auto owner = leader ? leader->name : "Army " + std::to_string(team);
-		if (muted.contains(owner) || M::Spectating()) return;   // R9: allies only, never an observer
+		if (muted.contains(owner) || Observing()) return;   // R9: allies only, never an observer
 		Add(C::MarkerLine(owner, name), "ally", C::MarkerView(M::CameraState().name, x, y, z), team, owner);   // R8
 	}
 	bool Message(const std::string& msg, int player) {
 		const auto p = M::Player(player);
 		if (auto link = C::Decode(msg)) {          // the sender's view or place for their next line
-			if (p && !muted.contains(p->name) && (!p->spectator || Observing())) sent[p->name] = std::move(*link);
+			if (p && !muted.contains(p->name) && (M::Plays(p->id) || Observing())) sent[p->name] = std::move(*link);
 			return true;
 		}
 		return false;
@@ -534,7 +534,7 @@ private:
 	}
 	static int GiftView() {
 		if (Observing() && M::FullView()) return -2;
-		return M::Spectating() && !M::Replay() ? -1 : M::MyTeam();
+		return Observing() && !M::Replay() ? -1 : M::MyTeam();
 	}
 	void RefreshGiftView() {
 		const int view = GiftView();
@@ -577,9 +577,10 @@ private:
 				sent.erase(it);
 			}
 			const auto p = Player(name);
-			if (p && p->spectator && !Observing()) return;
+			const bool watches = p && !M::Plays(p->id);
+			if (watches && !Observing()) return;
 			if (p) team = p->team;
-			observer = kind == "spec" || (p && p->spectator);
+			observer = kind == "spec" || watches;
 		}
 		auto [line, sender] = C::Head(msg);        // UI-GAP-027 v3 R2
 		Add(line, kind, std::move(link), team, std::move(sender), observer, diagnostic);

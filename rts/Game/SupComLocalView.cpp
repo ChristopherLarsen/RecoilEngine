@@ -62,13 +62,9 @@ bool SupComLocalView::OrderFullView()
 	return (gu->spectatingFullView && !Active());
 }
 
-bool SupComLocalView::LockedView()
+// a human player of an army allied with this one is still in the match
+static bool HumanAllyPlays(int team)
 {
-	if (gu == nullptr || !gu->spectating || !teamHandler.IsValidTeam(gu->myPlayingTeam))
-		return false;
-
-	bool allyPlays = false;
-
 	for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
 		const CPlayer* c = playerHandler.Player(p);
 
@@ -77,13 +73,39 @@ bool SupComLocalView::LockedView()
 			continue;
 
 		// Use the army the player actually played, even after /specteam.
-		if (!teamHandler.Team(c->team)->isDead && teamHandler.AlliedTeams(gu->myPlayingTeam, c->team)) {
-			allyPlays = true;
-			break;
-		}
+		if (!teamHandler.Team(c->team)->isDead && teamHandler.AlliedTeams(team, c->team))
+			return true;
 	}
 
+	return false;
+}
+
+bool SupComLocalView::LockedView()
+{
+	if (gu == nullptr || !gu->spectating || !teamHandler.IsValidTeam(gu->myPlayingTeam))
+		return false;
+
+	const bool allyPlays = HumanAllyPlays(gu->myPlayingTeam);
+
 	return KT1::Core::MatchObservers::LockedView(gu->myPlayingTeam, KT1::MatchObserversApi::DefeatViewAllowed(), allyPlays);
+}
+
+bool SupComLocalView::StillPlays(int player)
+{
+	if (gameSetup == nullptr || !playerHandler.IsValidPlayer(player))
+		return false;
+	if (!playerHandler.Player(player)->spectator)
+		return true;
+	if (gameSetup->hostDemo)
+		return false;
+
+	// The setup tells a defeated player from someone who joined as an observer (their team is 0).
+	const auto& start = gameSetup->GetPlayerStartingDataCont();
+	if (player >= static_cast<int>(start.size()) || start[player].spectator || !teamHandler.IsValidTeam(start[player].team))
+		return false;
+
+	const int team = start[player].team;
+	return KT1::Core::MatchObservers::StillPlays(true, team, KT1::MatchObserversApi::DefeatViewAllowed(), HumanAllyPlays(team));
 }
 
 void SupComLocalView::AlliedSight()

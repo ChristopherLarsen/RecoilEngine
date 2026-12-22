@@ -38,9 +38,10 @@ S::Rgba Colour(const std::string& kind, float alpha) {   // PARITY: C::PingColou
 	const auto [r, g, b] = C::PingColour(kind);
 	return {r, g, b, alpha};
 }
+bool Watching() { return M::Spectating() && !M::Plays(M::MyPlayer()); }   // PARITY: a defeated player with a playing ally still has the army's feed
 bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
 	const int me = M::MyTeam();
-	return C::ReceivesPing(M::Spectating(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me), launch, M::FullView());
+	return C::ReceivesPing(Watching(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me), launch, M::FullView());
 }
 bool CanSend() {
 	if (M::Replay() || M::Spectating()) return false;

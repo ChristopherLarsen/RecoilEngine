@@ -2541,7 +2541,7 @@ void CLuaHandle::HandleLuaMsg(int playerID, int script, int mode, const std::vec
 
 				switch (mode) {
 					case 0: { sendMsg = true; } break;
-					case 's': { sendMsg = gu->spectating; } break;
+					case 's': { sendMsg = gu->spectating && !SupComLocalView::StillPlays(gu->myPlayerNum); } break;   // KT1: a defeated player with a playing ally is no observer yet
 					case 'a': {
 						const CPlayer* player = playerHandler.Player(playerID);
 
@@ -2550,8 +2550,8 @@ void CLuaHandle::HandleLuaMsg(int playerID, int script, int mode, const std::vec
 
 						if (SupComLocalView::OrderFullView()) {
 							sendMsg = true;
-						} else if (player->spectator) {
-							sendMsg = gu->spectating;
+						} else if (player->spectator && !SupComLocalView::StillPlays(playerID)) {
+							sendMsg = gu->spectating && !SupComLocalView::StillPlays(gu->myPlayerNum);
 						} else {
 							const int msgAllyTeam = teamHandler.AllyTeam(player->team);
 							sendMsg = teamHandler.Ally(msgAllyTeam, gu->myAllyTeam);
