@@ -83,6 +83,7 @@ public:
 
 	static constexpr size_t WRECK_POSE_EACH = 6;
 	std::vector<float> WreckPose() const;   // what a death clip leaves its wreck: x, y, z, then the three turns, by piece; empty: none
+	bool ProductBay(float3& at, bool& open) const;   // UnitScriptClips.cpp: UnitScriptApi.h, ProductBay
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
@@ -146,6 +147,7 @@ private:
 		KT1::Core::UnitScript::WalkClips::Set clips;   // the model's own walk and turns, for the generic leg cycle
 		KT1::Core::UnitAnim::ClipPlayer::Set roleClips;   // the model's own clips for a job (construction, death)
 		bool hasRoleClips = false;
+		int productPad = -1;              // a mobile factory's build point, in a bay its BuildOpen clip opens; -1: it has no bay
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;

@@ -186,6 +186,10 @@ bool TakeDeathPose(int32_t unit, float& rx, float& rz) {
 	r->poses.erase(it);
 	return true;
 }
+bool ProductBay(const CUnit& maker, float3& at, bool& open) {
+	const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(maker.script);
+	return us != nullptr && us->ProductBay(at, open);
+}
 
 } // namespace UnitScripts
 

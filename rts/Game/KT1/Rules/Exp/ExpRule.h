@@ -49,6 +49,8 @@ private:
 	std::map<std::string, Core::Exp::Remnant> remnants;   // by unit code, in lower case
 	void BuildDefs();
 	void Flush();
+	void InBays();                                // builds that stand in their carrier's bay
+	void LeaveBays(int32_t id);                  // `id`, or what it was building, is seen again
 	void RollOff(int32_t id, int32_t carrier);   // a finished non-flying build leaves beside its carrier
 	void Make(const Core::Exp::Due& d);
 	void Orders();

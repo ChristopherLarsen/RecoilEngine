@@ -181,3 +181,11 @@ void CKT1UnitScript::AimArm(int piece, int axis, float speed, float angle) {
 	if (ClipOwns(piece) && !definition->roleClips.aims) return;
 	Turn(piece, axis, speed, ClipArmBase(piece, axis) + angle);
 }
+
+// PARITY: UEL0401_script.lua, the product is attached to the bay's build point and hidden until the open clip has ended
+bool CKT1UnitScript::ProductBay(float3& at, bool& open) const {
+	if (definition->productPad < 0) return false;
+	at = unit->GetObjectSpacePos(pieces[definition->productPad]->GetAbsolutePos());
+	open = state->clip.role == CP::BUILD_OPEN && CP::AtEnd(state->clip, definition->roleClips.clips[CP::BUILD_OPEN]);
+	return true;
+}

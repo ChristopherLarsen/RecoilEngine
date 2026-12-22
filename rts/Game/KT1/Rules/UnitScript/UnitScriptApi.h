@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "System/float3.h"
+
 #include "Game/KT1/Rules/UnitAnim/UnitAnimConfig.h"
 
 class CFeature;
@@ -24,6 +26,8 @@ bool TakeDeathPose(int32_t unit, float& rx, float& rz);             // once; fal
 // A model's own death clip ends in a pose of every piece, and the wreck, drawn with the same model, lies in it (UnitScript::WreckPose).
 void KeepWreckPose(const CUnit& unit, std::vector<float> pose);     // the hull goes; its wreck may come after it. Empty: nothing
 bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no death clip, or another model
+// where a mobile factory's product stands while it is made, and whether the clip that opens the bay over it has ended; false: no bay
+bool ProductBay(const CUnit& maker, float3& at, bool& open);
 
 } // namespace KT1::UnitScripts
 
