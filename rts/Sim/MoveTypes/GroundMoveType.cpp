@@ -21,10 +21,10 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Game/KT1/Core/Move/BoxContact.h" // DS-000253
+#include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
-#include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
