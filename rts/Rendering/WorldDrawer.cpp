@@ -10,6 +10,7 @@
 #include "Game/KT1/UI/Front/ModelKeep.h" // KT1 hook: ModelKeep
 #include "Game/KT1/Draw/FarView/KT1FarView.h" // KT1 hook: FarView
 #include "SupComZoomLevel.h"
+#include "Rendering/Units/SupComModelCutoff.h" // KT1 hook: Icons
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
@@ -203,6 +204,8 @@ void CWorldDrawer::Kill()
 	CUnitDrawer::KillStatic(gu->globalReload); // depends on unitHandler, cubeMapHandler
 	CProjectileDrawer::KillStatic(gu->globalReload);
 	NanoParticles::Renderer::KillStatic();
+
+	SupComModelCutoff::Reset(); // KT1 hook: Icons (mesh chains and cut-offs are by def; also when the models are kept)
 
 	// KT1 hook: ModelKeep (Launch from the skirmish setup keeps the models, their VAO and textures)
 	if (!(gu->globalReload && KT1::Front::ModelKeep::TakeKeep())) {
