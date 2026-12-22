@@ -193,7 +193,8 @@ inline bool WithinTolerance(float error, float tolerance) { return error <= tole
 // near the vertical: there the error is what the bearing moves the shot by, against the pitch's tolerance
 constexpr float STEEP = 1.396f;   // DESIGN: 80 degrees
 inline bool SteepAim(float pitch) { return std::fabs(pitch) >= STEEP; }
-inline float BearingError(float yawError, float pitch) { return SteepAim(pitch) ? yawError * std::fabs(std::cos(pitch)) : yawError; }
+// cosPitch: from the caller, because synced code takes its cosine from math:: (streflop), which Core does not include
+inline float BearingError(float yawError, float pitch, float cosPitch) { return SteepAim(pitch) ? yawError * std::fabs(cosPitch) : yawError; }
 
 // PARITY: FiringTolerance of all four command units' guns and overcharge, degrees; for a weapon whose data states none
 constexpr float COMMAND_TOLERANCE = 2;

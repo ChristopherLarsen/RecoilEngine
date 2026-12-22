@@ -558,13 +558,14 @@ KT1_CASE("UNITSCRIPT-AIM-STILL", "a firing tolerance of 0 accepts a turret on it
 }
 
 KT1_CASE("UNITSCRIPT-AIM-DOWN", "a gun over its target may fire at any bearing; a level one still turns to it first") {
+	const auto Bearing = [](float yawError, float pitch) { return BearingError(yawError, pitch, std::cos(pitch)); };
 	constexpr float PI = 3.14159265358979f, RAD = PI / 180, FLOOR = 0.02f;   // the script's floor of the pitch tolerance
 	for (const float off : {10 * RAD, PI / 2, PI}) {
-		KT1_CHECK(SteepAim(-89.9f * RAD) && WithinTolerance(BearingError(off, -89.9f * RAD), FLOOR));
-		KT1_CHECK(WithinTolerance(BearingError(off, PI / 2), FLOOR));
-		KT1_CHECK(!SteepAim(-45 * RAD) && BearingError(off, -45 * RAD) == off && BearingError(off, 0) == off);
+		KT1_CHECK(SteepAim(-89.9f * RAD) && WithinTolerance(Bearing(off, -89.9f * RAD), FLOOR));
+		KT1_CHECK(WithinTolerance(Bearing(off, PI / 2), FLOOR));
+		KT1_CHECK(!SteepAim(-45 * RAD) && Bearing(off, -45 * RAD) == off && Bearing(off, 0) == off);
 	}
-	KT1_CHECK(!WithinTolerance(BearingError(PI / 2, -81 * RAD), FLOOR));   // steep, yet the shot would land well beside it
+	KT1_CHECK(!WithinTolerance(Bearing(PI / 2, -81 * RAD), FLOOR));   // steep, yet the shot would land well beside it
 }
 
 KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire while its unit moves") {

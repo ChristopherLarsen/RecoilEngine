@@ -208,8 +208,8 @@ void CLargeBeamLaserProjectile::Draw()
 				const auto strip = [&](float size, const uint8_t* colour) {
 					uint8_t ca[4], cb[4];
 					for (int i = 0; i < 4; i++) {
-						ca[i] = i < 3 ? static_cast<uint8_t>(colour[i] * la) : colour[i];
-						cb[i] = i < 3 ? static_cast<uint8_t>(colour[i] * lb) : colour[i];
+						ca[i] = i < 3 ? static_cast<uint8_t>(static_cast<int>(colour[i] * la)) : colour[i];
+						cb[i] = i < 3 ? static_cast<uint8_t>(static_cast<int>(colour[i] * lb)) : colour[i];
 					}
 					AddEffectsQuad<1>(
 						WT1->pageNum,

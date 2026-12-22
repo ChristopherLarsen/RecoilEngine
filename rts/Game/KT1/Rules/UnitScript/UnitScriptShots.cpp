@@ -150,7 +150,7 @@ int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float he
 	bool ok = !packed;
 	if (w.yaw >= 0) {
 		const float upper = w.yaw2 >= 0 ? TurnedAngle(w.yaw2, 1) : 0.0f;   // port 06-113: the two joints add
-		ey = US::BearingError(math::fabs(Wrap(TurnedAngle(w.yaw, 1) + upper - heading)), pitch);
+		ey = US::BearingError(math::fabs(Wrap(TurnedAngle(w.yaw, 1) + upper - heading)), pitch, math::cos(pitch));
 		ok = ok && US::WithinTolerance(ey, US::SteepAim(pitch) ? ptol : w.tolerance);
 	}
 	if (w.pitch >= 0) { ep = math::fabs(Wrap(-TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::WithinTolerance(ep, ptol); }
