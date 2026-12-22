@@ -1646,9 +1646,11 @@ static constexpr float DETOUR_CLEAR = 0.5f * SQUARE_SIZE;   // DESIGN: the gap k
 static constexpr int DETOUR_CHECK_FRAMES = 8;               // DESIGN: re-looked for this often while no detour is under way
 static constexpr float DETOUR_GATHER_MAX = 64.0f * SQUARE_SIZE;  // DESIGN: the widest circle a crowd is gathered in (PTH-001-J's row is 24 cells long)
 static bool CrowdDetourOn() { static const bool on = SupComSimSwitch::Get("SupComCrowdDetour", true); return on; }
-// PTH-002-I, candidate 1: a single standing unit on the way is gone round from a distance as well, not slid round at contact
-// (Core/Move/Standers.h). Mod option SupComGoRoundSingle, default 0: off until the scene pth002i has shown which cause it is
-static int DetourSeeds() { static const int n = KT1::Core::Move::StandersGoneRound(SupComSimSwitch::Get("SupComGoRoundSingle", false)); return n; }
+// PTH-002 R3a, PTH-002-I: a single standing unit on the way is gone round from a distance as well, not slid round at contact
+// (Core/Move/Standers.h). PARITY: the original's look ahead (CAiPathNavigator::UpdateCurrentPosition, each 7th tick, up to 4 x
+// the larger of footprint and top speed) plans again for any unit that does not move, one or many. Mod option
+// SupComGoRoundSingle, default 1 (0: one unit is left to the slide at contact, as before)
+static int DetourSeeds() { static const int n = KT1::Core::Move::StandersGoneRound(SupComSimSwitch::Get("SupComGoRoundSingle", true)); return n; }
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 {
@@ -1793,24 +1795,18 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		}
 	}
 	// short of the goal: its far edge at least a half footprint before it (a crowd round or beside the goal is R4's)
-	if (u1 <= 0.0f || u1 > len - half + 0.01f)
+	const KT1::Core::Move::WayRound way = KT1::Core::Move::RoundStanders(u0, u1, v0, v1, half, DETOUR_CLEAR, len);
+	if (!way.shortOfGoal)
 		return false;
-
-	const float rightV = v1 + half + DETOUR_CLEAR;
-	const float leftV = v0 - half - DETOUR_CLEAR;
-	const float vc = 0.5f * (v0 + v1);
-	int first = (vc < -0.5f)? 1: ((vc > 0.5f)? -1: ((rightV <= -leftV)? 1: -1));
-	const float nu = u0 - half - DETOUR_CLEAR;
-	const float fu = u1 + half + DETOUR_CLEAR;
 	// PTH-001 v3 R8 (PTH-001-J): close to the crowd (no room for a near corner ahead) the way round starts sideways along its
 	// near edge from where the unit is; the straight line to the far corner cut through the crowd, so no side was ever open
-	const float nuAt = std::max(nu, 0.0f);
+	const float nuAt = way.nearU;
 
 	for (int k = 0; k < 2; k++) {
-		const int s = (k == 0)? first: -first;
-		const float sv = (s > 0)? rightV: leftV;
+		const int s = (k == 0)? way.first: -way.first;
+		const float sv = (s > 0)? way.rightV: way.leftV;
 		const float3 nearP = opos + u * nuAt + v * sv;
-		const float3 farP = opos + u * fu + v * sv;
+		const float3 farP = opos + u * way.farU + v * sv;
 
 		const char* why = nullptr;
 		if (FootprintBlocked(farP) || FootprintOnStructure(farP))
@@ -1846,6 +1842,10 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		return true;
 	}
 
+	// one standing unit with no way round it (a held gap, a wall beside it): the slide at contact as before, looked at again at
+	// the original's interval (the line on to the goal is the costly test)
+	if (seeds == 1)
+		scDetourCheckFrame = gs->frameNum + KT1::Core::Move::STANDER_RELOOK_FRAMES;
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d a crowd on the way (%d standing), no open way round it", gs->frameNum, owner->id, seeds);
 	return false;
