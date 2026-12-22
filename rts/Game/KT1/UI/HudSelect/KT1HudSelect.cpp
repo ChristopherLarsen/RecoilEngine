@@ -380,18 +380,17 @@ private:
 		return out;
 	}
 
-	// port 17-167: a selection change that is no box drops the low-priority units (scouts) from a mixed selection
+	// PARITY:gamemain.lua DeselectSelens (OR6b): every selection change, a box too, drops the scouts that hide from a mixed selection
 	void DropLow() {
 		const auto own = M::Selection();
 		const auto keep = S::NonBox(own, [this](int u) {
 			const auto* d = U::Of(L, u);
-			return d != nullptr && d->Param("low_priority") == "1";
+			return d != nullptr && d->Param("low_priority") == "1" && U::Rule(u, "spc_toggle_cloak").value_or(0.0f) > 0.0f;
 		});
 		if (keep.size() != own.size()) U::Select(L, keep);
 	}
 	void SelectionChanged() {
 		const bool boxed = box && HudKit::Now() - box->at < SETTLE && !box->shift;
-		const bool anyBox = box && HudKit::Now() - box->at < SETTLE;
 		box.reset();
 		// A band that left the selection unchanged produces no callback. Never exempt a later hotkey selection.
 		if (const auto applied = std::exchange(bandApplied, std::nullopt); applied && *applied == M::Selection()) return;
@@ -399,9 +398,10 @@ private:
 		if (boxed) {                      // a box the engine applied: SEL-001
 			const auto out = Boxable(seen);
 			if (out.size() != seen.size()) U::Select(L, out);
+			DropLow();
 			return;
 		}
-		if (!anyBox) DropLow();
+		DropLow();
 		if (!M::Selection().empty() && !inspected.empty() && !(shiftInspect && HudKit::Now() - *shiftInspect < SETTLE)) Inspect({});
 	}
 
@@ -425,6 +425,7 @@ private:
 			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y), keys.shift);
 			if (!keys.shift) Inspect({});
 			U::Select(L, S::Band(band, p->before, keys.shift));
+			DropLow();
 			bandApplied = M::Selection();
 			return;
 		}

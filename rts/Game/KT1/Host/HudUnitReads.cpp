@@ -543,6 +543,16 @@ int TeamOf(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit == nullptr ? -1 : unit->team;
 }
+std::vector<Known> KnownOfTeam(lua_State* L, int team) {
+	std::vector<Known> out;
+	if (!teamHandler.IsValidTeam(team)) return out;
+	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
+		if (unit->isDead || unit->beingBuilt || !LuaUtils::IsUnitVisible(L, unit)) continue;
+		const float3 at = unit->GetErrorPos(gu->myAllyTeam, false);
+		out.push_back({unit->id, at.x, at.z});
+	}
+	return out;
+}
 std::optional<int> Transporter(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit == nullptr || unit->transporter == nullptr ? std::nullopt : std::optional<int>(unit->transporter->id);

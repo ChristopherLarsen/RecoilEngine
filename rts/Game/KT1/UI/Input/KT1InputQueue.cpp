@@ -434,6 +434,13 @@ private:
 
 	bool Press(bool key, float x, float y, int button) {
 		convert.reset();
+		removing = false;
+		// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): Shift+Ctrl+right-click takes a queued order away, at the release
+		if (key && button == Input::RIGHT_BUTTON && U::Keys().shift && U::Keys().ctrl && !HudKit::OverHud() && !OnMap(x, y)) {
+			const auto w = At(x, y);
+			removing = w && !w->rally;
+			if (removing) return true;
+		}
 		if (CoordinatePress(key, x, y, button)) return true;
 		if (area && button != Input::LEFT_BUTTON) {
 			area.reset();
@@ -591,6 +598,10 @@ private:
 		if (area) area->radius = Radius(*area, x, y);
 	}
 	void Release(float x, float y) {
+		if (std::exchange(removing, false)) {
+			if (const auto w = At(x, y); w && !w->rally && U::Keys().shift && U::Keys().ctrl) RemoveWaypoint(*w);
+			return;
+		}
 		if (const auto c = std::exchange(convert, std::nullopt)) {
 			if (!CanRestartAsPatrol(c->w)) return;             // reached or changed since the press
 			RestartAsPatrol(c->w);
@@ -627,7 +638,7 @@ private:
 			return;
 		}
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
-		MoveWaypoint(d->w, dest, hit);
+		MoveWaypoint(d->w, dest, hit, d->to);
 	}
 	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
@@ -806,8 +817,12 @@ private:
 	// the grabbed unit's queue (Q1-H1)
 	I::Queue Grabbed(const Waypoint& w) const { return w.unit != 0 ? QueueOf(L, w.unit) : I::Queue{}; }
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
-	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
+	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit, const std::optional<I::Point>& at) const {
 		if (dest) dest = I::Inside(*dest, Playable());
+		// a target that is a unit: the drop's place decides, whatever lies under it
+		std::vector<U::Known> army;
+		const bool unitTarget = w.target && *w.target >= 0.0f && *w.target < static_cast<float>(Input::MaxUnits());
+		if (unitTarget) army = U::KnownOfTeam(L, U::TeamOf(static_cast<int>(*w.target)));
 		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
@@ -815,7 +830,10 @@ private:
 				for (size_t i = 0; i < queue.size(); ++i) {
 					const auto& c = queue[i];
 					if (c.id != w.cmd || c.params.size() != 1 || c.params[0] != *w.target) continue;
-					if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
+					if (unitTarget) {
+						if (const auto to = at ? I::NearestOf(army, *at, u) : std::nullopt; to && static_cast<float>(*to) != *w.target)
+							Replace(u, c, i, {static_cast<float>(*to)});
+					} else if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
 					break;
 				}
 			} else if (dest) {
@@ -826,6 +844,19 @@ private:
 			}
 		}
 		if (!w.target && dest) EditRallies(w.pos, w.cmd, *dest);
+	}
+
+	// the order leaves the queue of every own unit that has it
+	void RemoveWaypoint(const Waypoint& w) const {
+		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
+		for (const int u: OwnUnits()) {
+			const auto queue = QueueOf(L, u);
+			std::optional<size_t> i;
+			if (!w.target) i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
+			else for (size_t k = 0; k < queue.size() && !i; ++k)
+				if (queue[k].id == w.cmd && queue[k].params.size() == 1 && queue[k].params[0] == *w.target) i = k;
+			if (i) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+		}
 	}
 
 	// PARITY:area-attack-order.lua, area-attack-ground-order.lua (OR5b): the click's own order on the point; with a circle, when
@@ -1008,6 +1039,7 @@ private:
 
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
+	bool removing = false;                  // OR4b: the right button went down on a marker with Shift and Ctrl held
 	std::optional<Convert> convert;         // port 17-160: the marker the right button went down on
 	std::optional<CursorText> patrolText;   // port 17-060
 	std::optional<Offered> offered;         // port 17-074: the attack under the pointer the hint is about

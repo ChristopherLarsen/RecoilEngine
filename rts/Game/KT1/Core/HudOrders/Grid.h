@@ -248,6 +248,12 @@ inline bool InToggleGroup(ToggleGroup group, std::string_view kind) {
 	if (group == ToggleGroup::IntelShield) return kind == "intel" || kind == "shield";
 	return true;
 }
+// PARITY:orders.lua (OR3b): what one press gives a selection; true: the switch works. Units that differ all go on, but a weapon or
+// special mode goes back to its first mode.
+inline bool TogglePress(std::string_view kind, bool anyOn, bool anyOff) {
+	if (anyOn && anyOff) return kind != "weapon" && kind != "special";
+	return anyOff;
+}
 inline std::string ToggleLabel(const std::string& kind) {
 	std::string out = kind.empty() ? "Toggle" : kind;
 	if (!kind.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));

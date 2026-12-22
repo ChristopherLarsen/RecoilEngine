@@ -223,6 +223,19 @@ inline std::optional<std::vector<float>> Retarget(int cmd, const Drop& hit, int 
 	if (hit.kind == Drop::Kind::Feature && cmd == RECLAIM) return std::vector<float>{static_cast<float>(maxUnits + hit.id)};
 	return std::nullopt;
 }
+// PARITY:faf-re CWldSession.cpp:6083-6123 (OR4b): an order on a unit, its marker dropped anywhere, goes to the unit of the old
+// target's army nearest the point; never to the unit that has the order. units: {id, x, z}
+template <typename Units> std::optional<int> NearestOf(const Units& units, const Point& at, int but) {
+	std::optional<int> best;
+	float least = 0.0f;
+	for (const auto& u: units) {
+		const float d = (u.x - at.x) * (u.x - at.x) + (u.z - at.z) * (u.z - at.z);
+		if (u.id == but || (best && (d > least || (d == least && u.id > *best)))) continue;
+		best = u.id;
+		least = d;
+	}
+	return best;
+}
 // the place (from 0) of the point waypoint at pos in a queue (UI-151 v2 R2 to R4)
 // Distinct commands can share a location, such as a move to a queued build site.
 // Editing one marker must leave coincident orders of other kinds intact.
