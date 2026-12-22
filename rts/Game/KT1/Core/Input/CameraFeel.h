@@ -126,9 +126,11 @@ inline float WidthOfEye(float eye, float hfovDeg) {
 // (icons, health bars, model and shadow cut-offs) with the width of the view at the focus, not with the eye distance.
 // Elmos; the same measure the model cut-off takes at each unit's own depth (Core::MeshDissolve::WidthAt).
 struct CameraZoom {
-	float width = 0.0f, hfovDeg = 60.0f;   // DESIGN: until the camera sets them
+	float width = 0.0f, hfovDeg = 60.0f, aspect = 1.0f;   // DESIGN: until the camera sets them
 	float Eye() const { return EyeOfWidth(width, hfovDeg); }   // where the camera stands
-	float Measure() const { return width; }                    // what the thresholds are compared with
+	// what the thresholds are compared with. PARITY (GeomCamera3.cpp BuildD3DProjectionMatrixFov): on a view taller than
+	// wide the angle spans the height (VFovOf), so the width really seen is the zoom times the aspect
+	float Measure() const { return aspect < 1.0f ? width * aspect : width; }
 };
 // C-4: where a zoom sits in its range, 0 (closest) .. 1 (furthest), in log zoom
 inline float ZoomShare(float w, float wMin, float wMax) {

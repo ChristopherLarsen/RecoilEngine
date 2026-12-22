@@ -163,7 +163,7 @@ public:
 	// the zoom measure the draw passes switch on (SupComZoomLevel, view settings): the visible width at the focus, in
 	// elmos. PARITY: the original's (Core::Input::CameraZoom); the eye distance is 0.79 to 0.87 of it
 	float GetSupComDist() const override { return curMeasure; }
-	float GetSupComMaxDist() const override { return lim.wMax; }   // PARITY (icons I-2): the switch clamp, the widest view
+	float GetSupComMaxDist() const override { return lim.wMax; }   // PARITY (icons I-2, GetMaxZoom): the switch clamp, the furthest zoom itself, no aspect
 	bool SupComIconsHidden() const override { return IconsHidden(); }   // PARITY (icons I-12, camera C-7): look key or free camera
 private:
 	bool rotated = false;         // the view is turned or tilted off the zoom's own north and angle (C-7)
