@@ -23,6 +23,8 @@ namespace KT1::Core::Input {
 // A rollover highlights only the focus army's unit. The optional all-unit
 // layer still draws allied units, using their normal style.
 inline bool HoverRange(int focusTeam, int team) { return focusTeam >= 0 && focusTeam == team; }
+// The all-unit layer leaves out a unit under construction; a selected or hovered one shows its rings all the same.
+inline bool OverlayRange(bool highlighted, bool beingBuilt) { return highlighted || !beingBuilt; }
 inline float RangeWidth(float width, bool hovered, bool minimum = false) {
 	constexpr float HOVER = 1.6f, INNER = 0.5f; // inner military stroke is half the outer stroke
 	return width * (hovered ? HOVER : 1.0f) * (minimum ? INNER : 1.0f);

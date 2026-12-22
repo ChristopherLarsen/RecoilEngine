@@ -683,6 +683,7 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(f.Shown("direct") && !f.Shown("radar") && f.Merged("direct") && !f.Merged("radar") && !f.When("hovered") && f.When("selected") && f.Any());
 	KT1_CHECK(Filters{}.Shown("radar") && !Filters{" +mil "}.Any());
 	KT1_CHECK(HoverRange(2, 2) && !HoverRange(2, 3) && !HoverRange(-1, -1));
+	KT1_CHECK(OverlayRange(false, false) && !OverlayRange(false, true) && OverlayRange(true, true));   // RNG-11: a building site
 	KT1_CHECK(RangeWidth(2.0f, true) > RangeWidth(2.0f, false));
 	KT1_CHECK_EQ(RangeWidth(2.0f, true, true) * 2, RangeWidth(2.0f, true));
 	KT1::Core::HudKit::Def builder;
