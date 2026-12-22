@@ -123,10 +123,11 @@ void Exp::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Exp::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != EX::SAVE_VERSION) return false;
-	Core::Registry::WalkIn a(r);
+	if (version < EX::MIN_SAVE_VERSION || version > EX::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r, version);
 	a(state);
 	if (!a.Ok()) return false;
+	state.LoadedFrom(version);
 	// DS-000145: the engine does not save this flag; the units are already loaded here (CregLoadSaveHandler LoadGame)
 	for (const int32_t id : state.RemnantUnits()) {
 		CUnit* u = Doors::Unit(id);
