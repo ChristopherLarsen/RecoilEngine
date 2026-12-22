@@ -87,6 +87,8 @@ public:
 	/// Lua supcomLuaAttackGoal (default false): while attacking a unit, keep the goal the command AI or Lua gives
 	/// (a Lua orbit, CMB-019 R2) instead of steering at the target itself
 	bool GetLuaAttackGoal() const { return luaAttackGoal; }
+	/// the combat state, by name (MOV-016 R4, R4b; for tests and traces)
+	const char* GetCombatStateName() const;
 	/// customParams supcom_air_combat_turn_rate, Lua supcomCombatTurnRate (degrees per second; 0: none): the turn rate
 	/// while the aircraft has an attack target (MOV-016 v5 R3), in place of the unit def's
 	float GetCombatTurnRate() const { return combatTurnRate * GAME_SPEED * 360.0f / SPRING_CIRCLE_DIVS; }
@@ -136,6 +138,7 @@ private:
 	/// MOV-PAR M-5: the highest reference height up to about 5 s of flight ahead along dir (no further than reach)
 	float LookAheadRef(const float3& dir, float reach) const;
 	void UpdateFall();
+	void UpdateSpin();
 	/// height above the ground during the idle lowering (elmos)
 	float UpdateIdleHeight();
 	float ReferenceHeight(float x, float z) const;
@@ -169,6 +172,11 @@ private:
 	float climbRate = 0.0f;      ///< elmos per frame
 	float fallGravity = 0.0f;    ///< elmos per frame squared
 	float tumbleRate = 0.0f;     ///< heading units per frame
+	/// MOV-014 v4 R5, customParams supcom_air_tumble_accel_max (0: tumbleRate alone): the spin of a killed aircraft
+	float tumbleAccelMax = 0.0f; ///< radians per frame squared
+	float3 spinRate;             ///< radians per frame about the body's right, up and front axes (falling)
+	float3 spinAccel;            ///< drawn once, at death
+	float3 lastRight, lastUp, lastFront; ///< the body axes one frame ago (the turning kept at death)
 	float combatTurnRate = 0.0f; ///< heading units per frame while attacking; 0 = the unit def's turn rate
 	float idleLandDelay = -1.0f; ///< frames; < 0 never lands when idle
 	float landDecay = 0.0f;      ///< per frame
@@ -181,7 +189,8 @@ private:
 	float jitterOffset = 0.0f;
 	float passSwing = 0.0f;      ///< elmos; 0 = plain steering (winged)
 	float maxBank = 0.0f;        ///< radians (winged, presentation)
-	float bankFactor = 0.0f;     ///< supcom_air_bank_factor; 0 = level (non-winged, 03-065, saved)
+	float bankFactor = 0.0f;     ///< supcom_air_bank_factor; 0 = level (non-winged, 03-065, saved), maxBank instead (winged)
+	float bankSlope = 0.0f;      ///< the displayed lean of a winged aircraft, as a tangent (MOV-016 v12 R3b)
 	float3 bankLastSpeed;        ///< last frame's velocity for the bank (03-065, saved)
 	bool bankForward = true;     ///< KT1 hook: AirMove (03-065, a_pfwd)
 	float transportDescent = 0.0f; ///< elmos per frame; 0 = the climb rate
@@ -238,6 +247,8 @@ private:
 	int combatState = ACS_NONE;
 	int combatUntil = -1;        ///< frame the current timed combat state ends
 	int turnFrames = 0;          ///< frames spent in the turn phases since the last break-off
+	/// customParams supcom_air_sustained_turn_s, in frames: this long in turn-back modes starts a break-off (MOV-016 R4)
+	int sustainedTurn = 0;
 	float combatHeight = -1.0f;  ///< wanted height while engaging an aircraft (elmos above the reference); < 0 none
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)
 	int idleStage = IDLE_NONE;
