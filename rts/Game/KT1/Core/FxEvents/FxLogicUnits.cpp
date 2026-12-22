@@ -120,9 +120,17 @@ void RaiseFogDeath(const FxEnv& env, const UnitNow& now) {
 	env.out.Raise(e);
 }
 
-void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, const Vec3& pos) {
-	env.state.pending.push_back({at, set, in.unit, in.now.defId, pos});
+void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, const Vec3& pos, float scale) {
+	env.state.pending.push_back({at, set, in.unit, in.now.defId, pos, scale});
 }
+
+// what the criteria effects need to know of the sets queued for a death
+struct DeathTimes {
+	float bound = 0.0f;               // map units
+	int32_t main = -1;                // steps until the main set; negative: not known
+	bool deep = false;
+	bool scripted = false;
+};
 
 // DS-000189 (the original's sinking effects): a ship or submarine that goes down keeps making effects at random places of
 // its hull, in rounds, while it sinks. The hull is taken to go down by its own height over the sink time. A place above the
@@ -139,36 +147,70 @@ void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, flo
 	const int32_t last = env.step + Rate::Steps(c.sink_seconds_per_size * size);
 	const float drop = sy * mu;                       // the hull goes down by its own height
 	const float floorY = env.world.groundHeight(env.world.ctx, p.x, p.z);
+	// PARITY: lua/sim/Unit.lua SinkDestructionEffects: the volume over 20, clamped, sizes a round, times a random half to all of it
+	const float full = std::clamp(sx * sy * sz * c.sink_scale_per_volume, c.sink_scale_min, c.sink_scale_max);
 	int32_t at = env.step;
 	for (int32_t round = 0; round < c.sink_rounds; ++round) {
 		const float wait = c.sink_wait_s[0] + Random(env) * (c.sink_wait_s[1] - c.sink_wait_s[0]);
 		const int32_t after = Rate::Steps(static_cast<float>(round) * c.sink_round_s + wait);   // the round, then its wait
 		const Vec3 spot = {p.x + (Random(env) - HALF) * sx * mu, Random(env) * sy * mu,
 			p.z + (Random(env) - HALF) * sz * mu};
+		const float scale = c.sink_scale_per_volume > 0.0f
+			? full * (c.sink_scale_low + (1.0f - c.sink_scale_low) * Random(env)) : 0.0f;
 		if (at > last) break;
 		const float gone = last > env.step ? static_cast<float>(at - env.step) / static_cast<float>(last - env.step) : 1.0f;
 		const float y = p.y + spot.y - drop * gone;   // where that place of the hull is by then
 		if (y < floorY) break;                         // on the sea floor: the sinking is over
 		const Vec3 at3 = {spot.x, y, spot.z};
 		const float depth = -y / mu;                  // map units under the water
-		if (depth < 0.0f) Later(env, at, plan.sinkAbove, in, at3);
-		else if (depth < c.sink_surface_units) Later(env, at, plan.sinkSurface, in, at3);
+		if (depth < 0.0f) Later(env, at, plan.sinkAbove, in, at3, scale);
+		else if (depth < c.sink_surface_units) Later(env, at, plan.sinkSurface, in, at3, scale);
 		else {
-			Later(env, at, plan.sinkBurst, in, at3);
-			Later(env, at, plan.sinkBubble, in, at3);
+			Later(env, at, plan.sinkBurst, in, at3, scale);
+			Later(env, at, plan.sinkBubble, in, at3, scale);
 		}
 		at += after;
 	}
 }
 
+// a unit's own death: every step of its script at its time. Steps until the main one (the last start, if none is marked)
+int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<DeathStep>& script, float bound, float sx, float sy,
+	float sz) {
+	const Vec3& p = in.now.pos;
+	const float mu = env.config.death.map_unit;
+	int32_t main = -1, latest = 0;
+	for (const DeathStep& s: script) {
+		const int32_t start = Rate::Steps(s.atS);
+		if (s.main && main < 0) main = start;
+		latest = std::max(latest, start);
+		for (int32_t i = 0; i < s.count; ++i) {
+			const float x = p.x + (Random(env) - HALF) * s.box * sx * mu;
+			const float y = p.y + (s.low + (s.high - s.low) * Random(env)) * sy * mu;
+			const float z = p.z + (Random(env) - HALF) * s.box * sz * mu;
+			Later(env, env.step + start + Rate::Steps(s.everyS * static_cast<float>(i)), s.set, in, {x, y, z}, bound * s.scale);
+		}
+	}
+	return main < 0 ? latest : main;
+}
+
 // fx_death_sets: the wait (one draw), a structure's timed hits (four draws each), then the base and extra sets
-void QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
+DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const DeathConfig& c = env.config.death;
-	if (!c.enabled) return;
+	DeathTimes times;
+	if (!c.enabled) return times;
 	const Vec3& p = in.now.pos;
 	const float mu = c.map_unit;
 	const float sx = in.now.box[0] / mu, sy = in.now.box[1] / mu, sz = in.now.box[2] / mu;
 	const DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	times.bound = c.bound_xz_factor * (sx + sz);
+	times.deep = layer == DeathLayer::Sub;
+	const SynUnitDef* def = UnitDef(env, in.now.defId);
+	if (layer == DeathLayer::Land && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
+		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
+		times.scripted = true;
+		times.main = QueueScript(env, in, env.defs.death.scripts[def->deathScript], times.bound, sx, sy, sz);
+		return times;
+	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
 	const DeathParts parts = PartsOfDeath(c, env.defs.death, KindOf(env, in.now.defId), layer, sx, sz, legacy,
 		env.world.randomRange, env.world.ctx);
@@ -191,15 +233,17 @@ void QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 			const float x = p.x + (Random(env) * SPAN - 1) * off * sx * mu;
 			const float y = p.y + Random(env) * sy * mu;
 			const float z = p.z + (Random(env) * SPAN - 1) * off * sz * mu;
-			Later(env, at, env.defs.death.timedSet, in, {x, y, z});
+			Later(env, at, env.defs.death.timedSet, in, {x, y, z}, times.bound);
 			at += env.world.randomRange(env.world.ctx, lo, hi) * tick;
 		}
 		at += c.timed_pause_ticks * tick;
 	}
 	const Vec3 middle = {p.x, p.y + sy * mu * HALF, p.z};
-	if (parts.base >= 0) Later(env, at, parts.base, in, middle);
-	if (parts.extra >= 0) Later(env, at, parts.extra, in, middle);
+	if (parts.base >= 0) Later(env, at, parts.base, in, middle, times.bound);
+	if (parts.extra >= 0) Later(env, at, parts.extra, in, middle, times.bound);
+	times.main = at - env.step;
 	QueueSinkSets(env, in, layer, sx, sy, sz);
+	return times;
 }
 
 void RingMark(const FxEnv& env, const Vec3& pos) {
@@ -211,7 +255,8 @@ void RingMark(const FxEnv& env, const Vec3& pos) {
 }
 
 // fx_blasts: a finished experimental's death: the largest core, its blast and a ring of marks
-void GiantDeath(const FxEnv& env, const UnitGoneIn& in) {
+void GiantDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& times) {
+	if (times.scripted) return;   // its script is the whole death
 	const SynUnitDef* d = UnitDef(env, in.now.defId);
 	if (d == nullptr || !d->giant || in.now.beingBuilt) return;
 	const Vec3& p = in.now.pos;
@@ -229,11 +274,12 @@ void GiantDeath(const FxEnv& env, const UnitGoneIn& in) {
 }
 
 // gfx_criteria_fx: the death for the criteria effects; a land death's wreck waits for the main blast
-void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in) {
+void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& times) {
 	if (!env.config.core.criteria_owns_hits) return;   // crit_fx_off: the gadget is off; port 02-078 #5: a killed construction site still gets the main blast and debris (PARITY: 02-078)
 	const CriteriaTimingConfig& c = env.config.criteria;
 	const Vec3& p = in.now.pos;
 	const DeathMedium medium = MediumOfDeath(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	const bool one = env.config.death.one_timeline && times.main >= 0;
 	if (Mapped(env.config, "UnitDestroyed", "CritDeath")) {
 		CritDeath e;
 		e.defId = in.now.defId;
@@ -242,19 +288,32 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in) {
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
+		if (one) {
+			e.bound = times.bound;
+			e.mainS = F(times.main) / F(Rate::StepsPerSecond());
+			e.deep = times.deep ? 1 : 0;
+		}
 		e.seen = env.world.seen(env.world.ctx, SightPos(in.now));
 		env.out.Raise(e);
 	}
 	const SynUnitDef* d = UnitDef(env, in.now.defId);
 	if (d == nullptr || medium != DeathMedium::Land) return;
 	CriteriaRng rng(in.unit);
-	const float mainAt = MainBlastAfterS(c, d->footprintRadius, medium, d->structure, rng);
+	const float mainAt = one ? F(times.main) / F(Rate::StepsPerSecond()) : MainBlastAfterS(c, d->footprintRadius, medium, d->structure, rng);
 	HideWait w;
 	w.x = p.x;
 	w.z = p.z;
 	w.reach = std::max(c.hide_reach_min, d->footprintRadius * c.map_unit * c.hide_reach_per_radius);
 	w.show = env.step + static_cast<int32_t>(std::ceil(mainAt * F(Rate::StepsPerSecond()))) + Rate::Steps(c.hide_after_s);
 	w.ends = env.step + Rate::Steps(c.hide_wait_s);
+	if (one && !in.now.beingBuilt) {
+		const float mu = env.config.death.map_unit;
+		w.unit = in.unit;
+		w.defId = in.now.defId;
+		w.sx = in.now.box[0] / mu;
+		w.sy = in.now.box[1] / mu;
+		w.sz = in.now.box[2] / mu;
+	}
 	env.state.hideWaits.push_back(w);
 }
 
@@ -296,11 +355,11 @@ void BuildSets(const FxEnv& env) {
 }
 
 // a death or damage-state set at a place; the DeathSet event says what was spawned
-void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const Vec3& pos, Priority priority) {
+void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const Vec3& pos, Priority priority, float scale = 0.0f) {
 	if (set < 0 || set >= static_cast<int32_t>(env.defs.deathSets.size())) return;
 	const EffectRef& effect = env.defs.deathSets[set];
 	// PARITY: the original has no effect cap (VFX-001 R10; WVFX-DTH-001 R14): a death's own sets are never dropped
-	if (!Spawn(env, effect, pos, UP, priority, 0.0f, {}, priority != Priority::Death)) return;
+	if (!Spawn(env, effect, pos, UP, priority, scale, {}, priority != Priority::Death)) return;
 	DeathSet e;
 	e.unit = unit;
 	e.defId = defId;
@@ -316,7 +375,7 @@ void DueSets(const FxEnv& env) {
 	size_t kept = 0;
 	for (size_t i = 0; i < pending.size(); ++i) {
 		const PendingSet p = pending[i];
-		if (env.step >= p.at) SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death);
+		if (env.step >= p.at) SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death, p.scale);
 		else pending[kept++] = p;
 	}
 	pending.resize(kept);
@@ -394,9 +453,9 @@ void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in) {
 	RaiseFogDeath(env, in.now);
 	ForgetBuilding(env.state, in.unit);
 	ForgetDamaged(env.state, in.unit);
-	if (!in.setsLater) QueueDeathSets(env, in);
-	GiantDeath(env, in);
-	CriteriaDeath(env, in);
+	const DeathTimes times = in.setsLater ? DeathTimes{} : QueueDeathSets(env, in);
+	GiantDeath(env, in, times);
+	CriteriaDeath(env, in, times);
 }
 
 void OnDeathSets(const FxEnv& env, const UnitGoneIn& in) { QueueDeathSets(env, in); }
@@ -412,6 +471,29 @@ void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build) {
 
 void OnUnitFinished(const FxEnv& env, int32_t unit) { ForgetBuilding(env.state, unit); }
 
+namespace {
+
+// the places of a fresh wreck that smoke, from the moment it shows
+void QueueWreckSmoke(const FxEnv& env, const HideWait& w, const Vec3& pos) {
+	const DeathConfig& c = env.config.death;
+	const int32_t set = env.defs.death.wreckSmoke;
+	if (!c.enabled || w.unit < 0 || set < 0) return;
+	const int32_t n = static_cast<int32_t>(std::floor(c.wreck_smoke_per_size * (w.sx + w.sy + w.sz))) + 1;
+	const float mu = c.map_unit;
+	UnitGoneIn in;
+	in.unit = w.unit;
+	in.now.defId = w.defId;
+	for (int32_t i = 0; i < n; ++i) {
+		const float x = pos.x + (Random(env) - HALF) * c.wreck_smoke_box * w.sx * mu;
+		const float y = pos.y + Random(env) * HALF * w.sy * mu;     // DESIGN: the lower half, where a burnt hull still stands
+		const float z = pos.z + (Random(env) - HALF) * c.wreck_smoke_box * w.sz * mu;
+		const float scale = c.wreck_smoke_scale[0] + (c.wreck_smoke_scale[1] - c.wreck_smoke_scale[0]) * Random(env);
+		Later(env, std::max(w.show, env.step), set, in, {x, y, z}, scale);
+	}
+}
+
+} // namespace
+
 // gfx_criteria_fx: the newest waiting death near a unit wreck hides it until its main blast
 void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Vec3& pos) {
 	if (!env.config.core.criteria_owns_hits) return;
@@ -421,6 +503,7 @@ void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Ve
 		const HideWait w = waits[i - 1];
 		if (!(std::abs(w.x - pos.x) + std::abs(w.z - pos.z) < w.reach)) continue;
 		waits.erase(waits.begin() + static_cast<std::ptrdiff_t>(i - 1));
+		QueueWreckSmoke(env, w, pos);
 		if (w.show > env.step) {
 			env.out.hideFeatures.push_back(feature);
 			std::erase_if(env.state.hidden, [&](const HiddenFeature& h) { return h.feature == feature; });

@@ -153,6 +153,9 @@ struct CritDeath {                      // [crit_death] a finished unit died (th
 	Vec3 pos;
 	DeathMedium medium = DeathMedium::None;
 	int32_t heading = 0;
+	float bound = 0.0f;                 // map units: the size the death's sets were chosen by (with mainS)
+	float mainS = -1.0f;                // seconds until the death's main set; negative: the criteria effects plan their own blasts
+	uint8_t deep = 0;                   // it died under water: no fire and no debris
 	SeenMask seen = 0;
 };
 

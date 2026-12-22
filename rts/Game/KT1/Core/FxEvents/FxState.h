@@ -86,6 +86,7 @@ struct SynUnitDef {
 	bool giant = false;
 	bool structure = false;                          // speed 0 and cannot fly (the criteria chain)
 	float footprintRadius = 0.0f;                    // U
+	int32_t deathScript = -1;                        // DeathPlan::scripts index; -1: none
 };
 
 struct SynFeatureDef { bool unitWreck = false; };
@@ -110,8 +111,13 @@ struct FxDefs {
 
 // ---------------------------------------------------------------- state
 
-struct PendingSet { int32_t at = 0; int32_t set = -1; int32_t unit = -1, defId = -1; Vec3 pos; };
-struct HideWait { float x = 0.0f, z = 0.0f, reach = 0.0f; int32_t show = 0, ends = 0; };
+struct PendingSet { int32_t at = 0; int32_t set = -1; int32_t unit = -1, defId = -1; Vec3 pos; float scale = 0.0f; };   // scale: the set's size number, `d` in its effect
+struct HideWait {
+	float x = 0.0f, z = 0.0f, reach = 0.0f;
+	int32_t show = 0, ends = 0;
+	int32_t unit = -1, defId = -1;      // the dead unit and its hit box, map units: its wreck's smoke; -1: no smoke
+	float sx = 0.0f, sy = 0.0f, sz = 0.0f;
+};
 struct HiddenFeature {
 	int32_t feature = -1, show = 0;
 	uint8_t live = 0;     // the hidden feature still occupies this id

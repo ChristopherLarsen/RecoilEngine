@@ -129,3 +129,18 @@ KT1_RATE_CASE("FXSINK-FLOOR", "the sinking ends where the hull reaches the sea f
 	Run(r, 11, 12.0f);
 	KT1_CHECK_EQ(Sunk(r).size(), size_t(2));
 }
+
+KT1_RATE_CASE("FXSINK-SCALE", "a round's size number is the hull's volume over 20, clamped, times a random half to all of it") {
+	Rig r;
+	r.world.ground = -100.0f;
+	r.world.draw = 0.0f;
+	SinkData(r);
+	r.config.death.sink_scale_per_volume = 0.05f;
+	r.Init();
+	r.world.units[7] = Boat(2, 0.0f, 48.0f);                     // 2 x 6 x 2 = 24 map units cubed: 1.2
+	OnUnitDestroyed(r.Env(10), {7, r.world.units[7]});
+	Run(r, 10, 1.0f);
+	KT1_CHECK(!r.out.spawns.empty());
+	for (const EffectSpawn& s : r.out.spawns)
+		if (s.effect == Effect(r, "SS")) KT1_CHECK(s.length > 0.59f && s.length < 0.61f);
+}

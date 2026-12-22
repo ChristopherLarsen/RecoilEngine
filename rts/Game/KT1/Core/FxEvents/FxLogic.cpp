@@ -471,7 +471,15 @@ bool RelayCrash(const FxEnv& env, int32_t unit) {
 	Crash e;
 	e.unit = unit;
 	UnitNow now;
-	if (env.world.unit(env.world.ctx, unit, now)) e.defId = now.defId;
+	if (env.world.unit(env.world.ctx, unit, now)) {
+		e.defId = now.defId;
+		// PARITY: lua/defaultunits.lua AirUnit OnKilled: one hit explosion on the hull where it is killed, then it falls
+		const DeathConfig& d = env.config.death;
+		const int32_t set = env.defs.death.airKillSet;
+		if (d.enabled && d.one_timeline && set >= 0 && set < static_cast<int32_t>(env.defs.deathSets.size()))
+			Spawn(env, env.defs.deathSets[set], {now.pos.x, now.pos.y + now.box[1] * 0.5f, now.pos.z}, UP, Priority::Death,
+				d.bound_xz_factor * (now.box[0] + now.box[2]) / d.map_unit, {}, false);
+	}
 	env.out.Raise(e);
 	return true;
 }

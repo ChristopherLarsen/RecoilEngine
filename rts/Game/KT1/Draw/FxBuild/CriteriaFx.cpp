@@ -54,6 +54,8 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	d.pos = e.pos;
 	d.sight = {e.pos.x, e.pos.y + def.height, e.pos.z};
 	d.radius = d.bound = def.radius / timing.map_unit;     // the model radius until real footprints exist
+	if (e.mainS >= 0.0f) d.radius = d.bound = e.bound;     // the size its sets were chosen by
+	d.deep = e.deep != 0;
 	d.medium = e.medium == DeathMedium::None ? DeathMedium::Land : e.medium;
 	d.structure = def.speed == 0.0f && (def.flags & Fx::UnitDefFlag::CanFly) == 0;
 	d.smokes = d.medium == DeathMedium::Land && (def.flags & Fx::UnitDefFlag::AnimatedDeath) == 0;
@@ -153,7 +155,9 @@ void OnDeath(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c, cons
 	DeathRec d = RecordOf(c, timing, e, def);
 	d.id = book.nextDeath++;
 	Fx::CriteriaRng rng(e.unit);     // the same numbers as the synced half, which hides the wreck until the main blast
-	const Fx::DeathChain chain = Fx::PlanDeathChain(timing, d.radius, d.medium, d.structure, 0.0f, rng);
+	Fx::DeathChain chain;
+	if (e.mainS >= 0.0f) chain.mainS = e.mainS;     // the sets make the blasts; one main blast with their main one
+	else chain = Fx::PlanDeathChain(timing, d.radius, d.medium, d.structure, 0.0f, rng);
 	const float from = now + chain.delayS;
 	for (int32_t i = 0; i < chain.count && i < Fx::CHAIN_MAX; i++)
 		s.queue.push_back({from + chain.timesS[i], Timed::Chain, d.id, d.pos, d.radius});
