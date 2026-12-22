@@ -334,6 +334,9 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 
 // ---- weapon charge (REQ ECO-018) ----
 
+// what this charge costs its unit
+static float ChargeCost(const TimedContext& cx, const ChargeSlot& c) { return cx.defs.charges[c.weaponDef].cost * c.energy; }
+
 bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
 	if (c == nullptr) return true;
@@ -341,9 +344,8 @@ bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 		c->started = true;
 		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost; else c->charging = true;
 	}
-	const float cost = cx.defs.charges[c->weaponDef].cost;
-	if (c->drawn >= cost - cx.params.chargeReadyEpsilon) {
-		c->drawn = 0; c->charging = true;                                                       // R2: the next charge starts
+	if (c->drawn >= ChargeCost(cx, *c) - cx.params.chargeReadyEpsilon) {
+		c->drawn = 0; c->charging = true; c->energy = 1; c->speed = 0;                          // R2: the next charge starts
 		ChargeFired ev; ev.unit = unit; ev.weapon = weapon;
 		Tell(state, cx.params, step, ev, world);                                                // look only
 		if (state.keepShots) state.shotLog.push_back({step, unit});
@@ -376,7 +378,7 @@ void ChargeArm(TimedState& state, const TimedContext& cx, int32_t unit, TimedWor
 void ChargeSet(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float drawn, TimedWorld& world) {
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
 	if (c == nullptr) return;
-	c->drawn = drawn; c->started = true; c->charging = drawn < cx.defs.charges[c->weaponDef].cost;
+	c->drawn = drawn; c->started = true; c->charging = drawn < cx.defs.charges[c->weaponDef].cost; c->energy = 1; c->speed = 0;
 }
 
 void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float want, float share) {
@@ -386,10 +388,23 @@ void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_
 	if (s == DenseIndex::NONE) return;
 	ChargeSlot& c = state.charge[s][weapon - 1];
 	if (!c.used) return;
-	const float cost = cx.defs.charges[c.weaponDef].cost;
+	const float cost = ChargeCost(cx, c);
 	c.pending -= want;
 	c.drawn += want * share;                                                                    // R4: scaled, kept at zero
 	if (c.drawn >= cost - cx.params.chargeReadyEpsilon) { c.drawn = cost; c.charging = false; }
+}
+
+// PARITY: lua sim/weapons/DefaultProjectileWeapon.lua StartEconomyDrain, a charge's energy and pace are the unit's as it begins.
+// False: a beam that waits for the economy, or a charge with nothing to pay
+static bool ChargeBegin(ChargeSlot& c, const ChargeSpec& spec, int32_t unit, TimedWorld& world) {
+	if (c.speed > 0) return true;
+	const float energy = std::max(world.ChargeEnergy(unit), 0.0f), speed = world.ChargeSpeed(unit);
+	const float pace = speed > 0 ? speed : 1.0f;
+	if (spec.beam && !world.EnergyCarries(world.UnitTeam(unit), spec.cost * energy, spec.drain * energy * pace)) return false;
+	c.drawn *= energy; c.energy = energy; c.speed = pace;                                       // drawn: what a test gave it, else 0
+	if (energy > 0) return true;
+	c.charging = false;
+	return false;
 }
 
 void RunCharges(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
@@ -409,11 +424,11 @@ void RunCharges(TimedState& state, const TimedContext& cx, int32_t step, TimedWo
 			const ChargeSpec& spec = cx.defs.charges[c.weaponDef];
 			if (c.charging && (step + u) % cx.params.chargeLookSteps == 0 && c.sent != c.drawn) {   // look only
 				c.sent = c.drawn;
-				ChargeProgress ev; ev.unit = u; ev.weapon = i + 1; ev.progress = c.drawn / spec.cost;
+				ChargeProgress ev; ev.unit = u; ev.weapon = i + 1; ev.progress = c.drawn / ChargeCost(cx, c);
 				Tell(state, cx.params, step, ev, world);
 			}
-			if (c.charging && c.drawn < spec.cost) {
-				const float want = std::min(spec.drain / static_cast<float>(cx.params.stepsPerSecond), spec.cost - c.drawn - c.pending);
+			if (c.charging && ChargeBegin(c, spec, u, world) && c.drawn < ChargeCost(cx, c)) {
+				const float want = std::min(spec.drain * c.energy * c.speed / static_cast<float>(cx.params.stepsPerSecond), ChargeCost(cx, c) - c.drawn - c.pending);
 				if (want > cx.params.chargeMinRequest) {
 					c.pending += want;
 					world.RequestEnergy(world.UnitTeam(u), want, u, i + 1);

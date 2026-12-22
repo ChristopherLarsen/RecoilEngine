@@ -50,6 +50,7 @@ struct ChargeSpec {
 	float cost = 0;                         // customParams.shot_cost_energy; 0: not a charged weapon
 	float drain = 0;                        // energy a second: drain_energy, else cost / max(reload, 1 / rate)
 	bool firstFree = false;                 // customParams.charge_first_shot_free: the original's EnergyChargeForFirstShot = false
+	bool beam = false;                      // a beam starts no charge the economy cannot carry (the original's EconomySupportsBeam)
 };
 
 struct UnitTimed {
@@ -120,6 +121,9 @@ public:
 	virtual void WriteStunParam(int32_t unit, bool on) = 0;
 	// the economy (GG.Eco.Request): energy for one weapon's charge, answered later by ChargeGrant
 	virtual void RequestEnergy(int32_t team, float want, int32_t unit, int32_t weapon) = 0;
+	virtual float ChargeEnergy(int32_t /*unit*/) { return 1.0f; }               // times a charge's energy (adjacency)
+	virtual float ChargeSpeed(int32_t /*unit*/) { return 1.0f; }                // times its drain: the rate of fire bonus
+	virtual bool EnergyCarries(int32_t /*team*/, float /*cost*/, float /*drain*/) { return true; }   // the store holds the cost or the income the drain
 	virtual void Show(const ChargeProgress& event) = 0;
 	virtual void Show(const ChargeFired& event) = 0;
 };
@@ -137,6 +141,8 @@ struct ChargeSlot {
 	float pending = 0;                      // asked of the economy and not yet answered
 	float sent = -1;                        // the progress the last look event told
 	int32_t weaponDef = 0;
+	float energy = 1;                       // World::ChargeEnergy as this charge began: drawn and pending are after it
+	float speed = 0;                        // World::ChargeSpeed as this charge began; 0: not begun
 };
 
 struct StunLogEntry {

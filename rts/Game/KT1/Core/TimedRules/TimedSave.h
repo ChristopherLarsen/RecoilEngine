@@ -3,7 +3,7 @@
 //
 // Kept (TimedState): the unit limit and the row ids (both checked: the save's slots are by row), every unit in the
 // dense index in slot order with its row slots (state, due), its charge slots (used, started, charging, drawn,
-// pending, sent, weapon def) and stunEnabled (a slot or charge slot at its blank value is written as a bit only);
+// pending, sent, weapon def, energy, speed) and stunEnabled (a slot or charge slot at its blank value is written as a bit only);
 // crushers, charging, footfallers and treadCrushers; the stun pulse (save 4): pulsers, the ready and protected steps
 // of the units that have one, and the growing pulses; each footfaller's last position, travel and side and each tread
 // crusher's due step (save 5: an older save has none, and RunFootfall and RunTreadCrush seed them); the due wheel's last taken
@@ -26,8 +26,8 @@
 
 namespace KT1::Core::TimedRules {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list; 3: the treadCrushers list;
-                                       // 4: the stun pulse; 5: the footfall and tread timers)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list; 3: the treadCrushers list;
+                                       // 4: the stun pulse; 5: the footfall and tread timers; 6: a charge's energy and speed)
 constexpr uint32_t LEGACY_VERSION = 3; // DESIGN: the oldest still loaded (no stun pulse, no footfall and tread timers)
 
 // the rule's part: what the glue Lua handed once (Spring.KT1.TimedRules.Drive and Hooks)
