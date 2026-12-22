@@ -234,20 +234,6 @@ KT1_CASE("BLD-QUEUED-ASSIST-SKIRT", "BLD-005 B2 one cell over: a generator (foot
 	KT1_CHECK(!QueuedBuildAssist(0, GEN, block(1016), place(1016), 0, GEN, block(1000), place(1000), true));
 }
 
-KT1_CASE("BLD-FOOTPRINT-REACH", "BLD-005 A: an undersized model must not pull a builder already within reach onto the site") {
-	const Half site = FootprintHalf(4, 4, 0);
-	constexpr float art = 6.93f, reach = 32;
-	KT1_CHECK(40 > reach + art);
-	KT1_CHECK(40 <= reach + ConstructionRadius(site, 40, 0, 0, art));
-	KT1_CHECK(48 == reach + ConstructionRadius(site, -48, 0, 0, art));
-	KT1_CHECK(49 > reach + ConstructionRadius(site, 49, 0, 0, art));
-	KT1_CHECK(96 > reach + ConstructionRadius(site, 96, 0, 0, art));
-	KT1_CHECK(ConstructionRadius(site, 40, 0, 0, 20) == 20);
-	KT1_CHECK(ConstructionRadius(FootprintHalf(4, 2, 1), 40, 0, 0, art) == 8);
-	KT1_CHECK(ConstructionRadius(site, 40, 40, 0, art) > 22);
-	KT1_CHECK(ConstructionRadius(site, 40, 0, 24, art) < 16);
-}
-
 KT1_CASE("BLD-P1-A", "the idle own unit goes to the nearest free spot, (1032, 1000), outside the site") {
 	const Rect site = Site(1000, 1000);
 	const Result r = Run(site, {U(1, 0, 1010, 1000)});

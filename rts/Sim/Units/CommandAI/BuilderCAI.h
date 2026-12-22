@@ -102,7 +102,7 @@ private:
 
 	bool MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed = false);
 	bool MoveInBuildRange(const float3& pos, float radius, const bool checkMoveTypeForFailed = false);
-	bool KT1StandWalk(float objRadius);
+	bool KT1StandWalk(const UnitDef* def, const float3& pos, int facing, float objRadius, bool clear);
 	bool KT1WorkOrder(const Command& c, bool& outOfRange) const;
 	bool KT1PausedUpdate();   // KT1 hook: DS-000202
 
@@ -158,6 +158,7 @@ private:
 	int kt1StandState = 0;
 	int kt1StandFrame = 0;
 	int kt1StandTries = 0;
+	int kt1StandUnit = -1;   // the unit a repair order walks up to (its factory when that is guarded)
 	bool kt1PauseLifted = false;   // DS-000202: this update runs the order behind the pause
 
 	bool range3D;
