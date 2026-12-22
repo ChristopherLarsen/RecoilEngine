@@ -17,4 +17,12 @@ float ReachFor(const Weapons& weapons, float fallback, CanTake&& canTake, Range&
 	return reach > 0.0f ? reach : fallback;
 }
 
+// how near an attack order brings the unit: a manual-fire weapon (the commander's special shot) does not count, unless the order
+// is its own. PARITY: the original leaves ManualFire weapons out of the attack range (CAiAttackerImpl::GetMaxWeaponRange), CMB-004 v6 K
+template<class Weapons, class IsManual, class Range>
+float AttackReach(const Weapons& weapons, float longest, bool manualOrder, IsManual&& isManual, Range&& range) {
+	if (manualOrder) return longest;
+	return ReachFor(weapons, longest, [&](const auto& w) { return !isManual(w); }, range);
+}
+
 } // namespace KT1::Core::Orders
