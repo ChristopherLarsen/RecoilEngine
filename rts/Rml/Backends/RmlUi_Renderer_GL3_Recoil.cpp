@@ -28,6 +28,7 @@
  *
  */
 
+#include "Game/KT1/Core/DrawHost/PictureReuse.h" // KT1 hook: HUD picture reuse
 #include "RmlUi_Renderer_GL3_Recoil.h"
 #include <RmlUi/Core/Log.h>
 
@@ -38,6 +39,7 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "Rendering/Textures/Bitmap.h"
+#include "System/Config/ConfigHandler.h" // KT1 hook: HUD picture reuse
 #include "System/Log/ILog.h"
 #include "RmlUi/Core/Mesh.h"
 #include "RmlUi/Core/Colour.h"
@@ -46,6 +48,8 @@
 #include "RmlUi/Core/Core.h"
 #include "RmlUi/Core/SystemInterface.h"
 #include "RmlUi/Core/DecorationTypes.h"
+
+CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
 
 // Determines the anti-aliasing quality when creating layers. Enables better-looking visuals, especially when transforms are applied.
 static constexpr int NUM_MSAA_SAMPLES = 2;
@@ -472,6 +476,7 @@ struct CompiledGeometryData
 	std::unique_ptr<VBO> vbo;
 	std::unique_ptr<VBO> ibo;
 	GLsizei num_indices = 0;
+	size_t serial = 0; // KT1 hook: HUD picture reuse
 };
 
 struct FramebufferData
@@ -682,8 +687,34 @@ static bool CreateShaders(ProgramData& data)
 
 } // namespace Gfx
 
+// KT1 hook: HUD picture reuse. One call of RmlUi as it came in; equal calls draw the same
+struct RenderInterface_GL3_Recoil::HeldCall {
+	enum class Kind { Clear, Geometry, Shader, Scissor, ScissorOff, ClipMask, ToClipMask, Transform };
+	Kind kind = Kind::Clear;
+	bool on = false; // ClipMask: enabled; Transform: there is one
+	Rml::ClipMaskOperation operation = Rml::ClipMaskOperation::Set;
+	size_t geometrySerial = 0, shaderSerial = 0; // handles are pointers and come back after a release, serials do not
+	Rml::CompiledGeometryHandle geometry = {};
+	Rml::CompiledShaderHandle shader = {};
+	Rml::TextureHandle texture = {};
+	Rml::Vector2f translation;
+	Rml::Rectanglei region;
+	Rml::Matrix4f matrix;
+
+	bool operator==(const HeldCall& o) const;
+};
+
+struct RenderInterface_GL3_Recoil::HudReuse {
+	KT1::Core::DrawHost::PictureReuse<HeldCall> picture;
+	bool allowed = false;
+	bool inFrame = false;
+	size_t lastSerial = 0;
+};
+
 RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
+	: reuse(std::make_unique<HudReuse>())
 {
+	reuse->allowed = configHandler->GetBool("KT1HudReuse");
 	auto mut_program_data = Rml::MakeUnique<Gfx::ProgramData>();
 	if (Gfx::CreateShaders(*mut_program_data)) {
 		program_data = std::move(mut_program_data);
@@ -708,6 +739,8 @@ RenderInterface_GL3_Recoil::~RenderInterface_GL3_Recoil()
 
 void RenderInterface_GL3_Recoil::SetViewport(int width, int height, int offset_x, int offset_y)
 {
+	if (Rml::Math::Max(width, 1) != viewport_width || Rml::Math::Max(height, 1) != viewport_height)
+		reuse->picture.Forget(); // KT1 hook: HUD picture reuse
 	viewport_width = Rml::Math::Max(width, 1);
 	viewport_height = Rml::Math::Max(height, 1);
 	viewport_offset_x = offset_x;
@@ -785,15 +818,18 @@ void RenderInterface_GL3_Recoil::BeginFrame()
 
 	glDisable(GL_DEPTH_TEST);
 
-	SetTransform(nullptr);
+	ApplyTransform(nullptr);
 
 	render_layers.BeginFrame(viewport_width, viewport_height);
-	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetTopLayer().framebuffer);
-	glClear(GL_COLOR_BUFFER_BIT);
 
 	UseProgram(ProgramId::None);
 	program_transform_dirty.set();
 	scissor_state = Rml::Rectanglei::MakeInvalid();
+
+	// KT1 hook: HUD picture reuse
+	reuse->inFrame = true;
+	reuse->picture.Begin(reuse->allowed);
+	Add({ .kind = HeldCall::Kind::Clear });
 }
 
 void RenderInterface_GL3_Recoil::EndFrame()
@@ -803,12 +839,18 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	const Gfx::FramebufferData& fb_active = render_layers.GetTopLayer();
 	const Gfx::FramebufferData& fb_postprocess = render_layers.GetPostprocessPrimary();
 
-	// Resolve MSAA to postprocess framebuffer.
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, fb_active.framebuffer);
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_postprocess.framebuffer);
+	// KT1 hook: HUD picture reuse. The postprocess framebuffer still holds the last frame's picture
+	const bool reused = reuse->picture.End([this](const HeldCall& call) { Draw(call); });
+	reuse->inFrame = false;
 
-	glBlitFramebuffer(0, 0, fb_active.width, fb_active.height, 0, 0, fb_postprocess.width, fb_postprocess.height,
-					  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	// Resolve MSAA to postprocess framebuffer.
+	if (!reused) {
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, fb_active.framebuffer);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb_postprocess.framebuffer);
+
+		glBlitFramebuffer(0, 0, fb_active.width, fb_active.height, 0, 0, fb_postprocess.width, fb_postprocess.height,
+						  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	}
 
 	// Draw to backbuffer
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -916,11 +958,74 @@ RenderInterface_GL3_Recoil::CompileGeometry(Rml::Span<const Rml::Vertex> vertice
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
 	return (Rml::CompiledGeometryHandle) new Gfx::CompiledGeometryData{
-		std::move(vao), std::move(vbo), std::move(ibo), (GLsizei) indices.size()
+		std::move(vao), std::move(vbo), std::move(ibo), (GLsizei) indices.size(), ++reuse->lastSerial
 	};
 }
 
+// KT1 hook: HUD picture reuse, from here to DrawGeometry
+bool RenderInterface_GL3_Recoil::HeldCall::operator==(const HeldCall& o) const
+{
+	return kind == o.kind && on == o.on && operation == o.operation && geometrySerial == o.geometrySerial &&
+		shaderSerial == o.shaderSerial && texture == o.texture && translation == o.translation && region == o.region &&
+		(kind != Kind::Transform || !on || matrix == o.matrix);
+}
+
+void RenderInterface_GL3_Recoil::Add(const HeldCall& call)
+{
+	if (reuse->inFrame)
+		reuse->picture.Add(call, [this](const HeldCall& held) { Draw(held); });
+	else
+		Draw(call);
+}
+
+void RenderInterface_GL3_Recoil::Draw(const HeldCall& call)
+{
+	switch (call.kind) {
+		case HeldCall::Kind::Clear:
+			glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetTopLayer().framebuffer);
+			glClear(GL_COLOR_BUFFER_BIT);
+			break;
+		case HeldCall::Kind::Geometry: DrawGeometry(call.geometry, call.translation, call.texture); break;
+		case HeldCall::Kind::Shader: DrawShader(call.shader, call.geometry, call.translation); break;
+		case HeldCall::Kind::Scissor: SetScissor(call.region); break;
+		case HeldCall::Kind::ScissorOff: SetScissor(Rml::Rectanglei::MakeInvalid(), false); break;
+		case HeldCall::Kind::ClipMask:
+			if (call.on)
+				glEnable(GL_STENCIL_TEST);
+			else
+				glDisable(GL_STENCIL_TEST);
+			break;
+		case HeldCall::Kind::ToClipMask: DrawToClipMask(call.operation, call.geometry, call.translation); break;
+		case HeldCall::Kind::Transform: ApplyTransform(call.on ? &call.matrix : nullptr); break;
+	}
+}
+
+void RenderInterface_GL3_Recoil::DrawHeldCalls()
+{
+	if (reuse->inFrame)
+		reuse->picture.DrawHeld([this](const HeldCall& call) { Draw(call); });
+}
+
+// For what a list of calls cannot describe: the frame draws at once and the next one does not compare itself with it
+void RenderInterface_GL3_Recoil::DrawAndForget()
+{
+	DrawHeldCalls();
+	reuse->picture.Forget();
+}
+
 void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation,
+												Rml::TextureHandle texture)
+{
+	if (texture == TextureEnableWithoutBinding || texture == TexturePostprocess) {
+		DrawAndForget();
+		DrawGeometry(handle, translation, texture);
+		return;
+	}
+	Add({ .kind = HeldCall::Kind::Geometry, .geometrySerial = ((Gfx::CompiledGeometryData*) handle)->serial,
+		.geometry = handle, .texture = texture, .translation = translation });
+}
+
+void RenderInterface_GL3_Recoil::DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation,
 												Rml::TextureHandle texture)
 {
 	auto tok = Gfx::CheckGLError("RenderCompiledGeometry");
@@ -936,22 +1041,21 @@ void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle hand
 			glBindTexture(GL_TEXTURE_2D, (GLuint) texture);
 	} else {
 		UseProgram(ProgramId::Color);
-		glBindTexture(GL_TEXTURE_2D, 0);
 		SubmitTransformUniform(translation);
 	}
 
 	geometry->vao->Bind();
 	glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
-	geometry->vao->Unbind();
 
-	if (texture != TexturePostprocess) {
-		UseProgram(ProgramId::None);
-		glBindTexture(GL_TEXTURE_2D, 0);
-	}
+	// KT1 hook: a piece leaves its program, texture and VAO bound for the next one. Every textured draw binds its own
+	// texture and the other programs that follow without binding one read none. EndFrame closes with a postprocess draw.
+	if (texture == TexturePostprocess)
+		geometry->vao->Unbind();
 }
 
 void RenderInterface_GL3_Recoil::ReleaseGeometry(Rml::CompiledGeometryHandle handle)
 {
+	DrawHeldCalls(); // KT1 hook: HUD picture reuse
 	auto geometry = (Gfx::CompiledGeometryData*) handle;
 
 	geometry->vao->Delete();
@@ -1002,25 +1106,30 @@ void RenderInterface_GL3_Recoil::EnableScissorRegion(bool enable)
 {
 	// Assume enable is immediately followed by a SetScissorRegion() call, and ignore it here.
 	if (!enable)
-		SetScissor(Rml::Rectanglei::MakeInvalid(), false);
+		Add({ .kind = HeldCall::Kind::ScissorOff });
 }
 
 void RenderInterface_GL3_Recoil::SetScissorRegion(Rml::Rectanglei region)
 {
-	SetScissor(region);
+	Add({ .kind = HeldCall::Kind::Scissor, .region = region });
 }
 
 void RenderInterface_GL3_Recoil::EnableClipMask(bool enable)
 {
-	if (enable)
-		glEnable(GL_STENCIL_TEST);
-	else
-		glDisable(GL_STENCIL_TEST);
+	Add({ .kind = HeldCall::Kind::ClipMask, .on = enable });
 }
 
 void
 RenderInterface_GL3_Recoil::RenderToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry,
 											 Rml::Vector2f translation)
+{
+	Add({ .kind = HeldCall::Kind::ToClipMask, .operation = operation,
+		.geometrySerial = ((Gfx::CompiledGeometryData*) geometry)->serial, .geometry = geometry, .translation = translation });
+}
+
+void
+RenderInterface_GL3_Recoil::DrawToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry,
+										   Rml::Vector2f translation)
 {
 	RMLUI_ASSERT(glIsEnabled(GL_STENCIL_TEST))
 	using Rml::ClipMaskOperation;
@@ -1054,7 +1163,7 @@ RenderInterface_GL3_Recoil::RenderToClipMask(Rml::ClipMaskOperation operation, R
 	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 	glStencilFunc(GL_ALWAYS, stencil_write_value, GLuint(-1));
 
-	RenderGeometry(geometry, translation, {});
+	DrawGeometry(geometry, translation, {});
 
 	// Restore state
 	// @performance Cache state so we don't toggle it unnecessarily.
@@ -1101,7 +1210,7 @@ RenderInterface_GL3_Recoil::GenerateTexture(Rml::Span<const Rml::byte> source_da
 
 void RenderInterface_GL3_Recoil::DrawFullscreenQuad()
 {
-	RenderGeometry(fullscreen_quad_geometry, {}, RenderInterface_GL3_Recoil::TexturePostprocess);
+	DrawGeometry(fullscreen_quad_geometry, {}, RenderInterface_GL3_Recoil::TexturePostprocess);
 }
 
 void RenderInterface_GL3_Recoil::DrawFullscreenQuad(Rml::Vector2f uv_offset, Rml::Vector2f uv_scaling)
@@ -1113,7 +1222,7 @@ void RenderInterface_GL3_Recoil::DrawFullscreenQuad(Rml::Vector2f uv_offset, Rml
 			vertex.tex_coord = (vertex.tex_coord * uv_scaling) + uv_offset;
 	}
 	const Rml::CompiledGeometryHandle geometry = CompileGeometry(mesh.vertices, mesh.indices);
-	RenderGeometry(geometry, {}, RenderInterface_GL3_Recoil::TexturePostprocess);
+	DrawGeometry(geometry, {}, RenderInterface_GL3_Recoil::TexturePostprocess);
 	ReleaseGeometry(geometry);
 }
 
@@ -1285,10 +1394,19 @@ void RenderInterface_GL3_Recoil::RenderBlur(float sigma, const Gfx::FramebufferD
 
 void RenderInterface_GL3_Recoil::ReleaseTexture(Rml::TextureHandle texture_handle)
 {
+	DrawAndForget(); // KT1 hook: HUD picture reuse. GL gives the name to the next texture
 	glDeleteTextures(1, (GLuint*) &texture_handle);
 }
 
 void RenderInterface_GL3_Recoil::SetTransform(const Rml::Matrix4f* new_transform)
+{
+	HeldCall call{ .kind = HeldCall::Kind::Transform, .on = (new_transform != nullptr) };
+	if (new_transform)
+		call.matrix = *new_transform;
+	Add(call);
+}
+
+void RenderInterface_GL3_Recoil::ApplyTransform(const Rml::Matrix4f* new_transform)
 {
 	transform = (new_transform ? (projection * (*new_transform)) : projection);
 	program_transform_dirty.set();
@@ -1432,6 +1550,8 @@ struct CompiledShader
 
 	// Shader
 	Rml::Vector2f dimensions;
+
+	size_t serial = 0; // KT1 hook: HUD picture reuse
 };
 
 Rml::CompiledShaderHandle
@@ -1489,6 +1609,7 @@ RenderInterface_GL3_Recoil::CompileShader(const Rml::String& name, const Rml::Di
 		}
 	}
 
+	shader.serial = ++reuse->lastSerial;
 	if (shader.type != CompiledShaderType::Invalid)
 		return reinterpret_cast<Rml::CompiledShaderHandle>(new CompiledShader(std::move(shader)));
 
@@ -1501,6 +1622,19 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 											  Rml::Vector2f translation, Rml::TextureHandle /*texture*/)
 {
 	RMLUI_ASSERT(shader_handle && geometry_handle)
+	const CompiledShader& shader = *reinterpret_cast<CompiledShader*>(shader_handle);
+	if (shader.type != CompiledShaderType::Gradient) {
+		DrawAndForget(); // the creation shader reads the clock
+		DrawShader(shader_handle, geometry_handle, translation);
+		return;
+	}
+	Add({ .kind = HeldCall::Kind::Shader, .geometrySerial = ((Gfx::CompiledGeometryData*) geometry_handle)->serial,
+		.shaderSerial = shader.serial, .geometry = geometry_handle, .shader = shader_handle, .translation = translation });
+}
+
+void RenderInterface_GL3_Recoil::DrawShader(Rml::CompiledShaderHandle shader_handle,
+											Rml::CompiledGeometryHandle geometry_handle, Rml::Vector2f translation)
+{
 
 	auto tok = Gfx::CheckGLError("RenderShader");
 	const CompiledShader& shader = *reinterpret_cast<CompiledShader*>(shader_handle);
@@ -1523,7 +1657,6 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			SubmitTransformUniform(translation);
 			geometry->vao->Bind();
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
-			geometry->vao->Unbind();
 		}
 			break;
 		case CompiledShaderType::Creation: {
@@ -1536,7 +1669,6 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			SubmitTransformUniform(translation);
 			geometry->vao->Bind();
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
-			geometry->vao->Unbind();
 		}
 			break;
 		case CompiledShaderType::Invalid: {
@@ -1548,6 +1680,7 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 
 void RenderInterface_GL3_Recoil::ReleaseShader(Rml::CompiledShaderHandle shader_handle)
 {
+	DrawHeldCalls(); // KT1 hook: HUD picture reuse
 	delete reinterpret_cast<CompiledShader*>(shader_handle);
 }
 
@@ -1681,6 +1814,7 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 
 Rml::LayerHandle RenderInterface_GL3_Recoil::PushLayer()
 {
+	DrawAndForget(); // KT1 hook: HUD picture reuse
 	const Rml::LayerHandle layer_handle = render_layers.PushLayer();
 
 	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetLayer(layer_handle).framebuffer);
@@ -1693,6 +1827,7 @@ void RenderInterface_GL3_Recoil::CompositeLayers(Rml::LayerHandle source_handle,
 												 Rml::BlendMode blend_mode,
 												 Rml::Span<const Rml::CompiledFilterHandle> filters)
 {
+	DrawAndForget(); // KT1 hook: HUD picture reuse
 	using Rml::BlendMode;
 
 	auto tok = Gfx::CheckGLError("CompositeLayers");
@@ -1725,12 +1860,14 @@ void RenderInterface_GL3_Recoil::CompositeLayers(Rml::LayerHandle source_handle,
 
 void RenderInterface_GL3_Recoil::PopLayer()
 {
+	DrawAndForget(); // KT1 hook: HUD picture reuse
 	render_layers.PopLayer();
 	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetTopLayer().framebuffer);
 }
 
 Rml::TextureHandle RenderInterface_GL3_Recoil::SaveLayerAsTexture()
 {
+	DrawAndForget(); // KT1 hook: HUD picture reuse
 	auto tok = Gfx::CheckGLError("SaveLayerAsTexture");
 
 	RMLUI_ASSERT(scissor_state.Valid());
@@ -1772,6 +1909,7 @@ Rml::TextureHandle RenderInterface_GL3_Recoil::SaveLayerAsTexture()
 
 Rml::CompiledFilterHandle RenderInterface_GL3_Recoil::SaveLayerAsMaskImage()
 {
+	DrawAndForget(); // KT1 hook: HUD picture reuse
 	auto tok = Gfx::CheckGLError("SaveLayerAsMaskImage");
 
 	BlitLayerToPostprocessPrimary(render_layers.GetTopLayerHandle());

@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/DrawHost/RingRange.h" // KT1 hook: instance ring
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "3DModelVAO.hpp"
 
@@ -461,14 +462,18 @@ void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 	if (submitCmds.empty())
 		return;
 
+	// KT1 hook: instance ring. Every batch of a frame used to overwrite the one before it while its draw was still queued
+	static KT1::Core::DrawHost::RingRange batchedRange;
+	const uint32_t firstInstance = batchedRange.Take(static_cast<uint32_t>(allRenderModelData.size()), INSTANCE_BUFFER_NUM_BATCHED);
 	instVBO.Bind();
-	instVBO.SetBufferSubData(allRenderModelData);
+	instVBO.SetBufferSubData(firstInstance * sizeof(SInstanceData), allRenderModelData.size() * sizeof(SInstanceData), allRenderModelData.data());
 	instVBO.Unbind();
 
 	if (bindUnbind)
 		Bind();
 
 	if (mode == GL_TRIANGLES) KT1::AsyncView::Models(submitCmds.data(),unsigned(submitCmds.size()),allRenderModelData.data(),unsigned(allRenderModelData.size())); // KT1 hook: opaque mesh snapshot
+	for (auto& scmd : submitCmds) scmd.baseInstance += firstInstance; // KT1 hook: instance ring (the snapshot above counts from 0)
 	glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, submitCmds.data(), submitCmds.size(), sizeof(SDrawElementsIndirectCommand));
 
 	if (bindUnbind)

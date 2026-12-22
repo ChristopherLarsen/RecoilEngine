@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/LuaGate.h"
+#include "Game/KT1/Prof/KT1ScopeTimer.h"
 #include "HudCoreState.h"
 #include "Lua/LuaHandle.h"
 #include "SaveState.h"
@@ -157,6 +158,12 @@ void Failed(lua_State* L, int widget, const char* name, const std::string& error
 	lua_settop(L, top);
 	Remove(L, widget);
 }
+// "HUD::<widget>::<call-in>" for the profiler; the reports split at spaces, so a name has none
+std::string TimerName(lua_State* L, int widget, const char* name) {
+	auto text = "HUD::" + HudGlue::Text(L, widget, "name") + "::" + name;
+	std::replace(text.begin(), text.end(), ' ', '_');
+	return text;
+}
 // the widget's own method with the arguments from `first`, `count` of them: one result on the top; false (nothing): none or it failed
 bool Call(lua_State* L, int widget, const char* name, int first, int count) {
 	luaL_checkstack(L, count + LUA_MINSTACK, "widget call");
@@ -167,7 +174,13 @@ bool Call(lua_State* L, int widget, const char* name, int first, int count) {
 	}
 	lua_pushvalue(L, widget);
 	for (int i = 0; i < count; ++i) lua_pushvalue(L, first + i);
-	if (lua_pcall(L, count + 1, 1, 0) == 0) return true;
+	int failed = 0;
+	{
+		Prof::ScopeTimer timer;
+		if (Prof::Recording()) timer.Start(TimerName(L, widget, name).c_str());
+		failed = lua_pcall(L, count + 1, 1, 0);
+	}
+	if (failed == 0) return true;
 	const char* text = lua_tostring(L, -1);
 	const std::string error = text == nullptr ? "(no text)" : text;
 	lua_pop(L, 1);

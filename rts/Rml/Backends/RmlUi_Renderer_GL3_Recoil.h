@@ -36,6 +36,7 @@
 #include <RmlUi/Core/RenderInterface.h>
 #include <RmlUi/Core/Types.h>
 #include <bitset>
+#include <memory>
 
 enum class ProgramId;
 enum class UniformId;
@@ -69,6 +70,9 @@ public:
 
 	// Optional, can be used to clear the framebuffer.
 	void Clear();
+
+	// KT1 hook: HUD picture reuse. Call before touching GL state that the next draw reads (a texture bound by hand).
+	void DrawHeldCalls();
 
 	// -- Inherited from Rml::RenderInterface --
 
@@ -111,6 +115,19 @@ public:
 	static constexpr Rml::TextureHandle TexturePostprocess = Rml::TextureHandle(-2);
 
 private:
+	// KT1 hook: HUD picture reuse
+	struct HeldCall;
+	struct HudReuse;
+	std::unique_ptr<HudReuse> reuse;
+
+	void Add(const HeldCall& call);
+	void Draw(const HeldCall& call);
+	void DrawAndForget();
+	void DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation, Rml::TextureHandle texture);
+	void DrawShader(Rml::CompiledShaderHandle shader_handle, Rml::CompiledGeometryHandle geometry_handle, Rml::Vector2f translation);
+	void DrawToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation);
+	void ApplyTransform(const Rml::Matrix4f* new_transform);
+
 	Shader::IProgramObject* UseProgram(ProgramId program_id);
 	int GetUniformLocation(const char* name) const;
 	void SubmitTransformUniform(Rml::Vector2f translation);
