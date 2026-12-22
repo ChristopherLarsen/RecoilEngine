@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/PieceParams.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
+#include "Game/KT1/Core/UnitScript/WalkClips.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <algorithm>
@@ -610,4 +611,21 @@ KT1_CASE("UNITSCRIPT-UNPACK-04", "a repack timeout of 0 still deploys: the weapo
 	KT1_CHECK_EQ(RepackFrames(0.0f, 0.25f, 30), 9);   // 0.25 s tick = 7.5 -> 8 frames, held one past
 	KT1_CHECK_EQ(RepackFrames(8.0f, 0.25f, 30), 240);
 	KT1_CHECK(DeployStep(0.0f, 8 < RepackFrames(0.0f, 0.25f, 30), 0.25f, 0.1f) > 0.0f);
+}
+
+KT1_CASE("UNITSCRIPT-WALK-CLIPS", "own walk clips only with all three; the walk follows the phase, a turn on the spot the clock, left when the heading rises") {
+	namespace WC = KT1::Core::UnitScript::WalkClips;
+	WC::Set set;
+	for (int c = 0; c < WC::COUNT; ++c) {
+		KT1_CHECK(!set.Active());
+		set.clips[c].seconds = 2.0f;
+		set.clips[c].tracks.push_back({1, 1, true, {{0.0f, 0.0f}, {2.0f, 10.0f}}});
+	}
+	KT1_CHECK(set.Active());
+	KT1_CHECK(WC::Pick(true, true, 1.0f) == WC::WALK);
+	KT1_CHECK(WC::Pick(false, true, 1.0f) == WC::TURN_LEFT);
+	KT1_CHECK(WC::Pick(false, true, -1.0f) == WC::TURN_RIGHT);
+	KT1_CHECK(WC::Pick(false, false, 0.0f) == WC::REST);
+	KT1_CHECK(WC::TimeIn(set.clips[WC::WALK], WC::WALK, 0.25f, 9.0f) == 0.5f);
+	KT1_CHECK(WC::TimeIn(set.clips[WC::TURN_LEFT], WC::TURN_LEFT, 0.25f, 5.0f) == 1.0f);
 }

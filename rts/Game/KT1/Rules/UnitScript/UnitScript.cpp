@@ -226,7 +226,7 @@ void CKT1UnitScript::Tick(int f) {
 		if (unit->GetTransporter() != nullptr && U.rate != 0) pose.BursterPose(U, this, {});
 	}
 	pose.Sense(U, unit, f);
-	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine);
+	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine, d.clips);
 	if (d.vtol.Active()) {
 		const float forward = (unit->speed.x * unit->frontdir.x + unit->speed.z * unit->frontdir.z) * GAME_SPEED;
 		const bool flying = U.inAir && unit->GetTransporter() == nullptr;

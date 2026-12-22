@@ -213,7 +213,26 @@ struct Pose {
 		}
 	}
 
-	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine) {
+	// the model's own clips on the pieces they name; with none picked the pieces go back to rest
+	void ClipPose(const UnitState& U, CUnitScript* S, const CUnit* u, const Core::UnitScript::WalkClips::Set& set, bool moving, bool turning, float dt) {
+		namespace WC = Core::UnitScript::WalkClips;
+		const WC::Which which = WC::Pick(moving, turning, U.turn);
+		const WC::Clip& clip = set.clips[which == WC::REST ? WC::WALK : which];
+		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, U.phase, U.t);
+		for (const WC::Track& tr : clip.tracks) {
+			const LocalModelPiece& piece = u->localModel.pieces[tr.piece];
+			const float offset = which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time);
+			if (tr.turn) {
+				const float to = Rad(offset);
+				S->Turn(tr.piece, tr.axis, std::max(1.0f, math::fabs(to - piece.GetRotation()[tr.axis]) / dt * 1.2f), to);   // DESIGN: the leg swing's margin
+			} else {
+				const float now = piece.GetPosition()[tr.axis] - piece.original->offset[tr.axis];
+				S->Move(tr.piece, tr.axis, std::max(1.0f, math::fabs(offset - now) / dt * 1.2f), offset);   // DESIGN: the leg swing's margin
+			}
+		}
+	}
+
+	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine, const Core::UnitScript::WalkClips::Set& clips) {
 		const float dt = U.dt;
 		U.t += dt;
 		const float foldRad = Rad(U.transDeg);
@@ -247,6 +266,8 @@ struct Pose {
 					const float dest = Transform::BlendAngle(-U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
 					S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
 				}
+			} else if (clips.Active()) {
+				ClipPose(U, S, u, clips, rate != 0 && moving, turning, dt);
 			} else {
 				float bobAmp = 0;
 				if (rate != 0 || folding) {
