@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
+#include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -3645,9 +3646,8 @@ float CGroundMoveType::GetGroundHeight(const float3& p) const
 	// can be much deeper than ground in shallow water
 	if (owner->FloatOnWater()) {
 		MoveDef *md = owner->moveDef;
-		const float wh = ((md->overrideUnitWaterline) ? -md->waterline : -owner->unitDef->waterline) * (gh <= 0.0f);
-
-		return (std::max(gh, wh));
+		// KT1 (naval-floor): the rule and its cases are in Core/Move/RideHeight.h
+		return KT1::Core::Move::RideHeight(gh, md->overrideUnitWaterline ? md->waterline : owner->unitDef->waterline);
 	}
 
 	return gh;
