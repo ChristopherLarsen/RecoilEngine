@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
+#include "Game/KT1/Core/UnitScript/SaveTail.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
@@ -62,16 +63,15 @@ std::string CKT1UnitScript::Pack() const {
 	w.Bool(tr.dir[0]); w.Bool(tr.dir[1]);
 	w.F32(tr.prevX); w.F32(tr.prevZ); w.F32(tr.prevHeading); w.I32(tr.lastFrame); w.Bool(tr.seeded);
 	UA::AraCommander::Walk(out, s.special);
-	w.F32(s.foldArm.open); w.F32(s.foldArm.phase);
-	UA::ClipPlayer::Walk(out, s.clip);
 	UA::DeathClip::Fall fall = s.fall;
-	UA::DeathClip::Walk(out, fall);
+	US::SaveTail::Walk(out, VERSION, s.foldArm, s.clip, fall);
 	return w.Bytes();
 }
 
 bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	Reader r(bytes);
-	if (r.U32() != VERSION) return false;
+	const uint32_t version = r.U32();
+	if (version < US::SaveTail::MIN_VERSION || version > VERSION) return false;
 	UA::Saved saved;
 	if (!UA::Load(saved, r, 1) || saved.units.size() != 1 || saved.rams.size() != 1 || saved.radars.size() != 1 || saved.links.size() != 1
 		|| saved.stages.size() != 1 || saved.funcs.size() != 1 || saved.works.size() != 1) return false;
@@ -98,9 +98,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	tr.dir[0] = r.Bool(); tr.dir[1] = r.Bool();
 	tr.prevX = r.F32(); tr.prevZ = r.F32(); tr.prevHeading = r.F32(); tr.lastFrame = r.I32(); tr.seeded = r.Bool();
 	UA::AraCommander::Walk(in, s.special);
-	s.foldArm.open = r.F32(); s.foldArm.phase = r.F32();
-	UA::ClipPlayer::Walk(in, s.clip);
-	UA::DeathClip::Walk(in, s.fall);
+	US::SaveTail::Walk(in, version, s.foldArm, s.clip, s.fall);
 	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
 	*state = std::move(s);

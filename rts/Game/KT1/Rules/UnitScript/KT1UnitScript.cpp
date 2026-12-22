@@ -64,6 +64,7 @@ public:
 		tickMs = Core::UnitScript::TickMs(units, std::max(1, config.fullUnits), static_cast<int>(std::lround(config.maxTickS * MS)));
 	}
 	uint32_t SaveVersion() const override { return 2; }   // 2: the death clips' last poses
+	uint32_t MinLoadVersion() const override { return 1; }
 	void Save(Core::Registry::Writer& w) const override {
 		w.I32(units);
 		w.I32(tickMs);
@@ -79,7 +80,7 @@ public:
 	bool Load(Core::Registry::Reader& r, uint32_t version) override {
 		poses.clear();
 		clipPoses.clear();
-		if (version != SaveVersion()) return false;
+		if (version < MinLoadVersion() || version > SaveVersion()) return false;
 		units = r.I32();
 		tickMs = r.I32();
 		constexpr size_t EACH = 12;   // DESIGN: the bytes of one saved pose
@@ -90,6 +91,7 @@ public:
 			const float rx = r.F32();
 			poses[id] = {rx, r.F32()};
 		}
+		if (version < 2) return r.Ok();   // the 1227 release's: no unit had a clip
 		constexpr size_t LEAST = 12;   // DESIGN: the bytes of a saved clip pose without pieces
 		const uint32_t clips = r.U32();
 		if (!r.Fits(clips, LEAST)) return false;

@@ -207,3 +207,29 @@ KT1_RATE_CASE("FX-SAVE-REJECT", "malformed and incompatible chunks leave the ini
 	a.state.contact = {{10, 4}, {10, 6}};
 	reject(Bytes(a.state));
 }
+
+KT1_RATE_CASE("FX-SAVE-V2", "a version 2 record loads whole: what waits in it has the set's own size and no wreck smoke") {
+	Flight f;
+	const std::string none = Bytes(f.rig.state);
+	f.rig.state.pending = {{103, 1, 15, 3, {522.0f, 0.0f, 388.0f}}};
+	f.rig.state.hideWaits.push_back({615.0f, 415.0f, 8.0f, 104, 110});
+	const std::string newest = Bytes(f.rig.state);
+	size_t at = 0;   // where the records part: the count of the waiting sets
+	while (none[at] == newest[at]) ++at;
+	Registry::Writer rows;   // the 1226 and 1227 releases' two lists, field by field
+	rows.U32(1);
+	rows.I32(103); rows.I32(1); rows.I32(15); rows.I32(3); rows.F32(522.0f); rows.F32(0.0f); rows.F32(388.0f);
+	rows.U32(1);
+	rows.F32(615.0f); rows.F32(415.0f); rows.F32(8.0f); rows.I32(104); rows.I32(110);
+	constexpr size_t TWO_COUNTS = 8;   // DESIGN: bytes
+	const std::string old = none.substr(0, at) + rows.Bytes() + none.substr(at + TWO_COUNTS);
+	Flight g;
+	Registry::Reader r(old);
+	KT1_CHECK(LoadFxState(g.rig.state, r, g.rig.config, g.rig.defs, MIN_SAVE_VERSION));
+	KT1_CHECK_EQ(Bytes(g.rig.state), newest);
+	for (const uint32_t version : {MIN_SAVE_VERSION - 1, SAVE_VERSION, SAVE_VERSION + 1}) {
+		Registry::Reader wrong(old);
+		KT1_CHECK(!LoadFxState(g.rig.state, wrong, g.rig.config, g.rig.defs, version));
+		KT1_CHECK_EQ(Bytes(g.rig.state), newest);
+	}
+}

@@ -172,3 +172,53 @@ KT1_CASE("EXP-EGG-SAVE", "a hatch in flight reads back to the same bytes; a cut 
 	broken(u);
 	KT1_CHECK(!broken.Ok());
 }
+
+// the 1226 and 1227 releases' record (version 4), field by field: an egg without its opening
+namespace {
+struct HatchV4 {
+	int32_t unit = 0, spawn = 0, def = 0, team = 0, sinkSteps = 0;
+	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); }
+};
+struct StateV4 {
+	State s;
+	std::vector<HatchV4> hatching;
+	template<class A> void Walk(A& a) { a(s.defs, s.due, s.live, hatching, s.retry, s.held, s.building, s.underBy, s.external); }
+};
+}
+
+KT1_CASE("EXP-SAVE-V4", "a version 4 record loads whole: its sinking egg goes on sinking, and what follows the eggs is in place") {
+	StateV4 old;
+	old.s.defs.resize(2);
+	old.s.defs[1].egg = 1;
+	old.hatching = {{7, 9, 1, 3, 2}, {8, 0, 1, 3, 0}};
+	old.s.underBy[21] = 22;
+	old.s.external[23] = 24;
+	Writer w;
+	WalkOut a(w);
+	a(old);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r, MIN_SAVE_VERSION);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	t.LoadedFrom(MIN_SAVE_VERSION);
+	KT1_CHECK(t.hatching.size() == 2 && t.hatching[0].unit == 7 && t.hatching[0].spawn == 9 && t.hatching[0].sinkSteps == 2 && t.hatching[1].unit == 8);
+	KT1_CHECK(t.underBy.at(21) == 22 && t.external.at(23) == 24);
+	KT1_CHECK(!t.OpenStep(7, 30));
+	const int32_t before = t.hatching[0].sinkSteps;
+	KT1_CHECK(!t.SinkStep(7, 30) && t.hatching[0].sinkSteps == before + 1);
+	Writer now;   // written again as the newest version, which opens nothing either
+	WalkOut b(now);
+	b(t);
+	Reader again(now.Bytes());
+	State u;
+	WalkIn newest(again, SAVE_VERSION);
+	newest(u);
+	u.LoadedFrom(SAVE_VERSION);
+	KT1_CHECK(newest.Ok() && again.AtEnd() && u.hatching.size() == 2 && !u.OpenStep(7, 30));
+	Reader wrong(w.Bytes());   // the same bytes are no version 5 record
+	State v;
+	WalkIn misread(wrong, SAVE_VERSION);
+	misread(v);
+	KT1_CHECK(!misread.Ok() || !wrong.AtEnd());
+}
