@@ -233,7 +233,9 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 	weapon->Init();
 	weapon->UpdateRange(weaponDef->range);
 
-	owner->maxRange = std::max(weapon->range, owner->maxRange);
+	// KT1: a stored missile's range is not the unit's reach (the Silo rule launches it, on order only)
+	if (!(weaponDef->manualfire && weaponDef->customParams.contains("silo_kind")))
+		owner->maxRange = std::max(weapon->range, owner->maxRange);
 
 	weapon->weaponAimAdjustPriority = defWeapon->weaponAimAdjustPriority;
 	weapon->fastAutoRetargeting = defWeapon->fastAutoRetargeting;

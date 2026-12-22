@@ -167,7 +167,7 @@ SI::Def WeaponSilo(const UnitDef& ud, const WeaponDef& w) {
 	d.work = n("silo_missile_work", 1);
 	d.mass = n("silo_missile_cost_mass", 0);
 	d.energy = n("silo_missile_cost_energy", 0);
-	d.rate = Num(ud, "eco_build_rate").value_or(0);
+	d.rate = Num(ud, "eco_build_rate").value_or(ud.buildSpeed);   // a commander def carries no eco_build_rate
 	d.inner = zone("silo_ring_inner_");
 	d.outer = zone("silo_ring_outer_");
 	d.firePeriod = w.reload;
