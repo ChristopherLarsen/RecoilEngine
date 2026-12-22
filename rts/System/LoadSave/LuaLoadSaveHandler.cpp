@@ -240,7 +240,7 @@ void CLuaLoadSaveHandler::LoadHeightmap()
 			const float newHeight = *(const float*) (const char*) &newHeightBits;
 			readMap->SetHeight(i, newHeight);
 		}
-		mapDamage->RecalcArea(0, mapDims.mapx, 0, mapDims.mapy);
+		IMapDamage::RefreshTerrain(0, mapDims.mapx, 0, mapDims.mapy); // KT1 hook: as in CReadMap::PostLoad
 	} else {
 		LOG_L(L_ERROR, "Unable to load heightmap from save file \"%s\"", filename.c_str());
 	}

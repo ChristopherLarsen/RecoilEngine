@@ -20,6 +20,16 @@ inline bool HeightUpdateRange(int& lo, int& hi, int limit) {
 	return true;
 }
 
+// The cells of mip `level` that make up the changed cells of the next one, two by two: calls pair(x, z) with the first cell
+// of each group. lo and hi are the changed cells of level 0, hi included. A last cell with an even number has its group too;
+// left out, that group kept its old height until the whole map was made anew, so a loaded game had other radar ground.
+template<typename Pair>
+void ForMipPairs(int loX, int loZ, int hiX, int hiZ, int level, Pair pair) {
+	for (int z = (loZ >> level) & ~1; z <= (hiZ >> level); z += 2)
+		for (int x = (loX >> level) & ~1; x <= (hiX >> level); x += 2)
+			pair(x, z);
+}
+
 // DS-000046: the original levels a structure skirt with no map-deformability gate. Only the stock
 // per-step terraform job of a non-skirt structure still needs a deformable map.
 inline bool SiteLevels(bool levelGround, bool fineSkirt, bool mapDamageDisabled) {
