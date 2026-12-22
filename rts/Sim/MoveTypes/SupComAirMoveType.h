@@ -163,6 +163,7 @@ private:
 	float kMoveDamping = 1.05f;
 	/// MOV-012 v7: the def's TARGETCHASER category: the damping factor is exactly 1
 	bool targetChaser = false;
+	float attackFaceX = -1.0f, attackFaceZ = -1.0f;   ///< supcomAttackFaceX/Z: with luaAttackGoal, the point the nose is kept on (below 0: the way it flies)
 	bool luaAttackGoal = false;
 	float speedResponse = 0.0f;  ///< per frame (hovering)
 	float riseRate = 0.0f;       ///< per frame (winged: ln 10 / rise_90)

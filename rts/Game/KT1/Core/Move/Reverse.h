@@ -19,20 +19,22 @@ inline constexpr bool ReverseMayStart(bool backing, float speed, float topSpeed)
 
 enum class ReverseChoice { Forward, Straight, Swing, CheckClearance };
 
-// Only the last choice needs the engine's footprint probe. A blocked turn may
-// require backing out even for a distant goal, subject to the same speed gate.
+// Only the last choice needs the engine's footprint probe: a blocked turn may
+// require backing out even with the goal ahead, subject to the same speed gate.
 inline constexpr ReverseChoice SelectReverse(float distance, float alignment, float backUpDistance, bool mayStart, bool swinging)
 {
 	constexpr float straight = -0.5f; // PARITY:03-111 more than 120 degrees off the front
-	constexpr float swingEnd = 0.16f; // PARITY:03-111 drive forwards within about 81 degrees
+	constexpr float swingEnd = 0.15f; // PARITY: faf-re CAiPathSpline.cpp:1189,1584 back until the way is within about 81 degrees
 	constexpr float check = 0.866f;   // PARITY:03-111 test room only in turns over about 30 degrees
 	if (distance <= 1e-3f || (!swinging && !mayStart))
 		return ReverseChoice::Forward;
 	if (swinging) {
-		if (alignment < swingEnd)
+		if (alignment <= swingEnd)
 			return ReverseChoice::Swing;
-	} else if (distance <= backUpDistance && alignment < 0.0f) {
-		return alignment < straight ? ReverseChoice::Straight : ReverseChoice::Swing;
+	} else if (alignment < 0.0f) {
+		// PARITY: faf-re CAiPathSpline.cpp:1339-1352. A slow unit backs off to anything behind it, at any distance; the back-up
+		// distance only decides whether it backs up all the way (strictly nearer) or just while its front swings round.
+		return (distance < backUpDistance && alignment < straight) ? ReverseChoice::Straight : ReverseChoice::Swing;
 	}
 	return alignment < check ? ReverseChoice::CheckClearance : ReverseChoice::Forward;
 }

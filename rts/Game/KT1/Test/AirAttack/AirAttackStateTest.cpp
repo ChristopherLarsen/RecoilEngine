@@ -12,17 +12,26 @@ KT1_CASE("AIRATTACK-SIDE", "CMB-019 R2: the side it already moves to; still: +1"
 	KT1_CHECK(AA::Side(0, 0, 0, 10, -1, 0) == -1);
 	KT1_CHECK(AA::Side(0, 0, 0, 10, 1, 0) == 1);
 }
-KT1_CASE("AIRATTACK-RADIUS", "the goal circle shrinks as the unit drifts out") {
-	KT1_CHECK(AA::GoalRadius(100, 100, 0.25f) == 100);
-	KT1_CHECK(AA::GoalRadius(100, 120, 0.25f) == 80);
-	KT1_CHECK(AA::GoalRadius(100, 300, 0.25f) == 25);
+KT1_CASE("AIRATTACK-RING-POINT", "the unit makes for the ring point three map units further round (faf-re CUnitMotion.cpp:3339-3356), so on the ring it only drifts") {
+	const auto close = [](float a, float b) { return a - b < 0.05f && b - a < 0.05f; };
+	// on the ring at radius 104 (13 map units), 24 elmos ahead: the way there is about 24, either side
+	for (const float dir : {1.0f, -1.0f}) {
+		const AA::Offset o = AA::RingPoint(0, 104, 104, dir, 24);
+		KT1_CHECK(close(o.x * o.x + o.z * o.z, 104 * 104));
+		KT1_CHECK(o.x * dir > 23 && o.x * dir < 24 && o.z > 101 && o.z < 102);
+	}
+	// far out it makes for the ring itself, nearly straight in; right above the target it moves out to the ring
+	const AA::Offset out = AA::RingPoint(0, 800, 104, 1, 24);
+	KT1_CHECK(out.z > 103 && out.x < 4);
+	const AA::Offset over = AA::RingPoint(0, 0, 104, -1, 24);
+	KT1_CHECK(over.x == 0 && over.z == -104);
 }
 KT1_CASE("AIRATTACK-CIRCLE-ROLL", "MOV-PAR M-7: the circle radius stays in its band of the range, the height within its share") {
 	AA::Values v;
-	v.minShare = 0.51f;
-	v.maxShare = 0.69f;
-	v.airShare = 0.65f;
-	v.heightShare = 0.24f;
+	v.minShare = 0.5f;
+	v.maxShare = 0.7f;
+	v.airShare = 0.66f;
+	v.heightShare = 0.25f;
 	for (float draw = 0; draw < 1; draw += 0.125f) {
 		const float r = AA::CircleRadius(100, draw, false, v), h = AA::CircleHeight(50, draw, v);
 		KT1_CHECK(r >= 50 && r <= 70 && h >= 50 * 0.75f && h <= 50 * 1.25f);

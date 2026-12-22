@@ -46,8 +46,8 @@ namespace AA = Core::AirAttack;
 
 namespace {
 constexpr const char* NAME = "AirAttack";
+constexpr float CIRCLE_AHEAD = 3.0f * SQUARE_SIZE;   // PARITY: units.nx2 UEA0203_unit.bp:23 MinAirspeed 3, the same on every circling aircraft
 
-float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 template<class T> bool SetMove(CUnit& u, const char* key, T value) {   // MoveCtrl.SetGunshipMoveTypeData
 	auto* m = dynamic_cast<CHoverAirMoveType*>(u.moveType);
 	return m != nullptr && m->SetMemberValue(spring::LiteHash(key, std::strlen(key), 0), &value);
@@ -182,13 +182,13 @@ void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t 
 		s.rollAt = f + d.every + static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(std::max<int32_t>(1, d.every))));
 	}
 	if (!s.ownGoal) s.ownGoal = SetMove(u, "supcomLuaAttackGoal", true);
-	const float r = s.radius;
-	const float a = math::atan2(ux - tx, uz - tz);
-	const float b = a + s.dir * v.lead;
-	const float rho = math::sqrt(Sq(ux - tx) + Sq(uz - tz));
-	const float out = AA::GoalRadius(r, rho, v.near) / math::cos(v.lead);
-	s.gx = tx + out * math::sin(b);
-	s.gz = tz + out * math::cos(b);
+	// The goal runs ahead of the unit by MinAirspeed, and a hovering aircraft flies as fast as its goal is far: it drifts round
+	// slowly, nose on the target (PARITY: faf-re CUnitMotion.cpp:3339-3385)
+	const AA::Offset o = AA::RingPoint(ux - tx, uz - tz, s.radius, s.dir, DefParams::Num(*u.unitDef, "air_attack_circle_drift").value_or(CIRCLE_AHEAD));
+	s.gx = tx + o.x;
+	s.gz = tz + o.z;
+	SetMove(u, "supcomAttackFaceX", tx);
+	SetMove(u, "supcomAttackFaceZ", tz);
 	Doors::Goal(u, s.gx, CGround::GetHeightReal(s.gx, s.gz), s.gz, 1);
 	SetMove(u, "wantedHeight", s.height);   // every update: the attack mode may put its own height back
 }

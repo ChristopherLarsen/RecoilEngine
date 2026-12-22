@@ -36,12 +36,11 @@ float GroundRange(const UnitDef& ud) {
 void AirAttack::BuildDefs() {
 	constexpr float FPS = static_cast<float>(GAME_SPEED);
 	AA::Values& v = state.values;
-	v.lead = 60.0f * math::DEG_TO_RAD;     // DESIGN (mov_gunship_circle LEAD): how far round the goal leads
-	v.minShare = 0.51f;                    // MOV-PAR M-7: the circle radius band, share of the weapon range (near the original's 0.5 to 0.7)
-	v.maxShare = 0.69f;
-	v.airShare = 0.65f;                    // MOV-PAR M-7: x against an aircraft (near the original's 0.66)
-	v.heightShare = 0.24f;                 // MOV-PAR M-7: the height, up to this share either way (near the original's 25 %)
-	v.near = 0.3f;                         // DESIGN: the least share of the radius
+	// PARITY: units.nx2 UEA0203_unit.bp:10-13 (URA0203, UAA0203, XSA0203, XAA0305 :9-12 the same)
+	v.minShare = 0.5f;                     // the circle radius band, share of the weapon range (CirclingRadiusChangeMinRatio, MaxRatio)
+	v.maxShare = 0.7f;
+	v.airShare = 0.66f;                    // x against an aircraft (CirclingRadiusVsAirMult)
+	v.heightShare = 0.25f;                 // the height, up to this share either way (CirclingElevationChangeRatio)
 	v.minExtra = 1e-3f;                    // DESIGN (mov_air_pass MIN_EXTRA)
 	v.period = Core::Rate::Every(1.0f / 15.0f);   // DESIGN (PERIOD): seconds between goals
 	v.window = 30;                         // DESIGN (RESUME_WINDOW)   KT1 lint: allow frame-literal the gadget's count of steps
@@ -61,8 +60,8 @@ void AirAttack::BuildDefs() {
 			// RECHECK 03-005: air_orbit_min/max (elmos, both set) give a fixed radius band in place of the drawn radius
 			const auto orbitMin = DefParams::Num(ud, "air_orbit_min"), orbitMax = DefParams::Num(ud, "air_orbit_max");
 			const bool band = orbitMin && orbitMax && *orbitMax > 0 && *orbitMin <= *orbitMax;
-			// air_attack_circle_every_s (default about 2): seconds between re-rolls, at least (at most twice this)
-			const float every = std::max(1.0f / FPS, DefParams::Num(ud, "air_attack_circle_every_s").value_or(1.95f));
+			// air_attack_circle_every_s (default 2, RUnitBlueprint.cpp:326): seconds between re-rolls, at least (at most twice this)
+			const float every = std::max(1.0f / FPS, DefParams::Num(ud, "air_attack_circle_every_s").value_or(2.0f));
 			// air_attack_circle_start_turn (default 41 elmos, near the original's 5 units): the build/repair circle base
 			const float startTurn = DefParams::Num(ud, "air_attack_circle_start_turn").value_or(41.0f);
 			state.circleDefs[ud.id] = {range, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), static_cast<int32_t>(math::floor(every * FPS + 0.5f)),

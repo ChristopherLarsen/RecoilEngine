@@ -94,6 +94,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(reverseDist),
 	CR_MEMBER(reverseAngle),
 	CR_MEMBER(backTurn),
+	CR_MEMBER(backShut),
 	CR_MEMBER(backUpDist),
 	CR_MEMBER(steerForce),
 	CR_MEMBER(facingRate),
@@ -630,6 +631,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	coverStopped = false;
 	scStopNow = false;
 	backTurn = false;   // the previous goal's three-point turn cannot veto a new straight reverse
+	backShut = false;
 	scBlockedFrames = 0;
 	scRestart = false;  // recheck 03-113: a fresh order accelerates from rest, not at a pending restart speed
 	smoothPathID = 0;
@@ -2691,6 +2693,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		case HEADING_CHANGED_MOVE: {
 			wantReverse = !HeadingLocked() && WantReverseTurnGo(waypointDir, flatFrontDir);
 			backTurn = !wantReverse && WantBackTurn();
+			UpdateBackShut();
 
 			// MOV-020 R4 (courses L5937, commander 150 deg turn-back): moved on to a new point while driving (the dip), the unit
 			// keeps driving forwards and turns while moving, with no reverse and no back-turn to rest, until the goal is no
@@ -2995,6 +2998,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// angle of the way; the base class turns the heading meanwhile
 		if (scSpeed <= 0.0f && !stop && !backTurn && HoldForTurn(wantDir))
 			dist = 0.0f;
+		// PARITY: faf-re CAiPathSpline.cpp:279-295, RUnitBlueprint.cpp:374: under half its top speed a unit that turns on the
+		// spot has a speed cap of 0 until its front is on the way, so it brakes for the turn as well
+		else if (scSpeed > 0.0f && scSpeed < 0.5f * maxSpeed && !stop && !backTurn && HoldForTurn(wantDir))
+			dist = Advance(topSpeed, NO_STOP, true);
 		else
 			dist = Advance(topSpeed, stopDist, stop);
 	}
@@ -3008,8 +3015,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// handed to the hull-turn rule) the path direction turns the same way while the body faces elsewhere. PARITY: the
 	// original's spline turns its travel at max(turn rate, speed / turn radius) whatever the body does.
 	if (facingRate > 0.0f || HeadingLocked()) {
-		const float3 w = waypointDir * XZVector;
-		if (dist <= 0.0f && scSpeed <= 0.0f) {
+		// backing straight to a goal the rear faces the way; between backing and going on forwards (at rest for a frame, the order
+		// still under way) the path direction stays its own, the slower body follows it
+		const float3 w = waypointDir * (wantReverse? -1.0f: 1.0f) * XZVector;
+		if (dist <= 0.0f && scSpeed <= 0.0f && (stop || progressState != Active)) {
 			travelHeading = owner->heading;
 		} else if (w.SqLength2D() > 1e-6f) {
 			const short want = GetHeadingFromVector(w.x, w.z);
@@ -3414,15 +3423,28 @@ bool CSupComGroundMoveType::ParityReverse() const
 
 bool CSupComGroundMoveType::CanBackUp() const
 {
-	// a unit with a facing rate (MOV-PAR M-11) slides sideways instead
-	return (!HeadingLocked() && facingRate <= 0.0f && owner->unitDef->rSpeed > 0.0f && maxReverseSpeed > 0.0f);
+	// PARITY: faf-re CAiPathSpline.cpp:1339 asks only for a reverse speed: a hover unit with a facing rate backs up as well
+	return (!HeadingLocked() && !backShut && owner->unitDef->rSpeed > 0.0f && maxReverseSpeed > 0.0f);
 }
 
 float CSupComGroundMoveType::GoalAlign(float& d) const
 {
 	const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 	d = toGoal.Length2D();
-	return ((d > 1e-3f)? (toGoal / d).dot(flatFrontDir): 1.0f);
+	if (d <= 1e-3f)
+		return 1.0f;
+
+	// The original measures to the point its path makes for (CAiPathNavigator.cpp:1496), not to the goal behind a wall: beyond the
+	// back-up distance, or where the way leaves the straight line to the goal, the way itself counts. The path direction is
+	// the body's except for a unit with a facing rate.
+	float3 way = toGoal / d;
+	const float3 wp = waypointDir * XZVector;
+	if (wp.SqLength2D() > 1e-6f) {
+		const float3 wpDir = wp / wp.Length2D();
+		if (d >= backUpDist || wpDir.dot(way) < 0.5f)
+			way = wpDir;
+	}
+	return way.dot(MotionDir());
 }
 
 bool CSupComGroundMoveType::ReverseMayStart() const
@@ -3437,6 +3459,26 @@ bool CSupComGroundMoveType::NoRoomAhead() const
 	// the footprint's length plus the braking distance ahead along the front
 	const float probe = std::max(footprintX, footprintZ) + StoppingDistance(scSpeed);
 	return (FootprintBlocked(owner->pos + flatFrontDir * probe) && !FootprintBlocked(owner->pos));
+}
+
+bool CSupComGroundMoveType::NoRoomBehind() const
+{
+	const float probe = std::max(footprintX, footprintZ) + StoppingDistance(scSpeed);
+	return (FootprintBlocked(owner->pos - flatFrontDir * probe) && !FootprintBlocked(owner->pos));
+}
+
+void CSupComGroundMoveType::UpdateBackShut()
+{
+	if (!ParityReverse())
+		return;
+	// PARITY: faf-re CAiPathSpline.cpp:1580-1599: backing ends where the unit does not fit behind, and it goes on forwards
+	if (backTurn && NoRoomBehind() && !NoRoomAhead()) {
+		backShut = true;
+		backTurn = false;
+	} else if (backShut) {
+		float d = 0.0f;
+		backShut = (GoalAlign(d) < 0.0f && !NoRoomAhead());
+	}
 }
 
 bool CSupComGroundMoveType::WantReverseTurnGo(const float3& wpDir, const float3& ffDir) const
