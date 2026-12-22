@@ -891,3 +891,31 @@ KT1_CASE("PRJ-GUIDED-LEAD", "DS-000165: a guided shot leads with two passes at t
 	KT1_CHECK(std::fabs(slope(false, 5, crossing)) < 1e-5f);   // straight at where the target is
 	KT1_CHECK(std::fabs(slope(true, 5, still)) < 1e-5f);
 }
+
+KT1_CASE("PRJ-STAGES", "PARITY: a missile's script changes its top speed, acceleration and turn rate at set times after launch") {
+	Spec read;
+	ParseStages("0.4:2:-:-;1.0:60:18.5:-;1.4:-:-:360", 8, 30, read);
+	KT1_CHECK_EQ(read.stageCount, 3);
+	KT1_CHECK(read.stages[0].at == 12 && read.stages[1].at == 30 && read.stages[2].at == 42);
+	KT1_CHECK(Near(read.stages[0].top, 2.0f * 8 / 30, 1e-5f) && read.stages[0].accel < 0 && read.stages[0].turn < 0);
+	KT1_CHECK(Near(read.stages[1].accel, 18.5f * 8 / 900, 1e-5f) && Near(read.stages[2].turn, 2 * 3.14159265f / 30, 1e-5f));
+	ParseStages("0:50:-:0", 8, 30, read);
+	KT1_CHECK(read.stageCount == 1 && read.stages[0].at == 0 && read.stages[0].turn > 0 && read.stages[0].turn < 1e-5f);
+	ParseStages(nullptr, 8, 30, read);
+	KT1_CHECK_EQ(read.stageCount, 0);
+
+	ProjectileState s = Make();
+	Spec& m = s.specs[MISSILE];
+	m.zig = 0; m.top = 8; m.accel = 1;
+	m.stages = {Stage{3, 1, -1, -1}, Stage{6, 20, 2, -1}};
+	m.stageCount = 2;
+	Field w;
+	w.units[2] = {{0, 50, 4000}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	for (int32_t age = 1; age <= 8; ++age) {
+		s.GameFrame(1 + age, w);
+		const float want[] = {5, 6, 1, 1, 1, 3, 5, 7};
+		KT1_CHECK(Near(w.shots[10].vel.z, want[age - 1], 1e-3f));
+	}
+}

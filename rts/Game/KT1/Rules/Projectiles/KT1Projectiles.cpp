@@ -13,7 +13,7 @@
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
 //             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on),
 //             lost_target_life (s), lost_target_stop (s), lost_target_speed_max (mu/s), lost_target_accel (mu/s^2, below 0
-//             slows), self_destruct_time (s from its creation)
+//             slows), self_destruct_time (s from its creation), stages (PR::ParseStages)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Projectiles/ProjectileState.h
 // Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
@@ -241,6 +241,8 @@ private:
 				s.range = wd->range;   // DS-000039
 			}
 			if (s.steer && !s.water) s.vary = ParamNumber(cp, "shot_variance", shotVariance);   // not torpedoes
+			const std::string* stages = Param(cp, "stages");
+			PR::ParseStages(s.steer && !s.water && stages != nullptr ? stages->c_str() : nullptr, mu, static_cast<int32_t>(rate), s);
 			if (!s.steer && !s.water && !s.high && wd->type == "Cannon" && wd->weaponacceleration > 0 && s.speed < wd->projectilespeed) {
 				s.push = s.flight = true;
 				s.top = wd->projectilespeed;

@@ -6,7 +6,9 @@
 #define KT1_CORE_PROJECTILES_PROJECTILESTATE_H
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <optional>
 #include <utility>
@@ -19,7 +21,15 @@ namespace KT1::Core::Projectiles {
 constexpr int32_t NONE = -1;
 
 // per weapon def (the Lua's WD, LOW, STRAIGHT and DIRECT)
+// PARITY: a few missiles' own scripts change top speed, acceleration and turn rate a while after launch. -1: unchanged.
+struct Stage {
+	int32_t at = 0;                     // steps after creation
+	float top = -1, accel = -1, turn = -1;   // elmos a step; elmos a step squared; radians a step
+};
+
 struct Spec {
+	std::array<Stage, 3> stages{};     // in time order
+	int32_t stageCount = 0;
 	bool flight = false;           // WD: steered or high arc
 	bool steer = false, high = false, under = false, lead = false;
 	bool guidedLead = true;        // DS-000165: a steered shot leads its target (the original projectile's own LeadTarget; `lead` is the weapon's)
@@ -53,6 +63,41 @@ struct Spec {
 	int32_t selfDestruct = 0;      // steps after its creation it explodes where it is; 0: never
 	bool lostInWater = false;      // it splits in the water: until then it only falls, and its target's death changes nothing
 };
+
+// The spec a steered shot flies by `age` steps after its creation: every stage reached, applied in order.
+inline Spec AtAge(const Spec& w, int32_t age) {
+	Spec s = w;
+	for (int32_t i = 0; i < w.stageCount && age >= w.stages[i].at; ++i) {
+		const Stage& g = w.stages[i];
+		if (g.top >= 0) s.top = g.top;
+		if (g.accel >= 0) s.accel = g.accel;
+		if (g.turn >= 0) s.turn = g.turn;
+	}
+	return s;
+}
+
+// The `stages` weapon param: "seconds:speed:accel:turn;..." in map units a second (and a second squared) and degrees a
+// second, "-" for unchanged. A turn of 0 is no turn at all (a Spec's plain 0 would mean the values' default turn).
+inline void ParseStages(const char* text, float elmosPerMu, int32_t stepsPerSecond, Spec& s) {
+	const float rate = static_cast<float>(stepsPerSecond);
+	s.stageCount = 0;
+	while (text != nullptr && *text != 0 && s.stageCount < static_cast<int32_t>(s.stages.size())) {
+		float v[4] = {-1, -1, -1, -1};
+		for (int i = 0; i < 4; ++i) {
+			char* end = nullptr;
+			const float x = std::strtof(text, &end);
+			if (end != text) { v[i] = x; text = end; } else if (*text == '-') ++text;
+			if (*text == ':') ++text;
+		}
+		Stage& g = s.stages[s.stageCount++];
+		g.at = static_cast<int32_t>(v[0] * rate + 0.5f);
+		g.top = v[1] < 0 ? -1 : v[1] * elmosPerMu / rate;
+		g.accel = v[2] < 0 ? -1 : v[2] * elmosPerMu / (rate * rate);
+		g.turn = v[3] < 0 ? -1 : std::max(v[3] * 3.14159265f / 180.0f / rate, 1e-6f);
+		if (*text != ';') break;
+		++text;
+	}
+}
 
 // DS-000039: steps a shot needs to cover `dist` starting at `v0` and gaining `a` a step up to `top` (elmos, a step).
 // FAF gives a launched shot its weapon's ProjectileLifetime, not a top-speed time, so a shot that starts slow still
