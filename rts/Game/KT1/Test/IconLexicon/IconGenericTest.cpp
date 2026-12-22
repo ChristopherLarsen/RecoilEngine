@@ -5,6 +5,9 @@
 #include "Game/KT1/Core/IconLexicon/GenericIcon.h"
 #include "Game/KT1/Core/IconLexicon/IconForce.h"
 #include "Game/KT1/Core/IconLexicon/IconState.h"
+#include "Game/KT1/Draw/StrategicIcons/IconShader.h"
+
+#include <string>
 
 using namespace KT1::Core::IconLexicon;
 
@@ -54,6 +57,19 @@ KT1_CASE("ICONGEN-CONTACT", "19-049: an unidentified contact is drawn grey in th
 		KT1_CHECK(MakeInstance(config, params, &hidden, unit, paint, IconKind::Contact, out));
 		KT1_CHECK_EQ(out.shape, static_cast<float>(r.shape));
 	}
+}
+
+KT1_CASE("ICON-RIM-HOVERED", "UI-424: selected and hovered together, both parts of the rim take the body colour; selected alone it is white") {
+	const std::string fs = KT1::Icons::ICON_FS;
+	const auto count = [&fs](const std::string& what) {
+		int n = 0;
+		for (size_t at = fs.find(what); at != std::string::npos; at = fs.find(what, at + 1)) ++n;
+		return n;
+	};
+	KT1_CHECK_EQ(count("vec3 ring = hovered ? rgb : vec3(1.0);"), 1);
+	KT1_CHECK_EQ(count("col = vec4(ring, 1.0);"), 2);   // round the shape and round the tier marks
+	KT1_CHECK_EQ(count("col = vec4(1.0);"), 0);
+	KT1_CHECK(fs.find("vec3 rgb = vcol.rgb;") < fs.find("vec3 ring ="));
 }
 
 KT1_CASE("ICONOVL-FLAGS", "19-052: selected, hovered, paused and stunned set their own bits; an enemy's pause shows nothing") {

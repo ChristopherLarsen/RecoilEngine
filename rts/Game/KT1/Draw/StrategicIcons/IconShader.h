@@ -111,10 +111,11 @@ void main() {
 		float m = clamp(0.5 - (length(p) - @MARK@), 0.0, 1.0);
 		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), m * aIn);
 	}
+	vec3 ring = hovered ? rgb : vec3(1.0);                        // PARITY (UI-424): the selection rim is white; hovered too, it takes the body colour
 	// A wider copy of the outline gives pointed shapes the same outside dimensions as rectangles.
 	float band = sh == 3 ? 0.5 * rim : rim;
 	if (base && selected && aShape == 0.0 && body(edgeP, sh, outline + 2.0 * band) < 0.0)
-		col = vec4(1.0);
+		col = vec4(ring, 1.0);
 
 	// One row of tier marks below the outline, so tier count cannot make the icon taller.
 	if (base && tier > 0) {
@@ -122,7 +123,7 @@ void main() {
 		float depth = sh == 0 && tier == 2 ? 2.0 : 3.0;
 		float halfWidth = @BAR_HALF_W@;
 		if (selected && below >= 0.0 && below < 3.0 + (fighter ? rim : 0.5 * rim) && abs(p.x) < halfWidth + band)
-			col = vec4(1.0);
+			col = vec4(ring, 1.0);
 		if (below >= 0.0 && below < depth && abs(p.x) < halfWidth) {
 			col = vec4(0.0, 0.0, 0.0, 1.0);
 			for (int i = 0; i < @BARS@; i++) {
