@@ -572,6 +572,7 @@ KT1_CASE("US-WALK-TURN-FLOOR", "a turning walker cycles at no less than the orig
 	const float floor = KT1::Core::UnitScript::WALK_TURN_FLOOR * 2;
 	StepLandCycle(u, false, true, false, 1);
 	KT1_CHECK(u.rate == floor && u.sl == floor && u.sr == floor);
+	KT1_CHECK(u.rate == 0.5f);   // a quarter of the two cycles a second at MaxSpeed
 	u.speed = u.vs = 0.01f;
 	StepLandCycle(u, true, true, false, 1);
 	KT1_CHECK(u.rate == floor);
