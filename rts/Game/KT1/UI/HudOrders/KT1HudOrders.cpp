@@ -198,7 +198,7 @@ private:
 		if (const auto* values = HudData::Table("gamedata/cmd_values"))
 			if (const auto* upgrades = values->Find("upgrades")) names = upgrades->keys;
 		std::sort(names.begin(), names.end());
-		return O::Customs(names);
+		return O::Customs(names, HudData::Plain);
 	}
 	// UI-T1: one tile per toggle kind among the selected units; a unit's state is spc_toggle_<kind>, else its on/off order
 	std::vector<O::Toggle> Toggles() const {

@@ -117,7 +117,7 @@ std::vector<A::Action> Actions() {
 	if (const auto* values = HudData::Table("gamedata/cmd_values"))
 		if (const auto* table = values->Find("upgrades")) upgrades = table->keys;
 	std::sort(upgrades.begin(), upgrades.end());
-	parts.specials = Core::Input::SpecialOrders(upgrades);
+	parts.specials = Core::Input::SpecialOrders(upgrades, HudData::Plain);
 	const auto select = [&](const std::string& id, const std::string& desc) {
 		if (std::none_of(parts.table.begin(), parts.table.end(), [&](const auto& a) { return a.id == id; }))
 			parts.table.push_back({id, "Selection", "", desc, {}});

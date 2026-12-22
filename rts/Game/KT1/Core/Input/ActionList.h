@@ -29,10 +29,10 @@ struct ActionParts {
 };
 
 // every special order with a key slot: the order grid's, the buttons it has no entry for, and the HUD's own (UI-T3)
-inline std::vector<SpecialOrder> SpecialOrders(const std::vector<std::string>& upgrades) {
+inline std::vector<SpecialOrder> SpecialOrders(const std::vector<std::string>& upgrades, const HudOrders::TextOf& text = {}) {
 	std::vector<SpecialOrder> out;
 	// the auto-surface slot keeps its saved name; the units' button is auto_surface
-	for (const auto& o: HudOrders::Customs(upgrades)) out.push_back({o.action, o.label, false, o.action == "autosurface" ? "auto_surface" : ""});
+	for (const auto& o: HudOrders::Customs(upgrades, text)) out.push_back({o.action, o.label, false, o.action == "autosurface" ? "auto_surface" : ""});
 	// no default keys: the original has none for these
 	out.push_back({"loadunits", "Load transport"});
 	out.push_back({"unloadunits", "Unload transport"});

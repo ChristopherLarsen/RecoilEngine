@@ -13,6 +13,7 @@ bool TableText(const std::string& name, std::string& out);   // the file of the 
 const Data::Node* Table(const std::string& name);   // "gamedata/cmd_values"; null: the build has no such table
 const Data::Node& Combat();                         // gamedata/cmb_values.lua's table of the match's data set
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args = {});
+std::string Plain(const std::string& key);           // the text as it is; empty: no language file has the key
 std::string UnitText(const std::string& def, const char* field);   // strings/units_<lang>: "name", "class", "role"; empty: none
 
 } // namespace KT1::HudData

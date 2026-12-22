@@ -4,6 +4,8 @@
 #include <set>
 
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -217,7 +219,7 @@ private:
 			if (prime || (old != announced.end() && old->second == name)) continue;
 			const bool structure = M::Def(HudUnits::Seen(unit).def).fixed;
 			const char* key = structure ? "upgraded" : "enhanced";
-			Raise(key, "built", Say(key) + (name.empty() ? "" : ": " + name), "", Place(unit), key);
+			Raise(key, "built", Say(key) + (name.empty() ? "" : ": " + Core::HudOrders::UpgradeName(name, HudData::Plain)), "", Place(unit), key);
 		}
 		announced.swap(now);
 	}

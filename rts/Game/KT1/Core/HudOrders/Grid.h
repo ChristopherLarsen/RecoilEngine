@@ -88,9 +88,27 @@ inline std::string InstallIcon(std::string_view key) {
 	return "upgrade";
 }
 
+// what the player reads for an upgrade: the text "hud.upgrade.<id in lower case>" (game/strings/<lang>.toml), else the id
+using TextOf = std::function<std::string(const std::string& key)>;   // empty: no such text
+inline std::string UpgradeName(std::string_view id, const TextOf& text = {}) {
+	auto name = text ? text("hud.upgrade." + HudKit::Lower(id)) : std::string();
+	return name.empty() ? std::string(id) : name;
+}
+// a list of ids with commas between
+inline std::string UpgradeNames(std::string_view ids, const TextOf& text) {
+	std::string out;
+	while (!ids.empty()) {
+		const size_t comma = ids.find(',');
+		if (const auto id = HudKit::Trim(ids.substr(0, comma)); !id.empty()) out += (out.empty() ? "" : ", ") + UpgradeName(id, text);
+		if (comma == std::string_view::npos) break;
+		ids.remove_prefix(comma + 1);
+	}
+	return out;
+}
+
 // The installed list is already filtered to the viewer and ordered by slot.
 // Use the same family of icons as the installation grid, retaining readable names.
-inline std::string InstalledRow(std::string_view installed) {
+inline std::string InstalledRow(std::string_view installed, const TextOf& text = {}) {
 	std::string out;
 	while (!installed.empty()) {
 		const size_t comma = installed.find(',');
@@ -98,7 +116,7 @@ inline std::string InstalledRow(std::string_view installed) {
 		if (!name.empty()) {
 			out += "<span style=\"display: inline-block; margin-right: 6dp; white-space: nowrap;\">"
 				"<span class=\"ti ic-" + InstallIcon(HudKit::Lower(name)) +
-				"\" style=\"display: inline-block; vertical-align: middle; margin-right: 2dp;\"></span>" + HudKit::Esc(name) + "</span>";
+				"\" style=\"display: inline-block; vertical-align: middle; margin-right: 2dp;\"></span>" + HudKit::Esc(UpgradeName(name, text)) + "</span>";
 		}
 		if (comma == std::string_view::npos) break;
 		installed.remove_prefix(comma + 1);
@@ -107,7 +125,7 @@ inline std::string InstalledRow(std::string_view installed) {
 	return "<div class=\"ic-desc\" id=\"ic-upgrades\" style=\"clear: both;\" tip=\"Installed upgrades\">" + out + "</div>";
 }
 
-inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
+inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades, const TextOf& text = {}) {
 	std::vector<Spec> out{   // DESIGN: KT1 command ids
 		{39100, "Auto special shot", "cmd_shot_auto", "autoshot"}, {39260, "Teleport", "cmd_teleport", "teleport"},
 		{39300, "Upgrade", "eco_upgrade", "upgrade"}, {39301, "Enhance", "eco_enhance", "enhance"},
@@ -123,7 +141,7 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	int id = 39200;                       // DESIGN: the install orders' base
 	for (const auto& name: upgrades) {
 		const auto key = HudKit::Lower(name);
-		out.push_back({++id, "Install " + name, "cmd_upgrade_" + key, InstallIcon(key)});
+		out.push_back({++id, "Install " + UpgradeName(name, text), "cmd_upgrade_" + key, InstallIcon(key)});
 	}
 	id = 39250;                           // DESIGN: the remove orders' base
 	for (const char* slot: {"left", "right", "back"})

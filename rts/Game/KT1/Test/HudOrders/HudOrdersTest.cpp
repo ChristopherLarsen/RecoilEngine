@@ -224,6 +224,21 @@ KT1_CASE("HUD-ORDERS-ICONS", "install actions, overflow and capability toggles r
 	KT1_CHECK(Icon(Of(99999, TYPE_MODE), std::nullopt) == "mode");
 }
 
+KT1_CASE("HUD-ORDERS-UPGRADE-NAMES", "an install tile reads the upgrade's name from the texts, its id without one; the action keeps the id") {
+	KT1::Core::HudKit::TextTable en, de;
+	en["hud.upgrade.he_ordnance"].text = "High-Explosive Ordnance";
+	en["hud.upgrade.shield"].text = "Personal Shield";
+	de["hud.upgrade.shield"].text = "Schild";
+	const KT1::Core::HudKit::Strings texts("de", de, en, true);
+	const TextOf text = [&](const std::string& key) { return texts.Plain(key); };
+	std::map<std::string, std::string> labels;
+	for (const auto& spec: Customs({"HE_ORDNANCE", "NEW_ONE", "SHIELD"}, text)) labels[spec.action] = spec.label;
+	KT1_CHECK(labels["cmd_upgrade_he_ordnance"] == "Install High-Explosive Ordnance");
+	KT1_CHECK(labels["cmd_upgrade_shield"] == "Install Schild" && labels["cmd_upgrade_new_one"] == "Install NEW_ONE");
+	KT1_CHECK(UpgradeNames("SHIELD, NEW_ONE,, HE_ORDNANCE", text) == "Schild, NEW_ONE, High-Explosive Ordnance");
+	KT1_CHECK(UpgradeNames("", text).empty() && UpgradeName("SHIELD") == "SHIELD");
+}
+
 KT1_CASE("HUD-ORDERS-MIXED", "only participating modes contribute and a disabled tile has no mixed indicator") {
 	Mode mode;
 	mode.Observe(0.0f);
