@@ -9,6 +9,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Rules/Common/DepositRows.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -597,7 +598,7 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 	KT1_CHECK(std::string(ReasonText(Reason::ON_DEPOSIT)) == "on a deposit");
 }
 
-// BLD-002 v3 draft, cases M to P: a plain of height 10 map units, a skirt of 4 by 4 squares, limit 1 map unit (8 elmos)
+// BLD-002 v3, cases M to P: a plain of height 10 map units, a skirt of 4 by 4 squares, limit 1 map unit (8 elmos)
 namespace {
 Reason SlopeOf(bool levels, float at, float height, int facing = 0, float skirtX = 32) {
 	Kind k;
@@ -616,18 +617,18 @@ Reason SlopeOf(bool levels, float at, float height, int facing = 0, float skirtX
 }
 } // namespace
 
-KT1_CASE("BLD-002-M", "BLD-002 v3 draft R3a: a kind that levels is not refused for steep ground under its skirt") {
+KT1_CASE("BLD-002-M", "BLD-002 v3 R3a: a kind that levels is not refused for steep ground under its skirt") {
 	KT1_CHECK(SlopeOf(true, 200, 104) == Reason::NONE);
 	KT1_CHECK(SlopeOf(true, 216, 104) == Reason::NONE);             // the skirt's edge is still under the skirt
 }
 
-KT1_CASE("BLD-002-N", "BLD-002 v3 draft R3a: a kind that levels is refused when the ring one square outside the skirt is steep") {
+KT1_CASE("BLD-002-N", "BLD-002 v3 R3a: a kind that levels is refused when the ring one square outside the skirt is steep") {
 	KT1_CHECK(SlopeOf(true, 224, 92) == Reason::TOO_STEEP);
 	KT1_CHECK(SlopeOf(true, 224, 88) == Reason::NONE);              // exactly the limit
 	KT1_CHECK(SlopeOf(true, 232, 104) == Reason::NONE);             // two squares outside
 }
 
-KT1_CASE("BLD-002-O", "BLD-002 v3 draft R3b: a kind that does not level is refused for steep ground under its skirt, edges included") {
+KT1_CASE("BLD-002-O", "BLD-002 v3 R3b: a kind that does not level is refused for steep ground under its skirt, edges included") {
 	KT1_CHECK(SlopeOf(false, 200, 104) == Reason::TOO_STEEP);
 	KT1_CHECK(SlopeOf(false, 216, 92) == Reason::TOO_STEEP);
 	KT1_CHECK(SlopeOf(false, 216, 88) == Reason::NONE);             // exactly the limit
@@ -635,12 +636,108 @@ KT1_CASE("BLD-002-O", "BLD-002 v3 draft R3b: a kind that does not level is refus
 	KT1_CHECK(SlopeOf(false, 216, 92, 0, 16) == Reason::NONE);      // not turned: outside
 }
 
-KT1_CASE("BLD-002-P", "BLD-002 v3 draft R3b: a kind that does not level is not refused for a steep ring outside its skirt") {
+KT1_CASE("BLD-002-P", "BLD-002 v3 R3b: a kind that does not level is not refused for a steep ring outside its skirt") {
 	KT1_CHECK(SlopeOf(false, 224, 92) == Reason::NONE);
 	DefFacts d;                                                     // the unit def's flag reaches the kind
 	KT1_CHECK(MakeKind(d, PlacementConfig{}).levels);
 	d.levels = false;
 	KT1_CHECK(!MakeKind(d, PlacementConfig{}).levels);
+}
+
+// BLD-002 v3 R3 beyond the cases of the text: a kind of 2 by 2 squares with a skirt of 4 by 4 and a limit of 1 map unit
+namespace {
+constexpr float MAP = 1024;
+constexpr Reason DIFFER = Reason::NOT_LISTED;   // the preview and the order do not agree: no case expects it
+Kind SlopeKind(bool levels) {
+	Kind k;
+	k.structure = k.fine = true;
+	k.layers.land = true;
+	k.xsize = k.zsize = 2;
+	k.variation = 8;
+	k.skirtX = k.skirtZ = k.placeX = k.placeZ = 32;
+	k.levels = levels;
+	return k;
+}
+template<class HeightAt>
+Reason GroundOf(const Kind& k, float x, float z, HeightAt&& ground) {
+	SiteValues v;
+	v.mapX = v.mapZ = MAP;
+	const auto clamped = [&](float hx, float hz) { return ground(std::clamp(hx, 0.0f, MAP), std::clamp(hz, 0.0f, MAP)); };   // as CGround reads
+	float bx = 0, bz = 0;
+	const Reason preview = CheckGround(k, x, z, 0, v, clamped, bx, bz);
+	const Reason order = CheckSite(k, x, z, 0, true, v, clamped, [](float, float) { return false; },   // nothing in the way
+		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz);
+	return order == preview ? order : DIFFER;
+}
+} // namespace
+
+KT1_CASE("BLD-002-R3-OPPOSITE", "BLD-002 v3 R3: one ground, opposite answers: steep inside the skirt against steep on the ring outside it") {
+	const auto inside = [](float x, float z) { return std::fabs(x - 200) < 4 && std::fabs(z - 200) < 4 ? 104.0f : 80.0f; };
+	const auto ring = [](float x, float z) { return x > 220 && std::fabs(z - 200) < 28 ? 104.0f : 80.0f; };
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, inside) == Reason::NONE);
+	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, inside) == Reason::TOO_STEEP);
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, ring) == Reason::TOO_STEEP);
+	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, ring) == Reason::NONE);
+}
+
+KT1_CASE("BLD-002-R3-LIMIT", "BLD-002 v3 R3: exactly the limit is allowed; the ring counts from its lowest point rounded up to a map unit") {
+	const auto low = [](float at, float height) { return [=](float x, float z) { return x == at && z == 200 ? height : 80.0f; }; };
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 72)) == Reason::NONE);          // 80 is 8 above 72
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 64.5f)) == Reason::NONE);       // 64.5 rounds up to 72: 8 above, 7.5 below
+	KT1_CHECK(GroundOf(SlopeKind(true), 200, 200, low(224, 64)) == Reason::TOO_STEEP);     // 64 is whole: 16 above
+	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, low(216, 72)) == Reason::NONE);
+	KT1_CHECK(GroundOf(SlopeKind(false), 200, 200, low(216, 71.5f)) == Reason::TOO_STEEP); // no rounding for the area
+}
+
+KT1_CASE("BLD-002-R3-EDGE", "BLD-002 v3 R3: a skirt that ends at the map's edge reads the edge for the ring beyond it; a skirt over the edge is refused") {
+	const auto flat = [](float, float) { return 80.0f; };
+	for (const bool levels: {true, false}) {
+		KT1_CHECK(GroundOf(SlopeKind(levels), 16, 200, flat) == Reason::NONE);              // the skirt is 0 to 32
+		KT1_CHECK(GroundOf(SlopeKind(levels), MAP - 16, 200, flat) == Reason::NONE);
+		KT1_CHECK(GroundOf(SlopeKind(levels), 200, MAP - 16, flat) == Reason::NONE);
+		KT1_CHECK(GroundOf(SlopeKind(levels), 8, 200, flat) == Reason::OUTSIDE_MAP);        // the skirt starts at -8
+		KT1_CHECK(GroundOf(SlopeKind(levels), MAP - 8, 200, flat) == Reason::OUTSIDE_MAP);
+		// a steep point on the edge itself: under the skirt, and read again as the ring one square outside the map
+		KT1_CHECK(GroundOf(SlopeKind(levels), 16, 200, [](float x, float z) { return x == 0 && z == 200 ? 92.0f : 80.0f; }) == Reason::TOO_STEEP);
+	}
+}
+
+KT1_CASE("BLD-002-R3-WATER", "BLD-002 v3 R3: steep ground takes away land and sea floor, never the water surface or the depth") {
+	const auto spike = [](float base, float at) { return [=](float x, float z) { return x == at && z == 200 ? base + 12 : base; }; };
+	for (const bool levels: {true, false}) {
+		const float at = levels ? 224.0f : 216.0f;
+		Kind k = SlopeKind(levels);
+		KT1_CHECK(GroundOf(k, 200, 200, spike(80, at)) == Reason::TOO_STEEP);
+		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, at)) == Reason::WRONG_TERRAIN);          // before the slope (R6)
+		k.layers.seaFloor = true;
+		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, at)) == Reason::TOO_STEEP);
+		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, 400)) == Reason::NONE);
+		k.layers.seaFloor = false;
+		k.layers.water = true;
+		k.surfaceDepth = 8;
+		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, at)) == Reason::NONE);
+		KT1_CHECK(GroundOf(k, 200, 200, spike(80, at)) == Reason::TOO_STEEP);               // on land the limit holds
+		k.layers = {};
+		k.layers.sub = true;
+		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, at)) == Reason::NONE);
+	}
+}
+
+KT1_CASE("BLD-002-R3-PREVIEW", "BLD-002 v3: over a hill, a shore and the map's edges the preview and the order give one answer at every site") {
+	const auto hill = [](float x, float z) { return 60.0f * std::sin(x / 90.0f) * std::cos(z / 70.0f) + 20.0f; };
+	int refused = 0, allowed = 0, differ = 0;
+	for (const bool levels: {true, false}) {
+		Kind k = SlopeKind(levels);
+		k.layers.seaFloor = levels;
+		k.variation = 16;
+		for (float z = 8; z < MAP; z += 40)
+			for (float x = 8; x < MAP; x += 40) {
+				const Reason r = GroundOf(k, x, z, hill);
+				++(r == DIFFER ? differ : r == Reason::NONE ? allowed : refused);
+			}
+	}
+	KT1_CHECK_EQ(differ, 0);
+	KT1_CHECK(refused > 0 && allowed > 0);
 }
 
 KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {

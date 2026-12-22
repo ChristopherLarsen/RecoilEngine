@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Placement core: the check of a structure at a site, game_placement.lua's GG.Placement.Check without the engine calls
-// (REQ BLD-001 v12 R2, R6, R7, R10; BLD-002 v2; BLD-004 v3 R2, R6: one reason, in this order). The caller gives what the
+// (REQ BLD-001 v12 R2, R6, R7, R10; BLD-002 v3; BLD-004 v3 R2, R6: one reason, in this order). The caller gives what the
 // engine knows: the kind's facts, the map size, the terrain height, the structure in the way, the deposit test.
 #ifndef KT1_PLACEMENT_SITE_H
 #define KT1_PLACEMENT_SITE_H
@@ -39,6 +39,42 @@ struct SiteValues {
 	float mapX = 0, mapZ = 0;
 };
 
+// The part of the check that reads only the map and the ground: outside the map, wrong terrain, too steep. The order (CheckSite)
+// and the placement preview (HudSites) both ask it, so they give one answer. bx, bz: the snapped position, once inside
+template<class HeightAt>
+Reason CheckGround(const Kind& k, float x, float z, int facing, const SiteValues& v, HeightAt&& heightAt, float& bx, float& bz) {
+	const Half h = FootprintHalf(k.xsize, k.zsize, facing);
+	auto outside = [&v](const Rect& r) { return r.x1 < 0 || r.z1 < 0 || r.x2 > v.mapX || r.z2 > v.mapZ; };
+	if (outside(Around(x, z, h))) return Reason::OUTSIDE_MAP;                  // BLD-001 R6, as ordered
+	SnapKind(x, z, k.xsize, k.zsize, k.placeX, k.placeZ, facing, v.cell, k.fine, bx, bz);
+	const Rect r = Around(bx, bz, h);
+	if (outside(r)) return Reason::OUTSIDE_MAP;
+	// PARITY DS-000113: the original refuses a site whose skirt, not only its footprint, leaves the map
+	if (outside(Around(bx, bz, PlaceHalf(k.xsize, k.zsize, k.placeX > 0 && k.placeZ > 0, k.placeX, k.placeZ, facing)))) return Reason::OUTSIDE_MAP;
+	// PARITY:FLATTEN-4 (BLD-002 v3 R3a, R3b): a kind that levels its skirt is tested on the ring one square outside it, any
+	// other kind on the skirt's own area (faf-re STIMap.cpp 3670 to 3674)
+	const bool skirt = k.skirtX > 0 && k.skirtZ > 0;
+	constexpr float NO_LIMIT = std::numeric_limits<float>::infinity();
+	switch (TestTerrain(k.layers, heightAt, r, v.stride, k.surfaceDepth, skirt ? NO_LIMIT : k.variation, true, k.surfaceDepth)) {   // the original strips water and sub on one MinWaterDepth
+		case Terrain::WRONG_TERRAIN: return Reason::WRONG_TERRAIN;
+		case Terrain::TOO_STEEP: return Reason::TOO_STEEP;
+		case Terrain::OK: break;
+	}
+	if (!skirt) return Reason::NONE;
+	// WATER-1 G4, BLD-002 v3 R3: steep ground takes away land and sea floor only (faf-re STIMap.cpp 3676 to 3679)
+	Layers afloat;
+	afloat.water = k.layers.water;
+	afloat.sub = k.layers.sub;
+	if ((afloat.water || afloat.sub) &&
+		TestTerrain(afloat, heightAt, r, v.stride, k.surfaceDepth, NO_LIMIT, true, k.surfaceDepth) == Terrain::OK) return Reason::NONE;
+	const bool turned = (facing & 1) != 0;
+	const float out = k.levels ? v.stride : 0.0f;
+	const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + out, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + out;
+	const Rect at{bx - hx, bz - hz, bx + hx, bz + hz};
+	const bool flat = k.levels ? TestRing(heightAt, at, v.stride, k.variation, 8.0f) : TestArea(heightAt, at, v.stride, k.variation);   // 8 elmos per map unit (OUT-0001)
+	return flat ? Reason::NONE : Reason::TOO_STEEP;
+}
+
 // heightAt(x, z) -> float; occupied(bx, bz) -> bool (a structure clashes with the snapped site, place_rules SiteClash);
 // onPoint(want, x, z, hx, hz, fine) -> bool: a deposit of `want` (NONE: any kind) under the footprint at the ORDERED
 // position, as the Lua. listed: the builder may build it (true when there is no builder). Returns the reason; bx, bz: the
@@ -50,32 +86,8 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 	bz = z;
 	if (!k.structure) return Reason::NONE;
 	if (!listed) return Reason::NOT_LISTED;
-	const Half h = FootprintHalf(k.xsize, k.zsize, facing);
-	auto outside = [&v](const Rect& r) { return r.x1 < 0 || r.z1 < 0 || r.x2 > v.mapX || r.z2 > v.mapZ; };
-	if (outside(Around(x, z, h))) return Reason::OUTSIDE_MAP;                  // BLD-001 R6, as ordered
-	SnapKind(x, z, k.xsize, k.zsize, k.placeX, k.placeZ, facing, v.cell, k.fine, bx, bz);
-	const Rect r = Around(bx, bz, h);
-	if (outside(r)) return Reason::OUTSIDE_MAP;
-	// PARITY DS-000113: the original refuses a site whose skirt, not only its footprint, leaves the map
-	if (outside(Around(bx, bz, PlaceHalf(k.xsize, k.zsize, k.placeX > 0 && k.placeZ > 0, k.placeX, k.placeZ, facing)))) return Reason::OUTSIDE_MAP;
-	// PARITY:FLATTEN-4 (BLD-002 v3 draft R3a, R3b): a kind that levels its skirt is tested on the ring one square outside it, any
-	// other kind on the skirt's own area (faf-re STIMap.cpp 3670 to 3674)
-	const bool skirt = k.skirtX > 0 && k.skirtZ > 0;
-	const float inside = skirt ? std::numeric_limits<float>::infinity() : k.variation;
-	switch (TestTerrain(k.layers, heightAt, r, v.stride, k.surfaceDepth, inside, true, k.surfaceDepth)) {   // BLD-002; the original strips water and sub on one MinWaterDepth
-		case Terrain::WRONG_TERRAIN: return Reason::WRONG_TERRAIN;
-		case Terrain::TOO_STEEP: return Reason::TOO_STEEP;
-		case Terrain::OK: break;
-	}
-	// WATER-1 G4: a floating or sub site ignores the seabed slope, so the skirt's test does too
-	if (skirt && heightAt(bx, bz) >= 0) {
-		const bool turned = (facing & 1) != 0;
-		const float out = k.levels ? v.stride : 0.0f;
-		const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + out, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + out;
-		const Rect at{bx - hx, bz - hz, bx + hx, bz + hz};
-		if (!(k.levels ? TestRing(heightAt, at, v.stride, k.variation, 8.0f) : TestArea(heightAt, at, v.stride, k.variation)))   // 8 elmos per map unit (OUT-0001)
-			return Reason::TOO_STEEP;
-	}
+	if (const Reason ground = CheckGround(k, x, z, facing, v, heightAt, bx, bz); ground != Reason::NONE) return ground;
+	const Rect r = Around(bx, bz, FootprintHalf(k.xsize, k.zsize, facing));
 	if (occupied(bx, bz)) return Reason::OVERLAPS;                             // BLD-001 R2
 	// the original refuses any other structure whose skirt covers a deposit (faf-re STIMap.cpp, OCCUPY_Check); an
 	// extractor still matches on its footprint
