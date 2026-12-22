@@ -251,6 +251,24 @@ KT1_CASE("PRJ-TURN-LOSS", "PARITY:BAL-TRACK: a turn costs a shot with accelerati
 	KT1_CHECK(std::fabs(fly(0, 10) - 4) < 1e-3f);
 }
 
+KT1_CASE("PRJ-PUSH", "an unguided shot with its own acceleration starts at its speed and gains to its top speed, on its heading") {
+	ProjectileState s = Make();
+	s.specs[MISSILE].steer = false;
+	s.specs[MISSILE].push = true;
+	s.specs[MISSILE].zig = 0;
+	s.specs[MISSILE].speed = 1;
+	s.specs[MISSILE].accel = 0.5f;
+	s.specs[MISSILE].top = 2.2f;
+	Field w;
+	w.shots[10] = {{0, 50, 0}, {0, 0, 2.2f}, {NONE, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	KT1_CHECK(std::fabs(w.shots[10].vel.z - 1) < 1e-4f);
+	s.GameFrame(1, w);
+	KT1_CHECK(std::fabs(w.shots[10].vel.z - 1.5f) < 1e-4f);
+	for (int k = 2; k <= 5; ++k) s.GameFrame(k, w);
+	KT1_CHECK(std::fabs(w.shots[10].vel.z - 2.2f) < 1e-4f && w.shots[10].vel.x == 0);
+}
+
 KT1_CASE("PRJ-UNDER-LIMITS", "PARITY:BAL-WATER: a shot kept under water never comes within 0.01 mu of the surface, whatever it aims at or once it has lost its target") {
 	for (const bool dead : {false, true}) {
 		ProjectileState s = Make();

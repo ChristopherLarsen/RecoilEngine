@@ -241,6 +241,12 @@ private:
 				s.range = wd->range;   // DS-000039
 			}
 			if (s.steer && !s.water) s.vary = ParamNumber(cp, "shot_variance", shotVariance);   // not torpedoes
+			if (!s.steer && !s.water && !s.high && wd->type == "Cannon" && wd->weaponacceleration > 0 && s.speed < wd->projectilespeed) {
+				s.push = s.flight = true;
+				s.top = wd->projectilespeed;
+				s.accel = wd->weaponacceleration;
+				s.range = wd->range;
+			}
 			s.low = s.lead && arc != nullptr && *arc == "low";
 			s.straight = s.lead && !s.low && (arc == nullptr || *arc == "none") && !s.steer && !s.under && !beam && wd->type == "Cannon";
 			s.direct = !s.steer && !s.high && !s.under && !beam;

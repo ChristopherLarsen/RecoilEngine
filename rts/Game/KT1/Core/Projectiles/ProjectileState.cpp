@@ -449,6 +449,14 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 			}
 		}
 		if (steering) Steer(pro, f, w, step, world);
+		V3 v;
+		if (w.push && world.ShotVelocity(pro, v)) {   // PARITY: the original's Acceleration and MaxSpeed hold for unguided shots too
+			const float speed = Length(v);
+			if (speed > TINY && speed < w.top) {
+				const float k = std::min(w.top, speed + w.accel) / speed;
+				world.SetShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
+			}
+		}
 		if (f.endAt >= 0 && step >= f.endAt) {
 			f.endAt = NONE;
 			f.burstAt.reset();
