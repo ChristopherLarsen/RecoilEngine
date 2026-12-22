@@ -210,6 +210,21 @@ KT1_CASE("SHOTF-WEAPON-COVERAGE", "weapon mapping uses the exact variant, then b
 	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
 }
 
+KT1_CASE("SHOTF-COMMANDER-GUNS", "every faction's commander gun counts as one, whatever the order of the weapon list") {
+	WeaponFx gun;
+	KT1_CHECK_EQ(CommanderKind(gun), -1);
+	std::copy_n("cmdbolt", sizeof("cmdbolt"), gun.fxClass);
+	for (int faction = 0; faction < static_cast<int>(KT1::Core::Fx::Faction::Count); ++faction) {
+		gun.faction = static_cast<KT1::Core::Fx::Faction>(faction);
+		gun.fxVariant[0] = 0;
+		KT1_CHECK_EQ(CommanderKind(gun), 0);
+		std::copy_n("charged", sizeof("charged"), gun.fxVariant);
+		KT1_CHECK_EQ(CommanderKind(gun), 1);
+	}
+	std::copy_n("bolt", sizeof("bolt"), gun.fxClass);
+	KT1_CHECK_EQ(CommanderKind(gun), -1);
+}
+
 
 KT1_RATE_CASE("SHOTT-PART-COVERAGE", "recipe names, unsupported parts and missing pools cannot stand in for drawable parts") {
 	Rig rig(testCase.StepsPerSecond());

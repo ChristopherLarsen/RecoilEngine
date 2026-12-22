@@ -182,7 +182,9 @@ void CLargeBeamLaserProjectile::Draw()
 	const float beamTileMinDst = tilelength * (1.0f - startTex);
 	const float beamTileMaxDst = beamLength - tilelength;
 	// note: beamTileMaxDst can be negative, in which case we want numBeamTiles to equal zero
-	const float numBeamTiles = std::floor(((std::max(beamTileMinDst, beamTileMaxDst) - beamTileMinDst) / tilelength) + 0.5f);
+	// KT1: rounded up, so the last piece is one tile or less. Rounded to the nearest, it lay over a whole tile and ran past the
+	// strip's end in the texture atlas half of the time: it showed its neighbours there, red or white pieces of other beams.
+	const int numBeamTiles = static_cast<int>(std::ceil((std::max(beamTileMinDst, beamTileMaxDst) - beamTileMinDst) / tilelength));
 
 	const auto* WT1 = weaponDef->visuals.texture1;
 	const auto* WT2 = weaponDef->visuals.texture2;
@@ -196,6 +198,7 @@ void CLargeBeamLaserProjectile::Draw()
 			// beam short enough to be drawn by one polygon
 			// draw laser start
 			tex.xstart = WT1->xstart + startTex * texSizeX;
+			tex.xend = tex.xstart + (beamLength / tilelength) * texSizeX;   // KT1: its true share of the strip, not all that is left of it
 
 			AddEffectsQuad<1>(
 				tex.pageNum,
@@ -238,9 +241,9 @@ void CLargeBeamLaserProjectile::Draw()
 			// draw continuous beam
 			tex.xstart = WT1->xstart;
 
-			for (float i = beamTileMinDst; i < beamTileMaxDst; i += tilelength) {
-				pos1 = startPos + zdir * i;
-				pos2 = startPos + zdir * (i + tilelength);
+			for (int n = 0; n < numBeamTiles; ++n) {
+				pos1 = startPos + zdir * (beamTileMinDst + n * tilelength);
+				pos2 = pos1 + zdir * tilelength;
 
 				AddEffectsQuad<1>(
 					tex.pageNum,

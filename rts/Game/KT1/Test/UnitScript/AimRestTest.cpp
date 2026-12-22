@@ -56,3 +56,13 @@ KT1_CASE("AIMREST-06", "aim rest: two mounts on one unit rest on their own inter
 	KT1_CHECK_EQ(FirstRest(0, 100, fastAim, fast, RestDelayFor(2, 30), -1, -1), 3);
 	KT1_CHECK_EQ(FirstRest(0, 100, slowAim, slow, RestDelayFor(10, 30), -1, -1), 11);
 }
+
+KT1_CASE("AIMREST-07", "aim rest: a gun that holds its target never turns home between two asks, however short its check interval") {
+	int aim = 0; bool rested = false;
+	for (int ask = 0; ask < 90; ask += 15) {   // the engine asks every 15 frames
+		aim = ask;
+		KT1_CHECK_EQ(FirstRest(ask, ask + 15, aim, rested, RestDelayFor(6, 90, 15), -1, -1), -1);
+	}
+	KT1_CHECK_EQ(FirstRest(75, 200, aim, rested, RestDelayFor(6, 90, 15), -1, -1), 91);   // the target is gone: home after the last ask
+	KT1_CHECK_EQ(RestDelayFor(30, 90, 15), 30);
+}
