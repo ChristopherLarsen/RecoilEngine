@@ -165,10 +165,10 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 	ShotTracks& t = c.s.tracks;
 	const ShotRecipe& r = c.in.config.recipes[t.recipe[slot]];
-	const Vec3 d = Sub(t.pos[slot], c.in.camera);
+	const Vec3 d = Sub(t.pos[slot], c.in.camPos);
 	const Vec3& p = t.pos[slot];
 	t.d2[slot] = d.x * d.x + d.y * d.y + d.z * d.z;
-	t.depth[slot] = Plan::ViewDepth(p.x, p.y, p.z, c.in.camera.x, c.in.camera.y, c.in.camera.z, c.in.forward.x,
+	t.depth[slot] = Plan::ViewDepth(p.x, p.y, p.z, c.in.camPos.x, c.in.camPos.y, c.in.camPos.z, c.in.forward.x,
 		c.in.forward.y, c.in.forward.z, c.in.detailScale);
 	const Plan::Band band = Has(t.flags[slot], TrackFlag::Collapsed) ? Plan::BAND_BEYOND
 		: Plan::BandOf(c.in.config.plan, t.d2[slot]);
@@ -179,7 +179,7 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 	}
 	if (r.prim.on) {
 		PrimSample& sample = t.prim[slot];
-		const Vec3 toCamera = Sub(sample.position, c.in.camera);
+		const Vec3 toCamera = Sub(sample.position, c.in.camPos);
 		const float distance = toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z;
 		sample.band = static_cast<uint8_t>(Plan::BandOf(c.in.config.plan, distance));
 	}

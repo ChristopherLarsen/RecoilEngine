@@ -80,7 +80,8 @@ KT1_RATE_CASE("FXSINK-ROUNDS", "a ship that dies on water makes four rounds of e
 	r.world.units[7] = Boat(2, 0.0f, 48.0f);
 	OnUnitDestroyed(r.Env(10), {7, r.world.units[7]});
 	Run(r, 11, 0.5f);
-	// PARITY: SinkDestructionEffects makes a round, then waits: at 0, 0.4, 1.1 and 2.1 s
+	// PARITY: lua/sim/Unit.lua (gamedata lua.nx2) 1907-1940: a round, then a wait of i + 0.4..1.0 s (1937-1938), i = 0, 0.3, 0.6, 0.9 (1939):
+	// at 0, 0.4, 1.1 and 2.1 s with the shortest waits; bubbles only more than one unit down (1927), so in the last round alone
 	KT1_CHECK_EQ(Sunk(r).size(), size_t(2));    // the first at once, the second 0.4 s in: just under the surface
 	Run(r, 11 + Rate::Steps(0.5f), 10.0f);
 	const std::vector<int32_t> want = {Effect(r, "SS"), Effect(r, "SS"), Effect(r, "SS"), Effect(r, "SB"), Effect(r, "SU")};
@@ -118,7 +119,8 @@ KT1_RATE_CASE("FXSINK-NONE", "land, a water structure and an empty set list make
 
 KT1_RATE_CASE("FXSINK-FLOOR", "the sinking ends where the hull reaches the sea floor") {
 	Rig r;
-	r.world.ground = -3.0f;                    // shallow: 2.4 elmos down at the second round, 6.6 at the third, which would be under the floor
+	// PARITY: lua/sim/Unit.lua 1972-1973, 2026 and 2047: at the sea floor the unit is destroyed, and its effect thread with it.
+	r.world.ground = -3.0f;                    // 2.4 elmos down at the second round (0.4 s), 6.6 at the third (1.1 s), under the floor
 	r.world.draw = 0.0f;
 	SinkData(r);
 	r.Init();

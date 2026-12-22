@@ -249,7 +249,7 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 	if (list.empty()) return 0;
 	const bool logOn = KT1::FxDraw::LogOn();
 	uint32_t added = 0;
-	const float depth = Plan::ViewDepth(pos.x, pos.y, pos.z, c.in.camera.x, c.in.camera.y, c.in.camera.z, c.in.forward.x,
+	const float depth = Plan::ViewDepth(pos.x, pos.y, pos.z, c.in.camPos.x, c.in.camPos.y, c.in.camPos.z, c.in.forward.x,
 		c.in.forward.y, c.in.forward.z, c.in.detailScale);
 	const Vec3 up{0.0f, 1.0f, 0.0f};
 	const Vec3 along = Normalised(dir, up);

@@ -76,7 +76,7 @@ void MusicFrame(bool paused) {
 	State& s = S();
 	if (!s.loaded || !s.player.Active()) return;
 	const spring_time now = spring_gettime();
-	const double dt = s.last == spring_notime ? 0.0 : (now - s.last).toSecsd();
+	const double dt = s.last.isTime() ? (now - s.last).toSecs<double>() : 0.0;
 	s.last = now;
 	const float vol = std::clamp(configHandler->GetInt("snd_volmusic") * 0.01f, 0.0f, 1.0f);
 	s.player.Frame(dt, paused, vol);

@@ -253,7 +253,7 @@ struct FollowIn {                     // one step
 	bool limiting = false, fullView = false, overview = false;
 	int32_t allyTeam = 0;
 	float detailScale = 1.0f;         // the detail option's cut-off factor
-	Vec3 camera, forward;
+	Vec3 camPos, forward;             // not "camera": Game/Camera.h defines camera as a macro
 };
 
 struct FollowWorld {                  // asked of the caller

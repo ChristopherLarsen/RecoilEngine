@@ -34,10 +34,10 @@ struct Frame {
 } frame;
 
 Planes PlanesOf(uint32_t cameraType) {
-	const CCamera* camera = CCameraHandler::GetCamera(cameraType);
+	const CCamera* cam = CCameraHandler::GetCamera(cameraType);
 	Planes out{};
 	for (uint32_t i = 0; i < out.size(); ++i) {
-		const float4& p = camera->GetFrustumPlane(i);
+		const float4& p = cam->GetFrustumPlane(i);
 		out[i] = {p.x, p.y, p.z, p.w};
 	}
 	return out;
