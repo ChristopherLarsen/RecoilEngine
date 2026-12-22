@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
 #include "Game/KT1/Core/UnitAnim/FoldArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
@@ -138,6 +139,8 @@ private:
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
 		KT1::Core::UnitScript::Burster::Rig burster;
 		KT1::Core::UnitScript::WalkClips::Set clips;   // the model's own walk and turns, for the generic leg cycle
+		KT1::Core::UnitAnim::ClipPlayer::Set roleClips;   // the model's own clips for a job (construction, death)
+		bool hasRoleClips = false;
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
@@ -161,6 +164,7 @@ private:
 		bool launchDoor = false;   // the function door opens for a missile launch
 		bool hatchery = false;     // an Arachnid land factory: narrow arm stops
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders, arm_yaw_b and arm_b on the Arachnid land factories
+		int thirdArmYaw = -1, thirdArm = -1;     // the middle arm of a three-arm builder, arm_yaw_c and arm_c; it moves with the first
 		std::array<int, KT1::Core::UnitAnim::FoldArm::N_PIECE> foldArm{};   // the T3 Arachnid land factory's third arm
 		bool hasFoldArm = false;                 // all its pieces are there
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
@@ -191,6 +195,7 @@ private:
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
 		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
+		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
@@ -203,6 +208,7 @@ private:
 	static void ReadSpecialShot(Definition& out);
 	static void ReadAimWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadRoleClips(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
 
 	void Bind();
@@ -235,6 +241,15 @@ private:
 	void WorkTick(int frame);
 	void WorkBlock(int frame);
 	void FoldArmFrame();
+	// UnitScriptClips.cpp
+	void ClipFrame();
+	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
+	bool PlayDeathClip();             // for the death rule: false, no Death clip in the model
+	bool ArmsMayAim() const;
+	bool ArmsAreHome();
+	void AimArm(int piece, int axis, float speed, float angle);
+	float ClipArmBase(int piece, int axis) const;
+	bool ClipOwns(int piece) const { return definition->hasRoleClips && definition->roleClips.Owns(piece); }
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);
@@ -266,6 +281,7 @@ private:
 		int deathT0 = -1, deathVariant = -1;
 		float deathDelay = 0;
 		bool deathPlayed = false;
+		int clipDir = 0;                       // the clip's last step: 1 forward, -1 backward, 0 it stands
 	} probe;
 
 	const Definition* definition = nullptr;

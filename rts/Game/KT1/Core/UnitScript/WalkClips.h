@@ -6,22 +6,13 @@
 #define KT1_CORE_UNIT_SCRIPT_WALK_CLIPS_H
 
 #include <cmath>
-#include <vector>
 
-#include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
 
 namespace KT1::Core::UnitScript::WalkClips {
 
-struct Track {
-	int piece = -1;
-	int axis = 0;
-	bool turn = true;                                   // else a move, elmos
-	std::vector<UnitAnim::AraCommander::Key> keys;      // offsets from rest; degrees or elmos
-};
-struct Clip {
-	float seconds = 0;
-	std::vector<Track> tracks;
-};
+using UnitAnim::ClipPlayer::Clip;
+using UnitAnim::ClipPlayer::Track;
 enum Which { WALK, TURN_LEFT, TURN_RIGHT, COUNT, REST = COUNT };
 constexpr const char* NAMES[COUNT] = {"Walk", "TurnLeft", "TurnRight"};
 

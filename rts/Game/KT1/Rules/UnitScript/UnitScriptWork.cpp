@@ -105,8 +105,9 @@ void CKT1UnitScript::WorkBlock(int f) {
 	s.workState = st;
 	s.workTarget = tgt != nullptr ? tgt->id : -1;
 	const float weaveRate = UA::Work::WeaveRate(definition->buildS, float(GAME_SPEED));
-	if (M.kind == UA::WKD_DOCK) {
-		// the cranes: MiscTick
+	const bool mayAim = ArmsMayAim();
+	if (M.kind == UA::WKD_DOCK || !mayAim) {
+		// the cranes: MiscTick; the model's own clip has the arms: ClipFrame
 	} else if (M.armfix) {
 		if (M.armYaw >= 0) {
 			const float weave = st == UA::WK_ACTIVE ? Rad(UA::Work::WEAVE_DEG) * math::sin(float(f) * weaveRate) : 0.0f;
@@ -121,26 +122,34 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const float beat = float(f) * weaveRate;
 		const float pitch = -math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f));
 		probe.workAim = true;
-		probe.workYaw = rel;
-		probe.workPitch = pitch;
+		probe.workYaw = rel + ClipArmBase(M.armYaw, Y);
+		probe.workPitch = pitch + ClipArmBase(M.arm, 0);
 		// the product stands at the factory's centre, so its direction is no direction: stay near the rest pose, with room for the sweep
 		constexpr float SWEEP = UA::Work::TRACK_WEAVE_DEG * UA::Work::ARM_PI / 180.0f;
 		const auto& stops = definition->armLimits;
 		const float yawTo = definition->hatchery ? UA::Work::SweepBase(rel, SWEEP, stops.yaw) : rel;
 		const float pitchTo = definition->hatchery ? UA::Work::SweepBase(pitch, SWEEP * 0.5f, stops.pitch) : pitch;
 		const auto pose = UA::Work::ArmPose(yawTo, pitchTo, weave * math::sin(beat), weave * 0.5f * math::cos(beat * 2.0f), definition->armLimits);
-		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
-		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_SPEED, pose.pitch);
+		AimArm(M.armYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
+		if (M.arm >= 0) AimArm(M.arm, 0, UA::Work::ARM_SPEED, pose.pitch);
 		if (definition->secondArmYaw >= 0) {
-			Turn(definition->secondArmYaw, Y, UA::Work::ARM_SPEED, pose.secondYaw);
-			Turn(definition->secondArm, 0, UA::Work::ARM_SPEED, pose.secondPitch);
+			AimArm(definition->secondArmYaw, Y, UA::Work::ARM_SPEED, pose.secondYaw);
+			AimArm(definition->secondArm, 0, UA::Work::ARM_SPEED, pose.secondPitch);
+		}
+		if (definition->thirdArmYaw >= 0) {
+			AimArm(definition->thirdArmYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
+			AimArm(definition->thirdArm, 0, UA::Work::ARM_SPEED, pose.pitch);
 		}
 	} else if (M.armYaw >= 0 && w.armWas && aim == nullptr) {
-		Turn(M.armYaw, Y, UA::Work::ARM_REST_SPEED, 0);
-		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_REST_SPEED, 0);
+		AimArm(M.armYaw, Y, UA::Work::ARM_REST_SPEED, 0);
+		if (M.arm >= 0) AimArm(M.arm, 0, UA::Work::ARM_REST_SPEED, 0);
 		if (definition->secondArmYaw >= 0) {
-			Turn(definition->secondArmYaw, Y, UA::Work::ARM_REST_SPEED, 0);
-			Turn(definition->secondArm, 0, UA::Work::ARM_REST_SPEED, 0);
+			AimArm(definition->secondArmYaw, Y, UA::Work::ARM_REST_SPEED, 0);
+			AimArm(definition->secondArm, 0, UA::Work::ARM_REST_SPEED, 0);
+		}
+		if (definition->thirdArmYaw >= 0) {
+			AimArm(definition->thirdArmYaw, Y, UA::Work::ARM_REST_SPEED, 0);
+			AimArm(definition->thirdArm, 0, UA::Work::ARM_REST_SPEED, 0);
 		}
 	}
 	w.armWas = aim != nullptr;
@@ -167,11 +176,11 @@ void CKT1UnitScript::WorkBlock(int f) {
 		if (M.prel && v != nullptr && (!w.hasLastRel || *v != w.lastRel)) { w.hasLastRel = true; w.lastRel = *v; w.hasRel = true; w.relT0 = *v; }
 		if (M.prel && w.hasRel) {
 			const bool hold = UA::Work::ReleaseActive(w, float(f), KT1::Core::Touches::RELEASE_HOLD);
-			if (M.arm >= 0 && !w.hasProduct)
+			if (M.arm >= 0 && !w.hasProduct && mayAim && !ClipOwns(M.arm))
 				Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, hold ? UA::Work::RELEASE_ARM : 0.0f);
 		}
 	}
-	if (M.wcyc && M.act >= 0) {
+	if (M.wcyc && M.act >= 0 && !ClipOwns(M.act)) {
 		if (st == UA::WK_ACTIVE) Spin(M.act, Y, UA::Work::CycleSpeed(definition->buildS), UA::Work::WCYC_ACCEL);
 		else StopSpin(M.act, Y, UA::Work::WCYC_STOP);
 	}
@@ -308,7 +317,7 @@ void CKT1UnitScript::FuncTick(bool operating) {
 void CKT1UnitScript::ApplyFunc(const std::vector<UA::FuncCall>& calls) {
 	for (const UA::FuncCall& c : calls) {
 		const int p = state->func.pieces[c.piece];
-		if (p < 0) continue;   // a piece the model does not have
+		if (p < 0 || ClipOwns(p)) continue;   // a piece the model does not have, or its own clip moves
 		if (definition->vtol.Active() && (c.piece == UA::FP_GEAR1 || c.piece == UA::FP_GEAR2)) {
 			// DESIGN: nested landing shoes. Lift only the model so the extended
 			// pads rest on the original plane. Leave the flight controller alone.

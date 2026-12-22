@@ -91,7 +91,17 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 			p ? WrapPi(p->GetRotation().x - probe.workPitch) : 0.0f);
 	};
 	Bool(L, "work_on_target", probe.workAim && aligned(s.work.armYaw, s.work.arm)
-		&& (d.secondArmYaw < 0 || aligned(d.secondArmYaw, d.secondArm)));
+		&& (d.secondArmYaw < 0 || aligned(d.secondArmYaw, d.secondArm)) && (d.thirdArmYaw < 0 || aligned(d.thirdArmYaw, d.thirdArm)));
+	if (d.hasRoleClips && d.roleClips.Has(s.clip.role)) {   // the model's own clip: clip = { role, time, seconds, play_s, dir }
+		namespace CP = KT1::Core::UnitAnim::ClipPlayer;
+		const CP::Clip& clip = d.roleClips.clips[s.clip.role];
+		lua_newtable(L);
+		lua_pushstring(L, CP::NAMES[s.clip.role]); lua_setfield(L, -2, "role");
+		Num(L, "time", s.clip.time); Num(L, "seconds", clip.seconds);
+		Num(L, "play_s", clip.seconds / CP::Pace(clip, d.roleClips.playS));
+		Num(L, "dir", static_cast<float>(probe.clipDir));
+		lua_setfield(L, -2, "clip");
+	}
 	Num(L, "visible", s.work.w.visible); Num(L, "yaw", s.work.w.yawDeg);
 	if (s.work.w.hasRel) Num(L, "rel_t0", s.work.w.relT0);
 	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));
