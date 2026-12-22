@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/InstanceStore.h"
 #include "Game/KT1/Core/DrawHost/PhaseList.h"
+#include "Game/KT1/Core/DrawHost/RingRange.h"
 #include "Game/KT1/Core/DrawHost/SelectionTracker.h"
 #include "Game/KT1/Host/Snapshot.h"
 
@@ -291,4 +292,28 @@ KT1_CASE("DRAWHOST-NOALLOC", "no allocation per drawn frame after Init") {
 		snap.Commit();
 	}
 	KT1_CHECK_EQ(AllocationCount(), before);
+}
+
+KT1_CASE("DRAWHOST-RING", "blocks follow each other, stay inside the buffer and come back to a part as late as they can") {
+	constexpr uint32_t SIZE = 100;
+	Core::DrawHost::RingRange ring;
+	KT1_CHECK(ring.Take(40, SIZE) == 0);
+	KT1_CHECK(ring.Take(40, SIZE) == 40);
+	KT1_CHECK(ring.Take(20, SIZE) == 80);      // fits exactly
+	KT1_CHECK(ring.Take(1, SIZE) == 0);        // full: from the start
+	KT1_CHECK(ring.Take(SIZE, SIZE) == 0);     // the whole buffer, never past its end
+	KT1_CHECK(ring.Take(0, SIZE) == SIZE);
+	Lcg rng{7};
+	uint32_t end = 0;
+	bool inside = true, follows = true;
+	ring = {};
+	for (int i = 0; i < 10000; ++i) {
+		const auto count = static_cast<uint32_t>(rng.Below(SIZE + 1));
+		const uint32_t at = ring.Take(count, SIZE);
+		inside &= at + count <= SIZE;
+		follows &= at == end || (at == 0 && end + count > SIZE);
+		end = at + count;
+	}
+	KT1_CHECK(inside);
+	KT1_CHECK(follows);
 }
