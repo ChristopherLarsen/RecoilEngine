@@ -176,8 +176,9 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		world.Note(Column::CaptureTeam, target, 0, static_cast<float>(team));
 		for (size_t k = first; k < jobs.size(); ++k) {
 			Job& job = jobs[k];
-			// on the capture's last step only what the bank lacks, so nothing is paid and then left over
-			job.cost.e = best < 1.0f ? job.gain : std::clamp(job.gain - capture.Banked(job.builder), 0.0f, job.gain);
+			// PARITY:faf-re CEconomy.cpp:236-242, 458-459 with CUnitCaptureTask.cpp:465: a step asks only for what it still lacks and counts
+			// once it is paid in full, so beside other consumers in a shortage a capture all but stands still
+			job.cost.e = std::clamp(job.gain - capture.Banked(job.builder), 0.0f, job.gain);
 			const int32_t army = world.Unit(job.builder).team;
 			world.Request(army, {0, TeamAt(army).isFixed ? 0.0f : cost * job.cost.e}, NONE, static_cast<uint32_t>(k));
 		}
