@@ -168,7 +168,7 @@ public:
 	virtual bool Guards(UnitId builder, UnitId target, int look) = 0;
 	virtual int Frame() = 0;
 	virtual void State(UnitId unit, Param param, float value) = 0;
-	// the unit's production stays on; its own work is suspended or not (REQ BLD-003 R4)
+	// the unit's production stays on; its own work is suspended or not (upgrades never do: Upgrades::State)
 	virtual void Suspend(UnitId unit, bool suspended) = 0;
 	virtual void AddUpkeep(UnitId unit, float energyPerSecond) = 0;
 	virtual void Clear(UnitId unit) = 0;      // the whole queue, before an immediate upgrade starts

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EconomyRules core, engine-free: structure upgrades and unit enhancements. Names, numbers and ids are the tests' own.
 
+#include "Game/KT1/Core/Economy/EconomyStep.h"
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -265,7 +266,7 @@ KT1_CASE("ECOR-UP-START", "an order starts the target's cost; a structure being 
 	w.units[1].built = 1;
 	a = up.Command(1, MEX1, UP, false, false, std::nullopt, w);
 	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Count() == 1);
-	KT1_CHECK(w.Take({"started 1 1 8 40 80", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	KT1_CHECK(w.Take({"started 1 1 8 40 80", "state 1 0 2", "suspend 1 0", "state 1 1 0"}));
 	const Task* t = up.Find(1);
 	KT1_CHECK(t != nullptr && t->kind == Kind::Upgrade && t->start == 7 && t->progress == 0 && !t->chainTo);
 	KT1_CHECK(std::string(KindName(t->kind)) == "upgrade");
@@ -572,7 +573,7 @@ KT1_CASE("ECOR-UP-AFTER", "the chain goes on until the named step or the end; an
 	KT1_CHECK(up.Count() == 0 && w.did.empty());
 	up.After(1, 2, Kind::Upgrade, 99.0f, w);
 	KT1_CHECK(up.Find(2) != nullptr && *up.Find(2)->chainTo == 99.0f);
-	KT1_CHECK(w.Take({"started 2 2 16 100 200", "state 2 0 2", "suspend 2 1", "state 2 1 0", "chained 2 99"}));
+	KT1_CHECK(w.Take({"started 2 2 16 100 200", "state 2 0 2", "suspend 2 0", "state 2 1 0", "chained 2 99"}));
 	const std::optional<float> added = up.After(4, NONE, Kind::Enhance, std::nullopt, w);
 	KT1_CHECK(added && *added == 3 && w.Take({"upkeep 4 3"}));
 	KT1_CHECK(!up.After(4, NONE, Kind::Upgrade, std::nullopt, w) && !up.After(1, NONE, Kind::Enhance, std::nullopt, w));
@@ -629,15 +630,15 @@ KT1_CASE("ECOR-UP-HIVE-CLEAR", "a plain order on a flagged def clears the queue 
 	w.units[1] = {HIVE1};
 	Answer a = up.Command(1, HIVE1, UP, false, false, static_cast<float>(HIVE2), w);
 	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Find(1) != nullptr && up.Find(1)->target == HIVE2);
-	KT1_CHECK(w.Take({"clear 1", "started 1 9 10 50 100", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	KT1_CHECK(w.Take({"clear 1", "started 1 9 10 50 100", "state 1 0 2", "suspend 1 0", "state 1 1 0"}));
 	w.units[2] = {HIVE1};
 	a = up.Command(2, HIVE1, UP, false, false, static_cast<float>(HIVE2), w, true);
 	KT1_CHECK(!a.allowed && up.Find(2) != nullptr && up.Find(2)->target == HIVE2);
-	KT1_CHECK(w.Take({"started 2 9 10 50 100", "state 2 0 2", "suspend 2 1", "state 2 1 0"}));
+	KT1_CHECK(w.Take({"started 2 9 10 50 100", "state 2 0 2", "suspend 2 0", "state 2 1 0"}));
 	w.units[3] = {MEX1};
 	a = up.Command(3, MEX1, UP, false, false, std::nullopt, w);
 	KT1_CHECK(!a.allowed && up.Find(3) != nullptr && up.Find(3)->target == MEX2);
-	KT1_CHECK(w.Take({"started 3 1 8 40 80", "state 3 0 2", "suspend 3 1", "state 3 1 0"}));
+	KT1_CHECK(w.Take({"started 3 1 8 40 80", "state 3 0 2", "suspend 3 0", "state 3 1 0"}));
 }
 
 KT1_CASE("ECOR-UP-HIVE-DEFER", "a shifted hive upgrade waits behind existing work and chains only at its turn") {
@@ -659,14 +660,14 @@ KT1_CASE("ECOR-UP-HIVE-CHAIN", "a plain order naming the last step clears, start
 	w.units[1] = {HIVE1};
 	Answer a = up.Command(1, HIVE1, UP, false, false, static_cast<float>(HIVE3), w);
 	KT1_CHECK(!a.allowed);
-	KT1_CHECK(w.Take({"clear 1", "started 1 9 10 50 100", "state 1 0 2", "suspend 1 1", "state 1 1 0", "chained 1 10"}));
+	KT1_CHECK(w.Take({"clear 1", "started 1 9 10 50 100", "state 1 0 2", "suspend 1 0", "state 1 1 0", "chained 1 10"}));
 	const Task* t = up.Find(1);
 	KT1_CHECK(t != nullptr && t->target == HIVE2 && t->chainTo && *t->chainTo == static_cast<float>(HIVE3));
 	const std::optional<float> chain = t->chainTo;
 	w.units[5] = {HIVE2};
 	up.After(1, 5, Kind::Upgrade, chain, w);
 	KT1_CHECK(up.Find(5) != nullptr && up.Find(5)->target == HIVE3);
-	KT1_CHECK(w.Take({"started 5 10 12 70 140", "state 5 0 2", "suspend 5 1", "state 5 1 0", "chained 5 10"}));
+	KT1_CHECK(w.Take({"started 5 10 12 70 140", "state 5 0 2", "suspend 5 0", "state 5 1 0", "chained 5 10"}));
 }
 
 KT1_CASE("ECOR-UP-HIVE-RUNNING", "an order on a running flagged upgrade chains the later step only; an unfinished one is refused (10-082)") {
@@ -710,7 +711,7 @@ KT1_CASE("ECOR-UP-SONAR", "a finished T2 sonar starts the mobile ship upgrade at
 	w.units[1].built = 1;
 	a = up.Command(1, SONAR2, UP, false, false, std::nullopt, w);
 	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Count() == 1);
-	KT1_CHECK(w.Take({"started 1 " + std::to_string(SONARSHIP) + " 1260 1050 12600", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	KT1_CHECK(w.Take({"started 1 " + std::to_string(SONARSHIP) + " 1260 1050 12600", "state 1 0 2", "suspend 1 0", "state 1 1 0"}));
 	const Task* t = up.Find(1);
 	KT1_CHECK(t != nullptr && t->kind == Kind::Upgrade && t->target == SONARSHIP && t->work == 1260 && t->m == 1050 &&
 		t->e == 12600 && t->progress == 0 && !t->chainTo);
@@ -734,7 +735,7 @@ KT1_CASE("ECOR-UP-SONAR-CHAIN", "a T1 sonar ordered to the ship chains through t
 	const Task* t = up.Find(2);
 	KT1_CHECK(t != nullptr && t->target == SONARSHIP && t->work == 1260 && t->m == 1050 && t->e == 12600 &&
 		t->chainTo && *t->chainTo == static_cast<float>(SONARSHIP));
-	KT1_CHECK(w.Take({"started 2 " + std::to_string(SONARSHIP) + " 1260 1050 12600", "state 2 0 2", "suspend 2 1", "state 2 1 0",
+	KT1_CHECK(w.Take({"started 2 " + std::to_string(SONARSHIP) + " 1260 1050 12600", "state 2 0 2", "suspend 2 0", "state 2 1 0",
 		"chained 2 " + std::to_string(SONARSHIP)}));
 	const Granted second = up.Grant(2, t->serial, 1.0f, 1.0f, w);
 	KT1_CHECK(second.live && second.done && second.task.target == SONARSHIP);
@@ -850,4 +851,104 @@ KT1_CASE("UPG-DS160-ADJACENT-UPGRADE-COST", "DS-000160: an upgrade costs each bu
 	KT1_CHECK(out.size() == 1 && out[0].rate == 20 && out[0].mass == 1 && std::fabs(out[0].energy - 0.625f) < 1e-6f);
 	RatesByTeam(0, 0, {{0, 0}}, out, 1, 0.5f);               // no rate at all: no division
 	KT1_CHECK(out.size() == 1 && out[0].rate == 0 && out[0].energy == 0.5f);
+}
+
+namespace {
+
+namespace EC = KT1::Core::Economy;
+
+// one army with a full store and no income, and a radar of 20 energy a second that upgrades itself: 780 of work at 13 a second,
+// 180 mass and 3600 energy (the original's T1 to T2 radar), so 60 energy a second on top
+struct RadarArmy : EC::World {
+	static constexpr int RADAR = 3;
+	EC::Amounts stored{5000, 50000};
+	bool on = true;
+	bool Active(EC::UnitId) const override { return on; }
+	int32_t Team(EC::UnitId u) const override { return u == RADAR ? 0 : -1; }
+	bool Free(int32_t) const override { return false; }
+	EC::Amounts Stored(int32_t) const override { return stored; }
+	EC::Amounts Storage(int32_t) const override { return {5000, 50000}; }
+	bool Passes(int32_t) const override { return false; }
+	bool Takes(int32_t, int32_t) const override { return false; }
+};
+
+struct RadarUpgrade {
+	struct Units : Fake {
+		EC::EconomyStep* economy = nullptr;
+		void Suspend(UnitId u, bool off) override { economy->Units().SetWorkSuspended(u, off); }   // as UpgradeWorld::Suspend
+	};
+	explicit RadarUpgrade(int stepsPerSecond) {
+		EC::StepValues v;
+		v.stepsPerSecond = static_cast<float>(stepsPerSecond);
+		v.stepsPerSettle = stepsPerSecond / 10;
+		v.settlesPerSecond = 10;
+		economy.Init(10, 1, v);
+		units.economy = &economy;
+		std::vector<DefInput> d(2);
+		d[0].name = "radar1";
+		d[0].upgradeTo = "radar2";
+		d[1].name = "radar2";
+		d[1].buildTime = 780;
+		d[1].metal = 180;
+		d[1].energy = 3600;
+		up.Reset(Values(10), d);                     // asks once a settle
+		units.units[RadarArmy::RADAR] = {0};
+		EC::DefEconomy radar;
+		radar.upkeep = {0, 20};
+		radar.radar = 920;
+		economy.Units().Finished(RadarArmy::RADAR, radar);
+	}
+	void Order(int command) { up.Command(RadarArmy::RADAR, 0, command, false, false, std::nullopt, units); }
+	// runs for these seconds; the energy taken a second
+	float Run(int seconds) {
+		const float before = army.stored.e;
+		for (int i = 0; i < seconds * 10; ++i) {
+			Cost c;
+			if (up.CostOf(RadarArmy::RADAR, 13, std::nullopt, units, c)) economy.Request({0, {c.m, c.e}, RadarArmy::RADAR, 0, c.serial});
+			economy.Open(now, army);
+			EC::Grant g;
+			while (economy.Next(g)) { up.Grant(RadarArmy::RADAR, g.tag, c.part, g.share, units); economy.Done(true); }
+			economy.Close(now, army);
+			army.stored = economy.Store(0);
+			now += economy.Values().stepsPerSettle;
+			covers = covers && economy.FieldScale(RadarArmy::RADAR) == 1.0f && economy.Units().UpkeepOn(RadarArmy::RADAR);
+			for (const EC::FieldWrite& f : economy.FieldWrites()) covers = covers && f.range > 0;
+		}
+		return (before - army.stored.e) / static_cast<float>(seconds);
+	}
+	RadarArmy army;
+	EC::EconomyStep economy;
+	Units units;
+	Upgrades up;
+	EC::Step now = 0;
+	bool covers = true;                              // at every settle since it was last set
+};
+
+} // namespace
+
+KT1_RATE_CASE("UPG-RADAR-ON", "a radar keeps its whole coverage while it upgrades and after a cancel; its own switch still turns it off") {
+	RadarUpgrade r(testCase.StepsPerSecond());
+	r.Run(1);
+	r.covers = true;
+	r.Order(UP);
+	r.Run(3);
+	KT1_CHECK(r.up.Find(RadarArmy::RADAR) != nullptr && r.up.Find(RadarArmy::RADAR)->progress > 0);
+	KT1_CHECK(r.covers);
+	r.Order(STOP);
+	r.Run(1);
+	KT1_CHECK(r.up.Count() == 0 && r.covers);
+	// the original leaves the radar's button in place meanwhile
+	r.Order(UP);
+	r.army.on = false;
+	r.Run(1);
+	KT1_CHECK(r.up.Count() == 1 && r.economy.FieldScale(RadarArmy::RADAR) == 0.0f);
+}
+
+KT1_RATE_CASE("UPG-RADAR-DRAW", "WINDOW-2026-11-12-B U4: a radar draws 20 energy a second, 80 while it upgrades") {
+	RadarUpgrade r(testCase.StepsPerSecond());
+	r.Run(1);
+	KT1_CHECK(std::fabs(r.Run(2) - 20.0f) < 0.2f);
+	r.Order(UP);
+	r.Run(1);
+	KT1_CHECK(std::fabs(r.Run(2) - 80.0f) < 0.5f);
 }
