@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ShotFollower/BeamEnds.h"
 #include "Game/KT1/Core/ShotFollower/ShotFollowerCore.h"
 
 #include <array>
@@ -288,4 +289,19 @@ KT1_CASE("SHOTF-LCG", "Park-Miller minimal standard, Lua floor modulo for the se
 		same = same && x == r2.Next() && x > 0 && x < 1;
 	}
 	CHECK(same, "the same seed gives the same sequence in (0, 1)");
+}
+
+KT1_CASE("SHOTF-BEAM-ENDS", "a wide beam comes up from its lens and goes out at its target instead of being cut off square") {
+	const BeamEnds wide = EndsOf(24.0f, 400.0f, false);
+	CHECK(Near(wide.in, 12.0f) && Near(wide.out, 19.2f, 1e-3f), "half and four fifths of the half width");
+	CHECK(BeamBright(0, 400, wide) == 0.0f && BeamBright(400, 400, wide) == 0.0f, "dark at both ends");
+	CHECK(BeamBright(12, 400, wide) == 1.0f && BeamBright(200, 400, wide) == 1.0f, "full in between");
+	CHECK(Near(BeamBright(390.4f, 400, wide), 0.5f, 1e-3f), "even fall");
+	const BeamEnds stub = EndsOf(24.0f, 20.0f, false);
+	CHECK(Near(stub.in, 5.0f) && Near(stub.out, 5.0f), "a short beam keeps half of itself full");
+	CHECK(EndsOf(8.0f, 400.0f, true).out == 0.0f, "a beam with an end piece of its own runs full up to it");
+	const auto first = BeamCuts(0, 60, 400, wide), middle = BeamCuts(60, 120, 400, wide), last = BeamCuts(360, 400, 400, wide);
+	CHECK(first[1] == 12.0f && first[2] == 60.0f, "the first piece is cut where the light is full");
+	CHECK(middle[1] == 60.0f && middle[2] == 120.0f, "a middle piece stays whole");
+	CHECK(last[1] == 360.0f && Near(last[2], 380.8f, 1e-3f), "the last piece is cut where it starts to fall");
 }

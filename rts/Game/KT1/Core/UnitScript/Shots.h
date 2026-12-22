@@ -188,6 +188,14 @@ inline float TurnStep(float now, float dest, float step) {
 constexpr float ANGLE_ROUNDING = 1e-5f;
 inline bool WithinTolerance(float error, float tolerance) { return error <= tolerance + ANGLE_ROUNDING; }
 
+// PARITY:RE CAimManipulator::Track (0x00630760): a gun that rests pointing straight down (the orbital laser) is tracked in
+// that rest frame, so over its target it has no bearing to turn to. Here the bearing is the hull's, and it means nothing
+// near the vertical: there the error is what the bearing moves the shot by, against the pitch's tolerance
+constexpr float STEEP = 1.396f;   // DESIGN: 80 degrees
+inline bool SteepAim(float pitch) { return std::fabs(pitch) >= STEEP; }
+// cosPitch: from the caller, because synced code takes its cosine from math:: (streflop), which Core does not include
+inline float BearingError(float yawError, float pitch, float cosPitch) { return SteepAim(pitch) ? yawError * std::fabs(cosPitch) : yawError; }
+
 // PARITY: FiringTolerance of all four command units' guns and overcharge, degrees; for a weapon whose data states none
 constexpr float COMMAND_TOLERANCE = 2;
 
