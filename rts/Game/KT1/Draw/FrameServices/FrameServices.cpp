@@ -218,7 +218,7 @@ const FrameState& Camera() {
 	c.forward = active->GetDir();
 	c.right = active->GetRight();
 	c.up = active->GetUp();
-	c.distance = camHandler->GetCurrentController().GetSupComDist();
+	c.distance = ValueOr(s.cameraValues, "dist", camHandler->GetCurrentController().GetSupComDist());   // the eye's, as dMin and dMax
 	c.height = ValueOr(s.cameraValues, "height", c.pos.y);
 	c.pitch = ValueOr(s.cameraValues, "rx", 0.0f);
 	c.yaw = ValueOr(s.cameraValues, "ry", 0.0f);

@@ -780,7 +780,9 @@ void CKardashevCamera::Update()
 
 	// C-1, C-4: the eye distance from the width and the horizontal fov; the engine draws with the vertical one
 	const float hfov = FovCurve(ShareOf(curW));
-	curDist = CI::EyeOfWidth(curW, hfov);
+	const CI::ZoomView view{curW, hfov};
+	curDist = view.Eye();
+	curMeasure = view.Measure();   // unchanged when the eye is lifted below, over the ground and objects
 	fov = CI::VFovOf(hfov, Aspect());
 	rotX = math::HALFPI + ClearElev(pos, curDist, Elev());
 	dir = CCamera::GetFwdFromRot(GetRot());
