@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Core/FxEvents/FxSamples.h"
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
@@ -152,6 +153,8 @@ struct BlastState {
 Core::Fx::Medium MediumOf(const BlastConfig& c, float y, float groundHeight);
 BlastPlan PlanBlast(const BlastConfig& c, Core::Fx::BlastClass cls, Core::Fx::BlastFamily family, Core::Fx::Medium medium,
 	const BlastView& view);
+// false: the weapon's own hit is drawn whole (customParams fx_hit_ball 0), so the smoke, sparks and heat haze of its size class stay away
+bool HasExtras(Core::Fx::BlastClass cls, uint32_t weaponFlags);
 int32_t Admit(const BlastConfig& c, int32_t used, int32_t wanted);
 // writes the plan's particles (scaled by what the frame admits)
 void EmitBlast(BlastState& s, const BlastConfig& c, const Core::Fx::Blast& e, const BlastPlan& plan,

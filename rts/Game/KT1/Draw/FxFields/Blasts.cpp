@@ -125,6 +125,8 @@ BlastPlan PlanBlast(const BlastConfig& c, BlastClass cls, BlastFamily family, Me
 	return p;
 }
 
+bool HasExtras(BlastClass cls, uint32_t weaponFlags) { return IsDeath(cls) || (weaponFlags & Core::Fx::WeaponFlag::BallOff) == 0; }
+
 int32_t Admit(const BlastConfig& c, int32_t used, int32_t wanted) { return std::max(0, std::min(wanted, c.per_frame - used)); }
 
 void EmitBlast(BlastState& s, const BlastConfig& c, const Core::Fx::Blast& e, const BlastPlan& plan, Medium medium,
