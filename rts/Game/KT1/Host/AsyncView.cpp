@@ -3,6 +3,7 @@
 
 #if defined(_WIN32) && !defined(HEADLESS)
 #include "Game/KT1/Core/DrawHost/Pan.h"
+#include "Game/KT1/Prof/KT1ScopeTimer.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/UniformConstants.h"
@@ -659,6 +660,7 @@ void World(const CCamera& view, int tick) {
 	if (!initialized) Init();
 	if (state) { state->tick = tick; ++state->serial; }
 	if (!state || !state->ok) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::World");
 	auto& s = *state;
 	s.valid = s.staged = false;
 	const int w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
@@ -755,6 +757,7 @@ void SceneStart() {
 }
 void Terrain(int count) {
 	if (mode < 6 || !state || !state->record || count<=0) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::Terrain");
 	auto& f=state->scene;
 	if (f.failed || f.opaque) return;
 	GLint source=0, dst=0;
@@ -796,6 +799,7 @@ void AfterGround() {
 }
 void Opaque(bool active) {
 	if (mode < 6 || !state || !state->record) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::Opaque");
 	auto& s=*state;
 	auto& f=s.scene;
 	f.opaque=active;
@@ -835,6 +839,7 @@ void Models(const SDrawElementsIndirectCommand* draws, unsigned nd, const SInsta
 	if (mode < 6 || !state || !state->record || nd==0 || ni==0) return;
 	auto& f=state->scene;
 	if (!f.opaque || f.failed) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::Models");
 	GLint src=0, dst=0;
 	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&dst);
 	glGetIntegerv(GL_CURRENT_PROGRAM,&src);
@@ -934,6 +939,7 @@ void EndIcons() {
 
 void Overlay(int x, int y) {
 	if (!state || !state->staged) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::Overlay");
 	state->frame.x = x;
 	state->frame.y = y;
 	Copy(*state, 2);
@@ -943,6 +949,7 @@ void SoftwareCursor() {
 }
 void Complete() {
 	if (!state || !state->staged) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::Complete");
 	auto& s = *state;
 	s.staged = false;
 	Copy(s, 3);
@@ -985,6 +992,7 @@ void BeginStep() {
 
 void EndStep() {
 	if (!state || !state->valid) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::EndStep");   // the wait for the display thread
 	std::unique_lock lock(state->mutex);
 	state->work = false;
 	if (state->cancel) SetEvent(state->cancel);

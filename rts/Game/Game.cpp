@@ -17,6 +17,7 @@
 #include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/UI/Front/FrontLoading.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
+#include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
 #include "Lua/SupComUnitQuery.h"
@@ -1659,7 +1660,10 @@ bool CGame::Draw() {
 			unitDrawer->DrawUnitIconsScreen();
 		}
 
-		eventHandler.DrawScreenEffects();
+		{
+			KT1::Prof::ScopeTimer timer("Draw::Screen::Effects"); // KT1 hook: Prof
+			eventHandler.DrawScreenEffects();
+		}
 		sceneTarget.Present(CSceneTarget::Boundary::AfterScreenEffects);
 
 		hudDrawer->Draw((gu->GetMyPlayer())->fpsController.GetControllee());
@@ -1672,7 +1676,10 @@ bool CGame::Draw() {
 		KT1::AsyncView::Overlay(mouse->lastx, mouse->lasty); // KT1 hook: AsyncView
 		if (!KT1::Capture::PointerHidden()) mouse->DrawCursor(); // KT1 hook: Capture (no pointer in a capture run)
 
-		eventHandler.DrawScreenPost();
+		{
+			KT1::Prof::ScopeTimer timer("Draw::Screen::Post"); // KT1 hook: Prof
+			eventHandler.DrawScreenPost();
+		}
 		KT1::AsyncView::Complete(); // KT1 hook: AsyncView
 	}
 

@@ -37,6 +37,7 @@
 #include <ranges>
 #include <tracy/Tracy.hpp>
 
+#include "Game/KT1/Prof/KT1ScopeTimer.h" // KT1 hook: Prof
 #include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "System/Log/ILog.h"
 #include "Lua/LuaUI.h"
@@ -368,6 +369,7 @@ void RmlGui::MarkContextForRemoval(Rml::Context *context) {
 void RmlGui::Update()
 {
 	ZoneScopedN("RmlGui Update");
+	KT1::Prof::ScopeTimer timer("Update::RmlUi"); // KT1 hook: Prof
 	if (!RmlInitialized()) {
 		return;
 	}
@@ -401,6 +403,7 @@ void RmlGui::Update()
 void RmlGui::RenderFrame()
 {
 	ZoneScopedN("RmlGui Draw");
+	KT1::Prof::ScopeTimer timer("Draw::Screen::RmlUi"); // KT1 hook: Prof
 	if (!RmlInitialized()) {
 		return;
 	}
