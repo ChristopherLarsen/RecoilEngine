@@ -93,3 +93,13 @@ KT1_CASE("PTH-002-I-ROUND-GOAL", "a standing unit at the goal or behind the move
 	// already close: the way starts sideways from here, not behind
 	KT1_CHECK_EQ(RoundStanders(9.0f, 25.0f, -8.0f, 8.0f, 8.0f, 4.0f, 200.0f).nearU, 0.0f);
 }
+
+KT1_CASE("PTH-002-I-ROUND-BEND", "on a way that bends the way round is judged up to the bend, not across it") {
+	const bool seen[] = {true, true, false, true};
+	const auto sees = [&](int i) { return seen[i]; };
+	const auto all = [](int) { return true; };
+	KT1_CHECK_EQ(FarthestSeen(4, sees, all), 1); // the point past the corner is not taken, nor any after it
+	KT1_CHECK_EQ(FarthestSeen(4, sees, [](int i) { return i < 1; }), 0);
+	KT1_CHECK_EQ(FarthestSeen(0, sees, all), -1);
+	KT1_CHECK_EQ(FarthestSeen(4, [](int) { return false; }, all), -1);
+}

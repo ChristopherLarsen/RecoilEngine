@@ -369,6 +369,7 @@ private:
 	float3 scDetourNear;
 	float3 scDetourFar;
 	float3 scDetourDir;
+	float3 scDetourAim;          // what the way round was judged against: the goal, or the route point before a bend
 	int scDetourStage = 0;
 	int scDetourCheckFrame = 0;
 	int scDetourPastFrame = 0;   // until this frame, path waypoints left behind by a detour are skipped

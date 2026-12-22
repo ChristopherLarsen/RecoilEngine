@@ -40,6 +40,18 @@ inline constexpr WayRound RoundStanders(float u0, float u1, float v0, float v1, 
 	return w;
 }
 
+// The point the way round is judged against on a way that bends: the farthest of the route's points, taken in order, that the
+// mover reaches in a straight line. count is the number of points, sees(i) that line to point i, near(i) that it lies within
+// the look. -1: none, and the goal itself is judged against.
+template<typename Sees, typename Near>
+inline constexpr int FarthestSeen(int count, const Sees& sees, const Near& near)
+{
+	int last = -1;
+	for (int i = 0; i < count && near(i) && sees(i); i++)
+		last = i;
+	return last;
+}
+
 // The stuck count at a slow update. The old rule steps down by one when the unit gets on; restOnly is the original's: a unit
 // that moves at all is not stuck, and its count starts again.
 inline constexpr int NextStuckCount(int count, bool idling, bool moving, int limit, bool restOnly)
