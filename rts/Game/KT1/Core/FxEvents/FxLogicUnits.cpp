@@ -105,6 +105,7 @@ void RaiseDeath(const FxEnv& env, const UnitGoneIn& in) {
 	e.radius = now.radius;
 	e.height = now.height;
 	e.finished = now.beingBuilt ? 0 : 1;
+	e.quiet = in.quiet ? 1 : 0;
 	e.seen = env.world.seen(env.world.ctx, SightPos(now));
 	env.out.Raise(e);
 }
@@ -273,6 +274,36 @@ void GiantDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& times)
 	RingMark(env, {p.x, p.y, p.z - r});
 }
 
+// the wreck to come at this place: hidden until `show`, then it smokes when the size is known
+void AwaitWreck(const FxEnv& env, const UnitGoneIn& in, const SynUnitDef& d, int32_t show, bool smokes) {
+	const CriteriaTimingConfig& c = env.config.criteria;
+	HideWait w;
+	w.x = in.now.pos.x;
+	w.z = in.now.pos.z;
+	w.reach = std::max(c.hide_reach_min, d.footprintRadius * c.map_unit * c.hide_reach_per_radius);
+	w.show = show;
+	w.ends = env.step + Rate::Steps(c.hide_wait_s);
+	if (smokes) {
+		const float mu = env.config.death.map_unit;
+		w.unit = in.unit;
+		w.defId = in.now.defId;
+		w.sx = in.now.box[0] / mu;
+		w.sy = in.now.box[1] / mu;
+		w.sz = in.now.box[2] / mu;
+	}
+	env.state.hideWaits.push_back(w);
+}
+
+// PARITY: lua/sim/Unit.lua CreateWreckageProp: the wreck a reclaimed unit leaves on land smokes as any other. A captured unit leaves
+// none: its wait runs out unused
+void QuietWreck(const FxEnv& env, const UnitGoneIn& in) {
+	if (!env.config.core.criteria_owns_hits || !env.config.death.one_timeline || in.now.beingBuilt) return;
+	const SynUnitDef* d = UnitDef(env, in.now.defId);
+	const Vec3& p = in.now.pos;
+	if (d == nullptr || MediumOfDeath(env.config.criteria, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z)) != DeathMedium::Land) return;
+	AwaitWreck(env, in, *d, env.step, true);
+}
+
 // gfx_criteria_fx: the death for the criteria effects; a land death's wreck waits for the main blast
 void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& times) {
 	if (!env.config.core.criteria_owns_hits) return;   // crit_fx_off: the gadget is off; port 02-078 #5: a killed construction site still gets the main blast and debris (PARITY: 02-078)
@@ -301,21 +332,8 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 	if (d == nullptr || medium != DeathMedium::Land) return;
 	CriteriaRng rng(in.unit);
 	const float mainAt = one ? F(times.main) / F(Rate::StepsPerSecond()) : MainBlastAfterS(c, d->footprintRadius, medium, d->structure, rng);
-	HideWait w;
-	w.x = p.x;
-	w.z = p.z;
-	w.reach = std::max(c.hide_reach_min, d->footprintRadius * c.map_unit * c.hide_reach_per_radius);
-	w.show = env.step + static_cast<int32_t>(std::ceil(mainAt * F(Rate::StepsPerSecond()))) + Rate::Steps(c.hide_after_s);
-	w.ends = env.step + Rate::Steps(c.hide_wait_s);
-	if (one && !in.now.beingBuilt) {
-		const float mu = env.config.death.map_unit;
-		w.unit = in.unit;
-		w.defId = in.now.defId;
-		w.sx = in.now.box[0] / mu;
-		w.sy = in.now.box[1] / mu;
-		w.sz = in.now.box[2] / mu;
-	}
-	env.state.hideWaits.push_back(w);
+	AwaitWreck(env, in, *d, env.step + static_cast<int32_t>(std::ceil(mainAt * F(Rate::StepsPerSecond()))) + Rate::Steps(c.hide_after_s),
+		one && !in.now.beingBuilt);
 }
 
 // ---------------------------------------------------------------- the step
@@ -451,15 +469,21 @@ void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in) {
 	ForgetBeamEffects(env, in.unit);
 	if (in.unit >= 0 && in.unit < static_cast<int32_t>(env.state.lastConfirm.size())) env.state.lastConfirm[in.unit] = -1;
 	RaiseDeath(env, in);
-	RaiseFogDeath(env, in.now);
 	ForgetBuilding(env.state, in.unit);
 	ForgetDamaged(env.state, in.unit);
+	if (in.quiet) {
+		QuietWreck(env, in);
+		return;
+	}
+	RaiseFogDeath(env, in.now);
 	const DeathTimes times = in.setsLater ? DeathTimes{} : QueueDeathSets(env, in);
 	GiantDeath(env, in, times);
 	CriteriaDeath(env, in, times);
 }
 
-void OnDeathSets(const FxEnv& env, const UnitGoneIn& in) { QueueDeathSets(env, in); }
+void OnDeathSets(const FxEnv& env, const UnitGoneIn& in) {
+	if (!in.quiet) QueueDeathSets(env, in);
+}
 
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build) {
 	if (!env.config.build.enabled) return;

@@ -421,6 +421,20 @@ KT1_CASE("WRECK-MARKS", "death flags expire before the unit ID can be reused") {
 	KT1_CHECK(g.Kill(LAND, T1, 0).outcome == Outcome::Pending);
 }
 
+KT1_RATE_CASE("WRECK-RECLAIMED", "a unit reclaimed to the end leaves its wreck on the next step, a ship's too: no death and no sinking to wait for") {
+	Values v = Fixture();
+	v.shipDelay = 3;   // our own test value
+	for (const int def : {T1, SHIP}) {
+		Game g(testCase.StepsPerSecond(), v);
+		g.Spawn(LAND);
+		g.book.MarkNoOverkill(LAND);
+		const Result r = g.Kill(LAND, def, 10);
+		KT1_CHECK(r.outcome == Outcome::Pending);
+		KT1_CHECK_EQ(r.wreck.at, 11);
+		KT1_CHECK_EQ(g.Appears(10), 11);
+	}
+}
+
 KT1_RATE_CASE("WRECK-DELAYS", "the land, ship, own and cargo delays in steps at both rates") {
 	const int sps = testCase.StepsPerSecond();
 	const auto steps = [&](float s) { return static_cast<int>(std::floor(s * static_cast<float>(sps) + 0.5f)); };

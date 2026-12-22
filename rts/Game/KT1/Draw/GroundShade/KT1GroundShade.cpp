@@ -143,6 +143,7 @@ void System::Drain() {
 	if (defs != nullptr && EffectiveLevel(state) > DETAIL_LEVEL) {
 		const ViewerView viewer = view->Viewer();
 		for (const Core::Fx::Death& d : deaths) {
+			if (d.quiet != 0) continue;   // reclaimed or captured: nothing burnt here
 			const bool seen = Core::Fx::Sees(d.seen, viewer.allyTeam, viewer.fullView);
 			if (!ViewerMarks(d.allyTeam, seen, viewer.allyTeam, viewer.fullView)) continue;
 			const Core::Fx::UnitDefFx* def = defs->Current(d.defId);

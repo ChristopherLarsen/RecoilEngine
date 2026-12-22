@@ -184,8 +184,9 @@ struct CommandFacts {
 	int32_t params = 0;
 	float first = 0;               // the first parameter
 	bool patrol = false;           // a patrol order is in the queue (REQ ORD-004 v6 R5: patrol reclaims enemy units)
+	bool guard = false;            // a guard order is in the queue: an internal step ahead of it is the guard's help
 
-	template<class S> void Visit(S&& s) { s(any); s(reclaim); s(internal); s(params); s(first); s(patrol); }
+	template<class S> void Visit(S&& s) { s(any); s(reclaim); s(internal); s(params); s(first); s(patrol); s(guard); }
 };
 
 struct FeatureFacts {

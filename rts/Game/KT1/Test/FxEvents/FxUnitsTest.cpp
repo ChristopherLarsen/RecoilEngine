@@ -150,6 +150,27 @@ KT1_RATE_CASE("FXEV-WRECK-HIDE", "a unit wreck near a land death is hidden until
 	KT1_CHECK(r.state.hideWaits.empty());
 }
 
+KT1_RATE_CASE("FXEV-DEATH-QUIET", "a reclaimed unit bursts, burns and marks nothing; its wreck is not hidden and smokes") {
+	Rig r;
+	r.AllRows();
+	Units(r);
+	DeathData(r);
+	r.config.death.one_timeline = true;
+	r.Init();
+	UnitGoneIn gone = {7, Land(1)};                       // the giant structure: the loudest of all
+	gone.quiet = true;
+	OnUnitDestroyed(r.Env(10), gone);
+	OnDeathSets(r.Env(10), gone);
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<Death>()}));      // what belonged to the unit still ends
+	KT1_CHECK_EQ(r.Get<Death>().quiet, 1);
+	KT1_CHECK(r.out.spawns.empty() && r.state.pending.empty());
+	r.defs.death.wreckSmoke = 0;
+	OnFeatureCreated(r.Env(11), 5, 1, {100.0f, 0.0f, 100.0f});
+	KT1_CHECK(r.out.hideFeatures.empty());
+	KT1_CHECK(!r.state.pending.empty());                  // the wreck's smoke
+	KT1_CHECK(r.state.hideWaits.empty());
+}
+
 KT1_RATE_CASE("FXEV-DEATH-SETS", "a death's sets wait their drawn ticks and spawn in the order made") {
 	Rig r;
 	Units(r);

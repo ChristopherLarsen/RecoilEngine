@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
@@ -200,10 +201,11 @@ public:
 		const Core::Fx::UnitHitIn in = {u->id, (attacker != nullptr) ? attacker->id : -1, weaponDefID, damage, u->IsInAir()};
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitDamaged(env, in); });
 	}
-	void UnitDestroyed(const CUnit* u, const CUnit*, int) override {
+	void UnitDestroyed(const CUnit* u, const CUnit*, int weaponDefID) override {
 		if (Fakes::Is(u)) return;
 		const bool later = (s.driven & Core::Fx::PartBit(Core::Fx::FxPart::Deaths)) != 0;
-		const Core::Fx::UnitGoneIn in = {u->id, NowOf(*u), later};
+		const Core::Fx::UnitGoneIn in = {u->id, NowOf(*u), later,
+			Core::Lifecycle::GoesQuietly(u->removedNotKilled, weaponDefID, -CSolidObject::DAMAGE_FACTORY_KILLED)};
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitDestroyed(env, in); });
 	}
 	void ProjectileCreated(const CProjectile* p) override {

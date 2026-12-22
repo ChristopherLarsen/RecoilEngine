@@ -135,7 +135,8 @@ CB::CommandFacts EngineWorld::Order(CB::UnitId unit) {
 	f.params = static_cast<int32_t>(c.GetNumParams());
 	f.first = f.params > 0 ? c.GetParam(0) : 0.0f;
 	for (const Command& q : Own(*u)) {
-		if (q.GetID() == CMD_PATROL) { f.patrol = true; break; }
+		f.patrol = f.patrol || q.GetID() == CMD_PATROL;
+		f.guard = f.guard || q.GetID() == CMD_GUARD;
 	}
 	return f;
 }

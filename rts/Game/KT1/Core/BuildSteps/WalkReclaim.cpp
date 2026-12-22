@@ -145,15 +145,17 @@ bool Walk::NextUnitReclaim(int32_t now, World& world, Pending& out) {
 	return false;
 }
 
-// Only while the builder's current order is a reclaim. PROVISIONAL (ECON-questions Q1: the process is open): the
-// player's one-target order takes its unit; another reclaim step, such as a guard's assist, an unfinished one.
-bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world) {
+// Only while the builder's current order is a reclaim. PARITY:faf-re CUnitReclaimTask TaskTick (Starting): the player's
+// one-target order takes its unit; a guard helps to drain a finished one but never ends it. Another internal step takes an
+// unfinished unit only.
+bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world, bool& ends) {
 	if (world.Paused(builder) || Builders::ReclaimRefused(facts.airborne, facts.beingBuilt)) return false;
 	const CommandFacts c = world.Order(builder);
 	if (!c.any || !c.reclaim || c.params != 1 || c.first != static_cast<float>(target)) return false;
 	// REQ ORD-004 v6 R5: the one-target reclaim a patrol gives counts as the player's
 	const bool direct = !c.internal || c.patrol;
-	return direct || (facts.exists && !facts.dead && facts.beingBuilt);   // ECO-019 v3: no area reclaim exists (ORD-010 v10 R3)
+	ends = direct;
+	return direct || (facts.exists && !facts.dead && (facts.beingBuilt || c.guard));   // ECO-019 v3: no area reclaim exists (ORD-010 v10 R3)
 }
 
 // PARITY: a unit somebody is building takes no reclaim (port 10-062). DESIGN: for every reclaimer, its own side too.
@@ -177,7 +179,8 @@ bool Walk::UnderRepair(UnitId target) const {
 bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& world, Pending& out) {
 	const float rate = At(builder).rate;
 	const UnitFacts u = Valid(target) ? world.Unit(target) : UnitFacts{};
-	const bool allowed = ReclaimAllowed(builder, target, u, world);
+	bool ends = false;
+	const bool allowed = ReclaimAllowed(builder, target, u, world, ends);
 	if (!allowed || !u.exists || u.dead || target == builder || !(rate > 0) || u.noReclaim || !Def(u.def).reclaimable) return false;
 	if (u.progress < 1 && BeingBuilt(target, now)) return false;
 	if (u.progress >= 1 && UnderRepair(target)) return false;
@@ -208,20 +211,20 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		world.Note(Column::BuildProgress, target, 0, u.progress - part);
 		world.Note(Column::Health, target, 0, health);
 		world.SetBuild(target, health, u.progress - part);
-	} else {                                            // finished: its health goes and pays its cost; no wreck (port 02-114)
+	} else {
+		// PARITY:faf-re CUnitReclaimTask TaskTick (Starting): a finished unit's health is drained and pays nothing. At the end it
+		// goes without a blast and leaves its ordinary wreck at no overkill, which the same order goes on to reclaim: the wreck's
+		// share of the cost at the wreck's pace. Paying the whole cost meanwhile (port 02-114) was read from the scripts alone.
 		// DS-000118: the original adds the target's regeneration to the drain, so reclaim time holds against self-heal
 		const float health = u.health - u.maxHealth * step - u.regenPerSecond / values.settlesPerSecond;
-		const float part = u.maxHealth > 0 ? std::max(0.0f, std::min(u.health / u.maxHealth, step)) : 0.0f;
-		const int32_t team = world.Unit(builder).team;
-		AddGain(team, d.metal * part);   // DS-000007: banked in full, as a wreck (settlement spends, shares or clamps it)
-		AddGainE(team, d.energy * part);
-		world.Reclaimed(builder, d.metal * part, d.energy * part);
 		if (health <= USED_UP) {
+			if (!ends) return false;   // a guard leaves the last of it to the builder with the order
+			toWreck[target].push_back(builder);
 			waiting = target;
 			waitingBuilder = builder;
 			waitingFinished = true;
 			stage = Stage::UnitDestroy;
-			out = {Await::Remove, target, NONE};
+			out = {Await::Reclaimed, target, NONE};
 			return true;
 		}
 		world.Note(Column::Health, target, 0, health);
