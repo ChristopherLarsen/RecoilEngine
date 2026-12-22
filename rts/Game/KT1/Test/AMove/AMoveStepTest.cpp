@@ -323,6 +323,18 @@ KT1_RATE_CASE("AM-BUILDER-ONCE", "a map object is chosen once per leg; a new ord
 	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
 }
 
+KT1_RATE_CASE("AM-BUILDER-HOLD", "on hold fire an armed builder leaves the enemy alone and still works along the leg") {
+	Run run;
+	run.world.Add(1, 0, 0, Builder()).holds = true;
+	run.world.Add(5, 150, 0, Soldier(), 1);
+	run.world.wrecks = {{4, 100, 0, 5}};
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
+}
+
 KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slowest one's speed until their task ends") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier(60));
