@@ -333,7 +333,7 @@ void CPathFinder::TestNeighborSquares(
 		// Only positional speed and the fixed constraint can be reused.
 		if (terrain != nullptr) {
 			const auto sample = terrain->Lookup(ngbSquareIdx, ngbSquareCoors.x, ngbSquareCoors.y, [&] {
-				const float speed = CMoveMath::GetPosSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
+				const float speed = CMoveMath::GetPathSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
 				return KT1::Core::Move::NodeTerrain::Sample{speed, speed != 0.0f && pfDef.WithinConstraints(ngbSquareCoors.x, ngbSquareCoors.y)};
 			});
 			sqState.speedMod = sample.speed;
@@ -355,7 +355,7 @@ void CPathFinder::TestNeighborSquares(
 			//
 			// only close node if search is directionally independent, since it
 			// might still be entered from another (better) direction otherwise
-			sqState.speedMod = CMoveMath::GetPosSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
+			sqState.speedMod = CMoveMath::GetPathSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
 			if (sqState.speedMod == 0.0f) {
 				blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;
 				dirtyBlocks.push_back(ngbSquareIdx);

@@ -45,7 +45,7 @@ namespace SupComPathEarlyStop {
 					continue;
 				if ((CMoveMath::IsBlockedNoSpeedModCheck(moveDef, x, z, owner, thread) & CMoveMath::BLOCK_STRUCTURE) != 0)
 					continue;
-				if (CMoveMath::GetPosSpeedMod(moveDef, x, z) == 0.0f)
+				if (CMoveMath::GetPathSpeedMod(moveDef, x, z) == 0.0f)
 					continue;
 				return false;
 			}
