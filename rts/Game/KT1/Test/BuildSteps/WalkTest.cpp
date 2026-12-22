@@ -1178,7 +1178,7 @@ KT1_CASE("ECOB-WALK-CAPTURE-UNFINISHED", "an unfinished target is never captured
 }
 
 // ECO-010 v4 R3: every captor pays E / Ti a step until the fastest is done. Runs `rates` to the hand-over.
-float CaptureEnergy(const std::vector<float>& rates, int steps) {
+static float CaptureEnergy(KT1::Test::Case& testCase, const std::vector<float>& rates, int steps) {
 	Run r;
 	auto defs = Defs();
 	defs[SITE].buildTime = 400;
@@ -1216,11 +1216,11 @@ float CaptureEnergy(const std::vector<float>& rates, int steps) {
 
 KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time, each paying its own rate") {
 	// 4 + 8: Ti 666 and 333, 167 steps: 600 x 167 x (1/333 + 1/666)
-	KT1_CHECK(std::fabs(CaptureEnergy({4, 8}, 167) - 451.3514f) < 0.01f);
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {4, 8}, 167) - 451.3514f) < 0.01f);
 	// 8 + 8 + 4: Ti 333, 333 and 666, 111 steps: five sixths of the cost
-	KT1_CHECK(std::fabs(CaptureEnergy({8, 8, 4}, 111) - 500.0f) < 0.01f);
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {8, 8, 4}, 111) - 500.0f) < 0.01f);
 	// equal captors pay the target's cost once
-	KT1_CHECK(std::fabs(CaptureEnergy({4, 4}, 333) - 600.0f) < 0.01f);
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {4, 4}, 333) - 600.0f) < 0.01f);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {
