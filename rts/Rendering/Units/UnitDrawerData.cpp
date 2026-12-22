@@ -1,5 +1,6 @@
 #include "UnitDrawerData.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
+#include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Host/ShadowCull.h" // KT1 hook: shadows out of sight
 #include "SupComGhosts.h"
 
@@ -235,6 +236,7 @@ void CUnitDrawerData::Update()
 	iconZoomDist = dist;
 
 	KT1::ShadowCull::Begin(); // KT1 hook: shadows out of sight
+	KT1::ModelPassSwitch::Begin(); // KT1 hook: switches of the model passes
 
 	const auto updateBody = [this](CUnit* u) {
 		UpdateDrawPos(u);

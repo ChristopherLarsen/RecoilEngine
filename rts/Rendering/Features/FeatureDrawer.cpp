@@ -19,6 +19,7 @@
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
+#include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: D06b
 #include "Rendering/Textures/S3OTextureHandler.h"
 #include "Rendering/Textures/3DOTextureHandler.h"
@@ -327,7 +328,7 @@ void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const
 			any = true;
 		}
 
-		if (!any)
+		if (!any && KT1::ModelPassSwitch::Batch())
 			continue;
 
 		const auto* texMat = textureHandlerS3O.GetTexture(mdlRenderer.GetObjectBinKey(i));
@@ -372,7 +373,7 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 			any = true;
 		}
 
-		if (!any)
+		if (!any && KT1::ModelPassSwitch::Batch())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
@@ -417,7 +418,7 @@ void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, boo
 			any = true;
 		}
 
-		if (!any)
+		if (!any && KT1::ModelPassSwitch::Batch())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));

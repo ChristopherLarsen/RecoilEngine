@@ -1,12 +1,11 @@
 #pragma once
 
-#include <cstring> // KT1 hook: uniforms of still objects
 #include <memory>
-#include <utility>
 #include <vector>
 
 #include "ModelsMemStorageDefs.h"
 #include "ModelsLock.h"
+#include "KeepChange.h" // KT1 hook: uniforms of still objects
 #include "System/Transform.hpp"
 #include "System/MemPoolTypes.h"
 #include "System/FreeListMap.h"
@@ -170,16 +169,11 @@ public:
 	void   DelObject(const CWorldObject* o);
 
 	// KT1 hook: uniforms of still objects. `change` edits a copy, which is kept and uploaded only when it differs
+	bool onlyChanged = true; // KT1UniformsOnChange, set per drawn frame
 	template<typename Change>
 	void ChangeObjUniforms(const CWorldObject* o, Change&& change) {
 		const size_t offset = GetObjOffset(o);
-		const MyType& held = std::as_const(storage)[offset];
-		MyType next = held;
-		change(next);
-		if (std::memcmp(&next, &held, sizeof(MyType)) == 0)
-			return;
-		updateList.SetUpdate(offset);
-		storage[offset] = next;
+		KT1::KeepChange(storage[offset], onlyChanged, change, [&] { updateList.SetUpdate(offset); });
 	}
 
 	size_t AddObject(const SolidObjectDef* o) { return INVALID_INDEX; }
