@@ -70,8 +70,10 @@ struct Head {
 	std::vector<float> from;   // the offsets the pieces had when the clip started, one a track; empty: no blend
 };
 constexpr int32_t MAX_BLENDED = 4096;   // DESIGN: more tracks than any model has; a longer list is a broken save
+template<class A> void WalkPlace(A& a, Head& h) { a.I(h.role); a.F(h.time); a.B(h.posed); }   // all that the 1228 release saved
 template<class A> void Walk(A& a, Head& h) {
-	a.I(h.role); a.F(h.time); a.B(h.posed); a.B(h.held);
+	WalkPlace(a, h);
+	a.B(h.held);
 	int32_t n = static_cast<int32_t>(h.from.size());
 	a.I(n);
 	h.from.resize(n < 0 || n > MAX_BLENDED ? 0 : n);
