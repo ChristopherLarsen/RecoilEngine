@@ -33,3 +33,12 @@ KT1_CASE("TT-TREADSPLAT-QUAD", "size x across the unit, size z along it") {
 	KT1_CHECK(Near(c[2].x, 12.0f) && Near(c[2].z, 19.0f));
 	KT1_CHECK(Near(c[3].x, 8.0f) && Near(c[3].z, 19.0f));
 }
+
+KT1_CASE("TT-TREADSPLAT-MARKS", "every further TreadMarks entry is read; a short one ends the list") {
+	const auto m = ParseSplatMarks("0.33,2,-0.8,-0.55;0.31,2,-1.3,0.47");   // DSLK004 entries 2 and 3
+	KT1_CHECK(m.size() == 2);
+	KT1_CHECK(Near(m[0].sizeX, 0.33f) && Near(m[0].offsetZ, -0.8f) && Near(m[0].offsetX, -0.55f));
+	KT1_CHECK(Near(m[1].offsetZ, -1.3f) && Near(m[1].offsetX, 0.47f));
+	KT1_CHECK(ParseSplatMarks("").empty());
+	KT1_CHECK(ParseSplatMarks("5,5.5,-4.5").empty());
+}

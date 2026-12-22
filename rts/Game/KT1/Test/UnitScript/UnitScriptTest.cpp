@@ -560,6 +560,11 @@ KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire 
 	KT1_CHECK(MoveBlocks(true, 1.5f));
 	KT1_CHECK(!MoveBlocks(true, 0));
 	KT1_CHECK(!MoveBlocks(false, 1.5f));
+	ShotDef deploys;   // DALK003, DSLK004: WeaponUnpacks, no NeedUnpack
+	deploys.unpack = true;
+	KT1_CHECK(NeedsStill(deploys));
+	deploys.unpacksMoving = true;
+	KT1_CHECK(!NeedsStill(deploys));
 }
 
 KT1_CASE("US-WALK-TURN-FLOOR", "a turning walker cycles at no less than the original's quarter-scale floor, moving or in place") {

@@ -211,7 +211,7 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		if (US::BlockAim(w->shot, s, id, f)) return true;
 	}
 	if (weapon == 0 && definition->commandUnit && CommandWorking()) return true;   // 13-096 (REQ CMD-006 v4 R8)
-	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
+	if (US::MoveBlocks(US::NeedsStill(w->shot), unit->speed.Length())) return true;   // 06-019: no fire on the move
 	const SWeaponTarget& aimed = unit->weapons[weapon]->GetCurrentTarget();
 	if (target != nullptr || aimed.type == Target_Pos) {   // CMB-003 R4: inside the minimum range
 		const float3& at = target != nullptr ? target->pos : aimed.groundPos;

@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <vector>
 
 namespace KT1::Core::TerrainTypes {
 
@@ -21,6 +23,29 @@ inline int SplatIntervalFrames(float intervalSeconds, int gameSpeed = 30) {
 // a splat is due on the first moving frame, then every interval; lastFrame < 0: none laid yet
 inline bool SplatDue(int lastFrame, int frame, int intervalFrames) {
 	return lastFrame < 0 || frame - lastFrame >= intervalFrames;
+}
+
+// one tread mark, map units: size across and along, offset ahead of and beside the unit's centre
+struct SplatMark { float sizeX, sizeZ, offsetZ, offsetX; };
+
+// PARITY: the original lays every entry of TreadMarks (defaultcomponents.lua CreateTreads). The entries past the first come as
+// "sizeX,sizeZ,offsetZ,offsetX;..." (customParam tread_more); a short or empty entry ends the list
+inline std::vector<SplatMark> ParseSplatMarks(const char* s) {
+	std::vector<SplatMark> out;
+	while (*s != '\0') {
+		float v[4];
+		for (int i = 0; i < 4; ++i) {
+			char* end = nullptr;
+			v[i] = std::strtof(s, &end);
+			if (end == s) return out;
+			s = end;
+			if (i < 3) { if (*s != ',') return out; ++s; }
+		}
+		if (v[0] > 0.0f && v[1] > 0.0f) out.push_back({v[0], v[1], v[2], v[3]});
+		if (*s != ';') break;
+		++s;
+	}
+	return out;
 }
 
 // the splat's corners TL, TR, BR, BL around `centre`: sizeX across along `right`, sizeZ along `front` (both unit, ground plane)

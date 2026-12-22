@@ -321,6 +321,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.shot.pulse = cp.contains("beam_on_time") ? Param(cp, "beam_on_time", 0) : Param(cp, "beam_duration", 0);
 		w.shot.period = Param(cp, "beam_period", 0);
 		w.shot.unpackS = std::max(0.0f, Param(cp, "unpack_s", w.shot.unpackS));   // PARITY: the unpack clip's length over its rate
+		w.shot.unpack = w.shot.unpacksMoving = Param(cp, "unpacks", 0) > 0;   // for a model descriptor without the unpack flag
 		w.shot.repackS = std::max(0.0f, Param(cp, "repack_s", w.shot.repackS));   // PARITY: the weapon's repack timeout
 		w.shot.again = US::ChargeEverySalvo(w.shot.charge);
 		const auto fx = cp.find("fx_muzzle");
@@ -412,7 +413,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 				w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 			}
 		}
-		w.shot.unpack = t.unpack;
+		w.shot.unpacksMoving = w.shot.unpacksMoving && !t.unpack;
+		w.shot.unpack = w.shot.unpack || t.unpack;
 		w.unpackLocks = t.unpackLocks;
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
 		float travel = Band(t.recoil, RECOIL[0], RECOIL[1], RECOIL[2]) * std::max(SHORT, std::min(LONG, length / UNIT));
