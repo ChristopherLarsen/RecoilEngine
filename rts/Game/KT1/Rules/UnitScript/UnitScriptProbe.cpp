@@ -91,7 +91,7 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 			p ? WrapPi(p->GetRotation().x - probe.workPitch) : 0.0f);
 	};
 	Bool(L, "work_on_target", probe.workAim && aligned(s.work.armYaw, s.work.arm)
-		&& (d.secondArmYaw < 0 || aligned(d.secondArmYaw, d.secondArm)));
+		&& (d.secondArmYaw < 0 || aligned(d.secondArmYaw, d.secondArm)) && (d.thirdArmYaw < 0 || aligned(d.thirdArmYaw, d.thirdArm)));
 	if (d.hasRoleClips && d.roleClips.Has(s.clip.role)) {   // the model's own clip: clip = { role, time, seconds, play_s, dir }
 		namespace CP = KT1::Core::UnitAnim::ClipPlayer;
 		const CP::Clip& clip = d.roleClips.clips[s.clip.role];

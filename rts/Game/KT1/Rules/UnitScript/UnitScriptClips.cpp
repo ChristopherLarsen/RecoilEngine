@@ -97,7 +97,8 @@ bool CKT1UnitScript::ArmsAreHome() {
 	const UA::WorkSaved& work = state->work;
 	if (work.w.armWas) return false;   // the next Tick sends it home
 	const auto turning = [this](int piece, int axis) { return piece >= 0 && IsInAnimation(ATurn, piece, axis); };
-	return !turning(work.armYaw, Y) && !turning(work.arm, X) && !turning(definition->secondArmYaw, Y) && !turning(definition->secondArm, X);
+	return !turning(work.armYaw, Y) && !turning(work.arm, X) && !turning(definition->secondArmYaw, Y) && !turning(definition->secondArm, X)
+		&& !turning(definition->thirdArmYaw, Y) && !turning(definition->thirdArm, X);
 }
 
 float CKT1UnitScript::ClipArmBase(int piece, int axis) const {

@@ -136,12 +136,20 @@ void CKT1UnitScript::WorkBlock(int f) {
 			AimArm(definition->secondArmYaw, Y, UA::Work::ARM_SPEED, pose.secondYaw);
 			AimArm(definition->secondArm, 0, UA::Work::ARM_SPEED, pose.secondPitch);
 		}
+		if (definition->thirdArmYaw >= 0) {
+			AimArm(definition->thirdArmYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
+			AimArm(definition->thirdArm, 0, UA::Work::ARM_SPEED, pose.pitch);
+		}
 	} else if (M.armYaw >= 0 && w.armWas && aim == nullptr) {
 		AimArm(M.armYaw, Y, UA::Work::ARM_REST_SPEED, 0);
 		if (M.arm >= 0) AimArm(M.arm, 0, UA::Work::ARM_REST_SPEED, 0);
 		if (definition->secondArmYaw >= 0) {
 			AimArm(definition->secondArmYaw, Y, UA::Work::ARM_REST_SPEED, 0);
 			AimArm(definition->secondArm, 0, UA::Work::ARM_REST_SPEED, 0);
+		}
+		if (definition->thirdArmYaw >= 0) {
+			AimArm(definition->thirdArmYaw, Y, UA::Work::ARM_REST_SPEED, 0);
+			AimArm(definition->thirdArm, 0, UA::Work::ARM_REST_SPEED, 0);
 		}
 	}
 	w.armWas = aim != nullptr;

@@ -672,6 +672,10 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	if (work == "arm_emit" && in.P("arm_yaw_r") >= 0 && in.P("arm_r") >= 0) {
 		out.secondArmYaw = in.P("arm_yaw_r");
 		out.secondArm = in.P("arm_r");
+		if (in.P("arm_yaw_c") >= 0 && in.P("arm_c") >= 0) {
+			out.thirdArmYaw = in.P("arm_yaw_c");
+			out.thirdArm = in.P("arm_c");
+		}
 	}
 	if (out.hatchery) {
 		if (in.P("arm_yaw_b") >= 0 && in.P("arm_b") >= 0) {
