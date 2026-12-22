@@ -18,6 +18,7 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 		w.I32(m.lure);
 		w.I32(m.returnTo);
 		w.I32(m.returnAt);
+		w.I32(m.cap);
 	}
 	Registry::PutCount(w, state.defenders.size());
 	for (const Defender& d : state.defenders) {
@@ -27,6 +28,7 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 			w.I32(g.weapon);
 			w.I32(g.weaponDef);
 			w.I32(g.ready);
+			w.I32(g.target);
 		}
 	}
 	w.Bool(state.shares);
@@ -62,7 +64,7 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 	}
 }
 
-bool LoadDefence(DefenceState& state, Registry::Reader& r) {
+bool LoadDefence(DefenceState& state, Registry::Reader& r, uint32_t version) {
 	state.missiles.clear();
 	state.flares.clear();
 	state.charges.clear();
@@ -82,7 +84,8 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 		m.lure = r.I32();
 		m.returnTo = r.I32();
 		m.returnAt = r.I32();
-		if (m.killAt < NONE || m.launcher < NONE || m.lure < LURE_LOST || m.returnTo < NONE || m.returnAt < NONE) return false;
+		m.cap = version >= 6 ? r.I32() : ShooterCap(m.health);
+		if (m.cap < 1 || m.killAt < NONE || m.launcher < NONE || m.lure < LURE_LOST || m.returnTo < NONE || m.returnAt < NONE) return false;
 		state.missiles.push_back(m);
 		return r.Ok();
 	});
@@ -94,8 +97,9 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 			g.weapon = n;
 			g.weaponDef = r.I32();
 			g.ready = r.I32();
+			if (version >= 6) g.target = r.I32();
 			d.guns.push_back(g);
-			return r.Ok() && Registry::InRange(g.weaponDef, state.defends.size()) && state.defends[g.weaponDef];
+			return r.Ok() && g.target >= NONE && Registry::InRange(g.weaponDef, state.defends.size()) && state.defends[g.weaponDef];
 		});
 		state.defenders.push_back(d);
 		return id >= 0 && guns;

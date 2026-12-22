@@ -237,6 +237,9 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 		}
 		if (w.loft) Loft(pro, f, p, world);
 		if (w.vary > 0) Vary(pro, w.vary, world);
+		// PARITY:engine: drawn once, at launch
+		if (w.turnRandom > 0) f.turn = std::max(w.turn + Signed(world) * w.turnRandom, TINY);
+		if (w.accelRandom > 0) f.accel = std::max(w.accel + Signed(world) * w.accelRandom, 0.0f);
 	}
 	if (w.selfDestruct > 0) {   // its countdown ends it, not its flight time
 		const int32_t ttl = world.ShotTtl(pro);
@@ -368,6 +371,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	V3 at, v;
 	if (!world.ShotPosition(pro, at) || !world.ShotVelocity(pro, v)) return;
 	float speed = Length(v);
+	const float gain = f.accel.value_or(w.accel);
 	const bool torp = w.water && f.wet && values.hasTorpDrop;   // CMB-022 v2 R8, R9: a dropped torpedo in the water
 	const float ticks = torp ? static_cast<float>(step - f.wetFrame) / static_cast<float>(values.stepsPerTick) : 0;
 	if (speed > TINY && !(torp && f.dirOwn)) f.dir = V3{v.x / speed, v.y / speed, v.z / speed};
@@ -378,7 +382,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	}
 	if (torp) speed = TorpSpeed(ticks, f.airSpeed, values.entryStopTicks, values.ramp, values.elmosPerMu, values.stepsPerSecond, w.speed);
 	else if (speed < TINY) speed = w.speed;
-	else if (w.accel > 0 && speed < w.top) speed = std::min(w.top, speed + w.accel);
+	else if (w.accel > 0 && speed < w.top) speed = std::min(w.top, speed + gain);
 	if (w.loft && f.unit != NONE) {   // PARITY: a lofted missile goes on to where its target last was
 		if (const std::optional<V3> now = TargetPos(f, nullptr, world)) f.point = now;
 		else { f.unit = NONE; f.aim = f.point; }
@@ -412,7 +416,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	if (submerged) dir = FlattenUnderSurface(dir, at.y, values.elmosPerMu);
 	if (torp && f.dirOwn) f.dir = dir;
 	// a shot with its own acceleration loses speed in a turn and makes it up again; one without keeps it, as nothing would restore it
-	if (!torp && !slows && w.accel > 0) speed = std::min(w.top, had * TurnKeep(trig, nose, dir, values.stepsPerTick) + w.accel);
+	if (!torp && !slows && w.accel > 0) speed = std::min(w.top, had * TurnKeep(trig, nose, dir, values.stepsPerTick) + gain);
 	V3 out{dir.x * speed, dir.y * speed, dir.z * speed};
 	if (submerged) out.y = std::min(out.y, -UNDER_HOLD_MU * values.elmosPerMu - at.y);
 	world.SetShotVelocity(pro, out);

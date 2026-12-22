@@ -8,6 +8,7 @@
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, speed,
+//             turn_rate_random (deg/s), accel_random (mu/s^2): each shot's own, evenly drawn to either side; shot_variance (a share),
 //             firing_randomness, shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
 //             CCannon reads the last too, for both arcs),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
@@ -73,7 +74,6 @@ using Data::ParamNumber;
 constexpr const char* NAME = "Projectiles";
 constexpr int32_t NONE = PR::NONE;
 constexpr float DEFAULT_SPEED = 20;   // DESIGN: the gadget's speed (map units a second) of a weapon that gives none
-constexpr float SHOT_VARIANCE = 0.04f;   // PLACEHOLDER (2026-12-11, port 07-035, 07-071); the config's shot_variance overrides
 
 float EngSin(float a) { return math::sin(a); }
 float EngCos(float a) { return math::cos(a); }
@@ -93,7 +93,7 @@ public:
 		v.stepsPerSecond = Core::Rate::StepsPerSecond();
 		v.stepsPerTick = cfg.GetInt("steps_per_tick", 1);
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
-		shotVariance = cfg.GetFloat("shot_variance", SHOT_VARIANCE);
+		shotVariance = cfg.GetFloat("shot_variance", 0);   // PARITY:engine: a shot whose data names no spread has none
 		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),
 			cfg.GetFloat("ground_point_spread_unit", 0.83f), cfg.GetFloat("ground_point_spread_ground", 0),
 			cfg.GetFloat("zero_turn_rate_steer_tick", 0), cfg.GetFloat("shell_gravity", 0)});
@@ -135,9 +135,10 @@ public:
 	}
 
 	uint32_t SaveVersion() const override { return PR::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return PR::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { PR::SaveProjectiles(state, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return version == PR::SAVE_VERSION && SwitchMode() == Mode::On && PR::LoadProjectiles(state, in);
+		return version >= PR::MIN_SAVE_VERSION && version <= PR::SAVE_VERSION && SwitchMode() == Mode::On && PR::LoadProjectiles(state, in, version);
 	}
 
 	PR::Flight* FlightAt(int32_t projectile) {   // ProjectilesApi.h
@@ -145,6 +146,7 @@ public:
 		return it == state.flights.end() ? nullptr : &it->second;
 	}
 	bool Slowing(int32_t projectile) const { return state.Slowing(projectile); }   // ProjectilesApi.h
+	bool Steers(int32_t projectile) const { return state.Steers(projectile); }     // ProjectilesApi.h
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "ProjectileCreated", LProjectileCreated);
@@ -228,6 +230,8 @@ private:
 			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
+			s.turnRandom = Rad(ParamNumber(cp, "turn_rate_random", 0)) / rate;                 // PARITY: torpedoes: each shot its own turn rate
+			s.accelRandom = ParamNumber(cp, "accel_random", 0) * mu / (rate * rate);          // ... and its own gain in speed
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
 			s.speedRandom = ParamNumber(cp, "shot_speed_random", 0) * mu / rate;
@@ -438,7 +442,7 @@ private:
 	}
 
 	PR::ProjectileState state;
-	float shotVariance = SHOT_VARIANCE;
+	float shotVariance = 0;
 	ProjectilesSide::EngineWorld world;
 };
 
@@ -504,6 +508,10 @@ bool SetTurn(int32_t projectile, float radiansPerStep) {
 bool Slowing(int32_t projectile) {
 	const ProjectilesRule* r = static_cast<const ProjectilesRule*>(Registry::Get().Find(NAME));
 	return r != nullptr && r->Enabled() && r->Slowing(projectile);
+}
+bool Steers(int32_t projectile) {
+	const ProjectilesRule* r = static_cast<const ProjectilesRule*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() && r->Steers(projectile);
 }
 } // namespace ProjectilesApi
 

@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Defence (version 1). Missile and torpedo defence (REQ CMB-015 v1, CMB-025 v1): a defence weapon shoots the nearest
-// enemy missile of its kind in range, one per fire period. Ported from cmb_defence.lua as the Lua has it (LUA-FREE S22).
+// enemy missile of its kind in range that has a place free for one more shooter, one per fire period. Ported from cmb_defence.lua as the Lua has it (LUA-FREE S22).
 //
 // Replaces:   the rules of LuaRules/Gadgets/cmb_defence.lua, which hands its call-ins over (same call-in, same layer 0)
 //             and keeps GG.CmbDefence as a bridge
@@ -51,6 +51,7 @@
 #include "Game/KT1/Rules/Defence/TorpedoDefence.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -168,6 +169,7 @@ public:
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
 		return u != nullptr && std::string_view(SupComLayer::Name(*u)) == "land";
 	}
+	bool Elsewhere(int32_t unit) override { return SiloApi::Aims(unit); }
 	int32_t AllyTeam(int32_t unit) override {
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
 		return u != nullptr ? u->allyteam : NONE;
@@ -404,8 +406,9 @@ public:
 
 	uint32_t SaveVersion() const override { return DF::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { DF::SaveDefence(state, out); }
+	uint32_t MinLoadVersion() const override { return DF::MIN_SAVE_VERSION; }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return version == DF::SAVE_VERSION && SwitchMode() == Mode::On && DF::LoadDefence(state, in);
+		return version >= DF::MIN_SAVE_VERSION && version <= DF::SAVE_VERSION && SwitchMode() == Mode::On && DF::LoadDefence(state, in, version);
 	}
 
 	void PushLua(lua_State* L) override {
@@ -646,6 +649,11 @@ public:
 	}
 	std::map<int32_t, int32_t>& SharedReady() { return state.sharedReady; }
 	void Share() { state.shares = true; }
+	bool Aims(int32_t unit) const {
+		const auto d = std::lower_bound(state.defenders.begin(), state.defenders.end(), unit, [](const DF::Defender& x, int32_t u) { return x.unit < u; });
+		if (d == state.defenders.end() || d->unit != unit) return false;
+		return std::any_of(d->guns.begin(), d->guns.end(), [this](const DF::Gun& g) { return g.target != NONE && state.weapons[static_cast<size_t>(g.weaponDef)].roster; });
+	}
 
 private:
 	static int LShareOn(lua_State* L) {
@@ -698,6 +706,7 @@ int32_t AbmReady(int32_t unit) {
 }
 void SetAbmReady(int32_t unit, int32_t step) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady()[unit] = step; }
 void ForgetAbm(int32_t unit) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady().erase(unit); }
+bool Aims(int32_t unit) { const DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Aims(unit); }
 } // namespace DefenceApi
 
 KT1_REGISTER_SYSTEM(Defence, 4730, DefenceRule)

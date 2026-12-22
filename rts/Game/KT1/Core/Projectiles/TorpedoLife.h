@@ -7,6 +7,7 @@
 #ifndef KT1_CORE_PROJECTILES_TORPEDOLIFE_H
 #define KT1_CORE_PROJECTILES_TORPEDOLIFE_H
 
+#include <algorithm>
 #include <cstdint>
 
 namespace KT1::Core::Projectiles {
@@ -24,6 +25,12 @@ inline bool EndsInPlace(int32_t ttlLeft, bool live, bool noExplode) { return ttl
 // the life a LaserCannon gives its shot: the stock one covers its range in a straight line; its def's flight time can be longer
 inline int32_t LaserLife(int32_t stock, int32_t flightTime, bool selfExplode) {
 	return (selfExplode || flightTime <= stock) ? stock : flightTime;
+}
+
+// PARITY: a torpedo gains its own acceleration up to its top speed (faf-re Projectile.cpp); stock Recoil gave every one 0.2 elmos a
+// step. A steered one gets it from the Projectiles rule, so nothing here.
+inline float TorpedoSpeed(float speed, bool steered, float accel, float top) {
+	return (steered || accel <= 0.0f || speed >= top) ? speed : std::min(top, speed + accel);
 }
 
 } // namespace KT1::Core::Projectiles

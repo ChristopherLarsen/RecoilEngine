@@ -48,12 +48,18 @@ void State::ReuseUnit(int32_t unit) {
 		if (m.target == unit) m.target = -1;
 		if (m.aim && m.aim->unit == unit) m.aim.reset();
 		if (m.shot && m.shot->by == unit) m.shot->by = -1;
+		for (Shot& s : m.more) if (s.by == unit) s.by = -1;
+		m.Leave(unit);
 		m.engageable.erase(unit);
 	}
 	for (auto& [id, i] : allIcpt)
 		if (i.by == unit) i.by = -1;
 	for (Wave& wave : waves)
 		if (wave.owner == unit) wave.owner = -1;
+}
+
+void State::ShooterGone(int32_t unit) {
+	for (auto& [id, m] : all) m.Leave(unit);
 }
 
 void State::Purge(int32_t frame) {
@@ -173,6 +179,7 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 		c.team = parent.team;
 		c.ally = parent.ally;
 		c.def = parent.def;
+		c.cap = ShooterCap(def, c.kind, def.prjHealth);
 		c.health = def.prjHealth;   // 07-026: a child starts with the def's projectile health, like a launched tactical missile
 		c.x = parent.x; c.y = parent.y; c.z = parent.z;   // the parent's target point, as ground
 		c.sx = mx; c.sz = mz;
@@ -255,8 +262,24 @@ bool DamageMissile(Missile& m, float damage, Dead how) {
 	return true;
 }
 
+bool DamageByMore(Missile& m, size_t which, float damage) {
+	const Shot shot = m.more[which];
+	const std::optional<Shot> drawn = m.shot;
+	m.more.erase(m.more.begin() + static_cast<std::ptrdiff_t>(which));
+	const bool dead = DamageMissile(m, damage, Dead::ShotDown);
+	m.shot = dead ? std::optional<Shot>(shot) : drawn;
+	return dead;
+}
+
+int32_t ShooterCap(const Def& def, int32_t kind, float health) {
+	if (def.prjCap > 0) return def.prjCap;
+	if (kind == static_cast<int32_t>(Kind::Strategic)) return 1;
+	return health > 1 ? static_cast<int32_t>(health + 0.5f) : 1;
+}
+
 bool Hittable(const Missile& m, int32_t f, int32_t after) {
-	return m.kind == static_cast<int32_t>(Kind::Strategic) && m.icpt == 0 && m.Alive() && !m.redirected && f >= m.launchFrame + after;
+	if (m.icpt != 0 && (m.shooters.empty() || !m.HasPlace())) return false;   // one is on its way, and no second may join it
+	return m.kind == static_cast<int32_t>(Kind::Strategic) && m.Alive() && !m.redirected && f >= m.launchFrame + after;
 }
 
 void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float zigMu, SinFn sine, float& x, float& z) {

@@ -72,6 +72,8 @@ struct Missile {
 	int32_t lure = NONE;             // the charge or flare projectile it steers at; LURE_LOST: that charge is gone
 	int32_t returnTo = NONE;         // redirected by a defence: the unit that launched it; NONE: that one is gone
 	int32_t returnAt = NONE;         // ... and the step it turns back at; NONE: not pending
+	int32_t cap = 1;                 // the most units that shoot at it at one time (ShooterCap)
+	int32_t shooters = 0;            // how many do; Step counts them afresh from the guns' targets: not saved
 };
 struct Flare { int32_t projectile = NONE; int32_t ally = NONE; int32_t launcher = NONE; int32_t weaponDef = NONE; int32_t redirected = 0; };
 struct Charge { int32_t projectile = NONE; int32_t ally = NONE; int32_t launcher = NONE; int32_t weaponDef = NONE; int32_t deflected = 0; };
@@ -84,8 +86,12 @@ struct Interceptor {               // in flight; it can hit its own target only
 	bool lost = false;             // the loss of its target is dealt with
 	float last[3] = {0, 0, 0};     // where it was a step ago
 };
-struct Gun { int32_t weapon = 0; int32_t weaponDef = NONE; int32_t ready = 0; };   // weapon number from 1
+// PARITY:engine: a gun keeps the missile it took, and its unit's place on it, until that one is gone or out of reach, while it reloads too
+struct Gun { int32_t weapon = 0; int32_t weaponDef = NONE; int32_t ready = 0; int32_t target = NONE; };   // weapon number from 1
 struct Defender { int32_t unit = NONE; std::vector<Gun> guns; };                    // guns ascending weapon number
+
+// PARITY: a missile's own number says how many units may shoot at it; the data gives a rocket and a torpedo as many as its health
+inline int32_t ShooterCap(float health) { return health > 1 ? static_cast<int32_t>(health + 0.5f) : 1; }
 
 struct DefenceState {
 	std::vector<DefenceWeapon> weapons;   // by weapon def id
@@ -124,6 +130,7 @@ public:
 	virtual int32_t AllyTeam(int32_t unit) = 0;
 	virtual bool Inactive(int32_t unit) = 0;
 	virtual bool OnLand(int32_t unit) { return false; }          // its layer is land
+	virtual bool Elsewhere(int32_t unit) { return false; }       // a roster defence already shoots at a silo's missile
 	virtual bool MissilePosition(int32_t projectile, float (&p)[3]) = 0;
 	virtual int32_t PeriodOverride(int32_t unit) = 0;            // design/rules.lua fire_period by unit def, steps; NONE
 	virtual void Shot(int32_t unit, int32_t step, int32_t missile) = 0;         // GG.CmbDefence.shots

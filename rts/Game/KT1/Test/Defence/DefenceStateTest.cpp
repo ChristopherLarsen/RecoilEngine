@@ -90,6 +90,66 @@ KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one
 	KT1_CHECK(w.shots.size() == 2 && w.shots[1] == 41);
 }
 
+KT1_CASE("DEF-SHOOTER-CAP", "PARITY:engine TrackToTarget (CAiAttackerImpl.cpp:1641): the missile says how many units shoot at it, as many as its health; the rest take the next") {
+	const auto at = [](World& w, int32_t missiles) {
+		for (int32_t u = 5; u < 8; ++u) { w.units[u] = {0, 0, 0}; w.ally[u] = 0; }
+		for (int32_t m = 40; m < 40 + missiles; ++m) w.missiles[m] = {100.0f + static_cast<float>(m - 40), 0, 0};
+	};
+	const auto side = [](float health, int32_t missiles) {
+		DefenceState s = Make();
+		s.weapons[1].damage = 0;   // nothing dies: the shares alone show
+		for (int32_t u = 5; u < 8; ++u) s.DefenderCreated(u, {{1, 1}});
+		for (int32_t m = 40; m < 40 + missiles; ++m) s.MissileCreated(m, 1, health, MissileKind::Rocket);
+		return s;
+	};
+	const auto shots = [&](float health, int32_t missiles) {
+		World w;
+		at(w, missiles);
+		DefenceState s = side(health, missiles);
+		Step(s, 100, StepValues{}, w);
+		return w.shots;
+	};
+	KT1_CHECK((shots(1, 1) == std::vector<int32_t>{40}));
+	KT1_CHECK((shots(2, 1) == std::vector<int32_t>{40, 40}));
+	KT1_CHECK((shots(3, 1) == std::vector<int32_t>{40, 40, 40}));
+	KT1_CHECK((shots(1, 3) == std::vector<int32_t>{40, 41, 42}));
+	KT1_CHECK((shots(2, 3) == std::vector<int32_t>{40, 40, 41}));
+	// a reloading defence keeps its place; one that is gone, or whose missile left its range, frees it
+	World w;
+	at(w, 1);
+	DefenceState s = side(1, 1);
+	Step(s, 100, StepValues{}, w);
+	Step(s, 101, StepValues{}, w);
+	KT1_CHECK(w.shots.size() == 1 && s.defenders[0].guns[0].target == 40);
+	s.DefenderGone(5);
+	Step(s, 102, StepValues{}, w);
+	KT1_CHECK(w.shots.size() == 2 && s.defenders[0].unit == 6 && s.defenders[0].guns[0].target == 40);
+	w.units[6] = {1000, 0, 0};
+	Step(s, 103, StepValues{}, w);
+	KT1_CHECK(w.shots.size() == 3 && s.defenders[0].guns[0].target == NONE && s.defenders[1].guns[0].target == 40);
+	s.MissileGone(40);
+	KT1_CHECK_EQ(s.defenders[1].guns[0].target, NONE);
+}
+
+KT1_CASE("DEF-SHOOTER-ONCE", "PARITY:engine (UnitWeapon.cpp:3717-3738): a unit counts once on a missile, whichever of its guns shoot at it; it holds the one it took when a nearer one comes") {
+	World w;
+	w.units[5] = w.units[6] = {0, 0, 0};
+	w.ally[5] = w.ally[6] = 0;
+	w.missiles[40] = {100, 0, 0};
+	DefenceState s = Make();
+	s.weapons[1].damage = 0;
+	s.DefenderCreated(5, {{1, 1}, {2, 1}});
+	s.DefenderCreated(6, {{1, 1}});
+	s.MissileCreated(40, 1, 2, MissileKind::Rocket);
+	Step(s, 100, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(3));   // both guns of 5 are one shooter, 6 the second
+	s.MissileCreated(41, 1, 2, MissileKind::Rocket);
+	w.missiles[41] = {10, 0, 0};
+	w.shots.clear();
+	Step(s, 130, StepValues{}, w);
+	KT1_CHECK((w.shots == std::vector<int32_t>{40, 40, 40}));
+}
+
 KT1_CASE("DEF-FIRED-SHOWN", "every firing shows its muzzles and beam once, before the missile it kills is gone; none while the gun reloads") {
 	DefenceState s = Make();
 	World w;
@@ -205,6 +265,7 @@ KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of 
 	s.DefenderCreated(5, {{1, 1}, {3, 2}});
 	s.DefenderCreated(9, {{1, 2}});
 	s.defenders[0].guns[1].ready = 77;
+	s.defenders[0].guns[1].target = 40;
 	s.MissileCreated(40, 1, 3, MissileKind::Torpedo);
 	s.MissileCreated(12, NONE, 1, MissileKind::Rocket);
 	s.shares = true;
@@ -219,6 +280,7 @@ KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of 
 	SaveDefence(o, again);
 	KT1_CHECK(again.Bytes() == bytes && o.shares && o.SharedReady(5) == 90 && o.missiles[0].projectile == 12);
 	KT1_CHECK_EQ(o.defenders[0].guns[1].ready, 77);
+	KT1_CHECK(o.defenders[0].guns[1].target == 40 && o.missiles[1].cap == 3 && o.missiles[0].cap == 1);
 	DefenceState other;
 	other.weapons.resize(2);
 	other.defends = {false, true};

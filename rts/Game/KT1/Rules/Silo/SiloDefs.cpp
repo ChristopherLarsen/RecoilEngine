@@ -114,11 +114,18 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.rmax = n("spc_silo_range_max", 0);
 	d.damage = n("spc_silo_damage", 0);
 	d.radius = n("spc_silo_damage_radius", 0);
-	d.prjHealth = weapon != nullptr ? Num(*weapon, "prj_health").value_or(0) : 0;   // 07-026: the launched missile's health, from its weapon; absent = none
+	const WeaponDef* flies = weapon;     // the missile's own weapon, else the first
 	std::vector<SI::WeaponKind> kinds;   // DS-000217
 	for (const UnitDefWeapon& w : ud.weapons)
 		kinds.push_back(w.def == nullptr ? SI::WeaponKind{} : SI::WeaponKind{DefParams::Is(*w.def, "damage_type", "fallout"), DefParams::Is(*w.def, "aims_at", "ground_point")});
-	if (const int32_t i = SI::MissileWeapon(kinds, d.kind); i >= 0) d.weaponDef = ud.weapons[static_cast<size_t>(i)].def->id;
+	if (const int32_t i = SI::MissileWeapon(kinds, d.kind); i >= 0) {
+		flies = ud.weapons[static_cast<size_t>(i)].def;
+		d.weaponDef = flies->id;
+	}
+	if (flies != nullptr) {
+		d.prjHealth = Num(*flies, "prj_health").value_or(0);   // 07-026: the launched missile's health; absent = none
+		d.prjCap = static_cast<int32_t>(Num(*flies, "prj_shooter_cap").value_or(0));
+	}
 	d.splitDamage = Num(ud, "spc_split_damage");   // 07-078: no params on the def, no split
 	d.splitRadius = Num(ud, "spc_split_radius");
 	d.zigMu = Num(ud, "zigzag");   // 07-018: like splitDamage, the unit's own, else its first weapon's
