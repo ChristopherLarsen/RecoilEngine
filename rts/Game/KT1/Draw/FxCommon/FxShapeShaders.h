@@ -80,6 +80,7 @@ void main() {
 inline constexpr const char* RIBBON_HOT_FS = R"(#version 330
 uniform sampler2D tex;
 uniform int strip;
+uniform float fade;                        // the pool's fade over life
 in vec2 vUV;
 in vec4 vColor;
 in float vAge;
@@ -90,7 +91,7 @@ void main() {
 	// Additive artwork has opaque black margins. Use its intensity, never the rectangle's alpha.
 	float s = strip == 2 ? max(ink.r, max(ink.g, ink.b)) : ink.a;
 	if (strip != 0) s *= 1.0 - smoothstep(0.55, 1.0, abs(vUV.y * 2.0 - 1.0));
-	float a = s * vColor.a * pow(1.0 - vAge, 1.6);
+	float a = s * vColor.a * pow(max(1.0 - vAge, 0.0), fade);
 	if (a < 0.003) discard;
 	vec3 c = mix(vColor.rgb, vec3(1.0, 0.97, 0.9), s * s * (1.0 - vAge) * (strip == 0 ? 0.6 : 0.18));   // white-hot along the centre line, near the shot
 	frag = vec4(c * a, a);

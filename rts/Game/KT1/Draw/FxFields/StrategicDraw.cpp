@@ -145,16 +145,21 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 	for (const auto& [id, m]: missiles) {
 		const FlightPlan& p = m.plan;
 		const Core::Fx::StrategicLaunch& e = m.ev;
+		static const LaunchGlow PLAIN{};   // a launcher without a class
+		const LaunchGlow& glow = m.look != nullptr ? m.look->glow : PLAIN;
+		const auto tint = [](const float (&c)[4], float a) { return Rgba{c[0], c[1], c[2], c[3] * a}; };
 		Blend(true);
-		if (m.prep && t >= p.order && t < p.liftoff) {
+		if (glow.wait[3] > 0.0f && m.prep && t >= p.order && t < p.liftoff) {
 			const float k = 0.5f + 0.5f * std::sin(t * 12.0f);                                                             // DESIGN
-			GroundDisc(Ground(), e.sx, e.sz, 90.0f + 40.0f * k, {1.0f, 0.45f, 0.15f, 0.5f + 0.3f * k}, 0.0f, 4.0f);              // DESIGN
+			GroundDisc(Ground(), e.sx, e.sz, 90.0f + 40.0f * k, tint(glow.wait, 0.5f + 0.3f * k), 0.0f, 4.0f);                     // DESIGN
 		}
 		if (m.launch && t >= p.liftoff && t < p.liftoff + LIFTOFF_S) {
 			const float k = (t - p.liftoff) / LIFTOFF_S;
-			GroundRing(Ground(), e.sx, e.sz, 60.0f + 260.0f * k, 60.0f, {1.0f, 0.7f, 0.4f, 0.8f * (1.0f - k)}, 6.0f);            // DESIGN
-			Glow(cam, {e.sx, view->GroundHeight(e.sx, e.sz) + 40.0f, e.sz}, 220.0f * (1.0f - k * 0.5f),                          // DESIGN
-				{1.0f, 0.75f, 0.45f, 0.9f * (1.0f - k)}, DISC);                                                                  // DESIGN
+			if (glow.ring[3] > 0.0f)
+				GroundRing(Ground(), e.sx, e.sz, 60.0f + 260.0f * k, 60.0f, tint(glow.ring, 0.8f * (1.0f - k)), 6.0f);           // DESIGN
+			if (glow.lift[3] > 0.0f)
+				Glow(cam, {e.sx, view->GroundHeight(e.sx, e.sz) + 40.0f, e.sz}, 220.0f * (1.0f - k * 0.5f),                      // DESIGN
+					tint(glow.lift, 0.9f * (1.0f - k)), DISC);                                                                   // DESIGN
 		}
 		if (ally != e.allyTeam && !(m.hasPos && SeesPos(m.pos.x, m.pos.z, true))) continue;
 		if (m.trailOn) {
@@ -184,9 +189,9 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 				glEnd();
 			}
 		}
-		if (m.hasPos) {
-			Glow(cam, m.pos, 60.0f, {1.0f, 0.97f, 0.92f, 1.0f}, DISC);   // DESIGN
-			Glow(cam, m.pos, 22.0f, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);     // DESIGN
+		if (m.hasPos && glow.head[3] > 0.0f) {
+			Glow(cam, m.pos, 60.0f, tint(glow.head, 1.0f), DISC);                     // DESIGN
+			Glow(cam, m.pos, 22.0f, {1.0f, 1.0f, 1.0f, glow.head[3]}, DISC);          // DESIGN
 		}
 		if (m.hasIntercept) Glow(cam, m.intercept, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
 	}

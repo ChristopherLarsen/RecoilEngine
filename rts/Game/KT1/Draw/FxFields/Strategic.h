@@ -162,6 +162,18 @@ struct FlightPlan {                   // seconds
 	bool intercepted = false;
 	float intercept = 0.0f, interceptorStart = 0.0f;
 };
+// the engine's own lights at a silo launch and on the missile, per warhead class: red, green, blue and strength (0: off)
+struct LaunchGlow {
+	float wait[4] = {1.0f, 0.45f, 0.15f, 1.0f};   // DESIGN: the pulsing ground disc between the order and the lift-off
+	float ring[4] = {1.0f, 0.7f, 0.4f, 1.0f};     // DESIGN: the ground ring at the lift-off
+	float lift[4] = {1.0f, 0.75f, 0.45f, 1.0f};   // DESIGN: the glow at the lift-off
+	float head[4] = {1.0f, 0.97f, 0.92f, 1.0f};   // DESIGN: the missile's head; its white core takes the strength only
+};
+// the parts of a launch effect: layers from the order (vapour in the open silo) and layers from the lift-off
+enum class LaunchPart : uint8_t { Order, Liftoff };
+// is this part to be started now? The order's part is dropped once the missile has left (a match loaded or seen late)
+bool PartDue(const FlightPlan& plan, LaunchPart part, float now);
+
 enum class FlightPhase : uint8_t { None, Climb, Arc };
 struct FlightPoint { FlightPhase phase = FlightPhase::None; Core::Fx::Vec3 pos; float share = 0.0f; };
 

@@ -4,6 +4,9 @@
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
+#include "Game/KT1/Draw/FxCommon/FxShapes.h"
+
+#include <cmath>
 
 using namespace UnitFxTest;
 namespace FxDraw = KT1::FxDraw;
@@ -172,4 +175,16 @@ KT1_CASE("UFXC-BOOK", "recipes resolve to pools, roles and steps; a recipe the c
 	KT1_CHECK_EQ(slow.damage[0][1].parts.at(1).every, 1);
 	const Book none = MakeBook(UnitFxConfig{});
 	KT1_CHECK(none.missing.size() > 20 && none.damage[0][0].parts.empty());
+}
+
+KT1_CASE("UFXC-POOL-GROWTH", "a pool grows with the square root of age unless its data says otherwise; an even growth is behind it all the way") {
+	const FxDraw::ParticlePoolConfig plain;
+	for (const float age : {0.0f, 0.04f, 0.25f, 0.64f, 1.0f}) KT1_CHECK_EQ(FxDraw::GrowthAt(age, plain.grow), std::sqrt(age));
+	KT1_CHECK_EQ(FxDraw::GrowthAt(0.25f, 1.0f), 0.25f);
+	KT1_CHECK_EQ(FxDraw::GrowthAt(1.0f, 1.0f), 1.0f);
+	KT1_CHECK_EQ(FxDraw::GrowthAt(0.25f, 0.0f), 0.5f);     // not a curve: the default
+}
+
+KT1_CASE("UFXC-RIBBON-FADE", "a ribbon pool without a fade of its own keeps the old one") {
+	KT1_CHECK_EQ(FxDraw::RibbonPoolConfig{}.fade, 1.6f);
 }

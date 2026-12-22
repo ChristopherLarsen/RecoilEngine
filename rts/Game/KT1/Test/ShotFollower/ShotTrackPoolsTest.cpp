@@ -92,6 +92,7 @@ static ShotRecipe& ConfigurePooledBolt(Rig& rig) {
 	PoolLayer trail = unit;
 	trail.code = "TRL-1";
 	trail.elong = 3.0f;
+	trail.grow = 1.0f;
 	r.land = {land};
 	r.unit_hit = {unit};
 	r.muzzle = {muzzle};
@@ -118,6 +119,7 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 		&& coverage.pfx.unit == 1 && coverage.pfx.frag == 1);
 	KT1_CHECK(rig.Layers("land.HIT-2")->config.flat && !rig.Layers("unit.HIT-2")->config.flat);
 	KT1_CHECK(Near(rig.Layers("TRL-1")->config.elong, 3.0f));
+	KT1_CHECK(Near(rig.Layers("TRL-1")->config.grow, 1.0f) && Near(rig.Layers("MUZ-1")->config.grow, 0.5f));
 	KT1_CHECK(!rig.Layers("MUZ-1")->config.premul && rig.Layers("MUZ-1")->config.look == "smoke");
 	KT1_CHECK(rig.Layers("FRAG")->config.premul && rig.Layers("FRAG")->config.look == "spark" && rig.Layers("FRAG")->config.grid_rows == 4);
 

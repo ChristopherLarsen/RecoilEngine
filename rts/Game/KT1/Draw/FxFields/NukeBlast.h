@@ -34,9 +34,14 @@ struct NukeLayer {
 	bool extra = false;               // dropped while reduced
 	bool fog = false;                 // drawn without sight
 	bool unitOnly = false;            // a unit-hit set
+	bool fromOrder = false;           // a silo launch: played from the launch order (vapour in the open silo), not from the lift-off
 	std::vector<float> births;        // launch plumes: seconds
 	int blendCode = -1;               // DATA: the pack row's blend code, for the effect log only; -1: none stated
 };
+
+struct NukePlan;
+// the layers of a launch effect that start at the order, or those that start at the lift-off
+void PlanLaunch(const std::vector<NukeLayer>& layers, bool fromOrder, NukePlan& out);
 
 struct NukeDecal {
 	float t0 = 0.0f, radius = 0.0f, life = 0.0f;

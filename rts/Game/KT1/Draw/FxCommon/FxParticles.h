@@ -60,6 +60,7 @@ struct ParticlePoolConfig {
 	float soft = 0.0f;                // DESIGN: 0 .. 1 soft edge and noise erosion
 	float spin = 0.0f;                // DESIGN: turns per life
 	float elong = 0.0f;               // DESIGN: elmos each way along the motion a glow is drawn longer
+	float grow = 0.5f;                // DATA: size over life goes with age to this power; 0.5: fast at first (as always), 1: even
 	std::vector<GradeKey> grade;      // DATA: empty, or edge, middle and hot: colour by texel brightness
 	template<class S> void Describe(S& s) {
 		s.Field("max", max);
@@ -79,6 +80,7 @@ struct ParticlePoolConfig {
 		s.Field("soft", soft);
 		s.Field("spin", spin);
 		s.Field("elong", elong);
+		s.Field("grow", grow);
 		s.List("grade", grade, [](auto& o, GradeKey& k) { k.Describe(o); });
 	}
 };
@@ -100,6 +102,8 @@ struct ParticlePool {
 	uint32_t added = 0;
 };
 
+// the share of the way from size0 to size1 at this share of life; the particle shader does the same
+float GrowthAt(float age, float grow);
 ParticleLook LookOf(const std::string& name);   // unknown: Smoke
 void InitPool(ParticlePool& pool, const ParticlePoolConfig& config);
 void AddParticle(ParticlePool& pool, const ParticleAdd& p);

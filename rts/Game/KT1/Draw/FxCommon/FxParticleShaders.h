@@ -21,6 +21,7 @@ uniform int stretch;
 uniform vec3 camPos;
 uniform float pull;       // pull the quad towards the camera by pull x its size (depth-tested without the ground slicing it)
 uniform float lift;       // raise the quad by this many elmos (flat squares on the ground)
+uniform float grow;       // size over life: age to this power; 0.5 or not above 0: the square root (GrowthAt)
 uniform float elong;      // > 0: a camera-facing glow drawn this many elmos longer each way along its motion (a trail's glows join up)
 out vec2 vUV;
 out vec4 vColor;
@@ -42,7 +43,7 @@ void main() {
 	float k = shape.w;
 	float disp = k > 0.0 ? (1.0 - exp(-k * t)) / k : t;
 	vec3 p = posBirth.xyz + velLife.xyz * disp + vec3(0.0, 0.5 * shape.z * t * t, 0.0);
-	float size = mix(shape.x, shape.y, sqrt(age));
+	float size = mix(shape.x, shape.y, grow == 0.5 || !(grow > 0.0) ? sqrt(age) : pow(age, grow));
 	vec3 off;
 	if (stretch == 1) {
 		vec3 v = velLife.xyz * exp(-k * t) + vec3(0.0, shape.z * t, 0.0);

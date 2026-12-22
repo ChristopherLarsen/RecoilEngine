@@ -55,7 +55,7 @@ private:
 		std::string tree;
 		const FlightClass* look = nullptr;
 		TrailLine trail, interceptTrail;
-		bool prep = false, launch = false, trailOn = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
+		bool prep = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
 		int ended = -1;
 		Vec3 pos, intercept;
 		std::vector<bool> phaseDone;
@@ -117,8 +117,10 @@ private:
 	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team);
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
+	void EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel);
 	void WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::LogLayer>& log, const char* look, const char* stage, const Vec3& at);
 	void StrategicPlume(Strategic& m, int step);
+	void LaunchLayers(const Strategic& m, bool fromOrder);
 	void TacticalPlume(int id, float x, float z);
 	void TacticalPuffs(Tactical& m);
 	void Announce(Warning w, const char* kind, int team);

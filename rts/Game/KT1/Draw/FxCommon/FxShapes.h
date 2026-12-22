@@ -60,6 +60,7 @@ struct RibbonPoolConfig {
 	float tile = 0.0f;          // DATA: elmos of one texture repeat
 	float min_px = 1.0f;        // DESIGN: least width on screen, pixels
 	float cap = 0.0f;           // DESIGN: above 0: a soft front end this long
+	float fade = 1.6f;          // DATA: the hot look fades with (1 - age) to this power; smaller: it stays bright longer
 	bool head = false;          // DESIGN: the pool holds each ribbon's last stretch to the shot
 	int max = 8192;             // DESIGN: segments alive
 	int strip = 0;              // DATA: horizontal alpha, vertical alpha or vertical RGB energy
@@ -69,6 +70,7 @@ struct RibbonPoolConfig {
 		s.Field("tile", tile);
 		s.Field("min_px", min_px);
 		s.Field("cap", cap);
+		s.Field("fade", fade);
 		s.Field("head", head);
 		s.Field("strip", strip);
 		s.Field("max", max);

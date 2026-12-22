@@ -59,6 +59,12 @@ NukeWave WaveOf(float radius, int32_t steps, float spreadS, float delayS) {
 	return w;
 }
 
+void PlanLaunch(const std::vector<NukeLayer>& layers, bool fromOrder, NukePlan& out) {
+	out = {};
+	for (const NukeLayer& l: layers)
+		if (l.fromOrder == fromOrder) out.layers.push_back({&l, l.count, false});
+}
+
 void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& state, NukePlan& out) {
 	out = {};
 	const NukeVariant* v = c.Find(variant);

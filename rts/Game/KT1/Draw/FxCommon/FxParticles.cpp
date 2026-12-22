@@ -34,6 +34,10 @@ ParticleLook LookOf(const std::string& name) {
 	return ParticleLook::Smoke;
 }
 
+float GrowthAt(float age, float grow) {
+	return grow == 0.5f || !(grow > 0.0f) ? std::sqrt(age) : std::pow(age, grow);   // DESIGN: the square root is the default
+}
+
 void InitPool(ParticlePool& pool, const ParticlePoolConfig& config) {
 	pool.config = config;
 	pool.slots.assign(static_cast<size_t>(std::max(config.max, 0)), ParticleInstance{});
