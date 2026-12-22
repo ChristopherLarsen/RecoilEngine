@@ -2477,10 +2477,12 @@ void CMobileCAI::UnloadLand(Command& c)
 				// any rider still clear of the ground when let go falls to it; DetachUnit would leave it hanging in the
 				// air (owner playtest 2026-12-17: a Commander set down from a transport stayed floating)
 				const float aboveGround = u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z);
-				if (dropFromAir || aboveGround > 1.0f)
-					owner->DetachUnitFromAir(u, wantedPos);
-				else
+				if (dropFromAir || aboveGround > 1.0f) {
+					const auto walk = KT1::Core::Cargo::AfterLanding(SupComUnloadAll(owner), {u->pos.x, u->pos.z}, {wantedPos.x, wantedPos.z});
+					owner->DetachUnitFromAir(u, {walk.x, wantedPos.y, walk.z});
+				} else {
 					owner->DetachUnit(u);
+				}
 			};
 
 			// The first child of UNLOAD_UNITS names a rider too. Only an explicit

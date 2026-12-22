@@ -4,6 +4,8 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <vector>
 
@@ -200,4 +202,83 @@ KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; 
 	KT1_CHECK(!Reserve(Sf11({S, S}), std::vector<int32_t>{S, S}, S, Roster()));   // aboard and ordered count together
 	KT1_CHECK(Reserve(Sf11(), std::span<const int32_t>{}, L, Roster()));         // none ordered: a large fits
 	KT1_CHECK(!Reserve(Sf11(), std::vector<int32_t>{S}, L, Roster()));           // a small ordered first: the large no longer fits
+}
+
+namespace {
+
+// a rider hanging under a transport: its size class and where it hangs, off the transport's centre
+struct Hanging {
+	int32_t id = 0;
+	int32_t size = S;
+	DropPoint at;
+};
+
+// one unload as the engine does it: the first rider's place is known to be good, the others are asked where they hang; all in
+// one step. land(x, z): whether a rider of this size can stand there.
+struct Drop {
+	std::vector<int32_t> down, aboard;
+	std::vector<DropPoint> walks;
+};
+template<class Land> Drop DropAll(const std::vector<Hanging>& load, DropPoint transport, Land&& land) {
+	Drop d;
+	const auto place = [&](const Hanging& h) { return DropPoint{transport.x + h.at.x, transport.z + h.at.z}; };
+	const auto down = [&](const Hanging& h) {
+		d.down.push_back(h.id);
+		d.walks.push_back(AfterLanding(true, place(h), transport));
+	};
+	down(load.front());
+	const std::vector<Hanging> rest(load.begin() + 1, load.end());
+	for (const Hanging& h : RidersToRelease<Hanging>(rest, [&](const Hanging& h) { return land(place(h), h.size); })) down(h);
+	for (const Hanging& h : load)
+		if (std::find(d.down.begin(), d.down.end(), h.id) == d.down.end()) d.aboard.push_back(h.id);
+	return d;
+}
+
+bool Apart(const std::vector<DropPoint>& at, float gap) {
+	for (size_t i = 0; i < at.size(); ++i)
+		for (size_t k = 0; k < i; ++k)
+			if (std::abs(at[i].x - at[k].x) < gap && std::abs(at[i].z - at[k].z) < gap) return false;
+	return true;
+}
+
+const std::vector<Hanging> LIGHT = {{11, S, {-16, -16}}, {12, S, {16, -16}}, {13, S, {-16, 16}}, {14, S, {16, 16}}};
+const std::vector<Hanging> HEAVY = {{21, L, {0, -32}}, {22, L, {0, 32}}};
+const std::vector<Hanging> MIXED = {{31, S, {-16, -32}}, {32, M, {0, 0}}, {33, L, {0, 40}}, {34, S, {16, -32}}};
+
+} // namespace
+
+KT1_CASE("CARGO-DROP-TOGETHER", "a light, a heavy and a mixed load on open ground: everyone down once, in the load's order, each where it hung") {
+	const auto open = [](DropPoint, int32_t) { return true; };
+	for (const std::vector<Hanging>* load : {&LIGHT, &HEAVY, &MIXED}) {
+		const Drop d = DropAll(*load, {500, 500}, open);
+		KT1_CHECK(d.aboard.empty() && d.down.size() == load->size());
+		for (size_t i = 0; i < load->size(); ++i) {
+			KT1_CHECK_EQ(d.down[i], (*load)[i].id);            // its own order, so the same on every machine
+			KT1_CHECK(d.walks[i].x == 500 + (*load)[i].at.x && d.walks[i].z == 500 + (*load)[i].at.z);
+		}
+		KT1_CHECK(Apart(d.walks, 16));                       // nobody is sent onto another's spot
+	}
+}
+
+KT1_CASE("CARGO-DROP-BLOCKED", "ground too tight for a heavy rider and a structure under a light one: those two stay aboard, the others go") {
+	// the structure stands under rider 34; the narrow ground is under rider 33
+	const auto land = [](DropPoint p, int32_t size) { return !(p.x > 500 && p.z < 500) && !(size == L && p.z > 520); };
+	const Drop d = DropAll(MIXED, {500, 500}, land);
+	KT1_CHECK(d.down == std::vector<int32_t>({31, 32}));
+	KT1_CHECK(d.aboard == std::vector<int32_t>({33, 34}));
+	KT1_CHECK(d.walks.size() == 2);                         // one order each, none for those aboard
+}
+
+KT1_CASE("CARGO-DROP-SHORE", "at a shore the riders over deep water stay aboard, and the land side goes") {
+	const auto shore = [](DropPoint p, int32_t) { return p.x < 510; };
+	const Drop d = DropAll(LIGHT, {500, 500}, shore);
+	KT1_CHECK(d.down == std::vector<int32_t>({11, 13}));
+	KT1_CHECK(d.aboard == std::vector<int32_t>({12, 14}));
+	for (const DropPoint& p : d.walks) KT1_CHECK(shore(p, S));   // not sent to a point it may not stand on
+}
+
+KT1_CASE("CARGO-DROP-WALK", "a transport that lets go one by one still sends each rider to the ordered point") {
+	const DropPoint p = AfterLanding(false, {1, 2}, {3, 4}), q = AfterLanding(true, {1, 2}, {3, 4});
+	KT1_CHECK(p.x == 3 && p.z == 4);
+	KT1_CHECK(q.x == 1 && q.z == 2);
 }
