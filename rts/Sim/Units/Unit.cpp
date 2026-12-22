@@ -759,7 +759,7 @@ void CUnit::Update()
 			FinishSelfD();
 		}
 	}
-	if unlikely(unitDef->canKamikaze)
+	if (unitDef->canKamikaze)
 		KT1UpdateKamikaze();
 }
 
