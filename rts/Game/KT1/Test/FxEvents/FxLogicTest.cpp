@@ -230,6 +230,22 @@ KT1_RATE_CASE("FXEV-UNIT-HIT", "a unit at the explosion takes the unit set, and 
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
 }
 
+KT1_RATE_CASE("FXEV-OWN-UNIT-SET", "a weapon's own unit set shows on small and large units, and not for a hit without damage") {
+	Rig r;
+	r.defs.weapons.resize(8);
+	for (EffectRef& set : r.defs.weapons[1].confirm) set = Ref(30);
+	r.Init();
+	for (const int unit : {3, 4}) {
+		r.world.units[unit] = UnitNow{};
+		r.world.units[unit].radius = unit == 3 ? 4.0f : 400.0f;
+		OnUnitDamaged(r.Env(50), {unit, -1, 1, 0.0f});
+	}
+	KT1_CHECK(r.out.spawns.empty());
+	for (const int unit : {3, 4}) OnUnitDamaged(r.Env(50), {unit, -1, 1, 5.0f});   // the hit without damage started no gap
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK(r.out.spawns[0].effect == 30 && r.out.spawns[1].effect == 30);
+}
+
 KT1_RATE_CASE("FXEV-CONFIRM-END", "the confirmation is told whether the unit it struck flies") {
 	Rig r;
 	r.defs.weapons.resize(8);

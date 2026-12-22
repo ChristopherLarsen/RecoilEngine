@@ -149,13 +149,19 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 }
 
 // fx_core: the unit-hit confirmation, the unit set, a beam's contact gap and the depth class
+// The confirmation: the weapon's own set for a unit that is hit, else the one of its class, faction and tier.
+// PARITY:lua Projectile.OnImpact: a projectile that strikes a unit shows its own unit effects
 void FxDefsPlan::UnitHits(const FxTextMap& params, SynWeapon& out) const {
 	const std::string* fxClass = Find(params, "fx_class");
 	const std::string* faction = Find(params, "fx_faction");
 	const std::string_view scale = Value(params, "fx_scale", "s");
-	if (fxClass != nullptr && faction != nullptr && Value(params, "fx_pooled") != "1") {
-		for (size_t t = 0; t < TIER_NAMES.size(); ++t)
-			out.confirm[t] = catalog.Ref(LibraryName(*faction, *fxClass, TIER_NAMES[t], "confirm"));
+	if (Value(params, "fx_pooled") != "1") {
+		const EffectRef own = catalog.OwnUnitSet(Value(params, "fx_hit"));
+		for (size_t t = 0; t < TIER_NAMES.size(); ++t) {
+			if (own.effect != NO_EFFECT) out.confirm[t] = own;   // one set, whatever the size of the unit
+			else if (fxClass != nullptr && faction != nullptr)
+				out.confirm[t] = catalog.Ref(LibraryName(*faction, *fxClass, TIER_NAMES[t], "confirm"));
+		}
 	}
 	if (Value(params, "fx_unit_hit") == "1") out.unitHitTier = static_cast<int8_t>(TierOf(scale));
 	if (const std::optional<float> every = Number(Find(params, "fx_contact_every")))
