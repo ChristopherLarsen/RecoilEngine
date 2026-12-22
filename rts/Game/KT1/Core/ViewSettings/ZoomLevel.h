@@ -8,7 +8,7 @@
 //   "elmos"  holds while the camera distance is in [from, to) elmos (to < 0: no end)
 //   "depth"  as elmos, but asked per object with its own view depth (HoldsAtDepth): effect cut-offs
 //   "scale"  no gate of its own: only its option factor is read
-// The level-of-detail option's factor (one per option value: low, middle, high) multiplies from and to of a distance row;
+// The level-of-detail option's factor (one per option value: low, middle, high, extreme) multiplies from and to of a distance row;
 // cap (> 0) limits the scaled end.
 
 #ifndef KT1_CORE_ZOOM_LEVEL_H
@@ -25,7 +25,7 @@ namespace KT1::Core::View {
 
 constexpr int ZOOM_LEVELS = 8;       // L0 (closest) .. L7
 constexpr int ZOOM_NONE = -1;        // no level yet
-constexpr int DETAILS = 3;           // level-of-detail option values: 0 lowest, 1 middle, 2 highest
+constexpr int ROW_DETAILS = 3;       // the values a row's own `detail` gives; the extreme one takes the highest's
 constexpr int MAX_GATES = 64;        // one bit each in a gate mask
 constexpr float NO_END = -1.0f;      // a row's `to` or `cap` that is not set
 
@@ -57,8 +57,8 @@ struct ViewRow {
 	float from = 0.0f;                             // first level, or distance in elmos
 	float to = NO_END;                             // last level, or distance in elmos; NO_END: none
 	float cap = NO_END;                            // upper limit of the scaled end
-	float detail[DETAILS] = {1.0f, 1.0f, 1.0f};    // the factor at each option value: low, middle, high
-	std::string sweep;                             // when given: take `detail` from this DetailConfig sweep instead
+	float detail[ROW_DETAILS] = {1.0f, 1.0f, 1.0f};    // the factor at each option value: low, middle, high
+	std::string sweep;                             // when given: take `detail` from DetailFactor of this kind instead
 	float hysteresis = 0.0f;                       // elmos rows: band around each end, a fraction of it
 	std::string option;                            // a mod option that turns the row off when "0"; empty: none
 	std::string action;                            // "", "set_engine_setting" or "set_draw_mask"
@@ -115,11 +115,12 @@ struct ViewSettingsConfig {
 
 // ---- the level-of-detail option -------------------------------------------------------------------------------------
 
-// 0 lowest, 1 middle, 2 highest for the engine setting's value
+// 0 lowest, 1 middle, 2 highest, 3 extreme for the engine setting's value
 int DetailIndex(const DetailConfig& config, int settingValue);
 // the ratio of this option value's sweep bracket midpoint to the middle one's; 1 for the middle option, for an open
-// middle bracket at the highest option, and for an unknown kind
+// middle bracket at the highest option, and for an unknown kind; the extreme option takes the highest's
 float SweepFactor(const DetailSweep& sweep, int detail);
+// what a cut-off zoom of this kind is multiplied by: 1 / measure_factor when the config has one, else the kind's SweepFactor
 float DetailFactor(const DetailConfig& config, const std::string& kind, int detail);
 
 // ---- the compiled table ---------------------------------------------------------------------------------------------
@@ -129,7 +130,7 @@ struct ViewGate {
 	float from = 0.0f;
 	float to = NO_END;
 	float cap = NO_END;
-	float detail[DETAILS] = {1.0f, 1.0f, 1.0f};
+	float detail[DETAILS] = {1.0f, 1.0f, 1.0f, 1.0f};
 	float hysteresis = 0.0f;
 };
 
