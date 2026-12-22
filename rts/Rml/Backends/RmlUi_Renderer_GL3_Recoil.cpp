@@ -936,18 +936,16 @@ void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle hand
 			glBindTexture(GL_TEXTURE_2D, (GLuint) texture);
 	} else {
 		UseProgram(ProgramId::Color);
-		glBindTexture(GL_TEXTURE_2D, 0);
 		SubmitTransformUniform(translation);
 	}
 
 	geometry->vao->Bind();
 	glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
-	geometry->vao->Unbind();
 
-	if (texture != TexturePostprocess) {
-		UseProgram(ProgramId::None);
-		glBindTexture(GL_TEXTURE_2D, 0);
-	}
+	// KT1 hook: a piece leaves its program, texture and VAO bound for the next one. Every textured draw binds its own
+	// texture and the other programs that follow without binding one read none. EndFrame closes with a postprocess draw.
+	if (texture == TexturePostprocess)
+		geometry->vao->Unbind();
 }
 
 void RenderInterface_GL3_Recoil::ReleaseGeometry(Rml::CompiledGeometryHandle handle)
@@ -1523,7 +1521,6 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			SubmitTransformUniform(translation);
 			geometry->vao->Bind();
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
-			geometry->vao->Unbind();
 		}
 			break;
 		case CompiledShaderType::Creation: {
@@ -1536,7 +1533,6 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			SubmitTransformUniform(translation);
 			geometry->vao->Bind();
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
-			geometry->vao->Unbind();
 		}
 			break;
 		case CompiledShaderType::Invalid: {
