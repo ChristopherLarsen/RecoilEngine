@@ -148,6 +148,25 @@ inline int LoseTarget(const ShotDef& d, ShotState& s, int f, int reload, int fps
 	return d.muzzle > 0 && f >= ready - Frames(d.muzzle, fps) ? ready + reload : UNSET;
 }
 
+// The frames from a shot to the next charge, for one shot a cycle with a muzzle charge, when a rate bonus leaves this share of the
+// period. PARITY:lua Buff.lua RateOfFire changes the rate alone, the charge stays; PARITY:faf-re CFireWeaponTask.cpp 40-47: the
+// period is the nearest step of 0.1 s, a half the even one, and the weapon fires on the first step past its charge
+inline int ChargedReload(float periodS, float chargeS, float share, int fps) {
+	constexpr float STEPS = 10, SLACK = 1e-4f;   // PARITY: steps a second; DESIGN: float rounding
+	const float exact = periodS * STEPS * share;
+	int steps = static_cast<int>(std::floor(exact + 0.5f));
+	if (std::abs(exact + 0.5f - steps) < SLACK && steps % 2 != 0) --steps;
+	const int cycle = std::max(steps, static_cast<int>(std::floor(chargeS * STEPS + SLACK)) + 1);
+	return std::max(1, Frames(cycle / STEPS, fps) - Frames(chargeS, fps));
+}
+
+// The whole base that the engine's int(base / speed) turns into just these frames; speed is 1 or more, so there is one
+inline int ReloadBase(int frames, float speed) {
+	int base = frames;
+	while (static_cast<int>(base / speed) < frames) ++base;
+	return base;
+}
+
 // A canceled animation may never get another request to turn off its glow.
 inline bool ChargeExpired(const ShotState& s, int frame) {
 	constexpr int GAP = 15;   // PARITY: aim.lua, frames without an ask after which the charge starts again

@@ -293,6 +293,26 @@ KT1_CASE("UNITSCRIPT-CHARGE-RACK-LOST", "parity: a rack charge without a target 
 	KT1_CHECK(BlockSalvo(d, s, 7, 200, 30, w) && LoseTarget(d, s, 260, 10, 30) == 300 && LoseTarget(d, s, 261, 10, 30) == UNSET);
 }
 
+KT1_CASE("UNITSCRIPT-CHARGE-BONUS", "parity: a rate bonus shortens the period and leaves the charge") {
+	// the cycle in steps of 0.1 s at each share of the period, as the original (units.nx2, game repository docs/parity/fire-clock-charged.tsv)
+	constexpr float SHARES[] = {1, 0.96f, 0.9f, 0.75f, 0.6f, 0.5f};
+	struct Row { float period, muzzle; int steps[6]; } rows[] = {
+		{20, 1, {200, 192, 180, 150, 120, 100}},      // t2_arty_z_w1, XSB2303
+		{20, 2.5f, {200, 192, 180, 150, 120, 100}},   // t3_arty_y_w1, UAB2302
+		{10.4f, 0.5f, {104, 100, 94, 78, 62, 52}},    // t3_arty_z_w1, XSB2302
+		{3.1f, 0.2f, {31, 30, 28, 23, 19, 16}},       // t4_mega_y_w1, XAB2307
+	};
+	for (const Row& r : rows) for (int i = 0; i < 6; ++i) {
+		const int want = r.steps[i] * 3, charge = Frames(r.muzzle, 30);
+		const float speed = 1.0f / SHARES[i];
+		ChargeGun gun(0, r.muzzle, want, true);
+		gun.reload = static_cast<int>(ReloadBase(ChargedReload(r.period, r.muzzle, SHARES[i], 30), speed) / speed);   // as CWeapon::UpdateFire
+		KT1_CHECK(gun.reload == want - charge);
+		KT1_CHECK(gun.Play(charge + 2 * want + 1, {}).Fired({{charge, 7}, {charge + want, 7}, {charge + 2 * want, 7}}));
+	}
+	KT1_CHECK(ChargedReload(0.5f, 1, 0.1f, 30) == 3);   // never sooner than the first step past the charge
+}
+
 KT1_CASE("UNITSCRIPT-CHARGE-DESIGN", "the design set plays as before: another target charges again, a lost one costs nothing") {
 	ChargeGun plain(0, 1, 600, false);
 	KT1_CHECK(!ShotDef().keepCharge && LoseTarget(plain.d, plain.s, 5, 570, 30) == UNSET);
