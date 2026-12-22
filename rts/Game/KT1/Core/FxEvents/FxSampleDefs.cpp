@@ -142,6 +142,7 @@ uint32_t WeaponFlags(const FxWeaponFacts& weapon, bool death) {
 	Flag(flags, WeaponFlag::Gauss, cls == "rail" && heavy && weapon.name.find("_nav_") != std::string::npos);
 	Flag(flags, WeaponFlag::MuzzleOff, Value(p, "fx_muzzle") == "0");
 	Flag(flags, WeaponFlag::Bomb, cls == "bomb");
+	Flag(flags, WeaponFlag::BallOff, Value(p, "fx_hit_ball") == "0");
 	return flags;
 }
 

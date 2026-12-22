@@ -115,6 +115,22 @@ KT1_CASE("FXC-HIT-KINDS", "missiles and shells flash a quarter as wide; a gauss 
 	KT1_CHECK(rig.s.shake.has_value() && rig.s.stats.shakes == 1u);
 }
 
+KT1_CASE("FXC-HIT-BALL", "no flash and no fire puffs under water or with the ball off; the shake stays") {
+	Rig rig;
+	const Fx::WeaponFx plain = Weapon("rail", Fx::WeaponFlag::Gauss);
+	const Fx::WeaponFx off = Weapon("rail", Fx::WeaponFlag::Gauss | Fx::WeaponFlag::BallOff);
+	const auto drawn = [&] { return rig.P(CriteriaPool::Flash).added + rig.P(CriteriaPool::Core).added + rig.P(CriteriaPool::Smoke).added; };
+	rig.Hit(&off, 1.0f);
+	KT1_CHECK(drawn() == 0u && rig.s.stats.hits == 1u && rig.s.stats.shakes == 1u);
+	rig.env.underWater = true;
+	rig.Hit(&plain, 1.0f);
+	rig.Hit(nullptr, 1.0f);
+	KT1_CHECK(drawn() == 0u && rig.s.stats.hits == 3u && rig.s.stats.shakes == 2u);
+	rig.env.underWater = false;
+	rig.Hit(&plain, 1.0f);                                // on by default
+	KT1_CHECK_EQ(drawn(), 4u);
+}
+
 KT1_CASE("FXC-SHAKE", "the shake falls with distance and time and ends; its offset wobbles by the clock") {
 	const ShakeConfig c;
 	const Shake k{{0, 0, 0}, 20, 1, 1.0f, 10.0f};

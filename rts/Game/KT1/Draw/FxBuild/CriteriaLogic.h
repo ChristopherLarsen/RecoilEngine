@@ -162,6 +162,7 @@ struct CriteriaBook {
 struct CriteriaEnv {
 	bool optional = true;                    // effects and the switch are on and the guard does not limit
 	bool shakeOn = true;                     // the player's camera shake switch
+	bool underWater = false;                 // OnHit: the hit is under water, no flash or fire there
 	bool (*seen)(float, float, float) = nullptr;  // recheck queued bursts and plumes against current sight
 	bool Visible(const Core::Fx::Vec3& pos) const { return seen == nullptr || seen(pos.x, pos.y, pos.z); }
 };

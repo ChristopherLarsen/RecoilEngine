@@ -62,6 +62,7 @@ struct SynWeapon {
 	EffectRef unitSet;                               // the weapon's own set for the unit it strikes, once per strike; none: confirm
 	int32_t unitSetSteps = 0;                        // the least steps between two of them per shooter: a beam without contactSteps
 	int8_t unitHitTier = -1;                         // fx_unit_hit: the unit set replaces the ground hit; -1: no
+	bool throws = false;                             // fx_hit_throw 1: its hits are spawned along ThrowDir; else upright, as ever
 	int32_t contactSteps = 0;                        // fx_contact_every: a beam's hit sets per shooter
 	uint8_t depthTier = 0;                           // 1 .. 4: the depth look class; 0: no
 	GatedScorch gated;

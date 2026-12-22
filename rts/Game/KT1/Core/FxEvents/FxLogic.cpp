@@ -47,6 +47,7 @@ void TowardsAttacker(const FxEnv& env, int32_t attacker, const Vec3& from, float
 namespace {
 
 constexpr float UNDER_WATER_Y = -5;                  // DESIGN: the explosion generator's; at or below it a strike is under water
+constexpr float THROW_LIFT = 0.6f;                   // DESIGN: a throw's part off the surface; a flat shot's then leaves at 31 degrees
 constexpr float PRUNE_BEAMS_S = 10;                  // DESIGN: fx_blasts.lua forgets old beam cells this often
 constexpr int64_t CONTACT_KEY_UNIT = 4096;           // saved key stride for the stock roster
 constexpr int32_t BEAM_KEY_WEAPON = 1000003;         // DESIGN: fx_blasts.lua beam key factor of the weapon
@@ -110,6 +111,27 @@ bool StruckUnit(const ExplosionIn& in) {
 	return (in.end.struck == Struck::GroundUnit || in.end.struck == Struck::AirUnit) && in.pos.y > UNDER_WATER_Y;
 }
 
+float Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// length 1; false: it has none
+bool Normalise(Vec3& v) {
+	const float l = std::sqrt(Dot(v, v));
+	if (!(l > 1e-6f)) return false;   // DESIGN
+	v = {v.x / l, v.y / l, v.z / l};
+	return true;
+}
+
+// the ground's normal for a hit on land; level for water and for a burst in the air
+Vec3 SurfaceNormal(const FxEnv& env, const Vec3& pos) {
+	const float ground = env.world.groundHeight(env.world.ctx, pos.x, pos.z);
+	if (!(ground > 0) || pos.y - ground > env.config.core.gate_land_slack) return UP;
+	Vec3 n = UP;
+	env.world.groundNormal(env.world.ctx, pos.x, pos.z, n);
+	return Normalise(n) ? n : UP;
+}
+
+Vec3 HitDir(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) { return w.throws ? ThrowDir(env, in) : UP; }
+
 // fx_core: the weapon's hit set, or its own unit set where the shot struck a unit.
 // PARITY:lua Projectile.OnImpact: one set per strike, by what was struck and whatever the damage; under water always the underwater
 // one, which is the hit set's
@@ -123,13 +145,14 @@ void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		if (w.unitSetSteps > 0 && in.owner >= 0 && !Spaced(env.state.contact, key, env.step, w.unitSetSteps)) return;
 		float dx = 0, dz = 0;
 		TowardsAttacker(env, in.owner, in.pos, dx, dz);
-		Spawn(env, w.unitSet, in.pos, {dx, env.config.core.confirm_dir_y, dz}, Priority::Hit, 0.0f, in.end);
+		const Vec3 dir = w.throws ? ThrowDir(env, in) : Vec3{dx, env.config.core.confirm_dir_y, dz};
+		Spawn(env, w.unitSet, in.pos, dir, Priority::Hit, 0.0f, in.end);
 		return;
 	}
 	if (!ground) return;
 	// without a set of its own the unit's confirmation stands in for the hit
 	if (!ownSet && w.unitHitTier >= 0 && env.world.unitsNear(env.world.ctx, in.pos, env.config.core.unit_hit_sphere)) return;
-	Spawn(env, w.hit, in.pos, UP, Priority::Hit, 0.0f, in.end);
+	Spawn(env, w.hit, in.pos, HitDir(env, w, in), Priority::Hit, 0.0f, in.end);
 }
 
 void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size, float lifeS) {
@@ -219,7 +242,7 @@ void BlastPart(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		const int32_t gap = Rate::Every(env.config.blast.beam_gap_s);
 		if (!Spaced(env.state.beamBlast, key, env.step, gap)) return;
 	}
-	Spawn(env, w.blastCore, in.pos, UP, Priority::Hit, 0.0f, in.end);
+	Spawn(env, w.blastCore, in.pos, HitDir(env, w, in), Priority::Hit, 0.0f, in.end);
 	if (Mapped(env.config, "Explosion", "Blast"))
 		ForwardBlast(env, w.blastClass, w.blastFamily, w.faction, in.pos, in.weaponDef);
 }
@@ -337,6 +360,29 @@ bool Intercept(const FxEnv& env, const Vec3& pos, const Vec3* from) {
 	e.seen = env.world.seen(env.world.ctx, pos);
 	env.out.Raise(e);
 	return true;
+}
+
+Vec3 ThrowDir(const FxEnv& env, const ExplosionIn& in) {
+	using Projectiles::Struck;
+	Vec3 d = in.dir;
+	if (!Normalise(d)) return UP;
+	const Struck struck = in.end.struck;
+	if (in.pos.y > UNDER_WATER_Y) {
+		if (struck == Struck::AirUnit) return {-d.x, -d.y, -d.z};     // nothing below it to throw into
+		if (struck == Struck::GroundUnit || struck == Struck::Feature || struck == Struck::Shield) {
+			// the struck face is not known: DESIGN, it faces the shooter. The steeper the shot, the less it goes back
+			const float flat = std::sqrt(d.x * d.x + d.z * d.z);
+			float dx = 0, dz = 0;
+			TowardsAttacker(env, in.owner, in.pos, dx, dz);
+			Vec3 back = {dx * flat, env.config.core.confirm_dir_y, dz * flat};
+			if (dx == 0 && dz == 0) back = {-d.x, env.config.core.confirm_dir_y, -d.z};     // the shooter is gone
+			return Normalise(back) ? back : UP;
+		}
+	}
+	const Vec3 n = SurfaceNormal(env, in.pos);
+	const float into = Dot(d, n);
+	Vec3 out = {d.x + n.x * (THROW_LIFT - into), d.y + n.y * (THROW_LIFT - into), d.z + n.z * (THROW_LIFT - into)};
+	return Normalise(out) ? out : UP;
 }
 
 void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
