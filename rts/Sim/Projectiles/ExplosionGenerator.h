@@ -162,6 +162,10 @@ protected:
 		float cullDistance = 0.0f;
 		/// Kardashev: the lowest Fidelity level (0..2) it is made at (CEG key "minSetting"). Graphics only.
 		int minFidelity = 0;
+		/// KT1 hook: not made by a hit deeper than this in elmos (CEG key "maxDepth"); <= 0 = at every depth. Graphics only.
+		float maxDepth = 0.0f;
+		/// KT1 hook: a hit under the water starts it at the water's level (CEG key "atSurface"). Graphics only.
+		bool atSurface = false;
 
 		/// parsed explosion script code
 		std::vector<char> code;

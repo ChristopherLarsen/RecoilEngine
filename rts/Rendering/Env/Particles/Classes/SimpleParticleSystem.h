@@ -30,8 +30,8 @@ public:
 	static bool GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo);
 
 	/// Kardashev effect log (kt1_fxlog=1): the values one element was made with (frames and elmos), read only
-	struct FxLogValues { int n; float life, lifeSpread, size, sizeSpread, growth; };
-	FxLogValues LogValues() const { return {numParticles, particleLife, particleLifeSpread, particleSize, particleSizeSpread, sizeGrowth}; }
+	struct FxLogValues { int n; float life, lifeSpread, size, sizeSpread, growth, growthSpread; };
+	FxLogValues LogValues() const { return {numParticles, particleLife, particleLifeSpread, particleSize, particleSizeSpread, sizeGrowth, sizeGrowthSpread}; }
 
 protected:
 	float3 emitVector;
@@ -54,6 +54,7 @@ protected:
 	float particleSizeSpread;
 	float airdrag;
 	float sizeGrowth;
+	float sizeGrowthSpread; ///< KT1: each particle grows by sizeGrowth and a random share of this; 0 draws no random number
 	float sizeMod;
 
 	int numParticles;

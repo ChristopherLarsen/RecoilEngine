@@ -98,6 +98,7 @@ public:
 	void Serialize(creg::ISerializer* s);
 
 	void Init(const CUnit* owner, const float3& offset) override;
+	void SetWaterSurface(float level) override { waterSurface = level; onWater = true; }   // KT1 hook
 	void Draw() override;
 	bool Update() override;
 
@@ -111,6 +112,10 @@ private:
 	float sizeGrowth;
 	int ttl;
 	float age, agerate;
+
+	// KT1 hook: it lies on the water, not on the sea floor; read by Init only
+	float waterSurface = 0.0f;
+	bool onWater = false;
 
 	CColorMap* colorMap;
 	AtlasedTexture* texture;

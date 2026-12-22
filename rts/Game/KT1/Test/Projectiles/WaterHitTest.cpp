@@ -26,3 +26,20 @@ KT1_CASE("WATER-HIT-LAND", "on land and in the air no water layer shows, struck 
 		KT1_CHECK(!land.open && !land.struck && !land.underOpen && !land.underStruck);
 	}
 }
+
+KT1_CASE("WATER-LAYER-SURFACE", "a layer that starts at the surface is lifted out of the deep, and never pulled down to it") {
+	const float deep = HitDepth(true, -40.0f, 0.0f);
+	KT1_CHECK_EQ(deep, 40.0f);
+	KT1_CHECK_EQ(LayerHeight(true, deep, -40.0f), 0.0f);
+	KT1_CHECK_EQ(LayerHeight(false, deep, -40.0f), -40.0f);                       // without the key: at the hit, as before
+	KT1_CHECK_EQ(LayerHeight(true, HitDepth(true, 3.0f, 0.0f), 3.0f), 3.0f);      // a hull struck over the waterline
+	KT1_CHECK_EQ(LayerHeight(true, HitDepth(false, -4.0f, 0.0f), -4.0f), -4.0f);  // no water there
+	KT1_CHECK_EQ(LayerHeight(true, HitDepth(true, -40.0f, -16.0f), -40.0f), -16.0f);
+}
+
+KT1_CASE("WATER-LAYER-DEPTH", "a layer with a greatest depth is left out by a deeper hit only; without one it is always made") {
+	KT1_CHECK(ShownAtDepth(0.0f, 20.0f) && ShownAtDepth(20.0f, 20.0f));
+	KT1_CHECK(!ShownAtDepth(20.5f, 20.0f));
+	for (const float depth : {0.0f, 20.0f, 5000.0f})
+		KT1_CHECK(ShownAtDepth(depth, 0.0f) && ShownAtDepth(depth, -1.0f));
+}

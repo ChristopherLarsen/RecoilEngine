@@ -63,6 +63,8 @@ CR_REG_METADATA(CSimpleGroundFlash, (
 	CR_MEMBER(normal),
 	CR_MEMBER(age),
 	CR_MEMBER(agerate),
+	CR_IGNORED(waterSurface),
+	CR_IGNORED(onWater),
  	CR_MEMBER_BEGINFLAG(CM_Config),
 		CR_MEMBER(sizeGrowth),
 		CR_MEMBER(ttl),
@@ -308,6 +310,10 @@ void CSimpleGroundFlash::Init(const CUnit* owner, const float3& offset)
 	agerate = ttl ? 1.0f / ttl : 1.0f;
 
 	normal = CalcNormal(pos, camera->GetDir() * -1000.0f, size + (sizeGrowth * ttl));
+	if (onWater && pos.y < waterSurface + 1.0f) {   // KT1 hook
+		pos.y = waterSurface + 1.0f;
+		normal = UpVector;
+	}
 
 	side1 = (normal.cross(RgtVector)).ANormalize();
 	side2 = side1.cross(normal);

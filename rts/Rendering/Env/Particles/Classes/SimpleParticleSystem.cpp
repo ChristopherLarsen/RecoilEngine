@@ -13,6 +13,7 @@
 #include "System/creg/DefTypes.h"
 #include "System/float3.h"
 #include "Game/KT1/Core/Common/EvenCone.h"
+#include "Game/KT1/Core/Common/Spread.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -41,6 +42,7 @@ CR_REG_METADATA(CSimpleParticleSystem,
 		CR_MEMBER(directional),
 		CR_MEMBER(evenCone),
 		CR_MEMBER(sizeGrowth),
+		CR_MEMBER(sizeGrowthSpread),
 		CR_MEMBER(sizeMod),
 	CR_MEMBER_ENDFLAG(CM_Config),
 	CR_MEMBER(particles),
@@ -81,6 +83,7 @@ CSimpleParticleSystem::CSimpleParticleSystem()
 	, particleSizeSpread(0.0f)
 	, airdrag(0.0f)
 	, sizeGrowth(0.0f)
+	, sizeGrowthSpread(0.0f)
 	, sizeMod(0.0f)
 	, numParticles(0)
 {
@@ -189,7 +192,7 @@ void CSimpleParticleSystem::Update()
 			p.rotVal += p.rotVel;
 			p.rotVel += rotParams.y; //rot accel
 			p.life   += p.decayrate;
-			p.size    = p.size * sizeMod + sizeGrowth;
+			p.size    = p.size * sizeMod + p.sizeGrowth;
 
 			deleteMe = false;
 		}
@@ -231,6 +234,7 @@ void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
 		p.life = 0.0f;
 		p.decayrate = 1.0f / (particleLife + (guRNG.NextFloat() * particleLifeSpread));
 		p.size = particleSize + guRNG.NextFloat() * particleSizeSpread;
+		p.sizeGrowth = KT1::Core::WithSpread(sizeGrowth, sizeGrowthSpread, [] { return guRNG.NextFloat(); });
 	}
 
 	drawRadius = (particleSpeed + particleSpeedSpread) * (particleLife + particleLifeSpread);
@@ -265,6 +269,7 @@ bool CSimpleParticleSystem::GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo
 	CHECK_MEMBER_INFO_FLOAT (CSimpleParticleSystem, particleSizeSpread );
 	CHECK_MEMBER_INFO_FLOAT (CSimpleParticleSystem, airdrag            );
 	CHECK_MEMBER_INFO_FLOAT (CSimpleParticleSystem, sizeGrowth         );
+	CHECK_MEMBER_INFO_FLOAT (CSimpleParticleSystem, sizeGrowthSpread   );
 	CHECK_MEMBER_INFO_FLOAT (CSimpleParticleSystem, sizeMod            );
 	CHECK_MEMBER_INFO_INT   (CSimpleParticleSystem, numParticles       );
 	CHECK_MEMBER_INFO_BOOL  (CSimpleParticleSystem, directional        );
