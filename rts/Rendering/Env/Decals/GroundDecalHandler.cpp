@@ -1326,7 +1326,7 @@ static inline bool CanReceiveTracks(const float3& pos)
 
 // KT1 hook (tread-splats): the original's per-def splat values, from unit def customParams, parsed once per def
 namespace {
-struct KT1TreadSplatDef { bool on = false; int intervalFrames = 3; std::vector<KT1::Core::TerrainTypes::SplatMark> marks; };   // elmos
+struct KT1TreadSplatDef { bool on = false; int intervalFrames = 3; std::vector<KT1::Core::TerrainTypes::SplatMark> marks; float life = 0.0f; };   // elmos, seconds
 float KT1Param(const UnitDef* d, const char* key, float dflt) {
 	const auto it = d->customParams.find(key);
 	return (it == d->customParams.end()) ? dflt : static_cast<float>(std::atof(it->second.c_str()));
@@ -1346,6 +1346,7 @@ const KT1TreadSplatDef& KT1TreadSplatDefOf(const UnitDef* d) {
 		s.marks.insert(s.marks.begin(), {sizeX, sizeZ, KT1Param(d, "tread_offset_z", 0.0f), 0.0f});
 		for (auto& m: s.marks) { m.sizeX *= 8.0f; m.sizeZ *= 8.0f; m.offsetZ *= 8.0f; m.offsetX *= 8.0f; } // map units to elmos
 		s.on = interval >= 0.0f && sizeX > 0.0f && sizeZ > 0.0f;
+		s.life = KT1Param(d, "tread_life", 0.0f); // PARITY: TreadLifeTime, over the tier value
 		if (s.on) s.intervalFrames = KT1::Core::TerrainTypes::SplatIntervalFrames(interval, GAME_SPEED);
 	}
 	return cache[id];
@@ -1395,6 +1396,7 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 		if (unit->speed.SqLength2D() < 0.0001f || !KT1::Core::TerrainTypes::SplatDue(last, frame, sd.intervalFrames))
 			return;
 		last = frame;
+		if (sd.life > 0.0f) trackLifeTime = sd.life * GAME_SPEED;
 
 		const float2 f = float2(unit->frontdir.x, unit->frontdir.z).SafeNormalize();
 		const float2 r = float2(unit->rightdir.x, unit->rightdir.z).SafeNormalize();

@@ -615,4 +615,6 @@ KT1_CASE("UNITSCRIPT-UNPACK-04", "a repack timeout of 0 still deploys: the weapo
 	KT1_CHECK_EQ(RepackFrames(0.0f, 0.25f, 30), 9);   // 0.25 s tick = 7.5 -> 8 frames, held one past
 	KT1_CHECK_EQ(RepackFrames(8.0f, 0.25f, 30), 240);
 	KT1_CHECK(DeployStep(0.0f, 8 < RepackFrames(0.0f, 0.25f, 30), 0.25f, 0.1f) > 0.0f);
+	KT1_CHECK_EQ(RepackFrames(0.0f, 0.1f, 30, 15), 19);   // held over the engine's re-aim gap of 15 frames
+	KT1_CHECK_EQ(RepackFrames(8.0f, 0.1f, 30, 15), 240);
 }
