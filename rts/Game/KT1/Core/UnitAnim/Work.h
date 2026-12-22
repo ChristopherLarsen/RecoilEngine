@@ -84,6 +84,11 @@ namespace Work {
 		constexpr float stop = 5.0f * ARM_PI / 180.0f;
 		return {std::min(configured.yaw, stop), std::min(configured.pitch, stop)};
 	}
+	// an arm with narrow stops keeps room for its sweep: aimed past a stop (the pad's centre lies in no direction), it would stand still
+	inline float SweepBase(float v, float sweep, float stop) {
+		const float room = std::max(0.0f, stop - sweep);
+		return std::clamp(v, -room, room);
+	}
 	inline ArmAngles ArmPose(float yaw, float pitch, float sweep, float lift, ArmLimits limit = {}) {
 		const auto turn = [limit](float v) {
 			if (limit.yaw >= ARM_PI) return v;   // continuous rotation across the rear seam

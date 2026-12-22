@@ -101,6 +101,11 @@ KT1_CASE("MOVE-HATCHERY-DECK", "Hatchery follows the raised centre, bridged chan
 	KT1_CHECK_EQ(Lift(nullptr, 0, 0, 0, 0, 0, 0, top), 0.0f);
 }
 
+KT1_CASE("MOVE-HATCHERY-MODELS", "every Arachnid land factory has the Hatchery's deck and arm stops; no other factory has") {
+	for (const char* model : {"t1_fac_land_x", "t2_fac_land_x", "t2_sfac_land_x", "t3_fac_land_x", "t3_sfac_land_x"}) KT1_CHECK(HatcheryModel(model));
+	for (const char* model : {"", "t1_fac_land_a", "t2_fac_land_y", "t3_sfac_land_z", "t2_fac_air_x", "t3_fac_nav_x", "t3_fac_land_x2"}) KT1_CHECK(!HatcheryModel(model));
+}
+
 KT1_CASE("MOVE-HATCHERY-SUPPORT", "a crest supports the centre and the trailing contact stays on the ramp after the nose is clear") {
 	KT1_CHECK_EQ(DeckSupport(3.2f, 3.08f, 3.08f, 3.08f, 3.08f, false), 3.2f);
 	KT1_CHECK_EQ(DeckSupport(0, 0, 0, 1.5f, 1.5f, false), 0.75f);

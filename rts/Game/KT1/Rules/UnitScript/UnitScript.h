@@ -5,12 +5,14 @@
 #ifndef KT1_UNIT_SCRIPT_H
 #define KT1_UNIT_SCRIPT_H
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "Game/KT1/Core/UnitAnim/FoldArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Misc.h"
@@ -150,7 +152,10 @@ private:
 		float buildS = 0;          // descriptor a_build_s: seconds of one build cycle; 0: the shared rates
 		float holdS = 0;           // descriptor a_hold_s: seconds a silo's door stays open after a launch; 0: the shared hold
 		bool launchDoor = false;   // the function door opens for a missile launch
-		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders
+		bool hatchery = false;     // an Arachnid land factory: narrow arm stops
+		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders, arm_yaw_b and arm_b on the Arachnid land factories
+		std::array<int, KT1::Core::UnitAnim::FoldArm::N_PIECE> foldArm{};   // the T3 Arachnid land factory's third arm
+		bool hasFoldArm = false;                 // all its pieces are there
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
 		float gaugeSpan = 0.0f;
 		std::vector<int32_t> spinPieces, spinAxes;
@@ -178,6 +183,7 @@ private:
 		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
+		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
@@ -220,6 +226,7 @@ private:
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);
 	void WorkBlock(int frame);
+	void FoldArmFrame();
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);

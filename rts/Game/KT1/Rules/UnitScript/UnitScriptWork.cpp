@@ -123,7 +123,12 @@ void CKT1UnitScript::WorkBlock(int f) {
 		probe.workAim = true;
 		probe.workYaw = rel;
 		probe.workPitch = pitch;
-		const auto pose = UA::Work::ArmPose(rel, pitch, weave * math::sin(beat), weave * 0.5f * math::cos(beat * 2.0f), definition->armLimits);
+		// the product stands at the factory's centre, so its direction is no direction: stay near the rest pose, with room for the sweep
+		constexpr float SWEEP = UA::Work::TRACK_WEAVE_DEG * UA::Work::ARM_PI / 180.0f;
+		const auto& stops = definition->armLimits;
+		const float yawTo = definition->hatchery ? UA::Work::SweepBase(rel, SWEEP, stops.yaw) : rel;
+		const float pitchTo = definition->hatchery ? UA::Work::SweepBase(pitch, SWEEP * 0.5f, stops.pitch) : pitch;
+		const auto pose = UA::Work::ArmPose(yawTo, pitchTo, weave * math::sin(beat), weave * 0.5f * math::cos(beat * 2.0f), definition->armLimits);
 		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
 		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_SPEED, pose.pitch);
 		if (definition->secondArmYaw >= 0) {
@@ -169,6 +174,27 @@ void CKT1UnitScript::WorkBlock(int f) {
 	if (M.wcyc && M.act >= 0) {
 		if (st == UA::WK_ACTIVE) Spin(M.act, Y, UA::Work::CycleSpeed(definition->buildS), UA::Work::WCYC_ACCEL);
 		else StopSpin(M.act, Y, UA::Work::WCYC_STOP);
+	}
+}
+
+// the T3 Arachnid land factory's third arm. Factories finish their product before the scripts run, so the fold starts in the same frame
+void CKT1UnitScript::FoldArmFrame() {
+	struct Maths {
+		float Sin(float v) const { return math::sin(v); }
+		float Cos(float v) const { return math::cos(v); }
+		float Asin(float v) const { return math::asin(v); }
+		float Atan2(float y, float x) const { return math::atan2(y, x); }
+	};
+	UA::FoldArm::Track& t = state->foldArm;
+	const auto* factory = dynamic_cast<const CFactory*>(unit);
+	const bool holding = factory != nullptr && factory->curBuild != nullptr;
+	if (!holding && t.open <= 0.0f) return;
+	UA::FoldArm::Step(t, holding, state->workState == UA::WK_ACTIVE, UA::Work::WeaveRate(definition->buildS, float(GAME_SPEED)), float(GAME_SPEED));
+	for (int k = 0; k < UA::FoldArm::N_PIECE; ++k) {
+		const UA::FoldArm::Angles a = UA::FoldArm::Pose(t, k, Maths{});
+		auto* p = pieces[definition->foldArm[k]];
+		p->SetRotation(float3(a.x, a.y, a.z));
+		p->SetRotationNoInterpolation(false);
 	}
 }
 

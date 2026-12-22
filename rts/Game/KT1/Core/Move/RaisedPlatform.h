@@ -12,10 +12,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace KT1::Core::Move {
 
 inline constexpr float RAISED_PLATFORM_MIN_SPAN = 0.011f;   // DESIGN: the smallest quad span (elmos) that still lifts
+
+// the models with the Hatchery's deck and arm stops: the Arachnid land factories (T1 Hatchery, T2 Brood Pit, T3 Brood Chamber)
+inline bool HatcheryModel(std::string_view model) {
+	return model == "t1_fac_land_x" || model == "t2_fac_land_x" || model == "t2_sfac_land_x" || model == "t3_fac_land_x" || model == "t3_sfac_land_x";
+}
 
 // DESIGN: Hatchery R3, local elmos. The existing three deck strips supply the ramp
 // stations and bed height. Extend them across the side aprons and clipped front

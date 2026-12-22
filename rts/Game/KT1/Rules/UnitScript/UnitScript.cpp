@@ -135,6 +135,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		const bool striding = definition->burster.active && u.sensed && f > u.lastFrame &&
 			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
 		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
+		if (definition->hasFoldArm) FoldArmFrame();   // every frame: it folds before the product may leave
 		if (definition->hasRam) RamFrame(f);
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
