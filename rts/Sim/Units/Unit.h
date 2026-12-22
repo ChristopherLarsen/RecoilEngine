@@ -202,7 +202,7 @@ public:
 	void UpdateWeaponVectors();
 
 	void SlowUpdateWeapons();
-	void SlowUpdateKamikaze(bool scanForTargets);
+	void KT1UpdateKamikaze();
 	void SlowUpdateRegen(); // DS-000065
 	void SlowUpdateCloak(bool stunCheck);
 

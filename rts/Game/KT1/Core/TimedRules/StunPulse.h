@@ -13,7 +13,6 @@ namespace KT1::Core::TimedRules {
 
 struct StunPulseConfig {
 	int slices = 10;               // PARITY:G0-CMD StunPulse: 10 slices
-	float sliceRadius = 28;        // elmos per slice: PARITY:G0-CMD 35 map units at the last (PULSE_REACH_MU)
 	float baseSeconds = 3.5f;      // PARITY:G0-CMD stun of the first slice, scaled down by slice
 	float extraSeconds = 0.1f;     // PARITY:G0-CMD added to every slice's stun
 	int32_t sliceSteps = 3;        // sim steps between slices (PULSE_SLICE_TICKS)
@@ -31,26 +30,24 @@ inline constexpr int32_t PULSE_TICK_RATE = 10;       // PARITY:G0-CMD ticks a se
 inline constexpr int32_t PULSE_SLICE_TICKS = 3;      // PARITY:G0-CMD
 inline constexpr int32_t PULSE_RELOAD_TICKS = 50;    // PARITY:G0-CMD 5 s, the protection too
 inline constexpr float PULSE_PAID = 1e-3f;            // DESIGN: energy still owed that counts as paid (rounding)
-inline constexpr float PULSE_REACH_MU = 35;          // PARITY:G0-CMD
 
-// the pulse in this game's sim steps and elmos
-inline StunPulseConfig MakeStunPulse(int32_t stepsPerSecond, float elmosPerMu)
+// the pulse in this game's sim steps
+inline StunPulseConfig MakeStunPulse(int32_t stepsPerSecond)
 {
 	const auto steps = [stepsPerSecond](int32_t ticks) {
 		const int32_t n = (ticks * stepsPerSecond + PULSE_TICK_RATE / 2) / PULSE_TICK_RATE;
 		return n > 1 ? n : 1;
 	};
 	StunPulseConfig c;
-	c.sliceRadius = PULSE_REACH_MU * elmosPerMu / static_cast<float>(c.slices);
 	c.sliceSteps = steps(PULSE_SLICE_TICKS);
 	c.protectSteps = steps(PULSE_RELOAD_TICKS);
 	c.reloadSteps = steps(PULSE_RELOAD_TICKS);
 	return c;
 }
 
-// the radius slice `i` (1..slices) covers, from the centre
-inline float SliceRadius(const StunPulseConfig& c, int i) { return c.sliceRadius * static_cast<float>(i); }
-inline float PulseReach(const StunPulseConfig& c) { return SliceRadius(c, c.slices); }
+// the radius slice `i` (1..slices) covers, from the centre. `reach`: the main gun's range as the slice runs.
+// PARITY: UAL0001_script.lua:51-54, 270-320 and ADFChronoDampener.lua:66-68: the pulse has the gun's range, each upgrade of it too
+inline float SliceRadius(const StunPulseConfig& c, float reach, int i) { return c.slices > 0 ? reach * static_cast<float>(i) / static_cast<float>(c.slices) : 0.0f; }
 
 // the stun of slice `i`: baseSeconds * (slices - i + 1) / slices + extraSeconds
 inline float SliceSeconds(const StunPulseConfig& c, int i)
@@ -63,9 +60,9 @@ inline float SliceSeconds(const StunPulseConfig& c, int i)
 inline int32_t SliceFrame(const StunPulseConfig& c, int32_t fired, int i) { return fired + c.sliceSteps * (i - 1); }
 
 // whether slice `i` stuns a unit `dist2` (squared) away that is protected until `protectedUntil`
-inline bool SliceHits(const StunPulseConfig& c, int i, float dist2, int32_t now, int32_t protectedUntil)
+inline bool SliceHits(const StunPulseConfig& c, float reach, int i, float dist2, int32_t now, int32_t protectedUntil)
 {
-	const float r = SliceRadius(c, i);
+	const float r = SliceRadius(c, reach, i);
 	return i >= 1 && i <= c.slices && dist2 <= r * r && now >= protectedUntil;
 }
 

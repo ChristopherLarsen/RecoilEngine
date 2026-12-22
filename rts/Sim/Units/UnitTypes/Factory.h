@@ -27,6 +27,8 @@ public:
 	/// @return whether the to-be-built unit is enqueued
 	unsigned int QueueBuild(const UnitDef* buildeeDef, const Command& buildCmd);
 
+	void KT1SendOff(CUnit* unit);   // KT1 hook: a finished unit it did not build leaves as its product (Rules/OrbitBase)
+
 	void Update();
 
 	void DependentDied(CObject* o);

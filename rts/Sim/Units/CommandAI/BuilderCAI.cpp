@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
 #include <cassert>
 
 #include "BuilderCAI.h"
@@ -10,6 +11,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
+#include "Game/KT1/Rules/Exp/ExpApi.h"                // KT1 hook: mobile factories (SPC-015)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -113,6 +115,8 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(kt1StandFrame),
 	CR_MEMBER(kt1StandTries),
 	CR_IGNORED(kt1PauseLifted),
+	CR_IGNORED(kt1Mobile),
+	CR_IGNORED(kt1KeepProduct),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -285,6 +289,17 @@ bool CBuilderCAI::GetCurrentBuildCommandTag(unsigned int& commandTag) const
 		return false;
 
 	const CUnit* currentBuild = ownerBuilder->curBuild;
+
+	// KT1 hook (SPC-015): a mobile factory's product rides with it, away from the order's point
+	if (building && KT1::ExpApi::Product(owner->unitDef->id, -currentBuild->unitDef->id)) {
+		for (const Command& c: commandQue) {
+			if (!KT1Product(c))
+				continue;
+			commandTag = c.GetTag();
+			return true;
+		}
+		return false;
+	}
 
 	for (const Command& queuedCommand: commandQue) {
 		BuildInfo queuedBuild;
@@ -556,6 +571,12 @@ void CBuilderCAI::GiveCommandReal(const Command& c, bool fromSynced)
 		return;
 	}
 
+	if (KT1MobileFactory() && (c.GetID() >= 0 || KT1Product(c))) {   // KT1 hook: SPC-015 R1
+		if (c.GetID() >= 0 || buildOptions.find(c.GetID()) != buildOptions.end())
+			KT1GiveMobileFactory(c, fromSynced);
+		return;
+	}
+
 	if (buildOptions.find(c.GetID()) != buildOptions.end()) {
 		if (c.GetNumParams() < 3)
 			return;
@@ -727,6 +748,14 @@ void CBuilderCAI::SlowUpdate()
 	if (KT1PausedUpdate())   // KT1 hook: DS-000202
 		return;
 
+	if (KT1MobileFactory()) {   // KT1 hook: SPC-015 R1
+		KT1OrdersFirst();
+		if (!kt1PauseLifted && !kt1KeepProduct && commandQue.front().GetID() != CMD_WAIT)
+			KT1BuildBeside();
+		if (commandQue.empty() || KT1Product(commandQue.front()))
+			return;
+	}
+
 	Command& c = commandQue.front();
 
 	// KT1 hook: AbortNav (03-090): the move serving this order was aborted. A plain
@@ -823,8 +852,131 @@ void CBuilderCAI::ReclaimFeature(CFeature* f)
 }
 
 
+// KT1 hook (SPC-015 R1): a mobile factory drives and builds at the same time. PARITY: lua/defaultcomponents.lua:858-908 and
+// lua/ui/game/construction.lua:1447-1456: the original's factory is a second unit on the vehicle with a queue of its own.
+// Ours is one unit with one queue: the vehicle's orders in front, the products behind them, each part in its own order.
+bool CBuilderCAI::KT1MobileFactory()
+{
+	if (kt1Mobile < 0)
+		kt1Mobile = KT1::ExpApi::MobileFactory(owner->unitDef->id);
+	return (kt1Mobile > 0);
+}
+
+bool CBuilderCAI::KT1Product(const Command& c) const
+{
+	return (c.GetID() < 0 && KT1::ExpApi::Product(owner->unitDef->id, c.GetID()));
+}
+
+CCommandQueue::iterator CBuilderCAI::KT1NextProduct()
+{
+	return std::find_if(commandQue.begin(), commandQue.end(), [this](const Command& c) { return KT1Product(c); });
+}
+
+bool CBuilderCAI::KT1Producing()
+{
+	return (KT1MobileFactory() && (building || KT1NextProduct() != commandQue.end()));
+}
+
+void CBuilderCAI::KT1OrdersFirst()
+{
+	std::stable_partition(commandQue.begin(), commandQue.end(), [this](const Command& c) { return !KT1Product(c); });
+}
+
+// The build itself goes on in CBuilder::Update whatever the front order is; here the next product starts and a made one
+// leaves the queue
+void CBuilderCAI::KT1BuildBeside()
+{
+	const auto next = KT1NextProduct();
+	if (next == commandQue.end())
+		return;
+
+	const auto finish = [this, next]() {
+		building = false;
+		if (next == commandQue.begin()) {
+			FinishCommand();
+			return;
+		}
+		const Command done = *next;
+		commandQue.erase(next);
+		if (repeatOrders && !done.IsInternalOrder())
+			commandQue.push_back(done);
+		eoh->CommandFinished(*owner, done);
+		eventHandler.UnitCmdDone(owner, done);
+	};
+
+	if (building) {
+		if (ownerBuilder->curBuild == nullptr)
+			finish();
+		return;
+	}
+
+	const UnitDef* product = unitDefHandler->GetUnitDefByID(-next->GetID());
+	const BuildInfo info(product, owner->pos, GetFacingFromHeading(owner->heading));
+	const auto [allow, drop] = eventHandler.AllowUnitCreation(product, owner, &info);
+	if (!allow) {
+		if (drop)
+			finish();
+		return;
+	}
+	if (teamHandler.Team(owner->team)->AtUnitLimit())
+		return;
+
+	bool limitReached = false;
+	if (ownerBuilder->KT1StartProduct(product, info.buildFacing, limitReached))
+		building = true;
+	else if (limitReached)
+		finish();
+}
+
+void CBuilderCAI::KT1GiveMobileFactory(const Command& c, bool fromSynced)
+{
+	// the original's factory queue only ever grows by a build order; what the vehicle does stays as it is
+	if (KT1Product(c)) {
+		Command queued = c;
+		queued.SetOpts(c.GetOpts() | SHIFT_KEY);
+		CMobileCAI::GiveCommandReal(queued, fromSynced);
+		return;
+	}
+
+	const auto next = KT1NextProduct();
+	const int id = c.GetID();
+	if (next == commandQue.end() || id == CMD_STOP || id == CMD_WAIT) {
+		CMobileCAI::GiveCommandReal(c, fromSynced);
+		return;
+	}
+
+	const bool outer = kt1KeepProduct;
+	if (id == CMD_INSERT || id == CMD_REMOVE) {
+		// the product in the making goes on unless its own order is taken out
+		const unsigned int made = next->GetTag();
+		const bool making = building;
+		kt1KeepProduct = true;
+		CMobileCAI::GiveCommandReal(c, fromSynced);
+		kt1KeepProduct = outer;
+		if (making && building && std::none_of(commandQue.begin(), commandQue.end(), [made](const Command& q) { return q.GetTag() == made; }))
+			InterruptWork();
+		return;
+	}
+
+	// an order for the vehicle: taken as if the products were not there
+	std::vector<Command> products;
+	for (auto it = commandQue.begin(); it != commandQue.end(); ) {
+		if (!KT1Product(*it)) { ++it; continue; }
+		products.push_back(*it);
+		it = commandQue.erase(it);
+	}
+	kt1KeepProduct = true;
+	CMobileCAI::GiveCommandReal(c, fromSynced);
+	kt1KeepProduct = outer;
+	for (const Command& p: products)
+		commandQue.KT1PutLast(p);
+}
+
+
 void CBuilderCAI::InterruptWork()
 {
+	if (kt1KeepProduct && building)
+		return;
 	building = false;
 	ownerBuilder->StopBuild();
 }
@@ -1262,6 +1414,10 @@ void CBuilderCAI::ExecuteGuard(Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!owner->unitDef->canGuard)
 		return;
+	if (KT1Producing()) {   // KT1 hook: SPC-015 R1, it follows; its own work goes on
+		CMobileCAI::ExecuteGuard(c);
+		return;
+	}
 
 	CUnit* guardee = unitHandler.GetUnit(c.GetParam(0));
 
@@ -1625,6 +1781,10 @@ void CBuilderCAI::ExecuteFight(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(c.IsInternalOrder() || owner->unitDef->canFight);
+	if (KT1Producing()) {   // KT1 hook: SPC-015 R1, no repair or reclaim on the way: its own work goes on
+		CMobileCAI::ExecuteFight(c);
+		return;
+	}
 	if (KT1PatrolHold(owner, commandQue))   // KT1 hook: DS-000245
 		return;
 
