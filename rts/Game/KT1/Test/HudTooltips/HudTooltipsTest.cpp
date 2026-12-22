@@ -22,6 +22,20 @@ KT1_CASE("HUD-TOOLTIPS-DELAY", "18-118: disabled and hidden controls, forced hel
 	KT1_CHECK(Allowed(false, false, true) && !Allowed(true, true, true));
 	KT1_CHECK(Ready(0, 0) && !Ready(0.59f, 0.6f) && Ready(0.6f, 0.6f));
 }
+KT1_CASE("HUD-TOOLTIPS-UPGRADES", "an upgrade's own words; the general sentence without them; a removal keeps its own") {
+	std::string asked;
+	const auto text = [&](const std::string& key) {
+		asked = key;
+		return key == "hud.upgrade_tip.heatsink" ? std::string("Doubles the rate of fire.") : std::string();
+	};
+	KT1_CHECK(Description("cmd_upgrade_heatsink", text) == "Doubles the rate of fire.");
+	KT1_CHECK(Description("cmd_upgrade_HEATSINK", text) == "Doubles the rate of fire.");
+	KT1_CHECK(Description("cmd_upgrade_gun", text) == Description("cmd_upgrade_gun") && asked == "hud.upgrade_tip.gun");
+	KT1_CHECK(Description("cmd_upgrade_gun") == "Install this upgrade on the selected units.");
+	asked.clear();
+	KT1_CHECK(Description("cmd_upgrade_remove_left", text) == "Remove the upgrade installed in this slot." && asked.empty());
+	KT1_CHECK(Description("menu", text) == "Game menu." && asked.empty());
+}
 KT1_CASE("HUD-TOOLTIPS-ACTIONS", "18-119/120: mouse gestures and the live order identifiers have help text") {
 	for (const char* id: {"attack", "manualfire", "dive", "ping_attack"}) KT1_CHECK(Description(id).find("Right-click") != std::string::npos);
 	KT1_CHECK(Description("drone_assist").find("Ctrl-click") != std::string::npos);
