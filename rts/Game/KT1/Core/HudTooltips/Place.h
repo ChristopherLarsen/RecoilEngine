@@ -6,6 +6,7 @@
 
 #include "../HudKit/Format.h"
 
+#include <functional>
 #include <utility>
 
 namespace KT1::Core::HudTooltips {
@@ -64,11 +65,16 @@ inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
 	{"pausegame", "Pause the game for everyone."},
 };
 
-inline std::string Description(std::string_view action) {
+// text: the player's words for a key, empty for none (UI/HudData Plain). An upgrade's own words are "hud.upgrade_tip.<id>".
+inline std::string Description(std::string_view action, const std::function<std::string(const std::string& key)>& text = {}) {
+	constexpr std::string_view UPGRADE = "cmd_upgrade_";
 	for (const auto& [id, text]: DESC) if (id == action) return std::string(text);
 	if (action.starts_with("toggle_")) return "Switch this ability on or off for the selected units.";
 	if (action.starts_with("cmd_upgrade_remove_")) return "Remove the upgrade installed in this slot.";
-	if (action.starts_with("cmd_upgrade_")) return "Install this upgrade on the selected units.";
+	if (action.starts_with(UPGRADE)) {
+		auto own = text ? text("hud.upgrade_tip." + HudKit::Lower(action.substr(UPGRADE.size()))) : std::string();
+		return own.empty() ? "Install this upgrade on the selected units." : own;
+	}
 	return {};
 }
 

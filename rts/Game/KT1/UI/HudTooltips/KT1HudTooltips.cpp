@@ -5,6 +5,7 @@
 
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "Game/KT1/Core/HudTooltips/Place.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GlobalRendering.h"
@@ -139,7 +140,7 @@ private:
 	void Write(Rml::Element& el, const std::string& key) {
 		const auto action = Attribute(el, "tipaction");
 		const auto title = T::Title(Attribute(el, "tip"), action.empty() ? std::string() : key);
-		const auto desc = el.HasAttribute("tipdesc") ? Attribute(el, "tipdesc") : T::Description(action);
+		const auto desc = el.HasAttribute("tipdesc") ? Attribute(el, "tipdesc") : T::Description(action, HudData::Plain);
 		HudKit::Text("tip-title", Core::HudKit::Esc(title));
 		HudKit::Text("tip-desc", Core::HudKit::Esc(desc));
 		Class("tip-desc", "hidden", desc.empty());

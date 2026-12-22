@@ -374,6 +374,13 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	d.sight = 160;
 	d.speed = 16;
 	KT1_CHECK(HK::ClassLine(d) == "T2 \xC2\xB7 Land \xC2\xB7 Artillery \xC2\xB7 Arachnid" && MenuTier(d) == 1);
+	HK::Def sub, commander;                 // the code says T2, the definition tier 1; a command unit keeps its T0
+	sub.params = {{"eco_code", "T2-NAV-SUB-A"}, {"tier", "1"}};
+	KT1_CHECK(HK::ClassLine(sub) == "T1 \xC2\xB7 Naval \xC2\xB7 Human" && MenuTier(sub) == 0);
+	sub.params = {{"eco_code", "T2-NAV-SUB-A"}};
+	KT1_CHECK(HK::ClassOf(sub).tier == 2);
+	commander.params = {{"eco_code", "T0-LAND-CMD-A"}, {"tier", "1"}};
+	KT1_CHECK(HK::ClassOf(commander).tier == 0);
 	CardContext c;
 	c.builder = true;
 	c.buildSpeed = 10;

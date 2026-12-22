@@ -97,6 +97,8 @@ inline UnitClass ClassOf(const Def& def) {
 		out.tier = code[1] - '0';
 		code = code.substr(PREFIX);
 	}
+	// PARITY: the tech level is the definition's: the Human tier 1 submarine is coded T2. T0, a command unit, stays.
+	if (out.tier != 0) if (const auto own = def.Number(def.params.contains("tier") ? "tier" : "eco_tier")) out.tier = static_cast<int>(*own);
 	std::vector<std::string> parts;
 	for (size_t at = 0; at <= code.size();) {
 		const auto end = std::min(code.find('-', at), code.size());
