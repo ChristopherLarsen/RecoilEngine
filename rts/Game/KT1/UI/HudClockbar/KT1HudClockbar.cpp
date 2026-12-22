@@ -176,17 +176,17 @@ private:
 		const auto out = C::Project(*input);
 		HudKit::Text("cb-clock", Core::HudKit::Fmt("%02d:%02d", out.minutes, out.seconds));
 		if (auto* clock = HudKit::El("cb-clock")) {
-			clock->SetAttribute("tip", "Game time " + C::FullTime(input->frozenSeconds.value_or(input->seconds)));
+			HudKit::Attribute(*clock, "tip", "Game time " + C::FullTime(input->frozenSeconds.value_or(input->seconds)));
 			const auto now = std::time(nullptr);
 			if (const auto* local = std::localtime(&now)) {
 				const int seconds = local->tm_hour * 3600 + local->tm_min * 60 + local->tm_sec;
-				clock->SetAttribute("tipdesc", "Local time " + C::FullTime(seconds));
+				HudKit::Attribute(*clock, "tipdesc", "Local time " + C::FullTime(seconds));
 			}
 		}
 		// audit-game-speed-pause: as the original, requested and actual rate, signed: "+2 / +2"
 		HudKit::Text("cb-speed", Core::HudKit::Fmt("%+d / %+d", C::RateOf(input->requested), C::RateOf(input->actual)));
 		if (auto* speed = HudKit::El("cb-speed"))
-			speed->SetAttribute("tip", "Game speed " + HudKit::Number(input->actual, "%.1f") + "x / requested " + HudKit::Number(input->requested, "%.1f") + "x");
+			HudKit::Attribute(*speed, "tip", "Game speed " + HudKit::Number(input->actual, "%.1f") + "x / requested " + HudKit::Number(input->requested, "%.1f") + "x");
 		Class("cb-speed", "lag", out.lag);
 		Class("clockbar", "fixed", out.fixed);
 		Class("cb-slower", "off", out.fixed);
@@ -209,8 +209,8 @@ private:
 			const auto next = C::Shift(found == shift.end() ? std::nullopt : std::optional<float>(found->second), middle, seen);
 			if (!next) return;
 			shift[id] = *next;
-			e->SetProperty("position", "relative");
-			e->SetProperty("top", HudKit::Number(*next, "%.1f") + "px");
+			HudKit::Style(*e, "position", "relative");
+			HudKit::Style(*e, "top", HudKit::Number(*next, "%.1f") + "px");
 		};
 		for (const char* id: BOXES) place(id);
 	}

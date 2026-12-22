@@ -243,7 +243,7 @@ private:
 		for (size_t i = 0; i < BAND_NAMES.size(); ++i) Band(i, c.lit[i]);
 		Class("band-hp", "bad", c.critical);
 		if (auto* shield = HudKit::El("band-sh"); shield != nullptr && c.lit[1] >= 0)
-			shield->SetProperty("opacity", c.dimShield ? "0.4" : "1");   // DESIGN (2026-10-30 shields review)
+			HudKit::Style(*shield, "opacity", c.dimShield ? "0.4" : "1");   // DESIGN (2026-10-30 shields review)
 		const auto* def = U::Of(L, *lead);
 		if (selection.size() != 1 || def == nullptr) {
 			Text("uc-rate", "");

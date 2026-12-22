@@ -390,8 +390,8 @@ private:
 			tile->SetClass("pl", visible);
 			tile->SetClass("offpage", !visible);
 			if (!visible) continue;
-			tile->SetProperty("left", std::to_string(P::Left(cell)) + "dp");
-			tile->SetProperty("top", std::to_string(P::Top(cell)) + "dp");
+			HudKit::Style(*tile, "left", std::to_string(P::Left(cell)) + "dp");
+			HudKit::Style(*tile, "top", std::to_string(P::Top(cell)) + "dp");
 		}
 		Class("orders-more", "hidden", !overflow);
 		Class("hud", "orders-expanded", expanded);

@@ -158,8 +158,8 @@ private:
 		in.uiscale = ProfileNumber("uiscale", 0.0f);
 		const auto [left, top] = T::Place({el.GetAbsoluteLeft(), el.GetAbsoluteTop(), el.GetOffsetWidth(), el.GetOffsetHeight()},
 			tip->GetOffsetWidth(), tip->GetOffsetHeight(), Core::HudHost::ChosenScale(in), vsx, vsy);
-		tip->SetProperty("left", Core::HudKit::Fmt("%dpx", left));
-		tip->SetProperty("top", Core::HudKit::Fmt("%dpx", top));
+		HudKit::Style(*tip, "left", Core::HudKit::Fmt("%dpx", left));
+		HudKit::Style(*tip, "top", Core::HudKit::Fmt("%dpx", top));
 	}
 
 	Rml::ObserverPtr<Rml::Element> current;

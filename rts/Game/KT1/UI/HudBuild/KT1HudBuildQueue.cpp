@@ -168,7 +168,7 @@ void HudBuild::Queue() {
 	if (!single || producers.empty() || bar == nullptr) return;
 	const auto job = U::Building(L, producers.front());
 	const float p = job ? M::Unit(L, *job).build : 0.0f;
-	bar->SetProperty("width", Fmt("%d%%", static_cast<int>(std::floor(100.0f * p))));   // DESIGN: percent
+	HudKit::Style(*bar, "width", Fmt("%d%%", static_cast<int>(std::floor(100.0f * p))));   // DESIGN: percent
 }
 
 void HudBuild::QueueListeners() {

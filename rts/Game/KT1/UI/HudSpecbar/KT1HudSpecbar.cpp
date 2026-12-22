@@ -313,7 +313,7 @@ private:
 		Class("sv-skip", "hidden", !replay);
 	}
 	static void Style(const char* id, const char* property, float part) {
-		if (auto* e = HudKit::El(id)) e->SetProperty(property, Percent(part));
+		if (auto* e = HudKit::El(id)) HudKit::Style(*e, property, Percent(part));
 	}
 
 	static bool Over(const std::optional<HudKit::Rect>& r, float x, float y) {

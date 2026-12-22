@@ -99,7 +99,7 @@ void Text(Rml::Element* element, const Rml::String& text) {
 }
 
 void Width(Rml::Element* element, float width) {
-	if (element != nullptr) element->SetProperty("width", Decimal(width) + "%");
+	if (element != nullptr) HudKit::Style(*element, "width", Decimal(width) + "%");
 }
 
 
