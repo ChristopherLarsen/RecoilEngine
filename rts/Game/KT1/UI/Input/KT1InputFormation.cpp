@@ -285,7 +285,7 @@ private:
 		m.footprint = footprint;
 		m.shield = d.Param("frm_shield") == "1";       // FRM-001 v10
 		m.antiAir = d.Param("frm_antiair") == "1";
-		m.intel = d.Param("frm_intel") == "1";
+		m.intel = F::IntelByParams(d.Param("frm_intel"), d.Param("frm_backup"), d.canFly);
 		m.speed = d.speed;
 		m.fly = d.canFly;
 		m.stratBomber = d.Param("frm_strat_bomber") == "1";

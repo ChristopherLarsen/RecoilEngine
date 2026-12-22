@@ -344,7 +344,7 @@ void Formations::Start() {
 		} else {
 			i.member.antiAir = antiAir == "1";
 		}
-		i.member.intel = Custom(*def, "frm_intel") == "1";
+		i.member.intel = F::IntelByParams(Custom(*def, "frm_intel"), Custom(*def, "frm_backup"), def->canfly);
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
 		i.member.water = def->minWaterDepth >= 1.0f;

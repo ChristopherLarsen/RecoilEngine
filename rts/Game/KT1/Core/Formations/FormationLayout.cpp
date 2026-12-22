@@ -1129,6 +1129,10 @@ bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMas
 	return true;
 }
 
+bool IntelByParams(std::string_view intel, std::string_view backup, bool fly) {
+	return intel.empty() ? !fly && backup == "0" : intel == "1";
+}
+
 BatchKey KeyOf(int32_t team, const FormationParams& p, bool shift) {
 	Num fx = 0, fz = 1;
 	Facing(p.fx, p.fz, fx, fz);

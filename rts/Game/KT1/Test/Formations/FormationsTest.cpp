@@ -1234,6 +1234,34 @@ KT1_CASE("FRM-CAT-AA-SHIELD", "03-049: anti-air from the weapons (every one air-
 	KT1_CHECK(CategoryOf(Unit(3, Role::Front, 3)) == Category::Front);
 }
 
+KT1_CASE("FRM-CAT-SCOUT", "FRM-001-Q: a land scout is of the intel class, armed or not, and its place is behind the fronts") {
+	KT1_CHECK(IntelByParams("", "0", false));     // a land scout
+	KT1_CHECK(!IntelByParams("", "", false));     // any other land unit
+	KT1_CHECK(!IntelByParams("", "0", true));     // an air scout keeps its class
+	KT1_CHECK(IntelByParams("1", "", false) && !IntelByParams("0", "0", false));   // frm_intel decides when given
+
+	// Case Q's group (SF-FRM-9): 3 front, 2 artillery, 2 support, 3 armed scouts; W = 5, step 4. Row 0 takes the fronts and
+	// the artillery, row 1 the rest. As fronts, two of the scouts stood in row 0.
+	std::vector<Member> m{Unit(1, Role::Front, 1), Unit(2, Role::Front, 1), Unit(3, Role::Front, 1), Unit(4, Role::Artillery, 2),
+	                      Unit(5, Role::Artillery, 2), Unit(6, Role::Support, 3), Unit(7, Role::Support, 3)};
+	for (UnitId id = 8; id <= 10; ++id) {
+		Member scout = Unit(id, Role::Front, 4);
+		scout.intel = IntelByParams("", "0", false);
+		KT1_CHECK(CategoryOf(scout) == Category::Intel);
+		m.push_back(scout);
+	}
+	m = WithCats(m);
+	std::vector<Slot> s;
+	Slots(m, Kind::Line, LandFixture(), Sf1Width, s);
+	KT1_CHECK_EQ(s.size(), size_t(10));
+	for (const Slot& x: s) KT1_CHECK_EQ(x.behind, static_cast<Num>(x.id <= 5 ? 0 : 4));
+	// at the played width of 8 the seven others fill row 0 but one place, which a scout takes as in the original's rows
+	LayoutValues wide = LandFixture();
+	wide.landA = {{-1, 8}};
+	Slots(m, Kind::Line, wide, Sf1Width, s);
+	for (const Slot& x: s) KT1_CHECK_EQ(x.behind, static_cast<Num>(x.id <= 8 ? 0 : 4));
+}
+
 KT1_CASE("FRM-DS49-MERGED-GROUND-PACE", "DS-000049: merged ground and air layers both pace to the merged slowest (the original's one mSpeed)") {
 	// Two ground at 4, one air at 2; merged, so 2 is held on every member. paceFactor 0.85 takes the law branch.
 	SpeedValues speed;
