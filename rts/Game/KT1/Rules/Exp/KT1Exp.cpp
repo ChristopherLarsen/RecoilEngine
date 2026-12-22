@@ -28,6 +28,7 @@
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the egg pieces are sim geometry
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/UnitHandler.h"
@@ -63,6 +64,27 @@ bool Busy(const CUnit& u) {
 	return false;
 }
 bool IsCarrier(int32_t u) { const Carry* c = Carry::Find(); return c != nullptr && c->IsCarrier(u); }
+
+// The hatched egg's look: petal1..petalN swung out about their own hinges by `open` (radians), the whole model
+// lowered by `sink` elmos. A petal's hinge axis is up x its direction from the middle, as the radar's petals; the
+// Euler angles are the engine's (R = Rz Rx Ry), turned as KT1::Core::UnitAnim::Set turns them.
+void PoseEgg(CUnit& egg, float open, float sink) {
+	for (LocalModelPiece& p : egg.localModel.pieces) {
+		if (p.original == nullptr) continue;
+		if (p.original->name.rfind("petal", 0) == 0) {
+			const float3 d = float3(p.original->offset.x, 0.0f, p.original->offset.z).SafeNormalize();
+			const float ax = d.z, ay = 0.0f, az = -d.x;
+			const float co = math::cos(open), si = math::sin(open), C = 1.0f - co;
+			const float m12 = ax * ay * C - az * si, m22 = co + ay * ay * C, m31 = ax * az * C - ay * si,
+			            m32 = ay * az * C + ax * si, m33 = co + az * az * C;
+			p.SetRotation(float3(-math::asin(m32), -math::atan2(-m31, m33), -math::atan2(-m12, m22)));
+		} else if (p.original->name == "base") {
+			float3 pos = p.original->offset;
+			pos.y -= sink;
+			p.SetPosition(pos);
+		}
+	}
+}
 } // namespace
 
 Exp::Exp() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_exp.lua", false, false, true, Core::Registry::Persist::Saved}) {}
@@ -224,6 +246,7 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 		if (hatched == def || !state.BeginHatch(id, 0, def, team)) return;
 		const float3 p = u->pos;
 		Doors::Param(*u, "spc_hatching", 1);
+		Doors::Param(*u, "eco_reclaimable", 0);                // a hatched egg is not reclaimed
 		if (CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(hatched), p.x, p.y, p.z, u->buildFacing, team))
 			state.HatchSpawned(id, n->id);   // no hatched unit: the egg still sinks
 		return;
@@ -324,7 +347,7 @@ void Exp::Frame(int32_t f) {
 		if (u != nullptr && carrier != nullptr) Doors::PlaceAt(*u, carrier->pos.x, carrier->pos.y, carrier->pos.z);
 	}
 	Orders();
-	// a hatched egg sinks EGG_SINK_DEPTH at EGG_SINK_RATE, then is removed without a trace; its hatched unit
+	// a hatched egg opens, sinks EGG_SINK_DEPTH at EGG_SINK_RATE, then is removed without a trace; its hatched unit
 	// stands where it was made and is left alone. The sink is counted in Core steps, not driven from pos.y:
 	// a land building's Y is reset to the ground every update, so it can never report sink progress.
 	for (size_t i = state.hatching.size(); i-- > 0;) {
@@ -332,7 +355,12 @@ void Exp::Frame(int32_t f) {
 		const EX::Hatch h = state.hatching[i];
 		CUnit* u = Doors::Unit(h.unit);
 		if (u == nullptr) { state.EndHatch(h.unit); continue; }
+		if (const std::optional<float> open = state.OpenStep(h.unit, FPS); open) {
+			PoseEgg(*u, *open * EX::EGG_PETAL_ANGLE, 0.0f);
+			continue;
+		}
 		if (state.SinkStep(h.unit, FPS)) Doors::Kill(*u, false, true);   // SinkStep has cleared the record
+		else PoseEgg(*u, EX::EGG_PETAL_ANGLE, state.SunkShare(h.unit, FPS) * EX::EGG_SINK_DEPTH * MU);
 	}
 	// port 13-026: a finished unit with spc_sink_rate goes down to the sea floor and stays there, as the original's sinking
 	// torpedo defence; stateless (its height says where it is), so nothing is saved

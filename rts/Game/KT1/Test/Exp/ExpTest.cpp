@@ -128,6 +128,24 @@ KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25
 	KT1_CHECK(!s.SinkStep(7, rate) && s.hatching.empty());   // already gone: harmless
 }
 
+KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, eased to fully open, before its first sink step") {
+	const int32_t rate = testCase.StepsPerSecond();
+	State s;
+	s.BeginHatch({7, 9, 1, 0});
+	KT1_CHECK(!s.OpenStep(8, rate).has_value());
+	const int32_t total = Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, rate);
+	KT1_CHECK(total >= 6 * rate && total <= 7 * rate);
+	float last = 0.0f;
+	for (int32_t step = 1; step <= total; ++step) {
+		const std::optional<float> open = s.OpenStep(7, rate);
+		KT1_CHECK(open.has_value() && *open > last && *open <= 1.0f);
+		last = open.value_or(0.0f);
+	}
+	KT1_CHECK(last == 1.0f && !s.OpenStep(7, rate).has_value());
+	KT1_CHECK(s.Hatching(7) && s.hatching[0].sinkSteps == 0 && s.SunkShare(7, rate) == 0.0f);
+	KT1_CHECK(!s.SinkStep(7, rate) && s.SunkShare(7, rate) > 0.0f);
+}
+
 KT1_CASE("EXP-EGG-SAVE", "a hatch in flight reads back to the same bytes; a cut save is refused") {
 	State s;
 	s.defs.resize(2);

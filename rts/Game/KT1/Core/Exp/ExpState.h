@@ -11,9 +11,11 @@
 
 namespace KT1::Core::Exp {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off; v5: open steps)
 
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
+constexpr float EGG_OPEN_KEYS = 0.7f;     // DESIGN: seconds of animation played at EGG_OPEN_RATE, so the opening is 6.67 s
+constexpr float EGG_PETAL_ANGLE = 1.75f;  // DESIGN: radians each petal swings out from closed
 constexpr float EGG_SINK_DEPTH = 21.0f;   // DESIGN: map units the egg sinks below where it finished
 constexpr float EGG_SINK_RATE = 5.25f;    // DESIGN: map units a second; depth/rate is 4 s at any step rate
 constexpr float EGG_OVERKILL = 1.16f;     // DESIGN: forced overkill of a hatching egg killed with a spawn standing
@@ -53,7 +55,8 @@ struct Live {
 struct Hatch {   // a finished egg sinking away with its hatched unit standing beside it
 	int32_t unit = 0, spawn = 0, def = 0, team = 0;   // spawn 0: the hatched unit was not made; the egg still sinks
 	int32_t sinkSteps = 0;   // sink steps elapsed; removal is counted, never read back from a land static's pos.y
-	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); }
+	int32_t openSteps = 0;   // the opening, before the sink
+	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps, openSteps); }
 };
 
 struct State {
@@ -73,6 +76,9 @@ struct State {
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
 	bool BeginHatch(const Hatch& h);
+	// one step of the opening: the share opened after it (eased, 1 on the last step); none once the egg is open
+	std::optional<float> OpenStep(int32_t unit, int32_t stepsPerSecond);
+	float SunkShare(int32_t unit, int32_t stepsPerSecond) const;   // 0..1 of the sink depth
 	bool BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team);
 	void HatchSpawned(int32_t unit, int32_t spawn);
 	void EndHatch(int32_t unit);            // out of the hatching list; absent is harmless
