@@ -144,6 +144,7 @@ KT1_CASE("RND-006-L", "every cut-off lies at the middle value's zoom divided by 
 		for (const char* kind : {"models", "models_small", "models_lead", "bars", "icons", "plants", "effects"})
 			KT1_CHECK(Near(DetailFactor(c.detail, kind, i) * FACTOR[i], 1.0f));
 		KT1_CHECK(Near(CullZoom(c, ModelClass::Large, i) * FACTOR[i], CullZoom(c, ModelClass::Large, 1), 0.01f));
+		KT1_CHECK(Near(DecalMeasure(c.detail, 1000.0f, i), 1000.0f * FACTOR[i], 0.01f));     // a decal's cut-off moves with the rest
 		KT1_CHECK(Near(End(table.gates[0], i) * FACTOR[i], 1600.0f, 0.01f));
 		KT1_CHECK(Near(Factor(table.gates[1], i) * FACTOR[i], 1.0f));
 	}

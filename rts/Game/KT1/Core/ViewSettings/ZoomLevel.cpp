@@ -52,6 +52,10 @@ float DetailFactor(const DetailConfig& config, const std::string& kind, int deta
 	return 1;
 }
 
+float DecalMeasure(const DetailConfig& config, float zoomDist, int detail) {
+	return zoomDist / DetailFactor(config, "effects", detail);
+}
+
 bool CompileRows(const ViewSettingsConfig& config, ViewTable& out) {
 	out.count = 0;
 	if (config.rows.size() > static_cast<size_t>(MAX_GATES)) return false;
