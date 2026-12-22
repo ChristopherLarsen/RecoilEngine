@@ -174,8 +174,8 @@ void Silo::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Silo::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != SI::SAVE_VERSION) return false;
-	Core::Registry::WalkIn a(r);
+	if (version < SI::MIN_SAVE_VERSION || version > SI::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r, version);
 	a(state);
 	DefsRead();
 	return a.Ok();

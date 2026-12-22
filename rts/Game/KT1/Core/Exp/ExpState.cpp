@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace KT1::Core::Exp {
 
@@ -58,6 +59,13 @@ void State::EndHatch(int32_t unit) {
 	for (Hatch& h : hatching)
 		if (h.spawn == unit) h.spawn = 0;
 	std::erase_if(hatching, [unit](const Hatch& h) { return h.unit == unit; });
+}
+
+// before version 5 an egg sank as soon as it hatched: a saved one goes on sinking and does not stop to open
+void State::LoadedFrom(uint32_t version) {
+	constexpr uint32_t OPENS = 5;   // DESIGN: the save version of Hatch::openSteps
+	if (version >= OPENS) return;
+	for (Hatch& h : hatching) h.openSteps = std::numeric_limits<int32_t>::max();
 }
 
 std::optional<float> State::OpenStep(int32_t unit, int32_t stepsPerSecond) {

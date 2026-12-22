@@ -102,6 +102,8 @@ constexpr auto KEY = [](auto& a, auto& x) { a(x.key, x.step); };
 constexpr auto BEAMLAST = [](auto& a, auto& x) { a(x.key, x.step, x.x, x.z); };
 constexpr auto PENDING = [](auto& a, auto& x) { a(x.at, x.set, x.unit, x.defId, x.pos, x.scale); };
 constexpr auto WAIT = [](auto& a, auto& x) { a(x.x, x.z, x.reach, x.show, x.ends, x.unit, x.defId, x.sx, x.sy, x.sz); };
+constexpr auto PENDING_V2 = [](auto& a, auto& x) { a(x.at, x.set, x.unit, x.defId, x.pos); };
+constexpr auto WAIT_V2 = [](auto& a, auto& x) { a(x.x, x.z, x.reach, x.show, x.ends); };
 constexpr auto HIDDEN = [](auto& a, auto& x) { a(x.feature, x.show, x.live, x.noDraw); };
 constexpr auto ID = [](auto& a, auto& x) { a(x); };
 constexpr auto MISSILE = [](auto& a, auto& x) {
@@ -147,6 +149,12 @@ bool LoadStrategic(Read& r, StrategicState& strategic) {
 		previous = missile.id;
 	}
 	return true;
+}
+
+bool LoadWaiting(Read& r, FxState& got, uint32_t version) {
+	if (version < SAVE_VERSION)   // DESIGN: version 2's rows
+		return GetVector(r, got.pending, 4 * WORD + VEC, PENDING_V2) && GetVector(r, got.hideWaits, 5 * WORD, WAIT_V2);
+	return GetVector(r, got.pending, 5 * WORD + VEC, PENDING) && GetVector(r, got.hideWaits, 10 * WORD, WAIT);
 }
 
 } // namespace
@@ -203,7 +211,8 @@ void SaveFxState(const FxState& state, Registry::Writer& out, HiddenAtSave isHid
 	PutVector(w, state.strategic.interceptors, ID);
 }
 
-bool LoadFxState(FxState& state, Registry::Reader& in, const FxEventsConfig& config, const FxDefs& defs) {
+bool LoadFxState(FxState& state, Registry::Reader& in, const FxEventsConfig& config, const FxDefs& defs, uint32_t version) {
+	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
 	const FxCapacity capacity{state.building.Capacity(), state.wrecks.placed.Capacity(), static_cast<int32_t>(state.hasGated.size())};
 	FxState got;
 	InitFx(got, config, capacity, state.budget.ScaleValue());
@@ -224,7 +233,7 @@ bool LoadFxState(FxState& state, Registry::Reader& in, const FxEventsConfig& con
 			DAMAGE(a, got, i);
 			return true;
 		})) return false;
-	if (!GetVector(r, got.pending, 5 * WORD + VEC, PENDING) || !GetVector(r, got.hideWaits, 10 * WORD, WAIT) ||
+	if (!LoadWaiting(r, got, version) ||
 		!GetVector(r, got.hidden, 2 * WORD + 2, HIDDEN)) return false;
 	for (const PendingSet& p : got.pending) {
 		// Unknown sets are allowed, as in SpawnSet. A queued emitter can outlive the originating unit.

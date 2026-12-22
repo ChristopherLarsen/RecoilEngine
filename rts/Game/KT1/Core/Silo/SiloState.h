@@ -14,6 +14,7 @@
 namespace KT1::Core::Silo {
 
 constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight)
+constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
@@ -74,7 +75,8 @@ struct Def {
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
-			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef, flight);
+			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef);
+		a.Since(6, flight);   // DESIGN: save version 6
 	}
 };
 // Both the button and scripted orders use the same capability. In
@@ -134,7 +136,8 @@ struct Missile {
 	std::vector<float> way, up;              // MissilePath.h: every tenth of a second from launch, its share of the way and its height; empty: the straight line
 	template<class A> void Walk(A& a) {
 		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
-			target, icptX, icptZ, health, aim, shot, engageable, sy, way, up);
+			target, icptX, icptZ, health, aim, shot, engageable);
+		a.Since(6, sy, way, up);   // DESIGN: save version 6
 	}
 	bool Alive() const { return dead == 0; }
 };
