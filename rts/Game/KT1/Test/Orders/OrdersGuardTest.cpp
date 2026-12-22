@@ -71,9 +71,10 @@ KT1_CASE("ORD-GUARD-NEAREST", "the two tie rules of the Lua, and the repair thre
 	low.OfferByLowestId(12, 9);
 	first.OfferFirst(12, 9);
 	KT1_CHECK(low.id == 12 && first.id == 12 && low.distance == 9);
-	KT1_CHECK(NeedsRepair(75, 100, 0.75f, 0.000001f));
-	KT1_CHECK(!NeedsRepair(76, 100, 0.75f, 0.000001f));
-	KT1_CHECK(!NeedsRepair(100, 100, 1, 0.000001f));
+	// PARITY: CUnitPatrolTask.cpp:675 skips a unit with health >= max x 0.9: exactly at the threshold there is no repair
+	KT1_CHECK(NeedsRepair(74, 100, 0.75f) && !NeedsRepair(75, 100, 0.75f) && !NeedsRepair(76, 100, 0.75f));
+	KT1_CHECK(NeedsRepair(269, 300, 0.9f) && !NeedsRepair(270, 300, 0.9f));
+	KT1_CHECK(!NeedsRepair(100, 100, 1));
 	KT1_CHECK(WantsShield(100, 100, false, true));
 	KT1_CHECK(!WantsShield(99, 100, false, true) && !WantsShield(100, 100, true, true));
 	KT1_CHECK(!WantsShield(100, 100, false, false));

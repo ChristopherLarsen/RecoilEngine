@@ -388,6 +388,28 @@ KT1_CASE("ECOB-FACTORY-PAUSE", "DS-000164: a paused factory's assistant builds o
 	KT1_CHECK(r.world.asked.size() == 3);
 }
 
+KT1_CASE("ECO-012-U", "a factory paused over a unit just begun makes no progress for 3 s, and goes on in the first settle after the pause") {
+	Run r;
+	auto defs = Defs();
+	defs[BUILDER].factory = true;              // 10 of 100 build seconds a second: 0.01 a settle, 2 mass and 4 energy
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.Add(2, SITE, 0, 0, 4);
+	r.world.building[1] = 2;
+	r.world.pausedUnit = 1;
+	constexpr int PAUSE = 90;                  // 3 s at 30 steps a second
+	for (int now = 0; now < PAUSE; ++now) r.Step(now);
+	KT1_CHECK(r.world.asked.empty());
+	KT1_CHECK_EQ(r.world.units[2].progress, 0.0f);
+	KT1_CHECK(r.walk.HoldOf(1) == PAUSED);
+	r.world.pausedUnit = NONE;
+	r.Step(PAUSE);
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 2, 4}));
+	r.walk.Grant(0, 1, PAUSE, r.world);
+	KT1_CHECK_EQ(r.world.units[2].progress, 0.01f);
+	KT1_CHECK(r.walk.HoldOf(1) == FREE);
+}
+
 KT1_CASE("ECOB-GUARD-REPAIR-FOCUS", "a guard repairs its damaged factory before resuming work on the factory's product") {
 	Run r;
 	auto defs = Defs();

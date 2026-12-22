@@ -48,8 +48,8 @@ void BestEnemy::Offer(UnitId unit, int32_t l, float d, bool lowestIdTie) {
 	distance = d;
 }
 
-bool NeedsRepair(float health, float maxHealth, float threshold, float epsilon) {
-	return health <= threshold * maxHealth + epsilon && health < maxHealth;
+bool NeedsRepair(float health, float maxHealth, float threshold) {
+	return health < threshold * maxHealth;
 }
 
 GuardParams MakeGuardParams(const OrdersConfig& config) {

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 
 namespace KT1::Core::AMove {
@@ -148,7 +149,7 @@ bool BuilderStep(Walker& w, UnitId unit, float x, float z) {
 	w.scratch.friends.clear();
 	w.port.Friends(unit, cx, cz, radius, w.scratch.friends);
 	for (const Friend& f : w.scratch.friends) {
-		if (f.health <= w.patrol.repair_threshold * f.maxHealth + w.patrol.repair_epsilon && f.health < f.maxHealth)
+		if (Orders::NeedsRepair(f.health, f.maxHealth, w.patrol.repair_threshold))
 			take(Orders::OwnKind::Repair, f.id, f.x, f.z, REPAIR_WEIGHT);
 	}
 	w.scratch.wrecks.clear();
