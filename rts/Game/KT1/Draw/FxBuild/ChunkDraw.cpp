@@ -29,7 +29,7 @@ struct ChunkModel {
 };
 std::array<std::array<ChunkModel, CHUNK_SHAPES>, FACTIONS> models;
 
-ChunkModel Load(const std::string& name) {
+ChunkModel LoadChunk(const std::string& name) {
 	// the loader gives an empty model for a missing file and ends the game over it later (as ShotMesh.cpp)
 	if (!CFileHandler::FileExists(modelLoader.FindModelPath(name), SPRING_VFS_ZIP)) return {};
 	const S3DModel* m = modelLoader.LoadModel(name);
@@ -45,7 +45,7 @@ void System::LoadChunkModels() {
 	for (size_t f = 0; f < FACTIONS; f++) {
 		for (int32_t shape = 0; shape < CHUNK_SHAPES; shape++) {
 			const std::string name = std::string("debris/") + LETTERS[f] + "_" + std::to_string(shape + 1) + ".s3o";
-			models[f][shape] = Load(name);
+			models[f][shape] = LoadChunk(name);
 			missing += models[f][shape].model == nullptr ? 1 : 0;
 		}
 	}
