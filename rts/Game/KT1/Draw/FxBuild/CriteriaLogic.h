@@ -147,6 +147,7 @@ struct DeathRec {
 	bool deep = false;                       // died under water: no fire, debris or foam
 	int32_t parts = 0;
 	int32_t xsize = 0, zsize = 0;           // footprint in engine squares (1 square = 1 U)
+	ChunkSource chunks;                      // what its chunks are thrown from
 };
 
 enum class PlumeKind : uint8_t { Wisp, Cloud, Foam };
@@ -165,6 +166,9 @@ struct CriteriaEnv {
 	bool shakeOn = true;                     // the player's camera shake switch
 	bool underWater = false;                 // OnHit: the hit is under water, no flash or fire there
 	bool (*seen)(float, float, float) = nullptr;  // recheck queued bursts and plumes against current sight
+	const void* world = nullptr;             // for `ground`
+	float (*ground)(const void*, float, float) = nullptr;     // where a thrown chunk lands
+	Core::Fx::Vec3 eye;                      // the camera: far chunks do not smoke
 	bool Visible(const Core::Fx::Vec3& pos) const { return seen == nullptr || seen(pos.x, pos.y, pos.z); }
 };
 

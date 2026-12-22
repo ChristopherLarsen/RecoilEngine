@@ -47,6 +47,7 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Host/DrawSight.h" // KT1 hook: who sees a projectile
+#include "Game/KT1/Draw/FxBuild/FxBuildApi.h" // KT1 hook: the chunks a death throws
 #include "Game/KT1/Draw/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
@@ -856,6 +857,7 @@ void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 		}
 
+		if (modelType == MODELTYPE_S3O && thisPassMask == DrawFlags::SO_OPAQUE_FLAG) KT1::FxBuild::DrawThrownChunks(); // KT1 hook
 		DrawFlyingPieces(modelType);
 
 		CModelDrawerHelper::PopModelRenderState(modelType);
@@ -1041,6 +1043,7 @@ void CProjectileDrawer::DrawShadowOpaque()
 			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 		}
 
+		if (modelType == MODELTYPE_S3O) KT1::FxBuild::DrawThrownChunks(); // KT1 hook
 		DrawFlyingPieces(modelType);
 
 		CModelDrawerHelper::PopModelRenderState(modelType);

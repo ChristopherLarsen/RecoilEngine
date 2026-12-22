@@ -35,7 +35,7 @@ struct BlastAsk {
 using Ask = std::variant<Core::Fx::Teleport, Core::Fx::Sacrifice, Core::Fx::Remnant, Core::Fx::Crash, Core::Fx::Death,
 	Core::TimedRules::ChargeProgress, Core::TimedRules::ChargeFired, Core::Damage::DotTick, FootAsk, BlastAsk>;
 
-struct Wreck { int32_t feature = -1; float radius = 0.0f; };
+struct Wreck { int32_t feature = -1; float radius = 0.0f; uint8_t look = 0; };     // look: FeatureDefFx::wreckLook
 
 class System final : public Rule, public DrawSystem {
 public:
@@ -87,7 +87,7 @@ private:
 	void Pulse(const DrawContext& ctx, const Frame& f, const Env& e);
 	void Plants(const DrawContext& ctx, const Frame& f, const Env& e);
 	void Gather(const DrawContext& ctx);      // the units in view into `seen`
-	void Tint(int32_t feature) const;
+	void Tint(const Wreck& wreck) const;
 	void Apply(const DecalOut& out);
 
 	// UnitFxWorld.cpp

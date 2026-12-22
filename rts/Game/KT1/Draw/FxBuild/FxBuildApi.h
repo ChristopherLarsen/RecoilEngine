@@ -6,7 +6,7 @@
 // Lua (unsynced, dev scenes), Spring.KT1.FxBuild:
 //   Stats()          -> { beams, bands, welds, sparks, orbs, cost }
 //   State()          -> { effects, on, limiting, guard }
-//   CriteriaStats()  -> { hits, deaths, chains, debris, plumes, scorches, shakes }
+//   CriteriaStats()  -> { hits, deaths, chains, debris, plumes, scorches, shakes, chunks }
 //   ReclaimStats()   -> { parts, emitters, spawned }
 
 #ifndef KT1_FX_BUILD_API_H
@@ -26,6 +26,9 @@ bool CriteriaOn();
 void Hit(float x, float y, float z, int32_t weaponDef, bool underWater = false);
 // a footfall's camera shake (reach in map units, strength, time in seconds; the Lua's ShakeCamera on a step)
 void FootShake(float x, float y, float z, float reach, float strength, float time, float floor = 0.0f);
+
+// the chunks deaths throw; CProjectileDrawer calls it in its opaque and shadow passes, with the S3O render state set
+void DrawThrownChunks();
 
 void PushFxBuildBridge(lua_State* L);   // fills Spring.KT1.FxBuild (Rule::PushLua)
 

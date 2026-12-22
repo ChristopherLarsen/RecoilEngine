@@ -63,6 +63,7 @@ public:
 	void SetHosted(Part part, bool on);
 	bool DrawHosted(Part part);               // false: not hosted, or no frame stepped yet
 	bool CriteriaEnabled() const { return criteriaOn; }
+	void DrawChunks() const;                  // ChunkDraw.cpp: the wreckage in the air, in the projectile drawer's passes
 	const BuildStats& Beams() const { return beams.stats; }
 	uint32_t Reclaimers() const { return beamsMemory.reclaim; }
 	uint32_t Ghosts() const { return ghostsDrawn; }
@@ -76,6 +77,7 @@ private:
 	// KT1FxBuild.cpp
 	bool Prepare();                           // false: not ready, or no GL
 	void ReadSwitches();
+	void LoadChunkModels();                   // ChunkDraw.cpp
 
 	// FxBuildFrame.cpp
 	void Shake(const DrawContext& ctx);       // PreDraw: the camera offset of the live shakes

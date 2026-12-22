@@ -352,7 +352,7 @@ struct UnitFxConfig {
 	float lingering_every_s = 0.267f; // DESIGN
 	int dot_area_points = 3;          // DESIGN: points of an area tick
 	int dot_ticks_a_frame = 24;       // DESIGN
-	float wreck_tint[3] = {0.36f, 0.33f, 0.30f};   // DESIGN: a unit wreck's burnt colour
+	float wreck_tint[3] = {1.0f, 1.0f, 1.0f};   // DESIGN: times a unit wreck's look (the model shader's kt1WreckColor)
 	float char_size = 2.2f;           // DESIGN: a burnt plant's ring, times its radius
 	float char_alpha = 0.85f;         // DESIGN
 	float char_life = 150.0f;         // DESIGN

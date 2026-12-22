@@ -116,6 +116,7 @@ struct FeatureDefFx {
 	uint32_t flags = 0;
 	float radius = 0.0f, height = 0.0f;
 	uint8_t treePoints = 0;                    // knockable_single 1, knockable_cluster 3, else 0
+	uint8_t wreckLook = 0;                     // FactionTeamColor::Faction of a unit wreck's name; 0: none
 };
 
 // ---------------------------------------------------------------- per step

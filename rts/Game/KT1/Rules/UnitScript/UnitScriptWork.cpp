@@ -501,14 +501,14 @@ void CKT1UnitScript::Killed() {
 		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
 		wait = WT::MotionSeconds(delay, d.deathAnimS);
 		probe.deathDelay = wait;
-		DeathPlay(wait, overWater ? UA::DC_SINK : UA::DC_COLLAPSE, false);   // stays whole: no pieces thrown or hidden
+		DeathPlay(wait, overWater ? UA::DC_SINK : UA::DC_COLLAPSE);
 	} else {
 		wait = hold;
 	}
 	s.deathFrame = wreckDue > f ? wreckDue : f + US::SleepFrames(wait * MS, GAME_SPEED);   // the hull goes as its wreck comes
 }
 
-void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride, bool throwPieces) {
+void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride) {
 	const Definition& d = *definition;
 	UA::DeathIn in;
 	const float ground = CGround::GetHeightReal(unit->pos.x, unit->pos.z);
@@ -526,15 +526,11 @@ void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride, bool throwPiece
 	in.h = state->unit.h;
 	in.attachedFlag = PF_AttachedPose;
 	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
-	// (02-077/078, DS-000141) a ground unit throws a few of its pieces when it falls apart, turret first
+	// The unit falls whole. What flies off it is loose wreckage (Draw/FxBuild/Chunks.h), as the original throws only its
+	// debris projectiles (lua/defaultexplosions.lua, lines 328-381).
 	in.crit = CriteriaOn();
 	in.shatterFlags = UA::Death::SHATTER_FLAGS;
 	in.throwFlags = UA::Death::THROW_FLAGS;
-	if (throwPieces && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) {
-		std::vector<std::string> names;
-		for (const LocalModelPiece* piece : pieces) names.emplace_back(piece != nullptr && piece->original != nullptr ? piece->original->name.c_str() : "base");
-		in.thrown = UA::Death::Thrown(in.cls, names, in.base, unit->radius * 2.0f);
-	}
 	// the pose the death ends in, for the wreck
 	const float sign = in.variant % 2 == 0 ? 1.0f : -1.0f;   // even variants turn +, odd -; DESIGN: even and odd
 	const bool aboutZ = in.variant >= UA::Death::Z_VARIANT;
