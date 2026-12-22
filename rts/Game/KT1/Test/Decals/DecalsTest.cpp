@@ -298,6 +298,32 @@ KT1_CASE("DEC-MAP-NEAR", "05-004/20-007: grouped map decals use their near fade 
 	KT1_CHECK(!CutDecalDrawn(state, first).value_or(true) && CutDecalDrawn(state, second).value_or(false));
 }
 
+// TER-008 v8 G, I, K, L, P without a picture: the dev scene's decals (dev_ter008_decals.lua), the same cut list, the zoom given
+KT1_CASE("DEC-TER008-CASES", "TER-008 v8 G, I, K, L, P: a decal goes at its own cut-off in map units, whatever its size") {
+	constexpr float MU = 8.0f;     // PARITY: elmos in a map unit (TER-008 R11)
+	DressingState state;
+	DecalOutput out;
+	const auto lay = [&](float size, float cutoff) {
+		DecalRequest r;
+		r.halfX = r.halfZ = size * 0.5f;
+		r.cutoff = cutoff;
+		r.alpha = 1.0f;
+		return AddCutDecal(state, r, out);
+	};
+	const uint32_t fixture = lay(48.0f, 90.0f * MU), near80 = lay(48.0f, 80.0f * MU), far400 = lay(48.0f, 400.0f * MU);
+	const uint32_t small = lay(24.0f, 200.0f * MU), large = lay(192.0f, 200.0f * MU), tiny = lay(2.0f, 1.0e6f);
+	const auto drawn = [&](uint32_t handle, float zoom) {
+		ApplyZoom(state, zoom, 1.0f, out);
+		return CutDecalDrawn(state, handle).value();
+	};
+	KT1_CHECK(drawn(fixture, 710.0f) && !drawn(fixture, 730.0f));                                // G, I: 90 map units are 720 elmos
+	KT1_CHECK(drawn(near80, 40.0f * MU) && !drawn(near80, 150.0f * MU));                         // K
+	KT1_CHECK(drawn(far400, 40.0f * MU) && drawn(far400, 150.0f * MU));
+	KT1_CHECK(drawn(small, 199.0f * MU) && drawn(large, 199.0f * MU));                           // L: two sizes, one parameter
+	KT1_CHECK(!drawn(small, 201.0f * MU) && !drawn(large, 201.0f * MU));
+	KT1_CHECK(drawn(tiny, 6000.0f));                                                             // P: the build has no size limit
+}
+
 KT1_CASE("DEC-CUTOFF", "cut-offs by quantile as decal_cutoff.lua") {
 	DressingConfig c;
 	c.map_unit = 8.0f;
