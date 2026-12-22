@@ -174,6 +174,58 @@ KT1_CASE("UFXW-CONTRAIL-TOP", "contrails show only near the aircraft's own top s
 	KT1_CHECK_EQ(rig.counters.contrail, 2u);
 }
 
+KT1_CASE("UFXW-CONTRAIL-GROUND-SPEED", "a contrail goes by speed over the ground at any height; a climb adds nothing") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	KT1_CHECK(rig.config.trails.contrail_min_height == 0.0f);
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100), Seen(3, 100)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail, u.def.speed = 160, u.view.pos.y = 20, u.view.allied = true;
+	air[0].sample.vel = {5, 0, 0};           // 150 of 160 elmos/s, low
+	air[1].sample.vel = {3, 4, 0};           // 150 along its path, 90 over the ground
+	air[2].sample.vel = {3, 0, 4};           // 150 over the ground
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 2u);
+	KT1_CHECK_EQ(rig.s.tails.size(), 2u);
+	KT1_CHECK_EQ(rig.s.tails[1].unit, 3);
+}
+
+KT1_CASE("UFXW-CONTRAIL-VIEW-WIDTH", "the contrail cutoff goes by the width of the view at the aircraft's depth, not by its distance") {
+	Rig rig(testCase, 30);
+	Env e = rig.Ask();
+	const float eye[3] = {0, 200, 0}, dir[3] = {1, 0, 0};
+	e.viewWidth = KT1::Core::MeshDissolve::WidthRowOf(eye, dir, 0.5f);     // as wide as deep: 160 map units at 1280 elmos
+	e.viewWidthKnown = true;
+	std::vector<Seen> air{Seen(1, 100, 1270), Seen(2, 100, 1290), Seen(3, 100, 1700)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail, u.def.speed = 160, u.sample.vel = {5, 0, 0}, u.view.allied = true;
+	air[0].view.pos = {1270, 200, 0};
+	air[1].view.pos = {1290, 200, 0};
+	air[2].view.pos = {1270, 200, 1130};     // 1700 away at the side of the view, no deeper than the first
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.s.tails.size(), 2u);
+	KT1_CHECK_EQ(rig.s.tails[0].unit, 1);
+	KT1_CHECK_EQ(rig.s.tails[1].unit, 3);
+	rig.config.trails.contrail_view_width = 0.0f;                     // off: by camera distance, as before
+	EmitContrails(rig.s, rig.At(12), e, Views(air));
+	KT1_CHECK_EQ(rig.s.tails.size(), 1u);
+}
+
+KT1_CASE("UFXW-CONTRAIL-STAYS", "an aircraft that leaves top speed lays no more ribbon, and what it laid keeps its 1.5 s") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100)};
+	air[0].def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail, air[0].def.speed = 160, air[0].view.allied = true;
+	air[0].sample.vel = {5, 0, 0};
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	air[0].view.pos.x += 15;
+	EmitContrails(rig.s, rig.At(9), e, Views(air));
+	KT1_CHECK_EQ(rig.s.contrails.used, 1);
+	air[0].sample.vel = {3, 0, 0};
+	EmitContrails(rig.s, rig.At(12), e, Views(air));
+	KT1_CHECK_EQ(rig.s.tails.size(), 0u);
+	KT1_CHECK_EQ(rig.s.contrails.used, 1);
+	KT1_CHECK(Near(rig.s.contrails.slots[0].shape[2], 1.5f));
+}
+
 KT1_CASE("PORT-03-006-EXHAUST", "flying aircraft draw an exhaust glow behind the hull, larger with speed; landed ones none") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();
