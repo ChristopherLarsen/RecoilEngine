@@ -529,7 +529,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
-	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end() && U.loco == UA::L_LEGS)
+	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end())
 		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");

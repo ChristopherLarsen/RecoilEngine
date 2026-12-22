@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitScript: a walker that plays its model's own Walk, TurnLeft and TurnRight clips (customParams walk_clips) in place
+// KT1 UnitScript: a unit (of any locomotion) that plays its model's own Walk, TurnLeft and TurnRight clips (customParams walk_clips) in place
 // of the generic leg cycle.
 
 #ifndef KT1_CORE_UNIT_SCRIPT_WALK_CLIPS_H
