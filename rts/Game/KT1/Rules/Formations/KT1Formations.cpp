@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <unordered_map>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
@@ -840,14 +841,18 @@ void Formations::Lags() {
 			owns.push_back(InfoOf(*u).member.speed);
 		}
 		// 03-023: each capped member's live formation facts for the priority rules (lead, slot order, lag to the lead)
+		// the layer's leader and each id's first place in g.ids, found once for the group (neither changes in the loop)
+		const int32_t lead = std::find(ids.begin(), ids.end(), g.leader) != ids.end() ? g.leader : ids.front();   // 03-035: the layer's leader
+		std::unordered_map<int32_t, int> firstSlot;
+		firstSlot.reserve(g.ids.size());
+		for (size_t i = 0; i < g.ids.size(); ++i) firstSlot.emplace(g.ids[i], static_cast<int>(i));   // emplace keeps the first
 		for (const auto& [id, lag] : lags) {
 			CUnit* u = Doors::Unit(id);
 			CSupComGroundMoveType* mover = (u != nullptr)? dynamic_cast<CSupComGroundMoveType*>(u->moveType): nullptr;
 			if (mover == nullptr) continue;
-			const auto slot = std::find(g.ids.begin(), g.ids.end(), id);
-			if (slot == g.ids.end()) continue;
-			const int32_t lead = std::find(ids.begin(), ids.end(), g.leader) != ids.end() ? g.leader : ids.front();   // 03-035: the layer's leader
-			mover->SetFormationPriority(state.held[id].group, lead, static_cast<int>(slot - g.ids.begin()), static_cast<float>(lag));
+			const auto slot = firstSlot.find(id);
+			if (slot == firstSlot.end()) continue;
+			mover->SetFormationPriority(state.held[id].group, lead, slot->second, static_cast<float>(lag));
 		}
 		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15).
 		// Per layer: ground (and ships) and air each take their own reference lag (the midpoint of their capped

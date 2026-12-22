@@ -4372,9 +4372,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	const CSupComGroundMoveType* aheadHigher = nullptr;
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
-	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
-	if (!lazy) ownFacts.emplace(PriorityFactsOf(owner, this));
+	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner)
@@ -4518,7 +4517,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	// field of the owner changes in this serial candidate loop.
 	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
-	if (!lazy) ownFacts.emplace(PriorityFactsOf(owner, this));
+	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner || u->allyteam != owner->allyteam)
