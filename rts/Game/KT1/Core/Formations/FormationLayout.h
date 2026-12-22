@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Common/DetMath.h"
@@ -260,6 +261,10 @@ bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps, int32_t visitStep
 // 03-049: a def's anti-air flag when its customParams give none: it has weapons and every one may only target air
 // (each onlyTargetCategory mask non-zero and within the air mask)
 bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMask);
+// FRM-001: a def's intel flag (the rear class). PARITY: lua.nx2 lua/shared/formations/categorizeUnits.lua 10 gives it to
+// every land scout, armed or not. frm_intel decides when given; else a land def that may not cause a back-up
+// (frm_backup "0", which the unit data gives to scouts alone). Aircraft keep the class their params name.
+bool IntelByParams(std::string_view intel, std::string_view backup, bool fly);
 
 // L.Key: the batch key of one formation order (team, shift, rounded destination and facing, kind, travel, order)
 struct BatchKey {
