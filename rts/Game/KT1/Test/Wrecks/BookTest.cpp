@@ -771,6 +771,22 @@ KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious un
 	KT1_CHECK_EQ(run(0.0f), 6);      // 0.2 s
 }
 
+KT1_CASE("WRECK-UNFINISHED", "ECO-009 R1: a structure or an experimental leaves a wreck only when complete, any other unit from half built") {
+	// PARITY: Unit.lua CreateWreckage (none under 0.5; none under 1 for EXPERIMENTAL and STRUCTURE)
+	const auto dies = [](int def, float built) {
+		Game g;
+		g.Spawn(LAND, built);
+		return g.Kill(LAND, def, 0).outcome;
+	};
+	for (const int def : {T1, STRUCTURE, GIANT}) KT1_CHECK(dies(def, 0.49f) == Outcome::HalfBuilt);
+	for (const float built : {0.5f, 0.99f}) {
+		KT1_CHECK(dies(T1, built) == Outcome::Pending);
+		KT1_CHECK(dies(STRUCTURE, built) == Outcome::UnfinishedStructure);
+		KT1_CHECK(dies(GIANT, built) == Outcome::UnfinishedGiant);
+	}
+	for (const int def : {T1, STRUCTURE, GIANT}) KT1_CHECK(dies(def, 1.0f) == Outcome::Pending);
+}
+
 KT1_CASE("SHARE-4-REFUND", "an unfinished unit no army has room for leaves cost x progress in metal when more than half built, structures and giants too") {
 	const auto dies = [](int def, float progress, bool inFactory = false, float ground = 0) {
 		Game g;
