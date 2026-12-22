@@ -49,7 +49,8 @@ KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows
 	constexpr float V = 27.8f, REDUCE = 115, G = 4.9f, DT = 1.0f / 30;
 	KT1_CHECK(Near(ShortShotSpeed(V, 60, REDUCE), 20.08f, 0.01f));
 	KT1_CHECK(ShortShotSpeed(V, 115, REDUCE) == V && ShortShotSpeed(V, 0, REDUCE) == V);
-	for (const float d : {20.0f, 60.0f, 100.0f, 115.0f}) {
+	KT1_CHECK(Near(ShortShotSpeed(V, 28.75f, REDUCE), 13.9f, 1e-3f));   // CMB-014-L: a quarter of the distance, half the speed
+	for (const float d : {20.0f, 28.75f, 60.0f, 100.0f, 115.0f}) {
 		const float v = ShortShotSpeed(V, d, REDUCE);
 		const auto pitch = ArcPitch(T, v, G, d, 0, false);
 		KT1_CHECK(pitch && Near(*pitch, 0.5f * std::asin(G * REDUCE / (V * V)), 1e-3f));   // the speed's rule keeps one angle near

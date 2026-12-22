@@ -1137,6 +1137,122 @@ KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants acc
 	}
 }
 
+namespace {
+
+// CMD-006 v5 SF-006: a commander of rate 10 (unit 1), a target of work 400 and 800 energy (unit 3), factor 2
+struct Captors: Run {
+	float energy = 0;     // drawn so far
+	float mass = 0;       // asked for so far
+
+	explicit Captors(float second = 0) {
+		auto defs = Defs();
+		defs[SITE].buildTime = 400;
+		defs[SITE].energy = 800;
+		walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+		world.Add(3, SITE, 1, 1, 60);
+		Rate(1, 10);
+		if (second > 0) {
+			world.Add(4, BUILDER, 0, 1, 100);
+			Rate(4, second);
+		}
+	}
+	void Rate(int32_t id, float rate) {
+		Input speed = Change(Op::BuildSpeed, id);
+		speed.value = rate;
+		walk.Apply(speed);
+	}
+	// one settle; `income` is the energy the empty store gets per settle, none: a full store
+	void Settle(int i, float income = -1) {
+		world.asked.clear();
+		walk.Apply(Change(Op::CaptureStep, 1, 3));
+		if (world.units.contains(4)) walk.Apply(Change(Op::CaptureStep, 4, 3));
+		Step(3 * i);
+		if (world.asked.empty()) return;
+		mass += world.asked[1];
+		const float want = world.asked[2];
+		const float share = income < 0 || want <= income ? 1.0f : income / want;
+		energy += want * share;
+		walk.Grant(0, share, 3 * i, world);
+	}
+	int Until(int most, float income = -1) {   // settles until the target changes hands
+		for (int i = 0; i <= most; ++i) {
+			Settle(i, income);
+			if (world.Did("create 7")) return i;
+		}
+		return -1;
+	}
+};
+
+} // namespace
+
+KT1_CASE("CMD-006-H", "capture alone at a full store: 10 x 400 / (2 x 10) steps, 800 energy spread evenly, no mass") {
+	Captors r;
+	r.Settle(0);
+	KT1_CHECK(std::fabs(r.energy - 4) < 1e-4f);
+	Captors whole;
+	KT1_CHECK_EQ(whole.Until(250), 200);   // paid in settles 0 to 199, handed over in the next
+	KT1_CHECK(std::fabs(whole.energy - 800) < 0.02f && whole.mass == 0.0f);
+}
+
+KT1_CASE("CMD-006-I", "a second captor of half the rate: the commander counts two a step and is done in half the steps") {
+	Captors r(5);
+	KT1_CHECK_EQ(r.Until(250), 100);
+}
+
+KT1_CASE("CMD-006-J", "an empty store with half the income a step needs: a step every second settle, twice the time, the same energy") {
+	Captors r;
+	float progress = 0;
+	r.Settle(0, 2);
+	KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress == 0.0f);
+	r.Settle(1, 2);
+	KT1_CHECK(r.walk.CaptureProgress(3, progress) && std::fabs(progress - 0.005f) < 1e-6f);
+	Captors whole;
+	const int done = whole.Until(500, 2);
+	KT1_CHECK(done >= 399 && done <= 402);
+	KT1_CHECK(std::fabs(whole.energy - 800) < 0.1f);
+}
+
+KT1_CASE("CMD-006-K", "a paused builder asks for nothing and gains nothing, then goes on from the same fraction") {
+	Run r;
+	r.world.building[1] = 2;
+	r.Step(0);
+	KT1_CHECK(!r.world.asked.empty());
+	r.walk.Grant(0, 1, 0, r.world);
+	const float before = r.world.units[2].progress;
+	KT1_CHECK(before > 0.5f);
+	r.world.paused = true;
+	for (int i = 1; i <= 5; ++i) {
+		r.world.asked.clear();
+		r.Step(3 * i);
+		KT1_CHECK(r.world.asked.empty() && r.world.units[2].progress == before);
+	}
+	r.world.paused = false;
+	r.Step(18);
+	KT1_CHECK(!r.world.asked.empty());
+	r.walk.Grant(0, 1, 18, r.world);
+	KT1_CHECK(std::fabs(r.world.units[2].progress - before - (before - 0.5f)) < 1e-5f);
+}
+
+KT1_CASE("CMD-006-F2", "a wreck of 50 mass is used up at the same step with a full mass store as with an empty one") {
+	const auto steps = [](float stored, float& gained) {
+		Run r;
+		r.world.stored = {stored, 0};
+		r.world.features[5] = {true, false, {50, 0}, {50, 0}};
+		for (int i = 0; i < 40; ++i) {
+			r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+			r.Step(3 * i);
+			gained = r.world.gained.m;
+			if (!r.world.features.contains(5)) return i + 1;
+		}
+		return -1;
+	};
+	float into = 0, over = 0;
+	const int empty = steps(0, into);
+	KT1_CHECK_EQ(empty, 13);   // 4 a step (factor 4 x rate 10 x 0.1 s), the last step gives what is left
+	KT1_CHECK_EQ(steps(1000, over), empty);
+	KT1_CHECK(std::fabs(into - 50) < 1e-3f && std::fabs(over - 50) < 1e-3f);   // all offered: settlement fills the store, shares or drops it
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE-CAP", "a blocked transfer leaves the target intact without a carry pause or success event") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
