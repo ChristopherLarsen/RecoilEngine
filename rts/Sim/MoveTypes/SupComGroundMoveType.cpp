@@ -1518,7 +1518,8 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	QuadFieldQuery qfQuery;
 	quadField.GetUnitsExact(qfQuery, opos, fp * 5.0f + SQUARE_SIZE, false);
 
-	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
+	// march speed: the owner's facts are read on the first pair that needs them (most calls end without one); the owner does not change in the loop
+	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 
 	for (const CUnit* u: *qfQuery.units) {
 		if (!SupComOwnMover(u, owner))
@@ -1552,7 +1553,8 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		// 03-023: a higher-priority unit keeps its line and a lower one gives way; only an equal pair keeps the
 		// behind/id test (PTH-002 v8 R9)
 		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
-		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+		if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+		const int priority = KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));
 
 		if (priority > 0)
 			continue;
@@ -3098,13 +3100,19 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float lowEdge = latPos - std::max(footprintX, footprintZ) * 0.5f + FOOTPRINT_SIDE_EPS;
 				const float below = math::floor(lowEdge / SQUARE_SIZE) * SQUARE_SIZE - lowEdge + 0.001f;
 				const float above = below + SQUARE_SIZE;
-				std::vector<float> cands = {0.0f};
-				if (math::fabs(below) <= math::fabs(above)) { cands.push_back(below); cands.push_back(above); } else { cands.push_back(above); cands.push_back(below); }
-				for (int k = 1; k <= int(LINEUP_MAX / LINEUP_STEP) * 2; k++)
-					cands.push_back(LINEUP_STEP * float((k + 1) / 2) * ((k & 1)? 1.0f: -1.0f));
+				// march speed: the same list as before (0, the two edge shifts, then the grid either side), worked out per index so a blocked step allocates nothing
+				const bool belowFirst = math::fabs(below) <= math::fabs(above);
+				const size_t candCount = 3 + size_t(int(LINEUP_MAX / LINEUP_STEP) * 2);
+				const auto cand = [&](size_t i) -> float {
+					if (i == 0) return 0.0f;
+					if (i == 1) return belowFirst? below: above;
+					if (i == 2) return belowFirst? above: below;
+					const int g = int(i) - 2;
+					return LINEUP_STEP * float((g + 1) / 2) * ((g & 1)? 1.0f: -1.0f);
+				};
 
-				for (size_t k = 0; k < cands.size() && blocked; k++) {
-					const float d = cands[k];
+				for (size_t k = 0; k < candCount && blocked; k++) {
+					const float d = cand(k);
 					const float3 off = lat * d;
 
 					if (math::fabs(d) > LINEUP_MAX)
@@ -4036,7 +4044,11 @@ bool CSupComGroundMoveType::Update()
 		return false;
 	}
 
-	const bool moved = CGroundMoveType::Update();
+	bool moved;
+	{
+		KT1::StepCosts::Slice timer(KT1::StepCosts::GBase, KT1::StepCosts::Sample(gs->frameNum, owner->id));
+		moved = CGroundMoveType::Update();
+	}
 
 	// MOV-020 R1 (courses L6087, commander course 3 advance 1.1 elmos): while a unit with the waypoint dip coasts between
 	// queued points, the game's inserted waypoint step is first polled at the command AI's slow update (up to 15 frames
@@ -4422,9 +4434,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	const CSupComGroundMoveType* aheadHigher = nullptr;
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
-	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
-	if (!lazy) ownFacts.emplace(PriorityFactsOf(owner, this));
+	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner)
@@ -4568,7 +4579,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	// field of the owner changes in this serial candidate loop.
 	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
-	if (!lazy) ownFacts.emplace(PriorityFactsOf(owner, this));
+	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner || u->allyteam != owner->allyteam)

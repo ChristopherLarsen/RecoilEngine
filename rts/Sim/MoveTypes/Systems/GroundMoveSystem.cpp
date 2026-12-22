@@ -15,6 +15,7 @@
 #include "Sim/Ecs/Registry.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/Components/MoveTypesComponents.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -234,8 +235,17 @@ void GroundMoveSystem::Update() {
                     moveType->KeepInsideMap();
                 return;
             }
-            if (moveType->Update()) 
-                { SupComMoveTimers::Section st(SupComMoveTimers::GMovedEvent); eventHandler.UnitMoved(unit); }
+            const bool sample = KT1::StepCosts::Sample(gs->frameNum, unitId.value); // KT1 hook: Ground split, x13
+            bool moved;
+            {
+                KT1::StepCosts::Slice timer(KT1::StepCosts::GUpdate, sample);
+                moved = moveType->Update();
+            }
+            if (moved) {
+                SupComMoveTimers::Section st(SupComMoveTimers::GMovedEvent);
+                KT1::StepCosts::Slice timer(KT1::StepCosts::GMoved, sample);
+                eventHandler.UnitMoved(unit);
+            }
 
             #ifndef NDEBUG
             unit->SanityCheck();

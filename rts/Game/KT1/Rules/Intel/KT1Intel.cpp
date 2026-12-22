@@ -56,6 +56,7 @@
 
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
 #include "Game/KT1/Core/Intel/IntelContact.h"
+#include "Game/KT1/Core/Move/JobRange.h"
 #include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
@@ -83,6 +84,7 @@
 #include "System/StringHash.h"
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -232,7 +234,34 @@ private:
 		return (first ? LOS_CODE_FIRST : 0) + b;
 	}
 
-	void Decide(CUnit* u, UnitRec& r, int f, bool fresh) {
+	// ---- several cores in one step (march-speed 2026-12-22; mod option supcomintelpar, default off) ----
+	// Decide is two phases. Compute: for each (unit, army) pair, read the world as it is at the start of Run and write only the
+	// pair's own state (St, Memo, the unit's stealth step); it records the commit it wants in a fixed slot instead of doing it.
+	// Commit: serial, in id order then army order, exactly the serial path's ev / lcode / LosApply / Suppress / Hide. The job
+	// grouping is a constant (PAR_GROUP), so what runs where depends on the thread count only for scheduling, never for results.
+	// The one difference from the serial path (switch off): a decision no longer sees LOS side effects of earlier commits of this
+	// Run (event handlers of SetLosStatus); the same for every thread count.
+	struct Out { int a = 0; unsigned char now = 0; bool also = false, change = false, first = false, canMove = false, never = false; };
+	static constexpr int PAR_GROUP = 16;                                   // DESIGN: units per job; fixed so results do not depend on threads
+	static bool ParOn() { static const bool on = SupComSimSwitch::Get("SupComIntelPar", false); return on; }
+
+	// the commit of one decided pair (the serial path's, moved out unchanged)
+	void Commit(CUnit* u, const Out& o) {
+		const int a = o.a;
+		ev.push_back(u->id); ev.push_back(a); ev.push_back(o.now + ALSO * (o.also ? 1 : 0));
+		if (los != Los::Off) {
+			const int code = o.change ? LosApply(u, a, o.now, o.first, o.canMove, los == Los::On) : -1;
+			if (o.never && los == Los::On) {
+				if (auto* memory = IntelMemoryApi::Get()) memory->Suppress(a, u->id);
+				SupComGhosts::Hide(a, u);
+			}
+			if (los == Los::Check || rules.losVerify) lcode.push_back(code);
+		}
+	}
+
+	// out == nullptr: the serial path (commits at once, shared probe and counters). Else the compute phase: no commit, no shared writes.
+	void Decide(CUnit* u, UnitRec& r, int f, bool fresh, SupComIntIndex::Probe& pr, unsigned long long& nDec, unsigned long long& nSk,
+		Out* out = nullptr, int* outN = nullptr) {
 		using SupComIntIndex::SeesAny;
 		const int owner = u->allyteam;
 		const int d = u->unitDef->id;
@@ -284,14 +313,14 @@ private:
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
 				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
-					&& m->bits == bits && SupComIntIndex::Latest(probe, x, z, latest) && m->sg == SupComIntIndex::StructGen() && latest <= m->at) {
+					&& m->bits == bits && SupComIntIndex::Latest(pr, x, z, latest) && m->sg == SupComIntIndex::StructGen() && latest <= m->at) {
 					if (!SupComExactVerify::On()) {
-						++nSkip;
+						++nSk;
 						continue;                                      // as deciding again: no change (s.set is already true)
 					}
 					verify = true; was = s; evWas = ev.size(); lcWas = lcode.size();
 				}
-				++nDecide;
+				++nDec;
 			}
 			if (d == markerDef || mode == Viz::Never) {
 				now = ST_NONE; also = false;                            // 12-061: a sight source never creates a contact
@@ -336,15 +365,9 @@ private:
 			const bool hideGhost = mode == Viz::Never && (u->losStatus[a] & LOS_PREVLOS) != 0;
 			const bool first = !s.set, change = first || s.now != now || hideGhost;
 			if (s.Update(now, also, channels, f) || hideGhost) {   // a first visit sends every army, none too (Lua sets the LOS mask then)
-				ev.push_back(u->id); ev.push_back(a); ev.push_back(now + ALSO * (also ? 1 : 0));
-				if (los != Los::Off) {
-					const int code = change ? LosApply(u, a, now, first, df.canMove || mode == Viz::Never, los == Los::On) : -1;
-					if (mode == Viz::Never && los == Los::On) {
-						if (auto* memory = IntelMemoryApi::Get()) memory->Suppress(a, u->id);
-						SupComGhosts::Hide(a, u);
-					}
-					if (los == Los::Check || rules.losVerify) lcode.push_back(code);
-				}
+				const Out o{a, now, also, change, first, df.canMove || mode == Viz::Never, mode == Viz::Never};
+				if (out != nullptr) out[(*outN)++] = o;            // compute phase: the serial commit does it, in order
+				else Commit(u, o);
 			}
 			if (verify) {                                             // the skip's claim: the decision changed nothing
 				const bool same = s.now == was.now && s.also == was.also && s.channels == was.channels && s.frame == was.frame
@@ -380,6 +403,8 @@ private:
 			LOG("[INTELSKIP] f=%d decided %llu skipped %llu pairs since the last line", f, nDecide, nSkip);
 			nDecide = nSkip = 0;
 		}
+		const bool par = ParOn() && !SupComExactVerify::On();
+		if (par) work.clear();
 		for (const int id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
 			UnitRec& r = Rec(id);
@@ -387,8 +412,51 @@ private:
 			r.seen = true;
 			r.ally = u->allyteam;
 			if (r.fake) continue;
-			Decide(u, r, f, fresh);
+			if (par) work.push_back(Work{u, &r, fresh});
+			else Decide(u, r, f, fresh, probe, nDecide, nSkip);
 		}
+		if (par) RunParallel(f);
+	}
+
+	struct Work { CUnit* u; UnitRec* r; bool fresh; };
+	std::vector<Work> work;                   // scratch: this frame's units to decide, in id order
+	std::vector<Out> outs;                    // scratch: PAR slots per work item (one per army at most)
+	std::vector<int> outN;                    // scratch: pairs recorded per work item
+
+	// the two phases (see Out). Nothing here resizes a container the compute phase reads, so the jobs only touch their own slots.
+	void RunParallel(int f) {
+		const int n = int(work.size());
+		if (n == 0) return;
+		int maxId = 0;
+		for (const Work& w : work) maxId = std::max(maxId, w.u->id);
+		const size_t want = std::max<size_t>(size_t(maxId) + 1, recs.size());
+		for (auto& p : armies) {                                 // sizes StOf and MemoOf would grow to, once, in order
+			if (maxId >= int(p.second.st.size())) p.second.st.resize(want);
+			if (p.first >= 0) {
+				std::vector<Memo>& v = memos[p.first];
+				if (maxId >= int(v.size())) v.resize(want);
+			}
+		}
+		if (SkipOn()) {                                          // make every kind's version grid now: Latest then only reads
+			SupComIntIndex::Probe warm{PROBE_KINDS, 11, 0, {}};
+			unsigned long long ignored = 0;
+			SupComIntIndex::Latest(warm, 0.0, 0.0, ignored);
+		}
+		const size_t slots = std::max<size_t>(armies.size(), 1);
+		outs.assign(size_t(n) * slots, Out{});
+		outN.assign(size_t(n), 0);
+		const int jobs = KT1::Core::Move::JobCount(n, PAR_GROUP);
+		std::vector<unsigned long long> nd(size_t(jobs), 0), ns(size_t(jobs), 0);
+		for_mt(0, jobs, [&](const int job) {
+			SupComIntIndex::Probe local{PROBE_KINDS, 11, 0, {}};
+			KT1::Core::Move::RunGroup(n, PAR_GROUP, job, [&](int i) {
+				const Work& w = work[size_t(i)];
+				Decide(w.u, *w.r, f, w.fresh, local, nd[size_t(job)], ns[size_t(job)], &outs[size_t(i) * slots], &outN[size_t(i)]);
+			});
+		});
+		for (int j = 0; j < jobs; ++j) { nDecide += nd[size_t(j)]; nSkip += ns[size_t(j)]; }
+		for (int i = 0; i < n; ++i)                              // commit: id order, then army order, as the serial path
+			for (int k = 0; k < outN[size_t(i)]; ++k) Commit(work[size_t(i)].u, outs[size_t(i) * slots + size_t(k)]);
 	}
 
 	void ForgetUnit(int id) {

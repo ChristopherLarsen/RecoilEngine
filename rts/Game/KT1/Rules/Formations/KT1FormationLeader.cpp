@@ -210,6 +210,7 @@ void Formations::LeadPass(int32_t frame) {
 
 void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, int32_t frame) {
 	std::vector<CUnit*> members;
+	members.reserve(g.ids.size());   // march speed
 	for (const int32_t id : g.ids) {
 		const auto h = state.held.find(id);
 		CUnit* u = Afoot(id);

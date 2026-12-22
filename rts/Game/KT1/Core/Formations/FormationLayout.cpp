@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <tuple>
+#include <unordered_set>
 
 namespace KT1::Core::Formations {
 
@@ -913,6 +914,61 @@ bool PosIsFree(std::span<const AssignedSlot> assigned, Num x, Num z, Num sizeMu,
 	return true;
 }
 
+AssignedGrid::AssignedGrid(Num cell) : cell_(std::isfinite(cell) && cell > 0 ? static_cast<double>(cell) : 1.0) {}
+
+int64_t AssignedGrid::Key(int32_t cx, int32_t cz) const {
+	return (static_cast<int64_t>(cx) << 32) ^ static_cast<int64_t>(static_cast<uint32_t>(cz));
+}
+
+int32_t AssignedGrid::Cell(double v) const {
+	const double c = std::floor(v / cell_);
+	if (c > 1e9) return 1000000000;
+	if (c < -1e9) return -1000000000;
+	return static_cast<int32_t>(c);
+}
+
+void AssignedGrid::Add(const AssignedSlot& s) {
+	const uint32_t at = static_cast<uint32_t>(all_.size());
+	all_.push_back(s);
+	if (!std::isfinite(s.x) || !std::isfinite(s.z) || !std::isfinite(s.sizeMu)) {
+		loose_.push_back(at);
+		return;
+	}
+	widest_ = LuaMax(widest_, s.sizeMu);
+	cells_[Key(Cell(static_cast<double>(s.x)), Cell(static_cast<double>(s.z)))].push_back(at);
+}
+
+bool AssignedGrid::IsFree(Num x, Num z, Num sizeMu, Num mu, bool fly) const {
+	// the exact test of PosIsFree for one entry; a blocker is order-independent, so the visiting order does not matter
+	const auto blocks = [&](const AssignedSlot& s) {
+		if (s.fly != fly) return false;
+		const Num spacing = LuaMax(s.sizeMu, sizeMu) * mu;
+		return spacing > std::fabs(x - s.x) && spacing > std::fabs(z - s.z);
+	};
+	const Num reach = LuaMax(widest_, sizeMu) * mu;   // no finite entry's spacing is above this
+	const auto linear = [&]() {
+		for (const AssignedSlot& s: all_)
+			if (blocks(s)) return false;
+		return true;
+	};
+	if (!std::isfinite(x) || !std::isfinite(z) || !std::isfinite(reach) || !(mu > 0) || !(reach >= 0)) return linear();
+	for (const uint32_t i: loose_)
+		if (blocks(all_[i])) return false;
+	const double rx = static_cast<double>(reach), dx = static_cast<double>(x), dz = static_cast<double>(z);
+	const int32_t x0 = Cell(dx - rx) - 1, x1 = Cell(dx + rx) + 1, z0 = Cell(dz - rx) - 1, z1 = Cell(dz + rx) + 1;
+	const int64_t rect = static_cast<int64_t>(x1 - x0 + 1) * static_cast<int64_t>(z1 - z0 + 1);
+	if (rect > static_cast<int64_t>(all_.size()) + 1) return linear();   // a wide probe over few slots: the scan is cheaper
+	for (int32_t cx = x0; cx <= x1; ++cx) {
+		for (int32_t cz = z0; cz <= z1; ++cz) {
+			const auto it = cells_.find(Key(cx, cz));
+			if (it == cells_.end()) continue;
+			for (const uint32_t i: it->second)
+				if (blocks(all_[i])) return false;
+		}
+	}
+	return true;
+}
+
 bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ) {
 	int32_t attempts = 0;
 	for (int32_t radius = 1; attempts < MAX_PROBES; ++radius) {
@@ -940,10 +996,10 @@ void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutV
 	const Kind kind = KindOf(o.kind);
 	std::vector<Member> list;
 	list.reserve(members.size());
+	std::unordered_set<int32_t> seen;   // first occurrence of an id wins, as the scan of `list` did
+	seen.reserve(members.size());
 	for (const Member& m: members) {
-		bool seen = false;
-		for (const Member& l: list) seen = seen || l.id == m.id;
-		if (seen) continue;
+		if (!seen.insert(static_cast<int32_t>(m.id)).second) continue;
 		Member c = m;
 		c.cat = CategoryOf(m);
 		list.push_back(c);
