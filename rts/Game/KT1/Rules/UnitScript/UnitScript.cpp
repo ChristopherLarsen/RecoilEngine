@@ -139,9 +139,23 @@ void CKT1UnitScript::NativeFrame(int f) {
 		if (definition->hasRam) RamFrame(f);
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
+		FireSpins();    // every frame too: a sleeping unit's salvo must start and stop its barrels
 	}
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!s.aims.empty()) PollAims(f);
+}
+
+// No state of its own: a repeated Spin or StopSpin only restates the speed the piece goes to
+void CKT1UnitScript::FireSpins() {
+	const Definition& d = *definition;
+	const State& s = *state;
+	for (size_t i = 0; i < d.weapons.size() && i < unit->weapons.size(); ++i) {
+		const WeaponDef& w = d.weapons[i];
+		if (w.fireSpin < 0) continue;
+		const bool firing = unit->weapons[i]->salvoLeft > 0 || (i < s.unit.W.size() && s.unit.W[i].charging);
+		if (firing) Spin(w.fireSpin, w.fireSpinAxis, w.fireSpinSpeed, w.fireSpinAccel);
+		else StopSpin(w.fireSpin, w.fireSpinAxis, w.fireSpinAccel);
+	}
 }
 
 // NativeFrame precedes TickAllAnims. Follow the next actual yaw step, including
