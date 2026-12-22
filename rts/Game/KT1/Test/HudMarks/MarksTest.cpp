@@ -148,3 +148,13 @@ KT1_CASE("MARKS-CONTOURS", "a line at the water and six above it; a level crosse
 	const auto lines = Trace(slope, 5.0f);
 	KT1_CHECK(lines.size() == 1 && Near(lines[0].x1, 32.0f) && Near(lines[0].x2, 32.0f));
 }
+
+KT1_CASE("RND-006-I2", "R10: a selected unit's corner marks are never under the pixel floor, at the farthest zoom (tiny box) and every screen height") {
+	const float least = 3.0f;     // the floor of the 20-063 case; the pack's bracket_min_px is this argument
+	for (const float height: {720.0f, 1080.0f, 1440.0f, 2160.0f}) {
+		const float floor = least * std::max(1.0f, height / 1080.0f);
+		for (const float box: {0.0f, 1.0f, 4.0f, 10.0f, 40.0f, 400.0f})
+			KT1_CHECK(BracketWidth(box, box, height, least, 0.2f, 0.3f) >= floor - 1e-4f);
+		KT1_CHECK(Near(BracketWidth(0.0f, 0.0f, height, least, 0.2f, 0.3f), floor));
+	}
+}
