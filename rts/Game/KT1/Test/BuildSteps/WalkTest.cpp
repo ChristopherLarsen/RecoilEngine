@@ -1571,3 +1571,67 @@ KT1_CASE("ECO-006-G", "a factory of rate 8 and its assistant of rate 4 build two
 		KT1_CHECK(settles == 334 || settles == 335);   // 33.33 s of work; a factory's unit finishes one settle after its last payment
 	}
 }
+
+// ECO-008 v4 cases H, I, J over fixture SF-ECO-8: reclaim_rate_factor 3, builder build_rate 8 (24 mass per second),
+// a wreck of 120 mass, no energy, multiplier 1, 10 settles (ticks) per second. The wreck's value and rate come from its
+// full values (`maxima`); `left` is the share still there. Tolerances: mass 24 x one tick, times one tick.
+// Source behind the text: the original's Prop.lua GetReclaimCosts (time from MaxMassReclaim / build rate, not from what is left)
+// and UpdateReclaimLeft (left clamped to the health share).
+namespace {
+
+struct Eco8: Run {
+	Eco8() {
+		Values v = Active();
+		v.reclaimFactor = 3;
+		std::vector<DefFacts> d = Defs();
+		d[BUILDER].buildSpeed = 8;
+		walk.Init(16, 2, v, d, {CAPTURE_COMMAND});     // a fresh walk: the fixture of this requirement
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	}
+	int32_t settles = 0;
+	// one tick of the builder's reclaim step on wreck 5 (what the gadget does each settle)
+	void Tick() {
+		walk.Apply(Change(Op::FeatureStep, 1, 5));
+		Step(3 * settles++);
+	}
+	bool Gone() const { return world.features.count(5) == 0; }
+};
+
+} // namespace
+
+KT1_CASE("ECO-008-H", "v4 a 120-mass wreck at half its maximum health goes at the rate of the full value: 24 a second, gone at 2.5 s with 60 gained") {
+	Eco8 r;
+	r.world.features[5] = {true, false, {60, 0}, {120, 0}};     // left 60 of a full 120
+	r.Tick();
+	KT1_CHECK(std::fabs(r.world.gained.m - 2.4f) < 1e-3f);       // 24 a second: 2.4 a tick, not 4.8
+	while (r.settles < 23) r.Tick();
+	KT1_CHECK(!r.Gone());                                         // not gone at 2.3 s
+	while (r.settles < 26) r.Tick();
+	KT1_CHECK(r.Gone());                                          // gone at 2.5 s, to within one tick
+	KT1_CHECK(std::fabs(r.world.gained.m - 60.0f) < 0.01f);
+}
+
+KT1_CASE("ECO-008-I", "v4 a builder paused from 1 s to 3 s gains nothing then: 24 by 1 s, 24 at 3 s, wreck gone at 7 s with 120 (R5)") {
+	Eco8 r;
+	r.world.features[5] = {true, false, {120, 0}, {120, 0}};
+	while (r.settles < 10) r.Tick();                              // t = 0 .. 1 s
+	KT1_CHECK(std::fabs(r.world.gained.m - 24.0f) < 0.05f);
+	r.world.pausedUnit = 1;
+	while (r.settles < 30) r.Tick();                              // t = 1 .. 3 s
+	KT1_CHECK(std::fabs(r.world.gained.m - 24.0f) < 0.05f);
+	KT1_CHECK(!r.Gone());
+	r.world.pausedUnit = NONE;
+	while (r.settles < 68) r.Tick();
+	KT1_CHECK(!r.Gone());                                         // 6.8 s
+	while (r.settles < 72) r.Tick();
+	KT1_CHECK(r.Gone());                                          // 7 s, to within one tick
+	KT1_CHECK(std::fabs(r.world.gained.m - 120.0f) < 0.05f);
+}
+
+KT1_CASE("ECO-008-J", "v4 a 0.5-mass wreck with no energy is gone after one tick with 0.5 gained (R1: at least one tick)") {
+	Eco8 r;
+	r.world.features[5] = {true, false, {0.5f, 0}, {0.5f, 0}};
+	r.Tick();
+	KT1_CHECK(r.Gone());
+	KT1_CHECK(std::fabs(r.world.gained.m - 0.5f) < 1e-4f);
+}
