@@ -45,6 +45,42 @@ float Param(const Params& cp, const char* key, float fallback) {
 
 std::map<int, bool> selected;   // by unit def id: the def is this class's
 
+
+// The clip file of the model package (tools/art/model3d/convert.py). A missing file, clip or piece gives an empty set: the
+// generic cycle stays until the model that carries them is in.
+template<class PieceOf>
+US::WalkClips::Set ReadWalkClips(const std::string& name, const PieceOf& pieceOf) {
+	namespace WC = US::WalkClips;
+	WC::Set out;
+	LuaParser file("scripts/clips/" + name, SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
+	file.SetLowerKeys(false);
+	file.SetLowerCppKeys(false);
+	if (!file.Execute()) return out;
+	for (int c = 0; c < WC::COUNT; ++c) {
+		const LuaTable clip = file.GetRoot().SubTable(WC::NAMES[c]);
+		const LuaTable tracks = clip.SubTable("pieces");
+		std::vector<std::string> names;
+		tracks.GetKeys(names);
+		std::sort(names.begin(), names.end());
+		out.clips[c].seconds = clip.GetFloat("seconds", 0);
+		for (const auto& key : names) {
+			const LuaTable t = tracks.SubTable(key);
+			const std::string kind = t.GetString("kind", ""), axis = t.GetString("axis", "");
+			const LuaTable keys = t.SubTable("keys");
+			const int piece = pieceOf(t.GetString("piece", key));
+			if (piece < 0 || (kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || keys.GetLength() < 1) {
+				LOG_L(L_WARNING, "[KT1] UnitScript: %s: clip track %s does not fit the model, the generic walk stays", name.c_str(), key.c_str());
+				return {};
+			}
+			WC::Track track{piece, axis[0] - 'x', kind == "turn", {}};
+			for (int i = 1; i <= keys.GetLength(); ++i)
+				track.keys.push_back({keys.SubTable(i).GetFloat(1, 0), keys.SubTable(i).GetFloat(2, 0)});
+			out.clips[c].tracks.push_back(std::move(track));
+		}
+	}
+	return out;
+}
+
 } // namespace
 
 // what the readers share: the model's pieces by name, and the descriptor
@@ -458,6 +494,8 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
+	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end() && U.loco == UA::L_LEGS)
+		out.clips = ReadWalkClips(walk->second, [&](const std::string& n) { return in.P(n); });
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	{   // airfx-hover-naval-bones: the original's named effect bones
 		const auto find = [&](const std::string& n) { return in.P(n); };
