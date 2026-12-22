@@ -26,6 +26,7 @@
 #include "Game/KT1/Rules/Builders/BuildersApi.h"
 #include "Game/KT1/Core/Builders/UnderwaterLock.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the egg pieces are sim geometry
@@ -214,6 +215,31 @@ void Exp::Created(int32_t id, int32_t def, int32_t builder) {
 	state.BuildStarted(id, builder, state.Of(def).flies);     // an aircraft takes a slot from the build's first frame
 }
 
+// PARITY: UEL0401_script.lua: a mobile factory with a bay makes its unit on the bay's build point, out of sight until the bay is open.
+// noDraw is not saved: it is set again every step.
+void Exp::InBays() {
+	for (const auto& [id, carrier] : state.external) {
+		CUnit* u = Doors::Unit(id);
+		const CUnit* c = Doors::Unit(carrier);
+		float3 at;
+		bool open = false;
+		if (u == nullptr || c == nullptr || !UnitScripts::ProductBay(*c, at, open)) continue;
+		u->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);   // it stands inside its carrier's hull; saved
+		Doors::PlaceAt(*u, at.x, at.y, at.z);
+		u->SetHeading(c->heading, false, false, 0.0f);
+		u->noDraw = !open;
+	}
+}
+void Exp::LeaveBays(int32_t id) {
+	for (const auto& [product, carrier] : state.external) {
+		CUnit* u = (product == id || carrier == id) ? Doors::Unit(product) : nullptr;
+		if (u == nullptr) continue;
+		u->noDraw = false;
+		u->SetCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+		u->Block();
+	}
+}
+
 // SPC-015 v11: a non-flying build is never stored or ridden; it leaves beside its carrier at once, as FactoryUnit.lua's roll-off
 void Exp::RollOff(int32_t id, int32_t carrier) {
 	CUnit* u = Doors::Unit(id);
@@ -227,6 +253,7 @@ void Exp::RollOff(int32_t id, int32_t carrier) {
 }
 
 void Exp::Finished(int32_t id, int32_t def, int32_t team) {
+	LeaveBays(id);
 	if (const std::optional<EX::Finish> done = state.BuildFinished(id); done) {
 		const int32_t c = done->carrier;
 		if (done->external) {
@@ -290,6 +317,7 @@ void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool re
 	for (size_t i = 0; i < state.live.size(); ++i)
 		if (state.live[i].unit == id) { state.Drop(i); break; }
 	state.EndHatch(id);                                      // a hatching egg gone early: nothing left to sink
+	LeaveBays(id);
 	state.UnitGone(id);
 }
 
@@ -346,6 +374,7 @@ void Exp::Frame(int32_t f) {
 		const CUnit* carrier = Doors::Unit(c);
 		if (u != nullptr && carrier != nullptr) Doors::PlaceAt(*u, carrier->pos.x, carrier->pos.y, carrier->pos.z);
 	}
+	InBays();
 	Orders();
 	// a hatched egg opens, sinks EGG_SINK_DEPTH at EGG_SINK_RATE, then is removed without a trace; its hatched unit
 	// stands where it was made and is left alone. The sink is counted in Core steps, not driven from pos.y:

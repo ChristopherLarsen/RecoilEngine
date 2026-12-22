@@ -647,6 +647,9 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 		}
 	}
 	out.hasRoleClips = set.Any();
+	// spc_unit_builder: a mobile factory (Rules/Exp); the build arms of an engineer open over nothing
+	const auto maker = def.customParams.find("spc_unit_builder");
+	if (set.Has(CP::BUILD_OPEN) && maker != def.customParams.end() && (maker->second == "1" || maker->second == "true")) out.productPad = in.P("pad");
 }
 
 // pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init
