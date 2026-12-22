@@ -127,7 +127,7 @@ KT1_CASE("UNITSCRIPT-CARRIED-GAIT", "22-005 pickup holds the gait and invalidate
 	KT1_CHECK(u.speed == 0 && u.vs == 0 && u.vsPrev == 0 && u.acc == 0 && u.turn == 0);
 }
 
-KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo") {
+KT1_CASE("UNITSCRIPT-02", "a charge runs once, or before every salvo, whoever the target is") {
 	ShotDef d; d.charge = 0.5f;
 	ShotState s;
 	World w; w.charge = true;
@@ -135,7 +135,7 @@ KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo"
 	KT1_CHECK(BlockSalvo(d, s, 7, 104, 10, w) && w.wound > 0.7f);
 	KT1_CHECK(!BlockSalvo(d, s, 7, 105, 10, w) && w.wound == 1.0f);
 	KT1_CHECK(!BlockSalvo(d, s, 7, 106, 10, w));
-	KT1_CHECK(BlockSalvo(d, s, 8, 107, 10, w));       // another target
+	KT1_CHECK(!BlockSalvo(d, s, 8, 107, 10, w));      // another target: neither OnLostTarget nor OnGotTarget
 	KT1_CHECK(!BlockSalvo(d, s, 8, 112, 10, w));
 	d.again = true;
 	KT1_CHECK(!BlockSalvo(d, s, 8, 113, 10, w));      // it goes, and the next one charges
@@ -154,6 +154,54 @@ KT1_CASE("UNITSCRIPT-CHARGE-EVERY-SALVO", "every charged weapon charges again be
 	KT1_CHECK(BlockSalvo(d, s, 7, 230, 10, w));       // after the reload, the same target charges again
 	KT1_CHECK(BlockSalvo(d, s, 7, 244, 10, w));
 	KT1_CHECK(!BlockSalvo(d, s, 7, 245, 10, w));
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-TARGET-CHANGE", "another target in the middle of a charge does not delay the shot") {
+	ShotDef d; d.charge = d.muzzle = d.aimCharge = 1; d.again = true;
+	ShotState s;
+	World w;
+	const auto blocked = [&](int target, int f) { return BlockAim(d, s, target, f) || BlockSalvo(d, s, target, f, 30, w); };
+	KT1_CHECK(blocked(7, 570) && blocked(7, 584));
+	KT1_CHECK(blocked(8, 585) && s.cstart == 570);     // the glow runs on as well
+	KT1_CHECK(blocked(NO_TARGET, 599));                // a ground point too
+	KT1_CHECK(!blocked(8, 600));
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-TARGET-LOST", "a charge without a target: dropped at the price of the cycle, run on, or begun anew") {
+	World w;
+	{	// T2-ARTY-Z: a shot every 600 frames, the last 30 of them its muzzle charge
+		ShotDef d; d.charge = d.muzzle = 1; d.again = true;
+		ShotState s;
+		KT1_CHECK(LoseTarget(d, s, 560, 570, 30) == UNSET);     // no charge runs
+		KT1_CHECK(BlockSalvo(d, s, 7, 570, 30, w));
+		KT1_CHECK(LoseTarget(d, s, 585, 570, 30) == 1170);      // the period runs from 570
+		KT1_CHECK(LoseTarget(d, s, 586, 570, 30) == UNSET);     // told once
+		KT1_CHECK(BlockSalvo(d, s, 7, 1170, 30, w) && BlockSalvo(d, s, 7, 1199, 30, w));   // the same target charges anew
+		KT1_CHECK(!BlockSalvo(d, s, 7, 1200, 30, w));
+	}
+	{	// T3-ARTY-Z: half a second runs on; a target back in time gets the shot, else the shot is spent
+		ShotDef d; d.charge = d.muzzle = 0.5f; d.again = true;
+		ShotState s;
+		KT1_CHECK(BlockSalvo(d, s, 7, 297, 30, w));
+		KT1_CHECK(LoseTarget(d, s, 304, 297, 30) == UNSET && LoseTarget(d, s, 311, 297, 30) == UNSET);
+		ShotState back = s;
+		KT1_CHECK(!BlockSalvo(d, back, 8, 312, 30, w));
+		KT1_CHECK(LoseTarget(d, s, 312, 297, 30) == 609);
+		KT1_CHECK(BlockSalvo(d, s, 8, 609, 30, w) && !BlockSalvo(d, s, 8, 624, 30, w));
+	}
+	{	// a rack charge is idle again: no period is spent, the next target charges from the start
+		ShotDef d; d.charge = d.aimCharge = 1; d.again = true;
+		ShotState s;
+		KT1_CHECK(!BlockAim(d, s, 7, 100) && BlockSalvo(d, s, 7, 100, 30, w));
+		KT1_CHECK(LoseTarget(d, s, 115, 150, 30) == UNSET && s.cstart == UNSET);
+		KT1_CHECK(BlockSalvo(d, s, 7, 135, 30, w) && BlockSalvo(d, s, 7, 164, 30, w) && !BlockSalvo(d, s, 7, 165, 30, w));
+	}
+	{	// both: the fire call comes after the rack charge
+		ShotDef d; d.charge = 3; d.muzzle = 1; d.again = true;
+		ShotState s;
+		KT1_CHECK(BlockSalvo(d, s, 7, 100, 30, w) && LoseTarget(d, s, 159, 10, 30) == UNSET && s.readyAt == UNSET);
+		KT1_CHECK(BlockSalvo(d, s, 7, 200, 30, w) && LoseTarget(d, s, 260, 10, 30) == 300);
+	}
 }
 
 KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pulse pays once a period") {
@@ -226,7 +274,7 @@ KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a gro
 	KT1_CHECK(!BlockAim(d, s, 3, 0));
 	d.aimCharge = 1;
 	KT1_CHECK(!BlockAim(d, s, 3, 0) && s.cstart == 0);
-	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 5) && s.cstart == 5);    // a ground point too: the combat script's charge
+	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 5) && s.cstart == 0);    // another target, a ground point too: the charge runs on
 	KT1_CHECK(!ChargeExpired(s, 20) && ChargeExpired(s, 21));
 	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 21) && s.cstart == 21);   // not asked for 16 frames: again
 	KT1_CHECK(!ChargeExpired(s, 21));
@@ -240,7 +288,8 @@ KT1_CASE("UNITSCRIPT-GROUND-CHARGE", "DS-000149: a charged shot at a ground poin
 	KT1_CHECK(blocked(0) && blocked(9) && w.paid == 0);
 	KT1_CHECK(!blocked(10) && w.paid == 50);
 	KT1_CHECK(blocked(11) && blocked(20) && w.paid == 50);   // the next salvo charges again
-	KT1_CHECK(blocked(40) && blocked(49));                   // left alone past the gap: a whole new charge
+	KT1_CHECK(LoseTarget(d, s, 21, 10, 10) == UNSET);        // the order is gone
+	KT1_CHECK(blocked(40) && blocked(49));                   // the next one: a whole new charge
 	w.rich = false;
 	KT1_CHECK(blocked(50) && w.paid == 50);                  // charged, but the store cannot pay
 	w.rich = true;
