@@ -2055,6 +2055,16 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 
 			}
 
+			// PARITY: a dragged line or wall issues no order for a step that cannot be built (original IssueBuildDragOrders)
+			if (buildInfos.size() > 1) {
+				std::erase_if(buildInfos, [](const BuildInfo& at) {
+					CFeature* feature = nullptr;
+					return CGameHelper::TestUnitBuildSquare(at, feature, gu->myAllyTeam, false) == CGameHelper::BUILDSQUARE_BLOCKED;
+				});
+				if (buildInfos.empty())
+					return defaultRet;
+			}
+
 			if (!preview) {
 				// only issue if more than one entry, i.e. user created some
 				// kind of line/area queue (caller handles the last command)
