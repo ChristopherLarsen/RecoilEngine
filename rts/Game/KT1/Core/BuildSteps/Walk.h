@@ -117,6 +117,7 @@ public:
 	UnitId PadWatch(UnitId factory) const { return rolloff.Watching(factory); }   // Rolloff::Watching
 	void BuiltTargets(std::vector<UnitId>& out) const;
 	bool PaidOf(UnitId target, Amounts& out) const;
+	Hold HoldOf(UnitId unit) const { return Valid(unit) ? At(unit).holdNow : FREE; }
 	bool CaptureProgress(UnitId target, float& out) const;
 	bool WreckMult(int32_t feature, float& out) const;
 	void PendingWrecks(std::vector<UnitId>& out) const;
@@ -201,7 +202,6 @@ private:
 	void Push(Event event);
 
 	void SetHold(UnitId unit, Hold hold);
-	Hold HoldOf(UnitId unit) const { return Valid(unit) ? At(unit).holdNow : FREE; }
 	// the maker's hold as its assistants show it: a pause is the maker's own (DS-000164)
 	Hold SharedHold(UnitId maker) const { return HoldOf(maker) == PAUSED ? FREE : HoldOf(maker); }
 	void StartHealth(World& world);
