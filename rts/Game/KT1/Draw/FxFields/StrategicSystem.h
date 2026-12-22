@@ -81,7 +81,6 @@ private:
 	struct Shell {
 		Vec3 last, land;
 		bool hasLast = false, hasLand = false, live = false;
-		int landStep = 0;
 	};
 	struct Impact { Vec3 at; float t0 = 0.0f; bool ring = false, crater = false, shake = false; };
 	struct Burst { Vec3 at; float t0 = 0.0f; bool on = false; };
@@ -140,7 +139,6 @@ private:
 	void DrawWorld(const DrawContext& ctx);
 	void DrawStrategic(const DrawContext& ctx);
 	void DrawInterceptors(const CameraFacts& cam);
-	void DrawShells();
 	void DrawPools(const DrawContext& ctx);
 	void DrawTactical(const DrawContext& ctx);
 	void DrawTacticalOne(const CameraFacts& cam, const Tactical& m, float fraction);
