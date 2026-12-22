@@ -45,7 +45,7 @@ struct Friend {                      // a finished unit of the same army, not th
 	float health = 0, maxHealth = 0;
 };
 struct Wreck {
-	int32_t id = -1;                 // the feature id
+	int32_t id = -1;                 // the feature id; under 0: a standing enemy (its unit id less the unit limit)
 	float x = 0, z = 0;
 	float metal = 0;
 };
@@ -76,6 +76,7 @@ public:
 
 	// the builder step's search, within `radius` of (x, z)
 	virtual void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) = 0;
+	// every wreck, map object and standing enemy worth reclaiming as the stores are, one that yields only energy too
 	virtual void Wrecks(float x, float z, float radius, std::vector<Wreck>& out) = 0;
 
 	// the pathfinder's way for the unit's move class; nothing for aircraft or when it fails

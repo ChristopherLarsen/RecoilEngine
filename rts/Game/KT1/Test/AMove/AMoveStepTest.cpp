@@ -269,17 +269,58 @@ KT1_RATE_CASE("AM-BUILDER", "an armed builder repairs near the route; an enemy e
 	KT1_CHECK_EQ(run.world.Take(), std::string("drive 1 1000,0"));
 }
 
-KT1_RATE_CASE("AM-BUILDER-WRECK", "with no friend to repair the nearest wreck with metal near the route is reclaimed") {
+// PARITY:faf-re CUnitPatrolTask.cpp:626-642: a prop that yields only energy counts too (the port leaves out what the
+// stores have no room for)
+KT1_RATE_CASE("AM-BUILDER-WRECK", "the nearest map object near the route is reclaimed, a tree without metal too") {
 	Run run;
-	Ord::DefFacts builder = Soldier();
-	builder.Set(Ord::DefFlag::Repairs, true);
-	builder.Set(Ord::DefFlag::IsBuilder, true);
-	run.world.Add(1, 0, 0, builder);
+	run.world.Add(1, 0, 0, Builder());
 	run.world.wrecks = {{4, 100, 0, 0}, {6, 300, 0, 5}, {8, 200, 0, 5}, {9, 100, 400, 50}};
 	run.Start(1, 1000, 0);
 	run.world.Take();
 	run.Step();
-	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 8"));
+	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
+}
+
+// PARITY:faf-re CUnitPatrolTask.cpp:642, 671, 679, 698-706
+KT1_RATE_CASE("AM-BUILDER-ONE-JOB", "repairs, map objects and standing enemies compete by weighted distance, along the whole leg") {
+	struct Row {
+		float friendX;
+		std::vector<Wreck> wrecks;
+		const char* want;
+	};
+	const Row rows[] = {
+		{100, {{4, 120, 0, 5}}, "reclaim 1 4"},                  // 100^2 x 2 against 120^2
+		{100, {{4, 160, 0, 5}}, "repair 1 2"},                   // 160^2 is more than 100^2 x 2
+		{900, {{4, 100, 0, 5}, {-3, 130, 0, 1}}, "reclaim 1 -3"},   // an enemy: 130^2 / 2 against 100^2
+		{900, {}, "repair 1 2"},                                 // out of sight (400), on the leg
+	};
+	for (const Row& row : rows) {
+		Run run;
+		run.world.Add(1, 0, 0, Builder());
+		run.world.Add(2, row.friendX, 0, Soldier()).health = 10;
+		run.world.wrecks = row.wrecks;
+		run.Start(1, 1000, 0);
+		run.world.Take();
+		run.Step();
+		KT1_CHECK_EQ(run.world.Take(), std::string(row.want));
+	}
+}
+
+// PARITY:faf-re CUnitPatrolTask.cpp:649 (mMembership): one that could not be reached does not hold the unit for ever
+KT1_RATE_CASE("AM-BUILDER-ONCE", "a map object is chosen once per leg; a new order starts again") {
+	Run run;
+	run.world.Add(1, 0, 0, Builder());
+	run.world.wrecks = {{4, 100, 0, 5}, {6, 300, 0, 5}};
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	Walker w = run.W();
+	KT1_CHECK(BuilderStep(w, 1, 0, 0) && BuilderStep(w, 1, 0, 0) && !BuilderStep(w, 1, 0, 0));
+	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4; reclaim 1 6"));
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	Walker again = run.W();
+	KT1_CHECK(BuilderStep(again, 1, 0, 0));
+	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
 }
 
 KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slowest one's speed until their task ends") {

@@ -134,6 +134,7 @@ void State::Init(int32_t maxUnits, int32_t allyTeams, const Params& p) {
 	units.Own(back);
 	units.Own(arrival);
 	units.Own(route);
+	units.Own(picked);
 	wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, maxUnits);
 	changed.Init(maxUnits);
 	stepping.Init(maxUnits);

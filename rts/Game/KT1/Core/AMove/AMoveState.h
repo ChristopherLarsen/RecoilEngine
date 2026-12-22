@@ -138,6 +138,7 @@ public:
 	Column<Headway> back;            // headway on the way back to the route
 	Column<Headway> arrival;         // headway near the goal
 	Column<Route> route;
+	Column<std::vector<int32_t>> picked;   // the map objects this leg's builder steps took, ascending (faf-re CUnitPatrolTask mMembership)
 
 	DueWheel wheel;
 	SortedIdList changed;            // front order changed since the last step

@@ -14,7 +14,7 @@ using Registry::Writer;
 
 constexpr size_t MOST = 1u << 22;     // DESIGN: far above any list AMove keeps (points, boxes, events)
 constexpr size_t ID_BYTES = 4;        // DESIGN: an I32 or U32
-constexpr size_t TASK_BYTES = 85;     // DESIGN: the least one task takes as written below (empty route)
+constexpr size_t TASK_BYTES = 89;     // DESIGN: the least one task takes as written below (empty route)
 constexpr size_t POINT_BYTES = 8;     // DESIGN: Point as written below
 constexpr size_t BOX_BYTES = 16;      // DESIGN: LegBox as written below
 constexpr size_t ATTACKER_BYTES = 8;  // DESIGN: Attacker as written below
@@ -68,6 +68,8 @@ void PutTask(Writer& w, const State& s, DenseIndex::Slot i) {
 	w.I32(s.due[i]); w.I32(s.pickDue[i]); w.U8(s.flags[i]); w.F32(s.uncappedSpeed[i]);
 	Put(w, s.back[i]); Put(w, s.arrival[i]);
 	Put(w, s.route[i]);
+	PutCount(w, s.picked[i].size());
+	for (const int32_t id : s.picked[i]) w.I32(id);
 }
 bool GetTask(Reader& r, State& s, DenseIndex::Slot i, size_t maxUnits) {
 	s.mode[i] = r.U8();
@@ -78,7 +80,16 @@ bool GetTask(Reader& r, State& s, DenseIndex::Slot i, size_t maxUnits) {
 	s.resume[i].set = r.Bool(); s.resume[i].x = r.F32(); s.resume[i].z = r.F32();
 	s.due[i] = r.I32(); s.pickDue[i] = r.I32(); s.flags[i] = r.U8(); s.uncappedSpeed[i] = r.F32();
 	Get(r, s.back[i]); Get(r, s.arrival[i]);
-	return Get(r, s.route[i]) && r.Ok();
+	if (!Get(r, s.route[i])) return false;
+	size_t n = 0;
+	if (!GetCount(r, n, MOST, ID_BYTES)) return false;
+	std::vector<int32_t>& picked = s.picked[i];
+	picked.assign(n, 0);
+	for (size_t k = 0; k < n; ++k) {
+		picked[k] = r.I32();
+		if (!r.Ok() || picked[k] < 0 || (k > 0 && picked[k] <= picked[k - 1])) return false;   // ascending, unique
+	}
+	return r.Ok();
 }
 
 void Put(Writer& w, const SortedIdList& list) {

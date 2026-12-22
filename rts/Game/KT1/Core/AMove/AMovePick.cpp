@@ -5,12 +5,16 @@
 #include "AMoveStep.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 
 namespace KT1::Core::AMove {
 
 namespace {
+	// PARITY:faf-re CUnitPatrolTask.cpp:642, 671, 679: what the squared distance of a job is multiplied by
+	constexpr float REPAIR_WEIGHT = 2.0f, OBJECT_WEIGHT = 1.0f, ENEMY_WEIGHT = 0.5f;
+
 	float DistSq(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
 
 	// the army's seen list, built at most once per reuse period
@@ -116,31 +120,45 @@ bool BuilderStep(Walker& w, UnitId unit, float x, float z) {
 	const Resume& resume = w.state.resume[slot];
 	const float ax = resume.set ? resume.x : x, az = resume.set ? resume.z : z;
 	const float g = GuardRadius(def, w.params);
+	// PARITY:faf-re CUnitPatrolTask.cpp:544-712: one job of all kinds along the whole leg, the least weighted squared
+	// distance; a map object once per leg. The search is a circle round the route ahead, its half width added.
+	float x1 = std::min(ax, x), x2 = std::max(ax, x), z1 = std::min(az, z), z2 = std::max(az, z);
+	for (size_t i = static_cast<size_t>(route.leg) + 1; i < route.points.size(); ++i) {
+		x1 = std::min(x1, route.points[i].x);
+		x2 = std::max(x2, route.points[i].x);
+		z1 = std::min(z1, route.points[i].z);
+		z2 = std::max(z2, route.points[i].z);
+	}
+	const float cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+	const float radius = std::sqrt(DistSq(x1, z1, x2, z2)) / 2 + g;
+	std::vector<int32_t>& picked = w.state.picked[slot];
+	bool any = false;
+	Orders::OwnKind kind = Orders::OwnKind::Repair;
 	int32_t best = -1;
 	float bestD = 0;
-	const auto take = [&](int32_t id, float px, float pz) {
+	const auto take = [&](Orders::OwnKind k, int32_t id, float px, float pz, float weight) {
+		const float d = DistSq(px, pz, x, z) * weight;
+		if (any && (d > bestD || (d == bestD && id >= best))) return;
 		if (RouteDistSq(route, px, pz, ax, az) > g * g) return;
-		const float dd = DistSq(px, pz, x, z);
-		if (best < 0 || dd < bestD || (dd == bestD && id < best)) {
-			best = id;
-			bestD = dd;
-		}
+		any = true;
+		kind = k;
+		best = id;
+		bestD = d;
 	};
 	w.scratch.friends.clear();
-	w.port.Friends(unit, x, z, def.vision, w.scratch.friends);
+	w.port.Friends(unit, cx, cz, radius, w.scratch.friends);
 	for (const Friend& f : w.scratch.friends) {
-		if (f.health <= w.patrol.repair_threshold * f.maxHealth + w.patrol.repair_epsilon && f.health < f.maxHealth) take(f.id, f.x, f.z);
+		if (f.health <= w.patrol.repair_threshold * f.maxHealth + w.patrol.repair_epsilon && f.health < f.maxHealth)
+			take(Orders::OwnKind::Repair, f.id, f.x, f.z, REPAIR_WEIGHT);
 	}
-	Orders::OwnKind kind = Orders::OwnKind::Repair;
-	if (best < 0) {
-		kind = Orders::OwnKind::Reclaim;
-		w.scratch.wrecks.clear();
-		w.port.Wrecks(x, z, def.vision, w.scratch.wrecks);
-		for (const Wreck& r : w.scratch.wrecks) {
-			if (r.metal > 0) take(r.id, r.x, r.z);
-		}
+	w.scratch.wrecks.clear();
+	w.port.Wrecks(cx, cz, radius, w.scratch.wrecks);
+	for (const Wreck& r : w.scratch.wrecks) {
+		if (r.id >= 0 && std::binary_search(picked.begin(), picked.end(), r.id)) continue;
+		take(Orders::OwnKind::Reclaim, r.id, r.x, r.z, r.id < 0 ? ENEMY_WEIGHT : OBJECT_WEIGHT);
 	}
-	if (best < 0) return false;
+	if (!any) return false;
+	if (kind == Orders::OwnKind::Reclaim && best >= 0) picked.insert(std::lower_bound(picked.begin(), picked.end(), best), best);
 	w.port.InsertStep(unit, kind, best);
 	return true;
 }
