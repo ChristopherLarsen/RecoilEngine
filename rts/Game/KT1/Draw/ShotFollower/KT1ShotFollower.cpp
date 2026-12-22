@@ -25,10 +25,12 @@
 #include <iterator>
 #include <string>
 
+#include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
@@ -316,6 +318,10 @@ FollowIn System::MakeIn(const DrawContext& ctx, int32_t step) const {
 	in.overview = camHandler != nullptr && camHandler->GetCurrentController().GetName() == "ov";
 	in.allyTeam = viewer.allyTeam;
 	in.detailScale = ZoomGates::DetailFactor("effects");
+	// as the CEG layers (ExplosionGenerator CutScale): cut-offs against the view's width at the shot
+	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	if (player != nullptr && configHandler->GetBool("KT1EffectCutByWidth"))
+		in.detailScale = Core::View::EffectCutScale(in.detailScale, player->GetTanHalfFov() * player->GetAspectRatio());
 	const CameraFacts& camera = ctx.facts.Camera();
 	in.camera = {camera.pos.x, camera.pos.y, camera.pos.z};
 	in.forward = {camera.forward.x, camera.forward.y, camera.forward.z};

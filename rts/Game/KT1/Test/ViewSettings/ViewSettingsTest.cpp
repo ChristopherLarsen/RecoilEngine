@@ -34,6 +34,26 @@ KT1_CASE("WATER-COAST-SCHEDULE", "a pending coast upload is consumed even when d
 	KT1_CHECK(coast.Next(33, true, false) == Task::Apply);
 }
 
+// RND-006 v5 P, the rule: an emitter's cut-off of 150 map units is the width of the view at the emitter. The cut is asked only when
+// a particle is made (ExplosionGenerator Explosion, ShotTrackEmit), so those in the air live on; seeing that is the scene's part.
+KT1_CASE("RND-006-P", "no new particles once the view is wider at the emitter than its cut-off") {
+	constexpr float CUT = 150.0f * 8.0f, TAN_30 = 0.57735f;     // half of a 60 degree horizontal field of view
+	const float scale = EffectCutScale(1.0f, TAN_30);
+	const auto made = [&](float width, float detail) { return EffectVisible(width / (2.0f * TAN_30), CUT, scale * detail); };
+	KT1_CHECK(made(1190.0f, 1.0f) && !made(1210.0f, 1.0f));
+	KT1_CHECK(!EffectVisible(1100.0f, CUT, scale));             // 1,100 deep is 1,270 wide: past it, though the depth is not
+	KT1_CHECK(made(1210.0f, 1.05f) && !made(1190.0f, 0.95f));   // the detail option scales the cut (R14)
+	KT1_CHECK(EffectCutScale(0.8f, 0.0f) == 0.8f);              // no field of view known: the depth, as before
+	KT1_CHECK(EffectVisible(1.0e6f, CUT, EffectCutScale(0.0f, TAN_30)));   // detail 0: culling off
+}
+
+// RND-006 v5 Q
+KT1_CASE("RND-006-Q", "lowest fidelity: a kind flagged off is never made, one flagged on is the same at every level") {
+	const int off = FidelityLevel("medium"), on = FidelityLevel("low");
+	KT1_CHECK(!EffectAtFidelity(off, 0) && EffectAtFidelity(off, 1) && EffectAtFidelity(off, 2));
+	for (int level = 0; level <= 2; ++level) KT1_CHECK(EffectAtFidelity(on, level));
+}
+
 KT1_CASE("VIEW-FX-DEPTH", "a particle uses its own depth and detail scale, with an inclusive cutoff and explicit opt-out") {
 	KT1_CHECK(EffectVisible(600.0f, 1200.0f, 0.5f));
 	KT1_CHECK(!EffectVisible(601.0f, 1200.0f, 0.5f));

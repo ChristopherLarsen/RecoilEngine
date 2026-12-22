@@ -20,17 +20,24 @@
 #include "System/Config/ConfigHandler.h"
 
 CONFIG(bool, KardashevCegCull).defaultValue(true).description("Kardashev: CEG elements with a cullDistance are not made past it (view depth). 0 draws every element (captures). Graphics only.");
+CONFIG(bool, KT1EffectCutByWidth).defaultValue(true).description("KT1: effect cut-offs (CEG cullDistance, shot trails) are compared with the view's width at the effect (RND-006 R1). 0: with its view depth. Graphics only.");
 CONFIG(int, KardashevFidelity).defaultValue(1).minimumValue(0).maximumValue(2).description("Kardashev: the Fidelity option (0 low, 1 medium, 2 high); a CEG element with a higher minSetting is not made. Graphics only.");
 CONFIG(float, KardashevCegCullScale).defaultValue(1.0f).minimumValue(0.0f).description("Kardashev: multiplies every CEG cullDistance (detail option, RND-006 R8). 0 = no culling.");
 
 bool CCustomExplosionGenerator::cegCullOn = true;
 float CCustomExplosionGenerator::cegCullScale = 1.0f;
+bool CCustomExplosionGenerator::cutByWidth = true;
 unsigned int CCustomExplosionGenerator::cegCulled = 0;
 int CCustomExplosionGenerator::cegFidelity = 1;
 void CCustomExplosionGenerator::ReloadCullConfig() {
 	cegCullOn = configHandler->GetBool("KardashevCegCull");
 	cegCullScale = configHandler->GetFloat("KardashevCegCullScale");
 	cegFidelity = configHandler->GetInt("KardashevFidelity");
+	cutByWidth = configHandler->GetBool("KT1EffectCutByWidth");
+}
+float CCustomExplosionGenerator::CutScale(float detail, const CCamera* cam) {
+	if (!cutByWidth || cam == nullptr) return detail;
+	return KT1::Core::View::EffectCutScale(detail, cam->GetTanHalfFov() * cam->GetAspectRatio()); // the camera's fov is vertical
 }
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -1191,7 +1198,7 @@ bool CCustomExplosionGenerator::Explosion(
 	}
 
 	// Kardashev (CEG-ZOOM-CULL-SPEC, RND-006 R8): an element with a cullDistance is not made while its spawn point lies deeper in the
-	// player's view than that distance (view depth = along the camera's forward axis). Graphics only: CEG particles are unsynced
+	// player's view than that distance (the view's width at its depth along the camera's forward axis, CutScale). Graphics only: CEG particles are unsynced
 	// projectiles and their spawn code draws only from guRNG, so no synced state depends on it.
 	float cullDepth = -1.0f;
 	float cullScale = 0.0f;
@@ -1199,7 +1206,7 @@ bool CCustomExplosionGenerator::Explosion(
 		const CCamera* pc = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 		if (pc != nullptr) {
 			cullDepth = (pos - pc->GetPos()).dot(pc->GetForward());
-			cullScale = cegCullScale;
+			cullScale = CutScale(cegCullScale, pc);
 		}
 	}
 
