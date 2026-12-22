@@ -273,7 +273,10 @@ struct TrailRules {
 	float exhaust_idle = 0.35f;       // DESIGN: the size at hover or idle, of full
 	float exhaust_cruise_ratio = 0.5f;    // DESIGN: of the full speed from which a listed bone beams its long cruise flame, else the idle one
 	float exhaust_back = 0.8f;        // DESIGN: of the radius behind the centre
-	float exhaust_lod = 1024.0f;      // PARITY: the cruise beam's LOD cutoff, 128 map units (x 8 elmos); the idle glow has none in the original, DESIGN: it shares this one
+	// PARITY:faf-re CEfxBeam.cpp CanSeeCam: the cruise beam's cutoff of 128 (air_move_trail_beam_03) goes by the width of the
+	// view at the aircraft's depth, map units, as the contrail's does. 0: by exhaust_lod instead
+	float exhaust_view_width = 128.0f;
+	float exhaust_lod = 1024.0f;      // elmos of camera distance; only without exhaust_view_width. The idle glow has no cutoff in the original, DESIGN: it shares the cruise beam's
 	int max_exhaust = 96;             // DESIGN
 	template<class S> void Describe(S& s) {
 		s.Field("piece_every_s", piece_every_s);
@@ -299,6 +302,7 @@ struct TrailRules {
 		s.Field("exhaust_idle", exhaust_idle);
 		s.Field("exhaust_cruise_ratio", exhaust_cruise_ratio);
 		s.Field("exhaust_back", exhaust_back);
+		s.Field("exhaust_view_width", exhaust_view_width);
 		s.Field("exhaust_lod", exhaust_lod);
 		s.Field("max_exhaust", max_exhaust);
 	}

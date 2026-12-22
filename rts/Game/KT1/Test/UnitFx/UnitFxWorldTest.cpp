@@ -209,6 +209,21 @@ KT1_CASE("UFXW-CONTRAIL-VIEW-WIDTH", "the contrail cutoff goes by the width of t
 	KT1_CHECK_EQ(rig.s.tails.size(), 1u);
 }
 
+KT1_CASE("UFXW-EXHAUST-VIEW-WIDTH", "the exhaust cutoff goes by the width of the view at the aircraft's depth, not by its distance") {
+	Rig rig(testCase, 30);
+	Env e = rig.Ask();
+	const float eye[3] = {0, 200, 0}, dir[3] = {1, 0, 0};
+	e.viewWidth = KT1::Core::MeshDissolve::WidthRowOf(eye, dir, 0.5f);     // as wide as deep: 128 map units at 1024 elmos
+	e.viewWidthKnown = true;
+	std::vector<Seen> air{Seen(1, 100, 1010), Seen(2, 100, 1040), Seen(3, 100, 1500)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.def.speed = 160, u.sample.vel = {5, 0, 0}, u.view.allied = true;
+	air[0].view.pos = {1010, 200, 0};
+	air[1].view.pos = {1040, 200, 0};
+	air[2].view.pos = {1010, 200, 1100};     // 1500 away at the side of the view, no deeper than the first
+	EmitExhaust(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.exhaust, 2u);
+}
+
 KT1_CASE("UFXW-CONTRAIL-STAYS", "an aircraft that leaves top speed lays no more ribbon, and what it laid keeps its 1.5 s") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();
