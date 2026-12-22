@@ -106,6 +106,23 @@ void PoseMandibles(CUnitScript* script, float degrees, bool spawn) {
 // presentation only: not sim state, not saved; after a load the first loop simply restarts its count.
 std::map<int32_t, int32_t> loopRaisedAt;
 
+// down far enough that the tip is at the model's ground
+float MissileDrop(const LocalModelPiece& missile) {
+	float drop = missile.original->maxs.y;
+	for (const S3DModelPiece* m = missile.original; m != nullptr; m = m->parent) drop += m->offset.y;
+	return drop;
+}
+
+// DESIGN: a silo killed with its missile up leaves none standing in the wreck
+void LowerMissile(int32_t id) {
+	CUnit* u = Unit(id);
+	if (u == nullptr || u->script == nullptr || !Check::MayWrite()) return;
+	for (int p = 0; p < static_cast<int>(u->script->pieces.size()); ++p) {
+		const LocalModelPiece* piece = u->script->pieces[p];
+		if (piece != nullptr && piece->original->name == "missile") u->script->MoveNow(p, 1, -MissileDrop(*piece));
+	}
+}
+
 void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& state, float fps) {
 	CUnit* u = Unit(id);
 	if (u == nullptr || u->script == nullptr) return;
@@ -117,8 +134,7 @@ void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& 
 	for (int p = 0; p < static_cast<int>(S->pieces.size()); ++p) {
 		const LocalModelPiece* piece = S->pieces[p];
 		if (piece == nullptr || piece->original->name != "missile") continue;
-		float drop = piece->original->maxs.y;   // down far enough that the tip is at the model's ground
-		for (const S3DModelPiece* m = piece->original; m != nullptr; m = m->parent) drop += m->offset.y;
+		const float drop = MissileDrop(*piece);
 		const float was = piece->GetPosition().y - piece->original->offset.y;
 		const float now = s.store >= 1 ? 0.0f : -drop * (1.0f - std::clamp(s.prog, 0.0f, 1.0f));
 		SlideDoors(S, s.store >= 1 || s.prog > 0);
@@ -200,6 +216,7 @@ bool Silo::Created(int32_t u, int32_t def) {
 }
 
 void Silo::Destroyed(int32_t u) {
+	if (state.silos.count(u) != 0) LowerMissile(u);
 	state.silos.erase(u);
 	state.queuedAt.erase(u);
 	loopRaisedAt.erase(u);
