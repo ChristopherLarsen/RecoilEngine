@@ -4,6 +4,8 @@
 #include "Game/KT1/Core/EconomyRules/Adjacency.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -288,4 +290,75 @@ KT1_CASE("ECOR-ADJ-ARTILLERY", "DS-000107: a power generator shortens the smalle
 	Gives only;
 	only.reloadArtillery = 0.04f;
 	KT1_CHECK(only.Any());
+}
+
+namespace {
+
+constexpr float ELMOS = 8;       // per map unit
+constexpr float RING_EPS = 1e-4f;
+
+// A square producer of `edge` map units with `count` 2 by 2 storages flush around it (the side first, then the next side); its factors
+Factors Ringed(const DefInput& producer, const BySize& energy, const BySize& mass, int count) {
+	std::vector<DefInput> d(2);
+	d[0] = producer;
+	d[0].code = "producer";
+	d[1].code = "storage";
+	d[1].width = d[1].depth = 2;
+	d[1].gives.energy = energy;
+	d[1].gives.mass = mass;
+	Adjacency a;
+	a.Reset(d);
+	Factors out;
+	const auto set = [&](int unit, const Factors& f) { if (unit == 1) out = f; };
+	const float edge = producer.width, side = edge / 2 + 1;
+	const int perSide = static_cast<int>(edge) / 2;
+	a.Add(1, 0, 0, 0, 0, 0, set);
+	for (int i = 0; i < count; ++i) {
+		const float along = -edge / 2 + 1 + 2 * static_cast<float>(i % perSide);
+		const int at = i / perSide;
+		const float x = at == 0 ? side : at == 1 ? -side : along, z = at < 2 ? along : at == 2 ? side : -side;
+		a.Add(2 + i, 1, 0, x * ELMOS, z * ELMOS, 0, set);
+	}
+	return out;
+}
+
+} // namespace
+
+KT1_CASE("ECOR-ADJ-RING", "the higher generators and the large fabricator take the storages' share by size class, one storage and a full ring") {
+	// PARITY: lua.nx2 lua/sim/AdjacencyBuffs.lua T1EnergyStorage EnergyProduction, T1MassStorage MassProduction
+	const BySize energy = ReadSizes("0.25,0.125,0.083334,0.0625,0.05"), mass = ReadSizes("0.125,0.0625,0.03,0.03125,0.025");
+	DefInput t2, t3, fab;
+	t2.productionEnergy = t3.productionEnergy = 1;
+	fab.productionMass = 1;
+	t2.width = t2.depth = fab.width = fab.depth = 6;     // SIZE12
+	t3.width = t3.depth = 8;                             // SIZE16
+	KT1_CHECK_EQ(SizeClass(t2), 2);
+	KT1_CHECK_EQ(SizeClass(t3), 3);
+	KT1_CHECK(std::fabs(Ringed(t2, energy, mass, 1).energy - 1.083334f) < RING_EPS);
+	KT1_CHECK(std::fabs(Ringed(t2, energy, mass, 12).energy - 2.0f) < RING_EPS);
+	KT1_CHECK(std::fabs(Ringed(t3, energy, mass, 1).energy - 1.0625f) < RING_EPS);
+	KT1_CHECK(std::fabs(Ringed(t3, energy, mass, 16).energy - 2.0f) < RING_EPS);
+	KT1_CHECK(std::fabs(Ringed(fab, energy, mass, 1).mass - 1.03f) < RING_EPS);
+	KT1_CHECK(std::fabs(Ringed(fab, energy, mass, 12).mass - 1.36f) < RING_EPS);
+	KT1_CHECK_EQ(Ringed(fab, energy, mass, 12).energy, 1.0f);   // it makes no energy
+}
+
+KT1_CASE("ECOR-ADJ-NAMED-SIZE", "a named size class stands in for the footprint's; without a class nothing is taken") {
+	KT1_CHECK_EQ(ReadSizeClass(nullptr), BY_FOOTPRINT);
+	KT1_CHECK_EQ(ReadSizeClass(""), BY_FOOTPRINT);
+	KT1_CHECK_EQ(ReadSizeClass("0"), NO_CLASS);
+	KT1_CHECK_EQ(ReadSizeClass("4"), 0);
+	KT1_CHECK_EQ(ReadSizeClass("16"), 3);
+	KT1_CHECK_EQ(ReadSizeClass("20"), 4);
+	Gives g;
+	g.buildEnergy = ReadSizes("0.0625,0.03125,0.0208,0.01563,0.0025");
+	DefInput yard;
+	yard.builds = true;
+	yard.width = 9;
+	yard.depth = 11;
+	KT1_CHECK_EQ(Applicable(g, yard, SizeClass(yard)).buildEnergy, 0.0025f);
+	yard.size = ReadSizeClass("16");                     // a naval factory is SIZE16 in the original
+	KT1_CHECK_EQ(Applicable(g, yard, SizeClass(yard)).buildEnergy, 0.01563f);
+	yard.size = ReadSizeClass("0");
+	KT1_CHECK_EQ(Applicable(g, yard, SizeClass(yard)).buildEnergy, 0.0f);
 }

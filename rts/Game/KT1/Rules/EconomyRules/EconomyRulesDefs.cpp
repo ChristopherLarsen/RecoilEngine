@@ -152,6 +152,8 @@ CR::Adjacency::DefInput AdjacencyOf(const UnitDef& def) {
 	in.getsMass = mass == nullptr || *mass != "0";
 	in.width = Number(def, "adj_w", 1.0f);
 	in.depth = Number(def, "adj_d", 1.0f);
+	const std::string* size = Text(def, "adj_size");
+	in.size = CR::Adjacency::ReadSizeClass(size != nullptr ? size->c_str() : nullptr);
 	return in;
 }
 
