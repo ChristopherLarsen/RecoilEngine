@@ -22,8 +22,9 @@ struct RibbonSegment {          // shader locations 1 .. 5
 	float shape[4];             // width at birth, width at the end of life (elmos), life (s), u at p0 (elmos)
 	float color[4];
 	float continued = 0.0f;     // 1: a nonempty drawn head continues this segment and owns its front taper
+	float least = 0.0f;         // least width on screen, pixels of a 1080-line view; 0: the pool's min_px alone
 };
-static_assert(sizeof(RibbonSegment) == 68);
+static_assert(sizeof(RibbonSegment) == 72);
 
 struct BodyInstance {
 	float posLen[4];            // position, length (elmos)
@@ -96,7 +97,7 @@ template<class T> struct InstanceList {
 };
 
 struct RibbonPoint { Vec3 pos; float time = 0.0f; };
-struct RibbonStyle { float width0 = 0.0f, width1 = 0.0f, life = 0.0f; Rgba color; };
+struct RibbonStyle { float width0 = 0.0f, width1 = 0.0f, life = 0.0f; Rgba color; float least = 0.0f; };
 
 void InitRibbons(RibbonPool& pool, const RibbonPoolConfig& config);
 // Returns a write id (0 if the pool is disabled). A write id stops addressing a segment once its ring slot is reused.
