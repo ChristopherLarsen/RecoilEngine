@@ -62,6 +62,7 @@ uniform int shadingMode = 0; //NORMAL_SHADING
 uniform vec4 alphaCtrl = vec4(0.0, 0.0, 0.0, 1.0); //always pass
 uniform vec4 colorMult = vec4(1.0);
 flat in vec3 kt1Tint; // KT1 hook: model tint (ModelVertProgGL4.glsl)
+flat in float kt1Wreck; // KT1 hook: wreck-burn (ModelVertProgGL4.glsl)
 flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
 in vec2 kt1Build;
 uniform vec4 nanoColor = vec4(0.0);
@@ -200,8 +201,31 @@ vec3 constructionSurface(vec3 material, float noise) {
 	return mix(mix(material, shellColour, shell), seam, 0.75 * edge);
 }
 
+// KT1 hook: wreck-burn: a unit wreck is its own model, charred in patches (as the original: same mesh, burnt material).
+// The same function and numbers as burn() in the game's tools/art/wrecks/wreck_sheet.py: change both together.
+float kt1CellHash(ivec2 p) {
+	uint h = (uint(p.x) * 1597334677u) ^ (uint(p.y) * 3812015801u);
+	h = (h ^ (h >> 15u)) * 2246822519u;
+	return float(h >> 16u) / 65535.0;
+}
+float kt1ValueNoise(vec2 p) {
+	ivec2 i = ivec2(floor(p));
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(kt1CellHash(i), kt1CellHash(i + ivec2(1, 0)), f.x),
+	           mix(kt1CellHash(i + ivec2(0, 1)), kt1CellHash(i + ivec2(1, 1)), f.x), f.y);
+}
+float kt1WreckBurn(vec2 uv, vec2 dx, vec2 dy) {
+	const float CELLS = 24.0; // DESIGN: noise cells across a texture
+	float width = max(length(dx), length(dy)) * CELLS; // cells in a pixel: an octave too fine to see becomes its mean
+	float coarse = mix(kt1ValueNoise(uv * CELLS), 0.5, smoothstep(0.5, 1.5, width));
+	float fine = mix(kt1ValueNoise(uv * CELLS * 4.0 + 17.0), 0.5, smoothstep(0.5, 1.5, width * 4.0));
+	return mix(0.35, 1.35, smoothstep(0.15, 0.85, 0.55 * coarse + 0.45 * fine)); // DESIGN: charred to scorched
+}
+
 void main(void)
 {
+	vec2 kt1UvDx = dFdx(uvCoord.xy), kt1UvDy = dFdy(uvCoord.xy); // KT1 hook: wreck-burn: before any discard or branch
 	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 	if (grain < kt1Dissolve) discard;
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
@@ -214,6 +238,11 @@ void main(void)
 	if (kt1Art) alpha = 1.0;
 	if (AlphaDiscard(alpha))
 		discard;
+	if (kt1Wreck > 0.5) { // KT1 hook: wreck-burn: dead, so no team colour, no lights, no shine
+		texColor1 = vec4(texColor1.rgb * kt1WreckBurn(uvCoord.xy, kt1UvDx, kt1UvDy), 0.0);
+		texColor2.r = 0.0;
+		texColor2.g = kt1ArtShading != 0 ? max(texColor2.g, 0.85) : 0.0; // our textures: roughness; others: reflection
+	}
 
 #if (DEFERRED_MODE == 0)
 	if (kt1Art) { // KT1 hook: D06b
