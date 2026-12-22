@@ -134,6 +134,7 @@ CW::FeatureFacts EngineWorld::Feature(int feature) {
 	if (f == nullptr) return out;
 	out.valid = true;
 	out.health = f->health;
+	out.maxHealth = f->maxHealth;
 	out.metal = f->resources.metal;
 	out.maxMetal = f->defResources.metal;
 	out.energy = f->resources.energy;

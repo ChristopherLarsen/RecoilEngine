@@ -41,6 +41,12 @@ bool Latency::ArmReady(State& w, const Call& call) {
 	return false;
 }
 
+// a capture keeps its own grace time (Capture.h)
+bool Latency::Engaged(UnitId builder, int32_t now, int32_t settleSteps) const {
+	const State& w = work[static_cast<size_t>(builder)];
+	return w.key.kind != WorkKind::None && w.key.kind != WorkKind::Capture && w.last >= now - settleSteps - 1;
+}
+
 bool Latency::Done(UnitId builder, const Call& call) {
 	State& w = work[static_cast<size_t>(builder)];
 	const bool moving = !call.anySpeed && call.moving;

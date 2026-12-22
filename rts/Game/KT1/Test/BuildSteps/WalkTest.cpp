@@ -877,6 +877,68 @@ KT1_CASE("ECOB-RECLAIM-PAUSE", "a queued reclaim step cannot run through pause, 
 	KT1_CHECK_EQ(r.world.gained.e, 2.0f);
 }
 
+KT1_CASE("ECOB-RECLAIM-RESUME", "ECO-008-I: a pause from 1 s to 3 s moves the end of a wreck from 5 s to 7 s, with no new start latency and the same rate") {
+	// SF-ECO-8: factor 3, build rate 8, 120 mass: 2.4 a settle, ten settles a second
+	enum class Break { Pause, LateStep, Stop };
+	struct Seen { float at1 = 0, at3 = 0, all = 0; int gone = 0; };
+	const auto play = [](Break kind) {
+		Run r;
+		auto v = Active();
+		v.reclaimFactor = 3;
+		v.reclaimLatency = static_cast<float>(9 * v.settleSteps);
+		auto defs = Defs();
+		defs[BUILDER].buildSpeed = 8;
+		r.walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		r.world.features[5] = {true, false, {120, 0}, {120, 0}};
+		Seen seen;
+		int first = 0;
+		for (int tick = 1; tick <= 200; ++tick) {
+			const int since = first > 0 ? tick - first + 1 : 0;     // settles from the first gain on
+			const bool stopped = since > 10 && since <= 30;
+			r.world.paused = stopped && kind != Break::Stop;
+			if (since == 20 && kind == Break::Pause) {              // the job keeps the rate it began with (R1)
+				Input faster = Change(Op::BuildSpeed, 1);
+				faster.value = 16;
+				r.walk.Apply(faster);
+			}
+			// the engine asks for no step in a pause, and may ask one settle late after it
+			if (!stopped && !(kind == Break::LateStep && since == 31)) r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+			r.Step(tick * v.settleSteps);
+			if (first == 0 && r.world.gained.m > 0) first = tick;
+			const int done = first > 0 ? tick - first + 1 : 0;
+			if (done == 10) seen.at1 = r.world.gained.m;
+			if (done == 30) seen.at3 = r.world.gained.m;
+			if (r.world.features.count(5) == 0) {
+				seen.gone = done;
+				break;
+			}
+		}
+		seen.all = r.world.gained.m;
+		return seen;
+	};
+	const Seen paused = play(Break::Pause);
+	KT1_CHECK(std::fabs(paused.at1 - 24) < 1e-3f && std::fabs(paused.at3 - 24) < 1e-3f && std::fabs(paused.all - 120) < 1e-3f);
+	KT1_CHECK(std::abs(paused.gone - 70) <= 1);                    // the case's own tolerance, one tick
+	KT1_CHECK_EQ(play(Break::LateStep).gone, paused.gone + 1);
+	KT1_CHECK_EQ(play(Break::Stop).gone, paused.gone + 9);         // a builder that left its wreck starts again (ORD-006 R2)
+}
+
+KT1_CASE("ECOB-BUILD-RESUME", "ORD-008 R2: a paused build goes on with the settle the pause ends, without a new start latency") {
+	Run r;
+	auto v = Active();
+	v.workLatency = static_cast<float>(5 * v.settleSteps);
+	r.walk.Init(16, 2, v, Defs(), {CAPTURE_COMMAND});
+	r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.building[1] = 2;
+	for (int tick = 1; tick <= 16; ++tick) {
+		r.world.paused = tick >= 8 && tick <= 12;
+		r.world.asked.clear();
+		r.Step(tick * v.settleSteps);
+		KT1_CHECK_EQ(!r.world.asked.empty(), (tick >= 6 && tick <= 7) || tick >= 13);
+	}
+}
+
 KT1_CASE("ECOB-RECLAIM-FULL-BANKS", "DS-000007: a prop and a unit reclaimed at a full store offer their whole mass to settlement (FAF banks it)") {
 	Run r;
 	r.world.features[5] = {true, true, {8, 4}, {8, 4}};

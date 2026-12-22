@@ -312,8 +312,10 @@ float Book::FeatureDamaged(int feature, float damage, bool byWeapon, World& worl
 	if (!f.valid) return damage;
 	const float left = f.health - damage;
 	const float health = left > 0 ? left : 0.0f;
-	const float share = f.health > 0 ? health / f.health : 0.0f;    // REQ ECO-009 R5
-	world.Shrink(feature, f.metal * share, f.energy * share, f.maxMetal, f.maxEnergy);
+	// REQ ECO-009 R5, ECO-008 v4 (damaged or partly reclaimed wreck): the full value times the health left, unless a builder
+	// has already taken it below that. PARITY:faf-re CUnitReclaimTask: the lower of the two shares, not their product.
+	const float share = f.maxHealth > 0 ? std::min(1.0f, health / f.maxHealth) : 0.0f;
+	world.Shrink(feature, std::min(f.metal, f.maxMetal * share), std::min(f.energy, f.maxEnergy * share), f.maxMetal, f.maxEnergy);
 	return damage;
 }
 

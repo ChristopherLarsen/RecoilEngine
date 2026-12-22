@@ -91,6 +91,7 @@ struct FeatureFacts {
 	bool valid = false;
 	float health = 0;
 	float metal = 0, maxMetal = 0, energy = 0, maxEnergy = 0;
+	float maxHealth = 0;
 };
 
 using Angles = std::array<float, 3>;   // pitch, yaw, roll

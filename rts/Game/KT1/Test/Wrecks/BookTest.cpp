@@ -28,6 +28,7 @@ struct Fake: World {
 		int def = 0, heading = 0;
 		float x = 0, y = 0, z = 0, health = 100;
 		float metal = 1, maxMetal = 1, energy = 1, maxEnergy = 1;
+		float maxHealth = 100;
 		Angles angles{};
 		bool laid = false;
 	};
@@ -61,7 +62,7 @@ struct Fake: World {
 		const auto it = features.find(id);
 		if (it == features.end()) return {};
 		const Feat& f = it->second;
-		return {true, f.health, f.metal, f.maxMetal, f.energy, f.maxEnergy};
+		return {true, f.health, f.metal, f.maxMetal, f.energy, f.maxEnergy, f.maxHealth};
 	}
 	int Make(const Creation& c) override {
 		log.push_back("make " + std::to_string(c.unit));
@@ -89,7 +90,7 @@ struct Fake: World {
 	}
 	void Finish(int id, const Wreck& w) override {
 		Feat& f = features[id];
-		f.health = w.health;
+		f.health = f.maxHealth = w.health;
 		f.metal = f.maxMetal = w.metal;
 		f.energy = f.maxEnergy = w.energy;
 		log.push_back("finish " + std::to_string(w.unit));
@@ -590,6 +591,21 @@ KT1_CASE("WRECK-DAMAGE","ECO-009 G, R5: value in proportion to health; a weapon'
 	KT1_CHECK(g.world.features[0].metal == 0);
 	g.book.FeatureDestroyed(0);
 	KT1_CHECK(!g.book.Ours(0) && g.book.FeatureDamaged(0, 9, true, g.world) == 9);
+}
+
+KT1_CASE("WRECK-DAMAGE-TAKEN", "ECO-008 v4: a wreck partly reclaimed and then damaged holds the lower of the two shares, not their product") {
+	Game g;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 0);
+	g.Step(6);
+	Fake::Feat& f = g.world.features[0];                // 80 metal, 100 energy, health 300
+	f.metal = 24;                                       // a builder left 30 per cent
+	f.energy = 30;
+	g.book.FeatureDamaged(0, 150, false, g.world);      // half its health: still 30 per cent
+	KT1_CHECK(Near(f.metal, 24) && Near(f.energy, 30) && Near(f.maxMetal, 80) && Near(f.maxEnergy, 100));
+	f.health = 150;
+	g.book.FeatureDamaged(0, 90, false, g.world);       // a fifth of its health: 20 per cent
+	KT1_CHECK(Near(f.metal, 16) && Near(f.energy, 20));
 }
 
 KT1_RATE_CASE("WRECK-POSE", "a posed wreck is turned back every step while young, then once a second, never while moving") {
