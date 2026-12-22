@@ -282,6 +282,7 @@ private:
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
+			if (k == SONAR && built && Flag(cfg.shoreSonar, d) && !s.shore.Hears(wet, gs->frameNum, GAME_SPEED)) live = false;   // PARITY:IN3
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
 			if (k == WATER_VISION) live = live && C::WaterVisionLive(cfg.waterSeesSub, wet, air);   // PARITY: 02-038
 			c.hasDr = live && r > 0.0f; c.dr = c.hasDr ? r : 0.0f;

@@ -147,13 +147,14 @@ float DefNum(const UnitDef& def, const char* key) {   // 0: none
 }
 void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 	c.reactDef.assign(n, -1);                                                 // DESIGN: -1 = the global reactTicks
-	c.grow.assign(n, 0); c.defOff.assign(n, 0);
+	c.grow.assign(n, 0); c.defOff.assign(n, 0); c.shoreSonar.assign(n, 0);
 	bool growSet = false;
 	for (size_t d = 0; d < n; ++d) {
 		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(d));
 		if (def == nullptr) continue;
 		c.reactDef[d] = IC::Steps(state.DefOf(static_cast<int32_t>(d)).react, stepsPerSecond);   // PARITY:12-057
 		c.defOff[d] = DefNum(*def, "kt1_intel_default_off_human") > 0.0f;     // PARITY:12-067
+		c.shoreSonar[d] = DefNum(*def, "kt1_intel_sonar_off_ashore") > 0.0f;   // PARITY:IN3
 		const float mx = DefNum(*def, "kt1_intel_expand_max");                // PARITY:12-066 radii in MU
 		if (mx <= 0.0f) continue;
 		c.grow[d] = 1;

@@ -129,6 +129,22 @@ inline float Grown(float now, bool powered, float step, float low, float high) {
 	return now < to ? (now + step < to ? now + step : to) : (now - step > to ? now - step : to);
 }
 
+// PARITY:IN3 (units.nx2 URL0402_script.lua:99-107, XRL0403_script.lua:160-170, URS0201_script.lua:58-66; lua.nx2
+// defaultcomponents.lua:81-273): the sonar of these walkers goes off when they leave the water and works again a second after
+// they are back in it. One that was finished ashore and has not been in the water yet does hear: the original's switch-off
+// comes with the change of layer, and at its birth the unit has no intel to switch off.
+struct ShoreSonar {
+	int wet = -1;            // the last look: -1 none yet, 0 dry, 1 in the water
+	bool shut = false;
+	int until = 0;           // the frame its wait ends
+	bool Hears(bool inWater, int frame, int wait) {
+		if (!inWater && wet == 1) shut = true;
+		if (inWater && shut) { shut = false; until = frame + wait; }
+		wet = inWater ? 1 : 0;
+		return !shut && frame >= until;
+	}
+};
+
 // The circle's squared reach in the index: the reach plus one cell (the index tests cell centres).
 inline float CircleR2(float cE, float c) { return Sq(cE + c); }
 

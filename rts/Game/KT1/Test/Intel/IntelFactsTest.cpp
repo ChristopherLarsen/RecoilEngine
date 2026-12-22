@@ -217,3 +217,15 @@ KT1_CASE("INTEL-GROWN", "a growing sight goes from 10 to 200 in 19 s while fed, 
 	while (g > LOW && down < 1000) { g = Grown(g, false, STEP, LOW, HIGH); ++down; }
 	KT1_CHECK(down >= 95 && down <= 96 && g == LOW);
 }
+
+KT1_CASE("INTEL-SHORE-SONAR", "a walker's sonar goes off when it leaves the water, back a second after it returns; one never in the water hears") {
+	ShoreSonar born;
+	for (int f = 0; f < 300; f += 6) KT1_CHECK(born.Hears(false, f, 30));   // finished ashore
+	KT1_CHECK(born.Hears(true, 300, 30));                                   // its first steps into the water change nothing
+	KT1_CHECK(!born.Hears(false, 306, 30) && !born.Hears(false, 600, 30));  // ashore again: off
+	KT1_CHECK(!born.Hears(true, 606, 30) && !born.Hears(true, 630, 30));    // back in: the wait
+	KT1_CHECK(born.Hears(true, 636, 30));
+	KT1_CHECK(!born.Hears(false, 642, 30) && !born.Hears(true, 648, 30));
+	KT1_CHECK(!born.Hears(false, 654, 30) && !born.Hears(true, 684, 30));   // out again during the wait: it starts anew
+	KT1_CHECK(born.Hears(true, 714, 30));
+}
