@@ -264,7 +264,7 @@ KT1_RATE_CASE("FXDEFS-UNITHIT", "confirmations, the unit set, a beam's gap, dept
 	CHECK(push.push.moves && push.push.tumbles && push.push.radius == f.config.wreck.push_min_radius, "the Lua's half radius");
 }
 
-KT1_CASE("FXDEFS-UNIT-SET", "a weapon's own set for a unit that is hit, else its class's") {
+KT1_RATE_CASE("FXDEFS-UNIT-SET", "a weapon's own set for a unit that is hit, else its class's") {
 	Fixture f;
 	for (const char* name : {"fxw_h001_hit", "fxw_h001_confirm", "fxw_h002_hit"}) f.facts.effects.push_back(name);
 	const auto sets = [&](const FxWeaponFacts& w) {   // the own set, then the confirmation of each tier
