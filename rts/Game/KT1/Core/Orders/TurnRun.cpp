@@ -508,7 +508,7 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 			if (reclaims && may.enemies && o.reclaimable && a.port.Seen(me.ally, v))
 				offer(CommandKind::Reclaim, v, o.x, o.z, ENEMY_WEIGHT);
 		} else if (repairs && may.repair && !o.beingBuilt &&
-		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon) && !a.port.BeingReclaimed(v)) {
+		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold) && !a.port.BeingReclaimed(v)) {
 			offer(CommandKind::Repair, v, o.x, o.z, REPAIR_WEIGHT);
 		}
 	}
@@ -536,7 +536,6 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.reach = MakeReachParams(config);
 	p.reach.trig = trig;
 	p.repairThreshold = config.patrol.repair_threshold;
-	p.repairEpsilon = config.patrol.repair_epsilon;
 	p.massGate = config.patrol.mass_gate;
 	p.energyGate = config.patrol.energy_gate;
 	p.pursuitLimit = config.patrol.pursuit_limit_mu * config.elmos_per_mu;

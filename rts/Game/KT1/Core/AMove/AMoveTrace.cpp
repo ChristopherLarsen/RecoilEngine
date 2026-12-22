@@ -115,7 +115,6 @@ namespace {
 void Put(Trace::Bytes& b, const TraceInit& in) {
 	Fields(in.params, [&](const auto& v) { b.Put(v); });
 	b.Put(in.patrol.repair_threshold);
-	b.Put(in.patrol.repair_epsilon);
 	b.Put(in.maxUnits);
 	b.Put(in.allyTeams);
 	b.Put(static_cast<uint32_t>(in.defs.size()));
@@ -125,7 +124,6 @@ void Put(Trace::Bytes& b, const TraceInit& in) {
 bool Get(Trace::ByteReader& r, TraceInit& in) {
 	Fields(in.params, [&](auto& v) { v = r.Get<std::remove_reference_t<decltype(v)>>(); });
 	in.patrol.repair_threshold = r.Get<float>();
-	in.patrol.repair_epsilon = r.Get<float>();
 	in.maxUnits = r.Get<int32_t>();
 	in.allyTeams = r.Get<int32_t>();
 	const uint32_t n = r.Get<uint32_t>();

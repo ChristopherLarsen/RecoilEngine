@@ -19,7 +19,6 @@ struct PatrolConfig {
 	float patrol_check_s = 0.6f;         // PLACEHOLDER: design layer (REQ ORD-004 v1 R1)
 	float fight_check_s = 0.1f;          // DESIGN: factory rally and plain fight check (no interval released)
 	float repair_threshold = 0.75f;      // PLACEHOLDER: design layer, share of max health (REQ ORD-004 v1 R3)
-	float repair_epsilon = 0.000001f;    // DESIGN: float slack on the threshold test
 	float mass_gate = 0.5f;              // PLACEHOLDER: design layer, share of the mass store (REQ ORD-004 v5 R3, R5)
 	float energy_gate = 0.0f;            // PLACEHOLDER: design layer, share of the energy store (REQ ORD-004 v6 R3)
 	float pursuit_limit_mu = 0.0f;       // PLACEHOLDER: design layer, map units off the route; 0: no limit (REQ ORD-004 v6 R8)
@@ -29,7 +28,6 @@ struct PatrolConfig {
 		s.Field("patrol_check_s", patrol_check_s);
 		s.Field("fight_check_s", fight_check_s);
 		s.Field("repair_threshold", repair_threshold);
-		s.Field("repair_epsilon", repair_epsilon);
 		s.Field("mass_gate", mass_gate);
 		s.Field("energy_gate", energy_gate);
 		s.Field("pursuit_limit_mu", pursuit_limit_mu);

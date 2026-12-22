@@ -383,7 +383,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
-KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the energy gate, enemies at any mass, no neutral") {
+KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: no repair at the mass gate, one above it, the energy gate, enemies at any mass, no neutral") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.params.massGate = 0.77f;   // the configured repair/sweep gate under test; the reclaim near-full share is fixed at 0.75
 	rig.params.energyGate = 0.705f;
@@ -394,13 +394,16 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the 
 	rig.world.wreckIds = {6};
 	Actor a = rig.At(0);
 	const auto Fresh = [&]() { rig.state.own[rig.state.SlotOf(2)] = {}; rig.world.log.clear(); };
-	// at the gate (0.77) the nearer job, the repair, is taken; the wreck is allowed too
+	// PARITY: CUnitPatrolTask.cpp:575-578, 674: exactly at the gate (0.77) the store is not near full, so there is no repair
 	rig.world.massShare = 0.77f;
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.massShare = 0.78f;
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 	KT1_CHECK(PatrolWorkFor(0.77f, 1, false, 0.77f, 0.705f).wrecks);
 	KT1_CHECK(!PatrolWorkFor(0.78f, 1, false, 0.77f, 0.705f).wrecks);
-	KT1_CHECK(!PatrolWorkFor(0.76f, 1, false, 0.77f, 0.705f).repair);
+	KT1_CHECK(!PatrolWorkFor(0.77f, 1, false, 0.77f, 0.705f).repair && PatrolWorkFor(0.78f, 1, false, 0.77f, 0.705f).repair);
 	// energy at 0.70: no repair; the wreck below the gate is still reclaimed
 	Fresh();
 	rig.world.energyShare = 0.70f;
@@ -435,6 +438,37 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the 
 	rig.world.massShare = 0.5f;
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-EDGE", "exactly 75 % of a store is not near full: the wreck or tree is taken, not the repair; exactly 90 % of health needs none") {
+	// PARITY: CUnitPatrolTask.cpp:575-578 (stored > max x 0.75), 644-655 (props), 674-675 (allies, health >= max x 0.9)
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.massGate = rig.params.energyGate = 0.75f;
+	rig.params.repairThreshold = 0.9f;
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.Put(3, DEF_TANK, 0, 120, 100, 89);   // of 100
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {200, 100};
+	rig.world.wreckIds = {6};
+	rig.world.features[9] = {190, 100};
+	rig.world.yields[6] = {20.0f, 0.0f};
+	rig.world.yields[9] = {0.0f, 20.0f};
+	const auto run = [&](float mass, float energy, float health) {
+		rig.state.own[rig.state.SlotOf(2)] = {};
+		rig.state.picks[rig.state.SlotOf(2)] = {};
+		rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+		rig.world.log.clear();
+		rig.world.massShare = mass;
+		rig.world.energyShare = energy;
+		rig.world.units[3].health = health;
+		Actor a = rig.At(0);
+		CheckPatrol(a, 2);
+		return rig.world.log.empty() ? std::string() : rig.world.log.back();
+	};
+	KT1_CHECK_EQ(run(0.75f, 1, 89), std::string("insert 2 reclaim 1006"));   // mass at the edge: the wreck
+	KT1_CHECK_EQ(run(1, 0.75f, 89), std::string("insert 2 reclaim 1009"));   // energy at the edge: the tree
+	KT1_CHECK_EQ(run(0.7501f, 0.7501f, 89), std::string("insert 2 repair 3"));
+	KT1_CHECK_EQ(run(1, 1, 90), std::string());                              // exactly 90 %: nothing to do
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-TREE-ENERGY", "L20174 parity: mass store full, energy store with room: a tree (energy) is reclaimed, a wreck (mass) is not") {

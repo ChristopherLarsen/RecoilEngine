@@ -41,8 +41,8 @@ struct BestEnemy {
 // the guarded unit is attached and not being built, CUnitGuardTask 0x00614434), as at its death; it does not wait for the unload
 inline bool GuardEndsAboard(bool guardeeTransported, bool guardeeBeingBuilt) { return guardeeTransported && !guardeeBeingBuilt; }
 
-// a unit at or below the threshold share of its health, and not full (ORD-004 v1 R3)
-bool NeedsRepair(float health, float maxHealth, float threshold, float epsilon);
+// a unit below the threshold share of its health (ORD-004 v1 R3)
+bool NeedsRepair(float health, float maxHealth, float threshold);   // PARITY: CUnitPatrolTask.cpp:675, strictly below
 
 struct GuardParams {
 	Step check = 1;                  // steps between checks

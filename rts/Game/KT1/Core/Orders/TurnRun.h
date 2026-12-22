@@ -98,7 +98,6 @@ struct ActParams {
 	GuardParams guard;
 	ReachParams reach;               // reach.trig is the caller's
 	float repairThreshold = 0;       // ORD-004 v1 R3
-	float repairEpsilon = 0;
 	float massGate = 0;
 	float energyGate = 0;            // ORD-004 v6 R3
 	float pursuitLimit = 0;          // ORD-004 R8: distance from the patrol route in elmos, zero disables the limit
