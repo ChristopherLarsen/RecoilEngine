@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 
 namespace KT1::FxBuild {
 namespace {
@@ -72,11 +71,14 @@ void ChunkRange(const ChunksConfig& c, float bound, int32_t& least, int32_t& mos
 }
 
 int32_t ChunkSize(const ChunksConfig& c, int32_t i, Random& random) {
-	const int32_t list = std::accumulate(std::begin(c.picks), std::end(c.picks), 0);
+	// a Schema reads lists of floats only
+	const auto places = [&c](int32_t size) { return static_cast<int32_t>(c.picks[size]); };
+	int32_t list = 0;
+	for (int32_t size = 0; size < CHUNK_SIZES; size++) list += places(size);
 	int32_t place = std::min(list, random.Int(1, std::max(1, i)));
 	for (int32_t size = 0; size < CHUNK_SIZES; size++) {
-		if (place <= c.picks[size]) return size;
-		place -= c.picks[size];
+		if (place <= places(size)) return size;
+		place -= places(size);
 	}
 	return 0;
 }
