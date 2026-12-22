@@ -4,7 +4,7 @@
 
 #include "Game/KT1/Core/AirAttack/AirAttackState.h"
 
-#include <algorithm>
+#include <cmath>
 
 namespace KT1::Core::AirAttack {
 
@@ -12,7 +12,13 @@ float Side(float tx, float tz, float ux, float uz, float vx, float vz) {
 	const float cross = (uz - tz) * vx - (ux - tx) * vz;
 	return cross < 0 ? -1.0f : 1.0f;
 }
-float GoalRadius(float r, float rho, float near) { return std::max(near * r, 2 * r - rho); }   // DESIGN: half as far out as it lags
+Offset RingPoint(float dx, float dz, float radius, float dir, float ahead) {
+	const float rho = std::sqrt(dx * dx + dz * dz);
+	// right above the target any tangent will do
+	const float tx = rho > 1e-3f ? dir * dz / rho : 0.0f, tz = rho > 1e-3f ? -dir * dx / rho : dir;
+	const float ox = dx + tx * ahead, oz = dz + tz * ahead, len = std::sqrt(ox * ox + oz * oz);
+	return len > 1e-6f ? Offset{ox / len * radius, oz / len * radius} : Offset{radius, 0.0f};
+}
 float CircleRadius(float range, float draw, bool air, const Values& v) {
 	return range * (v.minShare + (v.maxShare - v.minShare) * draw) * (air ? v.airShare : 1.0f);
 }

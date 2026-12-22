@@ -56,6 +56,8 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(kMoveDamping),
 	CR_MEMBER(targetChaser),
 	CR_MEMBER(speedResponse),
+	CR_MEMBER(attackFaceX),
+	CR_MEMBER(attackFaceZ),
 	CR_MEMBER(luaAttackGoal),
 	CR_MEMBER(riseRate),
 	CR_MEMBER(climbRate),
@@ -610,6 +612,17 @@ bool CSupComAirMoveType::SetMemberValue(unsigned int memberHash, void* memberVal
 	static const unsigned int wantedHeightHash = spring::LiteHash("wantedHeight", 12, 0);
 	static const unsigned int transportHoverHeightHash = spring::LiteHash("supcomTransportHoverHeight", 26, 0);
 
+	static const unsigned int attackFaceXHash = spring::LiteHash("supcomAttackFaceX", 17, 0);
+	static const unsigned int attackFaceZHash = spring::LiteHash("supcomAttackFaceZ", 17, 0);
+
+	if (memberHash == attackFaceXHash) {
+		attackFaceX = *reinterpret_cast<float*>(memberValue);
+		return true;
+	}
+	if (memberHash == attackFaceZHash) {
+		attackFaceZ = *reinterpret_cast<float*>(memberValue);
+		return true;
+	}
 	if (memberHash == luaAttackGoalHash) {
 		// Lua passes a boolean as bool*, a number as float*; the key is boolean
 		luaAttackGoal = *reinterpret_cast<bool*>(memberValue);
@@ -800,7 +813,10 @@ void CSupComAirMoveType::UpdateFlight()
 			reachPoint = KT1::Core::Move::ReachHoverPoint(goalDist, std::min(horSpeed, topSpeed));
 			dir = (goalDist > 0.0f)? (toGoal / goalDist): ZeroVector;
 
-			if (goalDist > 1.0f)
+			// PARITY: faf-re CUnitMotion.cpp:3385: circling, the nose stays on the target, not on the way
+			if (luaAttackGoal && attackFaceX >= 0.0f && (Square(attackFaceX - pos.x) + Square(attackFaceZ - pos.z)) > 1.0f)
+				wantedHeading = GetHeadingFromVector(attackFaceX - pos.x, attackFaceZ - pos.z);
+			else if (goalDist > 1.0f)
 				wantedHeading = GetHeadingFromVector(dir.x, dir.z);
 		}
 	}
