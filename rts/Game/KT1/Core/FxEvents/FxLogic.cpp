@@ -46,7 +46,7 @@ void TowardsAttacker(const FxEnv& env, int32_t attacker, const Vec3& from, float
 
 namespace {
 
-constexpr float UNDER_WATER_Y = -5;                  // the explosion generator's: at or below it a strike is under water
+constexpr float UNDER_WATER_Y = -5;                  // DESIGN: the explosion generator's; at or below it a strike is under water
 constexpr float PRUNE_BEAMS_S = 10;                  // DESIGN: fx_blasts.lua forgets old beam cells this often
 constexpr int64_t CONTACT_KEY_UNIT = 4096;           // saved key stride for the stock roster
 constexpr int32_t BEAM_KEY_WEAPON = 1000003;         // DESIGN: fx_blasts.lua beam key factor of the weapon
