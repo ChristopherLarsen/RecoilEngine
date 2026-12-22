@@ -46,6 +46,7 @@
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "Sim/MoveTypes/SupComMoveTimers.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: Ground split
 #include "System/type2.h"
 #include "System/Sound/ISoundChannels.h"
 #include "System/SpringHash.h"
@@ -842,6 +843,7 @@ bool CGroundMoveType::Update()
 	// Collisions can change waypoint states (y); though they won't move them (xz).
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GBaseSync);
+	KT1::StepCosts::Slice kt(KT1::StepCosts::GBSync, KT1::StepCosts::Sample(gs->frameNum, owner->id));
 	SyncWaypoints();
 	}
 
@@ -852,16 +854,19 @@ bool CGroundMoveType::Update()
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GBaseMove);
+	KT1::StepCosts::Slice kt(KT1::StepCosts::GBMove, KT1::StepCosts::Sample(gs->frameNum, owner->id));
 	if (resultantForces.SqLength() > 0.f)
 		owner->Move(resultantForces, true);
 	}
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GBaseKeepInside);
+	KT1::StepCosts::Slice kt(KT1::StepCosts::GBKeep, KT1::StepCosts::Sample(gs->frameNum, owner->id));
 	KeepInsideMap();
 	}
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GBaseWaterLine);
+	KT1::StepCosts::Slice kt(KT1::StepCosts::GBWater, KT1::StepCosts::Sample(gs->frameNum, owner->id));
 	AdjustPosToWaterLine();
 	}
 
@@ -871,6 +876,7 @@ bool CGroundMoveType::Update()
 	// we need more precision (less tolerance) in the y-dimension
 	// for all-terrain units that are slowed down a lot on cliffs
 	SupComMoveTimers::Section st(SupComMoveTimers::GBaseOwnerMoved);
+	KT1::StepCosts::Slice kt(KT1::StepCosts::GBOwner, KT1::StepCosts::Sample(gs->frameNum, owner->id));
 	return (OwnerMoved(owner->heading, owner->pos - oldPos, float3(float3::cmp_eps(), float3::cmp_eps() * 1e-2f, float3::cmp_eps())));
 }
 

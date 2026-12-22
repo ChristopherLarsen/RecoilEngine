@@ -4024,7 +4024,11 @@ bool CSupComGroundMoveType::Update()
 		return false;
 	}
 
-	const bool moved = CGroundMoveType::Update();
+	bool moved;
+	{
+		KT1::StepCosts::Slice timer(KT1::StepCosts::GBase, KT1::StepCosts::Sample(gs->frameNum, owner->id));
+		moved = CGroundMoveType::Update();
+	}
 
 	// MOV-020 R1 (courses L6087, commander course 3 advance 1.1 elmos): while a unit with the waypoint dip coasts between
 	// queued points, the game's inserted waypoint step is first polled at the command AI's slow update (up to 15 frames
