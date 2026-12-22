@@ -77,3 +77,20 @@ KT1_CASE("ASYNCVIEW-POSE", "completed steps only, no extrapolation or cross-paus
 	clock.Next(1204, std::numeric_limits<float>::quiet_NaN(), true);
 	KT1_CHECK(clock.Sample(1) == 1);
 }
+
+KT1_CASE("ASYNCVIEW-NEED", "the copies rest only after a calm stretch and return with the first long step") {
+	using KT1::Core::DrawHost::StepNeed;
+	StepNeed need;
+	for (int i=0; i<StepNeed::CALM; ++i) {
+		KT1_CHECK(need.Needed());
+		need.Ended(3);
+	}
+	KT1_CHECK(!need.Needed());
+	need.Ended(StepNeed::LONG_MS);
+	KT1_CHECK(need.Needed());
+	// one long step in every stretch keeps them
+	for (int i=0; i<10*StepNeed::CALM; ++i) {
+		need.Ended(i % (StepNeed::CALM-1) == 0 ? 12.f : 1.f);
+		KT1_CHECK(need.Needed());
+	}
+}

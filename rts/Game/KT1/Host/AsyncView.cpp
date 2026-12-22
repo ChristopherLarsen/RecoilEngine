@@ -34,6 +34,7 @@
 
 CONFIG(int, KT1LocalMotion).defaultValue(1).minimumValue(0).maximumValue(1).description("Draw extra terrain and model frames on this Windows client during live matches.");
 CONFIG(int, KT1SplitEffects).defaultValue(1).minimumValue(0).maximumValue(1).description("Separate world effects from fixed HUD paint during local 3D camera pans.");
+CONFIG(int, KT1LocalMotionOnDemand).defaultValue(0).minimumValue(0).maximumValue(1).description("Copy the picture for KT1LocalMotion only while recent simulation steps were long enough to show one in between.");
 CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
 namespace KT1::AsyncView {
@@ -93,6 +94,9 @@ struct State {
 	long long replayDelta=0, replayError=0, motionDelta=0;
 	std::vector<unsigned char> reference, composite;
 	std::vector<Icon> primary;
+	Core::DrawHost::StepNeed need;
+	Time presented;          // the main thread's last swap
+	bool resting = false;    // this frame makes no copies (KT1LocalMotionOnDemand)
 	bool geometry = false;   // whether the last recorded scene could be drawn again (HasGeometry)
 	std::string vs, fs;
 	unsigned pipeline = 0;
@@ -112,6 +116,7 @@ int mode = 0;
 bool initialized = false;
 bool measure = false;
 bool separateEffects = false;
+bool onDemand = false;
 float3 target = {};
 bool translating = false;
 float remaining = 0, exponent = 0;
@@ -580,11 +585,12 @@ void Init() {
 	mode = Core::DrawHost::Presentation(probe, enabled, replay);
 	measure = probe != 0;
 	separateEffects = configHandler->GetInt("KT1SplitEffects") != 0;
-	LOG("[KT1Motion] option=%d layers=%d effective=%d", int(enabled), int(separateEffects), mode);
+	onDemand = probe == 0 && configHandler->GetInt("KT1LocalMotionOnDemand") != 0;
+	LOG("[KT1Motion] option=%d layers=%d effective=%d ondemand=%d", int(enabled), int(separateEffects), mode, int(onDemand));
 	if (mode == 0) return;
 	state = new State;
 	State& s = *state;
-	s.epoch = s.last = Clock::now();
+	s.epoch = s.last = s.presented = Clock::now();
 	if (measure) s.samples.reserve(32768);
 	LOG("[KT1Present] mode=%d", mode);
 	if (mode < 2) return;
@@ -717,6 +723,7 @@ void World(const CCamera& view, int tick) {
 		std::copy_n(inv,16,f.panView.inverseVP.begin());
 	}
 	remaining = 0;
+	if (s.resting) return;   // not staged: no icon poses, no pointer and no fence either
 	if (f.left > 0) {
 		// Only a camera on the move looks up the world paint and its depth: with no shift the shader's lookup ends at the
 		// pixel it started from, whatever these two hold.
@@ -749,6 +756,8 @@ void SceneStart() {
 	auto& f=s.scene;
 	f.Reset();
 	s.record = false;
+	s.resting = onDemand && s.geometry && !s.need.Needed();
+	if (s.resting) return;
 	// Terrain and models are drawn again only between two consecutive ticks (MeshRefresh). ModelPhase has set this frame's
 	// clock, and from here on it can only stop being smooth. HasGeometry paces the steps, and its answer may be what makes the
 	// ticks consecutive again: until it has been yes, every scene is recorded.
@@ -993,7 +1002,7 @@ void Complete() {
 
 // Main thread only, after EndStep has joined the reader of the last scene.
 bool HasGeometry() {
-	return mode >= 6 && state && state->ok && state->valid && globalRendering->active
+	return mode >= 6 && state && state->ok && (state->valid || state->resting) && globalRendering->active
 		&& state->geometry;
 }
 
@@ -1006,7 +1015,9 @@ void BeginStep() {
 }
 
 void EndStep() {
-	if (!state || !state->valid) return;
+	if (!state) return;
+	if (onDemand) state->need.Ended(std::chrono::duration<float,std::milli>(Clock::now()-state->presented).count());
+	if (!state->valid) return;
 	Prof::ScopeTimer timer("KT1::AsyncView::EndStep");   // the wait for the display thread
 	std::unique_lock lock(state->mutex);
 	state->work = false;
@@ -1017,7 +1028,7 @@ void EndStep() {
 
 void Presented() {
 	if (!state) return;
-	state->last = Clock::now();
+	state->last = state->presented = Clock::now();
 	if (measure && state->samples.size() < 262144) state->samples.push_back({state->last, 'F', state->serial, state->tick, 0.f, 0.f});
 }
 

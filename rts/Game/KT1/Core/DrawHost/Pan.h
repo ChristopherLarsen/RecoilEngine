@@ -30,6 +30,20 @@ namespace KT1::Core::DrawHost {
 			&& !replay && !spectator && !paused && !skipping && geometry;
 	}
 
+	// The display thread shows a picture only when a step is still running this long after the last one, so while every recent
+	// step ended well before, nobody looks at the copies made for it. The first long step after a calm stretch then shows
+	// none in between; the frames after it have their copies again.
+	struct StepNeed {
+		static constexpr float LONG_MS = 7.f;   // DESIGN: under the thread's 10 ms, for steps that grow
+		static constexpr int CALM = 90;         // DESIGN: steps without a long one before the copies rest
+		int left = CALM;                        // a match starts with them
+		void Ended(float msAfterPicture) {
+			if (msAfterPicture >= LONG_MS) left = CALM;
+			else if (left > 0) --left;
+		}
+		bool Needed() const { return left > 0; }
+	};
+
 	// Display time follows completed ticks. Never exceed the supplied segment,
 	// including during a stall, and never carry phase over a discontinuity.
 	struct PoseClock {
