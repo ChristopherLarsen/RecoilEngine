@@ -11,7 +11,7 @@
 namespace KT1::Front::ModelKeep {
 
 void Prepare(const std::string& map);     // start loading this map's models; a repeat call for the same map does nothing
-bool Tick();                              // load a slice; true when the percent changed
+bool Tick();                              // load a slice; true when the percent changed, and once for a map with nothing to load
 int Percent();                            // 0 to 100 for the prepared map
 bool Ready(const std::string& map);       // the map is prepared and all its models are loaded
 void Arm(const std::string& map);         // Launch: keep the models across the coming reload when the map is ready

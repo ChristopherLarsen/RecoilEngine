@@ -3,6 +3,7 @@
 #include "ModelKeep.h"
 
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "Game/GameSetup.h"
@@ -22,6 +23,7 @@ std::string mapName;                      // the map prepared (mounted here); em
 std::vector<std::string> pending;
 size_t total = 0, done = 0;
 bool armed = false, kept = false;
+bool readyAtOnce = false;                 // the prepared map has no models to load, not told yet
 
 bool IsModel(const std::string& f) {
 	const std::string ext = FileSystem::GetExtensionLowerCase(f);
@@ -40,6 +42,7 @@ void Prepare(const std::string& map) {
 	if (!mapName.empty()) vfsHandler->RemoveArchive(mapName);
 	pending.clear();
 	total = done = 0;
+	readyAtOnce = false;
 	mapName = map;
 	const auto before = Models();
 	if (!vfsHandler->AddArchiveWithDeps(map, false)) {
@@ -49,11 +52,12 @@ void Prepare(const std::string& map) {
 	}
 	for (const auto& f: Models()) if (before.count(f) == 0) pending.push_back(f);
 	total = pending.size();
+	readyAtOnce = pending.empty();
 	LOG("[ModelKeep] %s: %u models to load", map.c_str(), static_cast<unsigned>(total));
 }
 
 bool Tick() {
-	if (pending.empty()) return false;
+	if (pending.empty()) return std::exchange(readyAtOnce, false);
 	const int before = Percent();
 	const spring_time end = spring_gettime() + spring_msecs(SLICE_MS);
 	while (!pending.empty() && spring_gettime() < end) {
@@ -79,6 +83,7 @@ bool TakeKeep() {
 		mapName.clear();
 		pending.clear();
 		total = done = 0;
+		readyAtOnce = false;
 	}
 	return kept;
 }
