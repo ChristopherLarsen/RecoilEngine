@@ -161,7 +161,7 @@ private:
 	float curMeasure = 1000.0f;   // the width the zoom thresholds are compared with (elmos)
 public:
 	// the zoom measure the draw passes switch on (SupComZoomLevel, view settings): the visible width at the focus, in
-	// elmos. PARITY: the original's (Core::Input::ZoomView); the eye distance is 0.79 to 0.87 of it
+	// elmos. PARITY: the original's (Core::Input::CameraZoom); the eye distance is 0.79 to 0.87 of it
 	float GetSupComDist() const override { return curMeasure; }
 	float GetSupComMaxDist() const override { return lim.wMax; }   // PARITY (icons I-2): the switch clamp, the widest view
 	bool SupComIconsHidden() const override { return IconsHidden(); }   // PARITY (icons I-12, camera C-7): look key or free camera

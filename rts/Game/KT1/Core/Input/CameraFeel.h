@@ -125,7 +125,7 @@ inline float WidthOfEye(float eye, float hfovDeg) {
 // PARITY (faf-re GeomCamera3::Init, viewport.r[1]; CameraImpl::LODMetric): the original compares every zoom threshold
 // (icons, health bars, model and shadow cut-offs) with the width of the view at the focus, not with the eye distance.
 // Elmos; the same measure the model cut-off takes at each unit's own depth (Core::MeshDissolve::WidthAt).
-struct ZoomView {
+struct CameraZoom {
 	float width = 0.0f, hfovDeg = 60.0f;   // DESIGN: until the camera sets them
 	float Eye() const { return EyeOfWidth(width, hfovDeg); }   // where the camera stands
 	float Measure() const { return width; }                    // what the thresholds are compared with

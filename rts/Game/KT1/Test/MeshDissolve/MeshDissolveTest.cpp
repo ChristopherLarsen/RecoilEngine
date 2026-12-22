@@ -96,7 +96,7 @@ KT1_CASE("ZOOM-THRESHOLDS-WIDTH", "CAM-003: icons, health bars and models switch
 	KT1_CHECK_EQ(bars.hide_zoom, 198.0f * ELMOS);
 	for (const float fov : {50.0f, 60.0f, 62.4f, 65.0f, 75.0f}) {
 		// a camera that shows `width` map units at the focus, straight above the origin
-		const auto view = [fov](float width) { return In::ZoomView{width * ELMOS, fov}; };
+		const auto view = [fov](float width) { return In::CameraZoom{width * ELMOS, fov}; };
 		const auto measure = [&](float width) { return view(width).Measure(); };   // elmos
 		const auto model = [&](float width) {
 			const float eye[3] = {0, view(width).Eye(), 0}, down[3] = {0, -1, 0};
