@@ -25,6 +25,7 @@ struct ShotDef {
 	float pulse = 0;        // beam_on_time or beam_duration, seconds
 	float period = 0;       // beam_period, seconds
 	bool again = false;     // the charge repeats before every salvo (SPC-015)
+	bool keepCharge = false;   // the parity set: a charge outlives a change of target, a lost target is LoseTarget's; false: as before, one target, one charge
 	bool unpack = false;
 	// anim-unpack-times: the original's per-weapon unpack (the unpack clip over its rate) and repack timeout
 	float unpackS = 0.4f;   // DESIGN: aim.lua DEPLOY_S, kept for a weapon without customParams unpack_s
@@ -33,7 +34,7 @@ struct ShotDef {
 
 // what it keeps between calls
 struct ShotState {
-	int32_t chargeTarget = NO_TARGET, readyAt = UNSET;   // chargeTarget: whom the charge began for; saved, no rule reads it
+	int32_t chargeTarget = NO_TARGET, readyAt = UNSET;
 	bool windSent = false;
 	int32_t pulseTarget = NO_TARGET, cycle = UNSET, paidCycle = UNSET;
 	int32_t cstart = UNSET, ctarget = NO_TARGET, cseen = UNSET;   // aim.lua: the charge the probes and the glow show
@@ -94,7 +95,7 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 	if (d.charge > 0) {
 		const int wait = Frames(d.charge, fps);
 		// PARITY:faf-re UnitWeapon::SetTarget: another target calls neither OnLostTarget nor OnGotTarget, so the charge runs on
-		if (s.readyAt == UNSET) { s.chargeTarget = target; s.readyAt = f + wait; s.windSent = false; }
+		if ((!d.keepCharge && s.chargeTarget != target) || s.readyAt == UNSET) { s.chargeTarget = target; s.readyAt = f + wait; s.windSent = false; }
 		if (f < s.readyAt) {
 			if (w.HasCharge()) w.Wind(1 - float(s.readyAt - f) / std::max(1, wait));
 			return true;
@@ -139,7 +140,7 @@ inline bool BlockSalvo(const ShotDef& d, ShotState& s, int target, int f, int fp
 // costs the whole cycle. DESIGN: the unaimed shot itself is not shown, the engine fires at a target only.
 inline int LoseTarget(const ShotDef& d, ShotState& s, int f, int reload, int fps) {
 	constexpr float RUNS_ON = 0.5f;   // PARITY:lua DefaultProjectileWeapon RackSalvoFiringState.OnLostTarget
-	if (d.charge <= 0 || !d.again || s.readyAt == UNSET) return UNSET;
+	if (!d.keepCharge || d.charge <= 0 || !d.again || s.readyAt == UNSET) return UNSET;
 	if (f < s.readyAt && d.muzzle > 0 && d.muzzle <= RUNS_ON) return UNSET;
 	const int ready = s.readyAt;
 	s.readyAt = UNSET;
@@ -154,12 +155,14 @@ inline bool ChargeExpired(const ShotState& s, int frame) {
 }
 
 // aim.lua BlockShot: what it does before the combat script's. True: blocked, the weapon still unpacks.
-// DS-000149: a ground point goes on to the combat script's gates and pays like a unit target. A lost target, a ground
-// point too, is seen by LoseTarget; the glow follows the same charge, whoever the target is
+// DS-000149: a ground point goes on to the combat script's gates and pays like a unit target; two ground points
+// share NO_TARGET, so a charge left alone for the gap starts again there too. With keepCharge LoseTarget sees every lost target, a
+// ground point too, and the glow follows the same charge, whoever the target is
 inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f) {
 	if (d.aimCharge > 0) {
 		const bool expired = ChargeExpired(s, f);
-		if (s.cstart == UNSET || expired) { s.cstart = f; s.ctarget = target; }
+		if (!d.keepCharge && expired && target == NO_TARGET) s.readyAt = UNSET;
+		if (s.cstart == UNSET || (!d.keepCharge && s.ctarget != target) || expired) { s.cstart = f; s.ctarget = target; }
 		s.cseen = f;
 	}
 	return d.unpack && s.deploy < 1;

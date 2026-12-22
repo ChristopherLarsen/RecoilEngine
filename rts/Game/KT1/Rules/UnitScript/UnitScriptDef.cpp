@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -320,6 +321,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.shot.unpackS = std::max(0.0f, Param(cp, "unpack_s", w.shot.unpackS));   // PARITY: the unpack clip's length over its rate
 		w.shot.repackS = std::max(0.0f, Param(cp, "repack_s", w.shot.repackS));   // PARITY: the weapon's repack timeout
 		w.shot.again = US::ChargeEverySalvo(w.shot.charge);
+		w.shot.keepCharge = !KT1::MatchFacts::Design();   // CMB-001: the original's rule in the parity set only
 		const auto fx = cp.find("fx_muzzle");
 		if (fx != cp.end()) w.effect = fx->second;
 		out.weapons.push_back(std::move(w));
