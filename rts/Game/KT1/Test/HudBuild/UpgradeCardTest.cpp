@@ -16,19 +16,28 @@ Def Make(float metal, float energy, float time, float health) {
 }
 }
 
-KT1_CASE("BCARD-01", "an upgrade card shows the cost and time less the source's") {
+KT1_CASE("BCARD-01", "an upgrade card shows the target's whole price and time; a differential target's price less the source's") {
 	const Def from = Make(50, 360, 60, 600);
-	const Def to = Make(900, 5400, 1000, 1500);
+	Def to = Make(900, 5400, 1000, 1500);
 	CardContext c;
 	c.builder = true;
 	c.buildSpeed = 10;
 	c.from = &from;
-	const auto rml = Card(to, c);
-	KT1_CHECK(rml.find("Material 850") != std::string::npos);
-	KT1_CHECK(rml.find("Power 5040") != std::string::npos);
-	KT1_CHECK(rml.find("Build time 01:34") != std::string::npos);   // 940 / 10 s
+	const auto whole = Card(to, c);                                  // nx2 game.lua:57: not flagged, nothing taken off
+	KT1_CHECK(whole.find("Material 900") != std::string::npos);
+	KT1_CHECK(whole.find("Power 5400") != std::string::npos);
+	KT1_CHECK(whole.find("Build time 01:40") != std::string::npos);
+	to.params["eco_upgrade_differential"] = "1";
+	const auto part = Card(to, c);                                   // nx2 game.lua:60-61
+	KT1_CHECK(part.find("Material 850") != std::string::npos);
+	KT1_CHECK(part.find("Power 5040") != std::string::npos);
+	KT1_CHECK(part.find("Build time 01:40") != std::string::npos);   // nx2 game.lua:54,73: never reduced
 	c.from = nullptr;
 	KT1_CHECK(Card(to, c).find("Material 900") != std::string::npos);
+	Def extractor = from;                                            // UEB1103:78 BuildRate 10, no engine build speed
+	extractor.params["eco_build_rate"] = "10";
+	c.from = &extractor;
+	c.buildSpeed = 0;
 	KT1_CHECK(Card(to, c).find("Build time 01:40") != std::string::npos);
 }
 
@@ -41,8 +50,10 @@ KT1_CASE("BCARD-02", "time reads 00:00 two-digit minutes; health on every card")
 	KT1_CHECK(Card(d, c).find("Health 600") != std::string::npos);
 	const Def big = Make(10, 10, 10, 10);
 	Def cheap = Make(100, 100, 100, 10);
+	Def small = big;
+	small.params["eco_upgrade_differential"] = "1";
 	c.builder = true;
 	c.buildSpeed = 1;
 	c.from = &cheap;                                // a source dearer than the target: never negative
-	KT1_CHECK(Card(big, c).find("Material 0.0 ") != std::string::npos);
+	KT1_CHECK(Card(small, c).find("Material 0.0 ") != std::string::npos);
 }
