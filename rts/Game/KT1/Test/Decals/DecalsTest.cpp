@@ -838,7 +838,7 @@ KT1_CASE("RND-006-A2", "cut-off 200: top-edge decal fades out first, bottom-edge
 }
 
 // RND-006-B2 (R3): full strength to fade_fraction x cut-off, then linear to nothing at the cut-off, no jump anywhere.
-KT1_CASE("RND-006-B2", "cut-off 200: full strength to the fade start, even fade to nothing at 200, no pop") {
+KT1_CASE("RND-006-B2-R3", "cut-off 200: full strength to the fade start, even fade to nothing at 200, no pop") {
 	const DressingConfig cfg;
 	const float cutoff = 200.0f, start = cfg.fade_fraction * cutoff;
 	KT1_CHECK(Near(TerrainLodAlpha(0.0f, cutoff, 0.0f, cfg), 1.0f) && Near(TerrainLodAlpha(start, cutoff, 0.0f, cfg), 1.0f));
@@ -855,7 +855,7 @@ KT1_CASE("RND-006-B2", "cut-off 200: full strength to the fade start, even fade 
 
 // RND-006-B3 (R3): a decal made without a cut-off gets its diagonal times the type's row: the colour (Albedo) row
 // and the relief (Normals) row; same size, so the colour decal's cut-off is the longer.
-KT1_CASE("RND-006-B3", "a colour and a relief decal of one size, no cut-off: diagonal x the two default rows") {
+KT1_CASE("RND-006-B3-R3", "a colour and a relief decal of one size, no cut-off: diagonal x the two default rows") {
 	const DressingConfig cfg;
 	const float diag = TerrainDiagonal(25.0f, 60.0f, 0.3f);
 	const float colour = TerrainCutoffLOD(TerrainDecalType::Albedo, diag, 0.0f, cfg);

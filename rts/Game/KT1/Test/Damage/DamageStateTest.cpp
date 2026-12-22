@@ -568,7 +568,6 @@ KT1_CASE("DMG-CMB-007-F-J", "CMB-007-F, CMB-007-J: armour: a multiplier of 0 is 
 	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("s"), t.TypeIndex("kinetic")), 12.5f);    // J: the last value listed
 }
 
-<<<<<<< HEAD
 KT1_CASE("DMG-CMB-007-I", "armour: a class name the table lacks takes a type no class changes in full") {
 	DamageConfig c;
 	c.default_armour_class = "plain";
@@ -579,10 +578,7 @@ KT1_CASE("DMG-CMB-007-I", "armour: a class name the table lacks takes a type no 
 	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("q"), t.TypeIndex("surge")), 100.0f);
 }
 
-KT1_CASE("DMG-ARMOUR-API", "DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
-=======
 KT1_CASE("DMG-ARMOUR-API", "CMB-007-I: an unlisted class takes the default class; DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
->>>>>>> c2da98236a
 	DamageConfig c;
 	c.default_armour_class = "light";
 	c.default_damage_type = "kinetic";

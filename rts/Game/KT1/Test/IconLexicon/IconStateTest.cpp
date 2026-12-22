@@ -575,7 +575,7 @@ KT1_CASE("ICON-IDENTIFIED-BLIP", "12-037: an identified mobile unit tracked on r
 	KT1_CHECK(KindOf(tank, lost, past) == IconKind::None);       // not on radar: nothing (a structure alone keeps a ghost)
 }
 
-KT1_CASE("RND-006-I3", "R6: an enemy known only by radar is an icon (a contact) at the closest zoom, an enemy in sight is not") {
+KT1_CASE("RND-006-I3-R6", "R6: an enemy known only by radar is an icon (a contact) at the closest zoom, an enemy in sight is not") {
 	World w;
 	w.params.force = false;
 	w.params.zoom = 0.0f;                                         // the closest zoom: below every switch
