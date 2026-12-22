@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
@@ -421,6 +422,17 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		w.kick = {travel, travel * FAST, travel / RETURN_S, 0, KICK_MS};
 		w.kicks = travel > 0;
 		w.gunKick = kickPiece;
+		// "piece:axis:degrees per second:degrees per second squared" (axis 0 x, 1 y, 2 z)
+		const std::string fire = D.Str("fire_spin" + n);
+		char name[32] = {};
+		int axis = 2;
+		float dps = 0, dps2 = 0;
+		if (std::sscanf(fire.c_str(), "%31[^:]:%d:%f:%f", name, &axis, &dps, &dps2) == 4 && axis >= 0 && axis <= 2) {
+			w.fireSpin = in.P(name);
+			w.fireSpinAxis = axis;
+			w.fireSpinSpeed = Rad(dps);
+			w.fireSpinAccel = Rad(dps2) / GAME_SPEED;
+		}
 		const int rack = static_cast<int>(D.Num("rack", 0));
 		if (rack > 1 && t.mount == w.mount) {
 			w.rack = true;

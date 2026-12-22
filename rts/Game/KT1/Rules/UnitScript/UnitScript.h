@@ -86,6 +86,9 @@ private:
 		KT1::Core::UnitScript::ShotDef shot;
 		int mount = 0;                   // the weapon number of the mount's first weapon
 		int turret = -1, barrel = -1, barrelb = -1, lid = -1, glow = -1;
+		// fire_spin<n>: a piece (a gatling's barrel cluster) that turns while this weapon charges or its salvo leaves
+		int fireSpin = -1, fireSpinAxis = 2;
+		float fireSpinSpeed = 0, fireSpinAccel = 0;   // rad/s; the change of rad/s each frame
 		int yaw = -1, pitch = -1;        // the pieces an aim turns
 		int aimFrom = -1, muzzle = -1;
 		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for barrels that fire in turn or together
@@ -212,6 +215,7 @@ private:
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch);   // frames to wait; 0: ready
 	void PollAims(int frame);
 	void MuzzleEffect(const WeaponDef& w, int piece);
+	void FireSpins();
 	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire(const WeaponDef& w) const;
 	bool SpecialShot(const WeaponDef& w) const { return definition->commandUnit && w.manual; }   // DS-000074
