@@ -30,6 +30,23 @@ IconConfig WithKeys(std::initializer_list<const char*> keys) {
 	return c;
 }
 
+// SF-UI-424: shape group a (the land vehicle's diamond) and b, a selected rim of 1 px, scale steps 1, 1.25 and 1.75
+IconConfig Fixture424() {
+	IconConfig config;
+	config.sizes.groups = {
+		{"land_vehicle", {12.0f, 12.0f}, {18.0f, 18.0f}},   // REQ UI-424 v5 fixture group a
+		{"factory", {10.0f, 6.0f}, {14.0f, 10.0f}},         // REQ UI-424 v5 fixture group b
+	};
+	config.sizes.steps[0] = 1.0f;
+	config.sizes.steps[1] = 1.25f;
+	config.sizes.steps[2] = 1.75f;
+	config.sizes.selected_rim_px = 1.0f;
+	return config;
+}
+
+// the rim space of a drawn box, both sides
+float RimOf(const IconConfig& config, float scale) { return 2.0f * config.sizes.selected_rim_px * scale; }
+
 } // namespace
 
 KT1_CASE("ICOCLS-SHAPE", "the class sets the shape, command and experimental first") {
@@ -176,44 +193,68 @@ KT1_CASE("ICOCLS-BOX", "the box is the extent plus the rim on every side; unmeas
 	KT1_CHECK_EQ(doubled.lift, 5.0f);
 }
 
-KT1_CASE("ICOCLS-UI424", "UI-424 v5 cases A, C, D, I, J, K on its fixture SF-UI-424") {
-	IconConfig config;
-	config.sizes.groups = {
-		{"land_vehicle", {12.0f, 12.0f}, {18.0f, 18.0f}},   // REQ UI-424 v5 fixture group a
-		{"factory", {10.0f, 6.0f}, {14.0f, 10.0f}},         // REQ UI-424 v5 fixture group b
-	};
-	config.sizes.steps[0] = 1.0f;
-	config.sizes.steps[1] = 1.25f;
-	config.sizes.steps[2] = 1.75f;
-	config.sizes.selected_rim_px = 1.0f;
-	// the drawn box less the rim on every side
-	const auto extentIs = [&config](Shape shape, float scale, float w, float h) {
-		const IconBox box = BoxFor(shape, scale, config);
-		const float rim = 2.0f * config.sizes.selected_rim_px * scale;
-		return box.w - rim == w && box.h - rim == h;
-	};
+// UI-424 v5 on its fixture SF-UI-424. These rows are the size rule alone; B, E, F, G, H and L need the drawn picture.
+KT1_CASE("UI-424-A", "UI-424 v5: extent 18 x 18 and body 12 x 12; the size rule takes no camera distance") {
+	const IconConfig config = Fixture424();
+	IconBox (*rule)(Shape, float, const IconConfig&) = BoxFor;   // shape, scale and sizes are all it can depend on
+	const IconBox box = rule(Shape::Diamond, 1.0f, config);
+	KT1_CHECK_EQ(box.w - RimOf(config, 1.0f), 18.0f);
+	KT1_CHECK_EQ(box.h - RimOf(config, 1.0f), 18.0f);
 	float body[2] = {0.0f, 0.0f};
-	// A: the box has no distance or map input
-	KT1_CHECK(extentIs(Shape::Diamond, 1.0f, 18.0f, 18.0f));
 	BodyOf(Shape::Diamond, config, body);
-	KT1_CHECK_EQ(body[0], 12.0f);
-	KT1_CHECK_EQ(body[1], 12.0f);
-	// C and I: the scale step multiplies the extent (the body takes the same factor in the shader)
+	KT1_CHECK(body[0] == 12.0f && body[1] == 12.0f);
+}
+
+KT1_CASE("UI-424-C", "UI-424 v5: at scale 1.75 extent 24.5 x 17.5, body 17.5 x 10.5; selected adds the scaled rim on every side") {
+	const IconConfig config = Fixture424();
 	const float big = NearestStep(config.sizes, 1.75f);
 	KT1_CHECK_EQ(big, 1.75f);
-	KT1_CHECK(extentIs(Shape::Rect, big, 24.5f, 17.5f));
+	const IconBox box = BoxFor(Shape::Rect, big, config);
+	KT1_CHECK_EQ(box.w - RimOf(config, big), 24.5f);
+	KT1_CHECK_EQ(box.h - RimOf(config, big), 17.5f);
+	KT1_CHECK(box.w == 28.0f && box.h == 21.0f);   // the selected icon: 1.75 px on every side
+	float body[2] = {0.0f, 0.0f};
 	BodyOf(Shape::Rect, config, body);
-	KT1_CHECK_EQ(body[0] * big, 17.5f);
-	KT1_CHECK_EQ(body[1] * big, 10.5f);
-	KT1_CHECK(extentIs(Shape::Diamond, big, 31.5f, 31.5f));
-	// D and K: tier and class do not enter the size, the shape does
+	KT1_CHECK(body[0] * big == 17.5f && body[1] * big == 10.5f);   // the shader scales the body by the same step
+}
+
+KT1_CASE("UI-424-D", "UI-424 v5: two units of different tiers have the same extent, 18 x 18") {
+	const IconConfig config = Fixture424();
+	const IconClass one = ClassFor(Def("land", "guns", "1"), config);
+	const IconClass three = ClassFor(Def("land", "guns", "3"), config);
+	KT1_CHECK(one.tier == 1 && three.tier == 3);
+	for (const IconClass& cls: {one, three}) {
+		const IconBox box = BoxFor(cls.shape, 1.0f, config);
+		KT1_CHECK(box.w - RimOf(config, 1.0f) == 18.0f && box.h - RimOf(config, 1.0f) == 18.0f);
+	}
+}
+
+KT1_CASE("UI-424-I", "UI-424 v5: at the scale step 1.75 extent and body are 1.75 times the unscaled size") {
+	const IconConfig config = Fixture424();
+	const float big = NearestStep(config.sizes, 1.75f);
+	const IconBox small = BoxFor(Shape::Diamond, 1.0f, config);
+	const IconBox large = BoxFor(Shape::Diamond, big, config);
+	KT1_CHECK_EQ(large.w - RimOf(config, big), (small.w - RimOf(config, 1.0f)) * 1.75f);
+	KT1_CHECK_EQ(large.h - RimOf(config, big), (small.h - RimOf(config, 1.0f)) * 1.75f);
+	KT1_CHECK_EQ(large.lift, small.lift * 1.75f);   // the body keeps its place in the scaled box
+}
+
+KT1_CASE("UI-424-J", "UI-424 v5: a shape with no measured size is drawn as the unmeasured group") {
+	const IconConfig config = Fixture424();
+	const IconBox group = BoxFor(Shape::Diamond, 1.0f, config);
+	const IconBox other = BoxFor(Shape::Triangle, 1.0f, config);
+	KT1_CHECK(other.w == group.w && other.h == group.h && other.lift == group.lift);
+	KT1_CHECK_EQ(other.w - RimOf(config, 1.0f), 18.0f);
+}
+
+KT1_CASE("UI-424-K", "UI-424 v5: two units of different classes that share a shape group have the same size") {
+	const IconConfig config = Fixture424();
 	const IconClass tank = ClassFor(Def("land", "guns", "1"), config);
-	const IconClass heavy = ClassFor(Def("land", "guns", "3"), config);
-	const IconClass other = ClassFor(Def("hover", "none", "2"), config);
-	KT1_CHECK(tank.shape == Shape::Diamond && heavy.shape == Shape::Diamond && other.shape == Shape::Diamond);
-	KT1_CHECK(tank.tier != heavy.tier);
-	// J: a shape with no measured size is drawn as the unmeasured group
-	KT1_CHECK(extentIs(Shape::Triangle, 1.0f, 18.0f, 18.0f));
+	const IconClass hover = ClassFor(Def("hover", "none", "2"), config);
+	KT1_CHECK(tank.shape == Shape::Diamond && hover.shape == Shape::Diamond);
+	const IconBox a = BoxFor(tank.shape, 1.0f, config);
+	const IconBox b = BoxFor(hover.shape, 1.0f, config);
+	KT1_CHECK(a.w == b.w && a.h == b.h);
 }
 
 KT1_CASE("ICOCLS-NUMBER", "a custom parameter is a number only when all of it is; the body size is the shape group's") {
