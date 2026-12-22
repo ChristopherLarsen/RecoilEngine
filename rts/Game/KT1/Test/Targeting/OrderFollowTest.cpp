@@ -50,6 +50,14 @@ KT1_CASE("TGT-ORDER-FALLBACK", "06-054: under an attack order only the weapons t
 	KT1_CHECK(!CanTakeGroundOrder(true, true));
 }
 
+KT1_CASE("TGT-ORDER-REACH", "ORD-003 v3 R15: on the way to an ordered target a ground unit's weapon picks its own; in range it follows the order") {
+	const auto role = [](bool canFly, double dist) { return WeaponOrderRole(false, true, OrderInReach(canFly, dist, 5.0, 144.0)); };
+	KT1_CHECK(role(false, 145.0) == OrderRole::Free);
+	KT1_CHECK(role(false, 144.0) == OrderRole::Follow);
+	KT1_CHECK(role(false, 5.0) == OrderRole::Free);      // inside its minimum range
+	KT1_CHECK(role(true, 145.0) == OrderRole::Follow);   // an aircraft holds the ordered target
+}
+
 KT1_CASE("TGT-PICK-RELOAD", "PARITY FindBestEnemy: a weapon that cannot fire now counts the squared distance x4, unless AutoInitiate") {
 	KT1_CHECK(PickDistanceSq(100.0, true, false) == 100.0);
 	KT1_CHECK(PickDistanceSq(100.0, false, false) == 400.0);

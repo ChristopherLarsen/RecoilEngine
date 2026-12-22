@@ -5,6 +5,8 @@
 // cannot (its priorities refuse the target's class, or it cannot reach the target's layer, or it cannot fire at the
 // ground for a ground order) does not sit idle: it keeps picking its own targets as if there were no order
 // (PARITY:faf-re UnitWeapon desired-target fallback). Hold fire stops every weapon.
+// A ground unit's weapon follows the order only while the ordered target is within its range; on the way there it fires at
+// what it picks itself (PARITY:faf-re CAcquireTargetTask, ORD-003 v3 R15). An aircraft's holds the ordered target throughout.
 
 #ifndef KT1_CORE_TARGET_ORDER_FOLLOW_H
 #define KT1_CORE_TARGET_ORDER_FOLLOW_H
@@ -72,6 +74,11 @@ inline OrderRole WeaponOrderRole(bool hold, bool order, bool canTake) {
 	if (!order)
 		return OrderRole::Free;
 	return canTake? OrderRole::Follow: OrderRole::Free;
+}
+
+// canTake for an ordered unit: dist, rangeMin and range flat, in the same unit
+inline bool OrderInReach(bool canFly, double dist, double rangeMin, double range) {
+	return canFly || (dist <= range && dist > rangeMin);
 }
 
 // canTake for a ground-position order: the weapon must fire at surface targets and may fire into the ground
