@@ -147,6 +147,13 @@ static bool ContrailFar(const TrailRules& t, const Env& e, const SeenUnit& u) {
 	return u.dist > t.contrail_lod;
 }
 
+// past the exhaust beam's LOD cutoff
+static bool ExhaustFar(const TrailRules& t, const Env& e, const SeenUnit& u) {
+	if (t.exhaust_view_width > 0.0f && e.viewWidthKnown)
+		return Core::MeshDissolve::WidthAt(e.viewWidth, u.pos.x, u.pos.y, u.pos.z) > t.exhaust_view_width;
+	return u.dist > t.exhaust_lod;
+}
+
 // a ribbon per contrail point, laid from where it was at the last look to where it is now; an aircraft missed at a
 // look starts its ribbons afresh. What is laid fades by its own age, as in the original (CEfxTrailEmitter.cpp:484), so an
 // aircraft that slows down keeps the last 1.5 s of its trail
@@ -208,7 +215,7 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
 		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
-		if (u.icon || !e.fullOpen || u.dist > t.exhaust_lod) continue;   // PARITY: the beam's own LOD cutoff, not the shared detail bands
+		if (u.icon || !e.fullOpen || ExhaustFar(t, e, u)) continue;   // PARITY: the beam's own LOD cutoff, not the shared detail bands
 		if (u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f) < t.exhaust_min_height) continue;
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float flat = std::sqrt(v.x * v.x + v.z * v.z);
