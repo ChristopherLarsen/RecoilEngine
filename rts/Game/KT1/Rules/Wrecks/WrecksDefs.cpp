@@ -72,7 +72,7 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.healthFactor = Number(def, "eco_wreck_health");
 	d.deathDelay = Number(def, "death_delay");
 	d.deathAnimS = Number(def, "death_anim_s").value_or(0);   // death-wreck-timing (Mac fills the roster; 0: none)
-	d.sinkS = CW::Timing::SinkSeconds(CW::Timing::SinkScale(def.xsize, def.zsize));
+	d.sinkScale = CW::Timing::SinkScale(def.xsize, def.zsize);
 	const std::string* placeholder = Text(def, "pm_wreck");
 	const int pm = placeholder != nullptr ? FeatureOf(*placeholder) : CW::NONE;
 	const int own = OwnWreck(def);

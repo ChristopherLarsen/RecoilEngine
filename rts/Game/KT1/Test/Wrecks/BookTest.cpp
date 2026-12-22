@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,9 @@ struct Fake: World {
 	Cost added{};
 	Cost AddedCost(int) override { return added; }
 	float Ground(float x, float) override { return x < 0 ? groundWest : ground; }
+	std::vector<float> draws;   // handed out in turn, then the middle
+	size_t drawn = 0;
+	float Random() override { return drawn < draws.size() ? draws[drawn++] : (++drawn, 0.5f); }
 	FeatureFacts Feature(int id) override {
 		const auto it = features.find(id);
 		if (it == features.end()) return {};
@@ -732,24 +736,52 @@ KT1_CASE("WRECK-CAP-WORTH", "over the cap the wreck worth least goes, never the 
 
 KT1_CASE("WRECK-DEF-TIMING", "death-wreck-timing: the def's death animation and sea-floor time decide the wreck, not ship_s") {
 	Values v = Fixture();      // wreck_delay 0.2 s
-	v.shipDelay = 15;          // the old placeholder, no longer read once a def has its own sink time
-	const auto run = [&](int def, float animS, float sinkS) {
+	v.shipDelay = 15;          // the old placeholder, no longer read once a def has a size
+	const auto run = [&](int def, float animS, float sinkScale) {
 		Game g(30, v);
 		std::vector<DefFacts> defs = Defs();
 		defs[def].deathAnimS = animS;
-		defs[def].sinkS = sinkS;
+		defs[def].sinkScale = sinkScale;
 		Settings s;
 		s.stepsPerSecond = 30;
 		g.book.Reset(s, defs, true, -1);
 		g.book.SetValues(v);
+		g.world.ground = -80;      // ten map units
+		g.world.draws = {0, 0.5f};
 		g.Spawn(LAND);
 		return g.Kill(LAND, def, 10).wreck.at - 10;
 	};
 	KT1_CHECK_EQ(run(T1, 0.0f, 0.0f), 6);       // 0.2 s
 	KT1_CHECK_EQ(run(T1, 2.0f, 0.0f), 60);      // after a 2 s death animation
-	KT1_CHECK_EQ(run(SHIP, 0.0f, 16.0f), 480);  // at the sea floor, 16 s
-	KT1_CHECK_EQ(run(SHIP, 9.0f, 16.0f), 270);  // its death animation ends first
+	KT1_CHECK_EQ(run(SHIP, 0.0f, 4.0f), 648);   // at the sea floor: a wait of 1.6 s and a fall of 20 s
+	KT1_CHECK_EQ(run(SHIP, 9.0f, 4.0f), 270);   // its death animation decides
 	KT1_CHECK_EQ(run(SHIP, 0.0f, 0.0f), 450);   // a def with no sink time keeps ship_s
+}
+
+KT1_CASE("WRECK-SINK-DRAWS", "two draws for a sinking hull and none for any other death; the hull asks the book for the same step") {
+	const auto game = [](std::vector<float> draws) {
+		auto g = std::make_unique<Game>(30);
+		std::vector<DefFacts> defs = Defs();
+		for (DefFacts& d : defs) d.sinkScale = 4;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g->book.Reset(s, defs, true, -1);
+		g->book.SetValues(Fixture());
+		g->world.ground = -80;
+		g->world.draws = std::move(draws);
+		g->Spawn(LAND);
+		return g;
+	};
+	const auto low = game({0, 1}), high = game({1, 0}), land = game({});
+	KT1_CHECK_EQ(low->Kill(LAND, SHIP, 10).wreck.at - 10, 555);    // 1.6 s + 16.903 s
+	KT1_CHECK_EQ(high->Kill(LAND, SHIP, 10).wreck.at - 10, 838);   // 0.5 s + 1.6 s + 25.820 s
+	KT1_CHECK(low->world.drawn == 2 && high->world.drawn == 2);
+	KT1_CHECK_EQ(low->book.DueOf(LAND), 565);
+	land->Kill(LAND, T1, 10);
+	KT1_CHECK(land->world.drawn == 0 && land->book.DueOf(LAND) == 16 && land->book.DueOf(LAND + 1) == NONE);
+	const auto gone = game({});
+	KT1_CHECK(gone->Kill(LAND, SHIP, 10, 1.2f).outcome == Outcome::Overkill);
+	KT1_CHECK(gone->world.drawn == 0 && gone->book.DueOf(LAND) == NONE);   // no wreck: the hull draws its own time
 }
 
 KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious unit dying over water gets the ship's sea-floor delay, on land the land delay") {

@@ -20,6 +20,7 @@
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -110,6 +111,9 @@ CW::Cost EngineWorld::AddedCost(int unit) {
 	if (u == nullptr) return {};
 	return {Doors::ParamOf(*u, "cmd_value_mass", 0), Doors::ParamOf(*u, "cmd_value_energy", 0)};
 }
+
+// check mode draws nothing: the Lua side owns the run
+float EngineWorld::Random() { return checking ? CW::World::Random() : gsRNG.NextFloat(); }
 
 // the ground a wreck is laid on: the heightmap plus the terrain type's height offset (05-036, as the Lua adds
 // GetTerrainOffset for wreck placement); the engine's own ground is untouched

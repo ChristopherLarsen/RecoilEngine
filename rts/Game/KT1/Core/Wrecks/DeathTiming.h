@@ -6,27 +6,42 @@
 #ifndef KT1_CORE_WRECKS_DEATHTIMING_H
 #define KT1_CORE_WRECKS_DEATHTIMING_H
 
+#include <algorithm>
+#include <cmath>
+
 namespace KT1::Core::Wrecks::Timing {
 
-constexpr float SINK_PER_SCALE_S = 4.0f;            // near the original: StartSinking starts its sinker 4 s per unit of scale
-constexpr float SINK_SCALE_MIN = 2.0f, SINK_SCALE_MAX = 7.0f;   // near the original: the scale clamp, so 8-28 s
+// PARITY: StartSinking hands 4 x scale to Sinker_script.lua, which waits that many TICKS (WaitTicks), not seconds, before the
+// hull lets go. The hull then falls from rest, so the depth decides most of the time.
+constexpr float SINK_WAIT_PER_SCALE_S = 0.4f;       // PARITY: 4 ticks of 0.1 s per unit of scale
+constexpr float SINK_SCALE_MIN = 2.0f, SINK_SCALE_MAX = 7.0f;   // PARITY: the scale clamp, so 0.8-2.8 s
+constexpr float SINK_ACCEL = 0.05f;                 // PARITY: Sinker_proj.bp SinkSpeed, map units/s^2 (its ballistic acceleration)
+constexpr float SINK_ACCEL_SPREAD = 0.02f;          // PARITY: Sinker_script.lua, up to this much more or less, at random
+constexpr float BLAST_WAIT_S = 0.5f;                // PARITY: DeathThread's random wait before anything else, 0 to this
+constexpr float ELMOS_PER_MU = 8.0f;                // DESIGN: the map scale
 constexpr float SQUARES_PER_SCALE = 2.0f;           // DESIGN: engine footprint squares per original size unit
 
 // the original's scale: the mean of the blueprint's SizeX and SizeZ, from the engine footprint (xsize, zsize in squares)
 inline float SinkScale(int xsize, int zsize) {
 	return (static_cast<float>(xsize) + static_cast<float>(zsize)) * 0.5f / SQUARES_PER_SCALE;
 }
-// how long a unit with no sinking animation takes to reach the sea floor
-inline float SinkSeconds(float scale) {
-	const float s = scale < SINK_SCALE_MIN ? SINK_SCALE_MIN : (scale > SINK_SCALE_MAX ? SINK_SCALE_MAX : scale);
-	return SINK_PER_SCALE_S * s;
+// how far a hull at height y sinks, map units; the water surface is at 0, y and ground are in elmos
+inline float SinkDepth(float y, float ground) {
+	return std::max(0.0f, std::min(y, 0.0f) - ground) / ELMOS_PER_MU;
+}
+// how long a unit with no sinking animation takes to reach the sea floor `depth` map units down. blast and accel are the two
+// synchronised draws, 0 to 1.
+inline float SinkSeconds(float scale, float depth, float blast, float accel) {
+	const float wait = BLAST_WAIT_S * blast + SINK_WAIT_PER_SCALE_S * std::clamp(scale, SINK_SCALE_MIN, SINK_SCALE_MAX);
+	const float pull = SINK_ACCEL + SINK_ACCEL_SPREAD * (2.0f * accel - 1.0f);
+	return wait + std::sqrt(2.0f * depth / pull);
 }
 // a death on land: the wreck waits for the death animation when it is longer than the death delay
 // (DeathThread waits the delay, then WaitFor the death animation)
 inline float LandSeconds(float delay, float animS) {
 	return animS > delay ? animS : delay;
 }
-// a death over water: a ship with a death animation leaves its wreck when the animation ends (SeabedWatcher stops on
+// the choice Book::ShipSteps makes. A death over water: a ship with a death animation leaves its wreck when the animation ends (SeabedWatcher stops on
 // StopSink); any other sinking unit when its sinker reaches the sea floor
 inline float SeaSeconds(float sinkS, float animS, bool ship) {
 	return (ship && animS > 0) ? animS : sinkS;

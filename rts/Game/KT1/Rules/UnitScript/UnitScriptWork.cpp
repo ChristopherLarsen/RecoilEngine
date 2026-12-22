@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
@@ -436,12 +437,26 @@ void CKT1UnitScript::Killed() {
 	const bool holdsStructure = WT::HoldsStructure(d.animated, unit->unitDef->IsImmobileUnit(), d.deathAnimS);
 	if (!d.animated && d.kind != Base::Combat && !sinks && !holdsStructure) { unit->KilledScriptFinished(0); return; }
 	const int32_t cls = UA::Death::ClassNow(d.deathClass, overWater, FloatsOnWater(unit->unitDef));
-	const float delay = d.animated ? UA::Death::Duration(cls, overWater, DeathDelay(), state->unit.h) : DeathDelay();
-	float wait = sinks ? std::max(delay, UA::Death::SinkSeconds(state->unit.h)) : delay;
-	const bool sinksOverWater = overWater && (sinks || (d.animated && cls == UA::DC_SINK));
-	// death-wreck-timing: the hull is held until its wreck is due (the wreck book uses the same times): on land after the death
-	// animation, over water when the sinking hull reaches the sea floor (no longer the ship_death_to_wreck_s placeholder)
-	const float seaS = WT::SeaSeconds(WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize)), d.deathAnimS, d.ship);
+	// PARITY: Unit.lua ShallSink leaves structures out: one over water keeps its class's own play
+	const bool sinksOverWater = !unit->unitDef->IsImmobileUnit() && (sinks || (d.animated && overWater && cls == UA::DC_SINK));
+	const float delay = (d.animated && !sinksOverWater) ? UA::Death::Duration(cls, overWater, DeathDelay(), state->unit.h) : DeathDelay();
+	float wait = delay;
+	// death-wreck-timing: the hull is held until its wreck is due: on land after the death animation, over water when the sinking
+	// hull reaches the sea floor. The wreck book has just drawn that time (UnitDestroyed comes before Killed); a unit that leaves
+	// no wreck sinks by the same rule with draws of its own.
+	int wreckDue = -1;
+	float seaS = 0;
+	if (sinksOverWater) {
+		if (d.ship || FloatsOnWater(unit->unitDef)) wreckDue = KT1::Wrecks::DueOf(unit->id);
+		if (wreckDue > f) seaS = static_cast<float>(wreckDue - f) / GAME_SPEED;
+		else if (d.ship && d.deathAnimS > 0) seaS = d.deathAnimS;
+		else {
+			const float blast = gsRNG.NextFloat();
+			const float accel = gsRNG.NextFloat();
+			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize),
+				WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z)), blast, accel);
+		}
+	}
 	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, d.deathAnimS);
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
@@ -469,7 +484,7 @@ void CKT1UnitScript::Killed() {
 	} else {
 		wait = hold;
 	}
-	s.deathFrame = f + US::SleepFrames(wait * MS, GAME_SPEED);
+	s.deathFrame = wreckDue > f ? wreckDue : f + US::SleepFrames(wait * MS, GAME_SPEED);   // the hull goes as its wreck comes
 }
 
 void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride, bool throwPieces) {
