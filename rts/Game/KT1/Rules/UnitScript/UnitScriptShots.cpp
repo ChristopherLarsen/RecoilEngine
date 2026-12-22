@@ -179,20 +179,6 @@ void CKT1UnitScript::PollAims(int f) {
 	}
 }
 
-// a weapon without a target is not asked to shoot, so the end of its charge is looked for here
-void CKT1UnitScript::PollCharges(int f) {
-	State& s = *state;
-	for (size_t i = 0; i < s.shots.size() && i < unit->weapons.size(); ++i) {
-		US::ShotState& shot = s.shots[i];
-		CWeapon* gun = unit->weapons[i];
-		if (shot.readyAt == US::UNSET || gun->HaveTarget()) continue;
-		const int reload = static_cast<int>(gun->reloadTime / unit->reloadSpeed);   // as CWeapon::UpdateFire
-		const int next = US::LoseTarget(definition->weapons[i].shot, shot, f, reload, GAME_SPEED);
-		if (next != US::UNSET) gun->reloadStatus = std::max(gun->reloadStatus, next);
-		if (shot.readyAt == US::UNSET && i < s.unit.W.size()) s.unit.W[i].charging = false;
-	}
-}
-
 // ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
 bool CKT1UnitScript::HoldsFire(const WeaponDef& w) const {
 	return US::FireHeld(unit->fireState == FIRESTATE_HOLDFIRE, definition->holdExempt, w.manual);

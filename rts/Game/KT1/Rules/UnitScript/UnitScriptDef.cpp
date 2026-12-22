@@ -15,7 +15,6 @@
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
-#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -354,14 +353,12 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.restDelayS = std::max(0.0f, Param(cp, "scan_interval", 0));   // PARITY: the weapon's TargetCheckInterval also times its reset
 		w.shot.aimCharge = out.animated ? Param(cp, "charge_time", 0) : 0.0f;
 		w.shot.charge = Param(cp, "charge_time", 0) + Param(cp, "muzzle_charge_delay", 0);
-		w.shot.muzzle = Param(cp, "muzzle_charge_delay", 0);
 		w.shot.cost = Param(cp, "shot_cost_energy", 0);
 		w.shot.pulse = cp.contains("beam_on_time") ? Param(cp, "beam_on_time", 0) : Param(cp, "beam_duration", 0);
 		w.shot.period = Param(cp, "beam_period", 0);
 		w.shot.unpackS = std::max(0.0f, Param(cp, "unpack_s", w.shot.unpackS));   // PARITY: the unpack clip's length over its rate
 		w.shot.repackS = std::max(0.0f, Param(cp, "repack_s", w.shot.repackS));   // PARITY: the weapon's repack timeout
 		w.shot.again = US::ChargeEverySalvo(w.shot.charge);
-		w.shot.keepCharge = !KT1::MatchFacts::Design();   // CMB-001: the original's rule in the parity set only
 		const auto fx = cp.find("fx_muzzle");
 		if (fx != cp.end()) w.effect = fx->second;
 		out.weapons.push_back(std::move(w));

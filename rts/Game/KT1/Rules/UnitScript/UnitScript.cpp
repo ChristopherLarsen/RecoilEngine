@@ -141,7 +141,6 @@ void CKT1UnitScript::NativeFrame(int f) {
 	}
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!s.aims.empty()) PollAims(f);
-	PollCharges(f);
 }
 
 // NativeFrame precedes TickAllAnims. Follow the next actual yaw step, including

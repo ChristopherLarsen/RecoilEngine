@@ -5,18 +5,15 @@
 #include "EconomyRulesSystem.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <utility>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
-#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Common/Doors.h"
-#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -27,8 +24,6 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
-#include "Sim/Weapons/Weapon.h"
-#include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -39,23 +34,6 @@ namespace {
 constexpr size_t MOVES_READ = 16;     // DESIGN (unit_t36_rules.lua): the orders looked through for the ship's moves
 
 constexpr unsigned int PLACE = 3;    // DESIGN (engine fact): a move order's x, y and z
-
-// CMB-001, the parity set only: a rate bonus shortens the period of a charged weapon, not its charge. The engine divides the whole
-// reload by the unit's speed, so the reload is set to what gives the right frames. One shot a cycle and a muzzle charge alone: the
-// structures' charged weapons are all like that
-void ChargedReloads(CUnit& u, float share) {
-	namespace US = Core::UnitScript;
-	if (share > 1 || MatchFacts::Design()) return;
-	for (CWeapon* w : u.weapons) {
-		const auto& cp = w->weaponDef->customParams;
-		const auto num = [&cp](const char* key) { const auto it = cp.find(key); return it != cp.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f; };
-		const float period = num("fire_period"), charge = num("muzzle_charge_delay");
-		if (period <= 0 || charge <= 0 || num("charge_time") > 0 || w->salvoSize != 1) continue;
-		// a rack reload, or data not on the original's clock: the reload is not the period less the charge, so it stays the engine's
-		if (US::ChargedReload(period, charge, 1, GAME_SPEED) != US::PeriodFrames(w->weaponDef->reload * GAME_SPEED, true)) continue;
-		w->reloadTime = US::ReloadBase(US::ChargedReload(period, charge, share, GAME_SPEED), u.reloadSpeed);   // KT1 lint: allow direct-write the adjacency reload bonus
-	}
-}
 
 // the queued moves' targets among the unit's first orders, as Spring.GetUnitCommands gives them (a factory: the orders
 // its new units get)
@@ -262,10 +240,8 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 		Doors::Param(*u, "kt1_adj_mass_gain", f.mass > 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
 		Doors::Param(*u, "kt1_adj_upkeep_saving", f.upkeep < 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
 	}
-	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0) {
+	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0)
 		u->reloadSpeed = 1.0f / f.reload;   // KT1 lint: allow direct-write the adjacency reload bonus
-		ChargedReloads(*u, f.reload);
-	}
 	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit())
 		u->kt1WeaponEnergy = f.weaponEnergy;   // KT1 lint: allow direct-write the adjacency weapon energy bonus
 }

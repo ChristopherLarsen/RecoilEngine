@@ -213,7 +213,6 @@ private:
 	void TurnYaw(const WeaponDef& w, float yaw);   // port 06-113
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch);   // frames to wait; 0: ready
 	void PollAims(int frame);
-	void PollCharges(int frame);
 	void MuzzleEffect(const WeaponDef& w, int piece);
 	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire(const WeaponDef& w) const;
