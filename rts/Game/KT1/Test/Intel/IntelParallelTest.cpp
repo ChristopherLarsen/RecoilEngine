@@ -1,9 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Intel two-phase Decide (mod option supcomintelpar): the job split and the commit order give the same result for any
 // thread count and any job order.
-// The rule itself needs the engine, so this test checks the pattern Intel::RunParallel uses with a stand-in decision: units in
-// fixed groups (Core/Move/JobRange.h), each pair writes only its own slot, and a serial commit walks the slots in unit order then army
-// order. The sync checksum of the real rule with 1 and n threads is a game run (march-speed NOTES.md).
+// Runs the code Intel::RunParallel runs for groups, slots and commit (Core/Move/TwoPhase.h) with a stand-in decision, since the
+// real one needs the engine. It does NOT prove that Intel::Decide writes only its own state: that takes a game run, the sync
+// checksum with 1 and with n threads, before supcomintelpar is turned on (march-speed NOTES.md).
 // Engine-free, integer-seeded, nothing timed.
 
 #include <algorithm>
@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/JobRange.h"
+#include "Game/KT1/Core/Move/TwoPhase.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -21,7 +22,7 @@ namespace {
 constexpr int GROUP = 16;   // Intel::PAR_GROUP
 constexpr int ARMIES = 4;
 
-struct Out { int a; unsigned char now; bool also; };
+struct Out { int a = 0; unsigned char now = 0; bool also = false; };
 
 // a stand-in for one decision: reads only (unit, army, frame), writes only its own state and its slot
 unsigned char Decision(int unit, int a, int f) { return (unsigned char)((unit * 31u + a * 17u + f * 7u) % 3u); }
@@ -37,8 +38,8 @@ struct Run {
 Run RunOnce(int n, int f, int threads, uint32_t seed) {
 	Run r;
 	r.st.assign(size_t(n) * ARMIES, 9);
-	std::vector<Out> outs(size_t(n) * ARMIES);
-	std::vector<int> outN(size_t(n), 0);
+	KT1::Core::Move::TwoPhase<Out> phases;
+	phases.Prepare(n, GROUP, ARMIES);
 	const int jobs = KT1::Core::Move::JobCount(n, GROUP);
 	std::vector<int> order(size_t(jobs));
 	for (int j = 0; j < jobs; ++j) order[size_t(j)] = j;
@@ -49,13 +50,13 @@ Run RunOnce(int n, int f, int threads, uint32_t seed) {
 		for (;;) {
 			const int k = next.fetch_add(1);
 			if (k >= jobs) return;
-			KT1::Core::Move::RunGroup(n, GROUP, order[size_t(k)], [&](int i) {
+			phases.Compute(order[size_t(k)], [&](int i, Out* out, int* outN) {
 				for (int a = 0; a < ARMIES; ++a) {
 					const unsigned char now = Decision(i, a, f);
 					unsigned char& st = r.st[size_t(i) * ARMIES + size_t(a)];
 					const bool changed = st != now;
 					st = now;
-					if (changed) outs[size_t(i) * ARMIES + size_t(outN[size_t(i)]++)] = Out{a, now, (i + a) % 2 == 0};
+					if (changed) out[(*outN)++] = Out{a, now, (i + a) % 2 == 0};
 				}
 			});
 		}
@@ -64,12 +65,10 @@ Run RunOnce(int n, int f, int threads, uint32_t seed) {
 	for (int t = 1; t < threads; ++t) pool.emplace_back(worker);
 	worker();
 	for (auto& t : pool) t.join();
-	for (int i = 0; i < n; ++i)               // the serial commit
-		for (int k = 0; k < outN[size_t(i)]; ++k) {
-			const Out& o = outs[size_t(i) * ARMIES + size_t(k)];
-			r.ev.push_back(i); r.ev.push_back(o.a); r.ev.push_back(o.now + 4 * (o.also ? 1 : 0));
-			r.digest = r.digest * 1099511628211ull + uint64_t(i * 131 + o.a * 7 + o.now + (o.also ? 3 : 0));
-		}
+	phases.Commit([&](int i, const Out& o) {
+		r.ev.push_back(i); r.ev.push_back(o.a); r.ev.push_back(o.now + 4 * (o.also ? 1 : 0));
+		r.digest = r.digest * 1099511628211ull + uint64_t(i * 131 + o.a * 7 + o.now + (o.also ? 3 : 0));
+	});
 	return r;
 }
 
@@ -107,4 +106,23 @@ KT1_CASE("INT-PAR-ORDER", "the commit order is unit order, then army order") {
 		KT1_CHECK_MSG(u > lastUnit || (u == lastUnit && a > lastArmy), "event " + std::to_string(k / 3) + " out of order");
 		lastUnit = u; lastArmy = a;
 	}
+}
+
+KT1_CASE("INT-PAR-REUSE", "a second, smaller frame commits nothing of the frame before") {
+	KT1::Core::Move::TwoPhase<Out> phases;
+	const auto run = [&](int n, bool write) {
+		phases.Prepare(n, GROUP, ARMIES);
+		for (int j = 0; j < KT1::Core::Move::JobCount(n, GROUP); ++j)
+			phases.Compute(j, [&](int i, Out* out, int* outN) {
+				if (write || i == 3) for (int a = 0; a < ARMIES; ++a) out[(*outN)++] = Out{a, (unsigned char)(i % 3), false};
+			});
+		std::vector<int> got;
+		phases.Commit([&](int i, const Out& o) { got.push_back(i * ARMIES + o.a); });
+		return got;
+	};
+	const std::vector<int> all = run(40, true);
+	KT1_CHECK(all.size() == size_t(40 * ARMIES));
+	for (size_t k = 0; k < all.size(); ++k) KT1_CHECK(all[k] == int(k));
+	KT1_CHECK(run(20, false) == (std::vector<int>{12, 13, 14, 15}));
+	KT1_CHECK(run(0, true).empty());
 }

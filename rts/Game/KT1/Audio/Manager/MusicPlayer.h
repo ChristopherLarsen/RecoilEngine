@@ -22,6 +22,16 @@ struct MusicSink {
 	virtual bool Playing() const = 0;                 // a cue is playing (false once it ended; false while paused is the sink's to handle)
 };
 
+// Starts a cue on a stream channel (IAudioChannel, or the tests' fake). Stop first: a play over a running stream makes the
+// channel forget its source, and the cue then runs on out of reach of volume and stop. The volume again after the start: a new
+// stream starts at its own gain, without the channel's volume.
+template<class Channel>
+void StartCue(Channel& ch, const std::string& file) {
+	ch.StreamStop();
+	ch.StreamPlay(file, 1.0f, false);
+	ch.SetVolume(ch.GetVolume());
+}
+
 class MusicPlayer {
 public:
 	explicit MusicPlayer(MusicSink* s = nullptr, MusicRules r = {}): sink(s), sw(r) {}

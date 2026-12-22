@@ -18,7 +18,7 @@ namespace KT1::Audio {
 namespace {
 
 struct ChannelSink final : MusicSink {
-	void Play(const std::string& file) override { Channels::BGMusic->StreamPlay(file, 1.0f, false); paused = false; started = true; grace = 30; }
+	void Play(const std::string& file) override { StartCue(*Channels::BGMusic, file); paused = false; started = true; grace = 30; }
 	void Pause() override { if (started && !paused) { Channels::BGMusic->StreamPause(); paused = true; } }
 	void Resume() override { if (started && paused) { Channels::BGMusic->StreamPause(); paused = false; } }
 	void Stop() override { Channels::BGMusic->StreamStop(); paused = started = false; }

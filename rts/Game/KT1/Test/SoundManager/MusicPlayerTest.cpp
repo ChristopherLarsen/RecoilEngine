@@ -113,3 +113,45 @@ KT1_CASE("MUSICP-10", "match end stops, later events do nothing") {
 	Hit(m, 30); m.Frame(5.0, false, 1.0f);
 	KT1_CHECK(s.calls.size() == n);
 }
+
+namespace {
+// behaves as AudioChannel and CSoundSource do: a play over a running stream clears the channel's current source, and a new
+// stream's gain leaves out the channel's volume until SetVolume
+struct FakeChannel {
+	struct Src { std::string file; float gain = 0.0f; bool runs = false; };
+	std::vector<Src> srcs = std::vector<Src>(4);
+	int cur = -1;
+	float volume = 1.0f;
+	void StreamStop() { if (cur >= 0) { srcs[size_t(cur)].runs = false; cur = -1; } }
+	void StreamPlay(const std::string& f, float v, bool) {
+		int use = cur;
+		if (use < 0) { for (use = 0; srcs[size_t(use)].runs; ++use) {} cur = use; }
+		if (srcs[size_t(use)].runs) cur = -1;
+		srcs[size_t(use)] = Src{f, v, true};
+	}
+	void SetVolume(float v) { volume = v; if (cur >= 0) srcs[size_t(cur)].gain = v; }
+	float GetVolume() const { return volume; }
+	int Running() const { int n = 0; for (const Src& s : srcs) n += s.runs ? 1 : 0; return n; }
+};
+}
+
+KT1_CASE("MUSICP-11", "a new cue replaces the running one: one stream runs, and volume and stop still reach it") {
+	FakeChannel ch;
+	for (const char* f : {"p1", "b1", "p2", "b2"}) {
+		StartCue(ch, f);
+		KT1_CHECK(ch.Running() == 1);
+		KT1_CHECK(ch.cur >= 0 && ch.srcs[size_t(ch.cur)].file == f);
+	}
+	ch.StreamStop();
+	KT1_CHECK(ch.Running() == 0);
+}
+
+KT1_CASE("MUSICP-12", "a new cue starts at the music volume, not at full volume") {
+	FakeChannel ch;
+	ch.SetVolume(0.3f);
+	for (const char* f : {"p1", "b1"}) {
+		StartCue(ch, f);
+		KT1_CHECK(ch.cur >= 0 && ch.srcs[size_t(ch.cur)].gain == 0.3f);
+	}
+	KT1_CHECK(ch.GetVolume() == 0.3f);
+}

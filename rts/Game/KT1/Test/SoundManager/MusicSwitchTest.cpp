@@ -4,7 +4,9 @@
 
 #include "../KT1Test.h"
 
+#include <cmath>
 #include <string>
+#include <vector>
 
 #include "Game/KT1/Audio/Manager/MusicSwitch.h"
 
@@ -128,26 +130,33 @@ KT1_CASE("MUSIC-SPEED", "game speed does not change the real-second rule") {
 	}
 }
 
-KT1_CASE("MUSIC-REPLAY", "the same events give the same commands whatever the step size (replay at any speed)") {
-	auto run = [](double step) {
+KT1_CASE("MUSIC-REPLAY", "the same events give the same commands at the same times whatever the step size (replay at any speed)") {
+	struct Entry { MusicCmd cmd; double at; };
+	// 60 s in fifths of a second, each cut into n steps: 25 hits 0.2 s apart from 0 s, the battle cue ends at 10 s
+	auto run = [](int n) {
 		MusicSwitch m = Started();
-		std::string log;
-		double t = 0.0;
-		for (int ev = 0; ev < 25; ++ev) {            // 25 hits, 0.2 s apart
-			for (; t < ev * 0.2 - 1e-9; t += step) m.Tick(step);
-			log += char('0' + static_cast<int>(m.Damage()));
-		}
-		for (int i = 0; i < 400; ++i) {
-			const MusicCmd c = m.Tick(0.1);
-			log += char('0' + static_cast<int>(c));
-			if (m.Mode() == MusicMode::Battle && i == 50) m.TrackEnded();
+		std::vector<Entry> log;
+		const double step = 0.2 / n;
+		const auto note = [&](MusicCmd c, double at) { if (c != MusicCmd::None) log.push_back({c, at}); };
+		for (int fifth = 0; fifth < 300; ++fifth) {
+			const double t = fifth * 0.2;
+			if (fifth < 25) note(m.Damage(), t);
+			if (fifth == 50) note(m.TrackEnded(), t);
+			for (int k = 1; k <= n; ++k) note(m.Tick(step), t + k * step);
 		}
 		return log;
 	};
-	KT1_CHECK(run(0.05) == run(0.05));
-	const std::string a = run(0.05), b = run(0.01);
-	KT1_CHECK(a.find('2') != std::string::npos && b.find('1') != std::string::npos);   // battle and peace each started
-	KT1_CHECK(a.size() == b.size());
+	for (const int n : {1, 2, 4, 12, 20}) {
+		const std::vector<Entry> log = run(n);
+		const std::string at = "steps per fifth " + std::to_string(n);
+		KT1_CHECK_MSG(log.size() == 2, at + ": " + std::to_string(log.size()) + " commands");
+		if (log.size() != 2) continue;
+		// the 21st hit, at 4.0 s
+		KT1_CHECK_MSG(log[0].cmd == MusicCmd::PlayBattle && std::fabs(log[0].at - 4.0) < 1e-6, at + ": battle at " + std::to_string(log[0].at));
+		// the last hit at 4.8 s, 20 s of calm, seen by the next whole second's check: 25 s, one step late at most (rounding)
+		KT1_CHECK_MSG(log[1].cmd == MusicCmd::PlayPeace && log[1].at > 25.0 - 1e-6 && log[1].at < 25.0 + 0.2 / n + 1e-6,
+			at + ": peace at " + std::to_string(log[1].at));
+	}
 }
 
 KT1_CASE("MUSIC-PEACE-LOOP", "a finished peace cue is followed by the next, none when silent") {

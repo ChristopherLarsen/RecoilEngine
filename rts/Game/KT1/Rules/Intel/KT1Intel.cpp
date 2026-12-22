@@ -57,6 +57,7 @@
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
 #include "Game/KT1/Core/Intel/IntelContact.h"
 #include "Game/KT1/Core/Move/JobRange.h"
+#include "Game/KT1/Core/Move/TwoPhase.h"
 #include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
@@ -109,6 +110,8 @@ public:
 		const int n = int(unitHandler.MaxUnits());
 		recs.assign(n, UnitRec{});
 		turns = false; turn = -1;
+		// read again for each match: a client that played a match before must not keep that match's option
+		parOn = SupComSimSwitch::Get("SupComIntelPar", false);
 		for (auto& p : armies) p.second.st.assign(n, St{});
 		ForgetMemos();
 		const Rule* lr = Registry::Get().Find("IntelLos");
@@ -244,7 +247,7 @@ private:
 	// Run (event handlers of SetLosStatus); the same for every thread count.
 	struct Out { int a = 0; unsigned char now = 0; bool also = false, change = false, first = false, canMove = false, never = false; };
 	static constexpr int PAR_GROUP = 16;                                   // DESIGN: units per job; fixed so results do not depend on threads
-	static bool ParOn() { static const bool on = SupComSimSwitch::Get("SupComIntelPar", false); return on; }
+	bool parOn = false;                                                    // set in Start, not saved: the mod option is part of the game setup
 
 	// the commit of one decided pair (the serial path's, moved out unchanged)
 	void Commit(CUnit* u, const Out& o) {
@@ -407,7 +410,7 @@ private:
 			LOG("[INTELSKIP] f=%d decided %llu skipped %llu pairs since the last line", f, nDecide, nSkip);
 			nDecide = nSkip = 0;
 		}
-		const bool par = ParOn() && !SupComExactVerify::On();
+		const bool par = parOn && !SupComExactVerify::On();
 		if (par) work.clear();
 		{
 		const KT1::StepCosts::Slice serialDecide(KT1::StepCosts::IDDecide, !par);   // the serial loop; the parallel one is in RunParallel
@@ -427,8 +430,7 @@ private:
 
 	struct Work { CUnit* u; UnitRec* r; bool fresh; };
 	std::vector<Work> work;                   // scratch: this frame's units to decide, in id order
-	std::vector<Out> outs;                    // scratch: PAR slots per work item (one per army at most)
-	std::vector<int> outN;                    // scratch: pairs recorded per work item
+	KT1::Core::Move::TwoPhase<Out> phases;    // scratch: slots per work item (one per army at most)
 
 	// the two phases (see Out). Nothing here resizes a container the compute phase reads, so the jobs only touch their own slots.
 	void RunParallel(int f) {
@@ -451,24 +453,22 @@ private:
 			SupComIntIndex::Latest(warm, 0.0, 0.0, ignored);
 		}
 		const size_t slots = std::max<size_t>(armies.size(), 1);
-		outs.assign(size_t(n) * slots, Out{});
-		outN.assign(size_t(n), 0);
 		const int jobs = KT1::Core::Move::JobCount(n, PAR_GROUP);
 		std::vector<unsigned long long> nd(size_t(jobs), 0), ns(size_t(jobs), 0);
 		{
 		const KT1::StepCosts::Slice computeSlice(KT1::StepCosts::IDDecide);   // the wall time of the compute phase, taken on this thread
+		phases.Prepare(n, PAR_GROUP, slots);
 		for_mt(0, jobs, [&](const int job) {
 			SupComIntIndex::Probe local{PROBE_KINDS, 11, 0, {}};
-			KT1::Core::Move::RunGroup(n, PAR_GROUP, job, [&](int i) {
+			phases.Compute(job, [&](int i, Out* out, int* outN) {
 				const Work& w = work[size_t(i)];
-				Decide(w.u, *w.r, f, w.fresh, local, nd[size_t(job)], ns[size_t(job)], &outs[size_t(i) * slots], &outN[size_t(i)]);
+				Decide(w.u, *w.r, f, w.fresh, local, nd[size_t(job)], ns[size_t(job)], out, outN);
 			});
 		});
 		}
 		for (int j = 0; j < jobs; ++j) { nDecide += nd[size_t(j)]; nSkip += ns[size_t(j)]; }
 		const KT1::StepCosts::Slice commitSlice(KT1::StepCosts::IDCommit);
-		for (int i = 0; i < n; ++i)                              // commit: id order, then army order, as the serial path
-			for (int k = 0; k < outN[size_t(i)]; ++k) Commit(work[size_t(i)].u, outs[size_t(i) * slots + size_t(k)]);
+		phases.Commit([&](int i, const Out& o) { Commit(work[size_t(i)].u, o); });   // id order, then army order, as the serial path
 	}
 
 	void ForgetUnit(int id) {
