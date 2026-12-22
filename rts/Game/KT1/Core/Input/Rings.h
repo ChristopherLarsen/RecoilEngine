@@ -23,6 +23,9 @@ namespace KT1::Core::Input {
 // A rollover highlights only the focus army's unit. The optional all-unit
 // layer still draws allied units, using their normal style.
 inline bool HoverRange(int focusTeam, int team) { return focusTeam >= 0 && focusTeam == team; }
+// PARITY (faf-re RangeRenderer.cpp:1550-1551 and 1615-1626, FAF multifunction.lua:46-60): my own selected or hovered unit and the
+// structure being placed (focused) show their rings with the overlay off too. Only the overlay shows the other units' rings.
+inline bool RingsShown(bool focused, bool overlay, bool onSelect) { return overlay || (focused && onSelect); }
 inline float RangeWidth(float width, bool hovered, bool minimum = false) {
 	constexpr float HOVER = 1.6f, INNER = 0.5f; // inner military stroke is half the outer stroke
 	return width * (hovered ? HOVER : 1.0f) * (minimum ? INNER : 1.0f);

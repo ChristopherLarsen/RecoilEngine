@@ -463,7 +463,8 @@ private:
 		// PARITY (overlay-select-weapon-rings; faf-re RangeRenderer::Render, RenderSelectedUnitsRange and RenderHighlightedUnitRange;
 		// FAF multifunction.lua:271-286, range_RenderSelected and range_RenderHighlighted on by default): the selected and the hovered
 		// own unit show every ring they have, and a structure being placed its own (range_RenderBuild), toggle on or off. The toggle (the military overlay) adds the rest.
-		const bool mine = ranges || M::Config("HudRingsOnSelect") != "0";
+		const bool onSelect = M::Config("HudRingsOnSelect") != "0";
+		const bool mine = I::RingsShown(true, ranges, onSelect), rest = I::RingsShown(false, ranges, onSelect);
 		std::set<int> highlighted, selected;
 		if (mine && filters.When("selected")) for (const int u: M::Selection()) if (ranges || Input::SameAllyTeam(u)) highlighted.insert(u);
 		selected = highlighted;
@@ -472,7 +473,7 @@ private:
 		if (const auto t = Input::TraceAt(m.x, m.y); mine && t.kind == Input::Hit::Unit && filters.When("hovered")
 				&& I::HoverRange(M::MyTeam(), U::TeamOf(t.id))) highlighted.insert(hovered = t.id);
 		auto units = highlighted;
-		if (ranges && !filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
+		if (rest && !filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
 		const auto zoom = ZoomNow();
 		// DESIGN: keep the selected unit legible over terrain at strategic zoom.
 		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
@@ -493,7 +494,7 @@ private:
 		}
 		// PARITY (faf-re RangeRenderer::Render, the visible profiles over GetArmyUnitsInFrustum): the overlay draws the weapon
 		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
-		if (ranges && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+		if (rest && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !Truthy("weaponsall")) continue;
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
@@ -501,7 +502,7 @@ private:
 			if (p) Weapons(*d, *p, other, width, u);
 		}
 		auto sources = units;
-		if (ranges && Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
+		if (rest && Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
 		for (const int u: sources) {
 			const bool own = highlighted.contains(u);
 			const float fade = own ? focus : other;
