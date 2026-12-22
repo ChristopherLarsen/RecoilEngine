@@ -486,7 +486,7 @@ KT1_CASE("BARS-COUNTDOWN-OVERLAP", "the later overlapping rectangle is submitted
 }
 
 // ---- RND-006 v5 acceptance rows, run against the bar rules (R9) ----
-KT1_CASE("RND-006-H2", "R9: an enemy in sight below the cut: no bar; a bar while the pointer is on it; a bar always with the option on") {
+KT1_CASE("RND-006-H2-R9", "R9: an enemy in sight below the cut: no bar; a bar while the pointer is on it; a bar always with the option on") {
 	const BarConfig c;
 	BarUnitFacts u = Own(50);
 	u.mine = false; u.allied = false; u.seen = true;
@@ -500,7 +500,7 @@ KT1_CASE("RND-006-H2", "R9: an enemy in sight below the cut: no bar; a bar while
 	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
 }
 
-KT1_CASE("RND-006-H3", "R9: a selected own unit below the cut carries a bar and is never thinned out by the cap") {
+KT1_CASE("RND-006-H3-R9", "R9: a selected own unit below the cut carries a bar and is never thinned out by the cap") {
 	const BarConfig c;
 	HudOptions o;
 	BarUnitFacts u = Own();                         // full health, own

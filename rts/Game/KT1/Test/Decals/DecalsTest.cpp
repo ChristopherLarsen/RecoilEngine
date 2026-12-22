@@ -817,3 +817,49 @@ KT1_CASE("DEC-DRESS-ALPHA", "map-authored decals keep their own alpha when the s
 	ApplyZoom(state, 1000.0f, 0.9f, out, cfg);     // hiding is alpha 0 for both
 	for (const DecalRequest& r : out.requests) KT1_CHECK(r.alpha == 0.0f);
 }
+
+// RND-006-A2 (R1): the fade is by camera distance; a decal at the view's top edge is farther than the centre one, the
+// bottom one nearest, so with the camera pulled back the top fades out first and the bottom last.
+KT1_CASE("RND-006-A2", "cut-off 200: top-edge decal fades out first, bottom-edge last as the camera pulls back") {
+	const DressingConfig cfg;
+	const float cutoff = 200.0f;
+	const float top = 1.15f, centre = 1.0f, bottom = 0.85f;     // distance shares of the view's three decals
+	float goneTop = -1.0f, goneCentre = -1.0f, goneBottom = -1.0f;
+	for (float back = 50.0f; back <= 400.0f; back += 1.0f) {
+		const float aT = TerrainLodAlpha(back * top, cutoff, 0.0f, cfg);
+		const float aC = TerrainLodAlpha(back * centre, cutoff, 0.0f, cfg);
+		const float aB = TerrainLodAlpha(back * bottom, cutoff, 0.0f, cfg);
+		KT1_CHECK(aT <= aC + 1e-6f && aC <= aB + 1e-6f);
+		if (goneTop < 0.0f && aT <= 0.0f) goneTop = back;
+		if (goneCentre < 0.0f && aC <= 0.0f) goneCentre = back;
+		if (goneBottom < 0.0f && aB <= 0.0f) goneBottom = back;
+	}
+	KT1_CHECK(goneTop > 0.0f && goneTop < goneCentre && goneCentre < goneBottom);
+}
+
+// RND-006-B2 (R3): full strength to fade_fraction x cut-off, then linear to nothing at the cut-off, no jump anywhere.
+KT1_CASE("RND-006-B2", "cut-off 200: full strength to the fade start, even fade to nothing at 200, no pop") {
+	const DressingConfig cfg;
+	const float cutoff = 200.0f, start = cfg.fade_fraction * cutoff;
+	KT1_CHECK(Near(TerrainLodAlpha(0.0f, cutoff, 0.0f, cfg), 1.0f) && Near(TerrainLodAlpha(start, cutoff, 0.0f, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(cutoff, cutoff, 0.0f, cfg), 0.0f) && Near(TerrainLodAlpha(cutoff * 1.5f, cutoff, 0.0f, cfg), 0.0f));
+	KT1_CHECK(Near(TerrainLodAlpha((start + cutoff) * 0.5f, cutoff, 0.0f, cfg), 0.5f));
+	const float stepMax = 0.1f / (cutoff - start) + 1e-4f;     // one tenth of a unit of zoom moves the alpha this much at most
+	float prev = 1.0f;
+	for (float d = 0.0f; d <= 260.0f; d += 0.1f) {
+		const float a = TerrainLodAlpha(d, cutoff, 0.0f, cfg);
+		KT1_CHECK(a <= prev + 1e-6f && prev - a <= stepMax);
+		prev = a;
+	}
+}
+
+// RND-006-B3 (R3): a decal made without a cut-off gets its diagonal times the type's row: the colour (Albedo) row
+// and the relief (Normals) row; same size, so the colour decal's cut-off is the longer.
+KT1_CASE("RND-006-B3", "a colour and a relief decal of one size, no cut-off: diagonal x the two default rows") {
+	const DressingConfig cfg;
+	const float diag = TerrainDiagonal(25.0f, 60.0f, 0.3f);
+	const float colour = TerrainCutoffLOD(TerrainDecalType::Albedo, diag, 0.0f, cfg);
+	const float relief = TerrainCutoffLOD(TerrainDecalType::Normals, diag, 0.0f, cfg);
+	KT1_CHECK(Near(colour, diag * cfg.albedo_factor, 0.05f) && Near(relief, diag * cfg.normal_factor, 0.05f));
+	KT1_CHECK(colour > relief && relief > 0.0f);
+}

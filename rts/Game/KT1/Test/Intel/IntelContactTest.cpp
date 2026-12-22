@@ -55,7 +55,7 @@ KT1_CASE("INTEL-SELFSTEALTH", "12-013 own radar or sonar stealth hides the unit 
 	KT1_CHECK(!d.sonarStealth);
 }
 
-KT1_CASE("INTEL-THIRD-ARMY", "INT-004 v2 F: a field hides another army's unit from outsiders only, and only for that sensor") {
+KT1_CASE("INTEL-THIRD-ARMY", "INT-004-F (v2): a field hides another army's unit from outsiders only, and only for that sensor") {
 	// Observer 0, field 1, surface ship 2, Gaia 3. The observing army changes without moving the ship.
 	const auto sources = FieldOwners(4, 3);
 	const auto covered = [&](int observer, int field) {

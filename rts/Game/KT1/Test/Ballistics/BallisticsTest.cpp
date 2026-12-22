@@ -24,7 +24,7 @@ KT1_CASE("BAL-BARREL", "the shell leaves along the barrel only when the weapon a
 	KT1_CHECK(d.x == 0 && d.y == -1 && d.z == 0);
 }
 
-KT1_CASE("BAL-BOMB", "release point from the fall; inside the threshold release; 1-2x only once the point is passed and the target is >= 0.866 ahead") {
+KT1_CASE("BAL-BOMB", "CMB-003-K: release point from the fall; inside the threshold release; 1-2x only once the point is passed and the target is >= 0.866 ahead") {
 	// level flight at 2 per step, 20 up, gravity 0.1 per step^2: fall time 20 steps, release 40 short of the target
 	const auto p = BombDropPoint(Vec{2, 0, 0}, 0.1f, Vec{40, 0, 0}, Vec{0, 20, 0});
 	KT1_CHECK(p && std::fabs(p->x) < 1e-3f && std::fabs(p->z) < 1e-6f);
