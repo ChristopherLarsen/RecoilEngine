@@ -740,6 +740,7 @@ KT1_CASE("US-WALK-TURN-FLOOR", "a turning walker cycles at no less than the orig
 	const float floor = KT1::Core::UnitScript::WALK_TURN_FLOOR * 2;
 	StepLandCycle(u, false, true, false, 1);
 	KT1_CHECK(u.rate == floor && u.sl == floor && u.sr == floor);
+	KT1_CHECK(u.rate == 0.5f);   // a quarter of the two cycles a second at MaxSpeed
 	u.speed = u.vs = 0.01f;
 	StepLandCycle(u, true, true, false, 1);
 	KT1_CHECK(u.rate == floor);
@@ -796,4 +797,19 @@ KT1_CASE("UNITSCRIPT-WALK-CLIPS", "own walk clips only with all three; the walk 
 	KT1_CHECK(WC::Pick(false, false, 0.0f) == WC::REST);
 	KT1_CHECK(WC::TimeIn(set.clips[WC::WALK], WC::WALK, 0.25f, 9.0f) == 0.5f);
 	KT1_CHECK(WC::TimeIn(set.clips[WC::TURN_LEFT], WC::TURN_LEFT, 0.25f, 5.0f) == 1.0f);
+}
+
+KT1_CASE("UNITSCRIPT-WALK-CLIPS-RATE", "a named walk rate plays the clip at rate x speed / MaxSpeed, a turn on the spot at a quarter of the rate") {
+	namespace WC = KT1::Core::UnitScript::WalkClips;
+	WC::Set set;
+	set.clips[WC::WALK].seconds = 2.0f;
+	KT1_CHECK(set.TurnPace() == 1.0f);
+	set.rate = 10.0f;
+	// MaxSpeed 40: at full speed 10 clip seconds a second, five loops, so one loop is 8 elmos; half speed is half the loops
+	KT1_CHECK(set.Stride(40.0f) == 8.0f);
+	KT1_CHECK(40.0f / set.Stride(40.0f) * set.clips[WC::WALK].seconds == 10.0f);
+	KT1_CHECK(20.0f / set.Stride(40.0f) * set.clips[WC::WALK].seconds == 5.0f);
+	KT1_CHECK(set.TurnPace() == 2.5f);
+	set.clips[WC::TURN_LEFT].seconds = 2.0f;
+	KT1_CHECK(WC::TimeIn(set.clips[WC::TURN_LEFT], WC::TURN_LEFT, 0.0f, 1.0f, set.TurnPace()) == 0.5f);
 }

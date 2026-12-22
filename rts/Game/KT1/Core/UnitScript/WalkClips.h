@@ -28,6 +28,11 @@ constexpr const char* NAMES[COUNT] = {"Walk", "TurnLeft", "TurnRight"};
 // all three or none: a model or a file short of one keeps the generic cycle
 struct Set {
 	Clip clips[COUNT];
+	float rate = 0;                                     // the original's Display.AnimationWalkRate; 0: none named
+	// The original plays the walk at rate x speed / MaxSpeed clip seconds a second, which is one clip loop for this far gone.
+	float Stride(float vmax) const { return vmax * clips[WALK].seconds / rate; }
+	// Turning on the spot the original plays at a quarter of the rate; with no rate the turn clips run in real time.
+	float TurnPace() const { return rate > 0 ? 0.25f * rate : 1.0f; }
 	bool Active() const {
 		for (const Clip& c : clips)
 			if (c.seconds <= 0 || c.tracks.empty()) return false;
@@ -42,9 +47,9 @@ inline Which Pick(bool moving, bool turning, float turnRate) {
 	return turnRate > 0 ? TURN_LEFT : TURN_RIGHT;
 }
 
-// the walk follows the distance walked (phase 0..1, one clip a stride); a turn on the spot runs in real time
-inline float TimeIn(const Clip& clip, Which which, float phase, float clock) {
-	return which == WALK ? phase * clip.seconds : std::fmod(clock, clip.seconds);
+// the walk follows the distance walked (phase 0..1, one clip a stride); a turn on the spot the clock, at the set's pace
+inline float TimeIn(const Clip& clip, Which which, float phase, float clock, float turnPace = 1.0f) {
+	return which == WALK ? phase * clip.seconds : std::fmod(clock * turnPace, clip.seconds);
 }
 
 } // namespace KT1::Core::UnitScript::WalkClips
