@@ -93,6 +93,7 @@ struct State {
 	long long replayDelta=0, replayError=0, motionDelta=0;
 	std::vector<unsigned char> reference, composite;
 	std::vector<Icon> primary;
+	bool geometry = false;   // whether the last recorded scene could be drawn again (HasGeometry)
 	std::string vs, fs;
 	unsigned pipeline = 0;
 	int audits = 0, different = 0, changedArea = 0;
@@ -716,8 +717,12 @@ void World(const CCamera& view, int tick) {
 		std::copy_n(inv,16,f.panView.inverseVP.begin());
 	}
 	remaining = 0;
-	Copy(s, 0);
-	Copy(s, 1);
+	if (f.left > 0) {
+		// Only a camera on the move looks up the world paint and its depth: with no shift the shader's lookup ends at the
+		// pixel it started from, whatever these two hold.
+		Copy(s, 0);
+		Copy(s, 1);
+	}
 	s.staged = true;
 }
 // Producer side. Only value types cross the step boundary. Never dereference a
@@ -743,6 +748,13 @@ void SceneStart() {
 	auto& s=*state;
 	auto& f=s.scene;
 	f.Reset();
+	s.record = false;
+	// Terrain and models are drawn again only between two consecutive ticks (MeshRefresh). ModelPhase has set this frame's
+	// clock, and from here on it can only stop being smooth. HasGeometry paces the steps, and its answer may be what makes the
+	// ticks consecutive again: until it has been yes, every scene is recorded.
+	const auto& clock = s.frame.clock;
+	if (s.geometry && clock.tick == gs->frameNum && !clock.smooth) return;
+	s.geometry = false;
 	GLint src=0, samples=0;
 	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&src);
 	glGetIntegerv(GL_SAMPLES,&samples);
@@ -830,6 +842,7 @@ void Opaque(bool active) {
 			}
 		}
 		f.sealed=true;
+		s.geometry = f.unitCount > 0;
 	}
 	if ((mode==7 || mode==9) && (s.serial%180)==0)
 		LOG("[KT1Geometry] tick=%d patches=%u batches=%u instances=%d params=%lld failed=%d sealed=%d",
@@ -942,10 +955,12 @@ void Overlay(int x, int y) {
 	Prof::ScopeTimer timer("KT1::AsyncView::Overlay");
 	state->frame.x = x;
 	state->frame.y = y;
-	Copy(*state, 2);
 }
+// called right before the pointer is painted: the picture without it is needed only then
 void SoftwareCursor() {
-	if (state && state->staged) state->frame.cursor = true;
+	if (!state || !state->staged) return;
+	Copy(*state, 2);
+	state->frame.cursor = true;
 }
 void Complete() {
 	if (!state || !state->staged) return;
@@ -979,7 +994,7 @@ void Complete() {
 // Main thread only, after EndStep has joined the reader of the last scene.
 bool HasGeometry() {
 	return mode >= 6 && state && state->ok && state->valid && globalRendering->active
-		&& state->scene.sealed && state->scene.unitCount > 0 && !state->scene.patches.empty();
+		&& state->geometry;
 }
 
 void BeginStep() {
