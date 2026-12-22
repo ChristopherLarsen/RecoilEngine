@@ -94,7 +94,7 @@ int LEffectAt(lua_State* L) {
 	if (pc == nullptr) return 0;
 	const float3 pos{luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)};
 	const float depth = (pos - pc->GetPos()).dot(pc->GetForward());
-	const float scale = CCustomExplosionGenerator::cegCullOn ? CCustomExplosionGenerator::cegCullScale : 0.0f;
+	const float scale = CCustomExplosionGenerator::cegCullOn ? CCustomExplosionGenerator::CutScale(CCustomExplosionGenerator::cegCullScale, pc) : 0.0f;
 	const float cutoff = table.gates[g].to;
 	lua_pushboolean(L, View::EffectVisible(depth, cutoff, scale));
 	lua_pushnumber(L, depth);

@@ -723,17 +723,17 @@ KT1_CASE("DEC-TERRAIN-CUTOFF", "terrain cut-offs: the long fade for Albedo, Wate
 // TER-008: the far fade runs from fade_fraction of the cut-off, the near fade up to the near cut-off, both linear
 KT1_CASE("DEC-TERRAIN-LOD", "terrain decal alpha: the far and near fades, and drawn down to min_alpha") {
 	const DressingConfig cfg;
-	KT1_CHECK(Near(cfg.fade_fraction, 0.52f) && Near(cfg.min_alpha, 0.0041f));
-	const float cutoff = 1580.0f;     // 0.52 of it is 821.6; the midpoint of the fade is 1200.8
+	KT1_CHECK(Near(cfg.fade_fraction, 0.25f) && Near(cfg.min_alpha, 0.0041f));
+	const float cutoff = 1580.0f;     // 0.25 of it is 395; the midpoint of the fade is 987.5
 	KT1_CHECK(Near(TerrainLodAlpha(0.0f, cutoff, 0.0f, cfg), 1.0f));
-	KT1_CHECK(Near(TerrainLodAlpha(821.6f, cutoff, 0.0f, cfg), 1.0f));
-	KT1_CHECK(Near(TerrainLodAlpha(1011.2f, cutoff, 0.0f, cfg), 0.75f));
-	KT1_CHECK(Near(TerrainLodAlpha(1200.8f, cutoff, 0.0f, cfg), 0.5f));
+	KT1_CHECK(Near(TerrainLodAlpha(395.0f, cutoff, 0.0f, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(691.25f, cutoff, 0.0f, cfg), 0.75f));
+	KT1_CHECK(Near(TerrainLodAlpha(987.5f, cutoff, 0.0f, cfg), 0.5f));
 	KT1_CHECK(Near(TerrainLodAlpha(1580.0f, cutoff, 0.0f, cfg), 0.0f));
 	KT1_CHECK(Near(TerrainLodAlpha(3000.0f, cutoff, 0.0f, cfg), 0.0f));
-	const float nearCutoff = 1000.0f;     // 0.52 of it is 520; the midpoint of the near fade is 760; the near lane alone, cut-off kept
-	KT1_CHECK(Near(TerrainLodAlpha(520.0f, cutoff, nearCutoff, cfg), 0.0f));
-	KT1_CHECK(Near(TerrainLodAlpha(760.0f, cutoff, nearCutoff, cfg), 0.5f));
+	const float nearCutoff = 1000.0f;     // 0.25 of it is 250; the midpoint of the near fade is 625; the near lane alone, cut-off kept
+	KT1_CHECK(Near(TerrainLodAlpha(250.0f, cutoff, nearCutoff, cfg), 0.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(625.0f, cutoff, nearCutoff, cfg), 0.5f));
 	KT1_CHECK(Near(TerrainLodAlpha(1000.0f, cutoff, nearCutoff, cfg), 1.0f));
 	KT1_CHECK(Near(TerrainLodAlpha(1500.0f, cutoff, nearCutoff, cfg), 1.0f));
 	const float atMin = cutoff - cfg.min_alpha * (cutoff - cfg.fade_fraction * cutoff);     // where the far alpha reaches min_alpha
@@ -741,6 +741,34 @@ KT1_CASE("DEC-TERRAIN-LOD", "terrain decal alpha: the far and near fades, and dr
 	KT1_CHECK(TerrainDecalDrawn(atMin - 0.1f, cutoff, 0.0f, cfg));
 	KT1_CHECK(!TerrainDecalDrawn(atMin + 0.1f, cutoff, 0.0f, cfg));
 	KT1_CHECK(TerrainDecalDrawn(atMin - 0.1f, cutoff, 0.0f, cfg) == (TerrainLodAlpha(atMin - 0.1f, cutoff, 0.0f, cfg) >= cfg.min_alpha));
+}
+
+// RND-006 v5 B2, both kinds of decal: the map's own (TerrainLodAlpha) and the units' marks (the shader's ramp)
+KT1_CASE("RND-006-B2", "a decal of cut-off 200: full to the fade's start, then even to nothing at 200, no pop") {
+	constexpr float MU = 8.0f, CUT = 200.0f * MU;     // PARITY: elmos in a map unit
+	constexpr float PACK_SHARE = 0.255f;              // PARITY:G0-DRAWZOOM r6 fade_start_share
+	const DressingConfig cfg;
+	KT1_CHECK(std::fabs(cfg.fade_fraction / PACK_SHARE - 1.0f) < 0.05f);     // DESIGN: 5 %, a pack value lies near the original's
+	const float start = cfg.fade_fraction * CUT;
+	const auto map = [&](float d) { return TerrainLodAlpha(d, CUT, 0.0f, cfg); };
+	const auto mark = [&](float d) { return MarkRamp(CUT, 0.25f, d); };     // SupComDecalCut::DEFAULT_FADE
+	KT1_CHECK(map(0.0f) == 1.0f && mark(0.0f) == 1.0f && Near(map(start), 1.0f) && Near(mark(start), 1.0f));
+	KT1_CHECK(map(CUT) == 0.0f && mark(CUT) == 0.0f && map(CUT * 2.0f) == 0.0f && mark(CUT * 2.0f) == 0.0f);
+	constexpr int STEPS = 20;
+	for (int i = 0; i <= STEPS; ++i) {     // even: each step of zoom takes the same share
+		const float share = static_cast<float>(i) / STEPS, at = start + (CUT - start) * share;
+		KT1_CHECK(Near(map(at), 1.0f - share, 0.001f) && Near(mark(at), 1.0f - share, 0.001f));
+	}
+}
+
+KT1_CASE("RND-006-B3", "RND-006 v5: a colour and a relief decal of one size without a cut-off take the diagonal times the pack's rows") {
+	constexpr float COLOUR = 15.3f, RELIEF = 6.1f, NEAR_PACK = 0.05f;     // PARITY:G0-DRAWZOOM r6 default_cutoff_*; DESIGN: 5 %
+	const DressingConfig cfg;
+	const float diag = TerrainDiagonal(30.0f, 40.0f, 0.0f);
+	const float colour = TerrainCutoffLOD(TerrainDecalType::Albedo, diag, 0.0f, cfg);
+	const float relief = TerrainCutoffLOD(TerrainDecalType::Normals, diag, 0.0f, cfg);
+	KT1_CHECK(std::fabs(colour / (COLOUR * diag) - 1.0f) < NEAR_PACK);
+	KT1_CHECK(std::fabs(relief / (RELIEF * diag) - 1.0f) < NEAR_PACK);
 }
 
 KT1_CASE("DEC-TERRAIN-GROUPS-HIST", "terrain groups in first-seen order and the fidelity deciles of the areas") {

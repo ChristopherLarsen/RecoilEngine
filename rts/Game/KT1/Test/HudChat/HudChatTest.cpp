@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Core/HudPanels/Pings.h"
 
 using namespace KT1::Core::HudChat;
 using K = Action::Kind;
@@ -12,6 +13,20 @@ KT1_CASE("HUD-CHAT-MARKER-CAMERA", "a marker link cancels follow and pending zoo
 	KT1_CHECK(link.view.at("zoom") == 211.12f && link.view.at("rx") > 2.85f && link.view.at("ry") == 0);
 	KT1_CHECK(link.view.at("restoreView") == 1 && link.view.at("track") == 0 && !link.view.contains("dist"));
 	KT1_CHECK(MarkerView("ta", 300, 7, 900).view.contains("height"));
+}
+
+// The rules KT1HudPings (Allied) and KT1HudChat (Marker) ask. Three real clients: manifests 2026-12-06-uigap027l-{ally,obs}
+KT1_CASE("UI-GAP-027-L", "UI-GAP-027 v3: a marker named Expand: the ally's line has the camera icon; enemy and observer get nothing") {
+	using KT1::Core::HudPanels::ReceivesPing;
+	KT1_CHECK(ReceivesPing(false, false, false, true, true));                // ally
+	KT1_CHECK(!ReceivesPing(false, false, false, false, false));             // enemy
+	KT1_CHECK(!ReceivesPing(true, false, false, true, true));                // observer on the sender's own side
+	KT1_CHECK(!ReceivesPing(true, false, false, false, false) && !ReceivesPing(true, false, true, true, true, false, true));
+	const auto line = MarkerLine("alice", "Expand");
+	KT1_CHECK_EQ(line, std::string("alice to allies: Expand"));
+	const auto rows = Rows(line, 60, true, "alice");
+	KT1_CHECK(rows.size() == 1 && rows[0].camera && rows[0].name == "alice" && rows[0].text == "to allies: Expand");
+	KT1_CHECK(MarkerView("kardashev", 300, 7, 900).kind == Link::Kind::View);     // what the icon opens
 }
 
 KT1_CASE("HUD-CHAT-UNKNOWN", "DS-000192: an unknown command is a local error to every target; a lone slash is chat") {

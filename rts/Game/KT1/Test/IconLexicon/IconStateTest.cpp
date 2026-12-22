@@ -182,6 +182,17 @@ KT1_CASE("ICOSET-RIM-STATES", "UI-424: selected, then hovered too, then back: th
 	}
 }
 
+KT1_CASE("RND-006-I3", "RND-006 v5: an enemy known only by radar shows its contact icon at the closest zoom") {
+	World w;
+	const IconClass* tank = &w.classes[0];
+	IconParams close;
+	for (const float zoom: {0.0f, 1.0f, 40.0f, 129.0f}) {
+		close.zoom = zoom;
+		KT1_CHECK(KindOf(tank, w.Enemy(2, false, true), close) == IconKind::Contact);
+		KT1_CHECK(KindOf(tank, w.Enemy(2, true, true), close) == IconKind::None);     // seen: its model
+	}
+}
+
 KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carried; a paused friendly shows its badge alone") {
 	World w;
 	const IconClass* tank = &w.classes[0];

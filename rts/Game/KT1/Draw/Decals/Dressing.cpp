@@ -243,7 +243,7 @@ float TerrainCutoffLOD(TerrainDecalType type, float diag, float explicitCutoff, 
 
 float TerrainLodAlpha(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg) {
 	const float d = std::max(dist, 0.0f);
-	const float fade = std::clamp(cfg.fade_fraction, 0.0f, 1.0f);     // DESIGN (TER-008): where a fade starts, as a share
+	const float fade = std::clamp(cfg.fade_fraction, 0.0f, 1.0f);     // RND-006 R3: where a fade starts, as a share
 	float alpha = 1.0f;
 	if (nearCutoff > 0.0f) {     // TER-008: a near cut-off's lane alone, as CWldTerrainDecal::GetLODAlpha has it
 		const float nearStart = fade * nearCutoff;

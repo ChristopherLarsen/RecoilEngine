@@ -197,6 +197,8 @@ private:
 	static bool Setting(const char* key, bool fallback) { return Looks::SettingNumber(key, fallback ? 1.0f : 0.0f) != 0.0f; }
 
 	float Zoom(const DrawContext& ctx, const CameraFacts& cam) const {
+		const float own = ctx.facts.ZoomDist(), none[3] = {};
+		if (own >= 0.0f) return SF::PrjDotGateZoom(base, own, none, none);
 		const RayHit hit = ctx.view.Trace(static_cast<int>(cam.viewW * HALF), static_cast<int>(cam.viewH * HALF));
 		if (!hit.hasGround) return std::numeric_limits<float>::max();   // looking past the map: as far out
 		const float eye[] = {cam.pos.x, cam.pos.y, cam.pos.z}, at[] = {hit.ground.x, hit.ground.y, hit.ground.z};

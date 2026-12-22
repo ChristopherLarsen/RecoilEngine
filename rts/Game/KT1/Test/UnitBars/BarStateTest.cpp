@@ -5,7 +5,9 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Core/IconLexicon/BarState.h"
@@ -154,6 +156,29 @@ KT1_CASE("BARS-ENEMY-HOVER", "18-045: full health, hover-only and fog all respec
 	u.seen = false;
 	u.veterancy = 2;
 	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
+}
+
+KT1_CASE("RND-006-H2", "RND-006 v5: below the cut an enemy's bar needs the pointer or the enemy bars option") {
+	const BarConfig c;
+	BarUnitFacts enemy = Own(50);
+	enemy.mine = enemy.allied = false;
+	HudOptions off, on;
+	on.enemyBars = true;
+	KT1_CHECK(BarsShown(c, off, c.hide_zoom * 0.5f, 1.0f));
+	KT1_CHECK(!off.enemyBars && Draw(enemy, off).empty());
+	KT1_CHECK_EQ(Draw(enemy, on).size(), size_t(2));
+	enemy.hovered = true;
+	KT1_CHECK_EQ(Draw(enemy, off).size(), size_t(2));
+}
+
+KT1_CASE("RND-006-H3", "RND-006 v5: a selected own unit below the cut has its bar, the same as an unselected one") {
+	const BarConfig c;
+	BarUnitFacts plain = Own(), picked = Own();
+	picked.selected = true;
+	KT1_CHECK(BarsShown(c, HudOptions(), c.hide_zoom * 0.5f, 1.0f));
+	const auto a = Draw(plain), b = Draw(picked);
+	KT1_CHECK(a.size() == 2 && b.size() == 2);
+	KT1_CHECK(std::equal(std::begin(a[0].rect), std::end(a[0].rect), std::begin(b[0].rect)));
 }
 
 KT1_CASE("BARS-ATTACHED", "18-045: mounted units follow the option and stowed units never show") {

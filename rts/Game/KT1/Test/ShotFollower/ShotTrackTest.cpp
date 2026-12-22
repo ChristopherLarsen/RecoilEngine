@@ -153,6 +153,20 @@ KT1_CASE("SHOTT-PRJDOT", "projectile dots as prjdot.lua") {
 	KT1_CHECK(PrjDotGlow(c, 1.0f) == 0.0f);
 }
 
+// RND-006 v5 O. The gate is compared with the camera zoom (the visible width), never with the detail option: no function here
+// takes the option. Whether a dot is seen in a match is the dev scene's part.
+KT1_CASE("RND-006-O", "projectile markers: absent one step below the gate, present one step above, the same pixels at any zoom") {
+	PrjDotConfig c;
+	c.gate = 128.0f;     // PARITY (CWldSession UI_StrategicProjectileLOD); G0-DRAWZOOM r6 projectile_marker_zoom 125.5
+	const float eye[3] = {0.0f, 886.8f, 0.0f}, focus[3] = {};   // the eye of a 1,024 elmo wide view at 60 degrees
+	const float at = 128.0f * c.map_unit, step = 1.03f;         // DESIGN: a zoom step of 3 %
+	KT1_CHECK(!PrjDotOn(c, PrjDotGateZoom(c, at / step, eye, focus)));
+	KT1_CHECK(PrjDotOn(c, PrjDotGateZoom(c, at * step, eye, focus)));
+	KT1_CHECK(PrjDotOn(c, PrjDotGateZoom(c, at, eye, focus)));             // the eye itself is only 110.9 map units away
+	KT1_CHECK(!PrjDotOn(c, PrjDotGateZoom(c, -1.0f, eye, focus)));         // a camera without a zoom: the distance
+	KT1_CHECK(Near(PrjDotPixels(c, -1.0f, "gun"), 2.0f) && Near(PrjIconPixels(c, -1.0f), 16.0f));   // no zoom goes in
+}
+
 KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, puffs, a body and a glow") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Shot(0);

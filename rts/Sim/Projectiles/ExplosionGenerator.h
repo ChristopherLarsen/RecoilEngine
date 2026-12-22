@@ -191,6 +191,9 @@ public:
 	static int cegFidelity;
 	static unsigned int cegCulled;
 	static void ReloadCullConfig();
+	/// KT1 (RND-006 R1): the factor an effect cut-off takes against a plain view depth in this camera, `detail` included
+	static bool cutByWidth;
+	static float CutScale(float detail, const class CCamera* cam);
 	/// Kardashev effect log (mod option kt1_fxlog=1, KT1::FxDraw::LogOn): the CEG name for its [FXLOG] sys=ceg lines. Log only.
 	std::string fxTag;
 	static unsigned int GetFlagsFromTable(const LuaTable& table);

@@ -3,6 +3,8 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudSpecbar/Replay.h"
 
+#include <cmath>
+
 using namespace KT1::Core::HudSpecbar;
 
 KT1_CASE("HUD-SPECBAR-SPEED", "steps, slider positions and fractions") {
@@ -17,6 +19,41 @@ KT1_CASE("HUD-SPECBAR-SPEED", "steps, slider positions and fractions") {
 	s.speeds = {0.25f, 0.5f, 1.0f, 2.0f, 4.0f};
 	KT1_CHECK(s.Position(1.9f) == 1 && s.Position(0.1f) == -2 && s.AtFraction(0.5f) == 0 && s.AtFraction(2.0f) == 2);
 	KT1_CHECK(s.Fraction(-2) == 0.0f && s.Fraction(2) == 1.0f && s.Highest() == 8.0f);
+}
+namespace {
+// the shipped data's slider: gamedata/rpl_values pos_max 10, rate_log_base 10, rate_log_step 0.1 (PARITY:G0-RV)
+Slider Shipped() {
+	Slider s;
+	s.range = 10;
+	for (int p = -s.range; p <= s.range; ++p) s.speeds.push_back(RateAt(p, s.range, 10.0f, 0.1f));
+	return s;
+}
+bool Near(float a, float b) { return std::fabs(a - b) < 1e-3f; }
+} // namespace
+
+KT1_CASE("UI-GAP-020-B", "UI-GAP-020 v2: the slider at its centre reads +0, normal speed") {
+	const Slider s = Shipped();
+	KT1_CHECK(s.AtFraction(0.5f) == 0 && Readout(0) == "+0" && s.Speed(0) == 1.0f);
+}
+// The rest of C (the speed unchanged while held) and D (set on release) is the bar's own input: the replay scene
+KT1_CASE("UI-GAP-020-C", "UI-GAP-020 v2: the third step left reads -3, and any place near it is held to the whole step") {
+	const Slider s = Shipped();
+	const float at = s.Fraction(-3);
+	for (const float off: {-0.02f, 0.0f, 0.02f}) KT1_CHECK(s.AtFraction(at + off) == -3);
+	KT1_CHECK(Readout(s.AtFraction(at)) == "-3");
+}
+KT1_CASE("UI-GAP-020-E", "UI-GAP-020 v2: a speed set elsewhere puts slider and readout on its position, at every position") {
+	const Slider s = Shipped();
+	for (int p = -s.range; p <= s.range; ++p) {
+		KT1_CHECK(s.Position(s.Speed(p)) == p && s.AtFraction(s.Fraction(p)) == p);
+		if (p > -s.range) KT1_CHECK(s.Speed(p) > s.Speed(p - 1));
+	}
+	KT1_CHECK(Near(s.Speed(-10), 0.1f) && Near(s.Speed(10), 10.0f));
+	KT1_CHECK(s.Position(0.6f) == -2);     // a key's step between two positions: the nearest
+}
+KT1_CASE("UI-GAP-020-HI", "UI-GAP-020 v2 H, I: base 4, step 0.5: position +2 is 4.0, position -2 is 0.25") {
+	KT1_CHECK(Near(RateAt(2, 10, 4.0f, 0.5f), 4.0f) && Near(RateAt(-2, 10, 4.0f, 0.5f), 0.25f) && RateAt(0, 10, 4.0f, 0.5f) == 1.0f);
+	KT1_CHECK(Near(RateAt(-10, 10, 0.0f, 0.0f), 0.25f) && Near(RateAt(10, 10, 0.0f, 0.0f), 8.0f));     // no data: the steps' range
 }
 KT1_CASE("HUD-SPECBAR-FASTFORWARD", "DS-000243: a jump runs fast, arrives at the target, gives the user's speed back and no /skip is used") {
 	using Act = FastForward::Act;
