@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/UnitScript/FxBones.h"   // airfx-hover-naval-bones
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -215,6 +216,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
 	d.deathAnimS = std::max(0.0f, Param(cp, "death_anim_s", 0.0f));
 	{ const auto m = cp.find("eco_mode"); d.ship = m != cp.end() && (m->second == "surface ship" || m->second == "submarine"); }
+	{ const auto code = cp.find("eco_code"); d.naval = code != cp.end() && KT1::Core::Wrecks::Timing::Naval(code->second); }
 	if (def.IsImmobileUnit() && (def.storage.metal > 0 || def.storage.energy > 0)) {
 		d.gaugeBars = in.List("gauge_bar_");
 		if (!d.gaugeBars.empty())
