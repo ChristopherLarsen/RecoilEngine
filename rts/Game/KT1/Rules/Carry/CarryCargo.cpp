@@ -257,7 +257,7 @@ void Carry::ApplyCargoSpeed(int32_t t) {
 void Carry::Loaded(int32_t c, int32_t cDef, int32_t t) {
 	const CUnit* u = Unit(t);
 	if (u == nullptr) return;
-	if (const CUnit* cu = Unit(c)) boarding[c] = Boarding{-1, cu->pos};   // A13 13-069
+	if (const CUnit* cu = Unit(c)) boarding[c] = BoardGlide{-1, cu->pos};   // A13 13-069
 	if (state.Of(u->unitDef->id).hasSlots) {
 		state.alloc[c] = std::max(0, state.Of(cDef).size);   // Lua: sizeOf[cDef] or "small"
 		state.loadSeq[t].push_back(c);

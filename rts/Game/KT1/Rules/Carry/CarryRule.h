@@ -172,9 +172,9 @@ private:
 	Economy::ConsumerId consumer = 0;
 	std::set<int32_t> hoverHeld;   // MOV-015 v5: transports whose hover height the move type holds (refreshed each cargo frame)
 	void Board(int32_t f);   // A13 13-069: starts and ends each cargo's glide; the engine's transportee update reads GlideAt
-	struct Boarding { int32_t start = -1; float3 from; };
+	struct BoardGlide { int32_t start = -1; float3 from; };
 	int32_t boardFrame = 0;   // the cargo frame Board last ran
-	std::map<int32_t, Boarding> boarding;
+	std::map<int32_t, BoardGlide> boarding;
 	bool hoverRebuild = false;     // the next refresh finds them among the units again (after a load)
 };
 
