@@ -12,6 +12,8 @@
 #include <optional>
 #include <vector>
 
+#include "Game/KT1/Core/Projectiles/HitBox.h"
+
 namespace KT1::Core::Commander {
 
 constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: a def's tier 4 flag and size). Older saves are refused
@@ -33,6 +35,16 @@ struct Arrival {                       // CMD-001, CMD-003, CMD-009, CMD-010, CM
 		a(massStore, energyStore, baseMass, baseEnergy, vision, waterVision, tick, refTick);
 	}
 };
+struct HitBox { float x = 0, y = 0, z = 0, midX = 0, midY = 0, midZ = 0; };   // full size and centre in the unit's frame, elmos
+// CMD-003 R1. PARITY: the original builds each command unit's box from its own blueprint, SizeX, SizeY, SizeZ, centred at CollisionOffset plus half
+// of SizeY. customParams.cmd_box ("sx sy sz mx my mz", the form of hit_land) gives it; without a valid one the box is the shared size, resting on the
+// ground. Read from the def when the unit is made; the box itself is saved with the unit, so the rule's save does not change.
+template<class Params> HitBox HitBoxOf(const Params& params, const Arrival& v) {
+	const auto it = params.find("cmd_box");
+	float s[3], m[3];
+	if (it != params.end() && Projectiles::ParseHitLand(it->second, s, m)) return {s[0], s[1], s[2], m[0], m[1], m[2]};
+	return {v.boxX, v.boxY, v.boxZ, 0.0f, v.boxY / 2.0f, 0.0f};   // DESIGN: half the box's height
+}
 struct Shot {                          // CMD-005
 	float weapon = NONE, period = 0, radius = 0, detect = 0, range = 0, minStored = 0, dmgMin = 0, dmgMax = 0;
 	float fraction = 0, perDamage = 1, vsStructure = 0, vsCommand = 0, slack = 0;   // slack: elmos the search reaches further

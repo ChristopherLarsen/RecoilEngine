@@ -72,17 +72,17 @@ void Hide(CUnit& u, bool on) {         // SetUnitNoDraw, SetUnitNoSelect (a unit
 }
 void Store(float& level, float& storage, float value) { level = std::min(level, storage = std::max(0.0f, value)); }   // SetTeamResource "ms", "es"
 void Fill(float& level, float storage, float value) { level = std::min(storage, std::max(0.0f, value)); }             // "m", "e"
-void Box(CUnit& u, const CO::Arrival& v) {   // CMD-003 R1: an axis-aligned box resting on the ground
-	const float3 mid(0.0f, v.boxY / 2.0f, 0.0f);   // DESIGN: half the box's height
+void Box(CUnit& u, const CO::HitBox& b) {   // CMD-003 R1: an axis-aligned box in the unit's frame, its bottom at the unit's position
+	const float3 mid(b.midX, b.midY, b.midZ);
 	const bool moved = mid != u.midPos;
 	if (moved) quadField.RemoveUnit(&u);
 	u.SetMidAndAimPos(mid, mid, true);
 	if (moved) quadField.MovedUnit(&u);
-	u.collisionVolume.InitShape(float3(v.boxX, v.boxY, v.boxZ), ZeroVector, CollisionVolume::COLVOL_TYPE_BOX, CollisionVolume::COLVOL_HITTEST_CONT, 0);
-	const float radius = std::max(1.0f, std::max(v.boxX, v.boxZ) * RADIUS_SHARE);
+	u.collisionVolume.InitShape(float3(b.x, b.y, b.z), ZeroVector, CollisionVolume::COLVOL_TYPE_BOX, CollisionVolume::COLVOL_HITTEST_CONT, 0);
+	const float radius = std::max(1.0f, std::max(b.x, b.z) * RADIUS_SHARE);
 	const bool resized = radius != u.radius;
 	if (resized) quadField.RemoveUnit(&u);
-	u.SetRadiusAndHeight(radius, std::max(1.0f, v.boxY));
+	u.SetRadiusAndHeight(radius, std::max(1.0f, b.y));
 	if (resized) quadField.MovedUnit(&u);
 }
 } // namespace
@@ -175,7 +175,7 @@ void Commander::Created(int32_t id) {
 	c.SetArrival(f, f == 0 && MatchStartApi::PrebuiltBase());
 	c.team = u->team;
 	c.regen = state.DefOf(u->unitDef->id)->regen;
-	Box(*u, state.values.arrival);
+	Box(*u, CO::HitBoxOf(u->unitDef->customParams, state.values.arrival));
 	if (c.arriving) {                  // CMD-001 R3, R4: hidden, not clickable, frozen until R5
 		Hide(*u, true);
 		u->EnableScriptMoveType();
