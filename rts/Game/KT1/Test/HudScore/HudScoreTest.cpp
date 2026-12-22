@@ -7,6 +7,13 @@
 
 using namespace KT1::Core::HudScore;
 
+KT1_CASE("UI-GAP-020-F", "UI-GAP-020 v2: a live observer's row has the live height and no slider; a replay's has its own height and the slider") {
+	constexpr float LIVE = 18.0f, REPLAY = 44.0f;     // the shipped heights (GlueData.cpp), dp
+	const auto live = ObserverLineOf(false, LIVE, REPLAY), replay = ObserverLineOf(true, LIVE, REPLAY);
+	KT1_CHECK(live.height == LIVE && !live.slider);
+	KT1_CHECK(replay.height == REPLAY && replay.slider);
+}
+
 KT1_CASE("HUD-SCORE-COMBINE", "SCO-001 spending, nonnegative fighting, command kill bonuses and withheld stats") {
 	const ScoreValues v{0.5f, 10.0f, 20.0f, 100.0f, 75.0f};
 	const Stats stats{1000.0f, 5000.0f, 4, 3};
