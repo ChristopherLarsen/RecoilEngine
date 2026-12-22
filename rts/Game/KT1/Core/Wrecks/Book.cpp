@@ -94,8 +94,10 @@ int Book::DeathSteps(const DefFacts& def) const {
 // REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)
 int Book::ShipSteps(const DefFacts& def, const Wreck& w, World& world) const {
 	if (values.deathDelay) return 0;
-	// death-wreck-timing: at the end of a ship's death animation, else at the sea floor; ship_s only for a def without a size
-	if ((def.ship || def.naval) && def.deathAnimS > 0) return Steps(def.deathAnimS);
+	// death-wreck-timing: when a ship's death animation ends or its hull touches the sea floor; without one, at the sea floor; ship_s only for a def without a size
+	if ((def.ship || def.naval) && def.deathAnimS > 0) {
+		return Steps(Timing::ClipSeconds(def.deathAnimS, def.floorTouch, Timing::SinkDepth(w.y, world.Ground(w.x, w.z))));
+	}
 	if (def.sinkScale > 0) {
 		const float blast = world.Random();   // two statements: the order of the draws is fixed
 		const float accel = world.Random();

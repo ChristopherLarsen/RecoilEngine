@@ -215,6 +215,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	{ const auto ac = cp.find("armour_class"); d.commandUnit = ac != cp.end() && ac->second == "command"; }
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
 	d.deathAnimS = std::max(0.0f, Param(cp, "death_anim_s", 0.0f));
+	d.floorTouch = {Param(cp, "death_floor_s", 0.0f), Param(cp, "death_floor_per_mu", 0.0f)};
 	{ const auto m = cp.find("eco_mode"); d.ship = m != cp.end() && (m->second == "surface ship" || m->second == "submarine"); }
 	{ const auto code = cp.find("eco_code"); d.naval = code != cp.end() && KT1::Core::Wrecks::Timing::Naval(code->second); }
 	if (def.IsImmobileUnit() && (def.storage.metal > 0 || def.storage.energy > 0)) {

@@ -5,6 +5,7 @@
 #define KT1_CORE_WRECKS_TYPES_H
 
 #include "Game/KT1/Core/OffMap/OffMapCore.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 
 #include <array>
 #include <cstdint>
@@ -45,6 +46,7 @@ struct DefFacts {
 	std::optional<float> massFactor, energyFactor, healthFactor;   // the unit's own (REQ ECO-009 R2 to R4)
 	std::optional<float> deathDelay;                               // customParams.death_delay, s
 	float deathAnimS = 0;      // death-wreck-timing: customParams.death_anim_s, the death animation length in s (0: none)
+	Timing::FloorTouch floorTouch;   // when that animation brings the hull to the sea floor
 	float sinkScale = 0;       // death-wreck-timing: its size for the sinking time (Timing::SinkScale; 0: unknown, the ship_s value is used)
 	int wreck = NONE;          // the wreck's feature def
 };
