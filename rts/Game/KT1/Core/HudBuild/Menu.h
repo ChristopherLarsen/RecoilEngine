@@ -278,13 +278,14 @@ inline bool UpgradeLocked(const Def* target) {
 	return target != nullptr && target->Param("eco_code").starts_with("T3-SFAC-");
 }
 // UI-247, UI-248: share the same traversal between display and command routing.
-template<typename Lookup>
-inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named) {
+// PARITY (construction.lua:2061-2079): a step the match took out is not offered, nor one that is reached through it.
+template<typename Lookup, typename Taken>
+inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named, Taken taken) {
 	constexpr size_t LIMIT = 8; // DESIGN: guard against a broken definition chain
 	std::vector<const Def*> result;
 	const auto alternate = source.Param("eco_support_to");
 	if (!alternate.empty()) {
-		if (const auto* step = named(alternate); step && step != &source) result.push_back(step);
+		if (const auto* step = named(alternate); step && step != &source && !taken(*step)) result.push_back(step);
 	}
 	const Def* current = &source;
 	while (result.size() < LIMIT) {
@@ -292,9 +293,14 @@ inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named) {
 		if (next.empty()) break;
 		current = named(next);
 		if (current == nullptr || current == &source || std::find(result.begin(), result.end(), current) != result.end()) break;
+		if (taken(*current)) break;
 		result.push_back(current);
 	}
 	return result;
+}
+template<typename Lookup>
+inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named) {
+	return UpgradeChain(source, named, [](const Def&) { return false; });
 }
 // the selection panel's order (port leaf 17-189, as the reference): tech 1, 2, 3, the super-unit tier 4, then units with no tier
 inline int TechRank(const Def& def) {
