@@ -394,7 +394,7 @@ bool S3DModelVAO::AddToSubmission(const CFeature* feature)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(feature);
 
-	const S3DModel* model = feature->model;
+	const S3DModel* model = SupComModelCutoff::LodModel(feature);   // KT1 hook, as the unit's
 	assert(model);
 
 	return AddToSubmissionImpl(feature, model->indxStart, model->indxCount, feature->paletteIndex);

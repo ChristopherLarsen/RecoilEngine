@@ -26,6 +26,11 @@ inline float BracketWidth(float dx, float dy, float height, float least, float t
 	const float floor = least * std::max(1.0f, height / TALL);
 	return std::min(WIDEST, std::max(floor, thickness * std::hypot(dx, dy) * arm * SHARE));
 }
+// the packs give the lift in the original's world units, one map unit each
+inline float BracketLift(float mapUnits) {
+	constexpr float ELMOS = 8.0f;         // REQ OUT-0001: elmos a map unit
+	return mapUnits * ELMOS;
+}
 
 // ---- deposits
 constexpr float BADGE_FROM = 900, BADGE_TO = 1300, PROP_FROM = 1700, PROP_TO = 2300;   // DESIGN: camera distances (elmos) of the fades

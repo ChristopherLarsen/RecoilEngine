@@ -5,6 +5,7 @@
 // Switch: springsetting SupComModelCutoff (default 1); 0: the stock test. Presentation only (unsynced).
 #pragma once
 
+class CFeature;
 class CUnit;
 struct S3DModel;
 
@@ -26,4 +27,7 @@ namespace SupComModelCutoff {
 	// SupComModelLod is 0, or a LOD mesh's piece count differs (the unit's piece matrices drive every mesh).
 	// Worker-thread safe; chains load on the main thread in Update.
 	const S3DModel* LodModel(const CUnit* unit);
+	const S3DModel* LodModel(const CFeature* feature);   // RND-003 R5, R11: wrecks and props, from their feature def
+	int LodMesh(const CUnit* unit);                      // the index in that chain; 0 without one
+	int LodMesh(const CFeature* feature);
 }
