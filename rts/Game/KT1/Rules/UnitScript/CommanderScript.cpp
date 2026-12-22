@@ -59,7 +59,7 @@ CR_BIND_DERIVED(CKT1CommanderScript, CNullUnitScript, (nullptr))
 CR_REG_METADATA(CKT1CommanderScript, (
 	CR_IGNORED(definition), CR_IGNORED(charge),
 	CR_MEMBER(aimWait), CR_MEMBER(aimYaw), CR_MEMBER(aimPitch), CR_MEMBER(moving), CR_MEMBER(building), CR_MEMBER(started), CR_MEMBER(openState), CR_MEMBER(gun),
-	CR_MEMBER(phase), CR_MEMBER(weight), CR_MEMBER(open),
+	CR_MEMBER(phase), CR_MEMBER(weight), CR_MEMBER(open), CR_IGNORED(clipGait),
 	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(lastAim), CR_MEMBER(stepFrame), CR_MEMBER(closeFrame),
 	CR_SERIALIZER(Serialize),
 	CR_POSTLOAD(RestoreModel),
@@ -79,6 +79,9 @@ CKT1CommanderScript::~CKT1CommanderScript() {
 void CKT1CommanderScript::Serialize(creg::ISerializer* s) {
 	s->SerializeInt(&charge.armedAt, sizeof(charge.armedAt));
 	s->SerializeInt(&charge.lastAim, sizeof(charge.lastAim));
+	for (float* f : {&clipGait.walkPhase, &clipGait.turnPhase, &clipGait.walkWeight, &clipGait.turnWeight}) s->Serialize(f, sizeof(*f));
+	s->SerializeInt(&clipGait.lastHeading, sizeof(clipGait.lastHeading));
+	s->Serialize(&clipGait.haveHeading, sizeof(clipGait.haveHeading));
 }
 
 std::map<int, CKT1CommanderScript::Definition>& CKT1CommanderScript::Definitions() {
@@ -174,6 +177,8 @@ CKT1CommanderScript::Definition CKT1CommanderScript::ReadDefinition(const UnitDe
 	for (int w = 0; w < std::min(static_cast<int>(cfg.tolerance.size()), static_cast<int>(def.NumWeapons())); ++w)
 		cfg.tolerance[w] = US::ToleranceDegrees(def.GetWeapon(w).def) * Ara::RADIANS;
 	if (d.panels) return d;
+	d.clips = US::ReadClipWalk(def, *model);
+	if (d.clips.Active()) return d;
 
 	LuaParser file("scripts/clips/hum_cmd_01_walk.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
 	file.SetLowerKeys(false);
@@ -227,6 +232,10 @@ void CKT1CommanderScript::NativeFrame(int f) {
 // the phase follows the distance walked; start and stop blend
 void CKT1CommanderScript::Walk() {
 	const Definition& d = *definition;
+	if (d.clips.Active()) {
+		US::StepClipWalk(*this, *unit, d.clips, clipGait);
+		return;
+	}
 	const float n = float(d.walkFrames);
 	phase += unit->speed.w / CYCLE_DIST * n;
 	phase -= std::floor(phase / n) * n;

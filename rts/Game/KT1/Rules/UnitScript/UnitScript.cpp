@@ -139,6 +139,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
 	}
+	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait);
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (!s.aims.empty()) PollAims(f);
 }

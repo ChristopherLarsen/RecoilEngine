@@ -28,6 +28,7 @@
 #include "Game/KT1/Core/UnitScript/Scroller.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
+#include "Game/KT1/Rules/UnitScript/ClipWalk.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
 struct UnitDef;
@@ -129,6 +130,7 @@ private:
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
 		KT1::Core::UnitScript::Burster::Rig burster;
+		KT1::UnitScripts::ClipWalk walk;
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
@@ -180,6 +182,7 @@ private:
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
+		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
 		bool building = false, dead = false, lockMotion = false, started = false;
 	};

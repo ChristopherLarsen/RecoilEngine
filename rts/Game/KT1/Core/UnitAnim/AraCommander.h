@@ -53,6 +53,8 @@ struct Gait {
 	bool haveHeading = false;
 };
 
+template<class A> void Walk(A& a, Gait& s) { a.F(s.walkPhase); a.F(s.turnPhase); a.F(s.walkWeight); a.F(s.turnWeight); a.I(s.lastHeading); a.B(s.haveHeading); }
+
 struct Pose {
 	float phase;
 	float weight;

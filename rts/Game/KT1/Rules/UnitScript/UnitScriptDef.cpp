@@ -270,6 +270,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 			w.kick.back = std::min(w.kick.back, 0.8f);   // DESIGN: R2 slide travel in elmos, limited by the breech well
 		}
 	}
+	if (const S3DModel* model = def.LoadModel()) d.walk = KT1::UnitScripts::ReadClipWalk(def, *model);
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
 	return d;
