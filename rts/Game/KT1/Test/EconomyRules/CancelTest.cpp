@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -374,4 +375,36 @@ KT1_CASE("ECOR-DS28-PER-DEF-DECAY", "DS-000028: abandoned progress falls at 1 / 
 	KT1_CHECK(std::fabs(DecayedHealth(200, 500, 0.01f, 0.49f) - 195) < 1e-4f);
 	KT1_CHECK(DecayedHealth(500, 500, 0.01f, 0.49f) == 245);   // never above the built fraction
 	KT1_CHECK(DecayedHealth(3, 500, 0.01f, 0.49f) < 0);         // destroyed early, as FAF OnDecayed
+}
+
+// Original: ECO-016 v2 R5 (PARITY:10-089): a player's cancel of a started site returns nothing; the site is then removed.
+KT1_CASE("ECO-016-C", "a site cancelled by its player is marked for removal and the stores are unchanged") {
+	Cancels c;
+	Fake w;
+	c.Reset(Values(), Inputs());
+	w.units[3] = {SITE, 2, {40, 100, 0.4f}};
+	KT1_CHECK(c.CancelSite(3, 2, false, w));                     // true: the caller removes it
+	KT1_CHECK(c.NoRefund(3));
+	const UnitRefund r = c.RefundUnit(3, false, true, w);
+	KT1_CHECK(!r.pays && r.m == 0 && r.e == 0);
+	KT1_CHECK(w.stored[0] == 10 && w.stored[1] == 20);
+}
+
+// Original: ECO-016 v2 R2 (PARITY:10-089) and FAF Unit::MotionTick (DS-000028): an unfinished unit nobody works on loses
+// 1 / max(energy, mass, build time) of its progress a second; a mobile unit like any other.
+KT1_CASE("ECO-016-D", "a mobile unit at 0.4 left by its engineer remains and its progress falls at the decay rate") {
+	std::vector<DefInput> defs = Inputs();
+	defs[MOVER].metal = 3;
+	defs[MOVER].energy = 20;
+	defs[MOVER].buildTime = 15;
+	const Settings s = Values();
+	Cancels c;
+	Fake w;
+	c.Reset(s, defs);
+	w.units[6] = {MOVER, 2, {40, 100, 0.4f}};
+	c.Created(6, MOVER, w);
+	c.Decay({}, w);
+	const float lost = s.decaySteps / s.stepsPerSecond / 20.0f;
+	KT1_CHECK(w.units.count(6) == 1);
+	KT1_CHECK(std::fabs(w.units[6].h.build - std::max(0.0f, 0.4f - lost)) < 1e-6f);
 }
