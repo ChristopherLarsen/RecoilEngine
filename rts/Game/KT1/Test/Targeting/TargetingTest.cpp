@@ -5,6 +5,7 @@
 
 #include <map>
 
+#include "Game/KT1/Core/MatchStart/NoRush.h"
 #include "Game/KT1/Core/Targeting/TargetPick.h"
 #include "Game/KT1/Core/Targeting/TargetState.h"
 
