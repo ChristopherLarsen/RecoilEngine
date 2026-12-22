@@ -30,6 +30,7 @@ struct RibbonPart : RecipeColour {    // the main ribbon, a dash or a thread
 	bool has_cutoff = false;          // DATA
 	bool full = false;                // DATA
 	bool smoke = false;               // DATA
+	float min_px = 0.0f;              // DATA: least width on screen, pixels of a 1080-line view; 0: the pool's
 	bool essential = false;           // DATA: the body is the ribbon: drawn at Medium too
 	float waver_amp = 0.0f;           // DATA
 	float waver_hz = 0.0f;            // DATA
@@ -46,6 +47,7 @@ struct RibbonPart : RecipeColour {    // the main ribbon, a dash or a thread
 		s.Field("has_cutoff", has_cutoff);
 		s.Field("full", full);
 		s.Field("smoke", smoke);
+		s.Field("min_px", min_px);
 		s.Field("essential", essential);
 		s.Field("waver_amp", waver_amp);
 		s.Field("waver_hz", waver_hz);
@@ -222,10 +224,14 @@ struct MeshPart {                     // a projectile model in place of the slug
 	std::string model;                // DATA: model file; empty or not loaded: the slug stays
 	float scale = 1.0f;               // DATA: the original's UniformScale
 	float cutoff = -1.0f;             // DATA: view depth (elmos), the mesh's cut-off x 8; <= 0: none
+	float min_px = 0.0f;              // DATA: least length on screen, pixels of a 1080-line view; 0: none
+	float max_grow = 1.0f;            // DATA: the most min_px may enlarge the model
 	template<class S> void Describe(S& s) {
 		s.Field("model", model);
 		s.Field("scale", scale);
 		s.Field("cutoff", cutoff);
+		s.Field("min_px", min_px);
+		s.Field("max_grow", max_grow);
 	}
 };
 
@@ -235,6 +241,7 @@ struct BodyPart : RecipeColour {
 	std::string medium;               // DATA
 	float length = 0.0f;              // DATA
 	float width = 0.0f;               // DATA
+	float min_px = 0.0f;              // DATA: least width on screen, pixels of a 1080-line view; 0: none
 	float pulse = 0.0f;               // DATA
 	float amp = 0.0f;                 // DATA
 	template<class S> void Describe(S& s) {
@@ -244,6 +251,7 @@ struct BodyPart : RecipeColour {
 		s.Field("medium", medium);
 		s.Field("length", length);
 		s.Field("width", width);
+		s.Field("min_px", min_px);
 		s.Field("pulse", pulse);
 		s.Field("amp", amp);
 	}

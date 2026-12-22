@@ -101,8 +101,8 @@ void MainBlast(Step& st, const DeathRec& d) {
 	const float unit = st.shake.map_unit;
 	const float radius = Between(st, st.c.death_flash_min, st.c.death_flash_random) * d.radius * unit;
 	const float life = Between(st, st.c.death_flash_life, st.c.death_flash_life_random);
-	Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
-	if (st.env.optional) DeathDebris(st, d);
+	if (radius > 0.0f && !d.deep) Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
+	if (st.env.optional && !d.deep) DeathDebris(st, d);
 	if (d.medium == DeathMedium::Land) {     // the death mark, footprint sized
 		// the original sizes it 0.25 x (SizeX + SizeZ) map units; the footprint is taken as engine squares
 		// of one map unit each, and a unit with no footprint falls back to its model radius
@@ -115,7 +115,7 @@ void MainBlast(Step& st, const DeathRec& d) {
 	}
 	AddShake(st.s, st.env, d.pos, st.shake.death_reach * d.radius, d.radius, st.shake.death_time, st.now);
 	if (!st.env.optional) return;
-	if (d.medium == DeathMedium::Water) WaterMark(st, d);
+	if (d.medium == DeathMedium::Water && !d.deep) WaterMark(st, d);
 	if (d.structure && d.medium == DeathMedium::Land) StructureCloud(st, d);
 	if (d.smokes) WreckPlumes(st, d);
 }

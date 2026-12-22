@@ -308,3 +308,73 @@ KT1_RATE_CASE("FXEV-STEP-ORDER", "a step: the Scale event, then build sets, due 
 	KT1_CHECK_EQ(r.out.spawns[1].effect, SetEffect(r, "S"));
 	KT1_CHECK_EQ(r.out.spawns[3].effect, SetEffect(r, "D1"));
 }
+
+KT1_RATE_CASE("FXEV-ONE-TIMELINE", "with one timeline the criteria death has the sets' size and main time, and the wreck shows with it") {
+	Rig r;
+	r.AllRows();
+	Units(r);
+	DeathData(r);
+	r.config.death.one_timeline = true;
+	r.config.death.wreck_smoke_set = "WS";
+	ResolveDeathPlan(r.config.death, r.defs.death);
+	r.defs.deathSets.clear();
+	for (size_t i = 0; i < r.defs.death.sets.size(); ++i) r.defs.deathSets.push_back(Ref(100 + static_cast<int>(i)));
+	r.Init();
+	const int main = 2 * Rate::Every(r.config.death.tick_s);     // mobile: 2 ticks
+	OnUnitDestroyed(r.Env(10), {7, Land(2)});
+	KT1_CHECK_EQ(r.Get<CritDeath>().bound, 2.0f);                // 0.5 x (2 + 2) map units
+	KT1_CHECK(std::abs(r.Get<CritDeath>().mainS - static_cast<float>(main) / static_cast<float>(testCase.StepsPerSecond())) < 0.001f);
+	KT1_CHECK_EQ(r.Get<CritDeath>().deep, 0);
+	KT1_CHECK_EQ(r.state.hideWaits.size(), size_t(1));
+	const int show = 10 + main + Rate::Steps(r.config.criteria.hide_after_s);
+	KT1_CHECK(std::abs(r.state.hideWaits[0].show - show) <= 1);
+	OnFeatureCreated(r.Env(11), 5, 1, {110.0f, 0.0f, 100.0f});
+	// PARITY: lua/sim/Unit.lua CreateWreckageEffects: floor(0.2 x (2 + 2 + 2)) + 1 = 2 smoking places
+	int smokes = 0;
+	for (const PendingSet& p : r.state.pending)
+		if (p.set == r.defs.death.wreckSmoke) {
+			++smokes;
+			KT1_CHECK_EQ(p.scale, 0.875f);                       // half way from 0.5 to 1.25
+			KT1_CHECK(p.at >= 10 + main);
+		}
+	KT1_CHECK_EQ(smokes, 2);
+	StepFx(r.Env(10 + main));
+	KT1_CHECK_EQ(r.out.spawns.back().length, 2.0f);              // the effect's size number
+}
+
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT", "a scripted death plays its steps in place of the sets by size and of the giant's blast") {
+	Rig r;
+	r.AllRows();
+	Units(r);
+	DeathConfig& c = r.config.death;
+	c.scripts.push_back({"X", "HIT", 0.5f, 3, 0.2f, 0.8f, 0.0f, 1.0f, 1.0f, false});
+	c.scripts.push_back({"X", "END", 2.0f, 1, 0.0f, 0.0f, 0.5f, 0.5f, 2.0f, true});
+	c.one_timeline = true;
+	DeathData(r);
+	r.defs.units[1].deathScript = 0;
+	r.Init();
+	OnUnitDestroyed(r.Env(10), {7, Land(1)});
+	KT1_CHECK_EQ(r.Count<Blast>(), 0);
+	KT1_CHECK_EQ(r.Count<Scorch>(), 0);
+	KT1_CHECK(r.out.spawns.empty());
+	KT1_CHECK_EQ(r.state.pending.size(), size_t(4));
+	KT1_CHECK_EQ(r.state.pending[1].at, 10 + Rate::Steps(0.5f) + Rate::Steps(0.2f));
+	KT1_CHECK_EQ(r.state.pending[3].at, 10 + Rate::Steps(2.0f));
+	KT1_CHECK_EQ(r.state.pending[3].scale, 4.0f);                // twice the bound of 2
+	KT1_CHECK(std::abs(r.Get<CritDeath>().mainS - 2.0f) < 0.05f);
+}
+
+KT1_RATE_CASE("FXEV-CRASH-HIT", "an aircraft killed in flight shows one hit on its hull, when the timelines are one") {
+	for (const bool one : {false, true}) {
+		Rig r;
+		Units(r);
+		r.config.death.air_kill_set = "AK";
+		r.config.death.one_timeline = one;
+		DeathData(r);
+		r.Init();
+		r.world.units[7] = Land(2);
+		KT1_CHECK(RelayCrash(r.Env(10), 7));
+		KT1_CHECK_EQ(r.out.spawns.size(), size_t(one ? 1 : 0));
+		if (one) KT1_CHECK_EQ(r.out.spawns[0].effect, SetEffect(r, "AK"));
+	}
+}

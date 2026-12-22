@@ -58,12 +58,14 @@ void EconomyStep::Gain(int32_t team, Resource res, float amount) {
 
 namespace {
 
-// DESIGN (2026-12-11): when an army's converters go off (energy low, or less room than it uses) and come back
-constexpr float OFF_FILL = 0.78f;          // DESIGN: of the storage
-constexpr float OFF_STORED = 96000.0f;     // DESIGN: energy; a store this large is never short
-constexpr float ON_FILL = 0.92f;           // DESIGN: of the storage
-constexpr float ON_STORED = 99000.0f;      // DESIGN: energy
-constexpr float ON_TREND = -10.0f;         // DESIGN: energy per second; a near-full store may drain this fast
+// PARITY: when an army's converters go off (energy low, or less room than it uses) and come back.
+// lua.nx2 lua/shared/FabricatorBehaviorParams.lua:2-6 and
+// lua/aibrains/components/EnergyManagerBrainComponent.lua:165-216 (trend -1 a tick there)
+constexpr float OFF_FILL = 0.8f;           // of the storage
+constexpr float OFF_STORED = 105000.0f;    // energy; a store this large is never short
+constexpr float ON_FILL = 0.9f;            // of the storage
+constexpr float ON_STORED = 108000.0f;     // energy
+constexpr float ON_TREND = -10.0f;         // energy per second; a near-full store may drain this fast
 
 } // namespace
 
@@ -86,7 +88,8 @@ void EconomyStep::ToggleConverters(const World& world) {
 			|| (stored >= room && Income(team, ENERGY, world) - usage >= ON_TREND));
 		// PARITY: 09-033. Only restarting needs room for another draw. A large
 		// converter must still shut down when the army loses storage.
-		if (u.idled ? !(on && draw <= room) : !off) continue;
+		// the original leaves a converter on whose draw is above the room left (component:181)
+		if (u.idled ? !(on && draw <= room) : !(off && !(room > 0 && draw > room))) continue;
 		u.idled = !u.idled;
 		toggled[static_cast<size_t>(team)] = true;
 	}

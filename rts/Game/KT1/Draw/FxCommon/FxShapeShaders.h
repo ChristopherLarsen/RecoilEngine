@@ -13,7 +13,7 @@ layout (location = 1) in vec4 p0t;         // p0, its time (s)
 layout (location = 2) in vec4 p1t;         // p1, its time
 layout (location = 3) in vec4 shape;       // width at birth, width at the end of life, life (s), u at p0 (elmos)
 layout (location = 4) in vec4 color;
-layout (location = 5) in float continued;  // a separate head owns the front taper of this history strip
+layout (location = 5) in vec2 extra;       // x: a separate head owns the front taper of this history strip; y: the segment's own least width (reference pixels)
 uniform float simFps;
 uniform mat4 viewProj;
 uniform vec3 camPos;
@@ -21,6 +21,7 @@ uniform float now;
 uniform float tile;
 uniform float pxWorld;                     // elmos per screen pixel at one elmo from the eye (2 tan(fov/2) / view height)
 uniform float minPx;                       // the pool's minimum on-screen width in pixels (1: a line; a look may ask for more)
+uniform float refPixel;                    // elmos per pixel of a 1080-line view at one elmo from the eye
 uniform float cap;                         // > 0: a soft front end (the newest stretch narrows and fades to the shot); 0: a square end
 uniform float simT;                        // the current sim frame's time (s): a segment laid in it is the newest
 uniform float head;                        // 1: a heads pool (each ribbon's stretch from its last point to the shot): only it gets the front cap
@@ -56,11 +57,11 @@ void main() {
 	// fainter by that share, but never below 0.6 of the colour (DESIGN 2026-11-24): the original draws its thinnest tracers (pack T1D class B,
 	// 0.04 elmo) as a solid line at the middle band (P2 sheet); at the old full share they were 2 % bright, i.e. gone
 	vColor = vec4(color.rgb, color.a * max(0.6, w / max(wDraw, 1e-4)));
-	w = max(wDraw, wOne * minPx);              // a look's minimum on-screen size (VFX pilot 2026-11-25): wider, not fainter
+	w = max(max(wDraw, wOne * minPx), 0.5 * extra.y * refPixel * length(camPos - p));   // a look's or a part's minimum on-screen size (VFX pilot 2026-11-25): wider, not fainter
 	// A nonempty head owns the cap. At zero span the last segment laid this step still tapers at the shot.
 	// Fit a short head's cap within its own length so it joins the history at full width and opacity.
 	bool headCap = head > 0.5 && len0 > 0.001;
-	bool historyCap = head < 0.5 && continued < 0.5 && p1t.w > simT - 0.5 / simFps;
+	bool historyCap = head < 0.5 && extra.x < 0.5 && p1t.w > simT - 0.5 / simFps;
 	if (cap > 0.0 && (headCap || historyCap)) {
 		float extent = headCap ? min(cap * w, len) : cap * w;
 		float k = smoothstep(0.0, max(extent, 1e-5), (1.0 - corner.x) * len);

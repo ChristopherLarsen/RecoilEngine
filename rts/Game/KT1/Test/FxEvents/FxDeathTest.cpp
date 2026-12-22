@@ -135,3 +135,21 @@ KT1_CASE("FXDEATH-EMITTERS", "emitters by volume: above a row's volume, not on i
 	CHECK(DamageEmitters(c, 12.5f) == 4 && DamageEmitters(c, 30.0f) == 4 && DamageEmitters(c, 31.0f) == 6, "larger rows");
 	CHECK(DamageEmitters(DeathConfig{}, 100.0f) == 1, "empty roster");
 }
+
+KT1_CASE("FXDEATH-SCRIPT", "rows with one unit list are one script; a unit finds it by its code") {
+	DeathConfig c;
+	c.scripts.push_back({"A|B", "HIT", 0.0f, 3, 0.1f, 0.8f, 0.0f, 1.0f, 1.0f, false});
+	c.scripts.push_back({"C", "OTHER", 1.0f});
+	c.scripts.push_back({"A|B", "END", 2.0f, 1, 0.0f, 0.0f, 0.5f, 0.5f, 2.0f, true});
+	DeathPlan plan;
+	ResolveDeathPlan(c, plan);
+	KT1_CHECK_EQ(plan.scripts.size(), size_t(2));
+	KT1_CHECK_EQ(plan.scripts[0].size(), size_t(2));
+	KT1_CHECK_EQ(DeathScriptOf(c, "A"), 0);
+	KT1_CHECK_EQ(DeathScriptOf(c, "B"), 0);
+	KT1_CHECK_EQ(DeathScriptOf(c, "C"), 1);
+	KT1_CHECK_EQ(DeathScriptOf(c, "AB"), -1);
+	KT1_CHECK_EQ(DeathScriptOf(c, ""), -1);
+	KT1_CHECK(plan.sets[plan.scripts[0][1].set] == "END");
+	KT1_CHECK(plan.scripts[0][1].main && plan.scripts[0][0].count == 3);
+}

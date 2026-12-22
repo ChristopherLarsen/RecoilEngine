@@ -23,6 +23,8 @@
 #include "Sim/Units/UnitDef.h"        // KT1 lint: allow draw-sim-include damage bone definitions, read only
 #include "Sim/Units/Unit.h"           // KT1 lint: allow draw-sim-include model piece positions, read only
 #include "Sim/Units/UnitHandler.h"    // KT1 lint: allow draw-sim-include model piece positions, read only
+#include "Sim/Weapons/Weapon.h"       // KT1 lint: allow draw-sim-include a weapon's own charge look, read only
+#include "Sim/Weapons/WeaponDef.h"    // KT1 lint: allow draw-sim-include a weapon's own charge look, read only
 #include "System/Config/ConfigHandler.h"
 
 namespace KT1::UnitFx {
@@ -78,6 +80,7 @@ Env System::MakeEnv(const DrawContext& ctx) {
 	e.world.admit = &Admitted;
 	e.world.unit = &System::UnitAt;
 	e.world.muzzle = &System::MuzzleAt;
+	e.world.charge = &System::ChargeAt;
 	e.world.bone = &System::BoneAt;
 	e.world.exhaust = &System::ExhaustAt;
 	e.world.seen = &SeenPlace;
@@ -136,6 +139,19 @@ bool System::MuzzleAt(void* ctx, int32_t unit, int32_t weapon, Vec3& out) {
 		return true;
 	}
 	return false;
+}
+
+// the weapon's customParams fx_charge "size,red,green,blue" (elmos at full charge; colours 0 to 1); without it no glow gathers
+bool System::ChargeAt(void* ctx, int32_t unit, int32_t weapon, ChargeLook& out) {
+	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
+	UnitView seen;
+	const CUnit* u = draw.view.Unit(unit, seen) ? unitHandler.GetUnit(unit) : nullptr;
+	if (u == nullptr || weapon < 1 || static_cast<size_t>(weapon) > u->weapons.size()) return false;   // numbered from 1
+	const auto& params = u->weapons[weapon - 1]->weaponDef->customParams;
+	const auto it = params.find("fx_charge");
+	if (it == params.end()) return false;
+	constexpr int FIELDS = 4;   // DESIGN: the size and three colours
+	return std::sscanf(it->second.c_str(), "%f,%f,%f,%f", &out.size, &out.colour.r, &out.colour.g, &out.colour.b) == FIELDS;
 }
 
 namespace {

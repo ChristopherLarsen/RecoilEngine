@@ -84,6 +84,24 @@ bool ResolveStates(const DeathConfig& c, DeathPlan& plan) {
 	return known;
 }
 
+// the scripts' texts in the order they first appear: a script's index is its place here
+std::vector<std::string_view> ScriptTexts(const DeathConfig& c) {
+	std::vector<std::string_view> texts;
+	for (const DeathScriptRow& row: c.scripts)
+		if (std::find(texts.begin(), texts.end(), std::string_view(row.units)) == texts.end()) texts.push_back(row.units);
+	return texts;
+}
+
+void ResolveScripts(const DeathConfig& c, DeathPlan& plan) {
+	const std::vector<std::string_view> texts = ScriptTexts(c);
+	plan.scripts.resize(texts.size());
+	for (const DeathScriptRow& row: c.scripts) {
+		const size_t at = std::find(texts.begin(), texts.end(), std::string_view(row.units)) - texts.begin();
+		plan.scripts[at].push_back({std::max(row.at_s, 0.0f), std::max(row.every_s, 0.0f), row.box, row.low, row.high, row.scale,
+			SetIndex(plan, row.set), std::max(row.count, 0), row.main});
+	}
+}
+
 // D.Sequence: the kind's row, else the mobile row (a later row of a kind replaces an earlier one)
 const DeathSequenceRow* SequenceOf(const DeathConfig& c, DeathKind kind) {
 	const std::string_view wanted = KIND_NAMES[static_cast<size_t>(kind)];
@@ -105,13 +123,28 @@ bool ResolveDeathPlan(const DeathConfig& c, DeathPlan& out) {
 	out = DeathPlan{};
 	const bool selection = ResolveSelection(c, out);
 	const bool states = ResolveStates(c, out);
+	ResolveScripts(c, out);
 	out.timedSet = SetIndex(out, c.timed_set);
 	out.airKillSet = SetIndex(out, c.air_kill_set);
+	out.wreckSmoke = SetIndex(out, c.wreck_smoke_set);
 	out.sinkAbove = SetIndex(out, c.sink_above_set);
 	out.sinkSurface = SetIndex(out, c.sink_surface_set);
 	out.sinkBurst = SetIndex(out, c.sink_burst_set);
 	out.sinkBubble = SetIndex(out, c.sink_bubble_set);
 	return selection && states;
+}
+
+int32_t DeathScriptOf(const DeathConfig& c, std::string_view code) {
+	if (code.empty())
+		return -1;
+	const std::vector<std::string_view> texts = ScriptTexts(c);
+	for (size_t i = 0; i < texts.size(); ++i) {
+		bool mine = false;
+		Split(texts[i], '|', [&](std::string_view unit) { mine = mine || unit == code; });
+		if (mine)
+			return static_cast<int32_t>(i);
+	}
+	return -1;
 }
 
 // Layer

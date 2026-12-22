@@ -47,7 +47,8 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Host/DrawSight.h" // KT1 hook: who sees a projectile
-#include "Game/KT1/Draw/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
+#include "Game/KT1/Core/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
+#include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
@@ -1133,8 +1134,9 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 			glPushMatrix();
 				glMultMatrixf(wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE));
 				if (KT1::ShotFollower::Mesh::Has(wp->GetWeaponDef()->id)) { // KT1 hook: recipe mesh scale and cut-off
-					const float s = KT1::ShotFollower::Mesh::ScaleAt(wp->GetWeaponDef()->id,
-						CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER)->ProjectedDistance(wp->drawPos));
+					const CCamera* eye = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+					const float s = KT1::ShotFollower::Mesh::ScaleAt(wp->GetWeaponDef()->id, eye->ProjectedDistance(wp->drawPos),
+						KT1::Core::ShotFollower::ReferencePixel(eye->GetTanHalfFov()));
 					if (s <= 0.0f) { glPopMatrix(); return; }
 					glScalef(s, s, s);
 				}

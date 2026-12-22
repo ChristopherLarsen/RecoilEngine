@@ -62,6 +62,8 @@ public:
 	int QueryBuildInfo() override;
 	int QueryWeapon(int weapon) override;
 	int MuzzlePiece(int weapon, int k) const;   // the k-th muzzle of a firing, for a rule that launches its own shots
+	// the muzzle effect of the k-th shot of a missile or torpedo defence, which the Defence rule fires; `at`: it points there. The muzzle's place
+	float3 DefenceFlash(int weapon, int k, const float3* at);
 	int AimFromWeapon(int weapon) override;
 	bool HasBlockShot(int weapon) const override;
 	void AimWeapon(int weapon, float heading, float pitch) override;

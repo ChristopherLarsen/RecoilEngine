@@ -135,6 +135,13 @@ KT1_CASE("FXF-BLAST", "the plan by class, family and medium; the gates; the fram
 	KT1_CHECK(s.smoke.added == 5 && s.spark.added == 22 && s.fire.added == 1 && Near(s.smoke.slots[0].color[0], 0.66f));
 }
 
+KT1_CASE("FXF-BLAST-OWN", "a weapon that draws its whole hit gets no smoke, sparks or haze of its size class; a death keeps them") {
+	using Fx::BlastClass;
+	KT1_CHECK(HasExtras(BlastClass::SmallArms, 0) && HasExtras(BlastClass::Artillery, Fx::WeaponFlag::Gauss));
+	KT1_CHECK(!HasExtras(BlastClass::SmallArms, Fx::WeaponFlag::BallOff) && !HasExtras(BlastClass::Artillery, Fx::WeaponFlag::BallOff | Fx::WeaponFlag::Gauss));
+	KT1_CHECK(HasExtras(BlastClass::BuildingDeath, Fx::WeaponFlag::BallOff) && HasExtras(BlastClass::ExperimentalDeath, Fx::WeaponFlag::BallOff));
+}
+
 KT1_CASE("FXF-DEPTH", "under water: flash, bubbles, ring, dome; at the surface a patch; an interception; an entry; the limit") {
 	DepthConfig c;
 	KT1::FxDraw::Random r(7);

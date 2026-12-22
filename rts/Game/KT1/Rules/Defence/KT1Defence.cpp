@@ -187,6 +187,33 @@ public:
 		return u != nullptr ? periods[u->unitDef->id] : NONE;
 	}
 	void Shot(int32_t unit, int32_t step, int32_t missile) override { entries.push_back({false, unit, step, missile, false, 0, 0}); }
+	// The engine's own weapon never fires here, so neither its flash nor its beam would show. No damage: the state's hit does that.
+	void Fired(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shots, int32_t missile) override {
+		CUnit* u = unitHandler.GetUnit(unit);
+		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
+		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
+		CKT1UnitScript* us = u != nullptr ? dynamic_cast<CKT1UnitScript*>(u->script) : nullptr;
+		if (us == nullptr || m == nullptr || wd == nullptr) return;
+		const int num = weapon - 1;   // the engine counts weapons from 0
+		// a turret does not follow missiles: a missile defence's flash points at its target; a torpedo defence's leaves along the muzzle
+		const bool atTarget = (*weapons)[static_cast<size_t>(weaponDef)].kind == DF::MissileKind::Rocket;
+		for (int32_t k = 0; k < shots; ++k) {
+			const float3 from = us->DefenceFlash(num, k, atTarget ? &m->pos : nullptr);
+			if (wd->projectileType != WEAPON_BEAMLASER_PROJECTILE) continue;
+			constexpr float FULL = 255;   // BeamLaser.cpp: a colour's brightness, over the weapon's intensity
+			ProjectileParams params;
+			params.weaponDef = wd;
+			params.weaponNum = num;
+			params.owner = u;
+			params.ownerID = u->id;
+			params.teamID = u->team;
+			params.pos = from;
+			params.end = m->pos;
+			params.ttl = std::max(1, wd->beamLaserTTL);
+			params.startAlpha = params.endAlpha = std::min(wd->intensity * FULL, FULL);
+			WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as Launch
+		}
+	}
 	void Lure(int32_t missile, int32_t flare) override {
 		CWeaponProjectile* w = WeaponShot(missile);
 		CProjectile* f = projectileHandler.GetProjectileBySyncedID(flare);

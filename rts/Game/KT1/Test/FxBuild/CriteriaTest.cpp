@@ -295,3 +295,27 @@ KT1_CASE("FXC-MARK-FOOTPRINT", "a land death mark is a quarter of footprint widt
 	KT1_CHECK_EQ(bare.marks.size(), size_t(1));
 	KT1_CHECK(Near(bare.marks[0].size, 64));
 }
+
+KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one blast then, of that size, and none before; none under water") {
+	for (const bool deep : {false, true}) {
+		Rig rig;
+		Fx::CritDeath e;
+		e.unit = 77;
+		e.pos = {500, 20, 600};
+		e.medium = deep ? Fx::DeathMedium::Water : Fx::DeathMedium::Land;
+		e.bound = 0.5f;
+		e.mainS = 1.0f;
+		e.deep = deep ? 1 : 0;
+		Fx::UnitDefFx def;
+		def.radius = 32;                                          // 4 map units: not used
+		OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, def, 3.0f);
+		KT1_CHECK_EQ(rig.s.queue.size(), size_t(1));
+		KT1_CHECK(rig.book.arcs.empty());
+		rig.Step(3.9f);
+		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 0u);
+		rig.Step(4.01f);
+		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, deep ? 0u : 1u);
+		if (!deep) KT1_CHECK(rig.P(CriteriaPool::Flash).slots[0].shape[0] <= 3.0f * 0.5f * 8.0f);
+		if (deep) KT1_CHECK_EQ(rig.s.stats.debris, 0u);
+	}
+}
