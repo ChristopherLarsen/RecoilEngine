@@ -29,3 +29,15 @@ KT1_CASE("ORDER-REACH-BY-LAYER", "a hovering attacker closes in by the weapons t
 	const std::vector<Gun> aa{{500, AIR, false}};
 	KT1_CHECK(Reach(aa, 500, SURF, false) == 500);     // nothing can take it: the unit's longest, as before
 }
+
+KT1_CASE("CMB-004-K-REACH", "an attack order closes to the gun's range, not to the longer special shot's; the special shot's own order keeps it") {
+	struct Shot { float range; bool manual; };
+	const auto reach = [](const std::vector<Shot>& w, float longest, bool manualOrder) {
+		return Orders::AttackReach(w, longest, manualOrder, [](const Shot& s) { return s.manual; }, [](const Shot& s) { return s.range; });
+	};
+	const std::vector<Shot> commander{{15 * 8, false}, {22 * 8, true}};   // REQ CMB-004 v6 SF-CMB-4: gun 15; the fixture's special shot 22
+	KT1_CHECK(reach(commander, 22 * 8, false) == 15 * 8);
+	KT1_CHECK(reach(commander, 22 * 8, true) == 22 * 8);
+	const std::vector<Shot> only{{22 * 8, true}};
+	KT1_CHECK(reach(only, 22 * 8, false) == 22 * 8);                      // nothing but the special shot: the unit's longest, as before
+}
