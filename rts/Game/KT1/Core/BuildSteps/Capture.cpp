@@ -10,6 +10,7 @@ namespace KT1::Core::BuildSteps {
 
 void Capture::Init(int32_t maxUnits, int32_t graceSteps) {
 	targets.clear();
+	bank.clear();
 	of.assign(static_cast<size_t>(maxUnits), -1);
 	grace = graceSteps;
 }
@@ -44,6 +45,21 @@ bool Capture::Fund(UnitId target, float needed, float paid) {
 	return true;
 }
 
+float Capture::Banked(UnitId captor) const {
+	const auto it = bank.find(captor);
+	return it != bank.end() ? it->second : 0.0f;
+}
+
+bool Capture::FundOwn(UnitId captor, float needed, float paid) {
+	float& held = bank[captor];
+	if (paid < needed - held) {
+		held += paid;
+		return false;
+	}
+	held = std::max(0.0f, paid - (needed - held));
+	return true;
+}
+
 void Capture::Grant(UnitId captor, UnitId target, float step) {
 	if (of[static_cast<size_t>(captor)] != target) return;
 	Target& t = targets[target];
@@ -53,13 +69,16 @@ void Capture::Grant(UnitId captor, UnitId target, float step) {
 
 void Capture::Release(UnitId target, const Target& t) {
 	for (const auto& entry : t.by) {
-		if (Of(entry.first) == target) of[static_cast<size_t>(entry.first)] = -1;
+		if (Of(entry.first) != target) continue;
+		of[static_cast<size_t>(entry.first)] = -1;
+		bank.erase(entry.first);
 	}
 }
 
 bool Capture::Drop(UnitId captor, UnitId target) {
 	if (Of(captor) != target) return false;
 	of[static_cast<size_t>(captor)] = -1;
+	bank.erase(captor);
 	const auto it = targets.find(target);
 	if (it == targets.end()) return false;
 	Target& t = it->second;

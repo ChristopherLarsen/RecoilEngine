@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 BuildSteps core: independent capture counters, shared energy and unattended work (ECO-010 v3).
+// KT1 BuildSteps core: independent capture counters, each captor paying for its own, and unattended work (ECO-010 v4).
 
 #pragma once
 
@@ -32,6 +32,9 @@ public:
 	float Offer(UnitId captor, int32_t captorTeam, UnitId target, int32_t now, float count, float ticks, float& next);
 	float Prepaid(UnitId target) const;
 	bool Fund(UnitId target, float needed, float paid);
+	// ECO-010 v4 R3: what one captor has paid towards its own next step
+	float Banked(UnitId captor) const;
+	bool FundOwn(UnitId captor, float needed, float paid);
 	void Grant(UnitId captor, UnitId target, float step);
 
 	// the targets with progress, in ascending id: what a settle visits
@@ -105,6 +108,7 @@ private:
 	void Release(UnitId target, const Target& t);
 
 	std::map<UnitId, Target> targets;
+	std::map<UnitId, float> bank;            // by captor: partial grants towards its next step (ECO-010 v4 R3)
 	std::vector<UnitId> of;                 // by captor: the target it is capturing
 	std::vector<UnitId> keys;               // scratch: the targets of the settle under way
 	int32_t grace = 0;

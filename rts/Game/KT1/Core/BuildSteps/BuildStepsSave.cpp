@@ -191,6 +191,7 @@ void SaveAccess::Save(const Walk& s, Writer& w) {
 	Save(s.rolloff, w);
 	Save(s.paid, w);
 	Save(s.capture, w);
+	PutMap(w, s.capture.bank, [&w](float held) { w.F32(held); });
 	PutMap(w, s.unitReclaim, [&w](UnitId target) { w.I32(target); });
 	PutMap(w, s.toWreck, [&w](const std::vector<UnitId>& builders) {   // in the order they are sent on
 		PutCount(w, builders.size());
@@ -240,6 +241,11 @@ bool SaveAccess::Load(Walk& s, Reader& r, uint32_t version) {
 		if (!GetIds(r, [&](UnitId id) { return s.Valid(id) && list->Insert(id); })) return false;
 	}
 	if (!Load(s.latency, r, version) || !Load(s.rolloff, r) || !Load(s.paid, r) || !Load(s.capture, r)) return false;
+	s.capture.bank.clear();
+	if (version >= 5 && !GetMap(r, s.capture.bank, [&](UnitId captor, float& held) {
+			held = r.F32();
+			return s.Valid(captor);
+		})) return false;
 	if (!GetMap(r, s.unitReclaim, [&](UnitId builder, UnitId& target) {
 			target = r.I32();
 			return s.Valid(builder);
@@ -278,7 +284,7 @@ bool SaveAccess::Load(Walk& s, Reader& r, uint32_t version) {
 	for (size_t i = 0; i < n; ++i) {
 		Walk::Job j;
 		const uint8_t kind = r.U8();
-		if (kind > static_cast<uint8_t>(Walk::JobKind::CaptureGroup)) return false;
+		if (kind > static_cast<uint8_t>(Walk::JobKind::CaptureOwn)) return false;
 		j.kind = static_cast<Walk::JobKind>(kind);
 		j.builder = r.I32(); j.target = r.I32(); j.part = r.F32(); j.gain = r.F32(); Get(r, j.cost);
 		if (!r.Ok() || !s.Valid(j.builder) || !s.Valid(j.target)) return false;
