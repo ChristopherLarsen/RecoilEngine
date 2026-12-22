@@ -260,6 +260,7 @@ struct Pose {
 			const float rate = U.rate;
 			U.phase = LuaMod(U.phase + rate * dt, 1.0f);
 			U.cycle = U.cycle + rate * dt;
+			if (clips.Active()) ClipPose(U, S, u, clips, rate != 0 && moving, turning, dt);
 			if (U.loco != L_LEGS) {
 				for (size_t i = 0; i < U.wheels.size(); ++i) {
 					const float side = U.wside[i] > 0 ? U.sl : U.sr;
@@ -268,9 +269,7 @@ struct Pose {
 					const float dest = Transform::BlendAngle(-U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
 					S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
 				}
-			} else if (clips.Active()) {
-				ClipPose(U, S, u, clips, rate != 0 && moving, turning, dt);
-			} else {
+			} else if (!clips.Active()) {
 				float bobAmp = 0;
 				if (rate != 0 || folding) {
 					if (U.plantHip.size() != U.legs.size()) U.plantHip.assign(U.legs.size(), 0.0f);
@@ -333,6 +332,12 @@ struct Pose {
 				}
 				if (U.base >= 0) S->Move(U.base, 1, 20.0f, (float)bobAmp);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			}
+		} else if (clips.Active() && !lock) {
+			// own clips on a unit with no land cycle (a ship whose legs only its clips move): the walk follows the speed
+			U.rate = moving && U.stride > 0 ? U.speed / U.stride : 0.0f;
+			U.phase = LuaMod(U.phase + U.rate * dt, 1.0f);
+			U.cycle += U.rate * dt;
+			ClipPose(U, S, u, clips, U.rate != 0, turning, dt);
 		}
 		// the body (R8)
 		float tp = 0, tr = 0;
