@@ -287,6 +287,17 @@ KT1_CASE("WRECK-REBUILD", "09-013 exact blueprint and position, proportional to 
 	KT1_CHECK(share(STRUCTURE, 100, 200, 72, 1) == 0);
 }
 
+KT1_CASE("BLD-001-Z2", "a wreck of another kind of the line on the exact spot goes with the new frame; other kinds and off the spot stay") {
+	const auto next = [](int d) { return d == 1 ? 2 : (d == 2 ? 3 : -1); };       // 1 upgrades into 2, 2 into 3
+	KT1_CHECK(RebuildsOver(1, 100, 200, 1, 100, 200, next));                       // the same kind
+	KT1_CHECK(RebuildsOver(1, 100, 200, 2, 100, 200, next));
+	KT1_CHECK(RebuildsOver(1, 100, 200, 3, 100, 200, next));                       // two upgrades on
+	KT1_CHECK(!RebuildsOver(2, 100, 200, 1, 100, 200, next));                      // never back down the line
+	KT1_CHECK(!RebuildsOver(1, 100, 200, 4, 100, 200, next));
+	KT1_CHECK(!RebuildsOver(1, 100, 200, 2, 100, 201, next));
+	KT1_CHECK(!RebuildsOver(1, 100, 200, 4, 100, 200, [](int d) { return d == 1 ? 2 : 1; }));   // a loop in the data ends
+}
+
 KT1_CASE("WRECK-RETURN", "off-map deaths return to the playable rectangle without changing the material share") {
 	Game g;
 	g.world.bounds = KT1::Core::OffMap::Rect{200, 100, 1200, 1000};
