@@ -166,6 +166,10 @@ protected:
 		float maxDepth = 0.0f;
 		/// KT1 hook: a hit under the water starts it at the water's level (CEG key "atSurface"). Graphics only.
 		bool atSurface = false;
+		/// KT1 hook: it starts on the ground below, and is not made over water (CEG key "atGround"). Graphics only.
+		bool atGround = false;
+		/// KT1 hook: not made higher over the ground than this in elmos (CEG key "maxHeight"); <= 0 = at every height. Graphics only.
+		float maxHeight = 0.0f;
 
 		/// parsed explosion script code
 		std::vector<char> code;
