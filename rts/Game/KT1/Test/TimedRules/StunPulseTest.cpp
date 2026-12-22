@@ -11,6 +11,7 @@
 #include <cmath>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace KT1::Core::TimedRules;
@@ -80,7 +81,9 @@ struct FakeWorld : TimedWorld {
 	}
 	bool StunParam(int32_t u) override { return units.count(u) && units[u].stunParam; }
 	void WriteStunParam(int32_t u, bool on) override { if (units.count(u)) units[u].stunParam = on; }
-	void RequestEnergy(int32_t, float, int32_t, int32_t) override {}
+	struct Asked { int32_t team; float want; int32_t unit, weapon; };
+	std::vector<Asked> asked;                 // not yet answered
+	void RequestEnergy(int32_t team, float want, int32_t unit, int32_t weapon) override { asked.push_back({team, want, unit, weapon}); }
 	void Show(const ChargeProgress&) override {}
 	void Show(const ChargeFired&) override {}
 };
@@ -92,7 +95,15 @@ struct Fixture {
 	}
 	static TimedDefs Defs() { TimedDefs d; d.units.resize(3); return d; }
 	void Add(int32_t id, FakeUnit u) { world.units[id] = u; TimedUnitCreated(state, cx, id, u.def); }
-	void Run(int32_t step) { RunPulses(state, cx, step, world); }
+	void Run(int32_t step) {                  // the two passes in their order, and the economy's answer
+		RunPulses(state, cx, step, world);
+		RunCharges(state, cx, step, world);
+		for (const FakeWorld::Asked& a : std::exchange(world.asked, {})) {
+			paid += a.want * share;
+			ChargeGrant(state, cx, a.unit, a.weapon, a.want, share);
+		}
+	}
+	float share = 1, paid = 0;                // the army's share of what it asks; energy taken
 	TimedRulesConfig config;
 	TimedDefs defs;
 	TimedParams params;
@@ -220,4 +231,63 @@ KT1_CASE("TMR-PULSE-PROTECT", "DS-000191: protection counts from the firing, and
 	KT1_CHECK(f.world.paralyze.empty());
 	f.Run(150);
 	KT1_CHECK(f.world.paralyze.count(2) == 1);
+}
+
+KT1_RATE_CASE("TMR-PULSE-ENERGY", "UAL0001 Chrono Dampener: the first pulse is free, each firing then draws 200 energy in one second, target or not") {
+	const int32_t rate = testCase.StepsPerSecond();
+	Fixture f(rate);
+	f.Add(1, At(0, 0));
+	f.Add(2, At(2, 2));
+	SetPulse(f.state, 1, true);
+	f.world.ready = false;
+	for (int32_t s = 0; s < rate; ++s) f.Run(s);
+	KT1_CHECK(f.paid == 0);                                      // fitted, not fired: nothing to pay
+	f.world.ready = true;
+	f.Run(rate);
+	KT1_CHECK(f.world.paralyze.count(2) == 1);                   // the first one with nothing paid before it
+	f.world.units[2].pos[0] = 800;                               // out of reach: the charge goes on
+	for (int32_t s = 1; s < rate / 2; ++s) f.Run(rate + s);
+	KT1_CHECK(std::fabs(f.paid - 100.0f) < 0.1f);
+	for (int32_t s = rate / 2; s < 8 * rate; ++s) f.Run(rate + s);
+	KT1_CHECK(std::fabs(f.paid - 200.0f) < 0.1f);                // once, not for each reload
+	KT1_CHECK(f.state.pulseCharging.Size() == 0);
+}
+
+KT1_CASE("TMR-PULSE-STALL", "with a tenth of the energy the next pulse waits until its 200 are in, and none comes without energy") {
+	Fixture f;                                                   // 10 steps a second
+	f.Add(1, At(0, 0));
+	f.Add(2, At(2, 2));
+	SetPulse(f.state, 1, true);
+	f.share = 0.1f;                                              // 2 a step: 100 steps, longer than the reload's 50
+	f.Run(0);
+	f.world.paralyze.clear();
+	int32_t next = NONE;
+	for (int32_t s = 1; s < 140 && next == NONE; ++s) { f.Run(s); if (f.world.paralyze.count(2) != 0) next = s; }
+	KT1_CHECK(next >= 99 && next <= 101);
+	f.share = 0;
+	f.world.paralyze.clear();
+	const float before = f.paid;
+	for (int32_t s = next + 1; s < next + 400; ++s) f.Run(s);
+	KT1_CHECK(f.world.paralyze.empty() && f.paid == before);
+}
+
+KT1_CASE("TMR-PULSE-ENERGY-SAVE", "a pulse's charge goes on after a load, and when the upgrade is taken off") {
+	Fixture f;
+	f.Add(1, At(0, 0));
+	f.Add(2, At(2, 2));
+	SetPulse(f.state, 1, true);
+	for (int32_t s = 0; s < 4; ++s) f.Run(s);                    // 80 of 200
+	Writer w;
+	Save(f.state, w);
+	const std::string bytes = w.Bytes();
+	Fixture g;
+	g.world.units = f.world.units;
+	Reader r(bytes);
+	KT1_CHECK(Load(g.state, g.cx, r) && r.Ok() && r.AtEnd());
+	KT1_CHECK(g.state.pulseCharging.Contains(1));
+	SetPulse(g.state, 1, false);
+	for (int32_t s = 4; s < 40; ++s) g.Run(s);
+	KT1_CHECK(std::fabs(g.paid - 120.0f) < 0.1f);
+	TimedUnitDestroyed(f.state, 1);
+	KT1_CHECK(f.state.pulseCharging.Size() == 0);
 }

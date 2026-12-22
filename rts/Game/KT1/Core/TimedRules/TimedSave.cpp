@@ -3,6 +3,7 @@
 
 #include "Game/KT1/Core/TimedRules/TimedSave.h"
 
+#include <cmath>
 #include <cstring>
 #include <span>
 #include <string>
@@ -25,7 +26,7 @@ constexpr size_t ROW_BYTES = 5;             // DESIGN: state, due
 constexpr size_t CHARGE_BYTES = 19;         // DESIGN: used, started, charging, drawn, pending, sent, weapon def (save 6: energy and speed after it)
 constexpr size_t STUN_LOG_BYTES = 16;       // DESIGN: step, unit, weapon def, seconds
 constexpr size_t SHOT_LOG_BYTES = 8;        // DESIGN: step, unit
-constexpr size_t PULSE_ROW_BYTES = 12;      // DESIGN: id, ready, protected
+constexpr size_t PULSE_ROW_BYTES = 12;      // DESIGN: id, ready, protected (save 7: owed and pending after it)
 constexpr size_t PULSE_BYTES = 16;          // DESIGN: unit, team, fire step, slice
 constexpr size_t FOOT_BYTES = 16;           // DESIGN: last x and z, travel, side
 constexpr size_t TREAD_BYTES = 4;           // DESIGN: due step
@@ -80,6 +81,7 @@ void Clear(TimedState& s) {
 	s.treadCrushers.Clear();
 	s.charging.Clear();
 	s.pulsers.Clear();
+	s.pulseCharging.Clear();
 	s.pulses.clear();
 	s.wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, s.maxIds);
 	s.stunLog.clear();
@@ -158,6 +160,7 @@ void Save(const TimedState& s, Registry::Writer& w) {
 	for (const size_t slot : rows) {
 		const DenseIndex::Slot sl = static_cast<DenseIndex::Slot>(slot);
 		w.I32(ids[slot]); w.I32(s.pulseReady[sl]); w.I32(s.pulseProtected[sl]);
+		w.F32(s.pulseOwed[sl]); w.F32(s.pulsePending[sl]);               // save 7
 	}
 	PutCount(w, s.pulses.size());
 	for (const ActivePulse& p : s.pulses) { w.I32(p.unit); w.I32(p.team); w.I32(p.fireStep); w.I32(p.slice); }
@@ -236,6 +239,13 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 			if (slot == DenseIndex::NONE || (ready == 0 && guard == 0)) return false;
 			s.pulseReady[slot] = ready;
 			s.pulseProtected[slot] = guard;
+			if (version >= 7) {   // save 7: a pulse fired before an older save is paid for
+				const float owed = r.F32(), pending = r.F32();
+				if (!r.Ok() || !std::isfinite(owed) || !std::isfinite(pending) || owed < 0 || pending < 0) return false;
+				s.pulseOwed[slot] = owed;
+				s.pulsePending[slot] = pending;
+				if (owed > 0) s.pulseCharging.Insert(id);
+			}
 		}
 		if (!GetCount(r, n, PULSE_BYTES)) return false;
 		s.pulses.assign(n, {});
