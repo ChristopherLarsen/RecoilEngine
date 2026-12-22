@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Core/Formations/GiveParams.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
@@ -132,7 +133,13 @@ int32_t Building(const CUnit& u) {
 
 void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
 	Command c(cmd, static_cast<unsigned char>(options));
-	for (const float p : params) c.PushParam(p);
+	KT1::Core::GiveParams::PushAll(c, params);
+	u.commandAI->GiveCommand(c, NO_UNIT, true, true);   // KT1 lint: allow direct-write the users have no check mode
+}
+
+void OrderList(CUnit& u, int32_t cmd, std::initializer_list<float> params, int32_t options) {
+	Command c(cmd, static_cast<unsigned char>(options));
+	KT1::Core::GiveParams::PushAll(c, params);
 	u.commandAI->GiveCommand(c, NO_UNIT, true, true);   // KT1 lint: allow direct-write the users have no check mode
 }
 

@@ -5,6 +5,7 @@
 #define KT1_RULES_FORMATIONS_RULE_H
 
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <vector>
@@ -80,6 +81,7 @@ private:
 	void Rings(const CUnit& target, std::vector<int32_t> units);
 	void Replan(Core::Formations::Group& g, const std::vector<int32_t>& ids);   // 03-047
 	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
+	void Give(CUnit& u, int32_t cmd, std::initializer_list<float> params, int32_t options = 0);   // a braced list: SupComGiveNoAlloc builds no vector
 	std::vector<Core::Formations::Slot> PatrolGroup(const std::vector<Core::Formations::Member>& members, const MoveOrder& o);   // ORD-004 v13 R10
 	bool PatrolStart(CUnit& u, bool shift);   // UI-153 v11 R25: the start of a player-given patrol
 	void Uncap(int32_t unit, Core::Formations::HoldRecord& m);
@@ -104,6 +106,7 @@ private:
 	std::vector<Info> infos;                 // by def id
 	bool leaderOn = true;                    // FRM-006's switch, read by Start
 	bool issuing = false;                    // inside its own orders; not kept between calls
+	int giveNoAlloc = -1;                    // SupComGiveNoAlloc (mod option, default off), read once on first use
 	struct {
 		int32_t unit = -1, group = 0;
 		Num x = 0, z = 0;

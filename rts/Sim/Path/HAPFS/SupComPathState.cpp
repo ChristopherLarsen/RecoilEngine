@@ -194,6 +194,7 @@ void CPathManager::LoadState(std::istream& is)
 
 	pathMap.clear();
 	registry.clear();
+	callerIndex.Clear();
 
 	std::uint64_t numPaths = 0;
 	StateIO::Get(is, numPaths);
@@ -225,6 +226,7 @@ void CPathManager::LoadState(std::istream& is)
 
 		const entt::entity e = registry.create();
 		registry.emplace<PathSearch>(e, LoadedUnit(callerID), LoadedMoveDef(pathType), startPos, goalPos, goalRadius, pathID);
+		callerIndex.Add(registry.get<PathSearch>(e).caller, e);
 		if (extendRes >= 0)
 			registry.emplace<PathExtension>(e, ExtendPathResType(extendRes));
 	}

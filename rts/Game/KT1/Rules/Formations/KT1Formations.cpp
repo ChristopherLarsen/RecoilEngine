@@ -407,6 +407,19 @@ void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, i
 	issuing = false;
 }
 
+// march-speed 2026-12-22: the same order from a braced list. Off (the default): the vector the old call built, then the old
+// path. On (SupComGiveNoAlloc): the list goes straight into the command, no vector. The command given is the same.
+void Formations::Give(CUnit& u, int32_t cmd, std::initializer_list<float> params, int32_t options) {
+	if (giveNoAlloc < 0) giveNoAlloc = SupComSimSwitch::Get("SupComGiveNoAlloc", false) ? 1 : 0;
+	if (giveNoAlloc == 0) {
+		Give(u, cmd, std::vector<float>(params), options);
+		return;
+	}
+	issuing = true;
+	Doors::OrderList(u, cmd, params, options);
+	issuing = false;
+}
+
 // UI-153 v11 R25: a player-given patrol adds the start as a patrol point. The command AI now adds it only to player-given
 // orders, and the formation gives the player's group orders from synced code, so the start is added here with the player
 // rule (ORD-004 v11 R16): none when the queue already holds a patrol (shift), else where the unit stands at order time.
