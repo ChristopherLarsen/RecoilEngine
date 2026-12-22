@@ -44,11 +44,15 @@ float SquaredFrom(const float3& eye, const Vec3& p) {
 	return dx * dx + dy * dy + dz * dz;
 }
 
-CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake) {
+CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake, const DrawContext& ctx) {
 	CriteriaEnv env;
 	env.optional = blasts.effects && blasts.on && !(blasts.limiting && blasts.guard);
 	env.shakeOn = shake.on;
 	env.seen = &DrawSight::PosSeen;
+	env.world = &ctx.view;
+	env.ground = [](const void* world, float x, float z) { return static_cast<const DrawView*>(world)->GroundHeight(x, z); };
+	const float3 eye = ctx.facts.Camera().pos;
+	env.eye = {eye.x, eye.y, eye.z};
 	return env;
 }
 
@@ -81,6 +85,7 @@ void System::Step(const DrawContext& ctx) {
 		for (auto& pool : criteria.pools) KT1::FxDraw::ClearPool(pool);
 		criteria.queue.clear();
 		criteria.plumes.clear();
+		criteria.chunks.clear();
 		criteria.dying.clear();
 		criteria.shake.reset();
 		book = {};
@@ -94,7 +99,7 @@ void System::Step(const DrawContext& ctx) {
 		clock = {};
 	}
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
-	const CriteriaEnv env = EnvOf(view.State(Switch::Blasts), view.State(Switch::Shake));
+	const CriteriaEnv env = EnvOf(view.State(Switch::Blasts), view.State(Switch::Shake), ctx);
 	HandleAsks(ctx, env);
 	if (criteriaOn) {
 		marks.clear();

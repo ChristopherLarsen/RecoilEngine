@@ -14,7 +14,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
 namespace {
-constexpr uint32_t VERSION = 8;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: what a death clip took over)
+constexpr uint32_t VERSION = 8;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: its stop, the pose it took over and a sinking hull's way down)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {
@@ -65,8 +65,7 @@ std::string CKT1UnitScript::Pack() const {
 	w.F32(s.foldArm.open); w.F32(s.foldArm.phase);
 	UA::ClipPlayer::Walk(out, s.clip);
 	UA::DeathClip::Fall fall = s.fall;
-	w.U32(static_cast<uint32_t>(fall.from.size()));
-	UA::DeathClip::Walk(out, fall, static_cast<uint32_t>(fall.from.size()));
+	UA::DeathClip::Walk(out, fall);
 	return w.Bytes();
 }
 
@@ -101,9 +100,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	UA::AraCommander::Walk(in, s.special);
 	s.foldArm.open = r.F32(); s.foldArm.phase = r.F32();
 	UA::ClipPlayer::Walk(in, s.clip);
-	n = r.U32();
-	if (!r.Fits(n, sizeof(float))) return false;
-	UA::DeathClip::Walk(in, s.fall, n);
+	UA::DeathClip::Walk(in, s.fall);
 	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
 	*state = std::move(s);

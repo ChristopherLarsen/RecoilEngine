@@ -292,6 +292,7 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());
 			e.deep = times.deep ? 1 : 0;
+			for (int i = 0; i < 3; ++i) e.size[i] = in.now.box[i] / env.config.death.map_unit;   // DESIGN: three axes
 		}
 		e.seen = env.world.seen(env.world.ctx, SightPos(in.now));
 		env.out.Raise(e);

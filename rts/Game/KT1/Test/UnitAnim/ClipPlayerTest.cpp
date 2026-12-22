@@ -134,7 +134,51 @@ KT1_CASE("ANM-CLIP-PICK", "the role that has the pieces: its own build first, th
 	Set death;   // the death rule starts it: a living unit never picks it
 	death.clips[DEATH] = Make(2.0f);
 	KT1_CHECK(death.Has(DEATH) && death.Pick(false) == NONE && death.Pick(true) == NONE);
-	KT1_CHECK(!death.Owns(3));   // so its walk, aim and work go on
+	KT1_CHECK(!death.Owns(3));   // and its pieces keep the living unit's motion
+}
+
+KT1_CASE("ANM-CLIP-TRACKS", "one piece may turn about several axes and move, each by a track of its own") {
+	Clip clip = Make(1.0f);
+	clip.tracks.push_back({3, 1, true, {{0.0f, 0.0f}, {1.0f, -20.0f}}});
+	clip.tracks.push_back({3, 0, false, {{0.0f, 0.0f}, {1.0f, 5.0f}}});
+	const Track *pitch = Find(clip, 3, 0, true), *yaw = Find(clip, 3, 1, true), *move = Find(clip, 3, 0, false);
+	KT1_CHECK(pitch != nullptr && yaw != nullptr && move != nullptr && Find(clip, 3, 2, true) == nullptr);
+	using KT1::Core::UnitAnim::AraCommander::Sample;
+	KT1_CHECK(Near(Sample(pitch->keys, 0.5f), 45.0f) && Near(Sample(yaw->keys, 0.5f), -10.0f) && Near(Sample(move->keys, 0.5f), 2.5f));
+}
+
+KT1_CASE("ANM-CLIP-HOLD", "a clip played once keeps its last pose, and one that is stopped early keeps the pose it had") {
+	const Clip clip = Make(1.0f);
+	constexpr float STEP = 1.0f / 30;
+	Head h;
+	Start(h, DEATH);
+	for (int i = 0; i < 90; ++i) StepOnce(h, clip, STEP, true);
+	KT1_CHECK(h.time == 1.0f);
+	Start(h, DEATH);
+	for (int i = 0; i < 12; ++i) StepOnce(h, clip, STEP, true);
+	const float stopped = h.time;
+	Hold(h);
+	for (int i = 0; i < 90; ++i) StepOnce(h, clip, STEP, true);
+	KT1_CHECK(h.time == stopped);
+	Start(h, DEATH);   // a new start is not held
+	StepOnce(h, clip, STEP, true);
+	KT1_CHECK(h.time > 0.0f);
+}
+
+KT1_CASE("ANM-CLIP-BLEND", "a clip that takes over starts at the pose it finds: that pose fades, a turn about the upright axis stays") {
+	Clip clip = Make(2.0f);   // piece 3 pitches to 90 degrees
+	clip.tracks.push_back({4, 1, false, {{0.0f, 0.0f}, {2.0f, -10.0f}}});
+	clip.tracks.push_back({5, 1, true, {{0.0f, 0.0f}, {2.0f, 40.0f}}});
+	Head h;
+	StartFrom(h, DEATH, clip, {350.0f, 6.0f, 120.0f});
+	KT1_CHECK(Near(Shown(h, clip, 0, 0.0f), -10.0f));   // 350 degrees is 10 back, not a whole turn away
+	KT1_CHECK(Near(Shown(h, clip, 1, 0.0f), 6.0f) && Near(Shown(h, clip, 2, 0.0f), 120.0f));
+	KT1_CHECK(Near(Shown(h, clip, 0, BLEND_S / 2), 90.0f * BLEND_S / 4 - 5.0f));
+	KT1_CHECK(Near(Shown(h, clip, 0, BLEND_S), 90.0f * BLEND_S / 2));
+	KT1_CHECK(Near(Shown(h, clip, 0, 9.0f), 90.0f) && Near(Shown(h, clip, 1, 9.0f), -10.0f));   // the clip's own end, held
+	KT1_CHECK(Near(Shown(h, clip, 2, 2.0f), 160.0f));   // a turret aimed to the side falls that way
+	Start(h, BUILD_OPEN);
+	KT1_CHECK(Near(Shown(h, clip, 0, 0.0f), 0.0f));   // a clip that is not a takeover shows its own keys from the start
 }
 
 KT1_CASE("ANM-CLIP-SAVE", "a saved clip goes on as one that was never saved") {
@@ -144,6 +188,7 @@ KT1_CASE("ANM-CLIP-SAVE", "a saved clip goes on as one that was never saved") {
 	Start(live, BUILD_OPEN);
 	for (int i = 0; i < 11; ++i) StepOnce(live, clip, STEP, true);
 	live.posed = true;
+	live.from = {1.5f, -2.0f};
 	KT1::Core::Registry::Writer w;
 	Out out{w};
 	Walk(out, live);
@@ -153,7 +198,7 @@ KT1_CASE("ANM-CLIP-SAVE", "a saved clip goes on as one that was never saved") {
 	Head loaded;
 	Walk(in, loaded);
 	KT1_CHECK(r.Ok() && r.AtEnd());
-	KT1_CHECK(loaded.role == BUILD_OPEN && loaded.posed && loaded.time == live.time);
+	KT1_CHECK(loaded.role == BUILD_OPEN && loaded.posed && loaded.time == live.time && !loaded.held && loaded.from == live.from);
 	for (int i = 0; i < 100; ++i) {
 		StepOnce(live, clip, STEP, i < 60);
 		StepOnce(loaded, clip, STEP, i < 60);

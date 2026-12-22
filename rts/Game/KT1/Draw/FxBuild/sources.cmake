@@ -2,6 +2,8 @@
 kt1_system(NAMES FxBuild FAMILY effects SOURCES KT1FxBuild.cpp)
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/BuildBeams.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/ChunkDraw.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/Chunks.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/CriteriaFx.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/CriteriaTimed.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FogPuff.cpp"

@@ -7,6 +7,8 @@
 #include "streflop_cond.h"
 
 #include <algorithm>
+#include <iterator>
+#include <vector>
 
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
@@ -70,9 +72,10 @@ void CKT1UnitScript::ClipFrame() {
 
 // set, not turned: the clip has its own time, and the pieces are drawn between the frames
 void CKT1UnitScript::PoseClip(const CP::Clip& clip, float time) {
-	for (const CP::Track& t : clip.tracks) {
+	for (size_t i = 0; i < clip.tracks.size(); ++i) {
+		const CP::Track& t = clip.tracks[i];
 		LocalModelPiece* p = pieces[t.piece];
-		const float offset = UA::AraCommander::Sample(t.keys, time);
+		const float offset = CP::Shown(state->clip, clip, i, time);
 		if (t.turn) {
 			float3 rotation = p->GetRotation();
 			rotation[t.axis] = Rad(offset);
@@ -100,16 +103,18 @@ bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float dept
 	const CP::Role role = UA::DeathClip::Pick(set, facts);
 	if (role == CP::NONE) return false;
 	// every turn, move and spin stops where it is, a build or walk clip too
-	while (!anims.empty()) RemoveAnim(anims.back().animType, anims.end() - 1);
+	while (!anims.empty()) RemoveAnim(anims.back().animType, std::prev(anims.end()));
 	State& s = *state;
-	CP::Start(s.clip, role);
 	s.fall = {};
 	s.fall.depth = facts.sinks ? depth : 0.0f;
 	s.fall.start = definition->floorTouch.start;
+	std::vector<float> now;
+	now.reserve(set.clips[role].tracks.size());
 	for (const CP::Track& t : set.clips[role].tracks) {
 		const LocalModelPiece* p = pieces[t.piece];
-		s.fall.from.push_back(t.turn ? UA::DeathClip::Fold(Deg(p->GetRotation()[t.axis])) : p->GetPosition()[t.axis] - p->original->offset[t.axis]);
+		now.push_back(t.turn ? Deg(p->GetRotation()[t.axis]) : p->GetPosition()[t.axis] - p->original->offset[t.axis]);
 	}
+	CP::StartFrom(s.clip, role, set.clips[role], now);
 	return true;
 }
 
@@ -119,33 +124,16 @@ float CKT1UnitScript::LoweredNow(int frame) const {
 }
 
 void CKT1UnitScript::PoseDeath(const CP::Clip& clip, float time, float lowered) {
-	const UA::DeathClip::Fall& fall = state->fall;
-	const int root = fall.depth > 0 ? RootIndex() : -1;
-	bool rootMoves = false;
-	for (size_t i = 0; i < clip.tracks.size(); ++i) {
-		const CP::Track& t = clip.tracks[i];
-		LocalModelPiece* p = pieces[t.piece];
-		float offset = UA::DeathClip::Offset(t, i < fall.from.size() ? fall.from[i] : 0.0f, time);
-		if (t.turn) {
-			float3 rotation = p->GetRotation();
-			rotation[t.axis] = Rad(offset);
-			p->SetRotation(rotation);
-			p->SetRotationNoInterpolation(false);
-			continue;
-		}
-		if (t.piece == root && t.axis == Y) {
-			offset -= lowered;
-			rootMoves = true;
-		}
-		float3 position = p->GetPosition();
-		position[t.axis] = p->original->offset[t.axis] + offset;
-		p->SetPosition(position);
-		p->SetPositionNoInterpolation(false);
-	}
-	if (root < 0 || rootMoves) return;
+	PoseClip(clip, time);
+	const int root = state->fall.depth > 0 ? RootIndex() : -1;
+	if (root < 0) return;
 	LocalModelPiece* p = pieces[root];
 	float3 position = p->GetPosition();
 	position.y = p->original->offset.y - lowered;
+	for (size_t i = 0; i < clip.tracks.size(); ++i) {
+		const CP::Track& t = clip.tracks[i];
+		if (t.piece == root && t.axis == Y && !t.turn) position.y += CP::Shown(state->clip, clip, i, time);
+	}
 	p->SetPosition(position);
 	p->SetPositionNoInterpolation(false);
 }

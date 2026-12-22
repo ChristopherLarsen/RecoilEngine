@@ -1,12 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system: StrategicFx (version 1), EFFECTS family: strategic and tactical missiles, interceptors, long-range shells
-// and the large blast (LUA-FREE D17).
+// KT1 draw system: StrategicFx (version 1), EFFECTS family: strategic and tactical missiles, interceptors
+// and the large blast (LUA-FREE D17). A long-range shell's hit is its weapon's own (FxEvents, CriteriaFx).
 //
 // Replaces:   LuaUI/Widgets/gfx_strategic.lua and gfx_tactical.lua, LuaUI/fx/strategic.lua and nuke_blast.lua. The widgets
 //             stand down (KT1.StandDown). The warnings' alert, ping and sound go to the HUD through Take() (kt1_strategic_bridge.lua).
 // Switch:     mod option kt1_strategicfx, family kt1_fam_effects. Unsynced: draw only.
 // Data:       the baked table gamedata/fx_largelook; StrategicLookConfig's compiled values
-// Reads:      display events (FxEvents: the silo relay, script blasts), DrawView, DrawShots, DrawSight
+// Reads:      display events (FxEvents: the silo relay, script blasts), DrawView, DrawSight
 // Draws:      WorldPreUnit (scorch), World, MiniMap. Genesis: the sim steps since the last drawn frame
 // Lua:        Spring.KT1.StrategicFx: SetReduceMotion, Commander, NoBlast, Take
 // Doc:        game-build docs/engine/rules/strategicfx.md
@@ -106,12 +106,9 @@ void StrategicRule::ClearEvents() {
 	edgeUntil = now = 0.0f;
 	recent.clear();
 	removed.clear();
-	flying.clear();
 	missiles.clear();
 	interceptors.clear();
 	tacticals.clear();
-	shells.clear();
-	impacts.clear();
 	bursts.clear();
 	tacticalBursts.clear();
 	lifts.clear();
@@ -211,20 +208,6 @@ bool StrategicRule::Prepare(const DrawContext& ctx) {
 	plume.max = 512;                         // DESIGN: the tactical missile's own
 	AddPool("tacplume", plume);
 	if (large.tactical.on) AddPool("tactrail", large.tactical.pool);
-	shellWeapons.clear();
-	for (int id = 1; id <= ctx.view.UnitDefCount(); ++id) {
-		std::string_view tier;
-		ShellInfo info;
-		if (ctx.view.UnitDefParam(id, "eco_tier", tier)) info.tier = std::atoi(std::string(tier).c_str());
-		for (const int weapon: DrawShots::UnitWeapons(id)) {
-			const DrawShots::WeaponFacts w = DrawShots::Facts(weapon);
-			const std::string own = DrawShots::WeaponParam(weapon, "fx_strategic");
-			info.cannon = w.cannon;
-			info.range = w.range;
-			info.override_ = own == "1" ? 1 : (own == "0" ? 0 : -1);
-			if (IsStrategicShell(look, info)) shellWeapons.insert(weapon);
-		}
-	}
 	prepared = true;
 	return true;
 }
@@ -421,7 +404,6 @@ void StrategicRule::StepStrategic(int step) {
 
 void StrategicRule::Fade(int step) {
 	const float t = Time(step);
-	std::erase_if(impacts, [&](const Impact& i) { return ShellImpactAt(look, t - i.t0).done; });
 	std::erase_if(bursts, [&](const Burst& b) { return t - b.t0 > look.burst_time; });
 	std::erase_if(tacticalBursts, [&](const Burst& b) { return t - b.t0 > TAC_BURST_S; });
 	std::erase_if(lifts, [&](const Flash& l) { return t - l.t0 > LIFT_S; });
@@ -441,7 +423,6 @@ void StrategicRule::Step(int step) {
 	for (; n < waiting.size() && waiting[n].step <= step; ++n) waiting[n].run();
 	waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(n));
 	StepStrategic(step);
-	StepShells(step);
 	Fade(step);
 }
 
@@ -456,11 +437,6 @@ void StrategicRule::ClearShake() {
 
 void StrategicRule::Shake(const DrawContext& ctx) {
 	// Consume each request once. A weaker pulse cannot resume after its replacement expires.
-	for (Impact& i: impacts) {
-		if (!i.shake || now < i.t0) continue;
-		i.shake = false;
-		Core::ViewSettings::StartShake(pulse, {i.at, look.shell_shake_reach, look.shell_shake_amp, look.shell_impact_time * 0.6f, i.t0});
-	}
 	const NukeConfig& k = large.nuke;
 	for (Blast& b: blasts) {
 		if (!b.plan.pulse) continue;

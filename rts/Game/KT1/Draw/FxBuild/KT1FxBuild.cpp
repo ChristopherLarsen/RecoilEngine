@@ -11,7 +11,7 @@
 // Reads:      DrawView, FrameFacts, the EFFECTS family's snapshots (Core/FxEvents/FxSamples.h: the fxevents system must
 //             be on) and its CritDeath and FogDeath events. No Sim/ include.
 // Draws:      Genesis: the frame's step; World: puffs, dying models, particles, beams, ghosts, the stream. PreDraw: the
-//             camera shake.
+//             camera shake. In CProjectileDrawer's model passes: the chunks deaths throw (DrawThrownChunks).
 // Lua:        Spring.KT1.FxBuild (FxBuildApi.h, FxBuildBridge.cpp)
 // Timer:      KT1::FxBuild
 // Doc:        game-build docs/engine/rules/fxbuild.md
@@ -125,6 +125,7 @@ bool System::Prepare() {
 	}
 	beamsDrawable = beamRenderer.Init("FxBuild.beams", beams.beams.max);
 	if (!beamsDrawable) LOG_L(L_WARNING, "[KT1] FxBuild: build beams off (no beam renderer)");
+	if (config.criteria.chunks.on) LoadChunkModels();
 	prepared = true;
 	return true;
 }

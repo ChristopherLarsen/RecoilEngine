@@ -79,7 +79,7 @@ int LCriteriaStats(lua_State* L) {
 	const CriteriaStats& c = s->Criteria();
 	const Row rows[] = {{"hits", F(c.hits)}, {"deaths", F(c.deaths)}, {"chains", F(c.chains)}, {"debris", F(c.debris)},
 		{"plumes", F(c.plumes)}, {"scorches", F(c.scorches)}, {"shakes", F(c.shakes)}, {"chain", F(c.chains)},
-		{"calls", F(s->HitCalls())}};
+		{"calls", F(s->HitCalls())}, {"chunks", F(c.chunks)}};
 	return PushRows(L, rows);
 }
 

@@ -325,6 +325,7 @@ KT1_RATE_CASE("FXEV-ONE-TIMELINE", "with one timeline the criteria death has the
 	KT1_CHECK_EQ(r.Get<CritDeath>().bound, 2.0f);                // 0.5 x (2 + 2) map units
 	KT1_CHECK(std::abs(r.Get<CritDeath>().mainS - static_cast<float>(main) / static_cast<float>(testCase.StepsPerSecond())) < 0.001f);
 	KT1_CHECK_EQ(r.Get<CritDeath>().deep, 0);
+	KT1_CHECK(r.Get<CritDeath>().size[0] == 2.0f && r.Get<CritDeath>().size[2] == 2.0f);
 	KT1_CHECK_EQ(r.state.hideWaits.size(), size_t(1));
 	const int show = 10 + main + Rate::Steps(r.config.criteria.hide_after_s);
 	KT1_CHECK(std::abs(r.state.hideWaits[0].show - show) <= 1);

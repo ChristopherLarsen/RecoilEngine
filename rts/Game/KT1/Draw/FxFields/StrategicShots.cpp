@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 StrategicFx: long-range shells, tactical missiles and the shots at them (gfx_strategic.lua, gfx_tactical.lua).
+// KT1 StrategicFx: tactical missiles and the shots at them (gfx_strategic.lua, gfx_tactical.lua).
 
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
@@ -16,7 +16,6 @@ namespace KT1::FxFields {
 namespace {
 
 constexpr float MAP_UNIT = 8.0f;             // REQ OUT-0001: elmos per map unit
-constexpr float SHELL_POLL_S = 0.1f;         // DESIGN
 constexpr float TAC_TRAIL_S = 0.6f;          // DESIGN
 constexpr float SHOT_TRAIL_S = 0.4f;         // DESIGN
 constexpr float PEAK_FRACTION = 0.4f;        // DESIGN: peak height / path length (no tactical look in the data)
@@ -28,49 +27,6 @@ constexpr float PI_F = 3.14159265358979323846f;     // DESIGN
 float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 
 } // namespace
-
-// ---------------------------------------------------------------- long-range shells
-
-void StrategicRule::StepShells(int step) {
-	if (shellWeapons.empty()) return;
-	const ViewerView who = view->Viewer();
-	DrawShots::Readable(who.fullView ? -1 : who.allyTeam, flying);
-	const int every = std::max(1, static_cast<int>(std::floor(SHELL_POLL_S / Core::Rate::StepSeconds() + 0.5f)));   // DESIGN: rounded
-	const bool poll = step % every == 0;
-	for (auto& [id, s]: shells) s.live = false;
-	for (const DrawShots::Flying& p: flying) {
-		if (!shellWeapons.contains(p.weaponDefId)) continue;
-		auto at = shells.find(p.id);
-		if (at == shells.end()) {
-			if (!poll) continue;
-			at = shells.emplace(p.id, Shell{}).first;
-		}
-		Shell& s = at->second;
-		s.live = true;
-		if (poll) {
-			int n = 0;
-			if (Landing(look, {p.pos.x, p.pos.y, p.pos.z}, {p.vel.x, p.vel.y, p.vel.z}, p.gravity, Core::Rate::StepSeconds(), Ground(), s.land, n)) {
-				s.hasLand = true;
-				s.landStep = step + n;
-			}
-		}
-		s.last = {p.pos.x, p.pos.y, p.pos.z};
-		s.hasLast = true;
-	}
-	for (auto it = shells.begin(); it != shells.end();) {
-		Shell& s = it->second;
-		if (s.live || !poll) {
-			++it;
-			continue;
-		}
-		const Vec3 at = s.hasLand ? s.land : s.last;
-		if ((s.hasLand || s.hasLast) && SeesPos(at.x, at.z, false)) {
-			impacts.push_back({{at.x, view->GroundHeight(at.x, at.z), at.z}, now, May(StrategicEffect::Ring), May(StrategicEffect::Crater),
-				May(StrategicEffect::Shake)});
-		}
-		it = shells.erase(it);
-	}
-}
 
 // ---------------------------------------------------------------- tactical missiles
 

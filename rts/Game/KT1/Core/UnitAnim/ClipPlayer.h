@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -50,10 +51,10 @@ struct Set {
 		if (Has(BUILD_OPEN)) return BUILD_OPEN;
 		return Has(BUILD_LOOP) ? BUILD_LOOP : NONE;
 	}
-	// a build clip moves this piece, so the generic work motion leaves it alone. A death clip owns nothing while the unit lives.
+	// a clip of a living unit moves the piece; a death clip's pieces keep their own motion until the unit dies
 	bool Owns(int piece) const {
 		if (piece < 0) return false;
-		for (int role = BUILD_OPEN; role < DEATH; ++role)
+		for (int role = 0; role < DEATH; ++role)
 			for (const Track& t : clips[role].tracks) if (t.piece == piece) return true;
 		return false;
 	}
@@ -64,25 +65,60 @@ struct Head {
 	int32_t role = NONE;
 	float time = 0;        // clip seconds
 	bool posed = false;    // the pieces stand at `time`
+	bool held = false;     // stopped for good where it is (Hold)
+	std::vector<float> from;   // the offsets the pieces had when the clip started, one a track; empty: no blend
 };
-template<class A> void Walk(A& a, Head& h) { a.I(h.role); a.F(h.time); a.B(h.posed); }
+constexpr int32_t MAX_BLENDED = 4096;   // DESIGN: more tracks than any model has; a longer list is a broken save
+template<class A> void Walk(A& a, Head& h) {
+	a.I(h.role); a.F(h.time); a.B(h.posed); a.B(h.held);
+	int32_t n = static_cast<int32_t>(h.from.size());
+	a.I(n);
+	h.from.resize(n < 0 || n > MAX_BLENDED ? 0 : n);
+	for (float& v : h.from) a.F(v);
+}
 
 // clip seconds a second: the clip is stretched to the seconds it lasts in play
 inline float Pace(const Clip& clip, float playS) { return playS > 0 ? clip.seconds / playS : 1.0f; }
 
-inline void Start(Head& h, Role role) { h = {role, 0.0f, false}; }
+inline void Start(Head& h, Role role) { h = {}; h.role = role; }
+// a clip that takes over from any pose: `now` is the pieces' offsets, one a track in the clip's order. What each one stands off the
+// clip's first key is carried into the clip, a turn the short way round.
+constexpr float BLEND_S = 0.3f;   // DESIGN: the pose it took over fades into the clip over this time, so that nothing jumps
+inline void StartFrom(Head& h, Role role, const Clip& clip, const std::vector<float>& now) {
+	constexpr float CIRCLE = 360.0f;
+	Start(h, role);
+	h.from.assign(clip.tracks.size(), 0.0f);
+	for (size_t i = 0; i < h.from.size() && i < now.size(); ++i) {
+		const Track& t = clip.tracks[i];
+		float off = now[i] - (t.keys.empty() ? 0.0f : t.keys.front().value);
+		if (t.turn) off -= CIRCLE * std::floor(off / CIRCLE + 0.5f);   // DESIGN: half a circle either way
+		h.from[i] = off;
+	}
+}
+// What a track shows at `time`: its own value and what is left of the pose the clip took over. DESIGN: what a piece was turned to
+// about its upright axis stays (an aimed turret or a twisted body falls the way it faces).
+inline float Shown(const Head& h, const Clip& clip, size_t track, float time) {
+	constexpr int UPRIGHT = 1;
+	const Track& t = clip.tracks[track];
+	const float value = AraCommander::Sample(t.keys, time);
+	if (track >= h.from.size()) return value;
+	return value + h.from[track] * ((t.turn && t.axis == UPRIGHT) ? 1.0f : std::max(0.0f, 1.0f - time / BLEND_S));
+}
+// stops the clip for good in the pose it shows
+inline void Hold(Head& h) { h.held = true; }
 inline bool AtEnd(const Head& h, const Clip& clip) { return h.time >= clip.seconds; }
 
 // once, held at either end; less than half a step from an end is at the end, so the clip lasts the nearest whole number of steps
 inline void StepOnce(Head& h, const Clip& clip, float step, bool forward) {
 	constexpr float HALF = 0.5f;   // DESIGN: rounds to the nearest step
+	if (h.held) return;
 	h.time += forward ? step : -step;
 	if (forward && h.time > clip.seconds - step * HALF) h.time = clip.seconds;
 	if (!forward && h.time < step * HALF) h.time = 0;
 }
 // round and round while it runs; else it stands where it is
 inline void StepLoop(Head& h, const Clip& clip, float step, bool run) {
-	if (!run) return;
+	if (!run || h.held) return;
 	h.time += step;
 	while (h.time >= clip.seconds) h.time -= clip.seconds;
 }

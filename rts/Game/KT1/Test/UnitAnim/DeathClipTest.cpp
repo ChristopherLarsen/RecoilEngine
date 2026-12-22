@@ -14,7 +14,7 @@ using namespace KT1::Core::UnitAnim::ClipPlayer;
 namespace DC = KT1::Core::UnitAnim::DeathClip;
 namespace WT = KT1::Core::Wrecks::Timing;
 
-constexpr int PX = 0, PY = 1, PZ = 2;
+constexpr int PX = 0;
 Track Make(int axis, bool turn, float seconds, float to) { return {3, axis, turn, {{0.0f, 0.0f}, {seconds, to}}}; }
 Set Both() {
 	Set s;
@@ -67,25 +67,6 @@ KT1_CASE("ANM-DEATHCLIP-PICK", "which deaths play a clip: built more than half, 
 	KT1_CHECK(DC::Pick(sea, f) == NONE && DC::Pick(Set{}, {}) == NONE);
 }
 
-KT1_CASE("ANM-DEATHCLIP-BLEND", "the clip takes over without a jump: the pose it died in fades, what it was turned to about the upright axis stays") {
-	const Track pitch = Make(PX, true, 2.0f, 90.0f), yaw = Make(PY, true, 2.0f, 40.0f), down = Make(PY, false, 2.0f, -10.0f);
-	KT1_CHECK_EQ(DC::Offset(pitch, 25.0f, 0.0f), 25.0f);                      // the kill: as it stood
-	KT1_CHECK(Near(DC::Offset(pitch, 25.0f, DC::BLEND_S / 2), 25.0f / 2 + 90.0f * DC::BLEND_S / 4));
-	KT1_CHECK(Near(DC::Offset(pitch, 25.0f, DC::BLEND_S), 90.0f * DC::BLEND_S / 2));
-	KT1_CHECK_EQ(DC::Offset(pitch, 25.0f, 2.0f), 90.0f);                      // the clip's own end
-	KT1_CHECK_EQ(DC::Offset(pitch, 25.0f, 9.0f), 90.0f);                      // held
-	KT1_CHECK_EQ(DC::Offset(yaw, 120.0f, 0.0f), 120.0f);                      // a turret aimed to the side
-	KT1_CHECK_EQ(DC::Offset(yaw, 120.0f, 2.0f), 160.0f);
-	KT1_CHECK_EQ(DC::Offset(down, 3.0f, 2.0f), -10.0f);                       // a move along the same axis fades
-	KT1_CHECK(Near(DC::Fold(350.0f), -10.0f) && Near(DC::Fold(-190.0f), 170.0f) && Near(DC::Fold(725.0f), 5.0f));
-	KT1_CHECK(Near(DC::Fold(180.0f), 180.0f) && Near(DC::Fold(-180.0f), 180.0f));
-}
-
-KT1_CASE("ANM-DEATHCLIP-TRACKS", "several tracks on one piece, turns and moves mixed, each keep their own offset") {
-	const Track a = Make(PX, true, 2.0f, 30.0f), b = Make(PZ, true, 2.0f, -60.0f), c = Make(PY, false, 2.0f, -4.0f);
-	KT1_CHECK(Near(DC::Offset(a, 0, 1.0f), 15.0f) && Near(DC::Offset(b, 0, 1.0f), -30.0f) && Near(DC::Offset(c, 0, 1.0f), -2.0f));
-}
-
 KT1_RATE_CASE("ANM-DEATHCLIP-HOLD", "a clip shorter than the hold keeps its last pose; one longer than the hold is cut") {
 	const float fps = testCase.StepsPerSecond();
 	const Set set = Both();
@@ -128,18 +109,17 @@ KT1_CASE("ANM-DEATHCLIP-LOWER", "the engine lowers the hull: each depth is passe
 
 KT1_CASE("ANM-DEATHCLIP-SAVE", "a save in the middle of a death goes on as one that was never saved") {
 	DC::Fall f;
-	f.from = {12.0f, -3.5f};
 	f.depth = 24.0f;
 	f.start = 3.3f;
 	f.seconds = 8.2f;
 	KT1::Core::Registry::Writer w;
 	Out out{w};
-	DC::Walk(out, f, 2);
+	DC::Walk(out, f);
 	const std::string bytes = w.Bytes();
 	KT1::Core::Registry::Reader r(bytes);
 	In in{r};
 	DC::Fall g;
-	DC::Walk(in, g, 2);
-	KT1_CHECK(r.Ok() && r.AtEnd() && g.from == f.from);
+	DC::Walk(in, g);
+	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK_EQ(DC::Lowered(g, 5.0f), DC::Lowered(f, 5.0f));
 }

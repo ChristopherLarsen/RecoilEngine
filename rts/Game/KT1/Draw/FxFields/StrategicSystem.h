@@ -78,12 +78,6 @@ private:
 		TrailLine trail;
 		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; } shot;
 	};
-	struct Shell {
-		Vec3 last, land;
-		bool hasLast = false, hasLand = false, live = false;
-		int landStep = 0;
-	};
-	struct Impact { Vec3 at; float t0 = 0.0f; bool ring = false, crater = false, shake = false; };
 	struct Burst { Vec3 at; float t0 = 0.0f; bool on = false; };
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f; };
 	struct Turn { Core::Fx::MissileRedirected ev; float t0 = 0.0f; };
@@ -111,7 +105,6 @@ private:
 	void Genesis(const DrawContext& ctx);
 	void Step(int step);
 	void StepStrategic(int step);
-	void StepShells(int step);
 	void Fade(int step);
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
@@ -140,7 +133,6 @@ private:
 	void DrawWorld(const DrawContext& ctx);
 	void DrawStrategic(const DrawContext& ctx);
 	void DrawInterceptors(const CameraFacts& cam);
-	void DrawShells();
 	void DrawPools(const DrawContext& ctx);
 	void DrawTactical(const DrawContext& ctx);
 	void DrawTacticalOne(const CameraFacts& cam, const Tactical& m, float fraction);
@@ -156,10 +148,7 @@ private:
 	std::map<int, Strategic> missiles;
 	std::map<int, Interceptor> interceptors;
 	std::map<int, Tactical> tacticals;
-	std::map<int, Shell> shells;
-	std::unordered_set<int> shellWeapons, removed;
-	std::vector<DrawShots::Flying> flying;
-	std::vector<Impact> impacts;
+	std::unordered_set<int> removed;
 	std::vector<Burst> bursts, tacticalBursts;
 	std::vector<Flash> lifts;
 	std::vector<Turn> turns;

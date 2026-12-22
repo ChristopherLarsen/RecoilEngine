@@ -47,16 +47,11 @@ public:
 } // namespace
 
 void StrategicRule::DrawDecals() {
-	if (impacts.empty() && blasts.empty()) return;
+	if (blasts.empty()) return;
 	State state;
 	KT1::FxBuild::WorldMatrices matrices;
 	Blend(false);
 	glDepthMask(GL_TRUE);
-	for (const Impact& i: impacts) {
-		if (!i.crater) continue;
-		const ImpactLook s = ShellImpactAt(look, now - i.t0);
-		if (s.crater > 0.0f) GroundDisc(Ground(), i.at.x, i.at.z, s.craterRadius, {0.06f, 0.05f, 0.04f, 0.85f * s.crater}, 0.0f, 2.0f);   // DESIGN
-	}
 	for (const Blast& b: blasts) {
 		if (b.plan.decals == nullptr) continue;
 		const float age = now - b.t0;
@@ -114,11 +109,6 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 			const float k = (now - b.t0) / look.burst_time;
 			Glow(cam, b.at, look.burst_radius * (0.3f + 0.7f * k), {0.7f, 0.9f, 1.0f, 1.0f - k}, DISC);      // DESIGN
 			Glow(cam, b.at, look.burst_radius * 0.4f * (1.0f - k), {1.0f, 1.0f, 1.0f, 1.0f - k}, DISC);      // DESIGN
-		}
-		DrawShells();
-		for (const Impact& i: impacts) {
-			const ImpactLook s = ShellImpactAt(look, now - i.t0);
-			if (i.ring && s.ring > 0.0f) GroundRing(Ground(), i.at.x, i.at.z, s.ringRadius, 50.0f, {1.0f, 0.85f, 0.6f, 0.9f * s.ring}, 10.0f);   // DESIGN
 		}
 	}
 	DrawPools(ctx);
@@ -207,22 +197,6 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 		if (!i.hasPos) continue;
 		Glow(cam, i.pos, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
 		Glow(cam, i.pos, 16.0f, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);    // DESIGN
-	}
-}
-
-// the marks where they land; the shell itself and its trail are the shot follower's
-void StrategicRule::DrawShells() {
-	const int step = facts->Step();
-	const float t = Time(step);
-	for (const auto& [id, s]: shells) {
-		if (!s.hasLand) continue;
-		const float left = std::max(0.0f, Time(s.landStep) - t);
-		const float k = 0.5f + 0.5f * std::sin(t * (9.0f + 18.0f / (left + 0.5f)));       // DESIGN
-		const float r = look.shell_ring_radius * 0.55f;                                         // DESIGN
-		Blend(false);
-		GroundRing(Ground(), s.land.x, s.land.z, r, 14.0f, {1.0f, 0.15f, 0.1f, 0.6f + 0.4f * k}, 6.0f);   // DESIGN
-		GroundDisc(Ground(), s.land.x, s.land.z, r, {1.0f, 0.2f, 0.1f, 0.25f * k}, 0.05f, 3.0f);           // DESIGN
-		Blend(true);
 	}
 }
 
@@ -370,7 +344,7 @@ void StrategicRule::DrawMarkers(const DrawContext& ctx) {
 
 void StrategicRule::DrawMini(const DrawContext& ctx) {
 	const float t = Time(facts->Step());
-	if (marks.empty() && shells.empty() && t >= edgeUntil) return;
+	if (marks.empty() && t >= edgeUntil) return;
 	const float w = static_cast<float>(ctx.miniMapW), h = static_cast<float>(ctx.miniMapH);
 	const float mapX = float3::maxxpos + 1.0f, mapZ = float3::maxzpos + 1.0f;
 	State state;
@@ -382,10 +356,6 @@ void StrategicRule::DrawMini(const DrawContext& ctx) {
 		const Rgba c = m.intercept ? Rgba{0.5f, 0.8f, 1.0f, 1.0f} : Rgba{1.0f, 0.25f, 0.15f, 1.0f};     // DESIGN
 		MiniCircle(x, y, 4.0f + 14.0f * k, {c.r, c.g, c.b, 1.0f - k});                                  // DESIGN
 		MiniCircle(x, y, 3.0f, c);                                                                      // DESIGN
-	}
-	const float pulse = std::fmod(t, 0.5f) / 0.5f;                                                      // DESIGN
-	for (const auto& [id, s]: shells) {
-		if (s.hasLand) MiniCircle(s.land.x / mapX * w, h - s.land.z / mapZ * h, 3.0f + 3.0f * pulse, {1.0f, 0.2f, 0.1f, 0.9f});   // DESIGN
 	}
 	if (t < edgeUntil) {
 		const float k = reduceMotion ? 1.0f : 0.5f + 0.5f * std::sin(t * 12.0f);                        // DESIGN

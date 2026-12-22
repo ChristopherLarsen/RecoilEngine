@@ -49,6 +49,7 @@
 #include "Game/KT1/Host/DrawSight.h" // KT1 hook: who sees a projectile
 #include "Game/KT1/Core/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
 #include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
+#include "Game/KT1/Draw/FxBuild/FxBuildApi.h" // KT1 hook: the chunks a death throws
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
@@ -857,6 +858,7 @@ void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 		}
 
+		if (modelType == MODELTYPE_S3O && thisPassMask == DrawFlags::SO_OPAQUE_FLAG) KT1::FxBuild::DrawThrownChunks(); // KT1 hook
 		DrawFlyingPieces(modelType);
 
 		CModelDrawerHelper::PopModelRenderState(modelType);
@@ -1042,6 +1044,7 @@ void CProjectileDrawer::DrawShadowOpaque()
 			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 		}
 
+		if (modelType == MODELTYPE_S3O) KT1::FxBuild::DrawThrownChunks(); // KT1 hook
 		DrawFlyingPieces(modelType);
 
 		CModelDrawerHelper::PopModelRenderState(modelType);
