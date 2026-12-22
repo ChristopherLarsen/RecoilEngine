@@ -1260,6 +1260,26 @@ KT1_CASE("FRM-CAT-SCOUT", "FRM-001-Q: a land scout is of the intel class, armed 
 	wide.landA = {{-1, 8}};
 	Slots(m, Kind::Line, wide, Sf1Width, s);
 	for (const Slot& x: s) KT1_CHECK_EQ(x.behind, static_cast<Num>(x.id <= 8 ? 0 : 4));
+
+	// an ordinary formation, no scout in it, keeps every place: the group's other seven, classed by the rule and left alone
+	std::vector<Member> plain{Unit(1, Role::Front, 1), Unit(2, Role::Front, 1), Unit(3, Role::Front, 1), Unit(4, Role::Artillery, 2),
+	                          Unit(5, Role::Artillery, 2), Unit(6, Role::Support, 3), Unit(7, Role::Support, 3)};
+	std::vector<Member> ruled = plain;
+	for (Member& x: ruled) x.intel = IntelByParams("", "", false);
+	plain = WithCats(plain);
+	ruled = WithCats(ruled);
+	for (const LayoutValues& v: {LandFixture(), wide}) {
+		std::vector<Slot> before, after;
+		Slots(plain, Kind::Line, v, Sf1Width, before);
+		Slots(ruled, Kind::Line, v, Sf1Width, after);
+		KT1_CHECK_EQ(before.size(), size_t(7));
+		KT1_CHECK_EQ(after.size(), before.size());
+		for (size_t i = 0; i < before.size() && i < after.size(); ++i) {
+			KT1_CHECK_EQ(after[i].id, before[i].id);
+			KT1_CHECK_EQ(after[i].across, before[i].across);
+			KT1_CHECK_EQ(after[i].behind, before[i].behind);
+		}
+	}
 }
 
 KT1_CASE("FRM-DS49-MERGED-GROUND-PACE", "DS-000049: merged ground and air layers both pace to the merged slowest (the original's one mSpeed)") {
