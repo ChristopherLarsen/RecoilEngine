@@ -449,7 +449,7 @@ void CKT1UnitScript::Killed() {
 	if (sinksOverWater) {
 		if (d.ship || FloatsOnWater(unit->unitDef)) wreckDue = KT1::Wrecks::DueOf(unit->id);
 		if (wreckDue > f) seaS = static_cast<float>(wreckDue - f) / GAME_SPEED;
-		else if (d.ship && d.deathAnimS > 0) seaS = d.deathAnimS;
+		else if ((d.ship || d.naval) && d.deathAnimS > 0) seaS = d.deathAnimS;
 		else {
 			const float blast = gsRNG.NextFloat();
 			const float accel = gsRNG.NextFloat();
@@ -457,7 +457,7 @@ void CKT1UnitScript::Killed() {
 				WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z)), blast, accel);
 		}
 	}
-	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, d.deathAnimS);
+	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, WT::LandAnimSeconds(d.deathAnimS, d.naval));
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
 	if (d.animated) {

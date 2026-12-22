@@ -758,6 +758,30 @@ KT1_CASE("WRECK-DEF-TIMING", "death-wreck-timing: the def's death animation and 
 	KT1_CHECK_EQ(run(SHIP, 0.0f, 0.0f), 450);   // a def with no sink time keeps ship_s
 }
 
+KT1_CASE("WRECK-NAVAL-CLIP", "a naval unit that also walks: its death animation decides over water and plays no part ashore") {
+	// PARITY: URS0201 (T2-NAV-DEST-X), Unit.lua PlayAnimationThread and DeathThread
+	const auto run = [](bool naval, float ground) {
+		Game g(30);
+		std::vector<DefFacts> defs = Defs();
+		defs[T1].floats = true;
+		defs[T1].naval = naval;
+		defs[T1].deathAnimS = 21.7f;
+		defs[T1].sinkScale = 4;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(Fixture());
+		g.world.ground = ground;
+		g.world.draws = {0, 0.5f};
+		g.Spawn(LAND);
+		return g.Kill(LAND, T1, 10).wreck.at - 10;
+	};
+	KT1_CHECK_EQ(run(true, -80), 651);    // the clip
+	KT1_CHECK_EQ(run(true, 0), 6);        // ashore: the land delay alone
+	KT1_CHECK_EQ(run(false, -80), 648);   // a hover sinks by the depth
+	KT1_CHECK_EQ(run(false, 0), 651);     // and plays its clip on land
+}
+
 KT1_CASE("WRECK-SINK-DRAWS", "two draws for a sinking hull and none for any other death; the hull asks the book for the same step") {
 	const auto game = [](std::vector<float> draws) {
 		auto g = std::make_unique<Game>(30);

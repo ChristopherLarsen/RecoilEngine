@@ -38,6 +38,7 @@ struct DefFacts {
 	bool leaves = false;       // has an economy profile and eco_leaves_wreck is not "0"
 	bool structure = false;    // cannot move
 	bool ship = false;         // REQ ECO-009 R6: surface ship or submarine
+	bool naval = false;        // Timing::Naval: its death animation plays only over water
 	bool floats = false;       // (recheck 02-082 #2) hover or floating amphibious: over water it sinks like a ship
 	bool ownModel = false;     // its wreck is drawn with its own model (it may lie as the death left it)
 	float tier = 1;            // DESIGN: eco_tier, 1 when absent

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace KT1::Core::Wrecks::Timing {
 
@@ -36,6 +37,10 @@ inline float SinkSeconds(float scale, float depth, float blast, float accel) {
 	const float pull = SINK_ACCEL + SINK_ACCEL_SPREAD * (2.0f * accel - 1.0f);
 	return wait + std::sqrt(2.0f * depth / pull);
 }
+// PARITY: Unit.lua PlayAnimationThread plays a NAVAL unit's death animation only while it sinks: a walking destroyer that dies
+// ashore plays none. Our naval units are those whose code says so (T2-NAV-DEST-X is no "surface ship": it also walks).
+inline bool Naval(std::string_view code) { return code.find("-NAV-") != std::string_view::npos; }
+inline float LandAnimSeconds(float animS, bool naval) { return naval ? 0.0f : animS; }
 // a death on land: the wreck waits for the death animation when it is longer than the death delay
 // (DeathThread waits the delay, then WaitFor the death animation)
 inline float LandSeconds(float delay, float animS) {

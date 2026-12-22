@@ -88,14 +88,14 @@ int Book::Steps(float seconds) const {
 // REQ ECO-009 R6, CMB-008 R5: the unit's own delay, else the live combat values', else the economy's
 int Book::DeathSteps(const DefFacts& def) const {
 	const float delay = def.deathDelay.value_or(values.landDeathDelay.value_or(values.delay));
-	return Steps(Timing::LandSeconds(delay, def.deathAnimS));   // death-wreck-timing: after the death animation
+	return Steps(Timing::LandSeconds(delay, Timing::LandAnimSeconds(def.deathAnimS, def.naval)));   // death-wreck-timing: after the death animation
 }
 
 // REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)
 int Book::ShipSteps(const DefFacts& def, const Wreck& w, World& world) const {
 	if (values.deathDelay) return 0;
 	// death-wreck-timing: at the end of a ship's death animation, else at the sea floor; ship_s only for a def without a size
-	if (def.ship && def.deathAnimS > 0) return Steps(def.deathAnimS);
+	if ((def.ship || def.naval) && def.deathAnimS > 0) return Steps(def.deathAnimS);
 	if (def.sinkScale > 0) {
 		const float blast = world.Random();   // two statements: the order of the draws is fixed
 		const float accel = world.Random();

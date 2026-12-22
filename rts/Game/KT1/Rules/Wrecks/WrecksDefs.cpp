@@ -65,6 +65,7 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.leaves = Text(def, "eco_code") != nullptr && !Is(def, "eco_leaves_wreck", "0");
 	d.structure = !def.canmove;
 	d.ship = Is(def, "eco_mode", "surface ship") || Is(def, "eco_mode", "submarine");
+	d.naval = d.leaves && CW::Timing::Naval(*Text(def, "eco_code"));
 	d.floats = Is(def, "eco_mode", "hover") || Is(def, "eco_mode", "floating amphibious");
 	d.tier = Number(def, "eco_tier").value_or(1);
 	d.massFactor = Number(def, "eco_wreck_mass");

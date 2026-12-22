@@ -39,6 +39,13 @@ KT1_CASE("WRECK-TIME-DEPTH", "the depth counts from the hull, at most from the s
 	KT1_CHECK_EQ(SinkDepth(0, 5), 0.0f);
 }
 
+KT1_CASE("WRECK-TIME-NAVAL", "a naval unit is known by its code") {
+	KT1_CHECK(Naval("T2-NAV-DEST-X") && Naval("T4-NAV-MEGA-A"));
+	KT1_CHECK(!Naval("T1-HOVER-TANK-A") && !Naval("T1-LAND-TANK-A") && !Naval(""));
+	KT1_CHECK_EQ(LandAnimSeconds(21.7f, true), 0.0f);
+	KT1_CHECK_EQ(LandAnimSeconds(3.5f, false), 3.5f);
+}
+
 KT1_CASE("WRECK-TIME-SEA", "a ship with a death animation leaves its wreck when it ends; others at the sea floor") {
 	KT1_CHECK_EQ(SeaSeconds(16.0f, 0.0f, true), 16.0f);
 	KT1_CHECK_EQ(SeaSeconds(16.0f, 9.0f, true), 9.0f);
