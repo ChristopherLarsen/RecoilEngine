@@ -25,6 +25,10 @@ float PrjDotZoom(const PrjDotConfig& c, const float (&camera)[3], const float (&
 	return std::sqrt(dx * dx + dy * dy + dz * dz) / c.map_unit;
 }
 
+float PrjDotGateZoom(const PrjDotConfig& c, float zoomElmos, const float (&camera)[3], const float (&focus)[3]) {
+	return zoomElmos >= 0.0f ? zoomElmos / c.map_unit : PrjDotZoom(c, camera, focus);
+}
+
 void PrjDotColour(const PrjDotConfig& c, const float* teamRgb, float (&out)[4]) {
 	const bool plain = c.force_yellow || teamRgb == nullptr;
 	for (int i = 0; i < 3; ++i) out[i] = plain ? c.colour[i] : teamRgb[i];     // DESIGN: x, y, z

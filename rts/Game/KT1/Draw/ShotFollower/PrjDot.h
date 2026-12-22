@@ -70,6 +70,9 @@ struct PrjDotConfig {             // game/data/kt1/prjdot.json
 };
 
 bool PrjDotOn(const PrjDotConfig& c, float zoomUnits);
+// PARITY (faf-re CWldSession::RenderProjectileIcons): the gate is the camera zoom itself, the visible width at the focus, in map
+// units. zoomElmos: the camera's own zoom; below 0 (a camera without one): PrjDotZoom
+float PrjDotGateZoom(const PrjDotConfig& c, float zoomElmos, const float (&camera)[3], const float (&focus)[3]);
 // camera-to-focus distance in map units
 float PrjDotZoom(const PrjDotConfig& c, const float (&camera)[3], const float (&focus)[3]);
 void PrjDotColour(const PrjDotConfig& c, const float* teamRgb, float (&out)[4]);   // teamRgb nullptr: the default
