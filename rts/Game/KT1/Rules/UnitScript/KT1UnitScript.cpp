@@ -168,7 +168,13 @@ bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck) {
 	const UnitDef* own = unitDefHandler->GetUnitDefByID(def);
 	auto& pieces = wreck.localModel.pieces;
 	constexpr size_t EACH = CKT1UnitScript::WRECK_POSE_EACH;
-	if (own == nullptr || wreck.model == nullptr || wreck.model != own->LoadModel() || pieces.empty() || pose.size() != pieces.size() * EACH) return false;
+	if (own == nullptr || wreck.model == nullptr || wreck.model != own->LoadModel() || pieces.empty()) return false;
+	// a wreck has no shield, so its model's shield light stays dark, with a death clip or without
+	if (const int light = CKT1UnitScript::ShieldPiece(*own); light >= 0 && light < static_cast<int>(pieces.size())) {
+		pieces[light].SetScriptVisible(false);
+		SupComFeaturePre::Wake(wreck.id);
+	}
+	if (pose.size() != pieces.size() * EACH) return false;
 	for (size_t i = 0; i < pieces.size(); ++i) {
 		const float* v = &pose[i * EACH];
 		pieces[i].SetPosition({v[0], v[1], v[2]});

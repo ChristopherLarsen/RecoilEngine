@@ -48,6 +48,7 @@ public:
 
 	static bool Selected(const UnitDef& def);   // the def names one of the scripts this class is
 	static bool Prepare(const UnitDef& def);    // reads its definition before the first unit; false: it cannot be made
+	static int ShieldPiece(const UnitDef& def);   // the light a shield shows while it is up, by the model's order; -1: none
 	static void ResetDefinitions();
 
 	// call-ins

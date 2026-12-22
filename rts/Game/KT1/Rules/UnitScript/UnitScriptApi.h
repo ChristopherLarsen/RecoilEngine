@@ -25,7 +25,7 @@ void ClearDeathPose(int32_t unit);                                   // it dies 
 bool TakeDeathPose(int32_t unit, float& rx, float& rz);             // once; false: none
 // A model's own death clip ends in a pose of every piece, and the wreck, drawn with the same model, lies in it (UnitScript::WreckPose).
 void KeepWreckPose(const CUnit& unit, std::vector<float> pose);     // the hull goes; its wreck may come after it. Empty: nothing
-bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no death clip, or another model
+bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no death clip, or another model. The shield light goes out either way
 // where a mobile factory's product stands while it is made, and whether the clip that opens the bay over it has ended; false: no bay
 bool ProductBay(const CUnit& maker, float3& at, bool& open);
 
