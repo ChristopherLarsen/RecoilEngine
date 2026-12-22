@@ -644,7 +644,8 @@ void CShadowHandler::CreateShadows()
 	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 	glDepthMask(GL_TRUE);
 	glEnable(GL_DEPTH_TEST);
-	glClear(GL_DEPTH_BUFFER_BIT);
+	if (!SupComZoomLevel::ShadowsOff() || !zoomCleared) // KT1 hook: a map nothing was drawn into since is still clear
+		glClear(GL_DEPTH_BUFFER_BIT);
 
 
 	// DRAW-ZOOM-MAP: above SupComShadowMaxLevel the map is cleared once (depth 1 = lit, colour 1 = no tint) and the

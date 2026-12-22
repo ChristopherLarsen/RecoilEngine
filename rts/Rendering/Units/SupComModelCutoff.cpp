@@ -9,9 +9,11 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/MeshDissolve/CutoffTable.h"
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Core/ModelLod/ModelLod.h"
 #include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
+#include "Game/KT1/Data/DataEngine.h"
 #include "Game/Camera.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/IModelParser.h"
@@ -29,6 +31,10 @@
 CONFIG(int, SupComModelCutoff).defaultValue(1).minimumValue(0).maximumValue(1).description(
 	"Kardashev: unit models are hidden once the view's zoom width passes the def's model cutoff (custom parameter "
 	"model_cutoff_zoom, map units; default by size). 0: the stock icon test. Presentation only.");
+
+CONFIG(int, KT1ModelCutoffBySize).defaultValue(1).minimumValue(0).maximumValue(1).description(
+	"Kardashev: a unit's model cutoff comes from data/kt1/modelcutoff.json, the community-patched original's size rule (1), "
+	"or from the def's model_cutoff_zoom, the value in the original's unit files (0). Presentation only.");
 
 CONFIG(int, SupComModelCutoffDepth).defaultValue(1).minimumValue(0).maximumValue(1).description(
 	"Kardashev: the model cut-off, dissolve and LOD mesh use the view width at each unit's own depth, as the "
@@ -56,6 +62,8 @@ namespace SupComModelCutoff {
 	// same value for a def).
 	static std::unique_ptr<std::atomic<float>[]> cutoffs;
 	static size_t numCutoffs = 0;
+	static bool bySizeRule = true;                        // KT1ModelCutoffBySize
+	static KT1::Core::MeshDissolve::CutoffTable table;    // written in SizeCutoffs only, before the workers read
 
 	struct LodChain {
 		std::vector<const S3DModel*> meshes;  // 0: the def's own model
@@ -139,7 +147,10 @@ namespace SupComModelCutoff {
 
 	static void SizeCutoffs() {
 		const size_t n = (unitDefHandler != nullptr) ? unitDefHandler->NumUnitDefs() + 1 : 0;
-		if (n == numCutoffs) return;
+		const bool rule = configHandler->GetInt("KT1ModelCutoffBySize") != 0;
+		if (n == numCutoffs && rule == bySizeRule) return;
+		if (n != numCutoffs) table = KT1::Data::Load<KT1::Core::MeshDissolve::CutoffTable>("modelcutoff");
+		bySizeRule = rule;
 		cutoffs = std::make_unique<std::atomic<float>[]>(n);
 		for (size_t i = 0; i < n; ++i) cutoffs[i].store(-1.0f, std::memory_order_relaxed);
 		numCutoffs = n;
@@ -155,12 +166,12 @@ namespace SupComModelCutoff {
 			if (known >= 0.0f) return known;
 		}
 		// by size (bug-model-icon-zoom): the model's diameter in map units, like the original's blueprint SizeX/Z
-		float value = KT1::Core::MeshDissolve::CutoffForSize(unit->radius * 2.0f / float(SQUARE_SIZE));
+		const float bySize = KT1::Core::MeshDissolve::CutoffForSize(unit->radius * 2.0f / float(SQUARE_SIZE));
 		const auto it = def->customParams.find("model_cutoff_zoom");
-		if (it != def->customParams.end()) {
-			const float read = std::strtof(it->second.c_str(), nullptr);
-			if (read > 0.0f) value = read;
-		}
+		const float own = (it != def->customParams.end()) ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
+		const auto code = def->customParams.find("eco_code");
+		const float listed = (code != def->customParams.end()) ? table.GoneAt(code->second) : 0.0f;
+		const float value = KT1::Core::MeshDissolve::PickCutoff(bySizeRule, listed, own, bySize);
 		if (cached) cutoffs[id].store(value, std::memory_order_relaxed);
 		return value;
 	}

@@ -2,6 +2,7 @@
 
 #include "UnitDrawer.h"
 #include "KT1PlainShadow.h" // KT1 hook: plain shadows
+#include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Draw/IconCull/KT1IconCull.h" // KT1 hook: IconCull
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: D06b
 
@@ -1941,6 +1942,30 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 	static vector<const ObjType*> plain;
 	plain.clear();
 
+	const bool batch = KT1::ModelPassSwitch::Batch();
+	const auto drawPlain = [&smv] {
+		if (plain.empty())
+			return;
+
+		// the Lua shadow material's state (LuaObjectDrawer SetupShadowUnitDrawState + art_shadow): polygon offset 1,1, no alpha
+		// discard, no slope bias
+		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL_GL4);
+		po->SetUniform("alphaCtrl", 0.0f, 0.0f, 0.0f, 1.0f);
+		po->SetUniform("kt1NoBias", 1.0f);
+		glPolygonOffset(1.0f, 1.0f);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+
+		for (auto* o : plain) {
+			smv.AddToSubmission(o);
+		}
+		smv.Submit(GL_TRIANGLES, false);
+
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		po->SetUniform("alphaCtrl", 0.5f, 1.0f, 0.0f, 0.0f);
+		po->SetUniform("kt1NoBias", 0.0f);
+		plain.clear();
+	};
+
 	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
@@ -1970,11 +1995,12 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 			textured = true;
 		}
 
-		if (!textured && beingBuilt.empty())
+		if (batch && !textured && beingBuilt.empty())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
+		if (!batch) drawPlain(); // type by type, as before
 
 		for (auto* o : beingBuilt) {
 			DrawUnitModelBeingBuiltShadow(o, false);
@@ -1983,24 +2009,7 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 		CModelDrawerHelper::modelDrawerHelpers[modelType]->UnbindShadowTex();
 	}
 
-	if (!plain.empty()) {
-		// the Lua shadow material's state (LuaObjectDrawer SetupShadowUnitDrawState + art_shadow): polygon offset 1,1, no alpha
-		// discard, no slope bias
-		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL_GL4);
-		po->SetUniform("alphaCtrl", 0.0f, 0.0f, 0.0f, 1.0f);
-		po->SetUniform("kt1NoBias", 1.0f);
-		glPolygonOffset(1.0f, 1.0f);
-		glEnable(GL_POLYGON_OFFSET_FILL);
-
-		for (auto* o : plain) {
-			smv.AddToSubmission(o);
-		}
-		smv.Submit(GL_TRIANGLES, false);
-
-		glDisable(GL_POLYGON_OFFSET_FILL);
-		po->SetUniform("alphaCtrl", 0.5f, 1.0f, 0.0f, 0.0f);
-		po->SetUniform("kt1NoBias", 0.0f);
-	}
+	drawPlain();
 
 	smv.Unbind();
 }
@@ -2036,7 +2045,7 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 				visible.emplace_back(o);
 		}
 
-		if (visible.empty())
+		if (visible.empty() && KT1::ModelPassSwitch::Batch())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
@@ -2098,7 +2107,7 @@ void CUnitDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, bool d
 			any = true;
 		}
 
-		if (!any)
+		if (!any && KT1::ModelPassSwitch::Batch())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
