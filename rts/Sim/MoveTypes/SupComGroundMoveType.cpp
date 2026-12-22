@@ -3646,7 +3646,8 @@ void CSupComGroundMoveType::SyncSubCategory()
 	if (!submarine)
 		return;
 	if (!subCatInit) {
-		subCatSurface = CCategoryHandler::Instance()->GetCategory("surface");
+		// surfacenh (surface, not hovering) is the one torpedoes ask for: a surfaced submarine carries both, as a ship does
+		subCatSurface = CCategoryHandler::Instance()->GetCategories("surface surfacenh");
 		subCatUnder = CCategoryHandler::Instance()->GetCategory("underwater");
 		subCatInit = true;
 	}

@@ -20,6 +20,18 @@ KT1_CASE("SUBDIVE-LAYER-CAT", "a submarine carries surface on the Water layer an
 	KT1_CHECK(SubLayerCategory(SURF | UNDER, SURF, UNDER, false) == SURF);
 }
 
+KT1_CASE("SUBDIVE-SURFACED-TORPEDO", "a torpedo (surfacenh, underwater) attacks a submarine on either layer; a surface gun only the surfaced one") {
+	constexpr unsigned int NOHOVER = 1u << 4;
+	const unsigned int up = SubLayerCategory(UNDER | MOBILE, SURF | NOHOVER, UNDER, false);
+	const unsigned int down = SubLayerCategory(up, SURF | NOHOVER, UNDER, true);
+	KT1_CHECK(up == (SURF | NOHOVER | MOBILE));
+	KT1_CHECK(down == (UNDER | MOBILE));
+	KT1_CHECK(LayerAllows(up, NOHOVER | UNDER, true, false, false));
+	KT1_CHECK(LayerAllows(down, NOHOVER | UNDER, true, false, true));
+	KT1_CHECK(LayerAllows(up, SURF, false, false, false));
+	KT1_CHECK(!LayerAllows(down, SURF, false, false, true));
+}
+
 KT1_CASE("SUBDIVE-LANDED-AIR-CAT", "DS-000112: a landed aircraft is a surface target and no air target; in flight the reverse") {
 	const unsigned int def = AIR | MOBILE;
 	const unsigned int down = AirLayerCategory(def, def, AIR, SURF, true);
