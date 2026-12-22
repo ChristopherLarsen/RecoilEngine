@@ -458,7 +458,8 @@ private:
 		C::Cells(cfg.rules.geo, x, z, row);
 		row.py = y; row.def = unit->unitDef->id; row.own = unit->allyteam;
 		row.sub = Submerged(unit, y, layer);
-		row.wet = layer != LAYER_NONE || row.sub    // seabed reads LAYER_NONE: the submerged flag stands for it
+		// seabed reads LAYER_NONE: the submerged flag stands for it, and the layer's own name for a giant whose back is above water
+		row.wet = layer != LAYER_NONE || row.sub || OnSeabed(unit, y)   // PARITY:IN3 lua.nx2 Unit.lua:3422-3426
 			|| row.def == pointDef;                 // PARITY:IN8a a view point sees into water wherever it stands
 		const bool air = Flag(cfg.air, row.def);
 		row.landed = air && C::Landed(cfg.rules, y, gh);
