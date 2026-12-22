@@ -131,6 +131,7 @@ struct IconState {
 	uint8_t tailRun = 0;                     // the latest run in the order: an append in an earlier run needs a rebuild
 	uint32_t changes = 0;                    // moves when order or instances change
 	bool rebuild = true;                     // the whole set is to be made again
+	int32_t inserts = 0;                     // how many units ApplyIcon may still put inside the order; the adapter sets it each frame
 
 	void Init(int32_t maxIds, int32_t maxInstances);
 };
@@ -142,11 +143,12 @@ void IconGone(IconState& state, int32_t id);        // its instance leaves at on
 void IconMark(IconState& state, int32_t id);        // rewrite this unit at the next apply
 // Queue only changed overlay or transport state. Some changes have no draw event.
 void RefreshIconStatus(IconState& state, int32_t slot, const IconUnitFacts& unit);
-void IconMarkAll(IconState& state);                 // selection, players, options, switch: rebuild
+void IconMarkAll(IconState& state);                 // players, options, switch: rebuild
+int32_t IconHoles(const IconState& state);          // order entries whose unit left; a rebuild closes them
 // makes the whole set from the facts of every candidate unit
 void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& params,
                   std::span<const IconUnitFacts> facts, std::span<const IconClass> classes, std::span<const Paint> paints);
-// rewrites one pending unit in place; false: it has to be inserted inside the order, so a rebuild is due
+// rewrites one pending unit; false: its place is inside the order and `inserts` is used up, so a rebuild is due
 bool ApplyIcon(IconState& state, const IconConfig& config, const IconParams& params, const IconUnitFacts& unit,
                const IconClass* cls, const Paint& paint);
 // an own unit's icon blinks off and on after a hit (PARITY icons I-9); only units shown as Full blink

@@ -67,6 +67,8 @@ private:
 	void ReadParams(const FrameFacts& frame);
 	void ReadPaints(const DrawView& from);
 	void Hover(const FrameFacts& frame);
+	void MarkSelection(const FrameFacts& frame);
+	void Sweep(const DrawContext& ctx);
 	void Apply(const DrawContext& ctx);
 	void ApplyContacts(const DrawContext& ctx);
 	bool ApplyUnit(const DrawContext& ctx, int id);
