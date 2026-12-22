@@ -43,6 +43,7 @@ public:
 	float GroundHeight(float x, float z) override;
 	bool CanStand(int32_t defId, float x, float y, float z) override;
 	bool ShieldHasRoom(Core::Orders::UnitId unit) override;
+	bool SiteOrUpgrade(Core::Orders::UnitId unit) override;
 	float MassShare(Core::Orders::UnitId unit) override;
 	float EnergyShare(Core::Orders::UnitId unit) override;
 	Core::Orders::PatrolArea WorkArea(Core::Orders::UnitId unit) override;

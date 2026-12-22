@@ -11,6 +11,7 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
@@ -272,6 +273,14 @@ bool EngineActPort::ShieldHasRoom(CO::UnitId unit) {
 	const auto it = u->unitDef->customParams.find("shd_max_health");
 	if (it != u->unitDef->customParams.end()) most = static_cast<float>(atof(it->second.c_str()));
 	return up != 0 && health < most;
+}
+
+bool EngineActPort::SiteOrUpgrade(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	if (u == nullptr || !u->immobile || u->unitDef->IsFactoryUnit()) return false;
+	const auto& cp = u->unitDef->customParams;
+	if (cp.find("shd_max_health") != cp.end() || cp.find("spc_silo_kind") != cp.end()) return false;
+	return u->beingBuilt || (EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit));
 }
 
 // DESIGN: under one unit of energy counts as an empty store (spending leaves fractions)

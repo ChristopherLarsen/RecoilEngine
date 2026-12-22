@@ -102,6 +102,8 @@ public:
 	float GroundHeight(float, float) override { return 0; }
 	bool CanStand(int32_t, float, float, float) override { return true; }
 	bool ShieldHasRoom(UnitId) override { return shield; }
+	bool SiteOrUpgrade(UnitId u) override { return u == upgrading; }
+	UnitId upgrading = NO_UNIT;
 	bool Ring(UnitId, RingView&) override { return false; }
 	void SetRingSettled(UnitId, bool) override {}
 	void StartAMove(UnitId u, uint32_t tag, float, float, float) override {
@@ -852,6 +854,40 @@ KT1_RATE_CASE("ORD-ACT-GUARD-FOLLOWER", "DS-000168: an engineer's guard with not
 	rig.world.queues[3] = {guard, move};
 	CheckGuard(a, 3, 2, 7);
 	KT1_CHECK(rig.world.queues[3].size() >= 2);          // not an engineer: it keeps the guard
+}
+
+// PARITY:faf-re CUnitGuardTask.cpp:505-517, 1140-1146
+KT1_RATE_CASE("ORD-ACT-GUARD-SITE-DONE", "an engineer's guard of an upgrading structure ends with the upgrade; one of a finished structure stays") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_BUILDER].Set(DefFlag::Engineer, true);
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 130, 100);
+	Actor a = rig.At(0);
+	const auto kept = [&rig](uint32_t tag) {
+		for (const OrderView& o : rig.world.queues[1])
+			if (o.tag == tag) return true;
+		return false;
+	};
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.world.upgrading = 2;
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(kept(7));                                  // the upgrade runs
+	rig.world.upgrading = NO_UNIT;
+	rig.world.queues[2] = {Order(CommandKind::Move, 5, 500)};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(kept(7));                                  // it has an order of its own left
+	rig.world.queues[2].clear();
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.queues[1].empty());              // the engineer is idle
+	rig.world.queues[1] = {Order(CommandKind::Guard, 9, 2)};
+	CheckGuard(a, 1, 2, 9);
+	CheckGuard(a, 1, 2, 9);
+	KT1_CHECK(kept(9));                                  // given on the finished structure: it stays
+	rig.world.upgrading = 2;
+	CheckGuard(a, 1, 2, 9);
+	rig.world.upgrading = NO_UNIT;
+	CheckGuard(a, 1, 2, 9);
+	KT1_CHECK(kept(9));                                  // and helps a later upgrade without leaving
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-SHIELD", "full health and room in the shield: the guard tops it up") {

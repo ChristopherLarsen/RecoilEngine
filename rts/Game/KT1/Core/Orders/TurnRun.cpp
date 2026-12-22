@@ -711,6 +711,15 @@ static bool HasFollower(Actor& a, UnitId unit, uint32_t orderTag) {
 	return i + 1 < queue.size() && !queue[i + 1].internal;
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:1140-1146: an engineer that came to help a structure go up or upgrade is free once it
+// stands with no order left; one that guards a finished structure stays
+static bool SiteDone(Actor& a, DenseIndex::Slot slot, UnitId guarded) {
+	if (!a.state.guardWork[slot].ends || a.port.SiteOrUpgrade(guarded))
+		return false;
+	a.port.Queue(guarded, 1, a.scratch.guard);
+	return a.scratch.guard.empty();
+}
+
 void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	const DefFacts* def = a.state.DefOf(unit);
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -727,6 +736,9 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		RemoveOne(a, unit, orderTag);
 		return;
 	}
+	GuardWork& work = a.state.guardWork[slot];
+	if (!work.seen || work.tag != orderTag)
+		work = {true, orderTag, def->Has(DefFlag::Engineer) && a.port.SiteOrUpgrade(guarded)};
 	OwnKind ownKind = a.state.own[slot].kind;
 	// guard-leash: as in the original, a guard that chased too far from its charge drops the target and comes back
 	if (frontOwn && ownKind == OwnKind::Attack && BeyondLeash(Gap(g, me), def->guardReturn)) {
@@ -802,7 +814,8 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	}
 	if (CheckAssist(a, unit, guarded))
 		return;
-	if (def->Has(DefFlag::Engineer) && !g.beingBuilt && a.state.guardShield[slot] == NO_UNIT && HasFollower(a, unit, orderTag)) {
+	if (def->Has(DefFlag::Engineer) && !g.beingBuilt && a.state.guardShield[slot] == NO_UNIT
+	    && (HasFollower(a, unit, orderTag) || SiteDone(a, slot, guarded))) {
 		if (Front(a, unit, front) && IsOwnEntry(a.state.own[slot], front)) {   // its follow step
 			RemoveOne(a, unit, front.tag);
 			a.state.own[slot] = OwnStep{};
