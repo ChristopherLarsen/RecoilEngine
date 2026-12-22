@@ -16,6 +16,12 @@ namespace KT1::Core::HudScore {
 
 enum class Mode { Income, Net, Stored };
 
+// REQ UI-GAP-020 (A, F): the observer row; the speed slider and its readout stand in it in a replay only
+struct ObserverLine { float height; bool slider; };
+inline ObserverLine ObserverLineOf(bool replay, float liveHeight, float replayHeight) {
+	return {replay ? replayHeight : liveHeight, replay};
+}
+
 struct ScoreValues {
 	float partWeight;
 	float energyCoefficient;

@@ -20,6 +20,18 @@ namespace KT1::Core::HudMarks {
 
 constexpr float HALF = 0.5f;              // DESIGN: halves
 
+// REQ UI-153 R17: the factory a factory selected alone assists, by the first guard order on one; -1: none. orders(unit): its
+// orders; guarded(order): the unit it guards, -1 for any other order
+template<class Selection, class Own, class Orders, class Guarded, class Factory>
+int AssistTarget(const Selection& selection, Own&& ownFactory, Orders&& orders, Guarded&& guarded, Factory&& factory) {
+	if (selection.size() != 1 || !ownFactory(selection[0])) return -1;
+	for (const auto& order: orders(selection[0])) {
+		const int other = guarded(order);
+		if (other >= 0 && factory(other)) return other;
+	}
+	return -1;
+}
+
 // A camera turn can project the bracket's world X axis almost vertically.
 inline float BracketWidth(float dx, float dy, float height, float least, float thickness, float arm) {
 	constexpr float TALL = 1080.0f, SHARE = 0.25f, WIDEST = 12.0f;

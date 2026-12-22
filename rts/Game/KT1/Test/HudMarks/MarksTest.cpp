@@ -17,6 +17,21 @@ Structure At(int id, float x, const Adjacent& info, int team = 0) { return {id, 
 
 } // namespace
 
+// The brackets on the target are drawn from this answer. The line part of D is open in the requirement. In a match: fac_assist=1
+KT1_CASE("UI-153-D", "UI-153 v12 R17: a factory selected alone that guards a second factory marks it, and only then") {
+	struct Order { int guards; };
+	const std::map<int, std::vector<Order>> orders{{0, {Order{-1}, Order{7}, Order{5}, Order{6}}}, {5, {}}, {7, {Order{0}}}};
+	const auto factory = [](int unit) { return unit == 0 || unit == 5 || unit == 6; };       // 7 is a tank
+	const auto target = [&](const std::vector<int>& selection) {
+		return AssistTarget(selection, factory, [&](int unit) { return orders.at(unit); }, [](const Order& o) { return o.guards; }, factory);
+	};
+	KT1_CHECK_EQ(target({0}), 5);           // past a move and a guarded tank, the first factory
+	KT1_CHECK_EQ(target({5}), -1);          // no guard order
+	KT1_CHECK_EQ(target({7}), -1);          // a tank guarding a factory
+	KT1_CHECK_EQ(target({0, 5}), -1);       // not alone
+	KT1_CHECK_EQ(target({}), -1);
+}
+
 KT1_CASE("MARKS-WATER-HEIGHT", "pings, markers, waypoints and previews stand on the water surface, on land on the ground") {
 	KT1_CHECK(MarkHeight(-120.0f) == 0.0f && MarkHeight(0.0f) == 0.0f && MarkHeight(35.0f) == 35.0f);
 }

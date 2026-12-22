@@ -380,7 +380,7 @@ private:
 	}
 
 	void ObserverRow() {
-		const bool observer = look.observer, replay = M::Replay();
+		const bool observer = look.observer;
 		Class("score", "observer", observer);
 		Class("rcol", "observer", observer);
 		// Leave space for the five idle groups above the unit card at large UI scales.
@@ -390,11 +390,12 @@ private:
 		Class("rcol", "tall", height >= TALL * dp);
 		obsSeen = obsSeen || observer;
 		Class("sb-obs", "hidden", !obsSeen);
-		if (auto* e = HudKit::El("sb-obs")) HudKit::Style(*e, "height", Dp(replay ? rowReplay : rowLive));
+		const auto row = Score::ObserverLineOf(M::Replay(), rowLive, rowReplay);
+		if (auto* e = HudKit::El("sb-obs")) HudKit::Style(*e, "height", Dp(row.height));
 		if (auto* e = HudKit::El("sv-sl")) HudKit::Style(*e, "right", Dp(inset));
 		if (auto* e = HudKit::El("sv-sl-read")) HudKit::Style(*e, "width", Dp(inset));
-		Class("sv-sl", "hidden", !replay);
-		Class("sv-sl-read", "hidden", !replay);
+		Class("sv-sl", "hidden", !row.slider);
+		Class("sv-sl-read", "hidden", !row.slider);
 		Class("sb-obs", "me", observer && M::FullView());
 	}
 

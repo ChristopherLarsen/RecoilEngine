@@ -314,6 +314,42 @@ KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; 
 	KT1_CHECK(b.groups == 0 && b.slots.high == 0 && b.instances == 0);          // nothing shown: regrouped empty
 }
 
+// The scene of UI-150 v3: p (1) selected with two queued moves, q (2) not selected with one. Ribbons::Draw hands the book the army's
+// units while the queue-modifier key is held and none while it is not; the key itself is read in a match (ui150_check=1).
+namespace {
+Fake KeyScene() {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 1000, 0);
+	w.units[2] = E(2, 0, 4000, 1000, 4000);
+	w.units[2].legs.pop_back();
+	w.sel[1] = true;
+	return w;
+}
+bool NothingDrawn(const RibbonBook& b) { return b.lines == 0 && b.instances == 0 && b.groups == 0 && b.slots.high == 0; }
+}
+KT1_CASE("UI-150-A", "UI-150 v3 R1: key not held: no line or marker, for the selected unit or the other") {
+	const Fake w = KeyScene();
+	RibbonBook b(PW);
+	b.Frame({}, false, w);
+	KT1_CHECK(NothingDrawn(b));
+}
+KT1_CASE("UI-150-B", "UI-150 v3 R2: key held: lines and markers of both, the selected unit's at the selected intensity, the other's at the normal one") {
+	const Fake w = KeyScene();
+	RibbonBook b(PW);
+	KT1_CHECK(b.Frame({1, 2}, false, w));
+	KT1_CHECK_EQ(b.lines, 3);
+	KT1_CHECK_EQ(b.instances, 6);                              // a line piece and a marker for each leg
+	KT1_CHECK(b.GroupKeyOf(1) > 0 && b.GroupKeyOf(2) < 0);     // the sign picks the shader's intensity: selected, normal
+}
+KT1_CASE("UI-150-C", "UI-150 v3 R2: key released: all lines and markers are gone on the next frame") {
+	const Fake w = KeyScene();
+	RibbonBook b(PW);
+	b.Frame({1, 2}, false, w);
+	KT1_CHECK(!NothingDrawn(b));
+	b.Frame({}, false, w);
+	KT1_CHECK(NothingDrawn(b));
+}
+
 KT1_CASE("RIBBON-WORK-UPLOAD", "real slot upload time spends the frame's credit; a long idle carries only two frames of credit") {
 	Fake w;
 	RibbonBook b(PW);

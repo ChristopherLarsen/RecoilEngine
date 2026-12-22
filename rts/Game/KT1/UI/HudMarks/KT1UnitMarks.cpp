@@ -328,21 +328,16 @@ private:
 
 	// ---- the factory a lone selected factory assists
 	void UpdateAssist() {
-		target = -1;
 		constexpr int MOST = 8;                    // DESIGN: orders read
-		const auto selection = M::Selection();
-		if (selection.size() != 1) return;
-		const auto* own = U::Of(L, selection[0]);
-		if (own == nullptr || !own->factory) return;
-		for (const auto& o: U::Orders(L, selection[0], MOST)) {
-			if (o.id != U::CMD_GUARD_ID || o.params.empty()) continue;
-			const int other = static_cast<int>(o.params[0]);
-			const auto seen = U::Seen(other);
-			const auto* def = seen.valid ? U::Find(seen.def) : nullptr;
-			if (def == nullptr || !def->factory) continue;
-			target = other;
-			return;
-		}
+		target = C::AssistTarget(M::Selection(),
+			[this](int unit) { const auto* own = U::Of(L, unit); return own != nullptr && own->factory; },
+			[this](int unit) { return U::Orders(L, unit, MOST); },
+			[](const auto& o) { return o.id != U::CMD_GUARD_ID || o.params.empty() ? -1 : static_cast<int>(o.params[0]); },
+			[](int other) {
+				const auto seen = U::Seen(other);
+				const auto* def = seen.valid ? U::Find(seen.def) : nullptr;
+				return def != nullptr && def->factory;
+			});
 	}
 	void Assist() const {
 		if (target < 0) return;
