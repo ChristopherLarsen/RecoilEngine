@@ -678,6 +678,33 @@ static bool HasFollower(Actor& a, UnitId unit, uint32_t orderTag) {
 	return i + 1 < queue.size() && !queue[i + 1].internal;
 }
 
+// The guard's repair of `target` becomes the one step in front of the guard. BuilderCAI::ExecuteGuard can have put its own
+// repair there first: the same target's is adopted (L20866: the guarded builder; L20908: the site in a guarded factory),
+// another target's goes, and comes back by itself when the guard is in front again.
+static void TakeRepair(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId target) {
+	OrderView front;
+	if (Front(a, unit, front)) {
+		if (IsOwnEntry(a.state.own[slot], front)) {
+			RemoveOne(a, unit, front.tag);
+		} else if (front.internal && front.kind == CommandKind::Repair && front.numParams == 1
+		           && front.params[0] == static_cast<float>(target)) {
+			a.state.own[slot] = {front.tag, OwnKind::Repair, target};
+			return;
+		}
+	}
+	InsertOnUnit(a, unit, CommandKind::Repair, target, OwnKind::Repair, target);
+	std::vector<OrderView>& queue = a.scratch.guard;
+	a.port.Queue(unit, GUARD_READ, queue);
+	if (queue.empty() || !IsOwnEntry(a.state.own[slot], queue[0]))
+		return;
+	size_t behind = 1;
+	while (behind < queue.size() && queue[behind].internal && queue[behind].kind == CommandKind::Repair) ++behind;
+	if (behind == queue.size() || queue[behind].kind != CommandKind::Guard)
+		return;
+	for (size_t i = 1; i < behind; ++i)
+		RemoveOne(a, unit, queue[i].tag);
+}
+
 void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	const DefFacts* def = a.state.DefOf(unit);
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -742,24 +769,13 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	if (def->Has(DefFlag::Repairs)) {   // R4
 		// DS-000167 PARITY:faf-re CUnitGuardTask: a landed aircraft short of fuel is work too
 		if ((g.health < g.maxHealth || (g.fuelShort && !g.airborne)) && !g.beingBuilt) {
-			// L20866: BuilderCAI can begin the same repair before our first guard turn.
-			// Own that exact step so the construction handoff removes the only repair.
-			if (!frontOwn && hasFront && front.internal && front.kind == CommandKind::Repair
-			    && front.numParams == 1 && front.params[0] == static_cast<float>(guarded)) {
-				a.state.own[slot] = {front.tag, OwnKind::Repair, guarded};
-			} else {
-				if (frontOwn)
-					RemoveOne(a, unit, front.tag);
-				InsertOnUnit(a, unit, CommandKind::Repair, guarded, OwnKind::Repair, guarded);
-			}
+			TakeRepair(a, unit, slot, guarded);
 			a.state.guardRepair[slot] = guarded;
 			SetShield(a, unit, slot, NO_UNIT);
 			return;
 		}
 		if (const UnitId other = AllyNearGuarded(a, unit, me, guarded, g, *def); other != NO_UNIT) {
-			if (frontOwn)
-				RemoveOne(a, unit, front.tag);
-			InsertOnUnit(a, unit, CommandKind::Repair, other, OwnKind::Repair, other);
+			TakeRepair(a, unit, slot, other);
 			a.state.guardRepair[slot] = other;
 			SetShield(a, unit, slot, NO_UNIT);
 			return;

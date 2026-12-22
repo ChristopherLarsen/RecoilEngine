@@ -683,6 +683,9 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(f.Shown("direct") && !f.Shown("radar") && f.Merged("direct") && !f.Merged("radar") && !f.When("hovered") && f.When("selected") && f.Any());
 	KT1_CHECK(Filters{}.Shown("radar") && !Filters{" +mil "}.Any());
 	KT1_CHECK(HoverRange(2, 2) && !HoverRange(2, 3) && !HoverRange(-1, -1));
+	KT1_CHECK(RingsShown(true, false, true) && !RingsShown(false, false, true));   // the overlay off: only the selected and the hovered unit
+	KT1_CHECK(RingsShown(true, true, false) && RingsShown(false, true, false));    // on: every own unit
+	KT1_CHECK(!RingsShown(true, false, false));                                    // HudRingsOnSelect=0
 	KT1_CHECK(RangeWidth(2.0f, true) > RangeWidth(2.0f, false));
 	KT1_CHECK_EQ(RangeWidth(2.0f, true, true) * 2, RangeWidth(2.0f, true));
 	KT1::Core::HudKit::Def builder;
