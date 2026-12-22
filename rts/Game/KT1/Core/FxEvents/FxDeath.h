@@ -81,9 +81,12 @@ struct DeathConfig {
 	float bound_xz_factor = 0.0f;     // DATA: bound_xz = factor x (sx + sz)
 	std::vector<DeathSelectRow> selection;    // DATA
 	std::vector<DeathSequenceRow> sequence;   // DATA
-	float timed_threshold = 0.0f;     // DATA: structures at least this wide make the timed run first
+	float timed_threshold = 0.0f;     // DATA: structures whose mean of x and z is at least this make the timed run first
 	float timed_wait_ticks[2] = {0.0f, 0.0f};         // DATA: between two timed hits
-	float timed_count_per_legacy[2] = {0.0f, 0.0f};   // DATA: hits per map unit of width (the second is used)
+	// DATA: {factor, low}: floor(factor x legacy XYZ radius x a random whole number from low to timed_count_random_max) + 1
+	// hits. A factor of 0: low hits per map unit of the wider side
+	float timed_count_per_legacy[2] = {0.0f, 0.0f};
+	int timed_count_random_max = 4;   // PARITY: defaultexplosions.lua CreateTimedStuctureUnitExplosion, GetRandomInt(2,4)
 	float timed_offset_box_fraction = 0.0f;           // DATA
 	int timed_pause_ticks = 0;        // DATA: before the final sets
 	std::string timed_set;            // DATA: the timed run's hit (empty: none)
@@ -95,7 +98,7 @@ struct DeathConfig {
 	std::string sink_burst_set;       // DATA: a place under that: the burst or flash under water
 	std::string sink_bubble_set;      // DATA: a place under that: bubbles (made with the burst)
 	int sink_rounds = 4;              // DESIGN: rounds of the sinking effects
-	float sink_round_s = 0.3f;        // DESIGN: round i waits i times this, plus the random wait
+	float sink_round_s = 0.3f;        // PARITY: SinkDestructionEffects, after round i (from 0): i times this plus the random wait
 	float sink_wait_s[2] = {0.4f, 1.0f};   // DESIGN: the random wait of one round
 	float sink_surface_units = 1.0f;  // DESIGN: map units under the water that still count as the surface
 	float sink_seconds_per_size = 4.0f;    // DESIGN: the sink lasts this per map unit of size ...
@@ -118,6 +121,7 @@ struct DeathConfig {
 		s.Field("timed_threshold", timed_threshold);
 		s.Field("timed_wait_ticks", timed_wait_ticks);
 		s.Field("timed_count_per_legacy", timed_count_per_legacy);
+		s.Field("timed_count_random_max", timed_count_random_max);
 		s.Field("timed_offset_box_fraction", timed_offset_box_fraction);
 		s.Field("timed_pause_ticks", timed_pause_ticks);
 		s.Field("timed_set", timed_set);

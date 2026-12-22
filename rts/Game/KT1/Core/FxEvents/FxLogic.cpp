@@ -340,9 +340,9 @@ void StartStep(const FxEnv& env) {
 }
 
 // KT1 hot
-bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length, Projectiles::HitEnd end) {
+bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec3& dir, Priority priority, float length, Projectiles::HitEnd end, bool capped) {
 	if (effect.pooled || effect.effect == NO_EFFECT) return false;   // no budget request
-	if (!env.state.budget.Admit(priority)) return false;
+	if (!(capped ? env.state.budget.Admit(priority) : env.state.budget.AdmitUncapped(priority))) return false;
 	const bool low = priority == Priority::Hit && env.state.budget.ScaleValue() < 1 && effect.lowEffect != NO_EFFECT;
 	++env.state.spawnedTotal;
 	env.out.spawns.push_back({low ? effect.lowEffect : effect.effect, pos, dir, length, priority, end});

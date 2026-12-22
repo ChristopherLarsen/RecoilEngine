@@ -29,6 +29,7 @@ namespace {
 
 constexpr float HALF = 0.5f;                         // DESIGN: half, as the Lua's (math.random() - 0.5) spreads
 constexpr float SPAN = 2;                            // DESIGN: a draw spread over -1 .. 1, as the Lua's math.random() * 2 - 1
+constexpr float LEGACY_XYZ = 0.333f;                 // PARITY: defaultexplosions.lua GetAverageBoundingXYZRadius
 
 float F(int32_t v) { return static_cast<float>(v); }
 float Random(const FxEnv& env) { return env.world.random(env.world.ctx); }
@@ -141,7 +142,7 @@ void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, flo
 	int32_t at = env.step;
 	for (int32_t round = 0; round < c.sink_rounds; ++round) {
 		const float wait = c.sink_wait_s[0] + Random(env) * (c.sink_wait_s[1] - c.sink_wait_s[0]);
-		at += Rate::Steps(static_cast<float>(round) * c.sink_round_s + wait);
+		const int32_t after = Rate::Steps(static_cast<float>(round) * c.sink_round_s + wait);   // the round, then its wait
 		const Vec3 spot = {p.x + (Random(env) - HALF) * sx * mu, Random(env) * sy * mu,
 			p.z + (Random(env) - HALF) * sz * mu};
 		if (at > last) break;
@@ -156,6 +157,7 @@ void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, flo
 			Later(env, at, plan.sinkBurst, in, at3);
 			Later(env, at, plan.sinkBubble, in, at3);
 		}
+		at += after;
 	}
 }
 
@@ -167,7 +169,7 @@ void QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const float mu = c.map_unit;
 	const float sx = in.now.box[0] / mu, sy = in.now.box[1] / mu, sz = in.now.box[2] / mu;
 	const DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
-	const float legacy = std::max(sx, sz);
+	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
 	const DeathParts parts = PartsOfDeath(c, env.defs.death, KindOf(env, in.now.defId), layer, sx, sz, legacy,
 		env.world.randomRange, env.world.ctx);
 	const int32_t tick = Rate::Every(c.tick_s);
@@ -175,7 +177,15 @@ void QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (parts.timed) {
 		const int32_t lo = static_cast<int32_t>(c.timed_wait_ticks[0]);
 		const int32_t hi = static_cast<int32_t>(c.timed_wait_ticks[1]);
-		const int32_t n = std::max(1, static_cast<int32_t>(std::floor(legacy * c.timed_count_per_legacy[1] + HALF)));
+		int32_t n = 0;
+		if (c.timed_count_per_legacy[0] > 0) {
+			const int32_t low = static_cast<int32_t>(c.timed_count_per_legacy[1]);
+			const int32_t roll = env.world.randomRange(env.world.ctx, low, std::max(low, c.timed_count_random_max));
+			const float radius = (sx + sy + sz) * LEGACY_XYZ;
+			n = static_cast<int32_t>(std::floor(c.timed_count_per_legacy[0] * radius * F(roll))) + 1;
+		} else {
+			n = std::max(1, static_cast<int32_t>(std::floor(std::max(sx, sz) * c.timed_count_per_legacy[1] + HALF)));
+		}
 		const float off = c.timed_offset_box_fraction * HALF;
 		for (int32_t i = 0; i < n; ++i) {
 			const float x = p.x + (Random(env) * SPAN - 1) * off * sx * mu;
@@ -289,7 +299,8 @@ void BuildSets(const FxEnv& env) {
 void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const Vec3& pos, Priority priority) {
 	if (set < 0 || set >= static_cast<int32_t>(env.defs.deathSets.size())) return;
 	const EffectRef& effect = env.defs.deathSets[set];
-	if (!Spawn(env, effect, pos, UP, priority)) return;
+	// PARITY: the original has no effect cap (VFX-001 R10; WVFX-DTH-001 R14): a death's own sets are never dropped
+	if (!Spawn(env, effect, pos, UP, priority, 0.0f, {}, priority != Priority::Death)) return;
 	DeathSet e;
 	e.unit = unit;
 	e.defId = defId;

@@ -201,3 +201,22 @@ KT1_RATE_CASE("ORD-004-Z9", "R5: a wreck whose reclaim was cut short is not chos
 	rig.Route({Leg(9, 40, 30), Leg(7, 0, 0), Leg(8, 40, 0)});
 	KT1_CHECK_EQ(rig.Check(), std::string("insert 2 reclaim 1006"));
 }
+
+// Original: CUnitPatrolTask (requirement ORD-004 v14 R4, R6; the CG-17 engineer lane): the builder takes the lane's
+// wrecks one after another, each found from where the last one left it, out to the last.
+KT1_RATE_CASE("ORD-004-Y", "R4, R6: a lane of wrecks leading away from the leg is reclaimed in order to the last") {
+	PatrolRig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_BUILDER].guardScan = 25 * MU;
+	rig.world.massShare = 0.2f;
+	const float lane[][2] = {{12, 2}, {18, 4}, {24, 6}, {30, 8}, {36, 10}, {42, 12}, {54, 20}};
+	const int32_t wrecks = 7;
+	for (int32_t i = 0; i < wrecks; ++i) rig.Wreck(3 + i, lane[i][0], lane[i][1]);
+	rig.Route({Leg(8, 60, 0), Leg(7, 0, 0)});
+	rig.Builder(2, 0);
+	for (int32_t i = 0; i < wrecks; ++i) {
+		KT1_CHECK_EQ(rig.Check(), "insert 2 reclaim " + std::to_string(1003 + i));
+		rig.EndJob();
+		rig.world.features.erase(3 + i);
+		rig.Builder(lane[i][0], lane[i][1]);
+	}
+}

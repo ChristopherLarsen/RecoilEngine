@@ -3,7 +3,7 @@
 //
 // One instance in the synced system (option: mod option fx_scale, the same on every machine) and one on the draw side
 // (setting KardashevFxScale; Draw/FxCommon/FxView.h). Admit per request, NewStep once per sim step; the second turns over
-// every Core::Rate::Every(1) steps. Hit confirmation is never dropped while the option is on.
+// every Core::Rate::Every(1) steps. Hit confirmation and a death's own sets are never dropped while the option is on.
 
 #ifndef KT1_FX_BUDGET_H
 #define KT1_FX_BUDGET_H
@@ -58,6 +58,7 @@ public:
 	void SetScale(float scale);
 	void NewStep(int32_t step);
 	bool Admit(Priority priority, Refusal* why = nullptr);
+	bool AdmitUncapped(Priority priority);   // counted against the limits, refused only while the option is off
 	float ScaleValue() const { return scale; }
 	float PerSecond() const { return perSecond; }
 	const BudgetStats& Stats() const { return stats; }

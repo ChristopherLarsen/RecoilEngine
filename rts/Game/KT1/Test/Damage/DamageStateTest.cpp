@@ -853,3 +853,14 @@ KT1_RATE_CASE("DMG-SPLASH-AIR", "a burst at a flying unit's height: the area hit
 	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);                          // the pulse, centred on the burst, reaches the aircraft
 	KT1_CHECK_EQ(w.adds[0].unit, 1);
 }
+
+// Original: CMB-007 v3 R1 (source read SRC-CMB7-01): a unit whose data names no class takes the fallback class.
+KT1_CASE("CMB-007-H", "data names no class: the fallback class, so 50 kinetic stays 50") {
+	DamageConfig c;
+	c.default_armour_class = "plain";
+	c.default_damage_type = "kinetic";
+	c.armour = {{"plain", {{"kinetic", 1.0f}}}, {"q", {{"kinetic", 0.8f}}}};
+	ArmourTable t; t.Build(c);
+	KT1_CHECK_EQ(t.ClassIndex(""), t.ClassIndex("plain"));
+	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex(""), t.TypeIndex("kinetic")), 50.0f);
+}
