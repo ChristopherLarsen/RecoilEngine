@@ -74,7 +74,7 @@ public:
 	void PitchUpdated(int piece, float angle) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
-	int QueryTransport(const CUnit* unit) override;   // the first free attach_point_NN; -1 without them (piece 0, as before)
+	int QueryTransport(const CUnit* unit) override;   // a free attach point of the rider's size class; 0 without points
 	void BeginTransport(const CUnit*) override { BayDoors(true); }
 	void TransportPickup(const CUnit*) override { BayDoors(false); }
 	void StartUnload() override { BayDoors(true); }
@@ -132,7 +132,8 @@ private:
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
-		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
+		std::vector<int> attachPoints;   // attach_point_01..: small riders; empty: piece 0, as before
+		std::vector<int> attachMedium, attachLarge;   // attach_point_med_01.., attach_point_lrg_01..
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
 		KT1::Core::UnitScript::RocketVtol::Rig vtol;
 		std::vector<WeaponDef> weapons;

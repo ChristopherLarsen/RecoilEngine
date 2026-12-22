@@ -6,6 +6,8 @@
 #ifndef KT1_CORE_UNITSCRIPT_NAMEDPIECES_H
 #define KT1_CORE_UNITSCRIPT_NAMEDPIECES_H
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -59,6 +61,74 @@ inline int FreeAttachPoint(const std::vector<int>& points, const std::vector<int
 		for (const int u : used) taken = taken || u == p;
 		if (!taken) return p;
 	}
+	return -1;
+}
+
+// Transport points by rider class (PARITY: the original's transport attach lists, read for reference). attach_point_NN take
+// a small rider; attach_point_med_NN and attach_point_lrg_NN a medium or large one, which also covers the small points
+// nearest it. A point is free for a rider when nothing it would cover is covered already.
+struct AttachSpot { int piece = -1; float x = 0, y = 0, z = 0; };
+using AttachSpots = std::array<std::vector<AttachSpot>, 3>;   // small, medium, large
+constexpr std::array<int, 3> ATTACH_COVER{1, 2, 4};           // PARITY: blueprint Class2AttachSize 2, Class3AttachSize 4
+
+// the small points (indices) that spot i of class `size` covers
+inline std::vector<int> CoveredSmall(const AttachSpots& s, int size, std::size_t i) {
+	std::vector<int> out;
+	if (size == 0) { out.push_back(static_cast<int>(i)); return out; }
+	const AttachSpot& at = s[size][i];
+	std::vector<bool> taken(s[0].size(), false);
+	while (static_cast<int>(out.size()) < ATTACH_COVER[size] && out.size() < s[0].size()) {
+		int best = -1;
+		float bestD = 0.0f;
+		for (std::size_t k = 0; k < s[0].size(); ++k) {
+			const float dx = s[0][k].x - at.x, dy = s[0][k].y - at.y, dz = s[0][k].z - at.z;
+			const float d = dx * dx + dy * dy + dz * dz;
+			if (!taken[k] && (best < 0 || d < bestD)) { best = static_cast<int>(k); bestD = d; }   // ties: the lower number
+		}
+		taken[best] = true;
+		out.push_back(best);
+	}
+	return out;
+}
+
+// the piece for a rider of class `size` (0, 1, 2) beside the riders on the pieces `used`; -1: none left. A model without
+// points of that class gives its first free small point, as before.
+inline int PickAttachPoint(const AttachSpots& s, int size, const std::vector<int>& used) {
+	std::vector<int> small;
+	for (const AttachSpot& p : s[0]) small.push_back(p.piece);
+	if (size <= 0 || size > 2) size = 0;
+	if (size > 0 && s[size].empty()) return FreeAttachPoint(small, used);
+	std::vector<bool> covered(s[0].size(), false);
+	for (const int u : used)
+		for (int k = 0; k < 3; ++k)
+			for (std::size_t i = 0; i < s[k].size(); ++i)
+				if (s[k][i].piece == u)
+					for (const int c : CoveredSmall(s, k, i)) covered[c] = true;
+	const auto isUsed = [&used](int piece) {
+		for (const int u : used) if (u == piece) return true;
+		return false;
+	};
+	int best = -1, bestCost = 0;
+	for (std::size_t i = 0; i < s[size].size(); ++i) {
+		if (isUsed(s[size][i].piece)) continue;
+		const std::vector<int> mine = CoveredSmall(s, size, i);
+		bool free = true;
+		for (const int c : mine) free = free && !covered[c];
+		if (!free) continue;
+		// DESIGN: the original gives the larger riders their places first (at the load order); riders here take a place as
+		// they are picked up, so a smaller one keeps off what a larger one would need
+		int cost = 0;
+		for (int k = size + 1; k < 3; ++k)
+			for (std::size_t j = 0; j < s[k].size(); ++j) {
+				bool meets = false;
+				for (const int c : CoveredSmall(s, k, j))
+					for (const int m : mine) meets = meets || c == m;
+				if (meets) cost += k == 2 ? 100 : 1;
+			}
+		if (best < 0 || cost < bestCost) { best = s[size][i].piece; bestCost = cost; }
+	}
+	if (best >= 0) return best;
+	for (const AttachSpot& p : s[size]) if (!isUsed(p.piece)) return p.piece;   // DESIGN: the room counters let it aboard
 	return -1;
 }
 
