@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Silo/MissilePath.h"
 #include "Game/KT1/Core/Silo/SiloState.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -75,6 +76,7 @@ private:
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);
 
 	// SiloFlight.cpp
+	static Core::Silo::Trig EngTrig();          // the engine's own, for a missile's path
 	void AimPoint(const CUnit& t, float rx, float rz, float& x, float& y, float& z) const;
 	void PickAim(int32_t f);
 	void Engage(int32_t f);

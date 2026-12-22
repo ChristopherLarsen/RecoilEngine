@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight)
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
@@ -29,6 +29,21 @@ struct Flight {   // an interceptor's own flight values (none: the engine-wide o
 	std::optional<float> accel, speed, turn;
 	bool lead = true;
 	template<class A> void Walk(A& a) { a(accel, speed, turn, lead); }
+};
+// how a launcher's missile flies (MissilePath.h): map units, seconds, degrees; no push or top speed given: the straight line at the
+// shared speed. The defaults are the original's own (semiballisticcomponent.lua); a strategic one uses only start, accel and top
+struct FlightDef {
+	std::optional<float> accel, top;
+	float start = 0, angle = 90;              // out of the tube: speed, and degrees above level
+	float launchTicks = 2, launchTurn = 6;    // PARITY:faf: steps of the first turn, and its rate
+	float heightFactor = 5, minHeight = 2;    // PARITY:faf: the arc's height is distance / factor, this at least
+	float boostAngle = 0;                     // PARITY:faf: degrees above level when the climb ends
+	std::optional<float> endSpeed, endDistance;
+	std::optional<float> splitSpeed, splitAccel;   // the children of a missile shot down
+	bool Set() const { return accel && top && *accel > 0 && *top > 0 && heightFactor > 0; }
+	template<class A> void Walk(A& a) {
+		a(accel, top, start, angle, launchTicks, launchTurn, heightFactor, minHeight, boostAngle, endSpeed, endDistance, splitSpeed, splitAccel);
+	}
 };
 struct Def {
 	bool silo = false;
@@ -55,10 +70,11 @@ struct Def {
 	std::optional<float> splitDamage, splitRadius;
 	std::optional<float> zigMu;   // 07-018: the missile's weave in map units; none: no weave
 	int32_t weaponDef = -1;   // DS-000217: the weapon its impact is reported as; DESIGN: -1 none, no report
+	FlightDef flight;
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
-			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef);
+			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef, flight);
 	}
 };
 // Both the button and scripted orders use the same capability. In
@@ -114,9 +130,11 @@ struct Missile {
 	std::optional<Aim> aim;
 	std::optional<Shot> shot;
 	std::map<int32_t, int32_t> engageable;   // defence -> the frame the missile became engageable by it
+	float sy = 0;                            // the launcher's height, elmos
+	std::vector<float> way, up;              // MissilePath.h: every tenth of a second from launch, its share of the way and its height; empty: the straight line
 	template<class A> void Walk(A& a) {
 		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
-			target, icptX, icptZ, health, aim, shot, engageable);
+			target, icptX, icptZ, health, aim, shot, engageable, sy, way, up);
 	}
 	bool Alive() const { return dead == 0; }
 };

@@ -123,6 +123,21 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.splitRadius = Num(ud, "spc_split_radius");
 	d.zigMu = Num(ud, "zigzag");   // 07-018: like splitDamage, the unit's own, else its first weapon's
 	if (!d.zigMu && weapon != nullptr) d.zigMu = Num(*weapon, "zigzag");
+	SI::FlightDef& w = d.flight;   // its own flight (MissilePath.h); without push and top speed: the shared speed
+	w.accel = Num(ud, "spc_silo_flight_accel");
+	w.top = Num(ud, "spc_silo_flight_top");
+	w.start = n("spc_silo_flight_start", w.start);
+	w.angle = n("spc_silo_flight_angle", w.angle);
+	w.launchTicks = n("spc_silo_flight_launch_ticks", w.launchTicks);
+	w.launchTurn = n("spc_silo_flight_launch_turn", w.launchTurn);
+	w.heightFactor = n("spc_silo_flight_height_factor", w.heightFactor);
+	w.minHeight = n("spc_silo_flight_min_height", w.minHeight);
+	w.boostAngle = n("spc_silo_flight_boost_angle", w.boostAngle);
+	w.endSpeed = Num(ud, "spc_silo_flight_end_speed");
+	w.endDistance = Num(ud, "spc_silo_flight_end_distance");
+	w.splitSpeed = Num(ud, "spc_silo_flight_split_speed");
+	w.splitAccel = Num(ud, "spc_silo_flight_split_accel");
+	if (w.Set() && !d.zigMu) d.zigMu = Num(ud, "spc_silo_flight_weave");
 	d.work = n("spc_silo_missile_work", 1);
 	d.mass = n("spc_silo_missile_cost_mass", 0);
 	d.energy = n("spc_silo_missile_cost_energy", 0);

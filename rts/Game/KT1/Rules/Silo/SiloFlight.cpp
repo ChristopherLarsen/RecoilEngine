@@ -38,6 +38,8 @@ constexpr float HEADING = 32768;     // DESIGN: the engine's heading units in ha
 
 CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
 float EngSin(float a) { return math::sin(a); }   // 07-018 review 4: the handed-in sine for Silo PositionAt/Lead
+float EngCos(float a) { return math::cos(a); }
+float EngAtan2(float y, float x) { return math::atan2(y, x); }
 
 // Spring.GetUnitsInCylinder for a synced gadget: the quad field's order, no fakes
 std::vector<int32_t> InCylinder(float x, float z, float radius) {
@@ -80,6 +82,8 @@ bool Sturdy(const UnitDef& d) {
 }
 } // namespace
 
+SI::Trig Silo::EngTrig() { return {EngSin, EngCos, EngAtan2}; }
+
 // PORT08-2026-12-11: an interceptor kills every enemy aircraft in flight that its step passes through; no heights
 void Silo::KillAircraft(int32_t by, int32_t ally, float ax, float az, float bx, float bz) {
 	constexpr float OVERKILL = 10;   // DESIGN (2026-12-11): times its max health
@@ -112,7 +116,7 @@ void Silo::PickAim(int32_t f) {
 		if (t != nullptr && !t->isDead) {
 			AimPoint(*t, m.aim->rx, m.aim->rz, m.x, m.y, m.z);
 			m.dist = SI::Dist(m.sx, m.sz, m.x, m.z) / MU;
-			m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
+			if (!SI::Route(m, state.Of(m.def), EngTrig(), FPS, MU)) m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
 		}
 		m.aim.reset();
 	}
@@ -247,16 +251,22 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 			const float a = RedirectAngle();                                    // DESIGN: a random direction (R2)
 			const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
 			redirected.push_back({u->id, id, mx, mz, m.x, m.z, nx, nz});
+			const std::optional<float> height = SI::HeightAt(m, f, FPS);
 			m.sx = mx; m.sz = mz;
 			m.launchFrame = f;                                                  // the flight carries on from here to the new point
 			m.x = nx; m.z = nz;
 			m.target = -1;                                                      // DESIGN: -1 none
 			m.redirected = true;
+			if (height) {
+				m.y = CGround::GetHeightReal(nx, nz);
+				SI::Straight(m, *height, FPS);
+			}
 		} else {                      // 07-003: offset 0 sends it back at its launcher
 			const CUnit* launcher = Unit(m.owner);
 			if (launcher == nullptr || launcher->isDead) continue;   // no launcher: the missile flies on
 			const float fromX = m.x, fromZ = m.z;
-			const float speed = tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
+			const SI::FlightDef& w = state.Of(m.def).flight;
+			const float speed = w.Set() ? *w.top : tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
 			if (!SI::RedirectBack(m, r, f, mx, mz, u->pos.x, u->pos.z, launcher->pos.x, launcher->pos.z, speed, FPS, MU)) continue;
 			redirected.push_back({u->id, id, mx, mz, fromX, fromZ, launcher->pos.x, launcher->pos.z});
 		}
@@ -407,7 +417,10 @@ void Silo::Missiles(int32_t f) {
 			const float at[2] = {m.gx, m.gz};
 			const Def& md = state.Of(m.def);
 			const float amount = m.splitChild ? md.splitDamage.value_or(0) : md.damage;
-			if (had && m.Alive() && ShieldsApi::MissileStop(prev, at, m.ally, Unit(m.owner) != nullptr ? m.owner : -1, amount))
+			// a missile whose height is known goes over a bubble it does not touch
+			const std::optional<float> before = SI::HeightAt(m, f - 1, FPS), now = SI::HeightAt(m, f, FPS);
+			const float heights[2] = {before.value_or(0), now.value_or(0)};
+			if (had && m.Alive() && ShieldsApi::MissileStop(prev, at, m.ally, Unit(m.owner) != nullptr ? m.owner : -1, amount, now ? heights : nullptr))
 				m.dead = static_cast<int32_t>(SI::Dead::Hit);
 		}
 		if (m.shot && m.Alive()) ShotStep(m, f);

@@ -113,7 +113,7 @@ void Interceptors(const RelayEnv& env, std::span<const InterceptorIn> intercepto
 			e.launchStep = i.launchStep;
 			env.out.Raise(e);
 		}
-		env.out.Raise(StrategicInterceptorPos{i.id, i.x, i.z, env.step});
+		env.out.Raise(StrategicInterceptorPos{i.id, i.x, i.z, env.step, i.hasTarget, i.mx, i.mz});
 	}
 	for (size_t k = known.size(); k > 0; --k) {
 		const int32_t id = known[k - 1];
@@ -143,6 +143,7 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 	}
 	const float span = static_cast<float>(std::max(1, m.hitStep - m.launchStep));
 	float p = std::max(0.0f, std::min(1.0f, static_cast<float>(env.step - m.launchStep) / span));
+	if (m.hasPath != 0) p = std::max(0.0f, std::min(1.0f, m.way));
 	const float dx = m.x - m.sx, dz = m.z - m.sz;
 	float length = std::sqrt(dx * dx + dz * dz);
 	// SPC-011: a redirected missile carries on from the progress and path length it had at the turn
@@ -164,6 +165,8 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 	e.gz = m.gz;
 	e.progress = p;
 	e.pathLength = length;
+	e.hasHeight = m.hasPath;
+	e.height = m.height;
 	e.seenMissile = SeenGround(env, m.gx, m.gz);
 	if (m.hasShot != 0) {
 		e.shot = 1;

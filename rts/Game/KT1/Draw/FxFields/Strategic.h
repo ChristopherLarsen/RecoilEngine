@@ -201,7 +201,8 @@ int32_t TrailStage(const StrategicLookConfig& c, const FlightPlan& plan, float n
 void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSeconds, float& x, float& z);
 // where a real interceptor is drawn: from its simulated place toward the drawn missile as it closes
 Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan,
-	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground);
+	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground,
+	const float* simMissile = nullptr);   // x, z of a missile that flies its own path; none: SimMissileAt
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
 ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age);
 float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear = false);

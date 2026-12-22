@@ -170,6 +170,11 @@ KT1_CASE("SHD-MISSILE-STOP", "silo-tml-bubble: a tactical missile entering an en
 	KT1_CHECK(b.MissileStop(s, {300, 0}, {-300, 0}, 1, 7, 100, 2, w));   // DS-000111: right through in one step
 	KT1_CHECK(!b.MissileStop(s, {300, 120}, {-300, 120}, 1, 7, 100, 2, w));   // its path misses the bubble
 	KT1_CHECK(s.Find(5)->health == 800);
+	const float over[2] = {150, 150}, into[2] = {150, 0};   // its height where that is known: over the bubble, and down into it
+	KT1_CHECK(!b.MissileStop(s, {300, 0}, {-300, 0}, 1, 7, 100, 2, w, over));
+	KT1_CHECK(s.Find(5)->health == 800);
+	KT1_CHECK(b.MissileStop(s, {300, 0}, {50, 0}, 1, 7, 100, 2, w, into));
+	KT1_CHECK(s.Find(5)->health == 700);
 	s.Find(5)->up = false;
 	KT1_CHECK(!b.MissileStop(s, {300, 0}, {50, 0}, 1, 7, 100, 2, w));   // down
 }

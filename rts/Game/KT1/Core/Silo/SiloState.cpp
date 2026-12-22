@@ -3,6 +3,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Core/Silo/SiloState.h"
+#include "Game/KT1/Core/Silo/MissilePath.h"
 
 #include <algorithm>
 #include <bit>
@@ -126,8 +127,7 @@ float WeaveAmp(float ageS, float distFrac, bool splitChild, float zigMu) {
 
 void PositionAt(const Missile& m, int32_t f, float zigMu, float fps, float mu, SinFn sine, float& x, float& z) {
 	const float span = static_cast<float>(std::max(1, m.hitFrame - m.launchFrame));
-	float t = static_cast<float>(f - m.launchFrame) / span;
-	t = std::max(0.0f, std::min(1.0f, t));
+	const float t = WayAt(m, f, fps);
 	x = m.sx + (m.x - m.sx) * t;
 	z = m.sz + (m.z - m.sz) * t;
 	// 07-018: the weave, laterally in sim (was draw-only). The phase is derived from launchFrame/def/start, so no new
@@ -161,7 +161,11 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 	if (parent.kind != static_cast<int32_t>(Kind::Tactical) || parent.splitChild || !def.splitDamage) return out;
 	constexpr int32_t CHILDREN = 3;   // DESIGN: exactly three (the original's ChildCount)
 	const float rest = Dist(mx, mz, parent.x, parent.z) / (mu > 0 ? mu : 1.0f);   // MU still to fly, as at a launch
-	const int32_t hit = speed > 0 ? frame + Frames(rest / speed, fps) : frame;
+	int32_t hit = speed > 0 ? frame + Frames(rest / speed, fps) : frame;
+	const FlightDef& w = def.flight;
+	if (w.Set() && w.splitSpeed && w.splitAccel)   // PARITY:faf splitcomponent.lua: they push on to their own top speed
+		hit = frame + static_cast<int32_t>(std::floor(ReachFrames(rest, *w.top, *w.splitAccel, *w.splitSpeed, 1.0f, fps) + 0.5f));   // DESIGN: rounds as the Lua; rest is in map units
+	const std::optional<float> height = HeightAt(parent, frame, fps);
 	for (int32_t k = 0; k < CHILDREN; ++k) {
 		Missile c;
 		c.kind = parent.kind;
@@ -177,6 +181,8 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 		c.orderFrame = frame;
 		c.launchFrame = frame;
 		c.hitFrame = hit;
+		c.sy = height.value_or(parent.sy);
+		if (height) Straight(c, *height, fps);
 		out.push_back(c);
 	}
 	return out;
@@ -188,6 +194,7 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 	if (tactical ? !rd.redirectTactical : !rd.redirectStrategic) return false;
 	const float unit = mu > 0 ? mu : 1.0f;   // DESIGN: elmos a MU, guarded as SplitChildren guards its mu
 	if (Dist(redirX, redirZ, turnX, turnZ) / unit > *rd.redirectRange) return false;
+	const std::optional<float> height = HeightAt(m, f, fps);
 	m.sx = turnX; m.sz = turnZ;
 	m.x = launchX; m.z = launchZ;
 	m.launchFrame = f;
@@ -195,6 +202,10 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 	m.redirected = true;
 	m.dist = Dist(turnX, turnZ, launchX, launchZ) / unit;
 	m.hitFrame = speed > 0 ? f + Frames(m.dist / speed, fps) : f;
+	if (height) {
+		m.y = m.sy;   // back to where it was launched from
+		Straight(m, *height, fps);
+	}
 	return true;
 }
 

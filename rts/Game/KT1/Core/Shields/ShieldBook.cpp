@@ -216,16 +216,16 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 }
 
 bool ShieldBook::MissileStop(ShieldState& state, const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t attacker,
-		float amount, int32_t step, ShieldWorld& world) {
+		float amount, int32_t step, ShieldWorld& world, const float* heights) {
 	Shield* hit = nullptr;
 	float hitT = 2;
-	const float a3[3] = {at[0], 0, at[1]}, p3[3] = {prev[0], 0, prev[1]};
+	const float a3[3] = {at[0], heights != nullptr ? heights[1] : 0, at[1]}, p3[3] = {prev[0], heights != nullptr ? heights[0] : 0, prev[1]};
 	for (Shield& s : state.shields) {
 		const ShieldDef& d = state.defs[s.def];
 		if (d.kind != Kind::Bubble || !s.up || !(d.radius > 0) || !Enemy(ally, s.unit, world)) continue;
 		float c[3];
 		if (!Centre(state, s, world, c)) continue;
-		c[1] = 0;
+		if (heights == nullptr) c[1] = 0;
 		float t;
 		if (Dist3(p3, c) < d.radius || !Meets(p3, a3, c, d.radius, t)) continue;   // must cross in this step: launched inside never stops
 		if (t < hitT) { hit = &s; hitT = t; }

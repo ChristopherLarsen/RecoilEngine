@@ -312,8 +312,14 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 	Interceptor& i = at->second;
 	const auto m = missiles.find(i.ev.missile);
 	if (m == missiles.end()) return;
+	if (e.hasTarget != 0) {   // the missile flies its own path: the simulation says where it is
+		i.target[0] = e.mx;
+		i.target[1] = e.mz;
+		if (!i.hasTarget) i.startDistance = std::hypot(e.mx - i.ev.sx, e.mz - i.ev.sz);
+		i.hasTarget = true;
+	}
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
-		Time(e.step), Core::Rate::StepSeconds(), Ground());
+		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr);
 	i.hasPos = true;
 	i.trail.push_back({i.pos, Time(e.step)});
 }
@@ -321,7 +327,13 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 void StrategicRule::OnInterceptorEnd(const Core::Fx::StrategicInterceptorEnd& e, int step) {
 	const auto at = interceptors.find(e.id);
 	if (at == interceptors.end()) return;
-	OnInterceptorPos({e.id, e.x, e.z, e.step}, step);
+	Core::Fx::StrategicInterceptorPos last{e.id, e.x, e.z, e.step};
+	if (at->second.hasTarget && e.result == 1) {   // a hit: it met its missile here
+		last.hasTarget = 1;
+		last.mx = e.x;
+		last.mz = e.z;
+	}
+	OnInterceptorPos(last, step);
 	at->second.ended = e.step;
 }
 

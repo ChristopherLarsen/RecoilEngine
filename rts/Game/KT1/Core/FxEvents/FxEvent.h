@@ -271,6 +271,8 @@ struct StrategicInterceptorPos {        // [strat_ipos]
 	int32_t id = 0;
 	float x = 0.0f, z = 0.0f;
 	int32_t step = 0;
+	uint8_t hasTarget = 0;              // where the simulation has its missile now
+	float mx = 0.0f, mz = 0.0f;
 };
 
 struct StrategicInterceptorEnd {        // [strat_iend]
@@ -293,6 +295,8 @@ struct TacticalPos {                    // [tac_pos]
 	int32_t id = 0, allyTeam = 0;
 	float gx = 0.0f, gz = 0.0f;
 	float progress = 0.0f, pathLength = 0.0f;
+	uint8_t hasHeight = 0;              // 1: it flies its own path, at this height (elmos)
+	float height = 0.0f;
 	uint8_t shot = 0;                   // 1: a defence shot is after it
 	float shotX = 0.0f, shotZ = 0.0f, shotFromX = 0.0f, shotFromZ = 0.0f;
 	SeenMask seenMissile = 0, seenShot = 0;

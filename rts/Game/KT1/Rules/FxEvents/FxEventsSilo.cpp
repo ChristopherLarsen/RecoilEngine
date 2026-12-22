@@ -4,8 +4,11 @@
 
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 
+#include <optional>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Silo/MissilePath.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 
@@ -24,7 +27,7 @@ MissileEnd EndOf(int32_t dead) {
 	}
 }
 
-Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d) {
+Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int32_t step, float fps) {
 	Core::Fx::MissileIn in;
 	in.key = id;
 	in.strategic = m.kind == static_cast<int32_t>(SI::Kind::Strategic) ? 1 : 0;
@@ -40,6 +43,11 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d) {
 	in.hasPos = m.hasG ? 1 : 0;
 	in.gx = m.hasG ? m.gx : 0.0f;
 	in.gz = m.hasG ? m.gz : 0.0f;
+	if (const std::optional<float> height = SI::HeightAt(m, step, fps)) {   // it flies its own path
+		in.hasPath = 1;
+		in.way = SI::WayAt(m, step, fps);
+		in.height = *height;
+	}
 	in.orderStep = m.orderFrame;
 	in.launchStep = m.launchFrame;
 	in.hitStep = m.hitFrame;
@@ -60,7 +68,7 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d) {
 	return in;
 }
 
-Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i) {
+Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i, const SI::State& state, int32_t step, float fps) {
 	constexpr int32_t HIT = 1;   // DESIGN: the result's code (SiloFlight.cpp)
 	Core::Fx::InterceptorIn in;
 	in.id = id;
@@ -70,6 +78,13 @@ Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i) {
 	in.sz = i.sz;
 	in.x = i.x;
 	in.z = i.z;
+	if (const auto m = state.all.find(i.target); m != state.all.end() && !m->second.way.empty()) {
+		const SI::Missile& t = m->second;
+		const float way = SI::WayAt(t, step, fps);
+		in.hasTarget = 1;
+		in.mx = t.sx + (t.x - t.sx) * way;
+		in.mz = t.sz + (t.z - t.sz) * way;
+	}
 	in.launchStep = i.launchFrame;
 	in.lastStep = i.lastFrame;
 	in.end = i.result == 0 ? MissileEnd::Flying : i.result == HIT ? MissileEnd::Hit : MissileEnd::Ended;
@@ -80,13 +95,14 @@ Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i) {
 
 void ReportSilo(const Silo& silo, int32_t step) {
 	if (Live() == nullptr) return;
+	const float fps = static_cast<float>(Core::Rate::StepsPerSecond());
 	std::vector<Core::Fx::MissileIn> missiles;
 	std::vector<Core::Fx::InterceptorIn> interceptors;
 	std::vector<Core::Fx::RedirectIn> redirects;
 	for (const auto& [id, m]: silo.state.all)
-		if (m.Alive() || m.deadFrame == step) missiles.push_back(Read(id, m, silo.state.Of(m.def)));
+		if (m.Alive() || m.deadFrame == step) missiles.push_back(Read(id, m, silo.state.Of(m.def), step, fps));
 	for (const auto& [id, i]: silo.state.allIcpt)
-		if (i.result == 0 || i.lastFrame == step) interceptors.push_back(Read(id, i));
+		if (i.result == 0 || i.lastFrame == step) interceptors.push_back(Read(id, i, silo.state, step, fps));
 	for (const Silo::Redirected& r: silo.redirected) {
 		Core::Fx::RedirectIn in;
 		in.missileKey = r.missile;
