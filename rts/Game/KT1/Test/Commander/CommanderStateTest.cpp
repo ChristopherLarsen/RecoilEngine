@@ -48,6 +48,22 @@ KT1_CASE("COMMANDER-ARRIVAL-ORDER-LOCK", "CMD-001: player orders stay blocked th
 	KT1_CHECK(c.AcceptsOrder(153, CO::OrderLock(v), CO::PlayerOrder(false, 0, false)));
 }
 
+KT1_CASE("COMMANDER-BOX", "CMD-003 R1: each command unit's own hit box; without one, or with a broken one, the shared box on the ground") {
+	using Params = std::map<std::string, std::string>;
+	CO::Arrival v;
+	v.boxX = 9.6f;
+	v.boxY = 17.6f;
+	v.boxZ = 9.6f;
+	const CO::HitBox z = CO::HitBoxOf(Params{{"cmd_box", "8 17.6 9.6 0 8.8 1.6"}}, v);   // PARITY:HIT-VOL XSL0001 (1 x 2.2 x 1.2, CollisionOffsetZ 0.2, x 8)
+	KT1_CHECK(z.x == 8.0f && z.y == 17.6f && z.z == 9.6f && z.midX == 0.0f && z.midY == 8.8f && z.midZ == 1.6f);
+	const CO::HitBox y = CO::HitBoxOf(Params{{"cmd_box", "9.6 15.2 9.6 0 7.6 0"}}, v);   // PARITY:HIT-VOL UAL0001 (1.2 x 1.9 x 1.2, x 8)
+	KT1_CHECK(y.y == 15.2f && y.midY == 7.6f && y.midZ == 0.0f);
+	for (const Params& p : {Params{}, Params{{"cmd_box", ""}}, Params{{"cmd_box", "8 17.6 9.6"}}, Params{{"cmd_box", "0 17.6 9.6 0 8.8 0"}}}) {
+		const CO::HitBox b = CO::HitBoxOf(p, v);
+		KT1_CHECK(b.x == 9.6f && b.y == 17.6f && b.z == 9.6f && b.midX == 0.0f && b.midY == 17.6f / 2.0f && b.midZ == 0.0f);
+	}
+}
+
 KT1_CASE("COMMANDER-OUT", "the wanted damage leaves sheltered units out") {
 	float best = 0;
 	KT1_CHECK(!CO::LargestWanted({}, best));
