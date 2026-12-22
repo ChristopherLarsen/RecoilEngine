@@ -14,6 +14,7 @@ struct MissileClassInput {
 	std::string_view plainClass;    // fx_plain_class, else fx_class: the same class, or the look that replaced it
 	bool targetable = false;
 	bool belowWaterOnly = false;
+	bool notTactical = false;       // not_tactical: the original's projectile is no TACTICAL MISSILE
 };
 
 // DESIGN: older unit data has no fx_design_class; there the missile and torpedo look families stand for the class
@@ -26,7 +27,8 @@ constexpr MissileClass ClassifyMissile(const MissileClassInput& in) {
 	const bool missile = name == "missile" || (!own && name.starts_with(MISSILE_LOOKS));
 	const bool torpedo = name == "torpedo" || (!own && name.starts_with(TORPEDO_LOOKS));
 	MissileClass out;
-	out.rocket = in.targetable || (missile && !in.belowWaterOnly);
+	// PARITY: the original's missile defences are restricted to TACTICAL MISSILE; air-to-air and gunship missiles pass them
+	out.rocket = in.targetable || (missile && !in.belowWaterOnly && !in.notTactical);
 	out.torpedo = !out.rocket && torpedo;   // REQ CMB-025 v1 R1
 	return out;
 }

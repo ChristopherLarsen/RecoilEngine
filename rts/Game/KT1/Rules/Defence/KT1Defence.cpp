@@ -129,6 +129,7 @@ Look Classify(const WeaponDef& wd) {
 	if (look != nullptr) in.plainClass = *look;
 	in.targetable = ParamIs(cp, "targetable", "1");
 	in.belowWaterOnly = ParamIs(cp, "below_water_only", "1");
+	in.notTactical = ParamIs(cp, "not_tactical", "1");
 	return DF::ClassifyMissile(in);
 }
 
