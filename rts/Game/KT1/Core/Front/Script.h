@@ -148,7 +148,6 @@ private:
 		for (const char* key: {"setup_writedir", "setup_config", "m0_autotest", "m0_quitframe", "m0_scenario", "ai_log", "match_probe", "e2e_player",
 				"e2e_plan", "rng_seed", "build_describe", "net_hash", "net_orders", "net_quitframe", "fe_netsecs", "fe_lobby", "fe_probe"})
 			if (facts.Has(key)) t.Set(key, facts.Get(key));
-		for (const auto& [key, value]: facts.options) if (key.starts_with("mp_")) t.Set(key, value);   // the stress harness (Host/MockPlayers.h)
 		// A mode can explicitly set one of the catalog switches. Never append its
 		// inherited value after it or the parser will silently undo the selection.
 		for (const auto& line: facts.switches) {
@@ -161,6 +160,12 @@ private:
 			t.Raw(line);
 		}
 		for (const char* key: {"fe_loadvariant", "fe_loadprobe"}) if (facts.Has(key)) t.Set(key, facts.Get(key));
+		// the stress harness (Host/MockPlayers.h): its own options, and mp_x_<key> as the match's <key>. Last, so they win.
+		for (const auto& [key, value]: facts.options) {
+			static constexpr std::string_view OTHER = "mp_x_";
+			if (key.starts_with(OTHER)) t.Set(key.substr(OTHER.size()), value);
+			else if (key.starts_with("mp_")) t.Set(key, value);
+		}
 		if (!facts.Get("fe_next").empty()) t.Set("fe_test", facts.Get("fe_next"));
 		t.Close();
 	}

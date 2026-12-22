@@ -316,7 +316,7 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	s.cfg.options["restrict_kinds"] = Value("air,land vehicles");
 	KT1_CHECK(s.cfg.Option("disconnect_delay") == "90");
 	s.cfg.options["disconnect_delay"] = Value(10);
-	ScriptFacts facts{"Game 1", {{"rng_seed", "42"}, {"setup_writedir", "C:/w"}, {"ai_levels", "1:x"}, {"mp_mock", "1"}, {"mpx", "1"}}, {"\t\tkt1_a=1;"}};
+	ScriptFacts facts{"Game 1", {{"rng_seed", "42"}, {"setup_writedir", "C:/w"}, {"ai_levels", "1:x"}, {"mp_mock", "1"}, {"mp_x_kt1_a", "2"}, {"mpx", "1"}}, {"\t\tkt1_a=1;"}};
 	const auto text = MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts);
 	for (const char* part: {"\tGameType=Game 1;", "\tMapName=Flat 0.0.3;", "\tHostIP=127.0.0.1;", "\tFixedRNGSeed=42;", "\t\topt_game_title=A  b  c ;",
 			"\t\tunit_cap=2000;", "\t\topt_spawn=fixed;", "\t\tstart_mode=fixed;", "\t\tstart_spots=0:0,1:3;", "\t\trestrict_categories=air,land;",
@@ -325,7 +325,8 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 		KT1_CHECK_MSG(Has(text, part), part);
 	KT1_CHECK(Has(text, "disconnect_delay=10;"));
 	KT1_CHECK(!Has(text, "[ALLYTEAM2]") && !Has(text, "Version="));
-	KT1_CHECK(Has(text, "\t\tmp_mock=1;") && !Has(text, "mpx="));
+	KT1_CHECK(Has(text, "\t\tmp_mock=1;") && !Has(text, "mpx=") && !Has(text, "mp_x_"));
+	KT1_CHECK(text.rfind("\t\tkt1_a=2;") != std::string::npos && text.rfind("\t\tkt1_a=2;") > text.rfind("\t\tkt1_a=1;"));   // the last one wins
 	s.cfg.options["spawn"] = Value("balanced");   // only fixed spawn keeps the slots' spots
 	KT1_CHECK(!Has(MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts), "start_spots="));
 	s.cfg.options["spawn"] = Value("random_reveal");   // PARITY:15-087 a revealed spawn draws as its plain mode, starts shown
