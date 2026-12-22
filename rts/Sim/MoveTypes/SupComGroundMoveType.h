@@ -211,6 +211,7 @@ private:
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 	/// whether this unit takes the gap found at at, and if so joins it
 	bool TakeGap(const float3& at, const float3& dir);
+	bool GapHasStander(const float3& at, const float3& dir, float depth) const;
 	/// SupComGapQueue: the steering target while queued with the waypoint already past the gap
 	float3 GapQueueTarget(const float3& cwp, const float3& opos, const float3& target) const;
 	/// SupComGapQueue: the way from p to the gap's centre (by the mouth from off its line); negative beyond it

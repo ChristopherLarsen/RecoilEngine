@@ -223,15 +223,16 @@ void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params
 	}
 	if (order == CommandKind::Fight || order == CommandKind::Patrol) {
 		work.stripBelow = at;
+		// PARITY:faf-re CUnitPatrolTask: an attack-move runs the patrol's task, so an unarmed builder looks for work on it too
+		const bool patrol = order == CommandKind::Patrol || work.worksOnFight;
 		// PARITY:faf-re CUnitPatrolTask (DS-000245): no check while the patrol's own job runs, and one as soon as it has ended
-		if (order == CommandKind::Patrol && OwnStepAhead(unit, at)) {
+		if (patrol && OwnStepAhead(unit, at)) {
 			next = now;
 			return;
 		}
 		if (CheckDue(next, now)) {
-			const bool patrol = order == CommandKind::Patrol;
 			next = NextPatrolCheck(next, now, patrol ? params.patrolCheck : params.fightCheck, unit.unit);
-			work.patrolCheck = patrol;   // a fight's check only moves its clock
+			work.patrolCheck = patrol;   // any other fight's check only moves its clock
 		}
 		return;
 	}
@@ -244,6 +245,7 @@ TurnWork PlanTurn(const State& state, const TurnParams& params, Step now, const 
 	const DefFacts* def = state.Def(unit.defId);
 	const bool assists = def != nullptr && def->Has(DefFlag::Assists);
 	work.front = ClassifyUnit(unit, assists);
+	work.worksOnFight = def != nullptr && work.front.order == CommandKind::Fight && WorksOnFight(*def);
 	const bool queued = unit.queueLen != 0 && unit.numQueue != 0;
 	if (queued) {
 		work.startAMove = StartsAMove(unit.queue[0], unit.hasTask, unit.taskTag);
@@ -260,7 +262,7 @@ TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnU
 	if (slot == DenseIndex::NONE)
 		return work;
 	ScheduleTurn(work, unit, params, now, state.nextCheck[slot]);
-	if (work.front.order != CommandKind::Patrol)
+	if (work.front.order != CommandKind::Patrol && !work.worksOnFight)
 		state.pending[slot] = {};
 	state.frontClass[slot] = static_cast<uint8_t>(work.front.frontClass);
 	state.turnThisStep.push_back(unit.unit);

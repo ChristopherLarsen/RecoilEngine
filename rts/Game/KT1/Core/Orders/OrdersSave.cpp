@@ -71,12 +71,12 @@ bool Get(Reader& r, std::vector<GivenWork>& v) {
 }
 
 void Put(Writer& w, const PatrolPicks& p) {
-	w.Bool(p.set); w.F32(p.legX); w.F32(p.legZ);
+	w.Bool(p.set); w.F32(p.legX); w.F32(p.legZ); w.U32(p.fightTag); w.F32(p.fromX); w.F32(p.fromZ);
 	PutCount(w, p.features.size());
 	for (const int32_t f : p.features) w.I32(f);
 }
 bool Get(Reader& r, PatrolPicks& p) {
-	p.set = r.Bool(); p.legX = r.F32(); p.legZ = r.F32();
+	p.set = r.Bool(); p.legX = r.F32(); p.legZ = r.F32(); p.fightTag = r.U32(); p.fromX = r.F32(); p.fromZ = r.F32();
 	size_t n = 0;
 	if (!GetCount(r, n, MOST, ID_BYTES)) return false;
 	p.features.assign(n, 0);
@@ -225,7 +225,9 @@ bool Get(Reader& r, FerryRoute& f) {
 void PutUnit(Writer& w, const State& s, DenseIndex::Slot i) {
 	w.I32(s.defId[i]);
 	w.U8(s.frontClass[i]); w.I32(s.nextCheck[i]); Put(w, s.own[i]); w.I32(s.stripped[i]);
-	w.I32(s.guardRepair[i]); w.I32(s.guardShield[i]); Put(w, s.given[i]); Put(w, s.stall[i]); Put(w, s.picks[i]); Put(w, s.pending[i]); Put(w, s.walk[i]);
+	w.I32(s.guardRepair[i]); w.I32(s.guardShield[i]);
+	w.Bool(s.guardWork[i].seen); w.U32(s.guardWork[i].tag); w.Bool(s.guardWork[i].ends);
+	Put(w, s.given[i]); Put(w, s.stall[i]); Put(w, s.picks[i]); Put(w, s.pending[i]); Put(w, s.walk[i]);
 	Put(w, s.move[i]); w.I32(s.fresh[i]); Put(w, s.stop[i]); w.I32(s.failedAt[i]);
 	Put(w, s.waypointDue[i]); Put(w, s.waypointStep[i]); Put(w, s.goalCells[i]);
 	w.U8(s.fireState[i]); w.I32(s.selfDestruct[i]); w.I32(s.livingReclaim[i]);
@@ -240,6 +242,7 @@ bool GetUnit(Reader& r, State& s, DenseIndex::Slot i) {
 	if (!Get(r, s.own[i])) return false;
 	s.stripped[i] = r.I32();
 	s.guardRepair[i] = r.I32(); s.guardShield[i] = r.I32();
+	s.guardWork[i].seen = r.Bool(); s.guardWork[i].tag = r.U32(); s.guardWork[i].ends = r.Bool();
 	if (!Get(r, s.given[i]) || !Get(r, s.stall[i]) || !Get(r, s.picks[i]) || !Get(r, s.pending[i]) || !Get(r, s.walk[i]) || !Get(r, s.move[i])) return false;
 	s.fresh[i] = r.I32(); Get(r, s.stop[i]); s.failedAt[i] = r.I32();
 	Get(r, s.waypointDue[i]); Get(r, s.waypointStep[i]);

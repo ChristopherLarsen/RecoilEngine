@@ -48,10 +48,16 @@
 #include "Sim/Weapons/Weapon.h"
 
 
-// KT1 hook: ORD-004 R3, R5, a patrol order is in the queue
+// KT1 hook: ORD-004 R3, R5, a patrol order is in the queue, or the order is an attack-move (ORD-003 v3 R9: only an unarmed
+// builder keeps one as a fight order, and it works along it as on a patrol)
 static bool KT1OnPatrol(const CCommandQueue& queue) {
+	bool first = true;
 	for (const Command& c: queue) {
 		if (c.GetID() == CMD_PATROL) return true;
+		if (first && !c.IsInternalOrder()) {
+			if (c.GetID() == CMD_FIGHT) return true;
+			first = false;
+		}
 	}
 	return false;
 }

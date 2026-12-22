@@ -44,6 +44,12 @@ inline Ord::DefFacts Soldier(float speed = 60) {
 	d.Set(Ord::DefFlag::CanMove, true);
 	return d;
 }
+inline Ord::DefFacts Builder() {     // armed, a commander's kind
+	Ord::DefFacts d = Soldier();
+	d.Set(Ord::DefFlag::Repairs, true);
+	d.Set(Ord::DefFlag::IsBuilder, true);
+	return d;
+}
 inline Ord::DefFacts Worker() {      // unarmed
 	Ord::DefFacts d = Soldier();
 	d.reach = 0;

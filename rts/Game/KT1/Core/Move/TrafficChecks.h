@@ -19,4 +19,13 @@ inline bool ReachableCrossing(float room, float look, float need, float a, float
 	return !(own() < a || other() < b);
 }
 
+// PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
+// within the mover's own half width of its centre line. `along` and `across` are its offsets from the gap's centre
+inline bool StandsInGap(float along, float across, float depth, float half, float otherHalf)
+{
+	const float a = (along < 0.0f)? -along: along;
+	const float c = (across < 0.0f)? -across: across;
+	return a < depth + otherHalf && c < half + otherHalf;
+}
+
 } // namespace KT1::Core::Move

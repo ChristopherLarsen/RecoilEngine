@@ -37,6 +37,7 @@ void Busy(Run& run) {
 	run.Steps(3);
 	run.world.At(1).x = 120;
 	run.state.MarkFrontChanged(5);
+	run.state.picked[run.state.SlotOf(50)] = {4, 9};   // map objects its leg took
 }
 
 } // namespace

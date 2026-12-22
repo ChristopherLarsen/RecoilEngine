@@ -384,6 +384,27 @@ KT1_RATE_CASE("ORD-TURN-PATROL-JOB", "DS-000245: a patrol's clock stands while i
 	KT1_CHECK(EndsPendingJob(K::Patrol, false) && !EndsPendingJob(K::Patrol, true) && !EndsPendingJob(K::FireState, false));
 }
 
+KT1_RATE_CASE("ORD-TURN-FIGHT-JOB", "ORD-003 v3 R9: an unarmed builder's attack-move is checked for work as a patrol is, and keeps its chosen job") {
+	const TurnParams p = MakeTurnParams(OrdersConfig{});
+	auto s = NewState();
+	const TurnUnit bare = U(4, {E(K::Fight, 7)}, true);
+	KT1_CHECK(!VisitUnit(*s, p, 0, bare).patrolCheck);   // a builder def with no engineer's work: the clock only
+	s->defs[BUILDER].Set(DefFlag::Engineer, true);
+	s->defs[BUILDER].Set(DefFlag::Reclaims, true);
+	s->nextCheck[s->SlotOf(4)] = NO_STEP;
+	KT1_CHECK(VisitUnit(*s, p, 1, bare).patrolCheck);
+	KT1_CHECK_EQ(Next(*s, 4), 2 + 4 % p.patrolCheck);
+	s->pending[s->SlotOf(4)] = {true, K::Reclaim, OwnKind::Reclaim, 1006};
+	TurnUnit busy = U(4, {E(K::Reclaim, 9, true, 1, 1006), E(K::Fight, 7)}, true);
+	busy.own = {9, OwnKind::Reclaim, 1006};
+	KT1_CHECK(!VisitUnit(*s, p, 4 * p.patrolCheck, busy).patrolCheck);
+	KT1_CHECK(s->pending[s->SlotOf(4)].active);
+	KT1_CHECK(VisitUnit(*s, p, 4 * p.patrolCheck + 1, bare).patrolCheck);
+	s->defs[BUILDER].reach = 100;   // armed: Core/AMove runs its attack-move
+	KT1_CHECK(!VisitUnit(*s, p, 9 * p.patrolCheck, bare).patrolCheck);
+	KT1_CHECK(!s->pending[s->SlotOf(4)].active);
+}
+
 KT1_RATE_CASE("ORD-TURN-GUARD-STEP", "a guard is checked every interval and an assisting one looked at between") {
 	const TurnParams p = MakeTurnParams(OrdersConfig{});
 	auto s = NewState();

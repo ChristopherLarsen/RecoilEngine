@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/Orders/QueueRules.h"
 
 namespace KT1::Core::OrderRules {
 
@@ -112,7 +113,10 @@ bool Unreclaimable(UnitId unit, UnitId target, const DefFacts& targetDef) {
 // a pointer-only escort is unarmed but still takes an attack-move: its halt is the attack-move's harmless pick (11-129)
 CommandKind AttackMoveRewrite(const DefFacts& def) {
 	const bool escort = def.Has(DefFlag::PointerOnly) && (def.escortHalt > 0 || def.primaryRange > 0);
-	return def.Armed() || escort ? CommandKind::AMove : CommandKind::Move;
+	if (def.Armed() || escort) return CommandKind::AMove;
+	// PARITY:faf-re IAiCommandDispatchImpl, CUnitPatrolTask (ORD-003 v3 R9): an attack-move and a patrol are one task, so an
+	// unarmed builder keeps the order and works along its leg (Core/Orders PatrolBuild); before, it became a plain move
+	return Orders::WorksOnFight(def) ? CommandKind::Fight : CommandKind::Move;
 }
 
 bool PackAccepts(const DefFacts& def, CommandKind kind, bool factoryRally) {
@@ -123,6 +127,9 @@ bool PackAccepts(const DefFacts& def, CommandKind kind, bool factoryRally) {
 	if ((def.accepts & Orders::BitOf(word)) != 0) return true;
 	if (word == AcceptWord::AttackMove && def.Has(DefFlag::PointerOnly) && def.escortHalt > 0
 		&& (def.accepts & Orders::BitOf(AcceptWord::Move)) != 0) return true;
+	// an unarmed builder's attack-move is the patrol's task (ORD-003 v3 R9): what may patrol takes it
+	if (word == AcceptWord::AttackMove && Orders::WorksOnFight(def)
+		&& (def.accepts & Orders::BitOf(AcceptWord::Patrol)) != 0) return true;
 	return word == AcceptWord::AttackMove && (def.accepts & Orders::BitOf(AcceptWord::Attack)) != 0;
 }
 

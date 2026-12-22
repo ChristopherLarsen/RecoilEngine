@@ -376,7 +376,7 @@ const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int 
 		if (!StructureOnSite(*u) || u->isDead || !Known(knower, *u)) continue;
 		const P::Rect block = UnitRect(*u);
 		if (queuedTeam >= 0) {
-			if (P::QueuedBuildAssist(queuedTeam, def, nb, u->team, u->unitDef->id, block, u->beingBuilt && u->buildProgress < 1)) {
+			if (P::QueuedBuildAssist(queuedTeam, def, nb, np, u->team, u->unitDef->id, block, UnitPlaceRect(*u), u->beingBuilt && u->buildProgress < 1)) {
 				if (assist != nullptr) {
 					const float3 centre(x, 0, z);
 					if (*assist == nullptr || P::PreferAssist(u->pos.SqDistance2D(centre), u->id,

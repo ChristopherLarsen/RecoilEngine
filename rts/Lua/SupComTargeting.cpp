@@ -458,6 +458,13 @@ void AgeOnNewTarget(Gun& g, int& seen) {
 		});
 	seen = g.target;
 }
+// ORD-003 v3 R15: a large target's edge can be in range with its centre outside, so the weapon itself is asked there
+bool ReachesOrder(const CUnit* u, CWeapon& wp, const WDef& w, const CUnit* ordered) {
+	const double dist = HDist(u, ordered);
+	if (KT1::Core::Targeting::OrderInReach(u->unitDef->canfly, dist, w.rangeMin, wp.range))
+		return true;
+	return dist > w.rangeMin && dist <= wp.range + ordered->radius && wp.TryTarget(SWeaponTarget(ordered, true));
+}
 constexpr int MODE_RECHECK = 15;   // DESIGN: maximum interval between visits to an inactive mode
 
 void Visit(int uid, int f) {
@@ -541,7 +548,7 @@ void Visit(int uid, int f) {
 		if (orderGround)
 			canTake = KT1::Core::Targeting::CanTakeGroundOrder(w.surface, w.noGround);
 		else if (const CUnit* ou = U(orderUnit))
-			canTake = Rank(g, ou) != 0 && LayerOK(w, ou);
+			canTake = Rank(g, ou) != 0 && LayerOK(w, ou) && ReachesOrder(u, *wp, w, ou);
 		const KT1::Core::Targeting::OrderRole role = KT1::Core::Targeting::WeaponOrderRole(hold, uOver && !hold, canTake);
 		const bool over = role != KT1::Core::Targeting::OrderRole::Free;
 		const bool attack = uAttack && role == KT1::Core::Targeting::OrderRole::Follow;

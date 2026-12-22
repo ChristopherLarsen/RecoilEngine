@@ -104,6 +104,8 @@ public:
 	float GroundHeight(float, float) override { return 0; }
 	bool CanStand(int32_t, float, float, float) override { return true; }
 	bool ShieldHasRoom(UnitId) override { return shield; }
+	bool SiteOrUpgrade(UnitId u) override { return u == upgrading; }
+	UnitId upgrading = NO_UNIT;
 	bool Ring(UnitId, RingView&) override { return false; }
 	void SetRingSettled(UnitId, bool) override {}
 	void StartAMove(UnitId u, uint32_t tag, float, float, float) override {

@@ -155,6 +155,17 @@ KT1_CASE("ORDR-TARGETS", "what may not be reclaimed, and the engine attack-move 
 	d.Set(DefFlag::Reclaimable, false);
 	KT1_CHECK(Unreclaimable(1, 2, d));
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);
+	d.Set(DefFlag::Engineer, true);      // an unarmed builder keeps the order (ORD-003 v3 R9), if it has work it can do
+	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);
+	d.Set(DefFlag::Reclaims, true);
+	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Fight);
+	d.Set(DefFlag::HasAccepts, true);    // the engineers' own set has a patrol and no attack
+	d.accepts = BitOf(AcceptWord::Move);
+	KT1_CHECK(!PackAccepts(d, CommandKind::Fight, false));
+	d.accepts = BitOf(AcceptWord::Move) | BitOf(AcceptWord::Patrol);
+	KT1_CHECK(PackAccepts(d, CommandKind::Fight, false) && !PackAccepts(d, CommandKind::Attack, false));
+	d.Set(DefFlag::HasAccepts, false);
+	d.Set(DefFlag::Engineer, false);
 	d.reach = 100;
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::AMove);
 	d.Set(DefFlag::PointerOnly, true);   // a pointer-only escort: unarmed, and a Move with no halt radius

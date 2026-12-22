@@ -260,7 +260,9 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 	switch (row.condition) {
 		case Condition::AttackMovePoint: {
 			if (!IsPoint(c)) return true;
-			const bool armed = Rows::AttackMoveRewrite(ask.def) == CommandKind::AMove;
+			const CommandKind as = Rows::AttackMoveRewrite(ask.def);
+			if (as == CommandKind::Fight) return true;   // an unarmed builder's stays as given
+			const bool armed = as == CommandKind::AMove;
 			const std::array<float, POINT> point{c.GetParam(X), c.GetParam(Y), c.GetParam(Z)};
 			Reissue(table, row, u.id, armed ? Core::Orders::CUSTOM_AMOVE : CMD_MOVE, point, c.GetOpts());
 			return false;

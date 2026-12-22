@@ -21,15 +21,17 @@ bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock,
 
 // BLD-005 R1: a new order over an existing frame requires the same snapped cells.
 bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other);
-// BLD-004 R4, BLD-005 B2: an order queued before the frame started may assist on a partial overlap.
-bool QueuedBuildAssist(int team, int def, const Rect& site, int otherTeam, int otherDef, const Rect& other, bool unfinished);
+// BLD-004 R4, BLD-005 B2: an order queued before the frame started may assist on a partial overlap. The overlap is the one that
+// would refuse the site (SiteClash): a generator's footprint is one cell and its skirt two, so one cell over only the skirts meet
+bool QueuedBuildAssist(int team, int def, const Rect& block, const Rect& place, int otherTeam, int otherDef, const Rect& otherBlock,
+	const Rect& otherPlace, bool unfinished);
 // Multiple adjacent frames may overlap an offset order. Prefer the closest
 // centre, then unit id, independently of quad-field insertion order.
 inline bool PreferAssist(float distanceSq, int id, float heldDistanceSq, int heldId) {
 	return distanceSq < heldDistanceSq || (distanceSq == heldDistanceSq && id < heldId);
 }
 // A queued helper must aim at the frame's actual cells. Leave a native assist or a builder already at work alone.
-bool RedirectQueuedBuild(int def, const Rect& site, int frameDef, const Rect& frame, int building);
+bool RedirectQueuedBuild(int def, const Rect& block, const Rect& place, int frameDef, const Rect& frameBlock, const Rect& framePlace, int building);
 
 // BLD-005 R5/R6: extra reach from a structure's centre to its nearest footprint point at this builder's bearing.
 float ConstructionRadius(Half half, float dx, float dz, float dy, float modelRadius);

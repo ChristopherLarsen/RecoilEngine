@@ -33,3 +33,14 @@ KT1_CASE("MOVE-LANDED-AIR","DS-000151: a landed aircraft is ignored by ground mo
 	KT1_CHECK(!AircraftIgnoredByGround(true, false));   // a ground unit in its place
 	KT1_CHECK(!AircraftIgnoredByGround(false, true));   // aircraft against aircraft: their own rules
 }
+
+KT1_CASE("MOVE-GAP-STANDER", "PTH-008 R5: a unit standing in a structure gap closes its queue; one beside or 12 cells before it does not") {
+	// one wall deep (half 8), a tank mover and a standing tank of half 8
+	KT1_CHECK(KT1::Core::Move::StandsInGap(0, 0, 8, 8, 8));
+	KT1_CHECK(KT1::Core::Move::StandsInGap(-15, 0, 8, 8, 8));
+	KT1_CHECK(!KT1::Core::Move::StandsInGap(16, 0, 8, 8, 8));
+	KT1_CHECK(KT1::Core::Move::StandsInGap(0, -15, 8, 8, 8));
+	KT1_CHECK(!KT1::Core::Move::StandsInGap(0, 16, 8, 8, 8));
+	// PTH-009: the idle engineers in the gap's line, 12 cells from its centre, leave the group's queue as it is
+	KT1_CHECK(!KT1::Core::Move::StandsInGap(-96, 0, 40, 8, 8));
+}

@@ -62,6 +62,11 @@ int32_t LeadWorkIndex(std::span<const OrderView> queue, const ReachWalk& walk, s
 // unqueued one forgets the rest); another unqueued order that is not an insert, remove or state change forgets all.
 void RecordGiven(std::vector<GivenWork>& given, CommandKind kind, std::span<const float> params, bool shift);
 
+// ORD-003 v3 R9: an unarmed builder keeps an attack-move as a fight order and works along it, as on a patrol
+inline bool WorksOnFight(const DefFacts& def) {
+	return !def.Armed() && def.Has(DefFlag::Engineer) && (def.Has(DefFlag::Repairs) || def.Has(DefFlag::Reclaims));
+}
+
 // a new patrol ends the job the patrol before it had chosen and not started
 inline bool EndsPendingJob(CommandKind kind, bool shift) { return kind == CommandKind::Patrol && !shift; }
 

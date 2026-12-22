@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Lua/SupComTargeting.h"
@@ -225,6 +226,9 @@ void AirAttack::CircleFrame(int32_t f) {
 		const CCommandQueue& q = Doors::Queue(*u);
 		const AA::AttackCentre centre = q.empty() ? AA::AttackCentre::None : AA::AttackCentreOf(q.front().GetID() == CMD_ATTACK, q.front().GetNumParams());
 		CUnit* t = centre == AA::AttackCentre::Unit ? Doors::Unit(static_cast<int32_t>(q.front().GetParam(0))) : nullptr;
+		// PARITY:faf-re CUnitPatrolTask (ORD-003 v3 R12): an attack-move fights with the same attack task, so it circles too
+		if (const auto* moves = AMove::State(); t == nullptr && centre == AA::AttackCentre::None && moves != nullptr)
+			if (const int32_t enemy = moves->FightTarget(id); enemy != Core::Orders::NO_UNIT) t = Doors::Living(enemy);
 		const int32_t b = Doors::Building(*u);
 		CUnit* focus = b != Doors::NO_UNIT ? Doors::Unit(b) : nullptr;
 		if (focus == nullptr && !q.empty() && q.front().GetID() == CMD_REPAIR && q.front().GetNumParams() == 1)

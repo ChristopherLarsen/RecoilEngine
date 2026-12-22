@@ -197,8 +197,8 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		if (q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0)
 			return static_cast<int>(q.front().GetParam(0)) == builder->id;
 		Site s;
-		return BuildOrder(q.front(), s) && P::QueuedBuildAssist(team, def, Rect(def, bx, bz, facing),
-			u.team, s.def, Rect(s.def, s.x, s.z, s.facing), true);
+		return BuildOrder(q.front(), s) && P::QueuedBuildAssist(team, def, Rect(def, bx, bz, facing), site,
+			u.team, s.def, Rect(s.def, s.x, s.z, s.facing), PlaceRect(s.def, s.x, s.z, s.facing), true);
 	};
 	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
 	QuadFieldQuery query;
@@ -568,7 +568,8 @@ const CUnit* PlacementRule::Blocker(const CUnit& builder, const Site& s, const C
 // BLD-004 F: a builder approaching the offset centre can spend the entire build trying to reach it.
 // Replace only its current build by a repair of the actual frame. Inserting by tag also rejects a stale order.
 bool PlacementRule::RedirectAssist(CUnit& builder, const Site& s, const CUnit& target, int building) {
-	if (!P::RedirectQueuedBuild(s.def, Rect(s.def, s.x, s.z, s.facing), target.unitDef->id, UnitRect(target), building)) return false;
+	if (!P::RedirectQueuedBuild(s.def, Rect(s.def, s.x, s.z, s.facing), PlaceRect(s.def, s.x, s.z, s.facing),
+		target.unitDef->id, UnitRect(target), UnitPlaceRect(target), building)) return false;
 	const CBuilder* b = dynamic_cast<const CBuilder*>(&builder);
 	if (b == nullptr || !builder.unitDef->canRepair || !b->CanAssistUnit(&target)) return false;
 	const float tag = static_cast<float>(s.tag);

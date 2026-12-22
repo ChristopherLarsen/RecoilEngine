@@ -100,6 +100,10 @@ namespace {
 		const float g = GuardRadius(w.port.Facts(unit), w.params);
 		if (g <= 0 || w.port.HoldsFire(unit)) {   // on hold fire the unit only drives
 			if (ModeOf(w, slot) != Mode::Route) Drive(w, unit);
+			if (g <= 0) return;
+			AdvanceLeg(w.state.route[slot], x, z);
+			// PARITY:faf-re CUnitPatrolTask.cpp:842-901: with no enemy to take, a builder still looks for work
+			if (BuilderStep(w, unit, x, z)) w.state.events.push_back({unit, EventKind::BuilderStep});
 			return;
 		}
 		if (ModeOf(w, slot) == Mode::Fight && Fight(w, unit, slot, x, z, g)) return;

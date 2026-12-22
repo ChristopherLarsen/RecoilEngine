@@ -134,6 +134,7 @@ void State::Init(int32_t maxUnits, int32_t allyTeams, const Params& p) {
 	units.Own(back);
 	units.Own(arrival);
 	units.Own(route);
+	units.Own(picked);
 	wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, maxUnits);
 	changed.Init(maxUnits);
 	stepping.Init(maxUnits);
@@ -171,6 +172,11 @@ void State::End(UnitId unit) {
 bool State::Running(UnitId unit, uint32_t orderTag) const {
 	const DenseIndex::Slot slot = SlotOf(unit);
 	return slot != DenseIndex::NONE && tag[slot] == orderTag;
+}
+
+UnitId State::FightTarget(UnitId unit) const {
+	const DenseIndex::Slot slot = SlotOf(unit);
+	return slot != DenseIndex::NONE && static_cast<Mode>(mode[slot]) == Mode::Fight ? target[slot] : Orders::NO_UNIT;
 }
 
 void State::SetMode(UnitId unit, Mode to, UnitId at) {

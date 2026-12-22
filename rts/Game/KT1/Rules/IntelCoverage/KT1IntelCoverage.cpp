@@ -277,7 +277,7 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		const bool ready = state.Recharge(j, !u->beingBuilt, active && !u->kt1Stored && Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0,
 			f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
 		// 12-035; intel-stun-check: stun keeps the false contacts, as the original (IntelReasons::StunOff).
-		const bool on = ready && !Core::IntelReasons::StunOff(u->IsStunned()) && u->GetTransporter() == nullptr;
+		const bool on = ready && !Core::IntelReasons::StunOff(u->IsStunned()) && !Core::IntelReasons::CarriedOff(u->GetTransporter() != nullptr);
 		const bool placed = state.jamming.count(j) != 0;
 		if (on == placed) continue;
 		actions.push_back({j, on});
@@ -299,7 +299,7 @@ bool IntelCoverage::SonarWorks(int32_t unit) const {
 	const auto it = state.sources.find(unit);
 	if (it == state.sources.end() || !it->second.has[IC::SONAR]) return false;
 	const CUnit* u = unitHandler.GetUnit(unit);
-	return u != nullptr && !u->beingBuilt && u->GetTransporter() == nullptr && !u->kt1Stored && !Core::IntelReasons::StunOff(u->IsStunned())
+	return u != nullptr && !u->beingBuilt && !Core::IntelReasons::CarriedOff(u->GetTransporter() != nullptr) && !u->kt1Stored && !Core::IntelReasons::StunOff(u->IsStunned())
 		&& IntelFactsApi::SonarLive(unit, u->allyteam);
 }
 
@@ -332,7 +332,7 @@ bool IntelCoverageApi::ReadRadii(int unit, int owner, IC::RingRadii& out) {
 	const auto it = r->state.sources.find(unit);
 	if (it == r->state.sources.end()) return true;
 	const CUnit* u = unitHandler.GetUnit(unit);
-	if (!u || u->allyteam != owner || u->beingBuilt || u->GetTransporter() || u->kt1Stored || Core::IntelReasons::StunOff(u->IsStunned())) return true;
+	if (!u || u->allyteam != owner || u->beingBuilt || Core::IntelReasons::CarriedOff(u->GetTransporter() != nullptr) || u->kt1Stored || Core::IntelReasons::StunOff(u->IsStunned())) return true;
 	// With JamHides off a working jammer still has a fake placement area, but no counter field.
 	const float fakeRadius = r->state.jamming.count(unit) ? r->state.DefOf(u->unitDef->id).jamRadius : 0.0f;
 	out = it->second.Rings(owner, IntelFactsApi::SourceOf(unit), fakeRadius);

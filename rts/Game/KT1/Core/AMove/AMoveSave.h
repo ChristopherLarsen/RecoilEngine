@@ -22,7 +22,7 @@
 
 namespace KT1::Core::AMove {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what AMoveSave writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what AMoveSave writes changes (2: picked)
 
 void SaveState(const State& state, Registry::Writer& out);
 // Needs a State just made by Init with the same unit limit, armies and seen cell size; refuses another, and any id, enum,

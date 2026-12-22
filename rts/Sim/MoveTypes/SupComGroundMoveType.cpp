@@ -4265,6 +4265,36 @@ bool CSupComGroundMoveType::TakeGap(const float3& at, const float3& dir)
 	return true;
 }
 
+bool CSupComGroundMoveType::GapHasStander(const float3& at, const float3& dir, float depth) const
+{
+	// PTH-008 v5 R5: a mover does not wait at a gap between structures that an idle unit of its own side stands in: it goes
+	// beside that unit where there is room, else round the row as if the gap were closed. In the queue it steered at the
+	// gap's centre, pressed on the unit and stopped there (E3, since L17891), or came through late (E2, since L18623); left out of
+	// the queue it steers and repaths as before the queue took structure gaps (L17535: both passed)
+	if (!GapPluggedOn())
+		return false;
+
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
+	quadField.GetUnitsExact(q, at, depth + HalfSize() * 2.0f + SQUARE_SIZE * 2.0f, false);
+
+	for (const CUnit* u: *q.units) {
+		if (u == owner || u->allyteam != owner->allyteam)
+			continue;
+
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+
+		if (mt == nullptr || mt->progressState == Active || mt->scYielding || u->GetTransporter() != nullptr)
+			continue;
+
+		const float3 to = (u->pos - at) * XZVector;
+
+		if (KT1::Core::Move::StandsInGap(to.dot(dir), to.dot(float3(dir.z, 0.0f, -dir.x)), depth, HalfSize(), mt->HalfSize()))
+			return true;
+	}
+	return false;
+}
+
 bool CSupComGroundMoveType::WaitsAtGap() const
 {
 	// held behind a queue that moves, or queued between structures, where the traffic the other way also holds it up
@@ -4324,7 +4354,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					float3 dir;
 					float depth = 0.0f;
 
-					if (StructureGapAt(pos + step * d, at, dir, depth) && TakeGap(at, dir)) {
+					if (StructureGapAt(pos + step * d, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
 					}
@@ -4335,6 +4365,14 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 		if (gqKey < 0)
 			return;
+	}
+
+	// one that came to stand in it since: out of the queue as well (GapHasStander)
+	if (gqWidth > 0.0f && GapHasStander(gqPos, gqDir, gqDepth)) {
+		gqKey = -1;
+		gqFrame = -1;
+		gqHeld = false;
+		return;
 	}
 
 	const float s = (gqPos - pos).dot(gqDir);

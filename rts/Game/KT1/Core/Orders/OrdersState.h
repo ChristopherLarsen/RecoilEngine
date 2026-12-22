@@ -100,11 +100,20 @@ struct GivenWork {                   // a repair or reclaim order given to the u
 	float target = 0;
 };
 
+// PARITY:faf-re CUnitGuardTask.cpp:505-517, 1140-1146: a guard order given while its structure was going up or upgrading
+struct GuardWork {
+	bool seen = false;
+	uint32_t tag = 0;                // the guard order looked at
+	bool ends = false;               // it ends once that structure has nothing left to do
+};
+
 // ORD-004 v14 R6 (DS-000120): the map objects a patrolling builder chose on the leg it walks now. A reclaim that is cut
 // short does not choose the same object again on that leg; the set is emptied when the leg changes.
 struct PatrolPicks {
 	bool set = false;
 	float legX = 0, legZ = 0;        // the patrol point the leg leads to
+	uint32_t fightTag = 0;           // the leg is this attack-move order's; 0: a patrol's
+	float fromX = 0, fromZ = 0;      // where the unit stood when the attack-move's leg began
 	std::vector<int32_t> features;   // reclaim parameters
 };
 
@@ -248,6 +257,7 @@ public:
 	Column<Step> stripped;           // engine work was last removed (Refused)
 	Column<UnitId> guardRepair;      // GG.Ord.guardRepair: the guarded unit this builder repairs
 	Column<UnitId> guardShield;      // GG.Ord.guardShield: the guarded unit whose shield it tops up
+	Column<GuardWork> guardWork;
 	Column<std::vector<GivenWork>> given;
 	Column<ReachStall> stall;
 	Column<PatrolPicks> picks;

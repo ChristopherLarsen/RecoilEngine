@@ -111,6 +111,7 @@ public:
 	void End(UnitId unit);                                   // drops the task and its attacker entry
 	DenseIndex::Slot SlotOf(UnitId unit) const { return units.index.SlotOf(unit); }
 	bool Running(UnitId unit, uint32_t tag) const;
+	UnitId FightTarget(UnitId unit) const;   // the enemy the unit's task fights now; NO_UNIT: none
 	void SetMode(UnitId unit, Mode mode, UnitId target);     // keeps `attackers`
 	std::span<const Attacker> AttackersOf(UnitId target) const;
 	void TargetDied(UnitId target);                          // the units on it are due at once
@@ -137,6 +138,7 @@ public:
 	Column<Headway> back;            // headway on the way back to the route
 	Column<Headway> arrival;         // headway near the goal
 	Column<Route> route;
+	Column<std::vector<int32_t>> picked;   // the map objects this leg's builder steps took, ascending (faf-re CUnitPatrolTask mMembership)
 
 	DueWheel wheel;
 	SortedIdList changed;            // front order changed since the last step

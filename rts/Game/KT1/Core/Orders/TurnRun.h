@@ -72,6 +72,8 @@ public:
 	virtual float GroundHeight(float x, float z) = 0;
 	virtual bool CanStand(int32_t defId, float x, float y, float z) = 0;            // TestMoveOrder
 	virtual bool ShieldHasRoom(UnitId unit) = 0;
+	// a structure going up or upgrading whose guards leave when it is done: no factory, shield, silo or mobile unit
+	virtual bool SiteOrUpgrade(UnitId unit) { (void)unit; return false; }
 	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
 	virtual float MassShare(UnitId unit) = 0;              // the mass store of the unit's team, 0 to 1
 	virtual float EnergyShare(UnitId unit) = 0;            // the energy store of the unit's team, 0 to 1

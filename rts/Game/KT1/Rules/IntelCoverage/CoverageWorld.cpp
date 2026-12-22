@@ -371,7 +371,8 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	if (u == nullptr || row == nullptr) return;
 	const IC::Def& d = state.DefOf(row->def);
 	const bool built = (flags & IntelFactsLua::FL_BUILDING) == 0;
-	const bool available = built && (flags & (IntelFactsLua::FL_CARRIED | IntelFactsLua::FL_STORED)) == 0
+	const bool available = built && (flags & IntelFactsLua::FL_STORED) == 0
+		&& !Core::IntelReasons::CarriedOff((flags & IntelFactsLua::FL_CARRIED) != 0)
 		&& !Core::IntelReasons::StunOff((flags & IntelFactsLua::FL_STUNNED) != 0);
 	const bool cloak = d.mayCloak && IsCloaked(*u, d);
 	const int32_t hold = IC::Steps(d.react, stepsPerSecond);
