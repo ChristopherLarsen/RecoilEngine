@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstring> // KT1 hook: uniforms of still objects
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "ModelsMemStorageDefs.h"
@@ -166,6 +168,19 @@ public:
 	const MyType& GetObjUniformsArray(const CWorldObject* o) const;
 	MyType& GetObjUniformsArray(const CWorldObject* o);
 	void   DelObject(const CWorldObject* o);
+
+	// KT1 hook: uniforms of still objects. `change` edits a copy, which is kept and uploaded only when it differs
+	template<typename Change>
+	void ChangeObjUniforms(const CWorldObject* o, Change&& change) {
+		const size_t offset = GetObjOffset(o);
+		const MyType& held = std::as_const(storage)[offset];
+		MyType next = held;
+		change(next);
+		if (std::memcmp(&next, &held, sizeof(MyType)) == 0)
+			return;
+		updateList.SetUpdate(offset);
+		storage[offset] = next;
+	}
 
 	size_t AddObject(const SolidObjectDef* o) { return INVALID_INDEX; }
 	size_t GetObjOffset(const SolidObjectDef* o) { return INVALID_INDEX; }

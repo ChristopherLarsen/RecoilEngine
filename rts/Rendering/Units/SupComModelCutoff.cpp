@@ -163,15 +163,17 @@ namespace SupComModelCutoff {
 	}
 
 	void WriteDissolve(const CUnit* unit) {
-		auto& values = modelUniformsStorage.GetObjUniformsArray(unit).userDefined;
-		values[DISSOLVE_SLOT] = 1.0f - DissolveAlpha(unit);
 		// The rest of v[6] carries the construction front. Clear it on completion and slot reuse.
 		const auto* model = unit->model;
 		const auto layer = unit->beingBuilt && model
 			? KT1::Core::UnitMaterial::ConstructionLayer(unit->buildProgress, model->mins.y, model->CalcDrawHeight())
 			: KT1::Core::UnitMaterial::BuildLayer{};
-		values[DISSOLVE_SLOT + 1] = layer.remaining;
-		values[DISSOLVE_SLOT + 2] = layer.base;
-		values[DISSOLVE_SLOT + 3] = layer.inverseHeight;
+		modelUniformsStorage.ChangeObjUniforms(unit, [&, faded = 1.0f - DissolveAlpha(unit)](ModelUniformData& uni) {
+			auto& values = uni.userDefined;
+			values[DISSOLVE_SLOT] = faded;
+			values[DISSOLVE_SLOT + 1] = layer.remaining;
+			values[DISSOLVE_SLOT + 2] = layer.base;
+			values[DISSOLVE_SLOT + 3] = layer.inverseHeight;
+		});
 	}
 }
