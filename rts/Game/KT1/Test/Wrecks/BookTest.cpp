@@ -758,6 +758,26 @@ KT1_CASE("WRECK-DEF-TIMING", "death-wreck-timing: the def's death animation and 
 	KT1_CHECK_EQ(run(SHIP, 0.0f, 0.0f), 450);   // a def with no sink time keeps ship_s
 }
 
+KT1_CASE("WRECK-SHIP-FLOOR", "the same ship leaves its wreck sooner in shallow water, and never after its death animation") {
+	const auto run = [](float ground) {
+		Game g(30);
+		std::vector<DefFacts> defs = Defs();
+		defs[SHIP].deathAnimS = 20;
+		defs[SHIP].floorTouch = {10, 0.5f};
+		defs[SHIP].sinkScale = 4;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(Fixture());
+		g.world.ground = ground;
+		g.Spawn(LAND);
+		return g.Kill(LAND, SHIP, 10).wreck.at - 10;
+	};
+	KT1_CHECK_EQ(run(-16), 330);    // two map units: 11 s
+	KT1_CHECK_EQ(run(-80), 450);    // ten: 15 s
+	KT1_CHECK_EQ(run(-320), 600);   // forty: the animation ends first
+}
+
 KT1_CASE("WRECK-NAVAL-CLIP", "a naval unit that also walks: its death animation decides over water and plays no part ashore") {
 	// PARITY: URS0201 (T2-NAV-DEST-X), Unit.lua PlayAnimationThread and DeathThread
 	const auto run = [](bool naval, float ground) {

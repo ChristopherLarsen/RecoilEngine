@@ -52,6 +52,17 @@ KT1_CASE("WRECK-TIME-SEA", "a ship with a death animation leaves its wreck when 
 	KT1_CHECK_EQ(SeaSeconds(16.0f, 9.0f, false), 16.0f);   // a non-naval unit over water sinks without its animation
 }
 
+KT1_CASE("WRECK-TIME-FLOOR", "a ship's death animation ends when its hull touches the sea floor; in deep water at its own end") {
+	// PARITY: Unit.lua SeabedWatcher, with the path of UES0103 (T1-NAV-FRIG-A): touches at 11.9, 13.8 and 17 s, 23.333 s long
+	const auto near = [](float a, float b) { return std::abs(a - b) < 0.5f; };
+	const FloorTouch frigate{9.8f, 0.75f};
+	KT1_CHECK(near(ClipSeconds(23.333f, frigate, 2.5f), 11.9f));
+	KT1_CHECK(near(ClipSeconds(23.333f, frigate, 5), 13.8f));
+	KT1_CHECK(near(ClipSeconds(23.333f, frigate, 10), 17.0f));
+	KT1_CHECK_EQ(ClipSeconds(23.333f, frigate, 40), 23.333f);         // the clip ends first
+	KT1_CHECK_EQ(ClipSeconds(23.333f, FloorTouch{}, 2.5f), 23.333f);   // no path known
+}
+
 KT1_CASE("DEATH-MOTION-STRETCH", "a unit with no death clip plays its built-in fall or sink over the whole hold, never frozen") {
 	KT1_CHECK_EQ(MotionSeconds(0.2f, LandSeconds(0.2f, 3.5f)), 3.5f);   // land: the 0.2 s fall stretches to death_anim_s
 	KT1_CHECK_EQ(MotionSeconds(0.2f, LandSeconds(0.2f, 0.0f)), 0.2f);   // no death_anim_s: as before

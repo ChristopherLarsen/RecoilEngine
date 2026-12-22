@@ -448,13 +448,13 @@ void CKT1UnitScript::Killed() {
 	float seaS = 0;
 	if (sinksOverWater) {
 		if (d.ship || FloatsOnWater(unit->unitDef)) wreckDue = KT1::Wrecks::DueOf(unit->id);
+		const float depth = WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z));
 		if (wreckDue > f) seaS = static_cast<float>(wreckDue - f) / GAME_SPEED;
-		else if ((d.ship || d.naval) && d.deathAnimS > 0) seaS = d.deathAnimS;
+		else if ((d.ship || d.naval) && d.deathAnimS > 0) seaS = WT::ClipSeconds(d.deathAnimS, d.floorTouch, depth);
 		else {
 			const float blast = gsRNG.NextFloat();
 			const float accel = gsRNG.NextFloat();
-			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize),
-				WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z)), blast, accel);
+			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize), depth, blast, accel);
 		}
 	}
 	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, WT::LandAnimSeconds(d.deathAnimS, d.naval));

@@ -27,6 +27,7 @@
 #include "Game/KT1/Core/UnitScript/RocketVtol.h"
 #include "Game/KT1/Core/UnitScript/Scroller.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
 struct UnitDef;
@@ -115,6 +116,7 @@ private:
 		int shotLaunchDelay = 0;         // frames from the first aim to the launch
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
+		KT1::Core::Wrecks::Timing::FloorTouch floorTouch;   // customParams death_floor_s, death_floor_per_mu
 		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;

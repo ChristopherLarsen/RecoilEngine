@@ -46,6 +46,16 @@ inline float LandAnimSeconds(float animS, bool naval) { return naval ? 0.0f : an
 inline float LandSeconds(float delay, float animS) {
 	return animS > delay ? animS : delay;
 }
+// PARITY: Unit.lua SeabedWatcher ends a ship's death animation as soon as the hull touches the sea floor. We have no clips, so
+// the unit names when its original touches: `start` seconds plus `perMu` for each map unit of depth (a line through the clip's
+// own path). In deep water the animation's end comes first. start 0: not known, the whole animation counts.
+struct FloorTouch {
+	float start = 0;   // customParams.death_floor_s
+	float perMu = 0;   // customParams.death_floor_per_mu
+};
+inline float ClipSeconds(float animS, FloorTouch touch, float depth) {
+	return touch.start > 0 ? std::min(animS, touch.start + touch.perMu * depth) : animS;
+}
 // the choice Book::ShipSteps makes. A death over water: a ship with a death animation leaves its wreck when the animation ends (SeabedWatcher stops on
 // StopSink); any other sinking unit when its sinker reaches the sea floor
 inline float SeaSeconds(float sinkS, float animS, bool ship) {
