@@ -445,7 +445,11 @@ void Walk::Grant(uint32_t tag, float share, int32_t now, World& world) {
 		}
 	} else {
 		if (!world.Unit(job.target).exists) return;
-		if (job.kind == JobKind::CaptureGroup) {
+		if (job.kind == JobKind::CaptureOwn) {
+			// ECO-010 v4 R3: the captor's counter moves only when its own step is paid in full
+			if (!capture.FundOwn(job.builder, job.gain, job.cost.e * share)) return;
+			capture.Grant(job.builder, job.target, job.part);
+		} else if (job.kind == JobKind::CaptureGroup) {
 			if (!capture.Fund(job.target, job.gain, job.cost.e * share)) return;
 			// One request per target. Its consecutive jobs hold the independent counters of this step's captors.
 			for (size_t i = tag; i < jobs.size(); ++i) {

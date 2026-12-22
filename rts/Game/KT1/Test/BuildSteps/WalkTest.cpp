@@ -1177,7 +1177,8 @@ KT1_CASE("ECOB-WALK-CAPTURE-UNFINISHED", "an unfinished target is never captured
 	KT1_CHECK(r.world.units[3].team == 1);
 }
 
-KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time at one target cost") {
+// ECO-010 v4 R3: every captor pays E / Ti a step until the fastest is done. Runs `rates` to the hand-over.
+static float CaptureEnergy(KT1::Test::Case& testCase, const std::vector<float>& rates, int steps) {
 	Run r;
 	auto defs = Defs();
 	defs[SITE].buildTime = 400;
@@ -1186,24 +1187,40 @@ KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster u
 	values.captureFactor = 1.5f;
 	r.walk.Init(16, 2, values, defs, {CAPTURE_COMMAND});
 	r.world.Add(3, SITE, 1, 1, 60);
-	r.world.Add(4, BUILDER, 0, 1, 100);
-	for (const int32_t id : {1, 4}) {
-		Input speed = Change(Op::BuildSpeed, id);
-		speed.value = id == 1 ? 4.0f : 8.0f;
+	std::vector<int32_t> ids = {1};
+	for (int32_t id = 4; ids.size() < rates.size(); ++id) {
+		r.world.Add(id, BUILDER, 0, 1, 100);
+		ids.push_back(id);
+	}
+	for (size_t i = 0; i < ids.size(); ++i) {
+		Input speed = Change(Op::BuildSpeed, ids[i]);
+		speed.value = rates[i];
 		r.walk.Apply(speed);
 	}
 	float energy = 0;
-	for (int i = 0; i < 167; ++i) {
+	for (int i = 0; i < steps; ++i) {
 		r.world.asked.clear();
-		for (const int32_t id : {1, 4}) r.walk.Apply(Change(Op::CaptureStep, id, 3));
+		for (const int32_t id : ids) r.walk.Apply(Change(Op::CaptureStep, id, 3));
 		r.Step(3 * i);
-		KT1_CHECK(r.world.asked.size() == 3 && r.world.asked[1] == 0 && !r.world.Did("destroy 3"));
-		energy += r.world.asked[2];
-		r.walk.Grant(0, 1, 3 * i, r.world);
+		KT1_CHECK(r.world.asked.size() == 3 * ids.size() && !r.world.Did("destroy 3"));
+		for (size_t k = 0; k + 2 < r.world.asked.size(); k += 3) {
+			KT1_CHECK(r.world.asked[k + 1] == 0);
+			energy += r.world.asked[k + 2];
+		}
+		for (uint32_t tag = 0; tag < ids.size(); ++tag) r.walk.Grant(tag, 1, 3 * i, r.world);
 	}
-	KT1_CHECK(std::fabs(energy - 600) < 0.01f);
-	r.Step(501);
+	r.Step(3 * steps);
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
+	return energy;
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time, each paying its own rate") {
+	// 4 + 8: Ti 666 and 333, 167 steps: 600 x 167 x (1/333 + 1/666)
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {4, 8}, 167) - 451.3514f) < 0.01f);
+	// 8 + 8 + 4: Ti 333, 333 and 666, 111 steps: five sixths of the cost
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {8, 8, 4}, 111) - 500.0f) < 0.01f);
+	// equal captors pay the target's cost once
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {4, 4}, 333) - 600.0f) < 0.01f);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {

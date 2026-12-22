@@ -128,7 +128,7 @@ private:
 	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	enum class Stage : uint8_t { Idle, AfterBuild, UnitReclaim, UnitDestroy, Wrecks, CaptureSettle, CaptureDestroy,
 		CaptureCarry };
-	enum class JobKind : uint8_t { Build, Repair, Capture, CaptureGroup };
+	enum class JobKind : uint8_t { Build, Repair, Capture, CaptureGroup, CaptureOwn };
 	struct Job {
 		JobKind kind = JobKind::Build;
 		UnitId builder = NONE;

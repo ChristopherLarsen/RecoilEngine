@@ -111,7 +111,8 @@ void Walk::CaptureCarry(int32_t now, World& world) {
 	stage = Stage::CaptureSettle;
 }
 
-// REQ ECO-010 v3 R1 to R4: independent counters, one energy request for the target's progress.
+// REQ ECO-010 v4 R1 to R4: independent counters, and each captor asks its own army for its own cost a step
+// (PARITY:faf-re CUnitCaptureTask.cpp), so several captors pay E x ceil(Tmin / N) x sum(1 / Ti) in all.
 // KT1 hot
 void Walk::CaptureWalk(int32_t now, World& world) {
 	walk.clear();
@@ -148,9 +149,6 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		const bool unfinished = world.Unit(target).progress < 1.0f;
 		float cost = unfinished ? 0.0f : Def(targetDef).energy;
 		for (const int32_t def : cargo.defs) cost += Def(def).energy;
-		const auto tag = static_cast<uint32_t>(jobs.size());
-		float current = 0;
-		capture.Progress(target, current);
 		float best = -1;
 		int32_t team = NONE;
 		for (; i < end; ++i) {
@@ -165,21 +163,17 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 			for (const int32_t def : cargo.defs) ticks += duration(def);
 			float next = 0;
 			const float step = capture.Offer(b, army, target, now, count, ticks, next);
-			jobs.push_back({JobKind::CaptureGroup, b, target, step, 0, {}});
+			const float own = 1.0f / ticks;   // whole even when the counter clamps, as the original
+			const float request = std::clamp(own - capture.Banked(b), 0.0f, own);
+			const auto tag = static_cast<uint32_t>(jobs.size());
+			jobs.push_back({JobKind::CaptureOwn, b, target, step, own, {0, request}});
+			world.Request(army, {0, TeamAt(army).isFixed ? 0.0f : cost * request}, NONE, tag);
 			if (next > best || (next == best && army < team)) {
 				best = next;
 				team = army;
 			}
 		}
-		// The leading army pays for the advance once. Keep a full step's demand under shortage,
-		// trimming the last request so prepaid energy never takes the total over the unit cost.
-		const float advance = std::max(0.0f, best - current);
-		const float request = std::clamp(1.0f - current - capture.Prepaid(target), 0.0f, advance);
-		jobs[tag].gain = advance;
-		jobs[tag].cost.e = request;
 		world.Note(Column::CaptureTeam, target, 0, static_cast<float>(team));
-		const float energy = TeamAt(team).isFixed ? 0.0f : cost * request;
-		world.Request(team, {0, energy}, NONE, tag);
 	}
 	for (const UnitId b : captorList) world.EndCapture(b, At(b).captureStep);
 	for (const UnitId b : captors) At(b).captureStep = NONE;
