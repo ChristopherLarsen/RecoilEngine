@@ -13,6 +13,33 @@ namespace KT1::Core::Move {
 // How many standing units on the way are gone round from a distance. The old rule leaves a single one to the slide at contact.
 inline constexpr int StandersGoneRound(bool singleToo) { return singleToo ? 1 : 2; }
 
+// How long a refused look for a way round one standing unit rests, in frames. PARITY: the look ahead runs each 7th tick of 0.1 s.
+// (A crowd keeps its own shorter interval.)
+inline constexpr int STANDER_RELOOK_FRAMES = 21;
+
+// The way round what stands on the line to the goal, in the mover's own frame: u ahead along the line, v to its right. The
+// obstacle spans u0..u1 and v0..v1; half is the mover's half footprint, clear the gap kept, len the distance to the goal.
+struct WayRound {
+	bool shortOfGoal;     // the obstacle ends far enough before the goal: only then is it gone round
+	float nearU, farU;    // the two corners' distance ahead (nearU never behind the mover)
+	float rightV, leftV;  // the corners' offset on either side
+	int first;            // the side tried first, 1 right, -1 left: away from the obstacle's centre, else the shorter, else right
+};
+
+inline constexpr WayRound RoundStanders(float u0, float u1, float v0, float v1, float half, float clear, float len)
+{
+	WayRound w = {};
+	w.shortOfGoal = !(u1 <= 0.0f || u1 > len - half + 0.01f);
+	w.rightV = v1 + half + clear;
+	w.leftV = v0 - half - clear;
+	const float vc = 0.5f * (v0 + v1);
+	w.first = (vc < -0.5f) ? 1 : ((vc > 0.5f) ? -1 : ((w.rightV <= -w.leftV) ? 1 : -1));
+	const float nu = u0 - half - clear;
+	w.nearU = (nu > 0.0f) ? nu : 0.0f;
+	w.farU = u1 + half + clear;
+	return w;
+}
+
 // The stuck count at a slow update. The old rule steps down by one when the unit gets on; restOnly is the original's: a unit
 // that moves at all is not stuck, and its count starts again.
 inline constexpr int NextStuckCount(int count, bool idling, bool moving, int limit, bool restOnly)
