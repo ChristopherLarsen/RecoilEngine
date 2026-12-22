@@ -75,7 +75,7 @@ std::vector<float> SoftStopTags(const Orders& orders, bool started) {
 	return tags;
 }
 
-// PARITY:orders.lua Stop of the original's interface (OR3a): a missile launcher that is no builder never gets the engine's
+// PARITY:orders.lua Stop of the original's interface (OR3a): a missile launcher that builds nothing else never gets the engine's
 // Stop, which would throw the missile away. Its orders are cleared; a missile in the making is kept and the launcher paused,
 // unless it is already. The pause is the wait at the front of the queue, so that one stays.
 struct LauncherStop { std::vector<float> tags; bool pause = false; };

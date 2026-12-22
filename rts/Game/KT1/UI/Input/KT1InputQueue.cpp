@@ -868,7 +868,7 @@ private:
 		std::vector<int> others;
 		for (const int u: units) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || d->builder || !d->params.contains("spc_silo_kind")) {
+			if (d == nullptr || d->options > 0 || !d->params.contains("spc_silo_kind")) {   // one that builds units too gets the real Stop
 				others.push_back(u);
 				continue;
 			}
