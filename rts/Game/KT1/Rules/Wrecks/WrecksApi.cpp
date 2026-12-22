@@ -16,6 +16,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 
 namespace KT1::Wrecks {
@@ -43,12 +44,23 @@ struct Rebuild {
 	float share = 0;
 };
 
+// the kind a kind upgrades into, -1 none
+int UpgradeOf(int def) {
+	const UnitDef* d = unitDefHandler->GetUnitDefByID(def);
+	if (d == nullptr) return -1;
+	const auto it = d->customParams.find("eco_upgrade_to");
+	if (it == d->customParams.end()) return -1;
+	const UnitDef* to = unitDefHandler->GetUnitDefByName(it->second);
+	return to != nullptr ? to->id : -1;
+}
+
 // PARITY:09-013 look again at creation, since a blocked order may wait, be cancelled or lose the wreck.
 Rebuild Match(int builder, int def, float x, float z) {
 	System* system = Live();
 	if (!system || !system->Ready() || builder < 0) return {};
 	const CUnit* b = unitHandler.GetUnit(builder);
-	if (!b || !Engineer(*b->unitDef)) return {};
+	if (!b) return {};
+	const bool engineer = Engineer(*b->unitDef);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x, 0, z), 1.0f, false);   // DESIGN: narrow query, exact coordinates below
 	Rebuild result;
@@ -57,10 +69,11 @@ Rebuild Match(int builder, int def, float x, float z) {
 		const auto it = f->modParams.find(SOURCE_DEF);
 		if (it == f->modParams.end()) continue;
 		const auto* source = std::get_if<float>(&it->second.value);
-		if (!source || *source != static_cast<float>(def)) continue;
-		const float share = system->Core().RebuildShare(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z,
+		if (!source || !CW::RebuildsOver(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z, UpgradeOf)) continue;
+		// another kind of the line, or a builder that is no engineer: the wreck goes and nothing is given
+		const float share = !engineer ? 0.0f : system->Core().RebuildShare(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z,
 			f->resources.metal, f->defResources.metal, f->reclaimLeft, system->World());
-		if (share > 0) result = {f->id, share};
+		result = {f->id, share};
 	}
 	return result;
 }
@@ -79,8 +92,10 @@ void StartRebuild(int builder, int unit) {
 	if (match.feature < 0) return;
 	CFeature* f = featureHandler.GetFeature(match.feature);
 	if (!f || f->deleteMe) return;
-	Doors::Health(*u, u->maxHealth * match.share);
-	Doors::Param(*u, REBUILT, u->health, LuaRulesParams::RULESPARAMLOS_PRIVATE);
+	if (match.share > 0) {
+		Doors::Health(*u, u->maxHealth * match.share);
+		Doors::Param(*u, REBUILT, u->health, LuaRulesParams::RULESPARAMLOS_PRIVATE);
+	}
 	// DeleteFeature is deferred. Clear the resources immediately so they cannot also pay a reclaim order.
 	f->resources.metal = f->resources.energy = f->reclaimLeft = 0;   // KT1 lint: allow direct-write Writer checks the mode
 	featureHandler.DeleteFeature(f);   // KT1 lint: allow direct-write Writer checks the mode

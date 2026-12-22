@@ -37,6 +37,21 @@ struct Pause {
 	Placed placed;                     // Placed
 };
 
+// PARITY:09-013 a new structure takes away a wreck on its exact spot when the wreck is of a kind of its own line: the kind
+// itself or one it upgrades into (the original's RebuildBonusIds; its CUnitMobileBuildTask neither reclaims such a wreck nor
+// keeps it). next(d): the kind d upgrades into, -1 none. Health is given for the same kind alone (Book::RebuildShare).
+template<typename Next>
+bool RebuildsOver(int def, float x, float z, int sourceDef, float wx, float wz, const Next& next) {
+	if (x != wx || z != wz)
+		return false;
+	constexpr int LINE_MAX = 8;   // DESIGN: no line is longer; ends a loop in the data
+	for (int d = def, i = 0; d >= 0 && i < LINE_MAX; d = next(d), i++) {
+		if (d == sourceDef)
+			return true;
+	}
+	return false;
+}
+
 class Book {
 public:
 	// a new game or a Lua reload: nothing is kept. frame: the current step.
