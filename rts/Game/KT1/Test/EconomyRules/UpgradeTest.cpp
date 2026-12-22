@@ -1,8 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EconomyRules core, engine-free: structure upgrades and unit enhancements. Names, numbers and ids are the tests' own.
 
-#include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Core/Economy/EconomySave.h"
+#include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <algorithm>
@@ -855,7 +857,11 @@ KT1_CASE("UPG-DS160-ADJACENT-UPGRADE-COST", "DS-000160: an upgrade costs each bu
 
 namespace {
 
+namespace AD = KT1::Core::EconomyRules::Adjacency;
 namespace EC = KT1::Core::Economy;
+namespace SH = KT1::Core::Shields;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::Writer;
 
 // one army with a full store and no income, and a radar of 20 energy a second that upgrades itself: 780 of work at 13 a second,
 // 180 mass and 3600 energy (the original's T1 to T2 radar), so 60 energy a second on top
@@ -872,12 +878,30 @@ struct RadarArmy : EC::World {
 	bool Takes(int32_t, int32_t) const override { return false; }
 };
 
+EC::DefEconomy Upkeep20() {
+	EC::DefEconomy d;
+	d.upkeep = {0, 20};
+	return d;
+}
+
+EC::DefEconomy Radar() {
+	EC::DefEconomy d = Upkeep20();
+	d.radar = 920;
+	return d;
+}
+
+EC::DefEconomy Sonar() {
+	EC::DefEconomy d = Upkeep20();
+	d.sonar = 920;
+	return d;
+}
+
 struct RadarUpgrade {
 	struct Units : Fake {
 		EC::EconomyStep* economy = nullptr;
 		void Suspend(UnitId u, bool off) override { economy->Units().SetWorkSuspended(u, off); }   // as UpgradeWorld::Suspend
 	};
-	explicit RadarUpgrade(int stepsPerSecond) {
+	explicit RadarUpgrade(int stepsPerSecond, const EC::DefEconomy& def = Radar()) {
 		EC::StepValues v;
 		v.stepsPerSecond = static_cast<float>(stepsPerSecond);
 		v.stepsPerSettle = stepsPerSecond / 10;
@@ -893,10 +917,21 @@ struct RadarUpgrade {
 		d[1].energy = 3600;
 		up.Reset(Values(10), d);                     // asks once a settle
 		units.units[RadarArmy::RADAR] = {0};
-		EC::DefEconomy radar;
-		radar.upkeep = {0, 20};
-		radar.radar = 920;
-		economy.Units().Finished(RadarArmy::RADAR, radar);
+		economy.Units().Finished(RadarArmy::RADAR, def);
+	}
+	float Progress() const { return up.Find(RadarArmy::RADAR) != nullptr ? up.Find(RadarArmy::RADAR)->progress : -1.0f; }
+	bool Covers() const { return economy.FieldScale(RadarArmy::RADAR) == 1.0f; }
+	// the game goes on from another's saved economy and upgrades
+	bool LoadFrom(const RadarUpgrade& other) {
+		Writer e, u;
+		EC::SaveAccess::Save(other.economy, e);
+		KT1::Core::EconomyRules::SaveAccess::Save(other.up, u);
+		const std::string economyBytes = e.Bytes(), upgradeBytes = u.Bytes();
+		Reader er(economyBytes), ur(upgradeBytes);
+		army = other.army;
+		now = other.now;
+		return EC::SaveAccess::Load(economy, er) && er.Ok() && er.AtEnd() &&
+			KT1::Core::EconomyRules::SaveAccess::Load(up, ur) && ur.Ok() && ur.AtEnd();
 	}
 	void Order(int command) { up.Command(RadarArmy::RADAR, 0, command, false, false, std::nullopt, units); }
 	// runs for these seconds; the energy taken a second
@@ -912,7 +947,7 @@ struct RadarUpgrade {
 			army.stored = economy.Store(0);
 			now += economy.Values().stepsPerSettle;
 			covers = covers && economy.FieldScale(RadarArmy::RADAR) == 1.0f && economy.Units().UpkeepOn(RadarArmy::RADAR);
-			for (const EC::FieldWrite& f : economy.FieldWrites()) covers = covers && f.range > 0;
+			for (const EC::FieldWrite& f : economy.FieldWrites()) { covers = covers && f.range > 0; sonar = f.sonar; }
 		}
 		return (before - army.stored.e) / static_cast<float>(seconds);
 	}
@@ -922,6 +957,7 @@ struct RadarUpgrade {
 	Upgrades up;
 	EC::Step now = 0;
 	bool covers = true;                              // at every settle since it was last set
+	bool sonar = false;                              // the last field written was a sonar's
 };
 
 } // namespace
@@ -951,4 +987,177 @@ KT1_RATE_CASE("UPG-RADAR-DRAW", "WINDOW-2026-11-12-B U4: a radar draws 20 energy
 	r.Order(UP);
 	r.Run(1);
 	KT1_CHECK(std::fabs(r.Run(2) - 80.0f) < 0.5f);
+}
+
+KT1_RATE_CASE("UPG-SONAR-ON", "a sonar keeps its coverage and its one upkeep while it upgrades, by the rule a radar has") {
+	RadarUpgrade r(testCase.StepsPerSecond(), Sonar());
+	r.Run(1);
+	KT1_CHECK(r.sonar && r.covers);
+	r.Order(UP);
+	r.Run(1);
+	KT1_CHECK(std::fabs(r.Run(2) - 80.0f) < 0.5f);
+	KT1_CHECK(r.covers && r.Progress() > 0);
+	r.Order(STOP);
+	r.Run(1);
+	KT1_CHECK(r.covers && r.up.Count() == 0);
+	KT1_CHECK(std::fabs(r.Run(2) - 20.0f) < 0.2f);
+}
+
+KT1_RATE_CASE("UPG-RADAR-WHOLE-COST", "a whole upgrade costs its price and one upkeep: none paid twice, none left out") {
+	RadarUpgrade r(testCase.StepsPerSecond());
+	r.Run(1);
+	const EC::Amounts before = r.army.stored;
+	r.Order(UP);
+	r.Run(59);                                       // 780 of work at 13 a second: 60 s
+	KT1_CHECK(r.up.Count() == 1);
+	r.Run(2);
+	KT1_CHECK(r.up.Count() == 0 && r.covers);
+	KT1_CHECK(std::fabs((before.e - r.army.stored.e) - (3600.0f + 61 * 20.0f)) < 3.0f);
+	KT1_CHECK(std::fabs((before.m - r.army.stored.m) - 180.0f) < 0.5f);
+}
+
+KT1_RATE_CASE("UPG-RADAR-SWITCHED-OFF", "a radar off before its upgrade stays off and pays no upkeep; switching it does not stop the upgrade") {
+	RadarUpgrade r(testCase.StepsPerSecond()), untouched(testCase.StepsPerSecond());
+	r.army.on = false;
+	r.Run(1);
+	untouched.Run(1);
+	KT1_CHECK(!r.Covers());
+	r.Order(UP);
+	untouched.Order(UP);
+	r.Run(1);
+	untouched.Run(1);
+	KT1_CHECK(!r.Covers() && !r.economy.Units().UpkeepOn(RadarArmy::RADAR));
+	KT1_CHECK(std::fabs(r.Run(2) - 60.0f) < 0.5f);   // the upgrade alone
+	untouched.Run(2);
+	KT1_CHECK(!r.Covers());
+	r.army.on = true;
+	r.Run(1);
+	untouched.Run(1);
+	KT1_CHECK(r.Covers());
+	r.army.on = false;
+	r.Run(1);
+	untouched.Run(1);
+	KT1_CHECK(!r.Covers());
+	KT1_CHECK(r.Progress() > 0 && r.Progress() == untouched.Progress());
+	r.Order(STOP);
+	r.Run(1);
+	KT1_CHECK(r.up.Count() == 0 && !r.Covers());     // the end of the upgrade does not switch it on
+}
+
+KT1_RATE_CASE("UPG-RADAR-LOW-ENERGY", "an empty store switches an upgrading radar off, and it returns at the return level; the upgrade stays") {
+	RadarUpgrade r(testCase.StepsPerSecond());
+	r.Order(UP);
+	r.Run(1);
+	KT1_CHECK(r.Covers());
+	r.army.stored.e = 0;
+	r.Run(2);
+	const float held = r.Progress();
+	KT1_CHECK(!r.Covers() && !r.economy.Units().UpkeepOn(RadarArmy::RADAR) && held > 0);
+	r.army.stored.e = 4000;                          // below a tenth of the 50000 store, and past the field's restart wait
+	r.Run(8);
+	KT1_CHECK(!r.Covers() && r.Progress() > held);
+	r.army.stored.e = 20000;
+	r.Run(1);
+	KT1_CHECK(r.Covers() && r.up.Count() == 1);
+}
+
+KT1_RATE_CASE("UPG-RADAR-SAVE", "a game saved in the middle of an upgrade goes on alike: coverage, energy a second and progress") {
+	RadarUpgrade a(testCase.StepsPerSecond()), b(testCase.StepsPerSecond());
+	a.Run(1);
+	a.Order(UP);
+	a.Run(3);
+	KT1_CHECK(b.LoadFrom(a));
+	KT1_CHECK(b.Covers() && b.Progress() == a.Progress() && b.Progress() > 0);
+	const float drawA = a.Run(3), drawB = b.Run(3);
+	KT1_CHECK(b.covers && drawA == drawB && b.Progress() == a.Progress());
+	KT1_CHECK(std::fabs(drawB - 80.0f) < 0.5f);
+}
+
+KT1_RATE_CASE("UPG-RADAR-OLD-SAVE", "a save from under the old rule holds the radar suspended until that upgrade is cancelled; it is not rewritten") {
+	RadarUpgrade a(testCase.StepsPerSecond()), b(testCase.StepsPerSecond());
+	a.Run(1);
+	a.Order(UP);
+	a.economy.Units().SetWorkSuspended(RadarArmy::RADAR, true);   // as the old rule left it
+	a.Run(2);
+	KT1_CHECK(b.LoadFrom(a));
+	b.Run(2);
+	KT1_CHECK(!b.Covers() && b.Progress() > a.Progress());
+	b.Order(STOP);
+	b.Run(1);
+	KT1_CHECK(b.Covers() && b.up.Count() == 0);
+	b.Order(UP);                                     // the next one is under the new rule
+	b.Run(1);
+	KT1_CHECK(b.Covers());
+}
+
+KT1_RATE_CASE("UPG-SHIELD-UP", "BLD-003 case P: a shield keeps its bubble and its one upkeep while it upgrades, and drains with an empty store") {
+	RadarUpgrade r(testCase.StepsPerSecond(), Upkeep20());
+	constexpr int DEF = 1;
+	SH::ShieldState shields;
+	shields.stepsPerSecond = testCase.StepsPerSecond();
+	shields.defs.resize(2);
+	shields.hasDef = {false, true};
+	SH::ShieldDef& d = shields.defs[DEF];
+	d.kind = SH::Kind::Bubble;
+	d.max = 1000;
+	d.radius = 100;
+	d.decay = 1;
+	d.paidUpkeep = true;
+	shields.UnitCreated(RadarArmy::RADAR, DEF);
+	int step = 0;
+	// as the rule steps a shield: the army's power, never whether the unit upgrades
+	const auto second = [&] {
+		const float draw = r.Run(1);
+		for (int i = 0; i < shields.stepsPerSecond; ++i) {
+			SH::StepInputs in;
+			in.upkeepRequested = true;
+			in.powerFraction = r.economy.PowerFraction(0);
+			in.depleted = r.economy.Depleted(0);
+			SH::StepShield(shields, *shields.Find(RadarArmy::RADAR), step++, in);
+		}
+		return draw;
+	};
+	second();
+	r.Order(UP);
+	second();
+	KT1_CHECK(std::fabs(second() - 80.0f) < 0.5f);
+	const SH::Shield& s = *shields.Find(RadarArmy::RADAR);
+	KT1_CHECK(s.up && s.health == 1000.0f && r.Progress() > 0);
+	r.army.stored.e = 0;
+	for (int i = 0; i < 4; ++i) second();
+	KT1_CHECK(!s.up && r.up.Count() == 1);
+}
+
+KT1_RATE_CASE("UPG-GIVER-ON", "BLD-003 case Q: an upgrading extractor produces and gives its neighbour the bonus; switched off it gives none") {
+	EC::DefEconomy extractor = Upkeep20();
+	extractor.production = {2, 0};
+	RadarUpgrade r(testCase.StepsPerSecond(), extractor);
+	r.army.stored.m = 1000;
+	std::vector<AD::DefInput> defs(2);
+	for (AD::DefInput& in : defs) in.width = in.depth = 2;
+	defs[0].code = "extractor";
+	defs[0].gives.mass = 0.5f;
+	defs[1].code = "maker";
+	defs[1].productionMass = 1;
+	AD::Adjacency adjacency;
+	adjacency.Reset(defs);
+	constexpr int MAKER = 4;
+	float bonus = 0;
+	const auto set = [&](int unit, const AD::Factors& f) { if (unit == MAKER) bonus = f.mass; };
+	// the giver's rule, as the system asks it before each settle
+	const auto second = [&] {
+		const float before = r.army.stored.m;
+		r.Run(1);
+		adjacency.SetGiving(RadarArmy::RADAR, r.economy.Units().UpkeepOn(RadarArmy::RADAR), 1, set);
+		return r.army.stored.m - before;
+	};
+	adjacency.Add(RadarArmy::RADAR, 0, 0, 80, 80, 1, set);
+	adjacency.Add(MAKER, 1, 0, 96, 80, 1, set);
+	KT1_CHECK(std::fabs(second() - 2.0f) < 0.01f && bonus == 1.5f);
+	r.Order(UP);
+	second();
+	KT1_CHECK(std::fabs(second() - (2.0f - 3.0f)) < 0.05f && bonus == 1.5f);   // 2 made, 3 a second for the upgrade
+	r.army.on = false;
+	second();
+	KT1_CHECK(bonus == 1.0f && r.up.Count() == 1);
 }
