@@ -440,35 +440,57 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: no repair at the mass gate, one 
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
 }
 
-KT1_RATE_CASE("ORD-ACT-PATROL-EDGE", "exactly 75 % of a store is not near full: the wreck or tree is taken, not the repair; exactly 90 % of health needs none") {
-	// PARITY: CUnitPatrolTask.cpp:575-578 (stored > max x 0.75), 644-655 (props), 674-675 (allies, health >= max x 0.9)
+KT1_RATE_CASE("ORD-ACT-PATROL-EDGE", "one float step below, at and above 75 % of a store and 90 % of health: the job and the target the builder takes") {
+	// PARITY: CUnitPatrolTask.cpp:575-578 (near full: stored > max x 0.75), 631-640 (a prop only for a store that is not near
+	// full), 674-675 (an ally only with both stores near full, and not at health >= max x 0.9)
 	Rig rig(testCase.StepsPerSecond());
 	rig.params.massGate = rig.params.energyGate = 0.75f;
 	rig.params.repairThreshold = 0.9f;
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
-	rig.Put(3, DEF_TANK, 0, 120, 100, 89);   // of 100
-	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
-	rig.world.features[6] = {200, 100};
+	rig.Put(3, DEF_TANK, 0, 120, 100);       // the ally: nearest, of 100 health
+	rig.world.features[6] = {200, 100};      // a wreck: mass only
 	rig.world.wreckIds = {6};
-	rig.world.features[9] = {190, 100};
+	rig.world.features[9] = {190, 100};      // a tree: energy only
 	rig.world.yields[6] = {20.0f, 0.0f};
 	rig.world.yields[9] = {0.0f, 20.0f};
-	const auto run = [&](float mass, float energy, float health) {
+	const float under = std::nextafter(0.75f, 0.0f), at = 0.75f, over = std::nextafter(0.75f, 1.0f);
+	const float hurt = std::nextafter(90.0f, 0.0f), edge = 90, sound = std::nextafter(90.0f, 100.0f);
+	constexpr int NONE = 0, ALLY = 3, WRECK = MAX_UNITS + 6, TREE = MAX_UNITS + 9;
+	struct Row { float mass, energy, health; int target; };
+	const Row rows[] = {
+		// mass across its edge, energy full, the ally below 90 %
+		{under, 1, hurt, WRECK}, {at, 1, hurt, WRECK}, {over, 1, hurt, ALLY},
+		// the same with the ally at and above 90 %: no repair, and above the edge nothing at all
+		{under, 1, edge, WRECK}, {at, 1, edge, WRECK}, {over, 1, edge, NONE},
+		{under, 1, sound, WRECK}, {at, 1, sound, WRECK}, {over, 1, sound, NONE},
+		// energy across its edge, mass full
+		{1, under, hurt, TREE}, {1, at, hurt, TREE}, {1, over, hurt, ALLY},
+		// both stores together
+		{under, under, hurt, TREE}, {at, at, hurt, TREE}, {over, over, hurt, ALLY},
+	};
+	for (const Row& row : rows) {
 		rig.state.own[rig.state.SlotOf(2)] = {};
 		rig.state.picks[rig.state.SlotOf(2)] = {};
 		rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
 		rig.world.log.clear();
-		rig.world.massShare = mass;
-		rig.world.energyShare = energy;
-		rig.world.units[3].health = health;
+		rig.world.massShare = row.mass;
+		rig.world.energyShare = row.energy;
+		rig.world.units[3].health = row.health;
 		Actor a = rig.At(0);
 		CheckPatrol(a, 2);
-		return rig.world.log.empty() ? std::string() : rig.world.log.back();
-	};
-	KT1_CHECK_EQ(run(0.75f, 1, 89), std::string("insert 2 reclaim 1006"));   // mass at the edge: the wreck
-	KT1_CHECK_EQ(run(1, 0.75f, 89), std::string("insert 2 reclaim 1009"));   // energy at the edge: the tree
-	KT1_CHECK_EQ(run(0.7501f, 0.7501f, 89), std::string("insert 2 repair 3"));
-	KT1_CHECK_EQ(run(1, 1, 90), std::string());                              // exactly 90 %: nothing to do
+		const std::vector<OrderView>& queue = rig.world.queues[2];
+		KT1_CHECK(queue.back().kind == CommandKind::Patrol);       // the patrol stays behind the job
+		if (row.target == NONE) {
+			KT1_CHECK(rig.world.log.empty() && queue.size() == 1 && rig.Own(2).kind == OwnKind::None);
+			continue;
+		}
+		const bool repair = row.target == ALLY;
+		KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+		KT1_CHECK(rig.Own(2).kind == (repair ? OwnKind::Repair : OwnKind::Reclaim));
+		KT1_CHECK_EQ(int(rig.Own(2).target), row.target);
+		KT1_CHECK(queue.size() == 2 && queue.front().kind == (repair ? CommandKind::Repair : CommandKind::Reclaim));
+		KT1_CHECK_EQ(int(queue.front().params[0]), row.target);
+	}
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-TREE-ENERGY", "L20174 parity: mass store full, energy store with room: a tree (energy) is reclaimed, a wreck (mass) is not") {

@@ -3,6 +3,7 @@
 // time matters. The expected behaviour is ord_orders.lua's.
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "../KT1Test.h"
@@ -247,8 +248,8 @@ KT1_RATE_CASE("AM-BUILDER", "an armed builder repairs near the route; an enemy e
 	builder.Set(Ord::DefFlag::Repairs, true);
 	builder.Set(Ord::DefFlag::IsBuilder, true);
 	run.world.Add(1, 0, 0, builder);
-	run.world.Add(2, 200, 0, Soldier()).health = 76;     // above the repair threshold
-	run.world.Add(3, 250, 50, Soldier()).health = 75;
+	run.world.Add(2, 200, 0, Soldier()).health = 75;     // at the repair threshold: none (PARITY: CUnitPatrolTask.cpp:675)
+	run.world.Add(3, 250, 50, Soldier()).health = 74;
 	run.world.Add(4, 50, 300, Soldier()).health = 10;    // off the route
 	run.Start(1, 1000, 0);
 	run.world.Take();
@@ -299,6 +300,23 @@ KT1_RATE_CASE("AM-BUILDER-ONE-JOB", "repairs, map objects and standing enemies c
 		run.world.Add(1, 0, 0, Builder());
 		run.world.Add(2, row.friendX, 0, Soldier()).health = 10;
 		run.world.wrecks = row.wrecks;
+		run.Start(1, 1000, 0);
+		run.world.Take();
+		run.Step();
+		KT1_CHECK_EQ(run.world.Take(), std::string(row.want));
+	}
+}
+
+KT1_RATE_CASE("AM-BUILDER-EDGE", "an ally one float step below 90 % of health is repaired; at 90 % and above the farther wreck is taken instead") {
+	// PARITY: CUnitPatrolTask.cpp:675, health >= max x 0.9 is skipped
+	struct Row { float health; const char* want; };
+	const Row rows[] = {{std::nextafter(90.0f, 0.0f), "repair 1 2"}, {90, "reclaim 1 4"}, {std::nextafter(90.0f, 100.0f), "reclaim 1 4"}};
+	for (const Row& row : rows) {
+		Run run;
+		run.config.patrol.repair_threshold = 0.9f;
+		run.world.Add(1, 0, 0, Builder());
+		run.world.Add(2, 100, 0, Soldier()).health = row.health;
+		run.world.wrecks = {{4, 200, 0, 5}};                  // 200^2 is more than 100^2 x 2
 		run.Start(1, 1000, 0);
 		run.world.Take();
 		run.Step();
