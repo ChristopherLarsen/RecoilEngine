@@ -43,6 +43,12 @@ struct SiteKeys {
 	}
 };
 
+// A dragged row, box or wall issues no order for a step that cannot be built; the other steps keep their order.
+// PARITY: IssueBuildDragOrders gives a step an order only if USERUNIT_CanBeBuiltAt passes, for a single site too
+// (faf-re moho/ui/UiRuntimeTypes.cpp:8713-8717, 8765-8768; moho/unit/core/UserUnit.cpp:3240: ground, structures, queued sites).
+template<class Sites, class Refused>
+void DropRefused(Sites& sites, Refused refused) { std::erase_if(sites, refused); }
+
 // A mixed selection can start its queues on different parts of the same template.
 // Skipped and duplicate sites consume no builder's first (unshifted) order.
 template<class Sites, class CanBuild, class Give>

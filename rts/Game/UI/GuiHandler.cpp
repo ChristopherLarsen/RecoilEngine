@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/UI/HudHost/Handler.h"
@@ -2042,28 +2043,17 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 			if (buildInfos.empty())
 				return Command(CMD_STOP);
 
-			if (buildInfos.size() == 1) {
+			// KT1: no order for a site or a dragged step that cannot be built, or that lies over another builder's queued site
+			// TODO: maybe also check out-of-range for immobile builder?
+			KT1::Core::HudPlacement::DropRefused(buildInfos, [](const BuildInfo& at) {
 				CFeature* feature = nullptr;
-
-				// TODO: maybe also check out-of-range for immobile builder?
-				if (!CGameHelper::TestUnitBuildSquare(buildInfos[0], feature, gu->myAllyTeam, false))
-					return defaultRet;
-				const BuildInfo& at = buildInfos[0];
-				if (KT1::Placement::OverQueuedSite(at.def->id, at.pos.x, at.pos.z, at.buildFacing, gu->myTeam,
-						[](int id) { return selectedUnitsHandler.selectedUnits.find(id) != selectedUnitsHandler.selectedUnits.end(); }) != nullptr)
-					return defaultRet;
-
-			}
-
-			// PARITY: a dragged line or wall issues no order for a step that cannot be built (original IssueBuildDragOrders)
-			if (buildInfos.size() > 1) {
-				std::erase_if(buildInfos, [](const BuildInfo& at) {
-					CFeature* feature = nullptr;
-					return CGameHelper::TestUnitBuildSquare(at, feature, gu->myAllyTeam, false) == CGameHelper::BUILDSQUARE_BLOCKED;
-				});
-				if (buildInfos.empty())
-					return defaultRet;
-			}
+				if (CGameHelper::TestUnitBuildSquare(at, feature, gu->myAllyTeam, false) == CGameHelper::BUILDSQUARE_BLOCKED)
+					return true;
+				return KT1::Placement::OverQueuedSite(at.def->id, at.pos.x, at.pos.z, at.buildFacing, gu->myTeam,
+					[](int id) { return selectedUnitsHandler.selectedUnits.find(id) != selectedUnitsHandler.selectedUnits.end(); }) != nullptr;
+			});
+			if (buildInfos.empty())
+				return defaultRet;
 
 			if (!preview) {
 				// only issue if more than one entry, i.e. user created some
