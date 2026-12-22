@@ -89,6 +89,7 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	if (!v->decals.empty() && !out.water && state.decals && !out.far && !out.fogged) out.decals = ByName(c.decalSets, v->decals);
 	if (!v->bodies.empty() && !out.water && !out.far && !out.fogged && !state.overview && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
+	if (!v->effect.empty() && !out.far && !out.fogged && !state.overview && !state.reduced) out.effect = &v->effect;
 	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced && !out.fogged;
 	out.shake = v->shake.empty() ? nullptr : &v->shake;
 	if (state.reduceMotion) out.flashScale = c.flashDim;

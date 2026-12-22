@@ -147,6 +147,33 @@ KT1_CASE("NUKE-SWITCHES", "lights, decals, shake and reduce motion") {
 	KT1_CHECK(!p.pulse && Near(p.flashScale, 0.35f));
 }
 
+KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen near by: not in fog, far off, in the overview or reduced") {
+	NukeConfig c = Set();
+	NukePlan p;
+	Planned(c, {}, p);
+	KT1_CHECK(p.ok && p.effect == nullptr);            // none named: as before
+	c.variants[0].effect = c.variants[1].effect = "flares";
+	Planned(c, {}, p);
+	KT1_CHECK(p.effect != nullptr && *p.effect == "flares");
+	NukeState s;
+	s.water = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.effect != nullptr);
+	for (int k = 0; k < 4; ++k) {
+		s = {};
+		if (k == 0) s.fogged = true;
+		if (k == 1) s.reduced = true;
+		if (k == 2) s.overview = true;
+		if (k == 3) s.dist = 9001.0f;
+		Planned(c, s, p);
+		KT1_CHECK(p.ok && p.effect == nullptr);
+	}
+	s = {};
+	s.dist = 7000.0f;                                  // past the last distance of a tiered blast
+	Planned(c, s, p, "tiered");
+	KT1_CHECK(!p.ok && p.effect == nullptr);
+}
+
 KT1_CASE("NUKE-SEED", "the same seed gives the same particles, another seed others; the plan's count is emitted") {
 	const NukeConfig c = Set();
 	NukePlan p;

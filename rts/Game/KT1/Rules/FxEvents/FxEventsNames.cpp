@@ -7,6 +7,8 @@
 
 #include <vector>
 
+#include "Game/KT1/Data/Json.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaSyncedRead.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
@@ -21,6 +23,7 @@ namespace {
 
 constexpr const char* FACTS_FILE = "gamedata/kt1/fxfacts.lua";
 constexpr const char* MOVE_FILE = "gamedata/fx_move.lua";
+constexpr const char* BLAST_TABLE = "gamedata/fx_largelook";
 
 // the id Spring.SpawnCEG would use for the name
 int32_t EffectIdOf(void*, const std::string& name) {
@@ -45,6 +48,18 @@ std::vector<std::string> NameLines() {
 	return lines;
 }
 
+// The large blasts' own effects (StrategicFx plays them while drawing). Ids are given out in the order of loading, so they are loaded here,
+// at the same moment on every machine, and never first by the machine that draws the blast.
+void LoadBlastEffects() {
+	const Data::Node* table = HudData::Table(BLAST_TABLE);
+	const Data::Node* sets = (table != nullptr) ? table->Find("sets") : nullptr;
+	if (sets == nullptr) return;
+	for (const Data::Node& set: sets->items) {
+		const Data::Node* effect = set.Find("effect");
+		if (effect != nullptr && !effect->text.empty()) EffectIdOf(nullptr, effect->text);
+	}
+}
+
 } // namespace
 
 void System::SetupNames() {
@@ -56,6 +71,7 @@ void System::SetupNames() {
 		for (const auto& [key, value]: d.customParams) params.emplace(key, value);
 		catalog->Pool(params);
 	}
+	LoadBlastEffects();
 	SetupMoves();
 }
 

@@ -68,6 +68,7 @@ struct NukePhase { float t0 = 0.0f, amp = 0.0f, time = 0.0f, reach = 0.0f; };   
 
 struct NukeVariant {
 	std::string name, decals, light, bodies;  // sets by name; empty: none
+	std::string effect;               // an explosion generator played once at the blast's place, upwards; empty: none
 	std::vector<int> layers;          // into NukeConfig::layers, ascending
 	float scale = 1.0f, count = 1.0f;
 	float tierMid = 0.0f, tierFar = 0.0f;   // flash only past mid, nothing past far; 0: no tiers
@@ -109,6 +110,7 @@ struct NukePlan {
 	const NukeDecalSet* decals = nullptr;
 	const NukeLight* light = nullptr;
 	const NukeBodySet* bodies = nullptr;
+	const std::string* effect = nullptr;             // the variant's own explosion generator, when it is played
 	const std::vector<NukePhase>* shake = nullptr;   // the variant's own shake phases, when it has them
 	NukeWave wave;
 	std::vector<NukePlanLayer> layers;

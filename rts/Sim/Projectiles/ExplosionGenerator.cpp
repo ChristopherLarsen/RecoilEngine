@@ -1023,6 +1023,8 @@ bool CCustomExplosionGenerator::Load(CExplosionGeneratorHandler* handler, const 
 		psi.minFidelity = KT1::Core::View::FidelityLevel(spawnTable.GetString("minSetting", "low")); // Kardashev: fidelity-row
 		psi.maxDepth = spawnTable.GetFloat("maxDepth", 0.0f); // KT1 hook
 		psi.atSurface = spawnTable.GetBool("atSurface", false);
+		psi.atGround = spawnTable.GetBool("atGround", false);
+		psi.maxHeight = spawnTable.GetFloat("maxHeight", 0.0f);
 
 		std::string code;
 		spring::unordered_map<string, string> props;
@@ -1223,6 +1225,8 @@ bool CCustomExplosionGenerator::Explosion(
 			continue;
 		if (!ShownAtDepth(depth, psi.maxDepth))
 			continue;
+		if (!ShownOverGround(psi.atGround, psi.maxHeight, pos.y, groundHeight, waterLevel))
+			continue;
 
 		if (!KT1::Core::View::EffectAtFidelity(psi.minFidelity, cegFidelity)) {
 			cegCulled += psi.count;
@@ -1237,7 +1241,7 @@ bool CCustomExplosionGenerator::Explosion(
 		if (projectileHandler.GetParticleSaturation() > 1.0f)
 			break;
 
-		const float3 layerPos(pos.x, LayerHeight(psi.atSurface, depth, pos.y), pos.z);
+		const float3 layerPos(pos.x, GroundLayerHeight(psi.atGround, groundHeight, LayerHeight(psi.atSurface, depth, pos.y)), pos.z);
 		const bool fxLog = KT1::FxDraw::LogOn();
 		for (unsigned int c = 0; c < psi.count; c++) {
 			CExpGenSpawnable* projectile = CExpGenSpawnable::CreateSpawnable(psi.spawnableID);

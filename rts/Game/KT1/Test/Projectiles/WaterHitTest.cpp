@@ -43,3 +43,21 @@ KT1_CASE("WATER-LAYER-DEPTH", "a layer with a greatest depth is left out by a de
 	for (const float depth : {0.0f, 20.0f, 5000.0f})
 		KT1_CHECK(ShownAtDepth(depth, 0.0f) && ShownAtDepth(depth, -1.0f));
 }
+
+KT1_CASE("GROUND-LAYER-PLACE", "a layer on the ground starts there however high the effect is; without the key it stays at the effect") {
+	KT1_CHECK_EQ(GroundLayerHeight(true, 12.0f, 52.0f), 12.0f);
+	KT1_CHECK_EQ(GroundLayerHeight(true, 12.0f, 9.0f), 12.0f);                    // a muzzle sunk into a slope
+	KT1_CHECK_EQ(GroundLayerHeight(false, 12.0f, 52.0f), 52.0f);
+	KT1_CHECK_EQ(GroundLayerHeight(false, -40.0f, LayerHeight(true, HitDepth(true, -30.0f, 0.0f), -30.0f)), 0.0f);   // atSurface as before
+}
+
+KT1_CASE("GROUND-LAYER-SHOWN", "none over water, none higher than its greatest height; without the keys it is always made") {
+	KT1_CHECK(ShownOverGround(true, 60.0f, 60.0f, 0.0f, 0.0f) && ShownOverGround(true, 60.0f, 72.0f, 12.0f, 0.0f));
+	KT1_CHECK(!ShownOverGround(true, 60.0f, 60.5f, 0.0f, 0.0f));
+	KT1_CHECK(!ShownOverGround(true, 60.0f, 10.0f, -3.0f, 0.0f));                 // a ship's gun
+	KT1_CHECK(!ShownOverGround(true, 0.0f, 10.0f, 5.0f, 8.0f));                   // the water stands higher here
+	KT1_CHECK(ShownOverGround(true, 0.0f, 5000.0f, 0.0f, 0.0f));
+	KT1_CHECK(!ShownOverGround(false, 60.0f, 100.0f, 0.0f, 0.0f));                // the height alone, in the air
+	for (const float ground : {-500.0f, 0.0f, 300.0f})
+		KT1_CHECK(ShownOverGround(false, 0.0f, 900.0f, ground, 0.0f) && ShownOverGround(false, -1.0f, -90.0f, ground, 0.0f));
+}
