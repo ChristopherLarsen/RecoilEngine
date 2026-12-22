@@ -478,7 +478,7 @@ entt::entity CPathManager::FindSearchOf(const CSolidObject* caller)
 	auto searchView = registry.view<PathSearch>();
 
 	if (caller != nullptr && CallerIndexOn()) {
-		if (!callerIndex.InSync(searchView.size_hint())) {
+		if (!callerIndex.InSync(searchView.size())) {
 			callerIndex.Rebuild(searchView, [&](entt::entity e) -> const void* {
 				return searchView.get<PathSearch>(e).caller;
 			});
