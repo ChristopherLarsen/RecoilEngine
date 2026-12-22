@@ -172,6 +172,9 @@ Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Stri
 // A missing variant uses the class row. An untagged or unmapped weapon returns NO_KEY.
 Core::Fx::RosterKey WeaponRecipeKey(const FxDraw::KeyTable& keys, const Core::Fx::WeaponFx& weapon);
 
+// A commander's gun: 0 its plain shot, 1 its charged shot; -1 any other weapon. Each faction may have its own gun.
+int CommanderKind(const Core::Fx::WeaponFx& weapon);
+
 namespace TrackFlag {
 constexpr uint16_t Enemy = 1u << 0;
 constexpr uint16_t New = 1u << 1;
