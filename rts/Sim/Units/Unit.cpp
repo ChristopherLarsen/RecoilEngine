@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle music
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
@@ -1504,6 +1505,7 @@ void CUnit::DoDamage(
 
 	{
 		eventHandler.UnitDamaged(this, attacker, baseDamage, weaponDefID, projectileID, isParalyzer);
+		if (baseDamage > 0.0f) KT1::Audio::MusicDamage(team); // KT1 hook: battle music
 
 		// unit might have been killed via Lua from within UnitDamaged (e.g.
 		// through a recursive DoDamage call from AddUnitDamage or directly
