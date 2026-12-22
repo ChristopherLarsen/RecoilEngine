@@ -207,6 +207,35 @@ KT1_CASE("UFXA-WEAPON-CHARGE", "the glow grows with the charge, fades when it st
 	KT1_CHECK(rig.s.charging.empty());
 }
 
+KT1_CASE("UFXA-WEAPON-CHARGE-OWN", "a weapon's own charge glow: its size and colour, motes drawn inwards; none for a weapon without one") {
+	Rig rig(testCase, 30);
+	rig.scene.units[9] = At(0, 0, 0);
+	Env e = rig.Ask();
+	e.world.charge = [](void*, int32_t, int32_t weapon, ChargeLook& out) {
+		out = {10.0f, {0.2f, 0.4f, 0.8f}};
+		return weapon == 1;
+	};
+	OnCharge(rig.s, rig.At(0), {9, 2, 0.5f}, {5, 30, 5});
+	EmitCharges(rig.s, rig.At(0), e);
+	OnChargeFired(rig.s, rig.At(1), e, {9, 2});
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 0u);
+	OnCharge(rig.s, rig.At(2), {9, 1, 0.5f}, {5, 30, 5});
+	EmitCharges(rig.s, rig.At(2), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 2u);
+	const auto& glow = rig.P(Pool::Glow).slots[0];
+	const auto& mote = rig.P(Pool::Glow).slots[1];
+	KT1_CHECK(Near(glow.shape[0], 10 * (0.15f + 0.85f * 0.5f)) && Coloured(glow, 0.2f, 0.4f, 0.8f));
+	const float x = mote.posBirth[0] - 5, y = mote.posBirth[1] - 30, z = mote.posBirth[2] - 5;
+	KT1_CHECK(Near(std::sqrt(x * x + y * y + z * z), 16, 0.01f));
+	const float life = mote.velLife[3];
+	KT1_CHECK(Near(x + mote.velLife[0] * life, 0, 0.01f) && Near(y + mote.velLife[1] * life, 0, 0.01f) && Near(z + mote.velLife[2] * life, 0, 0.01f));
+	OnCharge(rig.s, rig.At(3), {9, 1, 1.0f}, {5, 30, 5});
+	EmitCharges(rig.s, rig.At(3), e);          // full: the glow alone
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 3u);
+	OnChargeFired(rig.s, rig.At(4), e, {9, 1});
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[3].shape[0], 10) && Near(rig.P(Pool::Glow).slots[3].shape[1], 2, 0.01f));
+}
+
 KT1_CASE("UFXA-DOT", "a tick flares on the unit at half its height, three points for an area, 24 ticks a step") {
 	Rig rig(testCase, 30);
 	rig.scene.units[2] = At(50, 0, 50, Faction::Grey);

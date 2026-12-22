@@ -4,6 +4,7 @@
 // OnCrash, EmitFalling, OnCharge, OnChargeFire, EmitCharges, OnDotTick).
 
 #include <algorithm>
+#include <cmath>
 
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
 
@@ -20,6 +21,24 @@ std::vector<Charging>::iterator ChargeOf(UnitFxState& s, int32_t unit, int32_t w
 
 Tier TierOf(const Env& e, int32_t unit, int32_t weapon) {
 	return e.world.weaponTier != nullptr ? e.world.weaponTier(e.world.ctx, unit, weapon) : Tier::S;
+}
+
+// the glow's full size and colour; false: this weapon gathers without a light
+bool LookOf(const Frame& f, const Env& e, const Charging& c, const UnitNow& u, ChargeLook& out) {
+	if (e.world.charge != nullptr) return e.world.charge(e.world.ctx, c.unit, c.weapon, out) && out.size > 0.0f;
+	out = {ChargeSize(f.config.charge, 1.0f, TierOf(e, c.unit, c.weapon)), Energy(f, u.faction)};
+	return true;
+}
+
+// light drawn in from all round: a mote starts at the rim and ends in the middle
+void Gather(UnitFxState& s, const Frame& f, const Env& e, const Vec3& at, const ChargeLook& own, float alpha) {
+	if (e.world.charge == nullptr) return;
+	const float turn = Shape::TAU * s.random.Unit(), rise = 2.0f * s.random.Unit() - 1.0f, flat = std::sqrt(1.0f - rise * rise);
+	const float reach = own.size * Shape::GATHER_REACH, speed = -reach / Shape::GATHER_S;
+	const Vec3 dir = {std::cos(turn) * flat, rise, std::sin(turn) * flat};
+	const Vec3 from = {at.x + dir.x * reach, at.y + dir.y * reach, at.z + dir.z * reach};
+	Mote(PoolIn(s, Pool::Glow), from, {dir.x * speed, dir.y * speed, dir.z * speed}, f.time.now, Shape::GATHER_S,
+		own.size * Shape::GATHER_SIZE, own.size * Shape::GATHER_END, own.colour, alpha);
 }
 
 // the barrel tip now; false: not known, nothing is drawn
@@ -48,13 +67,15 @@ bool Glow(UnitFxState& s, const Frame& f, const Env& e, const Charging& c, const
 	const float fade = ChargeFade(look, stopped);
 	if (fade <= 0.0f) return false;
 	Vec3 at;
-	if (!Muzzle(e, c, at)) return true;
+	ChargeLook own;
+	if (!LookOf(f, e, c, u, own) || !Muzzle(e, c, at)) return true;
 	float alpha = look.alpha * fade;
 	Reseed(s, Seed::Charge, c.unit * Core::Fx::CHARGE_WEAPONS + c.weapon, f.time.step);
 	if (c.progress >= look.flicker_from) alpha *= 1.0f - look.flicker * s.random.Unit();
-	const float size = ChargeSize(look, c.progress, TierOf(e, c.unit, c.weapon));
+	const float size = own.size * (look.size_at_zero + (1.0f - look.size_at_zero) * std::clamp(c.progress, 0.0f, 1.0f));
 	Mote(PoolIn(s, Pool::Glow), at, {}, f.time.now, Shape::CHARGE_GLOW_STEPS * Core::Rate::StepSeconds(), size, size,
-		Energy(f, u.faction), alpha);
+		own.colour, alpha);
+	if (stopped <= look.stall_s && c.progress < look.flicker_from) Gather(s, f, e, at, own, alpha);
 	Count(e, &Counters::chargeGlows);
 	return true;
 }
@@ -119,11 +140,10 @@ void OnChargeFired(UnitFxState& s, const Frame& f, const Env& e, const Core::Tim
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, c.unit, u)) return;
 	if (!f.fullView && !u.visible) return;
 	Vec3 at;
-	if (!Muzzle(e, c, at)) return;
-	const ChargeGlowLook& look = f.config.charge;
-	const float size = ChargeSize(look, 1.0f, TierOf(e, c.unit, c.weapon));
-	Mote(PoolIn(s, Pool::Glow), at, {}, f.time.now, look.collapse_life, size, size * Shape::CHARGE_COLLAPSE_END,
-		Energy(f, u.faction), 1.0f);
+	ChargeLook own;
+	if (!LookOf(f, e, c, u, own) || !Muzzle(e, c, at)) return;
+	Mote(PoolIn(s, Pool::Glow), at, {}, f.time.now, f.config.charge.collapse_life, own.size, own.size * Shape::CHARGE_COLLAPSE_END,
+		own.colour, 1.0f);
 	Count(e, &Counters::chargeFires);
 }
 

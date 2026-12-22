@@ -44,6 +44,8 @@ constexpr float SAC_LIFE = 0.7f, SAC_LIFE_VAR = 0.5f, SAC_LOW = 8.0f, SAC_RANGE 
 	SAC_FLASH_ALPHA = 0.8f;
 constexpr float SAC_DEFAULT = 30.0f;                     // KT1 lint: allow frame-literal DESIGN: elmos, a site of unknown size
 constexpr float CHARGE_COLLAPSE_END = 0.2f, CHARGE_GLOW_STEPS = 2.0f;
+// motes drawn into a weapon's charge: where they start (share of its size), how long they fly, their size at start and end
+constexpr float GATHER_REACH = 1.6f, GATHER_S = 0.25f, GATHER_SIZE = 0.22f, GATHER_END = 0.08f;
 constexpr float DOT_LIFT = 0.5f, DOT_HEIGHT = 20.0f, DOT_AREA = 0.6f, DOT_AREA_LIFT = 4.0f;
 constexpr float FOOT_LIFT = 1.0f, FOOT_MEMORY_S = 1.0f;
 constexpr float PIECE_SPARK_S = 0.13333334f;             // the piece spark's cadence (4 frames at 30 Hz)

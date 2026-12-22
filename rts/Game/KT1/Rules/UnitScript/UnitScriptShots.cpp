@@ -253,6 +253,16 @@ void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
 }
 
+float3 CKT1UnitScript::DefenceFlash(int weapon, int k, const float3* at) {
+	float3 pos = unit->relMidPos, dir = FwdVector;
+	GetEmitDirPos(MuzzlePiece(weapon, k), pos, dir);
+	pos = unit->GetObjectSpacePos(pos);
+	const WeaponDef* w = Weapon(weapon);
+	if (w != nullptr && !w->effect.empty())
+		SpawnEffect(w->effect, pos, at != nullptr ? (*at - pos).SafeNormalize() : unit->GetObjectSpaceVec(dir));
+	return pos;
+}
+
 void CKT1UnitScript::FireWeapon(int weapon) {
 	if (Weapon(weapon) == nullptr || !definition->animated) return;
 	state->shots[weapon].cstart = US::UNSET;

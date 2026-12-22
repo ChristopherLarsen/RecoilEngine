@@ -31,6 +31,8 @@ public:
 	int32_t PeriodOverride(int32_t) override { return NONE; }
 	void Shot(int32_t, int32_t, int32_t m) override { shots.push_back(m); }
 	void Kill(int32_t, int32_t, int32_t m) override { kills.push_back(m); }
+	std::vector<std::vector<int32_t>> fired;   // { unit, weapon, weapon def, shots, missile, kills before it }
+	void Fired(int32_t u, int32_t n, int32_t d, int32_t k, int32_t m) override { fired.push_back({u, n, d, k, m, static_cast<int32_t>(kills.size())}); }
 	void Lure(int32_t, int32_t) override {}
 	float Random() override { return 0; }
 };
@@ -86,6 +88,25 @@ KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one
 	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(1));
 	Step(s, 133, StepValues{0.5f, 3}, w);
 	KT1_CHECK(w.shots.size() == 2 && w.shots[1] == 41);
+}
+
+KT1_CASE("DEF-FIRED-SHOWN", "every firing shows its muzzles and beam once, before the missile it kills is gone; none while the gun reloads") {
+	DefenceState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.weapons[1].shots = 2;
+	s.DefenderCreated(5, {{3, 1}});
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	w.missiles[40] = {100, 0, 0};
+	Step(s, 100, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.fired.size() == 1 && w.fired[0] == std::vector<int32_t>({5, 3, 1, 2, 40, 0}) && w.kills.size() == 1);
+	s.MissileCreated(41, 1, 1, MissileKind::Rocket);
+	w.missiles[41] = {100, 0, 0};
+	Step(s, 101, StepValues{0.5f, 0}, w);
+	KT1_CHECK_EQ(w.fired.size(), static_cast<size_t>(1));
+	Step(s, 130, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.fired.size() == 2 && w.fired[1][4] == 41);
 }
 
 KT1_CASE("DEF-HEALTH-SHARED", "07-026 CMB-015 v1 R4: a missile dies only when its health reaches 0; a roster defence shares its period and needs its hits") {

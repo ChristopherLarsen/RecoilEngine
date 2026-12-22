@@ -104,6 +104,11 @@ void Publisher::Defs(const CoreFx::FxDrawDefs& defs, int step) {
 	chargedWeapon.assign(defs.weaponCount, 0);
 	for (const auto& [id, row] : defs.weapons)
 		chargedWeapon[id] = (row.flags & CoreFx::WeaponFlag::Charged) != 0;
+	// a glow needs its barrel tip too when the charge costs nothing (without the tip it was drawn in the unit's middle)
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		for (const UnitDefWeapon& w : ud.weapons)
+			if (w.def != nullptr && w.def->id < defs.weaponCount && w.def->customParams.contains("fx_charge")) chargedWeapon[w.def->id] = 1;
+	}
 	needs.assign(defs.unitCount, {});
 	pieces.assign(defs.unitCount, {});
 	for (const auto& [id, row] : defs.units) {
