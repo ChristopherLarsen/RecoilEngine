@@ -108,6 +108,9 @@ KT1_CASE("HUD-PLACE-JUDGE", "one reason, the first that applies; notes are no re
 	f.needsPoint = true;
 	f.deposit = false;
 	KT1_CHECK(Judge(f).reason == "no deposit");
+	f.structure = true;
+	f.ground = "too steep";                    // the placement rule's answer comes before a structure in the way (BLD-004 R6)
+	KT1_CHECK(Judge(f).reason == "too steep");
 	f.outside = true;
 	KT1_CHECK(Judge(f).reason == "outside map");
 	f.listed = false;

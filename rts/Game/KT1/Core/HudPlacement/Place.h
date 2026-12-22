@@ -87,6 +87,7 @@ inline bool InReach(Point c, Size s, const std::vector<Builder>& builders) {
 struct Found {
 	bool listed = true, outside = false, blocked = false, structure = false, foe = false, unit = false, prop = false;
 	bool wet = false, water = false, needsPoint = false, deposit = true;
+	std::string ground = {};   // the placement rule's own refusal of the ground (Placement::GroundRefusal); empty: none
 };
 struct Verdict { std::string reason, note; };   // empty: none
 inline void CheckReach(Verdict& verdict, Point point, Size size, const std::vector<Builder>& builders) {
@@ -104,6 +105,7 @@ inline bool NearbySkirt(Point site, Size size, Point other, Size skirt) {
 inline Verdict Judge(const Found& f) {
 	if (!f.listed) return {"not in build list", {}};
 	if (f.outside) return {"outside map", {}};
+	if (!f.ground.empty()) return {f.ground, {}};                      // BLD-004 R6: the ground before a structure in the way
 	if (f.blocked && !f.structure && !f.prop) return {f.wet && !f.water ? "wrong terrain" : "too steep", {}};
 	if (f.structure) return {"overlaps structure", {}};
 	if (f.foe) return {"blocked by unit", {}};                         // UI-GAP-006 v3 R8, case A
