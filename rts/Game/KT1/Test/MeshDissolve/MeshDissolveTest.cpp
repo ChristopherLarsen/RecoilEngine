@@ -3,8 +3,10 @@
 
 #include <cmath>
 
+#include "Game/KT1/Core/MeshDissolve/CutoffTable.h"
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Core/ModelLod/ModelLod.h"
+#include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -42,6 +44,17 @@ KT1_CASE("DISSOLVE-CUTOFF-BY-SIZE", "bots go first, factories later, experimenta
 	float last = 0.0f;
 	for (float s = 0.0f; s < 20.0f; s += 0.5f) { KT1_CHECK(CutoffForSize(s) >= last); last = CutoffForSize(s); }
 	KT1_CHECK(CutoffForSize(8.0f) > CutoffForSize(1.0f) + 250.0f);  // a factory outlives a bot by far
+}
+
+KT1_CASE("DISSOLVE-CUTOFF-TABLE", "the size rule's table wins while its switch is on; a unit it does not list keeps its own value") {
+	CutoffTable t;
+	const char* text = R"({"units": [{"unit": "A", "gone_at": 245.2}, {"unit": "B", "gone_at": 460.9}]})";
+	KT1_CHECK(KT1::Data::ParseInto(text, KT1::Data::Strictness::Dev, t).accepted);
+	KT1_CHECK(Close(t.GoneAt("A"), 245.2f) && Close(t.GoneAt("B"), 460.9f) && t.GoneAt("C") == 0.0f);
+	KT1_CHECK(Close(PickCutoff(true, t.GoneAt("A"), 235.0f, 300.0f), 245.2f));
+	KT1_CHECK(Close(PickCutoff(false, t.GoneAt("A"), 235.0f, 300.0f), 235.0f));
+	KT1_CHECK(Close(PickCutoff(true, t.GoneAt("C"), 235.0f, 300.0f), 235.0f));
+	KT1_CHECK(Close(PickCutoff(true, CutoffTable{}.GoneAt("A"), 0.0f, 300.0f), 300.0f));   // no file, no value: by size
 }
 
 KT1_CASE("DISSOLVE-UNIT-DEPTH", "shlod-per-unit-depth: a unit's measure is the view width at its own depth, map units") {
