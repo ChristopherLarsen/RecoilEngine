@@ -86,6 +86,7 @@ struct UnitFacts {
 	float x = 0, y = 0, z = 0;
 	int heading = 0;
 	bool airborne = false;
+	bool crashing = false;     // it was shot down and has just reached the ground
 };
 
 struct FeatureFacts {
@@ -127,7 +128,7 @@ struct Death {
 
 struct Result {
 	Outcome outcome = Outcome::NoFeature;
-	bool airborne = false;         // killed in flight
+	bool airborne = false;         // killed in flight, or shot down
 	bool usedNoOverkill = false;   // the mark was consumed: the caller clears its own
 	Wreck wreck;                   // Pending and Held
 };

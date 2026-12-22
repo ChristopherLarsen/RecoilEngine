@@ -466,7 +466,7 @@ void CKT1UnitScript::Killed() {
 	UA::DeathClip::Facts facts;
 	facts.naval = d.naval;
 	facts.overWater = overWater;
-	facts.airborne = unit->unitDef->canfly && unit->IsInAir() && !unit->IsInWater();   // as the wreck book asks (WrecksWorld.cpp)
+	facts.airborne = unit->IsCrashing() || (unit->unitDef->canfly && unit->IsInAir() && !unit->IsInWater());   // as the wreck book asks (WrecksWorld.cpp)
 	facts.built = unit->beingBuilt ? unit->buildProgress : 1.0f;
 	facts.minBuilt = d.deathMinBuilt;
 	const bool whole = UA::DeathClip::Whole(facts);   // a site plays no animation, so nothing waits for one

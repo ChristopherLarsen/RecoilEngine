@@ -830,7 +830,7 @@ KT1_CASE("WRECK-NAVAL-CLIP", "a naval unit that also walks: its death animation 
 }
 
 KT1_CASE("WRECK-LAND-CLIP", "a naval unit ashore waits for its land clip; an aircraft waits for its clip on the ground and not in flight") {
-	const auto run = [](bool naval, float landS, bool airborne) {
+	const auto run = [](bool naval, float landS, bool airborne, bool crashing = false) {
 		Game g(30);
 		std::vector<DefFacts> defs = Defs();
 		defs[T1].naval = naval;
@@ -842,11 +842,13 @@ KT1_CASE("WRECK-LAND-CLIP", "a naval unit ashore waits for its land clip; an air
 		g.book.SetValues(Fixture());
 		g.Spawn(LAND);
 		g.world.units[LAND].airborne = airborne;
+		g.world.units[LAND].crashing = crashing;
 		return g.Kill(LAND, T1, 10).wreck.at - 10;
 	};
 	KT1_CHECK_EQ(run(true, 3.0f, false), 90);    // PARITY: URS0201_script.lua, 3 s ashore
 	KT1_CHECK_EQ(run(false, 0.0f, false), 120);
 	KT1_CHECK_EQ(run(false, 0.0f, true), 6);     // PARITY: AirUnit.lua OnKilled, it falls without its animation
+	KT1_CHECK_EQ(run(false, 0.0f, false, true), 6);   // and has none left when it hits the ground
 }
 
 KT1_CASE("WRECK-SINK-DRAWS", "two draws for a sinking hull and none for any other death; the hull asks the book for the same step") {

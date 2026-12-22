@@ -186,7 +186,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 		w.dryEnergy = 0;
 	}
 	Place(w, u.x, u.y, u.z, world, u.airborne);
-	result.airborne = u.airborne;
+	result.airborne = u.airborne || u.crashing;
 	if (refunded) w.metal = w.dryMetal;   // no water loss either
 	w.y = u.y;
 	w.keepY = build < 1;   // PARITY: a half-built unit's wreck keeps the unit's height, not the ground's
