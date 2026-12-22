@@ -4,6 +4,7 @@
 #include "LargeBeamLaserProjectile.h"
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/ShotFollower/BeamEnds.h"
 #include "Game/KT1/Core/ShotFollower/ShotFollowerCore.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -192,96 +193,48 @@ void CLargeBeamLaserProjectile::Draw()
 	const auto* WT4 = weaponDef->visuals.texture4;
 
 	if (validTextures[1]) {
-		auto tex = *WT1;
+		// KT1: one piece of the strip, from and to in elmos along the beam, x0 and x1 its place in the texture. The beam's
+		// ends come up and go out instead of being cut off square (BeamEnds.h)
+		namespace SF = KT1::Core::ShotFollower;
+		const SF::BeamEnds ends = SF::EndsOf(beamEdgeSize, beamLength, flaresize > 0.0f);
+		const auto piece = [&](float from, float to, float x0, float x1) {
+			if (to <= from) return;
+			const auto cuts = SF::BeamCuts(from, to, beamLength, ends);
+			for (size_t c = 0; c + 1 < cuts.size(); ++c) {
+				if (cuts[c + 1] <= cuts[c]) continue;
+				const float3 a = startPos + zdir * cuts[c], b = startPos + zdir * cuts[c + 1];
+				const float xa = x0 + (x1 - x0) * (cuts[c] - from) / (to - from), xb = x0 + (x1 - x0) * (cuts[c + 1] - from) / (to - from);
+				const float la = SF::BeamBright(cuts[c], beamLength, ends), lb = SF::BeamBright(cuts[c + 1], beamLength, ends);
+				const auto strip = [&](float size, const uint8_t* colour) {
+					uint8_t ca[4], cb[4];
+					for (int i = 0; i < 4; i++) {
+						ca[i] = i < 3 ? static_cast<uint8_t>(colour[i] * la) : colour[i];
+						cb[i] = i < 3 ? static_cast<uint8_t>(colour[i] * lb) : colour[i];
+					}
+					AddEffectsQuad<1>(
+						WT1->pageNum,
+						{ a - (xdir * size), xa, WT1->ystart, ca },
+						{ b - (xdir * size), xb, WT1->ystart, cb },
+						{ b + (xdir * size), xb, WT1->yend  , cb },
+						{ a + (xdir * size), xa, WT1->yend  , ca }
+					);
+				};
+				strip(beamEdgeSize, &edgeColStart[0]);
+				strip(beamCoreSize, &coreColStart[0]);
+			}
+		};
+		const float firstTex = WT1->xstart + startTex * texSizeX;
 
 		if (beamTileMinDst > beamLength) {
 			// beam short enough to be drawn by one polygon
-			// draw laser start
-			tex.xstart = WT1->xstart + startTex * texSizeX;
-			tex.xend = tex.xstart + (beamLength / tilelength) * texSizeX;   // KT1: its true share of the strip, not all that is left of it
-
-			AddEffectsQuad<1>(
-				tex.pageNum,
-				{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
-				{ pos2 - (xdir * beamEdgeSize), tex.xend  , tex.ystart, edgeColStart },
-				{ pos2 + (xdir * beamEdgeSize), tex.xend  , tex.yend  , edgeColStart },
-				{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
-			);
-
-			AddEffectsQuad<1>(
-				tex.pageNum,
-				{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
-				{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
-				{ pos2 + (xdir * beamCoreSize), tex.xend  , tex.yend  , coreColStart },
-				{ pos1 + (xdir * beamCoreSize), tex.xstart, tex.yend  , coreColStart }
-			);
+			piece(0.0f, beamLength, firstTex, firstTex + (beamLength / tilelength) * texSizeX);   // KT1: its true share of the strip, not all that is left of it
 		} else {
-			// beam longer than one polygon
-			pos2 = pos1 + zdir * beamTileMinDst;
-
-			// draw laser start
-			tex.xstart = WT1->xstart + startTex * texSizeX;
-
-			AddEffectsQuad<1>(
-				tex.pageNum,
-				{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
-				{ pos2 - (xdir * beamEdgeSize), tex.xend  , tex.ystart, edgeColStart },
-				{ pos2 + (xdir * beamEdgeSize), tex.xend  , tex.yend  , edgeColStart },
-				{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
-			);
-
-			AddEffectsQuad<1>(
-				tex.pageNum,
-				{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
-				{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
-				{ pos2 + (xdir * beamCoreSize), tex.xend  , tex.yend  , coreColStart },
-				{ pos1 + (xdir * beamCoreSize), tex.xstart, tex.yend  , coreColStart }
-			);
-
-			// draw continuous beam
-			tex.xstart = WT1->xstart;
-
-			for (int n = 0; n < numBeamTiles; ++n) {
-				pos1 = startPos + zdir * (beamTileMinDst + n * tilelength);
-				pos2 = pos1 + zdir * tilelength;
-
-				AddEffectsQuad<1>(
-					tex.pageNum,
-					{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
-					{ pos2 - (xdir * beamEdgeSize), tex.xend  , tex.ystart, edgeColStart },
-					{ pos2 + (xdir * beamEdgeSize), tex.xend  , tex.yend  , edgeColStart },
-					{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
-				);
-
-				AddEffectsQuad<1>(
-					tex.pageNum,
-					{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
-					{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
-					{ pos2 + (xdir * beamCoreSize), tex.xend  , tex.yend  , coreColStart },
-					{ pos1 + (xdir * beamCoreSize), tex.xstart, tex.yend  , coreColStart }
-				);
-			}
-
-			// draw laser end
-			pos1 = startPos + zdir * (beamTileMinDst + numBeamTiles * tilelength);
-			pos2 = targetPos;
-			tex.xend = tex.xstart + (pos1.distance(pos2) / tilelength) * texSizeX;
-
-			AddEffectsQuad<1>(
-				tex.pageNum,
-				{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
-				{ pos2 - (xdir * beamEdgeSize), tex.xend,   tex.ystart, edgeColStart },
-				{ pos2 + (xdir * beamEdgeSize), tex.xend  , tex.yend  , edgeColStart },
-				{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
-			);
-
-			AddEffectsQuad<1>(
-				tex.pageNum,
-				{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
-				{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
-				{ pos2 + (xdir * beamCoreSize), tex.xend  , tex.yend  , coreColStart },
-				{ pos1 + (xdir * beamCoreSize), tex.xstart, tex.yend  , coreColStart }
-			);
+			// beam longer than one polygon: its start, whole tiles, its end
+			piece(0.0f, beamTileMinDst, firstTex, WT1->xend);
+			for (int n = 0; n < numBeamTiles; ++n)
+				piece(beamTileMinDst + n * tilelength, beamTileMinDst + (n + 1) * tilelength, WT1->xstart, WT1->xend);
+			const float last = beamTileMinDst + numBeamTiles * tilelength;
+			piece(last, beamLength, WT1->xstart, WT1->xstart + ((beamLength - last) / tilelength) * texSizeX);
 		}
 	}
 
