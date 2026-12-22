@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Map/Ground.h"
@@ -264,6 +265,7 @@ void Carry::DeckFrame(int32_t c, int32_t a) {
 			state.landing.erase(a);
 			Store(c, a);
 			if (!state.carrierOf.count(a)) u->DisableScriptMoveType();
+			else Cues::Raise("carrier_land", c);
 			return;
 	}
 	static_cast<CScriptMoveType*>(u->moveType)->SetPosition(float3(at.x, at.y, at.z));
