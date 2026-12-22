@@ -435,6 +435,37 @@ KT1_RATE_CASE("TGT-GUN-HOLD", "CMB-004 R3, R5: a held target is kept until it le
 	KT1_CHECK_EQ(s.gunner[slot].nextScan, p.gunScanSteps + 2 + p.gunScanSteps);
 }
 
+KT1_RATE_CASE("TGT-GUN-NEXT", "ORD-001 R1: the command unit's gun notices its first enemy, but takes the next one at once after a kill or a loss") {
+	const TargetingDefs d = Defs();
+	TargetingParams p = Params();
+	p.noticeSteps = 9;
+	const TargetingContext c{d, p};
+	FakeWorld w = World();
+	w.u[1].def = 3;
+	w.u[1].range = {{1, 200}};
+	w.u[13] = w.u[10];
+	TargetState s;
+	s.Init(64);
+	TargetUnitCreated(s, c, 1, 3, 0);
+	TargetUnitCreated(s, c, 10, 1, 0);
+	const auto target = [&] { return s.gunner[s.units.index.SlotOf(1)].target; };
+	w.order = {10};
+	int32_t f = p.gunScanSteps;
+	RunCommandGuns(s, c, f, w);
+	KT1_CHECK_EQ(target(), NONE);                 // noticed only
+	f += p.noticeSteps;
+	RunCommandGuns(s, c, f, w);
+	KT1_CHECK_EQ(target(), 10);
+	w.order = {13};
+	TargetUnitDestroyed(s, 10);
+	RunCommandGuns(s, c, ++f, w);
+	KT1_CHECK_EQ(target(), 13);                   // the kill: no second notice
+	w.u[13].pos[0] = 200 * p.gunTrack + 1;
+	w.order = {10};
+	RunCommandGuns(s, c, ++f, w);
+	KT1_CHECK_EQ(target(), 10);                   // left tracking range: the same
+}
+
 KT1_RATE_CASE("TGT-FRIENDS", "CMB-003 R6: friends on the line block only when the config turns the test on") {
 	const TargetingDefs d = Defs();
 	TargetingConfig cfg;
