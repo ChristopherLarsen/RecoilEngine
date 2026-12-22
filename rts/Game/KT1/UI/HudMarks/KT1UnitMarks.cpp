@@ -102,6 +102,7 @@ C::Adjacent ReadAdjacent(int def) {
 	out.artillery = out.armed && Core::EconomyRules::Adjacency::IsArtillery(d->Param("target_classes"), d->params.contains("spc_silo_kind"));
 	out.width = n("adj_w", 1.0f);
 	out.depth = n("adj_d", 1.0f);
+	out.size = Core::EconomyRules::Adjacency::ReadSizeClass(d->Param("adj_size").c_str());
 	return out;
 }
 std::map<int, C::Adjacent>& Known() {               // by definition, kept for the match

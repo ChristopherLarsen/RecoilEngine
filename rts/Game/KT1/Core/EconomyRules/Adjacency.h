@@ -16,6 +16,8 @@
 namespace KT1::Core::EconomyRules::Adjacency {
 
 constexpr int SIZES = 5;       // receiver size classes by width + depth: 4, 8, 12, 16, 20 map units
+constexpr int NO_CLASS = -1;       // a receiver without a size class takes no bonus at all
+constexpr int BY_FOOTPRINT = -2;   // the class follows from the footprint
 
 // a fraction for each receiver size class; one number serves every class
 struct BySize {
@@ -52,6 +54,7 @@ struct DefInput {
 	bool artillery = false;    // an armed structure IsArtillery names
 	float width = 1;           // adj_w, map units
 	float depth = 1;           // adj_d
+	int size = BY_FOOTPRINT;   // adj_size, where the original's class is not the one the footprint gives
 	bool Relevant() const { return gives.Any() || productionEnergy > 0 || productionMass > 0 || upkeepEnergy > 0 || builds || armed; }
 };
 
@@ -86,8 +89,9 @@ struct Factors {
 BySize ReadSizes(const char* text);
 // target_classes names siege, and it is no missile silo (a tactical launcher is siege too, and is no artillery in the original)
 bool IsArtillery(const std::string& classes, bool silo);
-int SizeClass(float width, float depth);
-inline int SizeClass(const DefInput& d) { return SizeClass(d.width, d.depth); }   // 0 to SIZES - 1
+int SizeClass(float width, float depth);           // 0 to SIZES - 1
+int ReadSizeClass(const char* text);               // "4", "8" .. "20": that class; "0": NO_CLASS; no text: BY_FOOTPRINT
+inline int SizeClass(const DefInput& d) { return d.size == BY_FOOTPRINT ? SizeClass(d.width, d.depth) : d.size; }
 
 // The smaller edge must fit entirely alongside the larger edge. The gap is an exclusive grid tolerance.
 bool SideContact(float dx, float dz, float ax, float az, float bx, float bz, float gap);
