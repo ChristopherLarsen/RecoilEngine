@@ -507,7 +507,8 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		if (o.ally != me.ally) {
 			if (reclaims && may.enemies && o.reclaimable && a.port.Seen(me.ally, v))
 				offer(CommandKind::Reclaim, v, o.x, o.z, ENEMY_WEIGHT);
-		} else if (repairs && may.repair && !o.beingBuilt &&
+		// PARITY: CUnitPatrolTask.cpp, the allied lane: a unit still being built is helped too, the repair order builds on it
+		} else if (repairs && may.repair &&
 		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold) && !a.port.BeingReclaimed(v)) {
 			offer(CommandKind::Repair, v, o.x, o.z, REPAIR_WEIGHT);
 		}

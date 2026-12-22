@@ -148,6 +148,20 @@ KT1_RATE_CASE("ORD-ACT-PATROL-REPAIR", "11-128 skip allies being reclaimed and k
 	KT1_CHECK(rig.world.queues[1].size() == 2 && rig.world.queues[1][1].kind == CommandKind::Patrol);
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-ASSIST", "a patrolling builder helps build an allied unit under construction, below 0.9 of full health only") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.repairThreshold = 0.9f;
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100, 95);
+	rig.Put(3, DEF_TANK, 0, 130, 100, 50);
+	rig.world.units[2].beingBuilt = true;
+	rig.world.units[3].beingBuilt = true;
+	rig.world.queues[1] = {Order(CommandKind::Patrol, 1, 120)};
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.Own(1).target, 3);
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the nearest map object only with no energy and a full store") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
