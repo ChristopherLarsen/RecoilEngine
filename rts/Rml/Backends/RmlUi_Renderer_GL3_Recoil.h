@@ -240,11 +240,14 @@ private:
 			int fail;
 			int pass_depth_fail;
 			int pass_depth_pass;
+			bool operator==(const Stencil&) const = default; // KT1 hook: kept GL state
 		};
 		Stencil stencil_front;
 		Stencil stencil_back;
+		bool operator==(const GLStateBackup&) const = default; // KT1 hook: kept GL state
 	};
 	GLStateBackup glstate_backup = {};
+	void ReadGLState(); // KT1 hook: kept GL state
 };
 
 #endif

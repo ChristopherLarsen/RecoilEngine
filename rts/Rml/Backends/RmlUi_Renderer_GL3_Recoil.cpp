@@ -50,6 +50,9 @@
 #include "RmlUi/Core/DecorationTypes.h"
 
 CONFIG(bool, KT1HudReuse).defaultValue(true).description("Show the last HUD picture again while nothing in it changed, instead of drawing it anew every frame.");
+CONFIG(bool, KT1HudKeepGLState).defaultValue(false).description("Read the GL state the interface has to restore once in 60 frames instead of every frame.");
+
+static constexpr int STATE_FRAMES = 60; // DESIGN: frames between two reads with KT1HudKeepGLState
 
 // Determines the anti-aliasing quality when creating layers. Enables better-looking visuals, especially when transforms are applied.
 static constexpr int NUM_MSAA_SAMPLES = 2;
@@ -709,12 +712,16 @@ struct RenderInterface_GL3_Recoil::HudReuse {
 	bool allowed = false;
 	bool inFrame = false;
 	size_t lastSerial = 0;
+	bool keepState = false; // KT1HudKeepGLState
+	int stateFrames = 0;    // until the state is read again
+	int stateWidth = 0, stateHeight = 0;
 };
 
 RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 	: reuse(std::make_unique<HudReuse>())
 {
 	reuse->allowed = configHandler->GetBool("KT1HudReuse");
+	reuse->keepState = configHandler->GetBool("KT1HudKeepGLState");
 	auto mut_program_data = Rml::MakeUnique<Gfx::ProgramData>();
 	if (Gfx::CreateShaders(*mut_program_data)) {
 		program_data = std::move(mut_program_data);
@@ -748,11 +755,8 @@ void RenderInterface_GL3_Recoil::SetViewport(int width, int height, int offset_x
 	projection = Rml::Matrix4f::ProjectOrtho(0, (float) viewport_width, (float) viewport_height, 0, -10000, 10000);
 }
 
-void RenderInterface_GL3_Recoil::BeginFrame()
+void RenderInterface_GL3_Recoil::ReadGLState()
 {
-	RMLUI_ASSERT(viewport_width >= 1 && viewport_height >= 1);
-	auto tok = Gfx::CheckGLError("BeginFrame");
-
 	// Backup GL state.
 	glstate_backup.enable_cull_face = glIsEnabled(GL_CULL_FACE);
 	glstate_backup.enable_blend = glIsEnabled(GL_BLEND);
@@ -791,6 +795,24 @@ void RenderInterface_GL3_Recoil::BeginFrame()
 	glGetIntegerv(GL_STENCIL_BACK_FAIL, &glstate_backup.stencil_back.fail);
 	glGetIntegerv(GL_STENCIL_BACK_PASS_DEPTH_FAIL, &glstate_backup.stencil_back.pass_depth_fail);
 	glGetIntegerv(GL_STENCIL_BACK_PASS_DEPTH_PASS, &glstate_backup.stencil_back.pass_depth_pass);
+}
+
+void RenderInterface_GL3_Recoil::BeginFrame()
+{
+	RMLUI_ASSERT(viewport_width >= 1 && viewport_height >= 1);
+	auto tok = Gfx::CheckGLError("BeginFrame");
+
+	// KT1 hook: kept GL state. The engine draws the interface from one place, so what it finds there hardly changes
+	if (!reuse->keepState || reuse->stateFrames <= 0 || reuse->stateWidth != viewport_width || reuse->stateHeight != viewport_height) {
+		const GLStateBackup before = glstate_backup;
+		ReadGLState();
+		if (reuse->keepState && reuse->stateWidth == viewport_width && reuse->stateHeight == viewport_height && !(before == glstate_backup))
+			LOG_L(L_WARNING, "[KT1] KT1HudKeepGLState: the GL state before the interface was not the kept one");
+		reuse->stateFrames = STATE_FRAMES;
+		reuse->stateWidth = viewport_width;
+		reuse->stateHeight = viewport_height;
+	}
+	--reuse->stateFrames;
 
 	// Setup expected GL state.
 	glViewport(0, 0, viewport_width, viewport_height);
