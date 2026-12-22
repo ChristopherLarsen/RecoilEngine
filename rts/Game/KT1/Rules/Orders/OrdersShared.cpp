@@ -117,10 +117,11 @@ void SetWorkFlags(const UnitDef& ud, DefFacts& d) {
 }
 
 void SetTransport(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
-	float land = 0, cargo = 0;
+	float land = 0, cargo = 0, interval = 0;
 	d.Set(DefFlag::Transport, ud.IsTransportUnit() || ud.transportCapacity > 0);
 	d.Set(DefFlag::AirLoadHeight, Param(ud.customParams, "supcom_air_load_height") != nullptr);
 	d.Set(DefFlag::UnloadAll, Is(ud, "supcom_unload_all", "1"));
+	d.Set(DefFlag::UnloadPaced, NumberOf(ud.customParams, "spc_unload_interval", interval) && interval > 0);
 	// the defs' row is air_idle_land_delay (CarryAir pushes it into the move type at creation); supcom_air_idle_land_delay
 	// is only the move type's start value, set by test fixtures
 	d.Set(DefFlag::IdleLands, Is(ud, "supcom_air", "1") && (NumberOf(ud.customParams, "air_idle_land_delay", land)

@@ -354,6 +354,14 @@ KT1_CASE("TMR-ECO-018-BEAM", "a beam's charge waits until the store or the incom
 	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 2);
 }
 
+KT1_CASE("TMR-ECO-018-CARRIES", "the store or the income carries a beam, each at its exact value; the income is asked only when the store is short") {
+	int asked = 0;
+	const auto income = [&](float e) { return [&asked, e] { ++asked; return e; }; };
+	KT1_CHECK(EconomyCarries(72000, 72000, 5000, income(0)) && asked == 0);
+	KT1_CHECK(EconomyCarries(100, 72000, 5000, income(5000)) && asked == 1);
+	KT1_CHECK(!EconomyCarries(71999, 72000, 5000, income(4999)));
+}
+
 KT1_RATE_CASE("TMR-ECO-018-LOOK", "progress is told every look period while it changes, at most charge_look_cap events a step (a dropped one counts as told); wind-up at 1 tells the shot") {
 	const int sps = testCase.StepsPerSecond();
 	Fixture f(sps);

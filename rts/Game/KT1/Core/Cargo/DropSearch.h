@@ -53,6 +53,16 @@ std::vector<Rider> RidersToRelease(std::span<const Rider> rest, Stands&& stands)
 	return out;
 }
 
+// Who goes at one unload, in this order. PARITY (TransportDetachUnit): each is checked where it hangs, the first one too; from any
+// other transport (`together` false) the first goes on the word of the ordered point alone.
+template<class Rider, class Stands>
+std::vector<Rider> UnloadRiders(const Rider& first, std::span<const Rider> rest, bool together, Stands&& stands) {
+	std::vector<Rider> out;
+	if (!together || stands(first)) out.push_back(first);
+	for (const Rider& r : RidersToRelease(rest, stands)) out.push_back(r);
+	return out;
+}
+
 // Where a rider let go in the air walks once it has landed. PARITY (TransportDetachUnit: it is detached where it hangs and its
 // move is ended, nothing else): a transport that sets everyone down together leaves each rider where it came down. One point
 // for all would send a whole load onto the same spot. Any other transport: the ordered point.

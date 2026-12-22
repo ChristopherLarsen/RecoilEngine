@@ -78,3 +78,8 @@ KT1_CASE("DEATH-MOTION-STRUCTURE", "a scriptless structure with a death animatio
 	// its wreck is due when the motion ends: the book's land time and the motion agree
 	KT1_CHECK_EQ(MotionSeconds(0.2f, 4.0f), LandSeconds(0.2f, 4.0f));
 }
+
+KT1_CASE("WRK-DEATH-FLOATS", "a hover and a floating-amphibious unit sink over water as a ship does; a walker, a tracked unit and an aircraft do not") {
+	KT1_CHECK(Floats("hover") && Floats("floating amphibious"));
+	for (const char* mode : {"land", "amphibious", "surface ship", "submarine", "aircraft", ""}) KT1_CHECK(!Floats(mode));
+}

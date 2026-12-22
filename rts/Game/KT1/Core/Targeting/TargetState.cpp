@@ -314,7 +314,7 @@ void TargetUnitDestroyed(TargetState& s, int32_t unit) {
 		auto& current = s.gunner[slot];
 		if (current.target == unit) {
 			current.target = NONE;
-			current.noticing = false;
+			current.noticing = true;   // the next scan takes a target at once (TargetPick.h LoseTarget)
 			current.nextScan = 0;   // same next-step check as normal target loss
 		}
 	}
@@ -613,7 +613,7 @@ void RunCommandGuns(TargetState& s, const TargetingContext& c, int32_t step, Tar
 			if (!HDistUnits(world, u, g.target, d)) d = FAR;
 			if (!GunAcceptable(world, u, g.target) || d > GunRangeMax(c.params, world, u) * c.params.gunTrack) {
 				g.target = NONE;
-				g.noticing = false;
+				g.noticing = true;   // no notice delay after a lost target, as for the other guns
 				g.nextScan = step;
 			}
 		}

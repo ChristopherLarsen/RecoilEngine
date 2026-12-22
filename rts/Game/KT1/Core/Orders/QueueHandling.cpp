@@ -165,7 +165,7 @@ TransportTimes TimesFor(const OrdersConfig& c, const DefFacts& t) {
 }
 
 void SetDownTogether(TransportTimes& times, const DefFacts& t) {
-	if (t.Has(DefFlag::UnloadAll)) times.intervalS = 0;
+	if (t.Has(DefFlag::UnloadAll) && !t.Has(DefFlag::UnloadPaced)) times.intervalS = 0;
 }
 
 // Lua gadget:UnitCommand for a load or unload order

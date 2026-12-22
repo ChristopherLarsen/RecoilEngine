@@ -22,6 +22,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
@@ -228,10 +229,14 @@ public:
 	}
 	float ChargeEnergy(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->kt1WeaponEnergy : 1.0f; }
 	float ChargeSpeed(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->reloadSpeed : 1.0f; }
-	// PARITY: lua sim/weapons/DefaultBeamWeapon.lua EconomySupportsBeam: the store and the income of the last second
+	// PARITY: lua sim/weapons/DefaultBeamWeapon.lua EconomySupportsBeam: the store and the income a second. The KT1 economy keeps
+	// its own income (DS-000215): it never fills CTeam::resPrevIncome.
 	bool EnergyCarries(int32_t team, float cost, float drain) override {
 		const CTeam* t = teamHandler.IsValidTeam(team) ? teamHandler.Team(team) : nullptr;
-		return t == nullptr || t->res.energy >= cost || t->resPrevIncome.energy >= drain;
+		if (t == nullptr) return true;
+		return EconomyCarries(t->res.energy, cost, drain, [&] {
+			return Economy::Active() ? Economy::Income(Doors::Now(), team, Core::Economy::ENERGY) : t->resPrevIncome.energy;
+		});
 	}
 	void Show(const ChargeProgress& e) override { DisplayEvents::Send(e); Look("chg", e.unit, e.weapon, e.progress, true); }
 	void Show(const ChargeFired& e) override { DisplayEvents::Send(e); Look("chg_fire", e.unit, e.weapon, 0.0f, false); }
