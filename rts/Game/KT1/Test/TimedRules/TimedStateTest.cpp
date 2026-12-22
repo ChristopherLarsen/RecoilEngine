@@ -354,6 +354,20 @@ KT1_CASE("TMR-ECO-018-BEAM", "a beam's charge waits until the store or the incom
 	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 2);
 }
 
+KT1_CASE("TMR-ECO-018-BEAM-SHOT", "a charged beam the economy cannot carry at the shot does not fire, and its charge is spent") {
+	Fixture f(30);
+	f.defs.charges[CHARGED].beam = true;
+	f.Add(1, At(0, 3));
+	ChargeSet(f.state, f.cx, 1, 2, 30.0f, f.world);
+	f.world.carries = false;
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, 0, f.world));
+	KT1_CHECK(f.world.fired.empty());
+	f.world.carries = true;
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, 1, f.world));      // the store went with it: a full charge again
+	ChargeSet(f.state, f.cx, 1, 2, 30.0f, f.world);
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, 2, f.world));
+}
+
 KT1_CASE("TMR-ECO-018-CARRIES", "the store or the income carries a beam, each at its exact value; the income is asked only when the store is short") {
 	int asked = 0;
 	const auto income = [&](float e) { return [&asked, e] { ++asked; return e; }; };
