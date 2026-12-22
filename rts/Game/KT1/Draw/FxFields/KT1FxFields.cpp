@@ -235,6 +235,7 @@ void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
 		const Core::Fx::Medium medium = MediumOf(config.blasts, m.pos.y, ctx.view.GroundHeight(m.pos.x, m.pos.z));
 		FxBuild::Hit(m.pos.x, m.pos.y, m.pos.z, m.weaponDef, medium == Core::Fx::Medium::Underwater);
 	}
+	if (!HasExtras(m.cls, flags)) return;
 	if ((flags & Core::Fx::WeaponFlag::Charged) == 0 && blastsOn) PlayBlast(m, ctx);
 	AddShock(m);
 }

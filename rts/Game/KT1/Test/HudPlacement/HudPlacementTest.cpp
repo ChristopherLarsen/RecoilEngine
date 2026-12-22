@@ -64,6 +64,27 @@ KT1_CASE("HUD-PLACE-SENSORS", "17-023: dedicated sensors place one site for row 
 	}
 }
 
+KT1_CASE("HUD-PLACE-DRAG-SKIP", "a dragged wall gives no order for a step that cannot be built and keeps the rest in order") {
+	// a wall of six steps, 16 apart, drawn over a building that covers x 24 to 56
+	const auto wall = Layout({0, 0}, {0, 0}, {80, 0}, false, {16, 16});
+	KT1_CHECK(wall.size() == 6);
+	const auto over = [](const Point& p) { return p.x > 24 && p.x < 56; };
+	auto sites = wall;
+	DropRefused(sites, over);
+	KT1_CHECK(sites.size() == 4);
+	KT1_CHECK(sites[0].x == 0 && sites[1].x == 16 && sites[2].x == 64 && sites[3].x == 80);
+	// the last step is refused: the order before it becomes the last one
+	sites = wall;
+	DropRefused(sites, [](const Point& p) { return p.x == 80; });
+	KT1_CHECK(sites.size() == 5 && sites.back().x == 64);
+	// nothing can be built, for the wall or for one site: no order at all
+	DropRefused(sites, [](const Point&) { return true; });
+	KT1_CHECK(sites.empty());
+	std::vector<Point> one{{40, 0}};
+	DropRefused(one, over);
+	KT1_CHECK(one.empty());
+}
+
 KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part of a stamp") {
 	using namespace KT1::Core::Placement;
 	Reservations kept;

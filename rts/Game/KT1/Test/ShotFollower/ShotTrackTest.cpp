@@ -123,6 +123,28 @@ KT1_RATE_CASE("SHOTT-POINT", "a shot's point is where the engine draws it as the
 	KT1_CHECK(Near(rig.state.bodies[0].items[0].posLen[0], 3.5f - step));     // the capsule leads by 0.35 of its 10
 }
 
+KT1_RATE_CASE("SHOTT-LEAST", "a part's least size reaches its ribbon segments, and widens a thin body with the distance") {
+	Rig rig(testCase.StepsPerSecond());
+	auto& recipe = rig.config.recipes[0];
+	recipe.ribbon.min_px = 2.0f;
+	recipe.body.min_px = 4.0f;
+	const float width = recipe.body.width;
+	rig.Shot(0);
+	rig.Step();
+	rig.Step();
+	NamedRibbons* pool = rig.Ribbons(recipe.ribbon.look.c_str());
+	KT1_CHECK(pool != nullptr && pool->core.used > 0);
+	KT1_CHECK_EQ(pool->core.slots[0].least, 2.0f);
+	KT1_CHECK_EQ(rig.state.bodies[0].items[0].dirWid[3], width);     // no camera pixel given: the size stays
+	rig.refPixel = 0.01f;
+	for (int i = 0; i < 4; ++i) rig.Step();     // bodies are not written every step
+	const auto& body = rig.state.bodies[0].items[0];
+	const float away = std::sqrt(rig.state.tracks.d2[0]);
+	KT1_CHECK(away > 100.0f);
+	KT1_CHECK(Near(body.dirWid[3], 4.0f * 0.01f * away, 0.5f));     // it flew on a little since
+	KT1_CHECK(body.posLen[3] >= body.dirWid[3]);
+}
+
 KT1_RATE_CASE("SHOTT-PRJDOT-CLOCK", "20-028: glow animation samples the fractional beat at either simulation rate") {
 	const float step = 0.625f * testCase.StepsPerSecond();
 	const float seconds = KT1::Looks::AnimationSeconds(static_cast<int>(step), step - std::floor(step));

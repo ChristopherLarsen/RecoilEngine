@@ -127,6 +127,8 @@ public:
 	virtual bool MissilePosition(int32_t projectile, float (&p)[3]) = 0;
 	virtual int32_t PeriodOverride(int32_t unit) = 0;            // design/rules.lua fire_period by unit def, steps; NONE
 	virtual void Shot(int32_t unit, int32_t step, int32_t missile) = 0;         // GG.CmbDefence.shots
+	// what is seen of a firing, while its missile is still there: the muzzle flashes, and the beam of a weapon that hits at once
+	virtual void Fired(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shots, int32_t missile) {}
 	virtual void Kill(int32_t unit, int32_t step, int32_t missile) = 0;         // log, then DeleteProjectile
 	virtual void Lure(int32_t missile, int32_t flare) = 0;                      // retarget the missile onto the flare projectile
 	virtual float Random() = 0;                                                 // the synced math.random()

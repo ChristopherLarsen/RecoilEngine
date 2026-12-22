@@ -24,7 +24,7 @@ constexpr float MAP_UNIT = 8.0f;                 // REQ OUT-0001: elmos per map 
 constexpr float TAU = 6.28318530717958647692f;   // DESIGN: a full turn
 constexpr float LIFTOFF_S = 4.0f / 3.0f;         // DESIGN: the liftoff blast
 constexpr float FAR = 6000.0f;                   // DESIGN: the tactical body's band
-constexpr float LIFT_S = 0.5f, TURN_S = 1.2f, TAC_BURST_S = 0.7f, TAC_TRAIL_S = 0.6f, SHOT_TRAIL_S = 0.4f, SHELL_TRAIL_S = 1.5f;   // DESIGN: KT1StrategicFx.cpp
+constexpr float LIFT_S = 0.5f, TURN_S = 1.2f, TAC_BURST_S = 0.7f, TAC_TRAIL_S = 0.6f, SHOT_TRAIL_S = 0.4f;   // DESIGN: KT1StrategicFx.cpp
 constexpr float BURST = 3.75f * MAP_UNIT;        // DESIGN: the tactical burst's first radius
 
 // the state the widgets draw in, put back after
@@ -115,7 +115,7 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 			Glow(cam, b.at, look.burst_radius * (0.3f + 0.7f * k), {0.7f, 0.9f, 1.0f, 1.0f - k}, DISC);      // DESIGN
 			Glow(cam, b.at, look.burst_radius * 0.4f * (1.0f - k), {1.0f, 1.0f, 1.0f, 1.0f - k}, DISC);      // DESIGN
 		}
-		DrawShells(cam);
+		DrawShells();
 		for (const Impact& i: impacts) {
 			const ImpactLook s = ShellImpactAt(look, now - i.t0);
 			if (i.ring && s.ring > 0.0f) GroundRing(Ground(), i.at.x, i.at.z, s.ringRadius, 50.0f, {1.0f, 0.85f, 0.6f, 0.9f * s.ring}, 10.0f);   // DESIGN
@@ -210,12 +210,11 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 	}
 }
 
-void StrategicRule::DrawShells(const CameraFacts& cam) {
+// the marks where they land; the shell itself and its trail are the shot follower's
+void StrategicRule::DrawShells() {
 	const int step = facts->Step();
 	const float t = Time(step);
 	for (const auto& [id, s]: shells) {
-		if (s.trailOn) Trail(s.trail, t, SHELL_TRAIL_S, {1.0f, 0.6f, 0.3f, 0.7f});              // DESIGN
-		if (s.hasLast) Glow(cam, s.last, 26.0f, {1.0f, 0.8f, 0.5f, 1.0f}, DISC);                // DESIGN
 		if (!s.hasLand) continue;
 		const float left = std::max(0.0f, Time(s.landStep) - t);
 		const float k = 0.5f + 0.5f * std::sin(t * (9.0f + 18.0f / (left + 0.5f)));       // DESIGN

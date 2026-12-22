@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 movement-effect bone cases (airfx-hover-naval-bones): the original's three wake bones, a descriptor list, kick-up bones.
 
+#include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/FxBones.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -33,4 +34,12 @@ KT1_CASE("US-FXBONES-KICK", "hover kick-up on numbered kickup bones, capped") {
 	const std::vector<int> k = FindKickBones(m, "");
 	KT1_CHECK(k.size() == 3 && k[0] == 5 && k[2] == 9);
 	KT1_CHECK(FindBones(m, std::vector<std::string>(20, "kickup_01")).size() == FX_BONES_MAX);
+}
+
+KT1_CASE("US-FXBONES-DEF", "the def's own customParams list is read, before the same key in pm_desc") {
+	const std::map<std::string, std::string> params{{"fx_wake_bones", "wake"}, {"fx_kick_bones", ""}};
+	const Desc desc = Parse("fx_wake_bones=stern;fx_kick_bones=skirt");
+	KT1_CHECK(BoneListOf(params, desc, "fx_wake_bones") == "wake");
+	KT1_CHECK(BoneListOf(params, desc, "fx_kick_bones") == "skirt");
+	KT1_CHECK(BoneListOf(std::map<std::string, std::string>{}, Parse(""), "fx_wake_bones").empty());
 }

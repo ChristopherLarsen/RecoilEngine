@@ -79,9 +79,8 @@ private:
 		struct { bool on = false; float sx = 0.0f, sy = 0.0f, sz = 0.0f; Vec3 at; int step = -1; TrailLine trail; } shot;
 	};
 	struct Shell {
-		TrailLine trail;
 		Vec3 last, land;
-		bool hasLast = false, hasLand = false, trailOn = false, live = false;
+		bool hasLast = false, hasLand = false, live = false;
 		int landStep = 0;
 	};
 	struct Impact { Vec3 at; float t0 = 0.0f; bool ring = false, crater = false, shake = false; };
@@ -141,7 +140,7 @@ private:
 	void DrawWorld(const DrawContext& ctx);
 	void DrawStrategic(const DrawContext& ctx);
 	void DrawInterceptors(const CameraFacts& cam);
-	void DrawShells(const CameraFacts& cam);
+	void DrawShells();
 	void DrawPools(const DrawContext& ctx);
 	void DrawTactical(const DrawContext& ctx);
 	void DrawTacticalOne(const CameraFacts& cam, const Tactical& m, float fraction);

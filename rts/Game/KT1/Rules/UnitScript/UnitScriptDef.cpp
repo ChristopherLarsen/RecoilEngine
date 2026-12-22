@@ -514,8 +514,8 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	{   // airfx-hover-naval-bones: the original's named effect bones
 		const auto find = [&](const std::string& n) { return in.P(n); };
-		out.wakeBones = US::FindWakeBones(find, D.Str("fx_wake_bones"));
-		out.kickBones = US::FindKickBones(find, D.Str("fx_kick_bones"));
+		out.wakeBones = US::FindWakeBones(find, US::BoneListOf(def.customParams, D, "fx_wake_bones"));
+		out.kickBones = US::FindKickBones(find, US::BoneListOf(def.customParams, D, "fx_kick_bones"));
 	}
 	U.rotSpun.assign(U.rotors.size(), 0); U.rotSet.assign(U.rotors.size(), 0);
 	U.jetSpun.assign(U.jets.size(), 0); U.jetSet.assign(U.jets.size(), 0);

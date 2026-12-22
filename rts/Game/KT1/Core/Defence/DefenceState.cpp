@@ -381,6 +381,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			// PARITY: every muzzle of the firing launches at the weapon's one target; those left over once it is dead are spent
 			const int32_t shots = std::max<int32_t>(1, w.shots);
 			for (int32_t k = 0; k < shots; ++k) world.Shot(u, f, best);
+			world.Fired(u, g.weapon, g.weaponDef, shots, best);
 			if (w.launches) {   // real ones: they hit, or miss, on their own
 				const Gun gun = g;
 				for (int32_t k = 0; k < shots; ++k) {

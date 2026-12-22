@@ -30,6 +30,7 @@
 #include "Game/Camera/CameraController.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ShotFollower/ShotMesh.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
@@ -235,7 +236,7 @@ void System::ReadWeapons(const DrawContext& ctx) {
 		if (weapons[id].look == Core::Fx::NO_KEY) continue;
 		weaponPointers[id] = &weapons[id];
 		if (const MeshPart& mesh = config.recipes[weapons[id].look].mesh; !mesh.model.empty())
-			Mesh::Bind(id, mesh.model, mesh.scale, mesh.cutoff);   // main thread, before any shot of it draws
+			Mesh::Bind(id, mesh.model, mesh.scale, mesh.cutoff, mesh.min_px, mesh.max_grow);   // main thread, before any shot of it draws
 		if (std::string_view(def->fxClass) == "cmdbolt") {
 			const size_t kind = std::string_view(def->fxVariant) == "charged" ? 1 : 0;
 			commanderDefs[kind] = id;
@@ -324,6 +325,9 @@ FollowIn System::MakeIn(const DrawContext& ctx, int32_t step) const {
 		in.detailScale = Core::View::EffectCutScale(in.detailScale, player->GetTanHalfFov() * player->GetAspectRatio());
 	const CameraFacts& camFacts = ctx.facts.Camera();
 	in.camPos = {camFacts.pos.x, camFacts.pos.y, camFacts.pos.z};
+	if (camFacts.viewW > 0)
+		in.refPixel = Core::ShotFollower::ReferencePixel(
+			camFacts.tanHalfHFov * static_cast<float>(camFacts.viewH) / static_cast<float>(camFacts.viewW));
 	in.forward = {camFacts.forward.x, camFacts.forward.y, camFacts.forward.z};
 	return in;
 }

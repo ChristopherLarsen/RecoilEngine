@@ -321,7 +321,9 @@ void Body(Ctx& c, Slot slot, const ShotRecipe& r) {
 	const float ahead = look == KT1::FxDraw::BodyLook::Capsule ? b.length * c.in.config.track.capsule_ahead : 0.0f;
 	const Vec3 at = Add(pos, Mul(dir, ahead));
 	const float turns = static_cast<float>(t.phase[slot]) * GOLDEN;
-	const KT1::FxDraw::BodyInstance body = {{at.x, at.y, at.z, b.length}, {dir.x, dir.y, dir.z, b.width},
+	const float width = std::max(b.width, b.min_px * c.in.refPixel * std::sqrt(t.d2[slot]));     // a small shot stays visible
+	const float bodyLength = std::max(b.length, width);
+	const KT1::FxDraw::BodyInstance body = {{at.x, at.y, at.z, bodyLength}, {dir.x, dir.y, dir.z, width},
 		{turns - std::floor(turns), c.mode.pulse ? b.amp : 0.0f, b.pulse, speed}, {b.rgba[0], b.rgba[1], b.rgba[2], b.rgba[3] * fade}};
 	if (KT1::FxDraw::AddBody(c.s.bodies[static_cast<int>(look)], body)) ++c.s.stats.bodies;
 }
@@ -408,7 +410,7 @@ void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot 
 	const auto lay = [&](size_t layer, const RibbonPart& part, float width0, float width1, float partLife) {
 		NamedRibbons* pool = RibbonsOf(s, part.look);
 		if (pool == nullptr) return;
-		const KT1::FxDraw::RibbonStyle style{width0, width1, partLife, ColourOf(part.rgba)};
+		const KT1::FxDraw::RibbonStyle style{width0, width1, partLife, ColourOf(part.rgba), part.min_px};
 		if (head) {
 			const int index = pool->head.next;
 			if (KT1::FxDraw::AddSegment(pool->head, from, end, style, t.u[slot]) != 0)
