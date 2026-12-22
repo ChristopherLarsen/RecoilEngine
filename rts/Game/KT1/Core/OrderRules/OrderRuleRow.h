@@ -40,7 +40,7 @@ enum class Condition : uint8_t {
 	EnemyUnseen,           // a unit target of another side, neither in sight nor on radar
 	EnemyTarget,           // guard of a unit of another side
 	UnreclaimableTarget,   // reclaim of itself or of a unit without the data flag (ECO-019 v2 R1)
-	AttackMovePoint,       // engine fight to a point on a mobile non-factory: re-issued as attack-move, unarmed as move
+	AttackMovePoint,       // engine fight to a point on a mobile non-factory: re-issued as attack-move, unarmed as move (a builder keeps it)
 	RecordGiven,           // native, allows: repair and reclaim orders given (the assist step test reads them)
 	NotAccepted,           // ORD-010 R6: the unit's pack accepted-order set lacks the order
 	EngineFireState,       // native, refuses: an engine fire-state order sets the game state

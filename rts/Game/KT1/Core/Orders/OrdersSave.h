@@ -28,8 +28,9 @@
 
 namespace KT1::Core::Orders {
 
-constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.amoveStrip;
-                                       // 6: coordinated attacks; 7: a patrol's chosen job, DS-000245)
+constexpr uint32_t SAVE_VERSION = 8;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.amoveStrip;
+                                       // 6: coordinated attacks; 7: a patrol's chosen job, DS-000245;
+                                       // 8: PatrolPicks' attack-move leg, ORD-003 R9)
 
 // Spring.KT1.Orders.Native's values as Orders' shared config took them (Rules/Orders OrdersInternal.h HandedValues)
 struct HandedSave {

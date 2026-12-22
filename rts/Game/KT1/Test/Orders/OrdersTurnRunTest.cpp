@@ -403,6 +403,37 @@ KT1_RATE_CASE("ORD-ACT-PATROL-LEG-BOX", "DS-000085: the work is looked for in th
 	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1006"));
 }
 
+KT1_RATE_CASE("ORD-ACT-FIGHT-LEG", "ORD-003 v3 R9: an engineer on an attack-move reclaims in the box from where it stood to the point, and its order stays") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_BUILDER].Set(DefFlag::Engineer, true);
+	rig.state.defs[DEF_BUILDER].guardScan = 200;
+	rig.Put(2, DEF_BUILDER, 0, 1000, 0);
+	auto fight = Order(CommandKind::Fight, 7, 2000);
+	fight.numParams = 3;
+	rig.world.queues[2] = {fight};
+	rig.world.features[6] = {1900, 150};   // far ahead, beside the leg
+	rig.world.features[8] = {700, 0};      // behind where the leg began, past the scan radius
+	rig.world.features[9] = {1100, 250};   // too far to the side
+	rig.world.wreckIds = {6, 8, 9};
+	rig.world.massShare = 0.5f;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1006"));
+	KT1_CHECK(rig.world.queues[2].size() == 2 && rig.world.queues[2][1].tag == 7u);
+	// the leg keeps its start while the engineer moves; the object once chosen is not chosen again
+	rig.world.queues[2] = {fight};
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.units[2].x = 700;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	// a new attack-move begins a new leg where the engineer stands
+	fight.tag = 8;
+	rig.world.queues[2] = {fight};
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1008"));
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-NO-SWEEP", "DS-000246: a builder that a wreck has led off the route takes the next one in the box of the leg, not the nearest one outside it") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.state.defs[DEF_BUILDER].guardScan = 208;

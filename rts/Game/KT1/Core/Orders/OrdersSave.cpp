@@ -71,12 +71,12 @@ bool Get(Reader& r, std::vector<GivenWork>& v) {
 }
 
 void Put(Writer& w, const PatrolPicks& p) {
-	w.Bool(p.set); w.F32(p.legX); w.F32(p.legZ);
+	w.Bool(p.set); w.F32(p.legX); w.F32(p.legZ); w.U32(p.fightTag); w.F32(p.fromX); w.F32(p.fromZ);
 	PutCount(w, p.features.size());
 	for (const int32_t f : p.features) w.I32(f);
 }
 bool Get(Reader& r, PatrolPicks& p) {
-	p.set = r.Bool(); p.legX = r.F32(); p.legZ = r.F32();
+	p.set = r.Bool(); p.legX = r.F32(); p.legZ = r.F32(); p.fightTag = r.U32(); p.fromX = r.F32(); p.fromZ = r.F32();
 	size_t n = 0;
 	if (!GetCount(r, n, MOST, ID_BYTES)) return false;
 	p.features.assign(n, 0);

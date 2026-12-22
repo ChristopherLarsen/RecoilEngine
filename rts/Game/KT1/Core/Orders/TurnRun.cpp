@@ -329,9 +329,38 @@ void ReachWork(Actor& a, const TurnUnit& unit, ReachAction action) {
 		a.state.stall[slot] = ReachStall{};
 }
 
+// PARITY:faf-re CUnitPatrolTask (ORD-003 v3 R9): the order an unarmed builder is on is an attack-move: its leg runs from
+// where the unit stood when the leg began to the order's point. false: it is on another order
+bool FightRoute(Actor& a, UnitId unit) {
+	const DefFacts* def = a.state.DefOf(unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (def == nullptr || slot == DenseIndex::NONE || !WorksOnFight(*def))
+		return false;
+	std::vector<OrderView>& queue = a.scratch.queue;
+	const auto at = std::find_if(queue.begin(), queue.end(), [](const OrderView& o) { return !o.internal; });
+	if (at == queue.end() || at->kind != CommandKind::Fight || at->numParams < POINT)
+		return false;
+	const OrderView goal = *at;
+	PatrolPicks& picks = a.state.picks[slot];
+	if (!picks.set || picks.fightTag != goal.tag) {
+		UnitView me;
+		if (!a.port.Unit(unit, me))
+			return false;
+		picks = {true, goal.params[0], goal.params[2], goal.tag, me.x, me.z, {}};
+		a.state.pending[slot] = {};
+	}
+	OrderView from = goal;
+	from.params[0] = picks.fromX;
+	from.params[2] = picks.fromZ;
+	queue.assign({goal, from});   // as a patrol's: the point ahead first, the one behind last
+	return true;
+}
+
 // ORD-004 v5 R6: the corners of the patrol, from the queue's patrol entries
 void PatrolRoute(Actor& a, UnitId unit) {
 	a.port.Queue(unit, ROUTE_ENTRIES, a.scratch.queue);
+	if (FightRoute(a, unit))
+		return;
 	std::erase_if(a.scratch.queue, [](const OrderView& o) { return o.kind != CommandKind::Patrol || o.numParams < 3; });
 }
 
@@ -436,8 +465,10 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	// DS-000120: the objects chosen on this leg; a new leg (another next patrol point) starts the set again
 	PatrolPicks* picks = slot != DenseIndex::NONE ? &a.state.picks[slot] : nullptr;
 	if (picks != nullptr && !route.empty() &&
-	    (!picks->set || picks->legX != route.front().params[0] || picks->legZ != route.front().params[2])) {
+	    (!picks->set || picks->legX != route.front().params[0] || picks->legZ != route.front().params[2] ||
+	     (picks->fightTag != 0 && route.front().kind == CommandKind::Patrol))) {
 		picks->set = true;
+		picks->fightTag = 0;
 		picks->legX = route.front().params[0];
 		picks->legZ = route.front().params[2];
 		picks->features.clear();
@@ -534,9 +565,11 @@ bool AtOwnStep(Actor& a, UnitId unit) {
 void CheckPatrol(Actor& a, UnitId unit) {
 	if (AtOwnStep(a, unit))   // PARITY: the original's patrol does not look for work until its present work has ended
 		return;
+	const DefFacts* def = a.state.DefOf(unit);
+	if (def != nullptr && WorksOnFight(*def))
+		PatrolRoute(a, unit);   // a new attack-move drops the last one's chosen job
 	if (StartChosenJob(a, unit))
 		return;
-	const DefFacts* def = a.state.DefOf(unit);
 	UnitView me;
 	if (def == nullptr || !a.port.Unit(unit, me))
 		return;

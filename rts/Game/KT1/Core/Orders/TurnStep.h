@@ -126,6 +126,7 @@ struct TurnWork {
 	uint32_t orderTag = 0;           // the guard order's tag
 	int32_t stripBelow = 0;          // fight or patrol: test entries 0 .. stripBelow-1 with RemovesEngineWork
 	bool patrolCheck = false;        // CheckPatrol is due
+	bool worksOnFight = false;       // an unarmed builder: its attack-move is checked as a patrol is (ORD-003 v3 R9)
 
 	// anything for the caller to do
 	bool Acts() const {

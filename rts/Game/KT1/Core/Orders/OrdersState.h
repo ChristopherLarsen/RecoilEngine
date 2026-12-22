@@ -105,6 +105,8 @@ struct GivenWork {                   // a repair or reclaim order given to the u
 struct PatrolPicks {
 	bool set = false;
 	float legX = 0, legZ = 0;        // the patrol point the leg leads to
+	uint32_t fightTag = 0;           // the leg is this attack-move order's; 0: a patrol's
+	float fromX = 0, fromZ = 0;      // where the unit stood when the attack-move's leg began
 	std::vector<int32_t> features;   // reclaim parameters
 };
 
