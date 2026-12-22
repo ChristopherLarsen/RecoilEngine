@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle/peace music
 #include "Game/KT1/Host/Patrol.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
@@ -271,6 +272,7 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 	, saveFileHandler(saveFile)
 {
 	KT1::Registry::Reset(); // KT1 hook: registry
+	KT1::Audio::MusicMatchStart(); // KT1 hook: music (silent without files)
 
 	game = this;
 
@@ -338,6 +340,7 @@ CGame::~CGame()
 	KillRendering();
 	KillInterface();
 	KillSimulation();
+	KT1::Audio::MusicMatchEnd(); // KT1 hook: music
 	KT1::Registry::Reset(); // KT1 hook: registry (no hook runs after this; the rules' GL objects and event clients may not live to process exit)
 
 	LOG("[Game::%s][2]", __func__);
@@ -1295,6 +1298,8 @@ bool CGame::Update()
 bool CGame::UpdateUnsynced(const spring_time currentTime)
 {
 	SCOPED_TIMER("Update");
+
+	KT1::Audio::MusicFrame(gs->paused); // KT1 hook: music, one branch without files
 
 	// timings and frame interpolation
 	const spring_time deltaDrawFrameTime = currentTime - globalRendering->lastFrameStart;

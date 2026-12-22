@@ -18,4 +18,5 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/MappedCueLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SoundManifest.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ZoomGate.cpp"
-	"${CMAKE_CURRENT_LIST_DIR}/ZoomGateEngine.cpp")
+	"${CMAKE_CURRENT_LIST_DIR}/ZoomGateEngine.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/MusicPlayerEngine.cpp")
