@@ -189,6 +189,10 @@ struct PlayableRect {
 };
 
 constexpr bool IsGroundOrder(int id) { return id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_ATTACK; }
+// The same for a whole order: a ground order's point (x, y, z first) is pulled inside, everything else stays.
+inline void ClampOrder(const PlayableRect& rect, int id, std::span<float> params) {
+	if (params.size() >= 3 && IsGroundOrder(id)) rect.ClampClick(params[0], params[2]);
+}
 
 // Clip a requested rectangle to the map. Preserve the previous limit on invalid edits.
 // The all-zero tuple is KT1's explicit reset to the whole map.

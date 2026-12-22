@@ -210,6 +210,20 @@ KT1_CASE("TERRAIN-CLICK-CLAMP", "a ground click past the playable edge clamps 1 
 	KT1_CHECK(IsGroundOrder(CMD_MOVE) && IsGroundOrder(CMD_ATTACK) && !IsGroundOrder(25) && !IsGroundOrder(-1));
 }
 
+KT1_CASE("TERRAIN-ORDER-CLAMP", "a minimap or drag order past the playable edge is pulled inside; a target or a build site is not") {
+	using namespace KT1::Core::TerrainTypes;
+	const PlayableRect r{true, 32.0f, 64.0f, 4064.0f, 3168.0f};
+	float move[] = {10.0f, 7.0f, 5000.0f};
+	ClampOrder(r, CMD_MOVE, move);
+	KT1_CHECK(move[0] == 33.0f && move[1] == 7.0f && move[2] == 3167.0f);
+	float target[] = {5.0f};
+	ClampOrder(r, CMD_ATTACK, target);
+	KT1_CHECK(target[0] == 5.0f);                           // a unit id, not a place
+	float site[] = {10.0f, 7.0f, 5000.0f, 0.0f};
+	ClampOrder(r, -12, site);
+	KT1_CHECK(site[0] == 10.0f && site[2] == 5000.0f);      // a site outside stays refused
+}
+
 KT1_CASE("TERRAIN-SCAR-PICK", "an explosion with no scar list picks only the scorch marks, never a dressing image") {
 	using namespace KT1::Core::TerrainTypes;
 	KT1_CHECK(ExplosionScarCount(93) == 20);     // scorch 1-20, dressing 21-92, the normal-only image 93
