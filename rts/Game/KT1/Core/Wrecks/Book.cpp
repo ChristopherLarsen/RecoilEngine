@@ -92,10 +92,15 @@ int Book::DeathSteps(const DefFacts& def) const {
 }
 
 // REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)
-int Book::ShipSteps(const DefFacts& def) const {
+int Book::ShipSteps(const DefFacts& def, const Wreck& w, World& world) const {
 	if (values.deathDelay) return 0;
-	// death-wreck-timing: at the sea floor, the def's own sink time; ship_s only for a def without one
-	if (def.sinkS > 0 || def.deathAnimS > 0) return Steps(Timing::SeaSeconds(def.sinkS, def.deathAnimS, def.ship));
+	// death-wreck-timing: at the end of a ship's death animation, else at the sea floor; ship_s only for a def without a size
+	if (def.ship && def.deathAnimS > 0) return Steps(def.deathAnimS);
+	if (def.sinkScale > 0) {
+		const float blast = world.Random();   // two statements: the order of the draws is fixed
+		const float accel = world.Random();
+		return Steps(Timing::SinkSeconds(def.sinkScale, Timing::SinkDepth(w.y, world.Ground(w.x, w.z)), blast, accel));
+	}
 	if (!values.shipDelay) return 0;
 	return Steps(*values.shipDelay);
 }
@@ -230,7 +235,7 @@ Result Book::Died(const Death& death, World& world) {
 	const DefFacts& def = defs[death.def];
 	int delay = 0;
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
-	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
+	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
 	if (delay == 0) delay = DeathSteps(def);
 	w.at = death.frame + delay;
 	Add(w);
@@ -285,6 +290,11 @@ float Book::RebuildShare(int def, float x, float z, int sourceDef, float wx, flo
 
 bool Book::PendingFor(int unit) const {
 	return std::any_of(pending.begin(), pending.end(), [unit](const auto& p) { return p.second.unit == unit; });
+}
+
+int Book::DueOf(int unit) const {
+	const auto it = std::find_if(pending.rbegin(), pending.rend(), [unit](const auto& p) { return p.second.unit == unit; });
+	return it != pending.rend() ? it->second.at : NONE;
 }
 
 Made Book::MadeOf(int unit, int& feature) const {

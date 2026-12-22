@@ -40,6 +40,7 @@ public:
 	CW::Cost UnitCost(int def) override;
 	CW::Cost AddedCost(int unit) override;
 	float Ground(float x, float z) override;
+	float Random() override;
 	CW::FeatureFacts Feature(int feature) override;
 	int Make(const CW::Creation& creation) override;
 	void Block(int feature, const CW::Creation& creation) override;

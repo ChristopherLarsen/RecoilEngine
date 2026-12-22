@@ -4,6 +4,8 @@
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <cmath>
+
 using namespace KT1::Core::Wrecks::Timing;
 
 KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longer than the delay; 0 means none") {
@@ -12,11 +14,29 @@ KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longe
 	KT1_CHECK_EQ(LandSeconds(1.0f, 0.5f), 1.0f);
 }
 
-KT1_CASE("WRECK-TIME-SINK", "a sinking unit reaches the sea floor in 4 s per unit of scale, scale clamped to 2-7") {
+KT1_CASE("WRECK-TIME-SINK", "a sinking unit waits 4 ticks per unit of scale (2 to 7), then falls from rest to the sea floor") {
+	// PARITY: Sinker_script.lua Start (WaitTicks) and StartSinking, Sinker_proj.bp SinkSpeed 0.05
+	const auto near = [](float a, float b) { return std::abs(a - b) < 0.001f; };
 	KT1_CHECK_EQ(SinkScale(4, 4), 2.0f);        // an original 2x2 blueprint
-	KT1_CHECK_EQ(SinkSeconds(SinkScale(2, 2)), 8.0f);    // small: clamps up to 2
-	KT1_CHECK_EQ(SinkSeconds(SinkScale(10, 6)), 16.0f);  // scale 4
-	KT1_CHECK_EQ(SinkSeconds(SinkScale(40, 20)), 28.0f); // large: clamps down to 7
+	KT1_CHECK(near(SinkSeconds(SinkScale(2, 2), 0, 0, 0.5f), 0.8f));     // small: clamps up to 2; already on the floor
+	KT1_CHECK(near(SinkSeconds(SinkScale(10, 6), 0, 0, 0.5f), 1.6f));    // scale 4
+	KT1_CHECK(near(SinkSeconds(SinkScale(40, 20), 0, 0, 0.5f), 2.8f));   // large: clamps down to 7
+	KT1_CHECK(near(SinkSeconds(4, 10, 0, 0.5f), 21.6f));    // 10 map units deep: 20 s of fall
+	KT1_CHECK(near(SinkSeconds(4, 2.5f, 0, 0.5f), 11.6f));  // a quarter of the depth: half the fall
+}
+
+KT1_CASE("WRECK-TIME-SINK-RANDOM", "the two draws: up to 0.5 s before it starts, and the pull 0.03 to 0.07") {
+	const auto near = [](float a, float b) { return std::abs(a - b) < 0.001f; };
+	KT1_CHECK(near(SinkSeconds(4, 0, 1, 0.5f), 2.1f));
+	KT1_CHECK(near(SinkSeconds(4, 10, 0, 0), 1.6f + 25.8199f));   // the weakest pull
+	KT1_CHECK(near(SinkSeconds(4, 10, 0, 1), 1.6f + 16.9031f));   // the strongest
+}
+
+KT1_CASE("WRECK-TIME-DEPTH", "the depth counts from the hull, at most from the surface") {
+	KT1_CHECK_EQ(SinkDepth(0, -80), 10.0f);
+	KT1_CHECK_EQ(SinkDepth(6, -80), 10.0f);     // a waterline above the surface adds nothing
+	KT1_CHECK_EQ(SinkDepth(-16, -80), 8.0f);    // a dived submarine has less to go
+	KT1_CHECK_EQ(SinkDepth(0, 5), 0.0f);
 }
 
 KT1_CASE("WRECK-TIME-SEA", "a ship with a death animation leaves its wreck when it ends; others at the sea floor") {

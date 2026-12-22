@@ -124,6 +124,11 @@ void Drop(const SimContext&, int unit) {
 	if (System* system = Writer()) system->Core().Drop(unit);
 }
 
+int DueOf(int unit) {
+	System* system = Live();
+	return (system != nullptr && system->Ready()) ? system->Core().DueOf(unit) : CW::NONE;
+}
+
 bool PendingFor(int unit) {
 	auto* system = Live();
 	return system != nullptr && system->Ready() && system->Core().PendingFor(unit);
