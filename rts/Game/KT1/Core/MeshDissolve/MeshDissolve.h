@@ -35,6 +35,14 @@ namespace KT1::Core::MeshDissolve {
 		return {dir[0] * k, dir[1] * k, dir[2] * k, -(eye[0] * dir[0] + eye[1] * dir[1] + eye[2] * dir[2]) * k};
 	}
 
+	// PARITY (RND-006 R14; faf-re GeomCamera3::SetLODScale, viewport.r[1]): the measure with the level-of-detail option
+	// in it. cutScale: what the option multiplies a cut-off zoom by (Core::View::DetailFactor), so the width takes its
+	// inverse; 0 or less: no option
+	inline WidthRow Scaled(const WidthRow& r, float cutScale) {
+		if (cutScale <= 0.0f) return r;
+		return {r.x / cutScale, r.y / cutScale, r.z / cutScale, r.w / cutScale};
+	}
+
 	// the view width at a position's depth, map units; at or behind the eye 0
 	inline float WidthAt(const WidthRow& r, float x, float y, float z) {
 		const float width = x * r.x + y * r.y + z * r.z + r.w;

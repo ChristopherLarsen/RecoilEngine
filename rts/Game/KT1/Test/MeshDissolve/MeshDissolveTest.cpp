@@ -85,6 +85,19 @@ KT1_CASE("DISSOLVE-UNIT-DEPTH-TILT", "a tilted camera far from the map origin: n
 	KT1_CHECK(Close(WidthAt(narrow, 9500, 0, 8600), 350.0f));   // sideways does not count
 }
 
+KT1_CASE("DISSOLVE-DETAIL-OPTION", "RND-006 R14: the level-of-detail option moves a model's removal by the inverse of its factor") {
+	constexpr float CUT = 230.0f, ELMOS = 8.0f;
+	for (const float factor : {1.2f, 1.0f, 0.9f, 0.70f}) {   // PARITY: faf-re RCamManager.cpp 30 to 33, FAF options.lua 1744
+		const auto shown = [&](float width) {
+			const float eye[3] = {0, width * ELMOS, 0}, down[3] = {0, -1, 0};   // 0.5: the view is as wide as it is deep
+			return Alpha(WidthAt(Scaled(WidthRowOf(eye, down, 0.5f), 1.0f / factor), 0, 0, 0), CUT, 0.0f);
+		};
+		KT1_CHECK(shown(CUT / factor - 1.0f) == 1.0f && shown(CUT / factor + 1.0f) == 0.0f);
+	}
+	const WidthRow row{1.0f, 2.0f, 3.0f, 4.0f}, same = Scaled(row, 0.0f);
+	KT1_CHECK(same.x == row.x && same.y == row.y && same.z == row.z && same.w == row.w);
+}
+
 KT1_CASE("ZOOM-THRESHOLDS-WIDTH", "CAM-003: icons, health bars and models switch at the same view width at every field of view") {
 	namespace In = KT1::Core::Input;
 	namespace IL = KT1::Core::IconLexicon;
