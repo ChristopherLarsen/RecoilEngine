@@ -213,6 +213,9 @@ void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params
 		if (CheckDue(next, now)) {
 			next = now + params.guardCheck;
 			work.guard = GuardAction::Check;
+		} else if (unit.own.kind == OwnKind::Repair && unit.own.target == static_cast<UnitId>(work.guarded)) {
+			// ORD-005 R1: a guard repairing its lead can switch to the lead's new site on this step.
+			work.guard = GuardAction::Check;
 		} else if (unit.own.kind == OwnKind::Assist) {
 			work.guard = GuardAction::Assist;
 		}

@@ -54,9 +54,31 @@ float CCannon::ShotSpeed(float dist) const
 	return KT1::Core::Projectiles::ShortShotSpeed(projectileSpeed, dist, shortShotDist);
 }
 
+static bool AimsFromBarrel(const WeaponDef& def)
+{
+	if (!def.supcomRangeHorizontal)
+		return false;
+	const auto it = def.customParams.find("launch_axis");
+	return it != def.customParams.end() && KT1::Core::Ballistics::LaunchModeOf(it->second) == KT1::Core::Ballistics::LaunchMode::Barrel;
+}
+
+void CCannon::UpdateWantedDir()
+{
+	// KT1 BAL-BARREL: the shell starts at the animated muzzle, often forward of and
+	// higher than the pivot. Even a sub-square change can clear a tank's hit volume.
+	// Solve from that point without reusing the pivot's approximate cached arc.
+	// FireImpl still fires along the physical barrel, including any remaining slew.
+	if (AimsFromBarrel(*weaponDef)) {
+		wantedDir = CalcWantedDir(currentTargetPos - weaponMuzzlePos);
+		return;
+	}
+	wantedDir = GetWantedDir(currentTargetPos - aimFromPos);
+}
+
 float CCannon::GetPredictedImpactTime(const float3& p) const
 {
-	return aimFromPos.distance(p) / ShotSpeed(aimFromPos.distance2D(p));
+	const float3& origin = AimsFromBarrel(*weaponDef) ? weaponMuzzlePos : aimFromPos;
+	return origin.distance(p) / ShotSpeed(origin.distance2D(p));
 }
 
 void CCannon::UpdateRange(const float val)

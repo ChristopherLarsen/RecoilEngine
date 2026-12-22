@@ -62,6 +62,7 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 
 	ProjectileParams params = GetProjectileParams();
 	params.pos = weaponMuzzlePos;
+	if (weaponDef->supcomRangeHorizontal) params.end = currentTargetPos;   // KT1 hook: CMB-005 ground steering reads this point after launch
 	params.speed = dir * projectileSpeed;
 	// KT1 horizontal range is a map-plane eligibility check. The accepted
 	// endpoint can be farther away in 3D, especially for airborne units.

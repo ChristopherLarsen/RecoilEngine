@@ -393,6 +393,10 @@ KT1_RATE_CASE("ORD-TURN-GUARD-STEP", "a guard is checked every interval and an a
 	KT1_CHECK_EQ(Next(*s, 4), 50 + p.guardCheck);   // no phase of its own
 	w = VisitUnit(*s, p, 51, u);
 	KT1_CHECK(w.guard == GuardAction::None);
+	TurnUnit repairing = U(4, {E(K::Repair, 3, true, 1, 8), E(K::Guard, 7, false, 1, 8)}, true);
+	repairing.own = {3, OwnKind::Repair, 8};
+	KT1_CHECK(VisitUnit(*s, p, 51, repairing).guard == GuardAction::Check);
+	KT1_CHECK_EQ(Next(*s, 4), 50 + p.guardCheck);
 	u.own = {3, OwnKind::Assist, 9};
 	KT1_CHECK(VisitUnit(*s, p, 51, u).guard == GuardAction::Assist);
 	KT1_CHECK(VisitUnit(*s, p, 50 + p.guardCheck, u).guard == GuardAction::Check);

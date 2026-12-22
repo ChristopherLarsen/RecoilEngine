@@ -186,8 +186,7 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 	if (target != NONE && At(builder).rate > 0) WorkOn(builder, target, key, viaFactory, now, world);
 }
 
-// REQ ORD-006 v3 R2: work starts a latency after the builder stands in reach of a new piece of work. The command unit
-// keeps its own start rule and factories their roll-off.
+// REQ ORD-006 v4 R2: a builder waits for its arm, then for work latency. Factories keep their roll-off.
 bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world, const Aim& aim) {
 	const Place p = world.Where(builder);
 	const DefFacts& d = Def(DefOfBuilder(builder, world));
@@ -207,6 +206,8 @@ bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, Wo
 	call.armGated = values.armTurn > 0 && d.hasArm && key.kind != WorkKind::Capture && key.kind != WorkKind::Factory
 		&& !At(builder).carrier && !At(builder).guardRepair && !d.factory;
 	if (call.armGated) {
+		// REQ ORD-006 v4 R2: an open command arm skips unfolding only. Keep the legacy shortcut outside the arm gate.
+		if (d.command && d.builder) call.immediate = false;
 		call.latencySteps = values.workLatency;
 		call.buildKind = key.kind == WorkKind::Site;
 		call.unfoldCalls = d.armUnfold * values.armRefTick * values.settlesPerSecond;

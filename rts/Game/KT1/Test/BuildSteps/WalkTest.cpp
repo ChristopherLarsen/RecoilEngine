@@ -250,6 +250,75 @@ KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, includi
 	KT1_CHECK(!helps({{MOVE}}, true));                // player picked new work before the next drone scan
 }
 
+KT1_RATE_CASE("ECOB-COMMAND-SETUP", "ORD-006 v4 R2: command latency resets on a new job and leaves existing shortcuts intact") {
+	const int sps = testCase.StepsPerSecond();
+	const int step = sps / 10;   // ten economy settles per second
+	const auto setup = [=](Run& r, bool builder = true, bool turn = true) {
+		auto defs = Defs();
+		defs[BUILDER].command = true;
+		defs[BUILDER].builder = builder;
+		defs[BUILDER].hasArm = true;   // REQ ORD-006 v4 R2: armUnfold defaults to zero
+		defs[VICTIM].factory = true;
+		auto v = Active();
+		v.stepsPerSecond = sps;
+		v.settleSteps = step;
+		v.armTurn = turn ? 6.2831853f : 0.0f;   // PARITY:G0-ORD, a full turn per second
+		v.workLatency = 2 * step;   // PARITY:T0-LAND-CMD-A
+		v.reclaimLatency = 9 * step;   // PARITY:G0-ECO legacy wait must not apply
+		r.walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	};
+	// Small supplies no direction. An open arm is ready, then the work latency applies once.
+	Run site;
+	setup(site);
+	site.world.Add(3, SITE, 0, 0.5f, 50);
+	for (int tick = 1; tick <= 8; ++tick) {
+		site.world.building[1] = tick <= 4 ? 2 : 3;
+		site.world.asked.clear();
+		site.Step(tick * step);
+		const bool ready = tick == 3 || tick == 4 || tick == 7 || tick == 8;
+		KT1_CHECK_EQ(!site.world.asked.empty(), ready);
+		if (ready) site.walk.Grant(0, 1, tick * step, site.world);
+	}
+	Run unit;
+	setup(unit);
+	unit.world.Add(3, SITE, 1, 0.5f, 50);
+	unit.world.orders[1] = {true, true, false, 1, 3.0f};
+	for (int tick = 1; tick <= 3; ++tick) {
+		unit.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+		unit.Step(tick * step);
+		KT1_CHECK_EQ(unit.world.units[3].progress < 0.5f, tick == 3);
+	}
+	Run capture;
+	setup(capture);
+	capture.world.Add(3, SITE, 1, 1, 60);
+	capture.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	capture.Step(step);
+	KT1_CHECK(!capture.world.asked.empty());
+	Run assistant;
+	setup(assistant);
+	assistant.world.Add(3, VICTIM, 0, 1, 100);
+	assistant.world.building[3] = 2;
+	assistant.world.guards[1] = {1, {3}};
+	assistant.Step(step);
+	KT1_CHECK(!assistant.world.asked.empty());
+	Run disabled;
+	setup(disabled, true, false);
+	disabled.world.building[1] = 2;
+	disabled.Step(step);
+	KT1_CHECK(!disabled.world.asked.empty());
+	Run scripted;
+	setup(scripted, false);
+	scripted.world.building[1] = 2;
+	scripted.Step(step);
+	KT1_CHECK(scripted.world.asked.empty());
+	Input speed = Change(Op::BuildSpeed, 1);
+	speed.value = 10;
+	scripted.walk.Apply(speed);
+	scripted.Step(2 * step);
+	KT1_CHECK(!scripted.world.asked.empty());
+}
+
 KT1_CASE("ECOB-LIVE-RATE", "construction and repair follow the current build speed including zero") {
 	Run r;
 	r.world.building[1] = 2;
@@ -592,6 +661,67 @@ KT1_CASE("ECOB-WALK-BUILD", "a build asks its cost for the settle; the grant pay
 	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Built && events[0].unit == 2 && r.walk.Drain().empty());
 	r.Step(4);                      // no settle: nothing pauses
 	KT1_CHECK_EQ(r.pauses.size(), size_t(2));
+}
+
+KT1_CASE("ECOB-COMMAND-ARM", "ORD-006 v4 R2: an open commander arm must still turn before a build, repair or wreck gain") {
+	// A fresh order on a fixed target, changing only the hull direction. Exercise Walk::SetupDone,
+	// including d.command, the world bearing and the difference between an absent arm and explicit zero.
+	enum class Job { Build, Repair, Reclaim };
+	const auto first = [](Job job, float front, bool hasArm) {
+		struct Facing: Small {
+			float fx = 1;
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) p.fx = fx;
+				if (id == 2) p.x = 16;
+				return p;
+			}
+		} world;
+		world.fx = front;
+		auto defs = Defs();
+		defs[BUILDER].command = true;
+		defs[BUILDER].hasArm = hasArm;
+		defs[BUILDER].armUnfold = 0;   // REQ ORD-006 v4 R2
+		auto v = Active();
+		constexpr float RAD = 3.14159265358979f / 180.0f;
+		// PARITY:G0-ORD, T0-LAND-CMD-A (1224 ecoframe, ten settles per second)
+		v.armTurn = 360 * RAD;
+		v.armOnTarget = 15 * RAD;
+		v.armRefTick = 0.1f;
+		v.workLatency = 2 * v.settleSteps;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		if (job == Job::Reclaim) {
+			world.features[5] = {true, false, {100, 0}, {100, 0}, 16, 0};
+		} else {
+			world.Add(2, SITE, 0, job == Job::Build ? 0.5f : 1.0f, 50);
+			world.building[1] = 2;
+		}
+		for (int tick = 1; tick <= 12; ++tick) {
+			const int now = tick * v.settleSteps;
+			if (job == Job::Reclaim) walk.Apply(Change(Op::FeatureStep, 1, 5));
+			Pending pending;
+			while (walk.Step(now, world, pending)) {}
+			if (job == Job::Reclaim) {
+				if (world.gained.m > 0) return tick;
+			} else if (!world.asked.empty()) {
+				walk.Grant(0, 1, now, world);
+				return world.units[2].health > 50 ? tick : 0;
+			}
+		}
+		return 0;
+	};
+	for (const Job job : {Job::Build, Job::Repair, Job::Reclaim}) {
+		const int ahead = first(job, 1, true);
+		const int behind = first(job, -1, true);
+		KT1_CHECK_EQ(ahead, 3);   // REQ ORD-006 v4 R2, first progress after two empty settles
+		KT1_CHECK_EQ(behind - ahead, 5);   // five 36-degree turns to enter the 15-degree tolerance
+		KT1_CHECK_EQ(first(job, 1, false), 1);
+		KT1_CHECK_EQ(first(job, -1, false), 1);
+	}
 }
 
 KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a finished unit pays and goes without a wreck") {

@@ -36,7 +36,7 @@ public:
 
 	void Init() override final;
 	void UpdateRange(const float val) override final;
-	void UpdateWantedDir() override final { wantedDir = GetWantedDir(currentTargetPos - aimFromPos); }
+	void UpdateWantedDir() override final;
 	void SlowUpdate() override final;
 
 	float GetRange2D(float ydiff, float rbFac, float hbFac) const { return (GetStaticRange2D({range, ydiff}, {projectileSpeed, gravity}, {rbFac, hbFac})); }
