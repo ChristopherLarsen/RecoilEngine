@@ -546,7 +546,7 @@ private:
 		const int me = M::MyTeam();
 		const auto ally = [me](int team) { return me == team || (me >= 0 && M::Allied(team, me) && M::Allied(me, team)); };
 		const bool addressed = std::find(gift.audience.begin(), gift.audience.end(), me) != gift.audience.end();
-		if (!C::ReceivesGift(ProfileIs("chatgifts", false), Observing(), M::Replay(), M::FullView(), addressed, ally(gift.from), ally(gift.to))) return;
+		if (!C::ReceivesGift(ProfileIs(C::GiftOption(gift.linked), false), Observing(), M::Replay(), M::FullView(), addressed, ally(gift.from), ally(gift.to))) return;
 		C::Link link;
 		if (gift.linked) link = C::MarkerView(M::CameraState().name, gift.x, HudUnits::Height(gift.x, gift.z), gift.z);
 		Add(gift.text, "gift", std::move(link));

@@ -153,6 +153,7 @@ KT1_CASE("HUD-CHAT-GIFT-PRIVACY", "gift links respect original audience, current
 	KT1_CHECK(!ReceivesGift(false, true, true, false, false, false, false));
 	KT1_CHECK(ReceivesGift(false, true, false, true, false, false, false));
 	KT1_CHECK(!ReceivesGift(true, true, false, true, true, true, true));
+	KT1_CHECK(std::string(GiftOption(true)) == "chatgifts" && std::string(GiftOption(false)) == "chatgifts_resources");
 }
 KT1_CASE("HUD-CHAT-ROWS", "word wrap; badge and camera on the first row") {
 	const auto w = Wrap("aa bb cccccc", 5);
