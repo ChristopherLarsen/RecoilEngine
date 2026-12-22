@@ -40,3 +40,21 @@ KT1_CASE("UNITSCRIPT-14", "attach points: listed to the first gap, lowest free f
 	KT1_CHECK(FreeAttachPoint(pts, {7, 5}) == -1);
 	KT1_CHECK(FreeAttachPoint({}, {}) == -1);   // no named pieces: the old behaviour
 }
+
+KT1_CASE("UNITSCRIPT-ATTACH-CLASS", "a larger rider covers the small points nearest its own") {
+	// six small points in two rows, z 0..2; one medium point at each end, one large in the middle
+	AttachSpots s;
+	for (int i = 0; i < 6; ++i) s[0].push_back({10 + i, i % 2 == 0 ? 1.0f : -1.0f, 0.0f, static_cast<float>(i / 2) * 2.0f});
+	s[1] = {{20, 0.0f, 0.0f, 0.0f}, {21, 0.0f, 0.0f, 4.0f}};
+	s[2] = {{30, 0.0f, 0.0f, 1.0f}};
+	KT1_CHECK(PickAttachPoint(s, 2, {}) == 30);
+	KT1_CHECK(PickAttachPoint(s, 0, {30}) == 14);              // 10..13 lie under the large rider
+	KT1_CHECK(PickAttachPoint(s, 0, {30, 14}) == 15);
+	KT1_CHECK(PickAttachPoint(s, 1, {30}) == 21);
+	KT1_CHECK(PickAttachPoint(s, 0, {}) == 14);                // a small rider keeps off the large one's points
+	KT1_CHECK(PickAttachPoint(s, 0, {21}) == 12);             // 10, 11 stay free for the medium point at that end
+	KT1_CHECK(PickAttachPoint(s, 1, {20, 21}) == -1);
+	KT1_CHECK(PickAttachPoint(s, 2, {20}) == 30);              // no clear place: still its own class, never a small point
+	s[1].clear(); s[2].clear();
+	KT1_CHECK(PickAttachPoint(s, 2, {10}) == 11);              // a model without class points: as before
+}

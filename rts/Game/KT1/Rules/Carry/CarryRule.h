@@ -44,6 +44,7 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static const char* MoveKey(size_t k);   // the move type value's name
 	static Carry* Find();   // the running rule, else nullptr
+	int32_t SizeClass(int32_t unitDefId) const { return state.Of(unitDefId).size; }   // 0 small, 1 medium, 2 large, -1 none
 	// A13 13-069: where a boarding cargo stands this frame, between its boarding spot and `attach`; false when it is not gliding
 	bool GlideAt(int32_t c, float3& attach) const;
 
