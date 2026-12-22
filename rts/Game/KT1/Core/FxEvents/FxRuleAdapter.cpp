@@ -53,11 +53,16 @@ void HashUnits(FxState& s, SimHost::StateHash& h) {
 		h.Add(p.unit);
 		h.Add(p.defId);
 		HashVec(h, p.pos);
+		h.Add(p.scale);
 	}
 	for (const HideWait& w: s.hideWaits) {
 		h.Add(w.x);
 		h.Add(w.z);
 		h.Add(w.reach);
+		h.Add(w.unit);
+		h.Add(w.sx);
+		h.Add(w.sy);
+		h.Add(w.sz);
 		h.Add(w.show);
 		h.Add(w.ends);
 	}

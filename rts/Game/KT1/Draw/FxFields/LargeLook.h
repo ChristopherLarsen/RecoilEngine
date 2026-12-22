@@ -51,7 +51,7 @@ struct LargeLook {
 	PuffLook strategicPuff, tacticalPuff;
 	TacticalLook tactical;
 	std::map<std::string, FlightClass> classes;
-	std::map<std::string, std::string> trees;        // faction slot: the detonation variant
+	std::map<std::string, std::string> trees;        // faction slot, or a unit's whole name (a commander): the detonation variant
 
 	bool Read();                                     // false: no table
 	const FlightClass* ClassOf(const std::string& launcher) const;   // by the launcher's unit name

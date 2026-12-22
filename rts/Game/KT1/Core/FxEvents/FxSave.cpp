@@ -100,8 +100,8 @@ bool GetDense(Read& r, DenseIndex& index, size_t bytes, Fields fields) {
 
 constexpr auto KEY = [](auto& a, auto& x) { a(x.key, x.step); };
 constexpr auto BEAMLAST = [](auto& a, auto& x) { a(x.key, x.step, x.x, x.z); };
-constexpr auto PENDING = [](auto& a, auto& x) { a(x.at, x.set, x.unit, x.defId, x.pos); };
-constexpr auto WAIT = [](auto& a, auto& x) { a(x.x, x.z, x.reach, x.show, x.ends); };
+constexpr auto PENDING = [](auto& a, auto& x) { a(x.at, x.set, x.unit, x.defId, x.pos, x.scale); };
+constexpr auto WAIT = [](auto& a, auto& x) { a(x.x, x.z, x.reach, x.show, x.ends, x.unit, x.defId, x.sx, x.sy, x.sz); };
 constexpr auto HIDDEN = [](auto& a, auto& x) { a(x.feature, x.show, x.live, x.noDraw); };
 constexpr auto ID = [](auto& a, auto& x) { a(x); };
 constexpr auto MISSILE = [](auto& a, auto& x) {
@@ -224,12 +224,14 @@ bool LoadFxState(FxState& state, Registry::Reader& in, const FxEventsConfig& con
 			DAMAGE(a, got, i);
 			return true;
 		})) return false;
-	if (!GetVector(r, got.pending, 4 * WORD + VEC, PENDING) || !GetVector(r, got.hideWaits, 5 * WORD, WAIT) ||
+	if (!GetVector(r, got.pending, 5 * WORD + VEC, PENDING) || !GetVector(r, got.hideWaits, 10 * WORD, WAIT) ||
 		!GetVector(r, got.hidden, 2 * WORD + 2, HIDDEN)) return false;
 	for (const PendingSet& p : got.pending) {
 		// Unknown sets are allowed, as in SpawnSet. A queued emitter can outlive the originating unit.
 		if (p.unit < 0 || p.unit >= capacity.units || p.defId < 0 || static_cast<size_t>(p.defId) >= defs.units.size()) return false;
 	}
+	for (const HideWait& w : got.hideWaits)
+		if (w.unit < -1 || w.unit >= capacity.units || w.defId < -1 || w.defId >= static_cast<int32_t>(defs.units.size())) return false;
 	for (const HiddenFeature& h : got.hidden)
 		if (h.feature < 0 || h.feature >= capacity.features || h.live > 1 || h.noDraw > h.live) return false;
 	if (!LoadWrecks(r, got.wrecks) || !LoadStrategic(r, got.strategic) || !r.Ok() || !in.AtEnd()) return false;

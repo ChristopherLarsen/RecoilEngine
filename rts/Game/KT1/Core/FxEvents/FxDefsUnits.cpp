@@ -93,6 +93,7 @@ SynUnitDef FxDefsPlan::Unit(const FxUnitFacts& unit) const {
 	out.giant = !mods.frontend && Value(unit.params, "eco_tier") == config.blast.giant_tier;
 	out.structure = unit.speed == 0 && !unit.canFly;
 	out.footprintRadius = unit.radius / config.criteria.map_unit;
+	out.deathScript = DeathScriptOf(config.death, Value(unit.params, "eco_code"));
 	return out;
 }
 

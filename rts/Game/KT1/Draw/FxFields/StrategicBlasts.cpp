@@ -75,7 +75,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
 	const CameraFacts& cam = facts->Camera();
 	const bool onScreen = screen.z < 1.0f && screen.x >= 0.0f && screen.x <= cam.viewW && screen.y >= 0.0f && screen.y <= cam.viewH;
-	sounds.push_back({variant, base, onScreen, defId, team});
+	sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
 	const EffectSwitches sw = Switches();
 	using KT1::FxDraw::Switch;
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
@@ -155,7 +155,10 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 		}
 		removed.erase(m.unit);   // a later occupant of an old unit id
 		const bool fogged = !SeesPos(m.pos.x, m.pos.z, false) && view->Viewer().allyTeam != m.allyTeam;
-		PlayBlast("commander", m.pos, fogged, {}, m.defId, m.team);
+		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
+		UnitDefView def;
+		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name)) : std::string();
+		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, fogged, {}, m.defId, m.team);
 	}});
 }
 

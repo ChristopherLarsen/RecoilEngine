@@ -69,6 +69,32 @@ struct DamageStateRow {
 	}
 };
 
+// One step of a unit's own death (an experimental's, a commander's): what the original's death thread does at that time.
+struct DeathScriptRow {
+	std::string units;                // DATA: eco codes, "A|B"; rows with the same text are one script, in place of the sets by size
+	std::string set;                  // DATA
+	float at_s = 0.0f;                // DATA: seconds after the death
+	int count = 1;                    // DATA: this many, each at a random place
+	float every_s = 0.0f;             // DATA: seconds between them
+	float box = 0.0f;                 // DATA: the places' share of the hit box, sideways
+	float low = 0.5f;                 // DATA: and from this share of its height
+	float high = 0.5f;                // DATA: to this
+	float scale = 1.0f;               // DATA: times bound_xz: the size number the effect gets
+	bool main = false;                // DATA: the main blast: the wreck shows and the engine's debris, mark and shake come with it
+	template<class S> void Describe(S& s) {
+		s.Field("units", units);
+		s.Field("set", set);
+		s.Field("at_s", at_s);
+		s.Field("count", count);
+		s.Field("every_s", every_s);
+		s.Field("box", box);
+		s.Field("low", low);
+		s.Field("high", high);
+		s.Field("scale", scale);
+		s.Field("main", main);
+	}
+};
+
 struct DeathConfig {
 	bool enabled = true;              // DESIGN: the Lua's mod option fx_dth_sets
 	float tick_s = 0.15f;             // DESIGN: one tick of the waits below
@@ -104,6 +130,21 @@ struct DeathConfig {
 	float sink_seconds_per_size = 4.0f;    // DESIGN: the sink lasts this per map unit of size ...
 	float sink_size_min = 2.0f;       // DESIGN: ... the size clamped to this
 	float sink_size_max = 7.0f;       // DESIGN: ... and this
+	// the size number of one round: volume x this, clamped, times a random share from sink_scale_low to 1. 0: always 0
+	float sink_scale_per_volume = 0.0f;    // DATA
+	float sink_scale_min = 0.5f;      // PARITY: lua/sim/Unit.lua SinkDestructionEffects, the clamp of volume / 20
+	float sink_scale_max = 2.5f;      // PARITY: the same
+	float sink_scale_low = 0.5f;      // PARITY: the same, half of it to all of it
+	// a unit's wreck smokes from floor(per_size x (sx + sy + sz)) + 1 places, each its own size number from min to max.
+	// Empty: the criteria effects' wisps alone
+	std::string wreck_smoke_set;      // DATA
+	float wreck_smoke_per_size = 0.2f;     // PARITY: lua/sim/Unit.lua CreateWreckageEffects
+	float wreck_smoke_scale[2] = {0.5f, 1.25f};   // PARITY: the same
+	float wreck_smoke_box = 0.6f;     // DESIGN: the places' share of the hit box
+	// true: the criteria effects take their size and the time of the main blast from these sets (CritDeath bound, mainS)
+	// and make no blasts of their own before it; the wreck shows with the main set
+	bool one_timeline = false;        // DATA
+	std::vector<DeathScriptRow> scripts;   // DATA
 	std::vector<DamageCountRow> damage_counts;        // DATA
 	std::vector<DamageStateRow> damage_states;        // DATA
 	template<class S> void Describe(S& s) {
@@ -137,6 +178,16 @@ struct DeathConfig {
 		s.Field("sink_seconds_per_size", sink_seconds_per_size);
 		s.Field("sink_size_min", sink_size_min);
 		s.Field("sink_size_max", sink_size_max);
+		s.Field("sink_scale_per_volume", sink_scale_per_volume);
+		s.Field("sink_scale_min", sink_scale_min);
+		s.Field("sink_scale_max", sink_scale_max);
+		s.Field("sink_scale_low", sink_scale_low);
+		s.Field("wreck_smoke_set", wreck_smoke_set);
+		s.Field("wreck_smoke_per_size", wreck_smoke_per_size);
+		s.Field("wreck_smoke_scale", wreck_smoke_scale);
+		s.Field("wreck_smoke_box", wreck_smoke_box);
+		s.Field("one_timeline", one_timeline);
+		s.List("scripts", scripts, [](auto& o, DeathScriptRow& r) { r.Describe(o); });
 		s.List("damage_counts", damage_counts, [](auto& o, DamageCountRow& r) { r.Describe(o); });
 		s.List("damage_states", damage_states, [](auto& o, DamageStateRow& r) { r.Describe(o); });
 	}
@@ -147,12 +198,15 @@ constexpr int32_t DEATH_STATES = 4;   // DESIGN: damage states one fx class may 
 // the roster with its names resolved once (Start): indexes into the effect list, -1: none
 struct DeathSelect { DeathLayer layer = DeathLayer::Land; float lo = 0.0f, hi = -1.0f, extraBelow = 0.0f; int32_t base = -1, extra = -1; };
 struct DamageState { float fraction = 0.0f; std::vector<std::vector<int32_t>> alternatives; };
+struct DeathStep { float atS = 0.0f, everyS = 0.0f, box = 0.0f, low = 0.0f, high = 0.0f, scale = 0.0f; int32_t set = -1, count = 0; bool main = false; };
 struct DeathPlan {
 	std::vector<DeathSelect> selection;
 	std::vector<DamageState> states[3];         // by fx class: mobile, structure, sub
 	std::vector<std::string> sets;              // the set names the indexes above point at
 	int32_t timedSet = -1, airKillSet = -1;
 	int32_t sinkAbove = -1, sinkSurface = -1, sinkBurst = -1, sinkBubble = -1;   // DS-000189
+	int32_t wreckSmoke = -1;
+	std::vector<std::vector<DeathStep>> scripts;   // by DeathScriptOf
 	float topFraction = 0.0f;                   // the highest threshold of any class
 };
 
@@ -164,6 +218,8 @@ struct DeathParts {
 
 // false: a roster row names an unknown layer or class (the row is left out)
 bool ResolveDeathPlan(const DeathConfig& c, DeathPlan& out);
+// the script of a unit by its eco code, an index into DeathPlan::scripts; -1: none
+int32_t DeathScriptOf(const DeathConfig& c, std::string_view code);
 DeathLayer LayerOf(const DeathConfig& c, float y, float groundHeight);
 int32_t DamageClassOf(DeathKind kind);          // 0 mobile, 1 structure, 2 sub
 // sizes in map units; legacy: the larger horizontal size. One random draw (the wait).
