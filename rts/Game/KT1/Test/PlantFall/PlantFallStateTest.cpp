@@ -42,6 +42,17 @@ KT1_CASE("PLANTFALL-RECLAIM", "breaking a cluster keeps zero natural reclaim, da
 	KT1_CHECK_EQ(PF::InheritYield(6, 76.67f, 6, 76.67f, 1).scale, 1.0f);
 }
 
+KT1_CASE("PLANTFALL-SHOTS-PASS", "MAP-002 v8 R7: a shot, a beam and a mover pass every plant, standing or fallen, single or cluster") {
+	for (const int32_t kind : {PF::SINGLE, PF::CLUSTER}) {
+		for (const bool fallen : {false, true}) {
+			const PF::Meets m = PF::MeetsOf(kind, fallen);
+			KT1_CHECK(!m.shots);
+			KT1_CHECK(!m.rays);
+			KT1_CHECK(!m.movers);
+		}
+	}
+}
+
 KT1_CASE("PLANTFALL-DRAW", "MAP-002 R4b: the draw stays in its range and depends on the id only") {
 	for (int32_t id = 0; id < 500; ++id) {
 		const float v = PF::Draw(id, 1, 20, 30);

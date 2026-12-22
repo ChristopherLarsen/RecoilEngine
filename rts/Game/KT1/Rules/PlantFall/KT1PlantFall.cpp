@@ -55,11 +55,12 @@ constexpr float SALT_SINK = 1, SALT_FIRE = 2, SALT_BURN = 3;    // DESIGN (map_p
 
 CFeature* At(int32_t id) { return featureHandler.GetFeature(static_cast<unsigned>(id)); }
 int32_t Rounded(float v) { return static_cast<int32_t>(std::floor(v + 0.5f)); }   // DESIGN: to the nearest step
-void SetShots(CFeature& t, bool on) {            // not blocking movement; shots and rays on or off
-	t.ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
-	t.UnBlock();
-	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, on);
-	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, on);
+void SetSweeps(CFeature& t, int32_t kind, bool fallen) {   // R7: what meets a plant. The mouse pick (GuiTraceRay) does not read these bits
+	const PF::Meets m = PF::MeetsOf(kind, fallen);
+	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS, m.movers);
+	if (!m.movers) t.UnBlock();
+	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, m.shots);
+	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, m.rays);
 }
 CFeature* Make(int32_t def, float x, float y, float z, int32_t heading) {   // CreateFeature: of no army
 	FeatureLoadParams p;
@@ -126,7 +127,8 @@ bool PlantFall::Load(Core::Registry::Reader& r, uint32_t version) {
 
 void PlantFall::Created(int32_t id) {
 	CFeature* t = At(id);
-	if (t != nullptr && state.DefOf(t->def->id) != nullptr) SetShots(*t, !state.fallen.contains(id));
+	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
+	if (d != nullptr) SetSweeps(*t, d->kind, state.fallen.contains(id));
 }
 bool PlantFall::Hit(int32_t id, int32_t def) {
 	const PF::Def* d = state.DefOf(def);
@@ -229,7 +231,7 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 		s.noFireAt = f;
 	}
 	t->moveCtrl.enabled = true;         // the fall motor owns the base height through sinking
-	SetShots(*t, false);               // R7: shots pass a fallen plant
+	SetSweeps(*t, d != nullptr ? d->kind : PF::SINGLE, true);   // R7
 	state.sinking.push_back(id);
 	state.fell = state.fell + 1;
 }

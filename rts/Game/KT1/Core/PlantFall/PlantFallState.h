@@ -74,7 +74,7 @@ struct State {
 	std::map<int32_t, Fallen> fallen;
 	std::map<int32_t, Fall> swaying;     // 20-002: standing plants swinging back upright, not broken
 	std::vector<int32_t> sinking;      // in the order of falling
-	std::vector<int32_t> toBreak;      // clusters a shot met
+	std::vector<int32_t> toBreak;      // clusters that took damage (R3)
 	int32_t fell = 0, broken = 0;
 	std::map<int32_t, int32_t> burning;   // R5a: from ignition until removed; the step its fire ends, 0 once ended
 	float lastFellX = 0, lastFellZ = 0;   // R3b: the last impact that felled, map-wide; the map origin before any
@@ -86,6 +86,18 @@ struct State {
 	void SetSingles(const std::string& biome, std::vector<int32_t> list);   // handed again, it takes the old one's place
 	const std::vector<int32_t>& Singles(const std::string& biome) const;   // a cluster's
 };
+
+// MAP-002 v8 R7: which sweeps meet a plant. PARITY: the original's shot and beam sweeps gather units and entities only, never a prop
+// (Projectile::CheckCollision and the beam's sweep, through COGrid's line query), so neither a standing single plant nor a cluster
+// stops one, and proptree's OnCollisionCheck is never asked. A blast finds plants by its area, not by these.
+struct Meets {
+	bool movers = false, shots = false, rays = false;
+};
+constexpr Meets MeetsOf(int32_t kind, bool fallen) {
+	static_cast<void>(kind);
+	static_cast<void>(fallen);
+	return {};
+}
 
 // A probe also finds features whose model radius intersects its circle.
 // Only a stem inside the mover's footprint is a direct contact.
