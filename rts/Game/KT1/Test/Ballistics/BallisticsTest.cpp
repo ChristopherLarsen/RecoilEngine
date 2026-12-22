@@ -46,3 +46,12 @@ KT1_CASE("BAL-BOMB", "CMB-003-K: release point from the fall; inside the thresho
 	KT1_CHECK(!BombRelease(0.4f, 2, plane, nose, Vec{5, 0, 0}, tgt, 10, H));    // under a quarter of top speed
 	KT1_CHECK(!BombRelease(1, 2, plane, nose, std::nullopt, tgt, 10, H));       // no drop point
 }
+
+KT1_CASE("BAL-BOMB-SIDE", "CMB-003-L: a release point 2.5 x drop_radius to the side of the flight line: no release, however the target lies") {
+	const Vec plane{0, 20, 0}, nose{1, 0, 0}, tgt{40, 0, 0};
+	const float H = 0.866f;
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{0, 0, 25}, tgt, 10, H));     // 2.5x to the right
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{0, 0, -25}, tgt, 10, H));    // 2.5x to the left
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{0, 0, 25}, Vec{0.9f, 0, 30}, 10, H));   // a target ahead does not help
+	KT1_CHECK(BombRelease(1, 2, plane, nose, Vec{0, 0, 5}, tgt, 10, H));       // control: half the radius to the side releases
+}

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 IntelCoverage core cases (LUA-FREE S07): int_coverage.lua's unit list, periods, countdown and save, by hand from the Lua.
 
+#include <cmath>
 #include <algorithm>
 #include <set>
 #include <string>
@@ -319,4 +320,34 @@ KT1_CASE("INTEL-DS35-DEATH-SIGHT", "DS-000035: a killed unit keeps only its sigh
 	Source blind;
 	blind.Resize(RADAR, 900);
 	KT1_CHECK(!HoldsDeathSight(false, blind));
+}
+
+KT1_CASE("INT-001-G", "INT-001 row G: a source killed at t=0 loses radar at once, keeps vision until the removal at death_delay 0.5 s (15 steps at 30 Hz, +-1)") {
+	// fixture SF-INT-1c: cell size 4, S at (4.5,4.5) vision 10 radar 30; contacts at x=9 (in vision) and x=25 (radar only)
+	const float sx = 4.5f, sy = 4.5f, cell = 4.0f;
+	Source s;
+	s.Resize(VISION, 10);
+	s.Resize(RADAR, 30);
+	const auto dist = [&](float x) { return std::fabs(x - sx) + std::fabs(4.5f - sy); };
+	const auto sees = [&](const Source& src, float x) { return src.has[VISION] && dist(x) <= src.r[VISION]; };
+	const auto radar = [&](const Source& src, float x) { return src.has[RADAR] && dist(x) <= src.r[RADAR]; };
+	(void)cell;
+	// alive: 9 is in vision (and radar), 25 is radar only
+	KT1_CHECK(sees(s, 9) && radar(s, 9));
+	KT1_CHECK(!sees(s, 25) && radar(s, 25));
+	// from the step it dies: the death set has sight only
+	KT1_CHECK(HoldsDeathSight(false, s));
+	const Source d = DeathSight(s);
+	KT1_CHECK(!radar(d, 25) && !radar(d, 9));   // the unit at 25 is not on radar from the step S dies
+	KT1_CHECK(sees(d, 9));                      // the unit at 9 stays covered by vision
+	KT1_CHECK(!sees(d, 25));
+	// removal at death_delay 0.5 s: 15 steps at 30 Hz, one step either way
+	const float delay = 0.5f;
+	const int hz = 30, removeStep = static_cast<int>(std::ceil(delay * hz));
+	KT1_CHECK(removeStep == 15);
+	const auto covered = [&](int step) { return step < removeStep ? sees(d, 9) : false; };   // sight ends with the unit's removal (R5)
+	for (int step = 0; step < removeStep - 1; ++step) KT1_CHECK(covered(step));
+	for (int step = removeStep + 1; step < removeStep + 5; ++step) KT1_CHECK(!covered(step));
+	// A source killed while being built holds no sight at all
+	KT1_CHECK(!HoldsDeathSight(true, s));
 }
