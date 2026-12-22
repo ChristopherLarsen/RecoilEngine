@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/AbortNav/AbortNavState.h"
 #include "Game/KT1/Core/Carry/LaunchPose.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -550,6 +551,7 @@ void Carry::Launches(int32_t f) {
 		if (u == nullptr) continue;
 		if (l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
 		Fling(*carrier, *u);
+		Cues::Raise("carrier_launch", c);
 	}
 }
 
@@ -584,6 +586,7 @@ void Carry::CarrierUndocks() {
 			Show(a);
 			FinishDock(c, a);
 			Fling(*carrier, *u);
+			Cues::Raise("carrier_launch", c);
 			HoverHold(c);
 		}
 	}
