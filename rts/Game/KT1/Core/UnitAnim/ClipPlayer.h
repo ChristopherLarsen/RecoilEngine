@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
@@ -50,10 +52,11 @@ struct Set {
 		if (Has(BUILD_OPEN)) return BUILD_OPEN;
 		return Has(BUILD_LOOP) ? BUILD_LOOP : NONE;
 	}
+	// a clip of a living unit moves the piece; a death clip's pieces keep their own motion until the unit dies
 	bool Owns(int piece) const {
 		if (piece < 0) return false;
-		for (const Clip& c : clips)
-			for (const Track& t : c.tracks) if (t.piece == piece) return true;
+		for (int role = 0; role < DEATH; ++role)
+			for (const Track& t : clips[role].tracks) if (t.piece == piece) return true;
 		return false;
 	}
 };
@@ -63,25 +66,57 @@ struct Head {
 	int32_t role = NONE;
 	float time = 0;        // clip seconds
 	bool posed = false;    // the pieces stand at `time`
+	bool held = false;     // stopped for good where it is (Hold)
+	std::vector<float> from;   // the offsets the pieces had when the clip started, one a track; empty: no blend
 };
-template<class A> void Walk(A& a, Head& h) { a.I(h.role); a.F(h.time); a.B(h.posed); }
+constexpr int32_t MAX_BLENDED = 4096;   // DESIGN: more tracks than any model has; a longer list is a broken save
+template<class A> void Walk(A& a, Head& h) {
+	a.I(h.role); a.F(h.time); a.B(h.posed); a.B(h.held);
+	int32_t n = static_cast<int32_t>(h.from.size());
+	a.I(n);
+	h.from.resize(n < 0 || n > MAX_BLENDED ? 0 : n);
+	for (float& v : h.from) a.F(v);
+}
 
 // clip seconds a second: the clip is stretched to the seconds it lasts in play
 inline float Pace(const Clip& clip, float playS) { return playS > 0 ? clip.seconds / playS : 1.0f; }
 
-inline void Start(Head& h, Role role) { h = {role, 0.0f, false}; }
+inline void Start(Head& h, Role role) { h = {}; h.role = role; }
+// a clip that takes over from any pose: `from` is the pieces' offsets now, one a track in the clip's order. A turn takes the short
+// way round, so `from` is within half a circle of the clip's first key.
+constexpr float BLEND_S = 0.1f;   // DESIGN: death-animations-plan.md E2, so that nothing jumps
+inline void StartFrom(Head& h, Role role, const Clip& clip, std::vector<float> from) {
+	constexpr float CIRCLE = 360.0f;
+	Start(h, role);
+	h.from = std::move(from);
+	h.from.resize(clip.tracks.size(), 0.0f);
+	for (size_t i = 0; i < h.from.size(); ++i) {
+		if (!clip.tracks[i].turn || clip.tracks[i].keys.empty()) continue;
+		const float first = clip.tracks[i].keys.front().value;
+		const float off = h.from[i] - first;
+		h.from[i] = first + off - CIRCLE * std::floor(off / CIRCLE + 0.5f);   // DESIGN: half a circle either way
+	}
+}
+// what a track shows now: its own value, or on the way to it from the pose the clip took over
+inline float Shown(const Head& h, size_t track, float value) {
+	if (track >= h.from.size() || h.time >= BLEND_S) return value;
+	return h.from[track] + (value - h.from[track]) * (h.time / BLEND_S);
+}
+// stops the clip for good in the pose it shows
+inline void Hold(Head& h) { h.held = true; }
 inline bool AtEnd(const Head& h, const Clip& clip) { return h.time >= clip.seconds; }
 
 // once, held at either end; less than half a step from an end is at the end, so the clip lasts the nearest whole number of steps
 inline void StepOnce(Head& h, const Clip& clip, float step, bool forward) {
 	constexpr float HALF = 0.5f;   // DESIGN: rounds to the nearest step
+	if (h.held) return;
 	h.time += forward ? step : -step;
 	if (forward && h.time > clip.seconds - step * HALF) h.time = clip.seconds;
 	if (!forward && h.time < step * HALF) h.time = 0;
 }
 // round and round while it runs; else it stands where it is
 inline void StepLoop(Head& h, const Clip& clip, float step, bool run) {
-	if (!run) return;
+	if (!run || h.held) return;
 	h.time += step;
 	while (h.time >= clip.seconds) h.time -= clip.seconds;
 }

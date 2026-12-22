@@ -14,7 +14,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
 namespace {
-constexpr uint32_t VERSION = 8;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: the walk clips' gait)
+constexpr uint32_t VERSION = 8;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: the walk clips' gait, and the own clip's stop and the pose it took over)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {
