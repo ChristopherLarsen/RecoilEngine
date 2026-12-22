@@ -104,7 +104,7 @@ void main() {
 			col = mix(col, vec4(urg, 1.0), uring);
 		}
 	}
-	vec3 edge = hovered ? rgb : vec3(0.0);                        // PARITY (icons I-5): hovered, the outline takes the fill
+	vec3 edge = (hovered || selected) ? rgb : vec3(0.0);          // PARITY (icons I-5): hovered or selected, the outline takes the fill
 	col = mix(col, vec4(edge, 1.0), aShape);                      // the outline (and under the fill)
 	col = mix(col, vec4(rgb * vcol.a, vcol.a), aIn);              // the team colour body (faded when cloaked)
 	if (base && (fl & 4) != 0) {                                  // the role mark: a small black dot
