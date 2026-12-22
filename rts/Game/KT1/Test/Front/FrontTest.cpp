@@ -188,6 +188,38 @@ KT1_CASE("FRONT-COLOURS", "20-058: activating open slots preserves other armies'
 	KT1_CHECK(restored && restored->slots[0].colour == 1 && restored->slots[1].colour == 3 && restored->slots[3].colour == 2);
 }
 
+KT1_CASE("FRONT-WATCH-SETUP", "the watch-only seat: the slot opens, open slots fill with computer armies, a seat is taken back") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	KT1_CHECK(s.Watch(true) && s.cfg.watch && s.cfg.Own() == -1 && s.cfg.slots[0].kind == "open" && s.cfg.Armies() == 1);
+	KT1_CHECK(Check(s.cfg, c, true).key == "launch.need_armies");
+	s.cfg.options["m1_victory"] = Value("sandbox");
+	KT1_CHECK(Check(s.cfg, c, true).key == "launch.need_armies");      // one army alone is no match to watch
+	s.cfg.options["m1_victory"] = Value("command");
+	s.cfg.slots[2].kind = "closed";
+	s.cfg.options["ai_level"] = Value("tech");
+	s.FillWithAi();
+	KT1_CHECK(s.cfg.Armies() == 3 && s.cfg.slots[2].kind == "closed" && s.cfg.slots[0].level == "tech" && s.cfg.slots[0].faction == "Random");
+	KT1_CHECK(s.cfg.slots[1].faction == "Arachnid" && s.cfg.slots[0].colour != s.cfg.slots[3].colour);
+	KT1_CHECK(Check(s.cfg, c, true).ok);
+	KT1_CHECK(!s.Watch(false) && s.cfg.watch);                          // no open slot to take
+	s.AutoTeams("me against all");                                      // the first army stands in for the player's
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[3].team == 2);
+	const auto again = s.Restore(LuaReader::Read(WriteTable(s.cfg.ToValue())).value());
+	KT1_CHECK(again && again->watch && again->Own() == -1 && again->ToValue() == s.cfg.ToValue());
+	s.SelectMap("Duel 1.2.3");
+	KT1_CHECK(s.cfg.watch && s.cfg.Own() == -1 && s.cfg.Count() == 2 && Check(s.cfg, c, true).ok);
+	s.ClearAi();
+	KT1_CHECK(s.cfg.Armies() == 0 && s.Watch(false) && !s.cfg.watch && s.cfg.slots[0].kind == "me");
+	s.Watch(true);
+	s.SetOccupant(1, "Me");
+	KT1_CHECK(!s.cfg.watch && s.cfg.Own() == 1);
+	auto both = s.cfg.ToValue();
+	both.Set("watch", true);
+	KT1_CHECK(!Config::FromValue(both).watch);                          // a seat with an army wins
+}
+
 KT1_CASE("FRONT-CHECK", "why a match cannot start") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));
@@ -313,6 +345,30 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	s.cfg.slots[1].name = "Practice";
 	const auto lesson = MatchScript::Text(s.cfg, facts, {{"unit_cap", "tutorial"}, "NullAI", "0.1"});
 	KT1_CHECK(Has(lesson, "ShortName=NullAI;\n\t\tVersion=0.1;") && Has(lesson, "Name=Practice;"));
+}
+
+KT1_CASE("FRONT-WATCH-SCRIPT", "a watched match: the local player observes, every army has a computer player") {
+	Config cfg;
+	cfg.map = "Flat 0.0.3";
+	cfg.watch = true;
+	cfg.slots.resize(4);
+	cfg.slots[0] = {"open", "Human", "normal", "", "Anvil", "", 1, 1, 1};
+	cfg.slots[1] = {"ai", "Arachnid", "normal", "tech", "Beacon", "", 1, 2, 2};
+	cfg.slots[2] = {"ai", "Human", "cheating", "", "Cairn", "", 2, 3, 3};
+	cfg.slots[3] = {"ai", "Human", "normal", "", "Drift", "", 2, 4, 4};
+	const auto text = MatchScript::Text(cfg, {"G 1", {}, {}});
+	KT1_CHECK(Has(text, "[PLAYER0]\n\t{\n\t\tName=Observer;\n\t\tTeam=0;\n\t\tSpectator=1;") && !Has(text, "[PLAYER1]") && !Has(text, "Spectator=0;"));
+	KT1_CHECK(Has(text, "MyPlayerName=Observer;"));
+	KT1_CHECK(Has(text, "[AI0]\n\t{\n\t\tName=Beacon;\n\t\tShortName=KardashevAI;\n\t\tTeam=0;") && Has(text, "Name=Cairn;") && Has(text, "[AI2]"));
+	KT1_CHECK(Has(text, "[TEAM2]") && !Has(text, "[TEAM3]") && Has(text, "[ALLYTEAM1]") && !Has(text, "[ALLYTEAM2]"));
+	KT1_CHECK(Has(text, "ai_levels=0:style_tech;") && Has(text, "ai_cheat_teams=1;"));
+	KT1_CHECK(CanRematch(Config::FromValue(cfg.ToValue()), false, 1, cfg.map));
+	// a room's host may observe: its own name, and the first player leads the first army
+	cfg.port = 9000;
+	cfg.slots = {{"human", "Human", "normal", "", "Ann", "pa", 1, 1, 1}, {"human", "Human", "normal", "", "Ben", "pb", 2, 2, 2}, {"observer", "", "normal", "", "Host", "", 0, 0, 0}};
+	const auto room = MatchScript::Text(cfg, {"G 1", {}, {}});
+	KT1_CHECK(Has(room, "[PLAYER0]\n\t{\n\t\tName=Host;\n\t\tTeam=0;\n\t\tSpectator=1;") && Has(room, "[PLAYER1]\n\t{\n\t\tName=Ann;"));
+	KT1_CHECK(Has(room, "[TEAM0]\n\t{\n\t\tTeamLeader=1;") && Has(room, "[TEAM1]\n\t{\n\t\tTeamLeader=2;") && !Has(room, "[PLAYER3]"));
 }
 
 KT1_CASE("FRONT-SCRIPT-REMATCH", "18-047: a saved lobby setup cannot rehost through the menu or results") {
