@@ -59,6 +59,10 @@ Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect,
 // `variation` of ceil(lowest) in map units (`unit` elmos each). True: flat enough
 template<class HeightAt>
 bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit);
+// The same for a kind that does not level: over every point of `area`, its edges included, highest minus lowest is at most
+// `variation` (faf-re STIMap.cpp 3495 to 3527)
+template<class HeightAt>
+bool TestArea(HeightAt&& heightAt, const Rect& area, float stride, float variation);
 
 // ---------------------------------------------------------------- units on a site (BLD-001 v12 R5; P1, P3)
 struct SiteUnit {
