@@ -32,6 +32,7 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Core/UnitScript/WalkClips.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
+#include "Game/KT1/Rules/UnitScript/ClipWalk.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
 struct UnitDef;
@@ -141,6 +142,7 @@ private:
 		KT1::Core::UnitScript::WalkClips::Set clips;   // the model's own walk and turns, for the generic leg cycle
 		KT1::Core::UnitAnim::ClipPlayer::Set roleClips;   // the model's own clips for a job (construction, death)
 		bool hasRoleClips = false;
+		KT1::UnitScripts::ClipWalk walk;
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
@@ -198,6 +200,7 @@ private:
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
+		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
 		bool building = false, dead = false, lockMotion = false, started = false;
 	};

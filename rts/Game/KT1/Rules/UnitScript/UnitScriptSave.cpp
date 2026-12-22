@@ -14,7 +14,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
 namespace {
-constexpr uint32_t VERSION = 7;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time)
+constexpr uint32_t VERSION = 8;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: the walk clips' gait)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {
@@ -64,6 +64,7 @@ std::string CKT1UnitScript::Pack() const {
 	UA::AraCommander::Walk(out, s.special);
 	w.F32(s.foldArm.open); w.F32(s.foldArm.phase);
 	UA::ClipPlayer::Walk(out, s.clip);
+	UA::AraCommander::Walk(out, s.gait);
 	return w.Bytes();
 }
 
@@ -98,6 +99,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	UA::AraCommander::Walk(in, s.special);
 	s.foldArm.open = r.F32(); s.foldArm.phase = r.F32();
 	UA::ClipPlayer::Walk(in, s.clip);
+	UA::AraCommander::Walk(in, s.gait);
 	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
 	*state = std::move(s);
