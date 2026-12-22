@@ -371,3 +371,17 @@ KT1_CASE("VIEW-FX-FIDELITY", "an effect element is made at its lowest fidelity l
 	KT1_CHECK(!EffectAtFidelity(FidelityLevel("medium"), 0) && EffectAtFidelity(FidelityLevel("medium"), 1));
 	KT1_CHECK(!EffectAtFidelity(FidelityLevel("high"), 1) && EffectAtFidelity(FidelityLevel("high"), 2));
 }
+
+KT1_CASE("RND-006-P", "R8: an emitter with cut-off 150 stops making particles past 150 at the emitter, and not before") {
+	KT1_CHECK(EffectVisible(149.0f, 150.0f, 1.0f));
+	KT1_CHECK(EffectVisible(150.0f, 150.0f, 1.0f));     // the boundary itself still emits
+	KT1_CHECK(!EffectVisible(151.0f, 150.0f, 1.0f));    // past it: no new particle (the gate is on emission only)
+	KT1_CHECK(!EffectVisible(5000.0f, 150.0f, 1.0f));
+}
+
+KT1_CASE("RND-006-Q", "R8: at the lowest fidelity an effect kind flagged off is never made; a kind flagged on is unchanged") {
+	KT1_CHECK(!EffectAtFidelity(FidelityLevel("medium"), 0));   // flagged off at the lowest value
+	KT1_CHECK(!EffectAtFidelity(FidelityLevel("high"), 0));
+	KT1_CHECK(EffectAtFidelity(FidelityLevel("low"), 0));       // flagged on everywhere
+	KT1_CHECK(EffectAtFidelity(FidelityLevel("medium"), 1) && EffectAtFidelity(FidelityLevel("high"), 2));
+}

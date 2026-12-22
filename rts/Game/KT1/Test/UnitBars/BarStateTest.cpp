@@ -484,3 +484,32 @@ KT1_CASE("BARS-COUNTDOWN-OVERLAP", "the later overlapping rectangle is submitted
 	const BarText& text = state.texts[0];
 	KT1_CHECK(overlap[0] < text.x && overlap[2] > text.x && overlap[1] < text.y && overlap[3] > text.y);
 }
+
+// ---- RND-006 v5 acceptance rows, run against the bar rules (R9) ----
+KT1_CASE("RND-006-H2", "R9: an enemy in sight below the cut: no bar; a bar while the pointer is on it; a bar always with the option on") {
+	const BarConfig c;
+	BarUnitFacts u = Own(50);
+	u.mine = false; u.allied = false; u.seen = true;
+	HudOptions o;                                   // enemy-bars option off
+	KT1_CHECK(BarsShown(c, o, 1000, 1));            // below bar_hide_zoom, so only the unit's own rule decides
+	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
+	u.hovered = true;                               // the pointer is on it
+	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
+	u.hovered = false;
+	o.enemyBars = true;                             // option on: always
+	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
+}
+
+KT1_CASE("RND-006-H3", "R9: a selected own unit below the cut carries a bar and is never thinned out by the cap") {
+	const BarConfig c;
+	HudOptions o;
+	BarUnitFacts u = Own();                         // full health, own
+	u.selected = true;
+	KT1_CHECK(BarsShown(c, o, 1000, 1));
+	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
+	BarState s;
+	s.drawn = c.max_bars;                           // the cap is reached
+	KT1_CHECK(UnderCap(s, c, u));                   // selected: still drawn
+	u.selected = false;
+	KT1_CHECK(!UnderCap(s, c, u));                  // an ordinary unit is cut
+}
