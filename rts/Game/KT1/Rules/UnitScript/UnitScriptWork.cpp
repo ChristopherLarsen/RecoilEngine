@@ -407,11 +407,6 @@ bool CKT1UnitScript::SilentCargo() const {   // ORD-014 v3 R2: its death sequenc
 	return it != rule->state.fate.end() && (it->second.kind == KT1::Core::CargoDeath::HOLD || it->second.kind == KT1::Core::CargoDeath::REMOVE);
 }
 
-// (recheck 02-082 #2) a hover or floating-amphibious unit rides the water layer over water
-static bool FloatsOnWater(const UnitDef* def) {
-	return def->floatOnWater && !def->IsImmobileUnit() && !def->canfly;
-}
-
 // CMB-008 R5: the unit is removed this long after the killing hit; a fixture's own delay comes first
 float CKT1UnitScript::DeathDelay() const {
 	constexpr float DEFAULT_S = 0.2f;   // PARITY: death.lua, with no combat values
@@ -436,7 +431,7 @@ void CKT1UnitScript::Killed() {
 	// death-motion: a scriptless structure with a death animation length stays until its wreck (built-in collapse or sink)
 	const bool holdsStructure = WT::HoldsStructure(d.animated, unit->unitDef->IsImmobileUnit(), d.deathAnimS);
 	if (!d.animated && d.kind != Base::Combat && !sinks && !holdsStructure) { unit->KilledScriptFinished(0); return; }
-	const int32_t cls = UA::Death::ClassNow(d.deathClass, overWater, FloatsOnWater(unit->unitDef));
+	const int32_t cls = UA::Death::ClassNow(d.deathClass, overWater, d.floats);
 	// PARITY: Unit.lua ShallSink leaves structures out: one over water keeps its class's own play
 	const bool sinksOverWater = !unit->unitDef->IsImmobileUnit() && (sinks || (d.animated && overWater && cls == UA::DC_SINK));
 	const float delay = (d.animated && !sinksOverWater) ? UA::Death::Duration(cls, overWater, DeathDelay(), state->unit.h) : DeathDelay();
@@ -447,7 +442,7 @@ void CKT1UnitScript::Killed() {
 	int wreckDue = -1;
 	float seaS = 0;
 	if (sinksOverWater) {
-		if (d.ship || FloatsOnWater(unit->unitDef)) wreckDue = KT1::Wrecks::DueOf(unit->id);
+		if (d.ship || d.floats) wreckDue = KT1::Wrecks::DueOf(unit->id);
 		const float depth = WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z));
 		if (wreckDue > f) seaS = static_cast<float>(wreckDue - f) / GAME_SPEED;
 		else if ((d.ship || d.naval) && d.deathAnimS > 0) seaS = WT::ClipSeconds(d.deathAnimS, d.floorTouch, depth);
@@ -472,7 +467,7 @@ void CKT1UnitScript::Killed() {
 		// otherwise never wakes up to finish the pending underwater death.
 		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
 		wait = hold;
-		if (FloatsOnWater(unit->unitDef)) {
+		if (d.floats) {
 			probe.deathDelay = wait;
 			DeathPlay(wait);
 		}
@@ -491,7 +486,7 @@ void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride, bool throwPiece
 	const Definition& d = *definition;
 	UA::DeathIn in;
 	const float ground = CGround::GetHeightReal(unit->pos.x, unit->pos.z);
-	in.cls = clsOverride >= 0 ? clsOverride : UA::Death::ClassNow(d.deathClass, ground < 0.0f, FloatsOnWater(unit->unitDef));   // (recheck 02-082 #2)
+	in.cls = clsOverride >= 0 ? clsOverride : UA::Death::ClassNow(d.deathClass, ground < 0.0f, d.floats);   // (recheck 02-082 #2)
 	if (in.cls == UA::DC_SINK && ground < 0.0f) in.depth = std::max(0.0f, unit->pos.y - ground);   // (recheck 02-082 #1) to the sea floor
 	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;

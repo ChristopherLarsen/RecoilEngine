@@ -1745,6 +1745,15 @@ static bool SupComUnloadAll(const CUnit* owner)
 	return (it != cp.end() && it->second != "0" && !it->second.empty());
 }
 
+// KT1 hook: every rider goes in one step, each where it hangs (parity); a def with a set-down interval of its own (the
+// design set) lets them go one at a time to the ordered point
+static bool SetsDownTogether(const CUnit* owner)
+{
+	const auto& cp = owner->unitDef->customParams;
+	const auto it = cp.find("spc_unload_interval");
+	return (SupComUnloadAll(owner) && (it == cp.end() || std::atof(it->second.c_str()) <= 0.0));
+}
+
 void CMobileCAI::ExecuteLoadUnits(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2480,12 +2489,13 @@ void CMobileCAI::UnloadLand(Command& c)
 			// hanging at that height as DetachUnit would leave it (recheck 03-025)
 			const auto* scmt = dynamic_cast<const CSupComAirMoveType*>(owner->moveType);
 			const bool dropFromAir = (scmt != nullptr && scmt->HoldsLoadHeight());
+			const bool together = SetsDownTogether(owner);
 			const auto release = [&](CUnit* u) {
 				// any rider still clear of the ground when let go falls to it; DetachUnit would leave it hanging in the
 				// air (owner playtest 2026-12-17: a Commander set down from a transport stayed floating)
 				const float aboveGround = u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z);
 				if (dropFromAir || aboveGround > 1.0f) {
-					const auto walk = KT1::Core::Cargo::AfterLanding(SupComUnloadAll(owner), {u->pos.x, u->pos.z}, {wantedPos.x, wantedPos.z});
+					const auto walk = KT1::Core::Cargo::AfterLanding(together, {u->pos.x, u->pos.z}, {wantedPos.x, wantedPos.z});
 					owner->DetachUnitFromAir(u, {walk.x, wantedPos.y, walk.z});
 				} else {
 					owner->DetachUnit(u);
@@ -2501,22 +2511,25 @@ void CMobileCAI::UnloadLand(Command& c)
 			const float hover = scmt != nullptr ? scmt->TransportHeight(owner->pos, groundHere) - groundHere : 0.0f;
 			if (!KT1::Core::Carry::MayRelease(transportee->unitDef->canfly, transportee->pos.y - CGround::GetHeightAboveWater(transportee->pos.x, transportee->pos.z), hover))
 				return;
-			release(transportee);
 
+			std::vector<CUnit*> rest;
 			if (batch) {
-				std::vector<CUnit*> rest;
 				rest.reserve(transportees.size());
 				for (const CUnit::TransportedUnit& tu: transportees)
-					rest.push_back(tu.unit);
-
-				// the original's detach checks every rider where it hangs; those that cannot stand there stay aboard
-				rest = KT1::Core::Cargo::RidersToRelease<CUnit*>(rest, [this](const CUnit* u) { return RiderStands(owner, u); });
-				for (CUnit* u: rest) {
-					if (!eventHandler.AllowUnitTransportUnload(owner, u, wantedPos, true))
-						continue;
-					release(u);
-				}
+					if (tu.unit != transportee) rest.push_back(tu.unit);
 			}
+
+			// the original's detach checks every rider where it hangs; those that cannot stand there stay aboard
+			const std::vector<CUnit*> riders = KT1::Core::Cargo::UnloadRiders<CUnit*>(transportee, rest, together, [this](const CUnit* u) { return RiderStands(owner, u); });
+			for (CUnit* u: riders) {
+				if (u != transportee && !eventHandler.AllowUnitTransportUnload(owner, u, wantedPos, true))
+					continue;
+				release(u);
+			}
+
+			// nobody can stand here: the area order ends with them aboard, else it would send its next child to the same place for ever
+			if (riders.empty() && areaChild)
+				commandQue.erase(commandQue.begin() + 1);
 
 			if (transportees.empty()) {
 				am->SetAllowLanding(true);

@@ -44,6 +44,7 @@ enum class DefFlag : uint32_t {
 	QueueUnbuilt,      // customParams ord_queue_unbuilt "1": takes orders while being built (11-125)
 	Captures,          // canCapture with a build speed over 0 (a guard joins its guarded unit's capture)
 	Engineer,          // a mobile builder, not a factory: the original's ENGINEER category, ACU and SACU included
+	UnloadPaced,       // customParams spc_unload_interval over 0: riders go one at a time, that far apart (DESIGN)
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 

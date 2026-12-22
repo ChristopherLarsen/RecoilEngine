@@ -213,8 +213,8 @@ struct Hanging {
 	DropPoint at;
 };
 
-// one unload as the engine does it: the first rider's place is known to be good, the others are asked where they hang; all in
-// one step. land(x, z): whether a rider of this size can stand there.
+// one unload by the engine's own choice of riders (UnloadRiders), all in one step. land(x, z): whether a rider of this size can
+// stand there.
 struct Drop {
 	std::vector<int32_t> down, aboard;
 	std::vector<DropPoint> walks;
@@ -226,9 +226,8 @@ template<class Land> Drop DropAll(const std::vector<Hanging>& load, DropPoint tr
 		d.down.push_back(h.id);
 		d.walks.push_back(AfterLanding(true, place(h), transport));
 	};
-	down(load.front());
 	const std::vector<Hanging> rest(load.begin() + 1, load.end());
-	for (const Hanging& h : RidersToRelease<Hanging>(rest, [&](const Hanging& h) { return land(place(h), h.size); })) down(h);
+	for (const Hanging& h : UnloadRiders<Hanging>(load.front(), rest, true, [&](const Hanging& r) { return land(place(r), r.size); })) down(h);
 	for (const Hanging& h : load)
 		if (std::find(d.down.begin(), d.down.end(), h.id) == d.down.end()) d.aboard.push_back(h.id);
 	return d;
@@ -267,6 +266,17 @@ KT1_CASE("CARGO-DROP-BLOCKED", "ground too tight for a heavy rider and a structu
 	KT1_CHECK(d.down == std::vector<int32_t>({31, 32}));
 	KT1_CHECK(d.aboard == std::vector<int32_t>({33, 34}));
 	KT1_CHECK(d.walks.size() == 2);                         // one order each, none for those aboard
+}
+
+KT1_CASE("CARGO-DROP-FIRST", "the first rider is asked where it hangs too: a structure under it keeps it aboard, the others go; under all, nobody goes") {
+	const auto land = [](DropPoint p, int32_t) { return !(p.x < 500 && p.z < 500); };   // rider 11's corner
+	const Drop d = DropAll(LIGHT, {500, 500}, land);
+	KT1_CHECK(d.down == std::vector<int32_t>({12, 13, 14}));
+	KT1_CHECK(d.aboard == std::vector<int32_t>({11}));
+	KT1_CHECK(DropAll(LIGHT, {500, 500}, [](DropPoint, int32_t) { return false; }).down.empty());
+	// a transport that lets go one by one was sent to a point clear for that rider
+	const auto none = [](int32_t) { return false; };
+	KT1_CHECK(UnloadRiders<int32_t>(1, std::vector<int32_t>{2, 3}, false, none) == std::vector<int32_t>({1}));
 }
 
 KT1_CASE("CARGO-DROP-SHORE", "at a shore the riders over deep water stay aboard, and the land side goes") {

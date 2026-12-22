@@ -104,7 +104,7 @@ struct TransportTimes {
 };
 TransportTimes TimesFor(const OrdersConfig& config, const DefFacts& transport);
 // PARITY (faf-re CAiTransportImpl TransportDetachAllUnits, read): a transport that unloads all at once lets every rider go
-// in the step of the first, whatever times it was given. An interval of its own, or none, would leave the rest aboard.
+// in the step of the first, whatever times its code row gives. DESIGN: a def with an interval of its own (UnloadPaced) keeps it.
 void SetDownTogether(TransportTimes& times, const DefFacts& transport);
 
 // a load or unload order reached the transport (UnitCommand): keeps the pickup order's clock over its hand-over, and

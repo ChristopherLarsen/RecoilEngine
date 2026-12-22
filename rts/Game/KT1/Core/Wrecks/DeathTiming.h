@@ -37,6 +37,9 @@ inline float SinkSeconds(float scale, float depth, float blast, float accel) {
 	const float pull = SINK_ACCEL + SINK_ACCEL_SPREAD * (2.0f * accel - 1.0f);
 	return wait + std::sqrt(2.0f * depth / pull);
 }
+// A hover or floating-amphibious unit rides the water layer: over water it sinks as a ship does (recheck 02-082 #2). By its eco_mode;
+// the engine's floatOnWater is set only for units without a movement class.
+inline bool Floats(std::string_view mode) { return mode == "hover" || mode == "floating amphibious"; }
 // PARITY: Unit.lua PlayAnimationThread plays a NAVAL unit's death animation only while it sinks: a walking destroyer that dies
 // ashore plays none. Our naval units are those whose code says so (T2-NAV-DEST-X is no "surface ship": it also walks).
 inline bool Naval(std::string_view code) { return code.find("-NAV-") != std::string_view::npos; }

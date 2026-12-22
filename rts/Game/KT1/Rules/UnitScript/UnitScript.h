@@ -118,6 +118,7 @@ private:
 		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
 		KT1::Core::Wrecks::Timing::FloorTouch floorTouch;   // customParams death_floor_s, death_floor_per_mu
 		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
+		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
 		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before

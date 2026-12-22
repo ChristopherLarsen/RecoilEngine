@@ -247,6 +247,10 @@ void ChargeSet(TimedState& state, const TimedContext& context, int32_t unit, int
 void ChargeGrant(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float want, float share);
 
 void RunCharges(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
+// PARITY: DefaultBeamWeapon.lua EconomySupportsBeam: a beam charges when the store holds its cost or the income its drain. The
+// income is a sum over the producers: asked only when the store is short.
+template<class Income>
+bool EconomyCarries(float stored, float cost, float drain, Income&& income) { return stored >= cost || income() >= drain; }
 void RunCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunFootfall(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunTreadCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);

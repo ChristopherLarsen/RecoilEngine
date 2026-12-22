@@ -145,8 +145,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	d.hasSlots = transport || Has(ud, "spc_slots_large");
 	if (d.hasSlots) {
 		d.slots = {Num(ud, "spc_slots_small").value_or(0.0f), Num(ud, "spc_slots_medium").value_or(0.0f), Num(ud, "spc_slots_large").value_or(0.0f)};
-		// PARITY (faf-re CUnitUnloadUnits): all riders go in one step. Only a def without the key (a fixture) is paced.
-		if (!Is(ud, "supcom_unload_all", "1")) d.unloadInterval = Num(ud, "spc_unload_interval");
+		d.unloadInterval = Num(ud, "spc_unload_interval");   // DESIGN: the parity set has none (all riders go in one step)
 	}
 	if (Has(ud, "spc_carry_storage_slots")) {
 		d.storage = Num(ud, "spc_carry_storage_slots");

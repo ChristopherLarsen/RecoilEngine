@@ -66,7 +66,8 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.structure = !def.canmove;
 	d.ship = Is(def, "eco_mode", "surface ship") || Is(def, "eco_mode", "submarine");
 	d.naval = d.leaves && CW::Timing::Naval(*Text(def, "eco_code"));
-	d.floats = Is(def, "eco_mode", "hover") || Is(def, "eco_mode", "floating amphibious");
+	const std::string* mode = Text(def, "eco_mode");
+	d.floats = mode != nullptr && CW::Timing::Floats(*mode);   // the unit script asks the same (UnitScriptDef.cpp)
 	d.tier = Number(def, "eco_tier").value_or(1);
 	d.massFactor = Number(def, "eco_wreck_mass");
 	d.energyFactor = Number(def, "eco_wreck_energy");

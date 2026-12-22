@@ -227,6 +227,10 @@ KT1_CASE("ORDQ-UNLOAD-TOGETHER", "a transport that unloads all at once lets ever
 	plain.Set(DefFlag::UnloadAll, true);
 	SetDownTogether(handed, plain);
 	KT1_CHECK_EQ(handed.intervalS, 0.0f);
+	handed.intervalS = 1.0f;                                // a def with an interval of its own (the design set) keeps it
+	plain.Set(DefFlag::UnloadPaced, true);
+	SetDownTogether(handed, plain);
+	KT1_CHECK_EQ(handed.intervalS, 1.0f);
 }
 
 KT1_CASE("ORDQ-HOLD", "ORD-007 R2: the set-down hold lasts drop_hold_s of asking in a row, then lets go") {
