@@ -6,6 +6,7 @@
 #ifndef KT1_CORE_INPUT_RINGS_H
 #define KT1_CORE_INPUT_RINGS_H
 
+#include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Core/HudKit/UnitText.h"
 
 #include <algorithm>
@@ -31,6 +32,13 @@ inline float RangeWidth(float width, bool hovered, bool minimum = false) {
 // Mobile factories have build commands too, but their units come from a production queue.
 inline bool BuildRing(const HudKit::Def& d) {
 	return d.builder && !d.Structure() && !d.factory && !d.MobileFactory() && d.options > 0;
+}
+// The radius of the build ring, elmos; 0: none. PARITY (blueprints-units.lua, the build range overlay): a mobile builder's
+// is its build distance plus its own footprint side plus one square, the least a target adds, so the ring is where work
+// can start (Core::Reach). An engineering station's is the reach its def names, measured from its centre.
+inline float BuildRingRadius(const HudKit::Def& d, float buildDistance, int xsize, int zsize) {
+	if (d.builder && d.Structure()) return std::max(0.0f, d.Number("spc_station_reach").value_or(0.0f)) * HudKit::ELMOS_PER_MU;
+	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + Reach::Side(xsize, zsize) + Reach::SQUARE : 0.0f;
 }
 
 struct RangeWeapon {
@@ -84,6 +92,21 @@ struct Filters {
 		return false;
 	}
 };
+
+// What draws rings this frame. PARITY (faf-re RangeRenderer::Render; multifunction.lua, the three conditions are on when
+// unset): the selected and the hovered own unit show every profile they have (weapons, build reach, intel), and the
+// structure being placed its own, whether or not the military overlay is on; the overlay only adds other units.
+struct RingScope {
+	bool selected = false, hovered = false, preview = false;
+	bool overlay = false, all = false, intelAll = false;   // with the toggle only
+	bool Any() const { return selected || hovered || preview || overlay; }
+};
+// toggle: the military overlay; quiet: the option that hides every ring without it (HudRingsOnSelect 0)
+inline RingScope ScopeOf(const Filters& f, bool toggle, bool quiet, bool intelAll) {
+	const bool own = toggle || !quiet;
+	return {own && f.When("selected"), own && f.When("hovered"), own && f.When("preview"),
+		toggle, toggle && !f.text.empty() && f.When("all"), toggle && intelAll};
+}
 
 using Rgb = std::array<float, 3>;
 struct RingLook { Rgb colour{}; float width = 1; int on = 0, period = 0; };       // period 0: solid
