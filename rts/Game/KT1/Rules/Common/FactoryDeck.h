@@ -10,11 +10,13 @@
 #include "Sim/Units/UnitDef.h"
 
 #include <span>
+#include <string>
 
 namespace KT1 {
 
 inline bool IsHatchery(const UnitDef& def) {
-	return DefParams::Is(def, "art_model", "t1_fac_land_x");
+	const std::string* model = DefParams::Find(def, "art_model");
+	return model != nullptr && Core::Move::HatcheryModel(*model);
 }
 
 struct FactoryDeck {

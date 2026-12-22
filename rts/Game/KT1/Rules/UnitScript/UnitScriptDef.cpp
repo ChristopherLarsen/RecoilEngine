@@ -633,11 +633,23 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	UA::WorkSaved& W = out.work;
 	out.armLimits.yaw = Rad(std::clamp(Param(def.customParams, "anm_arm_yaw_range", 180.0f), 0.0f, 180.0f));
 	out.armLimits.pitch = Rad(std::clamp(Param(def.customParams, "anm_arm_pitch_range", 90.0f), 0.0f, 90.0f));
-	if (KT1::IsHatchery(def)) out.armLimits = UA::Work::HatcheryLimits(out.armLimits);
+	out.hatchery = KT1::IsHatchery(def);
+	if (out.hatchery) out.armLimits = UA::Work::HatcheryLimits(out.armLimits);
 	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
 	if (work == "arm_emit" && in.P("arm_yaw_r") >= 0 && in.P("arm_r") >= 0) {
 		out.secondArmYaw = in.P("arm_yaw_r");
 		out.secondArm = in.P("arm_r");
+	}
+	if (out.hatchery) {
+		if (in.P("arm_yaw_b") >= 0 && in.P("arm_b") >= 0) {
+			out.secondArmYaw = in.P("arm_yaw_b");
+			out.secondArm = in.P("arm_b");
+		}
+		out.hasFoldArm = true;
+		for (int k = 0; k < UA::FoldArm::N_PIECE; ++k) {
+			out.foldArm[k] = in.P(UA::FoldArm::NAMES[k]);
+			out.hasFoldArm = out.hasFoldArm && out.foldArm[k] >= 0;   // an incomplete arm stays folded
+		}
 	}
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
 	out.buildS = std::max(0.0f, static_cast<float>(D.Num("a_build_s", 0)));   // anim-open-clips: the unit's build clip length
