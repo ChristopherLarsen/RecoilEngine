@@ -11,7 +11,7 @@
 
 namespace KT1::Core::PlantFall {
 
-constexpr uint32_t SAVE_VERSION = 5;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053); 5: sway (20-002)   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 6;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053); 5: sway (20-002); 6: blockShots   // DESIGN: the save's format
 
 enum KindCode : int32_t { SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
 enum DamageKind : int32_t { OTHER = 0, FORCE = 1, FIRE = 2, NUKE = 3 };   // R5a: by the weapon's damage_type
@@ -41,8 +41,9 @@ struct Values {                        // steps and elmos; the ranges in seconds
 	float damageIgnite = 0, fireIgnite = 0, nukeIgnite = 0, burningCap = 0, burnLow = 0, burnHigh = 0;   // R5a; burn time in seconds (OPEN-M7)
 	float fellFraction = 0, fellChance = 0, fellFarSq = 0, deathFellRadius = 0;   // R3b: prop.splash_fell_*, prop.death_fell_radius_default
 	float accel = 0.1f, spring = 0.5f, damp = 0.5f, uproot = 0.1f;   // PARITY: the original fall motor (accel, spring, damp, uproot), per FALL_EVERY step
+	int32_t blockShots = 0;            // R7's one setting (config standing_block_shots): 0 shots pass standing plants, as in the original; 1 they stop there
 	template<class A> void Walk(A& a) { a(sinkLow, sinkHigh, fireLow, fireHigh, remove, spread, depth, tip, stepsPerSecond, singles, sinkEvery,
-		damageIgnite, fireIgnite, nukeIgnite, burningCap, burnLow, burnHigh, fellFraction, fellChance, fellFarSq, deathFellRadius, accel, spring, damp, uproot); }
+		damageIgnite, fireIgnite, nukeIgnite, burningCap, burnLow, burnHigh, fellFraction, fellChance, fellFarSq, deathFellRadius, accel, spring, damp, uproot, blockShots); }
 };
 struct Fall {                          // 16-053: a plant's swing about its base
 	float fallAngle = 0;               // radians from upright
@@ -90,13 +91,13 @@ struct State {
 // MAP-002 v8 R7: which sweeps meet a plant. PARITY: the original's shot and beam sweeps gather units and entities only, never a prop
 // (Projectile::CheckCollision and the beam's sweep, through COGrid's line query), so neither a standing single plant nor a cluster
 // stops one, and proptree's OnCollisionCheck is never asked. A blast finds plants by its area, not by these.
+// blockShots (LATER.md trees-block-shots, owner 2026-12-22; off for now): a standing plant or cluster stops shots and rays; a fallen one never does.
 struct Meets {
 	bool movers = false, shots = false, rays = false;
 };
-constexpr Meets MeetsOf(int32_t kind, bool fallen) {
-	static_cast<void>(kind);
-	static_cast<void>(fallen);
-	return {};
+constexpr Meets MeetsOf(bool fallen, bool blockShots) {
+	const bool stops = blockShots && !fallen;
+	return {false, stops, stops};
 }
 
 // A probe also finds features whose model radius intersects its circle.

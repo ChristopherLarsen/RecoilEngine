@@ -32,7 +32,7 @@ namespace {
 struct PFConfig {
 	float sinkLow = 0, sinkHigh = 0, fireLow = 0, fireHigh = 0, removeS = 0, spread = 0, depth = 0, tip = 0;
 	float accel = 0, spring = 0, damp = 0, uproot = 0;
-	int singles = 0, sinkEvery = 1;
+	int singles = 0, sinkEvery = 1, blockShots = 0;
 	float damageIgnite = 0, fireIgnite = 0, nukeIgnite = 0, burningCap = 0, burnLow = 0, burnHigh = 0;
 	float fellFraction = 0, fellChance = 0, fellFarSq = 0, deathFellRadius = 0;
 	std::string forceTypes, fireTypes, nukeTypes;
@@ -41,7 +41,7 @@ struct PFConfig {
 		s.Field("no_fire_low_s", fireLow); s.Field("no_fire_high_s", fireHigh);
 		s.Field("remove_s", removeS); s.Field("spread", spread); s.Field("depth", depth); s.Field("tip", tip);
 		s.Field("fall_accel", accel); s.Field("fall_spring", spring); s.Field("fall_damp", damp); s.Field("uproot", uproot);
-		s.Field("singles", singles); s.Field("sink_every", sinkEvery);
+		s.Field("singles", singles); s.Field("sink_every", sinkEvery); s.Field("standing_block_shots", blockShots);
 		s.Field("damage_ignite_chance", damageIgnite); s.Field("fire_ignite_chance", fireIgnite); s.Field("nuke_ignite_chance", nukeIgnite);
 		s.Field("burning_cap", burningCap); s.Field("burn_low_s", burnLow); s.Field("burn_high_s", burnHigh);
 		s.Field("splash_fell_radius_fraction", fellFraction); s.Field("splash_fell_chance", fellChance);
@@ -62,7 +62,7 @@ Data::Report PlantFall::ReadConfig(std::string_view text, Data::Strictness stric
 	v.spread = c.spread; v.depth = c.depth; v.tip = c.tip;
 	v.accel = c.accel; v.spring = c.spring; v.damp = c.damp; v.uproot = c.uproot;
 	v.stepsPerSecond = FPS;
-	v.singles = c.singles; v.sinkEvery = std::max(1, c.sinkEvery);
+	v.singles = c.singles; v.sinkEvery = std::max(1, c.sinkEvery); v.blockShots = c.blockShots;
 	v.damageIgnite = c.damageIgnite; v.fireIgnite = c.fireIgnite; v.nukeIgnite = c.nukeIgnite;
 	v.burningCap = c.burningCap; v.burnLow = c.burnLow; v.burnHigh = c.burnHigh;
 	v.fellFraction = c.fellFraction; v.fellChance = c.fellChance; v.fellFarSq = c.fellFarSq; v.deathFellRadius = c.deathFellRadius;
@@ -97,6 +97,7 @@ void PlantFall::LoadConfig(const LuaTable& t) {
 	v.stepsPerSecond = FPS;
 	v.singles = t.GetInt("singles", 0);
 	v.sinkEvery = std::max(1, t.GetInt("sink_every", 1));
+	v.blockShots = t.GetInt("standing_block_shots", 0);   // R7
 	v.damageIgnite = t.GetFloat("damage_ignite_chance", 0);   // R5a
 	v.fireIgnite = t.GetFloat("fire_ignite_chance", 0);
 	v.nukeIgnite = t.GetFloat("nuke_ignite_chance", 0);

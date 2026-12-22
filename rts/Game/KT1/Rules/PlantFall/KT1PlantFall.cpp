@@ -55,8 +55,8 @@ constexpr float SALT_SINK = 1, SALT_FIRE = 2, SALT_BURN = 3;    // DESIGN (map_p
 
 CFeature* At(int32_t id) { return featureHandler.GetFeature(static_cast<unsigned>(id)); }
 int32_t Rounded(float v) { return static_cast<int32_t>(std::floor(v + 0.5f)); }   // DESIGN: to the nearest step
-void SetSweeps(CFeature& t, int32_t kind, bool fallen) {   // R7: what meets a plant. The mouse pick (GuiTraceRay) does not read these bits
-	const PF::Meets m = PF::MeetsOf(kind, fallen);
+void SetShots(CFeature& t, bool fallen, bool blockShots) {   // R7: what meets a plant. The mouse pick (GuiTraceRay) does not read these bits
+	const PF::Meets m = PF::MeetsOf(fallen, blockShots);
 	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS, m.movers);
 	if (!m.movers) t.UnBlock();
 	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, m.shots);
@@ -128,7 +128,7 @@ bool PlantFall::Load(Core::Registry::Reader& r, uint32_t version) {
 void PlantFall::Created(int32_t id) {
 	CFeature* t = At(id);
 	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
-	if (d != nullptr) SetSweeps(*t, d->kind, state.fallen.contains(id));
+	if (d != nullptr) SetShots(*t, state.fallen.contains(id), state.values.blockShots != 0);
 }
 bool PlantFall::Hit(int32_t id, int32_t def) {
 	const PF::Def* d = state.DefOf(def);
@@ -231,7 +231,7 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 		s.noFireAt = f;
 	}
 	t->moveCtrl.enabled = true;         // the fall motor owns the base height through sinking
-	SetSweeps(*t, d != nullptr ? d->kind : PF::SINGLE, true);   // R7
+	SetShots(*t, true, v.blockShots != 0);   // R7
 	state.sinking.push_back(id);
 	state.fell = state.fell + 1;
 }

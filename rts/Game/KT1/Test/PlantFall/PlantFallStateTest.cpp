@@ -42,15 +42,29 @@ KT1_CASE("PLANTFALL-RECLAIM", "breaking a cluster keeps zero natural reclaim, da
 	KT1_CHECK_EQ(PF::InheritYield(6, 76.67f, 6, 76.67f, 1).scale, 1.0f);
 }
 
-KT1_CASE("PLANTFALL-SHOTS-PASS", "MAP-002 v8 R7: a shot, a beam and a mover pass every plant, standing or fallen, single or cluster") {
-	for (const int32_t kind : {PF::SINGLE, PF::CLUSTER}) {
-		for (const bool fallen : {false, true}) {
-			const PF::Meets m = PF::MeetsOf(kind, fallen);
-			KT1_CHECK(!m.shots);
-			KT1_CHECK(!m.rays);
-			KT1_CHECK(!m.movers);
-		}
+KT1_CASE("PLANTFALL-SHOTS-PASS", "MAP-002 R7, setting off (the default): a shot, a beam and a mover pass every plant, standing or fallen") {
+	KT1_CHECK_EQ(PF::Values{}.blockShots, 0);
+	for (const bool fallen : {false, true}) {
+		const PF::Meets m = PF::MeetsOf(fallen, false);
+		KT1_CHECK(!m.shots);
+		KT1_CHECK(!m.rays);
+		KT1_CHECK(!m.movers);
 	}
+}
+KT1_CASE("PLANTFALL-SHOTS-STOP", "MAP-002 R7, setting on: a standing plant stops shots and rays, a fallen one does not; movers pass both") {
+	const PF::Meets up = PF::MeetsOf(false, true);
+	KT1_CHECK(up.shots);
+	KT1_CHECK(up.rays);
+	KT1_CHECK(!up.movers);
+	const PF::Meets down = PF::MeetsOf(true, true);
+	KT1_CHECK(!down.shots);
+	KT1_CHECK(!down.rays);
+	KT1_CHECK(!down.movers);
+}
+KT1_CASE("PLANTFALL-SHOTS-SAVE", "MAP-002 R7: the setting is part of the saved state, so a loaded match keeps the rule it began with") {
+	PF::State s, t;
+	s.values.blockShots = 1;
+	KT1_CHECK(Back(s, t) && t.values.blockShots == 1);
 }
 
 KT1_CASE("PLANTFALL-DRAW", "MAP-002 R4b: the draw stays in its range and depends on the id only") {

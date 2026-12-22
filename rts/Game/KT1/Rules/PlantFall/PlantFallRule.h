@@ -31,7 +31,7 @@ public:
 
 	bool mapSeen = false;   // the features of the map are registered (02-049); not saved: Created only sets bits
 	void Contact(float x, float z, int32_t feature, int32_t f, bool direct);
-	void Created(int32_t feature);                                    // R7: no plant meets a mover, a shot or a ray
+	void Created(int32_t feature);                                    // R7: movers pass every plant; shots and rays too unless blockShots is set
 	bool Hit(int32_t feature, int32_t def);                           // R3: true: a plant, it takes no damage (a cluster breaks)
 	void Fall(int32_t feature, float ux, float uz, int32_t f, bool felling = false);   // felling: by felling damage (R3b), it can no longer burn
 	bool Damaged(int32_t feature, int32_t weaponDef, int32_t f);    // R5a: the ignition rolls; true: it caught fire
