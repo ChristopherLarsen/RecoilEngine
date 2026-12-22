@@ -350,6 +350,22 @@ KT1_CASE("BLD-P2-MIXED", "clearing an empty auto-reclaim target leaves the other
 	KT1_CHECK_EQ(ids[1], 7);
 }
 
+// The other half of Z, a wreck of the same kind on the exact spot, is WRECK-REBUILD and ECOB-REBUILD-HEALTH
+KT1_CASE("BLD-001-Z-CLEARED", "BLD-001-Z, R4: a wreck on the site is reclaimed before the start; one whose centre is a cell past the edge is left") {
+	const Rect site = Site(200, 200, 8);                     // a T1 generator's footprint, [192, 208]
+	const Prop on{31, 200, 200}, past{32, 224, 200};
+	std::vector<int> ids;
+	PropsToClear(site, {past, on}, ids);
+	KT1_CHECK(ids == std::vector<int>({31}));
+	KT1_CHECK(ReclaimBeforeBuild(false));                    // a wreck is worked off by the builder; a tree goes at the start
+	constexpr int MAX_UNITS = 32000, RECLAIM = 90;
+	QueueHead q;
+	q.hasFront = q.hasNext = true;
+	q.frontId = RECLAIM; q.frontParams = 1; q.frontParam0 = float(31 + MAX_UNITS); q.nextId = -7;
+	KT1_CHECK(SiteClearing(q, on, MAX_UNITS, false, RECLAIM, &site));      // that reclaim stands in front of the build order
+	KT1_CHECK(!SiteClearing(q, past, MAX_UNITS, false, RECLAIM, &site));
+}
+
 KT1_CASE("BLD-P2-CLEAR", "a reclaim in front of a build order over its prop is the site's clearing; by hand, of another prop or alone it is not") {
 	const Rect site = Site(200, 200);
 	const Prop f{7, 205, 200};
@@ -389,6 +405,30 @@ KT1_CASE("BLD-006-CLASH", "a site clashes when its blocking or its skirt overlap
 	KT1_CHECK(SiteClash(Site(130, 100, 16), Site(130, 100, 24), block, skirt));
 	KT1_CHECK_EQ(FreeWidth(block, Site(148, 100, 16), 0), 16.0f);
 	KT1_CHECK(Passes(16, 16) && !Passes(0, 0) && !Passes(15, 16));
+}
+
+KT1_CASE("BLD-006-T4-SITES", "the T4 structures' sites: a skirt of 9, 8 or 10 squares round a footprint of 6, 5 or 7; neighbours stand skirt to skirt") {
+	struct Site4 { int footprint, skirt; float at; };
+	// PARITY: XEB2402_unit.bp 85/128, UEB2401_unit.bp 83/119, XAB2307_unit.bp 80/116 (Footprint.SizeX, Physics.SkirtSizeX).
+	// at: where an order at 203 builds: a skirt of an odd count of squares is centred on a square, an even one on a line
+	constexpr Site4 SITES[] = {{6, 9, 204}, {5, 8, 200}, {7, 10, 200}};
+	constexpr float SQUARE = 8, CELL = 16;
+	for (const Site4& s : SITES) {
+		const float skirt = float(s.skirt) * SQUARE;
+		float bx = 0, bz = 0;
+		SnapKind(203, 203, s.footprint, s.footprint, skirt, skirt, 0, CELL, true, bx, bz);
+		KT1_CHECK_EQ(bx, s.at);
+		KT1_CHECK_EQ(bz, s.at);
+		const float half = float(s.footprint) * SQUARE / 2;
+		const Rect block = Site(bx, bz, half), place = Site(bx, bz, skirt / 2);
+		KT1_CHECK(!SiteClash(Site(bx + skirt, bz, half), Site(bx + skirt, bz, skirt / 2), block, place));   // a second one, flush
+		KT1_CHECK(SiteClash(Site(bx + skirt - SQUARE, bz, half), Site(bx + skirt - SQUARE, bz, skirt / 2), block, place));
+		// a storage (UEB1105: footprint 1, skirt 2) flush against the skirt, then one square into it: still clear of the footprint
+		const float flush = bx + skirt / 2 + SQUARE;
+		KT1_CHECK(!SiteClash(Site(flush, bz, SQUARE / 2), Site(flush, bz, SQUARE), block, place));
+		KT1_CHECK(SiteClash(Site(flush - SQUARE, bz, SQUARE / 2), Site(flush - SQUARE, bz, SQUARE), block, place));
+		KT1_CHECK(!Overlap(Site(flush - SQUARE, bz, SQUARE / 2), block));
+	}
 }
 
 KT1_CASE("BLD-006-PLACEHALF", "the placement half sizes come from place_x, place_z, turned with the facing; none: the footprint") {
@@ -511,8 +551,10 @@ KT1_CASE("PLACE-SKIRT-EDGE", "DS-000113: a site whose placement skirt leaves the
 // Else the order it gives is again "elsewhere": AllowCommand calls itself until "C stack overflow"
 KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPos build a kind at one centre, so no order is given again without end") {
 	struct Case { int xsize, zsize; float placeX, placeZ; };
-	// footprint squares, skirt elmos: radar, land factory, naval factory, hydrocarbon plant, torpedo launcher, extractor, wall, fraction
-	constexpr Case CASES[] = {{1, 1, 16, 16}, {5, 5, 64, 64}, {6, 8, 72, 88}, {3, 3, 48, 48}, {2, 2, 24, 24}, {2, 2, 16, 16}, {1, 1, 0, 0}, {1, 2, 20, 11}};
+	// footprint squares, skirt elmos: radar, land factory, naval factory, hydrocarbon plant, torpedo launcher, extractor, wall, fraction,
+	// T4-FAC-AIR-A, T4-MEGA-Y
+	constexpr Case CASES[] = {{1, 1, 16, 16}, {5, 5, 64, 64}, {6, 8, 72, 88}, {3, 3, 48, 48}, {2, 2, 24, 24}, {2, 2, 16, 16}, {1, 1, 0, 0}, {1, 2, 20, 11},
+		{6, 6, 72, 72}, {7, 7, 80, 80}};
 	constexpr float CELL = 16;
 	for (const Case& c : CASES) {
 		for (int facing = 0; facing < 4; ++facing) {

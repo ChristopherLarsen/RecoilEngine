@@ -3,7 +3,10 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Move/AdjacentSlope.h"
 #include "Game/KT1/Core/Move/WaterPack.h"
+
+#include <cmath>
 
 using namespace KT1::Core::Move;
 
@@ -54,4 +57,50 @@ KT1_CASE("MOVE-WATERPACK-HOVER", "a hover unit's water speed is its factor (squa
 	KT1_CHECK_EQ(land * WaterSpeedFactor(true, true, 0.5f), land);
 	KT1_CHECK_EQ(land * WaterSpeedFactor(true, false, 1.0f), land);
 	KT1_CHECK_EQ(WaterSpeedFactor(true, false, 0.0f), 0.01f);
+}
+
+namespace {
+// SF-MOV-9 (MOV-009 v10), in map units over the water surface: 2 at x <= 0, falling 1 in 2 to the water line at x = 4, then
+// `gradient` a map unit to 6 under it, flat beyond
+float Shore(float x, float gradient) {
+	if (x <= 0.0f) return 2.0f;
+	if (x <= 4.0f) return 2.0f - x / 2.0f;
+	return std::fmax(-6.0f, -(x - 4.0f) * gradient);
+}
+// the first map-unit cell of the shore an amphibious unit with the fixture's land_max_slope of 0.8 cannot enter; -1: none
+int FirstSteepCell(float gradient) {
+	constexpr float MU = 8.0f;
+	const float limit = 1.0f - std::cos(std::atan(0.8f));
+	for (int x = -5; x < 30; ++x) {
+		const float a = Shore(float(x), gradient) * MU, b = Shore(float(x + 1), gradient) * MU;
+		if (TooSteep(AdjacentRise(a, b, a, b), MU, limit)) return x;
+	}
+	return -1;
+}
+}
+
+KT1_CASE("MOV-009-L-Q", "a shore of 1 in 2 is crossed, Land until x = 5.2 (depth 0.6) and Seabed from there; one of 1 in 1 stops the unit at its foot, x = 4") {
+	KT1_CHECK_EQ(FirstSteepCell(0.5f), -1);
+	KT1_CHECK_EQ(FirstSteepCell(1.0f), 4);
+	constexpr float MU = 8.0f, SWITCH = 0.6f * MU;           // SF-MOV-9 move.seabed_switch_depth 0.6
+	constexpr float STEP = 1.0f / 64;                        // exact in float; 5.2 lies between two steps
+	float first = -1;
+	int back = 0;
+	for (float x = -5; x <= 30; x += STEP) {
+		const bool seabed = SeabedAtHeight(Shore(x, 0.5f) * MU, SWITCH);
+		if (seabed && first < 0) first = x;
+		if (!seabed && first >= 0) ++back;
+	}
+	KT1_CHECK(first >= 5.2f && first < 5.2f + STEP);
+	KT1_CHECK_EQ(back, 0);
+}
+
+KT1_CASE("MOV-009-G-H-T", "4.0 on land is 3.6 in water, forwards and backwards, for an effective factor of 0.9; the raw data value acts twice") {
+	// MOV-009 v10 R7 counts the effective factor, applied once. The engine is given the original's raw multiplier and applies it
+	// twice, as the original does (recheck 03-062): the raw value of an effective 0.9 is its root
+	const float raw = std::sqrt(0.9f);
+	KT1_CHECK(std::fabs(4.0f * WaterSpeedFactor(true, false, raw) - 3.6f) < 1e-5f);
+	KT1_CHECK_EQ(4.0f * WaterSpeedFactor(false, false, raw), 4.0f);
+	// PARITY: URL0203 Physics.WaterSpeedMultiplier 0.9: 0.81 of its land speed
+	KT1_CHECK(std::fabs(4.0f * WaterSpeedFactor(true, false, 0.9f) - 3.24f) < 1e-5f);
 }

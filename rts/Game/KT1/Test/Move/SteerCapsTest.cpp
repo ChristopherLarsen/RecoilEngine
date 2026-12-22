@@ -107,6 +107,25 @@ KT1_CASE("MOVE-STEERCAP-TURN", "the travel heading turns at max(def rate, speed 
 	KT1_CHECK_EQ(frames, 17);
 }
 
+KT1_CASE("MOV-005-N-TURN", "SF-MOV-1 (120 degrees a second) ordered from +x to +y: at most 12 degrees in each 0.1 s, on the goal's bearing after 0.75 s") {
+	constexpr float FPS = 30, UNITS_PER_DEGREE = 65536.0f / 360;
+	const int limit = int(TravelTurnLimit(120 / FPS * UNITS_PER_DEGREE, 2.5f, 0, 10430.378f));   // 4 degrees a frame, no turn radius
+	short h = 0;
+	int frames = 0;
+	while (h != short(16384) && frames < 100) {
+		const short from = h;
+		for (int i = 0; i < 3 && h != short(16384); ++i, ++frames) h = TurnHeadingToward(h, short(16384), limit);
+		KT1_CHECK(h > from && float(h - from) <= 12 * UNITS_PER_DEGREE);
+	}
+	KT1_CHECK_EQ(frames, 23);                                // 90 / 4 = 22.5
+}
+
+KT1_CASE("MOV-003-J-BRAKE", "MOV-003 R2: a brake of 2.0 stops top speed 2.0 in 1.0 map unit, half of it in a quarter") {
+	KT1_CHECK_EQ(BrakeAllow(0.0f, 2.0f, 1.0f), 2.0f);        // v = sqrt(2 x 2.0 x 1.0)
+	KT1_CHECK_EQ(BrakeAllow(0.0f, 2.0f, 0.25f), 1.0f);
+	KT1_CHECK_EQ(BrakeAllow(0.0f, 2.0f, 0.0f), 0.0f);
+}
+
 KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units are pushed apart; an idle unit still holds against a mover") {
 	// before the fix an idle unit always held: both idle and overlapping, neither took a push (0.605 elmos apart for 10 s in KT1)
 	KT1_CHECK(!HoldsInPair(true, true, true, true));
