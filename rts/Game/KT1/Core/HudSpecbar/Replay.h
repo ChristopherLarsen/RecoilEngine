@@ -7,11 +7,14 @@
 
 #include "../HudKit/Format.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <set>
 #include <string_view>
+#include <vector>
 
 namespace KT1::Core::HudSpecbar {
 
@@ -37,6 +40,16 @@ inline int StepIndex(float speed) {       // from 1, the first nearest
 	return best;
 }
 inline float StepSpeed(int index) { return STEPS[std::clamp(index, 1, static_cast<int>(STEPS.size())) - 1]; }
+
+// REQ UI-GAP-020 v2 R11: the speed at a position is `base` raised to (position x step); the centre is 1. Without a base in the data
+// the positions run evenly, by ratio, to the steps' slowest and fastest.
+inline float RateAt(int pos, int range, float base, float step) {
+	constexpr float SLOWEST = 0.25f, FASTEST = 8.0f;     // DESIGN (2026-10-26): the steps' range
+	const float at = static_cast<float>(pos);
+	if (base > 0.0f) return std::pow(base, at * step);
+	return range == 0 ? 1.0f : std::pow(pos < 0 ? SLOWEST : FASTEST, std::fabs(at) / static_cast<float>(range));
+}
+inline std::string Readout(int pos) { return HudKit::Fmt("%+d", pos); }   // REQ UI-GAP-020: +0 at the centre
 
 // The slider: whole positions -range..range, their speeds from the data (gamedata/rpl_values through the Lua).
 struct Slider {

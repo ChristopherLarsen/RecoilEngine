@@ -304,7 +304,7 @@ private:
 			Style("sv-tl-fill", "width", std::min(1.0f, now / std::max(1.0f, length.value_or(1.0f))));
 			Style("sv-tl-knob", "left", part);
 			const int pos = slide.value_or(slider.Position(speed));
-			Text("sv-sl-read", Fmt("%+d", pos));
+			Text("sv-sl-read", B::Readout(pos));
 			Style("sv-sl-fill", "width", slider.Fraction(pos));
 			Style("sv-sl-knob", "left", slider.Fraction(pos));
 			Class("sv-tl", "drag", drag.has_value());

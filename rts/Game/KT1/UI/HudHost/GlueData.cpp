@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "Game/KT1/Core/HudRangeFilters/Panel.h"
+#include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
@@ -48,7 +49,6 @@ void SendValue(lua_State* L, const char* panel, const char* event, const Node* v
 struct Replay { int range = 0; float live = 0, replay = 0, inset = 0; std::vector<float> speeds; };
 Replay ReplayValues() {
 	constexpr float RANGE = 10.0f, ROW_LIVE = 18.0f, ROW_REPLAY = 44.0f, INSET = 24.0f;   // REQ (the brief): -10..+10; DESIGN the rest: dp
-	constexpr float SLOWEST = 0.25f, FASTEST = 8.0f;                                      // DESIGN (2026-10-26): the steps' range
 	const auto* v = HudData::Table("gamedata/rpl_values");
 	const auto get = [&](const char* key, float def) { return Number(At(v, {key}), def); };
 	Replay out;
@@ -56,11 +56,8 @@ Replay ReplayValues() {
 	out.live = get("row_height_live", ROW_LIVE);
 	out.replay = get("row_height_replay", ROW_REPLAY);
 	out.inset = get("slider_right_inset", INSET);
-	const float base = get("rate_log_base", 0.0f), step = get("rate_log_step", 0.0f), range = static_cast<float>(out.range);
-	for (int p = -out.range; p <= out.range; ++p) {
-		const float at = static_cast<float>(p);
-		out.speeds.push_back(base > 0.0f ? std::pow(base, at * step) : std::pow(p < 0 ? SLOWEST : FASTEST, std::fabs(at) / range));
-	}
+	const float base = get("rate_log_base", 0.0f), step = get("rate_log_step", 0.0f);
+	for (int p = -out.range; p <= out.range; ++p) out.speeds.push_back(Core::HudSpecbar::RateAt(p, out.range, base, step));
 	return out;
 }
 void PushReplayLength(lua_State* L) {              // nil: not a replay, or not known
