@@ -3,6 +3,7 @@
 // player's orders become engine sounds (SoundPlayer); volume sliders, alert voice queue, subtitles, loops, ambience, tutorial lines.
 
 #include "Game/KT1/Audio/Cues/CueAudio.h"
+#include "Game/KT1/Audio/Manager/MatchResult.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
 #include "Game/KT1/Audio/Sounds/UnitKeys.h"
@@ -194,6 +195,10 @@ protected:
 		for (const auto& row: hudAlertFeed) HudAlert(row);
 		hudAlertFeed.clear();
 		Tutorial();
+		Tell(result.Step(M::Spectating(), M::MyTeam(), [](int army) {
+			const auto facts = M::Army(army);
+			return facts && facts->dead;
+		}));
 		queue->Step();
 		if (!player.Over()) {
 			player.Ambience(now);
@@ -222,6 +227,7 @@ protected:
 			const bool started = begun;
 			begun = true;                          // the second one is the match's start
 			player.GameOver(false);
+			result = {};
 			if (started && !FrontEnd()) player.Play("match_rumble");   // PARITY: once, before the camera goes to the commander
 		} else if (name == "over") Over();
 		else if (name == "draw") Draw();
@@ -370,11 +376,15 @@ private:
 	void Over() {
 		player.GameOver(true);
 		player.SetPaused(false);
-		if (M::Spectating()) return;
 		bool won = false;
 		for (int i = 0; !ArgNil(i); ++i) won = won || static_cast<int>(ArgNumber(i)) == M::MyAllyTeam();
-		Request({won ? "victory" : "defeat", {}, {}});
-		LOG("[SND] game over: %s", won ? "victory" : "defeat");
+		Tell(result.Over(M::Spectating(), won));
+	}
+	void Tell(Audio::MatchResult::Sound sound) {
+		if (sound == Audio::MatchResult::Sound::None) return;
+		const char* kind = sound == Audio::MatchResult::Sound::Victory ? "victory" : "defeat";
+		Request({kind, {}, {}});
+		LOG("[SND] my result: %s", kind);
 	}
 
 	float SliderValue(const C::Slider& s) {
@@ -581,6 +591,7 @@ private:
 	std::map<int, Pending> pendingRemoval;
 	Core::HudSelect::SelectionCue selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
+	Audio::MatchResult result;
 	C::Modals modals;
 	std::string prompt;
 	float shotMin = -1.0f, checkAt = 0.0f, summary = 0.0f;
