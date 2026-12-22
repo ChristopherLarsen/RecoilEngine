@@ -555,7 +555,7 @@ struct CardContext {
 	int some = 0, of = 0;                        // builder kinds that can build it, of how many; 0: not counted
 	HudKit::UnitValues values;
 	bool armament = true;
-	const Def* from = nullptr;                   // an upgrade's source: cost and time are the difference (PARITY: GetConstructEconomyModel)
+	const Def* from = nullptr;                   // an upgrade's source: a target flagged differential costs the difference (PARITY: GetConstructEconomyModel)
 	// Item 11/16 of the first-minute plan. tr: the localized text of a key, empty: none (the English fallback is used).
 	std::function<std::string(const std::string&, const HudKit::TextArgs&)> tr;
 	std::string upgradeTitle;                    // the localized name of the def customParams.eco_upgrade_to names, empty: none
@@ -654,9 +654,14 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		if (!c.decorCost.empty()) {
 			div("dc-cost", Esc(c.decorCost));
 		} else {
-			const auto less = [&](float v, float source) { return c.from == nullptr ? v : std::max(0.0f, v - source); };
-			const float work = less(def.buildTime, c.from ? c.from->buildTime : 0.0f);
-			const float t = c.buildSpeed > 0.0f ? std::max(1.0f, work / c.buildSpeed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
+			// PARITY (nx2 game.lua:50-74, unitviewDetail.lua:836-866): only a target flagged differential takes the source's
+			// mass and energy off; the build time is always the target's whole. The match charges the same (Upgrade.cpp).
+			const bool differential = c.from != nullptr && def.Param("eco_upgrade_differential") == "1";
+			const auto less = [&](float v, float source) { return differential ? std::max(0.0f, v - source) : v; };
+			// a structure upgrades at its own eco_build_rate (game.lua:52, :73); extractors and radar have no engine build speed
+			const float own = c.from != nullptr ? CardParam(*c.from, "eco_build_rate") : 0.0f;
+			const float speed = own > 0.0f ? own : c.buildSpeed;
+			const float t = speed > 0.0f ? std::max(1.0f, def.buildTime / speed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
 			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
 			div("dc-cost", Tx(c, "hud.card.material", "Material") + " " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
 				+ " \xC2\xB7 " + Tx(c, "hud.card.power", "Power") + " " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
