@@ -63,6 +63,8 @@ private:
 	struct Interceptor {
 		Core::Fx::StrategicInterceptor ev;
 		float startDistance = 1.0f;
+		bool hasTarget = false;
+		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
 		TrailLine trail;
 		Vec3 pos;
 		bool hasPos = false, trailOn = false;

@@ -34,6 +34,8 @@ struct MissileIn {
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;          // launch and target
 	uint8_t hasPos = 0;                // tactical: the simulated position is set
 	float gx = 0.0f, gz = 0.0f;
+	uint8_t hasPath = 0;               // it flies its own path: its share of the way and its height
+	float way = 0.0f, height = 0.0f;
 	int32_t orderStep = 0, launchStep = 0, hitStep = 0, interceptStep = 0, endStep = 0;
 	int32_t defenceUnit = 0;           // the defence that will intercept it; 0: none
 	float defenceX = 0.0f, defenceZ = 0.0f;
@@ -52,6 +54,8 @@ struct InterceptorIn {
 	int32_t targetKey = 0;             // MissileIn::key
 	int32_t allyTeam = -1;
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;
+	uint8_t hasTarget = 0;             // where the simulation has its missile now
+	float mx = 0.0f, mz = 0.0f;
 	int32_t launchStep = 0, lastStep = 0;
 	MissileEnd end = MissileEnd::Flying;
 };

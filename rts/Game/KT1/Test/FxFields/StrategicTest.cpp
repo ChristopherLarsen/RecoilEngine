@@ -171,6 +171,9 @@ KT1_CASE("STW-INTERCEPTOR-DRAWN", "on its pad at launch; on the drawn missile wh
 	const Vec3 b = InterceptorDrawn(c, e, p, sx, sz, 700.0f, 2.0f, t, STEP, FLAT);
 	KT1_CHECK(Near(a.x, 3000.0f) && Near(a.z, 600.0f) && Near(a.y, 0.0f));
 	KT1_CHECK(Near(b.x, m.x) && Near(b.y, m.y) && Near(b.z, m.z));
+	const float own[2] = {sx - 500.0f, 40.0f};   // a missile on its own path is met where the simulation has it
+	const Vec3 d = InterceptorDrawn(c, e, p, own[0], own[1], 700.0f, 2.0f, t, STEP, FLAT, own);
+	KT1_CHECK(Near(d.x, m.x) && Near(d.y, m.y) && Near(d.z, m.z));
 }
 
 KT1_CASE("STW-ALLOWED", "warnings, marker and missile always; the rest follow the switches and reduce motion") {

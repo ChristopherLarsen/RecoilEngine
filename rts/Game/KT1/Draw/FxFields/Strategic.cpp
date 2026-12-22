@@ -174,9 +174,12 @@ void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSecon
 }
 
 Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float ix,
-	float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground) {
+	float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground, const float* simMissile) {
 	float sx = 0.0f, sz = 0.0f;
-	SimMissileAt(e, now, stepSeconds, sx, sz);
+	if (simMissile != nullptr) {
+		sx = simMissile[0];
+		sz = simMissile[1];
+	} else SimMissileAt(e, now, stepSeconds, sx, sz);
 	const FlightPoint m = MissileAt(c, e, plan, std::min(now, plan.ends), ground);
 	const Vec3 to = m.phase != FlightPhase::None ? m.pos : Vec3{sx, At(ground, sx, sz) + c.climb_height, sz};
 	float k = Clamp01(1.0f - Distance(ix, iz, sx, sz) / std::max(startDistance, 1.0f));

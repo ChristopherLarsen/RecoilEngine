@@ -695,8 +695,8 @@ public:
 		look.erase(it);
 	}
 	void NativeNuclear(bool on) { book.nuclear = on; }
-	bool NativeMissileStop(const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t owner, float damage) {
-		return book.MissileStop(state, prev, at, ally, owner, damage, gs->frameNum, world);
+	bool NativeMissileStop(const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t owner, float damage, const float* heights) {
+		return book.MissileStop(state, prev, at, ally, owner, damage, gs->frameNum, world, heights);
 	}
 	// PORT08-2026-12-11: the first enemy bubble the falling unit is inside takes its crash damage, up to a share of its max
 	float NativeCrashHit(int32_t unit, const float (&p)[3], float damage) {
@@ -931,8 +931,8 @@ int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTea
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind, vsStructure, vsCommand) : 0;
 }
 void Nuclear(bool on) { if (Active()) ShieldsRule::Live()->NativeNuclear(on); }
-bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage) {
-	return Active() && ShieldsRule::Live()->NativeMissileStop(prev, at, allyTeam, owner, damage);
+bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage, const float* heights) {
+	return Active() && ShieldsRule::Live()->NativeMissileStop(prev, at, allyTeam, owner, damage, heights);
 }
 float Shelter(int32_t blast, int32_t unit, float damage) { return Active() ? ShieldsRule::Live()->NativeShelter(blast, unit, damage) : damage; }
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner) {

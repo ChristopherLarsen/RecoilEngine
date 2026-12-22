@@ -190,7 +190,10 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 		const float s = std::max(0.0f, std::sin(PI_F * std::clamp(p, 0.0f, 1.0f)));
 		height = std::min(PEAK_FRACTION * D, PEAK_CAP) * std::pow(s, ARC_POWER) + LAUNCH_HEIGHT * (1.0f - p);
 	}
-	m.vis = {e.gx, view->GroundHeight(e.gx, e.gz) + height, e.gz};   // 07-018: the weave is in the sim position now (Silo PositionAt)
+	const float ground = view->GroundHeight(e.gx, e.gz);
+	// its own path: the simulation's height, from the muzzle's down to the target's
+	const float high = e.hasHeight != 0 ? std::max(ground, e.height + LAUNCH_HEIGHT * (1.0f - std::clamp(p, 0.0f, 1.0f))) : ground + height;
+	m.vis = {e.gx, high, e.gz};   // 07-018: the weave is in the sim position now (Silo PositionAt)
 	m.hasVis = true;
 	if (seesMissile) {
 		TacticalPuffs(m);
