@@ -41,7 +41,7 @@ Run RunOnce(int n, int f, int threads, uint32_t seed) {
 	KT1::Core::Move::TwoPhase<Out> phases;
 	phases.Prepare(n, GROUP, ARMIES);
 	const int jobs = KT1::Core::Move::JobCount(n, GROUP);
-	std::vector<int> order(size_t(jobs));
+	std::vector<int> order(static_cast<size_t>(jobs));
 	for (int j = 0; j < jobs; ++j) order[size_t(j)] = j;
 	uint32_t s = seed;
 	for (int j = jobs - 1; j > 0; --j) { s = s * 1664525u + 1013904223u; std::swap(order[size_t(j)], order[size_t((s >> 8) % uint32_t(j + 1))]); }
