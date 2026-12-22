@@ -240,6 +240,12 @@ KT1_CASE("DEFENCE-LOOK-TAG", "DS-000131: a look tag hides no missile or torpedo 
 	KT1_CHECK(!none.rocket && !none.torpedo);
 }
 
+KT1_CASE("DEF-TACTICAL-ONLY", "a missile marked not_tactical is no missile defence's target; a tactical one is") {
+	KT1_CHECK(!ClassifyMissile({"missile", "missile", false, false, true}).rocket);
+	KT1_CHECK(ClassifyMissile({"missile", "missile", false, false, false}).rocket);
+	KT1_CHECK(ClassifyMissile({"missile", "missile", true, false, true}).rocket);   // targetable keeps it
+}
+
 KT1_CASE("DEF-SHOTS", "a defence that hits at once fires all the weapon's shots at the one nearest torpedo, for one reload; those left over are spent") {
 	DefenceState s = Make();
 	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
