@@ -1170,8 +1170,13 @@ KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit 
 }
 
 KT1_CASE("INPUT-STOP-FACTORY", "C-STOP: a plain Stop clears a factory's build queue; a shifted Stop does not (owner 2026-12-19)") {
-	KT1_CHECK(FactoryStopClearsQueue(false));
-	KT1_CHECK(!FactoryStopClearsQueue(true));
+	KT1_CHECK(FactoryStopClearsQueue(false, false));
+	KT1_CHECK(!FactoryStopClearsQueue(true, false));
+}
+
+KT1_CASE("INPUT-STOP-FACTORY-GIFT", "ORD-012-D: the internal stop of an army change keeps a factory's build and queue") {
+	KT1_CHECK(!FactoryStopClearsQueue(false, true));
+	KT1_CHECK(!FactoryStopClearsQueue(true, true));
 }
 
 KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an enemy starts FormAttack; a drag fights to the slots, then attacks") {
