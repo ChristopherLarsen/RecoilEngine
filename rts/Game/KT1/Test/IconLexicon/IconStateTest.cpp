@@ -182,6 +182,19 @@ KT1_CASE("ICOSET-RIM-STATES", "UI-424: selected, then hovered too, then back: th
 	}
 }
 
+KT1_CASE("RND-006-I", "RND-006 v5: a selected unit above its icon zoom is drawn as its selected icon, above the others") {
+	World w;
+	w.params.force = false;
+	w.params.zoom = SwitchZoom(w.classes[0], w.params) + 1.0f;
+	IconUnitFacts picked = w.Own(1);
+	picked.selected = true;                                     // made first, so creation order alone would draw it under 2 and 3
+	w.Rebuild({picked, w.Own(2), w.Own(3)});
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{2, 3, 1}));
+	KT1_CHECK(KindOf(&w.classes[0], picked, w.params) == IconKind::Full);
+	KT1_CHECK((w.state.bits[w.state.units.SlotOf(1)] & ICON_SELECTED) != 0);
+	KT1_CHECK((w.state.bits[w.state.units.SlotOf(2)] & ICON_SELECTED) == 0);
+}
+
 KT1_CASE("RND-006-I3", "RND-006 v5: an enemy known only by radar shows its contact icon at the closest zoom") {
 	World w;
 	const IconClass* tank = &w.classes[0];
