@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "DrawShape.h"
 #include "Fakes.h"
 #include "HudData.h"
@@ -235,7 +236,8 @@ P::Verdict Check(lua_State* L, const Site& s, CheckMode mode) {
 	const auto half = HalfOf(Footprint(s.def, s.facing)), wide = HalfOf(PlaceSize(s.def, s.facing));
 	const auto site = C::Around(s.x, s.z, half), place = C::Around(s.x, s.z, wide);
 	f.outside = site.x1 < 0.0f || site.z1 < 0.0f || site.x2 > static_cast<float>(mapDims.mapx) * SQUARE || site.z2 > static_cast<float>(mapDims.mapy) * SQUARE;
-	if (!f.listed || f.outside) return P::Judge(f);
+	if (f.listed && !f.outside) f.ground = Placement::GroundRefusal(s.def, s.x, s.z, s.facing);   // BLD-002 v3: the answer the order gets
+	if (!f.listed || f.outside || !f.ground.empty()) return P::Judge(f);
 	BuildInfo info;
 	info.buildFacing = s.facing;
 	info.def = def;

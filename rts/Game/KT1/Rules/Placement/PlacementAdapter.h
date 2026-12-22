@@ -106,6 +106,7 @@ public:
 	void DropRecords() { placementState.records.clear(); }
 	const CUnit* SharedFrame(int def, int team, float x, float z, int facing) const;
 	float ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius) const;
+	P::Reason Ground(int def, float x, float z, int facing) const;   // Check's part about the map and the ground
 	const ::Command* QueuedOver(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) const;
 
 private:

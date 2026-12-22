@@ -16,6 +16,9 @@ namespace KT1::Placement {
 
 // whether the structure may not stand there, for any army; false: not a structure, or the rule is off
 bool SiteRefused(int def, float x, float z, int facing);
+// BLD-002 v3, for the placement preview: the order's own answer about the map edge and the ground, as its reason text; "": it
+// may stand there, it is no structure, or the rule is off. Says nothing of units or deposits
+const char* GroundRefusal(int def, float x, float z, int facing);
 // Same-team frame, including a site temporarily unblocked for passing units.
 const CUnit* SharedFrame(int def, int team, float x, float z, int facing);
 // BLD-005 R5/R6: retain the normal model radius outside KT1 placement or when no footprint correction is needed.

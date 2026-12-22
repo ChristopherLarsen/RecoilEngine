@@ -441,6 +441,12 @@ P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, 
 		}, bx, bz);
 }
 
+P::Reason PlacementRule::Ground(int def, float x, float z, int facing) const {
+	if (!IsStructure(def)) return P::Reason::NONE;
+	float bx = 0, bz = 0;
+	return P::CheckGround(defs[def].kind, x, z, facing, siteValues, [](float hx, float hz) { return CGround::GetHeightReal(hx, hz); }, bx, bz);
+}
+
 void PlacementRule::RefuseStart(int team, int builder, int def, float x, float z, int occupant) {
 	if (const CUnit* u = unitHandler.GetUnit(builder); u != nullptr) {
 		const auto order = Front(*u);
@@ -623,6 +629,10 @@ float Placement::ConstructionRadius(int def, int facing, float dx, float dz, flo
 	return r != nullptr ? r->ConstructionRadius(def, facing, dx, dz, dy, modelRadius) : modelRadius;
 }
 bool Placement::SiteRefused(int def, float x, float z, int facing) { return PlacementImpl::SiteRefused(def, x, z, facing); }
+const char* Placement::GroundRefusal(int def, float x, float z, int facing) {
+	const auto* r = PlacementImpl::PlacementRule::Live();
+	return Core::Placement::ReasonText(r != nullptr ? r->Ground(def, x, z, facing) : Core::Placement::Reason::NONE);
+}
 bool Placement::StartBlocked(int def, int builder, int team, float x, float z, int facing) {
 	return PlacementImpl::StartBlocked(def, builder, team, x, z, facing);
 }
