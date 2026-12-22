@@ -53,6 +53,11 @@ std::vector<Rider> RidersToRelease(std::span<const Rider> rest, Stands&& stands)
 	return out;
 }
 
+// Where a rider let go in the air walks once it has landed. PARITY (TransportDetachUnit: it is detached where it hangs and its
+// move is ended, nothing else): a transport that sets everyone down together leaves each rider where it came down. One point
+// for all would send a whole load onto the same spot. Any other transport: the ordered point.
+constexpr DropPoint AfterLanding(bool unloadAll, DropPoint rider, DropPoint ordered) { return unloadAll ? rider : ordered; }
+
 } // namespace KT1::Core::Cargo
 
 #endif

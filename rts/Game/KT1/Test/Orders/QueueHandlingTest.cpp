@@ -198,6 +198,37 @@ KT1_CASE("ORDQ-UNLOAD-INTERVAL", "G0-TRANSPORT-LOAD v3: the first unit waits unl
 	KT1_CHECK_EQ(g.setDown, 2);
 }
 
+KT1_CASE("ORDQ-UNLOAD-TOGETHER", "a transport that unloads all at once lets every rider go in one step, with and without times of its own") {
+	Rate::SetStepsPerSecond(30);
+	OrdersConfig c;
+	TransportCode slow;
+	slow.code = "SLOW";
+	slow.unload_interval_s = 1.0f;
+	c.transport.codes.push_back(slow);
+	const TransportParams p = MakeTransportParams(c);
+	for (const int row : {-1, 0}) {                         // the common times (no interval), and a code with 1 s
+		DefFacts d;
+		d.transportRow = row;
+		d.Set(DefFlag::UnloadAll, true);
+		const TransportTimes t = TimesFor(c, d);
+		KT1_CHECK_EQ(t.intervalS, 0.0f);
+		GateClock g;
+		int f = 0;
+		while (!AskUnload(g, 1, f, 0, t.unloadS, t.intervalS, p)) ++f;
+		KT1_CHECK(f > 0);                                     // the first waits the descent
+		for (int rider = 2; rider <= 28; ++rider) KT1_CHECK(AskUnload(g, rider, f, f, t.unloadS, t.intervalS, p));
+		KT1_CHECK_EQ(g.setDown, 28);
+	}
+	TransportTimes handed;
+	handed.intervalS = 1.0f;
+	DefFacts plain;
+	SetDownTogether(handed, plain);
+	KT1_CHECK_EQ(handed.intervalS, 1.0f);                   // any other transport keeps its own
+	plain.Set(DefFlag::UnloadAll, true);
+	SetDownTogether(handed, plain);
+	KT1_CHECK_EQ(handed.intervalS, 0.0f);
+}
+
 KT1_CASE("ORDQ-HOLD", "ORD-007 R2: the set-down hold lasts drop_hold_s of asking in a row, then lets go") {
 	Rate::SetStepsPerSecond(30);
 	const TransportParams p = MakeTransportParams(OrdersConfig{});
