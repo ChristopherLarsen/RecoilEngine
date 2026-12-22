@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Cargo/DropSearch.h"
 #include "Game/KT1/Core/Orders/ReachFor.h" // KT1 hook: hover range by target layer (DS-000083)
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Core/Carry/Attachment.h"
@@ -18,7 +19,9 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/QuadField.h"
@@ -1991,6 +1994,8 @@ bool CMobileCAI::AllowedCommand(const Command& c, bool fromSynced)
 
 					if (FindEmptySpot(u, c.GetPos(0), radius, spread, foundPos, fromSynced))
 						return true;
+					if (FindNearestDropSpot(tu.unit, c.GetPos(0), foundPos))
+						return true;
 
 					 // FIXME: support arbitrary unloading order for other unload types also
 					if (owner->unitDef->transportUnloadMethod != UNLOAD_LAND)
@@ -2138,6 +2143,58 @@ bool CMobileCAI::LoadStillValid(CUnit* unit)
 }
 
 
+// KT1 hook: an air transport told to unload where no rider can stand (a cliff, a structure) sets down at the nearest
+// place that fits (Core/Cargo/DropSearch.h). A point over water stays as ordered: the riders that cannot stand there stay
+// aboard.
+bool CMobileCAI::FindNearestDropSpot(CUnit* unloadee, const float3& center, float3& found)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	if (!owner->unitDef->canfly || !SupComUnloadAll(owner) || CGround::GetHeightReal(center.x, center.z) < 0.0f)
+		return false;
+
+	const auto At = [&](const KT1::Core::Cargo::DropPoint& p) {
+		float3 pos(p.x, 0.0f, p.z);
+		pos.y = pos.IsInBounds() ? owner->GetTransporteeWantedHeight(pos, unloadee) - unloadee->radius : 0.0f;
+		return pos;
+	};
+	const float step = std::max(owner->xsize, owner->zsize) * SQUARE_SIZE * KT1::Core::Cargo::DROP_STEP_SIDES;
+	const auto spot = KT1::Core::Cargo::NearestDrop({center.x, center.z}, {owner->pos.x, owner->pos.z}, step, [&](const KT1::Core::Cargo::DropPoint& p) {
+		const float3 pos = At(p);
+		return pos.IsInBounds() && SpotIsClearIgnoreSelf(pos, unloadee);
+	});
+
+	if (!spot)
+		return false;
+
+	found = At(*spot);
+	return true;
+}
+
+
+// KT1 hook: whether a rider can stand where it hangs: ground its class may stand on, and no structure under its footprint
+static bool RiderStands(const CUnit* owner, const CUnit* rider)
+{
+	if (!rider->pos.IsInBounds() || !owner->CanLoadUnloadAtPos(rider->pos, rider))
+		return false;
+
+	const int x0 = static_cast<int>(rider->pos.x / SQUARE_SIZE) - rider->xsize / 2;
+	const int z0 = static_cast<int>(rider->pos.z / SQUARE_SIZE) - rider->zsize / 2;
+
+	for (int z = std::max(z0, 0); z < std::min(z0 + rider->zsize, mapDims.mapy); ++z) {
+		for (int x = std::max(x0, 0); x < std::min(x0 + rider->xsize, mapDims.mapx); ++x) {
+			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(static_cast<unsigned int>(z * mapDims.mapx + x));
+			for (size_t i = 0; i < cell.size(); ++i) {
+				const CUnit* u = dynamic_cast<const CUnit*>(cell[i]);
+				if (u != nullptr && u != rider && u->unitDef->IsImmobileUnit())
+					return false;
+			}
+		}
+	}
+
+	return true;
+}
+
+
 bool CMobileCAI::SpotIsClear(float3 pos, CUnit* unloadee)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2237,6 +2294,15 @@ void CMobileCAI::UnloadUnits_Land(Command& c)
 		if (FindEmptySpot(tu.unit, pos, radius, spread, unloadPos)) {
 			transportee = tu.unit;
 			break;
+		}
+	}
+
+	if (transportee == nullptr && !abortedMove) {
+		for (const CUnit::TransportedUnit& tu: transportees) {
+			if (FindNearestDropSpot(tu.unit, c.GetPos(0), unloadPos)) {
+				transportee = tu.unit;
+				break;
+			}
 		}
 	}
 
@@ -2397,6 +2463,11 @@ void CMobileCAI::UnloadLand(Command& c)
 				SetGoal(newWantedPos + UpVector * transportee->model->height, owner->pos);
 				return;
 			}
+			if (!dropHere && FindNearestDropSpot(transportee, wantedPos, newWantedPos) && newWantedPos.SqDistance2D(wantedPos) > 1.0f) {
+				c.SetPos(0, newWantedPos);
+				SetGoal(newWantedPos + UpVector * transportee->model->height, owner->pos);
+				return;
+			}
 		} else {
 			// a supcom transport holding its load height releases the cargo in the air (it falls to the ground), not
 			// hanging at that height as DetachUnit would leave it (recheck 03-025)
@@ -2429,6 +2500,8 @@ void CMobileCAI::UnloadLand(Command& c)
 				for (const CUnit::TransportedUnit& tu: transportees)
 					rest.push_back(tu.unit);
 
+				// the original's detach checks every rider where it hangs; those that cannot stand there stay aboard
+				rest = KT1::Core::Cargo::RidersToRelease<CUnit*>(rest, [this](const CUnit* u) { return RiderStands(owner, u); });
 				for (CUnit* u: rest) {
 					if (!eventHandler.AllowUnitTransportUnload(owner, u, wantedPos, true))
 						continue;

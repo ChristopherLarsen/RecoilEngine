@@ -82,7 +82,7 @@ private:
 	void ShieldTopUp();
 	void TopUp(int builder, int unit);
 	void Settle();
-	void Destroyed(int unit, int team, int attacker);
+	void Destroyed(int unit);
 	int EconomyCallIn(const std::string& callin, lua_State* L, int first);
 	int EconomyAllow(const std::string& callin, lua_State* L, int first);
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);

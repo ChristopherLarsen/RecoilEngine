@@ -196,6 +196,28 @@ KT1_RATE_CASE("ECOS-STEP-STALL-BONUS", "a producer's bonus follows its upkeep sh
 	KT1_CHECK_EQ(e.Income(0, MASS, game), 0.0f);
 }
 
+KT1_RATE_CASE("ECO-002-I", "an extractor of 2 mass a second whose energy is granted at half makes 1 a second") {
+	const int sps = testCase.StepsPerSecond();
+	StepValues values = At(sps);
+	values.accountingUnit = 0.001f;
+	EconomyStep e;
+	e.Init(10, 1, values);
+	Game game;
+	game.team[7] = 0;
+	game.stored[0] = {0, 0};
+	DefEconomy mex;
+	mex.production = {2, 0};
+	mex.upkeep = {0, 3};
+	e.Units().Finished(7, mex);
+	for (int i = 0; i < 10; ++i) {
+		game.stored[0].e = 0.15f;   // half of this settle's 0.3
+		Settle(e, game, i * values.stepsPerSettle);
+		KT1_CHECK(Near(e.Income(0, MASS, game), 1.0f));
+	}
+	// the share of a settle pays the next one's income: nine of the ten at half
+	KT1_CHECK(game.stored[0].m > 0.89f && game.stored[0].m < 1.21f);
+}
+
 KT1_CASE("ECOS-STORAGE-LOSS", "resources displaced by a capacity loss cannot pay requests or overflow to an ally") {
 	Allies game;
 	EconomyStep e;

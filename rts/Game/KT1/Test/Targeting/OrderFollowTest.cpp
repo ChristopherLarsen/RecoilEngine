@@ -1,6 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Targeting: weapons that cannot hit an ordered target keep picking their own (port 06-054).
 
+#include <algorithm>
+#include <set>
+#include <vector>
+
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
 #include "Game/KT1/Core/Targeting/TargetPick.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -86,6 +90,56 @@ KT1_CASE("TGT-RECHECK-SCHEDULED", "PARITY TargetCheckInterval: a lost or killed 
 	std::vector<Slot> slots{{4, 4, 1, 90, false}};
 	ForgetRegistration(slots, 4, 100, [](const Slot& s) { return NextScheduledScan(100, s.nextScan, 31); });
 	KT1_CHECK(slots[0].target == -1 && slots[0].nextScan == 121);   // not 100
+}
+
+namespace {
+struct ScanGun { int reg = -1, target = -1, misses = 0, nextScan = 0; bool noticing = false; };
+
+// steps from `from` until the gun holds a target, `found` being in range from then on
+int Reaction(ScanGun& gun, int from, int found, int notice, int every) {
+	for (int f = from; f < from + 10 * every; ++f) {
+		if (gun.target < 0 && f >= gun.nextScan) TakeScan(gun, found, f, notice, every);
+		if (gun.target == found) return f - from;
+	}
+	return -1;
+}
+} // namespace
+
+KT1_RATE_CASE("ORD-001-E", "an idle gun reacts after the notice delay plus the wait for its scan: 0.2 to 0.7 s, spread over the span") {
+	const int sps = testCase.StepsPerSecond();
+	const int every = sps / 2, notice = sps / 5;     // 0.5 s, 0.2 s
+	std::set<int> seen;
+	for (int phase = 0; phase < 20; ++phase) {
+		ScanGun gun;
+		int f = 0;
+		for (; f < 2 * every + phase; ++f)
+			if (f >= gun.nextScan) TakeScan(gun, -1, f, notice, every);   // nothing in range yet
+		const int delay = Reaction(gun, f, 7, notice, every);
+		KT1_CHECK(delay >= notice && delay <= notice + every);
+		seen.insert(delay);
+	}
+	KT1_CHECK_EQ(static_cast<int>(seen.size()), std::min(20, every));   // every phase of the interval has its own delay
+}
+
+KT1_RATE_CASE("ORD-001-F", "after a kill the gun takes the second target at its next scan, before one interval is over; the notice delay is not added") {
+	const int sps = testCase.StepsPerSecond();
+	const int every = sps / 2, notice = sps * 3 / 10;
+	for (int kill = 1; kill <= every; ++kill) {
+		std::vector<ScanGun> guns(1);
+		TakeScan(guns[0], 4, 0, 0, every);           // engaged on 4 since the scan at step 0
+		guns[0].reg = 4;
+		ForgetRegistration(guns, 4, kill, [&](const ScanGun& g) { return NextScheduledScan(kill, g.nextScan, every); });
+		const int delay = Reaction(guns[0], kill, 7, notice, every);
+		KT1_CHECK_EQ(delay, every - kill);
+		ScanGun lost;                               // the same when the target leaves its range
+		TakeScan(lost, 4, 0, 0, every);
+		LoseTarget(lost, kill, every);
+		KT1_CHECK_EQ(Reaction(lost, kill, 7, notice, every), every - kill);
+	}
+	ScanGun idle;                                  // nobody else in range: the next enemy to come is noticed first again
+	LoseTarget(idle, 0, every);
+	TakeScan(idle, -1, 0, notice, every);
+	KT1_CHECK(Reaction(idle, 1, 7, notice, every) >= notice);
 }
 
 KT1_CASE("TGT-AUTO-INITIATE", "PARITY AutoInitiateAttackCommand: an idle aircraft's order is its gun's own pick") {

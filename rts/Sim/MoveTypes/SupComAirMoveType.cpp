@@ -5,7 +5,9 @@
 #include "Game/KT1/Core/Move/ElevationControl.h" // KT1 hook: elevation control (MOV-013 v4)
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: speed through queued points (03-101)
 #include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
+#include "Game/KT1/Core/AirMove/BankTarget.h" // KT1 hook: AirMove (MOV-016 v12 R3a)
 #include "Game/KT1/Core/AirMove/BreakOff.h"
+#include "Game/KT1/Core/AirMove/FallTumble.h" // KT1 hook: AirMove (MOV-014 v4 R5)
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
@@ -122,6 +124,14 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(followOn),
 	CR_MEMBER(followFinal),
 	CR_MEMBER(followAim),
+	CR_MEMBER(bankSlope),
+	CR_MEMBER(tumbleAccelMax),
+	CR_MEMBER(spinRate),
+	CR_MEMBER(spinAccel),
+	CR_MEMBER(lastRight),
+	CR_MEMBER(lastUp),
+	CR_MEMBER(lastFront),
+	CR_MEMBER(sustainedTurn),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -143,7 +153,7 @@ static bool AirCombatOn() { static const bool on = SupComSimSwitch::Get("SupComA
 // aligned with the target within about 30 degrees
 static constexpr float COMBAT_ALIGN_COS = 0.866f;
 // continuous turning this long breaks off (frames; about 9.8 s)
-static constexpr int SUSTAINED_TURN_FRAMES = int(9.8f * GAME_SPEED);
+static constexpr float SUSTAINED_TURN_S = 9.8f;
 // a random turn phase lasts between these (frames; about 2.95 to 5.9 s)
 static constexpr int TURN_PHASE_MIN = int(2.95f * GAME_SPEED);
 static constexpr int TURN_PHASE_MAX = int(5.9f * GAME_SPEED);
@@ -240,6 +250,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	climbRate = std::max(0.0f, CustomParam(ud, "supcom_air_climb_rate", 0.0f)) / GAME_SPEED;
 	fallGravity = (CustomParam(ud, "supcom_air_fall_gravity", FALL_GRAVITY_DEFAULT) > 0.0f? CustomParam(ud, "supcom_air_fall_gravity", FALL_GRAVITY_DEFAULT): FALL_GRAVITY_DEFAULT) / (GAME_SPEED * GAME_SPEED);
 	tumbleRate = CustomParam(ud, "supcom_air_tumble_rate", 0.0f) / GAME_SPEED * SPRING_CIRCLE_DIVS / 360.0f;
+	tumbleAccelMax = std::max(0.0f, CustomParam(ud, "supcom_air_tumble_accel_max", 0.0f)) * math::DEG_TO_RAD / (GAME_SPEED * GAME_SPEED);
 	combatTurnRate = std::max(0.0f, CustomParam(ud, "supcom_air_combat_turn_rate", 0.0f)) / GAME_SPEED * SPRING_CIRCLE_DIVS / 360.0f;
 
 	const float delay = CustomParam(ud, "supcom_air_idle_land_delay", -1.0f);
@@ -281,6 +292,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	breakOffTrigger = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_trigger", -1.0f), CustomParam(ud, "air_break_off_trigger", -1.0f), fighter? 14.7f: 19.6f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
 	breakOffDist = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_distance", -1.0f), CustomParam(ud, "supcom_air_pass_swing", -1.0f), fighter? 9.8f: 31.4f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
 	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
+	sustainedTurn = int(std::max(0.0f, CustomParam(ud, "supcom_air_sustained_turn_s", SUSTAINED_TURN_S)) * GAME_SPEED);
 	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 49.0f)) * SQUARE_SIZE;
 	breakOffNearNew = (CustomParam(ud, "supcom_air_break_off_near_new", fighter? 0.0f: 1.0f) != 0.0f);
 
@@ -555,6 +567,9 @@ bool CSupComAirMoveType::Update()
 		return true;
 
 	const short oldHeading = owner->heading;
+	lastRight = owner->rightdir;
+	lastUp = owner->updir;
+	lastFront = owner->frontdir;
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::AHeading);
@@ -924,6 +939,20 @@ void CSupComAirMoveType::ResetCombat()
 		combatHeight = KT1::Core::Move::DesiredHeight(cruiseHeight, EffectiveCruise(), attackHeight, target->unitDef->wantedHeight, ACS_NONE);
 }
 
+const char* CSupComAirMoveType::GetCombatStateName() const
+{
+	switch (combatState) {
+		case ACS_COMBAT:      return "attack";
+		case ACS_NORMAL_TURN: return "tail chase";
+		case ACS_TURN:        return "combat turn";
+		case ACS_TURN_B:      return "slow turn";
+		case ACS_REALIGN:     return "realign";
+		case ACS_BREAK_OFF:   return "break off";
+		case ACS_RETURN:      return "return";
+		default:              return "none";
+	}
+}
+
 bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed)
 {
 	const float3& pos = owner->pos;
@@ -976,7 +1005,7 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 			(combatState == ACS_COMBAT && dist < effTrigger) ||
 			(breakOffNearNew && combatState == ACS_NONE && hdist < breakOffDist) ||
 			(combatState == ACS_NORMAL_TURN && hdot < 0.0f) ||
-			(turnFrames > SUSTAINED_TURN_FRAMES);
+			(turnFrames > sustainedTurn);
 
 		if (breakOff) {
 			// straight on for a random time: from the break-off distance at top speed to that times the random factor
@@ -1214,12 +1243,23 @@ void CSupComAirMoveType::UpdateBank(short oldHeading)
 	// bank follows the turn rate, up to the maximum bank at the full turn rate (presentation)
 	const short delta = owner->heading - oldHeading;
 	const float rate = std::clamp(float(delta) / std::max(1.0f, turnRate), -1.0f, 1.0f);
-	const float bank = maxBank * rate;
-
 	const float3 front = GetVectorFromHeading(owner->heading);
 	const float3 right = float3{-front.z, 0.0f, front.x};
-	const float c = math::cos(bank);
-	const float s = math::sin(bank);
+	float c, s;
+
+	if (bankFactor > 0.0f) {
+		// MOV-016 v12 R3a: the lean follows how far off the nose the aim point is, not the turn already made
+		const short off = short(wantedHeading - oldHeading);
+		const float lean = KT1::Core::AirMove::BankTarget(GetVectorFromHeading(wantedHeading).dot(GetVectorFromHeading(oldHeading)), bankFactor, combatState == ACS_NORMAL_TURN);
+		const float target = (off > 0)? lean: ((off < 0)? -lean: 0.0f);
+		bankSlope += (target - bankSlope) * std::min(1.0f, KT1::Core::AirMove::BANK_RESPONSE / GAME_SPEED);
+		c = 1.0f / math::sqrt(1.0f + bankSlope * bankSlope);
+		s = bankSlope * c;
+	} else {
+		const float bank = maxBank * rate;
+		c = math::cos(bank);
+		s = math::sin(bank);
+	}
 
 	// pitch follows the climb angle of the flight path, so the nose rises and dips (03-073); PLACEHOLDER limit
 	const float horiz = std::max(1.0f, math::sqrt(owner->speed.x * owner->speed.x + owner->speed.z * owner->speed.z));
@@ -1246,6 +1286,16 @@ void CSupComAirMoveType::UpdateFall()
 	if (!falling) {
 		falling = true;
 		fallVelocity = owner->speed;
+
+		if (tumbleAccelMax > 0.0f) {
+			using namespace KT1::Core::AirMove;
+			const auto axis = [](const float3& v) { return Axis{v.x, v.y, v.z}; };
+			const Axis spin = SpinBetween({axis(lastRight), axis(lastUp), axis(lastFront)}, {axis(owner->rightdir), axis(owner->updir), axis(owner->frontdir)});
+			spinRate = {spin.x, spin.y, spin.z};
+			spinAccel.x = DrawTumble(tumbleAccelMax, gsRNG.NextFloat());
+			spinAccel.y = DrawTumble(tumbleAccelMax, gsRNG.NextFloat());
+			spinAccel.z = DrawTumble(tumbleAccelMax, gsRNG.NextFloat());
+		}
 	}
 
 	const float3& pos = owner->pos;
@@ -1271,10 +1321,30 @@ void CSupComAirMoveType::UpdateFall()
 
 	ApplyStep(step);
 
-	if (tumbleRate != 0.0f)
+	if (tumbleAccelMax > 0.0f)
+		UpdateSpin();
+	else if (tumbleRate != 0.0f)
 		// float to int first, then to short: a direct float-to-short conversion is undefined outside the short range
 		// and x86 and arm64 compilers give different results there (cross-architecture desync, Q120)
 		owner->AddHeading(short(int(tumbleRate)), false, false, 0.0f);
+}
+
+void CSupComAirMoveType::UpdateSpin()
+{
+	using namespace KT1::Core::AirMove;
+	const auto axis = [](const float3& v) { return Axis{v.x, v.y, v.z}; };
+	const auto vec = [](const Axis& a) { return float3{a.x, a.y, a.z}; };
+
+	Axis rate = axis(spinRate);
+	const Body body = Turn({axis(owner->rightdir), axis(owner->updir), axis(owner->frontdir)}, StepSpin(rate, axis(spinAccel)));
+	spinRate = vec(rate);
+
+	// square again, so that rounding does not skew the model over a long fall
+	owner->frontdir = vec(body.front).SafeNormalize();
+	owner->rightdir = (vec(body.right) - owner->frontdir * owner->frontdir.dot(vec(body.right))).SafeNormalize();
+	owner->updir = owner->rightdir.cross(owner->frontdir);
+	// the heading stays the last one flown: it has no meaning upside down, and the wreck is laid out along it
+	owner->UpdateMidAndAimPos();
 }
 
 void CSupComAirMoveType::BounceFall(const float3& surfacePos, const float3& normal, float retain)

@@ -54,6 +54,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileTypes.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
@@ -224,6 +225,13 @@ public:
 			LOG_L(L_ERROR, "[KT1] TimedRules: energyRequest failed: %s", lua_tostring(L, -1));
 			lua_pop(L, 1);
 		}
+	}
+	float ChargeEnergy(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->kt1WeaponEnergy : 1.0f; }
+	float ChargeSpeed(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->reloadSpeed : 1.0f; }
+	// PARITY: lua sim/weapons/DefaultBeamWeapon.lua EconomySupportsBeam: the store and the income of the last second
+	bool EnergyCarries(int32_t team, float cost, float drain) override {
+		const CTeam* t = teamHandler.IsValidTeam(team) ? teamHandler.Team(team) : nullptr;
+		return t == nullptr || t->res.energy >= cost || t->resPrevIncome.energy >= drain;
 	}
 	void Show(const ChargeProgress& e) override { DisplayEvents::Send(e); Look("chg", e.unit, e.weapon, e.progress, true); }
 	void Show(const ChargeFired& e) override { DisplayEvents::Send(e); Look("chg_fire", e.unit, e.weapon, 0.0f, false); }
@@ -449,7 +457,7 @@ public:
 		world.L = nullptr;
 		world.handle = 0;
 		world.energyRequest = world.look = LUA_NOREF;
-		if (version < Core::TimedRules::LEGACY_VERSION || version > SAVE_VERSION) return false;   // 3: before the stun pulse, 4: before the footfall and tread timers
+		if (version < Core::TimedRules::LEGACY_VERSION || version > SAVE_VERSION) return false;   // 3: before the stun pulse, 4: before the footfall and tread timers, 5: before a charge's energy and speed
 		TimedHooks h;
 		if (!LoadHooks(h, in)) return false;
 		lua_State* L = nullptr;
@@ -560,7 +568,7 @@ private:
 			if (cost <= 0) continue;
 			float drain = Number(wd.customParams, "drain_energy", -1);
 			if (drain <= 0) drain = cost / std::max(wd.reload, 1.0f / static_cast<float>(GAME_SPEED));   // PLACEHOLDER cmb_charge (no drain_energy)
-			defs.charges[wd.id] = {cost, drain, Number(wd.customParams, "charge_first_shot_free", 0) > 0};
+			defs.charges[wd.id] = {cost, drain, Number(wd.customParams, "charge_first_shot_free", 0) > 0, wd.projectileType == WEAPON_BEAMLASER_PROJECTILE};
 			chargeDefs += 1;
 		}
 		ClassId("anything");                   // "anything" and "any" pass every unit (cmb_stun Passes)

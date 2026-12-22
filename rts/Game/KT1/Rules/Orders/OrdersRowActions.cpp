@@ -224,7 +224,10 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	SetParam(*marker, "ferry_transport", static_cast<float>(transport), ALLIED);
 	SetParam(*marker, "ferry_ex", params[END_X], ALLIED);
 	SetParam(*marker, "ferry_ez", params[END_Z], ALLIED);
-	if (editing && !state->ferry[slot].onTrip) return;   // keep the boarding queue intact
+	if (editing) {   // the boarding queue stays as it is; a trip under way goes on, by way of the old end
+		if (state->ferry[slot].onTrip) ExtendFerryTrip(transport);
+		return;
+	}
 	state->givingFerryOrder = true;
 	Give(transport, CMD_STOP, {}, 0);
 	state->givingFerryOrder = false;

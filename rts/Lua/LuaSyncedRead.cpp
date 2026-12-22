@@ -6314,6 +6314,7 @@ int LuaSyncedRead::GetUnitMoveTypeData(lua_State* L)
 			LuaPushNamedNumber(L, "supcomSpeedResponse", scat->GetSpeedResponse());
 			LuaPushNamedBool(L, "supcomLuaAttackGoal", scat->GetLuaAttackGoal());
 			LuaPushNamedNumber(L, "supcomCombatTurnRate", scat->GetCombatTurnRate());
+			LuaPushNamedString(L, "supcomCombatState", scat->GetCombatStateName());
 		}
 
 		return 1;

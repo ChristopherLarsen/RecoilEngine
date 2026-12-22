@@ -209,7 +209,7 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	for (const auto& b: U::ActiveButtons(true)) {
 		const auto* def = b.id < 0 ? U::Find(-b.id) : nullptr;
 		if (def == nullptr || (filter && !filter->contains(def->id))) continue;
-		if (B::MenuTier(*def) > offered) continue;                  // REQ CMD-008 v5 R2: next tier once its upgrade is queued
+		if (offered < B::SUPER && B::CommanderSuite(*def) > offered) continue;   // REQ CMD-008 v5 R2: next tier once its upgrade is queued
 		if (B::HiddenOption(b.disabled, b.tooltip, restricted)) continue;
 		Item it;
 		it.def = def;

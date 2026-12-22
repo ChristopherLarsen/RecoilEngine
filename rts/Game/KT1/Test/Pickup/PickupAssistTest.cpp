@@ -142,6 +142,19 @@ KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, 
 	KT1_CHECK(Orders::FirstFerry(s, 42) == Orders::NO_UNIT);
 }
 
+KT1_CASE("FERRY-EDIT-TRIP", "a further ferry order on the way out: the points left, the old end, then the new end (PARITY: faf-re CUnitFerryTask)") {
+	const std::vector<float> moves = {10, 1, 20, 30, 2, 40}, drop = {50, 3, 60}, end = {70, 4, 80};
+	const auto edit = Orders::EditFerryTrip(true, false, moves, drop, end);
+	KT1_CHECK(edit.change);
+	KT1_CHECK(edit.points == std::vector<float>({10, 1, 20, 30, 2, 40, 50, 3, 60}));   // neither a point nor the old end is skipped
+	const auto last = Orders::EditFerryTrip(true, false, {}, drop, end);
+	KT1_CHECK(last.change && last.points == drop);
+	KT1_CHECK(!Orders::EditFerryTrip(true, true, {}, drop, end).change);        // on its drop leg: this load is still for the old end
+	KT1_CHECK(!Orders::EditFerryTrip(false, false, moves, drop, end).change);   // boarding or flying back: its queue stays
+	KT1_CHECK(!Orders::EditFerryTrip(true, false, moves, {}, end).change);      // no order left: the ferry pass gives the drop
+	KT1_CHECK(!Orders::EditFerryTrip(true, false, moves, drop, drop).change);   // the same end again
+}
+
 KT1_CASE("FERRY-LEAVE", "13-030/032: released or transferred units leave every queue and a lost beacon retires its shared routes") {
 	Orders::State s;
 	s.Init(64, 1, 1024.0f, 1024.0f, Orders::OrdersConfig{});

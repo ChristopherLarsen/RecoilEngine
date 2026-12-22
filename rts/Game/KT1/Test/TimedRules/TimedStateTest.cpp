@@ -75,6 +75,11 @@ struct FakeWorld : TimedWorld {
 	bool StunParam(int32_t u) override { return units.count(u) && units[u].stunParam; }
 	void WriteStunParam(int32_t u, bool on) override { if (units.count(u)) units[u].stunParam = on; }
 	void RequestEnergy(int32_t team, float want, int32_t unit, int32_t weapon) override { requests.push_back({team, want, unit, weapon}); }
+	float chargeEnergy = 1, chargeSpeed = 1;
+	bool carries = true;
+	float ChargeEnergy(int32_t) override { return chargeEnergy; }
+	float ChargeSpeed(int32_t) override { return chargeSpeed; }
+	bool EnergyCarries(int32_t, float, float) override { return carries; }
 	void Show(const ChargeProgress& e) override { progress.push_back(e); }
 	void Show(const ChargeFired& e) override { fired.push_back(e); }
 };
@@ -311,6 +316,44 @@ KT1_RATE_CASE("TMR-ECO-018-R5-ARM", "a finished unit's charged weapon charges wh
 	KT1_CHECK(ChargeFire(f.state, f.cx, 3, 1, 4, f.world));
 }
 
+KT1_RATE_CASE("TMR-ECO-018-ADJACENCY", "a bonus on weapon energy and rate of fire scales what a charge pays and how fast it fills, as the unit had them when it began") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	f.Add(1, At(0, 3));
+	f.world.chargeEnergy = 0.5f;
+	f.world.chargeSpeed = 2.0f;
+	ChargeArm(f.state, f.cx, 1, f.world);
+	float paid = 0;
+	int steps = 0;
+	for (; steps < 3 * sps && !ChargeFire(f.state, f.cx, 1, 2, steps, f.world); ++steps) {
+		f.world.requests.clear();
+		RunCharges(f.state, f.cx, steps, f.world);
+		if (steps == 0) f.world.chargeEnergy = f.world.chargeSpeed = 1.0f;       // the generator is gone: this charge keeps its terms
+		for (const auto& q : f.world.requests) { paid += q.want; ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, 1.0f); }
+	}
+	KT1_CHECK(steps == sps || steps == sps + 1);                  // cost 30 at 15 a second, twice as fast: one second (and a rounding step)
+	KT1_CHECK(std::fabs(paid - 15.0f) < 0.01f);                   // and half the energy
+	f.world.requests.clear();
+	RunCharges(f.state, f.cx, steps, f.world);
+	KT1_CHECK(std::fabs(f.world.requests[0].want - 15.0f / sps) < 1e-6f);   // the next charge: without the bonus
+}
+
+KT1_CASE("TMR-ECO-018-BEAM", "a beam's charge waits until the store or the income carries it, and runs on once begun") {
+	Fixture f(30);
+	f.defs.charges[CHARGED].beam = true;
+	f.Add(1, At(0, 3));
+	f.world.carries = false;
+	ChargeArm(f.state, f.cx, 1, f.world);
+	RunCharges(f.state, f.cx, 0, f.world);
+	KT1_CHECK(f.world.requests.empty());
+	f.world.carries = true;
+	RunCharges(f.state, f.cx, 1, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 1);
+	f.world.carries = false;
+	RunCharges(f.state, f.cx, 2, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 2);
+}
+
 KT1_RATE_CASE("TMR-ECO-018-LOOK", "progress is told every look period while it changes, at most charge_look_cap events a step (a dropped one counts as told); wind-up at 1 tells the shot") {
 	const int sps = testCase.StepsPerSecond();
 	Fixture f(sps);
@@ -406,4 +449,33 @@ KT1_CASE("TMR-EMP-CHARGE", "the deputy's EMP charge: the stun lasts by tier, spa
 	StunExplosion(f.state, f.cx, GATED, at, 1, 1, f.world);
 	KT1_CHECK(!Stunned(f.state, 4));
 	KT1_CHECK(!f.world.units[1].stunParam);
+}
+
+KT1_RATE_CASE("CMB-003-G2-G3", "with a full store the charge sets the pace, not the fire period; an empty store allows the free first shot and no other") {
+	const int sps = testCase.StepsPerSecond();
+	for (const bool full : {true, false}) {
+		Fixture f(sps);
+		f.defs.charges[CHARGED].firstFree = !full;     // G2: cost 30 at 15 a second, two seconds; G3: the same, first shot free
+		f.Add(1, At(0, 3));
+		ChargeArm(f.state, f.cx, 1, f.world);
+		std::vector<int> shots;
+		int ready = 0;                                 // the fire period: one second
+		for (int step = 1; step <= 15 * sps; ++step) {
+			if (step >= 5 * sps && step >= ready && ChargeFire(f.state, f.cx, 1, 2, step, f.world)) {   // five idle seconds, then ten with an enemy
+				shots.push_back(step);
+				ready = step + sps;
+			}
+			f.world.requests.clear();
+			RunCharges(f.state, f.cx, step, f.world);
+			const auto asked = f.world.requests;
+			for (const auto& q : asked) ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, full ? 1.0f : 0.0f);
+		}
+		KT1_CHECK(!shots.empty() && shots[0] == 5 * sps);
+		if (!full) {
+			KT1_CHECK_EQ(static_cast<int>(shots.size()), 1);
+			continue;
+		}
+		KT1_CHECK(shots.size() >= 5);
+		for (size_t i = 1; i < shots.size(); ++i) KT1_CHECK(std::abs(shots[i] - shots[i - 1] - 2 * sps) <= 1);
+	}
 }

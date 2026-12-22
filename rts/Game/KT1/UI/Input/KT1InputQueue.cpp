@@ -1032,6 +1032,8 @@ private:
 			const auto team = U::OfTeam(M::MyTeam());
 			if (team.empty()) { LOG("[PL17] 17-160 patrol restart FAIL (no unit)"); testStep = -1; return; }
 			testUnit = team.front();
+			// orders to a commander still arriving are refused (L20910, frame 142): the clock stands until it has landed
+			if (U::Rule(testUnit, "cmd_arriving").value_or(0.0f) != 0.0f) { testStep = 0; testAge = GIVE_AT; return; }
 			HudUnits::Select(L, {testUnit});
 			constexpr float X0 = 600.0f, STEP = 150.0f, Z = 600.0f;                      // DESIGN: elmos on a test map
 			Input::Give(L, {testUnit}, Input::STOP, {});
@@ -1044,8 +1046,13 @@ private:
 			const auto queue = QueueOf(L, testUnit);
 			bool ok = queue.size() == 3 && queue[1].params.size() >= 3;
 			if (ok) {
-				const Waypoint w{{queue[1].params[0], queue[1].params[1], queue[1].params[2]}, Input::MOVE, std::nullopt};
-				const Waypoint last{{queue[2].params[0], queue[2].params[1], queue[2].params[2]}, Input::MOVE, std::nullopt};
+				const auto grabbed = [&](size_t i) {   // as At() gives a move's marker to a real click
+					Waypoint at{{queue[i].params[0], queue[i].params[1], queue[i].params[2]}, Input::MOVE, std::nullopt, testUnit, i};
+					at.mark = MarkOf(testUnit)(at.pos);
+					at.after = I::MoveMarksAfter(queue, i, at.mark, MarkOf(testUnit));
+					return at;
+				};
+				const Waypoint w = grabbed(1), last = grabbed(2);
 				ok = CanRestartAsPatrol(w) && !CanRestartAsPatrol(last);
 				if (ok) {
 					RestartAsPatrol(w);

@@ -22,7 +22,7 @@ constexpr uint8_t HANDLE_MOST = 2;          // DESIGN: 1 LuaRules, 2 LuaGaia
 constexpr size_t ID_BYTES = 4;              // DESIGN: an id
 constexpr size_t UNIT_BYTES = 13;           // DESIGN: id, stunEnabled, the two masks
 constexpr size_t ROW_BYTES = 5;             // DESIGN: state, due
-constexpr size_t CHARGE_BYTES = 19;         // DESIGN: used, started, charging, drawn, pending, sent, weapon def
+constexpr size_t CHARGE_BYTES = 19;         // DESIGN: used, started, charging, drawn, pending, sent, weapon def (save 6: energy and speed after it)
 constexpr size_t STUN_LOG_BYTES = 16;       // DESIGN: step, unit, weapon def, seconds
 constexpr size_t SHOT_LOG_BYTES = 8;        // DESIGN: step, unit
 constexpr size_t PULSE_ROW_BYTES = 12;      // DESIGN: id, ready, protected
@@ -40,7 +40,8 @@ bool Blank(const RuleSlot& r) {
 bool Blank(const ChargeSlot& c) {
 	const ChargeSlot b;
 	return c.used == b.used && c.started == b.started && c.charging == b.charging && SameBits(c.drawn, b.drawn)
-		&& SameBits(c.pending, b.pending) && SameBits(c.sent, b.sent) && c.weaponDef == b.weaponDef;
+		&& SameBits(c.pending, b.pending) && SameBits(c.sent, b.sent) && c.weaponDef == b.weaponDef
+		&& SameBits(c.energy, b.energy) && SameBits(c.speed, b.speed);
 }
 
 void PutCount(Writer& w, size_t n) { w.U32(static_cast<uint32_t>(n)); }
@@ -140,6 +141,7 @@ void Save(const TimedState& s, Registry::Writer& w) {
 			w.Bool(c.used); w.Bool(c.started); w.Bool(c.charging);
 			w.F32(c.drawn); w.F32(c.pending); w.F32(c.sent);
 			w.I32(c.weaponDef);
+			w.F32(c.energy); w.F32(c.speed);                             // save 6
 		}
 	}
 	Put(w, s.crushers);
@@ -213,6 +215,10 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 			c.used = r.Bool(); c.started = r.Bool(); c.charging = r.Bool();
 			c.drawn = r.F32(); c.pending = r.F32(); c.sent = r.F32();
 			c.weaponDef = r.I32();
+			if (version >= 6) {   // save 6: an older charge under way takes its unit's values at the next step
+				c.energy = r.F32(); c.speed = r.F32();
+				if (!r.Ok() || !(c.energy >= 0) || !(c.speed >= 0)) return false;   // also not a number
+			}
 			if (Blank(c)) return false;
 			// a used slot is read by its weapon def's charge: one this run has (RunCharges, ChargeGrant)
 			if (c.used && (c.weaponDef <= 0 || c.weaponDef >= static_cast<int32_t>(cx.defs.charges.size())

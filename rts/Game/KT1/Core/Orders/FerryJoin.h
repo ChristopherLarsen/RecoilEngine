@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include "Game/KT1/Core/Orders/OrdersState.h"
 
@@ -74,6 +76,25 @@ inline void SetFerryDestination(State& state, UnitId marker, float x, float y, f
 		r.ey = y;
 		r.ez = z;
 	}
+}
+
+// A further ferry order while the transport flies out with riders (PARITY:faf-re CUnitFerryTask, read for reference): the
+// trip goes on. Already on its drop leg it still drops there; before that it flies the points it has left, then the old
+// end, then drops at the new end. moves: the route points still queued; drop: where the queued unload goes; end: the
+// route's new end; each point is x, y, z. change is false when the queued orders already are right.
+struct FerryTripEdit {
+	bool change = false;
+	std::vector<float> points;   // the points to fly before the drop at the new end
+};
+inline FerryTripEdit EditFerryTrip(bool onTrip, bool dropping, std::span<const float> moves, std::span<const float> drop, std::span<const float> end) {
+	constexpr size_t POINT = 3;   // DESIGN (engine fact): x, y, z
+	FerryTripEdit edit;
+	if (!onTrip || dropping || drop.size() < POINT || end.size() < POINT) return edit;
+	if (drop[0] == end[0] && drop[2] == end[2]) return edit;   // the same end again
+	edit.change = true;
+	edit.points.assign(moves.begin(), moves.end());
+	edit.points.insert(edit.points.end(), drop.begin(), drop.begin() + POINT);
+	return edit;
 }
 
 // 13-030: after a departure the beacon points to a surviving transport, lowest id first.

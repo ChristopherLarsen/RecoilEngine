@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Targeting/TargetState.h"
 
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 
 #include <algorithm>
 #include <cctype>
@@ -625,15 +626,7 @@ void RunCommandGuns(TargetState& s, const TargetingContext& c, int32_t step, Tar
 			g.noticing = false;
 		} else if (g.target == NONE && step >= g.nextScan) {
 			// CMB-004 v6: the scan that finds a target only notices it; it is taken the notice delay later
-			const int32_t found = GunScan(c, world, u);
-			if (found != NONE && c.params.noticeSteps > 0 && !g.noticing) {
-				g.noticing = true;
-				g.nextScan = step + c.params.noticeSteps;
-			} else {
-				g.noticing = false;
-				g.target = found;
-				g.nextScan = step + c.params.gunScanSteps;
-			}
+			TakeScan(g, GunScan(c, world, u), step, c.params.noticeSteps, c.params.gunScanSteps);
 		}
 		if (g.target != NONE && world.WeaponTarget(u, 1) != g.target) world.SetWeaponTarget(u, 1, g.target);
 	}

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Cargo/DropSearch.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
 
 using namespace KT1::Core::Cargo;
@@ -169,6 +170,26 @@ KT1_CASE("CARGO-UNLOAD-SPOTS", "port 13-084: the spot under the transport first,
 	for (size_t i = 5; i <= 8; ++i) KT1_CHECK(std::abs(s[i].x) == 1 && std::abs(s[i].z) == 1);
 	for (size_t i = 9; i < 25; ++i) KT1_CHECK(std::max(std::abs(s[i].x), std::abs(s[i].z)) == 2);
 	KT1_CHECK(UnloadSpots(0).size() == 1u);
+}
+
+KT1_CASE("CARGO-DROP-RIDERS", "a batch lets go only the riders that can stand where they hang; the others stay aboard") {
+	const std::vector<int32_t> rest = {3, 8, 6};   // 8 hangs over deep water
+	KT1_CHECK(RidersToRelease<int32_t>(rest, [](int32_t r) { return r != 8; }) == std::vector<int32_t>({3, 6}));
+	KT1_CHECK(RidersToRelease<int32_t>(rest, [](int32_t) { return true; }) == rest);
+	KT1_CHECK(RidersToRelease<int32_t>(rest, [](int32_t) { return false; }).empty());
+}
+
+KT1_CASE("CARGO-DROP-NEAREST", "an unload where nothing fits goes to the nearest place that does: ring by ring, then nearest the transport") {
+	const DropPoint point{1000, 1000}, west{0, 1000};
+	const auto free = NearestDrop(point, west, 48, [](DropPoint) { return true; });
+	KT1_CHECK(free && free->x == 1000 && free->z == 1000);   // the ordered point itself when it fits
+	const auto cliff = NearestDrop(point, west, 48, [](DropPoint p) { return p.x >= 1090 || p.x <= 800; });
+	KT1_CHECK(cliff && cliff->x == 1096 && cliff->z == 1000);   // the second ring east, though the transport comes from the west
+	const auto both = NearestDrop(point, west, 48, [](DropPoint p) { return p.x >= 1090 || p.x <= 910; });
+	KT1_CHECK(both && both->x == 904 && both->z == 1000);       // both sides in one ring: the transport's side
+	int32_t asked = 0;
+	KT1_CHECK(!NearestDrop(point, west, 48, [&](DropPoint) { ++asked; return false; }));
+	KT1_CHECK_EQ(asked, 841);                                  // it gives up
 }
 
 KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; one past the room is refused") {

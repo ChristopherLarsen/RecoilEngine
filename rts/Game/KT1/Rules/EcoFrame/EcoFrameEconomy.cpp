@@ -256,25 +256,13 @@ void EcoFrame::Settle() {
 
 // ---- the call-ins
 
-// An unfinished target that leaves without an attacker gets back what it was paid, unless it is marked no-refund: REQ ECO-016 R3
-// (abandoned) and R5 (a cancelled site; PARITY:10-089 owner 2026-12-13, the reference pays nothing for a cancelled site)
-void EcoFrame::Destroyed(int unit, int team, int attacker) {
+// REQ ECO-016 v2 (PARITY:10-089, owner 2026-12-13; faf-re CFactoryBuildTask, CUnitMobileBuildTask): what was paid into an
+// unfinished unit stays spent, however it goes. It came back when no attacker was known: also for a shell whose gun was gone.
+void EcoFrame::Destroyed(int unit) {
 	state.Forget(unit);   // Granted declines these tags and refunds the settlement.
 	Economy::Live()->Destroyed(unit);
-	BuildSteps::System* build = BuildSteps::Live();
-	EconomyRules::System* rules = EconomyRules::Running();
-	CB::Amounts paid;
-	const bool spent = build->Core().PaidOf(unit, paid);
-	const bool abandoned = rules->cancels.NoRefund(unit);
-	rules->cancels.Forget(unit);
-	if (spent && !abandoned && attacker <= 0 && (paid.m > 0 || paid.e > 0) && teamHandler.IsValidTeam(team)) {
-		::CTeam* t = teamHandler.Team(team);
-		if (paid.m > 0) t->res.metal = std::min(t->resStorage.metal, t->res.metal + paid.m);
-		if (paid.e > 0) t->res.energy = std::min(t->resStorage.energy, t->res.energy + paid.e);
-		if (keepLogs) refunds.push_back({unit, team, paid.m, paid.e});
-		rules->cancels.Count(team, paid.m, paid.e, rules->cancelWorld);
-	}
-	build->Do(BuildSteps::System::Change(CB::Op::Destroyed, unit));   // after the refund has read what was paid
+	EconomyRules::Running()->cancels.Forget(unit);
+	BuildSteps::Live()->Do(BuildSteps::System::Change(CB::Op::Destroyed, unit));
 }
 
 int EcoFrame::EconomyAllow(const std::string& callin, lua_State* L, int first) {
@@ -320,7 +308,7 @@ int EcoFrame::EconomyCallIn(const std::string& callin, lua_State* L, int first) 
 	BuildSteps::System* build = BuildSteps::Live();
 	const int id = luaL_checkint(L, first);
 	if (callin == "UnitDestroyed") {
-		Destroyed(id, luaL_checkint(L, first + TEAM), lua_isnumber(L, first + ATTACKER) ? lua_toint(L, first + ATTACKER) : Doors::NO_UNIT);
+		Destroyed(id);
 		return 0;
 	}
 	const CUnit* u = unitHandler.GetUnit(id);

@@ -130,6 +130,30 @@ inline int NextScheduledScan(int f, int due, int steps) {
 	return due + k * steps;
 }
 
+// CMB-004 v6 R1: a gun without a target scanned at step f and found `found` (< 0: nothing). An enemy that has just come into
+// range is only noticed; it is taken `notice` steps later. `every`: steps to the scan after this one.
+template<class Slot>
+void TakeScan(Slot& gun, int found, int f, int notice, int every) {
+	if (found >= 0 && notice > 0 && !gun.noticing) {
+		gun.noticing = true;
+		gun.nextScan = f + notice;
+		return;
+	}
+	gun.noticing = false;
+	gun.target = found;
+	gun.nextScan = f + every;
+}
+
+// A gun that has lost its target takes the next one at its next scheduled scan, with no notice delay (ORD-001 R1: a few steps
+// after a kill, less than one search interval). PARITY: CAcquireTargetTask picks from a list of the enemies in range that is up to
+// one interval old, so a second enemy that stood in range is in it already.
+template<class Slot>
+void LoseTarget(Slot& gun, int f, int every) {
+	gun.target = -1;
+	gun.noticing = true;
+	gun.nextScan = NextScheduledScan(f, gun.nextScan, every);
+}
+
 // The original rechecks an idle AutoInitiate weapon (bombers, interceptors, gunships) every 2 ticks
 constexpr int AUTO_INITIATE_IDLE_TICKS = 2;
 

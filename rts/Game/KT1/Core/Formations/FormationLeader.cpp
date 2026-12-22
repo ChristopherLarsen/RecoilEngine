@@ -15,6 +15,18 @@
 
 namespace KT1::Core::Formations {
 
+bool LeadAim::Due(int32_t leader, Flat at, int32_t frame) const {
+	return unit != leader || frame >= checkAt || Dist(at, {x, z}) <= AIM_RENEW * dist;
+}
+
+void LeadAim::Take(int32_t leader, Flat at, Flat aim, int32_t frame) {
+	unit = leader;
+	x = aim.x;
+	z = aim.z;
+	dist = Dist(at, aim);
+	checkAt = frame + Rate::Every(AIM_CHECK_S);
+}
+
 void Follower::MovePlace(Flat goal) {
 	x = placeSet ? goal.x * PLACE_SMOOTH + x * (1 - PLACE_SMOOTH) : goal.x;
 	z = placeSet ? goal.z * PLACE_SMOOTH + z * (1 - PLACE_SMOOTH) : goal.z;

@@ -253,11 +253,19 @@ inline int RequiredSuite(std::optional<float> tier) {
 	const int tab = MenuTab(tier);
 	return tab == SUPER ? T3 : tab;
 }
+// customParams.cmd_suite: the original marks some tier 1 structures BUILTBYTIER2COMMANDER, so a command unit gets them with its
+// tier 2 suite, though an engineer builds them from the start. It never opens a unit earlier than its tier does.
+inline int RequiredSuite(std::optional<float> tier, std::optional<float> suite) {
+	return std::max(RequiredSuite(tier), suite ? RequiredSuite(suite) : T1);
+}
 inline int MenuTier(const Def& def) {            // 0..3
 	auto t = def.Number("tier");
 	if (!def.params.contains("tier")) t = def.Number("eco_tier");
 	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
 	return MenuTab(t);
+}
+inline int CommanderSuite(const Def& def) {      // 0..2: the suite a command unit needs to be offered this
+	return RequiredSuite(static_cast<float>(MenuTier(def) + 1), def.Number("cmd_suite"));
 }
 // UI-212: only a factory-only selection shifts builder and factory options down a tab.
 inline int OptionTab(const Def& def, bool factoryOnly) {

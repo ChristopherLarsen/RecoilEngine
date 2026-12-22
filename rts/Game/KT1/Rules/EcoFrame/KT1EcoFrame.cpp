@@ -131,7 +131,7 @@ bool RemovesPausedBuild(int order, bool waiting, std::size_t position) {
 }
 bool FactoryCancelled(int32_t item) {
 	if (!Active()) return false;
-	// REQ ECO-016 R4: suppress both the engine metal credit and the tracked payment in EcoFrame::Destroyed.
+	// REQ ECO-016 R4: suppress the engine metal credit.
 	EconomyRules::Running()->cancels.FactoryCancelled(item);
 	return true;
 }
