@@ -110,6 +110,7 @@ KT1_RATE_CASE("AM-FIGHT", "a threat near the route is closed with, held at reach
 	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 300,100 r90"));
 	KT1_CHECK(run.world.shown[1].first == Mode::Fight && run.world.shown[1].second == 2);
 	KT1_CHECK_EQ(run.state.AttackersOf(2).size(), size_t(1));
+	KT1_CHECK_EQ(run.state.FightTarget(1), 2);    // what a gunship circles (ORD-003 v3 R12)
 	run.world.At(1).x = 250;                      // within reach: stop there, once
 	run.world.At(1).z = 60;
 	run.Steps(3 * run.params.tick);
@@ -119,6 +120,7 @@ KT1_RATE_CASE("AM-FIGHT", "a threat near the route is closed with, held at reach
 	const std::string log = run.world.Take();
 	KT1_CHECK_MSG(log.find("goal 1 0,0 r7.68") == 0, "the way back first");
 	KT1_CHECK(run.ModeOf(1) == Mode::Back);
+	KT1_CHECK_EQ(run.state.FightTarget(1), Ord::NO_UNIT);
 	run.world.At(1).x = 3;
 	run.world.At(1).z = 0;
 	run.Steps(2 * run.params.tick);

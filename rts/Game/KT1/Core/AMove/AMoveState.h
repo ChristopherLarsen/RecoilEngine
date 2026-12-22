@@ -111,6 +111,7 @@ public:
 	void End(UnitId unit);                                   // drops the task and its attacker entry
 	DenseIndex::Slot SlotOf(UnitId unit) const { return units.index.SlotOf(unit); }
 	bool Running(UnitId unit, uint32_t tag) const;
+	UnitId FightTarget(UnitId unit) const;   // the enemy the unit's task fights now; NO_UNIT: none
 	void SetMode(UnitId unit, Mode mode, UnitId target);     // keeps `attackers`
 	std::span<const Attacker> AttackersOf(UnitId target) const;
 	void TargetDied(UnitId target);                          // the units on it are due at once

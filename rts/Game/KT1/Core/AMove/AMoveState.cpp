@@ -173,6 +173,11 @@ bool State::Running(UnitId unit, uint32_t orderTag) const {
 	return slot != DenseIndex::NONE && tag[slot] == orderTag;
 }
 
+UnitId State::FightTarget(UnitId unit) const {
+	const DenseIndex::Slot slot = SlotOf(unit);
+	return slot != DenseIndex::NONE && static_cast<Mode>(mode[slot]) == Mode::Fight ? target[slot] : Orders::NO_UNIT;
+}
+
 void State::SetMode(UnitId unit, Mode to, UnitId at) {
 	const DenseIndex::Slot slot = SlotOf(unit);
 	if (slot == DenseIndex::NONE) return;
