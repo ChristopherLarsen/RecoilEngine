@@ -229,6 +229,7 @@ void CKT1UnitScript::Tick(int f) {
 	UA::UnitState& U = s.unit;
 	Pose pose;
 	pose.restDelay = KT1::Core::Rate::Steps(cfg.restDelayS);
+	for (const CWeapon* gun : unit->weapons) pose.reaim = std::max(pose.reaim, gun->reaimTime);
 	pose.restRate = cfg.restRate;
 	pose.rollEps = cfg.rollEps;
 	pose.spinRate = cfg.spinRate;
