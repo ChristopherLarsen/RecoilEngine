@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
+#include "Game/KT1/Core/Move/Standers.h" // KT1 hook: PTH-002-I stuck count
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -922,11 +923,10 @@ void CGroundMoveType::SlowUpdate()
 		}
 		if (progressState == Active) {
 			if (pathID != 0) {
-				if (idling) {
-					numIdlingSlowUpdates = std::min(MaxIdlingSlowUpdates(), int(numIdlingSlowUpdates + 1));
-				} else {
-					numIdlingSlowUpdates = std::max(0, int(numIdlingSlowUpdates - 1));
-				}
+				// PTH-002-I, candidate 2: only a unit that does not move at all is stuck (Core/Move/Standers.h). Mod option
+				// SupComStuckAtRest, default 0: off until the scene pth002i has shown which cause it is
+				static const bool restOnly = SupComSimSwitch::Get("SupComStuckAtRest", false);
+				numIdlingSlowUpdates = KT1::Core::Move::NextStuckCount(int(numIdlingSlowUpdates), idling, owner->IsMoving(), MaxIdlingSlowUpdates(), restOnly);
 
 				if (numIdlingUpdates > (SPRING_MAX_HEADING / turnRate)) {
 					// case A: we have a path but are not moving

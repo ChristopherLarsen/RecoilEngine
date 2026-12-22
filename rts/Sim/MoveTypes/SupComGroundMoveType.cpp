@@ -5,6 +5,7 @@
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 #include "Game/KT1/Core/Move/CoveredGoal.h" // KT1 hook: PTH-008 covered goal (L20192)
+#include "Game/KT1/Core/Move/Standers.h" // KT1 hook: PTH-002-I single standing unit
 #include <optional>
 #include "SupComGroundMoveType.h"
 #include "Sim/Misc/CategoryHandler.h"
@@ -1645,6 +1646,9 @@ static constexpr float DETOUR_CLEAR = 0.5f * SQUARE_SIZE;   // DESIGN: the gap k
 static constexpr int DETOUR_CHECK_FRAMES = 8;               // DESIGN: re-looked for this often while no detour is under way
 static constexpr float DETOUR_GATHER_MAX = 64.0f * SQUARE_SIZE;  // DESIGN: the widest circle a crowd is gathered in (PTH-001-J's row is 24 cells long)
 static bool CrowdDetourOn() { static const bool on = SupComSimSwitch::Get("SupComCrowdDetour", true); return on; }
+// PTH-002-I, candidate 1: a single standing unit on the way is gone round from a distance as well, not slid round at contact
+// (Core/Move/Standers.h). Mod option SupComGoRoundSingle, default 0: off until the scene pth002i has shown which cause it is
+static int DetourSeeds() { static const int n = KT1::Core::Move::StandersGoneRound(SupComSimSwitch::Get("SupComGoRoundSingle", false)); return n; }
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 {
@@ -1727,7 +1731,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		}
 
 		// on the way: a footprint nearer than the mover's half footprint to the line ahead; two or more make a crowd (one is
-		// the slide's, R1)
+		// the slide's, R1; with SupComGoRoundSingle it is gone round too)
 		seeds = 0;
 		for (Box& b: boxes) {
 			if (CMoveMath::SupComSegRectDistSq(opos, lookEnd, b.x, b.z, b.hx, b.hz) < Square(half)) {
@@ -1735,7 +1739,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 				seeds++;
 			}
 		}
-		if (seeds < 2)
+		if (seeds < DetourSeeds())
 			return false;
 
 		// the rest of the crowd: standing units with a gap the mover cannot pass with the detour's clearance on both sides to
