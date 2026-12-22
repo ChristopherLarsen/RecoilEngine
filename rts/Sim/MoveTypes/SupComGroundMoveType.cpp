@@ -197,6 +197,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scDetourNear),
 	CR_MEMBER(scDetourFar),
 	CR_MEMBER(scDetourDir),
+	CR_MEMBER(scDetourAim),
 	CR_MEMBER(scDetourStage),
 	CR_MEMBER(scDetourCheckFrame),
 	CR_MEMBER(scDetourPastFrame),
@@ -1716,7 +1717,29 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	scDetourGoal = goalPos;
 	scDetourCheckFrame = gs->frameNum + DETOUR_CHECK_FRAMES;
 
-	const float3 toGoal = (goalPos - opos) * XZVector;
+	// nothing standing near: nothing to go round, and no line or route is read
+	{
+		QuadFieldQuery q;
+		q.threadOwner = ThreadPool::GetThreadNum();
+		quadField.GetUnitsExact(q, opos, DETOUR_LOOK + half + DETOUR_GROW);
+		if (std::none_of(q.units->begin(), q.units->end(), [this](const CUnit* o) { return !o->IsFlying() && CMoveMath::SupComStandingUnit(o, owner); }))
+			return false;
+	}
+
+	// PTH-002-I: a goal that is not on a straight line (the path bends round terrain or a structure) is judged up to the
+	// farthest route point seen in one, so a unit standing before the bend is gone round as well
+	float3 aimAt = goalPos;
+	if (!LineFits(opos, goalPos, true)) {
+		std::vector<float3> route;
+		RouteAhead(route);
+		const int i = KT1::Core::Move::FarthestSeen(int(route.size()),
+			[&](int k) { return LineFits(opos, route[k], true); },
+			[&](int k) { return opos.SqDistance2D(route[k]) <= Square(DETOUR_GATHER_MAX); });
+		if (i >= 0)
+			aimAt = route[i];
+	}
+
+	const float3 toGoal = (aimAt - opos) * XZVector;
 	const float len = toGoal.Length2D();
 	if (len < 2.0f * half + SQUARE_SIZE)
 		return false;
@@ -1835,7 +1858,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 			why = "no line to the near corner";
 		else if (!LineFits(nearP, farP, true))
 			why = "no line along the crowd";
-		else if (!LineFits(farP, goalPos, true))
+		else if (!LineFits(farP, aimAt, true))
 			why = "no line from the far corner to the goal";
 		else if (CMoveMath::SupComStandingNearLine(owner, opos, nearP, half, 1) != 0)
 			why = "a standing unit on the way to the near corner";
@@ -1851,6 +1874,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		scDetourNear = nearP;
 		scDetourFar = farP;
 		scDetourDir = u;
+		scDetourAim = aimAt;
 		scDetourStage = 0;
 		if (YieldLog())
 			LOG("[SupComSteer] f=%d unit %d round a crowd of %d standing units (%d on the way): %s side, near (%.0f, %.0f), far (%.0f, %.0f); crowd u %.1f..%.1f v %.1f..%.1f of %.1f to the goal",
@@ -1901,7 +1925,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 		if (scDetourPastFrame > gs->frameNum) {
 			if (scDetourGoal.same(goalPos) && progressState == Active && earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot(scDetourDir) < 0.0f) {
 				TriggerSkipWayPoint();
-				CGroundMoveType::SetWaypointDir(TrafficAim(goalPos, opos), opos);
+				CGroundMoveType::SetWaypointDir(TrafficAim(scDetourAim, opos), opos);
 				return;
 			}
 			scDetourPastFrame = 0;
