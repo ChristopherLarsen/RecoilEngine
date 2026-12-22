@@ -435,7 +435,9 @@ static void ChargePulses(TimedState& state, const TimedContext& cx, TimedWorld& 
 	for (const int32_t u : ids) {
 		const DenseIndex::Slot s = state.units.index.SlotOf(u);
 		if (s == DenseIndex::NONE || !world.ValidUnit(u) || world.DeadUnit(u)) { state.pulseCharging.Erase(u); continue; }
-		const float want = std::min(cx.params.pulse.drain / static_cast<float>(cx.params.stepsPerSecond), state.pulseOwed[s] - state.pulsePending[s]);
+		// the whole step's share until it is paid: asking only what is owed would shrink with a short army's grants and never end
+		if (!(state.pulseOwed[s] - state.pulsePending[s] > PULSE_PAID)) continue;
+		const float want = cx.params.pulse.drain / static_cast<float>(cx.params.stepsPerSecond);
 		if (!(want > cx.params.chargeMinRequest)) continue;
 		state.pulsePending[s] += want;
 		world.RequestEnergy(world.UnitTeam(u), want, u, PULSE_WEAPON);

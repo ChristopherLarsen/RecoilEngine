@@ -80,10 +80,10 @@ KT1_RATE_CASE("FXSINK-ROUNDS", "a ship that dies on water makes four rounds of e
 	r.world.units[7] = Boat(2, 0.0f, 48.0f);
 	OnUnitDestroyed(r.Env(10), {7, r.world.units[7]});
 	Run(r, 11, 0.5f);
-	KT1_CHECK_EQ(Sunk(r).size(), size_t(1));    // the first round, 0.4 s in: just under the surface
+	// PARITY: SinkDestructionEffects makes a round, then waits: at 0, 0.4, 1.1 and 2.1 s
+	KT1_CHECK_EQ(Sunk(r).size(), size_t(2));    // the first at once, the second 0.4 s in: just under the surface
 	Run(r, 11 + Rate::Steps(0.5f), 10.0f);
-	const std::vector<int32_t> want = {Effect(r, "SS"), Effect(r, "SS"), Effect(r, "SB"), Effect(r, "SU"), Effect(r, "SB"),
-		Effect(r, "SU")};
+	const std::vector<int32_t> want = {Effect(r, "SS"), Effect(r, "SS"), Effect(r, "SS"), Effect(r, "SB"), Effect(r, "SU")};
 	KT1_CHECK(Sunk(r) == want);
 	for (const EffectSpawn& s : r.out.spawns)
 		if (s.effect == Effect(r, "SU")) KT1_CHECK(s.pos.y < -8.0f);     // the bubbles are made under water
@@ -118,12 +118,12 @@ KT1_RATE_CASE("FXSINK-NONE", "land, a water structure and an empty set list make
 
 KT1_RATE_CASE("FXSINK-FLOOR", "the sinking ends where the hull reaches the sea floor") {
 	Rig r;
-	r.world.ground = -3.0f;                    // shallow: the second round would be under the floor
+	r.world.ground = -3.0f;                    // shallow: 2.4 elmos down at the second round, 6.6 at the third, which would be under the floor
 	r.world.draw = 0.0f;
 	SinkData(r);
 	r.Init();
 	r.world.units[7] = Boat(2, 0.0f, 48.0f);
 	OnUnitDestroyed(r.Env(10), {7, r.world.units[7]});
 	Run(r, 11, 12.0f);
-	KT1_CHECK_EQ(Sunk(r).size(), size_t(1));
+	KT1_CHECK_EQ(Sunk(r).size(), size_t(2));
 }
