@@ -49,7 +49,7 @@ KT1_CASE("ECOR-TECH-ROLES", "roles and domains from the code, the factory flag a
 	KT1_CHECK(t.Domain("nowhere") == NO_DOMAIN && t.Def(99) == nullptr && t.Def(-1) == nullptr);
 }
 
-KT1_CASE("ECOR-TECH-FROZEN", "a secondary is frozen while its army's best primary of the domain is below its tier") {
+KT1_CASE("ECOR-TECH-FROZEN", "no secondary may be placed or converted to while its army's best primary of the domain is below its tier") {
 	Tech t;
 	t.Reset(Defs());
 	const int land = t.Domain("land");
@@ -71,7 +71,7 @@ KT1_CASE("ECOR-TECH-FROZEN", "a secondary is frozen while its army's best primar
 	KT1_CHECK(t.Tier(SECOND2) == 2);
 }
 
-KT1_CASE("ECOR-TECH-START", "only a matching primary releases work and its loss keeps the support queue") {
+KT1_CASE("ECOR-TECH-START", "placing a secondary waits for a matching primary and keeps the order") {
 	auto defs = Defs();
 	const int station = static_cast<int>(defs.size());
 	defs.push_back({"T2-ENGSTN-A", {}, {}, true, 2});
@@ -91,6 +91,47 @@ KT1_CASE("ECOR-TECH-START", "only a matching primary releases work and its loss 
 	KT1_CHECK(!start(0).allow && !start(0).drop && start(1).allow);
 	t.Add(3, LAND2, 0);
 	KT1_CHECK(start(0).allow);
+}
+
+KT1_CASE("ECOR-TECH-BUILDS", "BP2c: what a secondary builds with the primaries left") {
+	// PARITY: lua.nx2 lua/sim/Unit.lua:447-474; faf-re ai/IAiCommandDispatchImpl.cpp:1031-1054 a barred entry leaves the queue
+	enum { HQ2, HQ3, AIRHQ2, AIRHQ3, OTHERAIR3, SUP2, SUP3, T1, T2, T3, ENG2, ENG3, SITE, EXP, COUNT };
+	std::vector<DefInput> d(COUNT);
+	d[HQ2] = {"t2_fac_land_a", {}, std::string("land-A"), true, 2};
+	d[HQ3] = {"t3_fac_land_a", {}, std::string("land-A"), true, 3};
+	d[AIRHQ2] = {"t2_fac_air_a", {}, std::string("air-A"), true, 2};
+	d[AIRHQ3] = {"t3_fac_air_a", {}, std::string("air-A"), true, 3};
+	d[OTHERAIR3] = {"t3_fac_air_x", {}, std::string("air-X"), true, 3};
+	d[SUP2] = {"t2_sfac_land_a", {}, std::string("land-A"), true, 2};
+	d[SUP3] = {"t3_sfac_land_a", {}, std::string("land-A"), true, 3};
+	d[T1] = {"t1_land_tank_a", {}, {}, false, 1, true};
+	d[T2] = {"t2_land_tank_a", {}, {}, false, 2, true};
+	d[T3] = {"t3_land_assault_a", {}, {}, false, 3, true};
+	d[ENG2] = {"t2_eng_a", {}, {}, false, 2, true};
+	d[ENG3] = {"t3_eng_a", {}, {}, false, 3, true};
+	d[SITE] = {"t2_pd_a", {}, {}, false, 2, false};
+	d[EXP] = {"t4_land_mega_a", {}, {}, false, 4, true};
+	const auto builds = [&](int factory, std::vector<int> primaries) {
+		Tech t;
+		t.Reset(d);
+		for (size_t i = 0; i < primaries.size(); ++i) t.Add(static_cast<int>(i) + 1, primaries[i], 0);
+		std::string out;
+		for (const int product : {T1, T2, T3, ENG2, ENG3}) out += t.MayBuild(factory, product, 0) ? '1' : '0';
+		KT1_CHECK(t.MayBuild(factory, SITE, 0) && t.MayBuild(factory, EXP, 0) && t.MayBuild(HQ2, T3, 0));
+		return out;
+	};
+	KT1_CHECK(builds(SUP2, {}) == "10000");               // :455
+	KT1_CHECK(builds(SUP2, {OTHERAIR3}) == "10000");      // another faction's
+	KT1_CHECK(builds(SUP2, {AIRHQ2}) == "10010");         // :471-472
+	KT1_CHECK(builds(SUP2, {AIRHQ3}) == "10011");         // :462-463
+	KT1_CHECK(builds(SUP2, {HQ2}) == "11010");            // :467-468
+	KT1_CHECK(builds(SUP3, {HQ2}) == "11010");
+	KT1_CHECK(builds(SUP3, {HQ2, AIRHQ3}) == "11011");
+	KT1_CHECK(builds(SUP3, {HQ3}) == "11111");            // :458-459
+	const Creation barred = Start(false, false, false, true);
+	KT1_CHECK(!barred.allow && barred.drop);
+	KT1_CHECK(Start(false, true, false, true).allow);
+	KT1_CHECK(!Start(false, false, true, true).drop);     // the plant upgrades: the queue waits
 }
 
 KT1_CASE("ECOR-TECH-NODOMAIN", "a secondary with no domain stays frozen, as the Lua (C-ECO-R2)") {

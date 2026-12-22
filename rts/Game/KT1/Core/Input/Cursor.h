@@ -82,6 +82,17 @@ inline bool RightClickCapture(bool canCapture, bool capturable, bool vetoed, boo
 	return canCapture && capturable && !vetoed && !beingBuilt;
 }
 
+// PARITY:OR1e faf-re CWldSession.cpp:15578-15657: an engineer's plain right-click on a friendly unit. A unit going up is helped,
+// but a factory or silo going up is guarded, as is every finished unit, damaged or not: the guard mends it first and stays.
+enum class FriendClick { None, Repair, Load, Guard };
+struct FriendFacts { bool beingBuilt = false, mobile = false, factoryOrSilo = false, canAssist = false, canRepair = false, canLoad = false, canGuard = false; };
+inline FriendClick RightClickFriend(const FriendFacts& f) {
+	if (f.canLoad) return FriendClick::Load;
+	if (f.beingBuilt && f.canAssist && (f.mobile || !f.factoryOrSilo)) return FriendClick::Repair;
+	if (f.canGuard) return FriendClick::Guard;
+	return f.canAssist || f.canRepair ? FriendClick::Repair : FriendClick::None;
+}
+
 // the special shot's prediction (gamedata cmd_values shot)
 struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0, radius = 0; };
 

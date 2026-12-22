@@ -124,7 +124,11 @@ namespace EcoFrameApi {
 bool Active() { return EcoFrame::Find() != nullptr; }
 bool CanStartFactoryBuild(int32_t unit, int32_t team) {
 	const EcoFrame* r = EcoFrame::Find();
-	return r == nullptr || Core::EconomyRules::Tech::Start(EconomyRules::Running()->Frozen(unit), r->state.Free(team), r->Upgrading(unit)).allow;
+	return r == nullptr || Core::EconomyRules::Tech::Start(false, r->state.Free(team), r->Upgrading(unit)).allow;
+}
+bool FactoryMayBuild(int32_t unit, int32_t product, int32_t team) {
+	const EcoFrame* r = EcoFrame::Find();
+	return r == nullptr || r->state.Free(team) || EconomyRules::Running()->MayBuild(unit, product);
 }
 bool RemovesPausedBuild(int order, bool waiting, std::size_t position) {
 	return Core::EconomyRules::Cancel::RemovesPausedBuild(order, waiting, position) && Active();

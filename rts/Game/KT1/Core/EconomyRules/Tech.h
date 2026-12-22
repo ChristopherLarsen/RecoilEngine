@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EconomyRules core, tech progression (eco_tech.lua, ported as it is; REQ ECO-013): each army's finished primary
-// factories per domain, and whether a secondary factory is frozen for want of one of its tier. No engine include.
+// factories per domain, and what a secondary factory may build with the primaries left. No engine include.
 
 #pragma once
 
@@ -26,19 +26,24 @@ struct DefInput {
 	std::optional<std::string> domain;      // customParams.tech_domain
 	bool factory = false;                   // ud.isFactory
 	float tier = 1;                         // customParams.tier, else eco_tier, else 1
+	bool mobile = false;
 };
 
 struct DefTech {
 	Role role = Role::None;
 	int domain = NO_DOMAIN;
 	float tier = 1;
+	bool mobile = false;
+	bool engineer = false;
 };
 
 // REQ ECO-013 R3/R4: a missing primary is temporary. A refusal must keep the queued order.
 struct Creation { bool allow, drop; };
-inline Creation Start(bool frozen, bool freeBuild, bool upgrading = false) {
+// barred: a unit its factory may not build now leaves the queue (PARITY:BP2c faf-re IAiCommandDispatchImpl.cpp:1031-1054).
+inline Creation Start(bool frozen, bool freeBuild, bool upgrading = false, bool barred = false) {
 	// The current plant is occupied. Keep orders for its replacement even with free construction.
-	return upgrading || (frozen && !freeBuild) ? Creation{false, false} : Creation{true, true};
+	if (upgrading || (frozen && !freeBuild)) return {false, false};
+	return {!barred || freeBuild, true};
 }
 
 class Tech {
@@ -48,7 +53,12 @@ public:
 	void Add(UnitId unit, int def, int team);           // a finished unit counts if it is a primary with a domain
 	void Drop(UnitId unit, int def, int team);
 	float Best(int team, int domain) const;             // the highest tier; 0: none
-	// a secondary factory of this def and army without the primary it needs
+	// the highest tier over the domains of the same faction ("land-A" and "air-A"); 0: none
+	float BestOfFaction(int team, int domain) const;
+	// PARITY:BP2c lua.nx2 lua/sim/Unit.lua:447-474: a secondary builds units above tier 1 only with a primary of the unit's tier
+	// or better in its domain; engineers with one in any domain of its faction. Everything else is always allowed
+	bool MayBuild(int factory, int product, int team) const;
+	// a secondary's def and army without the primary it needs: none may be placed or converted
 	bool Frozen(int def, int team) const;
 	float Tier(int def) const;
 

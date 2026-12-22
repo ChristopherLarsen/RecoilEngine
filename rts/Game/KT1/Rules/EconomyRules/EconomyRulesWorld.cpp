@@ -85,8 +85,16 @@ std::span<const int> ButtonWorld::Options(int def) {
 
 std::optional<float> ButtonWorld::Needed(CR::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
-	if (u == nullptr || tech == nullptr || !tech->Frozen(u->unitDef->id, u->team)) return std::nullopt;
-	return tech->Tier(u->unitDef->id);
+	const CR::Tech::DefTech* d = u != nullptr && tech != nullptr ? tech->Def(u->unitDef->id) : nullptr;
+	if (d == nullptr || d->role != CR::Tech::Role::Secondary) return std::nullopt;
+	constexpr float OWN = 100.0f;   // DESIGN: both tiers in one number
+	return tech->Best(u->team, d->domain) * OWN + tech->BestOfFaction(u->team, d->domain);
+}
+
+std::optional<float> ButtonWorld::NeededFor(CR::UnitId unit, int option) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr || tech == nullptr || tech->MayBuild(u->unitDef->id, option, u->team)) return std::nullopt;
+	return tech->Tier(option);
 }
 
 // as restrictions[def] in the table the pass was handed

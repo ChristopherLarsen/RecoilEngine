@@ -675,18 +675,18 @@ KT1_RATE_CASE("ORD-ACT-GUARD-FACTORY-SITE", "L20908: the engine's repair of a gu
 	}
 }
 
-KT1_RATE_CASE("ORD-ACT-GUARD-ONE-REPAIR", "the guard's repair of a nearer unit replaces the engine's; a player's own repair stays") {
+KT1_RATE_CASE("ORD-ACT-GUARD-ONE-REPAIR", "the guard's repair of its charge replaces the engine's repair of the site in it; a player's own repair stays") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
-	rig.Put(2, DEF_FACTORY, 0, 120, 100);
+	rig.Put(2, DEF_FACTORY, 0, 120, 100, 60);    // PARITY:faf-re CUnitGuardTask.cpp:1387-1389: the damaged charge comes first
 	rig.Put(3, DEF_TANK, 0, 160, 100, 20);
 	rig.world.units[3].beingBuilt = true;
-	rig.Put(4, DEF_TANK, 0, 130, 100, 50);    // damaged and nearer to the factory
+	rig.Put(4, DEF_TANK, 0, 130, 100, 50);    // damaged and near the factory: not its business
 	rig.world.queues[1] = {Order(CommandKind::Repair, 8, 3, true), Order(CommandKind::Guard, 7, 2)};
 	Actor a = rig.At(0);
 	CheckGuard(a, 1, 2, 7);
 	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
-	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).target == 4);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).target == 2);
 	KT1_CHECK_EQ(rig.world.queues[1][0].tag, rig.Own(1).tag);
 	KT1_CHECK_EQ(rig.world.queues[1][1].tag, 7u);
 	rig.state.own[rig.state.SlotOf(1)] = OwnStep{};
@@ -728,21 +728,23 @@ KT1_RATE_CASE("ORD-ACT-GUARD-BUILD-FOCUS", "a guard helps the damaged builder's 
 	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
 }
 
-KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR-NEAR", "a repairing guard fixes the nearest damaged ally near its charge, not aircraft or units far off") {
+KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR-NEAR", "BP3a: a guard of a unit leaves damaged and unfinished allies near its charge alone, and mends the charge itself") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
 	rig.Put(2, DEF_TANK, 0, 120, 100);
 	rig.Put(3, DEF_TANK, 0, 200, 100, 50);    // damaged, within guard.half (120) of the charge
-	rig.Put(4, DEF_TANK, 0, 160, 100, 50);    // damaged and nearer, but in the air
-	rig.world.units[4].airborne = true;
-	rig.Put(5, DEF_TANK, 0, 600, 100, 50);    // damaged, out of range
-	rig.Put(6, DEF_TANK, 1, 150, 100, 50);    // damaged enemy
+	rig.Put(4, DEF_TANK, 0, 160, 100, 50);    // unfinished, nearer
+	rig.world.units[4].beingBuilt = true;
 	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
 	Actor a = rig.At(0);
+	// PARITY:faf-re CUnitGuardTask.cpp:1377-1436; the search around (:1438-1524) is a spot guard's
 	CheckGuard(a, 1, 2, 7);
-	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 3"));
-	KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], 3);
-	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
+	KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], NO_UNIT);
+	KT1_CHECK(rig.Own(1).kind != OwnKind::Repair);
+	rig.world.units[2].health = 50;           // the opposite case: the charge itself is damaged (:1387-1389)
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], 2);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).target == 2);
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-REFUEL", "DS-000167: a repairing guard serves its landed aircraft while the tank is short") {
