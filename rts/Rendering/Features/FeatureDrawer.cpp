@@ -316,9 +316,7 @@ void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
-		const auto* texMat = textureHandlerS3O.GetTexture(mdlRenderer.GetObjectBinKey(i));
-		CModelDrawerHelper::modelDrawerHelpers[modelType]->BindShadowTex(texMat);
-
+		bool any = false; // KT1 hook: a type with nothing in this pass binds nothing
 		const auto& bin = mdlRenderer.GetObjectBin(i);
 
 		for (auto* o : bin) {
@@ -326,8 +324,14 @@ void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const
 				continue;
 
 			smv.AddToSubmission(o);
+			any = true;
 		}
 
+		if (!any)
+			continue;
+
+		const auto* texMat = textureHandlerS3O.GetTexture(mdlRenderer.GetObjectBinKey(i));
+		CModelDrawerHelper::modelDrawerHelpers[modelType]->BindShadowTex(texMat);
 		smv.Submit(GL_TRIANGLES, false);
 
 		CModelDrawerHelper::modelDrawerHelpers[modelType]->UnbindShadowTex();
@@ -352,21 +356,28 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 	auto& smv = S3DModelVAO::GetInstance();
 	smv.Bind();
 
+	if (!drawReflection && !drawRefraction) KT1::UnitArtShade::Seen(); // KT1 hook: D06b
+
 	for (unsigned int i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
-		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
-		// KT1 hook: D06b: a wreck drawn with a unit's own finished model has our texture 2 (alpha is metalness, not a cut-out)
-		if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i));
+		bool any = false; // KT1 hook: a type with nothing in this pass binds nothing
 
 		for (auto* o : mdlRenderer.GetObjectBin(i)) {
 			if (!ShouldDrawOpaqueFeature(o, thisPassMask))
 				continue;
 
 			smv.AddToSubmission(o);
+			any = true;
 		}
 
+		if (!any)
+			continue;
+
+		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		// KT1 hook: D06b: a wreck drawn with a unit's own finished model has our texture 2 (alpha is metalness, not a cut-out)
+		if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 	}
 	smv.Unbind();
@@ -394,7 +405,7 @@ void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, boo
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
-		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		bool any = false; // KT1 hook: a type with nothing in this pass binds nothing
 
 		const auto& bin = mdlRenderer.GetObjectBin(i);
 
@@ -403,8 +414,13 @@ void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, boo
 				continue;
 
 			smv.AddToSubmission(o);
+			any = true;
 		}
 
+		if (!any)
+			continue;
+
+		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 	}
 	smv.Unbind();

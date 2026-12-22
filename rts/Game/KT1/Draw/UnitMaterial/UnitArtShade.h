@@ -43,6 +43,9 @@ inline void ScaleWorld(const CUnit* unit, Pose& prev, Pose& curr) {
 // the engine shades this definition now
 bool Shades(int unitDefID);
 
+// the GL4 drawer's loop over the texture types ran this frame, also when no type has a unit in view
+void Seen();
+
 // shader: the bound GL4 model program. A batch that is not ours switches the shading off for itself. True: it is ours
 // (its units are submitted whole, under construction too, as the Lua material drew them).
 bool BindType(Shader::IProgramObject* shader, int modelType, int textureType);
