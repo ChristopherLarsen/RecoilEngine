@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <span>
+#include <vector>
 
 namespace KT1 {
 namespace {

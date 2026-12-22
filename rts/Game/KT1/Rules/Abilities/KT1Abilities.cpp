@@ -54,7 +54,7 @@ void Abilities::Start() {
 	BuildDefs();
 	consumer = Economy::AddConsumer(NAME, this, &Abilities::Granted);
 	// OR4c: a player's click only: a script's order passes, as the original's scripts append theirs or clear the queue themselves
-	AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command& c, int player, bool, bool fromLua, Faked) {
+	AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const ::Command& c, int player, bool, bool fromLua, Faked) {
 		if (player < 0 || fromLua) return true;
 		const auto it = state.units.find(u->id);
 		return it == state.units.end() || !AB::UpgradeHolds(it->second.task, c.GetID(), (c.GetOpts() & SHIFT_KEY) != 0);
