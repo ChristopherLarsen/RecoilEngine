@@ -132,6 +132,8 @@ struct CameraZoom {
 	// wide the angle spans the height (VFovOf), so the width really seen is the zoom times the aspect
 	float Measure() const { return aspect < 1.0f ? width * aspect : width; }
 };
+// CAM-001 F: a zoom asked for outside its range is held at the nearer limit
+inline float HoldZoom(float w, float wMin, float wMax) { return std::clamp(w, wMin, wMax); }
 // C-4: where a zoom sits in its range, 0 (closest) .. 1 (furthest), in log zoom
 inline float ZoomShare(float w, float wMin, float wMax) {
 	if (wMax <= wMin) return 0.0f;

@@ -969,6 +969,20 @@ KT1_CASE("CAM-PARITY-C2", "the furthest zoom fits the playable area on each axis
 	KT1_CHECK(Near(VFovOf(60.0f, 0.75f), 60.0f));
 }
 
+// The engine runs of 14 December (L18915) failed this case with 4.06 and 1111.31: the check read the eye's distance, which
+// is not the zoom any more. The two limits below, held right, give exactly those distances.
+KT1_CASE("CAM-001-F", "a zoom below zoom_min or above zoom_max is held at the limit, also when it is asked for as an eye distance") {
+	constexpr float LO = 41.0f / 8.0f, HI = 1296.197f;               // map units: the data's minDist, L18915's zoom_max
+	const auto eyeOf = [](float w) { return EyeOfWidth(w, Lerp(FOV_NEAR, FOV_FAR, ZoomShare(w, LO, HI))); };
+	KT1_CHECK_EQ(HoldZoom(LO * 0.5f, LO, HI), LO);
+	KT1_CHECK_EQ(HoldZoom(HI * 2.0f, LO, HI), HI);
+	KT1_CHECK_EQ(HoldZoom(60.0f, LO, HI), 60.0f);
+	KT1_CHECK(Near(eyeOf(LO), 4.06f, 0.005f) && Near(eyeOf(HI), 1111.31f, 0.05f));
+	const auto widthAt = [](float eye) { return WidthAtEye(eye, [](float w) { return Lerp(FOV_NEAR, FOV_FAR, ZoomShare(w, LO, HI)); }); };
+	KT1_CHECK_EQ(HoldZoom(widthAt(eyeOf(LO) * 0.5f), LO, HI), LO);
+	KT1_CHECK_EQ(HoldZoom(widthAt(eyeOf(HI) * 2.0f), LO, HI), HI);
+}
+
 KT1_CASE("CAM-PARITY-C3", "the focus keeps (zoom / max) x half the area inside both borders") {
 	KT1_CHECK(Near(ZoomClamp(0, 0, 8192, 500, 1000), 2048) && Near(ZoomClamp(8192, 0, 8192, 500, 1000), 6144));
 	KT1_CHECK(Near(ZoomClamp(100, 0, 8192, 1000, 1000), 4096) && Near(ZoomClamp(3000, 0, 8192, 1000, 1000), 4096));

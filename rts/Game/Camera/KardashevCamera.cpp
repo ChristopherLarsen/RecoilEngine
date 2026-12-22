@@ -227,7 +227,7 @@ void CKardashevCamera::Notches(float n, bool pointer)
 // the zoom glides to width w (elmos); anchor: zooming in follows the pointer (C-6), never while tracking
 void CKardashevCamera::ZoomAt(float w, bool anchor)
 {
-	tgtW = std::clamp(w, lim.wMin, lim.wMax);
+	tgtW = CI::HoldZoom(w, lim.wMin, lim.wMax);
 	diveOn = anchor && tgtW < curW && trackMode == TRACK_NONE;
 
 	if (glideScale <= 0.0f)
@@ -999,7 +999,7 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		else if (Has("dist") && std::abs(sm["dist"] - curDist) > curDist * 0.005f)
 			w = WidthOfDist(sm["dist"]);
 		if (w > 0.0f && (Has("restoreView") || std::abs(w - curW) > curW * 0.001f)) {
-			curW = tgtW = std::clamp(w, lim.wMin, lim.wMax);
+			curW = tgtW = CI::HoldZoom(w, lim.wMin, lim.wMax);
 			diveOn = false;
 		}
 	}
