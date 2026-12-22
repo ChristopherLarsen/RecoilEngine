@@ -230,7 +230,7 @@ uint32_t System::Particles() const {
 void System::Tint(int32_t feature) const {
 	constexpr int TINT_SLOT = 12;     // DESIGN: the first of the four user uniforms the GL4 model shaders tint by (Rnd005 ModelTint)
 	std::array<float, 4> tint = {1.0f, 1.0f, 1.0f, 0.0f};   // DESIGN: off
-	if (!oldWreckPass) tint = {config.wreck_tint[0], config.wreck_tint[1], config.wreck_tint[2], 1.0f};   // DESIGN: red, green, blue, on
+	if (!oldWreckPass) tint = {config.wreck_tint[0], config.wreck_tint[1], config.wreck_tint[2], 2.0f};   // DESIGN: red, green, blue, on and burnt (above 1.5: kt1Wreck)
 	DrawWrite::SetFeatureUniforms(feature, TINT_SLOT, tint);
 }
 

@@ -125,6 +125,7 @@ out float gl_ClipDistance[3];
 struct KT1ModelUniforms { vec4 v[8]; };
 layout(std140, binding = 1) readonly buffer KT1ModelUniformBuffer { KT1ModelUniforms kt1Uni[]; };
 flat out vec3 kt1Tint;
+flat out float kt1Wreck; // KT1 hook: wreck-burn: userDefined[15] > 1.5 marks a unit wreck
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
 out vec2 kt1Build; // remaining fraction, height above the foundation in model space
 // KT1 hook: D06b uses worldNormal, worldCameraDir and shadowVertexPos from the shared model pass.
@@ -374,6 +375,7 @@ void main(void)
 	bool staticModel = matrixMode == MATMODE_STATIC || matrixMode == MATMODE_ARRAY;
 	vec4 tint = staticModel ? vec4(0.0) : kt1Uni[instData.y].v[7];
 	kt1Tint = tint.w > 0.5 ? tint.rgb : vec3(1.0);
+	kt1Wreck = tint.w > 1.5 ? 1.0 : 0.0;
 	vec4 layer = staticModel ? vec4(0.0) : kt1Uni[instData.y].v[6];
 	kt1Dissolve = layer.x;
 	kt1Build = vec2(layer.y, (modelPos.y - layer.z) * layer.w);
