@@ -112,7 +112,9 @@ void Walk::CaptureCarry(int32_t now, World& world) {
 }
 
 // REQ ECO-010 v4 R1 to R4: independent counters, and each captor asks its own army for its own cost a step
-// (PARITY:faf-re CUnitCaptureTask.cpp), so several captors pay E x ceil(Tmin / N) x sum(1 / Ti) in all.
+// (PARITY:faf-re CUnitCaptureTask.cpp), so captors starting together on full stores pay E x ceil(Tmin / N) x sum(1 / Ti).
+// R4: under shortage the whole step is asked every time and grants carry over, so progress scales with the share
+// (the original asks only what is missing; not adopted, Codex #323 point 1).
 // KT1 hot
 void Walk::CaptureWalk(int32_t now, World& world) {
 	walk.clear();
@@ -149,6 +151,7 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		const bool unfinished = world.Unit(target).progress < 1.0f;
 		float cost = unfinished ? 0.0f : Def(targetDef).energy;
 		for (const int32_t def : cargo.defs) cost += Def(def).energy;
+		const size_t first = jobs.size();
 		float best = -1;
 		int32_t team = NONE;
 		for (; i < end; ++i) {
@@ -164,16 +167,20 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 			float next = 0;
 			const float step = capture.Offer(b, army, target, now, count, ticks, next);
 			const float own = 1.0f / ticks;   // whole even when the counter clamps, as the original
-			const float request = std::clamp(own - capture.Banked(b), 0.0f, own);
-			const auto tag = static_cast<uint32_t>(jobs.size());
-			jobs.push_back({JobKind::CaptureOwn, b, target, step, own, {0, request}});
-			world.Request(army, {0, TeamAt(army).isFixed ? 0.0f : cost * request}, NONE, tag);
+			jobs.push_back({JobKind::CaptureOwn, b, target, step, own, {}});
 			if (next > best || (next == best && army < team)) {
 				best = next;
 				team = army;
 			}
 		}
 		world.Note(Column::CaptureTeam, target, 0, static_cast<float>(team));
+		for (size_t k = first; k < jobs.size(); ++k) {
+			Job& job = jobs[k];
+			// on the capture's last step only what the bank lacks, so nothing is paid and then left over
+			job.cost.e = best < 1.0f ? job.gain : std::clamp(job.gain - capture.Banked(job.builder), 0.0f, job.gain);
+			const int32_t army = world.Unit(job.builder).team;
+			world.Request(army, {0, TeamAt(army).isFixed ? 0.0f : cost * job.cost.e}, NONE, static_cast<uint32_t>(k));
+		}
 	}
 	for (const UnitId b : captorList) world.EndCapture(b, At(b).captureStep);
 	for (const UnitId b : captors) At(b).captureStep = NONE;

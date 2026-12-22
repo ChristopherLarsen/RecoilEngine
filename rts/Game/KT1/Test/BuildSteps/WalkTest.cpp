@@ -81,6 +81,7 @@ struct Small: World {
 	Amounts factors{1, 1};
 	std::map<int32_t, CommandFacts> orders;
 	std::vector<float> asked;                  // tag, metal, energy per request
+	std::map<int32_t, float> askedBy;          // energy asked, by army
 	std::vector<std::string> done;
 	Amounts gained;
 	std::function<void(const Input&)> changed;
@@ -152,7 +153,8 @@ struct Small: World {
 	}
 	void DestroyFeature(int32_t id) override { if (!deferDeletion) features.erase(id); }
 	void SetFeature(int32_t id, Amounts left, float, Amounts) override { features[id].left = left; }
-	void Request(int32_t, Amounts a, UnitId, uint32_t tag) override {
+	void Request(int32_t army, Amounts a, UnitId, uint32_t tag) override {
+		askedBy[army] += a.e;
 		asked.insert(asked.end(), {static_cast<float>(tag), a.m, a.e});
 	}
 	void Gain(int32_t, Amounts a) override { gained = {gained.m + a.m, gained.e + a.e}; }
@@ -1210,7 +1212,9 @@ static float CaptureEnergy(KT1::Test::Case& testCase, const std::vector<float>& 
 		for (uint32_t tag = 0; tag < ids.size(); ++tag) r.walk.Grant(tag, 1, 3 * i, r.world);
 	}
 	r.Step(3 * steps);
-	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
+	r.Step(3 * steps + 3);
+	KT1_CHECK_EQ(std::count(r.world.done.begin(), r.world.done.end(), std::string("destroy 3")), 1);
+	KT1_CHECK_EQ(std::count(r.world.done.begin(), r.world.done.end(), std::string("create 7")), 1);
 	return energy;
 }
 
@@ -1221,6 +1225,57 @@ KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster u
 	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {8, 8, 4}, 111) - 500.0f) < 0.01f);
 	// equal captors pay the target's cost once
 	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {4, 4}, 333) - 600.0f) < 0.01f);
+	// short jobs, the last tick whole. Ti 3 and 4, two ticks: 2 x (1/3 + 1/4) = 7/6 of the cost
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {800, 600}, 2) - 700.0f) < 0.01f);
+	// an equal pair whose Ti = 3 does not divide by two: two ticks, four thirds of the cost
+	KT1_CHECK(std::fabs(CaptureEnergy(testCase, {800, 800}, 2) - 800.0f) < 0.01f);
+}
+
+// captor 1 of army 0 and captor 4 of army 2 on army 1's unit, work 400 and energy 600
+static void CaptureTwoArmies(Run& r, float first, float second) {
+	auto defs = Defs();
+	defs[SITE].buildTime = 400;
+	defs[SITE].energy = 600;
+	Values values = Active();
+	values.captureFactor = 1.5f;
+	r.walk.Init(16, 3, values, defs, {CAPTURE_COMMAND});
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.Add(4, BUILDER, 2, 1, 100);
+	for (const int32_t id : {1, 4}) {
+		Input speed = Change(Op::BuildSpeed, id);
+		speed.value = id == 1 ? first : second;
+		r.walk.Apply(speed);
+	}
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-ARMIES", "each captor's army is asked for that captor's own steps") {
+	Run r;
+	CaptureTwoArmies(r, 800, 600);
+	for (int i = 0; i < 2; ++i) {
+		for (const int32_t id : {1, 4}) r.walk.Apply(Change(Op::CaptureStep, id, 3));
+		r.Step(3 * i);
+		for (uint32_t tag = 0; tag < 2; ++tag) r.walk.Grant(tag, 1, 3 * i, r.world);
+	}
+	KT1_CHECK(std::fabs(r.world.askedBy[0] - 400.0f) < 0.01f);
+	KT1_CHECK(std::fabs(r.world.askedBy[2] - 300.0f) < 0.01f);
+	KT1_CHECK_EQ(r.world.askedBy[1], 0.0f);
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-SHORTAGE", "a starved captor stalls; one sharing its store asks a whole step each time and moves every second") {
+	Run r;
+	CaptureTwoArmies(r, 4, 8);   // Ti 666 and 333
+	float progress = 0;
+	for (int i = 0; i < 8; ++i) {
+		r.world.asked.clear();
+		for (const int32_t id : {1, 4}) r.walk.Apply(Change(Op::CaptureStep, id, 3));
+		r.Step(3 * i);
+		KT1_CHECK(r.world.asked.size() == 6 && std::fabs(r.world.asked[2] - 600.0f / 666) < 1e-4f);
+		KT1_CHECK(std::fabs(r.world.asked[5] - 600.0f / 333) < 1e-4f);
+		r.walk.Grant(0, 0, 3 * i, r.world);        // army 0 has nothing
+		r.walk.Grant(1, 0.5f, 3 * i, r.world);     // army 2: other consumers leave half
+		if (i == 0) KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress == 0.0f);
+	}
+	KT1_CHECK(r.walk.CaptureProgress(3, progress) && std::fabs(progress - 8.0f / 333) < 1e-5f);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {
