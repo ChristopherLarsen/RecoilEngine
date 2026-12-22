@@ -724,7 +724,7 @@ KT1_CASE("ECOB-COMMAND-ARM", "ORD-006 v4 R2: an open commander arm must still tu
 	}
 }
 
-KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a finished unit pays and goes without a wreck") {
+KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a finished unit pays nothing and leaves a wreck the order goes on to") {
 	Run r;
 	r.world.features[5] = {true, false, {100, 0}, {100, 0}};
 	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
@@ -734,10 +734,19 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	r.world.Add(3, SITE, 1, 1, 0.5f);
 	r.world.orders[1] = {true, true, false, 1, 3.0f};
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
-	const float before = r.world.gained.m;
-	r.Step(3);
-	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Remove}));
-	KT1_CHECK(r.world.Did("destroy 3") && r.world.gained.m > before);
+	const float before = r.world.gained.m, beforeE = r.world.gained.e;
+	r.Step(3, [&](const Pending& p) {
+		if (p.kind != Await::Wrecks) return;
+		std::vector<int32_t> pending;
+		r.walk.PendingWrecks(pending);
+		Input made = Change(Op::WreckMade, pending.at(0), 5);
+		made.on = true;
+		r.walk.Apply(made);
+	});
+	// PARITY:faf-re CUnitReclaimTask: the drain pays nothing; the wreck does
+	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Reclaimed, Await::Wrecks}));
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("order 1 5"));
+	KT1_CHECK(r.world.gained.m == before && r.world.gained.e == beforeE);
 }
 
 KT1_CASE("ECOB-WALK-RECLAIM-REGEN", "reclaiming a finished unit also drains its self-heal") {
@@ -941,7 +950,7 @@ KT1_CASE("BSTEP-REPAIR-NORECLAIM", "a damaged finished unit somebody repairs tak
 	r.world.building.erase(4);
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(6);
-	KT1_CHECK(r.world.gained.m > 0 || r.world.gained.e > 0 || !r.world.units.contains(3));
+	KT1_CHECK(!r.world.units.contains(3) || r.world.units[3].health < 50);
 }
 
 // PARITY:faf-re CUnitReclaimTask: a finished unit in the air is no reclaim target; on the ground, or unfinished, it is.
@@ -956,7 +965,7 @@ KT1_CASE("BSTEP-AIRBORNE-NORECLAIM", "DS-000163: a finished aircraft takes no re
 	r.world.units[3].airborne = false;
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(6);
-	KT1_CHECK(r.world.gained.m > 0 || r.world.gained.e > 0 || !r.world.units.contains(3));
+	KT1_CHECK(!r.world.units.contains(3) || r.world.units[3].health < 50);
 }
 
 KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {

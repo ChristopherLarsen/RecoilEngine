@@ -206,20 +206,19 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		world.Note(Column::BuildProgress, target, 0, u.progress - part);
 		world.Note(Column::Health, target, 0, health);
 		world.SetBuild(target, health, u.progress - part);
-	} else {                                            // finished: its health goes and pays its cost; no wreck (port 02-114)
+	} else {
+		// PARITY:faf-re CUnitReclaimTask TaskTick (Starting): a finished unit's health is drained and pays nothing. At the end it
+		// goes without a blast and leaves its ordinary wreck at no overkill, which the same order goes on to reclaim: the wreck's
+		// share of the cost at the wreck's pace. Paying the whole cost meanwhile (port 02-114) was read from the scripts alone.
 		// DS-000118: the original adds the target's regeneration to the drain, so reclaim time holds against self-heal
 		const float health = u.health - u.maxHealth * step - u.regenPerSecond / values.settlesPerSecond;
-		const float part = u.maxHealth > 0 ? std::max(0.0f, std::min(u.health / u.maxHealth, step)) : 0.0f;
-		const int32_t team = world.Unit(builder).team;
-		AddGain(team, d.metal * part);   // DS-000007: banked in full, as a wreck (settlement spends, shares or clamps it)
-		AddGainE(team, d.energy * part);
-		world.Reclaimed(builder, d.metal * part, d.energy * part);
 		if (health <= USED_UP) {
+			toWreck[target].push_back(builder);
 			waiting = target;
 			waitingBuilder = builder;
 			waitingFinished = true;
 			stage = Stage::UnitDestroy;
-			out = {Await::Remove, target, NONE};
+			out = {Await::Reclaimed, target, NONE};
 			return true;
 		}
 		world.Note(Column::Health, target, 0, health);
