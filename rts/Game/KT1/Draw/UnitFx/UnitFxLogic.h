@@ -54,6 +54,7 @@ struct UnitNow {                          // a unit as it is now (Spring.GetUnit
 	bool icon = false;
 	bool visible = false;                 // in the local ally team's sight, or a full view
 };
+struct ChargeLook { float size = 0.0f; KT1::FxDraw::Rgb colour; };   // a weapon's own charge glow: at full charge, elmos
 struct PlantNow { Vec3 pos; float rotX = 0.0f, rotZ = 0.0f, radius = 0.0f, dist = 0.0f; };
 
 constexpr int32_t EXHAUST_IDLE = 1, EXHAUST_CRUISE = 2;
@@ -68,6 +69,8 @@ struct World {                            // every pointer may be null: the defa
 	// `flags` (EXHAUST_IDLE, EXHAUST_CRUISE: when the original beams from that bone); null or 0: none listed
 	int32_t (*exhaust)(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags) = nullptr;
 	Core::Fx::Tier (*weaponTier)(void* ctx, int32_t unit, int32_t weapon) = nullptr;     // S
+	// the weapon's own glow while it charges; false: this weapon shows none; null: every charge glows by config and faction
+	bool (*charge)(void* ctx, int32_t unit, int32_t weapon, ChargeLook& out) = nullptr;
 	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view
 	float (*ground)(void* ctx, float x, float z) = nullptr;                              // 0
 	bool (*plant)(void* ctx, int32_t feature, PlantNow& out) = nullptr;                  // the stored place
