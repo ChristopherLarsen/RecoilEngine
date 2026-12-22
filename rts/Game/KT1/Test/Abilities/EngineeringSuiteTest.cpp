@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 engineering suite cases (10-096): the suite's tabs, the build gate and the reach of a command queue.
 
+#include <optional>
 #include <vector>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
@@ -56,6 +57,24 @@ KT1_CASE("ENGINEERING-SUITE-TAB", "T3 and T4 use distinct tabs and share the fin
 	KT1_CHECK_EQ(RequiredSuite(2.0f), 1);
 	KT1_CHECK_EQ(RequiredSuite(3.0f), 2);
 	KT1_CHECK_EQ(RequiredSuite(4.0f), 2);
+}
+
+KT1_CASE("ENGINEERING-SUITE-MARK", "cmd_suite holds a tier 1 structure back until its suite, and opens nothing early") {
+	using KT1::Core::HudBuild::CommanderSuite;
+	using KT1::Core::HudBuild::Def;
+	KT1_CHECK_EQ(RequiredSuite(1.0f, std::nullopt), 0);
+	KT1_CHECK_EQ(RequiredSuite(1.0f, 2.0f), 1);
+	KT1_CHECK_EQ(RequiredSuite(3.0f, 2.0f), 2);
+	KT1_CHECK(!BuildTabAllowed(RequiredSuite(1.0f, 2.0f), SuiteTab(false, false)));
+	KT1_CHECK(BuildTabAllowed(RequiredSuite(1.0f, 2.0f), SuiteTab(true, false)));
+	Def generator, store, launcher;
+	generator.params["tier"] = "1";
+	store.params["tier"] = "1";
+	store.params["cmd_suite"] = "2";
+	launcher.params["tier"] = "4";
+	KT1_CHECK_EQ(CommanderSuite(generator), 0);
+	KT1_CHECK_EQ(CommanderSuite(store), 1);
+	KT1_CHECK_EQ(CommanderSuite(launcher), 2);
 }
 
 KT1_CASE("ENGINEERING-SUITE-GATE", "BuildTabAllowed refusals: tab 2 needs ENG3, tab 1 needs ENG2, tab 0 always (10-096)") {

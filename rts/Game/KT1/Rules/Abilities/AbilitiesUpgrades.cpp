@@ -88,7 +88,7 @@ int32_t BuildTabOf(int32_t target) {
 		tier = DefParams::Num(*ud, "eco_tier");
 		if (!tier && !DefParams::Has(*ud, "eco_tier")) tier = DefParams::Num(*ud, "techlevel");
 	}
-	return Core::HudBuild::RequiredSuite(tier);
+	return Core::HudBuild::RequiredSuite(tier, DefParams::Num(*ud, "cmd_suite"));
 }
 // 10-096: what a queued command does to the suite's reach; the slot copy walks the queue in order, so a removal
 // after a queued install still drops the reach to the base
