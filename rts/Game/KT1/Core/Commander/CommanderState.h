@@ -199,14 +199,50 @@ struct State {
 	int32_t Release(int32_t projectile);   // prior share count, or 0 if already resolved or unknown
 	void ForgetTarget(int32_t unit);
 };
-// The rule's saved block: the state, then (from RULE_SAVE_VERSION) the frame the match clock starts. A SAVE_VERSION block
-// ends after the state and leaves controlFrame NONE. False: another version, or a block cut off anywhere.
-constexpr uint32_t RULE_SAVE_VERSION = SAVE_VERSION + 1;
-template<class In> bool ReadSaved(In& a, uint32_t version, State& state, int32_t& controlFrame) {
-	if (version != SAVE_VERSION && version != RULE_SAVE_VERSION) return false;
+// Who fired each special shot in the air (CO19). PARITY (OverchargeProjectile OnImpact): a shot whose shooter is gone when it lands
+// does no damage and takes no energy. Gone is not killed: a dead unit stays until its death thread ends.
+struct Shooter {
+	int32_t unit = NONE, gone = NONE;   // gone: the step from which it no longer counts; NONE: it lives
+	template<class A> void Walk(A& a) { a(unit, gone); }
+};
+struct Shooters {
+	std::map<int32_t, Shooter> shots;   // by projectile
+	template<class A> void Walk(A& a) { a(shots); }
+	void Fired(int32_t projectile, int32_t unit) { shots[projectile] = {unit, NONE}; }
+	void Drop(int32_t projectile) { shots.erase(projectile); }
+	bool Waits(int32_t unit) const {    // the unit has a shot in the air
+		return std::any_of(shots.begin(), shots.end(), [unit](const auto& s) { return s.second.unit == unit; });
+	}
+	// The unit counts until `step`; the earlier step stays, so a later unit with the same id changes nothing.
+	void Lost(int32_t unit, int32_t step) {
+		for (auto& [id, s] : shots)
+			if (s.unit == unit && (s.gone == NONE || step < s.gone)) s.gone = step;
+	}
+	bool Counts(int32_t projectile, int32_t step) const {   // a shot of an older save has no shooter on record and counts
+		const auto it = shots.find(projectile);
+		return it == shots.end() || it->second.gone == NONE || step < it->second.gone;
+	}
+};
+// How long a killed command unit or deputy still counts, in steps. PARITY (CommandUnit DeathThreadDestructionWaitTime 2 s, after Unit's
+// DestructionExplosionWaitDelay, drawn from 0 to 0.5 s; the scripts wait whole ticks, at least one). draw: 0 to 1, without 1
+inline int32_t ShooterStays(float draw, int32_t stepsPerSecond) {
+	constexpr int32_t TICKS_PER_SECOND = 10, STAY = 20, DELAY = 5;   // PARITY: ticks: a second, the wait and the most of the delay
+	const int32_t delay = std::max<int32_t>(1, static_cast<int32_t>(draw * static_cast<float>(DELAY)));
+	return (STAY + delay) * stepsPerSecond / TICKS_PER_SECOND;
+}
+
+// The rule's saved block: the state, then (from CLOCK_SAVE_VERSION) the frame the match clock starts, then (from RULE_SAVE_VERSION)
+// who fired the shots in the air. A SAVE_VERSION block ends after the state and leaves controlFrame NONE. False: another version, or
+// a block cut off anywhere.
+constexpr uint32_t CLOCK_SAVE_VERSION = SAVE_VERSION + 1;
+constexpr uint32_t RULE_SAVE_VERSION = SAVE_VERSION + 2;   // DESIGN: the save's format
+template<class In> bool ReadSaved(In& a, uint32_t version, State& state, int32_t& controlFrame, Shooters& shooters) {
+	if (version < SAVE_VERSION || version > RULE_SAVE_VERSION) return false;
 	controlFrame = NONE;
+	shooters = {};
 	a(state);
-	if (version == RULE_SAVE_VERSION) a(controlFrame);
+	if (version >= CLOCK_SAVE_VERSION) a(controlFrame);
+	if (version >= RULE_SAVE_VERSION) a(shooters);
 	return a.Ok();
 }
 

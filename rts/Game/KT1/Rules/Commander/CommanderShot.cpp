@@ -7,7 +7,9 @@
 #include <string>
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -87,6 +89,7 @@ void Commander::ShotCreated(int32_t projectile, int32_t owner) {
 	if (u == nullptr) return;
 	const auto* target = p != nullptr && p->weapon ? dynamic_cast<const CUnit*>(static_cast<const CWeaponProjectile*>(p)->GetTargetObject()) : nullptr;
 	if (!state.Begin(projectile, u->team, target != nullptr ? target->id : CO::NONE)) return;
+	shooters.Fired(projectile, owner);
 	state.lastShot[owner] = gs->GetLuaSimFrame();
 	Log("[M1J] {\"tag\":\"shot_launch\",\"frame\":%d,\"unit\":%d,\"ground\":%s}", gs->GetLuaSimFrame(), owner, target == nullptr ? "true" : "false");
 }
@@ -94,12 +97,17 @@ void Commander::ShotCreated(int32_t projectile, int32_t owner) {
 void Commander::ShotGone(int32_t projectile) {
 	state.Release(projectile);
 	state.shells.erase(projectile);
+	shooters.Drop(projectile);
 }
 
 void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker, int32_t weapon) {
 	// 13-041: claim settlement before any resource writes or nested callbacks.
 	const int32_t split = state.Release(projectile);
 	if (split == 0) return;
+	if (!shooters.Counts(projectile, gs->GetLuaSimFrame())) {   // CO19: its shooter is gone: no damage, and the store keeps its energy
+		Log("[M1J] {\"tag\":\"shot_no_shooter\",\"frame\":%d,\"projectile\":%d}", gs->GetLuaSimFrame(), projectile);
+		return;
+	}
 	const auto deputy = shots.find(weapon);
 	const CO::Shot& v = deputy != shots.end() ? deputy->second : state.values.shot;
 	CO::Shell s = state.shells.at(projectile);
@@ -289,8 +297,14 @@ void Commander::ShotFrame(int32_t f) {
 	}
 }
 
+void Commander::ShooterGone(int32_t id) { shooters.Lost(id, gs->GetLuaSimFrame()); }
+
 void Commander::ShotForget(int32_t id) {
 	state.ForgetTarget(id);
+	if (shooters.Waits(id)) {   // a draw only when it matters
+		if (EcoFrameApi::HasNoBlast(id)) ShooterGone(id);
+		else shooters.Lost(id, gs->GetLuaSimFrame() + CO::ShooterStays(gsRNG.NextFloat(), Core::Rate::StepsPerSecond()));
+	}
 	state.automatic.erase(id);
 	state.lastShot.erase(id);
 }
