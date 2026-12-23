@@ -38,8 +38,9 @@ inline bool BeamGoesOut(bool endsOnLoss, bool haveTarget, bool targetDead, bool 
 	return endsOnLoss && (!haveTarget || targetDead) && !lossUnseen;
 }
 // PARITY:faf-re ai/CAiAttackerImpl.cpp SetDesiredTarget: an attack order that stops or turns to another target clears every gun first, so the
-// beam goes out even when the next target follows at once. The unit's own internal order is no order of the original's
-inline bool OrderPutsBeamOut(bool hadOrder, bool byPlayer, bool sameAim) { return hadOrder && byPlayer && !sameAim; }
+// beam goes out even when the next target follows at once; a first order does the same to a gun that fires by itself. The unit's own internal
+// order is no order of the original's. ordered, orderNext: the target the unit had, and the one it gets, are a player's
+inline bool OrderPutsBeamOut(bool ordered, bool orderNext, bool sameAim) { return (ordered || orderNext) && !(ordered && orderNext && sameAim); }
 
 // PARITY:lua DefaultProjectileWeapon IdleState OnGotTarget: a new target starts the weapon at once, so the aim
 // script is asked on a target change instead of waiting out the 15-frame re-aim interval. A key names the

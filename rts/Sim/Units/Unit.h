@@ -103,7 +103,7 @@ public:
 
 	bool AttackUnit(CUnit* unit, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
 	bool AttackGround(const float3& pos, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
-	void DropCurrentAttackTarget(bool kt1SameAim = false);   // KT1: the next target is the same one, with other flags
+	void DropCurrentAttackTarget(const SWeaponTarget* kt1Next = nullptr);   // KT1: the target that follows at once
 
 	int GetBlockingMapID() const override { return id; }
 	const YardMapStatus* GetBlockMap() const override;

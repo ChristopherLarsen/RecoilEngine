@@ -41,11 +41,12 @@ KT1_CASE("PRJ-BEAM-LOSS", "WVFX-BEAM-001 v8 R5: a marked timed beam goes out onc
 	KT1_CHECK(!BeamGoesOut(false, false, false, false));
 }
 
-KT1_CASE("PRJ-BEAM-ORDER", "WVFX-BEAM-001 v8 R5: a player's attack order that stops or turns puts the beam out, whoever comes next") {
-	KT1_CHECK(OrderPutsBeamOut(true, true, false));
+KT1_CASE("PRJ-BEAM-ORDER", "WVFX-BEAM-001 v8 R5: a player's attack order that starts, stops or turns puts the beam out, whoever comes next") {
+	KT1_CHECK(OrderPutsBeamOut(true, true, false));      // turned
+	KT1_CHECK(OrderPutsBeamOut(true, false, false));     // stopped, or its target is gone
+	KT1_CHECK(OrderPutsBeamOut(false, true, false));     // a first order to a gun that fires by itself
 	KT1_CHECK(!OrderPutsBeamOut(true, true, true));      // the same target with another flag
-	KT1_CHECK(!OrderPutsBeamOut(true, false, false));    // the idle unit's own order
-	KT1_CHECK(!OrderPutsBeamOut(false, false, false));
+	KT1_CHECK(!OrderPutsBeamOut(false, false, false));   // the idle unit's own order
 }
 
 KT1_CASE("PRJ-AIM-NEW-TARGET", "a new target asks the aim script at once; the same target, or none, waits for the re-aim interval") {

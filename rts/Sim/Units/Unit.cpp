@@ -1947,7 +1947,7 @@ bool CUnit::AttackUnit(CUnit* targetUnit, bool isUserTarget, bool wantManualFire
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget(curTarget.type == Target_Unit && curTarget.unit == targetUnit);
+		DropCurrentAttackTarget(&newTarget);
 		curTarget = newTarget;
 		AddDeathDependence(targetUnit, DEPENDENCE_TARGET);
 	}
@@ -1966,7 +1966,7 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget(curTarget.type == Target_Pos && curTarget.groundPos == pos);
+		DropCurrentAttackTarget(&newTarget);
 		curTarget = newTarget;
 	}
 
@@ -1978,11 +1978,12 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 }
 
 
-void CUnit::DropCurrentAttackTarget(bool kt1SameAim)
+void CUnit::DropCurrentAttackTarget(const SWeaponTarget* kt1Next)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// KT1 hook: a player's attack order that stops or turns puts out every timed beam of the unit (WVFX-BEAM-001 v8 R5)
-	if (KT1::Core::Projectiles::OrderPutsBeamOut(curTarget.type != Target_None, curTarget.isUserTarget, kt1SameAim)) {
+	// KT1 hook: a player's attack order that starts, stops or turns puts out every timed beam of the unit (WVFX-BEAM-001 v8 R5)
+	const bool kt1SameAim = kt1Next != nullptr && kt1Next->type == curTarget.type && kt1Next->unit == curTarget.unit && kt1Next->groundPos == curTarget.groundPos;
+	if (KT1::Core::Projectiles::OrderPutsBeamOut(curTarget.isUserTarget, kt1Next != nullptr && kt1Next->isUserTarget, kt1SameAim)) {
 		for (CWeapon* w: weapons) w->Kt1PutBeamOut();
 	}
 
