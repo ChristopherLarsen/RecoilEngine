@@ -16,8 +16,6 @@
 #include <cstdint>
 #include <vector>
 
-#include "Game/KT1/Core/Common/SyncMath.h"
-
 namespace KT1::Core::UnitAnim {
 
 enum RamPiece { RP_RAM, RP_RING_HOT, RP_BAND_HOT, RP_RING_GLOW, RP_BAND_GLOW };
@@ -81,7 +79,7 @@ namespace Ram {
 				[[fallthrough]];
 			case RA_LIFT:
 				if (s.k <= LIFT_STEPS) {
-					const float h = LIFT * (1 - SyncMath::Cos(PI * s.k / LIFT_STEPS)) / 2;
+					const float h = LIFT * (1 - std::cos(PI * s.k / LIFT_STEPS)) / 2;
 					out.push_back({RO_MOVE, RP_RAM, h, (h - s.prev) / (float(LIFT_STEP_MS) / MS_PER_S)});
 					s.prev = h; s.h = h; ++s.k;
 					s.wakeAt = f + SleepFrames(LIFT_STEP_MS, frameMs);

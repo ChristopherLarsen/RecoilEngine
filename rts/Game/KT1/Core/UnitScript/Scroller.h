@@ -12,8 +12,6 @@
 #include <cmath>
 #include <cstdint>
 
-#include "Game/KT1/Core/Common/SyncMath.h"
-
 namespace KT1::Core::UnitScript {
 
 constexpr float SCROLL_RATE = 10.5f;   // DESIGN: near the original's 10 ticks a second (ANM-001 v4)
@@ -80,8 +78,8 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 			t.start[0] = t.end[0]; t.start[1] = t.end[1]; t.prevHeading = in.heading; return;
 		}
 		t.start[0] = t.end[0]; t.start[1] = t.end[1];
-		const float fx = SyncMath::Sin(in.heading), fz = SyncMath::Cos(in.heading);
-		const float px = SyncMath::Sin(t.prevHeading), pz = SyncMath::Cos(t.prevHeading);
+		const float fx = std::sin(in.heading), fz = std::cos(in.heading);
+		const float px = std::sin(t.prevHeading), pz = std::cos(t.prevHeading);
 		const float rx = -fz, rz = fx, qx = -pz, qz = px;   // the local X (right) axes, now and last
 		// Project on the mean of both forward axes. Normalizing it overstates travel through a turn.
 		const float ax = (fx + px) * 0.5f, az = (fz + pz) * 0.5f;

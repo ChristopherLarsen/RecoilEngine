@@ -5,7 +5,6 @@
 #include "Walk.h"
 
 #include "Game/KT1/Core/Common/Reach.h"
-#include "Game/KT1/Core/Common/SyncMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -223,7 +222,7 @@ bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, Wo
 			if (dx * dx + dz * dz > 0) {
 				call.hasBearing = true;
 				// signed angle from the hull's front to the target, over the ground (x, z)
-				call.bearing = SyncMath::Atan2(p.fx * dz - p.fz * dx, p.fx * dx + p.fz * dz);
+				call.bearing = std::atan2(p.fx * dz - p.fz * dx, p.fx * dx + p.fz * dz);
 			}
 		}
 	}

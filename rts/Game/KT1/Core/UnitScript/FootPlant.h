@@ -11,8 +11,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "Game/KT1/Core/Common/SyncMath.h"
-
 namespace KT1::Core::UnitScript {
 
 struct FootPoint {
@@ -35,7 +33,7 @@ inline float Length(FootPoint a, FootPoint b) {
 
 // a segment's pitch: arccos of its vertical drop over its length, clamped into acos's range
 inline float PitchOf(float drop, float length) {
-	return length > 0.0f ? SyncMath::Acos(std::clamp(drop / length, -1.0f, 1.0f)) : 0.0f;
+	return length > 0.0f ? std::acos(std::clamp(drop / length, -1.0f, 1.0f)) : 0.0f;
 }
 
 // a segment's desired pitch once its drop grows by `extra`, capped at the segment's length

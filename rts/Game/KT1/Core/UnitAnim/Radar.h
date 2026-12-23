@@ -17,8 +17,6 @@
 #include <cstdint>
 #include <vector>
 
-#include "Game/KT1/Core/Common/SyncMath.h"
-
 namespace KT1::Core::UnitAnim {
 
 constexpr int N_RADAR_MAST = 3;    // DESIGN: mast1..mast3
@@ -93,11 +91,11 @@ namespace Radar {
 	// pm/radar.lua Set: the rotation by t about the petal's hinge axis, as the engine's Euler angles (R = Rz Rx Ry)
 	inline void Set(int petal, float t, std::vector<RadarCall>& out) {
 		const float ax = AXES[petal][0], ay = AXES[petal][1], az = AXES[petal][2];
-		const float c = SyncMath::Cos(t), s = SyncMath::Sin(t);
+		const float c = std::cos(t), s = std::sin(t);
 		const float C = 1 - c;
 		const float m12 = ax * ay * C - az * s, m22 = c + ay * ay * C, m31 = ax * az * C - ay * s, m32 = ay * az * C + ax * s,
 		            m33 = c + az * az * C;
-		const float ex = SyncMath::Asin(m32), ey = SyncMath::Atan2(-m31, m33), ez = SyncMath::Atan2(-m12, m22);
+		const float ex = std::asin(m32), ey = std::atan2(-m31, m33), ez = std::atan2(-m12, m22);
 		const int slot = RD_PETAL0 + petal;
 		out.push_back({DO_TURN_NOW, slot, 0, -ex});
 		out.push_back({DO_TURN_NOW, slot, 1, -ey});
@@ -105,7 +103,7 @@ namespace Radar {
 	}
 	inline float PetalAngle(int k, int n, bool open) {
 		const float u = float(k) / n;
-		const float e = (1 - SyncMath::Cos(PI * u)) / 2;
+		const float e = (1 - std::cos(PI * u)) / 2;
 		return PI * (open ? e : (1 - e));
 	}
 
