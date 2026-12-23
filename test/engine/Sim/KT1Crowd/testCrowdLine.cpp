@@ -104,6 +104,7 @@ struct CSupComGroundMoveType {
 	bool SquaresImpassable(const KT1::Core::Move::SquareBox& box) const;
 	bool FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen = nullptr) const;
 #include "CrowdLineFits.inc"
+	bool LineHeld(const float3&, const float3&) const { return false; }   // no plan round a standing unit here (rr-013)
 	bool LineOpen(const float3& a, const float3& b, float room) const;
 	float3 SmoothedWaypoint(const float3& cwp, const float3& opos);
 };
