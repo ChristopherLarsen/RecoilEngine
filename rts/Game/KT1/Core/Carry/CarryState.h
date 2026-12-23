@@ -45,7 +45,7 @@ struct Def {
 	std::optional<float> storage;             // a carrier's places
 	bool naval = false;
 	std::optional<float> loadRate;
-	float launchInterval = 0.5f;              // seconds between launches, the original's 0.5 (SPC-015 v11)
+	float launchInterval = 0.2f;              // seconds between launches: the launch task waits one tick and runs on the next (CUnitCarrierLaunch.cpp:271-326)
 	int32_t size = Cargo::NO_SIZE;            // as cargo
 	std::vector<float> spacing;               // load_spacing, seconds
 	std::vector<float> loadTime;              // two points, or none

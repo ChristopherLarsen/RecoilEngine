@@ -387,7 +387,7 @@ bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal, bool guar
 }
 
 void PadChoice::Consider(PadSearch search, float scan, int32_t id, float range, bool room) {
-	if (search == PadSearch::Damage && range > scan) return;
+	if (search != PadSearch::DockOrder && range > scan) return;   // low fuel too: one search for both (Unit.cpp:14690-14788)
 	if (search != PadSearch::DockOrder && !room) return;
 	if (unit >= 0) {
 		if (available != room) {
