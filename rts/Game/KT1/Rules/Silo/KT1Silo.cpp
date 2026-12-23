@@ -70,7 +70,7 @@ CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_c
 
 // 13-039: a model piece "missile" rises as its silo builds (model rest pose: fully up). The piece's own height is the
 // memory of the last step, so the cues need no state of their own.
-constexpr int MISSILE_LOOP_FRAMES = 120;   // DESIGN: the length of the strike_charge_loop take (4 s)
+constexpr float MISSILE_LOOP_S = 4.0f;   // DESIGN: the length of the strike_charge_loop take
 constexpr float MISSILE_DOOR_SLIDE = 3.0f;   // DESIGN: elmos each half moves out, past the T4-STRIKE-Z missile's fins
 constexpr float MISSILE_DOOR_SPEED = 3.0f;   // DESIGN: elmos per second
 
@@ -153,7 +153,7 @@ void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& 
 				loopRaisedAt[id] = f;
 			} else if (last == loopRaisedAt.end()) {
 				loopRaisedAt[id] = f;   // building with no record (e.g. after a load): count from now
-			} else if (f - last->second >= MISSILE_LOOP_FRAMES) {
+			} else if (f - last->second >= Core::Rate::Steps(MISSILE_LOOP_S)) {
 				Cues::Raise("strike_build_loop", id);
 				last->second = f;
 			}

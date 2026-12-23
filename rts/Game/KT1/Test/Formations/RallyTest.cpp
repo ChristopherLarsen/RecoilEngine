@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Rally/FactoryGuard.h"
 #include "Game/KT1/Core/Rally/RallyCore.h"
 #include "Game/KT1/Test/KT1Test.h"

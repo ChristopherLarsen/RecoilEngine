@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
+
 namespace KT1::Core::PlantFall {
 
 constexpr uint32_t SAVE_VERSION = 7;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053); 5: sway (20-002); 6: blockShots; 7: no depth in a def   // DESIGN: the save's format
@@ -33,14 +35,14 @@ struct Def {
 	std::string biome;
 	template<class A> void Walk(A& a) { a(kind, biome); }
 };
-constexpr int32_t FALL_EVERY = 3;     // PARITY: the original fall motor steps once per 10 Hz tick: every third 30 Hz frame
+constexpr float FALL_STEP_S = 0.1f;   // PARITY: the original fall motor steps once per 10 Hz tick
 struct Values {                        // steps and elmos; the ranges in seconds
 	float sinkLow = 0, sinkHigh = 0, fireLow = 0, fireHigh = 0, remove = 0;   // remove: steps
 	float spread = 0, depth = 0, tip = 0, stepsPerSecond = 1;
 	int32_t singles = 0, sinkEvery = 1;
 	float damageIgnite = 0, fireIgnite = 0, nukeIgnite = 0, burningCap = 0, burnLow = 0, burnHigh = 0;   // R5a; burn time in seconds (OPEN-M7)
 	float fellFraction = 0, fellChance = 0, fellFarSq = 0, deathFellRadius = 0;   // R3b: prop.splash_fell_*, prop.death_fell_radius_default
-	float accel = 0.1f, spring = 0.5f, damp = 0.5f, uproot = 0.1f;   // PARITY: the original fall motor (accel, spring, damp, uproot), per FALL_EVERY step
+	float accel = 0.1f, spring = 0.5f, damp = 0.5f, uproot = 0.1f;   // PARITY: the original fall motor (accel, spring, damp, uproot), per FALL_STEP_S
 	int32_t blockShots = 0;            // R7's one setting (config standing_block_shots): 0 shots pass standing plants, as in the original; 1 they stop there
 	template<class A> void Walk(A& a) { a(sinkLow, sinkHigh, fireLow, fireHigh, remove, spread, depth, tip, stepsPerSecond, singles, sinkEvery,
 		damageIgnite, fireIgnite, nukeIgnite, burningCap, burnLow, burnHigh, fellFraction, fellChance, fellFarSq, deathFellRadius, accel, spring, damp, uproot, blockShots); }

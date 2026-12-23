@@ -11,7 +11,7 @@
 namespace KT1::Core::Touches {
 
 constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
-constexpr int32_t RELEASE_HOLD = 18;   // DESIGN (anm_hold.lua): steps a product is held at its release animation
+constexpr float RELEASE_HOLD_S = 0.6f;   // DESIGN (anm_hold.lua): seconds a product is held at its release animation
 
 struct State {
 	bool begun = false, thinned = false;
