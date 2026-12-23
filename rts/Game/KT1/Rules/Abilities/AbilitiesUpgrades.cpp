@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Economy/TickPay.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Shields/ShieldState.h"
@@ -529,16 +530,27 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 	Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 }
 
+// PARITY:EC4a lua sim/Unit.lua:4835: a teleport is paid as an economy event, tick by tick. An upgrade is not: EnhanceTask.lua:72-78
+// goes on by the share it obtained
+static float TeleportTick(const AB::TaskNow& t) {
+	return Core::Economy::PayTick(1 / (t.time * static_cast<float>(Core::Economy::PAY_TICKS)), 1 - t.progress);
+}
+
 void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
 	const auto it = state.units.find(id);
 	if (it == state.units.end() || !it->second.task || it->second.task->serial != serial) return;
 	TaskNow& t = *it->second.task;
-	t.pend = t.pend - dp;
+	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
+	float counted = dp * factor;
+	if (teleport) {
+		const float tick = TeleportTick(t);
+		counted = Core::Economy::PayGrant(t.rest, tick, t.pend, dp, factor) ? tick : 0.0f;
+	} else t.pend = t.pend - dp;
 	if (Doors::Living(id) == nullptr) return;   // review 2026-11-25 #2: a settle after the death
 	const float step = dp * factor;
 	t.spentM = t.spentM + t.mass * step;
 	t.spentE = t.spentE + t.energy * step;
-	t.progress = std::min(1.0f, t.progress + step);
+	t.progress = std::min(1.0f, t.progress + counted);
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install)
 		if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrade_progress", t.progress);
 	if (t.progress >= 1 - AB::DONE) Complete(id, it->second);   // R8: full effect at 1
@@ -551,11 +563,11 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
 	float dp;
-	if (teleport) dp = 1 / (t.time * FPS);
+	if (teleport) dp = Core::Economy::PayAsk(t.rest, TeleportTick(t), t.pend, 1 / (t.time * FPS));
 	else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) dp = 1;   // CMD-007: a removal completes within one tick at any rate
 	else if (fx != fixed.end()) dp = 1 / (fx->second * FPS);
 	else dp = (Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id)) / t.work / FPS;   // R4, R9
-	dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
+	if (!teleport) dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
 	if (!(dp > AB::LEAST)) return;
 	t.pend = t.pend + dp;
 	if (fx != fixed.end() && !teleport) { Progress(id, t.serial, dp, 1); return; }

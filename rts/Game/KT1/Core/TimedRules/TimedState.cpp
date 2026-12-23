@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Economy/TickPay.h"
+
 namespace KT1::Core::TimedRules {
 
 namespace {
@@ -144,6 +146,7 @@ void TimedState::Init(int32_t maxUnits, const TimedRulesConfig& config) {
 	units.Own(pulseProtected);
 	units.Own(pulseOwed);
 	units.Own(pulsePending);
+	units.Own(pulseRest);
 	pulseCharging.Init(maxIds);
 	pulsers.Init(maxIds);
 	pulses.clear();
@@ -331,7 +334,7 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 		if (!any) continue;
 		state.pulseReady[ps] = step + c.reloadSteps;
 		state.pulseOwed[ps] = std::max(c.energy, 0.0f);             // the next pulse's charge starts with this one
-		state.pulsePending[ps] = 0;
+		state.pulsePending[ps] = state.pulseRest[ps] = 0;
 		if (state.pulseOwed[ps] > 0) state.pulseCharging.Insert(unit);
 		state.pulses.push_back({unit, team, step, 1});
 	}
@@ -348,6 +351,14 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 
 // what this charge costs its unit
 static float ChargeCost(const TimedContext& cx, const ChargeSlot& c) { return cx.defs.charges[c.weaponDef].cost * c.energy; }
+// its running tick
+static float ChargeTick(const TimedContext& cx, const ChargeSlot& c) {
+	const float whole = cx.defs.charges[c.weaponDef].drain * c.energy * c.speed / static_cast<float>(Economy::PAY_TICKS);
+	return Economy::PayTick(whole, ChargeCost(cx, c) - c.drawn);
+}
+static float PulseTick(const TimedContext& cx, float owed) {
+	return Economy::PayTick(cx.params.pulse.drain / static_cast<float>(Economy::PAY_TICKS), owed);
+}
 
 bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
@@ -361,7 +372,7 @@ bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 		// idle with its charge already spent
 		const ChargeSpec& spec = cx.defs.charges[c->weaponDef];
 		const bool carried = !spec.beam || world.EnergyCarries(world.UnitTeam(unit), spec.cost * c->energy, spec.drain * c->energy * (c->speed > 0 ? c->speed : 1.0f));
-		c->drawn = 0; c->charging = true; c->energy = 1; c->speed = 0;                          // R2: the next charge starts
+		c->drawn = c->rest = 0; c->charging = true; c->energy = 1; c->speed = 0;                // R2: the next charge starts
 		if (!carried) return false;
 		ChargeFired ev; ev.unit = unit; ev.weapon = weapon;
 		Tell(state, cx.params, step, ev, world);                                                // look only
@@ -395,7 +406,7 @@ void ChargeArm(TimedState& state, const TimedContext& cx, int32_t unit, TimedWor
 void ChargeSet(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float drawn, TimedWorld& world) {
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
 	if (c == nullptr) return;
-	c->drawn = drawn; c->started = true; c->charging = drawn < cx.defs.charges[c->weaponDef].cost; c->energy = 1; c->speed = 0;
+	c->drawn = drawn; c->started = true; c->charging = drawn < cx.defs.charges[c->weaponDef].cost; c->energy = 1; c->speed = 0; c->rest = 0;
 }
 
 void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float want, float share) {
@@ -405,8 +416,9 @@ void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_
 	if (s == DenseIndex::NONE) return;
 	if (weapon == PULSE_WEAPON) {
 		if (!state.pulseCharging.Contains(unit)) return;
-		state.pulsePending[s] = std::max(state.pulsePending[s] - want, 0.0f);
-		state.pulseOwed[s] -= want * share;
+		const float tick = PulseTick(cx, state.pulseOwed[s]);
+		if (!Economy::PayGrant(state.pulseRest[s], tick, state.pulsePending[s], want, share)) return;
+		state.pulseOwed[s] -= tick;
 		if (state.pulseOwed[s] <= PULSE_PAID) {
 			state.pulseOwed[s] = state.pulsePending[s] = 0;
 			state.pulseCharging.Erase(unit);
@@ -416,8 +428,13 @@ void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_
 	ChargeSlot& c = state.charge[s][weapon - 1];
 	if (!c.used) return;
 	const float cost = ChargeCost(cx, c);
-	c.pending -= want;
-	c.drawn += want * share;                                                                    // R4: scaled, kept at zero
+	if (!c.charging) {                                                                          // an answer after the last tick
+		c.pending = std::max(c.pending - want, 0.0f);
+		return;
+	}
+	const float tick = ChargeTick(cx, c);
+	if (!Economy::PayGrant(c.rest, tick, c.pending, want, share)) return;                       // PARITY:EC4a a tick paid in part does not count
+	c.drawn += tick;
 	if (c.drawn >= cost - cx.params.chargeReadyEpsilon) { c.drawn = cost; c.charging = false; }
 }
 
@@ -440,9 +457,8 @@ static void ChargePulses(TimedState& state, const TimedContext& cx, TimedWorld& 
 	for (const int32_t u : ids) {
 		const DenseIndex::Slot s = state.units.index.SlotOf(u);
 		if (s == DenseIndex::NONE || !world.ValidUnit(u) || world.DeadUnit(u)) { state.pulseCharging.Erase(u); continue; }
-		// the whole step's share until it is paid: asking only what is owed would shrink with a short army's grants and never end
-		if (!(state.pulseOwed[s] - state.pulsePending[s] > PULSE_PAID)) continue;
-		const float want = cx.params.pulse.drain / static_cast<float>(cx.params.stepsPerSecond);
+		const float want = Economy::PayAsk(state.pulseRest[s], PulseTick(cx, state.pulseOwed[s]), state.pulsePending[s],
+			cx.params.pulse.drain / static_cast<float>(cx.params.stepsPerSecond));
 		if (!(want > cx.params.chargeMinRequest)) continue;
 		state.pulsePending[s] += want;
 		world.RequestEnergy(world.UnitTeam(u), want, u, PULSE_WEAPON);
@@ -471,7 +487,8 @@ void RunCharges(TimedState& state, const TimedContext& cx, int32_t step, TimedWo
 				Tell(state, cx.params, step, ev, world);
 			}
 			if (c.charging && ChargeBegin(c, spec, u, world) && c.drawn < ChargeCost(cx, c)) {
-				const float want = std::min(spec.drain * c.energy * c.speed / static_cast<float>(cx.params.stepsPerSecond), ChargeCost(cx, c) - c.drawn - c.pending);
+				const float want = Economy::PayAsk(c.rest, ChargeTick(cx, c), c.pending,
+					spec.drain * c.energy * c.speed / static_cast<float>(cx.params.stepsPerSecond));
 				if (want > cx.params.chargeMinRequest) {
 					c.pending += want;
 					world.RequestEnergy(world.UnitTeam(u), want, u, i + 1);

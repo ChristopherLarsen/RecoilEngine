@@ -282,17 +282,17 @@ KT1_RATE_CASE("TMR-PULSE-ENERGY", "UAL0001 Chrono Dampener: the first pulse is f
 	KT1_CHECK(f.state.pulseCharging.Size() == 0);
 }
 
-KT1_CASE("TMR-PULSE-STALL", "with a tenth of the energy the next pulse waits until its 200 are in, and none comes without energy") {
+KT1_CASE("TMR-PULSE-STALL", "beside others at 75 % supply the next pulse waits until its ten ticks are paid in full, and none comes without energy") {
 	Fixture f;                                                   // 10 steps a second
 	f.Add(1, At(0, 0));
 	f.Add(2, At(2, 2));
 	SetPulse(f.state, 1, true);
-	f.share = 0.1f;                                              // 2 a step: 100 steps, longer than the reload's 50
+	f.share = 0.75f;                                             // PARITY:faf-re CEconomyEvent.cpp:714: 13 steps a tick, 130 in all; the reload is 50
 	f.Run(0);
 	f.world.paralyze.clear();
 	int32_t next = NONE;
-	for (int32_t s = 1; s < 140 && next == NONE; ++s) { f.Run(s); if (f.world.paralyze.count(2) != 0) next = s; }
-	KT1_CHECK(next >= 99 && next <= 101);
+	for (int32_t s = 1; s < 170 && next == NONE; ++s) { f.Run(s); if (f.world.paralyze.count(2) != 0) next = s; }
+	KT1_CHECK(next >= 129 && next <= 131);
 	f.share = 0;
 	f.world.paralyze.clear();
 	const float before = f.paid;
