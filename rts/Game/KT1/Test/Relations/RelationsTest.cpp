@@ -120,6 +120,19 @@ KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
 	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(0, 2) != nullptr);
 }
 
+KT1_CASE("RELATIONS-UNION", "PARITY:EC14d under union every ally commands every ally's army from the start, a computer's too; a left army lives on while an ally is there") {
+	State s;
+	s.control = "union";
+	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(1, 0) == nullptr);
+	KT1_CHECK(s.Commands(0, 1) && s.Commands(1, 0) && s.Commands(0, 2));   // of allies: the caller asks for the alliance
+	KT1_CHECK(!s.HandedOver(1));                                           // no hand-over: nobody has left
+	KT1_CHECK(State::OutlivesItsPlayers("union") && State::OutlivesItsPlayers("union_on_disconnect"));
+	for (const char* c : {"separate", "focus", "common"}) KT1_CHECK(!State::OutlivesItsPlayers(c));
+	KT1_CHECK(State::TakesOver(1, 0, true, true, false) && !State::TakesOver(1, 0, false, true, false));
+	// beaten: command stays while a human ally is in the match, and goes with the last one
+	KT1_CHECK(State::KeepsCommand(false, false) && State::KeepsCommand(true, true) && !State::KeepsCommand(true, false));
+}
+
 KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed over only under union_on_disconnect, and only while disconnected") {
 	State s;
 	s.disconnected.insert(1);

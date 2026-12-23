@@ -130,6 +130,7 @@ void Relations::Open() {   // mch_alliance.lua's Initialize
 	Doors::GameParam("mch_team_lock", lock ? 1.0f : 0.0f);
 	Begin();
 	Civilians();
+	CPlayer::UpdateControlledTeams();   // union: the allies command one another from the start
 }
 
 void Relations::Civilians() {   // 15-012: a start script's civilian armies; 15-025: neutral to the others when the option says so
@@ -302,7 +303,12 @@ bool RelationsApi::IsDisconnected(int32_t team) {
 
 bool RelationsApi::Controls(int32_t team, int32_t owner) {
 	const Relations* r = Relations::Find();
-	return r != nullptr && team != owner && Relations::Allied(team, owner) && r->state.Commands(team, owner);
+	if (r == nullptr || team == owner || !Relations::Allied(team, owner) || !r->state.Commands(team, owner)) return false;
+	if (r->state.control != "union" || !teamHandler.Team(team)->isDead) return true;
+	bool human = false;
+	for (int32_t t = 0; t < teamHandler.ActiveTeams() && !human; ++t)
+		human = t != team && t != teamHandler.GaiaTeamID() && Relations::Allied(team, t) && !teamHandler.Team(t)->isDead && MatchEndApi::Human(t);
+	return Core::Relations::State::KeepsCommand(true, human);
 }
 
 void RelationsApi::Defeated(int32_t team, int32_t f) {

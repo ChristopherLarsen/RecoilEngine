@@ -176,6 +176,12 @@ struct State {
 	const char* MayOrder(int32_t issuer, int32_t owner) const;    // of an ally: nullptr: yes, else why not
 	bool HandedOver(int32_t owner) const;                        // its allies hold real control of it (union_on_disconnect, owner disconnected)
 	bool Commands(int32_t issuer, int32_t owner) const;          // of an ally: the engine lets the issuer select and order it
+	// PARITY:lua/aibrain.lua:518 an army is abandoned only when every player who commands it has left; under `union` each allied
+	// human does from the start (lua/simInit.lua:461-475), under union_on_disconnect from the leaving on
+	static bool OutlivesItsPlayers(const std::string& control);
+	// PARITY:lua/sim/VictoryCondition/AbstractVictoryCondition.lua:304-345 a beaten player loses command of every army once no allied
+	// human army is left in the match, also where a computer ally fights on
+	static bool KeepsCommand(bool beaten, bool humanAllyInPlay) { return !beaten || humanAllyInPlay; }
 	void DropFocus(int32_t team);                                // a defeated army takes no army over and none takes it
 	// recheck 01-019: a connected player of army `taker` may take over abandoned army `owner`: allied both ways and not
 	// abandoned itself. Defeat does not count: the original lets a defeated ally rejoin by taking control

@@ -300,7 +300,7 @@ void MatchEnd::Left(uint8_t reason) {
 		const std::vector<int32_t> played = AiApi::Teams();
 		if (std::find(played.begin(), played.end(), team) != played.end()) continue;   // the computer already has it
 		bool taken = false;
-		if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
+		if (Core::Relations::State::OutlivesItsPlayers(MatchOptionsApi::Text("army_control", ""))) {
 			// recheck 01-019: any connected human ally, a defeated (spectating) one too, while its own army is not abandoned
 			for (int p = 0; p < playerHandler.ActivePlayers() && !taken; ++p) {
 				const CPlayer* c = playerHandler.Player(p);

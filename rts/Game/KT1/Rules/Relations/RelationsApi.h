@@ -23,7 +23,7 @@ void Abandoned(int32_t team, int32_t f);  // MCH-002 v6 R7: as Defeated by disco
 void Removing(int32_t team);              // its units are about to be destroyed: borrowed units go back, lent ones die
 void Reconnected(int32_t team);           // revoke temporary control on return or defeat
 void Disconnected(int32_t team);          // its allies may focus it (army_control union_on_disconnect); refreshes player control
-bool Controls(int32_t team, int32_t owner);   // a player of team holds control of owner's units by hand-over (CPlayer::SetControlledTeams)
+bool Controls(int32_t team, int32_t owner);   // a player of team holds control of owner's units by hand-over, focus or union (CPlayer::SetControlledTeams)
 bool IsDisconnected(int32_t team);       // its last player left and its allies took it over (recheck 01-019)
 }
 
