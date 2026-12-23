@@ -173,6 +173,7 @@ struct Game {
 		u.z = 1000;
 		u.heading = 77;
 		u.sinks = world.ground < 0;
+		u.wet = world.ground < 0 || y < 0;
 		world.units[unit] = u;
 	}
 	// the killing hit leaves the unit `over` of its maximum below zero, then it dies
@@ -249,6 +250,26 @@ KT1_CASE("WRECK-OWN-OVERKILL", "a death script's own overkill share counts inste
 	sunk.world.ground = -40;
 	sunk.Spawn(LAND, 1, -40);
 	KT1_CHECK(sunk.Kill(LAND, WALKSHIP, 0, 3).outcome == Outcome::Overkill);
+}
+
+KT1_CASE("WRECK-LAYER-MASS", "a wreck keeps less on the water, sub and sea-floor layers alone: in the shallows it is worth what it is ashore") {
+	// PARITY: lua/sim/Unit.lua:1795-1798; T1 is worth 80 metal and 100 energy ashore, half in our fixture's water
+	struct Place { const char* layer; float ground, share; };     // elmos
+	for (const Place& place : {Place{"land", 0, 1}, Place{"land", -4, 1}, Place{"air", -80, 1}, Place{"water", -80, 0.5f},
+			Place{"sub", -80, 0.5f}, Place{"seabed", -80, 0.5f}}) {
+		Game g;
+		g.world.ground = place.ground;
+		g.Spawn(LAND, 1, place.ground);
+		g.world.units[LAND].sinks = Timing::Sinks(place.layer);
+		g.world.units[LAND].wet = Timing::Wet(place.layer);
+		const Wreck w = g.Kill(LAND, T1, 0).wreck;
+		KT1_CHECK_MSG(Near(w.metal, 80 * place.share) && Near(w.energy, 100 * place.share) && w.water == (place.share < 1), place.layer);
+	}
+	Game g;                                   // the walking destroyer: no overkill ashore, the shallows too
+	g.world.ground = -4;
+	g.Spawn(LAND, 1, -4);
+	g.world.units[LAND].sinks = g.world.units[LAND].wet = false;
+	KT1_CHECK(Near(g.Kill(LAND, WALKSHIP, 0, 3).wreck.metal, 80));
 }
 
 KT1_CASE("WRECK-VETERAN-HEALTH", "DS-000172: a veteran's raised maximum does not reach its wreck; overkill still reads it") {
@@ -370,6 +391,7 @@ KT1_CASE("WRECK-AIR-LAYER", "an aircraft above deep water keeps its dry resource
 	g.world.ground = -48;
 	g.Spawn(LAND, 1, 90);
 	g.world.units[LAND].airborne = true;
+	g.world.units[LAND].wet = g.world.units[LAND].sinks = false;
 	const Result r = g.Kill(LAND, T1, 0);
 	KT1_CHECK(!r.wreck.water && Near(r.wreck.metal, 80) && Near(r.wreck.energy, 100));
 	g.Step(r.wreck.at);

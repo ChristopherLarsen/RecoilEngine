@@ -93,6 +93,7 @@ struct UnitFacts {
 	bool airborne = false;
 	bool crashing = false;     // it was shot down and has just reached the ground
 	bool sinks = false;        // Timing::Sinks, as the unit script asks for its hull
+	bool wet = false;          // Timing::Wet: its wreck keeps less
 };
 
 struct FeatureFacts {

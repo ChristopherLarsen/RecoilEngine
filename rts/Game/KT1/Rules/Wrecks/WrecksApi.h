@@ -5,6 +5,7 @@
 #define KT1_RULES_WRECKS_API_H
 
 #include <cstdint>
+#include <string_view>
 
 #include "Game/KT1/Core/Wrecks/DeathVariants.h"
 
@@ -20,6 +21,7 @@ enum class Made : uint8_t { Unknown, None, Held, Placed };
 
 bool Active();
 bool PendingFor(int unit);
+std::string_view LayerAtDeath(const CUnit& unit);   // land, water, sub, seabed or air
 bool DiesOverWater(const CUnit& unit);   // it sinks: a mobile unit by its layer, an aircraft or a structure by the ground below it
 int DueOf(int unit);          // the step its waiting wreck appears; -1: none waits
 // which of its death animations a unit killed at this step plays, and how fast: always the same answer, on or off, before and after a load

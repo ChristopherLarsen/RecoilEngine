@@ -33,6 +33,13 @@
 
 namespace KT1::Wrecks {
 
+// PARITY: a shot down aircraft is on Land or Water as it comes down (faf-re unit/CUnitMotion.cpp:2146-2160)
+std::string_view LayerAtDeath(const CUnit& unit) {
+	if (!unit.unitDef->canfly) return SupComLayer::Name(unit);
+	if (unit.IsInAir() && !unit.IsInWater() && !unit.IsCrashing()) return "air";
+	return CGround::GetHeightReal(unit.pos.x, unit.pos.z) < 0.0f ? "water" : "land";
+}
+
 // PARITY: lua/sim/units/AirUnit.lua:122-126, 146-155: an aircraft sinks where it falls into water, whatever its layer
 bool DiesOverWater(const CUnit& unit) {
 	if (unit.unitDef->IsImmobileUnit() || unit.unitDef->canfly) return CGround::GetHeightReal(unit.pos.x, unit.pos.z) < 0.0f;
@@ -98,6 +105,7 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.airborne = u->unitDef->canfly && u->IsInAir() && !u->IsInWater();
 	f.crashing = u->IsCrashing();
 	f.sinks = DiesOverWater(*u);
+	f.wet = CW::Timing::Wet(LayerAtDeath(*u));
 	return f;
 }
 

@@ -50,6 +50,8 @@ inline float SinkSeconds(float scale, float depth, float blast, float accel) {
 // PARITY: lua/sim/Unit.lua:1980-1987 ShallSink: a mobile unit sinks from the Water and Sub layers alone, never in the shallows or on the
 // sea floor. layer: Sim/MoveTypes/SupComLayer.h
 inline bool Sinks(std::string_view layer) { return layer == "water" || layer == "sub"; }
+// PARITY: lua/sim/Unit.lua:1795: the layers whose wrecks keep less
+inline bool Wet(std::string_view layer) { return Sinks(layer) || layer == "seabed"; }
 // how long a dead hull is held: a sinking one until its wreck is due on the sea floor (`seaS`), any other as its wreck on land
 inline float HullSeconds(bool sinks, float delay, float seaS, float landAnimS) {
 	if (sinks) return seaS > delay ? seaS : delay;
