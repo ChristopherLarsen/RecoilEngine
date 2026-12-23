@@ -15,6 +15,7 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Lua/LuaParser.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/StringHash.h"
@@ -117,6 +118,8 @@ int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L,
 	}
 	if (callin == "UnitCreated" && lua_isnumber(L, first + 3)) Created(unit, def, lua_toint(L, first + 3));   // DESIGN: the call-in's arguments
 	if (callin == "UnitGiven") {
+		// V19: the product in the making does not change owner (PARITY: lua/SimUtils.lua:380); asked before the books forget it
+		if (auto* b = dynamic_cast<CBuilder*>(Doors::Unit(unit)); b != nullptr && b->KT1InsideJob() != nullptr) b->StopBuild();
 		LeaveBays(unit);
 		state.UnitGone(unit);
 	}

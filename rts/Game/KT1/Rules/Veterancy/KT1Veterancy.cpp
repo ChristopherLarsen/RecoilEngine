@@ -35,6 +35,7 @@
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -143,6 +144,8 @@ public:
 			for (const CUnit::TransportedUnit& tu : x->transportedUnits) if (tu.unit != nullptr) out.push_back(tu.unit->id);
 		if (const CFactory* f = dynamic_cast<const CFactory*>(x); f != nullptr && f->curBuild != nullptr && f->curBuild->beingBuilt)
 			out.push_back(f->curBuild->id);                    // port 13-104: a factory's unfinished job counts as its cargo
+		if (const CBuilder* b = dynamic_cast<const CBuilder*>(x); b != nullptr && b->KT1InsideJob() != nullptr)
+			out.push_back(b->curBuild->id);                    // V19: and a mobile factory's, made inside it
 		const KT1::Carry* c = KT1::Carry::Find();
 		if (c == nullptr) return;
 		const auto it = c->state.stored.find(t);

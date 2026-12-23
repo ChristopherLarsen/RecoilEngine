@@ -717,6 +717,7 @@ public:
 		look.erase(it);
 	}
 	void NativeNuclear(bool on) { book.nuclear = on; }
+	void NativeCargoOpen(bool on) { book.cargoOpen += on ? 1 : -1; }
 	bool NativeMissileStop(const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t owner, float damage, const float* heights) {
 		return book.MissileStop(state, prev, at, ally, owner, damage, gs->frameNum, world, heights);
 	}
@@ -960,6 +961,7 @@ int32_t Ring(const float (&pos)[3], float inner, float radius, float damage, int
 	return Active() ? ShieldsRule::Live()->NativeRing(pos, inner, radius, damage, allyTeam, owner) : 0;
 }
 void Nuclear(bool on) { if (Active()) ShieldsRule::Live()->NativeNuclear(on); }
+void CargoOpen(bool on) { if (Active()) ShieldsRule::Live()->NativeCargoOpen(on); }
 bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage, const float* heights) {
 	return Active() && ShieldsRule::Live()->NativeMissileStop(prev, at, allyTeam, owner, damage, heights);
 }

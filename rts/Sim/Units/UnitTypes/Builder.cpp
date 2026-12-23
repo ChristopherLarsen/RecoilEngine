@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
 #include "Game/KT1/Core/Builders/WorkWeapons.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"   // KT1 hook: V19
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
@@ -801,9 +802,19 @@ void CBuilder::StartRestore(float3 centerPos, float radius)
 }
 
 
+CUnit* CBuilder::KT1InsideJob() const
+{
+	if (curBuild == nullptr || curBuild->isDead)
+		return nullptr;
+	return KT1::ExpApi::LostWithJob(curBuild->id, id, curBuild->beingBuilt) ? curBuild : nullptr;
+}
+
 void CBuilder::StopBuild(bool callScript)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 hook: V19, a mobile factory's unfinished product goes with its job (PARITY: units/UEL0401/UEL0401_script.lua:103-111,
+	// lua/defaultcomponents.lua OnStopBuildWithStorage)
+	CUnit* job = KT1InsideJob();
 	if (curBuild != nullptr)
 		DeleteDeathDependence(curBuild, DEPENDENCE_BUILD);
 	if (curReclaim != nullptr)
@@ -835,6 +846,9 @@ void CBuilder::StopBuild(bool callScript)
 		script->StopBuilding();
 
 	SetHoldFire(false);
+
+	if (job != nullptr) // last: its death calls back here
+		job->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_CANCEL);
 }
 
 

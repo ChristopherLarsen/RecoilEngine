@@ -5,6 +5,7 @@
 #define KT1_CORE_GIANTS_CLAW_H
 
 #include <algorithm>
+#include <iterator>
 
 namespace KT1::Core::Giants {
 
@@ -26,6 +27,10 @@ inline float ClawStep(float speed, float distance, int fps) { return std::min(sp
 
 // PARITY:units ual0401: the arms are its second and third weapons, and each holds a unit of its own
 constexpr int CLAW_SLOTS[] = {1, 2};
+// PARITY:units/UAL0401/UAL0401_Script.lua:30-44: a weapon of a clawed giant that is no arm lets go of what any arm holds
+inline bool LetsGoOfHeld(bool held, bool clawed, int weapon) {
+	return held && clawed && std::find(std::begin(CLAW_SLOTS), std::end(CLAW_SLOTS), weapon) == std::end(CLAW_SLOTS);
+}
 constexpr int CLAW_TICK = 3;                    // REQ OUT-0001: frames of one of the original's ticks
 constexpr int CLAW_REST = 5 * CLAW_TICK;        // PARITY:lua ADFTractorClaw OnInvalidTargetThread: an arm that fired at a unit it cannot take
 // PARITY:units ual0401 TractorDamageInterval, 10 ticks between two hits. The script waits for one more than that, and the

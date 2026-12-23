@@ -69,6 +69,9 @@ struct ShieldBook {
 	std::map<std::pair<int32_t, int32_t>, Blast> byShooter;   // (weapon def, attacker or NONE)
 	int32_t blastSeq = 0;
 	bool nuclear = false;   // set while an instant strategic warhead deals its damage; not saved
+	// above 0 while a strategic warhead or a command unit's death deals its damage: a transport shield does not cover its
+	// cargo then. PARITY: units/XEA0306/XEA0306_script.lua:81-86 (Nuke and Deathnuke); a count, as deaths chain; not saved
+	int32_t cargoOpen = 0;
 
 	const ShotDef* Shot(int32_t weapon) const {
 		return (weapon >= 0 && static_cast<size_t>(weapon) < shots.size() && shots[weapon].known) ? &shots[weapon] : nullptr;

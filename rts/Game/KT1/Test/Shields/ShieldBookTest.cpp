@@ -534,6 +534,23 @@ KT1_CASE("SHD-PREDAMAGED", "CMB-012 R1 the carrier and cargo; CMB-011 the excess
 	KT1_CHECK(stopped);
 }
 
+KT1_CASE("V19-CARGO-DEATHNUKE", "a warhead or a command death reaches the cargo of a shielded transport (XEA0306_script.lua:81-86); the transport's own shield still takes its part") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {0, 0, 0, 0};
+	s.UnitCreated(5, TRANSPORT);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 5, SHOT, NONE, 7}, 10, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+	b.cargoOpen = 1;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 5, SHOT, NONE, 7}, 10, 2, stopped, w, w), 10.0f);
+	KT1_CHECK(!stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {5, NONE, SHOT, NONE, 7}, 10, 3, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+}
+
 KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a personal shield still takes its part (08-003)") {
 	{	// nuclear on: a blast from just outside (104.5 elmos, bubble radius 100) is neither absorbed nor sheltered
 		ShieldState s = Make();
