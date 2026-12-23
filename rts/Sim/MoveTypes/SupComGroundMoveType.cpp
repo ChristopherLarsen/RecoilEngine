@@ -4457,13 +4457,10 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	if (normal.SqLength() <= 0.0f)
 		return;
 
-	// recoil tilt (03-068, skipped for upright above): the tilt offset is in unit up space (the original adds it
-	// to (0,1,0)), so it joins the unit plane normal, not the unnormalised cross product; a zero tilt keeps the
-	// existing path bitwise
-	// PARITY (faf-re unit/CUnitMotion.cpp:4690-4701): a hover unit's wobble is added with the tilt, in one sum
+	// hover lean and wobble (03-064, skipped for upright above): the offset is in unit up space (the original adds it to (0,1,0)),
+	// so it joins the unit plane normal, not the unnormalised cross product; a zero one keeps the existing path bitwise
 	float3 upDir = normal.Normalize();
-	const KT1::Core::Recoil::Tilt shown = !hover ? KT1::Core::Recoil::ShownTilt(recoilTilt, gs->frameNum) :
-		KT1::Core::Recoil::Tilt{KT1::Core::Move::HoverLean::LeanX(hoverLean, recoilTilt, gs->frameNum), KT1::Core::Move::HoverLean::LeanZ(hoverLean, recoilTilt, gs->frameNum)};
+	const KT1::Core::Recoil::Tilt shown = KT1::Core::Move::HoverLean::ShownOnGround(hover, hoverLean, recoilTilt, gs->frameNum);
 	if (shown.rx != 0.0f || shown.rz != 0.0f)
 		upDir = (upDir + float3{shown.rx, 0.0f, shown.rz}).Normalize();
 

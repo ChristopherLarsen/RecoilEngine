@@ -87,6 +87,23 @@ KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a hover unit's shots do not rock it: the imp
 	KT1_CHECK(quiet.t.rx == lean && LeanX(quiet, 12 * n) == lean);
 }
 
+KT1_RATE_CASE("HOVER-LEAN-ASHORE", "a floating unit that comes ashore rocking stands on the plain ground normal; its tilt is kept and shows again on the water") {
+	namespace Recoil = KT1::Core::Recoil;
+	const int n = testCase.StepsPerSecond() / 10;
+	Hull h;
+	Recoil::Add(h.t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, Recoil::BLEND);
+	Recoil::StepFrame(h.t, 0, true);
+	const float left = h.t.rx;
+	KT1_CHECK(left != 0.0f);
+	for (int f = n; f < 5 * n; ++f) {
+		Recoil::StepFrame(h.t, f, false);
+		const Tilt ashore = ShownOnGround(false, h, h.t, f);
+		KT1_CHECK(ashore.rx == 0.0f && ashore.rz == 0.0f && h.t.rx == left);
+	}
+	KT1_CHECK(Recoil::ShownTilt(h.t, 5 * n - 1).rx == left);
+	KT1_CHECK(ShownOnGround(true, h, h.t, 5 * n - 1).rx == LeanX(h, 5 * n - 1));
+}
+
 KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 5 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
 	Hull s;
 	s.rng = 12345u;

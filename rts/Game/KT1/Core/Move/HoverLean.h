@@ -120,6 +120,12 @@ inline void Hold(const State& s, Tilt& t, int frame) {
 inline float LeanX(const State& s, const Tilt& t, int frame) { return Recoil::Shown(t.fromX, t.rx + s.wobOffX, frame); }
 inline float LeanZ(const State& s, const Tilt& t, int frame) { return Recoil::Shown(t.fromZ, t.rz + s.wobOffZ, frame); }
 
+// what the snap to the ground adds to the ground normal. PARITY (faf-re unit/CUnitMotion.cpp:4643, 4691-4700): a hover unit's tilt and
+// wobble in one sum, and nothing for any other: the tilt a floating unit brings ashore is kept, and shows when it is on the water again
+inline Tilt ShownOnGround(bool hover, const State& s, const Tilt& t, int frame) {
+	return hover ? Tilt{LeanX(s, t, frame), LeanZ(s, t, frame)} : Tilt{};
+}
+
 } // namespace KT1::Core::Move::HoverLean
 
 #endif
