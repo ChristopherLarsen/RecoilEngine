@@ -193,6 +193,20 @@ struct FerryRoute {                  // ferries[t]
 	Step lastLoad = NO_STEP;         // when the cargo count last rose
 };
 
+// MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268): what a ferry's rider was ordered to do behind its boarding. Boarding and
+// the set-down clear a unit's queue here, so the rule keeps the orders and gives them again once the unit is down.
+struct LaterOrder {
+	int32_t command = 0;
+	uint8_t options = 0;
+	std::vector<float> params;
+};
+struct RiderOrders {
+	UnitId unit = NO_UNIT;
+	UnitId transport = NO_UNIT;      // the one it was sent aboard
+	bool down = false;               // set down: due
+	std::vector<LaterOrder> orders;
+};
+
 struct Failure {                     // GG.Ord.failures (test instruments)
 	UnitId unit = NO_UNIT;
 	Step step = NO_STEP;
@@ -315,6 +329,7 @@ public:
 	std::vector<FallbackRecord> fallbacks;
 
 	std::vector<Failure> failures;   // dev instrument, never compared
+	std::vector<RiderOrders> riderOrders;   // ferry riders with orders behind their boarding, in the order they were sent aboard
 };
 
 // PARITY: what an upgraded structure takes from the one it replaces; nullopt: the old unit is not tracked

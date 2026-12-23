@@ -180,6 +180,27 @@ KT1_CASE("FERRY-LEAVE", "13-030/032: released or transferred units leave every q
 	KT1_CHECK(Orders::FirstFerry(s, 7) == 13);
 }
 
+KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {
+	Orders::State s;
+	const auto aboard = [](int u, int) { return u != 5; };
+	bool lifted = true;
+	const auto carried = [&](int) { return lifted; };
+	Orders::KeepRiderOrders(s, 3, 9, {{10, 32, {100, 0, 200}}});
+	Orders::KeepRiderOrders(s, 5, 9, {{10, 0, {1, 0, 2}}});
+	Orders::KeepRiderOrders(s, 6, 9, {});                    // nothing queued: nothing kept, it stays where it is set down
+	KT1_CHECK_EQ(s.riderOrders.size(), 2u);
+	KT1_CHECK(Orders::TakeRiderOrders(s, aboard, carried).empty());
+	KT1_CHECK(s.riderOrders.size() == 1 && s.riderOrders[0].unit == 3);   // 5 was ordered elsewhere
+	Orders::RiderSetDown(s, 3, 9, {{15, 32, {7, 0, 8}}});    // and one order queued while it was carried
+	Orders::RiderSetDown(s, 6, 9, {{10, 32, {7, 0, 9}}});    // only one queued while it was carried
+	KT1_CHECK(Orders::TakeRiderOrders(s, aboard, carried).empty());       // not off the transport yet in this step
+	lifted = false;
+	const auto due = Orders::TakeRiderOrders(s, aboard, carried);
+	KT1_CHECK(due.size() == 2 && due[0].unit == 3 && due[0].orders.size() == 2 && due[1].unit == 6);
+	KT1_CHECK(due[0].orders[0].command == 10 && due[0].orders[1].command == 15);
+	KT1_CHECK(s.riderOrders.empty());
+}
+
 KT1_CASE("QFIELD-LOOSE-PACE", "Q-FIELD (FRM-001 R5): a group travels at one common pace, capped, and forms at the goal") {
 	using namespace KT1::Core::Formations;
 	SpeedValues v;   // SF-FRM-8 values, as FRM-CORE cases K to O

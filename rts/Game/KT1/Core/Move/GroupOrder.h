@@ -16,6 +16,9 @@ inline uint64_t IssueId(int32_t frame, uint32_t countInFrame) {
 	return (uint64_t(uint32_t(frame)) << 16) | uint64_t((countInFrame & 0xFFFFu) + 1u);   // never 0
 }
 
+// A formation order's batch, answered in a later pass: the upper half of the counts, which no frame's player orders reach
+inline uint64_t BatchIssueId(int32_t frame, uint32_t batchInFrame) { return IssueId(frame, 0x8000u + (batchInFrame & 0x7FFEu)); }
+
 // The order count within a frame: restarts each new frame
 inline uint32_t NextCountInFrame(int32_t frame, int32_t lastFrame, uint32_t lastCount) {
 	return frame == lastFrame ? lastCount + 1u : 0u;

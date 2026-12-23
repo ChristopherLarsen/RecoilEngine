@@ -106,9 +106,9 @@ template<class L> Flat FarthestClear(std::span<const Flat> route, Flat at, Num r
 	}
 	return route.empty() ? at : route.front();
 }
-// R6: the lag a member's share of the group's speed is worked from. The leader's counts too: it slows while the others trail. A
-// follower on a path of its own keeps the plain share (`middle`).
-inline Num ShareLag(bool leads, bool ownPath, Num lag, Num middle) { return ownPath && !leads ? middle : lag; }
+// R6: a follower on a path of its own has a fixed share of the group's speed (OwnPathWant). The leader never does: it slows while the
+// others trail.
+inline bool FixedShare(bool leads, bool ownPath) { return ownPath && !leads; }
 // `v` cut to at most `len`
 Flat ClampLength(Flat v, Num len);
 // the point on the map nearest `p`; `last`: the map's far corner, elmos. A place beside a leader at the edge can lie outside.

@@ -69,6 +69,41 @@ void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::F
 	}
 }
 
+bool LoadsOnto(const Command& c, int t) { return c.GetID() == CMD_LOAD_ONTO && c.GetNumParams() == 1 && static_cast<int>(c.GetParam(0)) == t; }
+bool GuardsMarker(const Command& c, CO::UnitId marker) { return c.GetID() == CMD_GUARD && c.GetNumParams() == 1 && c.GetParam(0) == static_cast<float>(marker); }
+
+// MO11: the rider's own orders, without the ones that bring it aboard
+std::vector<CO::LaterOrder> OwnOrders(const CUnit& u, int t, CO::UnitId marker) {
+	std::vector<CO::LaterOrder> own;
+	for (const Command& c : u.commandAI->commandQue) {
+		if (c.IsInternalOrder() || LoadsOnto(c, t) || GuardsMarker(c, marker)) continue;
+		CO::LaterOrder o;
+		o.command = c.GetID();
+		o.options = c.GetOpts();
+		for (unsigned i = 0; i < c.GetNumParams(); ++i) o.params.push_back(c.GetParam(i));
+		own.push_back(std::move(o));
+	}
+	return own;
+}
+
+// MO11: a rider that is down goes on with its own orders. Called every step, outside the engine's set-down, which stops the unit
+void GiveRiderOrders(CO::State& s) {
+	if (s.riderOrders.empty()) return;
+	::KT1::Pickup* pickup = ::KT1::Pickup::Find();
+	const auto due = CO::TakeRiderOrders(s, [&](CO::UnitId r, CO::UnitId t) {
+		const CUnit* u = U(r);
+		if (u == nullptr || u->isDead) return false;
+		if (u->GetTransporter() != nullptr) return u->GetTransporter()->id == t;
+		const CCommandQueue& q = u->commandAI->commandQue;
+		return (!q.empty() && LoadsOnto(q.front(), t)) || (pickup != nullptr && pickup->Loading(t, r));
+	}, [](CO::UnitId r) { const CUnit* u = U(r); return u != nullptr && u->GetTransporter() != nullptr; });
+	for (const CO::RiderOrders& k : due) {
+		const CUnit* u = U(k.unit);
+		if (u == nullptr || u->isDead) continue;
+		for (const CO::LaterOrder& o : k.orders) Give(k.unit, o.command, o.params, o.options | SHIFT_KEY);
+	}
+}
+
 // after the drop: back through the route points in reverse, then to the wait spot (PARITY: faf-re CUnitFerryTask)
 void Return(CO::State& s, int t, const CO::FerryRoute& fr, const CO::FerryFacts& facts, const CO::FerryParams& p) {
 	std::uint8_t opts = 0;
@@ -114,12 +149,10 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 		if (u == nullptr || u->isDead || u->team != tr->team) return true;
 		if (u->GetTransporter() != nullptr) return false;
 		const CCommandQueue& rq = u->commandAI->commandQue;
-		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
+		if (!rq.empty() && LoadsOnto(rq.front(), t)) { ++boarding; return false; }
 		// UI-GAP-024 v6 R7: handed to the transport's pickup (sent straight to it, case I, or by a Load below): still boarding
 		if (pickup != nullptr && pickup->Loading(t, r)) { ++boarding; return false; }
-		const auto guard = CO::FindFerryGuard(rq, [&](const Command& c) {
-			return c.GetID() == CMD_GUARD && c.GetNumParams() == 1 && c.GetParam(0) == static_cast<float>(fr.marker);
-		}, [](const Command& c) { return c.IsInternalOrder(); });
+		const auto guard = CO::FindFerryGuard(rq, [&](const Command& c) { return GuardsMarker(c, fr.marker); }, [](const Command& c) { return c.IsInternalOrder(); });
 		if (guard == CO::FerryGuard::Active) guarding.push_back(r);
 		return guard == CO::FerryGuard::Missing;
 	});
@@ -142,6 +175,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;
 			case K::Load:   // UI-GAP-024 v4 R7: the unit walks to the stopped transport (its own load-onto order; GLUE's pickup)
 			{
+				if (const CUnit* rider = U(act.unit)) CO::KeepRiderOrders(s, act.unit, t, OwnOrders(*rider, t, fr.marker));   // MO11: the order aboard replaces its queue
 				const float onto[] = {static_cast<float>(t)};
 				Give(act.unit, CMD_LOAD_ONTO, onto, 0);
 				break;
@@ -200,6 +234,7 @@ void RunSelfDestructs(const SimContext& c) {
 void RunFerries(const SimContext& c) {
 	CO::State* s = State();
 	if (s == nullptr || c.check) return;
+	GiveRiderOrders(*s);
 	CO::FerryParams p = CO::MakeFerryParams(Config());
 	if (c.frame % p.period != 0) return;
 	if (Times().lift >= 0) p.leaveDelay = Times().lift * static_cast<float>(Core::Rate::StepsPerSecond());   // ferry_lift_delay, as MakeFerryParams scales leave_delay_s
@@ -257,13 +292,17 @@ public:
 		const auto slot = s->SlotOf(t->id);
 		if (slot == Core::DenseIndex::NONE || !CO::StopOnSetDown(s->ferry[slot], u->id)) return;
 		// The completion pass must not stop this rider again after the player has issued another order.
+		CO::RiderSetDown(*s, u->id, t->id, u->team == t->team ? OwnOrders(*u, t->id, s->ferry[slot].marker) : std::vector<CO::LaterOrder>{});
 		CO::ForgetFerryUnit(*s, u->id);
 		if (u->team == t->team) Give(u->id, CMD_STOP, {}, 0);
 	}
 private:
 	static void Leave(const CUnit* u) {
 		CO::State* s = State();
-		if (s != nullptr && u != nullptr && !Check::InCheck(SYSTEM)) CO::ForgetFerryUnit(*s, u->id);
+		if (s != nullptr && u != nullptr && !Check::InCheck(SYSTEM)) {
+			CO::ForgetFerryUnit(*s, u->id);
+			CO::KeepRiderOrders(*s, u->id, CO::NO_UNIT, {});
+		}
 	}
 };
 

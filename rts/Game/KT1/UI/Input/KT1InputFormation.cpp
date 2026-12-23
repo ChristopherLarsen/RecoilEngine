@@ -336,13 +336,13 @@ private:
 			Call("WG.hudOrderLines.Ack", args);
 		}
 		if (d.plan) Sound("formation_confirm");
-		const size_t sent = d.sent.size(), dropped = d.dropped.size();
+		const size_t dropped = d.dropped.size();
 		if (d.orders.empty() && dropped > 0) {
 			refusal = Why(d.dropped[0], press);
 			Tell("Order refused: " + refusal);
-		} else if (sent + dropped > 0) {                    // PLACEHOLDER wording
-			refusal = NoPlace(sent + dropped);
-			Tell(refusal + (dropped == 0 ? ": sent to the point" : sent == 0 ? ": left out" : ": sent to the point or left out"));
+		} else if (dropped > 0) {                           // PLACEHOLDER wording
+			refusal = NoPlace(dropped);
+			Tell(refusal + ": left out");
 		}
 	}
 	static std::string NoPlace(size_t n) { return std::to_string(n) + (n == 1 ? " unit cannot stand in its place" : " units cannot stand in their place"); }

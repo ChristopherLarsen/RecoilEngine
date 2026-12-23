@@ -301,8 +301,7 @@ struct FormationParams {   // the order's params L.P_* (present: the param is th
 	Num x = 0, z = 0, fx = 0, fz = 0, kind = 0, order = 0;
 	bool hasTravel = false;
 	Num travel = 0;
-	// DS-000095: x, z is the point the order was given at; a click's slots are laid from another origin, so that they
-	// are centred on that point
+	// DS-000095: x, z is the point the order was given at; an order may lay its slots from another origin (none of ours does now)
 	bool hasOrigin = false;
 	Num originX = 0, originZ = 0;
 	Num LayX() const { return hasOrigin ? originX : x; }

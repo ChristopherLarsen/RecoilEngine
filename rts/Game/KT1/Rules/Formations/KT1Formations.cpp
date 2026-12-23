@@ -23,6 +23,7 @@
 #include <unordered_set>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
@@ -779,7 +780,7 @@ void Formations::RunPass(const std::string& name, int frame) {
 		RingFrame(frame);
 		return;
 	}
-	Serve();
+	Serve(frame);
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) LeadPass(frame);
 	if (frame % Core::Rate::Every(LAG_S) == 0) Lags();
 	std::vector<int32_t> keys;
@@ -791,9 +792,10 @@ void Formations::RunPass(const std::string& name, int frame) {
 	}
 }
 
-void Formations::Serve() {
+void Formations::Serve(int frame) {
 	const std::vector<F::Batch> list = std::move(state.batches);
 	state.batches.clear();
+	uint32_t batch = 0;
 	for (const F::Batch& b : list) {
 		const F::FormationParams p = b.Params();
 		MoveOrder o;
@@ -808,7 +810,11 @@ void Formations::Serve() {
 		o.hasOrigin = p.hasOrigin;
 		o.originX = p.originX;
 		o.originZ = p.originZ;
+		// MO3b (PARITY:DS-000029): one group order is one command, so its units do not push each other. The order comes here without
+		// the player's mark; each batch gets its own, apart from those of the player's orders of this frame
+		Command::kt1IssueScope = Core::Move::BatchIssueId(frame, batch++);
 		Move(b.units, o);
+		Command::kt1IssueScope = 0;
 		++state.served;
 		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
 		Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);
@@ -926,8 +932,10 @@ void Formations::Lags() {
 				F::HoldRecord& m = state.held[lags[i].first];
 				const bool fly = InfoOf(*u).fly;
 				const Num ref = fly ? airRef : groundRef;
-				const bool ownPath = form && !fly && OnOwnPath(*u);   // FRM-006 R6: the plain share, but not for the leader
-				const Num want = F::TravelWant(F::ShareLag(u->id == g.leader, ownPath, lags[i].second, ref), ref, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
+				const bool ownPath = form && !fly && OnOwnPath(*u);   // FRM-006 R6
+				const Num slowest = fly ? airSlowest : groundSlowest;
+				const Num want = F::FixedShare(u->id == g.leader, ownPath) ? F::OwnPathWant(slowest, owns[i])
+					: F::TravelWant(lags[i].second, ref, slowest, owns[i], fly, m, g.speed);
 				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;

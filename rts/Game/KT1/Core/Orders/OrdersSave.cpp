@@ -19,6 +19,8 @@ constexpr size_t GOAL_BYTES = 20;    // DESIGN: GoalCellRecord as written below
 constexpr size_t ARRIVAL_BYTES = 8;  // DESIGN: FerryArrival as written below
 constexpr size_t VIA_BYTES = 4;      // DESIGN: one route-point coordinate
 constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
+constexpr size_t RIDER_BYTES = 13;   // DESIGN: RiderOrders with no order, as written below
+constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
 constexpr size_t RING_BYTES = 17;    // DESIGN: RingEntry as written below
@@ -391,6 +393,16 @@ void SaveState(const State& s, Writer& w) {
 	w.Bool(s.settingFire); w.Bool(s.givingFerryOrder); w.I32(s.fillSquaresUsed); w.I32(s.routeEngine);
 	PutCount(w, s.failures.size());
 	for (const Failure& f : s.failures) { w.I32(f.unit); w.I32(f.step); PutEnum(w, f.why); }
+	PutCount(w, s.riderOrders.size());
+	for (const RiderOrders& k : s.riderOrders) {
+		w.I32(k.unit); w.I32(k.transport); w.Bool(k.down);
+		PutCount(w, k.orders.size());
+		for (const LaterOrder& o : k.orders) {
+			w.I32(o.command); w.U8(o.options);
+			PutCount(w, o.params.size());
+			for (const float v : o.params) w.F32(v);
+		}
+	}
 }
 
 bool LoadState(State& s, Reader& r) {
@@ -421,6 +433,20 @@ bool LoadState(State& s, Reader& r) {
 	for (Failure& f : s.failures) {
 		f.unit = r.I32(); f.step = r.I32();
 		if (!GetEnum(r, f.why, FailReason::NoProgress)) return false;
+	}
+	if (!GetCount(r, n, maxUnits, RIDER_BYTES)) return false;
+	s.riderOrders.assign(n, {});
+	for (RiderOrders& k : s.riderOrders) {
+		k.unit = r.I32(); k.transport = r.I32(); k.down = r.Bool();
+		if (!InUnits(k.unit, maxUnits) || !InUnits(k.transport, maxUnits)) return false;
+		if (!GetCount(r, n, MOST, LATER_BYTES)) return false;
+		k.orders.assign(n, {});
+		for (LaterOrder& o : k.orders) {
+			o.command = r.I32(); o.options = r.U8();
+			if (!GetCount(r, n, MOST, sizeof(float))) return false;
+			o.params.assign(n, 0.0f);
+			for (float& v : o.params) v = r.F32();
+		}
 	}
 	s.turnThisStep.clear();
 	s.issued.clear();

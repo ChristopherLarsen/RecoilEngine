@@ -296,16 +296,17 @@ KT1_CASE("FRM-006-AIM-KEPT", "R3: the point is kept until half the way to it is 
 	KT1_CHECK(aim.Due(5, {0, 10}, 310));
 }
 
-KT1_CASE("FRM-006-LEADER-WAITS", "R6: the leader's own distance counts, so it slows while members trail; a follower on its own path keeps the plain share") {
+KT1_CASE("FRM-006-LEADER-WAITS", "R6: the leader's own distance counts, so it slows while members trail; a follower on its own path has 0.85 of the group speed") {
 	// the leader 20 from its point, one member 20 and one 26 from theirs: the middle is 23
 	const Num middle = MidpointLag(std::vector<Num>{20, 20, 26});
 	KT1_CHECK_EQ(middle, Num(23));
 	const Num plain = LawWant(middle, middle, 10, 10, false);
-	const Num leader = LawWant(ShareLag(true, true, 20, middle), middle, 10, 10, false);
-	KT1_CHECK(Near(plain, 8.4f));
-	KT1_CHECK(Near(leader, 10 * 0.84f * (1 - 0.104f * 5.2f)));
-	KT1_CHECK_EQ(LawWant(ShareLag(false, true, 26, middle), middle, 10, 10, false), plain);
-	KT1_CHECK(LawWant(ShareLag(false, false, 26, middle), middle, 10, 10, false) > plain);
+	const Num leader = LawWant(20, middle, 10, 10, false);
+	KT1_CHECK(Near(plain, 8.5f));
+	KT1_CHECK(Near(leader, 4.25f));                    // 3 under the middle: 1 - 0.1 x 5
+	KT1_CHECK(!FixedShare(true, true) && !FixedShare(false, false) && FixedShare(false, true));
+	KT1_CHECK(Near(OwnPathWant(10, 10), 7.225f) && Near(OwnPathWant(10, 5), 5.0f));
+	KT1_CHECK(LawWant(26, middle, 10, 10, false) > plain);
 }
 
 KT1_CASE("FRM-006-NO-TIMED-REPLAN", "R2: behind a leader the layout is made again for its members or a new order only, not every three seconds") {

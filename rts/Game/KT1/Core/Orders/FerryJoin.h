@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <utility>
 #include <vector>
@@ -125,6 +126,38 @@ inline void ForgetFerryUnit(State& state, UnitId unit) {
 		std::erase_if(route.arrived, [unit](const FerryArrival& arrival) { return arrival.unit == unit; });
 	}
 	for (const UnitId t : ended) state.ferryUnits.Erase(t);
+}
+
+// MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268, the rider's order ends when it is down and its next one runs; the
+// ferry and the unload give a rider no order): what a rider had queued behind its boarding, kept while it is carried.
+inline void KeepRiderOrders(State& state, UnitId unit, UnitId transport, std::vector<LaterOrder> orders) {
+	std::erase_if(state.riderOrders, [unit](const RiderOrders& r) { return r.unit == unit; });
+	if (!orders.empty()) state.riderOrders.push_back({unit, transport, false, std::move(orders)});
+}
+
+// set down by its transport: due, with what was queued for it since behind the kept orders
+inline void RiderSetDown(State& state, UnitId unit, UnitId transport, std::vector<LaterOrder> since) {
+	const auto it = std::find_if(state.riderOrders.begin(), state.riderOrders.end(), [&](const RiderOrders& r) { return r.unit == unit && r.transport == transport; });
+	if (it == state.riderOrders.end()) {
+		KeepRiderOrders(state, unit, transport, std::move(since));
+		if (!state.riderOrders.empty() && state.riderOrders.back().unit == unit) state.riderOrders.back().down = true;
+		return;
+	}
+	it->down = true;
+	it->orders.insert(it->orders.end(), std::make_move_iterator(since.begin()), std::make_move_iterator(since.end()));
+}
+
+// the riders whose orders are due now; `aboard(rider, transport)`: still on its way with that transport. One that is neither
+// down nor on its way has been ordered elsewhere: its kept orders are dropped.
+template<class Aboard, class Carried>
+std::vector<RiderOrders> TakeRiderOrders(State& state, Aboard aboard, Carried carried) {
+	std::vector<RiderOrders> due, kept;
+	for (RiderOrders& r : state.riderOrders) {
+		if (r.down && !carried(r.unit)) due.push_back(std::move(r));
+		else if (r.down || aboard(r.unit, r.transport)) kept.push_back(std::move(r));
+	}
+	state.riderOrders = std::move(kept);
+	return due;
 }
 
 } // namespace KT1::Core::Orders

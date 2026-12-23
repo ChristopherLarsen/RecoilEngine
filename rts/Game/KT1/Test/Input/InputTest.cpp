@@ -841,7 +841,7 @@ KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); car
 	d.press = {10, 0, 20};
 	d.order = 10;
 	const auto out = Decide(d, units, [](int unit, float, float) { return unit != 2; }, {});
-	// two mobile units: a formation; unit 2 has no place and cannot stand at the point; unit 1 alone is centred on the point
+	// two mobile units: a formation; unit 2 has no place and cannot stand at the point; unit 1 alone goes to the point
 	KT1_CHECK(out.orders.size() == 1 && out.orders[0].units == std::vector<int>{1} && out.orders[0].cmd == CMD_FORMATION);
 	KT1_CHECK(out.orders[0].params.size() == 8 && Near(out.orders[0].params[0], 10) && Near(out.orders[0].params[2], 20));
 	KT1_CHECK(out.orders[0].params[6] == 0.0f && out.orders[0].params[7] == 10.0f && out.dropped == std::vector<int>{2} && out.plan);

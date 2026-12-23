@@ -90,7 +90,7 @@ struct Decision {
 	std::vector<FormationOrder> orders;   // in the order to give them
 	std::optional<F::Plan> plan;
 	bool travel = false;
-	std::vector<int> sent, dropped;       // without a place: sent to the destination, left out
+	std::vector<int> dropped;             // neither its place nor the point is ground it can stand on: left out
 };
 
 template<class CanStand>                  // canStand(unit, x, z)
@@ -129,7 +129,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	const auto kind = F::Shape(mobile, d.pick);
 	F::Plan plan;
 	const auto rankWidth = [&](int32_t n) { return F::RankWidthTable(values.ranks, n); };
-	// The preview, click centring and passability checks all use the same layer grids as Move.
+	// The preview and the passability checks use the same layer grids as Move.
 	const auto layout = [&](const F::PlanOrder& o) {
 		if (F::TypeOf(mobile) != F::FormationType::Mixed) {
 			F::MakePlan(mobile, o, values.layout, rankWidth, plan);
@@ -143,8 +143,9 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		plan.slots.insert(plan.slots.end(), layers.air.slots.begin(), layers.air.slots.end());
 		std::sort(plan.slots.begin(), plan.slots.end(), [](const F::Slot& a, const F::Slot& b) { return a.id < b.id; });
 	};
-	Point at = d.press;                   // where the slots are laid from: a formation move's front rank is at the press
-	for (;;) {                            // until every slot is a place
+	// MO3b: the front rank is at the press, for a click as for a formation move (PARITY:faf-re CAiFormationInstance.cpp:3059-3060, 3225-3270).
+	// A unit whose slot is blocked stays in the block: the rule finds it the nearest free cell (4052-4101)
+	for (;;) {                            // until every unit can go
 		plan = {};
 		F::PlanOrder o;
 		o.x = d.press.x;
@@ -154,41 +155,19 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		o.kind = static_cast<float>(kind);
 		o.mu = HudKit::ELMOS_PER_MU;
 		layout(o);
-		if (!d.settled && !plan.slots.empty()) {
-			// MOV-PAR M-2: a click's block is centred on the point (the slots' mean), not its front rank
-			float sx = 0.0f, sz = 0.0f;
-			for (const auto& s: plan.slots) {
-				sx += s.x;
-				sz += s.z;
-			}
-			const auto n = static_cast<float>(plan.slots.size());
-			o.x = d.press.x + (d.press.x - sx / n);
-			o.z = d.press.z + (d.press.z - sz / n);
-			plan = {};
-			layout(o);
-			at.x = o.x;
-			at.z = o.z;
-		}
 		std::vector<int> bad;
-		for (const auto& s: plan.slots) if (!canStand(s.id, s.x, s.z)) bad.push_back(s.id);
+		for (const auto& s: plan.slots) if (!canStand(s.id, s.x, s.z) && !canStand(s.id, d.press.x, d.press.z)) bad.push_back(s.id);
 		if (bad.empty()) break;
-		std::erase_if(mobile, [&](const F::Member& m) {
-			if (std::find(bad.begin(), bad.end(), m.id) == bad.end()) return false;
-			(canStand(m.id, d.press.x, d.press.z) ? out.sent : out.dropped).push_back(m.id);
-			return true;
-		});
+		std::erase_if(mobile, [&](const F::Member& m) { return std::find(bad.begin(), bad.end(), m.id) != bad.end(); });
+		out.dropped.insert(out.dropped.end(), bad.begin(), bad.end());
 	}
 	std::vector<int> ids;
 	for (const auto& s: plan.slots) ids.push_back(s.id);
 	// DS-000095: the order's point is the press, as the original's command target; the lines, the marker and a patrol use
-	// it. A click whose slots are laid from another origin adds that origin (FormationParams).
+	// it.
 	std::vector<float> params{d.press.x, d.press.y, d.press.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)};
-	constexpr float SAME_POINT = 0.01f;   // DESIGN: elmos; under it the two points are one
-	if (std::abs(at.x - d.press.x) > SAME_POINT || std::abs(at.z - d.press.z) > SAME_POINT) params.insert(params.end(), {at.x, at.z});
 	order(ids, CMD_FORMATION, params);
-	std::sort(out.sent.begin(), out.sent.end());
 	std::sort(out.dropped.begin(), out.dropped.end());
-	order(out.sent, d.order, dest);
 	order(fixed, d.order, dest);          // rally (structures)
 	out.plan = std::move(plan);
 	return out;
