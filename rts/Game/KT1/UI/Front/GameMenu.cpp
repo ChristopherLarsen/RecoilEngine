@@ -6,16 +6,13 @@
 #include "FrontScreens.h"
 #include "GameCheats.h"
 
-#include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Launch.h"
 #include "Game/KT1/Core/Front/Options.h"
-#include "Game/KT1/Core/MatchOptions/UnitPresets.h"
+#include "Game/KT1/Core/Front/MapInfo.h"
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Core/Front/Score.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudMatchReads.h"
-// KT1 lint: allow draw-sim-include the game's name, fixed before the match
-#include "Sim/Misc/ModInfo.h"
 
 #include <algorithm>
 
@@ -38,9 +35,6 @@ std::optional<F::Config> RestartSetup(const Value& last) {
 	return cfg;
 }
 std::string How() { return M::String(M::GameParam("mch_end_how")); }
-std::string Row(const std::string& label, const std::string& value) {
-	return "<div class=\"fe-row\"><div class=\"fe-label\">" + Esc(label) + "</div><div class=\"fe-value\" style=\"width: 400dp; text-align: left;\">" + Esc(value) + "</div></div>";
-}
 const char* Colour(const std::string& outcome) { return outcome == "victory" ? "win" : outcome == "defeat" ? "lose" : ""; }
 
 } // namespace
@@ -138,60 +132,39 @@ void GameMenu::Results(bool final) {
 	stats->Show(std::move(o));
 }
 
-// the match info (UI-SPEC 9.1): scenario, version, rules, mod options
-// PARITY (UI7): F12 shows the map and the match options and takes them away again (lua.nx2 lua/keymap/defaultKeyMap.lua:34)
+// the match info (UI-SPEC 9.1), the original's "Map Info" window: the map and the match options, a pane for the chosen line
+// PARITY (UI7): F12 opens it and takes it away again, Esc and Enter close it (lua.nx2 lua/keymap/defaultKeyMap.lua:34,
+// lua/ui/game/objectiveDetail.lua:82-88)
 void GameMenu::ToggleInfo() {
 	if (infoOpen) host.DialogKey(Key::ESC);
 	else if (!host.DialogOpen() && page.empty()) Info();
 }
 void GameMenu::Info() {
-	std::string t = Head(T("game.scenario")) + Row(T("game.info_map"), M::MapName()) + Row(T("game.info_game"), modInfo.humanName + " " + modInfo.version)
-		+ Row(T("game.info_build"), Facts::Build().Short()) + Row(T("game.info_engine"), SpringVersion::GetFull())
-		+ Row(T("game.info_session"), T(M::Replay() ? "game.session_replay" : "game.session_skirmish")) + Head(T("game.match_options"));
 	const auto list = M::ModOptions();
-	std::map<std::string, std::string> options(list.begin(), list.end());
-	// Use the same labels and choices as setup. Omitted choices still have a value.
-	for (const auto& row: F::SkirmishOptions(Facts::Development())) {
-		auto shown = F::MatchValue(row, options);
-		for (const auto& choice: row.choices) {
-			if (choice.value.Text() != shown) continue;
-			if (!choice.text.empty()) shown = T(choice.text, One(shown));
-			break;
-		}
-		if (row.key == "restrictions" && shown == "none") shown = T("skirmish.preset.none");
-		t += Row(row.literal ? row.label : T(row.label), shown);
-		options.erase(row.key);
-		options.erase("opt_" + row.key);
-	}
-	for (const auto& [raw, value]: options) {
-		if (raw.empty() || raw.starts_with("setup_") || raw.starts_with("m0_") || raw.starts_with("fe_") || raw == "frontend") continue;
-		std::string key = raw;
-		if (key.starts_with("kt1_") || key.starts_with("opt_")) key.erase(0, 4);
-		if (key.starts_with("restrict_")) {
-			for (auto item: F::Split(value, ',')) {
-				if (item.empty()) continue;
-				if (key == "restrict_presets") {
-					for (const auto& preset: Core::MatchOptions::UNIT_PRESETS) {
-						if (item != preset.key) continue;
-						item = T("skirmish.restr.p." + item);
-						break;
-					}
-				} else std::replace(item.begin(), item.end(), '_', ' ');
-				t += Row(T("skirmish.restr.banned"), item);
-			}
-			continue;
-		}
-		std::replace(key.begin(), key.end(), '_', ' ');
-		if (!key.empty()) key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
-		t += Row(key, value);
+	const auto name = M::MapName();
+	const F::Map* map = nullptr;
+	for (const auto& m: host.data.Catalog().maps) if (m.name == name) map = &m;
+	const auto lines = F::MapInfoLines(map, name, {list.begin(), list.end()}, Facts::Development(),
+		[](const std::string& key, const std::string& arg) { return T(key, One(arg)); });
+
+	std::string rows = Head(T("game.map_info"));
+	for (size_t i = 0; i < lines.size(); ++i) {
+		const auto id = "mi-" + std::to_string(i);
+		rows += "<div class=\"fe-row\" id=\"" + id + "\"><div class=\"fe-label\">" + Esc(lines[i].label)
+			+ "</div><div class=\"fe-value\" style=\"width: 400dp; text-align: left;\">" + Esc(lines[i].value) + "</div></div>";
+		host.box.On(id, [this, line = lines[i]] {
+			if (auto* pane = host.El("mi-detail"); pane != nullptr)
+				pane->SetInnerRML("<div class=\"dlg-title\">" + Esc(line.label) + "</div><div>" + Esc(line.value) + "</div><div class=\"fe-dlg-text\">" + Esc(line.detail) + "</div>");
+		});
 	}
 	Dialog d;
-	d.title = T("game.match_info");
+	d.title = T("game.map_info");
 	d.wide = true;
-	d.html = "<div class=\"dlg-list\" style=\"height: 300dp;\">" + t + "</div>";
+	d.html = "<div class=\"dlg-list\" style=\"height: 300dp;\">" + rows + "</div><div class=\"dlg-list\" id=\"mi-detail\" style=\"height: 110dp;\"></div>";
 	d.buttons.push_back({.label = T("game.close"), .primary = true, .cancel = true});
 	d.onClose = [this] { infoOpen = false; };
 	infoOpen = true;
+	host.Echo("map info: " + std::to_string(lines.size()) + " lines" + (map == nullptr ? ", map not in the list" : ""));
 	host.Open(std::move(d));
 }
 
