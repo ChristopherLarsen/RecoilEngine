@@ -46,6 +46,9 @@ struct Def {
 	bool StationCanAssist(bool canAssist, bool factory) const {
 		return reach.has_value() && (canAssist || (factory && drones > 0));
 	}
+	// SPC-008 v3 R2: a station with drones builds and repairs only through them, each a builder at its own rate; one without works itself
+	// (faf-re CUnitPodAssist.cpp:338-347, 492-545, Unit.cpp:12917, 13386: only a POD or STATIONASSISTPOD looks for work)
+	bool WorksItself() const { return drones <= 0; }
 	bool DroneSwitch() const { return reach.has_value() && drones > 0; }   // DS-000144: a station that works itself has no drones to switch
 	template<class A> void Walk(A& a) {
 		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, command, preset);
@@ -226,7 +229,7 @@ struct State {
 	std::map<int32_t, float> assistPend;
 	std::map<int32_t, Station> stations;
 	std::map<int32_t, int32_t> droneOwner, cmdDroneOwner;
-	std::optional<std::vector<int32_t>> handing;   // SPC-016 R5: drones passing to the station being created
+	std::optional<Station> handing;   // SPC-016 R5: the replaced station, its drones and their work passing to the one being created
 	std::map<int32_t, Carrier> carriers;
 	std::map<int32_t, Upgraded> units;
 	std::map<int32_t, Ask> asks;
@@ -241,6 +244,9 @@ struct State {
 	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade
 	int32_t Want(const Carrier& c) const;
 	std::optional<DetachedDrone> DetachDrone(int32_t id);
+	void HandOver(int32_t station);       // SPC-016 R5: an upgrade replaces the station
+	bool TakeOver(int32_t station);       // the new station takes the drones with their work; false: none are passing
+	bool Given(int32_t drone, Work work) const;   // whether its station or carrier has given the drone this work
 	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
 	bool CanStart(const Upgraded& u, Task kind, int32_t which) const;
 	void Project(Upgraded& u, Task kind, int32_t which) const;   // UI-253: apply earlier orders to a copy
@@ -321,7 +327,6 @@ float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacri
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none
 std::optional<Kind> StationKind(   // SPC-016: a station's drone kind, its own else the drone def's
 	const std::optional<Kind>& configured, const std::optional<Kind>& droneDef);
-float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a station's rate its live drones work at
 // 11-034: a scanned unit a station drone repairs itself: under construction, damaged, or mid-upgrade (the repair
 // speeds the upgrade). PARITY:faf-re CUnitPodAssist (the assist target resolve)
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading);

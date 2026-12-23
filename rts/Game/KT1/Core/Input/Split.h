@@ -60,8 +60,9 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	if (!tier) if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = static_cast<float>(code[1] - '0');
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
+	// PARITY: a station's drone always holds its assist task (faf-re Unit.cpp:12917, 13386), so it is never among the idle engineers
 	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit()
-		&& EngineerCode(d.Param("eco_code"));
+		&& d.Param("spc_eng_drone") != "1" && EngineerCode(d.Param("eco_code"));
 	k.command = d.CommandUnit();
 	k.field = k.engineer && d.Param("eco_code").find("-ENG-B-") != std::string::npos;   // DESIGN: the code of our field engineer
 	k.faction = HudKit::ClassOf(d).faction;

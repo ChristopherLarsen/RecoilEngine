@@ -237,7 +237,9 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.stations[4].given[7] = {40, 9};   // 10-004: a tasked drone's work
 	s.carriers[5].given[6] = {40, 7};
 	s.units[8].task = TaskNow{};
-	s.handing = std::vector<int32_t>{9};
+	s.handing = Station{};
+	s.handing->drones = {9};
+	s.handing->given[9] = {40, 11};
 	s.asks[1] = {2, 3, 4, 5, 0.5f};
 	Writer w;
 	WalkOut a(w);

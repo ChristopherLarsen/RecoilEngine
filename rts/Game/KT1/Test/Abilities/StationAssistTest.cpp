@@ -30,15 +30,14 @@ KT1_CASE("ABILITIES-STATION-YARD", "a station classified as a factory still assi
 	const float dx = 960.4f - 900.0f;
 	const auto site = PickAssist({Made(2, dx * dx, true, false, false, true)}, *station.reach, station.exact);
 	KT1_CHECK(site && site->kind == AssistKind::Build && site->id == 2);
-	KT1_CHECK_EQ(AssistScale(2, station.drones), 1.0f);
-	KT1_CHECK_EQ(AssistScale(0, station.drones), 0.0f);
+	KT1_CHECK(!station.WorksItself());                    // the drones build, whether alive or lost: the tower adds nothing
 }
 
 KT1_CASE("ABILITIES-DS144-OWN-ARMS", "a station with no drones assists at its whole rate and has no drone switch (DS-000144)") {
 	Def station;
 	station.reach = 120;
 	KT1_CHECK(station.StationCanAssist(true, false));
-	KT1_CHECK_EQ(AssistScale(0, station.drones), 1.0f);
+	KT1_CHECK(station.WorksItself());
 	KT1_CHECK(!station.DroneSwitch());
 	station.drones = 2;
 	KT1_CHECK(station.DroneSwitch());
