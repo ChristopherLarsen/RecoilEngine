@@ -595,6 +595,16 @@ KT1_CASE("TGT-NOT-CATEGORIES", "06-094: a weapon's not_target_categories keep de
 	KT1_CHECK(ClassAllowed(w, tank));
 }
 
+KT1_CASE("TGT-UNTARGETABLE", "V16: no weapon picks a unit of the untargetable class, whatever its lists") {
+	WeaponTargets w;
+	w.priorities = {{"any"}};
+	UnitTargets sat; sat.mobile = true; sat.air = true; sat.classes = {"airborne", "untargetable"};
+	UnitTargets plane; plane.mobile = true; plane.air = true; plane.classes = {"airborne"};
+	KT1_CHECK(!ClassAllowed(w, sat));
+	KT1_CHECK_EQ(ComputeRank(w, sat), 0);
+	KT1_CHECK(ClassAllowed(w, plane));
+}
+
 KT1_CASE("TGT-PICK-GATE", "guns pass over units still inside a factory, aircraft carried or unfinished, and ground units off the playable map") {
 	// air layer, attached, under construction, inside the playable rectangle
 	KT1_CHECK(OpenToPick(false, false, false, true));    // a tank

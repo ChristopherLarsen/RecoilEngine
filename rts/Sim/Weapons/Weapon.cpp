@@ -1277,6 +1277,8 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		case Target_Unit: {
 			if (trg.unit == owner || trg.unit == nullptr)
 				return false;
+			if (trg.unit->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
+				return false;
 			if ((trg.unit->category & onlyTargetCategory) == 0)
 				return false;
 			// KT1 hook: DS-000198, an anti-air weapon that reaches landed aircraft takes no other unit on the ground
