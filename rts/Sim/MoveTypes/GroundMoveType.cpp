@@ -110,6 +110,10 @@ static float PushWeight(const CUnit* u) {
 	const bool hover = (u->moveDef != nullptr && u->moveDef->speedModClass == MoveDef::Hover);
 	return KT1::Core::Move::BodyWeight(u->unitDef->health, size.x, size.y, size.z, hover);
 }
+static bool StockWeave() {
+	static const SupComSimSwitch::Switch weave{"SupComStockWeave", false};
+	return weave;
+}
 #define IGNORE_OBSTACLES            0
 #define WAIT_FOR_PATH               0
 #define MODEL_TURN_INERTIA          1
@@ -2077,6 +2081,15 @@ float3 CGroundMoveType::GetObstacleAvoidanceDir(const float3& desiredDir) {
 	// obstacle-avoidance only needs to run if the unit wants to move
 	if (WantToStop())
 		return lastAvoidanceDir = flatFrontDir;
+
+	// rr-010: no stock weave, which bends both units of a pair off their lines and steers round enemies that hold their place.
+	// PARITY: faf-re CAiSteeringImpl.cpp:568-582, 625-735: the meeting is seen ahead, and only the unit of lower priority steps aside or
+	// brakes. That is TrafficAim (in the waypoint direction already) and UpdateCrossing; who stands is planned round. Mod option
+	// SupComStockWeave (default 0), 1: the stock weave on top of them, as before
+	if (!StockWeave()) {
+		avoidingUnits = false;
+		return lastAvoidanceDir = desiredDir;
+	}
 
 	// Speed-optimizer. Reduces the times this system is run.
 	if ((gs->frameNum + owner->id) % modInfo.groundUnitCollisionAvoidanceUpdateRate) {
