@@ -563,8 +563,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 	UnitView me;
 	if (def == nullptr || !a.port.Unit(unit, me))
 		return;
-	// OR7, PARITY:faf-re CUnitPatrolTask.cpp:827-865: whatever its fire state; on hold fire it stands before the enemy without a shot
-	if (def->Armed()) {
+	if (def->Armed() && !me.holdsFire) {
 		// ORD-004-Q: never restart a diversion outside the route limit.
 		if (a.params.pursuitLimit > 0) {
 			PatrolRoute(a, unit);

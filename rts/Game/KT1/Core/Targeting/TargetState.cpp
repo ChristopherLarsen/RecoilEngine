@@ -422,12 +422,10 @@ const UnitTargets* GunsOf(const TargetingContext& c, int32_t u, TargetingWorld& 
 
 } // namespace
 
-// OR7: what the guns could take, on hold fire too: an attack-move closes in on it all the same (PARITY:faf-re
-// CUnitPatrolTask.cpp:827-865), and the guns' own turn bars the shot
 Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, int32_t only, TargetingWorld& world) {
 	int32_t unused;
 	const UnitTargets* ud = GunsOf(c, u, world, unused);
-	if (ud == nullptr) return {};
+	if (ud == nullptr || world.FireState(u) == 0) return {};
 	const int32_t td = world.UnitDef(t);
 	Engagement best;
 	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
@@ -442,7 +440,7 @@ Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, 
 Engagement2 Engage2(const TargetingContext& c, int32_t u, int32_t t, bool noLine, TargetingWorld& world) {
 	int32_t unused;
 	const UnitTargets* ud = GunsOf(c, u, world, unused);
-	if (ud == nullptr) return {};
+	if (ud == nullptr || world.FireState(u) == 0) return {};
 	const int32_t td = world.UnitDef(t);
 	Engagement2 out;
 	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {

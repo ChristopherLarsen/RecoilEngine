@@ -73,7 +73,7 @@ public:
 	bool Position(UnitId unit, float& x, float& z) override;
 	const Orders::DefFacts& Facts(UnitId unit) override;
 	int32_t AllyOf(UnitId unit) override;
-	bool DrivesOnly(UnitId unit) override;
+	bool HoldsFire(UnitId unit) override;
 	FrontOrder Front(UnitId unit) override;
 	StepOrder OwnStepOf(UnitId unit) override;
 	int32_t ScanSteps(UnitId unit) override;
@@ -117,7 +117,7 @@ public:
 	bool Position(UnitId unit, float& x, float& z) override;
 	const Orders::DefFacts& Facts(UnitId unit) override;
 	int32_t AllyOf(UnitId unit) override;
-	bool DrivesOnly(UnitId unit) override;
+	bool HoldsFire(UnitId unit) override;
 	FrontOrder Front(UnitId unit) override;
 	StepOrder OwnStepOf(UnitId unit) override;
 	int32_t ScanSteps(UnitId unit) override;
