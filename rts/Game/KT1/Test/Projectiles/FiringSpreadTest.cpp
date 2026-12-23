@@ -32,6 +32,23 @@ KT1_CASE("PRJ-SALVOSTOP-LOSS", "06-111: only a marked launcher without a target 
 	KT1_CHECK(!SalvoStops(false, false));
 }
 
+KT1_CASE("PRJ-BEAM-LOSS", "WVFX-BEAM-001 v8 R5: a marked timed beam goes out once its gun has looked and found nobody") {
+	KT1_CHECK(BeamGoesOut(true, false, false, false));
+	KT1_CHECK(BeamGoesOut(true, true, true, false));     // a target that still plays its death
+	KT1_CHECK(!BeamGoesOut(true, false, false, true));   // the gun has not looked yet
+	KT1_CHECK(!BeamGoesOut(true, true, true, true));
+	KT1_CHECK(!BeamGoesOut(true, true, false, false));   // the look handed it the next target
+	KT1_CHECK(!BeamGoesOut(false, false, false, false));
+}
+
+KT1_CASE("PRJ-BEAM-ORDER", "WVFX-BEAM-001 v8 R5: a player's attack order that starts, stops or turns puts the beam out, whoever comes next") {
+	KT1_CHECK(OrderPutsBeamOut(true, true, false));      // turned
+	KT1_CHECK(OrderPutsBeamOut(true, false, false));     // stopped, or its target is gone
+	KT1_CHECK(OrderPutsBeamOut(false, true, false));     // a first order to a gun that fires by itself
+	KT1_CHECK(!OrderPutsBeamOut(true, true, true));      // the same target with another flag
+	KT1_CHECK(!OrderPutsBeamOut(false, false, false));   // the idle unit's own order
+}
+
 KT1_CASE("PRJ-AIM-NEW-TARGET", "a new target asks the aim script at once; the same target, or none, waits for the re-aim interval") {
 	KT1_CHECK_EQ(AimKey(true, 42, false), 42);
 	KT1_CHECK_EQ(AimKey(false, -1, true), kAimGround);
