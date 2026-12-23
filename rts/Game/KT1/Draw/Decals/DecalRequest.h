@@ -115,7 +115,7 @@ struct ScorchConfig {
 	int scan_max = 600;               // DESIGN: marks looked at per expiry pass
 	float expire_every_s = 1.0f;      // DESIGN
 	std::string death_prefix = "sp_death";     // DESIGN: weapons whose blast is a death's
-	std::string texture_format = "mainscar_%d";   // DESIGN: (biome - 1) x 4 + 1 .. 4
+	std::string texture_format = "mainscar_%d";   // DESIGN: the biome's four, ScorchTextures.h
 	std::string setting = "KardashevDecalScale";  // DESIGN
 	std::string setting_alias = "SplinterDecalScale";   // DESIGN
 	template<class S> void Describe(S& s) {
