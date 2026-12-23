@@ -72,6 +72,7 @@ protected:
 		if (hidden) shown = false;
 		else View(Pointer());
 		if (drag && U::Mouse().right) Cancel();
+		if (stamp && stamp->from && U::Mouse().right) stamp.reset();
 		Refused();
 	}
 	int Event(const std::string& name) override {
@@ -81,10 +82,13 @@ protected:
 			return Answer(Press(Ground(X), static_cast<int>(ArgNumber(BUTTON)), HudKit::OverHud(), ArgBool(MAP)));
 		}
 		if (name == "move") {
-			if (drag) MoveTo(Ground(), U::Keys().alt);
+			if (stamp && stamp->from) MoveStamp(Ground());
+			else if (drag) MoveTo(Ground(), U::Keys().alt);
 		} else if (name == "release") {
-			if (!drag || static_cast<int>(ArgNumber(2)) != LEFT) return 0;                                      // DESIGN: argument place
-			Finish(Ground());
+			const bool stamping = stamp && stamp->from;
+			if ((!drag && !stamping) || static_cast<int>(ArgNumber(2)) != LEFT) return 0;                       // DESIGN: argument place
+			if (stamping) FinishStamp(Ground());
+			else Finish(Ground());
 			return Answer(true);
 		} else if (name == "key") {
 			if (static_cast<int>(ArgNumber(0)) != ESCAPE || (!stamp && !drag)) return 0;
@@ -112,7 +116,7 @@ protected:
 			return 3;                                                                  // DESIGN: results
 		} else if (name == "spacing") Call("Spring.SetBuildSpacing", {std::max(0.0f, static_cast<float>(H::Spacing()) + ArgNumber(0))});
 		else if (name == "rotate") {
-			if (stamp) stampTurns = (stampTurns + (ArgString(0) == "inc" ? 1 : 3)) & 3;
+			if (stamp) TurnStamp(ArgString(0) == "inc" ? 1 : 3);
 			else Command("buildfacing " + ArgString(0));
 		}
 		else if (name == "shutdown") {             // LuaUI ends: the engine's own preview and range again
@@ -133,6 +137,7 @@ private:
 	using Sites = std::vector<H::Site>;
 	struct Gesture { int def = 0; P::Point a; Sites sites; };
 	struct Part { int def = 0, facing = 0; float x = 0, z = 0; };
+	struct Stamp { std::vector<Part> parts; std::optional<P::Point> from; P::Point to; Sites sites; };   // from: where the button went down
 	struct Outline { float x = 0, z = 0; P::Size size; P::Look look = P::Look::VALID; int unit = 0; bool mobile = false; };
 
 	int Answer(bool v) const {
@@ -174,21 +179,36 @@ private:
 		H::Reserve(out);
 		return out;
 	}
-	Sites StampSites(P::Point p) const {
+	// Saved layouts start at the first structure. Keep subsequent parts relative
+	// to its snapped centre, even when the parts use different grid sizes.
+	P::Point StampAnchor(P::Point p) const {
+		if (stamp->parts.empty()) return p;
+		const auto& e = stamp->parts.front();
+		if (e.x != 0.0f || e.z != 0.0f) return p;
+		const auto s = H::Snap(e.def, p.x, p.z, (e.facing + stampTurns) & 3);
+		return {s.x, s.z};
+	}
+	// a whole template at every place, in the order the builders get them
+	Sites StampSites(const std::vector<P::Point>& places) const {
 		std::map<int, std::vector<P::Builder>> reach;
 		Sites out;
-		for (const auto& e: *stamp) {
-			const auto offset = P::TurnOffset({e.x, e.z}, stampTurns);
-			const int facing = (e.facing + stampTurns) & 3;
-			out.push_back(H::Snap(e.def, p.x + offset.x, p.z + offset.z, facing));
-			// Saved layouts start at the first structure. Keep subsequent parts relative
-			// to its snapped centre, even when the parts use different grid sizes.
-			if (out.size() == 1 && e.x == 0.0f && e.z == 0.0f) p = {out.back().x, out.back().z};
-			if (!reach.contains(e.def)) reach.emplace(e.def, H::Reach(L, e.def));
-			Judge(out.back(), H::PlaceSize(e.def, facing), reach.at(e.def));
+		for (const auto& place: places) {
+			const auto p = StampAnchor(place);
+			for (const auto& e: stamp->parts) {
+				const auto offset = P::TurnOffset({e.x, e.z}, stampTurns);
+				const int facing = (e.facing + stampTurns) & 3;
+				out.push_back(H::Snap(e.def, p.x + offset.x, p.z + offset.z, facing));
+				if (!reach.contains(e.def)) reach.emplace(e.def, H::Reach(L, e.def));
+				Judge(out.back(), H::PlaceSize(e.def, facing), reach.at(e.def));
+			}
 		}
 		H::Reserve(out);
 		return out;
+	}
+	Sites StampRun(P::Point a, P::Point b) const {
+		std::vector<P::Spot> parts;
+		for (const auto& e: stamp->parts) parts.push_back({P::TurnOffset({e.x, e.z}, stampTurns), H::Pitch(e.def, (e.facing + stampTurns) & 3, 0.0f)});
+		return StampSites(P::TemplateCopies(StampAnchor(a), StampAnchor(b), P::Bounds(parts)));
 	}
 
 	// one order a valid site; false: nothing issued
@@ -207,6 +227,7 @@ private:
 	void Disarm() { Call("Spring.SetActiveCommand", {-1.0f}); }
 
 	void CheckStamp(bool issued = false) {
+		if (stamp && stamp->from && U::ActiveId().value_or(0) == 0) return;   // Shift may come up while the button is down
 		if (stamp && !stampHold.Keep(U::Keys().shift, issued, U::ActiveId().value_or(0) != 0)) stamp.reset();
 	}
 	bool Press(const std::optional<P::Point>& p, int button, bool overHud, bool overMap) {
@@ -214,11 +235,14 @@ private:
 		if (stamp && !overHud && !overMap) {
 			if (button == MIDDLE) {
 				if (!ProfileIs("tplrotate", true)) return false;
-				stampTurns = (stampTurns + 3) & 3;   // 17-034: the middle click maps (x,z) to (-z,x)
+				TurnStamp(3);   // 17-034: the middle click maps (x,z) to (-z,x)
 				return true;
 			}
 			if (button != LEFT) stamp.reset();
-			else if (p) CheckStamp(Issue(StampSites(*p)));   // UI-GAP-006: a refused one stays
+			else if (p) {                            // BP1d: the order goes out on the release (faf-re UiRuntimeTypes.cpp:8811, 21667)
+				stamp->from = stamp->to = *p;
+				stamp->sites = StampRun(*p, *p);
+			}
 			return true;
 		}
 		if (drag && button == RIGHT) {
@@ -229,6 +253,20 @@ private:
 		if (button != LEFT || def == 0 || overHud || overMap || !p) return false;
 		drag = Gesture{def, *p, Row(def, *p, *p, false)};
 		return true;
+	}
+	void TurnStamp(int turns) {
+		stampTurns = (stampTurns + turns) & 3;
+		if (stamp->from) stamp->sites = StampRun(*stamp->from, stamp->to);
+	}
+	void MoveStamp(const std::optional<P::Point>& p) {
+		if (!p) return;
+		stamp->to = *p;
+		stamp->sites = StampRun(*stamp->from, *p);
+	}
+	void FinishStamp(const std::optional<P::Point>& p) {
+		const auto sites = StampRun(*stamp->from, p.value_or(stamp->to));
+		stamp->from.reset();
+		CheckStamp(Issue(sites));   // UI-GAP-006: a refused one stays
 	}
 	void MoveTo(const std::optional<P::Point>& p, bool rect) {
 		if (p) drag->sites = Row(drag->def, drag->a, *p, rect);
@@ -255,7 +293,7 @@ private:
 		stampHold = {};
 		stampTurns = 0;   // a new stamp starts as saved, independent of the last structure's facing
 		for (int i = 0; !ArgNil(i); i += FIELDS)
-			stamp->push_back({static_cast<int>(ArgNumber(i)), static_cast<int>(ArgNumber(i + 3)), ArgNumber(i + 1), ArgNumber(i + 2)});   // DESIGN: argument places
+			stamp->parts.push_back({static_cast<int>(ArgNumber(i)), static_cast<int>(ArgNumber(i + 3)), ArgNumber(i + 1), ArgNumber(i + 2)});   // DESIGN: argument places
 	}
 
 	// the sites shown this frame: the armed template's, the gesture's or the hovered one
@@ -264,7 +302,8 @@ private:
 		const int def = Armed();
 		shown = true;
 		if (stamp) {
-			if (p) list = StampSites(*p);
+			if (stamp->from) list = stamp->sites;
+			else if (p) list = StampSites({*p});
 		} else if (drag) list = drag->sites;
 		else if (def != 0 && p) {
 			list = Row(def, *p, *p, false);
@@ -381,7 +420,7 @@ private:
 	}
 
 	std::optional<Gesture> drag;
-	std::optional<std::vector<Part>> stamp;
+	std::optional<Stamp> stamp;
 	P::StampHold stampHold;
 	int stampTurns = 0;
 	std::optional<H::Site> hover;

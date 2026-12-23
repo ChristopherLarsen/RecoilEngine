@@ -83,6 +83,41 @@ KT1_CASE("HUD-PLACE-SLANT-WALL", "BP1c: walls dragged 6 right and 4 down give 7 
 	KT1_CHECK(oblong.size() == 2 && oblong[1].z == 80.0f);
 }
 
+KT1_CASE("HUD-PLACE-TEMPLATE-COPIES", "BP1d: a dragged template is repeated whole, by its own size along the longer axis, and the rest stays empty") {
+	// 13 by 7 map units with the skirts: 6 by 6, 2 by 2 and 1 by 1, as BP1D-TEMPLATE-DRAG saves them
+	const std::vector<Spot> parts{{{0, 0}, {48, 48}}, {{48, 8}, {16, 16}}, {{-44, 28}, {8, 8}}};
+	const auto box = Bounds(parts);
+	KT1_CHECK(box.w == 104.0f && box.h == 56.0f);
+	const auto east = TemplateCopies({100, 40}, {420, 40}, box);        // 320 of 104: three steps and a rest of 8
+	KT1_CHECK(east.size() == 4 && east[1].x == 204.0f && east[3].x == 412.0f && east[3].z == 40.0f);
+	KT1_CHECK(TemplateCopies({0, 0}, {96, 0}, box).size() == 1 && TemplateCopies({0, 0}, {104, 0}, box).size() == 2);
+	KT1_CHECK(TemplateCopies({0, 0}, {-104, 0}, box).back().x == -104.0f);
+	const auto south = TemplateCopies({0, 0}, {0, 200}, box);           // the other side is the step
+	KT1_CHECK(south.size() == 4 && south[3].z == 168.0f);
+	const auto slant = TemplateCopies({0, 0}, {208, 128}, box);         // the other axis in proportion
+	KT1_CHECK(slant.size() == 3 && slant[1].x == 104.0f && slant[1].z == 64.0f && slant[2].z == 128.0f);
+	KT1_CHECK(TemplateCopies({5, 7}, {5, 7}, box).size() == 1);         // a click
+	KT1_CHECK(TemplateCopies({5, 7}, {500, 7}, Bounds({})).size() == 1);
+	std::vector<Spot> turned;
+	for (const auto& t: parts) turned.push_back({TurnOffset(t.at, 1), Turn(t.size, 1)});
+	KT1_CHECK(Bounds(turned).w == box.h && Bounds(turned).h == box.w);  // turned with the template
+}
+
+KT1_CASE("HUD-PLACE-TEMPLATE-ORDERS", "BP1d: copy by copy in the template's own order, and only the first order clears the queue") {
+	struct Site { int def, facing; float x, z; Verdict verdict; };
+	std::vector<Site> sites;
+	for (const auto& at: TemplateCopies({0, 0}, {128, 0}, {128, 64}))
+		for (const int def: {7, 3}) sites.push_back({def, 0, at.x + static_cast<float>(def), at.z, {}});
+	std::vector<std::array<int, 3>> orders;   // the kind, its x, added to the queue
+	const auto can = [](int, int) { return true; };
+	const auto give = [&](const std::vector<int>&, const Site& s, bool shift) { orders.push_back({s.def, static_cast<int>(s.x), shift}); };
+	KT1_CHECK(IssueSites(sites, {1}, false, can, give));
+	const std::vector<std::array<int, 3>> want{{7, 7, 0}, {3, 3, 1}, {7, 135, 1}, {3, 131, 1}};
+	KT1_CHECK(orders == want);
+	orders.clear();
+	KT1_CHECK(IssueSites(sites, {1}, true, can, give) && orders.size() == 4 && orders[0][2] == 1);
+}
+
 KT1_CASE("HUD-PLACE-SENSORS", "17-023, BP1c: kinds without the original's DRAGBUILD mark place one site for row and rectangle gestures") {
 	Def d;
 	d.radar = d.sonar = 100;
