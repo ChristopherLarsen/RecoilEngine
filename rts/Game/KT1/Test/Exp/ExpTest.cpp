@@ -157,6 +157,26 @@ KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, eased to fully o
 	KT1_CHECK(!s.SinkStep(7, rate) && s.SunkShare(7, rate) > 0.0f);
 }
 
+KT1_RATE_CASE("EXP-EGG-CUES", "a hatched egg sounds twice: before its first step of opening and before its first step of sinking") {
+	const int32_t rate = testCase.StepsPerSecond();
+	State s;
+	KT1_CHECK(s.NextEggCue(7, rate) == EggCue::None);
+	s.BeginHatch({7, 9, 1, 0});
+	const int32_t opening = Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, rate);
+	int32_t opens = 0, sinks = 0, step = 0;
+	for (bool gone = false; !gone && step < 20 * rate; ++step) {
+		const EggCue cue = s.NextEggCue(7, rate);
+		if (cue == EggCue::Open) { ++opens; KT1_CHECK(step == 0); }
+		if (cue == EggCue::Sink) { ++sinks; KT1_CHECK(step == opening); }
+		if (!s.OpenStep(7, rate)) gone = s.SinkStep(7, rate);
+	}
+	KT1_CHECK(opens == 1 && sinks == 1 && !s.Hatching(7));
+	s.BeginHatch({8, 0, 1, 0});   // an egg of a save older than its opening goes on sinking, without a sound for what it never did
+	s.hatching[0].sinkSteps = 3;
+	s.LoadedFrom(4);
+	KT1_CHECK(s.NextEggCue(8, rate) == EggCue::None);
+}
+
 KT1_CASE("EXP-EGG-SAVE", "a hatch in flight reads back to the same bytes; a cut save is refused") {
 	State s;
 	s.defs.resize(2);
