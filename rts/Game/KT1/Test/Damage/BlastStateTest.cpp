@@ -91,6 +91,15 @@ struct FakeWorld : BlastWorld {
 	void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) override {
 		for (auto& [id, u] : units) { const float dx = u.pos[0] - x, dz = u.pos[2] - z; if (dx * dx + dz * dz <= r * r) out.push_back(id); }
 	}
+	float body = 0;                              // every unit a ball of this radius, as the engine's blast query meets it; 0: a point
+	void UnitsInBlast(const float (&p)[3], float r, std::vector<int32_t>& out) override {
+		if (!(body > 0)) { BlastWorld::UnitsInBlast(p, r, out); return; }
+		out.clear();
+		for (auto& [id, u] : units) {
+			const float dx = u.pos[0] - p[0], dy = u.pos[1] - p[1], dz = u.pos[2] - p[2];
+			if (std::sqrt(dx * dx + dy * dy + dz * dz) <= r + body) out.push_back(id);
+		}
+	}
 	void AddDamage(int32_t u, float amount, int32_t, int32_t wd) override { adds.push_back({u, amount, wd}); }
 	void ClearBlocking(int32_t) override {}
 	void Show(const DotTick&) override {}
@@ -288,6 +297,27 @@ KT1_CASE("CO16-NUKE-DEATH", "a two-zone structure's death passes through bubbles
 	RunBlasts(g.state, g.Cx(), 5 + g.params.beatSteps, g.world);
 	KT1_CHECK_EQ(g.world.bubblesAsked, 1);
 	KT1_CHECK(g.world.adds.empty());
+}
+
+KT1_CASE("CO16-NUKE-REACH", "a nuclear death hits a unit whose position is within the radius (lua/sim/DamageArea.lua:18), any other death blast every body it touches (moho/sim/CDamage.cpp:850-864)") {
+	Fixture f(30);                                                               // two zones: 100 within 16, 50 within 32
+	f.world.body = 8;
+	f.Add(1, WALLS, 0, 0); f.Add(2, TANK, 1, 10); f.Add(3, TANK, 1, 20); f.Add(4, TANK, 1, 38);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, WALLS, 0, NONE, false, false}, 5, f.world);
+	const auto Took = [](const FakeWorld& w, int32_t u) {
+		float sum = 0;
+		for (const FakeWorld::Add& a : w.adds) if (a.unit == u) sum += a.amount;
+		return sum;
+	};
+	KT1_CHECK_EQ(Took(f.world, 2), 150.0f);
+	KT1_CHECK_EQ(Took(f.world, 3), 50.0f);                                       // its body touches the inner zone too
+	KT1_CHECK_EQ(Took(f.world, 4), 0.0f);                                        // only its body touches the outer zone
+	Fixture g(30);                                                               // the tank's own blast: 40 within 12
+	g.world.body = 8;
+	g.Add(1, TANK, 0, 0); g.Add(2, TANK, 1, 18);
+	BlastUnitDestroyed(g.state, g.Cx(), {1, TANK, 0, NONE, false, false}, 5, g.world);
+	RunBlasts(g.state, g.Cx(), 5 + g.params.beatSteps, g.world);
+	KT1_CHECK_EQ(Took(g.world, 2), 40.0f);
 }
 
 KT1_CASE("DS-000259", "a blast with friendly off (DamageFriendly=false) spares the dying unit's team; the default blast hits every army") {

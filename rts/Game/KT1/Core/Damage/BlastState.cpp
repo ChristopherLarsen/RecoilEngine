@@ -94,6 +94,7 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 		if (!world.Position(v, vp)) continue;                                       // gone in this frame
 		const float dx = vp[0] - pos[0], dy = vp[1] - pos[1], dz = vp[2] - pos[2];
 		const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+		if (!bubbles && d > z.radius) continue;   // PARITY: a nuclear death goes by the unit's position, not its body (lua/sim/DamageArea.lua:18)
 		const UnitRules* r = cx.damage.Unit(world.UnitDef(v));
 		float amount = std::max(0.0f, z.damage - spent) * cx.armour.Mult(r != nullptr ? r->armourClass : NONE, armourType);
 		if (shelter != NONE) amount = world.Shelter(shelter, v, amount);             // CMB-010 R8
