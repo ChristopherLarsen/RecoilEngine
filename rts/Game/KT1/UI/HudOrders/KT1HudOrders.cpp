@@ -512,7 +512,7 @@ private:
 		ClosePopup();
 		if (c.id == O::DRONE_ASSIST && U::Keys().ctrl) { SelectDrones(); return; }   // port 17-131: ctrl-click the drone tile selects the drones
 		if (c.id == O::STOP) Call("WG.hudOrders.Stop");   // one Stop rule for every unit (hud_queueedit.lua)
-		else if (c.type == O::TYPE_ICON) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
+		else if (O::GivenAtOnce(c)) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
 		else if (c.type == O::TYPE_MODE) U::Give(L, M::Selection(), c.id, {O::NextState(c, ModeOf(c.id))});
 		else if (U::ActiveId() == c.id) U::Arm(-1);       // the armed button again cancels (RE UI-130)
 		else for (const auto& b: U::ActiveButtons()) {

@@ -10,6 +10,7 @@
 #include <cstdlib>
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Damage/CombatEvents.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -54,6 +55,8 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 	if (n.kind == K::MsgHit) {
 		DisplayEvents::Send(Fx::ShieldHit{n.unit, n.weapon, {n.p[0], n.p[1], n.p[2]}, n.amount});   // DESIGN: x, y, z
 		Cues::ShieldHit(n.unit, float3(n.p[0], n.p[1], n.p[2]));   // DESIGN: x, y, z
+	} else if (n.kind == K::Spill) {
+		if (d.command) DisplayEvents::Send(Core::Damage::CommanderSpill{n.unit});
 	} else if (n.kind == K::MsgState || n.kind == K::MsgGone) {
 		Fx::ShieldState e;
 		e.unit = n.unit;

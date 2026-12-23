@@ -115,6 +115,14 @@ KT1_CASE("SHD-SPILL", "CMB-010 R5, R6: spill to allied overlapping bubbles; a di
 	KT1_CHECK_EQ(s.Find(6)->health, 975.0f);
 	KT1_CHECK_EQ(s.Find(7)->health, 1000.0f);
 	KT1_CHECK_EQ(s.Find(8)->health, 1000.0f);
+	// the bubble that took it says so (a commander's speaks), nobody else, and no patch is asked for
+	int spills = 0;
+	for (const Note& n : s.notes) {
+		spills += n.kind == NoteKind::Spill;
+		KT1_CHECK(n.kind != NoteKind::Spill || n.unit == 6);
+		KT1_CHECK(n.kind != NoteKind::MsgHit || n.unit == 5);
+	}
+	KT1_CHECK_EQ(spills, 1);
 	// the same attacker hits 6 directly in the same step: the spill is given back, only the direct amount is lost
 	Hit(s, 6, 100, "kinetic", true, 3, 20, w);
 	KT1_CHECK_EQ(s.Find(6)->health, 900.0f);

@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Core/Damage/CombatEvents.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Host/HudData.h"
@@ -36,6 +37,8 @@ public:
 	void Start() override {
 		// a hit a shield takes whole reaches UnitDamaged as 0, so it is heard here
 		DisplaySink::Listen<Core::Fx::ShieldHit>([this](const Core::Fx::ShieldHit& m) { shieldHits.insert(m.unit); });
+		// PARITY: lua/sim/units/ACUUnit.lua CreateShield: spilled damage speaks as a direct hit does
+		DisplaySink::Listen<Core::Damage::CommanderSpill>([this](const Core::Damage::CommanderSpill& m) { shieldHits.insert(m.unit); });
 		DisplaySink::Listen<Core::Orders::DockAnswer>([this](const Core::Orders::DockAnswer& m) {
 			dockAnswers[{m.team, m.busy != 0}] = {m.x, m.y, m.z};
 		});

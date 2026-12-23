@@ -23,6 +23,13 @@ struct DotTick {
 	float radius = 0;       // area ticks: the radius, elmos; single target: 0
 };
 
+// Damage a neighbouring shield passed on to a commander's bubble (CMB-010 R5). It makes no patch; the commander's line speaks
+// as for any other hit (HudAlerts).
+struct CommanderSpill {
+	static constexpr int32_t TYPE = Core::DisplayRange::COMBAT + 5;
+	int32_t unit = -1;
+};
+
 } // namespace KT1::Core::Damage
 
 namespace KT1::Core::TimedRules {

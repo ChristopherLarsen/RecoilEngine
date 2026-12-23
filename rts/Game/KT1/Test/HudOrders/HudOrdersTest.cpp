@@ -286,6 +286,11 @@ KT1_CASE("HUD-ORDERS-QUESTION-MARK", "op-12: a button whose units differ carries
 	KT1_CHECK_EQ(marks(in), 1);
 }
 
+KT1_CASE("HUD-ORDERS-DOCK-LEFT", "SF1, UI9: a left click on Dock gives the order at once; orders that need a target still ask for one") {
+	KT1_CHECK(GivenAtOnce(Of(DOCK)) && GivenAtOnce(Of(STOP, TYPE_ICON)));
+	KT1_CHECK(!GivenAtOnce(Of(MOVE)) && !GivenAtOnce(Of(TRANSPORT)) && !GivenAtOnce(Of(FIRE_STATE, TYPE_MODE)));
+}
+
 KT1_CASE("HUD-ORDERS-TRANSPORT-RIGHT", "op-25: a right-click on the transport tile loads the selected units, or flips a selected carrier's deployment") {
 	KT1_CHECK(TransportRightClick(false) == TransportClick::Load && TransportRightClick(true) == TransportClick::Deploy);
 	auto in = Base();
