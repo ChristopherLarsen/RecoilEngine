@@ -7,12 +7,14 @@
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/NodeTerrain.h"
 #include "Game/KT1/Core/Move/ShipDepth.h" // KT1 hook: NearStart
+#include "Game/KT1/Core/Move/TrafficChecks.h" // KT1 hook: PlansRound
 #include <optional>
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Game/KT1/Host/Field.h" // KT1 hook: movement field
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveMath/SupComPathFast.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SupComSimSwitch.h"
 #include "PathFinderDef.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathFlowMap.hpp"
@@ -22,6 +24,8 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveType.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/GeometricObjects.h"
 #include "System/MathConstants.h"
@@ -446,6 +450,18 @@ void CPathFinder::TestNeighborSquares(
 	dirtyBlocks.push_back(square->nodeNum);
 }
 
+// KT1 hook: MO2a (Core/Move/TrafficChecks.h PlansRound). Synced mod option SupComPlanThroughStanders, default 1 (0: a standing unit counts anywhere)
+static bool StanderCounts(const CSolidObject* owner, const int2& square, const CPathFinderDef& pfDef)
+{
+	static const bool through = SupComSimSwitch::Get("SupComPlanThroughStanders", true);
+	if (!through || owner == nullptr || owner->moveDef == nullptr)
+		return true;
+	const CUnit* u = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit
+	const float speed = (u->moveType != nullptr)? u->moveType->GetMaxSpeedDef() * GAME_SPEED / SQUARE_SIZE: 0.0f;
+	return KT1::Core::Move::PlansRound(square.x - int(pfDef.startSquareX), square.y - int(pfDef.startSquareZ),
+		float(std::max(owner->moveDef->xsize, owner->moveDef->zsize)), speed);
+}
+
 bool CPathFinder::TestBlock(
 	const MoveDef& moveDef,
 	const CPathFinderDef& pfDef,
@@ -486,7 +502,9 @@ bool CPathFinder::TestBlock(
 
 			case (uint32_t(MMBT::BLOCK_NONE       ) | uint32_t(MMBT::BLOCK_MOBILE) | uint32_t(MMBT::BLOCK_MOVING)):   // 011
 			case (uint32_t(MMBT::BLOCK_NONE       ) | uint32_t(MMBT::BLOCK_MOBILE) | uint32_t(MMBT::BLOCK_NONE  )): { // 010
-				speedMod *= moveDef.speedModMults[MoveDef::SPEEDMOD_MOBILE_IDLE_MULT];
+				// KT1 hook: MO2a, only what stands near the start is planned round; farther on, the unit goes round it when it gets there
+				if (StanderCounts(owner, square, pfDef))
+					speedMod *= moveDef.speedModMults[MoveDef::SPEEDMOD_MOBILE_IDLE_MULT];
 			} break;
 
 			case (uint32_t(MMBT::BLOCK_NONE       ) | uint32_t(MMBT::BLOCK_NONE  ) | uint32_t(MMBT::BLOCK_MOVING)): { // 001
