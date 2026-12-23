@@ -496,6 +496,36 @@ namespace Platform
 
 
 
+static float ReadDoubleClickSeconds()
+{
+	constexpr float USUAL = 0.5f;   // both systems' setting unless changed
+#if defined(_WIN32)
+	const UINT ms = GetDoubleClickTime();
+	return (ms > 0) ? ms * 0.001f : USUAL;
+#elif defined(__APPLE__)
+	// [NSEvent doubleClickInterval]; looked up, so a program without AppKit (the dedicated server) needs no new library
+	using GetClass = void* (*)(const char*);
+	using GetSelector = void* (*)(const char*);
+	using SendDouble = double (*)(void*, void*);
+	const auto getClass = reinterpret_cast<GetClass>(dlsym(RTLD_DEFAULT, "objc_getClass"));
+	const auto getSelector = reinterpret_cast<GetSelector>(dlsym(RTLD_DEFAULT, "sel_registerName"));
+	const auto send = reinterpret_cast<SendDouble>(dlsym(RTLD_DEFAULT, "objc_msgSend"));
+	void* const event = (getClass != nullptr) ? getClass("NSEvent") : nullptr;
+	if (event == nullptr || getSelector == nullptr || send == nullptr)
+		return USUAL;
+	const double seconds = send(event, getSelector("doubleClickInterval"));
+	return (seconds > 0.0) ? static_cast<float>(seconds) : USUAL;
+#else
+	return USUAL;
+#endif
+}
+
+float DoubleClickSeconds()
+{
+	static const float seconds = ReadDoubleClickSeconds();
+	return seconds;
+}
+
 	uint64_t FreeDiskSpace(const std::string& path) {
 		#ifdef _WIN32
 		ULARGE_INTEGER bytesFree;

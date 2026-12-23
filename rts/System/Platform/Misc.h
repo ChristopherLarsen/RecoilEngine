@@ -97,6 +97,9 @@ namespace Platform
 	bool Is32BitEmulation();
 	bool IsRunningInDebugger();
 
+	/// KT1 RR-11: the longest gap between the two clicks of a double click, seconds: the player's system setting, read once
+	float DoubleClickSeconds();
+
 	uint64_t FreeDiskSpace(const std::string& path);
 	uint32_t NativeWordSize(); // compiled process code
 	uint32_t SystemWordSize(); // host operating system

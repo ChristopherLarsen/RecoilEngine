@@ -19,6 +19,7 @@
 #include "Rendering/GlobalRendering.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/Platform/Misc.h"
 
 #include <algorithm>
 #include <cmath>
@@ -208,9 +209,7 @@ std::vector<int> Selection(lua_State* L) {   // Spring.GetSelectedUnits, as the 
 }
 // a click on a box selects its unit (Shift adds or removes); a double click expands to the same on-screen units as a model click
 void Click(lua_State* L, const Press& p, int x, int y, bool shift) {
-	constexpr float MS = 1000.0f;         // DESIGN: milliseconds in a second
-	constexpr int GAP_MS = 200;           // DESIGN: the engine's own default
-	const float now = HudKit::Now(), gap = static_cast<float>(configHandler->GetIntSafe("DoubleClickTime", GAP_MS)) / MS;
+	const float now = HudKit::Now(), gap = Platform::DoubleClickSeconds();
 	const int def = HudUnits::Seen(p.unit).def;
 	auto& last = state->click;
 	if (last && def != 0 && last->def == def && now - last->t <= gap && std::abs(x - last->x) <= DOUBLE_PX && std::abs(y - last->y) <= DOUBLE_PX) {
