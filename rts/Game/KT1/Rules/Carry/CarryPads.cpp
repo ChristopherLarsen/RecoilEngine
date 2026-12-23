@@ -143,15 +143,16 @@ int32_t Carry::FindPad(int32_t a, CY::PadSearch search) const {
 }
 
 // The original's lines "no staging platform" and "platforms busy", for a player's dock order at the moment it is given.
-// PLACEHOLDER trigger: the original raises them in its engine; automatic docks stay silent.
+// PARITY:faf-re CCommandLuaFunctionRegistrations.cpp:2830-2888: every finished platform of the army counts, whatever the aircraft's
+// size; one under water or with orders is busy, a ground pad has room else, a carrier while it has a free place. Automatic docks stay silent.
 void Carry::AnswerDock(int32_t a) const {
 	const CUnit* u = Unit(a);
 	if (u == nullptr || state.padOf.count(a) || state.carrierOf.count(a)) return;
 	CY::PadCensus pads;
 	for (const CUnit* p : unitHandler.GetActiveUnits()) {
 		if (p == u || p->team != u->team || !IsPad(p->id)) continue;
-		if (!IsCarrier(p->id) && Size(p->id, a) > Capacity(p->id)) continue;
-		pads.Count(CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), true) && Fits(p->id, a));
+		pads.Count(CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), true)
+			&& (!IsCarrier(p->id) || FreeSlots(p->id) > 0));
 	}
 	const auto says = pads.Says();
 	if (says == CY::PadCensus::Answer::Room) return;

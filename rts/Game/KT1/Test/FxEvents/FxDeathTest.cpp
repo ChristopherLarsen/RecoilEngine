@@ -118,13 +118,13 @@ KT1_RATE_CASE("FXDEATH-PARTS", "one draw a death, then the sets by kind, layer a
 		&& d.calls[10].first == 9 && d.calls[10].second == 9, "the ranges drawn");
 }
 
-KT1_CASE("FXDEATH-STATES", "damage states at or under their share, by class") {
+KT1_CASE("FXDEATH-STATES", "damage states under their share, by class") {
 	DeathPlan p;
 	ResolveDeathPlan(Roster(), p);
 	CHECK(DamageClassOf(DeathKind::Structure) == 1 && DamageClassOf(DeathKind::Sub) == 2, "structure and sub");
 	for (const DeathKind k: {DeathKind::Mobile, DeathKind::Air, DeathKind::Command, DeathKind::Sea})
 		CHECK(DamageClassOf(k) == 0, "the rest are mobile");
-	CHECK(ActiveStates(p, 0, 0.81f) == 0u && ActiveStates(p, 0, 0.8f) == 1u && ActiveStates(p, 0, 0.4f) == 3u, "mobile");
+	CHECK(ActiveStates(p, 0, 0.8f) == 0u && ActiveStates(p, 0, 0.79f) == 1u && ActiveStates(p, 0, 0.4f) == 1u && ActiveStates(p, 0, 0.39f) == 3u, "mobile");
 	CHECK(ActiveStates(p, 1, 0.85f) == 1u && ActiveStates(p, 2, 0.7f) == 0u, "other classes");
 	CHECK(ActiveStates(p, -1, 0.1f) == 0u && ActiveStates(p, 3, 0.1f) == 0u, "no such class");
 }
