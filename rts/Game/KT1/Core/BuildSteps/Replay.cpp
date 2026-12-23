@@ -130,6 +130,9 @@ void Recorder::RepairShield(UnitId unit, float amount) {
 	Returned(Write::RepairShield, unit, amount);
 }
 FuelWork Recorder::FuelOf(UnitId unit) { return Answer(Read::FuelOf, unit, inner.FuelOf(unit)); }
+bool Recorder::HelpsUpgrade(UnitId builder, UnitId target) {
+	return Answer(Read::HelpsUpgrade, builder, inner.HelpsUpgrade(builder, target));
+}
 void Recorder::Refuel(UnitId unit, float seconds) {
 	inner.Refuel(unit, seconds);
 	Returned(Write::Refuel, unit, seconds);

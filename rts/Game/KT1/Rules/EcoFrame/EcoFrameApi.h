@@ -20,4 +20,5 @@ bool HasNoBlast(int32_t unit);
 void BuildSpeed(int32_t unit, float speed); // Spring.SetUnitBuildSpeed: the economy works at that rate
 std::vector<int32_t> UpgradeUnits();       // ascending
 bool Upgrading(int32_t unit);              // GG.EcoUpgrade.tasks[unit]
+bool HelpsUpgrade(int32_t builder, int32_t unit);   // its rate goes into the unit's running upgrade
 }

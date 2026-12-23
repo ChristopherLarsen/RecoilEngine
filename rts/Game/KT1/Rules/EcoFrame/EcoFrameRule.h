@@ -40,6 +40,7 @@ public:
 	void NoRemains(int32_t unit, bool noWreck);   // it goes without a blast (and without a wreck)
 	bool CancelSite(int32_t unit, std::optional<int> team);
 	bool Upgrading(int32_t unit) const;
+	bool HelpsUpgrade(int32_t builder, int32_t unit) const;
 	std::vector<int32_t> UpgradeUnits() const;
 	void SetAdjacencyGap(float cells) { config.adjGap = cells; }
 

@@ -25,7 +25,7 @@ namespace KT1::Core::BuildSteps {
 
 enum class Row : uint8_t { Init, Input, Step, Grant, AllowCommand, AllowCreation, Read, Return };
 enum class Read : uint8_t { Unit, Where, Building, Paused, Queued, HasOrders, GuardsOf, Order, Feature, Stored, Storage,
-	TeamValue, Near, CargoOf, Allied, MayCreate, BuildFactors, ShieldOf, FuelOf };
+	TeamValue, Near, CargoOf, Allied, MayCreate, BuildFactors, ShieldOf, FuelOf, HelpsUpgrade };
 enum class Write : uint8_t { Health, Build, MaxHealth, Capture, Destroy, Create, DestroyFeature, SetFeature, Request,
 	Gain, ReclaimOrder, UnitValue, TeamValue, RepairShield, Refuel };
 
@@ -47,6 +47,7 @@ public:
 	ShieldWork ShieldOf(UnitId unit) override;
 	void RepairShield(UnitId unit, float amount) override;
 	FuelWork FuelOf(UnitId unit) override;
+	bool HelpsUpgrade(UnitId builder, UnitId target) override;
 	void Refuel(UnitId unit, float seconds) override;
 	Amounts BuildFactors(UnitId unit) override;
 	UnitFacts Unit(UnitId unit) override;
@@ -113,6 +114,7 @@ public:
 	ShieldWork ShieldOf(UnitId unit) override;
 	void RepairShield(UnitId unit, float amount) override;
 	FuelWork FuelOf(UnitId unit) override;
+	bool HelpsUpgrade(UnitId builder, UnitId target) override;
 	void Refuel(UnitId unit, float seconds) override;
 	Amounts BuildFactors(UnitId unit) override;
 	UnitFacts Unit(UnitId unit) override;

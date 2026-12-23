@@ -63,6 +63,7 @@ public:
 	void SetUpgrades(int32_t u, int32_t n);
 	void SetRebuild(int32_t u, bool on);
 	int32_t Allow(int32_t u, int32_t def, int32_t cmd, const std::vector<float>& params);   // 0 yes, 1 no, 2 refuse (the order's reason)
+	bool HelpsInstall(int32_t builder, int32_t id) const;   // its rate goes into the command unit's running install
 	bool Installing(const CUnit* site) const;                                                // DS-000126
 	bool Fallback(int32_t u, float site, bool& remove, float& before, float& after);         // true: the sacrifice was made
 
@@ -126,6 +127,7 @@ private:
 	bool Teleport(int32_t u, const TaskNow& t);
 	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed);
 	void Progress(int32_t u, int32_t serial, float dp, float factor);
+	bool Assists(int32_t builder, const CUnit& u) const;
 	float AssistRate(int32_t u) const;
 	void Note(const char* kind, std::vector<float> values, std::string text = "") { notes.push_back({kind, std::move(values), std::move(text)}); }
 	float MU = 1, FPS = 1;

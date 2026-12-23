@@ -29,6 +29,11 @@ bool AssistsUpgrade(const Queue& orders, int32_t target, bool assigned, int guar
 	if (orders.empty()) return assigned;
 	const auto& first = orders.front();
 	if (assigned && first.GetID() == repair && first.GetNumParams() == 1 && first.GetParam(0) == target) return true;
+	// PARITY:faf-re CUnitRepairTask.cpp:417-433: a guard's repair of its charge turns to what the charge upgrades into
+	if (orders.size() > 1 && first.GetID() == repair && first.IsInternalOrder() && first.GetNumParams() == 1 && first.GetParam(0) == target) {
+		const auto& second = *(orders.begin() + 1);
+		return second.GetID() == guard && second.GetNumParams() > 0 && second.GetParam(0) == target;
+	}
 	constexpr int LOOK = 2;   // DESIGN: guard can sit behind one internal follow move
 	return ActiveGuard(orders, LOOK, guard, move) == target;
 }

@@ -137,6 +137,14 @@ void MoveGuards(int old, CUnit& made) {
 
 bool EcoFrame::Upgrading(int32_t unit) const { return EconomyRules::Running()->upgrades.Find(unit) != nullptr; }
 
+bool EcoFrame::HelpsUpgrade(int32_t builder, int32_t unit) const {
+	EconomyRules::System* rules = EconomyRules::Running();
+	const CR::Upgrade::Task* task = rules != nullptr ? rules->upgrades.Find(unit) : nullptr;
+	const CUnit* u = Doors::Unit(unit);
+	if (task == nullptr || u == nullptr || (Doors::Paused(*u) && !task->Begun())) return false;   // DS-000199
+	return rules->upgrades.Helps(builder, unit, rules->upgradeWorld);
+}
+
 std::vector<int32_t> EcoFrame::UpgradeUnits() const { return EconomyRules::Running()->upgrades.Ids(); }
 
 // the old structure's place is taken by the new one; its damage is carried over as in the original (CR::Upgrade::CarriedHealth)

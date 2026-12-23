@@ -3,8 +3,10 @@
 // MayWrite() first: in check mode nothing is written. The economy is spent only through EconomyApi.h.
 
 #include "BuildStepsSystem.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 
@@ -63,6 +65,10 @@ void EngineWorld::RepairShield(CB::UnitId unit, float amount) {
 CB::FuelWork EngineWorld::FuelOf(CB::UnitId unit) {
 	CB::FuelWork tank;
 	return FuelApi::Room(unit, tank.room, tank.perSecond) ? tank : CB::FuelWork{};
+}
+
+bool EngineWorld::HelpsUpgrade(CB::UnitId builder, CB::UnitId target) {
+	return AbilitiesApi::HelpsInstall(builder, target) || EcoFrameApi::HelpsUpgrade(builder, target);
 }
 
 void EngineWorld::Refuel(CB::UnitId unit, float seconds) {
