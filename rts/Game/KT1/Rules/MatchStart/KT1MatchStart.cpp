@@ -61,11 +61,15 @@ void MatchStart::Save(Core::Registry::Writer& w) const {
 	MS::State copy = state;
 	Core::Registry::WalkOut a(w);
 	a(copy);
+	std::vector<MS::Seated> further = seated;
+	a(further);
 }
 bool MatchStart::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != MS::SAVE_VERSION) return false;
+	if (version < 1 || version > MS::SAVE_VERSION) return false;
 	Core::Registry::WalkIn a(r);
 	a(state);
+	seated.clear();
+	if (version >= 2) a(seated);
 	return a.Ok();
 }
 

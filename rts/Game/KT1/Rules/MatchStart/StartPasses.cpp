@@ -346,7 +346,7 @@ void MatchStart::Begin() {
 	const std::vector<int32_t> teams = Teams();
 	size_t count = teams.size();
 	for (const auto& [team, p] : state.pointOf) if (p > 0) count = std::max(count, static_cast<size_t>(p));
-	for (const Seated& s : seated) if (s.point > 0) count = std::max(count, static_cast<size_t>(s.point));
+	for (const MS::Seated& s : seated) if (s.point > 0) count = std::max(count, static_cast<size_t>(s.point));
 	const auto lists = PrebuiltLists(count);
 	int32_t made = 0;
 	for (const int32_t t : teams) {
@@ -356,7 +356,7 @@ void MatchStart::Begin() {
 		for (const std::string& name : lists[static_cast<size_t>(p->second) - 1]) defs.push_back(DefOf(name));
 		if (!defs.empty()) made += Prebuilt(t, defs);
 	}
-	for (const Seated& s : seated) {                    // each further player's own list, at their own spot
+	for (const MS::Seated& s : seated) {                    // each further player's own list, at their own spot
 		if (s.point < 1 || static_cast<size_t>(s.point) > lists.size()) continue;
 		std::vector<int32_t> defs;
 		for (const std::string& name : lists[static_cast<size_t>(s.point) - 1]) defs.push_back(DefOf(name));
@@ -398,13 +398,28 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 			LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, where.x, where.z, u != nullptr ? static_cast<int>(u->heading) : 0);
 		};
 		SpawnOne(place);
-		for (const Seated& s : seated) {
+		for (const MS::Seated& s : seated) {
 			if (s.team != t) continue;
 			const std::string own = s.side.empty() ? std::string() : sideParser.GetStartUnit(s.side);
 			name = own.empty() ? StartUnit(t) : own;
 			SpawnOne(s.at);
 		}
 	}
+}
+
+// PARITY:lua.nx2 lua/simInit.lua:49-75, 329-331: the start positions are by army, one for each player, before and after the merge
+std::vector<MatchStartApi::FurtherStart> MatchStartApi::FurtherStarts(int32_t team) {
+	std::vector<FurtherStart> out;
+	const MatchStart* r = MatchStart::Find();
+	if (r == nullptr) return out;
+	std::vector<std::string> names;   // the team's players in script order: the first is the army's, the rest the seats'
+	for (const auto& p : CGameSetup::GetPlayerStartingData()) if (!p.spectator && p.team == team) names.push_back(p.name);
+	for (const MS::Seated& s : r->seated) {
+		if (s.team != team) continue;
+		const size_t i = out.size() + 1;
+		out.push_back({s.at.x, s.at.y, s.at.z, i < names.size() ? names[i] : std::string(), s.side});
+	}
+	return out;
 }
 
 bool MatchStartApi::Spawned(int32_t team, float& x, float& y, float& z) {

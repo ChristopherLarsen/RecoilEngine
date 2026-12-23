@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/MatchStart/Seats.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Core/MatchStart/NoRush.h"
 #include "Game/KT1/Core/MatchStart/StartLayout.h"
 #include "Game/KT1/Core/MatchStart/StartState.h"
@@ -38,6 +39,7 @@ public:
 	Core::MatchStart::Layout MakeLayout(Core::MatchStart::Spec spec);
 	// R7: how many were made. at: where, else the army's start
 	int32_t Prebuilt(int32_t team, const std::vector<int32_t>& defs, const Core::MatchStart::Place* at = nullptr);
+	uint32_t MinLoadVersion() const override { return 1; }
 	static std::vector<Core::MatchStart::Seat> Further();   // the further players of each common army (Core/MatchStart/Seats.h)
 	bool Circle(int32_t team, Core::MatchStart::NoRush& out) const;   // the no-rush circle: the spawn + the map's offset, the match's radius; false: no spot
 	bool Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const;   // R9
@@ -48,14 +50,10 @@ public:
 	Core::MatchStart::State state;
 
 private:
+	friend std::vector<MatchStartApi::FurtherStart> MatchStartApi::FurtherStarts(int32_t team);
 	void Begin();                                                // once: the final layout, the prebuilt units
 	void SpawnAll();
-	struct Seated {            // a further player's start
-		int32_t team = 0, point = 0;   // point: from 1, 0: none
-		std::string side;
-		Core::MatchStart::Place at;
-	};
-	std::vector<Seated> seated;   // made with the layout, read at the spawn in the same start: not saved
+	std::vector<Core::MatchStart::Seated> seated;   // made with the layout: their spawn and their start plaques
 	// Only needed during setup. Saves already contain assigned and spawned positions.
 	Core::MatchStart::LayoutSeed layoutSeed;
 	std::vector<std::vector<std::string>> PrebuiltLists(size_t points) const;

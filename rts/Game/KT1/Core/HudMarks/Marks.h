@@ -157,6 +157,21 @@ struct Army { int team = 0; bool gaia = false; std::string name; float rgb[3] = 
 struct StartMark { int team = 0; float x = 0, y = 0, z = 0; std::string name; float rgb[3] = {0, 0, 0}; bool hasIcon = false; };
 struct Plaque { float w = 0, h = 0; };
 struct Box { float x = 0, y = 0, w = 0, h = 0; };   // from its lower left, GL pixels
+struct FurtherStart { Spawn at; std::string name; bool hasIcon = false; };   // a further player of a shared army
+// PARITY:lua.nx2 lua/ui/game/worldview.lua:128-148: a plaque for each player's start, the merged armies' too, under the first's rule
+inline std::vector<StartMark> FurtherMarks(const StartMark& first, const std::vector<FurtherStart>& further) {
+	std::vector<StartMark> out;
+	for (const auto& f : further) {
+		StartMark mark = first;
+		mark.x = f.at.x;
+		mark.y = f.at.y;
+		mark.z = f.at.z;
+		if (!f.name.empty()) mark.name = f.name;
+		mark.hasIcon = f.hasIcon;
+		out.push_back(mark);
+	}
+	return out;
+}
 // no civilians and no army without a start; an observer (the focus army is none) sees all, else only enemies of myTeam
 inline std::vector<StartMark> SelectStartMarks(const std::vector<Army>& armies, const std::map<int, Spawn>& spawnedByTeam, bool observer, int myTeam,
 	const std::function<bool(int, int)>& allied) {

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 core cases of a common army's seats (Core/MatchStart/Seats.h): lua.nx2 lua/simInit.lua:479-538.
 
+#include "Game/KT1/Core/HudMarks/Marks.h"
 #include "Game/KT1/Core/MatchStart/Seats.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -47,4 +48,12 @@ KT1_CASE("START-COMMON-SEAT-LAYOUT", "PARITY:lua.nx2 lua/simInit.lua:479-538: a 
 	bare.mode = "fixed";
 	AddSeats(bare, teams, seats, starts);
 	KT1_CHECK(bare.points.size() == 3 && bare.points[2].x == SEAT_GAP && bare.preferred.empty());
+}
+
+KT1_CASE("START-COMMON-SEAT-MARKS", "PARITY:lua.nx2 lua/ui/game/worldview.lua:128-148: each player's start has its own plaque, in the army's colour") {
+	namespace H = KT1::Core::HudMarks;
+	const H::StartMark first{3, 10, 0, 20, "One", {1, 0, 0}, true};
+	const auto marks = H::FurtherMarks(first, {{{100, 1, 200}, "Two", false}, {{300, 0, 400}, "", true}});
+	KT1_CHECK(marks.size() == 2 && marks[0].team == 3 && marks[0].name == "Two" && marks[0].x == 100 && marks[0].z == 200);
+	KT1_CHECK(!marks[0].hasIcon && marks[0].rgb[0] == 1 && marks[1].name == "One");
 }
