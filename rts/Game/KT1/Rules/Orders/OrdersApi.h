@@ -54,6 +54,8 @@ float PatrolPursuitLimit(const SimContext& context);
 bool PatrolGoesOn(const SimContext& context);
 // DS-000245: a patrolling unit stands still between choosing something to reclaim and starting on it
 bool PatrolHolds(const SimContext& context, int unit);
+// the original's GuardScanRadius of a definition, elmos; 0: system Orders off, or none
+float GuardScanOf(const SimContext& context, int unitDefID);
 // ORD-003 v3 R13, R16, R18: how far from the target's centre a ground unit given an attack order on a unit comes to rest,
 // elmos; 0: the stock approach (system Orders off, or none set)
 float AttackStopDistance(const SimContext& context);

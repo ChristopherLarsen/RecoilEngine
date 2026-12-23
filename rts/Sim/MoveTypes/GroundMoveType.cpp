@@ -215,6 +215,7 @@ CR_REG_METADATA(CGroundMoveType, (
 	CR_MEMBER(pushResistanceBlockActive),
 	CR_MEMBER(canReverse),
 	CR_MEMBER(useMainHeading),
+	CR_MEMBER(kt1FaceBody),
 	CR_MEMBER(useRawMovement),
 	CR_MEMBER(rawFromFactory),
 	CR_MEMBER(kt1BackDir),
@@ -749,7 +750,7 @@ bool CGroundMoveType::UpdatePreCollisions()
 bool CGroundMoveType::SupComHeadingSettled() const
 {
 	static const SupComSimSwitch::Switch on{"SupComIdleHeading", true};
-	if (!on || (useMainHeading && !owner->weapons.empty()))
+	if (!on || kt1FaceBody || (useMainHeading && !owner->weapons.empty()))
 		return false;
 	// ChangeHeading(owner->heading) returns before it writes wantedHeading in these: left to it
 	if (owner->IsFlying() || owner->GetTransporter() != nullptr || HeadingLocked())
@@ -1125,6 +1126,7 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 	lastWaypoint = false;
 
 	useMainHeading = false;
+	kt1FaceBody = false;
 	useRawMovement = true;
 	rawFromFactory = false;
 
@@ -1192,6 +1194,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	lastWaypoint = false;
 
 	useMainHeading = false;
+	kt1FaceBody = false;
 	useRawMovement = false;
 	rawFromFactory = false;
 
@@ -1245,6 +1248,7 @@ void CGroundMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 	// only a new StartMoving call can normally reset this
 	useRawMovement &= (!cancelRaw);
 	useMainHeading = false;
+	kt1FaceBody = false;
 
 	progressState = Done;
 }
@@ -3578,6 +3582,7 @@ void CGroundMoveType::KeepPointingTo(CUnit* unit, float distance, bool aggressiv
 void CGroundMoveType::KeepPointingTo(float3 pos, float distance, bool aggressive) {
 	mainHeadingPos = pos;
 	useMainHeading = aggressive;
+	kt1FaceBody = false;
 
 	if (!useMainHeading)
 		return;
@@ -3624,10 +3629,24 @@ void CGroundMoveType::KeepPointingTo(float3 pos, float distance, bool aggressive
 }
 
 
+// KT1 hook: a standing unit turns its body, whatever its weapons reach, until its next move, stop or pointing order
+void CGroundMoveType::KT1FaceBody(const float3& pos) {
+	mainHeadingPos = pos;
+	useMainHeading = false;
+	kt1FaceBody = true;
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
+}
+
+
 /**
 * @brief Orients owner so that weapon[0]'s arc includes mainHeadingPos
 */
 void CGroundMoveType::SetMainHeading() {
+	if (kt1FaceBody) {
+		const float3 dir = (mainHeadingPos - owner->pos) * XZVector;
+		ChangeHeading(dir.SqLength() > 0.0f ? GetHeadingFromVector(dir.x, dir.z) : short(owner->heading));
+		return;
+	}
 	if (!useMainHeading || owner->weapons.empty()) {
 		ChangeHeading(owner->heading);
 		return;

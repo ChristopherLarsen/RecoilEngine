@@ -69,3 +69,39 @@ KT1_CASE("BLD-FOOTPRINT-REACH", "BLD-005: a builder already in reach of a site i
 	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, site, 0, true), 104.0f);                // work goes on up to twice the distance
 	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, site, 54, false), 90.0f);               // 72 across, 54 up: still in reach
 }
+
+// PARITY:faf-re RUnitBlueprint.cpp:481 (MaxBuildDistance 5 by default; the pods' Economy.BuildRadius is no field), CUnitRepairTask.cpp:436-449
+KT1_CASE("BLD-POD-REACH", "BP3a: an engineer drone reaches as an engineer does, whatever its height") {
+	const float pod = Reach::BodySide(2, 2, true, false, 0, 0);
+	const float factory = Reach::Side(5, 5);
+	KT1_CHECK_EQ(BUILD + Reach::Radius(BUILD, pod, factory, 0, false), 88.0f);
+	const float up = BUILD + Reach::Radius(BUILD, pod, factory, 24, false);   // 3 map units up: 88 across is still the edge
+	KT1_CHECK(std::fabs(up * up - (88.0f * 88.0f + 24.0f * 24.0f)) < 0.1f);
+}
+
+// PARITY:faf-re CUnitReclaimTask.cpp:502-505, 523, 600: the build distance between the two footprints, no twice of it while it works
+KT1_CASE("BLD-RECLAIM-REACH", "a reclaim reaches the build distance from footprint to footprint") {
+	const float engineer = Reach::BodySide(2, 2, true, false, 1, 1);
+	const float wreck = Reach::BodySide(2, 2, true, false, 1, 1);
+	KT1_CHECK_EQ(BUILD + Reach::RadiusFor(BUILD, BUILD, engineer, wreck, 0), 56.0f);           // 5 + 1 + 1 map units
+	KT1_CHECK_EQ(BUILD + Reach::RadiusFor(BUILD, BUILD, engineer, Reach::Side(5, 5), 0), 88.0f);
+}
+
+// PARITY:faf-re CUnitCaptureTask.cpp:128-139, 316, 342: fixed distances, whatever the builder's build distance
+KT1_CASE("BLD-CAPTURE-REACH", "a capture starts at 5 map units and holds to 10, for a commander's long reach as for an engineer's") {
+	const float side = Reach::Side(1, 1);
+	for (const float build: {40.0f, 80.0f}) {
+		KT1_CHECK_EQ(build + Reach::RadiusFor(Reach::CaptureLimit(false), build, side, side, 0), 56.0f);
+		KT1_CHECK_EQ(build + Reach::RadiusFor(Reach::CaptureLimit(true), build, side, side, 0), 96.0f);
+	}
+}
+
+// PARITY:faf-re CUnitReclaimTask.cpp:523-535, 552-557, 600, 688
+KT1_CASE("BLD-RECLAIM-PATROL", "a patrol whose walk ends short of a wreck reclaims it from within its guard scan radius") {
+	constexpr float SCAN = 208.0f;      // PARITY:fa-lua blueprints-units.lua: builders 26 map units
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, true, true, true), SCAN);
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, true, true, false), BUILD);    // it walks up first
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, true, false, true), BUILD);    // a player's order
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, false, true, true), BUILD);    // a unit
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, 0, true, true, true), BUILD);
+}

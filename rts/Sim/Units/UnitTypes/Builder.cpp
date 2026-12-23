@@ -445,7 +445,7 @@ bool CBuilder::UpdateReclaim(const Command& fCommand)
 	// and reset curReclaim to null (which would crash CreateNanoParticle)
 	CSolidObject* curReclaimee = curReclaim;
 
-	if (curReclaimee == nullptr || f3SqDist(curReclaimee->pos, pos) >= Square(buildDistance + curReclaimee->buildeeRadius) || !inBuildStance)
+	if (curReclaimee == nullptr || !static_cast<const CBuilderCAI*>(commandAI)->IsInBuildRange(curReclaimee) || !inBuildStance)   // KT1 hook: the reach it started with
 		return false;
 
 	// KT1 hook: a pause does not hold the reclaim of a unit
@@ -564,7 +564,7 @@ bool CBuilder::UpdateCapture(const Command& fCommand)
 	RECOIL_DETAILED_TRACY_ZONE;
 	CUnit* curCapturee = curCapture;
 
-	if (curCapturee == nullptr || f3SqDist(curCapturee->pos, pos) >= Square(buildDistance + curCapturee->buildeeRadius) || !inBuildStance)
+	if (curCapturee == nullptr || !static_cast<const CBuilderCAI*>(commandAI)->IsInBuildRange(curCapturee) || !inBuildStance)   // KT1 hook: up to 10 map units off
 		return false;
 
 	if (fCommand.GetID() == CMD_WAIT) {

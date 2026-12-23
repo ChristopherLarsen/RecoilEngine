@@ -59,3 +59,15 @@ KT1_CASE("BLDR-WORK-RECLAIM-DRIVES", "a reclaim of a unit ends once the unit is 
 	f.walking = true;
 	KT1_CHECK(NextWorkStep(WorkOn::Reclaim, f) == WorkStep::Keep);
 }
+
+// PARITY:faf-re CUnitRepairTask.cpp:514-541: the dot of the nose and the way to the target over 0.95 (18.2 degrees)
+KT1_CASE("BLDR-FACE-REPAIR", "a unit that must face its repair starts it within 18 degrees of its nose, not at 19") {
+	KT1_CHECK(Faces(0, 1, 0, 40));
+	KT1_CHECK(Faces(0, 1, 12.36f, 38.04f));      // 18 degrees
+	KT1_CHECK(Faces(0, 1, -12.36f, 38.04f));
+	KT1_CHECK(!Faces(0, 1, 13.02f, 37.82f));     // 19 degrees
+	KT1_CHECK(!Faces(0, 1, 40, 0));
+	KT1_CHECK(!Faces(0, 1, 0, -40));             // straight behind
+	KT1_CHECK(Faces(0, 0.5f, 0, 40));            // on a slope the nose is short seen from above
+	KT1_CHECK(Faces(0, 1, 0, 0));                // on the spot itself: nothing to turn to
+}

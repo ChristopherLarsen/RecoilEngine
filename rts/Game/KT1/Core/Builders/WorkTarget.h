@@ -10,9 +10,11 @@
 
 #include <cstdint>
 
+#include "Game/KT1/Core/Common/Reach.h"
+
 namespace KT1::Core::Builders {
 
-constexpr float CAPTURE_GAP_MU = 10.0f;   // PARITY:faf-re CUnitCaptureTask.cpp:310, 342
+constexpr float CAPTURE_GAP_MU = Reach::CAPTURE_KEEP / Reach::SQUARE;
 
 enum class WorkOn : uint8_t { Repair, Capture, Reclaim };
 enum class WorkStep : uint8_t {
@@ -42,6 +44,15 @@ constexpr WorkStep NextWorkStep(WorkOn kind, const WorkTargetFacts& f) {
 	if (kind == WorkOn::Capture && f.gap > CAPTURE_GAP_MU) return WorkStep::End;
 	if (kind == WorkOn::Reclaim && !f.inReach) return WorkStep::End;
 	return WorkStep::Go;
+}
+
+constexpr float FACE_DOT = 0.95f;   // PARITY:faf-re CUnitRepairTask.cpp:514-541, 18.2 degrees
+
+// the nose points at the target, seen from above. front, to: x and z, of any length
+constexpr bool Faces(float frontX, float frontZ, float toX, float toZ) {
+	const float dot = frontX * toX + frontZ * toZ;
+	const float square = (frontX * frontX + frontZ * frontZ) * (toX * toX + toZ * toZ);
+	return square <= 0.0f || (dot > 0.0f && dot * dot > FACE_DOT * FACE_DOT * square);
 }
 
 } // namespace KT1::Core::Builders
