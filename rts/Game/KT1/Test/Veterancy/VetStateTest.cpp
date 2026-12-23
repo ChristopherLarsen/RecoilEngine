@@ -102,6 +102,14 @@ KT1_CASE("VET-001-R3", "thresholds are level x factor x own mass; the factor: ow
 	KT1_CHECK_EQ(Factor(f.cx, TANK), 1.5f);
 }
 
+KT1_CASE("VET-001-TIER", "the unit's own tier picks its class, its code's digit only without one") {
+	KT1_CHECK_EQ(TierOf(1, "T2-NAV-SUB-A"), 1.0f);
+	KT1_CHECK_EQ(TierOf(-1, "T2-NAV-SUB-A"), 2.0f);
+	KT1_CHECK_EQ(TierOf(3, "T3-LAND-AA-X"), 3.0f);
+	KT1_CHECK_EQ(TierOf(-1, "sf_x"), -1.0f);
+	KT1_CHECK_EQ(TierOf(-1, ""), -1.0f);
+}
+
 KT1_CASE("VET-003-R2", "a command unit's thresholds add up its list; past the list there is no level") {
 	Fixture f;
 	float t = 0;
