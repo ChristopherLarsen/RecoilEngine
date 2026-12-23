@@ -266,8 +266,10 @@ void Exp::RollOff(int32_t id, int32_t carrier) {
 	const CUnit* c = Doors::Unit(carrier);
 	if (u == nullptr || c == nullptr) return;
 	const float reach = c->unitDef->GetModelRadius() + u->unitDef->GetModelRadius() + ROLL_OFF_MARGIN * MU;
-	const float x = c->pos.x + c->frontdir.x * reach;
-	const float z = c->pos.z + c->frontdir.z * reach;
+	const bool astern = DefParams::Is(*c->unitDef, "spc_roll_astern", "1") || DefParams::Is(*c->unitDef, "spc_roll_astern", "true");
+	const float along = EX::RollOffAlong(reach, astern);
+	const float x = c->pos.x + c->frontdir.x * along;
+	const float z = c->pos.z + c->frontdir.z * along;
 	Doors::PlaceAt(*u, x, c->pos.y, z);
 	Doors::Order(*u, CMD_MOVE, {x, c->pos.y, z});
 }

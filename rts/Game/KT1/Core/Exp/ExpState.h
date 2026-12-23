@@ -54,6 +54,9 @@ struct Finish {   // a build's last moment: its carrier, and whether it was non-
 	int32_t carrier = 0;
 	bool external = false;
 };
+// how far along the maker's facing a finished non-flying product is set down: ahead (PARITY:UEL0401_script.lua:217-221), or
+// astern for a maker flagged spc_roll_astern (PARITY:UAS0401_script.lua:190-196)
+constexpr float RollOffAlong(float reach, bool astern) { return astern ? -reach : reach; }
 // what a mobile factory does with the product at the head of its queue
 enum class ProductStep { Make, LetGo, Wait, Start };
 // making: it has begun this product; held: it still holds the unit; unfinished: that unit is not done; lettingOut: State::LettingOut.
