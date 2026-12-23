@@ -167,7 +167,7 @@ void Silo::DamageFeatures(int32_t owner, const Def& d, const float (&pos)[3], fl
 	}
 }
 
-// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles; allies only when the def is friendly (08-003, DS-000038)
+// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles and hits every side (PARITY:SPC-013-F)
 void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const Def& d = state.Of(w.def);
 	const SI::Zone& zone = b.inner ? d.inner : d.outer;
@@ -178,7 +178,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const float base = *zone.d;
 	for (const int32_t id : InBlast(pos, b.lo, b.hi, MU)) {
 		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
-		Damage(w.owner, w.ally, d.friendly, id, damage);   // DS-000038: the def's flag, not always
+		Damage(w.owner, w.ally, true, id, damage);   // only a tactical hit reads the def's friendly flag
 	}
 	ShieldsApi::Nuclear(false);
 	DamageFeatures(w.owner, d, pos, b.lo, b.hi, base);
