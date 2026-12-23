@@ -22,6 +22,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
+#include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: who may carry a deck
 #include "Sim/MoveTypes/Systems/GeneralMoveSystem.h"
 #include "Sim/MoveTypes/Systems/GroundMoveSystem.h"
 #include "Sim/MoveTypes/Systems/UnitTrapCheckSystem.h"
@@ -50,6 +51,7 @@ CR_REG_METADATA(CUnitHandler, (
 	CR_MEMBER(units),
 	CR_MEMBER(unitsByDefs),
 	CR_MEMBER(activeUnits),
+	CR_MEMBER(deckUnits),
 	CR_MEMBER(unitsToBeRemoved),
 
 	CR_MEMBER(builderCAIs),
@@ -152,6 +154,7 @@ void CUnitHandler::Kill()
 		}
 
 		activeUnits.clear();
+		deckUnits.clear();
 		unitsToBeRemoved.clear();
 
 		// only iterated by unsynced code, GetBuilderCAIs has no synced callers
@@ -207,6 +210,7 @@ void CUnitHandler::InsertActiveUnit(CUnit* unit)
 	#endif
 
 	units[unit->id] = unit;
+	if (KT1::MusterGate::MayCarryDeck(*unit->unitDef)) deckUnits.push_back(unit); // KT1 hook: march cost
 }
 
 
@@ -304,6 +308,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 		--activeSlowUpdateUnit;
 
 	activeUnits.erase(it);
+	std::erase(deckUnits, delUnit); // KT1 hook: march cost
 
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam,           0), delUnit);
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam, delUnitType), delUnit);

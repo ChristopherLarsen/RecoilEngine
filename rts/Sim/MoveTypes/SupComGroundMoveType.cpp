@@ -370,7 +370,7 @@ static bool WaterLineMemoOn() { static const SupComSimSwitch::Switch on{"SupComW
 // not saved. An entry left by an earlier unit with the same id is harmless: the step is a function of the words and heights only.
 // Read and written only in the single-threaded ground update (UpdateGround, the skid step).
 namespace {
-	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false; };   // match: another match has other heights
+	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false; float x = -1.0f, z = -1.0f; };   // match: another match has other heights
 	std::vector<WaterLineMemo> waterLineMemos;
 }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -4116,6 +4116,14 @@ void CSupComGroundMoveType::SnapToLayer()
 	if (owner->id >= (int)waterLineMemos.size())
 		waterLineMemos.resize(owner->id + 1);
 	WaterLineMemo& wlMemo = waterLineMemos[owner->id];
+	// march cost: a unit under way matches no record, so none is looked up or made until it stands
+	if ((CrowdFast() & 32) != 0 && (wlMemo.x != owner->pos.x || wlMemo.z != owner->pos.z)) {
+		wlMemo.x = owner->pos.x;
+		wlMemo.z = owner->pos.z;
+		wlMemo.valid = false;
+		AdjustCornersToWaterLine(hover, nullptr, false);
+		return;
+	}
 	WaterLineWords pre;
 	SnapWaterLine(pre, hover);
 	const float reach = 0.5f * std::sqrt(footprintX * footprintX + footprintZ * footprintZ);   // the corners' distance
