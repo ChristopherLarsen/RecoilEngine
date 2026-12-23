@@ -124,6 +124,14 @@ static bool StockWeave() {
 // Not using IsMoveCommand on purpose, as the following is changing the effective goalRadius
 #define UNIT_HAS_MOVE_CMD(u) (u->commandAI->commandQue.empty() || u->commandAI->commandQue[0].GetID() == CMD_MOVE || u->commandAI->commandQue[0].GetID() == CMD_FIGHT)
 
+// rr-053. PARITY: faf-re CAiPathNavigator.cpp:1656-1662, 1833-1863: a move ends in the last cell of its path or by the still-tick rule, and
+// being held up does not bring the end nearer. Mod option SupComGrowingArrival (default 0), 1: the engine's own radius, wider with every
+// half second without headway
+static bool GrowsArrival(const CUnit* u) {
+	static const SupComSimSwitch::Switch grows{"SupComGrowingArrival", false};
+	return grows && UNIT_HAS_MOVE_CMD(u);
+}
+
 #define WAYPOINT_RADIUS (1.25f * SQUARE_SIZE)
 
 #define MAXREVERSESPEED_MEMBER_IDX 7
@@ -1388,9 +1396,7 @@ bool CGroundMoveType::FollowPath(int thread)
 			//   the last two atGoal conditions will just cause flatFrontDir to be selected as the
 			//   "wanted" direction when this happens
 			const float curGoalDistSq = (opos - goalPos).SqLength2D();
-			const float minGoalDistSq = (UNIT_HAS_MOVE_CMD(owner))?
-				Square((goalRadius + extraRadius) * (numIdlingSlowUpdates + 1)):
-				Square((goalRadius + extraRadius)                             );
+			const float minGoalDistSq = Square((goalRadius + extraRadius) * (GrowsArrival(owner)? numIdlingSlowUpdates + 1: 1));
 			const float spdGoalDistSq = Square(currentSpeed * 1.05f);
 
 			bool arrived = (curGoalDistSq <= minGoalDistSq);
@@ -2535,9 +2541,7 @@ bool CGroundMoveType::CanSetNextWayPoint(int thread) {
 
 	{
 		const float curGoalDistSq = (earlyCurrWayPoint - goalPos).SqLength2D();
-		const float minGoalDistSq = (UNIT_HAS_MOVE_CMD(owner)) ?
-			Square((goalRadius + extraRadius) * (numIdlingSlowUpdates + 1)):
-			Square((goalRadius + extraRadius)                             );
+		const float minGoalDistSq = Square((goalRadius + extraRadius) * (GrowsArrival(owner)? numIdlingSlowUpdates + 1: 1));
 
 		// trigger Arrived on the next Update (only if we have non-temporary waypoints)
 		// note:
