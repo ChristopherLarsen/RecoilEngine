@@ -185,7 +185,7 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 	for (auto& [id, endAt] : state.burning) {
 		// PARITY: lua/proptree.lua:220, 250: the fire's loop until it ends; the event's rate keeps a forest fire to a few
 		if (endAt != 0 && f < endAt && (f + id) % pass == 0)
-			if (const CFeature* t = At(id)) Cues::RaiseAt("tree_burn", t->pos);
+			if (const CFeature* t = At(id)) Cues::RaiseAt("tree_burn_loop", t->pos);
 		if (endAt == 0 || f < endAt) continue;
 		endAt = 0;
 		CFeature* t = At(id);

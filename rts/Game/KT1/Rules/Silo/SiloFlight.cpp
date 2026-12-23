@@ -430,12 +430,11 @@ void Silo::Missiles(int32_t f) {
 	for (size_t i = state.missiles.size(); i > 0; --i) {
 		const int32_t id = state.missiles[i - 1];
 		Missile& m = state.all[id];
-		// PARITY: units/XSB2305/XSB2305_script.lua:19-27, XSB2401_script.lua:232-237: the charge loop, 1.6 s after the order for 9.6 s
-		constexpr float CHARGE_FROM_S = 1.6f, CHARGE_FOR_S = 9.6f, CHARGE_PASS_S = 4.8f;   // DESIGN: two passes
+		// PARITY: units/XSB2305/XSB2305_script.lua:19-27, XSB2401_script.lua:232-237: the charge loop, from 1.6 s after the order
+		constexpr float CHARGE_FROM_S = 1.6f;
 		if (m.kind == static_cast<int32_t>(SI::Kind::Strategic) && f < m.launchFrame) {
-			const int32_t at = f - m.orderFrame - SI::Frames(CHARGE_FROM_S, FPS);
-			if (at >= 0 && at < SI::Frames(CHARGE_FOR_S, FPS) && at % SI::Frames(CHARGE_PASS_S, FPS) == 0 && Cues::Opted(m.owner, "snd_nuke_charge"))
-				Cues::Raise("nuke_charge", m.owner);
+			if (f == m.orderFrame + SI::Frames(CHARGE_FROM_S, FPS) && Cues::Opted(m.owner, "snd_nuke_charge"))
+				Cues::Raise("nuke_charge_loop", m.owner);   // one pass of the loop: 7.3 s of the original's 9.6
 		}
 		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
 		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {

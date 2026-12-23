@@ -566,7 +566,7 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
 	// PARITY: lua/EffectUtilities.lua:1048-1067: the charge is also heard where the unit will arrive, until it does
-	constexpr int CHARGE_EVERY_S = 2;   // DESIGN: one pass of the charge loop
+	constexpr int CHARGE_EVERY_S = 3;   // DESIGN: the length of the charge sound
 	if (teleport && gs->GetLuaSimFrame() % (CHARGE_EVERY_S * static_cast<int>(FPS)) == 0 && Cues::Opted(id, "snd_teleport_charge"))
 		Cues::RaiseAt("teleport_charge", float3(t.x, CGround::GetHeightAboveWater(t.x, t.z), t.z), s.team);
 	float dp;
