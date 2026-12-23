@@ -14,6 +14,12 @@ inline bool TakePrimaryTarget(bool flag, bool isPrimary, bool primaryHasTarget, 
 	return flag && !isPrimary && primaryHasTarget && solution;
 }
 
+// The original's StopOnPrimaryWeaponBusy (CAcquireTargetTask.cpp:402-412): the bombs of a fighter-bomber have no target of their own
+// while weapon 1 has a unit it can attack. customParams.waits_for_primary. The other arguments as above, for weapon 1's own shot
+inline bool WaitsForPrimary(bool flag, bool isPrimary, bool primaryHasTarget, bool primaryCanAttack) {
+	return flag && !isPrimary && primaryHasTarget && primaryCanAttack;
+}
+
 } // namespace KT1::Core::Targeting
 
 #endif

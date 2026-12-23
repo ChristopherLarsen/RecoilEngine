@@ -575,6 +575,8 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 		kt1FixedSpreadRadius = std::max(0.0f, (float)std::atof(it->second.c_str()));
 	if (const auto it = customParams.find("not_exclusive"); it != customParams.end())
 		kt1NotExclusive = (it->second == "1");
+	if (const auto it = customParams.find("waits_for_primary"); it != customParams.end())
+		kt1WaitsForPrimary = (it->second == "1");
 
 	// internal only
 	isNulled = (STRCASECMP(name.c_str(), "noweapon") == 0);
