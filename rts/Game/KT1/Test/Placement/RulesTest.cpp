@@ -335,8 +335,8 @@ KT1_CASE("BLD-001-N", "an own unit moving through, with orders or without: not a
 	}
 }
 
-// PARITY:faf-re CUnitMobileBuildTask.cpp:627 (requireIdle 0), CUnitAttackTargetTask.cpp:688
-KT1_CASE("BLD-001-BUSY", "an own unit at rest with orders is asked as well, not one that attacks, nor another army's; all of them hold the start") {
+// PARITY:faf-re CUnitMobileBuildTask.cpp:627 (requireIdle 0), CUnitAttackTargetTask.cpp:688, 1331-1334
+KT1_CASE("BLD-001-BUSY", "an own unit at rest with orders is asked as well, not one whose attack holds it, nor another army's; all of them hold the start") {
 	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false}), U(2, 0, 990, 1000, {false, false, false, false, false, true}),
 		U(3, 1, 1010, 1000, {false}), U(4, 0, 1000, 990)});
 	KT1_CHECK((r.b.busy == std::vector<int>{0}));
@@ -344,6 +344,18 @@ KT1_CASE("BLD-001-BUSY", "an own unit at rest with orders is asked as well, not 
 	KT1_CHECK((r.b.others == std::vector<int>{2}));
 	KT1_CHECK_EQ(r.b.ground, 4);
 	KT1_CHECK(r.waits);
+}
+
+// PARITY:faf-re CUnitAttackTargetTask.cpp:1331-1334, 1372-1390; the original's run 20261223-182556
+KT1_CASE("BLD-001-ATTACK", "a unit in an attack steps off ahead of its order when asked within a second of its shot, else its attack holds it") {
+	constexpr int REST = 30;
+	for (const auto& [since, asked] : {std::pair{0, true}, {30, true}, {31, false}, {149, false}}) {
+		UOpt attack{false};
+		attack.attacking = AttackHolds(since, REST);
+		const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, attack)});
+		KT1_CHECK_EQ(r.b.busy.size(), size_t(asked ? 1 : 0));
+		KT1_CHECK(r.b.move.empty() && r.waits);
+	}
 }
 
 // PARITY:faf-re CUnitMobileBuildTask.cpp:627, sim/Sim.cpp:27072: no exception for a unit that guards the builder or builds the same site

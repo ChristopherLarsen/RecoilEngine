@@ -795,6 +795,14 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		frontOwn = false;
 		ownKind = OwnKind::None;
 	}
+	// its attack goes on behind a step aside from a building site (BLD-001 R5): no second one ahead of that step
+	if (!frontOwn && ownKind == OwnKind::Attack) {
+		a.port.Queue(unit, GUARD_READ, a.scratch.guard);
+		for (const OrderView& c: a.scratch.guard) {
+			if (c.tag == orderTag) break;
+			if (IsOwnEntry(a.state.own[slot], c)) return;
+		}
+	}
 	// ORD-005 R3/R4: the guarded builder's live construction site takes priority over
 	// mending that builder. Never interrupt a player repair or a guard's combat step.
 	const bool mendingLead = frontOwn && ownKind == OwnKind::Repair && a.state.own[slot].target == guarded;

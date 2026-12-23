@@ -148,7 +148,8 @@ P::SiteUnit PlacementRule::Record(const CUnit& u) const {
 	r.airborne = canFly && u.pos.y - std::max(CGround::GetHeightReal(u.pos.x, u.pos.z), 0.0f) > config.airborne_height_elmos;
 	r.idle = q.empty();
 	r.moving = u.speed.w > config.moving_speed;
-	r.attacking = !q.empty() && q.front().GetID() == CMD_ATTACK;
+	r.attacking = !q.empty() && q.front().GetID() == CMD_ATTACK
+		&& (u.lastFireWeapon <= 0 || P::AttackHolds(gs->frameNum - u.lastFireWeapon, static_cast<int>(P::ATTACK_REST_S * GAME_SPEED)));
 	r.carried = u.transporter != nullptr;
 	r.building = u.buildProgress < 1;
 	return r;
@@ -195,7 +196,7 @@ std::vector<P::SiteUnit> PlacementRule::UnitsOn(const P::Rect& r) const {
 // the units c.units[move] each go to the nearest free spot round the site: an idle one by a move goal and no order, one with orders by an
 // internal move ahead of them, for its front order would take a mere goal back at its next step. PARITY:faf-re CUnitMoveTask.cpp:524-560,
 // CAiNavigatorLand.cpp:611-618: a move order is done when any move of its unit's navigator is, so it ends here. Every other order stays and
-// goes on after the step (a patrol, an attack-move: CUnitPatrolTask.cpp:873-878)
+// goes on after the step (a patrol, an attack-move: CUnitPatrolTask.cpp:873-878; an attack)
 void PlacementRule::MoveOut(const P::Rect& site, int def, const std::vector<P::Rect>& avoid, const std::vector<int>& move, Cleared& c) {
 	const auto free = [&](float x, float z, const P::SiteUnit& su) { return Free(x, z, su, avoid); };
 	P::PlanOptions o{config.cell_elmos, config.clear_rings, config.clear_gap_elmos, config.clear_max_tests};
