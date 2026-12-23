@@ -6,6 +6,8 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Core/Common/Rate.h"
+
 namespace KT1::Core::Giants {
 
 constexpr float MAP_UNIT = 8;                   // REQ OUT-0001: elmos of a map unit
@@ -26,11 +28,12 @@ inline float ClawStep(float speed, float distance, int fps) { return std::min(sp
 
 // PARITY:units ual0401: the arms are its second and third weapons, and each holds a unit of its own
 constexpr int CLAW_SLOTS[] = {1, 2};
-constexpr int CLAW_TICK = 3;                    // REQ OUT-0001: frames of one of the original's ticks
-constexpr int CLAW_REST = 5 * CLAW_TICK;        // PARITY:lua ADFTractorClaw OnInvalidTargetThread: an arm that fired at a unit it cannot take
+constexpr float CLAW_TICK_S = 0.1f;             // REQ OUT-0001: one of the original's ticks
+inline int ClawSteps(int ticks) { return Rate::Every(ticks * CLAW_TICK_S); }
+constexpr int CLAW_REST_TICKS = 5;              // PARITY:lua ADFTractorClaw OnInvalidTargetThread: an arm that fired at a unit it cannot take
 // PARITY:units ual0401 TractorDamageInterval, 10 ticks between two hits. The script waits for one more than that, and the
 // scheduler counts the tick of the call (faf-re CTaskThread.cpp: a yield of n resumes n - 1 ticks later)
-constexpr int CLAW_HURT_EVERY = 10 * CLAW_TICK;
+constexpr int CLAW_HURT_TICKS = 10;
 
 enum class ClawGrab : int { Wait = 0, Refuse = 1, Take = 2 };
 
@@ -39,7 +42,7 @@ enum class ClawGrab : int { Wait = 0, Refuse = 1, Take = 2 };
 inline ClawGrab ClawTry(bool fired, bool may, int frame, int& nextGrab) {
 	if (!fired || frame < nextGrab) return ClawGrab::Wait;
 	if (may) return ClawGrab::Take;
-	nextGrab = frame + CLAW_REST;
+	nextGrab = frame + ClawSteps(CLAW_REST_TICKS);
 	return ClawGrab::Refuse;
 }
 
@@ -53,7 +56,7 @@ struct ClawHold {
 	float left = 0;   // elmos from the arm's muzzle
 	int next = 0;     // frame of the next step of Reach and Crush
 
-	void Start(int frame, float distance) { stage = ClawStage::Reach; left = distance; next = frame + CLAW_TICK; }
+	void Start(int frame, float distance) { stage = ClawStage::Reach; left = distance; next = frame + ClawSteps(1); }
 	bool Hidden() const { return stage == ClawStage::Pull; }     // not to be picked as a target
 	bool Attached() const { return stage != ClawStage::Reach; }  // the arm moves it
 
@@ -65,7 +68,7 @@ struct ClawHold {
 		}
 		if (stage == ClawStage::Pull) {
 			left -= ClawStep(speed, left, fps);
-			if (left <= 0) { left = 0; stage = ClawStage::Crush; next = frame + CLAW_TICK; }
+			if (left <= 0) { left = 0; stage = ClawStage::Crush; next = frame + ClawSteps(1); }
 			return ClawAct::None;
 		}
 		if (frame < next) return ClawAct::None;
