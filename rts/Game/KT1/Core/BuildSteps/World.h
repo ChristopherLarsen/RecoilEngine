@@ -177,7 +177,7 @@ struct Guards {
 	}
 };
 
-// the first order of a unit's own queue
+// the first order of a unit's own queue, a pause in front of it left out
 struct CommandFacts {
 	bool any = false;
 	bool reclaim = false;

@@ -721,6 +721,23 @@ bool CBuilderCAI::KT1WorkOrder(const Command& c, bool& outOfRange) const
 	return work;
 }
 
+// KT1 hook: a reclaim order on one unit, not on a wreck or prop
+static bool KT1ReclaimsUnit(const Command& c)
+{
+	return c.GetID() == CMD_RECLAIM && c.GetNumParams() == 1 && c.GetParam(0) >= 0.0f
+		&& static_cast<unsigned int>(c.GetParam(0)) < unitHandler.MaxUnits();
+}
+
+// KT1 hook: PARITY:faf-re CUnitReclaimTask.cpp:698-726, a pause holds the reclaim of a prop only
+bool CBuilderCAI::KT1PausedOnUnitReclaim(int unitID) const
+{
+	if (commandQue.size() < 2 || commandQue.front().GetID() != CMD_WAIT || commandQue.front().GetNumParams() != 0)
+		return false;
+
+	const Command& next = commandQue[1];
+	return KT1ReclaimsUnit(next) && static_cast<int>(next.GetParam(0)) == unitID;
+}
+
 // DS-000202 (PARITY:faf-re Unit::SetPaused): pause holds a builder's work, not its movement
 bool CBuilderCAI::KT1RunsWhilePaused(const Command& c) const
 {
@@ -731,7 +748,7 @@ bool CBuilderCAI::KT1RunsWhilePaused(const Command& c) const
 		case CMD_GUARD:   // the follow half only, see SlowUpdate
 			return KT1::Core::Orders::RunsWhilePaused(true, false, false);
 		default:
-			return KT1::Core::Orders::RunsWhilePaused(false, work, outOfRange);
+			return KT1::Core::Orders::RunsWhilePaused(false, work, outOfRange, KT1ReclaimsUnit(c));
 	}
 }
 

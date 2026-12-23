@@ -242,7 +242,6 @@ private:
 	bool UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& world, Pending& out);
 	bool ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world, bool& ends);   // ends: it may take the last of a finished unit
 	bool BeingBuilt(UnitId target, int32_t now) const;
-	bool UnderRepair(UnitId target) const;
 	void UnitDestroy(int32_t now, World& world);
 	void GiveWreckOrders(World& world);
 	void Readouts(int32_t now, World& world);

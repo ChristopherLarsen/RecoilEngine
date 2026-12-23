@@ -626,6 +626,7 @@ KT1_CASE("ORD-DS202-PAUSE-MOVES", "DS-000202: a paused builder moves and walks t
 	KT1_CHECK(RunsWhilePaused(false, true, true));     // walking to a job
 	KT1_CHECK(!RunsWhilePaused(false, true, false));   // at the job: no work
 	KT1_CHECK(!RunsWhilePaused(false, false, false));  // any other order waits
+	KT1_CHECK(RunsWhilePaused(false, true, false, true));   // PARITY:faf-re CUnitReclaimTask.cpp:698-726: the reclaim of a unit
 }
 
 KT1_CASE("ORD-DS202-PAUSED-PATROL", "DS-000202: a paused patrolling builder gets no repair or reclaim job from the turn") {
