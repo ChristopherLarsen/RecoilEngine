@@ -196,7 +196,9 @@ bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, Wo
 	call.key = key;
 	call.now = now;
 	call.settleSteps = values.settleSteps;
-	call.moving = p.speed > STANDING;
+	// PARITY:faf-re CUnitRepairTask.cpp:480-560: in reach the original drops the move and works; it never asks for a standstill. An
+	// aircraft bobs on the spot for as long as it hovers, so the wait for one kept it from starting (SPC-016-N, STN-T2-ALL)
+	call.moving = p.speed > STANDING && !d.canFly;
 	call.anySpeed = anySpeed;
 	// a carrier builds inside itself; a factory's assistant stands set up; a guard repairing its unit is already helping
 	call.immediate = d.command || d.factory || At(builder).carrier || key.kind == WorkKind::Factory
