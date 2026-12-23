@@ -183,12 +183,12 @@ public:
 	uint32_t SaveVersion() const override { return SH::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { SH::SaveShields(state, book, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
+		if (version < SH::MIN_SAVE_VERSION || version > SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
 		look.clear();   // look only: events of the run before the load
 		bubbleOrig.clear();
 		loadedSpheres.clear();
 		shown = 0;
-		if (!SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in)) return false;
+		if (!SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in, version)) return false;
 		// DS-000104: a unit saved under its up bubble comes back wearing the sphere: StepOne gives it its own volume first
 		const std::vector<int32_t> worn = SH::SphereWearers(state);
 		loadedSpheres.insert(worn.begin(), worn.end());
@@ -406,6 +406,7 @@ private:
 			in.depleted = Economy::StoreDepleted(c, u->team);
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
+		SH::PruneOpened(s, world);
 		SH::StepShield(state, s, c.frame, in);
 		ReconcileBubble(*u, s, d);
 		const int flick = s.decaying != NONE ? 1 : 0;

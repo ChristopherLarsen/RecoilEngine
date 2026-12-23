@@ -35,6 +35,8 @@ public:
 		auto it = armour.find(a + ":" + t);
 		return it == armour.end() ? 1.0f : it->second;
 	}
+	std::map<int32_t, std::vector<int32_t>> cargo;   // transport -> what it carries
+	void Cargo(int32_t u, std::vector<int32_t>& out) override { out.insert(out.end(), cargo[u].begin(), cargo[u].end()); }
 	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
 	std::map<int32_t, float> bursts;   // projectile -> the burst's x
@@ -549,6 +551,41 @@ KT1_CASE("V19-CARGO-DEATHNUKE", "a warhead or a command death reaches the cargo 
 	KT1_CHECK(!stopped);
 	KT1_CHECK_EQ(b.PreDamaged(s, {5, NONE, SHOT, NONE, 7}, 10, 3, stopped, w, w), 0.0f);
 	KT1_CHECK(stopped);
+}
+
+KT1_CASE("V19-CARGO-OPEN", "cargo a blast opened stays open until the transport's shield comes up again (lua/shield.lua:1173-1232)") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {0, 0, 0, 0};
+	w.units[7] = {0, 0, 0, 0};
+	s.UnitCreated(5, TRANSPORT);
+	w.cargo[5] = {6};
+	bool stopped = false;
+	b.cargoOpen = 1;
+	KT1_CHECK_EQ(b.PreDamaged(s, {5, NONE, SHOT, NONE, 7}, 10, 1, stopped, w, w), 0.0f);
+	b.cargoOpen = 0;
+	KT1_CHECK(s.Find(5)->up);                                   // the shield survived the blast
+	w.cargo[5] = {7, 6};
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 5, SHOT, NONE, 7}, 10, 40, stopped, w, w), 10.0f);
+	KT1_CHECK(!stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {7, 5, SHOT, NONE, 7}, 10, 40, stopped, w, w), 0.0f);   // loaded after the blast
+	KT1_CHECK(stopped);
+	StepInputs off, on;
+	off.active = false;
+	StepShield(s, *s.Find(5), 41, off);
+	int32_t f = 42;
+	for (; f < 3000 && !s.Find(5)->up; ++f) StepShield(s, *s.Find(5), f, on);
+	KT1_CHECK(s.Find(5)->up);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 5, SHOT, NONE, 7}, 10, f, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+	// an unloaded unit is forgotten
+	b.cargoOpen = 1;
+	KT1_CHECK_EQ(b.PreDamaged(s, {5, NONE, SHOT, NONE, 7}, 10, f, stopped, w, w), 0.0f);
+	w.cargo[5] = {7};
+	PruneOpened(*s.Find(5), w);
+	KT1_CHECK(s.Find(5)->opened == std::vector<int32_t>{7});
 }
 
 KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a personal shield still takes its part (08-003)") {

@@ -13,10 +13,11 @@
 
 namespace KT1::Core::Shields {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what SaveShields writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveShields writes changes (v2: Shield::opened)
+constexpr uint32_t MIN_SAVE_VERSION = 1;   // DESIGN: the oldest read
 
 void SaveShields(const ShieldState& state, const ShieldBook& book, Registry::Writer& w);
-bool LoadShields(ShieldState& state, ShieldBook& book, int32_t maxUnits, Registry::Reader& r);
+bool LoadShields(ShieldState& state, ShieldBook& book, int32_t maxUnits, Registry::Reader& r, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::Shields
 
