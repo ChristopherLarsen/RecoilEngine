@@ -143,6 +143,7 @@ public:
 	void SetFormationPriority(int group, int lead, int order, float distance);
 	bool StayInWaterCapable() const { return stayInWaterCapable; }
 	bool IsDiving() const;
+	bool IsDived() const { return submarine && subOrdered && !IsDiving(); }   ///< fully down, also where a shallow floor ended the dive
 	bool BelowSurface() const;  ///< 03-085/121: includes both dive transitions
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
@@ -544,8 +545,6 @@ private:
 	bool subOrdered = false;     ///< the last dive order: true = submerged, false = surfaced
 	float diveDepth = 0.0f;      ///< elmos below the surface when submerged
 	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction from Down until Top (supcom_sub_speed_mult)
-	bool seabedFollow = false;   ///< seabed-following dive (03-119; customParams supcom_seabed_follow)
-	float seabedDepth = -1.0f;   ///< following depth below the surface (elmos; negative = not following)
 	// 03-070, 03-075: timed layer transition (saved)
 	int layerTransFrames = 0;      ///< supcom_layer_transition_time in frames; 0 = snap
 	float layerChangeOffset = 0.0f;///< supcom_layer_change_offset: the flip point's shift from the water surface (elmos)

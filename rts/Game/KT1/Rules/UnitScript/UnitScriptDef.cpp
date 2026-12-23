@@ -283,6 +283,9 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		if (!d.gaugeBars.empty())
 			d.gaugeSpan = model->pieceObjects[d.gaugeBars.back()]->offset.y - model->pieceObjects[d.gaugeBars.front()]->offset.y;
 	}
+	d.hullFloor = std::max(0.0f, Param(cp, "supcom_hull_floor", 0.0f));
+	d.hullDrop = std::max(0.0f, Param(cp, "supcom_hull_drop", 0.0f));
+	d.hullEvery = std::max(1, static_cast<int>(Param(cp, "supcom_hull_period", 0.0f) * GAME_SPEED + 0.5f));
 	d.base = in.P("base");
 	d.nano = d.base;
 	// named pieces by exact name only, so placeholder_* pieces are never chosen or turned (owner)

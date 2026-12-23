@@ -256,8 +256,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(hoverLeanWobbleSpeed),
 	CR_MEMBER(hoverLeanMaxAccel),
 	// save order is append-only: 03-119 seabed members moved here (recheck 03-119 #3)
-	CR_MEMBER(seabedFollow),
-	CR_MEMBER(seabedDepth),
 	// recheck 03-119 #1: appended so the members above keep their saved places
 	CR_MEMBER(liftDepth),
 	// 03-070, 03-075: timed layer transition, appended so the members above keep their saved places
@@ -602,9 +600,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 		travelHeading = owner->heading;
 	}
 	waterSpeedFactor = std::max(0.01f, CustomParam(ud, "supcom_water_speed_factor", 1.0f));
-	// seabed-following dive (03-119): a following unit with no clearance given rides 0.26 elmos above the floor
-	seabedFollow = (CustomParam(ud, "supcom_seabed_follow", 0.0f) != 0.0f);
-	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", seabedFollow? 0.26f: 0.0f));
+	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", 0.0f));
 	seabedSwitchDepth = std::max(0.0f, CustomParam(ud, "supcom_seabed_switch_depth", 0.0f));
 	// 03-070, 03-075: seconds of blend between the land and water heights (0 = snap) and the flip point's shift (elmos)
 	layerTransFrames = std::max(0, int(CustomParam(ud, "supcom_layer_transition_time", 0.0f) * GAME_SPEED + 0.5f));
@@ -3584,10 +3580,7 @@ float CSupComGroundMoveType::SubSpeedFactor() const
 
 void CSupComGroundMoveType::StartDive(bool submerge)
 {
-	// surfacing from a seabed follow starts at the following depth (seabedDepth), not the fixed dive depth; the
-	// proportional frames below then smoothstep that depth to 0 (03-119)
-	const float from = (!submerge && seabedFollow && seabedDepth >= 0.0f)? seabedDepth: CurrentDepth();
-	seabedDepth = -1.0f;
+	const float from = CurrentDepth();
 	liftDepth = -1.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
@@ -3601,7 +3594,6 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	depthStartFrame = gs->frameNum;
 
 	// a reversal part-way takes the matching part of the full time
-	// PARITY:UAS0401_script.lua:134-152 the half map unit a seabed follower sits deeper is its hull's alone and takes no time of its own (row MO6)
 	depthFrames = (diveDepth > 0.0f)? std::min(diveFrames, diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
 }
 
@@ -3975,8 +3967,7 @@ void CSupComGroundMoveType::SnapToLayer()
 
 	if (submarine) {
 		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7).
-		// A seabed-following submarine (03-119), once fully dived (the GetLayerName "sub" test), instead rides
-		// up to half a map unit below its normal dive. Record even a zero depth for smooth surfacing.
+		// A giant's hull that follows the floor is its script's (UnitScript HullFrame): the unit stays (row MO6).
 		const float floor = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
 		// PARITY: CUnitMotion HandleDivingAndSurfacing commits the dive once the floor-limited depth is reached; a
 		// dive over a shallow floor ends there and counts as dived, holding that depth (03-071/081/084)
@@ -3984,12 +3975,8 @@ void CSupComGroundMoveType::SnapToLayer()
 			liftDepth = KT1::Core::SubDive::AvailableDepth(floor, floorClearance);
 			depthFrames = 0.0f;
 		}
-		const bool following = seabedFollow && subOrdered && !IsDiving() && depthTo >= diveDepth;
-		const float height = KT1::Core::SubDive::TargetHeight(floor, following ? -diveDepth : -CurrentDepth(),
-			floorClearance, following ? 0.5f * SQUARE_SIZE : 0.0f);
-		if (following)
-			seabedDepth = -height;
-		else if (subOrdered && !IsDiving() && height > -CurrentDepth())
+		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, 0.0f);
+		if (subOrdered && !IsDiving() && height > -CurrentDepth())
 			liftDepth = std::max(0.0f, -height);
 		owner->Move(UpVector * (height - owner->pos.y), true);
 		return;
