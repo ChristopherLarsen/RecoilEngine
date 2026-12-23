@@ -217,6 +217,16 @@ KT1_CASE("HUD-QUICK-RANK", "equal ranks retain earlier candidates and normal fac
 	KT1_CHECK(nearest.best && *nearest.best == 8);
 }
 
+KT1_CASE("HUD-QUICK-FACTORY-CYCLE", "OR6c: idle factories go by tier from 3 to 1, within a tier land, air, naval; another selection starts anew") {
+	KT1_CHECK(FactoryTurn(3, "land") < FactoryTurn(3, "air") && FactoryTurn(3, "air") < FactoryTurn(3, "naval"));   // PARITY:misckeyactions.lua:269-317
+	KT1_CHECK(FactoryTurn(3, "naval") < FactoryTurn(2, "land") && FactoryTurn(2, "naval") < FactoryTurn(1, "land"));
+	KT1_CHECK(FactoryTurn(1, "naval") < FactoryTurn(4, "land"));
+	const std::vector<int> list = {30, 20, 10};
+	KT1_CHECK(NextFactory(list, {}, 0) == 0 && NextFactory(list, {30}, 0) == 1 && NextFactory(list, {20}, 1) == 2);
+	KT1_CHECK(NextFactory(list, {10}, 2) == 0 && NextFactory(list, {20, 5}, 1) == 0 && NextFactory(list, {5}, 1) == 0);
+	KT1_CHECK(NextFactory({30}, {20}, 1) == 0);         // the list got shorter
+}
+
 KT1_CASE("HUD-QUICK-PLACEMENT", "an occupied band cannot move the fixed pin up and can shed lower buttons") {
 	const auto open = Place(720.0f, 1.0f, 0.0f, 720.0f, 5);
 	const auto occupied = Place(720.0f, 1.0f, 320.0f, 470.0f, 5);

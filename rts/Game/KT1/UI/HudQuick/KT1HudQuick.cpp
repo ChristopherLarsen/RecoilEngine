@@ -12,6 +12,7 @@
 
 #include "lib/lua/include/LuaInclude.h"
 
+#include <limits>
 #include <set>
 
 namespace KT1 {
@@ -207,8 +208,27 @@ private:
 		keyed[key] = order.Rank(cursor.Next());
 		return cursor.Next();
 	}
+	std::optional<int> FactoryCycle(bool camera) {
+		auto list = ByCreation(lists["factories"]);
+		const auto turn = [this](int u) {
+			const auto* d = U::Of(L, u);
+			return d == nullptr ? std::numeric_limits<int>::max() : Q::FactoryTurn(Q::Tier(*d), Domain(*d));
+		};
+		std::stable_sort(list.begin(), list.end(), [&](int a, int b) { return turn(a) < turn(b); });   // DESIGN: the oldest first within a turn
+		if (list.empty()) {
+			LOG("[HUD] no idle factory");
+			return std::nullopt;
+		}
+		factoryAt = Q::NextFactory(list, M::Selection(), factoryAt);
+		const int unit = list[factoryAt];
+		U::Select(L, {unit});
+		if (camera) Jump(unit);
+		LOG("[HUD] idle factories: %d more after this one", static_cast<int>(list.size() - 1 - factoryAt));
+		return unit;
+	}
 	std::optional<int> KeyCycle(const std::string& kind, bool camera) {
 		Scan();
+		if (kind == "factories") return FactoryCycle(camera);
 		const auto list = ByCreation(lists[kind]);
 		const auto unit = Next(list, kind);
 		if (!unit) {
@@ -469,6 +489,7 @@ private:
 
 	std::map<std::string, std::vector<int>> lists;
 	std::map<std::string, int> keyed;
+	size_t factoryAt = 0;                  // the idle factory key's place in its list
 	std::map<std::string, Q::ClickState> clicks;
 	Q::CreationOrder order;
 	int lastFrame = -1;
