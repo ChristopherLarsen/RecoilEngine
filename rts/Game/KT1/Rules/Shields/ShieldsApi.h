@@ -24,6 +24,7 @@ float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], f
 float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const float (&from)[3], const float (&dir)[3], float len);   // a beam's stop dist, or -1; the shield takes the pulse
 bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage, const float* heights = nullptr);   // silo-tml-bubble: a silo tactical missile's track (x, z; heights: its two heights, else a cylinder) enters an enemy bubble: absorbed there
 void Nuclear(bool on);                                  // an instant strategic warhead's damage is being dealt
+void CargoOpen(bool on);                                // V19: a strategic warhead's or command death's damage reaches shielded cargo
 // CMB-006 v5 R6, CMB-022 v4: a damage pulse or later stage of an area weapon: a blast of its own, absorbed now; the damage the
 // pulse then deals to the units in its radius is sheltered by it (UnitPreDamaged), not by the shot's first blast
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner);

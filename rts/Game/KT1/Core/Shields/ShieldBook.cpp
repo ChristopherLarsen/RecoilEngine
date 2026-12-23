@@ -351,7 +351,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 	}
 	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
 		Shield* s = v != NONE ? state.Find(v) : nullptr;
-		if (nuclear && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
+		if ((nuclear || cargoOpen > 0) && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
 		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) {
 			// shield-transport-health: the original's transport shield is a bubble that takes the hit and can collapse
 			Absorb(state, *s, damage + (w != nullptr ? w->shieldDamage : 0), dtype, step, true, h.attacker, world, nullptr, h.weapon);

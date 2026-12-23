@@ -493,6 +493,7 @@ void Commander::Died(int32_t id) {
 	const int32_t out = shields ? ShieldsApi::Blast(p, v.rOut, v.dOut, Doors::NO_UNIT, id, "death_blast") : 0;
 	const int32_t in = shields ? ShieldsApi::Blast(p, v.rIn, v.dIn, Doors::NO_UNIT, id, "death_blast") : 0;
 	int32_t hits = 0;
+	if (shields) ShieldsApi::CargoOpen(true);   // V19: PARITY units/XEA0306/XEA0306_script.lua:81-86
 	for (const int32_t victim : Doors::InSphere(at.x, at.y, at.z, v.rOut)) {
 		CUnit* t = victim != id ? Doors::Living(victim) : nullptr;
 		if (t == nullptr) continue;
@@ -507,6 +508,7 @@ void Commander::Died(int32_t id) {
 		hits = hits + 1;
 		Log("[M1J] {\"tag\":\"blast\",\"frame\":%d,\"source\":%d,\"victim\":%d,\"dist_mu\":%.3f,\"damage\":%.3f}", f, id, victim, d / v.elmosPerMu, damage);
 	}
+	if (shields) ShieldsApi::CargoOpen(false);
 	// PARITY: both rings hit wrecks and props too (lua/sim/weapons/ACUDeathWeapon.lua:46-49, lua/sim/Prop.lua:152), less what the bubbles over them took
 	Doors::DamageFeatures(p, v.rIn, v.dIn, static_cast<int32_t>(v.weapon), false, true, shields ? in : Doors::NO_UNIT);
 	Doors::DamageFeatures(p, v.rOut, v.dOut, static_cast<int32_t>(v.weapon), false, true, shields ? out : Doors::NO_UNIT);
