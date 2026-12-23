@@ -1164,7 +1164,7 @@ KT1_CASE("ECOB-RECLAIM-UNIT-PAUSED", "a paused builder goes on with a unit, fini
 // PARITY:faf-re CUnitReclaimTask.cpp:670-673 (the share left is the lower of health and progress), :698-712 (paid by the share
 // removed, the health follows it)
 KT1_CASE("ECOB-RECLAIM-DAMAGED-SITE", "a damaged unfinished unit pays only for the share its health still covers") {
-	const auto all = [](float health) {
+	const auto all = [&](float health) {
 		Run r;
 		r.world.Add(3, SITE, 1, 0.5f, health);
 		r.world.orders[1] = {true, true, false, 1, 3.0f};
