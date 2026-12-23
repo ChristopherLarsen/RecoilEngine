@@ -902,7 +902,9 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		const float3 guardeeDirection = deltaPos.SafeNormalize2D();
 		const float stoppedDistance = guardee->radius + owner->radius + stoppedExtraDistanceOffset;
 		goalPos = guardee->pos - guardeeDirection * stoppedDistance;
-		if (goalPos.SqDistance2D(owner->pos) < sqrStoppedProximityGoal) {
+		// KT1 hook: OR2a, a guard near its standing charge is not walked away from it
+		if (goalPos.SqDistance2D(owner->pos) < sqrStoppedProximityGoal
+				|| KT1::Core::Orders::GuardStands(!guardee->immobile, sqrGuardDistance, stoppedDistance)) {
 			StopMove();
 			NonMoving();
 			return;

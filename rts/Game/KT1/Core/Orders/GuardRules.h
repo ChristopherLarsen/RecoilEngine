@@ -41,6 +41,13 @@ struct BestEnemy {
 // the guarded unit is attached and not being built, CUnitGuardTask 0x00614434), as at its death; it does not wait for the unload
 inline bool GuardEndsAboard(bool guardeeTransported, bool guardeeBeingBuilt) { return guardeeTransported && !guardeeBeingBuilt; }
 
+// OR2a: a guard nearer its standing charge than the place the engine's guard walk wants stays where it is; the original moves a guard only
+// when it is too far off, never away (CUnitGuardTask.cpp:951-974, 1781-1787). The walk out and Follow's walk in took turns for 11 s, 3.5 to 12
+// map units from the charge (case OR2A-STANDS). A charge that cannot move, a factory, keeps the walk out: its exit stays clear (DESIGN)
+inline bool GuardStands(bool chargeCanMove, float sqrDistance, float walkDistance) {
+	return chargeCanMove && sqrDistance < walkDistance * walkDistance;
+}
+
 // a unit below the threshold share of its health (ORD-004 v1 R3)
 bool NeedsRepair(float health, float maxHealth, float threshold);   // PARITY: CUnitPatrolTask.cpp:675, strictly below
 
