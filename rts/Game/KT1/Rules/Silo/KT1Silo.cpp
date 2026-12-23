@@ -252,7 +252,7 @@ void Silo::Upgraded(int32_t id) {
 		state.queuedAt.erase(id);
 		loopRaisedAt.erase(id);
 		for (const char* key : {"spc_silo_store", "spc_silo_progress", "spc_silo_fitted", "spc_silo_capacity", "spc_silo_blast", "spc_silo_blast_inner"})
-			u->modParams.erase(key);   // KT1 lint: allow direct-write the rule has no check mode
+			u->modParams.erase(std::string(key));   // KT1 lint: allow direct-write the rule has no check mode
 		DropButtons(*u);
 	}
 	if (want >= 0) {
