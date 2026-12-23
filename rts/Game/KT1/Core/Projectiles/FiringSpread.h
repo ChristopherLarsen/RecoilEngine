@@ -85,6 +85,14 @@ inline float SpreadDegrees(float spread, float firingRandomness) {
 	return spread > 0.0f ? spread : (firingRandomness > 0.0f ? firingRandomness : 0.0f);
 }
 
+// CO13, PARITY:NX2 (FixedSpreadRadius; lua DefaultProjectileWeapon, RackSalvoFiringState): a gun with a fixed spread radius sets its
+// randomness anew for the distance to its target, on the flat, so its shells land as far apart at any range. Radius and distance
+// in one unit. Returns degrees, the standard deviation of each angle; 0 with no radius or no distance
+inline float FixedSpreadDegrees(float radius, float distance) {
+	constexpr float DEGREES = 12.0f;   // PARITY: the formula's constant
+	return radius > 0.0f && distance > 0.0f ? DEGREES * radius / distance : 0.0f;
+}
+
 } // namespace KT1::Core::Projectiles
 
 

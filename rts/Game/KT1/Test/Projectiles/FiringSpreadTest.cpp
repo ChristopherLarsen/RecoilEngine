@@ -84,6 +84,12 @@ KT1_CASE("BAL-FR-DIRECT", "audit-weapon-ballistics G1: firing_randomness is the 
 	KT1_CHECK(!SpreadIsAngular(SpreadDegrees(0.0f, 2.5f), true, 0.0f, 0.0f));   // a high shell keeps its ground scatter
 }
 
+KT1_CASE("BAL-FR-FIXED", "CO13: a fixed spread radius gives an angle that shrinks with the distance; without a radius or a distance there is none") {
+	KT1_CHECK(FixedSpreadDegrees(63, 756) == 1.0f && FixedSpreadDegrees(63, 378) == 2.0f);
+	KT1_CHECK(FixedSpreadDegrees(504, 6048) == 1.0f);   // the same in elmos
+	KT1_CHECK(FixedSpreadDegrees(0, 100) == 0.0f && FixedSpreadDegrees(63, 0) == 0.0f);
+}
+
 KT1_CASE("BAL-FR-MOVING", "audit-weapon-ballistics G2: firing_randomness_moving is the while-moving spray and switches with movement") {
 	const float moving = SprayFromSpread(std::sin(SpreadDegrees(0.0f, 0.18f) * 3.14159265f / 180.0f));
 	const float still = SprayFromSpread(std::sin(0.1f * 3.14159265f / 180.0f));

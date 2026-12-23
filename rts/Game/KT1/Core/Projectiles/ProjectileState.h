@@ -48,6 +48,7 @@ struct Spec {
 	float termMult = 0.27f;        // 07-018: the terminal shrink's multiplier on zig
 	float turn = 0;                // radians a step
 	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
+	float fixedSpread = 0;         // fixed_spread_radius, elmos: a high shell's launch angles spread by the distance instead (FixedSpreadDegrees)
 	float speed = 0;               // elmos a step
 	float speedRandom = 0;         // a high shell: the standard deviation of its launch speed (elmos a step)
 	float reduceDist = 0;          // a high shell: closer than this (elmos) its speed falls (ShortShotSpeed); a low one leaves CCannon slowed

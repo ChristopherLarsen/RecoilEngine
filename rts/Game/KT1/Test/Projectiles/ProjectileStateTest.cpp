@@ -624,6 +624,38 @@ KT1_CASE("PRJ-HIGH-JITTER", "DS-000166, PARITY:BAL-FR: firing randomness turns a
 	for (const V3& v : {up, side}) KT1_CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - speed) < 1e-3f);
 }
 
+KT1_CASE("PRJ-HIGH-FIXED-SPREAD", "CO13: a high shell with a fixed spread radius takes its angle from the distance: twice as far away it is half as wide, and the radius wins over the weapon's own randomness") {
+	ProjectileState s = Make();
+	Field w;
+	const float n = std::sqrt(-2 * std::log(0.25f) / 0.25f) * 0.5f;   // the polar method on (0.5, 0)
+	const auto heading = [&](float distance, float radius, float randomness) {   // degrees off the aim, one heading draw
+		s.specs[SHELL].fixedSpread = radius;
+		s.specs[SHELL].randomness = randomness;
+		w.units[2] = {{distance, 0, 0}, {0, 0, 0}, 1};
+		w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+		w.draws = {0.5f, 0.75f};
+		w.drawn = 0;
+		const ShellLog l = s.Created(10, 1, SHELL, 1, w);
+		KT1_CHECK(l.made && l.R == distance);
+		const V3 v = w.shots[10].vel;
+		return std::asin(std::fabs(v.z) / std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z)) * 180 / 3.14159265f;
+	};
+	KT1_CHECK(std::fabs(heading(120, 10, 0) - n) < 1e-3f && w.drawn == 2);        // 12 x 10 / 120: one degree
+	KT1_CHECK(std::fabs(heading(60, 10, 0) - 2 * n) < 1e-3f && w.drawn == 2);
+	KT1_CHECK(std::fabs(heading(120, 10, 3) - n) < 1e-3f && w.drawn == 2);        // not three degrees
+	KT1_CHECK(std::fabs(heading(120, 0, 3) - 3 * n) < 1e-3f && w.drawn == 2);     // no radius: the weapon's own
+	KT1_CHECK(heading(120, 0, 0) == 0 && w.drawn == 0);
+	// a target on the move: the distance is to where it is, not to the aim point ahead of it
+	w.units[2] = {{120, 0, 0}, {0.2f, 0, 0}, 1};
+	s.specs[SHELL].fixedSpread = 10;
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {0.5f, 0.75f};
+	w.drawn = 0;
+	KT1_CHECK(s.Created(10, 1, SHELL, 1, w).R > 121);
+	const V3 v = w.shots[10].vel;
+	KT1_CHECK(std::fabs(std::asin(std::fabs(v.z) / std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z)) * 180 / 3.14159265f - n) < 1e-3f);
+}
+
 KT1_CASE("PRJ-HIGH-JITTER-SIGMA", "DS-000166: over many shells the error on each axis has mean 0 and a standard deviation of firing_randomness degrees") {
 	ProjectileState s = Make();
 	s.specs[SHELL].randomness = 1.35f;

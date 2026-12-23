@@ -8,7 +8,7 @@
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, speed,
-//             firing_randomness, shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
+//             firing_randomness, fixed_spread_radius (high shells: elmos), shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
 //             CCannon reads the last too, for both arcs),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
 //             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on),
@@ -229,6 +229,7 @@ private:
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
+			s.fixedSpread = ParamNumber(cp, "fixed_spread_radius", 0);   // elmos, as CCannon reads it for the other arcs
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
 			s.speedRandom = ParamNumber(cp, "shot_speed_random", 0) * mu / rate;
 			s.reduceDist = ParamNumber(cp, "shot_speed_reduce_distance", 0) * mu;
