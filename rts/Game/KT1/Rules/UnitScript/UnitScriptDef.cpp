@@ -449,6 +449,10 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		w.pitch = (aim == "traverse_elevate" || aim == "elevate_only") ? w.barrel : -1;
 		w.aimFrom = in.First({w.turret, in.P("turret" + p), out.base});
 		w.muzzle = in.First({in.P("muzzle" + n), in.P("muzzle_launcher"), in.P("barrel" + p), in.P("turret" + p), out.base});
+		// A launcher in the deck has no turret, and a ship's base lies on the waterline, where the engine takes a weapon for sunk and
+		// never fires it (CWeapon::CanFire). It looks out from its muzzle (T2-NAV-CRUISER-A, T3-NAV-CARR-Z, the strike submarines).
+		const std::string afloat = D.Str("loco");
+		if (w.aimFrom == out.base && (afloat == "ship" || afloat == "sub")) w.aimFrom = w.muzzle;
 		w.barrels.clear();
 		if (t.dual) {   // a Lua list ends at its first missing piece
 			for (const int b : {w.barrel, w.barrelb}) { if (b < 0) break; w.barrels.push_back(b); }
