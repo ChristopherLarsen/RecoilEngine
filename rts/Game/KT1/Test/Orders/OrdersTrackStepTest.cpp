@@ -3,6 +3,7 @@
 // second. The expected steps are ord_orders.lua's.
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -265,6 +266,38 @@ KT1_RATE_CASE("ORD-TRK-STEP-DEBT", "ten moves dropped at once leave a debt of on
 	KT1_CHECK_EQ(Fills(sim.w), std::string());
 	sim.Pass(period * 5);
 	KT1_CHECK_EQ(Fills(sim.w), std::string("20:order"));
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-LONGEST", "a first fill is run in its turn, though units of lower id ask for dear repeats without end") {
+	Sim sim(testCase.StepsPerSecond());
+	for (const UnitId id: {1, 2, 3, 4}) {
+		Unit& u = sim.Mover(id, SHIP);                          // its answer is refused as stale and asked for again each second
+		u.fill = Fill(Reach::Unreachable, 105, 100, SQUARES);
+		u.ahead = {{60, 5}};
+	}
+	const Step second = testCase.StepsPerSecond();
+	sim.Run(0, second * 3);
+	sim.Mover(50);
+	sim.Run(second * 3 + 1, second * 5 + second / 2);               // four such fills take 1.6 s, and more is asked than there is budget for
+	KT1_CHECK_EQ(std::count(sim.w.fills.begin(), sim.w.fills.end(), std::string("50:order")), std::ptrdiff_t(1));
+	KT1_CHECK(sim.failed.empty());
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-AREA-YARD", "a factory's yard at the edge of a closed area: one refill when it opens and one when it closes") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step second = testCase.StepsPerSecond();
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 700, 100);
+	u.fill.area = Area(sim, {{100, 100}, {700, 100}, {2500, 2500}});
+	u.ahead = {{9, 5}};
+	sim.Run(0, second * 2);
+	const float side = BlockRadius(sim.s->defs[PLANT]);
+	sim.s->changes.Mark(2600, 2500, side, second * 2);              // the squares beyond it stay closed: the same answer
+	sim.Run(second * 2 + 1, second * 5);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 3:refill"));
+	sim.s->changes.Mark(2600, 2500, side, second * 5);
+	sim.Run(second * 5 + 1, second * 8);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 3:refill 3:refill"));
 }
 
 KT1_RATE_CASE("ORD-TRK-STEP-TURNS", "refills that wait for the budget go in turn, after every order's own fill") {

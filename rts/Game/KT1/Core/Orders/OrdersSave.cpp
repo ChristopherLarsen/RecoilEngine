@@ -404,6 +404,7 @@ void SaveState(const State& s, Writer& w) {
 		}
 	}
 	w.I32(s.refillTurn);
+	w.I32(s.fillTurn);
 	w.I32(s.lastArea);
 	PutCount(w, s.areas.size());
 	for (const ClosedArea& a : s.areas) {
@@ -464,6 +465,7 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 	}
 	s.refillTurn = (version >= 13) ? r.I32() : NO_STEP;
 	if (version >= 13) {                                       // before: every area unknown, so each next refill is run
+		s.fillTurn = r.I32();
 		s.lastArea = r.I32();
 		if (!GetCount(r, n, MOST, 2 * ID_BYTES)) return false;   // DESIGN: an area is at least an id and a count
 		s.areas.assign(n, {});

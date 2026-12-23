@@ -104,6 +104,7 @@ void Busy(State& s) {
 	s.routeEngine = 1;
 	s.fillSquaresUsed = 17;
 	s.refillTurn = 23;
+	s.fillTurn = 21;
 	s.move[a].area = KeepArea(s, {2, 5, 6});
 	s.move[a].shape = 2;
 	s.move[a].offGrid = true;
@@ -111,7 +112,7 @@ void Busy(State& s) {
 
 // the bytes of versions 11 and 12: without what version 13 writes at the end (refillTurn, the closed areas, 7 bytes a unit)
 std::string BeforeVersion13(std::string bytes, const State& s) {
-	size_t words = 3;   // refillTurn, lastArea, the area count
+	size_t words = 4;   // refillTurn, fillTurn, lastArea, the area count
 	for (const ClosedArea& a : s.areas) words += 2 + a.cells.size();
 	bytes.resize(bytes.size() - words * sizeof(int32_t) - static_cast<size_t>(s.units.index.Size()) * 7);
 	return bytes;
@@ -208,8 +209,10 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	KT1_CHECK(is.active && is.x == 100 && is.since == 900 && is.hasBest && is.best == 300 && is.bestAt == 990);
 
 	KT1_CHECK_EQ(now.refillTurn, NO_STEP);
+	KT1_CHECK_EQ(now.fillTurn, NO_STEP);
 	KT1_CHECK(now.areas.empty() && now.move[now.SlotOf(3)].area == 0);   // unknown: the next refill is run
 	old.refillTurn = NO_STEP;
+	old.fillTurn = NO_STEP;
 	old.areas.clear();
 	old.lastArea = 0;
 	old.move[old.SlotOf(3)].area = 0;

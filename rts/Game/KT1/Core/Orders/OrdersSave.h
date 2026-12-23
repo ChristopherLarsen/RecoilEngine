@@ -31,7 +31,7 @@ namespace KT1::Core::Orders {
 constexpr uint32_t SAVE_VERSION = 13;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.amoveStrip;
                                        // 6: coordinated attacks; 7: a patrol's chosen job, DS-000245;
                                        // 8: PatrolPicks' attack-move leg, ORD-003 R9; 9: GuardWork; 10: RiderOrders; 11: FerryRoute.helper;
-                                       // 12: WaypointStep.still is a step, not a count; 13: at the end State.refillTurn, the closed areas and what each move rests on)
+                                       // 12: WaypointStep.still is a step, not a count; 13: at the end State.refillTurn and fillTurn, the closed areas and what each move rests on)
 constexpr uint32_t MIN_SAVE_VERSION = 11;   // DESIGN: the oldest version still read; its waypoint steps start their rest clock anew
 
 // Spring.KT1.Orders.Native's values as Orders' shared config took them (Rules/Orders OrdersInternal.h HandedValues)

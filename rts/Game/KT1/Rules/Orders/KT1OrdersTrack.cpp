@@ -400,6 +400,12 @@ void Start(bool check, bool record, bool family) {
 
 void Stop() { track = Adapter{}; }
 
+// a factory's yard is ground others can or cannot cross, as it opens and closes
+void NoteYard(const CSolidObject& object) {
+	if (track.active)
+		NoteMark(object.pos.x, object.pos.z, object.xsize, object.zsize);
+}
+
 // REQ PTH-003 v2 R2: impassable ground made by a script (Spring.SetMapSquareTerrainType) counts as a blocking change, as a
 // structure does; one type-map cell is 2 x 2 squares
 void NoteTerrain(float x, float z) {
