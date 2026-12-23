@@ -3420,7 +3420,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 		tracePos = minimap->GetMapPosition(mouse->lastx, mouse->lasty);
 		traceDir = -UpVector;
 
-		if (miniMapMarker && minimap->FullProxy() && !onMiniMap && !minimap->GetMinimized()) {
+		if (miniMapMarker && !hudCommandPanel && minimap->FullProxy() && !onMiniMap && !minimap->GetMinimized()) {
 			DrawMiniMapMarker(tracePos);
 		}
 	} else {
@@ -3576,6 +3576,10 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 		glLineWidth(1.49f);
 	}
 
+	// KT1 RR-3: with our HUD up the stock marks stay off: the ranges of the unit pointed at, the weapon circle of each selected
+	// unit, the squares on queued sites, the minimap's marker and the group cursor. Our own rings and site models show what the
+	// original shows (PARITY: lua/ui/game/multifunction.lua:42-64, 271-286; lua/ui/controls/worldview.lua:378-405).
+	// The build reach below stays: it is the placement ring.
 	// draw the ranges for the unit that is being pointed at
 	const CUnit* pointeeUnit = nullptr;
 	const UnitDef* buildeeDef = nullptr;
@@ -3583,7 +3587,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 	const float maxTraceDist = camera->GetFarPlaneDist() * 1.4f;
 	      float rayTraceDist = -1.0f;
 
-	if (GetQueueKeystate()) {
+	if (GetQueueKeystate() && !hudCommandPanel) {
 		const CUnit* unit = nullptr;
 		const CFeature* feature = nullptr;
 
@@ -3797,9 +3801,11 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 				if (!gu->spectatingFullView && !unit->IsInLosForAllyTeam(gu->myAllyTeam))
 					continue;
 
-				glDisable(GL_DEPTH_TEST);
-				glBallisticCircle(unit->weapons[0], { cmdColors.rangeAttack }, 40, unit->pos, { unit->maxRange, 0.0f, mapInfo->map.gravity });
-				glEnable(GL_DEPTH_TEST);
+				if (!hudCommandPanel) {
+					glDisable(GL_DEPTH_TEST);
+					glBallisticCircle(unit->weapons[0], { cmdColors.rangeAttack }, 40, unit->pos, { unit->maxRange, 0.0f, mapInfo->map.gravity });
+					glEnable(GL_DEPTH_TEST);
+				}
 
 				if (!drawWeaponArcs)
 					continue;
@@ -3809,7 +3815,8 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 		}
 	}
 
-	DrawQueuedBuildSquares(cancelledBuildCommandTags);
+	if (!hudCommandPanel)
+		DrawQueuedBuildSquares(cancelledBuildCommandTags);
 
 	glLineWidth(1.0f);
 
@@ -3876,6 +3883,8 @@ void CGuiHandler::DrawMiniMapMarker(const float3& cameraPos)
 void CGuiHandler::DrawCentroidCursor()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (hudCommandPanel)
+		return; // KT1 RR-3
 	int cmd = -1;
 	if (size_t(inCommand) < commands.size()) {
 		cmd = commands[inCommand].id;
