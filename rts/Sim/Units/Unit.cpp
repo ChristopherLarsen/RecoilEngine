@@ -111,6 +111,8 @@ CUnit::CUnit(): CSolidObject(), supcomState(std::make_unique<SupComUnitState>())
 	static_assert((sizeof(los) / sizeof(los[0])) == ILosType::LOS_TYPE_COUNT, "");
 	static_assert((sizeof(losStatus) / sizeof(losStatus[0])) == MAX_TEAMS, "");
 	static_assert((sizeof(posErrorMask) == 32), "");
+	// supcom: the members the per-step passes read of every unit stay within two cache lines (Unit.h)
+	static_assert(offsetof(CUnit, weapons) + sizeof(weapons) - offsetof(CUnit, supcomState) <= 128, "");
 
 	losStatus.fill(0);
 	posErrorMask.fill(0xFFFFFFFF);
