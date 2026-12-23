@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Sim/Units/Scripts/NullUnitScript.h"
+#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h"
 #include "Game/KT1/Rules/UnitScript/CommanderScript.h"
 
 #include <algorithm>
@@ -397,8 +398,10 @@ void CKT1CommanderScript::FireWeapon(int weapon) {
 	if (!HasBlockShot(weapon)) return;
 	if (!PooledFlash(weapon)) {
 		float3 pos, dir;
-		if (GetEmitDirPos(QueryWeapon(weapon), pos, dir))
+		if (GetEmitDirPos(QueryWeapon(weapon), pos, dir)) {
+			KT1::Core::UnitMaterial::ScaleMuzzle(unit->unitDef->customParams, pos);
 			US::SpawnEffect(weapon == 0 ? "sp_muzzle_small" : "sp_muzzle_large", unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
+		}
 		Recoil(weapon);
 	}
 	// CWeapon queries the launch piece AFTER FireWeapon. Keep its existing rotation.

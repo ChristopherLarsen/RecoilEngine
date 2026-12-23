@@ -6,7 +6,9 @@
 
 #include "Game/KT1/Core/UnitMaterial/ArtTable.h"
 #include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
+#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,18 @@ KT1_CASE("UNITMAT-COMMANDER-SCALE", "only the four base Commander models get vis
 	KT1_CHECK(CommanderScale("t0_land_cmd_z") == 0.90f);
 	KT1_CHECK(CommanderScale("t3_land_deputy_a") == 1.0f);
 	KT1_CHECK(CommanderScale("") == 1.0f);
+}
+
+KT1_CASE("UNITMAT-MUZZLE-SCALE", "a Commander's muzzle point follows its drawn size, others stay") {
+	using Params = std::map<std::string, std::string>;
+	float y = 8.0f;
+	ScaleMuzzle(Params{{"art_model", "t0_land_cmd_x"}}, y);
+	KT1_CHECK(y == 8.0f * 1.95f);
+	y = 8.0f;
+	ScaleMuzzle(Params{{"art_model", "t3_land_deputy_a"}}, y);
+	KT1_CHECK(y == 8.0f);
+	ScaleMuzzle(Params{}, y);
+	KT1_CHECK(y == 8.0f);
 }
 
 KT1_CASE("UNITMAT-BUILD-LAYER", "20-059: progress is measured from the model's own foundation even with an offset pivot") {
