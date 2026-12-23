@@ -70,6 +70,7 @@ HostLine::Take HostLine::Ours(Line kind, Bytes body, double now) {
 			if (!t || t->round < round || (table && t->key != table->key)) return Take::EAT;
 			if (joining) {   // the new host has sent everything up to here
 				again = true;
+				sameHost = false;
 				joining.reset();
 				takeover.reset();
 				voted = false;
@@ -106,12 +107,16 @@ bool HostLine::Sent(Bytes m, double now) {
 	const bool held = Halted() || joining.has_value();
 	if (Early(m[0])) early[m[0]] = {Raw(m.begin(), m.end()), held};
 	copies.Sent(m);
-	return !held || !(Early(m[0]) || OrderCopies::Kept(m[0]));
+	if (!held || !(Early(m[0]) || OrderCopies::Kept(m[0]))) return true;
+	withheld.emplace_back(m.begin(), m.end());
+	return false;
 }
 
 std::vector<Raw> HostLine::Again() {
 	if (!std::exchange(again, false)) return {};
-	std::vector<Raw> all;
+	std::vector<Raw> all = std::exchange(withheld, {});
+	if (sameHost) return all;   // the rest is still on its way: the line loses nothing
+	all.clear();
 	for (auto& [_, e] : early) {
 		if (e.held || list.End().step < 0) all.push_back(e.bytes);   // before step 0 the new host cannot know who is ready
 		e.held = false;
@@ -328,6 +333,7 @@ HostLine::Do HostLine::Talk(double now, bool canLead) {
 		case Takeover::Do::RECONNECT:
 			if (!hostBack) return Do::NOTHING;
 			takeover.reset();   // the host speaks to this player again: play on
+			again = sameHost = true;
 			notice = Notice(now);
 			ownLineBroken = false;
 			why = Gone::NO;
@@ -361,6 +367,7 @@ HostLine::Do HostLine::Talk(double now, bool canLead) {
 			table->host = me;
 			for (Person& p : table->people) if (p.id == left) p.here = false;
 			hosting = again = true;
+			sameHost = false;
 			takeover.reset();
 			return Do::LEAD;
 		}

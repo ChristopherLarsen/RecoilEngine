@@ -64,7 +64,7 @@ public:
 	bool Halted() const { return lost || (takeover && !joining); }
 	Take Read(Bytes message, double now);              // each message, as it is taken to be played
 	bool Sent(Bytes message, double now);              // each message of this player. False: do not send it (kept, or for the others)
-	std::vector<Raw> Again();                          // after a change of host: what must be sent once more, in this order
+	std::vector<Raw> Again();                          // when the match goes on: what must be sent now, or once more, in this order
 	void Heard(double now);                            // anything came in on the line
 	void Closed(double now);                           // the system says that the other end's port is closed
 
@@ -122,12 +122,13 @@ private:
 	Journal list;
 	OrderCopies copies;
 	std::map<uint8_t, Kept> early;           // what a player says once, when it has loaded: a new host may not have heard it
+	std::vector<Raw> withheld;               // not sent because the match stood still; for the same host, if it is back
 	std::map<int32_t, Address> learned;      // where the others' letters come from
 	std::optional<Takeover> takeover;
 	std::optional<double> joining;           // since when this player waits for the new host's table
 	double announcedAt = 0, letterAt = -1e9f, votedAt = -1e9f, soughtAt = -1e9f;
 	bool begunThere = false, joinHeard = false, hostBack = false, ownLineBroken = false;
-	bool voted = false, again = false, hosting = false, over = false, lost = false, toRemember = false, redirect = false;
+	bool voted = false, again = false, sameHost = false, hosting = false, over = false, lost = false, toRemember = false, redirect = false;
 	std::optional<Memory> seeking;
 	std::vector<Address> hosts;
 	std::vector<Mailed> inbox;

@@ -185,6 +185,7 @@ struct World {
 			}
 		}
 		n.last = line.Update(now, n.loaded);
+		if (n.last != Do::LEAD) for (const Raw& a : line.Again()) n.up.push_back({now, a});
 		for (const auto& o : line.Mail()) if (!n.cut && Chance() >= loss) letters.push_back({now + Chance() * lateS, n.at, o.to, o.bytes});
 		switch (n.last) {
 			case Do::FOLLOW: case Do::REDIRECT:
@@ -392,6 +393,8 @@ KT1_CASE("HOSTLEAVES-REJOIN", "a player drops out, the host leaves, the player c
 	KT1_CHECK(read && read->key == memory->key && read->me == 4 && read->name == "Mock5" && read->others == memory->others && read->hosts == memory->hosts);
 	gone.line = std::make_unique<HostLine>("v1", At(0), w.rules, w.now);
 	gone.line->Remembered(*read);
+	gone.down.clear();         // a new process
+	gone.up.clear();
 	gone.alive = true;
 	gone.at = At(4, 9000);     // another port than before
 	gone.on = 0;
