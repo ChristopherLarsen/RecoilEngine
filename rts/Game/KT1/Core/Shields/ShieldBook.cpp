@@ -239,6 +239,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 	for (const Stopped& s : stopped) {
 		shotWorld.ShotStruck(s.pro, s.weapon, s.attacker, s.p);
 		if (s.burst) shotWorld.BurstShot(s.pro, s.p);
+		shotWorld.SplitShot(s.pro, s.p);
 		shotWorld.DeleteShot(s.pro);
 	}
 }

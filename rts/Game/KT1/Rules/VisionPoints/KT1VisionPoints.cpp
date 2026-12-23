@@ -16,6 +16,7 @@
 //   the army's store run empty take the view away; it is back kt1_visionpoints_rv_cooldown seconds later.
 //   The rule itself is Core/VisionPoints/VisionPoints.h, Viewer. The upkeep is the unit's own (Economy::AddUpkeep), so
 //   adjacency, the unit card and the army's demand count it; eco_upkeep_energy must be 0 on such a def.
+// A shell's split leaves one through VisionPointsApi (Damage: frag_sight_r, frag_sight_s).
 // A death point is left only where a finished aircraft comes down (LeavesSight), and is made at the next step (a unit is not
 // created inside a death call-in).
 // Determinism: points in id order; synced reads only.
@@ -41,6 +42,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapWorld.h"
+#include "Game/KT1/Rules/VisionPoints/VisionPointsApi.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Lua/LuaHandle.h"
@@ -143,6 +145,8 @@ public:
 			if (CUnit* m = Marker(id)) Hide(*m);
 		return true;
 	}
+
+	void Leave(const VP::Left& p) { state.deaths.push_back(p); }
 
 	// a point for team at x, z; its marker's id, else -1
 	int32_t Add(int32_t team, float x, float z, float r, float seconds, bool omni, int f, bool water = false) {
@@ -356,6 +360,11 @@ private:
 };
 
 } // namespace
+
+void VisionPointsApi::Leave(int32_t team, float x, float z, float r, float seconds) {
+	auto* rule = static_cast<VisionPoints*>(Registry::Get().Find(NAME));
+	if (rule != nullptr && rule->Enabled()) rule->Leave({team, x, z, r, seconds});
+}
 
 KT1_REGISTER_SYSTEM(VisionPoints, 4004, VisionPoints)
 

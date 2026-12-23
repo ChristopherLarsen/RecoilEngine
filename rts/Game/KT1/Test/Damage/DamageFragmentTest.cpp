@@ -34,7 +34,12 @@ struct FakeWorld : World {
 	std::vector<Spawn> spawned;
 	std::vector<int32_t> deleted;
 	int aims = 0;
+	std::map<int32_t, int32_t> proTeam;
+	struct Seen { int32_t team; float x, z, r, s; };
+	std::vector<Seen> sights;
 
+	int32_t ProjectileTeam(int32_t p) override { const auto it = proTeam.find(p); return it != proTeam.end() ? it->second : NONE; }
+	void LeaveSight(int32_t team, float x, float z, float r, float s) override { sights.push_back({team, x, z, r, s}); }
 	bool ValidUnit(int32_t u) override { return unitTeam.count(u) != 0; }
 	bool DeadUnit(int32_t) override { return false; }
 	int32_t UnitTeam(int32_t u) override { return unitTeam.count(u) ? unitTeam[u] : NONE; }
@@ -189,6 +194,98 @@ KT1_CASE("FRAG-STAGE2", "a stage-1 child below the second band spawns terminals 
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
 	KT1_CHECK_EQ(w.deleted[0], 50);
 	KT1_CHECK_EQ(loaded.splits, 1);
+}
+
+// the light artillery shells, the originals' numbers with the fixture's own damage-free defs
+DamageDefs LightDefs(bool centre) {
+	DamageDefs d;
+	d.weapons.resize(1);
+	WeaponRules& w = d.weapons[FRAG];
+	w.pattern = Pattern::Fragment;
+	w.fragCount = 5; w.fragHeightMu = 3; w.fragChildSpeed = 6; w.fragSideMu = 5; w.fragAngleVary = 0.35f;
+	w.fragSightMu = 4; w.fragSightS = 5;
+	if (!centre) { w.fragCentre = false; w.fragChildSpeed = 18; w.fragSideMu = 1.5f; w.fragAngleStep = 0.796f; w.fragAngleVary = 0.8f; w.fragSightMu = 0; }
+	d.units.resize(1);
+	return d;
+}
+
+KT1_CASE("FRAG-LIGHT-SPLIT", "a light shell splits once below 3 map units: one piece on its way, four round it, all as fast, under full gravity; the split leaves sight to its army") {
+	DamageState s; s.Init(64); const DamageDefs d = LightDefs(true); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.proTeam[50] = 7;                                            // its shooter (unit 1) is dead: the shell keeps its army
+	const DamageParams p = Params();
+	ProjectileCreated(s, d, 50, 1, FRAG);
+	w.proPos[50] = {80, 25, 40};
+	w.proVel[50] = {2, -3, 0};
+	RunSplits(s, d, p, 0, w);
+	KT1_CHECK(w.spawned.empty() && w.sights.empty());             // 24 elmos are 3 map units
+	w.proPos[50] = {80, 23, 40};
+	RunSplits(s, d, p, 1, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 5);
+	const float speed = 6.0f * 8.0f / 30.0f, side = 5.0f * 8.0f / 30.0f;
+	float sumX = 0, sumZ = 0;
+	for (size_t i = 0; i < w.spawned.size(); ++i) {
+		const auto& c = w.spawned[i];
+		KT1_CHECK_EQ(c.team, 7);
+		KT1_CHECK(c.pos[0] == 80 && c.pos[1] == 23 && c.pos[2] == 40);
+		KT1_CHECK(Near(std::sqrt(c.vel[0] * c.vel[0] + c.vel[1] * c.vel[1] + c.vel[2] * c.vel[2]), speed));
+		KT1_CHECK(std::fabs(c.fall - 4.9f * 8.0f / 900.0f) < 1e-5f);
+		const float k = -3.0f / c.vel[1];                         // back to the shell's own fall: what was pushed on
+		const float x = c.vel[0] * k - 2.0f, z = c.vel[2] * k;
+		KT1_CHECK(std::fabs(std::hypot(x, z) - (i == 0 ? 0.0f : side)) < 0.001f);
+		sumX += x; sumZ += z;
+	}
+	KT1_CHECK(std::hypot(sumX, sumZ) < 0.001f);                   // the four stand evenly round (the draw is the middle one)
+	KT1_CHECK_EQ(static_cast<int>(w.sights.size()), 1);
+	KT1_CHECK(w.sights[0].team == 7 && w.sights[0].x == 80 && w.sights[0].z == 40 && w.sights[0].r == 4 && w.sights[0].s == 5);
+	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
+	KT1_CHECK(s.parents.empty());                                 // no piece splits again
+	for (const auto& c : std::vector<FakeWorld::Spawn>(w.spawned)) {
+		w.proVel[c.id] = {0, -1, 0};
+		FragmentImpact(s, d, p, c.id, c.pos, w);
+	}
+	RunSplits(s, d, p, 2, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 5);
+	KT1_CHECK_EQ(s.splits, 1);
+}
+
+KT1_CASE("FRAG-LIGHT-NO-CENTRE", "the other light shell: all five pieces go to the side, at their own angle apart, and leave no sight") {
+	DamageState s; s.Init(64); const DamageDefs d = LightDefs(false); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.unitTeam[1] = 2;
+	ProjectileCreated(s, d, 50, 1, FRAG);
+	w.proPos[50] = {0, 10, 0};
+	w.proVel[50] = {0, -3, 0};
+	RunSplits(s, d, Params(), 0, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 5);
+	for (size_t i = 0; i < w.spawned.size(); ++i) {
+		const auto& c = w.spawned[i];
+		KT1_CHECK_EQ(c.team, 2);
+		const float k = -3.0f / c.vel[1], a = 0.796f * (0.5f + static_cast<float>(i));
+		KT1_CHECK(std::fabs(c.vel[0] * k - 0.4f * std::sin(a)) < 0.001f);   // 1.5 MU/s are 0.4 elmos a step
+		KT1_CHECK(std::fabs(c.vel[2] * k - 0.4f * std::cos(a)) < 0.001f);
+	}
+	KT1_CHECK(w.sights.empty());
+}
+
+KT1_CASE("FRAG-LIGHT-STRIKE", "a light shell that strikes something higher up splits there: the hit is one piece, four more follow from a step back; a heavy shell does not") {
+	DamageState s; s.Init(64); const DamageDefs d = LightDefs(true); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.proTeam[50] = 3;
+	ProjectileCreated(s, d, 50, 1, FRAG);
+	w.proVel[50] = {2, -3, 0};
+	const float at[3] = {80, 100, 40};
+	FragmentImpact(s, d, Params(), 50, at, w);
+	FragmentImpact(s, d, Params(), 50, at, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 4);
+	for (const auto& c : w.spawned) KT1_CHECK(c.pos[0] == 78 && c.pos[1] == 103 && c.pos[2] == 40);
+	KT1_CHECK_EQ(static_cast<int>(w.sights.size()), 1);
+	KT1_CHECK(w.deleted.empty());                                 // the engine ends the shell itself
+	DamageState s2; s2.Init(64); const DamageDefs heavy = Defs(); FakeWorld w2;
+	w2.state = &s2; w2.defs = &heavy;
+	ProjectileCreated(s2, heavy, 60, 1, FRAG);
+	FragmentImpact(s2, heavy, Params(), 60, at, w2);
+	KT1_CHECK(w2.spawned.empty());
 }
 
 KT1_CASE("CLUSTER-ONCE", "a cluster bomb's first impact spawns its seven visual children once, upward, in the pattern's directions") {

@@ -37,6 +37,9 @@ int32_t Splits();                      // torpedoes that split
 
 // DS-000222: a defence shot this missile down; its split children, if it has any, leave from pos. Call it before the deletion
 bool ShotDown(int32_t projectile, const float (&pos)[3]);
+// a shield stopped this shot at pos: a shell that splits on impact leaves its other pieces a step back (DamageState.h FragmentImpact).
+// Call it before the deletion
+void ShotStopped(int32_t projectile, const float (&pos)[3]);
 
 // REQ CMB-007: the multiplier of a damage type ("" or nullptr: the default type) against a unit def's armour
 float ArmourMult(int32_t unitDef, const char* damageType);
@@ -66,6 +69,7 @@ struct Answers {
 	virtual float ShipDeathToWreck() const = 0;                      // ship_death_to_wreck_s
 	virtual float FirstHitAmountOf(int32_t weaponDef, float engineDamage) const = 0;
 	virtual bool SplitShotDown(int32_t projectile, const float (&pos)[3]) = 0;
+	virtual void SplitShotStopped(int32_t projectile, const float (&pos)[3]) = 0;
 };
 void Provide(Answers* answers);
 } // namespace Detail

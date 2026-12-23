@@ -58,6 +58,8 @@ public:
 	virtual void BurstShot(int32_t /*projectile*/, const float (&/*p*/)[3]) {}
 	// a shield stopped the shot at p, before it is deleted: the weapon's own look on a shield (look only)
 	virtual void ShotStruck(int32_t /*projectile*/, int32_t /*weapon*/, int32_t /*attacker*/, const float (&/*p*/)[3]) {}
+	// a shell that splits on impact splits where the shield stops it, too; its pieces start outside and strike the shield themselves
+	virtual void SplitShot(int32_t /*projectile*/, const float (&/*p*/)[3]) {}
 };
 
 struct ShieldBook {

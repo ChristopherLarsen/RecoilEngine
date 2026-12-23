@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -43,6 +44,8 @@ public:
 	void ShotStruck(int32_t p, int32_t weapon, int32_t attacker, const float (&v)[3]) override {
 		strikes.push_back({p, weapon, attacker, v[0], std::find(deleted.begin(), deleted.end(), p) != deleted.end()});
 	}
+	std::function<void(int32_t, const float (&)[3])> split;   // what a shell does where a shield stops it
+	void SplitShot(int32_t p, const float (&v)[3]) override { if (split) split(p, v); }
 };
 
 constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3, PERSONAL_BUBBLE = 4;
@@ -282,6 +285,38 @@ KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts a
 	bool stopped = false;
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
 	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 100.0f);
+}
+
+KT1_CASE("SHD-SPLIT-STOP", "PARITY:faf TIFFragmentationSensorShell01_script.lua:18-68, shield.lua:729-769: a shell a bubble stops splits there; the hit is one piece, the four behind it strike the bubble too: five times the damage, and once only") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {120, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHOT, w, w);
+	int splits = 0;
+	w.split = [&](int32_t pro, const float (&p)[3]) {
+		KT1_CHECK(pro == 10 || splits > 0);
+		if (pro != 10) return;                                         // a piece never splits (FRAG-LIGHT-SPLIT)
+		KT1_CHECK(w.deleted.empty() && std::fabs(p[0] - 100) < 0.01f);   // at the surface, before the shell goes
+		++splits;
+		for (int32_t k = 0; k < 4; ++k) {                                // FragmentImpact: a step back, each to its own side
+			w.shots[20 + k] = {p[0] + 30, 0, 4.0f * k - 6, 0};
+			b.Created(s, 20 + k, 7, 1, SHOT, w, w);
+		}
+	};
+	w.shots[10].x = 90;
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(splits == 1 && w.deleted == std::vector<int32_t>{10});
+	KT1_CHECK(s.Find(5)->health == 960);
+	for (int32_t k = 0; k < 4; ++k) w.shots[20 + k].x = 110;
+	b.Crossing(s, 2, w, w);
+	KT1_CHECK(s.Find(5)->health == 960);                               // still outside
+	for (int32_t k = 0; k < 4; ++k) w.shots[20 + k].x = 90;
+	b.Crossing(s, 3, w, w);
+	KT1_CHECK(s.Find(5)->health == 800 && splits == 1);
+	KT1_CHECK((w.deleted == std::vector<int32_t>{10, 20, 21, 22, 23}));
 }
 
 KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubble in the step it enters counts as a blast at the surface; one fired from inside does not") {
