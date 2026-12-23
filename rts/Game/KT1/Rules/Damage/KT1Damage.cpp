@@ -296,6 +296,12 @@ private:
 					w.frag2RadiusMu = Number(cp, "frag2_radius_mu", 0);
 					w.frag2ChildSpeed = Number(cp, "frag2_child_speed", 0);
 					w.fragSpeedRangeMu = Number(cp, "frag_speed_range", w.fragSpeedRangeMu);
+					w.fragSideMu = Number(cp, "frag_side_speed", 0);
+					w.fragCentre = Number(cp, "frag_centre", 1) != 0;
+					w.fragAngleStep = Number(cp, "frag_angle_step", 0);
+					w.fragAngleVary = Number(cp, "frag_angle_vary", 0);
+					w.fragSightMu = Number(cp, "frag_sight_r", 0);
+					w.fragSightS = Number(cp, "frag_sight_s", 0);
 					splitDefs += 1;
 				}
 				if (*pattern == "cluster_visual") {
@@ -432,6 +438,7 @@ private:
 			PatternImpact(state, defs, params, wdID, burst, attacker, gs->frameNum,      // cmb_impact_patterns (-9)
 				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
 			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);   // takes a cluster_visual parent first
+			FragmentImpact(state, defs, params, static_cast<int32_t>(p.projectileID), burst, world);
 			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();
 			const bool airHit = hitUnit != nullptr && hitUnit->IsInAir();   // 07-061: an air hit spawns no cluster (latch taken)
 			ClusterImpact(state, defs, static_cast<int32_t>(p.projectileID), pos, airHit, gs->frameNum, world);

@@ -29,6 +29,7 @@
 #include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/VisionPoints/VisionPointsApi.h"
 #include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
@@ -341,6 +342,13 @@ public:
 		if (p == nullptr) return;
 		p->SetVelocityAndSpeed(float3(v[0], v[1], v[2]));   // KT1 lint: allow direct-write FrameStart, as SpawnChild
 		p->mygravity = -fall;                               // KT1 lint: allow direct-write FrameStart, as SpawnChild
+	}
+	int32_t ProjectileTeam(int32_t projectile) override {
+		const CProjectile* p = P(projectile);
+		return p != nullptr && teamHandler.IsValidTeam(p->GetTeamID()) ? static_cast<int32_t>(p->GetTeamID()) : NONE;
+	}
+	void LeaveSight(int32_t team, float x, float z, float r, float seconds) override {
+		if (team != NONE) VisionPointsApi::Leave(team, x, z, r, seconds);
 	}
 	bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) override {
 		return ProjectilesApi::SetWeave(projectile, amplitude, everySteps);

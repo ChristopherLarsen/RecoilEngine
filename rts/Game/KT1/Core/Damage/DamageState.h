@@ -74,6 +74,12 @@ struct WeaponRules {
 	float frag2RadiusMu = 0;
 	float frag2ChildSpeed = 0;     // MU/s
 	float fragSpeedRangeMu = 3;    // PARITY:projectiles, customParams.frag_speed_range: a piece's speed is up to this much off, MU/s
+	float fragSideMu = 0;          // customParams.frag_side_speed, MU/s: above 0 a light shell's split (SplitAcross), once
+	bool fragCentre = true;        // customParams.frag_centre: its first piece keeps the shell's way
+	float fragAngleStep = 0;       // customParams.frag_angle_step, radians between its side pieces; 0: evenly round
+	float fragAngleVary = 0;       // customParams.frag_angle_vary: a side piece is up to this share of a step off
+	float fragSightMu = 0;         // customParams.frag_sight_r: the sight its split leaves to the shell's army
+	float fragSightS = 0;          // customParams.frag_sight_s, seconds
 };
 
 // per unit def
@@ -181,6 +187,8 @@ public:
 	virtual void SetAim(int32_t projectile, const ProjectileAim& aim) = 0;   // the engine target and the flight's (projectiles)
 	// a piece of a shell flies free: this velocity (elmos a step) and this fall (elmos a step, each step), not its weapon's launch
 	virtual void FlyFree(int32_t, const float (&)[3], float) {}
+	virtual int32_t ProjectileTeam(int32_t) { return NONE; }        // the shell's own, its shooter may be dead
+	virtual void LeaveSight(int32_t, float, float, float, float) {}  // team, x, z (elmos), radius (map units), seconds
 	// the guided flight's weave (GG.CmbProjectiles.flights: zig in elmos, redraw every n steps); false: no flight
 	virtual bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) = 0;
 	virtual void DeleteProjectile(int32_t projectile) = 0;
@@ -254,6 +262,8 @@ void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t proje
 // check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would
 void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step);
 void ProjectileDestroyed(DamageState& state, int32_t projectile);
+// a light shell that strikes something before its height splits there too; the strike itself is one of its pieces
+void FragmentImpact(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t projectile, const float (&pos)[3], World& world);
 // Explosion, a cluster parent's impact: the parent is consumed once, even on an air hit (no children then)
 void ClusterImpact(DamageState& state, const DamageDefs& defs, int32_t projectile, const float (&pos)[3], bool airHit, int32_t step, World& world);
 // DS-000222: a missile shot down by a defence splits where it is (trigger Killed); the caller then deletes it. False: it does not split

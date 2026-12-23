@@ -499,7 +499,52 @@ Pieces PiecesOf(const float (&vel)[3], float height, float radius, float speedMu
 	f.spread = radius / f.steps;
 	return f;
 }
+
+// PARITY:projectiles TIFFragmentationSensorShell01_script.lua:18-68, SIFThunthoArtilleryShell01_script.lua:28-66: a light shell's
+// pieces go its way plus a push to the side, all at one speed, and fall as shells do. Each does the shell's full damage
+void SplitAcross(DamageState& state, const WeaponRules& w, const DamageParams& params, const SplitParent& p, int32_t shell,
+	const float (&pos)[3], const float (&vel)[3], bool struck, World& world) {
+	const float sps = static_cast<float>(std::max<int32_t>(1, params.stepsPerSecond));
+	const float muPerS = params.elmosPerMu / sps;
+	int32_t team = world.ProjectileTeam(shell);
+	if (team == NONE && p.owner != NONE && world.ValidUnit(p.owner)) team = world.UnitTeam(p.owner);
+	if (w.fragSightMu > 0) world.LeaveSight(team, pos[0], pos[2], w.fragSightMu, w.fragSightS);
+	const int32_t sides = w.fragCentre ? w.fragCount - 1 : w.fragCount;
+	const float gap = w.fragAngleStep > 0 ? w.fragAngleStep : 2.0f * PI / static_cast<float>(std::max<int32_t>(1, sides));
+	const float vary = gap * w.fragAngleVary;
+	const float start = gap * world.Random();
+	for (int32_t k = struck ? 1 : 0; k < w.fragCount; ++k) {                     // struck: the hit was the first piece
+		float cvel[3] = {vel[0], vel[1], vel[2]};
+		if (!w.fragCentre || k > 0) {
+			const float a = start + gap * static_cast<float>(w.fragCentre ? k - 1 : k);
+			const float ax = a + vary * (2.0f * world.Random() - 1.0f), az = a + vary * (2.0f * world.Random() - 1.0f);
+			cvel[0] += SyncMath::Sin(ax) * w.fragSideMu * muPerS;
+			cvel[2] += SyncMath::Cos(az) * w.fragSideMu * muPerS;
+		}
+		const float len = std::sqrt(cvel[0] * cvel[0] + cvel[1] * cvel[1] + cvel[2] * cvel[2]);
+		const float scale = len > 0 ? w.fragChildSpeed * muPerS / len : 0.0f;
+		for (float& c : cvel) c *= scale;
+		const int32_t cid = world.SpawnChild(p.weaponDef, pos, cvel, p.owner, team);
+		if (cid == NONE) continue;
+		world.FlyFree(cid, cvel, SHELL_FALL_MU * muPerS / sps);
+		Erase(state.parents, cid);                                                // ProjectileCreated ran inside the spawn: a piece never splits
+	}
+	state.splits += 1;
+}
 } // namespace
+
+void FragmentImpact(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t projectile, const float (&pos)[3], World& world) {
+	const SplitParent* pp = Find(state.parents, projectile);
+	if (pp == nullptr) return;
+	const SplitParent p = *pp;
+	const WeaponRules* w = defs.Weapon(p.weaponDef);
+	if (w == nullptr || w->pattern != Pattern::Fragment || !(w->fragSideMu > 0)) return;
+	Erase(state.parents, projectile);
+	float vel[3] = {};
+	world.ProjectileVelocity(projectile, vel);
+	const float back[3] = {pos[0] - vel[0], pos[1] - vel[1], pos[2] - vel[2]};   // a step back, outside what it struck: the pieces strike it too
+	SplitAcross(state, *w, params, p, projectile, back, vel, true, world);
+}
 
 void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t step, World& world) {
 	if (state.parents.empty() && state.children.empty()) return;
@@ -573,6 +618,11 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 		const float ground = std::max(world.GroundHeight(pos[0], pos[2]), 0.0f);     // water at 0: the effective surface
 		if (!(pos[1] - ground < heightMu * params.elmosPerMu)) continue;
 		Erase(state.parents, pro);
+		if (w->fragSideMu > 0) {
+			SplitAcross(state, *w, params, p, pro, pos, vel, false, world);
+			world.DeleteProjectile(pro);
+			continue;
+		}
 		const int32_t team = (p.owner != NONE && world.ValidUnit(p.owner)) ? world.UnitTeam(p.owner) : NONE;
 		const Pieces f = PiecesOf(vel, heightMu * params.elmosPerMu, radiusMu * params.elmosPerMu, childSpeed, params);
 		if (!(f.steps > 0)) { world.DeleteProjectile(pro); state.splits += 1; continue; }
