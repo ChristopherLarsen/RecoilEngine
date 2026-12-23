@@ -796,7 +796,9 @@ void CGame::PostLoadSimulation(LuaParser* defsParser)
 	unitDefHandler->SanitizeUnitDefs();
 
 	envResHandler.LoadTidal(mapInfo->map.tidalStrength);
-	envResHandler.LoadWind(mapInfo->atmosphere.minWind, mapInfo->atmosphere.maxWind);
+	// KT1 hook: RR-23, no wind, whatever the map says: the original has none (PARITY: faf-re sim/Sim.cpp, no wind state).
+	// It pushed smoke, fire and grass, and drew from the match's random numbers
+	envResHandler.LoadWind(0.0f, 0.0f);
 
 
 	inMapDrawerModel = new CInMapDrawModel();
