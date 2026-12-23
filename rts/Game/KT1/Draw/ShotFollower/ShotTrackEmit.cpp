@@ -84,7 +84,7 @@ Vec3 ConeVelocity(const PoolLayer& layer, const Vec3& axis, float cosMax, Random
 
 float Between(const float (&range)[2], Random& random) { return range[0] + (range[1] - range[0]) * random.Unit(); }
 
-ParticleAdd OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, const Vec3& axis, float cosMax, float birth,
+ParticleAdd OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, const Vec3& axis, float cosMax, float now, float lead,
 	Random& random, float scale) {
 	Vec3 at = pos, vel;
 	if (layer.radius > 0.0f) {
@@ -96,7 +96,8 @@ ParticleAdd OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& 
 	const float life = Between(layer.life, random);
 	const float size0 = Between(layer.size0, random) * scale, size1 = Between(layer.size1, random) * scale;
 	const float gain = layer.dark != 0.0f ? 0.0f : layer.gain;     // a darkening layer's colour is its ramp's alpha alone
-	ParticleAdd p = Particle(at, vel, birth, life, size0, size1, {gain, gain, gain, 1.0f});
+	ParticleAdd p = Particle(at, vel, now + lead, life, size0, size1, {gain, gain, gain, 1.0f});
+	p.lead = lead;
 	p.gravity = layer.gravity;
 	p.drag = layer.drag;
 	KT1::FxDraw::AddParticle(pool, p);
@@ -266,7 +267,7 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 		KT1::FxDraw::LogLayer log;
 		for (const Birth& birth : layer.births)
 			for (int n = 0; n < birth.count; ++n) {
-				const ParticleAdd made = OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random, scale);
+				const ParticleAdd made = OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow, birth.at_s, random, scale);
 				if (logOn) log.Add(made, pos, c.in.simNow);
 			}
 		added += pool->added - before;

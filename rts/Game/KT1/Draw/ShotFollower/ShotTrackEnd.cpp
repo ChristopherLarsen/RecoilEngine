@@ -27,10 +27,11 @@ float Ground(const FollowWorld& world, float x, float z) {
 	return world.groundHeight != nullptr ? world.groundHeight(world.ctx, x, z) : 0.0f;
 }
 
-ParticleAdd Still(const Vec3& pos, float birth, float life, float size0, float size1, const float (&colour)[4]) {
+ParticleAdd Still(const Vec3& pos, float now, float lead, float life, float size0, float size1, const float (&colour)[4]) {
 	ParticleAdd p;
 	p.pos = pos;
-	p.birth = birth;
+	p.birth = now + lead;
+	p.lead = lead;
 	p.life = life;
 	p.size0 = size0;
 	p.size1 = size1;
@@ -79,22 +80,22 @@ void Impact(Ctx& c, Slot slot, const ImpactPart& i, const FollowWorld& world) {
 			static_cast<uint32_t>(id));
 	}
 	if (i.shrink.life > 0.0f)
-		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still(high, now, i.shrink.life, i.shrink.s0, i.shrink.s1, i.shrink.rgba));
+		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still(high, now, 0.0f, i.shrink.life, i.shrink.s0, i.shrink.s1, i.shrink.rgba));
 	if (const Burst& m = i.release; m.count > 0) {
 		Plan::Lcg random(static_cast<int64_t>(id) * 13 + c.in.step);     // DESIGN (gfx_shots.lua Impact)
 		for (int n = 0; n < m.count; ++n) {
 			const float u = random.Next() * 2.0f - 1.0f, v = random.Next() * TAU;     // DESIGN: -1 to 1
 			const float k = std::sqrt(std::max(0.0f, 1.0f - u * u));
-			ParticleAdd p = Still(high, now + m.delay, m.life, m.s0, m.s1, m.rgba);
+			ParticleAdd p = Still(high, now, m.delay, m.life, m.s0, m.s1, m.rgba);
 			p.vel = {k * std::cos(v) * m.speed, std::fabs(u) * m.speed * RELEASE_UP, k * std::sin(v) * m.speed};
 			p.drag = RELEASE_DRAG;
 			KT1::FxDraw::AddParticle(c.s.puffs[GLOW], p);
 		}
-		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still(high, now + m.delay, m.life, m.s0 * 2.0f, m.speed * m.life, m.rgba));     // DESIGN (gfx_shots.lua Impact): the ring starts twice a particle
+		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still(high, now, m.delay, m.life, m.s0 * 2.0f, m.speed * m.life, m.rgba));     // DESIGN (gfx_shots.lua Impact): the ring starts twice a particle
 	}
 	for (int n = 0; n < i.waves.count; ++n)
 		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still({at.x, at.y + WAVE_RISE, at.z},
-			now + static_cast<float>(n) * i.waves.gap, i.waves.life, i.waves.s0, i.waves.s1, i.waves.rgba));
+			now, static_cast<float>(n) * i.waves.gap, i.waves.life, i.waves.s0, i.waves.s1, i.waves.rgba));
 	if (i.stain_size > 0.0f && ground > 0.0f && at.y - ground < STAIN_REACH)
 		AddStain(c, {at.x, ground, at.z}, i.stain_size, i.stain_life);
 	++c.s.stats.impacts;

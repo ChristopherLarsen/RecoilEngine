@@ -192,6 +192,7 @@ public:
 	/// cegCulled counts the elements not made (for runs)
 	static bool cegCullOn;
 	static float cegCullScale;
+	static bool cegMadeUnseen;   // KT1 hook: while set, layers out of view are made too (a strategic blast, whose emitters do not ask)
 	static int cegFidelity;
 	static unsigned int cegCulled;
 	static void ReloadCullConfig();

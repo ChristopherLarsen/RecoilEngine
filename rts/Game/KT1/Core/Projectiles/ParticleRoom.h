@@ -22,6 +22,11 @@ constexpr int32_t ParticlesLetIn(int32_t wanted, int32_t room) { return std::cla
 // A limit of 0 turns particles off, and the emitters with them.
 constexpr bool LayerLetIn(bool startsOthers, int32_t limit, int32_t room) { return room > 0 || (startsOthers && limit > 0); }
 
+// PARITY (faf-re CEfxEmitter.cpp:561-567, 610-650, 1139): an emitter lets nothing out while no camera sees the 5 map units round it, so hits
+// elsewhere take no room from those in view. A layer that starts others is made all the same: each of those is asked for when it starts.
+constexpr float SEEN_RADIUS_MU = 5.0f;
+constexpr bool LayerAsked(bool seen, bool startsOthers, bool alwaysMade) { return seen || startsOthers || alwaysMade; }
+
 } // namespace KT1::Core::Projectiles
 
 #endif // KT1_CORE_PROJECTILES_PARTICLE_ROOM_H

@@ -114,6 +114,7 @@ NukeEmitted EmitNuke(const NukePlan& plan, const Core::Fx::Vec3& at, float now, 
 				p.birth = now + plan.wave.t0;
 				p.life = plan.wave.life;
 			}
+			p.lead = p.birth - now;
 			p.size0 = dice.In(l.size0, S);
 			p.size1 = dice.In(l.size1, S);
 			const float a = ring ? TAU * (k + rng.Unit() * HALF) / n : TAU * rng.Unit();

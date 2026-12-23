@@ -58,6 +58,7 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 				p.pos = {x, ground + 1.5f * MAP_UNIT, z};                    // DESIGN
 				p.vel = {speed * std::cos(a), speed * 0.6f, speed * std::sin(a)};   // DESIGN
 				p.birth = now + birth;
+				p.lead = birth;
 				p.drag = 0.15f;                                              // DESIGN
 				p.color = {l.color[0], l.color[1], l.color[2], l.color[3]};
 				births.Add(pool->pool, p, from, l.cutoff, now + l.t0 + l.dur);

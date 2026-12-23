@@ -44,3 +44,10 @@ KT1_CASE("PRJ-ROOM-EMITTER", "a layer that starts others later is made when all 
 	KT1_CHECK(!LayerLetIn(false, 1000, 0));
 	KT1_CHECK(!LayerLetIn(true, 0, 0));
 }
+
+KT1_CASE("PRJ-ROOM-UNSEEN", "a layer out of view is not made, unless it starts others later or its effect emits unseen") {
+	KT1_CHECK(LayerAsked(true, false, false));
+	KT1_CHECK(!LayerAsked(false, false, false));
+	KT1_CHECK(LayerAsked(false, true, false));
+	KT1_CHECK(LayerAsked(false, false, true));
+}
