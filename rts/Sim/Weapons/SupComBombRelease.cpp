@@ -40,6 +40,13 @@ float SupComBombRelease::Threshold(const WeaponDef* def)
 	return (it != def->customParams.end()) ? static_cast<float>(std::atof(it->second.c_str())) : 0.0f;
 }
 
+float3 SupComBombRelease::LaunchVelocity(const CUnit* owner)
+{
+	const float3 v = owner->speed;
+	const auto o = KT1::Core::Ballistics::BombLaunch({v.x, v.y, v.z});
+	return float3(o.x, o.y, o.z);
+}
+
 bool SupComBombRelease::OriginalRelease(const CUnit* owner, const float3& tgtPos, float gravity, float threshold)
 {
 	using namespace KT1::Core::Ballistics;

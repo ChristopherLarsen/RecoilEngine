@@ -25,6 +25,7 @@ namespace SupComBombRelease {
 	bool Enabled(const WeaponDef* def);
 	float Threshold(const WeaponDef* def);   // customParams bomb_drop_threshold (elmos); > 0: the original's release rule (PARITY:BAL-BOMB)
 	bool OriginalRelease(const CUnit* owner, const float3& tgtPos, float gravity, float threshold);   // gravity positive, per frame squared
+	float3 LaunchVelocity(const CUnit* owner);   // of a bomb with the original's release rule: level, at the carrier's whole speed (PARITY:BAL-BOMB)
 	bool InRange(const CUnit* owner, const float3& dropPos, const float3& tgtPos, float fallTime, float stockWindow);
 }
 

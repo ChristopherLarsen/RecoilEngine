@@ -5,6 +5,7 @@
 
 #include <cmath>
 
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Drop/DropFit.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -66,4 +67,35 @@ KT1_CASE("DROP-SALVO-COUNT", "cmb_drop: a release within floor(delay x rate + 0.
 	NextBomb(s, true, 131, 0.4f, 3, 30);
 	KT1_CHECK_EQ(s.k, 3);
 	KT1_CHECK(NextBomb(s, true, 132, 0.4f, 3, 30));    // n reached: a new salvo
+}
+
+KT1_CASE("DROP-LEVEL-LAUNCH", "CO14: a bomb let go in a climb or a dive leaves level, so that its fitted fall ends on the target") {
+	using KT1::Core::Ballistics::BombLaunch;
+	using KT1::Core::Ballistics::Vec;
+	// a carrier 18 above flat ground at 17 map units a second along +x, the target 60 ahead; steps of a thirtieth of a second
+	const float height = 18, ahead = 60;
+	// how far past the target the bomb comes down when it leaves with this velocity (map units a second)
+	const auto past = [&](const Vec& v) {
+		const Release rel{0, 0, height};
+		const Carrier c{v.x, v.z};
+		const Target t{ahead, 0, 0, 0, false};
+		const FitResult r = Fit(rel, &c, &t, 1, 1, V());
+		float x = 0, y = height, vy = v.y;
+		for (int i = 0; i < 3000 && y > 0; ++i) {
+			vy -= r.accel * DT;
+			x += v.x * DT;
+			y += vy * DT;
+		}
+		return x - ahead;
+	};
+	KT1_CHECK(std::fabs(past(BombLaunch(Vec{17, 0, 0}))) < 1);    // level flight: on the target, before and after
+	KT1_CHECK(std::fabs(past(Vec{17, 0, 0})) < 1);
+	KT1_CHECK(past(Vec{17, 7, 0}) > 16);                          // the carrier's climb kept: far past it
+	KT1_CHECK(past(Vec{17, -7, 0}) < -16);                        // its dive kept: far short
+	KT1_CHECK(std::fabs(past(BombLaunch(Vec{17, 7, 0}))) < 1);
+	KT1_CHECK(std::fabs(past(BombLaunch(Vec{17, -7, 0}))) < 1);
+	const Vec b = BombLaunch(Vec{3, 12, -4});                     // the whole speed, along the course
+	KT1_CHECK(Near(b.x, 7.8f, 1e-5f) && b.y == 0 && Near(b.z, -10.4f, 1e-5f));
+	const Vec up = BombLaunch(Vec{0, 2, 0});                      // no course: as it is
+	KT1_CHECK(up.x == 0 && up.y == 2 && up.z == 0);
 }
