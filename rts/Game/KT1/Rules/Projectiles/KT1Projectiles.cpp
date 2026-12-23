@@ -9,6 +9,7 @@
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, speed,
 //             turn_rate_random (deg/s), accel_random (mu/s^2): each shot's own, evenly drawn to either side; shot_variance (a share),
+//             stage_accel_random (mu/s^2, to the acceleration `stages` sets), loft_random (a share of a lofted shot's height),
 //             firing_randomness, fixed_spread_radius (high shells: elmos), shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
 //             CCannon reads the last too, for both arcs),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
@@ -236,6 +237,8 @@ private:
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.turnRandom = Rad(ParamNumber(cp, "turn_rate_random", 0)) / rate;                 // PARITY: torpedoes: each shot its own turn rate
 			s.accelRandom = ParamNumber(cp, "accel_random", 0) * mu / (rate * rate);          // ... and its own gain in speed
+			s.stageAccelRandom = ParamNumber(cp, "stage_accel_random", 0) * mu / (rate * rate);
+			s.loftRandom = ParamNumber(cp, "loft_random", 0);
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.fixedSpread = ParamNumber(cp, "fixed_spread_radius", 0);   // elmos, as CCannon reads it for the other arcs
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;

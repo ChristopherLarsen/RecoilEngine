@@ -1043,6 +1043,49 @@ KT1_CASE("PRJ-STAGES", "PARITY: a missile's script changes its top speed, accele
 	}
 }
 
+KT1_CASE("PRJ-STAGE-DRAW", "PARITY: SetAcceleration(10 + Random() * 8): the acceleration a stage sets is each shot's own, drawn once as the stage starts, evenly from 6 to 14 for 10 and 4") {
+	const auto fly = [&testCase](float random, std::vector<float> draws, size_t used) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0; m.top = 100; m.accel = 1;
+		m.stages = {Stage{3, 1000, 10, -1}};
+		m.stageCount = 1;
+		m.stageAccelRandom = random;
+		Field w;
+		w.draws = std::move(draws);
+		w.units[2] = {{0, 50, 400000}, {0, 0, 0}, 1};
+		w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		for (int32_t age = 1; age <= 2; ++age) s.GameFrame(1 + age, w);
+		KT1_CHECK(Near(w.shots[10].vel.z, 6, 1e-3f) && w.drawn == 0 && !s.flights.at(10).accel);   // before the stage: as every other
+		for (int32_t age = 3; age <= 6; ++age) s.GameFrame(1 + age, w);
+		KT1_CHECK_EQ(w.drawn, used);
+		return w.shots[10].vel.z;
+	};
+	KT1_CHECK(Near(fly(0, {0, 0}, 0), 6 + 4 * 10, 1e-2f));
+	KT1_CHECK(Near(fly(4, {0, 1}, 1), 6 + 4 * 6, 1e-2f));
+	KT1_CHECK(Near(fly(4, {1, 0}, 1), 6 + 4 * 14, 1e-2f));
+}
+
+KT1_CASE("PRJ-LOFT-DRAW", "PARITY: HeightDistanceFactorRange: each lofted shot climbs to its own height, evenly to either side of the usual one; without a share all climb alike and nothing is drawn") {
+	const auto top = [&testCase](float share, float draw) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0; m.loft = true; m.loftRandom = share;
+		Field w;
+		w.draws = {draw};
+		w.units[2] = {{880, 50, 0}, {0, 0, 0}, 1};
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		KT1_CHECK_EQ(w.drawn, size_t{share > 0});
+		KT1_CHECK(s.flights.at(10).apex.has_value());
+		return s.flights.at(10).apex.value_or(V3{}).y - 50;
+	};
+	const float usual = top(0, 0);
+	KT1_CHECK(usual > 0);
+	KT1_CHECK(Near(top(0.1f, 0), usual * 0.9f, 1e-2f) && Near(top(0.1f, 1), usual * 1.1f, 1e-2f) && Near(top(0.1f, 0.5f), usual, 1e-2f));
+}
+
 KT1_CASE("PRJ-OWN-ACCEL-SAVE", "a shot's own acceleration survives a save and it flies on as the unbroken one") {
 	ProjectileState s = Make();
 	Field w;
