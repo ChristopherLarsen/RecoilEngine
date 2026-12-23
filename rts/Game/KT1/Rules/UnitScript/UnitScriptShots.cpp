@@ -23,6 +23,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -30,7 +31,7 @@ namespace Ara = KT1::Core::UnitAnim::AraCommander;
 
 namespace {
 
-constexpr int REARM_GAP = 30;   // KT1 lint: allow frame-literal DESIGN: CommanderScript.cpp's, frames whatever the sim rate
+constexpr float REARM_GAP_S = 1.0f;   // DESIGN: both scripts, seconds (30 frames in the Lua)
 constexpr float PITCH_TOLERANCE = 0.02f;   // PLACEHOLDER: aim.lua's floor of the pitch tolerance, radians
 
 // the charge rule (GG.Charge) and the store, for one weapon
@@ -113,7 +114,7 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	ProbeAim(weapon, pitch);
 	State& s = *state;
 	const int f = gs->GetLuaSimFrame();
-	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, REARM_GAP)) {   // REQ CMD-005 v4 R4
+	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
