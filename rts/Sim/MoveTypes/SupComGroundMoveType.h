@@ -220,6 +220,20 @@ private:
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;
+	// KT1 crowd step cost: the axis (0 x, 1 z, -1 none) a one-unit gap at or beside wp is crossed on, and where
+	int FindGap(const float3& wp, float3& at) const;
+	int RememberedGap(const float3& wp, float3& at) const;
+	// FindGap's answer and everything it was read from. Not saved: it is only ever what FindGap would return
+	struct GapMemo {
+		std::array<float, 9> inputs = {}; // waypoint, footprint, half size, and the path bounds where they hold this unit
+		const void* moveDef = nullptr;
+		unsigned int terrain = 0;         // 0: empty
+		bool alongX = false;
+		int axis = -1;
+		float3 at;
+	};
+	mutable std::array<GapMemo, 2> gapMemo; // the current and the next waypoint
+	mutable unsigned char gapMemoNext = 0;
 	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 	/// whether this unit takes the gap found at at, and if so joins it

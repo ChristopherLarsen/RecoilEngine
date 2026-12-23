@@ -27,7 +27,8 @@ CR_REG_METADATA(CWorldObject, (
 		CR_MEMBER(useAirLos),
 		CR_MEMBER(alwaysVisible),
 	CR_MEMBER_ENDFLAG(CM_Config),
-	CR_IGNORED(model) //FIXME
+	CR_IGNORED(model), //FIXME
+	CR_IGNORED(kt1Mirror) // KT1: the quad field attaches it again
 ))
 
 

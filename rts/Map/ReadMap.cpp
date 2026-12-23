@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring> // memcpy
 
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "xsimd/xsimd.hpp"
 #include "ReadMap.h"
 #include "MapDamage.h"
@@ -545,6 +546,7 @@ void CReadMap::UpdateDraw(bool firstCall)
 void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	++KT1::Core::Move::terrainVersion; // KT1 hook: crowd step cost
 	const bool initialize = (hgtMapRect == SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });
 
 	const int2 mins = {hgtMapRect.x1 - 1, hgtMapRect.z1 - 1};

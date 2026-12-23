@@ -164,6 +164,7 @@ void CSolidObject::Move(const float3& v, bool relative)
 	pos    += dv;
 	midPos += dv;
 	aimPos += dv;
+	Kt1Mirror(); // KT1 hook
 
 	CondUpdatePrevTransform();
 }
