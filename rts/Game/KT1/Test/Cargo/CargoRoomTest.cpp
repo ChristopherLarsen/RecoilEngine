@@ -198,7 +198,24 @@ KT1_CASE("CARGO-DROP-NEAREST", "an unload where nothing fits goes to the nearest
 	KT1_CHECK(both && both->x == 904 && both->z == 1000);       // both sides in one ring: the transport's side
 	int32_t asked = 0;
 	KT1_CHECK(!NearestDrop(point, west, 48, [&](DropPoint) { ++asked; return false; }));
-	KT1_CHECK_EQ(asked, 841);                                  // it gives up
+	KT1_CHECK_EQ(asked, 961);                                  // it gives up: the point and 15 rings
+}
+
+KT1_CASE("CARGO-DROP-LAND", "a transport comes down where its whole square is dry and level: from water it goes to the shore") {
+	KT1_CHECK_EQ(FirstSquare(400, 4), 48);
+	KT1_CHECK_EQ(FirstSquare(400, 3), 49);                     // 48.5 rounds up
+	KT1_CHECK_EQ(FirstSquare(4, 4), -1);
+	// water west of corner 50, dry from it on
+	const auto shore = [](int32_t x, int32_t) { return x < 50 ? -120.0f : 6.0f; };
+	KT1_CHECK(LandCarries(50, 10, 4, shore));
+	KT1_CHECK(!LandCarries(49, 10, 4, shore));                 // one corner in the water
+	KT1_CHECK(LandCarries(0, 0, 4, [](int32_t x, int32_t) { return static_cast<float>(x) * 2.0f; }));    // 1 up for 4 along: the limit
+	KT1_CHECK(!LandCarries(0, 0, 4, [](int32_t x, int32_t) { return static_cast<float>(x) * 2.1f; }));
+	KT1_CHECK(!LandCarries(0, 0, 4, [](int32_t, int32_t z) { return static_cast<float>(z) * 2.1f; }));   // the other way too
+	// an order in the water, one map unit off the shore: the next place inland, 8 map units on for a transport of 4
+	const auto fits = [&](DropPoint p) { return LandCarries(FirstSquare(p.x, 4), FirstSquare(p.z, 4), 4, shore); };
+	const auto at = NearestDrop({392, 1000}, {0, 1000}, 64, fits);
+	KT1_CHECK(at && at->x == 456 && at->z == 1000);
 }
 
 KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; one past the room is refused") {

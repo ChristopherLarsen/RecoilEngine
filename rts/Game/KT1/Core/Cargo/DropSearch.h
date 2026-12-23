@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_CARGO_DROP_SEARCH_H
 #define KT1_CORE_CARGO_DROP_SEARCH_H
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <algorithm>
@@ -18,8 +19,35 @@ struct DropPoint {
 	float x = 0, z = 0;
 };
 
-constexpr int32_t DROP_RINGS = 14;        // PARITY: the original gives up after about 900 places (29 x 29 = 841)
+constexpr int32_t DROP_RINGS = 15;        // PARITY (Unit::PrepareMove): it stops after the ring that brings its count to 900: 4 x 15 x 16 = 960
 constexpr float DROP_STEP_SIDES = 2.0f;   // PARITY: places lie two footprint sides of the transport apart
+
+constexpr float DROP_MAX_STEP = 0.25f;    // PARITY: Footprint.MaxSlope of every air transport: map units up per map unit along
+constexpr float SQUARE = 8.0f;            // elmos in a map unit, which is one height square
+
+// The first height square of a transport's square of `side` squares about a coordinate (elmos). PARITY (PrepareMove): rounded to
+// the nearest square.
+constexpr int32_t FirstSquare(float at, int32_t side) {
+	const float v = at / SQUARE - static_cast<float>(side) * 0.5f + 0.5f;
+	const int32_t i = static_cast<int32_t>(v);
+	return (static_cast<float>(i) > v) ? i - 1 : i;
+}
+
+// Whether the ground carries a transport's whole square: every corner dry, no step between two neighbours over the slope limit.
+// PARITY (OCCUPY_MobileCheck; PrepareMove gives an aircraft the land layer alone, so water never fits): the square is the longer
+// footprint side both ways. height(x, z): elmos above the water, by height corner.
+template<class Height>
+bool LandCarries(int32_t x0, int32_t z0, int32_t side, Height&& height) {
+	for (int32_t z = z0; z <= z0 + side; ++z) {
+		for (int32_t x = x0; x <= x0 + side; ++x) {
+			const float h = height(x, z);
+			if (h < 0) return false;
+			if (x > x0 && std::abs(h - height(x - 1, z)) > DROP_MAX_STEP * SQUARE) return false;
+			if (z > z0 && std::abs(h - height(x, z - 1)) > DROP_MAX_STEP * SQUARE) return false;
+		}
+	}
+	return true;
+}
 
 // The place nearest to the ordered point where a drop fits: the point itself, then square rings outward. The first ring
 // with a fitting place decides, and in it the place nearest to the transport (`from`; ties keep the scan order).
@@ -28,8 +56,8 @@ std::optional<DropPoint> NearestDrop(DropPoint point, DropPoint from, float step
 	for (int32_t ring = 0; ring <= DROP_RINGS; ++ring) {
 		std::optional<DropPoint> best;
 		float bestD2 = 0;
-		for (int32_t z = -ring; z <= ring; ++z) {
-			for (int32_t x = -ring; x <= ring; ++x) {
+		for (int32_t x = -ring; x <= ring; ++x) {   // PARITY: x first, so a tie goes to the west
+			for (int32_t z = -ring; z <= ring; ++z) {
 				if (std::max(std::abs(x), std::abs(z)) != ring) continue;
 				const DropPoint p{point.x + static_cast<float>(x) * step, point.z + static_cast<float>(z) * step};
 				const float dx = p.x - from.x, dz = p.z - from.z;
