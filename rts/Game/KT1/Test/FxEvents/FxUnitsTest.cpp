@@ -111,7 +111,7 @@ KT1_RATE_CASE("FXEV-DS98-DEATH-SIGHT", "a death is seen at the unit's top: a shi
 	}
 }
 
-KT1_RATE_CASE("FXEV-DEATH-FELL", "the crit death says whether the unit was an aircraft shot down") {
+KT1_RATE_CASE("FXEV-DEATH-MARKS", "the crit death asks for one ordinary mark, none under a shot down aircraft, or what its script says") {
 	for (const bool fell : {false, true}) {
 		Rig r;
 		r.AllRows();
@@ -121,7 +121,21 @@ KT1_RATE_CASE("FXEV-DEATH-FELL", "the crit death says whether the unit was an ai
 		UnitNow plane = Land(1);
 		plane.crashing = fell;
 		OnUnitDestroyed(r.Env(10), {7, plane});
-		KT1_CHECK_EQ(r.Get<CritDeath>().fell, fell ? 1 : 0);
+		KT1_CHECK_EQ(r.Get<CritDeath>().marks, fell ? 0 : 1);
+	}
+	for (const int marks : {0, 1, 2}) {     // PARITY: units/UAL0401 DeathThread lays none, units/UEL0401/UEL0401_script.lua:344 and :358 two
+		Rig r;
+		r.AllRows();
+		Units(r);
+		DeathScriptRow hit{"X", "HIT"}, blast{"X", "BLAST", 0.2f};
+		blast.main = true;
+		blast.main_marks = marks;
+		r.config.death.scripts = {hit, blast};
+		DeathData(r);
+		r.defs.units[2].deathScript = 0;
+		r.Init();
+		OnUnitDestroyed(r.Env(10), {7, Land(2)});
+		KT1_CHECK_EQ(r.Get<CritDeath>().marks, marks);
 	}
 }
 

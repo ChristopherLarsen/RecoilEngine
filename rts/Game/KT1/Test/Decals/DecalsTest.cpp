@@ -241,6 +241,25 @@ KT1_CASE("DEC-SCRIPT-MARK", "a death script's crater: its own width and cut-off,
 	KT1_CHECK(rig.state.keeps == 0 && rig.state.marks.empty());
 }
 
+KT1_CASE("DEC-SCRIPT-SCORCH", "a strategic blast's burn takes a scorch texture where its crater takes a crater's; both stay") {
+	ScorchRig rig;
+	rig.state.craters = {"a_crater"};
+	for (const ScorchSource source : {ScorchSource::ScriptScorch, ScorchSource::Script}) {
+		Scorch e;
+		e.pos = {1000.0f, 10.0f, 1000.0f};
+		e.size = 480.0f;
+		e.lifeS = -1.0f;
+		e.cutoff = 9600.0f;
+		e.source = source;
+		OnScorch(rig.state, rig.config, e, true, 1, 1.0f, rig.world, rig.out);
+		const DecalRequest r = rig.out.requests.back();
+		const bool crater = std::string(r.texture) == "a_crater";
+		KT1_CHECK(crater == (source == ScorchSource::Script));
+		KT1_CHECK(r.halfX == 240.0f && r.cutoff == 9600.0f && r.lifeS == 0.0f);
+	}
+	KT1_CHECK_EQ(rig.state.keeps, 2u);
+}
+
 KT1_CASE("DEC-SCRIPT-MARK-PLAIN", "without crater textures it takes the biome's scorch; a later death mark beside it is its own") {
 	ScorchRig rig;
 	Scorch e;

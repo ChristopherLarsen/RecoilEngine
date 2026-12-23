@@ -103,7 +103,7 @@ void ResolveScripts(const DeathConfig& c, DeathPlan& plan) {
 			plan.marks.push_back({row.mark, std::max(row.mark_life_s, 0.0f), std::max(row.mark_cut, 0.0f)});
 		}
 		plan.scripts[at].push_back({std::max(row.at_s, 0.0f), std::max(row.every_s, 0.0f), row.box, row.low, row.high, row.scale,
-			SetIndex(plan, row.set), std::max(row.count, 0), row.main, row.depth, mark});
+			SetIndex(plan, row.set), std::max(row.count, 0), row.main, row.depth, mark, row.main_marks});
 	}
 }
 

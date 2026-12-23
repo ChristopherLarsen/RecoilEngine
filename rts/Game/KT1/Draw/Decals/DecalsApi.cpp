@@ -261,6 +261,11 @@ bool ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
 	return s != nullptr && s->ScorchDeath(x, z, size, lifeS, alpha);
 }
 
+bool Lay(const Core::Fx::Scorch& mark) {
+	System* s = System::Running();
+	return s != nullptr && s->Lay(mark);
+}
+
 void PushFxDecalsBridge(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
 	LuaPushRawNamedCFunc(L, "ScorchStats", LScorchStats);

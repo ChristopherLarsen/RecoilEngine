@@ -216,6 +216,15 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 			Get(d, "color", decal.color);
 			s.decals.push_back(decal);
 		});
+		Each(n, "marks", [&](const Node& d) {
+			NukeMark mark;
+			Get(d, "t0", mark.t0);
+			Get(d, "width", mark.width);
+			Get(d, "life", mark.life);
+			Get(d, "cut", mark.cut);
+			Get(d, "crater", mark.crater);
+			s.marks.push_back(mark);
+		});
 		c.decalSets.push_back(s);
 	});
 	const auto readSets = [&](const char* key) {

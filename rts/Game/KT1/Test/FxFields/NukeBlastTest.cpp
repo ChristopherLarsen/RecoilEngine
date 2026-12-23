@@ -312,6 +312,32 @@ KT1_CASE("NUKE-BODIES-ENDS", "the plan ends with its last body, unless a decal o
 	KT1_CHECK(Near(BodyEnds(p), 0.0f));
 }
 
+// PARITY: effects/Entities/UEFNukeEffectController01/UEFNukeEffectController01_script.lua:50-52 lays its crater and burn with no look at
+// water; engine/Sim.lua:211-224: 50 and 60 map units over the full width, a cut-off of 1200, for good (life 0)
+KT1_CASE("NUKE-MARKS", "a set's own marks take the place of its discs when the ground decals take them, in water and unseen too") {
+	NukeConfig c = Set();
+	c.decalSets[0].marks = {{0.5f, 400.0f, 0.0f, 9600.0f, true}, {0.5f, 480.0f, 0.0f, 9600.0f, false}};
+	NukePlan p;
+	PlanNuke(c, "big", {}, p);
+	KT1_CHECK(p.marks == nullptr && p.decals != nullptr);     // no ground decals: the discs stand in
+	NukeState s;
+	s.marks = true;
+	for (const bool water : {false, true})
+		for (const bool fogged : {false, true}) {
+			s.water = water;
+			s.fogged = fogged;
+			PlanNuke(c, "big", s, p);
+			KT1_CHECK(p.decals == nullptr && p.marks != nullptr && p.marks->size() == 2);
+			KT1_CHECK(BodyEnds(p) > 0.5f);                    // the blast is kept until they are laid
+		}
+	s.decals = false;
+	PlanNuke(c, "big", s, p);
+	KT1_CHECK(p.decals == nullptr && p.marks == nullptr);
+	s.decals = true;
+	PlanNuke(Set(), "big", {}, p);
+	KT1_CHECK(p.marks == nullptr && p.decals != nullptr);     // a set without marks keeps its discs
+}
+
 namespace {
 // the strategic warhead's fireball dome (port 21-037), as fx_nuke.lua gives it: UniformScale 17 x 8 elmos, Lifetime 45, three
 // stages of UEFNukeEffect01's script (ticks 0, 40, 90 of 0.1 s)

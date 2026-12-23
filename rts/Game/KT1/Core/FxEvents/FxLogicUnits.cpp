@@ -154,6 +154,7 @@ void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, cons
 struct DeathTimes {
 	float bound = 0.0f;               // map units
 	int32_t main = -1;                // steps until the main set; negative: not known
+	int32_t marks = 1;                // the ordinary marks that come with it
 	bool deep = false;
 	bool scripted = false;
 };
@@ -240,8 +241,10 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
 		times.scripted = true;
-		times.main = QueueScript(env, in, env.defs.death.scripts[def->deathScript], layer == DeathLayer::Land,
-			times.bound, sx, sy, sz);
+		const std::vector<DeathStep>& script = env.defs.death.scripts[def->deathScript];
+		times.main = QueueScript(env, in, script, layer == DeathLayer::Land, times.bound, sx, sy, sz);
+		for (const DeathStep& s: script)
+			if (s.main) times.marks = s.mainMarks;
 		return times;
 	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
@@ -351,7 +354,9 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
-		e.fell = in.now.crashing ? 1 : 0;
+		// PARITY: lua/defaultexplosions.lua:240-275: only a unit on the Land layer marks the ground, and an aircraft shot down is
+		// still on the Air layer when it lands (lua/sim/units/AirUnit.lua ShallSink; engine-only: Windows to cite faf-re)
+		e.marks = static_cast<uint8_t>(in.now.crashing ? 0 : std::clamp(times.marks, 0, 255));   // DESIGN: the field's range
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());

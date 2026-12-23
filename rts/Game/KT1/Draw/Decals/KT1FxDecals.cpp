@@ -441,6 +441,12 @@ uint32_t System::TestDecal(const DecalRequest& request) {
 	return handle;
 }
 
+bool System::Lay(const Core::Fx::Scorch& mark) {
+	if (!prepared || !Enabled()) return false;
+	if (events.size() < EVENTS_MAX) events.push_back(mark);
+	return true;
+}
+
 bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
 	if (!prepared) return false;
 	if (scorch.observer != Engine::Observer() || !Engine::SpotSeen(x, GroundOf(nullptr, x, z), z)) {
