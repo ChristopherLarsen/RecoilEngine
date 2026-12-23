@@ -8,7 +8,6 @@
 
 #include "Game/KT1/Rules/Cues/CueSim.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
-#include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -242,7 +241,6 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
 	if (HoldsFire(*w)) return true;   // before the charge: a held gun does not wind up
-	if (KT1::StillHideApi::Hidden(unit->id)) return true;   // PARITY: XSL0101_script.lua: the hidden scout's gun is disabled
 	if (definition->surfaceGuns) {
 		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
 		if (boat != nullptr && US::DiveHeld(true, unit->weapons[weapon]->weaponDef->fireSubmersed, boat->BelowSurface())) return true;

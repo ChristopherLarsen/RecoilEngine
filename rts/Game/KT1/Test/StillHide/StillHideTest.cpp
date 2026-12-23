@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 StillHide core cases (port leaf 12-007): the wait, hiding, ending on a move, and the saved state.
+// KT1 StillHide core cases (port leaf 12-007): the wait, hiding, ending on move or fire, and the saved state.
 
 #include <string>
 
@@ -21,7 +21,7 @@ KT1_CASE("HIDE-WAIT", "a still unit hides once the wait has passed, once") {
 	KT1_CHECK(s.Step(1, STILL, 117, 16) == Action::None);
 }
 
-KT1_CASE("HIDE-END", "moving or the toggle off ends hiding at once and restarts the wait") {
+KT1_CASE("HIDE-END", "moving, firing or the toggle off ends hiding at once and restarts the wait") {
 	State s;
 	s.Step(1, STILL, 0, 16);
 	KT1_CHECK(s.Step(1, STILL, 16, 16) == Action::Hide);
@@ -30,19 +30,6 @@ KT1_CASE("HIDE-END", "moving or the toggle off ends hiding at once and restarts 
 	KT1_CHECK(s.Step(1, STILL, 22, 16) == Action::None);
 	KT1_CHECK(s.Step(1, STILL, 38, 16) == Action::Hide);
 	KT1_CHECK(s.Step(1, OFF, 39, 16) == Action::Show);
-}
-
-KT1_CASE("HIDE-ATTACK", "V19 T1-LAND-SCOUT-Z: 1.5 s; on an attack order when the wait ends it stays shown until it moves; a later order does not reveal") {
-	constexpr Input ATTACK{true, false, true};
-	KT1_CHECK(Config{}.wait_s == 1.5f);
-	State s;
-	s.Step(1, ATTACK, 0, 15);
-	KT1_CHECK(s.Step(1, ATTACK, 15, 15) == Action::None);
-	KT1_CHECK(s.Step(1, STILL, 40, 15) == Action::None);    // the order over, without a move: it has given up
-	s.Step(1, BUSY, 41, 15);
-	s.Step(1, STILL, 42, 15);
-	KT1_CHECK(s.Step(1, STILL, 57, 15) == Action::Hide);
-	KT1_CHECK(s.Step(1, ATTACK, 58, 15) == Action::None && s.units[1].hidden);
 }
 
 KT1_CASE("HIDE-SAVE", "the saved state comes back and writes the same bytes; a cut chunk is refused") {

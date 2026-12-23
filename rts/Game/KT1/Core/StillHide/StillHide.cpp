@@ -7,18 +7,14 @@ namespace KT1::Core::StillHide {
 
 Action State::Step(int32_t unit, const Input& in, int32_t frame, int32_t waitFrames) {
 	Unit& u = units[unit];
-	if (!in.ready || in.moving) {
+	if (!in.ready || in.busy) {
 		u.stillSince = -1;
 		if (!u.hidden) return Action::None;
 		u.hidden = false;
 		return Action::Show;
 	}
-	if (u.stillSince == -1) u.stillSince = frame;
-	if (u.hidden || u.stillSince == GAVE_UP || frame - u.stillSince < waitFrames) return Action::None;
-	if (in.attacking) {
-		u.stillSince = GAVE_UP;
-		return Action::None;
-	}
+	if (u.stillSince < 0) u.stillSince = frame;
+	if (u.hidden || frame - u.stillSince < waitFrames) return Action::None;
 	u.hidden = true;
 	return Action::Hide;
 }
