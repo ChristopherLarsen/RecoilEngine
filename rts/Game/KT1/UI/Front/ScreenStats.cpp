@@ -15,10 +15,11 @@ using F::Score;
 using Core::HudKit::Fmt;
 
 constexpr int COLUMNS = 150;                  // DESIGN: the graph's dots per line
-constexpr float LEFT = 0.5f, WIDE = 98.5f, BOTTOM = 1.0f, HIGH = 96.0f, MARK = 0.4f;   // DESIGN: per cent of the graph's box
+constexpr float LEFT = 0.5f, WIDE = 98.5f, BOTTOM = 1.0f, HIGH = 96.0f, MARK = 0.4f, RISER = 0.5f;   // DESIGN: per cent of the graph's box
 constexpr float MILLION = 1e6f, TEN_THOUSAND = 1e4f, THOUSAND = 1e3f;   // DESIGN: the labels' units
 constexpr int HOUR = 3600, MINUTE = 60;       // DESIGN: seconds
 constexpr float STACK = 60.0f;                // DESIGN: dp of a whole stack
+constexpr int STACK_CELL = 96;                // DESIGN: dp, the total's line and a whole stack below it
 
 struct Word { const char* id; const char* key; };
 constexpr Word COLUMN_KEYS[] = {{"mass", "stats.r1"}, {"energy", "stats.r2"}, {"commander", "stats.class_commander"}, {"land", "stats.class_land"}, {"naval", "stats.class_naval"},
@@ -135,7 +136,7 @@ std::string Stats::Standard() {
 
 std::string Stats::OverviewCell(int row, const char* chart, const Score::Stack& stack, bool best) {
 	const float total = Score::Total(stack);
-	std::string t = Cell(best, 150) + "<div>" + Short(total) + (best ? " *" : "") + "</div>";   // DESIGN: dp a column
+	std::string t = std::string("<div class=\"st-td num") + (best ? " best" : "") + "\" style=\"width: 150dp; height: " + std::to_string(STACK_CELL) + "dp;\"><div>" + Short(total) + (best ? " *" : "") + "</div>";   // DESIGN: dp a column
 	for (const auto& [name, value]: stack) {
 		const int h = total > 0.0f ? std::max(0, static_cast<int>(std::floor(STACK * value / total))) : 0;
 		const auto id = "stcs-" + std::to_string(row) + "-" + chart + "-" + name;
@@ -217,6 +218,12 @@ std::string Stats::Dots() {
 		const int last = lines[i].empty() ? -1 : line ? COLUMNS : 0;
 		for (int c = 0; c <= last; ++c) {
 			const float share = static_cast<float>(c) / COLUMNS;
+			if (c > 0) {   // a riser joins this dot to the one before it, so a steep line has no gaps
+				const float from = Height(Score::Sample(lines[i], maxTime * static_cast<float>(c - 1) / COLUMNS)), to = Height(Score::Sample(lines[i], maxTime * share));
+				if (std::abs(to - from) > RISER)
+					t += "<div style=\"position: absolute; left: " + Percent(LEFT + WIDE * share) + "; bottom: " + Percent(std::min(from, to)) + "; width: 3dp; height: "
+						+ Percent(std::abs(to - from)) + "; background-color: " + facts.armies[i].colour + ";\"></div>";
+			}
 			t += "<div style=\"position: absolute; left: " + Percent(LEFT + WIDE * share) + "; bottom: " + Percent(Height(Score::Sample(lines[i], maxTime * share)))
 				+ "; width: " + (line ? "0.8%" : "6dp") + "; height: 3dp; background-color: " + facts.armies[i].colour + ";\"></div>";
 		}

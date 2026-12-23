@@ -348,7 +348,7 @@ inline bool IsLog(std::string_view msg) {
 		"Scanning: ", "Set \"shadows\" config-parameter to ",
 		"GameID:", "Connection attempt from ", "-> Version:", "-> Connection established",
 		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Render",
-		"[MCH] options (", "[MCH] unit cap ", "[MCH] start layout ", "[MCH] disconnection delay ",
+		"[MCH] options (", "[MCH] unit cap ", "[MCH] start layout ", "[MCH] disconnection delay ", "[MCH] match frozen at frame ",
 		"Kill: client disconnecting", "CloseConnection: ",   // plan item 14: connection teardown of the local loopback
 		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
 		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
@@ -394,6 +394,20 @@ inline std::optional<std::string> ObserverLine(const std::string& msg, const std
 		if (msg.starts_with(prefix)) return "<" + name + "> " + msg.substr(prefix.size());
 	}
 	return std::nullopt;
+}
+
+// The engine's note of a speed change, "Speed set to 2.0 [name]", in the player's words: who changed it and the new speed.
+// The host's own speed control goes through the server, which then has no name to show.
+// PARITY: lua.nx2 lua/ui/uimain.lua:175 (a line with the player's name and the signed step for each change)
+inline std::optional<std::string> SpeedLine(const std::string& msg) {
+	constexpr std::string_view head = "Speed set to ";
+	if (!msg.starts_with(head) || !msg.ends_with("]")) return std::nullopt;
+	const auto open = msg.find(" [", head.size());
+	if (open == std::string::npos) return std::nullopt;
+	const auto speed = msg.substr(head.size(), open - head.size());
+	if (speed.empty() || speed.find_first_not_of("0123456789.") != std::string::npos) return std::nullopt;
+	const auto name = msg.substr(open + 2, msg.size() - open - 3);
+	return "Game speed x" + speed + (name.empty() || name == "server" ? "" : " (" + name + ")");
 }
 
 // "<name> rest"; nothing without a sender
