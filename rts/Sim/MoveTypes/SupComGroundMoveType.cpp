@@ -106,6 +106,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(backUpDist),
 	CR_MEMBER(turnsWide),
 	CR_MEMBER(steerForce),
+	CR_MEMBER(stepAsSteered),
 	CR_MEMBER(facingRate),
 	CR_MEMBER(travelHeading),
 	CR_MEMBER(turnGoCos),
@@ -488,7 +489,6 @@ static constexpr float BACKUP_DEPTHS = 2.9f;        // default back-up distance,
 static constexpr float BACKUP_MIN = 5.9f * SQUARE_SIZE; // and at least this (elmos; the original's land units carry about 6 map units)
 // MOV-PAR M-11 (parity plan 3): hover defaults, near the original's
 static constexpr float HOVER_HEIGHT_DEFAULT = 0.24f * SQUARE_SIZE;   // elmos above the floor (terrain or water)
-static constexpr float HOVER_STEER_DEFAULT = 2.9f;                  // sideways grip, map units per second squared
 CONFIG(bool, SupComParityReverse).defaultValue(true).description("supcom: MOV-PAR M-4: units without supcom_reverse_angle back up to nearby goals behind them, turn forward for distant goals and back out of blocked turns. Start backing only below half speed. 0: the older supcom_reverse_dist rules.");
 static bool ParityReverseOn() { static const SupComSimSwitch::Switch on{"SupComParityReverse", true}; return on; }
 
@@ -591,9 +591,9 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 		hoverLeanWobbleSpeed = CustomParam(ud, "supcom_wobble_speed", 0.0f);
 		hoverLeanMaxAccel = ud->maxAcc;
 		hoverLean.rng = 0x9E3779B9u + unsigned(owner->id) * 2654435761u;
-		// MOV-PAR M-11: sideways grip, map units per second squared (default HOVER_STEER_DEFAULT for hover units, none for the rest)
-		const float grip = CustomParam(ud, "supcom_max_steer_force", hoverClass? HOVER_STEER_DEFAULT: 0.0f);
-		steerForce = std::max(0.0f, grip) * SQUARE_SIZE / (GAME_SPEED * GAME_SPEED);
+		// PARITY: CAiPathSpline.cpp:141-142 sideways grip of every surface unit, map units per second squared; none given: its acceleration
+		const float grip = CustomParam(ud, "supcom_max_steer_force", 0.0f) * SQUARE_SIZE / (GAME_SPEED * GAME_SPEED);
+		steerForce = KT1::Core::Move::SideGrip(grip, ud->maxAcc);
 		// MOV-PAR M-11: the body yaws at this rate (deg/s) while the path turns at the def's turn rate (0: one heading for both)
 		const float facing = CustomParam(ud, "supcom_turn_facing_rate", 0.0f);
 		facingRate = (hoverClass && facing > 0.0f)? (facing * (SPRING_CIRCLE_DIVS / 360.0f) / GAME_SPEED): 0.0f;
@@ -2667,6 +2667,7 @@ static void ClipPlayableStep(const CUnit* unit, float3& step)
 void CSupComGroundMoveType::UpdateUnitPosition()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const bool carrySide = std::exchange(stepAsSteered, false);   // only a step this function finishes sets it again
 
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
@@ -3212,18 +3213,19 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	const float3 motionDir = MotionDir();
 	float3 moveRequest = motionDir * (dist * scDir);
 
-	// MOV-PAR M-11: sideways grip: the part of the last step across the new direction carries over, shrunk by at most the
-	// steer force each frame (a hover slides wide in turns; a unit with high grip barely)
-	if (steerForce > 0.0f && !moveRequest.same(ZeroVector)) {
-		const float3 last = owner->speed * XZVector;
-		float3 lateral = last - motionDir * last.dot(motionDir);
-		const float l = lateral.Length2D();
-		lateral = (l > steerForce)? (lateral * ((l - steerForce) / l)): ZeroVector;
-		moveRequest += lateral;
+	// PARITY: CAiPathSpline.cpp:1424-1437 sideways grip: the part of the last step across the new direction carries over, shrunk by at
+	// most the steer force each frame (a unit slides wide in turns; one with high grip barely). A step that went round an obstacle
+	// (line-up, slide, escape) is no travel of the unit's own and does not carry over
+	if (carrySide && !moveRequest.same(ZeroVector)) {
+		float sideX = 0.0f, sideZ = 0.0f;
+		KT1::Core::Move::SideCarry(owner->speed.x, owner->speed.z, motionDir.x, motionDir.z, steerForce, sideX, sideZ);
+		moveRequest.x += sideX;
+		moveRequest.z += sideZ;
 	}
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 	moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
+	const float3 steeredStep = moveRequest;
 
 	if (!moveRequest.same(ZeroVector)) {
 		bool blocked = false;
@@ -3568,6 +3570,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	}
 
 	ClipPlayableStep(owner, moveRequest);
+	stepAsSteered = moveRequest.same(steeredStep);
 	oldSpeed = owner->speed.dot(motionDir);
 	newSpeed = moveRequest.dot(motionDir);
 

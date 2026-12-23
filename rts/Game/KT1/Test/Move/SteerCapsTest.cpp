@@ -219,3 +219,56 @@ KT1_CASE("MOV-DS29-GROUP-ORDER-NO-PUSH", "DS-000029: units whose head commands a
 	KT1_CHECK(BatchIssueId(100, 0) != a && BatchIssueId(100, 0) != b && BatchIssueId(100, 0) != BatchIssueId(100, 1));
 	KT1_CHECK(BatchIssueId(100, 0x7FFE) < BatchIssueId(101, 0) && BatchIssueId(100, 0x7FFE) >> 16 == 100);
 }
+
+KT1_CASE("MOVE-SIDE-GRIP", "a surface unit grips sideways with its own steer force, else with its acceleration") {
+	KT1_CHECK_EQ(SideGrip(10.0f, 3.0f), 10.0f);
+	KT1_CHECK_EQ(SideGrip(0.0f, 3.0f), 3.0f);
+	// a step of 1 along x, now travelling along z: a grip of 0.25 leaves 0.75, 0.5, 0.25, 0
+	float x = 1.0f, z = 0.0f;
+	for (const float want : {0.75f, 0.5f, 0.25f, 0.0f}) {
+		SideCarry(x, z, 0.0f, 1.0f, 0.25f, x, z);
+		KT1_CHECK_EQ(x, want);
+		KT1_CHECK_EQ(z, 0.0f);
+	}
+	// straight on, forwards or backing: nothing sideways
+	SideCarry(0.0f, -0.8f, 0.0f, 1.0f, 0.03f, x, z);
+	KT1_CHECK_EQ(x, 0.0f);
+	KT1_CHECK_EQ(z, 0.0f);
+}
+
+namespace {
+struct Turned { float x, z, side; };
+// a unit at speed (elmos a frame) along x turns to z at rate (radians a frame), then drives on: where it is after frames
+Turned TurnLeft(float speed, float rate, float grip, int frames) {
+	const float c = std::cos(rate), s = std::sin(rate);
+	float dx = 1.0f, dz = 0.0f, vx = speed, vz = 0.0f;
+	Turned t{0.0f, 0.0f, 0.0f};
+	for (int f = 0; f < frames; f++) {
+		const float nx = dx * c - dz * s, nz = dx * s + dz * c;
+		if (nx > 0.0f) { dx = nx; dz = nz; } else { dx = 0.0f; dz = 1.0f; }
+		float sx, sz;
+		SideCarry(vx, vz, dx, dz, grip, sx, sz);
+		vx = dx * speed + sx;
+		vz = dz * speed + sz;
+		t.x += vx;
+		t.z += vz;
+		const float side = std::sqrt(sx * sx + sz * sz);
+		t.side = (side > t.side)? side: t.side;
+	}
+	return t;
+}
+} // namespace
+
+KT1_CASE("MOVE-SIDE-GRIP-TURN", "a land unit's quarter turn: wider with a weak grip, unchanged with a strong one, the same on every run") {
+	constexpr float speed = 0.8f, rate = 1.5707964f / 30.0f;   // 3 map units a second, 90 degrees a second
+	constexpr float turnForce = speed * rate;                  // what the turn asks for each frame
+	const Turned weak = TurnLeft(speed, rate, 0.5f * turnForce, 120);
+	const Turned strong = TurnLeft(speed, rate, 1.01f * turnForce, 120);
+	const Turned none = TurnLeft(speed, rate, speed, 120);     // grips everything: the body's own arc
+	KT1_CHECK(strong.side == 0.0f);
+	KT1_CHECK(strong.x == none.x && strong.z == none.z);
+	KT1_CHECK(weak.side > 0.0f && weak.side < speed);
+	KT1_CHECK(weak.x > none.x + 1.0f);
+	const Turned again = TurnLeft(speed, rate, 0.5f * turnForce, 120);
+	KT1_CHECK(again.x == weak.x && again.z == weak.z);
+}
