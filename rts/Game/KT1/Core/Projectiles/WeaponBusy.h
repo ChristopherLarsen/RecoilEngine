@@ -27,8 +27,15 @@ inline void ExtendHold(BusyHold& h, int frame, int until, bool atOnce) {
 inline void StartHold(BusyHold& h, int frame) { h.from = frame + BUSY_TICK; h.until = frame; }
 
 // the last shot has left: the rack reloads. The original waits out the salvo delay after the last shot too
-inline void RackHold(BusyHold& h, int frame, int salvoDelay, int rackReload) {
-	if (rackReload > 0) { h.from = frame; h.until = frame + salvoDelay + rackReload; }
+// readyAt: the frame the weapon's own reload is over. The data puts the tick a weapon fires after its rack reload or its charge
+// into the reload, so it ends a tick after the rack; no other weapon starts in between. A reload that is longer than that leaves
+// the unit free: the weapon stands ready and waits for its rate of fire.
+// PARITY:lua DefaultProjectileWeapon.lua 1255-1268 (the charge state follows the rack reload at once), 837 (and sets the flag)
+inline void RackHold(BusyHold& h, int frame, int salvoDelay, int rackReload, int readyAt) {
+	if (rackReload <= 0) return;
+	h.from = frame;
+	h.until = frame + salvoDelay + rackReload;
+	if (readyAt > h.until && readyAt <= h.until + BUSY_TICK) h.until = readyAt;
 }
 
 // `burning`: a beam in the middle of its lifetime. Its firing state is over once the beam is lit, so it holds nothing
@@ -36,7 +43,8 @@ inline bool HoldsBusy(int salvoLeft, bool burning, bool notExclusive, const Busy
 	return !notExclusive && frame >= h.from && ((salvoLeft > 0 && !burning) || frame < h.until);
 }
 
-// a weapon that has stood ready long enough has reset its target, and fires past another's hold
+// a weapon that has stood ready long enough has reset its target, and fires past another's hold. salvoSpan: with the delay after
+// the last shot, for the weapon is ready only after it (DefaultProjectileWeapon.lua 1130-1134, 1176, 932)
 inline bool PastHold(int readyAt, int salvoSpan, int frame) { return frame >= readyAt + salvoSpan + BUSY_RESET; }
 
 // any weapon other than `self` holds the unit busy; holds(weapon) reads one
