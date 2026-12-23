@@ -269,8 +269,10 @@ void System::RefreshGiving(float gap) {
 		if (!adjacency.HasGives(s.def)) continue;
 		float energy = 0;
 		const CUnit* u = unitHandler.GetUnit(unit);
+		const auto* task = upgrades.Find(unit);
+		const bool drawing = task != nullptr && task->progress < 1.0f;   // one held at full progress draws nothing
 		const bool on = !Economy::UpkeepEnergy(context, unit, energy) || CR::Adjacency::StillGives(Economy::UpkeepOn(context, unit),
-			u != nullptr && upgrades.Find(unit) != nullptr, u != nullptr && Doors::Paused(*u));
+			u != nullptr && drawing, u != nullptr && Doors::Paused(*u));
 		if (on != s.giving) changed.emplace_back(unit, on);
 	}
 	for (const auto& [unit, on] : changed)
