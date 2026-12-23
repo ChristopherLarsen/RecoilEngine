@@ -198,6 +198,10 @@ bool ProductBay(const CUnit& maker, float3& at, bool& open) {
 	const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(maker.script);
 	return us != nullptr && us->ProductBay(at, open);
 }
+int LetOut(CUnit& factory, const CUnit& product) {
+	CKT1UnitScript* us = dynamic_cast<CKT1UnitScript*>(factory.script);
+	return us != nullptr ? us->LetOut(product) : 0;
+}
 
 } // namespace UnitScripts
 

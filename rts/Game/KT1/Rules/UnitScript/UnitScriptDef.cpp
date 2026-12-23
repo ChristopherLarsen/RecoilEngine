@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <sstream>
+#include <utility>
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
@@ -57,6 +59,7 @@ bool ReadClip(const LuaTable& clip, const std::string& name, const PieceOf& piec
 	std::vector<std::string> names;
 	tracks.GetKeys(names);
 	std::sort(names.begin(), names.end());
+	out.loop = clip.GetBool("loop", false);
 	out.seconds = clip.GetFloat("seconds", 0);
 	for (const auto& key : names) {
 		const LuaTable t = tracks.SubTable(key);
@@ -545,6 +548,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end())
 		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
+	U.walksBack = Param(def.customParams, "walk_directional", 0.0f) == 1.0f;
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	{   // airfx-hover-naval-bones: the original's named effect bones
 		const auto find = [&](const std::string& n) { return in.P(n); };
@@ -656,6 +660,8 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 	if (file == def.customParams.end()) return;
 	CP::Set& set = out.roleClips;
 	ReadClips(file->second, CP::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+	// a loop that does not start at rest needs a clip that brings the arms there, which no role plays: the generic arm motion stays
+	if (set.Has(CP::BUILD_LOOP) && !UA::LayerClips::EndsAtRest(set.clips[CP::BUILD_LOOP])) set.clips[CP::BUILD_LOOP] = {};
 	set.playS = std::max(0.0f, Param(def.customParams, "clip_seconds", 0.0f));
 	set.aims = Param(def.customParams, "clip_aim", 0.0f) == 1.0f;
 	if (out.hasFoldArm) {   // DESIGN: that arm folds clear before the product leaves, which a frozen loop would not
@@ -670,6 +676,84 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 	// spc_unit_builder: a mobile factory (Rules/Exp); the build arms of an engineer open over nothing
 	const auto maker = def.customParams.find("spc_unit_builder");
 	if (set.Has(CP::BUILD_OPEN) && maker != def.customParams.end() && (maker->second == "1" || maker->second == "true")) out.productPad = in.P("pad");
+}
+
+// the clips that run beside it (Core/UnitAnim/LayerClips.h), after everything else is read: which one the unit has use for, and how
+// it is driven
+void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definition& out) {
+	namespace LC = UA::LayerClips;
+	LC::Set& set = out.layers;
+	const std::string cls = in.desc.Str("cls");
+	if (const auto file = def.customParams.find("clips"); file != def.customParams.end())
+		ReadClips(file->second, LC::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+	// an Open clip that is the unit's weapon unpacking or its arm folding out is the main clip of that job
+	CP::Clip& open = set.clips[LC::OPEN];
+	const bool unpacks = cls == "counter" || std::any_of(out.weapons.begin(), out.weapons.end(), [](const WeaponDef& w) { return w.shot.unpack; });
+	const auto adopt = [&](CP::Role role) {
+		if (!out.roleClips.Has(role)) out.roleClips.clips[role] = std::move(open);
+		open = {};
+	};
+	if (open.Active() && !open.loop) {
+		if (def.customParams.find("spc_egg_unit") != def.customParams.end()) open = {};   // the Exp rule opens an egg (KT1Exp.cpp PoseEgg)
+		else if (unpacks) adopt(CP::UNPACK);
+		else if (cls == "engstn") {
+			adopt(CP::BUILD_OPEN);
+			// PARITY: XEB0104_script.lua: the arm points at the work once it is out
+			out.roleClips.aims = std::any_of(out.roleClips.clips[CP::BUILD_OPEN].tracks.begin(), out.roleClips.clips[CP::BUILD_OPEN].tracks.end(),
+				[&](const CP::Track& t) { return t.piece >= 0 && (t.piece == out.work.armYaw || t.piece == out.work.arm); });
+			out.foldsWhenPaused = in.desc.Str("fac") == "arach";
+		}
+		out.hasRoleClips = out.roleClips.Any();
+	}
+	if (out.hasRam) open = {};   // DESIGN: Ram.h plays the same stroke, with its flash and its sound
+	if (!def.IsFactoryUnit()) set.clips[LC::FINISH_LAND] = {};
+	if (!def.canfly) set.clips[LC::LAND] = set.clips[LC::TAKE_OFF] = {};
+	// what a spinner turns stays the spinner's; the clip only moves that piece
+	std::vector<std::pair<int, int>> spins;
+	for (size_t i = 0; i < out.spinPieces.size(); ++i) if (out.spinners) spins.emplace_back(out.spinPieces[i], out.spinAxes[i]);
+	if (out.sensor || out.hasRadar) spins.emplace_back(out.sensorPiece, 1);   // DESIGN: the engine's y axis
+	for (int role = 0; role < LC::N_ROLE; ++role) {
+		CP::Clip& clip = set.clips[role];
+		for (const auto& [piece, axis] : spins) std::erase_if(clip.tracks, [&](const CP::Track& t) { return t.turn && t.piece == piece && t.axis == axis; });
+		if (!clip.Active()) continue;
+		LC::Drive& drive = set.drives[role];
+		switch (role) {
+			case LC::ACTIVATE: drive = clip.loop ? LC::Drive::LOOP : (LC::EndsAtRest(clip) ? LC::Drive::ONCE : LC::Drive::HELD); break;
+			// an armed structure opens at its first target, and stays open
+			case LC::OPEN: drive = clip.loop ? LC::Drive::LOOP : ((!out.weapons.empty() && def.IsImmobileUnit()) ? LC::Drive::ONCE : LC::Drive::HELD); break;
+			case LC::PERM_OPEN: drive = LC::Drive::ONCE; break;
+			case LC::WATER:
+			case LC::FINISH_LAND:
+			case LC::TRANSFORM: drive = LC::Drive::HELD; break;
+			default: drive = LC::Drive::OWN; break;
+		}
+	}
+	// customParams clip_activate: "none", the original never plays it; "built", it runs with the end of the unit's own construction
+	if (const auto how = def.customParams.find("clip_activate"); how != def.customParams.end() && set.Has(LC::ACTIVATE)) {
+		if (how->second == "none") { set.clips[LC::ACTIVATE] = {}; set.drives[LC::ACTIVATE] = LC::Drive::NONE; }
+		else if (how->second == "built") set.drives[LC::ACTIVATE] = LC::Drive::BUILT;
+	}
+	// customParams clip_transform_s: the seconds it takes in play, where the original's differs from the clip's own length
+	if (const float s = Param(def.customParams, "clip_transform_s", 0.0f); s > 0) set.paces[LC::TRANSFORM] = set.clips[LC::TRANSFORM].seconds / s;
+	if (!set.Has(LC::LAND)) set.drives[LC::TAKE_OFF] = LC::Drive::NONE;
+	if (set.Has(LC::WATER) || set.Has(LC::TRANSFORM)) out.unit.transDeg = 0;   // the clip folds the running gear, not the generic pose too
+	// customParams fired_pieces "missile:clamp missile:clamp": what a salvo takes with it, in the order it goes, and what holds each
+	for (size_t i = 0; i < out.weapons.size() && out.carried.empty(); ++i) {
+		const Params& cp = def.GetWeapon(i).def->customParams;
+		const auto it = cp.find("fired_pieces");
+		if (it == cp.end()) continue;
+		std::istringstream list(it->second);
+		for (std::string word; list >> word; ) {
+			const size_t cut = word.find(':');
+			const int missile = in.P(word.substr(0, cut));
+			if (missile < 0) continue;   // a model without it
+			out.carried.push_back(missile);
+			out.clamps.push_back(cut != std::string::npos ? in.P(word.substr(cut + 1)) : -1);
+		}
+		if (!out.carried.empty()) out.reloadWeapon = static_cast<int>(i);
+	}
+	if (out.weapons.empty()) set.drives[LC::RELOAD] = LC::Drive::NONE;
+	out.hasLayers = set.Any() || !out.carried.empty();
 }
 
 // pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init
@@ -772,4 +856,5 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	out.deathClass = cls == "burst" ? UA::DC_BURST : (cls == "crash" ? UA::DC_CRASH : (cls == "topple" ? UA::DC_TOPPLE
 		: (cls == "collapse" ? UA::DC_COLLAPSE : UA::DC_SINK)));
 	out.deathVariants = static_cast<int>(D.Num("a_dvar", 0));
+	ReadLayers(def, in, out);
 }

@@ -106,6 +106,14 @@ KT1_CASE("ANM-001-WALK-STOP", "a backward walk drives the forward clip and sends
 	u.speed = 8; u.vs = -8; u.stride = 4;
 	const auto walk = StepLandCycle(u, true, false, false, 1);
 	KT1_CHECK(walk.gaitWeight == 1 && u.rate == 2 && u.phase == 0);
+	u.walksBack = true;   // PARITY: URL0402 and XRL0403, SetDirectionalAnim(true)
+	StepLandCycle(u, true, false, false, 1);
+	KT1_CHECK(u.rate == -2);
+	u.vs = 8;
+	StepLandCycle(u, true, false, false, 1);
+	KT1_CHECK(u.rate == 2);
+	u.vs = -8;
+	u.walksBack = false;
 	const auto stop = StepLandCycle(u, false, false, false, 1);
 	KT1_CHECK(stop.stopped && stop.gaitWeight == 0 && u.rate == 0);
 	KT1_CHECK(!StepLandCycle(u, false, false, false, 1).stopped);

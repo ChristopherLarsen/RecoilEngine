@@ -55,6 +55,7 @@ struct UnitState {
 	int prop = -1, wakeP = -1;                        // ship propeller and wake piece (loco.lua R7)
 	float propSpun = 0; char propSet = 0;
 	float rockAmp = 0, hoverH = 0.5f;                 // ROCK[band] degrees; hover_h (PLACEHOLDER: loco.lua default 0.5)
+	bool walksBack = false;   // the walk runs backwards when the unit backs up; from the definition, not saved
 	bool transWant = false; float transP = 0, transDeg = 0, transTime = 4.2f;   // DESIGN: the transform pose's shared duration (Transform::DEFAULT_TIME); wanted folded, progress [0,1], fold degrees
 	bool tilt = false; float tiltWant = 0, tiltDeg = 0; bool tiltDegSet = false, tiltStill = true;   // descriptor tilt=x:<deg>
 	int layer = Y_LAND, wakes = 0, bubbles = 0;      // probes trail.wakes, trail.bubbles

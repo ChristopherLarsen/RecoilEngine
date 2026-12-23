@@ -31,6 +31,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Plants/PlantsApi.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Features/Feature.h"
@@ -158,7 +159,8 @@ private:
 		if (it == fac.unitDef->customParams.end() || it->second.find("a_prel=1") == std::string::npos) return;
 		Doors::Param(fac, "anm_release", static_cast<float>(gs->GetLuaSimFrame()));
 		u.EnableScriptMoveType();
-		state.holds[u.id] = gs->GetLuaSimFrame() + NS::RELEASE_HOLD;
+		// PARITY: FactoryUnit.lua FinishBuildThread: a land unit stays on an air factory's pad until the FinishBuildLand clip has ended
+		state.holds[u.id] = gs->GetLuaSimFrame() + std::max<int>(NS::RELEASE_HOLD, UnitScripts::LetOut(fac, u));
 	}
 	void Release(int frame) {
 		std::vector<int32_t> done = state.Due(frame);

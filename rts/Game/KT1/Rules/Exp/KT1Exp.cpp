@@ -225,6 +225,7 @@ void Exp::InBays() {
 		bool open = false;
 		if (u == nullptr || c == nullptr) continue;
 		if (!UnitScripts::ProductBay(*c, at, open)) { at = c->pos; open = true; }
+		else if (u->moveDef != nullptr) u->EnableScriptMoveType();   // its own ground movement would set it down through the bay's floor
 		Inside(id);
 		Doors::PlaceAt(*u, at.x, at.y, at.z);
 		u->SetHeading(c->heading, false, false, 0.0f);
@@ -243,6 +244,7 @@ void Exp::LeaveBays(int32_t id) {
 		CUnit* u = (product == id || carrier == id) ? Doors::Unit(product) : nullptr;
 		if (u == nullptr) continue;
 		u->noDraw = false;
+		u->DisableScriptMoveType();
 		u->SetCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
 		u->Block();
 	}

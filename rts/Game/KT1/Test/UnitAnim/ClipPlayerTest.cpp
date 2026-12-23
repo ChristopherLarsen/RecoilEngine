@@ -54,6 +54,18 @@ KT1_RATE_CASE("ANM-CLIP-OPEN-TIME", "a fold-out clip takes its seconds in play, 
 	}
 }
 
+KT1_CASE("ANM-CLIP-SAME-TURN", "a pose held in the other set of angles for the same turn is no jump: the death ashore takes over from the standing legs") {
+	Clip clip;
+	clip.seconds = 3.0f;
+	const float first[] = {-97.377f, 36.91f, -32.693f}, held[] = {-82.624f, -143.09f, 147.307f};   // T2-NAV-DEST-X ankle5: DeathLand's first key, Transform's last
+	for (int axis = 0; axis < 3; ++axis) clip.tracks.push_back({7, axis, true, {{0.0f, first[axis]}, {3.0f, first[axis]}}});
+	Head h;
+	StartFrom(h, DEATH_LAND, clip, {held[0], held[1], held[2]});
+	for (int axis = 0; axis < 3; ++axis) KT1_CHECK(std::fabs(h.from[axis]) < 0.01f && std::fabs(Shown(h, clip, axis, 0.0f) - first[axis]) < 0.01f);
+	StartFrom(h, DEATH_LAND, clip, {-90.0f, 40.0f, -30.0f});   // near already: its own angles stand
+	KT1_CHECK(Near(h.from[0], 7.377f) && Near(h.from[1], 3.09f));
+}
+
 KT1_CASE("ANM-CLIP-OPEN-REVERSE", "work that ends halfway folds from where the clip is, and new work unfolds from there again") {
 	const Clip clip = Make(1.0f);
 	constexpr float STEP = 1.0f / 30;

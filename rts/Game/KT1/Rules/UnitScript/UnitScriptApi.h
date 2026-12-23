@@ -28,6 +28,8 @@ void KeepWreckPose(const CUnit& unit, std::vector<float> pose);     // the hull 
 bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no death clip, or another model. The shield light goes out either way
 // where a mobile factory's product stands while it is made, and whether the clip that opens the bay over it has ended; false: no bay
 bool ProductBay(const CUnit& maker, float3& at, bool& open);
+// a factory's finished product: the frames it is held while the model's FinishBuildLand clip clears the way; 0: no such clip, or no land unit
+int LetOut(CUnit& factory, const CUnit& product);
 
 } // namespace KT1::UnitScripts
 

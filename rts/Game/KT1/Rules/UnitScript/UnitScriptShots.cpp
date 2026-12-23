@@ -289,6 +289,7 @@ void CKT1UnitScript::Shot(int weapon) {
 	if (SpecialShot(*w)) state->special.armedAt = -1;   // the next shot arms again
 	US::ShotState& s = state->shots[weapon];
 	const bool first = US::CountShot(s, gs->GetLuaSimFrame());
+	if (first && definition->hasLayers) ReloadFired(weapon);
 	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
 	if (US::Flashes(w->muzzles.size(), s)) MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!first || !definition->animated) return;   // one kick a shot
