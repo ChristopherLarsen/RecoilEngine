@@ -371,8 +371,8 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 	const float me = static_cast<float>(id);
 	const AB::Values& v = state.values;
 	// Replacing a move can leave its navigator running under the new order.
-	// Both installation and teleport wait for the unit to stand still.
-	if (kind != AB::Task::Remove && u->moveType != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
+	// Every task waits for the unit to stand still, a removal too (PARITY: EnhanceTask.lua:40-60; CMD-007 v4 R4, case K).
+	if (u->moveType != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
 	if (kind == AB::Task::Install) {
 		const AB::Upgrade& up = *state.Find(s, which);
 		t.name = which;

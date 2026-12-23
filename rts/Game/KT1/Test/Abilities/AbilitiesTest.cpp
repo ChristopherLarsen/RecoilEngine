@@ -2,6 +2,7 @@
 // KT1 Abilities core cases (LUA-FREE S15): spc_abilities.lua's and unit_cmd_upgrades.lua's sums, by hand from the Lua.
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
@@ -373,6 +374,23 @@ KT1_CASE("ABIL-REMOVE-WORK", "a slot is emptied at the work of its installed upg
 	KT1_CHECK_EQ(t.RemovalWork(t.units.at(8), BACK), 1.0f);
 	KT1_CHECK_EQ(t.RemovalWork(t.units.at(8), 1), 10.0f);
 	KT1_CHECK(!t.sets[0].at(2).removeWork);
+}
+
+KT1_CASE("CMD-007-L", "a removal of work 40 at rate 8 gains 1/50 a tick and is done after 5 s; the shared work beside it is done in one step (R7)") {
+	constexpr float RATE = 8, STEPS = 30;   // SF-007
+	State s;
+	s.values.removeWork = 0.1f;
+	Upgrade x, w;
+	x.name = 1; x.slot = 0;
+	w.name = 2; w.slot = 1; w.removeWork = 40.0f;
+	s.sets.push_back({{1, x}, {2, w}});
+	Upgraded u;
+	s.Install(u, x);
+	s.Install(u, w);
+	const float step = WorkStep(RATE, s.RemovalWork(u, 1), STEPS);
+	KT1_CHECK(std::abs(step * 3 - 1.0f / 50) < 1e-6f);                            // DESIGN: 3 steps a tick
+	KT1_CHECK(std::abs(1 / step - 5 * STEPS) < 1e-3f);
+	KT1_CHECK(WorkStep(RATE, s.RemovalWork(u, 0), STEPS) >= 1);
 }
 
 KT1_CASE("ABIL-SAVE-REMOVE-9", "a save of version 8 or 9 has no removal work of an upgrade: it reads, and the shared work stands") {
