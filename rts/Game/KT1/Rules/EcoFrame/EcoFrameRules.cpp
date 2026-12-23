@@ -167,7 +167,9 @@ int EcoFrame::Replace(int unit, int def) {
 	Abilities* abilities = Abilities::Find();
 	if (abilities != nullptr) abilities->HandOver(unit);   // SPC-016 R5: a station's drones move to the new one
 	Doors::Kill(*u, false, true);
+	UnitCapApi::Bypass(true);   // PARITY:EC13 (faf-re CUnitUpgradeTask.cpp:310-313): an upgrade skips the unit cap, also in an army above it
 	CUnit* made = Doors::Create(unitDefHandler->GetUnitDefByID(def), at.x, at.y, at.z, facing, team);
+	UnitCapApi::Bypass(false);
 	if (abilities != nullptr) abilities->state.handing.reset();
 	if (made == nullptr) return CR::NONE;
 	Doors::Param(*made, "upgraded_from", static_cast<float>(unit), Doors::ALLIED);   // UI-111: the interface moves the old unit's control groups
@@ -182,7 +184,7 @@ int EcoFrame::Replace(int unit, int def) {
 
 bool EcoFrame::UpgradeGranted(int unit, uint32_t serial, float part, float share) {
 	EconomyRules::System* rules = EconomyRules::Running();
-	// Replace destroys the source first. Check the capacity, definition limit
+	// Replace destroys the source first. Check the engine's capacity, definition limit
 	// and team conditions that can reject the spawn before committing to it.
 	const auto* task = rules->upgrades.Find(unit);
 	bool ready = true;
@@ -190,7 +192,7 @@ bool EcoFrame::UpgradeGranted(int unit, uint32_t serial, float part, float share
 		const CUnit* u = Doors::Living(unit);
 		const UnitDef* to = unitDefHandler->GetUnitDefByID(task->target);
 		ready = u != nullptr && to != nullptr && !MatchFreezeApi::Frozen() && unitHandler.CanAddUnit(-1)
-			&& unitHandler.CanBuildUnit(to, u->team) && UnitCapApi::AllowReplacement(u->unitDef->id, to->id, u->team);
+			&& unitHandler.CanBuildUnit(to, u->team);
 	}
 	const CR::Upgrade::Granted g = rules->upgrades.Grant(unit, serial, part, share, rules->upgradeWorld, ready);
 	CR::ReportGrant(unit, g, EconomyRules::Reporter(false));

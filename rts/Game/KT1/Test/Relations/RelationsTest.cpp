@@ -1,7 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Relations core cases (LUA-FREE S27): mch_alliance.lua's, mch_pings.lua's and mch_defeat.lua's sums, by hand from the Lua.
 
+#include <algorithm>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Relations/Relations.h"
@@ -359,6 +362,13 @@ KT1_CASE("RELATIONS-COMMANDER-NAME", "audit-match-start: a player's starting com
 	KT1_CHECK(CommanderName("Ann", false, 40) == "Ann" && CommanderName("Ann\nB", false, 40) == "Ann B");
 	KT1_CHECK(CommanderName("abcdef", false, 3) == "abc");
 	KT1_CHECK(!CommanderName("Ann", true, 40) && !CommanderName("", false, 40) && !CommanderName(" ", false, 40));
+}
+
+KT1_CASE("SHARE-SITES-FIRST", "PARITY:EC14c a beaten army's unfinished sites take room under the cap before its finished units, then the dearest first") {
+	std::vector<std::pair<Offered, int>> units{{{false, 50}, 1}, {{true, 10}, 2}, {{false, 900}, 3}, {{true, 700}, 4}, {{false, 50}, 5}};
+	std::stable_sort(units.begin(), units.end(), [](const auto& a, const auto& b) { return OfferedBefore(a.first, b.first); });
+	const int want[] = {4, 2, 3, 1, 5};
+	for (size_t i = 0; i < units.size(); ++i) KT1_CHECK_EQ(units[i].second, want[i]);
 }
 
 KT1_CASE("SHARE-6-KILLER", "the credited killer by victory mode: the command unit's, the last one's on the side, else the last unit's") {
