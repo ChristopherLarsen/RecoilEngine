@@ -121,6 +121,10 @@ private:
 public:
 	void Track(int projectile, int weaponDef);   // a projectile whose weapon opts in to its water crossings
 private:
+	// DESIGN: facts of a def, so that a unit with no such sound is not asked weapon by weapon on every step; never saved
+	std::vector<uint8_t> barrelWeapon;    // per weapon def: opts in to snd_barrel
+	std::vector<uint8_t> barrelUnit;      // per unit def: has such a weapon
+	std::vector<uint8_t> surfaceUnit;     // per unit def: its ground move type was seen and never dives
 	bool movesDue = false;            // the movement of this step is still to be read
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
