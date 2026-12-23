@@ -45,6 +45,7 @@ constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,n
 constexpr float ARMIES_DEFAULT = 15;                 // DESIGN: supported army count (mch_cap.lua)
 constexpr float CAP_DEFAULT = 2000;                  // DESIGN: owner 2026-11-20
 constexpr float SETTLE_S = 1;                        // DESIGN: a restored order has this long to start before the next is put back
+constexpr int32_t RETRY_TICKS = 10;                  // PARITY:MCH-003-B a factory held at the cap retries every 10 original ticks
 constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
 constexpr size_t ARG_3 = 2, ARG_4 = 3, ARG_5 = 4, ARG_6 = 5, ARG_7 = 6;   // DESIGN: the call-ins' arguments
 
@@ -245,7 +246,8 @@ private:
 		cap.Restores(world, frame, MatchFacts::Every(SETTLE_S),
 			[](int p) { return unitHandler.GetUnit(p) != nullptr; },
 			[](int p) { return unitHandler.GetUnit(p)->team; },
-			[this](int p, const UC::Wait& w) { const int more = cap.Pending(p) - 1; UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, more > 0 ? 1 : 0); });
+			[this](int p, const UC::Wait& w) { const int more = cap.Pending(p) - 1; UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, more > 0 ? 1 : 0); },
+			RETRY_TICKS * MatchFacts::FramesPerTick());
 		if (publish) Publish();
 	}
 	// only single-unit captures are asked; `at`: the parameters
