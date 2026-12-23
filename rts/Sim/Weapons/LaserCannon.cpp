@@ -4,6 +4,7 @@
 #include "WeaponDef.h"
 #include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/TorpedoLife.h"
+#include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
@@ -31,6 +32,7 @@ void CLaserCannon::UpdateProjectileSpeed(const float val)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	projectileSpeed = std::max(0.001f, val); // sanitize
+	if (weaponDef->supcomRangeHorizontal) return; // KT1: the range does not hang on the speed
 	range = std::max(1.0f, std::floor(val / projectileSpeed)) * projectileSpeed;
 }
 void CLaserCannon::UpdateRange(const float val)
@@ -41,7 +43,7 @@ void CLaserCannon::UpdateRange(const float val)
 	// (val / speed) is the total number of frames the projectile
 	// is allowed to do damage to objects, ttl decreases from N-1
 	// to 0 and collisions are checked at 0 inclusive
-	range = std::max(1.0f, std::floor(val / projectileSpeed)) * projectileSpeed;
+	range = KT1::Core::Targeting::LaserRange(val, projectileSpeed, weaponDef->supcomRangeHorizontal); // KT1: the full range
 }
 
 

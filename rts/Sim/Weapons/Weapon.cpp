@@ -46,6 +46,7 @@
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
+#include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
@@ -1320,8 +1321,9 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	float weaponRange = 0.0f; // range modified by heightDiff and cylinderTargeting
 
 	if (weaponDef->supcomRangeHorizontal) {
-		// supcom: horizontal distance from the aim point only, the height difference ignored
-		weaponRange = range;
+		// supcom: horizontal distance only, the height difference ignored; KT1: unit to unit
+		if (!Kt1InPlaneRange(tgtPos, trg))
+			return false;
 	} else if (trg.type == Target_Pos || weaponDef->cylinderTargeting < 0.01f) {
 		// check range in a sphere (with extra radius <heightDiff * heightMod>)
 		weaponRange = GetRange2D(0.0f, heightDiff * weaponDef->heightmod);
@@ -1331,7 +1333,7 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 			weaponRange = GetRange2D(0.0f, 0.0f);
 	}
 
-	if (targetDist > (weaponRange * weaponRange))
+	if (!weaponDef->supcomRangeHorizontal && targetDist > (weaponRange * weaponRange))
 		return false;
 
 	// NOTE: mainDir is in unit-space
@@ -1339,6 +1341,13 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (the body turns to it); firing still
 	// waits for CheckAimingAngle
 	return Kt1ArcOk(inArc);
+}
+
+// KT1: the original's range check: from the unit, not its turret, to where the target is, not to where the shot is led
+bool CWeapon::Kt1InPlaneRange(const float3& tgtPos, const SWeaponTarget& trg) const
+{
+	const float3& to = (trg.type == Target_Unit && trg.unit != nullptr) ? trg.unit->pos : tgtPos;
+	return KT1::Core::Targeting::InPlaneRange(owner->pos.x, owner->pos.z, to.x, to.z, range);
 }
 
 // KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (SlavedAcquire); every TestRange uses it
@@ -1613,7 +1622,7 @@ float CWeapon::GetStaticRange2D(const CWeapon* w, const WeaponDef* wd, float mod
 		} break;
 		case WEAPON_LASER_PROJECTILE: {
 			// emulate LaserCannon::UpdateRange
-			baseRange = std::max(1.0f, std::floor(baseRange / projSpeed)) * projSpeed;
+			baseRange = KT1::Core::Targeting::LaserRange(baseRange, projSpeed, wd->supcomRangeHorizontal);
 		} break;
 		case WEAPON_STARBURST_PROJECTILE: {
 			// emulate StarburstLauncher::GetRange2D
