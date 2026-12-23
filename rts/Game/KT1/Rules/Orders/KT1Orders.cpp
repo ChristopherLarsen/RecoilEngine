@@ -80,6 +80,7 @@ public:
 
 	// LUA-FREE H06 part 2: the family's state and what the game handed over (Core/Orders/OrdersSave.h)
 	uint32_t SaveVersion() const override { return Core::Orders::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Orders::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { Orders::Turn::Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		return Orders::Turn::Load(in, version);
