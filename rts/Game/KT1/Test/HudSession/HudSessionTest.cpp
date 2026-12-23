@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudSession/Controls.h"
+#include "Game/KT1/Core/HudSession/PaceRule.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 
 using namespace KT1::Core::HudSession;
@@ -204,4 +205,16 @@ KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their si
 	KT1_CHECK_EQ(VoteDelay(read), 90.0f);
 	options["disconnect_delay"] = "10";
 	KT1_CHECK_EQ(VoteDelay(read), 10.0f);
+}
+
+KT1_CASE("NET-PACE-KEEP-UP", "rr-044/045: a match slows only for a client that falls behind, to the rate it achieves") {
+	const auto at = [](std::vector<PaceClient> c, float current) { return PaceTarget(c, 1.0f, current, 0.25f, 0.95f, 2.0f); };
+	KT1_CHECK_EQ(at({{0.0f, 1.0f, 0.99f}}, 1.0f), 1.0f);                            // 99 % load and keeping up: no slowdown
+	KT1_CHECK_EQ(at({{0.2f, 1.0f, 0.8f}, {0.0f, 1.0f, 0.3f}}, 1.0f), 1.0f);         // within the lag allowance
+	KT1_CHECK(std::abs(at({{0.25f, 0.5f, 1.0f}, {0.0f, 1.0f, 0.3f}}, 1.0f) - 1.0f) < 1e-6f);
+	KT1_CHECK(std::abs(at({{0.65f, 0.6f, 1.0f}}, 1.0f) - 0.37f) < 1e-6f);           // 0.6 * 0.95 less 0.4 s over 2 s
+	KT1_CHECK_EQ(at({{0.0f, 0.5f, 1.0f}}, 0.5f), 0.5f);                             // full: hold
+	KT1_CHECK(std::abs(at({{0.0f, 0.5f, 0.8f}}, 0.5f) - 0.625f) < 1e-6f);           // rises only as far as its load allows
+	KT1_CHECK_EQ(at({{0.0f, -1.0f, 0.0f}}, 0.5f), 1.0f);                            // nothing reported
+	KT1_CHECK_EQ(at({{9.0f, 0.0f, 1.0f}}, 1.0f), 0.1f);
 }
