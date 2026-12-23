@@ -208,8 +208,8 @@ KT1_CASE("ORDR-FIRE", "fire states cycle, take a floored parameter and follow an
 	KT1_CHECK(FireFromEngine(0, 0) == FireState::Hold && FireFromEngine(1, 0) == FireState::Free);
 	KT1_CHECK(DiveWanted(true, 1, true) && !DiveWanted(true, 0, false));
 	KT1_CHECK(DiveWanted(false, 0, false) && !DiveWanted(false, 0, true));
-	KT1_CHECK(DiveClearsQueue(true, false, false) && DiveClearsQueue(false, true, false));   // OR3c: down and up
-	KT1_CHECK(!DiveClearsQueue(true, true, false) && !DiveClearsQueue(true, false, true));   // already down; Shift held
+	KT1_CHECK(DiveClearsQueue(true, false) && DiveClearsQueue(false, true));   // OR3c: down and up
+	KT1_CHECK(!DiveClearsQueue(true, true) && !DiveClearsQueue(false, false));   // already there; Shift makes no difference (keyactions.lua:1470-1473)
 }
 
 KT1_CASE("ORDR-SHORT", "short moves and queued moves near each other") {
