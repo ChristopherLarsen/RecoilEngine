@@ -317,6 +317,7 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 void CKT1UnitScript::Shot(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
+	KT1::StillHideApi::Fired(unit->id);
 	if (SpecialShot(*w)) state->special.armedAt = -1;   // the next shot arms again
 	US::ShotState& s = state->shots[weapon];
 	const bool first = US::CountShot(s, gs->GetLuaSimFrame());

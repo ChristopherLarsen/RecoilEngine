@@ -89,6 +89,7 @@ public:
 		Rule* r = kept.Get();
 		return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<StillHide*>(r) : nullptr;
 	}
+	void Fired(int32_t unit) { state.Fired(unit); }
 	bool Hides(int32_t def) const { return def >= 0 && def < static_cast<int32_t>(hideDef.size()) && hideDef[def] != 0; }
 	bool Hidden(int32_t unit) const {
 		const auto it = state.units.find(unit);
@@ -163,6 +164,7 @@ namespace StillHideApi {
 
 bool Hides(int32_t def) { const StillHide* r = StillHide::Find(); return r != nullptr && r->Hides(def); }
 bool Hidden(int32_t unit) { const StillHide* r = StillHide::Find(); return r != nullptr && r->Hidden(unit); }
+void Fired(int32_t unit) { if (StillHide* r = StillHide::Find()) r->Fired(unit); }
 
 } // namespace StillHideApi
 

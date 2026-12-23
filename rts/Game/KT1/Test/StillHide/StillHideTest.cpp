@@ -45,6 +45,18 @@ KT1_CASE("HIDE-ATTACK", "V19 T1-LAND-SCOUT-Z: 1.5 s; on an attack order when the
 	KT1_CHECK(s.Step(1, ATTACK, 58, 15) == Action::None && s.units[1].hidden);
 }
 
+KT1_CASE("HIDE-SHOT", "V19 XSL0101_script.lua:17-21: after giving up, a shot starts the wait again without a move") {
+	constexpr Input ATTACK{true, false, true};
+	State s;
+	s.Step(1, ATTACK, 0, 15);
+	s.Step(1, ATTACK, 15, 15);                               // gave up
+	s.Fired(1);
+	KT1_CHECK(s.Step(1, STILL, 20, 15) == Action::None);
+	KT1_CHECK(s.Step(1, STILL, 34, 15) == Action::None);
+	s.Fired(1);                                              // a wait is running: not restarted
+	KT1_CHECK(s.Step(1, STILL, 35, 15) == Action::Hide);
+}
+
 KT1_CASE("HIDE-SAVE", "the saved state comes back and writes the same bytes; a cut chunk is refused") {
 	State a;
 	a.Step(3, STILL, 0, 16); a.Step(3, STILL, 16, 16); a.Step(7, BUSY, 5, 16);

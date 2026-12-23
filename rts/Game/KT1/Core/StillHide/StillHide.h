@@ -58,6 +58,11 @@ struct State {
 	// one step for one unit; waitFrames from wait_s
 	Action Step(int32_t unit, const Input& in, int32_t frame, int32_t waitFrames);
 	void Gone(int32_t unit) { units.erase(unit); }
+	// PARITY: XSL0101_script.lua:17-21: a shot with no wait running starts the wait again, so one that gave up may hide unmoved
+	void Fired(int32_t unit) {
+		const auto it = units.find(unit);
+		if (it != units.end() && it->second.stillSince == GAVE_UP) it->second.stillSince = -1;
+	}
 
 	void Save(Registry::Writer& out) const;
 	bool Load(Registry::Reader& in);
