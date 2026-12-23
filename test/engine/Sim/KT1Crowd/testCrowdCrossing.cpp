@@ -1,17 +1,20 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 march cost (KT1CrowdFast 8): the give-way look with the step's own copy of the quad lists (Core/Move/CrossField.h) gives
+// KT1 march cost (kt1crowdfast 8): the give-way look with the step's own copy of the quad lists (Core/Move/CrossField.h) gives
 // each unit the cap and the unit to give way to that the plain query gives, in crowds that march, cross, meet and mix, while
-// scripts stop, start, turn and move units between two updates. The functions are SupComGroundMoveType.cpp's own, cut from it at
-// build time; the units, the quad field and the priority facts around them are small ones. Not covered: that the engine counts
-// crowdOutside wherever a unit is changed from outside its own update (KT1CrowdFast 15 in the game logs a difference).
+// scripts stop, start, turn and move units between two updates, a skidding unit pushes others, and an arriving builder sends units
+// off its site. The functions are the engine's own, cut from its files at build time, those that start, stop, move and push a unit
+// among them; the units, the quad field and the priority facts around them are small ones. Not covered: the engine's other writers
+// (each calls CrowdTouch or counts crowdOutside; kt1crowdfast 15 in the game logs a difference).
 
 #include "CrowdShim.h"
 
 #include <optional>
 #include <typeinfo>
 
+#include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/CrossField.h"
 #include "Game/KT1/Core/Move/Priority.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 
@@ -33,19 +36,41 @@ struct GlobalSynced {
 };
 GlobalSynced globalSynced;
 GlobalSynced* gs = &globalSynced;
-struct ConfigHandler { int GetInt(const char*) { return 0xff; } };
-ConfigHandler configHandlerObject;
-ConfigHandler* configHandler = &configHandlerObject;
 
 int crowdFast = 0;
 int CrowdFast() { return crowdFast; }
 bool CrossYieldOn() { return true; }
 
 constexpr int CMD_MOVE = 10, CMD_GUARD = 25;
-struct Command { int id; int GetID() const { return id; } };
+struct Command { int id; int GetID() const { return id; } int GetNumParams() const { return 3; } };
 struct CommandAI { std::vector<Command> commandQue; };
 
 struct CUnit;
+const float3 ZeroVector;
+constexpr float COLLISION_DAMAGE_MULT = 0.02f, MAX_UNIT_SPEED = 1000.0f;
+#define ASSERT_SANE_OWNER_SPEED(v)
+struct DamageArray { explicit DamageArray(float) {} };
+struct ModInfo { bool allowUnitCollisionDamage = false; } modInfo;   // damage counts for itself (CUnit::DoDamage)
+struct MoveDef {};
+struct UnitDef { float minCollisionSpeed = 1.0f; bool IsImmobileUnit() const { return false; } } unitDef;
+struct CSolidObject {
+	static constexpr int CSTATE_BIT_SOLIDOBJECTS = 1, DAMAGE_COLLISION_OBJECT = 1;
+	int id = 0;
+	float3 pos, midPos, aimPos, speed, frontdir;
+	float radius = 8.0f, mass = 100.0f;
+	const MoveDef* moveDef = nullptr;
+	const UnitDef* unitDef = &::unitDef;
+	void Move(const float3& v, bool relative);
+	void Kt1Mirror() {}
+	void CondUpdatePrevTransform() {}
+	bool HasCollidableStateBit(int) const { return true; }
+	void SetVelocity(const float3& v) { speed = v; }
+	void SetSpeed(const float3&) {}
+	void SetVelocityAndSpeed(const float3& v) { speed = v; }
+	void DoDamage(const DamageArray&, const float3&, CSolidObject*, int, int) {}
+};
+struct CFeature: CSolidObject {};
+struct CMoveMath { static bool IgnoresStructure(const MoveDef&, const CSolidObject*) { return false; } };
 struct AMoveType {
 	virtual ~AMoveType() = default;
 	enum ProgressState { Done, Active, Failed };
@@ -56,10 +81,8 @@ struct AMoveType {
 	float GetMaxSpeed() const { return maxSpeed; }
 };
 
-struct CUnit {
-	int id = 0, team = 0;
-	float3 pos, speed, frontdir;
-	float radius = 8.0f;
+struct CUnit: CSolidObject {
+	int team = 0;
 	int mtTempNum[1] = {0};
 	bool isDead = false, carried = false, flying = false, blocking = true, underWater = false;
 	AMoveType* moveType = nullptr;
@@ -75,6 +98,8 @@ struct QuadFieldQuery {
 	std::vector<int> ownQuads;
 	std::vector<CUnit*>* units = &own;
 	std::vector<int>* quads = &ownQuads;
+	std::vector<CFeature*> ownFeatures;
+	std::vector<CFeature*>* features = &ownFeatures;
 	int threadOwner = 0;
 };
 
@@ -115,6 +140,8 @@ struct QuadField {
 		}
 		listed += q.units->size();
 	}
+	void GetUnitsExact(QuadFieldQuery& q, const float3& p, float r) { const long before = listed; GetUnitsExact(q, p, r, true); listed = before; }
+	void GetFeaturesExact(QuadFieldQuery&, const float3&, float) {}
 	void GetUnitsExactMirrored(QuadFieldQuery& q, const float3& p, float r) { GetUnitsExact(q, p, r, false); }
 	void MovedUnit(CUnit* u) {
 		QuadFieldQuery q;
@@ -138,9 +165,25 @@ struct UnitHandler { int MaxUnits() const { return 4096; } } unitHandler;
 
 constexpr float CROSS_MAX_COS = 0.71f, CROSS_MARGIN = 2.0f, CROSS_LOOK = 16.0f, CROSS_CREEP = 0.1f, HEAD_ON_KEEP = 0.25f;
 
-class CSupComGroundMoveType: public AMoveType {
+class CGroundMoveType: public AMoveType {
+public:
+	void CheckCollisionSkid();
+	void StartMovingRaw(const float3 goal, float) { goalPos = goal; progressState = Active; }
+	void StartMoving(float3 goal, float) { goalPos = goal; progressState = Active; }
+	void StopMoving(bool, bool, bool) { goalPos = owner->pos; progressState = Done; }
+};
+
+class CSupComGroundMoveType: public CGroundMoveType {
 public:
 	static void BeginCrossStep(bool on);
+	static void BeginCrossUnit(const CUnit* u);
+	void StartMovingRaw(const float3 moveGoalPos, float moveGoalRadius);
+	void StartMoving(float3 moveGoalPos, float moveGoalRadius);
+	void StopMoving(bool callScript = false, bool hardStop = false, bool cancelRaw = false);
+	void StartFollowing(const float3& goal, float radius) { StartMovingRaw(goal, radius); }
+	void ExactGoalRadius() {}
+	void ResetForNewOrder() {}
+	void ClassifyCoveredGoal(const float3&) {}
 	static void CrossUnitDone(const CUnit* u);
 	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
 	static bool CrossFieldReady();
@@ -170,19 +213,38 @@ public:
 	float footprintX = 8.0f, footprintZ = 12.0f, scSpeed = 0.0f, crossCap = -1.0f;
 	int crossYieldTo = -1, role = 0, group = 0;
 	bool scYielding = false;
+	// what the engine's order starts and stops write
+	enum { COVERED_NONE, COVERED_CROSS, PHASE_REST };
+	static constexpr float COVER_CROSS_RADIUS = 8.0f;
+	int coveredGoal = COVERED_NONE, yieldMover = -1, wpDipUntil = 0, wpDipFrames = 0, scPhase = 0;
+	bool wpFromCoast = false, wpCoast = false, wpAdvance = false, wpThrough = false, coverCrossOk = false, coverHolding = false, coverStopped = false;
+	bool followOn = false, followFinal = false, followOwn = false, yieldInternal = false, yieldReturning = false, scStopNow = false;
+	float wpDip = 0.0f, dipCap = 0.0f;
+	float3 coverCross;
 };
+bool CornerLog() { return false; }
 
+}
+namespace KT1::FormationMoves { static bool FollowsLeader(const CUnit*, const float3&) { return false; } }
+namespace {
+
+#include "CrowdMove.inc"
+#include "CrowdSkid.inc"
 #include "CrowdCrossing.inc"
 
 enum Crowd { COLUMN, CROSSING, HEAD_ON, MIXED };
 enum Fault { NONE, UNIT_NOT_NOTED, SCRIPT_NOT_COUNTED };
+// what happens inside a unit's own update, by the engine's functions: a script (any of its writes, counted as the engine counts the
+// script's run), a skid into other units, an arrival whose orders send units off a site or stop them
+enum Event { SCRIPT, SKID, ORDERS };
 
 struct Tally {
 	std::vector<std::pair<int, float>> steps;   // each unit's crossYieldTo and crossCap, each step
-	long yields = 0, caps = 0, fieldLooks = 0, looks = 0, listed = 0, kept = 0;
+	long yields = 0, caps = 0, fieldLooks = 0, looks = 0, listed = 0, kept = 0, touched = 0;
 };
 
-Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE)
+// seen false: the engine's writers do not count (as before they called CrowdTouch)
+Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE, Event event = SCRIPT, bool seen = true)
 {
 	constexpr int UNITS = 700, STEPS = 60;
 	crowdFast = fast;
@@ -234,6 +296,7 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE)
 		for (int i = 0; i < UNITS; ++i) {
 			CUnit& u = units[i];
 			CSupComGroundMoveType& m = moves[i];
+			CSupComGroundMoveType::BeginCrossUnit(&u);
 			// the unit's own update
 			const float want = m.crossCap >= 0.0f ? std::min(m.crossCap, m.maxSpeed) : m.maxSpeed;
 			m.scSpeed = m.progressState == AMoveType::Active ? std::clamp(want, m.scSpeed - m.accRate * 2.0f, m.scSpeed + m.accRate) : 0.0f;
@@ -250,11 +313,33 @@ Tally Run(Crowd crowd, unsigned seed, int fast, Fault fault = NONE)
 				tally.kept += crossUnits.size();
 			}
 			tally.listed += quadField.listed - listed;
+			if (event != SCRIPT) {
+				if (!seen)
+					KT1::Core::Move::crowdUnit = KT1::Core::Move::NO_GROUND_STEP;
+				if (event == SKID && dice.Roll(40) == 0) {
+					const uint32_t before = KT1::Core::Move::crowdOutside;
+					m.CheckCollisionSkid();
+					tally.touched += KT1::Core::Move::crowdOutside != before;
+				}
+				if (event == ORDERS && dice.Roll(200) == 0) {
+					const uint32_t before = KT1::Core::Move::crowdOutside;
+					for (int k = 0; k < 4; ++k) {
+						const int j = dice.Roll(UNITS);
+						if (j == i)
+							continue;
+						if (moves[j].progressState != AMoveType::Active)
+							moves[j].StartMoving(units[j].pos + float3(dice.In(-300.0f, 300.0f), 0.0f, dice.In(-300.0f, 300.0f)), 8.0f);
+						else
+							moves[j].StopMoving();
+					}
+					tally.touched += KT1::Core::Move::crowdOutside != before;
+				}
+			}
 			if (fault != UNIT_NOT_NOTED)
 				CSupComGroundMoveType::CrossUnitDone(&u);
 
 			// a script changes some other unit
-			if (dice.Roll(fault == SCRIPT_NOT_COUNTED ? 5 : 400) == 0) {
+			if (event == SCRIPT && dice.Roll(fault == SCRIPT_NOT_COUNTED ? 5 : 400) == 0) {
 				const int j = dice.Roll(UNITS);
 				switch (dice.Roll(4)) {
 					case 0: moves[j].progressState = AMoveType::Active; break;
@@ -294,6 +379,27 @@ TEST_CASE("KT1 crowd: the give-way look on the step's copy decides as the plain 
 			CHECK(plain.fieldLooks == 0);
 			CHECK(field.kept < plain.listed / 3);
 		}
+	}
+}
+
+TEST_CASE("KT1 crowd: a skid into other units and orders to other units are seen by the step's copy")
+{
+	for (const Event event: {SKID, ORDERS}) {
+		bool missed = false;
+		for (const Crowd crowd: {CROSSING, HEAD_ON, MIXED}) {
+			for (const unsigned seed: {1u, 2u}) {
+				const Tally plain = Run(crowd, seed, 0, NONE, event);
+				const Tally field = Run(crowd, seed, 8, NONE, event);
+				CAPTURE(event, crowd, seed, field.touched, field.fieldLooks);
+				CHECK(plain.steps == field.steps);
+				CHECK(plain.touched == 0);
+				CHECK(field.touched > 20);
+				CHECK(field.fieldLooks > field.looks / 10);
+				missed = missed || plain.steps != Run(crowd, seed, 8, NONE, event, false).steps;
+			}
+		}
+		// without the count the copy is out of date, and the replay shows it
+		CHECK(missed);
 	}
 }
 

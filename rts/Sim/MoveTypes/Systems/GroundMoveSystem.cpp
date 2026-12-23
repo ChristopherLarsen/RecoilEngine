@@ -231,6 +231,7 @@ void GroundMoveSystem::Update() {
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
+            CSupComGroundMoveType::BeginCrossUnit(unit); // KT1 hook: march cost
             if (unit->supcomState->supcomPlanSkip) {
                 // supcom: idle half rate (SupComHalfRate::PlanOffTick); the map edge still holds every tick (MAP-EDGE-UNIT-INSIDE)
                 if (unit->GetTransporter() == nullptr && !unit->IsSkidding() && !unit->IsFalling())
