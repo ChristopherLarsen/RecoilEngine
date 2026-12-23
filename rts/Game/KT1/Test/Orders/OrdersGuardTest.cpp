@@ -320,4 +320,8 @@ KT1_CASE("ORD-GUARD-ABOARD", "KT1-NEXT-1317: a guard ends when its unit is loade
 	KT1_CHECK(GuardEndsAboard(true, false));
 	KT1_CHECK(!GuardEndsAboard(false, false));
 	KT1_CHECK(!GuardEndsAboard(true, true));
+	// OR2a: nearer than the walk's place it stands, farther it walks in; a factory's guard still walks clear
+	KT1_CHECK(GuardStands(true, 64 * 64, 90));
+	KT1_CHECK(!GuardStands(true, 100 * 100, 90));
+	KT1_CHECK(!GuardStands(false, 64 * 64, 90));
 }
