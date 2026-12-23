@@ -172,8 +172,9 @@ void LayRemnantBeam(FollowerState& s, const FollowIn& in, const Core::Fx::Remnan
 	for (const Strip& strip : STRIPS) {
 		NamedRibbons* pool = Parts::RibbonsOf(s, strip.look);
 		if (pool == nullptr) continue;
-		KT1::FxDraw::AddSegment(pool->core, {beam.from, in.simNow}, {beam.to, in.simNow},
+		const KT1::FxDraw::RibbonWrite bolt = KT1::FxDraw::AddSegment(pool->core, {beam.from, in.simNow}, {beam.to, in.simNow},
 			{strip.width, strip.width, STRIP_LIFE_S, Parts::ColourOf(STRIP_RGBA)}, random.Unit() * strip.tile);
+		KT1::FxDraw::SetRibbonContinued(pool->core, bolt, true);     // no soft front: it is whole to what it struck
 	}
 }
 
