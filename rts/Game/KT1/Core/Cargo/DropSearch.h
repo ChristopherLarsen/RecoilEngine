@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_CARGO_DROP_SEARCH_H
 #define KT1_CORE_CARGO_DROP_SEARCH_H
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <algorithm>
@@ -43,6 +44,35 @@ std::optional<DropPoint> NearestDrop(DropPoint point, DropPoint from, float step
 		if (best) return best;
 	}
 	return std::nullopt;
+}
+
+constexpr float DROP_MAX_SLOPE = 0.25f;   // PARITY: Footprint.MaxSlope of all nine transports: rise over run (UEA0107_unit.bp:185)
+
+// PARITY: faf-re Unit.cpp:15560-15640 (PrepareMove of an aircraft with a land goal). The drop place has to suit the TRANSPORT, not a rider: a
+// square of its longer side (`side` map squares of `square` elmos), free of structures and standing units, no steeper than its own
+// limit. With the centre in water the square may lie in water, for a transport that lands there (all but giants).
+// heightAt(x, z) -> float, 0 the water line; taken(x1, z1, x2, z2) -> bool: a structure or a standing unit is in that square.
+template<class HeightAt, class Taken>
+bool TransportFits(DropPoint centre, int32_t side, float square, bool landsOnWater, HeightAt&& heightAt, Taken&& taken) {
+	const float half = 0.5f * static_cast<float>(side) * square;
+	const float x0 = centre.x - half, z0 = centre.z - half;
+	if (taken(x0, z0, centre.x + half, centre.z + half)) return false;
+	const bool inWater = heightAt(centre.x, centre.z) < 0;
+	if (inWater && !landsOnWater) return false;
+	const float most = DROP_MAX_SLOPE * square;
+	const auto edge = [&](float a, float b) {
+		if (a < 0 && b < 0) return inWater;
+		return (inWater || (a >= 0 && b >= 0)) && std::fabs(a - b) <= most;
+	};
+	const auto at = [&](int32_t i, int32_t k) { return heightAt(x0 + static_cast<float>(i) * square, z0 + static_cast<float>(k) * square); };
+	for (int32_t k = 0; k <= side; ++k) {
+		for (int32_t i = 0; i <= side; ++i) {
+			const float h = at(i, k);
+			if (i < side && !edge(h, at(i + 1, k))) return false;
+			if (k < side && !edge(h, at(i, k + 1))) return false;
+		}
+	}
+	return true;
 }
 
 // The riders let go together with the first one: only those that can stand where they hang. The others stay aboard.
