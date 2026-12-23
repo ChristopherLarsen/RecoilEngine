@@ -62,6 +62,7 @@ public:
 
 	virtual bool IsValidTarget(const CUnit* enemy, CWeapon* weapon) const;
 	bool KT1FollowsLost(const CUnit* target) const override;
+	bool KT1PatrolTakes(const CUnit* enemy) const;   // KT1 hook: RR-21, near enough to the route, and in reach for a unit that never chases
 	virtual bool CanWeaponAutoTarget(const CWeapon* weapon) const override;
 
 	void SetTransportee(CUnit* unit);
@@ -108,7 +109,6 @@ protected:
 	int lastCommandFrame = -1;
 	int lastCloseInTry = -1;
 	// KT1 hook: RR-21, a patrolling unit's own return radius
-	bool KT1PatrolTakes(const CUnit* enemy) const;                    // near enough to the route, and in reach for a unit that never chases
 	bool KT1ChaseOver(const Command& c, bool& onPatrol) const;        // onPatrol: the rule holds for this attack
 	float3 kt1LeftRoute;                                              // where the running attack began
 	bool KT1GroundTriesDone(const Command& c) const;   // KT1 PARITY:MOVE-ATK-1

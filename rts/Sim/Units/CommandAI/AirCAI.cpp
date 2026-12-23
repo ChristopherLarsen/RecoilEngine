@@ -388,8 +388,7 @@ void CAirCAI::ExecuteFight(Command& c)
 			const float3 ofs = owner->speed * 20.0f;
 			const float3 pos = kt1Scan > 0.0f ? owner->pos : ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
-			if ((enemy = CGameHelper::GetClosestValidTarget(pos, kt1Scan > 0.0f ? kt1Scan : 500.0f * owner->moveState, owner->allyteam, this)) != nullptr
-					&& (kt1Scan <= 0.0f || KT1PatrolTakes(enemy))) {   // KT1 hook: RR-21
+			if ((enemy = CGameHelper::GetClosestValidTarget(pos, kt1Scan > 0.0f ? kt1Scan : 500.0f * owner->moveState, owner->allyteam, this, kt1Scan > 0.0f)) != nullptr) {   // KT1 hook: RR-21
 				// KT1 hook: ORD-004 v6 R8, a patrolling aircraft goes on to its next patrol point after the fight
 				if (!(KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)))
 					PushOrUpdateReturnFight();

@@ -759,14 +759,15 @@ void CMobileCAI::ExecuteFight(Command& c)
 
 		// KT1 hook: RR-9 a patrol looks round the unit itself, as far as its own scan radius (the original GuardScanRadius)
 		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), owner->unitDef->id) : 0.0f;
-		CUnit* enemy = CGameHelper::GetClosestValidTarget(kt1Scan > 0.0f ? owner->pos : curPosOnLine, kt1Scan > 0.0f ? kt1Scan : searchRadius, owner->allyteam, this);
+		const bool kt1Patrol = c.IsInternalOrder() && KT1OnPatrol(commandQue);
+		CUnit* enemy = CGameHelper::GetClosestValidTarget(kt1Scan > 0.0f ? owner->pos : curPosOnLine, kt1Scan > 0.0f ? kt1Scan : searchRadius, owner->allyteam, this, kt1Patrol);
 
 		// ORD-004-Q: ending the diversion alone is insufficient. The same
 		// update can start it again before the unit takes a step home.
 		// Bound new detours by the actual patrol loop on the way back too.
-		if (enemy != nullptr && c.IsInternalOrder() && KT1OnPatrol(commandQue)) {
+		if (enemy != nullptr && kt1Patrol) {
 			const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
-			if ((limit > 0.0f && KT1RouteSqDist(commandQue, owner->pos, commandPos1, commandPos2) > Square(limit)) || !KT1PatrolTakes(enemy))
+			if (limit > 0.0f && KT1RouteSqDist(commandQue, owner->pos, commandPos1, commandPos2) > Square(limit))
 				enemy = nullptr;
 		}
 
