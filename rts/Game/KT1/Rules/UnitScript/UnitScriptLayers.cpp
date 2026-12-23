@@ -165,7 +165,7 @@ void CKT1UnitScript::LayerFrame() {
 	}
 	if (set.Has(LC::SURFACE) && !unit->beingBuilt) {
 		LC::Layer& l = L.layers[LC::SURFACE];
-		const float LEVEL = Core::Rate::Speed30(0.05f);   // DESIGN: elmos a step of 30 a second, a hull that neither sinks nor rises
+		const float LEVEL = KT1::Core::Rate::Speed30(0.05f);   // DESIGN: elmos a step of 30 a second, a hull that neither sinks nor rises
 		const bool under = unit->IsUnderWater();
 		const float before = l.time;
 		if (under && before > 0.0f) l.posed = false;   // what is left of the fold nobody sees down there
