@@ -79,6 +79,25 @@ KT1_RATE_CASE("AM-NEAR-GOAL", "near the goal without headway for two seconds cou
 	KT1_CHECK_MSG(steps >= stall && steps <= stall + 2 * run.params.tick + 1, "arrived after the stall");
 }
 
+KT1_RATE_CASE("AM-HELD-NEAR-GOAL", "a unit its script holds near the goal keeps its order and drives the rest once let go") {
+	const int sps = testCase.StepsPerSecond();
+	for (const float holdS : {3.5f, 10.0f}) {
+		Run run;
+		run.world.Add(1, 970, 0, Soldier());   // 30 elmos out: near enough for the two-second stall to count as arrived
+		run.Start(1, 1000, 0);
+		run.world.At(1).held = true;
+		run.Steps(static_cast<int>(holdS * static_cast<float>(sps)));
+		KT1_CHECK(run.state.SlotOf(1) != KT1::Core::DenseIndex::NONE);
+		run.world.At(1).held = false;
+		for (int i = 0; i < 4 * sps && run.state.SlotOf(1) != KT1::Core::DenseIndex::NONE; ++i) {
+			run.world.At(1).x = std::min(1000.0f, run.world.At(1).x + 30.0f / static_cast<float>(sps));
+			run.Step();
+		}
+		KT1_CHECK(run.state.SlotOf(1) == KT1::Core::DenseIndex::NONE);              // done, the next order runs
+		KT1_CHECK(1000 - run.world.At(1).x <= run.params.arrive);                    // and not before it was there
+	}
+}
+
 KT1_RATE_CASE("AM-FRONT-LOST", "a replaced front order ends the task at the unit's next tick, not before") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier());

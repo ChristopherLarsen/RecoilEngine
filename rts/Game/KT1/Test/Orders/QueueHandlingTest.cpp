@@ -45,7 +45,7 @@ KT1_RATE_CASE("ORDQ-WP-PARAMS", "the waypoint step's limits in steps at 30 and a
 	const int sps = testCase.StepsPerSecond();
 	const WaypointParams p = Wp(sps);
 	KT1_CHECK_EQ(p.noProgress, 3.0f * sps);
-	KT1_CHECK_EQ(p.restSteps, 1.0f * sps);
+	KT1_CHECK_EQ(p.restSteps, 3.0f * sps);   // PARITY: CAiPathNavigator.cpp:1835-1858, mNoProgressTickCount > 30 at 10 ticks/s
 	KT1_CHECK(std::fabs(p.restSpeed - 0.3f / sps) < 1e-7f);
 	KT1_CHECK_EQ(p.arrive, 1.2f * 8);
 }
@@ -107,15 +107,63 @@ KT1_CASE("ORDQ-WP-NO-PROGRESS", "no nearer by 0.5 elmo for 3 s near the point (o
 	KT1_CHECK(RunWaypoint(far, g, p).finished);
 }
 
-KT1_CASE("ORDQ-WP-REST", "at rest without getting there: the step ends after one second of calls") {
+// PARITY: faf-re CAiPathNavigator.cpp:1835-1858: more than 30 ticks (0.1 s each) without moving end the leg. The clock is
+// time, not calls: the engine asks once per slow update.
+KT1_RATE_CASE("ORDQ-WP-REST", "at rest without getting there: the step ends after three seconds, however often it is asked") {
+	const int sps = testCase.StepsPerSecond();
+	const WaypointParams p = Wp(sps);
+	for (const int every : {1, sps / 2}) {
+		WaypointStep w;
+		WaypointFacts f = At(1000, 0, 0, 0, 10, 0);
+		f.vx = 0;
+		int now = 0;
+		// nearer at every call, so only the rest clause can end it
+		for (; now < 20 * sps; now += every) { f.now = now; f.ux -= 1; if (RunWaypoint(w, f, p).finished) break; }
+		KT1_CHECK_EQ(now, 3 * sps + every);   // the first call past three seconds
+	}
+}
+
+KT1_RATE_CASE("ORDQ-WP-HELD", "order A, then Shift B: a unit its script holds short of A comes within A's radius before B starts") {
+	const int sps = testCase.StepsPerSecond();
+	const WaypointParams p = Wp(sps);
+	struct Row { float from, holdS; };
+	// a ship 30 elmos before A while its legs come out; a gun unpacked for longer, near A and beyond four radii
+	for (const Row row : {Row{30, 3.5f}, Row{30, 10.0f}, Row{100, 10.0f}}) {
+		WaypointStep w;
+		WaypointFacts f = At(row.from, 0, 0, 0, p.arrive, 0);
+		const int letGo = static_cast<int>(row.holdS * static_cast<float>(sps));
+		bool goal = false, done = false;
+		for (int now = 0; now < 20 * sps && !done; ++now) {
+			f.now = now;
+			f.held = now < letGo;
+			const float step = f.held ? 0.0f : 30.0f / static_cast<float>(sps);
+			f.ux = std::max(0.0f, f.ux - step);
+			f.vx = -step;
+			if (now % (sps / 2) != 0) continue;   // one call per slow update
+			const WaypointAnswer a = RunWaypoint(w, f, p);
+			goal = goal || a.setGoal;
+			done = a.finished;
+			KT1_CHECK(!(done && f.held));
+		}
+		KT1_CHECK(goal && done);
+		KT1_CHECK(f.ux <= p.arrive);
+	}
+}
+
+KT1_CASE("ORDQ-WP-HELD-CLOCK", "let go and then stuck: the time limits count from the release") {
 	const WaypointParams p = Wp();
 	WaypointStep w;
-	WaypointFacts f = At(100, 0, 0, 0, 10, 0);
+	WaypointFacts f = At(30, 0, 0, 0, 10, 0);
 	f.vx = 0;
-	bool done = false;
-	int calls = 0;
-	while (!done && calls < 100) { f.now = calls; f.ux = 100 - calls; done = RunWaypoint(w, f, p).finished; ++calls; }
-	KT1_CHECK_EQ(calls, 31);   // each call at rest adds one; done once still > 30
+	f.held = true;
+	for (f.now = 0; f.now <= 300; f.now += 15) KT1_CHECK(!RunWaypoint(w, f, p).finished);
+	f.held = false;
+	f.now = 315;
+	KT1_CHECK(!RunWaypoint(w, f, p).finished);
+	f.now = 315 + 89;
+	KT1_CHECK(!RunWaypoint(w, f, p).finished);
+	f.now = 315 + 90;
+	KT1_CHECK(RunWaypoint(w, f, p).finished);
 }
 
 KT1_CASE("ORDQ-GOALCELL", "records match the stopping point within 1e-3; the oldest goes past the cap") {

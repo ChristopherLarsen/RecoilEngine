@@ -86,7 +86,7 @@ struct WaypointStep {                // the waypoint step being driven (CommandF
 	bool hasBest = false;
 	float best = 0;
 	Step bestAt = NO_STEP;
-	int32_t still = 0;               // calls in a row at rest
+	Step still = NO_STEP;            // at rest since; NO_STEP: moving
 };
 
 // GG.GoalCellOrdered: OrderRules' goal-cell row writes it, the waypoint step reads it (MOV-020 R2)

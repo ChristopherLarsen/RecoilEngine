@@ -40,6 +40,7 @@ public:
 	const CO::DefFacts& Facts(CA::UnitId u) override { return engine.Facts(u); }
 	int32_t AllyOf(CA::UnitId u) override { return engine.AllyOf(u); }
 	bool HoldsFire(CA::UnitId u) override { return engine.HoldsFire(u); }
+	bool HeldByScript(CA::UnitId u) override { return engine.HeldByScript(u); }
 	CA::FrontOrder Front(CA::UnitId u) override { return engine.Front(u); }
 	CA::StepOrder OwnStepOf(CA::UnitId u) override {
 		const auto it = own.find(u);

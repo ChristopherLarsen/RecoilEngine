@@ -91,6 +91,7 @@ public:
 	void DriveTo(UnitId unit, const Goal& goal) override { inner.DriveTo(unit, goal); }
 	void RemoveOrder(UnitId unit, uint32_t tag) override { inner.RemoveOrder(unit, tag); }
 	bool WaitsForFormation(UnitId unit) override { return inner.WaitsForFormation(unit); }
+	bool HeldByScript(UnitId unit) override { return inner.HeldByScript(unit); }
 	bool InFormation(UnitId unit) override { return inner.InFormation(unit); }
 	void DropOwnStep(UnitId unit) override { inner.DropOwnStep(unit); }
 	void InsertStep(UnitId unit, Orders::OwnKind kind, int32_t target) override { inner.InsertStep(unit, kind, target); }

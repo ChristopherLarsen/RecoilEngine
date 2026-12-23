@@ -28,6 +28,7 @@ struct Body {
 	Ord::DefFacts def;
 	int32_t ally = 0;
 	bool alive = true, seen = true, holds = false, line = true;
+	bool held = false;            // its script holds it still
 	bool primary = true;          // weapon 1 takes it as a target
 	int32_t rank = 0;             // as a target
 	FrontOrder front;
@@ -120,6 +121,7 @@ public:
 	int32_t ScanSteps(UnitId) override { return scan; }
 	KT1::Core::MatchStart::NoRush PickArea(UnitId) override { return area; }
 	bool WaitsForFormation(UnitId) override { return waits; }
+	bool HeldByScript(UnitId u) override { return At(u).held; }
 	bool InFormation(UnitId) override { return formation; }
 
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {

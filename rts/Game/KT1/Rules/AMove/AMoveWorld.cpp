@@ -248,6 +248,10 @@ void EnginePort::DriveTo(UnitId unit, const CA::Goal& goal) {
 void EnginePort::RemoveOrder(UnitId unit, uint32_t tag) { Orders::Internal::Remove(unit, tag); }
 
 bool EnginePort::WaitsForFormation(UnitId unit) { return FormationMoves::WaitsForFormation(U(unit)); }
+bool EnginePort::HeldByScript(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && u->kt1MotionLock;
+}
 bool EnginePort::InFormation(UnitId unit) { return FormationMoves::KeepsLeg(U(unit)); }
 
 void EnginePort::DropOwnStep(UnitId unit) {
