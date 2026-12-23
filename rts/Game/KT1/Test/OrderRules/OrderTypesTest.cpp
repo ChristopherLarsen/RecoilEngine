@@ -61,13 +61,14 @@ KT1_CASE("ORDT-PACK", "a pack set refuses an order it lacks, except self-destruc
 
 KT1_CASE("ORDT-UNBUILT", "a unit being built refuses orders but a factory or a flagged def (11-125)") {
 	DefFacts d;
-	KT1_CHECK(RefusesUnbuilt(d, true, false));
-	KT1_CHECK(!RefusesUnbuilt(d, false, false) && !RefusesUnbuilt(d, true, true));
+	KT1_CHECK(RefusesUnbuilt(d, CommandKind::Move, true, false));
+	KT1_CHECK(!RefusesUnbuilt(d, CommandKind::SelfDestruct, true, false));   // lua/selfdestruct.lua asks nothing of the unit but that it lives
+	KT1_CHECK(!RefusesUnbuilt(d, CommandKind::Move, false, false) && !RefusesUnbuilt(d, CommandKind::Move, true, true));
 	d.Set(DefFlag::QueueUnbuilt, true);
-	KT1_CHECK(!RefusesUnbuilt(d, true, false));
+	KT1_CHECK(!RefusesUnbuilt(d, CommandKind::Move, true, false));
 	DefFacts f;
 	f.Set(DefFlag::Factory, true);
-	KT1_CHECK(!RefusesUnbuilt(f, true, false));
+	KT1_CHECK(!RefusesUnbuilt(f, CommandKind::Move, true, false));
 }
 
 KT1_CASE("ORDT-FACTORY-GUARD", "a factory may guard an allied factory to assist it (11-052)") {

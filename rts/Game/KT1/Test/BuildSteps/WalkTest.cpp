@@ -1343,6 +1343,36 @@ KT1_CASE("ECOB-MAKES-INSIDE", "a builder that drives builds only what it makes i
 	}
 }
 
+KT1_CASE("ECOB-HOVER-WORKS", "a hovering builder never stands still and works all the same; one on the ground must stop first") {
+	for (const bool flies : {false, true}) {
+		struct Drifting: Small {
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) { p.speed = 1; p.fz = 1; }
+				return p;
+			}
+		} world;
+		auto defs = Defs();
+		defs[BUILDER].canFly = flies;
+		Values v = Active();
+		v.workLatency = 6;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&walk](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		world.Add(2, SITE, 0, 0.5f, 50);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		world.building[1] = 2;
+		for (int32_t now = 3; now <= 30; now += 3) {
+			world.asked.clear();
+			Pending p;
+			while (walk.Step(now, world, p)) {}
+			KT1_CHECK_EQ(!world.asked.empty(), flies && now >= 9);   // the latency of 6 from its first settle in reach
+			if (!world.asked.empty()) walk.Grant(0, 1, now, world);
+		}
+	}
+}
+
 KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {
 	Run r;
 	r.world.Add(3, BUILDER, 0, 1, 100);
