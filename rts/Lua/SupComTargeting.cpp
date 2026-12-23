@@ -41,7 +41,6 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
-#include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: a shot on a personal shield is no miss
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -498,10 +497,7 @@ void Visit(int uid, int f) {
 		const WDef& w = wdefs[g.wd];
 		int seen = g.target;   // port 06-066
 		if (!g.black.empty())   // pr-combat-03
-			KT1::Core::Targeting::BlacklistLift(g.black, u->speed.SqLength() <= STILL_SQ, [](int32_t t) {
-				const CUnit* tu = U(t);
-				return tu != nullptr && tu->speed.SqLength() <= STILL_SQ;
-			});
+			KT1::Core::Targeting::BlacklistLift(g.black, u->speed.SqLength() <= STILL_SQ);
 		bool failed;
 		// attack-move focus: a weapon that can take it and reaches it holds it
 		if (fo >= 0 && g.target != fo && (f + uid) % 3 == 0 && Rank(g, fu) != 0 && Acceptable(u, w, fo, false, failed)
@@ -1006,8 +1002,8 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	Gun* g = const_cast<Gun*>(GunOf(owner, n0));
 	const CUnit* u = U(owner);
 	if (g == nullptr || u == nullptr) return;
-	// a raised personal shield stops the shot, not the unit behind it (a dome does it in the shield rule, ShieldsWorld.cpp DeleteShot)
-	if (hit >= 0 && KT1::ShieldsApi::PersonalHealth(hit) > 0.0f) hit = KT1::Core::Targeting::SHOT_STOPPED;
+	// a dome's stop comes as SHOT_STOPPED (ShieldsWorld.cpp DeleteShot). A personal shield has no collision of its own (lua/shield.lua): a
+	// shot on another unit that wears one is a miss like any other. PARITY:faf-re projectile/Projectile.cpp:1131-1147
 	CWeapon* wp = (n0 >= 0 && n0 < (int)u->weapons.size())? u->weapons[n0]: nullptr;
 	// an ordered target in reach is not g->target (Visit, `over`): the weapon has it from the unit
 	const SWeaponTarget& byUnit = u->curTarget;
