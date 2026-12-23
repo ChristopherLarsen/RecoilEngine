@@ -37,6 +37,17 @@ inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idle
 	return holds && !(idleSeparate && otherHolds && overlapping);
 }
 
+// PTH-009-B (L21586, seeds 1 and 2): a tank right against a standing engineer shares map squares with it though the two do not
+// overlap, and the engine refuses every step into a new square there, the one along the engineer's side too. Such a step is taken
+// when it brings the two no closer: from (dx, dz), the mover's place seen from the standing unit, by the step (sx, sz), elmos. A
+// step along the side is rounded to the position grid, so it may lose a hundredth of an elmo.
+inline bool KeepsOff(float dx, float dz, float sx, float sz) {
+	constexpr float GRID_LOSS = 0.01f; // DESIGN: the rounding of one step
+	const float dist = std::sqrt(dx * dx + dz * dz);
+	const float next = std::sqrt((dx + sx) * (dx + sx) + (dz + sz) * (dz + sz));
+	return next >= dist - GRID_LOSS;
+}
+
 // Unit jitter (owner 2026-12-19: units vibrate in place in a clump). Two standing units that overlap (neither driving) settle as
 // in the original: a push straight apart, never sideways, and none under a penetration of 0.001 (PARITY: Sim DoCollisionsFor);
 // each takes its mass share of the penetration, and the summed step is capped at 0.2 of top speed a frame (PARITY: CUnitMotion

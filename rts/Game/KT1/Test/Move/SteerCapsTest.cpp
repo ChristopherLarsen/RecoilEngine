@@ -155,6 +155,11 @@ KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units
 	KT1_CHECK(!HoldsInPair(false, true, true, true));    // the mover never holds
 	KT1_CHECK(HoldsInPair(true, true, false, true));     // a near miss of two idle units: no separation drift
 	KT1_CHECK(HoldsInPair(true, true, true, false));     // switch off: the old rule
+	// PTH-009-B: the steps of L21586 that were refused, the tank seen from the engineer
+	KT1_CHECK(KeepsOff(-12.0f, 0.7f, -0.67f, -0.59f));   // back and to the side
+	KT1_CHECK(KeepsOff(-10.6f, 5.9f, -0.03f, -0.06f));   // along the engineer's side, rounded to the grid
+	KT1_CHECK(!KeepsOff(-12.0f, 0.7f, 0.9f, 0.0f));      // into it
+	KT1_CHECK(!KeepsOff(-10.6f, 5.9f, 0.4f, -0.8f));     // past its corner, but closer
 }
 
 KT1_CASE("MOVE-SETTLE-PUSH", "unit jitter (owner 2026-12-19): standing overlapping units settle as in the original, no 1-elmo floor") {
