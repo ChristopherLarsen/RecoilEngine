@@ -1486,3 +1486,12 @@ KT1_CASE("INPUT-STOCK-DRAG", "with the HUD up a drag gives no engine shape but t
 	for (const int ground: {10, 15, 16}) KT1_CHECK(MouseOptions(true, ground, ALL) == (SHIFT | RIGHT) && MouseOptions(false, ground, ALL) == ALL);
 	KT1_CHECK(MouseOptions(true, 40, ALL) == ALL && MouseOptions(true, FERRY, ALL) == ALL);
 }
+
+KT1_CASE("INPUT-AT-PRESS", "an armed order goes out as the left button goes down; a site and the ferry wait for the release (RR-4b)") {
+	constexpr int FERRY = KT1::Core::Orders::CUSTOM_FERRY;
+	for (const int order: {10, 15, 16, 25, 40, 75, 80, 90, 130}) {   // move, patrol, fight, guard, repair, load, unload, reclaim, capture
+		KT1_CHECK(GivesAtPress(true, true, false, order));
+		KT1_CHECK(!GivesAtPress(false, true, false, order) && !GivesAtPress(true, false, false, order));
+	}
+	KT1_CHECK(!GivesAtPress(true, true, true, -5) && !GivesAtPress(true, true, false, -5) && !GivesAtPress(true, true, false, FERRY));
+}

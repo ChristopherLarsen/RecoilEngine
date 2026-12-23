@@ -986,6 +986,7 @@ bool CGuiHandler::MousePress(int x, int y, int button)
 
 		pressQueueKey = GetQueueKeystate();   // KT1 (DS-000006): append or replace is decided at the press
 		pressQueueHeld = true;
+		const bool ownLeft = button == SDL_BUTTON_LEFT;   // not a click passed on by the minimap, whose release brings its own ray
 
 		if (button < 0) {
 			// proxied click from the minimap
@@ -1016,6 +1017,9 @@ bool CGuiHandler::MousePress(int x, int y, int button)
 					return false;
 			}
 			activeMousePress = true;
+			// KT1 RR-4b: the order goes out now; the button's release then finds no press and gives nothing
+			if (size_t(inCommand) < commands.size() && KT1::Core::Input::GivesAtPress(hudCommandPanel, ownLeft, commands[inCommand].type == CMDTYPE_ICON_BUILDING, commands[inCommand].id))
+				MouseRelease(x, y, button, camera->GetPos(), mouse->buttons[button].dir);
 			return true;
 		}
 	}

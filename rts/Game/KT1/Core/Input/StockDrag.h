@@ -22,4 +22,11 @@ constexpr unsigned char MouseOptions(bool hud, int order, unsigned char options)
 	return hud && ground ? static_cast<unsigned char>(options & ~(StockOrder::CTRL | StockOrder::ALT)) : options;
 }
 
+// RR-4b: an armed order goes out as the left button goes down, as the original's does (faf-re ui/UiRuntimeTypes.cpp:21649-21705);
+// a site (it is dragged into a row) and our ferry route wait for the release. A move, patrol or attack-move of units is given
+// before this, by the formation input (KT1InputFormation).
+constexpr bool GivesAtPress(bool hud, bool leftButton, bool site, int order) {
+	return hud && leftButton && !site && order > 0 && !KeepsStockDrag(hud, order);
+}
+
 } // namespace KT1::Core::Input

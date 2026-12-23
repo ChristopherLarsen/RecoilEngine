@@ -184,7 +184,10 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "key") return Answer(static_cast<int>(ArgNumber(0)) == KEY_ESCAPE && CancelStroke());
 		const float x = ArgNumber(0), y = ArgNumber(1);
-		if (name == "press") return Answer(static_cast<int>(ArgNumber(2)) == Input::RIGHT_BUTTON && Press(x, y));   // DESIGN: argument place
+		if (name == "press") {
+			const int button = static_cast<int>(ArgNumber(2));   // DESIGN: argument place
+			return Answer(button == Input::RIGHT_BUTTON ? Press(x, y) : button == Input::LEFT_BUTTON && PressArmed(x, y));
+		}
 		if (name == "order") return Answer(Order());
 		if (name == "altfight") return Answer(AltMove(x, y) || (Forced() && Ground(x, y).has_value()));
 		if (name == "dragging") return Answer(drag.has_value());
@@ -405,6 +408,20 @@ private:
 			any = any || d->factory;
 		}
 		return any && Input::GroundAt(x, y, true);
+	}
+	// RR-4b: an armed Move, attack-move or Patrol goes out as the left button goes down, each unit to its place in the group, as a
+	// quick right click gives it; a drag after it changes nothing. PARITY:faf-re ui/UiRuntimeTypes.cpp:21649-21705
+	bool PressArmed(float x, float y) {
+		if (drag || stroke || OnMap(x, y) || HudKit::OverHud()) return false;   // the overview map's press is InputMinimap's
+		const auto active = U::ActiveId();
+		const auto units = M::Selection();
+		if (!active || !GroundOrder(*active) || units.empty()) return false;
+		const auto p = Ground(x, y);
+		if (!p) return false;
+		const auto keys = U::Keys();
+		Give(hard && *active == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, *active, false, false), *p, keys.shift);   // of the keys only Shift counts
+		if (!keys.shift) Input::Disarm();
+		return true;
 	}
 	bool Press(float x, float y) {
 		if (OnMap(x, y) || HudKit::OverHud()) return false;               // the overview map's press is InputMinimap's
