@@ -209,6 +209,8 @@ public:
 	float waterEntryRampDelay = 0.0f;
 	/// supcom: customParams.supcom_no_fire_seabed = "1": the weapon cannot attack while its owner is on the Seabed layer (shooter-layer cap)
 	bool supcomNoFireSeabed = false;
+	/// KT1 MO7b: customParams.water_gun_height (elmos): the original's muzzle height for the water test; 0: the model's muzzle
+	float kt1WaterGunHeight = 0.0f;
 	/// KT1 DS-000198: customParams.no_ground_target = "1": no attack on a ground point; an anti-air weapon takes aircraft only
 	bool kt1NoGroundTarget = false;
 	/// KT1 CMD-008 v6: customParams.silo_kind: a stored missile an upgrade brings; the Silo rule launches it, the weapon itself never fires

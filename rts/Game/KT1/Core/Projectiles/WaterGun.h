@@ -1,0 +1,18 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core: is a gun that needs air under water (MO7b). Engine-free; heights in elmos, water at 0.
+
+#ifndef KT1_CORE_PROJECTILES_WATERGUN_H
+#define KT1_CORE_PROJECTILES_WATERGUN_H
+
+namespace KT1::Core::Projectiles {
+
+// PARITY:faf-re UnitWeapon.cpp:3099-3110, 2803-2816: the original tests the muzzle bone. A weapon of a unit whose model is far
+// lower than the original's states that bone's height (customParams.water_gun_height), taken from the unit's feet, and the test
+// reads it instead of the model's muzzle. 0: none stated. The shot itself still leaves the model's muzzle.
+inline bool GunUnderWater(float muzzleY, float unitY, float statedHeight) {
+	return (statedHeight > 0.0f ? unitY + statedHeight : muzzleY) <= 0.0f;
+}
+
+} // namespace KT1::Core::Projectiles
+
+#endif
