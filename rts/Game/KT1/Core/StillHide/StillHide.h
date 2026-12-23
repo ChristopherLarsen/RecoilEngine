@@ -1,9 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 StillHide core (port leaf 12-007): a unit that hides while it stands still. No engine include.
 //
-// A unit whose def allows it, fully built and with its toggle on, waits wait_s after it last moved or fired; then it
-// hides (cloak and own radar stealth, weapons held, vision and radar scaled by radius_scale). Moving, firing, the
-// toggle going off or being carried ends the hiding at once and restarts the wait.
+// A unit whose def allows it, fully built and with its toggle on, waits wait_s after it last moved; then it hides
+// (cloak and own radar stealth, weapons off, vision and radar scaled by radius_scale), unless it is on an attack order
+// just then, which gives up until it next moves. Moving, the toggle going off or being carried ends the hiding at once
+// and restarts the wait.
+// PARITY: units/XSL0101/XSL0101_script.lua HideUnit, OnMotionHorzEventChange
 
 #ifndef KT1_CORE_STILL_HIDE_H
 #define KT1_CORE_STILL_HIDE_H
@@ -18,7 +20,7 @@ namespace KT1::Core::StillHide {
 constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what State::Save writes changes
 
 struct Config {
-	float wait_s = 1.6f;          // PLACEHOLDER near parity: still time before hiding
+	float wait_s = 1.5f;          // PARITY: XSL0101 StealthWaitTime, seconds still before hiding
 	float radius_scale = 0.8f;    // PARITY: units.nx2 XSL0101_script.lua:60-83, vision and radar while hidden
 	float stealth_mu = 1.0f;      // DESIGN: own radar stealth field (decision 2026-12-11-self-stealth-field)
 	template<class S> void Describe(S& s) {
@@ -29,7 +31,7 @@ struct Config {
 };
 
 // what the sim says about a unit this step
-struct Input { bool ready; bool busy; };   // ready: built, toggle on, not carried; busy: moving or firing
+struct Input { bool ready; bool moving; bool attacking = false; };   // ready: built, toggle on, not carried; attacking: on an attack order
 enum class Action : uint8_t { None, Hide, Show };
 
 // PARITY:DS-000211 a unit with a cloak switch hides only while that switch is on; one without uses the engine's activation.
@@ -39,11 +41,13 @@ constexpr bool SwitchOn(bool hasCloakSwitch, bool working, bool activated) { ret
 // unit's follow its own switch.
 constexpr bool FollowsHiding(bool hides, bool hidden, bool other) { return hides ? hidden : other; }
 
+constexpr int32_t GAVE_UP = -2;
+
 struct Unit {
-	int32_t stillSince = -1;       // frame it last became still (-1: not still)
+	int32_t stillSince = -1;       // frame it last became still (-1: not still; GAVE_UP: was attacking when the wait ended)
 	bool hidden = false;
 	float vision = 0, radar = 0;   // radii before hiding (map units)
-	int32_t fireState = 0;         // fire state before hiding
+	int32_t fireState = -1;        // a save from when hiding held fire: the state to give back (-1: none)
 	int32_t los = 0;               // engine sight radius before hiding (elmos)
 	bool ownStealth = false;       // its def has its own radar stealth: hiding leaves it
 };
