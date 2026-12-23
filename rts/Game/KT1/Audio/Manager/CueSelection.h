@@ -35,6 +35,7 @@ struct CueQuery {
 	std::optional<std::string_view> variant;
 	std::optional<std::string_view> directKey;
 	std::optional<std::string_view> unitName;
+	std::optional<std::string_view> weaponSize;   // of an impact: the weapon's, not the unit's
 };
 
 // Each multi-item selection draws once, including the base selection before a unit override.

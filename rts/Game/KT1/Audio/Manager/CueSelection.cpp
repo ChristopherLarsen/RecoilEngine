@@ -43,6 +43,7 @@ constexpr std::array namedCues{
 	NamedCue{"alert_unit_cap", "alert", "unit_cap"}, NamedCue{"alert_mass_low", "alert", "material_low"},
 	NamedCue{"alert_mass_empty", "alert", "material_empty"}, NamedCue{"alert_experimental", "alert", "experimental_unit_sighted"},
 	NamedCue{"alert_shot_ready", "alert", "shot_ready"},
+	NamedCue{"nuke_blast", "world", "nuke"},
 };
 
 constexpr std::array aliases{
@@ -57,6 +58,8 @@ constexpr std::array aliases{
 	// the death moments sound the family's death; the explosion beside it keeps its own
 	std::pair{"death_killed"sv, "death"sv}, std::pair{"death_killed_hover"sv, "death"sv},
 	std::pair{"death_killed_land"sv, "death"sv}, std::pair{"death_destroyed"sv, "death"sv},
+	// a working building: its own loop, else the older rows
+	std::pair{"active_loop"sv, "operate_loop"sv}, std::pair{"active_loop"sv, "sweep_loop"sv},
 };
 
 struct FireKind {
@@ -68,8 +71,10 @@ constexpr std::array fireKinds{
 	FireKind{"light", {"medium", "flak", "heavy"}}, FireKind{"medium", {"light", "heavy", "shell"}},
 	FireKind{"heavy", {"shell", "medium", "light"}}, FireKind{"beam", {"heavy", "medium"}},
 	FireKind{"missile", {"bomb", "torpedo", "heavy", "medium"}}, FireKind{"torpedo", {"missile", "heavy", "medium"}},
+	FireKind{"flak", {"light", "medium", "heavy"}}, FireKind{"shell", {"heavy", "medium", "light"}},
+	FireKind{"bomb", {"light", "heavy", "medium"}}, FireKind{"rail", {"light", "medium", "flak"}},
 };
-constexpr std::array allFireKinds{"light"sv, "medium"sv, "heavy"sv, "beam"sv, "missile"sv, "shell"sv, "flak"sv, "bomb"sv, "torpedo"sv};
+constexpr std::array allFireKinds{"light"sv, "medium"sv, "heavy"sv, "beam"sv, "missile"sv, "shell"sv, "flak"sv, "bomb"sv, "torpedo"sv, "rail"sv};
 
 const FireKind* FindFireKind(std::string_view variant)
 {
@@ -79,18 +84,17 @@ const FireKind* FindFireKind(std::string_view variant)
 	return found == fireKinds.end() ? nullptr : &*found;
 }
 
-std::vector<std::string> FireNames(std::string_view variant)
+// "<event>_<kind>" for the weapon's kind, then its nearest kinds, then any
+std::vector<std::string> KindNames(std::string_view event, std::string_view variant)
 {
-	if (variant == "rail" || variant == "bomb")
-		variant = "light";
 	const FireKind* kind = FindFireKind(variant);
 	if (kind == nullptr)
 		kind = FindFireKind("medium");
 	std::vector<std::string> names;
 	names.reserve(1 + kind->fallbacks.size() + allFireKinds.size());
-	const auto append = [&names](std::string_view value) {
+	const auto append = [&names, event](std::string_view value) {
 		if (!value.empty())
-			names.push_back("fire_" + std::string(value));
+			names.push_back(std::string(event) + "_" + std::string(value));
 	};
 	append(kind->variant);
 	for (const auto fallback : kind->fallbacks)
@@ -104,8 +108,6 @@ std::string_view ImpactKind(std::string_view variant)
 {
 	if (variant == "rail")
 		return "medium";
-	if (variant == "bomb")
-		return "heavy";
 	return FindFireKind(variant) != nullptr ? variant : "light";
 }
 
@@ -116,7 +118,7 @@ std::string_view StripWater(std::string_view variant)
 	return variant.ends_with(WATER_SUFFIX) ? variant.substr(0, variant.size() - WATER_SUFFIX.size()) : variant;
 }
 
-// the weapon sounds a shot's own fire items stand in for, until the data gives them their own
+// the sounds of a weapon beside its shot; a shot's own sound never stands in for them
 bool IsWeaponSound(std::string_view event)
 {
 	constexpr std::array kinds{"weapon_charge"sv, "barrel_start"sv, "barrel_loop"sv, "barrel_stop"sv,
@@ -146,7 +148,7 @@ std::optional<CueSelection> PickKey(const CueMap& cues, std::string_view key, co
 
 std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
 	const CueClass& classification, std::optional<std::string_view> faction,
-	std::optional<std::string_view> variant, const RandomIndex& chooseIndex)
+	std::optional<std::string_view> variant, std::optional<std::string_view> weaponSize, const RandomIndex& chooseIndex)
 {
 	if (cues.empty())
 		return std::nullopt;
@@ -154,31 +156,42 @@ std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
 	auto size = classification.size;
 	std::string voiceFamily;
 	std::vector<std::string> names{std::string(event)};
-	const auto alias = std::find_if(aliases.begin(), aliases.end(), [event](const auto& entry) { return entry.first == event; });
-	if (alias != aliases.end())
-		names.emplace_back(alias->second);
+	for (const auto& [from, to] : aliases)
+		if (from == event)
+			names.emplace_back(to);
 
 	if (event == "fire_underwater") {
 		// DESIGN (port 23-001): underwater fire resolves like fire, with the torpedo kind first
-		names = FireNames("torpedo");
+		names = KindNames("fire", "torpedo");
 	} else if (event == "fire") {
 		const auto v = variant.value_or("medium");
 		const auto base = StripWater(v);
-		names = FireNames(base);
+		names = KindNames("fire", base);
 		if (base.size() != v.size() && !base.empty())
 			names.insert(names.begin(), "fire_" + std::string(v));   // its water fire, where the data has one
 	} else if (event == "impact") {
-		const auto kind = ImpactKind(variant.value_or("light"));
+		const auto kind = ImpactKind(StripWater(variant.value_or("light")));
+		const bool blast = kind == "bomb" || kind == "shell";
 		family = "impact";
-		names = {"impact_" + std::string(kind), "impact_shell", "impact_light"};
-		size = kind == "heavy" || kind == "missile" ? "l" : "s";
+		names = {"impact_" + std::string(kind)};
+		if (blast)
+			names.emplace_back("impact_heavy");
+		names.emplace_back("impact_shell");
+		names.emplace_back("impact_light");
+		size = weaponSize ? *weaponSize : blast || kind == "heavy" || kind == "missile" ? "l"sv : "s"sv;
+	} else if (event == "impact_unit" || event == "impact_water") {
+		// sounds over the plain impact, so that one never stands in for them
+		family = "impact";
+		names = {std::string(event) + "_" + std::string(ImpactKind(StripWater(variant.value_or("light")))), std::string(event)};
+		size = weaponSize.value_or("s");
 	} else if (IsWeaponSound(event)) {
 		const std::string v(variant.value_or("medium"));
 		const auto base = StripWater(v);
-		names = {std::string(event) + "_" + v};
+		names = KindNames(event, base);
 		if (base.size() != v.size())
-			names.push_back(std::string(event) + "_" + std::string(base));
-		for (const auto& name : FireNames(base)) names.push_back(name);   // the fire items, until the data has its own
+			names.insert(names.begin(), std::string(event) + "_" + v);
+		if (event == "barrel_loop")
+			names.emplace_back("turret_turn");
 	} else if (std::find(abilities.begin(), abilities.end(), event) != abilities.end()) {
 		family = "ability";
 		size.reset();
@@ -242,6 +255,17 @@ std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
 	return std::nullopt;
 }
 
+// the plain explosion of a unit whose family has none of its own (lua/defaultexplosions.lua: by the unit's size)
+std::string_view WorldExplosion(std::optional<std::string_view> size, std::optional<std::string_view> variant)
+{
+	const bool structure = variant == "structure";
+	if (size == "c" || (structure && size != "s"))
+		return "explosion_huge";
+	if (structure)
+		return "explosion_medium";
+	return size == "l" || (!size && variant == "big") ? "explosion_large" : "explosion_small";
+}
+
 } // namespace
 
 std::optional<CueSelection> SelectMappedCue(const CueMap& cues, const CueOverrides& overrides,
@@ -249,7 +273,9 @@ std::optional<CueSelection> SelectMappedCue(const CueMap& cues, const CueOverrid
 {
 	auto selected = query.directKey ? PickKey(cues, *query.directKey, chooseIndex) : std::nullopt;
 	if (!selected || !selected->item)
-		selected = Lookup(cues, query.event, query.classification, query.faction, query.variant, chooseIndex);
+		selected = Lookup(cues, query.event, query.classification, query.faction, query.variant, query.weaponSize, chooseIndex);
+	if (!selected && query.event == "death_explosion")
+		selected = Lookup(cues, WorldExplosion(query.classification.size, query.variant), {"world"sv, {}, {}}, query.faction, {}, {}, chooseIndex);
 	if (!selected || !query.unitName)
 		return selected;
 

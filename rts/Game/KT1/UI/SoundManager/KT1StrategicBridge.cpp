@@ -72,12 +72,16 @@ private:
 		o.volume = s.onScreen ? 1.0f : tactical ? TACTICAL_FAR : STRATEGIC_FAR;
 		o.seen = true;
 		o.flat = !s.onScreen;
-		if (s.variant == "commander" && s.defId >= 0) who = {-1, s.defId, s.team, at};
+		const bool commander = s.variant == "commander" && s.defId >= 0;
+		if (commander) who = {-1, s.defId, s.team, at};
 		else {
+			who.team = s.team;
 			o.at = at;
 			o.variant = tactical ? "big" : "structure";
 		}
-		Sounds::Current()->Play("death_explosion", who, o);   // minor-sounds: the death moments replace the single cue
+		// minor-sounds: the death moments replace the single cue. A strategic blast has its own sound
+		// (NukeExplosion: lua/sim/projectiles/NukeProjectile.lua:114-115), not a dying building's
+		Sounds::Current()->Play(commander || tactical ? "death_explosion" : "nuke_blast", who, o);
 	}
 };
 

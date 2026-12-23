@@ -92,6 +92,23 @@ KT1_CASE("SOUND-WEAPON", "a weapon's sound variant") {
 	KT1_CHECK_EQ(WeaponVariant(nullptr), "medium");
 	const WeaponFacts laser{"LaserCannon", "", "", 1.0f};
 	KT1_CHECK_EQ(WeaponVariant(&laser), "missile");
+	const auto kind = [](const char* type, const char* cls, const char* variant, float damage) {
+		const WeaponFacts f{type, cls, variant, damage};
+		return WeaponVariant(&f);
+	};
+	KT1_CHECK_EQ(kind("Cannon", "flak", "antiair", 20.0f), "flak");
+	KT1_CHECK_EQ(kind("Cannon", "aa_flak", "", 20.0f), "flak");
+	KT1_CHECK_EQ(kind("AircraftBomb", "", "", 150.0f), "bomb");
+	KT1_CHECK_EQ(kind("Cannon", "bmb_he", "", 150.0f), "bomb");
+	KT1_CHECK_EQ(kind("Cannon", "art_he", "", 150.0f), "shell");
+	KT1_CHECK_EQ(kind("Cannon", "shell", "artillery", 150.0f), "shell");
+	KT1_CHECK_EQ(kind("Cannon", "shell", "", 299.0f), "medium");
+	KT1_CHECK_EQ(kind("Cannon", "shell", "", 300.0f), "shell");
+	KT1_CHECK_EQ(kind("Cannon", "rail", "", 499.0f), "rail");
+	KT1_CHECK_EQ(kind("Cannon", "rail", "", 500.0f), "heavy");
+	KT1_CHECK_EQ(WeaponSize(&laser), "s");
+	KT1_CHECK_EQ(WeaponSize(&w), "l");
+	KT1_CHECK_EQ(WeaponSize(nullptr), "");
 }
 
 KT1_CASE("SOUND-DEVICE", "four refusals of different sounds lose the device; it is tried again after five seconds") {
@@ -323,4 +340,59 @@ KT1_CASE("SOUND-MOMENT-CUES", "the death moments and layer moves find the family
 	KT1_CHECK_EQ(pick("move_start_sub", "sub"), std::string("plain"));
 	KT1_CHECK_EQ(pick("move_loop_sub", "sub"), std::string("hum"));
 	KT1_CHECK_EQ(pick("move_stop_sub", "sub"), std::string("own"));
+}
+
+KT1_CASE("SOUND-WEAPON-CUES", "every kind of weapon reaches its own fire, impact and barrel sounds") {
+	KT1::Audio::CueMap cues;
+	for (const char* kind: {"light", "medium", "heavy", "shell", "flak", "bomb", "rail", "missile", "beam", "torpedo"}) {
+		cues[std::string("human.land_tank.fire_") + kind + ".s"] = {std::string("fire_") + kind};
+		if (std::string(kind) == "rail") continue;
+		cues[std::string("human.impact.impact_") + kind + ".s"] = {std::string("small_") + kind};
+		cues[std::string("human.impact.impact_") + kind + ".l"] = {std::string("big_") + kind};
+	}
+	cues["human.land_tank.barrel_start_medium.s"] = {"spin"};
+	cues["human.land_tank.turret_turn.s"] = {"turn"};
+	cues["human.land_tank.active_loop.s"] = {"works"};
+	cues["human.eco_mass.operate_loop.s"] = {"older"};
+	const auto pick = [&](const char* event, const char* variant, std::optional<std::string_view> size = {}, const char* family = "land_tank") {
+		KT1::Audio::CueQuery query{event, {family, "s", {}}, "human", variant, {}, {}, size};
+		const auto cue = KT1::Audio::SelectMappedCue(cues, {}, query, [](size_t) { return std::optional<size_t>(0); });
+		return cue && cue->item ? *cue->item : std::string();
+	};
+	for (const char* kind: {"light", "heavy", "shell", "flak", "bomb", "rail"}) KT1_CHECK_EQ(pick("fire", kind), std::string("fire_") + kind);
+	KT1_CHECK_EQ(pick("impact", "flak", "s"), std::string("small_flak"));
+	KT1_CHECK_EQ(pick("impact", "shell", "l"), std::string("big_shell"));
+	KT1_CHECK_EQ(pick("impact", "bomb", "s"), std::string("small_bomb"));
+	KT1_CHECK_EQ(pick("impact", "rail", "s"), std::string("small_medium"));
+	KT1_CHECK_EQ(pick("impact", "missile", "s"), std::string("small_missile"));
+	KT1_CHECK_EQ(pick("impact", "missile"), std::string("big_missile"));
+	KT1_CHECK_EQ(pick("impact_unit", "shell", "l"), std::string());      // the plain impact is already sounding
+	KT1_CHECK_EQ(pick("impact_water", "shell", "l"), std::string());
+	KT1_CHECK_EQ(pick("barrel_start", "heavy"), std::string("spin"));
+	KT1_CHECK_EQ(pick("barrel_loop", "heavy"), std::string("turn"));
+	KT1_CHECK_EQ(pick("barrel_stop", "heavy"), std::string());           // never a shot
+	KT1_CHECK_EQ(pick("active_loop", ""), std::string("works"));
+	KT1_CHECK_EQ(pick("active_loop", "", {}, "eco_mass"), std::string("older"));
+	cues["human.impact.impact_water"] = {"splash"};
+	cues["human.impact.impact_water_shell.l"] = {"big splash"};
+	KT1_CHECK_EQ(pick("impact_water", "shell", "l"), std::string("big splash"));
+}
+
+KT1_CASE("SOUND-WORLD-BLAST", "an explosion without a family sound takes the world's by size; a strategic blast has its own") {
+	KT1::Audio::CueMap cues{{"human.land_tank.death_explosion.s", {"own"}}, {"human.world.nuke", {"nuke"}}};
+	for (const char* size: {"small", "medium", "large", "huge"}) cues[std::string("human.world.explosion_") + size] = {size};
+	const auto pick = [&](const char* event, std::optional<std::string_view> family, std::optional<std::string_view> size, const char* variant) {
+		KT1::Audio::CueQuery query{event, {family, size, {}}, "human", variant, {}, {}, {}};
+		const auto cue = KT1::Audio::SelectMappedCue(cues, {}, query, [](size_t) { return std::optional<size_t>(0); });
+		return cue && cue->item ? *cue->item : std::string();
+	};
+	KT1_CHECK_EQ(pick("death_explosion", "land_tank", "s", "small"), std::string("own"));
+	KT1_CHECK_EQ(pick("death_explosion", "air_bomber", "s", "small"), std::string("small"));
+	KT1_CHECK_EQ(pick("death_explosion", "air_bomber", "l", "big"), std::string("large"));
+	KT1_CHECK_EQ(pick("death_explosion", "eco_mass", "s", "structure"), std::string("medium"));
+	KT1_CHECK_EQ(pick("death_explosion", "eco_mass", "l", "structure"), std::string("huge"));
+	KT1_CHECK_EQ(pick("death_explosion", "commander", "c", "big"), std::string("huge"));
+	KT1_CHECK_EQ(pick("death_explosion", {}, {}, "big"), std::string("large"));   // a tactical missile, at a point
+	KT1_CHECK_EQ(pick("nuke_blast", {}, {}, "structure"), std::string("nuke"));
+	KT1_CHECK_EQ(pick("death", "air_bomber", "s", "small"), std::string());
 }

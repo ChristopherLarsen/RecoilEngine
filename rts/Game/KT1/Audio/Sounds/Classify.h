@@ -26,6 +26,7 @@ UnitSounds Classify(const SoundData& data, const UnitFacts* unit);   // null: th
 
 struct WeaponFacts { std::string type, fxClass, fxVariant; float damage = 0.0f; };
 std::string WeaponVariant(const WeaponFacts* weapon);
+std::string WeaponSize(const WeaponFacts* weapon);         // "s" or "l", by damage; empty: no weapon
 
 std::string SideFaction(const std::string& side);          // empty: no sound set
 

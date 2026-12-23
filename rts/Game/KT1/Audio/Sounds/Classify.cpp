@@ -15,6 +15,7 @@ using Names = std::pair<const char*, const char*>;
 
 constexpr float BIG_HEALTH = 2000.0f;                        // PLACEHOLDER size split (DESIGN 2026-10-25)
 constexpr float LIGHT_DAMAGE = 40.0f, MEDIUM_DAMAGE = 300.0f;   // PLACEHOLDER thresholds (DESIGN 2026-10-25)
+constexpr float BIG_RAIL_DAMAGE = 500.0f;                  // DESIGN: the battleships' rail guns sound as heavy guns
 
 template<size_t N> std::string Name(const std::array<Names, N>& list, const std::string& key) {
 	for (const auto& [k, v]: list) if (key == k) return v;
@@ -108,13 +109,20 @@ UnitSounds Classify(const SoundData& data, const UnitFacts* unit) {
 
 std::string WeaponVariant(const WeaponFacts* w) {
 	if (w == nullptr) return "medium";
-	if (w->fxClass == "rail" || w->fxClass == "bomb") return w->fxClass;
+	const auto& cls = w->fxClass;
+	if (cls == "flak" || cls.starts_with("aa_f")) return "flak";                                         // DESIGN: the effect classes' names
+	if (cls == "bomb" || cls.starts_with("bmb_") || w->type == "AircraftBomb") return "bomb";
+	if (cls == "rail") return w->damage < BIG_RAIL_DAMAGE ? "rail" : "heavy";
+	const bool lobbed = w->fxVariant == "artillery" || w->fxVariant == "mortar" || w->fxVariant == "lobbed";
+	if (cls.starts_with("art_") || (cls == "shell" && (lobbed || w->damage >= MEDIUM_DAMAGE))) return "shell";
 	if (auto cue = Name(VARIANT_CUE, w->fxVariant); !cue.empty()) return cue;
 	if (w->type == "BeamLaser" || w->type == "LightningCannon") return "beam";
 	if (w->type == "TorpedoLauncher") return "torpedo";
 	if (w->type == "MissileLauncher" || w->type == "StarburstLauncher" || w->type == "LaserCannon") return "missile";
 	return w->damage < LIGHT_DAMAGE ? "light" : w->damage < MEDIUM_DAMAGE ? "medium" : "heavy";
 }
+
+std::string WeaponSize(const WeaponFacts* w) { return w == nullptr ? "" : w->damage < MEDIUM_DAMAGE ? "s" : "l"; }
 
 std::string SideFaction(const std::string& side) { return Name(SIDES, side); }
 

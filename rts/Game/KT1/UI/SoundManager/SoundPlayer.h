@@ -35,6 +35,7 @@ struct Options {
 	float volume = 1.0f;
 	bool seen = false, flat = false;       // seen: the caller shows this to the viewer; flat: heard map-wide
 	bool mapped = true;                    // false: the event's own items, not the family's cue
+	std::string weaponSize;                // of an impact
 };
 struct Voice { std::string key, event; float seconds = 0.0f; };   // a line that started on a voice channel
 struct Counts { int played = 0, dropped = 0; };

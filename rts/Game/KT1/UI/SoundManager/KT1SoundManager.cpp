@@ -76,11 +76,14 @@ public:
 		std::string event = e.cue;
 		Options o;
 		o.variant = e.variant;
-		const bool weaponCue = event == "fire" || event == "impact" || event == "weapon_charge" || event == "barrel_start"
+		const bool hit = event == "impact" || event == "impact_unit" || event == "impact_water";
+		const bool weaponCue = event == "fire" || hit || event == "weapon_charge" || event == "barrel_start"
 			|| event == "barrel_loop" || event == "barrel_stop" || event == "beam_start" || event == "beam_loop" || event == "beam_stop";
-		if (o.variant.empty() && weaponCue) {
+		if (weaponCue && (hit || o.variant.empty())) {
 			const auto facts = SoundReads::Weapon(e.weapon);
-			o.variant = C::WeaponVariant(e.weapon > 0 && facts ? &*facts : nullptr);
+			const auto* weapon = e.weapon > 0 && facts ? &*facts : nullptr;
+			if (o.variant.empty()) o.variant = C::WeaponVariant(weapon);
+			if (hit) o.weaponSize = C::WeaponSize(weapon);
 		}
 		if (e.HasUnit()) {
 			if (event == "move_start") loops[e.unit] = player.Now() + C::LOOP_DELAY;
