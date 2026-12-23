@@ -19,7 +19,7 @@ constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what State::Save wri
 
 struct Config {
 	float wait_s = 1.6f;          // PLACEHOLDER near parity: still time before hiding
-	float radius_scale = 0.82f;   // PLACEHOLDER near parity: vision and radar while hidden
+	float radius_scale = 0.8f;    // PARITY: units.nx2 XSL0101_script.lua:60-83, vision and radar while hidden
 	float stealth_mu = 1.0f;      // DESIGN: own radar stealth field (decision 2026-12-11-self-stealth-field)
 	template<class S> void Describe(S& s) {
 		s.Field("wait_s", wait_s);
