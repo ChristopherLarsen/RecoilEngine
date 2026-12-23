@@ -16,11 +16,35 @@ KT1_CASE("START-COMMON-SEATS", "PARITY:lua.nx2 lua/simInit.lua:479-538: each fur
 	KT1_CHECK(FurtherSeats("0:Human:2", {{0, 1}}).empty());   // a player gone: no seat for them
 }
 
-KT1_CASE("START-COMMON-SEAT-SPOT", "a further player starts at their own spot, else the free one nearest their army, else beside it") {
-	const std::vector<Spot> spots{{0, 0}, {1000, 0}, {3000, 0}};
-	const std::vector<Spot> taken{{0, 0}};
-	KT1_CHECK(SeatSpot(spots, taken, 2, {0, 0}, 1).x == 3000);
-	KT1_CHECK(SeatSpot(spots, taken, 0, {0, 0}, 1).x == 1000);
-	KT1_CHECK(SeatSpot(spots, taken, -1, {3000, 0}, 1).x == 3000);
-	KT1_CHECK(SeatSpot({}, taken, -1, {500, 40}, 2).x == 756);
+KT1_CASE("START-COMMON-SEAT-LAYOUT", "PARITY:lua.nx2 lua/simInit.lua:479-538: a further player has a start of their own: the chosen spot when fixed, a drawn one when random") {
+	const std::vector<int32_t> teams{0, 1};
+	const std::vector<Seat> seats{{0, "", 2}};
+	const std::vector<Point> listed{{0, 0}, {1000, 0}, {3000, 0}}, starts{{0, 0}, {1000, 0}};
+	Spec fixed;
+	fixed.mode = "fixed";
+	fixed.points = listed;
+	fixed.alliances = {0, 1};
+	AddSeats(fixed, teams, seats, starts);
+	const Layout l = Assign(fixed);
+	KT1_CHECK(fixed.armies.size() == 3 && fixed.alliances[2] == 0);
+	KT1_CHECK(l.pointOf[0] == 1 && l.pointOf[1] == 2 && l.pointOf[2] == 3);
+
+	bool moved = false;
+	for (int seed = 1; seed <= 20; ++seed) {
+		Spec random;
+		random.mode = "random";
+		random.points = listed;
+		random.alliances = {0, 1};
+		random.seed = static_cast<float>(seed);
+		AddSeats(random, teams, {{0, "", -1}}, starts);
+		const Layout r = Assign(random);
+		KT1_CHECK(r.pointOf[0] != r.pointOf[2] && r.pointOf[1] != r.pointOf[2] && r.pointOf[2] >= 1);
+		moved = moved || r.pointOf[2] != 3;
+	}
+	KT1_CHECK(moved);
+
+	Spec bare;   // a map that lists no spot
+	bare.mode = "fixed";
+	AddSeats(bare, teams, seats, starts);
+	KT1_CHECK(bare.points.size() == 3 && bare.points[2].x == SEAT_GAP && bare.preferred.empty());
 }

@@ -203,19 +203,19 @@ std::string RaceLetter(const std::string& unit) {
 	}
 	return "a";
 }
+} // namespace
 
 // the further players of each common army, as the script gives them
-std::vector<MS::Seat> Further() {
+std::vector<MS::Seat> MatchStart::Further() {
 	if (MatchOptionsApi::Text("army_control", "") != "common") return {};
 	std::map<int32_t, int32_t> players;
 	for (const auto& p : CGameSetup::GetPlayerStartingData()) if (!p.spectator && teamHandler.IsValidTeam(p.team)) ++players[p.team];
 	for (const auto& bot : gameSetup->GetAIStartingDataCont()) players.erase(bot.team);   // 15-042: computers share with nobody
 	return MS::FurtherSeats(MatchFacts::Given("common_players").value_or(""), players);
 }
-} // namespace
 
 int32_t MatchStartApi::Seats(int32_t team) {
-	const std::vector<MS::Seat> further = Further();
+	const std::vector<MS::Seat> further = MatchStart::Further();
 	return 1 + static_cast<int32_t>(std::count_if(further.begin(), further.end(), [team](const MS::Seat& s) { return s.team == team; }));
 }
 
@@ -292,8 +292,9 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	spec.flexTolerance = MatchFacts::Number(v, "flex_tolerance", 0);
 	const std::vector<int32_t> teams = Teams();
 	const auto choices = Chosen(MatchFacts::Given(spec.mode == "fixed" ? "start_spots" : "start_group_points").value_or(""));
-	if (!choices.empty() || spec.mode == "balanced_mirrored") {
-		for (const auto& spot : ListedSpots(teams.size())) spec.points.push_back({spot.x, spot.z});
+	const size_t further = Further().size();   // a common army's further players have spots too
+	if (!choices.empty() || spec.mode == "balanced_mirrored" || further > 0) {
+		for (const auto& spot : ListedSpots(teams.size() + further)) spec.points.push_back({spot.x, spot.z});
 		spec.preferred.resize(teams.size());
 		for (size_t i = 0; i + 1 < choices.size(); i += 2) {
 			const auto team = std::find(teams.begin(), teams.end(), choices[i]);
@@ -345,6 +346,7 @@ void MatchStart::Begin() {
 	const std::vector<int32_t> teams = Teams();
 	size_t count = teams.size();
 	for (const auto& [team, p] : state.pointOf) if (p > 0) count = std::max(count, static_cast<size_t>(p));
+	for (const Seated& s : seated) if (s.point > 0) count = std::max(count, static_cast<size_t>(s.point));
 	const auto lists = PrebuiltLists(count);
 	int32_t made = 0;
 	for (const int32_t t : teams) {
@@ -353,6 +355,12 @@ void MatchStart::Begin() {
 		std::vector<int32_t> defs;
 		for (const std::string& name : lists[static_cast<size_t>(p->second) - 1]) defs.push_back(DefOf(name));
 		if (!defs.empty()) made += Prebuilt(t, defs);
+	}
+	for (const Seated& s : seated) {                    // each further player's own list, at their own spot
+		if (s.point < 1 || static_cast<size_t>(s.point) > lists.size()) continue;
+		std::vector<int32_t> defs;
+		for (const std::string& name : lists[static_cast<size_t>(s.point) - 1]) defs.push_back(DefOf(name));
+		if (!defs.empty()) made += Prebuilt(s.team, defs, &s.at);
 	}
 	if (made > 0) LOG("[MCH] prebuilt start: %d units created", made);
 }
@@ -370,12 +378,6 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 	const bool base = MatchStartApi::PrebuiltBase();
 	std::vector<MS::Point> points;
 	if (base) for (const auto& p : MatchFacts::MapPoints()) points.push_back({p.x, p.z});
-	const std::vector<MS::Seat> further = Further();
-	std::vector<MS::Spot> listed, taken;   // for the further players: the map's spots, and those in use
-	if (!further.empty()) {
-		for (const auto& p : ListedSpots(teams.size() + further.size())) listed.push_back({p.x, p.z});
-		for (const auto& [team, p] : state.spawned) taken.push_back({p.x, p.z});
-	}
 	for (const int32_t t : teams) {
 		std::string name = StartUnit(t);
 		const auto at = state.spawned.find(t);
@@ -396,14 +398,11 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 			LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, where.x, where.z, u != nullptr ? static_cast<int>(u->heading) : 0);
 		};
 		SpawnOne(place);
-		int32_t nth = 0;
-		for (const MS::Seat& seat : further) {
-			if (seat.team != t) continue;
-			const std::string own = seat.side.empty() ? std::string() : sideParser.GetStartUnit(seat.side);
+		for (const Seated& s : seated) {
+			if (s.team != t) continue;
+			const std::string own = s.side.empty() ? std::string() : sideParser.GetStartUnit(s.side);
 			name = own.empty() ? StartUnit(t) : own;
-			const MS::Spot spot = MS::SeatSpot(listed, taken, seat.point, {place.x, place.z}, ++nth);
-			taken.push_back(spot);
-			SpawnOne({spot.x, CGround::GetHeightReal(spot.x, spot.z), spot.z});
+			SpawnOne(s.at);
 		}
 	}
 }

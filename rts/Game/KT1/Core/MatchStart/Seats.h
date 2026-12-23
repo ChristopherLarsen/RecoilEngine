@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Core: the seats of a common army (army_control=common). PARITY:lua.nx2 lua/simInit.lua:479-538: every human army spawns its own
 // commander at its own start and the armies are merged after it lands, so the one army has each player's commander, stores and caps.
-// Ours shares one engine team from the start, so the further players' commanders and stores are given to it here. No engine include.
+// Ours shares one engine team from the start, so the further players are laid out and given their commanders here. No engine include.
 
 #ifndef KT1_CORE_MATCHSTART_SEATS_H
 #define KT1_CORE_MATCHSTART_SEATS_H
@@ -12,6 +12,8 @@
 #include <map>
 #include <string>
 #include <vector>
+
+#include "Game/KT1/Core/MatchStart/StartLayout.h"
 
 namespace KT1::Core::MatchStart {
 
@@ -45,23 +47,37 @@ inline std::vector<Seat> FurtherSeats(const std::string& listed, const std::map<
 	return out;
 }
 
-// DESIGN: a further player's start: their chosen map spot if free, else the free spot nearest their army's, else beside it
-struct Spot { float x = 0, z = 0; };
-constexpr float SEAT_GAP = 128;   // DESIGN: elmos; nearer than this a spot is taken, and the step beside an army's start
-inline Spot SeatSpot(const std::vector<Spot>& listed, const std::vector<Spot>& taken, int32_t chosen, Spot army, int32_t nth) {
-	const auto free = [&taken](const Spot& p) {
-		return std::none_of(taken.begin(), taken.end(), [&p](const Spot& t) {
-			return (p.x - t.x) * (p.x - t.x) + (p.z - t.z) * (p.z - t.z) < SEAT_GAP * SEAT_GAP;
-		});
+constexpr float SEAT_GAP = 128;   // DESIGN: elmos beside the army's start, on a map that lists no further spot
+
+// The further players take part in the start layout as armies of their own, after the teams: their chosen spot in fixed spawn, a
+// drawn one in the others, as the original's armies do before the merge. seats: those of the teams; starts: the teams' own start
+// positions, in the teams' order, used where the spec lists too few points.
+inline void AddSeats(Spec& spec, const std::vector<int32_t>& teams, const std::vector<Seat>& seats, const std::vector<Point>& starts) {
+	const size_t n = teams.size() + seats.size();
+	const auto Of = [&teams](int32_t team) {
+		return static_cast<size_t>(std::find(teams.begin(), teams.end(), team) - teams.begin());
 	};
-	if (chosen >= 0 && static_cast<size_t>(chosen) < listed.size() && free(listed[chosen])) return listed[chosen];
-	const Spot* best = nullptr;
-	float nearest = 0;
-	for (const Spot& p : listed) {
-		const float d = (p.x - army.x) * (p.x - army.x) + (p.z - army.z) * (p.z - army.z);
-		if (free(p) && (best == nullptr || d < nearest)) { best = &p; nearest = d; }
+	const bool listed = spec.points.size() >= n;
+	if (!listed) {
+		spec.points = starts;
+		std::map<int32_t, int32_t> nth;
+		for (const Seat& s : seats) {
+			const Point at = starts[Of(s.team)];
+			spec.points.push_back({at.x + SEAT_GAP * static_cast<float>(++nth[s.team]), at.z});
+		}
 	}
-	return best != nullptr ? *best : Spot{army.x + SEAT_GAP * static_cast<float>(nth), army.z};
+	spec.armies.resize(n);
+	if (spec.alliances.size() == teams.size()) {
+		for (const Seat& s : seats) {
+			const int32_t alliance = spec.alliances[Of(s.team)];
+			spec.alliances.push_back(alliance);
+		}
+	}
+	const bool chosen = listed && std::any_of(seats.begin(), seats.end(), [](const Seat& s) { return s.point >= 0; });
+	if (spec.preferred.empty() && !chosen) return;
+	spec.preferred.resize(n, 0);
+	for (size_t j = 0; j < seats.size(); ++j)
+		if (listed && seats[j].point >= 0) spec.preferred[teams.size() + j] = seats[j].point + 1;
 }
 
 } // namespace KT1::Core::MatchStart
