@@ -634,6 +634,48 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded uni
 	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:1815-1855, 1263-1291
+KT1_RATE_CASE("ORD-ACT-GUARD-LEAD-WORK-FIRST", "OR2b: the damaged lead's new structure or reclaim comes before mending it, a job the guard cannot do does not") {
+	const auto start = [](Rig& rig, const OrderView& work) {
+		rig.state.defs[DEF_BUILDER].Set(DefFlag::IsBuilder, true);
+		rig.Put(1, DEF_BUILDER, 0, 100, 100);
+		rig.Put(2, DEF_BUILDER, 0, 120, 100, 40);
+		rig.Put(5, DEF_TANK, 1, 160, 100);
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		rig.world.queues[2] = {work};
+		Actor a = rig.At(0);
+		CheckGuard(a, 1, 2, 7);
+		return rig.world.log.empty() ? std::string() : rig.world.log.back();
+	};
+	OrderView build = Order(CommandKind::Build, 9, 400);
+	build.id = -42;
+	build.numParams = 4;
+	{
+		Rig rig(testCase.StepsPerSecond());
+		KT1_CHECK_EQ(start(rig, build), std::string("insert 1 build 400"));
+	}
+	{
+		Rig rig(testCase.StepsPerSecond());
+		KT1_CHECK_EQ(start(rig, Order(CommandKind::Reclaim, 9, 5)), std::string("insert 1 reclaim 5"));
+	}
+	{
+		Rig rig(testCase.StepsPerSecond());
+		rig.world.notBuildable = -42;      // a higher tier's building, or a mobile giant
+		KT1_CHECK_EQ(start(rig, build), std::string("insert 1 repair 2"));
+		KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	}
+	{
+		Rig rig(testCase.StepsPerSecond());  // it mends already: the lead's new order takes it off
+		rig.world.notBuildable = -42;
+		start(rig, build);
+		rig.world.notBuildable = 0;
+		Actor a = rig.At(1);
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 build 400"));
+		KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-NATIVE-REPAIR", "an engine repair of the guarded builder is adopted once, then released for its site") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);

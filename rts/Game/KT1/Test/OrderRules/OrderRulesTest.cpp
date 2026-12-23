@@ -158,6 +158,8 @@ KT1_CASE("ORDR-TARGETS", "what may not be reclaimed, and the engine attack-move 
 	d.Set(DefFlag::Engineer, true);      // an unarmed builder keeps the order (ORD-003 v3 R9), if it has work it can do
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);
 	d.Set(DefFlag::Reclaims, true);
+	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);   // OR9a: no player's reclaim order, no work along the way
+	d.Set(DefFlag::PatrolHelper, true);
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Fight);
 	d.Set(DefFlag::HasAccepts, true);    // the engineers' own set has a patrol and no attack
 	d.accepts = BitOf(AcceptWord::Move);

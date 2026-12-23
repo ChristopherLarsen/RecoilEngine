@@ -47,6 +47,34 @@ KT1_CASE("FACG-ASSIST-CYCLE", "a factory cannot assist itself or create a guard 
 	KT1_CHECK(!s.CanAssist(1, 2) && s.CanAssist(1, 5));
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:742-782
+KT1_CASE("FACG-OR2C-CHAIN", "a helper is served by the first factory up its chain with an item to spare") {
+	KT1::Core::Rally::State s;
+	s.assist[3].of = 2;
+	s.assist[2].of = 1;
+	std::map<int32_t, bool> has;
+	const auto spare = [&has](int32_t f) { return has[f]; };
+	KT1_CHECK_EQ(s.AssistSource(3, 2, spare), -1);
+	has[1] = true;
+	KT1_CHECK_EQ(s.AssistSource(3, 2, spare), 1);       // 2 makes the one unit it was given
+	KT1_CHECK_EQ(s.AssistSource(2, 1, spare), 1);
+	has[2] = true;
+	KT1_CHECK_EQ(s.AssistSource(3, 2, spare), 2);
+	s.assist[1].of = 3;                                 // a loop serves nobody
+	KT1_CHECK_EQ(s.AssistSource(3, 2, spare), -1);
+}
+
+KT1_CASE("FACG-OR2C-SPARE", "what a factory can spare: its waiting items; the running one only from its own one-item loop") {
+	using namespace KT1::Core::Rally;
+	const int32_t two[] = {-3, 0, -4}, one[] = {-3};
+	KT1_CHECK(SpareOf(two, true, true, false).cmds == std::vector<int32_t>{-4} && !SpareOf(two, true, true, false).copyRunning);
+	KT1_CHECK(SpareOf(one, true, false, false).cmds.empty());
+	KT1_CHECK(SpareOf(one, true, true, false).cmds == std::vector<int32_t>{-3} && SpareOf(one, true, true, false).copyRunning);
+	KT1_CHECK(SpareOf(one, true, true, true).cmds.empty());                    // a helper's given job is no loop
+	KT1_CHECK(SpareOf(one, false, true, false).cmds == std::vector<int32_t>{-3} && !SpareOf(one, false, true, false).copyRunning);
+	KT1_CHECK(SpareOf({}, true, true, false).cmds.empty() && !SpareOf({}, true, true, false).copyRunning);
+}
+
 KT1_CASE("FACG-DS133-PRODUCT-NO-ASSIST-GUARD", "DS-000133: a finished unit does not inherit its factory's assist order") {
 	using KT1::Core::Rally::ProductInherits;
 	KT1_CHECK(!ProductInherits(true, 7, 7));    // the guard on the assisted factory

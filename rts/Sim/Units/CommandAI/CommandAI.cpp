@@ -765,6 +765,9 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 				};
 				if (!KT1::Core::Orders::FactoryGuardAdmits(isFactory(ud), target != nullptr, target != nullptr && isFactory(target->unitDef)))
 					return false;
+				// KT1 hook: OR2c, two factories with no unit in common.
+				if (target != nullptr && isFactory(ud) && !KT1::Core::Orders::SharesBuild(ud->buildOptions, target->unitDef->buildOptions))
+					return false;
 			}
 		} break;
 

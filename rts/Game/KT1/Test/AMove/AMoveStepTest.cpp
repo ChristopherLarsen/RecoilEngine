@@ -244,10 +244,7 @@ KT1_RATE_CASE("AM-HOLD-FIRE", "on hold fire the unit only drives") {
 
 KT1_RATE_CASE("AM-BUILDER", "an armed builder repairs near the route; an enemy ends the step; then it drives on") {
 	Run run;
-	Ord::DefFacts builder = Soldier();
-	builder.Set(Ord::DefFlag::Repairs, true);
-	builder.Set(Ord::DefFlag::IsBuilder, true);
-	run.world.Add(1, 0, 0, builder);
+	run.world.Add(1, 0, 0, Builder());
 	run.world.Add(2, 200, 0, Soldier()).health = 75;     // at the repair threshold: none (PARITY: CUnitPatrolTask.cpp:675)
 	run.world.Add(3, 250, 50, Soldier()).health = 74;
 	run.world.Add(4, 50, 300, Soldier()).health = 10;    // off the route
@@ -317,6 +314,31 @@ KT1_RATE_CASE("AM-BUILDER-EDGE", "an ally one float step below 90 % of health is
 		run.world.Add(1, 0, 0, Builder());
 		run.world.Add(2, 100, 0, Soldier()).health = row.health;
 		run.world.wrecks = {{4, 200, 0, 5}};                  // 200^2 is more than 100^2 x 2
+		run.Start(1, 1000, 0);
+		run.world.Take();
+		run.Step();
+		KT1_CHECK_EQ(run.world.Take(), std::string(row.want));
+	}
+}
+
+// PARITY:faf-re CUnitPatrolTask.cpp:549-557
+KT1_RATE_CASE("AM-BUILDER-WHO", "OR9a: a carrier with a build rate never works along the way, a commander only in a formation") {
+	struct Row { bool helper, chief, formation; const char* want; };
+	const Row rows[] = {
+		{true, false, false, "reclaim 1 4"},
+		{false, false, false, ""},
+		{false, false, true, ""},
+		{true, true, false, ""},
+		{true, true, true, "reclaim 1 4"},
+	};
+	for (const Row& row : rows) {
+		Run run;
+		Ord::DefFacts def = Builder();
+		def.Set(Ord::DefFlag::PatrolHelper, row.helper);
+		def.Set(Ord::DefFlag::Chief, row.chief);
+		run.world.formation = row.formation;
+		run.world.Add(1, 0, 0, def);
+		run.world.wrecks = {{4, 100, 0, 5}};
 		run.Start(1, 1000, 0);
 		run.world.Take();
 		run.Step();

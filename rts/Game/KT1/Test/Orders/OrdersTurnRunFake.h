@@ -106,6 +106,8 @@ public:
 	bool ShieldHasRoom(UnitId) override { return shield; }
 	bool SiteOrUpgrade(UnitId u) override { return u == upgrading; }
 	UnitId upgrading = NO_UNIT;
+	bool BuildsStructure(UnitId, int32_t buildId) override { return buildId != notBuildable; }
+	int32_t notBuildable = 0;        // a build order's id no unit here can place
 	bool Ring(UnitId, RingView&) override { return false; }
 	void SetRingSettled(UnitId, bool) override {}
 	void StartAMove(UnitId u, uint32_t tag, float, float, float) override {
@@ -128,6 +130,7 @@ public:
 			return false;
 		OrderView v;
 		v.kind = s.kind;
+		v.id = s.id;
 		v.internal = true;
 		v.tag = tag = nextTag++;
 		v.numParams = s.numParams;
@@ -168,6 +171,7 @@ struct Rig {
 		builder.Set(DefFlag::Repairs, true);
 		builder.Set(DefFlag::Assists, true);
 		builder.Set(DefFlag::Reclaims, true);
+		builder.Set(DefFlag::PatrolHelper, true);
 		state.defs[DEF_FACTORY].Set(DefFlag::FactoryOrPlant, true);
 		DefFacts& escort = state.defs[DEF_ESCORT];
 		escort.reach = 300;              // the pointer's range: not reach, and PointerOnly is never armed

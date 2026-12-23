@@ -45,6 +45,8 @@ enum class DefFlag : uint32_t {
 	Captures,          // canCapture with a build speed over 0 (a guard joins its guarded unit's capture)
 	Engineer,          // a mobile builder, not a factory: the original's ENGINEER category, ACU and SACU included
 	UnloadPaced,       // customParams spc_unload_interval over 0: riders go one at a time, that far apart (DESIGN)
+	PatrolHelper,      // looks for work along a patrol or attack-move: the def takes a player's reclaim order (OR9a)
+	Chief,             // a commander or support commander, by its target class: no such work on a plain attack-move
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 

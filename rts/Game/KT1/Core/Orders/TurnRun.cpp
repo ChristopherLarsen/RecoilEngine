@@ -438,7 +438,7 @@ constexpr float ENEMY_WEIGHT = 0.5f;
 // ORD-004 R3 to R6: choose one eligible job in the scan radius.
 void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
 	const bool repairs = def.Has(DefFlag::Repairs), reclaims = def.Has(DefFlag::Reclaims);
-	if (!repairs && !reclaims)
+	if ((!repairs && !reclaims) || !def.Has(DefFlag::PatrolHelper))   // OR9a, PARITY:faf-re CUnitPatrolTask.cpp:549
 		return;
 	const PatrolWork may = PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyShare(unit), a.port.EnergyEmpty(unit),
 	                                     a.params.massGate, a.params.energyGate);
@@ -610,6 +610,21 @@ Task GuardTask(Actor& a, UnitId unit) {
 	}
 }
 
+// OR2b, PARITY:faf-re CUnitGuardTask.cpp:1263-1291: only a structure, and one the guard can build itself
+static bool Mirrors(Actor& a, UnitId unit, UnitId lead, const OrderView& work) {
+	return WantsMirrorBuild(work, a.port.Building(lead) != NO_UNIT, *a.state.DefOf(unit)) && a.port.BuildsStructure(unit, work.id);
+}
+
+// OR2b, PARITY:faf-re CUnitGuardTask.cpp:1815-1855: the lead has a structure to start or reclaims something: the guard does
+// that with it before it mends it
+static bool LeadHasWork(Actor& a, UnitId unit, UnitId lead, const DefFacts& def) {
+	OrderView work;
+	if (!LeadWork(a, lead, work))
+		return false;
+	return Mirrors(a, unit, lead, work)
+		|| (def.Has(DefFlag::Reclaims) && WorkOf(work, FactsOfWork(a, lead, work), a.params.maxUnits).kind == WorkKind::Reclaim);
+}
+
 // PARITY:faf-re CUnitGuardTask.cpp:1829-1835: the guarded builder is about to build (a build order, no site yet): the
 // guard places the same building itself. Its own build step stays in front while the lead's order is unchanged; once the
 // site stands (or the lead's work changed) the step is taken back and the usual assist of the site follows.
@@ -617,7 +632,7 @@ static bool MirrorBuild(Actor& a, UnitId unit, const Task& task, std::vector<Ord
 	const bool haveOwn = !queue.empty() && IsOwnEntry(own, queue[0]) && queue[0].kind == CommandKind::Build;
 	OrderView lead;
 	const bool wants = task.kind == WorkKind::None && task.lead != NO_UNIT && LeadWork(a, task.lead, lead)
-		&& WantsMirrorBuild(lead, a.port.Building(task.lead) != NO_UNIT, *a.state.DefOf(unit));
+		&& Mirrors(a, unit, task.lead, lead);
 	if (haveOwn && wants && SameBuild(queue[0], lead))
 		return true;
 	if (haveOwn) {
@@ -779,6 +794,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		UnitView target;
 		activeSite = site != NO_UNIT && site != unit && site != guarded && a.port.Unit(site, target)
 			&& !target.dead && target.ally == me.ally && target.beingBuilt;
+		activeSite = activeSite || LeadHasWork(a, unit, guarded, *def);
 	}
 	if (mendingLead) {
 		if (!activeSite)
