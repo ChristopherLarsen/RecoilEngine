@@ -5,7 +5,6 @@
 #include "Game/KT1/Draw/WorldLooks/GoneFeaturePictures.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/GameVersion.h"
-#include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "SupComFeatureDrawSkip.h"
 
@@ -257,7 +256,7 @@ void CFeatureDrawerData::KeepGone(const CFeature* f)
 	KT1::Core::DrawHost::FeatureGoing going;
 	going.shown = !f->noDraw && !f->IsInVoid() && f->IsInLosForAllyTeam(gu->myAllyTeam);
 	going.seen = GoneSpotSeen(f->pos);
-	going.underWater = f->pos.y < CGround::GetWaterLevel(f->pos.x, f->pos.z, false);
+	going.madeOnSeaBed = f->madeOnSeaBed;
 	going.step = gs->frameNum;
 	if (!KT1::Core::DrawHost::Lingers(going))
 		return;
@@ -278,6 +277,7 @@ void CFeatureDrawerData::KeepGone(const CFeature* f)
 	p.uniforms = modelUniformsStorage.AddSlot(std::as_const(modelUniformsStorage).GetObjUniformsArray(f));
 	p.palette = f->paletteIndex;
 	p.fades = f->alphaFade;
+	p.inWater = f->IsInWater();
 	p.radius = f->GetDrawRadius();
 	p.pos = f->pos;
 	// GetMdlDrawMidPos goes by drawPos, which is not kept up for a feature far from the camera or masked (SupComFeatureDrawSkip)
@@ -307,7 +307,7 @@ void CFeatureDrawerData::UpdateGone()
 	}
 }
 
-// as UpdateObjectDrawFlags, for a feature on land that the viewer may see
+// as UpdateObjectDrawFlags, for a feature the viewer may see
 void CFeatureDrawerData::UpdateGoneDrawFlag(KT1::GoneFeaturePicture& p) const
 {
 	p.drawFlag = DrawFlags::SO_NODRAW_FLAG;
@@ -324,6 +324,9 @@ void CFeatureDrawerData::UpdateGoneDrawFlag(KT1::GoneFeaturePicture& p) const
 
 	if (cam->InView(p.midPos, p.radius)) {
 		p.drawFlag = faded ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG;
+
+		if (p.inWater)
+			p.drawFlag |= DrawFlags::SO_REFRAC_FLAG;
 
 		const CCamera* refl = CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL);
 		if (IWater::GetWater()->CanDrawReflectionPass() && refl->InView(p.midPos, p.radius) &&

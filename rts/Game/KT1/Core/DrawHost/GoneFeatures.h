@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw host, engine-free: a wreck or prop taken away where the viewer has no vision stays drawn until their vision covers
-// the spot. PARITY:faf-re sim/CWldSession.cpp:8650-8654, 8822-8826; entity/UserEntity.cpp:871-890. One under water goes at once.
+// the spot. PARITY:faf-re sim/CWldSession.cpp:8650-8654, 8822-8826; entity/UserEntity.cpp:871-890. One of the layer Seabed or Sub
+// goes at once (:881-883); a prop gets its layer once, when it is made (entity/Prop.cpp:448-449; Entity.cpp:2305-2352).
 // Drawing only: the feature itself is gone for everybody, nothing synced reads this.
 
 #ifndef KT1_CORE_DRAWHOST_GONEFEATURES_H
@@ -15,11 +16,14 @@
 
 namespace KT1::Core::DrawHost {
 
+// a feature's layer goes by the ground under it, not by its own height: a wreck afloat is of the sea bed, one in a dry pit is not
+constexpr bool OnSeaBed(float ground, float water) { return water > ground; }
+
 // a feature at the step it is taken away, for the local viewer
 struct FeatureGoing {
 	bool shown = false;        // it had a model that was drawn, whatever the camera's distance
 	bool seen = false;         // the viewer's vision covers its spot, or they have a full view
-	bool underWater = false;
+	bool madeOnSeaBed = false;
 	int32_t step = 0;
 };
 
@@ -27,7 +31,7 @@ struct FeatureGoing {
 constexpr float SETUP_SECONDS = 1.0f;
 
 inline bool Lingers(const FeatureGoing& f) {
-	return f.shown && !f.seen && !f.underWater && f.step > Rate::Steps(SETUP_SECONDS);
+	return f.shown && !f.seen && !f.madeOnSeaBed && f.step > Rate::Steps(SETUP_SECONDS);
 }
 
 // What is still drawn of gone features. Picture has an int `texture`; those of one texture are kept together.
