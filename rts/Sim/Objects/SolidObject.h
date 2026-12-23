@@ -187,6 +187,8 @@ public:
 	// NOTE: movetypes call this directly
 	void UpdateDirVectors(bool useGroundNormal, bool useObjectNormal, float dirSmoothing);
 	void UpdateDirVectors(const float3& uDir);
+	/// supcom: UpdateDirVectors with these arguments would write every direction vector as it is, bit for bit
+	bool SupComDirVectorsSettled(bool useGroundNormal, bool useObjectNormal, float dirSmoothing) const;
 
 	void CondUpdatePrevTransform();
 	void UpdatePrevFrameTransform();

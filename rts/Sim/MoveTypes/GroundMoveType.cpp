@@ -3,7 +3,9 @@
 // #undef NDEBUG
 
 #include "GroundMoveType.h"
+#include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
+#include "SupComHalfRate.h"
 #include "MoveDefHandler.h"
 #include "SupComAvoidSnapshot.h"
 #include "Components/MoveTypesComponents.h"
@@ -21,6 +23,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Game/KT1/Core/Move/BoxContact.h" // DS-000253
+#include "Game/KT1/Core/Move/IdleStep.h"
 #include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
@@ -676,9 +679,10 @@ bool CGroundMoveType::OwnerMoved(const short oldHeading, const float3& posDif, c
 	return true;
 }
 
-void CGroundMoveType::UpdatePreCollisions()
+bool CGroundMoveType::UpdatePreCollisions()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	bool reached = pathingArrived || pathingFailed;
  	ASSERT_SYNCED(owner->pos);
 	ASSERT_SYNCED(owner->heading);
  	ASSERT_SYNCED(currWayPoint);
@@ -716,27 +720,70 @@ void CGroundMoveType::UpdatePreCollisions()
 	pathManager->UpdatePath(owner, pathID);
 	}
 
-	if (owner->GetTransporter() != nullptr) return;
+	if (owner->GetTransporter() != nullptr) return reached;
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreSlope);
 	// Do not start a ground skid on the slope beneath a falling unit.
 	if (owner->IsFalling()) {
 		UpdateControlledDrop();
-		return;
+		return true;
 	}
 	owner->UpdatePhysicalStateBit(CSolidObject::PSTATE_BIT_SKIDDING, owner->IsSkidding() || OnSlope(1.0f));
 
 	if (owner->IsSkidding()) {
 		UpdateSkid();
-		return;
+		return true;
 	}
 
 	}
 
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreSpeed);
+	reached |= (math::fabs(oldSpeed) > 0.01f) != (math::fabs(newSpeed) > 0.01f);   // UpdateOwnerSpeed tells the script then
 	reversing = UpdateOwnerSpeed(math::fabs(oldSpeed), math::fabs(newSpeed), newSpeed);
 	oldSpeed = newSpeed = 0.f;
+	return reached;
+}
+
+bool CGroundMoveType::SupComHeadingSettled() const
+{
+	static const bool on = SupComSimSwitch::Get("SupComIdleHeading", true);
+	if (!on || (useMainHeading && !owner->weapons.empty()))
+		return false;
+	// ChangeHeading(owner->heading) returns before it writes wantedHeading in these: left to it
+	if (owner->IsFlying() || owner->GetTransporter() != nullptr || HeadingLocked())
+		return false;
+	return owner->SupComDirVectorsSettled(!owner->upright && owner->IsOnGround(), owner->IsInAir(), owner->unitDef->upDirSmoothing);
+}
+
+bool CGroundMoveType::SupComPreChangesNothing(bool idle)
+{
+	KT1::Core::Move::PreStepFacts f;
+	f.idle = idle && owner->GetTransporter() == nullptr && !owner->IsSkidding();
+	f.quiet = SupComQuiet();
+	if (!f.idle || !f.quiet)
+		return false;
+	f.waypointsSynced = currWayPoint.bitExactEquals(earlyCurrWayPoint) && nextWayPoint.bitExactEquals(earlyNextWayPoint);
+	f.pathStepEmpty = (pathManager->GetPathFinderType() == QTPFS_TYPE);
+	f.falling = owner->IsFalling();
+	f.onSlope = OnSlope(1.0f);
+	f.movingBit = owner->IsMoving();
+	f.reversing = reversing;
+	f.oldSpeed = oldSpeed; f.newSpeed = newSpeed; f.currentSpeed = currentSpeed; f.deltaSpeed = deltaSpeed;
+	return KT1::Core::Move::PreStepChangesNothing(f);
+}
+
+std::array<std::uint32_t, 16> CGroundMoveType::SupComPreWords() const
+{
+	std::array<std::uint32_t, 16> w{};
+	size_t i = 0;
+	const auto F = [&](float v) { std::memcpy(&w[i++], &v, sizeof(v)); };
+	F(owner->pos.x); F(owner->pos.y); F(owner->pos.z); F(owner->speed.w);
+	F(currWayPoint.x); F(currWayPoint.y); F(currWayPoint.z); F(nextWayPoint.x); F(nextWayPoint.y); F(nextWayPoint.z);
+	F(oldSpeed + 0.0f); F(newSpeed + 0.0f); F(currentSpeed); F(deltaSpeed);   // + 0: the two are reset, and minus zero reads as zero
+	w[i++] = static_cast<std::uint32_t>(owner->physicalState);
+	w[i++] = (reversing ? 1u : 0u) | (pathingArrived ? 2u : 0u) | (pathingFailed ? 4u : 0u) | (pushResistanceBlockActive ? 8u : 0u);
+	return w;
 }
 
 void CGroundMoveType::UpdateUnitPosition() {
@@ -1269,8 +1316,15 @@ bool CGroundMoveType::FollowPath(int thread)
 		earlyNextWayPoint.y = -1.0f;
 
 		setHeading = HEADING_CHANGED_STOP;
-		auto& event = Sim::registry.get<ChangeMainHeadingEvent>(owner->entityReference);
-		event.changed = true;
+		// supcom: a standing unit whose direction vectors would be written as they are needs no serial heading step
+		const bool settled = SupComHeadingSettled();
+		if (settled) SupComHalfRate::MarkHeadingSettled(owner->id);
+		if (settled && !SupComExactVerify::On()) {
+			wantedHeading = owner->heading;
+		} else {
+			auto& event = Sim::registry.get<ChangeMainHeadingEvent>(owner->entityReference);
+			event.changed = true;
+		}
 	} else {
 		#ifdef PATHING_DEBUG
 		if (DEBUG_DRAWING_ENABLED) {
