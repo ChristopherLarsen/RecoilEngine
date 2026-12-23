@@ -110,11 +110,15 @@ KT1_CASE("ANM-ARA-03", "special aim arms at the energy threshold and a 31-frame 
 		&Ara::ShotInput::submerged, &Ara::ShotInput::arriving}) {
 		in.*gate = true;
 		KT1_CHECK(!Ara::AimShot(charge, in, 100, 10, rearmGapFrames));
+		in.energy = 99;
+		KT1_CHECK(!Ara::AimShot(charge, in, 100, 10, rearmGapFrames));   // short of energy as well: still no aim
+		in.energy = 100;
 		KT1_CHECK(Ara::BlockShot(charge, in, 100, 10, 6));
 		in.*gate = false;
 	}
 	in.energy = 99;
-	KT1_CHECK(!Ara::AimShot(charge, in, 100, 11, rearmGapFrames));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 11, rearmGapFrames));    // it aims without arming (OverchargeWeapon.lua:171-206)
+	KT1_CHECK(Ara::BlockShot(charge, in, 100, 11, 6));               // and does not fire
 	KT1_CHECK_EQ(charge.armedAt, -1);
 	KT1_CHECK_EQ(charge.lastAim, -1);
 	in.energy = 100;
