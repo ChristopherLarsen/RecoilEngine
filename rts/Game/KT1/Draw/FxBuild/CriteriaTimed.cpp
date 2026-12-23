@@ -104,7 +104,7 @@ void MainBlast(Step& st, const DeathRec& d) {
 	// PARITY: lua/defaultexplosions.lua:318-326, 329, 346: the flash and the debris come on every layer, but debris made under water
 	// is gone at once, with no splash (DestroyOnWater; faf-re projectile/Projectile.cpp:650-652, read by Windows)
 	if (radius > 0.0f) Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
-	if (st.env.optional && !(d.medium == DeathMedium::Water && d.pos.y < 0.0f)) DeathDebris(st, d);
+	if (st.env.optional && d.pos.y >= 0.0f) DeathDebris(st, d);
 	st.s.stats.chunks += static_cast<uint32_t>(ThrowChunks(st.s.chunks, st.c.chunks, unit, d.chunks, st.now, st.s.random));
 	// PARITY: lua/defaultexplosions.lua:240-275: the mark is 0.25 x (SizeX + SizeZ) map units over its full width (engine/Sim.lua:211-224 CreateDecal), which is
 	// the bound its sets were chosen by. Without sets the footprint stands in (engine squares of one map unit), then the radius

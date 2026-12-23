@@ -478,6 +478,37 @@ KT1_RATE_CASE("FXEV-ONE-TIMELINE", "with one timeline the criteria death has the
 	KT1_CHECK_EQ(r.out.spawns.back().length, 2.0f);              // the effect's size number
 }
 
+KT1_RATE_CASE("FXEV-WRECK-SHALLOWS", "a wreck in the shallows waits for the main blast and smokes as one on land, killed or reclaimed; in other water it does neither") {
+	// PARITY: lua/sim/Unit.lua:1828: the smoke is the Land layer's; faf-re unit/CUnitMotion.cpp:2129: the shallows are Land
+	using Footing = UnitNow::Footing;
+	struct Place { float y, ground; Footing footing; DeathMedium medium; };     // elmos
+	for (const Place& place : {Place{0.0f, 0.0f, Footing::None, DeathMedium::Land}, Place{-4.0f, -4.0f, Footing::Land, DeathMedium::Land},
+			Place{-4.0f, -4.0f, Footing::Seabed, DeathMedium::Water}, Place{0.0f, -40.0f, Footing::None, DeathMedium::Water}})
+		for (const bool reclaimed : {false, true}) {
+			Rig r;
+			r.AllRows();
+			Units(r);
+			r.config.death.one_timeline = true;
+			r.config.death.wreck_smoke_set = "WS";
+			DeathData(r);
+			r.Init();
+			r.world.ground = place.ground;
+			UnitGoneIn in{7, Land(2)};
+			in.now.pos.y = place.y;
+			in.now.footing = place.footing;
+			in.quiet = reclaimed;
+			OnUnitDestroyed(r.Env(10), in);
+			const bool land = place.medium == DeathMedium::Land;
+			if (!reclaimed) KT1_CHECK(r.Get<CritDeath>().medium == place.medium);
+			KT1_CHECK_EQ(r.state.hideWaits.size(), size_t(land));
+			OnFeatureCreated(r.Env(11), 5, 1, {110.0f, place.y, 100.0f});
+			KT1_CHECK_EQ(r.out.hideFeatures.size(), size_t(land && !reclaimed));     // a reclaimed unit has no blast to wait for
+			int smokes = 0;
+			for (const PendingSet& p : r.state.pending) smokes += p.set == r.defs.death.wreckSmoke;
+			KT1_CHECK_EQ(smokes, land ? 2 : 0);
+		}
+}
+
 KT1_RATE_CASE("FXEV-DEATH-SCRIPT", "a scripted death plays its steps in place of the sets by size and of the giant's blast") {
 	Rig r;
 	r.AllRows();

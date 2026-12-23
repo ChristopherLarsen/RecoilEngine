@@ -355,6 +355,23 @@ KT1_CASE("FXC-MARK-COUNT", "a death lays as many ordinary marks as its event say
 	}
 }
 
+KT1_CASE("FXC-SHALLOWS", "a death in the shallows is one on land: its body stands until the blast and its wreck smokes; only the debris under water is left out") {
+	for (const float y : {0.0f, -4.0f}) {
+		Rig rig;
+		rig.c.criteria.debris_cap = 100;
+		Fx::CritDeath e;
+		e.unit = 77;
+		e.pos = {500, y, 600};
+		e.medium = Fx::DeathMedium::Land;
+		e.bound = e.mainS = 1.0f;
+		OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, {}, 3.0f);
+		KT1_CHECK_EQ(rig.s.dying.size(), size_t(1));
+		rig.Step(4.01f);
+		KT1_CHECK(rig.s.stats.plumes > 0u);
+		KT1_CHECK_EQ(rig.s.stats.debris > 0u, y >= 0.0f);
+	}
+}
+
 KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one blast then, of that size, and none before; under water the flash without debris") {
 	for (const bool deep : {false, true}) {
 		Rig rig;

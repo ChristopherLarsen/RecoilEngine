@@ -333,13 +333,19 @@ void AwaitWreck(const FxEnv& env, const UnitGoneIn& in, const SynUnitDef& d, int
 	env.state.hideWaits.push_back(w);
 }
 
+// PARITY: lua/sim/Unit.lua:1828 and lua/defaultexplosions.lua:233: a death goes by the unit's layer. One in the shallows, above its
+// switch depth, is on Land (faf-re unit/CUnitMotion.cpp:2129), as QueueDeathSets has it
+DeathMedium MediumOf(const FxEnv& env, const UnitNow& u) {
+	const DeathMedium medium = MediumOfDeath(env.config.criteria, u.pos.y, env.world.groundHeight(env.world.ctx, u.pos.x, u.pos.z));
+	return medium == DeathMedium::Water && u.footing == UnitNow::Footing::Land ? DeathMedium::Land : medium;
+}
+
 // PARITY: lua/sim/Unit.lua CreateWreckageProp: the wreck a reclaimed unit leaves on land smokes as any other. A captured unit leaves
 // none: its wait runs out unused
 void QuietWreck(const FxEnv& env, const UnitGoneIn& in) {
 	if (!env.config.core.criteria_owns_hits || !env.config.death.one_timeline || in.now.beingBuilt) return;
 	const SynUnitDef* d = UnitDef(env, in.now.defId);
-	const Vec3& p = in.now.pos;
-	if (d == nullptr || MediumOfDeath(env.config.criteria, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z)) != DeathMedium::Land) return;
+	if (d == nullptr || MediumOf(env, in.now) != DeathMedium::Land) return;
 	AwaitWreck(env, in, *d, env.step, true);
 }
 
@@ -348,7 +354,7 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 	if (!env.config.core.criteria_owns_hits) return;   // crit_fx_off: the gadget is off; port 02-078 #5: a killed construction site still gets the main blast and debris (PARITY: 02-078)
 	const CriteriaTimingConfig& c = env.config.criteria;
 	const Vec3& p = in.now.pos;
-	const DeathMedium medium = MediumOfDeath(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	const DeathMedium medium = MediumOf(env, in.now);
 	const bool one = env.config.death.one_timeline && times.main >= 0;
 	if (Mapped(env.config, "UnitDestroyed", "CritDeath")) {
 		CritDeath e;
@@ -358,10 +364,9 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
-		// PARITY: lua/defaultexplosions.lua:233-275: a unit on the Land layer marks the ground. So does one in the shallows, above its
-		// switch depth, and a shot down aircraft, which is on Land before its impact (faf-re unit/CUnitMotion.cpp:2129, :2146-2160)
-		const bool onLand = medium == DeathMedium::Land || in.now.footing == UnitNow::Footing::Land;
-		e.marks = static_cast<uint8_t>(onLand ? std::clamp(times.marks, 0, 255) : 0);   // DESIGN: the field's range
+		// PARITY: lua/defaultexplosions.lua:233-275: a unit on the Land layer marks the ground. So does a shot down aircraft, which is
+		// on Land before its impact (faf-re unit/CUnitMotion.cpp:2146-2160)
+		e.marks = static_cast<uint8_t>(medium == DeathMedium::Land ? std::clamp(times.marks, 0, 255) : 0);   // DESIGN: the field's range
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());

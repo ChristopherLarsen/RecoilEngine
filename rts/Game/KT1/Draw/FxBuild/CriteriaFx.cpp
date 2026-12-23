@@ -64,7 +64,7 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	d.xsize = def.xsize;
 	d.zsize = def.zsize;
 	d.chunks.pos = e.pos;
-	d.chunks.overWater = d.medium == DeathMedium::Water;
+	d.chunks.overWater = d.medium == DeathMedium::Water || e.pos.y < 0.0f;     // the shallows are Land, their water is still water
 	d.chunks.heading = e.heading;
 	d.chunks.team = e.team;
 	d.chunks.faction = def.faction;

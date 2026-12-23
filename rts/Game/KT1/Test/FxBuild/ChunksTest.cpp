@@ -137,10 +137,10 @@ KT1_CASE("FXC-CHUNK-LAND", "it lands on the ground with dust and in the water wi
 	}
 }
 
-KT1_CASE("FXC-CHUNK-DEATH", "a death throws its chunks at its main blast; one under water throws only those that start above the surface") {
+KT1_CASE("FXC-CHUNK-DEATH", "a death throws its chunks at its main blast; one under water, the shallows of the Land layer too, throws only those that start above the surface") {
 	// a cube of 2 map units throws from 0.16 to 0.96 map units over its base (1.3 to 7.7 elmos)
 	struct Place { float y; bool water, some, all; };
-	for (const Place& place : {Place{20.0f, false, true, true}, Place{-20.0f, false, true, true}, Place{0.0f, true, true, true},
+	for (const Place& place : {Place{20.0f, false, true, true}, Place{-4.0f, false, true, false}, Place{-8.0f, false, false, false}, Place{0.0f, true, true, true},
 			Place{-4.0f, true, true, false}, Place{-8.0f, true, false, false}}) {
 		FxBuildConfig c;
 		c.criteria.chunks.count_lo = c.criteria.chunks.count_hi = 50.0f;
@@ -166,7 +166,7 @@ KT1_CASE("FXC-CHUNK-DEATH", "a death throws its chunks at its main blast; one un
 		KT1_CHECK_EQ(s.stats.chunks > 0u, place.some);
 		KT1_CHECK_EQ(s.stats.chunks >= static_cast<uint32_t>(least), place.all);
 		KT1_CHECK_EQ(s.chunks.size(), static_cast<size_t>(s.stats.chunks));
-		for (const Chunk& k : s.chunks) KT1_CHECK(!place.water || k.from.y >= 0.0f);
+		for (const Chunk& k : s.chunks) KT1_CHECK(k.from.y >= 0.0f);     // PARITY: DestroyOnWater goes by the piece, not the unit (faf-re projectile/Projectile.cpp:650-652)
 		if (place.some) KT1_CHECK(s.chunks[0].faction == Fx::Faction::Hadean);
 	}
 }
