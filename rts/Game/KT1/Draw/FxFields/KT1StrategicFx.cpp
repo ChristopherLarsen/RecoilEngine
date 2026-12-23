@@ -42,7 +42,7 @@ constexpr const char* NAME = "StrategicFx";
 constexpr int DRAW_ORDER = 6950;             // DESIGN: after the other effects, as the widgets draw after the gadgets
 constexpr size_t WAITING_MAX = 4096;         // DESIGN: events kept while no frame is drawn
 constexpr float TAC_TRAIL_S = 0.6f;          // DESIGN: StrategicShots.cpp
-constexpr int STEPS_MAX = 90;                // DESIGN: steps caught up after a gap; older ones are skipped
+constexpr float CATCH_UP_S = 3.0f;            // DESIGN: seconds of steps caught up after a gap; older ones are skipped
 constexpr float TAC_LOST_S = 2.0f;           // DESIGN: a missile not heard of for so long is forgotten
 constexpr float TAC_BURST_S = 0.7f, LIFT_S = 0.5f, TURN_S = 1.2f;   // DESIGN
 
@@ -495,7 +495,7 @@ void StrategicRule::Genesis(const DrawContext& ctx) {
 		ClearEvents();
 		std::erase_if(waiting, [step](const Waiting& w) { return w.step > step; });
 	}
-	if (lastStep < 0 || step < lastStep || step - lastStep > STEPS_MAX) lastStep = step - 1;
+	if (lastStep < 0 || step < lastStep || step - lastStep > Core::Rate::Steps(CATCH_UP_S)) lastStep = step - 1;
 	while (lastStep < step) Step(++lastStep);
 	now = (static_cast<float>(step) + ctx.facts.StepFraction()) * Core::Rate::StepSeconds();
 	births.Run(now, &StrategicRule::Within);

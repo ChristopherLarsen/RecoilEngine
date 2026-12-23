@@ -8,6 +8,7 @@
 #include <array>
 #include "SameInView.h"
 #include <cstdlib>
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/HudData.h"
 #include <string_view>
 
@@ -63,7 +64,7 @@ constexpr float GLIDE = 0.3f;             // DESIGN: seconds
 constexpr float FIT = 2.2f;               // PLACEHOLDER: camera distance an elmo of group radius
 constexpr float CLOSEST = 600.0f;         // PLACEHOLDER
 constexpr float GIVE_UP = 60.0f;          // PLACEHOLDER: seconds (UI-SPEC 3.3)
-constexpr int LOST_TICKS = 120;           // PLACEHOLDER: ticks a destroyed unit's groups wait for its replacement
+constexpr float LOST_S = 4.0f;            // PLACEHOLDER: seconds a destroyed unit's groups wait for its replacement
 constexpr float NOTE_GAP = 0.25f;         // DESIGN: seconds between two notes
 constexpr int RIGHT = 3;                  // DESIGN: the mouse button
 constexpr int GROUPS = 10;                // DESIGN
@@ -607,7 +608,7 @@ private:
 			lost.erase(found);
 		}
 		fresh.clear();
-		std::erase_if(lost, [](auto& item) { return ++item.second.age > LOST_TICKS; });
+		std::erase_if(lost, [most = Core::Rate::Steps(LOST_S)](auto& item) { return ++item.second.age > most; });
 	}
 
 	void AutoSelect() {                   // UI-SPEC 3.3, UIA-007: the camera at the start, the selection after the command unit's arrival
