@@ -100,6 +100,8 @@ KT1_CASE("ANM-ARA-02", "gun tracks work but blocks shots, verifies horizontal ra
 	KT1_CHECK_EQ(Ara::BarrelPitch(Ara::PITCH_MIN - 1), -Ara::PITCH_MIN);
 	KT1_CHECK(Ara::GunPitchReady(Ara::PITCH_MAX + 0.0009f));
 	KT1_CHECK(!Ara::GunPitchReady(Ara::PITCH_MIN - 0.0011f));
+	// a tank 4 map units in front, from the gun's pivot: about 11 degrees down
+	KT1_CHECK(Ara::GunPitchReady(std::atan2(1.8f - 8.3f, 32.0f)));
 }
 
 KT1_CASE("ANM-ARA-03", "special aim arms at the energy threshold and a 31-frame gap starts a fresh charge") {
