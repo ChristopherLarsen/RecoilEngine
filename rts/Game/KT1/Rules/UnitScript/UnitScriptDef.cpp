@@ -548,6 +548,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end())
 		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
+	U.walksBack = Param(def.customParams, "walk_directional", 0.0f) == 1.0f;
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	{   // airfx-hover-naval-bones: the original's named effect bones
 		const auto find = [&](const std::string& n) { return in.P(n); };

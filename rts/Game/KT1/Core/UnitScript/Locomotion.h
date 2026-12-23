@@ -82,8 +82,10 @@ inline LandCycle StepLandCycle(UnitAnim::UnitState& u, bool moving, bool turning
 	u.rate = u.sl = u.sr = 0;
 	if (HasLandCycle(u.loco) && !lock && effective == u.loco) {
 		if (moving) {
-			// A walker runs its cycle forward even when backing up. Wheels roll in reverse.
-			u.rate = u.sl = u.sr = (u.loco == UnitAnim::L_LEGS ? u.speed : u.vs) / u.stride;
+			// A walker runs its cycle forward even when backing up. Wheels roll in reverse, and so does the walk of the units whose script
+			// asks for it. PARITY:RE CAnimationManipulator::ManipulatorUpdate, mDirectionalAnim: the rate is negated against the facing
+			const float pace = u.walksBack && u.vs < 0 ? -u.speed : u.speed;
+			u.rate = u.sl = u.sr = (u.loco == UnitAnim::L_LEGS ? pace : u.vs) / u.stride;
 		} else if (u.spin && turning) {
 			u.rate = u.sr = u.turn > 0 ? spinRate : -spinRate;
 			u.sl = -u.sr;

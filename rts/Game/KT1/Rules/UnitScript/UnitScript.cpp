@@ -75,6 +75,7 @@ void CKT1UnitScript::RestoreModel() {
 	if (state) {   // knees and plantFall are derived from the definition, not saved with the unit state
 		state->unit.knees = definition->unit.knees;
 		state->unit.plantFall = definition->unit.plantFall;
+		state->unit.walksBack = definition->unit.walksBack;
 		// Unpack runs before the unit definition is bound. Restore derived weapon delays here.
 		auto& weapons = state->unit.W;
 		for (size_t i = 0; i < weapons.size() && i < definition->weapons.size(); ++i)
