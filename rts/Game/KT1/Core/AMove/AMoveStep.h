@@ -108,7 +108,7 @@ public:
 struct Choice {                      // Pick's answer
 	UnitId target = Orders::NO_UNIT;
 	bool primary = false;            // weapon 1 takes it
-	UnitId harmless = Orders::NO_UNIT;   // only without a target: the nearest unarmed enemy in sight it could hit (a PointerOnly escort: the nearest enemy of any kind within its halt radius)
+	UnitId harmless = Orders::NO_UNIT;   // only without a target, for a PointerOnly escort: the enemy it halts for
 };
 
 // the walk's reused buffers
