@@ -296,6 +296,8 @@ private:
 	bool SteersAhead() const;
 	/// open ground all along, with room elmos on each side of the footprint
 	bool LineOpen(const float3& a, const float3& b, float room) const;
+	/// whether the line to p runs into a standing unit near by, once the path was planned round one
+	bool LineHeld(const float3& opos, const float3& p) const;
 	/// whether the footprint fits all along the straight line from a to b
 	bool LineFits(const float3& a, const float3& b, bool structures = false) const;
 	bool DirectLineClear();

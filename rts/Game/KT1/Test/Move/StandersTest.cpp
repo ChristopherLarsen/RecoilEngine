@@ -22,6 +22,31 @@ KT1_CASE("PTH-002-I-STUCK", "PTH-002-I: a unit is stuck after more than 30 ticks
 	KT1_CHECK(StuckAtRest(31, 10));
 }
 
+KT1_CASE("PTH-002-I-PRESSED", "a unit pressed on a structure comes to rest and its order ends; with the place forgotten it is pushed back each second and never does") {
+	constexpr int fps = 30;
+	const auto endsAt = [](bool remembers) {
+		int refused = 0, still = 0;
+		bool off = false;   // pushed back: the next step fits
+		for (int frame = 1; frame <= 60 * fps; frame++) {
+			if (refused >= fps)
+				refused = RefusedAfterLook(remembers);
+			if (off) {
+				off = false;
+				still = 0;
+				continue;
+			}
+			off = (refused == 0);   // one push back per place
+			refused++;
+			still = off ? 0 : still + 1;
+			if (StuckAtRest(still, fps))
+				return frame;
+		}
+		return -1;
+	};
+	KT1_CHECK_EQ(endsAt(false), -1);
+	KT1_CHECK(endsAt(true) > 3 * fps && endsAt(true) < 4 * fps);
+}
+
 KT1_CASE("PTH-002-I-NETCOUNT", "the net count of slow updates without headway goes up to its limit and down by one") {
 	constexpr int limit = 6;
 	int count = 0;
