@@ -334,6 +334,30 @@ bool RelationsApi::MayShare(int from, int to) {
 		relations != nullptr && relations->Neutral(from, to), Out(from), Out(to));
 }
 
+bool RelationsApi::PacketGift(bool observer, int from, int to, float metal, float energy, const std::vector<int32_t>& units) {
+	const std::string mode = MatchOptionsApi::Text("gift_units", "all");
+	const bool may = MayShare(from, to);
+	const auto pass = RL::PacketGiftAllowed(observer, may, mode);
+	if (!pass.resources) {
+		LOG("[MCH] a gift of army %d to army %d refused: %s", from, to, observer ? "from an observer" : "not two allied armies in play");
+		return true;
+	}
+	Relations* relations = Relations::Find();
+	if (relations == nullptr) return false;
+	const CTeam& giver = *teamHandler.Team(from);
+	const auto part = [](float amount, float stored) { return amount > 0 && stored > 0 ? std::min(1.0f, amount / stored) : 0.0f; };
+	const float shareM = part(metal, giver.res.metal), shareE = part(energy, giver.res.energy);
+	if (shareM > 0) relations->GiveResource(from, to, 0, shareM);
+	if (shareE > 0) relations->GiveResource(from, to, 1, shareE);
+	if (pass.units && !units.empty()) {
+		std::vector<int32_t> done, refused;
+		relations->GiveUnits(from, to, units, mode, done, refused);
+	}
+	return true;
+}
+
+bool RelationsApi::HandsOverArmies() { return Relations::Find() == nullptr; }
+
 void RelationsApi::BookOverflow(const Core::Economy::EconomyStep& step) {
 	Relations* relations = Relations::Find();
 	if (relations == nullptr) return;

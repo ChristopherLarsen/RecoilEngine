@@ -19,6 +19,7 @@
 #include "Game/CommandMessage.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/MatchObservers/MatchObserversApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -981,6 +982,18 @@ void CGame::ClientReadNet()
 					pckt >> metalShare;
 					pckt >> energyShare;
 
+					{	// KT1 hook: RR-2 as a player's gift below
+						netcode::UnpackPacket ids(packet, fixedLen);
+						std::vector<int32_t> gifts;
+						for (int32_t i = 0; i < numUnitIDs; i++) {
+							int16_t unitID;
+							ids >> unitID;
+							gifts.push_back(unitID);
+						}
+						if (KT1::RelationsApi::PacketGift(false, srcTeamID, dstTeamID, metalShare, energyShare, gifts))
+							break;
+					}
+
 					CTeam* srcTeam = teamHandler.Team(srcTeamID);
 					CTeam* dstTeam = teamHandler.Team(dstTeamID);
 
@@ -1108,6 +1121,25 @@ void CGame::ClientReadNet()
 
 				const int32_t srcTeamID = playerHandler.Player(playerNum)->team;
 				const uint8_t dstTeamID = inbuf[2];
+
+				{	// KT1 hook: RR-2 a gift goes to an ally only, and as the match options allow
+					std::vector<int32_t> gifts;
+					if (static_cast<bool>(inbuf[3])) {
+						for (const int32_t unitID: selectedUnitsHandler.netSelected[playerNum]) {
+							const CUnit* unit = unitHandler.GetUnit(unitID);
+
+							if (unit != nullptr && unit->team == srcTeamID && !unit->UnderFirstPersonControl() && !unit->IsCrashing())
+								gifts.push_back(unitID);
+						}
+					}
+					const float metal = *reinterpret_cast<const float*>(&inbuf[4]), energy = *reinterpret_cast<const float*>(&inbuf[8]);
+					if (KT1::RelationsApi::PacketGift(playerHandler.Player(playerNum)->spectator, srcTeamID, dstTeamID, metal, energy, gifts)) {
+						if (static_cast<bool>(inbuf[3]))
+							selectedUnitsHandler.netSelected[playerNum].clear();
+						AddTraffic(playerNum, packetCode, dataLength);
+						break;
+					}
+				}
 
 				CTeam* srcTeam = teamHandler.Team(srcTeamID);
 				CTeam* dstTeam = teamHandler.Team(dstTeamID);
@@ -1240,10 +1272,12 @@ void CGame::ClientReadNet()
 						const size_t  numControllersInGiverTeam = numPlayersInGiverTeam + numTotAIsInGiverTeam;
 
 						bool giveAwayOk = false;
+						// KT1 hook: RR-2 the player leaves the army, but hands nothing over: the match options say what becomes of it
+						const bool handsOver = KT1::RelationsApi::HandsOverArmies() && KT1::RelationsApi::MayShare(giverTeam, toTeam);
 
 						if ((giveAwayOk = (giverTeam == player->team))) {
 							// player is giving stuff from his own team
-							if (numPlayersInGiverTeam == 1) {
+							if (numPlayersInGiverTeam == 1 && handsOver) {
 								teamHandler.Team(giverTeam)->GiveEverythingTo(toTeam);
 							} else {
 								player->StartSpectating();
@@ -1257,7 +1291,8 @@ void CGame::ClientReadNet()
 
 						if (giveAwayOk && (numControllersInGiverTeam == 1)) {
 							// team has no controller left now
-							teamHandler.Team(giverTeam)->GiveEverythingTo(toTeam);
+							if (handsOver)
+								teamHandler.Team(giverTeam)->GiveEverythingTo(toTeam);
 							teamHandler.Team(giverTeam)->SetLeader(-1);
 						}
 
