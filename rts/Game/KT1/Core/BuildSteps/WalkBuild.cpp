@@ -202,8 +202,7 @@ bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, Wo
 	// a carrier builds inside itself; a factory's assistant stands set up; a guard repairing its unit is already helping
 	call.immediate = d.command || d.factory || At(builder).carrier || key.kind == WorkKind::Factory
 		|| At(builder).guardRepair;
-	call.latencySteps = (key.kind == WorkKind::Feature || key.kind == WorkKind::Unit) ? values.reclaimLatency
-		: values.workLatency;
+	call.latencySteps = StartLatency(key.kind, values.workLatency, values.reclaimLatency);
 	// DS-000119 (REQ ORD-006 v4 R2; PARITY: the original's build, repair and reclaim tasks wait until the builder arm is on
 	// target; capture does not). The arm's unfold is its own wait: the latency after it is the work start latency.
 	call.armGated = values.armTurn > 0 && d.hasArm && key.kind != WorkKind::Capture && key.kind != WorkKind::Factory

@@ -3,7 +3,6 @@
 //   Values(t): a test's      Launch(u, x, y, z[, target]) -> launched
 //   Redirected() -> { unit, missile, x, z, fromX, fromZ, toX, toZ, ... }, Ended() -> { kind, dead, owner, ... }: of this step
 //   Get(u) -> store, prog, auto, def    Set(u, "store" | "prog" | "auto", v)    Missiles() -> ids    Interceptors() -> ids
-//   PickRedirect(x, z, offset) -> x, z, angle (the redirect draw, SPC-011-G)
 //   Missile(id, field)  Icpt(id, field) -> a number or boolean (field names of spc_silo.lua's records)   Shot(id) -> x, z, sx, sz, by, ally
 
 #include <string>
@@ -110,15 +109,6 @@ int LEnded(lua_State* L) {        // of this step
 	PushList(L, end);
 	return 1;
 }
-int LPickRedirect(lua_State* L) {   // (x, z, offset) -> x, z, angle: the redirect draw (SPC-011-G); advances the synced generator
-	Silo* r = Self(L);
-	const float x = luaL_checkfloat(L, A1), z = luaL_checkfloat(L, A2), off = luaL_checkfloat(L, A3);
-	const float a = r->RedirectAngle();
-	lua_pushnumber(L, x + off * math::cos(a));
-	lua_pushnumber(L, z + off * math::sin(a));
-	lua_pushnumber(L, a);
-	return 3;
-}
 int LMissiles(lua_State* L) { return PushIds(L, Self(L)->state.missiles); }
 int LInterceptors(lua_State* L) { return PushIds(L, Self(L)->state.interceptors); }
 
@@ -191,7 +181,7 @@ int LIcpt(lua_State* L) {
 
 void Silo::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Launch", LLaunch}, {"Redirected", LRedirected}, {"Ended", LEnded}, {"Get", LGet},
-		{"Set", LSet}, {"Missiles", LMissiles}, {"Interceptors", LInterceptors}, {"Missile", LMissile}, {"Shot", LShot}, {"Icpt", LIcpt}, {"PickRedirect", LPickRedirect}};
+		{"Set", LSet}, {"Missiles", LMissiles}, {"Interceptors", LInterceptors}, {"Missile", LMissile}, {"Shot", LShot}, {"Icpt", LIcpt}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 
