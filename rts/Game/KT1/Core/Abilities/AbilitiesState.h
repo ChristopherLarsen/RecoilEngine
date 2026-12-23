@@ -18,8 +18,9 @@ namespace KT1::Core::Abilities {
 // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
 // 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2; 6: regen aura and stun pulse roles and the aura buffs, 13-010/
 // 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
-// 8: a definition's command unit mark; 9: what a teleport's running tick lacks). A save of 8, the 1228 release's, loads: its running tick starts whole.
-constexpr uint32_t SAVE_VERSION = 9;
+// 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work). A save of 8, the 1228 release's, loads: its running
+// tick starts whole, and every removal takes the shared work.
+constexpr uint32_t SAVE_VERSION = 10;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
@@ -63,8 +64,10 @@ struct Upgrade {
 	int32_t requires_ = 0;                 // a name's place, 0: none
 	std::vector<int32_t> removes;
 	std::vector<std::string> showBones, hideBones;   // CMD-008 v5: the model's enhancement pieces
+	std::optional<float> removeWork;       // PARITY: the work of its own removal (URL0001_unit.bp:276, 367, 403, 484); none: Values::removeWork
 	template<class A> void Walk(A& a) {
 		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, upkeep, rate, rangeUp, requires_, removes, showBones, hideBones);
+		a.Since(10, removeWork);
 	}
 };
 enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
@@ -253,6 +256,7 @@ struct State {
 	void Install(Upgraded& u, const Upgrade& up) const;
 	void Empty(Upgraded& u, const Upgrade& up) const;             // removes it and what goes with it, its slot left as is
 	int32_t InstallPreset(Upgraded& u, const Def& def) const;     // CMD-007 v3: all or nothing, prerequisites included; 0: refused
+	float RemovalWork(const Upgraded& u, int32_t slot) const;     // the work to empty this slot: its installed upgrade's own, else the shared one
 	int32_t DroneUpgrades(const Upgraded& u) const;
 	bool DropDroneUpgrade(Upgraded& u) const;
 };
@@ -278,6 +282,8 @@ bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
 // CMB-023 R6: whether the unit's gated stun works. `stunning`: the upgrades of its set that switch it on; none: not the set's to say
 std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
+// The share of a task's work one sim step asks for. PARITY: EnhanceTask.lua:73-77: installs and removals alike go at the build rate
+constexpr float WorkStep(float rate, float work, float stepsPerSecond) { return rate / work / stepsPerSecond; }
 // A waiting task can retain progress. An install merely queued behind a
 // wait must not activate effects or interrupt the navigator before its turn.
 struct TaskPlan { bool cancel, begin, step; };
