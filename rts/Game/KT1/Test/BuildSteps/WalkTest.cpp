@@ -259,6 +259,15 @@ KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, includi
 	KT1_CHECK(helps({{REPAIR, 3}}, true));
 	KT1_CHECK(!helps({{REPAIR, 2}}, true));
 	KT1_CHECK(!helps({{MOVE}}, true));                // player picked new work before the next drone scan
+	// a player's repair of an installing commander: PARITY:faf-re CBuildTaskHelper.cpp:314-337
+	const auto installs = [](std::vector<Order> queue, int building) {
+		return KT1::Core::Builders::RepairsInstall(queue, 3, building, REPAIR);
+	};
+	KT1_CHECK(installs({{REPAIR, 3}}, 3) && installs({{REPAIR, 3}, {MOVE}}, 3));
+	KT1_CHECK(installs({{REPAIR, 3, true}, {GUARD, 3}}, 3));
+	KT1_CHECK(!installs({{REPAIR, 3}}, NONE));        // still on its way
+	KT1_CHECK(!installs({{REPAIR, 2}}, 2));
+	KT1_CHECK(!installs({{WAIT}, {REPAIR, 3}}, 3) && !installs({{MOVE}, {REPAIR, 3}}, 3) && !installs({}, 3));
 }
 
 KT1_RATE_CASE("ECOB-COMMAND-SETUP", "ORD-006 v4 R2: command latency resets on a new job and leaves existing shortcuts intact") {

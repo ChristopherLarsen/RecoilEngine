@@ -328,7 +328,7 @@ void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
 		if (auto* live = Doors::Living(u.id)) Doors::Order(*live, CMD_REMOVE, invalid, SHIFT_KEY);
 }
 
-// R9: a builder guarding (11-034: or a drone repairing) the command unit
+// R9: a builder guarding or repairing (11-034: or a drone given the repair of) the command unit
 bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	const CUnit* x = Doors::Living(b);
 	if (b == u.id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) return false;
@@ -339,7 +339,9 @@ bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	// Station pods scan allies too. Recheck ownership here in case of a transfer.
 	if (x->allyteam != u.allyteam || (x->team != u.team && !mends)) return false;
 	// Factory queues hold rally orders for future units.
-	if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit() || !x->unitDef->canAssist) return false;
+	if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit()) return false;
+	if (Core::Builders::RepairsInstall(Doors::Queue(*x), u.id, Doors::Building(*x), CMD_REPAIR)) return true;
+	if (!x->unitDef->canAssist) return false;
 	return Core::Builders::AssistsUpgrade(Doors::Queue(*x), u.id, mends, CMD_GUARD, CMD_MOVE, CMD_REPAIR);
 }
 

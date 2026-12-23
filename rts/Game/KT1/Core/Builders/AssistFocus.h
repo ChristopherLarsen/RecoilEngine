@@ -38,4 +38,17 @@ bool AssistsUpgrade(const Queue& orders, int32_t target, bool assigned, int guar
 	return ActiveGuard(orders, LOOK, guard, move) == target;
 }
 
+// PARITY:faf-re CBuildTaskHelper.cpp:314-337, IAiCommandDispatchImpl.cpp:460-477: a repair of a unit that is installing an
+// upgrade works on the upgrade, whoever ordered it. `building`: what the builder works on now, so one still walking up
+// lends nothing. A structure's upgrade is another matter: there a player's repair mends the hull (CUnitRepairTask.cpp:417).
+template<class Queue>
+bool RepairsInstall(const Queue& orders, int32_t target, int32_t building, int repair)
+{
+	if (orders.empty() || building != target) return false;
+	const auto& first = orders.front();
+	constexpr unsigned UNIT = 1, UNIT_IN_AREA = 5;   // DESIGN: the two forms of a repair of one unit
+	return first.GetID() == repair && (first.GetNumParams() == UNIT || first.GetNumParams() == UNIT_IN_AREA)
+		&& first.GetParam(0) == target;
+}
+
 } // namespace KT1::Core::Builders
