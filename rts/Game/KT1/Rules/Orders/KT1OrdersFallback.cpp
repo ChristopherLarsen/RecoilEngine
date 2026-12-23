@@ -111,7 +111,7 @@ void OnCmdDone(const CUnit* u, const Command& c) {
 	if (s == nullptr) return;
 	const auto slot = s->SlotOf(u->id);
 	if (slot == Core::DenseIndex::NONE) return;
-	// (the Lua's first branch reads supcomRouteEndFrame, which this fork does not report: it never applies here)
+	// (the Lua's first branch reads supcomRouteEndFrame, which this fork does not report: FailedMove stands in for it, PTH-002 R11)
 	const bool interrupted = CO::InterruptedOrder<Command>::Is(c);
 	if (interrupted && c.GetID() == CO::CUSTOM_WAYPOINT && !Check::InCheck(SYSTEM))
 		s->waypointStep[slot] = CO::WaypointStep{};
@@ -119,6 +119,7 @@ void OnCmdDone(const CUnit* u, const Command& c) {
 		const CO::DefFacts* d = s->DefOf(u->id);
 		CO::MoveDoneFacts f;
 		f.internal = c.IsInternalOrder();
+		f.failed = CO::FailedMove::Is(c.GetTag());
 		f.ownMove = d != nullptr && d->Has(CO::DefFlag::OwnMove);
 		f.moreMoves = f.ownMove && MoreMoves(u, c.GetTag());
 		bool hasAdvance = false;

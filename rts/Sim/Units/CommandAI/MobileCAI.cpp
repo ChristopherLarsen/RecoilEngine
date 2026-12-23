@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Cargo/DropSearch.h"
 #include "Game/KT1/Core/Orders/ReachFor.h" // KT1 hook: hover range by target layer (DS-000083)
+#include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: a failed move gets no waypoint step (PTH-002 R11)
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
@@ -580,6 +581,7 @@ void CMobileCAI::ExecuteMove(Command& c)
 	}
 
 	if (moveType->progressState == AMoveType::Failed) {
+		const KT1::Core::Orders::FailedMove failed(c.GetTag()); // KT1 hook: PTH-002 R11, no waypoint step to a point it could not reach
 		StopMoveAndFinishCommand();
 		return;
 	}
