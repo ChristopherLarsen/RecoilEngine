@@ -59,7 +59,8 @@ namespace SupComTargeting {
 	void FireStateChanged(int unitID, int frame);
 	void SetFocus(int unitID, int targetID);
 	void SetInflight(int targetID, double damage);
-	// port 06-063: a shot of a weapon flagged retarget_on_miss landed; hitUnitID -1: on the ground or a feature
+	// port 06-063: a shot of a weapon flagged retarget_on_miss landed; hitUnitID -1: on the ground or a feature, -2: on a shield or a projectile
+	// (Blacklist.h SHOT_ON_NOTHING, SHOT_STOPPED)
 	void ShotLanded(int ownerID, int weaponIndex0, int hitUnitID, int frame);
 	// Same neutral, reclaim and capture exclusions for the step and KT1 queries.
 	bool TargetExempt(int unitID, int targetID);

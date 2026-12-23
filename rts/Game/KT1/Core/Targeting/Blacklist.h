@@ -32,6 +32,13 @@ inline bool CountMiss(int32_t& misses) {
 	return true;
 }
 
+// what a shot of the weapon ended on, as the count takes it. SHOT_STOPPED: on a shield or another projectile, which is neither a hit
+// nor a miss and clears the count. Anything else but the target is a miss: the ground, water, a prop, another unit.
+// PARITY:faf-re projectile/Projectile.cpp:1131-1147, ai/CAiTarget.cpp:500-514, unit/tasks/CAcquireTargetTask.cpp:712-715
+constexpr int32_t SHOT_ON_NOTHING = -1;   // the ground, water or a feature
+constexpr int32_t SHOT_STOPPED = -2;
+inline bool ClearsMisses(int32_t hit, int32_t target) { return hit == SHOT_STOPPED || (hit >= 0 && hit == target); }
+
 // the target's entry is set to `ages`, or added
 inline void BlacklistAdd(Blacklist& list, int32_t target, int32_t ages = BLACKLIST_AGES) {
 	for (BlackEntry& e: list)
