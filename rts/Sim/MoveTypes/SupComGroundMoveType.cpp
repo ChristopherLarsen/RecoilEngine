@@ -49,6 +49,7 @@
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Core/Move/ShipDepth.h" // KT1 hook: how near a shore a naval class may come (parity row MO5a)
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
@@ -1136,8 +1137,7 @@ void CSupComGroundMoveType::KeepInsideMap()
 // 4 check each against the plain one and log a difference
 static int CrowdFast()
 {
-	static const int fast = configHandler->GetInt("KT1CrowdFast");
-	return fast;
+	return KT1::Core::Move::matchSpeed.crowdFast;
 }
 
 static std::pair<float, float> TerrainBox(const MoveDef* md, float x, float z)
@@ -1468,7 +1468,7 @@ static bool SupComMover(const CUnit* u, const CUnit* owner)
 // (including subclasses and null) retain the original dynamic cast.
 static const CSupComGroundMoveType* TrafficMover(const AMoveType* m)
 {
-	static const bool fast = (configHandler->GetInt("KT1PathProbe") & 8) != 0;
+	const bool fast = (KT1::Core::Move::matchSpeed.pathProbe & 8) != 0;
 	if (fast && m && typeid(*m) == typeid(CSupComGroundMoveType))
 		return static_cast<const CSupComGroundMoveType*>(m);
 	return dynamic_cast<const CSupComGroundMoveType*>(m);
@@ -4430,7 +4430,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 
 	// KT1 hook: a structure gap must have at least one immobile wall.
 	// Keep the full scan for every possible match, including ignored objects.
-	static const bool filter = (configHandler->GetInt("KT1PathProbe") & 2) != 0;
+	const bool filter = (KT1::Core::Move::matchSpeed.pathProbe & 2) != 0;
 	const auto possibleWall = [&](int start, int stride, int centre, int extent) {
 		return KT1::Core::Move::PossibleStructureWall(centre, extent, maxOpen, [&](int i) {
 			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(start + i * stride);
@@ -4855,7 +4855,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
-	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
+	const bool lazy = (KT1::Core::Move::matchSpeed.pathProbe & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
