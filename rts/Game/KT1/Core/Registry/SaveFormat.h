@@ -6,6 +6,8 @@
 #ifndef KT1_CORE_REGISTRY_SAVE_FORMAT_H
 #define KT1_CORE_REGISTRY_SAVE_FORMAT_H
 
+#include "../Common/StampRate.h"
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -95,6 +97,15 @@ inline std::string SaveFormatRefusal(std::string_view version) {
 			+ ", this version needs " + std::to_string(SAVE_FORMAT_VERSION) + ") and can no longer be loaded.";
 	return "This saved game was made by a newer version of Kardashev Type One (save format " + std::to_string(v)
 		+ ", this version reads " + std::to_string(SAVE_FORMAT_VERSION) + "). Update the game to load it.";
+}
+
+// empty when the save was made at this engine's sim rate; otherwise the message shown to the player. A save holds step numbers and
+// step counts, so one of another rate never loads, LoadBadSaves or not. mine: this engine's sync version
+inline std::string SaveRateRefusal(std::string_view version, std::string_view mine) {
+	const int saved = StampRate(version.substr(0, version.rfind(SAVE_FORMAT_TAG))), ours = StampRate(mine);
+	if (saved == ours) return {};
+	return "This saved game was made by a version of Kardashev Type One that runs " + std::to_string(saved)
+		+ " simulation steps a second. This version runs " + std::to_string(ours) + " and cannot load it.";
 }
 
 } // namespace KT1::Core::Registry

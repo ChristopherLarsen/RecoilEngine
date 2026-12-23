@@ -89,7 +89,8 @@ struct ReplayPlan {
 inline ReplayPlan PlanReplay(const DemoDecision& decided, const std::optional<std::string>& engineFolder, bool gameInstalled) {
 	if (decided.outcome != DemoDecision::Outcome::Refuse) return {ReplayPlan::Kind::Here, "", ""};
 	if (decided.failed == "game") return gameInstalled ? ReplayPlan{ReplayPlan::Kind::Here, "", ""} : ReplayPlan{ReplayPlan::Kind::Refuse, "", "game"};
-	if (decided.failed == "engine" && engineFolder) {
+	// another rate is another engine: the recorded one plays it when it is installed
+	if ((decided.failed == "engine" || decided.failed == "rate") && engineFolder) {
 		if (!gameInstalled) return {ReplayPlan::Kind::Refuse, "", "game"};
 		return {ReplayPlan::Kind::Relaunch, *engineFolder, ""};
 	}

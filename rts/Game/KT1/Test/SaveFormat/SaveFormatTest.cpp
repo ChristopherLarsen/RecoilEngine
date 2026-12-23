@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 
 using namespace KT1::Core::Registry;
+using KT1::Core::StampRate;
 
 KT1_CASE("SAVEFMT-STAMP", "the stamp written now reads back as the current version and loads") {
 	const std::string v = "2025.04.11-kt1 HEAD" + SaveFormatStamp();
@@ -28,6 +29,20 @@ KT1_CASE("SAVEFMT-LAYOUT", "01-036/043: recorded layouts override the local sett
 	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v6 kt1-state=unknown").empty());
 	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v6 kt1-state=").empty());
 	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v6 kt1-state").empty());
+}
+
+KT1_CASE("SAVEFMT-RATE", "SIM-10HZ: a stamp names its sim rate, and a save of another rate is refused with both rates in the message") {
+	const std::string thirty = "2026.09.01-5-gabc supcom", ten = thirty + " gs10";
+	KT1_CHECK(StampRate(thirty) == 30 && StampRate(ten) == 10 && StampRate("") == 30);   // KT1 lint: allow frame-literal the rates
+	KT1_CHECK(StampRate("1 gsx") == 30 && StampRate("1 gs-fix gs10") == 10 && StampRate("1 gs10x") == 30);   // KT1 lint: allow frame-literal the rates
+	for (const auto layout : {SaveLayout::Full, SaveLayout::Stock, SaveLayout::Unmarked}) {
+		const std::string tail = SaveFormatStamp(layout) + UNIT_CAP_SAVE_SEAL + "a gs20 map:def";   // names after the format stamp say nothing
+		KT1_CHECK(SaveRateRefusal(thirty + tail, thirty).empty() && SaveRateRefusal(ten + tail, ten).empty());
+		const std::string old = SaveRateRefusal(thirty + tail, ten), fast = SaveRateRefusal(ten + tail, thirty);
+		KT1_CHECK(old.find("runs 30 simulation") != std::string::npos && old.find("runs 10 and") != std::string::npos);
+		KT1_CHECK(fast.find("runs 10 simulation") != std::string::npos && fast.find("runs 30 and") != std::string::npos);
+	}
+	KT1_CHECK(SaveRateRefusal(thirty, thirty).empty() && !SaveRateRefusal(thirty, ten).empty());   // no format stamp at all
 }
 
 KT1_CASE("SAVEFMT-SCOPE", "01-043: CREG layout is scoped to one operation and restored on exit") {

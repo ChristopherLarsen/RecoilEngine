@@ -43,17 +43,8 @@ static bool CheckDemoHeader(const DemoFileHeader& fileHeader)
 	if (fileHeader.teamStatElemSize != sizeof(TeamStatistics))
 		return false;
 
-	// KT1 SIM-10HZ-PLAN stage 0: a demo records its sim rate in the sync version (" gs<N>", none at 30); refuse a demo of
-	// another rate in every build, since its frames are not ours
-	{
-		const char* gs = strstr(fileHeader.versionString, " gs");
-		const int demoRate = (gs != nullptr)? atoi(gs + 3): 30;
-		if (demoRate != GAME_SPEED)
-			return false;
-	}
-
-	// KT1 MCH-008 v1: the version stamp itself is judged by the front-end decision (KT1::Core::Front::Decide) in the
-	// constructor; the format checks above (magic, version, header/stat sizes, rate) are never clamped
+	// KT1 MCH-008 v1: the version stamp itself, its sim rate included, is judged by the front-end decision
+	// (KT1::Core::Front::Decide) in the constructor; the format checks above (magic, version, header/stat sizes) are never clamped
 	return true;
 }
 
@@ -83,7 +74,19 @@ CDemoReader::CDemoReader(const std::string& filename, float curTime): playbackDe
 	const bool allowMismatch = disableCheck || !SpringVersion::IsRelease();
 	const auto verdict = KT1::Core::Front::Decide(fileHeader.versionString, "", SpringVersion::GetSync(), "", allowMismatch);
 
-	if (!CheckDemoHeader(fileHeader) || verdict.outcome == DemoDecision::Outcome::Refuse) {
+	const bool headerFits = CheckDemoHeader(fileHeader);
+
+#ifndef TOOLS
+	// KT1 SIM-10HZ-PLAN: a demo of another sim rate is refused in every build and whatever DisableDemoVersionCheck says, since its
+	// frames are not ours; the tools only read one
+	if (headerFits && verdict.failed == "rate") {
+		throw std::runtime_error("[" + std::string(__func__) + "] demo-file \"" + filename + "\" was recorded at "
+			+ std::to_string(KT1::Core::StampRate(fileHeader.versionString)) + " simulation steps a second by \"" + fileHeader.versionString
+			+ "\"; this engine runs " + std::to_string(GAME_SPEED));
+	}
+#endif
+
+	if (!headerFits || verdict.outcome == DemoDecision::Outcome::Refuse) {
 		char buf[1024];
 		const char* fmt = "[%s] demo-file \"%s\" (%d bytes, magic \"%s\") corrupt or created by a different Spring version, expected \"%s\"";
 
