@@ -21,8 +21,8 @@ namespace KT1::Core::Abilities {
 // 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2; 6: regen aura and stun pulse roles and the aura buffs, 13-010/
 // 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
 // 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work;
-// 11: a teleport's place is chosen at its start; 12: an upgrade whose buffs outlast its removal, and each unit's such removals).
-// A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
+// 11: a teleport's place is chosen at its start; 12: an upgrade whose buffs outlast its removal, and each unit's such removals, and
+// a station's docked drones). A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
 constexpr uint32_t SAVE_VERSION = 12;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
@@ -118,9 +118,22 @@ struct Station {
 	std::optional<float> job;
 	float pend = 0;
 	std::map<int32_t, Work> given;   // 10-004: work given to each tasked drone, by drone
+	std::map<int32_t, int32_t> docked;   // V19: the drones on or coming down to their dock: drone to dock number, from 1
 	bool Delegated(Work work) const;
-	template<class A> void Walk(A& a) { a(drones, want, serial, job, pend, given); }
+	int32_t FreeDock() const;            // the first dock no drone holds
+	template<class A> void Walk(A& a) { a(drones, want, serial, job, pend, given); a.Since(12, docked); }
 };
+// V19: a station's drone stays in its dock, where nothing can target it, until there is work, and goes back when it has none.
+// PARITY: lua/sim/units/uef/TPodTowerUnit.lua:156-202 (SetDoNotTarget while attached); SPC-016 v3 R6, R8
+enum class Berth { Keep, Home, Dock, Launch };
+// work: what its station gave it (an upgrade it helps leaves no order) or any order but a lone wait, which only pauses it
+constexpr bool PodBusy(bool given, size_t orders, bool waits) { return given || orders > (waits ? 1u : 0u); }
+constexpr Berth BerthOf(bool docked, bool busy, bool noOrder, bool atHome) {
+	if (busy) return docked ? Berth::Launch : Berth::Keep;
+	if (docked) return Berth::Keep;
+	if (atHome) return Berth::Dock;
+	return noOrder ? Berth::Home : Berth::Keep;   // a paused drone stays where it is
+}
 struct Job {
 	float progress = 0, pend = 0;
 	int32_t serial = 0;
@@ -145,7 +158,7 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 	}
 };
 // PARITY:faf-re CUnitPodAssist.cpp:338-352, 416-418, 495; CTaskThread.cpp:431-437: a pod docked with no work looks for some once a
-// second, any other pod with none every tick. One at its tower with no work stands for the docked one. A pod at work is not asked: its job
+// second, any other pod with none every tick. Home is on its dock. A pod at work is not asked: its job
 // is a task on top of the search, and only the top task runs, so it keeps the job until that ends (CTaskThread.cpp:373,
 // CUnitRepairTask.cpp:565-590)
 enum class PodState : int32_t { Home, Free };
@@ -329,6 +342,8 @@ constexpr bool ClearsQueue(int32_t cmd) {
 inline bool UpgradeHolds(const std::optional<TaskNow>& task, int32_t cmd, bool shift) {
 	return task && static_cast<Task>(task->kind) != Task::Teleport && !shift && ClearsQueue(cmd);
 }
+// V19: an order that sends a docked drone off its dock before the drone takes it: what clears a queue, and an insert into one
+constexpr bool LeavesDock(int32_t cmd) { return cmd == 1 || ClearsQueue(cmd); }   // DESIGN: 1 is the engine's insert
 
 // 10-096: the engineering suite's tab: base is 0, ENG2 1, ENG3 2 (the higher suite's tab includes the lower's)
 inline int SuiteTab(bool eng2, bool eng3) { return eng3 ? 2 : eng2 ? 1 : 0; }

@@ -237,6 +237,7 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.defs[1].kind = Kind{1, 2, 3};
 	s.stations[4].job = 0.5f;
 	s.stations[4].given[7] = {40, 9};   // 10-004: a tasked drone's work
+	s.stations[4].docked[12] = 2;       // V19: a docked drone's dock
 	s.carriers[5].given[6] = {40, 7};
 	s.units[8].task = TaskNow{};
 	s.handing = Station{};
@@ -256,6 +257,7 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
 	KT1_CHECK(t.stations.at(4).given.at(7) == (Work{40, 9}));
+	KT1_CHECK(t.stations.at(4).docked.at(12) == 2);
 	const std::string half = w.Bytes().substr(0, w.Bytes().size() / 2);
 	Reader cut(half);
 	State u;

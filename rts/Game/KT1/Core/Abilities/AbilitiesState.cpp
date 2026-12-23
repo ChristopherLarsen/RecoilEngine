@@ -27,6 +27,7 @@ std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
 	DetachedDrone link;
 	const auto forget = [&](auto& group) {
 		std::erase(group.drones, id);
+		if (group.docked.erase(id) != 0) link.docked = true;
 		if (const auto job = group.given.find(id); job != group.given.end()) {
 			link.order = job->second;
 			group.given.erase(job);
@@ -46,7 +47,6 @@ std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
 	cmdDroneOwner.erase(it);
 	if (auto group = carriers.find(link.owner); group != carriers.end()) {
 		forget(group->second);
-		link.docked = group->second.docked.erase(id) != 0;
 	}
 	return link;
 }
@@ -64,6 +64,7 @@ bool State::TakeOver(int32_t station) {
 	Station& s = stations[station];
 	s.drones = std::move(handing->drones);
 	s.given = std::move(handing->given);
+	s.docked = std::move(handing->docked);
 	handing.reset();
 	for (const int32_t d : s.drones) droneOwner[d] = station;
 	return true;
@@ -311,6 +312,16 @@ void BonesOf(const State& s, const Upgraded& u, std::vector<BoneCall>& out) {
 
 float ApproachRange(const Effects& e, bool submerged) {
 	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
+}
+
+int32_t Station::FreeDock() const
+{
+	for (int32_t k = 1;; ++k) {
+		bool held = false;
+		for (const auto& [drone, dock] : docked)
+			if (dock == k) held = true;
+		if (!held) return k;
+	}
 }
 
 bool Station::Delegated(Work work) const
