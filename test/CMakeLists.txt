@@ -560,6 +560,7 @@ endif()
 		"|bool CSupComGroundMoveType::LineFits(|bool CSupComGroundMoveType::LineOpen("
 		"|float3 CSupComGroundMoveType::SmoothedWaypoint(")
 	cut_crowd_source(CrowdLine.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_line_starts}")
+	cut_crowd_source(CrowdLineFits.inc Sim/MoveTypes/SupComGroundMoveType.h line "	bool LineFits(")
 	cut_crowd_source(CrowdQuadField.inc Sim/Misc/QuadField.cpp function "${crowd_quad_starts}")
 	cut_crowd_source(CrowdQueryCache.inc Sim/Misc/QuadField.h class "template<typename T>")
 	cut_crowd_source(CrowdGap.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_gap_starts}")
@@ -581,7 +582,7 @@ endif()
 	target_include_directories(test_CrowdQuadField PRIVATE "${crowd_out}")
 	target_include_directories(test_CrowdGap PRIVATE "${crowd_out}")
 	add_spring_test(CrowdLine
-		"${crowd_dir}/testCrowdLine.cpp;${crowd_out}/CrowdLine.inc;${test_Catch_main}"
+		"${crowd_dir}/testCrowdLine.cpp;${crowd_out}/CrowdLine.inc;${crowd_out}/CrowdLineFits.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	target_include_directories(test_CrowdLine PRIVATE "${crowd_out}")
 
