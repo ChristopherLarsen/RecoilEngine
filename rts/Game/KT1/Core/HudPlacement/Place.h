@@ -87,6 +87,29 @@ inline std::vector<Point> Layout(Point first, Point last, bool rect, Size pitch,
 	return out;
 }
 
+// BP1d: a template's own size: the box round the skirts of its structures, as they are turned
+struct Spot { Point at; Size size; };
+inline Size Bounds(const std::vector<Spot>& parts) {
+	constexpr float HALF = 0.5f;          // DESIGN: halves
+	if (parts.empty()) return {};
+	const auto& a = parts.front();
+	float x0 = a.at.x, x1 = a.at.x, z0 = a.at.z, z1 = a.at.z;
+	for (const auto& p: parts) {
+		x0 = std::min(x0, p.at.x - p.size.w * HALF);
+		x1 = std::max(x1, p.at.x + p.size.w * HALF);
+		z0 = std::min(z0, p.at.z - p.size.h * HALF);
+		z1 = std::max(z1, p.at.z + p.size.h * HALF);
+	}
+	return {x1 - x0, z1 - z0};
+}
+// BP1d: where the copies of a dragged template stand. PARITY:faf-re moho/sim/CWldSession.cpp:8083-8102, moho/ui/UiRuntimeTypes.cpp:8659-8732: a step
+// is the template's own side along the drag's longer axis, with no gap, and in proportion along the other; what is left over stays empty
+inline std::vector<Point> TemplateCopies(Point first, Point last, Size box) {
+	const float step = std::fabs(last.x - first.x) >= std::fabs(last.z - first.z) ? box.w : box.h;
+	if (step <= 0.0f) return {first};
+	return Layout(first, last, false, {step, step});
+}
+
 struct Builder { float x = 0, z = 0, r = 0; bool mobile = true; };
 // a footprint within a builder's reach; with no builder there is nothing to say
 inline bool InReach(Point c, Size s, const std::vector<Builder>& builders) {
