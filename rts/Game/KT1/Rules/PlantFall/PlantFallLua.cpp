@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule PlantFall: Spring.KT1.PlantFall, synced callers only (map_plants.lua).
 //   Values(sink low, high, no fire low, high: seconds; remove steps, spread, depth, tip, steps a second, singles, sink steps)
-//   Def(def, kind 1 single | 2 cluster, depth, biome)   Singles(biome | nil: any, { defs })
+//   Def(def, kind 1 single | 2 cluster, biome)   Singles(biome | nil: any, { defs })
 //   Created(fid)  Destroyed(fid)  Hit(fid, def) -> a plant   Fall(fid, ux, uz)  Break(fid)  Frame(f, { unit, fid, ... } | nil)
 //   Fall(fid, ux, uz, felling?)  Burning(fid) -> burning, fire end step  BurningCount()
 //   CanIgnite(fid)  State(fid) -> at, sink at, gone at, no fire at, ux, uz | nil   Counts() -> fallen, broken   IsPlant(def)

@@ -73,6 +73,16 @@ KT1_CASE("PLANTFALL-DRAW", "MAP-002 R4b: the draw stays in its range and depends
 		KT1_CHECK(v >= 19 && v <= 31 && v == PF::Draw(id, 1, 20, 30));   // float rounds the hash past its range by a little
 	}
 }
+// lua/proptree.lua:165, 168: SinkAway(-0.1), then 100 ticks until it is removed; faf-re moho/entity/MotorSinkAway.cpp:284-289 moves it by
+// -0.1 x 0.1 map units each tick. The original asks for no size, and neither does SinkY.
+KT1_CASE("PLANTFALL-SINK", "MAP-002 R4b: a fallen tree sinks 0.8 elmos a second, 8 in the 10 s until it is removed") {
+	constexpr float DEPTH = 100 * 0.1f * 0.1f * 8;                         // ticks, the call's number, map units a tick, elmos: plantfall.lua depth
+	constexpr int32_t SINKS = 1000, GONE = SINKS + 300;                    // steps, 30 a second
+	const auto y = [](int32_t f) { return PF::SinkY(100, DEPTH, f, SINKS, GONE); };
+	KT1_CHECK(y(SINKS) == 100);
+	for (int32_t s = 0; s < 10; ++s) KT1_CHECK(std::fabs(y(SINKS + 30 * s) - y(SINKS + 30 * (s + 1)) - 0.8f) < 1e-3f);
+	KT1_CHECK(std::fabs(y(GONE) - 92) < 1e-3f);
+}
 KT1_CASE("PLANTFALL-FELLDRAW", "MAP-002 R3b, case M: felling draws lie in [0, 1); 1000 at chance 0.1 pass 72 to 128 times") {
 	int pass = 0;
 	for (uint32_t n = 0; n < 1000; ++n) {
