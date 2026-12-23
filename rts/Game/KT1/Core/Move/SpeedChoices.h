@@ -17,8 +17,9 @@ struct SpeedChoices {
 	// DESIGN: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast,
 	// 16 search-local collision origin, 32 exact dry ground, 64 search-local terrain, 128 lazy traffic checks
 	int pathProbe = 79;
-	// DESIGN: 1 give-way distance test on copies, 2 remembered gap tests, 4 check both against the plain ones and log a difference
-	int crowdFast = 3;
+	// DESIGN: 1 give-way distance test on copies, 2 remembered gap tests, 4 check them against the plain ones and log a difference,
+	// 8 the give-way look leaves out who cannot cross
+	int crowdFast = 11;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock
 	bool field = true;      // compact movement and path occupancy broad phase
@@ -41,7 +42,7 @@ SpeedChoices ReadSpeedChoices(const Options& options) {
 	};
 	SpeedChoices c;
 	c.pathProbe = read("kt1pathprobe", c.pathProbe, 255);
-	c.crowdFast = read("kt1crowdfast", c.crowdFast, 7);
+	c.crowdFast = read("kt1crowdfast", c.crowdFast, 15);
 	c.patrol = read("kt1patrolprobe", c.patrol, 3);
 	c.pathFast = read("supcompathfast", c.pathFast, 2);
 	c.field = read("kt1fieldprobe", c.field, 1) != 0;

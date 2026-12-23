@@ -33,6 +33,15 @@ struct float3 {
 	float3 operator - (float f) const { return {x - f, y - f, z - f}; }
 	float3 operator * (float f) const { return {x * f, y * f, z * f}; }
 	float3 operator * (const float3& o) const { return {x * o.x, y * o.y, z * o.z}; }
+	float3 operator - () const { return {-x, -y, -z}; }
+	float3& operator += (const float3& o) { return *this = *this + o; }
+	float3& SafeNormalize() {
+		const float l = SqLength();
+		if (l > 1e-12f)
+			*this = *this * (1.0f / std::sqrt(l));
+		return *this;
+	}
+	float SqLength() const { return dot(*this); }
 	float3& SafeNormalize2D() {
 		y = 0.0f;
 		const float l = SqLength2D();

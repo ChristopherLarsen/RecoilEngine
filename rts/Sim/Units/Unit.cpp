@@ -544,6 +544,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	commandAI->GiveCommand(Command(CMD_STOP));
 
 	isDead = true;
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 
 	// KT1 hook: REQ ECO-001 R6: a dying unit stores nothing, however long its death sequence keeps it around
 	SetStorage(0.0f);
@@ -726,6 +727,7 @@ void CUnit::EnableScriptMoveType()
 	prevMoveType = moveType;
 	prevMoveType->Disconnect();
 	moveType = MoveTypeFactory::GetScriptMoveType(this);
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 }
 
 void CUnit::DisableScriptMoveType()
@@ -737,6 +739,7 @@ void CUnit::DisableScriptMoveType()
 	spring::SafeDestruct(moveType);
 
 	moveType = prevMoveType;
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 	moveType->Connect();
 	prevMoveType = nullptr;
 
@@ -927,6 +930,7 @@ void CUnit::ReleaseTransportees(CUnit* attacker, bool selfDestruct, bool reclaim
 
 		KT1::CarryAnchor::Clear(transportee->modParams);
 		transportee->SetTransporter(nullptr);
+		KT1::Core::Move::CrowdTouch(transportee->id); // KT1 hook: march cost
 		transportee->DeleteDeathDependence(this, DEPENDENCE_TRANSPORTER);
 		transportee->UpdateVoidState(false);
 
@@ -1567,6 +1571,7 @@ void CUnit::ApplyImpulse(const float3& impulse) {
 		return;
 
 	CSolidObject::ApplyImpulse(modImpulse);
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 }
 
 
@@ -2784,6 +2789,7 @@ bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 	unit->AddDeathDependence(this, DEPENDENCE_TRANSPORTER);
 
 	unit->SetTransporter(this);
+	KT1::Core::Move::CrowdTouch(unit->id); // KT1 hook: march cost
 	unit->loadingTransportId = -1;
 	if (auto* b = dynamic_cast<CBuilder*>(unit); KT1::Core::Carry::StopsWorkOnLoad(b != nullptr,
 			b != nullptr && (b->curBuild != nullptr || b->curReclaim != nullptr || b->curResurrect != nullptr || b->curCapture != nullptr || b->terraforming),
@@ -2853,6 +2859,7 @@ bool CUnit::DetachUnitCore(CUnit* unit)
 		unit->DeleteDeathDependence(this, DEPENDENCE_TRANSPORTER);
 		KT1::CarryAnchor::Clear(unit->modParams);
 		unit->SetTransporter(nullptr);
+		KT1::Core::Move::CrowdTouch(unit->id); // KT1 hook: march cost
 		unit->unloadingTransportId = id;
 
 		if (dynamic_cast<CHoverAirMoveType*>(moveType) != nullptr)

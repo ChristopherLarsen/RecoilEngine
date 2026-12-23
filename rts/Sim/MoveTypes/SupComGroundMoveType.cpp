@@ -753,6 +753,7 @@ void CSupComGroundMoveType::PushLuaState(lua_State* L) const
 
 void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRadius)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// MOV-020 R3: an advance moves on from a point the unit has (nearly) reached; a new order from elsewhere is no advance
 	// after a coast (the dip already taken at the soft stop) the next order is no second advance
 	wpFromCoast = wpCoast;
@@ -838,6 +839,7 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// KT1 hook (FRM-006): in a formation move only the leader finds a path
 	if (!followOwn && !yieldInternal && KT1::FormationMoves::FollowsLeader(owner, moveGoalPos)) {
 		StartFollowing(moveGoalPos, moveGoalRadius);
@@ -866,6 +868,7 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 
 void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	if (CornerLog())
 		LOG("[SupComStop] f=%d u=%d StopMoving(script %d, hard %d, raw %d) speed %.3f q %d progress %d further %d", gs->frameNum, owner->id, int(callScript), int(hardStop), int(cancelRaw), scSpeed, (owner->commandAI != nullptr)? int(owner->commandAI->commandQue.size()): -1, int(progressState), (owner->commandAI != nullptr)? int(HasFurtherPoint()): -1);
 	const bool wasMoving = (progressState == Active) || wpCoast;
@@ -4858,9 +4861,16 @@ KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
 void CSupComGroundMoveType::BeginCrossStep(bool on)
 {
 	crossStep = on && (CrowdFast() & 8) != 0;
+	KT1::Core::Move::crowdUnit = crossStep ? KT1::Core::Move::BETWEEN_UNITS : KT1::Core::Move::NO_GROUND_STEP;
 	crossBuilt = false;
 	crossLooks = 0;
 	crossBuilds = 0;
+}
+
+void CSupComGroundMoveType::BeginCrossUnit(const CUnit* u)
+{
+	if (crossStep)
+		KT1::Core::Move::crowdUnit = u->id;
 }
 
 void CSupComGroundMoveType::CrossUnitDone(const CUnit* u)
