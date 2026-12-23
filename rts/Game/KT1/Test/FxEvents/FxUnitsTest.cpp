@@ -245,9 +245,11 @@ KT1_RATE_CASE("FXEV-DAMAGE", "a damaged unit's states spawn by the scan, repeat,
 	r.Init();
 	const int scan = Rate::Every(0.5f), repeat = Rate::Every(2.0f);
 	UnitNow u = Land(2);
-	u.health = 40.0f;
-	r.world.units[7] = u;
-	OnUnitDamaged(r.Env(1), {7, -1, -1, 1.0f});
+	for (const float health: {60.0f, 40.0f}) {           // two hits between scans: two states
+		u.health = health;
+		r.world.units[7] = u;
+		OnUnitDamaged(r.Env(1), {7, -1, -1, 1.0f});
+	}
 	StepFx(r.Env(scan + 1));
 	KT1_CHECK(r.out.spawns.empty());
 	StepFx(r.Env(scan));
@@ -266,6 +268,39 @@ KT1_RATE_CASE("FXEV-DAMAGE", "a damaged unit's states spawn by the scan, repeat,
 	r.world.units[7].health = 90.0f;
 	StepFx(r.Env(scan + repeat * 2));
 	KT1_CHECK_EQ(r.state.damaged.Size(), 0);
+}
+
+KT1_RATE_CASE("FXEV-DAMAGE-SKIP", "SF2: a state one hit passes over does not show, until the unit is repaired above it and falls again") {
+	Rig r;
+	Units(r);
+	DeathData(r);
+	r.Init();
+	const int scan = Rate::Every(0.5f), repeat = Rate::Every(2.0f);
+	int step = scan;
+	const auto at = [&](float health, float damage) {    // the effects of the next scan; damage 0: no hit
+		UnitNow u = Land(2);
+		u.health = health;
+		r.world.units[7] = u;
+		r.out.spawns.clear();
+		if (damage > 0.0f) OnUnitDamaged(r.Env(step - 1), {7, -1, -1, damage});
+		StepFx(r.Env(step));
+		step += scan;
+		std::vector<int32_t> effects;
+		for (const auto& s: r.out.spawns) effects.push_back(s.effect);
+		return effects;
+	};
+	const std::vector<int32_t> first(2, SetEffect(r, "D1"));
+	KT1_CHECK(at(40.0f, 50.0f) == first);                // 90 to 40: the state at 75, not the one at 50
+	KT1_CHECK(at(30.0f, 10.0f).empty());                 // still below 50: nothing new
+	step += repeat;
+	KT1_CHECK(at(30.0f, 0.0f) == first);                 // the repeat leaves it out too
+	KT1_CHECK(at(60.0f, 0.0f).empty());                  // repaired above 50
+	const auto second = at(45.0f, 15.0f);
+	KT1_CHECK_EQ(second.size(), size_t(4));              // and down through it: D2+D3 twice
+	KT1_CHECK(second[0] == SetEffect(r, "D2") && second[1] == SetEffect(r, "D3"));
+	KT1_CHECK(at(100.0f, 0.0f).empty() && r.state.damaged.Size() == 0);
+	KT1_CHECK(at(60.0f, 40.0f).empty());                 // from full health past 75 in one hit: none
+	KT1_CHECK(at(45.0f, 15.0f) == second);               // the next step down shows
 }
 
 KT1_RATE_CASE("FXEV-BUILD", "build sets are made in unit id order at the slot's period, with draws for refused ones") {
