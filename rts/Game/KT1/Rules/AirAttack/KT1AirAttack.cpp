@@ -25,6 +25,7 @@
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Orders/AttackReach.h"
 #include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
@@ -53,6 +54,17 @@ constexpr float CIRCLE_AHEAD = 3.0f * SQUARE_SIZE;   // PARITY: units.nx2 UEA020
 template<class T> bool SetMove(CUnit& u, const char* key, T value) {   // MoveCtrl.SetGunshipMoveTypeData
 	auto* m = dynamic_cast<CHoverAirMoveType*>(u.moveType);
 	return m != nullptr && m->SetMemberValue(spring::LiteHash(key, std::strlen(key), 0), &value);
+}
+
+// N45: the range an attack's circle is drawn from: the weapon's that sets where the attack stops.
+// PARITY:faf-re unit/CUnitMotion.cpp:3322-3328. range: the def's longest, when no weapon can take the target
+float CircleRange(const CUnit& u, int32_t target, float x, float z, float range) {
+	if (target < 0) {
+		const CWeapon* w = u.commandAI->KT1GroundWeapon(float3(x, CGround::GetHeightReal(x, z), z));
+		return w != nullptr ? w->range : range;
+	}
+	const CUnit* t = Doors::Unit(target);
+	return t != nullptr && Orders::AttackWeaponOf(&u, t, false) != nullptr ? Orders::AttackReachOf(&u, t, false) : range;
 }
 } // namespace
 
@@ -180,7 +192,7 @@ void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t 
 	if (fresh || s.rollAt == AA::NONE || f >= s.rollAt) {   // MOV-PAR M-7: radius, direction and height re-rolled every 1 to 2 periods
 		const float rd = gsRNG.NextFloat();
 		s.radius = d.orbitHi > 0 ? AA::BandRadius(d.orbitLo, d.orbitHi, rd)   // RECHECK 03-005: a fixed band first
-			: AA::CircleRadius(attack ? d.range : d.startTurn, rd, attack && air, v);
+			: AA::CircleRadius(attack ? CircleRange(u, id, tx, tz, d.range) : d.startTurn, rd, attack && air, v);
 		if (!fresh) s.dir = AA::NextDir(s.dir, gsRNG.NextFloat(), d.dirChange);   // MOV-016 v10: the def may keep its direction
 		const float hd = gsRNG.NextFloat();
 		s.height = d.orbitHi > 0 && d.height >= 0 ? d.height : AA::CircleHeight(d.height >= 0 ? d.height : u.unitDef->wantedHeight, hd, v);   // a fixed band keeps its height

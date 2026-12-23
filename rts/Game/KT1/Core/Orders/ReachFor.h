@@ -19,11 +19,16 @@ int AttackWeapon(const Weapons& weapons, Counts&& counts) {
 }
 
 // PARITY:faf-re unit/core/UnitWeapon.cpp:3290: a switched-off weapon still counts, unless its blueprint has IgnoreIfDisabled. Of the
-// mobile units' guns only the two of XSL0305 have it (XSL0305_unit.bp:229,301), which are ours with a mode; its dummy weapon
-// (xsl0305_script.lua:149) has the reach of the gun in use, so leaving the other gun out is the same.
+// mobile units' guns only the two of XSL0305 have it (XSL0305_unit.bp:229,301), which are ours with a mode; its first weapon, a dummy,
+// has the reach of the gun in use once the mode was set (StopReach), so leaving the other gun out is the same.
 // diving: a commander under water with torpedoes. The original gives its first, dummy weapon their reach (URL0001_script.lua:575-583),
 // which ours has not: there the weapons in use count, the longest first
 constexpr bool LeftOut(bool off, bool modeOn, bool diving) { return !modeOn || (diving && off); }
+
+// The reach the attack closes to, with the original's dummy weapon first in its order (dummy; 0: none).
+// PARITY: UAL0104_unit.bp:151 and the other mobile anti-air's never change; XSL0305's (XSL0305_unit.bp:204) is resized to the gun in use
+// by SetSniperMode alone (xsl0305_script.lua:57-72, 120-151), so a unit that never changed its mode keeps the shorter one
+constexpr float StopReach(float gun, float dummy, bool modeWasSet) { return dummy > 0 && dummy < gun && !modeWasSet ? dummy : gun; }
 
 // Whether an attacker stands and fires: once the weapon that sets the stop has the target; one that may not move, or with no such
 // weapon, once any has it

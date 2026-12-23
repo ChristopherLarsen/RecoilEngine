@@ -148,6 +148,7 @@ public:
 	bool Allowed(int32_t unit, Cap cap) const { return TC::Allowed(CapsOf(unit), cap); }
 	bool Working(int32_t unit, Cap cap) const { return Allowed(unit, cap) && TC::Working(BitsOf(unit), cap); }
 
+	bool ModeWasSet(int32_t unit) const { return (BitsOf(unit) & TC::MODE_WAS_SET) != 0; }
 	bool PausedLook(int32_t unit) const { return TC::PausedLook(CapsOf(unit), BitsOf(unit)); }
 
 	bool Set(int32_t unit, Cap cap, bool on) {
@@ -155,7 +156,7 @@ public:
 		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
 		EnsureLane(unit, u->unitDef->id);
 		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
-		bits[unit] = TC::Set(bits[unit], cap, on);
+		bits[unit] = TC::NoteMode(bits[unit], TC::Set(bits[unit], cap, on));
 		Publish(*u, bits[unit]);   // no cue: a rule set it, not the player
 		return true;
 	}
@@ -165,7 +166,7 @@ public:
 		EnsureLane(unit, u->unitDef->id);
 		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
 		const bool was = TC::Working(bits[unit], cap);
-		bits[unit] = TC::Flip(bits[unit], cap);
+		bits[unit] = TC::NoteMode(bits[unit], TC::Flip(bits[unit], cap));
 		Publish(*u, bits[unit]);
 		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(was, TC::Working(bits[unit], cap))) Cues::Raise(cue, unit);
 		return true;
@@ -296,7 +297,7 @@ private:
 		const bool current = TC::Working(bits[u.id], cap);
 		const bool wanted = TC::Wanted(hasParam, param, current);
 		const bool raw = TC::Inverted(cap) ? !wanted : wanted;
-		bits[u.id] = TC::Set(bits[u.id], cap, raw);
+		bits[u.id] = TC::NoteMode(bits[u.id], TC::Set(bits[u.id], cap, raw));
 		Publish(u, bits[u.id]);
 		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(current, wanted)) Cues::Raise(cue, u.id);
 		return true;
@@ -344,6 +345,7 @@ bool Active() { return TogglesRule::Find() != nullptr; }
 bool Test(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Test(unit, cap); }
 bool Allowed(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Allowed(unit, cap); }
 bool Working(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Working(unit, cap); }
+bool ModeWasSet(int32_t unit) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->ModeWasSet(unit); }
 bool PausedLook(int32_t unit) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->PausedLook(unit); }
 bool Set(int32_t unit, Cap cap, bool on) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Set(unit, cap, on); }
 bool Toggle(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Toggle(unit, cap); }

@@ -47,6 +47,20 @@ KT1_CASE("N45-REACH-MODE", "T3-LAND-ASSAULT-Z closes to the reach of the gun its
 	KT1_CHECK(Reach(bot, SURF, false) == 70 * MU);
 }
 
+KT1_CASE("N45-STOP-REACH", "a first dummy weapon shortens the stop; the sniper bot's only until its mode is first changed") {
+	KT1_CHECK(Orders::StopReach(60 * MU, 55 * MU, false) == 55 * MU);   // PARITY:XSL0305_unit.bp:204, as built
+	KT1_CHECK(Orders::StopReach(70 * MU, 55 * MU, true) == 70 * MU);    // sniper mode
+	KT1_CHECK(Orders::StopReach(60 * MU, 55 * MU, true) == 60 * MU);    // and back
+	KT1_CHECK(Orders::StopReach(35 * MU, 28 * MU, false) == 28 * MU);   // PARITY:UAL0104_unit.bp:151,182
+	KT1_CHECK(Orders::StopReach(35 * MU, 0, false) == 35 * MU);
+}
+
+KT1_CASE("N45-GUNSHIP", "a gunship circles by its first gun's range, not by its longest") {
+	const std::vector<Gun> giant{{30 * MU, SURF | AIR}, {30 * MU, SURF | AIR}, {60 * MU, SURF | AIR}, {60 * MU, SURF | AIR}};   // PARITY:URA0401_unit.bp
+	KT1_CHECK(Reach(giant, SURF, false) == 30 * MU);
+	KT1_CHECK(Reach(giant, AIR, false) == 30 * MU);
+}
+
 KT1_CASE("N45-REACH-UPGRADE", "an Arachnid deputy without its anti-air upgrade closes to its gun's reach") {
 	const std::vector<Gun> deputy{{25 * MU, SURF}, {60 * MU, AIR, false, false, true}};   // PARITY:URL0301_unit.bp
 	KT1_CHECK(Reach(deputy, SURF, false) == 25 * MU);

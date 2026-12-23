@@ -173,3 +173,13 @@ KT1_CASE("TOGGLES-KINDS", "a kind's RULEUTC_*Toggle spelling and capitals normal
 	KT1_CHECK_EQ(kinds[2], std::string("stealth"));
 	KT1_CHECK(KT1::Core::HudOrders::ToggleKinds("nonsense").empty());
 }
+
+KT1_CASE("TOGGLES-MODE-WAS-SET", "N45: a changed weapon mode is remembered, also once it is back; no other switch and no unchanged one counts") {
+	uint32_t bits = Value(Cap::Shield);
+	const auto set = [&](Cap cap, bool on) { bits = NoteMode(bits, Set(bits, cap, on)); return (bits & MODE_WAS_SET) != 0; };
+	KT1_CHECK(!set(Cap::Shield, false));
+	KT1_CHECK(!set(Cap::Weapon, false));
+	KT1_CHECK(set(Cap::Weapon, true) && Working(bits, Cap::Weapon));
+	KT1_CHECK(set(Cap::Weapon, false) && !Working(bits, Cap::Weapon));
+	KT1_CHECK(set(Cap::Shield, true));
+}
