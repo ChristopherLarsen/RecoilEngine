@@ -144,7 +144,9 @@ void Settlement::Rotate(int32_t team, int res) {
 		if (!(asked > 0)) return;
 		const float target = ShareFor(a, amount);
 		if (!(target > 0)) return;
-		if (id == NO_UNIT || target >= 1 || (granted >= 0 && granted <= target)) {
+		// an ask of one resource for less than a unit gets its exact share too: the last of a charge's tick (TickPay.h)
+		const bool sliver = asked < unit && !(Of(amount, 1 - res) > 0);
+		if (id == NO_UNIT || sliver || target >= 1 || (granted >= 0 && granted <= target)) {
 			fixed += asked * (granted >= 0 ? granted : target);
 			return;
 		}

@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Core/Lifecycle/Detonator.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -125,6 +126,15 @@ KT1_CASE("LIFE-FAMILY", "02-069 #6: a code is of a family when it is it or conti
 	KT1_CHECK(!OfFamily("T1-PDX", {"T1-PD"}) && !OfFamily("T1", {"T1-PD"}) && !OfFamily("T1-PD", {}));
 }
 
+KT1_CASE("LIFE-DETONATOR", "a walking bomb is armed only by an attack order, capture or reclaim, never on hold fire (XRL0302_Script.lua:107-140, CFireWeaponTask.cpp:32); its trigger counts flat, the edge inside (UnitWeapon.cpp:280-309)") {
+	using namespace KT1::Core::Lifecycle;
+	KT1_CHECK(!Armed({}));                                  // idle, driving, guarding or patrolling beside an enemy
+	KT1_CHECK(Armed({true, false, false}) && Armed({false, true, false}));
+	KT1_CHECK(!Armed({true, false, true}) && !Armed({false, true, true}));
+	KT1_CHECK(AtTrigger(40.0f, 0.0f, 40.0f) && AtTrigger(24.0f, -32.0f, 40.0f));
+	KT1_CHECK(!AtTrigger(40.5f, 0.0f, 40.0f) && !AtTrigger(65.0f, 0.0f, 40.0f));
+}
+
 KT1_CASE("LIFE-VALUE", "02-069 #6: name:number entries, by family; 0 when not listed") {
 	KT1_CHECK(ValueOf("T2-ABM-B", {"T1-PD:2", "T2-ABM:3.5"}) == 3.5f);
 	KT1_CHECK(ValueOf("T3-X", {"T1-PD:2", "bad"}) == 0.0f);
@@ -133,9 +143,9 @@ KT1_CASE("LIFE-VALUE", "02-069 #6: name:number entries, by family; 0 when not li
 KT1_RATE_CASE("LIFE-ACTIVATION", "02-116 lock only the two activating walkers for their animation durations") {
 	const auto values = ActivationTimes();
 	const int sps = testCase.StepsPerSecond();
-	KT1_CHECK(KT1::Core::Rate::Every(ValueOf("T4-LAND-MEGA-X", values)) == (sps == 30 ? 130 : 43));
+	KT1_CHECK(KT1::Core::Rate::Every(ValueOf("T4-LAND-MEGA-B-X", values)) == (sps == 30 ? 130 : 43));
 	KT1_CHECK(KT1::Core::Rate::Every(ValueOf("T4-LAND-MEGA-C-X", values)) == 5 * sps);
-	KT1_CHECK(ValueOf("T4-LAND-MEGA-B-X", values) == 0 && ValueOf("T4-LAND-MEGA-Y", values) == 0);
+	KT1_CHECK(ValueOf("T4-LAND-MEGA-X", values) == 0 && ValueOf("T4-LAND-MEGA-Y", values) == 0);
 }
 
 KT1_CASE("LIFE-ACTIVATION-AFTER-LOAD", "DS-000156: a walker saved while it activates cannot be selected after the load either") {

@@ -42,7 +42,7 @@ bool Blank(const ChargeSlot& c) {
 	const ChargeSlot b;
 	return c.used == b.used && c.started == b.started && c.charging == b.charging && SameBits(c.drawn, b.drawn)
 		&& SameBits(c.pending, b.pending) && SameBits(c.sent, b.sent) && c.weaponDef == b.weaponDef
-		&& SameBits(c.energy, b.energy) && SameBits(c.speed, b.speed);
+		&& SameBits(c.energy, b.energy) && SameBits(c.speed, b.speed) && SameBits(c.rest, b.rest);
 }
 
 void PutCount(Writer& w, size_t n) { w.U32(static_cast<uint32_t>(n)); }
@@ -144,6 +144,7 @@ void Save(const TimedState& s, Registry::Writer& w) {
 			w.F32(c.drawn); w.F32(c.pending); w.F32(c.sent);
 			w.I32(c.weaponDef);
 			w.F32(c.energy); w.F32(c.speed);                             // save 6
+			w.F32(c.rest);                                               // save 8
 		}
 	}
 	Put(w, s.crushers);
@@ -161,6 +162,7 @@ void Save(const TimedState& s, Registry::Writer& w) {
 		const DenseIndex::Slot sl = static_cast<DenseIndex::Slot>(slot);
 		w.I32(ids[slot]); w.I32(s.pulseReady[sl]); w.I32(s.pulseProtected[sl]);
 		w.F32(s.pulseOwed[sl]); w.F32(s.pulsePending[sl]);               // save 7
+		w.F32(s.pulseRest[sl]);                                          // save 8
 	}
 	PutCount(w, s.pulses.size());
 	for (const ActivePulse& p : s.pulses) { w.I32(p.unit); w.I32(p.team); w.I32(p.fireStep); w.I32(p.slice); }
@@ -222,6 +224,10 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 				c.energy = r.F32(); c.speed = r.F32();
 				if (!r.Ok() || !(c.energy >= 0) || !(c.speed >= 0)) return false;   // also not a number
 			}
+			if (version >= 8) {   // save 8: an older save's running tick starts whole
+				c.rest = r.F32();
+				if (!r.Ok() || !std::isfinite(c.rest) || c.rest < 0) return false;
+			}
 			if (Blank(c)) return false;
 			// a used slot is read by its weapon def's charge: one this run has (RunCharges, ChargeGrant)
 			if (c.used && (c.weaponDef <= 0 || c.weaponDef >= static_cast<int32_t>(cx.defs.charges.size())
@@ -246,6 +252,10 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 				s.pulsePending[slot] = pending;
 				if (owed > 0) s.pulseCharging.Insert(id);
 			}
+			if (version >= 8) {
+				s.pulseRest[slot] = r.F32();
+				if (!r.Ok() || !std::isfinite(s.pulseRest[slot]) || s.pulseRest[slot] < 0) return false;
+			}
 		}
 		if (!GetCount(r, n, PULSE_BYTES)) return false;
 		s.pulses.assign(n, {});
@@ -261,7 +271,7 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 			const DenseIndex::Slot slot = s.units.index.SlotOf(id);
 			s.footfallLastX[slot] = r.F32(); s.footfallLastZ[slot] = r.F32(); s.footfallTravelled[slot] = r.F32();
 			const int32_t side = r.I32();
-			if (!r.Ok() || side < -1 || side > 1) return false;
+			if (!r.Ok() || side < -FOOTFALL_LAST || side > FOOTFALL_LAST) return false;
 			s.footfallSide[slot] = side;
 		}
 		if (!r.Fits(static_cast<size_t>(s.treadCrushers.Size()), TREAD_BYTES)) return false;

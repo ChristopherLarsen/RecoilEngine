@@ -1,0 +1,61 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core/Builders WorkTarget: a player's repair, capture or reclaim of a unit that drives away (OR9b).
+
+#include "Game/KT1/Core/Builders/WorkTarget.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::Builders;
+
+KT1_CASE("BLDR-WORK-REPAIR-DRIVES", "a repair of a driving unit ends at the order and on arrival, not during the walk") {
+	WorkTargetFacts f;
+	f.first = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Repair, f) == WorkStep::Go);        // it stands
+	f.refused = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Repair, f) == WorkStep::End);       // it drives at the order
+	f.first = false;
+	f.walking = f.shifted = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Repair, f) == WorkStep::Keep);      // on the way: to where it stood
+	f.walking = false;
+	KT1_CHECK(NextWorkStep(WorkOn::Repair, f) == WorkStep::End);       // there, and it drives
+	f.refused = false;
+	KT1_CHECK(NextWorkStep(WorkOn::Repair, f) == WorkStep::Go);        // there, and it stands elsewhere
+}
+
+KT1_CASE("BLDR-WORK-CAPTURE-DRIVES", "a capture walks once and ends past 10 map units") {
+	WorkTargetFacts f;
+	f.first = true;
+	f.gap = 40;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::Go);       // far at the order: the walk
+	f.first = false;
+	f.walking = f.shifted = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::Keep);
+	f.walking = false;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::End);
+	f.gap = 10;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::Go);       // at the limit it still goes on
+	f.shifted = false;
+	f.gap = 40;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::Go);       // pushed off its walk, the target still there
+	f.working = f.inReach = true;
+	f.gap = 1;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::Go);
+	f.inReach = false;
+	f.shifted = true;
+	f.gap = 10;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::Keep);     // it does not walk after it
+	f.gap = 10.5f;
+	KT1_CHECK(NextWorkStep(WorkOn::Capture, f) == WorkStep::End);
+}
+
+KT1_CASE("BLDR-WORK-RECLAIM-DRIVES", "a reclaim of a unit ends once the unit is past the build reach") {
+	WorkTargetFacts f;
+	f.first = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Reclaim, f) == WorkStep::Go);
+	f.first = false;
+	f.shifted = f.inReach = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Reclaim, f) == WorkStep::Go);       // it drives within reach
+	f.inReach = false;
+	KT1_CHECK(NextWorkStep(WorkOn::Reclaim, f) == WorkStep::End);
+	f.walking = true;
+	KT1_CHECK(NextWorkStep(WorkOn::Reclaim, f) == WorkStep::Keep);
+}

@@ -743,3 +743,21 @@ KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air
 	newest(u);
 	KT1_CHECK(newest.Ok() && again.AtEnd() && u.all.at(9).hitFrame == 300);
 }
+
+KT1_CASE("SILO-UPGRADE-FITTED", "CMD-008 v6: the last upgrade weapon switched on gives the silo; the nuke after the tactical missile replaces it") {
+	KT1_CHECK(FittedSilo({}) == -1);
+	KT1_CHECK(FittedSilo({{true, -1}, {false, 40}, {false, 41}}) == -1);
+	KT1_CHECK(FittedSilo({{true, -1}, {true, 40}, {false, 41}}) == 40);
+	KT1_CHECK(FittedSilo({{true, -1}, {true, 40}, {true, 41}}) == 41);
+}
+
+KT1_CASE("SILO-UPGRADE-TIME", "original CAiSiloBuildImpl.cpp:673-678: missile build time over the unit's build rate; no tactical time factor") {
+	Def d;
+	d.kind = static_cast<int32_t>(Kind::Tactical);
+	d.work = 700;
+	KT1_CHECK(BuildSeconds(d, 10, true, 2.0f) == 70);
+	KT1_CHECK(BuildSeconds(d, 100, true, 2.0f) == 7);   // with the tier 3 engineering suite
+	KT1_CHECK(BuildSeconds(d, 10, false, 2.0f) == 140);
+	d.buildTime = 9.0f;
+	KT1_CHECK(BuildSeconds(d, 10, false, 2.0f) == 9);
+}

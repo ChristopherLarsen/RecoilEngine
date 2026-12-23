@@ -107,12 +107,14 @@ private:
 		int barrelCount = 1;
 		KT1::Core::UnitScript::BarrelOrder order = KT1::Core::UnitScript::BarrelOrder::Single;
 		bool rack = false, unpackLocks = false;
+		bool hideFired = false;          // customParams hide_muzzle: a barrel is a missile, gone once fired and back when the weapon has reloaded
 		bool kicks = false;              // a kick along `kick`; gunKick: the piece, unless a rack's barrel
 		int gunKick = -1;
 		KickDef kick;
 		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
 		int yaw2 = -1;                   // port 06-113: a second yaw joint above the gun's (e.g. a torso), turned first
 		float yaw2Rate = 0, yaw2Range = 0;
+		int carrier = -1;                // another weapon's yaw piece this gun's turret stands on; its arc turns with that piece
 		float yawCentre = 0;             // port 06-085: radians from the hull's front to the middle of the heading arc (customParams yaw_center)
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
@@ -239,7 +241,7 @@ private:
 	void Scrollers(int f);
 	bool AimIdle() const;
 	float NextSleep(int frame);
-	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
+	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit);
 	void TurnYaw(const WeaponDef& w, float yaw);   // port 06-113
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch);   // frames to wait; 0: ready
 	void PollAims(int frame);
@@ -256,6 +258,7 @@ private:
 	void FoldArmFrame();
 	// UnitScriptClips.cpp
 	void ClipFrame();
+	void ShowReloaded();
 	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
 	bool PlayDeathClip(const KT1::Core::UnitAnim::DeathClip::Facts& facts, float depth);   // false: this death plays no clip
 	void PoseDeath(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time, float lowered);

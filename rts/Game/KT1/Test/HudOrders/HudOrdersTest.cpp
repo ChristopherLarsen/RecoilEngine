@@ -239,6 +239,12 @@ KT1_CASE("HUD-ORDERS-UPGRADE-NAMES", "an install tile reads the upgrade's name f
 	KT1_CHECK(UpgradeNames("", text).empty() && UpgradeName("SHIELD") == "SHIELD");
 }
 
+KT1_CASE("HUD-ORDERS-TOGGLE-PRESS", "OR3b: units that differ go on together, a weapon or special mode back to the first; alike they flip") {
+	KT1_CHECK(TogglePress("shield", true, true) && TogglePress("intel", true, true));
+	KT1_CHECK(!TogglePress("weapon", true, true) && !TogglePress("special", true, true));
+	KT1_CHECK(TogglePress("weapon", false, true) && !TogglePress("weapon", true, false) && !TogglePress("shield", true, false));
+}
+
 KT1_CASE("HUD-ORDERS-MIXED", "only participating modes contribute and a disabled tile has no mixed indicator") {
 	Mode mode;
 	mode.Observe(0.0f);

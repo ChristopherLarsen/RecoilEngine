@@ -211,6 +211,8 @@ public:
 	bool supcomNoFireSeabed = false;
 	/// KT1 DS-000198: customParams.no_ground_target = "1": no attack on a ground point; an anti-air weapon takes aircraft only
 	bool kt1NoGroundTarget = false;
+	/// KT1 CMD-008 v6: customParams.silo_kind: a stored missile an upgrade brings; the Silo rule launches it, the weapon itself never fires
+	bool kt1StoredMissile = false;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

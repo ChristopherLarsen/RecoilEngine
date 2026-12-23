@@ -278,8 +278,8 @@ std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
 
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading) { return underConstruction || damaged || upgrading; }
 
-bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading) {
-	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && (underConstruction || upgrading);
+bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading, bool damaged) {
+	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && (underConstruction || upgrading || damaged);
 }
 
 bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate) {

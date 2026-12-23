@@ -74,6 +74,8 @@ public:
 	virtual bool ShieldHasRoom(UnitId unit) = 0;
 	// a structure going up or upgrading whose guards leave when it is done: no factory, shield, silo or mobile unit
 	virtual bool SiteOrUpgrade(UnitId unit) { (void)unit; return false; }
+	// OR2b: `buildId` (a build order's id) is a structure and on the unit's own build list
+	virtual bool BuildsStructure(UnitId unit, int32_t buildId) { (void)unit; (void)buildId; return true; }
 	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
 	virtual float MassShare(UnitId unit) = 0;              // the mass store of the unit's team, 0 to 1
 	virtual float EnergyShare(UnitId unit) = 0;            // the energy store of the unit's team, 0 to 1

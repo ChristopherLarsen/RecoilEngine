@@ -634,6 +634,48 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded uni
 	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:1815-1855, 1263-1291
+KT1_RATE_CASE("ORD-ACT-GUARD-LEAD-WORK-FIRST", "OR2b: the damaged lead's new structure or reclaim comes before mending it, a job the guard cannot do does not") {
+	const auto start = [](Rig& rig, const OrderView& work) {
+		rig.state.defs[DEF_BUILDER].Set(DefFlag::IsBuilder, true);
+		rig.Put(1, DEF_BUILDER, 0, 100, 100);
+		rig.Put(2, DEF_BUILDER, 0, 120, 100, 40);
+		rig.Put(5, DEF_TANK, 1, 160, 100);
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		rig.world.queues[2] = {work};
+		Actor a = rig.At(0);
+		CheckGuard(a, 1, 2, 7);
+		return rig.world.log.empty() ? std::string() : rig.world.log.back();
+	};
+	OrderView build = Order(CommandKind::Build, 9, 400);
+	build.id = -42;
+	build.numParams = 4;
+	{
+		Rig rig(testCase.StepsPerSecond());
+		KT1_CHECK_EQ(start(rig, build), std::string("insert 1 build 400"));
+	}
+	{
+		Rig rig(testCase.StepsPerSecond());
+		KT1_CHECK_EQ(start(rig, Order(CommandKind::Reclaim, 9, 5)), std::string("insert 1 reclaim 5"));
+	}
+	{
+		Rig rig(testCase.StepsPerSecond());
+		rig.world.notBuildable = -42;      // a higher tier's building, or a mobile giant
+		KT1_CHECK_EQ(start(rig, build), std::string("insert 1 repair 2"));
+		KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	}
+	{
+		Rig rig(testCase.StepsPerSecond());  // it mends already: the lead's new order takes it off
+		rig.world.notBuildable = -42;
+		start(rig, build);
+		rig.world.notBuildable = 0;
+		Actor a = rig.At(1);
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 build 400"));
+		KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-NATIVE-REPAIR", "an engine repair of the guarded builder is adopted once, then released for its site") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
@@ -901,6 +943,30 @@ KT1_RATE_CASE("ORD-ACT-ASSIST-LOOP", "guards that guard each other have no work"
 	const Task task = GuardTask(a, 1);
 	KT1_CHECK(task.kind == WorkKind::None);
 	KT1_CHECK_EQ(task.lead, 2);
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-ROUND-ITSELF", "OR2a: a guard takes an enemy near itself and within its weapons' reach, not one near its charge") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_TANK].guardScan = 152;   // 19 map units
+	rig.state.defs[DEF_TANK].reach = 144;       // 18
+	rig.Put(1, DEF_TANK, 0, 1000, 1000);
+	rig.Put(2, DEF_TANK, 0, 1080, 1000);
+	rig.Put(4, DEF_TANK, 1, 1176, 1000);        // 22 from the guard, 12 from the charge
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	const auto attacks = [&] { return std::count(rig.world.log.begin(), rig.world.log.end(), std::string("insert 1 attack 4")); };
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(attacks(), 0);
+	rig.world.units[4].x = 1148;                // 18.5: inside the scan radius, past the reach
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(attacks(), 0);
+	rig.world.units[4].x = 880;                 // 15 from the guard, 25 from the charge
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(attacks(), 1);
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-ESCORT", "a pointer-only guard does not attack an enemy near the guarded unit: it follows; when the guarded unit dies the guard order goes (the halt is on again)") {

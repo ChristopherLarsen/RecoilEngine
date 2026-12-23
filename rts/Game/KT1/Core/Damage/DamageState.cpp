@@ -101,7 +101,7 @@ void ArmourTable::Build(const DamageConfig& c) {
 
 int32_t ArmourTable::ClassIndex(std::string_view name) const {
 	for (size_t i = 0; i < classes.size(); ++i) if (classes[i] == name) return static_cast<int32_t>(i);
-	return fallbackClass;
+	return name.empty() ? fallbackClass : NONE;   // REQ CMB-007 v3 R1, PARITY: Unit.cpp:2243-2284, 14427-14446: no row of that name, no multipliers
 }
 
 int32_t ArmourTable::TypeIndex(std::string_view type) const {

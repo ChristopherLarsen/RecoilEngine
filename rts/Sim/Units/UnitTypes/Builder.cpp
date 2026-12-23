@@ -985,6 +985,33 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 }
 
 
+// KT1 hook (SPC-015 R1): a mobile factory makes its product inside itself, wherever it is and while it drives: no site to
+// test, clear or level. It goes on shooting (PARITY: UEL0401_script.lua sets no busy state). False: not yet, or the limit
+bool CBuilder::KT1StartProduct(const UnitDef* product, int facing, bool& limitReached)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	StopBuild(false);
+	if ((limitReached = (unitHandler.NumUnitsByTeamAndDef(team, product->id) >= product->maxThisUnit)))
+		return false;
+	if (SubmergedBuildBlockedFor(this))
+		return false;
+	if (!ScriptStartBuilding(midPos + frontdir * SQUARE_SIZE, true))
+		return false;
+
+	const UnitLoadParams params = {product, this, pos, ZeroVector, -1, team, facing, true, false};
+	CUnit* buildee = unitLoader->LoadUnit(params);
+	if (buildee == nullptr)
+		return false;
+
+	buildee->terraformLeft = 0.0f;
+	buildee->groundLevelled = true;
+	buildee->SetSoloBuilder(this, this->unitDef);
+	AddDeathDependence(curBuild = buildee, DEPENDENCE_BUILD);
+	curBuild->moveType->SlowUpdate();
+	return true;
+}
+
+
 float CBuilder::CalculateBuildTerraformCost(BuildInfo& buildInfo)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

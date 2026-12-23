@@ -518,7 +518,7 @@ void Brain::PruneFleet(Team& t) {
 void Brain::DiveFleet(const std::vector<int>& ships) {
 	for (const int v : ships)
 		if (Valid(v) && DefOf(v).fields.divesInFleet && !world.Submerged(v))
-			world.Give(v, Orders::CUSTOM_DIVE, {1.0f}, 0);   // DESIGN: ORD-008's parameter, 1 is down
+			world.Give(v, Orders::CUSTOM_DIVE, {1.0f}, OPT_SHIFT);   // DESIGN: ORD-008's parameter, 1 is down
 }
 
 void Brain::NavalGroup(Team& t) {

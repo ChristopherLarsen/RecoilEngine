@@ -51,11 +51,13 @@ private:
 	void BuildDefs();
 	void Flush();
 	void InBays();                                // builds that stand in their carrier's bay
+	void Inside(int32_t id);                     // a unit in the making stops nobody
 	void LeaveBays(int32_t id);                  // `id`, or what it was building, is seen again
 	void RollOff(int32_t id, int32_t carrier);   // a finished non-flying build leaves beside its carrier
 	void Make(const Core::Exp::Due& d);
 	void Orders();
 	void Beam(int32_t f, Core::Exp::Live& r, const CUnit& u);
+	bool IsLand(const UnitDef& ud) const;   // the energy being may aim at it
 	float MU = 0;
 	int32_t FPS = 1;
 	std::vector<std::pair<int32_t, float>> sinkers;

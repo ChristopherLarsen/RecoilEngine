@@ -160,6 +160,12 @@ private:
 			t.Raw(line);
 		}
 		for (const char* key: {"fe_loadvariant", "fe_loadprobe"}) if (facts.Has(key)) t.Set(key, facts.Get(key));
+		// the stress harness (Host/MockPlayers.h): its own options, and mp_x_<key> as the match's <key>. Last, so they win.
+		for (const auto& [key, value]: facts.options) {
+			static constexpr std::string_view OTHER = "mp_x_";
+			if (key.starts_with(OTHER)) t.Set(key.substr(OTHER.size()), value);
+			else if (key.starts_with("mp_")) t.Set(key, value);
+		}
 		if (!facts.Get("fe_next").empty()) t.Set("fe_test", facts.Get("fe_next"));
 		t.Close();
 	}

@@ -12,12 +12,14 @@
 #include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Economy/TickPay.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -227,6 +229,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	s.rate = e.rate;
 	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'
 	s.approachRange = approach;
+	SiloApi::Upgraded(id);   // CMD-008 v6: after the weapons are gated and the build rate is set
 	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f, approach});
 	if (s.carrier) SetUpgrades(id, s.other ? state.DroneUpgrades(s) : e.drones);
 	std::vector<std::string> on;
@@ -529,16 +532,27 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 	Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 }
 
+// PARITY:EC4a lua sim/Unit.lua:4835: a teleport is paid as an economy event, tick by tick. An upgrade is not: EnhanceTask.lua:72-78
+// goes on by the share it obtained
+static float TeleportTick(const AB::TaskNow& t) {
+	return Core::Economy::PayTick(1 / (t.time * static_cast<float>(Core::Economy::PAY_TICKS)), 1 - t.progress);
+}
+
 void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
 	const auto it = state.units.find(id);
 	if (it == state.units.end() || !it->second.task || it->second.task->serial != serial) return;
 	TaskNow& t = *it->second.task;
-	t.pend = t.pend - dp;
+	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
+	float counted = dp * factor;
+	if (teleport) {
+		const float tick = TeleportTick(t);
+		counted = Core::Economy::PayGrant(t.rest, tick, t.pend, dp, factor) ? tick : 0.0f;
+	} else t.pend = t.pend - dp;
 	if (Doors::Living(id) == nullptr) return;   // review 2026-11-25 #2: a settle after the death
 	const float step = dp * factor;
 	t.spentM = t.spentM + t.mass * step;
 	t.spentE = t.spentE + t.energy * step;
-	t.progress = std::min(1.0f, t.progress + step);
+	t.progress = std::min(1.0f, t.progress + counted);
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install)
 		if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrade_progress", t.progress);
 	if (t.progress >= 1 - AB::DONE) Complete(id, it->second);   // R8: full effect at 1
@@ -551,11 +565,11 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
 	float dp;
-	if (teleport) dp = 1 / (t.time * FPS);
+	if (teleport) dp = Core::Economy::PayAsk(t.rest, TeleportTick(t), t.pend, 1 / (t.time * FPS));
 	else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) dp = 1;   // CMD-007: a removal completes within one tick at any rate
 	else if (fx != fixed.end()) dp = 1 / (fx->second * FPS);
 	else dp = (Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id)) / t.work / FPS;   // R4, R9
-	dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
+	if (!teleport) dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
 	if (!(dp > AB::LEAST)) return;
 	t.pend = t.pend + dp;
 	if (fx != fixed.end() && !teleport) { Progress(id, t.serial, dp, 1); return; }
@@ -667,9 +681,15 @@ void Abilities::AurasFrame(int32_t f) {
 			CUnit* u = Doors::Living(t);
 			if (t == id || u == nullptr || u->beingBuilt || !teamHandler.AlliedTeams(src->team, u->team)) continue;
 			if (u->unitDef->IsImmobileUnit()) continue;
+			// PARITY:XSL0001_unit.bp:285,471 UnitCategory: units built by a factory, a gate or an engineer, so no commander and no
+			// energy being
+			if (DefParams::Is(*u->unitDef, "command_unit", "1") || DefParams::Is(*u->unitDef, "mch_no_gift", "1")) continue;
+			// nor a drone (UEA0001, UEA0003, XEA3204 have none of those categories)
+			if (DefParams::Is(*u->unitDef, "spc_eng_drone", "1") || DefParams::Text(*u->unitDef, "parity_code").starts_with("T0-AIR-POD-")
+				|| DefParams::Text(*u->unitDef, "parity_code").starts_with("T3-AIR-DRONE-")) continue;
 			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
 			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
-			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "command_unit", "1"));
+			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "icon_cmd", "support"));   // PARITY:Blueprints.lua:883-886 a deputy is SUBCOMMANDER
 			AB::AuraBuff& b = state.auras[t];
 			setMax(*u, AB::AuraHealthDelta(u->maxHealth, b.added, d.healthMult));
 			const float baseRegen = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED);   // hp/s the unit already heals

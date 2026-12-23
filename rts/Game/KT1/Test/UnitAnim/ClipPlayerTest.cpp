@@ -147,6 +147,38 @@ KT1_CASE("ANM-CLIP-TRACKS", "one piece may turn about several axes and move, eac
 	KT1_CHECK(Near(Sample(pitch->keys, 0.5f), 45.0f) && Near(Sample(yaw->keys, 0.5f), -10.0f) && Near(Sample(move->keys, 0.5f), 2.5f));
 }
 
+KT1_RATE_CASE("ANM-CLIP-UNPACK", "an unpack clip follows the weapon a frame at a time: packed first, ready within one longer step of it, back the same way") {
+	const float fps = testCase.StepsPerSecond();
+	Set set;
+	set.clips[UNPACK] = Make(2.0f);
+	KT1_CHECK(set.Pick(false) == UNPACK && set.Pick(true) == UNPACK && set.Owns(3) && !set.Owns(4));
+	set.clips[BUILD_OPEN] = Make(1.0f);
+	KT1_CHECK(set.Pick(false) == BUILD_OPEN);
+	const Clip& clip = set.clips[UNPACK];
+	constexpr int TICK = 3;
+	// PARITY: UEL0304 2 s as authored; URL0304 1.875 s, the clip a little faster; XRL0403 6.667 s, slower
+	for (const float unpackS : {2.0f, 1.875f, 6.667f}) {
+		const float step = clip.seconds / (unpackS * fps);
+		Head h;
+		Start(h, UNPACK);
+		Approach(h, clip, 0.0f, step);
+		KT1_CHECK(h.time == 0.0f);
+		for (const bool want : {true, false}) {
+			float deploy = want ? 0.0f : 1.0f, before = h.time;
+			int done = -1, shown = -1;
+			for (int f = 0; f < 1000 && shown < 0; ++f) {
+				if (f % TICK == 0) deploy = std::clamp(deploy + (want ? 1.0f : -1.0f) * TICK / (fps * unpackS), 0.0f, 1.0f);
+				Approach(h, clip, deploy, step);
+				KT1_CHECK(std::fabs(h.time - before) <= step + 1e-5f);
+				before = h.time;
+				if (done < 0 && deploy == (want ? 1.0f : 0.0f)) done = f;
+				if (h.time == (want ? clip.seconds : 0.0f)) shown = f;
+			}
+			KT1_CHECK(done >= 0 && shown >= done && shown - done <= TICK);
+		}
+	}
+}
+
 KT1_CASE("ANM-CLIP-HOLD", "a clip played once keeps its last pose, and one that is stopped early keeps the pose it had") {
 	const Clip clip = Make(1.0f);
 	constexpr float STEP = 1.0f / 30;

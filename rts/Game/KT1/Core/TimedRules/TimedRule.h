@@ -65,14 +65,17 @@ struct StunConfig {
 	}
 };
 
-// REQ CMB-017 v2, SPC-014 R4: footfall damage of one experimental walker; the step between footfalls is
-// radius_mu * 2 / feet mu (DESIGN, replacing the bone-height trigger)
+// REQ CMB-017 v2, SPC-014 R4: footfall damage of one experimental walker. `feet` footfalls are spread
+// evenly over cycle_mu, the way one walk cycle of the original covers, so the damage for a way walked is the original's; the original
+// itself strikes as a foot bone comes down (moho/collision/CCollisionManipulator.cpp:864-868). They fall in turn on the points of our
+// model (foot_1.., wheel_1..), whose number may differ. cycle_mu 0: radius_mu * 2 for every pair of feet (DESIGN, fixtures)
 struct FootfallConfig {
 	std::string unit_code;
 	float amount = 0;                        // DESIGN: the data file gives the values (the defaults below are the roster)
 	float radius_mu = 0;                     // map units
 	int feet = 2;
 	std::string roster_code = {};            // built-in alias only, ignored for design placeholders and explicit lists
+	float cycle_mu = 0;                      // map units one walk cycle covers
 	bool Matches(const std::string& code, bool roster) const {
 		return !code.empty() && (code == unit_code || (roster && code == roster_code));
 	}
@@ -81,6 +84,7 @@ struct FootfallConfig {
 		s.Field("amount", amount);
 		s.Field("radius_mu", radius_mu);
 		s.Field("feet", feet);
+		s.Field("cycle_mu", cycle_mu);
 	}
 };
 
@@ -144,11 +148,13 @@ struct TimedRulesConfig {
 
 	// footfall damage (REQ CMB-017 v2, SPC-014 R4): the original values (ExperimentalFootfall weapons, radius
 	// 1 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
+	// cycle_mu: MaxSpeed x the walk clip's seconds / AnimationWalkRate (tools/placeholder/walk_cycle.tsv in the game: 2.4 x 1.667,
+	// 2.5 x 1.207, 2 x 3.241, 2.5 x 2.5)
 	std::vector<FootfallConfig> footfalls = {
-		{"UAL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Y"},
-		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-B-X"},
-		{"XRL0403", 2500.0f, 1.0f, 4, "T4-LAND-MEGA-C-X"},
-		{"XSL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Z"}};
+		{"UAL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Y", 4.0f},
+		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-B-X", 3.02f},
+		{"XRL0403", 2500.0f, 1.0f, 4, "T4-LAND-MEGA-C-X", 6.48f},
+		{"XSL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Z", 6.25f}};
 
 	// tread crushing (REQ CMB-017 v3): the original values (Fatboy tread damage 400, radius 1.2 mu,
 	// PulseInterval 0.5 s, which is 0.4: WaitTicks(5) waits four ticks), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental

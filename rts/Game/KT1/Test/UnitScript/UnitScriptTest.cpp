@@ -485,6 +485,11 @@ KT1_CASE("UNITSCRIPT-07", "port 06-001: a heading arc sits on its centre; rear a
 	const float up = UpperYaw(PI - 0.6f, PI, 0.4f);
 	KT1_CHECK(near(up, PI - 0.4f) && near(WrapAngle((PI - 0.6f) - up), -0.2f));
 	KT1_CHECK(near(UpperYaw(0.3f, 0, 0.4f), 0.3f));
+	// a launcher of 20 degrees each side on a waist: abeam it is out of reach until the waist has turned, then straight ahead of it
+	const float A = PI / 9;
+	KT1_CHECK(near(ArcYaw(CarriedYaw(Q, 0), 0, A), A));
+	KT1_CHECK(near(ArcYaw(CarriedYaw(Q, Q), 0, A), 0));
+	KT1_CHECK(near(ArcYaw(CarriedYaw(-PI + 0.1f, PI - 0.1f), 0, A), 0.2f));   // across the stern
 }
 
 namespace {
@@ -555,6 +560,17 @@ KT1_CASE("UNITSCRIPT-AIM-STILL", "a firing tolerance of 0 accepts a turret on it
 	// the step goes the short way over the seam, and stops on the target
 	KT1_CHECK(std::fabs(WrapAngle(TurnStep(0.05f, TAU - 0.05f, 0.02f) - 0.03f)) < 1e-5f);
 	KT1_CHECK_EQ(TurnStep(1.0f, 1.01f, 0.02f), 1.01f);
+}
+
+KT1_CASE("UNITSCRIPT-AIM-DOWN", "a gun over its target may fire at any bearing; a level one still turns to it first") {
+	const auto Bearing = [](float yawError, float pitch) { return BearingError(yawError, pitch, std::cos(pitch)); };
+	constexpr float PI = 3.14159265358979f, RAD = PI / 180, FLOOR = 0.02f;   // the script's floor of the pitch tolerance
+	for (const float off : {10 * RAD, PI / 2, PI}) {
+		KT1_CHECK(SteepAim(-89.9f * RAD) && WithinTolerance(Bearing(off, -89.9f * RAD), FLOOR));
+		KT1_CHECK(WithinTolerance(Bearing(off, PI / 2), FLOOR));
+		KT1_CHECK(!SteepAim(-45 * RAD) && Bearing(off, -45 * RAD) == off && Bearing(off, 0) == off);
+	}
+	KT1_CHECK(!WithinTolerance(Bearing(PI / 2, -81 * RAD), FLOOR));   // steep, yet the shot would land well beside it
 }
 
 KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire while its unit moves") {

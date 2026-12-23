@@ -73,7 +73,7 @@ struct FakeWorld : TimedWorld {
 	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
 	struct FeatHit { float x, z, r, damage; int32_t attacker; };
 	std::vector<FeatHit> featureHits;
-	void DamageFeaturesInCylinder(float x, float z, float r, float d, int32_t a) override { featureHits.push_back({x, z, r, d, a}); }
+	void DamageFeaturesInBlast(const float (&p)[3], float r, float d, int32_t a) override { featureHits.push_back({p[0], p[2], r, d, a}); }
 	bool DamageActive() override { return damageLive; }
 	float ArmourMult(int32_t def, const char* type) override {
 		armourTypes.push_back(type != nullptr ? type : "");
@@ -189,7 +189,7 @@ KT1_CASE("TMR-TREAD-2", "at a pulse: itself, allies, the air, the dead, Experime
 	KT1_CHECK_EQ(Hits(f.world, 9), 0);
 	KT1_CHECK(!f.world.armourTypes.empty());
 	KT1_CHECK(f.world.armourTypes.back() == "quake");
-	// a victim covered by two points takes two hits per pulse (lua/defaultcomponents.lua:567-569): widen the radius so (16, 0) lies within both front points
+	// each wheel hits by itself (defaultcomponents.lua:417-452, 533-579): widen the radius so (16, 0) lies within both front points
 	f.defs.units[TREAD].treadRadiusElmos = 20.0f;
 	f.Add(10, At(16, 0, 2));
 	f.Run(5);

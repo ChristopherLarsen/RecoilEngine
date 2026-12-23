@@ -552,7 +552,7 @@ private:
 		Add(gift.text, "gift", std::move(link));
 	}
 	void Console(const std::string& raw) {
-		const auto msg = AsPlayerLine(raw);
+		const auto msg = C::SpeedLine(raw).value_or(AsPlayerLine(raw));
 		if (!devLog) {                             // only the launch flags are constant for this match
 			devLog = false;
 			for (const auto& [key, value]: M::ModOptions()) devLog = *devLog || C::LogOption(key, value);

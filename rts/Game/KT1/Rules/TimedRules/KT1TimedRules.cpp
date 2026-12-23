@@ -36,6 +36,8 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/GameHelper.h"
 #include "Lua/LuaHandle.h"
+#include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
@@ -45,6 +47,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
@@ -147,6 +150,41 @@ public:
 		if (const auto* air = dynamic_cast<const AAirMoveType*>(x->moveType)) return air->aircraftState != AAirMoveType::AIRCRAFT_LANDED;
 		return false;
 	}
+	// the model's own ground points, foot_1.. of a walker or wheel_1.. of a tracked giant, looked up once per model
+	const std::vector<int>& FootPieces(const CUnit& x) {
+		const auto [it, fresh] = footPieces.try_emplace(x.model);
+		if (fresh && x.model != nullptr) {
+			for (const char* kind : {"foot_", "wheel_"}) {
+				for (int i = 1; it->second.size() < static_cast<size_t>(FOOTFALLS); ++i) {
+					const size_t piece = x.model->FindPieceOffset(kind + std::to_string(i));
+					if (piece == size_t(-1)) break;
+					it->second.push_back(static_cast<int>(piece));
+				}
+				if (!it->second.empty()) break;
+			}
+		}
+		return it->second;
+	}
+	std::map<const S3DModel*, std::vector<int>> footPieces;   // looked up only, never walked: the order of pointers does not matter
+
+	bool OnSeabed(int32_t u) override {
+		const CUnit* x = U(u);
+		const auto* sc = x != nullptr ? dynamic_cast<const CSupComGroundMoveType*>(x->moveType) : nullptr;
+		return sc != nullptr && sc->OnSeabed();
+	}
+	int32_t FootPoints(int32_t u) override {
+		const CUnit* x = U(u);
+		return x != nullptr ? static_cast<int32_t>(FootPieces(*x).size()) : 0;
+	}
+	bool FootPoint(int32_t u, int32_t i, float (&p)[3]) override {
+		const CUnit* x = U(u);
+		if (x == nullptr) return false;
+		const std::vector<int>& pieces = FootPieces(*x);
+		if (i < 0 || static_cast<size_t>(i) >= pieces.size()) return false;
+		const float3 at = x->GetObjectSpacePos(x->localModel.GetRawPiecePos(pieces[static_cast<size_t>(i)]));
+		p[0] = at.x; p[1] = CGround::GetHeightReal(at.x, at.z); p[2] = at.z;
+		return true;
+	}
 	bool HasOrder(int32_t u) override {
 		const CUnit* x = U(u);
 		if (x == nullptr || x->commandAI == nullptr) return false;
@@ -180,22 +218,24 @@ public:
 		x->ForcedKillUnit(U(attacker), false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write a call-in-free phase write
 	}
 	// Spring.AddUnitDamage(u, damage, 0, attacker), through Doors::Damage (the normal shield/pre-damage path);
-	// the core has already taken the ExperimentalFootfall armour off the amount
+	// the core has already taken the armour off the amount
 	void DamageUnit(int32_t u, float damage, int32_t attacker) override {
 		CUnit* x = U(u);
 		if (x != nullptr) Doors::Damage(*x, damage, U(attacker));
 	}
-	// the crush DamageArea on features (CMB-017 wrecks): wrecks and other non-plant features; plants keep their own contact rule
-	void DamageFeaturesInCylinder(float px, float pz, float r, float damage, int32_t attacker) override {
+	void UnitsInBlast(const float (&p)[3], float r, std::vector<int32_t>& out) override { out = Doors::InBlast(p[0], p[1], p[2], r).units; }
+	// wrecks and other non-plant features (CMB-017); plants keep their own contact rule
+	void DamageFeaturesInBlast(const float (&p)[3], float r, float damage, int32_t attacker) override {
 		if (!(damage > 0) || !(r > 0)) return;
-		QuadFieldQuery q;
-		quadField.GetFeaturesExact(q, float3(px, 0.0f, pz), r, false);
-		std::vector<CFeature*> hit(q.features->begin(), q.features->end());   // DoDamage may remove a feature from the quad field
-		for (CFeature* f : hit) {
+		for (const int32_t id : Doors::InBlast(p[0], p[1], p[2], r).features) {
+			CFeature* f = featureHandler.GetFeature(id);
 			if (f == nullptr || f->def == nullptr || f->def->customParams.find("prop_class") != f->def->customParams.end()) continue;
-			if (f->pos.SqDistance2D(float3(px, 0.0f, pz)) > r * r) continue;
 			f->DoDamage(DamageArray(damage), ZeroVector, U(attacker), -1, -1);
 		}
+	}
+	float PulseReach(int32_t u) override {
+		const CUnit* x = U(u);
+		return x != nullptr && !x->weapons.empty() ? x->weapons[0]->range : 0.0f;
 	}
 	bool DamageActive() override { return Damage::Active(); }
 	float ArmourMult(int32_t unitDef, const char* damageType) override { return Damage::ArmourMult(unitDef, damageType); }   // only reached while DamageActive: while the Damage rule is off DamageApi answers the neutral 1.0, and RunFootfall/RunTreadCrush stand down instead of using it
@@ -547,6 +587,7 @@ private:
 			for (size_t n = MAX_UNIT_WEAPONS; n < ud.weapons.size(); ++n)
 				if (ud.weapons[n].def != nullptr && Number(ud.weapons[n].def->customParams, "shot_cost_energy", 0) > 0)
 					LOG_L(L_WARNING, "[KT1] %s: charged weapon %d of %s is past the rule's %d weapons: not run", NAME, static_cast<int>(n + 1), ud.name.c_str(), MAX_UNIT_WEAPONS);
+			u.pulseImmune = ud.canfly || Is(cp, "armour_class", "command");   // PARITY:G0-CMD 13-094: deputies are stunned, commanders and landed aircraft are not
 			u.crusher = Is(cp, "crushes", "1");
 			u.crushable = Is(cp, "crushable", "1");
 			crusherDefs += u.crusher ? 1 : 0;
@@ -555,7 +596,7 @@ private:
 				if (!fc.Matches(eco, roster) || fc.amount <= 0 || fc.radius_mu <= 0) continue;
 				u.footfallAmount = fc.amount;
 				u.footfallRadiusElmos = fc.radius_mu * config.elmos_per_mu;
-				u.footfallStepElmos = u.footfallRadiusElmos * 2.0f / static_cast<float>(fc.feet > 0 ? fc.feet : 2);
+				u.footfallStepElmos = (fc.cycle_mu > 0 ? fc.cycle_mu * config.elmos_per_mu : u.footfallRadiusElmos * 2.0f) / static_cast<float>(fc.feet > 0 ? fc.feet : 2);
 			}
 			footfallerDefs += u.footfallAmount > 0 ? 1 : 0;
 			for (const TreadCrushConfig& tc : config.treadCrushes) {
@@ -577,9 +618,9 @@ private:
 			chargeDefs += 1;
 		}
 		ClassId("anything");                   // "anything" and "any" pass every unit (cmb_stun Passes)
-		defs.pulse = {};                       // PARITY:G0-CMD 13-094: the stun pulse takes mobile land units, never giants or commanders
+		defs.pulse = {};                       // PARITY:G0-CMD 13-094: the stun pulse takes mobile units but giants (UnitTimed::pulseImmune: nor commanders and aircraft)
 		defs.pulse.allow = {ClassId("roamer")};
-		defs.pulse.deny = {ClassId("megaunit"), ClassId("chief")};
+		defs.pulse.deny = {ClassId("megaunit")};
 	}
 
 	TimedContext Cx() const { return {defs, params}; }

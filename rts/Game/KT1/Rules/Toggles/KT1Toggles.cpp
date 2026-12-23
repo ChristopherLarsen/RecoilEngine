@@ -261,6 +261,10 @@ private:
 		if (!Check::MayWrite()) return false;
 		EnsureLane(u.id, u.unitDef->id);
 		if (!TC::MayFlip(caps[u.id], cap, u.GetTransporter() != nullptr)) return false;
+		if (cap == Cap::Production && u.unitDef->canKamikaze) {   // PARITY: XRL0302_Script.lua:150-152, XRL0302_unit.bp:113-119: the Detonate button
+			if (!u.beingBuilt) u.StartSelfD(0.0f);                // KT1 lint: allow direct-write the order's own effect
+			return true;
+		}
 		const bool current = TC::Working(bits[u.id], cap);
 		const bool wanted = TC::Wanted(hasParam, param, current);
 		const bool raw = TC::Inverted(cap) ? !wanted : wanted;

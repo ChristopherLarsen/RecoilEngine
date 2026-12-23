@@ -315,13 +315,6 @@ void PlacementRule::Snap(int def, float x, float z, int facing, float& bx, float
 	P::SnapKind(x, z, d.kind.xsize, d.kind.zsize, d.kind.placeX, d.kind.placeZ, facing, config.cell_elmos, d.kind.fine, bx, bz);
 }
 
-float PlacementRule::ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius) const {
-	const DefRow* d = Def(def);
-	if (d == nullptr || !d->kind.structure || d->mobileBuild) return modelRadius;
-	const P::Half half = P::FootprintHalf(d->kind.xsize, d->kind.zsize, facing);
-	return P::ConstructionRadius(half, dx, dz, dy, modelRadius);
-}
-
 P::Rect PlacementRule::Rect(int def, float x, float z, int facing) const {
 	const DefRow& d = defs[def];
 	return P::Around(x, z, P::FootprintHalf(d.kind.xsize, d.kind.zsize, facing));
@@ -623,10 +616,6 @@ void Placement::DropRecords() {
 const CUnit* Placement::SharedFrame(int def, int team, float x, float z, int facing) {
 	const auto* r = PlacementImpl::PlacementRule::Live();
 	return r != nullptr ? r->SharedFrame(def, team, x, z, facing) : nullptr;
-}
-float Placement::ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius) {
-	const auto* r = PlacementImpl::PlacementRule::Live();
-	return r != nullptr ? r->ConstructionRadius(def, facing, dx, dz, dy, modelRadius) : modelRadius;
 }
 bool Placement::SiteRefused(int def, float x, float z, int facing) { return PlacementImpl::SiteRefused(def, x, z, facing); }
 const char* Placement::GroundRefusal(int def, float x, float z, int facing) {

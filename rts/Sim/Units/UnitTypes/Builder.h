@@ -43,6 +43,7 @@ public:
 	bool UpdateCapture(const Command& fCommand);
 
 	bool StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWaitStance, bool& limitReached);
+	bool KT1StartProduct(const UnitDef* product, int facing, bool& limitReached);   // KT1 hook: SPC-015, inside this unit
 	float CalculateBuildTerraformCost(BuildInfo& buildInfo);
 	void StopBuild(bool callScript = true);
 	void SetRepairTarget(CUnit* target);

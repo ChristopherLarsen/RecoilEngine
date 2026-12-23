@@ -116,18 +116,33 @@ static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float 
 	return targetPos - norm * reach;
 }
 
-// MOV-PAR M-14: the largest weapon minimum range (weapon customParams min_range, map units) the target is inside; 0: none
-static float KT1InsideMinRange(const CUnit* owner, float dist) {
+// MOV-PAR M-14: the largest weapon minimum range (weapon customParams range_min, map units) the target is inside; 0: none,
+// or another weapon has the target in its range (OR1b, PARITY:CAiAttackerImpl.cpp:1226-1251: too close only while none can shoot).
+// Only weapons that may take this target count: a missile launcher's far minimum does not push a gun ship away
+static float KT1InsideMinRange(const CUnit* owner, float dist, const SWeaponTarget& target) {
+	const float3& at = (target.type == Target_Unit) ? target.unit->midPos : target.groundPos;
 	float most = 0.0f;
 	for (const CWeapon* w: owner->weapons) {
-		const auto it = w->weaponDef->customParams.find("min_range");
-		if (it == w->weaponDef->customParams.end())
+		if (dist > w->range || w->weaponDef->manualfire != target.isManualFire || w->weaponDef->interceptor != 0 || !w->TestTarget(at, target))
 			continue;
-		const float r = std::strtof(it->second.c_str(), nullptr) * SQUARE_SIZE;
-		if (dist < r)
-			most = std::max(most, r);
+		const auto it = w->weaponDef->customParams.find("range_min");
+		const float r = (it != w->weaponDef->customParams.end()) ? std::strtof(it->second.c_str(), nullptr) * SQUARE_SIZE : 0.0f;
+		if (dist >= r)
+			return 0.0f;
+		most = std::max(most, r);
 	}
 	return most;
+}
+
+// the place a unit that stands inside its weapons' minimum range backs off to, just past it, straight away from the target
+static bool KT1BackOffGoal(const CUnit* owner, const float3& fromTarget, const SWeaponTarget& target, float3& goal) {
+	const float dist = fromTarget.Length2D();
+	const float minRange = KT1InsideMinRange(owner, dist, target);
+	if (minRange <= 0.0f || owner->moveState == MOVESTATE_HOLDPOS || owner->unitDef->canfly)
+		return false;
+	const float3 away = (dist > 0.0f)? (fromTarget * XZVector / dist): owner->frontdir * -1.0f;
+	goal = owner->pos + away * (minRange - dist + SQUARE_SIZE * 2.0f);
+	return true;
 }
 
 // MOV-PAR M-9: the attack the idle search gave (GenerateAttackCmd: a temporary internal attack alone in the queue)
@@ -965,9 +980,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	const float kt1Ring = KT1AttackStop(owner, c, tempOrder);
 
 	// MOV-PAR M-14: inside a weapon's minimum range, back off until it can fire (not on hold position, not an idle unit's own attack)
-	if (const float minRange = KT1InsideMinRange(owner, targetMidPosDist2D); minRange > 0.0f && owner->moveState != MOVESTATE_HOLDPOS && !KT1IdleAttack(tempOrder, commandQue) && !owner->unitDef->canfly) {
-		const float3 away = (targetMidPosDist2D > 0.0f)? (targetMidPosVec * XZVector / targetMidPosDist2D): owner->frontdir * -1.0f;
-		SetGoal(owner->pos + away * (minRange - targetMidPosDist2D + SQUARE_SIZE * 2.0f), owner->pos, SQUARE_SIZE);
+	if (float3 kt1Goal; !KT1IdleAttack(tempOrder, commandQue) && KT1BackOffGoal(owner, targetMidPosVec, orderTgtInfo, kt1Goal)) {
+		SetGoal(kt1Goal, owner->pos, SQUARE_SIZE);
 		owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
 		return;
 	}
@@ -1117,9 +1131,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 bool CMobileCAI::KT1GroundTriesDone(const Command& c) const
 {
 	const float3 p = c.GetPos(0);
-	int shots = 0;
-	for (const CWeapon* w: owner->weapons)
-		shots = std::max(shots, KT1::Core::Orders::GroundShotsAt(w->kt1GroundShots, w->kt1GroundX, w->kt1GroundZ, p.x, p.z));
+	const CWeapon* w = KT1GroundWeapon(p);   // OR4a: one weapon counts
+	const int shots = (w != nullptr) ? KT1::Core::Orders::GroundShotsAt(w->kt1GroundShots, w->kt1GroundX, w->kt1GroundZ, p.x, p.z) : 0;
 	return KT1::Core::Orders::GroundAttackGivesWay(shots, KT1::Core::Orders::GROUND_TRIES, commandQue.size() > 1);
 }
 
@@ -1141,6 +1154,14 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 			StopMove();
 		}
 
+		return;
+	}
+
+	// KT1 hook: OR1b2, PARITY:faf-re CUnitAttackTargetTask.cpp:878-885: too near the point for every weapon that could take
+	// it, the unit backs off first; before, it stood there and every shot was held back
+	if (float3 kt1Goal; KT1BackOffGoal(owner, attackVec * -1.0f, attackTgtInfo, kt1Goal)) {
+		SetGoal(kt1Goal, owner->pos, SQUARE_SIZE);
+		owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
 		return;
 	}
 
@@ -1293,7 +1314,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 
 	// user wants to attack the ground
 	if (c.GetNumParams() >= 3) {
-		if (KT1GroundTriesDone(c)) { StopMoveAndFinishCommand(); return; }   // KT1 PARITY:MOVE-ATK-1
+		if (KT1GroundTriesDone(c)) { kt1GroundDone = true; StopMoveAndFinishCommand(); return; }   // KT1 PARITY:MOVE-ATK-1
 		ExecuteGroundAttack(c);
 		return;
 	}

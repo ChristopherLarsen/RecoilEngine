@@ -24,6 +24,7 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -338,6 +339,7 @@ void FactoryAssist() {
 	for (CUnit* u : unitHandler.GetActiveUnits()) {
 		const CFactory* f = dynamic_cast<const CFactory*>(u);
 		CFactoryCAI* cai = dynamic_cast<CFactoryCAI*>(u->commandAI);
+		if (RallyApi::AssistOf(u->id) >= 0) continue;   // OR2c: a player's assist is Rules/Rally's (one hand-off, and up the chain)
 		if (f == nullptr || cai == nullptr || f->isDead || f->beingBuilt || f->IsStunned() || f->curBuild != nullptr || !cai->commandQue.empty()) continue;
 		const CUnit* g = GuardedFactory(*u, *cai);
 		if (g == nullptr || g->isDead) continue;

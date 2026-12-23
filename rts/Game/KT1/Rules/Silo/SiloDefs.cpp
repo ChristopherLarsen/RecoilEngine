@@ -66,6 +66,25 @@ const WeaponDef* FirstWeapon(const UnitDef& ud) {
 	for (const UnitDefWeapon& w : ud.weapons) if (w.def != nullptr) return w.def;
 	return nullptr;
 }
+// a missile's own flight (MissilePath.h), from the def's params with this prefix; without push and top speed: the shared speed
+template<class Source> void ReadFlight(const Source& from, const std::string& prefix, SI::Def& d) {
+	const auto own = [&](const char* key) { return DefParams::Num(from, (prefix + key).c_str()); };
+	SI::FlightDef& w = d.flight;
+	w.accel = own("accel");
+	w.top = own("top");
+	w.start = own("start").value_or(w.start);
+	w.angle = own("angle").value_or(w.angle);
+	w.launchTicks = own("launch_ticks").value_or(w.launchTicks);
+	w.launchTurn = own("launch_turn").value_or(w.launchTurn);
+	w.heightFactor = own("height_factor").value_or(w.heightFactor);
+	w.minHeight = own("min_height").value_or(w.minHeight);
+	w.boostAngle = own("boost_angle").value_or(w.boostAngle);
+	w.endSpeed = own("end_speed");
+	w.endDistance = own("end_distance");
+	w.splitSpeed = own("split_speed");
+	w.splitAccel = own("split_accel");
+	if (w.Set() && !d.zigMu) d.zigMu = own("weave");
+}
 SCommandDescription BuildDesc(bool on) {
 	SCommandDescription c;
 	c.id = CMD_BUILD;
@@ -130,21 +149,7 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.splitRadius = Num(ud, "spc_split_radius");
 	d.zigMu = Num(ud, "zigzag");   // 07-018: like splitDamage, the unit's own, else its first weapon's
 	if (!d.zigMu && weapon != nullptr) d.zigMu = Num(*weapon, "zigzag");
-	SI::FlightDef& w = d.flight;   // its own flight (MissilePath.h); without push and top speed: the shared speed
-	w.accel = Num(ud, "spc_silo_flight_accel");
-	w.top = Num(ud, "spc_silo_flight_top");
-	w.start = n("spc_silo_flight_start", w.start);
-	w.angle = n("spc_silo_flight_angle", w.angle);
-	w.launchTicks = n("spc_silo_flight_launch_ticks", w.launchTicks);
-	w.launchTurn = n("spc_silo_flight_launch_turn", w.launchTurn);
-	w.heightFactor = n("spc_silo_flight_height_factor", w.heightFactor);
-	w.minHeight = n("spc_silo_flight_min_height", w.minHeight);
-	w.boostAngle = n("spc_silo_flight_boost_angle", w.boostAngle);
-	w.endSpeed = Num(ud, "spc_silo_flight_end_speed");
-	w.endDistance = Num(ud, "spc_silo_flight_end_distance");
-	w.splitSpeed = Num(ud, "spc_silo_flight_split_speed");
-	w.splitAccel = Num(ud, "spc_silo_flight_split_accel");
-	if (w.Set() && !d.zigMu) d.zigMu = Num(ud, "spc_silo_flight_weave");
+	ReadFlight(ud, "spc_silo_flight_", d);
 	d.work = n("spc_silo_missile_work", 1);
 	d.mass = n("spc_silo_missile_cost_mass", 0);
 	d.energy = n("spc_silo_missile_cost_energy", 0);
@@ -160,6 +165,43 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.icpt = {Num(ud, "spc_interceptor_accel"), Num(ud, "spc_interceptor_speed_max"), Num(ud, "spc_interceptor_turn_rate"),   // SPC-003 v3 R5 (G0-PFA)
 		!DefParams::Is(ud, "spc_interceptor_leads_target", "false")};
 }
+
+namespace {
+// CMD-008 v6: the silo an upgrade weapon brings (customParams silo_*, map units). No stock at install, none built until
+// asked (the original queues silo work only on the player's build order).
+SI::Def WeaponSilo(const UnitDef& ud, const WeaponDef& w) {
+	using DefParams::Num;
+	const auto n = [&w](const char* key, float none) { return Num(w, key).value_or(none); };
+	const auto zone = [&w](const std::string& prefix) {
+		return SI::Zone{Num(w, (prefix + "radius").c_str()), Num(w, (prefix + "damage").c_str()),
+			std::max(1, static_cast<int32_t>(std::floor(Num(w, (prefix + "steps").c_str()).value_or(1.0f)))), Num(w, (prefix + "spread").c_str()).value_or(0.0f)};
+	};
+	SI::Def d;
+	d.silo = true;
+	d.mobile = ud.canmove && ud.speed > 0;
+	d.kind = KindOf(DefParams::Text(w, "silo_kind"));
+	d.max = n("silo_storage_max", 1);
+	d.manual = true;
+	d.autoStart = false;
+	d.friendly = !DefParams::Is(w, "silo_friendly_fire", "false");
+	d.rmin = n("silo_range_min", 0);
+	d.rmax = n("silo_range_max", 0);
+	d.damage = n("silo_damage", 0);
+	d.radius = n("silo_damage_radius", 0);
+	d.prjHealth = Num(w, "prj_health").value_or(0);
+	d.weaponDef = w.id;
+	d.zigMu = Num(w, "zigzag");
+	ReadFlight(w, "silo_flight_", d);
+	d.work = n("silo_missile_work", 1);
+	d.mass = n("silo_missile_cost_mass", 0);
+	d.energy = n("silo_missile_cost_energy", 0);
+	d.rate = Num(ud, "eco_build_rate").value_or(ud.buildSpeed);   // a commander def carries no eco_build_rate
+	d.inner = zone("silo_ring_inner_");
+	d.outer = zone("silo_ring_outer_");
+	d.firePeriod = w.reload;
+	return d;
+}
+} // namespace
 
 void Silo::BuildDefs() {
 	using DefParams::Num;
@@ -192,6 +234,16 @@ void Silo::BuildDefs() {
 			d.abmDamage = w.def->damages.Get(0);   // 07-026: each of its hits takes this off a missile's health
 		}
 	}
+	firstUpgradeDef = static_cast<int32_t>(state.defs.size());
+	upgradeSilos.clear();
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		if (ud.id <= 0 || ud.id >= firstUpgradeDef || state.defs[static_cast<size_t>(ud.id)].silo) continue;
+		for (const UnitDefWeapon& w : ud.weapons) {
+			if (w.def == nullptr || !DefParams::Has(*w.def, "silo_kind") || !DefParams::Has(*w.def, "enhancement")) continue;
+			upgradeSilos[{ud.id, w.def->id}] = static_cast<int32_t>(state.defs.size());
+			state.defs.push_back(WeaponSilo(ud, *w.def));
+		}
+	}
 	DefsRead();
 }
 
@@ -201,6 +253,13 @@ void Silo::LuaPasses(std::vector<LuaPass>& out) const {
 void Silo::RunPass(const std::string&, int frame) {
 	ScopedTimer t(hashString("KT1::Silo"));
 	Frame(frame);
+}
+
+void Silo::DropButtons(CUnit& u) {
+	for (size_t i = u.commandAI->GetPossibleCommands().size(); i-- > 0;) {
+		const int id = u.commandAI->GetPossibleCommands()[i]->id;
+		if (id == CMD_TACTICAL || id == CMD_STRATEGIC || id == CMD_BUILD) u.commandAI->RemoveCommandDescription(static_cast<unsigned>(i));   // KT1 lint: allow direct-write the rule has no check mode
+	}
 }
 
 void Silo::Buttons(CUnit& u, const SI::Def& d) {

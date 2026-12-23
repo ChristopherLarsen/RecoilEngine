@@ -6,6 +6,7 @@
 #include "PathFinder.h"
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/NodeTerrain.h"
+#include "Game/KT1/Core/Move/ShipDepth.h" // KT1 hook: NearStart
 #include <optional>
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Game/KT1/Host/Field.h" // KT1 hook: movement field
@@ -203,6 +204,9 @@ IPath::SearchResult CPathFinder::DoSearch(
 	std::optional<KT1::Core::Move::NodeTerrain> scratch;
 	auto* terrain = (terrainProbe && !moveDef.allowDirectionalPathing) ? &scratch.emplace() : nullptr;
 
+	// KT1 hook: the original tests no ground near a unit that does not fit where it stands (Core/Move/ShipDepth.h NearStart)
+	const bool tightStart = !pfDef.skipSubSearches && moveDef.xsize > 1 && CMoveMath::GetPathSpeedMod(moveDef, pfDef.wsStartPos) == 0.0f;
+
 	// KT1: The collider and exit-only yard state are fixed during a synchronous
 	// search. Copy the original query per probe and recompute elevation there.
 	// No shared cache, altered collision order or change to query stamps.
@@ -238,7 +242,7 @@ IPath::SearchResult CPathFinder::DoSearch(
 			continue;
 		}
 
-		TestNeighborSquares(moveDef, pfDef, openSquare, owner, curThread, reuse ? &origin : nullptr, terrain);
+		TestNeighborSquares(moveDef, pfDef, openSquare, owner, curThread, reuse ? &origin : nullptr, terrain, tightStart);
 	}
 
 	if (foundGoal)
@@ -263,7 +267,8 @@ void CPathFinder::TestNeighborSquares(
 	const CSolidObject* owner,
 	int thread,
 	const MoveTypes::CheckCollisionQuery* origin,
-	KT1::Core::Move::NodeTerrain* terrain
+	KT1::Core::Move::NodeTerrain* terrain,
+	const bool tightStart
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	struct SquareState {
@@ -286,6 +291,13 @@ void CPathFinder::TestNeighborSquares(
 	const bool limited = !pfDef.skipSubSearches && bounds.Applies(pfDef.wsStartPos.x, pfDef.wsStartPos.z, span);
 
 	const bool point = pointProbe && moveDef.xsizeh == 0 && moveDef.xsizeHi == 0 && moveDef.zsizeh == 0 && moveDef.zsizeHi == 0;
+	const int2 fromSquare(pfDef.wsStartPos.x / SQUARE_SIZE, pfDef.wsStartPos.z / SQUARE_SIZE);
+	// KT1 hook: a wide unit that stands where its class does not fit leaves by its middle square alone, near its start
+	const auto SquareSpeed = [&](const int2 sq) {
+		if (tightStart && KT1::Core::Move::NearStart(sq.x - fromSquare.x, sq.y - fromSquare.y))
+			return CMoveMath::GetPosSpeedMod(moveDef, sq.x, sq.y);
+		return CMoveMath::GetPathSpeedMod(moveDef, sq.x, sq.y);
+	};
 	const auto empty = [](int x, int z) { // KT1 hook: movement field
 		const unsigned i = z * mapDims.mapx + x;
 		return KT1::field.Active() ? KT1::field.Empty(i) : groundBlockingObjectMap.GetCellUnsafeConst(i).empty();
@@ -333,7 +345,7 @@ void CPathFinder::TestNeighborSquares(
 		// Only positional speed and the fixed constraint can be reused.
 		if (terrain != nullptr) {
 			const auto sample = terrain->Lookup(ngbSquareIdx, ngbSquareCoors.x, ngbSquareCoors.y, [&] {
-				const float speed = CMoveMath::GetPosSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
+				const float speed = SquareSpeed(ngbSquareCoors);
 				return KT1::Core::Move::NodeTerrain::Sample{speed, speed != 0.0f && pfDef.WithinConstraints(ngbSquareCoors.x, ngbSquareCoors.y)};
 			});
 			sqState.speedMod = sample.speed;
@@ -355,7 +367,7 @@ void CPathFinder::TestNeighborSquares(
 			//
 			// only close node if search is directionally independent, since it
 			// might still be entered from another (better) direction otherwise
-			sqState.speedMod = CMoveMath::GetPosSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
+			sqState.speedMod = SquareSpeed(ngbSquareCoors);
 			if (sqState.speedMod == 0.0f) {
 				blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;
 				dirtyBlocks.push_back(ngbSquareIdx);

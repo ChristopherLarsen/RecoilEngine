@@ -12,6 +12,7 @@
 #include "Sim/MoveTypes/SupComAirRest.h" // supcom
 #include "SupComHeightStamp.h" // supcom
 #include "Game/KT1/Core/Placement/TerrainHeights.h" // KT1 hook: ForMipPairs
+#include "SupComHeightBlocks.h" // supcom
 #include "Rendering/Env/MapRendering.h"
 #include "SMF/SMFReadMap.h"
 #include "Game/LoadScreen.h"
@@ -561,6 +562,7 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 	UpdateMipHeightmaps(centerRect, initialize);
 	UpdateFaceNormals(centerRect, initialize);
 	UpdateSlopemap(centerRect, initialize); // must happen after UpdateFaceNormals()!
+	SupComHeightBlocks::Changed(GetCornerHeightMapSynced(), mapDims.mapx, mapDims.mapy, cornerRect.x1, cornerRect.z1, cornerRect.x2, cornerRect.z2, initialize); // supcom: the ground aircraft fly over
 	SupComAirRest::TerrainChanged(hgtMapRect); // supcom: landed aircraft in the region settle again (SupComAirRest.h)
 	if (initialize)
 		SupComHeightStamp::Reset(); // supcom: the whole map loaded or replaced: no exact reuse record holds (SupComHeightStamp.h)

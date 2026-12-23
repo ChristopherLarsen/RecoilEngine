@@ -108,6 +108,7 @@ public:
 	unsigned int GetPacketQueueSize() const override { return msgQueue.size(); }
 
 	std::string Statistics() const override;
+	Counters GetCounters() const override { return {dataSent, dataRecv, sentPackets, recvPackets, resentChunks, droppedChunks}; } // KT1
 	std::string GetFullAddress() const override;
 
 	void Update() override;

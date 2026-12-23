@@ -1,15 +1,19 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
 #include <cassert>
 
 #include "BuilderCAI.h"
 #include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000202 what a pause lets go on
+#include "Game/KT1/Core/Common/Reach.h"       // KT1 hook: how far a builder works (BLD-005 R5)
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Input/Cursor.h"    // KT1 hook: right-click capture (DS-000109)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
+#include "Game/KT1/Rules/Exp/ExpApi.h"                // KT1 hook: mobile factories (SPC-015)
+#include "Game/KT1/Core/Orders/PatrolWork.h"        // KT1 hook: what counts as standing still (OR9b)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -71,21 +75,40 @@ static bool KT1PatrolHold(CUnit* owner, const CCommandQueue& queue) {
 	return true;
 }
 
-// KT1 hook (BLD-005 R5/R6): a ground builder works from the footprint edge even when the art is
-// smaller than the building. Keep explicit radii, aircraft and stationary builders on their normal path.
-static float KT1SiteRadius(const CUnit& builder, const UnitDef& def, int facing, const float3& pos, bool range3D, float radius) {
+// KT1 hook (BLD-005 R5/R6; BP1a, BP3a): the original measures planar distance less the larger side of the builder's footprint
+// and the larger side of the target's skirt, against the build distance; work under way may go on to twice that
+// (faf-re CUnitMobileBuildTask.cpp:475-488, CUnitRepairTask.cpp:317-328, 449, 495, 571). Defs with an explicit radius,
+// aircraft and stationary builders keep the engine's.
+static float KT1SiteRadius(const CUnit& builder, const UnitDef& def, int facing, const float3& pos, bool range3D, float radius, bool working = false) {
 	if (def.buildeeBuildRadius >= 0.0f || !builder.unitDef->canmove || builder.unitDef->canfly) return radius;
-	const float3 delta = builder.pos - pos;
-	return KT1::Placement::ConstructionRadius(def.id, facing, delta.x, delta.z, range3D ? delta.y : 0.0f, radius);
+	const auto* b = dynamic_cast<const CBuilder*>(&builder);
+	if (b == nullptr) return radius;
+	namespace Reach = KT1::Core::Reach;
+	float side = Reach::Side(def.xsize, def.zsize);
+	float x1 = 0.0f, z1 = 0.0f, x2 = 0.0f, z2 = 0.0f;
+	if (KT1::Placement::SiteSkirt(def.id, pos.x, pos.z, facing, x1, z1, x2, z2)) side = std::max(x2 - x1, z2 - z1);
+	return Reach::Radius(b->buildDistance, Reach::Side(builder.unitDef->xsize, builder.unitDef->zsize), side,
+		range3D ? builder.pos.y - pos.y : 0.0f, working);
 }
 
-static float KT1AssistRadius(const CUnit& builder, const CWorldObject& obj, const CCommandQueue& queue, bool range3D) {
+// where a builder's reach to its target is measured: the original takes a guarded factory, not the unit it makes
+// (CUnitRepairTask.cpp:420-433)
+static const CWorldObject* KT1WorkAt(const CWorldObject* obj, const CCommandQueue& queue) {
+	if (queue.size() < 2 || queue[0].GetID() != CMD_REPAIR || queue[1].GetID() != CMD_GUARD) return obj;
+	const auto* factory = dynamic_cast<const CFactory*>(unitHandler.GetUnit(queue[1].GetParam(0)));
+	return (factory != nullptr && factory->curBuild != nullptr && factory->curBuild == obj) ? factory : obj;
+}
+
+// at: KT1WorkAt(obj)
+static float KT1AssistRadius(const CUnit& builder, const CWorldObject& obj, const CWorldObject& at, const CCommandQueue& queue, bool range3D) {
 	if (queue.empty()) return obj.buildeeRadius;
 	const int cmd = queue.front().GetID();
 	if (cmd >= 0 && cmd != CMD_REPAIR && cmd != CMD_GUARD) return obj.buildeeRadius;
-	const auto* target = dynamic_cast<const CUnit*>(&obj);
-	if (target == nullptr || !target->beingBuilt) return obj.buildeeRadius;
-	return KT1SiteRadius(builder, *target->unitDef, target->buildFacing, target->pos, range3D, obj.buildeeRadius);
+	const auto* target = dynamic_cast<const CUnit*>(&at);
+	if (target == nullptr) return obj.buildeeRadius;
+	const auto* b = dynamic_cast<const CBuilder*>(&builder);
+	return KT1SiteRadius(builder, *target->unitDef, target->buildFacing, target->pos, range3D, at.buildeeRadius,
+		b != nullptr && b->curBuild != nullptr && b->curBuild == &obj);
 }
 
 CR_BIND_DERIVED(CBuilderCAI ,CMobileCAI , )
@@ -112,7 +135,12 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(kt1StandState),
 	CR_MEMBER(kt1StandFrame),
 	CR_MEMBER(kt1StandTries),
+	CR_MEMBER(kt1StandUnit),
+	CR_MEMBER(kt1WorkTag),
+	CR_MEMBER(kt1WorkPos),
 	CR_IGNORED(kt1PauseLifted),
+	CR_IGNORED(kt1Mobile),
+	CR_IGNORED(kt1KeepProduct),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -286,6 +314,17 @@ bool CBuilderCAI::GetCurrentBuildCommandTag(unsigned int& commandTag) const
 
 	const CUnit* currentBuild = ownerBuilder->curBuild;
 
+	// KT1 hook (SPC-015): a mobile factory's product rides with it, away from the order's point
+	if (building && KT1::ExpApi::Product(owner->unitDef->id, -currentBuild->unitDef->id)) {
+		for (const Command& c: commandQue) {
+			if (!KT1Product(c))
+				continue;
+			commandTag = c.GetTag();
+			return true;
+		}
+		return false;
+	}
+
 	for (const Command& queuedCommand: commandQue) {
 		BuildInfo queuedBuild;
 		if (!queuedBuild.Parse(queuedCommand))
@@ -342,7 +381,8 @@ float CBuilderCAI::GetBuildRange(const float targetRadius) const
 bool CBuilderCAI::IsInBuildRange(const CWorldObject* obj) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return IsInBuildRange(obj->pos, KT1AssistRadius(*owner, *obj, commandQue, range3D));
+	const CWorldObject* at = KT1WorkAt(obj, commandQue);
+	return IsInBuildRange(at->pos, KT1AssistRadius(*owner, *obj, *at, commandQue, range3D));
 }
 
 bool CBuilderCAI::IsInBuildRange(const float3& objPos, const float objRadius) const
@@ -359,7 +399,8 @@ bool CBuilderCAI::IsInBuildRange(const float3& objPos, const float objRadius) co
 inline bool CBuilderCAI::MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return MoveInBuildRange(obj->pos, KT1AssistRadius(*owner, *obj, commandQue, range3D), checkMoveTypeForFailed);
+	const CWorldObject* at = KT1WorkAt(obj, commandQue);
+	return MoveInBuildRange(at->pos, KT1AssistRadius(*owner, *obj, *at, commandQue, range3D), checkMoveTypeForFailed);
 }
 
 bool CBuilderCAI::MoveInBuildRange(const float3& objPos, float objRadius, const bool checkMoveTypeForFailed)
@@ -556,6 +597,12 @@ void CBuilderCAI::GiveCommandReal(const Command& c, bool fromSynced)
 		return;
 	}
 
+	if (KT1MobileFactory() && (c.GetID() >= 0 || KT1Product(c))) {   // KT1 hook: SPC-015 R1
+		if (c.GetID() >= 0 || buildOptions.find(c.GetID()) != buildOptions.end())
+			KT1GiveMobileFactory(c, fromSynced);
+		return;
+	}
+
 	if (buildOptions.find(c.GetID()) != buildOptions.end()) {
 		if (c.GetNumParams() < 3)
 			return;
@@ -727,6 +774,14 @@ void CBuilderCAI::SlowUpdate()
 	if (KT1PausedUpdate())   // KT1 hook: DS-000202
 		return;
 
+	if (KT1MobileFactory()) {   // KT1 hook: SPC-015 R1
+		KT1OrdersFirst();
+		if (!kt1PauseLifted && !kt1KeepProduct && commandQue.front().GetID() != CMD_WAIT)
+			KT1BuildBeside();
+		if (commandQue.empty() || KT1Product(commandQue.front()))
+			return;
+	}
+
 	Command& c = commandQue.front();
 
 	// KT1 hook: AbortNav (03-090): the move serving this order was aborted. A plain
@@ -823,8 +878,131 @@ void CBuilderCAI::ReclaimFeature(CFeature* f)
 }
 
 
+// KT1 hook (SPC-015 R1): a mobile factory drives and builds at the same time. PARITY: lua/defaultcomponents.lua:858-908 and
+// lua/ui/game/construction.lua:1447-1456: the original's factory is a second unit on the vehicle with a queue of its own.
+// Ours is one unit with one queue: the vehicle's orders in front, the products behind them, each part in its own order.
+bool CBuilderCAI::KT1MobileFactory()
+{
+	if (kt1Mobile < 0)
+		kt1Mobile = KT1::ExpApi::MobileFactory(owner->unitDef->id);
+	return (kt1Mobile > 0);
+}
+
+bool CBuilderCAI::KT1Product(const Command& c) const
+{
+	return (c.GetID() < 0 && KT1::ExpApi::Product(owner->unitDef->id, c.GetID()));
+}
+
+CCommandQueue::iterator CBuilderCAI::KT1NextProduct()
+{
+	return std::find_if(commandQue.begin(), commandQue.end(), [this](const Command& c) { return KT1Product(c); });
+}
+
+bool CBuilderCAI::KT1Producing()
+{
+	return (KT1MobileFactory() && (building || KT1NextProduct() != commandQue.end()));
+}
+
+void CBuilderCAI::KT1OrdersFirst()
+{
+	std::stable_partition(commandQue.begin(), commandQue.end(), [this](const Command& c) { return !KT1Product(c); });
+}
+
+// The build itself goes on in CBuilder::Update whatever the front order is; here the next product starts and a made one
+// leaves the queue
+void CBuilderCAI::KT1BuildBeside()
+{
+	const auto next = KT1NextProduct();
+	if (next == commandQue.end())
+		return;
+
+	const auto finish = [this, next]() {
+		building = false;
+		if (next == commandQue.begin()) {
+			FinishCommand();
+			return;
+		}
+		const Command done = *next;
+		commandQue.erase(next);
+		if (repeatOrders && !done.IsInternalOrder())
+			commandQue.push_back(done);
+		eoh->CommandFinished(*owner, done);
+		eventHandler.UnitCmdDone(owner, done);
+	};
+
+	if (building) {
+		if (ownerBuilder->curBuild == nullptr)
+			finish();
+		return;
+	}
+
+	const UnitDef* product = unitDefHandler->GetUnitDefByID(-next->GetID());
+	const BuildInfo info(product, owner->pos, GetFacingFromHeading(owner->heading));
+	const auto [allow, drop] = eventHandler.AllowUnitCreation(product, owner, &info);
+	if (!allow) {
+		if (drop)
+			finish();
+		return;
+	}
+	if (teamHandler.Team(owner->team)->AtUnitLimit())
+		return;
+
+	bool limitReached = false;
+	if (ownerBuilder->KT1StartProduct(product, info.buildFacing, limitReached))
+		building = true;
+	else if (limitReached)
+		finish();
+}
+
+void CBuilderCAI::KT1GiveMobileFactory(const Command& c, bool fromSynced)
+{
+	// the original's factory queue only ever grows by a build order; what the vehicle does stays as it is
+	if (KT1Product(c)) {
+		Command queued = c;
+		queued.SetOpts(c.GetOpts() | SHIFT_KEY);
+		CMobileCAI::GiveCommandReal(queued, fromSynced);
+		return;
+	}
+
+	const auto next = KT1NextProduct();
+	const int id = c.GetID();
+	if (next == commandQue.end() || id == CMD_STOP || id == CMD_WAIT) {
+		CMobileCAI::GiveCommandReal(c, fromSynced);
+		return;
+	}
+
+	const bool outer = kt1KeepProduct;
+	if (id == CMD_INSERT || id == CMD_REMOVE) {
+		// the product in the making goes on unless its own order is taken out
+		const unsigned int made = next->GetTag();
+		const bool making = building;
+		kt1KeepProduct = true;
+		CMobileCAI::GiveCommandReal(c, fromSynced);
+		kt1KeepProduct = outer;
+		if (making && building && std::none_of(commandQue.begin(), commandQue.end(), [made](const Command& q) { return q.GetTag() == made; }))
+			InterruptWork();
+		return;
+	}
+
+	// an order for the vehicle: taken as if the products were not there
+	std::vector<Command> products;
+	for (auto it = commandQue.begin(); it != commandQue.end(); ) {
+		if (!KT1Product(*it)) { ++it; continue; }
+		products.push_back(*it);
+		it = commandQue.erase(it);
+	}
+	kt1KeepProduct = true;
+	CMobileCAI::GiveCommandReal(c, fromSynced);
+	kt1KeepProduct = outer;
+	for (const Command& p: products)
+		commandQue.KT1PutLast(p);
+}
+
+
 void CBuilderCAI::InterruptWork()
 {
+	if (kt1KeepProduct && building)
+		return;
 	building = false;
 	ownerBuilder->StopBuild();
 }
@@ -838,6 +1016,7 @@ void CBuilderCAI::FinishCommand()
 	if (kt1RemovingFront)
 		InterruptWork();
 	buildRetries = 0;
+	kt1StandUnit = -1;
 	CMobileCAI::FinishCommand();
 }
 
@@ -855,13 +1034,13 @@ void CBuilderCAI::ExecuteStop(Command& c)
 // structure, a ground builder whose box touches the site's skirt, or that is out of range, walks once to the free spot
 // nearest it in the first square ring round the site with its box clear of the skirt grown by a square. It never stands
 // where the structure or its skirt goes, so its own buildings never wall it in. True: still walking there
-bool CBuilderCAI::KT1StandWalk(float objRadius)
+bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing, float objRadius, bool clear)
 {
 	if (kt1StandState == 2)
 		return false;
 
 	const UnitDef* ud = owner->unitDef;
-	if (!ud->canmove || ud->canfly || owner->moveDef == nullptr || !build.def->IsImmobileUnit()) {
+	if (!ud->canmove || ud->canfly || owner->moveDef == nullptr || !def->IsImmobileUnit()) {
 		kt1StandState = 2;
 		return false;
 	}
@@ -886,7 +1065,7 @@ bool CBuilderCAI::KT1StandWalk(float objRadius)
 	}
 
 	float x1 = 0.0f, z1 = 0.0f, x2 = 0.0f, z2 = 0.0f;
-	if (!KT1::Placement::SiteSkirt(build.def->id, build.pos.x, build.pos.z, build.buildFacing, x1, z1, x2, z2)) {
+	if (!KT1::Placement::SiteSkirt(def->id, pos.x, pos.z, facing, x1, z1, x2, z2)) {
 		kt1StandState = 2;
 		return false;
 	}
@@ -894,9 +1073,10 @@ bool CBuilderCAI::KT1StandWalk(float objRadius)
 	const float hx = ud->xsize * SQUARE_SIZE * 0.5f;
 	const float hz = ud->zsize * SQUARE_SIZE * 0.5f;
 	const float3& p = owner->pos;
-	// the original's test: the builder's box touches the skirt (edges included), or the site is out of range
-	const bool touches = (p.x - hx <= x2 && x1 <= p.x + hx && p.z - hz <= z2 && z1 <= p.z + hz);
-	if (!touches && IsInBuildRange(build.pos, objRadius)) {
+	// the original's test: the builder's box touches the skirt (edges included), or the site is out of range; a repair has only the second
+	// (CUnitRepairTask.cpp:449)
+	const bool touches = clear && (p.x - hx <= x2 && x1 <= p.x + hx && p.z - hz <= z2 && z1 <= p.z + hz);
+	if (!touches && IsInBuildRange(pos, objRadius)) {
 		kt1StandState = 2;
 		return false;
 	}
@@ -927,8 +1107,8 @@ bool CBuilderCAI::KT1StandWalk(float objRadius)
 	};
 
 	float sx = 0.0f, sz = 0.0f;
-	if (!KT1::Placement::StandSpot(build.def->id, build.pos.x, build.pos.z, build.buildFacing,
-			onGrid(build.pos.x, ud->xsize), onGrid(build.pos.z, ud->zsize), hx, hz, p.x, p.z, isFree, sx, sz)) {
+	if (!KT1::Placement::StandSpot(def->id, pos.x, pos.z, facing,
+			onGrid(pos.x, ud->xsize), onGrid(pos.z, ud->zsize), hx, hz, p.x, p.z, isFree, sx, sz)) {
 		kt1StandState = 2;
 		return false;
 	}
@@ -988,6 +1168,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		inCommand = c.GetID();
 		kt1StandState = 0;   // KT1 BLD-005 R7: a new order chooses its own stand spot
 		kt1StandTries = 0;
+		kt1StandUnit = -1;
 
 		// One-time early check: if repeating the order (or first run), skip immediately if now blocked
 		if (IsBuildPosBlocked(build)) {
@@ -1009,7 +1190,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		auto* model = build.def->LoadModel();
 		objRadius = std::max(0.f, model->radius);
 	}
-	objRadius = KT1SiteRadius(*owner, *build.def, build.buildFacing, build.pos, range3D, objRadius);
+	objRadius = KT1SiteRadius(*owner, *build.def, build.buildFacing, build.pos, range3D, objRadius, building);
 
 	if (building) {
 		// keep moving until 3D distance to buildPos is LEQ our buildDistance
@@ -1024,7 +1205,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 	}
 
 	// KT1 hook (BLD-005 R7): first walk to where the builder stands, clear of the site's skirt
-	if (KT1StandWalk(objRadius))
+	if (KT1StandWalk(build.def, build.pos, build.buildFacing, objRadius, true))
 		return;
 
 	// keep moving until 3D distance to buildPos is LEQ our buildDistance
@@ -1117,6 +1298,34 @@ bool CBuilderCAI::TargetInterceptable(const CUnit* unit, float targetSpeed) {
 }
 
 
+// KT1 hook: OR9b, what a player's order on one unit does when that unit drives (Core/Builders/WorkTarget.h). A guard's or
+// patrol's own step, an area order's and help for a site follow as before
+KT1::Core::Builders::WorkStep CBuilderCAI::KT1WorkStep(const Command& c, const CUnit* unit, KT1::Core::Builders::WorkOn kind, bool working)
+{
+	using namespace KT1::Core::Builders;
+	if (c.IsInternalOrder() || c.GetNumParams() != 1 || unit->beingBuilt)
+		return WorkStep::Go;
+
+	const AMoveType* mt = owner->moveType;
+	const auto side = [](const CUnit* u) { return static_cast<float>(std::max(u->xsize, u->zsize)); };   // a square is a map unit
+	WorkTargetFacts f;
+	f.first = (kt1WorkTag != c.GetTag());
+	f.walking = (mt->progressState == AMoveType::Active && owner->pos.SqDistance2D(mt->goalPos) > Square(mt->GetGoalRadius() + SQUARE_SIZE));
+	f.shifted = (unit->pos.SqDistance2D(kt1WorkPos) > 1.0f);
+	f.inReach = IsInBuildRange(unit);
+	f.working = working;
+	f.refused = (kind == WorkOn::Repair && RepairRefused(KT1::Builders::RepairFactsOf(*unit, !KT1::Core::Orders::StandsStill(unit->speed.x, unit->speed.z))));
+	f.gap = owner->pos.distance2D(unit->pos) / SQUARE_SIZE - side(owner) - side(unit);
+
+	const WorkStep step = NextWorkStep(kind, f);
+	if (step == WorkStep::Go) {
+		kt1WorkTag = c.GetTag();
+		kt1WorkPos = unit->pos;
+	}
+	return step;
+}
+
+
 void CBuilderCAI::ExecuteRepair(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1167,6 +1376,24 @@ void CBuilderCAI::ExecuteRepair(Command& c)
 		canRepairUnit &= teamHandler.Ally(owner->allyteam, unit->allyteam);  // KT1 hook: no repair or build assist of a non-ally
 
 		if (canRepairUnit) {
+			// KT1 hook: OR9b, a repair does not drive after its target
+			const KT1::Core::Builders::WorkStep kt1Step = KT1WorkStep(c, unit, KT1::Core::Builders::WorkOn::Repair, false);
+			if (kt1Step == KT1::Core::Builders::WorkStep::End)
+				StopMoveAndFinishCommand();
+			if (kt1Step != KT1::Core::Builders::WorkStep::Go)
+				return;
+			// KT1 hook (BP3a): out of reach, the original walks up to the building's edge before it repairs or assists
+			// (CUnitRepairTask.cpp:436-471), and measures a guarded factory's product to the factory
+			if (ownerBuilder->curBuild != unit) {
+				const CUnit* host = static_cast<const CUnit*>(KT1WorkAt(unit, commandQue));
+				if (kt1StandUnit != host->id) {
+					kt1StandUnit = host->id;
+					kt1StandState = 0;
+					kt1StandTries = 0;
+				}
+				if (KT1StandWalk(host->unitDef, host->pos, host->buildFacing, KT1AssistRadius(*owner, *unit, *host, commandQue, range3D), false))
+					return;
+			}
 			if (MoveInBuildRange(unit))
 				ownerBuilder->SetRepairTarget(unit);
 		} else {
@@ -1229,6 +1456,14 @@ void CBuilderCAI::ExecuteCapture(Command& c)
 		}
 
 		if (unit->unitDef->capturable && unit->team != owner->team && UpdateTargetLostTimer(unit->id)) {
+			// KT1 hook: OR9b, one walk; the target may drive 10 map units off
+			const KT1::Core::Builders::WorkStep kt1Step = KT1WorkStep(c, unit, KT1::Core::Builders::WorkOn::Capture, ownerBuilder->curCapture == unit);
+			if (kt1Step == KT1::Core::Builders::WorkStep::End) {
+				ownerBuilder->StopBuild();
+				StopMoveAndFinishCommand();
+			}
+			if (kt1Step != KT1::Core::Builders::WorkStep::Go)
+				return;
 			if (MoveInBuildRange(unit)) {
 				ownerBuilder->SetCaptureTarget(unit);
 			}
@@ -1262,6 +1497,10 @@ void CBuilderCAI::ExecuteGuard(Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!owner->unitDef->canGuard)
 		return;
+	if (KT1Producing()) {   // KT1 hook: SPC-015 R1, it follows; its own work goes on
+		CMobileCAI::ExecuteGuard(c);
+		return;
+	}
 
 	CUnit* guardee = unitHandler.GetUnit(c.GetParam(0));
 
@@ -1471,7 +1710,15 @@ void CBuilderCAI::ExecuteReclaim(Command& c)
 			}
 
 			if (unit != nullptr && unit != owner && unit->isReclaimable && UpdateTargetLostTimer(unit->id) && unit->AllowedReclaim(owner)) {
-				if (!ReclaimObject(unit)) {
+				// KT1 hook: OR9b, a unit that has driven out of reach is let go
+				const KT1::Core::Builders::WorkStep kt1Step = KT1WorkStep(c, unit, KT1::Core::Builders::WorkOn::Reclaim, false);
+				if (kt1Step == KT1::Core::Builders::WorkStep::End) {
+					CBuilderCaches::RemoveUnitFromReclaimers(owner);
+					ownerBuilder->StopBuild();
+					StopMoveAndFinishCommand();
+				} else if (kt1Step == KT1::Core::Builders::WorkStep::Keep) {
+					CBuilderCaches::AddUnitToReclaimers(owner);
+				} else if (!ReclaimObject(unit)) {
 					StopMoveAndFinishCommand();
 				} else {
 					CBuilderCaches::AddUnitToReclaimers(owner);
@@ -1625,6 +1872,10 @@ void CBuilderCAI::ExecuteFight(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(c.IsInternalOrder() || owner->unitDef->canFight);
+	if (KT1Producing()) {   // KT1 hook: SPC-015 R1, no repair or reclaim on the way: its own work goes on
+		CMobileCAI::ExecuteFight(c);
+		return;
+	}
 	if (KT1PatrolHold(owner, commandQue))   // KT1 hook: DS-000245
 		return;
 

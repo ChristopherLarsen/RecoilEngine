@@ -115,7 +115,7 @@ DamageParams MakeParams(const DamageConfig& config, int32_t stepsPerSecond);
 class ArmourTable {
 public:
 	void Build(const DamageConfig& config);
-	int32_t ClassIndex(std::string_view name) const;   // an unlisted class: the default class
+	int32_t ClassIndex(std::string_view name) const;   // no name: the default class; a name the table lacks: NONE, every type counts 1
 	int32_t TypeIndex(std::string_view type) const;    // an empty type: the default type; NONE: no class lists it
 	float Mult(int32_t classIndex, int32_t typeIndex) const;   // REQ CMB-007 R2, R3: unlisted counts 1
 

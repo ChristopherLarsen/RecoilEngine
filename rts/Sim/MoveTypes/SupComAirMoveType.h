@@ -135,8 +135,6 @@ private:
 	/// sets the wanted heading and lowers topSpeed; false when the states do not apply (beyond the engage distance)
 	bool UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed);
 	void ResetCombat();
-	/// MOV-PAR M-5: the highest reference height up to about 5 s of flight ahead along dir (no further than reach)
-	float LookAheadRef(const float3& dir, float reach) const;
 	void UpdateFall();
 	void UpdateSpin();
 	/// height above the ground during the idle lowering (elmos)
@@ -233,7 +231,7 @@ private:
 	float breakOffDist = 0.0f;
 	/// supcom_air_break_off_random_mult (>= 1; 1.48): the break-off length is drawn between 1 and this times its distance
 	float breakOffMult = 1.0f;
-	/// supcom_air_engage_distance (map units; 49): the combat states run only within this distance (3D) of the target
+	/// supcom_air_engage_distance (map units; 50): the combat states run only within this distance (on the ground plane) of the target
 	float engageDist = 0.0f;
 	/// supcom_air_break_off_near_new (0/1; fighter 0, else 1): a new target already closer than the break-off distance breaks off first
 	bool breakOffNearNew = false;
@@ -250,6 +248,7 @@ private:
 	int turnFrames = 0;          ///< frames spent in the turn phases since the last break-off
 	/// customParams supcom_air_sustained_turn_s, in frames: this long in turn-back modes starts a break-off (MOV-016 R4)
 	int sustainedTurn = 0;
+	float groundRef = -1.0f;     ///< the ground its height is measured from, on its way to the highest point of its map block (elmos); < 0 not set yet
 	float combatHeight = -1.0f;  ///< wanted height while engaging an aircraft (elmos above the reference); < 0 none
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)
 	int idleStage = IDLE_NONE;

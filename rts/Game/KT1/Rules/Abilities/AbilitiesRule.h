@@ -45,6 +45,7 @@ public:
 		std::string unit;
 	};
 	void PushLua(lua_State* L) override;
+	uint32_t MinLoadVersion() const override { return Core::Abilities::MIN_SAVE_VERSION; }
 	uint32_t SaveVersion() const override { return Core::Abilities::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;

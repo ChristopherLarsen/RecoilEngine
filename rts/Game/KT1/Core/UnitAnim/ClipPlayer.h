@@ -33,9 +33,10 @@ struct Clip {
 	bool Active() const { return seconds > 0 && !tracks.empty(); }
 };
 
+// UNPACK: a weapon that unpacks before it fires, packed at the first pose and ready at the last
 // DEATH, DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
-enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, N_ROLE };
-constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand"};
+enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, UNPACK, N_ROLE };   // saved: a new role goes last
+constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand", "Unpack"};
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;
@@ -49,12 +50,13 @@ struct Set {
 	Role Pick(bool beingBuilt) const {
 		if (beingBuilt && Has(BUILD_PROGRESS)) return BUILD_PROGRESS;
 		if (Has(BUILD_OPEN)) return BUILD_OPEN;
-		return Has(BUILD_LOOP) ? BUILD_LOOP : NONE;
+		if (Has(BUILD_LOOP)) return BUILD_LOOP;
+		return Has(UNPACK) ? UNPACK : NONE;
 	}
 	// a clip of a living unit moves the piece; a death clip's pieces keep their own motion until the unit dies
 	bool Owns(int piece) const {
 		if (piece < 0) return false;
-		for (int role = 0; role < DEATH; ++role)
+		for (const int role : {BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, UNPACK})
 			for (const Track& t : clips[role].tracks) if (t.piece == piece) return true;
 		return false;
 	}
@@ -126,6 +128,14 @@ inline void StepLoop(Head& h, const Clip& clip, float step, bool run) {
 }
 // driven from outside, 0 to 1
 inline void Follow(Head& h, const Clip& clip, float share) { h.time = std::clamp(share, 0.0f, 1.0f) * clip.seconds; }
+
+// the unpack clip goes to where the weapon's unpack stands (0 packed, 1 ready), which moves in the animation's own longer steps: no
+// faster than the unpack itself, a frame at a time, so it is at an end no later than one of those steps after the weapon
+inline void Approach(Head& h, const Clip& clip, float share, float step) {
+	if (h.held) return;
+	const float to = std::clamp(share, 0.0f, 1.0f) * clip.seconds;
+	h.time = h.time < to ? std::min(to, h.time + step) : std::max(to, h.time - step);
+}
 
 inline const Track* Find(const Clip& clip, int piece, int axis, bool turn) {
 	for (const Track& t : clip.tracks) if (t.piece == piece && t.axis == axis && t.turn == turn) return &t;

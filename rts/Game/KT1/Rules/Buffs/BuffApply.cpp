@@ -114,7 +114,8 @@ bool Idle(const Held& h) { return h.bySource.empty() && h.strength.empty() && h.
 // upgrades set their own (Abilities::DoEffects).
 void Reach(CUnit& u) {
 	float reach = 0.0f;
-	for (const CWeapon* w : u.weapons) reach = std::max(reach, w->range);
+	for (const CWeapon* w : u.weapons)
+		if (!w->weaponDef->kt1StoredMissile) reach = std::max(reach, w->range);   // a stored missile's range
 	u.maxRange = reach;   // KT1 lint: allow direct-write the buff layer moved the ranges
 }
 

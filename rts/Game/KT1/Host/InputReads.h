@@ -50,7 +50,6 @@ bool Allied(int unit);                                                      // S
 bool Own(int unit);                                                         // the unit is on my team
 bool InCategory(int unit, const char* category);                            // the unit def has the category (false when unknown)
 std::vector<int> UnitsNear(lua_State* L, float x, float z, float radius);   // Spring.GetUnitsInCylinder
-std::vector<int> EnemiesNear(lua_State* L, float x, float z, float radius);
 struct Sight { bool los = false, radar = false; };
 Sight SightOf(int unit);                                                    // Spring.GetUnitLosState for my ally team
 bool PosInLos(lua_State* L, float x, float y, float z);                     // Spring.IsPosInLos

@@ -91,6 +91,13 @@ KT1_CASE("HUD-SELECT-PRIORITY", "rank ties survive a plain band, Shift adds or r
 	KT1_CHECK(Band(shifted, shifted, true).empty());
 }
 
+KT1_CASE("HUD-SELECT-UNFINISHED", "an unfinished unit can be selected only as a factory, or when it takes orders while it is built") {
+	KT1_CHECK(UnfinishedSelectable(true, false, false));    // a half-built factory
+	KT1_CHECK(UnfinishedSelectable(false, false, true));    // a half-built tier 1 extractor
+	KT1_CHECK(!UnfinishedSelectable(false, false, false));  // a half-built tank or mass storage
+	KT1_CHECK(!UnfinishedSelectable(true, true, false));    // a drone station: a factory only in our engine
+}
+
 KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and aliases before using engine flags") {
 	BandRanks ranks;
 	KT1::Core::HudKit::Def d;
@@ -117,7 +124,7 @@ KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and
 	KT1_CHECK(ranks.Rank(d) == ranks.combat);
 }
 
-KT1_CASE("HUD-SELECT-NONBOX", "only mixed non-box selections drop scouts") {
+KT1_CASE("HUD-SELECT-NONBOX", "only mixed selections drop low-priority units") {
 	const auto scout = [](int u) { return u == 1 || u == 2; };
 	KT1_CHECK(NonBox({1, 3, 2, 4}, scout) == Units({3, 4}));
 	KT1_CHECK(NonBox({1, 2}, scout) == Units({1, 2}));

@@ -381,6 +381,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.shot.unpackS = std::max(0.0f, Param(cp, "unpack_s", w.shot.unpackS));   // PARITY: the unpack clip's length over its rate
 		w.shot.unpack = w.shot.unpacksMoving = Param(cp, "unpacks", 0) > 0;   // for a model descriptor without the unpack flag
 		w.shot.repackS = std::max(0.0f, Param(cp, "repack_s", w.shot.repackS));   // PARITY: the weapon's repack timeout
+		w.hideFired = Param(cp, "hide_muzzle", 0) > 0;
 		w.shot.again = US::ChargeEverySalvo(w.shot.charge);
 		const auto fx = cp.find("fx_muzzle");
 		if (fx != cp.end()) w.effect = fx->second;
@@ -418,6 +419,17 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		rows.push_back(std::move(row));
 	}
 	const float length = D.Num("l", 8);   // PLACEHOLDER: anim.lua's default length, elmos
+	// a turret on another weapon's turret (T2-LAND-BOT-A's launcher on its waist)
+	const auto carrierOf = [&](const WeaponDef& gun) {
+		if (gun.yaw < 0 || gun.yaw2 >= 0) return -1;
+		const S3DModel* model = def.LoadModel();
+		if (model == nullptr) return -1;
+		const auto& all = model->pieceObjects;
+		for (const auto* p = all[gun.yaw]->parent; p != nullptr; p = p->parent)
+			for (const WeaponDef& other : out.weapons)
+				if (other.yaw >= 0 && other.yaw != gun.yaw && all[other.yaw] == p) return other.yaw;
+		return -1;
+	};
 	const int kickPiece = D.Has("kick") ? in.P(D.Str("kick")) : -1;
 	constexpr float BACK = 0.72f, KICK_OUT = 9.0f, HOME = 4.8f, HOLD_MS = 80;   // DESIGN: aim.lua KickGun (model report pointdef_stage_a)
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
@@ -517,6 +529,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.rest = Rad(D.Num("elev_rest", 0));
 		}
 	}
+	for (WeaponDef& w : out.weapons) w.carrier = carrierOf(w);
 }
 
 // pm/loco.lua Init and the idle kinds of pm/anim.lua Loop
@@ -529,7 +542,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
-	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end() && U.loco == UA::L_LEGS)
+	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end())
 		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
 	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
