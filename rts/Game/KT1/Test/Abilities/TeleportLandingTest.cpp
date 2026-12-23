@@ -96,13 +96,23 @@ KT1_CASE("MO14-D", "a structure finished on the place during the charge does not
 	KT1_CHECK(old.found && free(old.x, old.z));
 }
 
-KT1_CASE("MO14-F", "a goal less than 1 mu inside the playable area is refused, on the whole map and on a scripted area") {
+KT1_CASE("MO14-F", "a place less than 1 mu inside the map's low edges or the playable area's high ones is refused (lua sim/Unit.lua:4769-4776)") {
 	const KT1::Core::TerrainTypes::PlayableRect whole{}, area{true, 32, 32, 96, 96};
 	KT1_CHECK(!GoalInPlay(whole, 4, 64, 128, 128, 8) && !GoalInPlay(whole, 64, 124, 128, 128, 8));
 	KT1_CHECK(GoalInPlay(whole, 8, 120, 128, 128, 8));
-	KT1_CHECK(!GoalInPlay(area, 36, 64, 128, 128, 8) && !GoalInPlay(area, 64, 92, 128, 128, 8) && !GoalInPlay(area, 8, 64, 128, 128, 8));
+	KT1_CHECK(!GoalInPlay(area, 92, 64, 128, 128, 8) && !GoalInPlay(area, 64, 92, 128, 128, 8) && !GoalInPlay(area, 4, 64, 128, 128, 8));
+	KT1_CHECK(GoalInPlay(area, 36, 64, 128, 128, 8) && GoalInPlay(area, 8, 64, 128, 128, 8));   // location < 1, not < the area's edge + 1
 	KT1_CHECK(GoalInPlay(area, 40, 88, 128, 128, 8));
 	KT1_CHECK(!GoalInPlay(whole, NAN, 64, 128, 128, 8));
+}
+
+KT1_CASE("MO14-PRICE", "a goal on a structure is priced to the place found beside it (faf-re CUnitCallTeleport.cpp:624, 645-648)") {
+	const auto free = [](float x, float z) { return std::fabs(x - 100) > 12 || std::fabs(z - 100) > 12; };
+	const Landing land = FindLanding(100, 100, free);
+	KT1_CHECK(land.found && (land.x != 100 || land.z != 100));
+	const float paid = JumpDistance(0, 0, 0, land.x, 0, land.z);
+	KT1_CHECK(std::fabs(paid - std::sqrt(land.x * land.x + land.z * land.z)) < 1e-3f);
+	KT1_CHECK(std::fabs(paid - JumpDistance(0, 0, 0, 100, 0, 100)) > 1.0f);
 }
 
 }

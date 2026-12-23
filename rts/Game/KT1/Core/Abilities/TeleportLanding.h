@@ -60,10 +60,17 @@ inline bool LandingInBounds(const TerrainTypes::PlayableRect& area, float x, flo
 Landing FindLanding(float x, float z, const std::function<bool(float, float)>& free,
 	int probes = LANDING_PROBES, float step = LANDING_STEP);
 
-// PARITY: lua sim/Unit.lua:4768-4776 (MO14 f): a goal less than `margin` (1 mu) inside the playable area is refused, with no charge
+// from the unit to the place it lands on, 3D
+inline float JumpDistance(float ux, float uy, float uz, float x, float y, float z) {
+	const float dx = x - ux, dy = y - uy, dz = z - uz;
+	return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// PARITY: lua sim/Unit.lua:4768-4776 (MO14 f): a place less than `margin` (1 mu) inside is refused, with no charge: on the low side
+// inside the map's own edge (location < 1), on the high side inside the playable area's
 inline bool GoalInPlay(const TerrainTypes::PlayableRect& area, float x, float z, float mapX, float mapZ, float margin) {
 	const TerrainTypes::PlayableRect r = area.bounded ? area : TerrainTypes::PlayableRect{true, 0, 0, mapX, mapZ};
-	return x >= r.x0 + margin && x <= r.x1 - margin && z >= r.z0 + margin && z <= r.z1 - margin;
+	return x >= margin && x <= r.x1 - margin && z >= margin && z <= r.z1 - margin;
 }
 
 // Where the charge ends. PARITY:faf-re CUnitCallTeleport.cpp:616-628 (MO14): the place was chosen at its start and is not tested

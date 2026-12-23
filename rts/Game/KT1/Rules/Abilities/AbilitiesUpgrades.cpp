@@ -385,7 +385,7 @@ bool CanLand(const CUnit& u, float x, float z) {
 }
 }
 
-void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params, float legDistance) {
+void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params) {
 	AB::Task kind;
 	int32_t which;
 	Task(cmd, state.names.size(), kind, which);
@@ -398,10 +398,9 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 	}
 	TaskNow t;
 	if (kind == AB::Task::Teleport) {   // MO14: the place is chosen now, before anything is paid; without one the order fails
-		AB::Landing land;
-		if (AB::GoalInPlay(Core::TerrainTypes::PathBounds(), params[0], params[2], mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE, MU))
-			land = AB::FindLanding(params[0], params[2], [u](float x, float z) { return CanLand(*u, x, z); });
-		if (!land.found) {
+		const AB::Landing land = AB::FindLanding(params[0], params[2], [u](float x, float z) { return CanLand(*u, x, z); });
+		// PARITY:faf-re CUnitCallTeleport.cpp:624, 645-648: the script is handed the place found, so that one is tested and priced
+		if (!land.found || !AB::GoalInPlay(Core::TerrainTypes::PathBounds(), land.x, land.z, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE, MU)) {
 			LOG("[M1] teleport of unit %d to %.0f, %.0f refused: no place to land", id, params[0], params[2]);
 			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
 			return;
@@ -430,8 +429,8 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.slot = which;
 		t.work = state.RemovalWork(s, which); t.mass = v.removeMass; t.energy = v.removeEnergy;
 	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
-		const float dx = params[0] - u->pos.x, dy = params[1] - u->pos.y, dz = params[2] - u->pos.z;   // PARITY: 3D, VDist3
-		const float d = (legDistance >= 0.0f ? legDistance : std::sqrt(dx * dx + dy * dy + dz * dz)) / MU;
+		// PARITY:lua shared/teleport.lua:43, 60: VDist3 from where the unit stands now to the place found (the queue counts in the UI's price only)
+		const float d = AB::JumpDistance(u->pos.x, u->pos.y, u->pos.z, t.x, params[1], t.z) / MU;
 		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
 		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
 		LOG("[M1J] {\"tag\":\"teleport_start\",\"unit\":%d,\"frame\":%d,\"d_mu\":%.3f,\"energy\":%.3f,\"time\":%.3f}", id, f, d, t.energy, t.time);
@@ -671,9 +670,7 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			continue;
 		}
 		if (plan.begin) {
-			const float leg = cmd == TELEPORT && q.front().GetNumParams() > AB::LEG_DISTANCE
-				? q.front().GetParam(AB::LEG_DISTANCE) : -1.0f;
-			Begin(f, id, s, cmd, tag, params.data(), leg);
+			Begin(f, id, s, cmd, tag, params.data());
 		}
 		if (plan.step && s.task) StepTask(id, s, fixed);
 	}
