@@ -130,7 +130,7 @@ void main() {
 				if (i >= tier) break;
 				float x = (float(i) - 0.5 * float(tier - 1)) * @PITCH@;
 				if (abs(p.x - x) < @BAR_HALF_H@ && abs(below - 1.5) < @BAR_HALF_H@)
-					col = vec4(rgb, 1.0);
+					col = vec4(1.0);   // PARITY (CAM-003 R7): the original's marks are white on black; its shader tints only the grey body
 			}
 		}
 	}
