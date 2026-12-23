@@ -9,6 +9,8 @@
 
 #include <cmath>
 
+#include "Game/KT1/Core/Common/SyncMath.h"
+
 namespace KT1::Core::SubDive {
 
 // PARITY (audit-dive-surface): the original moves a diving or surfacing hull each 10 Hz tick by
@@ -25,7 +27,7 @@ inline float SineFraction(float u, float depthMu)
 	int n = 0;
 	for (float s = 0.0f; s < depthMu && n < MAX_TICKS; ++n) {
 		float ph = s / depthMu; if (ph > 0.5f) ph = 1.0f - ph;
-		s = std::fmin(depthMu, s + std::fmax(0.01f, 0.1f * std::sin(ph * PI)));
+		s = std::fmin(depthMu, s + std::fmax(0.01f, 0.1f * SyncMath::Sin(ph * PI)));
 	}
 	if (n <= 0) return 1.0f;
 	const float at = u * static_cast<float>(n);
@@ -34,7 +36,7 @@ inline float SineFraction(float u, float depthMu)
 	for (int i = 0; i <= whole && i < n; ++i) {
 		prev = s;
 		float ph = s / depthMu; if (ph > 0.5f) ph = 1.0f - ph;
-		s = std::fmin(depthMu, s + std::fmax(0.01f, 0.1f * std::sin(ph * PI)));
+		s = std::fmin(depthMu, s + std::fmax(0.01f, 0.1f * SyncMath::Sin(ph * PI)));
 	}
 	const float frac = at - static_cast<float>(whole);
 	return (prev + (s - prev) * frac) / depthMu;

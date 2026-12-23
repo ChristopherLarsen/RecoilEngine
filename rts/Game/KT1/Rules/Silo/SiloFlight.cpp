@@ -238,10 +238,7 @@ void Silo::Hit(const Missile& m) {
 	if (!Pulse(w, f)) state.waves.push_back(std::move(w));
 }
 
-// SPC-011 R2: the direction a redirected missile is turned to: one synced draw, radians in [0, 2 pi)
-float Silo::RedirectAngle() { return gsRNG.NextFloat() * 2 * math::PI; }
-
-// SPC-011 v2 (07-003): a redirector sends an enemy missile of an affected kind back at its launcher once within range
+// SPC-011 v3 (07-003): a redirector sends an enemy missile of an affected kind back at its launcher once within range
 void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 	std::erase_if(state.redirectReady, [](const auto& x) { return Unit(x.first) == nullptr; });
 	const bool tactical = m.kind == static_cast<int32_t>(SI::Kind::Tactical);
@@ -254,29 +251,15 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 		float mx, mz;
 		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > *r.redirectRange) continue;
-		if (r.redirectOffset > 0) {   // SPC-011 v2 R2: aim point moved redirect_offset away, a seeded random direction
-			const float a = RedirectAngle();                                    // DESIGN: a random direction (R2)
-			const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
-			redirected.push_back({u->id, id, mx, mz, m.x, m.z, nx, nz});
-			const std::optional<float> height = SI::HeightAt(m, f, FPS);
-			m.sx = mx; m.sz = mz;
-			m.launchFrame = f;                                                  // the flight carries on from here to the new point
-			m.x = nx; m.z = nz;
-			m.target = -1;                                                      // DESIGN: -1 none
-			m.redirected = true;
-			if (height) {
-				m.y = CGround::GetHeightReal(nx, nz);
-				SI::Straight(m, *height, FPS);
-			}
-		} else {                      // 07-003: offset 0 sends it back at its launcher
-			const CUnit* launcher = Unit(m.owner);
-			if (launcher == nullptr || launcher->isDead) continue;   // no launcher: the missile flies on
-			const float fromX = m.x, fromZ = m.z;
-			const SI::FlightDef& w = state.Of(m.def).flight;
-			const float speed = w.Set() ? *w.top : tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
-			if (!SI::RedirectBack(m, r, f, mx, mz, u->pos.x, u->pos.z, launcher->pos.x, launcher->pos.z, speed, FPS, MU)) continue;
-			redirected.push_back({u->id, id, mx, mz, fromX, fromZ, launcher->pos.x, launcher->pos.z});
-		}
+		const CUnit* launcher = Unit(m.owner);
+		const bool gone = launcher == nullptr || launcher->isDead;   // R2: it is turned all the same and dies when the climb ends (Missiles)
+		const float fromX = m.x, fromZ = m.z;
+		const float toX = gone ? fromX : launcher->pos.x, toZ = gone ? fromZ : launcher->pos.z;
+		const SI::FlightDef& w = state.Of(m.def).flight;
+		const float speed = w.Set() ? *w.top : tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
+		const int32_t least = SI::Frames(SI::REDIRECT_CLIMB_S, FPS) + 1;   // DESIGN: no hit before the climb is over
+		if (!SI::RedirectBack(m, r, f, mx, mz, u->pos.x, u->pos.z, toX, toZ, speed, FPS, MU, least)) continue;
+		redirected.push_back({u->id, id, mx, mz, fromX, fromZ, toX, toZ});
 		state.redirectReady[u->id] = f + SI::Frames(r.redirectPeriod, FPS);     // R3, R4
 		return;
 	}
@@ -430,6 +413,8 @@ void Silo::Missiles(int32_t f) {
 		const int32_t id = state.missiles[i - 1];
 		Missile& m = state.all[id];
 		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
+		const bool orphan = m.redirected && SI::Orphaned(m, f, SI::Frames(SI::REDIRECT_CLIMB_S, FPS), Unit(m.owner) != nullptr && !Unit(m.owner)->isDead);
+		if (orphan) m.dead = static_cast<int32_t>(SI::Dead::ShotDown);   // SPC-011 v3 case H
 		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {
 			const float prev[2] = {m.gx, m.gz};
 			const bool had = m.hasG;
@@ -453,7 +438,7 @@ void Silo::Missiles(int32_t f) {
 		}
 		if (m.Alive()) continue;
 		m.deadFrame = f;
-		if (m.dead == static_cast<int32_t>(SI::Dead::Intercepted) || m.dead == static_cast<int32_t>(SI::Dead::ShotDown)) {   // 07-078: a hit or a redirect never splits
+		if (!orphan && (m.dead == static_cast<int32_t>(SI::Dead::Intercepted) || m.dead == static_cast<int32_t>(SI::Dead::ShotDown))) {   // 07-078: a hit or a redirect never splits
 			float mx, mz;
 			SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 			std::vector<Missile> kids = SI::SplitChildren(m, state.Of(m.def), f, mx, mz, state.values.tacticalSpeed, FPS, MU);

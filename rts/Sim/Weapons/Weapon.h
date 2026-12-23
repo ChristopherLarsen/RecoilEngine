@@ -110,6 +110,7 @@ public:
 	void UpdateWeaponErrorVector();
 	void UpdateWeaponVectors();
 protected:
+	bool Kt1InPlaneRange(const float3& tgtPos, const SWeaponTarget& trg) const;   // KT1: RangeGate, the original's range check
 	bool Kt1ArcOk(bool inArc) const;   // KT1: SlavedAcquire, the arc test a slaved weapon passes
 	virtual void FireImpl(const bool scriptCall) {}
 	virtual void UpdateWantedDir();

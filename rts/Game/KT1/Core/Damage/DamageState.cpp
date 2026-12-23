@@ -6,6 +6,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Core/Damage/DamageState.h"
+#include "Game/KT1/Core/Common/SyncMath.h"
 
 #include <algorithm>
 #include <array>
@@ -395,9 +396,9 @@ static void SpawnClusterChildren(DamageState& state, const WeaponRules& w, const
 			const float vy = w.clusterVyMin + (w.clusterVyMax - w.clusterVyMin) * world.Random();
 			const float vh = w.clusterVhMin + (w.clusterVhMax - w.clusterVhMin) * world.Random();
 			const float azimuth = TAU * static_cast<float>(k) / static_cast<float>(w.clusterCount);
-			vel[0] = vh * std::cos(azimuth);
+			vel[0] = vh * SyncMath::Cos(azimuth);
 			vel[1] = vy;
-			vel[2] = vh * std::sin(azimuth);
+			vel[2] = vh * SyncMath::Sin(azimuth);
 		}
 		const int32_t cid = world.SpawnChild(w.clusterChildWeapon, pos, vel, parent.owner, team);
 		if (cid == NONE) continue;
@@ -582,8 +583,8 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 			if (k > 0) {                                                             // the others go to all sides of it
 				const float a = 2.0f * PI * world.Random();
 				const float side = f.spread * (1.0f + PIECE_SPREAD_VARY * (2.0f * world.Random() - 1.0f));
-				cvel[0] += std::cos(a) * side;
-				cvel[2] += std::sin(a) * side;
+				cvel[0] += SyncMath::Cos(a) * side;
+				cvel[2] += SyncMath::Sin(a) * side;
 				speed += w->fragSpeedRangeMu * (2.0f * world.Random() - 1.0f);
 			}
 			const float len = std::sqrt(cvel[0] * cvel[0] + cvel[1] * cvel[1] + cvel[2] * cvel[2]);

@@ -8,6 +8,7 @@
 #include "System/Transform.hpp"
 #include "System/Threading/ThreadNum.h"
 #include "System/SpringMath.h"
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 
 struct S3DModel;
 
@@ -40,7 +41,7 @@ public:
 	virtual float GetDrawRadius() const { return drawRadius; }
 	virtual void  SetDrawRadius(float r) { drawRadius = r; }
 
-	virtual void SetPosition(const float3& p) {   pos = p; }
+	virtual void SetPosition(const float3& p) {   pos = p; Kt1Mirror(); }
 	virtual void SetVelocity(const float3& v) { speed = v; }
 
 	virtual void SetVelocityAndSpeed(const float3& v) {
@@ -56,6 +57,7 @@ public:
 
 	void SetRadiusAndHeight(float r, float h) {
 		radius = r;
+		Kt1Mirror();
 		height = h;
 		sqRadius = r * r;
 		drawRadius = r;
@@ -73,6 +75,13 @@ public:
 	void DelDrawFlag(DrawFlags f) { drawFlag &= ~f; }
 	bool HasDrawFlag(DrawFlags f) const { return (drawFlag & f) == f; }
 	DrawFlags GetDrawFlag() const { return static_cast<DrawFlags>(drawFlag); }
+
+	// KT1: the quad field's copy of this unit's x, z and radius, or null (everything that is not a unit in the field)
+	void Kt1Mirror() {
+		if (kt1Mirror != nullptr)
+			*kt1Mirror = {pos.x, pos.z, radius};
+	}
+	KT1::Core::Move::QuadMirror* kt1Mirror = nullptr; // not saved: the field sets it again after a load
 
 	inline int GetMtTempNum() const { return mtTempNum[ThreadPool::GetThreadNum()]; }
 	inline void SetMtTempNum(int value) { mtTempNum[ThreadPool::GetThreadNum()] = value; }

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,21 @@ KT1_CASE("TERRAIN-SKIRT", "05-030: use rotated placement bounds, with a tilted s
 	KT1_CHECK(f.Level(true, read, write));
 	KT1_CHECK(h[2][1] == 10 && h[4][5] == 10 && h[3][4] == 10 && h[3][0] == 0 && h[1][3] == 0);
 	KT1_CHECK(!f.Level(true, read, write));
+}
+
+// PARITY: lua.nx2 lua/sim/units/StructureUnit.lua 350 to 364: floor of the skirt's low edge, ceil of its high edge; the four
+// corners there are read and every point between them, the lines included, is written (lua/sim/TerrainUtils.lua 55 to 66)
+KT1_CASE("TERRAIN-SKIRT-HALF", "a skirt that ends on half squares levels out to the square lines outside it, and no further") {
+	const auto f = Foundation::Skirt(28, 28, 16, 16, false, 8, 6, 6);   // a radar on the centre of square 3: its skirt is [2.5, 4.5]
+	KT1_CHECK(f.x0 == 2 && f.x1 == 5 && f.z0 == 2 && f.z1 == 5);
+	float h[7][7];
+	for (auto& row : h) for (float& v : row) v = 9.0f;
+	h[2][2] = 0; h[2][5] = 3; h[5][2] = 6; h[5][5] = 9;
+	KT1_CHECK(f.Level(false, [&](int x, int z) { return h[z][x]; }, [&](int x, int z, float v) { h[z][x] = v; }));
+	for (int z = 0; z < 7; ++z) for (int x = 0; x < 7; ++x)
+		KT1_CHECK(std::fabs(h[z][x] - ((x >= 2 && x <= 5 && z >= 2 && z <= 5) ? float(x - 2 + 2 * (z - 2)) : 9.0f)) < 1e-4f);
+	const auto factory = Foundation::Skirt(204, 204, 64, 64, false, 8, 64, 64);   // UEB0101: footprint 5, skirt 8: [21.5, 29.5]
+	KT1_CHECK(factory.x0 == 21 && factory.x1 == 30 && factory.z0 == 21 && factory.z1 == 30);
 }
 
 KT1_CASE("TERRAIN-TER010-C", "TER-010 v2 C: a level-marked site with corners 2, 4, 6 and 8 becomes level at 5, and nothing outside it moves") {
@@ -212,6 +228,21 @@ KT1_CASE("PLACE-AUDIT-SKIRT", "audit-placement-rules: the slope ring and the dep
 KT1_CASE("PLACE-AUDIT-TREES", "audit-placement-rules: trees are not reclaimed before a build; they are destroyed at start with no yield") {
 	KT1_CHECK(!ReclaimBeforeBuild(true));
 	KT1_CHECK(ReclaimBeforeBuild(false));
+}
+
+KT1_CASE("BP1B-PROPS", "only marked props are reclaimed before a build, the nearest first; the rest go unpaid in a circle at the start") {
+	using Params = std::map<std::string, std::string>;
+	KT1_CHECK(ObstructsBuilding(Params{{"blocks_building", "1"}}));                          // a rock
+	KT1_CHECK(ObstructsBuilding(Params{{"blocks_building", "1"}, {"is_tree", "1"}}));        // a tree group
+	KT1_CHECK(!ObstructsBuilding(Params{{"blocks_building", "0"}, {"is_tree", "1"}}));       // a single tree
+	KT1_CHECK(!ObstructsBuilding(Params{{"blocks_building", "0"}}));                         // a bush
+	KT1_CHECK(ObstructsBuilding(Params{}) && !ObstructsBuilding(Params{{"is_tree", "1"}}));  // no mark: a wreck; an old tree def
+	KT1_CHECK(GoesAtStart(false, false, 30, 0, 31) && !GoesAtStart(false, false, 31, 0, 31));   // under the radius, not at it
+	KT1_CHECK(!GoesAtStart(false, false, 25, 25, 31));                                       // a circle, not a square
+	KT1_CHECK(!GoesAtStart(true, false, 0, 0, 31) && !GoesAtStart(false, true, 0, 0, 31));
+	std::vector<int> ids = {1, 2, 3, 4};
+	NearestFirst(ids, {Prop{1, 100, 0}, Prop{2, 10, 0}, Prop{3, 50, 0}, Prop{4, 0, 10}}, 0, 0);
+	KT1_CHECK(ids == std::vector<int>({2, 4, 3, 1}));
 }
 
 } // namespace
@@ -428,13 +459,15 @@ KT1_CASE("BLD-006-CLASH", "a site clashes when its blocking or its skirt overlap
 KT1_CASE("BLD-006-T4-SITES", "the T4 structures' sites: a skirt of 9, 8 or 10 squares round a footprint of 6, 5 or 7; neighbours stand skirt to skirt") {
 	struct Site4 { int footprint, skirt; float at; };
 	// PARITY: XEB2402_unit.bp 85/128, UEB2401_unit.bp 83/119, XAB2307_unit.bp 80/116 (Footprint.SizeX, Physics.SkirtSizeX).
-	// at: where an order at 203 builds: a skirt of an odd count of squares is centred on a square, an even one on a line
-	constexpr Site4 SITES[] = {{6, 9, 204}, {5, 8, 200}, {7, 10, 200}};
+	// at: where an order at 203 builds. PARITY: faf-re sim/STIMap.cpp 3209 to 3217, 3642 to 3652: the footprint snaps, so an odd one
+	// is centred on a square and an even one on a line: 203 is 25.375 squares; the low edges 22.375, 22.875 and 21.875 round to
+	// 22, 23 and 22, so the centres are 25, 25.5 and 25.5. The skirt plays no part (resource/blueprints/RUnitBlueprint.cpp 898 to 927)
+	constexpr Site4 SITES[] = {{6, 9, 200}, {5, 8, 204}, {7, 10, 204}};
 	constexpr float SQUARE = 8, CELL = 16;
 	for (const Site4& s : SITES) {
 		const float skirt = float(s.skirt) * SQUARE;
 		float bx = 0, bz = 0;
-		SnapKind(203, 203, s.footprint, s.footprint, skirt, skirt, 0, CELL, true, bx, bz);
+		SnapKind(203, 203, s.footprint, s.footprint, 0, CELL, true, bx, bz);
 		KT1_CHECK_EQ(bx, s.at);
 		KT1_CHECK_EQ(bz, s.at);
 		const float half = float(s.footprint) * SQUARE / 2;
@@ -568,32 +601,32 @@ KT1_CASE("PLACE-SKIRT-EDGE", "DS-000113: a site whose placement skirt leaves the
 // Issue 282: the rule gives an order again wherever the engine would build elsewhere, so its own centre must be the engine's.
 // Else the order it gives is again "elsewhere": AllowCommand calls itself until "C stack overflow"
 KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPos build a kind at one centre, so no order is given again without end") {
-	struct Case { int xsize, zsize; float placeX, placeZ; };
-	// footprint squares, skirt elmos: radar, land factory, naval factory, hydrocarbon plant, torpedo launcher, extractor, wall, fraction,
-	// T4-FAC-AIR-A, T4-MEGA-Y
-	constexpr Case CASES[] = {{1, 1, 16, 16}, {5, 5, 64, 64}, {6, 8, 72, 88}, {3, 3, 48, 48}, {2, 2, 24, 24}, {2, 2, 16, 16}, {1, 1, 0, 0}, {1, 2, 20, 11},
-		{6, 6, 72, 72}, {7, 7, 80, 80}};
+	struct Case { int xsize, zsize; };
+	// footprint squares: radar, extractor, storage or wall; land factory; naval factory; hydrocarbon plant; torpedo launcher;
+	// uneven; T4-FAC-AIR-A; T4-MEGA-Y
+	constexpr Case CASES[] = {{1, 1}, {5, 5}, {6, 8}, {3, 3}, {2, 2}, {1, 2}, {6, 6}, {7, 7}};
 	constexpr float CELL = 16;
 	for (const Case& c : CASES) {
 		for (int facing = 0; facing < 4; ++facing) {
 			const bool turned = (facing & 1) != 0;
-			const int nx = turned ? SnapSquares(c.zsize, c.placeZ) : SnapSquares(c.xsize, c.placeX);
-			const int nz = turned ? SnapSquares(c.xsize, c.placeX) : SnapSquares(c.zsize, c.placeZ);
+			const int nx = turned ? c.zsize : c.xsize;
+			const int nz = turned ? c.xsize : c.zsize;
 			for (float at = 200; at < 232; at += 1) {
 				const float x = at, z = 431 - at;
 				float bx = 0, bz = 0, again = 0, againZ = 0;
-				SnapKind(x, z, c.xsize, c.zsize, c.placeX, c.placeZ, facing, CELL, true, bx, bz);
+				SnapKind(x, z, c.xsize, c.zsize, facing, CELL, true, bx, bz);
 				KT1_CHECK(bx == SnapSquareLine(x, nx) && bz == SnapSquareLine(z, nz));     // no order is given again
 				KT1_CHECK(bx == SnapSquareLine(bx, nx) && bz == SnapSquareLine(bz, nz));   // and one at the centre stays
-				SnapKind(bx, bz, c.xsize, c.zsize, c.placeX, c.placeZ, facing, CELL, true, again, againZ);
+				SnapKind(bx, bz, c.xsize, c.zsize, facing, CELL, true, again, againZ);
 				KT1_CHECK(again == bx && againZ == bz);
 			}
 		}
 	}
 	float bx = 0, bz = 0;
-	SnapKind(203, 203, 5, 5, 64, 64, 0, CELL, true, bx, bz);   // a land factory: its 8-square skirt sits on square lines
-	KT1_CHECK(bx == 200 && bz == 200);
-	SnapKind(203, 203, 5, 5, 64, 64, 0, CELL, false, bx, bz);  // not a fine kind: the footprint on the build grid, as before
+	// PARITY: faf-re sim/STIMap.cpp 3642 to 3652: low edge 25.375 - 2.5 = 22.875, rounded to 23; centre 25.5 squares
+	SnapKind(203, 203, 5, 5, 0, CELL, true, bx, bz);           // a land factory: its middle square; the 8-square skirt ends on half squares
+	KT1_CHECK(bx == 204 && bz == 204);
+	SnapKind(203, 203, 5, 5, 0, CELL, false, bx, bz);  // not a fine kind: the footprint on the build grid, as before
 	float cx = 0, cz = 0;
 	Snap(203, 203, FootprintHalf(5, 5, 0), CELL, false, cx, cz);
 	KT1_CHECK(bx == cx && bz == cz);
@@ -607,23 +640,57 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 	v.mapX = v.mapZ = 2048;
 	KT1_CHECK(CheckSite(k, 203, 203, 0, true, v, [](float, float) { return 10.0f; }, [](float, float) { return false; },
 		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz) == Reason::NONE);
-	KT1_CHECK(bx == 200 && bz == 200);
-	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's skirt snap (PlacementRule::OnHydroSite),
-	// not at the footprint snap: a plant (3 squares, skirt 48) at 207 builds at 208, off a deposit [184, 216]
-	const Deposit hydro[] = {Deposit{200, 200, 2, 2}};
+	KT1_CHECK(bx == 204 && bz == 204);
+	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's own snap: a plant (3 squares) builds on
+	// the centre of the deposit or not at all. PARITY: a size 3 deposit at 200 (25 squares) has its low edge at 23.5, a tie to 24, so its
+	// centre is 25.5 squares, 204 (faf-re resource/CSimResources.cpp 18 to 30)
+	const Deposit hydro[] = {OnSquareCentre(Deposit{200, 200, 2, 2}, CELL, HYDRO_SQUARES)};
 	auto onHydro = [&](float x, float z) {
 		float sx = 0, sz = 0;
-		SnapKind(x, z, 3, 3, 48, 48, 0, CELL, true, sx, sz);
+		SnapKind(x, z, 3, 3, 0, CELL, true, sx, sz);
 		return Find(hydro, Around(sx, sz, FootprintHalf(3, 3, 0)), CELL) >= 0;
 	};
-	auto onHydroFootprint = [&](float x, float z) {   // the old check
-		float sx = 0, sz = 0;
-		Snap(x, z, FootprintHalf(3, 3, 0), CELL, true, sx, sz);
-		return Find(hydro, Around(sx, sz, FootprintHalf(3, 3, 0)), CELL) >= 0;
-	};
-	KT1_CHECK(onHydro(203, 203) && onHydro(200, 200));          // the engine builds at 200: on the deposit
-	KT1_CHECK(!onHydro(207, 207) && !onHydro(216, 216));        // the engine builds at 208 or 216: off it, so no order is accepted
-	KT1_CHECK(onHydroFootprint(207, 207));                      // the footprint snap accepted it: the order the build start refused
+	KT1_CHECK(hydro[0].x == 204 && onHydro(204, 204) && onHydro(201, 207));
+	KT1_CHECK(!onHydro(199, 204) && !onHydro(209, 204));
+}
+
+// PARITY: UEB1103_unit.bp 115 to 118 and UEB1105_unit.bp 110 to 113: skirt 2, offset -0.5 for both, so a storage stands flush at every
+// side. Neither gives a footprint: it is the size rounded up, 0.75 and 1, so 1 (faf-re entity/REntityBlueprint.cpp 119 to 122, 167 to 172)
+// An extractor's order must nest its footprint with the deposit (faf-re resource/CSimResources.cpp 220 to 244)
+KT1_CASE("BLD-SNAP-DEPOSIT", "a map's deposit stands on a square's centre; one extractor site fits it, and storages stand skirt to skirt around it") {
+	constexpr float CELL = 16, SKIRT = 16;
+	// as our maps write one: the centre of a 16-elmo cell. PARITY: 952 and 184 are 119 and 23 squares; the low edges 118.5 and 22.5 are
+	// ties and go to the even lines 118 and 22, so the centres are 948 and 180 (faf-re resource/CSimResources.cpp 18 to 30)
+	const Deposit small = OnSquareCentre(Deposit{952, 184}, CELL, MASS_SQUARES);
+	KT1_CHECK(small.x == 948 && small.z == 180 && small.nx == 1 && small.nz == 1);
+	float ox = 0, oz = 0;
+	SnapKind(952, 184, 1, 1, 0, CELL, true, ox, oz);
+	KT1_CHECK(ox == small.x && oz == small.z);                       // an order at the map's own point builds on it
+	const Deposit same = OnSquareCentre(small, CELL, MASS_SQUARES);
+	KT1_CHECK(same.x == small.x && same.z == small.z);               // one that stands there stays
+	const Deposit loose = OnSquareCentre(Deposit{945, 190}, CELL, MASS_SQUARES);   // no size: the cell that holds the point, as before
+	KT1_CHECK(loose.x == small.x && loose.z == small.z);
+	const Deposit points[] = {small};
+	int fits = 0;
+	for (float x = 930; x < 980; x += 1) {
+		float bx = 0, bz = 0;
+		SnapKind(x, small.z, 1, 1, 0, CELL, true, bx, bz);
+		if (Find(points, Around(bx, bz, FootprintHalf(1, 1, 0)), CELL) < 0) continue;
+		++fits;
+		KT1_CHECK(bx == small.x && bz == small.z);
+	}
+	KT1_CHECK_EQ(fits, 9);                                            // PARITY: ties to the even line (faf-re sim/STIMap.cpp 3209 to 3217): 118 is even, so both ends of the square, 944 and 952, are its own
+	const Rect block = Around(small.x, small.z, FootprintHalf(1, 1, 0)), skirt = Site(small.x, small.z, SKIRT / 2);
+	for (const auto& [dx, dz] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+		float bx = 0, bz = 0;
+		SnapKind(small.x + dx * SKIRT, small.z + dz * SKIRT, 1, 1, 0, CELL, true, bx, bz);
+		KT1_CHECK(bx == small.x + dx * SKIRT && bz == small.z + dz * SKIRT);
+		KT1_CHECK(!SiteClash(Around(bx, bz, FootprintHalf(1, 1, 0)), Site(bx, bz, SKIRT / 2), block, skirt));
+	}
+	// a radar (footprint 1, skirt 2) and a point defence (1, 1) snap alike
+	float rx = 0, rz = 0;
+	SnapKind(1001, 1001, 1, 1, 0, CELL, true, rx, rz);
+	KT1_CHECK(rx == 1004 && rz == 1004);
 }
 
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
@@ -716,6 +783,29 @@ KT1_CASE("BLD-002-P", "BLD-002 v3 R3b: a kind that does not level is not refused
 	KT1_CHECK(!MakeKind(d, PlacementConfig{}).levels);
 }
 
+// PARITY: faf-re sim/STIMap.cpp 3555 to 3590 (a kind that levels: the ring) and 3503 to 3524 (one that does not: the area). A skirt of
+// 2 squares round a footprint of 1 at 204 is [24.5, 26.5] squares: both edges lose the half, so 24 and 26; the ring is 23 and 27
+KT1_CASE("BLD-002-HALF", "a skirt that ends on half squares is tested on whole height points: its edges without their fraction") {
+	const auto at = [&testCase](bool levels, float steep) {
+		Kind k;
+		k.structure = k.fine = k.layers.land = true;
+		k.xsize = k.zsize = 1;
+		k.variation = 8;
+		k.skirtX = k.skirtZ = k.placeX = k.placeZ = 16;
+		k.levels = levels;
+		SiteValues v;
+		v.mapX = v.mapZ = 1024;
+		float bx = 0, bz = 0;
+		const Reason why = CheckGround(k, 203, 203, 0, v, [=](float x, float) { return x == steep ? 104.0f : 80.0f; }, bx, bz);   // one line of points differs
+		KT1_CHECK(bx == 204 && bz == 204);
+		return why;
+	};
+	for (const float line : {184.0f, 216.0f}) KT1_CHECK(at(true, line) == Reason::TOO_STEEP);                      // squares 23 and 27
+	for (const float line : {176.0f, 188.0f, 220.0f, 224.0f}) KT1_CHECK(at(true, line) == Reason::NONE);           // beyond, and half way between points
+	for (const float line : {192.0f, 200.0f, 208.0f}) KT1_CHECK(at(false, line) == Reason::TOO_STEEP);             // squares 24 to 26
+	for (const float line : {184.0f, 196.0f, 212.0f, 216.0f}) KT1_CHECK(at(false, line) == Reason::NONE);
+}
+
 // BLD-002 v3 R3 beyond the cases of the text: a kind of 2 by 2 squares with a skirt of 4 by 4 and a limit of 1 map unit
 namespace {
 constexpr float MAP = 1024;
@@ -793,6 +883,30 @@ KT1_CASE("BLD-002-R3-WATER", "BLD-002 v3 R3: steep ground takes away land and se
 		k.layers.sub = true;
 		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, at)) == Reason::NONE);
 	}
+}
+
+KT1_CASE("BP1A-SKIRT-WATER", "a land building is refused with water under its skirt alone, a floating one with a shoal there (faf-re STIMap.cpp 3683 to 3692)") {
+	// the footprint is 192 to 208, the skirt 184 to 216, the ring of a kind that levels 176 to 224
+	const auto shore = [](float from, float land, float sea) { return [=](float x, float) { return x >= from ? sea : land; }; };
+	for (const bool levels: {true, false}) {
+		const float edge = levels ? 224.0f : 216.0f;                                        // the last point that counts
+		Kind k = SlopeKind(levels);
+		k.variation = 1000;                                                                 // the water alone decides
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, 4, -1)) == Reason::WRONG_TERRAIN);
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge + 8, 4, -1)) == Reason::NONE);           // one square further out
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, 4, 0)) == Reason::NONE);                // at the water line, not under it
+		k.layers.water = true;                                                              // on land or afloat: a site half on each is neither
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, 4, -1)) == Reason::WRONG_TERRAIN);
+		k.layers = {};
+		k.layers.water = true;
+		k.surfaceDepth = 12;
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, -30, -11)) == Reason::WRONG_TERRAIN);
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, -30, -12)) == Reason::NONE);            // exactly its depth
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge + 8, -30, 5)) == Reason::NONE);
+	}
+	Kind bare = SlopeKind(true);                                                            // no skirt: the footprint alone, as before
+	bare.skirtX = bare.skirtZ = 0;
+	KT1_CHECK(GroundOf(bare, 200, 200, shore(216, 4, -1)) == Reason::NONE);
 }
 
 KT1_CASE("BLD-002-R3-PREVIEW", "BLD-002 v3: over a hill, a shore and the map's edges the preview and the order give one answer at every site") {

@@ -5,6 +5,7 @@
 #ifndef SUPCOM_FEATURE_STATIC_H
 #define SUPCOM_FEATURE_STATIC_H
 
+#include "Rendering/Models/SupComPiecesSame.h"
 #include <cstring>
 #include "Feature.h"
 
@@ -18,11 +19,7 @@ inline bool SupComFeatureUnchanged(CFeature* f)
 	}
 	if (std::memcmp(&f->pos, &f->preFrameTra.t, sizeof(float3)) != 0)
 		return false;
-	for (const auto& lmp: f->localModel.pieces) {
-		if (!lmp.SupComPrevSame())
-			return false;
-	}
-	return true;
+	return SupComPiecesSame(f->localModel, f->id);
 }
 
 

@@ -4,6 +4,8 @@
 #include "UnitDefHandler.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Reach.h"       // KT1 hook: kt1ReachSide
+#include "Game/KT1/Core/Projectiles/AimBones.h" // KT1 hook: kt1AimPieces
+#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h" // KT1 hook: kt1MuzzleScale
 #include "Lua/LuaParser.h"
 #include "Map/MapInfo.h"
 #include "Sim/Misc/CategoryHandler.h"
@@ -725,6 +727,12 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 
 		// custom parameters table
 		paramsTable.GetMap(customParams);
+		kt1MuzzleScale = KT1::Core::UnitMaterial::MuzzleScale(customParams); // KT1 hook
+		// KT1 hook: kept in the def, not in a static by def: a later match in this process may load other defs
+		if (const auto it = customParams.find("supcom_pad_clear"); it != customParams.end())
+			supcomPadClear = std::max(0.0f, std::stof(it->second));
+		if (const auto it = customParams.find("target_pieces"); it != customParams.end())
+			kt1AimPieces = KT1::Core::Projectiles::SplitAimPieces(it->second);
 
 		// 06-076: fire from a transport (PARITY: faf-re unit blueprint flag, per carried unit)
 		{

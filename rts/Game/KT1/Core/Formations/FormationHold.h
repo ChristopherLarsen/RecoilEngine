@@ -66,6 +66,12 @@ bool QueuedBehind(bool shift, bool runs, bool onSlot);
 // The slot's order is done and the player's next order is at the front: the unit has left the formation. The hold's internal
 // steps and a plain attack (11-049) are no such order. `firstPoint`: a positional order.
 bool HoldPassed(bool slotInQueue, bool hasQueue, bool firstInternal, bool firstPoint, bool firstIsOwn);
+// The unit is on its way: its slot's order is the front one (`onSlotOrder`: RunsSlot of the front order), no internal step, and no
+// queued hold waits behind it (`next`; a patrol's next leg is one). The frame's look at the hold (Formations::Rest) then does
+// nothing, but that off its slot it is no longer settled.
+inline bool Underway(const HoldRecord& m, bool next, bool firstInternal, bool onSlotOrder) {
+	return onSlotOrder && !firstInternal && !next && !m.capPending && !m.start.Waits();
+}
 
 // FRM-005 v1: do two units share a formation lane? `a`/`b` are hold groups (issued from 1; absent is -1, never shared);
 // an attacking unit shares no lane

@@ -424,10 +424,20 @@ Num BlockSlots(const std::vector<Member>& members, const BlockPlan& blk, std::ve
 	for (const Member& m: members) queues[QueueOf(m, blk.layer)].push_back({&m, LandCells(m, blk.separation, step)});
 	for (auto& q: queues) {
 		std::sort(q.begin(), q.end(), [](const Queued& a, const Queued& b) {
+			if (a.member->tier != b.member->tier) return a.member->tier > b.member->tier;   // PARITY:formations.lua:106-114
 			if (a.cells != b.cells) return a.cells > b.cells;   // larger cells first, then the unit id
 			return a.member->id < b.member->id;
 		});
 	}
+	// the queue a letter of a place's list means; r: the artillery, lowest tier first
+	const auto queueAt = [&letters](char letter) { return letters.find(letter == 'r' ? 'R' : letter); };
+	std::vector<size_t> tries;   // the order in which a letter takes its queue's units
+	const auto orderOf = [&queues, &tries](char letter, size_t cat) {
+		tries.resize(queues[cat].size());
+		for (size_t i = 0; i < tries.size(); ++i) tries[i] = i;
+		if (letter == 'r')
+			std::stable_sort(tries.begin(), tries.end(), [&q = queues[cat]](size_t a, size_t b) { return q[a].member->tier < q[b].member->tier; });
+	};
 	const auto remainingCount = [&queues]() {
 		int32_t n = 0;
 		for (const auto& q: queues) n += static_cast<int32_t>(q.size());
@@ -492,10 +502,11 @@ Num BlockSlots(const std::vector<Member>& members, const BlockPlan& blk, std::ve
 			bool anchorPlaced = false;
 			const std::string_view pref = PlaceTakes(PlaceAt(blk.layer, rows, row, rowLen, shortened, static_cast<int32_t>(vi)));
 			for (size_t pi = 0; pi < pref.size() && !anchorPlaced; ++pi) {
-				const size_t cat = letters.find(pref[pi]);
+				const size_t cat = queueAt(pref[pi]);
 				if (cat == std::string_view::npos) continue;
-				auto& q = queues[cat];
-				for (size_t qi = 0; qi < q.size(); ++qi) {
+				const auto& q = queues[cat];
+				orderOf(pref[pi], cat);
+				for (const size_t qi: tries) {
 					const int32_t cells = q[qi].cells;
 					if (cells > W || col + cells > rowLen) continue;   // wider than the row: the force below takes it
 					if ((rowLen % 2) != 0 && col == (rowLen - 1) / 2 && (cells % 2) == 0 && remainingCount() > 1) continue;   // an even size is barred from the centre of an odd row, unless it is the last unit
@@ -517,9 +528,10 @@ Num BlockSlots(const std::vector<Member>& members, const BlockPlan& blk, std::ve
 			bool forced = false;
 			const std::string_view pref = PlaceTakes(PlaceAt(blk.layer, rows, row, rowLen, shortened, 0));
 			for (size_t pi = 0; pi < pref.size() && !forced; ++pi) {
-				const size_t cat = letters.find(pref[pi]);
+				const size_t cat = queueAt(pref[pi]);
 				if (cat == std::string_view::npos || queues[cat].empty()) continue;
-				placeAt(cat, 0, 0, row, queues[cat][0].cells, rowLen);
+				orderOf(pref[pi], cat);
+				placeAt(cat, tries[0], 0, row, queues[cat][tries[0]].cells, rowLen);
 				forced = true;
 			}
 			if (!forced) break;   // nothing left (the loop condition says otherwise)
@@ -923,11 +935,11 @@ static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> member
 	// Once moving, only trade left/right within the same rank.
 	std::map<UnitId, Num> ranks;
 	for (const Slot& s: slots) ranks[s.id] = s.behind;
-	using Key = std::tuple<Category, Num, bool, int32_t, bool, Num>;
+	using Key = std::tuple<Category, int32_t, Num, bool, int32_t, bool, Num>;
 	std::map<Key, Pool> pools;
 	std::map<UnitId, Pool*> byId;
 	for (const Member& m: members) {
-		Pool& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber, ranks[m.id]}];
+		Pool& pool = pools[{m.cat, m.tier, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber, ranks[m.id]}];
 		pool.units.push_back({(m.x - x) * rx + (m.z - z) * rz, m.id});
 		byId[m.id] = &pool;
 	}
@@ -1023,7 +1035,7 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, const Pai
 		Num across, ahead;   // map units from the units' mean place
 		UnitId id;
 	};
-	using Key = std::tuple<Category, Num, bool, int32_t, bool>;   // 03-032, 03-046: a slot was built for its original occupant's size and chevron
+	using Key = std::tuple<Category, int32_t, Num, bool, int32_t, bool>;   // 03-032, 03-046: a slot was built for its original occupant's tier, size and chevron
 	std::map<Key, std::vector<Free>> pools;
 	std::map<UnitId, std::vector<Free>*> poolOf;
 	Num cx = 0, cz = 0, largest = 0;
@@ -1035,7 +1047,7 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, const Pai
 	cx = cx / static_cast<Num>(members.size());
 	cz = cz / static_cast<Num>(members.size());
 	for (const Member& m: members) {
-		std::vector<Free>& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber}];
+		std::vector<Free>& pool = pools[{m.cat, m.tier, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber}];
 		const Num dx = (m.x - cx) / o.mu, dz = (m.z - cz) / o.mu;
 		pool.push_back({dx * rx + dz * rz, dx * fx + dz * fz, m.id});
 		poolOf[m.id] = &pool;

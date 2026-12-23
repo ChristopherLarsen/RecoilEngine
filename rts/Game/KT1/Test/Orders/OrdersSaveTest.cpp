@@ -87,6 +87,7 @@ void Busy(State& s) {
 	s.ferry[t].marker = 33;
 	s.ferry[t].arrived.push_back({5, 44});
 	s.ferry[t].waiting = {5, 3};
+	s.ferry[t].helper = true;
 	s.ferryUnits.Insert(12);
 	s.loading[t].active = true;
 	s.loading[t].intervalS = 0.75f;
@@ -104,13 +105,21 @@ void Busy(State& s) {
 	s.routeEngine = 1;
 	s.fillSquaresUsed = 17;
 	s.refillTurn = 23;
+	s.fillTurn = 21;
 	s.move[a].area = KeepArea(s, {2, 5, 6});
 	s.move[a].shape = 2;
 	s.move[a].offGrid = true;
 }
 
-// the bytes of versions 11 and 12: without what version 13 writes at the end (refillTurn, the closed areas, 7 bytes a unit)
+// the bytes of version 13: without fillTurn, which version 14 writes last
+std::string BeforeVersion14(std::string bytes) {
+	bytes.resize(bytes.size() - sizeof(int32_t));
+	return bytes;
+}
+
+// the bytes of versions 11 and 12: also without what version 13 writes at the end (refillTurn, the closed areas, 7 bytes a unit)
 std::string BeforeVersion13(std::string bytes, const State& s) {
+	bytes = BeforeVersion14(std::move(bytes));
 	size_t words = 3;   // refillTurn, lastArea, the area count
 	for (const ClosedArea& a : s.areas) words += 2 + a.cells.size();
 	bytes.resize(bytes.size() - words * sizeof(int32_t) - static_cast<size_t>(s.units.index.Size()) * 7);
@@ -164,6 +173,12 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(Saved(b) == bytes);
 	const PatrolPending& job = b.pending[b.SlotOf(3)];   // DS-000245
 	KT1_CHECK(job.active && job.kind == CommandKind::Reclaim && job.own == OwnKind::Reclaim && job.param == 1009);
+	const RiderOrders& rider = b.riderOrders[0];
+	KT1_CHECK(b.ferry[b.SlotOf(12)].helper && b.riderOrders.size() == 1 && rider.unit == 5 && rider.transport == 12 && rider.down);
+	KT1_CHECK(rider.orders.size() == 2 && rider.orders[0].command == 10 && (rider.orders[0].params == std::vector<float>{1.5f, 2, 3}));
+	const MoveTrack& moved = b.move[b.SlotOf(3)];
+	KT1_CHECK(b.areas.size() == 1 && b.areas[0].cells == a.areas[0].cells && moved.area == b.areas[0].id && moved.shape == 2 && moved.offGrid);
+	KT1_CHECK(b.refillTurn == 23 && b.fillTurn == 21 && b.fillSquaresUsed == 17);
 	KT1_CHECK(b.defs[2].escortHalt == a.defs[2].escortHalt && b.defs[2].Has(DefFlag::PointerOnly));
 	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
 	KT1_CHECK_EQ(b.turn.Size(), a.turn.Size());
@@ -208,8 +223,10 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	KT1_CHECK(is.active && is.x == 100 && is.since == 900 && is.hasBest && is.best == 300 && is.bestAt == 990);
 
 	KT1_CHECK_EQ(now.refillTurn, NO_STEP);
+	KT1_CHECK_EQ(now.fillTurn, NO_STEP);
 	KT1_CHECK(now.areas.empty() && now.move[now.SlotOf(3)].area == 0);   // unknown: the next refill is run
 	old.refillTurn = NO_STEP;
+	old.fillTurn = NO_STEP;
 	old.areas.clear();
 	old.lastArea = 0;
 	old.move[old.SlotOf(3)].area = 0;
@@ -234,6 +251,26 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 		Reader again(bytes);
 		KT1_CHECK(!LoadState(other, again, version));
 	}
+}
+
+KT1_CASE("ORDS-SAVE-V13", "a version 13 block (1232) loads whole; no fill has a turn yet") {
+	State old;
+	Busy(old);
+	const std::string bytes = BeforeVersion14(Saved(old));
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 13));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK_EQ(now.fillTurn, NO_STEP);
+	KT1_CHECK(now.refillTurn == old.refillTurn && now.areas.size() == 1 && now.move[now.SlotOf(3)].area == old.move[old.SlotOf(3)].area);
+	old.fillTurn = NO_STEP;
+	KT1_CHECK(Saved(now) == Saved(old));
+	// read as the present version it is a cut chunk
+	State cut;
+	Fresh(cut);
+	Reader again(bytes);
+	KT1_CHECK(!LoadState(cut, again, 14));
 }
 
 KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders rule's range, lets a version 11 chunk through to the load and stops version 10") {

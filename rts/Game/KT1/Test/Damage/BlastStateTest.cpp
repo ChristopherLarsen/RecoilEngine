@@ -131,6 +131,9 @@ struct FakeWorld : BlastWorld {
 	int bubblesAsked = 0;
 	int32_t ShieldBlast(const float (&)[3], float, float, int32_t, int32_t) override { ++bubblesAsked; return bubbles ? 1 : NONE; }
 	float Shelter(int32_t, int32_t, float amount) override { return bubbles ? 0 : amount; }
+	struct FeatureHit { float x, radius, amount; int32_t wd; bool byPosition; int32_t shelter; };
+	std::vector<FeatureHit> featureHits;
+	void DamageFeaturesInBlast(const float (&p)[3], float r, float d, int32_t wd, bool byPosition, int32_t shelter) override { featureHits.push_back({p[0], r, d, wd, byPosition, shelter}); }
 	void CreditKill(int32_t, int32_t, int32_t attacker, float) override { credited.push_back(attacker); }
 	void CrashTrail(int32_t) override {}
 	void CrashBurst(const float (&)[3]) override {}
@@ -550,4 +553,47 @@ KT1_CASE("AIR-CRASH-DAMAGE", "air-crash-damage: a bomber with no custom blast ta
 	bool hit2 = false, hit3 = false;
 	for (const auto& a : f.world.adds) { hit2 |= a.unit == 2 && a.amount == 100.0f; hit3 |= a.unit == 3; }
 	KT1_CHECK(hit2); KT1_CHECK(!hit3);
+}
+
+KT1_CASE("BLAST-WRECKS", "a death blast damages the wrecks and props in its area once, with no armour: the bubbles that shelter units shelter them too, one that spares friends still hits them (moho/sim/CDamage.cpp:871-915)") {
+	Fixture f(30);
+	f.params.beatSteps = 0;
+	f.world.bubbles = true;                                                     // one bubble shelters the units; the same answer goes with the wrecks
+	f.blasts.units[TANK].zone.friendly = false;
+	f.Add(1, TANK, 0, 5); f.Add(2, TANK, 1, 6);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 100, f.world);
+	KT1_CHECK(f.world.adds.empty());
+	KT1_CHECK_EQ(f.world.bubblesAsked, 1);                                      // it pays once for all under it
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 1);
+	if (f.world.featureHits.size() != 1) return;
+	const auto h = f.world.featureHits[0];
+	KT1_CHECK_EQ(h.x, 5.0f); KT1_CHECK_EQ(h.radius, 12.0f); KT1_CHECK_EQ(h.amount, 40.0f); KT1_CHECK_EQ(h.wd, 77); KT1_CHECK(!h.byPosition); KT1_CHECK_EQ(h.shelter, 1);
+}
+
+KT1_CASE("BLAST-WRECKS-NUCLEAR", "a two-zone death damages wrecks with each zone, by their position") {
+	Fixture f(30);
+	f.world.bubbles = true;                                                     // a nuclear death passes them
+	f.Add(1, WALLS, 0, 0);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, WALLS, 0, NONE, false, false}, 100, f.world);
+	KT1_CHECK_EQ(f.world.bubblesAsked, 0);
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 2);
+	if (f.world.featureHits.size() != 2) return;
+	KT1_CHECK_EQ(f.world.featureHits[0].amount, 100.0f); KT1_CHECK_EQ(f.world.featureHits[0].radius, 16.0f);
+	KT1_CHECK_EQ(f.world.featureHits[1].amount, 50.0f); KT1_CHECK_EQ(f.world.featureHits[1].radius, 32.0f);
+	KT1_CHECK(f.world.featureHits[0].byPosition); KT1_CHECK(f.world.featureHits[1].byPosition);
+	KT1_CHECK_EQ(f.world.featureHits[0].shelter, NONE); KT1_CHECK_EQ(f.world.featureHits[1].shelter, NONE);
+}
+
+KT1_CASE("BLAST-WRECKS-SPENT", "a crash a shield took whole damages no wreck") {
+	Fixture f(30);
+	f.Add(1, PLANE, 0, 0, 100);
+	f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+	f.world.shield = 1000;
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false}, 10, f.world);
+	RunBlasts(f.state, f.Cx(), 11, f.world);
+	KT1_CHECK_EQ(f.world.strikes, 1);
+	f.world.units[1].pos[1] = 0;
+	BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, true}, 20, f.world);
+	KT1_CHECK(f.world.featureHits.empty());
+	KT1_CHECK_EQ(static_cast<int>(f.world.scorched.size()), 1);                 // it did come down
 }

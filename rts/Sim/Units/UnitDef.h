@@ -246,6 +246,12 @@ public:
 	///< 06-076: customParams.fire_from_transport (non-"0"): weapons stay live while carried
 	bool kt1FireFromTransport = false;
 
+	///< supcom: customParams.supcom_pad_clear, elmos; -1 without one: the stock rule (SupComFactoryPad)
+	float supcomPadClear = -1.0f;
+
+	///< KT1 port 06-072: the piece names of customParams.target_pieces (Rules/AimBones)
+	std::vector<std::string> kt1AimPieces;
+
 	///< KT1 hook: the larger side of the body as a builder's reach counts it, elmos (Core/Common/Reach.h BodySide)
 	float kt1ReachSide = 0.0f;
 
@@ -310,6 +316,7 @@ public:
 
 	bool canFireControl;
 	bool canManualFire;
+	float kt1MuzzleScale = 1.0f; // KT1: the model is drawn this large, and its muzzle points with it
 
 	int fireState;
 	int moveState;

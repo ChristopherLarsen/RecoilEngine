@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "QuadField.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Map/ReadMap.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -43,6 +44,7 @@ CR_REG_METADATA(CQuadField, (
 	CR_IGNORED(tempProjectiles),
 	CR_IGNORED(tempSolids),
 	CR_IGNORED(tempQuads),
+	CR_IGNORED(unitMirrors),
 
 	CR_POSTLOAD(PostLoad)
 ))
@@ -50,6 +52,7 @@ CR_REG_METADATA(CQuadField, (
 CR_BIND(CQuadField::Quad, )
 CR_REG_METADATA_SUB(CQuadField, Quad, (
 	CR_MEMBER(units),
+	CR_IGNORED(unitIds),
 	CR_IGNORED(teamUnits),
 	CR_MEMBER(features),
 	CR_MEMBER(projectiles),
@@ -90,6 +93,7 @@ void CQuadField::Init(int2 mapDims, int quadSize)
 	invQuadSize = {1.0f / quadSizeX, 1.0f / quadSizeZ};
 
 	baseQuads.resize(numQuadsX * numQuadsZ);
+	unitMirrors.resize(MAX_UNITS); // KT1; never grows, units keep pointers into it
 
 	size_t threadCount = ThreadPool::GetNumThreads();
 
@@ -417,6 +421,39 @@ static float UnitQuadReach(const CUnit* unit)
 	return KT1::Core::Common::FiledReach(reach, unit->relMidPos.x, unit->relMidPos.y, unit->relMidPos.z);   // DS-000146
 }
 
+// KT1: every change of Quad::units goes through these two, which keep unitIds in the same order
+void CQuadField::AttachMirror(CUnit* unit)
+{
+	unit->kt1Mirror = &unitMirrors[unit->id];
+	unit->Kt1Mirror();
+}
+
+void CQuadField::AddQuadUnit(int quadIdx, CUnit* unit)
+{
+	Quad& quad = baseQuads[quadIdx];
+	KT1::Core::Move::crowdOutside++;
+	spring::VectorInsertUnique(quad.units, unit, false);
+	quad.unitIds.push_back(unit->id);
+	AttachMirror(unit);
+}
+
+void CQuadField::EraseQuadUnit(int quadIdx, CUnit* unit)
+{
+	Quad& quad = baseQuads[quadIdx];
+	const auto it = std::find(quad.units.begin(), quad.units.end(), unit);
+
+	if (it == quad.units.end())
+		return;
+
+	KT1::Core::Move::crowdOutside++;
+	// as spring::VectorErase: the last takes the erased one's place
+	const size_t i = it - quad.units.begin();
+	quad.units[i] = quad.units.back();
+	quad.units.pop_back();
+	quad.unitIds[i] = quad.unitIds.back();
+	quad.unitIds.pop_back();
+}
+
 bool CQuadField::InsertUnitIf(CUnit* unit, const float3& wpos)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -433,7 +470,7 @@ bool CQuadField::InsertUnitIf(CUnit* unit, const float3& wpos)
 	if (!spring::VectorInsertUnique(unit->quads, wposQuadIdx, true))
 		return false;
 
-	spring::VectorInsertUnique(baseQuads[wposQuadIdx].units, unit, false);
+	AddQuadUnit(wposQuadIdx, unit);
 	AddTeamUnit(wposQuadIdx, unit);
 	return true;
 }
@@ -464,7 +501,7 @@ bool CQuadField::RemoveUnitIf(CUnit* unit, const float3& wpos)
 	if (!spring::VectorErase(unit->quads, wposQuadIdx))
 		return false;
 
-	spring::VectorErase(baseQuads[wposQuadIdx].units, unit);
+	EraseQuadUnit(wposQuadIdx, unit);
 	EraseTeamUnit(wposQuadIdx, unit);
 	return true;
 }
@@ -510,6 +547,15 @@ void CQuadField::CountTeamUnits()
 void CQuadField::PostLoad()
 {
 	CountTeamUnits();
+
+	// KT1: the ids and copies are not saved
+	for (Quad& quad: baseQuads) {
+		quad.unitIds.clear();
+		for (CUnit* unit: quad.units) {
+			quad.unitIds.push_back(unit->id);
+			AttachMirror(unit);
+		}
+	}
 }
 
 bool CQuadField::MayHaveEnemyUnits(float3 pos, float radius, int allyTeam) const
@@ -540,6 +586,7 @@ void CQuadField::MovedUnit(CUnit* unit)
 	RECOIL_DETAILED_TRACY_ZONE;
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, unit->pos, UnitQuadReach(unit)); // KT1 hook: HIT-QUAD
+	AttachMirror(unit); // KT1: a unit enters the field here
 
 	// compare if the quads have changed, if not stop here
 	if (qfQuery.quads->size() == unit->quads.size()) {
@@ -548,12 +595,12 @@ void CQuadField::MovedUnit(CUnit* unit)
 	}
 
 	for (const int qi: unit->quads) {
-		spring::VectorErase(baseQuads[qi].units, unit);
+		EraseQuadUnit(qi, unit);
 		EraseTeamUnit(qi, unit);
 	}
 
 	for (const int qi: *qfQuery.quads) {
-		spring::VectorInsertUnique(baseQuads[qi].units, unit, false);
+		AddQuadUnit(qi, unit);
 		AddTeamUnit(qi, unit);
 	}
 
@@ -565,11 +612,12 @@ void CQuadField::RemoveUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	for (const int qi: unit->quads) {
-		spring::VectorErase(baseQuads[qi].units, unit);
+		EraseQuadUnit(qi, unit);
 		EraseTeamUnit(qi, unit);
 	}
 
 	unit->quads.clear();
+	unit->kt1Mirror = nullptr; // KT1: its id may be used again
 
 	#ifdef DEBUG_QUADFIELD
 	for (const Quad& q: baseQuads) {
@@ -734,6 +782,45 @@ void CQuadField::GetUnits(QuadFieldQuery& qfq, const float3& pos, float radius)
 	}
 
 	return;
+}
+
+void CQuadField::GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const int curThread = qfq.threadOwner;
+	QuadFieldQuery qfQuery;
+	qfQuery.threadOwner = curThread;
+	GetQuads(qfQuery, pos, radius);
+	const int tempNum = gs->GetMtTempNum(curThread);
+	qfq.units = tempUnits[curThread].ReserveVector();
+	static thread_local std::vector<uint32_t> inReach;
+
+	for (const int qi: *qfQuery.quads) {
+		const Quad& quad = baseQuads[qi];
+		const size_t count = quad.units.size();
+
+		if (inReach.size() < count)
+			inReach.resize(count);
+
+		// no branch in this loop: that is where the time goes in a crowd
+		size_t found = 0;
+		for (size_t i = 0; i < count; ++i) {
+			const KT1::Core::Move::QuadMirror& m = unitMirrors[quad.unitIds[i]];
+			const float totRad = radius + m.r;
+			inReach[found] = uint32_t(i);
+			found += !(pos.SqDistance2D(float3(m.x, 0.0f, m.z)) >= totRad * totRad);
+		}
+
+		for (size_t j = 0; j < found; ++j) {
+			CUnit* u = quad.units[inReach[j]];
+
+			if (u->mtTempNum[curThread] == tempNum)
+				continue;
+
+			u->mtTempNum[curThread] = tempNum;
+			qfq.units->push_back(u);
+		}
+	}
 }
 
 void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)

@@ -32,12 +32,18 @@ inline constexpr std::array<Category, 5> CATEGORIES{{
 
 inline float Throttle(std::string_view kind) {   // PLACEHOLDER: seconds between two rows of a kind
 	if (kind == "attack") return 20.0f;             // PLACEHOLDER
-	if (kind == "commander_attack") return 10.0f;   // PLACEHOLDER
+	if (kind == "commander_attack") return 15.0f;   // PARITY: lua/aibrain.lua VOSounds OnPlayCommanderUnderAttackVO timeout, sim seconds
+	if (kind == "staging_none" || kind == "staging_busy") return 5.0f;   // PARITY: lua/aibrain.lua VOSounds OnPlayNoStagingPlatformsVO, OnPlayBusyStagingPlatformsVO timeout, sim seconds
 	if (kind == "resource" || kind.starts_with("resource:")) return 30.0f;           // PLACEHOLDER; KT1 lint: allow frame-literal (not frames)
 	if (kind == "unit_lost") return 3.0f;           // PLACEHOLDER
 	if (kind == "transport_full") return 5.0f;      // PLACEHOLDER (A13 13-082): once per 5 s
 	return 0.0f;
 }
+// The kinds whose row is the original's voice line: one lock, in sim seconds, taken by the row. The sound manager adds
+// neither its own lock nor a merge, or a repeat on the beat (0, 15, 30 s) would be lost between two clocks.
+inline bool SimPaced(std::string_view kind) { return kind == "commander_attack" || kind == "staging_none" || kind == "staging_busy"; }
+// PARITY: lua/sim/units/ACUUnit.lua DoTakeDamage warns whoever did it; our own rows for other units leave out friendly fire
+inline bool WarnsOfHit(bool commander, float damage, bool alliedAttacker) { return damage > 0.0f && (commander || !alliedAttacker); }
 inline bool Indicated(std::string_view kind, std::string_view category) {   // R5: marked on the overview map
 	return kind == "attack" || kind == "commander_attack" || kind == "commander_health" || category == "attack" || category == "commander";
 }
@@ -107,11 +113,14 @@ public:
 		}
 		placed.push_back({kind, pos, now});
 	}
-	// a new row unless its kind is throttled; true: added
-	bool Raise(const std::string& kind, const std::string& text, const std::string& level, std::optional<Pos> pos, float now) {
+	// a new row unless its kind is throttled; true: added. clock: the throttle's seconds when they are not the screen's (SimPaced)
+	bool Raise(const std::string& kind, const std::string& text, const std::string& level, std::optional<Pos> pos, float now,
+		std::optional<float> clock = std::nullopt) {
+		constexpr float SLACK = 0.01f;   // DESIGN: under one sim step; seconds as float drift late in a match
+		const float at = clock.value_or(now);
 		const auto found = last.find(kind);
-		if (found != last.end() && now - found->second < Throttle(kind)) return false;
-		last[kind] = now;
+		if (found != last.end() && at >= found->second && at - found->second < Throttle(kind) - SLACK) return false;
+		last[kind] = at;
 		rows.push_back({++nextId, text, level, now, pos});
 		if (rows.size() > MAX_SHOWN) rows.erase(rows.begin(), rows.end() - MAX_SHOWN);
 		return true;

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 
 namespace KT1::Core::Orders {
@@ -55,6 +56,24 @@ public:
 	~InterruptedOrder() { current = previous; }
 	InterruptedOrder(const InterruptedOrder&) = delete;
 	static bool Is(const Cmd& order) { return current == &order; }
+};
+
+// A move that failed ends through the ordinary finish, which first stops the unit: by its UnitCmdDone the move type says Done, no longer
+// Failed. While one of these lives, the move of that tag counts as failed; an order finished inside the same callback has its own tag.
+class FailedMove {
+	inline static thread_local const FailedMove* current = nullptr;
+	const FailedMove* previous;
+	uint32_t tag;
+public:
+	explicit FailedMove(uint32_t tag) : previous(std::exchange(current, this)), tag(tag) {}
+	~FailedMove() { current = previous; }
+	FailedMove(const FailedMove&) = delete;
+	static bool Is(uint32_t tag) {
+		for (const FailedMove* f = current; f != nullptr; f = f->previous) {
+			if (f->tag == tag) return true;
+		}
+		return false;
+	}
 };
 
 // Consume the cancellation before any callback can complete another order.

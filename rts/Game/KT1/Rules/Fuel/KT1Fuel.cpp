@@ -316,7 +316,10 @@ private:
 		events.push_back(v);
 	}
 
-	static Fuel* Self() { return static_cast<Fuel*>(Registry::Get().Find("Fuel")); }
+	static Fuel* Self() {
+		static constinit Registry::Kept kept{"Fuel"};
+		return static_cast<Fuel*>(kept.Get());
+	}
 	static Fuel* SyncedSelf(lua_State* L) {
 		Fuel* r = Self();
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;

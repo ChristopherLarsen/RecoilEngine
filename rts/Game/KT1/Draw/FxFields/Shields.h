@@ -19,18 +19,21 @@ namespace KT1::FxFields {
 using Core::Fx::Vec3;
 using KT1::FxDraw::Rgb;
 
-constexpr int32_t SHIELD_HITS = 4;       // DESIGN: ripples per shield at once (the instance carries them)
+constexpr int32_t SHIELD_HITS = 10;      // PARITY: lua/shield.lua OnDamage thins the patches out above 10; here the oldest gives way (the instance carries them)
 
-// one instance, 36 floats (shader locations 1 .. 9)
+// one instance, 40 floats (shader locations 1 .. 10)
 struct ShieldInstance {
 	float posRad[4];             // centre (dome: base), radius
 	float fill[4];               // rgb, base alpha
 	float rim[4];                // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 	float state[4];              // assemble 0 .. 1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
 	float state2[4];             // down kind (1 collapse, 2 fade), up, health, seed
-	float hit[SHIELD_HITS][4];   // direction from the centre, age 0 .. 1 (-1 none)
+	float hit[SHIELD_HITS][2];   // direction from the centre (PackDirection), age 0 .. 1 (-1 none); two to a shader vector
 };
-static_assert(sizeof(ShieldInstance) == 144);
+static_assert(sizeof(ShieldInstance) == 160);
+
+// a unit vector in one float: its octahedral map in steps of 1 / 4095, x * 4096 + z, exact in a float; the shader undoes it (direction)
+float PackDirection(const Vec3& d);
 
 struct ShieldStyle {
 	int look = 0;                // DESIGN
@@ -48,7 +51,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	int rings = 16;              // DESIGN: the mesh
 	int sectors = 32;            // DESIGN
 	float assemble_s = 0.9f;     // DESIGN
-	float ripple_life_s = 0.6f;  // DESIGN: the combat values' look.shield_impact_life wins (ANM-004 v2 R5)
+	float ripple_life_s = 2.0f;  // PARITY: lua/shield.lua CreateImpactEffect, 20 ticks; the combat values' look.shield_impact_life wins
 	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long

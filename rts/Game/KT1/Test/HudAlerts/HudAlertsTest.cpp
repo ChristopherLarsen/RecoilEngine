@@ -58,6 +58,16 @@ KT1_CASE("HUD-ALERTS-TRANSPORT", "first refusal without a previous rule, repeat 
 	KT1_CHECK(a.Raise("transport_full", "Transport full", "caution", {}, Throttle("transport_full")));
 }
 
+KT1_CASE("HUD-ALERTS-COMMANDER", "SF1: the commander's row warns of any damage, whoever did it; other units leave out friendly fire") {
+	KT1_CHECK(WarnsOfHit(true, 1.0f, false) && WarnsOfHit(true, 1.0f, true) && !WarnsOfHit(true, 0.0f, false));
+	KT1_CHECK(WarnsOfHit(false, 1.0f, false) && !WarnsOfHit(false, 1.0f, true));
+	Alerts a;
+	constexpr float LATE = 7200.0f;   // two hours in: seconds as float are coarse
+	KT1_CHECK(a.Raise("commander_attack", "Hit", "", {}, 3.0f, LATE + 0.1f) && !a.Raise("commander_attack", "Hit", "", {}, 90.0f, LATE + 14.9f));
+	KT1_CHECK(a.Raise("commander_attack", "Hit", "", {}, 91.0f, LATE + 15.1f));
+	KT1_CHECK(a.Raise("commander_attack", "Hit", "", {}, 92.0f, 5.0f));   // an earlier game was loaded
+}
+
 KT1_CASE("HUD-ALERTS-ECONOMY", "18-016: throttle a repeated warning without masking other resources or escalation") {
 	Alerts alerts;
 	KT1_CHECK(alerts.Raise("resource:power_low", "Power low", "caution", {}, 0.0f));

@@ -2,6 +2,7 @@
 
 
 #include "CobEngine.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "CobFile.h"
 #include "CobFileHandler.h"
 #include "CobInstance.h"
@@ -581,6 +582,7 @@ int CCobInstance::RealCall(int functionId, std::array<int, 1 + MAX_COB_ARGS>& ar
 	// LOG_L(L_DEBUG, "Calling %s:%s", cobFile->name.c_str(), cobFile->scriptNames[functionId].c_str());
 
 	// tick the thread locally in case we're recursively running this function and then the threads may reallocate
+	KT1::Core::Move::crowdOutside++; // KT1 hook: a script may change any unit
 	CCobThread newThread(this);
 	newThread.SetID(cobEngine->GenThreadID());
 

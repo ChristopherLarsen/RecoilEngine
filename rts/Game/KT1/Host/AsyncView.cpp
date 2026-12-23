@@ -3,6 +3,7 @@
 
 #if defined(_WIN32) && !defined(HEADLESS)
 #include "Game/KT1/Core/DrawHost/Pan.h"
+#include "Game/KT1/Core/DrawHost/PictureTurn.h"
 #include "Game/KT1/Prof/KT1ScopeTimer.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
@@ -26,8 +27,8 @@
 #include "System/Log/ILog.h"
 #include <windows.h>
 #include <array>
+#include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -82,9 +83,9 @@ struct State {
 	HGLRC context = nullptr;
 	HWND window = nullptr;
 	std::thread worker;
-	std::mutex mutex;
-	std::condition_variable changed;
-	bool quit = false, running = false, work = false, initialized = false, ok = false;
+	Core::DrawHost::PictureTurn turn;
+	bool initialized = false;
+	std::atomic<bool> ok = false;   // the display thread clears it when a swap fails, also while the main thread runs
 	bool valid = false, staged = false;
 	int tick = -1, serial = 0, width = 0, height = 0;
 	GLuint tex[9] = {};
@@ -305,16 +306,15 @@ void Run(State* ptr) {
 		glUniform1i(glGetUniformLocation(p, "opaqueImage"), 6);
 		glUniform1i(glGetUniformLocation(p, "freshScene"), 7);
 	}
-	std::unique_lock lock(s.mutex);
+	std::unique_lock lock(s.turn.mutex);
 	s.initialized = true;
 	s.ok = (p != 0);
-	s.changed.notify_all();
+	s.turn.changed.notify_all();
 	int serial = -1, px = 0, py = 0;
 	float fraction = 0, previous = 1;
-	while (s.ok && !s.quit) {
-		s.changed.wait(lock, [&]{ return s.quit || s.work; });
-		if (s.quit) break;
-		s.running = true;
+	while (s.ok && !s.turn.Quitting()) {
+		s.turn.changed.wait(lock, [&]{ return s.turn.Quitting() || s.turn.MayStart(); });
+		if (s.turn.Quitting()) break;
 		auto& f = s.frame;
 		if (serial != s.serial) {
 			serial = s.serial;
@@ -328,12 +328,12 @@ void Run(State* ptr) {
 					icons = Program(s.vs.c_str(), s.fs.c_str());
 					pipeline = s.pipeline;
 				}
-				if (!icons) { s.fail = -9; s.ok = s.running = false; s.changed.notify_all(); break; }
+				if (!icons) { s.fail = -9; s.ok = false; break; }
 				glBindBuffer(GL_ARRAY_BUFFER, buffers[1]);
 				glBufferData(GL_ARRAY_BUFFER, f.poses.size()*sizeof(Pose), f.poses.data(), GL_STREAM_DRAW);
 			}
 		}
-		while (s.work && !s.quit) {
+		while (s.turn.MayStart()) {
 			// Windows condition-variable timeouts may overshoot by an entire
 			// scheduler tick. Keep the timer private and cancellable at step end.
 			const auto deadline = s.last + (mode>=6 ? 10ms : (mode >= 4 ? 12ms : 14ms));
@@ -346,12 +346,12 @@ void Run(State* ptr) {
 					lock.unlock();
 					const DWORD wake = WaitForMultipleObjects(2, events, FALSE, 40);
 					lock.lock();
-					if (wake != WAIT_OBJECT_0 + 1 || !s.work || s.quit) break;
-				} else if (s.changed.wait_until(lock, deadline, [&]{ return !s.work || s.quit; })) {
+					if (wake != WAIT_OBJECT_0 + 1 || !s.turn.MayStart()) break;
+				} else if (s.turn.changed.wait_until(lock, deadline, [&]{ return !s.turn.MayStart(); })) {
 					break;
 				}
 			}
-			lock.unlock();
+			s.turn.Start(lock);
 			const auto now = Clock::now();
 			const float age = std::chrono::duration<float, std::milli>(now-f.captured).count();
 			const float t = Core::DrawHost::PanFraction(age, f.left, f.exponent);
@@ -541,10 +541,11 @@ void Run(State* ptr) {
 				s.released = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 				glFlush();
 				const GLenum err = glGetError();
-				if (err != GL_NO_ERROR || !s.released || !::SwapBuffers(s.dc)) {
+				const bool fenced = Core::DrawHost::HandOver(s.turn, s.released);   // the swap may take milliseconds and reads only the window
+				if (err != GL_NO_ERROR || !fenced || !::SwapBuffers(s.dc)) {
 					s.fail = err ? int(err) : -1;
 					glFinish();
-					lock.lock();
+					s.turn.Shown(lock);
 					s.ok = false;
 					break;
 				}
@@ -553,14 +554,12 @@ void Run(State* ptr) {
 				fraction = t;
 				px = cursor.x;
 				py = cursor.y;
-				lock.lock();
+				s.turn.Shown(lock);
 			} else {
-				lock.lock();
-				s.changed.wait_for(lock, 3ms, [&]{ return !s.work || s.quit; });
+				s.turn.Shown(lock);
+				s.turn.changed.wait_for(lock, 3ms, [&]{ return !s.turn.MayStart(); });
 			}
 		}
-		s.running = false;
-		s.changed.notify_all();
 	}
 	lock.unlock();
 	if (p) {
@@ -619,8 +618,8 @@ void Init() {
 	s.cancel = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 	LOG("[KT1Present] precise=%d", int(s.cancel && s.alarm));
 	s.worker = std::thread(Run, state);
-	std::unique_lock lock(s.mutex);
-	s.changed.wait(lock, [&]{ return s.initialized; });
+	std::unique_lock lock(s.turn.mutex);
+	s.turn.changed.wait(lock, [&]{ return s.initialized; });
 	if (!s.ok) s.fail = -4;
 	LOG("[KT1Present] shared=%d failure=%d", int(s.ok), s.fail);
 }
@@ -895,7 +894,9 @@ void Models(const SDrawElementsIndirectCommand* draws, unsigned nd, const SInsta
 
 
 void InvalidateIcons() {
-	if (state) state->vs.clear();
+	if (!state) return;
+	std::lock_guard lock(state->turn.mutex);   // the display thread compiles from it under the same lock
+	state->vs.clear();
 }
 const Icon* BeginIcons(const Core::IconLexicon::IconState& data, const Core::IconLexicon::IconConfig& config) {
 	if (mode < 4 || !state || !state->staged || data.instances.empty() || data.instances.size() != data.order.size()) return nullptr;
@@ -1000,7 +1001,7 @@ void Complete() {
 
 }
 
-// Main thread only, after EndStep has joined the reader of the last scene.
+// Main thread only, also while a picture is on its way: apart from ok, only the main thread writes what it reads.
 bool HasGeometry() {
 	return mode >= 6 && state && state->ok && (state->valid || state->resting) && globalRendering->active
 		&& state->geometry;
@@ -1008,22 +1009,37 @@ bool HasGeometry() {
 
 void BeginStep() {
 	if (!state || !state->valid || !state->ok || !globalRendering->active) return;
-	std::lock_guard lock(state->mutex);
 	if (state->cancel) ResetEvent(state->cancel);
-	state->work = true;
-	state->changed.notify_all();
+	state->turn.Begin();
 }
 
+// The display thread starts no further picture. One on its way finishes beside whatever the main thread does next: SceneOpen
+// and WindowOpen wait for it. A step that follows without a drawn frame changes neither.
 void EndStep() {
 	if (!state) return;
 	if (onDemand) state->need.Ended(std::chrono::duration<float,std::milli>(Clock::now()-state->presented).count());
 	if (!state->valid) return;
-	Prof::ScopeTimer timer("KT1::AsyncView::EndStep");   // the wait for the display thread
-	std::unique_lock lock(state->mutex);
-	state->work = false;
+	state->turn.End();
 	if (state->cancel) SetEvent(state->cancel);
-	state->changed.notify_all();
-	state->changed.wait(lock, []{ return !state->running; });
+}
+
+// before a drawn frame changes the buffers and textures the last scene used
+void SceneOpen() {
+	if (!state || !state->worker.joinable()) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::SceneOpen");   // the wait for the display thread's reads
+	state->turn.AwaitRead();
+	if (state->released) {
+		// on the graphics card too: this frame's uploads come after the picture's draws
+		glWaitSync(state->released, 0, GL_TIMEOUT_IGNORED);
+		glDeleteSync(state->released);
+		state->released = nullptr;
+	}
+}
+// before a drawn frame touches the window, whose back buffer both contexts share
+void WindowOpen() {
+	if (!state || !state->worker.joinable()) return;
+	Prof::ScopeTimer timer("KT1::AsyncView::WindowOpen");   // the wait for the display thread's swap
+	state->turn.AwaitShown();
 }
 
 void Presented() {
@@ -1036,12 +1052,8 @@ void Shutdown() {
 	initialized = false;
 	if (!state) return;
 	auto& s = *state;
-	{
-		std::lock_guard lock(s.mutex);
-		s.quit = true;
-		if (s.cancel) SetEvent(s.cancel);
-		s.changed.notify_all();
-	}
+	s.turn.Quit();
+	if (s.cancel) SetEvent(s.cancel);
 	if (s.worker.joinable()) s.worker.join();
 	if (s.alarm) CloseHandle(s.alarm);
 	if (s.cancel) CloseHandle(s.cancel);
@@ -1081,6 +1093,8 @@ namespace KT1::AsyncView {
 	bool HasGeometry() { return false; }
 	void BeginStep() {}
 	void EndStep() {}
+	void SceneOpen() {}
+	void WindowOpen() {}
 	void Presented() {}
 	void Shutdown() {}
 }

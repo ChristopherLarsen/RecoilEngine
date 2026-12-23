@@ -93,6 +93,7 @@ public:
 	int32_t PickWaiting(int32_t pad) const;      // -1: none
 	int32_t FindPad(int32_t a, Core::Carry::PadSearch search) const;   // -1: none
 	bool Needs(int32_t a) const;
+	void AnswerDock(int32_t a) const;
 	void Leave(int32_t a);
 	void Attach(int32_t pad, int32_t a);
 	void Land(int32_t pad, int32_t a);              // KT1 airpad: fly down to the slot, then Attach

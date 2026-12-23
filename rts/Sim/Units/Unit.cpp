@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle music
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
@@ -1473,6 +1474,7 @@ void CUnit::DoDamage(
 	if (IsCrashing() || IsInVoid())
 		return;
 
+	KT1::Core::Move::crowdOutside++; // KT1 hook: what follows may change any unit
 	float baseDamage = damages.Get(armorType);
 	if (gs->noDamage && baseDamage > 0.0f)
 		return;

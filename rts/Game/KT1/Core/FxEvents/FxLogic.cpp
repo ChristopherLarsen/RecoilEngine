@@ -494,6 +494,17 @@ bool RelayRemnant(const FxEnv& env, int32_t unit, const Vec3& pos) {
 	return true;
 }
 
+bool RelayRemnantBeam(const FxEnv& env, int32_t unit, const Vec3& from, const Vec3& to) {
+	if (!Take(env, env.state.abilityUsed, env.config.relay.ability_events_a_step)) return false;
+	RemnantBeam e;
+	e.unit = unit;
+	e.from = from;
+	e.to = to;
+	e.seen = env.world.seen(env.world.ctx, from) | env.world.seen(env.world.ctx, to);
+	env.out.Raise(e);
+	return true;
+}
+
 bool RelaySacrifice(const FxEnv& env, Sacrifice event) {
 	if (!Take(env, env.state.abilityUsed, env.config.relay.ability_events_a_step)) return false;
 	event.seen = env.world.seen(env.world.ctx, event.pos);

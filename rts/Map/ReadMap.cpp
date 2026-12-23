@@ -1,9 +1,11 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 
+#include <algorithm> // KT1 hook: max_element
 #include <cstdlib>
 #include <cstring> // memcpy
 
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "xsimd/xsimd.hpp"
 #include "ReadMap.h"
 #include "MapDamage.h"
@@ -66,6 +68,7 @@ CR_REG_METADATA(CReadMap, (
 	CR_IGNORED(initHeightBounds),
 	CR_IGNORED(tempHeightBounds),
 	CR_IGNORED(currHeightBounds),
+	CR_IGNORED(unsyncedMaxHeight),
 	CR_IGNORED(unsyncedHeightInfo),
 	CR_IGNORED(boundingRadius),
 	CR_IGNORED(mapChecksum),
@@ -460,6 +463,7 @@ void CReadMap::LoadOriginalHeightMapAndChecksum()
 
 	currHeightBounds.x = initHeightBounds.x;
 	currHeightBounds.y = initHeightBounds.y;
+	unsyncedMaxHeight = *std::max_element(heightMapUnsyncedPtr->begin(), heightMapUnsyncedPtr->end()); // KT1 hook
 }
 
 
@@ -529,6 +533,13 @@ void CReadMap::UpdateDraw(bool firstCall)
 
 	for (int i = 0; i < N; i++) {
 		UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
+
+		// KT1 hook: the bound of the drawn ground; the rectangle is inclusive in corner space
+		const SRectangle& r = *(unsyncedHeightMapUpdates.begin() + i);
+		for (int z = r.z1; z <= r.z2; z++) {
+			const float* row = heightMapUnsyncedPtr->data() + z * mapDims.mapxp1;
+			unsyncedMaxHeight = std::max(unsyncedMaxHeight, *std::max_element(row + r.x1, row + r.x2 + 1));
+		}
 	};
 	UpdateHeightMapUnsyncedPost();
 
@@ -545,6 +556,7 @@ void CReadMap::UpdateDraw(bool firstCall)
 void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	++KT1::Core::Move::terrainVersion; // KT1 hook: crowd step cost
 	const bool initialize = (hgtMapRect == SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });
 
 	const int2 mins = {hgtMapRect.x1 - 1, hgtMapRect.z1 - 1};
@@ -936,6 +948,7 @@ void CReadMap::CopySyncedToUnsynced()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	CopySyncedToUnsyncedImpl(*heightMapSyncedPtr, *heightMapUnsyncedPtr);
+	unsyncedMaxHeight = std::max(unsyncedMaxHeight, *std::max_element(heightMapUnsyncedPtr->begin(), heightMapUnsyncedPtr->end())); // KT1 hook
 	CopySyncedToUnsyncedImpl(faceNormalsSynced, faceNormalsUnsynced);
 	CopySyncedToUnsyncedImpl(centerNormalsSynced, centerNormalsUnsynced);
 	eventHandler.UnsyncedHeightMapUpdate(SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });

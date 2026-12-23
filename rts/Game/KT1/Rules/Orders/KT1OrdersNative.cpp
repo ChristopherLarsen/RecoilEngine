@@ -107,13 +107,13 @@ public:
 	const CO::TurnUnit& Read(CO::UnitId unit) {
 		facts = CO::TurnUnit{};
 		facts.unit = unit;
-		ReadEngine(facts);
+		const bool frontOnly = Turn::ReadLive(facts);
 		const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
 		if (slot != Core::DenseIndex::NONE) {
 			facts.own = turn.state->own[slot];
 			facts.walk = turn.state->walk[slot];
 			facts.walking = facts.walk.active;
-			facts.given = turn.state->given[slot];
+			if (!frontOnly) facts.given = turn.state->given[slot];
 		}
 		if (facts.numQueue > 0 && AMove::Running(unit, facts.queue[0].tag)) {
 			facts.hasTask = true;

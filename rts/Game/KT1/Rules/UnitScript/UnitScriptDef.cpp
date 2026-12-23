@@ -373,6 +373,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.pitchRate = Rad(Param(cp, "pitch_rate", TURN));
 		w.pitchRange = Rad(Param(cp, "pitch_range", QUARTER));
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
+		w.yawOnly = Param(cp, "yaw_only_on_target", 0) > 0;
 		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
 		w.rangeMin = Param(cp, "range_min", 0) * MU;
 		w.manual = def.GetWeapon(i).def->manualfire;
@@ -560,8 +561,15 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
-	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end())
+	if (const auto walk = def.customParams.find("walk_clips"); walk != def.customParams.end()) {
 		ReadClips(walk->second, US::WalkClips::NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.clips);
+		if (out.clips.Active() && U.loco == UA::L_LEGS && U.locoWater != U.loco) {
+			ReadClips(walk->second, US::WalkClips::AFLOAT_NAMES, true, [&](const std::string& n) { return in.P(n); }, out.clips.afloat);
+			out.clips.Join();
+		}
+		// the pose goes over in the time the hull takes to change its height (SupComGroundMoveType.cpp)
+		if (out.clips.HasWater()) U.transTime = Param(def.customParams, "supcom_layer_transition_time", U.transTime);
+	}
 	out.clips.rate = std::max(0.0f, Param(def.customParams, "walk_anim_rate", 0.0f));
 	U.walksBack = Param(def.customParams, "walk_directional", 0.0f) == 1.0f;
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");

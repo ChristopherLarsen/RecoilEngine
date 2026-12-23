@@ -103,6 +103,11 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 		else entry.hits.push_back({v, world.UnitTeam(v), d, amount});
 		if (amount > 0) world.AddDamage(v, amount, NONE, cx.params.weaponDef);         // REQ SPC-014 R5: every army
 	}
+	// PARITY: wrecks and props take it too, with no armour or side asked (lua/sim/Unit.lua:1892-1896, lua/sim/DamageArea.lua:34-39,
+	// lua/sim/Prop.lua:152, lua/wreckage.lua:23; moho/sim/CDamage.cpp:871-882: no army). The bubbles that shelter units shelter them too, by
+	// what they took of this one blast (:888, 702-718, 903-915)
+	const float whole = std::max(0.0f, z.damage - spent);
+	if (whole > 0) world.DamageFeaturesInBlast(pos, z.radius, whole, cx.params.weaponDef, !bubbles, shelter);
 }
 
 void Blast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], BlastKind kind,

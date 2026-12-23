@@ -28,6 +28,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "System/SpringMath.h"
 #include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -329,7 +330,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const double arcRange = (wp != nullptr)? WNum(wp, "heading_arc_range", 180.0): 180.0;
 	const bool needUnpack = [&] { const auto it = u->unitDef->customParams.find("need_unpack");
 		return it != u->unitDef->customParams.end() && (it->second == "1" || it->second == "true"); }();
-	const double unitHeading = std::atan2((double)u->frontdir.x, (double)u->frontdir.z);
+	const double unitHeading = math::atan2(u->frontdir.x, u->frontdir.z);   // the engine's: the C library's differs between processors
 	const auto noRush = KT1::MatchStartApi::NoRushOf(u->team);   // KT1 hook: DS-000268, a target already held is kept
 	TG::Candidate best;
 	for (const CUnit* t: *qfq.units) {
@@ -349,7 +350,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		if (!(d <= reach))
 			continue;
 		// PARITY solution status: inside the minimum range is kept only for a mobile AutoInitiate or body-slaved weapon
-		const double heading = std::atan2((double)(t->pos.x - u->pos.x), (double)(t->pos.z - u->pos.z));
+		const double heading = math::atan2(t->pos.x - u->pos.x, t->pos.z - u->pos.z);
 		const int sol = TG::GunSolution(d, reach, w.rangeMin, t->pos.y - u->pos.y, maxHeightGap, heading - unitHeading,
 			arcCentre, arcRange);
 		if (!TG::SolutionKept(sol, mobile, autoInit, slaved) || !TG::UnpackKept(sol, needUnpack))

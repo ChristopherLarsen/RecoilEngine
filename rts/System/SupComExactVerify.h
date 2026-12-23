@@ -16,16 +16,16 @@
 #include "System/SupComSimSwitch.h"
 
 namespace SupComExactVerify {
-	enum Kind { INTEL_DETECT = 0, WATERLINE = 1, KINDS = 2 };
+	enum Kind { INTEL_DETECT = 0, WATERLINE = 1, PIECES = 2, IDLE_HEADING = 3, IDLE_PRE = 4, KINDS = 5 };
 	constexpr int MAX_LOG = 20;           // DESIGN: mismatch lines logged per kind
 	constexpr int REPORT_FRAMES = 900;    // DESIGN: summary line period (30 s at 30 Hz)
 
 	inline const char* Name(int k) {
-		static const char* const names[KINDS] = {"intel_detect", "waterline"};
+		static const char* const names[KINDS] = {"intel_detect", "waterline", "pieces", "idle_heading", "idle_pre"};
 		return (k >= 0 && k < KINDS) ? names[k] : "?";
 	}
 
-	inline bool On() { static const bool on = SupComSimSwitch::Get("SupComExactVerify", false); return on; }
+	inline bool On() { static const SupComSimSwitch::Switch on{"SupComExactVerify", false}; return on; }
 
 	struct Counts { std::atomic<unsigned long long> checked{0}, bad{0}; std::atomic<int> logged{0}; };
 	inline Counts counts[KINDS];

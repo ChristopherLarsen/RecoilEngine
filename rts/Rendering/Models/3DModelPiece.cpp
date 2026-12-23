@@ -257,5 +257,5 @@ void S3DModelPiece::DrawShatterElements(uint32_t vboIndxStart, uint32_t vboIndxC
 void S3DModelPiece::ReleaseShatterIndices()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	shatterIndices.clear();
+	std::vector<uint32_t>{}.swap(shatterIndices); // KT1 hook: clear() alone keeps the memory
 }

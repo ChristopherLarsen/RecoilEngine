@@ -40,6 +40,16 @@ inline bool KeepLoan(const std::string& mode, bool partialKind) {
 }
 // a beaten army's own unit goes over under partial share: that kind, but never a commander
 constexpr bool PartialHandover(bool structure, bool engineer, bool command) { return !command && PartialKind(structure, engineer, command); }
+// PARITY:MR6b (lua/SimUtils.lua:836-838, 1051-1053, 1120-1200): what a handover does with one unit of the beaten army. Walls go
+// only under partial share, as structures; full share, the killer, defectors and civilians leave them standing, with nobody.
+enum class HandoverFate { Give, Kill, Stay };
+inline HandoverFate FateOf(const std::string& how, bool wall, bool structure, bool engineer, bool command) {
+	if (how == "until_death") return HandoverFate::Kill;
+	if (how == "neutral") return HandoverFate::Give;   // REQ MCH-006 R4: ours, everything
+	if (how == "partial") return PartialHandover(structure, engineer, command) ? HandoverFate::Give : HandoverFate::Kill;
+	if (wall) return HandoverFate::Stay;
+	return command ? HandoverFate::Kill : HandoverFate::Give;
+}
 constexpr int32_t COMMAND_SAFE_S = 120;   // PARITY: CommanderSafeTime
 constexpr int32_t EARLIEST_RECALL_S = 300;   // PARITY: MinimumShareTime
 inline int32_t RecallAt(int32_t now, int32_t fps) {

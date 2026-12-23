@@ -24,6 +24,7 @@ struct Kind {
 	int tier = 1;
 	bool engineer = false, immobile = false;
 	bool field = false, command = false;   // a field engineer; a command unit
+	bool support = false;                  // a support commander
 	std::string faction;                   // HudKit::ClassOf's
 };
 struct DefExtra { bool canAssist = false; };   // fields HudKit::Def has not
@@ -60,9 +61,11 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	if (!tier) if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = static_cast<float>(code[1] - '0');
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
+	// PARITY: a station's drone always holds its assist task (faf-re Unit.cpp:12917, 13386), so it is never among the idle engineers
 	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit()
-		&& EngineerCode(d.Param("eco_code"));
+		&& d.Param("spc_eng_drone") != "1" && EngineerCode(d.Param("eco_code"));
 	k.command = d.CommandUnit();
+	k.support = d.Param("icon_cmd") == "support";
 	k.field = k.engineer && d.Param("eco_code").find("-ENG-B-") != std::string::npos;   // DESIGN: the code of our field engineer
 	k.faction = HudKit::ClassOf(d).faction;
 	return k;
@@ -97,13 +100,16 @@ inline AssistPlan FilterEngineers(Members units) {
 	return out;
 }
 
-// Mouse: two halves along the line from the group's centre to the pointer (the half nearest the pointer first); Groups: n equal
-// groups along the longer side (leaf 17-197)
+// PARITY:lua/ui/game/selection.lua:670-896 (OR5d, UI-117). Long, Short: the units on either side of the group's centre along its
+// long or short axis. Mouse: those on either side of the line from the centre to the pointer. Perpendicular: those before and
+// behind the centre, seen from the pointer. The parts need not be equal. Groups: n units at a time, nearest the pointer first.
+// DESIGN (owner 2026-10-26): Two and Four cut equal parts, Next without a split goes by type, the same key again steps on.
 enum class Mode { Next, Long, Short, Tier, Layer, Two, Four, Mouse, Groups, Tech, Perpendicular, Grid, Count };
 inline constexpr std::array<const char*, static_cast<size_t>(Mode::Count)> MODES{"next", "long", "short", "tier", "layer", "two", "four", "mouse", "groups", "tech", "perpendicular", "grid"};
 struct Arg {
-	float dx = 0, dz = 0;   // Mouse: where the pointer is from the group's centre
-	int n = 2;              // Groups: how many parts
+	float dx = 0, dz = 0;   // Mouse, Perpendicular, Grid: where the pointer is from the group's centre
+	int n = 2;              // Groups: how many units at a time
+	float x = 0, z = 0;     // Groups: the pointer's place, at each press
 };
 
 namespace SplitDetail {
@@ -127,27 +133,85 @@ inline std::array<Members, 2> Halves(Members units, bool alongX) {
 	const auto middle = units.begin() + static_cast<long>((units.size() + 1) / 2);
 	return {Members(units.begin(), middle), Members(middle, units.end())};
 }
-// the units in order of their position along (dx, dz), the largest first
-inline Members AlongPointer(Members units, float dx, float dz) {
-	std::sort(units.begin(), units.end(), [dx, dz](const Member& a, const Member& b) {
-		const float va = a.x * dx + a.z * dz, vb = b.x * dx + b.z * dz;
-		return va != vb ? va > vb : a.id < b.id;
-	});
-	return units;
-}
-// n parts of near-equal size from a sorted list; the first parts take the extra units
-inline std::vector<Members> Chunks(const Members& sorted, int n) {
-	std::vector<Members> out;
-	const size_t count = sorted.size(), parts = static_cast<size_t>(std::max(n, 1));
-	size_t at = 0;
-	for (size_t i = 0; i < parts && at < count; ++i) {
-		const size_t take = count / parts + (i < count % parts ? 1 : 0);
-		if (take == 0) continue;
-		out.emplace_back(sorted.begin() + static_cast<long>(at), sorted.begin() + static_cast<long>(at + take));
-		at += take;
+// the two sides of the group's centre along an axis: the units behind it, then those at it and before it; an empty side is left out
+inline Parts Sides(const Members& units, float ax, float az) {
+	float cx = 0, cz = 0;
+	for (const auto& u: units) {
+		cx += u.x;
+		cz += u.z;
 	}
+	const float n = static_cast<float>(std::max<size_t>(units.size(), 1));
+	cx /= n;
+	cz /= n;
+	Parts out(2);
+	for (const auto& u: units) out[(u.x - cx) * ax + (u.z - cz) * az < 0 ? 0 : 1].push_back(u.id);
+	for (auto& part: out) std::sort(part.begin(), part.end());
+	std::erase_if(out, [](const Units& part) { return part.empty(); });
 	return out;
 }
+// the direction in which the group is longest, by its spread about its centre. The original's own formula divides by the mixed
+// spread: it has no answer for a group along x or z, and mirrors the axis of a slanting one. UI-117 asks for the long axis.
+inline std::array<float, 2> LongAxis(const Members& units) {
+	double cx = 0, cz = 0, xx = 0, zz = 0, xz = 0;
+	for (const auto& u: units) {
+		cx += u.x;
+		cz += u.z;
+	}
+	const double n = static_cast<double>(std::max<size_t>(units.size(), 1));
+	cx /= n;
+	cz /= n;
+	for (const auto& u: units) {
+		xx += (u.x - cx) * (u.x - cx);
+		zz += (u.z - cz) * (u.z - cz);
+		xz += (u.x - cx) * (u.z - cz);
+	}
+	const double turn = std::atan2(2.0 * xz, xx - zz) / 2.0;   // DESIGN: the principal axis of a plane spread
+	return {static_cast<float>(std::cos(turn)), static_cast<float>(std::sin(turn))};
+}
+// PARITY:selection.lua:578-660, 859-896 a grid of 7 by 7 cells over the group as it stood at the first press; each take empties
+// the cells in order of their distance from the pointer as it is then
+class Nearest {
+public:
+	Nearest() = default;
+	explicit Nearest(const Members& units) {
+		constexpr float MARGIN = 8.0f;   // PARITY:selection.lua:595 one map unit, in elmos
+		float x1 = -INFINITY, z1 = -INFINITY;
+		x0 = z0 = INFINITY;
+		for (const auto& u: units) {
+			x0 = std::min(x0, u.x - MARGIN);
+			z0 = std::min(z0, u.z - MARGIN);
+			x1 = std::max(x1, u.x + MARGIN);
+			z1 = std::max(z1, u.z + MARGIN);
+		}
+		sx = (x1 - x0) / SIDE;
+		sz = (z1 - z0) / SIDE;
+		for (const auto& u: units) cells[At(u.z - z0, sz) * SIDE + At(u.x - x0, sx)].push_back(u.id);
+		for (auto& cell: cells) std::sort(cell.begin(), cell.end());   // DESIGN: the lowest id first, the original's is in no order
+	}
+	Units Take(int n, float px, float pz) {
+		std::array<int, SIDE * SIDE> order;
+		for (int i = 0; i < SIDE * SIDE; ++i) order[i] = i;
+		const auto far = [&](int i) {
+			const float dx = x0 + (i % SIDE + 0.5f) * sx - px, dz = z0 + (i / SIDE + 0.5f) * sz - pz;
+			return dx * dx + dz * dz;
+		};
+		std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return far(a) < far(b); });
+		Units out;
+		for (const int i: order) {
+			auto& cell = cells[i];
+			const auto some = std::min(cell.size(), static_cast<size_t>(std::max(n, 0)) - out.size());
+			out.insert(out.end(), cell.begin(), cell.begin() + static_cast<long>(some));
+			cell.erase(cell.begin(), cell.begin() + static_cast<long>(some));
+		}
+		return out;
+	}
+	template<class Lost> void Forget(Lost lost) { for (auto& cell: cells) std::erase_if(cell, lost); }
+private:
+	static constexpr int SIDE = 7;       // PARITY:selection.lua:546
+	static int At(float offset, float span) { return std::clamp(static_cast<int>(offset / span), 0, SIDE - 1); }
+	std::array<Units, SIDE * SIDE> cells;
+	float x0 = 0, z0 = 0, sx = 1, sz = 1;
+};
 inline Units Ids(const Members& list) {
 	Units out;
 	for (const auto& u: list) out.push_back(u.id);
@@ -178,12 +242,19 @@ Parts Grouped(const Members& units, KeyOf keyOf, Before before) {
 inline Parts PartsOf(Mode mode, const Members& units, const Arg& arg = {}) {
 	using namespace SplitDetail;
 	const auto byKey = [](const auto& a, const auto& b) { return a.first < b.first; };
+	// PARITY:selection.lua:750-826 the experimentals first, then support commanders, tier 3, 2 and 1
+	const auto rank = [](const Kind& k) {
+		constexpr int SUPPORT = -7;      // DESIGN: between tier 4 at -8 and tier 3 at -6
+		return k.support ? SUPPORT : -2 * k.tier;
+	};
+	// PARITY:selection.lua:829-855 land (hovering and amphibious units with it), naval, air
+	const auto layer = [](Layer l) { return l == Layer::Land ? 0 : l == Layer::Naval ? 1 : 2; };
 	switch (mode) {
 		case Mode::Next: return Grouped(units, [](const Member& u) { return std::optional<int>(u.kind.def); },
 			[](const auto& a, const auto& b) { return a.second.size() != b.second.size() ? a.second.size() > b.second.size() : a.first < b.first; });
-		case Mode::Tech: return Grouped(units, [](const Member& u) { return u.kind.tier; }, byKey);
-		case Mode::Tier: return Grouped(units, [](const Member& u) { return u.kind.engineer ? std::optional<int>(u.kind.tier) : std::nullopt; }, byKey);
-		case Mode::Layer: return Grouped(units, [](const Member& u) { return std::optional<int>(static_cast<int>(u.kind.layer)); }, byKey);
+		case Mode::Tech: return Grouped(units, [&](const Member& u) { return u.kind.command ? std::nullopt : std::optional<int>(rank(u.kind)); }, byKey);   // PARITY: a commander has no tier
+		case Mode::Tier: return Grouped(units, [&](const Member& u) { return u.kind.engineer ? std::optional<int>(rank(u.kind)) : std::nullopt; }, byKey);
+		case Mode::Layer: return Grouped(units, [&](const Member& u) { return std::optional<int>(layer(u.kind.layer)); }, byKey);
 		default: break;
 	}
 	const bool longX = LongIsX(units);
@@ -212,25 +283,26 @@ inline Parts PartsOf(Mode mode, const Members& units, const Arg& arg = {}) {
 	}
 	if (mode == Mode::Mouse || mode == Mode::Perpendicular) {
 		if (units.empty() || (arg.dx == 0.0f && arg.dz == 0.0f)) return out;   // no pointer direction: no split
-		const bool cross = mode == Mode::Perpendicular;
-		for (const auto& half: Chunks(AlongPointer(units, cross ? -arg.dz : arg.dx, cross ? arg.dx : arg.dz), 2)) out.push_back(Ids(half));
-		return out;
+		return mode == Mode::Mouse ? Sides(units, -arg.dz, arg.dx) : Sides(units, -arg.dx, -arg.dz);
 	}
-	if (mode == Mode::Groups) {
-		if (arg.n < 2) return out;
-		Members sorted = units;
-		std::sort(sorted.begin(), sorted.end(), [longX](const Member& a, const Member& b) {
-			const float va = longX ? a.x : a.z, vb = longX ? b.x : b.z;
-			return va != vb ? va < vb : a.id < b.id;
-		});
-		for (const auto& part: Chunks(sorted, arg.n)) out.push_back(Ids(part));
-		return out;
+	if (mode == Mode::Long || mode == Mode::Short) {
+		if (units.empty()) return out;
+		const auto [ax, az] = LongAxis(units);
+		return mode == Mode::Long ? Sides(units, ax, az) : Sides(units, -az, ax);
+	}
+	if (mode == Mode::Groups) {              // all of them, with the pointer staying where it is
+		if (arg.n < 1) return out;
+		for (Nearest left(units);;) {
+			auto part = left.Take(arg.n, arg.x, arg.z);
+			if (part.empty()) return out;
+			out.push_back(std::move(part));
+		}
 	}
 	if (mode == Mode::Four) {
 		for (const auto& half: Halves(units, longX)) for (const auto& quarter: Halves(half, !longX)) if (!quarter.empty()) out.push_back(Ids(quarter));
 		return out;
 	}
-	for (const auto& half: Halves(units, mode == Mode::Short ? !longX : longX)) if (!half.empty()) out.push_back(Ids(half));
+	for (const auto& half: Halves(units, longX)) if (!half.empty()) out.push_back(Ids(half));
 	return out;
 }
 
@@ -242,6 +314,10 @@ public:
 	std::optional<Units> Press(Mode mode, const Members& selection, const Arg& arg = {}) {
 		if (selection.empty()) return std::nullopt;
 		const bool current = active && SameUnits(SplitDetail::Ids(selection), active->parts[active->at]);
+		// Groups: the next units are chosen only now, by where the pointer is
+		if (current && active->mode == Mode::Groups && (mode == Mode::Next || (mode == Mode::Groups && active->n == arg.n)) && active->at + 1 == active->parts.size()) {
+			if (auto part = active->left.Take(active->n, arg.x, arg.z); !part.empty()) active->parts.push_back(std::move(part));
+		}
 		if (current && mode == Mode::Next) {
 			if (++active->at == active->parts.size()) {
 				auto original = std::move(active->original);
@@ -250,9 +326,14 @@ public:
 			}
 		} else if (current && active->mode == mode && active->n == arg.n) active->at = (active->at + 1) % active->parts.size();
 		else {
-			auto parts = PartsOf(mode, selection, arg);
+			SplitDetail::Nearest left;
+			Parts parts;
+			if (mode == Mode::Groups) {
+				left = SplitDetail::Nearest(selection);
+				if (auto part = left.Take(arg.n, arg.x, arg.z); !part.empty()) parts.push_back(std::move(part));
+			} else parts = PartsOf(mode, selection, arg);
 			if (parts.empty()) return std::nullopt;
-			active = Cycle{mode, std::move(parts), 0, arg.n, SplitDetail::Ids(selection)};
+			active = Cycle{mode, std::move(parts), 0, arg.n, SplitDetail::Ids(selection), std::move(left)};
 		}
 		return active->parts[active->at];
 	}
@@ -265,6 +346,7 @@ public:
 		const auto lost = [&](int id) { return !keep(id); };
 		std::erase_if(cycle.original, lost);
 		for (auto& part: cycle.parts) std::erase_if(part, lost);
+		cycle.left.Forget(lost);
 		if (cycle.parts[cycle.at].empty()) {
 			active.reset();
 			return;
@@ -284,13 +366,14 @@ private:
 		size_t at = 0;
 		int n = 2;
 		Units original;
+		SplitDetail::Nearest left;       // Groups: the units not yet taken
 	};
 	std::optional<Cycle> active;
 };
 
 enum class Category { Role, Tier, Engineers, Type };
 inline bool Matches(Category c, const Kind* ref, const Kind& k) {
-	if (c == Category::Engineers) return k.engineer;
+	if (c == Category::Engineers) return k.engineer || k.command;   // PARITY: lua.nx2 lua/keymap/keyactions.lua:206, 242: the category ENGINEER holds the commanders
 	if (ref == nullptr) return false;
 	if (c == Category::Role) return !ref->role.empty() && ref->role == k.role && ref->layer == k.layer;
 	if (c == Category::Tier) return ref->tier == k.tier && ref->immobile == k.immobile;

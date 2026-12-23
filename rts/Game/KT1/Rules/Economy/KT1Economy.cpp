@@ -67,7 +67,8 @@ private:
 namespace Economy {
 
 System* Running() {
-	Rule* rule = Registry::Get().Find(NAME);
+	static constinit Registry::Kept kept{NAME};
+	Rule* rule = kept.Get();
 	if (rule == nullptr || rule->SwitchMode() == Rule::Mode::Off) return nullptr;
 	return static_cast<EconomyRule*>(rule)->State();
 }

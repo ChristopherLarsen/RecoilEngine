@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
 #include "Game/KT1/Core/IntelCoverage/PointSight.h"
 #include "Game/KT1/Core/IntelCoverage/SensorFlags.h"
+#include "Game/KT1/Core/IntelCoverage/SourceLists.h"
 #include "Game/KT1/Core/IntelCoverage/ExploredMap.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
@@ -21,6 +22,8 @@ struct Command;
 struct UnitDef;
 
 namespace KT1 {
+
+struct SimContext;
 
 class IntelCoverage : public Rule, public Core::IntelCoverage::UnitList {
 public:
@@ -69,6 +72,7 @@ public:
 	Core::IntelCoverage::BlipWatches blipWatches;
 	void FlushBlips();
 	bool Grows(int32_t def) const;   // its sight grows while its upkeep is paid (IN8b)
+	bool ViewerStarved(const SimContext& c, const CUnit& u) const;   // a remote viewer of an army whose store ran empty (IN8a)
 	std::array<float, 2> ContactPosition(int32_t unit, float x, float z) const;
 
 private:
@@ -126,6 +130,7 @@ private:
 	Core::IntelCoverage::SensorFlags sensorFlags;
 	std::vector<int32_t> cand, slice, turnList, freshList;
 	std::vector<JamAction> actions;
+	Core::IntelCoverage::SourceLists sourceLists;           // Push marks them old: every change of state.sources goes through it
 	bool hasCloakSource = false;                            // no field lookups for rosters without cloak fields
 	std::vector<Note> notes;
 };

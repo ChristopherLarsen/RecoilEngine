@@ -688,6 +688,10 @@ sol::as_table_t<std::vector<lua_Number>> LuaVBOImpl::Download(sol::optional<int>
 	const uint32_t bufferOffsetInBytes = elemOffset * elemSizeInBytes;
 
 	const bool forceGPURead = forceGPUReadOpt.value_or(false);
+	// KT1 hook: the engine's model buffers are empty in a headless engine (S3DModelVAO::UploadVBOs), nothing to read there
+	if (forceGPURead && bufferOffsetInBytes >= bufferSizeInBytes)
+		return sol::as_table(dataVec);
+
 	GLubyte* mappedBuf = nullptr;
 
 	const int mappedBufferSizeInBytes = bufferSizeInBytes - bufferOffsetInBytes;

@@ -126,7 +126,7 @@ protected:
 		}
 		const auto name = I::PickCursor(s);
 		if (name.empty()) return;
-		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Move" || name == "Patrol" || name == "Reclaim" || name.starts_with("Sp");
+		const bool whole = !s.forced.empty() || name == "Normal" || name == "Fight" || name == "Attack" || name == "Move" || name == "Patrol" || name == "Reclaim" || name.starts_with("Sp");
 		Call("Spring.SetMouseCursor", {whole ? name : I::CursorName(name)});
 	}
 	int Event(const std::string& name) override {
@@ -269,8 +269,8 @@ private:
 		s.altFight = keys.alt && !keys.ctrl && AltMove(m.x, m.y);
 		s.hover = unit || kind == I::HoverKind::Contact;
 		const bool enemy = s.hover && !M::FullView() && !(unit && Input::Allied(id));
-		const auto smart = keys.shift || s.hover || kind == I::HoverKind::Feature ? Input::DefaultCommand() : std::nullopt;
-		s.queued = keys.shift && smart.value_or(0) > 0;   // UI-GAP-024 R9: an order Shift would queue
+		const auto smart = Input::DefaultCommand();
+		s.move = smart == Input::MOVE;
 		s.hostile = enemy && smart == Input::ATTACK;
 		if (s.hostile) s.valid = Valid(Input::ATTACK, -1, kind, id);
 		s.reclaim = kind == I::HoverKind::Feature && smart == Input::RECLAIM;

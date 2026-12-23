@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstring>
+#include <limits> // KT1 hook
 #include <vector>
 
 #include "MapTexture.h"
@@ -209,6 +210,7 @@ public:
 	float GetCurrMinHeight() const { return currHeightBounds.x; }
 	float GetInitMaxHeight() const { return initHeightBounds.y; }
 	float GetCurrMaxHeight() const { return currHeightBounds.y; }
+	float GetUnsyncedMaxHeight() const { return unsyncedMaxHeight; } // KT1 hook: no point of the unsynced map was ever higher
 	float GetInitAvgHeight() const { return ((GetInitMinHeight() + GetInitMaxHeight()) * 0.5f); }
 	float GetCurrAvgHeight() const { return ((GetCurrMinHeight() + GetCurrMaxHeight()) * 0.5f); }
 	float GetBoundingRadius() const { return boundingRadius; }
@@ -310,6 +312,7 @@ private:
 	float2 initHeightBounds; //< initial minimum- and maximum-height (before any deformations)
 	float2 tempHeightBounds; //< temporary minimum- and maximum-height
 	float2 currHeightBounds; //< current minimum- and maximum-height
+	float unsyncedMaxHeight = std::numeric_limits<float>::max(); // KT1 hook: only grows, with each write of the unsynced map
 
 	float boundingRadius = 0.0f;
 };

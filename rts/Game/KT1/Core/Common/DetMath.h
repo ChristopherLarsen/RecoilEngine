@@ -7,7 +7,7 @@
 //   replaces (named in its comment), so a port reads `DetMath::Lerp(a, b, t)` for the Lua's `a + (b - a) * t`.
 // Rules: only + - * / and std::sqrt / std::floor, which IEEE 754 makes exact on every client (the Lua's math::floor and
 //   math::sqrt give the same results). No trig, exp or pow: the C library's versions differ between builds; synced code
-//   takes those from the engine's own math. The engine builds x86-64 with SSE math (float operations round to float)
+//   takes those from the engine's own math (SyncMath.h). The engine builds x86-64 with SSE math (float operations round to float)
 //   and no fused multiply-add; the Core tests build with -ffp-contract=off to match.
 //   The engine also builds with -fsingle-precision-constant: a bare floating literal is a float. Core code builds its
 //   constants from integers (HALF) so their type is visible.

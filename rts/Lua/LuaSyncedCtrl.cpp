@@ -3,6 +3,7 @@
 #include <vector>
 #include <cctype>
 
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -7264,6 +7265,7 @@ int LuaSyncedCtrl::SetMapSquareTerrainType(lua_State* L)
 
 	readMap->GetTypeMapSynced()[tz * mapDims.hmapx + tx] = std::max(0, std::min(ntt, (CMapInfo::NUM_TERRAIN_TYPES - 1)));
 	pathManager->TerrainChange(hx, hz,  hx + 1, hz + 1,  TERRAINCHANGE_SQUARE_TYPEMAP_INDEX);
+	++KT1::Core::Move::terrainVersion; // KT1 hook: crowd step cost
 	KT1::Orders::Track::NoteTerrain(float(tx * 2 * SQUARE_SIZE + SQUARE_SIZE), float(tz * 2 * SQUARE_SIZE + SQUARE_SIZE)); // KT1 hook: Orders (PTH-003 R2)
 
 	lua_pushnumber(L, ott);
@@ -7281,6 +7283,7 @@ int LuaSyncedCtrl::SetMapSquareTerrainType(lua_State* L)
  */
 int LuaSyncedCtrl::SetTerrainTypeData(lua_State* L)
 {
+	++KT1::Core::Move::terrainVersion; // KT1 hook: crowd step cost
 	const int args = lua_gettop(L);
 	const int tti = luaL_checkint(L, 1);
 

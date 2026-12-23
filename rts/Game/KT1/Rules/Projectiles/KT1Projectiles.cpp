@@ -201,6 +201,9 @@ private:
 			s.steer = ParamIs(cp, "steer", "1");
 			s.high = arc != nullptr && *arc == "high";
 			s.loft = s.steer && ParamIs(cp, "loft", "1");
+			// PARITY: a gun with a pitch and no play (lua.nx2 lua/sim/Weapon.lua GetTurretPitchMinMax, XAS0306 TurretPitch 65,
+			// TurretPitchRange 0) launches along its muzzle; the missile turns from there at the distance-based rate
+			s.keepLaunch = s.loft && Param(cp, "pitch_center") != nullptr && ParamNumber(cp, "pitch_range", 90) <= 0;
 			s.burst = ParamIs(cp, "detonate", "target_height");
 			s.flight = s.steer || s.high || s.burst || ParamNumber(cp, "self_destruct_time", 0) > 0;
 			s.under = ParamIs(cp, "underwater", "1");

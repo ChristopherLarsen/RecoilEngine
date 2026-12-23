@@ -11,6 +11,7 @@
 
 namespace KT1::FxDraw {
 namespace {
+constexpr float CATCH_UP_S = 2.4f;                 // PARITY: 24 ticks of 0.1 s (faf-re CEfxEmitter.cpp:1155-1158)
 constexpr float TAU = 6.28318530717958647692f;     // DESIGN: a full turn
 
 void MarkDirty(ParticlePool& pool, int32_t slot) {
@@ -59,6 +60,31 @@ void AddParticle(ParticlePool& pool, const ParticleAdd& p) {
 	pool.used = std::min(pool.used + 1, size);
 	pool.lastEnd = std::max(pool.lastEnd, p.birth + p.life);
 	pool.added++;
+}
+
+void BirthGate::Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds) {
+	const int32_t slot = pool.next;
+	AddParticle(pool, p);
+	if (cutoff > 0.0f && !pool.slots.empty()) waiting.push_back({&pool, slot, pool.added, p.birth, p.life, cutoff, emitterEnds, false, emitter});
+}
+
+void BirthGate::Run(float now, const Visible& visible) {
+	size_t keep = 0;
+	const auto done = [&](Unborn& u) {
+		if (u.birth > now) return false;
+		if (u.pool->added - u.serial >= u.pool->slots.size()) return true;           // a later particle has the slot
+		if (u.hidden && (now > u.ends || now - u.birth > CATCH_UP_S)) return true;   // the emitter is gone, or this tick is too old
+		const bool seen = visible(u.emitter, u.cutoff);
+		if (seen == u.hidden) {
+			u.pool->slots[u.slot].velLife[3] = seen ? u.life : 0.0f;                 // no life: the shader draws none
+			MarkDirty(*u.pool, u.slot);
+			u.hidden = !seen;
+		}
+		return seen;
+	};
+	for (Unborn& u: waiting)
+		if (!done(u)) waiting[keep++] = u;
+	waiting.resize(keep);
 }
 
 void Implode(ParticlePool& pool, const Vec3& centre, float radius, int32_t n, float birth, float life, float size0,

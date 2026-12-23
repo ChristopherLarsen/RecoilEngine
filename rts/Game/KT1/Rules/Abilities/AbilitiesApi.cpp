@@ -10,6 +10,7 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 
 namespace KT1 {
@@ -17,6 +18,11 @@ namespace KT1 {
 namespace AB = Core::Abilities;
 
 namespace AbilitiesApi {
+
+bool Mends(int32_t drone, int32_t unit) {
+	const auto* rule = Abilities::Find();
+	return rule != nullptr && rule->state.Given(drone, {CMD_REPAIR, static_cast<float>(unit)});
+}
 
 bool PauseOnTransfer(int32_t unit) {
 	const auto* rule = Abilities::Find();

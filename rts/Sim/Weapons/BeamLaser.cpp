@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/BeamHit.h" // KT1 hook: beam versus projectile (07-077)
 #include "Game/KT1/Core/Projectiles/BeamLength.h" // KT1 hook: collision-beam length (07-007)
+#include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: beams stop at shields (08-058)
 #include "Game/TraceRay.h"
 #include "Lua/SupComTargeting.h" // KT1 port 07-004: retarget_on_miss beam landing (ShotLanded)
@@ -150,6 +151,8 @@ void CBeamLaser::UpdatePosAndMuzzlePos()
 		const float3 newWeaponDir = owner->GetObjectSpaceVec(float3(weaponMat[2], weaponMat[6], weaponMat[10]));
 
 		relWeaponMuzzlePos = owner->script->GetPiecePos(weaponPiece);
+		if (owner->unitDef->kt1MuzzleScale != 1.0f)
+			relWeaponMuzzlePos *= owner->unitDef->kt1MuzzleScale; // KT1 hook: drawn Commander size
 
 		aimFromPos = owner->GetObjectSpacePos(relWeaponPos * float3(-1.0f, 1.0f, -1.0f)); // ??
 		weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);
@@ -306,8 +309,12 @@ bool CBeamLaser::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	float3 aimDir = (tgtPos - aimFromPos);
 	const float targetDist = aimDir.LengthNormalize();
 
-	if (const auto shapedRange = GetShapedWeaponRange(aimDir, range); targetDist > shapedRange)
+	if (weaponDef->supcomRangeHorizontal) {
+		if (!Kt1InPlaneRange(tgtPos, trg)) // KT1: the original's range check, as every other gun
+			return false;
+	} else if (const auto shapedRange = GetShapedWeaponRange(aimDir, range); targetDist > shapedRange) {
 		return false;
+	}
 
 	// NOTE: mainDir is in unit-space; KT1: a slaved weapon keeps a target outside its arc (SlavedAcquire)
 	return Kt1ArcOk(CheckTargetAngleConstraint(aimDir, owner->GetObjectSpaceVec(mainDir)));
@@ -355,7 +362,9 @@ void CBeamLaser::FireInternal(float3 curDir)
 	bool stoppedByProjectile = false;
 	bool stoppedByShield = false;
 
-	float maxLength = range * rangeMod;
+	// KT1: from the muzzle to all that passes TestRange
+	float maxLength = KT1::Core::Targeting::BeamReach(range, owner->pos.x, owner->pos.z, weaponMuzzlePos.x, weaponMuzzlePos.z,
+		weaponDef->supcomRangeHorizontal) * rangeMod;
 	float curLength = 0.0f;
 
 	float3 curPos = weaponMuzzlePos;

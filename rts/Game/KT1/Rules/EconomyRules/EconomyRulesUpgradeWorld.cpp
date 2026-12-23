@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -118,7 +119,10 @@ bool UpgradeWorld::Guards(CR::UnitId builder, CR::UnitId target, int look) {
 	const CUnit* u = unitHandler.GetUnit(builder);
 	if (u == nullptr || u->IsStunned() || u->GetTransporter() != nullptr || !u->unitDef->IsBuilderUnit()) return false;
 	if (dynamic_cast<const CFactoryCAI*>(u->commandAI) != nullptr) return false;
-	return Core::Builders::ActiveGuard(u->commandAI->commandQue, look, CMD_GUARD, CMD_MOVE) == target;
+	const auto& orders = u->commandAI->commandQue;
+	// SPC-008 v3: a station's drone helps by the work it was given: the engine ends a repair of a healthy unit at once
+	if (AbilitiesApi::Mends(builder, target) && Core::Builders::AssistsUpgrade(orders, target, true, CMD_GUARD, CMD_MOVE, CMD_REPAIR)) return true;
+	return Core::Builders::ActiveGuard(orders, look, CMD_GUARD, CMD_MOVE) == target;
 }
 
 int UpgradeWorld::Frame() { return gs->frameNum; }

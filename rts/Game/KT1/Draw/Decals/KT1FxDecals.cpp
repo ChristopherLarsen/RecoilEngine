@@ -25,6 +25,7 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Draw/Decals/ScorchTextures.h"
 #include "Game/KT1/Host/ViewDoor/ViewDoor.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -46,8 +47,6 @@ constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no samples this long into a
 constexpr float CATCH_UP_S = 1.0f;        // DESIGN: steps older than this are not made up after a long frame (as UnitFx)
 constexpr size_t UNSEEN_MAX = 512;        // DESIGN: marks waiting for sight; the oldest goes first
 constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember", "lunar"};   // DESIGN: our biomes, in gfx_terrain_decals.lua's order
-constexpr int SCORCH_BIOMES = 5;          // DESIGN: gfx_scorch.lua's biomes (lunar has none: it takes the first's)
-constexpr int SCARS_PER_BIOME = 4;        // DESIGN: ScorchConfig::texture_format
 
 int BiomeNumber(const std::string& name) {     // 1 meadow .. 6 lunar; 0: not one of them
 	for (int i = 0; i < static_cast<int>(std::size(BIOMES)); ++i)
@@ -252,14 +251,7 @@ void System::PlaceTerrain() {
 
 void System::ReadTextures() {
 	availableTextures = Engine::KnownTextures();
-	scorch.textures.clear();
-	const int number = BiomeNumber(biome);
-	const int first = (number >= 1 && number <= SCORCH_BIOMES) ? number - 1 : 0;
-	for (int k = 1; k <= SCARS_PER_BIOME; ++k) {
-		const std::string name = "mainscar_" + std::to_string(first * SCARS_PER_BIOME + k);
-		if (std::find(availableTextures.begin(), availableTextures.end(), name) != availableTextures.end())
-			scorch.textures.push_back(name);
-	}
+	scorch.textures = ScorchTextures(biome, availableTextures);
 }
 
 bool System::Prepare(const DrawContext& ctx) {
