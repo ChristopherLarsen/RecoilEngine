@@ -113,8 +113,7 @@ void Walk::CaptureCarry(int32_t now, World& world) {
 
 // REQ ECO-010 v4 R1 to R4: independent counters, and each captor asks its own army for its own cost a step
 // (PARITY:faf-re CUnitCaptureTask.cpp), so captors starting together on full stores pay E x ceil(Tmin / N) x sum(1 / Ti).
-// R4: under shortage the whole step is asked every time and grants carry over, so progress scales with the share
-// (the original asks only what is missing; not adopted, Codex #323 point 1).
+// R4: under shortage a step asks only for what earlier grants left open, and counts once it is paid in full, as the original.
 // KT1 hot
 void Walk::CaptureWalk(int32_t now, World& world) {
 	walk.clear();

@@ -814,7 +814,7 @@ bool Carry::GlideAt(int32_t c, float3& attach) const {
 	if (it->second.start < 0) { attach = it->second.from; return true; }
 	const float k = static_cast<float>(boardFrame - it->second.start) / std::max(1, Core::Rate::Every(GLIDE_S));
 	if (k >= 1.0f) return false;
-	attach = it->second.from + (attach - it->second.from) * Core::Carry::BoardEase(k);
+	attach = it->second.from + (attach - it->second.from) * Core::Carry::BoardEase(k, [](float half) { return math::cos(math::PI * half); });
 	return true;
 }
 

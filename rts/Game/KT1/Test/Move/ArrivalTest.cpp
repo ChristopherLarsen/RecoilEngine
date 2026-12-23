@@ -186,3 +186,13 @@ KT1_CASE("MOVE-BLOCKED-RESTART", "03-113: restart respects both the current spee
 	KT1_CHECK(RestartStep(3, 6, 0) == 0);
 	KT1_CHECK(RestartStep(3, 6, -2) == 0);
 }
+
+KT1_CASE("MOVE-BRAKES-AHEAD", "MOV-003 R2: in the goal radius the last stop is the drive's own while its braking point is still ahead") {
+	// elmos: 2 map units a second at brake 40 stop in 0.1237 map units; the goal radius is one
+	const float stop = 0.99f;
+	KT1_CHECK(BrakesAhead(true, 0.533f, stop, 2.136f));      // L21240: stopped here, it rested 0.1433 map units short
+	KT1_CHECK(!BrakesAhead(true, 0.533f, stop, 0.98f));      // past the braking point
+	KT1_CHECK(!BrakesAhead(false, 0.533f, stop, 2.136f));    // braking already, held or ordered to stop
+	KT1_CHECK(!BrakesAhead(true, 0, 0, 2.136f));             // at rest inside the radius: arrived, as before
+	KT1_CHECK(!BrakesAhead(true, 0.533f, stop, -3));         // an order that only needs to come within reach
+}

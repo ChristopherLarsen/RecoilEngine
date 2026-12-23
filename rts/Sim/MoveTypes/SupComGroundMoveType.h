@@ -169,6 +169,7 @@ public:
 	void PushLuaState(struct lua_State* L) const;
 protected:
 	bool IsAtGoal() const override;
+	bool BrakesAhead() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
 public:
