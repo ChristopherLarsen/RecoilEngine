@@ -101,6 +101,7 @@ KT1_RATE_CASE("FXSINK-ABOVE", "a place of the hull still above the water makes t
 	Run(r, 11, 1.0f);
 	const auto sunk = Sunk(r);   // KT1_CHECK_EQ keeps a reference to what it is given
 	KT1_CHECK(!sunk.empty());
+	if (sunk.empty()) return;      // the case is red; there is no first entry to read
 	KT1_CHECK_EQ(sunk[0], Effect(r, "SA"));
 }
 
