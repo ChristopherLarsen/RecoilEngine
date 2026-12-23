@@ -25,6 +25,7 @@ namespace {
 		explicit Sim(int stepsPerSecond): run(NewRun(stepsPerSecond)) {}
 
 		void Pass(Step now) {
+			w.rooms.clear();
 			WalkTracking(*s, run.params, run.settings, now, movers, w, out);
 			failed.insert(failed.end(), out.failed.begin(), out.failed.end());
 			orders.insert(orders.end(), out.orders.begin(), out.orders.end());
@@ -52,6 +53,12 @@ namespace {
 		for (const auto& [x, z]: points)
 			squares.push_back(z / 8 * WIDE + x / 8);
 		return sim.s->changes.CellsOf(squares, WIDE, 8, 24);
+	}
+
+	// the redirects given
+	int Inserts(const Sim& sim) {
+		return static_cast<int>(std::count_if(sim.orders.begin(), sim.orders.end(),
+			[](const TrackOrder& o) { return o.kind == TrackOrderKind::InsertMove; }));
 	}
 
 	std::string Fills(const World& w) {
@@ -210,6 +217,56 @@ KT1_RATE_CASE("ORD-TRK-STEP-BUDGET", "16,384 squares a pass; a dearer fill is pa
 	KT1_CHECK_EQ(shared.out.fillSquares, 6000);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-KNOWN", "a closed area larger than the budget: one fill answers every unit in it in the same pass, and none is given up") {
+	for (const float squares: {8000.0f, 17000.0f, 40000.0f, 60000.0f}) {
+		Sim sim(testCase.StepsPerSecond());
+		for (UnitId id = 1; id <= 40; ++id) {
+			Unit& u = sim.Mover(id);
+			u.room = 1;
+			u.fill = Fill(Reach::Unreachable, 700, 100, squares);
+			u.fill.area = Area(sim, {{100, 100}, {700, 100}});
+		}
+		sim.Pass(0);
+		KT1_CHECK_EQ(sim.w.fills.front(), std::string("1:order"));
+		KT1_CHECK_EQ(sim.w.fills[1], std::string("2:known"));
+		if (squares <= 40000)                       // 60,000: the known answers' own limit takes 35 of them
+			KT1_CHECK_EQ(sim.w.fills.size(), 40u);
+		KT1_CHECK_EQ(sim.out.fillSquares, static_cast<int32_t>(squares));
+		sim.Run(1, testCase.StepsPerSecond() * 3);
+		KT1_CHECK_EQ(Inserts(sim), 40);
+		KT1_CHECK(sim.failed.empty());
+	}
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-WAITS", "separate large areas: a move is not given up while its fill waits for the budget") {
+	Sim sim(testCase.StepsPerSecond());
+	for (UnitId id = 1; id <= 12; ++id)
+		sim.Mover(id).fill = Fill(Reach::Unreachable, 850, 100, SQUARES);   // near the goal: used at once
+	sim.Run(0, testCase.StepsPerSecond() * 6);                                  // four passes each: the last at 4.4 s
+	KT1_CHECK_EQ(Inserts(sim), 12);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-DEBT", "ten moves dropped at once leave a debt of one whole fill: a new order is filled four passes later") {
+	Sim sim(testCase.StepsPerSecond());
+	for (UnitId id = 1; id <= 10; ++id)
+		sim.Mover(id).fill = Fill(Reach::Reachable, 0, 0, 100);
+	sim.Pass(0);
+	for (UnitId id = 1; id <= 10; ++id) {
+		sim.w.units[id].queue.clear();
+		sim.w.units[id].fill = Fill(Reach::Undecided, 400, 100, SQUARES);
+	}
+	const Step period = sim.run.params.period;
+	sim.Pass(period);
+	KT1_CHECK(sim.out.fillSquares >= 655360);
+	sim.w.fills.clear();
+	sim.Mover(20);
+	for (int pass = 2; pass <= 4; ++pass)
+		sim.Pass(period * pass);
+	KT1_CHECK_EQ(Fills(sim.w), std::string());
+	sim.Pass(period * 5);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("20:order"));
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-TURNS", "refills that wait for the budget go in turn, after every order's own fill") {
 	Sim sim(testCase.StepsPerSecond());
 	sim.run.settings.terrainDeforms = true;         // each of them due every second
@@ -220,10 +277,11 @@ KT1_RATE_CASE("ORD-TRK-STEP-TURNS", "refills that wait for the budget go in turn
 		u.ahead = {{99, 5}};                        // jammed behind a friend that moves: it keeps its order
 	}
 	const Step second = testCase.StepsPerSecond();
-	sim.Run(0, second * 2);
-	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 4:order 5:order 6:order 7:order 8:order"));
+	// a fill takes four passes. Unit 3's refill waits behind the orders, but no longer than to the tenth-pass slot at 2 s
+	sim.Run(0, sim.run.params.period * 24);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 4:order 5:order 6:order 7:order 3:refill 8:order"));
 	sim.w.fills.clear();
-	sim.Run(second * 2 + 1, second * 12);           // one fill in four passes, ten passes a second: 25 or so
+	sim.Run(sim.run.params.period * 24 + 1, second * 12);           // one fill in four passes, ten passes a second: 25 or so
 	int least = 1000, most = 0;
 	for (const UnitId id: ids) {
 		const int n = static_cast<int>(std::count(sim.w.fills.begin(), sim.w.fills.end(), std::to_string(id) + ":refill"));
@@ -362,12 +420,18 @@ KT1_RATE_CASE("ORD-TRK-STEP-CROWD", "an unreachable goal is not filled again eac
 	u.ahead = {{9, 5}};                            // in the crowd: a friend ahead that still moves
 	sim.Run(0, refill * 8);
 	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order"));
-	// the friend has gone: the next refill is run, and used at once
-	u.ahead.clear();
-	sim.w.fills.clear();
-	sim.Run(refill * 8 + 1, refill * 9 + sim.run.params.period);
-	KT1_CHECK_EQ(Fills(sim.w), std::string("3:refill"));
-	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
+	// the friend goes before the stuck limit: the next refill is run, and used at once
+	Sim gone(testCase.StepsPerSecond());
+	Unit& g = gone.Mover(3);
+	g.fill = Fill(Reach::Unreachable, 700, 100);
+	g.fill.area = Area(gone, {{100, 100}, {700, 100}});
+	g.ahead = {{9, 5}};
+	const Step period = gone.run.params.period;
+	gone.Run(0, refill + period);
+	g.ahead.clear();
+	gone.Run(refill + period + 1, refill * 2 + period);
+	KT1_CHECK_EQ(Fills(gone.w), std::string("3:order 3:refill"));
+	KT1_CHECK(TrackOf(*gone.s, 3) != nullptr && TrackOf(*gone.s, 3)->failOnEnd);
 	// a change near the goal is still looked at in the crowd
 	Sim change(testCase.StepsPerSecond());
 	Unit& v = change.Mover(3);
@@ -483,7 +547,7 @@ KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is r
 	KT1_CHECK_EQ(Fills(sim.w), std::string("3:drop"));
 	KT1_CHECK_EQ(sim.orders.size(), 2u);
 	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
-	KT1_CHECK_EQ(sim.out.fillSquares, 65536);
+	KT1_CHECK_EQ(sim.out.fillSquares, 65536 * (1 + sim.w.probes));   // the tie points are fills too
 	// later than the window it is an ordinary end: nothing is asked
 	Sim late(testCase.StepsPerSecond());
 	late.Mover(3);

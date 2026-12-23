@@ -487,6 +487,8 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 			return true;
 		}
 	}
+	if (regions != nullptr && regions->knownOnly)
+		return false;
 	auto closest = rank(ssx, ssz);
 	const auto consider = [&](int x, int z, int& best) {
 		const auto candidate = rank(x, z);

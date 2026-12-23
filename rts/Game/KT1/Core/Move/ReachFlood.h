@@ -110,6 +110,7 @@ public:
 		std::vector<int> squares;        // an area that is not shared
 	};
 	Last last;
+	bool knownOnly = false;              // the question is given up where it would need a fill of its own
 	const std::vector<int>& LastSquares() const { return last.region >= 0 ? regions[last.region].squares : last.squares; }
 	int IndexOf(const Region* r) const { return int(r - regions.data()); }
 

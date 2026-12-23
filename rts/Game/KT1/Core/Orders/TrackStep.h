@@ -108,6 +108,8 @@ public:
 	// the units of AheadUnit's kind in the circle; valid until the next call
 	virtual std::span<const AheadUnit> Ahead(UnitId unit, float x, float z, float radius) = 0;
 	virtual FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) = 0;
+	// Fill's answer, when an earlier fill of this pass found the unit's closed area; false: not known, nothing was filled
+	virtual bool FillKnown(UnitId unit, float gx, float gz, FillAnswer& answer) = 0;
 	// the fill toward tie point k at (x, z); a replay puts the recorded point there (its trig is not the engine's)
 	virtual FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) = 0;
 	// how the footprint lies: 0 the same both ways, 1 its length along z, 2 along x
