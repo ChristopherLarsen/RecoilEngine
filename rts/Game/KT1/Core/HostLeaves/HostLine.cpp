@@ -368,7 +368,9 @@ HostLine::Do HostLine::Talk(float now, bool canLead) {
 			}
 			return Do::NOTHING;
 		case Takeover::Do::LEAD:
-			if (!canLead || !takeover->MayBegin(now)) return Do::NOTHING;
+			if (!canLead) return Do::NOTHING;
+			if (takeover->Overdue(now)) takeover->AskAgain(now);
+			if (!takeover->MayBegin(now)) return Do::NOTHING;
 			Lead();
 			return Do::LEAD;
 		default:

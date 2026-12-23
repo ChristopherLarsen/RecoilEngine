@@ -361,3 +361,16 @@ KT1_CASE("HOSTLEAVES-UNREACHED", "a new host that this player cannot connect to 
 	}
 	KT1_CHECK_MSG(tries > 2 && now > 20 && now < 45, std::to_string(tries) + " tries, " + std::to_string(now) + " s");
 }
+
+KT1_CASE("HOSTLEAVES-OVERDUE", "one who should have begun long ago asks the others again before it does") {
+	Takeover t({1}, {{2}, {3}}, 1, {10, 0}, 0);
+	for (const int32_t id : {2, 3}) t.Heard(id, At({10, 0}), 0.1f);
+	KT1_CHECK(t.Decide(0.2f) == Do::LEAD && !t.Overdue(5.2f) && t.MayBegin(5.3f));
+	KT1_CHECK(t.Overdue(8));
+	t.AskAgain(8);
+	KT1_CHECK(!t.MayBegin(8) && t.Decide(8) == Do::WAIT && !t.Overdue(8));
+	Takeover went = t;
+	for (const int32_t id : {2, 3}) t.Heard(id, At({10, 0}), 8.1f);
+	KT1_CHECK(t.Decide(8.2f) == Do::LEAD && !t.MayBegin(8.2f));
+	KT1_CHECK(went.Announced(2, {2, {10, 0}, true}) && went.Decide(8.2f) == Do::FOLLOW && went.Host() == 2);
+}

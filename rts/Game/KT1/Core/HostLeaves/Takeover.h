@@ -175,6 +175,14 @@ public:
 		return std::all_of(members.begin(), members.end(), [this](const auto& m) { return !m.second.answered || m.second.Out() || joined.contains(m.first); });
 	}
 	void Begin() { begun = true; }
+	// Its game stood still, or was still loading, while it should have begun. The others may have given it up and gone on, so it asks
+	// them once more: a second host next to theirs would split the match.
+	bool Overdue(float now) const { return host == self.id && !begun && now - ledSince >= LEAD_S + JOIN_S - ANSWER_S; }
+	void AskAgain(float now) {
+		for (auto& [_, p] : members) p.answered = false;
+		Reopen(now);
+		since = now;
+	}
 
 private:
 	struct Peer {
