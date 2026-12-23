@@ -464,14 +464,14 @@ void CKT1UnitScript::Killed() {
 	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)
 	const bool sinks = !d.animated && overWater && !unit->unitDef->IsImmobileUnit();
 	namespace WT = KT1::Core::Wrecks::Timing;
-	UA::DeathClip::Facts facts;
-	facts.naval = d.naval;
+	const auto played = PlayedDeath(f);   // the wreck book has drawn the same
+	UA::DeathClip::Facts facts{.naval = d.naval, .clip = played.clip};
 	facts.overWater = overWater;
 	facts.airborne = unit->IsCrashing() || (unit->unitDef->canfly && unit->IsInAir() && !unit->IsInWater());   // as the wreck book asks (WrecksWorld.cpp)
 	facts.built = unit->beingBuilt ? unit->buildProgress : 1.0f;
 	facts.minBuilt = d.deathMinBuilt;
 	const bool whole = UA::DeathClip::Whole(facts);   // a site plays no animation, so nothing waits for one
-	const float animS = whole ? d.deathAnimS : 0.0f, landS = whole ? d.deathLandS : 0.0f;
+	const float animS = whole ? played.seconds : 0.0f, landS = whole ? d.deathLandS : 0.0f;
 	// death-motion: a scriptless structure with a death animation length stays until its wreck (built-in collapse or sink)
 	const bool holdsStructure = WT::HoldsStructure(d.animated, unit->unitDef->IsImmobileUnit(), animS);
 	if (!d.animated && d.kind != Base::Combat && !sinks && !holdsStructure) { unit->KilledScriptFinished(0); return; }
@@ -489,7 +489,7 @@ void CKT1UnitScript::Killed() {
 		if (d.ship || d.floats) wreckDue = KT1::Wrecks::DueOf(unit->id);
 		depth = WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z));
 		if (wreckDue > f) seaS = static_cast<float>(wreckDue - f) / GAME_SPEED;
-		else if ((d.ship || d.naval) && animS > 0) seaS = WT::ClipSeconds(animS, d.floorTouch, depth);
+		else if ((d.ship || d.naval) && animS > 0) seaS = WT::ClipSeconds(animS, KT1::Core::Wrecks::DeathVariants::Touch(d.floorTouch, played), depth);
 		else {
 			const float blast = gsRNG.NextFloat();
 			const float accel = gsRNG.NextFloat();
@@ -502,6 +502,7 @@ void CKT1UnitScript::Killed() {
 	const bool clip = PlayDeathClip(facts, depth * WT::ELMOS_PER_MU);   // the model's own; else the built-in motion
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
+	if (clip && !d.deathDraws.empty()) probe.deathVariant = played.clip - 1;   // 0, as the built-in motion counts its own
 	if (d.animated) {
 		constexpr float LEAST_S = 0.05f;   // DESIGN: death.lua, R1 (all channels stop)
 		// death-motion: the built-in motion is stretched over the hold, not played in the delay and then frozen

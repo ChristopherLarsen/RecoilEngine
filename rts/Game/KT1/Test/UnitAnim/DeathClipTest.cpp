@@ -67,6 +67,52 @@ KT1_CASE("ANM-DEATHCLIP-PICK", "which deaths play a clip: built more than half, 
 	KT1_CHECK(DC::Pick(sea, f) == NONE && DC::Pick(Set{}, {}) == NONE);
 }
 
+KT1_CASE("ANM-DEATHCLIP-VARIANT", "the death drawn has its own clip; a model without it dies by its first, and ashore a ship keeps its land clip") {
+	Set set = Both();
+	set.clips[DEATH2] = set.clips[DEATH];
+	set.clips[DEATH3] = set.clips[DEATH];
+	KT1_CHECK(std::string(NAMES[DEATH2]) == "Death2" && std::string(NAMES[DEATH3]) == "Death3");
+	KT1_CHECK(DEATH == 3 && DEATH_LAND == 4 && UNPACK == 5);   // saved numbers: the new ones come after
+	DC::Facts f;
+	const Role wanted[] = {DEATH, DEATH2, DEATH3};
+	for (int clip = 1; clip <= 3; ++clip) {
+		f.clip = clip;
+		KT1_CHECK(DC::Pick(set, f) == wanted[clip - 1] && DC::Is(wanted[clip - 1]));
+	}
+	KT1_CHECK(DC::Is(DEATH_LAND) && !DC::Is(UNPACK) && !DC::Is(NONE));
+	KT1_CHECK(set.Pick(false) == NONE && !set.Owns(3));        // a living unit plays none of them
+	f.naval = true;
+	KT1_CHECK(DC::Pick(set, f) == DEATH_LAND);
+	f = {};
+	f.clip = 2;
+	f.built = 0.4f;
+	KT1_CHECK(DC::Pick(set, f) == NONE);
+	KT1_CHECK(DC::Pick(Both(), DC::Facts{.clip = 3}) == DEATH);
+	KT1_CHECK(DC::Pick(Set{}, DC::Facts{.clip = 3}) == NONE);
+}
+
+KT1_RATE_CASE("ANM-DEATHCLIP-PACE", "the clip lasts as long as the death drawn, and a loaded game finds the same step of the kill") {
+	const float fps = testCase.StepsPerSecond();
+	const Set set = Both();                                    // 2 s as authored
+	for (const float seconds : {1.0f, 2.0f, 4.0f}) {
+		Head h;
+		Start(h, DEATH);
+		const float step = DC::Pace(set.clips[DEATH], DEATH, seconds) / fps;
+		const int all = static_cast<int>(seconds * fps + 0.5f);
+		for (int i = 0; i < all - 1; ++i) StepOnce(h, set.clips[DEATH], step, true);
+		KT1_CHECK(!AtEnd(h, set.clips[DEATH]));
+		StepOnce(h, set.clips[DEATH], step, true);
+		KT1_CHECK(AtEnd(h, set.clips[DEATH]));
+	}
+	KT1_CHECK_EQ(DC::Pace(set.clips[DEATH], DEATH, 0.0f), 1.0f);            // no variants
+	KT1_CHECK_EQ(DC::Pace(set.clips[DEATH_LAND], DEATH_LAND, 8.0f), 1.0f);  // the land clip has a time of its own
+	for (const int steps : {1, 7, 52, 1000, 2358}) {
+		DC::Fall fall;
+		fall.seconds = static_cast<float>(steps) / fps;
+		KT1_CHECK_EQ(DC::KilledAt(fall, 900 + steps, fps), 900);
+	}
+}
+
 KT1_RATE_CASE("ANM-DEATHCLIP-HOLD", "a clip shorter than the hold keeps its last pose; one longer than the hold is cut") {
 	const float fps = testCase.StepsPerSecond();
 	const Set set = Both();

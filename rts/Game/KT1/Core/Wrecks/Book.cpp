@@ -86,17 +86,17 @@ int Book::Steps(float seconds) const {
 }
 
 // REQ ECO-009 R6, CMB-008 R5: the unit's own delay, else the live combat values', else the economy's
-int Book::DeathSteps(const DefFacts& def, bool airborne) const {
+int Book::DeathSteps(const DefFacts& def, const DeathVariants::Played& played, bool airborne) const {
 	const float delay = def.deathDelay.value_or(values.landDeathDelay.value_or(values.delay));
-	return Steps(Timing::LandSeconds(delay, Timing::LandAnimSeconds(def.deathAnimS, def.naval, def.deathLandS, airborne)));   // death-wreck-timing: after the death animation
+	return Steps(Timing::LandSeconds(delay, Timing::LandAnimSeconds(played.seconds, def.naval, def.deathLandS, airborne)));   // death-wreck-timing: after the death animation
 }
 
 // REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)
-int Book::ShipSteps(const DefFacts& def, const Wreck& w, World& world) const {
+int Book::ShipSteps(const DefFacts& def, const DeathVariants::Played& played, const Wreck& w, World& world) const {
 	if (values.deathDelay) return 0;
 	// death-wreck-timing: when a ship's death animation ends or its hull touches the sea floor; without one, at the sea floor; ship_s only for a def without a size
-	if ((def.ship || def.naval) && def.deathAnimS > 0) {
-		return Steps(Timing::ClipSeconds(def.deathAnimS, def.floorTouch, Timing::SinkDepth(w.y, world.Ground(w.x, w.z))));
+	if ((def.ship || def.naval) && played.seconds > 0) {
+		return Steps(Timing::ClipSeconds(played.seconds, DeathVariants::Touch(def.floorTouch, played), Timing::SinkDepth(w.y, world.Ground(w.x, w.z))));
 	}
 	if (def.sinkScale > 0) {
 		const float blast = world.Random();   // two statements: the order of the draws is fixed
@@ -236,10 +236,11 @@ Result Book::Died(const Death& death, World& world) {
 		Place(w, death.cargo.x, world.Ground(death.cargo.x, death.cargo.z), death.cargo.z, world);
 	}
 	const DefFacts& def = defs[death.def];
+	const auto played = DeathVariants::Of(def.deathVariants, def.deathVariants.empty() ? DeathVariants::Draw{} : world.DeathDraw(death.unit), def.deathAnimS);
 	int delay = 0;
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
-	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
-	if (delay == 0) delay = DeathSteps(def, result.airborne);
+	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def, played, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
+	if (delay == 0) delay = DeathSteps(def, played, result.airborne);
 	w.at = death.frame + delay;
 	Add(w);
 	Record(death.unit, Made::Unknown);   // a reused unit ID must not report its previous feature

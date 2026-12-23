@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -115,6 +116,8 @@ CW::Cost EngineWorld::AddedCost(int unit) {
 
 // check mode draws nothing: the Lua side owns the run
 float EngineWorld::Random() { return checking ? CW::World::Random() : gsRNG.NextFloat(); }
+
+CW::DeathVariants::Draw EngineWorld::DeathDraw(int unit) { return Wrecks::DeathDraw(unit, gs->GetLuaSimFrame()); }
 
 // the ground a wreck is laid on: the heightmap plus the terrain type's height offset (05-036, as the Lua adds
 // GetTerrainOffset for wreck placement); the engine's own ground is untouched

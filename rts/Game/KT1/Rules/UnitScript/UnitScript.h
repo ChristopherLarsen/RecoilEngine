@@ -33,6 +33,7 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Core/UnitScript/WalkClips.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
+#include "Game/KT1/Core/Wrecks/DeathVariants.h"
 #include "Game/KT1/Rules/UnitScript/ClipWalk.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
@@ -135,6 +136,7 @@ private:
 		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
 		KT1::Core::Wrecks::Timing::FloorTouch floorTouch;   // customParams death_floor_s, death_floor_per_mu
 		float deathLandS = 0;            // customParams death_land_s: a naval unit killed ashore
+		KT1::Core::Wrecks::DeathVariants::List deathDraws;   // customParams death_variants: the death animations one is drawn from
 		float deathMinBuilt = KT1::Core::UnitAnim::DeathClip::MIN_BUILT;   // customParams death_clip_built: no death clip below this share
 		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
@@ -260,6 +262,7 @@ private:
 	void ClipFrame();
 	void ShowReloaded();
 	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
+	KT1::Core::Wrecks::DeathVariants::Played PlayedDeath(int killedAt) const;   // the death animation of a unit killed at that step
 	bool PlayDeathClip(const KT1::Core::UnitAnim::DeathClip::Facts& facts, float depth);   // false: this death plays no clip
 	void PoseDeath(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time, float lowered);
 	float LoweredNow(int frame) const;

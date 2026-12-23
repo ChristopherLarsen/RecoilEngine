@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitAnim core: the rules of a model's own death clip (roles Death and DeathLand of Core/UnitAnim/ClipPlayer.h, which reads and
-// steps it): when it plays and how far a sinking hull is lowered under it.
+// KT1 UnitAnim core: the rules of a model's own death clip (roles Death, Death2, Death3 and DeathLand of Core/UnitAnim/ClipPlayer.h, which reads and
+// steps it): when it plays, how fast, and how far a sinking hull is lowered under it.
 // The adapter is Rules/UnitScript/UnitScriptClips.cpp. No engine include.
 //
 // PARITY (Unit.lua OnKilled, PlayAnimationThread, SeabedWatcher; AirUnit.lua OnKilled): a unit plays its death animation only when
@@ -24,16 +24,25 @@ struct Facts {
 	bool airborne = false;
 	float built = 1.0f;
 	float minBuilt = MIN_BUILT;
+	int clip = 1;             // which death this is (Core/Wrecks/DeathVariants.h): 1 Death, 2 Death2, 3 Death3
 };
 inline bool Whole(const Facts& f) { return f.built >= 1.0f || f.built > f.minBuilt; }
 
 // the clip this death plays; NONE: the built-in motion
 inline ClipPlayer::Role Pick(const ClipPlayer::Set& set, const Facts& f) {
 	if (f.airborne || !Whole(f) || (f.sinks && !f.naval)) return ClipPlayer::NONE;
-	const ClipPlayer::Role role = (f.naval && !f.overWater) ? ClipPlayer::DEATH_LAND : ClipPlayer::DEATH;
-	return set.Has(role) ? role : ClipPlayer::NONE;
+	if (f.naval && !f.overWater) return set.Has(ClipPlayer::DEATH_LAND) ? ClipPlayer::DEATH_LAND : ClipPlayer::NONE;
+	const ClipPlayer::Role role = f.clip == 2 ? ClipPlayer::DEATH2 : (f.clip == 3 ? ClipPlayer::DEATH3 : ClipPlayer::DEATH);
+	if (set.Has(role)) return role;
+	return set.Has(ClipPlayer::DEATH) ? ClipPlayer::DEATH : ClipPlayer::NONE;   // DESIGN: a model without that clip dies by its first
 }
-inline bool Is(int role) { return role == ClipPlayer::DEATH || role == ClipPlayer::DEATH_LAND; }
+inline bool Is(int role) {
+	return role == ClipPlayer::DEATH || role == ClipPlayer::DEATH_LAND || role == ClipPlayer::DEATH2 || role == ClipPlayer::DEATH3;
+}
+// clip seconds a second: the clip lasts as long as the death drawn does. `seconds` 0: no variants, as authored
+inline float Pace(const ClipPlayer::Clip& clip, int role, float seconds) {
+	return (role == ClipPlayer::DEATH_LAND || !(seconds > 0)) ? 1.0f : clip.seconds / seconds;
+}
 
 // a sinking hull's way down; saved
 struct Fall {
@@ -41,6 +50,11 @@ struct Fall {
 	float start = 0;           // seconds before it goes down (customParams death_floor_s)
 	float seconds = 0;         // the whole hold: the hull is on the floor when it ends
 };
+// the step the unit was killed at, from what is saved: the hull goes at `deathStep`, `seconds` after it
+inline int KilledAt(const Fall& f, int deathStep, float stepsPerSecond) {
+	constexpr float HALF = 0.5f;   // DESIGN: rounds to the nearest step
+	return deathStep - static_cast<int>(f.seconds * stepsPerSecond + HALF);
+}
 template<class A> void Walk(A& a, Fall& f) { a.F(f.depth); a.F(f.start); a.F(f.seconds); }
 
 // How far down a sinking hull is, elmos, `t` seconds after the kill. The clip only rolls and pitches it. PARITY: the hull passes each
