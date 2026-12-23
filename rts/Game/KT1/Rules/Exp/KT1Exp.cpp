@@ -111,6 +111,10 @@ bool ExpApi::MakesInside(int product, int maker) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.MakesInside(product, maker);
 }
+bool ExpApi::LostWithJob(int product, int maker, bool unfinished) {
+	const Exp* exp = Exp::Find();
+	return exp != nullptr && exp->state.LostWithJob(product, maker, unfinished);
+}
 bool ExpApi::LettingOut(int maker) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.LettingOut(maker, gs->frameNum);

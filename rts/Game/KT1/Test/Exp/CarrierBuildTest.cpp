@@ -14,6 +14,14 @@ namespace CY = KT1::Core::Carry;
 namespace EX = KT1::Core::Exp;
 }
 
+KT1_CASE("V19-MOBILE-FACTORY-JOB", "an unfinished product goes with its mobile factory's job (UEL0401_script.lua:103-111); a finished one, a repair target and another maker's stay") {
+	KT1::Core::Exp::State s;
+	s.BuildStarted(21, 5, false);
+	s.BuildStarted(22, 5, true);
+	KT1_CHECK(s.LostWithJob(21, 5, true) && s.LostWithJob(22, 5, true));
+	KT1_CHECK(!s.LostWithJob(21, 5, false) && !s.LostWithJob(23, 5, true) && !s.LostWithJob(21, 6, true));
+}
+
 KT1_CASE("CARRIER-SLOTS", "storage 2, one stored and one building leave no place in the hold for another finished aircraft; the finish releases it") {
 	CY::State carry;
 	carry.defs.resize(2);

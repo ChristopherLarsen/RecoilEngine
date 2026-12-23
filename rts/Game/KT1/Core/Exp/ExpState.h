@@ -108,6 +108,8 @@ struct State {
 	std::optional<Finish> BuildFinished(int32_t unit);              // out of the books; none: not a carrier's build
 	float FreeAfterBuilds(int32_t carrier, float freePlaces) const;
 	bool MakesInside(int32_t unit, int32_t maker) const;          // begun by BuildStarted and not finished or lost
+	// V19: the maker's own product, not yet done, goes when the maker stops, dies or changes owner
+	bool LostWithJob(int32_t unit, int32_t maker, bool unfinished) const { return unfinished && MakesInside(unit, maker); }
 	void LetsOut(int32_t maker, int32_t step, float seconds, int32_t stepsPerSecond);   // a product done at this step
 	bool LettingOut(int32_t maker, int32_t step) const;           // no next product yet
 	void CancelOrders(int32_t builder);
