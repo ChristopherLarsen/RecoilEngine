@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/CrowdCache.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h"
 
 #define RECOIL_DETAILED_TRACY_ZONE
 #define LOG(...) ((void) 0)
