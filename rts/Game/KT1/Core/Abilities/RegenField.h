@@ -50,9 +50,10 @@ inline bool AuraAccepted(int frame, int advancedUntil, bool advanced) {
 }
 
 // PARITY:XSL0001_unit.bp:285,471 UnitCategory, XSL0001_script.lua:90-107: only units of these categories get the buff. The satellite
-// (XEA0002: its base makes it) and the guided missile (DAA0206: TRANSPORTBUILTBY... only) have none of them.
+// (XEA0002: its base makes it), the stations' drones (XEA3204, UEA0003) and the guided missile (DAA0206: TRANSPORTBUILTBY... only) have none of them.
 inline bool AuraReaches(std::string_view code) {
-	return !code.starts_with("T4-AIR-ORBIT-") && code != "T2-AIR-SUICIDE-Y";
+	// DESIGN: T2-AIR-DRONE-B-A, ours alone, comes from a factory and so is reached
+	return !code.starts_with("T4-AIR-ORBIT-") && code != "T2-AIR-SUICIDE-Y" && code != "T2-AIR-DRONE-A" && code != "T3-AIR-DRONE-A";
 }
 
 // Tech from a def's tier number (1..3, 4 experimental); an SCU apart. DESIGN: our defs carry no categories (OUTBOX)

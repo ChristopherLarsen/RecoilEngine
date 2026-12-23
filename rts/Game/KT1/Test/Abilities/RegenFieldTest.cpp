@@ -32,9 +32,12 @@ KT1_CASE("13-049", "regen aura: fraction of max health between floor and tech ce
 	KT1_CHECK_EQ(RegenFromField(REGEN_AURA, 50000.0f, Tech::T4), 40.0f);
 }
 
-KT1_CASE("SP7-AURA-REACH", "regen aura: the satellite and the guided missile are of none of its categories") {
+KT1_CASE("SP7-AURA-REACH", "regen aura: the satellite, the guided missile and the drones are of none of its categories") {
 	KT1_CHECK(!AuraReaches("T4-AIR-ORBIT-A"));
 	KT1_CHECK(!AuraReaches("T2-AIR-SUICIDE-Y"));
+	KT1_CHECK(!AuraReaches("T2-AIR-DRONE-A"));
+	KT1_CHECK(!AuraReaches("T3-AIR-DRONE-A"));
+	KT1_CHECK(AuraReaches("T2-AIR-DRONE-B-A"));
 	KT1_CHECK(AuraReaches("T2-AIR-BOMB-Y"));
 	KT1_CHECK(AuraReaches("T4-AIR-MEGA-Y"));
 	KT1_CHECK(AuraReaches(""));
