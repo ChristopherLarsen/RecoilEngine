@@ -339,6 +339,22 @@ KT1_CASE("FXC-MARK-SIZE", "a death with its sets' size marks the land by that si
 	}
 }
 
+KT1_CASE("FXC-MARK-COUNT", "a death lays as many ordinary marks as its event says (its script's main_marks), in the shallows too: the synced side knows the layer") {
+	for (const int marks : {0, 1, 2}) {
+		for (const Fx::DeathMedium medium : {Fx::DeathMedium::Land, Fx::DeathMedium::Water}) {
+			Rig rig;
+			Fx::CritDeath e;
+			e.pos = {500, 0, 600};
+			e.medium = medium;
+			e.bound = e.mainS = 1.0f;
+			e.marks = static_cast<uint8_t>(marks);
+			OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, {}, 3.0f);
+			rig.Step(4.01f);
+			KT1_CHECK_EQ(rig.marks.size(), size_t(marks));     // PARITY: the shallows are Land (faf-re unit/CUnitMotion.cpp:2129)
+		}
+	}
+}
+
 KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one blast then, of that size, and none before; under water the flash without debris") {
 	for (const bool deep : {false, true}) {
 		Rig rig;
