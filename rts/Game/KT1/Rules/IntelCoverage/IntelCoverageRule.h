@@ -22,6 +22,8 @@ struct UnitDef;
 
 namespace KT1 {
 
+struct SimContext;
+
 class IntelCoverage : public Rule, public Core::IntelCoverage::UnitList {
 public:
 	IntelCoverage();

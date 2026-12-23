@@ -18,7 +18,7 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
-#include "Rendering/Models/3DModel.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
