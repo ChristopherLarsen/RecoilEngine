@@ -96,8 +96,9 @@ ClipWalk ReadClipWalk(const UnitDef& def, const S3DModel& model)
 	return out;
 }
 
-void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips, Ara::Gait& gait)
+void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips, Ara::Gait& gait, bool still)
 {
+	if (still) gait.haveHeading = false;   // its transport's turn is not its own
 	constexpr float HEADINGS = 65536;
 	const float circle = 2 * std::numbers::pi_v<float>;
 	// heading grows from south to east: to the unit's left
@@ -105,7 +106,7 @@ void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips,
 	const bool toRight = gait.haveHeading && delta < 0;
 	// one turn cycle is played in its own length at the unit's full turn rate
 	const float fullTurn = std::max(1.0f, unit.unitDef->turnRate) * circle / HEADINGS * GAME_SPEED;
-	const Ara::Pose pose = Ara::StepGait(gait, true, unit.speed.w, unit.heading, GAME_SPEED, clips.walk.seconds, clips.left.seconds,
+	const Ara::Pose pose = Ara::StepGait(gait, !still, unit.speed.w, unit.heading, GAME_SPEED, clips.walk.seconds, clips.left.seconds,
 		clips.stride, fullTurn * clips.left.seconds);
 	const ClipWalk::Clip& clip = !pose.turn ? clips.walk : (toRight ? clips.right : clips.left);
 	// StepGait runs the turn phase backwards to the right; the right clip is its own and plays forwards

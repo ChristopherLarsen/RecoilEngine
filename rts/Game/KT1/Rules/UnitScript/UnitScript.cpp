@@ -156,7 +156,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		FireSpins();    // every frame too: a sleeping unit's salvo must start and stop its barrels
 	}
 	if (definition->hullFloor > 0.0f) HullFrame(f);
-	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait);
+	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait, Stowed());
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!s.aims.empty()) PollAims(f);
@@ -293,7 +293,12 @@ void CKT1UnitScript::Tick(int f) {
 			U.transWant = KT1::Core::Move::LayerTransition::Wet(U.gh, ground->GetLayerChangeOffset());
 		if (dropped) U.transP = U.transWant ? 1.0f : 0.0f;   // PARITY: SRL0310_script.lua OnLayerChange: at once when it comes from the air
 	}
-	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine, d.clips);
+	const bool carried = unit->GetTransporter() != nullptr;
+	if (Stowed()) {   // the legs are the Fold clip's; what else a walk moved goes back to rest
+		if (carried && d.clips.Active()) pose.ClipPose(U, this, unit, d.clips, false, false, U.dt);
+		pose.clipsOff = true;
+	}
+	if (!pose.Carry(U, this, carried, !Folds())) pose.Loco(U, this, unit, s.lockMotion, d.submarine, d.clips);
 	if (d.vtol.Active()) {
 		const float forward = (unit->speed.x * unit->frontdir.x + unit->speed.z * unit->frontdir.z) * GAME_SPEED;
 		const bool flying = U.inAir && unit->GetTransporter() == nullptr;

@@ -26,8 +26,8 @@ struct In {
 };
 }
 
-KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 12 read to their end; what one lacks starts as in a new unit") {
-	for (const uint32_t version : {5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) {   // DESIGN: 5 is the 1226 and 1227 releases'; 6 only a trial's; 7 the 1228 release's; 8 and 9 only trials'
+KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 13 read to their end; what one lacks starts as in a new unit") {
+	for (const uint32_t version : {5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u}) {   // DESIGN: 5 is the 1226 and 1227 releases'; 6 only a trial's; 7 the 1228 release's; 8 and 9 only trials'
 		Writer w;                                    // the fields each version wrote, by hand
 		if (version >= 6) { w.F32(0.75f); w.F32(1.5f); }
 		if (version >= 7) { w.I32(UnitAnim::ClipPlayer::BUILD_OPEN); w.F32(0.5f); w.Bool(true); }
@@ -37,9 +37,11 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 12 read to their end; 
 		}
 		if (version >= 9) { w.F32(24.0f); w.F32(3.3f); w.F32(8.2f); }
 		if (version >= 10) {
-			w.I32(UnitAnim::LayerClips::N_ROLE);
-			for (int k = 0; k < UnitAnim::LayerClips::N_ROLE; ++k) { w.F32(0.5f * k); w.Bool(true); w.Bool(false); w.F32(0.1f); w.I32(1); w.F32(6.0f); }
+			const int roles = version >= 13 ? 13 : 11;   // DESIGN: the Fold and Unfold clips came with 13
+			w.I32(roles);
+			for (int k = 0; k < roles; ++k) { w.F32(0.5f * k); w.Bool(true); w.Bool(false); w.F32(0.1f); w.I32(1); w.F32(6.0f); }
 			w.I32(41); w.Bool(true); w.Bool(false); w.I32(1); w.I32(2); w.Bool(true); w.Bool(true);
+			if (version >= 13) { w.Bool(true); w.F32(0.3f); }
 		}
 		if (version >= 11) w.F32(-4.0f);
 		if (version >= 12) { w.Bool(false); w.Bool(true); }
@@ -71,6 +73,9 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 12 read to their end; 
 		KT1_CHECK(fall.shift == (version >= 11 ? -4.0f : 0.0f));
 		KT1_CHECK(layers.layers.size() == (version >= 10 ? size_t(UnitAnim::LayerClips::N_ROLE) : 0u) && layers.leaving == (version >= 10 ? 41 : -1));
 		KT1_CHECK(version < 10 || (layers.layers[3].time == 1.5f && layers.layers[3].from.size() == 1 && layers.salvo && layers.hidden == 1 && layers.still == 2 && layers.bay && layers.aimed));
+		KT1_CHECK(layers.folds == (version >= 13) && layers.foldWait == (version >= 13 ? 0.3f : 0.0f));
+		KT1_CHECK(version < 10 || version > 12 || (layers.layers[11].time == 0.0f && layers.layers[11].posed && layers.layers[12].time == 0.0f && layers.layers[12].posed));
+		KT1_CHECK(version != 13 || (layers.layers[11].time == 5.5f && layers.layers[12].time == 6.0f));
 		Writer again;
 		Out out{again};
 		UnitScript::SaveTail::Walk(out, version, arm, clip, gait, fall, layers, hull);

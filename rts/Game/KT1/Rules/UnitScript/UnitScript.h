@@ -293,6 +293,7 @@ private:
 	// UnitScriptLayers.cpp
 	void LayerFrame();
 	void LayerStart();
+	void FoldStep();
 	bool LayerWants(int role) const;
 	bool LayerDown() const;
 	void LayerPose(int role, bool stays);
@@ -303,6 +304,8 @@ private:
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
 	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat
 	bool Striding() const;   // the walk or a turn clip has the legs
+	bool Folds() const;      // the model has a Fold clip, for a transport
+	bool Stowed() const;     // and it is carried, or not unfolded yet: no walk
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);

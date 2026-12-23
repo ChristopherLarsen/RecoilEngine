@@ -17,7 +17,7 @@
 
 namespace KT1::Core::UnitScript::SaveTail {
 
-constexpr uint32_t FOLD_ARM = 6, CLIP = 7, GAIT = 8, DEATH = 9, LAYERS = 10, HULL_SHIFT = 11, HULL_DIVE = 12;   // DESIGN: the record version each came with; 7 (the 1228 release's) has the clip's place alone
+constexpr uint32_t FOLD_ARM = 6, CLIP = 7, GAIT = 8, DEATH = 9, LAYERS = 10, HULL_SHIFT = 11, HULL_DIVE = 12, CARGO_FOLD = 13;   // DESIGN: the record version each came with; 7 (the 1228 release's) has the clip's place alone
 constexpr uint32_t MIN_VERSION = 5;          // DESIGN: the oldest read, the 1226 and 1227 releases'
 
 template<class A> void Walk(A& a, ShotState& s) {
@@ -43,7 +43,7 @@ template<class A> void Walk(A& a, uint32_t version, UnitAnim::FoldArm::Track& ar
 	}
 	if (version >= DEATH) UnitAnim::DeathClip::Walk(a, fall);
 	else fall = {};
-	if (version >= LAYERS) UnitAnim::LayerClips::Walk(a, layers);
+	if (version >= LAYERS) UnitAnim::LayerClips::Walk(a, layers, version >= CARGO_FOLD ? UnitAnim::LayerClips::N_ROLE : UnitAnim::LayerClips::ROLES_BEFORE_FOLD);
 	else layers = {};
 	if (version >= HULL_SHIFT) a.F(fall.shift);
 	else fall.shift = 0;
