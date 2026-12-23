@@ -448,6 +448,10 @@ inline float NextFire(const Mode& m, int states = 3) {
 		default: return 1.0f;  // ground -> free
 	}
 }
+// a left click on the tile gives the order at once, no target asked. PARITY: lua/ui/game/orders.lua DockOrderBehavior: a dock
+// is one, and each aircraft finds its own platform
+inline bool GivenAtOnce(const Cmd& c) { return c.type == TYPE_ICON || c.id == DOCK; }
+
 // op-23: the mode order a right-click on a tile flips (the auto mode behind it); 0: the tile has none
 inline int RightClickMode(int id) {
 	switch (id) {
