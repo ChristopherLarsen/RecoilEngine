@@ -56,6 +56,16 @@ inline std::optional<Vec> BombDropPoint(const Vec& vel, float g, const Vec& targ
 	return Vec{target.x - vel.x * t, target.y - vel.y * t + 0.5f * g * t * t, target.z - vel.z * t};
 }
 
+// The velocity a fitted bomb leaves with: level, along the carrier's course, as fast as the carrier flies with its climb or dive
+// counted in. The fall fitted at release (Core/Drop/DropFit.h) starts from no vertical speed, so a bomb that kept the carrier's
+// climb flew far past its target. PARITY: lua/sim/weapons/DefaultProjectileWeapon.lua:215-223, 362-369. A carrier with no course: as it is
+inline Vec BombLaunch(const Vec& vel) {
+	const float flat = std::sqrt(vel.x * vel.x + vel.z * vel.z);
+	if (!(flat > 1e-4f)) return vel;
+	const float k = std::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / flat;
+	return Vec{vel.x * k, 0, vel.z * k};
+}
+
 // The original's release test. The carrier must fly at a quarter of its top air speed or more. Then the horizontal distance
 // from the carrier to the release point decides: under the threshold, release. From one to two thresholds out, release only
 // if the release point is already behind (its offset along the nose <= 0) and the target lies ahead by at least headingMin

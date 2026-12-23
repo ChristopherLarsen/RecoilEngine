@@ -177,6 +177,9 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		params.pos = weaponMuzzlePos;
 		params.end = aimPos;
 		params.speed = owner->speed + dif;
+		// KT1 hook: CO14 a bomb with the original's release rule has its fall fitted from a level start
+		if (SupComBombRelease::Threshold(weaponDef) > 0.0f)
+			params.speed = SupComBombRelease::LaunchVelocity(owner) + dif * XZVector;
 		params.ttl = 1000;
 		params.gravity = (weaponDef->myGravity == 0)? mapInfo->map.gravity: -weaponDef->myGravity;
 
