@@ -376,8 +376,10 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) 
 		Fail(w, u, m, FailReason::Unreachable);
 		return;
 	}
-	// DESIGN: a move is not given up while its fill waits for the budget: the answer may redirect it. No longer than refillMax
-	if (waits && static_cast<float>(w.now - std::max(m.start, m.reachAt)) < w.p.refillMax) {
+	// DESIGN: a move is not given up while its fill waits for the budget: the answer may redirect it. Its own first answer it waits for
+	// however long the queue is (a skipped fill is one too), a repeat no longer than refillMax
+	const bool first = IsOrderFill(m) || m.skipped;
+	if (waits && (first || static_cast<float>(w.now - m.reachAt) < w.p.refillMax)) {
 		Store(w.state, u, m);
 		return;
 	}

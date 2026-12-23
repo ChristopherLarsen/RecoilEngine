@@ -240,10 +240,10 @@ KT1_RATE_CASE("ORD-TRK-STEP-KNOWN", "a closed area larger than the budget: one f
 
 KT1_RATE_CASE("ORD-TRK-STEP-WAITS", "separate large areas: a move is not given up while its fill waits for the budget") {
 	Sim sim(testCase.StepsPerSecond());
-	for (UnitId id = 1; id <= 12; ++id)
+	for (UnitId id = 1; id <= 40; ++id)
 		sim.Mover(id).fill = Fill(Reach::Unreachable, 850, 100, SQUARES);   // near the goal: used at once
-	sim.Run(0, testCase.StepsPerSecond() * 6);                                  // four passes each: the last at 4.4 s
-	KT1_CHECK_EQ(Inserts(sim), 12);
+	sim.Run(0, testCase.StepsPerSecond() * 17);                                 // four passes each: the last at 15.6 s
+	KT1_CHECK_EQ(Inserts(sim), 40);
 }
 
 KT1_RATE_CASE("ORD-TRK-STEP-DEBT", "ten moves dropped at once leave a debt of one whole fill: a new order is filled four passes later") {

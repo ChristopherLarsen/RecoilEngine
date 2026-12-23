@@ -286,8 +286,8 @@ int32_t KeepArea(State& state, const std::vector<int32_t>& cells) {
 
 void DropUnusedAreas(State& state) {
 	std::vector<int32_t> used;
-	for (int32_t i = 0; i < state.moveUnits.Size(); ++i) {
-		const DenseIndex::Slot slot = state.SlotOf(state.moveUnits.At(i));
+	for (const UnitId unit: state.moveUnits.Ids()) {
+		const DenseIndex::Slot slot = state.SlotOf(unit);
 		if (slot != DenseIndex::NONE && state.move[slot].area != 0)
 			used.push_back(state.move[slot].area);
 	}
