@@ -160,7 +160,7 @@ public:
 		const CameraFacts& cam = ctx.facts.Camera();
 		const bool overview = ctx.phase == DrawPhase::MiniMap;
 		if (overview && !SetOverview(ctx)) return;
-		const float zoom = overview ? SF::PrjDotOverviewZoom(base, float3::maxxpos + 1.0f, SupComMiniMapZoom::Zoom()) : Zoom(ctx, cam);
+		const float zoom = overview ? SF::PrjDotOverviewZoom(base, float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, SupComMiniMapZoom::Zoom()) : Zoom(ctx, cam);
 		if (!SF::PrjDotOn(base, zoom)) return;                 // R1: one hard gate, no fade
 		const ViewerView who = ctx.view.Viewer();
 		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots, overview);

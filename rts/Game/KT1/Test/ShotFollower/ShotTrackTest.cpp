@@ -160,8 +160,10 @@ KT1_RATE_CASE("SHOTT-PRJDOT-CLOCK", "20-028: glow animation samples the fraction
 KT1_CASE("SHOTT-PRJDOT-OVERVIEW", "RR-16: the overview map marks a shot where it is, by the far view's gate") {
 	PrjDotConfig c;
 	const float map = 4096.0f;   // elmos: 512 map units
-	KT1_CHECK(PrjDotOn(c, PrjDotOverviewZoom(c, map, 1.0f)));
-	KT1_CHECK(!PrjDotOn(c, PrjDotOverviewZoom(c, map, 4.0f)));   // 128 map units across
+	KT1_CHECK(PrjDotOn(c, PrjDotOverviewZoom(c, map, map, 1.0f)));
+	KT1_CHECK(!PrjDotOn(c, PrjDotOverviewZoom(c, map, map, 4.2f)));   // 517 / 4.2 = 123 map units across
+	KT1_CHECK(PrjDotOverviewZoom(c, map, 2.0f * map, 1.0f) == 1029.0f);   // the larger side, whichever it is, and the border
+	KT1_CHECK(PrjDotOverviewZoom(c, 2.0f * map, map, 1.0f) == 1029.0f);
 	KT1::Core::IconLexicon::MinimapView view;
 	view.w = 200.0f;
 	view.h = 100.0f;

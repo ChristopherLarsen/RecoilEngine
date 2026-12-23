@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace KT1::ShotFollower {
@@ -29,7 +30,10 @@ float PrjDotGateZoom(const PrjDotConfig& c, float zoomElmos, const float (&camer
 	return zoomElmos >= 0.0f ? zoomElmos / c.map_unit : PrjDotZoom(c, camera, focus);
 }
 
-float PrjDotOverviewZoom(const PrjDotConfig& c, float mapWidth, float zoom) { return mapWidth / zoom / c.map_unit; }
+float PrjDotOverviewZoom(const PrjDotConfig& c, float mapWidth, float mapDepth, float zoom) {
+	constexpr float BORDER = 5.0f;   // PARITY: ren_BorderSize, map units (docs/parity/audit-map-edges.tsv me-12)
+	return (std::max(mapWidth, mapDepth) / c.map_unit + BORDER) / zoom;
+}
 
 void PrjDotColour(const PrjDotConfig& c, const float* teamRgb, float (&out)[4]) {
 	const bool plain = c.force_yellow || teamRgb == nullptr;
