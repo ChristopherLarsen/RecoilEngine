@@ -67,6 +67,38 @@ KT1_RATE_CASE("HULL-R6-OUT-OF-RANGE", "a target no weapon reaches causes no turn
 	KT1_CHECK(!Update(r, Fixed(), Idle(1000, 0), P(), TRIG, sh).face);
 }
 
+KT1_RATE_CASE("HULL-R6-NOT-INSTALLED", "a weapon an upgrade has yet to bring neither turns the hull nor covers the target; installed, it does") {
+	const float deg = TRIG.pi / 180;
+	{   // the commander's beam: a narrow arc and the longer reach, beside a gun that cannot reach the target
+		DefSpec s = Fixed();
+		s.weapons = 2;
+		s.w[0] = {TRIG.pi, 2 * deg};
+		s.w[1] = {30 * deg, 1 * deg};
+		View v = Idle(100, 0);
+		v.weapons = 2;
+		v.range[0] = 50; v.range[1] = 300;
+		v.off[1] = true;
+		UnitState r; Shared sh;
+		KT1_CHECK(!Update(r, s, v, P(), TRIG, sh).face);
+		KT1_CHECK(!r.turning);
+		v.off[1] = false;
+		const Out o = Update(r, s, v, P(), TRIG, sh);
+		KT1_CHECK(o.face && std::fabs(o.faceA - (0.3f + 0.05f)) < 1e-6f);
+	}
+	{   // the other way round: its full circle does not cover for a fixed gun
+		DefSpec s = Fixed();
+		s.weapons = 2;
+		s.w[1] = {TRIG.pi, 2 * deg};
+		View v = Idle(100, 0);
+		v.weapons = 2;
+		v.range[1] = 300;
+		UnitState r; Shared sh;
+		KT1_CHECK(!Update(r, s, v, P(), TRIG, sh).face);
+		v.off[1] = true;
+		KT1_CHECK(Update(r, s, v, P(), TRIG, sh).face);
+	}
+}
+
 KT1_RATE_CASE("HULL-ORD-002-HOLD", "hold fire never turns") {
 	UnitState r; Shared sh;
 	View v = Idle(100, 0);
