@@ -142,6 +142,37 @@ KT1_CASE("FRM-ROWS-PAIR-AHEAD", "MO2b: the units ahead get the front row, each t
 	KT1_CHECK_EQ(LeaderOf(p.slots), static_cast<UnitId>(8));
 }
 
+KT1_CASE("FRM-ROWS-LEADER-MIDDLE", "MO2b: in a row laid from its left end the unit in the middle leads, of two middle ones the left one") {
+	// the row of four: places at -6, -2, 2, 6, each unit behind its own. Filled from the ends in: 6, then 2 before -6 (both 4 from
+	// the middle place, -2), then -2
+	LayoutValues four;
+	four.hasRow = true;
+	four.rowCount = 4;
+	four.rowSlotX = {static_cast<Num>(-1.5), static_cast<Num>(-0.5), static_cast<Num>(0.5), static_cast<Num>(1.5)};
+	four.rowSteps = {{1, 4}, {5, 10}};
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 4; ++id) m.push_back(Tank(id, static_cast<Num>(2 * id - 5) * 16));
+	Plan p;
+	MakePlan(m, {0, 800, 0, 1, 0, 8, 0, 1}, four, All, p);
+	KT1_CHECK_EQ(p.slots.size(), size_t(4));
+	for (UnitId id = 1; id <= 4; ++id) KT1_CHECK(Of(p, id).behind == 0 && Of(p, id).across == static_cast<Num>(2 * id - 5) * 2);
+	KT1_CHECK_EQ(LeaderOf(p.slots), static_cast<UnitId>(2));
+	KT1_CHECK(Of(p, 4).leaderPriority == 1 && Of(p, 3).leaderPriority == 2 && Of(p, 1).leaderPriority == 3 && Of(p, 2).leaderPriority == 4);
+
+	// a rank of seven with one behind it: the fourth of the rank leads
+	LayoutValues line;
+	line.spacingExtra = 3;
+	std::vector<Member> r;
+	for (UnitId id = 1; id <= 7; ++id) r.push_back(Tank(id, static_cast<Num>(id - 4) * 32, 32));
+	r.push_back(Tank(8, 0, 0));
+	Plan q;
+	MakePlan(r, {0, 800, 0, 1, 0, 8, 0, 1}, line, [](int32_t) { return 7; }, q);
+	KT1_CHECK_EQ(q.slots.size(), size_t(8));
+	for (UnitId id = 1; id <= 7; ++id) KT1_CHECK(Of(q, id).behind == 0 && Of(q, id).across == static_cast<Num>(id - 4) * 4);
+	KT1_CHECK(Of(q, 8).behind == 4 && Of(q, 8).across == 0);
+	KT1_CHECK_EQ(LeaderOf(q.slots), static_cast<UnitId>(4));
+}
+
 KT1_CASE("FRM-ROWS-PAIR-TURNED", "MO2b: a group sent less than 108 degrees to the side keeps its own front row; sent back, its rear row leads") {
 	// facing +z, sent to +x (90 degrees): its places are taken along its own facing, so they are those of the case above
 	Plan side;
