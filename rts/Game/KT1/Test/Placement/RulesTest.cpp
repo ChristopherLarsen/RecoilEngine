@@ -786,7 +786,7 @@ KT1_CASE("BLD-002-P", "BLD-002 v3 R3b: a kind that does not level is not refused
 // PARITY: faf-re sim/STIMap.cpp 3555 to 3590 (a kind that levels: the ring) and 3503 to 3524 (one that does not: the area). A skirt of
 // 2 squares round a footprint of 1 at 204 is [24.5, 26.5] squares: both edges lose the half, so 24 and 26; the ring is 23 and 27
 KT1_CASE("BLD-002-HALF", "a skirt that ends on half squares is tested on whole height points: its edges without their fraction") {
-	const auto at = [](bool levels, float steep) {
+	const auto at = [&testCase](bool levels, float steep) {
 		Kind k;
 		k.structure = k.fine = k.layers.land = true;
 		k.xsize = k.zsize = 1;
