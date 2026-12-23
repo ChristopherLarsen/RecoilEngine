@@ -3,9 +3,10 @@
 set -e
 
 # A fresh configure costs 12-15 s and some 14 probe compiles, a quarter of a small build. It is skipped when
-# nothing it depends on changed: this script, its arguments, the tools, and which sources name a build variant
-# (rts/builds/CMakeLists.txt, recoil_set_variant_definitions). Ninja itself runs CMake again when a CMake file
-# or a globbed folder changes. FRESH_CONFIGURE=1 forces it.
+# nothing it depends on changed: this script, its arguments, the tools and image, the list of files (some CMake
+# globs do not notice a new file), and which sources name a build variant (rts/builds/CMakeLists.txt,
+# recoil_set_variant_definitions). Ninja itself runs CMake again when the text of a CMake file changes.
+# FRESH_CONFIGURE=1 forces it.
 stamp=/build/out/configure.stamp
 want=$({
     cat "$0"
@@ -14,6 +15,8 @@ want=$({
     cmake --version
     ls -l --time-style=full-iso /usr/bin/*-g++* /usr/bin/*-ld* 2>/dev/null || true
     cd /build/src
+    cat docker-build-v2/images_versions.sh
+    find rts AI cont test tools doc -type f -not -path '*/.git/*' -not -name '*.pyc' | sort
     grep -rlE 'HEADLESS|NO_SOUND|AVI_CAPTURING|USE_FONTCONFIG|IS_GL_FUNCTION_AVAILABLE' \
         --include='*.cpp' --include='*.c' --exclude-dir=lib rts | sort
 } | sha256sum)
