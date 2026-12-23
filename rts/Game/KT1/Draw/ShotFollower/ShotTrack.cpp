@@ -290,9 +290,11 @@ void WakeHead(FollowerState& s, Slot slot, const WakePart& w, float fraction, fl
 	if (delta.y > 0.0f) fraction = std::min(fraction, -a.y / delta.y);
 	const Vec3 end = Add(a, Mul(delta, fraction));
 	if (Length(Sub(end, t.wake[slot])) <= HEAD_MIN_LENGTH) return;
-	pool->continuations[pool->head.next] = 0;
-	KT1::FxDraw::AddSegment(pool->head, {t.wake[slot], t.wakeTime[slot]}, {end, now},
-		{w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]);
+	// a full pool drops the new head; the living one keeps its slot and its link
+	const int index = pool->head.next;
+	if (KT1::FxDraw::AddSegment(pool->head, {t.wake[slot], t.wakeTime[slot]}, {end, now},
+			{w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]) != 0)
+		pool->continuations[index] = 0;
 }
 
 KT1::FxDraw::BodyLook BodyLookOf(std::string_view name) {
