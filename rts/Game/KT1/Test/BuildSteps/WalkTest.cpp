@@ -1102,7 +1102,7 @@ KT1_CASE("ECOB-RECLAIM-GUARD", "a guard helps to drain a finished unit, leaves t
 	KT1_CHECK(r.world.gained.m == 0 && r.world.gained.e == 0);
 }
 
-// ECO-019 v4 R7
+// PARITY:faf-re CUnitReclaimTask.cpp:620-625: no wreck prop made, no further target. ECO-019 v3 leaves it open (OPEN-LR-6, OPEN-LR-7)
 KT1_CASE("ECOB-RECLAIM-NO-WRECK", "a kind that leaves no wreck is removed: nothing is paid and no order is given") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 0.5f);
