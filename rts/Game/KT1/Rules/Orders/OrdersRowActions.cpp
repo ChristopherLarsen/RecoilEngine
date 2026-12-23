@@ -258,8 +258,26 @@ void EndFerry(int transport) {
 	if (slot == Core::DenseIndex::NONE || !state->ferry[slot].active) return;
 	CUnit* marker = unitHandler.GetUnit(state->ferry[slot].marker);
 	const CO::UnitId markerId = state->ferry[slot].marker;
+	const std::vector<CO::UnitId> helpers = CO::HelpersEnded(*state, transport);
 	state->ferry[slot] = CO::FerryRoute{};
-	// port 11-079: a beacon other transports still ferry from stays (PARITY:faf-re CUnitFerryTask, a shared beacon)
+	// MO11 (PARITY:faf-re unit/CUnitCommand.cpp:1539-1541, CUnitFerryTask.cpp:963-969): the beacon goes with the first transport's order,
+	// and a helper ends with the beacon. It flies the leg it is on to its end and keeps what it carries
+	for (const CO::UnitId t : helpers) {
+		CO::FerryRoute& route = state->ferry[state->SlotOf(t)];
+		const bool onTrip = route.onTrip;
+		route = CO::FerryRoute{};
+		state->ferryUnits.Erase(t);
+		const CUnit* h = unitHandler.GetUnit(t);
+		if (!onTrip || h == nullptr || h->isDead || h->commandAI->commandQue.size() < 2 || !Check::MayWrite()) continue;
+		const Command front = h->commandAI->commandQue.front();
+		if (front.GetID() != CMD_MOVE || front.IsInternalOrder()) continue;
+		const float3 to = front.GetPos(0);
+		const float leg[] = {to.x, to.y, to.z};
+		state->givingFerryOrder = true;
+		Give(t, CMD_MOVE, leg, 0);
+		state->givingFerryOrder = false;
+	}
+	// port 11-079: when a helper leaves, the beacon stays
 	const CO::UnitId remaining = CO::FirstFerry(*state, markerId);
 	if (remaining != CO::NO_UNIT) {
 		if (marker != nullptr && !marker->isDead && Check::MayWrite())

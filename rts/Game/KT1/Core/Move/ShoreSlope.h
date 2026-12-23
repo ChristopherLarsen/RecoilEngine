@@ -10,8 +10,8 @@
 
 namespace KT1::Core::Move {
 
-// FAF WaterLand footprints: MinWaterDepth 0.1
-constexpr float HOVER_MIN_DEPTH = 0.1f;
+// PARITY: the original's WaterLand footprints: MinWaterDepth 0.1, in map units (faf-re sim/STIMap.cpp:3126-3205; row MO12)
+constexpr float HOVER_MIN_DEPTH = 0.1f * 8.0f;   // elmos
 
 // true: a cell steeper than the class limit is still passable for this class
 constexpr bool SteepCellPassable(bool floatsOnWater, float highestCorner, float minDepth = HOVER_MIN_DEPTH) {

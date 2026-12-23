@@ -142,6 +142,26 @@ KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, 
 	KT1_CHECK(Orders::FirstFerry(s, 42) == Orders::NO_UNIT);
 }
 
+KT1_CASE("FERRY-HELPER-ENDS", "MO11: a helper's route ends with the first transport's, not the other way round (PARITY: faf-re CUnitCommand.cpp:1539-1541, CUnitFerryTask.cpp:963-969)") {
+	Orders::State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, Orders::OrdersConfig{});
+	Orders::FerryRoute first;
+	first.active = true;
+	first.marker = 42;
+	for (const int t : {11, 12, 13, 14}) {
+		s.Track(t, 1);
+		s.ferryUnits.Insert(t);
+	}
+	s.ferry[s.SlotOf(12)] = first;
+	Orders::JoinRoute(s.ferry[s.SlotOf(11)], first);
+	Orders::JoinRoute(s.ferry[s.SlotOf(13)], first);
+	s.ferry[s.SlotOf(14)] = first;
+	s.ferry[s.SlotOf(14)].marker = 7;
+	KT1_CHECK(Orders::HelpersEnded(s, 12) == (std::vector<Orders::UnitId>{11, 13}));
+	KT1_CHECK(Orders::HelpersEnded(s, 11).empty());   // a helper that leaves ends nobody
+	KT1_CHECK(Orders::HelpersEnded(s, 14).empty());   // another beacon's route
+}
+
 KT1_CASE("FERRY-EDIT-TRIP", "a further ferry order on the way out: the points left, the old end, then the new end (PARITY: faf-re CUnitFerryTask)") {
 	const std::vector<float> moves = {10, 1, 20, 30, 2, 40}, drop = {50, 3, 60}, end = {70, 4, 80};
 	const auto edit = Orders::EditFerryTrip(true, false, moves, drop, end);

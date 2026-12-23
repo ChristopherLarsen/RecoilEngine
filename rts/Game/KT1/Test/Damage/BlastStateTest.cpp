@@ -390,6 +390,15 @@ KT1_CASE("CRASH-BOUNCE-GIANT", "a giant aircraft is exempt from the bounce (MOV-
 	KT1_CHECK_EQ(f.world.adds[0].amount, 300.0f);
 }
 
+KT1_CASE("BLAST-GIANT-LANDED", "MO8d: a giant aircraft killed on the ground does not blast (AirUnit.lua:181-183)") {
+	Fixture f(30);
+	f.Add(1, GIANTAIR, 0, 0, 0);
+	f.Add(2, TANK, 1, 0);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, false}, 10, f.world);
+	RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
+	KT1_CHECK(f.world.adds.empty() && f.state.falls.empty() && f.state.beats.empty());
+}
+
 KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant aircraft is exempt from the bounce, not the damage: it strikes the bubble once and its blast loses the share") {
 	Fixture f(30);
 	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;

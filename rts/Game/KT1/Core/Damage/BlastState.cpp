@@ -433,9 +433,9 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 		q.unit = u; q.unitDef = d.unitDef; q.team = d.team; q.kind = BlastKind::CrashWorkedOut;
 		s.falls.push_back(q);
 		GiantShieldStrike(s, *e, u, world, q.pos);                                                          // DS-000022
-	} else {
-		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Landed, step, world);                              // on the ground: CMB-008 R5
 	}
+	// PARITY:lua.nx2 lua/sim/units/AirUnit.lua:181-183 a giant aircraft killed on the ground dies like a tank, with no crash and so no
+	// blast (row MO8d; none of the original's three is a transport). It was BlastKind::Landed
 }
 
 void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& world) {

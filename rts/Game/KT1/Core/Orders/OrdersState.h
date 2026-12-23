@@ -191,6 +191,7 @@ struct FerryRoute {                  // ferries[t]
 	std::vector<UnitId> riders;      // ascending: units given the order to use the marker (UI-GAP-024 v4 R7); a guard is not one (R6)
 	int32_t loaded = 0;              // cargo count at the last look
 	Step lastLoad = NO_STEP;         // when the cargo count last rose
+	bool helper = false;             // it joined another's route by a guard: the route ends with that one (MO11)
 };
 
 // MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268): what a ferry's rider was ordered to do behind its boarding. Boarding and
