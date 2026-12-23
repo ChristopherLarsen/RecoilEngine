@@ -56,6 +56,8 @@ void CCannon::Init()
 	CWeapon::Init();
 }
 
+bool CCannon::KT1GravityShot() const { return !weaponDef->kt1Steers; }
+
 float CCannon::ShotSpeed(float dist) const
 {
 	return KT1::Core::Projectiles::ShortShotSpeed(projectileSpeed, dist, shortShotDist);

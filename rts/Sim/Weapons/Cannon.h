@@ -35,7 +35,7 @@ protected:
 	/// KT1 BAL-MV: the lead reads the speed the shot will have
 	float GetPredictedImpactTime(const float3& p) const override final;
 	float KT1ShotSpeed(float flatDist) const override final { return ShotSpeed(flatDist); }
-	bool KT1GravityShot() const override final { return true; }
+	bool KT1GravityShot() const override final;
 
 public:
 	CCannon(CUnit* owner = nullptr, const WeaponDef* def = nullptr): CWeapon(owner, def) {}
