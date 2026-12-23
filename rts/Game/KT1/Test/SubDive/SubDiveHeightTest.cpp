@@ -20,6 +20,16 @@ KT1_CASE("SUBDIVE-FOLLOW-CLAMP", "following in shallows sits floor + clearance, 
 	KT1_CHECK_EQ(TargetHeight(1.0f, -5.2f, 0.26f, 4.0f), 0.0f);
 }
 
+KT1_CASE("SUBDIVE-HULL", "PARITY:MO6 a giant's hull follows the sea floor while it is down: 1.2 map units above it, at most 0.5 below the unit, back to the unit when it rises") {
+	constexpr float CLEAR = 9.6f, DROP = 4.0f, UNIT = -40.0f;   // elmos
+	const auto shift = [](float floorY, bool down = true) { return HullShift(down, floorY, UNIT, CLEAR, DROP); };
+	KT1_CHECK_EQ(shift(-200.0f), -4.0f);                         // deep: the whole half map unit
+	KT1_CHECK(std::fabs(shift(-52.0f) - (-2.4f)) < 1e-4f);       // the floor near: 9.6 above it
+	KT1_CHECK(std::fabs(shift(-42.0f) - 7.6f) < 1e-4f);          // nearer than that: the hull stands above the unit
+	KT1_CHECK_EQ(shift(-42.0f, false), 0.0f);                    // rising, diving or up: the unit's own height
+	KT1_CHECK_EQ(TargetHeight(-200.0f, UNIT, 2.0f, 0.0f), UNIT); // and the unit stays at its depth
+}
+
 KT1_CASE("SUBDIVE-NORMAL", "not following keeps the normal depth, lifted only to floor + clearance in shallows") {
 	KT1_CHECK(std::fabs(TargetHeight(-20.0f, -2.6f, 0.26f, 0.0f) - (-2.6f)) < 1e-6f);
 	KT1_CHECK(std::fabs(TargetHeight(-3.0f, -5.2f, 0.26f, 0.0f) - (-2.74f)) < 1e-6f);

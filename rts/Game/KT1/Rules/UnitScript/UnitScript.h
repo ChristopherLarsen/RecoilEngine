@@ -145,6 +145,8 @@ private:
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
+		float hullFloor = 0, hullDrop = 0;   // customParams supcom_hull_floor, supcom_hull_drop: a hull that follows the sea floor, elmos; 0: none
+		int hullEvery = 1;                   // customParams supcom_hull_period: the steps between two looks at the floor
 		std::vector<int> attachPoints;   // attach_point_01..: small riders; empty: piece 0, as before
 		std::vector<int> attachMedium, attachLarge;   // attach_point_med_01.., attach_point_lrg_01..
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
@@ -251,6 +253,7 @@ private:
 	void AimPose(int frame);
 	void Crawlers();
 	void Scrollers(int f);
+	void HullFrame(int f);
 	bool AimIdle() const;
 	float NextSleep(int frame);
 	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit);

@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/DrawWrites.h"
+#include "Game/KT1/Core/SubDive/SubDiveHeight.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
@@ -19,10 +20,12 @@
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Scripts/CobDefines.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/Unit.h"
@@ -151,10 +154,29 @@ void CKT1UnitScript::NativeFrame(int f) {
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
 		FireSpins();    // every frame too: a sleeping unit's salvo must start and stop its barrels
 	}
+	if (definition->hullFloor > 0.0f) HullFrame(f);
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait);
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!s.aims.empty()) PollAims(f);
+}
+
+// PARITY:UAS0401_script.lua:134-152, UES0401_script.lua:92-110 (row MO6): the hull slides, with the guns and what it carries; the unit,
+// its depth and what hits it stay. A hull at rest looks each step, so it sets out as the dive ends. The slide is an animation: saved as one
+void CKT1UnitScript::HullFrame(int f) {
+	namespace SD = KT1::Core::SubDive;
+	constexpr int Y = 1;   // DESIGN: the axis index
+	const int root = RootIndex();
+	if (root < 0) return;
+	const LocalModelPiece& piece = *pieces[root];
+	const float now = piece.GetPosition()[Y] - piece.original->offset[Y];
+	const bool sliding = FindAnim(AMove, root, Y) != anims.end();
+	if ((sliding || now != 0.0f) && f % definition->hullEvery != 0) return;
+	const auto* move = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+	const bool down = move != nullptr && move->IsDived();
+	const float goal = SD::HullShift(down, down ? CGround::GetHeightReal(unit->pos.x, unit->pos.z) : 0.0f, unit->pos.y,
+		definition->hullFloor, definition->hullDrop);
+	if (sliding || goal != now) Move(root, Y, SD::HULL_SPEED, goal);
 }
 
 // No state of its own: a repeated Spin or StopSpin only restates the speed the piece goes to
