@@ -63,12 +63,13 @@ struct Layer {
 // DESIGN: the look of each biome (owner 2026-10-30; gamedata/fx_unit_fx.lua U.WEATHER)
 std::vector<Layer> LayersOf(const std::string& key, bool& known) {
 	known = true;
-	if (key == "tundra") return {{1500, {0.95f, 0.97f, 1.00f}, 0.55f, 2.2f, {14, -38, 6}, 8}};                                // DESIGN
-	if (key == "ember") return {{900, {0.42f, 0.40f, 0.42f}, 0.45f, 1.8f, {6, -14, 3}, 6},                                    // DESIGN
-		{160, {1.00f, 0.55f, 0.18f}, 0.8f, 1.4f, {4, 18, 2}, 10, true}};                                                      // DESIGN
-	if (key == "dunes") return {{700, {0.86f, 0.74f, 0.54f}, 0.3f, 1.4f, {130, -4, 40}, 3, false, 6, true}};                  // DESIGN
-	if (key == "badlands") return {{500, {0.62f, 0.52f, 0.42f}, 0.3f, 1.6f, {22, -3, 9}, 6}};                                 // DESIGN
-	if (key == "meadow") return {{350, {1.00f, 0.95f, 0.70f}, 0.45f, 1.3f, {5, -2, 3}, 12, true}};                            // DESIGN
+	// DESIGN (owner 2026-12-23, proposal: smaller and subtler; the original has no motes or blown streaks, only map weather)
+	if (key == "tundra") return {{2200, {0.95f, 0.97f, 1.00f}, 0.45f, 1.1f, {14, -38, 6}, 8}};                                // DESIGN
+	if (key == "ember") return {{1350, {0.42f, 0.40f, 0.42f}, 0.36f, 0.9f, {6, -14, 3}, 6},                                    // DESIGN
+		{200, {1.00f, 0.55f, 0.18f}, 0.65f, 0.8f, {4, 18, 2}, 10, true}};                                                     // DESIGN
+	if (key == "dunes") return {{1100, {0.86f, 0.74f, 0.54f}, 0.22f, 0.7f, {130, -4, 40}, 3, false, 4, true}};                 // DESIGN
+	if (key == "badlands") return {{750, {0.62f, 0.52f, 0.42f}, 0.24f, 0.9f, {22, -3, 9}, 6}};                                // DESIGN
+	if (key == "meadow") return {{350, {0.92f, 0.90f, 0.74f}, 0.34f, 0.75f, {5, -2, 3}, 12}};                                 // DESIGN
 	if (key == "cloud") return {{60, {0.93f, 0.94f, 0.96f}, 0.12f, 60.0f, {12, 0, 5}, 4}};                                    // DESIGN (2026-12-11)
 	known = key == "lunar" || key == "none";
 	return {};
@@ -127,11 +128,13 @@ constexpr const char* FS = R"(#version 330
 in vec2 vUV;
 in float vEdge;
 uniform vec4 color;
+uniform int feather;                      // the biome layers; a map's own spot keeps its edge
 out vec4 frag;
 void main() {
 	float r = length(vUV);
 	if (r >= 1.0) discard;
-	float a = (1.0 - r * r) * color.a * vEdge;
+	float s = 1.0 - r * r;
+	float a = (feather != 0 ? s * s : s) * color.a * vEdge;
 	if (a < 0.004) discard;
 	frag = vec4(color.rgb, a);
 }
@@ -238,6 +241,7 @@ private:
 			sh.SetUniform("boxMin", at.x - wide * HALF, at.y - (d.low ? UNDER_LOW : h * UNDER_SHARE), at.z - wide * HALF);
 			sh.SetUniform("boxSize", wide, h, wide);
 			sh.SetUniform("spot", spot ? 1 : 0);
+			sh.SetUniform("feather", spot ? 0 : 1);
 			sh.SetUniform("fall", d.fall[0], d.fall[1], d.fall[2]);     // DESIGN: x, y, z
 			sh.SetUniform("sway", d.sway);
 			sh.SetUniform("size", d.size);
