@@ -101,6 +101,11 @@ NormalPair DrawNormals(const Trig& trig, Uniform&& uniform) {
 	const float m = std::sqrt(-2 * trig.log(s) / s);
 	return {a * m, b * m};
 }
+// PARITY:BAL-MV, MuzzleVelocityRandom: the shot's own launch speed, v and one normal draw of deviation sd. Nothing is drawn for sd 0
+template<class Uniform>
+float DrawSpeed(const Trig& trig, float v, float sd, Uniform&& uniform) {
+	return sd > 0 ? std::max(1e-6f, v + DrawNormals(trig, uniform).first * sd) : v;
+}
 // DS-000166 (PARITY:BAL-FR, CMB-014 R3): velocity v turned by pitch (up) and then heading (sideways), radians, both in the
 // shot's own frame: a steep shell's sideways error is an angle at the shell, not a turn of its compass heading. Speed kept
 V3 JitterLaunch(const Trig& trig, const V3& v, float pitch, float heading);

@@ -25,6 +25,10 @@ protected:
 	/// KT1 BAL-MV: a target closer than this gets a slower shot (elmos, customParams.shot_speed_reduce_distance); 0 = none
 	float shortShotDist = 0.0f;
 
+	/// KT1 BAL-MV: the standard deviation of a shot's launch speed (elmos a frame, customParams.shot_speed_random); 0 = none.
+	/// A shell of arc "high" is launched by the Projectiles rule, which draws its own
+	float shotSpeedRandom = 0.0f;
+
 	/// indicates high trajectory on/off state
 	bool highTrajectory = false;
 

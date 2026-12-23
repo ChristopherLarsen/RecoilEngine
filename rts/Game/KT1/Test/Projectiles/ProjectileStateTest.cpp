@@ -674,6 +674,35 @@ KT1_CASE("PRJ-SHELL-SPEED", "PARITY:BAL-MV: the launch speed takes one normal dr
 	KT1_CHECK(drawn.made && w.drawn == 2 && std::fabs(drawn.v - (10 + n * 0.5f) / 2) < 1e-4f);
 }
 
+KT1_CASE("PRJ-LOW-SPEED", "PARITY:BAL-MV, N36: a low shell whose own launch speed differs keeps it, on the angle solved with the weapon's speed") {
+	ProjectileState s = Make();
+	Spec low;
+	low.low = low.lead = true; low.speed = 4; low.gravity = 0.1f;
+	s.specs[DIRECT] = low;
+	const auto fire = [&](float speed, float deviation) {
+		s.specs[DIRECT].speedRandom = deviation;
+		Field w;
+		w.units[2] = {{100, 0, 0}, {0, 0, 0.5f}, 1};
+		w.shots[10] = {{0, 0, 0}, {speed, 0, 0}, {2, {}}};
+		s.Created(10, 1, DIRECT, 1, w);
+		KT1_CHECK(w.drawn == 0);   // CCannon draws it, not this rule
+		return w.shots[10].vel;
+	};
+	const auto pitch = [](const V3& v) { return std::atan2(v.y, std::sqrt(v.x * v.x + v.z * v.z)); };
+	const auto length = [](const V3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); };
+	const V3 plain = fire(4, 0), same = fire(4, 0.2f), fast = fire(4.4f, 0.2f);
+	KT1_CHECK(plain.z > 0 && same.x == plain.x && same.y == plain.y && same.z == plain.z);   // no error drawn: the same launch
+	KT1_CHECK(std::fabs(length(fast) - 4.4f) < 1e-4f && std::fabs(pitch(fast) - pitch(plain)) < 1e-5f);
+	KT1_CHECK(std::fabs(fast.z / fast.x - plain.z / plain.x) < 1e-5f);
+	const auto reach = [](const V3& v) { return 2 * v.y / 0.1f * std::sqrt(v.x * v.x + v.z * v.z); };
+	KT1_CHECK(std::fabs(reach(fast) / reach(plain) - 1.21f) < 1e-3f);   // long, by the square of the speed
+	// the draw: one pair, nothing drawn without a deviation
+	int asked = 0;
+	const auto half = [&asked] { return ++asked % 2 ? 0.75f : 0.5f; };
+	KT1_CHECK(DrawSpeed(s.trig, 4, 0, half) == 4 && asked == 0);
+	KT1_CHECK(std::fabs(DrawSpeed(s.trig, 4, 0.5f, half) - (4 + std::sqrt(-2 * std::log(0.25f) / 0.25f) * 0.25f)) < 1e-5f && asked == 2);
+}
+
 KT1_CASE("PRJ-SHELL-MOVING", "PARITY:BAL-LEAD: a moving unit is led unless the weapon does not lead") {
 	ProjectileState s = Make();
 	Field w;

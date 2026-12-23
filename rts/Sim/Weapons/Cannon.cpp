@@ -7,6 +7,7 @@
 #include "WeaponDef.h"
 #include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/Ballistic.h"
+#include "Game/KT1/Core/Projectiles/ProjectileMath.h"
 #include "Game/TraceRay.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -27,6 +28,7 @@ CR_REG_METADATA(CCannon,(
 	CR_MEMBER(rangeBoostFactor),
 	CR_MEMBER(gravity),
 	CR_MEMBER(shortShotDist),
+	CR_MEMBER(shotSpeedRandom),
 	CR_MEMBER(lastTargetVec),
 	CR_MEMBER(lastLaunchDir)
 ))
@@ -45,6 +47,11 @@ void CCannon::Init()
 	constexpr float ELMOS_PER_MAP_UNIT = 8.0f;   // REQ OUT-0001
 	if (const auto it = weaponDef->customParams.find("shot_speed_reduce_distance"); it != weaponDef->customParams.end())
 		shortShotDist = std::max(0.0f, (float)std::atof(it->second.c_str())) * ELMOS_PER_MAP_UNIT;
+
+	const auto arc = weaponDef->customParams.find("arc");
+	if (const auto it = weaponDef->customParams.find("shot_speed_random");
+		it != weaponDef->customParams.end() && (arc == weaponDef->customParams.end() || arc->second != "high"))
+		shotSpeedRandom = std::max(0.0f, (float)std::atof(it->second.c_str())) * ELMOS_PER_MAP_UNIT / GAME_SPEED;
 
 	CWeapon::Init();
 }
@@ -179,7 +186,11 @@ void CCannon::FireImpl(const bool scriptCall)
 	launchDir.SafeNormalize();
 
 	// KT1 BAL-MV: the original's launch reads the straight distance here, its aim the horizontal one
-	const float shotSpeed = ShotSpeed(targetVec.Length());
+	// and varies the weapon's speed first (MuzzleVelocityRandom): the aim above does not know, so the shot falls long or short
+	KT1::Core::Projectiles::Trig trig;
+	trig.log = [](float a) { return float(math::log(a)); };
+	const float drawnSpeed = KT1::Core::Projectiles::DrawSpeed(trig, projectileSpeed, shotSpeedRandom, [] { return gsRNG.NextFloat(); });
+	const float shotSpeed = KT1::Core::Projectiles::ShortShotSpeed(drawnSpeed, targetVec.Length(), shortShotDist);
 
 	int myTtl = 0;
 	const float sqSpeed2D = launchDir.SqLength2D() * shotSpeed * shotSpeed;
