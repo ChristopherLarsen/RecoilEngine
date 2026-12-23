@@ -19,6 +19,9 @@ struct PauseOwner {
 	static constexpr double ResumeAfter = 10.0;
 	double since = 0.0;   // when the holding pause began, in seconds on the caller's clock
 
+	// PARITY (UI8b): an observer in a match with anyone else waits too, also when one player is left; alone it is free
+	static bool Shared(int humans, int present, bool spectator) { return humans > 1 || (spectator && present > 1); }
+
 	bool MayResume(int32_t player, double now, bool multiplayer) const {
 		return !multiplayer || by == NONE || by == player || now - since > ResumeAfter;
 	}
