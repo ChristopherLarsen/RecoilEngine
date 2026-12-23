@@ -437,7 +437,7 @@ void RaiseGroundMark(const FxEnv& env, int32_t mark, const Vec3& pos) {
 	e.size = m.width * mu;
 	e.lifeS = m.lifeS > 0.0f ? m.lifeS : -1.0f;
 	e.cutoff = m.cut * mu;
-	e.source = ScorchSource::Script;
+	e.source = m.burn ? ScorchSource::ScriptScorch : ScorchSource::Script;
 	e.seen = env.world.seen(env.world.ctx, pos);
 	env.out.Raise(e);
 }

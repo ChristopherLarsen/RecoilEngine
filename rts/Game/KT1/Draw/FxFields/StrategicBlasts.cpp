@@ -147,7 +147,7 @@ void StrategicRule::LayMarks() {
 			e.source = m.crater ? Core::Fx::ScorchSource::Script : Core::Fx::ScorchSource::ScriptScorch;
 			const int ally = view->Viewer().allyTeam;
 			if (!b.plan.fogged && ally >= 0 && ally < Core::Fx::SEEN_ALLY_TEAMS) e.seen = Core::Fx::SeenMask(1) << ally;
-			KT1::FxDecals::Lay(e);
+			if (!KT1::FxDecals::Lay(e)) break;     // not ready yet: asked again the next step
 		}
 	}
 }

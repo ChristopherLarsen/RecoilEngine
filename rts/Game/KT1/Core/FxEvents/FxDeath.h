@@ -89,6 +89,7 @@ struct DeathScriptRow {
 	float mark = 0.0f;                // DATA: also a crater on the ground under the unit, this wide, map units; 0: none
 	float mark_life_s = 0.0f;         // DATA: how long it stays; 0: for good (PARITY: engine/Sim.lua CreateDecal, duration 0)
 	float mark_cut = 0.0f;            // DATA: the camera distance at which it is no longer drawn, map units; 0: by its size
+	bool mark_burn = false;           // DATA: the mark is a scorch, not a crater
 	template<class S> void Describe(S& s) {
 		s.Field("units", units);
 		s.Field("set", set);
@@ -105,6 +106,7 @@ struct DeathScriptRow {
 		s.Field("mark", mark);
 		s.Field("mark_life_s", mark_life_s);
 		s.Field("mark_cut", mark_cut);
+		s.Field("mark_burn", mark_burn);
 	}
 };
 
@@ -212,7 +214,7 @@ constexpr int32_t DEATH_STATES = 4;   // DESIGN: damage states one fx class may 
 struct DeathSelect { DeathLayer layer = DeathLayer::Land; float lo = 0.0f, hi = -1.0f, extraBelow = 0.0f; int32_t base = -1, extra = -1; };
 struct DamageState { float fraction = 0.0f; std::vector<std::vector<int32_t>> alternatives; };
 struct DeathStep { float atS = 0.0f, everyS = 0.0f, box = 0.0f, low = 0.0f, high = 0.0f, scale = 0.0f; int32_t set = -1, count = 0; bool main = false; float depth = -1.0f; int32_t mark = -1, mainMarks = 1; };   // mark: a DeathPlan::marks index
-struct DeathGroundMark { float width = 0.0f, lifeS = 0.0f, cut = 0.0f; };   // map units; lifeS 0: for good
+struct DeathGroundMark { float width = 0.0f, lifeS = 0.0f, cut = 0.0f; bool burn = false; };   // map units; lifeS 0: for good
 struct DeathPlan {
 	std::vector<DeathSelect> selection;
 	std::vector<DamageState> states[3];         // by fx class: mobile, structure, sub

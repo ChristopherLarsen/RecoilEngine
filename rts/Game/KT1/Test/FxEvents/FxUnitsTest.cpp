@@ -539,6 +539,25 @@ KT1_RATE_CASE("FXEV-DEATH-SCRIPT-DEPTH", "a scripted death plays on the sea floo
 	}
 }
 
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT-BURN", "a script's mark is a crater, or a scorch when its row says so") {
+	// PARITY: SIFExperimentalStrategicDeath01_script.lua:43: the experimental launcher's death leaves a scorch, 70 wide
+	for (const bool burn : {false, true}) {
+		Rig r;
+		r.AllRows();
+		Units(r);
+		DeathScriptRow own{"X", "", 0.5f};
+		own.mark = 70.0f;
+		own.mark_burn = burn;
+		r.config.death.scripts = {own};
+		DeathData(r);
+		r.defs.units[2].deathScript = 0;
+		r.Init();
+		OnUnitDestroyed(r.Env(10), {7, Land(2)});
+		StepFx(r.Env(10 + Rate::Steps(0.5f)));
+		KT1_CHECK(r.Get<Scorch>().source == (burn ? ScorchSource::ScriptScorch : ScorchSource::Script));
+	}
+}
+
 KT1_RATE_CASE("FXEV-DEATH-MARKS-ALONE", "a script of marks alone comes with the unit's ordinary death") {
 	// PARITY: projectiles/AIFQuantumWarhead02/AIFQuantumWarhead02_script.lua:33-36 (XAB1401's death weapon): 50 wide, for good, beside the
 	// structure's own death; units/URS0201/URS0201_script.lua:129-155: three ordinary marks on land
