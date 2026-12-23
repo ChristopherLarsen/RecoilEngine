@@ -17,6 +17,12 @@ namespace {
 constexpr float MODULUS = 2147483647.0f;   // DESIGN (mch_logic.lua): Park-Miller's, in float
 constexpr float TIE = 1e-9f;               // DESIGN (mch_logic.lua): a tie of two sums
 constexpr int WARM = 12;                   // DESIGN (mch_logic.lua): steps before the first draw
+// PARITY:MCH-005 the original's match quality with no rating deviation: exp(-gap^2 / (2 n beta^2)), beta 250. Sums of
+// squared team ratings within this much per player of the least keep 95 % of the best quality: beta^2 * ln(1 / 0.95)
+constexpr double FLEX_PER_PLAYER = 3205.83;
+constexpr double EVEN_TIE = 1e-6;          // DESIGN: two deals equally even
+constexpr int64_t ALL_DEALS = 20000;       // DESIGN: every deal is weighed up to here (8 v 8 has 12870)
+constexpr int SAMPLES = 2000;              // DESIGN: beyond it, this many random deals and a greedy one
 
 float Mod(float a, float b) { return a - std::floor(a / b) * b; }   // DESIGN: Lua's %
 std::vector<int32_t> Shuffle(std::vector<int32_t> t, Rng& rng) {
@@ -28,16 +34,15 @@ std::vector<int32_t> Rest(const std::vector<int32_t>& in, int32_t n) {
 	for (int32_t i = 1; i <= n; ++i) if (std::find(in.begin(), in.end(), i) == in.end()) out.push_back(i);
 	return out;
 }
-// the splits whose sums differ least: the seed picks one. flex: any within the tolerance, when there is one
-std::vector<int32_t> Split(const std::vector<float>& value, int32_t k, float flex, Rng& rng) {
+// the splits whose sums differ least: the seed picks one
+std::vector<int32_t> Split(const std::vector<float>& value, int32_t k, Rng& rng) {
 	float total = 0, best = std::numeric_limits<float>::infinity();
 	for (const float v : value) total = total + v;
-	std::vector<std::vector<int32_t>> least, within;
+	std::vector<std::vector<int32_t>> least;
 	for (const std::vector<int32_t>& s : Subsets(static_cast<int32_t>(value.size()), k)) {
 		float sum = 0;
 		for (const int32_t i : s) sum = sum + value[i - 1];
 		const float d = std::fabs(total - sum - sum);
-		if (flex >= 0 && d <= flex * total + TIE) within.push_back(s);
 		if (d < best - TIE) {
 			best = d;
 			least = {s};
@@ -45,8 +50,81 @@ std::vector<int32_t> Split(const std::vector<float>& value, int32_t k, float fle
 			least.push_back(s);
 		}
 	}
-	const std::vector<std::vector<int32_t>>& list = within.empty() ? least : within;
-	return list[rng.Next(static_cast<int32_t>(list.size())) - 1];
+	return least[rng.Next(static_cast<int32_t>(least.size())) - 1];
+}
+// how many ways there are to fill teams of these sizes, counted no further than past ALL_DEALS
+int64_t DealCount(const std::vector<int32_t>& size) {
+	int64_t count = 1, placed = 0;
+	for (const int32_t members : size) {
+		int64_t choose = 1;
+		for (int64_t i = 1; i <= members; ++i) {
+			choose = choose * (placed + i) / i;
+			if (choose > ALL_DEALS) return choose;
+		}
+		placed += members;
+		count *= choose;
+		if (count > ALL_DEALS) return count;
+	}
+	return count;
+}
+// the team of each player, for every deal weighed
+std::vector<std::vector<int32_t>> Deals(const std::vector<float>& value, const std::vector<int32_t>& size, Rng& rng) {
+	std::vector<std::vector<int32_t>> out;
+	const int32_t n = static_cast<int32_t>(value.size());
+	std::vector<int32_t> deal(n, 0), room = size;
+	if (DealCount(size) <= ALL_DEALS) {
+		const auto Rec = [&](const auto& self, int32_t player) -> void {
+			if (player == n) {
+				out.push_back(deal);
+				return;
+			}
+			for (size_t t = 0; t < room.size(); ++t) {
+				if (room[t] == 0) continue;
+				--room[t];
+				deal[player] = static_cast<int32_t>(t);
+				self(self, player + 1);
+				++room[t];
+			}
+		};
+		Rec(Rec, 0);
+		return out;
+	}
+	// greedy: the best rated first, each to the weakest team with room
+	std::vector<int32_t> order(n);
+	std::iota(order.begin(), order.end(), 0);
+	std::stable_sort(order.begin(), order.end(), [&value](int32_t a, int32_t b) { return value[a] > value[b]; });
+	std::vector<double> sum(size.size(), 0.0);
+	for (const int32_t player : order) {
+		size_t pick = size.size();
+		for (size_t t = 0; t < size.size(); ++t)
+			if (room[t] > 0 && (pick == size.size() || sum[t] < sum[pick])) pick = t;
+		--room[pick];
+		sum[pick] += value[player];
+		deal[player] = static_cast<int32_t>(pick);
+	}
+	out.push_back(deal);
+	std::vector<int32_t> seats;
+	for (size_t t = 0; t < size.size(); ++t) seats.insert(seats.end(), size[t], static_cast<int32_t>(t));
+	for (int i = 0; i < SAMPLES; ++i) out.push_back(seats = Shuffle(seats, rng));
+	return out;
+}
+// the deals that leave the teams' rating sums most even; flex: any that keeps 95 % of the best. The seed picks one
+std::vector<int32_t> EvenDeal(const std::vector<float>& value, const std::vector<int32_t>& size, bool flex, Rng& rng) {
+	const std::vector<std::vector<int32_t>> deals = Deals(value, size, rng);
+	std::vector<double> spread;
+	double best = std::numeric_limits<double>::infinity();
+	for (const auto& deal : deals) {
+		std::vector<double> sum(size.size(), 0.0);
+		for (size_t i = 0; i < deal.size(); ++i) sum[deal[i]] += value[i];
+		double squares = 0;
+		for (const double v : sum) squares += v * v;
+		spread.push_back(squares);
+		best = std::min(best, squares);
+	}
+	const double limit = best + (flex ? FLEX_PER_PLAYER * static_cast<double>(value.size()) : EVEN_TIE);
+	std::vector<size_t> even;
+	for (size_t i = 0; i < deals.size(); ++i) if (spread[i] <= limit) even.push_back(i);
+	return deals[even[rng.Next(static_cast<int32_t>(even.size())) - 1]];
 }
 std::vector<float> Ratings(const std::vector<Army>& armies) {   // an army without one: the median
 	std::vector<float> known, out;
@@ -217,28 +295,32 @@ Layout Assign(const Spec& spec) {
 		const std::vector<int32_t> g = AutoTeams(spec.autoTeam, first, spec.centreX, spec.centreZ);
 		std::vector<int32_t> points[2];
 		for (int32_t i = 1; i <= n; ++i) points[g[i - 1] - 1].push_back(i);
-		const std::vector<int32_t> one = Split(Ratings(spec.armies), static_cast<int32_t>(points[0].size()), -1, rng);
+		const std::vector<int32_t> one = Split(Ratings(spec.armies), static_cast<int32_t>(points[0].size()), rng);
 		const std::vector<int32_t> a = Shuffle(points[0], rng), b = Shuffle(points[1], rng);
 		Seat(out, one, a, 1);
 		Seat(out, Rest(one, n), b, 2);               // DESIGN: the two teams
 		return out;
 	}
-	// R3: teams by the pattern, or two whose ratings differ least; then two groups of points whose quality differs least
-	std::vector<int32_t> one;
-	if (spec.autoTeam == "odd_even") {
-		for (const int32_t i : slots) if (i % 2 == 1) one.push_back(i);   // DESIGN: the odd slots
-	} else {
-		one = Split(Ratings(spec.armies), (n + 1) / 2, -1, rng);          // DESIGN: the larger half
+	// PARITY:MCH-005 R3 (FAF lobby.lua AssignRandomStartSpots): a team belongs to its start spots, the players are dealt
+	// over them by rating alone. Army i sits on point i: the pattern odd_even, else the lobby's team there; else alone
+	std::map<int32_t, size_t> teamAt;
+	std::vector<std::vector<int32_t>> spots;
+	for (const int32_t i : slots) {
+		int32_t key = i;
+		if (spec.autoTeam == "odd_even") key = i % 2;                                 // DESIGN: the two teams
+		else if (spec.alliances.size() == spec.armies.size()) key = spec.alliances[i - 1];
+		const auto at = teamAt.emplace(key, spots.size());
+		if (at.second) spots.emplace_back();
+		spots[at.first->second].push_back(i);
 	}
-	std::vector<float> quality;
-	for (int32_t i = 0; i < n; ++i) {
-		const float dx = spec.points[i].x - spec.centreX, dz = spec.points[i].z - spec.centreZ;
-		quality.push_back(std::sqrt(dx * dx + dz * dz));
+	std::vector<int32_t> size;
+	for (const auto& team : spots) size.push_back(static_cast<int32_t>(team.size()));
+	const std::vector<int32_t> deal = EvenDeal(Ratings(spec.armies), size, spec.mode == "balanced_flex", rng);
+	for (size_t t = 0; t < spots.size(); ++t) {
+		std::vector<int32_t> members;
+		for (const int32_t i : slots) if (deal[i - 1] == static_cast<int32_t>(t)) members.push_back(i);
+		Seat(out, members, Shuffle(spots[t], rng), static_cast<int32_t>(t) + 1);
 	}
-	const std::vector<int32_t> s = Split(quality, static_cast<int32_t>(one.size()), spec.mode == "balanced_flex" ? spec.flexTolerance : -1.0f, rng);
-	const std::vector<int32_t> a = Shuffle(s, rng), b = Shuffle(Rest(s, n), rng);
-	Seat(out, one, a, 1);
-	Seat(out, Rest(one, n), b, 2);                   // DESIGN: the two teams
 	return out;
 }
 

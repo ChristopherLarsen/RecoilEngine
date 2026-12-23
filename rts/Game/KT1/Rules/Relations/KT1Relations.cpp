@@ -200,33 +200,29 @@ void Relations::Publish(int32_t a, int32_t b, bool on) {
 	Doors::TeamParam(b, ("mch_offer_order_" + std::to_string(a)).c_str(), sequence);
 }
 
-const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
-	done = false;
+// what stands between `a` and an alliance with `b`, for an offer and for its acceptance alike
+const char* Relations::MayAlly(int32_t a, int32_t b) const {
 	if (a == b || GaiaArmy(a) || GaiaArmy(b) || !teamHandler.IsValidTeam(a) || !teamHandler.IsValidTeam(b)) return "no such army";
 	// 15-008: a defeated team may still have units during the grace period. Civilian teams never negotiate.
 	const auto active = MatchEndApi::InPlay();
 	const auto participating = [&active](int32_t t) { return std::find(active.begin(), active.end(), t) != active.end(); };
 	if (Out(a) || Out(b) || !participating(a) || !participating(b)) return "only participating armies can form an alliance";
 	if (state.locked) return LOCKED;
-	if (state.Offered(a, b)) return "already offered";          // one standing offer per army
 	if (state.Refuses(b, a)) {
 		LOG("[MCH] %s: %s is ignoring your alliance offers", ArmyName(a).c_str(), ArmyName(b).c_str());
 		return "that army refuses offers from you";
 	}
 	if (MatchEndApi::Computer(b)) return "an AI army accepts no offer";   // DS-000059: a taken-over army too
 	if (Allied(a, b)) return "already allied";
+	return nullptr;
+}
+
+const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
+	done = false;
+	if (const char* why = MayAlly(a, b)) return why;
+	if (state.Offered(a, b)) return "already offered";          // one standing offer per army
+	// PARITY:MCH-004-I crossing offers both stay pending: only an acceptance forms the alliance
 	done = true;
-	if (state.Offered(b, a)) {                                  // both offer: allied at once
-		state.offers[a].erase(b);
-		state.offers[b].erase(a);
-		Publish(a, b, false);
-		Publish(b, a, false);
-		SetRelation(a, b, true);
-		for (const auto& [team, id] : state.Renewals(a, b)) MarkRenew(team, id);   // PARITY: the new ally sees the markers
-		LOG("[MCH] armies %d and %d are allied", a, b);
-		LOG("[MCH] %s accepted the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
-		return "allied";
-	}
 	state.offers[a].insert(b);
 	Publish(a, b, true);
 	LOG("[MCH] %s offers an alliance to %s", ArmyName(a).c_str(), ArmyName(b).c_str());
@@ -235,7 +231,18 @@ const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 
 const char* Relations::Accept(int32_t a, int32_t b, bool& done) {
 	done = false;
-	return state.Offered(b, a) ? Offer(a, b, done) : "no offer";
+	if (!state.Offered(b, a)) return "no offer";
+	if (const char* why = MayAlly(a, b)) return why;
+	done = true;
+	state.offers[a].erase(b);
+	state.offers[b].erase(a);
+	Publish(a, b, false);
+	Publish(b, a, false);
+	SetRelation(a, b, true);
+	for (const auto& [team, id] : state.Renewals(a, b)) MarkRenew(team, id);   // PARITY: the new ally sees the markers
+	LOG("[MCH] armies %d and %d are allied", a, b);
+	LOG("[MCH] %s accepted the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+	return "allied";
 }
 
 void Relations::Reject(int32_t a, int32_t b) {

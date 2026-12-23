@@ -234,8 +234,9 @@ public:
 	// Spring.ValidUnitID, teamOf(p) its team; restore(p, wait) gives the orders, before the producer is marked restored
 	// (as the Lua: an AllowUnitCreation during those orders still sees it waiting). One order of a producer at a time, the first
 	// refused first: the next when that one has started (its row is gone) or had `settle` frames to. Returns the producers restored.
+	// PARITY:MCH-003-B a held producer asks again only every `retry` frames, counted from its order's first refusal
 	std::vector<int32_t> Restores(const World& w, int32_t frame, int32_t settle, const std::function<bool(int32_t)>& valid,
-		const std::function<int32_t(int32_t)>& teamOf, const std::function<void(int32_t, const Wait&)>& restore) {
+		const std::function<int32_t(int32_t)>& teamOf, const std::function<void(int32_t, const Wait&)>& restore, int32_t retry = 1) {
 		std::vector<int32_t> out;
 		std::vector<int32_t> keys;
 		for (const auto& kv : waiting) keys.push_back(kv.first);
@@ -245,7 +246,7 @@ public:
 			if (!valid(p)) { waiting.erase(it); continue; }
 			const std::vector<Wait>& rows = it->second;
 			const auto next = std::find_if(rows.begin(), rows.end(), [](const Wait& r) { return !r.restored; });
-			if (next == rows.end()) continue;
+			if (next == rows.end() || (retry > 1 && (frame - next->since) % retry != 0)) continue;
 			const bool held = std::any_of(rows.begin(), rows.end(), [&](const Wait& r) { return r.restored && frame - r.restoredAt < settle; });
 			if (!held && !AtCap(w, teamOf(p), 0, CostMilli(next->def))) {
 				const Wait copy = *next;

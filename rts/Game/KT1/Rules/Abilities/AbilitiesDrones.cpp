@@ -115,13 +115,15 @@ void Abilities::Finished(int32_t id, int32_t def) {
 	AB::Station& s = state.stations[id];
 	s.want = n;
 	s.serial = state.nextSerial++;
-	if (state.handing) {   // SPC-016 R5: the old station's drones; the missing ones under R3
+	if (state.handing) {   // SPC-016 R5: the old station's drones
 		s.drones = *state.handing;
 		state.handing.reset();
 		for (const int32_t d : s.drones) {
 			state.droneOwner[d] = id;
 			if (CUnit* du = Doors::Unit(d)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the new owner
 		}
+		// PARITY:SPC-016-I the finished upgrade's further drone is there at once, at no cost
+		while (static_cast<int32_t>(s.drones.size()) < n && SpawnDrone(id)) {}
 	} else {
 		for (int32_t k = 0; k < n; ++k) SpawnDrone(id);
 	}

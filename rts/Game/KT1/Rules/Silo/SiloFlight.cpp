@@ -168,7 +168,8 @@ void Silo::DamageFeatures(int32_t owner, const Def& d, const float (&pos)[3], fl
 	}
 }
 
-// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); an instant strategic band bypasses the bubbles, a slow one is met by them (SI::Zone::Slow); allies only when the def is friendly (08-003, DS-000038)
+// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); an instant strategic band bypasses the bubbles, a slow one is met by them
+// (SI::Zone::Slow); both hit every side whatever the def's friendly flag says (PARITY:SPC-013-F, NukeDamage.lua:31, 46, 49)
 void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const Def& d = state.Of(w.def);
 	const SI::Zone& zone = b.inner ? d.inner : d.outer;
@@ -179,12 +180,12 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	ShieldsApi::Nuclear(!slow);
 	int32_t blast = 0;
 	if (slow) {
-		const int32_t ally = d.friendly ? Core::Shields::EVERY_ARMY : w.ally;   // PARITY: NukeDamage.lua:46, 49: damageAllies true, so every army's bubbles
+		const int32_t ally = Core::Shields::EVERY_ARMY;   // PARITY: NukeDamage.lua:46, 49: damageAllies true, so every army's bubbles
 		blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, base, ally, owner) : ShieldsApi::Ring(pos, b.lo * MU, b.hi * MU, base, ally, owner);
 	}
 	for (const int32_t id : InBlast(pos, b.lo, b.hi, MU)) {
 		const float damage = slow ? ShieldsApi::Shelter(blast, id, base) : base;
-		Damage(w.owner, w.ally, d.friendly, id, damage);   // DS-000038: the def's flag, not always
+		Damage(w.owner, w.ally, true, id, damage);   // only a tactical hit reads the def's friendly flag
 	}
 	ShieldsApi::Nuclear(false);
 	DamageFeatures(w.owner, d, pos, b.lo, b.hi, base);

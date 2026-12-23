@@ -342,6 +342,22 @@ KT1_CASE("UCAP-CORE-TWO-ORDERS-SETTLE", "a restored order that never starts (can
 	KT1_CHECK(given == std::vector<int32_t>({5, 5, 6}));
 }
 
+KT1_CASE("UCAP-CORE-RETRY", "MCH-003-B: a held factory's order comes back only on its retry frames") {
+	Fake f;
+	f.live[0] = 1;
+	Cap cap;
+	cap.Start({0}, true, 1);
+	cap.Created(11, 5, 0);
+	cap.AllowCreation(f.w, 5, 100, 0, false, 0, 0, 0, 0, 7);
+	cap.SetCap(f.w, 0, 3);
+	std::vector<int32_t> at;
+	for (int32_t frame = 20; frame <= 67 && at.empty(); ++frame) {   // the cap frees between two retries
+		cap.Restores(f.w, frame, 30, [](int32_t) { return true; }, [](int32_t) { return 0; },
+			[&](int32_t, const Wait&) { at.push_back(frame); }, 30);
+	}
+	KT1_CHECK(at == std::vector<int32_t>({37}));
+}
+
 KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with system then MATCH family precedence") {
 	using namespace KT1::Core::Registry;
 	const std::string marker = DefaultOnArchiveMarker("unitcap");
