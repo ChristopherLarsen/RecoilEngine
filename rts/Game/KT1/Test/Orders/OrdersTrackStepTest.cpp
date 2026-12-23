@@ -383,7 +383,7 @@ KT1_RATE_CASE("ORD-TRK-STEP-STUN", "a stunned unit's clocks wait") {
 
 KT1_RATE_CASE("ORD-TRK-STEP-TURN", "a unit turning before it drives off is not stuck, for one whole turn after the order") {
 	Sim sim(testCase.StepsPerSecond());
-	Unit& u = sim.Mover(3);
+	Unit& u = sim.Mover(3, FOLLOWER);   // the fork's move type: the only one that reports a turn (RouteFacts)
 	u.route.turning = true;
 	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
 	u.route.fullTurn = static_cast<float>(giveUp * 2);
@@ -391,6 +391,12 @@ KT1_RATE_CASE("ORD-TRK-STEP-TURN", "a unit turning before it drives off is not s
 	KT1_CHECK(sim.failed.empty());
 	sim.Run(giveUp * 2 + 1, giveUp * 4);                          // it still turns in one place: the clocks run
 	KT1_CHECK_EQ(sim.failed.size(), 1u);
+	// the same unit standing without a turn is stuck at the stale step
+	Sim stands(testCase.StepsPerSecond());
+	stands.Mover(3, FOLLOWER).route.fullTurn = static_cast<float>(giveUp * 2);
+	stands.Run(0, giveUp * 2);
+	KT1_CHECK_EQ(stands.failed.size(), 1u);
+	KT1_CHECK(!stands.failed.empty() && stands.failed[0].step == static_cast<Step>(stands.run.params.stuckNoGain));
 }
 
 KT1_RATE_CASE("ORD-TRK-STEP-FRESH", "a ground mover's new move brings a pass forward one step, once") {
