@@ -22,6 +22,7 @@ struct UnitNow {                      // a live unit, read at the moment of the 
 	int32_t heading = 0;
 	bool beingBuilt = false;
 	bool crashing = false;            // shot down: falling, or just at the ground
+	enum class Footing : uint8_t { None, Land, Seabed } footing = Footing::None;   // the ground its movement layer has it stand on
 };
 
 // Where a unit is looked at: its top. A ship's position is under the waterline, but it shows above the water; a submerged

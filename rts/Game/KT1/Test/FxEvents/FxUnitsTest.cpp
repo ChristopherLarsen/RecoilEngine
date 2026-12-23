@@ -266,6 +266,40 @@ KT1_RATE_CASE("FXEV-DEATH-TIMED", "a wide structure's timed hits draw three plac
 	KT1_CHECK_EQ(r.state.pending[0].set, r.defs.death.timedSet);
 }
 
+KT1_RATE_CASE("FXEV-DEATH-SEABED", "a unit that stands on the ground in water neither sinks nor has the water blast; afloat or under way it has") {
+	using Footing = UnitNow::Footing;
+	struct Place { int32_t def; Footing footing; float y; const char* blast; bool sinks; };     // y: elmos; the floor is 5 map units down
+	for (const Place& place : {Place{2, Footing::None, 0.0f, "W", true}, Place{2, Footing::None, -20.0f, "", true},
+			Place{2, Footing::Seabed, -5.0f, "", false}, Place{2, Footing::Seabed, -8.0f, "", false},
+			Place{2, Footing::Seabed, -40.0f, "", false}, Place{2, Footing::Land, -4.0f, "S", false},
+			Place{1, Footing::Seabed, -5.0f, "", false}, Place{1, Footing::None, 0.0f, "W", false}}) {
+		Rig r;
+		r.AllRows();
+		Units(r);
+		DeathConfig& c = r.config.death;
+		c.selection.push_back({"water", 0.0f, -1.0f, "W", "", 0.0f});
+		c.sink_above_set = c.sink_surface_set = c.sink_burst_set = "SINK";
+		c.one_timeline = true;
+		DeathData(r);
+		r.Init();
+		UnitNow u = Land(place.def);
+		u.pos.y = place.y;
+		u.footing = place.footing;
+		r.world.ground = place.footing == Footing::None ? -40.0f : place.y;
+		OnUnitDestroyed(r.Env(10), {7, u});
+		std::string blast;
+		bool sinks = false;
+		for (const PendingSet& p : r.state.pending) {
+			const std::string& set = r.defs.death.sets[p.set];
+			if (set == "SINK") sinks = true;
+			else if (set == "S" || set == "W") blast += set;
+		}
+		KT1_CHECK_EQ(blast, std::string(place.blast));
+		KT1_CHECK_EQ(sinks, place.sinks);
+		KT1_CHECK(r.Get<CritDeath>().mainS >= 0.0f);          // the hull's flash comes all the same
+	}
+}
+
 KT1_RATE_CASE("FXEV-DAMAGE", "a damaged unit's states spawn by the scan, repeat, and stop when it heals") {
 	Rig r;
 	Units(r);

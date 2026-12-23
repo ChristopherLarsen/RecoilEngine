@@ -230,7 +230,12 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const Vec3& p = in.now.pos;
 	const float mu = c.map_unit;
 	const float sx = in.now.box[0] / mu, sy = in.now.box[1] / mu, sz = in.now.box[2] / mu;
-	const DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	// PARITY: a unit that stands on the ground in water is on the original's Land layer in the shallows, on Seabed below its switch
+	// depth (faf-re unit/CUnitMotion.cpp:2129, :2141). Seabed has no blast by layer (lua/defaultexplosions.lua:233-315), as Sub here,
+	// and neither sinks (lua/sim/Unit.lua:1980-1985)
+	const bool stands = in.now.footing != UnitNow::Footing::None && (layer == DeathLayer::Water || layer == DeathLayer::Sub);
+	if (stands) layer = in.now.footing == UnitNow::Footing::Land ? DeathLayer::Land : DeathLayer::Sub;
 	times.bound = c.bound_xz_factor * (sx + sz);
 	const SynUnitDef* def = UnitDef(env, in.now.defId);
 	// PARITY: the death threads of UEL0401, URL0402, XRL0403, UAL0401, XSL0401 and the deputies' SCUDeath01 ask for no layer: they play
@@ -277,7 +282,7 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (parts.base >= 0) Later(env, at, parts.base, in, middle, times.bound);
 	if (parts.extra >= 0) Later(env, at, parts.extra, in, middle, times.bound);
 	times.main = at - env.step;
-	QueueSinkSets(env, in, layer, sx, sy, sz);
+	if (!stands) QueueSinkSets(env, in, layer, sx, sy, sz);
 	return times;
 }
 

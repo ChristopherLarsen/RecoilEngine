@@ -5,6 +5,7 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 
 #include <algorithm>
+#include <string_view>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/DisplayEvents.h"
@@ -22,6 +23,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -69,6 +71,10 @@ UnitNow NowOf(const CUnit& u) {
 	n.heading = u.heading;
 	n.beingBuilt = u.beingBuilt;
 	n.crashing = u.IsCrashing();
+	if (u.pos.y < 0.0f) {     // one carried over water stands on nothing
+		const std::string_view layer = SupComLayer::Name(u);
+		n.footing = layer == "seabed" ? UnitNow::Footing::Seabed : layer == "land" ? UnitNow::Footing::Land : UnitNow::Footing::None;
+	}
 	return n;
 }
 
