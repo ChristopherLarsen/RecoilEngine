@@ -644,7 +644,7 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's own snap: a plant (3 squares) builds on
 	// the centre of the deposit or not at all. PARITY: a size 3 deposit at 200 (25 squares) has its low edge at 23.5, a tie to 24, so its
 	// centre is 25.5 squares, 204 (faf-re resource/CSimResources.cpp 18 to 30)
-	const Deposit hydro[] = {OnSquareCentre(Deposit{200, 200, 2, 2}, CELL)};
+	const Deposit hydro[] = {OnSquareCentre(Deposit{200, 200, 2, 2}, CELL, HYDRO_SQUARES)};
 	auto onHydro = [&](float x, float z) {
 		float sx = 0, sz = 0;
 		SnapKind(x, z, 3, 3, 0, CELL, true, sx, sz);
@@ -659,22 +659,27 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 // An extractor's order must nest its footprint with the deposit (faf-re resource/CSimResources.cpp 220 to 244)
 KT1_CASE("BLD-SNAP-DEPOSIT", "a map's deposit stands on a square's centre; one extractor site fits it, and storages stand skirt to skirt around it") {
 	constexpr float CELL = 16, SKIRT = 16;
-	const Deposit small = OnSquareCentre(Deposit{952, 184}, CELL);   // as our maps write one: the centre of a 16-elmo cell
-	KT1_CHECK(small.x == 956 && small.z == 188 && small.nx == 1 && small.nz == 1);
-	const Deposit same = OnSquareCentre(small, CELL);
+	// as our maps write one: the centre of a 16-elmo cell. PARITY: 952 and 184 are 119 and 23 squares; the low edges 118.5 and 22.5 are
+	// ties and go to the even lines 118 and 22, so the centres are 948 and 180 (faf-re resource/CSimResources.cpp 18 to 30)
+	const Deposit small = OnSquareCentre(Deposit{952, 184}, CELL, MASS_SQUARES);
+	KT1_CHECK(small.x == 948 && small.z == 180 && small.nx == 1 && small.nz == 1);
+	float ox = 0, oz = 0;
+	SnapKind(952, 184, 1, 1, 0, CELL, true, ox, oz);
+	KT1_CHECK(ox == small.x && oz == small.z);                       // an order at the map's own point builds on it
+	const Deposit same = OnSquareCentre(small, CELL, MASS_SQUARES);
 	KT1_CHECK(same.x == small.x && same.z == small.z);               // one that stands there stays
-	const Deposit loose = OnSquareCentre(Deposit{945, 190}, CELL);   // no size: the cell that holds the point, as before
+	const Deposit loose = OnSquareCentre(Deposit{945, 190}, CELL, MASS_SQUARES);   // no size: the cell that holds the point, as before
 	KT1_CHECK(loose.x == small.x && loose.z == small.z);
 	const Deposit points[] = {small};
 	int fits = 0;
 	for (float x = 930; x < 980; x += 1) {
 		float bx = 0, bz = 0;
-		SnapKind(x, 188, 1, 1, 0, CELL, true, bx, bz);
+		SnapKind(x, small.z, 1, 1, 0, CELL, true, bx, bz);
 		if (Find(points, Around(bx, bz, FootprintHalf(1, 1, 0)), CELL) < 0) continue;
 		++fits;
 		KT1_CHECK(bx == small.x && bz == small.z);
 	}
-	KT1_CHECK_EQ(fits, 7);                                            // PARITY: ties to the even line (faf-re sim/STIMap.cpp 3209 to 3217): both ends of the square go to its neighbours
+	KT1_CHECK_EQ(fits, 9);                                            // PARITY: ties to the even line (faf-re sim/STIMap.cpp 3209 to 3217): 118 is even, so both ends of the square, 944 and 952, are its own
 	const Rect block = Around(small.x, small.z, FootprintHalf(1, 1, 0)), skirt = Site(small.x, small.z, SKIRT / 2);
 	for (const auto& [dx, dz] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
 		float bx = 0, bz = 0;
@@ -776,6 +781,29 @@ KT1_CASE("BLD-002-P", "BLD-002 v3 R3b: a kind that does not level is not refused
 	KT1_CHECK(MakeKind(d, PlacementConfig{}).levels);
 	d.levels = false;
 	KT1_CHECK(!MakeKind(d, PlacementConfig{}).levels);
+}
+
+// PARITY: faf-re sim/STIMap.cpp 3555 to 3590 (a kind that levels: the ring) and 3503 to 3524 (one that does not: the area). A skirt of
+// 2 squares round a footprint of 1 at 204 is [24.5, 26.5] squares: both edges lose the half, so 24 and 26; the ring is 23 and 27
+KT1_CASE("BLD-002-HALF", "a skirt that ends on half squares is tested on whole height points: its edges without their fraction") {
+	const auto at = [](bool levels, float steep) {
+		Kind k;
+		k.structure = k.fine = k.layers.land = true;
+		k.xsize = k.zsize = 1;
+		k.variation = 8;
+		k.skirtX = k.skirtZ = k.placeX = k.placeZ = 16;
+		k.levels = levels;
+		SiteValues v;
+		v.mapX = v.mapZ = 1024;
+		float bx = 0, bz = 0;
+		const Reason why = CheckGround(k, 203, 203, 0, v, [=](float x, float) { return x == steep ? 104.0f : 80.0f; }, bx, bz);   // one line of points differs
+		KT1_CHECK(bx == 204 && bz == 204);
+		return why;
+	};
+	for (const float line : {184.0f, 216.0f}) KT1_CHECK(at(true, line) == Reason::TOO_STEEP);                      // squares 23 and 27
+	for (const float line : {176.0f, 188.0f, 220.0f, 224.0f}) KT1_CHECK(at(true, line) == Reason::NONE);           // beyond, and half way between points
+	for (const float line : {192.0f, 200.0f, 208.0f}) KT1_CHECK(at(false, line) == Reason::TOO_STEEP);             // squares 24 to 26
+	for (const float line : {184.0f, 196.0f, 212.0f, 216.0f}) KT1_CHECK(at(false, line) == Reason::NONE);
 }
 
 // BLD-002 v3 R3 beyond the cases of the text: a kind of 2 by 2 squares with a skirt of 4 by 4 and a limit of 1 map unit

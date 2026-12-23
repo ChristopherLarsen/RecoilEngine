@@ -76,9 +76,9 @@ Rect DepositRect(const Deposit& d, float cell) {
 	return Around(d.x, d.z, half);
 }
 
-Deposit OnSquareCentre(const Deposit& deposit, float cell) {
+Deposit OnSquareCentre(const Deposit& deposit, float cell, int squares) {
 	const Rect r = DepositRect(deposit, cell);
-	const auto centre = [](float lo, float hi) { return (std::floor((lo + hi) * HALF / SQUARE) + HALF) * SQUARE; };
+	const auto centre = [squares](float lo, float hi) { return SnapSquareLine((lo + hi) * HALF, squares); };
 	return {centre(r.x1, r.x2), centre(r.z1, r.z2), std::max(1, deposit.nx), std::max(1, deposit.nz)};
 }
 

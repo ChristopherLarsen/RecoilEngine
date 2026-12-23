@@ -83,9 +83,9 @@ Sender Player(int32_t id) {
 }
 
 // what the map gives, on the centres of squares
-static std::vector<Core::Placement::Deposit> Centred(std::vector<Core::Placement::Deposit> points) {
+static std::vector<Core::Placement::Deposit> Centred(std::vector<Core::Placement::Deposit> points, int squares) {
 	const float cell = DepositCell();
-	for (auto& p : points) p = Core::Placement::OnSquareCentre(p, cell);
+	for (auto& p : points) p = Core::Placement::OnSquareCentre(p, cell, squares);
 	return points;
 }
 
@@ -98,7 +98,7 @@ std::vector<Core::Placement::Deposit> MapPoints() {
 		Data::Node root;
 		if (!file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return out;
 		AppendDeposits(out, root.Find("points"));
-		return Centred(std::move(out));
+		return Centred(std::move(out), Core::Placement::MASS_SQUARES);
 	}
 	if (!CFileHandler::FileExists(OLDER, SPRING_VFS_MAP)) return out;
 	LuaParser parser(OLDER, SPRING_VFS_MAP, SPRING_VFS_MAP);
@@ -108,7 +108,7 @@ std::vector<Core::Placement::Deposit> MapPoints() {
 		const LuaTable p = list.SubTable(i);
 		out.push_back({p.GetFloat(1, p.GetFloat("x", 0.0f)), p.GetFloat(2, p.GetFloat("z", 0.0f)), p.GetInt(3, 0), p.GetInt(4, 0)});   // DESIGN: x, z, cells
 	}
-	return Centred(std::move(out));
+	return Centred(std::move(out), Core::Placement::MASS_SQUARES);
 }
 std::vector<Core::Placement::Deposit> MapHydroPoints() {
 	std::vector<Core::Placement::Deposit> out;
@@ -116,9 +116,9 @@ std::vector<Core::Placement::Deposit> MapHydroPoints() {
 	CFileHandler file("mapconfig/m2_resource_points.json", SPRING_VFS_MAP);
 	std::string text, error;
 	Data::Node root;
-	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return Centred(std::move(out));
+	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return Centred(std::move(out), Core::Placement::HYDRO_SQUARES);
 	AppendDeposits(out, root.Find("hydrocarbon"));
-	return Centred(std::move(out));
+	return Centred(std::move(out), Core::Placement::HYDRO_SQUARES);
 }
 float DepositCell() {
 	constexpr float CELL = 16;   // DESIGN: the build grid where the table is missing

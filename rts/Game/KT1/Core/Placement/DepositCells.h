@@ -41,11 +41,13 @@ void SnapKind(float x, float z, int xsize, int zsize, int facing, float cell, bo
 
 Rect DepositRect(const Deposit& deposit, float cell);
 // A map's deposit as the rules use it: its size written out, and its centre on the centre of a square, where the original's
-// deposits are and where an extractor (1 square) and a hydrocarbon plant (3) snap. Our maps give points on square lines
-// PARITY: the original makes a deposit whole squares by the same rounding as a footprint (faf-re resource/CSimResources.cpp 18 to
-// 30, 114 to 118) and takes an extractor whose footprint nests with it (220 to 244; sim/STIMap.cpp 3694 to 3706). Any other
+// deposits are and where an extractor (1 square) and a hydrocarbon plant (3) snap. `squares`: the deposit's own size, one of these.
+// PARITY: the original makes a deposit whole squares by the same rounding as a footprint, a tie to the even line, so a mass point on
+// an odd square line, as our maps write them, is the square below it (faf-re resource/CSimResources.cpp 18 to 30, 114 to 118) and takes an extractor whose footprint nests with it (220 to 244; sim/STIMap.cpp 3694 to 3706). Any other
 // structure's skirt keeps half a square clear round a mass point (CSimResources.cpp 304 to 332): the 16 elmos of DepositRect
-Deposit OnSquareCentre(const Deposit& deposit, float cell);
+inline constexpr int MASS_SQUARES = 1;    // PARITY: an extractor's footprint and a mass marker's size
+inline constexpr int HYDRO_SQUARES = 3;   // PARITY: a hydrocarbon plant's footprint and its marker's size
+Deposit OnSquareCentre(const Deposit& deposit, float cell, int squares);
 // the first deposit (list order) nested with the footprint rectangle; -1: none
 int Find(std::span<const Deposit> deposits, const Rect& rect, float cell);
 // the deposit whose rectangle holds (x, z), within `slack` elmos; the nearer centre wins, then list order; -1: none

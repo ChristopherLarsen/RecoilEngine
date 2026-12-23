@@ -8,6 +8,7 @@
 #include "PlacementRules.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -62,9 +63,12 @@ Reason CheckGround(const Kind& k, float x, float z, int facing, const SiteValues
 	}
 	if (!skirt) return Reason::NONE;
 	const bool turned = (facing & 1) != 0;
-	const float out = k.levels ? v.stride : 0.0f;
-	const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + out, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + out;
-	const Rect at{bx - hx, bz - hz, bx + hx, bz + hz};
+	const float square = v.stride > 0 ? v.stride : 8.0f, out = k.levels ? square : 0.0f;
+	const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX), hz = 0.5f * (turned ? k.skirtX : k.skirtZ);
+	// PARITY: only whole height points are read: both edges of a skirt that ends on half squares lose their fraction, the high edge
+	// too, and the ring is one square outside those (faf-re STIMap.cpp 3503 to 3524, 3555 to 3590)
+	const auto line = [square](float edge) { return std::trunc(edge / square) * square; };
+	const Rect at{line(bx - hx) - out, line(bz - hz) - out, line(bx + hx) + out, line(bz + hz) + out};
 	// BP1a: water counts over the same points as the slope: a skirt with one point under water takes no land building, one with a
 	// point above the kind's own depth takes nothing that stands in water (faf-re STIMap.cpp 3683 to 3692)
 	const Heights hs = k.levels ? RingHeights(heightAt, at, v.stride) : AreaHeights(heightAt, at, v.stride);
