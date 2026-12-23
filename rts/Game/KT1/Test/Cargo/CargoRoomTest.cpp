@@ -198,7 +198,7 @@ KT1_CASE("CARGO-DROP-NEAREST", "an unload where nothing fits goes to the nearest
 	KT1_CHECK(both && both->x == 904 && both->z == 1000);       // both sides in one ring: the transport's side
 	int32_t asked = 0;
 	KT1_CHECK(!NearestDrop(point, west, 48, [&](DropPoint) { ++asked; return false; }));
-	KT1_CHECK_EQ(asked, 841);                                  // it gives up
+	KT1_CHECK_EQ(asked, 961);                                  // it gives up: the point and 15 rings
 }
 
 KT1_CASE("CARGO-DROP-TRANSPORT", "MO10a: the drop place suits the transport: its square, its slope of 0.25, water allowed (Unit.cpp:15560-15640)") {
@@ -220,6 +220,16 @@ KT1_CASE("CARGO-DROP-TRANSPORT", "MO10a: the drop place suits the transport: its
 	const auto standing = [](float x1, float, float x2, float) { return x1 < 820 && x2 > 820; };
 	KT1_CHECK(TransportFits(at, 4, 8, true, flat, standing));
 	KT1_CHECK(!TransportFits(at, 6, 8, true, flat, standing));
+	// a shore at x 800: a square across it fits neither way, so an order on it goes one step off, to the transport's side
+	const auto shore = [](float x, float) { return x < 800 ? -120.0f : 6.0f; };
+	const auto place = [&](DropPoint order, DropPoint from) {
+		return NearestDrop(order, from, 64, [&](DropPoint p) { return TransportFits(p, 4, 8, shore(order.x, order.z) < 0, shore, open); });
+	};
+	const auto dry = place({792, 800}, {2000, 800}), wet = place({792, 800}, {0, 800});
+	KT1_CHECK(dry && dry->x == 856 && dry->z == 800);
+	KT1_CHECK(wet && wet->x == 728 && wet->z == 800);          // ordered on water: it may hover over it
+	const auto land = place({808, 800}, {0, 800});
+	KT1_CHECK(land && land->x == 872);                         // ordered on land: never out to the water
 }
 
 KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; one past the room is refused") {

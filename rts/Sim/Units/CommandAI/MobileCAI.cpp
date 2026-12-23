@@ -2228,10 +2228,19 @@ bool CMobileCAI::FindNearestDropSpot(CUnit* unloadee, const float3& center, floa
 }
 
 
-// KT1 hook: MO10a, Core/Cargo/DropSearch.h TransportFits on this map
-bool CMobileCAI::TransportFitsAt(const float3& pos) const
+// KT1 hook: MO10a, the longer footprint side of an air transport in map squares: the original's own (customParams frm_footprint),
+// for the engine rounds a side of 3 or 7 up
+static int DropSide(const CUnit* owner)
 {
-	const int side = std::max(owner->xsize, owner->zsize);
+	const auto it = owner->unitDef->customParams.find("frm_footprint");
+	const int own = (it != owner->unitDef->customParams.end())? std::atoi(it->second.c_str()): 0;
+	return ((own > 0)? own: std::max(owner->xsize, owner->zsize));
+}
+
+// KT1 hook: MO10a, Core/Cargo/DropSearch.h TransportFits on this map
+bool CMobileCAI::TransportFitsAt(const float3& pos, bool waterOrder) const
+{
+	const int side = DropSide(owner);
 	const float half = 0.5f * side * SQUARE_SIZE;
 	if (pos.x < half || pos.z < half || pos.x > mapDims.mapx * SQUARE_SIZE - half || pos.z > mapDims.mapy * SQUARE_SIZE - half)
 		return false;
@@ -2239,7 +2248,7 @@ bool CMobileCAI::TransportFitsAt(const float3& pos) const
 	const auto tier = owner->unitDef->customParams.find("eco_tier");
 	const bool giant = (tier != owner->unitDef->customParams.end() && std::atoi(tier->second.c_str()) >= 4);   // PARITY: blueprints-units.lua:603, no CANLANDONWATER
 
-	return KT1::Core::Cargo::TransportFits({pos.x, pos.z}, side, SQUARE_SIZE, !giant,
+	return KT1::Core::Cargo::TransportFits({pos.x, pos.z}, side, SQUARE_SIZE, waterOrder && !giant,
 		[](float x, float z) { return CGround::GetHeightReal(x, z); },
 		[this](float x1, float z1, float x2, float z2) {
 			for (int z = static_cast<int>(z1 / SQUARE_SIZE); z < static_cast<int>(std::ceil(z2 / SQUARE_SIZE)); ++z) {
@@ -2258,9 +2267,10 @@ bool CMobileCAI::TransportFitsAt(const float3& pos) const
 
 bool CMobileCAI::FindTransportDropSpot(const float3& center, float3& found)
 {
-	const float step = std::max(owner->xsize, owner->zsize) * SQUARE_SIZE * KT1::Core::Cargo::DROP_STEP_SIDES;
+	const float step = DropSide(owner) * SQUARE_SIZE * KT1::Core::Cargo::DROP_STEP_SIDES;
+	const bool waterOrder = CGround::GetHeightReal(center.x, center.z) < 0.0f;   // PARITY: Unit.cpp:15569-15580, asked once, at the ordered point
 	const auto spot = KT1::Core::Cargo::NearestDrop({center.x, center.z}, {owner->pos.x, owner->pos.z}, step,
-		[this](const KT1::Core::Cargo::DropPoint& p) { return TransportFitsAt(float3(p.x, 0.0f, p.z)); });
+		[this, waterOrder](const KT1::Core::Cargo::DropPoint& p) { return TransportFitsAt(float3(p.x, 0.0f, p.z), waterOrder); });
 	if (!spot)
 		return false;
 
@@ -2566,7 +2576,7 @@ void CMobileCAI::UnloadLand(Command& c)
 		wantedPos.y -= transportee->radius;
 
 		const bool forTransport = DropsForTransport(owner);   // KT1 hook: MO10a
-		if (forTransport && !dropHere && !TransportFitsAt(wantedPos)) {
+		if (forTransport && !dropHere && !TransportFitsAt(wantedPos, CGround::GetHeightReal(wantedPos.x, wantedPos.z) < 0.0f)) {
 			// taken since the order was given: on to the nearest place that suits, if there is one
 			float3 spot;
 			if (FindTransportDropSpot(wantedPos, spot)) {
