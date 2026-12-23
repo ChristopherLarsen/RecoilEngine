@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Abilities core cases (SPC-016): the Kennel's drone kind, its live drones' share of the station's rate, and the save.
+// KT1 Abilities core cases (SPC-016): the Kennel's drone kind, who does its work, and the save.
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -23,14 +23,13 @@ KT1_CASE("ABILITIES-KENNEL-KIND", "a station's drone kind: its configured one wi
 	KT1_CHECK(!StationKind(std::nullopt, std::nullopt).has_value());
 }
 
-KT1_CASE("ABILITIES-KENNEL-SCALE", "a station assists at its live drones' exact share of its rate, capped at one (SPC-016)") {
-	KT1_CHECK_EQ(AssistScale(0, 1), 0.0f);
-	KT1_CHECK_EQ(AssistScale(1, 1), 1.0f);
-	KT1_CHECK_EQ(AssistScale(1, 2), 0.5f);
-	KT1_CHECK_EQ(AssistScale(2, 2), 1.0f);
-	KT1_CHECK_EQ(AssistScale(3, 2), 1.0f);
-	KT1_CHECK_EQ(AssistScale(0, 0), 1.0f);
-	KT1_CHECK_EQ(AssistScale(3, 0), 1.0f);
+KT1_CASE("ABILITIES-KENNEL-SCALE", "a station with drones does no work itself, one without works at its whole rate (SPC-008 v3 R2)") {
+	Def station;
+	KT1_CHECK(station.WorksItself());
+	for (const int32_t drones : {1, 2, 4}) {
+		station.drones = drones;
+		KT1_CHECK(!station.WorksItself());
+	}
 }
 
 KT1_CASE("ABILITIES-DRONE-DETACH", "a transferred or surviving drone leaves its owner, order and dock once") {

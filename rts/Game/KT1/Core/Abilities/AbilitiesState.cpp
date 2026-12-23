@@ -302,9 +302,4 @@ std::optional<Kind> StationKind(const std::optional<Kind>& configured, const std
 	return configured ? configured : droneDef;
 }
 
-float AssistScale(int32_t alive, int32_t want) {
-	if (want <= 0) return 1.0f;
-	return std::min(1.0f, std::max(0.0f, static_cast<float>(alive) / static_cast<float>(want)));
-}
-
 } // namespace KT1::Core::Abilities

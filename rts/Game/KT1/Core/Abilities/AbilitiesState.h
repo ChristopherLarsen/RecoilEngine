@@ -46,6 +46,9 @@ struct Def {
 	bool StationCanAssist(bool canAssist, bool factory) const {
 		return reach.has_value() && (canAssist || (factory && drones > 0));
 	}
+	// SPC-008 v3 R2: a station with drones builds and repairs only through them, each a builder at its own rate; one without works itself
+	// (faf-re CUnitPodAssist.cpp:338-347, 492-545, Unit.cpp:12917, 13386: only a POD or STATIONASSISTPOD looks for work)
+	bool WorksItself() const { return drones <= 0; }
 	bool DroneSwitch() const { return reach.has_value() && drones > 0; }   // DS-000144: a station that works itself has no drones to switch
 	template<class A> void Walk(A& a) {
 		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, command, preset);
@@ -321,7 +324,6 @@ float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacri
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none
 std::optional<Kind> StationKind(   // SPC-016: a station's drone kind, its own else the drone def's
 	const std::optional<Kind>& configured, const std::optional<Kind>& droneDef);
-float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a station's rate its live drones work at
 // 11-034: a scanned unit a station drone repairs itself: under construction, damaged, or mid-upgrade (the repair
 // speeds the upgrade). PARITY:faf-re CUnitPodAssist (the assist target resolve)
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading);
