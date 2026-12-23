@@ -57,6 +57,7 @@
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
 #include "Game/KT1/Core/Move/PathAhead.h"
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: counts set at 30 steps a second
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "Game/KT1/Core/Move/LayerTransition.h" // KT1 hook: 03-070 timed layer transition
 #include "System/SpringHash.h"
@@ -321,7 +322,7 @@ static constexpr int STRUCT_HANDOVER_FRAMES = GAME_SPEED / 2;
 static constexpr int STRUCT_HANDOVER_TIME = GAME_SPEED * 2;
 // frames an idle allied unit must stay in contact in front of a mover before it is asked to make way (PTH-002 R3:
 // the yield bound is PLACEHOLDER 30 ticks, and the idle unit still has to clear the mover's way)
-static constexpr int YIELD_DELAY_FRAMES = 4;
+static constexpr int YIELD_DELAY_FRAMES = KT1::Core::Rate::Of30(4, GAME_SPEED);
 CONFIG(bool, SupComYieldLog).defaultValue(false).description("supcom: log each make-way step of SupComGroundMoveType units (diagnosis; no effect on the game).");
 static bool yieldLogSquares = false;
 
@@ -387,7 +388,7 @@ static constexpr float LINEUP_MAX = SQUARE_SIZE;
 static constexpr float LINEUP_STEP = 0.25f;
 // a mover asks an idle unit on its line ahead to make way this many frames of travel before it reaches it, so the
 // yield is under way before contact (PTH-002 R3: yield_delay_max 30 ticks; PLACEHOLDER)
-static constexpr float YIELD_LOOKAHEAD_FRAMES = 20.0f;
+static constexpr float YIELD_LOOKAHEAD_FRAMES = KT1::Core::Rate::Of30(20, GAME_SPEED);
 
 CONFIG(bool, SupComPathSmooth).defaultValue(true).description("supcom: 1 (default) makes SupComGroundMoveType units steer to the farthest point of their path they reach in a straight line, on every move (Core/Move/PathAhead.h); 0 follows the 8-direction grid path point by point.");
 static bool PathSmoothOn() { static const SupComSimSwitch::Switch on{"SupComPathSmooth", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
@@ -397,7 +398,7 @@ static constexpr int SMOOTH_LINE_FRAMES = 7 * GAME_SPEED / 10;
 static constexpr int TICK_STEPS = GAME_SPEED / 10;
 static_assert(SMOOTH_LINE_FRAMES % TICK_STEPS == 0);   // a unit's looks stay on its own step of the tick
 // no point of the path in reach: frames until the next try (PLACEHOLDER)
-static constexpr int SMOOTH_RECHECK_FRAMES = 8;
+static constexpr int SMOOTH_RECHECK_FRAMES = KT1::Core::Rate::Of30(8, GAME_SPEED);
 
 CONFIG(bool, SupComExactGoal).defaultValue(true).description("supcom: a SupComGroundMoveType unit's move ends at its goal when its own footprint fits there; the engine widens the arrival radius by the footprint radius whenever its wider move class does not fit (PTH-001-F, PTH-003); 0 widens as before.");
 static bool ExactGoalOn() { static const SupComSimSwitch::Switch on{"SupComExactGoal", true}; return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
@@ -416,7 +417,7 @@ static constexpr float COVER_NEAR = 2.0f * SQUARE_SIZE;           // DESIGN: a s
 static constexpr float COVER_LANE_REACH = 8.0f * SQUARE_SIZE;     // DESIGN: standing units with centres this near the goal can close a lane
 static constexpr float COVER_LANE_SHIFT = 1.0f * SQUARE_SIZE;     // DESIGN: a lane may pass this far across itself from the goal (the goal-cell rest point)
 static constexpr float COVER_CLEARANCE = 1.0f * SQUARE_SIZE;      // PARITY G0-PTHSLIDE [crowd_on_goal] crossing_clearance 1.0 cell
-static constexpr int COVER_RECHECK_FRAMES = 15;   // DESIGN: how often a mover in contact near its goal looks at it again
+static constexpr int COVER_RECHECK_FRAMES = KT1::Core::Rate::Of30(15, GAME_SPEED);   // DESIGN: how often a mover in contact near its goal looks at it again
 static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a contact this near the goal is the first contact with its crowd
 static constexpr float COVER_CROSS_CLEAR = 0.5f * SQUARE_SIZE;    // DESIGN: the stop beyond the crowd keeps this clear of its footprints
 static constexpr float COVER_ROUTE_START = 2.0f * SQUARE_SIZE;    // DESIGN: the way round a crowd to its clear goal is chosen this near its circle
@@ -457,7 +458,7 @@ CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGr
 static bool YieldFineOn() { static const SupComSimSwitch::Switch on{"SupComYieldFine", true}; return on; }
 CONFIG(bool, SupComYieldReturn).defaultValue(false).description("supcom: an idle SupComGroundMoveType unit that made way for a mover (PTH-002 R3) goes back to its place once the mover has settled (R3a, pending the reference capture); 0 stays where it stepped to, as before.");
 static bool YieldReturnOn() { static const SupComSimSwitch::Switch on{"SupComYieldReturn", false}; return on; }
-static constexpr int YIELD_RETURN_DELAY_FRAMES = 30;   // DESIGN: PTH-002 v2 traffic.return_delay_max default 30 ticks: the mover has been at rest this long
+static constexpr int YIELD_RETURN_DELAY_FRAMES = KT1::Core::Rate::Of30(30, GAME_SPEED);   // DESIGN: PTH-002 v2 traffic.return_delay_max default 30 ticks: the mover has been at rest this long
 CONFIG(bool, SupComTurnGo).defaultValue(true).description("supcom: SupComGroundMoveType units with customParams.supcom_reverse_dist reverse to a goal behind them within that distance (else drive forwards), and units with customParams.supcom_turn_go_angle turn on the spot from rest until their heading is within that angle of their way before they move off; 0 (or no keys) keeps the engine's own reverse choice and moves off while turning, as before.");
 static bool TurnGoOn() { static const SupComSimSwitch::Switch on{"SupComTurnGo", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // a unit joins the queue this far before the gap along its axis, elmos (PLACEHOLDER: SF-PTH-002 counts arrival 2 cells
@@ -482,7 +483,7 @@ static bool GapPluggedOn() { static const SupComSimSwitch::Switch on{"SupComGapP
 static float StructGapWidth(const CUnit* u) { return std::max(u->unitDef->xsize, u->unitDef->zsize) * SQUARE_SIZE; }
 static bool StructGapOn() { static const SupComSimSwitch::Switch on{"SupComGapQueueStructures", true}; return on; }
 static constexpr int SGAP_MAX_LENGTH = 24;          // DESIGN: squares; a longer passage is a corridor, not a gap
-static constexpr int SGAP_SCAN_EVERY = 8;           // DESIGN: frames between looks ahead, spread over the units (cost)
+static constexpr int SGAP_SCAN_EVERY = KT1::Core::Rate::Of30(8, GAME_SPEED);           // DESIGN: frames between looks ahead, spread over the units (cost)
 static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far along its way a unit looks for such a gap
 static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
 // SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
@@ -554,7 +555,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	baseTurnRate = turnRate;
 	// MOV-PAR M-3 (parity plan 3): no turn inertia, the full turn rate from the first frame (was 0.333 of it per frame, 0.033 for
 	// ships); supcom_turn_accel (a share of the turn rate per frame) keeps a ramp for a def that wants one
-	turnAccelFactor = std::clamp(CustomParam(ud, "supcom_turn_accel", 1.0f), 0.001f, 1.0f);
+	turnAccelFactor = std::min(1.0f, std::clamp(CustomParam(ud, "supcom_turn_accel", 1.0f), 0.001f, 1.0f) * (30.0f / GAME_SPEED));   // KT1 lint: allow frame-literal the share is of a frame of 30
 	turnAccel = turnRate * turnAccelFactor;
 
 	// per second -> per frame; a missing settle means constant braking to rest
@@ -581,10 +582,10 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	// MOV-020 R3: moving on to a new point while driving, the speed dips to this fraction of the top speed for this many frames, then
 	// the unit accelerates again at its own rate (0 or no keys: no dip)
 	wpDip = std::clamp(CustomParam(ud, "supcom_wp_dip", 0.0f), 0.0f, 1.0f);
-	wpDipFrames = std::max(0, int(CustomParam(ud, "supcom_wp_dip_frames", 0.0f)));
+	wpDipFrames = KT1::Core::Rate::Of30(std::max(0, int(CustomParam(ud, "supcom_wp_dip_frames", 0.0f))), GAME_SPEED);
 	// MOV-020 R7: a replacing order while driving dips the speed to this fraction for this many frames (0 or no keys: none)
 	reorderDip = std::clamp(CustomParam(ud, "supcom_reorder_dip", 0.0f), 0.0f, 1.0f);
-	reorderDipFrames = std::max(0, int(CustomParam(ud, "supcom_reorder_dip_frames", 0.0f)));
+	reorderDipFrames = KT1::Core::Rate::Of30(std::max(0, int(CustomParam(ud, "supcom_reorder_dip_frames", 0.0f))), GAME_SPEED);
 	footprintX = std::max(0.0f, CustomParam(ud, "supcom_footprint_x", md->xsize * SQUARE_SIZE));
 	footprintZ = std::max(0.0f, CustomParam(ud, "supcom_footprint_z", md->zsize * SQUARE_SIZE));
 	backUpDist = KT1::Core::Move::BackUpDistance(CustomParam(ud, "supcom_backup_distance", -1.0f), reverseDist, std::max(BACKUP_DEPTHS * footprintZ, BACKUP_MIN));
@@ -1865,7 +1866,7 @@ bool CSupComGroundMoveType::SteersAhead() const
 static constexpr float DETOUR_LOOK = 16.0f * SQUARE_SIZE;   // DESIGN: how far ahead a crowd on the way is looked for
 static constexpr float DETOUR_GROW = 8.0f * SQUARE_SIZE;    // DESIGN: how far beyond that the rest of the crowd is gathered
 static constexpr float DETOUR_CLEAR = 0.5f * SQUARE_SIZE;   // DESIGN: the gap kept to the crowd's footprints going round it
-static constexpr int DETOUR_CHECK_FRAMES = 8;               // DESIGN: re-looked for this often while no detour is under way
+static constexpr int DETOUR_CHECK_FRAMES = KT1::Core::Rate::Of30(8, GAME_SPEED);               // DESIGN: re-looked for this often while no detour is under way
 static constexpr float DETOUR_GATHER_MAX = 64.0f * SQUARE_SIZE;  // DESIGN: the widest circle a crowd is gathered in (PTH-001-J's row is 24 cells long)
 static bool CrowdDetourOn() { static const SupComSimSwitch::Switch on{"SupComCrowdDetour", true}; return on; }
 // PTH-002 R3a, PTH-002-I: a single standing unit on the way is gone round from a distance as well, not slid round at contact
@@ -2115,7 +2116,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	// one standing unit with no way round it (a held gap, a wall beside it): the slide at contact as before, looked at again at
 	// the original's interval (the line on to the goal is the costly test)
 	if (seeds == 1)
-		scDetourCheckFrame = gs->frameNum + KT1::Core::Move::STANDER_RELOOK_FRAMES;
+		scDetourCheckFrame = gs->frameNum + KT1::Core::Move::StanderRelookSteps(GAME_SPEED);
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d a crowd on the way (%d standing), no open way round it", gs->frameNum, owner->id, seeds);
 	return false;
@@ -5341,7 +5342,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	// unit looks ahead 4 x the larger of its footprint and top speed and plans again round what stands there. A single unit in the open is
 	// gone round by CrowdDetour; this is for a held gap or lane with another way elsewhere (PTH-002-G).
 	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", true};
-	if (!through || (gs->frameNum + owner->id) % KT1::Core::Move::STANDER_RELOOK_FRAMES != 0)
+	if (!through || (gs->frameNum + owner->id) % KT1::Core::Move::StanderRelookSteps(GAME_SPEED) != 0)
 		return;
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
 		return;

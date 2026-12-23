@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
@@ -23,7 +24,7 @@
 namespace {
 	constexpr int IDLE_FRAMES = 1;    // PRF-002 v3 R2: the update that shows no change runs; idle (half rate) from the next tick
 	constexpr int HIT_FRAMES = 1;     // PRF-002 v1 R4: damage wakes the unit for the next tick
-	constexpr int SLEEP_FRAMES = 30;  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
+	constexpr int SLEEP_FRAMES = KT1::Core::Rate::Of30(30, GAME_SPEED);  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
 
 	int countFrame = -1;
 	int gTot = 0, gHalf = 0, aTot = 0, aHalf = 0;
