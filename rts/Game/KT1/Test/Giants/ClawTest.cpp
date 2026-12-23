@@ -114,6 +114,7 @@ KT1_RATE_CASE("GIANTS-CLAW-RATE", "RR-27: the reach out, the pull, the hits and 
 	KT1_CHECK(std::fabs(static_cast<float>(arrived) / sps - 2.1f) < 0.11f);   // a tick out, 160 elmos at 80 a second
 	KT1_CHECK_EQ((first - arrived) * 10, sps);
 	KT1_CHECK_EQ(second - first, sps);
+	KT1_CHECK(ClawHurtSteps(30) == sps && ClawHurtSteps(0) == sps && ClawHurtSteps(60) == 2 * sps);   // the def's count is of 30 a second
 	int nextGrab = 0;
 	KT1_CHECK(ClawTry(true, false, 0, nextGrab) == ClawGrab::Refuse && nextGrab * 2 == sps);
 }

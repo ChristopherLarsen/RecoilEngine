@@ -39,6 +39,8 @@ constexpr int CLAW_REST_TICKS = 5;              // PARITY:lua ADFTractorClaw OnI
 // PARITY:units ual0401 TractorDamageInterval, 10 ticks between two hits. The script waits for one more than that, and the
 // scheduler counts the tick of the call (faf-re CTaskThread.cpp: a yield of n resumes n - 1 ticks later)
 constexpr int CLAW_HURT_TICKS = 10;
+// the steps between two hits from a def's spc_tractor_damage_frames, which counts frames of 30 a second; 0: not given
+inline int ClawHurtSteps(float dataFrames) { return dataFrames > 0 ? Rate::Of30(static_cast<int>(dataFrames)) : ClawSteps(CLAW_HURT_TICKS); }
 
 enum class ClawGrab : int { Wait = 0, Refuse = 1, Take = 2 };
 
