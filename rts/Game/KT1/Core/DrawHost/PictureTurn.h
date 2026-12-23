@@ -50,4 +50,13 @@ namespace KT1::Core::DrawHost {
 			changed.wait(lock, [&] { return !flag; });
 		}
 	};
+
+	// Ends the first half of a picture; true if its fence was made. The fence belongs to the main thread from ReadDone on, which
+	// may delete and clear it at once: it is looked at before that, never after.
+	template<class Turn, class Fence>
+	bool HandOver(Turn& turn, const Fence& fence) {
+		const bool made = fence != nullptr;
+		turn.ReadDone();
+		return made;
+	}
 }

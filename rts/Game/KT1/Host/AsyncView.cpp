@@ -541,8 +541,8 @@ void Run(State* ptr) {
 				s.released = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 				glFlush();
 				const GLenum err = glGetError();
-				s.turn.ReadDone();   // the swap may take milliseconds and reads only the window
-				if (err != GL_NO_ERROR || !s.released || !::SwapBuffers(s.dc)) {
+				const bool fenced = Core::DrawHost::HandOver(s.turn, s.released);   // the swap may take milliseconds and reads only the window
+				if (err != GL_NO_ERROR || !fenced || !::SwapBuffers(s.dc)) {
 					s.fail = err ? int(err) : -1;
 					glFinish();
 					s.turn.Shown(lock);

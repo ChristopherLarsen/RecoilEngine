@@ -4,6 +4,7 @@
 #include <future>
 #include <thread>
 
+using KT1::Core::DrawHost::HandOver;
 using KT1::Core::DrawHost::PictureTurn;
 
 namespace {
@@ -50,6 +51,20 @@ KT1_CASE("ASYNCVIEW-NOWAIT", "a step ends while a picture is still being drawn; 
 	KT1_CHECK(h.Pictures() == 1);      // none started after the last End
 	h.turn.Quit();
 	h.thread.join();
+}
+
+KT1_CASE("ASYNCVIEW-FENCE", "a main thread that clears the fence as soon as it may does not make the picture look failed") {
+	struct Swift {                     // the main thread gets in before ReadDone returns: SceneOpen
+		int*& fence;
+		int cleared = 0;
+		void ReadDone() { fence = nullptr; ++cleared; }
+	};
+	int sync = 0;
+	int* fence = &sync;
+	Swift swift{fence};
+	KT1_CHECK(HandOver(swift, fence));
+	KT1_CHECK(fence == nullptr && swift.cleared == 1);
+	KT1_CHECK(!HandOver(swift, fence) && swift.cleared == 2);   // no fence made: a failure, and the main thread still goes on
 }
 
 KT1_CASE("ASYNCVIEW-TURN", "no picture reads a scene while it changes, none is on the window with the main thread's drawing") {
