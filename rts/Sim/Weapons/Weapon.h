@@ -123,6 +123,10 @@ protected:
 
 	void UpdateWeaponPieces(const bool updateAimFrom = true);
 	float3 GetLeadVec(const CUnit* unit) const;
+	// KT1 hook: BAL-LEAD, the speed a travelling shot leaves with at a target this far off (flat); 0: its flight is not led in rounds
+	virtual float KT1ShotSpeed(float flatDist) const { return projectileSpeed; }
+	virtual bool KT1GravityShot() const { return false; }   // the shot is a shell that falls and does not steer
+	float KT1LeadSteps(const CUnit* unit, float speedMult) const;
 	float GetAccuratePredictedImpactTime(const float3& targetPos, const float3& targetSpeed) const;
 	float GetSafeInterceptTime(const float3& targetPos, const float3& targetSpeed) const;
 
