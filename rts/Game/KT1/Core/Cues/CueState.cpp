@@ -58,13 +58,14 @@ uint8_t RepairStep(CueState& s, const CueParams& p, DenseIndex::Slot i, const Fu
 
 CueParams MakeParams(const CueConfig& c) {
 	CueParams p;
-	p.cuesPerStep = c.max_per_step;
-	p.movingSpeed = c.moving_speed_per_step;
+	// the fields in steps were set at 30 a second: the same time, way and load at another rate
+	p.cuesPerStep = static_cast<int32_t>(Rate::Budget30(static_cast<float>(c.max_per_step)));
+	p.movingSpeed = Rate::Speed30(c.moving_speed_per_step);
 	p.moveCheckSteps = Rate::Every(c.move_check_s);
-	p.beamGapSteps = c.beam_gap_steps;
-	p.beamLoopStopSteps = std::max<int32_t>(1, c.beam_loop_stop_steps);   // DESIGN: a period is at least one step
-	p.captureStallSteps = std::max<int32_t>(1, c.capture_stall_steps);   // DESIGN: a period is at least one step
-	p.buildCheckSteps = std::max<int32_t>(1, c.build_check_steps);       // DESIGN: divided by
+	p.beamGapSteps = Rate::Of30(c.beam_gap_steps);
+	p.beamLoopStopSteps = std::max<int32_t>(1, Rate::Of30(c.beam_loop_stop_steps));   // DESIGN: a period is at least one step
+	p.captureStallSteps = std::max<int32_t>(1, Rate::Of30(c.capture_stall_steps));   // DESIGN: a period is at least one step
+	p.buildCheckSteps = std::max<int32_t>(1, Rate::Of30(c.build_check_steps));       // DESIGN: divided by
 	p.shieldHitGapSteps = Rate::Steps(c.shield_hit_gap_s);
 	p.fuelLowFraction = c.fuel_low_fraction;
 	p.fuelFallEpsilon = c.fuel_fall_epsilon;

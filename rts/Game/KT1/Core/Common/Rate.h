@@ -54,6 +54,9 @@ public:
 	static int32_t Of30(int32_t steps) { return IsSet() ? Of30(steps, StepsPerSecond()) : steps; }
 	static float Speed30(float perStep) { return !IsSet() || sps == AT ? perStep : perStep * (static_cast<float>(AT) / sps); }
 
+	// what a step may do at most, set at 30 steps a second: the same load a second. The identity at 30
+	static float Budget30(float perStep) { return Speed30(perStep); }
+
 	// steps back to seconds, for logs and for config written back out
 	static float Seconds(int32_t steps) { assert(IsSet()); return IsSet() ? static_cast<float>(steps) / sps : 0; }
 
