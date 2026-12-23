@@ -14,6 +14,7 @@
 #include "System/float3.h"
 #include "Game/KT1/Core/Common/EvenCone.h"
 #include "Game/KT1/Core/Common/Spread.h"
+#include "Game/KT1/Core/Projectiles/ParticleRoom.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -246,6 +247,12 @@ void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
 int CSimpleParticleSystem::GetProjectilesCount() const
 {
 	return numParticles;
+}
+
+// KT1 hook
+int CSimpleParticleSystem::FitRoom(int room)
+{
+	return numParticles = KT1::Core::Projectiles::ParticlesLetIn(numParticles, room);
 }
 
 
