@@ -68,7 +68,7 @@ public:
 	bool FindEmptyDropSpots(float3 startpos, float3 endpos, std::vector<float3>& dropSpots);
 	CUnit* FindUnitToTransport(float3 center, float radius);
 	bool LoadStillValid(CUnit* unit);
-	bool FindNearestDropSpot(const float3& center, float3& found) const; // KT1 hook: where an air transport sets down
+	bool FindNearestDropSpot(CUnit* unloadee, const float3& center, float3& found); // KT1 hook: unload where nothing fits
 	bool SpotIsClear(float3 pos, CUnit* u);
 	bool SpotIsClearIgnoreSelf(float3 pos, CUnit* unloadee);
 
