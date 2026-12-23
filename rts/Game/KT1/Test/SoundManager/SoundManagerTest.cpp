@@ -396,3 +396,14 @@ KT1_CASE("SOUND-WORLD-BLAST", "an explosion without a family sound takes the wor
 	KT1_CHECK_EQ(pick("nuke_blast", {}, {}, "structure"), std::string("nuke"));
 	KT1_CHECK_EQ(pick("death", "air_bomber", "s", "small"), std::string());
 }
+
+KT1_CASE("SOUND-FRONT-CLICK", "a front-end control clicks with its own sound, the rest with the plain one") {
+	KT1_CHECK_EQ(FrontClick("sk-mrow on", "sk-map3"), std::string("ui_map_pick"));
+	KT1_CHECK_EQ(FrontClick("sk-mrow dim", ""), std::string());
+	KT1_CHECK_EQ(FrontClick("th-tab", "sk-tab-AI"), std::string("ui_tab"));
+	KT1_CHECK_EQ(FrontClick("th-chip on", ""), std::string("ui_option_change"));
+	KT1_CHECK_EQ(FrontClick("th-btn primary", "sk-start"), std::string("ui_start_game"));
+	KT1_CHECK_EQ(FrontClick("th-btn disabled", "sk-start"), std::string("ui_click"));
+	KT1_CHECK_EQ(FrontClick("th-btn", "sk-back"), std::string("ui_click"));
+	KT1_CHECK_EQ(FrontClick("fe-note", ""), std::string());
+}

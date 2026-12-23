@@ -487,6 +487,7 @@ bool Abilities::Teleport(int32_t id, const TaskNow& t) {
 	if (!land.found) return false;
 	const float lx = land.x, lz = land.z;
 	Note("teleport_jump", {me, u->pos.x, u->pos.z, lx, lz, v.arrivalRadius});
+	if (Cues::Opted(id, "snd_teleport_out")) Cues::Raise("teleport_out", id);   // PARITY: lua/EffectUtilities.lua:1272
 	Doors::Place(*u, lx, lz);
 	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, lx, lz, gs->GetLuaSimFrame());
 	AB::Arrive(id, v.arrivalDamage, Arrival(*u, v.arrivalRadius, v.arrivalDamage, AB::ARRIVAL_FELL_MU * MU));   // CMD-008 v5 R5: own units included
@@ -564,6 +565,10 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	if (!(u->speed.w < STILL)) return;   // R4: progress only once stationary
 	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
+	// PARITY: lua/EffectUtilities.lua:1048-1067: the charge is also heard where the unit will arrive, until it does
+	constexpr int CHARGE_EVERY_S = 2;   // DESIGN: one pass of the charge loop
+	if (teleport && gs->GetLuaSimFrame() % (CHARGE_EVERY_S * static_cast<int>(FPS)) == 0 && Cues::Opted(id, "snd_teleport_charge"))
+		Cues::RaiseAt("teleport_charge", float3(t.x, CGround::GetHeightAboveWater(t.x, t.z), t.z), s.team);
 	float dp;
 	if (teleport) dp = Core::Economy::PayAsk(t.rest, TeleportTick(t), t.pend, 1 / (t.time * FPS));
 	else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) dp = 1;   // CMD-007: a removal completes within one tick at any rate

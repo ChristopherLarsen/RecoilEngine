@@ -78,6 +78,7 @@ public:
 
 	State state;
 	std::vector<Doors::Note> notes;
+	std::set<int32_t> dronesOut;                             // stations whose drones are at work, for the doors' sound; not saved
 
 	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
 private:

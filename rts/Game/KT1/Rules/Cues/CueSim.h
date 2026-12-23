@@ -63,6 +63,7 @@ public:
 	// charge is over 0 raises weapon_charge once per charge episode (ChargeStep)
 	void ChargeWind(int unit, int weapon, float progress);
 	void Created(const CUnit* unit);
+	void Builds(const CUnit* builder, int target);   // the builder's own construct sound, as it starts on a target
 	void Forget(int unit);
 	// check mode: the gadget sent a cue the engine does not hear of (an ability cue); it takes its place under the limit
 	void Spend();
@@ -117,6 +118,12 @@ private:
 		int weapon = -1;
 		int8_t under = -1;            // WaterStep's: not seen yet
 	};
+	// DESIGN: not saved, a unit's first look after a load is silent
+	static constexpr int32_t UNSEEN = -2, IDLE = -1;
+	std::vector<int32_t> buildTarget; // by unit: what its build lane works on
+	std::vector<uint8_t> shore;       // by unit: 0 not seen, 1 on land, 2 in the water
+	std::vector<uint8_t> defSounds;   // by unit def: its opt-ins (CueSim.cpp SOUND_), read once
+	uint8_t SoundsOf(const CUnit* unit);
 	std::vector<Splash> splashes;     // DESIGN: not saved; a projectile in flight at a load crosses silently
 public:
 	void Track(int projectile, int weaponDef);   // a projectile whose weapon opts in to its water crossings

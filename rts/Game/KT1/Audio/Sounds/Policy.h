@@ -186,6 +186,19 @@ inline bool ButtonClass(const std::string& classes) {
 	return false;
 }
 
+// the click of a front-end control: its own sound where it has one (the original: lua/ui/dialogs/mapselect.lua:447,
+// lua/ui/controls/combo.lua, checkbox.lua), else the plain click; empty: not a control
+inline std::string FrontClick(const std::string& classes, const std::string& id) {
+	const auto has = [&classes](const std::string& name) { return (" " + classes + " ").find(" " + name + " ") != std::string::npos; };
+	if (has("disabled") || has("dim")) return ButtonClass(classes) ? "ui_click" : "";
+	if (id == "sk-start") return "ui_start_game";
+	if (has("sk-mrow")) return "ui_map_pick";
+	if (has("th-tab")) return "ui_tab";
+	if (has("th-chip")) return "ui_option_change";
+	if (has("fe-item")) return "ui_list_select";
+	return ButtonClass(classes) ? "ui_click" : "";
+}
+
 // the biome of the map whose catalog name starts with this one or the other way round
 inline std::string MapBiome(const std::vector<std::pair<std::string, std::string>>& maps, const std::string& name) {
 	for (const auto& [full, biome]: maps)

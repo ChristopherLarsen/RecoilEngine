@@ -266,6 +266,7 @@ void Carry::Loaded(int32_t c, int32_t cDef, int32_t t) {
 		Publish(*u);
 		ApplyCargoSpeed(t);
 	}
+	if (Cues::Opted(t, "snd_cargo", "both")) Cues::Raise("cargo_load", t);   // PARITY: TransportUnitComponent.lua:18-19
 	HoverHold(t);   // MOV-015 v5: also a non-slot transport's UnitLoaded (its cargo is the engine's transportees)
 }
 
@@ -279,6 +280,8 @@ void Carry::Unloaded(int32_t c, int32_t t) {
 	state.lastRelease[t] = gs->GetLuaSimFrame();
 	if (const CUnit* u = Unit(t)) Publish(*u);
 	ApplyCargoSpeed(t);
+	// PARITY: TransportUnitComponent.lua:36-37; the bomber that carries its bombs has only this one
+	if (Cues::Opted(t, "snd_cargo", "both") || Cues::Opted(t, "snd_cargo", "unload")) Cues::Raise("cargo_unload", t);
 	HoverHold(t);   // MOV-015 v5
 }
 

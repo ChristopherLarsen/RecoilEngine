@@ -9,6 +9,7 @@
 #include "CueSim.h"
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 
 namespace KT1::Cues {
@@ -49,6 +50,13 @@ bool RaiseAt(std::string_view cue, const float3& pos, int team, std::string_view
 	s.pos = pos;
 	s.variant = variant;
 	return sim->Send(cue, s);
+}
+
+bool Opted(int unitId, const char* key, std::string_view value) {
+	const CUnit* u = Live(unitId);
+	if (u == nullptr) return false;
+	const auto it = u->unitDef->customParams.find(key);
+	return it != u->unitDef->customParams.end() && std::string_view(it->second.c_str()) == value;
 }
 
 void Alert(std::string_view kind, int allyTeam) { SendAlert(kind, {}, 0.0f, 0.0f, allyTeam); }

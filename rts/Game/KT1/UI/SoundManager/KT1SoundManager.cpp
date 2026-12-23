@@ -141,7 +141,6 @@ protected:
 			{"lua", "sound", ""},
 			{"start", "", "begin"},
 			{"step", "", "", {"hudModal.Top", "tut.Prompt"}},
-			{"callin", "UnitCreated", "created"},
 			{"callin", "UnitFinished", "finished"},
 			{"callin", "RenderUnitDestroyed", "removed"},
 			{"callin", "UnitDestroyed", "destroyed", {"strategic.ownsCommanderCue"}},
@@ -216,9 +215,7 @@ protected:
 		}
 	}
 	int Event(const std::string& name) override {
-		if (name == "created") {
-			if (!ArgNil(3) && ArgNumber(3) > 0.0f) player.Play("build_start", Unit(0));   // DESIGN: argument place
-		} else if (name == "finished") player.Play("build_end", Unit(0));
+		if (name == "finished") player.Play("build_end", Unit(0));
 		else if (name == "removed") Removed(static_cast<int>(ArgNumber(0)));
 		else if (name == "destroyed") Destroyed(ArgBool(0), static_cast<int>(ArgNumber(1)));
 		else if (name == "selected") Selected();
@@ -437,7 +434,10 @@ private:
 	}
 	void HudAlert(const HudAlertRow& row) {
 		const auto kind = C::AlertOfText(row.text);
-		if (kind.empty()) return;
+		if (kind.empty()) {   // no line of its own: the announcement's sound (lua/ui/game/announcement/AbstractAnnouncement.lua:279)
+			player.Play("ui_notify");
+			return;
+		}
 		if (!throttle->Lock(M::MyTeam(), kind, player.Now())) return;
 		Audio::AlertRequest r{kind, {}, {}};
 		if (const auto s = C::SeverityOfLevel(row.level); !s.empty()) r.severity = s;

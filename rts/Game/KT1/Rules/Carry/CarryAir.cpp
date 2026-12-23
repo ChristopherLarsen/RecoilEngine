@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/HitBox.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -359,6 +360,8 @@ void Carry::FuelStep() {
 		const auto it = state.dockSent.find(a);
 		if (it != state.dockSent.end() && it->second == m) continue;
 		FuelApi::Dock(a, m);
+		// PARITY: lua/sim/units/AirUnit.lua:78-79 (OnStartRefueling; faf-re CUnitMotion.cpp:4737-4740: once a stay, with room in the tank)
+		if (it == state.dockSent.end() && m > 0.0f && FuelApi::Short(a) && !Cues::Opted(a, "snd_refuel", "0")) Cues::Raise("refuel", a);
 		state.dockSent[a] = m;
 	}
 	std::erase_if(state.dockSent, [&now](const auto& x) {

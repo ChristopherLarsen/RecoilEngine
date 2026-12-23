@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 #include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
@@ -80,7 +81,11 @@ public:
 		return false;   // never claims the explosion's effects
 	}
 	// the gadget never heard of a fake unit
-	void UnitCreated(const CUnit* u, const CUnit*) override { if (!Fakes::Is(u)) sim.Created(u); }
+	void UnitCreated(const CUnit* u, const CUnit* builder) override {
+		if (Fakes::Is(u)) return;
+		sim.Created(u);
+		if (builder != nullptr) sim.Builds(builder, u->id);
+	}
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { sim.Forget(u->id); }
 
 private:
@@ -241,6 +246,30 @@ Cue::AirMotion MotionOf(AAirMoveType::AircraftState s, Cue::AirMotion was) {
 	}
 }
 
+// a def's sound opt-ins, one bit each (customParams, written by tools/audio/gen_sound_triggers.py)
+constexpr uint8_t SOUND_READ = 1, SOUND_OPENS = 2, SOUND_SILENT_BUILD = 4, SOUND_TO_WATER = 8, SOUND_TO_LAND = 16, SOUND_DECK = 32,
+	SOUND_ACTIVATE = 64;   // DESIGN: SOUND_READ: looked up
+
+bool OpenText(const std::string& open) { return open == "1" || open == "true" || open == "open"; }
+
+// a weapon of this def unpacks with a sound of its own
+bool Unpacks(const UnitDef* d) {
+	for (unsigned int i = 0; i < d->NumWeapons(); ++i)
+		if (CustomOn(d->GetWeapon(i).def, "snd_unpack")) return true;
+	return false;
+}
+
+// the unit its build lane works on; -1: none
+int WorkTarget(const CUnit* u) {
+	const CUnit* site = nullptr;
+	if (const auto* builder = dynamic_cast<const CBuilder*>(u)) site = builder->curBuild;
+	else if (const auto* factory = dynamic_cast<const CFactory*>(u)) site = factory->curBuild;
+	if (site != nullptr) return site->id;
+	const CCommandQueue* queue = CurrentQueue(u);
+	const CSolidObject* target = queue == nullptr || queue->empty() ? nullptr : OrderTarget(queue->front());
+	return target == nullptr ? -1 : target->id;
+}
+
 constexpr float WATER_SPLASH = 8.0f;   // DESIGN: an impact this close above the sea sounds as a splash
 
 } // namespace
@@ -268,6 +297,8 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	weaponDefCount = weaponDefs;
 	state.Init(maxUnits, weaponDefs, config);
 	refilledByGadget = false;
+	buildTarget.assign(maxUnits, UNSEEN);
+	shore.assign(maxUnits, 0);
 	ids.reserve(maxUnits);
 	moves.clear();
 	moves.reserve(maxUnits);
@@ -299,6 +330,8 @@ bool CueSim::Load(Core::Registry::Reader& in) {
 	moves.clear();
 	ids.clear();
 	splashes.clear();
+	std::fill(buildTarget.begin(), buildTarget.end(), UNSEEN);
+	std::fill(shore.begin(), shore.end(), uint8_t(0));
 	Cue::SimSave s;
 	if (!Cue::LoadAll(state, s, in, {unitLimit, params.cuesPerStep})) {
 		state.Init(unitLimit, weaponDefCount, config);
@@ -342,10 +375,38 @@ void CueSim::EndStep() {
 // a unit as the gadget's UnitCreated sorted it, from the call-in, so one made mid-step counts from then on
 void CueSim::Created(const CUnit* u) {
 	const UnitDef* d = u->unitDef;
-	const std::string open = DefText(d, "snd_open");
+	if (u->id < static_cast<int>(buildTarget.size())) {
+		buildTarget[u->id] = IDLE;
+		shore[u->id] = 0;
+	}
+	// a weapon can unpack with a sound on a unit that has no opening sound of its own
+	const bool opens = OpenText(DefText(d, "snd_open")) || Unpacks(d);
 	state.AddUnit(u->id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->builder && d->buildSpeed > 0.0f,
 	                    DefBool(d, "cues", "entity_loop", true),   // DESIGN (port 23-001): the def's entity-loop flag
-	                    d->canfly, open == "1" || open == "true" || open == "open", std::strtof(DefText(d, "snd_stride").c_str(), nullptr)});
+	                    d->canfly, opens, std::strtof(DefText(d, "snd_stride").c_str(), nullptr)});
+}
+
+uint8_t CueSim::SoundsOf(const CUnit* u) {
+	const UnitDef* d = u->unitDef;
+	if (d->id >= static_cast<int>(defSounds.size())) defSounds.resize(d->id + 1, 0);
+	uint8_t& bits = defSounds[d->id];
+	if (bits != 0) return bits;
+	bits = SOUND_READ;
+	const std::string crossing = DefText(d, "snd_shore");
+	if (OpenText(DefText(d, "snd_open"))) bits |= SOUND_OPENS;
+	if (DefText(d, "snd_construct") == "0") bits |= SOUND_SILENT_BUILD;
+	if (!crossing.empty()) bits |= SOUND_TO_WATER;
+	if (crossing == "both") bits |= SOUND_TO_LAND;
+	if (DefText(d, "snd_deck") == "1") bits |= SOUND_DECK;
+	if (DefText(d, "snd_activate") == "1") bits |= SOUND_ACTIVATE;
+	return bits;
+}
+
+// PARITY: lua/sim/Unit.lua:2897-2898 (OnStartBuild): the builder's own Construct, at every start of a build, assist or repair
+void CueSim::Builds(const CUnit* builder, int target) {
+	if (builder->id < static_cast<int>(buildTarget.size())) buildTarget[builder->id] = target;
+	if (check || builder->isDead || (SoundsOf(builder) & SOUND_SILENT_BUILD) != 0) return;
+	Send("build_start", Of(builder));
 }
 
 // a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
@@ -416,6 +477,16 @@ void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
 			const Cue::LayerCue lc = Cue::LayerStep(state, id, submerged);
 			if (lc != Cue::LayerCue::None && !u->isDead)
 				Trigger(lc == Cue::LayerCue::Dive ? "dive" : "surface", Of(u), ClassOf(u->unitDef), {});
+			// PARITY: units/UAS0401/UAS0401_script.lua:94, 102: its deck opens at the surface and shuts for a dive
+			if (lc != Cue::LayerCue::None && !check && !u->isDead && (SoundsOf(u) & SOUND_DECK) != 0)
+				Send(lc == Cue::LayerCue::Dive ? "unit_close" : "unit_open", Of(u));
+			// PARITY: lua/sim/Unit.lua:3433-3438: crossing the shore, on units with the key
+			if (!check && layer != nullptr && !u->isDead && (SoundsOf(u) & (SOUND_TO_WATER | SOUND_TO_LAND)) != 0) {
+				const uint8_t now = std::string_view(layer) == "land" ? 1 : 2;   // DESIGN: shore's values
+				const uint8_t was = std::exchange(shore[id], now);
+				if (was != 0 && was != now && (SoundsOf(u) & (now == 1 ? SOUND_TO_LAND : SOUND_TO_WATER)) != 0)
+					Send(now == 1 ? "shore_land" : "shore_water", Of(u));
+			}
 		}
 		// footfalls of a walker whose def gives a stride, from the distance walked since its last look
 		if (!check && state.stride[slot] > 0.0f && !u->isDead) {
@@ -470,6 +541,10 @@ void CueSim::Loops() {   // KT1 hot
 		ApplyLane(u, Cue::LANE_RECLAIM, work == Cue::LANE_RECLAIM);
 		ApplyLane(u, Cue::LANE_CAPTURE, work == Cue::LANE_CAPTURE);
 		ApplyLane(u, Cue::LANE_BUILD, work == Cue::LANE_BUILD);
+		if (state.builder[slot] != 0) {   // an assist or a repair begins; a new unit's own start came with UnitCreated
+			const int target = work == Cue::LANE_BUILD ? WorkTarget(u) : IDLE;
+			if (const int was = std::exchange(buildTarget[id], target); was != target && was != UNSEEN && target != IDLE) Builds(u, target);
+		}
 		const uint8_t now = Cue::TopLane(state.lane[slot]);
 		if (now != before) LoopKind(id, now, now != 0);
 	}
@@ -500,13 +575,19 @@ void CueSim::Barrels() {   // KT1 hot
 		const auto slot = state.units.SlotOf(id);
 		if (!check && slot != Core::DenseIndex::NONE && state.opens[slot] != 0) {
 			// the original's unpack: the unit opens when a weapon takes a target, each weapon that opts in unpacks
+			// a unit without an opening sound of its own follows only the weapons that unpack with one
+			const uint8_t sounds = SoundsOf(u);
+			const bool unitOpens = (sounds & SOUND_OPENS) != 0;
 			bool any = false;
-			for (const CWeapon* w : u->weapons) any = any || (w != nullptr && Tracking(w));
+			for (const CWeapon* w : u->weapons)
+				any = any || (w != nullptr && Tracking(w) && (unitOpens || CustomOn(w->weaponDef, "snd_unpack")));
 			const Cue::OpenCue oc = Cue::OpenStep(state, id, any);
 			if (oc != Cue::OpenCue::None) {
 				// PARITY: a unit whose original has no Close sound shuts silently (snd_open "open")
-				if (oc == Cue::OpenCue::Open) Send("unit_open", Of(u));
-				else if (DefText(u->unitDef, "snd_open") != "open") Send("unit_close", Of(u));
+				// PARITY: DefaultProjectileWeapon.lua:548-563: Activate, the unit's Open, then each weapon's Unpack
+				if (oc == Cue::OpenCue::Open && (sounds & SOUND_ACTIVATE) != 0) Send("unit_activate", Of(u));
+				if (unitOpens && oc == Cue::OpenCue::Open) Send("unit_open", Of(u));
+				else if (unitOpens && DefText(u->unitDef, "snd_open") != "open") Send("unit_close", Of(u));
 				for (const CWeapon* w : u->weapons) {
 					if (oc != Cue::OpenCue::Open || w == nullptr || w->weaponDef == nullptr || !Tracking(w)) continue;
 					if (!CustomOn(w->weaponDef, "snd_unpack")) continue;

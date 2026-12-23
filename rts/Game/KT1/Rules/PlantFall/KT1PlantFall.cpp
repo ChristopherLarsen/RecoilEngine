@@ -18,6 +18,7 @@
 #include <cmath>
 #include <utility>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/GameHelper.h"
@@ -175,10 +176,16 @@ bool PlantFall::Ignite(int32_t id, int32_t f) {
 	LuaRulesParams::Param& p = m->modParams["plant_burning"];   // the fire effects may read this
 	p.los = Doors::PUBLIC;
 	p.value.emplace<float>(1.0f);
+	Cues::RaiseAt("tree_ignite", m->pos);   // PARITY: lua/proptree.lua:219
 	return true;
 }
+static constexpr float FIRE_PASS_S = 3.8f;   // DESIGN: the length of the fire loop's one pass
 void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands falls when its fire ends
+	const int32_t pass = std::max(1, Rounded(FIRE_PASS_S * state.values.stepsPerSecond));
 	for (auto& [id, endAt] : state.burning) {
+		// PARITY: lua/proptree.lua:220, 250: the fire's loop until it ends; the event's rate keeps a forest fire to a few
+		if (endAt != 0 && f < endAt && (f + id) % pass == 0)
+			if (const CFeature* t = At(id)) Cues::RaiseAt("tree_burn", t->pos);
 		if (endAt == 0 || f < endAt) continue;
 		endAt = 0;
 		CFeature* t = At(id);
@@ -379,6 +386,8 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f, float overlap) 
 	float ux = 0, uz = 0;
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
 	// PARITY:proptree.lua:73-86, 154-157 the first swing is the depth of the touch in map units
+	// PARITY: lua/proptree.lua:73-86: only a tree pushed over by a unit is heard, not one felled by a blast
+	if (!t->deleteMe) Cues::RaiseAt("tree_fall", t->pos);
 	Fall(falls, ux, uz, f, false, d->kind == PF::SINGLE ? std::max(WHACK, overlap / MU) : WHACK);
 }
 

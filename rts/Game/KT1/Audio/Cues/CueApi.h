@@ -22,6 +22,8 @@ namespace KT1::Cues {
 bool Raise(std::string_view cue, int unitId, std::string_view variant = {});
 // at a point; negative team means no owner, so listeners need sight of the location
 bool RaiseAt(std::string_view cue, const float3& pos, int team = -1, std::string_view variant = {});
+// the unit's def turns a sound on (or off) by this customParam: the original plays most of them only on units with the key
+bool Opted(int unitId, const char* key, std::string_view value = "1");
 // an alert for one ally team, of the kind's own severity and without a position
 void Alert(std::string_view kind, int allyTeam);
 void AlertAt(std::string_view kind, std::string_view severity, float x, float z, int allyTeam);

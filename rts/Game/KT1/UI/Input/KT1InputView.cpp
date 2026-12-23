@@ -139,16 +139,28 @@ protected:
 		else if (name == "back") Back();
 		else if (name == "previous") Previous();
 		else if (name == "remember") Remember();
-		else if (name == "save") slots[Slot()] = Now();
+		else if (name == "save") {
+			slots[Slot()] = Now();
+			Sound("saved");                    // PARITY: lua/usercamera.lua:19, 31, 42; zoomslider.lua:78, 96, 110
+		}
 		else if (name == "recall") {
 			if (const auto found = slots.find(Slot()); found != slots.end()) {
 				previous = Now();
 				Jump(found->second);
+				Sound("camera_recall");
 			}
-		} else if (name == "listadd") list.Add(Now());
-		else if (name == "listnext") {
-			if (const auto* view = list.Next()) Jump(*view);
-		} else if (name == "listremove") list.Remove();
+		} else if (name == "listadd") {
+			list.Add(Now());
+			Sound("saved");
+		} else if (name == "listnext") {
+			if (const auto* view = list.Next()) {
+				Jump(*view);
+				Sound("camera_recall");
+			}
+		} else if (name == "listremove") {
+			list.Remove();
+			Sound("camera_remove");
+		}
 		else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
 			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
 		} else if (name == "setranges") ranges = ArgBool(0);
@@ -164,6 +176,7 @@ protected:
 	}
 
 private:
+	void Sound(const char* cue) { Call("WG.sound.UI", {std::string(cue)}); }
 	using State = Input::State;
 
 	int PushText(const std::string& text) const {

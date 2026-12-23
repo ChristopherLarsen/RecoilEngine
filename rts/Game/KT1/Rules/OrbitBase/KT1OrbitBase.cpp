@@ -11,9 +11,11 @@
 // Determinism: bases in id order; synced reads only. Saved game: Persist::Saved, Core/OrbitBase/OrbitBase.h.
 
 #include <algorithm>
+#include <set>
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/OrbitBase/OrbitBase.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/SimHooks.h"
@@ -105,8 +107,11 @@ public:
 				Gift(*u, cd);
 				continue;
 			}
-			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) state.Adopt(id, fac->curBuild->id);
+			const bool makes = fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd;
+			if (makes) state.Adopt(id, fac->curBuild->id);
 			const bool alive = Doors::Living(state.Of(id)) != nullptr;
+			if (makes) making.insert(id);
+			else if (making.erase(id) != 0 && alive) Cues::Raise(ARMS, id);
 			const bool idle = (fac == nullptr || fac->curBuild == nullptr) && u->commandAI != nullptr && u->commandAI->commandQue.empty();
 			if (state.Wants(id, alive, idle)) Doors::Order(*u, -cd, {}, INTERNAL_ORDER);
 		}
@@ -122,9 +127,13 @@ private:
 		CUnit* c = Doors::Create(unitDefHandler->GetUnitDefByID(def), base.pos.x, base.pos.y, base.pos.z, base.buildFacing, base.team);
 		if (c == nullptr) return;
 		state.Adopt(base.id, c->id);
+		Cues::Raise(ARMS, base.id);
 		if (auto* fac = dynamic_cast<CFactory*>(&base)) fac->KT1SendOff(c);
 	}
 
+	// PARITY: units/XEB2402/XEB2402_Script.lua:38: the arms carry a finished satellite out. Their way back in (:29) is not heard
+	static constexpr const char* ARMS = "arms_move";
+	std::set<int32_t> making;                     // bases with a child under construction, for that sound; not saved
 	OB::State state;
 	std::vector<int> childDef;                    // per def id: its child's def id (0: not a base)
 	bool any = false;

@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
@@ -202,6 +203,7 @@ void Abilities::Rebuild() {
 }
 
 void Abilities::Tend(int32_t f) {
+	std::erase_if(dronesOut, [this](int32_t id) { return state.stations.count(id) == 0; });
 	for (auto& [id, s] : state.stations) {
 		const CUnit* u = Doors::Unit(id);
 		if (u == nullptr) continue;
@@ -220,6 +222,14 @@ void Abilities::Tend(int32_t f) {
 		const CFeature* feature = work ? ReclaimFeature(*work) : nullptr;
 		const float3 c = site != nullptr ? site->pos : feature != nullptr ? feature->pos : u->pos;
 		const std::vector<int32_t> list = s.drones;
+		// PARITY: lua/sim/units/uef/TPodTowerUnit.lua:159, 185: the doors sound as a drone leaves or docks. Ours never dock,
+		// so they open when the drones go to work and shut when the work is over
+		const bool out = !list.empty() && (site != nullptr || feature != nullptr);
+		if (out != (dronesOut.count(id) != 0)) {
+			if (out) dronesOut.insert(id);
+			else dronesOut.erase(id);
+			if (Cues::Opted(id, "snd_station")) Cues::Raise(out ? "unit_open" : "unit_close", id);
+		}
 		for (size_t k = 1; k <= list.size(); ++k) {
 			const int32_t did = list[k - 1];
 			if (s.given.count(did) > 0) continue;   // 10-004: a tasked drone's order stands over the orbit

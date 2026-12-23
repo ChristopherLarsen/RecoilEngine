@@ -40,8 +40,9 @@ public:
 		const auto* e = event.GetTargetElement();
 		if (event == "click") {
 			for (int up = 0; e != nullptr && up < DEPTH; ++up, e = e->GetParentNode()) {
-				if (!Audio::Rules::ButtonClass(e->GetClassNames())) continue;
-				sounds->Play("ui_click", {}, {});
+				const auto cue = Audio::Rules::FrontClick(e->GetClassNames(), e->GetId());
+				if (cue.empty()) continue;
+				sounds->Play(cue, {}, {});
 				return;
 			}
 		} else if (e != nullptr && Audio::Rules::ButtonClass(e->GetClassNames()) && e->GetClassNames().find("hit") == std::string::npos) sounds->Play("ui_hover", {}, {});

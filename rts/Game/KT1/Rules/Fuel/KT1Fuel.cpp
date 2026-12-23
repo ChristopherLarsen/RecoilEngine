@@ -245,7 +245,7 @@ public:
 				sent[id] = v;
 			}
 			if (v <= 0.0f && !empty[id]) { empty[id] = 1; Push(1, id, 0.0f); Cues::Raise(Core::Cues::FuelCue(1, wasLow), id); }
-			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, id, v); Cues::Raise(Core::Cues::FuelCue(2, wasLow), id); }   // DESIGN: event code of this rule's Lua pull protocol
+			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, id, v); }   // its sound comes as the refuelling starts (CarryAir.cpp FuelStep)   DESIGN: event code of this rule's Lua pull protocol
 			const float lf = low[d] >= 0.0f ? low[d] : lowDefault;
 			if (v < lf * c) { Push(3, id, v); if (const char* cue = Core::Cues::FuelCue(3, wasLow)) Cues::Raise(cue, id); }   // DESIGN: event code of this rule's Lua pull protocol
 		}

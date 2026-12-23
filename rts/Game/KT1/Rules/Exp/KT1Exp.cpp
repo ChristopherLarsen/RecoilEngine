@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <optional>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Data/Config.h"
@@ -308,6 +309,7 @@ void Exp::Make(const EX::Due& d) {
 	CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(def.spawn), d.x, d.y, d.z, 0, d.team);
 	if (n == nullptr) return;
 	Doors::Param(*n, "spc_remnant", 1);
+	Cues::Raise("remnant_spawn", n->id);   // PARITY: lua/sim/units/seraphim/SEnergyBallUnit.lua:36
 	const int32_t f = gs->GetLuaSimFrame();
 	EX::Live r;
 	r.unit = n->id;
@@ -429,6 +431,8 @@ void Exp::Frame(int32_t f) {
 				float3 p = u->pos;
 				p.y = std::max(floor, p.y - rate / static_cast<float>(FPS));
 				u->Move(p, false);
+				// PARITY: units/XRB2309/XRB2309_script.lua:72-79 (FinalAnimation): it deploys as it reaches the floor
+				if (p.y <= floor && Cues::Opted(u->id, "snd_deploy")) Cues::Raise("unit_deploy", u->id);
 			}
 		}
 	}

@@ -2,6 +2,7 @@
 // KT1 rule Silo: missiles in flight, interceptors, redirection, defence shots and impacts, as spc_silo.lua has them.
 #pragma GCC optimize("fp-contract=off")
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Defence/HoldFire.h"
 #include <algorithm>
 #include <cmath>
@@ -429,6 +430,13 @@ void Silo::Missiles(int32_t f) {
 	for (size_t i = state.missiles.size(); i > 0; --i) {
 		const int32_t id = state.missiles[i - 1];
 		Missile& m = state.all[id];
+		// PARITY: units/XSB2305/XSB2305_script.lua:19-27, XSB2401_script.lua:232-237: the charge loop, 1.6 s after the order for 9.6 s
+		constexpr float CHARGE_FROM_S = 1.6f, CHARGE_FOR_S = 9.6f, CHARGE_PASS_S = 4.8f;   // DESIGN: two passes
+		if (m.kind == static_cast<int32_t>(SI::Kind::Strategic) && f < m.launchFrame) {
+			const int32_t at = f - m.orderFrame - SI::Frames(CHARGE_FROM_S, FPS);
+			if (at >= 0 && at < SI::Frames(CHARGE_FOR_S, FPS) && at % SI::Frames(CHARGE_PASS_S, FPS) == 0 && Cues::Opted(m.owner, "snd_nuke_charge"))
+				Cues::Raise("nuke_charge", m.owner);
+		}
 		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
 		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {
 			const float prev[2] = {m.gx, m.gz};
