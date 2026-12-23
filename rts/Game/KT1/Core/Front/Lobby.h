@@ -401,6 +401,12 @@ private:
 			return;
 		}
 		if (cmd == "observe" || cmd == "seat") return Move(who, a.At("name").Str(who), cmd == "observe");
+		if (cmd == "start") {                         // the host's alone, whether it plays or observes (OBS-06)
+			if (who != room.host) return;
+			if (room.AllReady()) BeginCountdown();
+			else if (who == me) Error("", T("lobby.all_ready"));
+			return;
+		}
 		if (p == nullptr) return;
 		if (cmd == "ready") Ready(*p, a);
 		else if (cmd == "faction" || cmd == "team" || cmd == "colour") {
@@ -424,9 +430,6 @@ private:
 				PushRoom();
 				break;
 			}
-		} else if (cmd == "start" && who == room.host) {
-			if (room.AllReady()) BeginCountdown();
-			else if (who == me) Error("", T("lobby.all_ready"));
 		}
 	}
 	// observe: a player becomes an observer; seat: an observer takes a free seat. The host moves anyone, others only
