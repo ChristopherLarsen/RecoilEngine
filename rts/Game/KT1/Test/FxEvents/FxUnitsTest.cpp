@@ -449,3 +449,90 @@ KT1_RATE_CASE("FXEV-CRASH-HIT", "an aircraft killed in flight shows one hit on i
 		if (one) KT1_CHECK_EQ(r.out.spawns[0].effect, SetEffect(r, "AK"));
 	}
 }
+
+namespace {
+// a deputy's death as the original's SCUDeath01 (effects/Entities/SCUDeath01/SCUDeath01_script.lua EffectThread): the lights at any
+// depth; the smoke ring only if position[2] + 2 > the surface's height; the crater decals 0.25 + 0.55 s after the start, 20 wide,
+// cut off at 1200, duration 0; and its hull's own blast, on land only (lua/defaultexplosions.lua CreateScalableUnitExplosion)
+void Deputy(Rig& r) {
+	r.AllRows();
+	Units(r);
+	DeathConfig& c = r.config.death;
+	DeathScriptRow lights{"X", "LIGHTS"}, ring{"X", "RING"}, blast{"X", "BLAST", 0.2f}, crater{"X", ""};
+	ring.depth = 2.0f;
+	blast.depth = 0.0f;
+	blast.main = true;
+	crater.at_s = 0.8f;
+	crater.mark = 20.0f;
+	crater.mark_cut = 1200.0f;
+	c.scripts = {lights, ring, blast, crater};
+	c.sink_above_set = c.sink_surface_set = c.sink_burst_set = "SINK";
+	c.one_timeline = true;
+	DeathData(r);
+	r.defs.units[2].deathScript = 0;
+	r.Init();
+}
+} // namespace
+
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT-MARK", "a death script lays its own crater at its time, of its size, cut-off and life") {
+	for (const float life : {0.0f, 30.0f}) {
+		Rig r;
+		Deputy(r);
+		r.defs.death.marks[0].lifeS = life;
+		OnUnitDestroyed(r.Env(10), {7, Land(2)});
+		const int at = 10 + Rate::Steps(0.8f);
+		StepFx(r.Env(at - 1));
+		KT1_CHECK_EQ(r.Count<Scorch>(), 0);
+		StepFx(r.Env(at));
+		KT1_CHECK_EQ(r.Count<Scorch>(), 1);
+		const Scorch mark = r.Get<Scorch>();
+		KT1_CHECK(mark.source == ScorchSource::Script && mark.weaponDef == -1);
+		KT1_CHECK(mark.pos.x == 100.0f && mark.pos.z == 100.0f);
+		KT1_CHECK_EQ(mark.size, 160.0f);                         // 20 map units
+		KT1_CHECK_EQ(mark.cutoff, 9600.0f);                      // 1200 map units
+		KT1_CHECK_EQ(mark.lifeS, life > 0.0f ? life : -1.0f);    // 0 in the row: for good
+		StepFx(r.Env(at + 1));
+		KT1_CHECK_EQ(r.Count<Scorch>(), 1);
+		KT1_CHECK(r.state.pending.empty());
+	}
+}
+
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT-DEPTH", "a scripted death plays on the sea floor: each step down to its own depth, with no sinking effects") {
+	struct Place { float deep; bool ring, land; };               // map units of water over the unit
+	for (const Place& place : {Place{-1.0f, true, true}, Place{0.5f, true, false}, Place{1.5f, true, false}, Place{2.0f, false, false},
+			Place{30.0f, false, false}}) {
+		Rig r;
+		Deputy(r);
+		UnitNow u = Land(2);
+		if (!place.land) {
+			u.pos.y = -place.deep * 8.0f;
+			r.world.ground = u.pos.y;
+		}
+		OnUnitDestroyed(r.Env(10), {7, u});
+		const auto Plays = [&](const char* set) {
+			int n = 0;
+			for (const PendingSet& p : r.state.pending) n += p.set >= 0 && r.defs.death.sets[p.set] == set ? 1 : 0;
+			return n;
+		};
+		KT1_CHECK_EQ(Plays("LIGHTS"), 1);
+		KT1_CHECK_EQ(Plays("RING"), place.ring ? 1 : 0);
+		KT1_CHECK_EQ(Plays("BLAST"), place.land ? 1 : 0);
+		KT1_CHECK_EQ(Plays("SINK"), 0);
+		KT1_CHECK(std::abs(r.Get<CritDeath>().mainS - 0.2f) < 0.05f);     // the blast's time, played or not
+		StepFx(r.Env(10 + Rate::Steps(0.8f)));
+		KT1_CHECK_EQ(r.Count<Scorch>(), 1);
+		KT1_CHECK_EQ(r.Get<Scorch>().pos.y, u.pos.y);
+	}
+}
+
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT-AIR", "a scripted unit killed in the air, or not yet built, has the ordinary death") {
+	for (const bool air : {false, true}) {
+		Rig r;
+		Deputy(r);
+		UnitNow u = Land(2);
+		if (air) u.pos.y = 400.0f;
+		else u.beingBuilt = true;
+		OnUnitDestroyed(r.Env(10), {7, u});
+		for (const PendingSet& p : r.state.pending) KT1_CHECK(p.set >= 0 && r.defs.death.sets[p.set] != "LIGHTS");
+	}
+}
