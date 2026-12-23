@@ -82,7 +82,12 @@ public:
 	// timeout ends its match as before.
 	bool Handles() const { return !over && !lost && Able() && !ownLineBroken; }
 	bool Hosting() const { return hosting; }
-	float Silence(float now) const { return hosting || !Able() ? 0 : notice.Silence(now); }
+	// seconds without a word from this player, once that is long enough to tell: the host only, who reports on all the others but not on itself
+	float Silence(int32_t player, float now) const {
+		if (hosting || !Able() || player != table->host) return 0;
+		const float quiet = notice.Silence(now);
+		return quiet >= QUIET_S ? quiet : 0;
+	}
 
 	// After LEAD, when the match had not begun for this player: it has more of the list in hand than it has played (Rest: all that,
 	// in order), and then needs the whole list from its own server, like the others

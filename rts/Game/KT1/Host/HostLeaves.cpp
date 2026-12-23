@@ -160,7 +160,7 @@ Packet Client::Next(netcode::CConnection& line) {
 
 bool Client::Halted() { return state != nullptr && state->line.Halted(); }
 bool Client::Sent(const netcode::RawPacket& message) { return state == nullptr || state->line.Sent(Of(message), state->Now()); }
-float Client::Silence() { return state == nullptr ? 0 : state->line.Silence(state->Now()); }
+float Client::Silence(int player) { return state == nullptr ? 0 : state->line.Silence(player, state->Now()); }
 void Client::Decided() { if (state != nullptr) state->line.Over(); }
 
 void Client::Update(CNetProtocol& net, bool main) {
@@ -435,6 +435,11 @@ void Door::TakeOver(CGameServer& s) {
 	if (!m.players[left].gone) s.Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(static_cast<uint8_t>(left), reason));   // it may have said so itself
 	s.ResumeIfPauser(left);
 	s.Message(spring::format("%s has left: %s is the host now", s.players[left].name.c_str(), s.players[me].name.c_str()));
+	// as CGameServer::StartGame: armies count as left only once the match runs, so who left before that leaves again then
+	if (begun && m.at.step < 1) {
+		for (const GameParticipant& p : s.players)
+			if (!p.isFromDemo && !p.spectator && p.myState == GameParticipant::DISCONNECTED) s.kt1LeftBeforeStart.push_back(p.id);
+	}
 	if (begun && s.PreSimFrame()) {   // the first host left between "start playing" and the first step
 		s.lastNewFrameTick = spring_gettime() - spring_msecs(1);
 		s.CreateNewFrame(true, false);

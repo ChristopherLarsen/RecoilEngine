@@ -29,7 +29,7 @@ using Packet = std::shared_ptr<const netcode::RawPacket>;
 
 #ifndef DEDICATED
 
-// A player's side. Called by Net/Protocol/NetProtocol.cpp, all but the last two.
+// A player's side. Called by Net/Protocol/NetProtocol.cpp, all but the last three.
 struct Client {
 	static void Start(CNetProtocol& net, const std::shared_ptr<ClientSetup>& setup, const std::string& version, const std::string& platform);
 	static void Stop();                                  // the client of a local server, or the end
@@ -39,7 +39,7 @@ struct Client {
 	static void Update(CNetProtocol& net, bool main);    // main: from the main loop, with the match loaded
 	static bool LineLost();                              // the main loop asks this: is the match over for this player?
 	static void Decided();                               // the match has been decided: a host that leaves now changes nothing
-	static float Silence();                              // seconds without a word from the host; 0 for the host itself
+	static float Silence(int player);                    // seconds without a word from the host, 0 for anyone else; for the connection window
 
 private:
 	static void Reconnect(CNetProtocol& net, const Packet& first);

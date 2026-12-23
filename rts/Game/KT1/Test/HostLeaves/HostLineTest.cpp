@@ -319,6 +319,9 @@ KT1_CASE("HOSTLEAVES-WALL", "a firewall hides that the host is gone: it is dropp
 	for (Node& n : v.nodes) if (n.line) Vote(n, "kt1eject");   // too early: counts for nothing
 	v.For(5);
 	KT1_CHECK_EQ(v.Leaders(), 0);
+	const auto Quiet = [&](int player) { return v.nodes[1].line->Silence(player, v.now); };   // the connection window counts by this
+	KT1_CHECK(Quiet(0) > 9 && Quiet(0) < 11);
+	KT1_CHECK_EQ(Quiet(3), 0.0f);
 	Vote(v.nodes[1], "kt1eject");              // 1, 3 and 4 play: two of three
 	v.For(1);
 	KT1_CHECK_EQ(v.Leaders(), 0);
@@ -326,6 +329,7 @@ KT1_CASE("HOSTLEAVES-WALL", "a firewall hides that the host is gone: it is dropp
 	const double voted = v.Until([&] { return v.Settled(); });
 	KT1_CHECK_MSG(voted >= 0 && voted < 2, std::to_string(voted) + " s");
 	v.Same(testCase, "vote");
+	KT1_CHECK_EQ(Quiet(0), 0.0f);
 }
 
 KT1_CASE("HOSTLEAVES-OWNLINE", "a player whose own line to the host is broken takes nothing over, and plays on when it is back") {
