@@ -377,8 +377,22 @@ KT1_CASE("ECOR-DS28-PER-DEF-DECAY", "DS-000028: abandoned progress falls at 1 / 
 	KT1_CHECK(DecayedHealth(3, 500, 0.01f, 0.49f) < 0);         // destroyed early, as FAF OnDecayed
 }
 
-// Original: ECO-016 v2 R5 (PARITY:10-089): a player's cancel of a started site returns nothing; the site is then removed.
-KT1_CASE("ECO-016-C", "a site cancelled by its player is marked for removal and the stores are unchanged") {
+// Original: ECO-016 v3 R5, faf-re CUnitMobileBuildTask.cpp:740-776 and Unit.cpp:12902-12913: the player's cancel of a started site
+// only ends the builders' orders; the site stays, decays and returns nothing.
+KT1_CASE("ECO-016-C", "a started site whose orders are cancelled stays, loses progress and leaves the stores unchanged") {
+	Cancels c;
+	Fake w;
+	c.Reset(Values(), Inputs());
+	w.units[3] = {SITE, 2, {40, 100, 0.4f}};
+	c.Created(3, SITE, w);
+	c.Decay({}, w);                                              // no builder works on it any more
+	KT1_CHECK(w.units.count(3) == 1);
+	KT1_CHECK(w.units[3].h.build < 0.4f && w.units[3].h.build > 0);
+	KT1_CHECK(w.stored[0] == 10 && w.stored[1] == 20);
+}
+
+// The removal door (dev checks only; the game's cancel does not use it) pays nothing back.
+KT1_CASE("ECOR-CANCEL-SITE-DOOR", "a site removed through the cancel door returns nothing") {
 	Cancels c;
 	Fake w;
 	c.Reset(Values(), Inputs());
