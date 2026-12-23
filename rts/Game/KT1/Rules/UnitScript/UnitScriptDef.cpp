@@ -373,6 +373,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.pitchRate = Rad(Param(cp, "pitch_rate", TURN));
 		w.pitchRange = Rad(Param(cp, "pitch_range", QUARTER));
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
+		w.yawOnly = Param(cp, "yaw_only_on_target", 0) > 0;
 		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
 		w.rangeMin = Param(cp, "range_min", 0) * MU;
 		w.manual = def.GetWeapon(i).def->manualfire;

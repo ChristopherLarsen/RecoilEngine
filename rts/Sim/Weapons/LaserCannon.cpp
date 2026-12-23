@@ -2,6 +2,7 @@
 
 #include "LaserCannon.h"
 #include "WeaponDef.h"
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -44,6 +45,19 @@ void CLaserCannon::UpdateRange(const float val)
 }
 
 
+// KT1: a launcher that stands at one pitch sends its shot off at that pitch, the way its muzzle faces
+static float3 OnePitchDir(const WeaponDef& def, const float3& barrel, const float3& solution)
+{
+	using namespace KT1::Core::Ballistics;
+	const auto axis = def.customParams.find("launch_axis");
+	const auto centre = def.customParams.find("pitch_center"), range = def.customParams.find("pitch_range");
+	if (axis == def.customParams.end() || LaunchModeOf(axis->second) != LaunchMode::Barrel) return solution;
+	if (range == def.customParams.end() || !OnePitch(centre != def.customParams.end(), std::atof(range->second.c_str()))) return solution;
+	const float pitch = std::atof(centre->second.c_str()) * math::DEG_TO_RAD;
+	const Vec d = AtPitch(Vec{barrel.x, barrel.y, barrel.z}, math::cos(pitch), math::sin(pitch));
+	return float3(d.x, d.y, d.z);
+}
+
 void CLaserCannon::FireImpl(const bool scriptCall)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -56,6 +70,7 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 	// [?] StrafeAirMovetype cannot align itself properly, change back when that is fixed
 	if (onlyForward && owner->unitDef->IsStrafingAirUnit())
 		dir = owner->frontdir;
+	dir = OnePitchDir(*weaponDef, weaponDir, dir);
 
 	dir += (gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
 	dir.Normalize();
