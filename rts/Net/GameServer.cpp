@@ -1706,6 +1706,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					}
 
 					Broadcast(CBaseNetProtocol::Get().SendGiveAwayEverything(player, toTeam, giverTeam));
+					std::string leaver = players[player].name;   // KT1 hook: RR-2
 
 					if (isGiverOwnTeam) {
 						// player is giving stuff from his own team
@@ -1718,6 +1719,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						// player is giving stuff from one of his AI teams
 						if (numPlayersInGiverTeam == 0) {
 							// kill the first AI
+							leaver = skirmishAIs[ giverTeamPlayerAIs[0] ].second.name;   // KT1 hook: RR-2
 							skirmishAIs[ giverTeamPlayerAIs[0] ] = std::make_pair(false, GameSkirmishAI{});
 							freeSkirmishAIs.push_back(giverTeamPlayerAIs[0]);
 						} else {
@@ -1730,12 +1732,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						teams[giverTeam].SetActive(false);
 						teams[giverTeam].SetLeader(-1);
 
-						const int leadPlayer = teams[toTeam].GetLeader();
-
-						const std::string  giverName = players[player].name;
-						const std::string& recipName = (leadPlayer >= 0) ? players[leadPlayer].name : UncontrolledPlayerName;
-
-						Broadcast(CBaseNetProtocol::Get().SendSystemMessage(SERVER_PLAYER, giverName + " gave everything to " + recipName));
+						// KT1 hook: RR-2 the match options say what becomes of the army, so no recipient is named
+						Broadcast(CBaseNetProtocol::Get().SendSystemMessage(SERVER_PLAYER, spring::format(PlayerResigned, leaver.c_str(), "left the army")));
 					}
 					break;
 				}

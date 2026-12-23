@@ -14,6 +14,7 @@ std::vector<int32_t> InPlay();     // ascending
 void Note(const char* kind, int32_t frame, int32_t who);   // GG.MatchEvents: the tests' list
 bool Ending();                     // Victory.State().endingAt
 void PlayerLeft(uint8_t reason);   // MCH-002 v6 R7: preserve the server's departure reason
+void Resigned(int32_t team);       // RR-2: the army is out at the next check, as by its own resignation
 }
 
 #endif
