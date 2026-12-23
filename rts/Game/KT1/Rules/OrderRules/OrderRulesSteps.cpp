@@ -7,8 +7,10 @@
 #include "OrderRulesAdapter.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Core/Pickup/PickupState.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Lua/LuaHandle.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -66,12 +68,13 @@ bool Living(const CUnit& builder, const CUnit& target) {
 	return target.id == builder.id || !reclaimable || !taken;
 }
 
-// ord_pickup.lua InReach: a transport with a pickup reach takes only a unit within it, horizontally
+// ord_pickup.lua InReach: a transport with a pickup reach takes only a unit within it, horizontally, or one the pickup handed
+// over to it (MO10: those wait within the wider boarding distance)
 bool InPickupReach(const Table& table, const CUnit& transporter, const CUnit& cargo) {
 	const int def = transporter.unitDef->id;
-	if (def < 0 || def >= static_cast<int>(table.pickupReach.size()) || table.pickupReach[def] <= 0) return true;
-	const float reach = table.pickupReach[def];
-	return transporter.pos.distance2D(cargo.pos) <= reach;
+	if (def < 0 || def >= static_cast<int>(table.pickupReach.size())) return true;
+	return Core::Pickup::MayLift(transporter.pos.distance2D(cargo.pos), table.pickupReach[def],
+		PickupApi::HandedOver(transporter.id, cargo.id));
 }
 
 // ord_orders.lua UnitCommand: when a transport's load or unload order was given, which its gate counts from

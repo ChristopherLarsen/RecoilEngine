@@ -203,6 +203,8 @@ KT1_CASE("FERRY-LEAVE", "13-030/032: released or transferred units leave every q
 KT1_CASE("PICKUP-RISE-TOGETHER", "MO10: a transport at the pickup point takes every rider within twice its footprint; one on the ground stays down for riders within 25") {
 	const Pickup::Kind t1{3.2f, 200, 64};
 	KT1_CHECK(t1.Boards(60, true) && !t1.Boards(60, false) && !t1.Boards(70, true) && t1.Boards(3, false));
+	KT1_CHECK(Pickup::MayLift(9.2f, t1.reach, true));    // L21314 DROP-HEAVY: the front rider 9.2 out, handed over, was refused for good
+	KT1_CHECK(!Pickup::MayLift(9.2f, t1.reach, false) && Pickup::MayLift(3, t1.reach, false) && Pickup::MayLift(500, 0, false));
 	const std::vector<std::pair<float, float>> two{{100, 0}, {200, 0}}, one{{100, 0}};
 	Pickup::Plan p = Pickup::PointFor(0, 0, two, 200);
 	KT1_CHECK(p.x == 0 && p.way == Pickup::WALK);        // down, the mean within reach: the riders come

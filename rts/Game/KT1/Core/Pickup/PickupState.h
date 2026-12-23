@@ -29,6 +29,9 @@ struct Kind {   // a transport def's, elmos
 	template<class A> void Walk(A& a) { a(reach, walk, board); }
 	bool Boards(float distance, bool transportThere) const { return distance <= reach || (transportThere && distance <= board); }
 };
+// The transport's own load gate asks the same as the hand-over: a rider that was handed over is lifted from where it waits,
+// however far inside `board` that is. Asked by the reach alone, a load whose front rider waited further out never started.
+constexpr bool MayLift(float distance, float reach, bool handedOver) { return handedOver || reach <= 0 || distance <= reach; }
 struct Member {
 	int32_t unit = 0, way = NONE, bestAt = 0;
 	bool creep = false, moving = false;   // moving: our move order to (mx, mz)
