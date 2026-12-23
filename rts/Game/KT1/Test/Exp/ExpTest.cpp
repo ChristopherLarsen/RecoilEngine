@@ -33,6 +33,8 @@ KT1_CASE("SPC-015-N-RECLAIM", "a reclaimed giant leaves its remnant whatever is 
 	KT1_CHECK(!s.Leaves(1, false, false, 0.4f) && s.Leaves(1, false, false, 1.0f));
 	s.defs[1].remnant.reclaim = false;
 	KT1_CHECK(!s.Leaves(1, true, true, 0.0f));
+	s.defs[1].remnant.delay = 6.4f;                          // a death waits, a reclaim does not
+	KT1_CHECK(s.RemnantDelay(1, true) == 0.0f && s.RemnantDelay(1, false) == 6.4f);
 }
 
 KT1_CASE("EXP-REMNANT-GLOW", "a remnant's look comes at its period, two remnants out of step, by the step alone") {

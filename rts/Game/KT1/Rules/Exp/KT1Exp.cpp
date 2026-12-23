@@ -334,12 +334,12 @@ void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool re
 	const CUnit* u = Doors::Unit(id);
 	if (u != nullptr && state.Leaves(def, removed, reclaimed, u->buildProgress) && u->GetTransporter() == nullptr) {
 		EX::Due d;
-		const float delay = state.Of(def).remnant.delay;
+		const float delay = state.RemnantDelay(def, reclaimed);
 		d.def = def;
 		d.team = team;
 		d.x = u->pos.x; d.y = u->pos.y; d.z = u->pos.z;
 		d.at = gs->GetLuaSimFrame() + EX::Steps(delay, FPS);
-		if (delay > 0) state.due.push_back(d);
+		if (delay > 0 || reclaimed) state.due.push_back(d);   // reclaimed: the next step, not inside the destroy
 		else Make(d);
 	}
 	for (size_t i = 0; i < state.live.size(); ++i)

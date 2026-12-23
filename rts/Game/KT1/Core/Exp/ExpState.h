@@ -119,6 +119,8 @@ struct State {
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);
 	bool Leaves(int32_t def, bool removed, bool reclaimed, float built = 1) const;   // R7: its death or reclaim leaves a remnant
+	// PARITY:XSL0401_Script.lua:38-44 a reclaim spawns it at once; only a death has the death sequence to wait out
+	float RemnantDelay(int32_t def, bool reclaimed) const { return reclaimed ? 0.0f : Of(def).remnant.delay; }
 };
 
 int32_t Steps(float seconds, int32_t stepsPerSecond);               // rounded
