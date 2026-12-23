@@ -398,9 +398,13 @@ void Exp::Beam(int32_t f, EX::Live& r, const CUnit& u) {
 	Doors::Damage(*Doors::Unit(t), v.damage, Doors::Unit(r.unit));
 }
 
-void Exp::Glow(int32_t f, const CUnit& u) const {
-	if (EX::GlowDue(f, u.id, Core::Rate::Every(EX::GLOW_BODY_S))) Show("fx8_remnant_blue_body", GlowAt(u), UpVector);
-	if (EX::GlowDue(f, u.id, Core::Rate::Every(EX::GLOW_BEAT_S))) Show("fx8_remnant_blue_beat", GlowAt(u), UpVector);
+void Exp::Glow(int32_t f) const {
+	for (const EX::Live& r : state.live) {
+		const CUnit* u = Doors::Unit(r.unit);
+		if (u == nullptr) continue;
+		if (EX::GlowDue(f, u->id, Core::Rate::Every(EX::GLOW_BODY_S))) Show("fx8_remnant_blue_body", GlowAt(*u), UpVector);
+		if (EX::GlowDue(f, u->id, Core::Rate::Every(EX::GLOW_BEAT_S))) Show("fx8_remnant_blue_beat", GlowAt(*u), UpVector);
+	}
 }
 
 void Exp::Frame(int32_t f) {
@@ -478,7 +482,6 @@ void Exp::Frame(int32_t f) {
 			Doors::Order(*u, CMD_MOVE, {tx, CGround::GetHeightReal(tx, tz), tz});
 			r.nextMove = f + EX::Steps(ROAM_S, FPS);
 		}
-		if (u != nullptr) Glow(f, *u);
 		if (u != nullptr && v.rate > 0 && f >= r.nextBeam) Beam(f, r, *u);
 		if (i < state.live.size() && state.live[i].unit == r.unit) state.live[i] = r;
 		++i;
