@@ -445,11 +445,11 @@ void Exp::Frame(int32_t f) {
 			case EX::EggCue::None: break;
 		}
 		if (const std::optional<float> open = state.OpenStep(h.unit, FPS); open) {
-			PoseEgg(*u, *open * EX::EGG_PETAL_ANGLE, 0.0f);
+			PoseEgg(*u, EX::EggPetal(*open), 0.0f);
 			continue;
 		}
 		if (state.SinkStep(h.unit, FPS)) Doors::Kill(*u, false, true);   // SinkStep has cleared the record
-		else PoseEgg(*u, EX::EGG_PETAL_ANGLE, state.SunkShare(h.unit, FPS) * EX::EGG_SINK_DEPTH * MU);
+		else PoseEgg(*u, EX::EggPetal(1.0f), state.SunkShare(h.unit, FPS) * EX::EGG_SINK_DEPTH * MU);
 	}
 	// port 13-026: a finished unit with spc_sink_rate goes down to the sea floor and stays there, as the original's sinking
 	// torpedo defence; stateless (its height says where it is), so nothing is saved

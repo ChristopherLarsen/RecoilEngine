@@ -73,8 +73,15 @@ std::optional<float> State::OpenStep(int32_t unit, int32_t stepsPerSecond) {
 	if (it == hatching.end() || stepsPerSecond <= 0) return std::nullopt;
 	const int32_t total = Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, stepsPerSecond);
 	if (it->openSteps >= total) return std::nullopt;
-	const float u = static_cast<float>(++it->openSteps) / static_cast<float>(total);
-	return u * u * (3.0f - 2.0f * u);
+	return static_cast<float>(++it->openSteps) / static_cast<float>(total);
+}
+
+float EggPetal(float open) {
+	const auto eased = [open](float from, float to) {
+		const float u = std::clamp((open - from) / (to - from), 0.0f, 1.0f);
+		return u * u * (3.0f - 2.0f * u);
+	};
+	return EGG_PETAL_WIDEST * eased(EGG_PETAL_FROM, EGG_PETAL_PEAK) - (EGG_PETAL_WIDEST - EGG_PETAL_REST) * eased(EGG_PETAL_PEAK, EGG_PETAL_SETTLED);
 }
 
 EggCue State::NextEggCue(int32_t unit, int32_t stepsPerSecond) const {
