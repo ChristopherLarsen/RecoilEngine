@@ -20,12 +20,14 @@ constexpr int UNSET = -1;       // no frame yet
 struct ShotDef {
 	float charge = 0;       // m3: charge_time + muzzle_charge_delay, seconds (CMB-001 R3, R3b)
 	float aimCharge = 0;    // aim.lua: charge_time, seconds
+	float muzzle = 0;       // muzzle_charge_delay, seconds: the part of charge that the original's fire call has already begun
 	float cost = 0;         // shot_cost_energy
 	float pulse = 0;        // beam_on_time or beam_duration, seconds
 	float period = 0;       // beam_period, seconds
 	float clock = 0;        // fire_period, seconds: the original fire clock's turn
 	bool energyFirst = false;   // the charge is a muzzle charge alone: the energy is asked for before it
 	bool again = false;     // the charge repeats before every salvo (SPC-015)
+	bool keepCharge = false;   // the parity set: a charge outlives a change of target, a lost target is LoseTarget's; false: as before, one target, one charge
 	bool unpack = false;
 	bool unpacksMoving = false;   // PARITY: WeaponUnpacks without NeedUnpack (DALK003, DSLK004): deploys, fires on the move
 	// anim-unpack-times: the original's per-weapon unpack (the unpack clip over its rate) and repack timeout
@@ -109,7 +111,7 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 		const int wait = Frames(d.charge, fps);
 		// PARITY:lua DefaultProjectileWeapon.lua 939-943, 1067-1075: the fire call is turned down while the energy is not complete, and only an
 		// accepted one goes on to the muzzle charge. The energy is used as the shot leaves (1152). (A rack charge, 833-852, runs before the call.)
-		if (d.energyFirst && d.cost > 0 && w.HasCharge() && (s.chargeTarget != target || s.readyAt == UNSET)) {
+		if (d.energyFirst && d.cost > 0 && w.HasCharge() && ((!d.keepCharge && s.chargeTarget != target) || s.readyAt == UNSET)) {
 			s.readyAt = UNSET;   // not charging, so not Busy
 			if (f < s.waitUntil) return true;
 			if (!w.Ready()) {
@@ -117,7 +119,8 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 				return true;
 			}
 		}
-		if (s.chargeTarget != target || s.readyAt == UNSET) { s.chargeTarget = target; s.readyAt = f + wait; s.windSent = false; }
+		// PARITY:faf-re UnitWeapon::SetTarget: another target calls neither OnLostTarget nor OnGotTarget, so the charge runs on
+		if ((!d.keepCharge && s.chargeTarget != target) || s.readyAt == UNSET) { s.chargeTarget = target; s.readyAt = f + wait; s.windSent = false; }
 		if (f < s.readyAt) {
 			if (w.HasCharge()) w.Wind(1 - float(s.readyAt - f) / std::max(1, wait));
 			return true;
@@ -157,6 +160,41 @@ inline bool BlockSalvo(const ShotDef& d, ShotState& s, int target, int f, int fp
 	return blocked;
 }
 
+// Called every frame a weapon has no target. Returns the first frame at which it may begin to charge again, or UNSET when
+// nothing holds it. reload: the frames from a shot to the next charge.
+// PARITY:lua DefaultProjectileWeapon OnLostTarget: a rack charge goes back to idle and the next target charges anew; a
+// muzzle charge of more than half a second is dropped, and a shorter one runs on and its shot leaves without a target.
+// PARITY:faf-re CFireWeaponTask: the fire call takes the period when the muzzle charge begins, so a dropped or unaimed shot
+// costs the whole cycle. DESIGN: the unaimed shot itself is not shown, the engine fires at a target only.
+inline int LoseTarget(const ShotDef& d, ShotState& s, int f, int reload, int fps) {
+	constexpr float RUNS_ON = 0.5f;   // PARITY:lua DefaultProjectileWeapon RackSalvoFiringState.OnLostTarget
+	if (!d.keepCharge || d.charge <= 0 || !d.again || s.readyAt == UNSET) return UNSET;
+	if (f < s.readyAt && d.muzzle > 0 && d.muzzle <= RUNS_ON) return UNSET;
+	const int ready = s.readyAt;
+	s.readyAt = UNSET;
+	s.cstart = UNSET;
+	return d.muzzle > 0 && f >= ready - Frames(d.muzzle, fps) ? ready + reload : UNSET;
+}
+
+// The frames from a shot to the next charge, for one shot a cycle with a muzzle charge, when a rate bonus leaves this share of the
+// period. PARITY:lua Buff.lua RateOfFire changes the rate alone, the charge stays; PARITY:faf-re CFireWeaponTask.cpp 40-47: the
+// period is the nearest step of 0.1 s, a half the even one, and the weapon fires on the first step past its charge
+inline int ChargedReload(float periodS, float chargeS, float share, int fps) {
+	constexpr float STEPS = 10, SLACK = 1e-4f;   // PARITY: steps a second; DESIGN: float rounding
+	const float exact = periodS * STEPS * share;
+	int steps = static_cast<int>(std::floor(exact + 0.5f));
+	if (std::abs(exact + 0.5f - steps) < SLACK && steps % 2 != 0) --steps;
+	const int cycle = std::max(steps, static_cast<int>(std::floor(chargeS * STEPS + SLACK)) + 1);
+	return std::max(1, Frames(cycle / STEPS, fps) - Frames(chargeS, fps));
+}
+
+// The whole base that the engine's int(base / speed) turns into just these frames; speed is 1 or more, so there is one
+inline int ReloadBase(int frames, float speed) {
+	int base = frames;
+	while (static_cast<int>(base / speed) < frames) ++base;
+	return base;
+}
+
 // A canceled animation may never get another request to turn off its glow.
 inline bool ChargeExpired(const ShotState& s, int frame) {
 	constexpr int GAP = 15;   // PARITY: aim.lua, frames without an ask after which the charge starts again
@@ -165,12 +203,13 @@ inline bool ChargeExpired(const ShotState& s, int frame) {
 
 // aim.lua BlockShot: what it does before the combat script's. True: blocked, the weapon still unpacks.
 // DS-000149: a ground point goes on to the combat script's gates and pays like a unit target; two ground points
-// share NO_TARGET, so a charge left alone for the gap starts again there too
+// share NO_TARGET, so a charge left alone for the gap starts again there too. With keepCharge LoseTarget sees every lost target, a
+// ground point too, and the glow follows the same charge, whoever the target is
 inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f) {
 	if (d.aimCharge > 0) {
 		const bool expired = ChargeExpired(s, f);
-		if (expired && target == NO_TARGET) s.readyAt = UNSET;
-		if (s.cstart == UNSET || s.ctarget != target || expired) { s.cstart = f; s.ctarget = target; }
+		if (!d.keepCharge && expired && target == NO_TARGET) s.readyAt = UNSET;
+		if (s.cstart == UNSET || (!d.keepCharge && s.ctarget != target) || expired) { s.cstart = f; s.ctarget = target; }
 		s.cseen = f;
 	}
 	return d.unpack && s.deploy < 1;

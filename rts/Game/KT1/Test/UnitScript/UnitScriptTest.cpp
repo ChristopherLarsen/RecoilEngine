@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 using namespace KT1::Core::UnitScript;
 
@@ -167,6 +168,198 @@ KT1_CASE("UNITSCRIPT-CHARGE-EVERY-SALVO", "every charged weapon charges again be
 	KT1_CHECK(BlockSalvo(d, s, 7, 230, 10, w));       // after the reload, the same target charges again
 	KT1_CHECK(BlockSalvo(d, s, 7, 244, 10, w));
 	KT1_CHECK(!BlockSalvo(d, s, 7, 245, 10, w));
+}
+
+namespace {
+// one weapon, a frame at a time, as the engine asks it: CKT1UnitScript::PollCharges, then CWeapon CanFire and UpdateFire
+struct ChargeGun {
+	static constexpr int GONE = -2, DYING = -3, FPS = 30;   // no target at all; one the gun still has and may not shoot at (CWeapon::TryTarget). NO_TARGET is a ground point
+	struct Change { int frame, target; };
+	ShotDef d;
+	ShotState s;
+	World w;
+	int reload = 0, reloadStatus = 0, target = GONE;
+	std::vector<Change> shots;                  // the frame of every shot and whom it went to
+
+	ChargeGun(float rack, float muzzle, int cycle, bool keep) {
+		d.charge = rack + muzzle; d.muzzle = muzzle; d.aimCharge = rack; d.again = true; d.keepCharge = keep;
+		w.charge = true;
+		reload = cycle - Frames(d.charge, FPS);
+	}
+	void Frame(int f) {
+		if (target == GONE) {
+			const int next = LoseTarget(d, s, f, reload, FPS);
+			if (next != UNSET) reloadStatus = std::max(reloadStatus, next);
+			return;
+		}
+		if (target == DYING || reloadStatus > f || BlockAim(d, s, target, f) || BlockSalvo(d, s, target, f, FPS, w)) return;
+		shots.push_back({f, target});
+		reloadStatus = f + reload;
+	}
+	// plays up to a frame, with target 7 from frame 0 and the changes on top
+	ChargeGun& Play(int until, const std::vector<Change>& changes) {
+		target = 7;
+		for (int f = 0; f < until; ++f) {
+			for (const Change& c : changes) if (c.frame == f) target = c.target;
+			Frame(f);
+		}
+		return *this;
+	}
+	bool Fired(const std::vector<Change>& want) const {
+		return shots.size() == want.size() && std::equal(shots.begin(), shots.end(), want.begin(),
+			[](const Change& a, const Change& b) { return a.frame == b.frame && a.target == b.target; });
+	}
+	bool NoneTooSoon(int cycle) const {         // no doubled shot
+		for (size_t i = 1; i < shots.size(); ++i) if (shots[i].frame - shots[i - 1].frame < cycle) return false;
+		return true;
+	}
+	float Elapsed() const { return w.wound; }   // the part of the charge gone by
+};
+constexpr int GONE = ChargeGun::GONE, DYING = ChargeGun::DYING;
+bool Near(float a, float b) { return std::abs(a - b) < 1e-4f; }
+} // namespace
+
+// The weapons' values, from the original's blueprints (units.nx2): t2_arty_z_w1 = XSB2303 MainGun, a shot in 20 s, muzzle charge 1 s;
+// t3_arty_y_w1 = UAB2302 MainGun, 20 s and 2.5 s; t3_arty_z_w1 = XSB2302 MainGun, 10.4 s and 0.5 s. No rack charge, no rack reload.
+KT1_CASE("UNITSCRIPT-CHARGE-TARGET-REPLACED", "parity: another target before, during, at the end of and after a charge: the shot keeps its time and goes to the new one") {
+	struct Row { float muzzle; int cycle; } rows[] = {{1, 600}, {2.5f, 600}, {0.5f, 312}};   // t2_arty_z_w1, t3_arty_y_w1, t3_arty_z_w1
+	for (const Row& r : rows) {
+		const int charge = Frames(r.muzzle, 30), end = charge + r.cycle, begin = end - charge;
+		for (const int at : {begin - 10, begin, begin + 5, end - 1, end}) {
+			const ChargeGun gun = ChargeGun(0, r.muzzle, r.cycle, true).Play(end + r.cycle + 1, {{at, 8}});
+			KT1_CHECK(gun.Fired({{charge, 7}, {end, 8}, {end + r.cycle, 8}}) && gun.NoneTooSoon(r.cycle));
+		}
+		const ChargeGun after = ChargeGun(0, r.muzzle, r.cycle, true).Play(end + r.cycle + 1, {{end + 1, 8}});
+		KT1_CHECK(after.Fired({{charge, 7}, {end, 7}, {end + r.cycle, 8}}));
+		const ChargeGun ground = ChargeGun(0, r.muzzle, r.cycle, true).Play(end + 1, {{begin + 5, NO_TARGET}});
+		KT1_CHECK(ground.Fired({{charge, 7}, {end, NO_TARGET}}));
+		// the charge gone by, in the frame the target changes, and the cooldown the shot leaves
+		const ChargeGun half = ChargeGun(0, r.muzzle, r.cycle, true).Play(begin + 6, {{begin + 5, 8}});
+		KT1_CHECK(Near(half.Elapsed(), 5.0f / charge) && half.s.readyAt == end && half.reloadStatus == begin);
+		const ChargeGun shot = ChargeGun(0, r.muzzle, r.cycle, true).Play(end + 1, {{begin + 5, 8}});
+		KT1_CHECK(shot.reloadStatus == end + r.cycle - charge && shot.s.readyAt == UNSET);
+	}
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-LONG-LOST", "parity: no target left, muzzle charge over 0.5 s: no early and no unaimed shot, the period is spent") {
+	for (const float muzzle : {1.0f, 2.5f}) {   // t2_arty_z_w1, t3_arty_y_w1: the same rule, another charge
+		const int charge = Frames(muzzle, 30), end = charge + 600;   // the charge runs from 600 to end
+		const auto play = [&](int lost, int back, int target) {
+			return ChargeGun(0, muzzle, 600, true).Play(end + 1201, {{lost, GONE}, {back, target}});
+		};
+		KT1_CHECK(play(580, 595, 8).Fired({{charge, 7}, {end, 8}, {end + 600, 8}, {end + 1200, 8}}));       // before, back in time: no effect
+		KT1_CHECK(play(580, 620, 8).Fired({{charge, 7}, {end + 20, 8}, {end + 620, 8}}));                   // before, back late: a whole charge then
+		for (const int lost : {600 + 1, 600 + 10, end - 1, end}) {
+			for (const int target : {7, 8}) {   // the same one again, or another
+				const ChargeGun gun = play(lost, lost + 5, target);
+				KT1_CHECK(gun.Fired({{charge, 7}, {end + 600, target}, {end + 1200, target}}) && gun.NoneTooSoon(600));
+			}
+			const ChargeGun gone = ChargeGun(0, muzzle, 600, true).Play(lost + 1, {{lost, GONE}});
+			KT1_CHECK(gone.s.readyAt == UNSET && gone.reloadStatus == 1200);                                 // the period from the charge's first frame
+			KT1_CHECK(ChargeGun(0, muzzle, 600, true).Play(3000, {{lost, GONE}}).shots.size() == 1);        // nothing leaves without a target
+		}
+		KT1_CHECK(play(end + 1, end + 20, 8).Fired({{charge, 7}, {end, 7}, {end + 600, 8}, {end + 1200, 8}}));   // after the shot: nothing to lose
+		const ChargeGun anew = ChargeGun(0, muzzle, 600, true).Play(1200 + 6, {{610, GONE}, {615, 8}});
+		KT1_CHECK(Near(anew.Elapsed(), 5.0f / charge));                                                     // from nothing, not from where it stood
+	}
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-SHORT-LOST", "parity: no target left, muzzle charge up to 0.5 s: it runs on, for a target back in time or for nobody") {
+	const auto play = [](int lost, int back) {   // t3_arty_z_w1: charges from 312 to 327
+		return ChargeGun(0, 0.5f, 312, true).Play(952, {{lost, GONE}, {back, 8}});
+	};
+	KT1_CHECK(play(300, 305).Fired({{15, 7}, {327, 8}, {639, 8}, {951, 8}}));   // before
+	KT1_CHECK(play(318, 323).Fired({{15, 7}, {327, 8}, {639, 8}, {951, 8}}));   // during, back in time
+	KT1_CHECK(play(326, 327).Fired({{15, 7}, {327, 8}, {639, 8}, {951, 8}}));   // back in the last frame
+	for (const int lost : {313, 318, 326, 327}) {
+		const ChargeGun gun = play(lost, 340);                                  // back too late: that shot is spent, the turn too
+		KT1_CHECK(gun.Fired({{15, 7}, {639, 8}, {951, 8}}) && gun.NoneTooSoon(312));
+		KT1_CHECK(ChargeGun(0, 0.5f, 312, true).Play(2000, {{lost, GONE}}).shots.size() == 1);
+	}
+	KT1_CHECK(play(328, 340).Fired({{15, 7}, {327, 7}, {639, 8}, {951, 8}}));   // after
+	const ChargeGun on = ChargeGun(0, 0.5f, 312, true).Play(324, {{318, GONE}, {323, 8}});
+	KT1_CHECK(Near(on.Elapsed(), 11.0f / 15) && on.s.readyAt == 327);           // the clock ran while nobody was there
+	const ChargeGun spent = ChargeGun(0, 0.5f, 312, true).Play(328, {{318, GONE}});
+	KT1_CHECK(spent.s.readyAt == UNSET && spent.reloadStatus == 624);
+}
+
+// PARITY:faf-re CAcquireTargetTask: a dead target counts as the weapon's until the next look for one, which takes the best enemy in
+// its place (SetTarget, no loss) or none; ours is CWeapon::SlowUpdate, HoldIfTargetInvalid and AutoTarget in one call
+KT1_CASE("UNITSCRIPT-CHARGE-TARGET-DYING", "parity: nothing is fired at a dying target; the next one gets the shot, or the loss counts from when the gun lets go") {
+	const auto play = [](const std::vector<ChargeGun::Change>& changes) { return ChargeGun(0, 1, 600, true).Play(1241, changes); };   // t2_arty_z_w1
+	KT1_CHECK(play({{610, DYING}, {620, 8}}).Fired({{30, 7}, {630, 8}, {1230, 8}}));
+	KT1_CHECK(play({{620, DYING}, {640, 8}}).Fired({{30, 7}, {640, 8}, {1240, 8}}));
+	KT1_CHECK(play({{620, DYING}, {640, GONE}, {650, 8}}).Fired({{30, 7}, {1230, 8}}));
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-RACK-LOST", "parity: a rack charge without a target is idle again, no period is spent; with a muzzle charge behind it the fire call decides") {
+	// DESIGN: test values, a shot in 5 s after a rack charge of 1 s; it charges from 150 to 180
+	const auto play = [](int lost, int back) { return ChargeGun(1, 0, 150, true).Play(331, {{lost, GONE}, {back, 7}}); };
+	KT1_CHECK(play(160, 165).Fired({{30, 7}, {195, 7}}));
+	KT1_CHECK(play(181, 185).Fired({{30, 7}, {180, 7}, {330, 7}}));
+	const ChargeGun gone = ChargeGun(1, 0, 150, true).Play(161, {{160, GONE}});
+	KT1_CHECK(gone.s.readyAt == UNSET && gone.s.cstart == UNSET && gone.reloadStatus == 150);
+	ShotDef d; d.charge = 3; d.muzzle = 1; d.again = d.keepCharge = true;
+	ShotState s;
+	World w;
+	KT1_CHECK(BlockSalvo(d, s, 7, 100, 30, w) && LoseTarget(d, s, 159, 10, 30) == UNSET && s.readyAt == UNSET);   // still the rack's
+	KT1_CHECK(BlockSalvo(d, s, 7, 200, 30, w) && LoseTarget(d, s, 260, 10, 30) == 300 && LoseTarget(d, s, 261, 10, 30) == UNSET);
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-BONUS", "parity: a rate bonus shortens the period and leaves the charge") {
+	// the cycle in steps of 0.1 s at each share of the period, as the original (units.nx2, game repository docs/parity/fire-clock-charged.tsv)
+	constexpr float SHARES[] = {1, 0.96f, 0.9f, 0.75f, 0.6f, 0.5f};
+	struct Row { float period, muzzle; int steps[6]; } rows[] = {
+		{20, 1, {200, 192, 180, 150, 120, 100}},      // t2_arty_z_w1, XSB2303
+		{20, 2.5f, {200, 192, 180, 150, 120, 100}},   // t3_arty_y_w1, UAB2302
+		{10.4f, 0.5f, {104, 100, 94, 78, 62, 52}},    // t3_arty_z_w1, XSB2302
+		{3.1f, 0.2f, {31, 30, 28, 23, 19, 16}},       // t4_mega_y_w1, XAB2307
+	};
+	for (const Row& r : rows) for (int i = 0; i < 6; ++i) {
+		const int want = r.steps[i] * 3, charge = Frames(r.muzzle, 30);
+		const float speed = 1.0f / SHARES[i];
+		ChargeGun gun(0, r.muzzle, want, true);
+		gun.reload = static_cast<int>(ReloadBase(ChargedReload(r.period, r.muzzle, SHARES[i], 30), speed) / speed);   // as CWeapon::UpdateFire
+		KT1_CHECK(gun.reload == want - charge);
+		KT1_CHECK(gun.Play(charge + 2 * want + 1, {}).Fired({{charge, 7}, {charge + want, 7}, {charge + 2 * want, 7}}));
+	}
+	KT1_CHECK(ChargedReload(0.5f, 1, 0.1f, 30) == 3);   // never sooner than the first step past the charge
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-UPGRADE", "pr-roster-16: the Hadean commander's gun, 0.4 s of charge in a period of 1 s, fires twice a second with its upgrade") {
+	// XSL0001_unit.bp:739, 759 MuzzleChargeDelay 0.4, RateOfFire 10/10; :429 NewRateOfFire 2; XSL0001_script.lua:532-534 ChangeRateOfFire alone
+	KT1_CHECK(ChargedReload(1, 0.4f, 1, 30) == 18 && ChargedReload(1, 0.4f, 0.5f, 30) == 3);
+	ChargeGun gun(0, 0.4f, 15, true);
+	gun.reload = ChargedReload(1, 0.4f, 0.5f, 30);
+	KT1_CHECK(gun.Play(43, {}).Fired({{12, 7}, {27, 7}, {42, 7}}));   // 15 frames apart; the reload halved alone gave 9 + 12 = 21
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-ENERGY-KEPT", "a charge that outlives a change of target has been granted its energy: it is not asked for again") {
+	ShotDef d;   // T3-ARTY-Y, the parity set
+	d.charge = d.muzzle = 2.5f;
+	d.clock = 20;
+	d.cost = 17000;
+	d.again = d.energyFirst = d.keepCharge = true;
+	ShotState s;
+	World w;
+	w.charge = true;
+	KT1_CHECK(BlockSalvo(d, s, 1, 100, 30, w) && w.asked == 1 && s.readyAt == 175);
+	KT1_CHECK(BlockSalvo(d, s, 2, 140, 30, w) && w.asked == 1 && s.readyAt == 175);
+	KT1_CHECK(!BlockSalvo(d, s, 2, 175, 30, w) && w.fired == 1);
+	KT1_CHECK(BlockSalvo(d, s, 2, 700, 30, w) && w.asked == 2);                                // the next one asks again
+	KT1_CHECK(LoseTarget(d, s, 710, 525, 30) == 775 + 525 && s.readyAt == UNSET);              // dropped: the whole period, and the next asks anew
+	KT1_CHECK(BlockSalvo(d, s, 3, 1300, 30, w) && w.asked == 3);
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-DESIGN", "the design set plays as before: another target charges again, a lost one costs nothing") {
+	ChargeGun plain(0, 1, 600, false);
+	KT1_CHECK(!ShotDef().keepCharge && LoseTarget(plain.d, plain.s, 5, 570, 30) == UNSET);
+	KT1_CHECK(plain.Play(1231, {}).Fired({{30, 7}, {630, 7}, {1230, 7}}));
+	KT1_CHECK(ChargeGun(0, 1, 600, false).Play(700, {{615, 8}}).Fired({{30, 7}, {645, 8}}));               // anew from 615
+	KT1_CHECK(ChargeGun(0, 1, 600, false).Play(700, {{610, GONE}, {620, 7}}).Fired({{30, 7}, {630, 7}}));   // the same one: as if never gone
+	KT1_CHECK(ChargeGun(0, 1, 600, false).Play(700, {{610, GONE}, {620, 8}}).Fired({{30, 7}, {650, 8}}));
+	const ChargeGun gone = ChargeGun(0, 1, 600, false).Play(700, {{610, GONE}});
+	KT1_CHECK(gone.shots.size() == 1 && gone.s.readyAt == 630 && gone.reloadStatus == 600);                // its state is not touched
 }
 
 KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pulse pays once a period") {
