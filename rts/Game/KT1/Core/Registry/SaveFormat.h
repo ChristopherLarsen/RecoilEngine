@@ -12,9 +12,11 @@
 
 namespace KT1::Core::Registry {
 
-// DESIGN: 2 = zero-Lua saves (no LuaRules synced state); 1 = every save before the stamp existed (no stamp).
-// Bump when the whole-save layout changes in a way old saves cannot load.
-inline constexpr int SAVE_FORMAT_VERSION = 2;
+// DESIGN: 3 = each unit's idle and sleep run and its formation priority are saved (L21615); 2 = zero-Lua saves (no
+// LuaRules synced state); 1 = every save before the stamp existed (no stamp).
+// Bump when the whole-save layout changes in a way old saves cannot load. CREG's own checksum covers members only: bytes that a
+// CR_SERIALIZER adds (CUnit::SerializeSupComState) pass it, so with LoadBadSaves on, this number is what refuses an older save.
+inline constexpr int SAVE_FORMAT_VERSION = 3;
 inline constexpr char SAVE_FORMAT_TAG[] = " kt1-save-v";
 
 // The RNG serializer and the ground movement post-load callbacks run
