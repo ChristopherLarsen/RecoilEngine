@@ -366,8 +366,9 @@ static bool ChargeFull(ChargeSlot* c, const TimedContext& cx, int32_t step) {
 		c->started = true;
 		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost; else c->charging = true;
 	}
-	// PARITY:RE a tick asks the guns first (CArmyImpl.cpp 1320-1322, the stage of CAiAttackerImpl.cpp 482-483) and pays the energy events after
-	// that (Sim.cpp 10662-10664, Unit::MotionTick): a charge that completes in this step is too late for this step's shot
+	// PARITY:RE a tick grants the open requests (CArmyImpl.cpp 1748), then asks the guns (1769-1775), then counts what the energy events were
+	// granted (Sim.cpp 10662-10664, Unit::MotionTick, CEconomyEvent.cpp 708-738). An event begins with nothing granted (658-662), so a charge
+	// that begins with a shot is paid from the next tick on, and one that completes in this step is too late for this step's shot
 	if (c->fullStep != NONE && c->fullStep == step) return false;
 	return c->drawn >= ChargeCost(cx, *c) - cx.params.chargeReadyEpsilon;
 }

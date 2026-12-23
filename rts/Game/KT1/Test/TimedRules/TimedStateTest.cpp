@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/TimedRules/TimedState.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 
 #include <cmath>
 #include <map>
@@ -526,31 +527,55 @@ KT1_CASE("TMR-EMP-CHARGE", "the deputy's EMP charge: the stun lasts by tier, spa
 	KT1_CHECK(!f.world.units[1].stunParam);
 }
 
-KT1_RATE_CASE("CMB-003-G2-G3", "with a full store the charge sets the pace, not the fire period; an empty store allows the free first shot and no other") {
+namespace {
+// a unit script's gun: the shot rules ask the charge rule, as UnitScriptShots.cpp's World does
+struct ChargedGun final : KT1::Core::UnitScript::ShotWorld {
+	ChargedGun(Fixture& fixture, int32_t u, int32_t w) : f(fixture), unit(u), weapon(w) {}
+	bool HasCharge() override { return true; }
+	void Wind(float) override {}
+	bool Ready() override { return ChargeReady(f.state, f.cx, unit, weapon, step, f.world); }
+	bool Fire() override { return ChargeFire(f.state, f.cx, unit, weapon, step, f.world); }
+	bool Pay(float) override { return false; }
+	Fixture& f;
+	int32_t unit, weapon, step = 0;
+};
+} // namespace
+
+KT1_RATE_CASE("CMB-003-G2-G3", "with a full store the charge sets the pace, in whole turns of the fire clock; an empty store allows the free first shot and no other") {
 	const int sps = testCase.StepsPerSecond();
 	for (const bool full : {true, false}) {
 		Fixture f(sps);
 		f.defs.charges[CHARGED].firstFree = !full;     // G2: cost 30 at 15 a second, two seconds; G3: the same, first shot free
 		f.Add(1, At(0, 3));
 		ChargeArm(f.state, f.cx, 1, f.world);
+		KT1::Core::UnitScript::ShotDef gun;
+		gun.cost = 30;
+		gun.clock = 1;                                 // the fire period: one second
+		KT1::Core::UnitScript::ShotState shot;
+		ChargedGun world(f, 1, 2);
 		std::vector<int> shots;
-		int ready = 0;                                 // the fire period: one second
+		int ready = 0;                                 // CWeapon's reload
 		for (int step = 1; step <= 15 * sps; ++step) {
-			if (step >= 5 * sps && step >= ready && ChargeFire(f.state, f.cx, 1, 2, step, f.world)) {   // five idle seconds, then ten with an enemy
-				shots.push_back(step);
-				ready = step + sps;
-			}
-			f.world.requests.clear();
+			// a frame of the game: the charge asks, the economy settles ten times a second, and then the gun is asked
 			RunCharges(f.state, f.cx, step, f.world);
-			const auto asked = f.world.requests;
-			for (const auto& q : asked) ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, full ? 1.0f : 0.0f);
+			if (step % (sps / 10) == 0) {
+				const auto asked = std::move(f.world.requests);
+				f.world.requests.clear();
+				for (const auto& q : asked) ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, full ? 1.0f : 0.0f, step);
+			}
+			world.step = step;
+			if (step < 5 * sps || step < ready) continue;                        // five idle seconds, then ten with an enemy
+			if (KT1::Core::UnitScript::Block(gun, shot, 7, step, sps, world)) continue;
+			shots.push_back(step);
+			ready = step + sps;
 		}
 		KT1_CHECK(!shots.empty() && shots[0] == 5 * sps);
 		if (!full) {
 			KT1_CHECK_EQ(static_cast<int>(shots.size()), 1);
 			continue;
 		}
-		KT1_CHECK(shots.size() >= 5);
-		for (size_t i = 1; i < shots.size(); ++i) KT1_CHECK(std::abs(shots[i] - shots[i - 1] - 2 * sps) <= 1);
+		// the charge takes two seconds from the shot on; the call at two seconds comes before the last of it is paid, so the third one fires
+		KT1_CHECK_EQ(static_cast<int>(shots.size()), 4);
+		for (size_t i = 1; i < shots.size(); ++i) KT1_CHECK_EQ(shots[i] - shots[i - 1], 3 * sps);
 	}
 }
