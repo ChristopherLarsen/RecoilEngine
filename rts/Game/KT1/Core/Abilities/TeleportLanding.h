@@ -12,29 +12,6 @@
 namespace KT1::Core::Abilities {
 
 constexpr int TELEPORT_ORDER = 39260;
-constexpr unsigned int LEG_DISTANCE = 3; // optional fourth parameter, elmos
-
-// CMD-008 R5: price a queued jump against its predecessor when issued.
-// The actual landing may move to a nearby free spot. Keep the distance
-// with the command across pauses, queue edits and saves, and never trust
-// a value supplied by the client or copied from another unit's route.
-template<class Cmd, class Iterator>
-void PriceQueuedTeleport(Cmd& cmd, Iterator first, Iterator at, int move) {
-	if (cmd.GetID() != TELEPORT_ORDER || cmd.GetNumParams() < LEG_DISTANCE) return;
-	float distance = -1;
-	while (at != first) {
-		const auto& previous = *--at;
-		if ((previous.GetID() != move && previous.GetID() != TELEPORT_ORDER)
-			|| previous.IsInternalOrder() || previous.GetNumParams() < LEG_DISTANCE) continue;
-		const float dx = cmd.GetParam(0) - previous.GetParam(0);
-		const float dz = cmd.GetParam(2) - previous.GetParam(2);
-		const float dy = cmd.GetParam(1) - previous.GetParam(1);
-		distance = std::sqrt(dx * dx + dy * dy + dz * dz);   // PARITY: the original prices VDist3, height counts
-		break;
-	}
-	if (cmd.GetNumParams() > LEG_DISTANCE) cmd.SetParam(LEG_DISTANCE, distance);
-	else if (distance >= 0) cmd.PushParam(distance);
-}
 
 constexpr int LANDING_PROBES = 900;    // PARITY:G0-CMD (the original gives up after this many tries)
 constexpr float LANDING_STEP = 8;      // DESIGN: elmos between tries, one map square

@@ -24,7 +24,6 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
-#include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
@@ -1153,8 +1152,6 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 
 	if (c.GetID() == CMD_PATROL && KT1PatrolInsert(c)) return; // KT1 hook: 11-024 a queued patrol point joins the loop's end
 	commandQue.push_back(c);
-	if (c.GetID() == KT1::Core::Abilities::TELEPORT_ORDER)
-		KT1::Core::Abilities::PriceQueuedTeleport(commandQue.back(), commandQue.begin(), commandQue.end() - 1, CMD_MOVE);
 
 	// DS-000202: behind a kept pause the new order starts its movement at once
 	if (commandQue.size() == (kt1KeepWait ? 2u : 1u) && !owner->beingBuilt && !owner->IsStunned()) {
@@ -1311,7 +1308,6 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		const auto* builder = dynamic_cast<const CBuilderCAI*>(this);
 		if (builder != nullptr && builder->KT1RunsWhilePaused(queue->front())) waitNow = false;
 	}
-	KT1::Core::Abilities::PriceQueuedTeleport(newCmd, queue->begin(), insertIt, CMD_MOVE);
 	queue->insert(insertIt, newCmd);
 	if (waitNow) StopMove(); // 11-073: a wait inserted ahead of a move also parks the navigator
 
@@ -1446,11 +1442,7 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 	const int queuedCmdID = queuedCommand.GetID();
 	const bool attackAndFight = (cmdID == CMD_ATTACK && queuedCmdID == CMD_FIGHT && queuedCommand.GetNumParams() == 1);
 
-	// The extra distance stored on a queued teleport is not part of
-	// the player's order.
-	const bool teleportPoint = cmdID == KT1::Core::Abilities::TELEPORT_ORDER && cmdID == queuedCmdID
-		&& c.GetNumParams() >= 3 && queuedCommand.GetNumParams() >= 3;
-	if (!teleportPoint && queuedCommand.GetNumParams() != c.GetNumParams())
+	if (queuedCommand.GetNumParams() != c.GetNumParams())
 		return false;
 	if (cmdID != queuedCmdID && (cmdID >= 0 || queuedCmdID >= 0) && !attackAndFight)
 		return false;
