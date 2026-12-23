@@ -205,6 +205,18 @@ KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any h
 	KT1_CHECK(p.effect != nullptr);
 }
 
+KT1_CASE("NUKE-HIDDEN", "a blast whose emitters ask to be seen leaves its marks where nobody sees it, without its layers and effect") {
+	NukeConfig c = Set();
+	c.variants[0].effect = "flares";
+	NukePlan p;
+	NukeState s;
+	s.hidden = true;
+	KT1_CHECK_EQ(Planned(c, s, p), std::string());
+	KT1_CHECK(p.ok && p.effect == nullptr && p.decals != nullptr);
+	s.hidden = false;
+	KT1_CHECK(!Planned(c, s, p).empty() && p.effect != nullptr && p.decals != nullptr);
+}
+
 KT1_CASE("NUKE-UNSEEN", "another side sees a mark once it has vision of any part of the mark's square") {
 	int asked = 0;
 	const auto none = [&](float, float) { ++asked; return false; };

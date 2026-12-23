@@ -291,7 +291,9 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 }
 
 void StrategicRule::OnTacticalHit(const Core::Fx::StrategicTactical& m, int) {
-	if (SeesPos(m.x, m.z, false)) PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, true, {}, -1, -1, -1);
+	// its mark is laid seen or not: the shooter's side has it at once, the others when they first see the place (SeeMark)
+	const bool sees = SeesPos(m.x, m.z, false);
+	PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, sees, {}, -1, -1, m.allyTeam, !sees);
 }
 
 void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int step) {

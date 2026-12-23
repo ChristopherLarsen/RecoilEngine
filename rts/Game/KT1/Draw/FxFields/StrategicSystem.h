@@ -114,7 +114,8 @@ private:
 	void LayMarks();
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
-	void PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam);
+	void PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
+		bool hidden = false);                                     // NukeState::hidden
 	int ViewerKey() const;                                        // of Blast::marksSeen
 	void LookAtMarks();
 	void PlayEffect(const std::string& name, const Vec3& at);
