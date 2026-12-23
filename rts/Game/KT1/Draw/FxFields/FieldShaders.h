@@ -40,7 +40,7 @@ flat in vec2 vHits;
 flat in float vR;
 uniform float now;
 uniform vec3 camPos;
-uniform samplerBuffer hitList;   // a patch each: packed direction from the centre, age 0..1
+uniform samplerBuffer hitList;   // a patch each: packed direction from the centre, age 0..1 (a large pulse: 2 more, Shields.h LARGE_PULSE)
 uniform float hitPatch;      // the hit patch radius, as a chord of the unit sphere
 out vec4 frag;
 
@@ -81,10 +81,11 @@ vec2 ripple(vec4 h, vec3 n) {
 }
 
 // the broad lit patch facing a hit: flat inside hitPatch, soft edge, full for the first half of its life then fading
-float patchLight(vec4 h, vec3 n) {
+// a large pulse lights the whole half that faces it (the Czar: its mesh spans the hull, CzarSphereSection)
+float patchLight(vec4 h, vec3 n, bool large) {
 	float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
 	float f = 1.0 - smoothstep(0.5, 1.0, h.w);
-	return (1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * f;
+	return (large ? smoothstep(0.0, 0.1, dot(n, h.xyz)) : 1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * f;
 }
 
 void main() {
@@ -188,9 +189,10 @@ void main() {
 	int first = int(vHits.x + 0.5), count = int(vHits.y + 0.5);
 	for (int i = 0; i < count; i++) {
 		vec2 hit = texelFetch(hitList, first + i).xy;
-		vec4 h = vec4(direction(hit.x), hit.y);
+		bool large = hit.y > 1.5;
+		vec4 h = vec4(direction(hit.x), large ? hit.y - 2.0 : hit.y);
 		rp += ripple(h, n);
-		lit += patchLight(h, n);
+		lit += patchLight(h, n, large);
 		if (look != 2) continue;
 		float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
 		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * (1.0 - h.w); }   // the glass rings: three rings

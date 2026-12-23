@@ -93,6 +93,10 @@ KT1_CASE("FXF-HIT-CZAR", "PARITY lua/shield.lua CzarShield CreateImpactEffect: p
 	KT1_CHECK_EQ(sh.hits.size(), 3u);
 	KT1_CHECK(Near(sh.hits[0].dir.y, 1.0f) && Near(sh.hits[0].dir.x, 0.0f) && Near(sh.hits[1].dir.y, -1.0f));
 	KT1_CHECK(Near(sh.hits[2].dir.x, 0.7943f) && Near(sh.hits[2].dir.y, 0.1191f));
+	std::vector<HitTexel> list;
+	ShieldInstance o{};
+	PackHits(c, sh, 2.0f, list, o);                      // half way: the two large pulses are marked for the shader
+	KT1_CHECK(list.size() == 3u && Near(list[0].age, 2.5f) && Near(list[1].age, 2.5f) && Near(list[2].age, 0.5f));
 	Shield worn = sh;
 	worn.kind = Fx::ShieldKind::Personal;
 	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), DrawRadius(c, worn, 20.0f)));

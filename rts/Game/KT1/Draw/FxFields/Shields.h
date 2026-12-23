@@ -23,9 +23,10 @@ using KT1::FxDraw::Rgb;
 // one hit patch, a texel of the shader's list
 struct HitTexel {
 	float direction = 0.0f;      // from the centre (PackDirection)
-	float age = 0.0f;            // 0 .. 1
+	float age = 0.0f;            // 0 .. 1; LARGE_PULSE more: the pulse lights the whole half that faces it
 };
 static_assert(sizeof(HitTexel) == 8);
+constexpr float LARGE_PULSE = 2.0f;      // DESIGN: the shader parts it from an age at 1.5
 constexpr size_t HIT_TEXELS = 65536;     // DESIGN: the longest list every GL 3.1 takes (GL_MAX_TEXTURE_BUFFER_SIZE)
 
 // one instance, 22 floats (shader locations 1 .. 6)
@@ -114,7 +115,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 enum class ShieldDown : uint8_t { None, Collapse, Power };
 enum class ShieldChange : uint8_t { None, Assemble, Collapse, PowerDown };
 
-struct ShieldHitMark { Vec3 dir; float time = 0.0f; int32_t ripples = 1; };
+struct ShieldHitMark { Vec3 dir; float time = 0.0f; int32_t ripples = 1; bool large = false; };
 
 struct Shield {
 	bool up = false;

@@ -116,7 +116,7 @@ void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& p
 		l = Length(d);
 		d = {d.x / l, d.y / l, d.z / l};
 	}
-	sh.hits.push_back({d, now, ripples});
+	sh.hits.push_back({d, now, ripples, side != Core::Shields::CzarImpact::Side});
 	s.stats.ripples += static_cast<uint32_t>(ripples);
 }
 
@@ -233,7 +233,7 @@ void PackHits(const ShieldConfig& c, const Shield& sh, float now, std::vector<Hi
 	for (const ShieldHitMark& h : sh.hits) {
 		const float a = RippleAge(c, sh, h, now);
 		if (a < 0.0f) continue;
-		for (int32_t i = 0; i < h.ripples && list.size() < HIT_TEXELS; ++i) list.push_back({PackDirection(h.dir), a});
+		for (int32_t i = 0; i < h.ripples && list.size() < HIT_TEXELS; ++i) list.push_back({PackDirection(h.dir), h.large ? a + LARGE_PULSE : a});
 	}
 	o.hits[0] = static_cast<float>(first);
 	o.hits[1] = static_cast<float>(list.size() - first);
