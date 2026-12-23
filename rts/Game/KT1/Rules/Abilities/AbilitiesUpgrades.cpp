@@ -326,7 +326,7 @@ void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
 // R9: a builder guarding or repairing (11-034: or a drone given the repair of) the command unit
 bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	const CUnit* x = Doors::Living(b);
-	if (b == u.id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) return false;
+	if (b == u.id || x == nullptr || x->beingBuilt || x->GetTransporter() != nullptr) return false;
 	// 11-034: drones given the repair of the upgrading unit (its own pods, a station's) help as a guard does; the
 	// engine ends a repair of a healthy unit at once, so the work given counts, not the queue
 	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
@@ -356,7 +356,7 @@ bool Abilities::HelpsInstall(int32_t builder, int32_t id) const {
 	if (it == state.units.end() || u == nullptr || b == nullptr || !it->second.task) return false;
 	const TaskNow& t = *it->second.task;
 	if (static_cast<AB::Task>(t.kind) != AB::Task::Install || !(u->speed.w < STILL)) return false;
-	if (u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr) return false;
+	if (u->beingBuilt || u->GetTransporter() != nullptr) return false;
 	const CCommandQueue& q = Doors::Queue(*u);
 	if (q.empty() || static_cast<int32_t>(q.front().GetTag()) != t.tag) return false;   // R6: a wait in front pauses it
 	const float dx = b->pos.x - u->pos.x, dz = b->pos.z - u->pos.z;
@@ -651,13 +651,12 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			tag = static_cast<int32_t>(c.GetTag());
 			for (size_t k = 0; k < params.size() && k < c.GetNumParams(); ++k) params[k] = c.GetParam(static_cast<unsigned>(k));
 		}
-		// Stun and transport leave the task at the front. Preserve its tag and progress
-		// but do not activate it, charge the player or move a passenger independently.
+		// Transport leaves the task at the front. Preserve its tag and progress but do not activate it, charge the player or move a passenger independently.
 		// 13-095: orders accepted during the pod descent are reissued on landing
 		// with new tags. Starting early would spend resources twice.
 		const bool arriving = first && u->UsingScriptMoveType() && Doors::ParamOf(*u, "cmd_arriving", 0) != 0;
 		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag,
-			arriving || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr);
+			arriving || u->beingBuilt || u->GetTransporter() != nullptr);   // RR-6: a stun does not hold it (PARITY:lua EnhanceTask.lua:69-88, a pause alone does)
 		if (plan.cancel) Cancel(f, id, s);
 		if (plan.begin && cmd == TELEPORT && (q.front().GetNumParams() < params.size()
 			|| !std::isfinite(params[0]) || !std::isfinite(params[2]))) {

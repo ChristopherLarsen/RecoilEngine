@@ -261,7 +261,7 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		// OR2c: the lead itself, else the first factory up its chain with an item to spare; b is that one from here on
 		const auto spareOf = [&](int32_t lead) {
 			CUnit* u = Doors::Living(lead);
-			if (u == nullptr || u->beingBuilt || u->IsStunned() || Doors::Paused(*u) || !teamHandler.AlliedTeams(a->team, u->team)) return false;
+			if (u == nullptr || u->beingBuilt || u->KT1HeldAboard() || Doors::Paused(*u) || !teamHandler.AlliedTeams(a->team, u->team)) return false;
 			std::vector<int32_t> cmds;
 			for (const Command& c : u->commandAI->commandQue) cmds.push_back(c.GetID());
 			spare = RA::SpareOf(cmds, Doors::Building(*u) != Doors::NO_UNIT, u->commandAI->repeatOrders, state.assist.count(lead) > 0);
@@ -273,7 +273,7 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		for (const Command& c : a->commandAI->commandQue) t.assistantHasBuild = t.assistantHasBuild || c.GetID() < 0;
 		t.targetBuilding = Doors::Building(*b) != Doors::NO_UNIT;
 		const auto* cai = dynamic_cast<const CFactoryCAI*>(a->commandAI);
-		if (cai != nullptr && !a->beingBuilt && !a->IsStunned() && !Doors::Paused(*a))
+		if (cai != nullptr && !a->beingBuilt && !a->KT1HeldAboard() && !Doors::Paused(*a))
 			t.firstWaiting = RA::FirstBuildable(spare.cmds, cai->buildOptions);
 	}
 	RA::AssistRecord r;

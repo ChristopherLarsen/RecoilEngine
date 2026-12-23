@@ -117,7 +117,7 @@ bool UpgradeWorld::Allied(int team, int other) {
 // A factory's rally orders belong to its output. They cannot lend the factory's rate to an upgrade.
 bool UpgradeWorld::Guards(CR::UnitId builder, CR::UnitId target, int look) {
 	const CUnit* u = unitHandler.GetUnit(builder);
-	if (u == nullptr || u->IsStunned() || u->GetTransporter() != nullptr || !u->unitDef->IsBuilderUnit()) return false;
+	if (u == nullptr || u->GetTransporter() != nullptr || !u->unitDef->IsBuilderUnit()) return false;
 	if (dynamic_cast<const CFactoryCAI*>(u->commandAI) != nullptr) return false;
 	const auto& orders = u->commandAI->commandQue;
 	// SPC-008 v3: a station's drone helps by the work it was given: the engine ends a repair of a healthy unit at once

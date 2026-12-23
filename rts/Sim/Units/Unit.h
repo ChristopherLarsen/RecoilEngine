@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "Game/KT1/Core/Lifecycle/Stun.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Misc/Resource.h"
 #include "Sim/Weapons/WeaponTarget.h"
@@ -171,6 +172,9 @@ public:
 	bool IsNeutral() const { return neutral; }
 	bool IsCloaked() const { return isCloaked; }
 	bool IsStunned() const { return stunned; }
+	// KT1 parity (RR-6): cargo inside a transport has the same flag and is held whole; a stunned unit still reloads and builds
+	bool KT1HeldAboard() const { return KT1::Core::Lifecycle::HeldAboard(stunned, transporter != nullptr); }
+	bool KT1OrdersHeld() const;   // may no order run at all (a stunned builder's own SlowUpdate chooses among its orders)
 	bool IsIdle() const;
 
 	bool HaveTarget() const { return (curTarget.type != Target_None); }

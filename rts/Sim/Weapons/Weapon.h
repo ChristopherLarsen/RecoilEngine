@@ -149,6 +149,8 @@ private:
 
 	bool TryTarget(const float3& tgtPos, const SWeaponTarget& trg, bool preFire = false) const;
 public:
+	virtual void KT1StunnedUpdate() { if (salvoLeft > 0) UpdateSalvo(); }   // KT1 parity (RR-6): in place of Update while its unit is stunned
+
 	CUnit* owner;
 	CWeapon* slavedTo;                      // use this weapon to choose target
 

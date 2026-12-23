@@ -808,6 +808,14 @@ void CBuilderCAI::SlowUpdate()
 	if (gs->paused) // Commands issued may invoke SlowUpdate when paused
 		return;
 
+	// KT1 parity (RR-6): a stunned builder runs only work it can reach; any other order waits for the stun's end
+	if (owner->IsStunned()) {
+		bool outOfRange = false;
+		const bool work = !commandQue.empty() && KT1WorkOrder(commandQue.front(), outOfRange) && !outOfRange;
+		if (!KT1::Core::Lifecycle::OrdersRun(true, owner->GetTransporter() != nullptr, false, work))
+			return;
+	}
+
 	// CMD-001 R3-R5: orders during the descent enter the queue, but an
 	// in-range build or repair can otherwise begin without any movement.
 	if (owner->UsingScriptMoveType() && KT1::Doors::ParamOf(*owner, "cmd_arriving", 0.0f) != 0.0f)
@@ -819,7 +827,7 @@ void CBuilderCAI::SlowUpdate()
 		return;
 	}
 
-	if (owner->beingBuilt || owner->IsStunned())
+	if (owner->beingBuilt)
 		return;
 
 	if (KT1PausedUpdate())   // KT1 hook: DS-000202

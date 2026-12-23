@@ -845,9 +845,9 @@ unsigned int CUnit::UpdateState()
 	flankingBonusMobility += flankingBonusMobilityAdd;
 
 	if (IsStunned()) {
-		// paralyzed weapons shouldn't reload
+		// KT1 parity (RR-6): a stunned unit's guns go on reloading; only cargo's stand still
 		for (CWeapon* w: weapons) {
-			++(w->reloadStatus);
+			w->reloadStatus += KT1::Core::Lifecycle::ReloadPush(true, transporter != nullptr);
 		}
 
 		return eventBits;
@@ -874,8 +874,13 @@ void CUnit::UpdateWeapons()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
-	if (!CanUpdateWeapons())
-			return;
+	if (!CanUpdateWeapons()) {
+		// KT1 parity (RR-6): a stun starts no shot, but a salvo under way fires on
+		if (IsStunned() && !KT1HeldAboard() && allowUseWeapons && !onTempHoldFire && !isDead && !beingBuilt) {
+			for (CWeapon* w: weapons) w->KT1StunnedUpdate();
+		}
+		return;
+	}
 
 	for (CWeapon* w: weapons) {
 		if (KT1::Tiers::Asleep(this)) break; // KT1 hook: Tiers
@@ -1132,6 +1137,10 @@ void CUnit::UpdateLosStatus(int at)
 }
 
 
+bool CUnit::KT1OrdersHeld() const {
+	return !KT1::Core::Lifecycle::OrdersRun(stunned, transporter != nullptr, unitDef->IsFactoryUnit(), unitDef->IsBuilderUnit());
+}
+
 void CUnit::SetStunned(bool stun) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	stunned = stun;
@@ -1215,6 +1224,10 @@ void CUnit::SlowUpdate()
 		// DS-000065: a stunned unit keeps self-regenerating, as in the original.
 		if (KT1::Core::Lifecycle::SelfRegenRuns(beingBuilt, true))
 			SlowUpdateRegen();
+
+		// KT1 parity (RR-6): a stunned factory or builder goes on with its work
+		if (IsStunned() && !beingBuilt && !KT1OrdersHeld())
+			commandAI->SlowUpdate();
 
 		SlowUpdateCloak(true);
 		return;
