@@ -4008,9 +4008,9 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 	const float fromY = owner->pos.y;
 	const float3 fromUp = owner->updir;
 	const int wet = LT::Wet(CGround::GetHeightReal(owner->pos.x, owner->pos.z), layerChangeOffset)? 1: 0;
-	SnapToLayer();
 	if (layerTransWet < 0) {
 		layerTransWet = wet;
+		SnapToLayer();
 		return;
 	}
 	if (wet != layerTransWet) {
@@ -4018,7 +4018,12 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		layerTransStart = gs->frameNum;
 		layerTransFromY = fromY;
 		layerTransFromUp = fromUp;
+		// PARITY (faf-re unit/CUnitMotion.cpp:2624-2661): entering the water steps the recoil spring once, leaving it does not;
+		// from here to the end of the transition nothing steps it (SnapToLayer)
+		if (wet != 0)
+			KT1::Core::Recoil::EnterWater(recoilTilt);
 	}
+	SnapToLayer();
 	if (layerTransStart < 0)
 		return;
 	const float share = LT::Share(gs->frameNum - layerTransStart, layerTransFrames);
@@ -4078,7 +4083,7 @@ void CSupComGroundMoveType::SnapToLayer()
 				owner->Move(UpVector * (height - owner->pos.y), true);
 		}
 		if (!submarine) {
-			KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum);
+			KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum, layerTransStart < 0);
 			const KT1::Core::Recoil::Tilt shown = KT1::Core::Recoil::ShownTilt(recoilTilt, gs->frameNum);
 			if (shown.rx != 0.0f || shown.rz != 0.0f) {
 				float up[3];
@@ -4180,7 +4185,7 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean tick's dv is against the current speed
 	w[i++] = hoverLean.rng;
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
-	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
+	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u) | (layerTransStart >= 0 ? 8u : 0u);   // while the layer changes the tilt does not step
 }
 
 // The script mover owns x/z and heading during the drive. Use the disconnected
@@ -4202,12 +4207,12 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	const float3 rOff = rDir * (footprintX * 0.5f);
 	const float3& pos = owner->pos;
 
-	// recoil tilt (03-068): one motion step of the wobble, before it is applied below (its y part is zero by
-	// construction in the 2D state); stepped even where the tilt is not applied (upright, degenerate normal)
-	// A hover unit's lean and wobble (03-064) go with it, on the same tilt vector: once per 0.1 s tick, with the
-	// velocity change since the last tick
+	// The recoil spring (03-068) does not run on the ground, nor for a hover unit (RecoilTilt.h). A hover unit's lean and wobble
+	// (03-064) step once per 0.1 s tick, with the velocity change since the last tick, but not while its layer changes
 	if (!hover)
-		KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum);
+		KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum, false);
+	else if (layerTransStart >= 0)
+		KT1::Core::Move::HoverLean::Hold(hoverLean, recoilTilt, gs->frameNum);
 	else
 		KT1::Core::Move::HoverLean::StepFrame(hoverLean, recoilTilt, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 

@@ -105,9 +105,15 @@ inline void StepFrame(State& s, Tilt& t, float vx, float vz, int frame, float sl
 	t.fromZ = t.rz + s.wobOffZ;
 	const float toLaw = Rate::StepSeconds() * Recoil::TICK_S;
 	Step(s, t, (vx - s.prevVelX) * toLaw, (vz - s.prevVelZ) * toLaw, frame / TickSteps(), slope, maxAccel, wobFactor, wobSpeed);
-	Recoil::Step(t, Recoil::DAMPING, Recoil::STABILITY);   // PARITY (CUnitMotion.cpp:1905-1947, 4615): after lean and wobble, the recoil spring on the same vector
 	s.prevVelX = vx;
 	s.prevVelZ = vz;
+}
+
+// no tick while the layer changes: lean and wobble stay (PARITY: CUnitMotion.cpp:2710-2713, the move step returns early)
+inline void Hold(const State& s, Tilt& t, int frame) {
+	if (!TickDue(frame)) return;
+	t.fromX = t.rx + s.wobOffX;
+	t.fromZ = t.rz + s.wobOffZ;
 }
 
 // lean and wobble together, as shown in this step

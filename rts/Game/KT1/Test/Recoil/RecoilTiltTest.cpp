@@ -60,9 +60,27 @@ KT1_RATE_CASE("RECOIL-TILT-RATE", "the spring runs once per 0.1 s at any rate; b
 		const float before = ticks.rx;
 		Step(ticks, DAMPING, STABILITY);
 		for (int k = 0; k < n; ++k) {
-			StepFrame(t, i * n + k);
+			StepFrame(t, i * n + k, true);
 			KT1_CHECK(std::fabs(ShownTilt(t, i * n + k).rx - (before + (ticks.rx - before) * (k + 1) / n)) < 1e-6f);
 		}
 		KT1_CHECK(t.rx == ticks.rx && t.vx == ticks.vx && !AtRest(t));
 	}
+}
+
+KT1_RATE_CASE("RECOIL-TILT-WATER", "on land a shot's recoil gathers but does not rock the hull; entering the water lets it out in one step, and on the water the spring runs") {
+	const int n = testCase.StepsPerSecond() / 10;
+	Tilt t, one;
+	Add(t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, BLEND);
+	for (int f = 0; f < 10 * n; ++f) {
+		StepFrame(t, f, false);
+		KT1_CHECK(t.rx == 0.0f && t.vx == BLEND && ShownTilt(t, f).rx == 0.0f);
+	}
+	Add(one, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, BLEND);
+	Step(one, DAMPING, STABILITY);
+	EnterWater(t);
+	KT1_CHECK(t.rx == one.rx && t.vx == one.vx && one.rx != 0.0f);
+	for (int f = 10 * n; f < 20 * n; ++f) StepFrame(t, f, false);      // the transition: held, and shown so
+	KT1_CHECK(t.rx == one.rx && t.vx == one.vx && ShownTilt(t, 19 * n).rx == one.rx);
+	for (int f = 20 * n; f < 220 * n; ++f) StepFrame(t, f, true);
+	KT1_CHECK(std::fabs(t.rx) < 1e-4f);
 }
