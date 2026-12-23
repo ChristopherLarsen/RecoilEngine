@@ -23,6 +23,8 @@
 #ifndef KT1_RULES_ORDERS_TURN_H
 #define KT1_RULES_ORDERS_TURN_H
 
+#include <cstdint>
+
 struct lua_State;
 
 namespace KT1::Core::Registry {

@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/TrackRecord.h"
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 
 using namespace KT1::Core::Orders;
 using KT1::Core::DenseIndex;
@@ -212,6 +213,31 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 		Reader again(bytes);
 		KT1_CHECK(!LoadState(other, again, version));
 	}
+}
+
+KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders rule's range, lets a version 11 chunk through to the load and stops version 10") {
+	State old;
+	Busy(old);
+	for (const UnitId u : {3, 5, 12, 20}) old.waypointStep[old.SlotOf(u)].still = 0;
+	Writer w;
+	SaveRule(Handed(), w);      // the whole chunk, as Turn::Save writes it: the rule's part, then the state
+	SaveState(old, w);
+
+	State now;
+	Fresh(now);
+	int calls = 0;
+	const auto load = [&](Reader& in, uint32_t version) {
+		++calls;
+		RuleSave rule;
+		return LoadRule(rule, in, DEFS, MAX_UNITS) && rule.hasState && LoadState(now, in, version);
+	};
+	using KT1::Core::Registry::RestoreChunk;
+	KT1_CHECK(!RestoreChunk({{"Orders", 10, w.Bytes()}}, "Orders", MIN_SAVE_VERSION, SAVE_VERSION, load).empty());
+	KT1_CHECK_EQ(calls, 0);
+	KT1_CHECK_EQ(RestoreChunk({{"Orders", 11, w.Bytes()}}, "Orders", MIN_SAVE_VERSION, SAVE_VERSION, load), std::string());
+	KT1_CHECK_EQ(calls, 1);
+	KT1_CHECK_EQ(now.waypointStep[now.SlotOf(5)].still, NO_STEP);
+	KT1_CHECK(now.own[now.SlotOf(3)].tag == 77 && now.ferry[now.SlotOf(12)].active && now.riderOrders.size() == 1);
 }
 
 KT1_CASE("ORDS-SAVE-REFUSE", "another unit limit, a used state, a cut chunk and a bad enum are refused") {
