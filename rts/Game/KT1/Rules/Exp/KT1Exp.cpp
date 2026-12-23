@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <optional>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Data/Config.h"
@@ -429,6 +430,11 @@ void Exp::Frame(int32_t f) {
 		const EX::Hatch h = state.hatching[i];
 		CUnit* u = Doors::Unit(h.unit);
 		if (u == nullptr) { state.EndHatch(h.unit); continue; }
+		switch (state.NextEggCue(h.unit, FPS)) {
+			case EX::EggCue::Open: Cues::Raise("egg_open", h.unit); break;
+			case EX::EggCue::Sink: Cues::Raise("egg_sink", h.unit); break;
+			case EX::EggCue::None: break;
+		}
 		if (const std::optional<float> open = state.OpenStep(h.unit, FPS); open) {
 			PoseEgg(*u, *open * EX::EGG_PETAL_ANGLE, 0.0f);
 			continue;

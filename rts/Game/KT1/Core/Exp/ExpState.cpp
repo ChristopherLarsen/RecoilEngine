@@ -77,6 +77,14 @@ std::optional<float> State::OpenStep(int32_t unit, int32_t stepsPerSecond) {
 	return u * u * (3.0f - 2.0f * u);
 }
 
+EggCue State::NextEggCue(int32_t unit, int32_t stepsPerSecond) const {
+	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+	if (it == hatching.end() || stepsPerSecond <= 0) return EggCue::None;
+	if (it->openSteps == 0) return EggCue::Open;
+	if (it->openSteps >= Steps(EGG_OPEN_KEYS / EGG_OPEN_RATE, stepsPerSecond) && it->sinkSteps == 0) return EggCue::Sink;
+	return EggCue::None;
+}
+
 float State::SunkShare(int32_t unit, int32_t stepsPerSecond) const {
 	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
 	if (it == hatching.end() || stepsPerSecond <= 0) return 0.0f;

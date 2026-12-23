@@ -77,6 +77,8 @@ struct Hatch {   // a finished egg sinking away with its hatched unit standing b
 	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); a.Since(5, openSteps); }   // DESIGN: save version 5
 };
 
+enum class EggCue { None, Open, Sink };   // the sound a hatched egg's next step begins with
+
 struct State {
 	std::vector<Def> defs;                  // by unit def id
 	std::vector<Due> due;
@@ -98,6 +100,8 @@ struct State {
 	bool BeginHatch(const Hatch& h);
 	// one step of the opening: the share opened after it (eased, 1 on the last step); none once the egg is open
 	std::optional<float> OpenStep(int32_t unit, int32_t stepsPerSecond);
+	// PARITY:CConstructionEggUnit.lua:55, 61: one sound as the opening starts, one as the sink starts. Asked before the step is taken
+	EggCue NextEggCue(int32_t unit, int32_t stepsPerSecond) const;
 	float SunkShare(int32_t unit, int32_t stepsPerSecond) const;   // 0..1 of the sink depth
 	bool BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team);
 	void HatchSpawned(int32_t unit, int32_t spawn);
