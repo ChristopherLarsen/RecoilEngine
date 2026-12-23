@@ -6,6 +6,14 @@
 
 namespace KT1::Core::MatchGuard {
 
+constexpr float STALL_S = 1.0f;   // DESIGN: wall seconds. The original has 0.5 s of steps under way (net_Lag, faf-re console/CConCommand.cpp:114); ours counts the way there and back too
+
+// PARITY (rr-046): a step runs nowhere until every client has answered for it, so a client who stops answering stops the match for
+// everybody (faf-re net/CClientManagerImpl.cpp:968-990, net/CClientBase.cpp:985-1014). sent, answered: steps; speed: game speed.
+inline bool Behind(int sent, int answered, int stepsPerSecond, float speed) {
+	return static_cast<float>(sent - answered) >= STALL_S * static_cast<float>(stepsPerSecond) * (speed > 1.0f ? speed : 1.0f);
+}
+
 // One place in the start script, as the server sees it before the match.
 struct Seat {
 	bool connected = false;   // a connection was made, now or earlier

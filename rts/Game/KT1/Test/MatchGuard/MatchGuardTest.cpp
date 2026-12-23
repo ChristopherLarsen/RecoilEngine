@@ -130,6 +130,33 @@ KT1_CASE("GUARD-START-WAITS", "rr-051: the start waits for every player, however
 	KT1_CHECK(Start({true, false, true, true, false}, false) == StartVote::Absent);  // dropped, or left while loading
 }
 
+KT1_CASE("GUARD-STALL", "rr-046: the match stands still once a player is a second behind, at any speed, and goes on when it answers") {
+	KT1_CHECK(!Behind(100, 100, 30, 1.0f) && !Behind(129, 100, 30, 1.0f));
+	KT1_CHECK(Behind(130, 100, 30, 1.0f));
+	KT1_CHECK(!Behind(130, 101, 30, 1.0f));                                  // one answer lets it go on
+	KT1_CHECK(Behind(130, 100, 30, 0.5f));                                   // a slowed match keeps the same steps under way
+	KT1_CHECK(!Behind(159, 100, 30, 2.0f) && Behind(160, 100, 30, 2.0f));    // twice the speed, twice the steps in a second
+
+	// a line that carries steps with a delay each way: the match runs at full rate as long as the way there and back is under a second
+	const auto run = [](int delay, int stallAt, int stallFor) {
+		std::vector<int> sentAt;   // the tick of each step
+		int sent = 0, answered = 0, most = 0;
+		for (int tick = 0; tick < 600; ++tick) {
+			const bool silent = tick >= stallAt && tick < stallAt + stallFor;
+			while (!silent && answered < sent && sentAt[answered] + delay <= tick) ++answered;
+			if (!Behind(sent, answered, 30, 1.0f)) {
+				sentAt.push_back(tick);
+				++sent;
+			}
+			most = std::max(most, sent - answered);
+		}
+		return std::pair(sent, most);
+	};
+	KT1_CHECK(run(24, 0, 0).first == 600);
+	const auto held = run(3, 100, 300);
+	KT1_CHECK(held.second == 30 && held.first >= 300 && held.first <= 330);   // ten seconds of silence cost the match ten seconds
+}
+
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {
 	KT1_CHECK(Allowance("none", "unlimited", 3) == 0 && Allowance("few", "", 3) == 3 && !Allowance("unlimited", "none", 3));
 	std::map<std::string, std::string> room;

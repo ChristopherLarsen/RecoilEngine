@@ -955,7 +955,8 @@ void CGameServer::LagProtection()
 			const float playerCpuUsage = player.cpuUsage;
 			const float correctedCpu   = std::clamp(playerCpuUsage, 0.0f, 1.0f);
 
-			if (player.isReconn && curPing < 2 * GAME_SPEED)
+			// KT1 rr-046: has caught up, so the match waits for it again (curPing is in milliseconds: the old test failed over 60 ms)
+			if (player.isReconn && !KT1::Core::MatchGuard::Behind(serverFrameNum, player.lastFrameResponse, GAME_SPEED, internalSpeed))
 				player.isReconn = false;
 
 			if ((player.isLocal) || (demoReader ? !player.isFromDemo : !player.spectator)) {
@@ -1314,6 +1315,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				}
 				pckt >> players[playerNum].name;
 				players[playerNum].myState = GameParticipant::INGAME;
+				players[playerNum].isReconn |= gameHasStarted; // KT1 rr-046: after a forced start it plays the steps it missed first
 				Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(a, 0, 0)); // reset pathing display
 				Message(spring::format(PlayerJoined, players[playerNum].GetType(), players[playerNum].name.c_str()), false);
 				Broadcast(CBaseNetProtocol::Get().SendPlayerName(playerNum, players[playerNum].name));
@@ -2958,6 +2960,22 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 				frameTimeLeft = std::min(frameTimeLeft, 0.0f);
 			}
 		}
+
+		// KT1 rr-046: nobody plays on while a player does not answer, whatever the speed control. The time lost is not repaid.
+		if (normalFrame) {
+			const int heldBy = KT1StalledPlayer();
+			if (heldBy >= 0) {
+				numNewFrames = 0;
+				frameTimeLeft = std::min(frameTimeLeft, 0.0f);
+			}
+			if (heldBy != kt1HeldBy) {
+				if (heldBy >= 0)
+					LOG("[KT1Stall] step %d: the match waits for player %d (%s), %d steps behind", serverFrameNum, heldBy, players[heldBy].name.c_str(), serverFrameNum - players[heldBy].lastFrameResponse);
+				else
+					LOG("[KT1Stall] step %d: the match goes on", serverFrameNum);
+				kt1HeldBy = heldBy;
+			}
+		}
 	}
 
 	if (normalFrame || videoFrame || singleStep) {
@@ -3069,8 +3087,22 @@ void CGameServer::UpdateLoop()
 }
 
 
-// KT1 rr-051: before the start, counts how long a player of the start script has been missing, tells everyone, and gives up on
-// it after the time that drops a silent player in the match
+// KT1 rr-046: the player the match waits for, -1 for none. The host's own lead is limited in CreateNewFrame. Not an observer, and
+// not a player who came back or came late, until it has caught up.
+int CGameServer::KT1StalledPlayer() const
+{
+	for (const GameParticipant& p: players) {
+		if (p.myState != GameParticipant::INGAME || p.isLocal || p.isFromDemo || p.spectator || p.isReconn)
+			continue;
+		if (KT1::Core::MatchGuard::Behind(serverFrameNum, p.lastFrameResponse, GAME_SPEED, internalSpeed))
+			return p.id;
+	}
+	return -1;
+}
+
+// KT1 rr-051: counts how long a player of the start script has been missing before the start, tells everyone, and gives up on it
+// after the time that drops a silent player in the match. rr-046: in the match, gives up on a player whose connection lives but
+// whose game does not answer, which no connection timeout sees
 void CGameServer::KT1WatchSilence()
 {
 	const spring_time tick = spring_gettime();
@@ -3082,8 +3114,14 @@ void CGameServer::KT1WatchSilence()
 	const float limit = (peerTimeoutSeconds > 0)? peerTimeoutSeconds: globalConfig.networkTimeout;
 
 	for (GameParticipant& p: players) {
-		if (p.isFromDemo || gameHasStarted)
+		if (p.isFromDemo)
 			continue;
+
+		if (gameHasStarted) {
+			if (limit > 0.0f && !p.isLocal && !p.spectator && p.myState == GameParticipant::INGAME && kt1Eject.Quiet(p.id, now) >= limit)
+				KT1DropSilent(p.id, "timeout", 0);
+			continue;
+		}
 
 		if (p.myState != GameParticipant::UNCONNECTED) {
 			if (kt1Eject.Quiet(p.id, now) > 0.0f)
