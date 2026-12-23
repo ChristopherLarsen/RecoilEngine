@@ -32,7 +32,7 @@ namespace CM = Core::MockPlayers;
 constexpr int PING_TAG = 77;          // DESIGN: ours; a /netping of the player has its own
 constexpr int64_t SECOND_MS = 1000, PING_EVERY_MS = 200, LINE_EVERY_MS = SECOND_MS;   // DESIGN: five pings a line
 constexpr unsigned QUEUE_LOOK = 4096; // DESIGN: packets looked at for the steps that wait
-constexpr int STEPS_KEPT = 2;         // the engine's own aim for a client (NetCommands.cpp, UpdateNumQueuedSimFrames)
+constexpr int STEPS_KEPT = 2;         // DESIGN: the engine's own aim for a client (NetCommands.cpp, UpdateNumQueuedSimFrames)
 
 struct State {
 	CM::Mode mode = CM::Mode::Off;
