@@ -39,6 +39,9 @@ inline bool SiteLevels(bool levelGround, bool fineSkirt, bool mapDamageDisabled)
 struct Foundation {
 	int x0, z0, x1, z1;
 	// Placement widths and centre are in world units. Snap the two ends independently, then clip.
+	// PARITY: a skirt that ends on half squares levels out to the square lines outside it: floor of the low edge, ceil of the high
+	// one, both lines included (lua.nx2 lua/sim/units/StructureUnit.lua 324 to 365, lua/sim/Unit.lua 369 to 380,
+	// lua/sim/TerrainUtils.lua 55 to 66; faf-re sim/Sim.cpp 23923 to 23940: a rect of size 0 writes its one point)
 	static Foundation Skirt(float x, float z, float width, float depth, bool turn, float step, int nx, int nz) {
 		if (turn) std::swap(width, depth);
 		const auto axis = [step](float v, int n) { return std::clamp(v / step, 0.0f, static_cast<float>(n)); };
