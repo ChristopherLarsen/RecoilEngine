@@ -122,6 +122,13 @@ KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and
 	d.params["parity_code"] = code;
 	code.clear();
 	KT1_CHECK(ranks.Rank(d) == ranks.combat);
+	// V10 General: a deputy's own rank wins over the one its shared code has
+	code = "T3-LAND-DEPUTY-A";
+	ranks.kinds[code] = ranks.combat;
+	d.params["sel_rank"] = "3";
+	KT1_CHECK(ranks.Rank(d) == 3);
+	d.params["sel_rank"] = "1";
+	KT1_CHECK(ranks.Rank(d) == 1);
 }
 
 KT1_CASE("HUD-SELECT-NONBOX", "only mixed selections drop low-priority units") {
