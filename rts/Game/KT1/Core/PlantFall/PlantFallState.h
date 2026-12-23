@@ -12,7 +12,7 @@
 
 namespace KT1::Core::PlantFall {
 
-constexpr uint32_t SAVE_VERSION = 6;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053); 5: sway (20-002); 6: blockShots   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 7;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053); 5: sway (20-002); 6: blockShots   // DESIGN: the save's format
 
 enum KindCode : int32_t { SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
 enum DamageKind : int32_t { OTHER = 0, FORCE = 1, FIRE = 2, NUKE = 3 };   // R5a: by the weapon's damage_type
@@ -30,9 +30,8 @@ ClusterYield InheritYield(float mass, float energy, float maximumMass, float max
 
 struct Def {
 	int32_t kind = 0;
-	float depth = 0;                   // elmos it sinks
 	std::string biome;
-	template<class A> void Walk(A& a) { a(kind, depth, biome); }
+	template<class A> void Walk(A& a) { a(kind, biome); }
 };
 constexpr int32_t FALL_EVERY = 3;     // PARITY: the original fall motor steps once per 10 Hz tick: every third 30 Hz frame
 struct Values {                        // steps and elmos; the ranges in seconds
@@ -119,6 +118,12 @@ inline float BodyOverTree(float dx, float dz, float fx, float fz, float halfWide
 std::string UnnumberedPiece(const std::string& name);
 
 float Draw(int32_t feature, float salt, float low, float high);   // from the feature id: no random generator
+// How high the base of a sinking plant stands at step f: from top down by depth at an even rate, whatever the plant's size. PARITY:
+// lua/proptree.lua:165, 168 SinkAway(-0.1), removed 100 ticks later; faf-re moho/entity/MotorSinkAway.cpp:284-289 moves it by the
+// number x 0.1 map units a tick: 8 elmos in 10 s
+inline float SinkY(float top, float depth, int32_t f, int32_t sinkAt, int32_t goneAt) {
+	return top - depth * static_cast<float>(f - sinkAt) / static_cast<float>(goneAt - sinkAt);
+}
 float FellDraw(uint32_t n);   // R3b: the n-th felling draw in [0, 1): an integer hash, so the game's random generator is not drawn
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz);   // away from (x, z)
 void Whack(Fall& f, float nx, float nz, float force, bool breakFlag, float dir);   // dir = the caller's atan2(nx, nz)   // 16-053: a hit sets the way and kicks the swing

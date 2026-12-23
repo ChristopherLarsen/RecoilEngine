@@ -128,9 +128,8 @@ void PlantFall::BuildDefs() {
 		const bool single = DefParams::Is(fd, "prop_class", "knockable_single");
 		if (!single && !DefParams::Is(fd, "prop_class", "knockable_cluster")) continue;
 		const std::string biome = DefParams::Text(fd, "ta_biome");
-		const S3DModel* model = fd.LoadModel();   // the Lua feature def height is the model height
-		const float height = model != nullptr ? model->height : 0.0f;
-		state.defs[fd.id] = {single ? 1 : PF::CLUSTER, std::max(state.values.depth, height + 4.0f), biome};   // DESIGN (visual): 4 elmos under the ground
+		fd.LoadModel();   // now: a cluster's single plants are first made in the middle of a match
+		state.defs[fd.id] = {single ? 1 : PF::CLUSTER, biome};
 		if (single) singles.emplace_back(DefParams::Is(fd, "ta_kind", "bush") ? 0 : 1, fd.name, fd.id, biome);
 	}
 	std::sort(singles.begin(), singles.end());

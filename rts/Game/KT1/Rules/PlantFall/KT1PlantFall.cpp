@@ -211,14 +211,13 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling, fl
 	CFeature* t = At(id);
 	if (t == nullptr || t->deleteMe || state.fallen.count(id) != 0) return;
 	const PF::Values& v = state.values;
-	const PF::Def* d = state.DefOf(t->def->id);
 	PF::Fallen& s = state.fallen[id];
 	s.at = f;
 	s.sinkAt = f + Rounded(PF::Draw(id, SALT_SINK, v.sinkLow, v.sinkHigh) * v.stepsPerSecond);
 	s.noFireAt = f + Rounded(PF::Draw(id, SALT_FIRE, v.fireLow, v.fireHigh) * v.stepsPerSecond);
 	s.goneAt = s.sinkAt + static_cast<int32_t>(v.remove);
 	s.y0 = t->pos.y;
-	s.dy = d != nullptr ? d->depth : v.depth;
+	s.dy = v.depth;
 	s.ux = ux;
 	s.uz = uz;
 	s.fall = state.TakeSway(id);   // 02-043: a breaking whack adds to the existing swing
@@ -455,7 +454,7 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 		if (s.flat && f >= s.sinkAt) {   // 16-053: only once it lies flat
 			t->moveCtrl.enabled = true;    // also resume a fall saved before the motor controlled base height
 			featureHandler.SetFeatureUpdateable(t);
-			t->ForcedMove(float3(t->pos.x, s.sinkY0 - s.dy * static_cast<float>(f - s.sinkAt) / static_cast<float>(s.goneAt - s.sinkAt), t->pos.z));
+			t->ForcedMove(float3(t->pos.x, PF::SinkY(s.sinkY0, s.dy, f, s.sinkAt, s.goneAt), t->pos.z));
 		}
 		keep.push_back(id);
 	}
