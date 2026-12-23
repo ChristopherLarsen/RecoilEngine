@@ -2290,7 +2290,7 @@ bool CMobileCAI::TransportFitsAt(const float3& pos, bool waterOrder) const
 		[this](float x1, float z1, float x2, float z2) {
 			for (int z = static_cast<int>(z1 / SQUARE_SIZE); z < static_cast<int>(std::ceil(z2 / SQUARE_SIZE)); ++z) {
 				for (int x = static_cast<int>(x1 / SQUARE_SIZE); x < static_cast<int>(std::ceil(x2 / SQUARE_SIZE)); ++x) {
-					const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(static_cast<unsigned int>(z * mapDims.mapx + x));
+					const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
 					for (size_t i = 0; i < cell.size(); ++i) {
 						const CUnit* u = dynamic_cast<const CUnit*>(cell[i]);
 						if (u != nullptr && u != owner && (u->unitDef->IsImmobileUnit() || !u->IsMoving()))
@@ -2327,7 +2327,7 @@ static bool RiderStands(const CUnit* owner, const CUnit* rider)
 
 	for (int z = std::max(z0, 0); z < std::min(z0 + rider->zsize, mapDims.mapy); ++z) {
 		for (int x = std::max(x0, 0); x < std::min(x0 + rider->xsize, mapDims.mapx); ++x) {
-			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(static_cast<unsigned int>(z * mapDims.mapx + x));
+			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
 			for (size_t i = 0; i < cell.size(); ++i) {
 				const CUnit* u = dynamic_cast<const CUnit*>(cell[i]);
 				if (u != nullptr && u != rider && u->unitDef->IsImmobileUnit())
