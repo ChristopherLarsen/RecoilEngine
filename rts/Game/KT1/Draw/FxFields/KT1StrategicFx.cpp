@@ -93,6 +93,7 @@ void StrategicRule::Kill() {
 	alias.clear();
 	texAdd.clear();
 	texSmoke.clear();
+	beamDefs.clear();
 	waiting.clear();
 	view = nullptr;
 	facts = nullptr;
