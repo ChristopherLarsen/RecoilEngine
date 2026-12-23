@@ -42,7 +42,7 @@ namespace {
 
 constexpr const char* SEES_FAKES = "Intel coverage";   // the pass that makes the fakes: it alone hears of them
 constexpr const char* DENIED[] = {"AllowCommand", "AllowUnitCreation", "AllowUnitTransfer", "AllowUnitBuildStep"};   // in a match that is refused
-constexpr const char* SANDBOX[] = {"M0 spawn", "Game options"};   // the passes the effects sandbox keeps (development)
+constexpr const char* SANDBOX[] = {"M0 spawn", "Game options", "Missile defence"};   // the passes the effects sandbox keeps (development): the show films defences
 // what a pass may list: the call-ins this host hands on
 constexpr const char* HANDED[] = {"Initialize", "GameStart", "GameFrame", "RecvLuaMsg", "PlayerAdded", "PlayerRemoved", "TeamDied",
 	"UnitCreated", "UnitFinished", "UnitFromFactory", "UnitDestroyed", "UnitTaken", "UnitGiven", "UnitIdle", "UnitDamaged", "UnitPreDamaged",
