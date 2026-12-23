@@ -68,6 +68,18 @@ KT1_CASE("PRJ-ROOM-FOG", "a hit in view but out of the army's sight is not seen,
 	KT1_CHECK_EQ(living, 1000);
 }
 
+KT1_CASE("PRJ-ROOM-TO-ITS-END", "RR-24: smoke made in sight is drawn on when sight goes; a layer that never asks is drawn in fog; a shot is asked every frame") {
+	bool sight = true;
+	int asked = 0;
+	const auto now = [&] { ++asked; return sight; };
+	const bool smoke = DrawnToItsEnd(true, false), blast = DrawnToItsEnd(true, true), shot = false;
+	KT1_CHECK(EffectDrawn(smoke, now) && EffectDrawn(shot, now));
+	sight = false;
+	KT1_CHECK(EffectDrawn(smoke, now) && EffectDrawn(blast, now) && !EffectDrawn(shot, now));
+	KT1_CHECK_EQ(asked, 2);
+	KT1_CHECK(!EffectDrawn(DrawnToItsEnd(false, false), now));   // the asking at birth is switched off: by the sight of now
+}
+
 KT1_CASE("PRJ-ROOM-LONG-DEATH", "a dying unit's late blasts are seen while its own vision stands, not from explored ground or under water") {
 	KT1_CHECK(HitSighted(true, false, 0));
 	KT1_CHECK(HitSighted(false, false, 2));      // the engine's sight has gone, the unit is still there

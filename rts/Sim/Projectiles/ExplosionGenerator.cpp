@@ -28,7 +28,7 @@ CONFIG(float, KardashevCegCullScale).defaultValue(1.0f).minimumValue(0.0f).descr
 
 bool CCustomExplosionGenerator::cegCullOn = true;
 float CCustomExplosionGenerator::cegCullScale = 1.0f;
-bool CCustomExplosionGenerator::cegMadeUnseen = false;   // KT1 hook
+thread_local bool CCustomExplosionGenerator::cegMadeUnseen = false;   // KT1 hook
 bool CCustomExplosionGenerator::cutByWidth = true;
 unsigned int CCustomExplosionGenerator::cegCulled = 0;
 int CCustomExplosionGenerator::cegFidelity = 1;
@@ -1214,11 +1214,13 @@ bool CCustomExplosionGenerator::Explosion(
 	float cullDepth = -1.0f;
 	float cullScale = 0.0f;
 	bool seen = true;   // KT1 hook: nothing is made out of view or in fog (Core ParticleRoom.h)
+	bool sightAsked = false;
 	if (cegCullOn) {
 		const CCamera* pc = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 		if (pc != nullptr) {
 			cullDepth = (pos - pc->GetPos()).dot(pc->GetForward());
 			cullScale = CutScale(cegCullScale, pc);
+			sightAsked = true;
 			seen = KT1::Core::Projectiles::HitSeen(pc->InView(pos, KT1::Core::Projectiles::SEEN_RADIUS_MU * SQUARE_SIZE),
 				[&] {
 					return KT1::Core::Projectiles::HitSighted(KT1::DrawSight::PosSeen(pos.x, pos.y, pos.z),
@@ -1249,7 +1251,8 @@ bool CCustomExplosionGenerator::Explosion(
 			continue;
 		}
 
-		if (!KT1::Core::Projectiles::LayerAsked(seen, psi.spawnableID == spawnerID, cegMadeUnseen || psi.madeUnseen)) {
+		const bool madeUnseen = cegMadeUnseen || psi.madeUnseen;
+		if (!KT1::Core::Projectiles::LayerAsked(seen, psi.spawnableID == spawnerID, madeUnseen)) {
 			cegCulled += psi.count;
 			continue;
 		}
@@ -1268,13 +1271,15 @@ bool CCustomExplosionGenerator::Explosion(
 			room -= projectile->FitRoom(room);
 			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, layerPos);
 			projectile->SetHitEnd(ChildEnd({struck, cause}));
+			projectile->kt1DrawnToItsEnd = KT1::Core::Projectiles::DrawnToItsEnd(sightAsked, madeUnseen);
+			if (madeUnseen) projectile->SetMadeUnseen();
 			if (psi.atSurface && inWater) projectile->SetWaterSurface(waterLevel);
 			projectile->Init(owner, layerPos);
 		}
 	}
 
 	if (KT1::Core::Projectiles::LayerAsked(seen, false, cegMadeUnseen) && groundExplosion && !endingOnly && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1)) {
-		projMemPool.alloc<CStandardGroundFlash>(pos, groundFlash);
+		projMemPool.alloc<CStandardGroundFlash>(pos, groundFlash)->kt1DrawnToItsEnd = KT1::Core::Projectiles::DrawnToItsEnd(sightAsked, cegMadeUnseen);
 		if (KT1::FxDraw::LogOn())
 			LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=flash class=groundflash n=1 size0=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",
 				fxTag.c_str(), groundFlash.flashSize, groundFlash.flashSize, groundFlash.ttl / float(GAME_SPEED), groundFlash.ttl / float(GAME_SPEED),
