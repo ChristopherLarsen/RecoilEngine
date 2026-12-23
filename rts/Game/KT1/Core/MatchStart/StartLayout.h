@@ -46,7 +46,8 @@ struct Spec {
 	std::vector<Army> armies;              // slot i + 1
 	std::vector<int32_t> preferred;        // by army: selected map point from 1, 0 for a free slot
 	std::vector<int32_t> alliances;        // actual lobby alliances, where the lobby already formed teams
-	float centreX = 0, centreZ = 0, flexTolerance = 0, seed = 1;
+	float centreX = 0, centreZ = 0, seed = 1;
+	float flexTolerance = 0;               // handed in by the data and the Lua door; balanced_flex is now the fixed 95 %
 };
 struct Layout {
 	std::vector<int32_t> pointOf, team;    // by slot - 1: the point from 1 (0: none); the team (0: none)

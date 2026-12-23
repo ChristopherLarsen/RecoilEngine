@@ -56,21 +56,34 @@ KT1_CASE("MATCHSTART-RANDOM", "R2, R8: a permutation, the same for a seed") {
 	const MS::Layout l = MS::Assign(Four("random", "none"));
 	KT1_CHECK(Everyone(l) && l.pointOf == MS::Assign(Four("random", "none")).pointOf);
 }
-KT1_CASE("MATCHSTART-BALANCED", "R3: the ratings' sums differ least; everyone has a point") {
+KT1_CASE("MATCHSTART-BALANCED", "R3: players are dealt over the lobby teams' spots so the rating sums differ least") {
 	MS::Spec s = Four("balanced", "none");
-	const float r[4] = {400, 300, 200, 100};
+	s.alliances = {0, 0, 2, 2};
+	const float r[4] = {4000, 3000, 2000, 1000};
 	for (size_t i = 0; i < 4; ++i) s.armies[i] = {true, r[i]};
-	const MS::Layout l = MS::Assign(s);
-	KT1_CHECK(Everyone(l) && l.team[0] == l.team[3] && l.team[1] == l.team[2] && l.team[0] != l.team[1]);
+	for (const char* mode : {"balanced", "balanced_flex"}) {   // every other deal is far below 95 % of the even one
+		s.mode = mode;
+		const MS::Layout l = MS::Assign(s);
+		KT1_CHECK(Everyone(l) && l.team[0] == l.team[3] && l.team[1] == l.team[2] && l.team[0] != l.team[1]);
+		for (size_t i = 0; i < 4; ++i) KT1_CHECK((l.team[i] == 1) == (l.pointOf[i] <= 2));   // the team goes with the spot
+	}
+	s.mode = "balanced";
+	s.alliances = {};
+	s.autoTeam = "odd_even";
+	const MS::Layout o = MS::Assign(s);
+	KT1_CHECK(Everyone(o) && o.team[0] == o.team[3] && o.team[0] != o.team[1]);
+	for (size_t i = 0; i < 4; ++i) KT1_CHECK((o.team[i] == 1) == (o.pointOf[i] % 2 == 1));
 	s.autoTeam = "top_bottom";
 	const MS::Layout p = MS::Assign(s);
 	KT1_CHECK(Everyone(p));
 	for (size_t i = 0; i < 4; ++i) KT1_CHECK((p.team[i] == 1) == (p.pointOf[i] <= 2));
-	s.mode = "balanced_flex";
-	s.autoTeam = "odd_even";
-	s.flexTolerance = 1;
-	const MS::Layout f = MS::Assign(s);
-	KT1_CHECK(Everyone(f) && f.team[0] == 1 && f.team[1] == 2);
+}
+KT1_CASE("MATCHSTART-ALONE", "R3: a player with no team is a team alone") {
+	const MS::Layout l = MS::Assign(Four("balanced", "none"));
+	KT1_CHECK(Everyone(l));
+	std::vector<int32_t> teams = l.team;
+	std::sort(teams.begin(), teams.end());
+	KT1_CHECK((teams == std::vector<int32_t>{1, 2, 3, 4}));
 }
 KT1_CASE("MATCHSTART-RESERVED", "selected markers use their actual map indices and free armies never take a reserved spot") {
 	auto s = Four("fixed", "none");
