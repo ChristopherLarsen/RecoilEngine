@@ -196,6 +196,7 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 
 // 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
 static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
+static constexpr float BLAST_KICK = 0.5f;   // PARITY: lua/proptree.lua:112, a tree felled by a blast
 static constexpr float MU = 8.0f;   // DESIGN: elmos per map unit
 static void Tip(CFeature& t, const PF::Fall& f) {
 	float3 up;
@@ -296,7 +297,7 @@ void PlantFall::FellWithin(float x, float z, float reach, PF::DamageKind kind, i
 		FellIgnite(id, kind, f);   // still standing as the felling begins (R5a)
 		float ux = 0, uz = 0;
 		PF::Direction(t->pos.x, t->pos.z, x, z, id, ux, uz);
-		Fall(id, ux, uz, f, true);
+		Fall(id, ux, uz, f, true, BLAST_KICK);
 	}
 }
 

@@ -121,7 +121,11 @@ static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float 
 // or another weapon has the target in its range (OR1b, PARITY:CAiAttackerImpl.cpp:1226-1251: too close only while none can shoot).
 // Only weapons that may take this target count: a missile launcher's far minimum does not push a gun ship away
 static float KT1InsideMinRange(const CUnit* owner, float dist, const SWeaponTarget& target) {
-	const float3& at = (target.type == Target_Unit) ? target.unit->midPos : target.groundPos;
+	float3 at = target.groundPos;
+	if (target.type == Target_Unit) {
+		const float3 mid = target.unit->midPos;
+		at = mid;
+	}
 	float most = 0.0f;
 	for (const CWeapon* w: owner->weapons) {
 		if (dist > w->range || w->weaponDef->manualfire != target.isManualFire || w->weaponDef->interceptor != 0 || !w->TestTarget(at, target))
@@ -560,8 +564,11 @@ void CMobileCAI::ExecuteMove(Command& c)
 	// compare against the moveType's own (possibly extended)
 	// goal radius to determine if we can finish the command
 	if (sqGoalDist < Square(moveType->GetGoalRadius(1.0f)) || moveType->IsAtGoal()) {
-		if (!HasMoreMoveCommands())
+		if (!HasMoreMoveCommands()) {
+			if (moveType->BrakesAhead())   // KT1 hook: MOV-003 R2, it comes to rest at the goal, not short of it
+				return;
 			StopMove();
+		}
 
 		FinishCommand();
 		return;
@@ -1832,12 +1839,14 @@ void CMobileCAI::ExecuteLoadUnits(Command& c)
 				const float sqUnitDist = unit->pos.SqDistance2D(owner->pos);
 				const float loadRadius = owner->unitDef->loadingRadius;
 
-				const bool inLoadingRadius = (sqUnitDist <= Square(loadRadius));
+				// KT1 hook MO10: a rider that was handed over waits below and is lifted from there; the transport stays put
+				const bool handed = (am != nullptr && KT1::PickupApi::HandedOver(owner->id, unit->id));
+				const bool inLoadingRadius = (handed || sqUnitDist <= Square(loadRadius));
 				// subtract 1 square to account for PFS/GMT inaccuracy
 				const bool outOfRange = (owner->moveType->goalPos.SqDistance2D(unit->pos) > Square(loadRadius - SQUARE_SIZE));
 				const bool moveCloser = (!inLoadingRadius && (!owner->IsMoving() || (am != nullptr && am->aircraftState != AAirMoveType::AIRCRAFT_FLYING)));
 
-				if (outOfRange || moveCloser)
+				if (!handed && (outOfRange || moveCloser))
 					SetGoal(unit->pos, owner->pos, std::min(64.0f, loadRadius));
 
 				if (inLoadingRadius) {
@@ -1845,7 +1854,7 @@ void CMobileCAI::ExecuteLoadUnits(Command& c)
 
 					if (am != nullptr) {
 						// handle air transports differently
-						if (KT1::PickupApi::HandedOver(owner->id, unit->id)) {   // KT1 hook MO10: it waits below, the transport stays put
+						if (handed) {   // KT1 hook MO10
 							wantedPos.x = owner->pos.x;
 							wantedPos.z = owner->pos.z;
 						}

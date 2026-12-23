@@ -19,7 +19,7 @@ KT1_CASE("INPUT-MOVPAR-CLICK", "ten units clicked to a point: one formation orde
 		units[i].member.role = F::Role::Front;
 		units[i].member.footprint = 2;
 		units[i].member.speed = 20.0f + static_cast<float>(i);
-		units[i].member.x = 100.0f + 16.0f * static_cast<float>(i);
+		units[i].member.x = 228.0f + 16.0f * static_cast<float>(i);
 		units[i].member.z = -400.0f;
 		units[i].mobile = true;
 	}
@@ -84,7 +84,7 @@ KT1_CASE("INPUT-DS95-CLICK-POINT", "DS-000095, MO3b: a click of more than one ra
 		units[i].member.role = F::Role::Front;
 		units[i].member.footprint = static_cast<F::Num>(1.1);
 		units[i].member.speed = 20.0f;
-		units[i].member.x = 100.0f + 16.0f * static_cast<float>(i);
+		units[i].member.x = 148.0f + 16.0f * static_cast<float>(i);
 		units[i].member.z = -400.0f;
 		units[i].mobile = true;
 	}
