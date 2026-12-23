@@ -159,9 +159,11 @@ void State::BuildEnded(int32_t carrier) {
 	building[carrier] = std::max(0, (it != building.end() ? it->second : 1) - 1);
 }
 
-bool State::Leaves(int32_t def, bool removed, bool reclaimed) const {
+// PARITY:XSL0401_Script.lua:38-44, :140-141: a death leaves it only from a finished unit; a reclaim whatever is built
+// (the reclaim has drained buildProgress to 0 by then)
+bool State::Leaves(int32_t def, bool removed, bool reclaimed, float built) const {
 	const Def& d = Of(def);
-	if (d.spawn == 0) return false;
+	if (d.spawn == 0 || (!reclaimed && built < 1)) return false;
 	return (!removed || (reclaimed && d.remnant.reclaim)) && (!reclaimed || d.remnant.reclaim);
 }
 

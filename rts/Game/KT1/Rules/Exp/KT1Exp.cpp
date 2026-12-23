@@ -326,7 +326,7 @@ void Exp::Make(const EX::Due& d) {
 
 void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool reclaimed) {
 	const CUnit* u = Doors::Unit(id);
-	if (u != nullptr && state.Leaves(def, removed, reclaimed) && u->buildProgress >= 1 && u->GetTransporter() == nullptr) {
+	if (u != nullptr && state.Leaves(def, removed, reclaimed, u->buildProgress) && u->GetTransporter() == nullptr) {
 		EX::Due d;
 		const float delay = state.Of(def).remnant.delay;
 		d.def = def;

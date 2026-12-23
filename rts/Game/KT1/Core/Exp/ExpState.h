@@ -113,7 +113,7 @@ struct State {
 	void CancelOrders(int32_t builder);
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);
-	bool Leaves(int32_t def, bool removed, bool reclaimed) const;   // R7: its death leaves a remnant
+	bool Leaves(int32_t def, bool removed, bool reclaimed, float built = 1) const;   // R7: its death or reclaim leaves a remnant
 };
 
 int32_t Steps(float seconds, int32_t stepsPerSecond);               // rounded

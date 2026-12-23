@@ -24,6 +24,17 @@ KT1_CASE("EXP-REMNANT", "SPC-015 v10 R7: a script removal leaves nothing; a recl
 	KT1_CHECK(s.Leaves(1, true, true) && s.Leaves(1, false, true) && !s.Leaves(1, true, false));
 }
 
+KT1_CASE("SPC-015-N-RECLAIM", "a reclaimed giant leaves its remnant whatever is built (XSL0401_Script.lua:38-44); one killed 40% built leaves none (:140)") {
+	State s;
+	s.defs.resize(2);
+	s.defs[1].spawn = 2;
+	s.defs[1].remnant.reclaim = true;
+	KT1_CHECK(s.Leaves(1, true, true, 0.0f) && s.Leaves(1, false, true, 0.4f));
+	KT1_CHECK(!s.Leaves(1, false, false, 0.4f) && s.Leaves(1, false, false, 1.0f));
+	s.defs[1].remnant.reclaim = false;
+	KT1_CHECK(!s.Leaves(1, true, true, 0.0f));
+}
+
 KT1_CASE("EXP-REMNANT-GLOW", "a remnant's look comes at its period, two remnants out of step, by the step alone") {
 	int32_t first = 0, second = 0, both = 0;
 	for (int32_t step = 100; step < 136; ++step) {
