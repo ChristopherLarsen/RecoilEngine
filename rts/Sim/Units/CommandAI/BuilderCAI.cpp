@@ -808,13 +808,9 @@ void CBuilderCAI::SlowUpdate()
 	if (gs->paused) // Commands issued may invoke SlowUpdate when paused
 		return;
 
-	// KT1 parity (RR-6): a stunned builder runs only work it can reach; any other order waits for the stun's end
-	if (owner->IsStunned()) {
-		bool outOfRange = false;
-		const bool work = !commandQue.empty() && KT1WorkOrder(commandQue.front(), outOfRange) && !outOfRange;
-		if (!KT1::Core::Lifecycle::OrdersRun(true, owner->GetTransporter() != nullptr, false, work))
-			return;
-	}
+	const bool aboard = owner->GetTransporter() != nullptr;
+	if (KT1::Core::Lifecycle::HeldAboard(owner->IsStunned(), aboard) || (owner->IsStunned() && commandQue.empty()))
+		return;
 
 	// CMD-001 R3-R5: orders during the descent enter the queue, but an
 	// in-range build or repair can otherwise begin without any movement.
@@ -842,6 +838,15 @@ void CBuilderCAI::SlowUpdate()
 	}
 
 	Command& c = commandQue.front();
+
+	// KT1 parity (RR-6): a stunned builder runs only work it can reach; any other order waits for the stun's end. A mobile
+	// factory's products went on above
+	if (owner->IsStunned()) {
+		bool outOfRange = false;
+		const bool work = KT1WorkOrder(c, outOfRange) && !outOfRange;
+		if (!KT1::Core::Lifecycle::OrdersRun(true, aboard, false, work))
+			return;
+	}
 
 	// KT1 hook: AbortNav (03-090): the move serving this order was aborted. A plain
 	// move ends here too (the default branch below would reach the same end through

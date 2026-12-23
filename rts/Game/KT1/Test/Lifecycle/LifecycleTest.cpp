@@ -1,4 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#include <utility>
+
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -47,6 +49,17 @@ KT1_CASE("LIFE-STUN-SCOPE", "RR-6: a gun reloads and a factory builds on during 
 	KT1_CHECK(built(false, false) == 30 && built(true, false) == 30 && built(true, true) == 0);
 	KT1_CHECK(OrdersRun(true, false, false, true) && !OrdersRun(true, false, false, false));   // an engineer: work in reach, no walk
 	KT1_CHECK(!OrdersRun(true, true, false, true) && OrdersRun(false, false, false, false));
+	// a mobile factory, a move order in front and two products behind it, ten updates each: CBuilderCAI::SlowUpdate's order
+	const auto vehicle = [](bool stunned, bool carried) {
+		int products = 2, moved = 0;
+		for (int update = 1; update <= 20; ++update) {
+			if (HeldAboard(stunned, carried)) continue;
+			if (update % 10 == 0) --products;                          // the products come first
+			if (OrdersRun(stunned, carried, false, false)) ++moved;    // then the order in front
+		}
+		return std::pair(products, moved);
+	};
+	KT1_CHECK(vehicle(true, false) == std::pair(0, 0) && vehicle(false, false) == std::pair(0, 20) && vehicle(true, true) == std::pair(2, 0));
 }
 
 KT1_CASE("LIFE-HEALTH-UPDATE", "02-023/024/083: a completion observes new health, invalid fields make no changes") {
