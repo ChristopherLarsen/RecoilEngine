@@ -459,6 +459,33 @@ KT1_CASE("HOSTLEAVES-LOADING", "the host leaves while the match loads: all who s
 	}
 }
 
+KT1_CASE("HOSTLEAVES-STUCK", "the one who should lead says so, but cannot begin: the others go on without it, and it comes in later") {
+	for (uint32_t seed = 1; seed <= 20; ++seed) for (const bool loading : {true, false}) {
+		const std::string where = "seed " + std::to_string(seed) + (loading ? " loading" : " playing");
+		World w(seed, 4, 0.05f, 0.05f, {120, 10, 60});
+		w.orders = false;
+		w.servers[0].begun = !loading;
+		w.For(loading ? 1 : 4);
+		w.servers[0].begun = false;
+		w.For(1);                       // all have the same list: the lowest number leads
+		w.nodes[1].loaded = false;
+		w.Quit(0);
+		w.For(1);
+		w.nodes[1].line->Read(OnTheLine(Line::LEAVING), w.now);   // it has heard that too, and then its game stands still
+		const double took = w.Until([&] { return w.Leaders() == 1 && w.nodes[2].on == w.nodes[3].on && w.nodes[3].on > 1; });
+		KT1_CHECK_MSG(took >= 0 && took < 30, where + ": " + std::to_string(took) + " s");
+		if (took < 0) return;
+		w.nodes[1].loaded = true;
+		KT1_CHECK_MSG(w.Until([&] { return w.Settled(); }, 10) >= 0, where + ": it does not come in");
+		Server& s = *w.Current();
+		s.nextStep = w.now;
+		s.begun = w.orders = true;
+		w.For(3);
+		w.Same(testCase, where);
+		if (testCase.Failed()) return;
+	}
+}
+
 KT1_CASE("HOSTLEAVES-START", "the host leaves around the first step: the match starts once for everyone, and all go on alike") {
 	for (uint32_t seed = 1; seed <= 150; ++seed) {
 		const std::string where = "seed " + std::to_string(seed);
