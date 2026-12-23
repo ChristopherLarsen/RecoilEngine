@@ -1,6 +1,6 @@
-# cmake -DSOURCE=<file> -DOUT=<file> -DKIND=<function, class or member> -DSTARTS=<text>|<text>... -P CutSource.cmake
+# cmake -DSOURCE=<file> -DOUT=<file> -DKIND=<function, class, member or line> -DSTARTS=<text>|<text>... -P CutSource.cmake
 # Writes parts of a source file, unchanged: each from the line that begins with a start text to the first line after it that
-# ends a function, a class or a class inside a class.
+# ends a function, a class or a class inside a class; a line: that line alone.
 # A start that is missing or not unique stops the build of the test that wants it.
 if(KIND STREQUAL "function")
 	set(END "}")
@@ -8,6 +8,8 @@ elseif(KIND STREQUAL "class")
 	set(END "};")
 elseif(KIND STREQUAL "member")
 	set(END "\t};")
+elseif(KIND STREQUAL "line")
+	set(END "")
 else()
 	message(FATAL_ERROR "CutSource: unknown KIND ${KIND}")
 endif()
@@ -22,6 +24,13 @@ foreach(start IN LISTS starts)
 		message(FATAL_ERROR "CutSource: not found exactly once in ${SOURCE}: ${start}")
 	endif()
 	string(SUBSTRING "${text}" ${at} -1 rest)
+	if(KIND STREQUAL "line")
+		string(SUBSTRING "${rest}" 1 -1 rest)
+		string(FIND "${rest}" "\n" length)
+		string(SUBSTRING "${rest}" 0 ${length} part)
+		string(APPEND cut "${part}\n")
+		continue()
+	endif()
 	string(FIND "${rest}" "\n${END}\n" length)
 	if(length EQUAL -1)
 		message(FATAL_ERROR "CutSource: no end in ${SOURCE}: ${start}")

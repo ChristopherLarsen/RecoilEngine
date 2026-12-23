@@ -53,12 +53,14 @@ struct float3 {
 	float dot(const float3& o) const { return x * o.x + y * o.y + z * o.z; }
 	float SqLength2D() const { return x * x + z * z; }
 	float SqDistance2D(const float3& o) const { return (*this - o).SqLength2D(); }
+	float distance2D(const float3& o) const { return std::sqrt(SqDistance2D(o)); }
 	float SqDistance(const float3& o) const { return (*this - o).dot(*this - o); }
 	void AssertNaNs() const {}
 	void ClampInBounds() { x = std::clamp(x, 0.0f, 4095.0f); z = std::clamp(z, 0.0f, 4095.0f); }
 };
 
 inline const float3 XZVector = {1.0f, 0.0f, 1.0f};
+inline const float3 OnesVector = {1.0f, 1.0f, 1.0f};
 inline float Square(float f) { return f * f; }
 
 struct int2 {
