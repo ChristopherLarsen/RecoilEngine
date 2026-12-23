@@ -49,7 +49,6 @@ constexpr float PATROL_SIZE = 14.0f, PATROL_UP = 20.0f;                         
 constexpr char COORDINATE_RIGHT[] = "Double right-click for coordinated attack";   // PARITY: the original's cursor text (port 17-074)
 constexpr char COORDINATE_LEFT[] = "Double left-click for coordinated attack";     // PARITY: the same, with the attack order armed
 constexpr char CONVERT_RIGHT[] = "Right-click to convert moves into patrol";       // PARITY: the original's cursor text (Engine0010, port 17-160)
-constexpr char CONVERT_LEFT[] = "Left-click to convert moves into patrol";         // PARITY: the same, with Move armed (Engine0009)
 constexpr char COORDINATED_TEXT[] = "Coordinated Attack!";                       // PARITY: the original's cursor text on the second click
 constexpr float CLICK_PX = 6.0f, SAME_PLACE = 4.0f;                              // DESIGN: pixels, elmos
 constexpr int CLICK_MS = 200;                                                    // DESIGN: the engine's DoubleClickTime default
@@ -181,7 +180,7 @@ protected:
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
 		if (name == "patroldrop") {
-			if (drag) return Answer(drag->moveArmed && CanRestartAsPatrol(drag->w));
+			if (drag) return Answer(false);
 			const auto m = Input::Mouse();
 			return Answer(Convertible(ArgBool(KEY), m.x, m.y).has_value());
 		}
@@ -221,7 +220,7 @@ protected:
 	}
 
 private:
-	struct Drag { Waypoint w; std::optional<I::Point> to; bool moveArmed = false; };
+	struct Drag { Waypoint w; std::optional<I::Point> to; };
 	struct AreaDrag { I::Point centre; std::optional<float> radius; };
 	struct CursorText { float x = 0, y = 0, at = 0; bool attack = false; };
 	struct Offered { Waypoint w; unsigned tag = 0; };
@@ -475,16 +474,16 @@ private:
 			return true;
 		}
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
-		const bool moveArmed = id == Input::MOVE;                      // port 17-160: a marker grabbed in Move mode may patrol
-		if ((id.value_or(0) != 0 && !moveArmed) || HudKit::OverHud()) return false;
-		// R1: without the key no marker can be grabbed. With Move armed only one that can restart as a patrol is; on any other
-		// marker the click is the engine's move
-		const auto w = moveArmed ? Convertible(key, x, y) : key ? At(x, y) : std::nullopt;
-		if (w) drag = Drag{*w, std::nullopt, moveArmed};
+		// OR4b: with Move armed too, the click on a marker is the engine's own order
+		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
+		// R1: without the key no marker can be grabbed
+		auto w = key ? At(x, y) : std::nullopt;
+		if (w && !I::Grabbable(w->target, Input::MaxUnits())) w.reset();
+		if (w) drag = Drag{*w, std::nullopt};
 		return w.has_value();
 	}
-	// port 10-013, 10-014: the first selected unit that can build the kind rings the own structure under the pointer; the
-	// other selected builders assist it
+	// port 10-013, 10-014, OR2e: the selected engineers of one faction ring the own structure under the pointer, each with all the
+	// orders; the other selected builders assist the first (Core/Input/Ringing.h TeamForRing)
 	// UI-195: a quick second storage press on an extractor gives the eight fabricators. Without Shift it replaces the
 	// storages, with Shift it follows them.
 	I::RingPresses ringPresses;
@@ -500,7 +499,14 @@ private:
 		}
 		if (kind == I::RingKind::Storages) RingUnit(target, "MSTOR", I::Ring::Sides);
 		else if (kind == I::RingKind::Fabricators) RingUnit(target, "MFAB", I::Ring::Second);
-		else if (kind == I::RingKind::Power) RingUnit(target, "PGEN", I::Ring::Perimeter);
+		else if (kind == I::RingKind::Power) {
+			const int tier = target ? PowerTier(*target) : 0;
+			RingUnit(target, "PGEN", tier > 0 ? I::Ring::Sides : I::Ring::Perimeter, {}, tier);   // DESIGN: our key also rings other structures
+		}
+	}
+	static int PowerTier(int target) {
+		const auto* d = U::Find(U::Seen(target).def);
+		return d == nullptr ? 0 : I::PowerRingTier(d->Param("eco_code"), I::KindOf(*d, {}).tier);
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)
@@ -523,7 +529,7 @@ private:
 			return b && b->builder && !b->factory;
 		})) return false;
 		const int tier = I::KindOf(*d, {}).tier;
-		const bool artillery = d->Param("eco_code").find("-ARTY-") != std::string::npos;
+		const int power = PowerTier(target);
 		const auto options = static_cast<unsigned char>(ArgNumber(2));
 		const bool shift = (options & Input::SHIFT) != 0;
 		const bool upgrading = U::Rule(target, "eco_upgrade_state").value_or(0.0f) > 0;
@@ -542,42 +548,52 @@ private:
 		if (grows == Input::Grows::Radar || d->Param("eco_code").find("-OMNI-") != std::string::npos) {
 			if (!capTaps.BasicRing(tier, upgrading, shift) || ProfileString("cap_radar") == "off") return false;
 			capTaps = {};
-			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+			return RingUnit(target, "PGEN", I::Ring::Sides, options, 1);
 		}
-		if (artillery && tier >= 2 && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
-			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+		if (power > 0 && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
+			return RingUnit(target, "PGEN", I::Ring::Sides, options, power);
 		return false;
 	}
-	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}) {
+	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}, int pieceTier = 0) {
 		const auto failed = [&](const char* why) { if (!guard) Echo(why); return false; };
 		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
 		if (!base) return failed("[HUD] Ring: point at one of your structures");
 		const bool shift = guard ? (*guard & Input::SHIFT) != 0 : U::Keys().shift;
 		const auto selected = M::Selection();
-		std::optional<int> lead;
+		std::vector<I::RingEngineer> engineers;
+		std::vector<int> others;
+		std::optional<Input::Piece> best;
 		for (const int u: selected) {
-			const auto piece = Input::PieceOf(u, kind);
-			if (!piece) continue;
-			std::vector<HudSites::Site> sites;
-			for (const auto& [dx, dz]: I::RingSpots(shape, {base->halfX, base->halfZ}, {piece->halfX, piece->halfZ})) {
-				auto& site = sites.emplace_back(HudSites::Snap(piece->def, base->at.x + dx, base->at.z + dz, 0));
-				site.verdict = HudSites::Check(L, site);
-			}
-			if (!HudSites::P::IssueSites(sites, {u}, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
-				Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);
-			})) return failed("[HUD] Ring: no free sites");
-			lead = u;
-			break;
-		}
-		if (!lead) return failed("[HUD] Ring: no selected unit can build that");
-		std::vector<int> helpers, others;
-		for (const int u: selected) {
-			if (u == *lead) continue;
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->builder && !d->factory && CanHelp(u, d->id)) helpers.push_back(u);
+			if (d == nullptr || !d->builder || d->factory) {
+				if (guard) others.push_back(u);
+				continue;
+			}
+			const auto as = I::KindOf(*d, {});
+			const auto piece = Input::PieceOf(u, kind, pieceTier);
+			const auto at = HudSites::Place(L, u);
+			engineers.push_back({u, as.tier, as.faction, piece ? piece->def : 0, at ? at->x - base->at.x : 0.0f, at ? at->z - base->at.z : 0.0f});
+		}
+		const auto team = I::TeamForRing(engineers);
+		if (team.piece != 0) best = Input::PieceOf(team.build.front(), kind, pieceTier);
+		if (!best) return failed("[HUD] Ring: no selected unit can build that");
+		auto spots = I::RingSpots(shape, {base->halfX, base->halfZ}, {best->halfX, best->halfZ});
+		if (team.nearest) I::NearestFirst(spots, team.nearest->first, team.nearest->second);
+		std::vector<HudSites::Site> sites;
+		for (const auto& [dx, dz]: spots) {
+			auto& site = sites.emplace_back(HudSites::Snap(best->def, base->at.x + dx, base->at.z + dz, 0));
+			site.verdict = HudSites::Check(L, site);
+		}
+		if (!HudSites::P::IssueSites(sites, team.build, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
+			Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);
+		})) return failed("[HUD] Ring: no free sites");
+		std::vector<int> helpers;
+		for (const int u: team.guard) {
+			const auto* d = U::Of(L, u);
+			if (d != nullptr && CanHelp(u, d->id)) helpers.push_back(u);
 			else if (guard) others.push_back(u);
 		}
-		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
+		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(team.build.front())}, shift ? Input::SHIFT : 0);
 		if (guard) Input::Give(L, others, Input::GUARD, {static_cast<float>(*target)}, *guard);
 		return true;
 	}
@@ -636,26 +652,12 @@ private:
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
-		// off the map the waypoint stays; port 17-160: Move armed restarts the moves as a patrol; else only it moves
-		const auto end = I::WaypointDragEnd(d->moveArmed, d->moveArmed && CanRestartAsPatrol(d->w), hit || d->to);
-		if (end == I::DragEnd::Kept) return;
-		if (end == I::DragEnd::Ordered) {
-			const auto to = Ground(x, y);
-			std::vector<int> units;
-			for (const int u: M::Selection()) if (!Input::Dead(u)) units.push_back(u);
-			if (to && !units.empty()) Input::Give(L, units, Input::MOVE, {to->x, to->y, to->z}, Input::SHIFT);
-			return;
-		}
-		if (end == I::DragEnd::Patrol) {
-			RestartAsPatrol(d->w);
-			patrolText = CursorText{x, y, HudKit::Now()};       // port 17-060
-			Input::Disarm();
-			return;
-		}
+		// off the map the waypoint stays
+		if (I::WaypointDragEnd(hit || d->to) == I::DragEnd::Kept) return;
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit, d->to);
 	}
-	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
+	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a clicked move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
 	bool CanRestartAsPatrol(const Waypoint& w) const {
 		if (w.target || w.rally || w.cmd != Input::MOVE) return false;
@@ -688,7 +690,7 @@ private:
 	std::optional<Waypoint> Convertible(bool key, float x, float y) const {
 		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
 		const int armed = U::ActiveId().value_or(0), byDefault = Input::DefaultCommand().value_or(0);
-		if (I::PatrolOffered(armed, byDefault, true) == I::ConvertBy::None) return std::nullopt;   // before the search over every queue
+		if (!I::PatrolOffered(armed, byDefault, true)) return std::nullopt;   // before the search over every queue
 		const auto w = At(x, y, true);
 		return w && CanRestartAsPatrol(*w) ? w : std::nullopt;
 	}
@@ -697,8 +699,7 @@ private:
 		const auto m = Input::Mouse();
 		if (!Convertible(key, m.x, m.y)) return;
 		const float s = Scale();
-		const bool left = I::PatrolOffered(U::ActiveId().value_or(0), Input::DefaultCommand().value_or(0), true) == I::ConvertBy::Left;
-		HudDraw::Text(left ? CONVERT_LEFT : CONVERT_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
+		HudDraw::Text(CONVERT_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
 		HudDraw::End();
 	}
 	// port 17-060: the original's green cursor text where the waypoint was dropped, for a few seconds

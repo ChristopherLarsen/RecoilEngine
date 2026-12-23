@@ -9,7 +9,8 @@
 // craters and terraforming, and the full recalculation (LOS, paths, smooth mesh) covers every square that changed:
 // building footprints lowered with a crater, and a terraform's last step. Stock updates the derived terrain only at the
 // end (a crater) or on the builder's SlowUpdate (a terraform), so a game loaded in between, which rebuilds the derived
-// terrain from the heights, differed from the saved one. Springsetting TerrainFollowHeights (default 1; 0 is stock).
+// terrain from the heights, differed from the saved one. It changes the simulation, so it is a mod option, the same on every client:
+// terrainfollowheights (default 1; 0 is stock). It was a per-machine setting until 2026-12-23 (DESYNC-AUDIT-2026-12-23, row 1).
 namespace SupComTerrain {
 	struct Area { int x1, x2, z1, z2; };
 

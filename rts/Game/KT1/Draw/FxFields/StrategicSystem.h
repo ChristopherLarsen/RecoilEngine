@@ -4,6 +4,7 @@
 #ifndef KT1_STRATEGIC_SYSTEM_H
 #define KT1_STRATEGIC_SYSTEM_H
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -122,7 +123,9 @@ private:
 	EffectSwitches Switches() const;
 	bool May(StrategicEffect e) const;
 	bool SeesPos(float x, float z, bool radarToo) const;
-	float SightDistance(const Vec3& at) const;                     // from the camera
+	struct CutView { float depth = 0.0f, scale = 0.0f; };
+	static bool Within(const Vec3& at, float cutoff);              // an emitter, a beam or a mesh there is not past its own cut-off
+	static CutView CutAt(const Vec3& at);                          // for the effects' own cut-offs, as the explosion generators use them
 	bool Reduced() const;
 	bool Overview() const;
 	std::string OwnerName(int unit) const;
@@ -156,8 +159,10 @@ private:
 	std::vector<RecentPing> recent;
 	std::vector<Blast> blasts;
 	std::map<std::string, std::unique_ptr<Pool>> pools;
+	KT1::FxDraw::BirthGate births;                   // points into pools
 	std::map<std::string, std::string> alias;        // a textured pool that could not be made: the plain one for its layer
 	std::vector<std::string> texAdd, texSmoke;
+	std::vector<uint8_t> beamDefs;                   // TargetBeamDefs, read at the first draw
 	uint32_t random = 1;
 	float edgeUntil = 0.0f, now = 0.0f;
 	int lastStep = -1;

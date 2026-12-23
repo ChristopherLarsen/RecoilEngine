@@ -81,7 +81,6 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
 	NukeState s;
 	s.water = ground < 0.0f;
-	s.dist = SightDistance({at.x, ground, at.z});
 	s.reduced = Reduced();
 	s.lights = v.State(Switch::Lights).on;
 	s.decals = v.State(Switch::Decals).on;
@@ -89,7 +88,6 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	s.reduceMotion = sw.reduceMotion;
 	s.fogged = fogged;
 	s.wave = wave;
-	s.overview = Overview();
 	const NukeVariant* set = large.nuke.Find(variant);
 	if (set != nullptr && set->hitRadius > 0.0f) {
 		for (const int id: view->UnitIds()) {
@@ -100,14 +98,14 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 			}
 		}
 	}
-	if (KT1::FxDraw::LogOn()) s.overview = s.reduced = false;
+	if (KT1::FxDraw::LogOn()) s.reduced = false;
 	Blast b;
 	PlanNuke(large.nuke, variant, s, b.plan);
 	if (!b.plan.ok) return;
 	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
 		[&](const NukeLayer& l, const KT1::FxDraw::ParticleAdd& p) {
-			if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+			if (Pool* pool = PoolOf(l.pool); pool != nullptr) births.Add(pool->pool, p, base, l.cutoff, now + l.t0 + l.dur);
 			if (KT1::FxDraw::LogOn()) log[&l].Add(p, base, now);
 		});
 	if (KT1::FxDraw::LogOn()) {
@@ -140,7 +138,7 @@ void StrategicRule::EmitPlan(const NukePlan& plan, const Vec3& at, float seed, c
 	LayerLog log;
 	EmitNuke(plan, at, now, seed, [&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
 		p.vel = {p.vel.x + vel.x, p.vel.y + vel.y, p.vel.z + vel.z};
-		if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+		if (Pool* pool = PoolOf(l.pool); pool != nullptr) births.Add(pool->pool, p, at, l.cutoff, now + l.t0 + l.dur);
 		if (KT1::FxDraw::LogOn()) log[&l].Add(p, at, now);
 	});
 	if (KT1::FxDraw::LogOn()) WriteLayers(log, "strategic", "path", at);

@@ -97,6 +97,13 @@ std::vector<int32_t> Spread(std::vector<Transport> ts, std::vector<LoadUnit> us)
 Transport Small2() { Transport t; t.hasSlots = true; t.slots = {2, 1, 0}; return t; }   // 2 small, 1 medium, no large
 }
 
+KT1_CASE("CARGO-LOAD-BUTTON", "OR8a: the load button fills the room left in a selected transport and leaves the commander standing") {
+	KT1_CHECK(MayLoad(true, true) && MayLoad(true, false) && MayLoad(false, false) && !MayLoad(false, true));
+	KT1_CHECK(MayBoard(false, true) && !MayBoard(true, true) && MayBoard(true, false));
+	// two small aboard, three more asked: two find room
+	KT1_CHECK(Spread({Sf11({S, S})}, {{S, 1}, {S, 2}, {S, 3}}) == std::vector<int32_t>({0, 0, -1}));
+}
+
 KT1_CASE("CARGO-ASSIST-RESERVE", "13-076 / 13-077: an assisted move reserves size classes before redirecting walkers") {
 	Transport first = Sf11({S, S});
 	Transport second = Sf11();

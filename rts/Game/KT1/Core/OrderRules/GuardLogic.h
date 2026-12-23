@@ -119,8 +119,9 @@ Orders::FireState NextFireState(Orders::FireState current, bool hasParam, float 
 // an engine fire-state order from elsewhere: the engine's hold is hold, any other value free
 Orders::FireState FireFromEngine(int32_t engineValue, int32_t engineHold);
 bool DiveWanted(bool hasParam, float param, bool submerged);
-// OR3c: whether a dive or surface order drops the orders before it; Shift keeps them (our choice: the original's is not read)
-inline bool DiveClearsQueue(bool wanted, bool submerged, bool shift) { return wanted != submerged && !shift; }
+// OR3c: whether a dive or surface order drops the orders before it, with Shift too. PARITY: lua.nx2 orders.lua:383-416, 485-490 and
+// keyactions.lua:1394-1397, 1470-1473: D and Shift+D give one order; faf-re CCommandLuaFunctionRegistrations.cpp:2313: it clears
+inline bool DiveClearsQueue(bool wanted, bool submerged) { return wanted != submerged; }
 bool StayInWaterWanted(bool hasParam, float param, bool stayInWater);
 bool ShortMove(float dx, float dz, float minDistance);                       // MOV-019 v3 R1
 // a queued move of `queue` lies within the cancel distance of (x, z)

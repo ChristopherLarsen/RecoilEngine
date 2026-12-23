@@ -56,7 +56,7 @@ struct Room {
 	}
 	bool ObserversAllowed() const {
 		const auto allow = options.find("allow_observers");
-		return allow == options.end() || allow->second.Int(1) != 0;
+		return allow != options.end() && allow->second.Int(0) != 0;   // PARITY: lua.nx2 lua/ui/lobby/lobbyOptions.lua:361, 365 AllowObservers, default No
 	}
 	const char* AddObserver(const std::string& who) {
 		if (Observes(who) || Find(who) != nullptr) return "lobby.refuse_name";   // one name, one seat of either kind

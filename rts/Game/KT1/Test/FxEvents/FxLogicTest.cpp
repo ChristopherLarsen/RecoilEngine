@@ -551,6 +551,20 @@ KT1_RATE_CASE("FXEV-RELAY", "the ability relays fill what they must and share th
 	KT1_CHECK_EQ(r.Get<Sacrifice>().sitePos.z, 60.0f);
 }
 
+KT1_RATE_CASE("FXEV-REMNANT-BEAM", "a remnant's strike keeps its two ends, is seen from either and shares the step's limit") {
+	Rig r;
+	r.config.relay.ability_events_a_step = 1;
+	r.Init();
+	const Vec3 from{10.0f, 20.0f, 30.0f}, to{110.0f, 5.0f, 60.0f};
+	KT1_CHECK(RelayRemnantBeam(r.Env(1), 9, from, to));
+	KT1_CHECK(!RelayRemnantBeam(r.Env(1), 9, from, to));
+	const FxEnv env = r.Env(2);
+	KT1_CHECK_EQ(r.Get<RemnantBeam>().unit, 9);
+	KT1_CHECK_EQ(r.Get<RemnantBeam>().from.y, 20.0f);
+	KT1_CHECK_EQ(r.Get<RemnantBeam>().to.x, 110.0f);
+	KT1_CHECK_EQ(r.Get<RemnantBeam>().seen, env.world.seen(env.world.ctx, from) | env.world.seen(env.world.ctx, to));
+}
+
 KT1_RATE_CASE("FXEV-SCALE", "the effect option is sent once a second") {
 	Rig r;
 	r.Init(0.5f);

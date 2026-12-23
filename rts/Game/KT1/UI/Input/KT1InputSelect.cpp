@@ -41,10 +41,11 @@ protected:
 			{"action", "split_two", "split", {"=two"}},
 			{"action", "split_four", "split", {"=four"}},
 			{"action", "split_mouse", "split", {"=mouse"}},                  // leaf 17-197
-			{"action", "split_groups_3", "split", {"=groups", "=3"}},
-			{"action", "split_groups_5", "split", {"=groups", "=5"}},
-			{"action", "split_groups_6", "split", {"=groups", "=6"}},
+			{"action", "split_groups_1", "split", {"=groups", "=1"}},       // PARITY:keyactions.lua:484-501 (OR5d) units at a time
+			{"action", "split_groups_2", "split", {"=groups", "=2"}},
+			{"action", "split_groups_4", "split", {"=groups", "=4"}},
 			{"action", "split_groups_8", "split", {"=groups", "=8"}},
+			{"action", "split_groups_16", "split", {"=groups", "=16"}},
 			{"action", "selall_role", "all", {"=role"}},
 			{"action", "selall_tier", "all", {"=tier"}},
 			{"action", "selall_engineers", "all", {"=engineers"}},
@@ -160,8 +161,8 @@ private:
 		const auto selection = Seen(M::Selection());
 		if (!mode || selection.empty()) return 0;
 		I::Arg arg;
-		if (*mode == I::Mode::Groups) arg.n = std::clamp(std::atoi(ArgString(1).c_str()), 2, 16);   // DESIGN: the largest N
-		else if (*mode == I::Mode::Mouse || *mode == I::Mode::Perpendicular || *mode == I::Mode::Grid) {   // the pointer's side of the group's centre
+		if (*mode == I::Mode::Groups) arg.n = std::clamp(std::atoi(ArgString(1).c_str()), 1, 16);   // PARITY:keyactions.lua:484-501
+		if (*mode == I::Mode::Mouse || *mode == I::Mode::Perpendicular || *mode == I::Mode::Grid || *mode == I::Mode::Groups || *mode == I::Mode::Next) {   // the pointer, and its side of the group's centre
 			float cx = 0.0f, cz = 0.0f;
 			for (const auto& m: selection) {
 				cx += m.x;
@@ -169,8 +170,12 @@ private:
 			}
 			cx /= static_cast<float>(selection.size());
 			cz /= static_cast<float>(selection.size());
+			arg.x = cx;                    // DESIGN: no ground under the pointer: from the middle
+			arg.z = cz;
 			const auto pointer = Input::Mouse();
 			if (const auto hit = Input::TraceAt(pointer.x, pointer.y); hit.kind != Input::Hit::None) {
+				arg.x = hit.at.x;
+				arg.z = hit.at.z;
 				arg.dx = hit.at.x - cx;
 				arg.dz = hit.at.z - cz;
 			}

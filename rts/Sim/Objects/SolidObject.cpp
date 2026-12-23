@@ -1,5 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <cstring>
+#include <utility>
+
 #include "SolidObject.h"
 #include "SolidObjectDef.h"
 #include "Map/ReadMap.h"
@@ -164,6 +167,7 @@ void CSolidObject::Move(const float3& v, bool relative)
 	pos    += dv;
 	midPos += dv;
 	aimPos += dv;
+	Kt1Mirror(); // KT1 hook
 
 	CondUpdatePrevTransform();
 }
@@ -445,9 +449,9 @@ void CSolidObject::UpdateDirVectors(bool useGroundNormal, bool useObjectNormal, 
 	UpdateDirVectors(uDir);
 }
 
-void CSolidObject::UpdateDirVectors(const float3& uDir)
+// the front and right vectors of a heading tilted to uDir
+static std::pair<float3, float3> TiltedDirs(short heading, const float3& uDir)
 {
-	RECOIL_DETAILED_TRACY_ZONE;
 	// set initial rotation of the object around updir=UpVector first
 	const float3 fDir = GetVectorFromHeading(heading);
 	const float3 rDir = float3{ -fDir.z, 0.0f, fDir.x };
@@ -458,9 +462,26 @@ void CSolidObject::UpdateDirVectors(const float3& uDir)
 	CQuaternion quat(uDir.z, 0.0f, -uDir.x, 1.0f + uDir.y);
 	quat.ANormalize();
 
-	frontdir = quat * fDir;
-	rightdir = quat * rDir;
+	return {quat * fDir, quat * rDir};
+}
+
+void CSolidObject::UpdateDirVectors(const float3& uDir)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const auto [fDir, rDir] = TiltedDirs(heading, uDir);
+	frontdir = fDir;
+	rightdir = rDir;
 	updir = uDir;
+}
+
+bool CSolidObject::SupComDirVectorsSettled(bool useGroundNormal, bool useObjectNormal, float dirSmoothing) const
+{
+	const float3 uDir = GetWantedUpDir(useGroundNormal, useObjectNormal, dirSmoothing);
+	const auto Same = [](const float3& a, const float3& b) { return std::memcmp(&a, &b, sizeof(float3)) == 0; };
+	if (!Same(updir, uDir))
+		return false;
+	const auto [fDir, rDir] = TiltedDirs(heading, uDir);
+	return Same(frontdir, fDir) && Same(rightdir, rDir);
 }
 
 void CSolidObject::CondUpdatePrevTransform()

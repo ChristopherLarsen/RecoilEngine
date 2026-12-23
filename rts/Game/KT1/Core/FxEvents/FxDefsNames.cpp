@@ -126,4 +126,8 @@ EffectRef FxCatalog::OwnUnitSet(std::string_view hit) const {
 	return ownNames.contains(name) ? Ref(name) : EffectRef{};
 }
 
+EffectRef FxCatalog::OwnHit(std::string_view hit) const {
+	return hit.ends_with("_hit") && ownNames.contains(hit) ? Ref(hit) : EffectRef{};
+}
+
 } // namespace KT1::Core::Fx

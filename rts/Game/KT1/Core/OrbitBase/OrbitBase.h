@@ -10,16 +10,22 @@
 
 #include <cstdint>
 #include <map>
+#include <utility>
+#include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::OrbitBase {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what State::Save writes changes
+constexpr uint32_t SAVE_VERSION = 2;       // DESIGN: bump when what State::Save writes changes (2: State.doomed and State.handed)
+constexpr uint32_t PAIRS_SAVE_VERSION = 1;   // DESIGN: the pairs alone; still read
 constexpr int32_t NONE = -1;
 
 struct State {
 	std::map<int32_t, int32_t> child;   // base unit id -> its child (NONE: none); ordered: determinism
+	// Bases die and change hands after the rule's step; their children follow at the next one: a save between the two holds them
+	std::vector<int32_t> doomed;                      // children whose base died
+	std::vector<std::pair<int32_t, int32_t>> handed;  // (child, new army) of a base that was given away
 
 	// a finished base not seen before gets its first child free. PARITY: XEB2402_Script.lua:12-15, 51-60, 80-95
 	bool First(int32_t base) const { return child.count(base) == 0; }
@@ -38,6 +44,12 @@ struct State {
 	void Unlink(int32_t unit) {
 		for (auto& entry : child) if (entry.second == unit) entry.second = NONE;
 	}
+	// the unit itself is removed: nothing waits for it either
+	void Removed(int32_t unit) {
+		Unlink(unit);
+		std::erase(doomed, unit);
+		std::erase_if(handed, [unit](const auto& p) { return p.first == unit; });
+	}
 	void Adopt(int32_t base, int32_t unit) { child[base] = unit; }
 	// the base is gone: its child (NONE: none)
 	int32_t Gone(int32_t base) {
@@ -52,8 +64,13 @@ struct State {
 	void Save(Registry::Writer& w) const {
 		w.U32(static_cast<uint32_t>(child.size()));
 		for (const auto& [b, c] : child) { w.I32(b); w.I32(c); }
+		w.U32(static_cast<uint32_t>(doomed.size()));
+		for (const int32_t c : doomed) w.I32(c);
+		w.U32(static_cast<uint32_t>(handed.size()));
+		for (const auto& [c, team] : handed) { w.I32(c); w.I32(team); }
 	}
-	bool Load(Registry::Reader& r) {
+	bool Load(Registry::Reader& r, uint32_t version = SAVE_VERSION) {
+		if (version < PAIRS_SAVE_VERSION || version > SAVE_VERSION) return false;
 		child.clear();
 		const uint32_t n = r.U32();
 		if (!r.Ok() || !r.Fits(n, 8)) return false;   // DESIGN: one pair is 8 bytes
@@ -62,6 +79,17 @@ struct State {
 			if (!r.Ok() || child.count(b) != 0) return false;
 			child[b] = c;
 		}
+		doomed.clear();
+		handed.clear();
+		if (version == PAIRS_SAVE_VERSION) return r.Ok();
+		const uint32_t d = r.U32();
+		if (!r.Ok() || !r.Fits(d, 4)) return false;   // DESIGN: one id is 4 bytes
+		doomed.resize(d);
+		for (int32_t& c : doomed) c = r.I32();
+		const uint32_t h = r.U32();
+		if (!r.Ok() || !r.Fits(h, 8)) return false;
+		handed.resize(h);
+		for (auto& [c, team] : handed) { c = r.I32(); team = r.I32(); }
 		return r.Ok();
 	}
 };

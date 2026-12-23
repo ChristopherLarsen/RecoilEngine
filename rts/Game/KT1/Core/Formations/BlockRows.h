@@ -14,6 +14,8 @@
 
 namespace KT1::Core::Formations {
 
+// Within a land kind the highest tier goes first (:106-114). r is R with the lowest tier first (:109 T1Art): the first choice of
+// some places of the 7 and 8 wide compact blocks, and artillery's place on the list of every other kind (:117-122).
 // Land queues: F direct fire, R artillery and missiles, A anti-air, S shields, C command and other support, U scouts and radar.
 // Ship queues: f frigates and light boats, d destroyers, c cruisers, b battleships, k carriers, n missile submarines, o sonar
 // boats, x any other ship, s submarines (a block of their own).
@@ -23,10 +25,11 @@ inline constexpr std::string_view SHIP_QUEUES = "fdcbknoxs";
 // the kinds a place takes, in order
 constexpr std::string_view PlaceTakes(char place) {
 	switch (place) {
-		case 'S': return "SAFRCU";
-		case 'A': return "AFRSCU";
+		case 'S': return "SAFrCU";
+		case 'A': return "AFrSCU";
 		case 'R': return "RFASCU";
-		case 'U': return "UASFRC";
+		case 'r': return "rFASCU";
+		case 'U': return "UASFrC";
 		case 'f': return "fdbcknox";
 		case 'd': return "dfbcknox";
 		case 'c': return "ckbdfnox";
@@ -36,7 +39,7 @@ constexpr std::string_view PlaceTakes(char place) {
 		case 'a': return "cfdokbnx";   // the smallest first, anti-air before guns
 		case 'o': return "okcbdfnx";
 		case 's': return "snx";
-		default: return "FRASCU";
+		default: return "FrASCU";
 	}
 }
 
@@ -56,8 +59,8 @@ inline constexpr Rows LAND_B3 = {"FFF"};
 inline constexpr Rows LAND_B4 = {"FFFF", "USSU", "ARRA"};
 inline constexpr Rows LAND_B5 = {"FFFFF", "FSFSF", "USFSU", "AFRFA"};
 inline constexpr Rows LAND_B6 = {"FFFFFF", "FSFFSF", "UAFFAU", "ASRRSA", "FARRAF"};
-inline constexpr Rows LAND_B7 = {"FFFFFFF", "FSFSFSF", "FUAFAUF", "FSARASF", "FRASARF", "RURARUR"};
-inline constexpr Rows LAND_B8 = {"FFFFFFFF", "FSFSSFSF", "FUAFFAUF", "FSRAARSF", "FRARRARF", "FSUSSUSF", "FRARRARF"};
+inline constexpr Rows LAND_B7 = {"FFFFFFF", "FSFSFSF", "FUAFAUF", "FSArASF", "FrASArF", "RURARUR"};
+inline constexpr Rows LAND_B8 = {"FFFFFFFF", "FSFSSFSF", "FUAFFAUF", "FSrAArSF", "FrArrArF", "FSUSSUSF", "FRARRARF"};
 inline constexpr Rows SHIP_A5 = {"fffff", "dLcLd"};
 inline constexpr Rows SHIP_A7 = {"fffffff", "doLdLod", "lalclal"};
 inline constexpr Rows SHIP_A9 = {"fffffffff", "dLoLdLoLd", "ldaaoaadl", "dlcKcKcld"};

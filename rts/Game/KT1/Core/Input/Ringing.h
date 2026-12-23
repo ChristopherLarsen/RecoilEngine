@@ -2,8 +2,10 @@
 // Port 10-013, 10-014: where the pieces of a ring go around a structure. Offsets are from the structure's centre, elmos;
 // a half size is half a footprint's width (x) or depth (z).
 #pragma once
+#include <algorithm>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -16,6 +18,16 @@ enum class Ring {
 	Second,      // eight pieces round the Sides ones: one at each corner, one beyond each side's piece
 	Perimeter,   // pieces edge to edge along all four sides
 };
+
+// BP1d: the tier of the generators round a structure, one against each side: T1 round radar, omni and T2 artillery, T3 round T3 and
+// experimental artillery (lua/sim/commands/ringing/ring-with-power-tech1.lua:27, 43, -tech3.lua:27, 43-48). 0: the original rings
+// nothing there; T4-MEGA-Y is left out by name (lua/ui/game/hotkeys/capping.lua:152-153)
+inline int PowerRingTier(std::string_view code, int tier) {
+	const auto has = [code](std::string_view word) { return code.find(word) != std::string_view::npos; };
+	if (has("-RADAR-") || has("-OMNI-")) return 1;
+	if (has("-ARTY-")) return tier >= 3 ? 3 : tier == 2 ? 1 : 0;
+	return code == "T4-MEGA-A" ? 3 : 0;
+}
 
 // Successive Shift-assists on a T3 extractor, or a T2 upgrading
 // to T3, build the fabricator ring after the storages.
@@ -80,6 +92,42 @@ inline std::vector<std::pair<float, float>> RingSpots(Ring ring, Half target, Ha
 	for (float at = target.x - piece.x; at + piece.x > -target.x; at -= 2 * piece.x) spots.emplace_back(at, z);
 	for (float at = target.z - piece.z; at + piece.z > -target.z; at -= 2 * piece.z) spots.emplace_back(-x, at);
 	return spots;
+}
+
+// OR2e: who builds a ring. The engineer of the highest tier decides the piece and the faction; every engineer of that faction gets
+// all the orders, so the ring goes on when one dies; the rest guard the first (lua/sim/commands/ringing/shared.lua:98-156)
+struct RingEngineer {
+	int id = 0, tier = 0;
+	std::string faction;
+	int piece = 0;                     // what this one would build for the ring; 0: nothing
+	float x = 0, z = 0;                // from the ringed structure's centre
+};
+struct RingTeam {
+	int piece = 0;                     // 0: no one can
+	std::vector<int> build, guard;     // build: the deciding engineer first
+	std::optional<std::pair<float, float>> nearest;   // the building engineer nearest the structure
+};
+inline RingTeam TeamForRing(const std::vector<RingEngineer>& engineers) {
+	RingTeam team;
+	const RingEngineer* lead = nullptr;
+	for (const auto& e: engineers) if (e.piece != 0 && (lead == nullptr || e.tier > lead->tier)) lead = &e;
+	if (lead == nullptr) return team;
+	team.piece = lead->piece;
+	team.build.push_back(lead->id);
+	const RingEngineer* closest = lead;
+	for (const auto& e: engineers) {
+		if (e.id == lead->id) continue;
+		const bool builds = e.faction == lead->faction && e.piece == lead->piece;
+		(builds ? team.build : team.guard).push_back(e.id);
+		if (builds && e.x * e.x + e.z * e.z < closest->x * closest->x + closest->z * closest->z) closest = &e;
+	}
+	team.nearest = std::pair{closest->x, closest->z};
+	return team;
+}
+// the places in the order of their distance from (x, z), both from the structure's centre
+inline void NearestFirst(std::vector<std::pair<float, float>>& spots, float x, float z) {
+	const auto distance = [x, z](const std::pair<float, float>& s) { return (s.first - x) * (s.first - x) + (s.second - z) * (s.second - z); };
+	std::stable_sort(spots.begin(), spots.end(), [&](const auto& a, const auto& b) { return distance(a) < distance(b); });
 }
 
 } // namespace KT1::Core::Input

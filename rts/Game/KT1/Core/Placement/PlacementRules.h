@@ -63,6 +63,12 @@ bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variati
 // `variation` (faf-re STIMap.cpp 3495 to 3527)
 template<class HeightAt>
 bool TestArea(HeightAt&& heightAt, const Rect& area, float stride, float variation);
+// the lowest and the highest of the points TestRing and TestArea read
+struct Heights { float lo = 0, hi = 0; };
+template<class HeightAt>
+Heights RingHeights(HeightAt&& heightAt, const Rect& ring, float stride);
+template<class HeightAt>
+Heights AreaHeights(HeightAt&& heightAt, const Rect& area, float stride);
 
 // ---------------------------------------------------------------- units on a site (BLD-001 v12 R5; P1, P3)
 struct SiteUnit {
@@ -123,6 +129,22 @@ bool Under(const Rect& site, const Prop& f);
 // audit-placement-rules: the original's engineer reclaims only props that obstruct building (wrecks, rocks) before it
 // starts; a tree is destroyed with the rest when the structure starts, yielding nothing (FAF StructureUnit.lua)
 inline constexpr bool ReclaimBeforeBuild(bool isTree) { return !isTree; }
+// BP1b: the def's own mark (customParams.blocks_building, the original's OBSTRUCTSBUILDING: rocks, ruins, tree groups) decides; a
+// def without it, such as a wreck, is worked off unless it is a tree (faf-re CUnitMobileBuildTask.cpp:345-411)
+template<class Params>
+bool ObstructsBuilding(const Params& params) {
+	const auto mark = params.find("blocks_building");
+	if (mark != params.end()) return mark->second == "1";
+	const auto tree = params.find("is_tree");
+	return ReclaimBeforeBuild(tree != params.end() && tree->second == "1");
+}
+// a prop that does not obstruct goes unpaid when a building starts on land, if its centre is less than `radius`, the longest side
+// of the building's model, from the building's; one that cannot be removed stays (lua/sim/units/StructureUnit.lua:255-307)
+inline bool GoesAtStart(bool obstructs, bool fixed, float dx, float dz, float radius) {
+	return !obstructs && !fixed && dx * dx + dz * dz < radius * radius;
+}
+// the props `ids` in the order of their distance from the builder, equal ones by id (CUnitMobileBuildTask.cpp:383-399)
+void NearestFirst(std::vector<int>& ids, const std::vector<Prop>& props, float x, float z);
 void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out, int onlyFeature = -1);   // DESIGN: -1 for the whole site, ids ascending
 
 // P2: the front two orders of a builder's queue, as SiteClearing reads them (has*: the order exists)

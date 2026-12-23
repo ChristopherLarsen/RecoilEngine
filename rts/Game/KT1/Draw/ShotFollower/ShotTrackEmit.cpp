@@ -226,6 +226,7 @@ void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r) {
 	random.SeedFrom(static_cast<uint32_t>(t.shots.IdOf(slot)), static_cast<uint32_t>(c.in.step), SALT_ENTER);
 	const Vec3 at{t.pos[slot].x, ENTER_HEIGHT, t.pos[slot].z};
 	for (const Burst& b : r.enter_water) {
+		if (b.cutoff > 0.0f && t.depth[slot] > b.cutoff) continue;
 		ParticlePool* pool = PuffPoolOf(c.s, b.pool);
 		if (pool == nullptr) continue;
 		for (int n = 0; n < b.count; ++n) {

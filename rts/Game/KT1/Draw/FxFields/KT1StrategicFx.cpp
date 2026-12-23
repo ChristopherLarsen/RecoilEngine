@@ -22,6 +22,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
@@ -29,6 +30,7 @@
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Projectiles/ExplosionGenerator.h"
 #include "System/Log/ILog.h"
 #include "System/Config/ConfigHandler.h"
 
@@ -44,7 +46,6 @@ constexpr int STEPS_MAX = 90;                // DESIGN: steps caught up after a 
 constexpr float TAC_LOST_S = 2.0f;           // DESIGN: a missile not heard of for so long is forgotten
 constexpr float TAC_BURST_S = 0.7f, LIFT_S = 0.5f, TURN_S = 1.2f;   // DESIGN
 
-float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 
 float GroundOf(void* ctx, float x, float z) { return static_cast<const DrawView*>(ctx)->GroundHeight(x, z); }
 
@@ -89,10 +90,12 @@ void StrategicRule::Start() {
 void StrategicRule::Kill() {
 	ClearEvents();
 	for (auto& [name, p]: pools) p->renderer.Kill();
+	births.Clear();
 	pools.clear();
 	alias.clear();
 	texAdd.clear();
 	texSmoke.clear();
+	beamDefs.clear();
 	waiting.clear();
 	view = nullptr;
 	facts = nullptr;
@@ -144,10 +147,17 @@ bool StrategicRule::SeesPos(float x, float z, bool radarToo) const {
 	return DrawSight::PosSeen(x, y, z) || (radarToo && DrawSight::PosInRadar(x, y, z));
 }
 
-float StrategicRule::SightDistance(const Vec3& at) const {
-	if (KT1::FxDraw::LogOn()) return 0.0f;     // the log records what is spawned, not what this camera would keep
-	const float3& c = facts->Camera().pos;
-	return Length(at, {c.x, c.y, c.z});
+
+StrategicRule::CutView StrategicRule::CutAt(const Vec3& at) {
+	using Generator = CCustomExplosionGenerator;
+	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	if (KT1::FxDraw::LogOn() || !Generator::cegCullOn || player == nullptr) return {};   // no cut-off: the log records what is spawned
+	return {(float3(at.x, at.y, at.z) - player->GetPos()).dot(player->GetForward()), Generator::CutScale(Generator::cegCullScale, player)};
+}
+
+bool StrategicRule::Within(const Vec3& at, float cutoff) {
+	const CutView cut = CutAt(at);
+	return Core::View::EffectVisible(cut.depth, cutoff, cut.scale);
 }
 
 std::string StrategicRule::OwnerName(int unit) const {
@@ -488,6 +498,7 @@ void StrategicRule::Genesis(const DrawContext& ctx) {
 	if (lastStep < 0 || step < lastStep || step - lastStep > STEPS_MAX) lastStep = step - 1;
 	while (lastStep < step) Step(++lastStep);
 	now = (static_cast<float>(step) + ctx.facts.StepFraction()) * Core::Rate::StepSeconds();
+	births.Run(now, &StrategicRule::Within);
 	Shake(ctx);
 }
 

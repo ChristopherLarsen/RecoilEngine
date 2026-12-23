@@ -11,7 +11,8 @@ CR_REG_METADATA(LocalModel, (
 
 	CR_MEMBER(boundingVolume),
 	CR_IGNORED(luaMaterialData),
-	CR_MEMBER(needsBoundariesRecalc)
+	CR_MEMBER(needsBoundariesRecalc),
+	CR_IGNORED(supcomPiecesStirred)
 ))
 
 /** ****************************************************************************************************
@@ -65,6 +66,7 @@ void LocalModel::SetModel(const S3DModel* model, bool initialize)
 		}
 
 		pieces[0].UpdateChildTransformRec(true);
+		SupComStirPieces(); // written without SetDirty
 		UpdateBoundingVolume();
 		return;
 	}

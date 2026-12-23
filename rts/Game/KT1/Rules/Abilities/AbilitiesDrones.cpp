@@ -81,6 +81,12 @@ void Withdraw(AB::Station& station) {
 	}
 }
 float Count(size_t n) { return static_cast<float>(n); }
+// a structure's own upgrade, or a command unit's: drones help with both (11-034, SPC-008 v3)
+bool UpgradeRuns(const AB::State& state, int32_t id) {
+	const auto it = state.units.find(id);
+	return (it != state.units.end() && it->second.task && static_cast<AB::Task>(it->second.task->kind) == AB::Task::Install)
+		|| (EcoFrameApi::Active() && EcoFrameApi::Upgrading(id));
+}
 } // namespace
 
 void Abilities::Created(int32_t id, int32_t def) {
@@ -112,14 +118,12 @@ bool Abilities::SpawnDrone(int32_t id) {
 void Abilities::Finished(int32_t id, int32_t def) {
 	const int32_t n = state.Of(def).drones;
 	if (n <= 0 || state.stations.count(id) > 0) return;
+	const bool taken = state.TakeOver(id);   // SPC-016 R5: the old station's drones
 	AB::Station& s = state.stations[id];
 	s.want = n;
 	s.serial = state.nextSerial++;
-	if (state.handing) {   // SPC-016 R5: the old station's drones
-		s.drones = *state.handing;
-		state.handing.reset();
+	if (taken) {
 		for (const int32_t d : s.drones) {
-			state.droneOwner[d] = id;
 			if (CUnit* du = Doors::Unit(d)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the new owner
 		}
 		// PARITY:SPC-016-I the finished upgrade's further drone is there at once, at no cost
@@ -130,12 +134,7 @@ void Abilities::Finished(int32_t id, int32_t def) {
 	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "spc_drones_alive", Count(state.stations[id].drones.size()));
 }
 
-void Abilities::HandOver(int32_t u) {
-	const auto it = state.stations.find(u);
-	if (it == state.stations.end()) return;
-	state.handing = it->second.drones;
-	state.stations.erase(it);
-}
+void Abilities::HandOver(int32_t u) { state.HandOver(u); }
 
 void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured station's drones change side with it
 	// CMD-007 R4: subsequent upgrade requests draw from the unit's current army.
@@ -222,11 +221,17 @@ void Abilities::Tend(int32_t f) {
 		const std::vector<int32_t> list = s.drones;
 		for (size_t k = 1; k <= list.size(); ++k) {
 			const int32_t did = list[k - 1];
-			if (s.given.count(did) > 0) continue;   // 10-004: a tasked drone's order stands over the orbit
+			const auto given = s.given.find(did);   // 10-004: a tasked drone's order stands over the orbit
+			const CUnit* host = nullptr;
+			if (given != s.given.end()) {   // an upgrade it helps leaves it without an order (KeepPodAssignment): it flies there all the same
+				if (given->second.id == CMD_REPAIR) host = Doors::Living(static_cast<int32_t>(given->second.target));
+				if (host == nullptr) continue;
+			}
 			const float a = 2 * math::PI * Count(k) / Count(std::max<size_t>(1, list.size())) + static_cast<float>(f) / FPS * TURN;   // DESIGN: a whole turn
 			CUnit* d = Doors::Living(did);
 			if (d == nullptr || !Doors::Queue(*d).empty()) continue;
-			if (site != nullptr || feature != nullptr) Doors::Goal(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a), NEAR);
+			if (host != nullptr) Doors::Goal(*d, host->pos.x + ORBIT * math::cos(a), host->pos.y, host->pos.z + ORBIT * math::sin(a), NEAR);
+			else if (site != nullptr || feature != nullptr) Doors::Goal(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a), NEAR);
 			else if (d->pos.SqDistance2D(c) > NEAR * NEAR) Doors::Goal(*d, c.x, c.y, c.z, NEAR);
 		}
 	}
@@ -473,6 +478,7 @@ void Abilities::StationDrones(int32_t id, float reach) {
 	else if (const Command* front = Front(*station); front != nullptr && front->GetNumParams() == 1
 		&& (front->GetID() == CMD_REPAIR || front->GetID() == CMD_RECLAIM))
 		manual = AB::Work{front->GetID(), front->GetParam(0)};
+	else if (automatic && UpgradeRuns(state, id)) manual = AB::Work{CMD_REPAIR, static_cast<float>(id)};   // SPC-008 v3: its own upgrade first, the job nearest to a pod at its tower
 	const auto w = state.assistingWork.find(id);
 	if (w != state.assistingWork.end() && w->second.id == CMD_RECLAIM && station->unitDef->canReclaim) reclaim = w->second;
 	const std::vector<int32_t> list = s.drones;
@@ -502,9 +508,7 @@ void Abilities::StationDrones(int32_t id, float reach) {
 			const CUnit* y = Doors::Living(t);
 			if (t == d || y == nullptr || y->allyteam != x->allyteam || y->speed.w > WALKING || reclaiming.count(t) > 0) continue;
 			std::optional<AB::Work> work;
-			const auto up = state.units.find(t);
-			const bool upgrading = up != state.units.end() && up->second.task && static_cast<AB::Task>(up->second.task->kind) == AB::Task::Install;
-			if (AB::RepairedItself(Building(y), y->health < y->maxHealth, upgrading)) {   // 11-034: an upgrade is helped too
+			if (AB::RepairedItself(Building(y), y->health < y->maxHealth, UpgradeRuns(state, t))) {   // 11-034: an upgrade is helped too
 				work = AB::Work{CMD_REPAIR, static_cast<float>(t)};
 			} else {
 				const int32_t focus = Doors::Building(*y);
@@ -527,13 +531,14 @@ void Abilities::StationDrones(int32_t id, float reach) {
 		if (picked && !skills.CanTake(picked->id == CMD_RECLAIM,
 			picked->id == CMD_REPAIR && Building(Doors::Unit(static_cast<int32_t>(picked->target))))) picked.reset();
 		if (picked) {
-			if (own != nullptr && g != s.given.end() && g->second == *picked) continue;
+			const bool repair = picked->id == CMD_REPAIR;
+			const CUnit* host = repair ? Doors::Living(static_cast<int32_t>(picked->target)) : nullptr;
+			const bool upgrading = host != nullptr && UpgradeRuns(state, host->id);
+			// a healthy unit's upgrade leaves nothing to repair: the work stands without an order, which would end at once again
+			const bool standing = own != nullptr || (upgrading && !Building(host) && host->health >= host->maxHealth);
+			if (standing && g != s.given.end() && g->second == *picked) continue;
 			s.given.erase(d);
 			Doors::Order(*x, picked->id, {picked->target}, INTERNAL_ORDER);
-			const bool repair = picked->id == CMD_REPAIR;
-			const auto target = repair ? state.units.find(static_cast<int32_t>(picked->target)) : state.units.end();
-			const bool upgrading = target != state.units.end() && target->second.task
-				&& static_cast<AB::Task>(target->second.task->kind) == AB::Task::Install;
 			if (AB::KeepPodAssignment(WorkingOn(*x, *picked), Doors::Queue(*x).empty(), repair, upgrading))
 				s.given[d] = *picked;
 		} else if (g != s.given.end()) {
@@ -555,12 +560,7 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 		if (u == nullptr || u->beingBuilt || state.assistOff.count(id) || u->IsStunned() || u->GetTransporter() != nullptr
 			|| Doors::Paused(*u) || !Doors::Queue(*u).empty() || Doors::Building(*u) != Doors::NO_UNIT) continue;
 		const AB::Def& def = state.Of(u->unitDef->id);
-		if (!def.reach) continue;
-		const auto it = state.stations.find(id);
-		if (it != state.stations.end() && it->second.Delegated(work)) continue;
-		const int32_t alive = it == state.stations.end() ? 0 : static_cast<int32_t>(it->second.drones.size());
-		const float share = AB::AssistScale(alive, def.drones);
-		if (!(share > 0)) continue;
+		if (!def.reach || !def.WorksItself()) continue;
 		const auto inReach = [&](const auto& target) {
 			const float r = *def.reach + (def.exact ? 0.0f : target.radius);
 			return u->pos.SqDistance2D(target.pos) <= r * r;
@@ -568,14 +568,14 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 		if (work.id == CMD_RECLAIM) {
 			const CFeature* feature = ReclaimFeature(work);
 			if (feature != nullptr && u->unitDef->canReclaim && inReach(*feature))
-				jobs.push_back({id, feature->id, share, true});
+				jobs.push_back({id, feature->id, true});
 		} else if (work.id == CMD_REPAIR) {
 			const CUnit* target = Doors::Living(static_cast<int32_t>(work.target));
 			if (target == nullptr || target == u || target->allyteam != u->allyteam || target->unitDef->canfly
 				|| target->speed.w > WALKING || target->GetTransporter() != nullptr || !inReach(*target)) continue;
 			if (Building(target) ? !def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit())
 				: (!u->unitDef->canRepair || !target->unitDef->repairable || target->health >= target->maxHealth)) continue;
-			jobs.push_back({id, target->id, share, false});
+			jobs.push_back({id, target->id, false});
 		}
 	}
 	return jobs;
@@ -595,15 +595,12 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 		if (u->isDead || x->isDead || x->allyteam != u->allyteam || u->IsStunned() || Doors::Paused(*u)
 			|| Doors::Building(*u) != Doors::NO_UNIT || !Doors::Queue(*u).empty()) continue;
 		const UnitDef& ud = *x->unitDef;
-		const auto si = state.stations.find(id);
-		if (si != state.stations.end() && si->second.Delegated(work)) continue;
-		const float scale = si != state.stations.end() ? AB::AssistScale(static_cast<int32_t>(si->second.drones.size()), si->second.want) : 1.0f;   // no station: 1
-		if (!(scale > 0)) continue;
+		if (!state.Of(u->unitDef->id).WorksItself()) continue;
 		const auto p = state.assistPend.find(t);
 		const float pend = p != state.assistPend.end() ? p->second : 0.0f;
 		const float left = x->buildProgress < 1 ? 1 - x->buildProgress : 1 - x->health / x->maxHealth;   // SPC-008 v2: a complete unit repairs by missing health
 		const float rate = Economy::Rate(Doors::Now(), id, u->unitDef->buildSpeed);
-		const float part = std::min(rate * scale / std::max(1.0f, ud.buildTime) / FPS, left - pend);
+		const float part = std::min(rate / std::max(1.0f, ud.buildTime) / FPS, left - pend);
 		if (!(part > AB::LEAST)) continue;
 		state.assistPend[t] = pend + part;
 		Request({static_cast<int32_t>(AB::AskKind::Assist), t, 0, 0, part}, u->team, ud.cost.metal * part, ud.cost.energy * part);

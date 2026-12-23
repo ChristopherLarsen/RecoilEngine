@@ -17,6 +17,7 @@
 // Determinism: zones and start wrecks in file order.
 // Doc:        game-build docs/decisions/PORT05-2026-12-11.md
 
+#include "Game/KT1/Core/Move/CrowdCache.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/TerrainTypes/StartWrecks.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
@@ -209,6 +210,7 @@ private:
 	static void Paint() {
 		const MapOverlay::Row& row = MapOverlay::Current();
 		uint8_t* types = readMap->GetTypeMapSynced();
+		++Core::Move::terrainVersion; // a gap test remembered before this is dropped
 		int index = FIRST_TYPE;
 		for (const MapOverlay::Zone& zone : row.zones) {
 			if (index >= CMapInfo::NUM_TERRAIN_TYPES) break;

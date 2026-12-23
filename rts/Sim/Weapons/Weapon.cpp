@@ -46,6 +46,7 @@
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
+#include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
@@ -339,6 +340,8 @@ void CWeapon::UpdateWeaponVectors()
 
 	relAimFromPos = owner->script->GetPiecePos(aimFromPiece);
 	owner->script->GetEmitDirPos(muzzlePiece, relWeaponMuzzlePos, weaponDir);
+	if (owner->unitDef->kt1MuzzleScale != 1.0f)
+		relWeaponMuzzlePos *= owner->unitDef->kt1MuzzleScale; // KT1 hook: drawn Commander size
 
 	aimFromPos = owner->GetObjectSpacePos(relAimFromPos);
 	weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);
@@ -500,20 +503,6 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 }
 
 
-// DS-000054: customparams not_exclusive = "1", cached per weapon def (defs never change in a match)
-static bool KT1NotExclusive(const WeaponDef* def)
-{
-	static std::vector<int8_t> known;
-	if (def == nullptr) return false;
-	const size_t id = static_cast<size_t>(def->id);
-	if (id >= known.size()) known.resize(id + 1, -1);
-	if (known[id] < 0) {
-		const auto it = def->customParams.find("not_exclusive");
-		known[id] = (it != def->customParams.end() && it->second == "1") ? 1 : 0;
-	}
-	return known[id] == 1;
-}
-
 void CWeapon::Kt1HoldBusy(int until)
 {
 	Core::Projectiles::BusyHold hold{kt1BusyFrom, kt1BusyUntil};
@@ -542,7 +531,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 		const auto holds = [this, f](const CWeapon* w) {
 			if (w == this || w == nullptr) return false;
 			const bool burning = w->salvoLeft > 0 && w->weaponDef->type == "BeamLaser" && !w->weaponDef->beamburst;
-			return Core::Projectiles::HoldsBusy(w->salvoLeft, burning, KT1NotExclusive(w->weaponDef), {w->kt1BusyFrom, w->kt1BusyUntil}, f);
+			return Core::Projectiles::HoldsBusy(w->salvoLeft, burning, w->weaponDef->kt1NotExclusive, {w->kt1BusyFrom, w->kt1BusyUntil}, f);
 		};
 		if (!Core::Projectiles::PastHold(reloadStatus, salvoSize > 1 ? salvoSize * salvoDelay : 0, f)
 			&& Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), holds))
@@ -1332,8 +1321,9 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	float weaponRange = 0.0f; // range modified by heightDiff and cylinderTargeting
 
 	if (weaponDef->supcomRangeHorizontal) {
-		// supcom: horizontal distance from the aim point only, the height difference ignored
-		weaponRange = range;
+		// supcom: horizontal distance only, the height difference ignored; KT1: unit to unit
+		if (!Kt1InPlaneRange(tgtPos, trg))
+			return false;
 	} else if (trg.type == Target_Pos || weaponDef->cylinderTargeting < 0.01f) {
 		// check range in a sphere (with extra radius <heightDiff * heightMod>)
 		weaponRange = GetRange2D(0.0f, heightDiff * weaponDef->heightmod);
@@ -1343,7 +1333,7 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 			weaponRange = GetRange2D(0.0f, 0.0f);
 	}
 
-	if (targetDist > (weaponRange * weaponRange))
+	if (!weaponDef->supcomRangeHorizontal && targetDist > (weaponRange * weaponRange))
 		return false;
 
 	// NOTE: mainDir is in unit-space
@@ -1351,6 +1341,13 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (the body turns to it); firing still
 	// waits for CheckAimingAngle
 	return Kt1ArcOk(inArc);
+}
+
+// KT1: the original's range check: from the unit, not its turret, to where the target is, not to where the shot is led
+bool CWeapon::Kt1InPlaneRange(const float3& tgtPos, const SWeaponTarget& trg) const
+{
+	const float3& to = (trg.type == Target_Unit && trg.unit != nullptr) ? trg.unit->pos : tgtPos;
+	return KT1::Core::Targeting::InPlaneRange(owner->pos.x, owner->pos.z, to.x, to.z, range);
 }
 
 // KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (SlavedAcquire); every TestRange uses it
@@ -1625,7 +1622,7 @@ float CWeapon::GetStaticRange2D(const CWeapon* w, const WeaponDef* wd, float mod
 		} break;
 		case WEAPON_LASER_PROJECTILE: {
 			// emulate LaserCannon::UpdateRange
-			baseRange = std::max(1.0f, std::floor(baseRange / projSpeed)) * projSpeed;
+			baseRange = KT1::Core::Targeting::LaserRange(baseRange, projSpeed, wd->supcomRangeHorizontal);
 		} break;
 		case WEAPON_STARBURST_PROJECTILE: {
 			// emulate StarburstLauncher::GetRange2D

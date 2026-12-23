@@ -178,7 +178,7 @@ struct CursorFacts {
 	bool reclaimFar = false, groundAttack = false, alt = false, ctrl = false, altFight = false, hover = false, hostile = false, reclaim = false;
 	bool forceFight = false;              // ForcedFight
 	bool wpPatrol = false;                // 17-060, 17-160: show the order the drag or the click will produce
-	bool queued = false;                  // UI-GAP-024 R9: Shift held over a queueable default order: the queued-waypoint cursor
+	bool move = false;                    // the default order is Move: the plain pointer
 };
 // the cursor's name; own kinds as "Sp..." or their kind, the engine's as they are; empty: left to the engine
 inline std::string PickCursor(const CursorFacts& s) {
@@ -197,14 +197,14 @@ inline std::string PickCursor(const CursorFacts& s) {
 		if (s.groundAttack) return "SpAttackGroundRed";
 		return s.actionKind;
 	}
-	// PLACEHOLDER art (coordinator 2026-12-06): the queued-waypoint cursor is the engine's move cursor for now; not a waypoint
-	// cursor, which UI-151 A keeps for the pointer on a waypoint marker
 	if (s.hostile && s.valid == false && !s.altFight) return "notallowed";
-	if (s.queued) return "Move";
-	if (s.alt && !s.ctrl && s.altFight) return "Fight";
 	if (s.hover && s.hostile) return "Attack";
 	if (s.reclaim && !s.hover) return s.reclaimFar ? "SpReclaimUnavailable" : "Reclaim";
-	return s.hoverOrder;
+	if (!s.hoverOrder.empty()) return s.hoverOrder;
+	// PARITY: lua.nx2 lua/ui/controls/worldview.lua:397-405: any other order first, then Alt shows the attack cursor; an
+	// order to move names none, so the plain pointer stays. Shift changes nothing.
+	if (s.alt && !s.ctrl && s.altFight) return "Attack";
+	return s.move ? "Normal" : "";
 }
 // "attack_ground_red" -> "SpAttackGroundRed"
 inline std::string CursorName(const std::string& kind) {

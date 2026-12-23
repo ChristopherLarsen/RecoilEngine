@@ -157,4 +157,25 @@ void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end,
 	Parts::RemoveTrack(s, end.projectile);
 }
 
+namespace {
+// the strips of a remnant's strike: DESIGN (the game's gamedata/fx_eight.lua REMNANT.beam and RIBBONS)
+struct Strip { const char* look; float width, tile; };     // width: elmos; tile: its texture's repeat, elmos
+constexpr Strip STRIPS[] = {{"fx8_lightning", 3.4f, 27.0f}, {"fx8_lightning2", 1.8f, 37.0f}};     // DESIGN: two bolts, never in step
+constexpr float STRIP_LIFE_S = 0.2f;                       // DESIGN
+constexpr float STRIP_RGBA[4] = {0.55f, 0.74f, 1.0f, 1.0f};     // DESIGN: the pale blue of the Hadean models' light
+} // namespace
+
+void LayRemnantBeam(FollowerState& s, const FollowIn& in, const Core::Fx::RemnantBeam& beam) {
+	if (in.setting == Plan::Setting::None || in.scale <= 0.0f) return;
+	KT1::FxDraw::Random random;     // a new place on the bolt each time
+	random.SeedFrom(static_cast<uint32_t>(beam.unit), static_cast<uint32_t>(in.step));
+	for (const Strip& strip : STRIPS) {
+		NamedRibbons* pool = Parts::RibbonsOf(s, strip.look);
+		if (pool == nullptr) continue;
+		const KT1::FxDraw::RibbonWrite bolt = KT1::FxDraw::AddSegment(pool->core, {beam.from, in.simNow}, {beam.to, in.simNow},
+			{strip.width, strip.width, STRIP_LIFE_S, Parts::ColourOf(STRIP_RGBA)}, random.Unit() * strip.tile);
+		KT1::FxDraw::SetRibbonContinued(pool->core, bolt, true);     // no soft front: it is whole to what it struck
+	}
+}
+
 } // namespace KT1::ShotFollower

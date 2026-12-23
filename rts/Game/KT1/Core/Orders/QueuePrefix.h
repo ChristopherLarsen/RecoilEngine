@@ -15,4 +15,17 @@ void ReadPrefix(Unit& out, const Queue& queue, Convert convert) {
 		out.queue[out.numQueue++] = convert(command);
 	}
 }
+
+// For a record just reset: the prefix, or the front entry alone when `frontIsEnough(front)`. queueLen is always the
+// whole queue's. True: only the front was needed.
+template<class Unit, class Queue, class Convert, class FrontIsEnough>
+bool ReadFrontOrPrefix(Unit& out, const Queue& queue, Convert convert, FrontIsEnough frontIsEnough) {
+	out.queueLen = static_cast<int32_t>(queue.size());
+	for (const auto& command : queue) {
+		if (out.numQueue == out.queue.size()) break;
+		out.queue[out.numQueue++] = convert(command);
+		if (out.numQueue == 1 && frontIsEnough(out.queue[0])) return true;
+	}
+	return false;
+}
 }

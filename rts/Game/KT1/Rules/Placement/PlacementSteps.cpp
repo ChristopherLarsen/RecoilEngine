@@ -18,6 +18,7 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -250,13 +251,15 @@ bool PlacementRule::Reclaimable(const CFeature& f) const {
 	return f.resources.metal > 0 || (f.resources.energy > 0 && placementState.paysFeatureEnergy);   // port 02-058: what this wreck holds now
 }
 
-// the builder reclaims the props under the site itself, one after another, before it starts; true: not clear yet.
-// A prop with nothing to take, or one still there after RECLAIM_TRIES orders, goes at once
-bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
-	// PARITY:09-013 leave one exact matching wreck for the new frame's starting health.
-	// All other props still clear normally. Do not spend it before the site is allowed.
-	const int keep = EcoFrameApi::Active()
-		? Wrecks::RebuildFeature(builder, def, (site.x1 + site.x2) * 0.5f, (site.z1 + site.z2) * 0.5f) : -1;
+// PARITY:09-013 leave one exact matching wreck for the new frame's starting health.
+// All other props still clear normally. Do not spend it before the site is allowed.
+int PlacementRule::KeptWreck(int def, const P::Rect& site, int builder) const {
+	return EcoFrameApi::Active() ? Wrecks::RebuildFeature(builder, def, (site.x1 + site.x2) * 0.5f, (site.z1 + site.z2) * 0.5f) : -1;
+}
+
+// the builder reclaims the props that obstruct the footprint itself, the nearest first, before it starts (BP1b); true: not clear
+// yet. A prop with nothing to take, or one still there after RECLAIM_TRIES orders, is left to ClearProps
+bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int keep) {
 	CUnit* b = unitHandler.GetUnit(builder);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(site.x1 - MARGIN, 0.0f, site.z1 - MARGIN), float3(site.x2 + MARGIN, 0.0f, site.z2 + MARGIN));
@@ -264,12 +267,12 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 	for (const CFeature* f : *q.features) if (!f->deleteMe) fs.push_back(PropOf(*f));
 	std::vector<int> ids;
 	P::PropsToClear(site, fs, ids);
+	if (b != nullptr) P::NearestFirst(ids, fs, b->pos.x, b->pos.z);
 	for (const int id : ids) {
 		if (id == keep) continue;
 		const CFeature* f = featureHandler.GetFeature(id);
 		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !Reclaimable(*f)) continue;
-		const auto tree = f->def->customParams.find("is_tree");
-		if (!P::ReclaimBeforeBuild(tree != f->def->customParams.end() && tree->second == "1")) continue;   // cleared below, no yield
+		if (!P::ObstructsBuilding(f->def->customParams)) continue;   // cleared at the start, no yield
 		const std::string key = "reclaim:" + std::to_string(id) + ":";
 		const auto it = placementState.waiting.find(builder);
 		const int tries = (it != placementState.waiting.end() && it->second.compare(0, key.size(), key) == 0)
@@ -284,7 +287,41 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 		Give(b, CMD_INSERT, {0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(id + unitHandler.MaxUnits())}, ALT_KEY);
 		return true;
 	}
-	return ClearProps(def, site, builder, -1, keep) > 0;
+	return false;
+}
+
+// a building's start on land removes the plants and other loose props round it, unpaid (P::GoesAtStart)
+void PlacementRule::ClearPlants(const CUnit& building, int builder) {
+	const CUnit* b = unitHandler.GetUnit(builder);
+	if (b == nullptr || defs[b->unitDef->id].upgradeTo == building.unitDef->id) return;        // an upgrade clears nothing
+	if (building.model == nullptr || CGround::GetHeightReal(building.pos.x, building.pos.z) < 0.0f) return;
+	const float3 size = building.model->maxs - building.model->mins;
+	const float radius = std::max({size.x, size.y, size.z});
+	if (radius <= 0.0f) return;
+	const float3 reach(radius, 0.0f, radius);
+	QuadFieldQuery q;
+	quadField.GetFeaturesExact(q, building.pos - reach, building.pos + reach);
+	std::vector<int> ids;
+	for (const CFeature* f : *q.features) {
+		if (f->deleteMe) continue;
+		const auto& params = f->def->customParams;
+		const auto fixed = params.find("fixed_prop");
+		if (P::GoesAtStart(P::ObstructsBuilding(params), fixed != params.end() && fixed->second == "1",
+			f->pos.x - building.pos.x, f->pos.z - building.pos.z, radius)) ids.push_back(f->id);
+	}
+	std::sort(ids.begin(), ids.end());
+	const bool check = Check::InCheck(NAME);
+	for (const int id : ids) {
+		if (check) Check::Native(NAME, "cleared_props", id, 0, 0, 1.0f);
+		if (!Check::MayWrite()) continue;
+		CFeature* f = featureHandler.GetFeature(id);
+		ListRecord rec;
+		rec.kind = 'c'; rec.unit = id; rec.def = building.unitDef->id; rec.builder = builder; rec.text = f->def->name;
+		Note(std::move(rec));
+		featureHandler.DeleteFeature(f);   // KT1 lint: allow direct-write MayWrite is asked
+	}
+	if (!ids.empty() && Check::MayWrite())
+		LOG("[PLACE] %d loose prop(s) gone at the start of %s (no yield)", static_cast<int>(ids.size()), building.unitDef->name.c_str());
 }
 
 int PlacementRule::ClearProps(int def, const P::Rect& site, int builder, int onlyFeature, int keep) {
@@ -334,7 +371,7 @@ bool PlacementRule::SiteClearing(const CUnit& builder, const CFeature& f) const 
 		h.nextId = it->GetID();
 		Site s;
 		if (BuildOrder(*it, s)) {
-			r = PlaceRect(s.def, s.x, s.z, s.facing);
+			r = Rect(s.def, s.x, s.z, s.facing);   // BP1b: the footprint, as ReclaimProps
 			next = &r;
 		}
 	}
@@ -355,7 +392,7 @@ bool PlacementRule::AllowFeatureBuildStep(lua_State* L, int first) {
 	if (luaL_checkfloat(L, first + ARG_PARAMS) < 0 && b != nullptr && f != nullptr && !Reclaimable(*f) && SiteClearing(*b, *f)) {
 		Site s;
 		// BLD-001 R3/R4: only this target is empty. Other props here still need their own reclaim orders.
-		if (BuildOrder(*std::next(b->commandAI->commandQue.begin()), s)) ClearProps(s.def, PlaceRect(s.def, s.x, s.z, s.facing), builder, feature);
+		if (BuildOrder(*std::next(b->commandAI->commandQue.begin()), s)) ClearProps(s.def, Rect(s.def, s.x, s.z, s.facing), builder, feature);
 		allow = false;   // no reclaim step: nothing is paid
 	}
 	if (Check::InCheck(NAME)) Check::Native(NAME, "AllowFeatureBuildStep", builder, feature, 0, allow ? 1.0f : 0.0f);
@@ -464,7 +501,9 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		}
 	}
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
-	if (ReclaimProps(def, site, builder)) return false;   // BLD-001 v13 R3, R4
+	const P::Rect block = Rect(def, bx, bz, facing);
+	const int keep = KeptWreck(def, block, builder);
+	if (ReclaimProps(def, block, builder, keep)) return false;   // BLD-001 v13 R3, R4; BP1b: only what obstructs the footprint
 	const Cleared c = ClearUnits(team, def, bx, bz, facing, unitHandler.GetUnit(builder));
 	if (!c.b.busy.empty()) {   // BLD-001 v13 R5: an own unit busy on the site is not moved: the order goes, no site
 		if (Check::MayWrite()) LOG("[PLACE] %s site dropped: %d own unit(s) busy on it", DefName(def), static_cast<int>(c.b.busy.size()));
@@ -493,6 +532,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		placementState.waiting[builder] = others ? key + "@" + std::to_string(since >= 0 ? since : gs->frameNum) : key;
 		return false;
 	}
+	if (ClearProps(def, block, builder, -1, keep) > 0) return false;   // what is left on the footprint goes only now that the building may start
 	placementState.waiting.erase(builder);
 	if (what == P::Start::PASS) {   // BLD-001 v12 R5: they keep their orders
 		PassStart p{def, bx, bz, site, {}};
@@ -514,9 +554,12 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 
 // ---------------------------------------------------------------------- events
 void PlacementRule::UnitCreated(int unit, int def, int builder) {
-	if (builder >= 0 && IsStructure(def)) placementState.createdBy[unit] = builder;
-	if (!placementState.passStart || placementState.passStart->def != def) return;
 	CUnit* u = unitHandler.GetUnit(unit);
+	if (builder >= 0 && IsStructure(def)) {
+		placementState.createdBy[unit] = builder;
+		if (u != nullptr) ClearPlants(*u, builder);
+	}
+	if (!placementState.passStart || placementState.passStart->def != def) return;
 	const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
 	if (u == nullptr || ud == nullptr) return;
 	const float tx = static_cast<float>(std::min(LET_HALF_CAP, ud->xsize * HALF_PER_SQUARE));   // a one-square kind (a wall): 4

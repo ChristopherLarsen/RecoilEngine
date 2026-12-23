@@ -67,7 +67,14 @@ struct LoadUnit {
 };
 std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const LoadUnit> units, const RoomModel& m);
 
-// port 11-118: which empty transports a smart load uses. The selected ones when any is selected (the original's rule); else
+// OR8a: whether a transport takes part in a smart load: a selected one also with cargo aboard (SpreadLoad counts it), one that is
+// only called from nearby must be empty. PARITY: lua.nx2 load-in-transport.lua:31-57
+inline bool MayLoad(bool selected, bool hasCargo) { return selected || !hasCargo; }
+// OR8a: the load button leaves a commander standing, whatever the transport can carry; our own call of nearby transports takes it.
+// PARITY: lua.nx2 load-in-transport.lua:89-330: only units with a tier are taken, a commander has none (UEL0001)
+inline bool MayBoard(bool command, bool selectedTransports) { return !command || !selectedTransports; }
+
+// port 11-118: which transports a smart load uses. The selected ones when any is selected (the original's rule); else
 // the idle ones within `radius` of the riders' mean position (x, z), nearest first (ties keep the given order).
 struct Candidate {
 	int32_t id = 0;

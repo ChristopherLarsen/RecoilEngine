@@ -85,6 +85,7 @@ public:
 	// the share of an allied team's (or any, with a full view) mass or energy storage in use; false: not readable
 	bool TeamStorageFill(int team, bool energy, float& out) const;
 	float GroundHeight(float x, float z) const;              // GetGroundHeight, the unsynced height
+	float GroundTop() const;                                 // no GroundHeight is above it
 	// Unscoped LuaRules GetUnitsInSphere: true midpoints, all ally teams, excluding fake contacts and the supplied id.
 	bool HasLuaRulesUnitInSphere(const float3& centre, float radius, int excluded) const;
 
@@ -95,6 +96,7 @@ public:
 	bool Carried(int id) const;                              // a live unit aboard a transporter (GetUnitTransporter)
 	float Heading(int id) const;                             // a seen unit's GetUnitHeading in degrees; else 0
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
+	bool SeenDefId(int id, int& defId) const;                // Status's result and its defId alone, without the other reads
 	bool UnitDrawState(int id, ObjectDrawState& out) const;
 	// PARITY:06-018: an allied unit with a weapon whose def has customParams.render_fire_clock, reloading: the share done
 	bool FireClock(int id, float& done) const;  // false: dead or not seen

@@ -119,6 +119,7 @@ private:
 		float yaw2Rate = 0, yaw2Range = 0;
 		int carrier = -1;                // another weapon's yaw piece this gun's turret stands on; its arc turns with that piece
 		float yawCentre = 0;             // port 06-085: radians from the hull's front to the middle of the heading arc (customParams yaw_center)
+		bool yawOnly = false;            // PARITY: YawOnlyOnTarget: its pitch never holds a shot back
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
 		bool aft = false;                // the model's turret stands facing the stern: its joints turn from there

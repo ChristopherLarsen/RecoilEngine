@@ -121,7 +121,7 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 
 // Lua gadget:UnitCmdDone for a move (after the blocked-route return, which the adapter checks)
 bool PlanWaypointStep(const MoveDoneFacts& f, std::span<const GoalCellRecord> records, const WaypointParams& p, WaypointDue& due) {
-	if (f.internal || (f.ownMove && !f.moreMoves)) return false;
+	if (f.internal || f.failed || (f.ownMove && !f.moreMoves)) return false;
 	const float R = f.radius;
 	float ox = f.x, oz = f.z, oy = f.y;
 	GoalCellRecord rec;

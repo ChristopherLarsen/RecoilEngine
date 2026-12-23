@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
 #include "Game/KT1/Draw/Decals/Dressing.h"
+#include "Game/KT1/Draw/Decals/ScorchTextures.h"
 #include "Game/KT1/Draw/Decals/TrackMarks.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h"
 
@@ -862,4 +863,24 @@ KT1_CASE("RND-006-B3-R3", "a colour and a relief decal of one size, no cut-off: 
 	const float relief = TerrainCutoffLOD(TerrainDecalType::Normals, diag, 0.0f, cfg);
 	KT1_CHECK(Near(colour, diag * cfg.albedo_factor, 0.05f) && Near(relief, diag * cfg.normal_factor, 0.05f));
 	KT1_CHECK(colour > relief && relief > 0.0f);
+}
+
+KT1_CASE("DEC-SCORCH-BIOMES", "each of the six biomes has its own four scorch marks; any other map takes the first's") {
+	std::vector<std::string> known;
+	for (int i = 1; i <= 177; ++i) known.push_back("mainscar_" + std::to_string(i));
+	const auto four = [](int first) {
+		std::vector<std::string> names;
+		for (int k = 0; k < 4; ++k) names.push_back("mainscar_" + std::to_string(first + k));
+		return names;
+	};
+	KT1_CHECK(ScorchTextures("meadow", known) == four(1));
+	KT1_CHECK(ScorchTextures("tundra", known) == four(5));
+	KT1_CHECK(ScorchTextures("dunes", known) == four(9));
+	KT1_CHECK(ScorchTextures("badlands", known) == four(13));
+	KT1_CHECK(ScorchTextures("ember", known) == four(17));
+	KT1_CHECK(ScorchTextures("lunar", known) == four(174));     // after the 173 older slots
+	KT1_CHECK(ScorchTextures("", known) == four(1) && ScorchTextures("swamp", known) == four(1));
+	known.resize(173);                                          // a package from before lunar's marks
+	KT1_CHECK(ScorchTextures("lunar", known) == four(1));
+	KT1_CHECK(ScorchTextures("lunar", {}).empty());
 }

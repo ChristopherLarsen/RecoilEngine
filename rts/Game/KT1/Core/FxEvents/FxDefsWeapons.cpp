@@ -157,14 +157,17 @@ void FxDefsPlan::UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const {
 	const std::string* fxClass = Find(params, "fx_class");
 	const std::string* faction = Find(params, "fx_faction");
 	const std::string_view scale = Value(params, "fx_scale", "s");
+	out.throws = Value(params, "fx_hit_throw") == "1";
 	if (Value(params, "fx_pooled") != "1") {
-		out.unitSet = catalog.OwnUnitSet(Value(params, "fx_hit"));
+		const std::string_view hit = Value(params, "fx_hit");
+		out.unitSet = catalog.OwnUnitSet(hit);
+		// a hit thrown along the shot is drawn for every surface: without a set for units it is its own on them too
+		if (out.unitSet.effect == NO_EFFECT && out.throws) out.unitSet = catalog.OwnHit(hit);
 		if (out.unitSet.effect == NO_EFFECT && fxClass != nullptr && faction != nullptr) {
 			for (size_t t = 0; t < TIER_NAMES.size(); ++t)
 				out.confirm[t] = catalog.Ref(LibraryName(*faction, *fxClass, TIER_NAMES[t], "confirm"));
 		}
 	}
-	out.throws = Value(params, "fx_hit_throw") == "1";
 	if (Value(params, "fx_unit_hit") == "1") out.unitHitTier = static_cast<int8_t>(TierOf(scale));
 	if (const std::optional<float> every = Number(Find(params, "fx_contact_every")))
 		out.contactSteps = Rate::Steps(*every / CONTACT_STEPS_PER_S);

@@ -152,7 +152,7 @@ struct FxState {
 
 	// fx_death_sets
 	DenseIndex damaged;                              // units a hit put below a threshold
-	Column<int32_t> stateNext[DEATH_STATES];         // per damage state: the step of its next emitters
+	Column<int32_t> stateNext[DEATH_STATES];         // per damage state: the step of its next emitters, or a mark (FxLogicUnits.cpp ReachStates)
 	std::vector<PendingSet> pending;                 // in the order made
 
 	// gfx_criteria_fx (synced): wrecks waiting for the main blast

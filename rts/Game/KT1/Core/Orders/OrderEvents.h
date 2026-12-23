@@ -32,6 +32,15 @@ struct OrderFailed {
 	uint8_t reason = 0;              // Core::Orders::FailReason
 };
 
+// A player's dock order found no platform with room for the aircraft (Core/Carry PadCensus). Shown to the owner's side only.
+struct DockAnswer {
+	static constexpr int32_t TYPE = Core::DisplayRange::ORDERS + 2;
+	int32_t unit = -1;
+	int32_t team = -1;
+	float x = 0, y = 0, z = 0;       // where the aircraft is
+	uint8_t busy = 0;                // 1: the army has platforms, none free now; 0: it has none
+};
+
 } // namespace KT1::Core::Orders
 
 #endif

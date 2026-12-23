@@ -117,7 +117,7 @@ KT1_CASE("FRONT-WIRE", "one line of the lobby's wire") {
 KT1_CASE("FRONT-LOBBY-NAME-OBSERVER", "a name held by a seated observer is refused to a joining player and to a second observer") {
 	Table t;
 	auto& host = t.Add("Host");
-	host.Host("Big 0.0.1", {}, 9000, false);
+	host.Host("Big 0.0.1", {{"allow_observers", Value(1)}}, 9000, false);
 	auto& watcher = t.Add("Watcher");
 	watcher.Join("x", true);
 	t.Run(1);
@@ -198,7 +198,7 @@ KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
 	KT1_CHECK(t.errors.size() == 3 && t.errors.back().At("text").s == "lobby.options_frozen");
 	t.Run(6);
 	KT1_CHECK(t.started && t.started->map == "Small 0.0.1" && t.started->port == 9001 && t.started->slots.size() == 2 && t.started->slots[1].password == "aaaaaaaaaa");
-	KT1_CHECK(t.started && t.started->Option("observers") == "1");
+	KT1_CHECK(t.started && t.started->Option("observers") == "0");   // PARITY: lua.nx2 lua/ui/lobby/lobbyOptions.lua:361 the default is No
 	KT1_CHECK(t.joins.size() == 1 && t.joins[0].At("password").s == "aaaaaaaaaa" && t.joins[0].At("hostIP").s == "127.0.0.1" && t.joins[0].At("wait").n == 14 && t.errors.size() == 3);
 }
 
@@ -207,7 +207,7 @@ KT1_CASE("FRONT-LOBBY-RETRY", "invalid teams or a seated observer block all star
 		Table t;
 		auto& host = t.Add("Host");
 		auto& guest = t.Add("Guest");
-		host.Host("Big 0.0.1", {}, 9000, false);
+		host.Host("Big 0.0.1", {{"allow_observers", Value(1)}}, 9000, false);
 		guest.Join("x", false);
 		t.Run(1);
 		auto launch = [&]() {
@@ -292,7 +292,7 @@ KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	host.Host("Small 0.0.1", {}, 9000, true);
 	KT1_CHECK(t.LastCode() == "listen" && host.Now() == nullptr);
 	t.listening = true;
-	host.Host("Small 0.0.1", {}, 9000, true);
+	host.Host("Small 0.0.1", {{"allow_observers", Value(1)}}, 9000, true);
 	auto& other = t.Add("Other", "G 2");
 	other.Join("x", false);
 	t.Run(1);
@@ -332,9 +332,36 @@ KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 
 KT1_CASE("FRONT-ROOM-OBSERVERS-NOCAP", "OBS-05: a room takes any number of observers, as the original's lobby") {
 	Room r;
+	KT1_CHECK(!r.ObserversAllowed() && std::string(r.AddObserver("Watcher0")) == "lobby.refuse_observing");   // off by default
 	r.max = 2;
+	r.options["allow_observers"] = Value(1);
 	for (int i = 0; i < 40; ++i) KT1_CHECK(std::string(r.AddObserver("Watcher" + std::to_string(i))).empty());
 	KT1_CHECK(r.observers.size() == 40 && std::string(r.AddObserver("Watcher3")) == "lobby.refuse_name");
+}
+
+KT1_CASE("FRONT-LOBBY-OBSERVING-HOST", "OBS-06: a host that sits with the observers starts the match and watches it") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& a = t.Add("A");
+	auto& b = t.Add("B");
+	host.Host("Big 0.0.1", {{"allow_observers", Value(1)}}, 9000, false);
+	host.Send("observe");
+	for (auto* l: {&a, &b}) l->Join("x", false);
+	t.Run(1);
+	KT1_CHECK(host.Now()->Observes("Host") && host.Now()->players.size() == 2);
+	a.Send("ready", V("value", true));
+	t.Run(1);
+	host.Send("start");                                     // B is not ready
+	t.Run(1);
+	KT1_CHECK(host.Now()->status == "waiting" && t.errors.size() == 1 && t.errors.back().At("text").s == "lobby.all_ready");
+	b.Send("ready", V("value", true));
+	t.Run(1);
+	a.Send("start");                                        // only the host starts
+	t.Run(1);
+	KT1_CHECK(host.Now()->status == "waiting" && !t.started);
+	host.Send("start");
+	t.Run(7);
+	KT1_CHECK(t.started && t.started->watch && t.started->Own() == -1 && t.started->Armies() == 2 && t.started->Count() == 3 && t.joins.size() == 2 && t.errors.size() == 1);
 }
 
 KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the observers; an observer takes a free seat") {
@@ -346,7 +373,7 @@ KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the obser
 	};
 	auto& guest = t.Add("Guest");
 	auto& watcher = t.Add("Watcher");
-	host.Host("Small 0.0.1", {}, 9000, false);
+	host.Host("Small 0.0.1", {{"allow_observers", Value(1)}}, 9000, false);
 	guest.Join("x", false);
 	watcher.Join("x", true);
 	t.Run(1);
@@ -378,7 +405,7 @@ KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the obser
 	r.status = "waiting";
 	r.options["allow_observers"] = Value(0);
 	KT1_CHECK(std::string(r.ToObserver("A")) == "lobby.refuse_observing");
-	r.options.clear();
+	r.options["allow_observers"] = Value(1);
 	KT1_CHECK(std::string(r.ToObserver("B")) == "lobby.refuse_name" && std::string(r.ToObserver("A")).empty() && std::string(r.ToPlayer("A", "Red")).empty());
 	KT1_CHECK(r.players.size() == 1 && r.players[0].faction == "Red" && r.observers.empty());
 }

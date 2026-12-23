@@ -28,6 +28,8 @@ namespace KT1::Core::Orders {
 class State;
 }
 
+class CSolidObject;
+
 namespace KT1::Orders::Track {
 
 // what ord_orders.lua holds that the pass runs on (TrackBegin's arguments, or Native's on mode)
@@ -49,6 +51,7 @@ void Resume(Core::Orders::State& state);
 void Run(const SimContext& context);
 void Stop();                  // the rule's end: nothing more is collected and the state is freed
 void NoteTerrain(float x, float z);   // a type-map cell changed (its centre, elmos): a change mark for the fills
+void NoteYard(const CSolidObject& object);   // a yard opened or closed: likewise
 void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.Orders)
 
 } // namespace KT1::Orders::Track

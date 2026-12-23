@@ -248,6 +248,23 @@ KT1_CASE("ORDQ-CUT-POINT", "UnitCmdDone: a cut move gets a step, to the ordered 
 	KT1_CHECK(!PlanWaypointStep(f, recs, p, due));
 	f.moreMoves = true;
 	KT1_CHECK(PlanWaypointStep(f, recs, p, due));
+	f.failed = true;                                        // it could not get there: the queued move starts at once
+	due = WaypointDue{};
+	KT1_CHECK(!PlanWaypointStep(f, recs, p, due) && !due.active);
+}
+
+KT1_CASE("ORDQ-FAILED-MOVE", "a move counts as failed by its tag while it is finished, and an order finished inside that does not") {
+	KT1_CHECK(!FailedMove::Is(7));
+	{
+		const FailedMove failed(7);
+		KT1_CHECK(FailedMove::Is(7) && !FailedMove::Is(8));
+		{
+			const FailedMove next(8);
+			KT1_CHECK(FailedMove::Is(7) && FailedMove::Is(8));
+		}
+		KT1_CHECK(FailedMove::Is(7) && !FailedMove::Is(8));
+	}
+	KT1_CHECK(!FailedMove::Is(7));
 }
 
 KT1_RATE_CASE("ORDQ-LOAD-CLOCK", "ORD-007 R1: the load waits load_s from the first ask, half a slow update less from the order") {
@@ -457,7 +474,8 @@ KT1_RATE_CASE("ORDQ-SELFD-BATCH", "ORD-010 v11 R4 (PARITY: the original's toggle
 	// all idle: every unit starts; the same unit twice in one order changes nothing
 	SelfDestructBatch c;
 	KT1_CHECK_EQ(SelfDestructToggle(c, 1, 0, NO_STEP, 50, 5.0f, false).size(), size_t{1});
-	KT1_CHECK_EQ(SelfDestructToggle(c, 2, 0, NO_STEP, 50, 5.0f, true).at(0).second, Step{50});   // instant flag
+	w = SelfDestructToggle(c, 2, 0, NO_STEP, 50, 5.0f, true);   // kept: the check holds a reference to what it compares
+	KT1_CHECK_EQ(w.at(0).second, Step{50});   // instant flag
 	KT1_CHECK(SelfDestructToggle(c, 1, 0, 200, 50, 5.0f, false).empty());
 }
 

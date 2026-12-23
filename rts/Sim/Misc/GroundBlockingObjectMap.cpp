@@ -4,6 +4,7 @@
 
 #include "GroundBlockingObjectMap.h"
 #include "Game/KT1/Host/Field.h" // KT1 hook: movement field
+#include "Game/KT1/Rules/Orders/KT1OrdersTrack.h" // KT1 hook: Orders (PTH-003 R2)
 #include "GlobalConstants.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -227,6 +228,8 @@ void CGroundBlockingObjectMap::OpenBlockingYard(CSolidObject* object)
 	RemoveGroundBlockingObject(object);
 	AddGroundBlockingObject(object, YARDMAP_YARDFREE);
 
+	if (!object->yardOpen)
+		KT1::Orders::Track::NoteYard(*object); // KT1 hook: Orders (PTH-003 R2)
 	object->yardOpen = true;
 }
 
@@ -244,6 +247,8 @@ void CGroundBlockingObjectMap::CloseBlockingYard(CSolidObject* object)
 	RemoveGroundBlockingObject(object);
 	AddGroundBlockingObject(object, YARDMAP_YARDBLOCKED);
 
+	if (object->yardOpen)
+		KT1::Orders::Track::NoteYard(*object); // KT1 hook: Orders (PTH-003 R2)
 	object->yardOpen = false;
 }
 

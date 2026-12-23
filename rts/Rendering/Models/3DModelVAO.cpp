@@ -10,6 +10,7 @@
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
 #include "IModelParser.h"
+#include "Game/GameVersion.h"
 #include "Rendering/ModelsDataUploader.h"
 #include "Rendering/Units/SupComModelCutoff.h"
 #include "Sim/Units/Unit.h"
@@ -201,27 +202,35 @@ void S3DModelVAO::UploadVBOs()
 	// allocated by the constructor, checked here so that a failure stops the load at the same point
 	CheckGPUAllocation(instVBO, instVBO.GetSize(), "instance");
 
+	// KT1 hook: a headless engine's VBOs are main memory that glBufferSubData never fills. They stay empty there; only the
+	// counts below go on
+	const bool headless = SpringVersion::IsHeadless();
+
 	if (vertData.size() > vertUploadIndex) {
 		// KT1 hook: ModelKeep (models loaded after the CPU copy was cleared append after vertBase)
-		vertVBO.Bind();
-		const size_t reqSize = AlignUp(std::max(vertBase + vertData.size(), S3DModelVAO::VERT_SIZE0) * sizeof(SVertexData), MEM_STEP);
-		reinitVAO |= (reqSize > vertVBO.GetSize());
-		vertVBO.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
-		CheckGPUAllocation(vertVBO, reqSize, "vertex");
-		vertVBO.SetBufferSubData((vertBase + vertUploadIndex) * sizeof(SVertexData), (vertData.size() - vertUploadIndex) * sizeof(SVertexData), vertData.data() + vertUploadIndex);
-		vertVBO.Unbind();
+		if (!headless) {
+			vertVBO.Bind();
+			const size_t reqSize = AlignUp(std::max(vertBase + vertData.size(), S3DModelVAO::VERT_SIZE0) * sizeof(SVertexData), MEM_STEP);
+			reinitVAO |= (reqSize > vertVBO.GetSize());
+			vertVBO.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
+			CheckGPUAllocation(vertVBO, reqSize, "vertex");
+			vertVBO.SetBufferSubData((vertBase + vertUploadIndex) * sizeof(SVertexData), (vertData.size() - vertUploadIndex) * sizeof(SVertexData), vertData.data() + vertUploadIndex);
+			vertVBO.Unbind();
+		}
 		vertUploadIndex = vertData.size();
 		vertUploadSize = vertBase + vertUploadIndex;
 	}
 
 	if (indxData.size() > indxUploadIndex) {
-		indxVBO.Bind();
-		const size_t reqSize = AlignUp(std::max(indxBase + indxData.size(), S3DModelVAO::INDX_SIZE0) * sizeof(   uint32_t), MEM_STEP);
-		reinitVAO |= (reqSize > indxVBO.GetSize());
-		indxVBO.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
-		CheckGPUAllocation(indxVBO, reqSize, "index");
-		indxVBO.SetBufferSubData((indxBase + indxUploadIndex) * sizeof(   uint32_t), (indxData.size() - indxUploadIndex) * sizeof(   uint32_t), indxData.data() + indxUploadIndex);
-		indxVBO.Unbind();
+		if (!headless) {
+			indxVBO.Bind();
+			const size_t reqSize = AlignUp(std::max(indxBase + indxData.size(), S3DModelVAO::INDX_SIZE0) * sizeof(   uint32_t), MEM_STEP);
+			reinitVAO |= (reqSize > indxVBO.GetSize());
+			indxVBO.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
+			CheckGPUAllocation(indxVBO, reqSize, "index");
+			indxVBO.SetBufferSubData((indxBase + indxUploadIndex) * sizeof(   uint32_t), (indxData.size() - indxUploadIndex) * sizeof(   uint32_t), indxData.data() + indxUploadIndex);
+			indxVBO.Unbind();
+		}
 		indxUploadIndex = indxData.size();
 		indxUploadSize = indxBase + indxUploadIndex;
 	}
@@ -236,6 +245,8 @@ void S3DModelVAO::UploadVBOs()
 		// safe to clear CPU copy of the data
 		vertData.clear();
 		indxData.clear();
+		vertData.shrink_to_fit(); // KT1 hook: give the memory back, clear() alone keeps it
+		indxData.shrink_to_fit();
 		vertUploadIndex = 0;
 		indxUploadIndex = 0;
 	}

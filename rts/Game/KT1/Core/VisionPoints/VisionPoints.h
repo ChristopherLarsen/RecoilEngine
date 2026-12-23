@@ -10,16 +10,22 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::VisionPoints {
 
-constexpr uint32_t SAVE_VERSION = 2;       // DESIGN: bump when what State::Save writes changes
+constexpr uint32_t SAVE_VERSION = 4;       // DESIGN: bump when what State::Save writes changes (4: State.deaths and State.shrinks, last)
 constexpr uint32_t OLD_SAVE_VERSION = 1;   // DESIGN: its viewers are another state machine's and start anew; no played unit had one
+constexpr uint32_t STEADY_SAVE_VERSION = 2;   // DESIGN: its points all keep their radius
+constexpr uint32_t LEFT_SAVE_VERSION = 4;     // DESIGN: the first that holds the sights still to be made
 constexpr int32_t FOREVER = -1;        // DESIGN: an end frame that never comes
 constexpr int32_t NEVER = -1;          // DESIGN: a viewer waits for nothing
+
+// the marker's def. It is sight, not a unit: no statistic and no score counts it (the original's vision markers are no units)
+constexpr std::string_view MARKER = "spc_vision_point";
 
 struct Config {
 	float elmos_per_mu = 8.0f;   // DESIGN: as IntelCoverage (1 map unit = 1 map square)
@@ -30,10 +36,24 @@ struct Config {
 // finished aircraft that was shot down in the air: not by a landed, unfinished, stored, reclaimed or removed one.
 constexpr bool LeavesSight(bool unfinished, bool stored, bool removed, bool inAir) { return !unfinished && !stored && !removed && inAir; }
 
+// PARITY:MR1 (lua/sim/ScenarioUtilities.lua:538-583, 686-694): a second in, each army sees half the sight of every civilian
+// unit round the place it then stands at, for ten seconds; five map units for a unit without sight.
+constexpr float REVEAL_S = 10.0f, REVEAL_BLIND = 5.0f;
+constexpr float RevealRadius(float vision) { return vision > 0 ? vision / 2 : REVEAL_BLIND; }
+
 struct Point {
 	int32_t unit = -1;      // the marker unit that carries the sight
 	int32_t end = FOREVER;  // frame it goes
+	float from = 0;         // map units: it shrinks from this radius until its end; 0: it keeps its radius
 };
+
+// PARITY:IN8b (units.nx2 XRB3301_script.lua:40-72): the sight a growing viewer leaves when it is killed. It lives 30 ticks and
+// loses one map unit each tick, the first at once, until one is left.
+constexpr int32_t SHRINK_TICKS = 30, TICKS_PER_S = 10;
+inline float ShrunkRadius(float from, int32_t age, int32_t fps) {
+	const int32_t tick = age * TICKS_PER_S / fps;
+	return std::max(std::min(from, 1.0f), from - static_cast<float>(tick + 1));
+}
 
 // a remote viewer (12-049..051): a structure that pays a charge for each place it is told to look at, then upkeep while it looks.
 // PARITY:IN8a (lua.nx2 lua/RemoteViewing.lua:76-201, lua/sim/Unit.lua:491-548)
@@ -107,12 +127,26 @@ inline Viewer Handed(const Viewer& was) {
 
 constexpr uint32_t VIEWER_BYTES = 55, OLD_VIEWER_BYTES = 21;   // DESIGN: one saved viewer
 
+// a sight a dead unit leaves, map units and seconds. Units die after the rule's step, so it is made at the next one: a save between
+// the two holds it
+struct Left { int32_t team = -1; float x = 0, z = 0, r = 0, s = 0; };
+constexpr uint32_t LEFT_BYTES = 20;   // DESIGN: one saved one
+
 struct State {
 	std::map<int32_t, Point> points;    // by marker unit id; ordered: determinism
 	std::map<int32_t, Viewer> viewers;  // by viewer unit id
+	std::vector<Left> deaths;           // to be made at the next step
+	std::vector<Left> shrinks;          // the same, of a growing viewer: r is the sight it had
 
 	void Add(int32_t unit, int32_t frame, float seconds, int32_t fps) {
 		points[unit] = {unit, seconds > 0 ? frame + std::max<int32_t>(1, static_cast<int32_t>(seconds * fps + 0.5f)) : FOREVER};
+	}
+	void AddShrinking(int32_t unit, int32_t frame, float from, int32_t fps) {
+		points[unit] = {unit, frame + SHRINK_TICKS * fps / TICKS_PER_S, from};
+	}
+	// a shrinking point's radius at frame, map units
+	static float RadiusAt(const Point& p, int32_t frame, int32_t fps) {
+		return ShrunkRadius(p.from, frame - (p.end - SHRINK_TICKS * fps / TICKS_PER_S), fps);
 	}
 	// the markers whose time is up at frame, ascending; they leave the state
 	std::vector<int32_t> Expire(int32_t frame) {
@@ -140,7 +174,7 @@ struct State {
 
 	void Save(Registry::Writer& w) const {
 		w.U32(static_cast<uint32_t>(points.size()));
-		for (const auto& [id, p] : points) { w.I32(id); w.I32(p.end); }
+		for (const auto& [id, p] : points) { w.I32(id); w.I32(p.end); w.F32(p.from); }
 		w.U32(static_cast<uint32_t>(viewers.size()));
 		for (const auto& [id, v] : viewers) {
 			w.I32(id);
@@ -150,15 +184,21 @@ struct State {
 			w.I32(v.backAt); w.I32(v.retryAt); w.I32(v.checkAt);
 			w.I32(v.point); w.F32(v.px); w.F32(v.pz); w.Bool(v.drawn);
 		}
+		for (const std::vector<Left>* list : {&deaths, &shrinks}) {
+			w.U32(static_cast<uint32_t>(list->size()));
+			for (const Left& p : *list) { w.I32(p.team); w.F32(p.x); w.F32(p.z); w.F32(p.r); w.F32(p.s); }
+		}
 	}
 	bool Load(Registry::Reader& r, uint32_t version = SAVE_VERSION) {
 		points.clear();
 		const uint32_t n = r.U32();
-		if (!r.Ok() || !r.Fits(n, 8)) return false;   // DESIGN: one point is 8 bytes
+		const bool steady = version <= STEADY_SAVE_VERSION;
+		if (!r.Ok() || !r.Fits(n, steady ? 8 : 12)) return false;   // DESIGN: one point's bytes
 		for (uint32_t i = 0; i < n; ++i) {
 			const int32_t id = r.I32(), end = r.I32();
+			const float from = steady ? 0.0f : r.F32();
 			if (!r.Ok() || points.count(id) != 0) return false;
-			points[id] = {id, end};
+			points[id] = {id, end, from};
 		}
 		viewers.clear();
 		const uint32_t m = r.U32();
@@ -179,6 +219,14 @@ struct State {
 			v.point = r.I32(); v.px = r.F32(); v.pz = r.F32(); v.drawn = r.Bool();
 			if (!r.Ok() || viewers.count(id) != 0) return false;
 			viewers[id] = v;
+		}
+		for (std::vector<Left>* list : {&deaths, &shrinks}) {
+			list->clear();
+			if (version < LEFT_SAVE_VERSION) continue;
+			const uint32_t k = r.U32();
+			if (!r.Ok() || !r.Fits(k, LEFT_BYTES)) return false;
+			list->resize(k);
+			for (Left& p : *list) { p.team = r.I32(); p.x = r.F32(); p.z = r.F32(); p.r = r.F32(); p.s = r.F32(); }
 		}
 		return r.Ok();
 	}

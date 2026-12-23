@@ -72,27 +72,23 @@ public:
 			return false;
 		});
 		SimHooks::AddUnitDeleted(NAME, 0, [this](int id) {
-			state.Unlink(id);
-			doomed.erase(std::remove(doomed.begin(), doomed.end(), id), doomed.end());
-			handed.erase(std::remove_if(handed.begin(), handed.end(), [id](const auto& p) { return p.first == id; }), handed.end());
+			state.Removed(id);
 		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			const int32_t c = state.Gone(u->id);
-			if (c != OB::NONE) doomed.push_back(c);
+			if (c != OB::NONE) state.doomed.push_back(c);
 		});
 		SimHooks::AddUnitGiven(NAME, 0, [this](const CUnit* u, int, int newTeam) {
 			const int32_t c = state.Of(u->id);
-			if (c != OB::NONE) handed.push_back({c, newTeam});
+			if (c != OB::NONE) state.handed.push_back({c, newTeam});
 			else state.Gone(u->id);   // PARITY: XEB2402_Script.lua:79-81: with its satellite lost, a captured base opens again as a new one
 		});
 	}
 
 	void GameFrame(int) override {
 		if (!any) return;
-		for (const int32_t c : doomed) if (CUnit* u = Doors::Living(c)) Doors::Kill(*u, false, false);
-		doomed.clear();
-		for (const auto& [c, team] : handed) if (CUnit* u = Doors::Living(c)) Doors::Give(*u, team);
-		handed.clear();
+		for (const int32_t c : std::exchange(state.doomed, {})) if (CUnit* u = Doors::Living(c)) Doors::Kill(*u, false, false);
+		for (const auto& [c, team] : std::exchange(state.handed, {})) if (CUnit* u = Doors::Living(c)) Doors::Give(*u, team);
 		ids.clear();
 		for (const CUnit* u : unitHandler.GetActiveUnits())
 			if (!u->beingBuilt && u->unitDef->id < (int)childDef.size() && childDef[u->unitDef->id] != 0) ids.push_back(u->id);
@@ -112,9 +108,10 @@ public:
 		}
 	}
 
+	uint32_t MinLoadVersion() const override { return OB::PAIRS_SAVE_VERSION; }
 	uint32_t SaveVersion() const override { return OB::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
-	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == OB::SAVE_VERSION && state.Load(in); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override { return state.Load(in, version); }
 
 private:
 	// the free first child; refused (the unit cap, a stopped match): asked again next step
@@ -128,8 +125,6 @@ private:
 	OB::State state;
 	std::vector<int> childDef;                    // per def id: its child's def id (0: not a base)
 	bool any = false;
-	std::vector<int32_t> doomed;                  // children whose base died this step (not saved: between steps)
-	std::vector<std::pair<int32_t, int>> handed;  // children to give with their base
 	std::vector<int32_t> ids;                     // scratch
 };
 

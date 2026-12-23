@@ -219,7 +219,7 @@ std::optional<Base> StructureBase(int id) {
 	return Base{Spot{unit->pos.x, unit->pos.y, unit->pos.z}, half.w, half.h};
 }
 
-std::optional<Piece> PieceOf(int builder, const std::string& kind) {
+std::optional<Piece> PieceOf(int builder, const std::string& kind, int onlyTier) {
 	const auto* unit = unitHandler.GetUnit(builder);
 	if (unit == nullptr || !unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit()) return std::nullopt;
 	const std::string mark = "-" + kind + "-";
@@ -233,6 +233,7 @@ std::optional<Piece> PieceOf(int builder, const std::string& kind) {
 		if (code == def->customParams.end() || code->second.find(mark) == std::string::npos) continue;
 		const auto param = def->customParams.find("eco_tier");
 		const int tier = param == def->customParams.end() ? 0 : std::atoi(param->second.c_str());
+		if (onlyTier > 0 && tier != onlyTier) continue;
 		if (best != nullptr && (tier > bestTier || (tier == bestTier && def->id > best->id))) continue;
 		best = def;
 		bestTier = tier;

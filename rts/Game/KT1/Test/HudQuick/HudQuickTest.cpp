@@ -106,6 +106,11 @@ KT1_CASE("DS-000262", "a fighting unit that builds or repairs is picked with the
 	}
 	KT1_CHECK(facts("T2-ENG-B-A").kind.field);
 	KT1_CHECK(I::Picked(I::Pick::Engineers, facts("T3-AIR-DRONE-A", "", true)));
+	Def commander;
+	commander.builder = commander.canMove = true;
+	commander.params = {{"command_unit", "1"}};
+	const auto chief = I::DefinitionPicks(commander, {true});   // lua.nx2 keyactions.lua:242: the commander among the engineers on screen
+	KT1_CHECK(I::Picked(I::Pick::Engineers, chief) && !I::Picked(I::Pick::Land, chief) && !I::Picked(I::Pick::IdleEngineers, chief));
 }
 
 KT1_CASE("HUD-QUICK-CREATION", "cycle past removed entries and put a reused ID after older survivors") {
@@ -215,6 +220,16 @@ KT1_CASE("HUD-QUICK-RANK", "equal ranks retain earlier candidates and normal fac
 	nearest.Consider(8, -24.0f);
 	nearest.Consider(3, -24.0f);
 	KT1_CHECK(nearest.best && *nearest.best == 8);
+}
+
+KT1_CASE("HUD-QUICK-FACTORY-CYCLE", "OR6c: idle factories go by tier from 3 to 1, within a tier land, air, naval; another selection starts anew") {
+	KT1_CHECK(FactoryTurn(3, "land") < FactoryTurn(3, "air") && FactoryTurn(3, "air") < FactoryTurn(3, "naval"));   // PARITY:misckeyactions.lua:269-317
+	KT1_CHECK(FactoryTurn(3, "naval") < FactoryTurn(2, "land") && FactoryTurn(2, "naval") < FactoryTurn(1, "land"));
+	KT1_CHECK(FactoryTurn(1, "naval") < FactoryTurn(4, "land"));
+	const std::vector<int> list = {30, 20, 10};
+	KT1_CHECK(NextFactory(list, {}, 0) == 0 && NextFactory(list, {30}, 0) == 1 && NextFactory(list, {20}, 1) == 2);
+	KT1_CHECK(NextFactory(list, {10}, 2) == 0 && NextFactory(list, {20, 5}, 1) == 0 && NextFactory(list, {5}, 1) == 0);
+	KT1_CHECK(NextFactory({30}, {20}, 1) == 0);         // the list got shorter
 }
 
 KT1_CASE("HUD-QUICK-PLACEMENT", "an occupied band cannot move the fixed pin up and can shed lower buttons") {

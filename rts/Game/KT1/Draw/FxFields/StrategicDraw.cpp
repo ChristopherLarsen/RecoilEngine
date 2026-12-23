@@ -9,6 +9,7 @@
 #include <initializer_list>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Map/ReadMap.h"
@@ -23,7 +24,6 @@ constexpr int TACTICAL_MAX_LEVEL = 3;            // DESIGN: the last zoom level 
 constexpr float MAP_UNIT = 8.0f;                 // REQ OUT-0001: elmos per map unit
 constexpr float TAU = 6.28318530717958647692f;   // DESIGN: a full turn
 constexpr float LIFTOFF_S = 4.0f / 3.0f;         // DESIGN: the liftoff blast
-constexpr float FAR = 6000.0f;                   // DESIGN: the tactical body's band
 constexpr float LIFT_S = 0.5f, TURN_S = 1.2f, TAC_BURST_S = 0.7f, TAC_TRAIL_S = 0.6f, SHOT_TRAIL_S = 0.4f;   // DESIGN: KT1StrategicFx.cpp
 constexpr float BURST = 3.75f * MAP_UNIT;        // DESIGN: the tactical burst's first radius
 
@@ -67,7 +67,8 @@ void StrategicRule::DrawDecals() {
 }
 
 void StrategicRule::DrawWorld(const DrawContext& ctx) {
-	KT1::DrawTargetBeams();   // KT1 port 06-046
+	if (beamDefs.empty()) beamDefs = KT1::TargetBeamDefs();
+	KT1::DrawTargetBeams(beamDefs);   // KT1 port 06-046
 	const CameraFacts& cam = ctx.facts.Camera();
 	{
 		State state;
@@ -78,9 +79,12 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 		DrawInterceptors(cam);
 		for (const Blast& b: blasts) {
 			if (b.bodies == nullptr) continue;
+			// PARITY: a mesh is compared as an emitter is, with the same row of the camera's viewport (faf-re Mesh.cpp:5121-5136 with
+			// Cartographic.cpp:1897; CEfxEmitter.cpp:78-102), every frame
+			const CutView cut = CutAt(b.at);
 			for (const NukeBodyNow& at: BodiesAt(b.plan, now - b.t0)) {
 				const NukeBody& body = *at.body;
-				if (at.alpha <= 0.0f || at.radius <= 0.0f) continue;
+				if (at.alpha <= 0.0f || at.radius <= 0.0f || !Core::View::EffectVisible(cut.depth, body.cutoff, cut.scale)) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
 				if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
 					Blend(false);
@@ -265,7 +269,9 @@ void StrategicRule::DrawTacticalOne(const CameraFacts& cam, const Tactical& m, f
 	if (n < 1e-3f) d = {0.0f, 1.0f, 0.0f};   // DESIGN: it stands: straight up
 	else d = {d.x / n, d.y / n, d.z / n};
 	if (large.tactical.on) {
-		if (shown && SightDistance(at) <= FAR && !Overview()) MissileBody(at, d, large.tactical.length, large.tactical.width, large.tactical.exhaust);
+		// PARITY: the body and the beam behind it each stop at their own cut-off, in every camera mode (faf-re Mesh.cpp:2821, CEfxBeam.cpp:435)
+		const TacticalLook& k = large.tactical;
+		if (shown) MissileBody(at, d, k.length, Within(at, k.bodyCutoff) ? k.width : 0.0f, Within(at, k.exhaustCutoff) ? k.exhaust : 0.0f);
 	} else {
 		const float bright = 1.0f - 0.5f * std::clamp(m.progress, 0.0f, 1.0f);                          // DESIGN
 		Blend(true);

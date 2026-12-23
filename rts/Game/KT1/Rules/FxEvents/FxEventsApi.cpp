@@ -119,6 +119,10 @@ bool Remnant(int32_t unit, const float3& pos) {
 	return Relay([&](const FxEnv& env) { return Core::Fx::RelayRemnant(env, unit, ToVec(pos)); });
 }
 
+bool RemnantBeam(int32_t unit, const float3& from, const float3& to) {
+	return Relay([&](const FxEnv& env) { return Core::Fx::RelayRemnantBeam(env, unit, ToVec(from), ToVec(to)); });
+}
+
 bool Sacrifice(int32_t engineer, int32_t site, const float3& pos, float buildBefore, float buildAfter) {
 	Core::Fx::Sacrifice e;
 	e.engineer = engineer;

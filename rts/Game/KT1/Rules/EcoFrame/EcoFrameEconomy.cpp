@@ -134,7 +134,7 @@ void EcoFrame::Facts(int) {
 	for (const auto& job : AbilitiesApi::StationJobs()) {
 		CB::Input work = BuildSteps::System::Change(CB::Op::StationWork, job.station);
 		work.other = job.target;
-		work.value = job.share;
+		work.value = 1;   // its whole rate
 		work.on = job.feature;
 		build->Do(work);
 	}

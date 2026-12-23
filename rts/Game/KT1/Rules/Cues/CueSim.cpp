@@ -36,6 +36,7 @@
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitTypes/Factory.h"
@@ -272,6 +273,14 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	moves.clear();
 	moves.reserve(maxUnits);
 	splashes.clear();
+	barrelWeapon.assign(static_cast<size_t>(std::max(weaponDefs, 0)), 0);
+	for (int wd = 0; wd < weaponDefs; ++wd) barrelWeapon[wd] = CustomOn(weaponDefHandler->GetWeaponDefByID(wd), "snd_barrel") ? 1 : 0;
+	const auto& uds = unitDefHandler->GetUnitDefsVec();
+	surfaceUnit.assign(uds.size(), 0);
+	barrelUnit.assign(uds.size(), 0);
+	for (size_t ud = 0; ud < uds.size(); ++ud)   // every weapon of a unit comes from this list (CWeaponLoader)
+		for (const UnitDefWeapon& w : uds[ud].weapons)
+			if (w.def != nullptr && barrelWeapon[w.def->id] != 0) barrelUnit[ud] = 1;
 }
 
 void CueSim::Save(Core::Registry::Writer& out) const {
@@ -409,9 +418,13 @@ void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
 		if (slot == Core::DenseIndex::NONE || (order == nullptr && !Cue::MoveDue(params, id, step)) || state.mobile[slot] == 0) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr) continue;
-		// 02-038: the dive and surface cue; the first sight of a unit stays silent (LayerStep gives None)
-		if (const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(u->moveType)) {
-			const char* layer = gm->GetLayerName();
+		// 02-038: the dive and surface cue; the first sight of a unit stays silent (LayerStep gives None). Only a submarine has the
+		// layer "sub", and a unit already seen on the surface whose def never dives changes nothing here
+		const size_t def = static_cast<size_t>(u->unitDef->id);
+		const bool staysUp = state.layer[slot] == 0 && def < surfaceUnit.size() && surfaceUnit[def] != 0;
+		if (const auto* gm = staysUp ? nullptr : dynamic_cast<const CSupComGroundMoveType*>(u->moveType)) {
+			const char* layer = gm->IsSubmarine() ? gm->GetLayerName() : nullptr;
+			if (!gm->IsSubmarine() && def < surfaceUnit.size()) surfaceUnit[def] = 1;
 			const bool submerged = layer != nullptr && std::string_view(layer) == "sub";
 			const Cue::LayerCue lc = Cue::LayerStep(state, id, submerged);
 			if (lc != Cue::LayerCue::None && !u->isDead)
@@ -516,10 +529,11 @@ void CueSim::Barrels() {   // KT1 hot
 				}
 			}
 		}
+		if (const size_t def = static_cast<size_t>(u->unitDef->id); def < barrelUnit.size() && barrelUnit[def] == 0) continue;
 		int weapon = -1;
 		bool tracking = false;
 		for (const CWeapon* w : u->weapons) {
-			if (w == nullptr || w->weaponDef == nullptr || !CustomOn(w->weaponDef, "snd_barrel")) continue;
+			if (w == nullptr || w->weaponDef == nullptr || barrelWeapon[w->weaponDef->id] == 0) continue;
 			if (Tracking(w)) {
 				tracking = true;
 				weapon = w->weaponDef->id;

@@ -22,6 +22,7 @@
 #include "Game/Game.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
+#include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -148,6 +149,7 @@ public:
 		std::vector<int32_t> ids;
 		for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) {
 			if (Fakes::Is(u)) continue;
+			if (!recalled && (Kinds(*u) & ME::WALL) != 0) continue;   // PARITY:MR6b lua/SimUtils.lua:1051-1053: the last removal leaves walls
 			if (recalled) {
 				const auto& params = u->unitDef->customParams;
 				const auto code = params.find("eco_code");
@@ -163,7 +165,7 @@ public:
 	bool WaitingToShare(int32_t t) const override { return RelationsApi::WaitingToShare(t); }
 	void DestroyAll(int32_t t) override {
 		RelationsApi::Removing(t);
-		Kill(t, false);
+		Kill(t, false);   // walls stay: under keep they went at the defeat
 	}
 	bool ReplaceByAI(int32_t t) override { return !book.test && AiApi::Takeover(t); }
 	void Depart(int32_t t) override { Kill(t, true); }
@@ -182,6 +184,7 @@ public:
 	void Event(const char* kind, int32_t f, int32_t t) override { match.Note({kind, "", f, t}); }
 	void EventSet(const char* kind, int32_t f, const std::string& set) override { match.Note({kind, set, f, -1}); }   // DESIGN: -1 nobody
 	void Defeated(int32_t t, int32_t f) override {
+		if (!book.test) Param(t, Core::HudScore::CLOSES, static_cast<float>(Core::HudScore::ClosingFrame(f, GAME_SPEED)), true);   // PARITY:MR3
 		std::vector<int32_t> left;
 		for (const int32_t other : book.inPlay)
 			if (other != t && !Civilian(other)) left.push_back(other);   // PARITY:15-095 only surviving, non-civilian armies

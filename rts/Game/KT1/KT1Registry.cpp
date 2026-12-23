@@ -100,6 +100,7 @@ Registry& Registry::Get() {
 				}
 			}
 			reg.rules.push_back(p[i].make());
+			reg.byName.Add(reg.rules.back()->Key(), reg.rules.back().get());
 			if (Lower(reg.rules.back()->info.name) != Lower(p[i].name)) {
 				LOG_L(L_FATAL, "[KT1] system registered as %s names itself %s: KT1_REGISTER_SYSTEM and RuleInfo.name must agree", p[i].name, reg.rules.back()->info.name);
 				std::abort();
@@ -109,6 +110,7 @@ Registry& Registry::Get() {
 			if (Rule* r = reg.Find(f.name)) r->family = f.family;
 		Families().clear();
 		p.clear();
+		build = ++builds;   // last: a rule asked for while they are made is not kept
 	}
 	return reg;
 }
@@ -118,6 +120,8 @@ void Registry::Reset() {
 	ResetSimHost();   // first: its phase functions, validators and sync columns point into the rules
 	RunPlan::Reset();
 	PassHost::Reset();
+	build = 0;   // no Kept answers with a rule of the old build
+	reg.byName.Clear();   // before the rules: it reads their names
 	reg.rules.clear();
 	reg.built = reg.inited = false;
 	reg.layerPasses.Clear();
@@ -125,11 +129,7 @@ void Registry::Reset() {
 }
 
 Rule* Registry::Find(const char* name) const {
-	if (name == nullptr) return nullptr;
-	const std::string k = Lower(name);
-	for (const auto& r : rules)
-		if (r->Key() == k) return r.get();
-	return nullptr;
+	return name != nullptr ? byName.Find(name) : nullptr;
 }
 
 void Registry::EnsureInit() {

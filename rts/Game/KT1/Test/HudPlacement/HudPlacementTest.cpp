@@ -40,25 +40,58 @@ KT1_CASE("HUD-PLACE-SIZE", "footprint, placement rectangle, skirt and row step, 
 	KT1_CHECK(Skirt(d, 4, 6, 1).w == 48.0f && Pitch(d, 4, 6, 0, 0.0f).w == 48.0f);
 }
 
-KT1_CASE("HUD-PLACE-ROW", "a site every step from half a step on; a row along the longer axis, a box, at most 60") {
-	KT1_CHECK(SiteCount(0.0f, 48.0f) == 1 && SiteCount(23.0f, 48.0f) == 1 && SiteCount(24.0f, 48.0f) == 2 && SiteCount(-96.0f, 48.0f) == 3);
+KT1_CASE("HUD-PLACE-ROW", "a site every whole step; a row along the drag, a box, at most 60") {
+	KT1_CHECK(SiteCount(0.0f, 48.0f) == 1 && SiteCount(40.0f, 48.0f) == 1 && SiteCount(48.0f, 48.0f) == 2 && SiteCount(-96.0f, 48.0f) == 3);
 	const Size p{48.0f, 48.0f};
-	const auto row = Layout({100, 100}, {98, 98}, {0, 60}, false, p);
+	const auto row = Layout({100, 100}, {4, 100}, false, p);
 	KT1_CHECK(row.size() == 3 && row[1].x == 52.0f && row[1].z == 100.0f && row[2].x == 4.0f);
-	const auto box = Layout({0, 0}, {0, 0}, {48, 96}, true, p);
+	const auto box = Layout({0, 0}, {48, 96}, true, p);
 	KT1_CHECK(box.size() == 6 && box[1].x == 48.0f && box[2].x == 0.0f && box[2].z == 48.0f);
-	KT1_CHECK(Layout({0, 0}, {0, 0}, {4800, 4800}, true, p).size() == MAX_SITES);
+	KT1_CHECK(Layout({0, 0}, {4800, 4800}, true, p).size() == MAX_SITES);
+	KT1_CHECK(Layout({0, 0}, {4800, 0}, false, p).size() == MAX_SITES);
 }
 
-KT1_CASE("HUD-PLACE-SENSORS", "17-023: dedicated sensors place one site for row and rectangle gestures") {
+KT1_CASE("HUD-PLACE-SLANT", "UI-GAP-003 v8 O, P, G, H: a slanting drag gives a slanting row, whole steps only, by the larger side whatever the direction") {
+	const Size cell{8, 8};
+	const auto slant = Layout({0, 0}, {32, -16}, false, cell);
+	KT1_CHECK(slant.size() == 5);
+	for (size_t i = 0; i < slant.size(); ++i) KT1_CHECK(slant[i].x == 8.0f * static_cast<float>(i) && slant[i].z == -4.0f * static_cast<float>(i));
+	const Size two{16, 16};
+	KT1_CHECK(Layout({0, 0}, {24, 0}, false, two).size() == 2 && Layout({0, 0}, {32, 0}, false, two).size() == 3);
+	KT1_CHECK(Layout({0, 0}, {40, 0}, false, two).size() == 3 && Layout({0, 0}, {48, 0}, false, two).size() == 4);
+	// one cell by two: two cells a step along either axis
+	const Size narrow{8, 16};
+	const auto east = Layout({0, 0}, {32, 0}, false, narrow), south = Layout({0, 0}, {0, 32}, false, narrow);
+	KT1_CHECK(east.size() == 3 && east[1].x == 16.0f && south.size() == 3 && south[1].z == 16.0f);
+	KT1_CHECK(Layout({0, 0}, {32, 0}, true, narrow).size() == 5);   // a filled rectangle keeps each axis's own side
+	KT1_CHECK(Layout({5, 7}, {5, 7}, false, cell).size() == 1);     // the pointer still in the press cell
+}
+
+KT1_CASE("HUD-PLACE-SLANT-WALL", "BP1c: walls dragged 6 right and 4 down give 7 on the slant, snapped 0 1 1 2 3 3 4 down") {
+	const Size wall{8, 8};
+	const auto line = Layout({4, 4}, {52, 36}, false, wall);
+	KT1_CHECK(line.size() == 7);
+	const int down[] = {0, 1, 1, 2, 3, 3, 4};
+	for (size_t i = 0; i < line.size() && i < 7; ++i) {
+		KT1_CHECK(line[i].x == 4.0f + 8.0f * static_cast<float>(i));
+		KT1_CHECK_EQ(static_cast<int>(std::floor(line[i].z / 8.0f)), down[i]);
+	}
+	const auto up = Layout({4, 4}, {4, -28}, false, wall);              // along z, no slant
+	KT1_CHECK(up.size() == 5 && up[4].x == 4.0f && up[4].z == -28.0f);
+	KT1_CHECK(Layout({4, 4}, {4, 4}, false, wall).size() == 1);
+	const auto oblong = Layout({0, 0}, {0, 100}, false, {80, 48});      // the longer side is the step on either axis (8736-8741)
+	KT1_CHECK(oblong.size() == 2 && oblong[1].z == 80.0f);
+}
+
+KT1_CASE("HUD-PLACE-SENSORS", "17-023, BP1c: kinds without the original's DRAGBUILD mark place one site for row and rectangle gestures") {
 	Def d;
 	d.radar = d.sonar = 100;
 	d.params["eco_code"] = "T2-FACTORY-X";
 	KT1_CHECK(RowAllowed(d));
-	for (const auto* code: {"T1-RADAR-A", "T2-SONAR-Y"}) {
+	for (const auto* code: {"T1-RADAR-A", "T2-SONAR-Y", "T1-HYDRO-X", "T3-OMNI-Z", "T2-COUNTER-A", "T3-OPTICS-Y"}) {
 		d.params["eco_code"] = code;
 		for (const bool rect: {false, true}) {
-			const auto sites = Layout({80, 48}, {79, 48}, {320, 160}, rect, {32, 32}, RowAllowed(d));
+			const auto sites = Layout({80, 48}, {320, 160}, rect, {32, 32}, RowAllowed(d));
 			KT1_CHECK(sites.size() == 1 && sites.front().x == 80 && sites.front().z == 48);
 		}
 	}
@@ -66,7 +99,7 @@ KT1_CASE("HUD-PLACE-SENSORS", "17-023: dedicated sensors place one site for row 
 
 KT1_CASE("HUD-PLACE-DRAG-SKIP", "a dragged wall gives no order for a step that cannot be built and keeps the rest in order") {
 	// a wall of six steps, 16 apart, drawn over a building that covers x 24 to 56
-	const auto wall = Layout({0, 0}, {0, 0}, {80, 0}, false, {16, 16});
+	const auto wall = Layout({0, 0}, {80, 0}, false, {16, 16});
 	KT1_CHECK(wall.size() == 6);
 	const auto over = [](const Point& p) { return p.x > 24 && p.x < 56; };
 	auto sites = wall;

@@ -104,6 +104,15 @@ template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, AimPoint
 	return keep;
 }
 
+// PTH-002-B. A unit that waits at a gap in the terrain for a mover coming the other way through it is not stuck. `along` is the product of the two
+// ways through the gap, `apartSq` how far apart the two units' gap points lie, squared (each finds its own, from its own waypoint), `width` the
+// mover's width. The other one must be on its way through: held in a queue that moves, or nearer the gap within the last `stall` frames. Two
+// that stand nose to nose in it excuse neither, and a standing unit never does.
+inline constexpr bool GapOpposed(bool active, float along, float apartSq, float width, bool heldInQueue, int sinceNearer, int stall)
+{
+	return active && along < 0.0f && apartSq < width * width && (heldInQueue || sinceNearer <= stall);
+}
+
 // PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
 // within the mover's own half width of its centre line. `along` and `across` are its offsets from the gap's centre
 inline bool StandsInGap(float along, float across, float depth, float half, float otherHalf)

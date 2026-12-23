@@ -8,6 +8,7 @@
 #include <limits>
 #include <vector>
 
+#include "Game/KT1/Core/Formations/BlockRows.h"
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Formations/FormationLayout.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
@@ -870,6 +871,34 @@ KT1_CASE("FRM-BLOCK-KINDS", "MO4: 8 tanks, 2 shields, 2 anti-air, 2 artillery an
 	m.resize(8);
 	Slots(m, Kind::Line, F, Sf1Width, s);
 	for (const Slot& x: s) KT1_CHECK_EQ(x.behind, static_cast<Num>(0));
+}
+
+KT1_CASE("FRM-BLOCK-TIERS", "MO4: the highest tier of a kind stands in front; a place that asks for tier 1 artillery first takes the lowest") {
+	// formations.lua:106-120: 7 tier 1 tanks with low ids and 7 tier 3 tanks with high ones, 7 wide
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 14; ++id) {
+		m.push_back(Unit(id, Role::Front, id <= 7 ? 1 : 2));
+		m.back().tier = id <= 7 ? 1 : 3;
+		m.back().x = id <= 7 ? 0 : 500;     // where they stand does not swap the tiers
+	}
+	m = WithCats(m);
+	LayoutValues F = LandFixture();
+	F.landA = {{16, 7}, {-1, 10}};
+	Plan plan;
+	std::vector<Slot> s;
+	Slots(m, Kind::Line, F, Sf1Width, s);
+	for (const Slot& x: s) KT1_CHECK((x.behind == 0) == (x.id > 7));
+	MakePlan(m, {0, 0, 0, 1, 0, 8}, F, Sf1Width, plan);
+	for (const Slot& x: plan.slots) KT1_CHECK(x.front == (x.id > 7));
+	// the lists themselves: tanks make way for the lowest artillery, an artillery place takes the highest
+	const auto rows7 = BlockRows(BlockLayer::Land, true, 7), rows8 = BlockRows(BlockLayer::Land, true, 8);
+	KT1_CHECK(rows7[3][3] == 'r' && rows7[4][1] == 'r' && rows7[4][5] == 'r' && rows7[5][0] == 'R');
+	KT1_CHECK(rows8[3][2] == 'r' && rows8[3][5] == 'r' && rows8[4][1] == 'r' && rows8[4][3] == 'r' && rows8[6][1] == 'R');
+	// artillery alone: the front row asks for tanks, so the lowest tier fills it
+	for (Member& a: m) a.role = Role::Artillery;
+	m = WithCats(m);
+	Slots(m, Kind::Line, F, Sf1Width, s);
+	for (const Slot& x: s) KT1_CHECK((x.behind == 0) == (x.id <= 7));
 }
 
 KT1_CASE("FRM-BLOCK-SHIPS", "MO4: 6 frigates stand 5 + 1; a battleship and a cruiser go behind the frigates; submarines have a block of their own at the point") {

@@ -140,7 +140,7 @@ std::string Stats::OverviewCell(int row, const char* chart, const Score::Stack& 
 	for (const auto& [name, value]: stack) {
 		const int h = total > 0.0f ? std::max(0, static_cast<int>(std::floor(STACK * value / total))) : 0;
 		const auto id = "stcs-" + std::to_string(row) + "-" + chart + "-" + name;
-		t += "<div id=\"" + id + "\" title=\"" + Number(value) + "\" style=\"height: " + std::to_string(h) + "dp; width: 36dp; background-color: " + Of(STACK_COLOURS, name, "#6cb0c8") + ";\"></div>";
+		t += "<div id=\"" + id + "\" title=\"" + Number(value) + "\" style=\"height: " + std::to_string(h) + "dp; width: 36dp; margin-left: auto; background-color: " + Of(STACK_COLOURS, name, "#6cb0c8") + ";\"></div>";
 		host.screen.On(id, [this, chart] {
 			s.chart = chart;
 			Render();
@@ -151,7 +151,10 @@ std::string Stats::OverviewCell(int row, const char* chart, const Score::Stack& 
 std::string Stats::Overview() {
 	std::map<std::string, float> best;
 	for (const char* c: Score::CHARTS) for (const auto& a: facts.armies) best[c] = std::max(best[c], Score::Total(Score::Overview(a, c)));
-	std::string t;
+	std::string t = "<div class=\"st-thead\"><div class=\"st-th st-army\" style=\"width: 260dp;\">" + TE("stats.army") + "</div>";
+	for (const auto& page: CHART_KEYS)          // a heading over each column of stacks
+		if (std::string_view(page.id) != "overview") t += "<div class=\"st-th num\" style=\"width: 150dp;\">" + TE(page.key) + "</div>";
+	t += "</div>";
 	int row = 0;
 	for (const auto& a: facts.armies) {
 		++row;

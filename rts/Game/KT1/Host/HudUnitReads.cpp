@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 
 #include "DrawView.h"
 #include "Fakes.h"
@@ -617,8 +618,9 @@ std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units) {
 std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units, bool nearby) {
 	constexpr float NEARBY = 1024.0f;      // PLACEHOLDER: elmos from the riders' mean position an unselected transport is called from (the original takes selected transports only)
 	if (!Cargo::Ready()) return Lifts(L, units);
-	const auto empty = [](const CUnit* u) {
-		return u->GetTransporter() == nullptr && u->unitDef->IsTransportUnit() && u->unitDef->canfly && u->transportedUnits.empty();
+	const auto lifts = [](const CUnit* u, bool selected) {
+		return u->GetTransporter() == nullptr && u->unitDef->IsTransportUnit() && u->unitDef->canfly
+			&& Core::Cargo::MayLoad(selected, !u->transportedUnits.empty());
 	};
 	std::vector<Core::Cargo::Candidate> cands;
 	std::vector<int32_t> riders;
@@ -626,20 +628,21 @@ std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units, bool n
 	for (const int id: units) {
 		const auto* u = Ally(L, id);
 		if (u == nullptr || u->GetTransporter() != nullptr) continue;
-		if (empty(u)) cands.push_back({u->id, u->pos.x, u->pos.z, true, true});
+		if (lifts(u, true)) cands.push_back({u->id, u->pos.x, u->pos.z, true, true});
 		else if (!u->unitDef->canfly && !u->unitDef->IsImmobileUnit()) {
 			riders.push_back(u->id);
 			mx += u->pos.x;
 			mz += u->pos.z;
 		}
 	}
+	if (!cands.empty()) std::erase_if(riders, [](int32_t id) { return !Core::Cargo::MayBoard(DefParams::Is(*unitHandler.GetUnit(id)->unitDef, "command_unit", "1"), true); });
 	if (riders.empty()) return {};
 	mx /= static_cast<float>(riders.size());
 	mz /= static_cast<float>(riders.size());
 	if (cands.empty()) {
 		if (!nearby) return {};
 		for (const auto* u: unitHandler.GetUnitsByTeam(TeamOf(riders.front())))
-			if (empty(u)) cands.push_back({u->id, u->pos.x, u->pos.z, false, u->commandAI->commandQue.empty()});
+			if (lifts(u, false)) cands.push_back({u->id, u->pos.x, u->pos.z, false, u->commandAI->commandQue.empty()});
 	}
 	const auto transports = Core::Cargo::CallTransports(cands, mx, mz, NEARBY);
 	std::vector<Lift> out;

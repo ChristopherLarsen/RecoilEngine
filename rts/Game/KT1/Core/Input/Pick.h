@@ -66,7 +66,7 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::NavalNoSonar: return naval && !u.sonar;
 		case Pick::AirNoTransport: return air && !u.transport;
 		case Pick::Transports: return air && u.transport;
-		case Pick::Engineers: return u.kind.engineer;
+		case Pick::Engineers: return u.kind.engineer || u.command;   // PARITY: lua.nx2 lua/keymap/keyactions.lua:206, 242: the category ENGINEER holds the commanders
 		case Pick::IdleEngineers: return u.kind.engineer && u.idle;
 		case Pick::BuildingEngineers: return u.kind.engineer && u.working;
 		case Pick::Factories: return u.factory;

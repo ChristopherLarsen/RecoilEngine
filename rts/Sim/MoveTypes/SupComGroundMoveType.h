@@ -5,6 +5,7 @@
 #include "GroundMoveType.h"
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
+#include "Game/KT1/Core/Move/CrossField.h"     // KT1 hook: march cost
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
 #include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
@@ -53,6 +54,10 @@ class CSupComGroundMoveType : public CGroundMoveType
 	CR_DECLARE_DERIVED(CSupComGroundMoveType)
 
 public:
+	/// KT1 march cost: the serial ground loop begins or ends, and a unit's own update in it is done (UpdateCrossing)
+	static void BeginCrossStep(bool on);
+	static void CrossUnitDone(const CUnit* u);
+
 	CSupComGroundMoveType(CUnit* owner);
 
 	static bool IsWantedBy(const UnitDef* ud);
@@ -125,6 +130,7 @@ public:
 	bool CoverHolding() const { return coverHolding; }
 	// waiting its turn at a gap (the orders tracker does not fail it)
 	bool WaitsAtGap() const;
+	bool WaitsForOpposed() const;
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
@@ -210,6 +216,11 @@ private:
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	void UpdateCrossing();
+	// KT1 march cost (Core/Move/CrossField.h)
+	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
+	static bool CrossFieldReady();
+	void CrossingUnits(const float3& dir, float reach) const;
+	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
 	/// PTH-009-D: aim, or while a structure refuses the unit's steps the way off its corner (Core/Move/TrafficChecks.h OffWallAim)
@@ -219,6 +230,20 @@ private:
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;
+	// KT1 crowd step cost: the axis (0 x, 1 z, -1 none) a one-unit gap at or beside wp is crossed on, and where
+	int FindGap(const float3& wp, float3& at) const;
+	int RememberedGap(const float3& wp, float3& at) const;
+	// FindGap's answer and everything it was read from. Not saved: it is only ever what FindGap would return
+	struct GapMemo {
+		std::array<float, 9> inputs = {}; // waypoint, footprint, half size, and the path bounds where they hold this unit
+		const void* moveDef = nullptr;
+		unsigned int terrain = 0;         // 0: empty
+		bool alongX = false;
+		int axis = -1;
+		float3 at;
+	};
+	mutable std::array<GapMemo, 2> gapMemo; // the current and the next waypoint
+	mutable unsigned char gapMemoNext = 0;
 	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 	/// whether this unit takes the gap found at at, and if so joins it
@@ -420,6 +445,7 @@ private:
 	bool gqAhead = false;        ///< a unit ahead in the queue: gqRoom applies
 	bool gqHeld = false;         ///< braking or at rest for the queue (set in the parallel update)
 	bool gqPlugged = false;      ///< an idle unit of the own ally team stands in the gap
+	bool gqOpposed = false;      ///< a gap in the terrain: a mover the other way is on its way through it (PTH-002-B)
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;

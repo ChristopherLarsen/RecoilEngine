@@ -37,6 +37,7 @@ constexpr float REDRAW = 1.0f;                // DESIGN: seconds between two fee
 constexpr float CHARACTER = 0.5f;             // PLACEHOLDER: half an em a character
 constexpr int BADGE_ROOM = 4, LEAST_COLUMNS = 20;   // PLACEHOLDER: characters
 constexpr int WHEEL_LINES = 3;                      // DESIGN (2026-12-11): lines a wheel notch scrolls
+constexpr int KEY_LINES = 10;                       // PARITY: lua.nx2 lua/keymap/keyactions.lua:1870, 1874 (chat_page_up, chat_page_down)
 constexpr float NO_WIDTH = 400.0f;            // DESIGN: a feed without a size
 constexpr float WINDOW_ALPHA = 0.6f, FEED_ALPHA = 0.35f;   // PLACEHOLDER
 constexpr int ROW_PADDING = 5;                // DESIGN: dp added to the font's size
@@ -53,6 +54,10 @@ protected:
 			{"on", "hidden", "hide"},
 			{"action", "chat", "open"},
 			{"action", "chatallies", "open", {"=allies"}},
+			{"action", "chatpageup", "page", {"=1"}},
+			{"action", "chatpagedown", "page", {"=-1"}},
+			{"action", "chatlineup", "line", {"=1"}},
+			{"action", "chatlinedown", "line", {"=-1"}},
 			{"action", "chatcam", "camera"},
 			{"callin", "AddConsoleLine", "console"},
 			{"callin", "RecvLuaMsg", "message"},
@@ -143,6 +148,8 @@ protected:
 	int Event(const std::string& name) override {
 		RefreshGiftView();
 		if (name == "open") Open(ArgString(0) == "allies", std::nullopt);
+		else if (name == "page") Turn(ArgString(0) == "1" ? KEY_LINES : -KEY_LINES);
+		else if (name == "line") Turn(ArgString(0) == "1" ? 1 : -1);
 		else if (name == "openapi") Open(ArgBool(0), std::nullopt);
 		else if (name == "prompt") Open(false, ArgString(0));
 		else if (name == "close") Close();
@@ -188,6 +195,15 @@ private:
 	void Scroll(int older) {                      // lines back from the newest
 		back = std::max(0, back + older);
 		dirty = true;
+	}
+
+	// PARITY: lua.nx2 lua/ui/game/chat/ChatInterface.lua:485 OpenAndScrollLines: the keys open the window too. With the caret in
+	// the field its own keys turn the page.
+	void Turn(int older) {
+		if (hidden) return;
+		if (!open) Open(false, std::nullopt);
+		else if (auto* e = HudKit::El("chat-input"); e != nullptr && e->IsPseudoClassSet("focus")) return;
+		Scroll(older);
 	}
 
 	int Query(const std::string& name) {

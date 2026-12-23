@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Abilities core cases (SPC-016): the Kennel's drone kind, its live drones' share of the station's rate, and the save.
+// KT1 Abilities core cases (SPC-016): the Kennel's drone kind, who does its work, and the save.
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -23,14 +23,13 @@ KT1_CASE("ABILITIES-KENNEL-KIND", "a station's drone kind: its configured one wi
 	KT1_CHECK(!StationKind(std::nullopt, std::nullopt).has_value());
 }
 
-KT1_CASE("ABILITIES-KENNEL-SCALE", "a station assists at its live drones' exact share of its rate, capped at one (SPC-016)") {
-	KT1_CHECK_EQ(AssistScale(0, 1), 0.0f);
-	KT1_CHECK_EQ(AssistScale(1, 1), 1.0f);
-	KT1_CHECK_EQ(AssistScale(1, 2), 0.5f);
-	KT1_CHECK_EQ(AssistScale(2, 2), 1.0f);
-	KT1_CHECK_EQ(AssistScale(3, 2), 1.0f);
-	KT1_CHECK_EQ(AssistScale(0, 0), 1.0f);
-	KT1_CHECK_EQ(AssistScale(3, 0), 1.0f);
+KT1_CASE("ABILITIES-KENNEL-SCALE", "a station with drones does no work itself, one without works at its whole rate (SPC-008 v3 R2)") {
+	Def station;
+	KT1_CHECK(station.WorksItself());
+	for (const int32_t drones : {1, 2, 4}) {
+		station.drones = drones;
+		KT1_CHECK(!station.WorksItself());
+	}
 }
 
 KT1_CASE("ABILITIES-DRONE-DETACH", "a transferred or surviving drone leaves its owner, order and dock once") {
@@ -56,9 +55,42 @@ KT1_CASE("ABILITIES-DRONE-DETACH", "a transferred or surviving drone leaves its 
 	KT1_CHECK(given && !given->carrier && given->owner == 7 && !given->docked && given->order == task);
 	KT1_CHECK(station.given.empty() && station.drones.size() == 1 && station.want == 2);
 	KT1_CHECK(!s.droneOwner.count(10) && s.droneOwner.count(11));
-	s.handing = station.drones;
-	s.stations.erase(7);
-	KT1_CHECK(s.DetachDrone(11) && s.handing->empty() && s.droneOwner.empty());
+	s.stations.at(7).given[11] = task;
+	s.HandOver(7);
+	const auto passing = s.DetachDrone(11);
+	KT1_CHECK(passing && passing->order == task && s.handing->drones.empty() && s.handing->given.empty() && s.droneOwner.empty());
+}
+
+KT1_CASE("ABILITIES-KENNEL-HANDOVER", "an upgraded station takes its drones with the work they were given (SPC-016 R5)") {
+	State s;
+	const Work job{40, 44.0f};
+	s.stations[7].drones = {10, 11};
+	s.stations[7].given[10] = job;
+	s.droneOwner = {{10, 7}, {11, 7}};
+	KT1_CHECK(!s.TakeOver(8) && s.stations.count(8) == 0);   // none are passing
+	s.HandOver(7);
+	KT1_CHECK(s.handing && s.stations.empty());
+	KT1_CHECK(s.TakeOver(8) && !s.handing);
+	const Station& now = s.stations.at(8);
+	KT1_CHECK(now.drones == (std::vector<int32_t>{10, 11}) && now.given.size() == 1 && now.given.at(10) == job);
+	KT1_CHECK(s.droneOwner.at(10) == 8 && s.droneOwner.at(11) == 8);
+	// so its order still reads as the station's, and the switch or a pause can end it
+	KT1_CHECK(PodQueue(&now.given.at(10), true, 1, job, false) == PodControl::Automatic);
+}
+
+KT1_CASE("ABILITIES-DRONE-GIVEN", "a drone helps an upgrade only while its own station has given it that unit (SPC-008 v3)") {
+	State s;
+	const Work mend{40, 7.0f};
+	s.stations[7].drones = {10, 11};
+	s.stations[7].given[10] = mend;        // its own station's upgrade
+	s.droneOwner = {{10, 7}, {11, 7}};
+	s.carriers[3].given[20] = {40, 3.0f};
+	s.cmdDroneOwner = {{20, 3}};
+	KT1_CHECK(s.Given(10, mend) && !s.Given(11, mend));
+	KT1_CHECK(!s.Given(10, {40, 8.0f}) && !s.Given(10, {90, 7.0f}));
+	KT1_CHECK(s.Given(20, {40, 3.0f}) && !s.Given(20, mend) && !s.Given(99, mend));
+	s.stations[7].given.clear();           // withdrawn: the switch, a pause or a player's order
+	KT1_CHECK(!s.Given(10, mend));
 }
 
 KT1_CASE("ABILITIES-DRONE-PAID", "a blocked station or command drone retries delivery without a second rebuild") {

@@ -100,6 +100,7 @@ void Exp::LuaPasses(std::vector<LuaPass>& out) const {
 void Exp::RunPass(const std::string&, int frame) {
 	ScopedTimer t(hashString("KT1::Exp"));
 	Frame(frame);
+	Glow(frame);
 	Flush();
 }
 int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {

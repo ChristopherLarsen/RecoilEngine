@@ -4,6 +4,7 @@
 
 #include "TeamHandler.h"
 #include "Game/SupComLocalView.h"
+#include "Game/KT1/Core/VisionPoints/VisionPoints.h" // KT1 hook
 #include "GlobalSynced.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/Players/Player.h"
@@ -374,6 +375,7 @@ void CTeam::AddUnit(CUnit* unit, AddType type)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	numUnits++;
+	if (unit->unitDef->name == KT1::Core::VisionPoints::MARKER) return; // KT1 hook: a vision point is no unit of the statistics
 
 	switch (type) {
 		case AddBuilt: {
@@ -393,6 +395,7 @@ void CTeam::RemoveUnit(CUnit* unit, RemoveType type)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	numUnits--;
+	if (unit->unitDef->name == KT1::Core::VisionPoints::MARKER) return; // KT1 hook: as AddUnit
 
 	switch (type) {
 		case RemoveDied: {
