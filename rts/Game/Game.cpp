@@ -7,6 +7,7 @@
 #include "Game.h"
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle/peace music
 #include "Game/KT1/Host/Patrol.h"
+#include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
 #include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
@@ -1515,7 +1516,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 	}
 
-	const bool forceUpdate = (unsyncedUpdateDeltaTime >= INV_GAME_SPEED);
+	const bool forceUpdate = (unsyncedUpdateDeltaTime >= KT1::Core::DISPLAY_BEAT_S); // KT1 SIM-10HZ-PLAN: was INV_GAME_SPEED
 
 	lastSimFrame = gs->frameNum;
 

@@ -36,6 +36,7 @@
 #include "System/FileSystem/FileHandler.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
+#include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
@@ -842,8 +843,8 @@ void CSound::UpdateThread(int cfgMaxSounds)
 	}
 
 	while (!soundThreadQuit) {
-		// update at roughly 30Hz
-		spring::this_thread::sleep_for(std::chrono::milliseconds(1000 / GAME_SPEED));
+		// update at roughly 30Hz, whatever the sim rate (KT1 SIM-10HZ-PLAN)
+		spring::this_thread::sleep_for(std::chrono::milliseconds(KT1::Core::DISPLAY_BEAT_MS));
 
 		Watchdog::ClearTimer(WDT_AUDIO);
 		Update();

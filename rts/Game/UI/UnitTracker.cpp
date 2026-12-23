@@ -5,11 +5,13 @@
 #include "Game/Camera/FPSController.h"
 #include "Game/Camera/KardashevCamera.h"
 #include "Game/CameraHandler.h"
+#include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
 #include "Game/Camera.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -297,7 +299,8 @@ void CUnitTracker::SetCam()
 	} else {
 		// FPS Camera
 		const float offsetTime = gs->frameNum + globalRendering->timeOffset;
-		const float deltaTime = offsetTime - lastUpdateTime;
+		// KT1 SIM-10HZ-PLAN: in steps of 30 a second, which the rates below were set at
+		const float deltaTime = KT1::Core::DisplaySteps(offsetTime - lastUpdateTime, GAME_SPEED);
 		lastUpdateTime = offsetTime;
 
 		const float3 modFrontVec = u->frontdir * u->radius * 3.0f;
