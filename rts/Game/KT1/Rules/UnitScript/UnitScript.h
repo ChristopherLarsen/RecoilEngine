@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/SubDive/SubDiveHeight.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
 #include "Game/KT1/Core/UnitAnim/DeathClip.h"
@@ -223,6 +224,7 @@ private:
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		KT1::Core::UnitAnim::LayerClips::State layers;   // saved
+		KT1::Core::SubDive::HullDive hull;             // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit

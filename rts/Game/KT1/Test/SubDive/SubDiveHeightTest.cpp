@@ -30,6 +30,14 @@ KT1_CASE("SUBDIVE-HULL", "PARITY:MO6 a giant's hull follows the sea floor while 
 	KT1_CHECK_EQ(TargetHeight(-200.0f, UNIT, 2.0f, 0.0f), UNIT); // and the unit stays at its depth
 }
 
+KT1_CASE("SUBDIVE-HULL-ONCE", "PARITY:MO6 the hull follows the floor on the first dive only (UES0401_script.lua:86,109, UAS0401_script.lua:114,151)") {
+	HullDive hull;
+	KT1_CHECK(!hull.Follows(false) && !hull.spent);       // up since it was built: the first dive is still to come
+	KT1_CHECK(hull.Follows(true) && hull.Follows(true));  // as long as it stays down
+	KT1_CHECK(!hull.Follows(false) && hull.spent);
+	KT1_CHECK(!hull.Follows(true) && !hull.Follows(false) && !hull.Follows(true));
+}
+
 KT1_CASE("SUBDIVE-NORMAL", "not following keeps the normal depth, lifted only to floor + clearance in shallows") {
 	KT1_CHECK(std::fabs(TargetHeight(-20.0f, -2.6f, 0.26f, 0.0f) - (-2.6f)) < 1e-6f);
 	KT1_CHECK(std::fabs(TargetHeight(-3.0f, -5.2f, 0.26f, 0.0f) - (-2.74f)) < 1e-6f);

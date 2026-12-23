@@ -173,7 +173,7 @@ void CKT1UnitScript::HullFrame(int f) {
 	const bool sliding = FindAnim(AMove, root, Y) != anims.end();
 	if ((sliding || now != 0.0f) && f % definition->hullEvery != 0) return;
 	const auto* move = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
-	const bool down = move != nullptr && move->IsDived();
+	const bool down = state->hull.Follows(move != nullptr && move->IsDived());
 	const float goal = SD::HullShift(down, down ? CGround::GetHeightReal(unit->pos.x, unit->pos.z) : 0.0f, unit->pos.y,
 		definition->hullFloor, definition->hullDrop);
 	if (sliding || goal != now) Move(root, Y, SD::HULL_SPEED, goal);

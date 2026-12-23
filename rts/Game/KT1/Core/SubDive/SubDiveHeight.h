@@ -28,6 +28,18 @@ inline float HullShift(bool down, float floorY, float unitY, float clearance, fl
 	return (shift > -maxDrop) ? shift : -maxDrop;
 }
 
+// PARITY:UES0401_script.lua:86,109, UAS0401_script.lua:114,151: the script's thread variable stays set after its thread has ended, so
+// no later dive starts it again: the hull follows the floor on the unit's first dive only. Saved with the unit's script.
+struct HullDive {
+	bool following = false, spent = false;
+	// a look at the unit: does the hull follow the floor now?
+	bool Follows(bool down) {
+		if (following && !down) spent = true;
+		following = down && !spent;
+		return following;
+	}
+};
+
 constexpr float HULL_SPEED = 8.0f;   // PARITY:UAS0401_script.lua:143 one map unit a second, in elmos
 
 } // namespace KT1::Core::SubDive
