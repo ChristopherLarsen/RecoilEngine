@@ -62,6 +62,7 @@
 #include "Game/KT1/Core/Fuel/FuelState.h"
 #include "Game/KT1/Core/Fuel/FuelOwners.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/Fuel/FuelConfig.h"
 #include "Lua/LuaHandle.h"
@@ -169,6 +170,7 @@ public:
 		stepped = -1;   // not luaDriven: the gadget may call Drive() before the rules start
 		const int n = unitDefHandler->NumUnitDefs();
 		cap.assign(n + 1, 0.0f);
+		fuelled.clear();
 		recharge.assign(n + 1, 0.0f);
 		ground.assign(n + 1, 0.0f);
 		low.assign(n + 1, -1.0f);
@@ -178,6 +180,7 @@ public:
 			const float c = Param(ud, "spc_fuel_capacity", 0.0f);
 			if (!(c > 0.0f)) continue;
 			cap[d] = c;
+			fuelled.push_back(d);
 			recharge[d] = Param(ud, "spc_fuel_recharge_rate", 0.0f);
 			ground[d] = Param(ud, "spc_fuel_ground_rate", 0.0f);
 			low[d] = Param(ud, "spc_fuel_low_fraction", -1.0f);
@@ -202,10 +205,7 @@ public:
 		const int every = std::max(1, lowEvery);   // the Lua's FUEL_N
 		// a fuel user not seen yet (no gadget, or made before the rules started) is taken up here, in ascending id
 		ids.clear();
-		for (const CUnit* u : unitHandler.GetActiveUnits()) {
-			const int d = u->unitDef->id;
-			if (d >= 0 && d < (int)cap.size() && cap[d] > 0.0f && !owners.Is(u->id, u)) ids.push_back(u->id);
-		}
+		ForUnitsOfDefs(fuelled, [this](const CUnit* u) { if (!owners.Is(u->id, u)) ids.push_back(u->id); });
 		std::sort(ids.begin(), ids.end());
 		for (const int id : ids) {
 			const CUnit* u = unitHandler.GetUnit(id);
@@ -446,6 +446,7 @@ private:
 	float climbAbove = 4.0f, gaugeStep = 0.005f, lowDefault = 0.19f;   // DESIGN: fallbacks of gamedata/kt1/fuel.lua
 	int lowEvery = 5;   // DESIGN: fallback of gamedata/kt1/fuel.lua low_every, a frame count (SIM-10HZ stage 0)
 	std::vector<float> cap, recharge, ground, low;   // per def id
+	std::vector<int> fuelled;                        // the def ids with a capacity
 	Core::Fuel::Owners<CUnit> owners;                // per unit id: who the state belongs to (an id, and its address, is reused)
 	std::vector<float> fuel, sent, mult;             // per unit id
 	std::vector<char> empty;                         // per unit id
