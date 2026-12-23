@@ -73,13 +73,6 @@ bool NumberParam(const CUnit& u, const char* name, float& out) {
 	return true;
 }
 
-bool HoldsFire(const CUnit& u) {
-	const auto it = u.modParams.find("fire_state");
-	if (it == u.modParams.end()) return false;
-	const std::string* name = std::get_if<std::string>(&it->second.value);
-	return name != nullptr && *name == "hold";
-}
-
 spring::unordered_map<int, CO::RingView>& Rings() {
 	static spring::unordered_map<int, CO::RingView> rings;   // looked up only, never walked
 	return rings;
@@ -170,7 +163,6 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	out.build = u->buildProgress;
 	out.beingBuilt = u->beingBuilt;
 	out.dead = u->isDead;
-	out.holdsFire = HoldsFire(*u);
 	out.airborne = u->unitDef->canfly && u->IsInAir();
 	{
 		// DS-000041: the per-kind RECLAIMABLE flag (eco_reclaimable), not the engine field that is true on every def

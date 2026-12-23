@@ -16,7 +16,7 @@ namespace {
 	using Trace::Bytes;
 
 	enum class Q : uint8_t {
-		Valid, Position, Facts, AllyOf, HoldsFire, Front, OwnStepOf, ScanSteps, Engage, Engage2, BestKey, Seen, SightOf,
+		Valid, Position, Facts, AllyOf, DrivesOnly, Front, OwnStepOf, ScanSteps, Engage, Engage2, BestKey, Seen, SightOf,
 		Friends, Wrecks, Path, SetMaxSpeed, PickArea
 	};
 	Question Ask(Q q, int32_t a, int32_t b = 0, int32_t c = 0) { return {static_cast<uint8_t>(q), a, b, c}; }
@@ -86,7 +86,7 @@ namespace {
 	// reads past one answer; false: unknown question or short bytes
 	bool Skip(Q q, ByteReader& r) {
 		switch (q) {
-			case Q::Valid: case Q::HoldsFire: case Q::SightOf: case Q::SetMaxSpeed: GetBool(r); break;
+			case Q::Valid: case Q::DrivesOnly: case Q::SightOf: case Q::SetMaxSpeed: GetBool(r); break;
 			case Q::Position: GetBool(r); r.Get<float>(); r.Get<float>(); break;
 			case Q::PickArea: r.Get<float>(); r.Get<float>(); r.Get<float>(); break;
 			case Q::Facts: case Q::AllyOf: case Q::ScanSteps: GetInt(r); break;
@@ -221,9 +221,9 @@ int32_t RecordPort::AllyOf(UnitId unit) {
 	return v;
 }
 
-bool RecordPort::HoldsFire(UnitId unit) {
-	const bool v = inner.HoldsFire(unit);
-	if (New(Ask(Q::HoldsFire, unit))) PutBool(*row, v);
+bool RecordPort::DrivesOnly(UnitId unit) {
+	const bool v = inner.DrivesOnly(unit);
+	if (New(Ask(Q::DrivesOnly, unit))) PutBool(*row, v);
 	return v;
 }
 
@@ -406,9 +406,9 @@ int32_t ReplayPort::AllyOf(UnitId unit) {
 	return found ? GetInt(r) : -1;
 }
 
-bool ReplayPort::HoldsFire(UnitId unit) {
+bool ReplayPort::DrivesOnly(UnitId unit) {
 	bool found = false;
-	ByteReader r = Find(Ask(Q::HoldsFire, unit), found);
+	ByteReader r = Find(Ask(Q::DrivesOnly, unit), found);
 	return found && GetBool(r);
 }
 
