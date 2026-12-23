@@ -76,8 +76,9 @@ float PrjDotGateZoom(const PrjDotConfig& c, float zoomElmos, const float (&camer
 // camera-to-focus distance in map units
 float PrjDotZoom(const PrjDotConfig& c, const float (&camera)[3], const float (&focus)[3]);
 // PARITY (moho/sim/CWldSession.cpp:13638-13748): the overview map marks shots by the same rule. Its zoom is the
-// larger side of the map with the original's border of 5 map units, over the overview's own zoom (CameraImpl.cpp:1269-1306)
-float PrjDotOverviewZoom(const PrjDotConfig& c, float mapWidth, float mapDepth, float zoom);
+// furthest one for the playable area (elmos) in a window of this shape (width / height), with the original's border of 5 map
+// units (CameraImpl.cpp:996, 1269-1306), over the overview's own zoom
+float PrjDotOverviewZoom(const PrjDotConfig& c, float playWidth, float playDepth, float shape, float zoom);
 void PrjDotColour(const PrjDotConfig& c, const float* teamRgb, float (&out)[4]);   // teamRgb nullptr: the default
 float PrjDotPixels(const PrjDotConfig& c, float scale, std::string_view weapon);
 float PrjIconPixels(const PrjDotConfig& c, float scale);

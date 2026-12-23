@@ -25,6 +25,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/IconLexicon/IconMinimapState.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
@@ -160,7 +161,7 @@ public:
 		const CameraFacts& cam = ctx.facts.Camera();
 		const bool overview = ctx.phase == DrawPhase::MiniMap;
 		if (overview && !SetOverview(ctx)) return;
-		const float zoom = overview ? SF::PrjDotOverviewZoom(base, float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, SupComMiniMapZoom::Zoom()) : Zoom(ctx, cam);
+		const float zoom = overview ? OverviewZoom() : Zoom(ctx, cam);
 		if (!SF::PrjDotOn(base, zoom)) return;                 // R1: one hard gate, no fade
 		const ViewerView who = ctx.view.Viewer();
 		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots, overview);
@@ -229,6 +230,11 @@ private:
 	}
 
 	// the minimap's rectangle and region, as the unit icons take them (MinimapUnits)
+	float OverviewZoom() const {   // after SetOverview
+		const auto& play = Core::TerrainTypes::PathBounds();
+		const float w = play.bounded ? play.x1 - play.x0 : float3::maxxpos + 1.0f, d = play.bounded ? play.z1 - play.z0 : float3::maxzpos + 1.0f;
+		return SF::PrjDotOverviewZoom(base, w, d, map.w / map.h, SupComMiniMapZoom::Zoom());
+	}
 	bool SetOverview(const DrawContext& ctx) {
 		if (ctx.miniMapW <= 0 || ctx.miniMapH <= 0) return false;
 		map.w = static_cast<float>(ctx.miniMapW);
