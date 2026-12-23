@@ -173,3 +173,14 @@ KT1_CASE("TOGGLES-KINDS", "a kind's RULEUTC_*Toggle spelling and capitals normal
 	KT1_CHECK_EQ(kinds[2], std::string("stealth"));
 	KT1_CHECK(KT1::Core::HudOrders::ToggleKinds("nonsense").empty());
 }
+
+KT1_CASE("TOGGLE-UPGRADE", "V19 T1-MEX: an upgrading structure offers no weapon, production, generic or special switch") {
+	using namespace KT1::Core::Toggles;
+	const uint32_t caps = MaskFromKinds("shield, weapon, jamming, intel, production, stealth, generic, special, cloak");
+	KT1_CHECK(Unlocked(caps, false) == caps);
+	KT1_CHECK(NamesForMask(Unlocked(caps, true)) == "shield,jamming,intel,stealth,cloak");
+	KT1_CHECK(UpgradeLocked(Cap::Production, true) && !UpgradeLocked(Cap::Production, false));
+	KT1_CHECK(!UpgradeLocked(Cap::Intel, true) && !UpgradeLocked(Cap::Shield, true));
+	// the setting stays: an extractor switched on keeps working, and paying, through its upgrade
+	KT1_CHECK(Working(0, Cap::Production) && Allowed(MaskFromKinds("production"), Cap::Production));
+}
