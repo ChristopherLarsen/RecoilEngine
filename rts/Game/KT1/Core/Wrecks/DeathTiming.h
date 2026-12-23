@@ -74,6 +74,12 @@ inline float LandAnimSeconds(float animS, bool naval, float landS = 0.0f, bool a
 inline float LandSeconds(float delay, float animS) {
 	return animS > delay ? animS : delay;
 }
+// PARITY: StructureUnit.lua:579-586: a building of size 1 or more is hit until its death animation ends (defaultexplosions.lua:446-451),
+// then after 0.3 s comes its blast, and only then its wreck (Unit.lua:2008, :2047). A smaller one's wreck comes as its animation ends.
+constexpr float BUILDING_BLAST_SCALE = 1.0f;   // PARITY: StructureUnit.lua:580, the mean of SizeX and SizeZ
+constexpr float BUILDING_BLAST_S = 0.4f;       // PARITY: the 0.3 s of :584, after the first look that finds the animation over (up to 0.1 s)
+inline bool BlastsAfterAnim(bool immobile, float scale) { return immobile && scale >= BUILDING_BLAST_SCALE; }
+inline float BuildingSeconds(float animS, bool blastsAfter) { return (blastsAfter && animS > 0) ? animS + BUILDING_BLAST_S : animS; }
 // PARITY: Unit.lua SeabedWatcher ends a ship's death animation as soon as the hull touches the sea floor. We have no clips, so
 // the unit names when its original touches: `start` seconds plus `perMu` for each map unit of depth (a line through the clip's
 // own path). In deep water the animation's end comes first. start 0: not known, the whole animation counts.

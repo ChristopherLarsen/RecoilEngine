@@ -18,6 +18,13 @@ KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longe
 	KT1_CHECK_EQ(LandSeconds(1.0f, 0.5f), 1.0f);
 }
 
+KT1_CASE("WRECK-TIME-BUILDING", "a building of size 1 or more stands 0.4 s past its death animation, for its blast; without an animation nothing changes") {
+	KT1_CHECK(BlastsAfterAnim(true, 1.0f) && !BlastsAfterAnim(true, 0.5f) && !BlastsAfterAnim(false, 4.0f));
+	KT1_CHECK_EQ(BuildingSeconds(5.0f, true), 5.4f);
+	KT1_CHECK_EQ(BuildingSeconds(5.0f, false), 5.0f);
+	KT1_CHECK_EQ(BuildingSeconds(0.0f, true), 0.0f);
+}
+
 KT1_CASE("WRECK-TIME-STEPS", "the hull's hold and the wreck's delay are the same whole number of steps, however long") {
 	KT1_CHECK_EQ(Steps(0.2f, 30), 6);
 	KT1_CHECK_EQ(Steps(5.0f, 30), 150);        // L21265: 33 ms to a step made it 151, and 262 for the next
