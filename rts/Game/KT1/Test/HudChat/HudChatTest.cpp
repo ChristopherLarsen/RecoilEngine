@@ -230,6 +230,10 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 	KT1_CHECK(OwnArrival("Spectator Player One finished loading and is now ingame", "Player One"));
 	KT1_CHECK(!OwnArrival("Player Ann finished loading and is now ingame", "Owner"));
 	KT1_CHECK(!IsLog("<Ann> Scanning: west"));
+	KT1_CHECK(IsLog("[MCH] match frozen at frame 49470"));
+	KT1_CHECK(SpeedLine("Speed set to 2.0 [Ann]") == "Game speed x2.0 (Ann)" && SpeedLine("Speed set to 0.5 [server]") == "Game speed x0.5");
+	KT1_CHECK(SpeedLine("Speed set to 1.0 [[KT]Ann]") == "Game speed x1.0 ([KT]Ann)");
+	KT1_CHECK(!SpeedLine("Speed set to fast [Ann]") && !SpeedLine("Speed set to 2.0") && !SpeedLine("<Ann> Speed set to 2.0 [Ann]"));
 	// plan item 14: loopback teardown and setup echoes are diagnostics; other MCH lines stay
 	KT1_CHECK(IsLog("Kill: client disconnecting...") && IsLog("CloseConnection: client connection closed"));
 	KT1_CHECK(IsLog("[MCH] start layout (fixed): army 0 -> point 1") && IsLog("[MCH] disconnection delay 90 s: a silent player is dropped after 180 s"));
