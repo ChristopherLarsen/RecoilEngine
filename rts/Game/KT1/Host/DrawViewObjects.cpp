@@ -58,6 +58,7 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.buildSpeed = def->buildSpeed;
 	out.extractsMetal = def->extractsMetal;
 	out.radarRadius = static_cast<float>(def->radarRadius);
+	out.sizeZ = def->collisionVolume.GetScales().z;
 	return true;
 }
 

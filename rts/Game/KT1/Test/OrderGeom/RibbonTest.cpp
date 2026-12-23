@@ -207,33 +207,36 @@ KT1_CASE("RIBBON-EMIT", "one tank, move then fight, flat ground: node, a piece p
 	KT1_CHECK_EQ(b.uploads.size(), static_cast<size_t>(1));                     // the slot (nothing to clear yet)
 }
 
-KT1_CASE("RIBBON-PREVIEW", "Smooth: a corner kept, two Chaikin rounds with the ends held; PreviewPoints straight when the route ends far; arrowhead and chevrons") {
+KT1_CASE("RIBBON-PREVIEW", "the move preview: the deepest finished unit; simplify by distance to the segment and a curve with short tangents; straight line and arrowhead. The queued path leg keeps Smooth") {
 	const PreviewLook pl;
 	const RibbonLook look;
 	const std::vector<P3> s = Smooth({P3{0, 0, 0}, P3{100, 0, 0}, P3{100, 0, 100}}, pl);
 	KT1_CHECK_EQ(s.size(), static_cast<size_t>(6));
 	KT1_CHECK(s[0].x == 0 && s[1].x == 56.25f && s[1].z == 0 && s[2].x == 81.25f && s[2].z == 6.25f && s[4].x == 100 && s[4].z == 43.75f && s[5].z == 100);
-	const std::vector<P3> far{P3{0, 0, 0}, P3{50, 0, 0}, P3{900, 0, 0}};
-	KT1_CHECK_EQ(PreviewPoints(0, 0, 100, 0, &far, pl, PW).size(), static_cast<size_t>(2));    // the route ends 800 elmos off
-	const std::vector<P3> near{P3{0, 0, 0}, P3{50, 0, 40}, P3{100, 0, 0}};
-	const std::vector<P3> routed = PreviewPoints(0, 0, 100, 0, &near, pl, PW);
-	KT1_CHECK(routed.size() == 6 && routed[2].x == 43.75f && routed[2].z == 30);              // the node kept (40 > SMOOTH_TOL), then two rounds of cuts
+
+	// the subject: the deepest one Info accepts (PARITY: faf-re CUIWorldView.cpp PickPathPreviewSubject)
+	const float depth[] = {0, 10, 30, 20, 40};
+	auto info = [&depth](int id, float& d) { d = depth[id]; return id != 4; };   // 4: under construction
+	KT1_CHECK_EQ(PreviewSubject({1, 2, 3, 4}, info), 2);
+	KT1_CHECK_EQ(PreviewSubject({4}, info), -1);
+
+	// within 16 elmos of the segment: dropped; past it: kept (SimplifyPathSpan)
+	KT1_CHECK_EQ(CurvePreview({P3{0, 0, 0}, P3{100, 0, 15}, P3{200, 0, 0}}, pl).size(), static_cast<size_t>(2));
+	const std::vector<P3> c = CurvePreview({P3{0, 0, 0}, P3{100, 0, 100}, P3{200, 0, 0}}, pl);
+	KT1_CHECK_EQ(c.size(), static_cast<size_t>(17));                              // two segments of eight samples
+	KT1_CHECK(c[0].x == 0 && c[8].x == 100 && c[8].z == 100 && c[16].x == 200 && c[16].z == 0);
+	KT1_CHECK(c[4].x > 45 && c[4].x < 55 && c[4].z > 40 && c[4].z < 60);           // short tangents: close to the straight segment
+
 	auto flat = [](LuaNumber, LuaNumber) { return LuaNumber(0); };
-	const std::vector<Instance> mv = MovePreview(0, 0, 100, 0, true, nullptr, RibbonColour(Fam::Hostile, false), false, 4, flat, look, pl, PW);
+	const std::vector<Instance> mv = MovePreview({P3{0, 0, 0}, P3{100, 0, 0}}, RibbonColour(Fam::Hostile, false), false, 4, flat, look, pl, PW);
 	KT1_CHECK_EQ(mv.size(), static_cast<size_t>(2));
-	KT1_CHECK(mv[0][13] == 0 && Near(mv[0][4], 74) && mv[0][12] == 4);                         // the strip stops ARROW_LEN short
+	KT1_CHECK(mv[0][13] == 0 && Near(mv[0][4], 74) && mv[0][12] == 4);                         // the strip stops arrowLen short
 	KT1_CHECK(mv[1][13] == 2 && Near(mv[1][0], 74) && mv[1][4] == 100 && mv[1][7] == 26 && mv[1][12] == 12);   // the head: base, tip, three times as wide
-	const std::vector<P3> nearRoute{{0, 0, 0}, {50, 0, 40}, {100, 0, 0}};
-	const std::vector<P3> shortRoute{{0, 0, 0}, {50, 0, 40}, {100, 0, 300}};
-	bool drewRoute = false;
-	MovePreview(0, 0, 100, 0, false, &nearRoute, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW, &drewRoute);
-	KT1_CHECK(drewRoute);
-	MovePreview(0, 0, 100, 0, false, &shortRoute, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW, &drewRoute);
-	KT1_CHECK(!drewRoute);    // an available path can still be rejected by PreviewPoints and draw straight
+	KT1_CHECK(MovePreview({P3{0, 0, 0}}, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW).empty());
+
 	const std::vector<Instance> fm = FormationPreview({{0, 0, 10}}, 0, 0, 0, 100, 3, flat, look, pl, PW);
-	KT1_CHECK_EQ(fm.size(), static_cast<size_t>(4));                                           // two chevron arms, the facing line and its head
+	KT1_CHECK_EQ(fm.size(), static_cast<size_t>(2));                                           // two chevron arms, no facing arrow
 	KT1_CHECK(Near(fm[0][0], -6) && Near(fm[0][2], -4.2f) && Near(fm[0][6], 6) && fm[0][4] == 0); // back-left arm to the tip, pointing +z
-	KT1_CHECK(fm[3][13] == 2 && Near(fm[3][12], 6.6f) && fm[3][8] == 0.95f);
 }
 
 KT1_CASE("RIBBON-PREVIEW-INPUT", "the versioned HUD input preserves no-command while older widgets read the native command") {
