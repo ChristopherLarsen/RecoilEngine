@@ -13,7 +13,7 @@ using Options = std::unordered_map<std::string, std::string>;
 
 KT1_CASE("MOVE-SPEED-DEFAULTS", "a match without options takes the built-in paths") {
 	const SpeedChoices c = ReadSpeedChoices(Options{});
-	KT1_CHECK(c.pathProbe == 79 && c.crowdFast == 11 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
+	KT1_CHECK(c.pathProbe == 79 && c.crowdFast == 59 && c.patrol == 3 && c.pathFast == 0 && c.field && c.earlyStop);
 }
 
 KT1_CASE("MOVE-SPEED-OPTIONS", "each choice reads its own match option") {
@@ -26,15 +26,15 @@ KT1_CASE("MOVE-SPEED-NEXT-MATCH", "a later match does not keep an earlier match'
 	matchSpeed = ReadSpeedChoices(Options{{"kt1crowdfast", "0"}, {"pathearlystop", "0"}});
 	KT1_CHECK(matchSpeed.crowdFast == 0 && !matchSpeed.earlyStop);
 	matchSpeed = ReadSpeedChoices(Options{});
-	KT1_CHECK(matchSpeed.crowdFast == 11 && matchSpeed.earlyStop);
+	KT1_CHECK(matchSpeed.crowdFast == 59 && matchSpeed.earlyStop);
 }
 
 KT1_CASE("MOVE-SPEED-BAD-VALUE", "text that is no whole number is the default; a number out of range is held to it") {
 	const SpeedChoices c = ReadSpeedChoices(Options{{"kt1crowdfast", "on"}, {"kt1patrolprobe", ""}, {"kt1pathprobe", "12x"},
 		{"supcompathfast", "9"}});
-	KT1_CHECK(c.crowdFast == 11 && c.patrol == 3 && c.pathProbe == 79 && c.pathFast == 2);
+	KT1_CHECK(c.crowdFast == 59 && c.patrol == 3 && c.pathProbe == 79 && c.pathFast == 2);
 	// bits 4 and 8 are the drawing trials of one machine: never a match option
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1patrolprobe", "15"}}).patrol == 3);
 	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "-1"}}).crowdFast == 0);
-	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "99"}}).crowdFast == 15);
+	KT1_CHECK(ReadSpeedChoices(Options{{"kt1crowdfast", "99"}}).crowdFast == 63);
 }

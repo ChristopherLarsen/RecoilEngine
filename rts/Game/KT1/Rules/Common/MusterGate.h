@@ -13,8 +13,13 @@
 
 namespace KT1::MusterGate {
 
+inline constexpr const char* GATE_DEF = "t3_gate_a";
+
+// Deck() is empty for every unit of any other def
+inline bool MayCarryDeck(const UnitDef& def) { return !def.raisedPlatforms.empty() || def.name == GATE_DEF; }
+
 inline int Pad(const CUnit* gate) {
-	if (gate == nullptr || gate->unitDef == nullptr || gate->unitDef->name != "t3_gate_a" || !gate->localModel.Initialized())
+	if (gate == nullptr || gate->unitDef == nullptr || gate->unitDef->name != GATE_DEF || !gate->localModel.Initialized())
 		return -1;
 	int pad = -1;
 	float y = 0, z = 0;

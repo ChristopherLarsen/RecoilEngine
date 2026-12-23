@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/ShipDepth.h"
 #include "Game/KT1/Core/Move/ShoreSlope.h" // DS-000027
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Move/TrafficChecks.h" // DS-000151
 #include "SupComPathFast.h" // supcom
 
@@ -23,6 +24,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h" // KT1 hook: march cost
 #include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
 #include "System/Platform/Threading.h"
 #include "System/SpringMath.h"
@@ -356,6 +358,13 @@ bool CMoveMath::IgnoresStructure(const MoveDef& colliderMD, const CSolidObject* 
 
 const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& pos, float reach)
 {
+	// march cost: only a unit with a deck is ever picked, and those are few: with none in the query's reach there is no query
+	if ((KT1::Core::Move::matchSpeed.crowdFast & 32) != 0) {
+		const auto& decks = unitHandler.GetDeckUnits();
+		if (std::none_of(decks.begin(), decks.end(), [&](const CUnit* u) { return pos.SqDistance2D(u->pos) < Square(reach + u->radius); }))
+			return nullptr;
+	}
+
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum();
 	quadField.GetUnitsExact(q, pos, reach, false);

@@ -74,6 +74,9 @@ public:
 	std::vector<CUnit*>& GetUnitsByTeam      (int teamNum               ) { return unitsByDefs[teamNum][        0]; }
 	std::vector<CUnit*>& GetUnitsByTeamAndDef(int teamNum, int unitDefID) { return unitsByDefs[teamNum][unitDefID]; }
 
+	/// KT1 hook: march cost, the living and dying units that may carry a deck others stand on (raised platforms, the Muster Gate)
+	const std::vector<CUnit*>& GetDeckUnits() const { return deckUnits; }
+
 	const spring::unordered_map<unsigned int, CBuilderCAI*>& GetBuilderCAIs() const { return builderCAIs; }
 
 private:
@@ -100,6 +103,7 @@ private:
 	std::array<std::vector<std::vector<CUnit*>>, MAX_TEAMS> unitsByDefs; ///< units sorted by team and unitDef
 
 	std::vector<CUnit*> activeUnits;                                     ///< used to get all active units
+	std::vector<CUnit*> deckUnits;                                       ///< KT1: of activeUnits, those that may carry a deck
 	std::vector<CUnit*> unitsToBeRemoved;                                ///< units that will be removed at start of next update
 
 	spring::unordered_map<unsigned int, CBuilderCAI*> builderCAIs;
