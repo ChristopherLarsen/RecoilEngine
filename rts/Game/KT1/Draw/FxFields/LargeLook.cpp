@@ -271,10 +271,13 @@ void ReadTactical(const Node& t, TacticalLook& c) {
 		Get(*tr, "size1", c.size1);
 		Get(*tr, "speed", c.speed);
 		Get(*tr, "color", c.color);
+		Get(*tr, "cutoff", c.cutoff);
 	}
 	if (const Node* p = n->Find("trail_pool"); p != nullptr) c.pool = ReadPool(*p).config;
 	c.launch = ReadLayers(*n, "launch");
 	Get(*n, "exhaust", c.exhaust);
+	Get(*n, "body_cutoff", c.bodyCutoff);
+	Get(*n, "exhaust_cutoff", c.exhaustCutoff);
 	if (const std::vector<float> body = Floats(n->Find("body")); body.size() >= 2) {   // DESIGN: length and width
 		c.length = body[0];
 		c.width = body[1];

@@ -12,7 +12,6 @@
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
-#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
@@ -82,9 +81,6 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
 	NukeState s;
 	s.water = ground < 0.0f;
-	const CutView cut = CutAt(base);
-	s.depth = cut.depth;
-	s.cutScale = cut.scale;
 	s.reduced = Reduced();
 	s.lights = v.State(Switch::Lights).on;
 	s.decals = v.State(Switch::Decals).on;
@@ -109,7 +105,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
 		[&](const NukeLayer& l, const KT1::FxDraw::ParticleAdd& p) {
-			if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+			if (Pool* pool = PoolOf(l.pool); pool != nullptr) births.Add(pool->pool, p, base, l.cutoff, now + l.t0 + l.dur);
 			if (KT1::FxDraw::LogOn()) log[&l].Add(p, base, now);
 		});
 	if (KT1::FxDraw::LogOn()) {
@@ -140,11 +136,9 @@ void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3&
 
 void StrategicRule::EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel) {
 	LayerLog log;
-	const CutView cut = CutAt(at);
 	EmitNuke(plan, at, now, seed, [&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
-		if (!Core::View::EffectVisible(cut.depth, l.cutoff, cut.scale)) return;   // an emitter past its own cut-off lets nothing out
 		p.vel = {p.vel.x + vel.x, p.vel.y + vel.y, p.vel.z + vel.z};
-		if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+		if (Pool* pool = PoolOf(l.pool); pool != nullptr) births.Add(pool->pool, p, at, l.cutoff, now + l.t0 + l.dur);
 		if (KT1::FxDraw::LogOn()) log[&l].Add(p, at, now);
 	});
 	if (KT1::FxDraw::LogOn()) WriteLayers(log, "strategic", "path", at);

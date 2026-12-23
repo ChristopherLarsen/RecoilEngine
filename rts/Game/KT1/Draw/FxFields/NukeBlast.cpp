@@ -4,8 +4,6 @@
 
 #include "Game/KT1/Draw/FxFields/NukeBlast.h"
 
-#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
-
 #include <algorithm>
 #include <cmath>
 
@@ -25,7 +23,6 @@ struct Dice {
 bool Kept(const NukeLayer& l, const NukeState& s, const NukePlan& plan) {
 	if (l.ground && plan.water) return false;
 	if (l.water && !plan.water) return false;
-	if (!KT1::Core::View::EffectVisible(s.depth, l.cutoff, s.cutScale)) return false;
 	if (s.reduced && l.extra) return false;
 	if (s.fogged && !l.fog) return false;
 	return !l.unitOnly || s.unitHit;
@@ -73,7 +70,7 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	if (v == nullptr) return;
 	out.scale = v->scale;
 	// PARITY (faf-re CEfxEmitter.cpp:91-99, 550-560, 610-640): a large blast has no far version. Each of its emitters stops at its own
-	// LODCutoff (0 or less: never), whatever the camera mode; the marks, the light and the effect are thrown from any height.
+	// LODCutoff (0 or less: never) while it emits, whatever the camera mode (BirthGate, FxParticles.h); the marks, the light and the effect are thrown from any height.
 	out.ok = true;
 	out.water = state.water;
 	out.fogged = state.fogged;

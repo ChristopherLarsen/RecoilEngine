@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Draw/FxCommon/FxParticles.h"
 #include "Game/KT1/Draw/FxFields/NukeBlast.h"
 
 #include <cmath>
@@ -110,28 +111,67 @@ KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced and fog each keep 
 	KT1_CHECK(!p.ok);
 }
 
-KT1_CASE("NUKE-CUTOFFS", "each layer stops at its own cut-off and at no other distance; without one it is thrown from any height") {
-	// PARITY: faf-re CEfxEmitter.cpp:91-99 (cut-off 0 or less: never; the boundary itself still emits), :550-560
+KT1_CASE("NUKE-CUTOFFS", "each layer is asked for its own cut-off at every birth, not once at the hit; without one it is thrown from any height") {
+	// PARITY: faf-re CEfxEmitter.cpp:91-99 (cut-off 0 or less: never; the boundary itself still emits), :550-560, :610-640, :1139 (each tick)
 	NukeConfig c = Set();
-	c.layers[1].cutoff = 1200.0f;
-	c.layers[2].cutoff = 2400.0f;
+	c.layers[1].cutoff = 1200.0f;                      // "shock", with births over 8 s
+	c.layers[1].t0 = 0.0f;
+	c.layers[1].dur = 8.0f;
+	c.layers[1].life = {true, 1.0f, 1.0f};
 	c.layers[4].cutoff = -8.0f;
 	NukePlan p;
-	NukeState s;
-	s.cutScale = 1.0f;
-	s.depth = 1200.0f;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
-	s.depth = 1201.0f;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash dust bits "));
-	s.depth = 1.0e6f;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash bits "));
-	KT1_CHECK(p.decals != nullptr && p.bodies != nullptr && p.light != nullptr);
-	s.depth = 1201.0f;
-	s.cutScale = 2.0f;                                 // the detail option, or a narrower view
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
-	s.cutScale = 0.0f;                                 // cut-offs off
-	s.depth = 1.0e6f;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
+	KT1_CHECK_EQ(Planned(c, {}, p), std::string("flash shock dust bits "));   // no layer is left out by where the camera is at the hit
+	KT1::FxDraw::ParticlePool pool;
+	KT1::FxDraw::ParticlePoolConfig config;
+	config.max = 4096;
+	const auto alive = [&](float from, float to, int& cut, int& kept) {
+		cut = kept = 0;
+		for (int i = 0; i < pool.used; ++i) {
+			const auto& s = pool.slots[i];
+			if (s.color[3] != 0.5f || s.posBirth[3] <= from || s.posBirth[3] > to) continue;   // the marked layer only
+			(s.velLife[3] > 0.0f ? kept : cut)++;
+		}
+	};
+	const auto play = [&](float depthFirst, float depthLater) {
+		KT1::FxDraw::InitPool(pool, config);
+		KT1::FxDraw::BirthGate gate;
+		EmitNuke(p, {0.0f, 0.0f, 0.0f}, 5.0f, 7.0f, [&](const NukeLayer& l, ParticleAdd a) {
+			a.color.a = &l == &c.layers[1] ? 0.5f : 0.25f;
+			gate.Add(pool, a, {0.0f, 0.0f, 0.0f}, l.cutoff, 5.0f + l.t0 + l.dur);
+		});
+		for (float t = 5.0f; t <= 16.0f; t += 0.25f)
+			gate.Run(t, [&](const KT1::FxDraw::Vec3&, float cutoff) { return (t <= 9.0f ? depthFirst : depthLater) <= cutoff; });
+		KT1_CHECK_EQ(gate.Waiting(), size_t(0));
+	};
+	int cut = 0, kept = 0;
+	play(1201.0f, 1200.0f);                            // zoomed in after the hit, seen from 9.25 s on
+	alive(0.0f, 6.85f, cut, kept);
+	KT1_CHECK(cut > 0 && kept == 0);                   // more than 24 ticks before: never thrown
+	alive(6.85f, 20.0f, cut, kept);                    // the last 24 ticks are made up for, the rest follows
+	KT1_CHECK(cut == 0 && kept > 0);
+	play(1200.0f, 1201.0f);                            // zoomed out: what is out lives on, no more comes
+	alive(0.0f, 9.0f, cut, kept);
+	KT1_CHECK(cut == 0 && kept > 0);
+	alive(9.0f, 20.0f, cut, kept);
+	KT1_CHECK(cut > 0 && kept == 0);
+	int dead = 0;
+	for (int i = 0; i < pool.used; ++i) dead += pool.slots[i].color[3] == 0.25f && pool.slots[i].velLife[3] <= 0.0f;
+	KT1_CHECK_EQ(dead, 0);                             // no cut-off: from any height
+}
+
+KT1_CASE("NUKE-GATE-SLOT", "a slot that a later particle has taken is not cleared for the earlier one") {
+	KT1::FxDraw::ParticlePool pool;
+	KT1::FxDraw::ParticlePoolConfig config;
+	config.max = 2;
+	KT1::FxDraw::InitPool(pool, config);
+	KT1::FxDraw::BirthGate gate;
+	ParticleAdd a;
+	a.birth = 1.0f;
+	a.life = 1.0f;
+	gate.Add(pool, a, {}, 10.0f, 1.0f);
+	for (int i = 0; i < 2; ++i) KT1::FxDraw::AddParticle(pool, a);
+	gate.Run(1.0f, [](const KT1::FxDraw::Vec3&, float) { return false; });
+	KT1_CHECK(pool.slots[0].velLife[3] == 1.0f && pool.slots[1].velLife[3] == 1.0f);
 }
 
 KT1_CASE("NUKE-SWITCHES", "lights, decals, shake and reduce motion") {
@@ -167,8 +207,6 @@ KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any h
 		KT1_CHECK(p.ok && p.effect == nullptr);
 	}
 	s = {};
-	s.depth = 1.0e6f;
-	s.cutScale = 1.0f;
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
 }
@@ -256,8 +294,6 @@ KT1_CASE("NUKE-BODIES-GATE", "water, fog and reduced keep the bodies; a height d
 	Planned(c, s, p);
 	KT1_CHECK(p.bodies == nullptr);
 	s = {};
-	s.depth = 1.0e6f;
-	s.cutScale = 1.0f;
 	Planned(c, s, p);
 	KT1_CHECK(p.ok && p.bodies != nullptr);
 }

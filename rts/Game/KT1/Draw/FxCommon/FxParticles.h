@@ -7,6 +7,7 @@
 #define KT1_FX_PARTICLES_H
 
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <vector>
@@ -107,6 +108,23 @@ float GrowthAt(float age, float grow);
 ParticleLook LookOf(const std::string& name);   // unknown: Smoke
 void InitPool(ParticlePool& pool, const ParticlePoolConfig& config);
 void AddParticle(ParticlePool& pool, const ParticleAdd& p);
+
+// Particles written ahead of their birth whose emitter has a cut-off of its own. PARITY (faf-re CEfxEmitter.cpp:550-560, 610-640, 1139): an
+// emitter compares its view depth with its cut-off on every tick it lives, and lets nothing out while it is past it; what is already out lives on.
+// Seen again while it still emits, it makes up for the ticks it missed, at most 24, with particles of the age they would have (:1149-1170).
+// So each is asked for when it is born; refused, it is hidden, and shown after all if its emitter comes back in time. Its slot (and so the
+// draw order) is given at once.
+class BirthGate {
+public:
+	using Visible = std::function<bool(const Vec3& emitter, float cutoff)>;
+	void Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds);   // cutoff <= 0: never asked for
+	void Run(float now, const Visible& visible);                                             // once a frame, before the pools are drawn
+	void Clear() { waiting.clear(); }                                                        // before the pools are cleared or destroyed
+	size_t Waiting() const { return waiting.size(); }
+private:
+	struct Unborn { ParticlePool* pool = nullptr; int32_t slot = 0; uint32_t serial = 0; float birth = 0.0f, life = 0.0f, cutoff = 0.0f, ends = 0.0f; bool hidden = false; Vec3 emitter; };
+	std::vector<Unborn> waiting;
+};
 // n particles on a sphere of `radius` round the centre, moving in to it over their life (plus the centre's own velocity)
 void Implode(ParticlePool& pool, const Vec3& centre, float radius, int32_t n, float birth, float life, float size0,
 	float size1, const Rgba& color, const Vec3& centreVel, uint32_t seed);

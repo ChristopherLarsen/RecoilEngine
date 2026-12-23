@@ -30,7 +30,7 @@ struct NukeLayer {
 	float drag = 0.0f, gravity = 0.0f, topShorter = 0.0f;
 	bool tangent = false;
 	bool ground = false, water = false;   // not over water; only over water
-	float cutoff = 0.0f;              // elmos of view width at the blast past which it is not thrown; <= 0: thrown from any height
+	float cutoff = 0.0f;              // elmos of view width at the blast past which it lets nothing out, asked at each birth (BirthGate); <= 0: from any height
 	bool extra = false;               // dropped while reduced
 	bool fog = false;                 // drawn without sight
 	bool unitOnly = false;            // a unit-hit set
@@ -96,7 +96,6 @@ struct NukeWave { bool on = false; float r0 = 0.0f, speed = 0.0f, reach = 0.0f, 
 struct NukeState {                    // the viewer's side of one blast
 	bool water = false, reduced = false, fogged = false, lights = true, decals = true, shake = true, reduceMotion = false,
 		unitHit = false;
-	float depth = 0.0f, cutScale = 0.0f;   // of the blast in the view, and what a cut-off is multiplied with (EffectCutScale); 0: no cut-offs
 	NukeWave wave;
 };
 
