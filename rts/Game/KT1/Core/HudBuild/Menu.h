@@ -719,7 +719,8 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (!move.empty()) div("dc-desc", move);
 	if (const auto intel = HudKit::IntelLine(def, c.values); !intel.empty()) div("dc-desc dc-intel", Esc(intel));
 	for (const auto& line: HudKit::MetaLines(def, c.values)) div("dc-desc dc-meta", Esc(line));
-	if (const auto can = Abilities(def); !can.empty()) div("dc-desc", Esc("Abilities: " + can));
+	const auto own = HudKit::RosterAbilities(def, [&](const std::string& key, const std::string& fallback) { return Tx(c, key.c_str(), fallback.c_str()); });
+	if (const auto can = own.empty() ? Abilities(def) : own; !can.empty()) div("dc-desc", Esc("Abilities: " + can));   // none listed: read off the definition
 	return rml;
 }
 

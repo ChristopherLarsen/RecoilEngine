@@ -57,3 +57,14 @@ KT1_CASE("BCARD-02", "time reads 00:00 two-digit minutes; health on every card")
 	c.from = &cheap;                                // a source dearer than the target: never negative
 	KT1_CHECK(Card(small, c).find("Material 0.0 ") != std::string::npos);
 }
+
+KT1_CASE("BCARD-ABILITIES", "PARITY:lua ui/game/unitviewDetail.lua:707-712: the card lists the unit's own ability labels") {
+	Def d = Make(1, 1, 1, 1);
+	d.canFly = true;
+	CardContext c;
+	KT1_CHECK(Card(d, c).find("Abilities: flies") != std::string::npos);   // none listed: read off the definition
+	d.params["abilities"] = "air_defence,radar";
+	KT1_CHECK(Card(d, c).find("Abilities: air defence, radar") != std::string::npos);   // no string: the key itself
+	c.tr = [](const std::string& key, const KT1::Core::HudKit::TextArgs&) { return key == "hud.ability.radar" ? std::string("Radar") : std::string(); };
+	KT1_CHECK(Card(d, c).find("Abilities: air defence, Radar") != std::string::npos);
+}

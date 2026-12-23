@@ -7,6 +7,7 @@
 #include "Format.h"
 #include "Game/KT1/Core/UnitCap/UnitCapCore.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <map>
@@ -70,6 +71,24 @@ struct Def {                              // a unit definition's fields, named a
 		return transportCapacity > 0 && !params.contains("spc_dock_slots") && !params.contains("spc_carry_storage_slots");
 	}
 };
+
+// PARITY: lua/ui/game/unitviewDetail.lua:707-712: a unit's card lists its blueprint's ability labels (Display.Abilities). Ours are the keys of
+// customParams.abilities, each worded by the game's string `hud.ability.<key>`; word(string key, fallback) gives the text.
+template <class Word> std::string RosterAbilities(const Def& d, const Word& word) {
+	const std::string keys = d.Param("abilities");
+	std::string out;
+	for (size_t at = 0; at < keys.size();) {
+		size_t end = keys.find(',', at);
+		if (end == std::string::npos) end = keys.size();
+		const std::string key = keys.substr(at, end - at);
+		at = end + 1;
+		if (key.empty()) continue;
+		std::string fallback = key;
+		std::replace(fallback.begin(), fallback.end(), '_', ' ');   // a key with no string reads as itself
+		out += (out.empty() ? "" : ", ") + word("hud.ability." + key, fallback);
+	}
+	return out;
+}
 
 // class token -> our wording (placeholder wording, UI-BUILD-NOTES 6)
 inline constexpr std::array<std::pair<std::string_view, std::string_view>, 34> CLASSES{{
