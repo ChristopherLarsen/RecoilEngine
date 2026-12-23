@@ -39,7 +39,7 @@ void Readable(int allyTeam, std::vector<Flying>& out) {
 	out.clear();
 	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->piece || !p->weapon) continue;
-		if (allyTeam >= 0 && !DrawSight::ProjectileSeenBy(allyTeam, *p)) continue;
+		if (allyTeam >= 0 && !DrawSight::ProjectileShownBy(allyTeam, *p)) continue;
 		const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 		if (def != nullptr) out.push_back({p->id, def->id, p->pos, p->speed, p->mygravity});
 	}

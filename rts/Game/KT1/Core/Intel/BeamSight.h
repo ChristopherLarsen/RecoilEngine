@@ -20,6 +20,9 @@ namespace KT1::Core::Intel {
 		const bool startSeen = !hitscan && start();
 		return ShotSeen(hitscan, startSeen, startSeen || end());
 	}
+	// RR-5: what is drawn of a shot or an effect of the viewer's own side at a place. Its far-view mark always is; a shot's model
+	// only inside the playable area (PARITY: faf-re UserEntity.cpp:837-843), an effect only on the map (CEfxEmitter.cpp:599)
+	inline bool OwnShown(bool model, bool onMap, bool inPlayable) { return onMap && (!model || inPlayable); }
 }
 
 #endif

@@ -22,6 +22,11 @@ bool PosSeenBy(int allyTeam, const float3& pos);
 // a projectile or effect particle: always of the ally team's own side or when always visible, else by PosSeenBy at its place or
 // the next step's, a beam only at its far end
 bool ProjectileSeenBy(int allyTeam, const CProjectile& p);
+// the same for its model, trail and particles: those of the ally team's own side are not drawn off the map (RR-5). The far-view
+// mark of an own shot is: that goes by ProjectileSeenBy
+bool ProjectileShownBy(int allyTeam, const CProjectile& p);
+// something of the viewer's own side at this place: a model in the playable area, an effect on the map
+bool OwnShown(const float3& pos, bool model);
 // Ground recon for the viewer only: 0 unknown, 1 explored, 2 current vision.
 int ReconAt(float x, float z);
 // the same of the radar (a full view: true)

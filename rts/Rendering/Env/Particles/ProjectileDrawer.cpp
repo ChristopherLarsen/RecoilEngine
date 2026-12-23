@@ -718,11 +718,10 @@ void CProjectileDrawer::LoadWeaponTextures() {
 bool CProjectileDrawer::CanDrawProjectile(const CProjectile* pro, int allyTeam)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	auto& th = teamHandler;
-	if (gu->spectatingFullView || (th.IsValidAllyTeam(allyTeam) && th.Ally(allyTeam, gu->myAllyTeam)))
+	if (gu->spectatingFullView)
 		return true;
-	// KT1 hook: a beam by its far end (07-006), a projectile under water by water vision (DS-000265)
-	return KT1::DrawSight::ProjectileSeenBy(gu->myAllyTeam, *pro);
+	// KT1 hook: a projectile under water by water vision (DS-000265); one of the viewer's own side anywhere on the map (RR-5)
+	return KT1::DrawSight::ProjectileShownBy(gu->myAllyTeam, *pro);
 }
 
 bool CProjectileDrawer::ShouldDrawProjectile(const CProjectile* p, uint8_t thisPassMask)
@@ -801,8 +800,8 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 
 	const FlyingPiece* last = nullptr;
 	for (const FlyingPiece& fp: container) {
-		const bool noLosTst = gu->spectatingFullView || teamHandler.AlliedTeams(gu->myTeam, fp.GetTeam());
-		const bool inAirLos = noLosTst || KT1::DrawSight::PosSeenBy(gu->myAllyTeam, fp.GetPos());
+		const bool inAirLos = gu->spectatingFullView || (teamHandler.AlliedTeams(gu->myTeam, fp.GetTeam()) ?
+			KT1::DrawSight::OwnShown(fp.GetPos(), true) : KT1::DrawSight::PosSeenBy(gu->myAllyTeam, fp.GetPos())); // KT1 hook: RR-5
 
 		if (!inAirLos)
 			continue;

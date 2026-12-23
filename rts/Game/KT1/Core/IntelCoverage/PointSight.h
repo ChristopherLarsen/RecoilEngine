@@ -14,6 +14,14 @@ using WaterSight = Sight;
 template<class Engine>
 bool SeenOr(Sight sight, Engine&& engine) { return sight == Sight::NoRule ? engine() : sight == Sight::Seen; }
 
+// the sight grid covers the map and nothing past it: no army sees a point off the map (PARITY: faf-re CIntelGrid.h:151-161,
+// CIntelGrid.cpp:308-313). `seen`: whether a circle of the army covers the place
+inline bool OnMap(float x, float z, float width, float depth) { return x >= 0 && z >= 0 && x < width && z < depth; }
+template<class Covered>
+Sight GridSight(float x, float z, float width, float depth, Covered&& covered) {
+	return OnMap(x, z, width, depth) && covered() ? Sight::Seen : Sight::Hidden;
+}
+
 // PARITY: INT-002 v3 R3: a point below the water surface is seen by water vision only, any other point by ordinary
 // vision only. The two are asked only when needed.
 template<class Ordinary, class Water>
