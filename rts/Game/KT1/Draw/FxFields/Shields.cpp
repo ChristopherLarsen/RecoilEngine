@@ -2,6 +2,7 @@
 // KT1 engine-free
 // KT1 FxFields: the shield rules (LuaUI/fx/shield_fx.lua).
 
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Draw/FxFields/Shields.h"
 
 #include <algorithm>
@@ -105,6 +106,10 @@ void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& p
 		d = {0.0f, 1.0f, 0.0f};
 		l = 1.0f;
 	}
+	// PARITY: lua/shield.lua CzarShield:CreateImpactEffect: a hit more than 1 map unit above or below makes one large pulse over
+	// the middle, not a patch at the hit. Its cap ends 26 / 2 - 9.5 = 3.5 from the centre, on the hull (CzarEllipsoid: 3.3)
+	const Core::Shields::CzarImpact side = sh.kind == ShieldKind::Czar ? Core::Shields::CzarImpactOf(d.y / ELMOS_PER_MU) : Core::Shields::CzarImpact::Side;
+	if (side != Core::Shields::CzarImpact::Side) d = {0.0f, side == Core::Shields::CzarImpact::Top ? l : -l, 0.0f};
 	d = {d.x / l, d.y / l, d.z / l};
 	if (IsDome(sh.kind) && d.y < c.hemi_min_up) {
 		d.y = c.hemi_min_up;
@@ -183,7 +188,7 @@ float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius) 
 	const float ur = unitRadius > 0.0f ? unitRadius : NO_RADIUS;
 	float r = shield.radius;
 	if (shield.kind == ShieldKind::PersonalBubble) return r;   // its own radius, never unit-sized
-	if (shield.kind == ShieldKind::Personal || r <= 0.0f) r = ur * c.personal_radius;
+	if (shield.kind == ShieldKind::Personal || shield.kind == ShieldKind::Czar || r <= 0.0f) r = ur * c.personal_radius;
 	if (shield.kind == ShieldKind::Transport) r = std::max(r, ur * c.transport_radius);
 	return r;
 }
