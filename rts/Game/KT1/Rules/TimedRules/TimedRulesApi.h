@@ -23,6 +23,7 @@ void ChargeGranted(int32_t unit, int32_t weapon, float want, float share); // th
 
 // GG.Charge.Fire: true when the shot may fire (a complete charge, which it uses). Not live: false.
 bool ChargeFire(int32_t unit, int32_t weapon);
+bool ChargeReady(int32_t unit, int32_t weapon);   // the same question, and the charge stays
 void ChargeWind(int32_t unit, int32_t weapon, float progress);   // the wind-up's look (REQ CMB-001 R3)
 void ChargeGrant(int32_t unit, int32_t weapon, float want, float share);   // the economy's answer to a request
 
@@ -46,6 +47,7 @@ struct Answers {
 	virtual ~Answers() = default;
 	virtual bool Live() const = 0;                                   // switched on, not check
 	virtual bool OnChargeFire(int32_t unit, int32_t weapon) = 0;
+	virtual bool OnChargeReady(int32_t unit, int32_t weapon) = 0;
 	virtual void OnChargeWind(int32_t unit, int32_t weapon, float progress) = 0;
 	virtual void OnSetPulse(int32_t, bool) {}
 	virtual void OnSetStunEnabled(int32_t, bool) {}

@@ -263,6 +263,8 @@ void SetStunEnabled(TimedState& state, int32_t unit, bool on, TimedWorld& world)
 // weapon charge; weapon numbers from 1, and the stun pulse, which is no weapon here, asks as this one
 inline constexpr int32_t PULSE_WEAPON = 0;   // DESIGN
 bool ChargeFire(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world);
+// whether ChargeFire would let the shot go; it takes nothing (a gun asked before its muzzle charge)
+bool ChargeReady(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world);
 void ChargeWind(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float progress, int32_t step,
 	TimedWorld& world);
 // REQ ECO-018 R5: a finished unit's charged weapons start charging at once, idle (the original's IdleState drain);

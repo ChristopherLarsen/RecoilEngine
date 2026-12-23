@@ -24,6 +24,7 @@ struct ShotDef {
 	float pulse = 0;        // beam_on_time or beam_duration, seconds
 	float period = 0;       // beam_period, seconds
 	float clock = 0;        // fire_period, seconds: the original fire clock's turn
+	bool energyFirst = false;   // the charge is a muzzle charge alone: the energy is asked for before it
 	bool again = false;     // the charge repeats before every salvo (SPC-015)
 	bool unpack = false;
 	bool unpacksMoving = false;   // PARITY: WeaponUnpacks without NeedUnpack (DALK003, DSLK004): deploys, fires on the move
@@ -50,6 +51,7 @@ struct ShotWorld {
 	virtual ~ShotWorld() = default;
 	virtual bool HasCharge() = 0;             // the charge rule runs (GG.Charge)
 	virtual void Wind(float progress) = 0;    // look only
+	virtual bool Ready() = 0;                 // the shot's energy is complete; asks only, takes nothing
 	virtual bool Fire() = 0;                  // ECO-018 R3: the shot's energy is complete
 	virtual bool Pay(float energy) = 0;       // without the charge rule: at once from the store
 	virtual float Speed() { return 1; }       // the unit's reload speed (adjacency)
@@ -105,6 +107,16 @@ inline int ClockFrames(float seconds, int fps, float speed) {
 inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
 	if (d.charge > 0) {
 		const int wait = Frames(d.charge, fps);
+		// PARITY:lua DefaultProjectileWeapon.lua 939-943, 1067-1075: the fire call is turned down while the energy is not complete, and only an
+		// accepted one goes on to the muzzle charge. The energy is used as the shot leaves (1152). (A rack charge, 833-852, runs before the call.)
+		if (d.energyFirst && d.cost > 0 && w.HasCharge() && (s.chargeTarget != target || s.readyAt == UNSET)) {
+			s.readyAt = UNSET;   // not charging, so not Busy
+			if (f < s.waitUntil) return true;
+			if (!w.Ready()) {
+				if (d.clock > 0) s.waitUntil = f + ClockFrames(d.clock, fps, w.Speed());
+				return true;
+			}
+		}
 		if (s.chargeTarget != target || s.readyAt == UNSET) { s.chargeTarget = target; s.readyAt = f + wait; s.windSent = false; }
 		if (f < s.readyAt) {
 			if (w.HasCharge()) w.Wind(1 - float(s.readyAt - f) / std::max(1, wait));

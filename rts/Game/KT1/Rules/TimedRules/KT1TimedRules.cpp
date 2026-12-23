@@ -400,6 +400,7 @@ public:
 	}
 	bool portLeavesDone = false;
 	bool OnChargeFire(int32_t u, int32_t n) override { return ChargeFire(state, Cx(), u, n, gs->frameNum, world); }
+	bool OnChargeReady(int32_t u, int32_t n) override { return ChargeReady(state, Cx(), u, n, gs->frameNum, world); }
 	void OnChargeWind(int32_t u, int32_t n, float progress) override { ChargeWind(state, Cx(), u, n, progress, gs->frameNum, world); }
 	void OnSetPulse(int32_t u, bool on) override { Core::TimedRules::SetPulse(state, u, on); }
 	void OnSetStunEnabled(int32_t u, bool on) override { Core::TimedRules::SetStunEnabled(state, u, on, world); }

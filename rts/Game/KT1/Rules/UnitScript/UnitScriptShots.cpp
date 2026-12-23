@@ -40,6 +40,7 @@ struct World final : US::ShotWorld {
 		KT1::TimedRules::ChargeWind(unit->id, weapon + 1, progress);   // numbered from 1, as in Lua
 		if (KT1::Cues::CueSim* sim = KT1::Cues::ActiveSim()) sim->ChargeWind(unit->id, weapon + 1, progress);   // the charge's sound (23-007)
 	}
+	bool Ready() override { return KT1::TimedRules::ChargeReady(unit->id, weapon + 1); }
 	bool Fire() override { return KT1::TimedRules::ChargeFire(unit->id, weapon + 1); }
 	bool Pay(float energy) override { return teamHandler.Team(unit->team)->UseResources({0.0f, energy}); }
 	float Speed() override { return unit->reloadSpeed; }

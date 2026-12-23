@@ -359,6 +359,17 @@ KT1_RATE_CASE("TMR-ECO-018-SAME-STEP", "a charge completed in a step is too late
 	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, step + 1, f.world));
 }
 
+KT1_CASE("TMR-ECO-018-READY", "asking whether the charge is complete takes nothing; the shot does") {
+	Fixture f(30);
+	f.Add(1, At(0, 3));
+	KT1_CHECK(!ChargeReady(f.state, f.cx, 1, 2, 0, f.world));                  // not armed: the first call starts the charge
+	KT1_CHECK(f.state.charge[f.state.units.index.SlotOf(1)][1].charging);
+	ChargeSet(f.state, f.cx, 1, 2, 30.0f, f.world);
+	KT1_CHECK(ChargeReady(f.state, f.cx, 1, 2, 1, f.world) && ChargeReady(f.state, f.cx, 1, 2, 2, f.world));
+	KT1_CHECK(f.world.fired.empty());
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, 3, f.world) && !ChargeReady(f.state, f.cx, 1, 2, 4, f.world));
+}
+
 KT1_RATE_CASE("TMR-ECO-018-CROWD", "beside others a charge of two seconds takes 13 times as long at 75 % supply and 25 times at 50 %") {
 	// PARITY:faf-re CEconomyEvent.cpp:708-744, CEconomy.cpp:236-242, 458-459: each settle pays its share of the tick's rest
 	const int sps = testCase.StepsPerSecond();

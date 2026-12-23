@@ -360,9 +360,8 @@ static float PulseTick(const TimedContext& cx, float owed) {
 	return Economy::PayTick(cx.params.pulse.drain / static_cast<float>(Economy::PAY_TICKS), owed);
 }
 
-bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
-	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
-	if (c == nullptr) return true;
+// the gun is asked for a shot: whether its charge is complete. A gun not armed yet starts here
+static bool ChargeFull(ChargeSlot* c, const TimedContext& cx, int32_t step) {
 	if (!c->started) {                                                                           // R5: not armed (no finish seen): first target
 		c->started = true;
 		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost; else c->charging = true;
@@ -370,7 +369,18 @@ bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 	// PARITY:RE a tick asks the guns first (CArmyImpl.cpp 1320-1322, the stage of CAiAttackerImpl.cpp 482-483) and pays the energy events after
 	// that (Sim.cpp 10662-10664, Unit::MotionTick): a charge that completes in this step is too late for this step's shot
 	if (c->fullStep != NONE && c->fullStep == step) return false;
-	if (c->drawn >= ChargeCost(cx, *c) - cx.params.chargeReadyEpsilon) {
+	return c->drawn >= ChargeCost(cx, *c) - cx.params.chargeReadyEpsilon;
+}
+
+bool ChargeReady(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
+	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
+	return c == nullptr || ChargeFull(c, cx, step);
+}
+
+bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
+	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
+	if (c == nullptr) return true;
+	if (ChargeFull(c, cx, step)) {
 		// PARITY: lua sim/weapons/DefaultBeamWeapon.lua RackSalvoFireReadyState: a beam the economy cannot carry at the shot goes
 		// idle with its charge already spent
 		const ChargeSpec& spec = cx.defs.charges[c->weaponDef];

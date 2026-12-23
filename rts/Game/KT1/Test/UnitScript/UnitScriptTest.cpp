@@ -39,6 +39,8 @@ struct World final : ShotWorld {
 	int fired = 0;
 	bool HasCharge() override { return charge; }
 	void Wind(float p) override { wound = p; }
+	bool Ready() override { ++asked; return full; }
+	int asked = 0;
 	bool Fire() override { fired += full ? 1 : 0; return full; }
 	float speed = 1;
 	float Speed() override { return speed; }
@@ -251,6 +253,32 @@ KT1_CASE("UNITSCRIPT-ENERGY-REFUSED", "a gun asked before its energy is complete
 	KT1_CHECK(Block(d, s, 2, 1496, 30, w));
 	w.full = true;
 	KT1_CHECK(Block(d, s, 2, 1694, 30, w) && !Block(d, s, 2, 1695, 30, w));
+}
+
+KT1_CASE("UNITSCRIPT-ENERGY-MUZZLE", "a gun with a muzzle charge is asked for its energy before that charge, and charges only once it has it") {
+	ShotDef d;   // T3-ARTY-Y: 2.5 s of muzzle charge, a turn of 20 s; its reload is the turn less the charge
+	d.charge = 2.5f;
+	d.clock = 20;
+	d.cost = 17000;
+	d.again = d.energyFirst = true;
+	ShotState s;
+	World w;
+	w.charge = true;
+	KT1_CHECK(BlockSalvo(d, s, 1, 925, 30, w) && w.asked == 1 && s.readyAt == 1000);
+	KT1_CHECK(BlockSalvo(d, s, 1, 999, 30, w) && w.asked == 1 && w.fired == 0);   // asked once, used with the shot
+	KT1_CHECK(!BlockSalvo(d, s, 1, 1000, 30, w) && w.fired == 1);
+	w.full = false;
+	w.wound = -1;
+	KT1_CHECK(BlockSalvo(d, s, 1, 1525, 30, w) && w.asked == 2);                  // the next call: not complete
+	KT1_CHECK(s.readyAt == UNSET && w.wound == -1);                               // no charge runs, so the unit is not busy
+	w.full = true;                                                               // complete 19 s after the shot, inside what was the charge
+	KT1_CHECK(BlockSalvo(d, s, 1, 1600, 30, w) && BlockSalvo(d, s, 2, 2124, 30, w) && w.asked == 2 && w.fired == 1);
+	KT1_CHECK(BlockSalvo(d, s, 2, 2125, 30, w) && w.asked == 3 && w.wound == 0);
+	KT1_CHECK(BlockSalvo(d, s, 2, 2199, 30, w) && !BlockSalvo(d, s, 2, 2200, 30, w) && w.fired == 2);   // 40 s after the first
+	d.energyFirst = false;                                                       // a rack charge runs first and is asked after it
+	s = ShotState();
+	w.full = false;
+	KT1_CHECK(BlockSalvo(d, s, 1, 3000, 30, w) && s.readyAt == 3075 && w.asked == 3);
 }
 
 KT1_CASE("UNITSCRIPT-BEAM-TARGET", "a new target does not restart a pulsed beam's period") {
