@@ -3,8 +3,7 @@
 //
 // Replaces:   hud_orderribbons' Draw for both looks: its queue reads, grouping, slots and GL4 draw. The widget stays loaded:
 //             its Draw (called from hud_orderlines DrawWorld, the place the Lua drew) calls DrawRibbons while the system is on,
-//             and the engine draws the move preview after them (RibbonPreviewDraw.cpp; the formation preview too, from SetPreview
-//             and DrawPreview); its UnitCommand, UnitCmdDone, UnitIdle and UnitDestroyed hand the event over (RibbonEvent), and
+//             and the engine draws the move preview after them (RibbonPreviewDraw.cpp); its UnitCommand, UnitCmdDone, UnitIdle and UnitDestroyed hand the event over (RibbonEvent), and
 //             its UnitCreated of a ferry beacon (RibbonEvent with beacon true). Part 2: the ferry routes (ScanFerries, EmitFerry).
 //             Part 3: the Path look follows the first estimated leg and rounds mixed-order joints.
 // Reads:      DrawView (TeamUnits, Status, UnitCommands, UnitDefInfo, UnitDefParam place_x/place_z, UnitDefModelRadius, the
@@ -688,6 +687,7 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
 	in.sameWidget = flag("sameWidget");
+	in.drawPathPreview = flag("drawPathPreview"); in.pathPreview = flag("pathPreview");
 	in.queue = flag("queue"); in.pathLook = flag("pathLook");
 	in.probeCaptureQueues = flag("probeCaptureQueues");
 	in.probeMidInstances = flag("probeMidInstances");
@@ -698,7 +698,7 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	lua_pop(L, 1);
 	lua_getfield(L, 1, "previewSelected");
 	if (lua_istable(L, -1)) {
-		const int limit = static_cast<int>(std::min<size_t>(lua_objlen(L, -1), Previews::MeanMax));
+		const int limit = static_cast<int>(lua_objlen(L, -1));
 		in.previewSelection.reserve(limit);
 		for (int i = 1; i <= limit; ++i) {
 			lua_rawgeti(L, -1, i);
