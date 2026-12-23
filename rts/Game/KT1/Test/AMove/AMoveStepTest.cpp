@@ -504,6 +504,16 @@ KT1_RATE_CASE("AM-BUILDER-HOLD", "on hold fire an armed builder leaves the enemy
 	run.Step();
 	KT1_CHECK(run.ModeOf(1) == Mode::Route);
 	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
+	run.world.At(1).own = {Ord::OwnKind::Reclaim, 9};    // the step is now at the front: the enemy does not end it
+	run.world.At(1).front = {false, 9};
+	const Ord::UnitId own[] = {1};
+	run.Step(own);
+	run.Steps(4 * run.params.tick + 4);                  // several picks
+	KT1_CHECK(run.state.stepping.Contains(1));
+	KT1_CHECK_EQ(run.world.Take(), std::string(""));
+	run.world.At(1).holds = false;                       // on free fire the next pick ends it
+	run.Steps(2 * run.params.tick + 4);
+	KT1_CHECK(run.world.At(1).own.kind == Ord::OwnKind::None);
 }
 
 KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slowest one's speed until their task ends") {

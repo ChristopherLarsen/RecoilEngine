@@ -151,7 +151,8 @@ namespace {
 		float x = 0, z = 0;
 		w.port.Position(unit, x, z);
 		w.state.events.push_back({unit, EventKind::PickDue});
-		if (PickEnemy(w, unit, x, z).target != Orders::NO_UNIT) {
+		// OR7: on hold fire no enemy is found (Tick), so none ends the step
+		if (!w.port.HoldsFire(unit) && PickEnemy(w, unit, x, z).target != Orders::NO_UNIT) {
 			w.port.RemoveOrder(unit, own.tag);
 			w.port.DropOwnStep(unit);
 		}
