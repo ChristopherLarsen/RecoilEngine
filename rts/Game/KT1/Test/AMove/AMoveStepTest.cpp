@@ -200,26 +200,33 @@ KT1_RATE_CASE("AM-NO-RUSH", "DS-000268: an attack-move passes over a threat outs
 	KT1_CHECK_EQ(run.TargetOf(1), 2);
 }
 
-KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in sight halts a ground unit, never an aircraft") {
+KT1_RATE_CASE("AM-PICK-UNARMED", "OR1c PARITY:CAiAttackerImpl.cpp:806-1010: an unarmed enemy is fought by rank as any other; a wall is passed by") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier());
 	run.world.Add(2, 300, 0, Worker(), 1);
 	run.world.Add(3, 200, 0, Worker(), 1);
+	run.world.Add(4, 100, 0, Worker(), 1).wall = true;
 	run.Start(1, 1000, 0);
 	run.world.Take();
 	run.Step();
-	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
 	KT1_CHECK_EQ(run.TargetOf(1), 3);
-	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
-	run.world.At(1).def.Set(Ord::DefFlag::CanFly, true);
+	run.world.At(3).rank = 5;                    // the guns would rather have the farther one, and armed or not is not asked
+	run.world.Add(5, 250, 0, Soldier(), 1).rank = 5;
+	++run.now;
 	Walker w = run.W();
-	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).harmless, Ord::NO_UNIT);
+	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).target, 2);
+	for (const int id : {2, 3, 5}) run.world.At(id).alive = false;
+	++w.now;
+	const Choice c = PickEnemy(w, 1, 0, 0);      // the wall alone: neither a fight nor a halt
+	KT1_CHECK_EQ(c.target, Ord::NO_UNIT);
+	KT1_CHECK_EQ(c.harmless, Ord::NO_UNIT);
 }
 
-KT1_RATE_CASE("AM-RADAR-FIGHT", "OR1c: a contact never seen is fought, armed or not; one known to be unarmed is driven past; without a contact nothing is") {
+KT1_RATE_CASE("AM-RADAR-FIGHT", "OR1c: a contact is fought, armed or not, seen before or never; without a contact nothing is") {
 	struct { Ord::DefFacts def; Sight radar; Mode mode; } const cases[] = {
 		{Soldier(), Sight::Blip, Mode::Fight},       {Worker(), Sight::Blip, Mode::Fight},
-		{Soldier(), Sight::SeenBefore, Mode::Fight}, {Worker(), Sight::SeenBefore, Mode::Route},
+		{Soldier(), Sight::SeenBefore, Mode::Fight}, {Worker(), Sight::SeenBefore, Mode::Fight},
 		{Soldier(), Sight::None, Mode::Route},       {Worker(), Sight::None, Mode::Route},
 	};
 	for (const auto& c : cases) {

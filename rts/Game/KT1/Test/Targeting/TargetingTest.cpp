@@ -247,6 +247,12 @@ KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on h
 	KT1_CHECK(BestKey(c, 1, 4, kind, rank) && kind == 0 && rank == 1);
 	KT1_CHECK(BestKey(c, 1, 2, kind, rank) && kind == 0 && rank == 2);   // def kinds only: no layer test
 	KT1_CHECK(!BestKey(c, 4, 1, kind, rank));
+	TargetingDefs walls = d;                          // OR1c PARITY:CAiAttackerImpl.cpp:881 BENIGN
+	walls.units[4].barrier = true;
+	KT1_CHECK(!BestKey({walls, p}, 1, 4, kind, rank));
+	w.u[1].fire = 2;
+	walls.units[w.u[10].def].barrier = true;
+	KT1_CHECK(Engage({walls, p}, 1, 10, true, 0, w).found);   // an order on one stands
 }
 
 KT1_RATE_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can take is refused, the reason left on the unit") {
