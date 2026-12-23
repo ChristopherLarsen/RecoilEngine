@@ -102,7 +102,7 @@ Refusal LayerOf(const LayerReach& r, int32_t t, const TargetingContext& c, Targe
 	const bool hasPos = world.Position(t, pos);
 	const Layer layer = world.MovementLayer(t);
 	// no position: the Lua's `y and ...` is false, the land rule stands in
-	return LayerCheck(r, td != nullptr && td->air && !world.Landed(t), layer, hasPos ? pos[1] : 0, hasPos ? world.Height(t) : 0);
+	return LayerCheck(r, td != nullptr && td->air && !world.Landed(t), layer, hasPos ? pos[1] : 0, hasPos ? world.Height(t) : 0, td != nullptr && td->air);
 }
 
 bool Overkill(const TargetingParams& p) { return p.overkillFactor > 0; }
@@ -241,12 +241,13 @@ void BuildGunRanks(TargetingDefs& d, const std::vector<ClassName>& priorities) {
 }
 
 // Lua LayerOK (REQ CMB-018 R1-R4, CMB-019 R3, R6)
-Refusal LayerCheck(const LayerReach& w, bool targetAir, Layer layer, float y, float height) {
+Refusal LayerCheck(const LayerReach& w, bool targetAir, Layer layer, float y, float height, bool aircraft) {
 	if (targetAir) {
 		if (w.below) return Refusal::BelowWaterOnly;
 		return w.air ? Refusal::None : Refusal::NoAirTarget;
 	}
-	if (w.noGround) return Refusal::AirToAirOnly;
+	// PARITY: a gun for aircraft only that lists the ground layers takes a landed one (unit/core/UnitWeapon.cpp:417-507)
+	if (w.noGround && !(aircraft && w.surface)) return Refusal::AirToAirOnly;
 	if (layer == Layer::Unknown) layer = (y + height < 0) ? Layer::Sub : Layer::Land;   // the fallback height rule
 	switch (layer) {
 		case Layer::Seabed:

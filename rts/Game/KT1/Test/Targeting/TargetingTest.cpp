@@ -178,6 +178,10 @@ KT1_RATE_CASE("TGT-LAYER", "CMB-018, CMB-019: layers and their refusal reasons")
 	KT1_CHECK(LayerCheck(floorGun, false, Layer::Seabed, -30, 10) == Refusal::None);
 	LayerReach aa; aa.air = true; aa.noGround = true;
 	KT1_CHECK(LayerCheck(aa, false, Layer::Land, 0, 10) == Refusal::AirToAirOnly);
+	KT1_CHECK(LayerCheck(aa, false, Layer::Land, 0, 10, true) == Refusal::AirToAirOnly);        // a landed aircraft, but the gun lists the air only
+	LayerReach fighter = aa; fighter.surface = true;                                            // pr-roster-02: air, land and water, aircraft only
+	KT1_CHECK(LayerCheck(fighter, false, Layer::Land, 0, 10, true) == Refusal::None);
+	KT1_CHECK(LayerCheck(fighter, false, Layer::Land, 0, 10) == Refusal::AirToAirOnly);         // a tank
 	KT1_CHECK_EQ(std::string(RefusalName(Refusal::CannotTarget)), std::string("cannot_target"));
 }
 

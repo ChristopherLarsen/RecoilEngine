@@ -251,6 +251,28 @@ KT1_CASE("PRJ-TURN-LOSS", "PARITY:BAL-TRACK: a turn costs a shot with accelerati
 	KT1_CHECK(std::fabs(fly(0, 10) - 4) < 1e-3f);
 }
 
+KT1_CASE("PRJ-OWN-DRAW", "PARITY:engine (Projectile.cpp:403-405): a shot's turn rate and acceleration are drawn once, evenly to either side, where its data gives a range; without one it starts as every other") {
+	const auto made = [&testCase](float turnRandom, float accelRandom) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0;
+		m.turn = 0.2f; m.accel = 0.05f; m.top = 8;
+		m.turnRandom = turnRandom;
+		m.accelRandom = accelRandom;
+		Field w;
+		w.units[2] = {{4000, 50, 0}, {}, 1};
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+		w.draws = {1, 0};
+		s.Created(10, 1, MISSILE, 1, w);
+		KT1_CHECK(w.shots[10].vel.x == 4 && w.shots[10].vel.z == 0);   // no spread in speed or heading
+		return s.flights.at(10);
+	};
+	const Flight plain = made(0, 0), own = made(0.1f, 0.02f);
+	KT1_CHECK(!plain.turn && !plain.accel);
+	KT1_CHECK(own.turn && Near(*own.turn, 0.3f, 1e-6f));
+	KT1_CHECK(own.accel && Near(*own.accel, 0.03f, 1e-6f));
+}
+
 KT1_CASE("PRJ-PUSH", "an unguided shot with its own acceleration starts at its speed and gains to its top speed, on its heading") {
 	ProjectileState s = Make();
 	s.specs[MISSILE].steer = false;

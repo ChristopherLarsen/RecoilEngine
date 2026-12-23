@@ -54,6 +54,7 @@ struct Spec {
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
 	float vary = 0;                // each shot's speed and heading differ by up to this share
+	float turnRandom = 0, accelRandom = 0;   // each shot's turn rate and acceleration differ by up to this, evenly drawn (radians a step; elmos a step squared)
 	float top = 0, accel = 0;      // a shot that starts at `speed` and speeds up to `top` (elmos a step, a step squared)
 	float range = 0;               // DS-000039: the weapon's range (elmos), for a speeding-up shot's lifetime
 	int32_t lostLife = 0;          // steps a steered shot lives on once its target is gone and it has no new one; 0: it flies out its own life
@@ -159,6 +160,7 @@ struct Flight {
 	std::optional<float> zig;      // a split torpedo's own weave
 	std::optional<int32_t> zigEvery;
 	std::optional<float> turn;     // set by another rule (a lure, a redirect): radians a step, in place of the def's
+	std::optional<float> accel;    // its own acceleration (accelRandom), in place of the def's
 	float launchDist = 0;          // 07-018: elmos to the aim point at launch
 	bool terminal = false;         // 07-018: latched terminal shrink (once on, stays on)
 	// the tests read these
@@ -252,6 +254,10 @@ public:
 	bool Slowing(int32_t pro) const {   // it lost its target and slows down: nothing may speed it up
 		const auto it = flights.find(pro);
 		return it != flights.end() && it->second.lostAt >= 0;
+	}
+	bool Steers(int32_t pro) const {   // Steer sets its speed too
+		const auto it = flights.find(pro);
+		return it != flights.end() && specs[it->second.def].steer;
 	}
 
 private:

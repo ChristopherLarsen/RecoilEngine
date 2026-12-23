@@ -14,7 +14,8 @@ namespace KT1::Core::Defence {
 void DefenceState::MissileCreated(int32_t projectile, int32_t ally, float health, MissileKind kind) {
 	auto at = std::lower_bound(missiles.begin(), missiles.end(), projectile,
 		[](const Missile& m, int32_t p) { return m.projectile < p; });
-	const Missile m{projectile, ally, health, kind};
+	Missile m{projectile, ally, health, kind};
+	m.cap = ShooterCap(health);
 	if (at != missiles.end() && at->projectile == projectile) *at = m;
 	else missiles.insert(at, m);
 }
@@ -24,6 +25,7 @@ void DefenceState::MissileGone(int32_t projectile) {
 		[projectile](const Missile& m) { return m.projectile == projectile; }), missiles.end());
 	// the id can be given to a new projectile: no interceptor keeps it
 	for (Interceptor& i : interceptors) if (i.target == projectile) i.target = NONE;
+	for (Defender& d : defenders) for (Gun& g : d.guns) if (g.target == projectile) g.target = NONE;
 }
 
 void DefenceState::FlareCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef) {
@@ -87,7 +89,6 @@ void DefenceState::DefenderCreated(int32_t unit, const std::vector<std::pair<int
 void DefenceState::DefenderGone(int32_t unit) {
 	defenders.erase(std::remove_if(defenders.begin(), defenders.end(),
 		[unit](const Defender& d) { return d.unit == unit; }), defenders.end());
-	sharedReady.erase(unit);
 	// Pending callbacks can outlive their source. Keep the event and its
 	// deadline, but release the unit ID before another unit inherits it.
 	for (Missile& m : missiles) {
@@ -97,6 +98,50 @@ void DefenceState::DefenderGone(int32_t unit) {
 	for (Flare& f : flares) if (f.launcher == unit) f.launcher = NONE;
 	for (Charge& c : charges) if (c.launcher == unit) c.launcher = NONE;
 	for (Interceptor& i : interceptors) if (i.launcher == unit) i.launcher = NONE;
+}
+
+namespace {
+
+// PARITY:engine a weapon with nothing to shoot at looks for a target once every check interval, not every step; units begin at different steps
+bool LooksAt(const DefenceWeapon& w, int32_t unit, int32_t f) { return w.scan <= 1 || (f + unit) % w.scan == 0; }
+
+// calls fn(gun, weapon) for each of the unit's roster guns
+template <class State, class Fn>
+void EachRoster(State& state, int32_t unit, Fn fn) {
+	const auto at = std::lower_bound(state.defenders.begin(), state.defenders.end(), unit, [](const Defender& d, int32_t u) { return d.unit < u; });
+	if (at == state.defenders.end() || at->unit != unit) return;
+	for (auto& g : at->guns) {
+		const DefenceWeapon& w = state.weapons[static_cast<size_t>(g.weaponDef)];
+		if (w.roster) fn(g, w);
+	}
+}
+
+} // namespace
+
+int32_t DefenceState::RosterReady(int32_t unit) const {
+	int32_t first = NONE;
+	EachRoster(*this, unit, [&](const Gun& g, const DefenceWeapon&) { first = first == NONE ? g.ready : std::min(first, g.ready); });
+	return std::max(0, first);
+}
+
+void DefenceState::SetRosterReady(int32_t unit, int32_t step) {
+	EachRoster(*this, unit, [step](Gun& g, const DefenceWeapon&) { g.ready = step; });
+}
+
+bool DefenceState::RosterLooks(int32_t unit, int32_t f) const {
+	bool looks = false;
+	EachRoster(*this, unit, [&](const Gun&, const DefenceWeapon& w) { looks = looks || LooksAt(w, unit, f); });
+	return looks;
+}
+
+int32_t DefenceState::FireRoster(int32_t unit, int32_t f, int32_t period) {
+	int32_t fired = 0;
+	EachRoster(*this, unit, [&](Gun& g, const DefenceWeapon&) {
+		if (f < g.ready) return;
+		g.ready = f + period;
+		++fired;
+	});
+	return fired;
 }
 
 namespace {
@@ -230,16 +275,34 @@ void RedirectMissile(DefenceState& state, int32_t unit, int32_t ally, int32_t ta
 	if (old == nullptr || old->redirected) return;   // PARITY: a missile is redirected once; the shot is spent
 	const float health = old->health;
 	const MissileKind kind = old->kind;
+	const int32_t cap = old->cap;
 	int32_t launcher = NONE;
 	const int32_t made = world.Redirect(unit, target, launcher);
 	if (made == NONE) return;
 	state.MissileGone(target);
 	state.MissileCreated(made, ally, health, kind);
 	Missile* m = FindMissile(state, made);
+	m->cap = cap;
 	m->redirected = true;
 	m->launcher = unit;
 	m->returnTo = launcher;
 	m->returnAt = f + std::max<int32_t>(1, static_cast<int32_t>(std::floor(REDIRECT_RETURN_S * sps + 0.5f)));
+}
+
+// a unit counts once on a missile, whichever of its guns shoot at it
+bool Holds(const Defender& d, int32_t projectile, const Gun* but) {
+	return std::any_of(d.guns.begin(), d.guns.end(), [&](const Gun& g) { return &g != but && g.target == projectile; });
+}
+
+void CountShooters(DefenceState& state) {
+	for (Missile& m : state.missiles) m.shooters = 0;
+	for (const Defender& d : state.defenders) {
+		for (size_t i = 0; i < d.guns.size(); ++i) {
+			const int32_t at = d.guns[i].target;
+			if (at == NONE || std::any_of(d.guns.begin(), d.guns.begin() + static_cast<std::ptrdiff_t>(i), [at](const Gun& g) { return g.target == at; })) continue;
+			if (Missile* m = FindMissile(state, at)) ++m->shooters;
+		}
+	}
 }
 
 } // namespace
@@ -353,6 +416,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			if (m.lure == charge.projectile) world.LureAim(m.projectile, cp);
 		}
 	}
+	CountShooters(state);
 	for (size_t di = 0; di < state.defenders.size(); ++di) {
 		Defender& d = state.defenders[di];
 		const int32_t u = d.unit;
@@ -361,23 +425,41 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 		const int32_t ally = world.AllyTeam(u);
 		for (Gun& g : d.guns) {
 			const DefenceWeapon& w = state.weapons[g.weaponDef];
-			const bool shared = w.roster && state.shares;
-			if (f < g.ready || (shared && f < state.SharedReady(u)) || world.Inactive(u)) continue;
+			// level distance to a missile of its kind and another side, in reach; below 0: none such
+			const auto reach = [&](const Missile& m) {
+				float p[3];
+				if (m.ally == ally || m.kind != w.kind || !hasPos || !world.MissilePosition(m.projectile, p)) return -1.0f;
+				const float dx = p[0] - up[0], dz = p[2] - up[2];
+				const float dist = std::sqrt(dx * dx + dz * dz);
+				return dist <= w.range && dist >= w.minRange ? dist : -1.0f;
+			};
+			if (g.target != NONE) {
+				Missile* held = FindMissile(state, g.target);
+				if (held == nullptr || reach(*held) < 0) {
+					if (held != nullptr && !Holds(d, g.target, &g)) --held->shooters;
+					g.target = NONE;
+				}
+			}
+			if (world.Inactive(u)) continue;
 			if (w.seabedOnly && (!hasPos || up[1] >= 0)) continue;   // PARITY: a walker's charges fire from the Seabed layer only
 			// PARITY: no torpedo defence has Land among the layers it fires from (a walking destroyer drops no charges); no reload is spent
 			if (w.kind == MissileKind::Torpedo && world.OnLand(u)) continue;
-			// R1: the enemy missile nearest the defence, inside its range (ascending id: C-PRJ-1)
-			int32_t best = NONE;
-			float bestD = 0;
-			for (const Missile& m : state.missiles) {
-				if (m.ally == ally || m.kind != w.kind) continue;
-				float p[3];
-				if (!world.MissilePosition(m.projectile, p) || !hasPos) continue;
-				const float dx = p[0] - up[0], dz = p[2] - up[2];
-				const float dist = std::sqrt(dx * dx + dz * dz);
-				if (dist <= w.range && dist >= w.minRange && (best == NONE || dist < bestD)) { best = m.projectile; bestD = dist; }
+			// R1: the enemy missile nearest the defence, inside its range (ascending id: C-PRJ-1), that has a place free
+			if (g.target == NONE) {
+				if (!LooksAt(w, u, f) || (w.roster && world.Elsewhere(u))) continue;
+				Missile* nearest = nullptr;
+				float nearestD = 0;
+				for (Missile& m : state.missiles) {
+					if (m.shooters >= m.cap) continue;
+					const float dist = reach(m);
+					if (dist >= 0 && (nearest == nullptr || dist < nearestD)) { nearest = &m; nearestD = dist; }
+				}
+				if (nearest == nullptr) continue;
+				if (!Holds(d, nearest->projectile, &g)) ++nearest->shooters;
+				g.target = nearest->projectile;
 			}
-			if (best == NONE) continue;
+			if (f < g.ready) continue;
+			const int32_t best = g.target;
 			// PARITY: every muzzle of the firing launches at the weapon's one target; those left over once it is dead are spent
 			const int32_t shots = std::max<int32_t>(1, w.shots);
 			for (int32_t k = 0; k < shots; ++k) world.Shot(u, f, best);
@@ -410,7 +492,6 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			const int32_t over = world.PeriodOverride(u);
 			const int32_t period = over != NONE ? over : w.period;
 			g.ready = f + period + values.extraSteps;
-			if (shared) state.sharedReady[u] = std::max(state.SharedReady(u), f + period);
 			if (state.missiles.empty()) return;
 		}
 	}

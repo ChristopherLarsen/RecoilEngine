@@ -1,22 +1,49 @@
 #pragma once
-// DS-000054: the original's unit-wide weapon Busy lock. A weapon in the middle of a salvo holds its unit busy
-// unless it is NotExclusive (customparams not_exclusive = "1"); while the unit is busy no other weapon starts firing.
+// DS-000054, CO1: the original's unit-wide Busy flag. A weapon holds its unit busy through its charge, its salvo and its
+// rack reload, and while it unpacks and packs, unless it is NotExclusive (customparams not_exclusive = "1"); while the
+// unit is busy no other weapon starts firing.
+// PARITY:lua DefaultProjectileWeapon (RackSalvoChargeState, RackSalvoFiringState, RackSalvoReloadState and the two
+// unpack states set the flag; RackSalvoFireReadyState and IdleState clear it), faf-re UnitWeapon::CanFire reads it
+#include <algorithm>
 #include <cstddef>
 
 namespace Core::Projectiles {
 
-inline bool HoldsBusy(int salvoLeft, bool notExclusive) { return salvoLeft > 0 && !notExclusive; }
+// PARITY: a state's script runs after the weapons of its tick have fired, so weapons that are ready in the same tick
+// (three frames here) all start; only later ones wait
+constexpr int BUSY_TICK = 3;
+// PARITY: a ready weapon resets its target after 1 / RateOfFire + 3 seconds, and that clears the flag
+constexpr int BUSY_RESET = 90;
 
-// any weapon other than `self` holds the unit busy; Weapons: indexable, each with salvoLeft and notExclusive via `get`
-template <class List, class Get>
-bool BusyByOther(const List& weapons, std::size_t self, Get get) {
-	for (std::size_t i = 0; i < weapons.size(); ++i) {
-		if (i == self) continue;
-		int salvoLeft = 0;
-		bool notExclusive = false;
-		get(weapons[i], salvoLeft, notExclusive);
-		if (HoldsBusy(salvoLeft, notExclusive)) return true;
-	}
+struct BusyHold { int from = 0, until = 0; };   // frames; the salvo itself is read from salvoLeft
+
+// a hold until the frame `until`; at once when it follows the weapon's own hold (a charge after the rack reload)
+inline void ExtendHold(BusyHold& h, int frame, int until, bool atOnce) {
+	if (h.until < frame) h.from = atOnce ? frame : frame + BUSY_TICK;
+	h.until = std::max(h.until, until);
+}
+
+// a salvo starts: the other weapons of this tick still go
+inline void StartHold(BusyHold& h, int frame) { h.from = frame + BUSY_TICK; h.until = frame; }
+
+// the last shot has left: the rack reloads. The original waits out the salvo delay after the last shot too
+inline void RackHold(BusyHold& h, int frame, int salvoDelay, int rackReload) {
+	if (rackReload > 0) { h.from = frame; h.until = frame + salvoDelay + rackReload; }
+}
+
+// `burning`: a beam in the middle of its lifetime. Its firing state is over once the beam is lit, so it holds nothing
+inline bool HoldsBusy(int salvoLeft, bool burning, bool notExclusive, const BusyHold& h, int frame) {
+	return !notExclusive && frame >= h.from && ((salvoLeft > 0 && !burning) || frame < h.until);
+}
+
+// a weapon that has stood ready long enough has reset its target, and fires past another's hold
+inline bool PastHold(int readyAt, int salvoSpan, int frame) { return frame >= readyAt + salvoSpan + BUSY_RESET; }
+
+// any weapon other than `self` holds the unit busy; holds(weapon) reads one
+template <class List, class Holds>
+bool BusyByOther(const List& weapons, std::size_t self, Holds holds) {
+	for (std::size_t i = 0; i < weapons.size(); ++i)
+		if (i != self && holds(weapons[i])) return true;
 	return false;
 }
 

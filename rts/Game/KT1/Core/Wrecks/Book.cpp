@@ -150,6 +150,10 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	if (refunded || death.noOverkill || Get(noOverkill, death.unit)) {   // PROVISIONAL: reclaimed, a death without overkill
 		overkill = 0;
 		result.usedNoOverkill = true;
+	} else if (def.overkill) {
+		overkill = *def.overkill;
+	} else if (def.overkillAshore && !u.airborne && !(world.Ground(u.x, u.z) < 0 || u.y < 0)) {
+		overkill = *def.overkillAshore;
 	}
 	if (overkill > values.overkillLimit) return Outcome::Overkill;
 	// PARITY: Unit.lua CreateWreckage makes nothing at an overkill ratio above 1, whatever the limit (recheck 02-081)

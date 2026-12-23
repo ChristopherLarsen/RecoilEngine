@@ -171,6 +171,7 @@ void ReadDefs(TG::TargetingDefs& defs, const TG::TargetingConfig& cfg) {
 	}
 	TG::BuildRanks(defs);
 	const WeaponDef* gun = weaponDefHandler->GetWeaponDef(cfg.command_gun.weapon);
+	if (gun != nullptr && Param(gun->customParams, "scan_interval") != nullptr) gun = nullptr;   // it picks as every other gun does: no rule of its own
 	defs.gunWeaponDef = (gun != nullptr) ? gun->id : TG::NONE;
 	if (gun != nullptr && static_cast<size_t>(gun->id) < defs.weapons.size()) defs.weapons[gun->id].commandGun = true;
 	TG::BuildGunRanks(defs, cfg.command_gun.priorities);

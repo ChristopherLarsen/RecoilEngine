@@ -1574,6 +1574,16 @@ bool CMobileCAI::MobileAutoGenerateTarget()
 }
 
 
+// KT1 hook: pr-roster-03 (PARITY: AutoInitiateAttackCommand, unit/tasks/CAcquireTargetTask.cpp:374-620, 850-895): only a gun with the
+// flag turns its own pick into an attack of the whole aircraft; the escort guns of a bomber or a transport just fire
+static bool KT1MayInitiate(const CUnit* owner, const CWeapon* w)
+{
+	if (!owner->unitDef->canfly)
+		return true;
+	const auto it = w->weaponDef->customParams.find("auto_initiate");
+	return it != w->weaponDef->customParams.end() && it->second == "1";
+}
+
 bool CMobileCAI::GenerateAttackCmd()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1620,7 +1630,12 @@ bool CMobileCAI::GenerateAttackCmd()
 	} else {
 		if (newAttackTargetId < 0 && owner->fireState >= FIRESTATE_FIREATWILL && (gs->frameNum >= lastIdleCheck + 10)) {
 			// try getting target from weapons
+			bool everyGun = true;
 			for (CWeapon* w: owner->weapons) {
+				if (!KT1MayInitiate(owner, w)) {
+					everyGun = false;
+					continue;
+				}
 				const SWeaponTarget& wTgt = w->GetCurrentTarget();
 
 				// no current target, and nothing to auto-target
@@ -1639,7 +1654,8 @@ bool CMobileCAI::GenerateAttackCmd()
 			// get target from wherever
 			// supcom: not for a weapon whose target the engine step owns while its gun holds none: the game refuses every result
 			// then (SupComTargeting::GunIdle), so the search could not give an order (SIM-CUTS-RANKED R-E)
-			if (newAttackTargetId < 0 && !SupComTargeting::GunIdle(wpn)) {
+			// KT1: nor for an aircraft with a gun that may not start an attack: the search does not say which gun it is for
+			if (newAttackTargetId < 0 && everyGun && !SupComTargeting::GunIdle(wpn)) {
 				tgt = CGameHelper::GetClosestValidTarget(owner->pos, searchRadius, owner->allyteam, this);
 
 				if (tgt != nullptr && eventHandler.AllowWeaponTarget(owner->id, tgt->id, wpn->weaponNum, wpn->weaponDef->id, nullptr))

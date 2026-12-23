@@ -18,7 +18,7 @@ namespace {
 using namespace KT1::Core::Wrecks;
 
 // unit defs of the cases
-constexpr int T1 = 0, T2 = 1, T3 = 2, GIANT = 3, STRUCTURE = 4, SHIP = 5, NOLEAVE = 6, OWN = 7;
+constexpr int T1 = 0, T2 = 1, T3 = 2, GIANT = 3, STRUCTURE = 4, SHIP = 5, NOLEAVE = 6, OWN = 7, SPIDER = 8, WALKSHIP = 9;
 constexpr int WRECK_DEF = 90, OWN_DEF = 91;
 constexpr int LAND = 20;       // our own unit ids from here
 constexpr int PAST = 100;      // steps: past every delay of the cases
@@ -111,7 +111,7 @@ struct Fake: World {
 };
 
 std::vector<DefFacts> Defs() {
-	std::vector<DefFacts> defs(8);
+	std::vector<DefFacts> defs(10);
 	for (DefFacts& d : defs) {
 		d.leaves = true;
 		d.wreck = WRECK_DEF;
@@ -124,6 +124,10 @@ std::vector<DefFacts> Defs() {
 	defs[NOLEAVE].leaves = false;
 	defs[OWN].ownModel = true;
 	defs[OWN].wreck = OWN_DEF;
+	defs[SPIDER].tier = 4;
+	defs[SPIDER].overkill = 0.1f;
+	defs[WALKSHIP].ship = true;
+	defs[WALKSHIP].overkillAshore = 0.0f;
 	return defs;
 }
 
@@ -227,6 +231,23 @@ KT1_CASE("WRECK-VALUES", "ECO-009 A to D and I: mass, energy and health by tier,
 		KT1_CHECK_MSG(Near(got.wreck.health, 300), r.id);
 		KT1_CHECK(got.wreck.water == r.water && got.wreck.heading == 77);
 	}
+}
+
+KT1_CASE("WRECK-OWN-OVERKILL", "a death script's own overkill share counts instead of the hit's: always, or ashore only (URL0402_script.lua:244, URS0201_script.lua:129-160)") {
+	const Row rows[] = {{"spider, no overkill", SPIDER, 0, 1, false, 28.8f, 90}, {"spider, any overkill", SPIDER, 3, 1, false, 28.8f, 90},
+		{"ship ashore", WALKSHIP, 3, 1, false, 80, 100}, {"ship at sea", WALKSHIP, 0.25f, 1, true, 30, 37.5f}};
+	for (const Row& r : rows) {
+		Game g;
+		g.world.ground = r.water ? -40.0f : 0.0f;
+		g.Spawn(LAND, r.built, r.water ? -40.0f : 0.0f);
+		const Result got = g.Kill(LAND, r.def, 0, r.over);
+		KT1_CHECK_MSG(got.outcome == Outcome::Pending, r.id);
+		KT1_CHECK_MSG(Near(got.wreck.metal, r.metal) && Near(got.wreck.energy, r.energy), r.id);
+	}
+	Game sunk;
+	sunk.world.ground = -40;
+	sunk.Spawn(LAND, 1, -40);
+	KT1_CHECK(sunk.Kill(LAND, WALKSHIP, 0, 3).outcome == Outcome::Overkill);
 }
 
 KT1_CASE("WRECK-VETERAN-HEALTH", "DS-000172: a veteran's raised maximum does not reach its wreck; overkill still reads it") {

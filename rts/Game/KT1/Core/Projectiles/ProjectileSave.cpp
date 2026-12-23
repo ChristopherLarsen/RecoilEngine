@@ -29,10 +29,10 @@ void PutFlight(Writer& w, const Flight& f) {
 	PutV(w, f.off);
 	PutV(w, f.lastOff);
 	for (const auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) PutOptI(w, *v);
-	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt, &f.turn}) Registry::PutOptional(w, *v);
+	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt, &f.turn, &f.accel}) Registry::PutOptional(w, *v);
 }
 
-bool GetFlight(Reader& r, Flight& f) {
+bool GetFlight(Reader& r, Flight& f, uint32_t version) {
 	for (int32_t* v : {&f.def, &f.created, &f.unit, &f.wetFrame, &f.offsets, &f.askAt, &f.endAt, &f.lostAt}) *v = r.I32();
 	for (bool* v : {&f.wet, &f.lost, &f.dirOwn, &f.terminal}) *v = r.Bool();
 	for (float* v : {&f.y0, &f.extraG, &f.airSpeed, &f.bx, &f.bz, &f.launchDist}) *v = r.F32();
@@ -41,6 +41,7 @@ bool GetFlight(Reader& r, Flight& f) {
 	f.lastOff = GetV(r);
 	for (auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) *v = GetOptI(r);
 	for (auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt, &f.turn}) *v = Registry::GetOptional(r);
+	if (version >= 7) f.accel = Registry::GetOptional(r);
 	return r.Ok();
 }
 
@@ -57,11 +58,11 @@ void SaveProjectiles(const ProjectileState& state, Writer& w) {
 	Registry::PutMap(w, state.origCollide, [&w](bool on) { w.Bool(on); });
 }
 
-bool LoadProjectiles(ProjectileState& state, Reader& r) {
+bool LoadProjectiles(ProjectileState& state, Reader& r, uint32_t version) {
 	// Keep the live maps together until all five have been decoded and validated.
 	ProjectileState restored;
 	const bool flights = Registry::GetMap(r, restored.flights, [&](int32_t id, Flight& f) {
-		return id >= 0 && GetFlight(r, f) && Registry::InRange(f.def, state.specs.size()) && state.specs[f.def].flight;
+		return id >= 0 && GetFlight(r, f, version) && Registry::InRange(f.def, state.specs.size()) && state.specs[f.def].flight;
 	});
 	if (!flights) return false;
 	const bool lists = Registry::GetMap(r, restored.passList, [&](int32_t id, Pass& p) {

@@ -36,6 +36,8 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/GameHelper.h"
 #include "Lua/LuaHandle.h"
+#include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
@@ -148,6 +150,41 @@ public:
 		if (const auto* sc = dynamic_cast<const CSupComGroundMoveType*>(x->moveType)) return std::strcmp(sc->GetLayerName(), "air") == 0;
 		if (const auto* air = dynamic_cast<const AAirMoveType*>(x->moveType)) return air->aircraftState != AAirMoveType::AIRCRAFT_LANDED;
 		return false;
+	}
+	// the model's own ground points, foot_1.. of a walker or wheel_1.. of a tracked giant, looked up once per model
+	const std::vector<int>& FootPieces(const CUnit& x) {
+		const auto [it, fresh] = footPieces.try_emplace(x.model);
+		if (fresh && x.model != nullptr) {
+			for (const char* kind : {"foot_", "wheel_"}) {
+				for (int i = 1; it->second.size() < static_cast<size_t>(FOOTFALLS); ++i) {
+					const size_t piece = x.model->FindPieceOffset(kind + std::to_string(i));
+					if (piece == size_t(-1)) break;
+					it->second.push_back(static_cast<int>(piece));
+				}
+				if (!it->second.empty()) break;
+			}
+		}
+		return it->second;
+	}
+	std::map<const S3DModel*, std::vector<int>> footPieces;   // looked up only, never walked: the order of pointers does not matter
+
+	bool OnSeabed(int32_t u) override {
+		const CUnit* x = U(u);
+		const auto* sc = x != nullptr ? dynamic_cast<const CSupComGroundMoveType*>(x->moveType) : nullptr;
+		return sc != nullptr && sc->OnSeabed();
+	}
+	int32_t FootPoints(int32_t u) override {
+		const CUnit* x = U(u);
+		return x != nullptr ? static_cast<int32_t>(FootPieces(*x).size()) : 0;
+	}
+	bool FootPoint(int32_t u, int32_t i, float (&p)[3]) override {
+		const CUnit* x = U(u);
+		if (x == nullptr) return false;
+		const std::vector<int>& pieces = FootPieces(*x);
+		if (i < 0 || static_cast<size_t>(i) >= pieces.size()) return false;
+		const float3 at = x->GetObjectSpacePos(x->localModel.GetRawPiecePos(pieces[static_cast<size_t>(i)]));
+		p[0] = at.x; p[1] = CGround::GetHeightReal(at.x, at.z); p[2] = at.z;
+		return true;
 	}
 	bool HasOrder(int32_t u) override {
 		const CUnit* x = U(u);
@@ -560,7 +597,7 @@ private:
 				if (!fc.Matches(eco, roster) || fc.amount <= 0 || fc.radius_mu <= 0) continue;
 				u.footfallAmount = fc.amount;
 				u.footfallRadiusElmos = fc.radius_mu * config.elmos_per_mu;
-				u.footfallStepElmos = u.footfallRadiusElmos * 2.0f / static_cast<float>(fc.feet > 0 ? fc.feet : 2);
+				u.footfallStepElmos = (fc.cycle_mu > 0 ? fc.cycle_mu * config.elmos_per_mu : u.footfallRadiusElmos * 2.0f) / static_cast<float>(fc.feet > 0 ? fc.feet : 2);
 			}
 			footfallerDefs += u.footfallAmount > 0 ? 1 : 0;
 			for (const TreadCrushConfig& tc : config.treadCrushes) {

@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/TimedRules/TimedSave.h"
 #include "Game/KT1/Core/TimedRules/TimedState.h"
 
+#include <array>
 #include <cmath>
 #include <map>
 #include <string>
@@ -80,7 +81,11 @@ struct FakeWorld : TimedWorld {
 			if (std::sqrt(dx * dx + dy * dy + dz * dz) - u.radius <= r) out.push_back(it->first);
 		}
 	}
-	bool bodies = false;
+	bool bodies = false, seabed = false;
+	std::vector<std::array<float, 2>> feet;      // the model's points, in the world
+	int32_t FootPoints(int32_t) override { return static_cast<int32_t>(feet.size()); }
+	bool FootPoint(int32_t, int32_t i, float (&p)[3]) override { p[0] = feet.at(i)[0]; p[1] = 0; p[2] = feet.at(i)[1]; return true; }
+	bool OnSeabed(int32_t) override { return seabed; }
 	bool DamageActive() override { return damageLive; }
 	float ArmourMult(int32_t def, const char* type) override {
 		armourTypes.push_back(type != nullptr ? type : "");
@@ -151,7 +156,7 @@ KT1_CASE("TMR-CRUSH-ROSTER", "generated units match built-in foot and tread rule
 	KT1_CHECK(tread.Matches("UEL0401", false));
 	KT1_CHECK(tread.Matches("T4-LAND-MEGA-A", true));
 	KT1_CHECK(!tread.Matches("T4-LAND-MEGA-A", false));
-	KT1_CHECK(tread.amount == 400.0f && tread.radius_mu == 1.2f && tread.pulse_s == 0.5f);
+	KT1_CHECK(tread.amount == 400.0f && tread.radius_mu == 1.2f && tread.pulse_s == 0.4f);
 	const FootfallConfig explicitRow{"URL0402", 80, 1, 2};
 	KT1_CHECK(!explicitRow.Matches("T4-LAND-MEGA-B-X", true));
 	KT1_CHECK(!explicitRow.Matches("", true));
@@ -305,6 +310,32 @@ KT1_CASE("TMR-FOOTFALL-BODY", "a foot hits whatever its sphere touches with its 
 	f.MoveTo(1, 10, step);
 	KT1_CHECK_EQ(Hits(f.world, 2), 1);
 	KT1_CHECK_EQ(Hits(f.world, 3), 0);
+}
+
+KT1_CASE("TMR-FOOTFALL-POINTS", "the footfalls go round the model's own points in turn, whatever their number; none on the seabed; the roster's way per footfall is the original's walk cycle over its feet") {
+	KT1_CHECK_EQ(NextFootfall(1), -1);
+	int32_t side = 1;
+	for (int32_t i = 0; i < 2 * FOOTFALLS; ++i) {
+		side = NextFootfall(side);
+		KT1_CHECK_EQ(FootfallIndex(side), i % FOOTFALLS);
+	}
+	Fixture f;
+	f.world.feet = {{100, 0}, {200, 0}, {300, 0}};
+	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;
+	f.Add(1, w);
+	f.Add(2, At(100, 0, 2)); f.Add(3, At(200, 0, 2)); f.Add(4, At(300, 0, 2));
+	int32_t step = 0;
+	f.Run(step);
+	for (const float x : {10.0f, 20.0f, 30.0f, 40.0f}) f.MoveTo(1, x, step);
+	KT1_CHECK_EQ(Hits(f.world, 2), 2);
+	KT1_CHECK_EQ(Hits(f.world, 3), 1);
+	KT1_CHECK_EQ(Hits(f.world, 4), 1);
+	f.world.seabed = true;
+	f.MoveTo(1, 50, step);
+	KT1_CHECK_EQ(static_cast<int>(f.world.damaged.size()), 4);
+	const TimedRulesConfig config;   // 2.4 x 1.667, 2.5 x 1.207, 2 x 3.241, 2.5 x 2.5 map units
+	const float cycle[] = {4.0f, 3.02f, 6.48f, 6.25f};
+	for (size_t i = 0; i < 4; ++i) KT1_CHECK_EQ(config.footfalls.at(i).cycle_mu, cycle[i]);
 }
 
 KT1_CASE("TMR-FOOTFALL-SAVE", "DS-000256: a save keeps each footfaller's last position, travel and side, so the next foot lands at the step and on the side of the unbroken walk") {

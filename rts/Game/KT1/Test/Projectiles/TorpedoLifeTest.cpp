@@ -42,3 +42,11 @@ KT1_CASE("PRJ-LASER-LIFE", "a laser cannon's shot lives as long as its own fligh
 	KT1_CHECK_EQ(LaserLife(40, 0, false), 40);    // no flight time of its own
 	KT1_CHECK_EQ(LaserLife(40, 90, true), 40);    // one that bursts at its range still does
 }
+
+KT1_CASE("PRJ-TORPEDO-GAIN", "a torpedo gains its own acceleration up to its top speed; a steered one or one without gains nothing here") {
+	KT1_CHECK_EQ(TorpedoSpeed(1.0f, false, 0.5f, 4.0f), 1.5f);
+	KT1_CHECK_EQ(TorpedoSpeed(3.75f, false, 0.5f, 4.0f), 4.0f);
+	KT1_CHECK_EQ(TorpedoSpeed(5.0f, false, 0.5f, 4.0f), 5.0f);
+	KT1_CHECK_EQ(TorpedoSpeed(1.0f, true, 0.5f, 4.0f), 1.0f);
+	KT1_CHECK_EQ(TorpedoSpeed(1.0f, false, 0.0f, 4.0f), 1.0f);
+}

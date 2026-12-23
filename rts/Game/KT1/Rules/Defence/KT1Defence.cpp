@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Defence (version 1). Missile and torpedo defence (REQ CMB-015 v1, CMB-025 v1): a defence weapon shoots the nearest
-// enemy missile of its kind in range, one per fire period. Ported from cmb_defence.lua as the Lua has it (LUA-FREE S22).
+// enemy missile of its kind in range that has a place free for one more shooter, one per fire period. Ported from cmb_defence.lua as the Lua has it (LUA-FREE S22).
 //
 // Replaces:   the rules of LuaRules/Gadgets/cmb_defence.lua, which hands its call-ins over (same call-in, same layer 0)
 //             and keeps GG.CmbDefence as a bridge
@@ -51,6 +51,7 @@
 #include "Game/KT1/Rules/Defence/TorpedoDefence.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -168,6 +169,7 @@ public:
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
 		return u != nullptr && std::string_view(SupComLayer::Name(*u)) == "land";
 	}
+	bool Elsewhere(int32_t unit) override { return SiloApi::Aims(unit); }
 	int32_t AllyTeam(int32_t unit) override {
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
 		return u != nullptr ? u->allyteam : NONE;
@@ -379,7 +381,6 @@ public:
 	void Start() override {
 		ReadDefs();
 		values.stepsPerSecond = Core::Rate::StepsPerSecond();
-		state.shares = true;   // the silo rule's defences share the guns' ready steps
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {
 		LuaPass p{"Missile defence", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed", "UnitCreated", "UnitDestroyed"}, {}, {}};
@@ -404,8 +405,9 @@ public:
 
 	uint32_t SaveVersion() const override { return DF::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { DF::SaveDefence(state, out); }
+	uint32_t MinLoadVersion() const override { return DF::MIN_SAVE_VERSION; }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return version == DF::SAVE_VERSION && SwitchMode() == Mode::On && DF::LoadDefence(state, in);
+		return version >= DF::MIN_SAVE_VERSION && version <= DF::SAVE_VERSION && SwitchMode() == Mode::On && DF::LoadDefence(state, in, version);
 	}
 
 	void PushLua(lua_State* L) override {
@@ -480,6 +482,7 @@ private:
 		state.defends[id] = true;
 		w.range = wd.range;
 		w.period = Period(ParamNumber(cp, "fire_period", wd.reload));
+		w.scan = Period(ParamNumber(cp, "scan_interval", 0));   // PARITY: the weapon's TargetCheckInterval; none: every step
 		w.damage = wd.damages.Get(0);
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
@@ -644,21 +647,22 @@ public:
 		DefenceRule* r = static_cast<DefenceRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled()) ? r : nullptr;
 	}
-	std::map<int32_t, int32_t>& SharedReady() { return state.sharedReady; }
-	void Share() { state.shares = true; }
+	DF::DefenceState& State() { return state; }
+	bool Aims(int32_t unit) const {
+		const auto d = std::lower_bound(state.defenders.begin(), state.defenders.end(), unit, [](const DF::Defender& x, int32_t u) { return x.unit < u; });
+		if (d == state.defenders.end() || d->unit != unit) return false;
+		return std::any_of(d->guns.begin(), d->guns.end(), [this](const DF::Gun& g) { return g.target != NONE && state.weapons[static_cast<size_t>(g.weaponDef)].roster; });
+	}
 
 private:
 	static int LShareOn(lua_State* L) {
-		if (DefenceRule* r = Self(L)) r->state.shares = true;
-		return 0;
+		return 0;   // each gun has its own clock
 	}
 
 	static int LAbmReady(lua_State* L) {
 		DefenceRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const auto it = r->state.sharedReady.find(luaL_checkint(L, 1));
-		if (it == r->state.sharedReady.end()) return 0;
-		lua_pushnumber(L, it->second);
+		lua_pushnumber(L, r->state.RosterReady(luaL_checkint(L, 1)));
 		return 1;
 	}
 
@@ -666,8 +670,7 @@ private:
 		DefenceRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const int unit = luaL_checkint(L, 1);
-		if (lua_isnumber(L, 2)) r->state.sharedReady[unit] = lua_toint(L, 2);
-		else r->state.sharedReady.erase(unit);
+		r->state.SetRosterReady(unit, lua_isnumber(L, 2) ? lua_toint(L, 2) : 0);
 		return 0;
 	}
 
@@ -689,15 +692,13 @@ private:
 
 namespace DefenceApi {
 bool Active() { return DefenceRule::Live() != nullptr; }
-void ShareOn() { if (DefenceRule* r = DefenceRule::Live()) r->Share(); }
 int32_t AbmReady(int32_t unit) {
 	DefenceRule* r = DefenceRule::Live();
-	if (r == nullptr) return 0;
-	const auto it = r->SharedReady().find(unit);
-	return it != r->SharedReady().end() ? it->second : 0;
+	return r != nullptr ? r->State().RosterReady(unit) : 0;
 }
-void SetAbmReady(int32_t unit, int32_t step) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady()[unit] = step; }
-void ForgetAbm(int32_t unit) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady().erase(unit); }
+bool AbmLooks(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->State().RosterLooks(unit, step); }
+int32_t FireAbm(int32_t unit, int32_t step, int32_t period) { DefenceRule* r = DefenceRule::Live(); return r != nullptr ? r->State().FireRoster(unit, step, period) : 0; }
+bool Aims(int32_t unit) { const DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Aims(unit); }
 } // namespace DefenceApi
 
 KT1_REGISTER_SYSTEM(Defence, 4730, DefenceRule)

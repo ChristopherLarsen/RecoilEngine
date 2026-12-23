@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_SILO_STATE_H
 #define KT1_CORE_SILO_STATE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -13,7 +14,7 @@
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight)
+constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -72,11 +73,13 @@ struct Def {
 	std::optional<float> zigMu;   // 07-018: the missile's weave in map units; none: no weave
 	int32_t weaponDef = -1;   // DS-000217: the weapon its impact is reported as; DESIGN: -1 none, no report
 	FlightDef flight;
+	int32_t prjCap = 0;   // how many units may shoot at its missile, where the data says so; 0: ShooterCap's rule
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
 			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef);
 		a.Since(6, flight);   // DESIGN: save version 6
+		a.Since(7, prjCap);   // DESIGN: save version 7
 	}
 };
 // CMD-008 v6: a command unit's missile upgrade brings a silo while it is installed. byWeapon: per weapon in the unit's
@@ -149,12 +152,19 @@ struct Missile {
 	std::optional<Shot> shot;
 	std::map<int32_t, int32_t> engageable;   // defence -> the frame the missile became engageable by it
 	float sy = 0;                            // the launcher's height, elmos
+	int32_t cap = 1;                         // the most units that shoot at it at one time
+	std::vector<int32_t> shooters;           // the units that do: a defence from taking it as target, an interceptor silo while its shot flies
+	std::vector<Shot> more;                  // the shots at it beside `shot`, which is the one drawn
 	std::vector<float> way, up;              // MissilePath.h: every tenth of a second from launch, its share of the way and its height; empty: the straight line
 	template<class A> void Walk(A& a) {
 		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
 			target, icptX, icptZ, health, aim, shot, engageable);
 		a.Since(6, sy, way, up);   // DESIGN: save version 6
+		a.Since(7, cap, shooters, more);   // DESIGN: save version 7
 	}
+	bool ShotAtBy(int32_t unit) const { return std::find(shooters.begin(), shooters.end(), unit) != shooters.end(); }
+	bool HasPlace() const { return shooters.size() < static_cast<size_t>(cap); }
+	void Leave(int32_t unit) { std::erase(shooters, unit); }
 	bool Alive() const { return dead == 0; }
 };
 struct Icpt {
@@ -214,6 +224,7 @@ struct State {
 	const Def& Of(int32_t def) const;
 	void Purge(int32_t frame);   // forgets what ended before the step before and nothing follows any more
 	void ReuseUnit(int32_t unit);
+	void ShooterGone(int32_t unit);   // its place on a missile is free again
 };
 
 // Effective cost divisor for this step. Zero when no work remains to request.
@@ -267,6 +278,11 @@ bool Hittable(const Missile& m, int32_t f, int32_t after);
 // health reaches 0 or below, and the call returns true then. A survivor's defence shot is spent and cleared, so the defence
 // engages it again after its period (the caller releases an interceptor's claim on it the same way)
 bool DamageMissile(Missile& m, float damage, Dead how);
+// the same for one of the shots in `more`: the others fly on. It ends the missile: it becomes the one drawn
+bool DamageByMore(Missile& m, size_t which, float damage);
+// PARITY: a missile's own number says how many units may shoot at it: a tactical one's is its health, a strategic one's 1, unless
+// its data says otherwise
+int32_t ShooterCap(const Def& def, int32_t kind, float health);
 // the point an interceptor steers at: where the missile will be when reached
 void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float zigMu, SinFn sine, float& x, float& z);
 

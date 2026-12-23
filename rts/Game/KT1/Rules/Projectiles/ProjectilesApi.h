@@ -16,6 +16,7 @@ bool SetZigZagAmplitude(int32_t projectile, float amplitude);   // elmos
 bool SetZigZagInterval(int32_t projectile, int32_t everySteps); // steps; 0 disables the weave
 bool SetTurn(int32_t projectile, float radiansPerStep);     // its own turn rate from now on; a climb it was in ends
 bool Slowing(int32_t projectile);                           // it lost its target and slows to a stop
+bool Steers(int32_t projectile);                            // the rule sets its heading and speed
 
 } // namespace KT1::ProjectilesApi
 

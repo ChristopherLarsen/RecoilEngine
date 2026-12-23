@@ -230,7 +230,9 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		const float3& at = target != nullptr ? target->pos : aimed.groundPos;
 		if (US::TooClose(w->rangeMin, at.x - unit->pos.x, at.z - unit->pos.z)) return true;
 	}
-	return US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
+	const bool blocked = US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
+	if (blocked && w->shot.charge > 0 && f < s.readyAt) unit->weapons[weapon]->Kt1HoldBusy(gs->frameNum + s.readyAt - f);   // CO1: the unit is busy while it charges
+	return blocked;
 }
 
 // The rail breech and its marker live inside the armour. Cast only on fire,

@@ -178,7 +178,6 @@ void Silo::Start() {
 		std::abort();
 	}
 	BuildDefs();
-	DefenceApi::ShareOn();
 	consumer = Economy::AddConsumer(NAME, this, &Silo::Granted);
 }
 
@@ -230,7 +229,7 @@ void Silo::Destroyed(int32_t u) {
 	state.silos.erase(u);
 	state.queuedAt.erase(u);
 	loopRaisedAt.erase(u);
-	DefenceApi::ForgetAbm(u);
+	state.ShooterGone(u);
 }
 
 // CMD-008 v6: as the original's enhancement scripts do, removal (and the nuke replacing the tactical missile) drops the
@@ -286,6 +285,7 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	m.team = u->team;
 	m.ally = u->allyteam;
 	m.def = s.def;
+	m.cap = SI::ShooterCap(d0, m.kind, d0.prjHealth);
 	m.health = d0.prjHealth;   // 07-026: the missile starts with its weapon's prj_health (0 = none)
 	m.x = x; m.y = y; m.z = z;
 	m.orderFrame = f;
@@ -544,6 +544,13 @@ float Progress(int unit) {
 bool Launching(int unit, float holdS) {
 	const Silo* r = Silo::Find();
 	return r != nullptr && r->Launching(unit, holdS);
+}
+bool Aims(int unit) {
+	const Silo* r = Silo::Find();
+	return r != nullptr && std::any_of(r->state.missiles.begin(), r->state.missiles.end(), [r, unit](int32_t id) {
+		const auto it = r->state.all.find(id);
+		return it != r->state.all.end() && it->second.kind == static_cast<int32_t>(SI::Kind::Tactical) && it->second.ShotAtBy(unit);
+	});
 }
 void Upgraded(int unit) {
 	if (Silo* r = Silo::Find()) r->Upgraded(unit);

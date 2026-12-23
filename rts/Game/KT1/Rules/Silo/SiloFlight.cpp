@@ -284,7 +284,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	int32_t pick = 0, pickAt = 0;
 	for (const int32_t id : state.missiles) {
 		Missile& m = state.all[id];
-		if (!SI::Hittable(m, f, after) || teamHandler.AlliedTeams(u->team, m.team)) continue;
+		if (!SI::Hittable(m, f, after) || m.ShotAtBy(unit) || teamHandler.AlliedTeams(u->team, m.team)) continue;
 		float mx, mz;
 		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > d.rmax + SI::EPS) continue;
@@ -315,6 +315,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	m.icpt = state.nextIcpt++;
 	state.allIcpt[m.icpt] = i;
 	state.interceptors.push_back(m.icpt);
+	m.shooters.push_back(unit);
 }
 
 void Silo::Engage(int32_t f) {
@@ -371,7 +372,10 @@ bool Silo::FlyOne(int32_t f, int32_t, SI::Icpt& i) {
 		m.icptFrame = f;
 		m.icptX = mx;
 		m.icptZ = mz;
-	} else m.icpt = 0;   // it flies on: another interceptor may engage it again
+	} else {   // it flies on: another interceptor may engage it again
+		m.Leave(i.by);
+		if (m.shooters.empty()) m.icpt = 0;
+	}
 	i.result = HIT;
 	i.x = mx;
 	i.z = mz;
@@ -382,22 +386,34 @@ void Silo::Fly(int32_t f) {
 	std::erase_if(state.interceptors, [&](int32_t id) { return FlyOne(f, id, state.allIcpt[id]); });
 }
 
-void Silo::ShotStep(Missile& m, int32_t f) const {   // CMB-015 R3: the defence shot in flight
-	SI::Shot& sh = *m.shot;
-	const float dx = m.gx - sh.x, dz = m.gz - sh.z;
-	const float d = std::sqrt(dx * dx + dz * dz);
-	if (d <= sh.speed) {
-		sh.x = m.gx;
-		sh.z = m.gz;
-		sh.frame = f;
-		// 07-026 (CMB-015 v1 R4): the shot takes the defence weapon's damage off the missile; shot down only at 0 or below,
-		// and a survivor's shot is cleared (in DamageMissile) so the defence engages it again after its period
-		const CUnit* b = Unit(sh.by);
-		const float damage = b != nullptr ? state.Of(b->unitDef->id).abmDamage : 0;
-		SI::DamageMissile(m, damage, SI::Dead::ShotDown);
-	} else {
+// CMB-015 R3: the defence shots in flight. 07-026 (CMB-015 v1 R4): each takes its weapon's damage off the missile; it is shot down
+// only at 0 or below. A survivor's shot is spent (DamageMissile), and the defence fires again after its period
+void Silo::ShotStep(Missile& m, int32_t f) const {
+	const auto arrives = [&m, f](SI::Shot& sh) {
+		const float dx = m.gx - sh.x, dz = m.gz - sh.z;
+		const float d = std::sqrt(dx * dx + dz * dz);
+		if (d <= sh.speed) {
+			sh.x = m.gx;
+			sh.z = m.gz;
+			sh.frame = f;
+			return true;
+		}
 		sh.x = sh.x + dx / d * sh.speed;
 		sh.z = sh.z + dz / d * sh.speed;
+		return false;
+	};
+	const auto damage = [this](const SI::Shot& sh) {
+		const CUnit* b = Unit(sh.by);
+		return b != nullptr ? state.Of(b->unitDef->id).abmDamage : 0.0f;
+	};
+	if (m.shot && arrives(*m.shot)) SI::DamageMissile(m, damage(*m.shot), SI::Dead::ShotDown);
+	for (size_t k = 0; k < m.more.size() && m.Alive();) {
+		if (arrives(m.more[k])) SI::DamageByMore(m, k, damage(m.more[k]));
+		else ++k;
+	}
+	if (m.Alive() && !m.shot && !m.more.empty()) {   // the next one is drawn
+		m.shot = m.more.front();
+		m.more.erase(m.more.begin());
 	}
 }
 
@@ -423,7 +439,7 @@ void Silo::Missiles(int32_t f) {
 			if (had && m.Alive() && ShieldsApi::MissileStop(prev, at, m.ally, Unit(m.owner) != nullptr ? m.owner : -1, amount, now ? heights : nullptr))
 				m.dead = static_cast<int32_t>(SI::Dead::Hit);
 		}
-		if (m.shot && m.Alive()) ShotStep(m, f);
+		if ((m.shot || !m.more.empty()) && m.Alive()) ShotStep(m, f);
 		if (m.Alive() && f >= m.hitFrame) {
 			m.dead = static_cast<int32_t>(SI::Dead::Hit);
 			Hit(m);
@@ -446,20 +462,40 @@ void Silo::Missiles(int32_t f) {
 	}
 }
 
-// CMB-015 R1, R2: a ready defence fires at the missile in range that will hit soonest and no shot is after
+// CMB-015 R1, R2: a defence takes the nearest missile in range with a place free for one more shooter, keeps it until it is gone or
+// out of reach (while it reloads too, PARITY:engine), and fires at it whenever it is ready
 void Silo::Defences(int32_t f) {
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		const Def& a = state.Of(u->unitDef->id);
-		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
-		Missile* best = nullptr;
+		if (!a.abmRange) continue;
+		// how far a tactical missile of another side is; below 0: it can't be shot at
+		const auto reach = [&](const Missile& m) {
+			if (m.kind != static_cast<int32_t>(SI::Kind::Tactical) || !m.Alive() || m.redirected || m.ally == u->allyteam || !m.hasG || f < m.launchFrame) return -1.0f;
+			const float dist = SI::Dist(u->pos.x, u->pos.z, m.gx, m.gz);
+			return dist <= *a.abmRange ? dist : -1.0f;
+		};
+		Missile* held = nullptr;
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];
-			if (m.kind != static_cast<int32_t>(SI::Kind::Tactical) || m.shot || !m.Alive() || m.redirected || m.ally == u->allyteam || !m.hasG || f < m.launchFrame) continue;
-			if (SI::Dist(u->pos.x, u->pos.z, m.gx, m.gz) > *a.abmRange) continue;
-			if (best == nullptr || m.hitFrame < best->hitFrame || (m.hitFrame == best->hitFrame && m.launchFrame < best->launchFrame)) best = &m;
+			if (!m.ShotAtBy(u->id)) continue;
+			if (reach(m) < 0) m.Leave(u->id);
+			else held = &m;
 		}
-		if (best == nullptr) continue;
-		DefenceApi::SetAbmReady(u->id, f + a.abmPeriod);
+		if (!u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
+		if (held == nullptr) {
+			if (!DefenceApi::AbmLooks(u->id, f) || DefenceApi::Aims(u->id)) continue;   // it shoots at a missile of the other kind
+			float heldD = 0;
+			for (const int32_t id : state.missiles) {
+				Missile& m = state.all[id];
+				if (!m.HasPlace()) continue;
+				const float dist = reach(m);
+				if (dist >= 0 && (held == nullptr || dist < heldD)) { held = &m; heldD = dist; }
+			}
+			if (held == nullptr) continue;
+			held->shooters.push_back(u->id);
+		}
+		const int32_t shots = DefenceApi::FireAbm(u->id, f, a.abmPeriod);
+		if (shots == 0) continue;
 		SI::Shot s;
 		s.by = u->id;
 		s.ally = u->allyteam;
@@ -467,7 +503,10 @@ void Silo::Defences(int32_t f) {
 		s.sx = s.x = u->pos.x;
 		s.sz = s.z = u->pos.z;
 		s.speed = a.abmSpeed;
-		best->shot = s;
+		for (int32_t k = 0; k < shots; ++k) {
+			if (held->shot) held->more.push_back(s);
+			else held->shot = s;
+		}
 	}
 }
 

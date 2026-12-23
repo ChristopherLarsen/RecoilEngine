@@ -53,6 +53,12 @@ struct ChargeSpec {
 	bool beam = false;                      // a beam starts no charge the economy cannot carry (the original's EconomySupportsBeam)
 };
 
+// the footfalls of a walker in order: seeded 1, then -1, 2, -2, 3, ... round after FOOTFALLS of them (a multiple of every number of points used)
+constexpr int32_t FOOTFALLS = 240;
+inline constexpr int32_t FOOTFALL_LAST = FOOTFALLS / 2 + 1;
+inline constexpr int32_t NextFootfall(int32_t side) { return side >= FOOTFALL_LAST ? -1 : side > 0 ? -side : 1 - side; }
+inline constexpr int32_t FootfallIndex(int32_t side) { return side < 0 ? -2 * side - 2 : 2 * side - 3; }   // from 0; of a footfall, not of the seed
+
 struct UnitTimed {
 	std::vector<int32_t> classes;           // target_classes and the extra classes, as class ids
 	std::array<int32_t, MAX_UNIT_WEAPONS> weapons{};   // weapon def by weapon number - 1; 0: no weapon
@@ -127,6 +133,10 @@ public:
 	}
 	// the original's area damage hits props too: wrecks and other non-plant features the sphere touches; plants are left to PlantFall's own contact
 	virtual void DamageFeaturesInBlast(const float (&/*pos*/)[3], float /*radius*/, float /*damage*/, int32_t /*attacker*/) {}
+	// the points of the model that strike the ground: foot_1.. or wheel_1.., on the ground under the piece as it stands now
+	virtual int32_t FootPoints(int32_t /*unit*/) { return 0; }
+	virtual bool FootPoint(int32_t /*unit*/, int32_t /*index*/, float (&/*pos*/)[3]) { return false; }
+	virtual bool OnSeabed(int32_t /*unit*/) { return false; }
 	virtual float PulseReach(int32_t /*unit*/) { return 0.0f; }                 // the stun pulse's: the range of its main gun now
 	virtual bool DamageActive() = 0;                                            // the Damage rule is live: ArmourMult below is its table, not the neutral 1.0 it answers while off
 	virtual float ArmourMult(int32_t unitDef, const char* damageType) = 0;       // DamageApi::ArmourMult (only consulted while DamageActive)
@@ -202,7 +212,7 @@ struct TimedState {
 	Column<float> footfallLastX;            // the last position each footfaller was seen at (these four and treadDueStep: save 5)
 	Column<float> footfallLastZ;
 	Column<float> footfallTravelled;        // travel since the last footfall, elmos
-	Column<int32_t> footfallSide;           // 0: unseeded; else the side of the foot now planting (+1/-1)
+	Column<int32_t> footfallSide;           // 0: unseeded; else the last footfall (NextFootfall): its sign the side, with FootfallIndex its number
 	SortedIdList treadCrushers;
 	Column<int32_t> treadDueStep;           // the step of the next pulse (save 5)
 	SortedIdList charging;                  // units with a used charge slot

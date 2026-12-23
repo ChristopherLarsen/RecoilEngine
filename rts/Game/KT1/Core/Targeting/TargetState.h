@@ -137,7 +137,7 @@ void BuildGunRanks(TargetingDefs& defs, const std::vector<ClassName>& priorities
 // whether the def has the class: "any" and "anything", its own target_classes, then the project's own names
 bool HasClass(const UnitTargets& unit, const std::string& name, bool ownClasses);
 // REQ CMB-018, CMB-019: None when the reach takes a target in this layer
-Refusal LayerCheck(const LayerReach& reach, bool targetAir, Layer layer, float y, float height);
+Refusal LayerCheck(const LayerReach& reach, bool targetAir, Layer layer, float y, float height, bool aircraft = false);   // aircraft: the target flies when it is not landed
 
 // what the first command in a unit's queue is
 struct CommandView {

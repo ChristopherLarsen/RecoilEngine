@@ -155,7 +155,8 @@ bool LayerOK(const WDef& w, const CUnit* t) {
 	const std::string_view l = SupComLayer::Name(*t);
 	if (l == "air")   // a landed aircraft is on the land layer (DS-000112)
 		return (!w.below && w.air);
-	if (w.noGround)
+	// PARITY: a gun for aircraft only that lists the ground layers takes a landed one (unit/core/UnitWeapon.cpp:417-507)
+	if (w.noGround && !(w.surface && t->unitDef->canfly))
 		return false;
 	if (l == "seabed") {
 		if (!w.above && (w.seafloor || w.under)) return true;

@@ -594,10 +594,12 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 		state.footfallTravelled[s] += dist;
 		if (state.footfallTravelled[s] < ud.footfallStepElmos) continue;
 		state.footfallTravelled[s] -= ud.footfallStepElmos;
-		side = -side;                                    // the feet alternate
+		side = NextFootfall(side);                       // the feet alternate
+		if (world.OnSeabed(u)) continue;                 // PARITY: the footfall table names the Land layer only (units.nx2:UAL0401_unit.bp:94-140)
 		const float len = std::sqrt(v[0] * v[0] + v[2] * v[2]);   // moving: len > 0
-		const float off = static_cast<float>(side) * 0.6f * ud.footfallRadiusElmos;   // DESIGN: the foot beside the body
-		const float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
+		const float off = (side < 0 ? -0.6f : 0.6f) * ud.footfallRadiusElmos;   // DESIGN: a model without points: the foot beside the body
+		float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
+		if (const int32_t n = world.FootPoints(u); n > 0) world.FootPoint(u, FootfallIndex(side) % n, foot);
 		if (!world.DamageActive()) continue;   // DamageApi answers the neutral 1.0 while its rule is off, which would silently break the Experimental armour immunity (§2): the footfall stands down with Damage instead
 		HurtUnder(u, foot, ud.footfallRadiusElmos, ud.footfallAmount, cx, world);
 	}
@@ -630,11 +632,13 @@ void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, Time
 		const float len = std::sqrt(v[0] * v[0] + v[2] * v[2]);   // moving: len > 0
 		const float hx = v[0] / len, hz = v[2] / len;             // heading
 		const float off = 0.8f * world.Radius(u);                 // DESIGN: the four corners, heading and perpendicular alike
-		const float points[4][3] = {
+		float points[4][3] = {
 			{pos[0] + hx * off - hz * off, pos[1], pos[2] + hz * off + hx * off},
 			{pos[0] + hx * off + hz * off, pos[1], pos[2] + hz * off - hx * off},
 			{pos[0] - hx * off - hz * off, pos[1], pos[2] - hz * off + hx * off},
 			{pos[0] - hx * off + hz * off, pos[1], pos[2] - hz * off - hx * off}};
+		if (world.FootPoints(u) == 4)   // the wheels of the model, where it names them
+			for (int32_t i = 0; i < 4; ++i) world.FootPoint(u, i, points[i]);
 		// PARITY: lua/defaultcomponents.lua:417-452 one area damage per wheel: what two wheels touch takes two hits
 		for (const float (&pt)[3] : points) HurtUnder(u, pt, ud.treadRadiusElmos, ud.treadAmount, cx, world);
 	}

@@ -257,6 +257,46 @@ KT1_CASE("SILO-HEALTH", "07-026 CMB-015 v1 R4: a tactical missile of health 2.05
 	KT1_CHECK(DamageMissile(bare, 0.52f, Dead::ShotDown) && bare.dead == static_cast<int32_t>(Dead::ShotDown));
 }
 
+KT1_CASE("SILO-SHOOTER-CAP", "PARITY:engine DesiredShooterCap: a tactical missile takes as many shooters as its health, a strategic one 1 unless its data says 2; one of two shots spent leaves the other flying") {
+	const int32_t tactical = static_cast<int32_t>(Kind::Tactical), strategic = static_cast<int32_t>(Kind::Strategic);
+	Def d;
+	KT1_CHECK(ShooterCap(d, tactical, 0) == 1 && ShooterCap(d, tactical, 1) == 1 && ShooterCap(d, tactical, 2) == 2 && ShooterCap(d, tactical, 4) == 4);
+	KT1_CHECK_EQ(ShooterCap(d, strategic, 25000), 1);
+	d.prjCap = 2;
+	KT1_CHECK_EQ(ShooterCap(d, strategic, 60000), 2);
+	Missile m;
+	m.cap = 2;
+	m.health = 2;
+	m.shooters = {5};
+	KT1_CHECK(m.HasPlace() && m.ShotAtBy(5) && !m.ShotAtBy(6));
+	m.shooters.push_back(6);
+	KT1_CHECK(!m.HasPlace());
+	m.shot = Shot{5, 0, 10, 0, 0, 0, 0, 5};
+	m.more = {Shot{6, 0, 10, 0, 0, 0, 0, 5}};
+	KT1_CHECK(!DamageByMore(m, 0, 1) && m.more.empty() && m.shot && m.shot->by == 5);   // the drawn one flies on
+	m.more = {Shot{6, 0, 20, 0, 0, 0, 0, 5}};
+	KT1_CHECK(DamageByMore(m, 0, 1) && m.dead == static_cast<int32_t>(Dead::ShotDown) && m.shot->by == 6);
+	State s;
+	s.all[9].shooters = {5, 6};
+	s.ShooterGone(5);
+	KT1_CHECK((s.all[9].shooters == std::vector<int32_t>{6}));
+}
+
+KT1_CASE("SILO-TWO-INTERCEPTORS", "PARITY: the giant missile (cap 2, health 60000, projectiles.nx2 SIFExperimentalStrategicMissile01) takes two interceptors of 30000 at one time") {
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Strategic);
+	m.health = 60000;
+	m.cap = 2;
+	m.icpt = 1;
+	m.shooters = {5};
+	KT1_CHECK(Hittable(m, 100, 30));    // a second one may join
+	m.icpt = 2;
+	m.shooters = {5, 6};
+	KT1_CHECK(!Hittable(m, 100, 30));   // a third may not
+	KT1_CHECK(!DamageMissile(m, 30000, Dead::Intercepted) && m.Alive());
+	KT1_CHECK(DamageMissile(m, 30000, Dead::Intercepted) && !m.Alive());
+}
+
 KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at once; a split child saves and reads back") {
 	Def d;
 	d.splitDamage = 10.5f;
@@ -290,7 +330,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 6u);
+	KT1_CHECK_EQ(SAVE_VERSION, 7u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -481,7 +521,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 6u);
+	KT1_CHECK_EQ(SAVE_VERSION, 7u);
 }
 
 KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {

@@ -49,22 +49,21 @@ DefenceState Make() {
 }
 } // namespace
 
-KT1_CASE("DEF-INACTIVE", "temporary disable preserves shared cooldown and resumes on reactivation") {
+KT1_CASE("DEF-INACTIVE", "temporary disable preserves the cooldown and resumes on reactivation") {
 	DefenceState s = Make();
 	World w;
 	w.units[5] = {0, 0, 0};
 	w.ally[5] = 0;
-	s.shares = true;
 	s.weapons[1].roster = true;
 	s.DefenderCreated(5, {{1, 1}});
 	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
 	w.missiles[40] = {100, 0, 0};
 	w.inactive = true;
 	Step(s, 10, StepValues{0.5f, 0}, w);
-	KT1_CHECK(w.shots.empty() && w.kills.empty() && s.SharedReady(5) == 0);
+	KT1_CHECK(w.shots.empty() && w.kills.empty() && s.RosterReady(5) == 0);
 	w.inactive = false;
 	Step(s, 11, StepValues{0.5f, 0}, w);
-	KT1_CHECK(w.shots.size() == 1 && s.SharedReady(5) == 41);
+	KT1_CHECK(w.shots.size() == 1 && s.RosterReady(5) == 41);
 }
 
 KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one shot per period; a tie takes the lower id") {
@@ -90,6 +89,66 @@ KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one
 	KT1_CHECK(w.shots.size() == 2 && w.shots[1] == 41);
 }
 
+KT1_CASE("DEF-SHOOTER-CAP", "PARITY:engine TrackToTarget (CAiAttackerImpl.cpp:1641): the missile says how many units shoot at it, as many as its health; the rest take the next") {
+	const auto at = [](World& w, int32_t missiles) {
+		for (int32_t u = 5; u < 8; ++u) { w.units[u] = {0, 0, 0}; w.ally[u] = 0; }
+		for (int32_t m = 40; m < 40 + missiles; ++m) w.missiles[m] = {100.0f + static_cast<float>(m - 40), 0, 0};
+	};
+	const auto side = [](float health, int32_t missiles) {
+		DefenceState s = Make();
+		s.weapons[1].damage = 0;   // nothing dies: the shares alone show
+		for (int32_t u = 5; u < 8; ++u) s.DefenderCreated(u, {{1, 1}});
+		for (int32_t m = 40; m < 40 + missiles; ++m) s.MissileCreated(m, 1, health, MissileKind::Rocket);
+		return s;
+	};
+	const auto shots = [&](float health, int32_t missiles) {
+		World w;
+		at(w, missiles);
+		DefenceState s = side(health, missiles);
+		Step(s, 100, StepValues{}, w);
+		return w.shots;
+	};
+	KT1_CHECK((shots(1, 1) == std::vector<int32_t>{40}));
+	KT1_CHECK((shots(2, 1) == std::vector<int32_t>{40, 40}));
+	KT1_CHECK((shots(3, 1) == std::vector<int32_t>{40, 40, 40}));
+	KT1_CHECK((shots(1, 3) == std::vector<int32_t>{40, 41, 42}));
+	KT1_CHECK((shots(2, 3) == std::vector<int32_t>{40, 40, 41}));
+	// a reloading defence keeps its place; one that is gone, or whose missile left its range, frees it
+	World w;
+	at(w, 1);
+	DefenceState s = side(1, 1);
+	Step(s, 100, StepValues{}, w);
+	Step(s, 101, StepValues{}, w);
+	KT1_CHECK(w.shots.size() == 1 && s.defenders[0].guns[0].target == 40);
+	s.DefenderGone(5);
+	Step(s, 102, StepValues{}, w);
+	KT1_CHECK(w.shots.size() == 2 && s.defenders[0].unit == 6 && s.defenders[0].guns[0].target == 40);
+	w.units[6] = {1000, 0, 0};
+	Step(s, 103, StepValues{}, w);
+	KT1_CHECK(w.shots.size() == 3 && s.defenders[0].guns[0].target == NONE && s.defenders[1].guns[0].target == 40);
+	s.MissileGone(40);
+	KT1_CHECK_EQ(s.defenders[1].guns[0].target, NONE);
+}
+
+KT1_CASE("DEF-SHOOTER-ONCE", "PARITY:engine (UnitWeapon.cpp:3717-3738): a unit counts once on a missile, whichever of its guns shoot at it; it holds the one it took when a nearer one comes") {
+	World w;
+	w.units[5] = w.units[6] = {0, 0, 0};
+	w.ally[5] = w.ally[6] = 0;
+	w.missiles[40] = {100, 0, 0};
+	DefenceState s = Make();
+	s.weapons[1].damage = 0;
+	s.DefenderCreated(5, {{1, 1}, {2, 1}});
+	s.DefenderCreated(6, {{1, 1}});
+	s.MissileCreated(40, 1, 2, MissileKind::Rocket);
+	Step(s, 100, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(3));   // both guns of 5 are one shooter, 6 the second
+	s.MissileCreated(41, 1, 2, MissileKind::Rocket);
+	w.missiles[41] = {10, 0, 0};
+	w.shots.clear();
+	Step(s, 130, StepValues{}, w);
+	KT1_CHECK((w.shots == std::vector<int32_t>{40, 40, 40}));
+}
+
 KT1_CASE("DEF-FIRED-SHOWN", "every firing shows its muzzles and beam once, before the missile it kills is gone; none while the gun reloads") {
 	DefenceState s = Make();
 	World w;
@@ -109,7 +168,51 @@ KT1_CASE("DEF-FIRED-SHOWN", "every firing shows its muzzles and beam once, befor
 	KT1_CHECK(w.fired.size() == 2 && w.fired[1][4] == 41);
 }
 
-KT1_CASE("DEF-HEALTH-SHARED", "07-026 CMB-015 v1 R4: a missile dies only when its health reaches 0; a roster defence shares its period and needs its hits") {
+KT1_CASE("DEF-OWN-CLOCK", "PARITY:units.nx2 UES0302_unit.bp:728, 784: each missile gun of a ship has its own rate of fire: two guns shoot twice a period, at a silo's missile too") {
+	DefenceState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.weapons[1].damage = s.weapons[2].damage = 0;
+	s.DefenderCreated(5, {{1, 2}, {2, 2}, {3, 1}});   // two roster guns and one that is none
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	w.missiles[40] = {1000, 0, 0};                     // out of reach
+	Step(s, 10, StepValues{}, w);
+	KT1_CHECK(w.shots.empty());
+	KT1_CHECK_EQ(s.FireRoster(5, 10, 60), 2);
+	KT1_CHECK_EQ(s.FireRoster(5, 69, 60), 0);
+	KT1_CHECK_EQ(s.RosterReady(5), 70);
+	w.missiles[40] = {100, 0, 0};
+	Step(s, 70, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(3));
+	Step(s, 129, StepValues{}, w);                     // the third gun's 30 steps are over, the roster guns' 60 are not
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(4));
+	KT1_CHECK_EQ(s.FireRoster(6, 10, 60), 0);          // no such unit
+}
+
+KT1_CASE("DEF-LOOK", "PARITY:lua.nx2 blueprints-weapons.lua:36-41: a gun with nothing to shoot at looks once every check interval, reloading or not; one that holds a missile fires as soon as it is ready") {
+	int32_t looked = 0;
+	for (int32_t from = 100; from < 112; ++from) {     // 12 steps: 0.4 s; a missile comes in at each step of one interval
+		DefenceState s = Make();
+		s.weapons[1].scan = 12;
+		s.weapons[1].damage = 0;
+		World w;
+		w.units[5] = {0, 0, 0};
+		w.ally[5] = 0;
+		w.missiles[40] = {100, 0, 0};
+		s.DefenderCreated(5, {{1, 1}});
+		s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+		int32_t f = from;
+		while (w.shots.empty() && f < from + 100) Step(s, f++, StepValues{}, w);
+		KT1_CHECK(f - 1 >= from && f - 1 < from + 12 && (f - 1 + 5) % 12 == 0);
+		looked += f - 1 - from;
+		for (const int32_t shot = f - 1; f <= shot + 30; ++f) Step(s, f, StepValues{}, w);
+		KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));   // the next leaves on the 30th step, at no look
+	}
+	KT1_CHECK_EQ(looked, 66);                          // each wait of 0 to 11 steps once
+}
+
+KT1_CASE("DEF-HEALTH-ROSTER", "07-026 CMB-015 v1 R4: a missile dies only when its health reaches 0; a roster defence needs its hits") {
 	DefenceState s = Make();
 	World w;
 	w.units[5] = {0, 0, 0};
@@ -122,15 +225,14 @@ KT1_CASE("DEF-HEALTH-SHARED", "07-026 CMB-015 v1 R4: a missile dies only when it
 	// 07-026 (a): health 3.05 against a roster defence's 1.05 a hit: alive after hits 1-2, dies on the 3rd
 	DefenceState r = Make();
 	r.weapons[2].damage = 1.05f;
-	r.shares = true;
 	r.DefenderCreated(6, {{1, 2}});
 	w.units[6] = {0, 0, 0};
 	w.ally[6] = 0;
 	r.MissileCreated(40, 1, 3.05f, MissileKind::Rocket);
 	Step(r, 10, StepValues{0.5f, 0}, w);
 	KT1_CHECK(w.kills.empty() && r.missiles.size() == 1 && r.missiles[0].health > 0);
-	KT1_CHECK_EQ(r.SharedReady(6), 70);
-	Step(r, 69, StepValues{0.5f, 0}, w);   // the shared period has not run out
+	KT1_CHECK_EQ(r.RosterReady(6), 70);
+	Step(r, 69, StepValues{0.5f, 0}, w);   // its period has not run out
 	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));
 	Step(r, 70, StepValues{0.5f, 0}, w);
 	KT1_CHECK(w.kills.empty() && r.missiles.size() == 1 && r.missiles[0].health > 0);
@@ -182,7 +284,7 @@ KT1_CASE("DEF-HEALTH-TIERS", "07-026 CMB-015 v1 R4: no health dies on the first 
 KT1_CASE("DEF-REUSE", "07-001/002: pending callbacks retain their deadline, not a recycled source id") {
 	DefenceState s = Make();
 	s.DefenderCreated(5, {{1, 1}});
-	s.sharedReady[5] = 80;
+	s.defenders[0].guns[0].ready = 80;
 	s.FlareCreated(1, 2, 5, 1);
 	s.ChargeCreated(2, 2, 5, 1);
 	s.ChargeCreated(3, 2, 6, 1);
@@ -192,7 +294,7 @@ KT1_CASE("DEF-REUSE", "07-001/002: pending callbacks retain their deadline, not 
 	s.missiles.front().launcher = 5;
 	s.DefenderGone(5);
 	s.DefenderCreated(5, {{1, 1}});
-	KT1_CHECK(s.SharedReady(5) == 0 && s.defenders.size() == 1);
+	KT1_CHECK(s.defenders.size() == 1 && s.defenders[0].guns[0].ready == 0);
 	KT1_CHECK(s.missiles.front().killAt == 12 && s.missiles.front().launcher == NONE);
 	KT1_CHECK(s.flares.front().launcher == NONE && s.charges[0].launcher == NONE && s.charges[1].launcher == 6);
 	KT1_CHECK(s.interceptors[0].launcher == NONE && s.interceptors[0].target == 4);
@@ -200,15 +302,14 @@ KT1_CASE("DEF-REUSE", "07-001/002: pending callbacks retain their deadline, not 
 	KT1_CHECK_EQ(s.interceptors[0].target, NONE);
 }
 
-KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of another def and a cut chunk are refused") {
+KT1_CASE("DEF-SAVE", "the missiles and guns come back; a gun of another def and a cut chunk are refused") {
 	DefenceState s = Make();
 	s.DefenderCreated(5, {{1, 1}, {3, 2}});
 	s.DefenderCreated(9, {{1, 2}});
 	s.defenders[0].guns[1].ready = 77;
+	s.defenders[0].guns[1].target = 40;
 	s.MissileCreated(40, 1, 3, MissileKind::Torpedo);
 	s.MissileCreated(12, NONE, 1, MissileKind::Rocket);
-	s.shares = true;
-	s.sharedReady = {{5, 90}};
 	KT1::Core::Registry::Writer w;
 	SaveDefence(s, w);
 	const std::string bytes = w.Bytes();
@@ -217,8 +318,9 @@ KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of 
 	KT1_CHECK(LoadDefence(o, r) && r.Ok() && r.AtEnd());
 	KT1::Core::Registry::Writer again;
 	SaveDefence(o, again);
-	KT1_CHECK(again.Bytes() == bytes && o.shares && o.SharedReady(5) == 90 && o.missiles[0].projectile == 12);
+	KT1_CHECK(again.Bytes() == bytes && o.RosterReady(5) == 77 && o.missiles[0].projectile == 12);
 	KT1_CHECK_EQ(o.defenders[0].guns[1].ready, 77);
+	KT1_CHECK(o.defenders[0].guns[1].target == 40 && o.missiles[1].cap == 3 && o.missiles[0].cap == 1);
 	DefenceState other;
 	other.weapons.resize(2);
 	other.defends = {false, true};

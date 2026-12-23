@@ -72,6 +72,8 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.massFactor = Number(def, "eco_wreck_mass");
 	d.energyFactor = Number(def, "eco_wreck_energy");
 	d.healthFactor = Number(def, "eco_wreck_health");
+	d.overkill = Number(def, "eco_wreck_overkill");
+	d.overkillAshore = Number(def, "eco_wreck_overkill_ashore");
 	d.deathDelay = Number(def, "death_delay");
 	d.deathAnimS = Number(def, "death_anim_s").value_or(0);   // death-wreck-timing (Mac fills the roster; 0: none)
 	d.deathLandS = Number(def, "death_land_s").value_or(0);

@@ -506,6 +506,16 @@ KT1_RATE_CASE("DMG-CMB-022-R3", "incendiary: the pattern's pulses at the impact 
 	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 4);
 }
 
+KT1_CASE("DMG-CMB-022-R3-SPLASH", "PRC-CO5-BURN: a splash weapon's own burn pulses land whole; its engine hit is still the Explosion's") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(30);
+	d.weapons[FIRE].splashRadiusMu = 2;
+	w.units[1] = {}; w.units[1].hp = 1000;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 8, FIRE, 40, NONE), 0, w).damage, 0.0f);
+	s.inStage = true;                                                           // as RunPatternPulses sets it round its AddDamage
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 8, FIRE, NONE, NONE), 0, w).damage, 8.0f);
+}
+
 KT1_RATE_CASE("DMG-CMB-022-R5", "a torpedo under the surface becomes n children, each 1 / n of a hit; they burst on time") {
 	const int sps = testCase.StepsPerSecond();
 	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
@@ -551,7 +561,8 @@ KT1_CASE("DMG-CMB-007-R2", "armour: a listed class and type multiply; an unliste
 	ArmourTable t; t.Build(c);
 	KT1_CHECK_EQ(t.Mult(t.ClassIndex("heavy"), t.TypeIndex("kinetic")), 0.25f);
 	KT1_CHECK_EQ(t.Mult(t.ClassIndex("heavy"), t.TypeIndex("fire")), 1.0f);
-	KT1_CHECK_EQ(t.Mult(t.ClassIndex("nobody"), t.TypeIndex("")), 1.5f);       // the default class and type
+	KT1_CHECK_EQ(t.Mult(t.ClassIndex(""), t.TypeIndex("")), 1.5f);             // the default class and type
+	KT1_CHECK_EQ(t.Mult(t.ClassIndex("nobody"), t.TypeIndex("")), 1.0f);       // R1: a class the table lacks has no multipliers
 	KT1_CHECK_EQ(t.TypeIndex("plasma"), NONE);
 }
 
@@ -578,7 +589,7 @@ KT1_CASE("DMG-CMB-007-I", "armour: a class name the table lacks takes a type no 
 	KT1_CHECK_EQ(50.0f * t.Mult(t.ClassIndex("q"), t.TypeIndex("surge")), 100.0f);
 }
 
-KT1_CASE("DMG-ARMOUR-API", "CMB-007-I: an unlisted class takes the default class; DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
+KT1_CASE("DMG-ARMOUR-API", "CMB-007-I: an unlisted class takes every type in full; DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
 	DamageConfig c;
 	c.default_armour_class = "light";
 	c.default_damage_type = "kinetic";
@@ -593,7 +604,7 @@ KT1_CASE("DMG-ARMOUR-API", "CMB-007-I: an unlisted class takes the default class
 		for (const char* ty : types)
 			KT1_CHECK_EQ(UnitDefArmourMult(t, d, static_cast<int32_t>(def), ty), t.Mult(t.ClassIndex(classes[def]), t.TypeIndex(ty)));
 	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 1, nullptr), 0.25f);        // heavy against the default type (kinetic)
-	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 3, "fire"), 0.5f);          // an unlisted class: the default class
+	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 3, "fire"), 1.0f);          // an unlisted class: in full (R1)
 	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 1, "plasma"), 1.0f);        // a type no class lists
 	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 9, "kinetic"), 1.0f);       // an unknown def
 	KT1_CHECK_EQ(UnitDefArmourMult(t, d, -1, "kinetic"), 1.0f);

@@ -271,7 +271,7 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t v
 			const DenseIndex::Slot slot = s.units.index.SlotOf(id);
 			s.footfallLastX[slot] = r.F32(); s.footfallLastZ[slot] = r.F32(); s.footfallTravelled[slot] = r.F32();
 			const int32_t side = r.I32();
-			if (!r.Ok() || side < -1 || side > 1) return false;
+			if (!r.Ok() || side < -FOOTFALL_LAST || side > FOOTFALL_LAST) return false;
 			s.footfallSide[slot] = side;
 		}
 		if (!r.Fits(static_cast<size_t>(s.treadCrushers.Size()), TREAD_BYTES)) return false;

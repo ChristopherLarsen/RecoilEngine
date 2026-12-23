@@ -142,7 +142,7 @@ void CTorpedoProjectile::Update()
 					speed.w = ramp.Next(speed.w, waterSteps, maxSpeed, GAME_SPEED);
 					waterSteps += (waterSteps < (1 << 20));
 				} else {
-					speed.w += (std::max(0.2f, tracking) * (speed.w < maxSpeed));
+					speed.w = KT1::Core::Projectiles::TorpedoSpeed(speed.w, KT1::ProjectilesApi::Steers(id), weaponDef->weaponacceleration, maxSpeed); // KT1 hook
 				}
 
 				const float3 targetObjVel = UpdateTargetingPos();
