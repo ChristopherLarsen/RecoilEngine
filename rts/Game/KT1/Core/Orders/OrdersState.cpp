@@ -120,6 +120,8 @@ void State::Init(int32_t maxUnits, int32_t defCount, float mapX, float mapZ, con
 	givingFerryOrder = false;
 	fillSquaresUsed = 0;
 	refillTurn = NO_STEP;
+	areas.clear();
+	lastArea = 0;
 	routeEngine = -1;   // DESIGN: -1, not known yet
 }
 

@@ -17,6 +17,7 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/KT1Trace.h"
+#include "Game/KT1/Host/SimHooks.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/ReadMap.h"
@@ -389,6 +390,12 @@ void Start(bool check, bool record, bool family) {
 	if (client == nullptr) client = new TrackClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);
+	// UnitDestroyed comes before the death script: a structure frees its ground only here
+	SimHooks::AddUnitDeleted(SYSTEM, 0, [](int id) {
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (track.active && u != nullptr && !u->unitDef->canmove)
+			NoteMark(u->pos.x, u->pos.z, u->unitDef->xsize, u->unitDef->zsize);
+	});
 }
 
 void Stop() { track = Adapter{}; }

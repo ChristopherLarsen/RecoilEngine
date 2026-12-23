@@ -67,6 +67,17 @@ struct MoveTrack {
 	bool hasAnchor = false;
 	float ax = 0, az = 0;            // the last position of progress
 	Step axAt = NO_STEP;
+	// what an unreachable answer of the last fill rests on (ClosedAreaHolds)
+	int32_t area = 0;                // State::areas; 0: not known
+	uint8_t shape = 0;               // FillAnswer::shape then
+	bool offGrid = false;            // the fill began on a square the unit does not fit on
+	bool pocket = false;             // the area was no larger than redirectSmallFill
+};
+
+// the ground a fill found closed, as cells of State::changes; shared by the moves whose answer rests on it
+struct ClosedArea {
+	int32_t id = 0;
+	std::vector<int32_t> cells;      // ascending
 };
 
 struct StopPoint {                   // rules params ord_stop_x, ord_stop_z
@@ -315,6 +326,8 @@ public:
 
 	ChangeGrid changes;
 	StructureGrid structures;
+	std::vector<ClosedArea> areas;   // ascending id
+	int32_t lastArea = 0;            // the highest id given
 	std::vector<DefFacts> defs;      // by unit def id; the adapter fills it at Start
 
 	// set while the family gives an order of its own that a row of the Allow chain must let through

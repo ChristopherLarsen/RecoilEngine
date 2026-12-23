@@ -99,6 +99,7 @@ struct Unit {
 	bool inFactory = false;
 	bool boxed = false;
 	bool inside = false;
+	uint8_t shape = 0;
 	RouteFacts route;
 };
 
@@ -156,6 +157,7 @@ struct World final : TrackPort {
 		a.nz = z;
 		return a;
 	}
+	uint8_t Shape(UnitId unit) override { return units[unit].shape; }
 	RouteFacts Route(UnitId unit) override { return units[unit].route; }
 	float GroundHeight(UnitId, float x, float z) override { return (x + z) / 100; }
 	void SetStopPoint(UnitId, float, float) override {}

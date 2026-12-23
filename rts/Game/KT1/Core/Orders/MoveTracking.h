@@ -89,9 +89,17 @@ void RecordSkippedFill(MoveTrack& m, UnitId unit, Step now, float x, float z, co
 bool RefillDue(const MoveTrack& m, Step now, float x, float z, const ChangeGrid& changes, bool terrainDeforms,
                const TrackParams& p);
 // DESIGN: an "unreachable" answer far from the goal is used only once the unit has stood for trustStill with no friend ahead (RedirectUnreachable).
-// false: this refill could only repeat the answer and drop it, so a crowd pressing against a wall is not filled again each second. True where
-// something near changed, refillMax passed or the unit was near the goal at that fill. Not for ships (their answer is used at any distance). ord_reach_sched "0": always true, as before
+// false: such an answer could not be used now. That alone does not make the refill useless: its answer may differ from the last one, so the
+// refill is left out only when ClosedAreaHolds too. True where something near changed, refillMax passed or the unit was near the goal at that
+// fill. Not for ships (their answer is used at any distance). ord_reach_sched "0": always true, as before
 bool UnreachableRefillUseful(const MoveTrack& m, Step now, float x, float z, const ChangeGrid& changes, bool queuedBehind, const TrackParams& p);
+// Whether the last unreachable answer still stands: no blocking change in the closed area or at its edge since, the unit still there, its
+// footprint lying the same way (shape). False: not known (no fill since a load, a fill that kept no area), a tiny pocket (its answer waits for
+// the unit to be boxed in, which a step aside can do), or a fill from a square the unit did not fit on, left by a square or more.
+bool ClosedAreaHolds(const State& state, const MoveTrack& m, float x, float z, uint8_t shape);
+// the area for a fill's cells: one already kept with the same cells, or a new one; 0 for none
+int32_t KeepArea(State& state, const std::vector<int32_t>& cells);
+void DropUnusedAreas(State& state);
 void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p);
 bool MakeUpFillWanted(const MoveTrack& m, Step now, bool outsideStructures, const TrackParams& p);
 // REQ PTH-003 v2 R2 (the goal becomes unreachable during the move): a blocking change near the goal since the move's last

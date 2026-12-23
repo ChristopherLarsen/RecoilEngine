@@ -104,10 +104,14 @@ KT1_CASE("ORD-TRK-TRACE-ROUNDTRIP", "an input row reads back as written; short, 
 	TrackUnit u;
 	u.facts = {5, 2, true, true, true, CommandKind::Move, true, 44, 1, 2, 3, 4, 0.5f};
 	u.asked = ASKED_FACTORY | ASKED_BOXED | ASKED_INSIDE | ASKED_AHEAD | ASKED_FILL | ASKED_ROUTE | ASKED_HEIGHT
-		| ASKED_FRONT;
+		| ASKED_FRONT | ASKED_SHAPE;
 	u.inFactory = u.boxed = u.inside = true;
 	u.ahead = {{7, 0.25f}, {8, 3}};
 	u.fill = Fill(Reach::Unreachable, 10, 11, 12);
+	u.fill.shape = 1;
+	u.fill.offGrid = true;
+	u.fill.area = {4, 9, 12};
+	u.shape = 2;
 	u.probes = {{3, 1.5f, 2.5f, Fill(Reach::Reachable, 13, 14, 15)}};
 	u.route = {true, 88, true};
 	u.groundY = 12.5f;
@@ -121,6 +125,7 @@ KT1_CASE("ORD-TRK-TRACE-ROUNDTRIP", "an input row reads back as written; short, 
 	KT1_CHECK(Written(back) == bytes);
 	KT1_CHECK_EQ(back.units.size(), 2u);
 	KT1_CHECK(back.units[0].facts.speed == 0.5f && back.units[0].probes[0].answer.nz == 14.0f);
+	KT1_CHECK(back.units[0].fill.area == u.fill.area && back.units[0].fill.offGrid && back.units[0].shape == 2);
 	KT1_CHECK(back.units[0].frontTag == 99u && back.units[0].route.endStep == 88);
 	KT1_CHECK(back.init.defFlags == in.init.defFlags && back.init.ids.alt == 128);
 	KT1_CHECK(back.init.values == in.init.values);

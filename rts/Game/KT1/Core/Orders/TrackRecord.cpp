@@ -157,6 +157,11 @@ FillAnswer ReplayTrackPort::Probe(UnitId unit, int32_t k, float& x, float& z) {
 	return {};
 }
 
+uint8_t ReplayTrackPort::Shape(UnitId unit) {
+	const TrackUnit* u = Answer(unit, ASKED_SHAPE);
+	return (u != nullptr) ? u->shape : uint8_t{0};
+}
+
 RouteFacts ReplayTrackPort::Route(UnitId unit) {
 	const TrackUnit* u = Answer(unit, ASKED_ROUTE);
 	return (u != nullptr) ? u->route : RouteFacts{};
@@ -228,6 +233,12 @@ FillAnswer RecordingTrackPort::Probe(UnitId unit, int32_t k, float& x, float& z)
 	const FillAnswer answer = live.Probe(unit, k, x, z);
 	Of(unit).probes.push_back({k, x, z, answer});
 	return answer;
+}
+
+uint8_t RecordingTrackPort::Shape(UnitId unit) {
+	TrackUnit& u = Of(unit);
+	u.asked |= ASKED_SHAPE;
+	return u.shape = live.Shape(unit);
 }
 
 RouteFacts RecordingTrackPort::Route(UnitId unit) {

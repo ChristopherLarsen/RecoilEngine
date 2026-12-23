@@ -102,7 +102,18 @@ public:
 
 	static constexpr int SCAN_SHARE = 64;    // DESIGN: looking a square up in a known area is charged as 1/64 of filling it
 
-	void Clear() { regions.clear(); }
+	// the last question's start, and the closed area it ended in, if it did
+	struct Last {
+		bool fits = false;               // the unit fits on the square it starts from
+		int margin = 0;                  // squares from an area's square to the farthest one that decides whether a neighbour is open
+		int region = -1;                 // regions' index, for a shared area
+		std::vector<int> squares;        // an area that is not shared
+	};
+	Last last;
+	const std::vector<int>& LastSquares() const { return last.region >= 0 ? regions[last.region].squares : last.squares; }
+	int IndexOf(const Region* r) const { return int(r - regions.data()); }
+
+	void Clear() { regions.clear(); last = {}; }
 	std::size_t Size() const { return regions.size(); }
 
 	void Add(const ReachKey& key, int W, const std::vector<int>& squares) {

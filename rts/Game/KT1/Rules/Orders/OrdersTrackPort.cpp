@@ -14,6 +14,7 @@
 #include "Lua/LuaPathFinder.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -145,13 +146,35 @@ std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, 
 CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind) {
 	// PTH-003: goal_cell nudges the rest point on approach. When that point
 	// cannot be reached, rank alternatives by the actual order, as the waypoint step does.
+	const auto withArea = [&](CO::FillAnswer a) {
+		if (a.verdict != CO::Reach::Unreachable) return a;
+		a.shape = GetUnitReachShape(*unitHandler.GetUnit(unit));
+		a.offGrid = !regions.last.fits;
+		if (const int k = regions.last.region; k >= 0) {
+			if (static_cast<size_t>(k) >= regionCells.size()) regionCells.resize(k + 1);
+			if (regionCells[k].empty()) regionCells[k] = CellsOfLast();
+			a.area = regionCells[k];
+		} else {
+			a.area = CellsOfLast();
+		}
+		return a;
+	};
 	const auto slot = state.SlotOf(unit);
 	CO::GoalCellRecord record;
 	if (slot != Core::DenseIndex::NONE && CO::FindGoalCell(state.goalCells[slot], gx, gz, CO::GOAL_CELL_EPS, record)) {
 		const float3 ordered(record.x, record.y, record.z);
-		return FillOf(unit, gx, gz, regions, &ordered);
+		return withArea(FillOf(unit, gx, gz, regions, &ordered));
 	}
-	return FillOf(unit, gx, gz, regions);
+	return withArea(FillOf(unit, gx, gz, regions));
+}
+
+std::vector<int32_t> EngineTrackPort::CellsOfLast() const {
+	return state.changes.CellsOf(regions.LastSquares(), mapDims.mapx, SQUARE_SIZE, static_cast<float>(regions.last.margin * SQUARE_SIZE));
+}
+
+uint8_t EngineTrackPort::Shape(CO::UnitId unit) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return (u != nullptr) ? GetUnitReachShape(*u) : uint8_t{0};
 }
 
 CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z, regions); }
@@ -183,7 +206,10 @@ void EngineTrackPort::Give(const CO::TrackOrder& order) {
 	if (!write) return;
 	// a push-resistant unit blocks like a structure while it stands: an order can change that
 	const CUnit* u = unitHandler.GetUnit(order.unit);
-	if (u != nullptr && u->moveType->IsPushResistant()) regions.Clear();
+	if (u != nullptr && u->moveType->IsPushResistant()) {
+		regions.Clear();
+		regionCells.clear();
+	}
 	if (order.kind == CO::TrackOrderKind::Remove) {
 		Internal::Remove(order.unit, order.tag);
 		return;
