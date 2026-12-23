@@ -27,7 +27,7 @@ static const float MEDRES_SEARCH_DISTANCE_EXT = (MEDRES_SEARCH_DISTANCE * 0.4f) 
 // how many recursive refinement attempts NextWayPoint should make
 static constexpr unsigned int MAX_PATH_REFINEMENT_DEPTH = 4;
 
-static constexpr unsigned int PATHESTIMATOR_VERSION = 110; // KT1: 110 slope limit along square edges (DS-000255)
+static constexpr unsigned int PATHESTIMATOR_VERSION = 111; // KT1: 110 slope limit along square edges (DS-000255); 111 ground tested under all path cells
 
 static constexpr unsigned int MEDRES_PE_BLOCKSIZE = 16;
 static constexpr unsigned int LOWRES_PE_BLOCKSIZE = 32;

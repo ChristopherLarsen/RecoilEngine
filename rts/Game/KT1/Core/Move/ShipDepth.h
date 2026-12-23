@@ -26,6 +26,12 @@ constexpr float ShipStepSide(float hull, int cells, float square) {
 	return (hull < side) ? hull : side;
 }
 
+// PARITY (faf-re ai/CAiPathFinder.cpp:844-871): how far from its start a unit that does not fit there searches without the ground test
+inline constexpr int START_CELLS = 8;
+constexpr bool NearStart(int dx, int dz) {
+	return dx >= -START_CELLS && dx <= START_CELLS && dz >= -START_CELLS && dz <= START_CELLS;
+}
+
 } // namespace KT1::Core::Move
 
 #endif

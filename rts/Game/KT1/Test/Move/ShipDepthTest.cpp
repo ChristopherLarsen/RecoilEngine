@@ -33,3 +33,9 @@ KT1_CASE("MOVE-SHIP-STEP-BOX", "a hull longer than its class's cells is not stop
 	KT1_CHECK(ShipStepSide(108.0f, 11, 8.0f) == 88.0f);
 	KT1_CHECK(ShipStepSide(5.0f, 4, 8.0f) == 5.0f);
 }
+
+KT1_CASE("MOVE-TIGHT-START", "a unit that does not fit where it stands gets out within 8 cells, no farther") {
+	KT1_CHECK(NearStart(8, -8));
+	KT1_CHECK(!NearStart(9, 0));
+	KT1_CHECK(!NearStart(0, -9));
+}

@@ -87,7 +87,8 @@ private:
 		const CSolidObject* owner,
 		int thread,
 		const MoveTypes::CheckCollisionQuery* origin,
-		KT1::Core::Move::NodeTerrain* terrain
+		KT1::Core::Move::NodeTerrain* terrain,
+		bool tightStart
 	);
 
 	/**

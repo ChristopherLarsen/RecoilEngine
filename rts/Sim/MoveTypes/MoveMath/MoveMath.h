@@ -82,8 +82,8 @@ public:
 	}
 	static float GetPosSpeedMod(const MoveDef& moveDef, unsigned squareIndex);
 
-	// supcom (parity row MO5a): GetPosSpeedMod for a unit whose centre is in this square: 0 for a naval class unless all the
-	// squares under its path cells are deep enough. For tests of the centre square only; a loop over the footprint keeps GetPosSpeedMod.
+	// supcom (parity rows MO5a, MO12): GetPosSpeedMod for a unit whose centre is in this square: 0 unless all the squares under
+	// its class's path cells are open to it (deep enough for a ship, not too steep or deep for a giant on land). For tests of the centre square only; a loop over the footprint keeps GetPosSpeedMod.
 	static float GetPathSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare);
 	static float GetPathSpeedMod(const MoveDef& moveDef, const float3& pos) {
 		return (GetPathSpeedMod(moveDef, pos.x / SQUARE_SIZE, pos.z / SQUARE_SIZE));
