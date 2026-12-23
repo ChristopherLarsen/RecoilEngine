@@ -246,6 +246,9 @@ public:
 	///< 06-076: customParams.fire_from_transport (non-"0"): weapons stay live while carried
 	bool kt1FireFromTransport = false;
 
+	///< KT1 hook: customParams.kt1_untargetable = "1": no weapon takes the unit (PARITY: the original's UNTARGETABLE)
+	bool kt1Untargetable = false;
+
 	///< KT1 hook: customParams.face_to_repair (non-"0"): the body turns to the target before a repair starts
 	bool kt1FaceToRepair = false;
 
