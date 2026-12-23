@@ -106,7 +106,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(backUpDist),
 	CR_MEMBER(turnsWide),
 	CR_MEMBER(steerForce),
-	CR_MEMBER(stepAsSteered),
 	CR_MEMBER(facingRate),
 	CR_MEMBER(travelHeading),
 	CR_MEMBER(turnGoCos),
@@ -2667,7 +2666,6 @@ static void ClipPlayableStep(const CUnit* unit, float3& step)
 void CSupComGroundMoveType::UpdateUnitPosition()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const bool carrySide = std::exchange(stepAsSteered, false);   // only a step this function finishes sets it again
 
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
@@ -3214,9 +3212,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	float3 moveRequest = motionDir * (dist * scDir);
 
 	// PARITY: CAiPathSpline.cpp:1424-1437 sideways grip: the part of the last step across the new direction carries over, shrunk by at
-	// most the steer force each frame (a unit slides wide in turns; one with high grip barely). A step that went round an obstacle
-	// (line-up, slide, escape) is no travel of the unit's own and does not carry over
-	if (carrySide && !moveRequest.same(ZeroVector)) {
+	// most the steer force each frame (a unit slides wide in turns; one with high grip barely)
+	if (!moveRequest.same(ZeroVector)) {
 		float sideX = 0.0f, sideZ = 0.0f;
 		KT1::Core::Move::SideCarry(owner->speed.x, owner->speed.z, motionDir.x, motionDir.z, steerForce, sideX, sideZ);
 		moveRequest.x += sideX;
@@ -3225,7 +3222,6 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 	moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
-	const float3 steeredStep = moveRequest;
 
 	if (!moveRequest.same(ZeroVector)) {
 		bool blocked = false;
@@ -3570,7 +3566,6 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	}
 
 	ClipPlayableStep(owner, moveRequest);
-	stepAsSteered = moveRequest.same(steeredStep);
 	oldSpeed = owner->speed.dot(motionDir);
 	newSpeed = moveRequest.dot(motionDir);
 
