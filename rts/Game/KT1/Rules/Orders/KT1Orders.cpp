@@ -82,7 +82,7 @@ public:
 	uint32_t SaveVersion() const override { return Core::Orders::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { Orders::Turn::Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return version == Core::Orders::SAVE_VERSION && Orders::Turn::Load(in);
+		return Orders::Turn::Load(in, version);
 	}
 
 	// port 17-074: the HUD links attack orders (OrdersCoordinate.cpp)

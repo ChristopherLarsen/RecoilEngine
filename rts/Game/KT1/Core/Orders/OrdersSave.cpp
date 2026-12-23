@@ -405,7 +405,8 @@ void SaveState(const State& s, Writer& w) {
 	}
 }
 
-bool LoadState(State& s, Reader& r) {
+bool LoadState(State& s, Reader& r, uint32_t version) {
+	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
 	DenseIndex& index = s.units.index;
 	const size_t maxUnits = static_cast<size_t>(index.Capacity());
 	if (r.U32() != maxUnits || !r.Ok() || index.Size() != 0 || s.turn.Size() != 0) return false;   // not a fresh Init
@@ -416,6 +417,7 @@ bool LoadState(State& s, Reader& r) {
 		const DenseIndex::Slot slot = r.Ok() ? s.units.AddUnit(id) : DenseIndex::NONE;
 		// out of range (NONE) or repeated (its first slot): refused
 		if (slot != static_cast<DenseIndex::Slot>(k) || !GetUnit(r, s, slot)) return false;
+		if (version < 12) s.waypointStep[slot].still = NO_STEP;   // it was a count of calls at rest; bestAt goes on
 	}
 	if (!s.turn.Load(r)) return false;
 	for (SortedIdList State::* list : LISTS) {

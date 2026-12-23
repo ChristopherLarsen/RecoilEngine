@@ -41,7 +41,7 @@ void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.
 // a saved game (KT1OrdersSave.cpp, Core/Orders/OrdersSave.h): Orders' chunk. Load runs after the rule's config load and
 // Start, and refuses check mode (its comparison state is not saved) and a chunk this run cannot take.
 void Save(Core::Registry::Writer& out);
-bool Load(Core::Registry::Reader& in);
+bool Load(Core::Registry::Reader& in, uint32_t version);
 
 } // namespace KT1::Orders::Turn
 
