@@ -1534,7 +1534,14 @@ KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf(const KT1::Core::Mov
 {
 	const KT1::Core::Move::PriorityFacts other = PriorityFactsOf(u, mt);
 	return KT1::Core::Move::HeadOnPart(u->team == owner->team, KT1::Core::Move::HigherPriority(own, other),
-		own.formation != 0 && own.formation == other.formation, (own.naval && !other.naval) || (own.ignoreStructures && !other.ignoreStructures));
+		own.formation != 0 && own.formation == other.formation, (own.naval && !other.naval) || (own.ignoreStructures && !other.ignoreStructures),
+		Arriving() || mt == nullptr || mt->Arriving());
+}
+
+// within 4 footprints of its goal (PTH-006 rows, FRM-004)
+bool CSupComGroundMoveType::Arriving() const
+{
+	return goalPos.SqDistance2D(owner->pos) < Square(HalfSize() * 8.0f);
 }
 
 float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
@@ -1542,7 +1549,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	const float fp = HalfSize() * 2.0f;
 
 	// arrival layouts (PTH-006 rows, FRM-004) are left alone: within 4 footprints of the goal no rule fires between units that
-	// have their goals there
+	// have their goals there, nor for an own mover that leaves it (a patrol turning at its point): that one steps aside
 	const bool arriving = (goalPos.SqDistance2D(opos) < Square(fp * 4.0f));
 
 	const float3 flatFront = (flatFrontDir * XZVector).SafeNormalize2D();
@@ -1560,9 +1567,9 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	for (const CUnit* u: *qfQuery.units) {
 		if (!SupComMover(u, owner))
 			continue;
-		// (MO3: a mover that only passes here is still given way to; the units that arrive at the same place are left to the layout)
+		// (MO3: another army's mover that only passes here is still given way to; the units that arrive at the same place are left to the layout)
 		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
-		if (arriving && (mt == nullptr || mt->goalPos.SqDistance2D(goalPos) < Square(fp * 4.0f)))
+		if (arriving && (mt == nullptr || u->team == owner->team || mt->goalPos.SqDistance2D(goalPos) < Square(fp * 4.0f)))
 			continue;
 
 		const float3 to = (u->pos - opos) * XZVector;
@@ -1580,7 +1587,10 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 				continue;
 			const float side = KT1::Core::Move::HeadOnSide(lat, fp, otherFp); // KT1 hook: 03-117
 			// PARITY: faf-re CAiSteeringImpl.cpp:327-335, 700-735: to a point beside the other, both longer sides and half a map unit off it
-			const float3 p = opos + front * along + right * (lat + side * (fp + otherFp + 0.5f * SQUARE_SIZE));
+			// at the goal of an own unit one footprint, as there is no room for more in a group that turns there (DESIGN, ORD-004-R)
+			const bool atGoal = (u->team == owner->team && (mt == nullptr || mt->Arriving()));
+			const float3 p = atGoal? (opos + front * (fp * 2.0f) + right * (side * fp)):
+				(opos + front * along + right * (lat + side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 
 			if (!FootprintBlocked(p))
 				return p;

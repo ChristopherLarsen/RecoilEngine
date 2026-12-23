@@ -54,6 +54,8 @@ KT1_CASE("MOVE-HEAD-ON", "MO3: of one army the lower one steps aside and the oth
 	KT1_CHECK(HeadOnPart(true, true, false, true) == HeadOn::Keep);    // a giant for a tank
 	KT1_CHECK(HeadOnPart(false, true, false, false) == HeadOn::Aside); // an ally's or an enemy's, whatever the rank
 	KT1_CHECK(HeadOnPart(false, false, false, true) == HeadOn::Aside);
+	KT1_CHECK(HeadOnPart(true, true, false, false, true) == HeadOn::Aside);   // ORD-004-R: a patrol turning at its point, nobody brakes
+	KT1_CHECK(HeadOnPart(true, true, true, false, true) == HeadOn::Aside);
 }
 
 KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {
