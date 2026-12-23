@@ -39,15 +39,15 @@ KT1_CASE("TGT-BLACKLIST-STOPPED", "pr-combat-03: a shot stopped by a shield or a
 	KT1_CHECK(shot(8));
 }
 
-KT1_CASE("TGT-BLACKLIST-LIFT", "pr-combat-03: the list lifts when the shooter moves, an entry when its target moves; standing, it stays") {
+KT1_CASE("TGT-BLACKLIST-LIFT", "pr-combat-03: the list lifts when the shooter moves; a target that moves stays on it until the next new target") {
 	Blacklist list;
 	for (int32_t t = 1; t <= 3; ++t) BlacklistAdd(list, t);
-	BlacklistLift(list, true, [](int32_t) { return true; });
+	BlacklistLift(list, true);
 	KT1_CHECK_EQ(list.size(), size_t(3));
-	BlacklistLift(list, true, [](int32_t t) { return t != 2; });
-	KT1_CHECK(Blacklisted(list, 1) && !Blacklisted(list, 2) && Blacklisted(list, 3));
 	KT1_CHECK_EQ(list[0].second, BLACKLIST_AGES);   // a look is no new target: nothing ages
-	BlacklistLift(list, false, [](int32_t) { return true; });
+	BlacklistAge(list, [](int32_t t) { return t != 2; });   // the gun takes a new target while 2 moves
+	KT1_CHECK(Blacklisted(list, 1) && !Blacklisted(list, 2) && Blacklisted(list, 3));
+	BlacklistLift(list, false);
 	KT1_CHECK(list.empty());
 }
 
