@@ -106,11 +106,15 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r, uint32_t version) {
 		return id >= 0 && guns;
 	});
 	if (!defenders) return false;
-	if (version < 7) {   // one ready step for all of a unit's guns: each goes on from it
+	if (version < 7) {   // one ready step for all of a unit's guns: each waits for the later of it and its own
 		r.Bool();
 		std::map<int32_t, int32_t> ready;
 		if (!Registry::GetMap(r, ready, [&](int32_t id, int32_t& step) { step = r.I32(); return id >= 0; })) return false;
-		for (const auto& [unit, step] : ready) state.SetRosterReady(unit, std::max(step, state.RosterReady(unit)));
+		for (Defender& d : state.defenders) {
+			const auto at = ready.find(d.unit);
+			if (at == ready.end()) continue;
+			for (Gun& g : d.guns) if (state.weapons[static_cast<size_t>(g.weaponDef)].roster) g.ready = std::max(g.ready, at->second);
+		}
 	}
 	const bool flares = Registry::GetIds(r, [&](int32_t id) {
 		Flare f;
