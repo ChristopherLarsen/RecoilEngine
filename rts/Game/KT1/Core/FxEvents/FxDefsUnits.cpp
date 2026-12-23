@@ -97,6 +97,7 @@ SynUnitDef FxDefsPlan::Unit(const FxUnitFacts& unit) const {
 	// PARITY: lua/defaultexplosions.lua:682-684: the wreck of a unit with a death animation does not smoke. wreck_smoke "0": it has one,
 	// but death_anim_s, which holds the wreck back, does not apply to it
 	out.wreckSmokes = Value(unit.params, "death_anim_s").empty() && Value(unit.params, "wreck_smoke") != "0";
+	out.deathAnimS = std::max(0.0f, DefsText::Number(Find(unit.params, "death_anim_s")).value_or(0.0f));
 	return out;
 }
 

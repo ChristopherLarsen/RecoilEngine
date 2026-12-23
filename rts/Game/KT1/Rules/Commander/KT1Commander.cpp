@@ -385,19 +385,43 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	}
 }
 
+// a common army is filled once, by its first living start commander; else every start commander fills, as before
+bool Commander::FillsStores(int32_t id, int32_t team) const {
+	if (MatchStartApi::Seats(team) <= 1) return true;
+	for (const auto& [other, o] : state.units)
+		if (o.atStart && !o.dead && o.team == team) return other == id;
+	return true;
+}
+
 void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy) {
 	const CO::Arrival& v = state.values.arrival;
 	const float age = static_cast<float>(f - c.born);
-	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team)) {   // CMD-009 R3
-		const float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team) && FillsStores(id, c.team)) {   // CMD-009 R3
+		const int32_t seats = MatchStartApi::Seats(c.team);
+		float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+		float mass = v.massStore, energy = v.energyStore;   // the commander's own stores
+		if (seats > 1) {   // a common army's one fill: what every start commander holds and has earned (simInit.lua:532-534)
+			mass = 0;
+			energy = 0;
+			for (const auto& [other, o] : state.units) {
+				const CUnit* w = o.atStart && !o.dead && o.team == c.team ? Doors::Unit(other) : nullptr;
+				if (w == nullptr) continue;
+				mass += w->unitDef->storage.metal;
+				energy += w->unitDef->storage.energy;
+				if (other != id && Economy::Active()) income += incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), other));
+			}
+		}
+		// the lobby's start extras are each player's
+		extraMass *= static_cast<float>(seats);
+		extraEnergy *= static_cast<float>(seats);
 		CTeam* t = teamHandler.Team(c.team);
 		if (extraMass > 0 || extraEnergy > 0) {
 			const float ms = t->resStorage.metal, es = t->resStorage.energy;
 			Store(t->res.metal, t->resStorage.metal, ms + extraMass);
 			Store(t->res.energy, t->resStorage.energy, es + extraEnergy);
 		}
-		Fill(t->res.metal, t->resStorage.metal, v.massStore + extraMass);
-		Fill(t->res.energy, t->resStorage.energy, v.energyStore + income + extraEnergy);
+		Fill(t->res.metal, t->resStorage.metal, mass + extraMass);
+		Fill(t->res.energy, t->resStorage.energy, energy + income + extraEnergy);
 	}
 	const CUnit* self = Doors::Unit(id);
 	const auto* cd = self != nullptr ? state.DefOf(self->unitDef->id) : nullptr;

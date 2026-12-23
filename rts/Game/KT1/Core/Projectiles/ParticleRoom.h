@@ -33,6 +33,11 @@ template<class Sight> bool HitSeen(bool inView, const Sight& inSight) { return i
 constexpr bool HitSighted(bool engineSight, bool underWater, int32_t recon) { return engineSight || (!underWater && recon == 2); }
 constexpr bool LayerAsked(bool seen, bool startsOthers, bool alwaysMade) { return seen || startsOthers || alwaysMade; }
 
+// PARITY (faf-re CEfxEmitter.cpp:544-602, 610-645): sight is asked when a particle comes out, not when it is drawn. A layer whose sight was asked
+// then (`asked`), or that never asks (`alwaysMade`), is drawn to its end; any other goes by the sight of its place now.
+constexpr bool DrawnToItsEnd(bool asked, bool alwaysMade) { return asked || alwaysMade; }
+template<class Sight> bool EffectDrawn(bool toItsEnd, const Sight& seenNow) { return toItsEnd || seenNow(); }
+
 } // namespace KT1::Core::Projectiles
 
 #endif // KT1_CORE_PROJECTILES_PARTICLE_ROOM_H

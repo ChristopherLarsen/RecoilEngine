@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 #include "Game/KT1/Core/Intel/BeamSight.h"
 #include "Game/KT1/Core/IntelCoverage/PointSight.h"
+#include "Game/KT1/Core/Projectiles/ParticleRoom.h"
 
 using namespace KT1::Core::IntelCoverage;
 
@@ -57,6 +58,18 @@ KT1_CASE("INT-OFF-MAP", "RR-5: nobody sees a point off the map, however near a u
 	KT1_CHECK(!OwnShown(true, false, false) && !OwnShown(false, false, false));   // off the map: neither model nor effect
 	KT1_CHECK(!OwnShown(true, true, false) && OwnShown(false, true, false));   // on it, outside the playable area
 	KT1_CHECK(OwnShown(true, true, true));
+}
+
+KT1_CASE("INT-OFF-MAP-UNASKED", "RR-24: off the map a layer that asks for sight is not made; one that never asks is made and drawn, own or not") {
+	using namespace KT1::Core::Projectiles;
+	const bool sight = GridSight(-40.0f, 5.0f, 4096.0f, 2048.0f, [] { return true; }) == Sight::Seen;
+	const bool seen = HitSeen(true, [&] { return HitSighted(sight, false, 0); });
+	KT1_CHECK(!LayerAsked(seen, false, false) && LayerAsked(seen, false, true));
+	int asked = 0;
+	const auto own = [&] { ++asked; return KT1::Core::Intel::OwnShown(false, false, false); };
+	KT1_CHECK(EffectDrawn(DrawnToItsEnd(true, true), own) && EffectDrawn(DrawnToItsEnd(false, true), own));
+	KT1_CHECK_EQ(asked, 0);                                             // neither the sight nor the map's edge
+	KT1_CHECK(!EffectDrawn(DrawnToItsEnd(false, false), own));          // one that asks, drawn by the sight of now
 }
 
 KT1_CASE("INT-DS98-NO-RULE", "DS-000098 without the coverage rule every point has ordinary sight") {

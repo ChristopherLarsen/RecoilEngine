@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Exp core cases (LUA-FREE S15): spc_exp.lua's book-keeping, by hand from the Lua.
 
+#include <cmath>
 #include <string>
 
 #include "Game/KT1/Core/Exp/ExpState.h"
@@ -136,10 +137,10 @@ KT1_CASE("EXP-EGG-ONCE", "a repeated finish cannot spawn twice or reset the orig
 	KT1_CHECK(s.hatching.empty());
 }
 
-KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25 mu/s is 4 s at either step rate, and the record clears exactly then") {
+KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 1 mu at 0.25 mu/s is 4 s at either step rate, and the record clears exactly then") {
 	const int32_t rate = testCase.StepsPerSecond();
-	KT1_CHECK(EGG_SINK_DEPTH == 21.0f && EGG_SINK_RATE == 5.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
-	KT1_CHECK(Steps(21.0f / 5.25f, rate) == 4 * rate);
+	KT1_CHECK(EGG_SINK_DEPTH == 1.0f && EGG_SINK_RATE == 0.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
+	KT1_CHECK(Steps(1.0f / 0.25f, rate) == 4 * rate);
 	KT1_CHECK(Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, rate) == 4 * rate);
 	State s;
 	s.BeginHatch({7, 9, 1, 0});
@@ -152,7 +153,7 @@ KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25
 	KT1_CHECK(!s.SinkStep(7, rate) && s.hatching.empty());   // already gone: harmless
 }
 
-KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, eased to fully open, before its first sink step") {
+KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, evenly to fully open, before its first sink step") {
 	const int32_t rate = testCase.StepsPerSecond();
 	State s;
 	s.BeginHatch({7, 9, 1, 0});
@@ -168,6 +169,13 @@ KT1_RATE_CASE("EXP-EGG-OPEN", "a finished egg opens for 6.67 s, eased to fully o
 	KT1_CHECK(last == 1.0f && !s.OpenStep(7, rate).has_value());
 	KT1_CHECK(s.Hatching(7) && s.hatching[0].sinkSteps == 0 && s.SunkShare(7, rate) == 0.0f);
 	KT1_CHECK(!s.SinkStep(7, rate) && s.SunkShare(7, rate) > 0.0f);
+}
+
+KT1_CASE("EXP-EGG-PETAL", "a petal swings out as in the original's clip: 102 degrees at its widest, then back to rest at 89") {
+	constexpr float DEGREES = 57.29578f;
+	const float clip[] = {0.0f, 0.1f, 0.2f, 0.6f, 1.1f, 4.0f, 10.8f, 20.6f, 32.6f, 45.7f, 59.3f, 72.4f, 84.1f, 93.5f, 99.8f, 102.1f, 98.7f, 92.3f,
+		88.9f, 88.9f, 88.9f};   // PARITY:units/DRLK005/DRLK005_aopen.sca: degrees at each of its 21 keys
+	for (int key = 0; key <= 20; ++key) KT1_CHECK(std::abs(EggPetal(static_cast<float>(key) / 20.0f) * DEGREES - clip[key]) < 3.0f);
 }
 
 KT1_RATE_CASE("EXP-EGG-CUES", "a hatched egg sounds twice: before its first step of opening and before its first step of sinking") {

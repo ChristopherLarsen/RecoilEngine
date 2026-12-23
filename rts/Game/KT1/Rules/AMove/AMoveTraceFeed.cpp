@@ -39,7 +39,7 @@ public:
 	bool Position(CA::UnitId u, float& x, float& z) override { return engine.Position(u, x, z); }
 	const CO::DefFacts& Facts(CA::UnitId u) override { return engine.Facts(u); }
 	int32_t AllyOf(CA::UnitId u) override { return engine.AllyOf(u); }
-	bool DrivesOnly(CA::UnitId u) override { return engine.DrivesOnly(u); }
+	bool HoldsFire(CA::UnitId u) override { return engine.HoldsFire(u); }
 	bool HeldByScript(CA::UnitId u) override { return engine.HeldByScript(u); }
 	CA::FrontOrder Front(CA::UnitId u) override { return engine.Front(u); }
 	CA::StepOrder OwnStepOf(CA::UnitId u) override {

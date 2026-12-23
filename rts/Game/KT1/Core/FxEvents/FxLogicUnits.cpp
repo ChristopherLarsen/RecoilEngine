@@ -259,8 +259,15 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (parts.timed) {
 		const int32_t lo = static_cast<int32_t>(c.timed_wait_ticks[0]);
 		const int32_t hi = static_cast<int32_t>(c.timed_wait_ticks[1]);
+		// PARITY: lua/defaultexplosions.lua:446-451: with a death animation the hits go on until it ends, whatever the size. It starts at
+		// the kill, on a unit more than half built (lua/sim/Unit.lua:1575-1577)
+		constexpr float MIN_BUILT = 0.5f;
+		const bool animated = def != nullptr && def->deathAnimS > 0.0f && (!in.now.beingBuilt || in.now.build > MIN_BUILT);
+		const int32_t animEnds = animated ? env.step + Rate::Steps(def->deathAnimS) : 0;
 		int32_t n = 0;
-		if (c.timed_count_per_legacy[0] > 0) {
+		if (animated) {
+			// as many as fit
+		} else if (c.timed_count_per_legacy[0] > 0) {
 			const int32_t low = static_cast<int32_t>(c.timed_count_per_legacy[1]);
 			const int32_t roll = env.world.randomRange(env.world.ctx, low, std::max(low, c.timed_count_random_max));
 			const float radius = (sx + sy + sz) * LEGACY_XYZ;
@@ -269,13 +276,16 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 			n = std::max(1, static_cast<int32_t>(std::floor(std::max(sx, sz) * c.timed_count_per_legacy[1] + HALF)));
 		}
 		const float off = c.timed_offset_box_fraction * HALF;
-		for (int32_t i = 0; i < n; ++i) {
+		for (int32_t i = 0; animated ? at < animEnds : i < n; ++i) {
 			const float x = p.x + (Random(env) * SPAN - 1) * off * sx * mu;
 			const float y = p.y + Random(env) * sy * mu;
 			const float z = p.z + (Random(env) * SPAN - 1) * off * sz * mu;
 			Later(env, at, env.defs.death.timedSet, in, {x, y, z}, times.bound);
-			at += env.world.randomRange(env.world.ctx, lo, hi) * tick;
+			at += std::max(1, env.world.randomRange(env.world.ctx, lo, hi)) * tick;
 		}
+		// the original's waits are cut to one tick, so it finds the animation over within one: a longer wait of ours may not carry the
+		// blast past the hull, which stands that long (Core/Wrecks/DeathTiming.h BUILDING_BLAST_S)
+		if (animated && at > animEnds) at = std::min(at, std::max(animEnds + tick, env.step + parts.waitTicks * tick));
 		at += c.timed_pause_ticks * tick;
 	}
 	const Vec3 middle = {p.x, p.y + sy * mu * HALF, p.z};

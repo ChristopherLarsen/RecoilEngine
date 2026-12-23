@@ -95,6 +95,7 @@ private:
 	std::vector<float> list;          // the values, in their structs' order
 	std::map<std::string, float> deathScale;
 	float regen = 0, incomeTick = 0;
+	bool FillsStores(int32_t unit, int32_t team) const;   // false: another start commander of a common army fills it
 	void Step(int32_t unit, Core::Commander::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy);
 	void StartPod(int32_t unit, Core::Commander::Unit& c);
 	void EndArrival(int32_t unit, Core::Commander::Unit& c, int32_t f);

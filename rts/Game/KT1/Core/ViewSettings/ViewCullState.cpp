@@ -138,6 +138,23 @@ bool FeatureHidden(const CullState& wrecks, const PropState& props, int32_t id) 
 	return (w != DenseIndex::NONE && wrecks.hidden[w]) || (p != DenseIndex::NONE && props.hiddenBy[p]);
 }
 
+FeatureGate GateOf(const CullState& wrecks, const PropState& props, int32_t id) {
+	FeatureGate gate;
+	if (const auto w = wrecks.index.SlotOf(id); w != DenseIndex::NONE) gate.zoom = wrecks.zoom[wrecks.set[w]];
+	if (const auto p = props.index.SlotOf(id); p != DenseIndex::NONE) {
+		gate.cut = props.cut[p];
+		gate.size = props.size[p];
+	}
+	return gate;
+}
+
+bool GateHides(const CullState& wrecks, const PropState& props, const FeatureGate& gate, float cameraDist) {
+	if (gate.size >= 0 && (props.gone[gate.size] || cameraDist >= gate.cut)) return true;
+	if (gate.zoom < 0.0f) return false;
+	const auto set = std::find(wrecks.zoom.begin(), wrecks.zoom.end(), gate.zoom);
+	return set != wrecks.zoom.end() && wrecks.culled[set - wrecks.zoom.begin()] != 0;
+}
+
 uint8_t FeatureMask(CullState& wrecks, PropState& props, int32_t id, uint8_t mask, const ViewSettingsConfig& config, bool far, bool frontend) {
 	const auto w = wrecks.index.SlotOf(id);
 	const auto p = props.index.SlotOf(id);

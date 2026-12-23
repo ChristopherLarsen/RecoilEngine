@@ -29,6 +29,7 @@ CR_REG_METADATA(CExpGenSpawnable, (
 	CR_MEMBER(rotVal),
 	CR_MEMBER(rotVel),
 	CR_MEMBER(createFrame),
+	CR_MEMBER(kt1DrawnToItsEnd),
 	CR_MEMBER(animProgress1),
 	CR_MEMBER(animProgress2),
 	CR_MEMBER(animProgress3),

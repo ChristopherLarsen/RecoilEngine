@@ -36,6 +36,7 @@ public:
 	void FinishCommand();
 	void InterruptWork();   // KT1 10-057: accepted edits that replace the active order
 	bool KT1Producing();    // KT1 hook: SPC-015, a mobile factory with a product to make
+	void KT1Resume(int product);   // V19: the order of a product kept over an owner change, paused
 	void GiveCommandReal(const Command& c, bool fromSynced = true);
 	void BuggerOff(const float3& pos, float radius);
 	bool TargetInterceptable(const CUnit* unit, float uspeed);

@@ -351,8 +351,15 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 	}
 	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
 		Shield* s = v != NONE ? state.Find(v) : nullptr;
-		if ((nuclear || cargoOpen > 0) && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
+		const bool blast = nuclear || cargoOpen > 0;
+		// PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11), and it stays open (V19, Shield::opened)
+		if (v != h.unit && (blast || (s != nullptr && std::binary_search(s->opened.begin(), s->opened.end(), h.unit)))) continue;
 		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) {
+			if (blast && v == h.unit) {   // the transport itself is struck: what it carries now is left open
+				s->opened.clear();
+				world.Cargo(v, s->opened);
+				std::sort(s->opened.begin(), s->opened.end());
+			}
 			// shield-transport-health: the original's transport shield is a bubble that takes the hit and can collapse
 			Absorb(state, *s, damage + (w != nullptr ? w->shieldDamage : 0), dtype, step, true, h.attacker, world, nullptr, h.weapon);
 			stopped = true;

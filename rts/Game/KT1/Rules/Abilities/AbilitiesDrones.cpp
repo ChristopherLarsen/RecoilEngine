@@ -443,7 +443,7 @@ void Abilities::Follow(int32_t f) {
 	Berths();
 }
 
-// R7: a drone with no order of its own takes up the carrier's work, and docks on the carrier while it walks with none
+// R7: a drone with no order of its own takes up the carrier's work, and with none docks on the carrier
 void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 	const CUnit* u = Doors::Unit(id);
 	if (c.drones.empty() || u == nullptr) return;
@@ -458,7 +458,6 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 	if (uit != state.units.end() && uit->second.task && static_cast<AB::Task>(uit->second.task->kind) == AB::Task::Install)
 		work = AB::Work{CMD_REPAIR, static_cast<float>(id)};   // 10-004: enhancing, its pods repair it
 	const float cx = u->pos.x, cz = u->pos.z;
-	const bool walking = u->speed.w > WALKING;
 	const std::vector<int32_t> list = c.drones;
 	for (const int32_t d : list) {
 		CUnit* x = Doors::Unit(d);
@@ -470,7 +469,7 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 			c.docked.erase(d);
 		} else if (own != nullptr) {
 			continue;                                        // its job, kept until it ends, whatever the carrier does by then (PodLooks)
-		} else if (work && AB::PodLooks(c.docked.count(d) > 0 ? AB::PodState::Home : AB::PodState::Free, f, Core::Rate::Every(TICK_S))) {
+		} else if (work && AB::PodLooks(c.docked.count(d) > 0 && x->neutral ? AB::PodState::Home : AB::PodState::Free, f, Core::Rate::Every(TICK_S))) {
 			// PARITY:faf-re CUnitPodAssist.cpp:348-352, 416-418, 551-590; CUnitRepairTask.cpp:545: it follows its host's focus with no
 			// added delay. The 4.2 s measured (G0-DRONE v2) are the undocking, the flight and the arm
 			c.docked.erase(d);
@@ -481,15 +480,20 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 				c.given.erase(g);
 				Doors::Order(*x, CMD_STOP, {});
 			}
-			if (!work && walking) c.docked.insert(d);
-			if (c.docked.count(d) > 0) {   // travels with the carrier, at its own height: on the ground it would block it
-				Doors::PlaceAt(*x, cx, std::max(x->pos.y, CGround::GetHeightReal(cx, cz)), cz);
-				FlyTo(*x, cx, u->pos.y, cz);
-			}
+			if (!work) c.docked.insert(d);
 		}
 		// KT1 port 06-112 (SPC-016 v3 R6): a docked drone cannot be picked as a target; the engine's
-		// target search skips neutral units, so the dock state sets the flag and undocking clears it
-		x->neutral = c.docked.count(d) > 0;
+		// target search skips neutral units, so the dock state sets the flag and undocking clears it.
+		// Docked and neutral: on the carrier; docked alone: still flying to it
+		bool carried = c.docked.count(d) > 0 && x->neutral;
+		if (c.docked.count(d) > 0 && own == nullptr) {
+			const AB::DockAim to = AB::PodDockAim(carried, x->pos.x, x->pos.z, cx, cz, u->speed.x, u->speed.z, Core::Rate::Every(TICK_S), NEAR);
+			carried = to.carried;
+			// travels with the carrier, at its own height: on the ground it would block it
+			if (carried) Doors::PlaceAt(*x, cx, std::max(x->pos.y, CGround::GetHeightReal(cx, cz)), cz);
+			FlyTo(*x, to.x, u->pos.y, to.z);
+		}
+		x->neutral = carried;
 	}
 }
 

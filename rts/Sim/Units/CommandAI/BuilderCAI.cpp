@@ -1030,6 +1030,19 @@ void CBuilderCAI::KT1BuildBeside()
 		finish();
 }
 
+void CBuilderCAI::KT1Resume(int product)
+{
+	commandQue.clear();   // a stunned maker has not run its stop: left queued it would take the product later
+	building = true;      // before the order: an idle factory would start a second one over the kept product
+	GiveCommand(Command(-product));
+	if (KT1NextProduct() == commandQue.end()) {   // refused: the product is lost, as where the original cannot build it
+		ownerBuilder->StopBuild();
+		building = false;
+		return;
+	}
+	GiveCommand(Command(CMD_WAIT));
+}
+
 void CBuilderCAI::KT1GiveMobileFactory(const Command& c, bool fromSynced)
 {
 	// the original's factory queue only ever grows by a build order; what the vehicle does stays as it is
@@ -1331,7 +1344,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		}
 
 		if (!inWaitStance) {
-			// KT1 RR-13: no push of the units on the site, allies' too: AllowUnitCreation above has asked the army's own idle ones to
+			// KT1 RR-13: no push of the units on the site, allies' too: AllowUnitCreation above has asked the army's own at rest to
 			// go and waits for the others (Rules/Placement, BLD-001 R5)
 			NonMoving();
 			return;

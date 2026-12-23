@@ -560,6 +560,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 	}
 	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage) {
 		s.up = true;
+		s.opened.clear();   // V19: the cargo is protected again
 		s.reason = Reason::None;
 		if (s.collapsed) { s.health = d.max; s.collapsed = false; }   // R4
 		s.upAt = NONE;
@@ -572,6 +573,13 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		if (s.health >= d.max) { state.Log(NoteKind::Full, s, f); ev |= static_cast<uint8_t>(StepEvent::Full); }
 	}
 	return ev;
+}
+
+void PruneOpened(Shield& s, ShieldWorld& world) {
+	if (s.opened.empty()) return;
+	std::vector<int32_t> aboard;
+	world.Cargo(s.unit, aboard);
+	std::erase_if(s.opened, [&aboard](int32_t u) { return std::find(aboard.begin(), aboard.end(), u) == aboard.end(); });
 }
 
 void SendState(ShieldState& state, Shield& s, int32_t f) {

@@ -85,7 +85,8 @@ int Book::Steps(float seconds) const { return Timing::Steps(seconds, settings.st
 // REQ ECO-009 R6, CMB-008 R5: the unit's own delay, else the live combat values', else the economy's
 int Book::DeathSteps(const DefFacts& def, const DeathVariants::Played& played, bool airborne) const {
 	const float delay = def.deathDelay.value_or(values.landDeathDelay.value_or(values.delay));
-	return Steps(Timing::LandSeconds(delay, Timing::LandAnimSeconds(played.seconds, def.naval, def.deathLandS, airborne)));   // death-wreck-timing: after the death animation
+	return Steps(Timing::LandSeconds(delay, Timing::BuildingSeconds(
+		Timing::LandAnimSeconds(played.seconds, def.naval, def.deathLandS, airborne), def.blastsAfterAnim)));   // death-wreck-timing: after the death animation
 }
 
 // REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)

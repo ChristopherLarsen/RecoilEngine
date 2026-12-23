@@ -7,6 +7,8 @@
 #include <cctype>
 #include <utility>
 
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/MatchStart/Seats.h"
 #include "Game/KT1/Core/MatchStart/Showcase.h"
 #include "Map/ReadMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -203,6 +205,20 @@ std::string RaceLetter(const std::string& unit) {
 }
 } // namespace
 
+// the further players of each common army, as the script gives them
+std::vector<MS::Seat> MatchStart::Further() {
+	if (MatchOptionsApi::Text("army_control", "") != "common") return {};
+	std::map<int32_t, int32_t> players;
+	for (const auto& p : CGameSetup::GetPlayerStartingData()) if (!p.spectator && teamHandler.IsValidTeam(p.team)) ++players[p.team];
+	for (const auto& bot : gameSetup->GetAIStartingDataCont()) players.erase(bot.team);   // 15-042: computers share with nobody
+	return MS::FurtherSeats(MatchFacts::Given("common_players").value_or(""), players);
+}
+
+int32_t MatchStartApi::Seats(int32_t team) {
+	const std::vector<MS::Seat> further = MatchStart::Further();
+	return 1 + static_cast<int32_t>(std::count_if(further.begin(), further.end(), [team](const MS::Seat& s) { return s.team == team; }));
+}
+
 bool MatchStartApi::PrebuiltBase() {
 	const auto v = MatchFacts::Given("start_base");
 	return v == "1" || v == "true";
@@ -276,8 +292,9 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	spec.flexTolerance = MatchFacts::Number(v, "flex_tolerance", 0);
 	const std::vector<int32_t> teams = Teams();
 	const auto choices = Chosen(MatchFacts::Given(spec.mode == "fixed" ? "start_spots" : "start_group_points").value_or(""));
-	if (!choices.empty() || spec.mode == "balanced_mirrored") {
-		for (const auto& spot : ListedSpots(teams.size())) spec.points.push_back({spot.x, spot.z});
+	const size_t further = Further().size();   // a common army's further players have spots too
+	if (!choices.empty() || spec.mode == "balanced_mirrored" || further > 0) {
+		for (const auto& spot : ListedSpots(teams.size() + further)) spec.points.push_back({spot.x, spot.z});
 		spec.preferred.resize(teams.size());
 		for (size_t i = 0; i + 1 < choices.size(); i += 2) {
 			const auto team = std::find(teams.begin(), teams.end(), choices[i]);
@@ -329,6 +346,7 @@ void MatchStart::Begin() {
 	const std::vector<int32_t> teams = Teams();
 	size_t count = teams.size();
 	for (const auto& [team, p] : state.pointOf) if (p > 0) count = std::max(count, static_cast<size_t>(p));
+	for (const MS::Seated& s : seated) if (s.point > 0) count = std::max(count, static_cast<size_t>(s.point));
 	const auto lists = PrebuiltLists(count);
 	int32_t made = 0;
 	for (const int32_t t : teams) {
@@ -337,6 +355,12 @@ void MatchStart::Begin() {
 		std::vector<int32_t> defs;
 		for (const std::string& name : lists[static_cast<size_t>(p->second) - 1]) defs.push_back(DefOf(name));
 		if (!defs.empty()) made += Prebuilt(t, defs);
+	}
+	for (const MS::Seated& s : seated) {                    // each further player's own list, at their own spot
+		if (s.point < 1 || static_cast<size_t>(s.point) > lists.size()) continue;
+		std::vector<int32_t> defs;
+		for (const std::string& name : lists[static_cast<size_t>(s.point) - 1]) defs.push_back(DefOf(name));
+		if (!defs.empty()) made += Prebuilt(s.team, defs, &s.at);
 	}
 	if (made > 0) LOG("[MCH] prebuilt start: %d units created", made);
 }
@@ -355,23 +379,47 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 	std::vector<MS::Point> points;
 	if (base) for (const auto& p : MatchFacts::MapPoints()) points.push_back({p.x, p.z});
 	for (const int32_t t : teams) {
-		const std::string name = StartUnit(t);
+		std::string name = StartUnit(t);
 		const auto at = state.spawned.find(t);
 		if (name.empty() || at == state.spawned.end() || !(at->second.x >= 0)) continue;
 		const MS::Place place = at->second;
 		CommanderApi::BaseStores(t);
-		const std::string race = base ? RaceLetter(name) : "";
-		const auto Own = [&race](const char* kind) {    // the faction's own where profiled, else the Human one
-			const int32_t id = DefOf(std::string("t1_") + kind + "_" + race);
-			return id >= 0 ? id : DefOf(std::string("t1_") + kind + "_a");
+		const auto SpawnOne = [&](const MS::Place& where) {   // one player's commander, with its base where prebuilt
+			const std::string race = base ? RaceLetter(name) : "";
+			const auto Own = [&race](const char* kind) {    // the faction's own where profiled, else the Human one
+				const int32_t id = DefOf(std::string("t1_") + kind + "_" + race);
+				return id >= 0 ? id : DefOf(std::string("t1_") + kind + "_a");
+			};
+			StartArmy army = {t, DefOf(name)};
+			if (base) army = {t, DefOf(name), Own("fac_land"), Own("pgen"), Own("mex")};
+			const int32_t id = MatchStart::Spawn(army, base, points, &where);
+			const CUnit* u = Doors::Unit(id);
+			const std::string shown = u != nullptr ? std::to_string(id) : "nil";
+			LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, where.x, where.z, u != nullptr ? static_cast<int>(u->heading) : 0);
 		};
-		StartArmy army = {t, DefOf(name)};
-		if (base) army = {t, DefOf(name), Own("fac_land"), Own("pgen"), Own("mex")};
-		const int32_t id = MatchStart::Spawn(army, base, points);
-		const CUnit* u = Doors::Unit(id);
-		const std::string shown = u != nullptr ? std::to_string(id) : "nil";
-		LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, place.x, place.z, u != nullptr ? static_cast<int>(u->heading) : 0);
+		SpawnOne(place);
+		for (const MS::Seated& s : seated) {
+			if (s.team != t) continue;
+			const std::string own = s.side.empty() ? std::string() : sideParser.GetStartUnit(s.side);
+			name = own.empty() ? StartUnit(t) : own;
+			SpawnOne(s.at);
+		}
 	}
+}
+
+// PARITY:lua.nx2 lua/simInit.lua:49-75, 329-331: the start positions are by army, one for each player, before and after the merge
+std::vector<MatchStartApi::FurtherStart> MatchStartApi::FurtherStarts(int32_t team) {
+	std::vector<FurtherStart> out;
+	const MatchStart* r = MatchStart::Find();
+	if (r == nullptr) return out;
+	std::vector<std::string> names;   // the team's players in script order: the first is the army's, the rest the seats'
+	for (const auto& p : CGameSetup::GetPlayerStartingData()) if (!p.spectator && p.team == team) names.push_back(p.name);
+	for (const MS::Seated& s : r->seated) {
+		if (s.team != team) continue;
+		const size_t i = out.size() + 1;
+		out.push_back({s.at.x, s.at.y, s.at.z, i < names.size() ? names[i] : std::string(), s.side});
+	}
+	return out;
 }
 
 bool MatchStartApi::Spawned(int32_t team, float& x, float& y, float& z) {

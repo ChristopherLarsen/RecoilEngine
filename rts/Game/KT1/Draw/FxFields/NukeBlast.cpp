@@ -24,7 +24,6 @@ bool Kept(const NukeLayer& l, const NukeState& s, const NukePlan& plan) {
 	if (l.ground && plan.water) return false;
 	if (l.water && !plan.water) return false;
 	if (s.reduced && l.extra) return false;
-	if (s.fogged && !l.fog) return false;
 	return !l.unitOnly || s.unitHit;
 }
 
@@ -71,6 +70,8 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	out.scale = v->scale;
 	// PARITY (faf-re CEfxEmitter.cpp:91-99, 550-560, 610-640): a large blast has no far version. Each of its emitters stops at its own
 	// LODCutoff (0 or less: never) while it emits, whatever the camera mode (BirthGate, FxParticles.h); the marks, the light and the effect are thrown from any height.
+	// PARITY (effects.nx2 nuke_base, nuke_head_*, nuke_plume: EmitIfVisible = false): the emitters never ask whether they are seen, so
+	// every layer and the effect are thrown in fog and off the map too. The marks and the mesh bodies are no emitters and still ask.
 	out.ok = true;
 	out.water = state.water;
 	out.fogged = state.fogged;
@@ -87,7 +88,7 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	else if (!out.water && !out.fogged) out.decals = ground;
 	if (!v->bodies.empty() && !out.water && !out.fogged && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
-	if (!v->effect.empty() && !out.fogged && !state.reduced) out.effect = &v->effect;
+	if (!v->effect.empty() && !state.reduced) out.effect = &v->effect;
 	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced && !out.fogged;
 	out.shake = v->shake.empty() ? nullptr : &v->shake;
 	if (state.reduceMotion) out.flashScale = c.flashDim;

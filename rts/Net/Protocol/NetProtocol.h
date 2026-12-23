@@ -7,6 +7,7 @@
 #include <string>
 
 #include "BaseNetProtocol.h" // not used in here, but in all files including this one
+#include "Game/KT1/Core/HudSession/LineKeeper.h"
 #include "System/Threading/SpringThreading.h"
 
 class ClientSetup;
@@ -98,6 +99,13 @@ public:
 	/// Must be called to send / receive packets
 	void Update();
 
+	/// KT1: from the end of the loading on, a thread keeps the line to a remote server alive whenever the game itself has not
+	/// for LineKeeper.h's GAME_HANGS_MS, so a game that hangs is waited for and not taken for a dead line
+	void KeepLine();
+	/// KT1: the game is dead (a crash dialog is about to block it): nothing keeps the line alive any more, loading or not, so the
+	/// server drops this player as one whose line is dead. Takes no lock and waits for nothing
+	void GiveUpLine() { keepUpdating = false; lineKeeper.GiveUp(); }
+
 	void Close(bool flush = false);
 
 	void KeepUpdating(bool b) { keepUpdating = b; }
@@ -112,9 +120,14 @@ public:
 	unsigned int GetNumWaitingPingPackets() const;
 
 private:
-	std::atomic<bool> keepUpdating;
+	void UpdateLine();
 
-	spring::spinlock serverConnMutex;
+	std::atomic<bool> keepUpdating{false};
+
+	KT1::Core::HudSession::LineKeeper lineKeeper;
+	bool remoteServer = false;
+
+	mutable spring::spinlock serverConnMutex;
 
 	uint8_t serverConnMem[1024];
 	uint8_t demoRecordMem[ 512];

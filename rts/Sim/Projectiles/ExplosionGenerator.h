@@ -194,7 +194,15 @@ public:
 	/// cegCulled counts the elements not made (for runs)
 	static bool cegCullOn;
 	static float cegCullScale;
-	static bool cegMadeUnseen;   // KT1 hook: while set, layers out of view are made too (a strategic blast, whose emitters do not ask)
+	// KT1 hook: while set, layers out of view are made too (a strategic blast, whose emitters do not ask). Of this thread: spawners run on many
+	static thread_local bool cegMadeUnseen;
+	struct MadeUnseen {   // sets it for a scope, and leaves it set where it was
+		explicit MadeUnseen(bool on) : before(cegMadeUnseen) { cegMadeUnseen |= on; }
+		~MadeUnseen() { cegMadeUnseen = before; }
+		MadeUnseen(const MadeUnseen&) = delete;
+		MadeUnseen& operator=(const MadeUnseen&) = delete;
+		const bool before;
+	};
 	static int cegFidelity;
 	static unsigned int cegCulled;
 	static void ReloadCullConfig();

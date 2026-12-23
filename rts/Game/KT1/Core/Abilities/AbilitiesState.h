@@ -165,6 +165,16 @@ enum class PodState : int32_t { Home, Free };
 inline bool PodLooks(PodState pod, int32_t step, int32_t tick) {   // tick: the steps of one of the original's ticks, 0.1 s
 	return step % (pod == PodState::Home ? 10 * tick : tick) == 0;
 }
+// PARITY:faf-re CUnitPodAssist.cpp:348-352 and its Starting state: a command pod with no job docks, whether its host walks
+// or not, flying to where the host will be in 10 of the original's ticks; on reaching that point it rides the host. A job
+// starts the docking over (:463)
+struct DockAim { float x, z; bool carried; };
+inline DockAim PodDockAim(bool carried, float x, float z, float hostX, float hostZ, float vx, float vz, int32_t tick, float near) {
+	const float aimX = hostX + vx * 10 * tick, aimZ = hostZ + vz * 10 * tick;   // v: elmos a step
+	const float dx = x - aimX, dz = z - aimZ;
+	if (carried || dx * dx + dz * dz <= near * near) return {hostX, hostZ, true};
+	return {aimX, aimZ, false};
+}
 struct PodSkills {
 	bool builder, assist, repair, reclaim;
 	bool CanTake(bool reclaimOrder, bool site) const {

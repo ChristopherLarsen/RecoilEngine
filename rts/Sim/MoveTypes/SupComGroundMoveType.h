@@ -210,7 +210,8 @@ private:
 
 	void ResetForNewOrder();
 	void ExactGoalRadius();
-	bool FootprintFitsAt(const float3& pos) const;
+	/// seen: the last place of a walk along a line, which fitted: what it stood on is not read again
+	bool FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen = nullptr) const;
 	void HoldEarlyArrival();
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
 	void ClassifyCoveredGoal(const float3& g);
@@ -248,6 +249,19 @@ private:
 	};
 	mutable std::array<GapMemo, 2> gapMemo; // the current and the next waypoint
 	mutable unsigned char gapMemoNext = 0;
+	// what FootprintBlocked reads besides the terrain, for a unit that stands where it does
+	std::array<float, 12> GroundInputs(const float3& wp) const;
+	// FitWaypoint's looks at the ground for a unit whose steps are refused, and everything they were read from. Not saved, as GapMemo
+	struct PressedMemo {
+		std::array<float, 12> inputs = {};
+		const void* moveDef = nullptr;
+		unsigned int terrain = 0;         // 0: empty
+		bool alongX = false;
+		bool open = false;                // the ground lets the footprint along the line to fit
+		bool searched = false;            // aim is the answer when no structure is asked about
+		float3 fit, aim;
+	};
+	mutable PressedMemo pressedMemo;
 	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 	/// whether this unit takes the gap found at at, and if so joins it
@@ -290,14 +304,20 @@ private:
 	static std::vector<int> arrivePolls; // MOV-020-A: arrivals found after the move, reported after the loop
 	/// the waypoint, or the nearest point where the footprint fits; round a corner, a point to go to first
 	float3 FitWaypoint(const float3& wp) const;
+	float3 NearestFit(const float3& wp) const;
+	/// a point near the unit from which the footprint fits on to fit, or fit
+	float3 RoundCorner(const float3& fit, bool structures) const;
+	float3 PressedWaypoint(const float3& wp, bool structures) const;
 	/// SupComPathSmooth: the farthest point of the path reached in a straight line over open ground, or cwp
 	float3 SmoothedWaypoint(const float3& cwp, const float3& opos);
 	/// whether SetWaypointDir steers at smoothTarget (SmoothedWaypoint)
 	bool SteersAhead() const;
 	/// open ground all along, with room elmos on each side of the footprint
 	bool LineOpen(const float3& a, const float3& b, float room) const;
-	/// whether the footprint fits all along the straight line from a to b
-	bool LineFits(const float3& a, const float3& b, bool structures = false) const;
+	/// whether the line to p runs into a standing unit near by, once the path was planned round one
+	bool LineHeld(const float3& opos, const float3& p) const;
+	/// whether the footprint fits all along the straight line from a to b; ground false: the structures alone
+	bool LineFits(const float3& a, const float3& b, bool structures = false, bool ground = true) const;
 	bool DirectLineClear();
 	void SetWaypointDir(const float3& cwp, const float3& opos) override;
 	void UpdateTurnRate();
@@ -464,6 +484,7 @@ private:
 	int smoothFrame = -1;
 	float3 smoothTarget;
 	float3 smoothNext;           ///< the path point after it (y -1: it is the last)
+	float3 smoothGoal;           ///< the goal it was chosen for
 	float smoothReach = 0.0f;    ///< how far it was when chosen (0: none in reach, the engine's waypoint)
 	float footprintX = 0.0f;     ///< elmos, along the unit's right axis
 	float footprintZ = 0.0f;     ///< elmos, along the unit's forward axis

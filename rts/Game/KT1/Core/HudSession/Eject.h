@@ -35,13 +35,22 @@ inline float VoteDelay(Read read) {
 
 class EjectVotes {
 public:
-	// Frame pacing can stop the sim before its lead reaches even two seconds.
-	// Count wall time with a response outstanding, independent of speed and lag.
+	// A player who has not connected yet: wall time since it was first missed.
 	int ReportPing(int id, int pingMs, bool pending, float now) {
 		if (!pending) Forget(id);
 		else waiting.try_emplace(id, now);
 		const float seconds = Quiet(id, now);
 		if (seconds >= SILENT_S) return static_cast<int>(seconds * 1000.0f);
+		return std::clamp(pingMs, 0, static_cast<int>(SILENT_S * 1000.0f) - 1);
+	}
+	// The same for a player in the match, from the seconds its line has been quiet. Only a quiet line counts: one whose game hangs is
+	// waited for without a limit, with no window and no vote. PARITY:faf-re net/CClientBase.cpp:866-877 (only an eject takes a client
+	// out), CNetUDPConnection.cpp:119-124; lua.nx2 lua/ui/dialogs/disconnect.lua:133, 205 (quiet: since the last packet)
+	int ReportLine(int id, int pingMs, float quietS, float now) {
+		if (quietS < SILENT_S) Forget(id);
+		else waiting[id] = now - quietS;
+		const float seconds = Quiet(id, now);
+		if (seconds > 0.0f) return static_cast<int>(std::max(seconds, SILENT_S) * 1000.0f);
 		return std::clamp(pingMs, 0, static_cast<int>(SILENT_S * 1000.0f) - 1);
 	}
 	float Quiet(int id, float now) const {

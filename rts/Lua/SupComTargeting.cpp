@@ -41,7 +41,6 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
-#include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: a shot on a personal shield is no miss
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -498,10 +497,7 @@ void Visit(int uid, int f) {
 		const WDef& w = wdefs[g.wd];
 		int seen = g.target;   // port 06-066
 		if (!g.black.empty())   // pr-combat-03
-			KT1::Core::Targeting::BlacklistLift(g.black, u->speed.SqLength() <= STILL_SQ, [](int32_t t) {
-				const CUnit* tu = U(t);
-				return tu != nullptr && tu->speed.SqLength() <= STILL_SQ;
-			});
+			KT1::Core::Targeting::BlacklistLift(g.black, u->speed.SqLength() <= STILL_SQ);
 		bool failed;
 		// attack-move focus: a weapon that can take it and reaches it holds it
 		if (fo >= 0 && g.target != fo && (f + uid) % 3 == 0 && Rank(g, fu) != 0 && Acceptable(u, w, fo, false, failed)
@@ -1007,8 +1003,8 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	Gun* g = const_cast<Gun*>(GunOf(owner, n0));
 	const CUnit* u = U(owner);
 	if (g == nullptr || u == nullptr) return;
-	// a raised personal shield stops the shot, not the unit behind it (a dome does it in the shield rule, ShieldsWorld.cpp DeleteShot)
-	if (hit >= 0 && KT1::ShieldsApi::PersonalHealth(hit) > 0.0f) hit = KT1::Core::Targeting::SHOT_STOPPED;
+	// a dome's stop comes as SHOT_STOPPED (ShieldsWorld.cpp DeleteShot). A personal shield has no collision of its own (lua/shield.lua): a
+	// shot on another unit that wears one is a miss like any other. PARITY:faf-re projectile/Projectile.cpp:1131-1147
 	CWeapon* wp = (n0 >= 0 && n0 < (int)u->weapons.size())? u->weapons[n0]: nullptr;
 	// an ordered target in reach is not g->target (Visit, `over`): the weapon has it from the unit
 	const SWeaponTarget& byUnit = u->curTarget;
@@ -1154,15 +1150,15 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
 constexpr std::uint32_t TARGETING_STATE_VERSION = 9;   // 9: Gun.counted, pr-combat-03; 8: WDef.arc, HIT-LOF; 7: Gun.black, 06-066
-constexpr std::uint32_t TARGETING_STATE_VERSION_UNUSED_PREV = 8;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION_MIN = 8;   // DESIGN: the oldest read: a save of batch 1235, without Gun.counted
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
 	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.counted); SIO::Put(os, g.snipe); SIO::Put(os, g.pref); SIO::PutVec(os, g.own); SIO::PutVec(os, g.black);
 }
-void GetGun(std::istream& is, Gun& g) {
+void GetGun(std::istream& is, Gun& g, std::uint32_t version) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.counted); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own); SIO::GetVec(is, g.black);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); if (version >= 9) SIO::Get(is, g.counted); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own); SIO::GetVec(is, g.black);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
 	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin); SIO::Put(os, w.arc);
@@ -1214,7 +1210,7 @@ void SupComTargeting::LoadState(std::istream& is)
 {
 	std::uint32_t version = 0;
 	SIO::Get(is, version);
-	if (version != TARGETING_STATE_VERSION)
+	if (version < TARGETING_STATE_VERSION_MIN || version > TARGETING_STATE_VERSION)
 		throw content_error("[SupComTargeting] save game has targeting state version " + std::to_string(version));
 	Reset();
 	SIO::Get(is, mode); SIO::Get(is, inset); SIO::Get(is, skipFrames); SIO::Get(is, overkill);
@@ -1233,7 +1229,7 @@ void SupComTargeting::LoadState(std::istream& is)
 	for (auto& list: guns) {
 		list.resize(Count(is, MAX_WEAPONS_PER_UNIT));
 		for (Gun& g: list) {
-			GetGun(is, g);
+			GetGun(is, g, version);
 			if (g.wd < 0 || g.wd >= (int)wdefs.size())
 				throw content_error("[SupComTargeting] save game gun with an unknown weapon def");
 		}

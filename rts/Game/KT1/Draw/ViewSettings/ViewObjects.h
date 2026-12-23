@@ -32,6 +32,8 @@ public:
 	// by its zoom (icon or nothing); -1: not judged here
 	int LodLevel(bool feature, int id) const;
 	static const ViewObjects* Current();     // the running instance (Begin to Release); null otherwise
+	Core::View::FeatureGate GateOf(int feature) const { return Core::View::GateOf(wrecks, props, feature); }
+	bool GateHides(const Core::View::FeatureGate& gate, float cameraDist) const { return Core::View::GateHides(wrecks, props, gate, cameraDist); }
 	int PropCount() const { return props.index.Size(); }
 
 private:

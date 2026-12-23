@@ -23,9 +23,13 @@ constexpr float GLOW_BODY_S = 0.1f;       // DESIGN (fx_eight.lua REMNANT.body):
 constexpr float GLOW_BEAT_S = 1.2f;       // DESIGN (fx_eight.lua REMNANT.beat): seconds between two of its beat
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_OPEN_KEYS = 0.7f;     // DESIGN: seconds of animation played at EGG_OPEN_RATE, so the opening is 6.67 s
-constexpr float EGG_PETAL_ANGLE = 1.75f;  // DESIGN: radians each petal swings out from closed
-constexpr float EGG_SINK_DEPTH = 21.0f;   // DESIGN: map units the egg sinks below where it finished
-constexpr float EGG_SINK_RATE = 5.25f;    // DESIGN: map units a second; depth/rate is 4 s at any step rate
+constexpr float EGG_PETAL_WIDEST = 1.782f;   // PARITY:units/DRLK005/DRLK005_aopen.sca: radians a petal has swung out at its widest (102.1 degrees)
+constexpr float EGG_PETAL_REST = 1.552f;     // PARITY:units/DRLK005/DRLK005_aopen.sca: radians out where it comes to rest (88.9 degrees)
+constexpr float EGG_PETAL_FROM = 0.2f, EGG_PETAL_PEAK = 0.75f, EGG_PETAL_SETTLED = 0.9f;   // PARITY: the same clip: shares of the opening
+// PARITY:CConstructionEggUnit.lua:59 CreateSlider(self, 0, 0, -20, 0, 5): no world units asked for, so both numbers are the model's own and
+// are scaled by the unit's UniformScale 0.05 (XRL0002-0005_unit.bp:53, DRLK005_unit.bp:53; faf-re CSlideManipulator.cpp:332-336, :365-366)
+constexpr float EGG_SINK_DEPTH = 1.0f;    // PARITY: 20 x 0.05: map units the egg sinks below where it finished
+constexpr float EGG_SINK_RATE = 0.25f;    // PARITY: 5 x 0.05: map units a second; depth/rate is 4 s at any step rate
 constexpr float EGG_OVERKILL = 1.16f;     // DESIGN: forced overkill of a hatching egg killed with a spawn standing
 
 struct Remnant {   // SPC-015 v8 R7: what a dying unit leaves
@@ -101,7 +105,7 @@ struct State {
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
 	bool BeginHatch(const Hatch& h);
-	// one step of the opening: the share opened after it (eased, 1 on the last step); none once the egg is open
+	// one step of the opening: the share of its time gone after it (1 on the last step); none once the egg is open
 	std::optional<float> OpenStep(int32_t unit, int32_t stepsPerSecond);
 	// PARITY:CConstructionEggUnit.lua:55, 61: one sound as the opening starts, one as the sink starts. Asked before the step is taken
 	EggCue NextEggCue(int32_t unit, int32_t stepsPerSecond) const;
@@ -127,6 +131,7 @@ struct State {
 	float RemnantDelay(int32_t def, bool reclaimed) const { return reclaimed ? 0.0f : Of(def).remnant.delay; }
 };
 
+float EggPetal(float open);                                          // radians a petal has swung out at that share of the opening
 int32_t Steps(float seconds, int32_t stepsPerSecond);               // rounded
 
 } // namespace KT1::Core::Exp

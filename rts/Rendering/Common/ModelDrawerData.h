@@ -62,12 +62,13 @@ protected:
 protected:
 	void UpdateCommon(T* o);
 	virtual void UpdateObjectDrawFlags(CSolidObject* o) const = 0;
-private:
 	void UpdateObjectTrasform(const T* o);
+private:
 	void UpdateObjectUniforms(const T* o);
 public:
 	const std::vector<T*>& GetUnsortedObjects() const { return unsortedObjects; }
 	const ModelRenderContainer<T>& GetModelRenderer(int modelType) const { return modelRenderers[modelType]; }
+	bool NothingOf(int modelType) const { return modelRenderers[modelType].empty(); } // KT1 hook: gone features (CFeatureDrawerData has its own)
 
 	void ClearPreviousDrawFlags() { for (auto object : unsortedObjects) object->previousDrawFlag = 0; }
 

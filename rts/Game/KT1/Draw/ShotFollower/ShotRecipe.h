@@ -141,6 +141,7 @@ struct PuffStream : RecipeColour {    // puffs laid along the path
 	bool body = false;                // DATA: the stream is the shot's body
 	float cutoff = -1.0f;             // DATA
 	bool layer_cutoff = false;        // DATA: it carries its own cut-offs
+	bool made_unseen = false;         // DATA: laid also where no camera or army of the viewer sees the shot (EmitIfVisible, CreateIfVisible false)
 	std::vector<PoolLayer> pfx;       // DATA
 	template<class S> void Describe(S& s) {
 		RecipeColour::Describe(s);
@@ -158,6 +159,7 @@ struct PuffStream : RecipeColour {    // puffs laid along the path
 		s.Field("body", body);
 		s.Field("cutoff", cutoff);
 		s.Field("layer_cutoff", layer_cutoff);
+		s.Field("made_unseen", made_unseen);
 		s.List("pfx", pfx, [](auto& o, PoolLayer& l) { l.Describe(o); });
 	}
 };
@@ -346,6 +348,12 @@ struct ShotRecipe {
 	ImpactPart impact;
 	float glow_radius = 0.0f;         // DATA: the post pass's glow source; 0: none
 	float glow_amount = 0.0f;         // DATA
+	bool EmitsUnseen() const {        // a stream of it goes on while the shot itself is not drawn
+		if (puffs.made_unseen) return true;
+		for (const PuffStream& p : extra_puffs)
+			if (p.made_unseen) return true;
+		return false;
+	}
 	template<class S> void Describe(S& s) {
 		s.Field("name", name);
 		s.Field("priority", priority);

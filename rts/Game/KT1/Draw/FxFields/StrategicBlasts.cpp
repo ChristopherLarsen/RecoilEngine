@@ -69,9 +69,8 @@ void StrategicRule::WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::Lo
 void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 	const unsigned int id = explGenHandler.LoadCustomGeneratorID(name.c_str());
 	if (id == CExplosionGeneratorHandler::EXPGEN_ID_INVALID) return;
-	CCustomExplosionGenerator::cegMadeUnseen = true;   // PARITY: a nuke's blast emitters have EmitIfVisible = false (effects.nx2 nuke_base, nuke_head_*, nuke_plume ...)
+	const CCustomExplosionGenerator::MadeUnseen unseen(true);   // PARITY: a nuke's blast emitters have EmitIfVisible = false (effects.nx2 nuke_base, nuke_head_*, nuke_plume ...)
 	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), UpVector, 0.0f, 0.0f, 1.0f, nullptr, ExplosionHitObject());
-	CCustomExplosionGenerator::cegMadeUnseen = false;
 }
 
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, bool heard, const NukeWave& wave, int defId, int team) {
@@ -178,7 +177,8 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 			return;
 		}
 		removed.erase(m.unit);   // a later occupant of an old unit id
-		// DESIGN: its own side hears it seen or not, since it stood there; open whether the original's vision still holds at that moment
+		// PARITY:lua/sim/weapons/ACUDeathWeapon.lua:40-43, faf-re entity/Entity.cpp:1922, 1944: its own side hears it; one under water asks
+		// water vision, as its place is below the surface
 		const bool fogged = !DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam;
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
