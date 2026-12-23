@@ -64,6 +64,9 @@ void Rally::Hold(CUnit& u) {
 	if (speed > 0 && SetSpeed(u, 0)) state.held[u.id] = {gs->GetLuaSimFrame() + delay, speed};
 }
 
+// a ship by its movement class: our ship defs carry no minWaterDepth, so that field alone took every ship for a land unit
+static bool Ship(const CUnit& u) { return u.moveDef != nullptr && u.moveDef->speedModClass == MoveDef::Ship; }
+
 static bool GuardGone(const RA::KeptOrder& o) {
 	return o.cmd == CMD_GUARD && Doors::Living(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
 }
@@ -85,7 +88,7 @@ bool Rally::EngineOnly(const CUnit& u, const CUnit& fac) const {
 void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list) {
 	if (!EngineOnly(u, fac)) return;   // an AI's or another gadget's order is left as it is
 	// a ship keeps its dock exit: no side point (before R3d kept points inside the front step none reached it; FAC-002 C, D)
-	const bool ship = u.moveDef != nullptr && u.moveDef->speedModClass == MoveDef::Ship;
+	const bool ship = Ship(u);
 	const std::vector<RA::ExitPoint> points = ship ? std::vector<RA::ExitPoint>() : ExitPoints(fac);
 	std::vector<RA::RallyOrder> orders;
 	const size_t n = list != nullptr ? list->size() : 0;
@@ -147,7 +150,7 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	}
 	f.fx = fac.pos.x; f.fz = fac.pos.z;
 	f.facing = fac.buildFacing;
-	f.turned = u.unitDef->canfly || u.unitDef->minWaterDepth > 0;
+	f.turned = u.unitDef->canfly || Ship(u) || u.unitDef->minWaterDepth > 0;
 	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
 	f.points = points;
 	// a factory def with its own exit (eco_side_x) has no turns listed
@@ -162,7 +165,8 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	CUnit* u = Doors::Unit(id);
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
-	const bool land = !u->unitDef->canfly && u->unitDef->minWaterDepth <= 0;
+	// REQ FAC-002 v10 R5: a ship leaves by the exit nearest its rally (SeaFactoryUnit.lua:17-72), below, not by the land path
+	const bool land = !u->unitDef->canfly && !Ship(*u) && u->unitDef->minWaterDepth <= 0;
 	const int32_t assisted = state.AssistRoot(facId, Of(facId));
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
