@@ -99,6 +99,8 @@ public:
 	float TransportHeight(const float3& pos, float engineHeight) const;
 	/// DS-000124: launched from a carrier's deck: airborne at once, at its top speed along its heading
 	void LaunchAt();
+	/// after StartMoving with no order in the queue: the goal stands until the next one, a stop or an order (RR-12)
+	void KeepRuleGoal() { ruleGoal = true; }
 	/// true when a load height is set: the transport docks only once it holds that height
 	bool HoldsLoadHeight() const { return (loadHeight > 0.0f); }
 	/// MOV-014: a falling wreck struck a shield surface: reflect the fall velocity about the surface outward
@@ -267,6 +269,7 @@ private:
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)
 	int idleStage = IDLE_NONE;
 	int idleFrame = 0;           ///< frame the current idle stage started
+	bool ruleGoal = false;       ///< goalPos is a rule's, with no order in the queue: flown to while idle (KeepRuleGoal)
 	float idleHeight = 0.0f;     ///< height above the ground when the current lowering stage started
 	bool landAtSpot = false;     ///< DS-000210: land on landSpot itself, not where the aircraft happens to stop
 	float3 landSpot;             ///< the ground kept for this landing (from the start of the lowering, or once landAtSpot)

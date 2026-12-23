@@ -11,12 +11,14 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -81,6 +83,11 @@ void Withdraw(AB::Station& station) {
 	}
 }
 float Count(size_t n) { return static_cast<float>(n); }
+// RR-12: a drone with no order flies to a point; on our air type a goal with no order behind it is dropped unless it is kept
+void FlyTo(CUnit& drone, float x, float y, float z) {
+	Doors::Goal(drone, x, y, z, NEAR);
+	if (auto* air = dynamic_cast<CSupComAirMoveType*>(drone.moveType)) air->KeepRuleGoal();   // KT1 lint: allow direct-write as Doors::Goal
+}
 // a structure's own upgrade, or a command unit's: drones help with both (11-034, SPC-008 v3)
 bool UpgradeRuns(const AB::State& state, int32_t id) {
 	const auto it = state.units.find(id);
@@ -230,9 +237,9 @@ void Abilities::Tend(int32_t f) {
 			const float a = 2 * math::PI * Count(k) / Count(std::max<size_t>(1, list.size())) + static_cast<float>(f) / FPS * TURN;   // DESIGN: a whole turn
 			CUnit* d = Doors::Living(did);
 			if (d == nullptr || !Doors::Queue(*d).empty()) continue;
-			if (host != nullptr) Doors::Goal(*d, host->pos.x + ORBIT * math::cos(a), host->pos.y, host->pos.z + ORBIT * math::sin(a), NEAR);
-			else if (site != nullptr || feature != nullptr) Doors::Goal(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a), NEAR);
-			else if (d->pos.SqDistance2D(c) > NEAR * NEAR) Doors::Goal(*d, c.x, c.y, c.z, NEAR);
+			if (host != nullptr) FlyTo(*d, host->pos.x + ORBIT * math::cos(a), host->pos.y, host->pos.z + ORBIT * math::sin(a));
+			else if (site != nullptr || feature != nullptr) FlyTo(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a));
+			else if (d->pos.SqDistance2D(c) > NEAR * NEAR) FlyTo(*d, c.x, c.y, c.z);
 		}
 	}
 }
@@ -272,7 +279,10 @@ bool Abilities::SpawnCmdDrone(int32_t id) {
 	state.carriers[id].drones.push_back(d->id);
 	state.carriers[id].spawned = gs->GetLuaSimFrame();
 	state.cmdDroneOwner[d->id] = id;
-	if (CUnit* du = Doors::Unit(d->id)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131
+	if (CUnit* du = Doors::Unit(d->id)) {
+		Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131
+		FlyTo(*du, u->pos.x, u->pos.y, u->pos.z);   // PARITY: the pod has no AutoLandTime (UEA0001_unit.bp Air), it is never on the ground
+	}
 	Note("no_wreck", {static_cast<float>(d->id)});   // R9
 	Doors::Param(*u, "spc_drones_alive", Count(state.carriers[id].drones.size()));
 	return true;
@@ -419,7 +429,10 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 				Doors::Order(*x, CMD_STOP, {});
 			}
 			if (walking) c.docked.insert(d);
-			if (c.docked.count(d) > 0) Doors::Place(*x, cx, cz);   // travels with the carrier
+			if (c.docked.count(d) > 0) {   // travels with the carrier, at its own height: on the ground it would block it
+				Doors::PlaceAt(*x, cx, std::max(x->pos.y, CGround::GetHeightReal(cx, cz)), cz);
+				FlyTo(*x, cx, u->pos.y, cz);
+			}
 		}
 		// KT1 port 06-112 (SPC-016 v3 R6): a docked drone cannot be picked as a target; the engine's
 		// target search skips neutral units, so the dock state sets the flag and undocking clears it

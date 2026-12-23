@@ -114,6 +114,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(horSpeed),
 	CR_MEMBER(idleStage),
 	CR_MEMBER(idleFrame),
+	CR_MEMBER(ruleGoal),
 	CR_MEMBER(idleHeight),
 	CR_MEMBER(hoverHold),
 	CR_MEMBER(falling),
@@ -386,6 +387,7 @@ static bool QueueIdle(const CUnit* u)
 void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 {
 	CHoverAirMoveType::StartMoving(pos, goalRadius);
+	ruleGoal = false;
 
 	// KT1 hook (FRM-006): in a formation move only the leader flies its own way
 	followOn = KT1::FormationMoves::FollowsLeader(owner, pos);
@@ -430,6 +432,7 @@ void CSupComAirMoveType::KeepPointingTo(float3 pos, float distance, bool aggress
 void CSupComAirMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 {
 	CHoverAirMoveType::StopMoving(callScript, hardStop, cancelRaw);
+	ruleGoal = false;
 
 	// the stop is handled here, not by the base class's stop state changes; arrival is the moment the
 	// command queue empties (UpdateIdle)
@@ -464,6 +467,7 @@ void CSupComAirMoveType::UpdateIdle()
 			SetState(AIRCRAFT_FLYING);
 
 		hoverHold = false;
+		ruleGoal = ruleGoal && queueIdle;
 		idleStage = queueIdle ? IDLE_WAIT : IDLE_NONE;
 		if (queueIdle) idleFrame = gs->frameNum;
 		return;
@@ -483,7 +487,7 @@ void CSupComAirMoveType::UpdateIdle()
 	passOut = false;
 	passTurn = false;
 	// the waypoint step still steers to its point
-	if (owner->commandAI->commandQue.empty())
+	if (owner->commandAI->commandQue.empty() && !ruleGoal)
 		goalPos = owner->pos * XZVector;
 }
 
@@ -823,7 +827,7 @@ void CSupComAirMoveType::UpdateFlight()
 		// exponential approach to the top speed, and to rest at the goal
 		// recheck 04-008: a hovering aircraft whose only queued order is the waypoint step flies it (the step ends a cut move);
 		// idling in place, it coasted to rest short of the point
-		const bool holdStill = idle && !toSpot && owner->commandAI->commandQue.empty();
+		const bool holdStill = KT1::Core::AirMove::HoldsStill(idle, toSpot, owner->commandAI->commandQue.empty(), ruleGoal);
 		const float target = holdStill? 0.0f: topSpeed;
 		horSpeed = target - (target - horSpeed) * math::exp(-response);
 
@@ -855,7 +859,7 @@ void CSupComAirMoveType::UpdateFlight()
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand, transportHoverHeight > 0.0f) && QueueIdle(owner)) {
 		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
-		    KT1::Core::AirMove::AtIdlePoint(winged || toSpot, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
+		    KT1::Core::AirMove::AtIdlePoint(winged || toSpot, owner->commandAI->commandQue.empty() && !ruleGoal, goalDist, startTurnDist)) {
 			if (!ChooseLandingSpot((winged || toSpot)? goalPos: pos)) {
 				// MOV-PAR M-1: no room anywhere near (or water it cannot float on): wait the delay again, then retry
 				// (a second at least: the search is not run every frame)
