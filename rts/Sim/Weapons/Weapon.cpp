@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
+#include "Game/KT1/Rules/Commander/CommanderApi.h" // KT1 hook: CMD-005
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
@@ -581,6 +582,10 @@ void CWeapon::UpdateFire()
 
 	// pre-check if we got enough resources (so CobBlockShot gets only called when really possible to shoot)
 	if (!weaponDef->stockpile && !owner->HaveResources(shotCost))
+		return;
+
+	// KT1 hook: CMD-005 the special shot waits for its stored energy
+	if (weaponDef->manualfire && KT1::CommanderApi::ShotShort(*owner, weaponDef->id))
 		return;
 
 	if (CobBlockShot())

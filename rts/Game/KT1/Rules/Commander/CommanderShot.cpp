@@ -75,6 +75,12 @@ bool Commander::ShotAllow(int32_t id, int32_t team) {   // R2: refused below the
 	return false;
 }
 
+bool Commander::ShotShort(const CUnit& u, int32_t weapon) const {
+	if (!IsShotWeapon(weapon)) return false;
+	const CO::Shot* v = ShotOfDef(u.unitDef->id);
+	return v != nullptr && Energy(u.team) < v->minStored;
+}
+
 void Commander::ShotCreated(int32_t projectile, int32_t owner) {
 	const CUnit* u = Doors::Unit(owner);
 	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectile);
@@ -261,7 +267,9 @@ void Commander::ShotFrame(int32_t f) {
 			for (const CWeapon* w : u->weapons)   // a range upgrade reaches the automatic shot too
 				if (w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon)) range = w->range;
 		}
-		if (armed && (!open || energy < v.minStored)) {   // R2: became impossible
+		// R2: became impossible. PARITY (OverchargeWeapon.lua WaitUntilCanOCThread): an order short of energy stays and
+		// fires once the energy is back; CommanderApi::ShotShort holds the weapon until then
+		if (armed && !open) {
 			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(CMD_MANUALFIRE)}, ALT_KEY);
 			continue;
 		}
