@@ -3,6 +3,7 @@
 #include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
 
 #include <limits>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <string_view>
@@ -198,7 +199,8 @@ CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const 
 	const LuaTable v = values.GetRoot();
 	cfg.yaw = FiniteField(v, "yaw");
 	cfg.gunPitch = FiniteField(v, "gun_pitch");
-	cfg.shotPitch = FiniteField(v, "shot_pitch");
+	const std::optional<float> ownShotPitch = v.KeyExists("ara_shot_pitch") ? std::optional(FiniteField(v, "ara_shot_pitch")) : std::nullopt;
+	cfg.shotPitch = Ara::ShotPitchRate(ownShotPitch, FiniteField(v, "shot_pitch"));
 	cfg.rangeMin = FiniteField(v, "range_min");
 	cfg.minEnergy = FiniteField(v, "min_energy");
 	cfg.deathWait = FiniteField(v, "death_wait");

@@ -179,6 +179,11 @@ KT1_CASE("ANM-ARA-07", "the chest beam turns on its own mount, 30 degrees each w
 	KT1_CHECK(held);
 }
 
+KT1_CASE("ANM-ARA-08", "the special shot pitches at the Arachnid's own rate where the config gives one, else at the shared one") {
+	constexpr float SHARED = 30 * Ara::RADIANS, OWN = 90 * Ara::RADIANS;   // UEL0001_unit.bp:860, URL0001_unit.bp:830
+	KT1_CHECK_EQ(Ara::ShotPitchRate(OWN, SHARED), OWN);
+	KT1_CHECK_EQ(Ara::ShotPitchRate(std::nullopt, SHARED), SHARED);
+}
 KT1_CASE("ANM-ARA-05", "retired marked packages require native ownership and legacy packages honor overrides") {
 	const std::optional<std::string_view> omitted, off{"0"}, on{"1"}, empty{""};
 	KT1_CHECK(!Ara::SelectNative(omitted, false, true));
