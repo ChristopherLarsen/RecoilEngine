@@ -677,6 +677,22 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH", "a guard chasing past its return radius dro
 	KT1_CHECK(BeyondLeash(51, 50) && !BeyondLeash(50, 50) && !BeyondLeash(1000, 0));
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-ASIDE", "a guard's attack behind a step aside from a building site stands: no second attack ahead of the step") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100);
+	rig.Put(5, DEF_TANK, 1, 160, 100);
+	rig.world.queues[1] = {Order(CommandKind::Move, 11, 0, true), Order(CommandKind::Attack, 9, 5, true), Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {9, OwnKind::Attack, 5};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.empty());
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+	rig.world.queues[1].erase(rig.world.queues[1].begin() + 1);   // the attack is gone: the guard looks again
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 5");
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded unit and notes it") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);

@@ -80,9 +80,14 @@ struct SiteUnit {
 	Half half;
 	float offX = 0, offZ = 0;   // from (x, z) to the middle of the map squares it holds: they, not its box, block a start (RR-13)
 	bool airborne = false, idle = false, moving = false, carried = false, building = false;
-	bool attacking = false;     // at rest in an attack: its task ends any other move (CUnitAttackTargetTask.cpp:688), so it is not asked
+	bool attacking = false;     // at rest in an attack that ends any other move now (AttackHolds): asking it does nothing
 	bool builder = false;       // the site's own builder: it steps off before the work starts, with its order in front (BLD-005 v3 R7)
 };
+// An attack in range ends any other move of its unit while the gun loads, but rests for 10 ticks of 0.1 s after a shot: a step aside asked
+// for in that time walks the unit off. PARITY:faf-re CUnitAttackTargetTask.cpp:1331-1334, 1372-1390 (read by Windows); the original's
+// run 20261223-182556: a tank shooting from the site left it and kept its attack order. DESIGN: ours then walks the whole way
+inline constexpr float ATTACK_REST_S = 1.0f;
+inline bool AttackHolds(int sinceShot, int restFrames) { return sinceShot > restFrames; }
 // a unit whose orders go on after the step aside: it steps off by a move ahead of them. That holds for one that guards the builder or has
 // the same site in its queue as for any other; an idle unit and the builder get a bare move goal
 inline bool KeepsOrders(const SiteUnit& u) { return !u.idle && !u.builder; }
