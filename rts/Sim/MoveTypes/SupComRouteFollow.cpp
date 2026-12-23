@@ -26,6 +26,7 @@
 //   already overlaps at the start
 
 #include "SupComGroundMoveType.h"
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: counts set at 30 steps a second
 #include <string_view>
 
 #include "Game/GameSetup.h"
@@ -87,7 +88,7 @@ namespace {
 
 	// a change of position smaller than this is no change (elmos; float noise and collision jitter; DESIGN)
 	constexpr float STILL_EPS = 0.1f;
-	constexpr int ENGINE_WAIT_FRAMES = 15;   // grace period for an empty route; pending requests wait for the actual result
+	constexpr int ENGINE_WAIT_FRAMES = KT1::Core::Rate::Of30(15, GAME_SPEED);   // grace period for an empty route; pending requests wait for the actual result
 }
 
 bool CSupComGroundMoveType::RouteFollowOn()

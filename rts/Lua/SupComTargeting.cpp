@@ -4,6 +4,7 @@
 // floats where the Lua passed a value through a float API (cylinder radius, ground height sample point).
 
 #include "SupComTargeting.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
 #include "Game/KT1/Core/Targeting/Blacklist.h"
@@ -450,7 +451,8 @@ int SniperMode(const CWeapon* wp) {
 	const auto it = cp.find("sniper_mode");
 	return it == cp.end() ? -1 : (it->second == "1" ? 1 : 0);
 }
-constexpr float STILL_SQ = 0.01f;  // DESIGN: elmos per frame, squared, below which a unit counts as still
+constexpr int LOOK_EVERY = KT1::Core::Rate::Of30(3, GAME_SPEED), RECHECK_EVERY = KT1::Core::Rate::Of30(15, GAME_SPEED);  // DESIGN: steps
+constexpr float STILL_SQ = 0.01f * (30.0f / GAME_SPEED) * (30.0f / GAME_SPEED);  // KT1 lint: allow frame-literal DESIGN: elmos per frame of 30, squared, below which a unit counts as still
 // port 06-066: the gun took a new target since `seen`: its blacklist ages (an entry whose target moved or is gone leaves)
 void AgeOnNewTarget(Gun& g, int& seen) {
 	if (g.target != seen) g.misses = 0;
@@ -506,11 +508,11 @@ void Visit(int uid, int f) {
 		int seen = g.target;   // port 06-066
 		bool failed;
 		// attack-move focus: a weapon that can take it and reaches it holds it
-		if (fo >= 0 && g.target != fo && (f + uid) % 3 == 0 && Rank(g, fu) != 0 && Acceptable(u, w, fo, false, failed)
+		if (fo >= 0 && g.target != fo && (f + uid) % LOOK_EVERY == 0 && Rank(g, fu) != 0 && Acceptable(u, w, fo, false, failed)
 				&& HDist(u, fu) <= (double)wp->range)
 			g.target = fo;
 		// port 06-062: a weapon that prefers the primary's target takes it when it may and reaches it
-		if (g.n > 0 && (f + uid) % 3 == 0 && WFlag(wp, "prefers_primary")) {
+		if (g.n > 0 && (f + uid) % LOOK_EVERY == 0 && WFlag(wp, "prefers_primary")) {
 			for (const Gun& p0: list) {
 				if (p0.n != 0 || p0.target < 0 || p0.target == g.target)
 					continue;
@@ -561,7 +563,7 @@ void Visit(int uid, int f) {
 			FireIntoGround(wp, g, attack);   // CMB-016 R2
 		const double range = wp->range;
 		if (g.target >= 0) {
-			const bool ok = Acceptable(u, w, g.target, (f + uid) % 15 != 0 || !w.direct, failed);   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
+			const bool ok = Acceptable(u, w, g.target, (f + uid) % RECHECK_EVERY != 0 || !w.direct, failed);   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
 			if (!ok || HDist(u, U(g.target)) > range * w.track) {   // R3, R5
 				if (failed) {   // skip memory
 					const int untilF = f + skipFrames;
