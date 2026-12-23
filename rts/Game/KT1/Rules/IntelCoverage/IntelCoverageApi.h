@@ -14,6 +14,7 @@ bool ReadRadii(int unit, int owner, Core::IntelCoverage::RingRadii& out);
 int ReconAt(int allyTeam, float x, float z);
 Core::IntelCoverage::WaterSight WaterSightAt(int allyTeam, float x, float z);   // the water vision of the army and its allies
 Core::IntelCoverage::Sight VisionAt(int allyTeam, float x, float z);            // the same of ordinary vision, which shows the units
+Core::IntelCoverage::Sight RadarAt(int allyTeam, float x, float z);             // the same of radar and omni, which show a contact
 // RR-5: the one answer for a point that is no unit (a shot, an effect, a sound): PointSight.h's rule over the two
 bool PointSeen(int allyTeam, float x, float y, float z, bool synced);
 bool OrdinarySeen(int allyTeam, float x, float y, float z);   // by ordinary vision alone, also under water (a wreck or a prop)

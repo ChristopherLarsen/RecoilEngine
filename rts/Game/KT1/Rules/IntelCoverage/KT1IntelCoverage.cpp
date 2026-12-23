@@ -356,6 +356,10 @@ IC::Sight IntelCoverageApi::VisionAt(int allyTeam, float x, float z) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr ? r->VisionAt(allyTeam, x, z) : IC::Sight::NoRule;
 }
+IC::Sight IntelCoverageApi::RadarAt(int allyTeam, float x, float z) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr ? r->RadarAt(allyTeam, x, z) : IC::Sight::NoRule;
+}
 bool IntelCoverageApi::OrdinarySeen(int allyTeam, float x, float y, float z) {
 	return losHandler->GetGlobalLOS(allyTeam)
 		|| IC::SeenOr(VisionAt(allyTeam, x, z), [&] { return losHandler->InLos(float3(x, y, z), allyTeam); });

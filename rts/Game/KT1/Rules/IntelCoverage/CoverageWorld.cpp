@@ -123,6 +123,14 @@ IC::Sight IntelCoverage::VisionAt(int army, float x, float z) const {
 	return IC::GridSight(x, z, MapX(), MapZ(), [&] { return Sees(IC::KIND_NAME[IC::VISION], army, x, z); });
 }
 
+// rr-088: circles that hills do not block. PARITY:faf-re sim/CIntelGrid.cpp (radar and omni are the same kind of grid as vision)
+IC::Sight IntelCoverage::RadarAt(int army, float x, float z) const {
+	if (!state.started || army < 0 || static_cast<size_t>(army) >= groups.size() || groups[army].empty()) return IC::Sight::NoRule;
+	return IC::GridSight(x, z, MapX(), MapZ(), [&] {
+		return Sees(IC::KIND_NAME[IC::RADAR], army, x, z) || Sees(IC::KIND_NAME[IC::OMNI], army, x, z);
+	});
+}
+
 // F.CppSync: the circle indexes are made anew when a cell size changes
 void IntelCoverage::SyncIndex(bool& made) {
 	const auto one = [&made](const char* kind, float bucket, float have, float want) {

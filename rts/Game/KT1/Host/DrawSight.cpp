@@ -57,7 +57,9 @@ bool ProjectileShownBy(int allyTeam, const CProjectile& p) {
 
 bool PosInRadar(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;
-	return losHandler != nullptr && teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->InRadar(float3(x, y, z), gu->myAllyTeam);
+	if (losHandler == nullptr || !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
+	return Core::IntelCoverage::SeenOr(IntelCoverageApi::RadarAt(gu->myAllyTeam, x, z),
+		[&] { return losHandler->InRadar(float3(x, y, z), gu->myAllyTeam); });
 }
 
 std::string LeaderName(int team) {

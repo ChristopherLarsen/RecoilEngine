@@ -14,6 +14,7 @@
 #include "Sim/MoveTypes/SupComAirRest.h" // supcom
 #include "SupComHeightStamp.h" // supcom
 #include "Game/KT1/Core/Placement/TerrainHeights.h" // KT1 hook: ForMipPairs
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: rr-087
 #include "SupComHeightBlocks.h" // supcom
 #include "Rendering/Env/MapRendering.h"
 #include "SMF/SMFReadMap.h"
@@ -580,7 +581,9 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 		SupComHeightStamp::Reset(); // supcom: the whole map loaded or replaced: no exact reuse record holds (SupComHeightStamp.h)
 
 	// push the unsynced update; initial one without LOS check
-	if (initialize) {
+	// KT1 hook: rr-087: levelled ground shows to everybody at once, seen or not (PARITY:faf-re sim/Sim.cpp:5465-5472,
+	// sim/CWldMap.cpp:2905-2925). The digests stay equal then, so a square that comes into sight sends nothing again
+	if (initialize || KT1::IntelCoverageApi::Active()) {
 		unsyncedHeightMapUpdates.push_back(cornerRect);
 	} else {
 		#ifdef USE_HEIGHTMAP_DIGESTS
