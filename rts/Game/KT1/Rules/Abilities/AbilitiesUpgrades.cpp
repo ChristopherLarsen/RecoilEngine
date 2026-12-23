@@ -703,6 +703,7 @@ void Abilities::AurasFrame(int32_t f) {
 			// nor a drone (UEA0001, UEA0003, XEA3204 have none of those categories)
 			if (DefParams::Is(*u->unitDef, "spc_eng_drone", "1") || DefParams::Text(*u->unitDef, "parity_code").starts_with("T0-AIR-POD-")
 				|| DefParams::Text(*u->unitDef, "parity_code").starts_with("T3-AIR-DRONE-")) continue;
+			if (!AB::AuraReaches(DefParams::Text(*u->unitDef, "eco_code"))) continue;
 			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
 			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
 			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "icon_cmd", "support"));   // PARITY:Blueprints.lua:883-886 a deputy is SUBCOMMANDER

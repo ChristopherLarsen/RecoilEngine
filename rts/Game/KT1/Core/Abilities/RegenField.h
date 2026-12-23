@@ -1,6 +1,7 @@
 // PARITY-VALUES: regen aura (13-049 / 13-010), values from the original's ACU regen aura enhancements.
 #pragma once
 #include <algorithm>
+#include <string_view>
 #include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Abilities {
@@ -46,6 +47,12 @@ inline bool AuraDue(int frame, int next, int oldGrade, int grade) {
 // overwrite it with a basic pulse, regardless of unit id or pulse order.
 inline bool AuraAccepted(int frame, int advancedUntil, bool advanced) {
 	return advanced || frame >= advancedUntil;
+}
+
+// PARITY:XSL0001_unit.bp:285,471 UnitCategory, XSL0001_script.lua:90-107: only units of these categories get the buff. The satellite
+// (XEA0002: its base makes it) and the guided missile (DAA0206: TRANSPORTBUILTBY... only) have none of them.
+inline bool AuraReaches(std::string_view code) {
+	return !code.starts_with("T4-AIR-ORBIT-") && code != "T2-AIR-SUICIDE-Y";
 }
 
 // Tech from a def's tier number (1..3, 4 experimental); an SCU apart. DESIGN: our defs carry no categories (OUTBOX)
