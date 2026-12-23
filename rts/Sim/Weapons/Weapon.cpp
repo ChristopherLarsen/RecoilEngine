@@ -1985,7 +1985,7 @@ float CWeapon::KT1LeadSteps(const CUnit* unit, float speedMult) const
 
 	const float3 vel = unit->speed * speedMult;
 	constexpr float CLOSE = 0.1f * GAME_SPEED;
-	return B::LeadSteps({off.x, off.y, off.z}, {vel.x, vel.y, vel.z}, B::FlatSpeed(speed, {weaponDir.x, weaponDir.y, weaponDir.z}), CLOSE);
+	return B::LeadSteps({off.x, off.y, off.z}, {vel.x, vel.y, vel.z}, B::LeadSpeed(speed, KT1GravityShot(), {weaponDir.x, weaponDir.y, weaponDir.z}), CLOSE);
 }
 
 float3 CWeapon::GetLeadVec(const CUnit* unit) const

@@ -42,19 +42,21 @@ inline Vec AtPitch(const Vec& barrel, float cosPitch, float sinPitch) {
 
 // ---- lead (PARITY:BAL-LEAD) -----------------------------------------------------------------------------------------
 
-// The shot's speed over the ground when it leaves along the muzzle. DESIGN: a muzzle within about 6 degrees of upright (a
-// launch tube, a stowed barrel) says nothing about the flight, so the full speed counts there
-inline float FlatSpeed(float speed, const Vec& muzzle) {
-	constexpr float UPRIGHT = 0.1f;
+// The speed a turret leads by. A gravity shell: its speed over the ground when it leaves along the muzzle, and 0 (no lead)
+// from an upright one. Any other shot: its full speed, a guided one's its top speed. PARITY: faf-re ai/CAimManipulator.cpp:
+// 457-468, 1063-1088
+inline float LeadSpeed(float speed, bool gravity, const Vec& muzzle) {
+	constexpr float UPRIGHT = 0.001f;
+	if (!gravity) return speed;
 	const float flat = std::sqrt(muzzle.x * muzzle.x + muzzle.z * muzzle.z);
-	return flat > UPRIGHT ? speed * std::fmin(flat, 1.0f) : speed;
+	return flat > UPRIGHT ? speed * flat : 0.0f;
 }
 // The flight time a turret leads by: the flat distance over the shot's flat speed, solved again for the place the target
 // will be at, until it changes by `close` or less (0.1 s in the original), ten rounds at most. A target that outruns the
 // shot ends after the tenth. PARITY: faf-re ai/CAimManipulator.cpp:450-499. off: the target from the muzzle; vel: its velocity
 inline float LeadSteps(const Vec& off, const Vec& vel, float flatSpeed, float close) {
 	constexpr int ROUNDS = 10;
-	if (!(flatSpeed > 0)) return 0;
+	if (!(flatSpeed > 0)) return 0;   // no lead
 	const auto flight = [&](float t) {
 		const float x = off.x + vel.x * t, z = off.z + vel.z * t;
 		return std::sqrt(x * x + z * z) / flatSpeed;

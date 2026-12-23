@@ -112,6 +112,8 @@ KT1_CASE("BAL-LEAD", "the flight time is solved again for the predicted place, t
 	KT1_CHECK(std::fabs(nearing - 66.67f) < 1.5f);
 	KT1_CHECK(LeadSteps(Vec{800, 0, 0}, Vec{8, 0, 0}, 8, close) == 1100);                  // never caught: ends after the tenth round
 	KT1_CHECK(LeadSteps(Vec{800, 0, 0}, Vec{4, 0, 0}, 0, close) == 0);
-	KT1_CHECK(std::fabs(FlatSpeed(10, Vec{0.36f, 0.8f, 0.48f}) - 6) < 1e-5f);              // a raised barrel: a slower shot over the ground
-	KT1_CHECK(FlatSpeed(10, Vec{0, 0, 1}) == 10 && FlatSpeed(10, Vec{0, 1, 0}) == 10);     // level; a launch tube
+	KT1_CHECK(std::fabs(LeadSpeed(10, true, Vec{0.36f, 0.8f, 0.48f}) - 6) < 1e-5f);        // a raised barrel: a slower shell over the ground
+	KT1_CHECK(LeadSpeed(10, true, Vec{0, 0, 1}) == 10 && LeadSpeed(10, true, Vec{0, 1, 0}) == 0);   // level; upright: no lead
+	KT1_CHECK(std::fabs(LeadSpeed(10, true, Vec{0.01f, 0.99995f, 0}) - 0.1f) < 1e-5f);     // nearly upright: it leads very far
+	KT1_CHECK(LeadSpeed(10, false, Vec{0, 1, 0}) == 10 && LeadSpeed(10, false, Vec{0.6f, 0.8f, 0}) == 10);   // a missile or a bolt
 }
