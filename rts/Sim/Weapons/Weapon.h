@@ -245,6 +245,8 @@ public:
 	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
 	int kt1AimPiece;                        // KT1 hook: port 06-072 the target's model piece this aim cycle aims at (-1: stock)
 	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
+	bool kt1WorkGated = false;              // KT1 hook: V19 a command unit's fitted weapon: also off while the unit works
+	bool Kt1SwitchedOff() const;            // KT1: kt1Off, or V19's work hold
 	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)
 	bool kt1TargetBeam;                     // KT1 port 06-046: draw a targeting beam to the target (anti-air)

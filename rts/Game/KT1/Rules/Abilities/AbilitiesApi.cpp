@@ -29,6 +29,14 @@ bool HelpsInstall(int32_t builder, int32_t unit) {
 	return rule != nullptr && rule->HelpsInstall(builder, unit);
 }
 
+bool Enhancing(int32_t unit) {
+	const Abilities* rule = Abilities::Find();
+	if (rule == nullptr) return false;
+	const auto it = rule->state.units.find(unit);
+	return it != rule->state.units.end() && it->second.task
+		&& static_cast<Core::Abilities::Task>(it->second.task->kind) != Core::Abilities::Task::Teleport;
+}
+
 bool PauseOnTransfer(int32_t unit) {
 	const auto* rule = Abilities::Find();
 	return rule && (rule->state.stations.count(unit) || rule->state.droneOwner.count(unit));
