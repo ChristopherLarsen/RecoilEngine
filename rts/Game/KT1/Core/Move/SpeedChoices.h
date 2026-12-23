@@ -19,7 +19,7 @@ struct SpeedChoices {
 	int pathProbe = 79;
 	// DESIGN: 1 give-way distance test on copies, 2 remembered gap tests, 4 check them against the plain ones and log a difference,
 	// 8 the give-way look leaves out who cannot cross (CrossField.h),
-	// 16 a line test reads each square once (LineSquares.h), and a crowd look tests its lines only with a standing unit on the way,
+	// 16 a line test reads each square once, down the middle and at the sides (LineSquares.h), and a crowd look tests its lines only with a standing unit on the way,
 	// 32 the ground step looks for a deck only near a unit that may carry one, and keeps no water line record of a unit under way
 	int crowdFast = 59;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup

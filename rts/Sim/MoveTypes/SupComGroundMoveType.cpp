@@ -192,6 +192,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(smoothTarget),
 	CR_MEMBER(smoothNext),
 	CR_MEMBER(smoothReach),
+	CR_MEMBER(smoothGoal),
 	CR_MEMBER(crowdFrames),
 	CR_MEMBER(coveredGoal),
 	CR_MEMBER(coverFor),
@@ -391,6 +392,9 @@ CONFIG(bool, SupComPathSmooth).defaultValue(true).description("supcom: 1 (defaul
 static bool PathSmoothOn() { static const SupComSimSwitch::Switch on{"SupComPathSmooth", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // PARITY: faf-re CAiPathNavigator.cpp:1651-1655: the line is looked at again each 7th tick
 static constexpr int SMOOTH_LINE_FRAMES = 7 * GAME_SPEED / 10;
+// PARITY: the original's ticks, ten a second (Core/Economy/TickPay.h PAY_TICKS), in our steps
+static constexpr int TICK_STEPS = GAME_SPEED / 10;
+static_assert(SMOOTH_LINE_FRAMES % TICK_STEPS == 0);   // a unit's looks stay on its own step of the tick
 // no point of the path in reach: frames until the next try (PLACEHOLDER)
 static constexpr int SMOOTH_RECHECK_FRAMES = 8;
 
@@ -687,9 +691,24 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	}
 }
 
-bool CSupComGroundMoveType::FootprintFitsAt(const float3& pos) const
+// whether any object stands on these squares
+static bool AnyObjectOn(const KT1::Core::Move::SquareBox& b)
 {
-	if (FootprintBlocked(pos))
+	for (int z = b.z0; z <= b.z1; z++) {
+		for (int x = b.x0; x <= b.x1; x++) {
+			if (groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).size() != 0)
+				return true;
+		}
+	}
+	return false;
+}
+
+bool CSupComGroundMoveType::FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen) const
+{
+	using KT1::Core::Move::AnyNew;
+	using KT1::Core::Move::SquareBox;
+	SquareBox ground;
+	if (!FootprintBox(pos, ground) || AnyNew(ground, (seen != nullptr && seen->any)? &seen->ground: nullptr, [&](const SquareBox& b) { return SquaresImpassable(b); }))
 		return false;
 
 	// no structure under the footprint (the facing at the goal is not known: the larger side both ways)
@@ -698,6 +717,19 @@ bool CSupComGroundMoveType::FootprintFitsAt(const float3& pos) const
 	const int sz0 = std::clamp(int((pos.z - h) / SQUARE_SIZE), 0, mapDims.mapym1);
 	const int sx1 = std::clamp(std::max(sx0, int(math::ceil((pos.x + h) / SQUARE_SIZE)) - 1), 0, mapDims.mapxm1);
 	const int sz1 = std::clamp(std::max(sz0, int(math::ceil((pos.z + h) / SQUARE_SIZE)) - 1), 0, mapDims.mapym1);
+
+	if (seen != nullptr) {
+		const SquareBox under{sx0, sz0, sx1, sz1};
+		const bool same = seen->any && under == seen->under;
+		// only empty squares are not looked at again: whether an object blocks also goes by the height at the box's middle, below
+		if (!same)
+			seen->bare = !AnyNew(under, (seen->any && seen->bare)? &seen->under: nullptr, AnyObjectOn);
+		seen->any = true;
+		seen->ground = ground;
+		seen->under = under;
+		if (same || seen->bare)
+			return true;
+	}
 
 	MoveTypes::CheckCollisionQuery collisionQuery(owner);
 	collisionQuery.UpdateElevationForPos(int2{(sx0 + sx1) / 2, (sz0 + sz1) / 2});
@@ -1448,13 +1480,19 @@ bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b, float roo
 	const int steps = std::max(1, int(math::ceil(d.Length2D() / (SQUARE_SIZE * 0.5f))));
 	// and clear of walls and structures: the footprint moved sideways by the room fits too (PTH-002 A and B, PTH-004-D)
 	const float3 side = float3(-d.z, 0.0f, d.x).SafeNormalize2D() * room;
+	// march cost: each square once here too (KT1CrowdFast 16)
+	const bool once = (CrowdFast() & 16) != 0;
+	KT1::Core::Move::FootSeen left, right;
+	KT1::Core::Move::MapSquare last{-1, -1};
 
 	for (int k = 1; k <= steps; k++) {
 		const float3 p = a + d * (float(k) / steps);
 
-		if (CMoveMath::GetPathSpeedMod(*owner->moveDef, p) < 0.99f)
+		const KT1::Core::Move::MapSquare centre{int(p.x / SQUARE_SIZE), int(p.z / SQUARE_SIZE)};
+		if (!(once && centre == last) && CMoveMath::GetPathSpeedMod(*owner->moveDef, p) < 0.99f)
 			return false;
-		if (!FootprintFitsAt(p + side) || (room > 0.0f && !FootprintFitsAt(p - side)))
+		last = centre;
+		if (!FootprintFitsAt(p + side, once? &left: nullptr) || (room > 0.0f && !FootprintFitsAt(p - side, once? &right: nullptr)))
 			return false;
 	}
 
@@ -1710,11 +1748,18 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 
 	// the target holds to half the way to it, while the first stretch of the line stays open; not looked at for a while
 	// (steered at something else meanwhile): chosen again
-	if (pathID == smoothPathID && gs->frameNum <= smoothFrame + SMOOTH_RECHECK_FRAMES) {
+	// a choice many units may come to in one step waits for the unit's own step of the original's tick (ChooseThisStep); held: until then
+	const bool looking = pathID == smoothPathID && gs->frameNum <= smoothFrame + SMOOTH_RECHECK_FRAMES;
+	bool wait = false;
+	float3 held = cwp;
+	if (looking) {
 		if (smoothReach <= 0.0f && gs->frameNum < smoothFrame)
 			return cwp;
 
 		const float left = smoothTarget.distance2D(opos);
+		wait = true;
+		if (smoothReach > 0.0f)
+			held = smoothTarget;
 		if (smoothReach > 0.0f && (smoothNext.y == -1.0f || !KT1::Core::Move::ChooseAgain(left, smoothReach))) {   // the last point: nothing beyond it
 			bool open = true;
 			if (gs->frameNum >= smoothFrame) {
@@ -1726,8 +1771,19 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 				passed();
 				return smoothTarget;
 			}
+			wait = false;   // the way ahead is shut: another point at once
 		}
+	} else {
+		// a new order. The path of the one before may still be in use: chosen on that one, the new path is a new choice again
+		wait = goalPos.SqDistance2D(smoothGoal) > Square(KT1::Core::Move::AHEAD_SAME_GOAL * SQUARE_SIZE);
 	}
+	if (wait && !KT1::Core::Move::ChooseThisStep(gs->frameNum, owner->id, TICK_STEPS)) {
+		if (looking)
+			passed();
+		return held;
+	}
+	if (nextPathId == 0)
+		smoothGoal = goalPos;
 
 	// read again each time: the engine re-plans a path under the same id
 	{

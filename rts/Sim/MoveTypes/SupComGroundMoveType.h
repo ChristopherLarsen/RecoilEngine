@@ -210,7 +210,8 @@ private:
 
 	void ResetForNewOrder();
 	void ExactGoalRadius();
-	bool FootprintFitsAt(const float3& pos) const;
+	/// seen: the last place of a walk along a line, which fitted: what it stood on is not read again
+	bool FootprintFitsAt(const float3& pos, KT1::Core::Move::FootSeen* seen = nullptr) const;
 	void HoldEarlyArrival();
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
 	void ClassifyCoveredGoal(const float3& g);
@@ -464,6 +465,7 @@ private:
 	int smoothFrame = -1;
 	float3 smoothTarget;
 	float3 smoothNext;           ///< the path point after it (y -1: it is the last)
+	float3 smoothGoal;           ///< the goal it was chosen for
 	float smoothReach = 0.0f;    ///< how far it was when chosen (0: none in reach, the engine's waypoint)
 	float footprintX = 0.0f;     ///< elmos, along the unit's right axis
 	float footprintZ = 0.0f;     ///< elmos, along the unit's forward axis
