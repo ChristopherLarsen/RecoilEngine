@@ -48,6 +48,10 @@ enum class BorderZone { Inside, Above, Below, Left, Right, Far };
 
 enum class Kind { Normal, Bomber, Transport };
 
+// PARITY:ScenarioFramework.lua:2258-2280: the transports' time goes by the category TRANSPORTATION, which the giant that keeps
+// aircraft in a hangar has not (UAA0310); a gunship that carries a unit has it (UEA0203)
+inline bool Transports(bool named, bool carries, bool hangar) { return named || (carries && !hangar); }
+
 inline Kind Classify(bool bomber, bool transport) {
 	return bomber ? Kind::Bomber : (transport ? Kind::Transport : Kind::Normal);
 }
