@@ -15,7 +15,7 @@ namespace KT1::Cargo {
 
 // once at game setup (reads gamedata/kt1/cargo.lua and the unit defs)
 void Init();
-// the candidates taken and left, each in the given order
+// the candidates taken and left, the largest size class first, then the nearest (OR8a)
 void SelectLoad(int32_t transport, std::span<const int32_t> candidates, std::vector<int32_t>& taken, std::vector<int32_t>& left);
 bool Full(int32_t transport);
 // rules params cargo_refused_n and cargo_refused_f (allied); add: joins a note given within NOTE_JOIN steps. Not written

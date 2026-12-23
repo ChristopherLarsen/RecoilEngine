@@ -92,23 +92,25 @@ UnitId NearestPatrolEnemy(Actor& a, UnitId self, const UnitView& me, float reach
 	return best.id;
 }
 
-// R2: an enemy near the guarded unit, the first of the nearest in the engine's order. The radius is the guard's own
-// scan radius (11-078), else half the shared guard radius; an enemy on radar counts as well as one in sight.
+// R2: an enemy near the guard itself, the first of the nearest in the engine's order. The radius is the guard's own
+// scan radius (11-078), else half the shared guard radius, never past its weapons' reach; an enemy on radar counts as well
+// as one in sight. PARITY:Unit.cpp:14955-14967, CUnitGuardTask.cpp:1639-1658, CAiAttackerImpl.cpp:862-867 (OR2a, OR2d)
 // 11-078: the guarding unit's own scan radius from its def; a def without one (0) keeps the shared half radius
 // (PLACEHOLDER: the old fixed value)
 float GuardScan(const DefFacts& def, const GuardParams& p) {
-	return def.guardScan > 0 ? def.guardScan : p.half;
+	const float scan = def.guardScan > 0 ? def.guardScan : p.half;
+	return def.reach > 0 ? std::min(scan, def.reach) : scan;
 }
 
-UnitId EnemyNearGuarded(Actor& a, UnitId self, const UnitView& me, const UnitView& guarded, const DefFacts& def) {
+UnitId EnemyNearGuard(Actor& a, UnitId self, const UnitView& me, const DefFacts& def) {
 	const PatrolArea area = a.port.WorkArea(self);   // DS-000268: the guard's own circle
 	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
-	a.port.InCylinder(guarded.x, guarded.z, GuardScan(def, a.params.guard), a.scratch.near);
+	a.port.InCylinder(me.x, me.z, GuardScan(def, a.params.guard), a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
 		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e) || !area.Contains(v.x, v.z))
 			continue;
-		best.Offer(e, a.port.TargetLane(self, e), Gap(guarded, v), false);
+		best.Offer(e, a.port.TargetLane(self, e), Gap(me, v), false);
 	}
 	return best.id;
 }
@@ -785,7 +787,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
 	if (GuardReacts(*def, a.state.Def(g.defId))) {   // R2
-		const UnitId e = EnemyNearGuarded(a, unit, me, g, *def);
+		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)
 				RemoveOne(a, unit, front.tag);

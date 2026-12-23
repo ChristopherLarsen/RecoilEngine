@@ -903,6 +903,30 @@ KT1_RATE_CASE("ORD-ACT-ASSIST-LOOP", "guards that guard each other have no work"
 	KT1_CHECK_EQ(task.lead, 2);
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-ROUND-ITSELF", "OR2a: a guard takes an enemy near itself and within its weapons' reach, not one near its charge") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_TANK].guardScan = 152;   // 19 map units
+	rig.state.defs[DEF_TANK].reach = 144;       // 18
+	rig.Put(1, DEF_TANK, 0, 1000, 1000);
+	rig.Put(2, DEF_TANK, 0, 1080, 1000);
+	rig.Put(4, DEF_TANK, 1, 1176, 1000);        // 22 from the guard, 12 from the charge
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	const auto attacks = [&] { return std::count(rig.world.log.begin(), rig.world.log.end(), std::string("insert 1 attack 4")); };
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(attacks(), 0);
+	rig.world.units[4].x = 1148;                // 18.5: inside the scan radius, past the reach
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(attacks(), 0);
+	rig.world.units[4].x = 880;                 // 15 from the guard, 25 from the charge
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(attacks(), 1);
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-ESCORT", "a pointer-only guard does not attack an enemy near the guarded unit: it follows; when the guarded unit dies the guard order goes (the halt is on again)") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_ESCORT, 0, 100, 100);

@@ -211,7 +211,7 @@ protected:
 		else if (name == "abortnav") AbortNav();
 		else if (name == "upgradehover" || name == "upgradepause") UpgradeHovered(name == "upgradepause");
 		else if (name == "dockdamaged") DockDamaged();
-		else if (name == "load") LoadTransports(true);
+		else if (name == "load") { if (!ArmUnload()) LoadTransports(true); }
 		else if (name == "loadselected") LoadTransports(false);   // the transport tile's right-click: never calls a transport from outside the selection
 		else if (name == "engineers") ToEngineers();
 		else if (name == "ringstorage") RingRound(I::RingKind::Storages);
@@ -326,6 +326,21 @@ private:
 		}
 		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
 		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
+	}
+	// OR8a: with a transport selected the key arms the unload order: the next click sets the cargo down there, or flies
+	// selected land units there (Ferry). PARITY:defaultKeyMap.lua:117, CWldSession.cpp:9892-9950
+	bool ArmUnload() const {
+		const auto selected = M::Selection();
+		const bool lifts = std::any_of(selected.begin(), selected.end(), [&](int u) {
+			const auto* d = U::Of(L, u);
+			return d != nullptr && d->CargoTransport();
+		});
+		if (!lifts) return false;
+		for (const auto& b: U::ActiveButtons()) if (b.id == CMD_UNLOAD_UNITS && !b.disabled) {
+			U::Arm(b.index);
+			return true;
+		}
+		return false;
 	}
 	// port 17-111, 11-118 smart load: the selected units board the selected (else nearby idle) empty transports, spread by room
 	void LoadTransports(bool nearby) const {
