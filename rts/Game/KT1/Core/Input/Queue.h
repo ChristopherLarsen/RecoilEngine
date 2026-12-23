@@ -194,6 +194,8 @@ template <typename MarkOf> bool RestartsAsPatrol(const Queue& queue, const Point
 }
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
+// PARITY:commandgraph.lua:8-10 (OR4b): the marker of an order on a map object (a feature, numbered from maxUnits) cannot be dragged
+inline bool Grabbable(std::optional<float> target, int maxUnits) { return !target || *target < static_cast<float>(maxUnits); }
 inline bool SamePlace(const std::vector<float>& params, const Point& p) {
 	return std::abs(params[0] - p.x) <= QueueDetail::SAME && std::abs(params[2] - p.z) <= QueueDetail::SAME;   // DESIGN: x, y, z
 }
@@ -473,21 +475,15 @@ inline std::optional<float> AreaRadius(const Point& centre, const std::optional<
 // keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only a marker dragged with the Move order armed restarts the
 // moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Over nothing at all it stays
 // where it was and is never deleted (PARITY:faf-re CWldSession.cpp:6016-6018).
-// One that can no longer restart (reached or changed since the press) leaves the armed Move an ordinary order.
-enum class DragEnd { Moved, Patrol, Kept, Ordered };
-inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
-	if (moveArmed) return canPatrol ? DragEnd::Patrol : DragEnd::Ordered;
-	return onMap ? DragEnd::Moved : DragEnd::Kept;
-}
+enum class DragEnd { Moved, Kept };
+inline DragEnd WaypointDragEnd(bool onMap) { return onMap ? DragEnd::Moved : DragEnd::Kept; }
 
-// port 17-160 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a click on a queued move that the
-// selection can restart as a patrol does so in place of a move there; the pointer over it shows the hint. The right button
-// does it with no order armed and a move as the default order, the left button with Move armed.
-enum class ConvertBy { None, Left, Right };
-inline ConvertBy PatrolOffered(int armed, int defaultOrder, bool canPatrol) {
-	if (!canPatrol) return ConvertBy::None;
-	if (armed == QueueDetail::MOVE) return ConvertBy::Left;
-	return armed == 0 && defaultOrder == QueueDetail::MOVE ? ConvertBy::Right : ConvertBy::None;
+// port 17-160 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a right click on a queued move that
+// the selection can restart as a patrol does so in place of a move there, with no order armed and a move as the default
+// order; the pointer over it shows the hint. PARITY:changelog 2023-02-25-3751.lua:51-52 (OR4b): the Move order armed by its key
+// or button never makes a patrol, neither by a click nor by a drag; the unpatched engine did both.
+inline bool PatrolOffered(int armed, int defaultOrder, bool canPatrol) {
+	return canPatrol && armed == 0 && defaultOrder == QueueDetail::MOVE;
 }
 
 // PARITY-VALUES: the area ground attack's spread (FAF lua sim/commands/area-attack-ground-order.lua, read for reference).

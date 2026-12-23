@@ -1226,16 +1226,14 @@ KT1_CASE("INPUT-AREA-RADIUS", "17-001, OR5b: 4 map units from the press on the g
 	KT1_CHECK(AreaRadius(c, Point{100, 24, 232}) == 40.0f); // up a slope: measured in space
 }
 
-KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves it and keeps the moves; only Move armed patrols") {
-	KT1_CHECK(WaypointDragEnd(false, true, true) == DragEnd::Moved);     // the middle of A-B-C: B moves, still a move
-	KT1_CHECK(WaypointDragEnd(false, false, true) == DragEnd::Moved);    // the last marker
-	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Kept);     // dropped on nothing at all: it stays
+KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a drop of a move marker moves it and keeps the moves") {
+	KT1_CHECK(WaypointDragEnd(true) == DragEnd::Moved);
+	KT1_CHECK(WaypointDragEnd(false) == DragEnd::Kept);                  // dropped on nothing at all: it stays
 	const Area area{0, 960, 4096, 4096};                                 // a map whose playable area starts at z 960
 	const Point in = Inside({2000, 5, 832}, area), far = Inside({-40, 5, 5000}, area), same = Inside({100, 5, 2000}, area);
 	KT1_CHECK(in.x == 2000 && in.z == 968 && far.x == 8 && far.z == 4088 && same.x == 100 && same.z == 2000);
-	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's Move-mode drag
-	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Ordered);   // reached since the press: the armed Move gives its order
-	KT1_CHECK(WaypointDragEnd(true, false, false) == DragEnd::Ordered);
+	KT1_CHECK(Grabbable(std::nullopt, 100) && Grabbable(99.0f, 100));    // a point, a unit
+	KT1_CHECK(!Grabbable(100.0f, 100) && !Grabbable(140.0f, 100));       // PARITY:commandgraph.lua:8-10 (OR4b) a map object
 }
 
 KT1_CASE("INPUT-DROP-NEAREST", "OR4b: a target marker dropped on open ground goes to the nearest unit of that army, not to the unit ordered") {
@@ -1271,12 +1269,12 @@ KT1_CASE("INPUT-PATROL-MARKS", "17-160: a queued move is found by the marker dra
 
 KT1_CASE("INPUT-CONVERT-PATROL", "17-160: a click on a queued move that can restart as a patrol does it: right by default, left with Move armed") {
 	constexpr int MOVE = 10, ATTACK = 20;   // the engine's order ids
-	KT1_CHECK(PatrolOffered(0, MOVE, true) == ConvertBy::Right);
-	KT1_CHECK(PatrolOffered(MOVE, MOVE, true) == ConvertBy::Left);
-	KT1_CHECK(PatrolOffered(MOVE, ATTACK, true) == ConvertBy::Left);
-	KT1_CHECK(PatrolOffered(0, ATTACK, true) == ConvertBy::None);      // an enemy under the pointer: the click attacks
-	KT1_CHECK(PatrolOffered(ATTACK, MOVE, true) == ConvertBy::None);   // another order armed
-	KT1_CHECK(PatrolOffered(0, MOVE, false) == ConvertBy::None);       // the last marker, or not a queue of moves
+	KT1_CHECK(PatrolOffered(0, MOVE, true));
+	KT1_CHECK(!PatrolOffered(MOVE, MOVE, true));      // PARITY:changelog 2023-02-25-3751.lua:51-52
+	KT1_CHECK(!PatrolOffered(MOVE, ATTACK, true));
+	KT1_CHECK(!PatrolOffered(0, ATTACK, true));       // an enemy under the pointer: the click attacks
+	KT1_CHECK(!PatrolOffered(ATTACK, MOVE, true));    // another order armed
+	KT1_CHECK(!PatrolOffered(0, MOVE, false));        // the last marker, or not a queue of moves
 }
 
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {
