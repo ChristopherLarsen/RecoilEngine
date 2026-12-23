@@ -143,7 +143,8 @@ EffectSwitches StrategicRule::Switches() const {
 bool StrategicRule::May(StrategicEffect e) const { return Allowed(e, Switches()); }
 
 bool StrategicRule::SeesPos(float x, float z, bool radarToo) const {
-	const float y = view->GroundHeight(x, z);
+	// SF1: missiles and blasts are over the water, not on the sea bed, where only water vision sees (Core/IntelCoverage/PointSight.h)
+	const float y = std::max(view->GroundHeight(x, z), 0.0f);
 	return DrawSight::PosSeen(x, y, z) || (radarToo && DrawSight::PosInRadar(x, y, z));
 }
 
@@ -279,12 +280,12 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 	m.ev.x = e.x;
 	m.ev.z = e.z;
 	const NukeWave wave = WaveOf(e.ringElmos, e.bands, e.spreadS, std::max(0.0f, Time(step) - Time(e.step)));
-	const bool fogged = !SeesPos(e.x, e.z, false) && who.allyTeam != m.ev.allyTeam;
-	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, fogged, wave, -1, -1);
+	const bool sees = SeesPos(e.x, e.z, false);
+	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, !sees && who.allyTeam != m.ev.allyTeam, sees, wave, -1, -1);
 }
 
 void StrategicRule::OnTacticalHit(const Core::Fx::StrategicTactical& m, int) {
-	if (SeesPos(m.x, m.z, false)) PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, false, {}, -1, -1);
+	if (SeesPos(m.x, m.z, false)) PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, false, true, {}, -1, -1);
 }
 
 void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int step) {
