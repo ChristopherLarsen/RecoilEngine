@@ -139,6 +139,9 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1RackLeft),
 	CR_MEMBER(kt1RackUntil),
 	CR_MEMBER(kt1RackTimeout),
+	CR_MEMBER(kt1RackReload),
+	CR_MEMBER(kt1BusyFrom),
+	CR_MEMBER(kt1BusyUntil),
 	CR_MEMBER(kt1GroundShots),
 	CR_MEMBER(kt1GroundX),
 	CR_MEMBER(kt1GroundZ),
@@ -510,6 +513,14 @@ static bool KT1NotExclusive(const WeaponDef* def)
 	return known[id] == 1;
 }
 
+void CWeapon::Kt1HoldBusy(int until)
+{
+	Core::Projectiles::BusyHold hold{kt1BusyFrom, kt1BusyUntil};
+	Core::Projectiles::ExtendHold(hold, gs->frameNum, until, kt1RackReload > 0);
+	kt1BusyFrom = hold.from;
+	kt1BusyUntil = hold.until;
+}
+
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -524,11 +535,14 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 
 	// DS-000054: another weapon's salvo holds the unit busy (the original's UNITSTATE_Busy)
 	if (owner != nullptr && owner->weapons.size() > 1) {
-		const auto get = [this](const CWeapon* w, int& left, bool& notExclusive) {
-			left = (w == this || w == nullptr) ? 0 : w->salvoLeft;
-			notExclusive = w != nullptr && KT1NotExclusive(w->weaponDef);
+		const int f = gs->frameNum;
+		const auto holds = [this, f](const CWeapon* w) {
+			if (w == this || w == nullptr) return false;
+			const bool burning = w->salvoLeft > 0 && w->weaponDef->type == "BeamLaser" && !w->weaponDef->beamburst;
+			return Core::Projectiles::HoldsBusy(w->salvoLeft, burning, KT1NotExclusive(w->weaponDef), {w->kt1BusyFrom, w->kt1BusyUntil}, f);
 		};
-		if (Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), get))
+		if (!Core::Projectiles::PastHold(reloadStatus, (salvoSize - 1) * salvoDelay, f)
+			&& Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), holds))
 			return false;
 	}
 
@@ -614,6 +628,12 @@ void CWeapon::UpdateFire()
 		kt1RackUntil = keep.until;
 	}
 	nextSalvo = gs->frameNum + salvoWindup;
+	{	// KT1 hook: CO1 the salvo holds the unit busy from the next tick
+		Core::Projectiles::BusyHold hold;
+		Core::Projectiles::StartHold(hold, gs->frameNum);
+		kt1BusyFrom = hold.from;
+		kt1BusyUntil = hold.until;
+	}
 	// KT1 hook: port 06-108 the spread widens when the unit starts moving and narrows when it stops
 	if (const float s = KT1::Core::Projectiles::MoveSpreadStep(kt1WasMoving, owner->IsMoving(), kt1SprayStill, kt1SprayMoving); s >= 0.0f)
 		sprayAngle = s;
@@ -734,8 +754,14 @@ void CWeapon::UpdateSalvo()
 	const bool searchForNewTarget = (salvoLeft == 0) && (currentTarget == owner->curTarget);
 	owner->commandAI->WeaponFired(this, searchForNewTarget);
 
-	if (salvoLeft == 0)
+	if (salvoLeft == 0) {
+		// KT1 hook: CO1 the unit stays busy while the rack reloads
+		Core::Projectiles::BusyHold hold{kt1BusyFrom, kt1BusyUntil};
+		Core::Projectiles::RackHold(hold, gs->frameNum, salvoSize > 1 ? salvoDelay : 0, kt1RackReload);
+		kt1BusyFrom = hold.from;
+		kt1BusyUntil = hold.until;
 		owner->script->EndBurst(weaponNum);
+	}
 }
 
 

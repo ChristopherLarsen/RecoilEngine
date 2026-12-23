@@ -1,25 +1,52 @@
-// DS-000054: the unit-wide weapon Busy lock
+// DS-000054, CO1: the unit-wide weapon Busy flag
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h"
 
 #include <vector>
 
+using namespace Core::Projectiles;
+
 namespace {
-struct W { int salvoLeft; bool notExclusive; };
-const auto GET = [](const W& w, int& left, bool& ne) { left = w.salvoLeft; ne = w.notExclusive; };
+struct W { int salvoLeft; bool notExclusive; BusyHold hold = {}; };
 }
 
 KT1_CASE("WPN-DS54-BUSY-LOCK", "DS-000054: another weapon's salvo blocks firing unless that weapon is NotExclusive") {
-	using Core::Projectiles::BusyByOther;
-	using Core::Projectiles::HoldsBusy;
-	KT1_CHECK(HoldsBusy(3, false));
-	KT1_CHECK(!HoldsBusy(0, false));
-	KT1_CHECK(!HoldsBusy(3, true));
+	constexpr int F = 100;
+	const auto holds = [](const W& w) { return HoldsBusy(w.salvoLeft, false, w.notExclusive, w.hold, F); };
+	KT1_CHECK(HoldsBusy(3, false, false, {}, F));
+	KT1_CHECK(!HoldsBusy(0, false, false, {}, F));
+	KT1_CHECK(!HoldsBusy(3, false, true, {}, F));
+	KT1_CHECK(!HoldsBusy(3, true, false, {}, F));           // a burning beam
 	std::vector<W> racks{{9, false}, {0, false}};          // rack 0 mid-salvo
-	KT1_CHECK(BusyByOther(racks, 1, GET));                  // rack 1 waits
-	KT1_CHECK(!BusyByOther(racks, 0, GET));                 // its own salvo does not count
+	KT1_CHECK(BusyByOther(racks, 1, holds));                // rack 1 waits
+	KT1_CHECK(!BusyByOther(racks, 0, holds));               // its own salvo does not count
 	racks[0].notExclusive = true;
-	KT1_CHECK(!BusyByOther(racks, 1, GET));                 // NotExclusive never holds the unit
+	KT1_CHECK(!BusyByOther(racks, 1, holds));               // NotExclusive never holds the unit
 	std::vector<W> idle{{0, false}, {0, false}};
-	KT1_CHECK(!BusyByOther(idle, 1, GET));
+	KT1_CHECK(!BusyByOther(idle, 1, holds));
+}
+
+KT1_CASE("WPN-CO1-BUSY-CYCLE", "CO1: a gun holds its unit through charge, salvo and rack reload") {
+	// the T2 bot's gatling: charge 30 frames, 15 shots 6 frames apart, rack reload 60
+	BusyHold h;
+	ExtendHold(h, 100, 130, false);
+	KT1_CHECK(!HoldsBusy(0, false, false, h, 102));         // the other guns of this tick still go
+	KT1_CHECK(HoldsBusy(0, false, false, h, 103) && HoldsBusy(0, false, false, h, 129));
+	KT1_CHECK(!HoldsBusy(0, false, false, h, 130));         // charged: ready
+	StartHold(h, 130);
+	KT1_CHECK(!HoldsBusy(14, false, false, h, 132) && HoldsBusy(14, false, false, h, 133));
+	RackHold(h, 214, 6, 60);
+	KT1_CHECK(HoldsBusy(0, false, false, h, 214) && HoldsBusy(0, false, false, h, 279));
+	ExtendHold(h, 274, 304, true);                          // the next charge joins on without a gap
+	KT1_CHECK(HoldsBusy(0, false, false, h, 280) && HoldsBusy(0, false, false, h, 303));
+	KT1_CHECK(!HoldsBusy(0, false, false, h, 304));
+	BusyHold plain;
+	RackHold(plain, 214, 6, 0);
+	KT1_CHECK(!HoldsBusy(0, false, false, plain, 215));     // no rack reload: free after the last shot
+}
+
+KT1_CASE("WPN-CO1-BUSY-RESET", "CO1: a gun kept waiting past its reload and three seconds fires anyway") {
+	KT1_CHECK(!PastHold(300, 27, 416));
+	KT1_CHECK(PastHold(300, 27, 417));
+	KT1_CHECK(PastHold(0, 0, 1000));                        // never fired: a new target clears the flag
 }

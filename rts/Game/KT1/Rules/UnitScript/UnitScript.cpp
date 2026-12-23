@@ -339,6 +339,9 @@ void CKT1UnitScript::AimPose(int f) {
 			for (const int lid : {w.lid, rig.secondLid}) Turn(lid, 0, US::CraneBattery::LID_OPEN / std::max(w.shot.unpackS, s.unit.dt), angle);
 			SetVisibility(rig.secondGlow, s.unit.W[i].charging);
 		} else if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
+		// CO1: the unit is busy while a weapon unpacks, and from the loss of its target until it is packed
+		if (i < unit->weapons.size() && deploy > 0 && (deploy < 1 || !unit->weapons[i]->HaveTarget()))
+			unit->weapons[i]->Kt1HoldBusy(gs->frameNum + 2);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
 	unit->kt1MotionLock = s.lockMotion;   // 06-029: the sim hold; the pose's rate 0 alone left the unit walking

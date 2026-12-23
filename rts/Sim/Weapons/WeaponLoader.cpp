@@ -190,6 +190,7 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 		weapon->kt1ReaimStepSq = KT1::Core::Projectiles::ReaimStepSq(num("fire_tolerance"), cp.find("fire_tolerance") != cp.end());
 		// KT1 hook: customParams.rack_timeout (seconds) keeps a cut-short rack's shots; PARITY: blueprints state 10 s
 		weapon->kt1RackTimeout = int((cp.find("rack_timeout") != cp.end() ? num("rack_timeout") : 10.0f) * GAME_SPEED);
+		weapon->kt1RackReload = int(num("rack_reload") * GAME_SPEED + 0.5f);   // KT1 hook: CO1 the unit is busy while the rack reloads
 		// KT1 hook: port 06-075 customParams.enhancement names the upgrade that fits this weapon: off until installed
 		weapon->kt1Kamikaze = (num("kamikaze") != 0.0f);   // KT1 port 06-044
 		weapon->kt1TargetBeam = (num("target_beam") != 0.0f);   // KT1 port 06-046

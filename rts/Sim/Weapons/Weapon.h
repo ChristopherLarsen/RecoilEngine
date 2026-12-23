@@ -236,6 +236,9 @@ public:
 	int kt1RackLeft;                        // KT1: the shots a cut-short rack keeps (RackReloadTimeout)
 	int kt1RackUntil;                       // KT1: the frame they are dropped
 	int kt1RackTimeout;                     // KT1: customParams.rack_timeout, frames
+	int kt1RackReload = 0;                  // KT1: customParams.rack_reload, frames: how long the rack holds the unit busy
+	int kt1BusyFrom = 0, kt1BusyUntil = 0;  // KT1: the frames this weapon holds its unit busy (WeaponBusy.h)
+	void Kt1HoldBusy(int until);            // KT1: a charge or an unpack holds the unit until that frame
 	int kt1GroundShots = 0;                 // KT1 hook: PARITY:MOVE-ATK-1 shots at the ground point below
 	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
 	int kt1AimPiece;                        // KT1 hook: port 06-072 the target's model piece this aim cycle aims at (-1: stock)
