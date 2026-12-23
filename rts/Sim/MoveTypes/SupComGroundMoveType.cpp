@@ -4357,7 +4357,7 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean tick's dv is against the current speed
 	w[i++] = hoverLean.rng;
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
-	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u) | (layerTransStart >= 0 ? 8u : 0u);   // while the layer changes the tilt does not step
+	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
 }
 
 // The script mover owns x/z and heading during the drive. Use the disconnected
@@ -4380,11 +4380,9 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	const float3& pos = owner->pos;
 
 	// The recoil spring (03-068) does not run on the ground, nor for a hover unit (RecoilTilt.h). A hover unit's lean and wobble
-	// (03-064) step once per 0.1 s tick, with the velocity change since the last tick, but not while its layer changes
+	// (03-064) step once per 0.1 s tick, with the velocity change since the last tick, also while its layer changes
 	if (!hover)
 		KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum, false);
-	else if (layerTransStart >= 0)
-		KT1::Core::Move::HoverLean::Hold(hoverLean, recoilTilt, gs->frameNum);
 	else
 		KT1::Core::Move::HoverLean::StepFrame(hoverLean, recoilTilt, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 

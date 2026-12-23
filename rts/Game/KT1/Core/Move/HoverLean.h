@@ -99,6 +99,7 @@ inline bool RerollDue(int frame) { return frame % (TickSteps() * WOBBLE_REROLL_T
 // PARITY (faf-re unit/CUnitMotion.cpp:1907-1912, 2891-2896; ai/CAiPathSpline.cpp:37, 133): the lean law takes the change of the
 // velocity in distance a tick, over the acceleration a second squared, so full acceleration leans toward a tenth of the slope. Engine
 // velocity is elmos a step and maxAcc elmos a step^2: their ratio, in steps, times the step's and the tick's seconds is the law's input.
+// It runs on while the layer changes: only the move step returns early then (:2710-2713), lean and wobble (:1905-1942) ask nothing of it.
 inline void StepFrame(State& s, Tilt& t, float vx, float vz, int frame, float slope, float maxAccel, float wobFactor, float wobSpeed) {
 	if (!TickDue(frame)) return;
 	t.fromX = t.rx + s.wobOffX;
@@ -107,13 +108,6 @@ inline void StepFrame(State& s, Tilt& t, float vx, float vz, int frame, float sl
 	Step(s, t, (vx - s.prevVelX) * toLaw, (vz - s.prevVelZ) * toLaw, frame / TickSteps(), slope, maxAccel, wobFactor, wobSpeed);
 	s.prevVelX = vx;
 	s.prevVelZ = vz;
-}
-
-// no tick while the layer changes: lean and wobble stay (PARITY: CUnitMotion.cpp:2710-2713, the move step returns early)
-inline void Hold(const State& s, Tilt& t, int frame) {
-	if (!TickDue(frame)) return;
-	t.fromX = t.rx + s.wobOffX;
-	t.fromZ = t.rz + s.wobOffZ;
 }
 
 // lean and wobble together, as shown in this step
