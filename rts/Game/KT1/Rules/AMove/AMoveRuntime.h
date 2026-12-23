@@ -23,7 +23,7 @@ public:
 	bool Position(UnitId unit, float& x, float& z) override;
 	const Core::Orders::DefFacts& Facts(UnitId unit) override;
 	std::int32_t AllyOf(UnitId unit) override;
-	bool HoldsFire(UnitId unit) override;
+	bool DrivesOnly(UnitId unit) override;
 	Core::AMove::FrontOrder Front(UnitId unit) override;
 	Core::AMove::StepOrder OwnStepOf(UnitId unit) override;
 	std::int32_t ScanSteps(UnitId unit) override;

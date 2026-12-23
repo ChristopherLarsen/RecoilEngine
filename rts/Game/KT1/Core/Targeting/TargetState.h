@@ -275,7 +275,7 @@ struct Engagement2 {
 	Engagement best;               // over all weapons: best rank, then longest reach
 };
 
-// GG.Cmb.Engage and Engage2: nothing on hold fire. only: that weapon number alone, 0: all
+// GG.Cmb.Engage and Engage2: the reach and rank on a target, whatever the fire state (OR7). only: that weapon number alone, 0: all
 Engagement Engage(const TargetingContext& context, int32_t unit, int32_t target, bool noLine, int32_t only, TargetingWorld& world);
 Engagement2 Engage2(const TargetingContext& context, int32_t unit, int32_t target, bool noLine, TargetingWorld& world);
 // GG.Cmb.BestKey: the best key Engage2 could give on a def: kind 0 (weapon 1) or 1; false: no weapon may take it, or a wall

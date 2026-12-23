@@ -321,9 +321,10 @@ KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pa
 	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
 }
 
-KT1_RATE_CASE("AM-HOLD-FIRE", "on hold fire the unit only drives") {
+// hold fire is not asked here at all (OR7): TGT-ENGAGE has it
+KT1_RATE_CASE("AM-DRIVES-ONLY", "without the targeting rule the unit only drives") {
 	Run run;
-	run.world.Add(1, 0, 0, Soldier()).holds = true;
+	run.world.Add(1, 0, 0, Soldier()).drivesOnly = true;
 	run.world.Add(2, 100, 0, Soldier(), 1);
 	run.Start(1, 1000, 0);
 	run.world.Take();
@@ -454,9 +455,9 @@ KT1_RATE_CASE("AM-BUILDER-ONCE", "a map object is chosen once per leg; a new ord
 	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 4"));
 }
 
-KT1_RATE_CASE("AM-BUILDER-HOLD", "on hold fire an armed builder leaves the enemy alone and still works along the leg") {
+KT1_RATE_CASE("AM-BUILDER-DRIVES", "without the targeting rule an armed builder still works along the leg") {
 	Run run;
-	run.world.Add(1, 0, 0, Builder()).holds = true;
+	run.world.Add(1, 0, 0, Builder()).drivesOnly = true;
 	run.world.Add(5, 150, 0, Soldier(), 1);
 	run.world.wrecks = {{4, 100, 0, 5}};
 	run.Start(1, 1000, 0);

@@ -16,7 +16,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Test/Orders/OrdersTurnRunFake.h"
 
-KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hold fire a builder repairs instead") {
+KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; a builder with none repairs") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_TANK, 0, 100, 100);
 	rig.Put(5, DEF_TANK, 1, 300, 100);
