@@ -2428,6 +2428,11 @@ void CSupComGroundMoveType::HeldLegProgress()
 		holdBestDist = -1.0f;
 		return;
 	}
+	// PARITY: URS0201_script.lua TransformThread: held by its script (legs coming out, a gun unpacking), it keeps its order
+	if (owner->kt1MotionLock) {
+		holdBestFrame = gs->frameNum;
+		return;
+	}
 	const float dist = owner->pos.distance2D(goalPos);
 	if (dist < holdBestDist - 0.5f) {
 		holdBestDist = dist;
@@ -4246,7 +4251,7 @@ bool CSupComGroundMoveType::Update()
 	}
 	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
 	// fails the order (it failed units waiting their turn after eight seconds, PTH-002-B)
-	if (gqHeld && gqAhead) {
+	if ((gqHeld && gqAhead) || owner->kt1MotionLock) {   // nor is one that its script holds still
 		numIdlingUpdates = 0;
 		numIdlingSlowUpdates = 0;
 	}
