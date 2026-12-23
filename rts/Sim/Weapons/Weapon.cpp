@@ -350,9 +350,11 @@ void CWeapon::UpdateWeaponVectors()
 	weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);
 	weaponDir = owner->GetObjectSpaceVec(weaponDir).SafeNormalize();
 
-	// hope that we are underground because we are a popup weapon and will come above ground later
+	// KT1 hook: RR-22, a gun whose pivot is under the ground (a slope) aims from its muzzle (PARITY: faf-re
+	// ai/CAimManipulator.cpp:991-1010); with the muzzle down there too it is a popup weapon that comes up later
 	if (aimFromPos.y < CGround::GetHeightReal(aimFromPos.x, aimFromPos.z)) {
-		aimFromPos = owner->pos + UpVector * 10;
+		const bool muzzleUp = weaponMuzzlePos.y >= CGround::GetHeightReal(weaponMuzzlePos.x, weaponMuzzlePos.z);
+		aimFromPos = muzzleUp ? weaponMuzzlePos : owner->pos + UpVector * 10;
 	}
 }
 
