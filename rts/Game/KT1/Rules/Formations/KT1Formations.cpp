@@ -184,6 +184,20 @@ bool SlotToDo(const CUnit& u, const F::HoldRecord& m) {
 		return c.GetNumParams() >= 3 && OnSlotOrder(c.GetID(), c.GetParam(0), c.GetParam(2), m);   // DESIGN: x, y, z
 	});
 }
+// the unit is on the hold's slot order now
+bool OnFront(const CUnit& u, const F::HoldRecord& m) {
+	const CCommandQueue& q = Doors::Queue(u);
+	return !q.empty() && q.front().GetNumParams() >= 3 && OnSlotOrder(q.front().GetID(), q.front().GetParam(0), q.front().GetParam(2), m);   // DESIGN: x, y, z
+}
+// the hold whose slot order the unit is on now: its own, or a queued one that is not its own yet; null: another order.
+// `S` and `H`: the state and its hold, both const or neither
+template<class S, class H> H* OnNow(S& state, const CUnit& u, H* held) {
+	if (held != nullptr && OnFront(u, *held)) return held;
+	const auto n = state.next.find(u.id);
+	if (n == state.next.end()) return nullptr;
+	const auto m = std::find_if(n->second.begin(), n->second.end(), [&u](const F::HoldRecord& r) { return OnFront(u, r); });
+	return m != n->second.end() ? &*m : nullptr;
+}
 void Hold(int32_t unit, bool on) {
 	if (CUnit* u = Doors::Unit(unit)) Doors::Param(*u, "frm_hold", on ? 1.0f : 0.0f, Doors::ALLIED);
 }
@@ -367,8 +381,8 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
-	Core::Registry::WalkIn a(r);
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	Core::Registry::WalkIn a(r, version);
 	state.next.clear();
 	state.leads.clear();
 	state.follow.clear();
@@ -403,6 +417,21 @@ bool Formations::ShareLane(const CUnit& a, const CUnit& b) const {
 		return it != state.held.end() ? it->second.group : -1;
 	};
 	return F::SameFormationLayer(groupOf(a), groupOf(b), a.HaveTarget(), b.HaveTarget());
+}
+
+// MO2b
+bool Formations::WaitsForRow(const CUnit& u) const {
+	if (pending.unit == u.id) {
+		F::HoldRecord given;
+		given.x = pending.x;
+		given.z = pending.z;
+		given.order = pending.order;
+		if (OnFront(u, given)) return pending.startRow > 0;
+	}
+	const auto h = state.held.find(u.id);
+	const F::HoldRecord* held = h != state.held.end() ? &h->second : nullptr;
+	const F::HoldRecord* now = OnNow(state, u, held);
+	return now != nullptr && now->start.Waits();
 }
 
 void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
@@ -609,6 +638,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 				s.behind = h.behind;
 				F::SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, s.across, s.behind, MU, s.x, s.z);
 				s.front = s.behind == 0;
+				s.startRow = h.start.row;
 				slots.push_back(s);
 			}
 			faceX = g.fx;
@@ -623,7 +653,14 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		// 03-035 (CAiFormationInstance, FRM-002 v2): ground and air laid apart, each its own group and leader; on
 		// overlap the air group follows the ground leader at the slower layer's speed
 		F::LayerPlans lp;
-		F::PlanLayers(members, {layX, layZ, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, lp);
+		Num headX = 0, headZ = 0;   // the way the group faces now, for the pairing of units and slots
+		for (const F::Member& m : members) {
+			const CUnit* u = Doors::Unit(m.id);
+			if (u == nullptr) continue;
+			headX = headX + u->frontdir.x;
+			headZ = headZ + u->frontdir.z;
+		}
+		F::PlanLayers(members, {layX, layZ, o.fx, o.fz, o.kind, MU, headX, headZ}, values.values, rankWidth, lp);
 		Num dx = 0, dz = 0;
 		F::RouteDirection(members, layX, layZ, dx, dz);
 		const auto addLayer = [&](const F::Plan& plan, const F::LayerInfo& info, F::Layer layer) {
@@ -706,7 +743,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (u == nullptr) continue;
 		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
 		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
-		pending = {s.id, sg, px, pz};   // FRM-006: the move can start inside the order
+		pending = {s.id, sg, px, pz, order, s.startRow};   // FRM-006: the move can start inside the order
 		{
 			const StepCosts::Slice timeGive(StepCosts::MGive);
 			Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
@@ -730,6 +767,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		m.retries = fallback ? NO_RETRY : 0;
 		m.group = sg;
 		m.slowest = cap ? slowest : 0;   // only a pace-matched move may resume after combat
+		m.start.row = s.startRow;
 		state.groups[sg].ids.push_back(s.id);
 		if (o.shift) {
 			Advance(*u);
@@ -1069,15 +1107,16 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 	if (g.backedUp) return;
 	const Num elapsed = static_cast<Num>(gs->GetLuaSimFrame() - g.orderFrame) / static_cast<Num>(GAME_SPEED);
 	bool wanted = false;
+	const auto rowWaits = [this](int32_t id) { return state.held[id].start.Waits(); };   // MO2b: it trails because its turn has not come
 	for (size_t i = 0; i < lags.size(); ++i) {
 		const CUnit* u = Doors::Unit(lags[i].first);
-		if (u != nullptr && F::BackupWanted(owns[i], slowestSpeed, lags[i].second - place, InfoOf(*u).backs, elapsed, g.speed)) wanted = true;
+		if (u != nullptr && !rowWaits(lags[i].first) && F::BackupWanted(owns[i], slowestSpeed, lags[i].second - place, InfoOf(*u).backs, elapsed, g.speed)) wanted = true;
 	}
 	if (!wanted) return;
 	g.backedUp = true;
 	const int frames = static_cast<int>((g.speed.backupEndS - elapsed) * GAME_SPEED);
 	for (const auto& [id, lag] : lags) {
-		if (F::SlowestFar(lag - place)) continue;   // the trailing members come on; the formed part moves back
+		if (F::SlowestFar(lag - place) || rowWaits(id)) continue;   // the trailing members come on; the formed part moves back
 		CUnit* u = Doors::Unit(id);
 		CGroundMoveType* ground = u != nullptr ? dynamic_cast<CGroundMoveType*>(u->moveType) : nullptr;
 		if (ground == nullptr) continue;
@@ -1095,6 +1134,10 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	}
 	NextPatrolLeg(*u, m);
 	Advance(*u);   // writes the next hold into this record
+	if (F::HoldRecord* now = OnNow(state, *u, &m); now != nullptr && now->start.Step(f, GAME_SPEED)) {   // MO2b: its row's turn
+		if (!u->IsStunned() && !u->beingBuilt && u->GetTransporter() == nullptr) u->commandAI->SlowUpdate();   // else at its next look
+		return;   // the order may have ended the hold: the record is not used after it
+	}
 	const CGroundMoveType* mover = dynamic_cast<const CGroundMoveType*>(u->moveType);
 	if (mover != nullptr && mover->KT1BackingUp()) return;   // R15: neither at rest nor to be sent to its slot again
 	const CCommandQueue& q = Doors::Queue(*u);

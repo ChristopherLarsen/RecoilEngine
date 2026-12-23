@@ -67,6 +67,7 @@ struct Slot {
 	Num x = 0, z = 0;             // elmos (L.Plan)
 	bool front = false;
 	int32_t leaderPriority = 0;   // FRM-002 v2: its place in Assign's pairing order within its layer (0: none)
+	int32_t startRow = 0;         // MO2b: from Slots, its row in its block (0: the front); from MakePlan, RowStart.h StartRow, 0 for every aircraft
 	bool operator==(const Slot&) const = default;
 };
 
@@ -190,9 +191,17 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 // member's cat to front, as the Lua does.
 Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const RankWidthFn& rankWidth,
           std::vector<Slot>& out);
-// L.Assign: within each category, size and air group, pair slots (across, behind, id) to units (a, id).
-// Each input slot carries the id of the member it was built for.
-void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz);
+// what the pairing of units and slots needs of the order
+struct Pairing {
+	Num fx = 0, fz = 1;           // the formation's facing, normalised
+	Num headX = 0, headZ = 0;     // the way the units face now, summed; 0, 0: not known
+	Num mu = 1;                   // elmos per map unit
+};
+// PARITY:faf-re ai/CAiFormationInstance.cpp:2960-3120, 3190-3198: which unit gets which slot. The shape is laid over the group where it
+// stands; from the rear row to the front one, and in a row from its ends to its middle, each slot takes the nearest unit left. So the
+// units ahead get the front row, and the last pairing, the leader, is the front row's middle. Within each category, size and air group;
+// each input slot carries the id of the member it was built for.
+void Assign(std::vector<Slot>& slots, std::span<const Member> members, const Pairing& o);
 
 // L.Plan's result
 struct Plan {
@@ -207,6 +216,7 @@ struct PlanOrder {
 	Num fx = 0, fz = 0;        // the facing as given
 	Num kind = 0;              // as given (L.Kind)
 	Num mu = 1;                // elmos per map unit
+	Num headX = 0, headZ = 0;  // Pairing's
 };
 // L.Plan: a member listed twice counts once
 void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,

@@ -3,6 +3,7 @@
 // Each function names the Lua it replaces; the arithmetic is the Lua's, in float and in its order. No engine include.
 
 #include "FormationLayout.h"
+#include "RowStart.h"
 
 #include "BlockRows.h"
 
@@ -47,8 +48,10 @@ bool ById(const Member& a, const Member& b) { return a.id < b.id; }
 // L.Slots Row(list, depth): a centred rank, one slot apart
 void Row(std::span<const Member* const> list, Num depth, Num slot, std::vector<Slot>& out) {
 	const Num k = static_cast<Num>(list.size());
+	const int32_t rank = out.empty() ? 0 : out.back().startRow + 1;   // the ranks are laid front to back
 	for (size_t i = 0; i < list.size(); ++i) {
 		Slot s;
+		s.startRow = rank;
 		s.cat = list[i]->cat;
 		s.id = list[i]->id;
 		s.across = (static_cast<Num>(i + 1) - (k + 1) / TWO) * slot;
@@ -449,6 +452,7 @@ Num BlockSlots(const std::vector<Member>& members, const BlockPlan& blk, std::ve
 	const auto placeAt = [&occupied, &queues, &out, &blk, step](size_t cat, size_t at, int32_t col, int32_t row, int32_t cells, int32_t rowLen) {
 		const Queued item = queues[cat][at];
 		Slot s;
+		s.startRow = row;
 		s.cat = item.member->cat;
 		s.id = item.member->id;
 		s.across = (static_cast<Num>(col) + static_cast<Num>(cells - 1) / TWO - static_cast<Num>(rowLen - 1) / TWO) * step;   // a shortened row stands on the centre line too (formations.lua:917-932)
@@ -903,9 +907,10 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	return slot;
 }
 
-static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz, bool replan) {
+// a re-plan on the way: units and slots paired again from left to right
+static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz) {
 	// 03-032, 03-046: a slot was built for its original occupant's size and chevron.
-	// Only exchange compatible slots, including on a re-plan. Visit pools in first-slot order.
+	// Only exchange compatible slots. Visit pools in first-slot order.
 	struct Unit {
 		Num a;
 		UnitId id;
@@ -917,13 +922,12 @@ static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> member
 	// FORM-SPACE: lateral drift in a column says nothing about which member belongs in front.
 	// Once moving, only trade left/right within the same rank.
 	std::map<UnitId, Num> ranks;
-	if (replan)
-		for (const Slot& s: slots) ranks[s.id] = s.behind;
+	for (const Slot& s: slots) ranks[s.id] = s.behind;
 	using Key = std::tuple<Category, Num, bool, int32_t, bool, Num>;
 	std::map<Key, Pool> pools;
 	std::map<UnitId, Pool*> byId;
 	for (const Member& m: members) {
-		Pool& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber, replan ? ranks[m.id] : 0}];
+		Pool& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber, ranks[m.id]}];
 		pool.units.push_back({(m.x - x) * rx + (m.z - z) * rz, m.id});
 		byId[m.id] = &pool;
 	}
@@ -956,8 +960,98 @@ static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> member
 	}
 }
 
-void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz) {
-	AssignSlots(slots, members, x, z, rx, rz, false);
+// the slots, by index, in the order Assign fills them: farthest first from a point well ahead of the first slot laid (the front
+// row's middle); of two as far, the one laid first. `largest`: the largest footprint of the group, map units
+static std::vector<size_t> FillOrder(const std::vector<Slot>& slots, Num largest) {
+	constexpr Num EXTENT_LEAST = 2;   // PARITY:CAiFormationInstance.cpp:3014
+	constexpr Num SPAN_MORE = 2;      // PARITY:CAiFormationInstance.cpp:2831
+	Num left = slots[0].across, right = left, front = slots[0].behind, rear = front;
+	for (const Slot& s: slots) {
+		left = std::min(left, s.across);
+		right = std::max(right, s.across);
+		front = std::min(front, s.behind);
+		rear = std::max(rear, s.behind);
+	}
+	const Num extent = std::max({EXTENT_LEAST, right - left, rear - front});
+	const Num pointAhead = extent * (largest + SPAN_MORE) - slots[0].behind;
+	std::vector<Num> away;   // squared
+	std::vector<size_t> order;
+	for (const Slot& s: slots) {
+		const Num da = s.across - slots[0].across, db = s.behind + pointAhead;
+		order.push_back(order.size());
+		away.push_back(da * da + db * db);
+	}
+	std::sort(order.begin(), order.end(), [&away](size_t a, size_t b) {
+		if (away[a] != away[b]) return away[a] > away[b];
+		return a < b;
+	});
+	return order;
+}
+
+void Assign(std::vector<Slot>& slots, std::span<const Member> members, const Pairing& o) {
+	constexpr Num OWN_FACING_COS = static_cast<Num>(-0.30901699);   // PARITY:CAiFormationInstance.cpp:3196 the cosine of 1.8849558 rad
+	if (slots.empty() || members.empty()) return;
+	// A group that faces less than 108 degrees away from the formation's facing is turned to it for the pairing: its places are
+	// taken along its own facing. Else as it stands.
+	Num fx = o.fx, fz = o.fz;
+	if (o.headX != 0 || o.headZ != 0) {
+		Num hx = 0, hz = 1;
+		Facing(o.headX, o.headZ, hx, hz);
+		if (hx * fx + hz * fz > OWN_FACING_COS) {
+			fx = hx;
+			fz = hz;
+		}
+	}
+	const Num rx = fz, rz = -fx;
+	struct Free {
+		Num across, ahead;   // map units from the units' mean place
+		UnitId id;
+	};
+	using Key = std::tuple<Category, Num, bool, int32_t, bool>;   // 03-032, 03-046: a slot was built for its original occupant's size and chevron
+	std::map<Key, std::vector<Free>> pools;
+	std::map<UnitId, std::vector<Free>*> poolOf;
+	Num cx = 0, cz = 0, largest = 0;
+	for (const Member& m: members) {
+		cx = cx + m.x;
+		cz = cz + m.z;
+		largest = std::max(largest, RowFootprint(m));
+	}
+	cx = cx / static_cast<Num>(members.size());
+	cz = cz / static_cast<Num>(members.size());
+	for (const Member& m: members) {
+		std::vector<Free>& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber}];
+		const Num dx = (m.x - cx) / o.mu, dz = (m.z - cz) / o.mu;
+		pool.push_back({dx * rx + dz * rz, dx * fx + dz * fz, m.id});
+		poolOf[m.id] = &pool;
+	}
+	Num meanAcross = 0, meanBehind = 0;
+	for (const Slot& s: slots) {
+		meanAcross = meanAcross + s.across;
+		meanBehind = meanBehind + s.behind;
+	}
+	meanAcross = meanAcross / static_cast<Num>(slots.size());
+	meanBehind = meanBehind / static_cast<Num>(slots.size());
+	int32_t nextPriority = 1;   // FRM-002 v2: per successful pairing, across the categories of this Assign
+	for (const size_t at: FillOrder(slots, largest)) {
+		Slot& s = slots[at];
+		const auto it = poolOf.find(s.id);
+		if (it == poolOf.end() || it->second->empty()) continue;
+		std::vector<Free>& pool = *it->second;
+		const Num across = s.across - meanAcross, ahead = meanBehind - s.behind;
+		size_t best = 0;
+		Num bestGap = 0;
+		for (size_t i = 0; i < pool.size(); ++i) {
+			const Num da = across - pool[i].across, db = ahead - pool[i].ahead;
+			const Num gap = da * da + db * db;
+			if (i > 0 && (gap > bestGap || (gap == bestGap && pool[i].id > pool[best].id))) continue;
+			best = i;
+			bestGap = gap;
+		}
+		s.id = pool[best].id;
+		s.leaderPriority = nextPriority++;
+		pool[best] = pool.back();
+		pool.pop_back();
+	}
 }
 
 void SlotWorld(Num cx, Num cz, Num fx, Num fz, Num rx, Num rz, Num across, Num behind, Num mu, Num& x, Num& z) {
@@ -1070,7 +1164,11 @@ void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutV
 	out.type = TypeOf(list);
 	out.slots.clear();
 	out.slot = Slots(list, kind, F, rankWidth, out.slots);
-	Assign(out.slots, list, o.x, o.z, rx, rz);
+	for (Slot& s: out.slots) {   // MO2b: before the pairing, by the member the slot was built for
+		const auto m = std::lower_bound(list.begin(), list.end(), s.id, [](const Member& a, UnitId id) { return a.id < id; });
+		s.startRow = (m == list.end() || m->fly) ? 0 : StartRow(s.startRow, m->water);
+	}
+	Assign(out.slots, list, {fx, fz, o.headX, o.headZ, o.mu});
 	for (Slot& s: out.slots) {
 		SlotWorld(o.x, o.z, fx, fz, rx, rz, s.across, s.behind, o.mu, s.x, s.z);
 		s.front = s.behind == 0;
@@ -1186,7 +1284,7 @@ bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const Layou
 std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> members, Num cx, Num cz, Num rx, Num rz) {
 	std::vector<std::pair<UnitId, std::pair<Num, Num>>> before;
 	for (const Slot& s: slots) before.push_back({s.id, {s.across, s.behind}});
-	AssignSlots(slots, members, cx, cz, rx, rz, true);
+	AssignSlots(slots, members, cx, cz, rx, rz);
 	std::vector<UnitId> changed;
 	for (const Slot& s: slots) {
 		if (s.id < 0) continue;

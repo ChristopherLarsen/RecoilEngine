@@ -41,7 +41,7 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
-	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 8
+	uint32_t MinLoadVersion() const override { return Core::Formations::SAVE_VERSION_NO_NEXT; }   // Load reads 5 to 9
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Formations* Find();   // the running rule, else nullptr
@@ -56,6 +56,7 @@ public:
 	bool Follows(const CUnit& u, Num x, Num z) const;
 	bool KeepsLeg(const CUnit& u) const;
 	bool Waits(const CUnit& u) const;
+	bool WaitsForRow(const CUnit& u) const;                 // MO2b (KT1Formations.cpp)
 
 	Core::Formations::State state;
 	Core::Formations::GuardValues guard;
@@ -110,6 +111,7 @@ private:
 	struct {
 		int32_t unit = -1, group = 0;
 		Num x = 0, z = 0;
+		int32_t order = 0, startRow = 0;
 	} pending;                               // FRM-006: the slot order being given, its hold not made yet; not kept between calls
 };
 

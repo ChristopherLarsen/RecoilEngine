@@ -17,7 +17,8 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 8;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for)
+constexpr uint32_t SAVE_VERSION = 9;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10; 6: the holds of queued moves, DS-000128; 7: a formation move's leader and its followers' places, FRM-006; 8: the point a leader steers for; 9: a hold's wait for its row's turn, MO2b)
+constexpr uint32_t SAVE_VERSION_NO_ROWS = 8;   // still read: nobody waits for a turn
 constexpr uint32_t SAVE_VERSION_NO_AIM = 7;    // still read: the leader's point is chosen again at the next step
 constexpr uint32_t SAVE_VERSION_NO_LEAD = 6;   // still read: a save without leaders; its moves go on, each unit on its own path
 constexpr uint32_t SAVE_VERSION_NO_NEXT = 5;   // still read: a save without the queued holds
@@ -127,6 +128,7 @@ struct State {
 		const HoldRecord take = n->second[index];
 		n->second.erase(n->second.begin() + index);
 		n->second.push_back(h->second);
+		n->second.back().start.Again();
 		LeftDone(id, h->second.group);
 		if (LeadState* on = FormOf(take.group); on != nullptr) std::erase(on->counted, id);
 		h->second = take;
