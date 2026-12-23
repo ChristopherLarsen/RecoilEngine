@@ -119,6 +119,11 @@ bool ExpApi::LostWithJob(int product, int maker, bool unfinished) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.LostWithJob(product, maker, unfinished);
 }
+void ExpApi::Kept(int product, int maker) {
+	Exp* exp = Exp::Find();
+	const CUnit* u = Doors::Unit(product);
+	if (exp != nullptr && u != nullptr) exp->Created(product, u->unitDef->id, maker);
+}
 bool ExpApi::LettingOut(int maker) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.LettingOut(maker, gs->frameNum);

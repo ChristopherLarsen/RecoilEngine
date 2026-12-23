@@ -84,6 +84,11 @@ bool EngineWorld::Position(int32_t unit, float (&pos)[3]) {
 	pos[0] = u->pos.x; pos[1] = u->pos.y; pos[2] = u->pos.z;
 	return true;
 }
+void EngineWorld::Cargo(int32_t unit, std::vector<int32_t>& out) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return;
+	for (const auto& t : u->transportedUnits) out.push_back(t.unit->id);
+}
 bool EngineWorld::MidPosition(int32_t unit, float (&pos)[3]) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return false;

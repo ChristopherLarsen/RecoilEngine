@@ -802,6 +802,34 @@ void CBuilder::StartRestore(float3 centerPos, float radius)
 }
 
 
+// KT1 hook: V19, a given mobile factory keeps the product in the making for its new owner, same progress and health,
+// paused, at no cost (PARITY: lua/SimUtils.lua:370-381, 508-543 destroys it and rebuilds it free); a captured one loses it
+bool CBuilder::ChangeTeam(int newTeam, ChangeType type)
+{
+	CUnit* job = (type == ChangeGiven) ? KT1InsideJob() : nullptr;
+	if (job == nullptr)
+		return CUnit::ChangeTeam(newTeam, type);
+
+	// held aside, so neither the owner change's own stop nor its hooks take the product
+	DeleteDeathDependence(job, DEPENDENCE_BUILD);
+	curBuild = nullptr;
+	const bool changed = CUnit::ChangeTeam(newTeam, type);
+	if (changed)
+		commandAI->GiveCommand(Command(CMD_STOP));   // the old owner's orders go, between allies too
+
+	if (changed && !job->ChangeTeam(newTeam, type)) {   // the new owner is at its limit of these
+		job->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_CANCEL);
+		return true;
+	}
+	AddDeathDependence(curBuild = job, DEPENDENCE_BUILD);
+	if (changed) {
+		KT1::ExpApi::Kept(job->id, id);
+		static_cast<CBuilderCAI*>(commandAI)->KT1Resume(job->unitDef->id);
+		ScriptStartBuilding(midPos + frontdir * SQUARE_SIZE, true);
+	}
+	return changed;
+}
+
 CUnit* CBuilder::KT1InsideJob() const
 {
 	if (curBuild == nullptr || curBuild->isDead)

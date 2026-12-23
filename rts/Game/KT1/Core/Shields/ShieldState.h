@@ -122,6 +122,9 @@ struct Shield {
 	float frac = 1;                // the last power fraction
 	bool hasFrac = false;          // s.frac set (regeneration uses 1 until then)
 	std::vector<ByAttacker> directBy, spillBy;   // ascending attacker (NONE for no attacker)
+	// V19: cargo a warhead or a command death left open to damage, until the shield next comes up (ascending unit).
+	// PARITY: lua/shield.lua:1173-1232 and units/XEA0306/XEA0306_script.lua:71-86
+	std::vector<int32_t> opened;
 	// look only (rules params and messages), kept so the adapter sends only changes
 	int32_t sentFlick = NONE, sentUp = NONE, sentStep = NONE, sentAt = 0;
 };
@@ -132,6 +135,7 @@ public:
 	virtual ~ShieldWorld() = default;
 	virtual bool Position(int32_t unit, float (&pos)[3]) = 0;          // false: gone
 	virtual bool MidPosition(int32_t unit, float (&pos)[3]) = 0;       // the unit's mid point; false: gone
+	virtual void Cargo(int32_t /*unit*/, std::vector<int32_t>& /*out*/) {}   // V19: adds the units a transport carries
 	virtual bool Frame(int32_t /*unit*/, UnitFrame& /*frame*/) { return false; }   // false: gone, or not known
 	virtual int32_t AllyTeam(int32_t unit) = 0;
 	virtual bool TeamsAllied(int32_t unitA, int32_t unitB) = 0;       // Spring.AreTeamsAllied of the units' teams
@@ -275,6 +279,9 @@ struct StepInputs {
 	bool returnLevel = true;       // ReturnLevel(team), read only when the Lua reads it
 	bool depleted = false;         // the army's energy store is empty (original: EnergyDepleted at stored ratio 0, shield.lua OnEnergyDepleted)
 };
+// V19: a unit that has left the transport is protected again if it boards later (XEA0306_script.lua:76-79)
+class ShieldWorld;
+void PruneOpened(Shield& s, ShieldWorld& world);
 // the look-only state message (shield_state), after StepShield: when up or the 5 % health step changed, at most every 5 steps
 void SendState(ShieldState& state, Shield& s, int32_t step);
 // what StepShield did
