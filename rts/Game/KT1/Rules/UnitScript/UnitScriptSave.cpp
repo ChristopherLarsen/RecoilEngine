@@ -18,10 +18,6 @@ namespace {
 constexpr uint32_t VERSION = 10;       // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: the walk clips' gait, and the own clip's stop and the pose it took over; 9: a sinking hull's way down; 10: the clips beside the main one)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
-template <typename A> void Walk(A& a, US::ShotState& s) {
-	a.I(s.chargeTarget); a.I(s.readyAt); a.B(s.windSent); a.I(s.pulseTarget); a.I(s.cycle); a.I(s.waitUntil);
-	a.I(s.cstart); a.I(s.ctarget); a.I(s.cseen); a.F(s.deploy); a.I(s.shots);
-}
 struct Out {
 	Writer& w;
 	void I(int32_t v) { w.I32(v); }
@@ -51,7 +47,7 @@ std::string CKT1UnitScript::Pack() const {
 	UA::Save(saved, w);
 	w.U32(static_cast<uint32_t>(s.shots.size()));
 	Out out{w};
-	for (US::ShotState& shot : s.shots) Walk(out, shot);
+	for (US::ShotState& shot : s.shots) US::SaveTail::Walk(out, shot);
 	w.U32(static_cast<uint32_t>(s.homes.size()));
 	for (const Home& h : s.homes) { w.I32(h.piece); w.I32(h.frame); w.F32(h.speed); w.F32(h.side); }
 	w.U32(static_cast<uint32_t>(s.aims.size()));
@@ -82,7 +78,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	if (!r.Fits(n, SHOT_BYTES)) return false;
 	s.shots.resize(n);
 	In in{r};
-	for (US::ShotState& shot : s.shots) Walk(in, shot);
+	for (US::ShotState& shot : s.shots) US::SaveTail::Walk(in, shot);
 	n = r.U32();
 	if (!r.Fits(n, HOME_BYTES)) return false;
 	s.homes.resize(n);

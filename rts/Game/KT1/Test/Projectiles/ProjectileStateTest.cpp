@@ -1042,3 +1042,22 @@ KT1_CASE("PRJ-STAGES", "PARITY: a missile's script changes its top speed, accele
 		KT1_CHECK(Near(w.shots[10].vel.z, want[age - 1], 1e-3f));
 	}
 }
+
+KT1_CASE("PRJ-OWN-ACCEL-SAVE", "a shot's own acceleration survives a save and it flies on as the unbroken one") {
+	ProjectileState s = Make();
+	Field w;
+	s.specs[MISSILE].zig = 0;
+	s.specs[MISSILE].accel = 0.05f;
+	s.specs[MISSILE].top = 8;
+	w.units[2] = {{4000, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.flights[10].accel = 0.02f;
+	const std::string bytes = Bytes(s);
+	ProjectileState o = Make();
+	o.specs = s.specs;
+	KT1_CHECK(Loads(bytes, o) && o.flights[10].accel == s.flights[10].accel && Bytes(o) == bytes);
+	Field v = w;
+	for (int32_t f = 1; f <= 30; ++f) { s.GameFrame(f, w); o.GameFrame(f, v); }
+	KT1_CHECK(w.shots[10].vel.x > 4.1f && w.shots[10].vel.x == v.shots[10].vel.x && Bytes(o) == Bytes(s));
+}

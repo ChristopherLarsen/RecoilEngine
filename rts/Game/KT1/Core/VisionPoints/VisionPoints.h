@@ -17,9 +17,10 @@
 
 namespace KT1::Core::VisionPoints {
 
-constexpr uint32_t SAVE_VERSION = 3;       // DESIGN: bump when what State::Save writes changes
+constexpr uint32_t SAVE_VERSION = 4;       // DESIGN: bump when what State::Save writes changes (4: State.deaths and State.shrinks, last)
 constexpr uint32_t OLD_SAVE_VERSION = 1;   // DESIGN: its viewers are another state machine's and start anew; no played unit had one
 constexpr uint32_t STEADY_SAVE_VERSION = 2;   // DESIGN: its points all keep their radius
+constexpr uint32_t LEFT_SAVE_VERSION = 4;     // DESIGN: the first that holds the sights still to be made
 constexpr int32_t FOREVER = -1;        // DESIGN: an end frame that never comes
 constexpr int32_t NEVER = -1;          // DESIGN: a viewer waits for nothing
 
@@ -126,9 +127,16 @@ inline Viewer Handed(const Viewer& was) {
 
 constexpr uint32_t VIEWER_BYTES = 55, OLD_VIEWER_BYTES = 21;   // DESIGN: one saved viewer
 
+// a sight a dead unit leaves, map units and seconds. Units die after the rule's step, so it is made at the next one: a save between
+// the two holds it
+struct Left { int32_t team = -1; float x = 0, z = 0, r = 0, s = 0; };
+constexpr uint32_t LEFT_BYTES = 20;   // DESIGN: one saved one
+
 struct State {
 	std::map<int32_t, Point> points;    // by marker unit id; ordered: determinism
 	std::map<int32_t, Viewer> viewers;  // by viewer unit id
+	std::vector<Left> deaths;           // to be made at the next step
+	std::vector<Left> shrinks;          // the same, of a growing viewer: r is the sight it had
 
 	void Add(int32_t unit, int32_t frame, float seconds, int32_t fps) {
 		points[unit] = {unit, seconds > 0 ? frame + std::max<int32_t>(1, static_cast<int32_t>(seconds * fps + 0.5f)) : FOREVER};
@@ -176,6 +184,10 @@ struct State {
 			w.I32(v.backAt); w.I32(v.retryAt); w.I32(v.checkAt);
 			w.I32(v.point); w.F32(v.px); w.F32(v.pz); w.Bool(v.drawn);
 		}
+		for (const std::vector<Left>* list : {&deaths, &shrinks}) {
+			w.U32(static_cast<uint32_t>(list->size()));
+			for (const Left& p : *list) { w.I32(p.team); w.F32(p.x); w.F32(p.z); w.F32(p.r); w.F32(p.s); }
+		}
 	}
 	bool Load(Registry::Reader& r, uint32_t version = SAVE_VERSION) {
 		points.clear();
@@ -207,6 +219,14 @@ struct State {
 			v.point = r.I32(); v.px = r.F32(); v.pz = r.F32(); v.drawn = r.Bool();
 			if (!r.Ok() || viewers.count(id) != 0) return false;
 			viewers[id] = v;
+		}
+		for (std::vector<Left>* list : {&deaths, &shrinks}) {
+			list->clear();
+			if (version < LEFT_SAVE_VERSION) continue;
+			const uint32_t k = r.U32();
+			if (!r.Ok() || !r.Fits(k, LEFT_BYTES)) return false;
+			list->resize(k);
+			for (Left& p : *list) { p.team = r.I32(); p.x = r.F32(); p.z = r.F32(); p.r = r.F32(); p.s = r.F32(); }
 		}
 		return r.Ok();
 	}
