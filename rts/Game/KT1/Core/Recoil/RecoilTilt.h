@@ -11,9 +11,9 @@
 // The spring is a law of the original's tick, 0.1 s: StepFrame runs it once a tick whatever the sim rate, and between
 // two ticks the shown tilt moves evenly. PARITY (faf-re unit/CUnitMotion.cpp:4568, from :2021 and :2629): only the snap to
 // the water runs the spring, so it is for what moves on the water, each tick, and once for a unit that enters the water
-// over a layer transition. The snap to the ground (:4615-4700; land units, and hover units at :1947) shows the tilt but
-// never steps it: there the impulses gather in the recoil vector and do not reach the hull. A hover unit's lean
-// (HoverLean.h) is in the same rx, rz.
+// over a layer transition. The snap to the ground (:4615-4700; land units, and hover units at :1947) never
+// steps it: there the impulses gather in the recoil vector and do not reach the hull. It shows the tilt of a hover unit
+// only, whose lean (HoverLean.h) is in the same rx, rz.
 
 #ifndef KT1_CORE_RECOIL_RECOIL_TILT_H
 #define KT1_CORE_RECOIL_RECOIL_TILT_H
