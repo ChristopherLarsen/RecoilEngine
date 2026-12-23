@@ -35,6 +35,7 @@ struct Spec {
 	bool guidedLead = true;        // DS-000165: a steered shot leads its target (the original projectile's own LeadTarget; `lead` is the weapon's)
 	bool water = false;            // steers from its water entry
 	bool loft = false;             // port 07-014, 07-017: climbs to a height set by the distance, then dives
+	bool keepLaunch = false;       // a launcher that stands at one pitch: the lofted shot leaves as launched, only its turn is the loft one
 	bool ground = false;           // aims at one ground point
 	bool burst = false;            // port 07-032: bursts at the height above the surface it was aimed at
 	bool low = false, straight = false, direct = false;

@@ -240,7 +240,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 			const int32_t ttl = world.ShotTtl(pro);   // DS-000039: keep it long enough to reach the full range
 			if (ttl >= 0) world.SetShotTtl(pro, SpedUpTtl(ttl, w));
 		}
-		if (w.loft) Loft(pro, f, p, world);
+		if (w.loft && !w.keepLaunch) Loft(pro, f, p, world);
 		if (w.vary > 0) Vary(pro, w.vary, world);
 		// PARITY:engine: drawn once, at launch
 		if (w.turnRandom > 0) f.turn = std::max(w.turn + Signed(world) * w.turnRandom, TINY);
