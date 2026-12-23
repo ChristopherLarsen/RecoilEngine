@@ -42,21 +42,43 @@ KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off
 	KT1_CHECK_EQ(s.units.Size(), 0);
 }
 
-KT1_CASE("FXF-HIT", "four ripples, the oldest replaced; a dome's stay above the ground; a hit makes the fall a collapse") {
+KT1_CASE("FXF-HIT", "ten ripples of 2 s, the oldest replaced; a dome's stay above the ground; a hit makes the fall a collapse") {
 	ShieldConfig c;
 	ShieldState s;
 	InitShields(s, c, 16);
 	OnShieldState(s, c, State(1, 0.5f), 0.0f);
-	for (int i = 0; i < 4; ++i) KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.0f + 0.1f * i), i);
+	for (int i = 0; i < 10; ++i) KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.0f + 0.04f * i), i);
 	KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.45f), 0);
 	const Shield& sh = s.shields[s.units.SlotOf(5)];
-	KT1_CHECK(sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh, 0, 1.75f), 0.5f));
+	KT1_CHECK(sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh, 0, 2.45f), 0.5f));
+	KT1_CHECK(RippleAge(c, sh, 0, 3.44f) > 0.99f && RippleAge(c, sh, 0, 3.46f) < 0.0f);
 	KT1_CHECK(OnShieldState(s, c, State(0, 0.5f), 1.5f) == ShieldChange::Collapse);
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.6f, true);
-	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hit[0][3] > 0.0f);
+	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hit[0][1] > 0.0f);
 	KT1_CHECK(OnShieldState(s, c, State(1, 1.0f), 1.65f) == ShieldChange::Assemble);
 	KT1_CHECK(RippleAge(c, sh, 0, 1.66f) < 0.0f);
 	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.7f) == ShieldChange::PowerDown);
+}
+
+// the shader's direction(), in C++
+Fx::Vec3 Direction(float p) {
+	const float x = std::floor(p / 4096.0f) / 4095.0f * 2.0f - 1.0f, z = std::fmod(p, 4096.0f) / 4095.0f * 2.0f - 1.0f;
+	Fx::Vec3 d{x, 1.0f - std::abs(x) - std::abs(z), z};
+	if (d.y < 0.0f) d = {(1.0f - std::abs(z)) * (x < 0.0f ? -1.0f : 1.0f), d.y, (1.0f - std::abs(x)) * (z < 0.0f ? -1.0f : 1.0f)};
+	const float l = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+	return {d.x / l, d.y / l, d.z / l};
+}
+
+KT1_CASE("FXF-HIT-PACK", "a hit's direction survives its one float all round the sphere") {
+	for (int i = 0; i <= 12; ++i)
+		for (int j = 0; j < 24; ++j) {
+			const float a = i * 3.14159265f / 12.0f, b = j * 3.14159265f / 12.0f;
+			const Fx::Vec3 d{std::sin(a) * std::cos(b), std::cos(a), std::sin(a) * std::sin(b)};
+			const float p = PackDirection(d);
+			const Fx::Vec3 e = Direction(p);
+			KT1_CHECK(p == std::floor(p) && p >= 0.0f && p < 16777216.0f);
+			KT1_CHECK(d.x * e.x + d.y * e.y + d.z * e.z > 0.99999f);
+		}
 }
 
 KT1_CASE("FXF-FOCUS", "a new viewer sees the active shield without old hit ripples or a false collapse") {
