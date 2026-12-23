@@ -31,6 +31,11 @@ struct Config {
 // finished aircraft that was shot down in the air: not by a landed, unfinished, stored, reclaimed or removed one.
 constexpr bool LeavesSight(bool unfinished, bool stored, bool removed, bool inAir) { return !unfinished && !stored && !removed && inAir; }
 
+// PARITY:MR1 (lua/sim/ScenarioUtilities.lua:538-583, 686-694): a second in, each army sees half the sight of every civilian
+// unit round the place it then stands at, for ten seconds; five map units for a unit without sight.
+constexpr float REVEAL_S = 10.0f, REVEAL_BLIND = 5.0f;
+constexpr float RevealRadius(float vision) { return vision > 0 ? vision / 2 : REVEAL_BLIND; }
+
 struct Point {
 	int32_t unit = -1;      // the marker unit that carries the sight
 	int32_t end = FOREVER;  // frame it goes
