@@ -34,6 +34,7 @@ public:
 
 	void Seen(std::int32_t ally, std::vector<Core::AMove::SeenUnit>& out) override;
 	bool UnderWater(Core::AMove::UnitId unit) override;
+	bool Wall(Core::AMove::UnitId unit) override;
 	Core::AMove::Sight SightOf(std::int32_t ally, UnitId enemy) override;
 	Core::MatchStart::NoRush PickArea(UnitId unit) override;
 

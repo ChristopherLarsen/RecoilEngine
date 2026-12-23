@@ -341,7 +341,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		stCand++;
 		if (t->allyteam == u->allyteam || t->IsNeutral())   // 06-112: a docked drone is neutral, never picked
 			continue;
-		if (!Open(t) || !noRush.Contains(t->pos.x, t->pos.z))
+		if (!Open(t) || !noRush.Contains(t->pos.x, t->pos.z) || !TG::WallOpen(SupComTargeting::ClassMaskOf(t->unitDef->id), g.pref))
 			continue;
 		if (behindOff && (t->pos.x - fx) * u->frontdir.x + (t->pos.z - fz) * u->frontdir.z < 0.0f)
 			continue;   // port 06-109: a moving walker re-picks only ahead
@@ -973,6 +973,7 @@ void SupComTargeting::SetClassMask(int ud, unsigned mask) {
 	if ((int)classMask.size() <= ud) classMask.resize(ud + 1, 0);
 	classMask[ud] = (unsigned short)mask;
 }
+bool SupComTargeting::IsWall(const CUnit* t) { return !KT1::Core::Targeting::WallOpen(ClassMaskOf(t->unitDef->id), 0); }
 unsigned SupComTargeting::ClassMaskOf(int ud) { return (ud >= 0 && ud < (int)classMask.size()) ? classMask[ud] : 0u; }
 void SupComTargeting::SetPreferred(int uid, int cls, int f) {
 	const CUnit* u = U(uid);
@@ -1034,7 +1035,7 @@ bool SupComTargeting::TargetExempt(int unitID, int targetID) {
 bool SupComTargeting::OpenToPick(int unitID, int targetID) {
 	const CUnit* u = U(unitID);
 	const CUnit* t = U(targetID);
-	return u != nullptr && t != nullptr && Open(t) && KT1::MatchStartApi::NoRushOf(u->team).Contains(t->pos.x, t->pos.z);
+	return u != nullptr && t != nullptr && Open(t) && !IsWall(t) && KT1::MatchStartApi::NoRushOf(u->team).Contains(t->pos.x, t->pos.z);
 }
 
 int SupComTargeting::TargetOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->target: -1; }

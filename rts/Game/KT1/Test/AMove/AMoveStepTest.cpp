@@ -216,6 +216,29 @@ KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in
 	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).harmless, Ord::NO_UNIT);
 }
 
+KT1_RATE_CASE("AM-WALL", "PARITY:CAiAttackerImpl.cpp:881 BENIGN: a wall is passed by, in sight or as a contact, and hides no enemy behind it") {
+	for (const bool enemy : {false, true}) {
+		Run run;
+		run.world.Add(1, 0, 0, Soldier());
+		run.world.Add(2, 100, 0, Worker(), 1).wall = true;
+		Body& contact = run.world.Add(3, 120, 0, Worker(), 1);
+		contact.wall = true;
+		contact.seen = false;
+		contact.radar = Sight::Blip;
+		if (enemy) run.world.Add(4, 200, 0, Soldier(), 1);
+		run.Start(1, 1000, 0);
+		run.Step();
+		KT1_CHECK(run.ModeOf(1) == (enemy ? Mode::Fight : Mode::Route));
+		if (enemy) KT1_CHECK_EQ(run.TargetOf(1), 4);
+	}
+	Run escort;                                   // a mobile shield halts for any other enemy, not for a wall
+	escort.world.Add(1, 0, 0, Escort());
+	escort.world.Add(2, 100, 0, Worker(), 1).wall = true;
+	escort.Start(1, 1000, 0);
+	escort.Step();
+	KT1_CHECK(escort.ModeOf(1) == Mode::Route);
+}
+
 KT1_RATE_CASE("AM-RADAR-FIGHT", "OR1c: a contact never seen is fought, armed or not; one known to be unarmed is driven past; without a contact nothing is") {
 	struct { Ord::DefFacts def; Sight radar; Mode mode; } const cases[] = {
 		{Soldier(), Sight::Blip, Mode::Fight},       {Worker(), Sight::Blip, Mode::Fight},

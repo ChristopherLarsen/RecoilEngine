@@ -9,6 +9,7 @@
 #include <iosfwd>
 
 struct lua_State;
+class CUnit;
 class CWeapon;
 
 namespace SupComTargeting {
@@ -64,6 +65,7 @@ namespace SupComTargeting {
 	void ShotLanded(int ownerID, int weaponIndex0, int hitUnitID, int frame);
 	// Same neutral, reclaim and capture exclusions for the step and KT1 queries.
 	bool TargetExempt(int unitID, int targetID);
+	bool IsWall(const CUnit* target);   // KT1 hook: no unit picks a wall by itself (PreferredClass.h WallOpen); an attack order takes one
 	bool OpenToPick(int unitID, int targetID);   // KT1 hook: a gun of the unit may choose the target without an order
 	int TargetOf(int unitID, int weaponIndex0);
 	int NextScanOf(int unitID, int weaponIndex0);

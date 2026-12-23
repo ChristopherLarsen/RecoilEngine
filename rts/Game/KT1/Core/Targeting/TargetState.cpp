@@ -459,6 +459,8 @@ Engagement2 Engage2(const TargetingContext& c, int32_t u, int32_t t, bool noLine
 bool BestKey(const TargetingContext& c, int32_t unitDef, int32_t targetDef, int32_t& kind, int32_t& rank) {
 	const UnitTargets* ud = UnitOf(c.defs, unitDef);
 	if (ud == nullptr) return false;
+	// OR1c, PARITY:faf-re CAiAttackerImpl.cpp:881: a unit passes the category BENIGN, the walls, by; a player's order still takes them
+	if (const UnitTargets* td = UnitOf(c.defs, targetDef); td != nullptr && td->barrier) return false;
 	int32_t best = 0;
 	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
 		const int32_t wd = ud->weapons[n - 1];
