@@ -5,6 +5,8 @@
 
 #include "Player.h"
 #include "Game/SupComLocalView.h"
+#include "Game/GameSetup.h" // KT1 hook: Beaten
+#include "Game/KT1/Core/Relations/Relations.h" // KT1 hook: Beaten
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "PlayerHandler.h"
 #include "Game/Camera.h"
@@ -74,7 +76,7 @@ void CPlayer::SetControlledTeams()
 	}
 
 	// KT1 hook (recheck 01-019): a defeated player (spectating, its army dead) may still rejoin by a hand-over below
-	const bool defeated = spectator && team >= 0 && team < teamHandler.ActiveTeams() && teamHandler.Team(team)->isDead;
+	const bool defeated = Beaten();
 	if (spectator && !defeated)
 		return;
 
@@ -87,6 +89,14 @@ void CPlayer::SetControlledTeams()
 		if (KT1::RelationsApi::Controls(team, t))
 			controlledTeams.insert(t);
 	}
+}
+
+
+bool CPlayer::Beaten() const
+{
+	const auto& setup = gameSetup->GetPlayerStartingDataCont();
+	const bool played = playerNum >= 0 && size_t(playerNum) < setup.size() && !setup[playerNum].spectator;
+	return KT1::Core::Relations::State::Beaten(spectator, played, team >= 0 && team < teamHandler.ActiveTeams() && teamHandler.Team(team)->isDead);
 }
 
 

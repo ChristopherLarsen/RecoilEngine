@@ -181,6 +181,8 @@ struct State {
 	static bool OutlivesItsPlayers(const std::string& control);
 	// PARITY:lua/sim/VictoryCondition/AbstractVictoryCondition.lua:304-345 a beaten player loses command of every army once no allied
 	// human army is left in the match, also where a computer ally fights on
+	// a player of a beaten army, who may still command its allies' armies. A lobby spectator, whom the engine keeps on army 0, is none
+	static bool Beaten(bool spectator, bool startedAsPlayer, bool armyOut) { return spectator && startedAsPlayer && armyOut; }
 	static bool KeepsCommand(bool beaten, bool humanAllyInPlay) { return !beaten || humanAllyInPlay; }
 	void DropFocus(int32_t team);                                // a defeated army takes no army over and none takes it
 	// recheck 01-019: a connected player of army `taker` may take over abandoned army `owner`: allied both ways and not

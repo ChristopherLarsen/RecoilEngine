@@ -129,6 +129,8 @@ KT1_CASE("RELATIONS-UNION", "PARITY:EC14d under union every ally commands every 
 	KT1_CHECK(State::OutlivesItsPlayers("union") && State::OutlivesItsPlayers("union_on_disconnect"));
 	for (const char* c : {"separate", "focus", "common"}) KT1_CHECK(!State::OutlivesItsPlayers(c));
 	KT1_CHECK(State::TakesOver(1, 0, true, true, false) && !State::TakesOver(1, 0, false, true, false));
+	KT1_CHECK(State::Beaten(true, true, true) && !State::Beaten(true, false, true));   // a lobby spectator sits on army 0 and commands nothing
+	KT1_CHECK(!State::Beaten(false, true, true) && !State::Beaten(true, true, false));
 	// beaten: command stays while a human ally is in the match, and goes with the last one
 	KT1_CHECK(State::KeepsCommand(false, false) && State::KeepsCommand(true, true) && !State::KeepsCommand(true, false));
 }

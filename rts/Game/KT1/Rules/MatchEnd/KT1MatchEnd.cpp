@@ -167,7 +167,10 @@ public:
 	}
 	bool ReplaceByAI(int32_t t) override { return !book.test && AiApi::Takeover(t); }
 	void Depart(int32_t t) override { Kill(t, true); }
-	void KillTeam(int32_t t) override { if (CTeam* team = teamHandler.Team(t)) team->Died(); }
+	void KillTeam(int32_t t) override {
+		if (CTeam* team = teamHandler.Team(t)) team->Died();
+		CPlayer::UpdateControlledTeams();   // Died asks before the army is out: its player may keep an ally's, an earlier one lose it
+	}
 	void Param(int32_t t, const char* key, const std::string& value) override {
 		LuaRulesParams::Param& p = teamHandler.Team(t)->modParams[key];
 		p.value.emplace<std::string>(value);
@@ -306,7 +309,7 @@ void MatchEnd::Left(uint8_t reason) {
 				const CPlayer* c = playerHandler.Player(p);
 				const int32_t t = c->team;
 				if (t < 0 || t >= teamHandler.ActiveTeams() || skirmishAIHandler.HasSkirmishAIsInTeam(t)) continue;
-				const bool defeated = c->spectator && teamHandler.Team(t)->isDead;   // a lobby spectator never played: skipped
+				const bool defeated = c->Beaten();   // a lobby spectator never played: skipped
 				if (c->spectator && !defeated) continue;
 				taken = Core::Relations::State::TakesOver(team, t, c->active, teamHandler.AlliedTeams(team, t) && teamHandler.AlliedTeams(t, team), RelationsApi::IsDisconnected(t));
 			}
