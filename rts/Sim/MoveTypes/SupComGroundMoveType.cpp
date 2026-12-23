@@ -4203,6 +4203,9 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		layerTransStart = -1;
 		return;
 	}
+	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
+	if (!LT::ShowsBlend(hover, owner->kt1MotionLock || owner->IsStunned()))
+		return;
 	const float y = LT::Blend(layerTransFromY, owner->pos.y, share);
 	const float3 up = (layerTransFromUp + (owner->updir - layerTransFromUp) * share).SafeNormalize();
 	owner->Move(UpVector * (y - owner->pos.y), true);
