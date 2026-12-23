@@ -27,6 +27,7 @@ CONFIG(float, KardashevCegCullScale).defaultValue(1.0f).minimumValue(0.0f).descr
 
 bool CCustomExplosionGenerator::cegCullOn = true;
 float CCustomExplosionGenerator::cegCullScale = 1.0f;
+bool CCustomExplosionGenerator::cegMadeUnseen = false;   // KT1 hook
 bool CCustomExplosionGenerator::cutByWidth = true;
 unsigned int CCustomExplosionGenerator::cegCulled = 0;
 int CCustomExplosionGenerator::cegFidelity = 1;
@@ -1210,11 +1211,13 @@ bool CCustomExplosionGenerator::Explosion(
 	// projectiles and their spawn code draws only from guRNG, so no synced state depends on it.
 	float cullDepth = -1.0f;
 	float cullScale = 0.0f;
+	bool seen = true;   // KT1 hook: nothing is made out of view (Core ParticleRoom.h)
 	if (cegCullOn) {
 		const CCamera* pc = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 		if (pc != nullptr) {
 			cullDepth = (pos - pc->GetPos()).dot(pc->GetForward());
 			cullScale = CutScale(cegCullScale, pc);
+			seen = pc->InView(pos, KT1::Core::Projectiles::SEEN_RADIUS_MU * SQUARE_SIZE);
 		}
 	}
 
@@ -1240,6 +1243,11 @@ bool CCustomExplosionGenerator::Explosion(
 			continue;
 		}
 
+		if (!KT1::Core::Projectiles::LayerAsked(seen, psi.spawnableID == spawnerID, cegMadeUnseen)) {
+			cegCulled += psi.count;
+			continue;
+		}
+
 		// KT1 hook: a full screen drops only the new particles that do not fit (Core ParticleRoom.h); stock drew lots from 77% on and ended the hit
 		const int particleLimit = projectileHandler.maxParticles;
 		int room = KT1::Core::Projectiles::ParticleRoom(particleLimit, projectileHandler.GetCurrentParticles());
@@ -1259,7 +1267,7 @@ bool CCustomExplosionGenerator::Explosion(
 		}
 	}
 
-	if (groundExplosion && !endingOnly && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1)) {
+	if (KT1::Core::Projectiles::LayerAsked(seen, false, cegMadeUnseen) && groundExplosion && !endingOnly && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1)) {
 		projMemPool.alloc<CStandardGroundFlash>(pos, groundFlash);
 		if (KT1::FxDraw::LogOn())
 			LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=flash class=groundflash n=1 size0=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",

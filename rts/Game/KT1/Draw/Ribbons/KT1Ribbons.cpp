@@ -201,6 +201,8 @@ struct Pool {
 
 	void Add(const Seg& s) {
 		const int slot = next;
+		// PARITY (faf-re particles/ParticleRenderBuckets.cpp:1128-1171): a living segment keeps its place, the new one is dropped
+		if (slot < used && ring[slot].p1t[3] + ring[slot].shape[2] > s.p1t[3]) return;
 		ring[slot] = s;
 		if (lo < 0) { lo = hi = slot; }
 		else if (slot == hi + 1) { hi = slot; }

@@ -400,7 +400,8 @@ std::vector<KT1::FxDraw::ParticleAdd> Puffs(const PuffLook& look, const Core::Fx
 			KT1::FxDraw::ParticleAdd a;
 			a.pos = {at.x, at.y + (column ? in(0.0f, 8.0f) : 2.0f), at.z};   // DESIGN
 			a.vel = {std::cos(angle) * speed, in(p.up.lo, p.up.hi), std::sin(angle) * speed};
-			a.birth = t0 + p.dur * static_cast<float>(i) / static_cast<float>(n);
+			a.lead = p.dur * static_cast<float>(i) / static_cast<float>(n);
+			a.birth = t0 + a.lead;
 			a.life = in(p.life.lo, p.life.hi);
 			a.size0 = in(p.size0.lo, p.size0.hi);
 			a.size1 = in(p.size1.lo, p.size1.hi);

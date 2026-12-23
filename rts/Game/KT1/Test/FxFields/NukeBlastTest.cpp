@@ -169,8 +169,9 @@ KT1_CASE("NUKE-GATE-SLOT", "a slot that a later particle has taken is not cleare
 	a.birth = 1.0f;
 	a.life = 1.0f;
 	gate.Add(pool, a, {}, 10.0f, 1.0f);
+	a.birth = 2.0f;                                    // the first has ended: its slot is free
 	for (int i = 0; i < 2; ++i) KT1::FxDraw::AddParticle(pool, a);
-	gate.Run(1.0f, [](const KT1::FxDraw::Vec3&, float) { return false; });
+	gate.Run(2.0f, [](const KT1::FxDraw::Vec3&, float) { return false; });
 	KT1_CHECK(pool.slots[0].velLife[3] == 1.0f && pool.slots[1].velLife[3] == 1.0f);
 }
 

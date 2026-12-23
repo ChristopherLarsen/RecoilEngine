@@ -100,7 +100,7 @@ struct RibbonPoint { Vec3 pos; float time = 0.0f; };
 struct RibbonStyle { float width0 = 0.0f, width1 = 0.0f, life = 0.0f; Rgba color; float least = 0.0f; };
 
 void InitRibbons(RibbonPool& pool, const RibbonPoolConfig& config);
-// Returns a write id (0 if the pool is disabled). A write id stops addressing a segment once its ring slot is reused.
+// Returns a write id (0: the pool is disabled or full of living segments). A write id stops addressing a segment once its ring slot is reused.
 RibbonWrite AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPoint& to, const RibbonStyle& style, float u0);
 void SetRibbonContinued(RibbonPool& pool, RibbonWrite write, bool continued);
 void ClearRibbons(RibbonPool& pool);

@@ -162,6 +162,7 @@ void EmitDepth(DepthState& s, const DepthConfig& c, float now, uint32_t frame) {
 			break;
 		}
 		d.add.birth = now + d.delay;
+		d.add.lead = d.delay;
 		AddParticle(s.pools[static_cast<int>(d.pool)], d.add);
 		++s.used;
 		++s.stats.particles;

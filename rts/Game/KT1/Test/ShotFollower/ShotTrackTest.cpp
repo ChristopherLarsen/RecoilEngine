@@ -86,18 +86,23 @@ KT1_RATE_CASE("SHOTT-TORPEDO-WAKE", "submerged wake joins the interpolated hull 
 	KT1_CHECK_EQ(pool->head.used, 0);
 }
 
-KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past their size") {
+KT1_CASE("SHOTT-SHAPES", "a full ribbon pool drops the new segment, an ended one gives its slot; instance lists refuse past their size") {
 	using namespace KT1::FxDraw;
 	RibbonPool pool;
 	RibbonPoolConfig config;
 	config.max = 3;
 	InitRibbons(pool, config);
-	for (int i = 0; i < 5; ++i)
-		AddSegment(pool, {{static_cast<float>(i), 0, 0}, 1.0f}, {{0, 0, 0}, 2.0f}, {1.0f, 2.0f, 0.5f, {}}, 4.0f);
+	const auto add = [&](int i, float time) {
+		return AddSegment(pool, {{static_cast<float>(i), 0, 0}, 1.0f}, {{0, 0, 0}, time}, {1.0f, 2.0f, 0.5f, {}}, 4.0f);
+	};
+	for (int i = 0; i < 3; ++i) KT1_CHECK(add(i, 2.0f) != 0);
+	// PARITY: faf-re particles/ParticleRenderBuckets.cpp:1128-1171: the living stay, what finds no room is dropped
+	KT1_CHECK(add(9, 2.0f) == 0 && add(9, 2.25f) == 0 && pool.next == 0 && pool.slots[0].p0t[0] == 0.0f);
+	for (int i = 3; i < 5; ++i) KT1_CHECK(add(i, 2.5f) != 0);     // the first three have ended
 	KT1_CHECK_EQ(pool.used, 3);
 	KT1_CHECK_EQ(pool.next, 2);
 	KT1_CHECK(pool.slots[0].p0t[0] == 3.0f && pool.slots[1].p0t[0] == 4.0f && pool.slots[2].p0t[0] == 2.0f);
-	KT1_CHECK(Near(pool.lastEnd, 2.5f) && pool.dirtyLo == 0 && pool.dirtyHi == 3);
+	KT1_CHECK(Near(pool.lastEnd, 3.0f) && pool.dirtyLo == 0 && pool.dirtyHi == 3);
 	SetRibbonContinued(pool, 1, true);    // this write was overwritten, its successor retains its cap
 	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
 	SetRibbonContinued(pool, 4, true);

@@ -22,7 +22,8 @@ KT1_CASE("UFXC-VIEW", "a paused focus change clears old particles, returning to 
 	KT1_CHECK(viewer.NeedsClear(2, true, 0));
 }
 
-KT1_CASE("UFXC-POOL-RING", "the pool is a ring: the oldest gives way, the dirty range and the end time follow") {
+// PARITY: faf-re particles/ParticleRenderBuckets.cpp:567-633: only what has ended gives its place back; without one the new particles are dropped
+KT1_CASE("UFXC-POOL-RING", "a full pool drops the new particle, an ended one gives its slot, the dirty range and the end time follow") {
 	FxDraw::ParticlePool pool;
 	FxDraw::ParticlePoolConfig c;
 	c.max = 4;
@@ -44,12 +45,26 @@ KT1_CASE("UFXC-POOL-RING", "the pool is a ring: the oldest gives way, the dirty 
 		FxDraw::AddParticle(pool, a);
 	}
 	KT1_CHECK_EQ(pool.used, 4);
-	KT1_CHECK_EQ(pool.added, 6u);
+	KT1_CHECK_EQ(pool.added, 4u);      // the last two found no room
+	KT1_CHECK_EQ(pool.slots[0].posBirth[0], 0.0f);
+	KT1_CHECK_EQ(pool.slots[1].posBirth[0], 1.0f);
+	a.birth = 4.0f;
+	a.lead = 1.5f;                     // written at 2.5 s: all four still live
+	KT1_CHECK_EQ(FxDraw::AddParticle(pool, a), -1);
+	a.lead = 0.0f;
+	a.birth = 3.0f;                    // they end now
+	a.life = 9.0f;
+	for (int i = 4; i < 6; i++) {
+		a.pos.x = float(i);
+		KT1_CHECK_EQ(FxDraw::AddParticle(pool, a), i - 4);
+	}
 	KT1_CHECK_EQ(pool.next, 2);
 	KT1_CHECK_EQ(pool.slots[0].posBirth[0], 4.0f);
 	KT1_CHECK_EQ(pool.slots[3].posBirth[0], 3.0f);
 	KT1_CHECK_EQ(pool.dirtyLo, 0);     // wrapped: all of it
 	KT1_CHECK_EQ(pool.dirtyHi, 4);
+	pool.next = 0;                     // the two long ones are next in line: passed over, the ended slot behind them is taken
+	KT1_CHECK_EQ(FxDraw::AddParticle(pool, a), 2);
 	FxDraw::ClearPool(pool);
 	KT1_CHECK_EQ(pool.used, 0);
 	KT1_CHECK_EQ(pool.slots[0].velLife[3], 0.0f);

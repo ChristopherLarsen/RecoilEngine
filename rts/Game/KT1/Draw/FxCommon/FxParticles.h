@@ -1,7 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EFFECTS draw: the particle pool every effect writes into (replaces the CPU half of LuaRules/cfx_particles_gl4.lua;
-// the GL half is FxRender.h). A ring of fixed size: the oldest particle gives way. A particle moves in the shader from
-// its birth values, so it is written once. Engine-free.
+// the GL half is FxRender.h). A pool of fixed size. PARITY (faf-re particles/ParticleRenderBuckets.cpp:567-633):
+// a particle keeps its place until it ends; when every place is taken the new one is dropped. A particle moves in the
+// shader from its birth values, so it is written once. Engine-free.
 
 #ifndef KT1_FX_PARTICLES_H
 #define KT1_FX_PARTICLES_H
@@ -92,11 +93,16 @@ struct ParticleAdd {
 	float size0 = 0.0f, size1 = 0.0f;
 	float gravity = 0.0f, drag = 0.0f;
 	Rgba color;
+	float lead = 0.0f;                        // seconds it is written ahead of its birth
 };
 
 struct ParticlePool {
 	ParticlePoolConfig config;
 	std::vector<ParticleInstance> slots;      // sized to config.max at Init
+	std::vector<float> ends;                  // per slot: when its particle ends and the slot is free
+	std::vector<uint32_t> serials;            // per slot: `added` as its particle was written
+	float fullUntil = 0.0f;                   // while `full`: when the first slot comes free
+	bool full = false;
 	int32_t next = 0, used = 0;
 	int32_t dirtyLo = 0, dirtyHi = 0;         // slots written since the last upload: [lo, hi)
 	float lastEnd = 0.0f;                     // when the last particle written ends: nothing to draw after it
@@ -107,7 +113,7 @@ struct ParticlePool {
 float GrowthAt(float age, float grow);
 ParticleLook LookOf(const std::string& name);   // unknown: Smoke
 void InitPool(ParticlePool& pool, const ParticlePoolConfig& config);
-void AddParticle(ParticlePool& pool, const ParticleAdd& p);
+int32_t AddParticle(ParticlePool& pool, const ParticleAdd& p);   // its slot; -1: no room, not drawn
 
 // Particles written ahead of their birth whose emitter has a cut-off of its own. PARITY (faf-re CEfxEmitter.cpp:550-560, 610-640, 1139): an
 // emitter compares its view depth with its cut-off on every tick it lives, and lets nothing out while it is past it; what is already out lives on.

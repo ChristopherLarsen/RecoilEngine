@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 
 namespace KT1::FxDraw {
 namespace {
 constexpr float CATCH_UP_S = 2.4f;                 // PARITY: 24 ticks of 0.1 s (faf-re CEfxEmitter.cpp:1155-1158)
+constexpr float FREE = -std::numeric_limits<float>::infinity();   // DESIGN: the end of a slot never written
 constexpr float TAU = 6.28318530717958647692f;     // DESIGN: a full turn
 
 void MarkDirty(ParticlePool& pool, int32_t slot) {
@@ -42,6 +44,9 @@ float GrowthAt(float age, float grow) {
 void InitPool(ParticlePool& pool, const ParticlePoolConfig& config) {
 	pool.config = config;
 	pool.slots.assign(static_cast<size_t>(std::max(config.max, 0)), ParticleInstance{});
+	pool.ends.assign(pool.slots.size(), FREE);
+	pool.serials.assign(pool.slots.size(), 0);
+	pool.full = false;
 	pool.next = pool.used = 0;
 	pool.dirtyLo = pool.dirtyHi = 0;
 	pool.lastEnd = 0.0f;
@@ -49,30 +54,42 @@ void InitPool(ParticlePool& pool, const ParticlePoolConfig& config) {
 }
 
 // KT1 hot
-void AddParticle(ParticlePool& pool, const ParticleAdd& p) {
+int32_t AddParticle(ParticlePool& pool, const ParticleAdd& p) {
 	const int32_t size = static_cast<int32_t>(pool.slots.size());
-	if (size == 0) return;
-	const int32_t slot = pool.next;
+	if (size == 0) return -1;
+	const float now = p.birth - p.lead;
+	if (pool.full && now < pool.fullUntil) return -1;                  // looked through already: nothing has ended since
+	int32_t slot = pool.next;
+	float first = std::numeric_limits<float>::infinity();
+	for (int32_t looked = 0; pool.ends[slot] > now; slot = (slot + 1) % size) {
+		first = std::min(first, pool.ends[slot]);
+		if (++looked < size) continue;
+		pool.full = true;
+		pool.fullUntil = first;
+		return -1;
+	}
+	pool.full = false;
 	pool.slots[slot] = {{p.pos.x, p.pos.y, p.pos.z, p.birth}, {p.vel.x, p.vel.y, p.vel.z, p.life},
 		{p.size0, p.size1, p.gravity, p.drag}, {p.color.r, p.color.g, p.color.b, p.color.a}};
 	MarkDirty(pool, slot);
 	pool.next = (slot + 1) % size;
 	pool.used = std::min(pool.used + 1, size);
 	pool.lastEnd = std::max(pool.lastEnd, p.birth + p.life);
-	pool.added++;
+	pool.ends[slot] = p.birth + p.life;
+	pool.serials[slot] = ++pool.added;
+	return slot;
 }
 
 void BirthGate::Add(ParticlePool& pool, const ParticleAdd& p, const Vec3& emitter, float cutoff, float emitterEnds) {
-	const int32_t slot = pool.next;
-	AddParticle(pool, p);
-	if (cutoff > 0.0f && !pool.slots.empty()) waiting.push_back({&pool, slot, pool.added, p.birth, p.life, cutoff, emitterEnds, false, emitter});
+	const int32_t slot = AddParticle(pool, p);
+	if (cutoff > 0.0f && slot >= 0) waiting.push_back({&pool, slot, pool.added, p.birth, p.life, cutoff, emitterEnds, false, emitter});
 }
 
 void BirthGate::Run(float now, const Visible& visible) {
 	size_t keep = 0;
 	const auto done = [&](Unborn& u) {
 		if (u.birth > now) return false;
-		if (u.pool->added - u.serial >= u.pool->slots.size()) return true;           // a later particle has the slot
+		if (u.pool->serials[u.slot] != u.serial) return true;                        // a later particle has the slot
 		if (u.hidden && (now > u.ends || now - u.birth > CATCH_UP_S)) return true;   // the emitter is gone, or this tick is too old
 		const bool seen = visible(u.emitter, u.cutoff);
 		if (seen == u.hidden) {
@@ -110,6 +127,9 @@ void Implode(ParticlePool& pool, const Vec3& centre, float radius, int32_t n, fl
 
 void ClearPool(ParticlePool& pool) {
 	std::fill(pool.slots.begin(), pool.slots.end(), ParticleInstance{});
+	std::fill(pool.ends.begin(), pool.ends.end(), FREE);
+	std::fill(pool.serials.begin(), pool.serials.end(), 0u);
+	pool.full = false;
 	pool.next = pool.used = 0;
 	pool.dirtyLo = 0;
 	pool.dirtyHi = static_cast<int32_t>(pool.slots.size());

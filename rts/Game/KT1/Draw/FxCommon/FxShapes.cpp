@@ -45,6 +45,8 @@ RibbonWrite AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPo
 	const int32_t size = static_cast<int32_t>(pool.slots.size());
 	if (size == 0) return 0;
 	const int32_t slot = pool.next;
+	// PARITY (faf-re particles/ParticleRenderBuckets.cpp:1128-1171): a living segment keeps its place, the new one is dropped
+	if (slot < pool.used && pool.slots[slot].p1t[3] + pool.slots[slot].shape[2] > to.time) return 0;
 	pool.slots[slot] = {{from.pos.x, from.pos.y, from.pos.z, from.time}, {to.pos.x, to.pos.y, to.pos.z, to.time},
 		{style.width0, style.width1, style.life, u0}, {style.color.r, style.color.g, style.color.b, style.color.a}, 0.0f, style.least};
 	MarkRibbonDirty(pool, slot);
