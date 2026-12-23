@@ -1,4 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#include <cmath>
+
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 
@@ -30,6 +32,26 @@ KT1_CASE("TERRAIN-RING", "the dark ring: four bands that tile the area between t
 	KT1_CHECK(area == 128.0f * 256.0f - 64.0f * 128.0f);           // exact tiling, no overlap
 	KT1_CHECK(RingBands(0, 0, 96, 256, 128, 256, b) == 1);         // only the right edge is inset
 	KT1_CHECK(b[0].x0 == 96 && b[0].x1 == 128 && b[0].z0 == 0 && b[0].z1 == 256);
+}
+
+KT1_CASE("TERRAIN-GHOST-RAY", "the ground hides a unit by the same rule with and without the height limit, on fewer look-ups") {
+	const auto ground = [](float x, float z) { return 40.0f * std::sin(x * 0.013f) * std::cos(z * 0.017f); };
+	int plain = 0, limited = 0, hidden = 0, same = 0, rays = 0;
+	for (int eye = 0; eye < 60; ++eye) {
+		for (int unit = 0; unit < 60; ++unit) {
+			const float from[3] = {eye * 31.0f, 20.0f + eye * 6.0f, 900.0f};
+			const float tx = unit * 29.0f, tz = unit * 7.0f;
+			const float to[3] = {tx, ground(tx, tz) + 3.0f, tz};
+			const bool a = GroundHides(from, to, 24, 4.0f, 1e30f, [&](float x, float z) { ++plain; return ground(x, z); });
+			const bool b = GroundHides(from, to, 24, 4.0f, 41.0f, [&](float x, float z) { ++limited; return ground(x, z); });
+			++rays;
+			same += a == b;
+			hidden += a;
+		}
+	}
+	KT1_CHECK_EQ(same, rays);
+	KT1_CHECK(hidden > 0 && hidden < rays);
+	KT1_CHECK(limited * 2 < plain);
 }
 
 KT1_CASE("TERRAIN-WEATHER", "map cloud emitters stay above the water plane and follow land elevation") {

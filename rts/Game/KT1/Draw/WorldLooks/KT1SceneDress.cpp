@@ -176,6 +176,10 @@ private:
 		sites.clear();
 		UnitStatus unit;
 		for (const int id: ctx.view.UnitIds()) {
+			// a type known to have no pad is dropped before the full read
+			int defId = 0;
+			if (!ctx.view.SeenDefId(id, defId)) continue;
+			if (const auto known = pads.find(defId); known != pads.end() && known->second.halfX <= 0.0f) continue;
 			if (!ctx.view.Status(id, unit) || !unit.inLos) continue;
 			Pad pad = PadOf(ctx.view, unit.defId);
 			if (pad.halfX <= 0.0f) continue;
@@ -270,15 +274,13 @@ private:
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	}
 
-	static bool GroundHides(const DrawView& view, const float3& from, const float3& to) {
-		for (int i = 1; i < RAY_STEPS; ++i) {
-			const float3 p = from + (to - from) * (static_cast<float>(i) / RAY_STEPS);
-			if (view.GroundHeight(p.x, p.z) > p.y + RAY_CLEAR) return true;
-		}
-		return false;
+	static bool GroundHides(const DrawView& view, const float3& from, const float3& to, float top) {
+		return Core::TerrainView::GroundHides({from.x, from.y, from.z}, {to.x, to.y, to.z}, RAY_STEPS, RAY_CLEAR, top,
+			[&view](float x, float z) { return view.GroundHeight(x, z); });
 	}
 	void Ghosts(const DrawContext& ctx) {
 		const float3 eye = ctx.facts.Camera().pos;
+		const float top = ctx.view.GroundTop();
 		glDepthFunc(GL_GREATER);
 		glEnable(GL_CULL_FACE);
 		const int rayBudget = Looks::GuardLimits() ? 0 : MAX_GHOSTS;
@@ -287,7 +289,7 @@ private:
 		for (const int id: ctx.facts.VisibleUnits()) {
 			if (drawn >= MAX_GHOSTS) break;
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon) continue;
-			if (!GroundHides(ctx.view, eye, unit.drawMidPos)) {
+			if (!GroundHides(ctx.view, eye, unit.drawMidPos, top)) {
 				// Reserve the more expensive obstacle test for the player's current selection.
 				if (rays >= rayBudget || !ctx.facts.IsSelected(id)) continue;
 				++rays;
@@ -307,11 +309,14 @@ private:
 		UnitView unit;
 		UnitStatus status;
 		for (const int id: ctx.facts.VisibleUnits()) {
+			int defId = 0;
+			if (!ctx.view.SeenDefId(id, defId)) continue;
+			const SceneDraw::Store store = SceneDraw::StoreOf(defId);   // before the full read: few types store anything
+			if (!store.mass && !store.energy) continue;
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon || !ctx.view.Status(id, status)) continue;
 			if (!Core::UnitAnim::Function::ShowStorage(status.readAsAlly, status.beingBuilt, status.buildProgress)) continue;
-			const SceneDraw::Store store = SceneDraw::StoreOf(status.defId);
 			float fill = 0.0f;
-			if ((!store.mass && !store.energy) || !ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;
+			if (!ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;
 			const float half = unit.radius * STORE_HALF;
 			const float x = unit.drawPos.x, z = unit.drawPos.z;
 			const float y = unit.drawPos.y + unit.radius * (STORE_LOW + (STORE_HIGH - STORE_LOW) * std::clamp(fill, 0.0f, 1.0f));
