@@ -120,7 +120,11 @@ static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float 
 // or another weapon has the target in its range (OR1b, PARITY:CAiAttackerImpl.cpp:1226-1251: too close only while none can shoot).
 // Only weapons that may take this target count: a missile launcher's far minimum does not push a gun ship away
 static float KT1InsideMinRange(const CUnit* owner, float dist, const SWeaponTarget& target) {
-	const float3& at = (target.type == Target_Unit) ? target.unit->midPos : target.groundPos;
+	float3 at = target.groundPos;
+	if (target.type == Target_Unit) {
+		const float3 mid = target.unit->midPos;
+		at = mid;
+	}
 	float most = 0.0f;
 	for (const CWeapon* w: owner->weapons) {
 		if (dist > w->range || w->weaponDef->manualfire != target.isManualFire || w->weaponDef->interceptor != 0 || !w->TestTarget(at, target))

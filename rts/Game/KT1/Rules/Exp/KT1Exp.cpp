@@ -22,6 +22,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Builders/BuildersApi.h"
 #include "Game/KT1/Core/Builders/UnderwaterLock.h"
