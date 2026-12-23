@@ -2,6 +2,7 @@
 
 #include "LaserCannon.h"
 #include "WeaponDef.h"
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -56,6 +57,13 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 	// [?] StrafeAirMovetype cannot align itself properly, change back when that is fixed
 	if (onlyForward && owner->unitDef->IsStrafingAirUnit())
 		dir = owner->frontdir;
+	// PARITY:BAL-BARREL, as Cannon.cpp: customParams.launch_axis = "barrel" leaves along the muzzle piece as it points now.
+	// The original launches every projectile along its muzzle bone (UnitWeapon::CreateProjectile), aimed there or not
+	else if (const auto it = weaponDef->customParams.find("launch_axis"); it != weaponDef->customParams.end()) {
+		using namespace KT1::Core::Ballistics;
+		const Vec a = LaunchAxis(Vec{weaponDir.x, weaponDir.y, weaponDir.z}, Vec{dir.x, dir.y, dir.z}, LaunchModeOf(it->second));
+		dir = float3(a.x, a.y, a.z);
+	}
 
 	dir += (gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
 	dir.Normalize();
