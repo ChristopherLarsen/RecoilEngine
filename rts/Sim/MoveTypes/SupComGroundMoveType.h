@@ -183,7 +183,8 @@ protected:
 	void SnapToLayer();                  ///< the land/water snap without the timed transition (03-070)
 	void SyncSubCategory();         ///< KT1 N1: a submarine's surface/underwater category follows its layer
 	bool LayerTransitionActive() const;  ///< a timed layer transition is blending (03-070)
-	void AdjustCornersToWaterLine(bool hover, const CUnit* factory = nullptr);
+	/// lookForDeck false: the caller has just looked and found no raised platform
+	void AdjustCornersToWaterLine(bool hover, const CUnit* factory = nullptr, bool lookForDeck = true);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
 	// the step, bitwise, except the heights, which SupComHeightStamp guards
 	using WaterLineWords = SupComWaterLineWords;
