@@ -516,6 +516,8 @@ public:
 	bool isDead = false;
 	// KT1 hook: DS-000180, set at its death: taken away (reclaimed, upgraded, cancelled), not killed
 	bool removedNotKilled = false;
+	// KT1 hook: set with it: removed, and with no death effect or sound (Core/Lifecycle GoesQuietly)
+	bool goesQuietly = false;
 
 	bool armoredState = false;
 
