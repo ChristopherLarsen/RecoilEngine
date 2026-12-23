@@ -30,10 +30,10 @@ KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.2
 }
 
 KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tick's tilt after 0.1 s at any rate, and at a steady speed the lean and the recoil spring take it back together") {
-	// t1_eng_y at maximum acceleration: 3.8 map units/s^2, so the reference tick gains 0.38 map units/s.
+	// t1_eng_y at maximum acceleration: 3.8 map units/s^2, so the reference tick gains 0.038 map units a tick.
 	Hull reference;
-	Step(reference, 0.38f, -0.19f, 1, 0.5f, 3.8f, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(reference.t.rx - 0.1f) < 1e-6f);
+	Step(reference, 0.038f, -0.019f, 1, 0.5f, 3.8f, 0.0f, 0.0f);
+	KT1_CHECK(std::fabs(reference.t.rx - 0.01f) < 1e-6f);
 	const int sps = testCase.StepsPerSecond(), n = sps / 10;
 	const float accel = 3.8f * 8 / static_cast<float>(sps * sps);
 	Hull s;
@@ -41,6 +41,15 @@ KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tic
 	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx) < 1e-6f && std::fabs(s.t.rz - reference.t.rz) < 1e-6f);
 	for (int f = n + 1; f <= 2 * n; ++f) StepFrame(s, accel * n, -accel / 2 * n, f, 0.5f, accel, 0.0f, 0.0f);
 	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx * (TILT_RETAIN - KT1::Core::Recoil::STABILITY * (1.0f - KT1::Core::Recoil::DAMPING))) < 1e-6f);
+}
+
+KT1_RATE_CASE("HOVER-LEAN-FULL", "steady full acceleration leans toward a tenth of the banking slope, not the whole of it") {
+	const int sps = testCase.StepsPerSecond();
+	const float accel = 3.8f * 8 / static_cast<float>(sps * sps);
+	Hull h;
+	for (int f = 1; f <= sps / 10; ++f) StepFrame(h, accel * f, 0.0f, f, 0.5f, accel, 0.0f, 0.0f);
+	// the first tick blends in that share of the target: 0.1 * slope
+	KT1_CHECK(std::fabs(h.t.rx / TILT_BLEND - 0.1f * 0.5f) < 1e-6f);
 }
 
 KT1_RATE_CASE("HOVER-LEAN-TICKS", "two seconds of wobble are the original's twenty ticks bit for bit at any rate; between two ticks the shown lean moves evenly") {

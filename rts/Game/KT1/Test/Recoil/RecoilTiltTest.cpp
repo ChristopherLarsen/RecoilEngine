@@ -11,39 +11,39 @@ using namespace KT1::Core::Recoil;
 
 KT1_CASE("RECOIL-TILT", "an impulse exactly along the forward direction leaves the tilt at zero") {
 	Tilt t;
-	Add(t, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.105f);
+	Add(t, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 1.0f, 0.1f);
 	KT1_CHECK_EQ(t.rx, 0.0f);
 	KT1_CHECK_EQ(t.rz, 0.0f);
 	KT1_CHECK_EQ(t.vx, 0.0f);
 	KT1_CHECK_EQ(t.vz, 0.0f);
-	Add(t, 0.0f, 0.0f, -3.0f, 0.0f, 0.0f, 1.0f, 0.105f);   // backwards along it is thrown away too
+	Add(t, 0.0f, 0.0f, -3.0f, 0.0f, 0.0f, 1.0f, 0.1f);   // backwards along it is thrown away too
 	KT1_CHECK_EQ(t.rx, 0.0f);
 	KT1_CHECK_EQ(t.vz, 0.0f);
 }
 
-KT1_CASE("RECOIL-TILT-SIDE", "a sideways impulse of 1 with forward +z puts blend (0.105) on the recoil x, the tilt offset moves on Step") {
+KT1_CASE("RECOIL-TILT-SIDE", "a sideways impulse of 1 with forward +z puts blend (0.1) on the recoil x, the tilt offset moves on Step") {
 	Tilt t;
-	Add(t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.105f);
-	KT1_CHECK_EQ(t.vx, 0.105f);
+	Add(t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.1f);
+	KT1_CHECK_EQ(t.vx, 0.1f);
 	KT1_CHECK_EQ(t.vz, 0.0f);
 	KT1_CHECK_EQ(t.rx, 0.0f);   // Add feeds the recoil vector only; Step moves the tilt offset
 	KT1_CHECK_EQ(t.rz, 0.0f);
 
 	Tilt u;   // the forward part of a diagonal impulse is removed, the sideways part kept
-	Add(u, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.105f);
-	KT1_CHECK_EQ(u.vx, 0.105f);
+	Add(u, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.1f);
+	KT1_CHECK_EQ(u.vx, 0.1f);
 	KT1_CHECK_EQ(u.vz, 0.0f);
 
-	Step(t, 0.52f, 0.21f);   // damped first: tilt offset gets (1 - 0.52) * 0.105
-	KT1_CHECK(std::fabs(t.rx - 0.48f * 0.105f) < 1e-6f);
+	Step(t, 0.5f, 0.2f);   // damped first: tilt offset gets (1 - 0.5) * 0.1
+	KT1_CHECK(std::fabs(t.rx - 0.5f * 0.1f) < 1e-6f);
 	KT1_CHECK_EQ(t.rz, 0.0f);
 }
 
 KT1_CASE("RECOIL-TILT-SETTLE", "with no further impulse the wobble settles below 1e-4 within 200 steps") {
 	Tilt t;
-	Add(t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.105f);
+	Add(t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.1f);
 	for (int i = 0; i < 200; ++i)
-		Step(t, 0.52f, 0.21f);
+		Step(t, 0.5f, 0.2f);
 	const float tiltMag = std::sqrt(t.rx * t.rx + t.rz * t.rz);
 	const float recoilMag = std::sqrt(t.vx * t.vx + t.vz * t.vz);
 	KT1_CHECK(tiltMag < 1e-4f);
