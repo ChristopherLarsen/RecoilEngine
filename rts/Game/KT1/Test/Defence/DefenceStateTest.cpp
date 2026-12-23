@@ -175,7 +175,7 @@ KT1_CASE("DEF-OWN-CLOCK", "PARITY:units.nx2 UES0302_unit.bp:728, 784: each missi
 	w.ally[5] = 0;
 	s.weapons[1].damage = s.weapons[2].damage = 0;
 	s.DefenderCreated(5, {{1, 2}, {2, 2}, {3, 1}});   // two roster guns and one that is none
-	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	s.MissileCreated(40, 1, 2, MissileKind::Rocket);   // two may shoot at it: one that takes a single shooter is refused to the unit's own other guns too (CAiAttackerImpl.cpp:1641)
 	w.missiles[40] = {1000, 0, 0};                     // out of reach
 	Step(s, 10, StepValues{}, w);
 	KT1_CHECK(w.shots.empty());
@@ -371,7 +371,7 @@ KT1_CASE("DEF-TACTICAL-ONLY", "a missile marked not_tactical is no missile defen
 
 KT1_CASE("DEF-SHOTS", "a defence that hits at once fires all the weapon's shots at the one nearest torpedo, for one reload; those left over are spent") {
 	DefenceState s = Make();
-	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
+	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 1, 2};   // looks every step, two shots
 	World w;
 	w.units[5] = {0, 0, 0};
 	w.ally[5] = 0;
@@ -392,7 +392,7 @@ KT1_CASE("DEF-SHOTS", "a defence that hits at once fires all the weapon's shots 
 
 KT1_CASE("DEF-SHOTS-DAMAGE", "a defence that hits at once deals each shot's own damage to the target") {
 	DefenceState s = Make();
-	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
+	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 1, 2};   // looks every step, two shots
 	World w;
 	w.units[5] = {0, 0, 0};
 	w.ally[5] = 0;
