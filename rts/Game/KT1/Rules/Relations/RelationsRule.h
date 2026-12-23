@@ -33,6 +33,7 @@ public:
 	// mch_alliance.lua; the text: the Lua's second value; done: its first
 	const char* Offer(int32_t a, int32_t b, bool& done);
 	const char* Accept(int32_t a, int32_t b, bool& done);
+	const char* MayAlly(int32_t a, int32_t b) const;             // nullptr: yes; both of the above ask it
 	void Reject(int32_t a, int32_t b);
 	void Never(int32_t a, int32_t b);
 	const char* Break(int32_t a, int32_t b, bool& done);
