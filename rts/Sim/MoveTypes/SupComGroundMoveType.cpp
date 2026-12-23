@@ -449,7 +449,7 @@ CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGr
 static bool YieldFineOn() { static const SupComSimSwitch::Switch on{"SupComYieldFine", true}; return on; }
 CONFIG(bool, SupComYieldReturn).defaultValue(false).description("supcom: an idle SupComGroundMoveType unit that made way for a mover (PTH-002 R3) goes back to its place once the mover has settled (R3a, pending the reference capture); 0 stays where it stepped to, as before.");
 static bool YieldReturnOn() { static const SupComSimSwitch::Switch on{"SupComYieldReturn", false}; return on; }
-static constexpr int YIELD_RETURN_DELAY_FRAMES = KT1::Core::Rate::Of30(30, GAME_SPEED);   // DESIGN: PTH-002 v2 traffic.return_delay_max default 30 ticks: the mover has been at rest this long
+static constexpr int YIELD_RETURN_DELAY_FRAMES = KT1::Core::Move::YieldReturnSteps(GAME_SPEED);   // PTH-002 v2 traffic.return_delay_max default 30 ticks of 0.1 s: the mover has been at rest this long
 CONFIG(bool, SupComTurnGo).defaultValue(true).description("supcom: SupComGroundMoveType units with customParams.supcom_reverse_dist reverse to a goal behind them within that distance (else drive forwards), and units with customParams.supcom_turn_go_angle turn on the spot from rest until their heading is within that angle of their way before they move off; 0 (or no keys) keeps the engine's own reverse choice and moves off while turning, as before.");
 static bool TurnGoOn() { static const SupComSimSwitch::Switch on{"SupComTurnGo", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // a unit joins the queue this far before the gap along its axis, elmos (PLACEHOLDER: SF-PTH-002 counts arrival 2 cells

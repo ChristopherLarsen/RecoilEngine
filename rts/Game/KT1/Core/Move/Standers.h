@@ -17,6 +17,9 @@ inline constexpr int StandersGoneRound(bool singleToo) { return singleToo ? 1 : 
 // (A crowd keeps its own shorter interval.)
 inline constexpr int StanderRelookSteps(int stepsPerSecond) { return 7 * stepsPerSecond / 10; }
 
+// How long the mover has been at rest before a unit that made way goes back to its place, in steps. PARITY: 30 ticks of 0.1 s.
+inline constexpr int YieldReturnSteps(int stepsPerSecond) { return 30 * stepsPerSecond / 10; }
+
 // The way round what stands on the line to the goal, in the mover's own frame: u ahead along the line, v to its right. The
 // obstacle spans u0..u1 and v0..v1; half is the mover's half footprint, clear the gap kept, len the distance to the goal.
 struct WayRound {
