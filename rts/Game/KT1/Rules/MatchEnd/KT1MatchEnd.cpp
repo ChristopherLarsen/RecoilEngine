@@ -235,7 +235,7 @@ int32_t KindsOf(const UnitDef& ud) {
 	int32_t k = 0;
 	if (Param("command_unit") == "1") k |= ME::COMMAND;
 	if (ud.IsImmobileUnit()) k |= ME::STRUCTURE;
-	if (ud.IsBuilderUnit() && ud.buildSpeed > 0) k |= ME::BUILDER;
+	if (ME::KeepsArmy(Param("target_classes"), Param("eco_code"))) k |= ME::BUILDER;
 	if (MatchFacts::Wall(ud.name, Param("eco_code"))) k |= ME::WALL;   // R6: walls never count
 	return k;
 }

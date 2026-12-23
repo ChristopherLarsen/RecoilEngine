@@ -194,10 +194,10 @@ KT1_CASE("INTF-SHOT-LAG", "the place detection uses is the position lagE steps a
 	KT1_CHECK(s.hf.size() <= 7);                   // the old records are dropped
 }
 
-KT1_CASE("INTF-WATERVISION-LAYER", "02-038: water vision is live on water, seabed or sub, off on land; an aircraft keeps it") {
+KT1_CASE("INTF-WATERVISION-LAYER", "02-038: water vision is live on water, seabed or sub, off on land; an aircraft has none") {
 	KT1_CHECK(!WaterVisionLive(true, false, false));   // observer on land
 	KT1_CHECK(WaterVisionLive(true, true, false));     // observer in water
-	KT1_CHECK(WaterVisionLive(true, false, true));     // aircraft
+	KT1_CHECK(!WaterVisionLive(true, false, true) && !WaterVisionLive(true, true, true));   // aircraft
 	KT1_CHECK(!WaterVisionLive(false, true, false));   // the option off
 }
 
@@ -218,11 +218,14 @@ KT1_CASE("INTEL-GROWN", "a growing sight goes from 10 to 200 in 19 s while fed, 
 	KT1_CHECK(down >= 95 && down <= 96 && g == LOW);
 }
 
-KT1_CASE("INTEL-SHORE-SONAR", "a walker's sonar goes off when it leaves the water, back a second after it returns; one never in the water hears") {
+KT1_CASE("INTEL-SHORE-SONAR", "a walker's sonar is off ashore, from its finish on, and works a second after it enters the water") {
 	ShoreSonar born;
-	for (int f = 0; f < 300; f += 6) KT1_CHECK(born.Hears(false, f, 30));   // finished ashore
-	KT1_CHECK(born.Hears(true, 300, 30));                                   // its first steps into the water change nothing
-	KT1_CHECK(!born.Hears(false, 306, 30) && !born.Hears(false, 600, 30));  // ashore again: off
+	for (int f = 0; f < 300; f += 6) KT1_CHECK(!born.Hears(false, f, 30));   // finished ashore: deaf
+	KT1_CHECK(!born.Hears(true, 300, 30) && !born.Hears(true, 324, 30));    // the first time in: the wait
+	KT1_CHECK(born.Hears(true, 330, 30));
+	ShoreSonar wetBorn;
+	KT1_CHECK(wetBorn.Hears(true, 0, 30));                                  // finished in the water: at once
+	KT1_CHECK(!born.Hears(false, 336, 30) && !born.Hears(false, 600, 30));  // ashore again: off
 	KT1_CHECK(!born.Hears(true, 606, 30) && !born.Hears(true, 630, 30));    // back in: the wait
 	KT1_CHECK(born.Hears(true, 636, 30));
 	KT1_CHECK(!born.Hears(false, 642, 30) && !born.Hears(true, 648, 30));

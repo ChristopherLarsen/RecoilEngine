@@ -24,6 +24,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/SupComIntIndex.h"
+#include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include seed remembered civilian structures
 #include "Sim/Misc/GlobalConstants.h"
@@ -656,6 +657,14 @@ void IntelCoverage::FakeContacts(int32_t f, int32_t army, const std::vector<int3
 	}
 }
 
+static bool OnSeaBed(int32_t army, const Core::IntelMemory::Candidate& c) {
+	const auto* records = IntelMemoryApi::Records(army);
+	if (records == nullptr) return false;
+	const auto it = records->find(c.unit);
+	const UnitDef* d = it != records->end() ? unitDefHandler->GetUnitDefByID(it->second.def) : nullptr;
+	return d != nullptr && !d->floatOnWater && CGround::GetHeightReal(c.x, c.z) < 0.0f;
+}
+
 // remembered structures: the seen ones' places, and records dropped when their cell is in vision again or their unit is gone
 void IntelCoverage::Memory(int32_t f, int32_t army) {
 	auto* memory = IntelMemoryApi::Get();
@@ -673,9 +682,9 @@ void IntelCoverage::Memory(int32_t f, int32_t army) {
 	std::vector<Core::IntelMemory::Candidate> swept;
 	memory->Sweep(army, g, state.plan.SG, f % state.plan.SG, state.values[V::DeadGhostDrop] > 0, *IntelMemoryApi::UnitReads(), swept);
 	for (const auto& c : swept) {
-		// INT-006 R2b: the observer's own omni can also confirm an empty location.
-		if (!c.sure && !Sees("vision", army, c.x, c.z)
-			&& !SupComIntIndex::SeesAny("omni", &army, 1, c.x, c.z)) continue;
+		// PARITY:IN7 (faf-re CAiReconDBImpl.cpp:670-707, 1804-1805): only sight of the place shows that it is empty, on the sea
+		// bed only sight under water. Omni and radar over it clear nothing.
+		if (!c.sure && !Sees(OnSeaBed(army, c) ? "water_vision" : "vision", army, c.x, c.z)) continue;
 		memory->Drop(army, c.unit);
 		notes.push_back({false, army, c.unit, NONE});
 	}

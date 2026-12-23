@@ -13,6 +13,13 @@ KT1_CASE("START-NO-RUSH-CONTAINS", "PARITY:faf-re Unit::UpdateBlipsInRange: only
 	KT1_CHECK(NoRush{}.Contains(1e6f, -1e6f));
 }
 
+KT1_CASE("START-NO-RUSH-OWN-ORDERS", "PARITY:faf-re Sim.cpp:2963-2975: attack-move, launches, teleport, ferry and dock have a target too; switches have none") {
+	for (const int32_t cmd : {39404, 39410, 39402, 39260, 39510, 39511, 39570}) KT1_CHECK(TargetOfOwn(cmd, 3) == OwnTarget::Point);
+	KT1_CHECK(TargetOfOwn(39510, 1) == OwnTarget::Unit && TargetOfOwn(39500, 1) == OwnTarget::Unit && TargetOfOwn(39406, 4) == OwnTarget::Unit);
+	for (const int32_t cmd : {39403, 39405, 39412, 39512, 39300, 39201, 0, 115}) KT1_CHECK(TargetOfOwn(cmd, 3) == OwnTarget::None);
+	KT1_CHECK(TargetOfOwn(39404, 0) == OwnTarget::None);
+}
+
 KT1_CASE("START-NO-RUSH-MAP", "PARITY:faf-re CArmyImpl: the map's radius before the default, its offset by start point, in map units") {
 	NoRushMap map;
 	KT1_CHECK_EQ(NoRushRadius(map, 100), 800.0f);

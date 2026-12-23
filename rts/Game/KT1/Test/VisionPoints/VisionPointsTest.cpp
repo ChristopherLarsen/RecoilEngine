@@ -20,6 +20,12 @@ KT1_CASE("VPT-EXPIRE", "a point goes at its end frame; one with no lifetime stay
 	KT1_CHECK(s.Remove(9) && !s.Remove(9));
 }
 
+KT1_CASE("VPT-DEATH-SIGHT", "PARITY:IN8c only a finished aircraft shot down in the air leaves its sight") {
+	KT1_CHECK(LeavesSight(false, false, false, true));
+	KT1_CHECK(!LeavesSight(true, false, false, true) && !LeavesSight(false, true, false, true));
+	KT1_CHECK(!LeavesSight(false, false, true, true) && !LeavesSight(false, false, false, false));
+}
+
 KT1_CASE("VPT-REUSE", "an externally removed marker cannot move or remove a new point using the same id") {
 	State s;
 	s.Add(9, 10, 0.0f, 30);

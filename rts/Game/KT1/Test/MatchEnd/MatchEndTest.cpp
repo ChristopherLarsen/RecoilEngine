@@ -504,6 +504,12 @@ KT1_CASE("MATCHEND-LEAVE", "recheck 01-019: a player leaves: under union_on_disc
 	KT1_CHECK(In(b.InPlay(), 0) == 1);
 }
 
+KT1_CASE("MATCHEND-ENGINEERS", "PARITY:MR2 only engineers and deputies keep a beaten army in Supremacy; carriers and giants that build do not") {
+	KT1_CHECK(KeepsArmy("earthbound,grade_1,maker,roamer", "T1-ENG-A") && KeepsArmy("maker", ""));
+	KT1_CHECK(KeepsArmy("assault,earthbound,grade_3,roamer,siege", "T3-LAND-DEPUTY-X"));
+	KT1_CHECK(!KeepsArmy("assault,grade_3,roamer,seafarer", "T3-NAV-CARR-X") && !KeepsArmy("", "T4-LAND-MEGA-A") && !KeepsArmy("makers,x", ""));
+}
+
 KT1_CASE("MATCHEND-DS58-TEAM-COMMAND-CHAIN", "team_command spares an army allied only to an ally spared in the same check") {
 	{
 		State s; s.values = Set(); Fake w;

@@ -35,6 +35,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Game/KT1/Core/AI/AiPicks.h"
@@ -194,9 +195,11 @@ private:
 	}
 	void Omni(int removed = CA::NONE) {
 		if (brain.config.cheats.empty() || !brain.config.lobby.omni) return;
+		const auto allies = brain.OmniAllies(removed);
+		for (const auto& [ally, active] : allies) IntelDetectApi::GlobalOmni(ally, active);   // PARITY:MR7 CheatBuffs.lua:51-67: omni too, so cloak hides nothing
 		const auto fog = MatchFacts::Given("fog");
 		if (fog && *fog != "1" && *fog != "true") return;   // MatchOptions grants sight independently
-		for (const auto& [ally, active] : brain.OmniAllies(removed))
+		for (const auto& [ally, active] : allies)
 			if (losHandler->GetGlobalLOS(ally) != active) losHandler->SetGlobalLOS(ally, active);
 	}
 	// the tables are not in a save: read again, then the match's own data before a call-in that needs them

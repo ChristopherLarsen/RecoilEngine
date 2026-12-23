@@ -616,7 +616,7 @@ void CUnitDrawerGLSL::DrawUnitMiniMapIcons(const MiniMapIconDrawParams& params) 
 				}
 			}
 			else {
-				currentColor = teamHandler.Team(unit->team)->color;
+				currentColor = teamHandler.Team(modelDrawerData->IconTeam(unit, isFullView))->color; // KT1 hook: IN7
 			}
 
 			if (!isFullView && !(unit->losStatus[viewAllyTeam] & LOS_INRADAR)) {
@@ -803,7 +803,7 @@ void CUnitDrawerGLSL::DrawUnitIcons() const
 			unit->GetObjDrawMidPos();
 
 		// use white for selected units
-		const auto& iconColor = unit->isSelected ? color4::white : teamHandler.Team(unit->team)->color;
+		const auto& iconColor = unit->isSelected ? color4::white : teamHandler.Team(modelDrawerData->IconTeam(unit, gu->spectatingFullView))->color; // KT1 hook: IN7
 
 		// negated distance: within equal drawOrder farther icons are drawn first (back-to-front)
 		if (!sortIcons) {
@@ -964,7 +964,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 			currentColor = color4::white; // selected color
 		}
 		else {
-			currentColor = teamHandler.Team(unit->team)->color;
+			currentColor = teamHandler.Team(modelDrawerData->IconTeam(unit, isFullView))->color; // KT1 hook: IN7
 			if (!isFullView && !(unit->losStatus[myAllyTeam] & LOS_INRADAR)) {
 				if (ghostIconDimming == 0.0f)
 					continue;

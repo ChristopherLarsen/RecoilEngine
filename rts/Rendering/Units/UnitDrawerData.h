@@ -182,6 +182,13 @@ public:
 		return (it != liveGhostTransforms.end()) ? it->second.first.GetOffset(false) : TransformsMemStorage::INVALID_INDEX;
 	}
 
+	// KT1 hook (PARITY:IN7): the team a unit's icon shows: a building out of sight keeps the team it was last seen under
+	int IconTeam(const CUnit* unit, bool fullView) const {
+		if (fullView || handedGhosts.empty()) return unit->team;
+		const auto it = handedGhosts.find(unit);
+		return it != handedGhosts.end() ? it->second : unit->team;
+	}
+
 	auto*       GetSavedData()       { return &savedData; }
 	const auto* GetSavedData() const { return &savedData; }
 protected:
@@ -229,6 +236,7 @@ private:
 	// maps unit -> { RAII-owned world transform slot, last sweep stamp seen }
 	spring::unordered_map<const CUnit*, std::pair<ScopedTransformMemAlloc, int>> liveGhostTransforms;
 	int liveGhostSweepStamp = 0;
+	spring::unordered_map<const CUnit*, int> handedGhosts; // KT1 hook: local ghosts whose building changed teams out of sight
 
 	// icons
 	bool useDistToGroundForIcons;

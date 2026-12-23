@@ -148,11 +148,18 @@ bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& para
 		if (cmd == CMD_INSERT) return false;
 	}
 	Command order(cmd);
-	if (!order.IsMoveCommand() && cmd != CMD_LOAD_ONTO) return true;
+	const bool engines = order.IsMoveCommand() || cmd == CMD_LOAD_ONTO;
+	const auto own = engines ? Core::MatchStart::OwnTarget::None : Core::MatchStart::TargetOfOwn(cmd, params.size() - first);
+	if (!engines && own == Core::MatchStart::OwnTarget::None) return true;
 	for (size_t i = first; i < params.size(); ++i) order.PushParam(params[i]);
 	Core::MatchStart::NoRush circle;
 	if (state.protectRadius <= 0 || !Circle(team, circle)) return true;
 	const auto inside = [&](float x, float z) { return circle.Contains(x, z); };
+	if (own == Core::MatchStart::OwnTarget::Point) return inside(params[first], params[first + 2]);
+	if (own == Core::MatchStart::OwnTarget::Unit) {
+		const auto* target = Doors::Unit(static_cast<int>(params[first]));
+		return target == nullptr || inside(target->pos.x, target->pos.z);
+	}
 	int index = 0;
 	// UNLOAD_UNIT has a passenger id in slot four, but its target is the ground.
 	if (cmd != CMD_UNLOAD_UNIT && order.IsObjectCommand(index)) {

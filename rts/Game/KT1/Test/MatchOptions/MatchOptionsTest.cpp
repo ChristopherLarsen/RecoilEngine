@@ -189,6 +189,27 @@ KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban
 	KT1_CHECK(fams == static_cast<int>(sizeof(UNIT_FAMILIES) / sizeof(UNIT_FAMILIES[0])));
 }
 
+KT1_CASE("MCH-CORE-PRESET-ENGINEERS", "PARITY:MR6 no hover, land or air leaves the engineers; a tier ban leaves engineers, factories and the economy") {
+	std::vector<DefFacts> defs = {Def(1, "eng", "1"), Def(2, "hovertank", "1"), Def(3, "drone", "2"), Def(4, "plane", "1"), Def(5, "pad", "1", false),
+		Def(6, "fac3", "3", false), Def(7, "mex3", "3", false), Def(8, "eng3", "3"), Def(9, "tank3", "3"), Def(10, "gen4", "4", false), Def(11, "navfac", "1", false)};
+	const char* codes[] = {"T1-ENG-A", "T1-HOVER-TANK-Y", "T2-AIR-DRONE-B-A", "T1-AIR-FIGHT-A", "T1-AIRPAD-A", "T3-FAC-LAND-A", "T3-MEX-A", "T3-ENG-X", "T3-LAND-ASSAULT-A",
+		"T4-PGEN-Y", "T1-FAC-NAV-A"};
+	for (size_t i = 0; i < defs.size(); ++i) defs[i].ecoCode = codes[i];
+	defs[0].ecoMode = "floating amphibious"; defs[1].ecoMode = "hover"; defs[2].canFly = true; defs[3].canFly = true; defs[7].ecoMode = "hover";
+	const Setup hover = MakeSetup({}, {{"restrict_presets", "hover"}}, defs, 30);
+	KT1_CHECK(!Restricted(hover, 1) && Restricted(hover, 2) && !Restricted(hover, 8));
+	const Setup land = MakeSetup({}, {{"restrict_presets", "land"}}, defs, 30);
+	KT1_CHECK(!Restricted(land, 1) && Restricted(land, 2) && Restricted(land, 9) && !Restricted(land, 6));
+	const Setup air = MakeSetup({}, {{"restrict_presets", "air"}}, defs, 30);
+	KT1_CHECK(!Restricted(air, 3) && Restricted(air, 4) && Restricted(air, 5) && !Restricted(air, 1));
+	KT1_CHECK(Restricted(MakeSetup({}, {{"restrict_presets", "naval"}}, defs, 30), 11));
+	KT1_CHECK(Restricted(MakeSetup({}, {{"restrict_categories", "hover"}}, defs, 30), 1));   // a category picked by itself takes all of it
+	SetupValues mv;
+	mv.restrictionMaxTier["tiers 1-2"] = 2;
+	const Setup tier = MakeSetup(mv, {{"restrictions", "tiers 1-2"}}, defs, 30);
+	KT1_CHECK(!Restricted(tier, 6) && !Restricted(tier, 7) && !Restricted(tier, 8) && Restricted(tier, 9) && Restricted(tier, 10));
+}
+
 KT1_CASE("MCH-CORE-CATEGORIES", "unit_categories.Of: tier, structure kinds, movers, engineers") {
 	DefFacts d = Def(1, "x", "2", false);
 	d.ecoCode = "T2-PD-LASER-A";

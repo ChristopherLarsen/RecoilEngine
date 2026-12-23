@@ -16,7 +16,8 @@
 //   the army's store run empty take the view away; it is back kt1_visionpoints_rv_cooldown seconds later.
 //   The rule itself is Core/VisionPoints/VisionPoints.h, Viewer. The upkeep is the unit's own (Economy::AddUpkeep), so
 //   adjacency, the unit card and the army's demand count it; eco_upkeep_energy must be 0 on such a def.
-// A death point is made at the next step (a unit is not created inside a death call-in).
+// A death point is left only where a finished aircraft comes down (LeavesSight), and is made at the next step (a unit is not
+// created inside a death call-in).
 // Determinism: points in id order; synced reads only.
 // Saved game: Persist::Saved, Core/VisionPoints/VisionPoints.h (the markers are units, saved by the engine).
 // ORDER: 4004, before IntelCoverage (4005).
@@ -92,7 +93,8 @@ public:
 				return;
 			}
 			const int d = u->unitDef->id;
-			if (d < (int)deathR.size() && deathR[d] > 0) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
+			const bool inAir = u->IsCrashing() || (u->unitDef->canfly && u->IsInAir() && !u->IsInWater());
+			if (d < (int)deathR.size() && deathR[d] > 0 && VP::LeavesSight(u->beingBuilt, u->kt1Stored, u->removedNotKilled, inAir)) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
 		});
 	}
 

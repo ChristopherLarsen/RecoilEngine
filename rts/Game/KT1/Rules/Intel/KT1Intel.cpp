@@ -30,9 +30,9 @@
 //   Otherwise, jam_field and cloak_field of u's owner at u. Stealth fields of any army except a subtract from a's coverage.
 //   Above water: vision ok = not cloaked; radar ok = no radar stealth and (u jams or not in a jam field).
 //   Under water, or (sonar_ships) on the water surface and not hover (INT-002 v2 R5, S07g): sonar ok = not in stealth sonar.
-//   seen = own omni, water vision of an uncloaked submerged unit, or ordinary vision. Ally omni, radar and sonar give
-//   contact. With the cell rule a prior radar or ordinary vision detection can also use that kind's leaving trail
-//   (INT-005 v8). Every coverage except own omni is "any circle of a's group" in the int_cpp
+//   seen = water vision of an uncloaked submerged unit, or ordinary vision. Omni (own or an ally's), radar and sonar give
+//   contact; where omni reaches, no cloak holds against sight (PARITY:IN4). With the cell rule a prior radar or ordinary vision detection can also use that kind's leaving trail
+//   (INT-005 v8). Every coverage is "any circle of a's group" in the int_cpp
 //   index (Lua/SupComIntIndex), as Lua asks it.
 //   Visited: id % rate == frame % rate, or out of its slice when it is new or changed owner since its last visit (Lua's fresh).
 //   Army turns (INT-005 v8 R3c, owner 2026-11-25): int_coverage sets rate to the frames of one reference tick and calls Turn
@@ -247,6 +247,7 @@ private:
 	// Run (event handlers of SetLosStatus); the same for every thread count.
 	struct Out { int a = 0; unsigned char now = 0; bool also = false, change = false, first = false, canMove = false, never = false; };
 	static constexpr int PAR_GROUP = 16;                                   // DESIGN: units per job; fixed so results do not depend on threads
+	std::vector<uint8_t> globalOmni;                                       // by ally team: a cheating computer's omni (MR7); not saved, the AI rule gives it again after a load
 	bool parOn = false;                                                    // set in Start, not saved: the mod option is part of the game setup
 
 	// the commit of one decided pair (the serial path's, moved out unchanged)
@@ -271,7 +272,7 @@ private:
 		const int d = u->unitDef->id;
 		const Def df = (d >= 0 && d < (int)defs.size()) ? defs[d] : Def{};
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
-		bool fieldsRead = false, vok = false, inJam = false, inCloak = false;
+		bool fieldsRead = false, inJam = false, inCloak = false;
 		const bool sub = IsSub(u);
 		const bool switchedOn = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
@@ -307,13 +308,15 @@ private:
 			const Viz mode = modes < 0 ? Viz::Default : Core::Visibility::Get(static_cast<uint8_t>(modes), relation);
 			const bool ally = mode == Viz::Always || (mode == Viz::Default && (owner == gaia || allied));
 			const bool globalSight = losHandler->GetGlobalLOS(a);
+			const auto cheats = [this](int army) { return army >= 0 && army < (int)globalOmni.size() && globalOmni[army] != 0; };
+			const bool omniAll = std::any_of(g.begin(), g.end(), cheats) || cheats(a);
 			Memo* m = nullptr;
 			unsigned char bits = 0;
 			bool verify = false;                                   // supcomexactverify: a skip decided in full, then checked
 			St was;
 			size_t evWas = 0, lcWas = 0;
 			if (!ally && skipOn) {
-				bits = target.MemoBits(globalSight);
+				bits = target.MemoBits(globalSight, omniAll);
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
 				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
@@ -335,16 +338,16 @@ private:
 					const int ol[1] = { owner };
 					inJam = SeesAny("jam_field", ol, 1, x, z);
 					inCloak = SeesAny("cloak_field", ol, 1, x, z);
-					vok = target.Vision(inCloak);
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
 				const int gn = int(g.size());
 				using Core::IntelDetect::Reveal;
-				const bool ownOmni = SeesAny("omni", &a, 1, x, z);
+				const bool ownOmni = omniAll || SeesAny("omni", &a, 1, x, z);
 				const auto reveal = Core::IntelDetect::OmniReveal(ownOmni,
 					!ownOmni && gn > 1 && SeesAny("omni", gl, gn, x, z));
-				const bool water = target.WaterVision(rules.waterSeesSub) && SeesAny("water_vision", gl, gn, x, z);
+				const bool inOmni = reveal != Reveal::None;
+				const bool water = target.WaterVision(rules.waterSeesSub, inOmni) && SeesAny("water_vision", gl, gn, x, z);
 				const auto& other = fieldOwners[a];
 				const auto field = [&](const char* kind) { return SeesAny(kind, other.data(), int(other.size()), x, z); };
 				// INT-004 v2 R1/R2: apply each field to this observer's contact kind, including radar's leaving lag.
@@ -354,15 +357,15 @@ private:
 				const bool radar = !sub && covered("radar", "radar_leave", Core::IntelDetect::CH_RADAR)
 					&& target.Radar(field("stealth_radar"), df.jam, inJam);
 				const bool sonar = target.sonarLayer && SeesAny("sonar", gl, gn, x, z) && target.Sonar(field("stealth_sonar"));
-				const bool vision = target.GlobalVision(globalSight, inCloak)
-					|| (vok && covered("vision", "vision_leave", Core::IntelDetect::CH_VISION));
+				const bool vision = target.GlobalVision(globalSight, inCloak, inOmni)
+					|| (target.Vision(inCloak, inOmni) && covered("vision", "vision_leave", Core::IntelDetect::CH_VISION));
 				if (radar) channels |= Core::IntelDetect::CH_RADAR;
 				if (sonar) channels |= Core::IntelDetect::CH_SONAR;
-				if (reveal != Reveal::None) channels |= Core::IntelDetect::CH_OMNI;
+				if (inOmni) channels |= Core::IntelDetect::CH_OMNI;
 				if (vision) channels |= Core::IntelDetect::CH_VISION;
 				if (water) channels |= Core::IntelDetect::CH_WATER;
-				const bool seen = reveal == Reveal::Sight || water || vision;
-				const bool contact = reveal == Reveal::Contact || radar || sonar;
+				const bool seen = water || vision;
+				const bool contact = inOmni || radar || sonar;
 				now = seen ? ST_SEEN : (contact ? ST_CONTACT : ST_NONE);
 				also = seen && contact;
 			}
@@ -600,6 +603,11 @@ public:
 		u.fake = fake;
 	}
 	void NativeForget(int id) { ForgetUnit(id); }
+	void NativeGlobalOmni(int a, bool on) {
+		if (a < 0) return;
+		if (a >= (int)globalOmni.size()) globalOmni.resize(a + 1, 0);
+		globalOmni[a] = on ? 1 : 0;
+	}
 	static void NativeLos(CUnit* u, int a, int now, bool first, bool canMove) { LosApply(u, a, static_cast<unsigned char>(now), first, canMove, true); }
 	static void NativeSeenBefore(CUnit* u, int a, bool contact) {
 		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
@@ -700,6 +708,7 @@ void Defs(const std::vector<Core::IntelDetect::Def>& defs) { if (Intel* r = Nati
 void Group(int a, const std::vector<int>& group) { if (Intel* r = Native()) r->NativeGroup(a, group); }
 void UnitFlags(int unit, bool cloak, bool fake) { if (Intel* r = Native()) r->NativeFlags(unit, cloak, fake); }
 void Forget(int unit) { if (Intel* r = Native()) r->NativeForget(unit); }
+void GlobalOmni(int a, bool on) { if (Intel* r = Native()) r->NativeGlobalOmni(a, on); }
 void Turn(bool on, int a) { if (Intel* r = Native()) r->NativeTurn(on, a); }
 void ApplyLos(CUnit* u, int a, int now, bool first, bool canMove) { if (Native() != nullptr) Intel::NativeLos(u, a, now, first, canMove); }
 void SeenBefore(CUnit* u, int a, bool contact) { if (Native() != nullptr) Intel::NativeSeenBefore(u, a, contact); }

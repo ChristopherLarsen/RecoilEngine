@@ -26,6 +26,10 @@ struct Config {
 	template<class S> void Describe(S& s) { s.Field("elmos_per_mu", elmos_per_mu); }
 };
 
+// PARITY:IN8c (units.nx2 XSA0101_Script.lua:15-25, lua.nx2 AirUnit.lua:174-243): the sight is left at the impact, so only by a
+// finished aircraft that was shot down in the air: not by a landed, unfinished, stored, reclaimed or removed one.
+constexpr bool LeavesSight(bool unfinished, bool stored, bool removed, bool inAir) { return !unfinished && !stored && !removed && inAir; }
+
 struct Point {
 	int32_t unit = -1;      // the marker unit that carries the sight
 	int32_t end = FOREVER;  // frame it goes
