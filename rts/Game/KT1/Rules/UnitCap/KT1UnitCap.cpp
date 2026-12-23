@@ -8,6 +8,7 @@
 #include "UnitCapWorld.h"
 #include "UnitCapApi.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
+#include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Host/Check.h"
@@ -427,7 +428,7 @@ private:
 	}
 	void Score(int def, int team, int attacker, N progress) const {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
-		if (ud == nullptr) return;
+		if (ud == nullptr || (On() && ud->name == Core::VisionPoints::MARKER)) return;
 		const bool hasAttacker = teamHandler.IsValidTeam(attacker);
 		const auto cp = ud->customParams.find("command_unit");
 		const bool command = cp != ud->customParams.end() && cp->second == "1";

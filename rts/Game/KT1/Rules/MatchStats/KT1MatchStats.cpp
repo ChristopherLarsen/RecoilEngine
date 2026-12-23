@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Damage/BlastState.h"
 #include "Game/KT1/Core/MatchStats/StatsState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -111,7 +112,7 @@ public:
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		const CUnit* u = Doors::Unit(luaL_checkint(L, first));
-		if (u == nullptr || u->unitDef == nullptr) return 0;
+		if (u == nullptr || u->unitDef == nullptr || u->unitDef->name == Core::VisionPoints::MARKER) return 0;
 		if (callin == "UnitFinished") {
 			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, *u);
 		} else if (callin == "UnitDestroyed") {

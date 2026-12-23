@@ -60,7 +60,7 @@ namespace {
 namespace VP = Core::VisionPoints;
 namespace IC = Core::IntelCoverage;
 constexpr const char* NAME = "VisionPoints";
-constexpr const char* MARKER = "spc_vision_point";
+using VP::MARKER;
 constexpr int32_t CMD_REMOTE_VIEW = 39570;   // DESIGN: our own order id
 constexpr int FALLBACK_ORDER = 4004;         // DESIGN: the rule's own place
 constexpr float CHARGE_S = 1.0f;             // PARITY:IN8a RemoteViewing.lua:78
@@ -146,7 +146,7 @@ public:
 
 	// a point for team at x, z; its marker's id, else -1
 	int32_t Add(int32_t team, float x, float z, float r, float seconds, bool omni, int f, bool water = false) {
-		const UnitDef* def = unitDefHandler->GetUnitDefByName(MARKER);
+		const UnitDef* def = unitDefHandler->GetUnitDefByName(std::string(MARKER));
 		if (def == nullptr || r <= 0) return -1;
 		CUnit* m = Doors::Create(def, x, 0, z, 0, team);
 		if (m == nullptr) return -1;

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
@@ -21,6 +22,9 @@ constexpr uint32_t OLD_SAVE_VERSION = 1;   // DESIGN: its viewers are another st
 constexpr uint32_t STEADY_SAVE_VERSION = 2;   // DESIGN: its points all keep their radius
 constexpr int32_t FOREVER = -1;        // DESIGN: an end frame that never comes
 constexpr int32_t NEVER = -1;          // DESIGN: a viewer waits for nothing
+
+// the marker's def. It is sight, not a unit: no statistic and no score counts it (the original's vision markers are no units)
+constexpr std::string_view MARKER = "spc_vision_point";
 
 struct Config {
 	float elmos_per_mu = 8.0f;   // DESIGN: as IntelCoverage (1 map unit = 1 map square)
