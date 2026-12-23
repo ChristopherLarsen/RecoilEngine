@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
+#include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
 
 #include <array>
@@ -209,6 +210,10 @@ private:
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	void UpdateCrossing();
+	/// MO3: whether the lower-ranking unit u, coming at this one, has room for its wide step aside
+	bool HeadOnRoom(const CUnit* u, const float3& udir, float otherFp, const float3& opos) const;
+	/// MO2a (serial update): a unit that stands on the path within the look ahead: plan again, with it counted
+	void ReplanRoundStander();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;
@@ -276,6 +281,8 @@ private:
 	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const;
 	/// 03-023: recompute the cached role from the def (a load constructs through the null-owner bind, not this one's ctor body)
 	void RefreshPriorityRole();
+	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;   ///< MO3
+	bool Arriving() const;   ///< within 4 footprints of its goal
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way
@@ -414,6 +421,8 @@ private:
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;
+	int standerPlanned = -1;     ///< MO2a: the standing unit last planned round on the way, and when
+	int standerPlannedFrame = 0;
 	unsigned int smoothPathID = 0;
 	int smoothFrame = -1;
 	float3 smoothTarget;
