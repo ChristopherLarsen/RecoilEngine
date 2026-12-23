@@ -44,3 +44,22 @@ KT1_CASE("MOVE-GAP-STANDER", "PTH-008 R5: a unit standing in a structure gap clo
 	// PTH-009: the idle engineers in the gap's line, 12 cells from its centre, leave the group's queue as it is
 	KT1_CHECK(!KT1::Core::Move::StandsInGap(-96, 0, 40, 8, 8));
 }
+
+KT1_CASE("MOVE-HEAD-ON", "MO3: of one army the lower one steps aside and the other brakes; another army's mover is always given way to (CAiSteeringImpl.cpp:376-398, 568-582)") {
+	using KT1::Core::Move::HeadOn;
+	using KT1::Core::Move::HeadOnPart;
+	KT1_CHECK(HeadOnPart(true, false, false, false) == HeadOn::Aside);
+	KT1_CHECK(HeadOnPart(true, true, false, false) == HeadOn::Brake);
+	KT1_CHECK(HeadOnPart(true, true, true, false) == HeadOn::Keep);    // mates of one formation
+	KT1_CHECK(HeadOnPart(true, true, false, true) == HeadOn::Keep);    // a giant for a tank
+	KT1_CHECK(HeadOnPart(false, true, false, false) == HeadOn::Aside); // an ally's or an enemy's, whatever the rank
+	KT1_CHECK(HeadOnPart(false, false, false, true) == HeadOn::Aside);
+}
+
+KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {
+	using KT1::Core::Move::PlansRound;
+	KT1_CHECK(PlansRound(13, 0, 1, 3.4f));      // a T1 tank, top speed 3.4: 13.6 squares
+	KT1_CHECK(!PlansRound(14, 0, 1, 3.4f));
+	KT1_CHECK(PlansRound(0, -13, 1, 3.4f) && !PlansRound(10, 10, 1, 3.4f));
+	KT1_CHECK(PlansRound(24, 0, 6, 2) && !PlansRound(25, 0, 6, 2));   // a wide slow giant: its footprint counts
+}

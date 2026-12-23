@@ -431,6 +431,7 @@ static constexpr float CROSS_MAX_COS = 0.71f;               // DESIGN: headings 
 static constexpr float CROSS_MARGIN = SQUARE_SIZE * 0.25f;  // DESIGN: elmos beyond the two half footprints
 static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far before the conflict the second one starts to give way
 static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top speed, the slowest it is held to
+static constexpr float HEAD_ON_KEEP = 0.25f;                // DESIGN: of top speed, what the one that keeps its line brakes to (faster than SupComMover's limit, so the other still sees a mover)
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
 static bool YieldFineOn() { static const bool on = SupComSimSwitch::Get("SupComYieldFine", true); return on; }
@@ -1429,15 +1430,17 @@ bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b) const
 }
 
 // PTH-002 v6 R4/R5 (case E; design docs/engine/pth002e-traffic-design.md in the game repo). Every distance is in the
-// unit's own footprints, DESIGN (PTH-002 leaves avoidance free). Only own movers with a move under way count, so an
+// unit's own footprints, DESIGN (PTH-002 leaves avoidance free). Only movers with a move under way count, of any army (MO3), so an
 // idle, arrived or blocked-at-rest unit never changes a mover's steering (PTH-006-E, PTH-002-C/G/I).
-static bool SupComOwnMover(const CUnit* u, const CUnit* owner)
+static bool SupComMover(const CUnit* u, const CUnit* owner)
 {
-	if (u == owner || u->allyteam != owner->allyteam || u->moveDef == nullptr || u->moveType == nullptr)
+	if (u == owner || u->moveDef == nullptr || u->moveType == nullptr)
 		return false;
 	if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
 		return false;
 	if (u->moveType->progressState != AMoveType::Active)
+		return false;
+	if (u->IsUnderWater() != owner->IsUnderWater())   // PARITY: faf-re CAiSteeringImpl.cpp:866-868, not between layers
 		return false;
 
 	return (u->speed.SqLength2D() >= 0.01f);
@@ -1524,13 +1527,21 @@ KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUni
 	return f;
 }
 
+// MO3: what this unit does about u coming at it (Core/Move/TrafficChecks.h)
+KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const
+{
+	const KT1::Core::Move::PriorityFacts other = PriorityFactsOf(u, mt);
+	return KT1::Core::Move::HeadOnPart(u->team == owner->team, KT1::Core::Move::HigherPriority(own, other),
+		own.formation != 0 && own.formation == other.formation, (own.naval && !other.naval) || (own.ignoreStructures && !other.ignoreStructures));
+}
+
 float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
 {
 	const float fp = HalfSize() * 2.0f;
 
-	// arrival layouts (PTH-006 rows, FRM-004) are left alone: within 4 footprints of the goal no rule fires
-	if (goalPos.SqDistance2D(opos) < Square(fp * 4.0f))
-		return aim;
+	// arrival layouts (PTH-006 rows, FRM-004) are left alone: within 4 footprints of the goal no rule fires between units that
+	// have their goals there
+	const bool arriving = (goalPos.SqDistance2D(opos) < Square(fp * 4.0f));
 
 	const float3 flatFront = (flatFrontDir * XZVector).SafeNormalize2D();
 	const float3 ownVel = (owner->speed * XZVector).SafeNormalize2D();
@@ -1545,7 +1556,11 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 
 	for (const CUnit* u: *qfQuery.units) {
-		if (!SupComOwnMover(u, owner))
+		if (!SupComMover(u, owner))
+			continue;
+		// (MO3: a mover that only passes here is still given way to; the units that arrive at the same place are left to the layout)
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+		if (arriving && (mt == nullptr || mt->goalPos.SqDistance2D(goalPos) < Square(fp * 4.0f)))
 			continue;
 
 		const float3 to = (u->pos - opos) * XZVector;
@@ -1554,12 +1569,16 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		const float lat = to.dot(right);
 		const float facing = udir.dot(front);
 
-		// rule 2, head-on: step one footprint aside, away from the other's offset (to the right when in line); both
-		// units see the offset with the same sign, so they take opposite sides
-		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < fp) {
-			const auto* other = TrafficMover(u->moveType);
-			const float side = KT1::Core::Move::HeadOnSide(lat, fp, other ? other->HalfSize() * 2.0f : fp); // KT1 hook: 03-117
-			const float3 p = opos + front * (fp * 2.0f) + right * (side * fp);
+		// rule 2, head-on: the lower one steps aside, away from the other's offset (to the right when in line); between two armies both
+		// do, and as they see the offset with the same sign they take opposite sides. The one that keeps its line brakes (UpdateCrossing)
+		const float otherFp = (mt != nullptr)? mt->HalfSize() * 2.0f: std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE;
+		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < (fp + otherFp) * 0.5f) {
+			if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+			if (HeadOnPartOf(*ownFacts, u, mt) != KT1::Core::Move::HeadOn::Aside)
+				continue;
+			const float side = KT1::Core::Move::HeadOnSide(lat, fp, otherFp); // KT1 hook: 03-117
+			// PARITY: faf-re CAiSteeringImpl.cpp:327-335, 700-735: to a point beside the other, both longer sides and half a map unit off it
+			const float3 p = opos + front * along + right * (lat + side * (fp + otherFp + 0.5f * SQUARE_SIZE));
 
 			if (!FootprintBlocked(p))
 				return p;
@@ -1574,10 +1593,9 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 			continue;
 
 		// 03-023: a higher-priority unit keeps its line and a lower one gives way; only an equal pair keeps the
-		// behind/id test (PTH-002 v8 R9)
-		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+		// behind/id test (PTH-002 v8 R9). A mover of another army is always given way to (MO3)
 		if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
-		const int priority = KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));
+		const int priority = (u->team != owner->team)? -1: KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));
 
 		if (priority > 0)
 			continue;
@@ -4672,7 +4690,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
 	for (const CUnit* u: *q.units) {
-		if (u == owner || u->allyteam != owner->allyteam)
+		if (u == owner || u->IsUnderWater() != owner->IsUnderWater())
 			continue;
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
 			continue;
@@ -4686,6 +4704,21 @@ void CSupComGroundMoveType::UpdateCrossing()
 			continue;
 
 		const float3 odir = TravelDirOf(u);
+
+		// MO3, head-on: the one that keeps its line brakes until the lower one has swung out of it
+		// (PARITY: faf-re CAiSteeringImpl.cpp:376-398; ours to a quarter of its speed, so that two that find no room do not stand for ever)
+		if (dir.dot(odir) < -0.7f) {
+			const float3 to = (u->pos - owner->pos) * XZVector;
+			const float along = to.dot(dir);
+			const float lat = to.dot(float3(-dir.z, 0.0f, dir.x));
+			if (along > 0.0f && along < HalfSize() * 10.0f && math::fabs(lat) < HalfSize() + mt->HalfSize()) {
+				if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+				const float slow = maxSpeed * HEAD_ON_KEEP;
+				if (HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Brake && (crossCap < 0.0f || slow < crossCap))
+					crossCap = slow;
+			}
+			continue;
+		}
 
 		if (math::fabs(dir.dot(odir)) > CROSS_MAX_COS)
 			continue;
@@ -4719,7 +4752,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 		const float theirs = (b - need) / mt->maxSpeed;
 
 		if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
-		const int priority = KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));
+		const int priority = (u->team != owner->team)? -1: KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));   // MO3
 
 		if (priority > 0 && held != u->id)
 			continue;
