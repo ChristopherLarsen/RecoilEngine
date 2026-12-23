@@ -166,3 +166,109 @@ KT1_CASE("DEPTHCHARGE-SAVE", "the charge, its deflected count and the torpedo's 
 		KT1_CHECK(!(LoadDefence(x, rc) && rc.Ok() && rc.AtEnd()));
 	}
 }
+
+namespace {
+// the bytes of a save as version 5 or 6 wrote them, spelled out: today's SaveDefence must not be able to change them
+std::string OldSave(uint32_t version) {
+	KT1::Core::Registry::Writer w;
+	const auto missile = [&](int32_t id, float health, MissileKind kind, bool redirected, int32_t lure, int32_t cap) {
+		w.I32(id); w.I32(1); w.F32(health); w.U8(static_cast<uint8_t>(kind)); w.Bool(redirected);
+		w.I32(NONE); w.I32(NONE); w.I32(lure); w.I32(NONE); w.I32(NONE);   // killAt, launcher, lure, returnTo, returnAt
+		if (version >= 6) w.I32(cap);
+	};
+	const auto gun = [&](int32_t number, int32_t def, int32_t ready, int32_t target) {
+		w.I32(number); w.I32(def); w.I32(ready);
+		if (version >= 6) w.I32(target);
+	};
+	w.U32(2);
+	missile(40, 3, MissileKind::Torpedo, true, 100, 1);   // steers at the charge
+	missile(41, 2, MissileKind::Rocket, false, NONE, 5);
+	w.U32(1);                                             // one defender, three guns
+	w.I32(5); w.U32(3);
+	gun(1, 1, 110, 41); gun(2, 1, 170, 41); gun(3, 2, 130, 40);
+	w.Bool(true);                                         // up to version 6: its rocket guns share one ready step
+	w.U32(1); w.I32(5); w.I32(150);
+	w.U32(0);                                             // no flares
+	w.U32(1);
+	w.I32(100); w.I32(0); w.I32(5); w.I32(2); w.I32(1);   // the charge: side, launcher, def, deflected
+	w.U32(1);
+	w.I32(100); w.I32(0); w.I32(5); w.I32(2); w.I32(40); w.I32(7);   // the same as an interceptor: side, launcher, def, target, age
+	w.Bool(true); w.Bool(false); w.Bool(false);           // wet, entered, lost
+	w.F32(1); w.F32(-2); w.F32(3);
+	return w.Bytes();
+}
+
+DefenceState MakeOld() {
+	DefenceState s = Make();
+	s.weapons[1] = DefenceWeapon{300, 1000, 0, true, MissileKind::Rocket};
+	s.weapons[2] = DefenceWeapon{300, 1000, 0, false, MissileKind::Torpedo};
+	s.weapons[2].launches = true;
+	s.defends[1] = s.defends[2] = true;
+	return s;
+}
+} // namespace
+
+KT1_CASE("DEPTHCHARGE-OLD-SAVE", "a save of version 5 or 6 loads whole: the charge, the torpedo it lured, the guns; a gun waits for the later of its own ready step and the one its unit's guns shared") {
+	KT1_CHECK_EQ(MIN_SAVE_VERSION, 5u);
+	for (const uint32_t version : {5u, 6u}) {
+		const std::string bytes = OldSave(version);
+		DefenceState o = MakeOld();
+		KT1::Core::Registry::Reader r(bytes);
+		const bool loaded = LoadDefence(o, r, version) && r.Ok() && r.AtEnd();
+		KT1_CHECK(loaded);
+		const bool whole = o.missiles.size() == 2 && o.defenders.size() == 1 && o.defenders[0].guns.size() == 3 && o.charges.size() == 1 && o.interceptors.size() == 1;
+		KT1_CHECK(whole);
+		if (!loaded || !whole) continue;
+		const Missile& torpedo = o.missiles[0];
+		KT1_CHECK(torpedo.projectile == 40 && torpedo.ally == 1 && torpedo.health == 3 && torpedo.kind == MissileKind::Torpedo && torpedo.redirected && torpedo.lure == 100);
+		KT1_CHECK(torpedo.killAt == NONE && torpedo.launcher == NONE && torpedo.returnTo == NONE && torpedo.returnAt == NONE);
+		KT1_CHECK(o.missiles[1].projectile == 41 && o.missiles[1].kind == MissileKind::Rocket && !o.missiles[1].redirected && o.missiles[1].lure == NONE);
+		// version 5 kept neither: a missile's cap comes from the health it has left, a gun chooses again
+		KT1_CHECK_EQ(torpedo.cap, version == 5 ? 3 : 1);
+		KT1_CHECK_EQ(o.missiles[1].cap, version == 5 ? 2 : 5);
+		const std::vector<Gun>& guns = o.defenders[0].guns;
+		KT1_CHECK_EQ(guns[0].target, version == 5 ? NONE : 41);
+		KT1_CHECK_EQ(guns[2].target, version == 5 ? NONE : 40);
+		KT1_CHECK(o.defenders[0].unit == 5 && guns[0].weapon == 1 && guns[0].weaponDef == 1 && guns[2].weapon == 3 && guns[2].weaponDef == 2);
+		KT1_CHECK_EQ(guns[0].ready, 150);   // the shared step is the later one
+		KT1_CHECK_EQ(guns[1].ready, 170);   // its own is
+		KT1_CHECK_EQ(guns[2].ready, 130);   // no rocket gun: it never shared
+		const Charge& c = o.charges[0];
+		KT1_CHECK(o.flares.empty() && c.projectile == 100 && c.ally == 0 && c.launcher == 5 && c.weaponDef == 2 && c.deflected == 1);
+		const Interceptor& i = o.interceptors[0];
+		KT1_CHECK(i.projectile == 100 && i.launcher == 5 && i.weaponDef == 2 && i.target == 40 && i.age == 7 && i.wet && !i.entered && !i.lost);
+		KT1_CHECK(i.last[0] == 1 && i.last[1] == -2 && i.last[2] == 3);
+		// saved again it is a save of today
+		KT1::Core::Registry::Writer now;
+		SaveDefence(o, now);
+		const std::string today = now.Bytes();
+		DefenceState p = MakeOld();
+		KT1::Core::Registry::Reader rp(today);
+		KT1_CHECK(LoadDefence(p, rp) && rp.Ok() && rp.AtEnd());
+		KT1::Core::Registry::Writer again;
+		SaveDefence(p, again);
+		KT1_CHECK(again.Bytes() == today);
+		// the game goes on from it
+		World w;
+		w.units[5] = {0, 0, 0};
+		w.ally[5] = 0;
+		w.missiles[40] = {9, 0, 0};
+		w.missiles[41] = {100, 0, 0};
+		w.missiles[100] = {0, 0, 0};
+		o.defenders[0].guns[2].ready = 1000;   // the rocket guns alone
+		Step(o, 149, Values(), w);
+		KT1_CHECK(w.shots.empty() && w.lures.empty() && w.aims == std::vector<int32_t>{40});   // no second lure; it still steers at the charge
+		Step(o, 150, Values(), w);
+		KT1_CHECK(w.shots == std::vector<int32_t>{41});
+		Step(o, 169, Values(), w);
+		KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(1));
+		Step(o, 170, Values(), w);
+		KT1_CHECK((w.shots == std::vector<int32_t>{41, 41}));
+		for (size_t cut = 0; cut < bytes.size(); ++cut) {
+			const std::string part = bytes.substr(0, cut);
+			KT1::Core::Registry::Reader rc(part);
+			DefenceState x = MakeOld();
+			KT1_CHECK(!(LoadDefence(x, rc, version) && rc.Ok() && rc.AtEnd()));
+		}
+	}
+}
