@@ -13,6 +13,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SupComMatch.h"
 #include "System/TimeProfiler.h"
 
 namespace {
@@ -21,21 +22,23 @@ namespace {
 		SupComUnitPass::FilterFn filter;
 		SupComUnitPass::StepFn fn;
 		int rate;
-		int on = -1;               // -1 not read yet, then 0 or 1 (mod options are fixed for the game)
+		bool on = false;           // read from the mod options in each match
+		unsigned match = SupComMatch::NO_MATCH;
 	};
 	std::vector<Step>& Steps() { static std::vector<Step> s; return s; }
 
 	struct Event { int id, kind; float a, b; };
 	std::vector<Event> events;
-	int eventFrame = -1;
+	std::uint64_t eventStamp = SupComMatch::Stamp(-1);   // the match and frame of `events`
 
 	bool On(Step& s) {
-		if (s.on < 0) {
+		if (s.match != SupComMatch::Number()) {
+			s.match = SupComMatch::Number();
 			const auto& mo = CGameSetup::GetModOptions();
 			const auto it = mo.find("unitpass_" + s.name);
-			s.on = (it != mo.end() && (it->second == "1" || (s.name == "intel" && it->second == "check"))) ? 1 : 0;   // intel: "check" runs it beside Lua
+			s.on = (it != mo.end() && (it->second == "1" || (s.name == "intel" && it->second == "check")));   // intel: "check" runs it beside Lua
 		}
-		return s.on == 1;
+		return s.on;
 	}
 }
 
@@ -48,7 +51,7 @@ int SupComUnitPass::Register(const char* name, FilterFn filter, StepFn fn, int r
 void SupComUnitPass::Emit(int unitID, int kind, float a, float b)
 {
 	const int f = gs->frameNum;
-	if (eventFrame != f) { events.clear(); eventFrame = f; }    // an emit from Lua's call before this frame's pass ran
+	if (eventStamp != SupComMatch::Stamp(f)) { events.clear(); eventStamp = SupComMatch::Stamp(f); }    // an emit from Lua's call before this frame's pass ran
 	events.push_back({ unitID, kind, a, b });
 }
 
@@ -64,7 +67,7 @@ void SupComUnitPass::Update()
 	static bool registered = false;
 	if (!registered) { registered = true; RegisterMoveStep(); RegisterIntelStep(); }
 	const int f = gs->frameNum;
-	if (eventFrame != f) { events.clear(); eventFrame = f; }
+	if (eventStamp != SupComMatch::Stamp(f)) { events.clear(); eventStamp = SupComMatch::Stamp(f); }
 
 	std::vector<Step*> live;
 	for (Step& s: Steps()) {
