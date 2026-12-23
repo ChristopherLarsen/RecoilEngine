@@ -157,7 +157,7 @@ KT1_CASE("HUD-CHAT-HINT", "the command hint and Tab") {
 }
 
 KT1_CASE("HUD-CHAT-LINE", "a console line's kind, sender and heading") {
-	KT1_CHECK(IsLog("[CAS::X] a") && !IsLog("[MCH] a") && !IsLog("[a b] c") && !IsLog("plain"));
+	KT1_CHECK(IsLog("[CAS::X] a") && IsLog("Warning: [KT1] a") && IsLog(" [~t] a") && !IsLog("plain") && !IsLog("<[KT]Ann> a"));
 	KT1_CHECK(LogOption("ui_test_quit", "1") && LogOption("devmode", "1") && !LogOption("dev", "0") && !LogOption("map", "1"));
 	KT1_CHECK(Classify("<Ann> Allies: hi").kind == "ally" && Classify("<Ann> Spectators: hi").kind == "spec" && Classify("<Ann> hi").name == "Ann" && Classify("hi").kind == "system");
 	KT1_CHECK(Gift("[MCH] Ann sent 20 mass") && Gift("[MCH] Ann gave 3 units") && !Gift("[MCH] Ann sent mass") && !Gift("Ann sent 20 mass"));
@@ -227,30 +227,23 @@ KT1_CASE("HUD-CHAT-SENT-HISTORY", "sent lines: the last 32 recalled by Up and Do
 }
 
 KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD clear") {
-	KT1_CHECK(OwnArrival("Player Owner finished loading and is now ingame", "Owner"));
-	KT1_CHECK(OwnArrival("Spectator Player One finished loading and is now ingame", "Player One"));
-	KT1_CHECK(!OwnArrival("Player Ann finished loading and is now ingame", "Owner"));
-	KT1_CHECK(!IsLog("<Ann> Scanning: west"));
-	KT1_CHECK(IsLog("[MCH] match frozen at frame 49470"));
-	KT1_CHECK(SpeedLine("Speed set to 2.0 [Ann]") == "Game speed x2.0 (Ann)" && SpeedLine("Speed set to 0.5 [server]") == "Game speed x0.5");
-	KT1_CHECK(SpeedLine("Speed set to 1.0 [[KT]Ann]") == "Game speed x1.0 ([KT]Ann)");
-	KT1_CHECK(!SpeedLine("Speed set to fast [Ann]") && !SpeedLine("Speed set to 2.0") && !SpeedLine("<Ann> Speed set to 2.0 [Ann]"));
-	// plan item 14: loopback teardown and setup echoes are diagnostics; other MCH lines stay
-	KT1_CHECK(IsLog("Kill: client disconnecting...") && IsLog("CloseConnection: client connection closed"));
-	KT1_CHECK(IsLog("[MCH] start layout (fixed): army 0 -> point 1") && IsLog("[MCH] disconnection delay 90 s: a silent player is dropped after 180 s"));
-	for (const auto* tag: {"Scanning: C:/games", "Set \"shadows\" config-parameter to 1", "[GiveUnits] spawned", "[UI139E] note", "[FXGUARD] limiting", "[START-COVER] off",
-	                        "Switching to ROAM Mesh Rendering", "[MCH] options (valid): all defaults", "[MCH] unit cap 2000 per army",
-	                        "GameID: 1234", " -> Version: test", " -> Connection established", "Connection attempt from Owner",
-	                        "[EOH::CreateSkirmishAI(id=0)]", "Warning: [KT1] shading", "[KT1 defs] loaded", "[~ScopedOnceTimer] game", "Warning: [CCEG::Load] fields",
-	                        "Set UnitIconFadeStart to 1024", "[KT1 mapinfo] native load", "CTextureRenderAtlas::CreateAtlasTexture()",
-	                        "Reloaded cmdcolors from file: test", "small digital clock is disabled!"}) {
-		KT1_CHECK(!ShowLine(IsLog(tag), false));
-		KT1_CHECK(ShowLine(IsLog(tag), false, true));
-		KT1_CHECK(!ShowLine(IsLog(tag), false, false));
-		KT1_CHECK(ShowLine(IsLog(tag), true));
-	}
-	for (const auto* msg: {"<Ann> hi", "<Bob> Spectators: go", "[MCH] Ann sent 2 units", "Game paused", "Player Owner finished loading and is now ingame", "Warning: enemy nearby", "Cheating is enabled!", "<Ann> Set UnitIconScaleUI to 1"})
-		KT1_CHECK(ShowLine(IsLog(msg), false));
+	// RR-17: only chat and the listed notes, in our words
+	const auto feed = [](const char* line) { return FeedLine(line).value_or("-"); };
+	KT1_CHECK(feed("<Ann> Scanning: west") == "<Ann> Scanning: west" && feed("<Bob> Spectators: go") == "<Bob> Spectators: go" && feed("You whispered Bob: hi") == "You whispered Bob: hi");
+	KT1_CHECK(feed("Speed set to 2.0 [Ann]") == "Ann: game speed +3" && feed("Speed set to 1.0 [[KT]Ann]") == "[KT]Ann: game speed +0" && feed("Speed set to 0.5 [server]") == "Game speed -3");
+	KT1_CHECK(feed("Speed set to fast [Ann]") == "-" && feed("Speed set to 2.0") == "-" && feed("<Ann> Speed set to 2.0 [Ann]") == "<Ann> Speed set to 2.0 [Ann]");
+	KT1_CHECK(feed("Ann paused the game") == "Ann paused the match" && feed("Ann unpaused the game") == "Ann resumed the match" && feed(" paused the game") == "-");
+	KT1_CHECK(feed("Player Ann left the game:  normal quit") == "Ann left the match" && feed("Player Ann left the game:  timeout") == "Ann lost the connection");
+	KT1_CHECK(feed("Spectator Bo Li left the game: kicked") == "Bo Li was removed from the match" && feed("Player Ann resigned from the game: forced spec") == "Ann resigned");
+	KT1_CHECK(feed("[MCH] A surrender vote is open.") == "A surrender vote is open." && feed("[MCH] Ann offers an alliance to Bob") == "Ann offers an alliance to Bob");
+	KT1_CHECK(feed("No pauses remaining") == "You have no pauses left" && feed("Zoom locked: wheel zoom off, zoom keys still work") != "-");
+	for (const auto* line: {"Scanning: C:/games", "Set \"shadows\" config-parameter to 1", "[GiveUnits] spawned", "[FXGUARD] limiting", "Warning: enemy nearby", "Cheating is enabled!",
+	                        "[MCH] options (valid): all defaults", "[MCH] unit cap 2000 per army", "[MCH] match frozen at frame 49470", "[MCH] armies 0 and 1 are allied", "[MCH] Ann sent 2 units",
+	                        "[MCH] start layout (fixed): army 0 -> point 1", "GameID: 1234", " -> Version: test", "Connection attempt from Owner", "Kill: client disconnecting...",
+	                        "Warning: [KT1] shading", "[KT1 defs] loaded", "small digital clock is disabled!", "Sound is muted", "Use shift-esc to quit",
+	                        "Player Ann finished loading and is now ingame", ""})
+		KT1_CHECK(!FeedLine(line));
+	KT1_CHECK(!ShowLine(true, false) && ShowLine(true, false, true) && ShowLine(true, true) && ShowLine(false, false));
 	for (const int height: {720, 900, 1080, 2160})
 		for (const int lift: {0, 100, 400})
 			for (const bool open: {true, false}) {
