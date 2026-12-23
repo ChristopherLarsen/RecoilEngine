@@ -4,6 +4,8 @@
 
 #include "Game/KT1/Core/Projectiles/ProjectileState.h"
 
+#include "Game/KT1/Core/Projectiles/FiringSpread.h"
+
 namespace KT1::Core::Projectiles {
 
 namespace {
@@ -141,9 +143,12 @@ ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const
 	v = ShortShotSpeed(v, Length(V3{target->x - p.x, target->y - p.y, target->z - p.z}), w.reduceDist);
 	const float flat = v * trig.cos(aim.pitch);
 	V3 vel{aim.hx * flat, v * trig.sin(aim.pitch), aim.hz * flat};
-	if (w.randomness > 0) {   // DS-000166
+	// a fixed spread radius takes the place of the weapon's own randomness; the distance is to where the target is now, without lead
+	const float dx = target->x - p.x, dz = target->z - p.z;
+	const float degrees = w.fixedSpread > 0 ? FixedSpreadDegrees(w.fixedSpread, std::sqrt(dx * dx + dz * dz)) : w.randomness;
+	if (degrees > 0) {   // DS-000166
 		const NormalPair n = DrawNormals(trig, [&world] { return world.Random(); });
-		const float sigma = w.randomness * trig.pi / 180;   // DESIGN: degrees to radians
+		const float sigma = degrees * trig.pi / 180;   // DESIGN: degrees to radians
 		vel = JitterLaunch(trig, vel, n.first * sigma, n.second * sigma);
 	}
 	world.SetShotGravity(pro, -g);
