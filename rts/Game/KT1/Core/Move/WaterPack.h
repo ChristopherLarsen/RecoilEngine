@@ -46,6 +46,19 @@ inline float WaterSpeedFactor(bool inWaterLayer, bool shipOrSub, float factor, f
 	return (applied < WATER_SPEED_FACTOR_MIN)? WATER_SPEED_FACTOR_MIN: applied;
 }
 
+// A walking ship wades: over a bed less deep than three times its layer change offset it goes at the share depth / (3 x offset),
+// at least half (CAiPathSpline.cpp:1365-1377; only for an offset beyond half a map unit). Elmos; offset < 0.
+inline float WadeShare(float terrainHeight, float layerChangeOffset) {
+	constexpr float OFFSET_LEAST = -4.0f;   // half a map unit
+	if (layerChangeOffset >= OFFSET_LEAST)
+		return 1.0f;
+	const float limit = layerChangeOffset * 3.0f;
+	if (terrainHeight <= limit || terrainHeight >= 0.0f)
+		return 1.0f;
+	const float share = terrainHeight / limit;
+	return (share > 0.5f)? share: 0.5f;
+}
+
 } // namespace KT1::Core::Move
 
 #endif

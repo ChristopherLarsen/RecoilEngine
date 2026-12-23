@@ -47,6 +47,15 @@ KT1_CASE("MOVE-WATERPACK-WALK", "03-120 a walking destroyer halves speed only as
 	KT1_CHECK_EQ(40.0f * WaterSpeedFactor(true, true, 1.0f, 0.5f), 40.0f);
 }
 
+KT1_CASE("MOVE-WADE-SHARE", "a walking ship over a bed less deep than three times its offset: depth / (3 x offset), at least half (CAiPathSpline.cpp:1365-1377)") {
+	constexpr float offset = -8.0f;                          // URS0201: one map unit
+	KT1_CHECK_EQ(WadeShare(5.0f, offset), 1.0f);             // on dry land
+	KT1_CHECK_EQ(WadeShare(-6.0f, offset), 0.5f);
+	KT1_CHECK_EQ(WadeShare(-18.0f, offset), 0.75f);
+	KT1_CHECK_EQ(WadeShare(-24.0f, offset), 1.0f);
+	KT1_CHECK_EQ(WadeShare(-6.0f, -0.8f), 1.0f);             // a hover tank's default offset
+}
+
 KT1_CASE("MOVE-WATERPACK-HOVER", "a hover unit's water speed is its factor (squared below 1) times its land speed; ships and subs and land keep theirs") {
 	const float land = 4.0f;
 	KT1_CHECK_EQ(land * WaterSpeedFactor(true, false, 0.9f), land * 0.9f * 0.9f);

@@ -283,7 +283,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	breakOffTrigger = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_trigger", -1.0f), CustomParam(ud, "air_break_off_trigger", -1.0f), fighter? 14.7f: 19.6f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
 	breakOffDist = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_distance", -1.0f), CustomParam(ud, "supcom_air_pass_swing", -1.0f), fighter? 9.8f: 31.4f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
 	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
-	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 49.0f)) * SQUARE_SIZE;
+	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 50.0f)) * SQUARE_SIZE;
 	breakOffNearNew = (CustomParam(ud, "supcom_air_break_off_near_new", fighter? 0.0f: 1.0f) != 0.0f);
 
 	// MOV-016 v10: the fighter-bomber bomb pass (a share of 1 in the def disables it)
@@ -966,8 +966,8 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 			combatState = ACS_RETURN;
 	}
 
-	// beyond the engage distance: plain steering at the target (a break-off or the return to the map runs on)
-	if (dist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
+	// beyond the engage distance (on the ground plane; CUnitAttackTargetTask.cpp:1263-1312): plain steering at the target (a break-off or the return to the map runs on)
+	if (hdist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
 		ResetCombat();
 		return false;
 	}

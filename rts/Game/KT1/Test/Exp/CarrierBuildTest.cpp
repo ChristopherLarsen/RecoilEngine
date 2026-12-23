@@ -92,11 +92,11 @@ KT1_CASE("CARRIER-EXTERNAL", "a no-storage carrier's naval build is never stored
 	KT1_CHECK(s.external.empty() && s.underBy.empty() && carry.StoredCount(5) == 0);
 }
 
-KT1_CASE("CARRIER-LAUNCH", "0.5 s at 30 steps/s, as the original: the front aircraft launches every 15 steps until the deck is empty") {
-	KT1_CHECK(CY::Def{}.launchInterval == 0.5f);
+KT1_CASE("CARRIER-LAUNCH", "0.2 s at 30 steps/s, as the original: the front aircraft launches every 6 steps until the deck is empty") {
+	KT1_CHECK(CY::Def{}.launchInterval == 0.2f);
 	CY::State s;
 	s.defs.resize(2);
-	KT1_CHECK(s.Of(1).launchInterval == 0.5f);
+	KT1_CHECK(s.Of(1).launchInterval == 0.2f);
 	s.stored[5] = {10, 11, 12};
 	s.carrierOf = {{10, 5}, {11, 5}, {12, 5}};
 	s.launching[5] = {};
@@ -109,6 +109,6 @@ KT1_CASE("CARRIER-LAUNCH", "0.5 s at 30 steps/s, as the original: the front airc
 		}
 	}
 	KT1_CHECK(launched == std::vector<int32_t>({10, 11, 12}));
-	KT1_CHECK(at == std::vector<int32_t>({0, 15, 30}));
+	KT1_CHECK(at == std::vector<int32_t>({0, 6, 12}));
 	KT1_CHECK(s.stored.count(5) == 0 && s.launching.count(5) == 0 && s.carrierOf.empty());
 }

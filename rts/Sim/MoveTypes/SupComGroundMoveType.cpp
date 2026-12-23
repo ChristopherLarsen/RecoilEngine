@@ -2766,6 +2766,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		const float landFactor = (stayInWaterCapable && !stayInWater && !inWaterLayer)
 			? CustomParam(owner->unitDef, "supcom_land_speed_factor", 1.0f) : 1.0f;
 		topSpeed *= KT1::Core::Move::WaterSpeedFactor(inWaterLayer, submarine || md->speedModClass == MoveDef::Ship, waterSpeedFactor, landFactor); // KT1 hook: Q-WATERPACK
+		if (md->speedModClass == MoveDef::Hover || stayInWaterCapable)
+			topSpeed *= KT1::Core::Move::WadeShare(terrain, layerChangeOffset);
 	}
 
 	if (maxWantedSpeed > 0.0f)

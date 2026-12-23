@@ -224,7 +224,7 @@ private:
 	float breakOffDist = 0.0f;
 	/// supcom_air_break_off_random_mult (>= 1; 1.48): the break-off length is drawn between 1 and this times its distance
 	float breakOffMult = 1.0f;
-	/// supcom_air_engage_distance (map units; 49): the combat states run only within this distance (3D) of the target
+	/// supcom_air_engage_distance (map units; 50): the combat states run only within this distance (on the ground plane) of the target
 	float engageDist = 0.0f;
 	/// supcom_air_break_off_near_new (0/1; fighter 0, else 1): a new target already closer than the break-off distance breaks off first
 	bool breakOffNearNew = false;
