@@ -40,11 +40,14 @@
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaParser.h"
 #include "Lua/SupComIntIndex.h"
+#include "Map/Ground.h"
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
+#include "System/float3.h"
 
 namespace KT1 {
 
@@ -348,6 +351,24 @@ int IntelCoverageApi::ReconAt(int allyTeam, float x, float z) {
 IC::WaterSight IntelCoverageApi::WaterSightAt(int allyTeam, float x, float z) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr ? r->WaterSightAt(allyTeam, x, z) : IC::WaterSight::NoRule;
+}
+IC::Sight IntelCoverageApi::VisionAt(int allyTeam, float x, float z) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr ? r->VisionAt(allyTeam, x, z) : IC::Sight::NoRule;
+}
+IC::Sight IntelCoverageApi::RadarAt(int allyTeam, float x, float z) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr ? r->RadarAt(allyTeam, x, z) : IC::Sight::NoRule;
+}
+bool IntelCoverageApi::OrdinarySeen(int allyTeam, float x, float y, float z) {
+	return losHandler->GetGlobalLOS(allyTeam)
+		|| IC::SeenOr(VisionAt(allyTeam, x, z), [&] { return losHandler->InLos(float3(x, y, z), allyTeam); });
+}
+bool IntelCoverageApi::PointSeen(int allyTeam, float x, float y, float z, bool synced) {
+	if (losHandler->GetGlobalLOS(allyTeam)) return true;
+	return IC::PointSeen(y, CGround::GetWaterLevel(x, z, synced),
+		[&] { return OrdinarySeen(allyTeam, x, y, z); },
+		[&] { return WaterSightAt(allyTeam, x, z); });
 }
 bool IntelCoverageApi::Cloaked(int unit, bool fallback) {
 	const IntelCoverage* r = IntelCoverage::Find();

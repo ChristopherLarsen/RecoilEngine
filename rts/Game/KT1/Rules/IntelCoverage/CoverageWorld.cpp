@@ -102,7 +102,7 @@ bool IntelCoverage::InGroup(int32_t army, int32_t ally) const {
 
 int IntelCoverage::ReconAt(int army, float x, float z) const {
 	if (army < 0 || static_cast<size_t>(army) >= groups.size() || army == gaia
-		|| !(x >= 0 && z >= 0 && x < MapX() && z < MapZ())) return 0;
+		|| !IC::OnMap(x, z, MapX(), MapZ())) return 0;
 	// Recheck current relations as a viewer can change focus between recon ticks.
 	bool known = false;
 	for (const int a : groups[army]) {
@@ -115,7 +115,20 @@ int IntelCoverage::ReconAt(int army, float x, float z) const {
 
 IC::WaterSight IntelCoverage::WaterSightAt(int army, float x, float z) const {
 	if (!state.started || army < 0 || static_cast<size_t>(army) >= groups.size() || groups[army].empty()) return IC::WaterSight::NoRule;
-	return Sees(IC::KIND_NAME[IC::WATER_VISION], army, x, z) ? IC::WaterSight::Seen : IC::WaterSight::Hidden;
+	return IC::GridSight(x, z, MapX(), MapZ(), [&] { return Sees(IC::KIND_NAME[IC::WATER_VISION], army, x, z); });
+}
+
+IC::Sight IntelCoverage::VisionAt(int army, float x, float z) const {
+	if (!state.started || army < 0 || static_cast<size_t>(army) >= groups.size() || groups[army].empty()) return IC::Sight::NoRule;
+	return IC::GridSight(x, z, MapX(), MapZ(), [&] { return Sees(IC::KIND_NAME[IC::VISION], army, x, z); });
+}
+
+// rr-088: circles that hills do not block. PARITY:faf-re sim/CIntelGrid.cpp (radar and omni are the same kind of grid as vision)
+IC::Sight IntelCoverage::RadarAt(int army, float x, float z) const {
+	if (!state.started || army < 0 || static_cast<size_t>(army) >= groups.size() || groups[army].empty()) return IC::Sight::NoRule;
+	return IC::GridSight(x, z, MapX(), MapZ(), [&] {
+		return Sees(IC::KIND_NAME[IC::RADAR], army, x, z) || Sees(IC::KIND_NAME[IC::OMNI], army, x, z);
+	});
 }
 
 // F.CppSync: the circle indexes are made anew when a cell size changes

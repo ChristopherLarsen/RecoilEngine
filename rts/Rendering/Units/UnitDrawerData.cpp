@@ -2,6 +2,7 @@
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
 #include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Host/ShadowCull.h" // KT1 hook: shadows out of sight
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: RR-5
 #include "SupComGhosts.h"
 
 #include "System/MemPoolTypes.h"
@@ -288,7 +289,7 @@ void CUnitDrawerData::UpdateGhostedBuildings()
 			for (int i = 0; i < dgb.size(); /*no-op*/) {
 				GhostSolidObject* gso = dgb[i];
 
-				if (!losHandler->InLos(gso->pos, allyTeam)) {
+				if (!KT1::IntelCoverageApi::OrdinarySeen(allyTeam, gso->pos.x, gso->pos.y, gso->pos.z)) {
 					++i;
 					continue;
 				}

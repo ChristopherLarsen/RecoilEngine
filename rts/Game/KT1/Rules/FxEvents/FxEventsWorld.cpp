@@ -21,7 +21,6 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
-#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/SupComLayer.h"
@@ -127,9 +126,7 @@ Core::Fx::SeenMask Seen(void*, const Vec3& pos) {
 	const int32_t teams = std::min(teamHandler.ActiveAllyTeams(), Core::Fx::SEEN_ALLY_TEAMS);
 	Core::Fx::SeenMask mask = 0;
 	for (int32_t t = 0; t < teams; ++t)
-		if (losHandler->GetGlobalLOS(t) || Core::IntelCoverage::PointSeen(p.y, CGround::GetWaterLevel(p.x, p.z),
-				[&] { return losHandler->InLos(p, t); }, [&] { return IntelCoverageApi::WaterSightAt(t, p.x, p.z); }))
-			mask |= (1u << t);
+		if (IntelCoverageApi::PointSeen(t, p.x, p.y, p.z, true)) mask |= (1u << t);
 	return mask;
 }
 

@@ -9,6 +9,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Damage/BlastArea.h"
 #include "Game/KT1/Core/Damage/FireRate.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"   // KT1 hook: RR-5
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
 #include "Lua/LuaUI.h"
 #include "Map/Ground.h"
@@ -1410,7 +1411,7 @@ CGameHelper::BuildSquareStatus CGameHelper::TestBuildSquare(
 
 	if (yardmapStatusEffectsMap.AreAnyFlagsSet(sqx, sqz, YardmapStatusEffectsMap::BLOCK_BUILDING)) {
 		bool isStackable = (!unitDef->yardmap.empty() && unitDef->yardmap[ymIdx] <= YardmapStates::YARDMAP_STACKABLE);
-		if ( !isStackable && (synced || ((allyteam < 0) || losHandler->InLos(pos, allyteam))) ) {
+		if ( !isStackable && (synced || ((allyteam < 0) || KT1::IntelCoverageApi::OrdinarySeen(allyteam, pos.x, pos.y, pos.z))) ) {
 			return BUILDSQUARE_BLOCKED;
 		}
 	}

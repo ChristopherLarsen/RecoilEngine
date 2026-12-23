@@ -4,6 +4,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
+#include "Game/KT1/Core/Intel/BeamSight.h"
 #include "Game/KT1/Core/IntelCoverage/PointSight.h"
 
 using namespace KT1::Core::IntelCoverage;
@@ -30,6 +31,32 @@ KT1_CASE("INT-DS98-POINT-SIGHT", "DS-000098 a point under water needs water visi
 	KT1_CHECK(destroyer.Sees(300.0f, -20.0f));   // water vision reaches further than vision
 	KT1_CHECK(!destroyer.Sees(300.0f, 5.0f));
 	KT1_CHECK(!scout.Sees(100.0f, -20.0f));      // no water vision
+}
+
+KT1_CASE("INT-ONE-SIGHT", "RR-5: a shot, an effect or a sound is seen where units are: behind a ridge, and no further than vision") {
+	const float vision = 208.0f;
+	struct Engine { bool ridge; float x; bool Sees() const { return !ridge && x <= 1.5f * 208.0f; } };   // its map: blocked by hills, longer for the air
+	const auto seen = [&](bool rule, bool ridge, float x) {
+		const Sight ours = !rule ? Sight::NoRule : InCircle(x, 0.0f, 0.0f, 0.0f, vision) ? Sight::Seen : Sight::Hidden;
+		return PointSeen(5.0f, 0.0f, [&] { return SeenOr(ours, [&] { return Engine{ridge, x}.Sees(); }); }, [] { return Sight::Hidden; });
+	};
+	KT1_CHECK(seen(true, true, 200.0f) && !seen(false, true, 200.0f));     // behind a ridge
+	KT1_CHECK(!seen(true, false, 300.0f) && seen(false, false, 300.0f));   // a shell over fogged ground
+	KT1_CHECK(seen(true, false, 100.0f));
+}
+
+KT1_CASE("INT-OFF-MAP", "RR-5: nobody sees a point off the map, however near a unit stands; an own shot keeps its far-view mark only") {
+	const auto at = [](float x, float z) { return GridSight(x, z, 4096.0f, 2048.0f, [] { return true; }); };   // in a unit's circle
+	KT1_CHECK(at(0.0f, 0.0f) == Sight::Seen && at(4095.0f, 2047.0f) == Sight::Seen);
+	KT1_CHECK(at(-1.0f, 5.0f) == Sight::Hidden && at(4096.0f, 5.0f) == Sight::Hidden);
+	KT1_CHECK(at(5.0f, -1.0f) == Sight::Hidden && at(5.0f, 2048.0f) == Sight::Hidden);
+	KT1_CHECK(GridSight(5.0f, 5.0f, 4096.0f, 2048.0f, [] { return false; }) == Sight::Hidden);
+	using namespace KT1::Core::Intel;
+	const auto fog = [] { return false; };
+	KT1_CHECK(ShotSeenBy(true, false, fog, fog));                       // the mark: always
+	KT1_CHECK(!OwnShown(true, false, false) && !OwnShown(false, false, false));   // off the map: neither model nor effect
+	KT1_CHECK(!OwnShown(true, true, false) && OwnShown(false, true, false));   // on it, outside the playable area
+	KT1_CHECK(OwnShown(true, true, true));
 }
 
 KT1_CASE("INT-DS98-NO-RULE", "DS-000098 without the coverage rule every point has ordinary sight") {
