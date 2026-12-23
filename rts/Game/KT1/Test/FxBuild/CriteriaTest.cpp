@@ -274,6 +274,22 @@ KT1_CASE("FXC-DEATH-MEDIUM", "on water a death leaves foam and no mark; in the a
 	KT1_CHECK(air.marks.empty() && air.s.dying.empty() && air.s.plumes.empty());
 }
 
+KT1_CASE("FXC-WATER-SETS", "a ship whose death plays its own sets gets no second foam cloud over them") {
+	Rig rig;
+	Fx::CritDeath e;
+	e.unit = 78;
+	e.pos = {500, 0, 600};
+	e.medium = Fx::DeathMedium::Water;
+	e.bound = 4.0f;
+	e.mainS = 0.5f;
+	Fx::UnitDefFx def;
+	def.radius = 32;
+	OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, def, 3.0f);
+	rig.Step(3.51f);
+	KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 1u);
+	KT1_CHECK(rig.s.plumes.empty() && rig.book.plumes.empty());
+}
+
 KT1_CASE("FXC-DEBRIS-CAP", "at most 400 debris pieces in one drawn frame") {
 	Rig rig;
 	KT1_CHECK_EQ(Debris(rig.s, rig.c.criteria, rig.c.shake, {0, 0, 0}, 300, 1.0f, 1.0f, 9), 300);

@@ -116,7 +116,7 @@ void MainBlast(Step& st, const DeathRec& d) {
 	}
 	AddShake(st.s, st.env, d.pos, st.shake.death_reach * d.radius, d.radius, st.shake.death_time, st.now);
 	if (!st.env.optional) return;
-	if (d.medium == DeathMedium::Water && !d.deep) WaterMark(st, d);
+	if (d.medium == DeathMedium::Water && !d.deep && !d.sets) WaterMark(st, d);     // a set brings its own foam
 	if (d.structure && d.medium == DeathMedium::Land) StructureCloud(st, d);
 	if (d.smokes) WreckPlumes(st, d);
 }
