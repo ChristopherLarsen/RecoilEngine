@@ -26,8 +26,6 @@ public:
 	bool MidPosition(int32_t unit, float (&pos)[3]) override;
 	int32_t AllyTeam(int32_t unit) override;
 	bool TeamsAllied(int32_t a, int32_t b) override;
-	// Spring.GetUnitsInSphere for a synced full-read handle: the quad field's order, mid points within r, no fakes
-	void UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) override;
 	float ArmourMult(const std::string& armour, const std::string& dtype) override;   // CV().mult (CMB-007)
 	bool ShotPosition(int32_t projectile, float (&p)[3]) override;
 	void DeleteShot(int32_t projectile) override;

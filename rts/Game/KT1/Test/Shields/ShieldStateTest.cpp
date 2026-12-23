@@ -27,13 +27,6 @@ public:
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Position(u, p); }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
-	void UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) override {
-		out.clear();
-		for (const auto& [u, p] : units) {
-			const float dx = p.x - x, dy = p.y - y, dz = p.z - z;
-			if (dx * dx + dy * dy + dz * dz <= r * r) out.push_back(u);
-		}
-	}
 	float ArmourMult(const std::string& a, const std::string& t) override {
 		auto it = armour.find(a + ":" + t);
 		return it == armour.end() ? 1.0f : it->second;
@@ -238,7 +231,7 @@ KT1_CASE("SHD-PARITY-ALLY-SKIP", "shield.lua OnCollisionCheck: own and allied sh
 	}
 }
 
-KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
+KT1_CASE("SHD-BLAST-PAIR", "CMB-010-M: one unit under two bubbles, reached from outside: both stop the blast and pay, the unit is spared (moho/sim/CDamage.cpp:627-692, 702-718, 903-915)") {
 	ShieldState s = Make();
 	World w;
 	w.units[5] = {0, 0, 0, 0, 0};
@@ -249,9 +242,168 @@ KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly 
 	Blast b;
 	b.x = 110; b.z = 60; b.r = 100; b.amount = 300; b.dtype = "kinetic"; b.ally = 1;
 	BlastAbsorb(s, b, 40, w);
-	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
-	KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 700.0f);
+	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 0.0f);
+}
+
+KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a blast on one bubble spills to the allied bubbles overlapping it; one the blast reaches too takes its own hit and no share") {
+	const auto Three = [](World& w) {
+		ShieldState s = Make();
+		w.units[5] = {0, 0, 0, 0, 0};
+		w.units[6] = {-150, 0, 0, 0, 0};   // overlaps 5, out of the blast's reach
+		w.units[7] = {0, 0, -400, 0, 0};   // apart
+		w.units[8] = {0, 0, 150, 1, 1};    // overlaps, the attacker's own side
+		for (int32_t u : {5, 6, 7, 8}) s.UnitCreated(u, BUBBLE);
+		return s;
+	};
+	const auto Shell = [](float x, float amount) {
+		Blast b;
+		b.x = x; b.r = 30; b.amount = amount; b.dtype = "kinetic"; b.ally = 1; b.attacker = 9;
+		return b;
+	};
+	{
+		World w; ShieldState s = Three(w);
+		Blast b = Shell(120, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);    // 0.25 x 200
+		KT1_CHECK_EQ(s.Find(7)->health, 1000.0f);
+		KT1_CHECK_EQ(s.Find(8)->health, 1000.0f);
+		BlastAbsorb(s, b, 40, w);                   // absorbed once, spilled once
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);
+	}
+	{	// it reaches both, whichever comes first: 200 each
+		World w; ShieldState s = Three(w);
+		w.units[6].x = 150; w.units[6].z = 100;
+		Blast b = Shell(110, 200);
+		b.z = -30; b.r = 60;
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 800.0f);
+	}
+	{	// the share of an earlier hit of the same attacker in the same step is given back
+		World w; ShieldState s = Three(w);
+		Hit(s, 6, 100, "kinetic", true, 9, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 975.0f);
+		Blast b = Shell(120, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 900.0f);
+	}
+	{	// more than the bubble has left: its share is of the whole
+		World w; ShieldState s = Three(w);
+		s.Find(5)->health = 100;
+		Blast b = Shell(120, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK(!s.Find(5)->up);
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);    // 0.25 x 200: both parts of the hit spill (moho/sim/CDamage.cpp:869-908)
+	}
+	{	// from inside: hurt and shared as from outside
+		World w; ShieldState s = Three(w);
+		Blast b = Shell(20, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);
+	}
+	{	// by nobody, or of 1 or less: no share
+		for (const bool nobody : {true, false}) {
+			World w; ShieldState s = Three(w);
+			Blast b = Shell(120, nobody ? 200.0f : 1.0f);
+			if (nobody) b.attacker = NONE;
+			BlastAbsorb(s, b, 40, w);
+			KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
+		}
+	}
+}
+
+KT1_CASE("SHD-SPILL-LAUNCHER-GONE", "a blast whose launcher is gone still spills: the projectile itself did it (lua/sim/Projectile.lua:341-347, lua/shield.lua:637-663)") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {-150, 0, 0, 0, 0};    // overlaps 5, out of reach
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Blast b;
+	b.x = 150; b.r = 80; b.amount = 200; b.dtype = "ordinary"; b.ally = 1; b.attacker = 77;   // no such unit
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 950.0f);   // 0.25 x 200
+}
+
+KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds hurts it in full and is not stopped by it (moho/sim/CDamage.cpp:654-661, 859-901); another bubble it reaches takes it") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {0, 0, 210, 0, 0};    // no overlap, its edge 110 from 5
+	w.units[20] = {30, 0, 60, 0, 0};   // under 5
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Blast b;
+	b.z = 90; b.r = 60; b.amount = 300; b.dtype = "kinetic"; b.ally = 1; b.attacker = 9;
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 700.0f);
 	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
+}
+
+KT1_CASE("SHD-NUKE-RING", "a slow warhead's ring (lua/sim/NukeDamage.lua:46-51; moho/sim/CDamage.cpp:627-692, 728-836): a bubble shelters what is under it and is not charged; what it cannot stop breaks it as the ring first reaches it; one that holds the centre does neither") {
+	const auto Ring = [](float amount) {
+		Blast b;
+		b.x = 150; b.r = 80; b.amount = amount; b.dtype = "ordinary"; b.ally = EVERY_ARMY; b.attacker = 9;
+		return b;
+	};
+	const auto Two = [](World& w) {
+		ShieldState s = Make();
+		w.units[5] = {0, 0, 0, 0, 0};       // its edge is 50 from the centre
+		w.units[6] = {-150, 0, 0, 0, 0};    // overlaps 5, out of reach
+		w.units[20] = {80, 0, 0, 0, 0};     // under 5
+		w.units[21] = {130, 0, 0, 0, 0};    // open
+		s.UnitCreated(5, BUBBLE);
+		s.UnitCreated(6, BUBBLE);
+		return s;
+	};
+	{	// the outer zone's: less than the bubble has
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(400);
+		RingAbsorb(s, b, 40, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 400, w), 0.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 21, 400, w), 400.0f);
+	}
+	{	// the core's: 1000 stopped, the rest breaks the bubble and spills
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(3000);
+		RingAbsorb(s, b, 40, 40, w);
+		KT1_CHECK(!s.Find(5)->up);
+		KT1_CHECK_EQ(s.Find(6)->health, 500.0f);   // 0.25 x 2000
+		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 2000.0f);
+	}
+	{	// each of two bubbles over the other's centre shelters it too (CDamage.cpp:702-718)
+		World w; ShieldState s = Two(w);
+		w.units[6] = {-60, 0, 0, 0, 0};
+		Blast b = Ring(2500);
+		b.r = 120;                                 // reaches both: their edges are 50 and 110 from the centre
+		RingAbsorb(s, b, 40, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 500.0f);   // 2500 less 1000 of each
+		KT1_CHECK_EQ(s.Find(6)->health, 500.0f);
+	}
+	{	// the ring's inner edge is past the bubble's: it shelters still, and takes nothing
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(3000);
+		RingAbsorb(s, b, 60, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 2000.0f);
+	}
+	{	// the centre under the bubble
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(3000);
+		b.x = 50;
+		RingAbsorb(s, b, 10, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 3000.0f);
+	}
 }
 
 KT1_CASE("SHD-STATE", "CMB-009 R7, R8, R10: off and carried drop it; back after drain recharge; zero power decays to down") {

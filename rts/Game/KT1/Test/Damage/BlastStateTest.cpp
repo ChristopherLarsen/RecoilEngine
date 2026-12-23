@@ -118,8 +118,10 @@ struct FakeWorld : BlastWorld {
 	void Destroy(int32_t u) override { destroyed.push_back(u); }
 	bool CargoNoBlast(int32_t, int32_t) override { return false; }
 	void CargoFall(int32_t u, int32_t, int32_t, int32_t) override { cargoFell.push_back(u); }
-	int32_t ShieldBlast(const float (&)[3], float, float, int32_t, int32_t) override { return NONE; }
-	float Shelter(int32_t, int32_t, float amount) override { return amount; }
+	bool bubbles = false;                        // every blast is stopped by a bubble
+	int bubblesAsked = 0;
+	int32_t ShieldBlast(const float (&)[3], float, float, int32_t, int32_t) override { ++bubblesAsked; return bubbles ? 1 : NONE; }
+	float Shelter(int32_t, int32_t, float amount) override { return bubbles ? 0 : amount; }
 	void CreditKill(int32_t, int32_t, int32_t attacker, float) override { credited.push_back(attacker); }
 	void CrashTrail(int32_t) override {}
 	void CrashBurst(const float (&)[3]) override {}
@@ -268,6 +270,24 @@ KT1_CASE("SPC-014-R6", "a giant structure's two zones go off at once and add; th
 	KT1_CHECK_EQ(f.state.lastBlast.hits[0].amount, 150.0f);
 	KT1_CHECK_EQ(f.state.lastBlast.radius, 32.0f);
 	KT1_CHECK_EQ(static_cast<int>(f.world.logged.size()), 1);
+}
+
+KT1_CASE("CO16-NUKE-DEATH", "a two-zone structure's death passes through bubbles (DeathNukeWeapon.lua:57-58, NukeDamage.lua:30-31, DamageArea.lua); any other death blast is stopped") {
+	Fixture f(30);
+	f.world.bubbles = true;
+	KT1_CHECK(f.blasts.units[WALLS].passesBubbles && !f.blasts.units[TANK].passesBubbles);
+	f.Add(1, WALLS, 0, 0); f.Add(2, TANK, 1, 10);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, WALLS, 0, NONE, false, false}, 5, f.world);
+	KT1_CHECK_EQ(f.world.bubblesAsked, 0);
+	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 1);
+	KT1_CHECK_EQ(f.state.lastBlast.hits[0].amount, 150.0f);
+	Fixture g(30);
+	g.world.bubbles = true;
+	g.Add(1, TANK, 0, 0); g.Add(2, TANK, 1, 10);
+	BlastUnitDestroyed(g.state, g.Cx(), {1, TANK, 0, NONE, false, false}, 5, g.world);
+	RunBlasts(g.state, g.Cx(), 5 + g.params.beatSteps, g.world);
+	KT1_CHECK_EQ(g.world.bubblesAsked, 1);
+	KT1_CHECK(g.world.adds.empty());
 }
 
 KT1_CASE("DS-000259", "a blast with friendly off (DamageFriendly=false) spares the dying unit's team; the default blast hits every army") {

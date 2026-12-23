@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Map/Ground.h"
@@ -167,17 +168,22 @@ void Silo::DamageFeatures(int32_t owner, const Def& d, const float (&pos)[3], fl
 	}
 }
 
-// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles; allies only when the def is friendly (08-003, DS-000038)
+// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); an instant strategic band bypasses the bubbles, a slow one is met by them (SI::Zone::Slow); allies only when the def is friendly (08-003, DS-000038)
 void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const Def& d = state.Of(w.def);
 	const SI::Zone& zone = b.inner ? d.inner : d.outer;
 	const float pos[3] = {w.x, w.y, w.z};
 	const int32_t owner = Unit(w.owner) != nullptr ? w.owner : -1;   // DESIGN: -1 none
-	ShieldsApi::Nuclear(true);
-	const int32_t blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, *zone.d, w.ally, owner) : 0;
 	const float base = *zone.d;
+	const bool slow = zone.Slow();
+	ShieldsApi::Nuclear(!slow);
+	int32_t blast = 0;
+	if (slow) {
+		const int32_t ally = d.friendly ? Core::Shields::EVERY_ARMY : w.ally;   // PARITY: NukeDamage.lua:46, 49: damageAllies true, so every army's bubbles
+		blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, base, ally, owner) : ShieldsApi::Ring(pos, b.lo * MU, b.hi * MU, base, ally, owner);
+	}
 	for (const int32_t id : InBlast(pos, b.lo, b.hi, MU)) {
-		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
+		const float damage = slow ? ShieldsApi::Shelter(blast, id, base) : base;
 		Damage(w.owner, w.ally, d.friendly, id, damage);   // DS-000038: the def's flag, not always
 	}
 	ShieldsApi::Nuclear(false);
@@ -206,9 +212,9 @@ void Silo::Hit(const Missile& m) {
 		const float pos[3] = {m.x, SI::BurstHeight(CGround::GetHeightReal(m.x, m.z)), m.z};
 		if (m.splitChild) {   // 07-078: split damage through the bubbles, like Deliver's area band; ordinary, no pierce
 			const float radius = d.splitRadius.value_or(0), damage = d.splitDamage.value_or(0);
-			const int32_t owner = Unit(m.owner) != nullptr ? m.owner : -1;   // DESIGN: -1 none
 			Report(m, d, pos, radius);
-			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, owner);
+			// PARITY: its launcher gone, the missile itself did it (lua/sim/Projectile.lua:341-347): the bubbles spill still
+			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, m.owner);
 			for (const int32_t id : InBlast(pos, -1, radius, MU)) Damage(m.owner, m.ally, d.friendly, id, ShieldsApi::Shelter(blast, id, damage));   // DESIGN: -1 the centre too
 			DamageFeatures(m.owner, d, pos, -1, radius, damage);   // DESIGN: -1 the centre too
 			return;

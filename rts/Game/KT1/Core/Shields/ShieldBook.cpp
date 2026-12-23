@@ -113,6 +113,21 @@ Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float
 	return b;
 }
 
+Blast& ShieldBook::NewRing(ShieldState& state, const BlastKey& key, const float (&p)[3], float inner, float r, float amount,
+		const std::string& dtype, int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world) {
+	Blast& b = blasts[key];
+	b = Blast{};
+	b.x = p[0]; b.y = p[1]; b.z = p[2];
+	b.r = r;
+	b.amount = amount;
+	b.dtype = dtype;
+	b.ally = ally;
+	b.attacker = attacker;
+	b.step = step;
+	RingAbsorb(state, b, inner, step, world);
+	return b;
+}
+
 Blast* ShieldBook::ProjectileBlast(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
 	const BlastKey key{BlastKey::Projectile, pro, 0, 0};
 	const auto found = blasts.find(key);
@@ -151,6 +166,18 @@ void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3
 		b = &NewBlast(state, key, at, w->radius, w->Blast(), w->dtype, ally, has ? fl->second.attacker : owner, step, world, weapon);
 	}
 	byShooter[{weapon, owner}] = *b;
+}
+
+void ShieldBook::BurstAt(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, float (&p)[3]) {
+	if (pro < 0) return;
+	const auto known = blasts.find(BlastKey{BlastKey::Projectile, pro, 0, 0});
+	if (known != blasts.end() && known->second.step == step) {
+		p[0] = known->second.x; p[1] = known->second.y; p[2] = known->second.z;
+		return;
+	}
+	const auto fl = flying.find(pro);
+	const ShotDef* w = fl != flying.end() ? Shot(fl->second.weapon) : nullptr;
+	if (w != nullptr) BurstPoint(state, fl->second, *w, world, p);
 }
 
 void ShieldBook::FollowUp(ShieldState& state, int32_t weapon, const float (&p)[3], float r, float amount, int32_t owner,
@@ -192,7 +219,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			const bool bubble = state.defs[hit.s->def].kind == Kind::Bubble;
 			Stopped out{pro, bubble && w->area, {hit.p[0], hit.p[1], hit.p[2]}};
 			float direct = w->OnShield();
-			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches: no spill (R8)
+			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches; each spills (BlastAbsorb)
 				ToSurface(state, *hit.s, world, out.p);
 				byShooter[{p.weapon, p.attacker}] = NewBlast(state, BlastKey{BlastKey::Projectile, pro, 0, 0}, out.p, w->radius,
 					w->Blast(), w->dtype, p.ally, p.attacker, step, world, p.weapon);

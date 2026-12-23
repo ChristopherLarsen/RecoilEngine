@@ -424,9 +424,11 @@ private:
 			if (wdID < 0) return false;
 			const float pos[3] = {p.pos.x, p.pos.y, p.pos.z};
 			const int32_t attacker = p.owner != nullptr ? p.owner->id : NONE;
-			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), pos);   // before its damage: the pulses' centre
+			float burst[3] = {pos[0], pos[1], pos[2]};
+			ShieldsApi::BurstAt(static_cast<int32_t>(p.projectileID), burst);           // stopped by a bubble in this step: its pulses go off there
+			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), burst);   // before its damage: the pulses' centre
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
-			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum,      // cmb_impact_patterns (-9)
+			PatternImpact(state, defs, params, wdID, burst, attacker, gs->frameNum,      // cmb_impact_patterns (-9)
 				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
 			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);   // takes a cluster_visual parent first
 			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();

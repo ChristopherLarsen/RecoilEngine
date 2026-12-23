@@ -12,8 +12,6 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
-#include "Game/KT1/Host/Fakes.h"
-#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
@@ -90,14 +88,6 @@ bool EngineWorld::TeamsAllied(int32_t a, int32_t b) {
 	const CUnit* ua = unitHandler.GetUnit(a);
 	const CUnit* ub = unitHandler.GetUnit(b);
 	return ua != nullptr && ub != nullptr && teamHandler.AlliedTeams(ub->team, ua->team);   // Spring.AreTeamsAllied(a, b) asks it of (b, a)
-}
-void EngineWorld::UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) {
-	out.clear();
-	QuadFieldQuery q;
-	quadField.GetUnitsExactMid(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
-	const float3 c(x, y, z);
-	for (const CUnit* u : *q.units)
-		if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r * r) out.push_back(u->id);
 }
 float EngineWorld::ArmourMult(const std::string& name, const std::string& dtype) {
 	auto c = armour.find(name);

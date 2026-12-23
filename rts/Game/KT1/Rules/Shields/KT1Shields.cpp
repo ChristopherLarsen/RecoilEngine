@@ -677,6 +677,12 @@ public:
 		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, SH::NONE, vsStructure, vsCommand);
 		return seq;
 	}
+	void NativeBurstAt(int32_t projectile, float (&p)[3]) { book.BurstAt(state, projectile, gs->frameNum, world, p); }
+	int32_t NativeRing(const float (&p)[3], float inner, float radius, float damage, int32_t ally, int32_t owner) {
+		const int32_t seq = ++book.blastSeq;
+		book.NewRing(state, {SH::BlastKey::Called, seq, 0, 0}, p, inner, radius, damage, "ordinary", ally, owner, gs->frameNum, world);
+		return seq;
+	}
 	bool NativeRoom(int32_t unit, float& room, float& max, float* perWork) const {
 		if (!SH::Room(state, unit, room, max)) return false;
 		if (perWork != nullptr) *perWork = state.defs[state.Find(unit)->def].AssistPerWork();
@@ -929,6 +935,10 @@ void TakeLook(int32_t unit, std::vector<LookEvent>& out) {
 int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind, float vsStructure, float vsCommand) {
 	ShieldsRule* r = ShieldsRule::Live();
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind, vsStructure, vsCommand) : 0;
+}
+void BurstAt(int32_t projectile, float (&pos)[3]) { if (Active()) ShieldsRule::Live()->NativeBurstAt(projectile, pos); }
+int32_t Ring(const float (&pos)[3], float inner, float radius, float damage, int32_t allyTeam, int32_t owner) {
+	return Active() ? ShieldsRule::Live()->NativeRing(pos, inner, radius, damage, allyTeam, owner) : 0;
 }
 void Nuclear(bool on) { if (Active()) ShieldsRule::Live()->NativeNuclear(on); }
 bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage, const float* heights) {

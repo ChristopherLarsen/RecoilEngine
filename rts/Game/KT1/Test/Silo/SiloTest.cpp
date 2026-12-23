@@ -63,6 +63,7 @@ KT1_CASE("SILO-NUKE-INSTANT", "SPC-002 v3: no spread, each zone is one area hit 
 	Def d;
 	d.inner = {3.77f, 70350.0f, 25, 0.0f};
 	d.outer = {5.03f, 502.5f, 21, 0.0f};
+	KT1_CHECK(!d.inner.Slow() && !d.outer.Slow());   // past the bubbles
 	const std::vector<Band> b = Bands(d, 100, 10);
 	KT1_CHECK(b.size() == 2);
 	KT1_CHECK(b[0].inner && b[0].area && b[0].lo == -1.0f && b[0].hi == 3.77f && b[0].at == 100);
@@ -73,6 +74,7 @@ KT1_CASE("SILO-NUKE-SLOW", "SPC-002 v3: a spread zone is a centre disc then ring
 	Def d;
 	d.inner = {5.65f, 1005001.0f, 25, 12.06f};
 	d.outer = {7.54f, 7537.5f, 21, 5.03f};
+	KT1_CHECK(d.inner.Slow() && d.outer.Slow());     // met by the bubbles
 	const std::vector<Band> b = Bands(d, 100, 10);
 	KT1_CHECK(b.size() == 46);
 	std::vector<Band> in, out;

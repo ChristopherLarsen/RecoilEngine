@@ -29,7 +29,6 @@ public:
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
-	void UnitsInSphere(float, float, float, float, std::vector<int32_t>& out) override { out.clear(); }
 	float ArmourMult(const std::string& a, const std::string& t) override {
 		auto it = armour.find(a + ":" + t);
 		return it == armour.end() ? 1.0f : it->second;
@@ -234,7 +233,7 @@ KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, ar
 	KT1_CHECK((w.deleted == std::vector<int32_t>{10, 13}));
 }
 
-KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast without spill, a unit under it is sheltered, one outside is hit") {
+KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast and spills it (lua/shield.lua:637-663), a unit under it is sheltered, one outside is hit") {
 	ShieldState s = Make();
 	s.defs[BUBBLE].spill = 0.5f;
 	ShieldBook b = Book();
@@ -250,7 +249,7 @@ KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts a
 	w.shots[10].x = 40;
 	b.Crossing(s, 1, w, w);
 	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && w.bursts.count(10) == 1 && w.bursts[10] >= 100 && w.bursts[10] < 101);
-	KT1_CHECK(s.Find(5)->health == 900 && s.Find(9)->health == 1000);
+	KT1_CHECK(s.Find(5)->health == 900 && s.Find(9)->health == 950);   // 0.5 of 100
 	bool stopped = false;
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
 	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 100.0f);
@@ -274,6 +273,39 @@ KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubbl
 	KT1_CHECK(s.Find(5)->health == 900);
 	b.Exploded(s, SHELL, p, 7, 1, 11, 1, w);
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 11, 7}, 100, 1, stopped, w, w), 100.0f);
+}
+
+KT1_CASE("SHD-BURST-AT", "a shot that enters a bubble and lands in the same step: its further blasts and pulses are centred where it burst, at the surface, and charge the bubble; one fired from inside stays") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {200, 0, 0, 0};
+	w.shots[11] = {80, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	b.Created(s, 11, 7, 1, SHELL, w, w);
+	const float p[3] = {40, 0, 0};
+	const auto At = [&](int32_t pro, int32_t step) {
+		float at[3] = {p[0], p[1], p[2]};
+		b.BurstAt(s, pro, step, w, at);
+		return at[0];
+	};
+	const float early = At(10, 1);                                  // asked before the shields saw the explosion
+	KT1_CHECK(early >= 100 && early < 101);
+	b.Exploded(s, SHELL, p, 7, 1, 10, 1, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+	KT1_CHECK_EQ(At(10, 1), early);                                 // and after
+	b.Destroyed(s, 10, 1, w, w);
+	KT1_CHECK_EQ(At(10, 1), early);                                 // and when the shot is gone
+	KT1_CHECK_EQ(At(10, 2), 40.0f);                                 // another step's: an id used again
+	KT1_CHECK_EQ(At(11, 1), 40.0f);
+	KT1_CHECK_EQ(At(NONE, 1), 40.0f);
+	const float at[3] = {early, 0, 0};
+	b.NewBlast(s, {BlastKey::Called, 1, 0, 0}, at, 30, 200, "overcharge", 1, 7, 1, w);   // the overcharge's own blast
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	b.FollowUp(s, SHELL, at, 30, 50, 7, 1, 12, w);                  // a later pulse
+	KT1_CHECK_EQ(s.Find(5)->health, 650.0f);
 }
 
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
@@ -314,7 +346,7 @@ KT1_CASE("SHD-BOOK-IDS", "08-032/033: do not borrow shelter from a previous even
 		KT1_CHECK(!stopped);
 		b.Destroyed(s, id, 10, w, w);
 	}
-	KT1_CHECK(s.Find(5)->health == 700);
+	KT1_CHECK(s.Find(5)->health == 700);   // the two shells burst inside it: 100 each, and nothing under it is spared
 }
 
 KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blast of its own, by its own amount, not the shot's blast") {
