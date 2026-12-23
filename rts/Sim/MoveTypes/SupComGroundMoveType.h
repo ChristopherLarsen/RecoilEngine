@@ -278,7 +278,6 @@ private:
 	/// 03-023: recompute the cached role from the def (a load constructs through the null-owner bind, not this one's ctor body)
 	void RefreshPriorityRole();
 	KT1::Core::Move::HeadOn HeadOnPartOf(const KT1::Core::Move::PriorityFacts& own, const CUnit* u, const CSupComGroundMoveType* mt) const;   ///< MO3
-	bool Arriving() const;   ///< within 4 footprints of its goal
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way
