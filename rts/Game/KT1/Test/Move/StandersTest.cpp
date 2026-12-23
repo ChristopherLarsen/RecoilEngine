@@ -123,3 +123,7 @@ KT1_CASE("PTH-002-I-ROUND-BEND", "on a way that bends the way round is judged up
 	KT1_CHECK_EQ(FarthestSeen(0, sees, all), -1);
 	KT1_CHECK_EQ(FarthestSeen(4, [](int) { return false; }, all), -1);
 }
+
+KT1_RATE_CASE("PTH-002-RETURN-DELAY", "a unit that made way waits the original's 30 ticks, three seconds, before it goes back") {
+	KT1_CHECK_EQ(YieldReturnSteps(testCase.StepsPerSecond()), 3 * testCase.StepsPerSecond());
+}
