@@ -2,6 +2,8 @@
 #ifndef KT1_CORE_CARRY_ATTACHMENT_H
 #define KT1_CORE_CARRY_ATTACHMENT_H
 
+#include <cmath>
+
 namespace KT1::Core::Carry {
 
 // Even a forced transfer must leave the attachment graph acyclic. Reject a malformed parent chain too.
@@ -21,6 +23,13 @@ bool CanAttach(const Entity* parent, const Entity* child) {
 // issuer's own commanded units) and the sim's OkayToMessWith check on command units: no path loads an ally's or enemy's unit.
 // Forced transfers (gifts of a loaded transport) do not pass through here.
 inline bool MayLoad(int transporteeTeam, int transporterTeam) { return transporteeTeam == transporterTeam; }
+
+// MO10 (PARITY:faf-re CUnitCallTransport.cpp:266-298): the share of the way from the ground to the attach point at share k of the time
+inline float BoardEase(float k) {
+	if (k <= 0) return 0;
+	if (k >= 1) return 1;
+	return 0.5f - 0.5f * std::cos(3.14159265f * k);
+}
 
 // DS-000257 (PARITY: faf-re TransportCanCarryUnit and the hover order of CWldSession): a carrier or an air pad takes only
 // aircraft that may use air staging, a slot transport takes no aircraft. A unit that is neither is left to the engine.

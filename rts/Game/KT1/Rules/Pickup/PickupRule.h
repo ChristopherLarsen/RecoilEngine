@@ -43,8 +43,9 @@ public:
 	Core::Pickup::State state;
 	std::map<int32_t, float> attachDist;   // ORD-013 C: cargo -> the distance at its hand-over step (elmos); read by tests, not saved
 
+	const Core::Pickup::Kind* KindOf(const CUnit* t) const;   // its def's pickup values, or null
+
 private:
-	const Core::Pickup::Kind* KindOf(const CUnit* t) const;
 	const CUnit* WaitingFerry(int32_t marker, const CUnit& rider) const;   // UI-GAP-024 v6 R7: waiting with room
 	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
 	void Forget(int32_t transport, int32_t cargo, bool stop);

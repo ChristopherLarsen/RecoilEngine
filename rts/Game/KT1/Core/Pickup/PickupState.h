@@ -16,14 +16,18 @@
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board)
 
 // The two boarding phases keep the original travel plan in the saved way field.
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
 
 struct Kind {   // a transport def's, elmos
 	float reach = 0, walk = 0;
-	template<class A> void Walk(A& a) { a(reach, walk); }
+	// MO10 (PARITY:faf-re CUnitCallTransport.cpp:234-255): riders this near rise together once the transport is at the pickup
+	// point; twice the transport's longer footprint side
+	float board = 0;
+	template<class A> void Walk(A& a) { a(reach, walk, board); }
+	bool Boards(float distance, bool transportThere) const { return distance <= reach || (transportThere && distance <= board); }
 };
 struct Member {
 	int32_t unit = 0, way = NONE, bestAt = 0;
@@ -39,12 +43,13 @@ struct Member {
 		waits = false;
 		return true;
 	}
+	bool Boarding() const { return way == BOARD_WALK || way == BOARD_STAY; }
 	int32_t Travel() const { return way == BOARD_WALK ? WALK : way == BOARD_STAY ? STAY : way; }
 	void HandedOver() { way = Travel() == WALK ? BOARD_WALK : BOARD_STAY; }
 	void CancelRetry() { way = Travel(); }
 	// 13-075: one more attempt if the engine dropped our first load.
 	bool Retry(bool sameJob, bool eligible, float distance, float reach) {
-		const bool handed = way == BOARD_WALK || way == BOARD_STAY;
+		const bool handed = Boarding();
 		CancelRetry();
 		return handed && sameJob && eligible && distance <= reach;
 	}
@@ -97,7 +102,9 @@ struct State {
 	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders); }
 };
 
-// D1: the pickup point for a transport at (tx, tz) and the cargo's places; its second: the cargo's way
+// D1: the pickup point for a transport at (tx, tz) and the cargo's places; its second: the cargo's way.
+// MO10 (PARITY:faf-re CUnitLoadUnits.cpp:451-458, 612-624): the riders' mean place; a transport that stands down with that point
+// within `walk` of it stays where it is, and the riders come. `walk` 0: it flies, and always goes to the point
 struct Plan {
 	float x = 0, z = 0;
 	int32_t way = WALK;

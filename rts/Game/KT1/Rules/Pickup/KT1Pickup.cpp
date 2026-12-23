@@ -32,6 +32,7 @@
 #include "Lua/LuaPathFinder.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -109,6 +110,11 @@ std::vector<std::pair<int32_t, Command>> Look(const CUnit& u, bool frontGroup = 
 		out.emplace_back(static_cast<int32_t>(o.GetTag()), o);
 	}
 	return out;
+}
+// MO10: a transport in the air goes to its riders; one that stands down (and one on a ferry route, which waits beside its marker) may stay
+bool Flying(const CUnit& t) {
+	const auto* am = dynamic_cast<const AAirMoveType*>(t.moveType);
+	return am != nullptr && am->aircraftState != AAirMoveType::AIRCRAFT_LANDED && !Orders::HasFerry(Doors::Now(), t.id);
 }
 bool Fits(const CUnit& t, const CUnit& c) { const Carry* r = Carry::Find(); return r == nullptr || r->FitsCargo(t, c); }
 } // namespace
@@ -225,7 +231,7 @@ void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers se
 		at.emplace_back(c != nullptr ? c->pos.x : 0.0f, c != nullptr ? c->pos.z : 0.0f);
 	}
 	if (at.empty()) return;
-	const PK::Plan p = PK::PointFor(transport->pos.x, transport->pos.z, at, kind->walk);
+	const PK::Plan p = PK::PointFor(transport->pos.x, transport->pos.z, at, Flying(*transport) ? 0.0f : kind->walk);
 	state.jobs[t].px = p.x;
 	state.jobs[t].pz = p.z;
 	for (size_t i = 0; state.jobs.count(t) > 0 && i < state.jobs[t].seq.size(); ++i) {
@@ -426,6 +432,23 @@ bool Pickup::Loading(int32_t t, int32_t c) {
 	return it != state.jobs.end() && it->second.Of(c) != nullptr;
 }
 
+bool PickupApi::HandedOver(int32_t t, int32_t c) {
+	Pickup* r = Pickup::Find();
+	if (r == nullptr) return false;
+	const auto it = r->state.jobs.find(t);
+	const PK::Member* m = it != r->state.jobs.end() ? it->second.Of(c) : nullptr;
+	const PK::Kind* kind = r->KindOf(Doors::Unit(t));
+	return m != nullptr && kind != nullptr && m->Boarding() && Dist(Doors::Unit(t), Doors::Unit(c)) <= std::max(kind->reach, kind->board);
+}
+
+std::vector<int32_t> PickupApi::BoardWith(int32_t t, int32_t c) {
+	std::vector<int32_t> out;
+	Pickup* r = Pickup::Find();
+	if (r == nullptr || !HandedOver(t, c)) return out;
+	for (const PK::Member& m : r->state.jobs[t].seq) if (m.unit != c && HandedOver(t, m.unit)) out.push_back(m.unit);
+	return out;
+}
+
 bool Pickup::Loaded(int32_t c, int32_t t) {
 	const auto it = state.jobOf.find(c);
 	if (it == state.jobOf.end() || it->second != t) return false;
@@ -517,7 +540,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 			const auto job = state.jobs.find(id);
 			PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(seq[i]);
 			const bool eligible = c->GetTransporter() == nullptr && c->team == t->team && !c->beingBuilt && Fits(*t, *c);
-			if (m != nullptr && m->Retry(sameJob, eligible, Dist(t, c), handReach)) {
+			if (m != nullptr && m->Retry(sameJob, eligible, Dist(t, c), std::max(handReach, kind->board))) {
 				Give(*t, CMD_INSERT, {0.0f, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(seq[i])}, ALT_KEY);
 				retried = true;
 			} else Forget(id, seq[i], true);
@@ -548,6 +571,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 		return;
 	}
 	const bool there = Goal(*t, state.jobs[id], reach, f);
+	const bool ready = there || (Orders::HasFerry(Doors::Now(), id) && t->speed.SqLength2D() <= FERRY_STILL * FERRY_STILL);
 	seq.clear();
 	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
 	// R3: below the transport, hand over; UI-GAP-024 v6 R7: every unit there in the same step, in job order, so the
@@ -556,7 +580,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 	std::vector<int32_t> handedNow;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
-		if (d > handReach) continue;
+		if (d > handReach && !kind->Boards(d, ready)) continue;
 		const auto job = state.jobs.find(id);
 		PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(c);
 		if (m == nullptr || m->waits) continue;

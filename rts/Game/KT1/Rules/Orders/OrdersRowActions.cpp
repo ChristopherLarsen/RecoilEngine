@@ -402,6 +402,17 @@ void LoadTransportTimes(const CO::RuleSave& in) {
 	for (const CO::TransportHand& t : in.transport) Handed().emplace_back(t.handed, t.times);
 }
 
+namespace {
+// a load of another unit still queued for this trip
+bool MoreLoads(const CUnit& transport, int cargo) {
+	for (const Command& c : transport.commandAI->commandQue) {
+		if (c.GetID() == CMD_UNLOAD_UNITS || c.GetID() == CMD_UNLOAD_UNIT) return false;
+		if ((c.GetID() == CMD_LOAD_UNITS || c.GetID() == CO::CUSTOM_PICKUP) && c.GetNumParams() == 1 && static_cast<int>(c.GetParam(0)) != cargo) return true;
+	}
+	return false;
+}
+} // namespace
+
 bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAllows, int frame) {
 	CO::State* state = nullptr;
 	Slot slot{};
@@ -420,7 +431,8 @@ bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAll
 	const bool ferry = state->ferry[slot].active;
 	const CO::Step start = CO::OrderStart(state->orderClock[slot], CO::ClockKind::Load, frame, ferry || facts.Has(CO::DefFlag::UnloadAll));
 	if (!CO::AskLoad(state->loading[slot], cargo.id, frame, start, times.loadS, p)) return false;
-	if (!ferry) state->orderClock[slot] = CO::OrderClock{};
+	// MO10: the clock stays for the rest of the load, so a rider after the first waits no load time of its own
+	if (!ferry && !MoreLoads(transport, cargo.id)) state->orderClock[slot] = CO::OrderClock{};
 	return true;
 }
 

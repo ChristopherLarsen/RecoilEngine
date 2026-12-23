@@ -180,6 +180,20 @@ KT1_CASE("FERRY-LEAVE", "13-030/032: released or transferred units leave every q
 	KT1_CHECK(Orders::FirstFerry(s, 7) == 13);
 }
 
+KT1_CASE("PICKUP-RISE-TOGETHER", "MO10: a transport at the pickup point takes every rider within twice its footprint; one on the ground stays down for riders within 25") {
+	const Pickup::Kind t1{3.2f, 200, 64};
+	KT1_CHECK(t1.Boards(60, true) && !t1.Boards(60, false) && !t1.Boards(70, true) && t1.Boards(3, false));
+	const std::vector<std::pair<float, float>> two{{100, 0}, {200, 0}}, one{{100, 0}};
+	Pickup::Plan p = Pickup::PointFor(0, 0, two, 200);
+	KT1_CHECK(p.x == 0 && p.way == Pickup::WALK);        // down, the mean within reach: the riders come
+	p = Pickup::PointFor(0, 0, two, 0);
+	KT1_CHECK(p.x == 150 && p.way == Pickup::WALK);      // in the air: it goes to the mean
+	p = Pickup::PointFor(0, 0, two, 100);
+	KT1_CHECK(p.x == 150 && p.way == Pickup::WALK);
+	p = Pickup::PointFor(0, 0, one, 0);
+	KT1_CHECK(p.x == 100 && p.way == Pickup::STAY);      // a lone rider waits where it stands
+}
+
 KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {
 	Orders::State s;
 	const auto aboard = [](int u, int) { return u != 5; };

@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
+#include "Game/KT1/Rules/Pickup/PickupApi.h" // KT1 hook: MO10 the riders of one load rise together
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
 #include "Lua/SupComTargeting.h" // supcom
@@ -1823,6 +1824,10 @@ void CMobileCAI::ExecuteLoadUnits(Command& c)
 
 					if (am != nullptr) {
 						// handle air transports differently
+						if (KT1::PickupApi::HandedOver(owner->id, unit->id)) {   // KT1 hook MO10: it waits below, the transport stays put
+							wantedPos.x = owner->pos.x;
+							wantedPos.z = owner->pos.z;
+						}
 						wantedPos.y = TransporteeWantedHeight(owner, wantedPos, unit);
 
 						// calls am->StartMoving() which sets forceHeading to false (and also
@@ -1848,9 +1853,20 @@ void CMobileCAI::ExecuteLoadUnits(Command& c)
 						am->SetAllowLanding(false);
 						am->SetWantedAltitude(0.0f);
 
+						const std::vector<int32_t> together = KT1::PickupApi::BoardWith(owner->id, unit->id);
 						owner->script->BeginTransport(unit);
 						SetTransportee(nullptr);
 						owner->AttachUnit(unit, owner->script->QueryTransport(unit));
+
+						// KT1 hook MO10 (PARITY:faf-re CUnitCallTransport.cpp:234-298): no queue; every rider below rises in this step.
+						// Their own queued loads then end by themselves
+						for (const int32_t id: together) {
+							CUnit* rider = unitHandler.GetUnit(id);
+							if (rider == nullptr || rider->isDead || !owner->CanTransport(rider))
+								continue;
+							owner->script->BeginTransport(rider);
+							owner->AttachUnit(rider, owner->script->QueryTransport(rider));
+						}
 
 						StopMoveAndFinishCommand();
 					} else {
