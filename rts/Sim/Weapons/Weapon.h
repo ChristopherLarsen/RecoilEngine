@@ -239,6 +239,8 @@ public:
 	float kt1SprayMoving;
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
+	bool kt1BeamEndsOnLoss = false;         // KT1: customParams.beam_ends_on_target_loss, a timed beam (FiringSpread.h BeamGoesOut)
+	void Kt1PutBeamOut();
 	int kt1AimedKey;                        // KT1: the target the aim script was last asked for (AimKey)
 	float kt1ReaimStepSq;                   // KT1 DS-000108: the bearing change that asks for a new aim (ReaimStepSq; -1: stock)
 	float3 kt1AimedLocal;                   // KT1 DS-000108: the direction last asked for, in the hull's frame
