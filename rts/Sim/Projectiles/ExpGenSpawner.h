@@ -21,6 +21,7 @@ public:
 	void SetHitEnd(KT1::Core::Projectiles::HitEnd end) override;   // KT1 hook
 
 	int GetProjectilesCount() const override { return 0; }
+	int FitRoom(int) override { return 0; }   // KT1 hook: no particle itself
 
 	static bool GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo);
 

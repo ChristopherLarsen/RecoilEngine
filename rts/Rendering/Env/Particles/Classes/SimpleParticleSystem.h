@@ -26,6 +26,7 @@ public:
 	void Init(const CUnit* owner, const float3& offset) override;
 
 	int GetProjectilesCount() const override;
+	int FitRoom(int room) override;   // KT1 hook
 
 	static bool GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo);
 

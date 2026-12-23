@@ -1,0 +1,46 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// What comes out near the particle limit, worked by hand from the original's pool (faf-re particles/ParticleRenderBuckets.cpp:560-633).
+
+#include "Game/KT1/Core/Projectiles/ParticleRoom.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Projectiles;
+
+// one layer of a hit; adds what came out to the living
+int LayerOut(int limit, int& living, int wanted) {
+	const int room = ParticleRoom(limit, living);
+	const int out = LayerLetIn(false, limit, room) ? ParticlesLetIn(wanted, room) : 0;
+	living += out;
+	return out;
+}
+} // namespace
+
+KT1_CASE("PRJ-ROOM-NOT-FULL", "nothing is refused while there is room") {
+	int living = 900;
+	KT1_CHECK_EQ(LayerOut(1000, living, 60), 60);
+	KT1_CHECK_EQ(LayerOut(1000, living, 40), 40);
+	KT1_CHECK_EQ(living, 1000);
+}
+
+KT1_CASE("PRJ-ROOM-FULL", "only what does not fit is dropped, and the limit is never passed") {
+	int living = 950;
+	KT1_CHECK_EQ(LayerOut(1000, living, 160), 50);
+	KT1_CHECK_EQ(LayerOut(1000, living, 20), 0);
+	KT1_CHECK_EQ(living, 1000);
+	KT1_CHECK_EQ(ParticleRoom(1000, 1200), 0);   // the limit was lowered: what lives stays, nothing new
+	KT1_CHECK_EQ(ParticlesLetIn(5, -3), 0);
+}
+
+KT1_CASE("PRJ-ROOM-AGAIN", "room that is made is used at once by the next layer of the same hit") {
+	int living = 1000;
+	KT1_CHECK_EQ(LayerOut(1000, living, 30), 0);
+	living -= 25;
+	KT1_CHECK_EQ(LayerOut(1000, living, 30), 25);
+}
+
+KT1_CASE("PRJ-ROOM-EMITTER", "a layer that starts others later is made when all is full, but not when particles are off") {
+	KT1_CHECK(LayerLetIn(true, 1000, 0));
+	KT1_CHECK(!LayerLetIn(false, 1000, 0));
+	KT1_CHECK(!LayerLetIn(true, 0, 0));
+}

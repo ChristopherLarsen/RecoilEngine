@@ -27,6 +27,7 @@ public:
 	~CExpGenSpawnable() override;
 	virtual void Init(const CUnit* owner, const float3& offset);
 	virtual void SetHitEnd(KT1::Core::Projectiles::HitEnd) {}   // KT1 hook: the hit its effect shows; before Init
+	virtual int FitRoom(int) { return 1; }   // KT1 hook: makes it fit this many particles, 1 or more; how many it takes; before Init
 	virtual void SetWaterSurface(float) {}   // KT1 hook: a layer with atSurface over water, the water's level; before Init
 
 	static bool GetSpawnableMemberInfo(const std::string& spawnableName, SExpGenSpawnableMemberInfo& memberInfo);
