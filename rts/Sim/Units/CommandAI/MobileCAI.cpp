@@ -559,8 +559,11 @@ void CMobileCAI::ExecuteMove(Command& c)
 	// compare against the moveType's own (possibly extended)
 	// goal radius to determine if we can finish the command
 	if (sqGoalDist < Square(moveType->GetGoalRadius(1.0f)) || moveType->IsAtGoal()) {
-		if (!HasMoreMoveCommands())
+		if (!HasMoreMoveCommands()) {
+			if (moveType->BrakesAhead())   // KT1 hook: MOV-003 R2, it comes to rest at the goal, not short of it
+				return;
 			StopMove();
+		}
 
 		FinishCommand();
 		return;
