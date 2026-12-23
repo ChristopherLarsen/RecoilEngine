@@ -170,6 +170,8 @@ protected:
 		bool atGround = false;
 		/// KT1 hook: not made higher over the ground than this in elmos (CEG key "maxHeight"); <= 0 = at every height. Graphics only.
 		float maxHeight = 0.0f;
+		/// KT1 hook: made out of view and in fog too (CEG key "madeUnseen"), as an emitter of the original with EmitIfVisible = false. Graphics only.
+		bool madeUnseen = false;
 
 		/// parsed explosion script code
 		std::vector<char> code;
