@@ -248,7 +248,7 @@ void GameMenu::Open(int recallVote) {
 	const bool replay = M::Replay(), several = Several(), paused = M::Paused();
 	std::vector<Item> items;
 	const auto action = [this](const char* name) { return [this, name] { host.Ask("action", {Value(name)}); }; };
-	const bool resume = paused && (replay || !M::Spectating());
+	const bool resume = paused && (replay || !several || !M::Spectating());   // a lone observer runs the match
 	if (resume) items.push_back({"game.resume", [this] {
 		// Another player may already have resumed while the menu was open. Use the HUD's normal resume rules.
 		if (M::Paused()) host.Ask("action", {Value("pausegame")});
@@ -292,8 +292,13 @@ void GameMenu::Banner() {
 	const auto how = How();
 	const bool known = outcome == "victory" || outcome == "draw";
 	const auto word = T(M::Replay() ? "game.replay_over" : known ? "game." + outcome : outcome == "defeat" ? "game.defeated" : "game.match_over");
+	std::string names;                         // an observer has no result of their own: say whose match it was
+	if (M::Watches()) for (const auto& army: M::Armies()) {
+		if (!army.gaia && std::find(winners.begin(), winners.end(), army.allyTeam) != winners.end()) names += (names.empty() ? "" : ", ") + army.name;
+	}
 	banner.On("ig-results", [this] { host.Confirm(T("game.results"), T("game.results_text"), T("game.show_results"), [this] { Results(); }); });
 	banner.Html(std::string("<div class=\"fe-result ") + Colour(outcome) + "\">" + Esc(word) + "</div>" + (how.empty() ? std::string() : "<div class=\"fe-note\">" + TE("game.end_how." + how) + "</div>")
+		+ (names.empty() ? std::string() : "<div class=\"fe-note\">" + Esc(T("game.won_by", One(names))) + "</div>")
 		+ "<div class=\"fe-note\">" + T("game.keep_watching") + "</div>" + Button("ig-results", T("game.results"), "primary"));
 	host.Class("ig-banner", "hidden", false);
 }

@@ -32,11 +32,11 @@ struct Army {
 	const Slot* s = nullptr;
 	int Alliance() const { return s->team == 0 ? slot : s->team; }
 };
-// the occupied slots in order, the player's first (team 0); none without the player's
+// the occupied slots in order, the player's first (team 0); none without the player's, unless the player watches
 inline std::vector<Army> Occupied(const Config& cfg) {
 	std::vector<Army> list;
 	for (int i = 0; i < cfg.Count(); ++i) if (cfg.slots[i].kind == "me") list.assign(1, {i + 1, &cfg.slots[i]});
-	if (list.empty()) return list;
+	if (list.empty() && !cfg.watch) return list;
 	for (int i = 0; i < cfg.Count(); ++i)
 		if (cfg.slots[i].kind == "ai" || cfg.slots[i].kind == "human") list.push_back({i + 1, &cfg.slots[i]});
 	return list;
@@ -50,10 +50,11 @@ struct Verdict {
 // match rules never end a Sandbox match by themselves (victory_mode "open"), so a lone army neither wins nor loses.
 // A room, a competitive or any non-Sandbox start still needs an opponent.
 inline bool SoloSandbox(const Config& cfg, bool local) {
-	return local && cfg.Option("m1_victory") == "sandbox" && Occupied(cfg).size() == 1;
+	return local && !cfg.watch && cfg.Option("m1_victory") == "sandbox" && Occupied(cfg).size() == 1;
 }
 inline Verdict Check(const Config& cfg, const Catalog& catalog, bool local = false) {
 	const auto list = Occupied(cfg);
+	if (cfg.watch && list.size() < 2) return {false, "launch.need_armies", ""};
 	if (list.empty()) return {false, "launch.need_self", ""};
 	const bool solo = SoloSandbox(cfg, local);
 	if (list.size() < 2 && !solo) return {false, "launch.need_opponent", ""};

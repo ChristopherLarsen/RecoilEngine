@@ -5,11 +5,13 @@
 #define KT1_RULES_UNITSCRIPT_API_H
 
 #include <cstdint>
+#include <vector>
 
 #include "System/float3.h"
 
 #include "Game/KT1/Rules/UnitAnim/UnitAnimConfig.h"
 
+class CFeature;
 class CUnit;
 
 namespace KT1::UnitScripts {
@@ -21,6 +23,9 @@ int UnitCount();                      // the units it was made from
 void SetDeathPose(int32_t unit, float rx, float rz);                // the pose its death ends in
 void ClearDeathPose(int32_t unit);                                   // it dies without one (its id may have been another's)
 bool TakeDeathPose(int32_t unit, float& rx, float& rz);             // once; false: none
+// A model's own death clip ends in a pose of every piece, and the wreck, drawn with the same model, lies in it (UnitScript::WreckPose).
+void KeepWreckPose(const CUnit& unit, std::vector<float> pose);     // the hull goes; its wreck may come after it. Empty: nothing
+bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck);         // false: no death clip, or another model
 // where a mobile factory's product stands while it is made, and whether the clip that opens the bay over it has ended; false: no bay
 bool ProductBay(const CUnit& maker, float3& at, bool& open);
 

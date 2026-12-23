@@ -64,8 +64,13 @@ struct Config {
 	std::vector<Slot> slots;
 	std::map<std::string, Value> options, mapOptions;
 	int port = 0;                       // a lobby game's port; 0: none
+	bool watch = false;                 // the local seat has no army: this player observes the match
 
 	int Count() const { return static_cast<int>(slots.size()); }
+	int Own() const {                   // the local player's slot, from 0; -1: none
+		const auto s = std::find_if(slots.begin(), slots.end(), [](const Slot& o) { return o.kind == "me"; });
+		return s == slots.end() ? -1 : static_cast<int>(s - slots.begin());
+	}
 	int Armies() const { return static_cast<int>(std::count_if(slots.begin(), slots.end(), [](const Slot& s) { return s.Army(); })); }
 	std::string Option(const std::string& key) const {
 		const auto o = options.find(key);
@@ -84,6 +89,7 @@ struct Config {
 		out.Set("options", Fields(options));
 		out.Set("mapOptions", Fields(mapOptions));
 		if (port != 0) out.Set("port", port);
+		if (watch) out.Set("watch", true);
 		return out;
 	}
 	static Config FromValue(const Value& v) {
@@ -94,6 +100,7 @@ struct Config {
 		out.options = ToFields(v.At("options"));
 		out.mapOptions = ToFields(v.At("mapOptions"));
 		out.port = v.At("port").Int(0);
+		out.watch = v.At("watch").Truthy() && out.Own() < 0;   // a seat with an army wins
 		return out;
 	}
 
@@ -166,9 +173,10 @@ public:
 		}
 		for (const auto& o: options) if (const auto v = old.options.find(o.key); v != old.options.end()) c.options[o.key] = v->second;
 		Defaults(c);
-		if (!me) c.slots[0].kind = "me";
+		c.watch = old.watch && !me;
+		if (!me && !c.watch) c.slots[0].kind = "me";
 		ResolveStarts(c, map);
-		ResolveColours(c, me ? nullptr : &c.slots[0]);
+		ResolveColours(c, me || c.watch ? nullptr : &c.slots[0]);
 		return c;
 	}
 	void ResizeSlots() {
@@ -192,6 +200,7 @@ public:
 		if (s.kind == "me" && label != "Me") return;
 		const bool wasAI = s.kind == "ai";
 		if (label == "Me") for (auto& o: cfg.slots) if (o.kind == "me" && &o != &s) o.kind = "open";
+		if (label == "Me") cfg.watch = false;
 		s.kind = label == "Me" ? "me" : label == "Remote" ? "human" : label == "Open" ? "open" : label == "Closed" ? "closed" : "ai";
 		if (s.kind == "ai") {
 			s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
@@ -200,14 +209,46 @@ public:
 		ResolveColours(cfg, &s);
 		AutoTeams(cfg.Option("auto_teams"));
 	}
+	// PARITY: lobby.lua becomeObserver: the player's slot opens, and an observer takes the first open slot; false: none is open
+	bool Watch(bool on) {
+		if (on == cfg.watch) return true;
+		if (on) {
+			if (const int own = cfg.Own(); own >= 0) cfg.slots[own].kind = "open";
+			cfg.watch = true;
+			AutoTeams(cfg.Option("auto_teams"));
+			return true;
+		}
+		for (int i = 0; i < cfg.Count(); ++i) {
+			if (cfg.slots[i].kind != "open") continue;
+			SetOccupant(i, "Me");
+			return true;
+		}
+		return false;
+	}
+	// PARITY: lobby.lua AIFillButton: every open slot gets a computer army of the room's level with a random faction; closed slots stay
+	void FillWithAi() {
+		for (auto& s: cfg.slots) {
+			if (s.kind != "open") continue;
+			s.kind = "ai";
+			s.difficulty = cfg.Option("ai_difficulty") == "cheating" ? "cheating" : "normal";
+			s.level = cfg.Option("ai_level");
+			s.faction = "Random";
+			ResolveColours(cfg, &s);
+		}
+		AutoTeams(cfg.Option("auto_teams"));
+	}
+	void ClearAi() {
+		for (auto& s: cfg.slots) if (s.kind == "ai") s.kind = "open";
+	}
 	void AutoTeams(const std::string& mode) {
 		if (mode.empty() || mode == "off") return;
 		if (mode == "top vs bottom" || mode == "left vs right" || mode == "odd vs even") return SideTeams(mode);
 		const int n = cfg.Armies();
-		int k = 0;
+		int k = 0, lead = cfg.Own();   // while watching the first army stands in for the player's
+		for (int i = 0; cfg.watch && lead < 0 && i < cfg.Count(); ++i) if (cfg.slots[i].Army()) lead = i;
 		for (int i = 1; i <= cfg.Count(); ++i) {
 			auto& s = cfg.slots[i - 1];
-			if (s.kind == "me") s.team = 1;
+			if (i - 1 == lead) s.team = 1;
 			else if (s.Army()) {
 				++k;
 				if (mode == "me against all") s.team = 2;

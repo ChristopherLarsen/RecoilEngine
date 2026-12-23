@@ -96,6 +96,16 @@ void Skirmish::Place(int position) {
 	Changed();
 }
 
+void Skirmish::Watch() {
+	if (!setup.Watch(!setup.cfg.watch)) {
+		message = T("skirmish.no_open_slot");
+		return Render();
+	}
+	palette = -1;
+	host.Echo(setup.cfg.watch ? "seat: watch only" : "seat: an army");
+	Changed();
+}
+
 // KT1 launch speed: load the picked map's models while the player sets up; Launch waits for 100%
 void Skirmish::Update(float) {
 	th.Update();
@@ -122,7 +132,7 @@ void Skirmish::Start() {
 	}
 	if (F::RandomAtStart(setup.cfg) && !RandomMap()) return;
 	Remember();
-	host.Echo("starting skirmish: " + setup.cfg.map + ", " + std::to_string(setup.cfg.Armies()) + " armies");
+	host.Echo("starting skirmish: " + setup.cfg.map + ", " + std::to_string(setup.cfg.Armies()) + " armies" + (setup.cfg.watch ? ", watching" : ""));
 	host.Toast(T("skirmish.starting"), Look::STARTING);
 	const auto& catalog = host.data.Catalog();
 	const auto out = F::ForStart(setup.cfg, catalog);
@@ -258,6 +268,12 @@ std::vector<Value> Skirmish::Call(const std::string& name, const std::vector<Val
 		Render();
 	} else if (name == "StepMap") StepMap(first.Int(1));
 	else if (name == "RandomMap") RandomMap();
+	else if (name == "Watch") {
+		if (setup.cfg.watch != first.Truthy()) Watch();
+	} else if (name == "FillAi") {
+		setup.FillWithAi();
+		Changed();
+	}
 	else if (name == "Start") Start();
 	else if (name == "Hover") {
 		if (const auto h = hooks.find(first.Str()); h != hooks.end()) h->second();

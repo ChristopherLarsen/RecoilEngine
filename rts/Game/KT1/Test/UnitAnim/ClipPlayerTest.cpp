@@ -165,18 +165,20 @@ KT1_CASE("ANM-CLIP-HOLD", "a clip played once keeps its last pose, and one that 
 	KT1_CHECK(h.time > 0.0f);
 }
 
-KT1_CASE("ANM-CLIP-BLEND", "a clip that takes over starts at the pose it finds and is its own after a tenth of a second") {
-	Clip clip = Make(2.0f);
-	clip.tracks.push_back({4, 1, false, {{0.0f, 0.0f}, {2.0f, 0.0f}}});
+KT1_CASE("ANM-CLIP-BLEND", "a clip that takes over starts at the pose it finds: that pose fades, a turn about the upright axis stays") {
+	Clip clip = Make(2.0f);   // piece 3 pitches to 90 degrees
+	clip.tracks.push_back({4, 1, false, {{0.0f, 0.0f}, {2.0f, -10.0f}}});
+	clip.tracks.push_back({5, 1, true, {{0.0f, 0.0f}, {2.0f, 40.0f}}});
 	Head h;
-	StartFrom(h, DEATH, clip, {350.0f, 6.0f});
-	KT1_CHECK(Near(Shown(h, 0, 0.0f), -10.0f) && Near(Shown(h, 1, 0.0f), 6.0f));   // 350 degrees is 10 back, not a whole turn away
-	h.time = BLEND_S / 2;
-	KT1_CHECK(Near(Shown(h, 0, 2.0f), -4.0f) && Near(Shown(h, 1, 0.0f), 3.0f));
-	h.time = BLEND_S;
-	KT1_CHECK(Shown(h, 0, 4.5f) == 4.5f && Shown(h, 1, 0.0f) == 0.0f);
+	StartFrom(h, DEATH, clip, {350.0f, 6.0f, 120.0f});
+	KT1_CHECK(Near(Shown(h, clip, 0, 0.0f), -10.0f));   // 350 degrees is 10 back, not a whole turn away
+	KT1_CHECK(Near(Shown(h, clip, 1, 0.0f), 6.0f) && Near(Shown(h, clip, 2, 0.0f), 120.0f));
+	KT1_CHECK(Near(Shown(h, clip, 0, BLEND_S / 2), 90.0f * BLEND_S / 4 - 5.0f));
+	KT1_CHECK(Near(Shown(h, clip, 0, BLEND_S), 90.0f * BLEND_S / 2));
+	KT1_CHECK(Near(Shown(h, clip, 0, 9.0f), 90.0f) && Near(Shown(h, clip, 1, 9.0f), -10.0f));   // the clip's own end, held
+	KT1_CHECK(Near(Shown(h, clip, 2, 2.0f), 160.0f));   // a turret aimed to the side falls that way
 	Start(h, BUILD_OPEN);
-	KT1_CHECK(Shown(h, 0, 7.0f) == 7.0f);   // a clip that is not a takeover shows its own keys from the start
+	KT1_CHECK(Near(Shown(h, clip, 0, 0.0f), 0.0f));   // a clip that is not a takeover shows its own keys from the start
 }
 
 KT1_CASE("ANM-CLIP-SAVE", "a saved clip goes on as one that was never saved") {
