@@ -360,6 +360,11 @@ KT1_CASE("UNITSCRIPT-SIDES", "DS-000193: a two-sided launcher fires a whole salv
 	KT1_CHECK(SideOrder({0, 0, 0, 0}, 2).empty());                                        // no sides
 	KT1_CHECK(SideOrder({4, 4, 4, -4}, 2).empty());
 	KT1_CHECK(SideOrder({}, 2).empty());
+	KT1_CHECK(SalvoInTurn(2, 0.1f, 1, 30));     // the T2 anti-air launcher
+	KT1_CHECK(!SalvoInTurn(4, 0.0f, 1, 30));    // T3-LAND-MSL-X: no delay in the original, all four missiles from one rack
+	KT1_CHECK(!SalvoInTurn(4, 0.05f, 1, 30));
+	KT1_CHECK(!SalvoInTurn(1, 0.3f, 1, 30));
+	KT1_CHECK(!SalvoInTurn(4, 0.3f, 2, 30));
 	const std::vector<int> order = SideOrder(x, 4);
 	const int barrels = static_cast<int>(order.size());
 	ShotState s;
