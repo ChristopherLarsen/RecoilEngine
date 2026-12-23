@@ -25,17 +25,16 @@ namespace {
 	constexpr int HIT_FRAMES = 1;     // PRF-002 v1 R4: damage wakes the unit for the next tick
 	constexpr int SLEEP_FRAMES = 30;  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
 
-	int enabled = -1;                 // -1 unknown, then 0 or 1 (mod options are fixed for the game)
 	int countFrame = -1;
 	int gTot = 0, gHalf = 0, aTot = 0, aHalf = 0;
 
 	bool Enabled() {
-		if (enabled < 0) {
+		static const SupComMatch::Value<bool> enabled{[] {
 			const auto& mo = CGameSetup::GetModOptions();
 			const auto it = mo.find("supcom_half_rate");
-			enabled = (it != mo.end() && it->second == "0") ? 0 : 1;   // on unless the game turns it off
-		}
-		return enabled == 1;
+			return it == mo.end() || it->second != "0";   // on unless the game turns it off
+		}};
+		return enabled;
 	}
 
 	void Tally(bool ground, bool half) {
@@ -66,10 +65,11 @@ namespace {
 	}
 
 	// this frame's PlanOffTick bits by unit id (Prepare, PlanSkipNow, AsleepNow); 1 plan skip, 2 asleep, 4 heading settled, 8 pre-collision step quiet
-	struct Bits { int frame = -1; unsigned char b = 0; };
+	struct Bits { std::uint64_t stamp = SupComMatch::Stamp(-1); unsigned char b = 0; };   // stamp: the match and frame
+	bool Now(const Bits& x) { return x.stamp == SupComMatch::Stamp(gs->frameNum); }
 	std::vector<Bits> bits;
-	bool Bit(int id, unsigned char bit) { return id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum && (bits[id].b & bit) != 0; }
-	bool BitsOn() { static const bool on = SupComSimSwitch::Get("SupComSleepBits", true); return on; }
+	bool Bit(int id, unsigned char bit) { return id >= 0 && id < (int)bits.size() && Now(bits[id]) && (bits[id].b & bit) != 0; }
+	bool BitsOn() { static const SupComSimSwitch::Switch on{"SupComSleepBits", true}; return on; }
 
 	// the run of idle frames, kept in the unit; true when the unit is on half rate this frame
 	bool Half(CUnit* u, bool idle) {
@@ -112,8 +112,8 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 
 bool SupComHalfRate::PlanOffTick(CUnit* u)
 {
-	static const bool on = SupComSimSwitch::Get("SupComHalfRatePlan", true);
-	static const bool sleepOn = SupComSimSwitch::Get("SupComMoveSleep", true);
+	static const SupComSimSwitch::Switch on{"SupComHalfRatePlan", true};
+	static const SupComSimSwitch::Switch sleepOn{"SupComMoveSleep", true};
 	const bool odd = ((u->id + gs->frameNum) & 1) != 0;
 	bool skip = false;
 	if (on && Enabled() && (odd || sleepOn)) {
@@ -140,7 +140,7 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 	u->supcomState->supcomSleep = sleep;
 	u->supcomState->supcomPlanSkip = skip;
 	if (BitsOn() && u->id >= 0 && u->id < (int)bits.size())   // each unit its own entry: safe in the parallel pass
-		bits[u->id] = Bits{gs->frameNum, static_cast<unsigned char>((skip ? 1 : 0) | (sleep ? 2 : 0))};
+		bits[u->id] = Bits{SupComMatch::Stamp(gs->frameNum), static_cast<unsigned char>((skip ? 1 : 0) | (sleep ? 2 : 0))};
 	return skip;
 }
 
@@ -159,7 +159,7 @@ bool SupComHalfRate::AsleepNow(int id)
 // each unit its own entry, written after PlanOffTick wrote it this frame: safe in the parallel passes
 void SupComHalfRate::MarkHeadingSettled(int id)
 {
-	if (id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum)
+	if (id >= 0 && id < (int)bits.size() && Now(bits[id]))
 		bits[id].b |= 4;
 }
 
@@ -167,10 +167,10 @@ bool SupComHalfRate::HeadingSettledNow(int id) { return Bit(id, 4); }
 
 void SupComHalfRate::MarkPreQuiet(CUnit* u)
 {
-	static const bool on = SupComSimSwitch::Get("SupComIdlePreCollision", true);
+	static const SupComSimSwitch::Switch on{"SupComIdlePreCollision", true};
 	if (!on || !Enabled() || KT1::Tiers::on)
 		return;
-	if (u->id < 0 || u->id >= (int)bits.size() || bits[u->id].frame != gs->frameNum || (bits[u->id].b & 2) != 0)
+	if (u->id < 0 || u->id >= (int)bits.size() || !Now(bits[u->id]) || (bits[u->id].b & 2) != 0)
 		return;
 	// SkipGround with an idle run that is full: it counts the unit and notes the frame, and nothing else
 	const bool idle = u->supcomState->supcomIdleRun >= IDLE_FRAMES && !u->supcomState->supcomSleep

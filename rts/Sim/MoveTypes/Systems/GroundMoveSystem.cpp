@@ -65,7 +65,8 @@ void GroundMoveSystem::Update() {
 		SupComMoveTimers::Begin();
 		// supcom: with the plan split the path switch writes nothing the snapshot copies, so the snapshot is taken after it, and
 		// only when a unit that wants to move will read it. Mod option supcomsnapshotlate (default on)
-		static const bool snapshotLate = SupComSimSwitch::Get("SupComSnapshotLate", true) && SupComAvoidSnapshot::PlanSplit();
+		static const SupComSimSwitch::Switch snapshotLateOn{"SupComSnapshotLate", true};
+		const bool snapshotLate = snapshotLateOn && SupComAvoidSnapshot::PlanSplit();
 		std::atomic<bool> snapshotRead{false};
 		if (!snapshotLate) {
 			SCOPED_TIMER("Sim::Unit::MoveType::1a::AvoidSnapshot");

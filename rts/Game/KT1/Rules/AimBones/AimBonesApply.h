@@ -1,12 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 aim points on live weapons (port 06-072; rule in Core/Projectiles/AimBones.h). Header-only adapter for Weapon.cpp.
-// The weapon's chosen piece (a model piece index, -1: none) is saved in CWeapon::kt1AimPiece. Piece lists are
-// resolved once per unit def; defs never change in a game, so the cache is the same on every client.
+// The weapon's chosen piece (a model piece index, -1: none) is saved in CWeapon::kt1AimPiece. The names
+// come from the unit def; nothing is kept between matches.
 
 #ifndef KT1_RULES_AIMBONES_AIMBONES_APPLY_H
 #define KT1_RULES_AIMBONES_AIMBONES_APPLY_H
 
-#include <unordered_map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Projectiles/AimBones.h"
@@ -18,18 +18,13 @@
 
 namespace KT1::Rules::AimBones {
 
-// the model piece indices a def lists in customParams.target_pieces (empty: no list or no such pieces)
-inline const std::vector<int>& Pieces(const CUnit& u) {
-	static std::unordered_map<const UnitDef*, std::vector<int>> cache;
-	const auto it = cache.find(u.unitDef);
-	if (it != cache.end()) return it->second;
-	std::vector<int>& out = cache[u.unitDef];
-	const auto cp = u.unitDef->customParams.find("target_pieces");
-	if (cp != u.unitDef->customParams.end() && u.model != nullptr) {
-		for (const std::string& n : Core::Projectiles::SplitAimPieces(cp->second)) {
-			const size_t i = u.model->FindPieceOffset(n);
-			if (i != size_t(-1)) out.push_back(static_cast<int>(i));
-		}
+// the model piece indices a unit's def lists in customParams.target_pieces (empty: no list or no such pieces)
+inline std::vector<int> Pieces(const CUnit& u) {
+	std::vector<int> out;
+	if (u.model == nullptr) return out;
+	for (const std::string& n : u.unitDef->kt1AimPieces) {
+		const size_t i = u.model->FindPieceOffset(n);
+		if (i != size_t(-1)) out.push_back(static_cast<int>(i));
 	}
 	return out;
 }
@@ -42,7 +37,7 @@ inline float3 PieceWorldPos(const CUnit& u, int piece) {
 // only when the target lists pieces.
 inline int Pick(const CUnit* target, const WeaponDef& wd) {
 	if (target == nullptr || target->unitDef == nullptr) return -1;
-	const std::vector<int>& ps = Pieces(*target);
+	const std::vector<int> ps = Pieces(*target);
 	if (ps.empty()) return -1;
 	std::vector<float> ys;
 	ys.reserve(ps.size());

@@ -10,7 +10,7 @@
 
 inline bool SupComPiecesSame(LocalModel& lm, int id)
 {
-	static const bool on = SupComSimSwitch::Get("SupComPiecesRest", true);
+	static const SupComSimSwitch::Switch on{"SupComPiecesRest", true};
 	const bool rest = on && !lm.SupComPiecesStirred();
 	if (rest && !SupComExactVerify::On())
 		return true;
