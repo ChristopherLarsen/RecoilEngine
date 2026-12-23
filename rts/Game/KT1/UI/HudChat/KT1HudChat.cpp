@@ -435,7 +435,7 @@ private:
 					const auto mouse = U::Mouse();
 					const auto unit = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
 					const int team = unit ? U::TeamOf(*unit) : -1;
-					if (team < 0 || team == M::MyTeam() || !M::Allied(team, M::MyTeam())) System("Point to an allied unit or give a player name.");
+					if (team < 0 || team == M::OwnTeam() || !M::Allied(team, M::OwnTeam())) System("Point to an allied unit or give a player name.");
 					else Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(team)});
 					break;
 				}
@@ -534,7 +534,7 @@ private:
 	}
 	static int GiftView() {
 		if (Observing() && M::FullView()) return -2;
-		return Observing() && !M::Replay() ? -1 : M::MyTeam();
+		return Observing() && !M::Replay() ? -1 : M::OwnTeam();
 	}
 	void RefreshGiftView() {
 		const int view = GiftView();
@@ -543,7 +543,7 @@ private:
 		if (std::erase_if(lines, [](const Line& l) { return l.kind == "gift"; })) dirty = true;
 	}
 	void Gifted(const PingInbox::Gift& gift) {
-		const int me = M::MyTeam();
+		const int me = M::OwnTeam();
 		const auto ally = [me](int team) { return me == team || (me >= 0 && M::Allied(team, me) && M::Allied(me, team)); };
 		const bool addressed = std::find(gift.audience.begin(), gift.audience.end(), me) != gift.audience.end();
 		if (!C::ReceivesGift(ProfileIs(C::GiftOption(gift.linked), false), Observing(), M::Replay(), M::FullView(), addressed, ally(gift.from), ally(gift.to))) return;

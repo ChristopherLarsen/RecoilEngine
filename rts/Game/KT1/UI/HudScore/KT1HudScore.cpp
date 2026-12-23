@@ -405,9 +405,9 @@ private:
 		OnClick("sb-t" + team, [this, id = row.team] { View(id); });
 		if (!row.ally || row.dead || look.observer) return;
 		for (const auto& [cell, prefix]: {std::pair{Score::Cell::Material, "sb-r1-"}, {Score::Cell::Power, "sb-r2-"}, {Score::Cell::Units, "sb-u-"}}) {
-			if (cell == Score::Cell::Units && row.team == look.player) continue;
+			if (cell == Score::Cell::Units && row.team == M::OwnTeam()) continue;
 			const char* tip = cell == Score::Cell::Units ? "Shift-click to give selected units. Ctrl-click to request an engineer."
-				: row.team == look.player ? "Shift-click to offer this resource. Ctrl-click to request it."
+				: row.team == M::OwnTeam() ? "Shift-click to offer this resource. Ctrl-click to request it."
 				: "Shift-click to give this resource. Ctrl-click to request it.";
 			Attribute((prefix + team).c_str(), "tip", tip);
 			OnClick(prefix + team, [this, id = row.team, cell] {
@@ -416,10 +416,15 @@ private:
 			});
 		}
 	}
-	// observers: a click on a row views that army; a live player only with cheats (UI-371)
+	// observers: a click on a row views that army; a live player only with cheats (UI-371), or an ally's they command (army control union)
 	void View(int team) {
 		const auto keys = HudUnits::Keys();
 		if (std::exchange(figureClick, false) || keys.ctrl || keys.shift) return;
+		if (M::MayFocus(team)) {   // PARITY: lua/ui/game/score.lua:398-400; before the rest: a beaten player may too
+			M::Focus(team);
+			since = REFRESH;
+			return;
+		}
 		const bool spectating = M::Spectating();
 		if (!spectating && !M::Cheating()) return;
 		if (spectating) {
@@ -430,7 +435,7 @@ private:
 		since = REFRESH;
 	}
 	void Quick(int team, Score::Cell cell) {
-		const int me = M::MyTeam();
+		const int me = M::OwnTeam();
 		const auto keys = HudUnits::Keys();
 		const bool observer = M::Spectating() || M::Replay();
 		const auto other = M::Army(team);

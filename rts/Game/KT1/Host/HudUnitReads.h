@@ -23,7 +23,8 @@ std::vector<int> BuildOptions(int def);                 // UnitDefs[id].buildOpt
 int Count();                                            // UnitDefs' highest id
 bool KnownFake(int unit);                               // an intel fake whose kind this client sees: its own army, allies, the full view
 bool Selectable(int unit);
-bool CanSelectTeam(int team);   // includes full-select observers and armies under shared control
+bool CanSelectTeam(int team);   // includes full-select observers and armies under shared control; under union only the army in view
+bool Commands(int team);        // also an army out of view, whose units stay in the control groups
 bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
 const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit
 std::vector<int> OfTeam(int team);

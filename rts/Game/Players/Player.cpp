@@ -111,6 +111,8 @@ void CPlayer::UpdateControlledTeams()
 
 		player->SetControlledTeams();
 	}
+
+	SupComLocalView::SettleFocus(); // KT1 hook: an ally in view whom the player no longer commands
 }
 
 

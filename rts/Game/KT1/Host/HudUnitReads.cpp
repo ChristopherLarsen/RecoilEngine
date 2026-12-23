@@ -219,6 +219,7 @@ bool KnownFake(int unit) {
 bool CanSelectTeam(int team) {
 	return team >= 0 && CSelectedUnitsHandler::CanISelectTeam(gu->GetMyPlayer(), team);
 }
+bool Commands(int team) { return team >= 0 && (CanSelectTeam(team) || gu->GetMyPlayer()->CanControlTeam(team)); }
 bool Selectable(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	// an enemy's unfinished unit stays open to inspection; one the player could select does not
@@ -521,7 +522,7 @@ void Select(lua_State* L, const std::vector<int>& units, bool add) {
 		auto* unit = unitHandler.GetUnit(id);
 		if (unit == nullptr || unit->isDead || unit->noSelect) continue;
 		const bool mine = team < 0 ? team == CEventClient::AllAccessTeam : team == unit->team;
-		if (mine || gu->GetMyPlayer()->CanControlTeam(unit->team)) selectedUnitsHandler.AddUnit(unit);
+		if (mine || CanSelectTeam(unit->team)) selectedUnitsHandler.AddUnit(unit);
 	}
 }
 bool Selected(int id) { return selectedUnitsHandler.IsUnitSelected(id); }

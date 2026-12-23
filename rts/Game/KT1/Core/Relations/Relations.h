@@ -183,6 +183,15 @@ struct State {
 	// human army is left in the match, also where a computer ally fights on
 	// a player of a beaten army, who may still command its allies' armies. A lobby spectator, whom the engine keeps on army 0, is none
 	static bool Beaten(bool spectator, bool startedAsPlayer, bool armyOut) { return spectator && startedAsPlayer && armyOut; }
+	// PARITY:faf-re CWldSession.cpp:10678 only the army in view gives up its units to a click or a box; under `union` a player turns the
+	// view to an ally's army by its row on the score board (lua/ui/game/score.lua:398-400). DESIGN: hand-over and focus select directly
+	static bool FocusFirst(const std::string& control) { return control == "union"; }
+	static bool Selectable(bool focusFirst, bool inView, bool fullSelect, bool cheat, bool commands) {
+		return inView || fullSelect || (commands && (cheat || !focusFirst));
+	}
+	static bool MayFocus(bool focusFirst, bool running, bool cheat, bool own, bool commands) {
+		return focusFirst && running && !cheat && (own || commands);
+	}
 	static bool KeepsCommand(bool beaten, bool humanAllyInPlay) { return !beaten || humanAllyInPlay; }
 	void DropFocus(int32_t team);                                // a defeated army takes no army over and none takes it
 	// recheck 01-019: a connected player of army `taker` may take over abandoned army `owner`: allied both ways and not

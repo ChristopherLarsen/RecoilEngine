@@ -123,13 +123,13 @@ private:
 		return std::holds_alternative<std::monostate>(lock) || M::IsOne(lock);   // without the param the Lua's Game.fixedAllies fallback is true
 	}
 	static bool Available() { return !M::Replay() && !M::Spectating(); }
-	bool OfferFrom(int team) const { return M::IsOne(M::TeamParam(L, team, "mch_offer_" + std::to_string(M::MyTeam()))); }
-	bool OfferTo(int team) const { return M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_offer_" + std::to_string(team))); }
+	bool OfferFrom(int team) const { return M::IsOne(M::TeamParam(L, team, "mch_offer_" + std::to_string(M::OwnTeam()))); }
+	bool OfferTo(int team) const { return M::IsOne(M::TeamParam(L, M::OwnTeam(), "mch_offer_" + std::to_string(team))); }
 
 	float Amount(bool metal, int team, float share) const {
 		const auto army = M::Army(team);
-		if (!Available() || !army || team == M::MyTeam() || !army->mutual || army->dead || army->gaia) return 0;
-		const auto mine = M::Resources(L, M::MyTeam(), metal);
+		if (!Available() || !army || team == M::OwnTeam() || !army->mutual || army->dead || army->gaia) return 0;
+		const auto mine = M::Resources(L, M::OwnTeam(), metal);
 		const auto theirs = M::Resources(L, team, metal);
 		std::optional<float> free;
 		if (theirs) free = theirs->capacity - theirs->current;
@@ -154,7 +154,7 @@ private:
 	}
 	void AskGiveUnits(int team) {
 		const auto army = M::Army(team);
-		if (!Available() || !army || team == M::MyTeam() || !army->mutual || army->dead || army->gaia) return;
+		if (!Available() || !army || team == M::OwnTeam() || !army->mutual || army->dead || army->gaia) return;
 		giveTeam = team;
 		giveList.clear();
 		for (const int id: M::Selection()) giveList += (giveList.empty() ? "" : ",") + std::to_string(id);
@@ -194,7 +194,7 @@ private:
 
 	R::View Read() {
 		R::View v;
-		const int me = M::MyTeam();
+		const int me = M::OwnTeam();
 		v.locked = Locked();
 		v.giftsOff = M::String(M::GameParam("mch_gift_units")) == "none";
 		v.share = M::IsOne(M::TeamParam(L, me, "mch_overflow"));
@@ -288,7 +288,7 @@ private:
 		if (o != nullptr) HudKit::Text("offer-text", o->recall ? RecallText() : Esc(o->name) + " offers an alliance.");
 	}
 	std::string RecallText() const {   // 15-068: the countdown and who has voted
-		const int me = M::MyTeam();
+		const int me = M::OwnTeam();
 		const auto Num = [&](const char* k) { return M::Float(M::TeamParam(L, me, k), 0.0f); };
 		return R::RecallLine(Num("mch_recall_end") - static_cast<float>(M::Frame()), M::FramesPerSecond(), static_cast<int>(Num("mch_recall_yes")),
 			static_cast<int>(Num("mch_recall_no")), static_cast<int>(Num("mch_recall_size")));
@@ -300,22 +300,22 @@ private:
 		else if (kind == "accept" || kind == "reject" || kind == "never") Message(kind, std::to_string(o->team));
 		ShowOffer();
 	}
-	float RecallStamp(const char* key) const { return M::Float(M::TeamParam(L, M::MyTeam(), key), -1.0f); }
+	float RecallStamp(const char* key) const { return M::Float(M::TeamParam(L, M::OwnTeam(), key), -1.0f); }
 	void ScanRecallVote() {
 		if (!Available()) return;
 		if (recall.Poll(RecallStamp("mch_recall_ack"), RecallStamp("mch_recall_closed"))) {
-			const auto result = M::String(M::TeamParam(L, M::MyTeam(), "mch_recall_result"));
+			const auto result = M::String(M::TeamParam(L, M::OwnTeam(), "mch_recall_result"));
 			if (!result.empty()) Call("WG.hudAlerts.Raise", {std::string("recall_result"), std::string("match"), "Surrender vote " + result, std::string("caution")});
 		}
-		if (queue.Recall(M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_recall_vote")))) ShowOffer();
+		if (queue.Recall(M::IsOne(M::TeamParam(L, M::OwnTeam(), "mch_recall_vote")))) ShowOffer();
 		else if (const auto* o = queue.Front(); o != nullptr && o->recall && !hidden) HudKit::Text("offer-text", RecallText());   // the countdown ticks
 	}
 	void ScanOffers() {
 		if (Locked() || !Available()) return;
 		for (const auto& army: M::Armies()) {
-			if (army.team == M::MyTeam() || army.gaia) continue;
+			if (army.team == M::OwnTeam() || army.gaia) continue;
 			const bool proposes = !army.dead && !army.ai && !army.mutual && !M::IsOne(M::TeamParam(L, army.team, "mch_civilian")) && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
-			const float sequence = proposes ? M::Float(M::TeamParam(L, M::MyTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
+			const float sequence = proposes ? M::Float(M::TeamParam(L, M::OwnTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
 			if (queue.Scan(army.team, army.name, proposes, sequence)) ShowOffer();
 		}
 	}

@@ -113,6 +113,9 @@ std::optional<HudPlayer> Player(int id) {
 }
 
 int MyTeam() { return gu->myTeam; }
+int OwnTeam() { return gu->spectating || gu->myPlayingTeam < 0 ? gu->myTeam : gu->myPlayingTeam; }
+bool MayFocus(int team) { return SupComLocalView::MayFocus(team); }
+bool Focus(int team) { return SupComLocalView::Focus(team); }
 int MyAllyTeam() { return gu->myAllyTeam; }
 int MyPlayer() { return gu->myPlayerNum; }
 bool Watches() { return gu->spectating && gu->myPlayingTeam < 0; }

@@ -227,7 +227,7 @@ protected:
 		} else if (name == "transferred") {
 			// UnitTaken fires before the team field changes.
 			enum { UNIT, DEF, OLD_TEAM, NEW_TEAM };
-			groups.Transferred(a, U::CanSelectTeam(static_cast<int>(ArgNumber(NEW_TEAM))), previous);
+			groups.Transferred(a, U::Commands(static_cast<int>(ArgNumber(NEW_TEAM))), previous);
 		} else if (name == "created") fresh.push_back(a);
 		else if (name == "fromfactory") {
 			const bool own = ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam());
@@ -346,7 +346,8 @@ private:
 		}
 		HudDraw::End();
 	}
-	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u) && U::CanSelectTeam(U::TeamOf(u)); }); }
+	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u) && U::Commands(U::TeamOf(u)); },
+		[](int u) { return U::CanSelectTeam(U::TeamOf(u)); }); }
 
 	// what the player sees as selected: my units, then the inspected ones
 	Units Seen() {
@@ -471,10 +472,7 @@ private:
 
 	void Recall(int g, std::string_view mode, bool quiet = false) {
 		const auto units = Members(g);
-		if (units.empty()) {
-			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
-			return;
-		}
+		if (units.empty()) return;        // INT-11: Members cleared an emptied group; one of an army out of view stays
 		const auto pick = S::RecallUnits(units, mode, [this](int u) { return U::Of(L, u); });
 		if (mode != "factories" && mode != "add") {
 			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))

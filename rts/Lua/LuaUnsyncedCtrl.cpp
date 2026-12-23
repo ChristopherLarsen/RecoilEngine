@@ -465,7 +465,7 @@ static inline CUnit* ParseSelectUnit(lua_State* L, const char* caller, int index
 	// NB:
 	//   partial god-mode does not set selectTeam to AllAccess (which
 	//   is registered in controlledTeams); spectatingFullSelect does
-	if (gu->GetMyPlayer()->CanControlTeam(unit->team))
+	if (CSelectedUnitsHandler::CanISelectTeam(gu->GetMyPlayer(), unit->team)) // KT1 hook: one rule for every selection
 		return unit;
 
 	if (CanSelectTeam(L, unit->team))
