@@ -42,6 +42,9 @@ void SnapKind(float x, float z, int xsize, int zsize, int facing, float cell, bo
 Rect DepositRect(const Deposit& deposit, float cell);
 // A map's deposit as the rules use it: its size written out, and its centre on the centre of a square, where the original's
 // deposits are and where an extractor (1 square) and a hydrocarbon plant (3) snap. Our maps give points on square lines
+// PARITY: the original makes a deposit whole squares by the same rounding as a footprint (faf-re resource/CSimResources.cpp 18 to
+// 30, 114 to 118) and takes an extractor whose footprint nests with it (220 to 244; sim/STIMap.cpp 3694 to 3706). Any other
+// structure's skirt keeps half a square clear round a mass point (CSimResources.cpp 304 to 332): the 16 elmos of DepositRect
 Deposit OnSquareCentre(const Deposit& deposit, float cell);
 // the first deposit (list order) nested with the footprint rectangle; -1: none
 int Find(std::span<const Deposit> deposits, const Rect& rect, float cell);

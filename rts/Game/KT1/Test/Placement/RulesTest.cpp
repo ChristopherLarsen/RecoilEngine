@@ -89,6 +89,21 @@ KT1_CASE("TERRAIN-SKIRT", "05-030: use rotated placement bounds, with a tilted s
 	KT1_CHECK(!f.Level(true, read, write));
 }
 
+// PARITY: lua.nx2 lua/sim/units/StructureUnit.lua 350 to 364: floor of the skirt's low edge, ceil of its high edge; the four
+// corners there are read and every point between them, the lines included, is written (lua/sim/TerrainUtils.lua 55 to 66)
+KT1_CASE("TERRAIN-SKIRT-HALF", "a skirt that ends on half squares levels out to the square lines outside it, and no further") {
+	const auto f = Foundation::Skirt(28, 28, 16, 16, false, 8, 6, 6);   // a radar on the centre of square 3: its skirt is [2.5, 4.5]
+	KT1_CHECK(f.x0 == 2 && f.x1 == 5 && f.z0 == 2 && f.z1 == 5);
+	float h[7][7];
+	for (auto& row : h) for (float& v : row) v = 9.0f;
+	h[2][2] = 0; h[2][5] = 3; h[5][2] = 6; h[5][5] = 9;
+	KT1_CHECK(f.Level(false, [&](int x, int z) { return h[z][x]; }, [&](int x, int z, float v) { h[z][x] = v; }));
+	for (int z = 0; z < 7; ++z) for (int x = 0; x < 7; ++x)
+		KT1_CHECK(std::fabs(h[z][x] - ((x >= 2 && x <= 5 && z >= 2 && z <= 5) ? float(x - 2 + 2 * (z - 2)) : 9.0f)) < 1e-4f);
+	const auto factory = Foundation::Skirt(204, 204, 64, 64, false, 8, 64, 64);   // UEB0101: footprint 5, skirt 8: [21.5, 29.5]
+	KT1_CHECK(factory.x0 == 21 && factory.x1 == 30 && factory.z0 == 21 && factory.z1 == 30);
+}
+
 KT1_CASE("TERRAIN-TER010-C", "TER-010 v2 C: a level-marked site with corners 2, 4, 6 and 8 becomes level at 5, and nothing outside it moves") {
 	const auto f = Foundation::Skirt(24, 24, 32, 32, false, 8, 6, 6);
 	KT1_CHECK(f.x0 == 1 && f.x1 == 5 && f.z0 == 1 && f.z1 == 5);
@@ -444,8 +459,9 @@ KT1_CASE("BLD-006-CLASH", "a site clashes when its blocking or its skirt overlap
 KT1_CASE("BLD-006-T4-SITES", "the T4 structures' sites: a skirt of 9, 8 or 10 squares round a footprint of 6, 5 or 7; neighbours stand skirt to skirt") {
 	struct Site4 { int footprint, skirt; float at; };
 	// PARITY: XEB2402_unit.bp 85/128, UEB2401_unit.bp 83/119, XAB2307_unit.bp 80/116 (Footprint.SizeX, Physics.SkirtSizeX).
-	// at: where an order at 203 builds. PARITY: faf-re sim/STIMap.cpp 3209 to 3217: the footprint snaps, so an odd one is centred on
-	// a square and an even one on a line
+	// at: where an order at 203 builds. PARITY: faf-re sim/STIMap.cpp 3209 to 3217, 3642 to 3652: the footprint snaps, so an odd one
+	// is centred on a square and an even one on a line: 203 is 25.375 squares; the low edges 22.375, 22.875 and 21.875 round to
+	// 22, 23 and 22, so the centres are 25, 25.5 and 25.5. The skirt plays no part (resource/blueprints/RUnitBlueprint.cpp 898 to 927)
 	constexpr Site4 SITES[] = {{6, 9, 200}, {5, 8, 204}, {7, 10, 204}};
 	constexpr float SQUARE = 8, CELL = 16;
 	for (const Site4& s : SITES) {
@@ -607,6 +623,7 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 		}
 	}
 	float bx = 0, bz = 0;
+	// PARITY: faf-re sim/STIMap.cpp 3642 to 3652: low edge 25.375 - 2.5 = 22.875, rounded to 23; centre 25.5 squares
 	SnapKind(203, 203, 5, 5, 0, CELL, true, bx, bz);           // a land factory: its middle square; the 8-square skirt ends on half squares
 	KT1_CHECK(bx == 204 && bz == 204);
 	SnapKind(203, 203, 5, 5, 0, CELL, false, bx, bz);  // not a fine kind: the footprint on the build grid, as before
@@ -625,7 +642,8 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz) == Reason::NONE);
 	KT1_CHECK(bx == 204 && bz == 204);
 	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's own snap: a plant (3 squares) builds on
-	// the centre of the deposit or not at all
+	// the centre of the deposit or not at all. PARITY: a size 3 deposit at 200 (25 squares) has its low edge at 23.5, a tie to 24, so its
+	// centre is 25.5 squares, 204 (faf-re resource/CSimResources.cpp 18 to 30)
 	const Deposit hydro[] = {OnSquareCentre(Deposit{200, 200, 2, 2}, CELL)};
 	auto onHydro = [&](float x, float z) {
 		float sx = 0, sz = 0;
@@ -636,7 +654,9 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 	KT1_CHECK(!onHydro(199, 204) && !onHydro(209, 204));
 }
 
-// PARITY: UEB1103_unit.bp and UEB1105_unit.bp 110 to 118: footprint 1, skirt 2, offset -0.5 for both, so a storage stands flush at every side
+// PARITY: UEB1103_unit.bp 115 to 118 and UEB1105_unit.bp 110 to 113: skirt 2, offset -0.5 for both, so a storage stands flush at every
+// side. Neither gives a footprint: it is the size rounded up, 0.75 and 1, so 1 (faf-re entity/REntityBlueprint.cpp 119 to 122, 167 to 172)
+// An extractor's order must nest its footprint with the deposit (faf-re resource/CSimResources.cpp 220 to 244)
 KT1_CASE("BLD-SNAP-DEPOSIT", "a map's deposit stands on a square's centre; one extractor site fits it, and storages stand skirt to skirt around it") {
 	constexpr float CELL = 16, SKIRT = 16;
 	const Deposit small = OnSquareCentre(Deposit{952, 184}, CELL);   // as our maps write one: the centre of a 16-elmo cell
