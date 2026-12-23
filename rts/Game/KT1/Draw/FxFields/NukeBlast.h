@@ -32,7 +32,7 @@ struct NukeLayer {
 	bool ground = false, water = false;   // not over water; only over water
 	float cutoff = 0.0f;              // elmos of view width at the blast past which it lets nothing out, asked at each birth (BirthGate); <= 0: from any height
 	bool extra = false;               // dropped while reduced
-	bool fog = false;                 // drawn without sight
+	bool fog = false;                 // data only, no longer read: every layer is thrown without sight (PlanNuke)
 	bool unitOnly = false;            // a unit-hit set
 	bool fromOrder = false;           // a silo launch: played from the launch order (vapour in the open silo), not from the lift-off
 	std::vector<float> births;        // launch plumes: seconds

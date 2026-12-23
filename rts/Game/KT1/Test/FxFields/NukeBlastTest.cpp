@@ -104,8 +104,8 @@ KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced and fog each keep 
 	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust "));
 	KT1_CHECK(p.layers[1].count == 4 && p.light == nullptr && !p.pulse);
 	s = {};
-	s.fogged = true;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash "));
+	s.fogged = true;                    // unseen or off the map: every layer all the same (NUKE-UNSEEN)
+	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
 	KT1_CHECK(p.decals == nullptr && !p.pulse);
 	PlanNuke(c, "none", {}, p);
 	KT1_CHECK(!p.ok);
@@ -200,16 +200,32 @@ KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any h
 	s.water = true;
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
-	for (int k = 0; k < 2; ++k) {
-		s = {};
-		if (k == 0) s.fogged = true;
-		if (k == 1) s.reduced = true;
-		Planned(c, s, p);
-		KT1_CHECK(p.ok && p.effect == nullptr);
-	}
+	s = {};
+	s.fogged = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.effect != nullptr);                    // its emitters never ask either
+	s = {};
+	s.reduced = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.ok && p.effect == nullptr);
 	s = {};
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
+}
+
+KT1_CASE("NUKE-UNSEEN", "a large blast nobody sees, or one off the map, throws the particles of a seen one; its marks and bodies wait for sight") {
+	const NukeConfig c = Set();
+	NukeState s;
+	NukePlan seen, unseen;
+	const std::string all = Planned(c, s, seen);
+	s.fogged = true;
+	KT1_CHECK_EQ(Planned(c, s, unseen), all);
+	NukeEmitted a, b;
+	const auto x = Emitted(seen, 12345.0f, a), y = Emitted(unseen, 12345.0f, b);
+	KT1_CHECK(!x.empty() && x.size() == y.size() && a.total == b.total);
+	for (size_t i = 0; i < x.size() && i < y.size(); ++i)
+		KT1_CHECK(x[i].pos.x == y[i].pos.x && x[i].vel.y == y[i].vel.y && x[i].birth == y[i].birth && x[i].life == y[i].life);
+	KT1_CHECK(seen.decals != nullptr && seen.bodies != nullptr && unseen.decals == nullptr && unseen.bodies == nullptr);
 }
 
 KT1_CASE("NUKE-SEED", "the same seed gives the same particles, another seed others; the plan's count is emitted") {
