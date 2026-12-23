@@ -625,6 +625,9 @@ const char* Placement::GroundRefusal(int def, float x, float z, int facing) {
 bool Placement::StartBlocked(int def, int builder, int team, float x, float z, int facing) {
 	return PlacementImpl::StartBlocked(def, builder, team, x, z, facing);
 }
+void Placement::StepAside(const CUnit& factory, int def, float x, float z) {
+	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->StepAside(factory, def, x, z);
+}
 bool Placement::SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2) {
 	const auto* r = PlacementImpl::PlacementRule::Live();
 	if (r == nullptr || !r->IsStructure(def)) return false;

@@ -96,7 +96,7 @@ void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units
 	std::stable_sort(sorted.begin(), sorted.end(), [&](int x, int y) { return units[x].id < units[y].id; });
 	for (const int i: sorted) {
 		const SiteUnit& u = units[i];
-		if (u.carried || u.building || !Overlap(site, Around(u.x, u.z, u.half))) continue;
+		if (u.carried || u.building || !Overlap(site, Around(u.x + u.offX, u.z + u.offZ, u.half))) continue;
 		if (!u.airborne) ++b.ground;
 		std::vector<int>* l = nullptr;
 		if (u.team != team) l = u.airborne ? nullptr : &b.others;
@@ -104,6 +104,18 @@ void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units
 		else if (!u.airborne) l = u.moving ? &b.moving : &b.busy;
 		if (l != nullptr) l->push_back(i);
 	}
+}
+
+Rect Union(const Rect& a, const Rect& b) {
+	return {std::min(a.x1, b.x1), std::min(a.z1, b.z1), std::max(a.x2, b.x2), std::max(a.z2, b.z2)};
+}
+
+void StepAsideUnits(const Rect& pad, int team, const std::vector<SiteUnit>& units, std::vector<int>& move) {
+	Blockers b;
+	SortBlockers(pad, team, units, b);
+	move.clear();
+	for (const int i: b.move)
+		if (!units[i].airborne) move.push_back(i);
 }
 
 Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::vector<Planned>& plan) {

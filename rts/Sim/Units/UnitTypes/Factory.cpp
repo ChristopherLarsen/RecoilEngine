@@ -42,7 +42,9 @@
 #include "Rendering/Env/NanoParticles/NanoParticleEmitter.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/Core/Rally/FactoryGuard.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 
@@ -60,6 +62,7 @@ CR_REG_METADATA(CFactory, (
 	CR_MEMBER(lastBuildUpdateFrame),
 	CR_MEMBER(curBuildDef),
 	CR_MEMBER(curBuild),
+	CR_MEMBER(kt1NextAsk),
 	CR_MEMBER(kt1CarryProgress),
 	CR_MEMBER(finishedBuildCommand),
 	CR_MEMBER(nanoPieceCache)
@@ -88,9 +91,10 @@ CFactory::CFactory()
 	, boRelHeading(0)
 	, boSherical(true)
 	, boForced(true)
-	, boPerform(true)
+	, boPerform(false) // KT1 RR-13: no push of all units near the exit, allies' too; StartBuild asks. A script may turn it on
 	, curBuild(nullptr)
 	, curBuildDef(nullptr)
+	, kt1NextAsk(0)
 	, kt1CarryProgress(0.0f)
 	, lastBuildUpdateFrame(-1)
 { }
@@ -208,8 +212,11 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	// it might rarely be the case that a unit got stuck inside the factory
 	// or died right after completion and left some wreckage, but that is up
 	// to players to fix
-	if (SupComFactoryPad::Blocked(this, buildPos)) // supcom (stock test without customParams.supcom_pad_clear)
+	if (SupComFactoryPad::Blocked(this, buildPos)) { // supcom (stock test without customParams.supcom_pad_clear)
+		if (KT1::Core::Placement::AskNow(gs->frameNum, int(KT1::Core::Placement::STEP_ASIDE_S * GAME_SPEED), kt1NextAsk))
+			KT1::Placement::StepAside(*this, buildeeDef->id, buildPos.x, buildPos.z);
 		return;
+	}
 
 	if (!KT1::EcoFrameApi::CanStartFactoryBuild(id, team)) return; // KT1 hook: it upgrades while waiting for the pad
 	if (!KT1::EcoFrameApi::FactoryMayBuild(id, buildeeDef->id, team)) { // KT1 hook: BP2c, primary lost while waiting for the pad
@@ -383,6 +390,7 @@ unsigned int CFactory::QueueBuild(const UnitDef* buildeeDef, const Command& buil
 
 	finishedBuildCommand = buildCmd;
 	curBuildDef = buildeeDef;
+	kt1NextAsk = 0;
 
 	// signal that the build-order was accepted (queued)
 	return FACTORY_NEXT_BUILD_ORDER;

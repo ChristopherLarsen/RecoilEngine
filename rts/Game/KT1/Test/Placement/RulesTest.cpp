@@ -335,7 +335,7 @@ KT1_CASE("BLD-P1-J", "an own idle unit already being moved out: not moved again;
 	KT1_CHECK(r.start == Start::WAIT);
 }
 
-KT1_CASE("BLD-P1-K", "own units under way and a busy own unit standing: the engine asks the standing one out") {
+KT1_CASE("BLD-P1-K", "own units under way and a busy own unit standing: the start is tried") {
 	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false, true}), U(2, 0, 990, 1000, {false, false})});
 	KT1_CHECK(r.start == Start::ENGINE);
 }
@@ -347,6 +347,44 @@ KT1_CASE("BLD-P1-E", "bounded: with no free ground, no spot and at most clear_ma
 	KT1_CHECK_EQ(r.none.size(), size_t(1));
 	KT1_CHECK(tests > 0 && tests <= OPTS.maxTests);
 	KT1_CHECK(r.start == Start::ENGINE);
+}
+
+// RR-13. PARITY: faf-re CFactoryBuildTask.cpp:402, sim/Sim.cpp:27072 (read by Windows)
+KT1_CASE("BLD-PAD-ASIDE", "a taken pad: only the army's own idle units at rest go, to the nearest free spot outside the factory") {
+	const Rect pad = Around(1000, 1000, Half{8, 8}), factory = Around(1000, 1000, Half{40, 40});
+	const std::vector<SiteUnit> units{U(9, 0, 1006, 1000), U(2, 1, 1000, 1000), U(3, 0, 1000, 1000, {false, false}),
+		U(4, 0, 1000, 1000, {true, true}), U(5, 0, 1000, 1000, {true, false, true}), U(6, 0, 1030, 1000), U(1, 0, 996, 1000)};
+	std::vector<int> move, none;
+	StepAsideUnits(pad, 0, units, move);
+	KT1_CHECK((move == std::vector<int>{6, 0}));      // units 1 and 9: not another army's, a busy, a moving, a flying one, nor one beside the pad
+	std::vector<Planned> plan;
+	const auto free = [&](float x, float z, const SiteUnit& u) { return !Overlap(Around(x, z, u.half), factory); };
+	Plan(Union(pad, factory), units, move, OPTS, free, plan, none);
+	KT1_CHECK(none.empty() && plan.size() == 2);
+	for (const Planned& p : plan) KT1_CHECK(!Overlap(Around(p.x, p.z, Half{8, 8}), factory));
+	KT1_CHECK(plan[0].x < 1000 && plan[1].x > 1000);   // each on its own side
+	KT1_CHECK(!Overlap(Around(plan[0].x, plan[0].z, Half{8, 8}), Around(plan[1].x, plan[1].z, Half{8, 8})));
+}
+
+KT1_CASE("BLD-PAD-SQUARES", "a unit holds the site by the map squares it blocks: one whose box ends short of it is asked too") {
+	const Rect pad = Around(1000, 1000, Half{8, 8});
+	SiteUnit u = U(1, 0, 1017, 1000);
+	std::vector<int> move;
+	StepAsideUnits(pad, 0, {u}, move);
+	KT1_CHECK(move.empty());
+	u.offX = -3;                                       // its squares: 1006 to 1022
+	StepAsideUnits(pad, 0, {u}, move);
+	KT1_CHECK((move == std::vector<int>{0}));
+	KT1_CHECK(Run(pad, {u}).start == Start::WAIT);     // a builder's site waits for it as well
+}
+
+KT1_CASE("BLD-PAD-RETRY", "a taken pad is asked at once, then every 5 s; a new order asks at once") {
+	int next = 0, asks = 0;
+	const int every = static_cast<int>(STEP_ASIDE_S * 30);
+	for (int f = 1000; f < 1000 + 4 * every; ++f) asks += AskNow(f, every, next) ? 1 : 0;
+	KT1_CHECK_EQ(asks, 4);
+	next = 0;
+	KT1_CHECK(AskNow(1000 + 4 * every - 1, every, next));
 }
 
 KT1_CASE("BLD-P1-F", "the nearest spot is taken (east): the next nearest, (1016, 968), north before the equal south one") {

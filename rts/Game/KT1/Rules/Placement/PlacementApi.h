@@ -24,6 +24,8 @@ const CUnit* SharedFrame(int def, int team, float x, float z, int facing);
 // BLD-004 R3, R4: the core drops a build order whose site is blocked at its start time; a structure in the way (of any
 // army) is the refusal "overlaps structure". True: refused and recorded; false: no structure, or the rule is off
 bool StartBlocked(int def, int builder, int team, float x, float z, int facing);
+// RR-13: a factory's build spot is taken: its army's idle units on it go to the nearest free spots outside the factory
+void StepAside(const CUnit& factory, int def, float x, float z);
 // BLD-005 R7: the structure's skirt (its place rectangle) at the build position; false: not a structure, or the rule is off
 bool SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2);
 // BLD-005 R7: where a mobile builder at (bx, bz) with a half box (hx, hz) stands to build the structure: the free spot
