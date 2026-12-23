@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "System/Platform/Misc.h"
 #include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
@@ -55,7 +56,6 @@ S::BandRanks ReadRanks() {
 constexpr char NAME[] = "HudSelect";
 constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1 (the default of the three tolerance options)
 constexpr float DOUBLE_TAP_MS = 1000.0f;  // hud_options.toml grouptapdecay default, PARITY:26-037
-constexpr float DOUBLE_CLICK = 0.35f;     // PLACEHOLDER (SEL-004 R5)
 constexpr float LOOK = 0.4f;              // REQ UI-GAP-016 v1: T
 constexpr float BAR_REFRESH = 0.5f;       // PLACEHOLDER (RE UI-113)
 constexpr float SETTLE = 0.5f;            // DESIGN: seconds a box or a Shift click explains a selection change
@@ -449,7 +449,7 @@ private:
 		} else if (u && !armed) {
 			if (!keys.shift) Inspect({});
 			const float now = HudKit::Now();
-			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= DOUBLE_CLICK;
+			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= Platform::DoubleClickSeconds();
 			if (twice) lastClick.reset();
 			else lastClick = {*u, now};
 			const auto all = keys.ctrl ? OfKind(U::Of(L, *u), U::TeamOf(*u)) : Units{};

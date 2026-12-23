@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_HUD_CHAT_H
 #define KT1_CORE_HUD_CHAT_H
 
+#include "Game/KT1/Core/HudClockbar/Speed.h"
 #include "Game/KT1/Core/HudKit/Format.h"
 
 #include <algorithm>
@@ -116,6 +117,14 @@ inline Action Taunt(const std::string& rest, int roll) {
 	return {Action::Kind::Taunt, rest};
 }
 
+// RR-10: with other people in the match, console mode runs only these: they change the picture, the sound or the log on this
+// computer and nothing else. The engine's take, controlunit, aikill, spectator and the rest have no counterpart in the original
+constexpr std::array<const char*, 11> SHARED_CONSOLE = {"clock", "debuginfo", "echo", "fps", "fullscreen",   // DESIGN
+	"hideinterface", "info", "mutesound", "screenshot", "speed", "vsync"};
+inline bool ConsoleAllows(const std::string& word) {
+	return std::any_of(SHARED_CONSOLE.begin(), SHARED_CONSOLE.end(), [&](const char* c) { return word == c; });
+}
+
 // one typed line as an action; an unknown /command is a local error and is never sent (DS-000192); a lone / is chat
 inline Action Parse(const std::string& typed, const Context& ctx) {
 	auto text = Trim(typed);
@@ -124,6 +133,8 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		const auto bare = text[0] == '/' ? text.substr(1) : text;
 		const auto word = Lower(FirstWord(bare).first);
 		if (word == "console" || word == "clear" || word == "help") text = "/" + bare;
+		else if (ctx.multiplayer && (!ConsoleAllows(word) || bare.find_first_of("\r\n") != std::string::npos))
+			return {Action::Kind::Error, "In a match with other players the console runs display commands only."};
 		else return {Action::Kind::Engine, Trim(bare)};
 	}
 	if (text[0] == '/') {
@@ -330,44 +341,11 @@ inline std::optional<Cycle> Complete(const std::string& text, const std::vector<
 	return c;
 }
 
-// owner 2026-11-11: a line starting with a bracketed tag is a log line; MCH lines are the player's
-// Keep other players' arrival notifications, suppress our own startup echo.
-inline bool OwnArrival(std::string_view msg, std::string_view me) {
-	constexpr std::string_view suffix = " finished loading and is now ingame";
-	if (me.empty() || !msg.ends_with(suffix)) return false;
-	msg.remove_suffix(suffix.size());
-	if (msg.starts_with("Player ")) return msg.substr(7) == me;
-	if (msg.starts_with("Spectator ")) return msg.substr(10) == me;
-	return false;
-}
-
+// a line that starts with a log tag, "[KT1 defs] ...": never an answer to a typed console line
 inline bool IsLog(std::string_view msg) {
-	// Some renderer and LuaUI startup messages have no standard log tag.
-	// Match the raw prefix only so player chat and gameplay alerts still pass.
-	static constexpr std::string_view diagnostics[] = {
-		"Scanning: ", "Set \"shadows\" config-parameter to ",
-		"GameID:", "Connection attempt from ", "-> Version:", "-> Connection established",
-		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Render",
-		"[MCH] options (", "[MCH] unit cap ", "[MCH] start layout ", "[MCH] disconnection delay ", "[MCH] match frozen at frame ",
-		"Kill: client disconnecting", "CloseConnection: ",   // plan item 14: connection teardown of the local loopback
-		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
-		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
-		"CTextureRenderAtlas::", "Warning: /ScreenShot: quality =",
-		"LuaUI Entry Point:", "LuaSocket Support:", "Loaded UNSYNCED gadget:", "Loaded SYNCED gadget:",
-	};
 	msg.remove_prefix(std::min(msg.find_first_not_of(" \t"), msg.size()));
-	for (const auto prefix: diagnostics)
-		if (msg.starts_with(prefix)) return true;
-	// The logger can decorate tagged lines, including KT1 subsystem names
-	// with spaces and destructor timing entries, before forwarding to chat.
 	if (msg.starts_with("Warning: [")) msg.remove_prefix(sizeof("Warning: ") - 1);
-	if (msg.starts_with("[KT1 ") || msg.starts_with("[~")) return true;
-	if (msg.size() < 2 || msg[0] != '[') return false;   // DESIGN: an opening bracket and a character
-	const auto end = msg.find(']');
-	if (end == std::string::npos || end == 1) return false;
-	const auto tag = msg.substr(1, end - 1);
-	const bool plain = std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '_' || c == ':' || c == '-' || c == '.'; });
-	return plain && tag != "MCH";
+	return msg.starts_with("[");
 }
 // Dev/test mode retains diagnostics for history. Only the explicit display option echoes them in the live feed.
 inline bool ShowLine(bool diagnostic, bool open, bool echo = false) { return open || !diagnostic || echo; }
@@ -396,20 +374,6 @@ inline std::optional<std::string> ObserverLine(const std::string& msg, const std
 	return std::nullopt;
 }
 
-// The engine's note of a speed change, "Speed set to 2.0 [name]", in the player's words: who changed it and the new speed.
-// The host's own speed control goes through the server, which then has no name to show.
-// PARITY: lua.nx2 lua/ui/uimain.lua:175 (a line with the player's name and the signed step for each change)
-inline std::optional<std::string> SpeedLine(const std::string& msg) {
-	constexpr std::string_view head = "Speed set to ";
-	if (!msg.starts_with(head) || !msg.ends_with("]")) return std::nullopt;
-	const auto open = msg.find(" [", head.size());
-	if (open == std::string::npos) return std::nullopt;
-	const auto speed = msg.substr(head.size(), open - head.size());
-	if (speed.empty() || speed.find_first_not_of("0123456789.") != std::string::npos) return std::nullopt;
-	const auto name = msg.substr(open + 2, msg.size() - open - 3);
-	return "Game speed x" + speed + (name.empty() || name == "server" ? "" : " (" + name + ")");
-}
-
 // "<name> rest"; nothing without a sender
 inline std::optional<Split> Sender(const std::string& msg) {
 	if (msg.empty() || msg[0] != '<') return std::nullopt;
@@ -426,6 +390,51 @@ inline Classified Classify(const std::string& msg) {
 	if (s->rest.starts_with("Private:") || s->rest.starts_with("whispered ")) return {"whisper", s->first};   // the second: read by an observer or in a replay
 	return {s->rest.starts_with("Allies:") ? "ally" : s->rest.starts_with("Spectators:") ? "spec" : "chat", s->first};
 }
+// RR-17: a console line as the feed shows it, or nothing: chat, and the few notes of the match a player needs, in our words.
+// Any other line is the engine's or a check's own and stays in the log. PARITY: the original's feed holds chat and a few lines
+// of its own; the speed line has the player's name and the signed step (lua/ui/uimain.lua:167-175)
+inline std::optional<std::string> FeedLine(const std::string& msg) {
+	if (Sender(msg) || msg.starts_with("You whispered ")) return msg;
+	const auto between = [&](std::string_view head, std::string_view tail) -> std::optional<std::string> {
+		if (msg.size() <= head.size() + tail.size() || !msg.starts_with(head) || !msg.ends_with(tail)) return std::nullopt;
+		return msg.substr(head.size(), msg.size() - head.size() - tail.size());
+	};
+	// "Speed set to 2.0 [name]"; the host's own control goes through the server, which has no name to show
+	if (const auto set = between("Speed set to ", "]")) {
+		const auto open = set->find(" [");
+		if (open == std::string::npos || open == 0 || set->find_first_not_of("0123456789.") != open) return std::nullopt;
+		const auto name = set->substr(open + 2);
+		return (name.empty() || name == "server" ? "Game speed " : name + ": game speed ") +
+			Fmt("%+d", HudClockbar::RateOf(std::strtof(set->c_str(), nullptr)));
+	}
+	if (const auto name = between("", " unpaused the game")) return *name + " resumed the match";
+	if (const auto name = between("", " paused the game")) return *name + " paused the match";
+	for (const std::string_view who: {"Player ", "Spectator "}) {   // System/MsgStrings.h PlayerLeft, PlayerResigned
+		if (!msg.starts_with(who)) continue;
+		const auto cut = [&](std::string_view verb) { return msg.rfind(verb); };
+		if (const auto at = cut(" left the game: "); at != std::string::npos && at > who.size()) {
+			const auto name = msg.substr(who.size(), at - who.size());
+			return name + (msg.ends_with("timeout") ? " lost the connection" : msg.ends_with("kicked") ? " was removed from the match" : " left the match");
+		}
+		if (const auto at = cut(" resigned from the game: "); at != std::string::npos && at > who.size()) return msg.substr(who.size(), at - who.size()) + " resigned";
+	}
+	if (msg == "Spectators cannot pause the game") return "Observers cannot pause the match";
+	if (msg == "Spectators cannot change game speed") return "Observers cannot change the game speed";
+	if (msg == "No pauses remaining") return "You have no pauses left";
+	if (msg.starts_with("Wait ") && msg.find(" s before resuming a game another player paused") != std::string::npos) return msg;
+	if (msg.starts_with("[MCH] ")) {        // the match rules' own notes; their other lines are for the log
+		const auto note = msg.substr(sizeof("[MCH] ") - 1);
+		for (const char* head: {"A surrender vote is open", "The surrender vote ", "A lone army surrendered", "cheats are on ", "cheat /"})
+			if (note.starts_with(head)) return note;
+		for (const char* part: {" offers an alliance to ", " accepted the alliance with ", " rejected the alliance offer from ", " broke the alliance with ", " is ignoring your alliance offers"})
+			if (note.find(part) != std::string::npos) return note;
+		return std::nullopt;
+	}
+	for (const char* own: {"Free camera o", "Zoom locked: ", "Zoom unlocked: ", "No engineers in the selection.", "Chat camera view "})   // our input's answers to a key
+		if (msg.starts_with(own)) return msg;
+	return std::nullopt;
+}
+
 // The option that shows a gift's line: units (their line links to the place) and resources are muted apart
 // (the original's muteSharedUnits and muteSharedResources).
 inline const char* GiftOption(bool units) { return units ? "chatgifts" : "chatgifts_resources"; }

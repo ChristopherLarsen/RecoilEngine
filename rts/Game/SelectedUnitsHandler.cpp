@@ -340,11 +340,12 @@ void CSelectedUnitsHandler::HandleUnitBoxSelection(const float4& planeRight, con
 		case 0: {
 		} break;
 		case 1: {
-			Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
+			if (KT1::Core::HudSelect::StockSelectSound(KT1::Sounds::Current() != nullptr, gu->spectating))   // KT1 parity: as below
+				Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
 		} break;
 		default: {
 			// KT1 parity: a selection makes one sound, the first unit's (KT1SoundManager plays it for the player's own units)
-			if (KT1::Core::HudSelect::StockBoxSound(KT1::Sounds::Current() != nullptr, gu->spectating))
+			if (KT1::Core::HudSelect::StockSelectSound(KT1::Sounds::Current() != nullptr, gu->spectating))
 				Channels::UserInterface->PlaySample(soundMultiselID);
 		} break;
 	}
@@ -393,7 +394,9 @@ void CSelectedUnitsHandler::HandleSingleUnitClickSelection(CUnit* unit, bool doI
 		}
 	}
 
-	Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
+	// KT1 parity (RR-18): only a newly selected unit sounds; KT1SoundManager plays it for the player's own units
+	if (KT1::Core::HudSelect::StockSelectSound(KT1::Sounds::Current() != nullptr, gu->spectating))
+		Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
 }
 
 

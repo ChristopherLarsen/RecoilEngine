@@ -516,7 +516,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 	kamikazeUseLOS = udTable.GetBool("kamikazeUseLOS", false);
 
 	showNanoFrame = udTable.GetBool("showNanoFrame", true);
-	showNanoSpray = udTable.GetBool("showNanoSpray", true);
+	showNanoSpray = udTable.GetBool("showNanoSpray", false);   // KT1 hook: RR-15 our build beams alone show the work (stock: true)
 	nanoColor = udTable.GetFloat3("nanoColor", float3(0.2f,0.7f,0.2f));
 
 	canfly      = udTable.GetBool("canFly",      false);
