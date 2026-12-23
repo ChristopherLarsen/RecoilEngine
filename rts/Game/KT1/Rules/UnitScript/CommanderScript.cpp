@@ -397,8 +397,10 @@ void CKT1CommanderScript::FireWeapon(int weapon) {
 	if (!HasBlockShot(weapon)) return;
 	if (!PooledFlash(weapon)) {
 		float3 pos, dir;
-		if (GetEmitDirPos(QueryWeapon(weapon), pos, dir))
+		if (GetEmitDirPos(QueryWeapon(weapon), pos, dir)) {
+			pos *= unit->unitDef->kt1MuzzleScale;
 			US::SpawnEffect(weapon == 0 ? "sp_muzzle_small" : "sp_muzzle_large", unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
+		}
 		Recoil(weapon);
 	}
 	// CWeapon queries the launch piece AFTER FireWeapon. Keep its existing rotation.

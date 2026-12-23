@@ -4,6 +4,7 @@
 #include "UnitDefHandler.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Reach.h"       // KT1 hook: kt1ReachSide
+#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h" // KT1 hook: kt1MuzzleScale
 #include "Lua/LuaParser.h"
 #include "Map/MapInfo.h"
 #include "Sim/Misc/CategoryHandler.h"
@@ -725,6 +726,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 
 		// custom parameters table
 		paramsTable.GetMap(customParams);
+		kt1MuzzleScale = KT1::Core::UnitMaterial::MuzzleScale(customParams); // KT1 hook
 
 		// 06-076: fire from a transport (PARITY: faf-re unit blueprint flag, per carried unit)
 		{

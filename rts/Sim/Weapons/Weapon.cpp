@@ -339,6 +339,8 @@ void CWeapon::UpdateWeaponVectors()
 
 	relAimFromPos = owner->script->GetPiecePos(aimFromPiece);
 	owner->script->GetEmitDirPos(muzzlePiece, relWeaponMuzzlePos, weaponDir);
+	if (owner->unitDef->kt1MuzzleScale != 1.0f)
+		relWeaponMuzzlePos *= owner->unitDef->kt1MuzzleScale; // KT1 hook: drawn Commander size
 
 	aimFromPos = owner->GetObjectSpacePos(relAimFromPos);
 	weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);
