@@ -185,10 +185,10 @@ bool SlotToDo(const CUnit& u, const F::HoldRecord& m) {
 	});
 }
 // the unit is on the hold's slot order now
-bool OnFront(const CUnit& u, const F::HoldRecord& m) {
-	const CCommandQueue& q = Doors::Queue(u);
+bool OnFront(const CCommandQueue& q, const F::HoldRecord& m) {
 	return !q.empty() && q.front().GetNumParams() >= 3 && OnSlotOrder(q.front().GetID(), q.front().GetParam(0), q.front().GetParam(2), m);   // DESIGN: x, y, z
 }
+bool OnFront(const CUnit& u, const F::HoldRecord& m) { return OnFront(Doors::Queue(u), m); }
 // the hold whose slot order the unit is on now: its own, or a queued one that is not its own yet; null: another order.
 // `S` and `H`: the state and its hold, both const or neither
 template<class S, class H> H* OnNow(S& state, const CUnit& u, H* held) {
@@ -1133,14 +1133,22 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 		state.DropHold(id);
 		return;
 	}
+	const auto backs = [u] {
+		const CGroundMoveType* mover = dynamic_cast<const CGroundMoveType*>(u->moveType);
+		return mover != nullptr && mover->KT1BackingUp();
+	};
+	// march cost: most held units of a marching group, each frame
+	if (const CCommandQueue& q = Doors::Queue(*u); !q.empty() && F::Underway(m, !state.next.empty() && state.next.contains(id), q.front().IsInternalOrder(), OnFront(q, m))) {
+		if (m.settledSet && !F::OnSlot(F::OffSlot(m, u->pos.x, u->pos.z), MU) && !backs()) m.settledSet = false;
+		return;
+	}
 	NextPatrolLeg(*u, m);
 	Advance(*u);   // writes the next hold into this record
 	if (F::HoldRecord* now = OnNow(state, *u, &m); now != nullptr && now->start.Step(f, GAME_SPEED)) {   // MO2b: its row's turn
 		if (!u->IsStunned() && !u->beingBuilt && u->GetTransporter() == nullptr) u->commandAI->SlowUpdate();   // else at its next look
 		return;   // the order may have ended the hold: the record is not used after it
 	}
-	const CGroundMoveType* mover = dynamic_cast<const CGroundMoveType*>(u->moveType);
-	if (mover != nullptr && mover->KT1BackingUp()) return;   // R15: neither at rest nor to be sent to its slot again
+	if (backs()) return;   // R15: neither at rest nor to be sent to its slot again
 	const CCommandQueue& q = Doors::Queue(*u);
 	if (F::QueuedCapDue(m.capPending, q.size(), !q.empty() && IsSlotOrder(q.front(), m))) {   // a queued order is now the unit's own
 		const auto g = state.groups.find(m.group);

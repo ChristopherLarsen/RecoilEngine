@@ -5,6 +5,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 
 #include <algorithm>
+#include <typeinfo>
 
 #include "Game/KT1/Core/Formations/GiveParams.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -117,8 +118,9 @@ Reached InBlast(float x, float y, float z, float radius) {
 }
 
 const CCommandQueue& Queue(const CUnit& u) {
-	const auto* fac = dynamic_cast<const CFactoryCAI*>(u.commandAI);
-	return fac != nullptr ? fac->newUnitCommands : u.commandAI->commandQue;
+	// the exact type (CFactoryCAI is final): a dynamic_cast that fails walks the whole hierarchy, and most units are no factories
+	const CCommandAI* ai = u.commandAI;
+	return typeid(*ai) == typeid(CFactoryCAI) ? static_cast<const CFactoryCAI*>(ai)->newUnitCommands : ai->commandQue;
 }
 bool Paused(const CUnit& u) {
 	// A factory's rally queue contains instructions for its products only.
