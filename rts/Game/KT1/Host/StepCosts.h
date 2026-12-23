@@ -22,7 +22,9 @@ namespace KT1::StepCosts {
 	// Serial-only nested slices, separate from the exclusive phase clock.
 	// Sample one of 13 residues so the eight-tick structure scan rotates
 	// through all of them. Costs here are nanoseconds, not microseconds.
-	enum Part { Collect, Changes, Target, Rules, FrameStart, LuaFrame, Effects, Gap, Waypoints, Structures, Crossing, Yield, CrossQuery,
+	// Listeners is eventHandler.GameFrame: the rules' own passes (Passes, the part of it in PassHost.cpp) and whoever else listens.
+	// A player's match has no Lua there; in a development run Listeners less Passes is mostly the Lua test gadgets.
+	enum Part { Collect, Changes, Target, Rules, FrameStart, Listeners, Effects, Gap, Waypoints, Structures, Crossing, Yield, CrossQuery, Passes,
 		// Ground split, same sample and x13 as Gap..CrossQuery: the whole Update, the base update, its parts, the moved event
 		GUpdate, GBase, GBSync, GBMove, GBKeep, GBWater, GBOwner, GMoved,
 		// Formations::Move, every call (not sampled): the whole move, member build, layout, slot loop, CanStand, fallback spiral, Give
@@ -33,7 +35,7 @@ namespace KT1::StepCosts {
 		ICFacts, ICLists, ICDetect, ICFake, ICMemory, ICSnap,
 		IDPrep, IDWarm, IDDecide, IDCommit, Parts };
 	inline constexpr int SubFirst = OPre;
-	inline constexpr int SliceParts = CrossQuery + 1;
+	inline constexpr int SliceParts = Passes + 1;
 	inline std::array<long long, Parts> times{};
 	inline std::array<int, Parts> calls{};
 	inline Clock::time_point previous, current;
@@ -106,9 +108,9 @@ namespace KT1::StepCosts {
 		LOG("[KT1Pace] f=%d us=%d draw=%d count=%d speed=%.6f wanted=%.6f", tick,interval,drawUs,draws,speed,wanted);
 		drawUs=draws=0;
 		#define KT1_NS(i) calls[i],times[i]
-		LOG("[KT1Slice] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",
-			tick,KT1_NS(Collect),KT1_NS(Changes),KT1_NS(Target),KT1_NS(Rules),KT1_NS(FrameStart),KT1_NS(LuaFrame),
-			KT1_NS(Effects),KT1_NS(Gap),KT1_NS(Waypoints),KT1_NS(Structures),KT1_NS(Crossing),KT1_NS(Yield),KT1_NS(CrossQuery));
+		LOG("[KT1Slice] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",
+			tick,KT1_NS(Collect),KT1_NS(Changes),KT1_NS(Target),KT1_NS(Rules),KT1_NS(FrameStart),KT1_NS(Listeners),
+			KT1_NS(Effects),KT1_NS(Gap),KT1_NS(Waypoints),KT1_NS(Structures),KT1_NS(Crossing),KT1_NS(Yield),KT1_NS(CrossQuery),KT1_NS(Passes));
 		#undef KT1_NS
 		#define KT1_NS(i) calls[i],times[i]
 		LOG("[KT1Ground] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",

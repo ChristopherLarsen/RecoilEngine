@@ -119,6 +119,7 @@ public:
 
 	void GameFrame(int frame) override {
 		if (!missing.empty()) return Refuse();
+		const KT1::StepCosts::Slice timer(KT1::StepCosts::Passes);
 		// Profile native GameFrame callbacks separately. Timing never crosses
 		// the bridge to the synced Lua state, and this list is diagnostic only.
 		std::string measured;
