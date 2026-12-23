@@ -248,6 +248,19 @@ private:
 	};
 	mutable std::array<GapMemo, 2> gapMemo; // the current and the next waypoint
 	mutable unsigned char gapMemoNext = 0;
+	// what FootprintBlocked reads besides the terrain, for a unit that stands where it does
+	std::array<float, 12> GroundInputs(const float3& wp) const;
+	// FitWaypoint's looks at the ground for a unit whose steps are refused, and everything they were read from. Not saved, as GapMemo
+	struct PressedMemo {
+		std::array<float, 12> inputs = {};
+		const void* moveDef = nullptr;
+		unsigned int terrain = 0;         // 0: empty
+		bool alongX = false;
+		bool open = false;                // the ground lets the footprint along the line to fit
+		bool searched = false;            // aim is the answer when no structure is asked about
+		float3 fit, aim;
+	};
+	mutable PressedMemo pressedMemo;
 	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
 	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
 	/// whether this unit takes the gap found at at, and if so joins it
@@ -290,14 +303,18 @@ private:
 	static std::vector<int> arrivePolls; // MOV-020-A: arrivals found after the move, reported after the loop
 	/// the waypoint, or the nearest point where the footprint fits; round a corner, a point to go to first
 	float3 FitWaypoint(const float3& wp) const;
+	float3 NearestFit(const float3& wp) const;
+	/// a point near the unit from which the footprint fits on to fit, or fit
+	float3 RoundCorner(const float3& fit, bool structures) const;
+	float3 PressedWaypoint(const float3& wp, bool structures) const;
 	/// SupComPathSmooth: the farthest point of the path reached in a straight line over open ground, or cwp
 	float3 SmoothedWaypoint(const float3& cwp, const float3& opos);
 	/// whether SetWaypointDir steers at smoothTarget (SmoothedWaypoint)
 	bool SteersAhead() const;
 	/// open ground all along, with room elmos on each side of the footprint
 	bool LineOpen(const float3& a, const float3& b, float room) const;
-	/// whether the footprint fits all along the straight line from a to b
-	bool LineFits(const float3& a, const float3& b, bool structures = false) const;
+	/// whether the footprint fits all along the straight line from a to b; ground false: the structures alone
+	bool LineFits(const float3& a, const float3& b, bool structures = false, bool ground = true) const;
 	bool DirectLineClear();
 	void SetWaypointDir(const float3& cwp, const float3& opos) override;
 	void UpdateTurnRate();
