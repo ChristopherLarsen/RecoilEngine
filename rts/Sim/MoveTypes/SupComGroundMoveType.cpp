@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -226,6 +227,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
+	CR_IGNORED(gapMemo),
+	CR_IGNORED(gapMemoNext),
 	CR_IGNORED(subCatSurface),
 	CR_IGNORED(subCatUnder),
 	CR_IGNORED(subCatInit),
@@ -1126,6 +1129,14 @@ void CSupComGroundMoveType::KeepInsideMap()
 
 // The box a unit's step is tested with against the ground: its own footprint, but no more than its class's cells, which its path is
 // planned with (PARITY:CUnitMotion.cpp:2777, 2900-2917; parity rows MO5a and MO2a, Core/Move/ShipDepth.h)
+// KT1 crowd step cost, no result changes: 1 give-way distance test on the quad field's copies, 2 remembered gap tests,
+// 4 check each against the plain one and log a difference
+static int CrowdFast()
+{
+	static const int fast = configHandler->GetInt("KT1CrowdFast");
+	return fast;
+}
+
 static std::pair<float, float> TerrainBox(const MoveDef* md, float x, float z)
 {
 	return {KT1::Core::Move::ShipStepSide(x, md->xsize, SQUARE_SIZE), KT1::Core::Move::ShipStepSide(z, md->zsize, SQUARE_SIZE)};
@@ -4313,7 +4324,7 @@ bool CSupComGroundMoveType::Update()
 	return moved;
 }
 
-bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir) const
+int CSupComGroundMoveType::FindGap(const float3& wp, float3& at) const
 {
 	// the waypoint, or the nearest point to it where the footprint fits
 	at = wp;
@@ -4329,7 +4340,7 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir) con
 			}
 		}
 		if (!found)
-			return false;
+			return -1;
 	}
 
 	const float w = HalfSize() * 2.0f;
@@ -4345,11 +4356,60 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir) con
 		if (FootprintBlocked(at + ax * w) || FootprintBlocked(at - ax * w))
 			continue;
 
-		dir = ax * (((at - owner->pos).dot(ax) >= 0.0f)? 1.0f: -1.0f);
-		return true;
+		return k;
 	}
 
-	return false;
+	return -1;
+}
+
+int CSupComGroundMoveType::RememberedGap(const float3& wp, float3& at) const
+{
+	// what FootprintBlocked reads besides the terrain: the facing axis, the footprint, the move type, and the path bounds
+	// where they apply to this unit
+	const MoveDef* md = owner->moveDef;
+	const auto& bounds = KT1::Core::TerrainTypes::PathBounds();
+	const bool bounded = bounds.Applies(owner->pos.x, owner->pos.z, std::max(md->xsize, md->zsize) * SQUARE_SIZE);
+	const std::array<float, 9> inputs = {wp.x, wp.y, wp.z, float(footprintX), float(footprintZ),
+		bounded? bounds.x0: 1.0f, bounded? bounds.z0: 1.0f, bounded? bounds.x1: 0.0f, bounded? bounds.z1: 0.0f};
+	const bool alongX = (math::fabs(flatFrontDir.x) > math::fabs(flatFrontDir.z));
+	const unsigned int terrain = KT1::Core::Move::terrainVersion;
+
+	for (const GapMemo& m: gapMemo) {
+		if (m.terrain == terrain && m.moveDef == md && m.alongX == alongX && m.inputs == inputs) {
+			at = m.at;
+			return m.axis;
+		}
+	}
+
+	GapMemo& m = gapMemo[gapMemoNext];
+	gapMemoNext ^= 1;
+	m.axis = FindGap(wp, m.at);
+	m.inputs = inputs;
+	m.moveDef = md;
+	m.terrain = terrain;
+	m.alongX = alongX;
+	at = m.at;
+	return m.axis;
+}
+
+bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir) const
+{
+	const int fast = CrowdFast();
+	const int axis = (fast & 2)? RememberedGap(wp, at): FindGap(wp, at);
+
+	if ((fast & 6) == 6) {
+		float3 freshAt;
+		const int fresh = FindGap(wp, freshAt);
+		if (fresh != axis || (fresh >= 0 && (freshAt.x != at.x || freshAt.z != at.z)))
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH gap f=%d unit=%d axis=%d fresh=%d", gs->frameNum, owner->id, axis, fresh);
+	}
+
+	if (axis < 0)
+		return false;
+
+	const float3 ax = (axis == 0)? float3(1.0f, 0.0f, 0.0f): float3(0.0f, 0.0f, 1.0f);
+	dir = ax * (((at - owner->pos).dot(ax) >= 0.0f)? 1.0f: -1.0f);
+	return true;
 }
 
 bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const
@@ -4765,7 +4825,18 @@ void CSupComGroundMoveType::UpdateCrossing()
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::CrossQuery,KT1::StepCosts::Sample(gs->frameNum,owner->id));
-		quadField.GetUnitsExact(q, owner->pos, reach, false);
+		if (CrowdFast() & 1)
+			quadField.GetUnitsExactMirrored(q, owner->pos, reach);
+		else
+			quadField.GetUnitsExact(q, owner->pos, reach, false);
+	}
+
+	if ((CrowdFast() & 5) == 5) {
+		QuadFieldQuery plain;
+		plain.threadOwner = q.threadOwner;
+		quadField.GetUnitsExact(plain, owner->pos, reach, false);
+		if (*plain.units != *q.units)
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH give-way f=%d unit=%d found=%d plain=%d", gs->frameNum, owner->id, int(q.units->size()), int(plain.units->size()));
 	}
 
 	// Both priority reads are pure. No command, position or priority

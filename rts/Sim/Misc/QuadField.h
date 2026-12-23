@@ -3,6 +3,8 @@
 #ifndef QUAD_FIELD_H
 #define QUAD_FIELD_H
 
+#include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
+#include <cstdint>
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -113,6 +115,9 @@ public:
  	 * and performs the search within a sphere or cylinder depending on @c spherical
 	 */
 	void GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical = true);
+	// KT1: the same units in the same order as GetUnitsExact(qfq, pos, radius, false), testing the distance on the copies
+	// by unit id, so a unit out of reach is not read
+	void GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius);
 	/**
 	 * Returns all units within the rectangle defined by
 	 * mins and maxs, which extends infinitely along the y-axis
@@ -196,6 +201,7 @@ public:
 		Quad& operator = (const Quad& q) = delete;
 		Quad& operator = (Quad&& q) {
 			units = std::move(q.units);
+			unitIds = std::move(q.unitIds);
 			teamUnits = std::move(q.teamUnits);
 			features = std::move(q.features);
 			projectiles = std::move(q.projectiles);
@@ -207,6 +213,7 @@ public:
 		void Resize(int numAllyTeams) { teamUnits.resize(numAllyTeams); }
 		void Clear() {
 			units.clear();
+			unitIds.clear();
 			// reuse inner vectors when reloading
 			// teamUnits.clear();
 			for (auto& v: teamUnits) {
@@ -219,6 +226,7 @@ public:
 
 	public:
 		std::vector<CUnit*> units;
+		std::vector<uint16_t> unitIds; // KT1: the ids of units, in the same order (GetUnitsExactMirrored)
 		std::vector< std::vector<CUnit*> > teamUnits;
 		std::vector<CFeature*> features;
 		std::vector<CProjectile*> projectiles;
@@ -257,6 +265,10 @@ private:
 	static constexpr int CELL_QUADS = 4;
 
 	std::vector<Quad> baseQuads;
+	std::vector<KT1::Core::Move::QuadMirror> unitMirrors; // KT1: by unit id
+	void AddQuadUnit(int quadIdx, CUnit* unit);
+	void EraseQuadUnit(int quadIdx, CUnit* unit);
+	void AttachMirror(CUnit* unit);
 
 	// number of Quad::teamUnits entries per (cell, allyteam), for MayHaveEnemyUnits
 	std::vector<int> allyTeamCellUnits;
