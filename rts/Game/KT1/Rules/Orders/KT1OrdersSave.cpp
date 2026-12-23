@@ -57,7 +57,8 @@ void Save(Core::Registry::Writer& out) {
 	if (k.hasState) CO::SaveState(*turn.state, out);
 }
 
-bool Load(Core::Registry::Reader& in) {
+bool Load(Core::Registry::Reader& in, uint32_t version) {
+	if (version < CO::MIN_SAVE_VERSION || version > CO::SAVE_VERSION) return false;
 	if (turn.check || turn.taken || turn.state != nullptr) return false;   // check mode, or not a fresh run
 	CO::RuleSave k;
 	if (!CO::LoadRule(k, in, unitDefHandler->NumUnitDefs(), unitHandler.MaxUnits())) return false;
@@ -88,7 +89,7 @@ bool Load(Core::Registry::Reader& in) {
 	AMove::ConfigChanged();
 	turn.taken = true;
 	EnsureState();   // sized by this run, as LNative's take-over sized it
-	if (turn.state == nullptr || !CO::LoadState(*turn.state, in)) {
+	if (turn.state == nullptr || !CO::LoadState(*turn.state, in, version)) {
 		turn.taken = false;
 		turn.state.reset();
 		return false;

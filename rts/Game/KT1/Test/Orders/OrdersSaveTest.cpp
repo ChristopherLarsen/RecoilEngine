@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
@@ -166,6 +167,51 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 		ApplyTrackEvent(*s, Event(TrackEventKind::Fresh, 30, 2, 0, 0, 51));
 	}
 	KT1_CHECK(Saved(a) == Saved(b));
+}
+
+KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step's count of calls at rest becomes a clock not yet started") {
+	State old;
+	Busy(old);
+	const DenseIndex::Slot slot = old.SlotOf(5);
+	WaypointStep& was = old.waypointStep[slot];
+	was.active = true;
+	was.x = 100;
+	was.since = 900;
+	was.hasBest = true;
+	was.best = 300;
+	was.bestAt = 990;
+	was.still = 7;                                            // version 11: calls in a row at rest; the layout is the same
+	for (const UnitId u : {3, 12, 20}) old.waypointStep[old.SlotOf(u)].still = 0;   // version 11's default
+	const std::string bytes = Saved(old);
+
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 11));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	for (const UnitId u : {3, 5, 12, 20}) KT1_CHECK_EQ(now.waypointStep[now.SlotOf(u)].still, NO_STEP);
+	const WaypointStep& is = now.waypointStep[now.SlotOf(5)];
+	KT1_CHECK(is.active && is.x == 100 && is.since == 900 && is.hasBest && is.best == 300 && is.bestAt == 990);
+
+	// all the rest is as it was saved
+	for (const UnitId u : {3, 5, 12, 20}) old.waypointStep[old.SlotOf(u)].still = NO_STEP;
+	KT1_CHECK(Saved(now) == Saved(old));
+
+	// the step goes on: a unit at rest is not done at the first call (step 7 read as a start would end it)
+	KT1::Core::Rate::SetStepsPerSecond(30);
+	WaypointFacts f;
+	f.x = f.orderedX = 100;
+	f.ux = 399;
+	f.radius = 10;
+	f.now = 1000;
+	KT1_CHECK(!RunWaypoint(now.waypointStep[now.SlotOf(5)], f, MakeWaypointParams(OrdersConfig{})).finished);
+
+	for (const uint32_t version : {MIN_SAVE_VERSION - 1, SAVE_VERSION + 1}) {
+		State other;
+		Fresh(other);
+		Reader again(bytes);
+		KT1_CHECK(!LoadState(other, again, version));
+	}
 }
 
 KT1_CASE("ORDS-SAVE-REFUSE", "another unit limit, a used state, a cut chunk and a bad enum are refused") {

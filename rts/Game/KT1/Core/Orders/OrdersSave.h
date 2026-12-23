@@ -32,6 +32,7 @@ constexpr uint32_t SAVE_VERSION = 12;   // DESIGN: bump when what OrdersSave wri
                                        // 6: coordinated attacks; 7: a patrol's chosen job, DS-000245;
                                        // 8: PatrolPicks' attack-move leg, ORD-003 R9; 9: GuardWork; 10: RiderOrders; 11: FerryRoute.helper;
                                        // 12: WaypointStep.still is a step, not a count)
+constexpr uint32_t MIN_SAVE_VERSION = 11;   // DESIGN: the oldest version still read; its waypoint steps start their rest clock anew
 
 // Spring.KT1.Orders.Native's values as Orders' shared config took them (Rules/Orders OrdersInternal.h HandedValues)
 struct HandedSave {
@@ -81,9 +82,9 @@ void SaveRule(const RuleSave& rule, Registry::Writer& out);
 bool LoadRule(RuleSave& rule, Registry::Reader& in, int32_t defCount, int32_t maxUnits);
 
 void SaveState(const State& state, Registry::Writer& out);
-// Needs a State just made by Init with the same unit limit, def count, map and grid cells; refuses another, and any
-// index, enum or count out of range. The per-step records are emptied.
-bool LoadState(State& state, Registry::Reader& in);
+// Needs a State just made by Init with the same unit limit, def count, map and grid cells; refuses another, any
+// index, enum or count out of range, and a version outside MIN_SAVE_VERSION .. SAVE_VERSION. The per-step records are emptied.
+bool LoadState(State& state, Registry::Reader& in, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::Orders
 
