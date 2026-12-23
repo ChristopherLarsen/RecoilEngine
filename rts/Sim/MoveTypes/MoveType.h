@@ -93,6 +93,8 @@ public:
 	virtual void SyncWaypoints() {}
 	virtual unsigned int GetPathId() { return 0; }
 	virtual bool IsAtGoal() const { return false; }
+	/// supcom: a loading or loaded transport holds its hover height over one place instead of landing (KT1 hook, MO9)
+	virtual bool HoversInPlace() const { return false; }
 	/// supcom: driving to its goal and not yet where it has to brake for it (KT1 hook, MOV-003 R2)
 	virtual bool BrakesAhead() const { return false; }
 

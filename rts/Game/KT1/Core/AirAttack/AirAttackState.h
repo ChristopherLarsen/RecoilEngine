@@ -158,6 +158,9 @@ float Draw(float random, float mult);              // R4: the break-off distance
 bool BomberOn(bool fighterBomber, bool hasTarget, bool airTarget, bool moveOrder);
 // MOV-016 v10: base times mult while on, base itself while off (the bomb pass: speed share under 1, break-off lengths over 1)
 float BomberScale(float base, float mult, bool on);
+// PARITY: faf-re CUnitAttackTargetTask.cpp:1263-1267. An attack run starts where the target comes within the range of the first
+// weapon that can hit it, or within the engage distance, whichever is met first. weaponRange 0: not given
+constexpr float RunStart(float engageDistance, float weaponRange) { return weaponRange > engageDistance ? weaponRange : engageDistance; }
 // a drop of the attack order is given back for this unit still
 bool GivesBack(const Pass& p, int32_t f, int32_t window);
 

@@ -26,6 +26,13 @@ KT1_CASE("AIRATTACK-RING-POINT", "the unit makes for the ring point three map un
 	const AA::Offset over = AA::RingPoint(0, 0, 104, -1, 24);
 	KT1_CHECK(over.x == 0 && over.z == -104);
 }
+KT1_CASE("AIRATTACK-RUN-START", "MO8b: a run starts at the weapon's range or the engage distance, whichever is met first (CUnitAttackTargetTask.cpp:1263-1267)") {
+	KT1_CHECK(AA::RunStart(50, 64) == 64);   // UEA0304: weapon 64, EngageDistance 50
+	KT1_CHECK(AA::RunStart(50, 90) == 90);   // XSA0402
+	KT1_CHECK(AA::RunStart(75, 42) == 75);   // UEA0204
+	KT1_CHECK(AA::RunStart(50, 25) == 50);   // UEA0103
+	KT1_CHECK(AA::RunStart(50, 0) == 50);    // not given
+}
 KT1_CASE("AIRATTACK-CIRCLE-ROLL", "MOV-PAR M-7: the circle radius stays in its band of the range, the height within its share") {
 	AA::Values v;
 	v.minShare = 0.5f;

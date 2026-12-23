@@ -33,6 +33,9 @@ constexpr int32_t NO_FRAME = std::numeric_limits<int32_t>::min();   // at / begu
 float Advance(float level, float capacity, int32_t frames, int32_t fps, float undockedRate, float padRate);
 // MOV-015: parked aircraft on water use the surface as their ground.
 bool AboveSurface(float height, float terrain, float clearance);
+// PARITY: faf-re CUnitMotion.cpp:658-661, 4715-4793. The fuel rate away from a pad, seconds of flight a second: on the ground, or
+// hovering in place as a transport with cargo does, the ground rate; in flight 1 is burnt.
+constexpr float UndockedRate(bool aboveSurface, bool hoversInPlace, float groundRate) { return aboveSurface && !hoversInPlace ? -1.0f : groundRate; }
 // An explicit fuel write supersedes the pending batch, without moving a new unit's clock before its birth.
 int32_t SetFrame(int32_t at, int32_t stepped);
 

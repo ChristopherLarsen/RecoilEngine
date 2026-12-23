@@ -96,6 +96,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(breakOffDist),
 	CR_MEMBER(breakOffMult),
 	CR_MEMBER(engageDist),
+	CR_MEMBER(runRange),
 	CR_MEMBER(breakOffNearNew),
 	CR_MEMBER(bomberSpeedShare),
 	CR_MEMBER(bomberTriggerMult),
@@ -299,6 +300,9 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
 	sustainedTurn = int(std::max(0.0f, CustomParam(ud, "supcom_air_sustained_turn_s", SUSTAINED_TURN_S)) * GAME_SPEED);
 	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 50.0f)) * SQUARE_SIZE;
+	// MO8b: the range of the first weapon that can hit the ground, where it is longer than the engage distance (the original's T3 bombers
+	// have a weapon of 64 before the bomb, which ours do not, so it is a value of the def and not read from our weapons)
+	runRange = std::max(0.0f, CustomParam(ud, "supcom_air_run_range", 0.0f)) * SQUARE_SIZE;
 	breakOffNearNew = (CustomParam(ud, "supcom_air_break_off_near_new", fighter? 0.0f: 1.0f) != 0.0f);
 
 	// MOV-016 v10: the fighter-bomber bomb pass (a share of 1 in the def disables it)
@@ -986,6 +990,12 @@ const char* CSupComAirMoveType::GetCombatStateName() const
 	}
 }
 
+// PARITY: faf-re CUnitMotion.cpp:1866-1883, 4076-4096: the hover event comes once the lowering has reached the held height
+bool CSupComAirMoveType::HoversInPlace() const
+{
+	return hoverHold && idleStage >= IDLE_LOWER && (owner->pos.y - ReferenceHeight(owner->pos.x, owner->pos.z)) <= transportHoverHeight + 1.0f;
+}
+
 bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed)
 {
 	const float3& pos = owner->pos;
@@ -1012,8 +1022,8 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 			combatState = ACS_RETURN;
 	}
 
-	// beyond the engage distance (on the ground plane; CUnitAttackTargetTask.cpp:1263-1312): plain steering at the target (a break-off or the return to the map runs on)
-	if (hdist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
+	// beyond both the engage distance and the weapon's range (on the ground plane; CUnitAttackTargetTask.cpp:1263-1312): plain steering at the target (a break-off or the return to the map runs on)
+	if (hdist > KT1::Core::AirAttack::RunStart(engageDist, airTarget? 0.0f: runRange) && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
 		ResetCombat();
 		return false;
 	}
