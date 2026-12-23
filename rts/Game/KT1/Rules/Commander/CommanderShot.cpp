@@ -15,7 +15,6 @@
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Sim/Misc/GlobalSynced.h"
-#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -203,7 +202,7 @@ int32_t Commander::NearestInReach(const CUnit& u, int32_t team, float range) con
 	float bestD = 0;
 	for (const int32_t id : Doors::InCylinder(u.pos.x, u.pos.z, range)) {
 		const CUnit* t = Doors::Unit(id);
-		if (teamHandler.AlliedTeams(t->team, team) || !losHandler->InLos(t, u.allyteam) || Refused(u.id, id) || !noRush.Contains(t->pos.x, t->pos.z)) continue;
+		if (teamHandler.AlliedTeams(t->team, team) || (t->losStatus[u.allyteam] & LOS_INLOS) == 0 || Refused(u.id, id) || !noRush.Contains(t->pos.x, t->pos.z)) continue;
 		const float d = u.midPos.distance(t->midPos);
 		if (best != Doors::NO_UNIT && (d > bestD || (d == bestD && id > best))) continue;
 		best = id;
