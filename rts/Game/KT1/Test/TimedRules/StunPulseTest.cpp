@@ -320,3 +320,36 @@ KT1_CASE("TMR-PULSE-ENERGY-SAVE", "a pulse's charge goes on after a load, and wh
 	TimedUnitDestroyed(f.state, 1);
 	KT1_CHECK(f.state.pulseCharging.Size() == 0);
 }
+
+KT1_CASE("TMR-PULSE-REST-SAVE", "a tick of the pulse's charge paid in part goes on after a load: the next pulse comes at the same step") {
+	Fixture f;
+	f.Add(1, At(0, 0));
+	f.Add(2, At(2, 2));
+	SetPulse(f.state, 1, true);
+	f.share = 0.75f;
+	const auto slot = f.state.units.index.SlotOf(1);
+	int32_t s = 0;
+	for (; s < 20; ++s) f.Run(s);
+	KT1_CHECK(f.state.pulseRest[slot] > 0);                      // in the middle of a tick
+	Writer w;
+	Save(f.state, w);
+	const std::string bytes = w.Bytes();
+	Fixture g;
+	g.share = f.share;
+	g.paid = f.paid;
+	g.world = f.world;
+	g.world.state = &g.state;
+	Reader r(bytes);
+	KT1_CHECK(Load(g.state, g.cx, r) && r.Ok() && r.AtEnd());
+	KT1_CHECK_EQ(g.state.pulseRest[g.state.units.index.SlotOf(1)], f.state.pulseRest[slot]);
+	f.world.paralyze.clear();
+	g.world.paralyze.clear();
+	int32_t next = NONE;
+	for (; s < 200 && next == NONE; ++s) {
+		f.Run(s);
+		g.Run(s);
+		KT1_CHECK(f.world.paralyze == g.world.paralyze && f.paid == g.paid);
+		if (f.world.paralyze.count(2) != 0) next = s;
+	}
+	KT1_CHECK(next > 100);
+}
