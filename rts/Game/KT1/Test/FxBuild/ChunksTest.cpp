@@ -137,20 +137,23 @@ KT1_CASE("FXC-CHUNK-LAND", "it lands on the ground with dust and in the water wi
 	}
 }
 
-KT1_CASE("FXC-CHUNK-DEATH", "a death throws its chunks at its main blast; one under water throws none") {
-	for (const bool deep : {false, true}) {
+KT1_CASE("FXC-CHUNK-DEATH", "a death throws its chunks at its main blast; one under water throws only those that start above the surface") {
+	// a cube of 2 map units throws from 0.16 to 0.96 map units over its base (1.3 to 7.7 elmos)
+	struct Place { float y; bool water, some, all; };
+	for (const Place& place : {Place{20.0f, false, true, true}, Place{-20.0f, false, true, true}, Place{0.0f, true, true, true},
+			Place{-4.0f, true, true, false}, Place{-8.0f, true, false, false}}) {
 		FxBuildConfig c;
+		c.criteria.chunks.count_lo = c.criteria.chunks.count_hi = 50.0f;
 		CriteriaState s;
 		CriteriaBook book;
 		CriteriaEnv env;
 		std::vector<DeathMarkAsk> marks;
 		InitCriteria(s, book, c.criteria);
 		Fx::CritDeath e;
-		e.pos = {500, 20, 600};
-		e.medium = deep ? Fx::DeathMedium::Water : Fx::DeathMedium::Land;
+		e.pos = {500, place.y, 600};
+		e.medium = place.water ? Fx::DeathMedium::Water : Fx::DeathMedium::Land;
 		e.bound = 1.0f;
 		e.mainS = 1.0f;
-		e.deep = deep ? 1 : 0;
 		e.size[0] = e.size[1] = e.size[2] = 2.0f;
 		Fx::UnitDefFx def;
 		def.faction = Fx::Faction::Hadean;
@@ -158,8 +161,12 @@ KT1_CASE("FXC-CHUNK-DEATH", "a death throws its chunks at its main blast; one un
 		StepCriteria(s, book, c.criteria, c.shake, env, 3.9f, 1, marks);
 		KT1_CHECK(s.chunks.empty());
 		StepCriteria(s, book, c.criteria, c.shake, env, 4.01f, 2, marks);
-		KT1_CHECK_EQ(s.chunks.empty(), deep);
-		KT1_CHECK_EQ(s.stats.chunks, static_cast<uint32_t>(s.chunks.size()));
-		if (!deep) KT1_CHECK(s.chunks[0].faction == Fx::Faction::Hadean);
+		int32_t least = 0, most = 0;
+		ChunkRange(c.criteria.chunks, c.criteria.chunks.bound_factor * 6.0f, least, most);
+		KT1_CHECK_EQ(s.stats.chunks > 0u, place.some);
+		KT1_CHECK_EQ(s.stats.chunks >= static_cast<uint32_t>(least), place.all);
+		KT1_CHECK_EQ(s.chunks.size(), static_cast<size_t>(s.stats.chunks));
+		for (const Chunk& k : s.chunks) KT1_CHECK(!place.water || k.from.y >= 0.0f);
+		if (place.some) KT1_CHECK(s.chunks[0].faction == Fx::Faction::Hadean);
 	}
 }

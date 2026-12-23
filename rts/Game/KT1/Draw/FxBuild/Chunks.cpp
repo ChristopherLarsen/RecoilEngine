@@ -98,6 +98,7 @@ int32_t ThrowChunks(std::vector<Chunk>& chunks, const ChunksConfig& c, float map
 	const auto turned = [&](float x, float y, float z) {
 		return Fx::Vec3{x * cosine + z * sine, y, z * cosine - x * sine};
 	};
+	int32_t made = 0;
 	for (int32_t i = 1; i <= n; i++) {
 		// the same draws place it and send it: a chunk from the left side flies to the left
 		const float r1 = random.Unit(), r2 = random.Unit(), r3 = random.Unit();
@@ -105,6 +106,7 @@ int32_t ThrowChunks(std::vector<Chunk>& chunks, const ChunksConfig& c, float map
 		const float up = 1.0f + r2 * 2.0f;                                 // PARITY: at least as much as out
 		const Fx::Vec3 at = turned(side * c.spread * width, (c.height_lo + c.height_span * r2) * height,
 			ahead * c.spread * length);
+		if (from.overWater && from.pos.y + at.y * mapUnit < 0.0f) continue;   // PARITY: DestroyOnWater, as MainBlast says
 		const Fx::Vec3 way = turned(side, up, ahead);
 		const float reach = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
 		const float speed = std::max(c.speed_min, c.speed + random.Signed() * c.speed_spread) * mapUnit / reach;
@@ -122,8 +124,9 @@ int32_t ThrowChunks(std::vector<Chunk>& chunks, const ChunksConfig& c, float map
 		k.team = from.team;
 		k.faction = from.faction;
 		k.shape = static_cast<uint8_t>(random.Int(0, CHUNK_SHAPES - 1));
+		made++;
 	}
-	return n;
+	return made;
 }
 
 void StepChunks(std::vector<Chunk>& chunks, const ChunksConfig& c, float mapUnit, const ChunkEnv& env, float now,

@@ -144,7 +144,6 @@ struct DeathRec {
 	Core::Fx::DeathMedium medium = Core::Fx::DeathMedium::Land;
 	bool structure = false;
 	bool smokes = false;                     // no death animation of its own
-	bool deep = false;                       // died under water: no fire, debris or foam
 	int32_t marks = 1;                       // on land
 	bool sets = false;                       // its own effect sets play, foam included
 	int32_t parts = 0;

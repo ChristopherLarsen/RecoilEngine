@@ -155,7 +155,6 @@ struct DeathTimes {
 	float bound = 0.0f;               // map units
 	int32_t main = -1;                // steps until the main set; negative: not known
 	int32_t marks = 1;                // the ordinary marks that come with it
-	bool deep = false;
 	bool scripted = false;
 };
 
@@ -231,13 +230,17 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const Vec3& p = in.now.pos;
 	const float mu = c.map_unit;
 	const float sx = in.now.box[0] / mu, sy = in.now.box[1] / mu, sz = in.now.box[2] / mu;
-	const DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	// PARITY: a unit that stands on the ground in water is on the original's Land layer in the shallows, on Seabed below its switch
+	// depth (faf-re unit/CUnitMotion.cpp:2129, :2141). Seabed has no blast by layer (lua/defaultexplosions.lua:233-315), as Sub here,
+	// and neither sinks (lua/sim/Unit.lua:1980-1985)
+	const bool stands = in.now.footing != UnitNow::Footing::None && (layer == DeathLayer::Water || layer == DeathLayer::Sub);
+	if (stands) layer = in.now.footing == UnitNow::Footing::Land ? DeathLayer::Land : DeathLayer::Sub;
 	times.bound = c.bound_xz_factor * (sx + sz);
-	times.deep = layer == DeathLayer::Sub;
 	const SynUnitDef* def = UnitDef(env, in.now.defId);
 	// PARITY: the death threads of UEL0401, URL0402, XRL0403, UAL0401, XSL0401 and the deputies' SCUDeath01 ask for no layer: they play
 	// on the sea floor as on land. Nor do these walkers get the sinking effects there: lua/sim/Unit.lua ShallSink takes the Water
-	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (engine-only: Windows to cite faf-re)
+	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (faf-re unit/CUnitMotion.cpp:2129, :2141)
 	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
 		const std::vector<DeathStep>& script = env.defs.death.scripts[def->deathScript];
@@ -279,7 +282,7 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (parts.base >= 0) Later(env, at, parts.base, in, middle, times.bound);
 	if (parts.extra >= 0) Later(env, at, parts.extra, in, middle, times.bound);
 	times.main = at - env.step;
-	QueueSinkSets(env, in, layer, sx, sy, sz);
+	if (!stands) QueueSinkSets(env, in, layer, sx, sy, sz);
 	return times;
 }
 
@@ -361,7 +364,6 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());
-			e.deep = times.deep ? 1 : 0;
 			for (int i = 0; i < 3; ++i) e.size[i] = in.now.box[i] / env.config.death.map_unit;   // DESIGN: three axes
 		}
 		e.seen = env.world.seen(env.world.ctx, SightPos(in.now));
