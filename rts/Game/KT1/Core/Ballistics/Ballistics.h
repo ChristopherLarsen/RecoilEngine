@@ -56,14 +56,16 @@ inline std::optional<Vec> BombDropPoint(const Vec& vel, float g, const Vec& targ
 	return Vec{target.x - vel.x * t, target.y - vel.y * t + 0.5f * g * t * t, target.z - vel.z * t};
 }
 
-// The velocity a fitted bomb leaves with: level, along the carrier's course, as fast as the carrier flies with its climb or dive
-// counted in. The fall fitted at release (Core/Drop/DropFit.h) starts from no vertical speed, so a bomb that kept the carrier's
-// climb flew far past its target. PARITY: lua/sim/weapons/DefaultProjectileWeapon.lua:215-223, 362-369. A carrier with no course: as it is
-inline Vec BombLaunch(const Vec& vel) {
-	const float flat = std::sqrt(vel.x * vel.x + vel.z * vel.z);
+// The velocity a bomb with a target leaves with: level, straight from the carrier to the aim point whatever the carrier's course, as
+// fast as the carrier flies with its climb or dive counted in. The fall fitted at release (Core/Drop/DropFit.h) starts from no
+// vertical speed, so a bomb that kept a dive came down short. PARITY: faf-re projectile/Projectile.cpp:485-518;
+// lua/sim/weapons/DefaultProjectileWeapon.lua:215-223, 362-369. Right above the aim point: along the course; with no course: as it is
+inline Vec BombLaunch(const Vec& vel, const Vec& from, const Vec& aim) {
+	float x = aim.x - from.x, z = aim.z - from.z, flat = std::sqrt(x * x + z * z);
+	if (!(flat > 1e-3f)) { x = vel.x; z = vel.z; flat = std::sqrt(x * x + z * z); }
 	if (!(flat > 1e-4f)) return vel;
 	const float k = std::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) / flat;
-	return Vec{vel.x * k, 0, vel.z * k};
+	return Vec{x * k, 0, z * k};
 }
 
 // The original's release test. The carrier must fly at a quarter of its top air speed or more. Then the horizontal distance

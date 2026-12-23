@@ -69,33 +69,43 @@ KT1_CASE("DROP-SALVO-COUNT", "cmb_drop: a release within floor(delay x rate + 0.
 	KT1_CHECK(NextBomb(s, true, 132, 0.4f, 3, 30));    // n reached: a new salvo
 }
 
-KT1_CASE("DROP-LEVEL-LAUNCH", "CO14: a bomb let go in a climb or a dive leaves level, so that its fitted fall ends on the target") {
+KT1_CASE("DROP-LEVEL-LAUNCH", "CO14: a bomb leaves level and straight at its aim point, so that its fitted fall ends there, whatever the carrier's climb, dive or course") {
 	using KT1::Core::Ballistics::BombLaunch;
 	using KT1::Core::Ballistics::Vec;
-	// a carrier 18 above flat ground at 17 map units a second along +x, the target 60 ahead; steps of a thirtieth of a second
-	const float height = 18, ahead = 60;
-	// how far past the target the bomb comes down when it leaves with this velocity (map units a second)
-	const auto past = [&](const Vec& v) {
+	const float height = 18.3f;                                   // map units above flat ground; steps of a thirtieth of a second
+	struct Miss { float along, across; };
+	// where the bomb comes down from the target when it leaves the origin with this velocity (map units a second)
+	const auto miss = [&](const Vec& v, const Target& t) {
 		const Release rel{0, 0, height};
 		const Carrier c{v.x, v.z};
-		const Target t{ahead, 0, 0, 0, false};
 		const FitResult r = Fit(rel, &c, &t, 1, 1, V());
-		float x = 0, y = height, vy = v.y;
+		float x = 0, z = 0, y = height, vy = v.y;
 		for (int i = 0; i < 3000 && y > 0; ++i) {
 			vy -= r.accel * DT;
 			x += v.x * DT;
+			z += v.z * DT;
 			y += vy * DT;
 		}
-		return x - ahead;
+		return Miss{x - t.x, z - t.z};
 	};
-	KT1_CHECK(std::fabs(past(BombLaunch(Vec{17, 0, 0}))) < 1);    // level flight: on the target, before and after
-	KT1_CHECK(std::fabs(past(Vec{17, 0, 0})) < 1);
-	KT1_CHECK(past(Vec{17, 7, 0}) > 16);                          // the carrier's climb kept: far past it
-	KT1_CHECK(past(Vec{17, -7, 0}) < -16);                        // its dive kept: far short
-	KT1_CHECK(std::fabs(past(BombLaunch(Vec{17, 7, 0}))) < 1);
-	KT1_CHECK(std::fabs(past(BombLaunch(Vec{17, -7, 0}))) < 1);
-	const Vec b = BombLaunch(Vec{3, 12, -4});                     // the whole speed, along the course
-	KT1_CHECK(Near(b.x, 7.8f, 1e-5f) && b.y == 0 && Near(b.z, -10.4f, 1e-5f));
-	const Vec up = BombLaunch(Vec{0, 2, 0});                      // no course: as it is
+	const auto launched = [&](const Vec& v, const Target& t) { return miss(BombLaunch(v, Vec{0, height, 0}, Vec{t.x, 0, t.z}), t); };
+	const auto on = [](const Miss& m) { return std::fabs(m.along) < 1 && std::fabs(m.across) < 1; };
+
+	// the first pass of the T3 bomber in L21618: let go 63.3 short in a dive of 7. The velocity it left with then (its own with
+	// one elmo a step towards the target, partly upwards) brings it down about 21.9 short, as measured
+	const Target first{63.3f, 0, 0, 0, false};
+	const Miss old = miss(Vec{14.95f, -3.69f, 0}, first);
+	KT1_CHECK(old.along < -20 && old.along > -23);
+	KT1_CHECK(on(launched(Vec{13.2f, -7, 0}, first)));
+	KT1_CHECK(on(launched(Vec{13.2f, 7, 0}, first)));
+	KT1_CHECK(on(launched(Vec{17, 0, 0}, Target{46, 0, 0, 0, false})));     // level and straight: as before
+	KT1_CHECK(on(launched(Vec{17, 0, 0}, Target{37.3f, 13, 0, 0, false})));  // 13 aside, the last pass there: no miss is left
+
+	const Vec o{0, 0, 0};
+	const Vec b = BombLaunch(Vec{3, 12, -4}, o, Vec{-30, 0, 40});  // the whole speed towards the aim point, no limit to the angle
+	KT1_CHECK(Near(b.x, -7.8f, 1e-5f) && b.y == 0 && Near(b.z, 10.4f, 1e-5f));
+	const Vec above = BombLaunch(Vec{3, 12, -4}, o, Vec{0, -9, 0});   // right above it: along the course
+	KT1_CHECK(Near(above.x, 7.8f, 1e-5f) && above.y == 0 && Near(above.z, -10.4f, 1e-5f));
+	const Vec up = BombLaunch(Vec{0, 2, 0}, o, o);                    // no course either: as it is
 	KT1_CHECK(up.x == 0 && up.y == 2 && up.z == 0);
 }
