@@ -924,6 +924,13 @@ bool CSupComGroundMoveType::ArrivalAllowed() const
 }
 
 
+bool CSupComGroundMoveType::BrakesAhead() const
+{
+	const bool driving = progressState == Active && !scBraking && !scStopNow && !gqHeld && !wpCoast && !FollowingLeader();
+	const float stopRadius = ((goalRadius > SQUARE_SIZE)? goalRadius: 0.0f) + extraRadius;   // as the drive's own stop
+	return KT1::Core::Move::BrakesAhead(driving, scSpeed, StoppingDistance(scSpeed), goalPos.distance2D(owner->pos) - stopRadius);
+}
+
 float CSupComGroundMoveType::StoppingDistance(float v) const
 {
 	const float settleSpeed = std::max(decRate / settleRate, stopSpeed);
