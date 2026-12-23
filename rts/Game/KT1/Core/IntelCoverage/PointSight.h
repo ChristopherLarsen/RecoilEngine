@@ -6,16 +6,20 @@
 
 namespace KT1::Core::IntelCoverage {
 
-// what an army's water vision says of a place
-enum class WaterSight { NoRule, Hidden, Seen };   // NoRule: the coverage rule does not run, so there is only ordinary sight
+// what an army's vision or water vision says of a place
+enum class Sight { NoRule, Hidden, Seen };   // NoRule: the coverage rule does not run, so there is only the engine's sight
+using WaterSight = Sight;
+
+// RR-5: units, shots, effects and sounds all go by the coverage. `engine`: the engine's own sight map, asked without the rule
+template<class Engine>
+bool SeenOr(Sight sight, Engine&& engine) { return sight == Sight::NoRule ? engine() : sight == Sight::Seen; }
 
 // PARITY: INT-002 v3 R3: a point below the water surface is seen by water vision only, any other point by ordinary
 // vision only. The two are asked only when needed.
 template<class Ordinary, class Water>
 bool PointSeen(float y, float waterLevel, Ordinary&& ordinary, Water&& water) {
 	if (!(y < waterLevel)) return ordinary();
-	const WaterSight w = water();
-	return w == WaterSight::NoRule ? ordinary() : w == WaterSight::Seen;
+	return SeenOr(water(), ordinary);
 }
 
 } // namespace KT1::Core::IntelCoverage

@@ -802,7 +802,7 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 	const FlyingPiece* last = nullptr;
 	for (const FlyingPiece& fp: container) {
 		const bool noLosTst = gu->spectatingFullView || teamHandler.AlliedTeams(gu->myTeam, fp.GetTeam());
-		const bool inAirLos = noLosTst || losHandler->InAirLos(fp.GetPos(), gu->myAllyTeam);
+		const bool inAirLos = noLosTst || KT1::DrawSight::PosSeenBy(gu->myAllyTeam, fp.GetPos());
 
 		if (!inAirLos)
 			continue;
@@ -1238,7 +1238,7 @@ void CProjectileDrawer::DrawGroundFlashes()
 	fxShader->SetUniform("fogParams", sky->fogStart * camPlayer->GetFarPlaneDist(), sky->fogEnd * camPlayer->GetFarPlaneDist());
 
 	for (CGroundFlash* gf: gfc) {
-		const bool inLos = gf->alwaysVisible || gu->spectatingFullView || losHandler->InAirLos(gf, gu->myAllyTeam);
+		const bool inLos = gf->alwaysVisible || gu->spectatingFullView || KT1::DrawSight::PosSeenBy(gu->myAllyTeam, float3(gf->pos.x, std::max(gf->pos.y, 0.0f), gf->pos.z));
 		if (!inLos)
 			continue;
 

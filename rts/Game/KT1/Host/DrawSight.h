@@ -13,13 +13,14 @@ class CProjectile;
 
 namespace KT1::DrawSight {
 
-// the point is in the local ally team's line of sight, or its water vision for a point under water; true with a full view.
+// the point is in the local ally team's vision (IntelCoverage, as for units: hills do not block it), or its water vision for a
+// point under water; true with a full view.
 // For a place on the ground, not a thing in the water, give a height of 0 or more.
 bool PosSeen(float x, float y, float z);
 // the same for one ally team, whoever the viewer is (no full view); a team that is none: false
 bool PosSeenBy(int allyTeam, const float3& pos);
 // a projectile or effect particle: always of the ally team's own side or when always visible, else by PosSeenBy at its place or
-// the next step's, a beam only at its far end; one that flies high goes by the air sight above water (DS-000265)
+// the next step's, a beam only at its far end
 bool ProjectileSeenBy(int allyTeam, const CProjectile& p);
 // Ground recon for the viewer only: 0 unknown, 1 explored, 2 current vision.
 int ReconAt(float x, float z);

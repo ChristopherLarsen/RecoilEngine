@@ -475,7 +475,7 @@ bool CExplosionGeneratorHandler::PredictExplosionVisible(const WeaponDef* weapon
 			losGround = groundExplosion || waterExplosion || uwExplosion;
 		}
 	}
-	if (allyTeamID >= 0 && ((losGround && losHandler->InLos(pos, allyTeamID)) || (losAir && losHandler->InAirLos(pos, allyTeamID))))
+	if ((losGround || losAir) && KT1::DrawSight::PosSeenBy(allyTeamID, pos))   // KT1 hook: RR-5
 		return true;
 	return false;
 }

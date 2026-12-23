@@ -13,6 +13,9 @@ bool Active();
 bool ReadRadii(int unit, int owner, Core::IntelCoverage::RingRadii& out);
 int ReconAt(int allyTeam, float x, float z);
 Core::IntelCoverage::WaterSight WaterSightAt(int allyTeam, float x, float z);   // the water vision of the army and its allies
+Core::IntelCoverage::Sight VisionAt(int allyTeam, float x, float z);            // the same of ordinary vision, which shows the units
+// RR-5: the one answer for a point that is no unit (a shot, an effect, a sound): PointSight.h's rule over the two
+bool PointSeen(int allyTeam, float x, float y, float z, bool synced);
 bool HasArmy(int allyTeam);
 const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; nullptr: none yet
 bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses
