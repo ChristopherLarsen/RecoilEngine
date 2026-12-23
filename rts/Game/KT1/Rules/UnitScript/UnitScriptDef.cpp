@@ -416,6 +416,17 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		rows.push_back(std::move(row));
 	}
 	const float length = D.Num("l", 8);   // PLACEHOLDER: anim.lua's default length, elmos
+	// a turret on another weapon's turret (T2-LAND-BOT-A's launcher on its waist)
+	const auto carrierOf = [&](const WeaponDef& gun) {
+		if (gun.yaw < 0 || gun.yaw2 >= 0) return -1;
+		const S3DModel* model = def.LoadModel();
+		if (model == nullptr) return -1;
+		const auto& all = model->pieceObjects;
+		for (const auto* p = all[gun.yaw]->parent; p != nullptr; p = p->parent)
+			for (const WeaponDef& other : out.weapons)
+				if (other.yaw >= 0 && other.yaw != gun.yaw && all[other.yaw] == p) return other.yaw;
+		return -1;
+	};
 	const int kickPiece = D.Has("kick") ? in.P(D.Str("kick")) : -1;
 	constexpr float BACK = 0.72f, KICK_OUT = 9.0f, HOME = 4.8f, HOLD_MS = 80;   // DESIGN: aim.lua KickGun (model report pointdef_stage_a)
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
@@ -515,6 +526,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.rest = Rad(D.Num("elev_rest", 0));
 		}
 	}
+	for (WeaponDef& w : out.weapons) w.carrier = carrierOf(w);
 }
 
 // pm/loco.lua Init and the idle kinds of pm/anim.lua Loop

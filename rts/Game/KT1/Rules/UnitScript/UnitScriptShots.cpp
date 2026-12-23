@@ -82,7 +82,10 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
 
 // R3, R4: the turret stops at the edge of its arc; a bearing beyond it by more than the tolerance is out of reach
-bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const {
+// A turret on another turret measures its bearing and its arc from that one, as the original's aim manipulator does from its
+// bone's parent; `yaw` is the piece's own angle
+bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) {
+	if (w.carrier >= 0) heading = US::CarriedYaw(heading, TurnedAngle(w.carrier, 1));
 	const float reachYaw = std::min(w.yawRange + w.yaw2Range, float(math::PI));   // port 06-113: both joints together
 	yaw = US::ArcYaw(heading, w.yawCentre, reachYaw);   // port 06-001: the arc sits on its centre, not always the bow
 	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
@@ -127,7 +130,10 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 			Turn(w->pitch, 0, w->pitchRate, -(pit - w->rest));
 			if (w->barrelb >= 0) Turn(w->barrelb, 0, w->pitchRate, -pit);
 		}
-		if (!reach) { unit->weapons[weapon]->AimScriptFinished(false); return; }
+		if (!reach) {
+			unit->weapons[weapon]->AimScriptFinished(false);
+			if (w->carrier < 0) return;   // a carried gun waits: its carrier may still turn the arc onto the target
+		}
 	} else {
 		if (!reach) { unit->weapons[weapon]->AimScriptFinished(false); return; }
 		drop();
@@ -150,12 +156,13 @@ int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float he
 	bool ok = !packed;
 	if (w.yaw >= 0) {
 		const float upper = w.yaw2 >= 0 ? TurnedAngle(w.yaw2, 1) : 0.0f;   // port 06-113: the two joints add
-		ey = math::fabs(Wrap(TurnedAngle(w.yaw, 1) + upper - heading));
+		const float under = w.carrier >= 0 ? TurnedAngle(w.carrier, 1) : 0.0f;
+		ey = math::fabs(Wrap(TurnedAngle(w.yaw, 1) + upper + under - heading));
 		ok = ok && US::WithinTolerance(ey, w.tolerance);
 	}
 	if (w.pitch >= 0) { ep = math::fabs(Wrap(-TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::WithinTolerance(ep, ptol); }
 	if (ok) return 0;
-	if (packed || !definition->animated) return 1;
+	if (packed || !definition->animated || w.carrier >= 0) return 1;   // a carrier turns at its own rate: look every frame
 	float bound = 0;
 	if (w.yaw >= 0) bound = std::max(bound, (ey - w.tolerance) / ((w.yawRate + (w.yaw2 >= 0 ? w.yaw2Rate : 0.0f)) / float(GAME_SPEED)));
 	if (w.pitch >= 0) bound = std::max(bound, (ep - ptol) / (w.pitchRate / float(GAME_SPEED)));
@@ -168,6 +175,12 @@ void CKT1UnitScript::PollAims(int f) {
 	State& s = *state;
 	for (size_t i = 0; i < s.aims.size(); ) {
 		const AimWait a = s.aims[i];
+		if (const WeaponDef& w = definition->weapons[a.weapon]; w.carrier >= 0) {   // the carrier has turned since: correct for it
+			if (!unit->weapons[a.weapon]->HaveTarget()) { s.aims.erase(s.aims.begin() + i); continue; }
+			float yaw = 0, pit = 0;
+			Reach(w, a.heading, a.pitch, yaw, pit);
+			TurnYaw(w, yaw);
+		}
 		const int wait = f < a.frame ? -1 : AimPoll(definition->weapons[a.weapon], s.shots[a.weapon], a.heading, a.pitch);
 		if (wait == 0) {
 			s.aims.erase(s.aims.begin() + i);
