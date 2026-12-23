@@ -9,8 +9,11 @@
 // hull up normal (UpNormal) for the surface-ship water snap and the turn bank (TurnRoll, the B_BANK rule of
 // UnitAnim) for the piece rock; the turn deadband is ours at 0.0105.
 // The spring is a law of the original's tick, 0.1 s: StepFrame runs it once a tick whatever the sim rate, and between
-// two ticks the shown tilt moves evenly. PARITY (faf-re unit/CUnitMotion.cpp:4504-4553): there is one tilt vector. A
-// hover unit's lean (HoverLean.h) is blended into the same rx, rz that this spring moves and pulls back.
+// two ticks the shown tilt moves evenly. PARITY (faf-re unit/CUnitMotion.cpp:4568, from :2021 and :2629): only the snap to
+// the water runs the spring, so it is for what moves on the water, each tick, and once for a unit that enters the water
+// over a layer transition. The snap to the ground (:4615-4700; land units, and hover units at :1947) shows the tilt but
+// never steps it: there the impulses gather in the recoil vector and do not reach the hull. A hover unit's lean
+// (HoverLean.h) is in the same rx, rz.
 
 #ifndef KT1_CORE_RECOIL_RECOIL_TILT_H
 #define KT1_CORE_RECOIL_RECOIL_TILT_H
@@ -70,13 +73,16 @@ inline void Step(Tilt& t, float damping, float stability) {
 inline int TickSteps() { return Rate::Every(TICK_S); }
 inline bool TickDue(int frame) { return frame % TickSteps() == 0; }
 
-// a unit that does not hover
-inline void StepFrame(Tilt& t, int frame) {
+// a unit that does not hover; onWater: it moves on the water, so the spring runs. Else the tilt stays as it is
+inline void StepFrame(Tilt& t, int frame, bool onWater) {
 	if (!TickDue(frame)) return;
 	t.fromX = t.rx;
 	t.fromZ = t.rz;
-	Step(t, DAMPING, STABILITY);
+	if (onWater) Step(t, DAMPING, STABILITY);
 }
+
+// the one step of a unit whose layer changes from land to water; the shown tilt moves on to it from where it is
+inline void EnterWater(Tilt& t) { Step(t, DAMPING, STABILITY); }
 
 // nothing moves it and nothing shows: every later step leaves it so
 inline bool AtRest(const Tilt& t) {

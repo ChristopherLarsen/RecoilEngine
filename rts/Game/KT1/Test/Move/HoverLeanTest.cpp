@@ -29,7 +29,7 @@ KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.2
 	KT1_CHECK(std::fabs(s.t.rx - 0.36f) < 1e-4f);
 }
 
-KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tick's tilt after 0.1 s at any rate, and at a steady speed the lean and the recoil spring take it back together") {
+KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tick's tilt after 0.1 s at any rate, and a steady speed lets it go by the tick") {
 	// t1_eng_y at maximum acceleration: 3.8 map units/s^2, so the reference tick gains 0.038 map units a tick.
 	Hull reference;
 	Step(reference, 0.038f, -0.019f, 1, 0.5f, 3.8f, 0.0f, 0.0f);
@@ -40,7 +40,7 @@ KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tic
 	for (int f = 1; f <= n; ++f) StepFrame(s, accel * f, -accel / 2 * f, f, 0.5f, accel, 0.0f, 0.0f);
 	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx) < 1e-6f && std::fabs(s.t.rz - reference.t.rz) < 1e-6f);
 	for (int f = n + 1; f <= 2 * n; ++f) StepFrame(s, accel * n, -accel / 2 * n, f, 0.5f, accel, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx * (TILT_RETAIN - KT1::Core::Recoil::STABILITY * (1.0f - KT1::Core::Recoil::DAMPING))) < 1e-6f);
+	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx * TILT_RETAIN) < 1e-6f);
 }
 
 KT1_RATE_CASE("HOVER-LEAN-FULL", "steady full acceleration leans toward a tenth of the banking slope, not the whole of it") {
@@ -71,20 +71,20 @@ KT1_RATE_CASE("HOVER-LEAN-TICKS", "two seconds of wobble are the original's twen
 	KT1_CHECK(s.wobOffX != 0.0f);
 }
 
-KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a shot's recoil moves the vector the lean is in: each tick the lean is blended into it, then the spring moves it and pulls it back") {
+KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a hover unit's shots do not rock it: the impulse gathers and the tilt is the lean alone; while the layer changes the lean stays") {
 	namespace Recoil = KT1::Core::Recoil;
 	const int n = testCase.StepsPerSecond() / 10;
-	Hull h;
-	Tilt by;
-	Recoil::Add(h.t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, Recoil::BLEND);
-	Recoil::Add(by, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, Recoil::BLEND);
-	for (int t = 1; t <= 10; ++t) {
-		for (int k = 0; k < n; ++k) StepFrame(h, 0.0f, 0.0f, t * n + k, 0.5f, 3.8f, 0.0f, 0.0f);
-		by.rx *= TILT_RETAIN;
-		Recoil::Step(by, Recoil::DAMPING, Recoil::STABILITY);
-		KT1_CHECK(std::fabs(h.t.rx - by.rx) < 1e-7f && std::fabs(h.t.vx - by.vx) < 1e-7f);
+	Hull fired, quiet;
+	Recoil::Add(fired.t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, Recoil::BLEND);
+	for (int f = n; f < 11 * n; ++f) {
+		StepFrame(fired, 0.1f, 0.0f, f, 0.5f, 3.8f, 0.0f, 0.0f);
+		StepFrame(quiet, 0.1f, 0.0f, f, 0.5f, 3.8f, 0.0f, 0.0f);
+		KT1_CHECK(fired.t.rx == quiet.t.rx && fired.t.vx == Recoil::BLEND);
 	}
-	KT1_CHECK(by.vx != 0.0f);
+	const float lean = quiet.t.rx;
+	KT1_CHECK(lean != 0.0f);
+	for (int f = 11 * n; f < 13 * n; ++f) KT1::Core::Move::HoverLean::Hold(quiet, quiet.t, f);
+	KT1_CHECK(quiet.t.rx == lean && LeanX(quiet, 12 * n) == lean);
 }
 
 KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 5 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
