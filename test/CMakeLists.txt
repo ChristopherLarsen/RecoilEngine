@@ -519,6 +519,45 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "${test_flags}")
 
 ################################################################################
+### KT1 crowd step cost: the engine's own functions, cut from their source files, in a small class
+	set(crowd_dir "${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/KT1Crowd")
+	set(crowd_out "${CMAKE_CURRENT_BINARY_DIR}/KT1Crowd")
+
+	macro (cut_crowd_source out source kind starts)
+		add_custom_command(OUTPUT "${crowd_out}/${out}"
+			COMMAND ${CMAKE_COMMAND} "-DSOURCE=${ENGINE_SOURCE_DIR}/${source}" "-DOUT=${crowd_out}/${out}"
+				"-DKIND=${kind}" "-DSTARTS=${starts}" -P "${crowd_dir}/CutSource.cmake"
+			DEPENDS "${ENGINE_SOURCE_DIR}/${source}" "${crowd_dir}/CutSource.cmake"
+			VERBATIM)
+	endmacro()
+
+	string(CONCAT crowd_quad_starts
+		"int2 CQuadField::WorldPosToQuadField(|int CQuadField::WorldPosToQuadFieldIdx("
+		"|void CQuadField::GetQuads(QuadFieldQuery& qfq, float3 pos, float radius)"
+		"|void CQuadField::AttachMirror(|void CQuadField::AddQuadUnit(|void CQuadField::EraseQuadUnit("
+		"|bool CQuadField::InsertUnitIf(|bool CQuadField::RemoveUnitIf(|int CQuadField::CellUnitsIndex("
+		"|void CQuadField::AddTeamUnit(|void CQuadField::EraseTeamUnit(|void CQuadField::MovedUnit("
+		"|void CQuadField::RemoveUnit(CUnit|void CQuadField::GetUnitsExactMirrored("
+		"|void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical)")
+	string(CONCAT crowd_gap_starts
+		"static std::pair<float, float> TerrainBox(|bool CSupComGroundMoveType::FootprintBlocked("
+		"|static const std::vector<float3>& NearOffsets(|int CSupComGroundMoveType::FindGap("
+		"|int CSupComGroundMoveType::RememberedGap(|bool CSupComGroundMoveType::GapAt(")
+	cut_crowd_source(CrowdQuadField.inc Sim/Misc/QuadField.cpp function "${crowd_quad_starts}")
+	cut_crowd_source(CrowdQueryCache.inc Sim/Misc/QuadField.h class "template<typename T>")
+	cut_crowd_source(CrowdGap.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_gap_starts}")
+	cut_crowd_source(CrowdGapMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct GapMemo {")
+
+	add_spring_test(CrowdQuadField
+		"${crowd_dir}/testCrowdQuadField.cpp;${crowd_out}/CrowdQuadField.inc;${crowd_out}/CrowdQueryCache.inc;${test_Catch_main}"
+		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+	add_spring_test(CrowdGap
+		"${crowd_dir}/testCrowdGap.cpp;${crowd_out}/CrowdGap.inc;${crowd_out}/CrowdGapMemo.inc;${test_Catch_main}"
+		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+	target_include_directories(test_CrowdQuadField PRIVATE "${crowd_out}")
+	target_include_directories(test_CrowdGap PRIVATE "${crowd_out}")
+
+################################################################################
 ### PointerWarp
 	set(test_name PointerWarp)
 	set(test_src
