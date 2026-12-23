@@ -86,6 +86,19 @@ void ReadEngine(CO::TurnUnit& unit) {
 	unit.unarmedAttacks = UnarmedAttacks(unit);
 }
 
+bool ReadLive(CO::TurnUnit& unit) {
+	if (!KT1::Patrol::Orders()) {
+		ReadEngine(unit);
+		return false;
+	}
+	const CUnit* u = unitHandler.GetUnit(unit.unit);
+	if (u == nullptr) return false;
+	unit.defId = u->unitDef->id;
+	if (Internal::ReadTurnFront(*u, turn.state->Def(unit.defId), unit)) return true;
+	unit.unarmedAttacks = UnarmedAttacks(unit);
+	return false;
+}
+
 } // namespace Turn
 
 namespace {

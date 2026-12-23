@@ -61,6 +61,12 @@ void SetParam(CUnit& u, const char* name, float value) {
 } // namespace
 
 bool ReadTrackFacts(CO::UnitId unit, CO::TrackFacts& out) {
+	static std::vector<CO::OrderView> front;            // reused: synced code is one thread
+	Internal::ReadQueue(unit, 1, front);
+	return ReadTrackFacts(unit, front.empty() ? nullptr : &front.front(), out);
+}
+
+bool ReadTrackFacts(CO::UnitId unit, const CO::OrderView* front, CO::TrackFacts& out) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return false;
 	out = CO::TrackFacts{};
@@ -70,10 +76,8 @@ bool ReadTrackFacts(CO::UnitId unit, CO::TrackFacts& out) {
 	out.stunned = u->IsStunned() || u->beingBuilt       // Spring.GetUnitIsStunned's first result
 		|| u->kt1MotionLock                             // its script holds it (legs coming out, a gun unpacking): it keeps its order
 		|| FormationMoves::WaitsForRow(u);              // MO2b: made to stand too, so its move is not stuck
-	static std::vector<CO::OrderView> front;            // reused: synced code is one thread
-	Internal::ReadQueue(unit, 1, front);
-	if (!front.empty()) {
-		const CO::OrderView& c = front.front();
+	if (front != nullptr) {
+		const CO::OrderView& c = *front;
 		out.hasCommand = true;
 		out.kind = c.kind;
 		out.internal = c.internal;
