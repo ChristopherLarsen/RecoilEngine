@@ -561,6 +561,23 @@ KT1_CASE("ECOB-ONE-RATE", "a builder whose rate goes into its target's upgrade m
 	KT1_CHECK(r.world.units[2].health > 50);
 }
 
+KT1_CASE("ECOB-ONE-RATE-SHIELD", "a guard whose rate goes into its charge's install tops up no shield with it") {
+	// PARITY:faf-re CBuildTaskHelper.cpp:314-337
+	using KT1::Core::Builders::ShieldGuard;
+	using KT1::Core::Builders::TopsUpShield;
+	const ShieldGuard idle{true};
+	KT1_CHECK(TopsUpShield(idle));
+	ShieldGuard g = idle;
+	g.helpsInstall = true;
+	KT1_CHECK(!TopsUpShield(g));
+	g.helpsInstall = false;      // the install is over
+	KT1_CHECK(TopsUpShield(g));
+	g.upgrading = true;
+	KT1_CHECK(!TopsUpShield(g));
+	KT1_CHECK(!TopsUpShield({}));
+	KT1_CHECK(!TopsUpShield({true, true}) && !TopsUpShield({true, false, true}));
+}
+
 KT1_CASE("ECOB-REFUEL-AIRBORNE", "DS-000167: an aircraft in the air takes no fuel from a repair; a fixed-time army fills the tank at once") {
 	Run r;
 	r.world.Add(2, SITE, 0, 1, 100);

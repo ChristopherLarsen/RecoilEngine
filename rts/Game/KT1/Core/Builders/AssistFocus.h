@@ -51,4 +51,18 @@ bool RepairsInstall(const Queue& orders, int32_t target, int32_t building, int r
 		&& first.GetParam(0) == target;
 }
 
+// what a guard of a whole unit with a damaged shield is doing now
+struct ShieldGuard {
+	bool guards = false;         // the guard order is the active one
+	bool builds = false;         // it has a site or a repair of its own
+	bool paused = false;
+	bool upgrading = false;      // the charge is a structure in its upgrade
+	bool helpsInstall = false;   // its rate goes into the charge's running install
+};
+
+// PARITY:faf-re CBuildTaskHelper.cpp:314-337: one rate; an install takes all of it and returns before the shield (:351-394)
+inline bool TopsUpShield(const ShieldGuard& g) {
+	return g.guards && !g.builds && !g.paused && !g.upgrading && !g.helpsInstall;
+}
+
 } // namespace KT1::Core::Builders
