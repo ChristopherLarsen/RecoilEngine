@@ -1343,6 +1343,131 @@ KT1_CASE("ECOB-MAKES-INSIDE", "a builder that drives builds only what it makes i
 	}
 }
 
+KT1_CASE("ECOB-HOVER-WORKS", "a hovering builder never stands still and works all the same; one on the ground must stop first") {
+	for (const bool flies : {false, true}) {
+		struct Drifting: Small {
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) { p.speed = 1; p.fz = 1; }
+				return p;
+			}
+		} world;
+		auto defs = Defs();
+		defs[BUILDER].canFly = flies;
+		Values v = Active();
+		v.workLatency = 6;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&walk](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		world.Add(2, SITE, 0, 0.5f, 50);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		world.building[1] = 2;
+		for (int32_t now = 3; now <= 30; now += 3) {
+			world.asked.clear();
+			Pending p;
+			while (walk.Step(now, world, p)) {}
+			KT1_CHECK_EQ(!world.asked.empty(), flies && now >= 9);   // the latency of 6 from its first settle in reach
+			if (!world.asked.empty()) walk.Grant(0, 1, now, world);
+		}
+	}
+}
+
+KT1_CASE("ECOB-CIRCLING-WORKS", "BP3b: a station's drone circles its job from the order on, never still: it works within half a second and goes on") {
+	// On our air type (RR-12) a drone circles its work: 30 elmos off, 0.84 radians a second (its MinAirspeed ahead on the ring), its nose
+	// up to 0.4 radians behind the job (KTurn 3 x 2, damping 3), the way round changing every 2.5 s
+	struct Circling: Small {
+		float at = 0, way = 1, behind = 0;
+		Place Where(UnitId id) override {
+			Place p;
+			if (id != 1) return p;
+			p.x = 30 * std::cos(at);
+			p.z = 30 * std::sin(at);
+			p.speed = 30 * 0.84f / 30;
+			p.fx = -std::cos(at - behind);
+			p.fz = -std::sin(at - behind);
+			return p;
+		}
+	} world;
+	auto defs = Defs();
+	defs[BUILDER].canFly = true;
+	defs[BUILDER].hasArm = true;   // PARITY: XEA3204_unit.bp:84-89, an arm that turns and unfolds nothing
+	Values v = Active();
+	v.workLatency = 6;             // PARITY: ord_roster.toml work_start_latency 2 ticks
+	v.armTurn = 6.2831853f;        // PARITY: ord_roster.toml work_arm_turn_rate 360 degrees a second
+	v.armOnTarget = 0.2618f;       // PARITY: ord_roster.toml work_arm_on_target 15 degrees
+	Walk walk;
+	walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+	world.changed = [&walk](const Input& in) { walk.Apply(in); };
+	world.Add(1, BUILDER, 0, 1, 100);
+	world.Add(2, SITE, 0, 0.01f, 50);
+	walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	world.building[1] = 2;
+	int32_t first = 0, worked = 0;
+	for (int32_t now = 3; now <= 300; now += 3) {
+		if (now % 75 == 0) world.way = -world.way;
+		world.at += world.way * 0.084f;
+		world.behind += (world.way * 0.4f - world.behind) * 0.2f;
+		world.asked.clear();
+		Pending p;
+		while (walk.Step(now, world, p)) {}
+		if (world.asked.empty()) continue;
+		if (first == 0) first = now;
+		++worked;
+		walk.Grant(0, 1, now, world);
+	}
+	KT1_CHECK(first > 0 && first <= 15);
+	KT1_CHECK_EQ(worked, 100 - first / 3 + 1);   // and every settle from then on: its arm follows the job
+}
+
+KT1_CASE("ECOB-ARM-START-ONLY", "BP3b: the arm gates the start of a build, repair or reclaim; off its target later it neither stops nor restarts it") {
+	// PARITY:faf-re CUnitMobileBuildTask.cpp:631, 681-690; CUnitRepairTask.cpp:545, 565; CUnitReclaimTask.cpp:645, 685
+	enum class Job { Build, Repair, Wreck, Unit };
+	for (const Job job : {Job::Build, Job::Repair, Job::Wreck, Job::Unit}) {
+		struct Facing: Small {
+			float fx = -1;
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) p.fx = fx;
+				if (id == 2) p.x = 16;
+				return p;
+			}
+		} world;
+		auto defs = Defs();
+		defs[BUILDER].hasArm = true;
+		Values v = Active();
+		v.armTurn = 6.2831853f;
+		v.armOnTarget = 0.2618f;
+		v.workLatency = 6;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&walk](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		if (job == Job::Wreck) world.features[5] = {true, false, {1000, 0}, {1000, 0}, 16, 0};
+		else world.Add(2, SITE, job == Job::Unit ? 1 : 0, job == Job::Repair ? 1.0f : 0.5f, 50);
+		if (job == Job::Build || job == Job::Repair) world.building[1] = 2;
+		if (job == Job::Unit) world.orders[1] = {true, true, false, 1, 2.0f};
+		int first = 0, idle = 0;
+		for (int tick = 1; tick <= 20; ++tick) {
+			const int now = tick * v.settleSteps;
+			if (first > 0) world.fx = -world.fx;   // the hull swings right round at every settle
+			world.asked.clear();
+			const float wreck = world.gained.m, progress = world.units[2].progress;
+			if (job == Job::Wreck) walk.Apply(Change(Op::FeatureStep, 1, 5));
+			if (job == Job::Unit) walk.Apply(Change(Op::ReclaimStep, 1, 2));
+			Pending pending;
+			while (walk.Step(now, world, pending)) {}
+			const bool worked = job == Job::Wreck ? world.gained.m > wreck : job == Job::Unit ? world.units[2].progress < progress : !world.asked.empty();
+			if (!world.asked.empty()) walk.Grant(0, 1, now, world);
+			if (worked && first == 0) first = tick;
+			if (!worked && first > 0) ++idle;
+		}
+		KT1_CHECK_EQ(first, 8);   // five turns of 36 degrees, then the latency
+		KT1_CHECK_EQ(idle, 0);
+	}
+}
+
 KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {
 	Run r;
 	r.world.Add(3, BUILDER, 0, 1, 100);

@@ -36,6 +36,7 @@ constexpr float ORBIT = 40;          // DESIGN (spc_abilities.lua DRONE_ORBIT): 
 constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, WALKING = 0.01f, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
 constexpr float OUT_X = 20, OUT_Y = 30;   // DESIGN (spc_abilities.lua SpawnCmdDrone), elmos. KT1 lint: allow frame-literal a distance
 constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
+constexpr float TICK_S = 0.1f;       // PARITY:faf-re CUnitPodAssist.cpp:338-352: a pod looks for work each tick of the original
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
@@ -405,8 +406,6 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 	const auto uit = state.units.find(id);
 	if (uit != state.units.end() && uit->second.task && static_cast<AB::Task>(uit->second.task->kind) == AB::Task::Install)
 		work = AB::Work{CMD_REPAIR, static_cast<float>(id)};   // 10-004: enhancing, its pods repair it
-	if (work != c.work) { c.work = work; c.workSince = f; }
-	const int32_t delay = static_cast<int32_t>(std::floor(state.Of(c.def).retask * FPS + 0.5f));   // DESIGN: rounds as the Lua
 	const float cx = u->pos.x, cz = u->pos.z;
 	const bool walking = u->speed.w > WALKING;
 	const std::vector<int32_t> list = c.drones;
@@ -418,17 +417,20 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 		if (PlayerControls(*x, g == c.given.end() ? nullptr : &g->second)) {
 			c.given.erase(d);                                // R7, R8: its own order stands, at any distance
 			c.docked.erase(d);
-		} else if (work) {
-			if (f - c.workSince < delay || (own != nullptr && g != c.given.end() && g->second == *work)) continue;
+		} else if (own != nullptr) {
+			continue;                                        // its job, kept until it ends, whatever the carrier does by then (PodLooks)
+		} else if (work && AB::PodLooks(c.docked.count(d) > 0 ? AB::PodState::Home : AB::PodState::Free, f, Core::Rate::Every(TICK_S))) {
+			// PARITY:faf-re CUnitPodAssist.cpp:348-352, 416-418, 551-590; CUnitRepairTask.cpp:545: it follows its host's focus with no
+			// added delay. The 4.2 s measured (G0-DRONE v2) are the undocking, the flight and the arm
 			c.docked.erase(d);
 			c.given[d] = *work;
 			Doors::Order(*x, work->id, {work->target}, INTERNAL_ORDER);
 		} else {
-			if (g != c.given.end()) {
+			if (!work && g != c.given.end()) {
 				c.given.erase(g);
 				Doors::Order(*x, CMD_STOP, {});
 			}
-			if (walking) c.docked.insert(d);
+			if (!work && walking) c.docked.insert(d);
 			if (c.docked.count(d) > 0) {   // travels with the carrier, at its own height: on the ground it would block it
 				Doors::PlaceAt(*x, cx, std::max(x->pos.y, CGround::GetHeightReal(cx, cz)), cz);
 				FlyTo(*x, cx, u->pos.y, cz);
@@ -476,7 +478,7 @@ void Abilities::Assist(int32_t id, float reach) {
 // construction or damaged is repaired itself; a finished healthy unit's own work is taken up instead (its build
 // focus, else its front repair/reclaim); a unit already being reclaimed is left alone. With none in reach it reclaims
 // the station's own reclaim pick (SPC-008 v2): one rule and one given map order every station drone.
-void Abilities::StationDrones(int32_t id, float reach) {
+void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 	const auto sit = state.stations.find(id);
 	if (sit == state.stations.end()) return;
 	AB::Station& s = sit->second;
@@ -502,10 +504,15 @@ void Abilities::StationDrones(int32_t id, float reach) {
 		const AB::PodSkills skills{def.IsBuilderUnit(), def.canAssist, def.canRepair, def.canReclaim};
 		const auto g = s.given.find(d);
 		const Command* own = Front(*x);
+		const bool busy = own != nullptr || Doors::Building(*x) != Doors::NO_UNIT || (g != s.given.end() && g->second.id == CMD_REPAIR
+			&& UpgradeRuns(state, static_cast<int32_t>(g->second.target)));   // an upgrade it helps leaves it without an order
+		const AB::PodState pod = g == s.given.end() && x->pos.SqDistance2D(station->pos) <= NEAR * NEAR ? AB::PodState::Home : AB::PodState::Free;
+		if (!busy && !AB::PodLooks(pod, f, Core::Rate::Every(TICK_S))) continue;
 		if (PlayerControls(*x, g == s.given.end() ? nullptr : &g->second)) {
 			s.given.erase(d);   // its own order stands
 			continue;
 		}
+		if (busy) continue;   // it keeps its job until the job ends (PodLooks)
 		const std::vector<int32_t> around = automatic && !manual
 			? Doors::InCylinder(x->pos.x, x->pos.z, reach + SLACK, Doors::NO_UNIT) : std::vector<int32_t>{};
 		std::set<int32_t> reclaiming;
@@ -561,7 +568,7 @@ void Abilities::StationDrones(int32_t id, float reach) {
 	}
 }
 
-// Recheck the half-second scan at settlement. A player order, lost drone, moving
+// Recheck the last scan at settlement. A player order, lost drone, moving
 // target, or ownership change can intervene before the station actually works.
 std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 	std::vector<StationJob> jobs;
@@ -621,7 +628,7 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 }
 
 void Abilities::Frame(int32_t f) {
-	if (f % Core::Rate::Every(LOOK_S) == 0) {
+	if (f % Core::Rate::Every(TICK_S) == 0) {
 		const std::vector<int32_t> list(state.stationUnits.begin(), state.stationUnits.end());
 		for (const int32_t id : list) {
 			const CUnit* u = Doors::Unit(id);
@@ -634,10 +641,10 @@ void Abilities::Frame(int32_t f) {
 				}
 				if (!state.assistOff.count(id) && Doors::Queue(*u).empty()) Assist(id, *reach);
 				else state.assistingWork.erase(id);
-				StationDrones(id, *reach);
+				StationDrones(f, id, *reach);
 			}
 		}
-		Tend(f);
+		if (f % Core::Rate::Every(LOOK_S) == 0) Tend(f);
 	}
 	Rebuild();
 	RebuildCmd();
