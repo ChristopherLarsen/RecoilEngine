@@ -1331,7 +1331,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		}
 
 		if (!inWaitStance) {
-			// KT1 RR-13: no push of the units on the site, allies' too: AllowUnitCreation above has asked the army's own idle ones to
+			// KT1 RR-13: no push of the units on the site, allies' too: AllowUnitCreation above has asked the army's own at rest to
 			// go and waits for the others (Rules/Placement, BLD-001 R5)
 			NonMoving();
 			return;
