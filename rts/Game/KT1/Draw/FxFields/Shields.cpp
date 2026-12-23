@@ -52,6 +52,7 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	sh.kind = e.kind;
 	if (e.radius > 0.0f || fresh) sh.radius = e.radius;
 	sh.height = e.height;
+	sh.patchLife = e.patchLife;
 	const float fraction = std::clamp(e.fraction, 0.0f, 1.0f);
 	const bool up = e.up == 1, was = sh.up;
 	sh.fraction = fraction;
@@ -87,7 +88,7 @@ bool OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, float now)
 	if (at == Core::DenseIndex::NONE) return false;
 	Shield& sh = s.shields[at];
 	sh.lastHit = now;
-	std::erase_if(sh.hits, [&](const ShieldHitMark& h) { return RippleAge(c, h, now) < 0.0f; });
+	std::erase_if(sh.hits, [&](const ShieldHitMark& h) { return RippleAge(c, sh, h, now) < 0.0f; });
 	const float size = (sh.radius + sh.radius) / ELMOS_PER_MU;
 	if (!Thinned(static_cast<int32_t>(sh.hits.size()), size, s.random.Int(1, static_cast<int32_t>(size)))) return true;
 	++s.stats.thinned;
@@ -153,8 +154,8 @@ Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team) {
 	return {fill.r + (team.r - fill.r) * t, fill.g + (team.g - fill.g) * t, fill.b + (team.b - fill.b) * t};
 }
 
-float RippleAge(const ShieldConfig& c, const ShieldHitMark& hit, float now) {
-	const float a = (now - hit.time) / c.ripple_life_s;
+float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now) {
+	const float a = (now - hit.time) / (shield.patchLife > 0.0f ? shield.patchLife : c.ripple_life_s);
 	return (a < 0.0f || a >= 1.0f) ? -1.0f : a;
 }
 
@@ -171,7 +172,7 @@ float Down(const ShieldConfig& c, const Shield& shield, float now) {
 bool Animating(const ShieldConfig& c, const Shield& shield, float now) {
 	if ((shield.up && Assemble(c, shield, now) < 1.0f) || Down(c, shield, now) >= 0.0f) return true;
 	if (ShownGlow(c, shield, now) > 0.0f) return true;
-	return std::any_of(shield.hits.begin(), shield.hits.end(), [&](const ShieldHitMark& h) { return RippleAge(c, h, now) >= 0.0f; });
+	return std::any_of(shield.hits.begin(), shield.hits.end(), [&](const ShieldHitMark& h) { return RippleAge(c, shield, h, now) >= 0.0f; });
 }
 
 bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool detail) {
@@ -225,7 +226,7 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 void PackHits(const ShieldConfig& c, const Shield& sh, float now, std::vector<HitTexel>& list, ShieldInstance& o) {
 	const size_t first = list.size();
 	for (const ShieldHitMark& h : sh.hits) {
-		const float a = RippleAge(c, h, now);
+		const float a = RippleAge(c, sh, h, now);
 		if (a < 0.0f) continue;
 		for (int32_t i = 0; i < h.ripples && list.size() < HIT_TEXELS; ++i) list.push_back({PackDirection(h.dir), a});
 	}

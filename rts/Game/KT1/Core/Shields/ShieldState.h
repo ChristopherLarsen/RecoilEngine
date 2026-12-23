@@ -49,6 +49,7 @@ struct ShieldDef {
 	float radius = 0;              // elmos (shd_radius x elmos per map unit)
 	float height = 0;              // elmos above the unit's position (shd_center_height)
 	float sizeY = 0;               // elmos: the unit's height (pm_size_y); 0: not given
+	float patchLife = 0;           // seconds a hit patch lives, for the draw side (shd_patch_life); 0: the common life
 	float decay = -1;              // seconds, shd_decay_time or the values' shd.decay_time; < 0: none (DECAY_TIME)
 	float regen = 0;               // per second
 	float regenDelay = 0;          // seconds

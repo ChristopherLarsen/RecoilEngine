@@ -215,6 +215,7 @@ struct ShieldState {                    // [shield_state]
 	float fraction = 0.0f;              // health share
 	ShieldKind kind = ShieldKind::Bubble;
 	float radius = 0.0f, height = 0.0f;
+	float patchLife = 0.0f;             // seconds a hit patch lives on this shield; 0: the draw side's own
 	ShieldWhy why = ShieldWhy::Up;
 	Faction faction = Faction::Human;   // the unit rules param fx_faction, else the def's
 };
