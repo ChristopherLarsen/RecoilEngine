@@ -124,6 +124,7 @@ KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mo
 }
 
 KT1_CASE("MOVE-GAP-OPPOSED", "PTH-002-B: a unit at a terrain gap waits for a mover on its way through from the other side, not for one that stands") {
+	using KT1::Core::Move::GapOpposed;
 	KT1_CHECK(GapOpposed(true, -1.0f, 0.0f, 16.0f, false, 0, 30));
 	KT1_CHECK(GapOpposed(true, -1.0f, 64.0f, 16.0f, false, 30, 30));     // its gap point a square off, the last headway a second ago
 	KT1_CHECK(GapOpposed(true, -1.0f, 0.0f, 16.0f, true, 500, 30));      // held in a queue that moves
