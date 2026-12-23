@@ -147,6 +147,22 @@ inline short TurnHeadingToward(short cur, short want, int limit) {
 	return short(cur + d);
 }
 
+// PARITY: CAiPathSpline.cpp:141-142 the sideways grip of a surface unit: its own steer force, else its acceleration. Any one unit.
+inline constexpr float SideGrip(float steerForce, float acceleration) {
+	return (steerForce > 0.0f)? steerForce: acceleration;
+}
+
+// PARITY: CAiPathSpline.cpp:1424-1437 what is left of the last step (lastX, lastZ) across the travel direction (dirX, dirZ), a unit
+// vector: it shrinks by at most grip a frame and is gone when no more than that is left.
+inline void SideCarry(float lastX, float lastZ, float dirX, float dirZ, float grip, float& outX, float& outZ) {
+	const float along = lastX * dirX + lastZ * dirZ;
+	const float x = lastX - dirX * along, z = lastZ - dirZ * along;
+	const float l = std::sqrt(x * x + z * z);
+	const float keep = (l > grip)? (l - grip) / l: 0.0f;
+	outX = x * keep;
+	outZ = z * keep;
+}
+
 } // namespace KT1::Core::Move
 
 #endif
