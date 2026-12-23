@@ -306,6 +306,38 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history
 	KT1_CHECK_EQ(smoke->core.used, withClosingSegment);
 }
 
+KT1_RATE_CASE("SHOTT-WAKE-HEAD-FULL", "a wake head the full head pool drops leaves the living head its join to its history") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.config.track.bodies_max = 1;   // one head per look
+	rig.config.recipes[0].ribbon.look = "torpedo_wake";   // TEST-ONLY: a ribbon head and a wake head want the one slot
+	auto& w = rig.config.recipes[1].wake;
+	w.on = true;
+	w.look = "torpedo_wake";
+	w.life = 0.4f;
+	w.w0 = w.w1 = 0.25f;
+	w.max_depth = 64.0f;
+	rig.config.ribbon_looks.push_back({w.look, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	rig.weapons[1].type = KT1::Core::Fx::WeaponType::TorpedoLauncher;
+	rig.Shot(0);
+	ShotSample& torpedo = rig.Shot(1);
+	torpedo.pos.y = -6.0f;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	rig.Heads(0.5f);
+	const NamedRibbons* pool = rig.Ribbons("torpedo_wake");
+	KT1_CHECK_EQ(pool->head.used, 1);
+	const auto& head = pool->head.slots[0];
+	KT1_CHECK(head.p0t[1] == 100.0f);   // the ribbon's head was there first and stays
+	int joined = 0;
+	for (int i = 0; i < pool->core.used; ++i) {
+		const auto& s = pool->core.slots[i];
+		if (s.continued == 0.0f) continue;
+		++joined;
+		KT1_CHECK(s.p1t[0] == head.p0t[0] && s.p1t[1] == head.p0t[1] && s.p1t[3] == head.p0t[3]);
+	}
+	KT1_CHECK_EQ(joined, 1);
+}
+
 KT1_RATE_CASE("SHOTT-HEAD-RING", "with room for one head the first keeps it and takes over its own history cap; the head without room takes none") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.config.track.bodies_max = 1;   // one head per look
