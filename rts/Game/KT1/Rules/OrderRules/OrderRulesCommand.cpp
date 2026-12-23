@@ -161,7 +161,7 @@ bool GoalCell(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 bool KnownTarget(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 	const ::Command& c = ask.command;
 	const CUnit* target = Target(c);
-	if (target == nullptr || !Rows::KnownNotSeen(target->losStatus[ask.unit.allyteam])) return true;
+	if (target == nullptr || !Rows::OnlyRemembered(target->losStatus[ask.unit.allyteam])) return true;
 	const float dx = target->pos.x - ask.unit.pos.x, dz = target->pos.z - ask.unit.pos.z;
 	if (!Rows::KnownTargetInRange(ask.unit.maxRange, dx * dx + dz * dz)) return true;
 	const std::array<float, POINT> point{target->pos.x, target->pos.y, target->pos.z};

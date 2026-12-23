@@ -62,7 +62,7 @@ enum class Condition : uint8_t {
 	AreaReclaim,           // ORD-010 v10: player reclaim is single-target only
 	NotInDefAccepts,       // R6: the def's spc_accepts set lacks the kind
 	// ord_known_target.lua
-	IndirectKnownTarget,   // indirect fire on a radar or remembered target in range: attack its position
+	IndirectKnownTarget,   // indirect fire on a target only remembered, in range: attack its position
 	// mov_short_order.lua
 	ShortMove,             // a move point nearer than the minimum: re-issued as stop
 	// mov_shift_keep.lua
