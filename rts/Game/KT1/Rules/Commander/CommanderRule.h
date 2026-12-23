@@ -27,7 +27,7 @@ public:
 	bool PlayerMessage(const std::string& msg, int player) override;
 	void PushLua(lua_State* L) override;
 	uint32_t MinLoadVersion() const override { return Core::Commander::SAVE_VERSION; }   // the state alone
-	uint32_t SaveVersion() const override { return Core::Commander::RULE_SAVE_VERSION; }   // the state, then controlFrame
+	uint32_t SaveVersion() const override { return Core::Commander::RULE_SAVE_VERSION; }   // the state, controlFrame, then the shooters
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Commander* Find();   // the running rule, else nullptr
@@ -53,6 +53,7 @@ public:
 	bool IsShotWeapon(int32_t weapon) const { return weapon == static_cast<int32_t>(state.values.shot.weapon) || shots.count(weapon) != 0; }
 	void ShotFrame(int32_t f);
 	void ShotForget(int32_t unit);
+	void ShooterGone(int32_t unit);             // removed without dying: it stops counting as a shooter at once
 	static constexpr int32_t SHOT_AUTO = 39100;   // DESIGN (unit_cmd_shot.lua): the toggle's command
 	void SetAuto(int32_t unit, bool on);
 	// the death blast (unit_cmd_death)
@@ -62,6 +63,7 @@ public:
 	bool portLeavesDone = false;
 
 	Core::Commander::State state;
+	Core::Commander::Shooters shooters;   // who fired the special shots in the air
 	// Match clock epoch (plan item 5): the frame every start commander became controllable; NONE while one still arrives.
 	// Published as game param mch_control_frame (-1 while pending); the HUD clock counts from it.
 	int32_t controlFrame = Core::Commander::NONE;

@@ -273,33 +273,69 @@ KT1_CASE("COMMANDER-SAVE-VERSION", "batch 4's def fields come back, and a save f
 	KT1_CHECK(reads == 1 && e.experimental && e.mobile && e.size == 96 && e.regen == 3 && e.ship == CO::NONE);
 }
 
-KT1_CASE("COMMANDER-SAVE-CUT", "the match clock's start frame comes back; a save cut off anywhere is refused, a version 3 one still loads") {
+KT1_CASE("COMMANDER-SAVE-CUT", "the match clock's start frame and the shooters come back; a save cut off anywhere is refused, one of version 3 or 4 still loads") {
 	CO::State s;
 	s.units[7].atStart = true;
 	s.lastShot[7] = 40;
 	int32_t control = 153;
-	Registry::Writer w, old;
-	Registry::WalkOut out(w), outOld(old);
+	CO::Shooters fired, back;
+	fired.Fired(70, 7);
+	fired.Fired(71, 8);
+	fired.Lost(8, 900);
+	Registry::Writer w, old, clock;
+	Registry::WalkOut out(w), outOld(old), outClock(clock);
 	out(s);
 	out(control);
+	out(fired);
 	outOld(s);
-	const auto load = [](const std::string& bytes, uint32_t version, CO::State& t, int32_t& frame) {
+	outClock(s);
+	outClock(control);
+	const auto load = [&back](const std::string& bytes, uint32_t version, CO::State& t, int32_t& frame) {
 		Registry::Reader r(bytes);
 		Registry::WalkIn in(r);
-		return CO::ReadSaved(in, version, t, frame) && r.AtEnd();
+		return CO::ReadSaved(in, version, t, frame, back) && r.AtEnd();
 	};
 	const std::string full = w.Bytes();
 	CO::State t;
 	int32_t frame = 0;
 	KT1_CHECK(load(full, CO::RULE_SAVE_VERSION, t, frame));
 	KT1_CHECK(frame == 153 && t.units.size() == 1 && t.units[7].atStart && t.lastShot[7] == 40);
-	for (size_t cut = 0; cut < full.size(); ++cut) {   // the last four bytes are the frame's own
+	KT1_CHECK(back.shots.size() == 2 && back.shots[70].unit == 7 && back.shots[70].gone == CO::NONE && back.Counts(71, 899) && !back.Counts(71, 900));
+	for (size_t cut = 0; cut < full.size(); ++cut) {
 		CO::State u;
 		int32_t f = 0;
 		KT1_CHECK(!load(full.substr(0, cut), CO::RULE_SAVE_VERSION, u, f));
 	}
 	CO::State v;
 	KT1_CHECK(load(old.Bytes(), CO::SAVE_VERSION, v, frame));
-	KT1_CHECK(frame == CO::NONE && v.units.size() == 1);
+	KT1_CHECK(frame == CO::NONE && v.units.size() == 1 && back.shots.empty());
+	KT1_CHECK(load(clock.Bytes(), CO::CLOCK_SAVE_VERSION, v, frame));
+	KT1_CHECK(frame == 153 && back.shots.empty() && back.Counts(70, 1000));   // a shot from an older save still hits
 	KT1_CHECK(!load(full, CO::RULE_SAVE_VERSION + 1, v, frame));
+}
+
+KT1_CASE("COMMANDER-SHOOTER-GONE", "CO19: a special shot counts while its shooter is there, and for the 2 to 2.5 seconds a killed one stays; then it does nothing") {
+	CO::Shooters s;
+	s.Fired(1, 50);
+	s.Fired(2, 50);
+	s.Fired(3, 60);
+	KT1_CHECK(s.Waits(50) && s.Waits(60) && !s.Waits(70));
+	KT1_CHECK(s.Counts(1, 100000) && s.Counts(9, 0));     // it lives; an unknown shot counts
+	s.Lost(50, 163);
+	KT1_CHECK(s.Counts(1, 162) && !s.Counts(1, 163) && !s.Counts(2, 163) && s.Counts(3, 163));
+	s.Lost(50, 400);                                      // another unit with the same id dies later: nothing changes
+	KT1_CHECK(!s.Counts(1, 163));
+	s.Lost(50, 120);                                      // removed without dying: at once
+	KT1_CHECK(!s.Counts(1, 120) && s.Counts(1, 119));
+	s.Drop(1);
+	s.Drop(2);
+	KT1_CHECK(!s.Waits(50) && s.shots.size() == 1);
+	s.Fired(3, 50);                                       // the projectile's id is used again
+	KT1_CHECK(s.Counts(3, 100000) && s.Waits(50));
+	// 20 ticks and a delay of 1 to 5, three steps a tick
+	KT1_CHECK_EQ(CO::ShooterStays(0.0f, 30), 63);
+	KT1_CHECK_EQ(CO::ShooterStays(0.39f, 30), 63);
+	KT1_CHECK_EQ(CO::ShooterStays(0.4f, 30), 66);
+	KT1_CHECK_EQ(CO::ShooterStays(0.999f, 30), 72);
+	KT1_CHECK_EQ(CO::ShooterStays(0.999f, 10), 24);
 }

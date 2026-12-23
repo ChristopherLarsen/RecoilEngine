@@ -106,10 +106,12 @@ void Commander::Save(Core::Registry::Writer& w) const {
 	a(copy);
 	int32_t control = controlFrame;
 	a(control);
+	CO::Shooters fired = shooters;
+	a(fired);
 }
 bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 	Core::Registry::WalkIn a(r);
-	if (!CO::ReadSaved(a, version, state, controlFrame)) return false;   // before any unit is touched
+	if (!CO::ReadSaved(a, version, state, controlFrame, shooters)) return false;   // before any unit is touched
 	// as DS-000143: the engine does not save these flags; the units are already loaded here (CregLoadSaveHandler LoadGame)
 	const auto shipOut = [this](int32_t def) {
 		const auto it = ships.find(def);

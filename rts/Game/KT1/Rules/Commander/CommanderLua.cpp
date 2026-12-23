@@ -176,6 +176,7 @@ int LDeath(lua_State* L) {       // u, its def
 		return 0;
 	}
 	EcoFrameApi::NoBlast(u, false);
+	r->ShooterGone(u);   // the mark is cleared here, perhaps before ShotForget reads it
 	return LGone(L);
 }
 int LMoveOrder(lua_State* L) {   // u, cmd, params, options
