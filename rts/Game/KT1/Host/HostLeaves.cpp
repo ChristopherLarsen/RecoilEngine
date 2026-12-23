@@ -1,8 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Host: see HostLeaves.h.
 
-// first: it brings the system's socket header, which must come before others
-#include "System/Net/UDPConnection.h"
+#include "HostLetters.h"   // first: the system's sockets
 #include "System/Net/UDPListener.h"
 
 #include "HostLeaves.h"
@@ -24,14 +23,10 @@
 #include <utility>
 #include <vector>
 
-#include <asio/buffer.hpp>
-#include <asio/error.hpp>
-
 #include "Game/ClientSetup.h"
 #include "Game/GameData.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Utf8File.h"
-#include "Game/KT1/Core/HostLeaves/HostLine.h"
 #include "Game/KT1/Core/HostLeaves/MatchState.h"
 #include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
@@ -40,7 +35,6 @@
 #include "Net/GameSkirmishAI.h"
 #include "Net/Protocol/BaseNetProtocol.h"
 #include "Net/Protocol/NetProtocol.h"
-#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileQueryFlags.h"
@@ -48,84 +42,16 @@
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
 #include "System/Net/LocalConnection.h"
-#include "System/Net/RawPacket.h"
 #include "System/SafeUtil.h"
 #include "System/SpringFormat.h"
 #include "System/Sync/SHA512.hpp"
-#include "System/Threading/SpringThreading.h"
 
 namespace KT1::HostLeaves {
 namespace {
 
-namespace HL = Core::HostLeaves;
-using HL::Address;
-using HL::Raw;
-using Endpoint = asio::ip::udp::endpoint;
-using UdpSocket = asio::ip::udp::socket;
-using Mail = std::vector<HL::HostLine::Out>;
-
 constexpr float TABLE_S = 0.5f;               // DESIGN: how often the host looks whether the table has changed
 constexpr float FOREVER_S = 1e9f;             // DESIGN: a timeout that is switched off
-constexpr std::size_t MOST_LETTERS = 256;     // DESIGN: more waiting at once are nobody's we know
 constexpr uint8_t LOST = 0, WENT = 1, THROWN_OUT = 2;   // REQ: why a player left, as NETMSG_PLAYERLEFT has it
-
-HL::Bytes Of(const netcode::RawPacket& m) { return {m.data, m.length}; }
-Packet PacketOf(HL::Bytes raw) { return std::make_shared<const netcode::RawPacket>(raw.data(), static_cast<uint32_t>(raw.size())); }
-
-Address AddressOf(const Endpoint& e) {
-	const auto ip = e.address();
-	return {(ip.is_v6() ? ip.to_v6() : asio::ip::address_v6::v4_mapped(ip.to_v4())).to_bytes(), e.port()};
-}
-bool IsV6(const UdpSocket& socket) {
-	asio::error_code err;
-	return socket.local_endpoint(err).address().is_v6();
-}
-// nothing: an address of the new kind, which an old-style socket cannot reach
-std::optional<Endpoint> EndpointOf(const Address& a, bool v6) {
-	if (v6) return Endpoint(asio::ip::address_v6(a.ip), a.port);
-	if (!a.Old()) return {};
-	asio::ip::address_v4::bytes_type old;
-	std::copy(a.ip.end() - static_cast<std::ptrdiff_t>(old.size()), a.ip.end(), old.begin());
-	return Endpoint(asio::ip::address_v4(old), a.port);
-}
-void SendLetters(UdpSocket& socket, const Mail& mail) {
-	const bool v6 = IsV6(socket);
-	for (const auto& o : mail) {
-		const auto to = EndpointOf(o.to, v6);
-		asio::error_code err;   // a letter that does not go out is a lost one
-		if (to) socket.send_to(asio::buffer(o.bytes), *to, 0, err);
-	}
-}
-
-// ---- between the thread that reads the socket, the client's and the server's
-
-struct Mailbox {
-	spring::mutex lock;
-	std::vector<std::pair<Address, Raw>> in;
-	Mail out;                          // of a player who hosts: the server's thread has the socket
-	bool open = false, closed = false; // closed: the system said that nobody listens at a port this player wrote to
-};
-Mailbox mailbox;
-
-// UDPConnection::letters: every datagram, before the engine looks at it. True: it was a letter
-bool Datagram(const Endpoint& from, const uint8_t* data, std::size_t length, const asio::error_code& err) {
-	if (err == asio::error::connection_reset) {
-		const std::lock_guard<spring::mutex> guard(mailbox.lock);
-		mailbox.closed = true;
-		return false;
-	}
-	if (err || !HL::IsLetter({data, length})) return false;
-	const std::lock_guard<spring::mutex> guard(mailbox.lock);
-	if (mailbox.open && mailbox.in.size() < MOST_LETTERS) mailbox.in.emplace_back(AddressOf(from), Raw(data, data + length));
-	return true;
-}
-void OpenMailbox(bool open) {
-	const std::lock_guard<spring::mutex> guard(mailbox.lock);
-	mailbox.in.clear();
-	mailbox.out.clear();
-	mailbox.open = open;
-	mailbox.closed = false;
-}
 
 // ---- the player's side
 
@@ -542,6 +468,7 @@ void Door::Update(CGameServer& s) {
 	Packet packet;
 	for (GameParticipant& p : s.players) {
 		if (p.myState == GameParticipant::INGAME) house.loaded.insert(p.id);
+		else if (p.myState == GameParticipant::CONNECTED) house.loaded.erase(p.id);   // back, and loading again
 		if (!Here(p) || p.isLocal || (!news && house.told[p.id].lock() == p.clientLink)) continue;
 		if (packet == nullptr) packet = TablePacket(table);
 		p.SendData(packet);
