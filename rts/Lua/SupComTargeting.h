@@ -9,6 +9,7 @@
 #include <iosfwd>
 
 struct lua_State;
+class CUnit;
 class CWeapon;
 
 namespace SupComTargeting {
