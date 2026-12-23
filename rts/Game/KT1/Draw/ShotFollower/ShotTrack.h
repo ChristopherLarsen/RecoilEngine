@@ -185,6 +185,7 @@ constexpr uint16_t Ribbon = 1u << 5;
 constexpr uint16_t Started = 1u << 6;
 constexpr uint16_t CoreOut = 1u << 7;
 constexpr uint16_t Entered = 1u << 8;     // it has entered water
+constexpr uint16_t Exited = 1u << 9;      // it has come up out of water
 }
 
 // Main, dash and thread write ids for history segments laid this step.

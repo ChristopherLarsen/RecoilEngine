@@ -248,6 +248,12 @@ public:
 		if (hit != nullptr)
 			Fx::Spawn(*hit, float3(pos[0], pos[1], pos[2]), float3(0.0f, 1.0f, 0.0f), Core::Fx::ParsePriority("hit"), 0.0f, end);
 	}
+	void SplitEffect(int32_t weaponDef, const float (&pos)[3]) override {
+		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
+		const std::string* look = wd != nullptr ? Param(wd->customParams, "fx_split") : nullptr;
+		if (look != nullptr)
+			Fx::Spawn(*look, float3(pos[0], pos[1], pos[2]), float3(0.0f, 1.0f, 0.0f), Core::Fx::ParsePriority("hit"), 0.0f, Core::Projectiles::HitEnd());
+	}
 	bool ProjectilePosition(int32_t projectile, float (&pos)[3]) override {
 		const CProjectile* p = P(projectile);
 		if (p == nullptr) return false;

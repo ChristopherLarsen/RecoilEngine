@@ -271,6 +271,28 @@ KT1_RATE_CASE("SHOTT-PART-COVERAGE", "recipe names, unsupported parts and missin
 	KT1_CHECK(parts.enterWater == 0 && !parts.impact.Any());
 }
 
+KT1_RATE_CASE("SHOTF-SURFACE-BURSTS", "a shot bursts once where it comes up out of the water and once where it goes in, each from its own list") {
+	Rig rig(testCase.StepsPerSecond());
+	Burst b;
+	b.pool = "bubble"; b.count = 3; b.life = 1.0f; b.s0 = 1.0f;
+	rig.config.recipes[0].exit_water = {b};
+	rig.config.recipes[0].puffs.pool.clear();                             // only the bursts count as puffs
+	ShotSample& m = rig.Shot(0);
+	m.pos.y = -5.0f;
+	m.vel = m.preFrameVelocity = {0.0f, 4.0f, 0.0f};
+	const auto run = [&](int steps) {
+		for (int k = 0; k < steps; ++k) { rig.Step(1); rig.samples[0].pos.y += rig.samples[0].vel.y; }
+	};
+	run(1);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.puffs), 0);             // under water: nothing yet
+	const uint32_t before = rig.state.stats.puffs;
+	run(4);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.puffs - before), 3);    // it came up: one burst
+	rig.samples[0].vel = rig.samples[0].preFrameVelocity = {0.0f, -4.0f, 0.0f};
+	run(8);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.puffs - before), 3);    // going in: this row names no burst for that
+}
+
 KT1_RATE_CASE("SHOTT-TRANSPARENT-PARTS", "authored transparent strips and analytic streams keep their coverage with real pools") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotRecipe recipe = rig.config.recipes[0];
