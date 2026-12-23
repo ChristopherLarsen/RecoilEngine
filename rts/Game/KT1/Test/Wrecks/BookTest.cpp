@@ -58,6 +58,8 @@ struct Fake: World {
 	std::vector<float> draws;   // handed out in turn, then the middle
 	size_t drawn = 0;
 	float Random() override { return drawn < draws.size() ? draws[drawn++] : (++drawn, 0.5f); }
+	DeathVariants::Draw death;
+	DeathVariants::Draw DeathDraw(int) override { return death; }
 	FeatureFacts Feature(int id) override {
 		const auto it = features.find(id);
 		if (it == features.end()) return {};
@@ -803,6 +805,37 @@ KT1_CASE("WRECK-SHIP-FLOOR", "the same ship leaves its wreck sooner in shallow w
 	KT1_CHECK_EQ(run(-16), 330);    // two map units: 11 s
 	KT1_CHECK_EQ(run(-80), 450);    // ten: 15 s
 	KT1_CHECK_EQ(run(-320), 600);   // forty: the animation ends first
+}
+
+KT1_CASE("WRECK-DEATH-VARIANT", "the wreck waits for the death animation drawn, at its own rate; a drawn one takes nothing from the random stream") {
+	const auto run = [&](int def, uint32_t choice, float rate, float ground, float landS = 0.0f) {
+		Game g(30);
+		std::vector<DefFacts> defs = Defs();
+		defs[def].deathAnimS = 20;
+		defs[def].deathVariants = DeathVariants::Parse("1:1:20:0.5:1.5 2:1:10:0.5:1.5");
+		defs[def].floorTouch = {10, 0.5f};
+		defs[def].naval = landS > 0;
+		defs[def].deathLandS = landS;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(Fixture());
+		g.world.ground = ground;
+		g.world.death.choice = choice;
+		g.world.death.rate = rate;
+		g.Spawn(LAND);
+		const int steps = g.Kill(LAND, def, 10).wreck.at - 10;
+		KT1_CHECK(g.world.drawn == 0);
+		return steps;
+	};
+	constexpr uint32_t FIRST = 0, SECOND = 0xffffffffu;
+	KT1_CHECK_EQ(run(T1, FIRST, 0.5f, 0), 600);
+	KT1_CHECK_EQ(run(T1, SECOND, 0.5f, 0), 300);
+	KT1_CHECK_EQ(run(T1, SECOND, 0.0f, 0), 600);      // half the rate, twice the time
+	KT1_CHECK_EQ(run(SHIP, FIRST, 0.5f, -16), 330);   // two map units deep: the floor at 11 s
+	KT1_CHECK_EQ(run(SHIP, FIRST, 0.0f, -16), 660);   // and at 22 s at half the rate
+	KT1_CHECK_EQ(run(SHIP, SECOND, 0.5f, -16), 300);  // the shorter one ends before the floor
+	KT1_CHECK_EQ(run(T1, SECOND, 0.0f, 0, 3.0f), 90);   // PARITY: URS0201_script.lua, its land clip has no variants
 }
 
 KT1_CASE("WRECK-NAVAL-CLIP", "a naval unit that also walks: its death animation decides over water and plays no part ashore") {

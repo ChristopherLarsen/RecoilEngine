@@ -44,8 +44,8 @@ template<typename Next>
 bool RebuildsOver(int def, float x, float z, int sourceDef, float wx, float wz, const Next& next) {
 	if (x != wx || z != wz)
 		return false;
-	constexpr int LINE_MAX = 8;   // DESIGN: no line is longer; ends a loop in the data
-	for (int d = def, i = 0; d >= 0 && i < LINE_MAX; d = next(d), i++) {
+	constexpr int LONGEST_LINE = 8;   // DESIGN: no line is longer; ends a loop in the data
+	for (int d = def, i = 0; d >= 0 && i < LONGEST_LINE; d = next(d), i++) {
 		if (d == sourceDef)
 			return true;
 	}
@@ -113,8 +113,8 @@ private:
 
 	Outcome Decide(const Death& death, World& world, Result& result);
 	void Place(Wreck& wreck, float x, float y, float z, World& world, bool airborne = false) const;
-	int DeathSteps(const DefFacts& def, bool airborne) const;
-	int ShipSteps(const DefFacts& def, const Wreck& wreck, World& world) const;   // 0: no ship delay
+	int DeathSteps(const DefFacts& def, const DeathVariants::Played& played, bool airborne) const;
+	int ShipSteps(const DefFacts& def, const DeathVariants::Played& played, const Wreck& wreck, World& world) const;   // 0: no ship delay
 	int CargoSteps() const;
 	void Add(const Wreck& wreck);
 	void Record(int unit, Made kind, int feature = NONE);

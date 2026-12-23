@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -143,6 +144,9 @@ int DueOf(int unit) {
 	System* system = Live();
 	return (system != nullptr && system->Ready()) ? system->Core().DueOf(unit) : CW::NONE;
 }
+
+// the match's first seed: every client has it, and a saved game brings it back (CregLoadSaveHandler.cpp). No draw is taken from the stream.
+CW::DeathVariants::Draw DeathDraw(int unit, int step) { return CW::DeathVariants::DrawFor(gsRNG.GetInitSeed(), unit, step); }
 
 bool PendingFor(int unit) {
 	auto* system = Live();

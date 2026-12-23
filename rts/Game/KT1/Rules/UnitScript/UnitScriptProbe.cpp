@@ -101,6 +101,9 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		float play = clip.seconds / CP::Pace(clip, d.roleClips.playS);
 		if (s.clip.role == CP::UNPACK)   // it lasts as long as the weapon's unpack
 			for (const WeaponDef& w : d.weapons) if (w.shot.unpack) play = w.shot.unpackS;
+		namespace DC = KT1::Core::UnitAnim::DeathClip;
+		if (s.deathFrame >= 0 && DC::Is(s.clip.role) && s.clip.role != CP::DEATH_LAND && !d.deathDraws.empty())   // it lasts as long as the death drawn
+			play = PlayedDeath(DC::KilledAt(s.fall, s.deathFrame, GAME_SPEED)).seconds;
 		Num(L, "play_s", play);
 		Num(L, "dir", static_cast<float>(probe.clipDir));
 		lua_setfield(L, -2, "clip");

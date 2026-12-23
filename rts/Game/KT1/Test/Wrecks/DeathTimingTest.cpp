@@ -2,9 +2,13 @@
 // death-wreck-timing: when the wreck of a dying unit appears
 
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
+#include "Game/KT1/Core/Wrecks/DeathVariants.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 
 using namespace KT1::Core::Wrecks::Timing;
 
@@ -12,6 +16,16 @@ KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longe
 	KT1_CHECK_EQ(LandSeconds(0.2f, 0.0f), 0.2f);
 	KT1_CHECK_EQ(LandSeconds(0.2f, 3.5f), 3.5f);
 	KT1_CHECK_EQ(LandSeconds(1.0f, 0.5f), 1.0f);
+}
+
+KT1_CASE("WRECK-TIME-STEPS", "the hull's hold and the wreck's delay are the same whole number of steps, however long") {
+	KT1_CHECK_EQ(Steps(0.2f, 30), 6);
+	KT1_CHECK_EQ(Steps(5.0f, 30), 150);        // L21265: 33 ms to a step made it 151, and 262 for the next
+	KT1_CHECK_EQ(Steps(8.667f, 30), 260);
+	KT1_CHECK_EQ(Steps(78.6f, 30), 2358);
+	KT1_CHECK_EQ(Steps(1.733f, 30), 52);
+	KT1_CHECK_EQ(Steps(0.0f, 30), 1);
+	KT1_CHECK_EQ(Steps(5.0f, 60), 300);
 }
 
 KT1_CASE("WRECK-TIME-SINK", "a sinking unit waits 4 ticks per unit of scale (2 to 7), then falls from rest to the sea floor") {
@@ -85,4 +99,74 @@ KT1_CASE("DEATH-MOTION-STRUCTURE", "a scriptless structure with a death animatio
 KT1_CASE("WRK-DEATH-FLOATS", "a hover and a floating-amphibious unit sink over water as a ship does; a walker, a tracked unit and an aircraft do not") {
 	KT1_CHECK(Floats("hover") && Floats("floating amphibious"));
 	for (const char* mode : {"land", "amphibious", "surface ship", "submarine", "aircraft", ""}) KT1_CHECK(!Floats(mode));
+}
+
+namespace {
+namespace DV = KT1::Core::Wrecks::DeathVariants;
+// how often each of `list` is taken when every whole number from 0 to the weights' sum comes up once
+std::vector<int> Shares(const DV::List& list) {
+	uint64_t total = 0;
+	for (const DV::Variant& v : list) total += static_cast<uint64_t>(v.weight);
+	std::vector<int> out(list.size(), 0);
+	for (uint64_t num = 0; num <= total; ++num) out[DV::Choose(list, static_cast<uint32_t>((((2 * num + 1) << 32) / (2 * (total + 1)))))] += 1;
+	return out;
+}
+} // namespace
+
+KT1_CASE("DEATH-VARIANT-PARSE", "the unit data's list of death animations; a broken one is none") {
+	// PARITY: UAL0106 (T1-LAND-BOT-B): the first block is the rare one, our Death2
+	const DV::List list = DV::Parse("2:10:1.1:0.75:1.25 1:90:1.1:0.75:1.25");
+	KT1_CHECK_EQ(static_cast<int>(list.size()), 2);
+	KT1_CHECK(list[0].clip == 2 && list[0].weight == 10 && list[0].clipS == 1.1f && list[0].rateMin == 0.75f && list[0].rateMax == 1.25f);
+	KT1_CHECK(list[1].clip == 1 && list[1].weight == 90);
+	for (const char* broken : {"", " ", "4:1:1:1:1", "0:1:1:1:1", "1:0:1:1:1", "1:1:0:1:1", "1:1:1:0:1", "1:1:1:2:1", "1:1:1:1", "1:1:1:1:1:1", "1:1:1:1:1x", "1:1:1:1:1 2:a:1:1:1", "Death"})
+		KT1_CHECK(DV::Parse(broken).empty());
+}
+
+KT1_CASE("DEATH-VARIANT-WEIGHTS", "the original's choice: each by its weight, the first with one chance more") {
+	// PARITY: Unit.lua ChooseAnimBlock: Random(0, sum) has sum + 1 values, and the running sum starts at 1
+	const std::vector<int> bot = Shares(DV::Parse("2:10:1.1:0.75:1.25 1:90:1.1:0.75:1.25"));
+	KT1_CHECK(bot[0] == 11 && bot[1] == 90);
+	const std::vector<int> even = Shares(DV::Parse("1:1:1:1:1 2:1:1:1:1 3:1:1:1:1"));   // PARITY: XRL0305, weights 1: a half and two quarters
+	KT1_CHECK(even[0] == 2 && even[1] == 1 && even[2] == 1);
+	const std::vector<int> ship = Shares(DV::Parse("1:100:1:1:1 2:100:1:1:1 3:100:1:1:1"));
+	KT1_CHECK(ship[0] == 101 && ship[1] == 100 && ship[2] == 100);
+	const DV::List list = DV::Parse("1:1:1:1:1 2:1:1:1:1");
+	KT1_CHECK(DV::Choose(list, 0) == 0 && DV::Choose(list, 0xffffffffu) == 1);
+}
+
+KT1_CASE("DEATH-VARIANT-LENGTH", "the drawn animation at the drawn rate; a unit without a list keeps its one length") {
+	const auto near = [](float a, float b) { return std::abs(a - b) < 0.001f; };
+	// PARITY: UES0302 (T3-NAV-BATT-A): 39.3, 16.667 and 39.3 s, each at 0.5 to 1.5
+	const DV::List list = DV::Parse("1:100:39.3:0.5:1.5 2:100:16.667:0.5:1.5 3:100:39.3:0.5:1.5");
+	const auto at = [&](uint32_t choice, float rate) { DV::Draw d; d.choice = choice; d.rate = rate; return DV::Of(list, d, 39.3f); };
+	KT1_CHECK(at(0, 0.5f).clip == 1 && near(at(0, 0.5f).seconds, 39.3f) && near(at(0, 0.5f).slower, 1.0f));
+	KT1_CHECK(at(0x80000000u, 0.5f).clip == 2 && near(at(0x80000000u, 0.5f).seconds, 16.667f));
+	KT1_CHECK(at(0xffffffffu, 0.0f).clip == 3 && near(at(0xffffffffu, 0.0f).seconds, 78.6f) && near(at(0xffffffffu, 0.0f).slower, 2.0f));
+	KT1_CHECK(near(at(0, 1.0f).seconds, 26.2f));
+	const FloorTouch slow = DV::Touch({4.0f, 1.5f}, at(0, 0.0f));   // at half the rate each depth is reached in twice the time
+	KT1_CHECK(near(slow.start, 8.0f) && near(slow.perMu, 3.0f));
+	const DV::Played plain = DV::Of({}, {}, 4.0f), none = DV::Of(list, {}, 0.0f);
+	KT1_CHECK(plain.clip == 1 && plain.seconds == 4.0f && plain.slower == 1.0f);
+	KT1_CHECK(none.clip == 1 && none.seconds == 0.0f);              // no death animation in this data set
+}
+
+KT1_CASE("DEATH-VARIANT-DRAW", "the draw is the same for whoever asks, and spreads over units, steps and matches") {
+	constexpr int DEATHS = 3000;
+	const DV::List list = DV::Parse("1:100:1:1:1 2:100:1:1:1 3:100:1:1:1");
+	for (int by = 0; by < 3; ++by) {
+		std::vector<int> count(list.size(), 0);
+		float sum = 0, low = 1, high = 0;
+		for (int i = 0; i < DEATHS; ++i) {
+			const auto draw = [&]() { return DV::DrawFor(by == 2 ? 18655u + static_cast<uint32_t>(i) : 18655u, by == 0 ? i : 7, by == 1 ? i : 900); };
+			const DV::Draw d = draw(), again = draw();
+			KT1_CHECK(d.choice == again.choice && d.rate == again.rate && d.rate >= 0.0f && d.rate < 1.0f);
+			count[DV::Choose(list, d.choice)] += 1;
+			sum += d.rate;
+			low = std::min(low, d.rate);
+			high = std::max(high, d.rate);
+		}
+		for (const int n : count) KT1_CHECK(n > 850 && n < 1150);   // a third is 1000; 150 is more than five standard deviations
+		KT1_CHECK(std::abs(sum / DEATHS - 0.5f) < 0.03f && low < 0.01f && high > 0.99f);
+	}
 }

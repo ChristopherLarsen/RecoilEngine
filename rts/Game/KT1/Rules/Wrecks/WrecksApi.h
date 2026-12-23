@@ -6,6 +6,8 @@
 
 #include <cstdint>
 
+#include "Game/KT1/Core/Wrecks/DeathVariants.h"
+
 namespace KT1 {
 
 struct SimContext;
@@ -17,6 +19,8 @@ enum class Made : uint8_t { Unknown, None, Held, Placed };
 bool Active();
 bool PendingFor(int unit);
 int DueOf(int unit);          // the step its waiting wreck appears; -1: none waits
+// which of its death animations a unit killed at this step plays, and how fast: always the same answer, on or off, before and after a load
+Core::Wrecks::DeathVariants::Draw DeathDraw(int unit, int step);
 // Reserve a matching wreck during site clearance. Consume it only when the new frame actually exists.
 int RebuildFeature(int builder, int def, float x, float z);
 inline constexpr char REBUILT[] = "kt1_rebuild_health";

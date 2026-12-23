@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/OffMap/OffMapCore.h"
 #include "Game/KT1/Core/Wrecks/DeathTiming.h"
+#include "Game/KT1/Core/Wrecks/DeathVariants.h"
 
 #include <array>
 #include <cstdint>
@@ -48,6 +49,7 @@ struct DefFacts {
 	float deathAnimS = 0;      // death-wreck-timing: customParams.death_anim_s, the death animation length in s (0: none)
 	float deathLandS = 0;      // customParams.death_land_s: a naval unit killed ashore
 	Timing::FloorTouch floorTouch;   // when that animation brings the hull to the sea floor
+	DeathVariants::List deathVariants;   // customParams.death_variants: the animations it dies by, one drawn each time; empty: death_anim_s alone
 	float sinkScale = 0;       // death-wreck-timing: its size for the sinking time (Timing::SinkScale; 0: unknown, the ship_s value is used)
 	int wreck = NONE;          // the wreck's feature def
 };
@@ -167,6 +169,7 @@ public:
 	virtual Cost AddedCost(int /*unit*/) { return {}; }            // what upgrades added to this unit
 	virtual float Ground(float x, float z) = 0;
 	virtual float Random() { return 0.5f; }                        // a synchronised draw, 0 to 1; DESIGN: the middle where none may be made
+	virtual DeathVariants::Draw DeathDraw(int /*unit*/) { return {}; }   // which death animation, how fast; the unit script asks for the same
 	virtual FeatureFacts Feature(int feature) = 0;
 	virtual int Make(const Creation& creation) = 0;                // NONE: not made
 	virtual void Block(int feature, const Creation& creation) = 0; // movement as the def says; no projectiles, no rays

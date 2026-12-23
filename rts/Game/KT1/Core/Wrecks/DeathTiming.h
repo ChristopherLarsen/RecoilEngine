@@ -22,6 +22,11 @@ constexpr float BLAST_WAIT_S = 0.5f;                // PARITY: DeathThread's ran
 constexpr float ELMOS_PER_MU = 8.0f;                // DESIGN: the map scale
 constexpr float SQUARES_PER_SCALE = 2.0f;           // DESIGN: engine footprint squares per original size unit
 
+// seconds to the nearest whole step, at least one: the wreck book and the hull's hold round alike, or a long hold outlasts its wreck
+inline int Steps(float seconds, int stepsPerSecond) {
+	constexpr float HALF = 0.5f;   // DESIGN: rounds to the nearest
+	return std::max(1, static_cast<int>(std::floor(seconds * static_cast<float>(stepsPerSecond) + HALF)));
+}
 // the original's scale: the mean of the blueprint's SizeX and SizeZ, from the engine footprint (xsize, zsize in squares)
 inline float SinkScale(int xsize, int zsize) {
 	return (static_cast<float>(xsize) + static_cast<float>(zsize)) * 0.5f / SQUARES_PER_SCALE;
@@ -29,6 +34,11 @@ inline float SinkScale(int xsize, int zsize) {
 // how far a hull at height y sinks, map units; the water surface is at 0, y and ground are in elmos
 inline float SinkDepth(float y, float ground) {
 	return std::max(0.0f, std::min(y, 0.0f) - ground) / ELMOS_PER_MU;
+}
+// the mean wait before a hull with no sinking animation lets go (its wreck's own time has the draw in it, SinkSeconds)
+inline float SinkWait(float scale) {
+	constexpr float MEAN = 0.5f;
+	return BLAST_WAIT_S * MEAN + SINK_WAIT_PER_SCALE_S * std::clamp(scale, SINK_SCALE_MIN, SINK_SCALE_MAX);
 }
 // how long a unit with no sinking animation takes to reach the sea floor `depth` map units down. blast and accel are the two
 // synchronised draws, 0 to 1.

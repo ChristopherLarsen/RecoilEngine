@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
@@ -36,8 +37,11 @@ void CKT1UnitScript::ClipFrame() {
 	CP::Head& h = s.clip;
 	probe.clipDir = 0;
 	if (UA::DeathClip::Is(h.role)) {   // it holds its last pose, the hull goes on down
+		if (s.deathFrame < 0) return;   // its time is over, the engine takes it away in a step or two
 		const CP::Clip& fall = set.clips[h.role];
-		CP::StepOnce(h, fall, 1.0f / GAME_SPEED, true);
+		// asked anew each step: nothing of it is saved
+		const float seconds = definition->deathDraws.empty() ? 0.0f : PlayedDeath(UA::DeathClip::KilledAt(s.fall, s.deathFrame, GAME_SPEED)).seconds;
+		CP::StepOnce(h, fall, UA::DeathClip::Pace(fall, h.role, seconds) / GAME_SPEED, true);
 		PoseDeath(fall, h.time, LoweredNow(gs->GetLuaSimFrame()));
 		h.posed = true;
 		probe.clipDir = 1;
@@ -113,6 +117,10 @@ int CKT1UnitScript::RootIndex() const {
 	return root != pieces.end() ? static_cast<int>(root - pieces.begin()) : -1;
 }
 
+KT1::Core::Wrecks::DeathVariants::Played CKT1UnitScript::PlayedDeath(int killedAt) const {
+	return KT1::Core::Wrecks::DeathVariants::Of(definition->deathDraws, KT1::Wrecks::DeathDraw(unit->id, killedAt), definition->deathAnimS);
+}
+
 // The model's own death clip starts now and plays while the hull is held (Killed says how long); no piece is thrown or hidden.
 // `depth`: how far a sinking hull has to go, elmos.
 bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float depth) {
@@ -125,7 +133,9 @@ bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float dept
 	State& s = *state;
 	s.fall = {};
 	s.fall.depth = facts.sinks ? depth : 0.0f;
-	s.fall.start = definition->floorTouch.start;
+	namespace CW = KT1::Core::Wrecks;
+	s.fall.start = facts.naval ? CW::DeathVariants::Touch(definition->floorTouch, PlayedDeath(gs->GetLuaSimFrame())).start
+		: -CW::Timing::SinkWait(CW::Timing::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize));   // a hover: its clip plays, and it sinks as one without
 	std::vector<float> now;
 	now.reserve(set.clips[role].tracks.size());
 	for (const CP::Track& t : set.clips[role].tracks) {

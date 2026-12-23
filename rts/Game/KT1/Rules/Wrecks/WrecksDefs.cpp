@@ -75,6 +75,7 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.deathDelay = Number(def, "death_delay");
 	d.deathAnimS = Number(def, "death_anim_s").value_or(0);   // death-wreck-timing (Mac fills the roster; 0: none)
 	d.deathLandS = Number(def, "death_land_s").value_or(0);
+	if (const std::string* list = Text(def, "death_variants")) d.deathVariants = CW::DeathVariants::Parse(*list);
 	d.floorTouch = {Number(def, "death_floor_s").value_or(0), Number(def, "death_floor_per_mu").value_or(0)};
 	d.sinkScale = CW::Timing::SinkScale(def.xsize, def.zsize);
 	const std::string* placeholder = Text(def, "pm_wreck");

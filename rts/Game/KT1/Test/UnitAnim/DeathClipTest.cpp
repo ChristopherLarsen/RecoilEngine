@@ -55,8 +55,8 @@ KT1_CASE("ANM-DEATHCLIP-PICK", "which deaths play a clip: built more than half, 
 	f = {};
 	f.overWater = true;                   // a walker on the sea floor falls as on land
 	KT1_CHECK(DC::Pick(set, f) == DEATH);
-	f.sinks = true;                       // a hover: no clip while it sinks
-	KT1_CHECK(DC::Pick(set, f) == NONE);
+	f.sinks = true;                       // PARITY: Unit.lua:1725, ShallSink() or not NAVAL: a hover plays it while it sinks
+	KT1_CHECK(DC::Pick(set, f) == DEATH);
 	f.naval = true;                       // PARITY: Unit.lua PlayAnimationThread
 	KT1_CHECK(DC::Pick(set, f) == DEATH);
 	f = {};
@@ -65,6 +65,52 @@ KT1_CASE("ANM-DEATHCLIP-PICK", "which deaths play a clip: built more than half, 
 	Set sea = Both();
 	sea.clips[DEATH_LAND] = {};
 	KT1_CHECK(DC::Pick(sea, f) == NONE && DC::Pick(Set{}, {}) == NONE);
+}
+
+KT1_CASE("ANM-DEATHCLIP-VARIANT", "the death drawn has its own clip; a model without it dies by its first, and ashore a ship keeps its land clip") {
+	Set set = Both();
+	set.clips[DEATH2] = set.clips[DEATH];
+	set.clips[DEATH3] = set.clips[DEATH];
+	KT1_CHECK(std::string(NAMES[DEATH2]) == "Death2" && std::string(NAMES[DEATH3]) == "Death3");
+	KT1_CHECK(DEATH == 3 && DEATH_LAND == 4 && UNPACK == 5);   // saved numbers: the new ones come after
+	DC::Facts f;
+	const Role wanted[] = {DEATH, DEATH2, DEATH3};
+	for (int clip = 1; clip <= 3; ++clip) {
+		f.clip = clip;
+		KT1_CHECK(DC::Pick(set, f) == wanted[clip - 1] && DC::Is(wanted[clip - 1]));
+	}
+	KT1_CHECK(DC::Is(DEATH_LAND) && !DC::Is(UNPACK) && !DC::Is(NONE));
+	KT1_CHECK(set.Pick(false) == NONE && !set.Owns(3));        // a living unit plays none of them
+	f.naval = true;
+	KT1_CHECK(DC::Pick(set, f) == DEATH_LAND);
+	f = {};
+	f.clip = 2;
+	f.built = 0.4f;
+	KT1_CHECK(DC::Pick(set, f) == NONE);
+	KT1_CHECK(DC::Pick(Both(), DC::Facts{.clip = 3}) == DEATH);
+	KT1_CHECK(DC::Pick(Set{}, DC::Facts{.clip = 3}) == NONE);
+}
+
+KT1_RATE_CASE("ANM-DEATHCLIP-PACE", "the clip lasts as long as the death drawn, and a loaded game finds the same step of the kill") {
+	const float fps = testCase.StepsPerSecond();
+	const Set set = Both();                                    // 2 s as authored
+	for (const float seconds : {1.0f, 2.0f, 4.0f}) {
+		Head h;
+		Start(h, DEATH);
+		const float step = DC::Pace(set.clips[DEATH], DEATH, seconds) / fps;
+		const int all = static_cast<int>(seconds * fps + 0.5f);
+		for (int i = 0; i < all - 1; ++i) StepOnce(h, set.clips[DEATH], step, true);
+		KT1_CHECK(!AtEnd(h, set.clips[DEATH]));
+		StepOnce(h, set.clips[DEATH], step, true);
+		KT1_CHECK(AtEnd(h, set.clips[DEATH]));
+	}
+	KT1_CHECK_EQ(DC::Pace(set.clips[DEATH], DEATH, 0.0f), 1.0f);            // no variants
+	KT1_CHECK_EQ(DC::Pace(set.clips[DEATH_LAND], DEATH_LAND, 8.0f), 1.0f);  // the land clip has a time of its own
+	for (const int steps : {1, 7, 52, 1000, 2358}) {
+		DC::Fall fall;
+		fall.seconds = static_cast<float>(steps) / fps;
+		KT1_CHECK_EQ(DC::KilledAt(fall, 900 + steps, fps), 900);
+	}
 }
 
 KT1_RATE_CASE("ANM-DEATHCLIP-HOLD", "a clip shorter than the hold keeps its last pose; one longer than the hold is cut") {
@@ -105,6 +151,20 @@ KT1_CASE("ANM-DEATHCLIP-LOWER", "the engine lowers the hull: each depth is passe
 	KT1_CHECK(Near(DC::Lowered(none, 2.0f), 4.0f));
 	none.start = 9.0f;                    // a start after the end is no start
 	KT1_CHECK(Near(DC::Lowered(none, 2.0f), 4.0f));
+}
+
+KT1_CASE("ANM-DEATHCLIP-HOVER", "a hover killed over water waits, then falls from rest, and is on the floor as its wreck comes") {
+	// PARITY: Unit.lua StartSinking, Sinker_script.lua
+	const float scale = WT::SinkScale(4, 4), depth = 10.0f;
+	DC::Fall f;
+	f.depth = depth * WT::ELMOS_PER_MU;
+	f.start = -WT::SinkWait(scale);
+	f.seconds = WT::SinkSeconds(scale, depth, 0.5f, 0.5f);      // the mean of both draws
+	const float wait = -f.start;
+	KT1_CHECK(Near(wait, 1.05f));
+	KT1_CHECK_EQ(DC::Lowered(f, wait), 0.0f);
+	for (const float after : {5.0f, 10.0f, 20.0f}) KT1_CHECK(std::fabs(DC::Lowered(f, wait + after) - 0.5f * WT::SINK_ACCEL * after * after * WT::ELMOS_PER_MU) < 0.01f);
+	KT1_CHECK(Near(DC::Lowered(f, f.seconds), f.depth));
 }
 
 KT1_CASE("ANM-DEATHCLIP-SAVE", "a save in the middle of a death goes on as one that was never saved") {
