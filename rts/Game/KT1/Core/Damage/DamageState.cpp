@@ -469,6 +469,37 @@ void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, Worl
 	state.dots = std::move(keep);
 }
 
+// PARITY:projectiles (the splitting shell): what its pieces fly with. They are slower than the shell and still come down where
+// it would have, so they fall slower: over the time the shell has left, stretched by as much as they are slower.
+namespace {
+constexpr float SHELL_FALL_MU = 4.9f;        // PARITY:projectiles MU/s2, the fall the shell's time left is worked out with
+constexpr float PIECE_LIFT_MU = 2.0f;        // PARITY:projectiles MU/s, upward, at the second split
+constexpr float PIECE_SPREAD_VARY = 0.1f;    // PARITY:projectiles share, each way
+
+struct Pieces {
+	float muPerS = 0;    // one MU/s in elmos a step
+	float slow = 0;      // the shell's velocity times this
+	float steps = 0;     // until they come down; 0: the shell does not fly
+	float fall = 0;      // elmos a step, each step
+	float spread = 0;    // elmos a step, sideways
+};
+
+Pieces PiecesOf(const float (&vel)[3], float height, float radius, float speedMu, const DamageParams& params) {
+	Pieces f;
+	const float sps = static_cast<float>(std::max<int32_t>(1, params.stepsPerSecond));
+	f.muPerS = params.elmosPerMu / sps;
+	const float speed = std::sqrt(vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]);
+	const float g = SHELL_FALL_MU * f.muPerS / sps;
+	if (!(speed > 0) || !(speedMu > 0) || !(g > 0) || !(height > 0)) return f;
+	f.slow = speedMu * f.muPerS / speed;
+	const float down = -vel[1];
+	f.steps = (std::sqrt(down * down + 2.0f * g * height) - down) / g / f.slow;
+	f.fall = g * f.slow * f.slow;
+	f.spread = radius / f.steps;
+	return f;
+}
+} // namespace
+
 void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t step, World& world) {
 	if (state.parents.empty() && state.children.empty()) return;
 	std::vector<int32_t> ids;
@@ -542,22 +573,25 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 		if (!(pos[1] - ground < heightMu * params.elmosPerMu)) continue;
 		Erase(state.parents, pro);
 		const int32_t team = (p.owner != NONE && world.ValidUnit(p.owner)) ? world.UnitTeam(p.owner) : NONE;
-		const float heading = std::atan2(vel[2], vel[0]);
-		const float dirLen = std::sqrt(vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]);
-		const float pdx = dirLen > 0 ? vel[0] / dirLen : 0.0f, pdy = dirLen > 0 ? vel[1] / dirLen : 0.0f, pdz = dirLen > 0 ? vel[2] / dirLen : 0.0f;
-		const float speed = childSpeed * params.elmosPerMu / static_cast<float>(std::max<int32_t>(1, params.stepsPerSecond));
-		const float ring = radiusMu * params.elmosPerMu;
+		const Pieces f = PiecesOf(vel, heightMu * params.elmosPerMu, radiusMu * params.elmosPerMu, childSpeed, params);
+		if (!(f.steps > 0)) { world.DeleteProjectile(pro); state.splits += 1; continue; }
+		const float lift = stage1 ? PIECE_LIFT_MU * f.muPerS : 0.0f;
 		for (int32_t k = 0; k < count; ++k) {
-			const float a = heading + 2.0f * PI * static_cast<float>(k) / static_cast<float>(count);
-			const float ox = std::cos(a), oz = std::sin(a);
-			const float cpos[3] = {pos[0] + ox * ring, pos[1], pos[2] + oz * ring};
-			const float dx = pdx + 0.35f * ox, dy = pdy, dz = pdz + 0.35f * oz;
-			const float dl = std::sqrt(dx * dx + dy * dy + dz * dz);
-			float cvel[3] = {};
-			if (dl > 0) { cvel[0] = dx / dl * speed; cvel[1] = dy / dl * speed; cvel[2] = dz / dl * speed; }
-			else { cvel[0] = ox * speed; cvel[2] = oz * speed; }
-			const int32_t cid = world.SpawnChild(p.weaponDef, cpos, cvel, p.owner, team);
+			float cvel[3] = {vel[0] * f.slow, vel[1] * f.slow + lift, vel[2] * f.slow};   // piece 0 stays on the shell's way
+			float speed = childSpeed;
+			if (k > 0) {                                                             // the others go to all sides of it
+				const float a = 2.0f * PI * world.Random();
+				const float side = f.spread * (1.0f + PIECE_SPREAD_VARY * (2.0f * world.Random() - 1.0f));
+				cvel[0] += std::cos(a) * side;
+				cvel[2] += std::sin(a) * side;
+				speed += w->fragSpeedRangeMu * (2.0f * world.Random() - 1.0f);
+			}
+			const float len = std::sqrt(cvel[0] * cvel[0] + cvel[1] * cvel[1] + cvel[2] * cvel[2]);
+			const float scale = len > 0 ? speed * f.muPerS / len : 0.0f;
+			for (float& c : cvel) c *= scale;
+			const int32_t cid = world.SpawnChild(p.weaponDef, pos, cvel, p.owner, team);
 			if (cid == NONE) continue;
+			world.FlyFree(cid, cvel, f.fall);                                        // the spawn launched it as a shell of its weapon (L21354)
 			Erase(state.parents, cid);                                                // ProjectileCreated ran inside the spawn: stage 0 again
 			if (!stage1 && w->frag2Count > 0) {                                       // terminals stay untracked
 				SplitParent& np = Insert(state.parents, cid);

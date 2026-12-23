@@ -280,7 +280,10 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist) {
 	if (u.def.Has(DefFlag::OwnMove))
 		route = w.port.Route(u.f.unit);
 	// waiting its turn at a gap stops the clocks like a forced stop (PTH-009 v2 R2: none gives up there)
-	if (u.f.stunned || u.f.carried || route.waitsAtGap)      // CMB-023 v2 R7
+	// so does the turn a slow turner makes before it drives off: a giant creeps round at under moving_speed and gains nothing for
+	// seconds (pr-roster-39, L21351). Bounded by one whole turn from the order, so a unit that spins in a corner still gives up.
+	const bool turnsOff = route.turning && static_cast<float>(w.now - m.start) <= route.fullTurn;
+	if (u.f.stunned || u.f.carried || route.waitsAtGap || turnsOff)      // CMB-023 v2 R7
 		ForcedStop(m, u.f.x, u.f.z, w.now);
 	NoteSpeed(m, u.f.speed, w.now, w.p);
 	// PTH-008 v4 R4: standing beyond a covered goal with the order held is neither stuck nor without progress

@@ -330,6 +330,13 @@ public:
 		if (aim.ground) ProjectilesApi::SetAimAt(projectile, aim.pos);
 		else ProjectilesApi::SetAim(projectile, aim.id);
 	}
+	void FlyFree(int32_t projectile, const float (&v)[3], float fall) override {
+		ProjectilesApi::Release(projectile);
+		CProjectile* p = P(projectile);
+		if (p == nullptr) return;
+		p->SetVelocityAndSpeed(float3(v[0], v[1], v[2]));   // KT1 lint: allow direct-write FrameStart, as SpawnChild
+		p->mygravity = -fall;                               // KT1 lint: allow direct-write FrameStart, as SpawnChild
+	}
 	bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) override {
 		return ProjectilesApi::SetWeave(projectile, amplitude, everySteps);
 	}

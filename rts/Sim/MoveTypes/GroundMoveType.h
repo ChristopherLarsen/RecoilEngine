@@ -105,6 +105,7 @@ public:
 
 	float GetTurnRate() const { return turnRate; }
 	float GetTurnSpeed() const { return turnSpeed; }
+	short GetWantedHeading() const { return wantedHeading; }   /// the heading its body turns toward
 	float GetTurnAccel() const { return turnAccel; }
 
 	float GetAccRate() const { return accRate; }

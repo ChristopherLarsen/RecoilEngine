@@ -147,6 +147,7 @@ public:
 	}
 	bool Slowing(int32_t projectile) const { return state.Slowing(projectile); }   // ProjectilesApi.h
 	bool Steers(int32_t projectile) const { return state.Steers(projectile); }     // ProjectilesApi.h
+	bool Release(int32_t projectile) { return state.flights.erase(projectile) > 0; }
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "ProjectileCreated", LProjectileCreated);
@@ -505,6 +506,10 @@ bool SetTurn(int32_t projectile, float radiansPerStep) {
 	f->turn = radiansPerStep;
 	f->apex.reset();
 	return true;
+}
+bool Release(int32_t projectile) {
+	ProjectilesRule* r = static_cast<ProjectilesRule*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() && r->Release(projectile);
 }
 bool Slowing(int32_t projectile) {
 	const ProjectilesRule* r = static_cast<const ProjectilesRule*>(Registry::Get().Find(NAME));
