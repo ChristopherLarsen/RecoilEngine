@@ -25,6 +25,7 @@ struct GoneFeaturePicture {
 	uint16_t palette = 0;
 	uint8_t drawFlag = 0;                   // of this drawn frame
 	bool fades = false;
+	bool inWater = false;                   // drawn in the refraction pass too
 	float radius = 0.0f;
 	float3 pos, midPos;
 	Core::View::FeatureGate gate;

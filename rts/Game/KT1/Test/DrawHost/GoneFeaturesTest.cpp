@@ -39,7 +39,7 @@ std::string Drawn(const GoneFeatures<Picture>& gone, int hidden = -1) {
 
 } // namespace
 
-KT1_CASE("GONE-LINGERS", "PARITY: a wreck taken away unseen stays drawn; one seen, under water, hidden or thinned out at the start goes at once") {
+KT1_CASE("GONE-LINGERS", "PARITY: a wreck taken away unseen stays drawn; one seen, of the sea bed, hidden or thinned out at the start goes at once") {
 	Rate::SetStepsPerSecond(STEPS);
 	const FeatureGoing unseen{true, false, false, LATER};
 	KT1_CHECK(Lingers(unseen));
@@ -47,7 +47,7 @@ KT1_CASE("GONE-LINGERS", "PARITY: a wreck taken away unseen stays drawn; one see
 	f.seen = true;
 	KT1_CHECK(!Lingers(f));
 	f = unseen;
-	f.underWater = true;
+	f.madeOnSeaBed = true;
 	KT1_CHECK(!Lingers(f));
 	f = unseen;
 	f.shown = false;
@@ -60,6 +60,14 @@ KT1_CASE("GONE-LINGERS", "PARITY: a wreck taken away unseen stays drawn; one see
 	}
 	f.step = STEPS + 1;
 	KT1_CHECK(Lingers(f));
+}
+
+KT1_CASE("GONE-LAYER", "PARITY: of the sea bed is what was made where the water stands above the ground") {
+	constexpr float WATER = 0.0f;
+	KT1_CHECK(DrawHost::OnSeaBed(-0.5f, WATER) && DrawHost::OnSeaBed(-80.0f, WATER));
+	KT1_CHECK(!DrawHost::OnSeaBed(WATER, WATER));      // the water does not stand above it
+	KT1_CHECK(!DrawHost::OnSeaBed(12.0f, WATER));
+	KT1_CHECK(DrawHost::OnSeaBed(12.0f, 20.0f));       // against the water's level, not against 0
 }
 
 KT1_CASE("GONE-SWEEP", "it goes when the viewer sees its spot, each once, and its slots are given back") {
