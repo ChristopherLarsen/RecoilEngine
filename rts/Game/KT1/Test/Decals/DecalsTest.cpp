@@ -681,8 +681,9 @@ KT1_RATE_CASE("DEC-CATCHUP", "a frame that covers several sim steps follows ever
 	KT1_CHECK_MSG(rig.contacts.size() >= 36 && rig.contacts.size() <= 41, "contacts " + std::to_string(rig.contacts.size()));
 	ScorchRig scorch;
 	scorch.state.span = 3;
-	for (int i = 0; i < 14; ++i) scorch.Hit(2, 600.0f + 100.0f * static_cast<float>(i), 2000.0f, 9);
-	KT1_CHECK_EQ(static_cast<int>(scorch.state.stats.created), 12);     // 4 a step, three steps
+	const int most = 3 * 4 * 30 / testCase.StepsPerSecond();     // KT1 lint: allow frame-literal 4 a step of 30 a second, three steps
+	for (int i = 0; i < most + 2; ++i) scorch.Hit(2, 600.0f + 100.0f * static_cast<float>(i), 2000.0f, 9);
+	KT1_CHECK_EQ(static_cast<int>(scorch.state.stats.created), most);
 }
 
 KT1_RATE_CASE("DEC-PASSED-STEPS", "a frame that covers several steps lays the marks the steps would have laid one by one") {

@@ -3,6 +3,7 @@
 // KT1 FxDecals: the scorch marks (LUA-FREE D16; the unsynced half of LuaRules/Gadgets/gfx_scorch.lua). The system fills
 // the state's tiers (TierOf, by weapon def), the biome's textures and the option's scale.
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
 
 #include <algorithm>
@@ -154,7 +155,7 @@ bool Admit(ScorchState& s, const ScorchConfig& c, int32_t step) {
 		s.step = step;
 		s.made = 0;
 	}
-	if (s.made >= std::max(1, static_cast<int32_t>(std::floor(c.per_step * s.scale))) * std::max(1, s.span)) return false;
+	if (s.made >= std::max(1, static_cast<int32_t>(std::floor(Core::Rate::Budget30(c.per_step) * s.scale))) * std::max(1, s.span)) return false;
 	++s.made;
 	return true;
 }

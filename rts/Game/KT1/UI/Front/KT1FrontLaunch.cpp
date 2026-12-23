@@ -12,6 +12,7 @@
 
 #include "FrontLaunch.h"
 #include "FrontLoading.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "LaunchPaint.h"
 
@@ -56,7 +57,7 @@ struct CoverTimes {                         // seconds
 };
 struct StartTimes {
 	static constexpr int DRAWN = 3;         // DESIGN: frames under cover: the first world draw and the one after it
-	static constexpr int FRAME = 20;        // DESIGN: the game frame the cover holds to
+	static constexpr int FRAME = 20;        // DESIGN: the game frame of 30 a second the cover holds to
 	static constexpr float MOST = 3.0f;     // DESIGN: seconds: never longer (a paused or slow start)
 	static constexpr float FADE = 0.25f;    // DESIGN: seconds
 };
@@ -93,7 +94,7 @@ public:
 		if (SwitchMode() != Mode::On) return;
 		running = this;
 		fading = M::ModOption("fe_nofade") != "1";
-		starting = M::ModOption("frontend") != "1" && M::ModOption("start_cover") != "0" && M::Frame() <= StartTimes::FRAME;
+		starting = M::ModOption("frontend") != "1" && M::ModOption("start_cover") != "0" && M::Frame() <= Core::Rate::Of30(StartTimes::FRAME);
 		if (starting) mapName = Core::Front::ShortName(M::MapName());
 		DrawPhases::Add(this);
 	}
@@ -248,7 +249,7 @@ private:
 		}
 		const float held = now - startAt;
 		++startDrawn;
-		if (startFade < 0.0f && ((startDrawn > StartTimes::DRAWN && M::Frame() >= StartTimes::FRAME) || held >= StartTimes::MOST)) {
+		if (startFade < 0.0f && ((startDrawn > StartTimes::DRAWN && M::Frame() >= Core::Rate::Of30(StartTimes::FRAME)) || held >= StartTimes::MOST)) {
 			startFade = held;
 			Say("fading", held);
 		}
