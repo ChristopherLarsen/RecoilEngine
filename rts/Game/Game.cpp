@@ -1581,9 +1581,12 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 bool CGame::Draw() {
 	KT1::StepCosts::Draw drawTimer;
 	KT1::FrameCount::DrawFrame(); // KT1 hook: FrameCount
+	KT1::AsyncView::SceneOpen(); // KT1 hook: AsyncView (before the clock read below: a wait must not make it stale)
 	const spring_time currentTimePreUpdate = spring_gettime();
 
-	if (UpdateUnsynced(currentTimePreUpdate))
+	const bool skipDraw = UpdateUnsynced(currentTimePreUpdate);
+	KT1::AsyncView::WindowOpen(); // KT1 hook: AsyncView (the update above draws to textures only, never to the window)
+	if (skipDraw)
 		return false;
 
 	RmlGui::Update();

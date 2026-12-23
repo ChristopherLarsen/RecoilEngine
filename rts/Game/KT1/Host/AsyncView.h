@@ -24,7 +24,9 @@ namespace KT1::AsyncView {
 	void Complete();
 	bool HasGeometry();
 	void BeginStep();
-	void EndStep();
+	void EndStep();       // waits for nothing
+	void SceneOpen();     // first thing in a drawn frame: the last scene is no longer read
+	void WindowOpen();    // before anything is drawn to the window: the display thread's swap is over
 	void Presented();
 	void Shutdown();
 }
