@@ -3,6 +3,8 @@
 
 #include "DrawSight.h"
 
+#include <string_view>
+
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Intel/BeamSight.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
@@ -11,7 +13,9 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Projectiles/Projectile.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/float3.h"
 
 namespace KT1::DrawSight {
@@ -29,6 +33,13 @@ int ReconAt(float x, float z) {
 bool PosSeen(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;
 	return PosSeenBy(gu->myAllyTeam, float3(x, y, z));
+}
+
+bool UnderWater(int unitID) {
+	const CUnit* u = unitHandler.GetUnit(unitID);
+	if (u == nullptr) return false;
+	const std::string_view layer = SupComLayer::Name(*u);
+	return layer == "sub" || layer == "seabed";
 }
 
 bool PosSeenBy(int allyTeam, const float3& pos) {

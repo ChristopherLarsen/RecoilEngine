@@ -143,7 +143,8 @@ EffectSwitches StrategicRule::Switches() const {
 bool StrategicRule::May(StrategicEffect e) const { return Allowed(e, Switches()); }
 
 bool StrategicRule::SeesPos(float x, float z, bool radarToo) const {
-	// SF1: missiles and blasts are over the water, not on the sea bed, where only water vision sees (Core/IntelCoverage/PointSight.h)
+	// SF1, PARITY:faf-re CUserSoundManager.cpp:1817-1820, UserEntity.cpp:854-855: the layer picks the grid, Sub and Seabed water vision,
+	// all else ordinary vision. Missiles and their blasts are Air, Land or Water; PosSeen takes the grid from the side of the surface
 	const float y = std::max(view->GroundHeight(x, z), 0.0f);
 	return DrawSight::PosSeen(x, y, z) || (radarToo && DrawSight::PosInRadar(x, y, z));
 }
@@ -259,6 +260,11 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 		DrawSight::LeaderName(ev.team).c_str(), Core::Rate::StepSeconds()), "nuclear_launch", ev.team);
 }
 
+bool StrategicRule::SeesLaunch(const Core::Fx::StrategicLaunch& e) const {
+	if (!DrawSight::UnderWater(e.owner)) return SeesPos(e.sx, e.sz, false);
+	return DrawSight::PosSeen(e.sx, std::min(view->GroundHeight(e.sx, e.sz), -1.0f), e.sz);   // DESIGN: any height below the surface
+}
+
 void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 	const auto at = missiles.find(e.id);
 	if (at == missiles.end()) return;
@@ -332,7 +338,7 @@ void StrategicRule::OnInterceptorEnd(const Core::Fx::StrategicInterceptorEnd& e,
 }
 
 void StrategicRule::LaunchLayers(const Strategic& m, bool fromOrder) {
-	if (!SeesPos(m.ev.sx, m.ev.sz, false)) return;
+	if (!SeesLaunch(m.ev)) return;
 	NukePlan plan;
 	PlanLaunch(m.look->launch, fromOrder, plan);
 	if (plan.layers.empty()) return;
@@ -350,7 +356,7 @@ void StrategicRule::StrategicPlume(Strategic& m, int step) {
 	if (m.look == nullptr && plume == nullptr) return;
 	m.plumed = true;
 	if (m.look != nullptr) return LaunchLayers(m, false);
-	if (!SeesPos(m.ev.sx, m.ev.sz, false)) return;
+	if (!SeesLaunch(m.ev)) return;
 	const Vec3 at{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz};
 	const float seed = static_cast<float>(m.ev.id * 7919 + 13);   // DESIGN: the widget's seed
 	const float share = Looks::GuardLimits() ? large.puffReduced : 1.0f;

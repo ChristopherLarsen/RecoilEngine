@@ -178,7 +178,8 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 			return;
 		}
 		removed.erase(m.unit);   // a later occupant of an old unit id
-		// DESIGN: its own side hears it seen or not, since it stood there; open whether the original's vision still holds at that moment
+		// PARITY:lua/sim/weapons/ACUDeathWeapon.lua:40-43, faf-re entity/Entity.cpp:1922, 1944: its own side hears it; one under water asks
+		// water vision, as its place is below the surface
 		const bool fogged = !DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam;
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
