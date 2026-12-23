@@ -96,6 +96,15 @@ KT1_CASE("DEATH-MOTION-STRUCTURE", "a scriptless structure with a death animatio
 	KT1_CHECK_EQ(MotionSeconds(0.2f, 4.0f), LandSeconds(0.2f, 4.0f));
 }
 
+KT1_CASE("WRK-DEATH-LAYER", "a hull sinks from the water and sub layers alone and is held until its wreck is due; one ashore, in the shallows or on the sea floor is not") {
+	for (const char* layer : {"water", "sub"}) KT1_CHECK(Sinks(layer));
+	for (const char* layer : {"land", "seabed", "air", ""}) KT1_CHECK(!Sinks(layer));
+	KT1_CHECK_EQ(HullSeconds(true, 8.0f, 21.0f, 0.0f), 21.0f);    // the hull is not removed before the wreck appears
+	KT1_CHECK_EQ(HullSeconds(true, 28.0f, 21.0f, 0.0f), 28.0f);
+	KT1_CHECK_EQ(HullSeconds(false, 0.3f, 21.0f, 0.0f), 0.3f);
+	KT1_CHECK_EQ(HullSeconds(false, 0.3f, 21.0f, 4.0f), LandSeconds(0.3f, 4.0f));
+}
+
 KT1_CASE("WRK-DEATH-FLOATS", "a hover and a floating-amphibious unit sink over water as a ship does; a walker, a tracked unit and an aircraft do not") {
 	KT1_CHECK(Floats("hover") && Floats("floating amphibious"));
 	for (const char* mode : {"land", "amphibious", "surface ship", "submarine", "aircraft", ""}) KT1_CHECK(!Floats(mode));

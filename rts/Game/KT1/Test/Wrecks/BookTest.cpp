@@ -172,6 +172,7 @@ struct Game {
 		u.y = y;
 		u.z = 1000;
 		u.heading = 77;
+		u.sinks = world.ground < 0;
 		world.units[unit] = u;
 	}
 	// the killing hit leaves the unit `over` of its maximum below zero, then it dies
@@ -972,6 +973,33 @@ KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious un
 	};
 	KT1_CHECK_EQ(run(-40.0f), 90);   // 3 s at 30 steps
 	KT1_CHECK_EQ(run(0.0f), 6);      // 0.2 s
+}
+
+KT1_RATE_CASE("WRECK-HULL-LAYER", "without a death animation the hull goes on the step its wreck comes: ashore, in the shallows, on the sea floor and sinking") {
+	// PARITY: Unit.lua:1980-1987 ShallSink, 2016-2047 DeathThread: only a hull on the Water or Sub layer waits to sink
+	struct Place { const char* layer; float y, ground; bool floats; };     // elmos
+	const int sps = testCase.StepsPerSecond();
+	for (const Place& place : {Place{"land", 0, 0, false}, Place{"land", -4, -4, false}, Place{"land", -0.4f, -0.4f, true},
+			Place{"seabed", -80, -80, false}, Place{"water", 0, -80, true}}) {
+		const Values v = Fixture();      // wreck_delay 0.2 s
+		Game g(sps, v);
+		std::vector<DefFacts> defs = Defs();
+		defs[T1].floats = place.floats;
+		defs[T1].sinkScale = 4;
+		Settings s;
+		s.stepsPerSecond = sps;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(v);
+		g.world.ground = place.ground;
+		g.world.draws = {0.5f, 0.5f};
+		g.Spawn(LAND, 1, place.y);
+		const bool sinks = Timing::Sinks(place.layer);
+		g.world.units[LAND].sinks = sinks;
+		const int wreck = g.Kill(LAND, T1, 10).wreck.at - 10;
+		const float sea = Timing::SinkSeconds(4, Timing::SinkDepth(place.y, place.ground), 0.5f, 0.5f);
+		KT1_CHECK_EQ(Timing::Steps(Timing::HullSeconds(sinks, v.delay, sea, 0), sps), wreck);
+		KT1_CHECK_EQ(wreck > sps, sinks);
+	}
 }
 
 KT1_CASE("WRECK-UNFINISHED", "ECO-009 R1: a structure or an experimental leaves a wreck only when complete, any other unit from half built") {

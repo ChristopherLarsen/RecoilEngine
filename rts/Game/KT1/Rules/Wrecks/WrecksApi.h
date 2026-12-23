@@ -8,6 +8,8 @@
 
 #include "Game/KT1/Core/Wrecks/DeathVariants.h"
 
+class CUnit;
+
 namespace KT1 {
 
 struct SimContext;
@@ -18,6 +20,7 @@ enum class Made : uint8_t { Unknown, None, Held, Placed };
 
 bool Active();
 bool PendingFor(int unit);
+bool DiesOverWater(const CUnit& unit);   // it sinks: a mobile unit by its layer, an aircraft or a structure by the ground below it
 int DueOf(int unit);          // the step its waiting wreck appears; -1: none waits
 // which of its death animations a unit killed at this step plays, and how fast: always the same answer, on or off, before and after a load
 Core::Wrecks::DeathVariants::Draw DeathDraw(int unit, int step);

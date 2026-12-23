@@ -460,7 +460,7 @@ void CKT1UnitScript::Killed() {
 	ClearDeathPose(unit->id);
 	if (d.shield >= 0) SetVisibility(d.shield, false);   // PARITY: XSB4202_script.lua and XSB4301_script.lua OnKilled, the shield's light goes at the kill
 	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
-	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
+	const bool overWater = KT1::Wrecks::DiesOverWater(*unit);
 	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)
 	const bool sinks = !d.animated && overWater && !unit->unitDef->IsImmobileUnit();
 	namespace WT = KT1::Core::Wrecks::Timing;
@@ -496,8 +496,7 @@ void CKT1UnitScript::Killed() {
 			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize), depth, blast, accel);
 		}
 	}
-	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS)
-		: WT::LandSeconds(wait, WT::LandAnimSeconds(animS, d.naval, landS, facts.airborne));
+	const float hold = WT::HullSeconds(sinksOverWater, wait, seaS, WT::LandAnimSeconds(animS, d.naval, landS, facts.airborne));
 	facts.sinks = sinksOverWater;
 	const bool clip = PlayDeathClip(facts, depth * WT::ELMOS_PER_MU);   // the model's own; else the built-in motion
 	probe.deathT0 = f;
@@ -535,8 +534,9 @@ void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride) {
 	const Definition& d = *definition;
 	UA::DeathIn in;
 	const float ground = CGround::GetHeightReal(unit->pos.x, unit->pos.z);
-	in.cls = clsOverride >= 0 ? clsOverride : UA::Death::ClassNow(d.deathClass, ground < 0.0f, d.floats);   // (recheck 02-082 #2)
-	if (in.cls == UA::DC_SINK && ground < 0.0f) in.depth = std::max(0.0f, unit->pos.y - ground);   // (recheck 02-082 #1) to the sea floor
+	const bool overWater = KT1::Wrecks::DiesOverWater(*unit);
+	in.cls = clsOverride >= 0 ? clsOverride : UA::Death::ClassNow(d.deathClass, overWater, d.floats);   // (recheck 02-082 #2)
+	if (in.cls == UA::DC_SINK && overWater) in.depth = std::max(0.0f, unit->pos.y - ground);   // (recheck 02-082 #1) to the sea floor
 	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;
 	in.base = d.base;

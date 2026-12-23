@@ -83,15 +83,12 @@ KT1_CASE("ANM-DEATH-SINK-WATER", "only a sinking unit over water is held for the
 	KT1_CHECK_EQ(Death::Duration(DC_SINK, true, 40.0f, 4.0f), 40.0f);
 }
 
-KT1_CASE("ANM-DEATH-SINK-FLOOR", "recheck 02-082: over water a floating unit sinks whatever its class, to the sea floor, held until its wreck is due") {
+KT1_CASE("ANM-DEATH-SINK-FLOOR", "recheck 02-082: over water a floating unit sinks whatever its class, to the sea floor") {
 	KT1_CHECK_EQ(Death::ClassNow(DC_BURST, true, true), int32_t(DC_SINK));     // hover or floating amphibious over water
 	KT1_CHECK_EQ(Death::ClassNow(DC_BURST, false, true), int32_t(DC_BURST));   // the same unit on land
 	KT1_CHECK_EQ(Death::ClassNow(DC_TOPPLE, true, false), int32_t(DC_TOPPLE)); // a non-floating unit keeps its class
 	KT1_CHECK_EQ(Death::SinkDrop(10.0f, 0.0f), 12.0f);    // no depth: SINK_DROP share of the height
 	KT1_CHECK_EQ(Death::SinkDrop(10.0f, 60.0f), 60.0f);   // over water: all the way to the floor
-	KT1_CHECK_EQ(Death::HoldSeconds(8.0f, true, 21.0f), 21.0f);   // the hull is not removed before the wreck appears
-	KT1_CHECK_EQ(Death::HoldSeconds(28.0f, true, 21.0f), 28.0f);
-	KT1_CHECK_EQ(Death::HoldSeconds(0.3f, false, 21.0f), 0.3f);   // a land death is not held
 	DeathIn in;
 	in.pieces = {0}; in.base = 0; in.h = 10; in.delay = 20; in.cls = DC_SINK; in.depth = 60;
 	std::vector<DeathCall> c;

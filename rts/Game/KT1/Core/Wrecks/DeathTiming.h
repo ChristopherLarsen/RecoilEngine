@@ -47,6 +47,14 @@ inline float SinkSeconds(float scale, float depth, float blast, float accel) {
 	const float pull = SINK_ACCEL + SINK_ACCEL_SPREAD * (2.0f * accel - 1.0f);
 	return wait + std::sqrt(2.0f * depth / pull);
 }
+// PARITY: lua/sim/Unit.lua:1980-1987 ShallSink: a mobile unit sinks from the Water and Sub layers alone, never in the shallows or on the
+// sea floor. layer: Sim/MoveTypes/SupComLayer.h
+inline bool Sinks(std::string_view layer) { return layer == "water" || layer == "sub"; }
+// how long a dead hull is held: a sinking one until its wreck is due on the sea floor (`seaS`), any other as its wreck on land
+inline float HullSeconds(bool sinks, float delay, float seaS, float landAnimS) {
+	if (sinks) return seaS > delay ? seaS : delay;
+	return landAnimS > delay ? landAnimS : delay;
+}
 // A hover or floating-amphibious unit rides the water layer: over water it sinks as a ship does (recheck 02-082 #2). By its eco_mode;
 // the engine's floatOnWater is set only for units without a movement class.
 inline bool Floats(std::string_view mode) { return mode == "hover" || mode == "floating amphibious"; }

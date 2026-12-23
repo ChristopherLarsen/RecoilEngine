@@ -9,6 +9,7 @@
 #include <span>
 
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
@@ -22,6 +23,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -30,6 +32,12 @@
 #include "System/SpringMath.h"
 
 namespace KT1::Wrecks {
+
+// PARITY: lua/sim/units/AirUnit.lua:122-126, 146-155: an aircraft sinks where it falls into water, whatever its layer
+bool DiesOverWater(const CUnit& unit) {
+	if (unit.unitDef->IsImmobileUnit() || unit.unitDef->canfly) return CGround::GetHeightReal(unit.pos.x, unit.pos.z) < 0.0f;
+	return CW::Timing::Sinks(SupComLayer::Name(unit));
+}
 
 namespace {
 
@@ -89,6 +97,7 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.heading = u->heading;
 	f.airborne = u->unitDef->canfly && u->IsInAir() && !u->IsInWater();
 	f.crashing = u->IsCrashing();
+	f.sinks = DiesOverWater(*u);
 	return f;
 }
 

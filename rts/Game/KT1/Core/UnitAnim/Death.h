@@ -80,11 +80,6 @@ namespace Death {
 	inline float SinkDrop(float h, float depth) {
 		return depth > 0 ? depth : h * SINK_DROP;
 	}
-	// (recheck 02-082 #1) the hull is held until its wreck is due on the sea floor (Unit.lua makes the wreck as the sinking
-	// hull is removed, never after it)
-	inline float HoldSeconds(float wait, bool sinksOverWater, float wreckDue) {
-		return (sinksOverWater && wreckDue > wait) ? wreckDue : wait;
-	}
 
 	inline void Play(const DeathIn& in, std::vector<DeathCall>& out) {
 		for (const int32_t p : in.pieces) out.push_back({DTH_STOP_SPIN, p, 1, 0, STOP_DECEL});
