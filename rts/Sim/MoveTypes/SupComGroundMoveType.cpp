@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
 #include "Game/KT1/Core/SubDive/DiveState.h"   // KT1 hook: shallow dive end (03-071)
 #include "Game/KT1/Core/Move/UprightSink.h"   // KT1 hook: upright sink (03-076/078)
+#include "Game/KT1/Core/Move/WaterLineReuse.h"   // KT1 hook: units standing on slopes
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "Sim/Units/UnitHandler.h"
@@ -365,11 +366,11 @@ static bool StructCornerOn() { static const bool on = SupComSimSwitch::Get("SupC
 static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
 // exact reuse of the footprint water line step (AdjustPosToWaterLine); mod option supcomwaterlinememo, default on
 static bool WaterLineMemoOn() { static const bool on = SupComSimSwitch::Get("SupComWaterLineMemo", true); return on; }
-// per unit id, the last water line step that changed nothing. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
+// per unit id, the last water line step that changed the direction vectors at most. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
 // not saved. An entry left by an earlier unit with the same id is harmless: the step is a function of the words and heights only.
 // Read and written only in the single-threaded ground update (UpdateGround, the skid step).
 namespace {
-	struct WaterLineMemo { SupComWaterLineWords words{}; std::uint64_t stamp = 0; bool valid = false; };
+	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; bool valid = false; };
 	std::vector<WaterLineMemo> waterLineMemos;
 }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -4027,11 +4028,11 @@ void CSupComGroundMoveType::SnapToLayer()
 
 	// Exact reuse (SupComExactVerify.h; perf 2026-12-07): the footprint step below is a function of the words SnapWaterLine
 	// takes (position, direction vectors, mid and aim points and their offsets, contact lift, heading, footprint, sink and hover
-	// settings) and of the synced heights under the footprint. A step that left every word as it was is a fixed point: while
-	// the words are bitwise the same and no height under the footprint changed since (SupComHeightStamp), the step again
-	// changes nothing, so it is not taken. Not on the unit's creation frame (Move copies the transform then). The record is a
+	// settings) and of the synced heights under the footprint. While the words are bitwise the same and no height under the
+	// footprint changed since (SupComHeightStamp), the step again gives what it gave, so it is not taken. Kept are the steps
+	// that changed the direction vectors at most (WaterLineReuse.h); those are written again. Not on the unit's creation frame (Move copies the transform then). The record is a
 	// cache, not saved and free to differ between clients: a unit without one takes the step. supcomexactverify = 1 takes
-	// the step where it would be skipped and checks that nothing changed.
+	// the step where it would be skipped and checks that it gives the same.
 	if (!WaterLineMemoOn() || gs->frameNum == owner->creationFrame) {
 		AdjustCornersToWaterLine(hover);
 		return;
@@ -4054,23 +4055,32 @@ void CSupComGroundMoveType::SnapToLayer()
 	const float3& p0 = owner->pos;
 	// 03-064: a wobble re-roll tick must take the step even at a fixed point, where every word is unchanged: the
 	// memo key has no tick phase, so without this the target would never re-roll while the unit stays put
+	namespace Reuse = KT1::Core::Move::WaterLineReuse;
 	const bool hit = wlMemo.valid && pre == wlMemo.words
 		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp
 		&& !(hover && hoverLeanWobbleFactor != 0.0f && gs->frameNum % KT1::Core::Move::HoverLean::WOBBLE_REROLL_TICKS == 0);
-	if (hit && !SupComExactVerify::On())
-		return;
-	const std::uint64_t stamp = SupComHeightStamp::Now();
-	AdjustCornersToWaterLine(hover);
-	WaterLineWords post;
-	SnapWaterLine(post, hover);
-	const bool fixed = (pre == post);
-	if (hit) {
-		SupComExactVerify::Check(SupComExactVerify::WATERLINE, fixed, owner->id);
+	if (hit && !SupComExactVerify::On()) {
+		float3 dirs[3];
+		static_assert(sizeof(dirs) == sizeof(wlMemo.dirs));
+		std::memcpy(dirs, wlMemo.dirs.data(), sizeof(dirs));
+		owner->frontdir = dirs[0];
+		owner->rightdir = dirs[1];
+		owner->updir = dirs[2];
 		return;
 	}
-	wlMemo.valid = fixed;
-	if (fixed) {
-		wlMemo.words = post;
+	const std::uint64_t stamp = SupComHeightStamp::Now();
+	AdjustCornersToWaterLine(hover, nullptr, false);
+	WaterLineWords post;
+	SnapWaterLine(post, hover);
+	const bool same = Reuse::OnlyDirsChanged(pre, post);
+	if (hit) {
+		SupComExactVerify::Check(SupComExactVerify::WATERLINE, same && Reuse::DirsOf(post) == wlMemo.dirs, owner->id);
+		return;
+	}
+	wlMemo.valid = same;
+	if (same) {
+		wlMemo.words = pre;
+		wlMemo.dirs = Reuse::DirsOf(post);
 		wlMemo.stamp = stamp;
 	}
 }
@@ -4105,7 +4115,7 @@ void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
 	AdjustCornersToWaterLine(hover, factory);
 }
 
-void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* factory)
+void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* factory, bool lookForDeck)
 {
 	const float3 fDir = GetVectorFromHeading(owner->heading);
 	const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
@@ -4127,7 +4137,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 
 	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
 	// every snap (no saved state); each corner and the centre sample that one deck only
-	const KT1::FactoryDeck deck(factory != nullptr ? factory :
+	const KT1::FactoryDeck deck((factory != nullptr || !lookForDeck) ? factory :
 		CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f), owner);
 
 	float hMean = 0.0f;
