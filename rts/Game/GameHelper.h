@@ -146,7 +146,7 @@ public:
 
 	static CUnit* GetClosestUnit(const float3& pos, float searchRadius);
 	static CUnit* GetClosestEnemyUnit(const CUnit* excludeUnit, const float3& pos, float searchRadius, int searchAllyteam);
-	static CUnit* GetClosestValidTarget(const float3& pos, float radius, int searchAllyteam, const CMobileCAI* cai);
+	static CUnit* GetClosestValidTarget(const float3& pos, float radius, int searchAllyteam, const CMobileCAI* cai, bool kt1Patrol = false);   // kt1Patrol: only what the patrol takes (RR-21)
 	static CUnit* GetClosestEnemyUnitNoLosTest(
 		const CUnit* excludeUnit,
 		const float3& searchPos,

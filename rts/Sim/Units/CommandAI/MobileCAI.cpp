@@ -2,6 +2,7 @@
 
 
 #include "MobileCAI.h"
+#include "Game/KT1/Core/Orders/DefFacts.h" // KT1 hook: RR-21 a patrol chase ends
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an ordered attack outlasts the contact
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
@@ -184,6 +185,21 @@ static float KT1RouteSqDist(const CCommandQueue& queue, const float3& pos, const
 	return std::min(best, pos.SqDistance2D(ClosestPointOnLine(prev, first, pos)));
 }
 
+bool CMobileCAI::KT1PatrolTakes(const CUnit* enemy) const {
+	const float3 at = enemy->GetErrorPos(owner->allyteam, false);
+	const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
+	if (limit > 0.0f && KT1RouteSqDist(commandQue, at, commandPos1, commandPos2) > Square(limit)) return false;
+	return KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id) != 0.0f
+		|| !KT1::Core::Orders::ChaseOver(0.0f, 0.0f, owner->pos.distance2D(at), owner->maxRange);
+}
+
+bool CMobileCAI::KT1ChaseOver(const Command& c, bool& onPatrol) const {
+	const float leash = KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id);
+	onPatrol = leash >= 0.0f && (tempOrder || c.IsInternalOrder()) && orderTarget != nullptr && KT1OnPatrol(commandQue);
+	return onPatrol && inCommand == CMD_ATTACK && KT1::Core::Orders::ChaseOver(owner->pos.distance2D(kt1LeftRoute), leash,
+		owner->pos.distance2D(orderTarget->GetErrorPos(owner->allyteam, false)), owner->maxRange);
+}
+
 CR_BIND_DERIVED(CMobileCAI ,CCommandAI , )
 CR_REG_METADATA(CMobileCAI, (
 	CR_MEMBER(lastBuggerGoalPos),
@@ -192,6 +208,7 @@ CR_REG_METADATA(CMobileCAI, (
 	CR_MEMBER(commandPos1),
 	CR_MEMBER(commandPos2),
 	CR_MEMBER(buggerOffPos),
+	CR_MEMBER(kt1LeftRoute),
 
 	CR_MEMBER(buggerOffRadius),
 	CR_MEMBER(repairBelowHealth),
@@ -739,17 +756,17 @@ void CMobileCAI::ExecuteFight(Command& c)
 		const float leashRadius = 100.0f * owner->moveState * owner->moveState;
 		const float searchRadius = owner->maxRange + leashRadius;
 
-		CUnit* enemy = CGameHelper::GetClosestValidTarget(curPosOnLine, searchRadius, owner->allyteam, this);
+		// KT1 hook: RR-9 a patrol looks round the unit itself, as far as its own scan radius (the original GuardScanRadius)
+		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), owner->unitDef->id) : 0.0f;
+		const bool kt1Patrol = c.IsInternalOrder() && KT1OnPatrol(commandQue);
+		CUnit* enemy = CGameHelper::GetClosestValidTarget(kt1Scan > 0.0f ? owner->pos : curPosOnLine, kt1Scan > 0.0f ? kt1Scan : searchRadius, owner->allyteam, this, kt1Patrol);
 
 		// ORD-004-Q: ending the diversion alone is insufficient. The same
 		// update can start it again before the unit takes a step home.
 		// Bound new detours by the actual patrol loop on the way back too.
-		if (enemy != nullptr && c.IsInternalOrder() && KT1OnPatrol(commandQue)) {
+		if (enemy != nullptr && kt1Patrol) {
 			const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
-			const auto outside = [&](const float3& point) {
-				return KT1RouteSqDist(commandQue, point, commandPos1, commandPos2) > Square(limit);
-			};
-			if (limit > 0.0f && (outside(owner->pos) || outside(enemy->GetErrorPos(owner->allyteam, false))))
+			if (limit > 0.0f && KT1RouteSqDist(commandQue, owner->pos, commandPos1, commandPos2) > Square(limit))
 				enemy = nullptr;
 		}
 
@@ -1262,16 +1279,15 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
 		return;
 
-	// KT1 hook: ORD-004 v6 R8, a patrolling ground unit follows its target up to the pursuit limit off its route, in place
-	// of the move-state leash below
-	const float kt1Limit = ((tempOrder || c.IsInternalOrder()) && orderTarget != nullptr && KT1OnPatrol(commandQue))
-		? KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now()) : 0.0f;
-	if (kt1Limit > 0.0f) {
-		if (KT1RouteSqDist(commandQue, owner->pos, commandPos1, commandPos2) > Square(kt1Limit)) {
-			StopMoveAndFinishCommand();
-			return;
-		}
-	} else if (tempOrder && orderTarget != nullptr) {
+	// KT1 hook: ORD-004 v6 R8, RR-21, a patrolling unit follows its target up to its own return radius from where it left its
+	// route, in place of the move-state leash below
+	bool kt1Patrol = false;
+	if (KT1ChaseOver(c, kt1Patrol)) {
+		owner->DropCurrentAttackTarget();
+		StopMoveAndFinishCommand();
+		return;
+	}
+	if (!kt1Patrol && tempOrder && orderTarget != nullptr) {
 		// limit how far away we fly based on our movestate
 		const float3& closestPos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos);
 
@@ -1319,6 +1335,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 				SetGoal(tgtErrPos - tgtPosDir * std::max(kt1Stop, CalcTargetRadius(targetUnit, targetUnit->radius, 1.0f)), owner->pos);
 				SetOrderTarget(targetUnit);
 				owner->AttackUnit(targetUnit, !c.IsInternalOrder(), c.GetID() == CMD_MANUALFIRE);
+				kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
 				inCommand = CMD_ATTACK;
 			} break;

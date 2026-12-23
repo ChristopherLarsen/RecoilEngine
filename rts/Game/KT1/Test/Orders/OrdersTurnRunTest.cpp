@@ -88,6 +88,34 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a 
 	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-CHASE", "RR-21 a chase ends past the unit's own return radius; a set 0 takes and keeps only what is in reach") {
+	KT1_CHECK(!ChaseOver(600, 600, 5000, 100) && ChaseOver(601, 600, 0, 100));          // a tier 1 fighter's 75 map units
+	KT1_CHECK(!ChaseOver(601, 1000, 0, 100));                                           // a tier 3 fighter's 125
+	KT1_CHECK(ChaseOver(GUARD_RETURN_MU * 8 + 1, GUARD_RETURN_MU * 8, 0, 100));         // none named: the default
+	KT1_CHECK(!ChaseOver(50, 0, 100, 100) && ChaseOver(0, 0, 101, 100));                // 0: by reach alone
+	KT1_CHECK(!ChaseOver(1e6f, -1, 1e6f, 100));                                         // system off
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.patrolDelay = 0;
+	rig.params.pursuitLimit = 0;
+	DefFacts& def = rig.state.defs[DEF_TANK];
+	def.guardScan = 360;
+	def.reach = 100;
+	auto start = Order(CommandKind::Patrol, 1, 100);
+	auto end = Order(CommandKind::Patrol, 2, 440);
+	start.numParams = end.numParams = 3;
+	start.params[2] = end.params[2] = 100;
+	rig.world.queues[1] = {start, end};
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 1, 201, 100);
+	Actor a = rig.At(0);
+	def.amoveLeash = 0;
+	CheckPatrol(a, 1);
+	KT1_CHECK(rig.world.log.empty());                 // in its scan, out of its reach
+	rig.world.units[2].x = 200;
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));    // in its reach
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-SCAN", "11-078 scan radius, radar-only contacts and route filtering precede distance") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.params.pursuitLimit = 20;

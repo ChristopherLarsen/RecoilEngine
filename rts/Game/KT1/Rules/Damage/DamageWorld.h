@@ -233,13 +233,15 @@ public:
 		}
 		std::sort(out.begin(), out.end());   // DESIGN: ascending ids, a synced order
 	}
-	// Spring.SetUnitBlocking(unit, false, false, false)
+	// a dead or falling unit meets neither shells nor beams (RR-7). PARITY:lua/sim/Unit.lua:1549, 1669-1673 (DisallowCollisions).
+	// The pointer does not ask the ray bit (TraceRay::GuiTraceRay)
 	void ClearBlocking(int32_t unit) override {
 		CUnit* u = U(unit);
 		if (u == nullptr) return;
 		u->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
 		u->UnBlock();
 		u->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
+		u->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, false);
 	}
 	void Show(const DotTick& tick) override { DisplayEvents::Send(tick); }
 	void HitEffect(int32_t weaponDef, const float (&pos)[3], Core::Projectiles::HitEnd end) override {
