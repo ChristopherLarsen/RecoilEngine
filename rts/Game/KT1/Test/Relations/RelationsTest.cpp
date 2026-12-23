@@ -135,25 +135,21 @@ KT1_CASE("RELATIONS-UNION", "PARITY:EC14d under union every ally commands every 
 	KT1_CHECK(State::KeepsCommand(false, false) && State::KeepsCommand(true, true) && !State::KeepsCommand(true, false));
 }
 
-KT1_CASE("RELATIONS-UNION-SELECT", "PARITY:EC14d under union a click or a box takes only the units of the army in view (faf-re CWldSession.cpp:10678)") {
-	const bool u = State::FocusFirst("union");
-	KT1_CHECK(u);
-	for (const char* c : {"separate", "focus", "union_on_disconnect", "common"}) KT1_CHECK(!State::FocusFirst(c));
-	// focusFirst, inView, fullSelect, cheat, commands
-	KT1_CHECK(!State::Selectable(u, false, false, false, true));   // an ally I command, not in view
-	KT1_CHECK(State::Selectable(u, true, false, false, true));     // in view
-	KT1_CHECK(State::Selectable(u, false, false, true, true) && State::Selectable(u, false, true, false, false));   // cheats, an observer
-	KT1_CHECK(State::Selectable(false, false, false, false, true));   // the other modes: an army taken over
-	KT1_CHECK(!State::Selectable(u, false, false, false, false) && !State::Selectable(false, false, false, true, false));
+KT1_CASE("RELATIONS-UNION-SELECT", "PARITY:EC14d in every mode a click or a box takes only the units of the army in view (faf-re CWldSession.cpp:10678)") {
+	// inView, fullSelect, cheat, commands
+	KT1_CHECK(!State::Selectable(false, false, false, true));   // an ally I command, not in view
+	KT1_CHECK(State::Selectable(true, false, false, true) && State::Selectable(true, false, false, false));   // in view
+	KT1_CHECK(State::Selectable(false, false, true, true) && State::Selectable(false, true, false, false));   // cheats, an observer
+	KT1_CHECK(!State::Selectable(false, false, true, false) && !State::Selectable(false, false, false, false));
 }
 
-KT1_CASE("RELATIONS-UNION-FOCUS", "PARITY:EC14d under union a player turns their view to any army they command and back to their own (lua/ui/game/score.lua:398-400)") {
-	// focusFirst, running, cheat, own, commands
-	KT1_CHECK(State::MayFocus(true, true, false, false, true));    // an ally, also for a beaten player who still commands it
-	KT1_CHECK(State::MayFocus(true, true, false, true, false));    // back to my own, beaten or not
-	KT1_CHECK(!State::MayFocus(true, true, false, false, false));  // an enemy, or an ally after the last human ally fell
-	KT1_CHECK(!State::MayFocus(false, true, false, false, true) && !State::MayFocus(true, false, false, false, true));   // other modes; before the start, a replay
-	KT1_CHECK(!State::MayFocus(true, true, true, false, true));    // cheats join the army instead (UI-371)
+KT1_CASE("RELATIONS-UNION-FOCUS", "PARITY:EC14d a player turns their view to any army they command and back to their own (lua/ui/game/score.lua:398-400)") {
+	// running, cheat, own, commands
+	KT1_CHECK(State::MayFocus(true, false, false, true));    // an ally, also for a beaten player who still commands it
+	KT1_CHECK(State::MayFocus(true, false, true, false));    // back to my own, beaten or not
+	KT1_CHECK(!State::MayFocus(true, false, false, false));  // an enemy, or an ally I do not command
+	KT1_CHECK(!State::MayFocus(false, false, false, true));  // before the start, a replay
+	KT1_CHECK(!State::MayFocus(true, true, false, true));    // cheats join the army instead (UI-371)
 }
 
 KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed over only under union_on_disconnect, and only while disconnected") {

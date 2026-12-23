@@ -311,11 +311,6 @@ bool RelationsApi::Controls(int32_t team, int32_t owner) {
 	return Core::Relations::State::KeepsCommand(true, human);
 }
 
-bool RelationsApi::FocusFirst() {
-	const Relations* r = Relations::Find();
-	return r != nullptr && Core::Relations::State::FocusFirst(r->state.control);
-}
-
 void RelationsApi::Defeated(int32_t team, int32_t f) {
 	if (Relations* r = Relations::Find()) r->Defeated(team, f, MatchOptionsApi::Text("share_on_defeat", "keep"));
 }

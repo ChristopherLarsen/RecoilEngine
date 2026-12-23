@@ -23,7 +23,7 @@ namespace SupComLocalView {
 	/// sets gu->spectatingFullView and LuaUI's read access for the local client (GlobalUnsynced::SetMyPlayer)
 	void Apply();
 
-	// KT1 hook: under army control `union` the player turns their own view (gu->myTeam) to an ally's army and back; the army they
+	// KT1 hook: the player turns their own view (gu->myTeam) to an ally's army they command and back; the army they
 	// play (CPlayer::team, gu->myPlayingTeam) stays, so nothing synced changes
 	bool MayFocus(int team);
 	bool Focus(int team);        // false: not allowed; the army in view already: true, nothing changes

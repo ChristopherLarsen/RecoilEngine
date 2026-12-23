@@ -21,6 +21,7 @@ using Core::HudKit::Esc;
 using HudKit::Class;
 
 constexpr char NAME[] = "HudRelations";
+constexpr float TURN_WAIT = 5.0f;       // DESIGN: seconds for the sim to answer; refused after that
 constexpr float SCAN_EVERY = 1.0f;      // DESIGN: seconds, as the Lua
 
 class HudRelations final: public HudKit::Panel {
@@ -62,6 +63,8 @@ protected:
 
 	void Update(float dt) override {
 		since += dt;
+		// "Take control" also turns the view there, once the sim has granted it: units are selected only in the army in view
+		if (turnTo >= 0 && (M::Focus(turnTo) || HudKit::Now() > turnUntil)) turnTo = -1;
 		if (since <= SCAN_EVERY) return;
 		since = 0.0f;
 		ScanRecallVote();
@@ -275,8 +278,8 @@ private:
 			case R::Act::GiveCancel: giving.reset(); break;
 			case R::Act::Accept: Message("accept", team); break;
 			case R::Act::OfferAlliance: Message("offer", team); break;
-			case R::Act::Focus: Message("focus", team); focus = bind.team; break;   // the sim refuses if not allowed
-			case R::Act::Unfocus: Message("focus", "-1"); focus = -1; break;
+			case R::Act::Focus: Message("focus", team); focus = turnTo = bind.team; turnUntil = HudKit::Now() + TURN_WAIT; break;   // the sim refuses if not allowed
+			case R::Act::Unfocus: Message("focus", "-1"); focus = turnTo = -1; M::Focus(M::OwnTeam()); break;
 			case R::Act::None: break;
 		}
 	}
@@ -333,6 +336,8 @@ private:
 	float since = 0.0f;
 	std::optional<std::string> lastRml;
 	std::optional<R::Giving> giving;
+	int turnTo = -1;  // the ally whose army my view turns to when control is granted
+	float turnUntil = 0.0f;
 	int focus = -1;   // 15-084: the ally I asked to order (local; the sim holds the truth)
 	R::OfferQueue queue;
 };
