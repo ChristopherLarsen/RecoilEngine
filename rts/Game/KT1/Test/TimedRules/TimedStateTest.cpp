@@ -255,7 +255,7 @@ KT1_CASE("TMR-STUN-LOG", "the stun log keeps the newest stun_log_cap entries") {
 	KT1_CHECK_EQ(f.state.stunLog[0].step, 200);
 }
 
-KT1_RATE_CASE("TMR-ECO-018-R2-R5", "a charged weapon fires only when full; it starts at its first target and draws drain per second, scaled by the share") {
+KT1_RATE_CASE("TMR-ECO-018-R2-R5", "a charged weapon fires only when full; it starts at its first target, draws drain per second, and a tick counts once paid in full") {
 	const int sps = testCase.StepsPerSecond();
 	Fixture f(sps);
 	f.Add(1, At(0, 3));
@@ -268,12 +268,14 @@ KT1_RATE_CASE("TMR-ECO-018-R2-R5", "a charged weapon fires only when full; it st
 	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 1);
 	KT1_CHECK_EQ(f.world.requests[0].team, 3);
 	KT1_CHECK(std::fabs(f.world.requests[0].want - 15.0f / sps) < 1e-6f);
-	RunCharges(f.state, f.cx, 2, f.world);
-	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 2);   // pending does not block while the cost is not reached
 	ChargeGrant(f.state, f.cx, 1, 2, f.world.requests[0].want, 0.0f);   // R4: zero supply keeps the progress
+	RunCharges(f.state, f.cx, 2, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 2);
 	ChargeGrant(f.state, f.cx, 1, 2, f.world.requests[1].want, 0.5f);
 	const auto slot = f.state.units.index.SlotOf(1);
-	KT1_CHECK(std::fabs(f.state.charge[slot][1].drawn - 7.5f / sps) < 1e-5f);
+	// PARITY:faf-re CEconomyEvent.cpp:714: a tick of 1.5 energy paid in part does not count; CEconomy.cpp:236-242: its rest is asked
+	KT1_CHECK_EQ(f.state.charge[slot][1].drawn, 0.0f);
+	KT1_CHECK(std::fabs(f.state.charge[slot][1].rest - (1.5f - 7.5f / sps)) < 1e-5f);
 	KT1_CHECK(std::fabs(f.state.charge[slot][1].pending) < 1e-6f);
 	ChargeSet(f.state, f.cx, 1, 2, 29.0f, f.world);
 	f.world.requests.clear();
@@ -336,6 +338,27 @@ KT1_RATE_CASE("TMR-ECO-018-ADJACENCY", "a bonus on weapon energy and rate of fir
 	f.world.requests.clear();
 	RunCharges(f.state, f.cx, steps, f.world);
 	KT1_CHECK(std::fabs(f.world.requests[0].want - 15.0f / sps) < 1e-6f);   // the next charge: without the bonus
+}
+
+KT1_RATE_CASE("TMR-ECO-018-CROWD", "beside others a charge of two seconds takes 13 times as long at 75 % supply and 25 times at 50 %") {
+	// PARITY:faf-re CEconomyEvent.cpp:708-744, CEconomy.cpp:236-242, 458-459: each settle pays its share of the tick's rest
+	const int sps = testCase.StepsPerSecond();
+	for (const auto& [share, seconds] : {std::pair{1.0f, 2.0f}, std::pair{0.75f, 26.0f}, std::pair{0.5f, 50.0f}}) {
+		Fixture f(sps);
+		f.Add(1, At(0, 3));
+		ChargeArm(f.state, f.cx, 1, f.world);
+		const auto slot = f.state.units.index.SlotOf(1);
+		float paid = 0;
+		int step = 0;
+		while (f.state.charge[slot][1].charging && step < 60 * sps) {
+			RunCharges(f.state, f.cx, step, f.world);
+			if (++step % (sps / 10) != 0) continue;               // the settle, ten a second
+			for (const auto& q : f.world.requests) { paid += q.want * share; ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, share); }
+			f.world.requests.clear();
+		}
+		KT1_CHECK(std::fabs(static_cast<float>(step) / sps - seconds) < 0.05f * seconds);
+		KT1_CHECK(std::fabs(paid - 30.0f) < 0.01f);               // slower, not dearer
+	}
 }
 
 KT1_CASE("TMR-ECO-018-BEAM", "a beam's charge waits until the store or the income carries it, and runs on once begun") {

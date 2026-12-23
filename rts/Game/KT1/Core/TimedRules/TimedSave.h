@@ -26,9 +26,9 @@
 
 namespace KT1::Core::TimedRules {
 
-constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list; 3: the treadCrushers list;
+constexpr uint32_t SAVE_VERSION = 8;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list; 3: the treadCrushers list;
                                        // 4: the stun pulse; 5: the footfall and tread timers; 6: a charge's energy and speed;
-                                       // 7: the energy the next stun pulse needs)
+                                       // 7: the energy the next stun pulse needs; 8: what a charge's running tick lacks)
 constexpr uint32_t LEGACY_VERSION = 3; // DESIGN: the oldest still loaded (no stun pulse, no footfall and tread timers)
 
 // the rule's part: what the glue Lua handed once (Spring.KT1.TimedRules.Drive and Hooks)

@@ -143,6 +143,7 @@ struct ChargeSlot {
 	int32_t weaponDef = 0;
 	float energy = 1;                       // World::ChargeEnergy as this charge began: drawn and pending are after it
 	float speed = 0;                        // World::ChargeSpeed as this charge began; 0: not begun
+	float rest = 0;                         // what the running tick still lacks (Economy/TickPay.h); drawn counts paid ticks only
 };
 
 struct StunLogEntry {
@@ -197,6 +198,7 @@ struct TimedState {
 	Column<int32_t> pulseProtected;         // the step pulses may stun it again (save 4)
 	Column<float> pulseOwed;                // energy its next pulse still needs (save 7)
 	Column<float> pulsePending;             // of it, asked for and not yet answered (save 7)
+	Column<float> pulseRest;                // what its running tick still lacks (save 8)
 	SortedIdList pulseCharging;             // units with pulseOwed above 0 (from it on a load)
 	std::vector<ActivePulse> pulses;        // save 4, in firing order
 	DueWheel wheel;                         // key: rule * maxUnits + unit
