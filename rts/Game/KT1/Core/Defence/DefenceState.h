@@ -55,7 +55,8 @@ struct DefenceWeapon {             // per weapon def that defends
 	int32_t accelDelay = 0;        // a charge: steps before accelY acts
 	float waterSpeed = 0;          // a charge that enters the water from above: its cap from then on; 0: the entry changes nothing
 	float waterSink = 0;           // ... and its speed straight down at the entry
-	bool releases = false;         // the original's DisableWhileReloading: off while it reloads, so it holds no missile
+	// the original's DisableWhileReloading: off after a shot, holding no missile, until this many steps before it is ready; -1: never off
+	int32_t releaseLead = -1;
 };
 
 struct FlareWeapon {                 // per weapon def that spawns a lure flare
@@ -111,6 +112,7 @@ struct DefenceState {
 	int32_t RosterReady(int32_t unit) const;               // the step the first of them is ready at; 0: at once, or it has none
 	void SetRosterReady(int32_t unit, int32_t step);
 	bool RosterLooks(int32_t unit, int32_t f) const;       // one of them looks for a target at step f
+	bool RosterOff(int32_t unit, int32_t f, int32_t extraSteps) const;   // it has missile guns and every one is off (releaseLead)
 	int32_t FireRoster(int32_t unit, int32_t f, int32_t period);   // every one that is ready at f shoots: how many did
 	void MissileCreated(int32_t projectile, int32_t ally, float health, MissileKind kind);
 	void MissileGone(int32_t projectile);

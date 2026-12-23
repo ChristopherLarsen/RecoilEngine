@@ -134,6 +134,19 @@ bool DefenceState::RosterLooks(int32_t unit, int32_t f) const {
 	return looks;
 }
 
+namespace {
+// PARITY: lua/sim/weapon.lua:802-821 SetEnabled(false) for the reload
+bool Off(const Gun& g, const DefenceWeapon& w, int32_t f, int32_t extraSteps) {
+	return w.releaseLead >= 0 && f < g.ready - extraSteps - w.releaseLead;
+}
+} // namespace
+
+bool DefenceState::RosterOff(int32_t unit, int32_t f, int32_t extraSteps) const {
+	bool any = false, all = true;
+	EachRoster(*this, unit, [&](const Gun& g, const DefenceWeapon& w) { any = true; all = all && Off(g, w, f, extraSteps); });
+	return any && all;
+}
+
 int32_t DefenceState::FireRoster(int32_t unit, int32_t f, int32_t period) {
 	int32_t fired = 0;
 	EachRoster(*this, unit, [&](Gun& g, const DefenceWeapon&) {
@@ -416,6 +429,10 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			if (m.lure == charge.projectile) world.LureAim(m.projectile, cp);
 		}
 	}
+	// a gun that is off lets go here, a step after its shot: within the firing step the others still find its place taken
+	for (Defender& d : state.defenders)
+		for (Gun& g : d.guns)
+			if (Off(g, state.weapons[g.weaponDef], f, values.extraSteps)) g.target = NONE;
 	CountShooters(state);
 	for (size_t di = 0; di < state.defenders.size(); ++di) {
 		Defender& d = state.defenders[di];
@@ -446,7 +463,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			if (w.kind == MissileKind::Torpedo && world.OnLand(u)) continue;
 			// R1: the enemy missile nearest the defence, inside its range (ascending id: C-PRJ-1), that has a place free
 			if (g.target == NONE) {
-				if (w.releases && f < g.ready) continue;   // off: takes nothing
+				if (Off(g, w, f, values.extraSteps)) continue;   // takes nothing
 				if (!LooksAt(w, u, f) || (w.roster && world.Elsewhere(u))) continue;
 				Missile* nearest = nullptr;
 				float nearestD = 0;
@@ -493,11 +510,6 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			const int32_t over = world.PeriodOverride(u);
 			const int32_t period = over != NONE ? over : w.period;
 			g.ready = f + period + values.extraSteps;
-			if (w.releases) {   // PARITY: lua/sim/weapon.lua:802-821 SetEnabled(false) for the reload
-				Missile* held = FindMissile(state, g.target);
-				if (held != nullptr && !Holds(d, g.target, &g)) --held->shooters;
-				g.target = NONE;
-			}
 			if (state.missiles.empty()) return;
 		}
 	}
