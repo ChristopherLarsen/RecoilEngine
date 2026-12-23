@@ -55,3 +55,27 @@ KT1_CASE("ANM-MISC-03", "cranes: a busy slot turns out with the weave and droops
 	c.clear(); Misc::Cranes(yaw, arm, 0u, 0.5f, r, c);
 	KT1_CHECK(c[0].dest == 0 && c[1].dest == 0);
 }
+
+KT1_CASE("ANM-PARTS", "V19 mex, shield, radar: what stops a unit's moving parts, by what the unit is") {
+	using Misc::Parts;
+	Misc::PartsFacts f;
+	f.operating = false;   // switched off, or stalled
+	KT1_CHECK(!Misc::PartsRun(Parts::Plain, f, false));             // a mass fabricator, a generator
+	KT1_CHECK(Misc::PartsRun(Parts::Extractor, f, true));           // T1-MEX in an energy stall keeps running
+	f.switchedOn = false;
+	KT1_CHECK(!Misc::PartsRun(Parts::Extractor, f, true));
+	f.switchedOn = true;
+	f.upgrading = true;
+	KT1_CHECK(!Misc::PartsRun(Parts::Extractor, f, true));          // Human, Grey, Hadean extractors
+	KT1_CHECK(Misc::PartsRun(Parts::Extractor, f, false));          // the Arachnid one
+	KT1_CHECK(!Misc::PartsRun(Parts::Shield, f, false));            // down: switched off or collapsed
+	f.shieldUp = true;
+	KT1_CHECK(Misc::PartsRun(Parts::Shield, f, false));
+	KT1_CHECK(Misc::PartsRun(Parts::Intel, f, false));
+	f.starved = true;
+	KT1_CHECK(!Misc::PartsRun(Parts::Intel, f, false));
+	f.starved = false; f.switchedOn = false;
+	KT1_CHECK(!Misc::PartsRun(Parts::Intel, f, false));
+	f.built = false;
+	for (const Parts kind : {Parts::Plain, Parts::Extractor, Parts::Shield, Parts::Intel}) KT1_CHECK(!Misc::PartsRun(kind, f, false));
+}

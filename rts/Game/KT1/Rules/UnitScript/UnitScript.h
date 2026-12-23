@@ -171,6 +171,8 @@ private:
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
+		KT1::Core::UnitAnim::Misc::Parts parts = KT1::Core::UnitAnim::Misc::Parts::Plain;   // what stops its moving parts
+		bool partsStopInUpgrade = false;
 		KT1::Core::UnitAnim::StageSaved stage;
 		KT1::Core::UnitAnim::WorkSaved work;
 		KT1::Core::UnitAnim::FuncSaved func;
@@ -271,6 +273,7 @@ private:
 	bool SpecialShot(const WeaponDef& w) const { return definition->commandUnit && w.manual; }   // DS-000074
 	KT1::Core::UnitAnim::AraCommander::ShotInput ReadShot() const;
 	bool CommandWorking() const;      // 13-096
+	bool PartsRun() const;            // Core/UnitAnim/Misc.h PartsRun: the moving parts run
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);
 	void WorkBlock(int frame);

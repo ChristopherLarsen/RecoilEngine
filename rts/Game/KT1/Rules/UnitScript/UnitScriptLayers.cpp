@@ -90,7 +90,7 @@ bool CKT1UnitScript::LayerWants(int role) const {
 				if (d.hasShield) return ParamIs1(unit, "shield_up");
 				if (unit->unitDef->canfly) return true;   // PARITY: URA0104_script.lua, it opens when it is built and never closes
 			}
-			return Operating(unit);
+			return PartsRun();
 		case LC::WATER: return built && unit->GetTransporter() == nullptr && CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
 		// PARITY: Unit.lua OnStartTransportBeamUp: a KT1 transport takes its cargo when the rise begins (Carry::Board), not at its end
 		case LC::FOLD: return built && unit->GetTransporter() != nullptr;

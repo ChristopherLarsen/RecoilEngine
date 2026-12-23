@@ -10,6 +10,7 @@
 #include <sstream>
 #include <utility>
 
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
@@ -854,6 +855,23 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	out.sensorSpin = sensor == "spin";
 	out.sensorPiece = in.P("spin1");
 	out.upgradePiece = in.P("upg1");
+	{   // the switch the def names says what stops a structure's parts, and a mobile shield generator's
+		namespace TC = KT1::Core::Toggles;
+		const auto kinds = def.customParams.find("spc_toggles");
+		uint32_t caps = kinds != def.customParams.end() ? TC::MaskFromKinds(kinds->second) : 0;
+		// other mobile units with a switch (personal shields, sonar ships) carry parts it does not run
+		// PARITY: units/UEL0307/UEL0307_script.lua OnShieldDisabled stops its rotor
+		const auto role = def.customParams.find("eco_code");
+		const bool generator = role != def.customParams.end() && (role->second.starts_with("T2-LAND-SHIELD-") || role->second.starts_with("T3-LAND-SHIELD-"));
+		if (!def.IsImmobileUnit()) caps = generator && TC::Test(caps, TC::Cap::Shield) ? caps : 0;
+		const auto point = def.customParams.find("eco_needs_point");
+		if (TC::Test(caps, TC::Cap::Production) && point != def.customParams.end() && point->second == "1") {
+			out.parts = UA::Misc::Parts::Extractor;
+			out.partsStopInUpgrade = D.Str("fac") != "arach";
+		}
+		else if (TC::Test(caps, TC::Cap::Shield)) out.parts = UA::Misc::Parts::Shield;
+		else if (TC::Test(caps, TC::Cap::Intel) || TC::Test(caps, TC::Cap::Stealth)) out.parts = UA::Misc::Parts::Intel;
+	}
 	out.spinners = !D.spins.empty() && !(out.sensorSpin && out.sensorPiece >= 0 && D.spins.front().name == "spin1");
 	for (const US::Spinner& s : D.spins) {
 		out.spinPieces.push_back(in.P(s.name));
