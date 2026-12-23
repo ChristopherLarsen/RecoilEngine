@@ -251,26 +251,30 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 	CUnit* b = Doors::Living(s.of);
 	RA::AssistFacts t;
 	t.alive = a != nullptr && b != nullptr && teamHandler.AlliedTeams(a->team, b->team) && state.CanAssist(id, s.of);
-	bool copyRunning = false;
+	RA::SpareItems spare;
 	if (t.alive) {
 		const CCommandQueue& own = Doors::Queue(*a);
 		for (size_t i = 0; i < std::min(own.size(), GUARD_LOOK); ++i) {
 			const Command& c = own.at(i);
 			t.ownGuard = t.ownGuard || (c.GetID() == CMD_GUARD && c.GetNumParams() > 0 && static_cast<int32_t>(c.GetParam(0)) == s.of);
 		}
+		// OR2c: the lead itself, else the first factory up its chain with an item to spare; b is that one from here on
+		const auto spareOf = [&](int32_t lead) {
+			CUnit* u = Doors::Living(lead);
+			if (u == nullptr || u->beingBuilt || u->IsStunned() || Doors::Paused(*u) || !teamHandler.AlliedTeams(a->team, u->team)) return false;
+			std::vector<int32_t> cmds;
+			for (const Command& c : u->commandAI->commandQue) cmds.push_back(c.GetID());
+			spare = RA::SpareOf(cmds, Doors::Building(*u) != Doors::NO_UNIT, u->commandAI->repeatOrders, state.assist.count(lead) > 0);
+			return !spare.cmds.empty();
+		};
+		if (const int32_t source = state.AssistSource(id, s.of, spareOf); source >= 0) b = Doors::Living(source);
 		t.targetQueue = Builds(*b);   // build items only: a removal turns the item into a STOP in place, the size stays (L15999)
 		t.assistantBuilding = Doors::Building(*a) != Doors::NO_UNIT;
 		for (const Command& c : a->commandAI->commandQue) t.assistantHasBuild = t.assistantHasBuild || c.GetID() < 0;
 		t.targetBuilding = Doors::Building(*b) != Doors::NO_UNIT;
-		std::vector<int32_t> cmds, waiting;
-		for (const Command& c : b->commandAI->commandQue) cmds.push_back(c.GetID());
-		RA::Waiting(cmds, t.targetBuilding, waiting);
 		const auto* cai = dynamic_cast<const CFactoryCAI*>(a->commandAI);
-		// A repeating factory keeps the item it is making. Even a one-item loop can feed an assistant.
-		copyRunning = b->commandAI->repeatOrders && t.targetBuilding && t.targetQueue == 1;
-		if (cai != nullptr && !a->beingBuilt && !b->beingBuilt && !a->IsStunned() && !b->IsStunned()
-			&& !Doors::Paused(*a) && !Doors::Paused(*b))
-			t.firstWaiting = RA::FirstBuildable(copyRunning ? cmds : waiting, cai->buildOptions);
+		if (cai != nullptr && !a->beingBuilt && !a->IsStunned() && !Doors::Paused(*a))
+			t.firstWaiting = RA::FirstBuildable(spare.cmds, cai->buildOptions);
 	}
 	RA::AssistRecord r;
 	r.of = s.of; r.at = s.at; r.waiting = s.waiting; r.n0 = s.n0; r.def = s.def; r.waitAt = s.waitAt;
@@ -278,7 +282,7 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 	s.waiting = r.waiting; s.n0 = r.n0; s.def = r.def; s.waitAt = r.waitAt;
 	if (act == RA::AssistAct::Release) gone.push_back(id);
 	else if (act == RA::AssistAct::AskRemove) {
-		if (copyRunning) {
+		if (spare.copyRunning) {
 			s.waiting = false;
 			Doors::Order(*a, r.def, {});
 			return;
@@ -290,8 +294,8 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		if (tag == 0) return;
 		Doors::Order(*b, CMD_REMOVE, {static_cast<float>(tag)}, CONTROL_KEY);
 		const bool taken = Builds(*b) < s.n0;
-		// DS-000037, PARITY:faf-re CUnitGuardTask (MoveCommandToBackOfQueue): a repeating leader keeps the item, at the back
-		if (taken && b->commandAI->repeatOrders) Doors::Order(*b, r.def, {});
+		// DS-000037, PARITY:faf-re CUnitGuardTask (MoveCommandToBackOfQueue): a repeating leader keeps the item, at the back.
+		// GiveItem orders it there, once (OR2c: ordered here as well, the lead's queue grew by one at every hand-off)
 		if (taken) GiveItem(*a, *b, r.def);
 	}
 	else if (act == RA::AssistAct::GiveAssistant) {

@@ -107,6 +107,7 @@ private:
 		int barrelCount = 1;
 		KT1::Core::UnitScript::BarrelOrder order = KT1::Core::UnitScript::BarrelOrder::Single;
 		bool rack = false, unpackLocks = false;
+		bool hideFired = false;          // customParams hide_muzzle: a barrel is a missile, gone once fired and back when the weapon has reloaded
 		bool kicks = false;              // a kick along `kick`; gunKick: the piece, unless a rack's barrel
 		int gunKick = -1;
 		KickDef kick;
@@ -257,6 +258,7 @@ private:
 	void FoldArmFrame();
 	// UnitScriptClips.cpp
 	void ClipFrame();
+	void ShowReloaded();
 	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
 	bool PlayDeathClip(const KT1::Core::UnitAnim::DeathClip::Facts& facts, float depth);   // false: this death plays no clip
 	void PoseDeath(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time, float lowered);

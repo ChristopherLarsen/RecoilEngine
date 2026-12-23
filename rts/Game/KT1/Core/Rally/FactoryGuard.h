@@ -41,6 +41,14 @@ int32_t FirstBuildable(std::span<const int32_t> waiting, const Options& options)
 	return 0;
 }
 
+// What a factory has for its helpers: its waiting items, or the one item a repeating factory loops on while it makes it
+// (that one is copied, not taken). A helper's own single job, given to it by its lead, is not a loop.
+struct SpareItems {
+	std::vector<int32_t> cmds;
+	bool copyRunning = false;
+};
+SpareItems SpareOf(std::span<const int32_t> queueCmds, bool building, bool repeat, bool assists);
+
 // A type can occur on either side of another type, or already be in production.
 // Remove the exact waiting item, never the last matching item or the running one.
 template<class Queue>

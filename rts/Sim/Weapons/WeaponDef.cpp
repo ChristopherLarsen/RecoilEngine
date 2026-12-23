@@ -569,6 +569,7 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 	waterEntryRampDelay = wdTable.SubTable("customParams").GetFloat("water_entry_ramp_delay", 0.0f);
 	supcomNoFireSeabed = (wdTable.SubTable("customParams").GetInt("supcom_no_fire_seabed", 0) != 0); // KT1 hook: amph seabed cap
 	kt1NoGroundTarget = (wdTable.SubTable("customParams").GetInt("no_ground_target", 0) != 0); // KT1 hook: DS-000198
+	kt1StoredMissile = !wdTable.SubTable("customParams").GetString("silo_kind", "").empty(); // KT1 hook: CMD-008 v6
 
 	// internal only
 	isNulled = (STRCASECMP(name.c_str(), "noweapon") == 0);

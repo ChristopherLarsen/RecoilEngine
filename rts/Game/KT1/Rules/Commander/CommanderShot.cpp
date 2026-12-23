@@ -267,8 +267,16 @@ void Commander::ShotFrame(int32_t f) {
 			for (const CWeapon* w : u->weapons)   // a range upgrade reaches the automatic shot too
 				if (w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon)) range = w->range;
 		}
-		// R2: became impossible. PARITY (OverchargeWeapon.lua WaitUntilCanOCThread): an order short of energy stays and
-		// fires once the energy is back; CommanderApi::ShotShort holds the weapon until then
+		// R2: became impossible. PARITY (OverchargeWeapon.lua:171-206, faf-re CUnitAttackTargetTask.cpp TASKSTATE_Complete): an
+		// order short of energy stays while the unit closes in and aims, and fires if the energy is back by then. The one try on
+		// target uses the order up: without the energy there is no shot. CommanderApi::ShotShort holds the weapon meanwhile.
+		const bool wasted = armed && open && energy < v.minStored && std::any_of(u->weapons.begin(), u->weapons.end(), [&](const CWeapon* w) {
+			return w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon) && w->CanFire(false, false, false) && w->TryTarget(w->GetCurrentTarget());
+		});
+		if (wasted) {
+			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(q.front().GetTag())}, 0);   // this order alone
+			continue;
+		}
 		if (armed && !open) {
 			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(CMD_MANUALFIRE)}, ALT_KEY);
 			continue;

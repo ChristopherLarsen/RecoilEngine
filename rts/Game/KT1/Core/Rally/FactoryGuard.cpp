@@ -34,6 +34,15 @@ void Waiting(std::span<const int32_t> queueCmds, bool building, std::vector<int3
 	}
 }
 
+SpareItems SpareOf(std::span<const int32_t> queueCmds, bool building, bool repeat, bool assists) {
+	SpareItems out;
+	Waiting(queueCmds, building, out.cmds);
+	if (!out.cmds.empty() || !building || !repeat || assists) return out;
+	Waiting(queueCmds, false, out.cmds);
+	out.copyRunning = !out.cmds.empty();
+	return out;
+}
+
 AssistAct AssistStep(AssistRecord& r, const AssistFacts& facts, int32_t f, int32_t startFrames) {
 	if (!facts.alive) return AssistAct::Release;
 	if (!facts.ownGuard && f > r.at + GUARD_GRACE_F) return AssistAct::Release;   // a new order of the player replaced it

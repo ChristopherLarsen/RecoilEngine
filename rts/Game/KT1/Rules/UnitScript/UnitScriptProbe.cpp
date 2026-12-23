@@ -98,7 +98,10 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		lua_newtable(L);
 		lua_pushstring(L, CP::NAMES[s.clip.role]); lua_setfield(L, -2, "role");
 		Num(L, "time", s.clip.time); Num(L, "seconds", clip.seconds);
-		Num(L, "play_s", clip.seconds / CP::Pace(clip, d.roleClips.playS));
+		float play = clip.seconds / CP::Pace(clip, d.roleClips.playS);
+		if (s.clip.role == CP::UNPACK)   // it lasts as long as the weapon's unpack
+			for (const WeaponDef& w : d.weapons) if (w.shot.unpack) play = w.shot.unpackS;
+		Num(L, "play_s", play);
 		Num(L, "dir", static_cast<float>(probe.clipDir));
 		lua_setfield(L, -2, "clip");
 	}

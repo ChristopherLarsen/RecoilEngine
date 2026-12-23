@@ -39,4 +39,16 @@ constexpr bool FactoryGuardAdmits(bool issuerFactory, bool hasTarget, bool targe
 	return !issuerFactory || (hasTarget && targetFactory);
 }
 
+// OR2c, parity: a factory's Guard on a factory is refused when their build lists have nothing in common (faf-re Sim.cpp
+// ProcessIssuedUnitCommand, the shared category); land, air and naval factories of one side share its engineers.
+// Both are engine lists, menu place to unit name. A factory without a list is let in.
+template<class Options>
+bool SharesBuild(const Options& own, const Options& target) {
+	if (own.empty() || target.empty()) return true;
+	for (const auto& [place, name] : own)
+		for (const auto& [at, other] : target)
+			if (name == other) return true;
+	return false;
+}
+
 } // namespace KT1::Core::Orders

@@ -16,6 +16,7 @@
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
+#include "Sim/Units/CommandAI/BuilderCAI.h"
 #include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaHandle.h"
@@ -281,6 +282,13 @@ bool EngineActPort::SiteOrUpgrade(CO::UnitId unit) {
 	const auto& cp = u->unitDef->customParams;
 	if (cp.find("shd_max_health") != cp.end() || cp.find("spc_silo_kind") != cp.end()) return false;
 	return u->beingBuilt || (EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit));
+}
+
+bool EngineActPort::BuildsStructure(CO::UnitId unit, int32_t buildId) {
+	const CUnit* u = U(unit);
+	const CBuilderCAI* cai = u != nullptr ? dynamic_cast<const CBuilderCAI*>(u->commandAI) : nullptr;
+	const UnitDef* made = unitDefHandler->GetUnitDefByID(-buildId);
+	return cai != nullptr && made != nullptr && made->IsImmobileUnit() && cai->buildOptions.find(buildId) != cai->buildOptions.end();
 }
 
 // DESIGN: under one unit of energy counts as an empty store (spending leaves fractions)
