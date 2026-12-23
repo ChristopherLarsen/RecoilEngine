@@ -322,20 +322,22 @@ private:
 	std::vector<Mem::Expired> expired;
 };
 
+constinit Registry::Kept kept{"IntelMemory"};
+
 } // namespace
 
 const std::map<int, Core::IntelMemory::Record>* IntelMemoryApi::Records(int allyTeam) {
-	const Rule* r = Registry::Get().Find("IntelMemory");
+	const Rule* r = kept.Get();
 	return r != nullptr && r->Enabled() ? static_cast<const IntelMemory*>(r)->Records(allyTeam) : nullptr;
 }
 
 Core::IntelMemory::Memory* IntelMemoryApi::Get() {
-	Rule* r = Registry::Get().Find("IntelMemory");
+	Rule* r = kept.Get();
 	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? &static_cast<IntelMemory*>(r)->NativeMemory() : nullptr;
 }
 
 const Core::IntelMemory::Units* IntelMemoryApi::UnitReads() {
-	const Rule* r = Registry::Get().Find("IntelMemory");
+	const Rule* r = kept.Get();
 	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? &static_cast<const IntelMemory*>(r)->NativeUnits() : nullptr;
 }
 
