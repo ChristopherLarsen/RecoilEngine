@@ -100,6 +100,28 @@ KT1_CASE("MOVE-OTHER-START", "PTH-002-G: a gap as wide as the unit is found from
 	KT1_CHECK(!TriesOtherStart(false, false, 8000, 8000));    // too far, not shut in
 }
 
+KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mouth goes across to the gap's line, not on into the wall") {
+	using namespace KT1::Core::Move;
+	// L21434: walls west of x 1652 but for the gap z 1208..1232; a 16 x 16 tank at (1656, 1207.5) aimed at its goal far behind the wall
+	const auto Free = [](float x, float z) { return x >= 1656.0f || (z >= 1216.0f && z <= 1224.0f); };
+	const auto Fits = [&](AimPoint a, AimPoint b) {
+		for (int i = 1; i <= 100; i++) {
+			if (!Free(a.x + (b.x - a.x) * i * 0.01f, a.z + (b.z - a.z) * i * 0.01f))
+				return false;
+		}
+		return true;
+	};
+	const AimPoint pos{1656.0f, 1207.5f}, goal{1318.0f, 1220.0f}, gap{1656.0f, 1220.0f};
+	AimPoint to = OffWallAim(pos, goal, &gap, Fits);
+	KT1_CHECK(to.x == 1656.0f && to.z == 1220.0f);
+	to = OffWallAim(pos, goal, nullptr, Fits);                          // not at a gap it knows: the axis that is open
+	KT1_CHECK(to.x == 1656.0f && to.z == 1220.0f);
+	to = OffWallAim({1656.0f, 1220.0f}, goal, &gap, Fits);              // on the line: straight on
+	KT1_CHECK(to.x == goal.x && to.z == goal.z);
+	to = OffWallAim({1656.0f, 1100.0f}, {1318.0f, 1100.0f}, nullptr, Fits);   // a wall across the way and no way known: as before
+	KT1_CHECK(to.x == 1318.0f && to.z == 1100.0f);
+}
+
 KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {
 	using KT1::Core::Move::PlansRound;
 	KT1_CHECK(PlansRound(13, 0, 1, 3.4f));      // a T1 tank, top speed 3.4: 13.6 squares

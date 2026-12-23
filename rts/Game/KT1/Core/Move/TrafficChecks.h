@@ -80,6 +80,29 @@ inline constexpr bool TriesOtherStart(bool reached, bool startAtGoal, unsigned t
 	return !reached && !startAtGoal && tested < limit;
 }
 
+// PTH-009-D. Where a unit steers that a structure has just refused a step. A unit moves only where it faces, so one pressed against the corner of a
+// gap's mouth, aimed past that corner, is refused every step and stands there until its order ends. Its aim is kept while the way there is
+// open; else it goes straight across to the gap's line (`gap`, when it is at one), else along the axis that is open and leads on to the aim.
+// PARITY: the original's navigator moves its target on only to a cell the footprint can sweep to, corners included (faf-re
+// CAiPathNavigator.cpp:612-677, 1496-1531), so its units are never aimed through a corner.
+// fits(from, to): the footprint can go there in a straight line.
+struct AimPoint { float x, z; };
+template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, const AimPoint* gap, const Fits& fits)
+{
+	const auto apart = [](AimPoint a, AimPoint b) { return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) >= 1.0f; };
+	if (fits(pos, aim))
+		return aim;
+	if (gap != nullptr && apart(pos, *gap) && fits(pos, *gap))
+		return *gap;
+
+	const AimPoint corners[2] = {{pos.x, aim.z}, {aim.x, pos.z}};
+	for (const AimPoint& c: corners) {
+		if (apart(pos, c) && fits(pos, c) && fits(c, aim))
+			return c;
+	}
+	return aim;
+}
+
 // PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
 // within the mover's own half width of its centre line. `along` and `across` are its offsets from the gap's centre
 inline bool StandsInGap(float along, float across, float depth, float half, float otherHalf)
