@@ -147,7 +147,12 @@ inline bool ShotAllowed(ShotInput in, float minEnergy)
 
 inline bool AimShot(Charge& s, ShotInput in, float minEnergy, int frame, int rearmGapFrames)
 {
+	// PARITY (OverchargeWeapon.lua:97-112,171-206): with too little energy the gun still aims, and nothing arms. The order's one try
+	// on target needs the finished aim to use it up (Commander::ShotFrame); BlockShot keeps the shot back
+	const bool shortOfEnergy = in.energy < minEnergy;
+	in.energy = minEnergy;
 	if (!ShotAllowed(in, minEnergy)) return false;
+	if (shortOfEnergy) return true;
 	if (s.armedAt < 0 || frame - s.lastAim > rearmGapFrames) s.armedAt = frame;
 	s.lastAim = frame;
 	return true;
