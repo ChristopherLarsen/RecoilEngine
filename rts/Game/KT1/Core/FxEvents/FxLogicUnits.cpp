@@ -240,12 +240,13 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (engine-only: Windows to cite faf-re)
 	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
-		times.scripted = true;
 		const std::vector<DeathStep>& script = env.defs.death.scripts[def->deathScript];
 		times.main = QueueScript(env, in, script, layer == DeathLayer::Land, times.bound, sx, sy, sz);
 		for (const DeathStep& s: script)
 			if (s.main) times.marks = s.mainMarks;
-		return times;
+		// a script of marks alone comes with the ordinary death
+		times.scripted = std::any_of(script.begin(), script.end(), [](const DeathStep& s) { return s.set >= 0; });
+		if (times.scripted) return times;
 	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
 	const DeathParts parts = PartsOfDeath(c, env.defs.death, KindOf(env, in.now.defId), layer, sx, sz, legacy,

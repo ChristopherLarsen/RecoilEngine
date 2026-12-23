@@ -84,7 +84,8 @@ struct DeathScriptRow {
 	// DATA: map units of water over the unit's place under which the step still plays; 0: on land only; negative: at any depth, as
 	// the original's scripts, which ask for no layer
 	float depth = -1.0f;
-	int main_marks = 1;               // DATA: on the main row: the ordinary death marks that come with it, on land
+	// DATA: on the main row: the ordinary death marks that come with it, on land. Rows without any set leave the unit its ordinary death
+	int main_marks = 1;
 	float mark = 0.0f;                // DATA: also a crater on the ground under the unit, this wide, map units; 0: none
 	float mark_life_s = 0.0f;         // DATA: how long it stays; 0: for good (PARITY: engine/Sim.lua CreateDecal, duration 0)
 	float mark_cut = 0.0f;            // DATA: the camera distance at which it is no longer drawn, map units; 0: by its size
