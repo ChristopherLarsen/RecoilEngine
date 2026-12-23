@@ -507,6 +507,9 @@ void Commander::Died(int32_t id) {
 		hits = hits + 1;
 		Log("[M1J] {\"tag\":\"blast\",\"frame\":%d,\"source\":%d,\"victim\":%d,\"dist_mu\":%.3f,\"damage\":%.3f}", f, id, victim, d / v.elmosPerMu, damage);
 	}
+	// PARITY: both rings hit wrecks and props too (lua/sim/weapons/ACUDeathWeapon.lua:46-49, lua/sim/Prop.lua:152); no bubble shelters them, as Damage's
+	Doors::DamageFeatures(p, v.rIn, v.dIn, static_cast<int32_t>(v.weapon), false, true);
+	Doors::DamageFeatures(p, v.rOut, v.dOut, static_cast<int32_t>(v.weapon), false, true);
 	notes.push_back({"death", {static_cast<float>(id), static_cast<float>(hits), at.x, at.y, at.z}, ""});
 	Log("[M1] command unit %d death blast frame %d: %d victims", id, f, hits);
 }
