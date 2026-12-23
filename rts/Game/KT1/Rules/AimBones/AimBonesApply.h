@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 aim points on live weapons (port 06-072; rule in Core/Projectiles/AimBones.h). Header-only adapter for Weapon.cpp.
-// The weapon's chosen piece (a model piece index, -1: none) is saved in CWeapon::kt1AimPiece. The names
-// come from the unit def; nothing is kept between matches.
+// The weapon's chosen entry (an index into the target def's list, -1: none) is saved in CWeapon::kt1AimPiece. The
+// entries (piece names and "@x;y;z" points) come from the unit def; nothing is kept between matches.
 
 #ifndef KT1_RULES_AIMBONES_AIMBONES_APPLY_H
 #define KT1_RULES_AIMBONES_AIMBONES_APPLY_H
@@ -18,38 +18,45 @@
 
 namespace KT1::Rules::AimBones {
 
-// the model piece indices a unit's def lists in customParams.target_pieces (empty: no list or no such pieces)
-inline std::vector<int> Pieces(const CUnit& u) {
-	std::vector<int> out;
-	if (u.model == nullptr) return out;
-	for (const std::string& n : u.unitDef->kt1AimPieces) {
-		const size_t i = u.model->FindPieceOffset(n);
-		if (i != size_t(-1)) out.push_back(static_cast<int>(i));
+// entry i of the unit def's list in world space; false: no such piece on the model, or a bad index
+inline bool EntryPos(const CUnit& u, int i, float3& out) {
+	if (u.model == nullptr || i < 0 || i >= static_cast<int>(u.unitDef->kt1AimPieces.size())) return false;
+	const std::string& n = u.unitDef->kt1AimPieces[i];
+	float f[3];
+	if (Core::Projectiles::ParseAimPoint(n, f)) {
+		using Core::Projectiles::AimPointAxis;
+		const S3DModel& m = *u.model;
+		out = u.GetObjectSpacePos(float3(AimPointAxis(f[0], m.mins.x, m.maxs.x), AimPointAxis(f[1], m.mins.y, m.maxs.y), AimPointAxis(f[2], m.mins.z, m.maxs.z)));
+		return true;
 	}
-	return out;
+	const size_t p = u.model->FindPieceOffset(n);
+	if (p == size_t(-1) || !u.localModel.HasPiece(static_cast<int>(p))) return false;
+	out = u.GetObjectSpacePos(u.localModel.GetRawPiecePos(static_cast<int>(p)));
+	return true;
 }
 
-inline float3 PieceWorldPos(const CUnit& u, int piece) {
-	return u.GetObjectSpacePos(u.localModel.GetRawPiecePos(piece));
-}
-
-// one aim cycle: draw the piece to aim at on this target, or -1 for the stock aim point. Draws from the synced RNG
-// only when the target lists pieces.
+// one aim cycle: draw the entry to aim at on this target, or -1 for the stock aim point. Draws from the synced RNG
+// only when the target lists entries.
 inline int Pick(const CUnit* target, const WeaponDef& wd) {
-	if (target == nullptr || target->unitDef == nullptr) return -1;
-	const std::vector<int> ps = Pieces(*target);
-	if (ps.empty()) return -1;
+	if (target == nullptr || target->unitDef == nullptr || target->unitDef->kt1AimPieces.empty()) return -1;
+	std::vector<int> ids;
 	std::vector<float> ys;
-	ys.reserve(ps.size());
-	for (int p : ps) ys.push_back(target->localModel.HasPiece(p) ? PieceWorldPos(*target, p).y : 0.0f);
+	float3 pos;
+	for (int i = 0; i < static_cast<int>(target->unitDef->kt1AimPieces.size()); ++i) {
+		if (!EntryPos(*target, i, pos)) continue;
+		ids.push_back(i);
+		ys.push_back(pos.y);
+	}
+	if (ids.empty()) return -1;
 	const int k = Core::Projectiles::PickAimPiece(ys, wd.waterweapon, gsRNG.NextInt());
-	return (k < 0) ? -1 : ps[k];
+	return (k < 0) ? -1 : ids[k];
 }
 
-// the shift from the target's stock aim point to the chosen piece (zero without one)
-inline float3 Offset(const CUnit* target, int piece) {
-	if (piece < 0 || target == nullptr || !target->localModel.HasPiece(piece)) return ZeroVector;
-	return PieceWorldPos(*target, piece) - target->aimPos;
+// the shift from the target's stock aim point to the chosen entry (zero without one)
+inline float3 Offset(const CUnit* target, int entry) {
+	float3 pos;
+	if (target == nullptr || target->unitDef == nullptr || !EntryPos(*target, entry, pos)) return ZeroVector;
+	return pos - target->aimPos;
 }
 
 } // namespace KT1::Rules::AimBones
