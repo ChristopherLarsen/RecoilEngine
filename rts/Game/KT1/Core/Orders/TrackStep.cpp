@@ -217,6 +217,12 @@ bool RefillAllowed(Pass& w, const Mover& u, MoveTrack& m) {
 		PostponeRefill(m, u.f.unit, w.now, w.p);
 		return false;
 	}
+	// the look ahead is asked only where it can decide: an unreachable answer, the unit standing long enough
+	const bool stood = m.lastReach == Reach::Unreachable && m.still != NO_STEP && static_cast<float>(w.now - m.still) >= w.p.trustStill;
+	if (!u.def.Has(DefFlag::Naval) && !UnreachableRefillUseful(m, w.now, u.f.x, u.f.z, w.state.changes, stood && QueuedBehind(w, u, m), w.p)) {
+		PostponeRefill(m, u.f.unit, w.now, w.p);
+		return false;
+	}
 	if (m.lastReach == Reach::Undecided && w.p.skipFarRefill && FarOnOpenGround(w, u, m)) {
 		RecordSkippedFill(m, u.f.unit, w.now, u.f.x, u.f.z, w.p);
 		return false;

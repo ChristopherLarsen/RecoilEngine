@@ -88,6 +88,10 @@ inline bool IsOrderFill(const MoveTrack& m) { return m.nextReach == NO_STEP && m
 void RecordSkippedFill(MoveTrack& m, UnitId unit, Step now, float x, float z, const TrackParams& p);
 bool RefillDue(const MoveTrack& m, Step now, float x, float z, const ChangeGrid& changes, bool terrainDeforms,
                const TrackParams& p);
+// DESIGN: an "unreachable" answer far from the goal is used only once the unit has stood for trustStill with no friend ahead (RedirectUnreachable).
+// false: this refill could only repeat the answer and drop it, so a crowd pressing against a wall is not filled again each second. True where
+// something near changed, refillMax passed or the unit was near the goal at that fill. Not for ships (their answer is used at any distance). ord_reach_sched "0": always true, as before
+bool UnreachableRefillUseful(const MoveTrack& m, Step now, float x, float z, const ChangeGrid& changes, bool queuedBehind, const TrackParams& p);
 void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p);
 bool MakeUpFillWanted(const MoveTrack& m, Step now, bool outsideStructures, const TrackParams& p);
 // REQ PTH-003 v2 R2 (the goal becomes unreachable during the move): a blocking change near the goal since the move's last

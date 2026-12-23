@@ -305,6 +305,31 @@ KT1_RATE_CASE("ORD-TRK-STEP-HELD", "no redirect in a stale fill; a far land verd
 	KT1_CHECK(!sim.s->stop[sim.s->SlotOf(3)].set);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-CROWD", "an unreachable goal is not filled again each second while the answer cannot be used") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step refill = sim.run.params.refill;
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 700, 100);   // 200 elmos short of the goal: a far verdict
+	u.ahead = {{9, 5}};                            // in the crowd: a friend ahead that still moves
+	sim.Run(0, refill * 8);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order"));
+	// the friend has gone: the next refill is run, and used at once
+	u.ahead.clear();
+	sim.w.fills.clear();
+	sim.Run(refill * 8 + 1, refill * 9 + sim.run.params.period);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:refill"));
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
+	// a change near the goal is still looked at in the crowd
+	Sim change(testCase.StepsPerSecond());
+	Unit& v = change.Mover(3);
+	v.fill = Fill(Reach::Unreachable, 700, 100);
+	v.ahead = {{9, 5}};
+	change.Run(0, refill * 3);
+	change.s->changes.Mark(900, 100, 8, refill * 3);
+	change.Run(refill * 3 + 1, refill * 5);
+	KT1_CHECK_EQ(Fills(change.w), std::string("3:order 3:refill"));
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is redirected from the drop fill") {
 	Sim sim(testCase.StepsPerSecond());
 	sim.Mover(3);
