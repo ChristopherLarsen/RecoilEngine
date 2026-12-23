@@ -13,6 +13,20 @@ using KT1::Core::Registry::WalkOut;
 using KT1::Core::Registry::Writer;
 }
 
+KT1_CASE("V19-POD-DOCK", "a pod with no job docks on a standing host too, and leads a walking one by 10 original ticks (CUnitPodAssist.cpp:348-352)") {
+	using KT1::Core::Abilities::PodDockAim;
+	auto a = PodDockAim(false, 200, 100, 100, 100, 0, 0, 3, 8);
+	KT1_CHECK(!a.carried && a.x == 100 && a.z == 100);          // standing: it flies to the host
+	a = PodDockAim(false, 104, 100, 100, 100, 0, 0, 3, 8);
+	KT1_CHECK(a.carried && a.x == 100);
+	a = PodDockAim(false, 200, 100, 100, 100, 0.5f, -0.25f, 3, 8);
+	KT1_CHECK(!a.carried && a.x == 115 && a.z == 92.5f);        // walking: 30 of our steps ahead
+	a = PodDockAim(false, 115, 93, 100, 100, 0.5f, -0.25f, 3, 8);
+	KT1_CHECK(a.carried && a.x == 100 && a.z == 100);
+	a = PodDockAim(true, 200, 100, 100, 100, 0.5f, 0, 3, 8);
+	KT1_CHECK(a.carried && a.x == 100);                         // once on, it rides; a job clears that
+}
+
 KT1_CASE("ABILITIES-KENNEL-KIND", "a station's drone kind: its configured one wins, else the drone def's work and costs (SPC-016)") {
 	const std::optional<Kind> derived = StationKind(std::nullopt, Kind{520, 105, 1050});
 	KT1_CHECK(derived.has_value());
