@@ -5,6 +5,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <cmath>
+#include <vector>
 
 namespace {
 using namespace KT1::Core::Projectiles;
@@ -134,4 +135,13 @@ KT1_CASE("PRJ-OFF-WHILE-TARGET", "a gun is off while the gun it names has a targ
 	KT1_CHECK(!OffForOther(0, 0, 2, has));   // names none
 	KT1_CHECK(!OffForOther(1, 2, 2, has));   // itself
 	KT1_CHECK(!OffForOther(0, 3, 2, has));   // no such slot
+}
+
+KT1_CASE("PRJ-SHARED-CLOCK", "the two modes of one gun share its fire clock: the other waits as long, and a longer wait stays") {
+	struct Gun { bool kt1SharedClock; int reloadStatus; };
+	Gun normal{true, 10}, sniper{true, 500}, other{false, 0};
+	ShareClock(std::vector<Gun*>{&normal, &sniper, &other}, 114);
+	KT1_CHECK_EQ(normal.reloadStatus, 114);
+	KT1_CHECK_EQ(sniper.reloadStatus, 500);
+	KT1_CHECK_EQ(other.reloadStatus, 0);
 }

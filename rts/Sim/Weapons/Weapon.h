@@ -247,6 +247,8 @@ public:
 	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
 	bool kt1WorkGated = false;              // KT1 hook: V19 a command unit's fitted weapon: also off while the unit works
 	int kt1OffWhileSlot = 0;                // KT1 hook: V19 customParams off_while_target: off while the gun in this slot (from 1) has a unit
+	bool kt1SharedClock = false;            // KT1 hook: V19 customParams sniper_mode: the two modes share one fire clock
+	int kt1SlowUntil = 0;                   // KT1 hook: V19 the sniper gun's own shot slows the unit until this frame
 	bool Kt1SwitchedOff() const;            // KT1: kt1Off, V19's work hold, or off for another gun's target
 	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)

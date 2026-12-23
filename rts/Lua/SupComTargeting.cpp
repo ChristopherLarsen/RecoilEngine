@@ -488,6 +488,7 @@ void Visit(int uid, int f) {
 		if (g.n < 0 || g.n >= (int)u->weapons.size())
 			continue;
 		CWeapon* wp = u->weapons[g.n];
+		sniping = sniping || wp->kt1SlowUntil > f;   // V19 PARITY:lua XSL0305_script.lua: the slow of a sniper shot outlasts a mode change
 		// port 13-027: the on/off state picks the mode (on: the sniper gun); the other mode's gun holds no target and does not fire
 		const int sm = SniperMode(wp);
 		if (sm >= 0) {
@@ -500,7 +501,6 @@ void Visit(int uid, int f) {
 				g.nextScan = std::min(g.nextScan > f ? g.nextScan : f + MODE_RECHECK, f + MODE_RECHECK);
 				continue;
 			}
-			if (sm == 1 && wp->reloadStatus > f && wp->reloadStatus <= f + (int)wp->reloadTime) sniping = true;   // after a shot, until it reloads
 		}
 		const WDef& w = wdefs[g.wd];
 		int seen = g.target;   // port 06-066

@@ -197,8 +197,10 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 		weapon->kt1TargetBeam = (num("target_beam") != 0.0f);   // KT1 port 06-046
 		weapon->kt1PrefersPrimary = (num("prefers_primary") != 0.0f);   // KT1: PrefersPrimaryWeaponTarget
 	weapon->kt1SlavedToBody = (num("slaved_to_body") != 0.0f);   // KT1: SlavedToBody target pick (SlavedAcquire)
-		if (const auto mode = cp.find("sniper_mode"); mode != cp.end())
+		if (const auto mode = cp.find("sniper_mode"); mode != cp.end()) {
 			weapon->kt1Mode = (mode->second == "1") ? 1 : 0;
+			weapon->kt1SharedClock = true;
+		}
 		if (const auto m = cp.find("toggle_mode"); m != cp.end()) weapon->kt1Mode = (m->second == "on") ? 1 : (m->second == "off" ? 0 : -1);   // KT1 port 06-047
 		weapon->kt1Off = (cp.find("enhancement") != cp.end() && !cp.find("enhancement")->second.empty());
 		weapon->kt1OffWhileSlot = int(num("off_while_target"));   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)

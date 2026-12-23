@@ -6,6 +6,7 @@
 #include "streflop_cond.h"
 #include <algorithm>
 
+#include "Game/KT1/Core/Projectiles/FiringSpread.h"
 #include "Game/KT1/Rules/Cues/CueSim.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
@@ -209,6 +210,7 @@ void CKT1UnitScript::PollCharges(int f) {
 		const US::ShotDef& d = definition->weapons[i].shot;
 		const int next = US::LoseTarget(d, shot, f, reload, GAME_SPEED, !SupComTargeting::LossUnseen(gun, d.muzzle > 0));
 		if (next != US::UNSET) gun->reloadStatus = std::max(gun->reloadStatus, next);
+		if (next != US::UNSET && gun->kt1SharedClock) KT1::Core::Projectiles::ShareClock(unit->weapons, next);   // V19
 		if (shot.readyAt == US::UNSET && i < s.unit.W.size()) s.unit.W[i].charging = false;
 	}
 }

@@ -154,6 +154,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1WorkGated),
 	CR_MEMBER(kt1OffWhileSlot),
+	CR_MEMBER(kt1SharedClock),
+	CR_MEMBER(kt1SlowUntil),
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
 	CR_MEMBER(kt1TargetBeam),
@@ -649,6 +651,11 @@ void CWeapon::UpdateFire()
 	}
 
 	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	if (kt1SharedClock) {   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)
+		KT1::Core::Projectiles::ShareClock(owner->weapons, reloadStatus);
+		if (kt1Mode == 1)
+			kt1SlowUntil = reloadStatus;
+	}
 	// KT1 hook: PARITY:MOVE-ATK-1 count the shots at an ordered ground point
 	KT1::Core::Orders::CountGroundShot(kt1GroundShots, kt1GroundX, kt1GroundZ, currentTarget.type == Target_Pos,
 		currentTarget.groundPos.x, currentTarget.groundPos.z);

@@ -49,6 +49,14 @@ template<class HasTarget> bool OffForOther(int self, int other, int count, HasTa
 	return other > 0 && other <= count && other - 1 != self && hasTarget(other - 1);
 }
 
+// PARITY:lua XSL0305_script.lua: the sniper bot is one gun that changes its mode, so it has one fire clock; ours are two
+// guns. until: the frame the gun that just fired (or paid for a lost charge) may fire again
+template<class Guns> void ShareClock(const Guns& guns, int until) {
+	for (auto* w: guns)
+		if (w->kt1SharedClock && w->reloadStatus < until)
+			w->reloadStatus = until;
+}
+
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track (DS-000108): the turret is held against the weapon's firing tolerance
 // every tick, so a shot never leaves with the target further off the bore than that. Here the script holds the pieces, as they
 // stand after the frame's turn, against the tolerance when it is asked to aim, so it must be asked again before the target's bearing, seen from the hull, has moved
