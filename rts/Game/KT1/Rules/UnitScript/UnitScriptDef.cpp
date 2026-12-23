@@ -659,6 +659,8 @@ void CKT1UnitScript::ReadRoleClips(const UnitDef& def, const DefReader& in, Defi
 	if (file == def.customParams.end()) return;
 	CP::Set& set = out.roleClips;
 	ReadClips(file->second, CP::NAMES, false, [&](const std::string& n) { return in.P(n); }, set.clips.data());
+	// a loop that does not start at rest needs a clip that brings the arms there, which no role plays: the generic arm motion stays
+	if (set.Has(CP::BUILD_LOOP) && !UA::LayerClips::EndsAtRest(set.clips[CP::BUILD_LOOP])) set.clips[CP::BUILD_LOOP] = {};
 	set.playS = std::max(0.0f, Param(def.customParams, "clip_seconds", 0.0f));
 	set.aims = Param(def.customParams, "clip_aim", 0.0f) == 1.0f;
 	if (out.hasFoldArm) {   // DESIGN: that arm folds clear before the product leaves, which a frozen loop would not
