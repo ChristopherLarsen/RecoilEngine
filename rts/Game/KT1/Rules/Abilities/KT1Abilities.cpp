@@ -67,8 +67,8 @@ void Abilities::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Abilities::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != AB::SAVE_VERSION) return false;
-	Core::Registry::WalkIn a(r);
+	if (version < AB::MIN_SAVE_VERSION || version > AB::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r, version);
 	a(state);
 	return a.Ok();
 }

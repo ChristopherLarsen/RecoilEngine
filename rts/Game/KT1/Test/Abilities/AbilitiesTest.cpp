@@ -293,9 +293,29 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 9");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 9");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
-	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read).empty());
+	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
+}
+
+KT1_CASE("ABIL-SAVE-TELEPORT-8", "a save of version 8, the 1228 release's, has no running tick of a teleport: it reads, and the tick starts whole") {
+	TaskNow was, now;
+	was.kind = static_cast<int32_t>(Task::Teleport);
+	was.progress = 0.5f; was.z = 7; was.rest = 0.25f;
+	Writer w;
+	WalkOut out(w);
+	out(was);
+	const std::string newest = w.Bytes();
+	Reader r9(newest);
+	WalkIn in9(r9, SAVE_VERSION);
+	in9(now);
+	KT1_CHECK(in9.Ok() && r9.AtEnd() && now.rest == 0.25f);
+	const std::string old = newest.substr(0, newest.size() - sizeof(float));   // DESIGN: `rest` is the last field
+	Reader r8(old);
+	WalkIn in8(r8, MIN_SAVE_VERSION);
+	TaskNow past;
+	in8(past);
+	KT1_CHECK(in8.Ok() && r8.AtEnd() && past.rest == 0 && past.progress == 0.5f && past.z == 7);
 }
