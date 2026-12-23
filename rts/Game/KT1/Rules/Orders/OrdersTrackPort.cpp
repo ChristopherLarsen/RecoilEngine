@@ -66,6 +66,7 @@ bool ReadTrackFacts(CO::UnitId unit, CO::TrackFacts& out) {
 	out.defId = u->unitDef->id;
 	out.carried = u->GetTransporter() != nullptr;
 	out.stunned = u->IsStunned() || u->beingBuilt       // Spring.GetUnitIsStunned's first result
+		|| u->kt1MotionLock                             // its script holds it (legs coming out, a gun unpacking): it keeps its order
 		|| FormationMoves::WaitsForRow(u);              // MO2b: made to stand too, so its move is not stuck
 	static std::vector<CO::OrderView> front;            // reused: synced code is one thread
 	Internal::ReadQueue(unit, 1, front);
