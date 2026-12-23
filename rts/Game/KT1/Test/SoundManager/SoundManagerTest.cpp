@@ -23,7 +23,7 @@ constexpr char TABLE[] = R"({"channels":{"ui":{"engine":"ui","max_voices":8}},"t
 "tier_size":{"T1":"s","T3":"l"},"one_band_arch":["eco"],"struct_arch":["defence","eco"]},
 "ambience":{"layers":{"wind":{"gain":0.5,"height":[[0,0.5],[3000,1]],"item":"w"},"shore":{"gain":0.4,"height":[[0,1]],"needs":"water","item":"s"},"far":{"gain":0.4,"height":[[0,1]],"driver":"battle","item":"f"}},
 "biomes":{"meadow":["wind"]},"common":["shore","far"],"fade_s":1,"length_s":8,"battle_driver":{"cues_per_s_full":150}},
-"alerts":{"stale_s":6,"merge_radius_mu":30,"merge_window_s":10,"gap_s":0.15,"severities":["low","high"],"kinds":{"attack":{"event":"alert_attack","severity":"high"},"base_attack":{"event":"alert_base","severity":"high"},"built":{"event":"alert_complete","severity":"low"},"commander_attack":{"event":"alert_commander","severity":"high"},"commander_health":{"event":"","severity":"high"},"commander_lost":{"event":"alert_lost","severity":"high"},"defeat":{"event":"alert_defeat","severity":"high"},"energy_critical":{"event":"alert_energy_low","severity":"high"},"energy_low":{"event":"alert_energy_low","severity":"low"},"experimental":{"event":"alert_experimental","severity":"low"},"mass_critical":{"event":"alert_mass_empty","severity":"high"},"mass_low":{"event":"alert_mass_low","severity":"low"},"norush_end":{"event":"","severity":"low"},"resource":{"event":"alert_resource","severity":"low"},"shot_ready":{"event":"alert_shot_ready","severity":"low"},"storage_full":{"event":"alert_storage_full","severity":"low"},"unit_cap":{"event":"alert_unit_cap","severity":"low"},"unit_lost":{"event":"alert_unit_lost","severity":"low"},"victory":{"event":"alert_victory","severity":"low"}}}})";
+"alerts":{"stale_s":6,"merge_radius_mu":30,"merge_window_s":10,"gap_s":0.15,"severities":["low","high"],"kinds":{"attack":{"event":"alert_attack","severity":"high"},"base_attack":{"event":"alert_base","severity":"high"},"built":{"event":"alert_complete","severity":"low"},"commander_attack":{"event":"alert_commander","severity":"high"},"commander_health":{"event":"","severity":"high"},"commander_lost":{"event":"alert_lost","severity":"high"},"defeat":{"event":"alert_defeat","severity":"high"},"energy_critical":{"event":"alert_energy_low","severity":"high"},"energy_low":{"event":"alert_energy_low","severity":"low"},"experimental":{"event":"alert_experimental","severity":"low"},"mass_critical":{"event":"alert_mass_empty","severity":"high"},"mass_low":{"event":"alert_mass_low","severity":"low"},"norush_end":{"event":"","severity":"low"},"resource":{"event":"alert_resource","severity":"low"},"shot_ready":{"event":"alert_shot_ready","severity":"low"},"storage_full":{"event":"alert_storage_full","severity":"low"},"transfer_failed":{"event":"alert_unit_cap","severity":"low"},"unit_lost":{"event":"alert_unit_lost","severity":"low"},"victory":{"event":"alert_victory","severity":"low"}}}})";
 
 SoundData Read() {
 	KT1::Data::Node root;
@@ -155,8 +155,9 @@ KT1_CASE("SOUND-TEXT", "alerts by their text, captions, buttons, dialogs") {
 	KT1_CHECK(m.Top("a") == Modals::Change::Close && m.Top("") == Modals::Change::Close && m.Top("") == Modals::Change::None);
 }
 
-KT1_CASE("SOUND-VOICE-TEXT", "cap and material lines get their own kinds, the rest keep theirs") {
-	KT1_CHECK(AlertOfText("Unit cap reached") == "unit_cap");
+KT1_CASE("SOUND-VOICE-TEXT", "UI9: a refused transfer is voiced, reaching the cap is not (lua/aibrain.lua:186-191, 252); material lines have their own kinds") {
+	KT1_CHECK(AlertOfText("Unit cap reached").empty() && AlertOfText("Transfer refused: unit cap") == "transfer_failed");
+	KT1_CHECK(AlertOfText("Unit transferred: Tank") == "transferred");
 	KT1_CHECK(AlertOfText("Material depleted") == "mass_critical" && AlertOfText("Material low") == "mass_low");
 	KT1_CHECK(AlertOfText("Power depleted") == "energy_critical" && AlertOfText("Power low") == "energy_low");
 	KT1_CHECK(AlertOfText("Base under attack") == "base_attack" && AlertOfText("Units under attack") == "attack");
@@ -177,7 +178,7 @@ KT1_CASE("SOUND-VOICE-LOCK", "a line is locked per army and kind for its gap") {
 	KT1::Audio::VoiceThrottle t(1.05f, 60.5f);
 	KT1_CHECK(t.Lock(1, "base_attack", 0.0f) && !t.Lock(1, "base_attack", 10.0f) && t.Lock(1, "base_attack", 16.0f));
 	KT1_CHECK(t.Lock(2, "base_attack", 10.0f));   // the other army is unaffected
-	KT1_CHECK(t.Lock(1, "unit_cap", 0.0f) && !t.Lock(1, "unit_cap", 10.0f) && t.Lock(1, "unit_cap", 11.0f));
+	KT1_CHECK(t.Lock(1, "mass_low", 0.0f) && !t.Lock(1, "mass_low", 10.0f) && t.Lock(1, "mass_low", 11.0f));
 	KT1_CHECK(t.Lock(1, "experimental", 0.0f) && !t.Lock(1, "experimental", 5.0f) && t.Lock(1, "experimental", 6.0f));
 	KT1_CHECK(t.Lock(1, "transport_full", 0.0f) && !t.Lock(1, "transport_full", 0.5f) && t.Lock(1, "transport_full", 1.1f));
 	KT1_CHECK(t.Lock(1, "nuke", 0.0f) && !t.Lock(1, "nuke", 0.5f) && t.Lock(1, "nuke", 1.1f));
@@ -235,7 +236,7 @@ KT1_CASE("SOUND-SLIDER-START", "DS-000190: a volume is the player's choice, else
 KT1_CASE("SOUND-VOICE-KINDS", "every requested alert kind has its row") {
 	const auto d = Read();
 	KT1_CHECK(d.alerts.kinds.size() == 19);
-	KT1_CHECK_EQ(d.alerts.kinds.at("unit_cap").event, "alert_unit_cap");
+	KT1_CHECK_EQ(d.alerts.kinds.at("transfer_failed").event, "alert_unit_cap");
 	KT1_CHECK_EQ(d.alerts.kinds.at("mass_low").event, "alert_mass_low");
 	KT1_CHECK_EQ(d.alerts.kinds.at("mass_critical").event, "alert_mass_empty");
 	KT1_CHECK_EQ(d.alerts.kinds.at("experimental").event, "alert_experimental");

@@ -39,15 +39,13 @@ float VoiceGap(std::string_view kind)
 {
 	// The original locks each voice key per army while a thread waits out its timeout, then clears it
 	// (lua/aibrain.lua VOSounds + PlayVOSoundThread). We add a margin so a repeat on the boundary waits for the next one.
-	// The commander and air pad lines are not here: their HUD rows hold the lock (Core/HudAlerts/Alerts.h SimPaced).
-	if (kind == "unit_cap" || kind == "transfer_failed")
-		return 10.5f;   // PARITY: lua/aibrain.lua VOSounds OnFailedUnitTransfer (the unit-cap line) timeout 10 s; DESIGN +0.5 s
+	// The commander, air pad and refused-transfer lines are not here: their HUD rows hold the lock (Core/HudAlerts/Alerts.h SimPaced).
 	if (kind == "experimental")
 		return 5.2f;    // DESIGN
 	if (kind == "transport_full" || kind == "nuke" || kind == "shot_ready" || kind == "overcharge")
 		return 1.05f;   // PARITY: lua/aibrain.lua VOSounds OnTransportFull / NuclearLaunchDetected timeout 1 s; DESIGN +0.05 s
 	if (kind == "mass_low" || kind == "energy_low" || kind == "mass_critical" || kind == "energy_critical" || kind == "storage_full")
-		return 10.5f;   // DESIGN: the original's economy lines are engine-side with no timeout in its Lua; same as the unit-cap line
+		return 10.5f;   // DESIGN: the original's economy lines are engine-side with no timeout in its Lua; as its refused-transfer line, +0.5 s
 	if (kind == "base_attack")
 		return 15.5f;   // DESIGN: as the commander line, so a long siege does not repeat it
 	return 0.0f;        // DESIGN: unlisted kinds play every time (the HUD alert rows already merge repeats)
