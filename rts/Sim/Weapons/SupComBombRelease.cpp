@@ -4,6 +4,7 @@
 #include "WeaponDef.h"
 #include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/SpringMath.h"
@@ -40,11 +41,26 @@ float SupComBombRelease::Threshold(const WeaponDef* def)
 	return (it != def->customParams.end()) ? static_cast<float>(std::atof(it->second.c_str())) : 0.0f;
 }
 
-float3 SupComBombRelease::LaunchVelocity(const CUnit* owner)
+float3 SupComBombRelease::LaunchVelocity(const CUnit* owner, const WeaponDef* def, const float3* aimPos)
 {
-	const float3 v = owner->speed;
-	const auto o = KT1::Core::Ballistics::BombLaunch({v.x, v.y, v.z});
-	return float3(o.x, o.y, o.z);
+	float3 v = owner->speed;
+
+	// a bomb without a target keeps the carrier's velocity
+	if (aimPos != nullptr) {
+		const auto o = KT1::Core::Ballistics::BombLaunch({v.x, v.y, v.z}, {owner->pos.x, owner->pos.y, owner->pos.z}, {aimPos->x, aimPos->y, aimPos->z});
+		v = float3(o.x, o.y, o.z);
+	}
+
+	// PARITY: faf-re projectile/Projectile.cpp:525-529, RotationalVelocityRange: the same draw either way on x and on z
+	if (const auto it = def->customParams.find("bomb_side_speed"); it != def->customParams.end()) {
+		const float r = static_cast<float>(std::atof(it->second.c_str())) / GAME_SPEED;   // elmos a second
+		if (r > 0.0f) {
+			v.x += (gsRNG.NextFloat() * 2.0f - 1.0f) * r;
+			v.z += (gsRNG.NextFloat() * 2.0f - 1.0f) * r;
+		}
+	}
+
+	return v;
 }
 
 bool SupComBombRelease::OriginalRelease(const CUnit* owner, const float3& tgtPos, float gravity, float threshold)

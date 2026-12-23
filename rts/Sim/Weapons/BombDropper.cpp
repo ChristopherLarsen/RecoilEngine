@@ -157,6 +157,8 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		// fudge a bit better lateral aim to compensate for imprecise aircraft steering
 		// supcom: the same place as in TestRange
 		const float3 aimPos = CSupComAirMoveType::BombAim(owner, (currentTarget.type == Target_Unit)? currentTarget.unit: nullptr, currentTargetPos);
+		// KT1 hook: CO14 a bomb with the original's release rule is aimed anew as it leaves, with no spray or sideways help of ours
+		const bool originalRule = (SupComBombRelease::Threshold(weaponDef) > 0.0f);
 		float3 dif = (aimPos - weaponMuzzlePos) * XZVector;
 		float3 dir = owner->speed;
 
@@ -176,10 +178,7 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
 		params.end = aimPos;
-		params.speed = owner->speed + dif;
-		// KT1 hook: CO14 a bomb with the original's release rule has its fall fitted from a level start
-		if (SupComBombRelease::Threshold(weaponDef) > 0.0f)
-			params.speed = SupComBombRelease::LaunchVelocity(owner) + dif * XZVector;
+		params.speed = originalRule? SupComBombRelease::LaunchVelocity(owner, weaponDef, HaveTarget()? &aimPos: nullptr): (owner->speed + dif);
 		params.ttl = 1000;
 		params.gravity = (weaponDef->myGravity == 0)? mapInfo->map.gravity: -weaponDef->myGravity;
 
