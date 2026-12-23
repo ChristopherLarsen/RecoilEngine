@@ -260,6 +260,7 @@ public:
 	// start this unit in free fall from parent unit
 	void Drop(const float3& parentPos, const float3& parentDir, CUnit* parent);
 	void PostLoad();
+	void SerializeSupComState(creg::ISerializer* s);
 protected:
 	void ChangeTeamReset();
 	void UpdateResources();
@@ -267,7 +268,7 @@ protected:
 
 public: // unsynced methods
 	// supcom per-unit state (SupComUnitState.h): out of line, so that adding a field does not recompile every includer
-	// of Unit.h (HEADER-FANOUT.md P2). Made with the unit, never null; not saved state.
+	// of Unit.h (HEADER-FANOUT.md P2). Made with the unit, never null; saved by SerializeSupComState.
 	std::unique_ptr<SupComUnitState> supcomState;
 	bool SetGroup(CGroup* newGroup, bool autoSelect = true);
 

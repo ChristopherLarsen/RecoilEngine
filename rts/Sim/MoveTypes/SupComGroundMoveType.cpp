@@ -243,12 +243,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_IGNORED(rfScriptPos),
 	// 03-121: appended so the members above keep their saved places
 	CR_MEMBER(subSpeedMult),
-	// 03-023: derived and refreshed (role from the def, the formation from KT1Formations::Lags), never saved
+	// 03-023: derived from the def, never saved
 	CR_IGNORED(priorityRole),
-	CR_IGNORED(priorityGroup),
-	CR_IGNORED(priorityLead),
-	CR_IGNORED(priorityOrder),
-	CR_IGNORED(priorityDistance),
 	// 03-064: appended so the members above keep their saved places
 	CR_MEMBER(hoverLean),
 	CR_MEMBER(hoverLeanSlope),
@@ -269,6 +265,12 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(followFinal),
 	CR_IGNORED(followOwn),
 	CR_MEMBER(followAim),
+	// 03-023: refreshed only every lag period (KT1Formations::Lags) and read on every tick: without them a loaded pair of units side by
+	// side gives way by role, not by slot, until the next one (L21615)
+	CR_MEMBER(priorityGroup),
+	CR_MEMBER(priorityLead),
+	CR_MEMBER(priorityOrder),
+	CR_MEMBER(priorityDistance),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))

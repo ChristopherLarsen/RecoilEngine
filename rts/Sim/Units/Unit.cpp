@@ -447,6 +447,23 @@ void CUnit::PostInit(const CUnit* builder)
 }
 
 
+// supcom: the idle half rate and the sleep of a standing unit go on after a load as in the unbroken game (SupComHalfRate). The matrix
+// is not saved: it is the copy the next prev-frame save compares with
+void CUnit::SerializeSupComState(creg::ISerializer* s)
+{
+	SupComUnitState& st = *supcomState;
+	s->SerializeInt(&st.supcomIdleRun);
+	s->SerializeInt(&st.supcomSleep);
+	s->SerializeInt(&st.supcomSleepRun);
+	s->Serialize(&st.supcomSleepPos.x, sizeof(float));
+	s->Serialize(&st.supcomSleepPos.y, sizeof(float));
+	s->Serialize(&st.supcomSleepPos.z, sizeof(float));
+	s->SerializeInt(&st.supcomPlanSkip);
+	s->SerializeInt(&st.supcomPassMoving);
+	s->SerializeInt(&st.supcomMoveFrame);
+	s->Serialize(&st.supcomLastHealth, sizeof(float));
+}
+
 void CUnit::PostLoad()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -3225,6 +3242,7 @@ CR_REG_METADATA(CUnit, (
 
 //	CR_MEMBER(empDecline),
 
+	CR_SERIALIZER(SerializeSupComState),
 	CR_POSTLOAD(PostLoad)
 ))
 
