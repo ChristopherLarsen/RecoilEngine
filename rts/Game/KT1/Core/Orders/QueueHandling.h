@@ -85,6 +85,7 @@ WaypointAnswer RunWaypoint(WaypointStep& step, const WaypointFacts& facts, const
 // type only when more moves follow)
 struct MoveDoneFacts {
 	bool internal = false;
+	bool failed = false;             // the unit could not get there: no step presses on to the point, the next order starts
 	bool ownMove = false;
 	bool moreMoves = false;          // another move waits within the first MORE_MOVES_READ entries
 	bool toOrdered = false;          // the def has an advance radius, or step_all: the step drives to the ordered point

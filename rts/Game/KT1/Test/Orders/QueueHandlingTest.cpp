@@ -248,6 +248,23 @@ KT1_CASE("ORDQ-CUT-POINT", "UnitCmdDone: a cut move gets a step, to the ordered 
 	KT1_CHECK(!PlanWaypointStep(f, recs, p, due));
 	f.moreMoves = true;
 	KT1_CHECK(PlanWaypointStep(f, recs, p, due));
+	f.failed = true;                                        // it could not get there: the queued move starts at once
+	due = WaypointDue{};
+	KT1_CHECK(!PlanWaypointStep(f, recs, p, due) && !due.active);
+}
+
+KT1_CASE("ORDQ-FAILED-MOVE", "a move counts as failed by its tag while it is finished, and an order finished inside that does not") {
+	KT1_CHECK(!FailedMove::Is(7));
+	{
+		const FailedMove failed(7);
+		KT1_CHECK(FailedMove::Is(7) && !FailedMove::Is(8));
+		{
+			const FailedMove next(8);
+			KT1_CHECK(FailedMove::Is(7) && FailedMove::Is(8));
+		}
+		KT1_CHECK(FailedMove::Is(7) && !FailedMove::Is(8));
+	}
+	KT1_CHECK(!FailedMove::Is(7));
 }
 
 KT1_RATE_CASE("ORDQ-LOAD-CLOCK", "ORD-007 R1: the load waits load_s from the first ask, half a slow update less from the order") {
