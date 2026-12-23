@@ -82,7 +82,7 @@ KT1_CASE("POD-MOVE", "moving, enemy and the drone itself are no candidates, even
 	KT1_CHECK(!NearestPodWork(none));
 }
 
-KT1_CASE("POD-LOOKS", "a pod at home looks for work once a second, one away from it with none every tick, a working one each half second (BP3b)") {
+KT1_CASE("POD-LOOKS", "a pod at home looks for work once a second, any other with none every tick (BP3b)") {
 	// PARITY:faf-re CUnitPodAssist.cpp:338-352, 416-418, 495
 	const auto looks = [](PodState pod) {
 		int n = 0;
@@ -91,7 +91,6 @@ KT1_CASE("POD-LOOKS", "a pod at home looks for work once a second, one away from
 	};
 	KT1_CHECK_EQ(looks(PodState::Home), 3);
 	KT1_CHECK_EQ(looks(PodState::Free), 30);
-	KT1_CHECK_EQ(looks(PodState::Busy), 6);
 }
 
 KT1_CASE("POD-UPGRADE", "a finished healthy unit mid-upgrade is repaired itself, as a damaged or unfinished one is; an idle one is not (11-034)") {

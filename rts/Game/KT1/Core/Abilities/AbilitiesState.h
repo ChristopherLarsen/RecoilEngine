@@ -39,7 +39,7 @@ struct Def {
 	int32_t drones = 0;
 	bool carrier = false, toggle = false, removeUpgrade = false, fixedTime = false;   // SPC-016 command-unit carriers
 	int32_t count = -1, unit = 0;          // DESIGN: -1 no drone_count; unit: the drone's def
-	float fixed = 0, retask = 0;
+	float fixed = 0, retask = 0;           // retask: the measured 4.2 s until a carrier's drone works. Not a timer: a run case checks it (BP3b)
 	int32_t upgrades = 0;                  // 1 + its upgrade set, 0: none
 	bool command = false;                  // a faction-specific set still uses Commander rules
 	std::vector<int32_t> preset;           // CMD-007 v3: its gate preset's upgrade places, in apply order
@@ -139,11 +139,12 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 	}
 };
 // PARITY:faf-re CUnitPodAssist.cpp:338-352, 416-418, 495; CTaskThread.cpp:431-437: a pod docked with no work looks for some once a
-// second, any other pod with none every tick. One at its tower with no work stands for the docked one. DESIGN: one that works is asked
-// again each half second, so two jobs side by side do not take it from each other at every look
-enum class PodState : int32_t { Home, Free, Busy };
+// second, any other pod with none every tick. One at its tower with no work stands for the docked one. A pod at work is not asked: its job
+// is a task on top of the search, and only the top task runs, so it keeps the job until that ends (CTaskThread.cpp:373,
+// CUnitRepairTask.cpp:565-590)
+enum class PodState : int32_t { Home, Free };
 inline bool PodLooks(PodState pod, int32_t step, int32_t tick) {   // tick: the steps of one of the original's ticks, 0.1 s
-	return step % (pod == PodState::Home ? 10 * tick : pod == PodState::Busy ? 5 * tick : tick) == 0;
+	return step % (pod == PodState::Home ? 10 * tick : tick) == 0;
 }
 struct PodSkills {
 	bool builder, assist, repair, reclaim;
@@ -172,7 +173,7 @@ struct Carrier {
 	std::map<int32_t, Work> given;
 	std::set<int32_t> docked;
 	std::optional<Work> work;
-	int32_t workSince = 0, spawned = 0;    // spawned: the last drone's frame
+	int32_t workSince = 0, spawned = 0;    // spawned: the last drone's frame. work and workSince: read by nothing since BP3b, kept for the saves
 	std::optional<float> rate;             // a test's
 	template<class A> void Walk(A& a) { a(def, upgrades, serial, toggle, ownRate, drones, kind, job, given, docked, work, workSince, spawned, rate); }
 };
