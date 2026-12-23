@@ -55,6 +55,7 @@ struct DefenceWeapon {             // per weapon def that defends
 	int32_t accelDelay = 0;        // a charge: steps before accelY acts
 	float waterSpeed = 0;          // a charge that enters the water from above: its cap from then on; 0: the entry changes nothing
 	float waterSink = 0;           // ... and its speed straight down at the entry
+	bool releases = false;         // the original's DisableWhileReloading: off while it reloads, so it holds no missile
 };
 
 struct FlareWeapon {                 // per weapon def that spawns a lure flare

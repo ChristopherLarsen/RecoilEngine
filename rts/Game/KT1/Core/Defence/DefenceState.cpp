@@ -446,6 +446,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			if (w.kind == MissileKind::Torpedo && world.OnLand(u)) continue;
 			// R1: the enemy missile nearest the defence, inside its range (ascending id: C-PRJ-1), that has a place free
 			if (g.target == NONE) {
+				if (w.releases && f < g.ready) continue;   // off: takes nothing
 				if (!LooksAt(w, u, f) || (w.roster && world.Elsewhere(u))) continue;
 				Missile* nearest = nullptr;
 				float nearestD = 0;
@@ -492,6 +493,11 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			const int32_t over = world.PeriodOverride(u);
 			const int32_t period = over != NONE ? over : w.period;
 			g.ready = f + period + values.extraSteps;
+			if (w.releases) {   // PARITY: lua/sim/weapon.lua:802-821 SetEnabled(false) for the reload
+				Missile* held = FindMissile(state, g.target);
+				if (held != nullptr && !Holds(d, g.target, &g)) --held->shooters;
+				g.target = NONE;
+			}
 			if (state.missiles.empty()) return;
 		}
 	}

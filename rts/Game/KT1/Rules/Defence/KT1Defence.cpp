@@ -487,6 +487,8 @@ private:
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
+		// PARITY: lua/sim/weapon.lua:808-809: off for floor(10 x period) - 1 ticks of the original's ten, and only where that is over 4
+		w.releases = ParamIs(cp, "disable_while_reloading", "1") && std::floor(10.0f * ParamNumber(cp, "fire_period", wd.reload) + ROUND) - 1.0f > 4.0f;
 		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
 		if (w.kind == DF::MissileKind::Torpedo) ReadInterceptor(w, wd);
 		else if (RocketFlightOf(wd) != RocketFlight::None) ReadRocketFlight(w, wd);

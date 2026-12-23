@@ -130,6 +130,27 @@ KT1_CASE("DEF-SHOOTER-CAP", "PARITY:engine TrackToTarget (CAiAttackerImpl.cpp:16
 	KT1_CHECK_EQ(s.defenders[1].guns[0].target, NONE);
 }
 
+KT1_CASE("DEF-RELEASE", "PARITY:lua/sim/weapon.lua:802-821 DisableWhileReloading: a reloading defence lets go, another takes the missile, and it takes nothing until ready") {
+	World w;
+	w.units[5] = w.units[6] = {0, 0, 0};
+	w.ally[5] = w.ally[6] = 0;
+	w.missiles[40] = {100, 0, 0};
+	DefenceState s = Make();
+	s.weapons[1].damage = 0;
+	s.weapons[1].releases = true;
+	s.DefenderCreated(5, {{1, 1}});
+	s.DefenderCreated(6, {{1, 1}});
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);   // one shooter at a time
+	Step(s, 100, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));   // 5 shoots and lets go, 6 takes it in the same step
+	KT1_CHECK(s.defenders[0].guns[0].target == NONE && s.defenders[1].guns[0].target == NONE);
+	Step(s, 129, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));
+	KT1_CHECK_EQ(s.defenders[0].guns[0].target, NONE);
+	Step(s, 130, StepValues{}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(4));
+}
+
 KT1_CASE("DEF-SHOOTER-ONCE", "PARITY:engine (UnitWeapon.cpp:3717-3738): a unit counts once on a missile, whichever of its guns shoot at it; it holds the one it took when a nearer one comes") {
 	World w;
 	w.units[5] = w.units[6] = {0, 0, 0};
