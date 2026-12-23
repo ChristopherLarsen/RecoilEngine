@@ -3410,6 +3410,36 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					}
 				}
 
+				// PTH-009-B (KT1::Core::Move::KeepsOff): right against a standing unit, not overlapping it but on the same map squares,
+				// a step that comes no closer to any standing unit there is taken; never onto a structure or into terrain. Switch
+				// SupComSlideOffSquares, default 1
+				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
+				if (blocked && slideOffOn && supcomStandingContact.SqLength2D() > 0.0f && owner->moveDef != nullptr
+						&& !FootprintBlocked(owner->pos + moveRequest) && !EntersNewObstacle(owner, owner->pos, owner->pos + moveRequest)) {
+					QuadFieldQuery q;
+					q.threadOwner = ThreadPool::GetThreadNum();
+					const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+					quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+					bool keepsOff = true;
+					int touching = 0;
+					for (const CUnit* u: *q.units) {
+						if (u == owner || u->moveDef == nullptr || u->IsFlying())
+							continue;
+						// both footprints snap to whole squares, so two units share squares up to one square further out than their boxes
+						const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f + SQUARE_SIZE;
+						const float dx = owner->pos.x - u->pos.x, dz = owner->pos.z - u->pos.z;
+						if (math::fabs(dx) >= reach || math::fabs(dz) >= reach)
+							continue;
+						touching++;
+						if (u->IsMoving() || !KT1::Core::Move::KeepsOff(dx, dz, moveRequest.x, moveRequest.z))
+							keepsOff = false;
+					}
+					if (keepsOff && touching > 0) {
+						resultantMove = moveRequest;
+						blocked = false;
+					}
+				}
+
 				// AI-005-F: overlapping a structure already, a step away from every structure it overlaps is taken (terrain permitting)
 				if (blocked && StructEscapeOn() && owner->moveDef != nullptr && !FootprintBlocked(owner->pos + moveRequest)) {
 					QuadFieldQuery q;
