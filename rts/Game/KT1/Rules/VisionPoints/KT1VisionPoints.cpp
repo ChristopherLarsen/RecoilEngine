@@ -96,18 +96,18 @@ public:
 			}
 			const int d = u->unitDef->id;
 			const bool inAir = u->IsCrashing() || (u->unitDef->canfly && u->IsInAir() && !u->IsInWater());
-			if (d < (int)deathR.size() && deathR[d] > 0 && VP::LeavesSight(u->beingBuilt, u->kt1Stored, u->removedNotKilled, inAir)) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
+			if (d < (int)deathR.size() && deathR[d] > 0 && VP::LeavesSight(u->beingBuilt, u->kt1Stored, u->removedNotKilled, inAir)) state.deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
 			if (d < (int)grows.size() && grows[d] != 0 && !u->removedNotKilled && u->realLosRadius > 0)
-				shrinks.push_back({u->team, u->pos.x, u->pos.z, static_cast<float>(u->realLosRadius) / config.elmos_per_mu, 0});
+				state.shrinks.push_back({u->team, u->pos.x, u->pos.z, static_cast<float>(u->realLosRadius) / config.elmos_per_mu, 0});
 		});
 	}
 
 	void GameFrame(int f) override {
-		for (const Pending& p : deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
-		deaths.clear();
-		for (const Pending& p : shrinks)
+		for (const VP::Left& p : state.deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
+		state.deaths.clear();
+		for (const VP::Left& p : state.shrinks)
 			if (const int32_t id = Add(p.team, p.x, p.z, VP::ShrunkRadius(p.r, 0, GAME_SPEED), 0, false, f); id >= 0) state.AddShrinking(id, f, p.r, GAME_SPEED);
-		shrinks.clear();
+		state.shrinks.clear();
 		for (const int32_t id : state.Expire(f)) Drop(id);
 		Shrink(f);
 		if (anyViewer) {
@@ -171,7 +171,6 @@ private:
 		}
 	}
 
-	struct Pending { int32_t team; float x, z, r, s; };
 	struct Rv { float r = 0, charge = 0, upkeep = 0, cooldown = 0; };
 
 	const Rv& RvOf(const CUnit& u) const { return rv[u.unitDef->id]; }
@@ -318,9 +317,7 @@ private:
 	VP::Config config;
 	VP::State state;
 	std::vector<float> deathR, deathS;   // per def id
-	std::vector<Pending> deaths;         // made at the next step (not saved: a save falls between steps)
 	std::vector<uint8_t> grows;          // per def id: its sight grows (IN8b)
-	std::vector<Pending> shrinks;        // as deaths: r is the sight it had
 	std::vector<Rv> rv;                  // per def id: remote viewing
 	bool anyViewer = false;
 	Economy::ConsumerId consumer = 0;

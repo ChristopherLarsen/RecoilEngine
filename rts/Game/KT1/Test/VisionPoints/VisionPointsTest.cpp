@@ -43,10 +43,36 @@ KT1_CASE("VPT-SHRINK-SAVE", "a shrinking point goes on after a load; a version 2
 	const std::string bytes = w.Bytes();
 	KT1::Core::Registry::Reader r(bytes);
 	KT1_CHECK(b.Load(r) && r.AtEnd() && b.RadiusAt(b.points[5], 130, 30) == 189.0f);
-	KT1::Core::Registry::Writer old; old.U32(1); old.I32(9); old.I32(60); old.U32(0);
+	KT1::Core::Registry::Writer old; old.U32(1); old.I32(9); old.I32(60); old.U32(0);   // version 2
 	const std::string was = old.Bytes();
 	KT1::Core::Registry::Reader o(was);
 	KT1_CHECK(c.Load(o, STEADY_SAVE_VERSION) && o.AtEnd() && c.points[9].end == 60 && c.points[9].from == 0);
+}
+
+KT1_CASE("VPT-LEFT-SAVE", "the sight of a unit that died after the step is still made after a load; a version 3 save has none waiting") {
+	State a, b, c;
+	a.Add(9, 0, 0.0f, 30);
+	a.deaths = {{1, 100, 200, 30, 5}};
+	a.shrinks = {{0, 12.5f, 40, 22, 0}, {2, 7, 8, 9, 0}};
+	KT1::Core::Registry::Writer w; a.Save(w);
+	const std::string bytes = w.Bytes();
+	KT1::Core::Registry::Reader r(bytes);
+	b.deaths = {{4, 1, 1, 1, 1}};   // nothing of its own stays
+	KT1_CHECK(b.Load(r) && r.AtEnd() && b.deaths.size() == 1 && b.shrinks.size() == 2);
+	KT1_CHECK(b.deaths[0].team == 1 && b.deaths[0].x == 100 && b.deaths[0].z == 200 && b.deaths[0].r == 30 && b.deaths[0].s == 5);
+	KT1_CHECK(b.shrinks[0].team == 0 && b.shrinks[0].x == 12.5f && b.shrinks[0].r == 22 && b.shrinks[1].team == 2 && b.shrinks[1].z == 8);
+	KT1::Core::Registry::Writer again; b.Save(again);
+	KT1_CHECK(again.Bytes() == bytes);
+	for (size_t n = 0; n < bytes.size(); ++n) {
+		const std::string part = bytes.substr(0, n);
+		KT1::Core::Registry::Reader cut(part);
+		State d;
+		KT1_CHECK(!d.Load(cut));
+	}
+	const std::string was = bytes.substr(0, 8 + 12);   // version 3 ends after the viewers
+	KT1::Core::Registry::Reader old(was);
+	c.shrinks = a.shrinks;
+	KT1_CHECK(c.Load(old, LEFT_SAVE_VERSION - 1) && old.AtEnd() && c.points.count(9) == 1 && c.deaths.empty() && c.shrinks.empty());
 }
 
 KT1_CASE("VPT-REUSE", "an externally removed marker cannot move or remove a new point using the same id") {
@@ -98,7 +124,7 @@ KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut
 	KT1_CHECK(got.checkAt == 85 && got.retryAt == 77 && got.point == 9 && got.pz == 30 && got.drawn);
 	KT1::Core::Registry::Writer again; b.Save(again);
 	KT1_CHECK(again.Bytes() == bytes);
-	KT1_CHECK(bytes.size() == 8 + 2 * 12 + VIEWER_BYTES);
+	KT1_CHECK(bytes.size() == 16 + 2 * 12 + VIEWER_BYTES);
 	const std::string part = bytes.substr(0, bytes.size() - 2);
 	KT1::Core::Registry::Reader cut(part);
 	State c;
