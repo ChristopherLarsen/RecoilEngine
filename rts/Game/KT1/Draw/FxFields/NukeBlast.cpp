@@ -23,7 +23,6 @@ struct Dice {
 bool Kept(const NukeLayer& l, const NukeState& s, const NukePlan& plan) {
 	if (l.ground && plan.water) return false;
 	if (l.water && !plan.water) return false;
-	if (plan.far && !l.far) return false;
 	if (s.reduced && l.extra) return false;
 	if (s.fogged && !l.fog) return false;
 	return !l.unitOnly || s.unitHit;
@@ -70,11 +69,8 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	const NukeVariant* v = c.Find(variant);
 	if (v == nullptr) return;
 	out.scale = v->scale;
-	out.far = state.dist > c.farDist * v->scale;
-	if (v->tierFar > 0.0f) {
-		if (state.dist > v->tierFar || state.overview) return;
-		out.far = state.dist > v->tierMid;
-	}
+	// PARITY (faf-re CEfxEmitter.cpp:91-99, 550-560, 610-640): a large blast has no far version. Each of its emitters stops at its own
+	// LODCutoff (0 or less: never) while it emits, whatever the camera mode (BirthGate, FxParticles.h); the marks, the light and the effect are thrown from any height.
 	out.ok = true;
 	out.water = state.water;
 	out.fogged = state.fogged;
@@ -86,10 +82,10 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 		const bool waved = state.wave.on && std::find(c.shock.begin(), c.shock.end(), l.id) != c.shock.end();
 		out.layers.push_back({&l, std::max(1, static_cast<int32_t>(std::floor(n + HALF))), waved});
 	}
-	if (!v->decals.empty() && !out.water && state.decals && !out.far && !out.fogged) out.decals = ByName(c.decalSets, v->decals);
-	if (!v->bodies.empty() && !out.water && !out.far && !out.fogged && !state.overview && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
+	if (!v->decals.empty() && !out.water && state.decals && !out.fogged) out.decals = ByName(c.decalSets, v->decals);
+	if (!v->bodies.empty() && !out.water && !out.fogged && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
-	if (!v->effect.empty() && !out.far && !out.fogged && !state.overview && !state.reduced) out.effect = &v->effect;
+	if (!v->effect.empty() && !out.fogged && !state.reduced) out.effect = &v->effect;
 	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced && !out.fogged;
 	out.shake = v->shake.empty() ? nullptr : &v->shake;
 	if (state.reduceMotion) out.flashScale = c.flashDim;

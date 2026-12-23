@@ -295,6 +295,33 @@ KT1_RATE_CASE("SHOTT-HEAD-RING", "only the head that survives ring wrap takes ov
 	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 0.0f);
 }
 
+KT1_RATE_CASE("SHOTT-OWN-CUTOFFS", "a layered look has no bands: each part is drawn up to its own cut-off and no further, in the overview too") {
+	// PARITY: faf-re CEfxTrailEmitter.cpp:71-94 (cut-off 0 or less: never; the boundary itself is drawn)
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = rig.config.recipes[0];
+	r.layered = true;
+	r.ribbon.has_cutoff = r.puffs.layer_cutoff = true;
+	r.ribbon.cutoff = 20000.0f;
+	r.puffs.cutoff = 10000.0f;
+	r.body.cutoff = 15000.0f;
+	InitFollower(rig.state, rig.config, 1024);
+	rig.Shot(0);
+	const auto drawn = [&](float height) {                                      // body, puffs, ribbon over half a second
+		rig.camera.y = 100.0f + height;                                          // the shot flies 100 up: its view depth
+		const auto before = rig.state.stats;
+		for (int i = 0; i < testCase.StepsPerSecond() / 2; ++i) rig.Step();
+		const auto& after = rig.state.stats;
+		return (after.bodies > before.bodies ? 1 : 0) + (after.puffs > before.puffs ? 2 : 0) + (after.segments > before.segments ? 4 : 0);
+	};
+	KT1_CHECK(drawn(500.0f) == 7);
+	KT1_CHECK(drawn(10000.0f) == 7);                                          // past every band (6000)
+	KT1_CHECK(drawn(10001.0f) == 5);
+	KT1_CHECK(drawn(15000.0f) == 5);
+	KT1_CHECK(drawn(15001.0f) == 4);
+	rig.config.recipes[0].body.cutoff = -1.0f;
+	KT1_CHECK(drawn(1.0e6f) % 2 == 1);
+}
+
 KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts anew when it returns") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotSample& m = rig.Shot(0);

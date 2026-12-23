@@ -82,7 +82,7 @@ NukeLayer ReadLayer(const Node& n) {
 	Get(n, "tangent", l.tangent);
 	Get(n, "ground", l.ground);
 	Get(n, "water", l.water);
-	Get(n, "far", l.far);
+	Get(n, "cutoff", l.cutoff);
 	Get(n, "extra", l.extra);
 	Get(n, "fog", l.fog);
 	Get(n, "unit_only", l.unitOnly);
@@ -159,7 +159,6 @@ PuffLook ReadPuffs(const Node& n, const char* key) {
 
 void ReadNuke(const Node& t, NukeConfig& c) {
 	c.layers = ReadLayers(t, "layers");
-	Get(t, "far", c.farDist);
 	Get(t, "reduced", c.reduced);
 	Each(t, "shock", [&](const Node& n) { c.shock.push_back(n.text); });
 	if (const Node* p = t.Find("pulse"); p != nullptr) {
@@ -195,8 +194,6 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 			Get(p, "reach", ph.reach);
 			v.shake.push_back(ph);
 		});
-		Get(n, "tier_mid", v.tierMid);
-		Get(n, "tier_far", v.tierFar);
 		Get(n, "hit_radius", v.hitRadius);
 		Each(n, "layers", [&](const Node& id) {
 			for (size_t i = 0; i < c.layers.size(); ++i) {
@@ -240,6 +237,7 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 				Get(d, "h", body.h);
 				Get(d, "color", body.color);
 				Get(d, "k0", body.k0);
+				Get(d, "cutoff", body.cutoff);
 				if (body.k0 == 0.0f) body.k0 = 1.0f;   // DESIGN: not given, the full r0
 				body.stages = Floats(d.Find("stages"));
 				body.stages.resize(body.stages.size() / 5 * 5);   // DESIGN: whole stages only
@@ -273,10 +271,13 @@ void ReadTactical(const Node& t, TacticalLook& c) {
 		Get(*tr, "size1", c.size1);
 		Get(*tr, "speed", c.speed);
 		Get(*tr, "color", c.color);
+		Get(*tr, "cutoff", c.cutoff);
 	}
 	if (const Node* p = n->Find("trail_pool"); p != nullptr) c.pool = ReadPool(*p).config;
 	c.launch = ReadLayers(*n, "launch");
 	Get(*n, "exhaust", c.exhaust);
+	Get(*n, "body_cutoff", c.bodyCutoff);
+	Get(*n, "exhaust_cutoff", c.exhaustCutoff);
 	if (const std::vector<float> body = Floats(n->Find("body")); body.size() >= 2) {   // DESIGN: length and width
 		c.length = body[0];
 		c.width = body[1];
