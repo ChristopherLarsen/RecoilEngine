@@ -703,11 +703,11 @@ bool CMoveMath::SupComStepGapOn()
 // (1804, 604); the move type then refused the step at the wall ("step refused by a structure") and the order never ended.
 // Node steps are 2 squares, so a gap between the footprints is at most 1 square in each axis: the footprint at the
 // midpoint covers it. Squares with no object need no collision query (most steps).
-bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, const MoveTypes::CheckCollisionQuery* origin)
+CMoveMath::BlockType CMoveMath::SupComStepGapType(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, const MoveTypes::CheckCollisionQuery* origin)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (std::abs(newSqr.x - prevSqr.x) <= moveDef.xsize && std::abs(newSqr.y - prevSqr.y) <= moveDef.zsize)
-		return false;
+	if (!KT1::Core::Move::StepLeavesGap(newSqr.x - prevSqr.x, newSqr.y - prevSqr.y, moveDef.xsize, moveDef.zsize))
+		return BLOCK_NONE;
 
 	const int2 mid = {(prevSqr.x + newSqr.x) / 2, (prevSqr.y + newSqr.y) / 2};
 	const int xmin = std::max(mid.x - moveDef.xsizeh,                0);
@@ -722,8 +722,9 @@ bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 
 		}
 	}
 	if (!occupied)
-		return false;
+		return BLOCK_NONE;
 
+	BlockType ret = BLOCK_NONE;
 	MoveTypes::CheckCollisionQuery colliderInfo = origin ? *origin : (collider != nullptr)
 			? MoveTypes::CheckCollisionQuery(collider)
 			: MoveTypes::CheckCollisionQuery(&moveDef);
@@ -733,12 +734,12 @@ bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 
 		for (int x = xmin; x <= xmax; x++) {
 			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
 			for (size_t i = 0, n = cell.size(); i < n; i++) {
-				if ((ObjectBlockType(cell[i], &colliderInfo) & BLOCK_STRUCTURE) != 0)
-					return true;
+				if (((ret |= ObjectBlockType(cell[i], &colliderInfo)) & BLOCK_STRUCTURE) != 0)
+					return ret;
 			}
 		}
 	}
-	return false;
+	return ret;
 }
 
 bool CMoveMath::SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)

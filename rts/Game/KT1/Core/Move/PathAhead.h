@@ -40,6 +40,25 @@ inline int FarthestAhead(int first, int count, Length length, Reach reach)
 	return -1;
 }
 
+// The way a unit drives while it steers at a point ahead: straight to that point, then on along the path. route holds the points of the
+// path that are left; the ones up to the point nearest the target (the last, on a tie) are cut and the target takes their place.
+// PARITY: CAiPathNavigator.cpp:1684-1718: the look ahead runs along the line to the point steered at, not along the path beside it
+template<class Points, class Point, class DistSq>
+inline void DrivenRoute(Points& route, const Point& target, DistSq distSq)
+{
+	int cut = -1;
+	for (int i = 0; i < int(route.size()); i++) {
+		if (cut < 0 || distSq(route[i], target) <= distSq(route[cut], target))
+			cut = i;
+	}
+	if (cut < 0) {
+		route.push_back(target);
+		return;
+	}
+	route.erase(route.begin(), route.begin() + cut);
+	route[0] = target;
+}
+
 inline bool ChooseAgain(float left, float whenChosen) { return left <= whenChosen * AHEAD_AGAIN; }
 
 // how far along its line a unit looks again: footprint in squares, speed in squares a second
