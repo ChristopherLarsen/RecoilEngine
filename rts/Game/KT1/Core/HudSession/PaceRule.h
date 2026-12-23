@@ -20,11 +20,13 @@ struct PaceClient {
 // below the current speed), so nothing but a client that is behind slows the match.
 inline float PaceTarget(const std::vector<PaceClient>& clients, float user, float current, float lagLowS, float headroom, float dtS) {
 	float target = user;
+	// lag is in game seconds: above real time the allowance grows with the speed, so it stays the same wall time
+	const float allowed = lagLowS * std::max(1.0f, current);
 	for (const PaceClient& c: clients) {
 		if (c.load > 0.0f)
 			target = std::min(target, current / std::min(c.load, 1.0f));
-		if (c.excessLagS > lagLowS && c.rate >= 0.0f) {
-			const float drain = (c.excessLagS - lagLowS) / std::max(dtS, 0.5f);
+		if (c.excessLagS > allowed && c.rate >= 0.0f) {
+			const float drain = (c.excessLagS - allowed) / std::max(dtS, 0.5f);
 			target = std::min(target, c.rate * headroom - drain);
 		}
 	}

@@ -217,4 +217,6 @@ KT1_CASE("NET-PACE-KEEP-UP", "rr-044/045: a match slows only for a client that f
 	KT1_CHECK(std::abs(at({{0.0f, 0.5f, 0.8f}}, 0.5f) - 0.625f) < 1e-6f);           // rises only as far as its load allows
 	KT1_CHECK_EQ(at({{0.0f, -1.0f, 0.0f}}, 0.5f), 1.0f);                            // nothing reported
 	KT1_CHECK_EQ(at({{9.0f, 0.0f, 1.0f}}, 1.0f), 0.1f);
+	// at 10x, 2 game seconds behind is 0.2 s of wall time: within the allowance
+	KT1_CHECK_EQ(PaceTarget({{2.0f, 9.0f, 0.9f}}, 10.0f, 10.0f, 0.25f, 0.95f, 2.0f), 10.0f);
 }
