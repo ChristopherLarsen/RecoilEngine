@@ -544,6 +544,15 @@ KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in con
 	KT1_CHECK(CopyPlan(q, {}, true, false).empty());
 }
 
+KT1_CASE("INPUT-DISTRIBUTE-SEEN", "OR5a: another command on a target the phase has is left out and does not end it; a new phase forgets") {
+	constexpr int ATTACK = 20, RECLAIM = 90;            // PARITY:distribute-queue.lua:84-122
+	const auto one = CopyPlan({{ATTACK, 1, {7}}, {RECLAIM, 2, {7}}, {ATTACK, 3, {8}}}, {1}, true, false);
+	KT1_CHECK(one[0].orders.size() == 2);               // one phase of two attacks: nothing is lost to the reclaim between
+	for (const auto& o: one[0].orders) KT1_CHECK(o.order.id == ATTACK);
+	const auto two = CopyPlan({{ATTACK, 1, {7}}, {RECLAIM, 2, {9}}, {RECLAIM, 3, {7}}, {RECLAIM, 4, {9}}}, {1}, true, false);
+	KT1_CHECK(two[0].orders.size() == 3 && two[0].orders[1].order.tag == 2 && two[0].orders[2].order.tag == 3);
+}
+
 KT1_CASE("INPUT-DISTRIBUTE-TURNS", "DS-000200: teleports, unloads and missile orders go one to a unit, in turn") {
 	for (const int cmd: {39260, 39510, 39511, 80}) {
 		const Queue two = {{cmd, 1, {1, 0, 1}}, {cmd, 2, {2, 0, 2}}};
@@ -560,6 +569,9 @@ KT1_CASE("INPUT-DISTRIBUTE-TURNS", "DS-000200: teleports, unloads and missile or
 KT1_CASE("INPUT-COPY-REISSUED", "DS-000200: a pause, a dive, a dock and a load are not copied; self-destruct and the rest are") {
 	const auto kept = Reissued(Queue{{5, 1, {}}, {10, 2, {}}, {39403, 3, {}}, {39500, 4, {}}, {75, 5, {9}}, {76, 6, {9}}, {65, 7, {}}, {-3, 8, {}}});
 	KT1_CHECK(kept.size() == 3 && kept[0].tag == 2 && kept[1].tag == 7 && kept[2].tag == 8);
+	// PARITY:shared.lua:237-361 (OR5a): no ferry, no overcharge, no unload of one named passenger; an unload at a place is
+	const auto more = Reissued(Queue{{39402, 1, {1, 0, 1}}, {105, 2, {9}}, {81, 3, {1, 0, 1, 9}}, {81, 4, {1, 0, 1}}, {80, 5, {1, 0, 1, 40}}});
+	KT1_CHECK(more.size() == 2 && more[0].tag == 4 && more[1].tag == 5);
 }
 
 KT1_CASE("INPUT-DISTRIBUTE-LOAD", "DS-000200: the last run of load orders is boarded first, only the orders after it are spread") {
@@ -594,15 +606,6 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(Near(WrapAngle(7), 7 - 2 * std::numbers::pi_v<float>) && Near(WrapAngle(-4), -4 + 2 * std::numbers::pi_v<float>));
 	KT1_CHECK(IconAlpha(1000) == 0 && IconAlpha(1040) == 1 && FarShare(1500, 9000) == 0 && FarShare(9000, 9000) == 1);
 	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
-KT1_CASE("INPUT-DISTRIBUTE-SEEN", "OR5a: another command on a target the phase has is left out and does not end it; a new phase forgets") {
-	constexpr int ATTACK = 20, RECLAIM = 90;            // PARITY:distribute-queue.lua:84-122
-	const auto one = CopyPlan({{ATTACK, 1, {7}}, {RECLAIM, 2, {7}}, {ATTACK, 3, {8}}}, {1}, true, false);
-	KT1_CHECK(one[0].orders.size() == 2);               // one phase of two attacks: nothing is lost to the reclaim between
-	for (const auto& o: one[0].orders) KT1_CHECK(o.order.id == ATTACK);
-	const auto two = CopyPlan({{ATTACK, 1, {7}}, {RECLAIM, 2, {9}}, {RECLAIM, 3, {7}}, {RECLAIM, 4, {9}}}, {1}, true, false);
-	KT1_CHECK(two[0].orders.size() == 3 && two[0].orders[1].order.tag == 2 && two[0].orders[2].order.tag == 3);
-}
-
 }
 
 KT1_CASE("INPUT-ICON-LOOK", "CAM-003: lines and ghosts take the far look at the icons' own view width, 130 map units, at every aspect") {
@@ -619,9 +622,6 @@ KT1_CASE("INPUT-ICON-LOOK", "CAM-003: lines and ghosts take the far look at the 
 	KT1_CHECK(IconAlpha(between.Eye()) == 0.0f && IconAlpha(between.Measure()) == 1.0f);
 	KT1_CHECK(IconAlpha(1200.0f, 1300.0f) == 0.0f && IconAlpha(1300.0f, 1300.0f) == 1.0f);   // a detail option that moves the switch
 }
-	// PARITY:shared.lua:237-361 (OR5a): no ferry, no overcharge, no unload of one named passenger; an unload at a place is
-	const auto more = Reissued(Queue{{39402, 1, {1, 0, 1}}, {105, 2, {9}}, {81, 3, {1, 0, 1, 9}}, {81, 4, {1, 0, 1}}, {80, 5, {1, 0, 1, 40}}});
-	KT1_CHECK(more.size() == 2 && more[0].tag == 4 && more[1].tag == 5);
 
 KT1_CASE("INPUT-CAMERA-SHOT", "camera follows visible samples only and drops cached positions when the viewer narrows") {
 	CameraShot shot;
