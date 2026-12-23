@@ -28,6 +28,8 @@ std::vector<StationJob> StationJobs();   // SPC-008: the automatic work of the s
 float ApproachRangeOf(const SimContext& context, int32_t unit);
 // commander-shields-rest: whether the unit has the named upgrade installed (false: no such unit, name or rule)
 bool Installed(int32_t unit, const std::string& name);
+// V19: the toggle caps an installed upgrade has taken from the player
+uint32_t LockedSwitches(int32_t unit);
 std::optional<Core::Abilities::CarriedUpgrades> CaptureUpgrades(int32_t unit);
 void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
 float BuildRate(int32_t unit, float none);   // its build rate with its upgrades; none: not an upgraded unit

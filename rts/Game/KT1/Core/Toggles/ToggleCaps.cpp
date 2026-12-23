@@ -142,6 +142,8 @@ uint32_t Unlocked(uint32_t runtime, bool upgrading) {
 	return runtime;
 }
 
+uint32_t Offered(uint32_t runtime, bool upgrading, uint32_t taken) { return Unlocked(runtime, upgrading) & ~taken; }
+
 bool Inverted(Cap cap) {
 	switch (cap) {
 		case Cap::Jamming: case Cap::Intel: case Cap::Production: case Cap::Stealth: case Cap::Generic: case Cap::Cloak:
