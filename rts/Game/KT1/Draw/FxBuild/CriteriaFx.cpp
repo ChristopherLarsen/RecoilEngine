@@ -57,6 +57,7 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	if (e.mainS >= 0.0f) d.radius = d.bound = e.bound;     // the size its sets were chosen by
 	d.sets = e.mainS >= 0.0f;
 	d.deep = e.deep != 0;
+	d.fell = e.fell != 0;
 	d.medium = e.medium == DeathMedium::None ? DeathMedium::Land : e.medium;
 	d.structure = def.speed == 0.0f && (def.flags & Fx::UnitDefFlag::CanFly) == 0;
 	d.smokes = d.medium == DeathMedium::Land && (def.flags & Fx::UnitDefFlag::AnimatedDeath) == 0;

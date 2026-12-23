@@ -36,11 +36,11 @@ struct CriteriaConfig {               // "criteria"
 	float arc_colour[3] = {0.70f, 0.85f, 1.0f};   // DESIGN
 	float cloud_colour[3] = {0.5f, 0.5f, 0.5f};   // DESIGN
 	float smoke_colour[3] = {0.62f, 0.57f, 0.50f};    // DESIGN
-	float scorch_alpha = 0.3f;        // DESIGN
-	float scorch_size = 2.0f;         // DESIGN: the death mark's diameter over its radius, when no footprint is known
-	float scorch_footprint_share = 0.25f; // PARITY: the death mark is this share of footprint width plus depth, in U
-	float scorch_life = 200.0f;       // DESIGN: seconds, plus up to scorch_life_random
-	float scorch_life_random = 150.0f;    // DESIGN
+	float scorch_alpha = 1.0f;        // PARITY: engine/Sim.lua CreateDecal has no opacity: a mark is drawn at its texture's own
+	float scorch_size = 2.0f;         // DESIGN: the death mark's full width over its radius, when no size is known
+	float scorch_footprint_share = 0.25f; // PARITY: the death mark's full width is this share of width plus depth, in U; here of the footprint
+	float scorch_life = 200.0f;       // PARITY: lua/defaultexplosions.lua:245 seconds, plus up to scorch_life_random
+	float scorch_life_random = 150.0f;    // PARITY
 	float min_per_elmo = 0.05f;       // DESIGN
 	float death_core = 0.35f;         // DESIGN
 	float death_gain = 0.6f;          // DESIGN

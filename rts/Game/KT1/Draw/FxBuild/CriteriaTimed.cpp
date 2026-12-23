@@ -104,12 +104,15 @@ void MainBlast(Step& st, const DeathRec& d) {
 	if (radius > 0.0f && !d.deep) Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
 	if (st.env.optional && !d.deep) DeathDebris(st, d);
 	if (!d.deep) st.s.stats.chunks += static_cast<uint32_t>(ThrowChunks(st.s.chunks, st.c.chunks, unit, d.chunks, st.now, st.s.random));
-	if (d.medium == DeathMedium::Land) {     // the death mark, footprint sized
-		// the original sizes it 0.25 x (SizeX + SizeZ) map units; the footprint is taken as engine squares
-		// of one map unit each, and a unit with no footprint falls back to its model radius
+	// PARITY: lua/defaultexplosions.lua:240-275: only a unit on the Land layer marks the ground, and an aircraft shot down is
+	// still on the Air layer when it lands (lua/sim/units/AirUnit.lua ShallSink)
+	if (d.medium == DeathMedium::Land && !d.fell) {
+		// PARITY: the mark is 0.25 x (SizeX + SizeZ) map units over its full width (engine/Sim.lua:211-224 CreateDecal), which is
+		// the bound its sets were chosen by. Without sets the footprint stands in (engine squares of one map unit), then the radius
 		const int32_t foot = d.xsize + d.zsize;
-		const float mark = foot > 0 ? st.c.scorch_footprint_share * static_cast<float>(foot) * unit
-			: st.c.scorch_size * d.radius * unit;
+		const float width = d.sets ? d.bound : foot > 0 ? st.c.scorch_footprint_share * static_cast<float>(foot)
+			: st.c.scorch_size * d.radius;
+		const float mark = width * unit * 0.5f;     // DESIGN: the decals take the half side
 		const float stays = Between(st, st.c.scorch_life, st.c.scorch_life_random);
 		st.marks.push_back({d.pos.x, d.pos.z, mark, stays, st.c.scorch_alpha});
 		st.s.stats.scorches++;

@@ -21,6 +21,7 @@ struct UnitNow {                      // a live unit, read at the moment of the 
 	int32_t team = -1, allyTeam = -1;
 	int32_t heading = 0;
 	bool beingBuilt = false;
+	bool crashing = false;            // shot down: falling, or just at the ground
 };
 
 // Where a unit is looked at: its top. A ship's position is under the waterline, but it shows above the water; a submerged

@@ -111,6 +111,20 @@ KT1_RATE_CASE("FXEV-DS98-DEATH-SIGHT", "a death is seen at the unit's top: a shi
 	}
 }
 
+KT1_RATE_CASE("FXEV-DEATH-FELL", "the crit death says whether the unit was an aircraft shot down") {
+	for (const bool fell : {false, true}) {
+		Rig r;
+		r.AllRows();
+		Units(r);
+		r.config.death.enabled = false;
+		r.Init();
+		UnitNow plane = Land(1);
+		plane.crashing = fell;
+		OnUnitDestroyed(r.Env(10), {7, plane});
+		KT1_CHECK_EQ(r.Get<CritDeath>().fell, fell ? 1 : 0);
+	}
+}
+
 KT1_RATE_CASE("FXEV-DEATH-SITE", "an unfinished site raises Death marked unfinished and the crit death, no fog death") {
 	Rig r;
 	r.AllRows();

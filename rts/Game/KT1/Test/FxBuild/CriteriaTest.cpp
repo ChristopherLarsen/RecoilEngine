@@ -214,8 +214,8 @@ KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks 
 	KT1_CHECK(rig.s.queue.empty());
 	KT1_CHECK_EQ(rig.s.stats.chains, static_cast<uint32_t>(plan.count));
 	KT1_CHECK_EQ(rig.marks.size(), size_t(1));
-	KT1_CHECK(Near(rig.marks[0].x, 500) && Near(rig.marks[0].z, 600) && Near(rig.marks[0].size, 64) &&
-		Near(rig.marks[0].alpha, 0.3f));
+	KT1_CHECK(Near(rig.marks[0].x, 500) && Near(rig.marks[0].z, 600) && Near(rig.marks[0].size, 32) &&
+		Near(rig.marks[0].alpha, 1.0f));     // PARITY: as FXC-MARK-SIZE
 	KT1_CHECK(rig.marks[0].life >= 200 && rig.marks[0].life <= 350);
 	const int32_t chainDebris = std::min(400, 8 * plan.count);
 	const int32_t own = static_cast<int32_t>(rig.s.stats.debris) - chainDebris;
@@ -301,15 +301,41 @@ KT1_CASE("FXC-DEBRIS-CAP", "at most 400 debris pieces in one drawn frame") {
 	KT1_CHECK(piece.color[1] >= 0.5f && piece.color[1] <= 0.7f);
 }
 
-KT1_CASE("FXC-MARK-FOOTPRINT", "a land death mark is a quarter of footprint width plus depth in U; no footprint keeps the radius") {
+KT1_CASE("FXC-MARK-FOOTPRINT", "without sets a land death mark is a quarter of footprint width plus depth wide, else its radius; asked as a half side") {
 	Rig rig;
 	rig.Step(rig.Die(Fx::DeathMedium::Land, 3.0f, 6, 10));
 	KT1_CHECK_EQ(rig.marks.size(), size_t(1));
-	KT1_CHECK(Near(rig.marks[0].size, 0.25f * 16 * rig.c.shake.map_unit));
+	KT1_CHECK(Near(rig.marks[0].size, 0.25f * 16 * rig.c.shake.map_unit * 0.5f));
 	Rig bare;
 	bare.Step(bare.Die(Fx::DeathMedium::Land, 3.0f));
 	KT1_CHECK_EQ(bare.marks.size(), size_t(1));
-	KT1_CHECK(Near(bare.marks[0].size, 64));
+	KT1_CHECK(Near(bare.marks[0].size, 32));
+}
+
+// PARITY: lua/defaultexplosions.lua:240-275 with engine/Sim.lua:211-224: a Land death's decal is 0.25 x (SizeX + SizeZ) over its
+// full width, at full opacity, for 200 + 150 x a draw seconds; no other layer marks the ground
+KT1_CASE("FXC-MARK-SIZE", "a death with its sets' size marks the land by that size, not by the footprint; a shot down aircraft leaves none") {
+	for (const bool fell : {false, true}) {
+		Rig rig;
+		Fx::CritDeath e;
+		e.unit = 77;
+		e.pos = {500, 20, 600};
+		e.medium = Fx::DeathMedium::Land;
+		e.bound = 1.5f;                                           // 0.25 x (3 + 3) map units
+		e.mainS = 1.0f;
+		e.fell = fell ? 1 : 0;
+		Fx::UnitDefFx def;
+		def.radius = 32;
+		def.xsize = def.zsize = 8;                                // not used
+		OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, def, 3.0f);
+		rig.Step(4.01f);
+		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 1u);       // its blast is drawn either way
+		KT1_CHECK_EQ(rig.marks.size(), size_t(fell ? 0 : 1));
+		if (fell) continue;
+		KT1_CHECK(Near(rig.marks[0].size, 1.5f * rig.c.shake.map_unit * 0.5f));
+		KT1_CHECK(Near(rig.marks[0].alpha, 1.0f));
+		KT1_CHECK(rig.marks[0].life >= 200.0f && rig.marks[0].life <= 350.0f);
+	}
 }
 
 KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one blast then, of that size, and none before; none under water") {
