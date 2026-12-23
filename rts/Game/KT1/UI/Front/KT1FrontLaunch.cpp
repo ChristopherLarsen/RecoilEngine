@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: FrontLaunch (version 1, LUA-FREE FRONT). The launch screen: the loading screen (FrontLoading.cpp), the
-// cover before a restart or a quit, the cover over a match's first frames, the fade into play, the theme's faces.
+// cover before a restart or a quit, the cover over a match's first frames, the wait for the other players, the fade into play,
+// the theme's faces.
 //
 // Replaces:   code/LuaIntro/main.lua, LuaUI/frontend/loading/*.lua, widgets/fe_{cover,start_cover,fade,fonts,quit}.lua
 // Switch:     mod option kt1_frontlaunch = 0 (default) / 1; family front (kt1_fam_front). Unsynced.
@@ -22,6 +23,8 @@
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "System/FileSystem/DataDirsAccess.h"
@@ -33,6 +36,7 @@
 
 #include <ctime>
 #include <functional>
+#include <utility>
 
 namespace KT1 {
 namespace {
@@ -128,6 +132,15 @@ public:
 		LOG("[FE-COVER] %s fading", kind.c_str());
 		return true;
 	}
+	// The loading screen ends when this machine has loaded and the start cover holds three seconds at most; after them the
+	// original shows one small dialog over the world until everybody is in, with no player list (gamemain.lua:521-535).
+	void Wait() {
+		for (int i = 0; i < playerHandler.ActivePlayers() && !waiting; ++i) {
+			const auto* p = playerHandler.Player(i);
+			if (i == M::MyPlayer() || p->IsFromDemo()) continue;
+			waiting = !p->active || (!p->spectator && !p->IsReadyToStart());
+		}
+	}
 	void Quit() {
 		if (quitting >= 0) return;
 		quitting = 0;
@@ -170,12 +183,21 @@ private:
 			ready = true;
 			LOG("[FE-READY] first frame drawn");
 		}
-		if (!fading && !starting && !cover && quitting < 0) return;
+		const bool wait = std::exchange(waiting, false);   // asked anew each frame, so it ends with the asking
+		if (!fading && !starting && !cover && quitting < 0 && !wait) return;
 		if (!paint) paint = std::make_unique<Front::LaunchPaint>();
+		if (wait) DrawWait();
 		if (fading) DrawFade();
 		if (quitting >= 0 && !quitCovered) DrawCard();
 		if (cover) DrawCover();
 		if (starting) DrawStart();
+	}
+	void DrawWait() {
+		if (!waitSaid) LOG("[START-WAIT] waiting for the other players");
+		waitSaid = true;
+		paint->Begin(1.0f);
+		paint->Notice(T("loading.waiting_finish"));
+		paint->End();
 	}
 	void DrawFade() {
 		const float t = fadeStart < 0.0f ? 0.0f : HudKit::Now() - fadeStart;
@@ -249,7 +271,7 @@ private:
 
 	std::unique_ptr<Front::LaunchPaint> paint;
 	std::unique_ptr<Cover> cover;
-	bool ready = false, fading = false, starting = false, quitCovered = false, sent = false;
+	bool ready = false, fading = false, starting = false, quitCovered = false, sent = false, waiting = false, waitSaid = false;
 	float fadeStart = -1.0f, startAt = -1.0f, startFade = -1.0f, quitAsked = 0.0f;
 	int quitting = -1, startDrawn = 0;
 	std::string mapName;
@@ -271,6 +293,11 @@ bool Restart(const std::string& kind, const std::string& text, const std::string
 bool Quit() {
 	if (running == nullptr) return false;
 	running->Quit();
+	return true;
+}
+bool Waiting() {
+	if (running == nullptr) return false;
+	running->Wait();
 	return true;
 }
 std::string Tip(int i) {
