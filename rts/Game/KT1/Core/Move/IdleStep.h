@@ -5,6 +5,14 @@
 #include <cmath>
 
 namespace KT1::Core::Move {
+	// Whether a standing unit's movement update is left out in this step (SupComHalfRate, PRF-002). The original updates every unit in
+	// every tick, 0.1 s: so every other step is left out only where two steps are no longer than a tick. At 30 steps a second a
+	// standing unit updates 15 times a second; at 10 it updates in every step, as in the original.
+	constexpr bool IdleOffStep(int unit, int frame, int stepsPerSecond) {
+		constexpr int TICKS_A_SECOND = 10;   // REQ OUT-0001: the original's
+		return stepsPerSecond >= 2 * TICKS_A_SECOND && ((unit + frame) & 1) != 0;
+	}
+
 	struct PreStepFacts {
 		bool idle = false;            // SupComHalfRate's idle test, health unchanged, its idle run full
 		bool quiet = false;           // no path, no arrival or failure waiting, no push
