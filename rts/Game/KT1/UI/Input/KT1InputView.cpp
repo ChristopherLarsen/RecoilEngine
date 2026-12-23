@@ -434,8 +434,7 @@ private:
 		}
 	}
 	static float BuildReach(const U::Def& d) {
-		const auto size = Input::SizesOf(d.id);
-		return I::BuildRingRadius(d, Input::BuildDistance(d.id), size.x, size.z);
+		return I::BuildRingRadius(d, Input::BuildDistance(d.id), Input::ReachSide(d.id));
 	}
 	Core::IntelCoverage::RingRadii IntelOf(const U::Def& d) {
 		const auto found = intelOf.find(d.id);
