@@ -12,6 +12,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
@@ -107,6 +108,10 @@ void EngineWorld::DeleteShot(int32_t projectile) {
 	if (pro == nullptr) return;
 	pro->quietDelete = true;   // DS-000014: the shot's own land/unit impact is not drawn (FAF FxImpactShield)
 	pro->Delete();
+}
+void EngineWorld::ShotStruck(int32_t projectile, int32_t weapon, int32_t attacker, const float (&p)[3]) {
+	const CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	Fx::ShieldStruck(weapon, attacker, float3(p[0], p[1], p[2]), pro != nullptr ? float3(pro->speed) : float3());   // DESIGN: x, y, z
 }
 // DS-000094: the area damage CWeaponProjectile::Explode would deal, at p; the units under the bubble are sheltered by the
 // shield rule's UnitPreDamaged, which knows this shot's blast. No Explosion call-in: the blast is in the book already

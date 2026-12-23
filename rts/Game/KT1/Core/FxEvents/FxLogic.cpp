@@ -138,9 +138,13 @@ Vec3 HitDir(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) { retur
 void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	const bool ground = w.hit.effect != NO_EFFECT || w.hit.pooled;
 	const bool ownSet = w.unitSet.effect != NO_EFFECT;
-	if (!ground && !ownSet) return;
+	if (!ground && !ownSet && w.shieldSet.effect == NO_EFFECT) return;
 	const int64_t key = OwnerBase(env, in.owner) + in.weaponDef;
 	if (w.contactSteps > 0 && in.owner >= 0 && !Spaced(env.state.contact, key, env.step, w.contactSteps)) return;
+	if (w.shieldSet.effect != NO_EFFECT && in.end.struck == Projectiles::Struck::Shield) {
+		Spawn(env, w.shieldSet, in.pos, ThrowDir(env, in), Priority::Hit, 0.0f, in.end);   // off the shield, back to the shooter
+		return;
+	}
 	if (ownSet && StruckUnit(in)) {
 		if (w.unitSetSteps > 0 && in.owner >= 0 && !Spaced(env.state.contact, key, env.step, w.unitSetSteps)) return;
 		float dx = 0, dz = 0;
@@ -411,6 +415,19 @@ void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
 		e.seen = env.world.seen(env.world.ctx, in.pos);
 		env.out.Raise(e);
 	}
+}
+
+void OnShieldStruck(const FxEnv& env, const ShieldStruckIn& in) {
+	if (in.weaponDef < 0 || in.weaponDef >= static_cast<int32_t>(env.defs.weapons.size())) return;
+	const SynWeapon& w = env.defs.weapons[in.weaponDef];
+	if (w.shieldSet.effect == NO_EFFECT) return;
+	ExplosionIn hit;
+	hit.weaponDef = in.weaponDef;
+	hit.owner = in.owner;
+	hit.pos = in.pos;
+	hit.dir = in.dir;
+	hit.end = {Projectiles::Struck::Shield, Projectiles::EndCause::Struck};
+	HitSet(env, w, hit);
 }
 
 void OnShotRemoved(const FxEnv& env, int32_t weaponDef, const Vec3& pos) {

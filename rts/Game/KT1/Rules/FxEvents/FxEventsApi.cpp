@@ -81,6 +81,11 @@ bool Intercept(const float3& pos, const float3* from) {
 	});
 }
 
+void ShieldStruck(int32_t weaponDef, int32_t owner, const float3& pos, const float3& dir) {
+	System* s = Live();
+	if (s != nullptr) s->Run([&](const FxEnv& env) { Core::Fx::OnShieldStruck(env, {weaponDef, owner, ToVec(pos), ToVec(dir)}); });
+}
+
 void ShotRemoved(int32_t weaponDef, const float3& pos) {
 	System* s = Live();
 	if (s != nullptr) s->Run([&](const FxEnv& env) { Core::Fx::OnShotRemoved(env, weaponDef, ToVec(pos)); });

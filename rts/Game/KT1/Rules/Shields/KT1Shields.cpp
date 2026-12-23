@@ -52,6 +52,7 @@
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -769,7 +770,9 @@ public:
 		const SH::ShotDef* w = book.Shot(weaponDef);
 		if (w == nullptr) return -1.0f;
 		SH::ShieldBook::BeamHit hit;
-		return book.BeamStop(state, weaponDef, *w, attacker, collideFriendly, from, dir, len, gs->frameNum, world, hit) ? hit.dist : -1.0f;
+		if (!book.BeamStop(state, weaponDef, *w, attacker, collideFriendly, from, dir, len, gs->frameNum, world, hit)) return -1.0f;
+		Fx::ShieldStruck(weaponDef, attacker, float3(hit.point[0], hit.point[1], hit.point[2]), float3(dir[0], dir[1], dir[2]));   // DESIGN: x, y, z
+		return hit.dist;
 	}
 	// PORT08-2026-12-11: a raised or switched-off shield is emptied and starts its recharge
 	void Discharge(int32_t unit) {

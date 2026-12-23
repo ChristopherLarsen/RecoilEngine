@@ -281,6 +281,39 @@ KT1_RATE_CASE("FXEV-OWN-GROUND", "a shot that meets the ground, a wreck or a shi
 	for (const auto& s : r.out.spawns) KT1_CHECK_EQ(s.effect, 10);
 }
 
+KT1_RATE_CASE("FXEV-SHIELD-SET", "a shield that stops a shot shows the weapon's own shield set and nothing else; a weapon without one shows nothing") {
+	Rig r;
+	r.AllRows();
+	OwnSetWeapon(r);
+	r.defs.weapons[1].shieldSet = Ref(40);
+	r.defs.weapons[1].decal = true;
+	r.defs.weapons[2].hit = Ref(10);                     // no set for shields
+	OnShieldStruck(r.Env(50), {1, 7, STRIKE, {-1.0f, 0.0f, 0.0f}});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
+	KT1_CHECK(r.out.spawns[0].effect == 40 && r.out.spawns[0].pos.x == STRIKE.x && r.out.spawns[0].pos.y == STRIKE.y);
+	KT1_CHECK(r.out.spawns[0].dir.x > 0.0f && r.out.spawns[0].end.struck == Struck::Shield && r.out.spawns[0].end.cause == EndCause::Struck);
+	KT1_CHECK(r.out.events.empty());                     // no mark, no blast
+	OnShieldStruck(r.Env(50), {2, 7, STRIKE, {}});
+	OnShieldStruck(r.Env(50), {-1, 7, STRIKE, {}});
+	OnShieldStruck(r.Env(50), {8, 7, STRIKE, {}});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
+	OnShieldStruck(r.Env(51), {1, 7, STRIKE, {}});         // the flight is not told: straight up
+	KT1_CHECK(r.out.spawns.size() == 2 && r.out.spawns[1].dir.y == 1.0f);
+	OnExplosion(r.Env(52), {1, 7, STRIKE, false, -1, {Struck::Shield, EndCause::Struck}});   // an engine shield explodes the shot
+	KT1_CHECK(r.out.spawns.size() == 3 && r.out.spawns[2].effect == 40);
+	OnExplosion(r.Env(53), {1, 7, STRIKE, true, 42, ON_UNIT});
+	KT1_CHECK(r.out.spawns.size() == 4 && r.out.spawns[3].effect == 30);   // units keep theirs
+}
+
+KT1_RATE_CASE("FXEV-SHIELD-BEAM", "a beam held on a shield shows its shield set at the rate of its hit") {
+	Rig r;
+	OwnSetWeapon(r);
+	r.defs.weapons[1].shieldSet = Ref(40);
+	r.defs.weapons[1].contactSteps = 3;
+	for (int step = 50; step < 56; ++step) OnShieldStruck(r.Env(step), {1, 7, STRIKE, {-1.0f, 0.0f, 0.0f}});
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+}
+
 KT1_RATE_CASE("FXEV-OWN-WATER", "a unit struck under water shows the hit set, whose underwater layers are the original's") {
 	Rig r;
 	OwnSetWeapon(r);

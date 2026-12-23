@@ -126,6 +126,12 @@ EffectRef FxCatalog::OwnUnitSet(std::string_view hit) const {
 	return ownNames.contains(name) ? Ref(name) : EffectRef{};
 }
 
+EffectRef FxCatalog::OwnShieldSet(std::string_view hit) const {
+	if (!hit.ends_with("_hit")) return {};
+	const std::string name = Swap(std::string(hit), "_hit", "_shield");
+	return Known(name) ? Ref(name) : EffectRef{};
+}
+
 EffectRef FxCatalog::OwnHit(std::string_view hit) const {
 	return hit.ends_with("_hit") && ownNames.contains(hit) ? Ref(hit) : EffectRef{};
 }

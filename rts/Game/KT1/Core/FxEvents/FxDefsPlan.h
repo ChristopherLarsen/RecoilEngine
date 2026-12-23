@@ -98,6 +98,7 @@ public:
 	EffectRef Ref(std::string_view name) const;        // an unknown name: no effect
 	// the set a weapon's own hit effect has for a unit that is hit; no effect: the hit is the library's, or has no such set
 	EffectRef OwnUnitSet(std::string_view hit) const;
+	EffectRef OwnShieldSet(std::string_view hit) const;   // <hit>_shield, where it is listed
 	EffectRef OwnHit(std::string_view hit) const;       // the hit itself, where it is no hit of the class library
 
 private:

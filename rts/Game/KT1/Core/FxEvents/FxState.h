@@ -60,6 +60,7 @@ struct SynWeapon {
 	EffectRef hit;                                   // spawned from the explosion; none: NO_EFFECT
 	EffectRef confirm[static_cast<int>(Tier::Count)];     // the unit-hit confirmation by tier; none: NO_EFFECT
 	EffectRef unitSet;                               // the weapon's own set for the unit it strikes, once per strike; none: confirm
+	EffectRef shieldSet;                             // the weapon's own set for a shield it strikes; none: only the shield's ripple
 	int32_t unitSetSteps = 0;                        // the least steps between two of them per shooter: a beam without contactSteps
 	int8_t unitHitTier = -1;                         // fx_unit_hit: the unit set replaces the ground hit; -1: no
 	bool throws = false;                             // fx_hit_throw 1: its hits are spawned along ThrowDir; else upright, as ever
