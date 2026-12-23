@@ -53,15 +53,14 @@ namespace {
 		for (const UnitId e : w.scratch.strip) {
 			const bool blip = w.port.SightOf(ally, e) == Sight::Blip;
 			if (!blip && !w.port.Facts(e).Armed()) continue;
+			int32_t group = 0, rank = 0;
+			if (!w.port.BestKey(unit, e, group, rank)) continue;   // no weapon may take it, or a wall
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
 			const bool have = choice.target != Orders::NO_UNIT;
-			if (have) {   // one whose best possible key cannot beat the pick so far is not asked further
-				int32_t group = 0, rank = 0;
-				if (!w.port.BestKey(unit, e, group, rank)) continue;
-				if (!Beats(blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{group, rank, dd}, best)) continue;
-			}
+			// one whose best possible key cannot beat the pick so far is not asked further
+			if (have && !Beats(blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{group, rank, dd}, best)) continue;
 			const EngagedPair both = w.port.Engage2(unit, e);
 			const Engaged& by = both.primary.can ? both.primary : both.any;
 			if (!by.can) continue;
@@ -75,7 +74,7 @@ namespace {
 		return choice;
 	}
 
-	// the nearest unarmed enemy in sight that the unit could hit; never for an aircraft. A pointer-only escort
+	// the nearest unarmed enemy in sight that the unit could hit, no wall; never for an aircraft. A pointer-only escort
 	// (11-129) instead halts for the nearest armed enemy within its halt radius that its pointer can take, so the
 	// tick's harmless answer puts it in Mode::Halt at its own place rather than driving on ahead of the army
 	UnitId PickHarmless(Walker& w, UnitId unit, float x, float z, int32_t ally) {
@@ -88,6 +87,8 @@ namespace {
 		float best = 0;
 		for (const UnitId e : w.scratch.strip) {
 			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Facts(e).Armed() != escort) continue;
+			int32_t group = 0, rank = 0;
+			if (!escort && !w.port.BestKey(unit, e, group, rank)) continue;   // a wall is passed by
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);

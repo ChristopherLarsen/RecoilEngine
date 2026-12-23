@@ -12,6 +12,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"   // KT1 hook: RR-5
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
 #include "Lua/LuaUI.h"
+#include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
 #include "Map/ReadMap.h"
@@ -504,7 +505,7 @@ namespace {
 
 			void AddUnit(CUnit* u) {
 				const float sqDist = (pos - u->midPos).SqLength2D();
-				if (sqDist <= closeSqDist && noRush.Contains(u->pos.x, u->pos.z) && cai->IsValidTarget(u, nullptr) && (!kt1Patrol || cai->KT1PatrolTakes(u))) {
+				if (sqDist <= closeSqDist && noRush.Contains(u->pos.x, u->pos.z) && !SupComTargeting::IsWall(u) && cai->IsValidTarget(u, nullptr) && (!kt1Patrol || cai->KT1PatrolTakes(u))) {
 					closeSqDist = sqDist;
 					closeUnit = u;
 				}
@@ -680,7 +681,7 @@ size_t CGameHelper::GenerateWeaponTargets(const CWeapon* weapon, const CUnit* av
 
 				targetUnit->tempNum = tempNum;
 
-				if (!noRush.Contains(targetUnit->pos.x, targetUnit->pos.z) || !weapon->TestTarget(testPos, SWeaponTarget(targetUnit)))
+				if (!noRush.Contains(targetUnit->pos.x, targetUnit->pos.z) || SupComTargeting::IsWall(targetUnit) || !weapon->TestTarget(testPos, SWeaponTarget(targetUnit)))
 					continue;
 
 				const unsigned short targetLOSState = targetUnit->losStatus[weaponOwner->allyteam];

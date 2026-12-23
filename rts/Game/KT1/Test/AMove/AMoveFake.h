@@ -30,6 +30,7 @@ struct Body {
 	bool alive = true, seen = true, holds = false, line = true;
 	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
+	bool wall = false;            // no pick takes it
 	bool primary = true;          // weapon 1 takes it as a target
 	int32_t rank = 0;             // as a target
 	FrontOrder front;
@@ -144,7 +145,7 @@ public:
 	bool BestKey(UnitId, UnitId t, int32_t& group, int32_t& rank) override {
 		group = At(t).primary ? 0 : 1;
 		rank = At(t).rank;
-		return true;
+		return !At(t).wall;
 	}
 
 	void Seen(int32_t ally, std::vector<SeenUnit>& out) override {
