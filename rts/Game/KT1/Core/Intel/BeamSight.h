@@ -15,7 +15,9 @@ namespace KT1::Core::Intel {
 		return friendly || alwaysVisible || start() || end();
 	}
 	// RR-5: what is drawn of a shot or an effect of the viewer's own side at a place. Its far-view mark always is; a shot's model
-	// only inside the playable area (PARITY: faf-re UserEntity.cpp:837-843), an effect only on the map (CEfxEmitter.cpp:599)
+	// only inside the playable area (PARITY: faf-re UserEntity.cpp:837-843), an effect that asks for sight only on the map: the sight
+	// grid ends there. That test is reached by emitters with EmitIfVisible only (CEfxEmitter.cpp:612, then 599): a layer that never
+	// asks is made and drawn off the map too, and never comes here (Core/Projectiles/ParticleRoom.h: LayerAsked, DrawnToItsEnd)
 	inline bool OwnShown(bool model, bool onMap, bool inPlayable) { return onMap && (!model || inPlayable); }
 }
 
