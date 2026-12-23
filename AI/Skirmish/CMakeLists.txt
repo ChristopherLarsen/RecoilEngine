@@ -39,6 +39,10 @@ set(_skirmish_ai_gcc_warns
 	-Wno-deprecated-declarations
 )
 foreach    (skirmishAIDir ${SKIRMISH_AI_DIRS})
+	if    (skirmishAIDir MATCHES "${AI_EXCLUDE_REGEX}")
+		skirmish_ai_message(STATUS "Skirmish AI left out (AI_EXCLUDE_REGEX): ${skirmishAIDir}")
+		continue()
+	endif ()
 	add_subdirectory(${skirmishAIDir})
 	if (TARGET ${skirmishAIDir})
 		list(APPEND DEPS_AI_SKIRMISH ${skirmishAIDir})
