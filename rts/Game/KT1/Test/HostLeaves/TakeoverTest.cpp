@@ -294,3 +294,67 @@ KT1_CASE("HOSTLEAVES-BEHIND", "one who notices late does not start a match of it
 	KT1_CHECK(r.MayJoin(1, {10, 4}) && !r.MayJoin(1, {10, 5}));   // it played on with the old host
 	KT1_CHECK(r.MayJoin(2, {50, 0}) && !r.MayJoin(2, {90, 1}) && r.MayJoin(3, {500, 0}));
 }
+
+KT1_CASE("HOSTLEAVES-ALIVE", "until the new host has begun, one player who hears the old one stops the takeover, for good or until it is silent too") {
+	const Report hears{1, {10, 0}, true};
+	Takeover t({1}, {{1}, {2}, {3}}, 1, {10, 0}, 0);
+	for (const int32_t id : {2, 3}) t.Heard(id, At({10, 0}), 0.1f);
+	KT1_CHECK(t.Decide(0.2f) == Do::LEAD);
+	for (const int32_t id : {2, 3}) t.Heard(id, hears, 0.3f);
+	KT1_CHECK(t.Decide(0.3f) == Do::RECONNECT && t.Host() == -1 && !t.MayBegin(0.3f) && !t.MayBegin(20));
+	KT1_CHECK(t.Decide(2) == Do::WAIT);                         // both have fallen silent: their three seconds
+	KT1_CHECK(t.Decide(3.4f) == Do::LEAD);
+	t.Begin();
+	t.Heard(2, hears, 3.5f);
+	KT1_CHECK(t.Decide(3.5f) == Do::LEAD);                       // too late: it has begun
+
+	Takeover leads({1}, {{1}, {2}}, 1, {10, 0}, 0);              // the host speaks to the one who leads
+	leads.Heard(2, At({10, 0}), 0.1f);
+	KT1_CHECK(leads.Decide(0.2f) == Do::LEAD);
+	leads.HostBack();
+	KT1_CHECK(leads.Decide(0.3f) == Do::RECONNECT && leads.Mine().hearsHost && !leads.MayBegin(9));
+
+	Takeover follows({2}, {{1}, {2}, {3}}, 1, {10, 0}, 0);       // and to one who follows
+	KT1_CHECK(follows.Announced(1, {2, {10, 0}, false}) && follows.Decide(0.1f) == Do::FOLLOW);
+	follows.Heard(3, hears, 0.2f);
+	KT1_CHECK(follows.Decide(0.2f) == Do::RECONNECT && !follows.Announced(1, {2, {10, 0}, false}));
+	KT1_CHECK(follows.Announced(1, {2, {10, 0}, true}) && follows.Decide(0.3f) == Do::FOLLOW);   // it has begun
+	follows.HostBack();
+	follows.Heard(3, hears, 0.4f);
+	KT1_CHECK(follows.Decide(0.4f) == Do::FOLLOW);
+
+	for (const int32_t step : {9, 10, 11}) for (const bool gone : {false, true}) {   // it hears the host: no new one, whatever that one has
+		Takeover healthy({2}, {{1}, {2}}, 1, {10, 0}, 0);
+		healthy.HostBack();
+		KT1_CHECK(!healthy.Announced(1, {2, {step, 0}, gone}) && healthy.Decide(0.1f) == Do::RECONNECT);
+	}
+}
+
+KT1_CASE("HOSTLEAVES-UNREACHED", "a new host that this player cannot connect to is not tried again, whatever it says; the next one leads") {
+	Takeover t({2}, {{1}, {2}, {3}}, 1, {10, 0}, 0);
+	t.Heard(3, At({10, 0}), 0.1f);
+	KT1_CHECK(t.Announced(1, {2, {10, 5}, true}) && t.Decide(0.2f) == Do::FOLLOW);
+	t.HostFailed(5);
+	for (double now = 5; now < 20; now += 0.1f) {
+		KT1_CHECK(!t.Announced(1, {2, {10, 5}, true}) && !t.Announced(1, {2, {10, 5}, false}));
+		t.Heard(1, At({10, 5}), now);
+		KT1_CHECK(t.Decide(now) == Do::LEAD);
+	}
+	t.Joined(3);
+	KT1_CHECK(t.MayBegin(5.1f));
+
+	// but when others play with it, it is there: this player tries for a while, and then knows that it is out of the match
+	Takeover out({2}, {{1}, {2}, {3}}, 1, {10, 0}, 0);
+	double now = 0;
+	int tries = 0;
+	for (; now < 100 && out.Decide(now) != Do::LATE; now += 0.1f) {
+		out.Heard(3, {2, {40, 0}, true}, now);
+		if (out.Announced(1, {2, {10, 5}, true})) {
+			++tries;
+			now += 5;
+			out.HostFailed(now);
+		}
+		KT1_CHECK(out.Decide(now) != Do::LEAD);
+	}
+	KT1_CHECK_MSG(tries > 2 && now > 20 && now < 45, std::to_string(tries) + " tries, " + std::to_string(now) + " s");
+}

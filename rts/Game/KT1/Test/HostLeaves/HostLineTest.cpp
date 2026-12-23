@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <random>
+#include <set>
 
 using namespace KT1::Core::HostLeaves;
 using Do = HostLine::Do;
@@ -41,7 +42,9 @@ struct Node {
 	int32_t on = 0;                     // whose line that is
 	double knocked = 0, lastDue = 0;
 	Do last = Do::NOTHING;
-	int lost = 0, redirected = 0;
+	int lost = 0, redirected = 0, followed = 0;
+	std::set<int32_t> closedTo;         // who cannot connect to a server here, though letters come through
+	double hearsSince = 0;              // the first host, without a break
 };
 
 struct World {
@@ -55,6 +58,7 @@ struct World {
 	HostLine::Rules rules;
 	bool tellsClosed = true;            // whether a closed port is reported (a firewall may swallow it)
 	bool orders = true;
+	int early = 0;                      // takeovers while another player had the living host back
 
 	World(uint32_t seed, int count, double lateS, double loss, HostLine::Rules rules = {120, 30, 60}): random(seed), nodes(count), lateS(lateS), loss(loss), rules(rules) {
 		Server& s = servers[0];
@@ -88,7 +92,11 @@ struct World {
 	}
 	bool Reaches(const Node& a, const Node& b) const {
 		if (a.cut || b.cut || !a.alive || !b.alive) return false;
-		return !(a.noHost && b.line == nullptr) && !(b.noHost && a.line == nullptr);
+		return !(a.noHost && b.line == nullptr) && !(b.noHost && a.line == nullptr) && !b.closedTo.contains(a.id);
+	}
+	void Lose(Node& n, bool lost) {
+		n.noHost = lost;
+		if (!lost) n.hearsSince = now;
 	}
 
 	void Kill(int32_t id) {
@@ -150,6 +158,7 @@ struct World {
 	}
 	void Lead(Node& n) {
 		const int32_t left = n.line->Left();
+		for (const Node& o : nodes) early += left == 0 && o.id != n.id && o.line != nullptr && o.on == 0 && Reaches(o, nodes[0]) && now - o.hearsSince > 2 * KNOCK_S + 2 * lateS;
 		if (n.line->Fresh()) for (const Mail& m : n.down) n.line->Rest(m.bytes);
 		Server s;
 		s.host = n.id;
@@ -201,6 +210,7 @@ struct World {
 				n.up.clear();
 				n.lastDue = now;
 				if (n.last == Do::FOLLOW) {
+					++n.followed;
 					if (!line.List().End().Begun()) n.played.clear();
 					n.up.push_back({now + Chance() * lateS, line.Hello()});
 				} else ++n.redirected;
@@ -352,6 +362,69 @@ KT1_CASE("HOSTLEAVES-OWNLINE", "a player whose own line to the host is broken ta
 	c.For(20);
 	KT1_CHECK_EQ(c.Leaders(), 1);
 	KT1_CHECK(c.nodes[3].on == 3 && c.nodes[1].on == 0 && c.nodes[2].on == 0);
+}
+
+KT1_CASE("HOSTLEAVES-BACK", "the host lives: whoever has its line back stops the takeover, and those who hear it stay with it") {
+	for (uint32_t seed = 1; seed <= 60; ++seed) {
+		const std::string where = "seed " + std::to_string(seed);
+		World w(seed, 3 + seed % 4, 0.1f, seed % 2 == 0 ? 0.3f : 0, {10, 30, 60});
+		w.For(3);
+		std::vector<double> back(w.nodes.size(), 0);     // when each has the host again; 0: its line never broke
+		for (std::size_t i = 1; i < back.size(); ++i) if (i > 1 || seed % 3 == 0) {
+			w.Lose(w.nodes[i], true);
+			back[i] = w.now + 9 + 8 * w.Chance();
+		}
+		for (const double end = w.now + 20; w.now < end; w.Tick())
+			for (std::size_t i = 1; i < back.size(); ++i) if (w.nodes[i].noHost && w.now >= back[i]) w.Lose(w.nodes[i], false);
+		w.For(20);
+		if (seed % 3 != 0) KT1_CHECK_MSG(w.Leaders() == 0, where + ": a takeover, though player 1 heard the host all the time");
+		if (seed % 2 != 0) KT1_CHECK_MSG(w.early == 0, where + ": a takeover, though a player had the host back");
+		for (const Node& n : w.nodes) KT1_CHECK_MSG(n.line == nullptr || (n.lost == 0 && !n.line->Halted()), where + ": player " + std::to_string(n.id) + " does not play on");
+		if (w.Leaders() == 0) w.Same(testCase, where);
+		if (testCase.Failed()) return;
+	}
+}
+
+KT1_CASE("HOSTLEAVES-CLOSED", "the best player's server cannot be reached, though its letters arrive: the others go on with the next one") {
+	for (uint32_t seed = 1; seed <= 40; ++seed) {
+		const std::string where = "seed " + std::to_string(seed);
+		const auto Play = [&](int32_t closed, const std::set<int32_t>& to) {
+			auto w = std::make_unique<World>(seed, 4 + seed % 3, 0.1f, 0.05f);
+			if (closed > 0) w->nodes[closed].closedTo = to;
+			w->For(4);
+			w->Kill(0);
+			w->Until([&] { return w->Leaders() > 0; });
+			return w;
+		};
+		const int32_t best = Play(0, {})->Current()->host;    // who leads with this seed
+		std::set<int32_t> all;
+		for (int32_t i = 1; i < 4 + static_cast<int32_t>(seed % 3); ++i) if (i != best) all.insert(i);
+		auto w = Play(best, all);
+		KT1_CHECK_EQ(w->Current()->host, best);
+		const auto Together = [&] {     // all but that one, on one server
+			int32_t on = -1;
+			for (const int32_t id : all) {
+				const Node& n = w->nodes[id];
+				if (n.on == best || n.on == 0 || (on >= 0 && n.on != on) || n.line->Halted()) return false;
+				on = n.on;
+			}
+			return true;
+		};
+		const double took = w->Until(Together);
+		KT1_CHECK_MSG(took >= 0 && took < 12, where + ": " + std::to_string(took) + " s");
+		w->For(100);
+		KT1_CHECK_MSG(Together(), where + ": they did not stay together");
+		for (const int32_t id : all) KT1_CHECK_MSG(w->nodes[id].followed <= 3, where + ": " + std::to_string(w->nodes[id].followed) + " changes of host");
+		w->Kill(best);
+		w->Same(testCase, where);
+
+		// one of the others can reach it: they are a match, and nobody waits for ever
+		all.erase(all.begin());
+		auto half = Play(best, all);
+		half->For(60);
+		for (const Node& n : half->nodes) if (n.alive) KT1_CHECK_MSG(n.lost > 0 || !n.line->Halted(), where + ": player " + std::to_string(n.id) + " waits for ever");
+		if (testCase.Failed()) return;
+	}
 }
 
 KT1_CASE("HOSTLEAVES-LOADING", "the host leaves while the match loads: all who still load are waited for, and hear everything again") {
