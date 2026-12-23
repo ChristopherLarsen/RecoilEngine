@@ -295,6 +295,33 @@ KT1_RATE_CASE("SHOTT-HEAD-RING", "only the head that survives ring wrap takes ov
 	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 0.0f);
 }
 
+KT1_RATE_CASE("SHOTT-OWN-CUTOFFS", "a layered look has no bands: each part is drawn up to its own cut-off and no further, in the overview too") {
+	// PARITY: faf-re CEfxTrailEmitter.cpp:71-94 (cut-off 0 or less: never; the boundary itself is drawn)
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = rig.config.recipes[0];
+	r.layered = true;
+	r.ribbon.has_cutoff = r.puffs.layer_cutoff = true;
+	r.ribbon.cutoff = 20000.0f;
+	r.puffs.cutoff = 10000.0f;
+	r.body.cutoff = 15000.0f;
+	InitFollower(rig.state, rig.config, 1024);
+	rig.Shot(0);
+	const auto drawn = [&](float height) {                                      // body, puffs, ribbon over half a second
+		rig.camera.y = 100.0f + height;                                          // the shot flies 100 up: its view depth
+		const auto before = rig.state.stats;
+		for (int i = 0; i < testCase.StepsPerSecond() / 2; ++i) rig.Step();
+		const auto& after = rig.state.stats;
+		return (after.bodies > before.bodies ? 1 : 0) + (after.puffs > before.puffs ? 2 : 0) + (after.segments > before.segments ? 4 : 0);
+	};
+	KT1_CHECK(drawn(500.0f) == 7);
+	KT1_CHECK(drawn(10000.0f) == 7);                                          // past every band (6000)
+	KT1_CHECK(drawn(10001.0f) == 5);
+	KT1_CHECK(drawn(15000.0f) == 5);
+	KT1_CHECK(drawn(15001.0f) == 4);
+	rig.config.recipes[0].body.cutoff = -1.0f;
+	KT1_CHECK(drawn(1.0e6f) % 2 == 1);
+}
+
 KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts anew when it returns") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotSample& m = rig.Shot(0);
@@ -734,4 +761,36 @@ KT1_CASE("SHOTT-WEAPON-WIDTH", "a weapon's own width sets its core ribbon; none 
 		KT1_CHECK(Near(own->core.slots[i].shape[0], 3.0f * base->core.slots[i].shape[0]));
 		KT1_CHECK(Near(own->core.slots[i].shape[1], 3.0f * base->core.slots[i].shape[1]));
 	}
+}
+
+KT1_RATE_CASE("SHOTT-REMNANT-BEAM", "a remnant's strike is one strip in each of its two looks, end to end; without the looks or with shots off, none") {
+	Rig rig(testCase.StepsPerSecond());
+	KT1::Core::Fx::RemnantBeam beam;
+	beam.unit = 7;
+	beam.from = {10.0f, 20.0f, 30.0f};
+	beam.to = {110.0f, 5.0f, 60.0f};
+	LayRemnantBeam(rig.state, rig.In(), beam);     // the fixture's config has neither look
+	for (const NamedRibbons& n : rig.state.ribbons) KT1_CHECK_EQ(n.core.used, 0);
+	for (const char* name : {"fx8_lightning", "fx8_lightning2"}) rig.config.ribbon_looks.push_back({name, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	rig.step = 40;
+	rig.setting = Plan::Setting::None;
+	LayRemnantBeam(rig.state, rig.In(), beam);
+	KT1_CHECK_EQ(rig.Ribbons("fx8_lightning")->core.used, 0);
+	rig.setting = Plan::Setting::Short;
+	LayRemnantBeam(rig.state, rig.In(), beam);
+	for (const char* name : {"fx8_lightning", "fx8_lightning2"}) {
+		const auto& pool = rig.Ribbons(name)->core;
+		KT1_CHECK_EQ(pool.used, 1);
+		const auto& strip = pool.slots[0];
+		KT1_CHECK(strip.p0t[0] == 10.0f && strip.p0t[1] == 20.0f && strip.p1t[0] == 110.0f && strip.p1t[2] == 60.0f);
+		KT1_CHECK(Near(strip.p0t[3], rig.In().simNow) && strip.p0t[3] == strip.p1t[3]);
+		KT1_CHECK(strip.shape[0] > 0.0f && strip.shape[2] == 0.2f);
+		KT1_CHECK_EQ(strip.continued, 1.0f);
+	}
+	KT1_CHECK(rig.Ribbons("fx8_lightning")->core.slots[0].shape[0] > rig.Ribbons("fx8_lightning2")->core.slots[0].shape[0]);
+	rig.step = 45;
+	LayRemnantBeam(rig.state, rig.In(), beam);
+	const auto& two = rig.Ribbons("fx8_lightning")->core;
+	KT1_CHECK(two.used == 2 && two.slots[0].shape[3] != two.slots[1].shape[3]);
 }

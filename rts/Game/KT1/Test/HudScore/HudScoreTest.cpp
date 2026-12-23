@@ -32,6 +32,19 @@ KT1_CASE("HUD-SCORE-COMBINE", "SCO-001 spending, nonnegative fighting, command k
 	KT1_CHECK_EQ(StatsIndex(7), 6u);
 }
 
+KT1_CASE("HUD-SCORE-CLOSED", "MR3: a beaten army's score closes at the first 30 s pass more than 15 s after the defeat") {
+	KT1_CHECK_EQ(ClosingFrame(0, 30), 900);
+	KT1_CHECK_EQ(ClosingFrame(449, 30), 900);
+	KT1_CHECK_EQ(ClosingFrame(450, 30), 1800);      // the wait has to be over before the pass, not with it
+	KT1_CHECK_EQ(ClosingFrame(1000, 30), 1800);
+	KT1_CHECK(!Closed(OPEN, 99999) && !Closed(900, 900) && Closed(900, 901));
+	const std::vector<int32_t> frames = {0, 450, 900, 1350, 1800};   // the last one is the running entry
+	const auto at = [&frames](size_t i) { return frames[i]; };
+	KT1_CHECK_EQ(ClosedIndex(frames.size(), 900, at), 2u);
+	KT1_CHECK_EQ(ClosedIndex(frames.size(), 1800, at), 3u);
+	KT1_CHECK_EQ(ClosedIndex(1, 900, at), 0u);
+}
+
 KT1_CASE("HUD-SCORE-LIVE", "use the current totals without counting or duplicating a running sample") {
 	KT1::Core::Front::ScoreArmy army;
 	army.AppendSnapshot({.time = 1, .metalUsed = 7}, true);
@@ -108,10 +121,10 @@ KT1_CASE("HUD-SCORE-FIGURES", "income excludes reclaim, requests count at an emp
 	const auto income = Figure(e, Mode::Income, false);
 	KT1_CHECK_EQ(income.value(), 10.0f);
 	const auto emptyNet = Figure(e, Mode::Net, false);
-	KT1_CHECK_EQ(emptyNet.value(), -2.0f);
+	KT1_CHECK_EQ(emptyNet.value(), -5.0f);   // PARITY: lua.nx2 lua/sim/score.lua:121, 131: income without reclaim
 	e.store = 1.0f;
 	const auto stockedNet = Figure(e, Mode::Net, false);
-	KT1_CHECK_EQ(stockedNet.value(), 11.0f);
+	KT1_CHECK_EQ(stockedNet.value(), 8.0f);
 }
 
 KT1_CASE("HUD-SCORE-MATCH-LINE", "existing share labels, map dimensions, ranked state and unknown options") {

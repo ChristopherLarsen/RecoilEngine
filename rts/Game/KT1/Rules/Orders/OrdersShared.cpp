@@ -410,6 +410,11 @@ void ReadTurnPrefix(const CUnit& unit, Core::Orders::TurnUnit& out) {
 	Core::Orders::ReadPrefix(out, QueueOf(unit), ViewOf);
 }
 
+bool ReadTurnFront(const CUnit& unit, const Core::Orders::DefFacts* def, Core::Orders::TurnUnit& out) {
+	return Core::Orders::ReadFrontOrPrefix(out, QueueOf(unit), ViewOf,
+		[def](const Core::Orders::OrderView& front) { return Core::Orders::FrontIsEnough(front, def); });
+}
+
 void ReadQueue(int unit, int max, std::vector<Core::Orders::OrderView>& out) {
 	out.clear();
 	const CUnit* u = unitHandler.GetUnit(unit);

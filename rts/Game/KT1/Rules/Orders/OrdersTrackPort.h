@@ -16,6 +16,8 @@ namespace KT1::Orders {
 
 // what the walk reads of a unit, now; false: no such unit
 bool ReadTrackFacts(Core::Orders::UnitId unit, Core::Orders::TrackFacts& out);
+// the same with its front order already read; nullptr: it has none
+bool ReadTrackFacts(Core::Orders::UnitId unit, const Core::Orders::OrderView* front, Core::Orders::TrackFacts& out);
 
 class EngineProbeWorld final : public Core::Orders::ProbeWorld {
 public:

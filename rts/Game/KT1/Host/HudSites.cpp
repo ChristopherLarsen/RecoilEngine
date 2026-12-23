@@ -191,7 +191,7 @@ static int PulledDeposit(const std::vector<C::Deposit>& all, float x, float z, f
 Site Snap(int def, float x, float z, int facing) {
 	const float cell = Cell();
 	const bool point = NeedsPoint(def), hydro = NeedsHydrocarbon(def);
-	const bool fine = !point && !hydro && Is(def, "supcom_footprint_squares");
+	const bool fine = Is(def, "supcom_footprint_squares");
 	Site out{x, 0.0f, z, def, facing};
 	if (point || hydro) {                                                             // gamedata/deposit_cells.lua Place
 		const auto& all = hydro ? Deposits().hydrocarbon : Deposits().mass;
@@ -204,10 +204,7 @@ Site Snap(int def, float x, float z, int facing) {
 		}
 	}
 	const auto* d = Def(def);
-	const auto* k = HudUnits::Find(def);
-	const int xsize = d == nullptr ? 0 : d->xsize, zsize = d == nullptr ? 0 : d->zsize;
-	const P::Size skirt = d == nullptr || k == nullptr ? P::Size{} : P::Place(*k, xsize, zsize, 0);
-	C::SnapKind(x, z, xsize, zsize, skirt.w, skirt.h, facing, cell, fine, out.x, out.z);   // the ghost stands where the rule and the engine build
+	C::SnapKind(x, z, d == nullptr ? 0 : d->xsize, d == nullptr ? 0 : d->zsize, facing, cell, fine, out.x, out.z);   // the ghost stands where the rule and the engine build
 	out.y = HudUnits::Height(out.x, out.z);
 	return out;
 }

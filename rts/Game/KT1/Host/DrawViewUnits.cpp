@@ -5,6 +5,7 @@
 #include "DrawView.h"
 
 #include <algorithm>
+#include <cassert>
 #include <iterator>
 #include <utility>
 #include <variant>
@@ -100,22 +101,38 @@ void ReadInSight(const CUnit& u, UnitStatus& out) {
 	out.maxHealth = scale * u.maxHealth;
 }
 
+// The class of a unit and of its command AI follow from its type (CUnitHandler::NewUnit, CUnitLoader::NewCommandAI), so the
+// type is asked first: a cast that fails costs more than the rest of a full read, and nearly every unit fails all three.
+const CFactoryCAI* FactoryOrders(const CUnit& u) {
+	const auto* ai = u.unitDef->IsFactoryUnit() ? dynamic_cast<const CFactoryCAI*>(u.commandAI) : nullptr;
+	assert(ai == dynamic_cast<const CFactoryCAI*>(u.commandAI));
+	return ai;
+}
+
+const CUnit* BeingMade(const CUnit& u) {
+	const CUnit* made = nullptr;
+	const UnitDef* ud = u.unitDef;
+	if (const CBuilder* builder = ud->IsBuilderUnit() ? dynamic_cast<const CBuilder*>(&u) : nullptr; builder != nullptr) made = builder->curBuild;
+	if (made == nullptr) {
+		if (const CFactory* factory = ud->IsFactoryUnit() ? dynamic_cast<const CFactory*>(&u) : nullptr; factory != nullptr) made = factory->curBuild;
+	}
+	assert(ud->IsBuilderUnit() || dynamic_cast<const CBuilder*>(&u) == nullptr);
+	assert(ud->IsFactoryUnit() || dynamic_cast<const CFactory*>(&u) == nullptr);
+	return made;
+}
+
 // GetUnitIsCloaked, GetUnitIsBuilding, GetUnitCommands
 void ReadOrders(const CUnit& u, UnitStatus& out) {
 	out.hasOrders = true;
 	out.cloaked = u.isCloaked;
 	out.active = u.activated;
 
-	const CUnit* made = nullptr;
-	if (const CBuilder* builder = dynamic_cast<const CBuilder*>(&u); builder != nullptr) made = builder->curBuild;
-	if (made == nullptr) {
-		if (const CFactory* factory = dynamic_cast<const CFactory*>(&u); factory != nullptr) made = factory->curBuild;
-	}
+	const CUnit* made = BeingMade(u);
 	out.building = made != nullptr;
 	if (made != nullptr) out.buildTarget = made->id;
 
 	if (u.commandAI == nullptr) return;
-	const CFactoryCAI* factoryAI = dynamic_cast<const CFactoryCAI*>(u.commandAI);
+	const CFactoryCAI* factoryAI = FactoryOrders(u);
 	const auto& queue = (factoryAI == nullptr) ? u.commandAI->commandQue : factoryAI->newUnitCommands;
 	out.commandCount = static_cast<int>(queue.size());
 	out.idle = u.buildProgress >= 1.0f && queue.empty();
@@ -170,6 +187,11 @@ bool DrawView::TeamColour(int team, float (&rgba)[4]) const {
 
 float DrawView::GroundHeight(float x, float z) const { return CGround::GetHeightReal(x, z, false); }
 
+float DrawView::GroundTop() const {
+	constexpr float ROUNDING = 1.0f;   // DESIGN: elmos over the highest corner, more than the blend between corners can round up
+	return readMap->GetUnsyncedMaxHeight() + ROUNDING;
+}
+
 bool DrawView::HasLuaRulesUnitInSphere(const float3& centre, float radius, int excluded) const {
 	// LuaRules has full read access. The original query uses a planar rectangle at each unit's base
 	// position, then checks its true midpoint. The game's Spring wrapper discards fake contacts.
@@ -214,6 +236,13 @@ bool DrawView::FireClock(int id, float& done) const {
 		if (Core::UnitScript::ReloadProgress(left, w->reloadTime, u->reloadSpeed, done)) return true;
 	}
 	return false;
+}
+
+bool DrawView::SeenDefId(int id, int& defId) const {   // KT1 hot
+	const CUnit* u = SeenUnit(id);
+	if (u == nullptr) return false;
+	defId = ViewerRules::DefId(*u);
+	return true;
 }
 
 bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
@@ -270,7 +299,7 @@ bool DrawView::UnitCommands(int id, int max, std::vector<CommandView>& out) cons
 	out.clear();
 	const CUnit* u = SeenUnit(id);
 	if (u == nullptr || !ViewerRules::ReadsAsAlly(*u) || u->commandAI == nullptr) return false;
-	const CFactoryCAI* factoryAI = dynamic_cast<const CFactoryCAI*>(u->commandAI);
+	const CFactoryCAI* factoryAI = FactoryOrders(*u);
 	const auto& queue = (factoryAI == nullptr) ? u->commandAI->commandQue : factoryAI->newUnitCommands;
 	for (const Command& c : queue) {
 		if (max >= 0 && static_cast<int>(out.size()) >= max) break;

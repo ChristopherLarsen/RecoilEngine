@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
+#include "Game/KT1/Core/Move/CrossField.h" // KT1 hook: march cost
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -50,6 +51,7 @@
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Core/Move/ShipDepth.h" // KT1 hook: how near a shore a naval class may come (parity row MO5a)
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
@@ -60,6 +62,7 @@
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SupComMatch.h"
 #include "System/Log/ILog.h"
 #include "SupComPushCap.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
@@ -318,58 +321,58 @@ CONFIG(bool, SupComYieldLog).defaultValue(false).description("supcom: log each m
 static bool yieldLogSquares = false;
 
 CONFIG(bool, SupComMakeWay).defaultValue(true).description("supcom: SupComGroundMoveType units line up with a gap their own width instead of stopping at its edge, and make way faster (PTH-002, PTH-004); 0 behaves as before.");
-static bool MakeWayOn() { static const bool on = SupComSimSwitch::Get("SupComMakeWay", true); return on; }
+static bool MakeWayOn() { static const SupComSimSwitch::Switch on{"SupComMakeWay", true}; return on; }
 // pathing fix 2026-11-25 (game docs/engine/PATHING-ROOT-CAUSE.md cause 5): a structure step the engine's footprint refuses is refused
-static bool OneFootprintOn() { static const bool on = SupComSimSwitch::Get("SupComOneFootprint", true); return on; }
+static bool OneFootprintOn() { static const SupComSimSwitch::Switch on{"SupComOneFootprint", true}; return on; }
 CONFIG(bool, SupComGoRound).defaultValue(true).description("supcom: an idle unit is never displaced: a mover goes round it where there is a way and otherwise stops (no make-way, no push, no walk-back) (PTH-006 v8 R3, PTH-002 v5 R3a, owner decision 2026-11-24); 0 asks the idle unit to make way, as before.");
-static bool GoRoundOn() { static const bool on = SupComSimSwitch::Get("SupComGoRound", true); return on; }
+static bool GoRoundOn() { static const SupComSimSwitch::Switch on{"SupComGoRound", true}; return on; }
 // pathing fix 4 (L11397/L11398: PTH-003-C/E/F pass only with supcompushback=0): with the MOV-021 R1 push back a unit refused at a
 // corner loses ground, its next step succeeds and cleared the refusal count, so the corner steering (scBlockedFrames > 0) was
 // dropped and it drove into the same corner again. The count now clears only once the unit is a square away from where it was
 // refused (switch SupComBlockMemory, default 1)
-static bool PushFromMoversOn() { static const bool on = SupComSimSwitch::Get("SupComPushFromMovers", true); return on; }
+static bool PushFromMoversOn() { static const SupComSimSwitch::Switch on{"SupComPushFromMovers", true}; return on; }
 // pathing fix 6 (L11534: MOV-007-C/D, PTH-004-F, PTH-006-E): the MOV-021 R1 push back is for contact with an object (a unit or a
 // structure: MOV-007 v3 edge cases, MEV-25); a step refused by impassable terrain or the map edge is MOV-007 R2/R3 alone (no move,
 // speed 0, restart at v_restart), switch SupComTerrainNoPushBack, default 1. A unit pressed against the same obstacle gets one push
 // back, not one per refused step: while it is refused again within a square of where it was last refused (SupComBlockMemory) it
 // stays put, so a mover at a held gap comes to rest instead of rocking back and forth (switch SupComPushBackOnce, default 1)
-static bool TerrainNoPushBackOn() { static const bool on = SupComSimSwitch::Get("SupComTerrainNoPushBack", true); return on; }
-static bool PushBackOnceOn() { static const bool on = SupComSimSwitch::Get("SupComPushBackOnce", true); return on; }
+static bool TerrainNoPushBackOn() { static const SupComSimSwitch::Switch on{"SupComTerrainNoPushBack", true}; return on; }
+static bool PushBackOnceOn() { static const SupComSimSwitch::Switch on{"SupComPushBackOnce", true}; return on; }
 // pathing fix 7 (L11551: MOV-007-D still -0.42 on the next step, PTH-004-F/PTH-006-E movers at a held gap never still): a step refused
 // by a unit gets no MOV-021 R1 push back either: MOV-007 v3 case D (a parked unit in the way, removed after the first blocked step)
 // restarts at v_restart on the next step, and contact between units is MOV-021 R3 separation (R1: no push back for a unit already
 // being pushed). The R1 push back is for a structure (MOV-021-A). Switch SupComPushBackStructOnly, default 1
-static bool PushBackRecheckOn() { static const bool on = SupComSimSwitch::Get("SupComPushBackRecheck", true); return on; }
-static bool PushBackStructOnlyOn() { static const bool on = SupComSimSwitch::Get("SupComPushBackStructOnly", true); return on; }
+static bool PushBackRecheckOn() { static const SupComSimSwitch::Switch on{"SupComPushBackRecheck", true}; return on; }
+static bool PushBackStructOnlyOn() { static const SupComSimSwitch::Switch on{"SupComPushBackStructOnly", true}; return on; }
 // pathing fix 7 (L11551 PTH-002-D: a mover went through the footprint of a standing enemy in a one-cell gap and reached the goal):
 // MOV-007 v3 R1, space occupied by a unit is blocked. A unit in contact with a standing unit (last collision pass) is refused a step
 // towards it; a step away from it or along it is taken (MOV-021 R2: it can leave). Switch SupComStandingBlocks, default 1
-static bool StandingKeepHalfOn() { static const bool on = SupComSimSwitch::Get("SupComStandingKeepHalf", true); return on; }
-static bool HeadOnSlideOn() { static const bool on = SupComSimSwitch::Get("SupComStandingHeadOnSlide", true); return on; }
-static bool StandingSlideOnceOn() { static const bool on = SupComSimSwitch::Get("SupComStandingSlideOnce", true); return on; }
-static bool StandingBlocksOn() { static const bool on = SupComSimSwitch::Get("SupComStandingBlocks", true); return on; }
-static bool BlockMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComBlockMemory", true); return on; }
+static bool StandingKeepHalfOn() { static const SupComSimSwitch::Switch on{"SupComStandingKeepHalf", true}; return on; }
+static bool HeadOnSlideOn() { static const SupComSimSwitch::Switch on{"SupComStandingHeadOnSlide", true}; return on; }
+static bool StandingSlideOnceOn() { static const SupComSimSwitch::Switch on{"SupComStandingSlideOnce", true}; return on; }
+static bool StandingBlocksOn() { static const SupComSimSwitch::Switch on{"SupComStandingBlocks", true}; return on; }
+static bool BlockMemoryOn() { static const SupComSimSwitch::Switch on{"SupComBlockMemory", true}; return on; }
 // PTH-008-E (f4af72130a, L15219): round a wall row's end the planner (1 x 1 footprint) hugs the end square, and the tank's
 // 2 x 2 footprint is refused by it every other frame; a frame that moves reset the count of structure refusals, so the
 // handover to the engine's slide (STRUCT_HANDOVER_FRAMES) never came and the order ran out at the corner. With this switch
 // the count is kept while the unit stays within a square of where it was refused (switch SupComStructMemory, default 1)
-static bool StructMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComStructMemory", true); return on; }
+static bool StructMemoryOn() { static const SupComSimSwitch::Switch on{"SupComStructMemory", true}; return on; }
 // AI-005-F (L16438, tank 23393 for 65 s at a factory's edge): a unit whose engine footprint already overlaps a structure (it rolled
 // off the pad along the factory's side) had every step refused by UpdatePos (the centre square's footprint is on the structure),
 // the step away from it too, and the corner search's lines all started on that square, so none was open. A step away from every
 // structure it overlaps is taken, and the corner search lets lines leave the start square. Switch SupComStructEscape, default 1
-static bool TerrainEscapeOn() { static const bool on = SupComSimSwitch::Get("SupComTerrainEscape", true); return on; }
-static bool StructEscapeOn() { static const bool on = SupComSimSwitch::Get("SupComStructEscape", true); return on; }
-static bool StructCornerOn() { static const bool on = SupComSimSwitch::Get("SupComStructCorner", true); return on; }
+static bool TerrainEscapeOn() { static const SupComSimSwitch::Switch on{"SupComTerrainEscape", true}; return on; }
+static bool StructEscapeOn() { static const SupComSimSwitch::Switch on{"SupComStructEscape", true}; return on; }
+static bool StructCornerOn() { static const SupComSimSwitch::Switch on{"SupComStructCorner", true}; return on; }
 // pathing fix 4: an idle unit is not pushed into another obstacle (game docs/engine/PATHING-ROOT-CAUSE.md, hand-over finding)
-static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
+static bool IdleNoPushInOn() { static const SupComSimSwitch::Switch on{"SupComIdleNoPushIn", true}; return on; }
 // exact reuse of the footprint water line step (AdjustPosToWaterLine); mod option supcomwaterlinememo, default on
-static bool WaterLineMemoOn() { static const bool on = SupComSimSwitch::Get("SupComWaterLineMemo", true); return on; }
+static bool WaterLineMemoOn() { static const SupComSimSwitch::Switch on{"SupComWaterLineMemo", true}; return on; }
 // per unit id, the last water line step that changed the direction vectors at most. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
 // not saved. An entry left by an earlier unit with the same id is harmless: the step is a function of the words and heights only.
 // Read and written only in the single-threaded ground update (UpdateGround, the skid step).
 namespace {
-	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; bool valid = false; };
+	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false; };   // match: another match has other heights
 	std::vector<WaterLineMemo> waterLineMemos;
 }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -382,21 +385,21 @@ static constexpr float LINEUP_STEP = 0.25f;
 static constexpr float YIELD_LOOKAHEAD_FRAMES = 20.0f;
 
 CONFIG(bool, SupComPathSmooth).defaultValue(false).description("supcom: 1 makes SupComGroundMoveType units steer to the furthest waypoint ahead they reach in a straight line over open ground, clear of walls and structures, not the engine's 8-direction grid path (PTH-001 B and I); default 0 (off: it still costs PTH-002-A and PTH-004-D) follows the waypoints as before.");
-static bool PathSmoothOn() { static const bool on = SupComSimSwitch::Get("SupComPathSmooth", false); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
+static bool PathSmoothOn() { static const SupComSimSwitch::Switch on{"SupComPathSmooth", false}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // path smoothing: waypoints looked ahead, and frames between re-checks of the target (PLACEHOLDER)
 static constexpr int SMOOTH_LOOKAHEAD = 32;
 static constexpr int SMOOTH_RECHECK_FRAMES = 8;
 
 CONFIG(bool, SupComExactGoal).defaultValue(true).description("supcom: a SupComGroundMoveType unit's move ends at its goal when its own footprint fits there; the engine widens the arrival radius by the footprint radius whenever its wider move class does not fit (PTH-001-F, PTH-003); 0 widens as before.");
-static bool ExactGoalOn() { static const bool on = SupComSimSwitch::Get("SupComExactGoal", true); return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
+static bool ExactGoalOn() { static const SupComSimSwitch::Switch on{"SupComExactGoal", true}; return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 
 CONFIG(bool, SupComCrowdArrive).defaultValue(true).description("supcom: a SupComGroundMoveType unit in a crowd keeps driving to its goal for a while before its order counts as arrived outside the goal radius (the engine ends it when it touches a unit near the goal, or widens the radius while it waits) (PTH-004 A and B); 0 arrives as before.");
-static bool CrowdArriveOn() { static const bool on = SupComSimSwitch::Get("SupComCrowdArrive", true); return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
+static bool CrowdArriveOn() { static const SupComSimSwitch::Switch on{"SupComCrowdArrive", true}; return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 // the longest an order's early arrivals are held back in all (PLACEHOLDER: under PTH-004's stuck.time plus stuck.recover)
 static constexpr int CROWD_MAX_FRAMES = GAME_SPEED * 5;
 
 // PTH-008 v4 R4, R4b, R4c, R4e (SF-PTH-8 cases D, D2, D3): a goal covered by standing units. Switch SupComCoveredGoal, default 1
-static bool CoveredGoalOn() { static const bool on = SupComSimSwitch::Get("SupComCoveredGoal", true); return on; }
+static bool CoveredGoalOn() { static const SupComSimSwitch::Switch on{"SupComCoveredGoal", true}; return on; }
 static constexpr int COVERED_NONE = 0;
 static constexpr int COVERED_CROSS = 1;
 static constexpr int COVERED_STOP = 2;
@@ -409,7 +412,7 @@ static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a c
 static constexpr float COVER_CROSS_CLEAR = 0.5f * SQUARE_SIZE;    // DESIGN: the stop beyond the crowd keeps this clear of its footprints
 static constexpr float COVER_ROUTE_START = 2.0f * SQUARE_SIZE;    // DESIGN: the way round a crowd to its clear goal is chosen this near its circle
 static constexpr float COVER_CROSS_RADIUS = 0.5f * SQUARE_SIZE;   // DESIGN: the arrival radius at that stop
-static bool CoverCrossOn() { static const bool on = SupComSimSwitch::Get("SupComCoverCross", true); return on; }
+static bool CoverCrossOn() { static const SupComSimSwitch::Switch on{"SupComCoverCross", true}; return on; }
 // DESIGN: the lanes tried through the goal, 22.5 degrees apart (a lane is a line, so 8 cover every direction)
 static constexpr float COVER_LANES[8][2] = {
 	{1.0f, 0.0f}, {0.92387953f, 0.38268343f}, {0.70710678f, 0.70710678f}, {0.38268343f, 0.92387953f},
@@ -431,10 +434,10 @@ static void FootHalf(const CUnit* u, float& hx, float& hz)
 static float CrowdHalfWidth(const CUnit* u) { return std::max(u->xsize, u->zsize) * SQUARE_SIZE * 0.5f; }
 
 CONFIG(bool, SupComGapQueue).defaultValue(true).description("supcom: at a gap their own width, SupComGroundMoveType units pass one at a time in the order they arrive: each keeps a footprint of room behind the unit queued before it instead of pushing in beside it (PTH-002 R2, case A; PTH-004-A); 0 crowds the gap as before.");
-static bool GapQueueOn() { static const bool on = SupComSimSwitch::Get("SupComGapQueue", true); return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
+static bool GapQueueOn() { static const SupComSimSwitch::Switch on{"SupComGapQueue", true}; return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 
 // PTH-002 v8 R9: of two movers crossing, the second to arrive slows and lets the first by, whatever their weights
-static bool CrossYieldOn() { static const bool on = SupComSimSwitch::Get("SupComCrossYield", true); return on; }
+static bool CrossYieldOn() { static const SupComSimSwitch::Switch on{"SupComCrossYield", true}; return on; }
 static constexpr float CROSS_MAX_COS = 0.71f;               // DESIGN: headings 45 to 135 degrees apart cross
 static constexpr float CROSS_MARGIN = SQUARE_SIZE * 0.25f;  // DESIGN: elmos beyond the two half footprints
 static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far before the conflict the second one starts to give way
@@ -442,12 +445,12 @@ static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top sp
 static constexpr float HEAD_ON_KEEP = 0.25f;                // DESIGN: of top speed, what the one that keeps its line brakes to (faster than SupComMover's limit, so the other still sees a mover)
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
-static bool YieldFineOn() { static const bool on = SupComSimSwitch::Get("SupComYieldFine", true); return on; }
+static bool YieldFineOn() { static const SupComSimSwitch::Switch on{"SupComYieldFine", true}; return on; }
 CONFIG(bool, SupComYieldReturn).defaultValue(false).description("supcom: an idle SupComGroundMoveType unit that made way for a mover (PTH-002 R3) goes back to its place once the mover has settled (R3a, pending the reference capture); 0 stays where it stepped to, as before.");
-static bool YieldReturnOn() { static const bool on = SupComSimSwitch::Get("SupComYieldReturn", false); return on; }
+static bool YieldReturnOn() { static const SupComSimSwitch::Switch on{"SupComYieldReturn", false}; return on; }
 static constexpr int YIELD_RETURN_DELAY_FRAMES = 30;   // DESIGN: PTH-002 v2 traffic.return_delay_max default 30 ticks: the mover has been at rest this long
 CONFIG(bool, SupComTurnGo).defaultValue(true).description("supcom: SupComGroundMoveType units with customParams.supcom_reverse_dist reverse to a goal behind them within that distance (else drive forwards), and units with customParams.supcom_turn_go_angle turn on the spot from rest until their heading is within that angle of their way before they move off; 0 (or no keys) keeps the engine's own reverse choice and moves off while turning, as before.");
-static bool TurnGoOn() { static const bool on = SupComSimSwitch::Get("SupComTurnGo", true); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
+static bool TurnGoOn() { static const SupComSimSwitch::Switch on{"SupComTurnGo", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // a unit joins the queue this far before the gap along its axis, elmos (PLACEHOLDER: SF-PTH-002 counts arrival 2 cells
 // before the wall face, 2.5 cells from the gap's centre)
 static constexpr float GAPQ_REACH = SQUARE_SIZE * 5.0f;
@@ -462,19 +465,19 @@ static constexpr float GAPQ_RESUME = 1.0f;
 static constexpr float GAPQ_MOUTH = 2.0f;
 // SupComGapPlugged: the path still leads through a plugged gap when its waypoint is within this of it. DESIGN
 static constexpr float GAPQ_PLUG_WAYPOINT = SQUARE_SIZE * 4.0f;
-static bool GapPluggedOn() { static const bool on = SupComSimSwitch::Get("SupComGapPlugged", true); return on; }
+static bool GapPluggedOn() { static const SupComSimSwitch::Switch on{"SupComGapPlugged", true}; return on; }
 // SupComGapQueueStructures (PTH-009 v2 R2, R3, cases B and C): a gap between structures where only one unit's engine footprint fits is
 // queued too, with that footprint (not the narrower profile box) as the room each unit takes
 // the width a unit takes in such a gap: its def's footprint. The unit's own xsize is one square for a small tank (L17577),
 // at which every 3-square gap looks wide enough for two. DESIGN
 static float StructGapWidth(const CUnit* u) { return std::max(u->unitDef->xsize, u->unitDef->zsize) * SQUARE_SIZE; }
-static bool StructGapOn() { static const bool on = SupComSimSwitch::Get("SupComGapQueueStructures", true); return on; }
+static bool StructGapOn() { static const SupComSimSwitch::Switch on{"SupComGapQueueStructures", true}; return on; }
 static constexpr int SGAP_MAX_LENGTH = 24;          // DESIGN: squares; a longer passage is a corridor, not a gap
 static constexpr int SGAP_SCAN_EVERY = 8;           // DESIGN: frames between looks ahead, spread over the units (cost)
 static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far along its way a unit looks for such a gap
 static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
 // SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
-static bool GapOpposedOn() { static const bool on = SupComSimSwitch::Get("SupComGapOpposed", true); return on; }
+static bool GapOpposedOn() { static const SupComSimSwitch::Switch on{"SupComGapOpposed", true}; return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
 // path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
@@ -489,10 +492,10 @@ static constexpr float BACKUP_MIN = 5.9f * SQUARE_SIZE; // and at least this (el
 static constexpr float HOVER_HEIGHT_DEFAULT = 0.24f * SQUARE_SIZE;   // elmos above the floor (terrain or water)
 static constexpr float HOVER_STEER_DEFAULT = 2.9f;                  // sideways grip, map units per second squared
 CONFIG(bool, SupComParityReverse).defaultValue(true).description("supcom: MOV-PAR M-4: units without supcom_reverse_angle back up to nearby goals behind them, turn forward for distant goals and back out of blocked turns. Start backing only below half speed. 0: the older supcom_reverse_dist rules.");
-static bool ParityReverseOn() { static const bool on = SupComSimSwitch::Get("SupComParityReverse", true); return on; }
+static bool ParityReverseOn() { static const SupComSimSwitch::Switch on{"SupComParityReverse", true}; return on; }
 
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
-static bool DirectCostOn() { static const bool on = SupComSimSwitch::Get("SupComDirectCost", true); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
+static bool DirectCostOn() { static const SupComSimSwitch::Switch on{"SupComDirectCost", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 static bool YieldLog() { static const bool on = configHandler->GetBool("SupComYieldLog"); return on; }
 // L20192 proof: one [SupComCover] line per frame for an active mover within COVER_CONTACT_REACH of its goal, and one per
 // classification (diagnosis; no effect on the game)
@@ -1134,11 +1137,10 @@ void CSupComGroundMoveType::KeepInsideMap()
 // The box a unit's step is tested with against the ground: its own footprint, but no more than its class's cells, which its path is
 // planned with (PARITY:CUnitMotion.cpp:2777, 2900-2917; parity rows MO5a and MO2a, Core/Move/ShipDepth.h)
 // KT1 crowd step cost, no result changes: 1 give-way distance test on the quad field's copies, 2 remembered gap tests,
-// 4 check each against the plain one and log a difference
+// 4 check each against the plain one and log a difference, 8 the give-way look leaves out who cannot cross (CrossField.h)
 static int CrowdFast()
 {
-	static const int fast = configHandler->GetInt("KT1CrowdFast");
-	return fast;
+	return KT1::Core::Move::matchSpeed.crowdFast;
 }
 
 static std::pair<float, float> TerrainBox(const MoveDef* md, float x, float z)
@@ -1277,8 +1279,9 @@ void CSupComGroundMoveType::ClipCollisionForce(float3& force) const
 {
 	// SupComNoDeeper (default 1 since 2026-12-03, AL-1 matrix: PTH-004-E passes, no other verdict changes; 0: stock) gates every no-deeper clip of fixes 20 and 21;
 	// the per-clip switches below (default 1) only narrow it down when it is on
-	static const bool on = SupComSimSwitch::Get("SupComNoDeeper", true) && SupComSimSwitch::Get("SupComCollisionNoDeeper", true);
-	if (!on || force.SqLength2D() <= 0.0f)
+	static const SupComSimSwitch::Switch on{"SupComNoDeeper", true};
+	static const SupComSimSwitch::Switch collisionOn{"SupComCollisionNoDeeper", true};
+	if (!on || !collisionOn || force.SqLength2D() <= 0.0f)
 		return;
 	const float3 next = owner->pos + force;
 	if (!FootprintBlocked(next))
@@ -1469,7 +1472,7 @@ static bool SupComMover(const CUnit* u, const CUnit* owner)
 // (including subclasses and null) retain the original dynamic cast.
 static const CSupComGroundMoveType* TrafficMover(const AMoveType* m)
 {
-	static const bool fast = (configHandler->GetInt("KT1PathProbe") & 8) != 0;
+	const bool fast = (KT1::Core::Move::matchSpeed.pathProbe & 8) != 0;
 	if (fast && m && typeid(*m) == typeid(CSupComGroundMoveType))
 		return static_cast<const CSupComGroundMoveType*>(m);
 	return dynamic_cast<const CSupComGroundMoveType*>(m);
@@ -1751,12 +1754,12 @@ static constexpr float DETOUR_GROW = 8.0f * SQUARE_SIZE;    // DESIGN: how far b
 static constexpr float DETOUR_CLEAR = 0.5f * SQUARE_SIZE;   // DESIGN: the gap kept to the crowd's footprints going round it
 static constexpr int DETOUR_CHECK_FRAMES = 8;               // DESIGN: re-looked for this often while no detour is under way
 static constexpr float DETOUR_GATHER_MAX = 64.0f * SQUARE_SIZE;  // DESIGN: the widest circle a crowd is gathered in (PTH-001-J's row is 24 cells long)
-static bool CrowdDetourOn() { static const bool on = SupComSimSwitch::Get("SupComCrowdDetour", true); return on; }
+static bool CrowdDetourOn() { static const SupComSimSwitch::Switch on{"SupComCrowdDetour", true}; return on; }
 // PTH-002 R3a, PTH-002-I: a single standing unit on the way is gone round from a distance as well, not slid round at contact
 // (Core/Move/Standers.h). PARITY: the original's look ahead (CAiPathNavigator::UpdateCurrentPosition, each 7th tick, up to 4 x
 // the larger of footprint and top speed) plans again for any unit that does not move, one or many. Mod option
 // SupComGoRoundSingle, default 1 (0: one unit is left to the slide at contact, as before)
-static int DetourSeeds() { static const int n = KT1::Core::Move::StandersGoneRound(SupComSimSwitch::Get("SupComGoRoundSingle", true)); return n; }
+static int DetourSeeds() { static const SupComSimSwitch::Switch single{"SupComGoRoundSingle", true}; return KT1::Core::Move::StandersGoneRound(single); }
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 {
@@ -2099,7 +2102,7 @@ bool CSupComGroundMoveType::LineFits(const float3& a, const float3& b, bool stru
 float3 CSupComGroundMoveType::OffWall(const float3& aim, const float3& plain, const float3& opos) const
 {
 	// synced mod option SupComOffWall, default 1 (0: the aim is kept)
-	static const bool on = SupComSimSwitch::Get("SupComOffWall", true);
+	static const SupComSimSwitch::Switch on{"SupComOffWall", true};
 	if (!on || scStructFrames == 0 || progressState != Active)   // kept until the unit is a square away (SupComStructMemory)
 		return aim;
 
@@ -2712,7 +2715,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		resultantForces = scPushBack;
 		ClipPlayableStep(owner, resultantForces);
 		scPushBack = ZeroVector;
-		{ static const bool on21 = SupComSimSwitch::Get("SupComNoDeeperPushBack", true); if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperPushBack, default 1 // pathing fix 21 (PTH-004-E): the push back obeys the no-deeper rule of fix 20
+		{ static const SupComSimSwitch::Switch on21{"SupComNoDeeperPushBack", true}; if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperPushBack, default 1 // pathing fix 21 (PTH-004-E): the push back obeys the no-deeper rule of fix 20
 		UpdateTurnRate();
 		return;
 	}
@@ -2756,7 +2759,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			}
 			// pathing fix 21 (PTH-004-E, L11984 seeds 1 and 3: 22 held frames 1.85 elmos deep after fix 20): a slide that starts on
 			// impassable squares may not go deeper or add overlap either (the test above only covers a slide from a clear spot)
-			{ static const bool on21 = SupComSimSwitch::Get("SupComNoDeeperSlide", true); if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperSlide, default 1
+			{ static const SupComSimSwitch::Switch on21{"SupComNoDeeperSlide", true}; if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperSlide, default 1
 
 			scSpeed = math::fabs(owner->speed.dot(flatFrontDir));
 			scPhase = PHASE_DRIVE;
@@ -2780,9 +2783,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			{
 				// SupComNoDeeperFreeDepthOnly (default 0, test): only a step that goes deeper is dropped, added overlap is allowed;
 				// SupComNoDeeperLog (default 0) logs each free step that would add depth or overlap
-				static const bool on21 = SupComSimSwitch::Get("SupComNoDeeper", true) && SupComSimSwitch::Get("SupComNoDeeperFree", true);
-				static const bool depthOnly = SupComSimSwitch::Get("SupComNoDeeperFreeDepthOnly", false);
-				static const bool log21 = SupComSimSwitch::Get("SupComNoDeeperLog", false);
+				static const SupComSimSwitch::Switch noDeeper{"SupComNoDeeper", true};
+				static const SupComSimSwitch::Switch noDeeperFree{"SupComNoDeeperFree", true};
+				const bool on21 = noDeeper && noDeeperFree;
+				static const SupComSimSwitch::Switch depthOnly{"SupComNoDeeperFreeDepthOnly", false};
+				static const SupComSimSwitch::Switch log21{"SupComNoDeeperLog", false};
 				const float3 nx = owner->pos + resultantForces;
 				const float d0 = FootprintDepth(owner->pos), d1 = FootprintDepth(nx), a0 = FootprintOverlapArea(owner->pos), a1 = FootprintOverlapArea(nx);
 				const bool deeper = (d1 > d0 + 1e-3f), more = (a1 > a0 + 1e-3f);
@@ -2793,7 +2798,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// L12032 (PTH-003-C): the stock step of a unit touching a wall (depth 0) slides along it with a 0.06 elmo inward
 					// part; dropping the whole step held the unit there for good. Switch SupComNoDeeperFreeAxis (default 1): the step's
 					// x or z part alone is kept when it does not go deeper or add overlap (x first, then z); else the step is dropped
-					static const bool axis21 = SupComSimSwitch::Get("SupComNoDeeperFreeAxis", true);
+					static const SupComSimSwitch::Switch axis21{"SupComNoDeeperFreeAxis", true};
 					const float3 full = resultantForces;
 					resultantForces = ZeroVector;
 					if (axis21) {
@@ -4052,7 +4057,7 @@ void CSupComGroundMoveType::SnapToLayer()
 	// 03-064: a wobble re-roll tick must take the step even at a fixed point, where every word is unchanged: the
 	// memo key has no tick phase, so without this the target would never re-roll while the unit stays put
 	namespace Reuse = KT1::Core::Move::WaterLineReuse;
-	const bool hit = wlMemo.valid && pre == wlMemo.words
+	const bool hit = wlMemo.valid && wlMemo.match == SupComMatch::Number() && pre == wlMemo.words
 		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp
 		&& !(hover && hoverLeanWobbleFactor != 0.0f && gs->frameNum % KT1::Core::Move::HoverLean::WOBBLE_REROLL_TICKS == 0);
 	if (hit && !SupComExactVerify::On()) {
@@ -4078,6 +4083,7 @@ void CSupComGroundMoveType::SnapToLayer()
 		wlMemo.words = pre;
 		wlMemo.dirs = Reuse::DirsOf(post);
 		wlMemo.stamp = stamp;
+		wlMemo.match = SupComMatch::Number();
 	}
 }
 
@@ -4440,7 +4446,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 
 	// KT1 hook: a structure gap must have at least one immobile wall.
 	// Keep the full scan for every possible match, including ignored objects.
-	static const bool filter = (configHandler->GetInt("KT1PathProbe") & 2) != 0;
+	const bool filter = (KT1::Core::Move::matchSpeed.pathProbe & 2) != 0;
 	const auto possibleWall = [&](int start, int stride, int centre, int extent) {
 		return KT1::Core::Move::PossibleStructureWall(centre, extent, maxOpen, [&](int i) {
 			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(start + i * stride);
@@ -4826,6 +4832,78 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	gqAhead = true;
 }
 
+// The ground step's copy of the quad lists for UpdateCrossing. Built at the first looks of a step that has many, kept while only the
+// units' own updates change anything, so nothing of it is saved
+static KT1::Core::Move::CrossField<CUnit> crossField;
+static std::vector<CUnit*> crossUnits;   // of one look
+static bool crossStep = false;    // inside the serial ground loop
+static bool crossBuilt = false;
+static int crossLooks = 0;
+static int crossBuilds = 0;
+constexpr int CROSS_FEW_LOOKS = 32;   // fewer cost less than a copy
+constexpr int CROSS_MAX_BUILDS = 4;
+
+KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
+{
+	KT1::Core::Move::CrossMover m;
+	m.x = u->pos.x;
+	m.z = u->pos.z;
+	m.r = u->radius;
+	// as GiveWayAmong leaves them out
+	if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
+		return m;
+	const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+	if (mt == nullptr || mt->progressState != AMoveType::Active || mt->GetMaxSpeed() <= 0.0f)
+		return m;
+	const float3 dir = TravelDirOf(u);
+	m.dirX = dir.x;
+	m.dirZ = dir.z;
+	m.half = mt->HalfSize();
+	// no line to test with: no copy this step
+	if (!KT1::Core::Move::CrossLine(m.dirX, m.dirZ))
+		KT1::Core::Move::crowdOutside++;
+	return m;
+}
+
+void CSupComGroundMoveType::BeginCrossStep(bool on)
+{
+	crossStep = on && (CrowdFast() & 8) != 0;
+	crossBuilt = false;
+	crossLooks = 0;
+	crossBuilds = 0;
+}
+
+void CSupComGroundMoveType::CrossUnitDone(const CUnit* u)
+{
+	if (crossBuilt && crossField.Fresh() && crossField.Has(u->id))
+		crossField.Set(u->id, CrossMoverOf(u));
+}
+
+bool CSupComGroundMoveType::CrossFieldReady()
+{
+	if (!crossStep || ++crossLooks <= CROSS_FEW_LOOKS)
+		return false;
+	if (crossBuilt && crossField.Fresh())
+		return true;
+	if (crossBuilds >= CROSS_MAX_BUILDS)
+		return false;
+
+	const int quads = quadField.GetNumQuadsX() * quadField.GetNumQuadsZ();
+	crossBuilds++;
+	crossBuilt = true;
+	crossField.Begin(unitHandler.MaxUnits(), quads);
+	for (int i = 0; i < quads; ++i) {
+		for (CUnit* u: quadField.GetQuad(i).units) {
+			if (crossField.Has(u->id))
+				crossField.AddAgain(u->id, u);
+			else
+				crossField.Add(u->id, u, CrossMoverOf(u));
+		}
+		crossField.EndQuad();
+	}
+	return crossField.Fresh();
+}
+
 void CSupComGroundMoveType::UpdateCrossing()
 {
 	// serial (as the gap queue): reads the other movers' headings and whom they give way to
@@ -4841,21 +4919,36 @@ void CSupComGroundMoveType::UpdateCrossing()
 	if (owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetID() == CMD_GUARD)
 		return;
 
-	const float3 pos = owner->pos * XZVector;
 	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
 	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
 
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
+	bool few = false;
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::CrossQuery,KT1::StepCosts::Sample(gs->frameNum,owner->id));
-		if (CrowdFast() & 1)
+		few = KT1::Core::Move::CrossLine(dir.x, dir.z) && CrossFieldReady();
+		if (few)
+			CrossingUnits(dir, reach);
+		else if (CrowdFast() & 1)
 			quadField.GetUnitsExactMirrored(q, owner->pos, reach);
 		else
 			quadField.GetUnitsExact(q, owner->pos, reach, false);
 	}
 
-	if ((CrowdFast() & 5) == 5) {
+	if (few && (CrowdFast() & 4)) {
+		QuadFieldQuery plain;
+		plain.threadOwner = q.threadOwner;
+		quadField.GetUnitsExact(plain, owner->pos, reach, false);
+		GiveWayAmong(*plain.units, dir, held);
+		const int plainTo = std::exchange(crossYieldTo, -1);
+		const float plainCap = std::exchange(crossCap, -1.0f);
+		GiveWayAmong(crossUnits, dir, held);
+		if (plainTo != crossYieldTo || plainCap != crossCap)
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH crossing f=%d unit=%d to=%d plain=%d cap=%f plain=%f", gs->frameNum, owner->id, crossYieldTo, plainTo, crossCap, plainCap);
+		return;
+	}
+	if (!few && (CrowdFast() & 5) == 5) {
 		QuadFieldQuery plain;
 		plain.threadOwner = q.threadOwner;
 		quadField.GetUnitsExact(plain, owner->pos, reach, false);
@@ -4863,13 +4956,41 @@ void CSupComGroundMoveType::UpdateCrossing()
 			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH give-way f=%d unit=%d found=%d plain=%d", gs->frameNum, owner->id, int(q.units->size()), int(plain.units->size()));
 	}
 
+	GiveWayAmong(few? crossUnits: *q.units, dir, held);
+}
+
+// into crossUnits: of the units GetUnitsExact(reach) finds, in its order, those that GiveWayAmong may not leave out at once
+void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
+{
+	const int thread = ThreadPool::GetThreadNum();
+	QuadFieldQuery in;
+	in.threadOwner = thread;
+	quadField.GetQuads(in, owner->pos, reach);
+	const int seen = gs->GetMtTempNum(thread);
+	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK};
+
+	crossUnits.clear();
+	for (const int i: *in.quads) {
+		crossField.Near(i, look, [&](CUnit* u) {
+			if (u->mtTempNum[thread] == seen)
+				return;
+			u->mtTempNum[thread] = seen;
+			crossUnits.push_back(u);
+		});
+	}
+}
+
+void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
+{
+	const float3 pos = owner->pos * XZVector;
+
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
-	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
+	const bool lazy = (KT1::Core::Move::matchSpeed.pathProbe & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
-	for (const CUnit* u: *q.units) {
+	for (const CUnit* u: units) {
 		if (u == owner || u->IsUnderWater() != owner->IsUnderWater())
 			continue;
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
@@ -4965,7 +5086,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	// The first plan leaves out who stands far off (PathFinder StanderCounts). PARITY: faf-re CAiPathNavigator.cpp:1684-1718: on the way the
 	// unit looks ahead 4 x the larger of its footprint and top speed and plans again round what stands there. A single unit in the open is
 	// gone round by CrowdDetour; this is for a held gap or lane with another way elsewhere (PTH-002-G).
-	static const bool through = SupComSimSwitch::Get("SupComPlanThroughStanders", false);
+	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", false};
 	if (!through || (gs->frameNum + owner->id) % KT1::Core::Move::STANDER_RELOOK_FRAMES != 0)
 		return;
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
@@ -5195,6 +5316,7 @@ void CSupComGroundMoveType::CheckYield()
 		return;
 	}
 	// runs in the serial move type update, so it may start another unit moving
+	KT1::Core::Move::crowdOutside++;
 	if (progressState != Active || scYielding || owner->beingBuilt || owner->GetTransporter() != nullptr) {
 		scYieldFrames = 0;
 		scYieldUnit = -1;

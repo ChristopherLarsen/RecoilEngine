@@ -22,6 +22,9 @@
 // Saved game: Persist::Saved, Core/VisionPoints/VisionPoints.h (the markers are units, saved by the engine).
 // ORDER: 4004, before IntelCoverage (4005).
 
+#include <map>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
@@ -32,10 +35,12 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapWorld.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Lua/LuaHandle.h"
@@ -43,6 +48,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -54,7 +60,7 @@ namespace {
 namespace VP = Core::VisionPoints;
 namespace IC = Core::IntelCoverage;
 constexpr const char* NAME = "VisionPoints";
-constexpr const char* MARKER = "spc_vision_point";
+using VP::MARKER;
 constexpr int32_t CMD_REMOTE_VIEW = 39570;   // DESIGN: our own order id
 constexpr int FALLBACK_ORDER = 4004;         // DESIGN: the rule's own place
 constexpr float CHARGE_S = 1.0f;             // PARITY:IN8a RemoteViewing.lua:78
@@ -96,18 +102,22 @@ public:
 			}
 			const int d = u->unitDef->id;
 			const bool inAir = u->IsCrashing() || (u->unitDef->canfly && u->IsInAir() && !u->IsInWater());
-			if (d < (int)deathR.size() && deathR[d] > 0 && VP::LeavesSight(u->beingBuilt, u->kt1Stored, u->removedNotKilled, inAir)) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
+			if (d < (int)deathR.size() && deathR[d] > 0 && VP::LeavesSight(u->beingBuilt, u->kt1Stored, u->removedNotKilled, inAir)) state.deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
 			if (d < (int)grows.size() && grows[d] != 0 && !u->removedNotKilled && u->realLosRadius > 0)
-				shrinks.push_back({u->team, u->pos.x, u->pos.z, static_cast<float>(u->realLosRadius) / config.elmos_per_mu, 0});
+				state.shrinks.push_back({u->team, u->pos.x, u->pos.z, static_cast<float>(u->realLosRadius) / config.elmos_per_mu, 0});
 		});
 	}
 
 	void GameFrame(int f) override {
-		for (const Pending& p : deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
-		deaths.clear();
-		for (const Pending& p : shrinks)
+		if (f == GAME_SPEED) {   // PARITY:MR1 one second in
+			const std::string on = MatchFacts::Given("civilian_reveal").value_or("");
+			if (on == "1" || on == "true") RevealCivilians(f);
+		}
+		for (const VP::Left& p : state.deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
+		state.deaths.clear();
+		for (const VP::Left& p : state.shrinks)
 			if (const int32_t id = Add(p.team, p.x, p.z, VP::ShrunkRadius(p.r, 0, GAME_SPEED), 0, false, f); id >= 0) state.AddShrinking(id, f, p.r, GAME_SPEED);
-		shrinks.clear();
+		state.shrinks.clear();
 		for (const int32_t id : state.Expire(f)) Drop(id);
 		Shrink(f);
 		if (anyViewer) {
@@ -136,7 +146,7 @@ public:
 
 	// a point for team at x, z; its marker's id, else -1
 	int32_t Add(int32_t team, float x, float z, float r, float seconds, bool omni, int f, bool water = false) {
-		const UnitDef* def = unitDefHandler->GetUnitDefByName(MARKER);
+		const UnitDef* def = unitDefHandler->GetUnitDefByName(std::string(MARKER));
 		if (def == nullptr || r <= 0) return -1;
 		CUnit* m = Doors::Create(def, x, 0, z, 0, team);
 		if (m == nullptr) return -1;
@@ -160,6 +170,28 @@ public:
 	}
 
 private:
+	static bool Civilian(int32_t t) { return t != teamHandler.GaiaTeamID() && UnitCapWorld::ScoreValue(t, "mch_civilian") == 1; }
+
+	// PARITY:MR1 sight over every civilian unit, mobile ones too; it stays where the unit was. One circle per side: allies share sight
+	void RevealCivilians(int f) {
+		std::map<int32_t, int32_t> sides;   // ally team -> the army that carries its circles
+		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t)
+			if (t != teamHandler.GaiaTeamID() && !Civilian(t) && !teamHandler.Team(t)->isDead) sides.emplace(teamHandler.AllyTeam(t), t);
+		std::vector<VP::Left> seen;
+		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
+			if (!Civilian(t)) continue;
+			for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) {
+				if (u->unitDef->name == MARKER) continue;
+				const auto& cp = u->unitDef->customParams;
+				const auto own = cp.find("int_vision");
+				const float vision = (own != cp.end() ? MatchFacts::ToNumber(own->second) : std::nullopt).value_or(u->unitDef->losRadius / config.elmos_per_mu);
+				for (const auto& [side, army] : sides)
+					if (side != u->allyteam) seen.push_back({army, u->pos.x, u->pos.z, VP::RevealRadius(vision), VP::REVEAL_S});
+			}
+		}
+		for (const VP::Left& p : seen) Add(p.team, p.x, p.z, p.r, p.s, false, f);
+	}
+
 	// PARITY:IN8b the circle a killed growing viewer leaves gets smaller each tick
 	void Shrink(int f) {
 		IntelCoverage* cov = IntelCoverage::Find();
@@ -171,7 +203,6 @@ private:
 		}
 	}
 
-	struct Pending { int32_t team; float x, z, r, s; };
 	struct Rv { float r = 0, charge = 0, upkeep = 0, cooldown = 0; };
 
 	const Rv& RvOf(const CUnit& u) const { return rv[u.unitDef->id]; }
@@ -318,9 +349,7 @@ private:
 	VP::Config config;
 	VP::State state;
 	std::vector<float> deathR, deathS;   // per def id
-	std::vector<Pending> deaths;         // made at the next step (not saved: a save falls between steps)
 	std::vector<uint8_t> grows;          // per def id: its sight grows (IN8b)
-	std::vector<Pending> shrinks;        // as deaths: r is the sight it had
 	std::vector<Rv> rv;                  // per def id: remote viewing
 	bool anyViewer = false;
 	Economy::ConsumerId consumer = 0;

@@ -100,6 +100,8 @@ struct TurnFront {
 	bool engineWork = false;         // engine work, not the family's own step, lies ahead of the order
 };
 TurnFront ClassifyUnit(const TurnUnit& unit, bool assists);   // assists: isBuilderDef of its def
+// The unit's turn reads no entry behind this front, nor `given` or `unarmedAttacks`. def: nullptr, no such def.
+bool FrontIsEnough(const OrderView& front, const DefFacts* def);
 
 enum class ReachAction : uint8_t {           // EngWork
 	None,

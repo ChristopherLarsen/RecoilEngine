@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Damage/BlastState.h"
 #include "Game/KT1/Core/MatchStats/StatsState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -111,7 +112,7 @@ public:
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		const CUnit* u = Doors::Unit(luaL_checkint(L, first));
-		if (u == nullptr || u->unitDef == nullptr) return 0;
+		if (u == nullptr || u->unitDef == nullptr || u->unitDef->name == Core::VisionPoints::MARKER) return 0;
 		if (callin == "UnitFinished") {
 			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, *u);
 		} else if (callin == "UnitDestroyed") {
@@ -305,6 +306,7 @@ private:
 	void Sample(int frame) {
 		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
 			if (t == teamHandler.GaiaTeamID()) continue;
+			if (UnitCapWorld::ScoreClosed(t)) continue;   // PARITY:MR3
 			state.Sample(t, frame);
 			// Snapshot the same cumulative, progress-scaled values as the live score.
 			const auto value = [t](const char* key) { return UnitCapWorld::ScoreValue(t, key); };
@@ -313,7 +315,9 @@ private:
 		}
 	}
 	void Bump(int32_t team, NS::Kind k, const CUnit& u) {   // audit-score-stats: in every class of the unit
-		state.BumpAll(team, k, classesOf[static_cast<size_t>(u.unitDef->id)], u.unitDef->id, [team, k](NS::Class c, int32_t n) { Show(team, k, c, n); });
+		state.BumpAll(team, k, classesOf[static_cast<size_t>(u.unitDef->id)], u.unitDef->id, [team, k](NS::Class c, int32_t n) {
+			if (!UnitCapWorld::ScoreClosed(team)) Show(team, k, c, n);   // PARITY:MR3 the shown count stands still, the statistics go on
+		});
 	}
 
 	void Destroyed(const CUnit& u, int32_t attackerTeam) {

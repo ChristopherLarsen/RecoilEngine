@@ -312,7 +312,7 @@ bool PlacementRule::BuildOrder(const ::Command& c, Site& out) const {
 // ---------------------------------------------------------------------- rectangles
 void PlacementRule::Snap(int def, float x, float z, int facing, float& bx, float& bz) const {
 	const DefRow& d = defs[def];
-	P::SnapKind(x, z, d.kind.xsize, d.kind.zsize, d.kind.placeX, d.kind.placeZ, facing, config.cell_elmos, d.kind.fine, bx, bz);
+	P::SnapKind(x, z, d.kind.xsize, d.kind.zsize, facing, config.cell_elmos, d.kind.fine, bx, bz);
 }
 
 P::Rect PlacementRule::Rect(int def, float x, float z, int facing) const {
@@ -405,11 +405,11 @@ bool PlacementRule::OnHydro(float x, float z, float hx, float hz, bool fine) con
 	return P::Find(hydroPoints, P::Around(sx, sz, P::Half{hx, hz}), cell) >= 0;
 }
 
-// BLD-001 v12 R7, R10: a hydrocarbon kind snaps as the engine does (SnapKind: a fine kind by its skirt) before the deposit nests
+// BLD-001 v12 R7, R10: a hydrocarbon kind snaps as the engine does (SnapKind) before the deposit nests
 bool PlacementRule::OnHydroSite(const P::Kind& kind, float x, float z, int facing) const {
 	const float cell = config.cell_elmos;
 	float sx = 0, sz = 0;
-	P::SnapKind(x, z, kind.xsize, kind.zsize, kind.placeX, kind.placeZ, facing, cell, kind.fine, sx, sz);
+	P::SnapKind(x, z, kind.xsize, kind.zsize, facing, cell, kind.fine, sx, sz);
 	return P::Find(hydroPoints, P::Around(sx, sz, P::FootprintHalf(kind.xsize, kind.zsize, facing)), cell) >= 0;
 }
 

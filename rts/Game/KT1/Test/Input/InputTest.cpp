@@ -154,12 +154,8 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	s.hoverOrder = HoverOrderCursor(90, true);
 	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
 	s.hoverOrder = HoverOrderCursor(130, false);
-	s.queued = true;
-	KT1_CHECK(PickCursor(s) == "Move");
-	s.queued = false;
-	s.alt = true;
-	s.altFight = true;
-	KT1_CHECK(PickCursor(s) == "Fight");
+	s.alt = s.altFight = true;
+	KT1_CHECK(PickCursor(s) == "capture");   // PARITY: lua.nx2 lua/ui/controls/worldview.lua:397-404 the order there comes before Alt
 	s.alt = s.altFight = false;
 	s.hostile = true;
 	s.valid = true;
@@ -171,6 +167,21 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	KT1_CHECK(PickCursor(s) == "Repair");
 }
 
+KT1_CASE("CUR-OPEN-GROUND", "nothing armed: a move shows the plain pointer, Alt the attack cursor (lua.nx2 worldview.lua:397-405)") {
+	CursorFacts s;
+	KT1_CHECK(PickCursor(s).empty());        // no order there: left to the engine
+	s.move = true;
+	KT1_CHECK(PickCursor(s) == "Normal");
+	s.alt = s.altFight = true;
+	KT1_CHECK(PickCursor(s) == "Attack");
+	s.ctrl = true;
+	KT1_CHECK(PickCursor(s) == "Normal");
+	s.ctrl = s.alt = s.altFight = false;
+	s.active = 10;
+	s.actionKind = "";
+	KT1_CHECK(PickCursor(s).empty());        // Move armed: the engine's move cursor
+}
+
 KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is attack-move over units, wrecks and an armed order, which comes back after") {
 	KT1_CHECK(ForcedFight(true, true, false, true));
 	KT1_CHECK(!ForcedFight(false, true, false, true) && !ForcedFight(true, false, false, true));
@@ -179,7 +190,7 @@ KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is atta
 	s.forceFight = true;
 	s.active = 40;
 	s.valid = false;
-	s.wpHover = s.hover = s.hostile = s.queued = true;
+	s.wpHover = s.hover = s.hostile = true;
 	KT1_CHECK(PickCursor(s) == "Fight");
 	s.forceFight = false;
 	KT1_CHECK(PickCursor(s) == "notallowed");
@@ -266,7 +277,7 @@ KT1_CASE("INPUT-ATTACK-GROUND-SPLIT", "C-ATTACK: mobile units on return fire att
 	KT1_CHECK(ground == (Units{2, 3}));
 	KT1_CHECK(GroundAttackSplit({}).first.empty());
 }
-KT1_CASE("INPUT-SPLIT", "a group splits across its spread, by type with the larger first, and into quarters") {
+KT1_CASE("INPUT-SPLIT", "a group splits about its centre, by type with the larger first, and into quarters") {
 	const Members row = {At(4, 30, 0), At(1, 0, 0), At(3, 20, 5), At(2, 10, 5)};
 	KT1_CHECK(PartsOf(Mode::Long, row) == (Parts{{1, 2}, {3, 4}}));
 	KT1_CHECK(PartsOf(Mode::Two, row) == PartsOf(Mode::Long, row));
@@ -282,23 +293,73 @@ KT1_CASE("INPUT-SPLIT-NEXT", "step through a split and restore the original sele
 	row[2].kind.engineer = true;
 	KT1_CHECK(PartsOf(Mode::Tier, row) == Parts{{3}});
 	KT1_CHECK(PartsOf(Mode::Grid, row, {10, 0}) == (Parts{{2, 3}, {1}}));
-	KT1_CHECK(PartsOf(Mode::Perpendicular, row, {0, -1}) == (Parts{{2, 3}, {1}}));
+	KT1_CHECK(PartsOf(Mode::Mouse, row, {0, -1}) == (Parts{{1}, {2, 3}}));           // PARITY:selection.lua:717-731 either side of the line to the pointer
+	KT1_CHECK(PartsOf(Mode::Perpendicular, row, {1, 0}) == (Parts{{2, 3}, {1}}));    // PARITY:selection.lua:734-747 the pointer's side first
 	KT1_CHECK(PartsOf(Mode::Long, {row[0]}) == Parts{{1}});
 	Splitter s;
-	KT1_CHECK(s.Press(Mode::Tech, row) == (Units{1, 3}));
-	KT1_CHECK(s.Press(Mode::Next, {row[0], row[2]}) == Units{2});
-	KT1_CHECK(s.Press(Mode::Next, {row[1]}) == (Units{1, 2, 3}));
+	KT1_CHECK(s.Press(Mode::Tech, row) == Units{2});                                  // PARITY:selection.lua:790-826 the highest tier first
+	KT1_CHECK(s.Press(Mode::Next, {row[1]}) == (Units{1, 3}));
+	KT1_CHECK(s.Press(Mode::Next, {row[0], row[2]}) == (Units{1, 2, 3}));
 }
 
 KT1_CASE("INPUT-SPLIT-LOST", "17-197: skip a lost part and restore only surviving units after a split") {
-	const Members row = {At(1, 0, 0), At(2, 10, 0), At(3, 20, 0), At(4, 30, 0)};
+	Members row = {At(1, 0, 0), At(2, 10, 0), At(3, 20, 0), At(4, 30, 0)};
+	for (auto& u: row) u.kind.tier = 5 - u.id;       // tiers 4, 3, 2, 1: a part each
 	Splitter s;
-	KT1_CHECK(s.Press(Mode::Groups, row, {0, 0, 4}) == Units{1});
+	KT1_CHECK(s.Press(Mode::Tech, row) == Units{1});
 	KT1_CHECK(s.Press(Mode::Next, {row[0]}) == Units{2});
 	s.Prune([](int id) { return id != 1 && id != 3; });
 	s.Selected({2});
 	KT1_CHECK(s.Press(Mode::Next, {row[1]}) == Units{4});
 	KT1_CHECK(s.Press(Mode::Next, {row[3]}) == Units({2, 4}));
+}
+
+KT1_CASE("INPUT-SPLIT-SIDES", "OR5d: a split in two goes by the side of the centre, so the parts may be unequal; a slanting group too") {
+	const Members far = {At(1, 0, 0), At(2, 1, 0), At(3, 2, 0), At(4, 3, 0), At(5, 4, 0), At(6, 200, 0)};
+	KT1_CHECK(PartsOf(Mode::Long, far) == (Parts{{1, 2, 3, 4, 5}, {6}}));        // PARITY:selection.lua:670-692
+	KT1_CHECK(PartsOf(Mode::Two, far) == (Parts{{1, 2, 3}, {4, 5, 6}}));         // DESIGN: ours cuts equal parts
+	const Members slant = {At(1, 0, 0), At(2, 100, 100), At(3, 45, 55), At(4, 55, 45)};
+	const auto across = PartsOf(Mode::Short, slant);                             // 3 and 4 stand on either side of the line
+	KT1_CHECK(across.size() == 2 && std::count(across[0].begin(), across[0].end(), 3) != std::count(across[0].begin(), across[0].end(), 4));
+	const auto along = PartsOf(Mode::Long, slant);
+	KT1_CHECK(along.size() == 2 && along[0].front() == 1);                       // 1 and 2 stand at its two ends
+	KT1_CHECK(std::find(along[1].begin(), along[1].end(), 2) != along[1].end());
+}
+
+KT1_CASE("INPUT-SPLIT-ORDER", "OR5d: experimentals, support commanders, tier 3 to 1; land, naval, air") {
+	Members m = {At(1, 0, 0), At(2, 0, 0), At(3, 0, 0), At(4, 0, 0), At(5, 0, 0), At(6, 0, 0)};
+	for (auto& u: m) u.kind.engineer = u.id != 6;
+	m[1].kind.tier = 3;
+	m[2].kind.tier = 3, m[2].kind.support = true;
+	m[3].kind.tier = 4;
+	m[4].kind.tier = 2;
+	m[5].kind.command = true;
+	KT1_CHECK(PartsOf(Mode::Tier, m) == (Parts{{4}, {3}, {2}, {5}, {1}}));       // PARITY:selection.lua:750-787
+	KT1_CHECK(PartsOf(Mode::Tech, m) == (Parts{{4}, {3}, {2}, {5}, {1}}));       // PARITY:selection.lua:790-826, no commander
+	m[0].kind.layer = Layer::Air;
+	m[1].kind.layer = Layer::Naval;
+	KT1_CHECK(PartsOf(Mode::Layer, m) == (Parts{{3, 4, 5, 6}, {2}, {1}}));       // PARITY:selection.lua:829-855
+}
+
+KT1_CASE("INPUT-SPLIT-GROUPS", "OR5d: each press takes the N units nearest the pointer as it is then, from what is left; then the old selection") {
+	Members m;
+	for (int i = 0; i < 12; ++i) m.push_back(At(i + 1, (i % 4) * 100.0f, (i / 4) * 100.0f));   // rows 1-4, 5-8, 9-12
+	const auto of = [&](const Units& ids) {
+		Members out;
+		for (const int id: ids) out.push_back(m[id - 1]);
+		return out;
+	};
+	Splitter s;                                                                  // PARITY:selection.lua:859-896
+	const auto first = s.Press(Mode::Groups, m, {0, 0, 4, 0, 0});
+	KT1_CHECK(first && SameUnits(*first, {1, 2, 5, 6}));
+	const auto second = s.Press(Mode::Next, of(*first), {0, 0, 2, 300, 200});    // the pointer went to the other corner
+	KT1_CHECK(second && SameUnits(*second, {12, 11, 8, 7}));
+	s.Prune([](int id) { return id != 9; });
+	const auto third = s.Press(Mode::Next, of(*second), {0, 0, 2, 300, 200});
+	KT1_CHECK(third && SameUnits(*third, {3, 4, 10}));
+	const auto old = s.Press(Mode::Next, of(*third), {});
+	KT1_CHECK(old && old->size() == 11);
+	KT1_CHECK(PartsOf(Mode::Groups, m, {0, 0, 5, 0, 0}).size() == 3 && PartsOf(Mode::Groups, {At(1, 5, 5)}, {0, 0, 1, 0, 0}) == Parts{{1}});
 }
 
 KT1_CASE("INPUT-SPLIT-STEP", "the same split again steps through its parts; another selection starts anew") {
@@ -321,6 +382,10 @@ KT1_CASE("INPUT-CATEGORY", "role needs the same layer, tier the same mobility, e
 	b.immobile = true;
 	b.engineer = true;
 	KT1_CHECK(!Matches(Category::Tier, &a, b) && Matches(Category::Engineers, nullptr, b) && !Matches(Category::Type, nullptr, b));
+	b.engineer = false;
+	KT1_CHECK(!Matches(Category::Engineers, nullptr, b));
+	b.command = true;                     // the commander builds too: lua.nx2 keyactions.lua:206
+	KT1_CHECK(Matches(Category::Engineers, nullptr, b));
 }
 
 KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") {
@@ -494,6 +559,15 @@ KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in con
 	KT1_CHECK(CopyPlan(q, {}, true, false).empty());
 }
 
+KT1_CASE("INPUT-DISTRIBUTE-SEEN", "OR5a: another command on a target the phase has is left out and does not end it; a new phase forgets") {
+	constexpr int ATTACK = 20, RECLAIM = 90;            // PARITY:distribute-queue.lua:84-122
+	const auto one = CopyPlan({{ATTACK, 1, {7}}, {RECLAIM, 2, {7}}, {ATTACK, 3, {8}}}, {1}, true, false);
+	KT1_CHECK(one[0].orders.size() == 2);               // one phase of two attacks: nothing is lost to the reclaim between
+	for (const auto& o: one[0].orders) KT1_CHECK(o.order.id == ATTACK);
+	const auto two = CopyPlan({{ATTACK, 1, {7}}, {RECLAIM, 2, {9}}, {RECLAIM, 3, {7}}, {RECLAIM, 4, {9}}}, {1}, true, false);
+	KT1_CHECK(two[0].orders.size() == 3 && two[0].orders[1].order.tag == 2 && two[0].orders[2].order.tag == 3);
+}
+
 KT1_CASE("INPUT-DISTRIBUTE-TURNS", "DS-000200: teleports, unloads and missile orders go one to a unit, in turn") {
 	for (const int cmd: {39260, 39510, 39511, 80}) {
 		const Queue two = {{cmd, 1, {1, 0, 1}}, {cmd, 2, {2, 0, 2}}};
@@ -510,6 +584,9 @@ KT1_CASE("INPUT-DISTRIBUTE-TURNS", "DS-000200: teleports, unloads and missile or
 KT1_CASE("INPUT-COPY-REISSUED", "DS-000200: a pause, a dive, a dock and a load are not copied; self-destruct and the rest are") {
 	const auto kept = Reissued(Queue{{5, 1, {}}, {10, 2, {}}, {39403, 3, {}}, {39500, 4, {}}, {75, 5, {9}}, {76, 6, {9}}, {65, 7, {}}, {-3, 8, {}}});
 	KT1_CHECK(kept.size() == 3 && kept[0].tag == 2 && kept[1].tag == 7 && kept[2].tag == 8);
+	// PARITY:shared.lua:237-361 (OR5a): no ferry, no overcharge, no unload of one named passenger; an unload at a place is
+	const auto more = Reissued(Queue{{39402, 1, {1, 0, 1}}, {105, 2, {9}}, {81, 3, {1, 0, 1, 9}}, {81, 4, {1, 0, 1}}, {80, 5, {1, 0, 1, 40}}});
+	KT1_CHECK(more.size() == 2 && more[0].tag == 4 && more[1].tag == 5);
 }
 
 KT1_CASE("INPUT-DISTRIBUTE-LOAD", "DS-000200: the last run of load orders is boarded first, only the orders after it are spread") {
@@ -1226,16 +1303,14 @@ KT1_CASE("INPUT-AREA-RADIUS", "17-001, OR5b: 4 map units from the press on the g
 	KT1_CHECK(AreaRadius(c, Point{100, 24, 232}) == 40.0f); // up a slope: measured in space
 }
 
-KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves it and keeps the moves; only Move armed patrols") {
-	KT1_CHECK(WaypointDragEnd(false, true, true) == DragEnd::Moved);     // the middle of A-B-C: B moves, still a move
-	KT1_CHECK(WaypointDragEnd(false, false, true) == DragEnd::Moved);    // the last marker
-	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Kept);     // dropped on nothing at all: it stays
+KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a drop of a move marker moves it and keeps the moves") {
+	KT1_CHECK(WaypointDragEnd(true) == DragEnd::Moved);
+	KT1_CHECK(WaypointDragEnd(false) == DragEnd::Kept);                  // dropped on nothing at all: it stays
 	const Area area{0, 960, 4096, 4096};                                 // a map whose playable area starts at z 960
 	const Point in = Inside({2000, 5, 832}, area), far = Inside({-40, 5, 5000}, area), same = Inside({100, 5, 2000}, area);
 	KT1_CHECK(in.x == 2000 && in.z == 968 && far.x == 8 && far.z == 4088 && same.x == 100 && same.z == 2000);
-	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's Move-mode drag
-	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Ordered);   // reached since the press: the armed Move gives its order
-	KT1_CHECK(WaypointDragEnd(true, false, false) == DragEnd::Ordered);
+	KT1_CHECK(Grabbable(std::nullopt, 100) && Grabbable(99.0f, 100));    // a point, a unit
+	KT1_CHECK(!Grabbable(100.0f, 100) && !Grabbable(140.0f, 100));       // PARITY:commandgraph.lua:8-10 (OR4b) a map object
 }
 
 KT1_CASE("INPUT-DROP-NEAREST", "OR4b: a target marker dropped on open ground goes to the nearest unit of that army, not to the unit ordered") {
@@ -1269,14 +1344,14 @@ KT1_CASE("INPUT-PATROL-MARKS", "17-160: a queued move is found by the marker dra
 	KT1_CHECK(!RestartsAsPatrol(stepped, a, 0, formation));
 }
 
-KT1_CASE("INPUT-CONVERT-PATROL", "17-160: a click on a queued move that can restart as a patrol does it: right by default, left with Move armed") {
+KT1_CASE("INPUT-CONVERT-PATROL", "17-160, OR4b: a right click on a queued move that can restart as a patrol does it; never with Move armed") {
 	constexpr int MOVE = 10, ATTACK = 20;   // the engine's order ids
-	KT1_CHECK(PatrolOffered(0, MOVE, true) == ConvertBy::Right);
-	KT1_CHECK(PatrolOffered(MOVE, MOVE, true) == ConvertBy::Left);
-	KT1_CHECK(PatrolOffered(MOVE, ATTACK, true) == ConvertBy::Left);
-	KT1_CHECK(PatrolOffered(0, ATTACK, true) == ConvertBy::None);      // an enemy under the pointer: the click attacks
-	KT1_CHECK(PatrolOffered(ATTACK, MOVE, true) == ConvertBy::None);   // another order armed
-	KT1_CHECK(PatrolOffered(0, MOVE, false) == ConvertBy::None);       // the last marker, or not a queue of moves
+	KT1_CHECK(PatrolOffered(0, MOVE, true));
+	KT1_CHECK(!PatrolOffered(MOVE, MOVE, true));      // PARITY:changelog 2023-02-25-3751.lua:51-52
+	KT1_CHECK(!PatrolOffered(MOVE, ATTACK, true));
+	KT1_CHECK(!PatrolOffered(0, ATTACK, true));       // an enemy under the pointer: the click attacks
+	KT1_CHECK(!PatrolOffered(ATTACK, MOVE, true));    // another order armed
+	KT1_CHECK(!PatrolOffered(0, MOVE, false));        // the last marker, or not a queue of moves
 }
 
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {

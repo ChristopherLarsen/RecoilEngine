@@ -5,6 +5,7 @@
 #include "GroundMoveType.h"
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
+#include "Game/KT1/Core/Move/CrossField.h"     // KT1 hook: march cost
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
 #include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
@@ -53,6 +54,10 @@ class CSupComGroundMoveType : public CGroundMoveType
 	CR_DECLARE_DERIVED(CSupComGroundMoveType)
 
 public:
+	/// KT1 march cost: the serial ground loop begins or ends, and a unit's own update in it is done (UpdateCrossing)
+	static void BeginCrossStep(bool on);
+	static void CrossUnitDone(const CUnit* u);
+
 	CSupComGroundMoveType(CUnit* owner);
 
 	static bool IsWantedBy(const UnitDef* ud);
@@ -212,6 +217,11 @@ private:
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	void UpdateCrossing();
+	// KT1 march cost (Core/Move/CrossField.h)
+	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
+	static bool CrossFieldReady();
+	void CrossingUnits(const float3& dir, float reach) const;
+	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
 	/// PTH-009-D: aim, or while a structure refuses the unit's steps the way off its corner (Core/Move/TrafficChecks.h OffWallAim)

@@ -273,6 +273,17 @@ KT1_CASE("CARRY-PAD-ORDER", "SPC-012-I a dock order chooses the nearest free pad
 	KT1_CHECK_EQ(busy.unit, 9);
 }
 
+KT1_CASE("CARRY-PAD-ANSWER", "SF1, UI9: a dock order is answered 'none' without a platform, 'busy' when none has room") {
+	using Answer = PadCensus::Answer;
+	PadCensus pads;
+	KT1_CHECK(pads.Says() == Answer::None);
+	pads.Count(false);
+	KT1_CHECK(pads.Says() == Answer::Busy);
+	pads.Count(true);
+	pads.Count(false);
+	KT1_CHECK(pads.Says() == Answer::Room);
+}
+
 KT1_CASE("CARRY-PAD-PATROL", "SPC-012-loop low fuel and damage both keep the local scan: no pad beyond it (Unit.cpp:14690-14788)") {
 	constexpr float scan = 37.5f * 8.0f;
 	constexpr float patrol = 60.0f * 8.0f;

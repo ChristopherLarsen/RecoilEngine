@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 
+#include <algorithm> // KT1 hook: max_element
 #include <cstdlib>
 #include <cstring> // memcpy
 
@@ -67,6 +68,7 @@ CR_REG_METADATA(CReadMap, (
 	CR_IGNORED(initHeightBounds),
 	CR_IGNORED(tempHeightBounds),
 	CR_IGNORED(currHeightBounds),
+	CR_IGNORED(unsyncedMaxHeight),
 	CR_IGNORED(unsyncedHeightInfo),
 	CR_IGNORED(boundingRadius),
 	CR_IGNORED(mapChecksum),
@@ -461,6 +463,7 @@ void CReadMap::LoadOriginalHeightMapAndChecksum()
 
 	currHeightBounds.x = initHeightBounds.x;
 	currHeightBounds.y = initHeightBounds.y;
+	unsyncedMaxHeight = *std::max_element(heightMapUnsyncedPtr->begin(), heightMapUnsyncedPtr->end()); // KT1 hook
 }
 
 
@@ -530,6 +533,13 @@ void CReadMap::UpdateDraw(bool firstCall)
 
 	for (int i = 0; i < N; i++) {
 		UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
+
+		// KT1 hook: the bound of the drawn ground; the rectangle is inclusive in corner space
+		const SRectangle& r = *(unsyncedHeightMapUpdates.begin() + i);
+		for (int z = r.z1; z <= r.z2; z++) {
+			const float* row = heightMapUnsyncedPtr->data() + z * mapDims.mapxp1;
+			unsyncedMaxHeight = std::max(unsyncedMaxHeight, *std::max_element(row + r.x1, row + r.x2 + 1));
+		}
 	};
 	UpdateHeightMapUnsyncedPost();
 
@@ -938,6 +948,7 @@ void CReadMap::CopySyncedToUnsynced()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	CopySyncedToUnsyncedImpl(*heightMapSyncedPtr, *heightMapUnsyncedPtr);
+	unsyncedMaxHeight = std::max(unsyncedMaxHeight, *std::max_element(heightMapUnsyncedPtr->begin(), heightMapUnsyncedPtr->end())); // KT1 hook
 	CopySyncedToUnsyncedImpl(faceNormalsSynced, faceNormalsUnsynced);
 	CopySyncedToUnsyncedImpl(centerNormalsSynced, centerNormalsUnsynced);
 	eventHandler.UnsyncedHeightMapUpdate(SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });

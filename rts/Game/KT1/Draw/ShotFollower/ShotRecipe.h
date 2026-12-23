@@ -173,10 +173,12 @@ struct Burst : RecipeColour {         // entering water, an impact's shrink, rel
 	float s0 = 0.0f;                  // DATA
 	float s1 = 0.0f;                  // DATA
 	float speed = 0.0f;               // DATA
+	float cutoff = -1.0f;             // DATA: view depth (elmos), entering water only; <= 0: none
 	template<class S> void Describe(S& s) {
 		RecipeColour::Describe(s);
 		s.Field("pool", pool);
 		s.Field("count", count);
+		s.Field("cutoff", cutoff);
 		s.Field("delay", delay);
 		s.Field("gap", gap);
 		s.Field("every_s", every_s);
@@ -195,6 +197,7 @@ struct WakePart : RecipeColour {
 	float w1 = 0.0f;                  // DATA
 	float life = 0.0f;                // DATA
 	float max_depth = 0.0f;           // DATA
+	float cutoff = -1.0f;             // DATA: view depth (elmos), a layered look; <= 0: none
 	template<class S> void Describe(S& s) {
 		RecipeColour::Describe(s);
 		s.Field("on", on);
@@ -203,6 +206,7 @@ struct WakePart : RecipeColour {
 		s.Field("w1", w1);
 		s.Field("life", life);
 		s.Field("max_depth", max_depth);
+		s.Field("cutoff", cutoff);
 	}
 };
 
@@ -242,6 +246,7 @@ struct BodyPart : RecipeColour {
 	float length = 0.0f;              // DATA
 	float width = 0.0f;               // DATA
 	float min_px = 0.0f;              // DATA: least width on screen, pixels of a 1080-line view; 0: none
+	float cutoff = -1.0f;             // DATA: view depth (elmos), a layered look; <= 0: none
 	float pulse = 0.0f;               // DATA
 	float amp = 0.0f;                 // DATA
 	template<class S> void Describe(S& s) {
@@ -252,6 +257,7 @@ struct BodyPart : RecipeColour {
 		s.Field("length", length);
 		s.Field("width", width);
 		s.Field("min_px", min_px);
+		s.Field("cutoff", cutoff);
 		s.Field("pulse", pulse);
 		s.Field("amp", amp);
 	}
@@ -312,7 +318,7 @@ struct ShotRecipe {
 	bool flak = false;                // DATA
 	int high_only = -1;               // DATA: -1 as the class, 0 no, 1 yes
 	bool tiers = false;               // DATA: the far band keeps the core only
-	bool layered = false;             // DATA: parts follow only their own cut-offs
+	bool layered = false;             // DATA: no bands: every part follows only its own cut-off (the original's rule), or none
 	bool family = false;              // DATA: an energy family (arcs, waves, implosions, its own impact)
 	// projectile flight orientation (WVFX-RKT-001 v7; VFX only, sim velocity untouched)
 	bool velocity_align = true;       // DATA: turn the drawn forward toward the velocity

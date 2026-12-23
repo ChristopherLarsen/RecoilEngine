@@ -49,6 +49,19 @@ inline float Tier(const Def& d) {
 }
 inline std::string TierText(float tier) { return HudKit::Fmt("%d", static_cast<int>(tier)); }
 
+// PARITY:lua/keymap/misckeyactions.lua:269-317 (OR6c): the idle factory key goes from tier 3 down to 1, within a tier land, air,
+// naval. DESIGN: a producer above tier 3 comes last (the original's key leaves it out).
+inline int FactoryTurn(float tier, std::string_view domain) {
+	constexpr int DOMAINS = 3, TOP = 3;
+	const int t = static_cast<int>(tier);
+	return (t > TOP ? TOP : TOP - t) * DOMAINS + (domain == "land" ? 0 : domain == "air" ? 1 : 2);
+}
+// the next place in that list: one on while the unit at `at` alone is selected, round at the end; else the first
+inline size_t NextFactory(const std::vector<int>& list, const std::vector<int>& selection, size_t at) {
+	const bool current = at < list.size() && selection.size() == 1 && selection.front() == list[at];
+	return current && at + 1 < list.size() ? at + 1 : 0;
+}
+
 // REQ BATCH4 #13, UI-177. Special builders have their own rows and outrank their ordinary tier.
 inline std::string_view SpecialBuilder(const Def& d) {
 	if (d.Param("icon_cmd") == "support") return "support";

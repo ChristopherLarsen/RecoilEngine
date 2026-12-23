@@ -117,6 +117,13 @@ KT1_CASE("OFFMAP-BOMBER-CODE", "bombers, heavy bombers and fighter-bombers count
 	KT1_CHECK(!BomberCode(""));
 }
 
+KT1_CASE("OFFMAP-CARRIER-KIND", "a flying carrier with a hangar has its top speed as time, not the transports' time (MO12a)") {
+	KT1_CHECK(Classify(false, Transports(false, true, true)) == Kind::Normal);     // T4-AIR-MEGA-Y
+	KT1_CHECK(Classify(false, Transports(true, true, false)) == Kind::Transport);
+	KT1_CHECK(Classify(false, Transports(false, true, false)) == Kind::Transport);  // a transport or gunship without the parameter
+	KT1_CHECK(Classify(false, Transports(false, false, false)) == Kind::Normal);
+}
+
 KT1_CASE("OFFMAP-CHOOSE-RECT", "the config rect wins, then the map's playable rect, then the whole map") {
 	const Rect cfg{10.0f, 10.0f, 20.0f, 20.0f}, play{32.0f, 960.0f, 4064.0f, 3168.0f}, whole{0.0f, 0.0f, 4096.0f, 4096.0f};
 	KT1_CHECK(ChooseRect(true, cfg, true, play, whole).x1 == 20.0f);

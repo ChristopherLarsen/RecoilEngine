@@ -126,6 +126,8 @@ std::vector<A::Action> Actions() {
 	select("split_tech", "Split all units by tech level");
 	select("split_perpendicular", "Split perpendicular to the pointer");
 	select("split_grid", "Split by grid, closest to the pointer first");
+	for (const int n: {1, 2, 4, 8, 16})   // PARITY:keyactions.lua:484-501 (OR5d)
+		select("split_groups_" + std::to_string(n), "Split off the " + std::to_string(n) + (n == 1 ? " unit" : " units") + " nearest the pointer");
 	for (const auto* domain: {"land", "air", "naval"})
 		select(std::string("nearestfac_") + domain, std::string("Nearest ") + domain + " factory");
 	const auto pair = [&](const std::string& id, const std::string& desc) {

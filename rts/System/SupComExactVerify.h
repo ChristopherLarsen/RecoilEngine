@@ -25,7 +25,7 @@ namespace SupComExactVerify {
 		return (k >= 0 && k < KINDS) ? names[k] : "?";
 	}
 
-	inline bool On() { static const bool on = SupComSimSwitch::Get("SupComExactVerify", false); return on; }
+	inline bool On() { static const SupComSimSwitch::Switch on{"SupComExactVerify", false}; return on; }
 
 	struct Counts { std::atomic<unsigned long long> checked{0}, bad{0}; std::atomic<int> logged{0}; };
 	inline Counts counts[KINDS];

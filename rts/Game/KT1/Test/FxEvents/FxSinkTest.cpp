@@ -99,8 +99,10 @@ KT1_RATE_CASE("FXSINK-ABOVE", "a place of the hull still above the water makes t
 	r.world.units[7] = Boat(2, 0.0f, 96.0f);
 	OnUnitDestroyed(r.Env(10), {7, r.world.units[7]});
 	Run(r, 11, 1.0f);
-	KT1_CHECK(!Sunk(r).empty());
-	KT1_CHECK_EQ(Sunk(r)[0], Effect(r, "SA"));
+	const auto sunk = Sunk(r);   // KT1_CHECK_EQ keeps a reference to what it is given
+	KT1_CHECK(!sunk.empty());
+	if (sunk.empty()) return;      // the case is red; there is no first entry to read
+	KT1_CHECK_EQ(sunk[0], Effect(r, "SA"));
 }
 
 KT1_RATE_CASE("FXSINK-NONE", "land, a water structure and an empty set list make no sinking effects") {

@@ -156,20 +156,6 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	return (!TraceRay::TestTrajectoryCone(srcPos, targetVec, xzTargetDist, linCoeff, qdrCoeff, angleSpread, owner->allyteam, avoidFlags, owner));
 }
 
-static float FixedSpreadRadius(const WeaponDef* wd)
-{
-	// parsed once per def; customParams never change after load
-	static std::vector<float> cache;
-	const size_t i = wd->id;
-	if (i >= cache.size())
-		cache.resize(i + 1, -1.0f);
-	if (cache[i] < 0.0f) {
-		const auto it = wd->customParams.find("fixed_spread_radius");
-		cache[i] = (it == wd->customParams.end()) ? 0.0f : std::max(0.0f, (float)std::atof(it->second.c_str()));
-	}
-	return cache[i];
-}
-
 void CCannon::FireImpl(const bool scriptCall)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -187,7 +173,7 @@ void CCannon::FireImpl(const bool scriptCall)
 	// KT1 port 06-110: customParams.fixed_spread_radius (elmos) scales the spray with target
 	// distance so shells land within that ground radius at any range.
 	float spray = SprayAngleExperience();
-	if (const float r = FixedSpreadRadius(weaponDef); r > 0.0f)
+	if (const float r = weaponDef->kt1FixedSpreadRadius; r > 0.0f)
 		spray = r / std::max(targetVec.Length2D(), 1.0f);
 	launchDir += (gsRNG.NextVector() * spray + SalvoErrorExperience());
 	launchDir.SafeNormalize();

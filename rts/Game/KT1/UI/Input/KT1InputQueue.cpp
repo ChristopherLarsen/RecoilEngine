@@ -49,7 +49,6 @@ constexpr float PATROL_SIZE = 14.0f, PATROL_UP = 20.0f;                         
 constexpr char COORDINATE_RIGHT[] = "Double right-click for coordinated attack";   // PARITY: the original's cursor text (port 17-074)
 constexpr char COORDINATE_LEFT[] = "Double left-click for coordinated attack";     // PARITY: the same, with the attack order armed
 constexpr char CONVERT_RIGHT[] = "Right-click to convert moves into patrol";       // PARITY: the original's cursor text (Engine0010, port 17-160)
-constexpr char CONVERT_LEFT[] = "Left-click to convert moves into patrol";         // PARITY: the same, with Move armed (Engine0009)
 constexpr char COORDINATED_TEXT[] = "Coordinated Attack!";                       // PARITY: the original's cursor text on the second click
 constexpr float CLICK_PX = 6.0f, SAME_PLACE = 4.0f;                              // DESIGN: pixels, elmos
 constexpr int CLICK_MS = 200;                                                    // DESIGN: the engine's DoubleClickTime default
@@ -181,7 +180,7 @@ protected:
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
 		if (name == "patroldrop") {
-			if (drag) return Answer(drag->moveArmed && CanRestartAsPatrol(drag->w));
+			if (drag) return Answer(false);
 			const auto m = Input::Mouse();
 			return Answer(Convertible(ArgBool(KEY), m.x, m.y).has_value());
 		}
@@ -221,7 +220,7 @@ protected:
 	}
 
 private:
-	struct Drag { Waypoint w; std::optional<I::Point> to; bool moveArmed = false; };
+	struct Drag { Waypoint w; std::optional<I::Point> to; };
 	struct AreaDrag { I::Point centre; std::optional<float> radius; };
 	struct CursorText { float x = 0, y = 0, at = 0; bool attack = false; };
 	struct Offered { Waypoint w; unsigned tag = 0; };
@@ -475,12 +474,12 @@ private:
 			return true;
 		}
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
-		const bool moveArmed = id == Input::MOVE;                      // port 17-160: a marker grabbed in Move mode may patrol
-		if ((id.value_or(0) != 0 && !moveArmed) || HudKit::OverHud()) return false;
-		// R1: without the key no marker can be grabbed. With Move armed only one that can restart as a patrol is; on any other
-		// marker the click is the engine's move
-		const auto w = moveArmed ? Convertible(key, x, y) : key ? At(x, y) : std::nullopt;
-		if (w) drag = Drag{*w, std::nullopt, moveArmed};
+		// OR4b: with Move armed too, the click on a marker is the engine's own order
+		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
+		// R1: without the key no marker can be grabbed
+		auto w = key ? At(x, y) : std::nullopt;
+		if (w && !I::Grabbable(w->target, Input::MaxUnits())) w.reset();
+		if (w) drag = Drag{*w, std::nullopt};
 		return w.has_value();
 	}
 	// port 10-013, 10-014, OR2e: the selected engineers of one faction ring the own structure under the pointer, each with all the
@@ -653,26 +652,12 @@ private:
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
-		// off the map the waypoint stays; port 17-160: Move armed restarts the moves as a patrol; else only it moves
-		const auto end = I::WaypointDragEnd(d->moveArmed, d->moveArmed && CanRestartAsPatrol(d->w), hit || d->to);
-		if (end == I::DragEnd::Kept) return;
-		if (end == I::DragEnd::Ordered) {
-			const auto to = Ground(x, y);
-			std::vector<int> units;
-			for (const int u: M::Selection()) if (!Input::Dead(u)) units.push_back(u);
-			if (to && !units.empty()) Input::Give(L, units, Input::MOVE, {to->x, to->y, to->z}, Input::SHIFT);
-			return;
-		}
-		if (end == I::DragEnd::Patrol) {
-			RestartAsPatrol(d->w);
-			patrolText = CursorText{x, y, HudKit::Now()};       // port 17-060
-			Input::Disarm();
-			return;
-		}
+		// off the map the waypoint stays
+		if (I::WaypointDragEnd(hit || d->to) == I::DragEnd::Kept) return;
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit, d->to);
 	}
-	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
+	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a clicked move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
 	bool CanRestartAsPatrol(const Waypoint& w) const {
 		if (w.target || w.rally || w.cmd != Input::MOVE) return false;
@@ -705,7 +690,7 @@ private:
 	std::optional<Waypoint> Convertible(bool key, float x, float y) const {
 		if (!key || HudKit::OverHud() || OnMap(x, y)) return std::nullopt;
 		const int armed = U::ActiveId().value_or(0), byDefault = Input::DefaultCommand().value_or(0);
-		if (I::PatrolOffered(armed, byDefault, true) == I::ConvertBy::None) return std::nullopt;   // before the search over every queue
+		if (!I::PatrolOffered(armed, byDefault, true)) return std::nullopt;   // before the search over every queue
 		const auto w = At(x, y, true);
 		return w && CanRestartAsPatrol(*w) ? w : std::nullopt;
 	}
@@ -714,8 +699,7 @@ private:
 		const auto m = Input::Mouse();
 		if (!Convertible(key, m.x, m.y)) return;
 		const float s = Scale();
-		const bool left = I::PatrolOffered(U::ActiveId().value_or(0), Input::DefaultCommand().value_or(0), true) == I::ConvertBy::Left;
-		HudDraw::Text(left ? CONVERT_LEFT : CONVERT_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
+		HudDraw::Text(CONVERT_RIGHT, m.x, m.y + PATROL_UP * s, PATROL_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);
 		HudDraw::End();
 	}
 	// port 17-060: the original's green cursor text where the waypoint was dropped, for a few seconds

@@ -5,6 +5,7 @@
 
 #include "PathFinder.h"
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Core/Move/NodeTerrain.h"
 #include "Game/KT1/Core/Move/ShipDepth.h" // KT1 hook: NearStart
 #include "Game/KT1/Core/Move/TrafficChecks.h" // KT1 hook: PlansRound
@@ -13,7 +14,6 @@
 #include "Game/KT1/Host/Field.h" // KT1 hook: movement field
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveMath/SupComPathFast.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/SupComSimSwitch.h"
 #include "PathFinderDef.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
@@ -35,8 +35,6 @@
 
 
 // #include "Game/SelectedUnitsHandler.h"
-
-CONFIG(int, KT1PathProbe).defaultValue(79).minimumValue(0).maximumValue(255).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin, 32 exact dry ground, 64 search-local terrain, 128 lazy traffic checks");
 
 namespace HAPFS {
 static bool pointProbe = false;
@@ -102,10 +100,10 @@ static constexpr float3 PF_DIRECTION_VECTORS_3D[] = {
 
 void CPathFinder::InitStatic() {
 	// Freeze before worker dispatch. Preserve the separate SupComPathFast modes.
-	pointProbe = (configHandler->GetInt("KT1PathProbe") & 1) && SupComPathFast::Mode() == 0;
-	originProbe = (configHandler->GetInt("KT1PathProbe") & 16) && SupComPathFast::Mode() == 0;
-	KT1::Core::Move::drySpeedProbe = (configHandler->GetInt("KT1PathProbe") & 32) != 0;
-	terrainProbe = (configHandler->GetInt("KT1PathProbe") & 64) != 0;
+	pointProbe = (KT1::Core::Move::matchSpeed.pathProbe & 1) && SupComPathFast::Mode() == 0;
+	originProbe = (KT1::Core::Move::matchSpeed.pathProbe & 16) && SupComPathFast::Mode() == 0;
+	KT1::Core::Move::drySpeedProbe = (KT1::Core::Move::matchSpeed.pathProbe & 32) != 0;
+	terrainProbe = (KT1::Core::Move::matchSpeed.pathProbe & 64) != 0;
 	LOG("[KT1PathProbe] terrain=%d", int(terrainProbe));
 	LOG("[KT1PathProbe] point=%d origin=%d dry=%d", int(pointProbe), int(originProbe), int(KT1::Core::Move::drySpeedProbe));
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_LEFT                ] ==        1.0f, "");
@@ -453,7 +451,7 @@ void CPathFinder::TestNeighborSquares(
 // KT1 hook: MO2a (Core/Move/TrafficChecks.h PlansRound). Synced mod option SupComPlanThroughStanders, default 0 (a standing unit counts anywhere) until PTH-009-D passes with it on
 static bool StanderCounts(const CSolidObject* owner, const int2& square, const CPathFinderDef& pfDef)
 {
-	static const bool through = SupComSimSwitch::Get("SupComPlanThroughStanders", false);
+	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", false};
 	if (!through || owner == nullptr || owner->moveDef == nullptr)
 		return true;
 	const CUnit* u = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit

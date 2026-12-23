@@ -24,6 +24,12 @@ struct WorkKey {
 	bool operator==(const WorkKey& other) const { return kind == other.kind && target == other.target; }
 };
 
+// REQ ORD-006 v4 R2: the wait before a kind of work starts; a capture starts at once (PARITY:faf-re CUnitCaptureTask.cpp:314-508)
+inline float StartLatency(WorkKind kind, float work, float reclaim) {
+	if (kind == WorkKind::Capture) return 0;
+	return kind == WorkKind::Feature || kind == WorkKind::Unit ? reclaim : work;
+}
+
 // REQ ORD-006 R2: work starts a latency after the builder stands in reach of a new piece of work
 class Latency {
 public:

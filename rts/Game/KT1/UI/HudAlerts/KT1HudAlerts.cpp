@@ -5,6 +5,9 @@
 
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -29,6 +32,14 @@ constexpr float QUICK_ZOOM = 1200.0f;     // DESIGN: hud_mminput.lua QUICK_ZOOM'
 class HudAlerts final: public HudKit::Panel {
 public:
 	HudAlerts(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_alerts.lua")) {}
+
+	void Start() override {
+		// a hit a shield takes whole reaches UnitDamaged as 0, so it is heard here
+		DisplaySink::Listen<Core::Fx::ShieldHit>([this](const Core::Fx::ShieldHit& m) { shieldHits.insert(m.unit); });
+		DisplaySink::Listen<Core::Orders::DockAnswer>([this](const Core::Orders::DockAnswer& m) {
+			dockAnswers[{m.team, m.busy != 0}] = {m.x, m.y, m.z};
+		});
+	}
 
 protected:
 	HudKit::Entry Doors() const override {
@@ -59,6 +70,7 @@ protected:
 				if (upgraded) Raise("upgraded", "built", Say("upgraded") + ": " + item.title, "", item.pos, "upgraded");
 				else Raise("built", "built", "Construction complete: " + item.title, "", item.pos);
 			}, [this](int, const auto& pos) { Raise("unit_lost", "attack", "Unit lost", "caution", pos); });
+		Heard();
 		since += dt;
 		if (since >= 1.0f && focus.Watches(focus.team)) {
 			since = 0.0f;
@@ -125,6 +137,8 @@ private:
 		changes = {};
 		announced.clear();
 		refusedSeen.clear();
+		shieldHits.clear();
+		dockAnswers.clear();
 		hudAlertFeed.clear();
 		since = 0.0f;
 		prime = true;   // existing completions, refusals and a full army are not new events
@@ -165,7 +179,7 @@ private:
 			alerts.Remember(kind, *pos, now);
 			if (A::Indicated(kind, category)) Call("WG.hudOverlays.AddPing", {pos->x, pos->y, pos->z, text});   // R5
 		}
-		if (!alerts.Raise(kind, text, level, pos, now)) return;
+		if (!alerts.Raise(kind, text, level, pos, now, A::SimPaced(kind) ? std::optional(static_cast<float>(M::Frame()) / M::FramesPerSecond()) : std::nullopt)) return;
 		LOG("[Alert] %s", text.c_str());
 		if (message != nullptr && ToAllies(message) && CanShare()) Command("say a:" + text);   // 18-072: allies hear it as chat
 		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them
@@ -180,20 +194,36 @@ private:
 
 	void Damaged(int unit, int def, int team, float damage, int attackerTeam) {
 		if (!focus.Watches(team) || damage <= 0.0f) return;
-		if (attackerTeam >= 0 && M::Allied(attackerTeam, team)) return;
 		const auto facts = M::Def(def);
-		if (facts.presentation) return;
+		if (facts.presentation || !A::WarnsOfHit(facts.commandUnit, damage, attackerTeam >= 0 && M::Allied(attackerTeam, team))) return;
 		const auto pos = Place(unit);
 		if (!facts.commandUnit) {
 			const char* key = facts.valid && facts.fixed ? "base_attack" : "units_attack";
 			Raise("attack", "attack", Say(key), "caution", pos, key);
 			return;
 		}
-		Raise("commander_attack", "commander", Say("commander_attack"), "caution", pos, "commander_attack");
+		CommanderHit(pos);
 		const auto u = M::Unit(L, unit);
 		if (!u.valid || u.maxHealth <= 0.0f) return;
 		if (const auto percent = alerts.CommanderStep(unit, u.health / u.maxHealth))
 			Raise("commander_health", "commander", Core::HudKit::Fmt("Commander health below %d%%", *percent), "critical", pos);
+	}
+	void CommanderHit(const std::optional<A::Pos>& pos) {
+		Raise("commander_attack", "commander", Say("commander_attack"), "caution", pos, "commander_attack");
+	}
+	// the sim's display events since the last frame: shields hit, dock orders that find no free pad
+	void Heard() {
+		for (const int unit: shieldHits) {
+			const auto u = HudUnits::Seen(unit);
+			if (!u.valid || !focus.Watches(u.team)) continue;
+			if (const auto facts = M::Def(u.def); facts.commandUnit && !facts.presentation) CommanderHit(Place(unit));
+		}
+		shieldHits.clear();
+		for (const auto& [key, pos]: dockAnswers) {
+			const auto& [team, busy] = key;
+			if (focus.Watches(team)) Raise(busy ? "staging_busy" : "staging_none", "limits", busy ? "Air pads busy" : "No air pad", "caution", pos);
+		}
+		dockAnswers.clear();
 	}
 	void Finished(int unit, int def, int team) {
 		if (!focus.Watches(team)) return;
@@ -386,6 +416,8 @@ private:
 	bool dirty = false, managerOpen = false, prime = false;
 	float since = 0.0f;
 	std::map<int, float> refusedSeen;   // A13 13-082: last cargo_refused_f per own transport
+	std::set<int> shieldHits;                                 // units whose shield took a hit since the last frame
+	std::map<std::pair<int, bool>, A::Pos> dockAnswers;       // by team and busy: the aircraft that asked
 	A::StructureChanges changes;
 	std::map<int, std::string> announced;   // last completed enhancement by unit
 };

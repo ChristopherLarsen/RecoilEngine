@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Included by AsyncView.cpp inside the Windows host. Engine thread records GL
-// submissions. Only immutable draw data and resources fenced until EndStep
+// submissions. Only immutable draw data and resources kept until SceneOpen
 // are used on the worker. No CUnit, CCamera, shader manager or Lua references.
 namespace Scene {
 using Matrix = std::array<float,16>;

@@ -234,7 +234,7 @@ Latency::Call Arm(int32_t now, WorkKind kind, int32_t target, float unfold, bool
 	c.key = {kind, target};
 	c.now = now;
 	c.settleSteps = 1;
-	c.latencySteps = 3;
+	c.latencySteps = StartLatency(kind, 3, 3);
 	c.armGated = kind != WorkKind::Capture;
 	c.buildKind = kind == WorkKind::Site;
 	c.hasBearing = bearing;
@@ -291,14 +291,13 @@ KT1_CASE("ECOB-ARM-UNFOLDED", "an arm left unfolded by a reclaim starts the next
 	KT1_CHECK_EQ(FirstWork(m, WorkKind::Site, 5, 4, true, 0), 8);
 }
 
-KT1_CASE("ECOB-ARM-CAPTURE", "capture and a builder without arm values wait for no arm (case J)") {
+KT1_CASE("ECOB-ARM-CAPTURE", "a capture starts on its first tick in reach, without arm or latency; a builder without arm values waits for no arm (case J)") {
 	Latency l;
 	l.Init(8);
 	Latency::Call c = Arm(1, WorkKind::Capture, 5, 4, true, 168);
-	KT1_CHECK(!l.Done(1, c));                  // still the latency
-	for (int now : {2, 3}) KT1_CHECK(!l.Done(1, Arm(now, WorkKind::Capture, 5, 4, true, 168)));
-	c = Arm(4, WorkKind::Capture, 5, 4, true, 168);
-	KT1_CHECK(l.Done(1, c));
+	c.moving = true;
+	KT1_CHECK(!l.Done(1, c));                  // it has to stand
+	KT1_CHECK(l.Done(1, Arm(2, WorkKind::Capture, 5, 4, true, 168)));
 	KT1_CHECK(!l.Unfolded(1));                 // the arm was never touched
 	Latency m;
 	m.Init(8);

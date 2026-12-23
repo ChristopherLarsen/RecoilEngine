@@ -289,6 +289,8 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFraction);
 // a shot is gone: the closing stretch to its end point and, for a pooled look, its impact
 void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world);
+// a remnant's strike: two crooked strips from its light to what it struck; a set without their looks draws none
+void LayRemnantBeam(FollowerState& s, const FollowIn& in, const Core::Fx::RemnantBeam& beam);
 void ExpireStains(FollowerState& s, float now);
 void DiscardPendingStains(FollowerState& s);
 

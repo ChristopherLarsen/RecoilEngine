@@ -2,30 +2,19 @@
 
 #include "SupComPathEarlyStop.h"
 
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
-
-CONFIG(bool, PathEarlyStop).defaultValue(true).description("supcom: a path request whose start is walled in (every square within two of it impassable to the move type) returns no path at once, the same result the full search gives (1); 0 runs the stock search.");
 
 namespace SupComPathEarlyStop {
 	static constexpr int RING = 2;                        // squares around the start that must all be impassable
 	static constexpr float NEAR_GOAL = 2.0f * 16.0f * SQUARE_SIZE; // two low-res blocks: closer goals are left to the search
 
-	bool On()
-	{
-		static int on = -1;
-		if (on < 0) {
-			if (configHandler == nullptr)
-				return false;
-			on = configHandler->GetBool("PathEarlyStop")? 1: 0;
-		}
-		return (on != 0);
-	}
+	bool On() { return KT1::Core::Move::matchSpeed.earlyStop; }
 
 	bool StartWalledIn(const MoveDef& moveDef, const float3& startPos, const float3& goalPos, float goalRadius, const CSolidObject* owner)
 	{

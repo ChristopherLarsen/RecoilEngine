@@ -7,7 +7,7 @@
 #include "Sim/Misc/SmoothHeightMesh.h"
 #include "Sim/Path/HAPFS/PathStateIO.h"
 #include "ReadMap.h"
-#include "System/Config/ConfigHandler.h"
+#include "System/SupComSimSwitch.h"
 
 #include <cinttypes>
 #include <istream>
@@ -15,12 +15,10 @@
 #include <queue>
 #include <string>
 
-CONFIG(bool, TerrainFollowHeights).defaultValue(true).description("supcom: the derived terrain (normals, slopes) follows the heights in every frame a crater or terraform changes them, and the recalculation covers building footprints and a terraform's last step (1); stock updates only at the end of a crater or on the builder's slow update (0).");
-
 namespace SupComTerrain {
 	bool FollowHeights()
 	{
-		static const bool on = configHandler->GetBool("TerrainFollowHeights");
+		static const SupComSimSwitch::Switch on{"TerrainFollowHeights", true};
 		return on;
 	}
 

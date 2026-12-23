@@ -8,6 +8,7 @@
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
 #include "Game/KT1/Audio/Sounds/UnitKeys.h"
 #include "Game/KT1/Core/Cues/CueState.h"
+#include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudData.h"
@@ -435,8 +436,9 @@ private:
 	void HudAlert(const HudAlertRow& row) {
 		const auto kind = C::AlertOfText(row.text);
 		if (kind.empty()) return;
-		if (!throttle->Lock(M::MyTeam(), kind, player.Now())) return;
-		Audio::AlertRequest r{kind, {}, {}};
+		const bool spaced = Core::HudAlerts::SimPaced(kind);
+		if (!spaced && !throttle->Lock(M::MyTeam(), kind, player.Now())) return;
+		Audio::AlertRequest r{kind, {}, {}, spaced};
 		if (const auto s = C::SeverityOfLevel(row.level); !s.empty()) r.severity = s;
 		if (row.placed) r.position = Audio::AlertPosition{row.x, row.z};
 		Request(r);

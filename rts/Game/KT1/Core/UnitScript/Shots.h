@@ -215,6 +215,10 @@ inline float TurnStep(float now, float dest, float step) {
 constexpr float ANGLE_ROUNDING = 1e-5f;
 inline bool WithinTolerance(float error, float tolerance) { return error <= tolerance + ANGLE_ROUNDING; }
 
+// PARITY: YawOnlyOnTarget (XAS0306_unit.bp:243, 316; SRL0310_unit.bp:299; ai/CAimManipulator.cpp:1373-1397): only the heading decides when such a gun may fire. Its
+// barrel still turns as far as its pitch arc lets it. customParams.yaw_only_on_target
+inline bool PitchOnTarget(float pitchError, float tolerance, bool yawOnly) { return yawOnly || WithinTolerance(pitchError, tolerance); }
+
 // PARITY:RE CAimManipulator::Track (0x00630760): a gun that rests pointing straight down (the orbital laser) is tracked in
 // that rest frame, so over its target it has no bearing to turn to. Here the bearing is the hull's, and it means nothing
 // near the vertical: there the error is what the bearing moves the shot by, against the pitch's tolerance

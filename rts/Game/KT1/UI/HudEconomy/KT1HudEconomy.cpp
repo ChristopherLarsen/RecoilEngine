@@ -111,7 +111,7 @@ void Role(Rml::Element* element, const char* prefix, const char* const (&names)[
 }
 
 std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Readout& row,
-		bool efficiency, bool warningsOff, const char* forcedEta, const char* maxText, float maxValue) {
+		bool efficiency, bool warningsOff, const char* flash, const char* forcedEta, const char* maxText, float maxValue) {
 	const bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= 10000.0f;
 	el.card->SetClass("dense", dense);
 	Text(el.store, Amount(row.store));
@@ -120,6 +120,8 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : Net(row.net));
 	Text(el.unit, efficiency ? "eff." : "/s");
 	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(row.rateRole));
+	if (flash != nullptr) HudKit::Style(*el.rate, "color", flash);
+	else el.rate->RemoveProperty("color");
 	const auto spend = Flow(row.spend, maxText, maxValue);
 	Text(el.income, "+" + Flow(row.income, maxText, maxValue));
 	Text(el.expense, std::string(row.requested ? "REQ " : "") + "-" + spend);   // PARITY: economy.lua "-%d", "-0" too
@@ -370,12 +372,14 @@ private:
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const auto card = FindCard(*panel, std::string("eco-") + KEYS[i]);
 			if (!card) continue;
-			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], efficiency[i], ProfileIs("ecowarn", false),
+			const bool warningsOff = ProfileIs("ecowarn", false);
+			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], efficiency[i], warningsOff, flash[i].Next(rows[i].lowFlash && !warningsOff),
 				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f);
 		}
 	}
 
 	std::array<E::Readout, 2> rows{};
+	std::array<E::LowFlash, 2> flash{};
 	std::array<std::string, 2> reclaim;
 	std::array<std::optional<std::string>, 2> forced;   // DESIGN: argument places
 	std::optional<std::string> limit;           // the display limit's text (UI-GAP-021 R2)

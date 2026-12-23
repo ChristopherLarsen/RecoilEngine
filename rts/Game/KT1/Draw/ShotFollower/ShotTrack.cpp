@@ -131,7 +131,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 		Plan::StepOrient(orient.basis, orient.omega, {orientVel.x, orientVel.y, orientVel.z}, params,
 			Core::Rate::StepSeconds());
 	}
-	const bool collapsed = Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon) && !r.layered);
+	const bool collapsed = !r.layered && Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon));
 	Set(flags, TrackFlag::Collapsed, collapsed);
 	if (collapsed) ++stats.collapsed;
 	Set(flags, SEEN, true);
@@ -170,7 +170,9 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 	t.d2[slot] = d.x * d.x + d.y * d.y + d.z * d.z;
 	t.depth[slot] = Plan::ViewDepth(p.x, p.y, p.z, c.in.camPos.x, c.in.camPos.y, c.in.camPos.z, c.in.forward.x,
 		c.in.forward.y, c.in.forward.z, c.in.detailScale);
-	const Plan::Band band = Has(t.flags[slot], TrackFlag::Collapsed) ? Plan::BAND_BEYOND
+	// PARITY (faf-re CEfxTrailEmitter.cpp:71-94, 234-238; CEfxEmitter.cpp:91-99): the original has no bands. Each trail, emitter, beam and
+	// model stops at its own cut-off by view depth; so do the parts of a layered look, at every distance as in the near band.
+	const Plan::Band band = r.layered ? Plan::BAND_NEAR : Has(t.flags[slot], TrackFlag::Collapsed) ? Plan::BAND_BEYOND
 		: Plan::BandOf(c.in.config.plan, t.d2[slot]);
 	t.band[slot] = static_cast<uint8_t>(band);
 	if (KT1::FxDraw::LogOn()) {     // the log records what the look spawns, not what this camera would keep
@@ -181,7 +183,7 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 		PrimSample& sample = t.prim[slot];
 		const Vec3 toCamera = Sub(sample.position, c.in.camPos);
 		const float distance = toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z;
-		sample.band = static_cast<uint8_t>(Plan::BandOf(c.in.config.plan, distance));
+		sample.band = static_cast<uint8_t>(r.layered ? Plan::BAND_NEAR : Plan::BandOf(c.in.config.plan, distance));
 	}
 	Plan::PlanShot out;
 	out.id = projectile;
@@ -249,7 +251,8 @@ void Wake(Ctx& c, Slot slot, const ShotRecipe& r, std::span<const Core::Fx::Weap
 		&& weapons[def]->type == Core::Fx::WeaponType::TorpedoLauncher;
 	const Vec3 pos = submerged ? t.drawFrom[slot] : t.pos[slot];
 	const bool in = (!submerged || torpedo) && c.caps != nullptr && c.caps->scale >= (submerged ? 1 : 2)
-		&& c.mode.puffs && t.band[slot] <= Plan::BAND_MID && pos.y < 0.0f && pos.y > -w.max_depth;
+		&& c.mode.puffs && t.band[slot] <= Plan::BAND_MID && pos.y < 0.0f && pos.y > -w.max_depth
+		&& (w.cutoff <= 0.0f || t.depth[slot] <= w.cutoff);
 	if (!in) {
 		t.wakeTime[slot] = -1.0f;
 		return;
@@ -301,7 +304,7 @@ KT1::FxDraw::BodyLook BodyLookOf(std::string_view name) {
 void Body(Ctx& c, Slot slot, const ShotRecipe& r) {
 	const BodyPart& b = r.body;
 	ShotTracks& t = c.s.tracks;
-	if (!b.on || t.band[slot] > Plan::BAND_FAR) return;
+	if (!b.on || t.band[slot] > Plan::BAND_FAR || (b.cutoff > 0.0f && t.depth[slot] > b.cutoff)) return;
 	const Vec3 pos = t.pos[slot];
 	const bool under = b.medium == "under";
 	if (under && pos.y >= c.in.config.track.under_depth) return;
@@ -314,7 +317,7 @@ void Body(Ctx& c, Slot slot, const ShotRecipe& r) {
 		if (fl > 1e-6f)
 			dir = {f.x / fl, f.y / fl, f.z / fl};
 	}
-	float fade = Plan::BodyFade(c.in.config.plan, t.d2[slot]);
+	float fade = r.layered ? 1.0f : Plan::BodyFade(c.in.config.plan, t.d2[slot]);
 	if (under) fade *= Plan::DepthAlpha(c.in.config.plan, pos.y);
 	const KT1::FxDraw::BodyLook look = BodyLookOf(b.look);
 	// a capsule sits just ahead of the shot's point (the engine draws the flare there), its tail on the flare
@@ -331,7 +334,7 @@ void Body(Ctx& c, Slot slot, const ShotRecipe& r) {
 // the post pass's glow source of a near or mid shot
 void GlowSource(Ctx& c, Slot slot, const ShotRecipe& r) {
 	ShotTracks& t = c.s.tracks;
-	if (r.glow_radius <= 0.0f || t.band[slot] > Plan::BAND_MID) return;
+	if (r.glow_radius <= 0.0f || Plan::BandOf(c.in.config.plan, t.d2[slot]) > Plan::BAND_MID || t.band[slot] > Plan::BAND_MID) return;     // bloom is ours
 	if (!r.body.on && !r.ribbon.on) return;
 	const float (&colour)[4] = r.body.on ? r.body.rgba : r.ribbon.rgba;
 	if (c.s.glows.size() >= c.s.glows.capacity()) return;
