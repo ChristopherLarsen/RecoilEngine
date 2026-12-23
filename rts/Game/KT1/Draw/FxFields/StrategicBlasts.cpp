@@ -73,7 +73,7 @@ void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), UpVector, 0.0f, 0.0f, 1.0f, nullptr, ExplosionHitObject());
 }
 
-void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, bool heard, const NukeWave& wave, int defId, int team) {
+void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
@@ -92,7 +92,6 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	s.marks = KT1::FxDecals::Active();
 	s.shake = v.State(Switch::Shake).on;
 	s.reduceMotion = sw.reduceMotion;
-	s.fogged = fogged;
 	s.wave = wave;
 	const NukeVariant* set = large.nuke.Find(variant);
 	if (set != nullptr && set->hitRadius > 0.0f) {
@@ -126,6 +125,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	b.at = base;
 	b.t0 = now;
 	b.scale = b.plan.scale;
+	b.allyTeam = allyTeam;
 	b.bodies = b.plan.bodies;
 	b.ends = now + std::max(out.last, BodyEnds(b.plan));
 	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
@@ -133,7 +133,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	blasts.push_back(std::move(b));
 }
 
-// a blast's own marks, each at its time. Who saw the blast sees them at once, the others when they see the place
+// a blast's own marks, each at its time. Its owner's side sees them at once, the others when they see the place (NukeBlast.h SeeMark)
 void StrategicRule::LayMarks() {
 	for (Blast& b: blasts) {
 		if (b.plan.marks == nullptr) continue;
@@ -145,8 +145,7 @@ void StrategicRule::LayMarks() {
 			e.lifeS = m.life > 0.0f ? m.life : -1.0f;
 			e.cutoff = m.cut;
 			e.source = m.crater ? Core::Fx::ScorchSource::Script : Core::Fx::ScorchSource::ScriptScorch;
-			const int ally = view->Viewer().allyTeam;
-			if (!b.plan.fogged && ally >= 0 && ally < Core::Fx::SEEN_ALLY_TEAMS) e.seen = Core::Fx::SeenMask(1) << ally;
+			if (b.allyTeam >= 0 && b.allyTeam < Core::Fx::SEEN_ALLY_TEAMS) e.seen = Core::Fx::SeenMask(1) << b.allyTeam;
 			if (!KT1::FxDecals::Lay(e)) break;     // not ready yet: asked again the next step
 		}
 	}
@@ -183,15 +182,35 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
 		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name)) : std::string();
-		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, fogged, !fogged, {}, m.defId, m.team);
+		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, !fogged, {}, m.defId, m.team, m.allyTeam);
 	}});
 }
 
-void StrategicRule::Script(const std::string& variant, const Vec3& at) {
-	if (large.nuke.Find(variant) != nullptr) {
-		const bool sees = SeesPos(at.x, at.z, false);
-		PlayBlast(variant, at, !sees, sees, {}, -1, -1);
+int StrategicRule::ViewerKey() const {
+	const ViewerView who = view->Viewer();
+	return who.spectating && who.fullView ? FULL_VIEW : who.allyTeam;
+}
+
+// once a tick of the original: which marks of another side the viewer's side sees for the first time
+void StrategicRule::LookAtMarks() {
+	const int viewer = ViewerKey();
+	for (Blast& b: blasts) {
+		if (b.plan.decals == nullptr || viewer == b.allyTeam || viewer == FULL_VIEW) continue;
+		const std::vector<NukeDecal>& list = b.plan.decals->decals;
+		std::vector<bool>& seen = b.marksSeen[viewer];
+		seen.resize(list.size());
+		for (size_t i = 0; i < list.size(); ++i) {
+			const float age = now - b.t0;
+			if (seen[i] || age < list[i].t0 || age >= list[i].life) continue;
+			seen[i] = SeeMark(b.at.x, b.at.z, list[i].radius * b.scale,
+				[this](float x, float z) { return SeesPos(x, z, false); });
+		}
 	}
+}
+
+void StrategicRule::Script(const std::string& variant, const Vec3& at, int allyTeam) {
+	if (large.nuke.Find(variant) == nullptr) return;
+	PlayBlast(variant, at, SeesPos(at.x, at.z, false), {}, -1, -1, allyTeam);
 }
 
 void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {
@@ -205,7 +224,7 @@ void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {
 		case ScriptTree::StmDh: name = "stm_dh"; break;
 		case ScriptTree::None: return;
 	}
-	Script(name, m.pos);
+	Script(name, m.pos, m.allyTeam);
 }
 
 } // namespace KT1::FxFields
