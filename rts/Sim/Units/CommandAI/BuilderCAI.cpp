@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
 #include "Game/KT1/Rules/Exp/ExpApi.h"                // KT1 hook: mobile factories (SPC-015)
+#include "Game/KT1/Core/Orders/PatrolWork.h"        // KT1 hook: what counts as standing still (OR9b)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -135,6 +136,8 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(kt1StandFrame),
 	CR_MEMBER(kt1StandTries),
 	CR_MEMBER(kt1StandUnit),
+	CR_MEMBER(kt1WorkTag),
+	CR_MEMBER(kt1WorkPos),
 	CR_IGNORED(kt1PauseLifted),
 	CR_IGNORED(kt1Mobile),
 	CR_IGNORED(kt1KeepProduct),
@@ -1295,6 +1298,34 @@ bool CBuilderCAI::TargetInterceptable(const CUnit* unit, float targetSpeed) {
 }
 
 
+// KT1 hook: OR9b, what a player's order on one unit does when that unit drives (Core/Builders/WorkTarget.h). A guard's or
+// patrol's own step, an area order's and help for a site follow as before
+KT1::Core::Builders::WorkStep CBuilderCAI::KT1WorkStep(const Command& c, const CUnit* unit, KT1::Core::Builders::WorkOn kind, bool working)
+{
+	using namespace KT1::Core::Builders;
+	if (c.IsInternalOrder() || c.GetNumParams() != 1 || unit->beingBuilt)
+		return WorkStep::Go;
+
+	const AMoveType* mt = owner->moveType;
+	const auto side = [](const CUnit* u) { return static_cast<float>(std::max(u->xsize, u->zsize)); };   // a square is a map unit
+	WorkTargetFacts f;
+	f.first = (kt1WorkTag != c.GetTag());
+	f.walking = (mt->progressState == AMoveType::Active && owner->pos.SqDistance2D(mt->goalPos) > Square(mt->GetGoalRadius() + SQUARE_SIZE));
+	f.shifted = (unit->pos.SqDistance2D(kt1WorkPos) > 1.0f);
+	f.inReach = IsInBuildRange(unit);
+	f.working = working;
+	f.refused = (kind == WorkOn::Repair && RepairRefused(KT1::Builders::RepairFactsOf(*unit, !KT1::Core::Orders::StandsStill(unit->speed.x, unit->speed.z))));
+	f.gap = owner->pos.distance2D(unit->pos) / SQUARE_SIZE - side(owner) - side(unit);
+
+	const WorkStep step = NextWorkStep(kind, f);
+	if (step == WorkStep::Go) {
+		kt1WorkTag = c.GetTag();
+		kt1WorkPos = unit->pos;
+	}
+	return step;
+}
+
+
 void CBuilderCAI::ExecuteRepair(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1345,6 +1376,12 @@ void CBuilderCAI::ExecuteRepair(Command& c)
 		canRepairUnit &= teamHandler.Ally(owner->allyteam, unit->allyteam);  // KT1 hook: no repair or build assist of a non-ally
 
 		if (canRepairUnit) {
+			// KT1 hook: OR9b, a repair does not drive after its target
+			const KT1::Core::Builders::WorkStep kt1Step = KT1WorkStep(c, unit, KT1::Core::Builders::WorkOn::Repair, false);
+			if (kt1Step == KT1::Core::Builders::WorkStep::End)
+				StopMoveAndFinishCommand();
+			if (kt1Step != KT1::Core::Builders::WorkStep::Go)
+				return;
 			// KT1 hook (BP3a): out of reach, the original walks up to the building's edge before it repairs or assists
 			// (CUnitRepairTask.cpp:436-471), and measures a guarded factory's product to the factory
 			if (ownerBuilder->curBuild != unit) {
@@ -1419,6 +1456,14 @@ void CBuilderCAI::ExecuteCapture(Command& c)
 		}
 
 		if (unit->unitDef->capturable && unit->team != owner->team && UpdateTargetLostTimer(unit->id)) {
+			// KT1 hook: OR9b, one walk; the target may drive 10 map units off
+			const KT1::Core::Builders::WorkStep kt1Step = KT1WorkStep(c, unit, KT1::Core::Builders::WorkOn::Capture, ownerBuilder->curCapture == unit);
+			if (kt1Step == KT1::Core::Builders::WorkStep::End) {
+				ownerBuilder->StopBuild();
+				StopMoveAndFinishCommand();
+			}
+			if (kt1Step != KT1::Core::Builders::WorkStep::Go)
+				return;
 			if (MoveInBuildRange(unit)) {
 				ownerBuilder->SetCaptureTarget(unit);
 			}
@@ -1665,7 +1710,15 @@ void CBuilderCAI::ExecuteReclaim(Command& c)
 			}
 
 			if (unit != nullptr && unit != owner && unit->isReclaimable && UpdateTargetLostTimer(unit->id) && unit->AllowedReclaim(owner)) {
-				if (!ReclaimObject(unit)) {
+				// KT1 hook: OR9b, a unit that has driven out of reach is let go
+				const KT1::Core::Builders::WorkStep kt1Step = KT1WorkStep(c, unit, KT1::Core::Builders::WorkOn::Reclaim, false);
+				if (kt1Step == KT1::Core::Builders::WorkStep::End) {
+					CBuilderCaches::RemoveUnitFromReclaimers(owner);
+					ownerBuilder->StopBuild();
+					StopMoveAndFinishCommand();
+				} else if (kt1Step == KT1::Core::Builders::WorkStep::Keep) {
+					CBuilderCaches::AddUnitToReclaimers(owner);
+				} else if (!ReclaimObject(unit)) {
 					StopMoveAndFinishCommand();
 				} else {
 					CBuilderCaches::AddUnitToReclaimers(owner);
