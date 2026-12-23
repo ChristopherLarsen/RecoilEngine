@@ -90,6 +90,7 @@ struct View {
 	LuaNumber swx = 0, swz = 0;            // its target's position
 	int32_t weapons = 0;
 	std::array<LuaNumber, MAX_WEAPONS> range{};   // Spring.GetUnitWeaponState(u, n, "range")
+	std::array<bool, MAX_WEAPONS> off{};   // an upgrade's weapon that is not installed: its arc neither covers a target nor turns the hull
 	bool groundMoveType = true;            // the move type is a ground one (else SetGroundMoveTypeData raises)
 };
 
@@ -216,6 +217,7 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 	bool hasNeed = false, covered = false;
 	LuaNumber need = 0, needOff = b;
 	for (int32_t n = 0; n < s.weapons; ++n) {
+		if (v.off[n]) continue;
 		const LuaNumber range = (n < v.weapons) ? v.range[n] : 0;
 		if (range * range >= d2) {
 			// port 06-077: the bearing from the arc's centre; a bow arc (centre 0) keeps the Lua's numbers exactly

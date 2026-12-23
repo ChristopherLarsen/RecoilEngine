@@ -293,14 +293,18 @@ private:
 		v.ux = u->pos.x; v.uz = u->pos.z;
 		v.dx = u->frontdir.x; v.dz = u->frontdir.z;
 		v.weapons = static_cast<int32_t>(std::min<size_t>(u->weapons.size(), HT::MAX_WEAPONS));
-		for (int32_t n = 0; n < v.weapons; ++n) v.range[n] = u->weapons[n]->range;
+		for (int32_t n = 0; n < v.weapons; ++n) {
+			v.range[n] = u->weapons[n]->range;
+			v.off[n] = u->weapons[n]->kt1Off;
+		}
 		for (int32_t n = 0; n < s.weapons && n < v.weapons && v.wkind == 0; ++n) {
+			if (v.off[n]) continue;
 			const SWeaponTarget& t = u->weapons[n]->GetCurrentTarget();
 			if (t.type == Target_Unit && t.unit != nullptr) { v.wkind = 1; v.wx = t.unit->pos.x; v.wz = t.unit->pos.z; }
 			else if (t.type == Target_Pos) { v.wkind = KIND_POS; v.wx = t.groundPos.x; v.wz = t.groundPos.z; }
 		}
 		for (int32_t n = 0; n < s.weapons && n < v.weapons && v.sw < 0; ++n) {
-			if (!s.w[n].slaved) continue;
+			if (!s.w[n].slaved || v.off[n]) continue;
 			const SWeaponTarget& t = u->weapons[n]->GetCurrentTarget();
 			if (t.type == Target_Unit && t.unit != nullptr) { v.sw = n; v.swx = t.unit->pos.x; v.swz = t.unit->pos.z; }
 			else if (t.type == Target_Pos) { v.sw = n; v.swx = t.groundPos.x; v.swz = t.groundPos.z; }

@@ -1056,6 +1056,40 @@ KT1_CASE("BSTEP-AIRBORNE-NORECLAIM", "DS-000163: a finished aircraft takes no re
 	KT1_CHECK(r.world.gained.m > 0 || r.world.gained.e > 0 || !r.world.units.contains(3));
 }
 
+KT1_CASE("ECOB-MAKES-INSIDE", "a builder that drives builds only what it makes inside itself, and that at once, with no arm to aim") {
+	for (const bool inside : {false, true}) {
+		struct Driving: Small {
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) { p.speed = 1; p.fz = 1; }
+				return p;
+			}
+		} world;
+		auto defs = Defs();
+		defs[BUILDER].hasArm = true;
+		Values v = Active();
+		v.armTurn = 6.2831853f;
+		v.workLatency = 6;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&walk](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		world.Add(2, SITE, 0, 0.5f, 50);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		world.building[1] = 2;
+		for (int32_t now = 3; now <= 30; now += 3) {
+			Input facts = Change(Op::Facts, NONE);
+			if (inside) facts.facts.carriers = {1};
+			walk.Apply(facts);
+			world.asked.clear();
+			Pending p;
+			while (walk.Step(now, world, p)) {}
+			KT1_CHECK_EQ(!world.asked.empty(), inside);
+			if (!world.asked.empty()) walk.Grant(0, 1, now, world);
+		}
+	}
+}
+
 KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {
 	Run r;
 	r.world.Add(3, BUILDER, 0, 1, 100);
