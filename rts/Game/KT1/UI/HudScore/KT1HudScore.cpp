@@ -94,8 +94,8 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 void Figures(const HudScoreRow& row, const Look& look) {
 	const auto team = std::to_string(row.team);
 	HudKit::Text("sb-score-" + team, Format(Score::Score(row.stats, row.totals, look.values)));
-	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode, true)));
-	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode, false)));
+	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode)));
+	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode)));
 	char count[64] = {};
 	if (row.count) lua_number2str(count, *row.count);
 	HudKit::Text("sb-u-" + team, count);

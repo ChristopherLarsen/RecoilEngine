@@ -59,9 +59,7 @@ Core::HudEconomy::Resource Resource(const CTeam& team, int mask, bool material, 
 	out.income = Param(team, mask, material ? "eco_income_m" : "eco_income_e").value_or(0);
 	if (mode == Score::Mode::Income) return out;
 	out.capacity = material ? team.resStorage.metal : team.resStorage.energy;
-	out.reclaim = Param(team, mask, material ? "reclaim_rate_m" : "reclaim_rate_e").value_or(0);
 	out.granted = Param(team, mask, material ? "eco_granted_m" : "eco_granted_e");
-	out.request = Param(team, mask, material ? "eco_request_m" : "eco_request_e");
 	return out;
 }
 
