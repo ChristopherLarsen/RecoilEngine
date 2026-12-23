@@ -312,6 +312,7 @@ private:
 
 	void KT1EjectVote(int voter, const std::string& arg);
 	int KT1StalledPlayer() const;
+	int KT1ReportedPing(const GameParticipant& p, float now);
 	void KT1WatchSilence();
 	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;

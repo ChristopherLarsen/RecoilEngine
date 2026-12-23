@@ -72,6 +72,15 @@ constexpr float SLOW_S = 5.0f;        // PLACEHOLDER: seconds of both before the
 struct ConnectionAsk {
 	static inline bool open = false;       // the game menu asked for the window
 };
+// Seconds without a word from the host. The connection only tells whether it has been longer than SILENT_S, so count on from there.
+struct HostQuiet {
+	std::optional<float> since;
+	float Seconds(bool silent, float now) {
+		if (!silent) since.reset();
+		else if (!since) since = now - SILENT_S;
+		return since ? now - *since : 0.0f;
+	}
+};
 struct ConnectionPage { std::string rml; int lagging = 0; std::vector<bool> canDrop; };
 
 // one peer's recent samples, oldest first: the dialog's graph and its figures (24-017)
@@ -155,7 +164,8 @@ public:
 	}
 
 	// behind: the game is running under its set speed
-	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false, bool paused = false) {
+	// hostQuiet: seconds since anything came from the host; the others' figures come through it, so then none of them is known
+	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false, bool paused = false, float hostQuiet = 0.0f) {
 		ConnectionPage page;
 		std::erase_if(ballots, [&](const auto& entry) {
 			return std::none_of(clients.begin(), clients.end(), [&](const Client& c) {
@@ -171,7 +181,12 @@ public:
 		float peak = SLOW_LOAD;
 		for (const auto& c: clients)
 			if (c.active && !c.observer && c.ping < SILENT_S) peak = std::max(peak, c.load);
-		page.rml = "<div class=\"dlg-title\">Connection</div><div id=\"cn-clients\" style=\"max-height: 280dp; overflow-y: auto;\">";
+		page.rml = "<div class=\"dlg-title\">Connection</div>";
+		if (hostQuiet >= SILENT_S) {
+			++page.lagging;
+			page.rml += HudKit::Fmt("<div class=\"cn-lag\">No answer from the host, %d s</div>", static_cast<int>(std::floor(hostQuiet)));
+		}
+		page.rml += "<div id=\"cn-clients\" style=\"max-height: 280dp; overflow-y: auto;\">";
 		int row = 0;
 		for (const auto& c: clients) {
 			++row;

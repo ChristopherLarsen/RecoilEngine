@@ -29,6 +29,7 @@ namespace HudMatch {
 	std::optional<HudArmy> Army(int team);
 	std::vector<HudPlayer> Players();               // Spring.GetPlayerList order
 	std::optional<HudPlayer> Player(int id);
+	bool HostSilent(int seconds);                   // nothing has come from the host for longer than this; never on the host itself
 	int MyTeam();                // the army in view
 	int OwnTeam();               // the army I play, also while an ally's is in view: the sender of my messages
 	int OwnAllyTeam();

@@ -114,6 +114,8 @@ std::optional<HudPlayer> Player(int id) {
 	return Of(id, *player);
 }
 
+bool HostSilent(int seconds) { return clientNet != nullptr && clientNet->CheckTimeout(seconds); }
+
 int MyTeam() { return gu->myTeam; }
 int OwnTeam() { return gu->spectating || gu->myPlayingTeam < 0 ? gu->myTeam : gu->myPlayingTeam; }
 int OwnAllyTeam() { return teamHandler.AllyTeam(OwnTeam()); }

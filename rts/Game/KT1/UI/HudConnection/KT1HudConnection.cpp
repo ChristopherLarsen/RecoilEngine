@@ -321,7 +321,8 @@ private:
 	void Refresh() {
 		clients = Clients();
 		const bool behind = !HudMatch::Paused() && HudMatch::ActualSpeed() < HudMatch::WantedSpeed() * S::SLOW_PACE;
-		auto page = connection.Render(clients, HudKit::Now(), S::VoteDelay(HudMatch::ModOption), behind, HudMatch::Paused());
+		auto page = connection.Render(clients, HudKit::Now(), S::VoteDelay(HudMatch::ModOption), behind, HudMatch::Paused(),
+			hostQuiet.Seconds(!feed && HudMatch::HostSilent(static_cast<int>(S::SILENT_S)), HudKit::Now()));
 		if (!desync.empty()) page.rml += S::DesyncNotice(desync, ProfileIs("hideDesyncWarnings", true));
 		const bool asked = S::ConnectionAsk::open;
 		const bool want = page.lagging > 0 || !desync.empty() || asked;
@@ -365,6 +366,7 @@ private:
 	}
 
 	S::Connection connection;
+	S::HostQuiet hostQuiet;
 	std::optional<std::vector<S::Client>> feed;
 	std::vector<S::Client> clients;
 	std::vector<bool> canDrop;

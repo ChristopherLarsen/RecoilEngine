@@ -944,13 +944,7 @@ void CGameServer::LagProtection()
 		if (player.myState == GameParticipant::INGAME) {
 			// send info about the players
 			const int curPing = ((serverFrameNum - player.lastFrameResponse) * 1000) / (GAME_SPEED * internalSpeed);
-			bool pending = serverFrameNum > player.lastFrameResponse;
-#ifndef SYNCCHECK
-			pending = serverFrameNum / int(serverKeyframeInterval) > player.lastFrameResponse / int(serverKeyframeInterval);
-#endif
-			const bool eligible = !isPaused && !demoReader && !player.isLocal && !player.spectator && !player.isReconn;
-			const int reported = kt1Eject.ReportPing(player.id, curPing, eligible && pending, now);
-			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(player.id, player.cpuUsage, reported));
+			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(player.id, player.cpuUsage, KT1ReportedPing(player, now)));
 
 			const float playerCpuUsage = player.cpuUsage;
 			const float correctedCpu   = std::clamp(playerCpuUsage, 0.0f, 1.0f);
@@ -3087,6 +3081,18 @@ void CGameServer::UpdateLoop()
 }
 
 
+// KT1: the ping told to everyone; from SILENT_S on, how long the player has not answered
+int CGameServer::KT1ReportedPing(const GameParticipant& p, float now)
+{
+	const int ping = ((serverFrameNum - p.lastFrameResponse) * 1000) / (GAME_SPEED * internalSpeed);
+	bool pending = serverFrameNum > p.lastFrameResponse;
+#ifndef SYNCCHECK
+	pending = serverFrameNum / int(serverKeyframeInterval) > p.lastFrameResponse / int(serverKeyframeInterval);
+#endif
+	const bool eligible = !isPaused && !demoReader && !p.isLocal && !p.spectator && !p.isReconn;
+	return kt1Eject.ReportPing(p.id, ping, eligible && pending, now);
+}
+
 // KT1 rr-046: the player the match waits for, -1 for none. The host's own lead is limited in CreateNewFrame. Not an observer, and
 // not a player who came back or came late, until it has caught up.
 int CGameServer::KT1StalledPlayer() const
@@ -3118,6 +3124,12 @@ void CGameServer::KT1WatchSilence()
 			continue;
 
 		if (gameHasStarted) {
+			// rr-163: LagProtection reports every 2 s, too seldom for a window that opens at 5 s of silence and counts on
+			if (p.myState == GameParticipant::INGAME) {
+				const int reported = KT1ReportedPing(p, now);
+				if (kt1Eject.Silent(p.id, now))
+					Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, p.cpuUsage, reported));
+			}
 			if (limit > 0.0f && !p.isLocal && !p.spectator && p.myState == GameParticipant::INGAME && kt1Eject.Quiet(p.id, now) >= limit)
 				KT1DropSilent(p.id, "timeout", 0);
 			continue;

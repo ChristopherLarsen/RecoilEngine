@@ -12,7 +12,7 @@
 
 namespace KT1::Core::HudSession {
 
-constexpr float SILENT_S = 3.0f;
+constexpr float SILENT_S = 5.0f;   // PARITY (rr-163): lua.nx2 lua/ui/dialogs/disconnect.lua:205 (quiet > 5000), the window opens for everybody
 inline float DropGrace(const std::string& option) {
 	if (option == "strict") return 10.0f;
 	if (option == "quick") return 30.0f;
@@ -35,7 +35,7 @@ inline float VoteDelay(Read read) {
 
 class EjectVotes {
 public:
-	// Frame pacing can stop the sim before its lead reaches even three seconds.
+	// Frame pacing can stop the sim before its lead reaches even two seconds.
 	// Count wall time with a response outstanding, independent of speed and lag.
 	int ReportPing(int id, int pingMs, bool pending, float now) {
 		if (!pending) Forget(id);
