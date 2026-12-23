@@ -78,6 +78,11 @@ struct LocalModel
 
 	void SetBoundariesNeedsRecalc()       { needsBoundariesRecalc = true; }
 	bool GetBoundariesNeedsRecalc() const { return needsBoundariesRecalc; }
+
+	// supcom: a piece changed since the pre-frame pass last found every piece as it was saved (SupComPiecesSame)
+	void SupComStirPieces() { supcomPiecesStirred = true; }
+	bool SupComPiecesStirred() const { return supcomPiecesStirred; }
+	void SupComPiecesAtRest() { supcomPiecesStirred = false; }
 private:
 	LocalModelPiece* CreateLocalModelPieces(const S3DModelPiece* mpParent);
 
@@ -95,4 +100,5 @@ private:
 	LuaObjectMaterialData luaMaterialData;
 
 	bool needsBoundariesRecalc = true;
+	bool supcomPiecesStirred = true;   // not saved: a loaded model is compared in full once
 };

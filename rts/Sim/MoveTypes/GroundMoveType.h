@@ -4,6 +4,7 @@
 #define GROUNDMOVETYPE_H
 
 #include <array>
+#include <cstdint>
 #include <tuple>
 
 #include "MoveType.h"
@@ -133,6 +134,12 @@ public:
 	bool SupComQuiet() const { return pathID == 0 && deletePathId == 0 && !pathingArrived && !pathingFailed && resultantForces.SqLength() == 0.f; } // supcom: SupComHalfRate.h
 	// supcom: SupComHalfRate::PlanOffTick: nothing pending that this frame's plan or serial update would act on
 	virtual bool SupComPlanQuiet() const { return SupComQuiet() && nextPathId == 0 && progressState != Active && setHeading == HEADING_CHANGED_NONE; }
+
+	// supcom: the idle skips of GroundMoveSystem (SupComHalfRate.h)
+	bool SupComHeadingSettled() const;         // SetMainHeading would change nothing but wantedHeading
+	bool SupComPreChangesNothing(bool idle);   // UpdatePreCollisions would change nothing (idle: SupComHalfRate's test)
+	bool SupComPreReachesOthers() const;       // UpdatePreCollisions may change another unit
+	std::array<std::uint32_t, 16> SupComPreWords() const;   // what UpdatePreCollisions may write, for SupComExactVerify
 
 	const SyncedFloat3& GetCurrWayPoint() const { return currWayPoint; }
 	const SyncedFloat3& GetNextWayPoint() const { return nextWayPoint; }

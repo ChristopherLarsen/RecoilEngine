@@ -79,6 +79,8 @@ LocalModelPiece::~LocalModelPiece()
 void LocalModelPiece::SetDirty() {
 	RECOIL_DETAILED_TRACY_ZONE;
 	dirty = true;
+	if (localModel != nullptr)
+		localModel->SupComStirPieces();
 
 	for (LocalModelPiece* child: children) {
 		if (child->dirty)
