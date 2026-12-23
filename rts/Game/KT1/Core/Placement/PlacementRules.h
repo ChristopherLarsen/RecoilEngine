@@ -33,8 +33,6 @@ inline bool PreferAssist(float distanceSq, int id, float heldDistanceSq, int hel
 // A queued helper must aim at the frame's actual cells. Leave a native assist or a builder already at work alone.
 bool RedirectQueuedBuild(int def, const Rect& block, const Rect& place, int frameDef, const Rect& frameBlock, const Rect& framePlace, int building);
 
-// BLD-005 R5/R6: extra reach from a structure's centre to its nearest footprint point at this builder's bearing.
-float ConstructionRadius(Half half, float dx, float dz, float dy, float modelRadius);
 
 // BLD-009 v1 R3, R4: the free width between two footprints along an axis (0 = x, 1 = z), and whether a path passes it
 float FreeWidth(const Rect& a, const Rect& b, int axis);

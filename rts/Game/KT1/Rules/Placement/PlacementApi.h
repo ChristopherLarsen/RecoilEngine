@@ -21,8 +21,6 @@ bool SiteRefused(int def, float x, float z, int facing);
 const char* GroundRefusal(int def, float x, float z, int facing);
 // Same-team frame, including a site temporarily unblocked for passing units.
 const CUnit* SharedFrame(int def, int team, float x, float z, int facing);
-// BLD-005 R5/R6: retain the normal model radius outside KT1 placement or when no footprint correction is needed.
-float ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius);
 // BLD-004 R3, R4: the core drops a build order whose site is blocked at its start time; a structure in the way (of any
 // army) is the refusal "overlaps structure". True: refused and recorded; false: no structure, or the rule is off
 bool StartBlocked(int def, int builder, int team, float x, float z, int facing);
