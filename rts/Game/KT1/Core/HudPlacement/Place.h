@@ -43,29 +43,46 @@ inline Size Pitch(const HudKit::Def& d, int xs, int zs, int facing, float gap) {
 	const auto p = Skirt(d, xs, zs, facing);
 	return {std::max(f.w, p.w) + gap, std::max(f.h, p.h) + gap};
 }
+// BP1c: the whole steps in the drag, plus one (faf-re moho/ui/UiRuntimeTypes.cpp:8547-8554)
 inline int SiteCount(float d, float pitch) {
-	return static_cast<int>(std::floor(std::fabs(d) / pitch + 0.5f + 0.01f)) + 1;   // PLACEHOLDER: half a step and a hair
+	return static_cast<int>(std::floor(std::fabs(d) / pitch)) + 1;
 }
 
 struct Point { float x = 0, z = 0; };
-// 17-023: dedicated radar and sonar structures place a single site.
-// Other buildings can have their own sensor coverage and still form rows.
+// 17-023, BP1c: only kinds marked DRAGBUILD follow a drag, any other stays one site (faf-re UiRuntimeTypes.cpp:8018-8034). Of what
+// our engineers build the original leaves out hydrocarbon plants, radar, sonar, omni, stealth generators and both optics
+// (units.nx2: UEB1102, UEB3101, UEB3102, UEB3104, UEB4203, XAB3301, XRB3301 and their kin)
 inline bool RowAllowed(const HudKit::Def& d) {
 	const auto code = d.Param("eco_code");
-	return code.find("-RADAR-") == std::string::npos && code.find("-SONAR-") == std::string::npos;
+	for (const char* word: {"-HYDRO-", "-RADAR-", "-SONAR-", "-OMNI-", "-COUNTER-", "-OPTICS-"})
+		if (code.find(word) != std::string::npos) return false;
+	return true;
 }
 inline Point TurnOffset(Point p, int turns) {
 	for (int t = 0; t < (turns & 3); ++t) p = {p.z, -p.x};
 	return p;
 }
-// the raw places of a gesture from press a to b: a row along the longer axis, or with rect the box; first is the snapped a
+// the raw places of a gesture from press a to b: with rect the box, else a line that keeps the drag's slant: one step of the
+// building's longer side along the longer axis, the other axis in proportion (faf-re UiRuntimeTypes.cpp:8518-8555, 8736-8781).
+// first is the snapped a; the shorter axis counts from a itself, each place is snapped on its own
 inline std::vector<Point> Layout(Point first, Point a, Point b, bool rect, Size pitch, bool allowRow = true) {
 	if (!allowRow) return {first};
 	const float dx = b.x - a.x, dz = b.z - a.z;
 	const float sx = dx < 0.0f ? -1.0f : 1.0f, sz = dz < 0.0f ? -1.0f : 1.0f;
-	int nx = SiteCount(dx, pitch.w), nz = SiteCount(dz, pitch.h);
-	if (!rect) (std::fabs(dx) >= std::fabs(dz) ? nz : nx) = 1;
 	std::vector<Point> out;
+	if (!rect) {
+		const float step = std::max(pitch.w, pitch.h);
+		const bool wide = std::fabs(dx) >= std::fabs(dz);
+		const float along = wide ? dx : dz, slant = along == 0.0f ? 0.0f : (wide ? dz : dx) / std::fabs(along) * step;
+		const int n = std::min(SiteCount(along, step), MAX_SITES);
+		out.push_back(first);
+		for (int i = 1; i < n; ++i) {
+			const float t = static_cast<float>(i);
+			out.push_back(wide ? Point{first.x + sx * t * step, a.z + t * slant} : Point{a.x + t * slant, first.z + sz * t * step});
+		}
+		return out;
+	}
+	const int nx = SiteCount(dx, pitch.w), nz = SiteCount(dz, pitch.h);
 	for (int j = 0; j < nz && out.size() < MAX_SITES; ++j)
 		for (int i = 0; i < nx && out.size() < MAX_SITES; ++i)
 			out.push_back({first.x + sx * static_cast<float>(i) * pitch.w, first.z + sz * static_cast<float>(j) * pitch.h});

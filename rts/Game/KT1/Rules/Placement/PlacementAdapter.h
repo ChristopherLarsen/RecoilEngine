@@ -159,7 +159,9 @@ private:
 	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder);
 	int ClearProps(int def, const P::Rect& site, int builder, int onlyFeature = -1, int keep = -1);
 	bool Reclaimable(const CFeature& f) const;
-	bool ReclaimProps(int def, const P::Rect& site, int builder);
+	bool ReclaimProps(int def, const P::Rect& site, int builder, int keep);
+	int KeptWreck(int def, const P::Rect& site, int builder) const;
+	void ClearPlants(const CUnit& building, int builder);
 	bool SiteClearing(const CUnit& builder, const CFeature& f) const;
 	bool AllowFeatureBuildStep(lua_State* L, int first);
 	bool AllowCommand(lua_State* L, int first);

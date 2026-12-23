@@ -61,16 +61,19 @@ Reason CheckGround(const Kind& k, float x, float z, int facing, const SiteValues
 		case Terrain::OK: break;
 	}
 	if (!skirt) return Reason::NONE;
-	// WATER-1 G4, BLD-002 v3 R3: steep ground takes away land and sea floor only (faf-re STIMap.cpp 3676 to 3679)
-	Layers afloat;
-	afloat.water = k.layers.water;
-	afloat.sub = k.layers.sub;
-	if ((afloat.water || afloat.sub) &&
-		TestTerrain(afloat, heightAt, r, v.stride, k.surfaceDepth, NO_LIMIT, true, k.surfaceDepth) == Terrain::OK) return Reason::NONE;
 	const bool turned = (facing & 1) != 0;
 	const float out = k.levels ? v.stride : 0.0f;
 	const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + out, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + out;
 	const Rect at{bx - hx, bz - hz, bx + hx, bz + hz};
+	// BP1a: water counts over the same points as the slope: a skirt with one point under water takes no land building, one with a
+	// point above the kind's own depth takes nothing that stands in water (faf-re STIMap.cpp 3683 to 3692)
+	const Heights hs = k.levels ? RingHeights(heightAt, at, v.stride) : AreaHeights(heightAt, at, v.stride);
+	Layers left = k.layers;
+	if (hs.lo < 0) left.land = false;
+	if (hs.hi > -k.surfaceDepth) left.seaFloor = left.water = left.sub = false;
+	if (!(left.land || left.seaFloor || left.water || left.sub)) return Reason::WRONG_TERRAIN;
+	// WATER-1 G4, BLD-002 v3 R3: steep ground takes away land and sea floor only (faf-re STIMap.cpp 3676 to 3681)
+	if (left.water || left.sub) return Reason::NONE;
 	const bool flat = k.levels ? TestRing(heightAt, at, v.stride, k.variation, 8.0f) : TestArea(heightAt, at, v.stride, k.variation);   // 8 elmos per map unit (OUT-0001)
 	return flat ? Reason::NONE : Reason::TOO_STEEP;
 }
