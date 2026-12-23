@@ -341,9 +341,9 @@ private:
 		if (Is(cp, "icon_cmd", "support")) return VetClass::SupportCommand;
 		const std::string* code = Param(cp, "eco_code");
 		if (code == nullptr) code = Param(cp, "parity_code");
-		float t = -1;
-		if (code != nullptr && code->size() >= 2 && (*code)[0] == 'T' && (*code)[1] >= '0' && (*code)[1] <= '9') t = static_cast<float>((*code)[1] - '0');   // KT1 lint: allow number-label unit_veterancy: the code's "^T(%d)"
-		else if (!Number(Param(cp, "eco_tier") != nullptr ? Param(cp, "eco_tier") : Param(cp, "tier"), t)) t = -1;
+		float own = -1;
+		if (!Number(Param(cp, "eco_tier") != nullptr ? Param(cp, "eco_tier") : Param(cp, "tier"), own)) own = -1;
+		const float t = TierOf(own, code != nullptr ? *code : std::string());
 		if (t == 4 || Is(cp, "icon_tier", "X")) return VetClass::Experimental;   // KT1 lint: allow number-label unit_veterancy: tier 4
 		if (t == 1) return VetClass::T1;
 		if (t == 2) return VetClass::T2;    // KT1 lint: allow number-label unit_veterancy: tier 2

@@ -43,6 +43,13 @@ inline bool CountsForVeterancy(bool shield) {
 	return !shield;
 }
 
+// V10 Veteran. The tier that picks the factor and the regeneration row: the unit's own (eco_tier), else the digit of its code, -1
+// none. They differ for T2-NAV-SUB-A, which is tech 1 (UES0203_unit.bp:40; lua/system/blueprints-units.lua:464 reads the tech).
+inline float TierOf(float own, const std::string& code) {
+	if (own >= 0) return own;
+	return (code.size() >= 2 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') ? static_cast<float>(code[1] - '0') : -1.0f;   // KT1 lint: allow number-label unit_veterancy: the code's "^T(%d)"
+}
+
 // per unit def, made at Start from def data
 struct VetDef {
 	std::string code;              // customParams.eco_code, else parity_code
