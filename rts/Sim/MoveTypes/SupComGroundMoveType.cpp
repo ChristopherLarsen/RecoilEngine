@@ -2106,8 +2106,8 @@ float3 CSupComGroundMoveType::OffWall(const float3& aim, const float3& plain, co
 		const float3 across = gqPos - gqDir * s;
 		gap = {across.x, across.z};
 	}
-	const AimPoint to = KT1::Core::Move::OffWallAim(pos, {plain.x, plain.z}, (s > 0.0f)? &gap: nullptr, fits);
-	return float3(to.x, plain.y, to.z);
+	const AimPoint to = KT1::Core::Move::OffWallAim(pos, {plain.x, plain.z}, {aim.x, aim.z}, (s > 0.0f)? &gap: nullptr, fits);
+	return float3(to.x, aim.y, to.z);
 }
 
 float3 CSupComGroundMoveType::FitWaypoint(const float3& wp) const
