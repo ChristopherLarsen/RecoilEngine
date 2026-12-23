@@ -28,17 +28,19 @@ float Wrap(float a) {
 // target at its rate; on target is within the tolerance. A call that finds the arm on target is the first ready.
 bool Latency::ArmReady(State& w, const Call& call) {
 	if (!w.unfolded && call.unfoldCalls <= 0) w.unfolded = true;   // an arm that does not fold is open
-	if (w.unfolded && (!call.hasBearing || std::fabs(Wrap(call.bearing - w.angle)) <= call.onTarget)) return true;
-	if (w.armLast == call.now) return false;   // moved already this step
+	const float off = call.hasBearing ? Wrap(call.bearing - w.angle) : 0.0f;
+	const bool ready = w.unfolded && std::fabs(off) <= call.onTarget;
+	if (w.armLast == call.now) return ready;   // moved already this step
 	w.armLast = call.now;
 	if (!w.unfolded) {
 		w.unfolding += 1;
 		if (w.unfolding >= call.unfoldCalls) { w.unfolded = true; w.unfolding = 0; }
 		return false;
 	}
-	const float off = Wrap(call.bearing - w.angle);
-	w.angle = std::fabs(off) <= call.turnPerCall ? call.bearing : Wrap(w.angle + (off > 0 ? call.turnPerCall : -call.turnPerCall));
-	return false;
+	// BP3b: on target it goes on following. Left where it was, the arm of a drone circling its job lost the job again and again, and with
+	// it a quarter of the drone's work
+	if (off != 0) w.angle = std::fabs(off) <= call.turnPerCall ? call.bearing : Wrap(w.angle + (off > 0 ? call.turnPerCall : -call.turnPerCall));
+	return ready;
 }
 
 // a capture keeps its own grace time (Capture.h)
