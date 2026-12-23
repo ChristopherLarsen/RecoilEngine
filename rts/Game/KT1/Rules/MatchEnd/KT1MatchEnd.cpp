@@ -369,7 +369,7 @@ void MatchEnd::RunPass(const std::string&, int f) {
 	std::vector<int32_t> back;
 	for (const auto& [t, at] : state.leaving) if (Commanded(t, true)) back.push_back(t);
 	for (const int32_t t : back) Asked(*this).book.Return(t);   // 15-056: a player is back before the delay ran out
-	Asked(*this).book.Frame(f, MatchOptionsApi::Text("army_control", "") == "common", allied != Core::MatchOptions::Value::Bool(false));
+	Asked(*this).book.Frame(f, allied != Core::MatchOptions::Value::Bool(false));
 }
 
 int MatchEnd::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
