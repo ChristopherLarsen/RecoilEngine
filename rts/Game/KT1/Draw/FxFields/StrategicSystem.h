@@ -123,7 +123,8 @@ private:
 	void Announce(Warning w, const char* kind, int team);
 	EffectSwitches Switches() const;
 	bool May(StrategicEffect e) const;
-	bool SeesPos(float x, float z, bool radarToo) const;
+	bool SeesPos(float x, float z, bool radarToo) const;            // something in the air or on the surface there
+	bool SeesLaunch(const Core::Fx::StrategicLaunch& e) const;      // by its launcher's layer
 	struct CutView { float depth = 0.0f, scale = 0.0f; };
 	static bool Within(const Vec3& at, float cutoff);              // an emitter, a beam or a mesh there is not past its own cut-off
 	static CutView CutAt(const Vec3& at);                          // for the effects' own cut-offs, as the explosion generators use them

@@ -17,6 +17,8 @@ namespace KT1::DrawSight {
 // point under water; true with a full view.
 // For a place on the ground, not a thing in the water, give a height of 0 or more.
 bool PosSeen(float x, float y, float z);
+// the unit is on the layer Sub or Seabed, which only water vision sees; false for one that is gone
+bool UnderWater(int unitID);
 // the same for one ally team, whoever the viewer is (no full view); a team that is none: false
 bool PosSeenBy(int allyTeam, const float3& pos);
 // a projectile or effect particle: always of the ally team's own side or when always visible, else by PosSeenBy at its place or
