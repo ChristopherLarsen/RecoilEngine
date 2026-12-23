@@ -63,12 +63,13 @@ struct Layer {
 // DESIGN: the look of each biome (owner 2026-10-30; gamedata/fx_unit_fx.lua U.WEATHER)
 std::vector<Layer> LayersOf(const std::string& key, bool& known) {
 	known = true;
-	if (key == "tundra") return {{1500, {0.95f, 0.97f, 1.00f}, 0.55f, 2.2f, {14, -38, 6}, 8}};                                // DESIGN
-	if (key == "ember") return {{900, {0.42f, 0.40f, 0.42f}, 0.45f, 1.8f, {6, -14, 3}, 6},                                    // DESIGN
-		{160, {1.00f, 0.55f, 0.18f}, 0.8f, 1.4f, {4, 18, 2}, 10, true}};                                                      // DESIGN
-	if (key == "dunes") return {{700, {0.86f, 0.74f, 0.54f}, 0.3f, 1.4f, {130, -4, 40}, 3, false, 6, true}};                  // DESIGN
-	if (key == "badlands") return {{500, {0.62f, 0.52f, 0.42f}, 0.3f, 1.6f, {22, -3, 9}, 6}};                                 // DESIGN
-	if (key == "meadow") return {{350, {1.00f, 0.95f, 0.70f}, 0.45f, 1.3f, {5, -2, 3}, 12, true}};                            // DESIGN
+	// DESIGN (owner 2026-12-23, proposal: smaller and subtler; the original has no motes or blown streaks, only map weather)
+	if (key == "tundra") return {{1500, {0.95f, 0.97f, 1.00f}, 0.40f, 0.8f, {14, -38, 6}, 8}};                                // DESIGN
+	if (key == "ember") return {{900, {0.42f, 0.40f, 0.42f}, 0.35f, 0.7f, {6, -14, 3}, 6},                                    // DESIGN
+		{160, {1.00f, 0.55f, 0.18f}, 0.55f, 0.5f, {4, 18, 2}, 10, true}};                                                     // DESIGN
+	if (key == "dunes") return {{700, {0.86f, 0.74f, 0.54f}, 0.16f, 0.4f, {130, -4, 40}, 3, false, 4, true}};                 // DESIGN
+	if (key == "badlands") return {{500, {0.62f, 0.52f, 0.42f}, 0.18f, 0.6f, {22, -3, 9}, 6}};                                // DESIGN
+	if (key == "meadow") return {{250, {0.92f, 0.90f, 0.74f}, 0.28f, 0.55f, {5, -2, 3}, 12}};                                 // DESIGN
 	if (key == "cloud") return {{60, {0.93f, 0.94f, 0.96f}, 0.12f, 60.0f, {12, 0, 5}, 4}};                                    // DESIGN (2026-12-11)
 	known = key == "lunar" || key == "none";
 	return {};
@@ -131,7 +132,8 @@ out vec4 frag;
 void main() {
 	float r = length(vUV);
 	if (r >= 1.0) discard;
-	float a = (1.0 - r * r) * color.a * vEdge;
+	float s = 1.0 - r * r;
+	float a = s * s * color.a * vEdge;                    // feathered to nothing at the rim, no hard edge
 	if (a < 0.004) discard;
 	frag = vec4(color.rgb, a);
 }
