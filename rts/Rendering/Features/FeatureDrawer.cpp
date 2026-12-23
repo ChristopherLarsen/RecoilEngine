@@ -21,6 +21,7 @@
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: D06b
+#include "Game/KT1/Draw/WorldLooks/GoneFeaturePictures.h" // KT1 hook: gone features
 #include "Rendering/Textures/S3OTextureHandler.h"
 #include "Rendering/Textures/3DOTextureHandler.h"
 #include "Rendering/Models/3DModelVAO.hpp"
@@ -305,6 +306,14 @@ void CFeatureDrawerLegacy::DrawFeatureModel(const CFeature* feature, bool noLuaC
 	feature->localModel.Draw();
 }
 
+// KT1 hook: gone features (Game/KT1/Core/DrawHost/GoneFeatures.h): added to this pass's submission
+static bool AddGone(S3DModelVAO& smv, const KT1::GoneFeaturePicture& p, uint8_t passMask, uint8_t notMask)
+{
+	if ((p.drawFlag & passMask) != passMask || (p.drawFlag & notMask) != 0)
+		return false;
+	return smv.AddPosedInstance(p.model, static_cast<uint32_t>(p.transforms.GetOffset()), static_cast<uint32_t>(p.uniforms), p.palette);
+}
+
 void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -337,6 +346,14 @@ void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const
 
 		CModelDrawerHelper::modelDrawerHelpers[modelType]->UnbindShadowTex();
 	}
+
+	modelDrawerData->GetGone().of[modelType].Batches( // KT1 hook: gone features
+		[&](const KT1::GoneFeaturePicture& p) { return AddGone(smv, p, DrawFlags::SO_SHOPAQ_FLAG, 0); },
+		[&](int texture) {
+			CModelDrawerHelper::modelDrawerHelpers[modelType]->BindShadowTex(textureHandlerS3O.GetTexture(texture));
+			smv.Submit(GL_TRIANGLES, false);
+			CModelDrawerHelper::modelDrawerHelpers[modelType]->UnbindShadowTex();
+		});
 
 	smv.Unbind();
 }
@@ -381,6 +398,13 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 		if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 	}
+	modelDrawerData->GetGone().of[modelType].Batches( // KT1 hook: gone features
+		[&](const KT1::GoneFeaturePicture& p) { return AddGone(smv, p, thisPassMask, DrawFlags::SO_ALPHAF_FLAG); },
+		[&](int texture) {
+			CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
+			if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, texture);
+			smv.Submit(GL_TRIANGLES, false);
+		});
 	smv.Unbind();
 	KT1::UnitArtShade::End(modelDrawerState->ActiveShader()); // KT1 hook: D06b
 }
@@ -424,5 +448,11 @@ void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, boo
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 	}
+	modelDrawerData->GetGone().of[modelType].Batches( // KT1 hook: gone features
+		[&](const KT1::GoneFeaturePicture& p) { return AddGone(smv, p, thisPassMask, DrawFlags::SO_OPAQUE_FLAG); },
+		[&](int texture) {
+			CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
+			smv.Submit(GL_TRIANGLES, false);
+		});
 	smv.Unbind();
 }
