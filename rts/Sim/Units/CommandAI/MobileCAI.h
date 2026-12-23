@@ -69,6 +69,8 @@ public:
 	CUnit* FindUnitToTransport(float3 center, float radius);
 	bool LoadStillValid(CUnit* unit);
 	bool FindNearestDropSpot(CUnit* unloadee, const float3& center, float3& found); // KT1 hook: unload where nothing fits
+	bool TransportFitsAt(const float3& pos, bool waterOrder) const;  // KT1 hook: MO10a the drop place suits the transport; waterOrder: the order was on water
+	bool FindTransportDropSpot(const float3& center, float3& found); // KT1 hook: MO10a the nearest such place
 	bool SpotIsClear(float3 pos, CUnit* u);
 	bool SpotIsClearIgnoreSelf(float3 pos, CUnit* unloadee);
 

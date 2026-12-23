@@ -39,6 +39,8 @@
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include "Rendering/Models/3DModel.hpp"
 #include "System/Log/ILog.h"
@@ -1802,6 +1804,9 @@ static bool SetsDownTogether(const CUnit* owner)
 	return (SupComUnloadAll(owner) && (it == cp.end() || std::atof(it->second.c_str()) <= 0.0));
 }
 
+// KT1 hook: MO10a, an air transport that sets everyone down in one step: where it goes is chosen for the transport
+static bool DropsForTransport(const CUnit* owner) { return (owner->unitDef->canfly && SetsDownTogether(owner)); }
+
 void CMobileCAI::ExecuteLoadUnits(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2061,6 +2066,14 @@ bool CMobileCAI::AllowedCommand(const Command& c, bool fromSynced)
 				}
 			}
 
+			if (c.GetNumParams() >= 4 && DropsForTransport(owner)) {
+				// KT1 hook: MO10a, whoever cannot stand there stays aboard; the order itself needs only a place for the transport
+				float3 spot;
+				const bool carried = c.GetID() == CMD_UNLOAD_UNITS || std::any_of(transportees.begin(), transportees.end(),
+					[&c](const CUnit::TransportedUnit& tu) { return c.GetParam(3) == static_cast<float>(tu.unit->id); });
+				return (carried && FindTransportDropSpot(c.GetPos(0), spot));
+			}
+
 			if (c.GetNumParams() >= 4) {
 				// find unload positions for transportees (WHY can this run in unsynced context?)
 				for (const CUnit::TransportedUnit& tu: transportees) {
@@ -2252,6 +2265,57 @@ bool CMobileCAI::FindNearestDropSpot(CUnit* unloadee, const float3& center, floa
 }
 
 
+// KT1 hook: MO10a, the longer footprint side of an air transport in map squares: the original's own (customParams frm_footprint),
+// for the engine rounds a side of 3 or 7 up
+static int DropSide(const CUnit* owner)
+{
+	const auto it = owner->unitDef->customParams.find("frm_footprint");
+	const int own = (it != owner->unitDef->customParams.end())? std::atoi(it->second.c_str()): 0;
+	return ((own > 0)? own: std::max(owner->xsize, owner->zsize));
+}
+
+// KT1 hook: MO10a, Core/Cargo/DropSearch.h TransportFits on this map
+bool CMobileCAI::TransportFitsAt(const float3& pos, bool waterOrder) const
+{
+	const int side = DropSide(owner);
+	const float half = 0.5f * side * SQUARE_SIZE;
+	if (pos.x < half || pos.z < half || pos.x > mapDims.mapx * SQUARE_SIZE - half || pos.z > mapDims.mapy * SQUARE_SIZE - half)
+		return false;
+
+	const auto tier = owner->unitDef->customParams.find("eco_tier");
+	const bool giant = (tier != owner->unitDef->customParams.end() && std::atoi(tier->second.c_str()) >= 4);   // PARITY: blueprints-units.lua:603, no CANLANDONWATER
+
+	return KT1::Core::Cargo::TransportFits({pos.x, pos.z}, side, SQUARE_SIZE, waterOrder && !giant,
+		[](float x, float z) { return CGround::GetHeightReal(x, z); },
+		[this](float x1, float z1, float x2, float z2) {
+			for (int z = static_cast<int>(z1 / SQUARE_SIZE); z < static_cast<int>(std::ceil(z2 / SQUARE_SIZE)); ++z) {
+				for (int x = static_cast<int>(x1 / SQUARE_SIZE); x < static_cast<int>(std::ceil(x2 / SQUARE_SIZE)); ++x) {
+					const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(static_cast<unsigned int>(z * mapDims.mapx + x));
+					for (size_t i = 0; i < cell.size(); ++i) {
+						const CUnit* u = dynamic_cast<const CUnit*>(cell[i]);
+						if (u != nullptr && u != owner && (u->unitDef->IsImmobileUnit() || !u->IsMoving()))
+							return true;
+					}
+				}
+			}
+			return false;
+		});
+}
+
+bool CMobileCAI::FindTransportDropSpot(const float3& center, float3& found)
+{
+	const float step = DropSide(owner) * SQUARE_SIZE * KT1::Core::Cargo::DROP_STEP_SIDES;
+	const bool waterOrder = CGround::GetHeightReal(center.x, center.z) < 0.0f;   // PARITY: Unit.cpp:15569-15580, asked once, at the ordered point
+	const auto spot = KT1::Core::Cargo::NearestDrop({center.x, center.z}, {owner->pos.x, owner->pos.z}, step,
+		[this, waterOrder](const KT1::Core::Cargo::DropPoint& p) { return TransportFitsAt(float3(p.x, 0.0f, p.z), waterOrder); });
+	if (!spot)
+		return false;
+
+	found = float3(spot->x, CGround::GetHeightAboveWater(spot->x, spot->z), spot->z);
+	return true;
+}
+
+
 // KT1 hook: whether a rider can stand where it hangs: ground its class may stand on, and no structure under its footprint
 static bool RiderStands(const CUnit* owner, const CUnit* rider)
 {
@@ -2365,6 +2429,20 @@ void CMobileCAI::UnloadUnits_Land(Command& c)
 	const CUnit* transportee = nullptr;
 
 	float3 unloadPos;
+
+	// KT1 hook: MO10a, one place for the whole load, chosen for the transport; over deep water nobody may go, and the order ends there
+	if (DropsForTransport(owner)) {
+		unloadPos = owner->pos;
+		if (abortedMove || FindTransportDropSpot(c.GetPos(0), unloadPos)) {
+			Command drop(CMD_UNLOAD_UNIT, c.GetOpts() | INTERNAL_ORDER, unloadPos);
+			drop.PushParam(transportees.front().unit->id);
+			commandQue.push_front(drop);
+			SlowUpdate();
+			return;
+		}
+		StopMoveAndFinishCommand();
+		return;
+	}
 
 	for (const CUnit::TransportedUnit& tu: transportees) {
 		const float3 pos = abortedMove ? owner->pos : c.GetPos(0);
@@ -2534,7 +2612,16 @@ void CMobileCAI::UnloadLand(Command& c)
 
 		wantedPos.y -= transportee->radius;
 
-		if (!SpotIsClearIgnoreSelf(wantedPos, transportee)) {
+		const bool forTransport = DropsForTransport(owner);   // KT1 hook: MO10a
+		if (forTransport && !dropHere && !TransportFitsAt(wantedPos, CGround::GetHeightReal(wantedPos.x, wantedPos.z) < 0.0f)) {
+			// taken since the order was given: on to the nearest place that suits, if there is one
+			float3 spot;
+			if (FindTransportDropSpot(wantedPos, spot)) {
+				c.SetPos(0, spot);
+				SetGoal(spot + UpVector * transportee->model->height, owner->pos);
+				return;
+			}
+		} else if (!forTransport && !SpotIsClearIgnoreSelf(wantedPos, transportee)) {
 			// chosen spot is no longer clear to land, choose a new one
 			// if a new spot cannot be found, don't unload at all
 			float3 newWantedPos;
@@ -2593,7 +2680,8 @@ void CMobileCAI::UnloadLand(Command& c)
 			}
 
 			// nobody can stand here: the area order ends with them aboard, else it would send its next child to the same place for ever
-			if (riders.empty() && areaChild)
+			// (PARITY: faf-re CUnitUnloadUnits.cpp:316-324: a load let go together ends the order, whoever is still aboard)
+			if ((riders.empty() || forTransport) && areaChild)
 				commandQue.erase(commandQue.begin() + 1);
 
 			if (transportees.empty()) {
