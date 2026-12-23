@@ -1085,6 +1085,14 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 	KT1_CHECK(top.keep == I::Units({7}) && top.assist == I::Units({3, 9}));
 }
 
+KT1_CASE("INPUT-STATION-DRONE", "a station's drone builds, but is no engineer to the interface: it always has its station's work") {
+	KT1::Core::HudKit::Def drone;
+	drone.builder = drone.canMove = drone.canFly = true;
+	KT1_CHECK(KindOf(drone, {true}).engineer);
+	drone.params["spc_eng_drone"] = "1";
+	KT1_CHECK(!KindOf(drone, {true}).engineer);
+}
+
 KT1_CASE("INPUT-ASSIST-FACTION", "UI-194: the top engineers of their majority faction stay selected, the rest but a command unit assist") {
 	const auto unit = [](int id, const char* code, bool command = false) {
 		KT1::Core::HudKit::Def d;
