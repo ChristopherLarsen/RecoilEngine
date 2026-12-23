@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "QuadField.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Map/ReadMap.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -430,6 +431,7 @@ void CQuadField::AttachMirror(CUnit* unit)
 void CQuadField::AddQuadUnit(int quadIdx, CUnit* unit)
 {
 	Quad& quad = baseQuads[quadIdx];
+	KT1::Core::Move::crowdOutside++;
 	spring::VectorInsertUnique(quad.units, unit, false);
 	quad.unitIds.push_back(unit->id);
 	AttachMirror(unit);
@@ -443,6 +445,7 @@ void CQuadField::EraseQuadUnit(int quadIdx, CUnit* unit)
 	if (it == quad.units.end())
 		return;
 
+	KT1::Core::Move::crowdOutside++;
 	// as spring::VectorErase: the last takes the erased one's place
 	const size_t i = it - quad.units.begin();
 	quad.units[i] = quad.units.back();
