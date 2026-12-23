@@ -161,6 +161,10 @@ void SetTurnQueue(TurnUnit& unit, std::span<const OrderView> queue) {
 	std::copy_n(queue.begin(), unit.numQueue, unit.queue.begin());
 }
 
+bool FrontIsEnough(const OrderView& front, const DefFacts* def) {
+	return PathOf(front, def != nullptr ? *def : DefFacts{}) != TurnPath::ReadQueue;
+}
+
 TurnFront ClassifyUnit(const TurnUnit& unit, bool assists) {
 	TurnFront front;
 	const auto queue = QueueOf(unit);
