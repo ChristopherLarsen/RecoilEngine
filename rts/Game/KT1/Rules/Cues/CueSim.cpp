@@ -189,10 +189,10 @@ const CCommandQueue* CurrentQueue(const CUnit* u) {
 uint8_t BeamOnWork(const CUnit* u);
 
 // DS-000017: a paused unit (front CMD_WAIT on its own queue, also a factory's) is off the build lane
-uint8_t BeamOn(const CUnit* u) {
-	const bool paused = u->commandAI != nullptr && !u->commandAI->commandQue.empty() && u->commandAI->commandQue.front().GetID() == CMD_WAIT;
-	return Cue::PausedWork(BeamOnWork(u), paused);
+bool PausedNow(const CUnit* u) {
+	return u->commandAI != nullptr && !u->commandAI->commandQue.empty() && u->commandAI->commandQue.front().GetID() == CMD_WAIT;
 }
+uint8_t BeamOn(const CUnit* u) { return Cue::PausedWork(BeamOnWork(u), PausedNow(u)); }
 
 // DS-000106: the front capture order's target died before this builder started on it: no capture lane
 bool CaptureOver(const CUnit* u, const CSolidObject* target) {
@@ -543,7 +543,7 @@ void CueSim::Loops() {   // KT1 hot
 		ApplyLane(u, Cue::LANE_BUILD, work == Cue::LANE_BUILD);
 		if (state.builder[slot] != 0) {   // an assist or a repair begins; a new unit's own start came with UnitCreated
 			const int target = work == Cue::LANE_BUILD ? WorkTarget(u) : IDLE;
-			if (const int was = std::exchange(buildTarget[id], target); was != target && was != UNSEEN && target != IDLE) Builds(u, target);
+			if (Cue::BuildStarts(buildTarget[id], target, PausedNow(u))) Builds(u, target);
 		}
 		const uint8_t now = Cue::TopLane(state.lane[slot]);
 		if (now != before) LoopKind(id, now, now != 0);

@@ -434,8 +434,8 @@ private:
 	}
 	void HudAlert(const HudAlertRow& row) {
 		const auto kind = C::AlertOfText(row.text);
-		if (kind.empty()) {   // no line of its own: the announcement's sound (lua/ui/game/announcement/AbstractAnnouncement.lua:279)
-			player.Play("ui_notify");
+		if (kind.empty()) {   // an announcement's sound (lua/ui/game/announcement/AbstractAnnouncement.lua:279); other notices are silent
+			if (row.announced) player.Play("ui_notify");
 			return;
 		}
 		if (!throttle->Lock(M::MyTeam(), kind, player.Now())) return;

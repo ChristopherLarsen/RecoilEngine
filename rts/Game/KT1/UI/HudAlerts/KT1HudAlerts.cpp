@@ -169,7 +169,7 @@ private:
 		LOG("[Alert] %s", text.c_str());
 		if (message != nullptr && ToAllies(message) && CanShare()) Command("say a:" + text);   // 18-072: allies hear it as chat
 		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them
-		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({message ? A::DefaultText(message) : text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f});
+		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({message ? A::DefaultText(message) : text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f, A::Announced(kind)});
 		dirty = true;
 	}
 	std::optional<A::Pos> Place(int unit) const {

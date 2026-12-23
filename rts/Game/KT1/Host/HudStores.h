@@ -18,7 +18,7 @@ inline std::optional<std::array<HudStore, 2>> hudStores;   // Material, Power
 // the clicked units that are not mine (HudSelect), which the selection everyone reads has after the engine's own
 inline std::vector<int> hudInspected;
 // the HUD's new alert rows since the sound manager's last step (it clears them)
-struct HudAlertRow { std::string text, level; bool placed = false; float x = 0.0f, z = 0.0f; };
+struct HudAlertRow { std::string text, level; bool placed = false; float x = 0.0f, z = 0.0f; bool announced = false; };
 inline std::vector<HudAlertRow> hudAlertFeed;
 
 } // namespace KT1

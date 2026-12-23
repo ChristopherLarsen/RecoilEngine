@@ -29,6 +29,15 @@ KT1_CASE("CUES-PAUSE-BUILD-LOOP", "a paused builder or factory sounds no build l
 	KT1_CHECK(PausedWork(0, true) == 0 && PausedWork(0, false) == 0);
 }
 
+KT1_CASE("CUES-PAUSE-BUILD-START", "Unit.lua:592-596: a builder that goes on after a pause makes no new start; another site does") {
+	int32_t seen = -2;
+	KT1_CHECK(!BuildStarts(seen, 7, false) && seen == 7);   // first look: no sound
+	KT1_CHECK(!BuildStarts(seen, -1, true) && seen == 7);
+	KT1_CHECK(!BuildStarts(seen, 7, false));
+	KT1_CHECK(!BuildStarts(seen, -1, true) && BuildStarts(seen, 8, false));
+	KT1_CHECK(!BuildStarts(seen, -1, false) && BuildStarts(seen, 8, false));
+}
+
 KT1_CASE("CUES-PAUSE-RECLAIM-LOOP", "DS-000017: a paused reclaim sounds no reclaim loop, as FAF OnPaused stops ReclaimLoop; unpaused it resumes") {
 	KT1_CHECK(PausedWork(LANE_RECLAIM, true) == 0);
 	KT1_CHECK(PausedWork(LANE_RECLAIM, false) == LANE_RECLAIM);

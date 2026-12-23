@@ -38,6 +38,9 @@ inline float Throttle(std::string_view kind) {   // PLACEHOLDER: seconds between
 	if (kind == "transport_full") return 5.0f;      // PLACEHOLDER (A13 13-082): once per 5 s
 	return 0.0f;
 }
+// PARITY: of our alerts the original shows only these two as an announcement, with its sound: an army's defeat
+// (lua/ui/game/score.lua:905-917) and the recall vote's result (lua/ui/game/recall.lua:466, 471)
+inline bool Announced(std::string_view kind) { return kind.starts_with("defeat_") || kind == "recall_result"; }
 inline bool Indicated(std::string_view kind, std::string_view category) {   // R5: marked on the overview map
 	return kind == "attack" || kind == "commander_attack" || kind == "commander_health" || category == "attack" || category == "commander";
 }

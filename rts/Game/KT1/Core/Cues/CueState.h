@@ -96,6 +96,15 @@ constexpr uint8_t PausedWork(uint8_t work, bool paused) {
 	return paused && (work == LANE_BUILD || work == LANE_RECLAIM) ? uint8_t(0) : work;
 }
 
+// PARITY: lua/sim/Unit.lua:592-596 (OnUnpaused) restarts ConstructLoop only: the site a builder held before its pause is
+// no new start when it goes on. seen: the site last worked on (-2 never looked at, -1 none).
+constexpr bool BuildStarts(int32_t& seen, int32_t target, bool paused) {
+	if (paused) return false;
+	const int32_t was = seen;
+	seen = target;
+	return was != target && was != -2 && target != -1;
+}
+
 // DS-000106: a capture order ends when its target is dead before the capture has started (the original's capture task
 // gives up before it starts its effects and loop); a capture under way keeps its own rule
 constexpr bool CaptureEnds(bool targetDead, bool capturingIt) { return targetDead && !capturingIt; }

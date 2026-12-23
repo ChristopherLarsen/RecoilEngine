@@ -67,6 +67,11 @@ KT1_CASE("HUD-ALERTS-ECONOMY", "18-016: throttle a repeated warning without mask
 	KT1_CHECK(alerts.Raise("resource:material_depleted", "Material depleted", "critical", {}, 1.0f));
 	KT1_CHECK(alerts.Raise("resource:power_low", "Power low", "caution", {}, Throttle("resource")));
 }
+KT1_CASE("HUD-ALERTS-ANNOUNCED", "only a defeat and a surrender vote's result sound as an announcement; notices and self-voiced alerts do not") {
+	KT1_CHECK(Announced("defeat_3") && Announced("recall_result"));
+	for (const char* kind: {"refused", "norush_end", "screenshot", "capture", "draw_cancel", "left_2"}) KT1_CHECK(!Announced(kind));
+}
+
 KT1_CASE("HUD-ALERTS-ROWS", "throttles, the row limit, expiry and the markup") {
 	Alerts a;
 	KT1_CHECK(a.Raise("attack", "Units under attack", "caution", Pos{1, 2, 3}, 0.0f) && !a.Raise("attack", "x", "caution", {}, 19.0f));
