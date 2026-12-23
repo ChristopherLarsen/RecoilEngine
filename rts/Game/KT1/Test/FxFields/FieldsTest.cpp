@@ -87,12 +87,12 @@ KT1_CASE("FXF-HIT-CZAR", "PARITY lua/shield.lua CzarShield CreateImpactEffect: p
 	e.kind = Fx::ShieldKind::Czar;
 	OnShieldState(s, c, e, 0.0f);
 	const Shield& sh = s.shields[s.units.SlotOf(5)];
-	AddPatch(s, c, 5, {40, 5, 30}, {0, 0, 0}, 1.0f);     // 1.25 map units up
-	AddPatch(s, c, 5, {40, -5, 30}, {0, 0, 0}, 1.0f);
-	AddPatch(s, c, 5, {40, 3, 30}, {0, 0, 0}, 1.0f);     // 0.75: the edge
+	AddPatch(s, c, 5, {40, 10, 30}, {0, 0, 0}, 1.0f);     // 1.25 map units up
+	AddPatch(s, c, 5, {40, -10, 30}, {0, 0, 0}, 1.0f);
+	AddPatch(s, c, 5, {40, 6, 30}, {0, 0, 0}, 1.0f);     // 0.75: the edge
 	KT1_CHECK_EQ(sh.hits.size(), 3u);
 	KT1_CHECK(Near(sh.hits[0].dir.y, 1.0f) && Near(sh.hits[0].dir.x, 0.0f) && Near(sh.hits[1].dir.y, -1.0f));
-	KT1_CHECK(Near(sh.hits[2].dir.x, 0.7985f) && Near(sh.hits[2].dir.y, 0.0599f));
+	KT1_CHECK(Near(sh.hits[2].dir.x, 0.7943f) && Near(sh.hits[2].dir.y, 0.1191f));
 	Shield worn = sh;
 	worn.kind = Fx::ShieldKind::Personal;
 	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), DrawRadius(c, worn, 20.0f)));
