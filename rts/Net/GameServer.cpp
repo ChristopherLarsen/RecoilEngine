@@ -3094,7 +3094,8 @@ int CGameServer::KT1ReportedPing(const GameParticipant& p, float now)
 }
 
 // KT1 rr-046: the player the match waits for, -1 for none. The host's own lead is limited in CreateNewFrame. Not an observer, and
-// not a player who came back or came late, until it has caught up.
+// not a player who came back or came late, until it has caught up: so a server that starts in the middle of a match, where everybody
+// connects anew with no answer counted yet, waits for nobody at first.
 int CGameServer::KT1StalledPlayer() const
 {
 	for (const GameParticipant& p: players) {

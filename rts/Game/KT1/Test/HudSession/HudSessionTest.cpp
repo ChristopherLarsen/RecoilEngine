@@ -158,6 +158,14 @@ KT1_CASE("HUD-CONNECTION-MISSING", "rr-051: a player who has not connected befor
 	KT1_CHECK(!c.Render(peers, 12, 10).canDrop[1]);
 }
 
+KT1_CASE("HUD-EJECT-MIDGAME", "rr-046, rr-host-leaves: figures that start empty in the middle of a match call nobody silent, and count from there") {
+	EjectVotes fresh;
+	KT1_CHECK(fresh.Quiet(5, 5000) == 0 && !fresh.Silent(5, 5000));
+	KT1_CHECK(fresh.ReportPing(5, 600000, true, 5000) < 5000);   // far behind, but not silent for as long as we know
+	KT1_CHECK(!fresh.Silent(5, 5004) && fresh.Silent(5, 5005));
+	KT1_CHECK(!fresh.Vote(1, 5, {1, 2, 3}).passed && fresh.Vote(2, 5, {1, 2, 3}).passed);
+}
+
 KT1_CASE("HUD-CONNECTION-OPENS", "rr-163: the window opens at 5 s of silence, for the others, for observers and for the player who hears nothing") {
 	Connection c;
 	std::vector<Client> peers{{1, "Own", 0.0f, true, false, 0, true, false, true}, {2, "Bob", 4.9f, true, false}};
