@@ -98,7 +98,8 @@ namespace {
 	// Spring.SupComUnitPassEvents() -> frame, ids, kinds, as, bs   (this frame's events, in emission order)
 	int PassEvents(lua_State* L) {
 		if (!CLuaHandle::GetHandleSynced(L)) return 0;
-		lua_pushnumber(L, eventFrame);
+		if (eventStamp >> 32 != SupComMatch::Number()) { events.clear(); eventStamp = SupComMatch::Stamp(-1); }   // the match before
+		lua_pushnumber(L, static_cast<std::int32_t>(eventStamp));   // the low half: the frame
 		const int n = int(events.size());
 		lua_createtable(L, n, 0); lua_createtable(L, n, 0); lua_createtable(L, n, 0); lua_createtable(L, n, 0);
 		for (int i = 0; i < n; ++i) {
