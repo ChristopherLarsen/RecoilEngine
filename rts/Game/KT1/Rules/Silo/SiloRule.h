@@ -90,6 +90,7 @@ private:
 	void Fly(int32_t f);
 	bool FlyOne(int32_t f, int32_t id, Core::Silo::Icpt& i);
 	void KillAircraft(int32_t by, int32_t ally, float ax, float az, float bx, float bz);   // along an interceptor's step
+	void Flares(int32_t f);
 	void Missiles(int32_t f);
 	void Redirect(int32_t id, Missile& m, int32_t f);
 	void ShotStep(Missile& m, int32_t f) const;

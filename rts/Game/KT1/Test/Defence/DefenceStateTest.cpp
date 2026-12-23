@@ -190,6 +190,19 @@ KT1_CASE("DEF-OWN-CLOCK", "PARITY:units.nx2 UES0302_unit.bp:728, 784: each missi
 	KT1_CHECK_EQ(s.FireRoster(6, 10, 60), 0);          // no such unit
 }
 
+KT1_CASE("DEF-ROSTER-FLARE", "a gun that throws a flare at a silo's missile is handed over to launch it, not counted as a shot; its reload is spent alike") {
+	DefenceState s = Make();
+	s.weapons[1].roster = s.weapons[1].flare = s.weapons[1].launches = true;
+	s.DefenderCreated(5, {{1, 2}, {2, 1}});   // a gun that shoots, and one that throws a flare
+	std::vector<Gun> flares;
+	KT1_CHECK_EQ(s.FireRoster(5, 10, 120, &flares), 1);
+	KT1_CHECK(flares.size() == 1 && flares[0].weapon == 2 && flares[0].weaponDef == 1);
+	KT1_CHECK_EQ(s.FireRoster(5, 129, 120, &flares), 0);
+	KT1_CHECK_EQ(flares.size(), static_cast<size_t>(1));
+	KT1_CHECK_EQ(s.FireRoster(5, 130, 120, &flares), 1);
+	KT1_CHECK_EQ(flares.size(), static_cast<size_t>(2));
+}
+
 KT1_CASE("DEF-LOOK", "PARITY:lua.nx2 blueprints-weapons.lua:36-41: a gun with nothing to shoot at looks once every check interval, reloading or not; one that holds a missile fires as soon as it is ready") {
 	int32_t looked = 0;
 	for (int32_t from = 100; from < 112; ++from) {     // 12 steps: 0.4 s; a missile comes in at each step of one interval

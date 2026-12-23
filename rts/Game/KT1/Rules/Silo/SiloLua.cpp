@@ -143,6 +143,7 @@ int LMissile(lua_State* L) {
 	if (k == "icptX") return m.icptFrame != 0 ? Push(L, m.icptX) : 0;
 	if (k == "icptZ") return m.icptFrame != 0 ? Push(L, m.icptZ) : 0;
 	if (k == "icpt") return m.icpt != 0 ? Push(L, m.icpt) : 0;
+	if (k == "killFrame") return m.Drawn() ? Push(L, m.killAt) : 0;   // a flare drew it
 	if (k == "redirected" && m.redirected) { lua_pushboolean(L, true); return 1; }
 	return 0;
 }
