@@ -96,6 +96,10 @@ KT1_CASE("HUD-PLACE-TEMPLATE-COPIES", "BP1d: a dragged template is repeated whol
 	KT1_CHECK(south.size() == 4 && south[3].z == 168.0f);
 	const auto slant = TemplateCopies({0, 0}, {208, 128}, box);         // the other axis in proportion
 	KT1_CHECK(slant.size() == 3 && slant[1].x == 104.0f && slant[1].z == 64.0f && slant[2].z == 128.0f);
+	for (const float s: {1.0f, -1.0f}) {                                 // exactly 45 degrees: the Z side, 56, on both axes
+		const auto even = TemplateCopies({0, 0}, {112, 112 * s}, box);
+		KT1_CHECK(even.size() == 3 && even[1].x == 56.0f && even[1].z == 56.0f * s && even[2].x == 112.0f);
+	}
 	KT1_CHECK(TemplateCopies({5, 7}, {5, 7}, box).size() == 1);         // a click
 	KT1_CHECK(TemplateCopies({5, 7}, {500, 7}, Bounds({})).size() == 1);
 	std::vector<Spot> turned;

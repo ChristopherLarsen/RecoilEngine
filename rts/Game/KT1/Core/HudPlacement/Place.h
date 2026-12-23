@@ -103,9 +103,10 @@ inline Size Bounds(const std::vector<Spot>& parts) {
 	return {x1 - x0, z1 - z0};
 }
 // BP1d: where the copies of a dragged template stand. PARITY:faf-re moho/sim/CWldSession.cpp:8083-8102, moho/ui/UiRuntimeTypes.cpp:8659-8732: a step
-// is the template's own side along the drag's longer axis, with no gap, and in proportion along the other; what is left over stays empty
+// is the template's own side along the drag's longer axis, with no gap, and in proportion along the other; what is left over stays empty.
+// Both axes equal: the Z side (dx > dz ? X : Z)
 inline std::vector<Point> TemplateCopies(Point first, Point last, Size box) {
-	const float step = std::fabs(last.x - first.x) >= std::fabs(last.z - first.z) ? box.w : box.h;
+	const float step = std::fabs(last.x - first.x) > std::fabs(last.z - first.z) ? box.w : box.h;
 	if (step <= 0.0f) return {first};
 	return Layout(first, last, false, {step, step});
 }
