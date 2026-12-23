@@ -138,6 +138,13 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 		return {distSq <= r * r, distSq, job};
 	}
 };
+// PARITY:faf-re CUnitPodAssist.cpp:338-352, 416-418, 495; CTaskThread.cpp:431-437: a pod docked with no work looks for some once a
+// second, any other pod with none every tick. One at its tower with no work stands for the docked one. DESIGN: one that works is asked
+// again each half second, so two jobs side by side do not take it from each other at every look
+enum class PodState : int32_t { Home, Free, Busy };
+inline bool PodLooks(PodState pod, int32_t step, int32_t tick) {   // tick: the steps of one of the original's ticks, 0.1 s
+	return step % (pod == PodState::Home ? 10 * tick : pod == PodState::Busy ? 5 * tick : tick) == 0;
+}
 struct PodSkills {
 	bool builder, assist, repair, reclaim;
 	bool CanTake(bool reclaimOrder, bool site) const {

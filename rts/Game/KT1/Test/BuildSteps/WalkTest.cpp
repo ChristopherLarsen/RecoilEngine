@@ -1420,6 +1420,54 @@ KT1_CASE("ECOB-CIRCLING-WORKS", "BP3b: a station's drone circles its job from th
 	KT1_CHECK_EQ(worked, 100 - first / 3 + 1);   // and every settle from then on: its arm follows the job
 }
 
+KT1_CASE("ECOB-ARM-START-ONLY", "BP3b: the arm gates the start of a build, repair or reclaim; off its target later it neither stops nor restarts it") {
+	// PARITY:faf-re CUnitMobileBuildTask.cpp:631, 681-690; CUnitRepairTask.cpp:545, 565; CUnitReclaimTask.cpp:645, 685
+	enum class Job { Build, Repair, Wreck, Unit };
+	for (const Job job : {Job::Build, Job::Repair, Job::Wreck, Job::Unit}) {
+		struct Facing: Small {
+			float fx = -1;
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) p.fx = fx;
+				if (id == 2) p.x = 16;
+				return p;
+			}
+		} world;
+		auto defs = Defs();
+		defs[BUILDER].hasArm = true;
+		Values v = Active();
+		v.armTurn = 6.2831853f;
+		v.armOnTarget = 0.2618f;
+		v.workLatency = 6;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&walk](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		if (job == Job::Wreck) world.features[5] = {true, false, {1000, 0}, {1000, 0}, 16, 0};
+		else world.Add(2, SITE, job == Job::Unit ? 1 : 0, job == Job::Repair ? 1.0f : 0.5f, 50);
+		if (job == Job::Build || job == Job::Repair) world.building[1] = 2;
+		if (job == Job::Unit) world.orders[1] = {true, true, false, 1, 2.0f};
+		int first = 0, idle = 0;
+		for (int tick = 1; tick <= 20; ++tick) {
+			const int now = tick * v.settleSteps;
+			if (first > 0) world.fx = -world.fx;   // the hull swings right round at every settle
+			world.asked.clear();
+			const float wreck = world.gained.m, progress = world.units[2].progress;
+			if (job == Job::Wreck) walk.Apply(Change(Op::FeatureStep, 1, 5));
+			if (job == Job::Unit) walk.Apply(Change(Op::ReclaimStep, 1, 2));
+			Pending pending;
+			while (walk.Step(now, world, pending)) {}
+			const bool worked = job == Job::Wreck ? world.gained.m > wreck : job == Job::Unit ? world.units[2].progress < progress : !world.asked.empty();
+			if (!world.asked.empty()) walk.Grant(0, 1, now, world);
+			if (worked && first == 0) first = tick;
+			if (!worked && first > 0) ++idle;
+		}
+		KT1_CHECK_EQ(first, 8);   // five turns of 36 degrees, then the latency
+		KT1_CHECK_EQ(idle, 0);
+	}
+}
+
 KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {
 	Run r;
 	r.world.Add(3, BUILDER, 0, 1, 100);

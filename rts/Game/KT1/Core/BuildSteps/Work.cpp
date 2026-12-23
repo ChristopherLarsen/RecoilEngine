@@ -37,8 +37,7 @@ bool Latency::ArmReady(State& w, const Call& call) {
 		if (w.unfolding >= call.unfoldCalls) { w.unfolded = true; w.unfolding = 0; }
 		return false;
 	}
-	// BP3b: on target it goes on following. Left where it was, the arm of a drone circling its job lost the job again and again, and with
-	// it a quarter of the drone's work
+	// BP3b: on target it goes on following, for the look; once the work has begun Done asks the arm no more
 	if (off != 0) w.angle = std::fabs(off) <= call.turnPerCall ? call.bearing : Wrap(w.angle + (off > 0 ? call.turnPerCall : -call.turnPerCall));
 	return ready;
 }
@@ -58,7 +57,8 @@ bool Latency::Done(UnitId builder, const Call& call) {
 		if (gap) w.angle = 0;
 		if (w.building && (gap || !(w.key == call.key))) w.unfolded = false;
 	}
-	if (w.key.kind == WorkKind::None || !(w.key == call.key) || gap || moving) {
+	const bool fresh = w.key.kind == WorkKind::None || !(w.key == call.key) || gap || moving;
+	if (fresh) {
 		w.key = call.key;
 		// REQ ORD-006 v3 R2 (case D): the latency counts from the builder's stop. A builder still moving on this
 		// settle stands on the next settle at the earliest, so its clock starts there, not on this moving settle
@@ -66,7 +66,11 @@ bool Latency::Done(UnitId builder, const Call& call) {
 		w.since = moving ? call.now + call.settleSteps : call.now;
 	}
 	if (call.armGated) {
-		if (!ArmReady(w, call)) {
+		// PARITY:faf-re CUnitMobileBuildTask.cpp:631 against 681-690, CUnitRepairTask.cpp:545 against 565, CUnitReclaimTask.cpp:645
+		// against 685: the arm gates only the start. Once the work goes on, an arm off its target neither stops nor restarts it
+		const bool begun = !fresh && !w.waiting && w.unfolded && w.last >= w.since
+			&& (call.immediate || static_cast<float>(w.last - w.since) >= call.latencySteps);
+		if (!ArmReady(w, call) && !begun) {
 			w.waiting = true;
 			w.last = call.now;
 			return false;
