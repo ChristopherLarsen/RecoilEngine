@@ -88,6 +88,7 @@ struct Rig {
 	std::vector<ShotSample> samples;
 	std::vector<ShotIn> shots;
 	bool unit = false;
+	bool drawn = true;   // the shots are in the camera's view and the viewer's sight
 	FollowWorld world;
 	int step = 0;
 	Plan::Setting setting = Plan::Setting::Full;
@@ -139,6 +140,7 @@ struct Rig {
 				shot.preFrameVelocity = shot.vel;
 			}
 			shots.push_back({i + 1, &shot});
+			shots.back().drawn = drawn;
 		}
 		FollowStep(state, In(), shots, weaponPointers, world);
 		for (int i = 0; i < n; ++i) samples[i].pos.x += samples[i].vel.x;

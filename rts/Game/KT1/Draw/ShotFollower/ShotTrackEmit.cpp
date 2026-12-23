@@ -198,8 +198,9 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 	Random random;
 	random.SeedFrom(static_cast<uint32_t>(id), static_cast<uint32_t>(c.in.step), SALT_PUFF);
 	c.logLook = r.name.c_str();
+	const bool unseen = (t.flags[slot] & TrackFlag::Unseen) != 0;
 	const PuffStream& p = r.puffs;
-	if ((!p.pool.empty() || !p.pfx.empty())
+	if ((!p.pool.empty() || !p.pfx.empty()) && (!unseen || p.made_unseen)
 		&& Plan::StreamIn(p.layer_cutoff, p.cutoff, t.depth[slot], band, p.body, r.tiers)) {
 		const int32_t every = Period(p, band);
 		if (Plan::DueAt(c.in.step, id, every)) {
@@ -210,7 +211,7 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 		}
 	}
 	for (const PuffStream& q : r.extra_puffs) {     // further streams: their own cut-off, else near and mid
-		if (Plan::ExtraStreamIn(q.layer_cutoff, q.cutoff, t.depth[slot], band) && Due(c, slot, q.every_s))
+		if ((!unseen || q.made_unseen) && Plan::ExtraStreamIn(q.layer_cutoff, q.cutoff, t.depth[slot], band) && Due(c, slot, q.every_s))
 			Puff(c, q, t.pos[slot], t.vel[slot], 1.0f, random);
 	}
 }

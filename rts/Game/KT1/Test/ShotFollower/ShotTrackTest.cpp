@@ -13,6 +13,7 @@
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -341,6 +342,39 @@ KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts 
 	rig.Step();
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-TRAIL-UNSEEN", "a stream made unseen goes on while its shot is hidden, and nothing else of the shot does") {
+	// PARITY: terran_commander_cannon_fxtrail_01 has EmitIfVisible and CreateIfVisible false (FAF 3840, lines 14 and 16)
+	Rig rig(testCase.StepsPerSecond());
+	const int half = testCase.StepsPerSecond() / 2;
+	const auto fly = [&](int steps, bool drawn) {
+		const auto before = rig.state.stats;
+		for (int i = 0; i < steps; ++i) {
+			rig.drawn = drawn;
+			rig.Step();
+		}
+		return std::array{rig.state.stats.puffs - before.puffs, rig.state.stats.segments - before.segments};
+	};
+	ShotSample& m = rig.Shot(0);
+	m.ownerAllyTeam = 1;
+	rig.config.recipes[0].puffs.made_unseen = true;
+	const auto hidden = fly(half, true);          // in the camera's view, not in sight
+	KT1_CHECK(hidden[0] >= 2);
+	KT1_CHECK(hidden[1] == 0 && rig.state.plan.empty() && rig.state.glows.empty());
+	m.seen = 1u;
+	const auto shown = fly(half, true);
+	KT1_CHECK(shown[0] >= 2 && shown[1] > 0);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.plan.size()), 1);
+	const auto outOfView = fly(half, false);      // in sight, not in the camera's view
+	KT1_CHECK(outOfView[0] >= 2);
+	KT1_CHECK(outOfView[1] == 0 && rig.state.plan.empty());
+	rig.End(1);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	rig.config.recipes[0].puffs.made_unseen = false;     // a stream that asks stops with its shot
+	const auto asks = fly(half, false);
+	KT1_CHECK(asks[0] == 0);
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 }
 
