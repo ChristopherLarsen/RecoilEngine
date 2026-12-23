@@ -23,6 +23,7 @@
 
 #include "LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Path/HAPFS/PathStateIO.h"   // supcom: the save-game Put/Get helpers (SaveState/LoadState)
 #include "Map/Ground.h"
 #include "Sim/Misc/LosHandler.h"
@@ -1081,6 +1082,14 @@ bool SupComTargeting::GunIdle(const CWeapon* w)
 			return (g.target < 0);
 	}
 	return false;
+}
+
+bool SupComTargeting::LossUnseen(const CWeapon* w, bool muzzleCharge)
+{
+	if (mode != 1 || w == nullptr || w->owner == nullptr)
+		return false;
+	const Gun* g = GunOf(w->owner->id, w->weaponNum);
+	return g != nullptr && KT1::Core::Targeting::LossUnseen(*g, gs->frameNum, muzzleCharge);
 }
 
 int SupComTargeting::GunTarget(const CWeapon* w)

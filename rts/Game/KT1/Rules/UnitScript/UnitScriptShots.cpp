@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
@@ -205,7 +206,8 @@ void CKT1UnitScript::PollCharges(int f) {
 		CWeapon* gun = unit->weapons[i];
 		if (shot.readyAt == US::UNSET || gun->HaveTarget()) continue;
 		const int reload = static_cast<int>(gun->reloadTime / unit->reloadSpeed);   // as CWeapon::UpdateFire
-		const int next = US::LoseTarget(definition->weapons[i].shot, shot, f, reload, GAME_SPEED);
+		const US::ShotDef& d = definition->weapons[i].shot;
+		const int next = US::LoseTarget(d, shot, f, reload, GAME_SPEED, !SupComTargeting::LossUnseen(gun, d.muzzle > 0));
 		if (next != US::UNSET) gun->reloadStatus = std::max(gun->reloadStatus, next);
 		if (shot.readyAt == US::UNSET && i < s.unit.W.size()) s.unit.W[i].charging = false;
 	}

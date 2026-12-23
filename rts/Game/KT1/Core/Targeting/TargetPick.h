@@ -154,6 +154,13 @@ void LoseTarget(Slot& gun, int f, int every) {
 	gun.nextScan = NextScheduledScan(f, gun.nextScan, every);
 }
 
+// A gun has lost its target and its script does not know yet. PARITY:faf-re CAcquireTargetTask.cpp:360-372: the loss is told at the gun's
+// next look, if that finds nobody else. Still holding one: the engine's weapon let go, the gun has not. noticing: LoseTarget's scan is to
+// come. A scan that is due: the frames between an ordered target's end and the scan after it; it stays due as long as an order leads, so it
+// counts for a muzzle charge alone, which ends by itself, and not for a rack charge, which would wait ready all the way to the target
+template<class Slot>
+bool LossUnseen(const Slot& gun, int f, bool muzzleCharge) { return gun.target >= 0 || gun.noticing || (muzzleCharge && gun.nextScan <= f); }
+
 // The original rechecks an idle AutoInitiate weapon (bombers, interceptors, gunships) every 2 ticks
 constexpr int AUTO_INITIATE_IDLE_TICKS = 2;
 

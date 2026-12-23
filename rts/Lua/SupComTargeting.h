@@ -24,6 +24,8 @@ namespace SupComTargeting {
 	bool GunIdle(const CWeapon* w);
 	// the target the step's gun holds for this weapon (-1 none); -2: the step does not own it
 	int GunTarget(const CWeapon* w);
+	// true when the step owns this weapon and its gun has not looked for a target since it lost the last one (TargetPick.h LossUnseen)
+	bool LossUnseen(const CWeapon* w, bool muzzleCharge);
 
 	// LUA-FREE S19: the step for a native caller (the KT1 Targeting rule): the same operations as Spring.SupComTgt*.
 	// Weapon numbers are 0-based here, 1-based in Lua; -1 means none.
