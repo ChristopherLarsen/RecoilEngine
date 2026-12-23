@@ -133,8 +133,6 @@ private:
 	/// sets the wanted heading and lowers topSpeed; false when the states do not apply (beyond the engage distance)
 	bool UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed);
 	void ResetCombat();
-	/// MOV-PAR M-5: the highest reference height up to about 5 s of flight ahead along dir (no further than reach)
-	float LookAheadRef(const float3& dir, float reach) const;
 	void UpdateFall();
 	/// height above the ground during the idle lowering (elmos)
 	float UpdateIdleHeight();
@@ -239,6 +237,7 @@ private:
 	int combatState = ACS_NONE;
 	int combatUntil = -1;        ///< frame the current timed combat state ends
 	int turnFrames = 0;          ///< frames spent in the turn phases since the last break-off
+	float groundRef = -1.0f;     ///< the ground its height is measured from, on its way to the highest point of its map block (elmos); < 0 not set yet
 	float combatHeight = -1.0f;  ///< wanted height while engaging an aircraft (elmos above the reference); < 0 none
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)
 	int idleStage = IDLE_NONE;

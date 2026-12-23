@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
+#include "Game/KT1/Core/AirMove/HeightBlocks.h" // KT1 hook: AirMove (parity row MO8)
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
 #include "SupComHalfRate.h"
@@ -24,6 +25,7 @@
 
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Map/SupComHeightBlocks.h" // supcom
 #include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -100,6 +102,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(combatState),
 	CR_MEMBER(combatUntil),
 	CR_MEMBER(turnFrames),
+	CR_MEMBER(groundRef),
 	CR_MEMBER(combatHeight),
 
 	CR_MEMBER(horSpeed),
@@ -154,7 +157,7 @@ static constexpr float RETURN_MARGIN = 4.9f * SQUARE_SIZE;
 // the per-unit cruise height offset, up to this either way (elmos; about 0.98 map units)
 static constexpr float CRUISE_JITTER = 0.98f * SQUARE_SIZE;
 // terrain look-ahead: this many seconds of flight at top speed
-static constexpr float LOOK_AHEAD_SECONDS = 4.9f;
+static constexpr float LOOK_AHEAD_SECONDS = 5.0f;   // PARITY: CUnitMotion.cpp:4018
 
 // a fighter: every weapon targets aircraft only (the roster's air-only category)
 static bool AirOnlyWeapons(const UnitDef* ud)
@@ -296,8 +299,8 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	// draw per aircraft (none for a cruise height too low to take it); MOV-013 v4 keeps the draw apart from the lane so
 	// a script elevation can replace the def's
 	cruiseHeight = ud->wantedHeight;
-	// supcom_air_cruise_jitter 0 (a test fixture) takes no draw and no offset: DESIGN, a def switch, default on (recheck 03-008)
-	if (cruiseHeight > 2.0f * CRUISE_JITTER && CustomParam(ud, "supcom_air_cruise_jitter", 1.0f) != 0.0f)
+	// off unless a def asks for it: the original draws its offset only for a unit already marked as aircraft, which it is not yet (CUnitMotion.cpp:874-876, Unit.cpp:13389; row MO8)
+	if (cruiseHeight > 2.0f * CRUISE_JITTER && CustomParam(ud, "supcom_air_cruise_jitter", 0.0f) != 0.0f)
 		jitterOffset = (gsRNG.NextFloat() * 2.0f - 1.0f) * CRUISE_JITTER;
 	wantedHeight = EffectiveCruise();
 	orgWantedHeight = wantedHeight;
@@ -860,6 +863,7 @@ void CSupComAirMoveType::UpdateFlight()
 			horSpeed = 0.0f;
 			idleStage = IDLE_NONE;
 			SetState(AIRCRAFT_LANDED);
+			groundRef = -1.0f;
 			return;
 		}
 
@@ -907,10 +911,23 @@ void CSupComAirMoveType::UpdateFlight()
 		if (combatHeight >= 0.0f && !inTransport)
 			wh = combatHeight;
 
-		// MOV-PAR M-5: climb early for terrain up to about 5 s of flight ahead (not under a transport order: it lowers onto its spot)
+		// Parity row MO8: its height counts from the highest point of the map block it is in, the block as large as 5 s of flight or the way
+		// left (CUnitMotion.cpp:4017-4047). In an attack run, a gunship's circle and under a transport order it counts from the ground below.
 		float aheadRef = ref;
-		if (!inTransport && horSpeed > 0.0f && dir.SqLength2D() > 0.0f)
-			aheadRef = std::max(ref, LookAheadRef(dir, winged? (maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS): std::min(goalDist, maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS)));
+		if (!inTransport && combatState == ACS_NONE && !luaAttackGoal) {
+			namespace AM = KT1::Core::AirMove;
+			const float look = std::min(goalDist, maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS);
+			const float block = SupComHeightBlocks::Highest(pos.x, pos.z, look);
+
+			if (block - pos.y > climbRate * GAME_SPEED) {
+				const float half = SupComHeightBlocks::Highest(pos.x, pos.z, look * 0.5f);
+				step *= AM::HillSpeedShare(look / SQUARE_SIZE, block / SQUARE_SIZE, half / SQUARE_SIZE, pos.y / SQUARE_SIZE, climbRate * GAME_SPEED / SQUARE_SIZE);
+			}
+			groundRef = AM::FollowGround((groundRef < 0.0f)? ref: groundRef, block, climbRate);
+			aheadRef = groundRef;
+		} else if (inTransport) {
+			groundRef = ref;
+		}
 
 		// MOV-013 v4 R2: only the initial ascent uses the measured lift curve.
 		// Switching to a specialised height ends it, as does reaching the lane.
@@ -1076,27 +1093,6 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 		wantedHeading = GetHeadingFromVector(aim.x, aim.z);
 
 	return true;
-}
-
-float CSupComAirMoveType::LookAheadRef(const float3& dir, float reach) const
-{
-	const float3& pos = owner->pos;
-	const float3 flat = dir * XZVector;
-	const float len = flat.Length2D();
-
-	if (len <= 0.0f || reach <= 0.0f)
-		return ReferenceHeight(pos.x, pos.z);
-
-	const float3 u = flat / len;
-	float h = 0.0f;
-
-	// two samples: half way and the full reach
-	for (const float s: {0.5f, 1.0f}) {
-		const float3 p = pos + u * (reach * s);
-		h = std::max(h, ReferenceHeight(p.x, p.z));
-	}
-
-	return h;
 }
 
 float CSupComAirMoveType::UpdateIdleHeight()
