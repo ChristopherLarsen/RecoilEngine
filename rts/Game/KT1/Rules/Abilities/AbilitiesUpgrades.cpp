@@ -368,6 +368,23 @@ bool Abilities::HelpsInstall(int32_t builder, int32_t id) const {
 	return dx * dx + dz * dz <= HELPERS * HELPERS && Assists(builder, *u);
 }
 
+namespace {
+// port 13-064: on the map, ground the unit's move class can use, no structure or prop in the way.
+// PARITY:faf-re CUnitCallTeleport.cpp:83-179 (MO14): units do not count; the collision step pushes them apart after the jump
+bool CanLand(const CUnit& u, float x, float z) {
+	const MoveDef* md = u.moveDef;
+	if (!AB::LandingAxisFits(x, mapDims.mapx, md ? md->xsizeh : 0, md ? md->xsizeHi : 0, SQUARE_SIZE)
+		|| !AB::LandingAxisFits(z, mapDims.mapy, md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
+	if (!AB::LandingInBounds(Core::TerrainTypes::PathBounds(), x, z, md ? md->xsizeh : 0, md ? md->xsizeHi : 0,
+		md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
+	if (md == nullptr) return true;   // no move class (air): the bounds are the only rule
+	const float3 pos(x, CGround::GetHeightReal(x, z), z);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	query.unit = &u;
+	return md->TestMoveSquare(query, pos, ZeroVector);
+}
+}
+
 void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params, float legDistance) {
 	AB::Task kind;
 	int32_t which;
@@ -380,6 +397,17 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		return;
 	}
 	TaskNow t;
+	if (kind == AB::Task::Teleport) {   // MO14: the place is chosen now, before anything is paid; without one the order fails
+		AB::Landing land;
+		if (AB::GoalInPlay(Core::TerrainTypes::PathBounds(), params[0], params[2], mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE, MU))
+			land = AB::FindLanding(params[0], params[2], [u](float x, float z) { return CanLand(*u, x, z); });
+		if (!land.found) {
+			LOG("[M1] teleport of unit %d to %.0f, %.0f refused: no place to land", id, params[0], params[2]);
+			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
+			return;
+		}
+		t.x = land.x; t.z = land.z; t.placed = true;
+	}
 	t.tag = tag;
 	t.kind = static_cast<int32_t>(kind);
 	t.serial = state.nextSerial++;
@@ -406,7 +434,6 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		const float d = (legDistance >= 0.0f ? legDistance : std::sqrt(dx * dx + dy * dy + dz * dz)) / MU;
 		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
 		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
-		t.x = params[0]; t.z = params[2];   // DESIGN: x and z
 		LOG("[M1J] {\"tag\":\"teleport_start\",\"unit\":%d,\"frame\":%d,\"d_mu\":%.3f,\"energy\":%.3f,\"time\":%.3f}", id, f, d, t.energy, t.time);
 		Note("teleport_start", {me, u->pos.x, u->pos.z, t.x, t.z, t.time});
 	}
@@ -443,23 +470,6 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s, const char* reason) {
 }
 
 namespace {
-// port 13-064: on the map, ground the unit's move class can use, no structure or unit in the way
-bool CanLand(const CUnit& u, float x, float z) {
-	const MoveDef* md = u.moveDef;
-	if (!AB::LandingAxisFits(x, mapDims.mapx, md ? md->xsizeh : 0, md ? md->xsizeHi : 0, SQUARE_SIZE)
-		|| !AB::LandingAxisFits(z, mapDims.mapy, md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
-	if (!AB::LandingInBounds(Core::TerrainTypes::PathBounds(), x, z, md ? md->xsizeh : 0, md ? md->xsizeHi : 0,
-		md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
-	if (md == nullptr) return true;   // no move class (air): the bounds are the only rule
-	const float3 pos(x, CGround::GetHeightReal(x, z), z);
-	MoveTypes::CheckCollisionQuery query(md, pos);
-	query.unit = &u;
-	// Normal movement can push mobile units aside. Teleport places the whole
-	// unit now and re-blocks its footprint before the next landing is checked.
-	int blocks = 0;
-	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false, nullptr, &blocks) && blocks == CMoveMath::BLOCK_NONE;
-}
-
 // DS-000260: the arrival's blast at the unit's new place, as the silo's split warhead deals its own
 struct Arrival {
 	CUnit& by;
@@ -498,7 +508,7 @@ bool Abilities::Teleport(int32_t id, const TaskNow& t) {
 	CUnit* u = Doors::Unit(id);
 	const float me = static_cast<float>(id);
 	if (u == nullptr || u->isDead) return false;
-	const AB::Landing land = AB::FindLanding(t.x, t.z, [u](float x, float z) { return CanLand(*u, x, z); });
+	const AB::Landing land = AB::EndLanding(t.placed, t.x, t.z, [u](float x, float z) { return CanLand(*u, x, z); });
 	if (!land.found) return false;
 	const float lx = land.x, lz = land.z;
 	Note("teleport_jump", {me, u->pos.x, u->pos.z, lx, lz, v.arrivalRadius});

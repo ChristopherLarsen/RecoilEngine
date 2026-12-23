@@ -18,9 +18,10 @@ namespace KT1::Core::Abilities {
 // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
 // 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2; 6: regen aura and stun pulse roles and the aura buffs, 13-010/
 // 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
-// 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work). A save of 8, the 1228 release's, loads: its running
+// 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work;
+// 11: a teleport's place is chosen at its start). A save of 8, the 1228 release's, loads: its running
 // tick starts whole, and every removal takes the shared work.
-constexpr uint32_t SAVE_VERSION = 10;
+constexpr uint32_t SAVE_VERSION = 11;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
@@ -173,7 +174,8 @@ struct TaskNow {
 	int32_t tag = 0, kind = 0, name = 0, slot = 0, serial = 0;
 	float progress = 0, pend = 0, spentM = 0, spentE = 0, work = 0, mass = 0, energy = 0, time = 0, x = 0, z = 0;
 	float rest = 0;   // a teleport: the part its running tick still lacks (Economy/TickPay.h)
-	template<class A> void Walk(A& a) { a(tag, kind, name, slot, serial, progress, pend, spentM, spentE, work, mass, energy, time, x, z); a.Since(9, rest); }
+	bool placed = false;   // a teleport: x, z is the landing chosen at its start, else the asked spot (MO14)
+	template<class A> void Walk(A& a) { a(tag, kind, name, slot, serial, progress, pend, spentM, spentE, work, mass, energy, time, x, z); a.Since(9, rest); a.Since(11, placed); }
 };
 struct Upgraded {
 	int32_t team = 0, set = 0;

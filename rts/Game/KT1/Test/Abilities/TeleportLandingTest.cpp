@@ -84,4 +84,25 @@ KT1_CASE("13-064-EDGE", "reject clipped footprints and do not pass invalid point
 	KT1_CHECK_EQ(calls, 0);
 }
 
+KT1_CASE("MO14-D", "a structure finished on the place during the charge does not move the landing; a save from before 11 is searched at the end") {
+	bool built = false;
+	const auto free = [&](float x, float z) { return !built || std::fabs(x - 100) > 12 || std::fabs(z - 100) > 12; };
+	const Landing start = FindLanding(100, 100, free);
+	KT1_CHECK(start.found && start.x == 100 && start.z == 100);
+	built = true;
+	const Landing end = EndLanding(true, start.x, start.z, free);
+	KT1_CHECK(end.found && end.x == 100 && end.z == 100);
+	const Landing old = EndLanding(false, 100, 100, free);
+	KT1_CHECK(old.found && free(old.x, old.z));
+}
+
+KT1_CASE("MO14-F", "a goal less than 1 mu inside the playable area is refused, on the whole map and on a scripted area") {
+	const KT1::Core::TerrainTypes::PlayableRect whole{}, area{true, 32, 32, 96, 96};
+	KT1_CHECK(!GoalInPlay(whole, 4, 64, 128, 128, 8) && !GoalInPlay(whole, 64, 124, 128, 128, 8));
+	KT1_CHECK(GoalInPlay(whole, 8, 120, 128, 128, 8));
+	KT1_CHECK(!GoalInPlay(area, 36, 64, 128, 128, 8) && !GoalInPlay(area, 64, 92, 128, 128, 8) && !GoalInPlay(area, 8, 64, 128, 128, 8));
+	KT1_CHECK(GoalInPlay(area, 40, 88, 128, 128, 8));
+	KT1_CHECK(!GoalInPlay(whole, NAN, 64, 128, 128, 8));
+}
+
 }

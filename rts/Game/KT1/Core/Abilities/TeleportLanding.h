@@ -55,10 +55,22 @@ inline bool LandingInBounds(const TerrainTypes::PlayableRect& area, float x, flo
 		&& area.Contains(x + highX * cellSize, z + highZ * cellSize);
 }
 
-// free(x, z): the unit may stand there (on the map, ground it can use, nothing in the way). Tries the spot, then
+// free(x, z): the unit may stand there (on the map, ground it can use, no structure or prop in the way). Tries the spot, then
 // ring 1 (8 spots), ring 2 (16), ... in a fixed order, so every client picks the same spot.
 Landing FindLanding(float x, float z, const std::function<bool(float, float)>& free,
 	int probes = LANDING_PROBES, float step = LANDING_STEP);
+
+// PARITY: lua sim/Unit.lua:4768-4776 (MO14 f): a goal less than `margin` (1 mu) inside the playable area is refused, with no charge
+inline bool GoalInPlay(const TerrainTypes::PlayableRect& area, float x, float z, float mapX, float mapZ, float margin) {
+	const TerrainTypes::PlayableRect r = area.bounded ? area : TerrainTypes::PlayableRect{true, 0, 0, mapX, mapZ};
+	return x >= r.x0 + margin && x <= r.x1 - margin && z >= r.z0 + margin && z <= r.z1 - margin;
+}
+
+// Where the charge ends. PARITY:faf-re CUnitCallTeleport.cpp:616-628 (MO14): the place was chosen at its start and is not tested
+// again, so a structure finished there since does not move it. A save from before 11 holds the asked spot: it is searched now.
+inline Landing EndLanding(bool placed, float x, float z, const std::function<bool(float, float)>& free) {
+	return placed ? Landing{true, x, z} : FindLanding(x, z, free);
+}
 
 }
 
