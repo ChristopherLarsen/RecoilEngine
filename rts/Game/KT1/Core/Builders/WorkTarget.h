@@ -10,9 +10,11 @@
 
 #include <cstdint>
 
+#include "Game/KT1/Core/Common/Reach.h"
+
 namespace KT1::Core::Builders {
 
-constexpr float CAPTURE_GAP_MU = 10.0f;   // PARITY:faf-re CUnitCaptureTask.cpp:310, 342
+constexpr float CAPTURE_GAP_MU = Reach::CAPTURE_KEEP / Reach::SQUARE;
 
 enum class WorkOn : uint8_t { Repair, Capture, Reclaim };
 enum class WorkStep : uint8_t {

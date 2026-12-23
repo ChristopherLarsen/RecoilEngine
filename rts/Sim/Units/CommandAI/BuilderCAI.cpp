@@ -102,14 +102,35 @@ static const CWorldObject* KT1WorkAt(const CWorldObject* obj, const CCommandQueu
 	return (factory != nullptr && factory->curBuild != nullptr && factory->curBuild == obj) ? factory : obj;
 }
 
+// KT1 hook: the same for a reclaim or a capture: the gap between the two footprints, up to limit (CUnitReclaimTask.cpp:502-505, 523, 600,
+// CUnitCaptureTask.cpp:128-139). A wreck counts the footprint of its unit, a map prop its own, one cell as a mobile unit's
+static float KT1TakeRadius(const CBuilder& builder, const CWorldObject& obj, bool range3D, float limit) {
+	if (!builder.unitDef->canmove) return obj.buildeeRadius;
+	namespace Reach = KT1::Core::Reach;
+	float side = 0.0f;
+	if (const auto* unit = dynamic_cast<const CUnit*>(&obj); unit != nullptr) {
+		if (unit->unitDef->buildeeBuildRadius >= 0.0f) return obj.buildeeRadius;
+		side = unit->unitDef->kt1ReachSide;
+	} else if (const auto* feature = dynamic_cast<const CFeature*>(&obj); feature != nullptr) {
+		side = (feature->udef != nullptr) ? feature->udef->kt1ReachSide
+			: Reach::BodySide(feature->xsize, feature->zsize, std::max(feature->xsize, feature->zsize) <= 2, false, 0, 0);
+	} else {
+		return obj.buildeeRadius;
+	}
+	return Reach::RadiusFor(limit, builder.buildDistance, builder.unitDef->kt1ReachSide, side, range3D ? builder.pos.y - obj.pos.y : 0.0f);
+}
+
 // at: KT1WorkAt(obj); leash: work under way counts twice the build distance
 static float KT1AssistRadius(const CUnit& builder, const CWorldObject& obj, const CWorldObject& at, const CCommandQueue& queue, bool range3D, bool leash = true) {
+	const auto* b = dynamic_cast<const CBuilder*>(&builder);
+	const int cmd = queue.empty() ? CMD_STOP : queue.front().GetID();
+	if (b != nullptr && (cmd == CMD_RECLAIM || b->curReclaim == &obj)) return KT1TakeRadius(*b, obj, range3D, b->buildDistance);
+	if (b != nullptr && (cmd == CMD_CAPTURE || b->curCapture == &obj))
+		return KT1TakeRadius(*b, obj, range3D, KT1::Core::Reach::CaptureLimit(leash && b->curCapture == &obj));
 	if (queue.empty()) return obj.buildeeRadius;
-	const int cmd = queue.front().GetID();
 	if (cmd >= 0 && cmd != CMD_REPAIR && cmd != CMD_GUARD) return obj.buildeeRadius;
 	const auto* target = dynamic_cast<const CUnit*>(&at);
 	if (target == nullptr) return obj.buildeeRadius;
-	const auto* b = dynamic_cast<const CBuilder*>(&builder);
 	return KT1SiteRadius(builder, *target->unitDef, target->buildFacing, target->pos, range3D, at.buildeeRadius,
 		leash && b != nullptr && b->curBuild != nullptr && b->curBuild == &obj);
 }
@@ -404,10 +425,10 @@ inline bool CBuilderCAI::MoveInBuildRange(const CWorldObject* obj, const bool ch
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CWorldObject* at = KT1WorkAt(obj, commandQue);
 	return MoveInBuildRange(at->pos, KT1AssistRadius(*owner, *obj, *at, commandQue, range3D), checkMoveTypeForFailed,
-		KT1AssistRadius(*owner, *obj, *at, commandQue, range3D, false));
+		GetBuildRange(KT1AssistRadius(*owner, *obj, *at, commandQue, range3D, false)));
 }
 
-bool CBuilderCAI::MoveInBuildRange(const float3& objPos, float objRadius, const bool checkMoveTypeForFailed, float standRadius)
+bool CBuilderCAI::MoveInBuildRange(const float3& objPos, float objRadius, const bool checkMoveTypeForFailed, float standRange)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!IsInBuildRange(objPos, objRadius)) {
@@ -440,7 +461,7 @@ bool CBuilderCAI::MoveInBuildRange(const float3& objPos, float objRadius, const 
 
 	if (owner->unitDef->IsAirUnit()) {
 		// KT1 hook: a hovering builder circles at this distance: that of a start, or it would back off once it works
-		StopMoveAndKeepPointing(objPos, GetBuildRange(standRadius >= 0.0f ? standRadius : objRadius) * 0.9f, false);
+		StopMoveAndKeepPointing(objPos, (standRange >= 0.0f ? standRange : GetBuildRange(objRadius)) * 0.9f, false);
 	} else {
 		StopMoveAndKeepPointing(owner->moveType->goalPos, GetBuildRange(objRadius) * 0.9f, false);
 	}
@@ -1228,7 +1249,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 
 	if (building) {
 		// keep moving until 3D distance to buildPos is LEQ our buildDistance
-		MoveInBuildRange(build.pos, objRadius, false, KT1SiteRadius(*owner, *build.def, build.buildFacing, build.pos, range3D, objRadius));
+		MoveInBuildRange(build.pos, objRadius, false, GetBuildRange(KT1SiteRadius(*owner, *build.def, build.buildFacing, build.pos, range3D, objRadius)));
 
 		if (ownerBuilder->curBuild == nullptr && !ownerBuilder->terraforming) {
 			building = false;
@@ -1341,7 +1362,7 @@ KT1::Core::Builders::WorkStep CBuilderCAI::KT1WorkStep(const Command& c, const C
 		return WorkStep::Go;
 
 	const AMoveType* mt = owner->moveType;
-	const auto side = [](const CUnit* u) { return static_cast<float>(std::max(u->xsize, u->zsize)); };   // a square is a map unit
+	const auto side = [](const CUnit* u) { return u->unitDef->kt1ReachSide / SQUARE_SIZE; };   // a square is a map unit
 	WorkTargetFacts f;
 	f.first = (kt1WorkTag != c.GetTag());
 	f.walking = (mt->progressState == AMoveType::Active && owner->pos.SqDistance2D(mt->goalPos) > Square(mt->GetGoalRadius() + SQUARE_SIZE));
@@ -2147,7 +2168,8 @@ int CBuilderCAI::GetDefaultCmd(const CUnit* pointed, const CFeature* feature)
 
 bool CBuilderCAI::ReclaimObject(CSolidObject* object) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (MoveInBuildRange(object)) {
+	// KT1 hook: a guard reclaims without a reclaim order of its own in front
+	if (MoveInBuildRange(object->pos, KT1TakeRadius(*ownerBuilder, *object, range3D, ownerBuilder->buildDistance))) {
 		ownerBuilder->SetReclaimTarget(object);
 		return true;
 	}

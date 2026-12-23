@@ -130,7 +130,10 @@ void Publisher::Build(const CUnit& u, const CoreFx::UnitNeed& need, int step) {
 	if (!t.working || !Aim(t, s)) return;
 	if (order.building < 0) {   // under an order it is at work only within reach
 		const float dx = s.targetMid.x - u.pos.x, dz = s.targetMid.z - u.pos.z;
-		if (!CoreFx::InReach(work, math::sqrt(dx * dx + dz * dz), need.buildDistance, s.targetRadius)) return;
+		// a capture goes on up to 10 map units off, whatever the build distance
+		const auto* builder = dynamic_cast<const CBuilder*>(&u);
+		const bool takes = builder != nullptr && (builder->curCapture != nullptr || builder->curReclaim != nullptr);
+		if (!takes && !CoreFx::InReach(work, math::sqrt(dx * dx + dz * dz), need.buildDistance, s.targetRadius)) return;
 	}
 	s.kind = t.kind;
 	s.targetIsFeature = t.feature;

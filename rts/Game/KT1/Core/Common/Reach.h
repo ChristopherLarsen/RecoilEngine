@@ -48,10 +48,21 @@ inline bool Keeps(float gap, float buildDistance) { return gap <= LEASH * buildD
 
 // The engine asks "centre distance <= build distance + radius": the radius that makes this the rule above. dy: the height
 // between the two when the engine measures in three dimensions (the original never does), else 0
-inline float Radius(float buildDistance, float builderSide, float targetSide, float dy, bool working) {
-	const float flat = buildDistance * (working ? LEASH : 1.0f) + builderSide + targetSide;
+// limit: the gap allowed, elmos
+inline float RadiusFor(float limit, float buildDistance, float builderSide, float targetSide, float dy) {
+	const float flat = limit + builderSide + targetSide;
 	return std::sqrt(flat * flat + dy * dy) - buildDistance;
 }
+
+inline float Radius(float buildDistance, float builderSide, float targetSide, float dy, bool working) {
+	return RadiusFor(buildDistance * (working ? LEASH : 1.0f), buildDistance, builderSide, targetSide, dy);
+}
+
+// A capture asks for no build distance: the unit walks in until the gap is 5 map units and gives up past 10. Reclaim takes the
+// build distance, at the start and while it works. Both count the target's footprint, not its skirt.
+constexpr float CAPTURE_START = 5.0f * SQUARE;    // PARITY:faf-re CUnitCaptureTask.cpp:316
+constexpr float CAPTURE_KEEP = 10.0f * SQUARE;    // PARITY:faf-re CUnitCaptureTask.cpp:310, 342
+inline float CaptureLimit(bool working) { return working ? CAPTURE_KEEP : CAPTURE_START; }
 
 // one call for a site: working says whether the builder worked on this target last time
 inline bool InReach(float gap, float buildDistance, bool working) {
