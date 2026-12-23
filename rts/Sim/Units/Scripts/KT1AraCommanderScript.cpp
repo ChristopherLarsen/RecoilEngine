@@ -430,6 +430,7 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 
 	float3 pos, dir;
 	if (GetEmitDirPos(definition->muzzle, pos, dir)) {
+		pos *= unit->unitDef->kt1MuzzleScale; // the body is drawn scaled, as the shot in Weapon.cpp
 		pos = unit->GetObjectSpacePos(pos);
 		dir = unit->GetObjectSpaceVec(dir);
 		if (KT1::Fx::Active()) {
