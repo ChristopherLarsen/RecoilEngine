@@ -4,14 +4,20 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/MatchObservers/Observers.h"
+#include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Rules/MatchObservers/MatchObserversApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
+#include "Game/SelectedUnitsHandler.h"
+#include "Game/UI/UnitTracker.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Lua/LuaUI.h"
 #include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 
 CONFIG(bool, SupComLocalFullView).defaultValue(true).description("supcom: in a game with fog of war off (mod option fog), a player's own client draws the whole map without changing what the player's army sees; 0 draws as stock Recoil.");
@@ -115,7 +121,9 @@ void SupComLocalView::AlliedSight()
 
 	const bool locked = LockedView();
 	const bool revealing = !locked && !gu->spectatingFullView;
-	if (locked) {
+	// an ally in view stays there: SettleFocus decides once control is settled, after the army is out
+	const bool focused = KT1::RelationsApi::FocusFirst() && gu->myTeam != gu->myPlayingTeam && teamHandler.AlliedTeams(gu->myPlayingTeam, gu->myTeam);
+	if (locked && !focused) {
 		gu->myTeam = gu->myPlayingTeam;
 		gu->myAllyTeam = gu->myPlayingAllyTeam;
 	}
@@ -127,4 +135,51 @@ void SupComLocalView::AlliedSight()
 
 	if (luaUI != nullptr)
 		CLuaUI::UpdateTeams();
+}
+
+bool SupComLocalView::MayFocus(int team)
+{
+	if (gu == nullptr || gameSetup == nullptr || !teamHandler.IsValidTeam(team))
+		return false;
+
+	if (gu->spectating && !LockedView()) // a free observer: /specteam
+		return false;
+
+	const bool running = !gs->PreSimFrame() && !gameSetup->hostDemo;
+	return KT1::Core::Relations::State::MayFocus(KT1::RelationsApi::FocusFirst(), running, gs->godMode != 0,
+		team == gu->myPlayingTeam, gu->GetMyPlayer()->CanControlTeam(team));
+}
+
+bool SupComLocalView::Focus(int team)
+{
+	if (!MayFocus(team))
+		return false;
+	if (team == gu->myTeam)
+		return true;
+
+	const int oldAllyTeam = gu->myAllyTeam;
+	gu->myTeam = team;
+	gu->myAllyTeam = teamHandler.AllyTeam(team);
+
+	selectedUnitsHandler.ClearSelected();
+	unitTracker.Disable();
+	CLuaUI::UpdateTeams();
+	eventHandler.PlayerChanged(gu->myPlayerNum); // unsynced, as /specteam
+
+	if (gu->myAllyTeam != oldAllyTeam && !gu->spectatingFullView && readMap != nullptr)
+		readMap->CopySyncedToUnsynced();
+
+	return true;
+}
+
+void SupComLocalView::SettleFocus()
+{
+	if (gu == nullptr || gu->myTeam == gu->myPlayingTeam || !teamHandler.IsValidTeam(gu->myPlayingTeam))
+		return;
+	if (gu->spectating && !LockedView()) // an observer's own choice of army
+		return;
+	if (gu->GetMyPlayer()->CanControlTeam(gu->myTeam))
+		CLuaUI::UpdateTeams(); // the player may just have been beaten: LuaUI keeps control of the ally in view
+	else
+		Focus(gu->myPlayingTeam);
 }

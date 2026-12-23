@@ -72,7 +72,7 @@ std::optional<HudArmy> Army(int id) {
 	out.allyTeam = teamHandler.AllyTeam(id);
 	out.dead = team->isDead;
 	out.gaia = gs->useLuaGaia && id == teamHandler.GaiaTeamID();
-	out.mutual = teamHandler.AlliedTeams(gu->myTeam, id) && teamHandler.AlliedTeams(id, gu->myTeam);
+	out.mutual = teamHandler.AlliedTeams(OwnTeam(), id) && teamHandler.AlliedTeams(id, OwnTeam());
 	if (const auto* side = team->GetSideName()) out.side = side;
 	for (int c = 0; c < 3; ++c)   // DESIGN: the Lua floors the byte's share of 255, times 255
 		out.rgb[c] = static_cast<unsigned>(std::floor(team->color[c] / 255.0f * 255.0f));   // DESIGN: byte range
@@ -113,6 +113,10 @@ std::optional<HudPlayer> Player(int id) {
 }
 
 int MyTeam() { return gu->myTeam; }
+int OwnTeam() { return gu->spectating || gu->myPlayingTeam < 0 ? gu->myTeam : gu->myPlayingTeam; }
+int OwnAllyTeam() { return teamHandler.AllyTeam(OwnTeam()); }
+bool MayFocus(int team) { return SupComLocalView::MayFocus(team); }
+bool Focus(int team) { return SupComLocalView::Focus(team); }
 int MyAllyTeam() { return gu->myAllyTeam; }
 int MyPlayer() { return gu->myPlayerNum; }
 bool Watches() { return gu->spectating && gu->myPlayingTeam < 0; }
@@ -157,7 +161,7 @@ HudKit::Value TeamParam(lua_State* L, int id, const std::string& key) {
 	const auto* team = teamHandler.Team(id);
 	if (team == nullptr) return std::monostate{};
 	int mask = LuaRulesParams::RULESPARAMLOS_PUBLIC;
-	if (LuaUtils::IsAlliedTeam(L, id) || game->IsGameOver()) mask |= LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK;
+	if (LuaUtils::IsAlliedTeam(L, id) || id == OwnTeam() || game->IsGameOver()) mask |= LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK;
 	else if (teamHandler.AlliedTeams(id, CLuaHandle::GetHandleReadTeam(L))) mask |= LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
 	return Param(team->modParams, key, mask);
 }

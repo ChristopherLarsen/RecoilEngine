@@ -40,13 +40,13 @@ S::Rgba Colour(const std::string& kind, float alpha) {   // PARITY: C::PingColou
 }
 bool Watching() { return M::Spectating() && !M::Plays(M::MyPlayer()); }   // PARITY: a defeated player with a playing ally still has the army's feed
 bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
-	const int me = M::MyTeam();
+	const int me = M::OwnTeam();
 	return C::ReceivesPing(Watching(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me), launch, M::FullView());
 }
 bool CanSend() {
 	if (M::Replay() || M::Spectating()) return false;
 	const auto me = M::Player(M::MyPlayer());
-	return me && me->active && !me->spectator && me->team == M::MyTeam();
+	return me && me->active && !me->spectator && me->team == M::OwnTeam();
 }
 std::string Whole(float v) { return std::to_string(static_cast<int>(v)); }
 
@@ -83,7 +83,7 @@ protected:
 			if (auto* now = armed.empty() ? nullptr : HudKit::El("png-" + armed)) now->SetProperty("background-color", "#364f61");
 		}
 		for (const auto& n: PingInbox::Take()) {
-			if (n.recipient >= 0 && n.recipient != M::MyTeam()) continue;
+			if (n.recipient >= 0 && n.recipient != M::OwnTeam()) continue;
 			if (n.what == PingInbox::Note::What::Ping) Pinged(n.team, n.kind, n.x, n.z);
 			else if (n.what == PingInbox::Note::What::Marker) Marked(n.kind, n.team, n.id, n.x, n.z, n.text);
 			else Refused(n.team, n.text);
@@ -133,7 +133,7 @@ private:
 	struct Mark { U::Spot place; std::string name; };
 
 	void Refresh() {
-		const int owner = M::Spectating() || M::Replay() ? -1 : M::MyTeam();
+		const int owner = M::Spectating() || M::Replay() ? -1 : M::OwnTeam();
 		if (owner != editingTeam) {
 			editingTeam = owner;
 			asked.clear();
@@ -173,7 +173,7 @@ private:
 		if (button != 1 || hidden || !U::Keys().ctrl || !CanSend() || OnMap(x, y)) return false;
 		float best = GRAB;
 		grabbed = 0;
-		for (const auto& [id, m]: markers[M::MyTeam()]) {
+		for (const auto& [id, m]: markers[M::OwnTeam()]) {
 			const auto at = S::OnScreen(m.place);
 			const float distance = std::hypot(at.x - x, at.y - y);
 			if (at.z >= 1.0f || distance > best) continue;
@@ -196,7 +196,7 @@ private:
 		const auto at = CanSend() ? Input::GroundAt(x, y, map) : std::nullopt;
 		if (!at) return false;
 		const auto over = key && !map ? Input::TraceAt(x, y) : Input::Trace{};
-		if (over.kind == Input::Hit::Unit && U::Selected(over.id) && U::TeamOf(over.id) == M::MyTeam()) {
+		if (over.kind == Input::Hit::Unit && U::Selected(over.id) && U::TeamOf(over.id) == M::OwnTeam()) {
 			asked = "unm:" + std::to_string(over.id) + ":";   // 02-089
 			edited = 0;
 			Call("WG.hudNative.Prompt", {std::string("Unit name:"), std::string(NAME), std::string("named")});
@@ -204,7 +204,7 @@ private:
 		}
 		std::optional<int> near;
 		float best = PICK * PICK;
-		for (const auto& [id, m]: markers[M::MyTeam()]) {
+		for (const auto& [id, m]: markers[M::OwnTeam()]) {
 			const float dx = m.place.x - at->x, dz = m.place.z - at->z;
 			if (dx * dx + dz * dz >= best) continue;
 			best = dx * dx + dz * dz;
@@ -218,7 +218,7 @@ private:
 	bool NameSelected() {                          // UI-T17: the same dialog, for the first selected unit of mine (a panel button or a key)
 		if (!CanSend()) return false;
 		for (const int id: M::Selection()) {
-			if (U::TeamOf(id) != M::MyTeam()) continue;
+			if (U::TeamOf(id) != M::OwnTeam()) continue;
 			asked = "unm:" + std::to_string(id) + ":";
 			edited = 0;
 			Call("WG.hudNative.Prompt", {std::string("Unit name:"), std::string(NAME), std::string("named")});
@@ -261,8 +261,8 @@ private:
 		if (!Allied(team, kind == "launch")) return;
 		const U::Spot at{x, Core::HudMarks::MarkHeight(U::Height(x, z)), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
-		if (C::ScoreFlash(kind, team == M::MyTeam())) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row
-		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
+		if (C::ScoreFlash(kind, team == M::OwnTeam())) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row
+		if (team != M::OwnTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string(C::PingCue(kind)), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
@@ -273,7 +273,7 @@ private:
 		}
 		if (!Allied(team)) return;
 		auto& list = markers[team];
-		if (team != M::MyTeam() && op != "renew")
+		if (team != M::OwnTeam() && op != "renew")
 			Call("WG.hudOverlays.Marker", {op, static_cast<float>(team), static_cast<float>(id), x, z, title});
 		if (op == "del") {
 			list.erase(id);
@@ -290,7 +290,7 @@ private:
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
 	}
 	void Refused(int team, const std::string& why) {
-		if (!CanSend() || team != M::MyTeam() || why.find("markers") == std::string::npos) return;
+		if (!CanSend() || team != M::OwnTeam() || why.find("markers") == std::string::npos) return;
 		Call("WG.hudNative.Confirm", {"Marker refused: " + why + ". Delete one first.", std::string(NAME), std::string("seen")});
 	}
 

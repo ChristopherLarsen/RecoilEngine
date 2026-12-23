@@ -9,6 +9,7 @@
 #include "Game/Players/Player.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/Relations/Relations.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
 #include "Game/Players/PlayerHandler.h"
 #include "UI/CommandColors.h"
@@ -286,21 +287,11 @@ void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 bool CSelectedUnitsHandler::CanISelectTeam(const CPlayer* myPlayer, int teamID)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	/* Not redundant with the check below, because
-	 * spectators cannot control the team they view. */
-	if (gu->myTeam == teamID)
-		return true;
-
-	/* Not redundant with the check above, because
-	 * players can control other teams with godmode.
-	 * Also, ideally this would be a feature (#567). */
-	if (myPlayer->CanControlTeam(teamID))
-		return true;
-
-	if (gu->spectatingFullSelect)
-		return true;
-
-	return false;
+	/* The team in view: spectators cannot control it. Control of another team
+	 * comes from godmode or an ally's army; under army control `union` (KT1 hook)
+	 * an ally's units are selected only while its army is in view. */
+	return KT1::Core::Relations::State::Selectable(KT1::RelationsApi::FocusFirst(), gu->myTeam == teamID, gu->spectatingFullSelect,
+		gs->godMode != 0, myPlayer->CanControlTeam(teamID));
 }
 
 void CSelectedUnitsHandler::HandleUnitBoxSelection(const float4& planeRight, const float4& planeLeft, const float4& planeTop, const float4& planeBottom)

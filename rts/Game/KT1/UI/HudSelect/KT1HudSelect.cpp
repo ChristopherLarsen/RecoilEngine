@@ -227,14 +227,14 @@ protected:
 		} else if (name == "transferred") {
 			// UnitTaken fires before the team field changes.
 			enum { UNIT, DEF, OLD_TEAM, NEW_TEAM };
-			groups.Transferred(a, U::CanSelectTeam(static_cast<int>(ArgNumber(NEW_TEAM))), previous);
+			groups.Transferred(a, U::Commands(static_cast<int>(ArgNumber(NEW_TEAM))), previous);
 		} else if (name == "created") fresh.push_back(a);
 		else if (name == "fromfactory") {
-			const bool own = ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam());
+			const bool own = ArgNil(1) || U::Commands(static_cast<int>(ArgNumber(1)));
 			groups.Produced(a, static_cast<int>(ArgNumber(2)), own, ProfileIs("facgroup", true));   // DESIGN: argument place
 		} else if (name == "made") {               // the call-in: the unit, its kind and team, the factory
 			enum Place { UNIT, KIND, TEAM, FACTORY };  // DESIGN: argument places
-			const bool own = static_cast<int>(ArgNumber(TEAM)) == M::MyTeam();
+			const bool own = U::Commands(static_cast<int>(ArgNumber(TEAM)));   // also from a factory of an army out of view
 			groups.Produced(a, static_cast<int>(ArgNumber(FACTORY)), own, ProfileIs("facgroup", true));
 		} else if (name == "refuse") {             // a right press with enemies alone selected is no order
 			const bool refused = static_cast<int>(ArgNumber(4)) == RIGHT && EnemyOnly() && !NoBand();   // DESIGN: argument place
@@ -346,7 +346,8 @@ private:
 		}
 		HudDraw::End();
 	}
-	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u) && U::CanSelectTeam(U::TeamOf(u)); }); }
+	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u) && U::Commands(U::TeamOf(u)); },
+		[](int u) { return U::CanSelectTeam(U::TeamOf(u)); }); }
 
 	// what the player sees as selected: my units, then the inspected ones
 	Units Seen() {
@@ -471,10 +472,7 @@ private:
 
 	void Recall(int g, std::string_view mode, bool quiet = false) {
 		const auto units = Members(g);
-		if (units.empty()) {
-			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
-			return;
-		}
+		if (units.empty()) return;        // INT-11: Members cleared an emptied group; one of an army out of view stays
 		// PARITY:selection.lua:344-364 (OR6b): Shift with nothing selected does nothing; else it ends a pair of presses, as the
 		// call there names no group
 		if (mode == "add") {

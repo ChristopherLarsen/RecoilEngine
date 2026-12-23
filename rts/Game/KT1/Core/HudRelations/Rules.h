@@ -50,7 +50,8 @@ struct Bind { std::string id; Act act; int team = -1; };
 struct Page { std::string rml; std::vector<Bind> binds; };
 
 // PARITY:15-084 (ShareControlWithAllies): who may take control of an ally's army. focus: any living ally, one at a time;
-// union_on_disconnect: only an ally whose players have all left (the original's union share mode); separate and common: never
+// union_on_disconnect: only an ally whose players have all left (the original's union share mode); separate and common: never; union: never, the
+// allies command it without taking control
 inline bool TakeControlShown(const View& v, const Army& a) {
 	if (a.dead) return false;
 	if (v.control == "focus") return true;

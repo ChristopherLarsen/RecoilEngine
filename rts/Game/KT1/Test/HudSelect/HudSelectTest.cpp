@@ -160,6 +160,19 @@ KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths an
 	KT1_CHECK(g.Members(1, alive).empty());
 }
 
+KT1_CASE("HUD-SELECT-GROUPS-FOCUS", "army control union: a group recalled while an ally's army is in view keeps the units of my own") {
+	Groups g;
+	const auto alive = [](int u) { return u != 9; };
+	g.Assign(1, {2, 5, 9}, false);         // mine
+	g.Add(1, {12}, false);                 // an ally's
+	const auto mine = [](int u) { return u < 10; };
+	const auto ally = [](int u) { return u >= 10; };
+	KT1_CHECK(g.Members(1, alive, ally) == Units{12});
+	KT1_CHECK(g.Members(1, alive, mine) == Units({2, 5}));   // back at my own: only the dead one is gone
+	g.Assign(2, {5}, false);
+	KT1_CHECK(g.Members(2, alive, ally).empty() && g.Members(2, alive, mine) == Units{5});
+}
+
 KT1_CASE("HUD-SELECT-CONTROL", "17-184/191: transfer drops every group and the previous selection only on loss of control") {
 	Groups g;
 	g.Assign(1, {2, 5}, false);

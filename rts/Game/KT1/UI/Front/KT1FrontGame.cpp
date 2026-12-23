@@ -151,7 +151,7 @@ private:
 	}
 	// the army I played is gone and I have been made a spectator: say so once
 	void WatchDefeat() {
-		if (!gu->spectating) playing = gu->myTeam;
+		if (!gu->spectating) playing = M::OwnTeam();
 		else if (playing >= 0 && teamHandler.IsValidTeam(playing) && teamHandler.Team(playing)->isDead) {
 			playing = -1;
 			if (!M::Replay()) menu->Out();
@@ -164,7 +164,7 @@ private:
 		Call("WG.hudRelations.Close");
 		Call("WG.hudTools.SetOpen", {false});
 		host->profile = ReadProfile();
-		menu->Open(static_cast<int>(M::Float(M::TeamParam(L, M::MyTeam(), "mch_recall_vote"), 0.0f)));
+		menu->Open(static_cast<int>(M::Float(M::TeamParam(L, M::OwnTeam(), "mch_recall_vote"), 0.0f)));
 	}
 	void MenuAction() {
 		if (host->DialogCancels()) host->DialogKey(Front::Key::ESC);

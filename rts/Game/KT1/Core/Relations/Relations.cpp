@@ -39,7 +39,7 @@ bool CivilianKey(const std::string& value) { return value == "1" || value == "tr
 bool CivilianNeutral(const std::string& option) { return option == "neutral"; }   // PARITY:15-025 the original's choices: hostile (default) or neutral
 
 const char* State::MayOrder(int32_t issuer, int32_t owner) const {
-	if (control == "common") return nullptr;
+	if (control == "common" || control == "union") return nullptr;
 	if (control == "focus") {
 		const auto it = focus.find(issuer);
 		return it != focus.end() && it->second == owner ? nullptr : "not focusing that army";
@@ -51,8 +51,10 @@ const char* State::MayOrder(int32_t issuer, int32_t owner) const {
 bool State::HandedOver(int32_t owner) const { return control == "union_on_disconnect" && disconnected.count(owner) > 0; }   // PARITY: the original adds the allies' command sources to a disconnected army
 
 bool State::Commands(int32_t issuer, int32_t owner) const {   // REQ MCH-004 R3: the focused army under `focus`, else a hand-over
-	return HandedOver(owner) || (control == "focus" && MayOrder(issuer, owner) == nullptr);
+	return control == "union" || HandedOver(owner) || (control == "focus" && MayOrder(issuer, owner) == nullptr);
 }
+
+bool State::OutlivesItsPlayers(const std::string& control) { return control == "union" || control == "union_on_disconnect"; }
 
 void State::DropFocus(int32_t team) {
 	focus.erase(team);

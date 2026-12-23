@@ -80,7 +80,7 @@ private:
 inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	OptionRows o;
 	o.Switch("Team", "teams_locked", 1, true, {1, 0});
-	o.Named("Team", "army_control", true, {"separate", "common", "focus", "union_on_disconnect"});
+	o.Named("Team", "army_control", true, {"separate", "common", "focus", "union_on_disconnect", "union"});
 	o.Named("Team", "auto_teams", "off", true, {{"off", "off"}, {"free for all", "ffa"}, {"me and half", "half"}, {"me against all", "vsall"},
 		{"top vs bottom", "top_bottom"}, {"left vs right", "left_right"}, {"odd vs even", "odd_even"}});   // PARITY:15-055 the original's positional patterns
 	o.Named("Game", "m1_victory", true, {"command", "team_command", "core", "annihilation", "sandbox"});
