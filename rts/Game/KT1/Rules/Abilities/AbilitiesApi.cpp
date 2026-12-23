@@ -17,6 +17,17 @@ namespace KT1 {
 
 namespace AB = Core::Abilities;
 
+uint32_t Abilities::LockedSwitches(int32_t unit) const {
+	const auto it = state.units.find(unit);
+	if (it == state.units.end()) return 0;
+	const int32_t set = it->second.set;
+	if (set < 0 || static_cast<size_t>(set) >= toggleLocks.size()) return 0;
+	uint32_t taken = 0;
+	for (const auto& [name, caps] : toggleLocks[static_cast<size_t>(set)])
+		if (it->second.installed.count(name)) taken |= caps;
+	return taken;
+}
+
 namespace AbilitiesApi {
 
 bool Mends(int32_t drone, int32_t unit) {
@@ -58,6 +69,11 @@ bool Installed(int32_t unit, const std::string& name) {
 	if (r == nullptr || name.empty()) return false;
 	const auto it = r->state.units.find(unit);
 	return it != r->state.units.end() && AB::GatedOn(r->state, it->second, name);
+}
+
+uint32_t LockedSwitches(int32_t unit) {
+	const Abilities* r = Abilities::Find();
+	return r != nullptr ? r->LockedSwitches(unit) : 0;
 }
 
 float BuildRate(int32_t unit, float none) {

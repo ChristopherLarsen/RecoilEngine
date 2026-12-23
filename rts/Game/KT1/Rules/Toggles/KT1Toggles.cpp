@@ -29,6 +29,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Common/UnitsOfDefs.h"
@@ -279,7 +280,7 @@ private:
 		const uint32_t named = blueprint | (g != granted.end() ? g->second : 0u);   // 11-115: a granted cap publishes too, and its 0 after the upgrade goes
 		// The HUD discovers buttons by name. A per-cap state alone cannot add
 		// an upgrade button or withdraw it when that upgrade goes away.
-		if (named != 0) Doors::Param(u, "spc_toggles", TC::NamesForMask(TC::Unlocked(runtime, Upgrading(u))), Doors::ALLIED);
+		if (named != 0) Doors::Param(u, "spc_toggles", TC::NamesForMask(TC::Offered(runtime, Upgrading(u), AbilitiesApi::LockedSwitches(u.id))), Doors::ALLIED);
 		for (const Cap cap : CAPS) {
 			if (!TC::Test(named, cap)) continue;
 			const bool on = TC::Allowed(runtime, cap) && TC::Working(mask, cap);
@@ -314,6 +315,7 @@ private:
 		EnsureLane(u.id, u.unitDef->id);
 		if (!TC::MayFlip(caps[u.id], cap, u.GetTransporter() != nullptr)) return false;
 		if (TC::UpgradeLocked(cap, Upgrading(u))) return false;   // the order, not only the button
+		if (AbilitiesApi::LockedSwitches(u.id) & TC::Value(cap)) return false;
 		if (cap == Cap::Production && u.unitDef->canKamikaze) {   // PARITY: XRL0302_Script.lua:150-152, XRL0302_unit.bp:113-119: the Detonate button
 			if (!u.beingBuilt) u.StartSelfD(0.0f);                // KT1 lint: allow direct-write the order's own effect
 			return true;

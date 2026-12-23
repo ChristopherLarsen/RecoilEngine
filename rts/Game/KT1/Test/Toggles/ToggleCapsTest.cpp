@@ -95,6 +95,13 @@ KT1_CASE("TOGGLES-GRANTS", "granted switches appear in the HUD, keep their setti
 	KT1_CHECK(runtime == MaskFromKinds("shield, jamming") && !Working(bits, Cap::Shield));
 }
 
+KT1_CASE("TOGGLES-TAKEN", "V19 URL0001_script.lua:234-236: with the cloak generator the stealth switch is gone, its setting stays") {
+	const uint32_t both = MaskFromKinds("stealth, cloak");
+	KT1_CHECK(NamesForMask(Offered(both, false, Value(Cap::Stealth))) == "cloak");
+	KT1_CHECK(Offered(both, false, 0) == both);
+	KT1_CHECK(Working(0, Cap::Stealth));                      // the runtime mask and the bit are untouched
+}
+
 KT1_CASE("TOGGLES-CAPS", "Add and Remove edit the runtime mask only; Restore copies the blueprint; a carrier may not flip") {
 	const uint32_t blueprint = MaskFromKinds("shield, stealth");
 	KT1_CHECK(Test(blueprint, Cap::Shield) && Test(blueprint, Cap::Stealth));
