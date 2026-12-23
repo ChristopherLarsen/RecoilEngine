@@ -389,6 +389,7 @@ private:
 	/// MOV-PAR M-4, customParams supcom_backup_distance (elmos; default 2.9 x the footprint depth): a goal behind within this is
 	/// reached backing straight; beyond it the unit backs while its front swings towards the goal (a three-point turn)
 	float backUpDist = 0.0f;
+	bool turnsWide = false;          ///< MO5: more turn radius than turn rate (the naval giants): astern at any speed, slower in turns
 	/// MOV-PAR M-11, customParams supcom_max_steer_force (map units per second squared; hover default 2.9): each frame the
 	/// sideways part of the last step shrinks by at most this (elmos per frame per frame here), so the unit slides in turns
 	float steerForce = 0.0f;

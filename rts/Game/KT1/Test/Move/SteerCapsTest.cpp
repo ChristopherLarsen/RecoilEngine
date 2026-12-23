@@ -52,6 +52,19 @@ KT1_CASE("MOVE-REVERSE-GOAL", "any goal behind is backed off to; the authored di
 	KT1_CHECK(SelectReverse(0.0f, -1.0f, limit, true, true) == ReverseChoice::Forward);
 }
 
+KT1_CASE("MOVE-WIDE-TURNER", "MO5: a hull with more turn radius than turn rate goes astern at any speed and slows while it turns (CAiPathSpline.cpp:1328, 1343, 1465)") {
+	KT1_CHECK(TurnsWide(40, 18));      // UES0401
+	KT1_CHECK(TurnsWide(40, 35));      // UAS0401
+	KT1_CHECK(!TurnsWide(25, 27.5f));  // UES0302, a battleship
+	KT1_CHECK(!TurnsWide(0, 90));      // no radius given
+	KT1_CHECK(ReverseMayStart(false, 1, 1, true));
+	KT1_CHECK(!ReverseMayStart(false, 1, 1, false));
+	KT1_CHECK(WideTurnSpeed(1) == 1);
+	KT1_CHECK(WideTurnSpeed(0) == 0.5f);
+	KT1_CHECK(WideTurnSpeed(-0.5f) == 0.25f);
+	KT1_CHECK(WideTurnSpeed(-1) == 0.25f);
+}
+
 KT1_CASE("MOVE-REVERSE-START", "03-111 a blocked turn cannot bypass the speed gate, an ongoing swing can finish") {
 	constexpr float top = 27.2f / 30.0f; // played t1_land_tank_a in elmos per frame
 	KT1_CHECK(!ReverseMayStart(false, top, top));
