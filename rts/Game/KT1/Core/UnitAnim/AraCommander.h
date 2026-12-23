@@ -16,8 +16,10 @@
 namespace KT1::Core::UnitAnim::AraCommander {
 
 constexpr float RADIANS = std::numbers::pi_v<float> / 180.0f;
-constexpr float PITCH_MIN = -5.0f * RADIANS;
-constexpr float PITCH_MAX = 20.0f * RADIANS;
+// PARITY: URL0001_unit.bp:750-751: the gun turns down and up as far as straight (TurretPitch 0, TurretPitchRange 90). The
+// ported script stopped at -5 and +20 degrees, so from its raised muzzle it never fired at a tank close in front (PRC-CMD-HIT-X).
+constexpr float PITCH_MIN = -90.0f * RADIANS;
+constexpr float PITCH_MAX = 90.0f * RADIANS;
 constexpr float RECOIL_TIME = 0.35f;
 constexpr int FLASH_MS = 80;
 
