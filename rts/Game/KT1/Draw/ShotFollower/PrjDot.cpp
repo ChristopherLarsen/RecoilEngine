@@ -2,6 +2,7 @@
 // KT1 engine-free
 // KT1 ShotFollower: the projectile dot rules (LUA-FREE D05; LuaUI/fx/prjdot.lua).
 
+#include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 
 #include <cmath>
@@ -27,6 +28,12 @@ float PrjDotZoom(const PrjDotConfig& c, const float (&camera)[3], const float (&
 
 float PrjDotGateZoom(const PrjDotConfig& c, float zoomElmos, const float (&camera)[3], const float (&focus)[3]) {
 	return zoomElmos >= 0.0f ? zoomElmos / c.map_unit : PrjDotZoom(c, camera, focus);
+}
+
+float PrjDotOverviewZoom(const PrjDotConfig& c, float playWidth, float playDepth, float shape, float zoom) {
+	constexpr float BORDER = 5.0f;   // PARITY: ren_BorderSize, map units (faf-re misc/RuntimeTuningGlobals.cpp:138)
+	constexpr float FACTOR = 1.0f;   // PARITY: the overview's own (lua/ui/game/minimap.lua:129)
+	return Core::Input::MaxZoomWidth(playWidth / c.map_unit, playDepth / c.map_unit, shape, FACTOR, BORDER) / zoom;
 }
 
 void PrjDotColour(const PrjDotConfig& c, const float* teamRgb, float (&out)[4]) {

@@ -79,7 +79,7 @@ CONFIG(bool, MiniMapIcons).defaultValue(true).headlessValue(false);
 
 CONFIG(int, MiniMapDrawCommands).defaultValue(1).headlessValue(0).minimumValue(0);
 
-CONFIG(bool, MiniMapDrawProjectiles).defaultValue(true).headlessValue(false);
+CONFIG(bool, MiniMapDrawProjectiles).defaultValue(false) /* KT1: RR-16, PrjDots marks the shots */.headlessValue(false);
 // supcom: 0 skips the engine's unit icons on the minimap (a game that draws its own in DrawInMiniMap); drawing only
 CONFIG(bool, SupComMiniMapUnitIcons).defaultValue(true).headlessValue(false);
 CONFIG(bool, MiniMapDrawPings).defaultValue(true).headlessValue(false).description("Whether to draw pings on the minimap.");
