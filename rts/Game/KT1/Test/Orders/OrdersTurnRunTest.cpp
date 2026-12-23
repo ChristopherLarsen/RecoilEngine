@@ -691,6 +691,43 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEAD-WORK-FIRST", "OR2b: the damaged lead's new str
 	}
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-LEAD-WORK-STAYS", "OR2b: beside its damaged lead the guard keeps the lead's building or reclaim in front, whatever repair the engine puts there") {
+	OrderView build = Order(CommandKind::Build, 9, 400);
+	build.id = -42;
+	build.numParams = 4;
+	for (const OrderView& work: {build, Order(CommandKind::Reclaim, 9, 5)}) {
+		for (const bool mendsFirst: {false, true}) {   // the lead's order comes with the guard's, or while the guard mends
+			Rig rig(testCase.StepsPerSecond());
+			rig.state.defs[DEF_BUILDER].Set(DefFlag::IsBuilder, true);
+			rig.Put(1, DEF_BUILDER, 0, 100, 100);
+			rig.Put(2, DEF_BUILDER, 0, 120, 100, 40);
+			rig.Put(5, DEF_TANK, 1, 160, 100);
+			rig.world.engineMends = true;
+			rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+			rig.world.Mend(1);
+			KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+			if (mendsFirst) {
+				Actor a = rig.At(0);
+				CheckGuard(a, 1, 2, 7);
+				KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
+			}
+			rig.world.queues[2] = {work};
+			uint32_t tag = 0;
+			for (int step = 1; step <= 5; ++step) {
+				Actor a = rig.At(step);
+				if (step % 2 == 1) CheckGuard(a, 1, 2, 7);
+				else KT1_CHECK(CheckAssist(a, 1, 2));
+				const std::vector<OrderView>& queue = rig.world.queues[1];
+				KT1_CHECK_EQ(queue.size(), size_t(2));
+				KT1_CHECK(!queue.empty() && queue[0].kind == work.kind);
+				KT1_CHECK(rig.Own(1).kind == OwnKind::Assist);
+				if (step == 1) tag = rig.Own(1).tag;
+				KT1_CHECK_EQ(rig.Own(1).tag, tag);
+			}
+		}
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-NATIVE-REPAIR", "an engine repair of the guarded builder is adopted once, then released for its site") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);

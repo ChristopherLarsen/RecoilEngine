@@ -625,6 +625,22 @@ static bool LeadHasWork(Actor& a, UnitId unit, UnitId lead, const DefFacts& def)
 		|| (def.Has(DefFlag::Reclaims) && WorkOf(work, FactsOfWork(a, lead, work), a.params.maxUnits).kind == WorkKind::Reclaim);
 }
 
+// The guard's own step becomes the one step in front of the guard. BuilderCAI::ExecuteGuard puts a repair of a damaged unit within
+// reach there each time the guard is in front, so also when an old step is taken out; behind the new step it reads as the guard's
+// own work, and the step was taken back at the next look (OR2b, L21370). It comes back by itself when the guard is in front again.
+static void OnlyOwnStep(Actor& a, UnitId unit, DenseIndex::Slot slot) {
+	std::vector<OrderView>& queue = a.scratch.guard;
+	a.port.Queue(unit, GUARD_READ, queue);
+	if (queue.empty() || !IsOwnEntry(a.state.own[slot], queue[0]))
+		return;
+	size_t behind = 1;
+	while (behind < queue.size() && queue[behind].internal && queue[behind].kind == CommandKind::Repair) ++behind;
+	if (behind == queue.size() || queue[behind].kind != CommandKind::Guard)
+		return;
+	for (size_t i = 1; i < behind; ++i)
+		RemoveOne(a, unit, queue[i].tag);
+}
+
 // PARITY:faf-re CUnitGuardTask.cpp:1829-1835: the guarded builder is about to build (a build order, no site yet): the
 // guard places the same building itself. Its own build step stays in front while the lead's order is unchanged; once the
 // site stands (or the lead's work changed) the step is taken back and the usual assist of the site follows.
@@ -651,6 +667,7 @@ static bool MirrorBuild(Actor& a, UnitId unit, const Task& task, std::vector<Ord
 	if (!a.port.Insert(unit, spec, tag))
 		return false;
 	own = {tag, OwnKind::Assist, task.lead};
+	OnlyOwnStep(a, unit, SlotOf(a, unit));
 	return true;
 }
 
@@ -702,6 +719,7 @@ bool CheckAssist(Actor& a, UnitId unit, UnitId guarded) {
 		own = OwnStep{};
 	}
 	InsertOnUnit(a, unit, want.kind, want.param, OwnKind::Assist, task.target);
+	OnlyOwnStep(a, unit, slot);
 	return a.state.own[slot].kind == OwnKind::Assist;
 }
 
@@ -734,16 +752,7 @@ static void TakeRepair(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId targ
 	if (Front(a, unit, front) && IsOwnEntry(a.state.own[slot], front))
 		RemoveOne(a, unit, front.tag);
 	InsertOnUnit(a, unit, CommandKind::Repair, target, OwnKind::Repair, target);
-	std::vector<OrderView>& queue = a.scratch.guard;
-	a.port.Queue(unit, GUARD_READ, queue);
-	if (queue.empty() || !IsOwnEntry(a.state.own[slot], queue[0]))
-		return;
-	size_t behind = 1;
-	while (behind < queue.size() && queue[behind].internal && queue[behind].kind == CommandKind::Repair) ++behind;
-	if (behind == queue.size() || queue[behind].kind != CommandKind::Guard)
-		return;
-	for (size_t i = 1; i < behind; ++i)
-		RemoveOne(a, unit, queue[i].tag);
+	OnlyOwnStep(a, unit, slot);
 }
 
 // PARITY:faf-re CUnitGuardTask.cpp:1140-1146: an engineer that came to help a structure go up or upgrade is free once it

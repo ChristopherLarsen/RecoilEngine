@@ -122,6 +122,24 @@ public:
 			q.erase(std::remove_if(q.begin(), q.end(), [&](const OrderView& c) { return c.tag == tag; }), q.end());
 		}
 		log.push_back(line);
+		Mend(u);
+	}
+	// BuilderCAI::ExecuteGuard: with the guard in front, a repair of its damaged unit goes ahead of it
+	bool engineMends = false;
+	void Mend(UnitId u) {
+		auto& q = queues[u];
+		if (!engineMends || q.empty() || q[0].kind != CommandKind::Guard)
+			return;
+		const UnitView& g = units[static_cast<UnitId>(q[0].params[0])];
+		if (!(g.health < g.maxHealth))
+			return;
+		OrderView v;
+		v.kind = CommandKind::Repair;
+		v.internal = true;
+		v.tag = nextTag++;
+		v.numParams = 1;
+		v.params[0] = q[0].params[0];
+		q.insert(q.begin(), v);
 	}
 	bool Insert(UnitId u, const StepOrderSpec& s, uint32_t& tag) override {
 		log.push_back("insert " + std::to_string(u) + " " + CommandKindName(s.kind) + " "
