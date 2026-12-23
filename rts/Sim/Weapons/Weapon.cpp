@@ -420,6 +420,9 @@ void CWeapon::UpdateAim()
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!HaveTarget())
 		return;
+	// KT1 hook: a switched-off or other-mode weapon does not turn the arm that it shares with the gun in use
+	if (!KT1::Core::Projectiles::MayAim(kt1Off, Kt1ModeOn()))
+		return;
 
 	UpdateWantedDir();
 	CallAimingScript(!weaponDef->allowNonBlockingAim);
