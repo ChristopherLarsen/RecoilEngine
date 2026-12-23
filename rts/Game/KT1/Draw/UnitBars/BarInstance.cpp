@@ -57,6 +57,7 @@ constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 
 constexpr int GROWTH = 2;                  // DESIGN: the instance room at least doubles when a frame needs more
 constexpr int ALL_TEAMS = -1;              // DESIGN: the engine's all-access team
 constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hovered units past the cap
+constexpr int FIRST_UNITS = 300;           // DESIGN: the first room with no cap; the batch grows past it
 // gl.Text(..., "co") inside hud_bars' DrawScreen: the matrices are the Lua's, in pixels (no FONT_NORM)
 constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
@@ -256,12 +257,13 @@ private:
 			LOG_L(L_WARNING, "[KT1] %s shader: %s", NAME, shader->GetLog().c_str());
 			return false;
 		}
-		capacity = (std::max(0, config.max_bars) + EXTRA_UNITS) * MARKS_PER_UNIT;
+		const int units = (config.max_bars > 0) ? config.max_bars : FIRST_UNITS;
+		capacity = (units + EXTRA_UNITS) * MARKS_PER_UNIT;
 		InstanceBatch<BarInstance>::Config c;
 		c.name = "KT1UnitBars";
 		c.idCapacity = capacity;
 		if (!InitBatch(c)) return false;
-		state.Init(config.max_bars);
+		state.Init(units);
 		ReadDefs(view);
 		failed = false;
 		live = true;

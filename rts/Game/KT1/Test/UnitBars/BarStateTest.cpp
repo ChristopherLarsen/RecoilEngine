@@ -352,6 +352,18 @@ KT1_CASE("BARS-BEHIND", "a point behind the camera (depth 1 or more) draws nothi
 	KT1_CHECK(Draw(u).empty());
 }
 
+KT1_CASE("BARS-NO-CAP", "UI5c: every unit in view has its bars, as in the original (faf-re sim/CWldSession.cpp:12690-12710)") {
+	const BarConfig c;
+	BarState s;
+	s.Init(1);
+	for (int i = 0; i < 1000; ++i) {
+		const BarUnitFacts u = Own();
+		KT1_CHECK(UnderCap(s, c, u));
+		AddUnitBars(s, c, HudOptions{}, u);
+	}
+	KT1_CHECK_EQ(s.drawn, 1000);
+}
+
 KT1_CASE("BARS-CAP", "R5: past the cap only selected or hovered units are drawn") {
 	BarConfig c;
 	c.max_bars = 1;
@@ -501,14 +513,15 @@ KT1_CASE("RND-006-H2-R9", "R9: an enemy in sight below the cut: no bar; a bar wh
 }
 
 KT1_CASE("RND-006-H3-R9", "R9: a selected own unit below the cut carries a bar and is never thinned out by the cap") {
-	const BarConfig c;
+	BarConfig c;
 	HudOptions o;
 	BarUnitFacts u = Own();                         // full health, own
 	u.selected = true;
 	KT1_CHECK(BarsShown(c, o, 1000, 1));
 	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
 	BarState s;
-	s.drawn = c.max_bars;                           // the cap is reached
+	c.max_bars = 300;
+	s.drawn = c.max_bars;                           // a cap that is reached
 	KT1_CHECK(UnderCap(s, c, u));                   // selected: still drawn
 	u.selected = false;
 	KT1_CHECK(!UnderCap(s, c, u));                  // an ordinary unit is cut
