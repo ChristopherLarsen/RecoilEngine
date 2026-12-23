@@ -22,15 +22,3 @@ KT1_CASE("MOVE-IDLE-STEP", "a standing unit's pre-collision step is left out onl
 	KT1_CHECK(Without([](PreStepFacts& f) { f.currentSpeed = 0.5f; }));
 	KT1_CHECK(Without([](PreStepFacts& f) { f.deltaSpeed = -0.0f; }));        // the step writes plus zero
 }
-
-KT1_CASE("MOVE-IDLE-REACH", "a step that can change another unit is told from one that cannot") {
-	using namespace KT1::Core::Move;
-	KT1_CHECK(!PreStepReachesOthers(false, false, false, false, 0.0f, 0.0f));
-	KT1_CHECK(!PreStepReachesOthers(false, false, false, false, 1.0f, -1.2f));   // driving on
-	KT1_CHECK(PreStepReachesOthers(true, false, false, false, 0.0f, 0.0f));
-	KT1_CHECK(PreStepReachesOthers(false, true, false, false, 0.0f, 0.0f));
-	KT1_CHECK(PreStepReachesOthers(false, false, true, false, 0.0f, 0.0f));
-	KT1_CHECK(PreStepReachesOthers(false, false, false, true, 0.0f, 0.0f));
-	KT1_CHECK(PreStepReachesOthers(false, false, false, false, 0.0f, 1.0f));     // its script is told that it starts
-	KT1_CHECK(PreStepReachesOthers(false, false, false, false, -1.0f, 0.0f));
-}

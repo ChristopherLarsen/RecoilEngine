@@ -55,7 +55,8 @@ public:
 
 	// Resolves post UpdateTraversalPlan() and UpdateUnitPosition() tasks that must be carried out in a single
 	// thread.
-	void UpdatePreCollisions();
+	// supcom: true when the step may have changed another unit (an order's end, a skid or fall, a script's start or stop)
+	bool UpdatePreCollisions();
 
 	// Carry out unit collision detections and resolution. Actual movement will be carried in Update() later because
 	// moving units will impact further collisions during these checks. All collision events have to be recorded in the
@@ -138,7 +139,6 @@ public:
 	// supcom: the idle skips of GroundMoveSystem (SupComHalfRate.h)
 	bool SupComHeadingSettled() const;         // SetMainHeading would change nothing but wantedHeading
 	bool SupComPreChangesNothing(bool idle);   // UpdatePreCollisions would change nothing (idle: SupComHalfRate's test)
-	bool SupComPreReachesOthers() const;       // UpdatePreCollisions may change another unit
 	std::array<std::uint32_t, 16> SupComPreWords() const;   // what UpdatePreCollisions may write, for SupComExactVerify
 
 	const SyncedFloat3& GetCurrWayPoint() const { return currWayPoint; }

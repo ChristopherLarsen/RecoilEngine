@@ -679,9 +679,10 @@ bool CGroundMoveType::OwnerMoved(const short oldHeading, const float3& posDif, c
 	return true;
 }
 
-void CGroundMoveType::UpdatePreCollisions()
+bool CGroundMoveType::UpdatePreCollisions()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	bool reached = pathingArrived || pathingFailed;
  	ASSERT_SYNCED(owner->pos);
 	ASSERT_SYNCED(owner->heading);
  	ASSERT_SYNCED(currWayPoint);
@@ -719,27 +720,29 @@ void CGroundMoveType::UpdatePreCollisions()
 	pathManager->UpdatePath(owner, pathID);
 	}
 
-	if (owner->GetTransporter() != nullptr) return;
+	if (owner->GetTransporter() != nullptr) return reached;
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreSlope);
 	// Do not start a ground skid on the slope beneath a falling unit.
 	if (owner->IsFalling()) {
 		UpdateControlledDrop();
-		return;
+		return true;
 	}
 	owner->UpdatePhysicalStateBit(CSolidObject::PSTATE_BIT_SKIDDING, owner->IsSkidding() || OnSlope(1.0f));
 
 	if (owner->IsSkidding()) {
 		UpdateSkid();
-		return;
+		return true;
 	}
 
 	}
 
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreSpeed);
+	reached |= (math::fabs(oldSpeed) > 0.01f) != (math::fabs(newSpeed) > 0.01f);   // UpdateOwnerSpeed tells the script then
 	reversing = UpdateOwnerSpeed(math::fabs(oldSpeed), math::fabs(newSpeed), newSpeed);
 	oldSpeed = newSpeed = 0.f;
+	return reached;
 }
 
 bool CGroundMoveType::SupComHeadingSettled() const
@@ -768,11 +771,6 @@ bool CGroundMoveType::SupComPreChangesNothing(bool idle)
 	f.reversing = reversing;
 	f.oldSpeed = oldSpeed; f.newSpeed = newSpeed; f.currentSpeed = currentSpeed; f.deltaSpeed = deltaSpeed;
 	return KT1::Core::Move::PreStepChangesNothing(f);
-}
-
-bool CGroundMoveType::SupComPreReachesOthers() const
-{
-	return KT1::Core::Move::PreStepReachesOthers(pathingArrived, pathingFailed, owner->IsFalling(), owner->IsSkidding(), oldSpeed, newSpeed);
 }
 
 std::array<std::uint32_t, 16> CGroundMoveType::SupComPreWords() const

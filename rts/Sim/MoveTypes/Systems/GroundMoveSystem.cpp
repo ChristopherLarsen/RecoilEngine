@@ -204,9 +204,7 @@ void GroundMoveSystem::Update() {
 			}
 			if (KT1::Tiers::Asleep(unit)) return; // KT1 hook: Tiers
 			if (SupComHalfRate::SkipGround(unit)) return; // supcom: idle half rate (SupComHalfRate.h)
-			othersReached = othersReached || moveType->SupComPreReachesOthers();
-			moveType->UpdatePreCollisions();
-			othersReached = othersReached || unit->IsSkidding() || unit->IsFalling();
+			othersReached |= moveType->UpdatePreCollisions();
 
             // this unit is not coming back, kill it now without any death
             // sequence (s.t. deathScriptFinished becomes true immediately)

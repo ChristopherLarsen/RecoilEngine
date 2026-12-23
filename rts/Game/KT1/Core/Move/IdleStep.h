@@ -18,10 +18,4 @@ namespace KT1::Core::Move {
 		return f.idle && f.quiet && f.waypointsSynced && f.pathStepEmpty && !f.falling && !f.onSlope && !f.movingBit && !f.reversing
 			&& f.oldSpeed == 0.0f && f.newSpeed == 0.0f && f.currentSpeed == 0.0f && f.deltaSpeed == 0.0f && !std::signbit(f.deltaSpeed);
 	}
-	// A step that can reach another unit (an order's end, a skid or fall, a script's start or stop): after it, no unit's
-	// answer from before the serial loop is used.
-	inline bool PreStepReachesOthers(bool arrived, bool failed, bool falling, bool skidding, float oldSpeed, float newSpeed) {
-		constexpr float MOVES = 0.01f;   // DESIGN: CGroundMoveType::UpdateOwnerSpeed's limit between standing and moving
-		return arrived || failed || falling || skidding || (std::fabs(oldSpeed) > MOVES) != (std::fabs(newSpeed) > MOVES);
-	}
 }
