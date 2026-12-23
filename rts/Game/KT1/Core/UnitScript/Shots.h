@@ -216,6 +216,13 @@ inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int compl
 	return piece < 0 ? fallback : piece;
 }
 
+// pr-roster-37: the piece a weapon looks out from. A launcher in the deck has no turret, so that is the unit's base, and a ship's
+// base lies on the waterline, where the engine takes a weapon for sunk and never fires it (CWeapon::CanFire): there it is the muzzle.
+// A weapon that may fire under water keeps the base: the range is measured from this piece, and the original's from the unit's centre.
+inline int LookoutPiece(int aimFrom, int base, int muzzle, bool afloat, bool firesSubmerged) {
+	return (aimFrom == base && afloat && !firesSubmerged) ? muzzle : aimFrom;
+}
+
 // DS-000152: the muzzles of a weapon with two barrels, in the order of its barrels; empty: the one muzzle. ordered: the row
 // says how its barrels fire (in turn or together), or several projectiles leave in one step.
 // PARITY:units RackBones: each rack has its own barrel and its own muzzle

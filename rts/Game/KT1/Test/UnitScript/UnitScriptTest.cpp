@@ -320,6 +320,14 @@ KT1_CASE("UNITSCRIPT-DS152", "DS-000152: two barrels that fire in turn use their
 	KT1_CHECK_EQ(EmissionPiece(5, {}, ShotSlot(s, 23)), 5);
 }
 
+KT1_CASE("UNITSCRIPT-LOOKOUT", "pr-roster-37: a ship's deck launcher looks out from its muzzle, a torpedo tube from the unit's centre") {
+	constexpr int BASE = 0, TURRET = 3, MUZZLE = 7;
+	KT1_CHECK_EQ(LookoutPiece(BASE, BASE, MUZZLE, true, false), MUZZLE);     // T2-NAV-CRUISER-A's missiles
+	KT1_CHECK_EQ(LookoutPiece(BASE, BASE, MUZZLE, true, true), BASE);        // T4-NAV-MEGA-A's torpedoes
+	KT1_CHECK_EQ(LookoutPiece(TURRET, BASE, MUZZLE, true, false), TURRET);   // a gun on its turret
+	KT1_CHECK_EQ(LookoutPiece(BASE, BASE, MUZZLE, false, false), BASE);      // not on the water
+}
+
 KT1_CASE("UNITSCRIPT-DS193", "DS-000193: a mount's own barrels that fire in turn use their own muzzles") {
 	const auto model = [](int pieces) { return [pieces](int k) { return k <= pieces ? 10 + k : -1; }; };   // muzzle1_<k>; muzzle1 is 11
 	const std::vector<int> four = MountMuzzles(true, 4, 11, model(4));
