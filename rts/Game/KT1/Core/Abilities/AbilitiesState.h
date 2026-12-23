@@ -229,7 +229,7 @@ struct State {
 	std::map<int32_t, float> assistPend;
 	std::map<int32_t, Station> stations;
 	std::map<int32_t, int32_t> droneOwner, cmdDroneOwner;
-	std::optional<std::vector<int32_t>> handing;   // SPC-016 R5: drones passing to the station being created
+	std::optional<Station> handing;   // SPC-016 R5: the replaced station, its drones and their work passing to the one being created
 	std::map<int32_t, Carrier> carriers;
 	std::map<int32_t, Upgraded> units;
 	std::map<int32_t, Ask> asks;
@@ -244,6 +244,9 @@ struct State {
 	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade
 	int32_t Want(const Carrier& c) const;
 	std::optional<DetachedDrone> DetachDrone(int32_t id);
+	void HandOver(int32_t station);       // SPC-016 R5: an upgrade replaces the station
+	bool TakeOver(int32_t station);       // the new station takes the drones with their work; false: none are passing
+	bool Given(int32_t drone, Work work) const;   // whether its station or carrier has given the drone this work
 	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
 	bool CanStart(const Upgraded& u, Task kind, int32_t which) const;
 	void Project(Upgraded& u, Task kind, int32_t which) const;   // UI-253: apply earlier orders to a copy

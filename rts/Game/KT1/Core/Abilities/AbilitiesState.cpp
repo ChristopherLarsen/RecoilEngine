@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace KT1::Core::Abilities {
 
@@ -35,7 +36,7 @@ std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
 		link.owner = it->second;
 		droneOwner.erase(it);
 		if (auto group = stations.find(link.owner); group != stations.end()) forget(group->second);
-		if (handing) std::erase(*handing, id);
+		if (handing) forget(*handing);
 		return link;
 	}
 	const auto it = cmdDroneOwner.find(id);
@@ -48,6 +49,36 @@ std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
 		link.docked = group->second.docked.erase(id) != 0;
 	}
 	return link;
+}
+
+void State::HandOver(int32_t station) {
+	const auto it = stations.find(station);
+	if (it == stations.end()) return;
+	handing = std::move(it->second);
+	stations.erase(it);
+}
+
+// The work goes along: a drone still at it would otherwise seem to follow a player's order, which neither the switch nor a pause ends.
+bool State::TakeOver(int32_t station) {
+	if (!handing) return false;
+	Station& s = stations[station];
+	s.drones = std::move(handing->drones);
+	s.given = std::move(handing->given);
+	handing.reset();
+	for (const int32_t d : s.drones) droneOwner[d] = station;
+	return true;
+}
+
+bool State::Given(int32_t drone, Work work) const {
+	const auto has = [&](const auto& owners, const auto& groups) {
+		const auto owner = owners.find(drone);
+		if (owner == owners.end()) return false;
+		const auto group = groups.find(owner->second);
+		if (group == groups.end()) return false;
+		const auto given = group->second.given.find(drone);
+		return given != group->second.given.end() && given->second == work;
+	};
+	return has(droneOwner, stations) || has(cmdDroneOwner, carriers);
 }
 
 int32_t State::Want(const Carrier& c) const {
