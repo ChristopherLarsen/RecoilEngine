@@ -20,7 +20,7 @@ bool PosSeen(float x, float y, float z);
 // the same for one ally team, whoever the viewer is (no full view); a team that is none: false
 bool PosSeenBy(int allyTeam, const float3& pos);
 // a projectile or effect particle: always of the ally team's own side or when always visible, else by PosSeenBy at its place or
-// the next step's, a beam only at its far end
+// the next step's, a beam at either end
 bool ProjectileSeenBy(int allyTeam, const CProjectile& p);
 // the same for its model, trail and particles: those of the ally team's own side are not drawn off the map (RR-5). The far-view
 // mark of an own shot is: that goes by ProjectileSeenBy

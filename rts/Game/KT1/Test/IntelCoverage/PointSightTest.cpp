@@ -53,7 +53,7 @@ KT1_CASE("INT-OFF-MAP", "RR-5: nobody sees a point off the map, however near a u
 	KT1_CHECK(GridSight(5.0f, 5.0f, 4096.0f, 2048.0f, [] { return false; }) == Sight::Hidden);
 	using namespace KT1::Core::Intel;
 	const auto fog = [] { return false; };
-	KT1_CHECK(ShotSeenBy(true, false, false, fog, fog));                       // the mark: always
+	KT1_CHECK(ShotSeenBy(true, false, fog, fog));                       // the mark: always
 	KT1_CHECK(!OwnShown(true, false, false) && !OwnShown(false, false, false));   // off the map: neither model nor effect
 	KT1_CHECK(!OwnShown(true, true, false) && OwnShown(false, true, false));   // on it, outside the playable area
 	KT1_CHECK(OwnShown(true, true, true));

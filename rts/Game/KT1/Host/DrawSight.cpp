@@ -38,7 +38,7 @@ bool PosSeenBy(int allyTeam, const float3& pos) {
 bool ProjectileSeenBy(int allyTeam, const CProjectile& p) {
 	if (losHandler == nullptr || !teamHandler.IsValidAllyTeam(allyTeam)) return false;
 	const int from = p.GetAllyteamID();
-	return Core::Intel::ShotSeenBy(teamHandler.IsValidAllyTeam(from) && teamHandler.Ally(from, allyTeam), p.alwaysVisible, p.hitscan,
+	return Core::Intel::ShotSeenBy(teamHandler.IsValidAllyTeam(from) && teamHandler.Ally(from, allyTeam), p.alwaysVisible,
 		[&] { return PointSeenBy(allyTeam, p.pos); },
 		[&] { return PointSeenBy(allyTeam, p.pos + p.speed); });
 }
