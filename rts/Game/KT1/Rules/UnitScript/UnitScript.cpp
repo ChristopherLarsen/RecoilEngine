@@ -111,7 +111,7 @@ void CKT1UnitScript::Created() {
 	if (d.hasLayers) LayerFrame();
 	if (d.commandUnit) HoldToTolerance(*unit);
 	state->started = true;
-	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers) unitScriptEngine->AddNativeInstance(this);
+	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers || d.walk.Active()) unitScriptEngine->AddNativeInstance(this);
 }
 
 void CKT1UnitScript::NativeFrame(int f) {
