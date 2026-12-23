@@ -1546,13 +1546,15 @@ bool CSupComGroundMoveType::Arriving() const
 	return goalPos.SqDistance2D(owner->pos) < Square(HalfSize() * 8.0f);
 }
 
-bool CSupComGroundMoveType::HeadOnRoom(const CUnit* u, const float3& udir, float otherFp, const float3& opos) const
+bool CSupComGroundMoveType::HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const
 {
-	// the point TrafficAim gives u (its own offset and side), tested with this unit's footprint
+	// the point TrafficAim gives the other (its own offset and side), tested with its own footprint as it does itself: the two agree,
+	// whatever their sizes. Its facing is read only: it changes in the serial heading pass (GroundMoveSystem), not beside this one
 	const float fp = HalfSize() * 2.0f;
+	const float otherFp = mt->HalfSize() * 2.0f;
 	const float3 uright = float3(-udir.z, 0.0f, udir.x);
-	const float side = KT1::Core::Move::HeadOnSide(((opos - u->pos) * XZVector).dot(uright), otherFp, fp);
-	return !FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
+	const float side = KT1::Core::Move::HeadOnSide(((opos - mt->owner->pos) * XZVector).dot(uright), otherFp, fp);
+	return !mt->FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
 }
 
 float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
@@ -1604,7 +1606,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 			// at the goal of an own unit one footprint, as there is no room for more in a group that turns there (DESIGN, ORD-004-R)
 			const bool atGoal = (u->team == owner->team && (mt == nullptr || mt->Arriving()));
 			const float3 wide = opos + front * along + right * (lat + side * (fp + otherFp + 0.5f * SQUARE_SIZE));
-			const bool room = !atGoal && ((part == HeadOn::Aside)? !FootprintBlocked(wide): HeadOnRoom(u, udir, otherFp, opos));
+			const bool room = !atGoal && ((part == HeadOn::Aside)? !FootprintBlocked(wide): HeadOnRoom(mt, udir, opos));
 			const HeadOnStep step = KT1::Core::Move::HeadOnStepOf(part, room);
 			if (step == HeadOnStep::None)
 				continue;
@@ -4769,7 +4771,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 				if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
 				const float slow = maxSpeed * HEAD_ON_KEEP;
 				if ((crossCap < 0.0f || slow < crossCap) && HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Brake
-					&& HeadOnRoom(u, odir, mt->HalfSize() * 2.0f, owner->pos))   // no room for its wide step: both take the short one (PTH-002-E)
+					&& HeadOnRoom(mt, odir, owner->pos))   // no room for its wide step: both take the short one (PTH-002-E)
 					crossCap = slow;
 			}
 			continue;

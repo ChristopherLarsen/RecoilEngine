@@ -210,8 +210,8 @@ private:
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	void UpdateCrossing();
-	/// MO3: whether the lower-ranking unit u, coming at this one, has room for its wide step aside
-	bool HeadOnRoom(const CUnit* u, const float3& udir, float otherFp, const float3& opos) const;
+	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
+	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
 	/// MO2a (serial update): a unit that stands on the path within the look ahead: plan again, with it counted
 	void ReplanRoundStander();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
