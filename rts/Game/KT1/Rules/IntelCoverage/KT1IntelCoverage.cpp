@@ -65,7 +65,8 @@ int32_t Every(float seconds, int32_t sps) { return std::max(1, IC::Steps(seconds
 IntelCoverage::IntelCoverage() : Rule({NAME, 1, true, "LuaRules/Gadgets/int_coverage.lua", true, false, true, Core::Registry::Persist::Saved}) {}
 
 IntelCoverage* IntelCoverage::Find() {
-	Rule* r = Registry::Get().Find(NAME);
+	static constinit Registry::Kept kept{NAME};
+	Rule* r = kept.Get();
 	return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<IntelCoverage*>(r) : nullptr;
 }
 

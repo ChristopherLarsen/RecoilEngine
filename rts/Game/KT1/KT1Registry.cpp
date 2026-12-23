@@ -110,6 +110,7 @@ Registry& Registry::Get() {
 			if (Rule* r = reg.Find(f.name)) r->family = f.family;
 		Families().clear();
 		p.clear();
+		build = ++builds;   // last: a rule asked for while they are made is not kept
 	}
 	return reg;
 }
@@ -119,6 +120,7 @@ void Registry::Reset() {
 	ResetSimHost();   // first: its phase functions, validators and sync columns point into the rules
 	RunPlan::Reset();
 	PassHost::Reset();
+	build = 0;   // no Kept answers with a rule of the old build
 	reg.byName.Clear();   // before the rules: it reads their names
 	reg.rules.clear();
 	reg.built = reg.inited = false;

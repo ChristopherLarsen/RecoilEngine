@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Data/Check.h"
 #include "KT1Rule.h"
+#include "Core/Registry/KeptEntry.h"
 #include "Core/Registry/LuaLayers.h"
 #include "Core/Registry/NameIndex.h"
 #include "Core/SimHost/StartGate.h"
@@ -47,6 +48,14 @@ namespace KT1 {
 		static void LoadState(std::istream& in);
 
 		Rule* Find(const char* name) const;         // by name, case-insensitive; nullptr when there is none
+		// as Find, for a caller that asks per unit or per shot: `static constinit Registry::Kept rule{NAME};`, then rule.Get()
+		class Kept {
+		public:
+			constexpr explicit Kept(const char* name): entry(name) {}
+			Rule* Get() const { return entry.Get(build, [](const char* name) { return Registry::Get().Find(name); }); }
+		private:
+			Core::Registry::KeptEntry<Rule> entry;
+		};
 		// the named rule is on in the game being set up; asked before its rules are (the loading screen)
 		static bool Runs(const char* name);
 		// Run-time switch for an unsynced (draw-side) rule only, for the in-run draw A/B (F07 capture): a rule the game
@@ -65,6 +74,7 @@ namespace KT1 {
 		std::vector<std::unique_ptr<Rule>> rules;
 		Core::Registry::NameIndex<Rule> byName;   // the rules by Key(), for Find
 		bool built = false, inited = false;
+		static inline uint32_t build = 0, builds = 0;   // the build of `rules` now whole (0: none), for Kept; how many there were
 		Core::SimHost::StartGate starts;
 		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
 		Core::Registry::LayerPasses layerPasses;

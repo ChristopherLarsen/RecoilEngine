@@ -82,7 +82,8 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == SH::SAVE_VERSION && state.Load(in); }
 
 	static StillHide* Find() {
-		Rule* r = Registry::Get().Find(NAME);
+		static constinit Registry::Kept kept{NAME};
+		Rule* r = kept.Get();
 		return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<StillHide*>(r) : nullptr;
 	}
 	bool Hides(int32_t def) const { return def >= 0 && def < static_cast<int32_t>(hideDef.size()) && hideDef[def] != 0; }

@@ -754,7 +754,8 @@ int IntelFacts::LSensorCircle(lua_State* L) {
 }
 
 IntelFacts* Native() {
-	Rule* r = Registry::Get().Find("IntelFacts");
+	static constinit Registry::Kept kept{"IntelFacts"};
+	Rule* r = kept.Get();
 	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? static_cast<IntelFacts*>(r) : nullptr;
 }
 
