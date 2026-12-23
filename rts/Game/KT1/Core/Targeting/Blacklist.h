@@ -65,6 +65,20 @@ template<typename Stays> void BlacklistAge(Blacklist& list, Stays stays) {
 	list.resize(k);
 }
 
+// The list is about a standing shooter and a standing target: all of it lifts when the shooter moves, an entry when its target does.
+// PARITY:faf-re unit/core/UnitWeapon.cpp:3494-3512, 3708-3715, unit/tasks/CAcquireTargetTask.cpp:392-393. still(target): there and at rest
+template<typename Still> void BlacklistLift(Blacklist& list, bool shooterStill, Still still) {
+	if (!shooterStill) { list.clear(); return; }
+	std::erase_if(list, [&still](const BlackEntry& e) { return !still(e.first); });
+}
+
+// The misses on an ordered target. The first gun of a mobile unit never gets to eleven there (CAcquireTargetTask.cpp:767-777). Any other
+// gun drops the target at the eleventh and has it back at its next look, for the blacklist holds only its own picks (199-211, 463-464)
+inline bool DropsOrdered(int32_t gun, bool mobile) { return gun != 0 || !mobile; }
+
+// the first look after frame f of a gun that looks every `every` frames; phase: DESIGN, the unit's id, so guns do not look all at once
+inline int32_t NextLook(int32_t f, int32_t phase, int32_t every) { return every > 1 ? f + every - (f + phase) % every : f + 1; }
+
 } // namespace KT1::Core::Targeting
 
 #endif

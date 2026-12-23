@@ -39,6 +39,29 @@ KT1_CASE("TGT-BLACKLIST-STOPPED", "pr-combat-03: a shot stopped by a shield or a
 	KT1_CHECK(shot(8));
 }
 
+KT1_CASE("TGT-BLACKLIST-LIFT", "pr-combat-03: the list lifts when the shooter moves, an entry when its target moves; standing, it stays") {
+	Blacklist list;
+	for (int32_t t = 1; t <= 3; ++t) BlacklistAdd(list, t);
+	BlacklistLift(list, true, [](int32_t) { return true; });
+	KT1_CHECK_EQ(list.size(), size_t(3));
+	BlacklistLift(list, true, [](int32_t t) { return t != 2; });
+	KT1_CHECK(Blacklisted(list, 1) && !Blacklisted(list, 2) && Blacklisted(list, 3));
+	KT1_CHECK_EQ(list[0].second, BLACKLIST_AGES);   // a look is no new target: nothing ages
+	BlacklistLift(list, false, [](int32_t) { return true; });
+	KT1_CHECK(list.empty());
+}
+
+KT1_CASE("TGT-BLACKLIST-ORDERED", "pr-combat-03: an ordered target is dropped until the gun's next look, but never by a mobile unit's first gun") {
+	KT1_CHECK(!DropsOrdered(0, true));
+	KT1_CHECK(DropsOrdered(0, false));   // a point defence
+	KT1_CHECK(DropsOrdered(2, true));    // the third gun of a submarine
+	for (int32_t f = 100; f < 112; ++f) {
+		const int32_t at = NextLook(f, 5, 12);
+		KT1_CHECK(at > f && at <= f + 12 && (at + 5) % 12 == 0);
+	}
+	KT1_CHECK_EQ(NextLook(100, 5, 1), 101);
+}
+
 KT1_CASE("TGT-BLACKLIST-AGE", "06-066: an entry lasts 10 new targets, and goes at once when its target moves or is gone") {
 	Blacklist list;
 	BlacklistAdd(list, 1);
