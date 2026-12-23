@@ -162,7 +162,7 @@ KT1_CASE("TMR-TREAD-1", "a moving tread crusher pulses its corner points every p
 	KT1_CHECK_EQ(Hits(f.world, 3), 0);
 }
 
-KT1_CASE("TMR-TREAD-2", "at a pulse: itself, allies, the air, the dead, Experimental armour and outside the radius are spared; neutral counts as an enemy, the edge takes full damage, two covering points hit once, and Damage off stands the pulse down with no armour lookup") {
+KT1_CASE("TMR-TREAD-2", "at a pulse: itself, allies, the air, the dead, Experimental armour and outside the radius are spared; neutral counts as an enemy, the edge takes full damage, two covering points hit twice, and Damage off stands the pulse down with no armour lookup") {
 	Fixture f;
 	f.Add(1, Crusher());
 	f.Add(2, At(16, 16, 2));                 // on a corner point
@@ -188,12 +188,12 @@ KT1_CASE("TMR-TREAD-2", "at a pulse: itself, allies, the air, the dead, Experime
 	KT1_CHECK_EQ(Hits(f.world, 7), 0);
 	KT1_CHECK_EQ(Hits(f.world, 9), 0);
 	KT1_CHECK(!f.world.armourTypes.empty());
-	KT1_CHECK(f.world.armourTypes.back() == "ExperimentalFootfall");
-	// a victim covered by two points takes one hit per pulse: widen the radius so (16, 0) lies within both front points
+	KT1_CHECK(f.world.armourTypes.back() == "quake");
+	// a victim covered by two points takes two hits per pulse (lua/defaultcomponents.lua:567-569): widen the radius so (16, 0) lies within both front points
 	f.defs.units[TREAD].treadRadiusElmos = 20.0f;
 	f.Add(10, At(16, 0, 2));
 	f.Run(5);
-	KT1_CHECK_EQ(Hits(f.world, 10), 1);
+	KT1_CHECK_EQ(Hits(f.world, 10), 2);
 	KT1_CHECK_EQ(Hits(f.world, 2), 2);
 	// Damage off: the pulse stands down, no damage and no armour lookup, and the pulse is consumed
 	f.world.damageLive = false;

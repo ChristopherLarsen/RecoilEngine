@@ -146,15 +146,15 @@ struct TimedRulesConfig {
 	// 1 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
 	std::vector<FootfallConfig> footfalls = {
 		{"UAL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Y"},
-		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-X"},
+		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-B-X"},
 		{"XRL0403", 2500.0f, 1.0f, 4, "T4-LAND-MEGA-C-X"},
 		{"XSL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Z"}};
 
 	// tread crushing (REQ CMB-017 v3): the original values (Fatboy tread damage 400, radius 1.2 mu,
-	// pulse 0.5 s), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental
+	// PulseInterval 0.5 s, which is 0.4: WaitTicks(5) waits four ticks), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental
 	// armour immune, exactly four contact points (the corners, see TreadCrushConfig)
 	std::vector<TreadCrushConfig> treadCrushes = {
-		{"UEL0401", 400.0f, 1.2f, 0.5f, "T4-LAND-MEGA-A"}};
+		{"UEL0401", 400.0f, 1.2f, 0.4f, "T4-LAND-MEGA-A"}};
 
 	template<class S> void Describe(S& s) {
 		s.Field("elmos_per_mu", elmos_per_mu);

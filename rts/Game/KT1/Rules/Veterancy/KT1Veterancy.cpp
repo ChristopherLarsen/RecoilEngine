@@ -269,8 +269,9 @@ public:
 	}
 
 	// unit_veterancy's place among the gadgets
-	void LuaPasses(std::vector<LuaPass>& out) const override { if (running) out.push_back({NAME, 0, {"GameFrame"}, {}, {}}); }
-	void RunPass(const std::string&, int) override { RunRegen(state, Cx(), world); }
+	// Registry::ListPasses asks before Start: `running` is still false then, so the answer cannot wait for it
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({NAME, 0, {"GameFrame"}, {}, {}}); }
+	void RunPass(const std::string&, int) override { if (running) RunRegen(state, Cx(), world); }
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Level", LLevel);

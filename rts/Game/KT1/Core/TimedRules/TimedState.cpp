@@ -510,6 +510,9 @@ void RunCrush(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& wo
 	}
 }
 
+// the armour table's name for the original's ExperimentalFootfall; a name it does not know counts 1
+static constexpr const char* FOOTFALL_TYPE = "quake";
+
 // ---- footfall damage (REQ CMB-017 v2, SPC-014 R4) ----
 
 void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& world) {
@@ -571,7 +574,7 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 			if (!Enemy(team, victim, world)) continue;   // DamageFriendly=false: allies spared, neutral counts as an enemy
 			float b[3];
 			if (!world.Position(victim, b) || Dist2(b, foot) > r2) continue;   // the victim's base Position against the foot (the original DamageArea's GetPosition, as RunCrush), the edge inside, no falloff; MidPosition is the unit's centre, a radius above its base, and the 8.4-elmo footfall sphere would miss a ground victim under the foot on that alone
-			const float damage = ud.footfallAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
+			const float damage = ud.footfallAmount * world.ArmourMult(world.UnitDef(victim), FOOTFALL_TYPE);
 			if (damage > 0) world.DamageUnit(victim, damage, u);
 		}
 	}
@@ -621,12 +624,12 @@ void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, Time
 			if (!Enemy(team, victim, world)) continue;   // friendly damage off: allies (and itself) spared, neutral counts as an enemy
 			float b[3];
 			if (!world.Position(victim, b)) continue;
-			bool inside = false;
-			for (const float (&pt)[3] : points)   // at most one hit per victim per pulse, however many points cover it
-				if (Dist2(b, pt) <= r2) { inside = true; break; }   // the victim's base Position (as RunFootfall), the edge inside, no falloff
-			if (!inside) continue;
-			const float damage = ud.treadAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
-			if (damage > 0) world.DamageUnit(victim, damage, u);
+			int hits = 0;
+			for (const float (&pt)[3] : points)   // the original's DamageArea per wheel bone: one hit for each wheel over the victim
+				if (Dist2(b, pt) <= r2) ++hits;   // the victim's base Position (as RunFootfall), the edge inside, no falloff
+			if (hits == 0) continue;
+			const float damage = ud.treadAmount * world.ArmourMult(world.UnitDef(victim), FOOTFALL_TYPE);
+			for (int i = 0; i < hits && damage > 0 && !world.DeadUnit(victim); ++i) world.DamageUnit(victim, damage, u);
 		}
 	}
 }
