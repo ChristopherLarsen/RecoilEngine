@@ -117,6 +117,9 @@ inline bool BlockGun(GunInput in, bool hasTarget, float dx, float dz, float minR
 	return !(distance >= minRange && distance <= maxRange);
 }
 
+// PARITY: URL0001_unit.bp:830, 906: its special shot turns up and down faster than the other command units', whose value the config shares
+constexpr float ShotPitchRate(std::optional<float> own, float shared) { return own.value_or(shared); }
+
 inline float BarrelPitch(float pitch) { return -std::clamp(pitch, PITCH_MIN, PITCH_MAX); }
 inline bool GunPitchReady(float pitch)
 {
