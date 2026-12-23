@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Core/Giants/Claw.h (port 13-028), engine-free: the tractor claw's reach and pull are in elmos.
 
+#include <cmath>
+
 #include <iterator>
 #include <set>
 
@@ -35,6 +37,7 @@ KT1_CASE("GIANTS-CLAW-PULL", "the pull speed is per second, and the last step en
 }
 
 KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only during the pull, and dropped below the floor") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ClawHold hold;
 	hold.Start(100, 160);
 	float health = 700;
@@ -42,7 +45,7 @@ KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only 
 	for (int frame = 101; frame < 400 && dropped < 0; ++frame) {
 		const bool pulling = hold.stage == ClawStage::Pull;
 		KT1_CHECK_EQ(hold.Hidden(), pulling);
-		const ClawAct act = hold.Step(frame, 80, 30, health, 241, CLAW_HURT_EVERY);
+		const ClawAct act = hold.Step(frame, 80, 30, health, 241, ClawSteps(CLAW_HURT_TICKS));
 		if (arrived < 0 && hold.stage == ClawStage::Crush) arrived = frame;
 		if (act == ClawAct::Hurt) {
 			KT1_CHECK_EQ(hold.left, 0.0f);
@@ -53,7 +56,7 @@ KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only 
 		}
 		if (act == ClawAct::Drop) dropped = frame;
 	}
-	KT1_CHECK_EQ(CLAW_HURT_EVERY, 30);             // 10 of the original's ticks: one hit a second
+	KT1_CHECK_EQ(ClawSteps(CLAW_HURT_TICKS), 30);             // 10 of the original's ticks: one hit a second
 	KT1_CHECK(arrived >= 163 && arrived <= 164);   // out for 3 frames, then 160 elmos at 80 a second
 	KT1_CHECK_EQ(firstHit, arrived + 3);
 	KT1_CHECK_EQ(hits, 2);                         // 700, 460, 220: below 241
@@ -61,8 +64,9 @@ KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only 
 }
 
 KT1_CASE("GIANTS-CLAW-TWO-ARMS", "each arm holds a unit of its own; the one that fires at a held unit rests 5 ticks, then takes another") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK_EQ(std::size(CLAW_SLOTS), size_t(2));
-	KT1_CHECK_EQ(CLAW_REST, 15);
+	KT1_CHECK_EQ(ClawSteps(CLAW_REST_TICKS), 15);
 	// both weapons put unit 3 (tier 3) first; it is no target while it is pulled in, so the second arm's weapon goes on to unit 1
 	std::set<int> held;
 	int target[2] = {-1, -1}, nextGrab[2] = {0, 0}, took[2] = {-1, -1}, refused = 0;
@@ -71,7 +75,7 @@ KT1_CASE("GIANTS-CLAW-TWO-ARMS", "each arm holds a unit of its own; the one that
 		const bool hidden = (target[0] == 3 && hold[0].Hidden()) || (target[1] == 3 && hold[1].Hidden());
 		const int picked = hidden ? 1 : 3;
 		for (int arm = 0; arm < 2; ++arm) {
-			if (target[arm] >= 0) { hold[arm].Step(frame, 80, 30, 5000, 241, CLAW_HURT_EVERY); continue; }
+			if (target[arm] >= 0) { hold[arm].Step(frame, 80, 30, 5000, 241, ClawSteps(CLAW_HURT_TICKS)); continue; }
 			const ClawGrab grab = ClawTry(frame % 3 == 1, held.count(picked) == 0, frame, nextGrab[arm]);
 			if (grab == ClawGrab::Refuse) { ++refused; KT1_CHECK_EQ(nextGrab[arm], frame + 15); }
 			if (grab != ClawGrab::Take) continue;
@@ -87,11 +91,29 @@ KT1_CASE("GIANTS-CLAW-TWO-ARMS", "each arm holds a unit of its own; the one that
 }
 
 KT1_CASE("GIANTS-CLAW-WEAK", "a unit already below the floor is brought in and dropped without a hit; one at the floor is hit") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	for (const float health : {240.0f, 241.0f}) {
 		ClawHold hold;
 		hold.Start(0, 8);
 		ClawAct act = ClawAct::None;
-		for (int frame = 1; frame < 100 && act == ClawAct::None; ++frame) act = hold.Step(frame, 128, 30, health, 241, CLAW_HURT_EVERY);
+		for (int frame = 1; frame < 100 && act == ClawAct::None; ++frame) act = hold.Step(frame, 128, 30, health, 241, ClawSteps(CLAW_HURT_TICKS));
 		KT1_CHECK(act == (health < 241 ? ClawAct::Drop : ClawAct::Hurt));
 	}
+}
+
+KT1_RATE_CASE("GIANTS-CLAW-RATE", "RR-27: the reach out, the pull, the hits and the rest take the same time whatever the steps a second") {
+	const int sps = testCase.StepsPerSecond();
+	ClawHold hold;
+	hold.Start(0, 160);
+	int arrived = -1, first = -1, second = -1;
+	for (int f = 1; f < 10 * sps && second < 0; ++f) {
+		const ClawAct act = hold.Step(f, 80, sps, 5000, 241, ClawSteps(CLAW_HURT_TICKS));
+		if (arrived < 0 && hold.stage == ClawStage::Crush) arrived = f;
+		if (act == ClawAct::Hurt) (first < 0 ? first : second) = f;
+	}
+	KT1_CHECK(std::fabs(static_cast<float>(arrived) / sps - 2.1f) < 0.11f);   // a tick out, 160 elmos at 80 a second
+	KT1_CHECK_EQ((first - arrived) * 10, sps);
+	KT1_CHECK_EQ(second - first, sps);
+	int nextGrab = 0;
+	KT1_CHECK(ClawTry(true, false, 0, nextGrab) == ClawGrab::Refuse && nextGrab * 2 == sps);
 }
