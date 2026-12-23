@@ -87,6 +87,7 @@ public:
 	virtual void DriveTo(UnitId unit, const Goal& goal) = 0;                  // the order's own point, radius 0
 	virtual void RemoveOrder(UnitId unit, uint32_t tag) = 0;
 	virtual bool WaitsForFormation(UnitId /*unit*/) { return false; }        // FRM-006 R10: at its leg's end, mates are not in place yet
+	virtual bool InFormation(UnitId /*unit*/) { return false; }              // OR9a: this attack-move is a formation's
 	virtual void DropOwnStep(UnitId unit) = 0;
 	virtual void InsertStep(UnitId unit, Orders::OwnKind kind, int32_t target) = 0;   // Repair: a unit; Reclaim: a feature
 	virtual bool SetMaxSpeed(UnitId unit, float speed) = 0;                   // false: the move type refuses

@@ -70,6 +70,17 @@ struct State {
 	bool CanAssist(int32_t helper, int32_t lead) const {
 		return AssistRoot(helper, lead) >= 0;
 	}
+	// OR2c, PARITY:faf-re CUnitGuardTask.cpp:742-782: a helper is served by the first factory up its chain that has a unit
+	// to spare; spare(factory) says so. -1: none has, or the chain is a loop
+	template<class Spare> int32_t AssistSource(int32_t helper, int32_t lead, Spare spare) const {
+		if (!CanAssist(helper, lead)) return -1;
+		for (;;) {
+			if (spare(lead)) return lead;
+			const auto it = assist.find(lead);
+			if (it == assist.end()) return -1;
+			lead = it->second.of;
+		}
+	}
 	// DS-000096 (parity: guards on a factory move to its upgrade): an upgrade replaces the factory's unit, and the old one's
 	// death drops its assist records. Taken before that death and given back under the new unit's id: those of the factories
 	// that assist it, and its own when it assists another. The clock (`at`) runs on; a hand-off half asked starts again.

@@ -4,6 +4,7 @@
 #define _BUILDER_CAI_H_
 
 #include "MobileCAI.h"
+#include "Game/KT1/Core/Builders/WorkTarget.h" // KT1 hook: OR9b
 #include "Sim/Units/BuildInfo.h"
 #include "System/Misc/BitwiseEnum.h"
 #include "System/UnorderedSet.hpp"
@@ -56,6 +57,7 @@ public:
 	bool IsInBuildRange(const CWorldObject* obj) const;
 	bool IsInBuildRange(const float3& pos, const float radius) const;
 	float GetBuildRange(const float targetRadius) const;
+	KT1::Core::Builders::WorkStep KT1WorkStep(const Command& c, const CUnit* unit, KT1::Core::Builders::WorkOn kind, bool working);   // KT1 hook: OR9b
 	bool HasCurrentBuild() const;
 	bool KT1RunsWhilePaused(const Command& c) const;   // KT1 hook: DS-000202
 	bool GetCurrentBuildCommandTag(unsigned int& commandTag) const;
@@ -167,6 +169,10 @@ private:
 	int kt1StandFrame = 0;
 	int kt1StandTries = 0;
 	int kt1StandUnit = -1;   // the unit a repair order walks up to (its factory when that is guarded)
+	// KT1 OR9b: the player's repair, capture or reclaim of a unit under way (its tag), and where that unit was when the walk
+	// was aimed or the last work was done
+	unsigned int kt1WorkTag = 0;
+	float3 kt1WorkPos = ZeroVector;
 	bool kt1PauseLifted = false;   // DS-000202: this update runs the order behind the pause
 
 	int kt1Mobile = -1;            // KT1MobileFactory's answer; -1: not asked since the start or a load

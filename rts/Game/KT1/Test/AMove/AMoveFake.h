@@ -44,10 +44,11 @@ inline Ord::DefFacts Soldier(float speed = 60) {
 	d.Set(Ord::DefFlag::CanMove, true);
 	return d;
 }
-inline Ord::DefFacts Builder() {     // armed, a commander's kind
+inline Ord::DefFacts Builder() {     // armed, the field engineer's kind: it takes a reclaim order
 	Ord::DefFacts d = Soldier();
 	d.Set(Ord::DefFlag::Repairs, true);
 	d.Set(Ord::DefFlag::IsBuilder, true);
+	d.Set(Ord::DefFlag::PatrolHelper, true);
 	return d;
 }
 inline Ord::DefFacts Worker() {      // unarmed
@@ -80,6 +81,7 @@ public:
 	std::map<UnitId, std::pair<Mode, UnitId>> shown;
 	int seenAsks = 0, engage2Asks = 0, scan = 0;
 	KT1::Core::MatchStart::NoRush area;   // every unit's no-rush circle
+	bool formation = false;       // the attack-move is a formation's
 	bool waits = false;           // the formation of the unit at its goal is not together yet
 	Body none;
 
@@ -118,6 +120,7 @@ public:
 	int32_t ScanSteps(UnitId) override { return scan; }
 	KT1::Core::MatchStart::NoRush PickArea(UnitId) override { return area; }
 	bool WaitsForFormation(UnitId) override { return waits; }
+	bool InFormation(UnitId) override { return formation; }
 
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {
 		const Body& by = At(u);
