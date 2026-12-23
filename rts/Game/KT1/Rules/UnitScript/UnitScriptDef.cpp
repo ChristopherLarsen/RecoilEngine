@@ -453,6 +453,10 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		w.pitch = (aim == "traverse_elevate" || aim == "elevate_only") ? w.barrel : -1;
 		w.aimFrom = in.First({w.turret, in.P("turret" + p), out.base});
 		w.muzzle = in.First({in.P("muzzle" + n), in.P("muzzle_launcher"), in.P("barrel" + p), in.P("turret" + p), out.base});
+		// A launcher in the deck has no turret, and a ship's base lies on the waterline, where the engine takes a weapon for sunk and
+		// never fires it (CWeapon::CanFire). It looks out from its muzzle (T2-NAV-CRUISER-A, T3-NAV-CARR-Z, the strike submarines).
+		const std::string afloat = D.Str("loco");
+		if (w.aimFrom == out.base && (afloat == "ship" || afloat == "sub")) w.aimFrom = w.muzzle;
 		w.barrels.clear();
 		if (t.dual) {   // a Lua list ends at its first missing piece
 			for (const int b : {w.barrel, w.barrelb}) { if (b < 0) break; w.barrels.push_back(b); }
@@ -533,6 +537,14 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.elevMin = Rad(D.Num("elev_min", 0));
 			w.elevMax = Rad(D.Num("elev_max", 0));
 			w.rest = Rad(D.Num("elev_rest", 0));
+		}
+		// The third turrets of T3-NAV-BATT-Y and T3-NAV-BATT-Z are modelled facing the stern; the muzzle's one direction vertex
+		// says so. Without this they stopped on the bearing with the barrel the other way and fired away from the target.
+		if (w.yaw >= 0 && w.yaw2 < 0 && w.muzzle >= 0) {
+			const auto* tip = def.LoadModel()->pieceObjects[w.muzzle];
+			const auto axis = tip->GetEmitDir();
+			w.aft = tip->GetVerticesVec().size() == 1 && -axis.z > math::fabs(axis.y) && -axis.z > math::fabs(axis.x);
+			if (w.aft) w.kick.back = -w.kick.back;   // back along this barrel is towards the bow
 		}
 	}
 	for (WeaponDef& w : out.weapons) w.carrier = carrierOf(w);
