@@ -34,17 +34,20 @@ KT1_CASE("MOVE-HEAD-ON-SIDE", "03-117 mixed widths choose opposite world sides w
 	KT1_CHECK_EQ(HeadOnSide(1.25f, wide, wide), 1.0f);
 }
 
-KT1_CASE("MOVE-REVERSE-GOAL", "03-111 uses the authored distance and turns forward for distant open goals") {
+KT1_CASE("MOVE-REVERSE-GOAL", "any goal behind is backed off to; the authored distance decides only between all the way and a swing (CAiPathSpline.cpp:1339-1352)") {
 	// Played t1_land_tank_a. The M4-A acceptance goal is four map units behind it.
 	const float limit = BackUpDistance(-1.0f, 35.2f, 47.2f);
 	KT1_CHECK_EQ(limit, 35.2f);
 	KT1_CHECK_EQ(BackUpDistance(0.0f, 35.2f, 47.2f), 0.0f);
 	KT1_CHECK_EQ(BackUpDistance(-1.0f, 0.0f, 47.2f), 47.2f);
 	KT1_CHECK(SelectReverse(32.0f, -1.0f, limit, true, false) == ReverseChoice::Straight);
-	KT1_CHECK(SelectReverse(limit, -0.51f, limit, true, false) == ReverseChoice::Straight);
-	KT1_CHECK(SelectReverse(limit, -0.50f, limit, true, false) == ReverseChoice::Swing);
-	KT1_CHECK(SelectReverse(36.0f, -1.0f, limit, true, false) == ReverseChoice::CheckClearance);
-	KT1_CHECK(SelectReverse(96.0f, -1.0f, limit, true, false) == ReverseChoice::CheckClearance);
+	KT1_CHECK(SelectReverse(35.1f, -0.51f, limit, true, false) == ReverseChoice::Straight);
+	KT1_CHECK(SelectReverse(35.1f, -0.50f, limit, true, false) == ReverseChoice::Swing);
+	KT1_CHECK(SelectReverse(limit, -1.0f, limit, true, false) == ReverseChoice::Swing);   // strictly nearer
+	KT1_CHECK(SelectReverse(36.0f, -1.0f, limit, true, false) == ReverseChoice::Swing);
+	KT1_CHECK(SelectReverse(160.0f, -1.0f, limit, true, false) == ReverseChoice::Swing);
+	KT1_CHECK(SelectReverse(160.0f, 0.1f, limit, true, false) == ReverseChoice::CheckClearance);
+	KT1_CHECK(SelectReverse(160.0f, 1.0f, limit, true, false) == ReverseChoice::Forward);
 	KT1_CHECK(SelectReverse(32.0f, 1.0f, limit, true, false) == ReverseChoice::Forward);
 	KT1_CHECK(SelectReverse(0.0f, -1.0f, limit, true, true) == ReverseChoice::Forward);
 }

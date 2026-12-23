@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Rules/UnitScript/CommanderAim.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -117,6 +118,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (s.deathFrame >= 0) {
 		if (f < s.deathFrame) return;
 		s.deathFrame = -1;
+		KeepWreckPose(*unit, WreckPose());   // a wreck that comes later this frame, or after it
 		unit->KilledScriptFinished(0);
 		return;
 	}
@@ -129,6 +131,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		std::erase_if(s.homes, [f](const Home& h) { return f >= h.frame; });
 	}
 	if (s.dead) return;
+	ShowReloaded();
 	if (definition->animated) {
 		// A resting walker can sleep across an entire pickup or drop.
 		const bool changePose = s.func.d.cpose && ((unit->GetTransporter() != nullptr) != (s.func.s.carried != 0));
@@ -232,6 +235,7 @@ void CKT1UnitScript::Tick(int f) {
 	UA::UnitState& U = s.unit;
 	Pose pose;
 	pose.restDelay = KT1::Core::Rate::Steps(cfg.restDelayS);
+	for (const CWeapon* gun : unit->weapons) pose.reaim = std::max(pose.reaim, gun->reaimTime);
 	pose.restRate = cfg.restRate;
 	pose.rollEps = cfg.rollEps;
 	pose.spinRate = cfg.spinRate;
@@ -331,11 +335,13 @@ void CKT1UnitScript::AimPose(int f) {
 		const bool want = f - s.unit.W[i].aimFrame < US::RepackFrames(w.shot.repackS, s.unit.dt, GAME_SPEED, i < unit->weapons.size() ? unit->weapons[i]->reaimTime : 0);
 		deploy = US::DeployStep(deploy, want, s.unit.dt, w.shot.unpackS);
 		const auto& rig = definition->crane;
-		if (rig.Active()) {
+		const bool clip = definition->roleClips.Has(UA::ClipPlayer::UNPACK);   // the model's own clip opens it: ClipFrame
+		if (rig.Active() && clip) SetVisibility(rig.secondGlow, s.unit.W[i].charging);
+		else if (rig.Active()) {
 			const float angle = -deploy * US::CraneBattery::LID_OPEN;
 			for (const int lid : {w.lid, rig.secondLid}) Turn(lid, 0, US::CraneBattery::LID_OPEN / std::max(w.shot.unpackS, s.unit.dt), angle);
 			SetVisibility(rig.secondGlow, s.unit.W[i].charging);
-		} else if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
+		} else if (w.lid >= 0 && !clip) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
 	unit->kt1MotionLock = s.lockMotion;   // 06-029: the sim hold; the pose's rate 0 alone left the unit walking
@@ -387,13 +393,23 @@ void CKT1UnitScript::AnimFinished(AnimType type, int piece, int axis) {
 // port 13-067: cargo hangs on a piece, so it is drawn under the transport (the engine voids cargo given -1). A transport
 // with internal storage (spc_carry_storage_slots) keeps -1: its cargo is inside. No attach point free or none in the
 // model: the root piece 0 (DESIGN fallback until every transport model has attach_point_NN pieces).
-int CKT1UnitScript::QueryTransport(const CUnit*) {
+int CKT1UnitScript::QueryTransport(const CUnit* rider) {
 	if (unit->unitDef->customParams.find("spc_carry_storage_slots") != unit->unitDef->customParams.end()) return -1;
 	const auto& points = definition->attachPoints;
 	if (points.empty()) return 0;   // DESIGN: the root piece
 	std::vector<int> used;
 	for (const auto& t : unit->transportedUnits) used.push_back(t.piece);
-	return std::max(0, KT1::Core::UnitScript::FreeAttachPoint(points, used));   // DESIGN: all taken, the root piece
+	namespace NP = KT1::Core::UnitScript;
+	NP::AttachSpots spots;
+	const std::vector<int>* lists[3] = {&points, &definition->attachMedium, &definition->attachLarge};
+	for (int k = 0; k < 3; ++k)
+		for (const int p : *lists[k]) {
+			const float3 at = GetPiecePos(p);
+			spots[k].push_back({p, at.x, at.y, at.z});
+		}
+	const KT1::Carry* carry = KT1::Carry::Find();
+	const int size = carry != nullptr && rider != nullptr ? carry->SizeClass(rider->unitDef->id) : 0;
+	return std::max(0, NP::PickAttachPoint(spots, size, used));   // DESIGN: all taken, the root piece
 }
 
 void CKT1UnitScript::BayDoors(bool open) {

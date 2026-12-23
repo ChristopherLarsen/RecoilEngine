@@ -18,6 +18,7 @@ bool Near(float a, float b, float slack = 0.002f) { return std::fabs(a - b) <= s
 struct Game: World {
 	std::map<UnitId, int> team;
 	std::set<UnitId> off;
+	std::set<int> computers;
 	Amounts stored[2] = {{100, 100}, {0, 0}};
 	Amounts storage[2] = {{1000, 1000}, {1000, 1000}};
 	bool Active(UnitId u) const override { return off.count(u) == 0; }
@@ -26,6 +27,7 @@ struct Game: World {
 		return it == team.end() ? -1 : it->second;
 	}
 	bool Free(int32_t) const override { return false; }
+	bool Human(int32_t t) const override { return computers.count(t) == 0; }
 	Amounts Stored(int32_t t) const override { return stored[t]; }
 	Amounts Storage(int32_t t) const override { return storage[t]; }
 	bool Passes(int32_t) const override { return false; }
@@ -455,6 +457,34 @@ KT1_CASE("ECOS-CONVERTER", "a converter goes off when energy runs low and comes 
 	Settle(e, game, 3);
 	KT1_CHECK(!e.Units().At(7).idled);
 	KT1_CHECK(e.Units().UpkeepOn(7));
+}
+
+KT1_CASE("ECOS-CONVERTER-COMPUTER", "EC6b: a computer's converters are never switched off; short of energy they make less") {
+	// PARITY: lua.nx2 lua/aibrain.lua:79-92 starts the manager for a human army only; faf-re unit/core/Unit.cpp:12746-12753 scales the output
+	EconomyStep e;
+	e.Init(100, 2, At(30));
+	Game game;
+	game.team[7] = 0;
+	game.computers.insert(0);
+	DefEconomy d;
+	d.production = {1, 0};     // units.nx2 UEB1104_unit.bp:74
+	d.upkeep = {0, 100};       // UEB1104_unit.bp:73
+	d.converter = true;
+	e.Units().Finished(7, d);
+	game.stored[0].e = 500;                   // half full, under the human's 0.8
+	Settle(e, game, 0);
+	KT1_CHECK(!e.Units().At(7).idled && e.Units().UpkeepOn(7));
+	KT1_CHECK_EQ(game.stored[0].e, 490.0f);
+	game.stored[0].e = 5;                     // half of a settle's draw
+	Settle(e, game, 3);
+	KT1_CHECK(!e.Units().At(7).idled);
+	const float mass = game.stored[0].m;
+	Settle(e, game, 6);
+	KT1_CHECK(Near(game.stored[0].m - mass, 0.05f));
+	game.computers.clear();                   // the opposite case: the same army under a human player
+	game.stored[0].e = 500;
+	Settle(e, game, 9);
+	KT1_CHECK(e.Units().At(7).idled);
 }
 
 KT1_CASE("ECOS-CONVERTER-THRESHOLDS", "converters go off under 0.8 of the store and 105000, on again at 0.9 or above 108000") {

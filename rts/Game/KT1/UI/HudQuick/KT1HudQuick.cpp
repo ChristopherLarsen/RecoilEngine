@@ -111,7 +111,7 @@ protected:
 			if (limit) lua_pushnumber(L, *limit); else lua_pushnil(L);
 			return 2;                     // DESIGN: top and fit
 		} else if (name == "key") return Push(KeyCycle(ArgString(0), ArgBool(1)));
-		else if (name == "domain") return Push(DomainCycle(ArgString(0)));
+		else if (name == "domain") return Push(NearestFactory(false, ArgString(0)));   // PARITY:keyactions.lua:261-269 (OR6c)
 		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
 		else if (name == "nearestfac") return Push(NearestFactory(ArgBool(0), ArgString(1)));
 		else if (name == "goidle") {           // #20: the camera only, the selection stays
@@ -119,9 +119,15 @@ protected:
 			if (KeyCycle("builders", true)) U::Select(L, before);
 		} else if (name == "tier1") {
 			Scan();
-			std::vector<int> out;
-			for (const int u: lists["builders"]) if (const auto* d = U::Of(L, u); d != nullptr && Q::Tier(*d) == 1.0f) out.push_back(u);
-			U::Select(L, out);
+			// PARITY:keyactions.lua:217 (OR6c): the one nearest the pointer
+			const auto at = Pointed();
+			Q::RankedChoice best;
+			for (const int u: lists["builders"]) {
+				const auto* d = U::Of(L, u);
+				const auto p = M::Unit(L, u);
+				if (at && d != nullptr && p.valid && Q::Tier(*d) == 1.0f) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
+			}
+			if (best.best) U::Select(L, {*best.best});
 		}
 		return 0;
 	}
@@ -138,6 +144,7 @@ private:
 	}
 
 	bool Idle(int unit) const {
+		if (U::Transporter(unit)) return false;   // PARITY:faf-re Unit.cpp:12896 (OR6c): one that is carried is busy
 		const auto* d = U::Of(L, unit);
 		return d != nullptr && (d->factory ? U::FactoryOrders(L, unit, 1) : U::Orders(L, unit, 1)).empty();
 	}
@@ -215,26 +222,16 @@ private:
 		LOG("[HUD] idle %s: %d more after this one", kind.c_str(), left);
 		return unit;
 	}
-	std::optional<int> DomainCycle(const std::string& domain) {   // R6: every own factory of it, idle or not
-		std::vector<int> list;
-		for (const int u: U::OfTeam(M::MyTeam())) {
-			const auto* d = U::Of(L, u);
-			if (!U::Valid(u) || d == nullptr || !d->ProductionFactory() || Domain(*d) != domain) continue;
-			order.Observe(u);
-			list.push_back(u);
-		}
-		const auto unit = Next(ByCreation(list), "fac_" + domain);
-		if (unit) U::Select(L, {*unit});
-		return unit;
+	// the cursor's ground point, else the view centre's
+	static std::optional<U::Spot> Pointed() {
+		const auto mouse = U::Mouse();
+		if (const auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y))) return at;
+		const auto view = HudKit::ViewSize();
+		return U::Ground(static_cast<int>(view.width / 2.0f), static_cast<int>(view.height) - 1 - static_cast<int>(view.height / 2.0f));   // DESIGN: the middle
 	}
 	// port 17-152: the own factory (idle or not) nearest the cursor's ground point, else the view centre's; add: it joins the selection
 	std::optional<int> NearestFactory(bool add, const std::string& domain) {
-		const auto mouse = U::Mouse();
-		auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
-		if (!at) {
-			const auto view = HudKit::ViewSize();
-			at = U::Ground(static_cast<int>(view.width / 2.0f), static_cast<int>(view.height) - 1 - static_cast<int>(view.height / 2.0f));   // DESIGN: the middle
-		}
+		const auto at = Pointed();
 		if (!at) return std::nullopt;
 		Q::RankedChoice best;
 		for (const int u: U::OfTeam(M::MyTeam())) {
@@ -251,12 +248,7 @@ private:
 	// R7, R8: the nearest idle builder to the cursor's ground point, else to the view centre's
 	std::optional<int> Nearest(bool add) {
 		Scan();
-		const auto mouse = U::Mouse();
-		auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
-		if (!at) {
-			const auto view = HudKit::ViewSize();
-			at = U::Ground(static_cast<int>(view.width / 2.0f), static_cast<int>(view.height) - 1 - static_cast<int>(view.height / 2.0f));   // DESIGN: the middle
-		}
+		const auto at = Pointed();
 		if (!at) return std::nullopt;
 		const auto selection = M::Selection();
 		const std::set<int> selected(selection.begin(), selection.end());

@@ -11,6 +11,8 @@
 #include "MetalMap.h"
 #include "Sim/MoveTypes/SupComAirRest.h" // supcom
 #include "SupComHeightStamp.h" // supcom
+#include "Game/KT1/Core/Placement/TerrainHeights.h" // KT1 hook: ForMipPairs
+#include "SupComHeightBlocks.h" // supcom
 #include "Rendering/Env/MapRendering.h"
 #include "SMF/SMFReadMap.h"
 #include "Game/LoadScreen.h"
@@ -292,7 +294,9 @@ void CReadMap::PostLoad()
 
 	hmUpdated = true;
 
-	mapDamage->RecalcArea(0, mapDims.mapx, 0, mapDims.mapy);
+	// KT1 hook: also on a map that cannot be deformed. Structures level their sites there too (DS-000046), and
+	// mapDamage->RecalcArea does nothing on it, so slopes and normals stayed those of the untouched map after a load.
+	IMapDamage::RefreshTerrain(0, mapDims.mapx, 0, mapDims.mapy);
 }
 #endif //USING_CREG
 
@@ -477,6 +481,26 @@ uint32_t CReadMap::CalcHeightmapChecksum()
 }
 
 
+uint32_t CReadMap::CalcDerivedChecksum() const
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	uint32_t checksum = 0;
+	const auto add = [&checksum](const auto& v) {
+		if (!v.empty())
+			checksum = spring::LiteHash(v.data(), static_cast<uint32_t>(v.size() * sizeof(v[0])), checksum);
+	};
+
+	add(centerHeightMap);
+	add(maxHeightMap);
+	for (const auto& mip: mipCenterHeightMaps) add(mip);
+	add(faceNormalsSynced);
+	add(centerNormalsSynced);
+	add(centerNormals2D);
+	add(slopeMap);
+	return checksum;
+}
+
+
 uint32_t CReadMap::CalcTypemapChecksum()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -538,6 +562,7 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 	UpdateMipHeightmaps(centerRect, initialize);
 	UpdateFaceNormals(centerRect, initialize);
 	UpdateSlopemap(centerRect, initialize); // must happen after UpdateFaceNormals()!
+	SupComHeightBlocks::Changed(GetCornerHeightMapSynced(), mapDims.mapx, mapDims.mapy, cornerRect.x1, cornerRect.z1, cornerRect.x2, cornerRect.z2, initialize); // supcom: the ground aircraft fly over
 	SupComAirRest::TerrainChanged(hgtMapRect); // supcom: landed aircraft in the region settle again (SupComAirRest.h)
 	if (initialize)
 		SupComHeightStamp::Reset(); // supcom: the whole map loaded or replaced: no exact reuse record holds (SupComHeightStamp.h)
@@ -652,24 +677,18 @@ void CReadMap::UpdateMipHeightmaps(const SRectangle& rect, bool initialize)
 	for (int i = 0; i < numHeightMipMaps - 1; i++) {
 		const int hmapx = mapDims.mapx >> i;
 
-		const int sx = (rect.x1 >> i) & (~1);
-		const int ex = (rect.x2 >> i);
-		const int sy = (rect.z1 >> i) & (~1);
-		const int ey = (rect.z2 >> i);
-
 		float* topMipMap = mipPointerHeightMaps[i    ];
 		float* subMipMap = mipPointerHeightMaps[i + 1];
 
-		for (int y = sy; y < ey; y += 2) {
-			for (int x = sx; x < ex; x += 2) {
-				const float height =
-					topMipMap[(x    ) + (y    ) * hmapx] +
-					topMipMap[(x    ) + (y + 1) * hmapx] +
-					topMipMap[(x + 1) + (y    ) * hmapx] +
-					topMipMap[(x + 1) + (y + 1) * hmapx];
-				subMipMap[(x / 2) + (y / 2) * hmapx / 2] = height * 0.25f;
-			}
-		}
+		// KT1 hook: every group the rectangle reaches, the last one too
+		KT1::Core::Placement::ForMipPairs(rect.x1, rect.z1, rect.x2, rect.z2, i, [&](int x, int y) {
+			const float height =
+				topMipMap[(x    ) + (y    ) * hmapx] +
+				topMipMap[(x    ) + (y + 1) * hmapx] +
+				topMipMap[(x + 1) + (y    ) * hmapx] +
+				topMipMap[(x + 1) + (y + 1) * hmapx];
+			subMipMap[(x / 2) + (y / 2) * hmapx / 2] = height * 0.25f;
+		});
 	}
 }
 

@@ -211,7 +211,11 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	if (SupComFactoryPad::Blocked(this, buildPos)) // supcom (stock test without customParams.supcom_pad_clear)
 		return;
 
-	if (!KT1::EcoFrameApi::CanStartFactoryBuild(id, team)) return; // KT1 hook: ECO-013 R3, primary lost while waiting for the pad
+	if (!KT1::EcoFrameApi::CanStartFactoryBuild(id, team)) return; // KT1 hook: it upgrades while waiting for the pad
+	if (!KT1::EcoFrameApi::FactoryMayBuild(id, buildeeDef->id, team)) { // KT1 hook: BP2c, primary lost while waiting for the pad
+		curBuildDef = nullptr; // the queue asks again and drops the order
+		return;
+	}
 
 	// 02-074: the unit cap is asked again where the unit is made; over it the order waits and is retried
 	if (!KT1::UnitCapApi::AllowBuild(buildeeDef->id, team))
@@ -351,6 +355,13 @@ void CFactory::FinishBuild(CUnit* buildee) {
 	StopBuild();
 }
 
+
+
+void CFactory::KT1SendOff(CUnit* unit)
+{
+	AssignBuildeeOrders(unit);
+	eventHandler.UnitFromFactory(unit, this, false);
+}
 
 
 unsigned int CFactory::QueueBuild(const UnitDef* buildeeDef, const Command& buildCmd)

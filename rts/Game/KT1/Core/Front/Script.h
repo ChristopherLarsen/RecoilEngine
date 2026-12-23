@@ -74,7 +74,7 @@ struct ScriptStyle {
 // 18-047: only skirmishes can restart directly. Reusing a lobby script would reopen its network listener.
 inline bool CanRematch(const Config& cfg, bool replay, std::size_t players, const std::string& activeMap) {
 	if (replay || players != 1 || cfg.port != 0 || cfg.map.empty() || cfg.map != activeMap) return false;
-	bool local = false;
+	bool local = cfg.watch;
 	for (const auto& slot: cfg.slots) {
 		if (slot.kind == "human" || slot.kind == "observer") return false;
 		if (slot.kind == "me") local = true;
@@ -88,7 +88,16 @@ public:
 
 private:
 	MatchScript(const Config& c, const ScriptFacts& f, const ScriptStyle& s): cfg(c), facts(f), style(s), list(Occupied(c)),
-		plan(PlanTeams(list, c.Option("army_control") == "common")), me(list.empty() || list[0].s->name.empty() ? "Owner" : list[0].s->name) {}
+		plan(PlanTeams(list, c.Option("army_control") == "common")), me(LocalName(c, list)), watching(c.watch || s.observe) {}
+
+	// a room's own observer is the one without a password
+	static std::string LocalName(const Config& c, const std::vector<Army>& list) {
+		if (c.watch) {
+			for (const auto& s: c.slots) if (s.kind == "observer" && s.password.empty() && !s.name.empty()) return s.name;
+			return "Observer";
+		}
+		return list.empty() || list[0].s->name.empty() ? "Owner" : list[0].s->name;
+	}
 
 	std::string Make() {
 		t.Open("GAME");
@@ -151,6 +160,12 @@ private:
 			t.Raw(line);
 		}
 		for (const char* key: {"fe_loadvariant", "fe_loadprobe"}) if (facts.Has(key)) t.Set(key, facts.Get(key));
+		// the stress harness (Host/MockPlayers.h): its own options, and mp_x_<key> as the match's <key>. Last, so they win.
+		for (const auto& [key, value]: facts.options) {
+			static constexpr std::string_view OTHER = "mp_x_";
+			if (key.starts_with(OTHER)) t.Set(key.substr(OTHER.size()), value);
+			else if (key.starts_with("mp_")) t.Set(key, value);
+		}
 		if (!facts.Get("fe_next").empty()) t.Set("fe_test", facts.Get("fe_next"));
 		t.Close();
 	}
@@ -165,8 +180,8 @@ private:
 	// real humans (the lobby) have a password each, on their army's team; observers have no army
 	void Players() {
 		const int mine = plan.teamOf.empty() ? 0 : plan.teamOf[0];
-		leaderOf[mine] = 0;
-		Player(me, "", mine, style.observe ? 1 : 0);
+		if (!cfg.watch) leaderOf[mine] = 0;   // a watching host leads only the computer armies (Teams)
+		Player(me, "", mine, watching ? 1 : 0);
 		for (size_t i = 0; i < list.size(); ++i) {
 			const auto& s = *list[i].s;
 			if (s.kind != "human" || s.password.empty()) continue;
@@ -182,7 +197,7 @@ private:
 			if (allyOf.try_emplace(Group(i), static_cast<int>(allyOf.size())).second) lobbyOf.push_back(list[i].Alliance());
 			if ((s.kind == "me" && !style.observe) || (s.kind == "human" && !s.password.empty())) continue;
 			t.Open("AI" + std::to_string(n++));
-			t.Set("Name", s.name.empty() ? "Opponent" + std::to_string(i) : s.name);
+			t.Set("Name", s.name.empty() ? "Opponent" + std::to_string(i + (cfg.watch ? 1 : 0)) : s.name);
 			t.Set("ShortName", style.ai);
 			if (!style.aiVersion.empty()) t.Set("Version", style.aiVersion);
 			t.Set("Team", plan.teamOf[i]);
@@ -217,6 +232,7 @@ private:
 	std::vector<Army> list;
 	TeamPlan plan;
 	std::string me;
+	bool watching;               // the local player is an observer
 	ScriptText t;
 	int players = 0;
 	std::map<int, int> leaderOf, allyOf;

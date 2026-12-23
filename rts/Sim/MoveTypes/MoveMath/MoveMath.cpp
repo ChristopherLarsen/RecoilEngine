@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/Move/AdjacentSlope.h" // DS-000255
 #include "Game/KT1/Core/Move/FootprintStep.h" // DS-000153
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/ShipDepth.h"
 #include "Game/KT1/Core/Move/ShoreSlope.h" // DS-000027
 #include "Game/KT1/Core/Move/TrafficChecks.h" // DS-000151
 #include "SupComPathFast.h" // supcom
@@ -218,6 +219,34 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 	}
 
 	return 0.0f;
+}
+
+float CMoveMath::GetPathSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
+{
+	const float centre = GetPosSpeedMod(moveDef, xSquare, zSquare);
+
+	if (centre == 0.0f || moveDef.xsize <= 1)
+		return centre;
+
+	const int x = int(xSquare), z = int(zSquare);
+	const int x0 = std::max(x - moveDef.xsizeh, 0), x1 = std::min(x + moveDef.xsizeHi, mapDims.mapxm1);
+	const int z0 = std::max(z - moveDef.zsizeh, 0), z1 = std::min(z + moveDef.zsizeHi, mapDims.mapym1);
+
+	if (moveDef.speedModClass == MoveDef::Ship) {
+		const float* heights = readMap->GetMaxHeightMapSynced();
+		const bool deep = KT1::Core::Move::DeepEnough(x0, x1, z0, z1, moveDef.depth,
+			[heights](int sx, int sz) { return heights[sx + sz * mapDims.mapx]; });
+		return deep? centre: 0.0f;
+	}
+
+	// a wide land or amphibious class (parity row MO12): no square under its path cells may be too steep or too deep
+	for (int sz = z0; sz <= z1; ++sz) {
+		for (int sx = x0; sx <= x1; ++sx) {
+			if (GetPosSpeedMod(moveDef, sx, sz) == 0.0f)
+				return 0.0f;
+		}
+	}
+	return centre;
 }
 
 /* Check if a given square-position is accessible by the MoveDef footprint. */

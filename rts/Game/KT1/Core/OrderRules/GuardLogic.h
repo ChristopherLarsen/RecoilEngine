@@ -119,6 +119,8 @@ Orders::FireState NextFireState(Orders::FireState current, bool hasParam, float 
 // an engine fire-state order from elsewhere: the engine's hold is hold, any other value free
 Orders::FireState FireFromEngine(int32_t engineValue, int32_t engineHold);
 bool DiveWanted(bool hasParam, float param, bool submerged);
+// OR3c: whether a dive or surface order drops the orders before it; Shift keeps them (our choice: the original's is not read)
+inline bool DiveClearsQueue(bool wanted, bool submerged, bool shift) { return wanted != submerged && !shift; }
 bool StayInWaterWanted(bool hasParam, float param, bool stayInWater);
 bool ShortMove(float dx, float dz, float minDistance);                       // MOV-019 v3 R1
 // a queued move of `queue` lies within the cancel distance of (x, z)

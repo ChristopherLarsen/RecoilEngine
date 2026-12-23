@@ -79,6 +79,16 @@ KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {
 	KT1_CHECK(!CanResume(r).ok);
 	r.observer = false;
 	KT1_CHECK(CanResume(r).ok);
+	PauseState w;    // the lone watcher of an all-AI match
+	w.observer = w.solo = true;
+	KT1_CHECK(!CanPause(w));
+	w.alone = true;
+	KT1_CHECK(CanPause(w));
+	w.paused = true;
+	KT1_CHECK(!CanPause(w) && CanResume(w).ok);
+	w.paused = false;
+	w.gameOver = true;
+	KT1_CHECK(!CanPause(w));
 	r.replay = r.observer = true;
 	KT1_CHECK(CanResume(r).ok);
 	KT1_CHECK(Banner(true, false, "Ann") == "Game Paused\nBy Ann" && Banner(false, true, "Ann") == "Game Resumed");

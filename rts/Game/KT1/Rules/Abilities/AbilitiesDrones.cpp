@@ -39,7 +39,7 @@ constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
 // SPC-007: ownership or the unit behind a queued target id can change while the donor approaches.
 bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site, bool upgrading = false) {
-	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site), upgrading);
+	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site), upgrading, site->health < site->maxHealth);
 }
 int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 
@@ -178,7 +178,7 @@ void Abilities::Destroyed(int32_t id) {
 	state.stations.erase(s);
 	for (const int32_t d : list) {
 		state.droneOwner.erase(d);
-		if (CUnit* u = Doors::Unit(d)) Doors::Kill(*u, false, true);
+		if (CUnit* u = Doors::Unit(d)) Doors::Kill(*u, false, false);   // PARITY: TPodTowerUnit.lua OnDestroy kills them
 	}
 }
 
@@ -285,7 +285,7 @@ void Abilities::SetUpgrades(int32_t id, int32_t n) {
 		state.cmdDroneOwner.erase(d);
 		c.given.erase(d);
 		c.docked.erase(d);
-		if (CUnit* u = Doors::Unit(d)) Doors::Kill(*u, false, true);
+		if (CUnit* u = Doors::Unit(d)) Doors::Kill(*u, false, false);   // PARITY: UEL0001_script.lua ProcessEnhancementRightPodRemove kills them
 	}
 	if (static_cast<int32_t>(c.drones.size()) >= want) c.job.reset();
 	if (want > old) c.toggle = true;                         // R2: a new drone starts with the toggle on
@@ -699,6 +699,14 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 		t.progress = after;
 		Doors::Param(*site, "cmd_upgrade_progress", after);
 		if (after >= 1 - AB::DONE) Complete(site->id, s);
+		return true;
+	}
+	if (!Building(site)) {   // OR9d: a finished unit gains the share of its full health. PARITY:Unit.cpp:14510-14526
+		const float gain = AB::Sacrificed(0, am, ae, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
+		if (!(gain > 0)) return false;
+		before = site->health / site->maxHealth;
+		after = std::min(1.0f, before + gain);
+		Doors::HealthAndBuild(*site, std::min(site->maxHealth, site->health + gain * site->maxHealth), site->buildProgress);
 		return true;
 	}
 	before = site->buildProgress;

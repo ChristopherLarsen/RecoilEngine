@@ -197,6 +197,10 @@ void SetAccepts(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 		d.Set(DefFlag::HasSpecAccepts, true);
 		d.specAccepts = Core::Orders::ParseAccepts(*spec);
 	}
+	// OR9a, PARITY:faf-re CUnitPatrolTask.cpp:549 (the original's PATROLHELPER units): who takes a reclaim order. A carrier or
+	// submarine with a build rate for its silo or deck does not; a def without a list goes by its reclaim ability
+	d.Set(DefFlag::PatrolHelper, d.Has(DefFlag::HasSpecAccepts)
+		? (d.specAccepts & Core::Orders::BitOf(Core::Orders::AcceptWord::Reclaim)) != 0 : d.Has(DefFlag::Reclaims));
 }
 
 DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
@@ -212,6 +216,7 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	scan.handed = NumberOf(ud.customParams, "guard_scan_radius", scan.handedMu);
 	scan.structure = !ud.canmove;
 	const std::string* classes = Param(ud.customParams, "target_classes");   // DS-000023: engineers only
+	d.Set(DefFlag::Chief, classes != nullptr && Core::Orders::HasClass(*classes, "chief"));
 	scan.mobileBuilder = ud.canmove && ud.buildSpeed > 0.0f && ud.builder && classes != nullptr && Core::Orders::EngineerClass(*classes);
 	scan.armed = ud.NumWeapons() > 0 && d.primaryRange > 0 && !d.Has(DefFlag::PointerOnly);
 	// Use the same fallback as formations. A mixed loadout is not a dedicated AA unit.

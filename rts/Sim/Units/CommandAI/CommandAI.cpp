@@ -92,6 +92,7 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(targetDied),
 	CR_MEMBER(repeatOrders),
 	CR_IGNORED(kt1RemovingFront),
+	CR_IGNORED(kt1GroundDone),
 	CR_MEMBER(lastSelectedCommandPage),
 	CR_MEMBER(kt1GroundShots),
 	CR_MEMBER(kt1GroundShotsTag),
@@ -763,6 +764,9 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 					return KT1::Core::Orders::GuardFactory(def->IsFactoryUnit(), it != def->customParams.end() ? it->second : def->name);
 				};
 				if (!KT1::Core::Orders::FactoryGuardAdmits(isFactory(ud), target != nullptr, target != nullptr && isFactory(target->unitDef)))
+					return false;
+				// KT1 hook: OR2c, two factories with no unit in common.
+				if (target != nullptr && isFactory(ud) && !KT1::Core::Orders::SharesBuild(ud->buildOptions, target->unitDef->buildOptions))
 					return false;
 			}
 		} break;
@@ -1811,8 +1815,15 @@ void CCommandAI::FinishCommand()
 	const bool pushCommand = (cmd.GetID() != CMD_STOP && cmd.GetID() != CMD_PATROL);
 
 	const bool cancelled = kt1RemovingFront;
-	if (KT1::Core::Orders::RequeueFinished(repeatOrders, !dontRepeat && pushCommand, kt1RemovingFront))
+	// KT1 hook: OR4a, its tries begin anew when its turn comes round
+	const bool rotates = KT1::Core::Orders::GroundAttackRotates(std::exchange(kt1GroundDone, false) && !cancelled, dontRepeat, commandQue.size());
+	if (KT1::Core::Orders::RequeueFinished(repeatOrders, !dontRepeat && pushCommand, kt1RemovingFront) || rotates)
 		commandQue.push_back(cmd);
+	if (rotates) {
+		kt1GroundShots = 0;
+		for (CWeapon* w: owner->weapons)
+			w->kt1GroundShots = 0;
+	}
 
 	commandQue.pop_front();
 
@@ -1919,7 +1930,7 @@ void CCommandAI::WeaponFired(CWeapon* weapon, const bool searchForNewTarget, boo
 			orderFinished = true;
 
 		if (weapon->noAutoTarget && !(c.GetOpts() & META_KEY) && haveGroundAttackCmd && HasMoreMoveCommands())
-			orderFinished = true;
+			orderFinished = kt1GroundDone = true;
 
 		// if we have an area-attack command and this was the
 		// last salvo of our main weapon, assume we completed an attack
@@ -1936,14 +1947,14 @@ void CCommandAI::WeaponFired(CWeapon* weapon, const bool searchForNewTarget, boo
 			orderFinished = !SelectNewAreaAttackTargetOrPos(c);
 		}
 
-		// DS-000032 (parity: FAF AttackGroundTries / AAS_OverShotCount): after the primary weapon's tries at a ground
+		// DS-000032 (parity: FAF AttackGroundTries / AAS_OverShotCount): after its tries at a ground
 		// point, a ground attack with another order behind it completes and the queue moves on
-		if (haveGroundAttackCmd && !owner->weapons.empty() && weapon == owner->weapons.front()) {
+		if (haveGroundAttackCmd && weapon == KT1GroundWeapon(c.GetPos(0))) {
 			namespace KO = KT1::Core::Orders;
 			kt1GroundShots = KO::GroundShots(kt1GroundShots, kt1GroundShotsTag, c.GetTag()) + 1;
 			kt1GroundShotsTag = c.GetTag();
 			if (KO::GroundAttackDone(kt1GroundShots, commandQue.size() > 1))
-				orderFinished = true;
+				orderFinished = kt1GroundDone = true;
 		}
 	}
 
@@ -1957,6 +1968,18 @@ void CCommandAI::WeaponFired(CWeapon* weapon, const bool searchForNewTarget, boo
 		return;
 
 	FinishCommand();
+}
+
+// OR4a: only the weapon chosen for the point counts tries: the first, in the unit's order, that may shoot at it
+// (PARITY:CAcquireTargetTask.cpp:405-475)
+const CWeapon* CCommandAI::KT1GroundWeapon(const float3& point) const
+{
+	const SWeaponTarget target(point, true);
+	for (const CWeapon* w: owner->weapons) {
+		if (!w->weaponDef->manualfire && w->TestTarget(point, target))
+			return w;
+	}
+	return nullptr;
 }
 
 void CCommandAI::PushOrUpdateReturnFight(const float3& cmdPos1, const float3& cmdPos2)

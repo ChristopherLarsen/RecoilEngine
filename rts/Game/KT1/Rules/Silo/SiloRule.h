@@ -38,6 +38,7 @@ public:
 	static void Ping(const Launched& o);        // a strategic launch's ping to its army's allies
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Silo::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Silo::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Silo* Find();   // the running rule, else nullptr
@@ -45,6 +46,7 @@ public:
 	// KT1Silo.cpp
 	bool Created(int32_t u, int32_t def);       // true: a silo
 	void Destroyed(int32_t u);
+	void Upgraded(int32_t u);                   // its upgrade weapons changed: the silo they bring comes, changes or goes
 	void Publish(int32_t u);
 	void ShowSwitch(int32_t id) const;
 	bool Order(int32_t u, int32_t cmd, const std::vector<float>& params, Launched& out);   // false: refused (launch_range)
@@ -66,7 +68,12 @@ private:
 	float tmdShotSpeed = 0;                                 // map units per second
 	void BuildDefs();
 	void SiloDef(const UnitDef& ud, Def& d) const;
+	// the silos that upgrade weapons bring (weapon customParams silo_kind), appended to state.defs behind the unit defs,
+	// by (unit def, weapon def); rebuilt from the defs at Start, not saved
+	std::map<std::pair<int32_t, int32_t>, int32_t> upgradeSilos;
+	int32_t firstUpgradeDef = 0;
 	static void Buttons(CUnit& u, const Def& d);
+	static void DropButtons(CUnit& u);
 	static void Refused(int32_t unit, int32_t answer);
 
 	void Build(int32_t f);

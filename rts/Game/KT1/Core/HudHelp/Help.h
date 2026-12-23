@@ -30,7 +30,7 @@ inline constexpr Term GLOSSARY[] = {
 	{"Template", "A saved group of structures you can place again in one click."},
 	{"Control group", "Units saved under a number key; press it to select them again, twice to look at them."},
 	{"Attack-move", "Moving while engaging any enemy met on the way."},
-	{"Area attack", "With Attack armed, drag a circle: every enemy in it is attacked, nearest first."},
+	{"Area attack", "With Attack armed, drag a circle: the ground in it is shelled, each unit adding a point."},
 	{"Strategic icon", "The symbol a unit shows when zoomed out; its shape tells the kind, its colour the army."},
 	{"Overview map", "The small map; left click moves the camera, right click gives orders there."},
 	{"Moving panels", "Hold Ctrl and drag the scoreboard header, chat feed or team colour panel to move it. Ctrl-right-click the same area to reset its position."},

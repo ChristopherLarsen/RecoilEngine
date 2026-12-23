@@ -51,6 +51,7 @@ constexpr float TILT_DEG_S = 30;   // DESIGN: loco.lua nacelle tilt speed, degre
 struct Pose {
 	using MoveKind = Core::Fx::MoveKind;
 	int restDelay = 0;                 // frames with no aim before a mount turns to rest
+	int reaim = 0;                     // frames between two asks of a gun that holds its target
 	float restRate = 0, rollEps = 0, spinRate = 0;
 	int wakeEvery = 1;
 	Core::Fx::SizeBucket size = Core::Fx::SizeBucket::M;
@@ -259,6 +260,7 @@ struct Pose {
 			const float rate = U.rate;
 			U.phase = LuaMod(U.phase + rate * dt, 1.0f);
 			U.cycle = U.cycle + rate * dt;
+			if (clips.Active()) ClipPose(U, S, u, clips, rate != 0 && moving, turning, dt);
 			if (U.loco != L_LEGS) {
 				for (size_t i = 0; i < U.wheels.size(); ++i) {
 					const float side = U.wside[i] > 0 ? U.sl : U.sr;
@@ -267,9 +269,7 @@ struct Pose {
 					const float dest = Transform::BlendAngle(-U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
 					S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
 				}
-			} else if (clips.Active()) {
-				ClipPose(U, S, u, clips, rate != 0 && moving, turning, dt);
-			} else {
+			} else if (!clips.Active()) {
 				float bobAmp = 0;
 				if (rate != 0 || folding) {
 					if (U.plantHip.size() != U.legs.size()) U.plantHip.assign(U.legs.size(), 0.0f);
@@ -332,6 +332,12 @@ struct Pose {
 				}
 				if (U.base >= 0) S->Move(U.base, 1, 20.0f, (float)bobAmp);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			}
+		} else if (clips.Active() && !lock) {
+			// own clips on a unit with no land cycle (a ship whose legs only its clips move): the walk follows the speed
+			U.rate = moving && U.stride > 0 ? U.speed / U.stride : 0.0f;
+			U.phase = LuaMod(U.phase + U.rate * dt, 1.0f);
+			U.cycle += U.rate * dt;
+			ClipPose(U, S, u, clips, U.rate != 0, turning, dt);
 		}
 		// the body (R8)
 		float tp = 0, tr = 0;
@@ -456,7 +462,7 @@ struct Pose {
 	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned) {
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay), stunned);
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay, reaim), stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				w.rested = true;
 				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);

@@ -265,7 +265,7 @@ KT1_CASE("CARRY-PAD-ORDER", "SPC-012-I a dock order chooses the nearest free pad
 	KT1_CHECK_EQ(busy.unit, 9);
 }
 
-KT1_CASE("CARRY-PAD-PATROL", "SPC-012-loop low fuel reaches a distant pad while damage keeps the local scan") {
+KT1_CASE("CARRY-PAD-PATROL", "SPC-012-loop low fuel and damage both keep the local scan: no pad beyond it (Unit.cpp:14690-14788)") {
 	constexpr float scan = 37.5f * 8.0f;
 	constexpr float patrol = 60.0f * 8.0f;
 	PadChoice fuel, damage;
@@ -273,7 +273,7 @@ KT1_CASE("CARRY-PAD-PATROL", "SPC-012-loop low fuel reaches a distant pad while 
 	fuel.Consider(PadSearch::LowFuel, scan, 1, 100.0f, false);
 	fuel.Consider(PadSearch::LowFuel, scan, 7, patrol, true);
 	damage.Consider(PadSearch::Damage, scan, 7, patrol, true);
-	KT1_CHECK_EQ(fuel.unit, 7);
+	KT1_CHECK_EQ(fuel.unit, -1);
 	KT1_CHECK_EQ(damage.unit, -1);
 	// Local automatic selection retains the lowest eligible id, including the scan boundary.
 	for (auto search : {PadSearch::LowFuel, PadSearch::Damage}) {

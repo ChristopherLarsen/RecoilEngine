@@ -2,6 +2,7 @@
 // KT1 registry core: one walk over a state's fields that writes it and reads it back (LUA-FREE H06). A struct gives
 //   template<class A> void Walk(A& a) { a(x, y, list, map); }
 // and WalkOut / WalkIn do the rest: numbers, bools, strings, optionals, arrays, vectors, sets and int-keyed maps. No engine include.
+// A field that came with save version n is walked by a.Since(n, field): a WalkIn told that its record is older leaves it at its default.
 
 #ifndef KT1_CORE_REGISTRY_SAVEWALK_H
 #define KT1_CORE_REGISTRY_SAVEWALK_H
@@ -22,6 +23,7 @@ class WalkOut {
 public:
 	explicit WalkOut(Writer& writer) : w(writer) {}
 	template<class... T> void operator()(T&... v) { (One(v), ...); }
+	template<class... T> void Since(uint32_t, T&... v) { (One(v), ...); }   // the newest version is written
 
 private:
 	void One(int32_t& v) { w.I32(v); }
@@ -49,9 +51,11 @@ private:
 
 class WalkIn {
 public:
-	explicit WalkIn(Reader& reader) : r(reader) {}
+	static constexpr uint32_t NEWEST = UINT32_MAX;
+	explicit WalkIn(Reader& reader, uint32_t savedVersion = NEWEST) : r(reader), version(savedVersion) {}
 	bool Ok() const { return ok && r.Ok(); }
 	template<class... T> void operator()(T&... v) { (One(v), ...); }
+	template<class... T> void Since(uint32_t first, T&... v) { if (version >= first) (One(v), ...); }
 
 private:
 	bool Count(size_t& n) { ok = ok && GetCount(r, n, 1) && r.Ok(); return ok; }   // DESIGN: an entry is a byte or more
@@ -91,6 +95,7 @@ private:
 	}
 	template<class T> void One(T& v) { v.Walk(*this); }
 	Reader& r;
+	uint32_t version;
 	bool ok = true;
 };
 

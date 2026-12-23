@@ -70,6 +70,14 @@ inline constexpr bool ResumeTravel(bool braking, bool stop, bool queueHeld, bool
 	return braking && !stop && !queueHeld && through;
 }
 
+// MOV-003 R2: the unit is in its goal radius at speed, and the place where it has to brake for the goal is still ahead. The
+// command AI, which looks only every slow update, leaves the last stop to the drive then: its own stop order would set
+// the unit down up to the goal radius short, whichever units stop in less than that.
+inline constexpr bool BrakesAhead(bool driving, float speed, float stopDistance, float distanceLeft)
+{
+	return driving && speed > 0.0f && distanceLeft > stopDistance;
+}
+
 // 03-103: the command AI can poll less often than flight advances. Keep the
 // through speed for the next leg but never fly back and forth across its start.
 inline constexpr bool ReachHoverPoint(float goalDistance, float step)

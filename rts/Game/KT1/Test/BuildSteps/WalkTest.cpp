@@ -4,6 +4,7 @@
 // LUA-FREE-REPLAY.md). With --traces each BuildSteps.kt1t runs as a case. Amounts are chosen to be exact in float.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -779,6 +780,7 @@ KT1_CASE("ECOB-WALK-RECLAIM-SAVE", "a save during the drain of a finished unit l
 	using KT1::Core::Registry::Writer;
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 50);
+	r.world.features[5] = {true, false, {100, 0}, {100, 0}};   // the wreck it leaves
 	r.world.orders[1] = {true, true, false, 1, 3.0f};
 	int32_t now = 0;
 	for (; now < 300 && r.world.units[3].health == 50; now += 3) {
@@ -1364,35 +1366,45 @@ KT1_CASE("ECOB-WALK-CAPTURE-ARMIES", "each captor's army is asked for that capto
 	KT1_CHECK_EQ(r.world.askedBy[1], 0.0f);
 }
 
-KT1_CASE("ECOB-WALK-CAPTURE-SHORTAGE", "a starved captor stalls; one sharing its store asks a whole step each time and moves every second") {
+KT1_CASE("ECOB-WALK-CAPTURE-SHORTAGE", "a starved captor stalls; one sharing its store asks only for the rest of its step, which counts once it is paid in full") {
 	Run r;
 	CaptureTwoArmies(r, 4, 8);   // Ti 666 and 333
 	float progress = 0;
+	float rest = 600.0f / 333;   // CEconomy.cpp:236-242, 458-459: the next ask is what the last grant left open
 	for (int i = 0; i < 8; ++i) {
 		r.world.asked.clear();
 		for (const int32_t id : {1, 4}) r.walk.Apply(Change(Op::CaptureStep, id, 3));
 		r.Step(3 * i);
 		KT1_CHECK(r.world.asked.size() == 6 && std::fabs(r.world.asked[2] - 600.0f / 666) < 1e-4f);
-		KT1_CHECK(std::fabs(r.world.asked[5] - 600.0f / 333) < 1e-4f);
+		KT1_CHECK(std::fabs(r.world.asked[5] - rest) < 1e-4f);
+		rest *= 0.5f;
 		r.walk.Grant(0, 0, 3 * i, r.world);        // army 0 has nothing
 		r.walk.Grant(1, 0.5f, 3 * i, r.world);     // army 2: other consumers leave half
-		if (i == 0) KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress == 0.0f);
+		KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress == 0.0f);   // CUnitCaptureTask.cpp:465
 	}
-	KT1_CHECK(r.walk.CaptureProgress(3, progress) && std::fabs(progress - 8.0f / 333) < 1e-5f);
+	r.world.asked.clear();
+	for (const int32_t id : {1, 4}) r.walk.Apply(Change(Op::CaptureStep, id, 3));
+	r.Step(24);
+	KT1_CHECK(r.world.asked.size() == 6 && std::fabs(r.world.asked[5] - rest) < 1e-4f);
+	r.walk.Grant(0, 0, 24, r.world);
+	r.walk.Grant(1, 1, 24, r.world);               // the rest paid in full: the step counts
+	KT1_CHECK(r.walk.CaptureProgress(3, progress) && std::fabs(progress - 2.0f / 333) < 1e-5f);   // two captors on the target move it two ticks
 }
 
-KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {
+KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants accumulate, zero supply halts work and a step counts once paid in full") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
 	r.world.cargo.defs.push_back(SITE);
 	float progress = 0;
-	for (const int i : {0, 1, 2}) {
+	const std::array<float, 4> asks = {8, 4, 4, 2};        // CEconomy.cpp:236-242, 458-459: only what is still missing
+	const std::array<float, 4> grants = {0.5f, 0, 0.5f, 1};
+	for (int i = 0; i < 4; ++i) {
 		r.walk.Apply(Change(Op::CaptureStep, 1, 3));
 		r.Step(3 * i);
-		KT1_CHECK(!r.world.asked.empty() && std::fabs(r.world.asked.back() - 8) < 1e-4f);
-		r.walk.Grant(0, i == 1 ? 0.0f : 0.5f, 3 * i, r.world);
+		KT1_CHECK(!r.world.asked.empty() && std::fabs(r.world.asked.back() - asks[i]) < 1e-4f);
+		r.walk.Grant(0, grants[i], 3 * i, r.world);
 		KT1_CHECK(r.walk.CaptureProgress(3, progress));
-		KT1_CHECK(progress == (i == 2 ? 0.01f : 0.0f));
+		KT1_CHECK(progress == (i == 3 ? 0.01f : 0.0f));     // CUnitCaptureTask.cpp:465
 	}
 }
 
@@ -1402,6 +1414,7 @@ namespace {
 struct Captors: Run {
 	float energy = 0;     // drawn so far
 	float mass = 0;       // asked for so far
+	float crowd = 1;      // the share other consumers leave of whatever is asked
 
 	explicit Captors(float second = 0) {
 		auto defs = Defs();
@@ -1429,7 +1442,7 @@ struct Captors: Run {
 		if (world.asked.empty()) return;
 		mass += world.asked[1];
 		const float want = world.asked[2];
-		const float share = income < 0 || want <= income ? 1.0f : income / want;
+		const float share = crowd * (income < 0 || want <= income ? 1.0f : income / want);
 		energy += want * share;
 		walk.Grant(0, share, 3 * i, world);
 	}
@@ -1469,6 +1482,18 @@ KT1_CASE("CMD-006-J", "an empty store with half the income a step needs: a step 
 	const int done = whole.Until(500, 2);
 	KT1_CHECK(done >= 399 && done <= 402);
 	KT1_CHECK(std::fabs(whole.energy - 800) < 0.1f);
+}
+
+KT1_CASE("ECOB-CAPTURE-CROWD", "beside others at 75 % supply each settle pays three quarters of the rest: 10 to 14 settles a step") {
+	Captors r;
+	r.crowd = 0.75f;
+	int first = 0;
+	for (float progress = 0; first < 40 && progress <= 0; ++first) {
+		r.Settle(first);
+		KT1_CHECK(r.walk.CaptureProgress(3, progress));
+	}
+	KT1_CHECK(first >= 10 && first <= 14);   // CEconomy.cpp:458-459, CUnitCaptureTask.cpp:465
+	KT1_CHECK(std::fabs(r.energy - 4) < 1e-3f);
 }
 
 KT1_CASE("CMD-006-K", "a paused builder asks for nothing and gains nothing, then goes on from the same fraction") {

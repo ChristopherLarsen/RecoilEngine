@@ -88,7 +88,7 @@ struct Pass {                          // a winged attacker
 	}
 };
 struct Values {
-	float lead = 0, near = 0, minExtra = 0;                   // lead: radians; near: of the radius, the smallest circle
+	float lead = 0, near = 0, minExtra = 0;                   // lead, near: no longer used, kept for the save format
 	float minShare = 0, maxShare = 0, airShare = 1, heightShare = 0;   // MOV-PAR M-7: radius band of the range, x against aircraft; height +/-
 	int32_t period = 1, window = 0, idleEvery = 1;            // steps
 	template<class A> void Walk(A& a) { a(lead, near, minExtra, minShare, maxShare, airShare, heightShare, period, window, idleEvery); }
@@ -136,8 +136,10 @@ struct State {
 
 // +1 or -1: the way the unit already moves round the target; +1 when it is still
 float Side(float tx, float tz, float ux, float uz, float vx, float vz);
-// the radius the goal sits on before the lead angle's share: it shrinks as the unit drifts out and grows as it cuts in
-float GoalRadius(float radius, float distance, float near);
+// where a circling unit makes for, from the target: its own place (dx, dz) moved `ahead` along the tangent (dir: +1 or -1), set
+// back on the ring. PARITY: faf-re CUnitMotion.cpp:3339-3356
+struct Offset { float x = 0, z = 0; };
+Offset RingPoint(float dx, float dz, float radius, float dir, float ahead);
 // MOV-PAR M-7: the circle radius for a draw in [0, 1): the range times a share in the band (x airShare against an aircraft)
 float CircleRadius(float range, float draw, bool air, const Values& v);
 // MOV-PAR M-7: the circle height for a draw in [0, 1): the base height, up to heightShare of it either way

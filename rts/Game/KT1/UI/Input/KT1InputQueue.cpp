@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/Rally/RallyCore.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/glExtra.h"
@@ -210,7 +211,7 @@ protected:
 		else if (name == "abortnav") AbortNav();
 		else if (name == "upgradehover" || name == "upgradepause") UpgradeHovered(name == "upgradepause");
 		else if (name == "dockdamaged") DockDamaged();
-		else if (name == "load") LoadTransports(true);
+		else if (name == "load") { if (!ArmUnload()) LoadTransports(true); }
 		else if (name == "loadselected") LoadTransports(false);   // the transport tile's right-click: never calls a transport from outside the selection
 		else if (name == "engineers") ToEngineers();
 		else if (name == "ringstorage") RingRound(I::RingKind::Storages);
@@ -309,7 +310,7 @@ private:
 			const auto tags = I::SoftStopTags(orders, job && U::Seen(*job).build > 0.0f);
 			if (!tags.empty()) U::Give(L, {u}, U::CMD_REMOVE_ID, tags, d->factory ? U::CTRL : U::NONE);
 		}
-		Stop(others);
+		Stop(others, false);                  // a launcher's orders go, its missile goes on
 	}
 	// 17-107: only damaged aircraft with an available dock command.
 	void DockDamaged() {
@@ -325,6 +326,21 @@ private:
 		}
 		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
 		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
+	}
+	// OR8a: with a transport selected the key arms the unload order: the next click sets the cargo down there, or flies
+	// selected land units there (Ferry). PARITY:defaultKeyMap.lua:117, CWldSession.cpp:9892-9950
+	bool ArmUnload() const {
+		const auto selected = M::Selection();
+		const bool lifts = std::any_of(selected.begin(), selected.end(), [&](int u) {
+			const auto* d = U::Of(L, u);
+			return d != nullptr && d->CargoTransport();
+		});
+		if (!lifts) return false;
+		for (const auto& b: U::ActiveButtons()) if (b.id == CMD_UNLOAD_UNITS && !b.disabled) {
+			U::Arm(b.index);
+			return true;
+		}
+		return false;
 	}
 	// port 17-111, 11-118 smart load: the selected units board the selected (else nearby idle) empty transports, spread by room
 	void LoadTransports(bool nearby) const {
@@ -433,6 +449,13 @@ private:
 
 	bool Press(bool key, float x, float y, int button) {
 		convert.reset();
+		removing = false;
+		// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): Shift+Ctrl+right-click takes a queued order away, at the release
+		if (key && button == Input::RIGHT_BUTTON && U::Keys().shift && U::Keys().ctrl && !HudKit::OverHud() && !OnMap(x, y)) {
+			const auto w = At(x, y);
+			removing = w && !w->rally;
+			if (removing) return true;
+		}
 		if (CoordinatePress(key, x, y, button)) return true;
 		if (area && button != Input::LEFT_BUTTON) {
 			area.reset();
@@ -445,9 +468,9 @@ private:
 		if (button != Input::LEFT_BUTTON) return false;
 		const auto id = U::ActiveId();
 		if (id == Input::ATTACK && !HudKit::OverHud()) {
-			if (OnMap(x, y)) return false; // the overview map's press is the engine's
-			const auto c = Input::TraceAt(x, y).kind == Input::Hit::Ground ? Ground(x, y) : std::nullopt;
-			if (!c) return false;          // a unit under the cursor: the engine's attack on it
+			if (OnMap(x, y)) return false; // the overview map's press is InputMinimap's
+			const auto c = Ground(x, y);   // OR5b: the ground also under a unit; a unit is attacked by the right button
+			if (!c) return false;
 			area = AreaDrag{*c, std::nullopt};
 			return true;
 		}
@@ -590,6 +613,10 @@ private:
 		if (area) area->radius = Radius(*area, x, y);
 	}
 	void Release(float x, float y) {
+		if (std::exchange(removing, false)) {
+			if (const auto w = At(x, y); w && !w->rally && U::Keys().shift && U::Keys().ctrl) RemoveWaypoint(*w);
+			return;
+		}
 		if (const auto c = std::exchange(convert, std::nullopt)) {
 			if (!CanRestartAsPatrol(c->w)) return;             // reached or changed since the press
 			RestartAsPatrol(c->w);
@@ -609,9 +636,9 @@ private:
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
-		// UI-T13: off the map the waypoint goes; port 17-160: Move armed restarts the moves as a patrol; else only it moves
+		// off the map the waypoint stays; port 17-160: Move armed restarts the moves as a patrol; else only it moves
 		const auto end = I::WaypointDragEnd(d->moveArmed, d->moveArmed && CanRestartAsPatrol(d->w), hit || d->to);
-		if (end == I::DragEnd::Deleted) return DeleteWaypoint(d->w);
+		if (end == I::DragEnd::Kept) return;
 		if (end == I::DragEnd::Ordered) {
 			const auto to = Ground(x, y);
 			std::vector<int> units;
@@ -626,7 +653,7 @@ private:
 			return;
 		}
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
-		MoveWaypoint(d->w, dest, hit);
+		MoveWaypoint(d->w, dest, hit, d->to);
 	}
 	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
@@ -757,35 +784,35 @@ private:
 		Input::Give(L, {unit}, Input::INSERT, I::InsertAt(i, c, params), Input::ALT);
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
 	}
-	// audit-waypoint-editing W2, W3: a rally node moves to the ground dropped on, or off the map is removed
+	// the playable area, or the whole map
+	static I::Area Playable() {
+		const auto& r = Core::TerrainTypes::PathBounds();
+		const auto map = Input::MapSize();
+		return r.bounded ? I::Area{r.x0, r.z0, r.x1, r.z1} : I::Area{0.0f, 0.0f, map.x, map.z};
+	}
+	// audit-waypoint-editing W2: a rally node moves to the ground dropped on, or stays where it was
 	// PARITY:DS-000208 with the same order of every other factory and of the units that already took it
 	void DropRally(const Waypoint& w, const std::optional<I::Drop>& hit, std::optional<I::Point> to) const {
 		std::optional<I::Point> dest = hit && hit->kind == I::Drop::Kind::Ground ? std::optional<I::Point>(hit->at) : to;
-		const bool gone = !hit && !to;
-		if (!gone) {
-			if (!dest) return;
-			const auto map = Input::MapSize();
-			dest = I::Inside(*dest, map.x, map.z);
-		} else dest = std::nullopt;
-		EditRally({w.unit, w.index}, dest);
-		EditRallies(w.pos, w.cmd, dest, w.unit);
+		if (!dest) return;
+		dest = I::Inside(*dest, Playable());
+		EditRally({w.unit, w.index}, *dest);
+		EditRallies(w.pos, w.cmd, *dest, w.unit);
 		std::vector<std::pair<int, I::Queue>> queues;
 		for (const int u: OwnUnits()) queues.emplace_back(u, QueueOf(L, u));
 		for (const auto& h: I::OrderHolders(queues, w.pos, w.cmd)) {
 			const auto at = std::find_if(queues.begin(), queues.end(), [&](const auto& q) { return q.first == h.unit; });
 			const auto& c = at->second[h.index];
-			if (dest) Replace(h.unit, c, h.index, I::MovedParams(c, *dest));
-			else Input::Give(L, {h.unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+			Replace(h.unit, c, h.index, I::MovedParams(c, *dest));
 		}
 	}
-	// a rally order to dest, or removed
-	void EditRally(const I::Holder& h, const std::optional<I::Point>& dest) const {
+	// a rally order to dest
+	void EditRally(const I::Holder& h, const I::Point& dest) const {
 		const std::string fac = std::to_string(h.unit) + ":" + std::to_string(h.index + 1);
-		if (!dest) return RulesMsg("rally_del:" + fac);
-		RulesMsg("rally_move:" + fac + ":" + std::to_string(dest->x) + ":" + std::to_string(dest->y) + ":" + std::to_string(dest->z));
+		RulesMsg("rally_move:" + fac + ":" + std::to_string(dest.x) + ":" + std::to_string(dest.y) + ":" + std::to_string(dest.z));
 	}
 	// the same in every own factory's rally that holds the order (but the one given)
-	void EditRallies(const I::Point& pos, int cmd, const std::optional<I::Point>& dest, int but = 0) const {
+	void EditRallies(const I::Point& pos, int cmd, const I::Point& dest, int but = 0) const {
 		std::vector<std::pair<int, I::Queue>> rallies;
 		for (const int u: OwnUnits()) if (u != but) if (auto r = RallyOf(u); !r.empty()) rallies.emplace_back(u, std::move(r));
 		for (const auto& h: I::OrderHolders(rallies, pos, cmd)) EditRally(h, dest);
@@ -802,23 +829,15 @@ private:
 		}
 		return out;
 	}
-	// UI-T13: the shared order is removed from every own unit's queue
 	// the grabbed unit's queue (Q1-H1)
 	I::Queue Grabbed(const Waypoint& w) const { return w.unit != 0 ? QueueOf(L, w.unit) : I::Queue{}; }
-	void DeleteWaypoint(const Waypoint& w) const {
-		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
-		for (const int u: OwnUnits()) {
-			const auto queue = QueueOf(L, u);
-			if (w.target) {
-				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
-			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
-		}
-		if (!w.target) EditRallies(w.pos, w.cmd, std::nullopt);
-	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
-	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
-		const auto map = Input::MapSize();
-		if (dest) dest = I::Inside(*dest, map.x, map.z);
+	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit, const std::optional<I::Point>& at) const {
+		if (dest) dest = I::Inside(*dest, Playable());
+		// a target that is a unit: the drop's place decides, whatever lies under it
+		std::vector<U::Known> army;
+		const bool unitTarget = w.target && *w.target >= 0.0f && *w.target < static_cast<float>(Input::MaxUnits());
+		if (unitTarget) army = U::KnownOfTeam(L, U::TeamOf(static_cast<int>(*w.target)));
 		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
@@ -826,7 +845,10 @@ private:
 				for (size_t i = 0; i < queue.size(); ++i) {
 					const auto& c = queue[i];
 					if (c.id != w.cmd || c.params.size() != 1 || c.params[0] != *w.target) continue;
-					if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
+					if (unitTarget) {
+						if (const auto to = at ? I::NearestOf(army, *at, u) : std::nullopt; to && static_cast<float>(*to) != *w.target)
+							Replace(u, c, i, {static_cast<float>(*to)});
+					} else if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
 					break;
 				}
 			} else if (dest) {
@@ -836,40 +858,45 @@ private:
 				Replace(u, c, *i, I::MovedParams(c, *dest));
 			}
 		}
-		if (!w.target && dest) EditRallies(w.pos, w.cmd, dest);
+		if (!w.target && dest) EditRallies(w.pos, w.cmd, *dest);
 	}
 
-	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack, then
-	// (11-001, parity) one more ground attack per unit spread over the circle, each given to every unit
+	// the order leaves the queue of every own unit that has it
+	void RemoveWaypoint(const Waypoint& w) const {
+		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
+		for (const int u: OwnUnits()) {
+			const auto queue = QueueOf(L, u);
+			std::optional<size_t> i;
+			if (!w.target) i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
+			else for (size_t k = 0; k < queue.size() && !i; ++k)
+				if (queue[k].id == w.cmd && queue[k].params.size() == 1 && queue[k].params[0] == *w.target) i = k;
+			if (i) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+		}
+	}
+
+	// PARITY:area-attack-order.lua, area-attack-ground-order.lua (OR5b): the click's own order on the point; with a circle, when
+	// the first unit took a ground attack, then one more per unit spread over the circle, each given to every unit. Always the
+	// ground: no enemy is picked as a target.
 	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) {
-		std::vector<std::pair<float, int>> targets;
-		if (radius) for (const int u: Input::EnemiesNear(L, c.x, c.z, *radius)) {
-			const auto at = Input::SightOf(u).los ? HudSites::Place(L, u) : std::nullopt;
-			if (at) targets.emplace_back(SquareTo(at->x, at->z, c.x, c.z), u);
-		}
-		std::sort(targets.begin(), targets.end());
+		if (units.empty()) return 0;
 		const unsigned char shift = append ? Input::SHIFT : 0;
-		if (targets.empty() && !radius) {
-			std::vector<I::Mover> movers;
-			for (const int u: units) {
-				const auto* d = U::Of(L, u);
-				movers.push_back({u, d != nullptr && d->canMove, M::String(U::Param(L, u, "fire_state")) == "free"});
-			}
-			const auto [fight, ground] = I::GroundAttackSplit(movers);
-			// C-ATTACK: as the original's one aggressive move with the formation's lanes, a group's fight goes through the formation
-			if (fight.size() > 1) {
-				std::vector<HudKit::Value> args{c.x, c.y, c.z, static_cast<float>(shift)};
-				for (const int u: fight) args.emplace_back(static_cast<float>(u));
-				Call("WG.hudFormation.FightAt", args);
-			} else if (!fight.empty()) Input::Give(L, fight, Input::FIGHT, {c.x, c.y, c.z}, shift);
-			if (!ground.empty()) Input::Give(L, ground, Input::ATTACK, {c.x, c.y, c.z}, shift);
-		} else if (targets.empty()) {
-			Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
-			if (radius) for (const auto& p: I::AreaSpread(c, *radius, static_cast<int>(units.size())))
-				Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);
+		std::vector<I::Mover> movers;
+		for (const int u: units) {
+			const auto* d = U::Of(L, u);
+			movers.push_back({u, d != nullptr && d->canMove, M::String(U::Param(L, u, "fire_state")) == "free"});
 		}
-		for (size_t i = 0; i < targets.size(); ++i) Input::Give(L, units, Input::ATTACK, {static_cast<float>(targets[i].second)}, i > 0 ? Input::SHIFT : shift);
-		return static_cast<int>(targets.size());
+		const auto [fight, ground] = I::GroundAttackSplit(movers);
+		// C-ATTACK: as the original's one aggressive move with the formation's lanes, a group's fight goes through the formation
+		if (fight.size() > 1) {
+			std::vector<HudKit::Value> args{c.x, c.y, c.z, static_cast<float>(shift)};
+			for (const int u: fight) args.emplace_back(static_cast<float>(u));
+			Call("WG.hudFormation.FightAt", args);
+		} else if (!fight.empty()) Input::Give(L, fight, Input::FIGHT, {c.x, c.y, c.z}, shift);
+		if (!ground.empty()) Input::Give(L, ground, Input::ATTACK, {c.x, c.y, c.z}, shift);
+		if (!radius || !I::AreaFollows(units, ground)) return 0;
+		const auto spread = I::AreaSpread(c, *radius, static_cast<int>(units.size()));
+		for (const auto& p: spread) Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);
+		return static_cast<int>(spread.size());
 	}
 	int Area() {                     // checks: (units..., then x, y, z, radius or nil, append) as the driver spreads them
 		constexpr int TAIL = 5;            // DESIGN: the arguments after the units
@@ -882,9 +909,23 @@ private:
 		lua_pushnumber(L, Attack(list, c, radius, ArgBool(units + 4)));                          // DESIGN: argument place
 		return 1;
 	}
-	// owner 2026-12-19: Stop reaches factories too; FactoryCAI clears their build queue
-	void Stop(const std::vector<int>& units) const {
-		Input::Give(L, units, Input::STOP, {});
+	// owner 2026-12-19: Stop reaches factories too; FactoryCAI clears their build queue. OR3a: a launcher is paused instead
+	void Stop(const std::vector<int>& units, bool pause = true) const {
+		std::vector<int> others;
+		for (const int u: units) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || d->options > 0 || !d->params.contains("spc_silo_kind")) {   // one that builds units too gets the real Stop
+				others.push_back(u);
+				continue;
+			}
+			constexpr int SILO_BUILD = 39512;                   // DESIGN: the silo's build switch
+			const float store = U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f));
+			const bool building = U::ButtonState(L, u, SILO_BUILD).value_or(0.0f) != 0.0f && store < d->Number("spc_silo_storage_max").value_or(1.0f);
+			const auto stop = I::StopLauncher(U::Orders(L, u), building && pause);
+			if (!stop.tags.empty()) Input::Give(L, {u}, Input::REMOVE, stop.tags);
+			if (stop.pause) Input::Give(L, {u}, U::CMD_WAIT_ID, {});
+		}
+		Input::Give(L, others, Input::STOP, {});
 	}
 
 	void GiveAll(const std::vector<I::Given>& plan) const {
@@ -1013,6 +1054,7 @@ private:
 
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
+	bool removing = false;                  // OR4b: the right button went down on a marker with Shift and Ctrl held
 	std::optional<Convert> convert;         // port 17-160: the marker the right button went down on
 	std::optional<CursorText> patrolText;   // port 17-060
 	std::optional<Offered> offered;         // port 17-074: the attack under the pointer the hint is about

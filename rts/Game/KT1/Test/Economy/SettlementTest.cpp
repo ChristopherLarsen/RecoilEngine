@@ -167,6 +167,22 @@ KT1_CASE("ECOS-ROTATE-TINY", "small mixed builds all advance when only one mass 
 	}
 }
 
+KT1_CASE("ECOS-ROTATE-SLIVER", "an ask of one resource for less than a unit gets its exact share, so a charge's tick is not rounded up to paid") {
+	Settlement s;
+	s.Init(1, 2, 0);
+	for (int step = 0; step < 4; ++step) {
+		s.Begin();
+		s.SetStore(0, {0, 0.75f}, {100, 100});
+		std::vector<Request> list = {{0, {0, 0.0004f}, 10}, {0, {0, 1}, 20}};
+		s.AddRequests(list);
+		s.Share();
+		const std::vector<float> shares = DrawAll(s, list.size(), Rules(s));
+		KT1_CHECK(Near(shares[0], 0.75f, 0.0015f));   // PARITY:faf-re CEconomy.cpp:458-459
+		KT1_CHECK(Near(shares[1], 0.75f, 0.0015f));
+		KT1_CHECK(s.ArmyOf(0).drawn.e <= 0.75f + 1e-5f);
+	}
+}
+
 KT1_CASE("ECOS-REFUND", "a failed grant is not charged") {
 	Settlement s;
 	s.Init(1, 2, 0);

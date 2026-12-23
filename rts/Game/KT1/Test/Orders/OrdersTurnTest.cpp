@@ -391,6 +391,7 @@ KT1_RATE_CASE("ORD-TURN-FIGHT-JOB", "ORD-003 v3 R9: an unarmed builder's attack-
 	KT1_CHECK(!VisitUnit(*s, p, 0, bare).patrolCheck);   // a builder def with no engineer's work: the clock only
 	s->defs[BUILDER].Set(DefFlag::Engineer, true);
 	s->defs[BUILDER].Set(DefFlag::Reclaims, true);
+	s->defs[BUILDER].Set(DefFlag::PatrolHelper, true);
 	s->nextCheck[s->SlotOf(4)] = NO_STEP;
 	KT1_CHECK(VisitUnit(*s, p, 1, bare).patrolCheck);
 	KT1_CHECK_EQ(Next(*s, 4), 2 + 4 % p.patrolCheck);

@@ -165,7 +165,7 @@ bool System::RunPart(std::string_view part) {
 void System::Died(const CUnit& unit) {
 	if (!started || (driven & Core::Fx::PartBit(Core::Fx::FxPart::Deaths)) == 0) return;
 	if (checking) shadowRandom = gsRNG;
-	const Core::Fx::UnitGoneIn in = {unit.id, NowOf(unit), false, unit.removedNotKilled};
+	const Core::Fx::UnitGoneIn in = {unit.id, NowOf(unit), false, unit.goesQuietly};
 	Run([&](const Core::Fx::FxEnv& env) { Core::Fx::OnDeathSets(env, in); });
 }
 
@@ -227,6 +227,7 @@ public:
 	}
 
 	uint32_t SaveVersion() const override { return Core::Fx::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Fx::MIN_SAVE_VERSION; }
 
 	void Save(Core::Registry::Writer& out) const override {
 		// Wreck geometry and pending effect indices require the same map, game and dependencies.
@@ -239,7 +240,7 @@ public:
 	}
 
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != SaveVersion() || !system.started) return false;
+		if (version < MinLoadVersion() || version > SaveVersion() || !system.started) return false;
 		for (const auto& digest : ArchiveIdentity()) {
 			for (const uint8_t byte : digest) {
 				if (!in.Ok() || in.U8() != byte) {
@@ -251,7 +252,7 @@ public:
 		const uint32_t driven = in.U32();
 		const uint32_t forwarded = in.U32();
 		const uint32_t capped = in.U32();
-		if (!in.Ok() || (driven & ~DRIVEN_MASK) != 0 || !Core::Fx::LoadFxState(system.state, in, system.config, system.defs))
+		if (!in.Ok() || (driven & ~DRIVEN_MASK) != 0 || !Core::Fx::LoadFxState(system.state, in, system.config, system.defs, version))
 			return false;
 		system.driven = driven;
 		system.forwarded = forwarded;

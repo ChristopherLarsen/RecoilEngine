@@ -116,6 +116,8 @@ Choice PickEnemy(Walker& w, UnitId unit, float x, float z) {
 bool BuilderStep(Walker& w, UnitId unit, float x, float z) {
 	const Orders::DefFacts& def = w.port.Facts(unit);
 	if (!def.Has(Orders::DefFlag::Repairs) || !def.Has(Orders::DefFlag::IsBuilder)) return false;
+	// OR9a, PARITY:faf-re CUnitPatrolTask.cpp:549-557: patrol helpers only, and commanders only in a formation's attack-move
+	if (!def.Has(Orders::DefFlag::PatrolHelper) || (def.Has(Orders::DefFlag::Chief) && !w.port.InFormation(unit))) return false;
 	const DenseIndex::Slot slot = w.state.SlotOf(unit);
 	const Route& route = w.state.route[slot];
 	const Resume& resume = w.state.resume[slot];

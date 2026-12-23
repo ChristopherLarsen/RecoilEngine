@@ -33,6 +33,11 @@ Core::Fx::RosterKey WeaponRecipeKey(const FxDraw::KeyTable& keys, const Core::Fx
 	return FxDraw::KeyOf(keys, name);
 }
 
+int CommanderKind(const Core::Fx::WeaponFx& weapon) {
+	if (std::string_view(weapon.fxClass) != "cmdbolt") return -1;
+	return std::string_view(weapon.fxVariant) == "charged" ? 1 : 0;
+}
+
 namespace {
 using KT1::FxDraw::ParticlePoolConfig;
 

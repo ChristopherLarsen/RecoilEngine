@@ -37,6 +37,13 @@ inline bool Starts(float gap, float buildDistance) { return gap <= buildDistance
 // PARITY:faf-re CUnitRepairTask: work already under way goes on
 inline bool Keeps(float gap, float buildDistance) { return gap <= LEASH * buildDistance; }
 
+// The engine asks "centre distance <= build distance + radius": the radius that makes this the rule above. dy: the height
+// between the two when the engine measures in three dimensions (the original never does), else 0
+inline float Radius(float buildDistance, float builderSide, float targetSide, float dy, bool working) {
+	const float flat = buildDistance * (working ? LEASH : 1.0f) + builderSide + targetSide;
+	return std::sqrt(flat * flat + dy * dy) - buildDistance;
+}
+
 // one call for a site: working says whether the builder worked on this target last time
 inline bool InReach(float gap, float buildDistance, bool working) {
 	return working ? Keeps(gap, buildDistance) : Starts(gap, buildDistance);

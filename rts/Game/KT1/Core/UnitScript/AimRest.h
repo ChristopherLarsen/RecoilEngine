@@ -10,6 +10,8 @@
 #ifndef KT1_CORE_UNITSCRIPT_AIMREST_H
 #define KT1_CORE_UNITSCRIPT_AIMREST_H
 
+#include <algorithm>
+
 namespace KT1::Core::UnitScript {
 
 constexpr int AIM_NEVER = -9000;   // DESIGN: never-aimed sentinel of pm/aim.lua
@@ -30,8 +32,9 @@ inline AimRestStep AimRestTick(int f, int& aimFrame, bool rested, int restDelay,
 }
 
 // The steps a mount waits before resting: its weapon's own target check interval (weaponSteps, from customParams
-// scan_interval) when it has one, else the unit-wide fallback.
-inline int RestDelayFor(int weaponSteps, int fallback) { return weaponSteps > 0 ? weaponSteps : fallback; }
+// scan_interval) when it has one, else the unit-wide fallback. The engine asks a gun that holds its target again only every
+// reaimFrames (CWeapon::reaimTime): a shorter interval would turn the gun home between two asks and back at the next one.
+inline int RestDelayFor(int weaponSteps, int fallback, int reaimFrames = 0) { return std::max(weaponSteps > 0 ? weaponSteps : fallback, reaimFrames); }
 
 } // namespace KT1::Core::UnitScript
 

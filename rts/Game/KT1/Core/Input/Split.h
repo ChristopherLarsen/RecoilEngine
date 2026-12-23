@@ -305,5 +305,9 @@ inline std::pair<Units, Units> GroundAttackSplit(const std::vector<Mover>& units
 	for (const auto& u: units) (u.mobile && u.free ? out.first : out.second).push_back(u.id);
 	return out;
 }
+// PARITY:SimCallbacks.lua:826-833 (OR5b): the area attack follows only when the first selected unit took a ground attack
+inline bool AreaFollows(const Units& units, const Units& ground) {
+	return !units.empty() && std::find(ground.begin(), ground.end(), units.front()) != ground.end();
+}
 
 } // namespace KT1::Core::Input

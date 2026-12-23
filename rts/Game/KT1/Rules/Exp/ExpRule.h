@@ -27,6 +27,7 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Exp::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Exp::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	void LoadConfig(const LuaTable& cfg) override;
@@ -50,11 +51,13 @@ private:
 	void BuildDefs();
 	void Flush();
 	void InBays();                                // builds that stand in their carrier's bay
+	void Inside(int32_t id);                     // a unit in the making stops nobody
 	void LeaveBays(int32_t id);                  // `id`, or what it was building, is seen again
 	void RollOff(int32_t id, int32_t carrier);   // a finished non-flying build leaves beside its carrier
 	void Make(const Core::Exp::Due& d);
 	void Orders();
 	void Beam(int32_t f, Core::Exp::Live& r, const CUnit& u);
+	bool IsLand(const UnitDef& ud) const;   // the energy being may aim at it
 	float MU = 0;
 	int32_t FPS = 1;
 	std::vector<std::pair<int32_t, float>> sinkers;

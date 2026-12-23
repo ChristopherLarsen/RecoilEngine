@@ -175,6 +175,9 @@ inline float UpperYaw(float yaw, float centre, float upperHalf) {
 	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
 }
 
+// a turret on another turret: the bearing from the hull's front, as seen from the piece it stands on
+inline float CarriedYaw(float heading, float carrierYaw) { return WrapAngle(heading - carrierYaw); }
+
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track: a turret steps toward its target first and is held against the firing
 // tolerance after that, in the same tick. The aim is asked before the pieces turn here, so the test takes the angle a piece
 // has at the end of the tick: `dest` once it is within one step (radians a frame), else one step nearer
@@ -187,6 +190,14 @@ inline float TurnStep(float now, float dest, float step) {
 // would refuse a turret that is dead on its target; 0.0006 of a degree is far below any tolerance the data states
 constexpr float ANGLE_ROUNDING = 1e-5f;
 inline bool WithinTolerance(float error, float tolerance) { return error <= tolerance + ANGLE_ROUNDING; }
+
+// PARITY:RE CAimManipulator::Track (0x00630760): a gun that rests pointing straight down (the orbital laser) is tracked in
+// that rest frame, so over its target it has no bearing to turn to. Here the bearing is the hull's, and it means nothing
+// near the vertical: there the error is what the bearing moves the shot by, against the pitch's tolerance
+constexpr float STEEP = 1.396f;   // DESIGN: 80 degrees
+inline bool SteepAim(float pitch) { return std::fabs(pitch) >= STEEP; }
+// cosPitch: from the caller, because synced code takes its cosine from math:: (streflop), which Core does not include
+inline float BearingError(float yawError, float pitch, float cosPitch) { return SteepAim(pitch) ? yawError * std::fabs(cosPitch) : yawError; }
 
 // PARITY: FiringTolerance of all four command units' guns and overcharge, degrees; for a weapon whose data states none
 constexpr float COMMAND_TOLERANCE = 2;

@@ -15,7 +15,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
@@ -34,9 +33,10 @@ struct Clip {
 	bool Active() const { return seconds > 0 && !tracks.empty(); }
 };
 
-// DEATH: read and played like the others; the death rule starts it (CKT1UnitScript::PlayDeathClip)
-enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, N_ROLE };
-constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death"};
+// UNPACK: a weapon that unpacks before it fires, packed at the first pose and ready at the last
+// DEATH, DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
+enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, UNPACK, N_ROLE };   // saved: a new role goes last
+constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand", "Unpack"};
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;
@@ -50,12 +50,13 @@ struct Set {
 	Role Pick(bool beingBuilt) const {
 		if (beingBuilt && Has(BUILD_PROGRESS)) return BUILD_PROGRESS;
 		if (Has(BUILD_OPEN)) return BUILD_OPEN;
-		return Has(BUILD_LOOP) ? BUILD_LOOP : NONE;
+		if (Has(BUILD_LOOP)) return BUILD_LOOP;
+		return Has(UNPACK) ? UNPACK : NONE;
 	}
 	// a clip of a living unit moves the piece; a death clip's pieces keep their own motion until the unit dies
 	bool Owns(int piece) const {
 		if (piece < 0) return false;
-		for (int role = 0; role < DEATH; ++role)
+		for (const int role : {BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, UNPACK})
 			for (const Track& t : clips[role].tracks) if (t.piece == piece) return true;
 		return false;
 	}
@@ -70,8 +71,10 @@ struct Head {
 	std::vector<float> from;   // the offsets the pieces had when the clip started, one a track; empty: no blend
 };
 constexpr int32_t MAX_BLENDED = 4096;   // DESIGN: more tracks than any model has; a longer list is a broken save
+template<class A> void WalkPlace(A& a, Head& h) { a.I(h.role); a.F(h.time); a.B(h.posed); }   // all that the 1228 release saved
 template<class A> void Walk(A& a, Head& h) {
-	a.I(h.role); a.F(h.time); a.B(h.posed); a.B(h.held);
+	WalkPlace(a, h);
+	a.B(h.held);
 	int32_t n = static_cast<int32_t>(h.from.size());
 	a.I(n);
 	h.from.resize(n < 0 || n > MAX_BLENDED ? 0 : n);
@@ -82,25 +85,28 @@ template<class A> void Walk(A& a, Head& h) {
 inline float Pace(const Clip& clip, float playS) { return playS > 0 ? clip.seconds / playS : 1.0f; }
 
 inline void Start(Head& h, Role role) { h = {}; h.role = role; }
-// a clip that takes over from any pose: `from` is the pieces' offsets now, one a track in the clip's order. A turn takes the short
-// way round, so `from` is within half a circle of the clip's first key.
-constexpr float BLEND_S = 0.1f;   // DESIGN: death-animations-plan.md E2, so that nothing jumps
-inline void StartFrom(Head& h, Role role, const Clip& clip, std::vector<float> from) {
+// a clip that takes over from any pose: `now` is the pieces' offsets, one a track in the clip's order. What each one stands off the
+// clip's first key is carried into the clip, a turn the short way round.
+constexpr float BLEND_S = 0.3f;   // DESIGN: the pose it took over fades into the clip over this time, so that nothing jumps
+inline void StartFrom(Head& h, Role role, const Clip& clip, const std::vector<float>& now) {
 	constexpr float CIRCLE = 360.0f;
 	Start(h, role);
-	h.from = std::move(from);
-	h.from.resize(clip.tracks.size(), 0.0f);
-	for (size_t i = 0; i < h.from.size(); ++i) {
-		if (!clip.tracks[i].turn || clip.tracks[i].keys.empty()) continue;
-		const float first = clip.tracks[i].keys.front().value;
-		const float off = h.from[i] - first;
-		h.from[i] = first + off - CIRCLE * std::floor(off / CIRCLE + 0.5f);   // DESIGN: half a circle either way
+	h.from.assign(clip.tracks.size(), 0.0f);
+	for (size_t i = 0; i < h.from.size() && i < now.size(); ++i) {
+		const Track& t = clip.tracks[i];
+		float off = now[i] - (t.keys.empty() ? 0.0f : t.keys.front().value);
+		if (t.turn) off -= CIRCLE * std::floor(off / CIRCLE + 0.5f);   // DESIGN: half a circle either way
+		h.from[i] = off;
 	}
 }
-// what a track shows now: its own value, or on the way to it from the pose the clip took over
-inline float Shown(const Head& h, size_t track, float value) {
-	if (track >= h.from.size() || h.time >= BLEND_S) return value;
-	return h.from[track] + (value - h.from[track]) * (h.time / BLEND_S);
+// What a track shows at `time`: its own value and what is left of the pose the clip took over. DESIGN: what a piece was turned to
+// about its upright axis stays (an aimed turret or a twisted body falls the way it faces).
+inline float Shown(const Head& h, const Clip& clip, size_t track, float time) {
+	constexpr int UPRIGHT = 1;
+	const Track& t = clip.tracks[track];
+	const float value = AraCommander::Sample(t.keys, time);
+	if (track >= h.from.size()) return value;
+	return value + h.from[track] * ((t.turn && t.axis == UPRIGHT) ? 1.0f : std::max(0.0f, 1.0f - time / BLEND_S));
 }
 // stops the clip for good in the pose it shows
 inline void Hold(Head& h) { h.held = true; }
@@ -122,6 +128,14 @@ inline void StepLoop(Head& h, const Clip& clip, float step, bool run) {
 }
 // driven from outside, 0 to 1
 inline void Follow(Head& h, const Clip& clip, float share) { h.time = std::clamp(share, 0.0f, 1.0f) * clip.seconds; }
+
+// the unpack clip goes to where the weapon's unpack stands (0 packed, 1 ready), which moves in the animation's own longer steps: no
+// faster than the unpack itself, a frame at a time, so it is at an end no later than one of those steps after the weapon
+inline void Approach(Head& h, const Clip& clip, float share, float step) {
+	if (h.held) return;
+	const float to = std::clamp(share, 0.0f, 1.0f) * clip.seconds;
+	h.time = h.time < to ? std::min(to, h.time + step) : std::max(to, h.time - step);
+}
 
 inline const Track* Find(const Clip& clip, int piece, int axis, bool turn) {
 	for (const Track& t : clip.tracks) if (t.piece == piece && t.axis == axis && t.turn == turn) return &t;

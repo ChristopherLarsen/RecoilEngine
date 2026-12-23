@@ -458,13 +458,22 @@ void CKT1UnitScript::Killed() {
 	s.aims.clear();
 	s.dead = true;
 	ClearDeathPose(unit->id);
+	if (d.shield >= 0) SetVisibility(d.shield, false);   // PARITY: XSB4202_script.lua and XSB4301_script.lua OnKilled, the shield's light goes at the kill
 	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
 	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
 	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)
 	const bool sinks = !d.animated && overWater && !unit->unitDef->IsImmobileUnit();
 	namespace WT = KT1::Core::Wrecks::Timing;
+	UA::DeathClip::Facts facts;
+	facts.naval = d.naval;
+	facts.overWater = overWater;
+	facts.airborne = unit->IsCrashing() || (unit->unitDef->canfly && unit->IsInAir() && !unit->IsInWater());   // as the wreck book asks (WrecksWorld.cpp)
+	facts.built = unit->beingBuilt ? unit->buildProgress : 1.0f;
+	facts.minBuilt = d.deathMinBuilt;
+	const bool whole = UA::DeathClip::Whole(facts);   // a site plays no animation, so nothing waits for one
+	const float animS = whole ? d.deathAnimS : 0.0f, landS = whole ? d.deathLandS : 0.0f;
 	// death-motion: a scriptless structure with a death animation length stays until its wreck (built-in collapse or sink)
-	const bool holdsStructure = WT::HoldsStructure(d.animated, unit->unitDef->IsImmobileUnit(), d.deathAnimS);
+	const bool holdsStructure = WT::HoldsStructure(d.animated, unit->unitDef->IsImmobileUnit(), animS);
 	if (!d.animated && d.kind != Base::Combat && !sinks && !holdsStructure) { unit->KilledScriptFinished(0); return; }
 	const int32_t cls = UA::Death::ClassNow(d.deathClass, overWater, d.floats);
 	// PARITY: Unit.lua ShallSink leaves structures out: one over water keeps its class's own play
@@ -475,19 +484,22 @@ void CKT1UnitScript::Killed() {
 	// hull reaches the sea floor. The wreck book has just drawn that time (UnitDestroyed comes before Killed); a unit that leaves
 	// no wreck sinks by the same rule with draws of its own.
 	int wreckDue = -1;
-	float seaS = 0;
+	float seaS = 0, depth = 0;   // depth: map units
 	if (sinksOverWater) {
 		if (d.ship || d.floats) wreckDue = KT1::Wrecks::DueOf(unit->id);
-		const float depth = WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z));
+		depth = WT::SinkDepth(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z));
 		if (wreckDue > f) seaS = static_cast<float>(wreckDue - f) / GAME_SPEED;
-		else if ((d.ship || d.naval) && d.deathAnimS > 0) seaS = WT::ClipSeconds(d.deathAnimS, d.floorTouch, depth);
+		else if ((d.ship || d.naval) && animS > 0) seaS = WT::ClipSeconds(animS, d.floorTouch, depth);
 		else {
 			const float blast = gsRNG.NextFloat();
 			const float accel = gsRNG.NextFloat();
 			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize), depth, blast, accel);
 		}
 	}
-	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, WT::LandAnimSeconds(d.deathAnimS, d.naval));
+	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS)
+		: WT::LandSeconds(wait, WT::LandAnimSeconds(animS, d.naval, landS, facts.airborne));
+	facts.sinks = sinksOverWater;
+	const bool clip = PlayDeathClip(facts, depth * WT::ELMOS_PER_MU);   // the model's own; else the built-in motion
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
 	if (d.animated) {
@@ -495,7 +507,7 @@ void CKT1UnitScript::Killed() {
 		// death-motion: the built-in motion is stretched over the hold, not played in the delay and then frozen
 		const float played = std::max(WT::MotionSeconds(delay, hold), LEAST_S);
 		probe.deathDelay = played;
-		DeathPlay(played);
+		if (!clip) DeathPlay(played);
 		wait = std::max(hold, d.kind != Base::Combat ? played : hold);   // R4: the sequence fills the delay
 	} else if (sinks) {
 		// Created registers only animated and combat scripts. A plain builder
@@ -504,17 +516,18 @@ void CKT1UnitScript::Killed() {
 		wait = hold;
 		if (d.floats) {
 			probe.deathDelay = wait;
-			DeathPlay(wait);
+			if (!clip) DeathPlay(wait);
 		}
 	} else if (holdsStructure) {
 		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
-		wait = WT::MotionSeconds(delay, d.deathAnimS);
+		wait = WT::MotionSeconds(delay, animS);
 		probe.deathDelay = wait;
-		DeathPlay(wait, overWater ? UA::DC_SINK : UA::DC_COLLAPSE);
+		if (!clip) DeathPlay(wait, overWater ? UA::DC_SINK : UA::DC_COLLAPSE);
 	} else {
 		wait = hold;
 	}
 	s.deathFrame = wreckDue > f ? wreckDue : f + US::SleepFrames(wait * MS, GAME_SPEED);   // the hull goes as its wreck comes
+	s.fall.seconds = static_cast<float>(s.deathFrame - f) / GAME_SPEED;
 }
 
 void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride) {

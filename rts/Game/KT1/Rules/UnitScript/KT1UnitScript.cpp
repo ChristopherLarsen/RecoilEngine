@@ -24,9 +24,14 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/TimeProfiler.h"
 
@@ -49,6 +54,7 @@ public:
 	void Start() override {
 		CTimeProfiler::RegisterTimer("KT1::UnitScript");
 		poses.clear();
+		clipPoses.clear();
 		Count();
 	}
 	void GameFrame(int frame) override { if (frame % COUNT_EVERY == 0) Count(); }
@@ -57,16 +63,24 @@ public:
 		units = static_cast<int>(unitHandler.GetActiveUnits().size());
 		tickMs = Core::UnitScript::TickMs(units, std::max(1, config.fullUnits), static_cast<int>(std::lround(config.maxTickS * MS)));
 	}
-	uint32_t SaveVersion() const override { return 1; }
+	uint32_t SaveVersion() const override { return 2; }   // 2: the death clips' last poses
+	uint32_t MinLoadVersion() const override { return 1; }
 	void Save(Core::Registry::Writer& w) const override {
 		w.I32(units);
 		w.I32(tickMs);
 		w.U32(static_cast<uint32_t>(poses.size()));
 		for (const auto& [id, p] : poses) { w.I32(id); w.F32(p.first); w.F32(p.second); }
+		w.U32(static_cast<uint32_t>(clipPoses.size()));
+		for (const auto& [id, p] : clipPoses) {
+			w.I32(id); w.I32(p.def);
+			w.U32(static_cast<uint32_t>(p.pose.size()));
+			for (const float v : p.pose) w.F32(v);
+		}
 	}
 	bool Load(Core::Registry::Reader& r, uint32_t version) override {
 		poses.clear();
-		if (version != SaveVersion()) return false;
+		clipPoses.clear();
+		if (version < MinLoadVersion() || version > SaveVersion()) return false;
 		units = r.I32();
 		tickMs = r.I32();
 		constexpr size_t EACH = 12;   // DESIGN: the bytes of one saved pose
@@ -76,6 +90,19 @@ public:
 			const int32_t id = r.I32();
 			const float rx = r.F32();
 			poses[id] = {rx, r.F32()};
+		}
+		if (version < 2) return r.Ok();   // the 1227 release's: no unit had a clip
+		constexpr size_t LEAST = 12;   // DESIGN: the bytes of a saved clip pose without pieces
+		const uint32_t clips = r.U32();
+		if (!r.Fits(clips, LEAST)) return false;
+		for (uint32_t i = 0; i < clips; ++i) {
+			const int32_t id = r.I32();
+			ClipPose& p = clipPoses[id];
+			p.def = r.I32();
+			const uint32_t values = r.U32();
+			if (!r.Fits(values, sizeof(float))) return false;
+			p.pose.resize(values);
+			for (float& v : p.pose) v = r.F32();
 		}
 		return r.Ok();
 	}
@@ -102,6 +129,8 @@ public:
 	UnitAnimConfig config;
 	int units = 0, tickMs = 100;                              // DESIGN: the 100 ms tick
 	std::map<int32_t, std::pair<float, float>> poses;         // by unit id, until its wreck takes it
+	struct ClipPose { int32_t def = -1; std::vector<float> pose; };
+	std::map<int32_t, ClipPose> clipPoses;                    // the same for a model's own death clip, every piece
 };
 
 } // namespace
@@ -116,7 +145,46 @@ const UnitAnimConfig& Config() { return UnitScriptRule::Self()->config; }
 int TickMs() { return UnitScriptRule::Self()->tickMs; }
 int UnitCount() { return UnitScriptRule::Self()->units; }
 void SetDeathPose(int32_t unit, float rx, float rz) { UnitScriptRule::Self()->poses[unit] = {rx, rz}; }
-void ClearDeathPose(int32_t unit) { UnitScriptRule::Self()->poses.erase(unit); }
+void ClearDeathPose(int32_t unit) {
+	UnitScriptRule::Self()->poses.erase(unit);
+	UnitScriptRule::Self()->clipPoses.erase(unit);
+}
+void KeepWreckPose(const CUnit& unit, std::vector<float> pose) {
+	if (pose.empty() || KT1::Wrecks::DueOf(unit.id) < 0) return;   // no clip, or no wreck still to come
+	UnitScriptRule::Self()->clipPoses[unit.id] = {unit.unitDef->id, std::move(pose)};
+}
+bool PoseWreck(int32_t unit, int32_t def, CFeature& wreck) {
+	UnitScriptRule* r = UnitScriptRule::Self();
+	std::vector<float> pose;
+	if (const auto it = r->clipPoses.find(unit); it != r->clipPoses.end()) {
+		if (it->second.def == def) pose = std::move(it->second.pose);
+		r->clipPoses.erase(it);
+	}
+	if (pose.empty()) {   // the hull is still there: the wreck came first
+		const CUnit* u = unitHandler.GetUnit(unit);
+		if (u != nullptr && u->unitDef->id == def)
+			if (const auto* script = dynamic_cast<const CKT1UnitScript*>(u->script)) pose = script->WreckPose();
+	}
+	const UnitDef* own = unitDefHandler->GetUnitDefByID(def);
+	auto& pieces = wreck.localModel.pieces;
+	constexpr size_t EACH = CKT1UnitScript::WRECK_POSE_EACH;
+	if (own == nullptr || wreck.model == nullptr || wreck.model != own->LoadModel() || pieces.empty()) return false;
+	// a wreck has no shield, so its model's shield light stays dark, with a death clip or without
+	if (const int light = CKT1UnitScript::ShieldPiece(*own); light >= 0 && light < static_cast<int>(pieces.size())) {
+		pieces[light].SetScriptVisible(false);
+		SupComFeaturePre::Wake(wreck.id);
+	}
+	if (pose.size() != pieces.size() * EACH) return false;
+	for (size_t i = 0; i < pieces.size(); ++i) {
+		const float* v = &pose[i * EACH];
+		pieces[i].SetPosition({v[0], v[1], v[2]});
+		pieces[i].SetRotation({v[3], v[4], v[5]});
+		pieces[i].SetPositionNoInterpolation(true);
+		pieces[i].SetRotationNoInterpolation(true);
+	}
+	SupComFeaturePre::Wake(wreck.id);   // its pieces are saved for the drawn frames in between again
+	return true;
+}
 bool TakeDeathPose(int32_t unit, float& rx, float& rz) {
 	UnitScriptRule* r = UnitScriptRule::Self();
 	const auto it = r->poses.find(unit);

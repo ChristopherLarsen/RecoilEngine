@@ -149,7 +149,7 @@ private:
 		w.installed = Facts::Installed;
 		w.catalog = &host.data.Catalog();
 		w.game = Facts::Script().game;
-		w.engine = SpringVersion::GetFull();
+		w.engine = SpringVersion::GetSync();             // as the match's own handshake (PreGame): the headless build is the same engine
 		F::LobbyEvents e;
 		e.room = [this] { RoomChanged(); };
 		e.chat = [this] { if (up) Chat(); };

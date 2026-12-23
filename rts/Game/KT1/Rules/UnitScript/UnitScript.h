@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
+#include "Game/KT1/Core/UnitAnim/DeathClip.h"
 #include "Game/KT1/Core/UnitAnim/FoldArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
@@ -47,6 +48,7 @@ public:
 
 	static bool Selected(const UnitDef& def);   // the def names one of the scripts this class is
 	static bool Prepare(const UnitDef& def);    // reads its definition before the first unit; false: it cannot be made
+	static int ShieldPiece(const UnitDef& def);   // the light a shield shows while it is up, by the model's order; -1: none
 	static void ResetDefinitions();
 
 	// call-ins
@@ -74,13 +76,15 @@ public:
 	void PitchUpdated(int piece, float angle) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
-	int QueryTransport(const CUnit* unit) override;   // the first free attach_point_NN; -1 without them (piece 0, as before)
+	int QueryTransport(const CUnit* unit) override;   // a free attach point of the rider's size class; 0 without points
 	void BeginTransport(const CUnit*) override { BayDoors(true); }
 	void TransportPickup(const CUnit*) override { BayDoors(false); }
 	void StartUnload() override { BayDoors(true); }
 	void TransportDrop(const CUnit*, const float3&) override { BayDoors(true); }
 	void EndTransport() override { BayDoors(false); }
 
+	static constexpr size_t WRECK_POSE_EACH = 6;
+	std::vector<float> WreckPose() const;   // what a death clip leaves its wreck: x, y, z, then the three turns, by piece; empty: none
 	bool ProductBay(float3& at, bool& open) const;   // UnitScriptClips.cpp: UnitScriptApi.h, ProductBay
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
@@ -103,12 +107,14 @@ private:
 		int barrelCount = 1;
 		KT1::Core::UnitScript::BarrelOrder order = KT1::Core::UnitScript::BarrelOrder::Single;
 		bool rack = false, unpackLocks = false;
+		bool hideFired = false;          // customParams hide_muzzle: a barrel is a missile, gone once fired and back when the weapon has reloaded
 		bool kicks = false;              // a kick along `kick`; gunKick: the piece, unless a rack's barrel
 		int gunKick = -1;
 		KickDef kick;
 		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
 		int yaw2 = -1;                   // port 06-113: a second yaw joint above the gun's (e.g. a torso), turned first
 		float yaw2Rate = 0, yaw2Range = 0;
+		int carrier = -1;                // another weapon's yaw piece this gun's turret stands on; its arc turns with that piece
 		float yawCentre = 0;             // port 06-085: radians from the hull's front to the middle of the heading arc (customParams yaw_center)
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
@@ -128,11 +134,14 @@ private:
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
 		KT1::Core::Wrecks::Timing::FloorTouch floorTouch;   // customParams death_floor_s, death_floor_per_mu
+		float deathLandS = 0;            // customParams death_land_s: a naval unit killed ashore
+		float deathMinBuilt = KT1::Core::UnitAnim::DeathClip::MIN_BUILT;   // customParams death_clip_built: no death clip below this share
 		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
-		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
+		std::vector<int> attachPoints;   // attach_point_01..: small riders; empty: piece 0, as before
+		std::vector<int> attachMedium, attachLarge;   // attach_point_med_01.., attach_point_lrg_01..
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
 		KT1::Core::UnitScript::RocketVtol::Rig vtol;
 		std::vector<WeaponDef> weapons;
@@ -200,6 +209,7 @@ private:
 		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; saved, as in CommanderScript (DS-000234)
 		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
+		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
@@ -231,7 +241,7 @@ private:
 	void Scrollers(int f);
 	bool AimIdle() const;
 	float NextSleep(int frame);
-	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
+	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit);
 	void TurnYaw(const WeaponDef& w, float yaw);   // port 06-113
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch);   // frames to wait; 0: ready
 	void PollAims(int frame);
@@ -248,9 +258,12 @@ private:
 	void FoldArmFrame();
 	// UnitScriptClips.cpp
 	void ClipFrame();
+	void ShowReloaded();
 	void PoseClip(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time);
-	bool PlayDeathClip();             // for the death rule: false, no Death clip in the model
-	void HoldClip();                  // for the death rule: the clip stops where it is
+	bool PlayDeathClip(const KT1::Core::UnitAnim::DeathClip::Facts& facts, float depth);   // false: this death plays no clip
+	void PoseDeath(const KT1::Core::UnitAnim::ClipPlayer::Clip& clip, float time, float lowered);
+	float LoweredNow(int frame) const;
+	int RootIndex() const;
 	bool ArmsMayAim() const;
 	bool ArmsAreHome();
 	void AimArm(int piece, int axis, float speed, float angle);

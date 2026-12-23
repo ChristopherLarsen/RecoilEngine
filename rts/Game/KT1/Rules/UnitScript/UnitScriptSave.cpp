@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
+#include "Game/KT1/Core/UnitScript/SaveTail.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
@@ -14,7 +15,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
 namespace {
-constexpr uint32_t VERSION = 8;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: the walk clips' gait, and the own clip's stop and the pose it took over)
+constexpr uint32_t VERSION = 9;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051; 4: UnitAnim's transform pose fields, its save v10, MOV-009; 5: the special shot's charge, DS-000234; 6: the third arm's fold; 7: the model's own clip, its role and time; 8: the walk clips' gait, and the own clip's stop and the pose it took over; 9: a sinking hull's way down)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {
@@ -62,15 +63,15 @@ std::string CKT1UnitScript::Pack() const {
 	w.Bool(tr.dir[0]); w.Bool(tr.dir[1]);
 	w.F32(tr.prevX); w.F32(tr.prevZ); w.F32(tr.prevHeading); w.I32(tr.lastFrame); w.Bool(tr.seeded);
 	UA::AraCommander::Walk(out, s.special);
-	w.F32(s.foldArm.open); w.F32(s.foldArm.phase);
-	UA::ClipPlayer::Walk(out, s.clip);
-	UA::AraCommander::Walk(out, s.gait);
+	UA::DeathClip::Fall fall = s.fall;
+	US::SaveTail::Walk(out, VERSION, s.foldArm, s.clip, s.gait, fall);
 	return w.Bytes();
 }
 
 bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	Reader r(bytes);
-	if (r.U32() != VERSION) return false;
+	const uint32_t version = r.U32();
+	if (version < US::SaveTail::MIN_VERSION || version > VERSION) return false;
 	UA::Saved saved;
 	if (!UA::Load(saved, r, 1) || saved.units.size() != 1 || saved.rams.size() != 1 || saved.radars.size() != 1 || saved.links.size() != 1
 		|| saved.stages.size() != 1 || saved.funcs.size() != 1 || saved.works.size() != 1) return false;
@@ -97,9 +98,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	tr.dir[0] = r.Bool(); tr.dir[1] = r.Bool();
 	tr.prevX = r.F32(); tr.prevZ = r.F32(); tr.prevHeading = r.F32(); tr.lastFrame = r.I32(); tr.seeded = r.Bool();
 	UA::AraCommander::Walk(in, s.special);
-	s.foldArm.open = r.F32(); s.foldArm.phase = r.F32();
-	UA::ClipPlayer::Walk(in, s.clip);
-	UA::AraCommander::Walk(in, s.gait);
+	US::SaveTail::Walk(in, version, s.foldArm, s.clip, s.gait, s.fall);
 	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
 	*state = std::move(s);

@@ -255,7 +255,7 @@ private:
 		const int bit = Core::Toggles::BitIndex(Core::Toggles::MaskFromKinds(kind));
 		if (bit < 0) return;
 		std::vector<int> units;
-		bool anyOff = false, anyParam = false;
+		bool anyOn = false, anyOff = false, anyParam = false;
 		const std::string key = "spc_toggle_" + kind;
 		for (const int u: M::Selection()) {
 			if (U::TeamOf(u) != M::MyTeam()) continue;
@@ -265,11 +265,12 @@ private:
 			const auto v = U::Rule(u, key.c_str());
 			anyParam = anyParam || v.has_value();
 			const bool on = v ? *v > 0.0f : U::ButtonState(L, u, O::ONOFF).value_or(0.0f) > 0.0f;
-			if (!on) anyOff = true;
+			(on ? anyOn : anyOff) = true;
 		}
 		if (!units.empty()) {
-			if (!KT1::Toggles::Active() || !anyParam) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
-			else U::Give(L, units, Core::Orders::CUSTOM_TOGGLE, {static_cast<float>(bit), anyOff ? 1.0f : 0.0f});
+			const float value = O::TogglePress(kind, anyOn, anyOff) ? 1.0f : 0.0f;
+			if (!KT1::Toggles::Active() || !anyParam) U::Give(L, units, O::ONOFF, {value});
+			else U::Give(L, units, Core::Orders::CUSTOM_TOGGLE, {static_cast<float>(bit), value});
 		}
 		dirty = true;
 	}
@@ -307,6 +308,9 @@ private:
 						U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f)),
 						d->Param("spc_silo_kind") == "tactical missile" ? O::TACTICAL : O::STRATEGIC,
 						static_cast<int>(d->Number("spc_silo_storage_max").value_or(1.0f))});
+				else if (const auto fitted = U::Rule(u, "spc_silo_fitted"))   // a missile upgrade's launcher: 1 tactical, 2 strategic
+					silos.push_back({true, false, U::Rule(u, "spc_silo_store").value_or(0.0f), *fitted == 1.0f ? O::TACTICAL : O::STRATEGIC,
+						static_cast<int>(U::Rule(u, "spc_silo_capacity").value_or(1.0f))});
 				const auto drones = U::Rule(u, "spc_drone_assist");
 				on |= drones == 1.0f;
 				off |= drones == 0.0f;

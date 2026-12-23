@@ -43,6 +43,7 @@ public:
 	void MoveFrame(int32_t f);
 	// the special shot (unit_cmd_shot)
 	bool ShotAllow(int32_t unit, int32_t team);
+	bool ShotShort(const CUnit& u, int32_t weapon) const;   // the special shot's weapon, with too little energy stored
 	void ShotCreated(int32_t projectile, int32_t owner);
 	void ShotGone(int32_t projectile);
 	void Impact(int32_t projectile, const float (&p)[3], int32_t attacker, int32_t weapon = Doors::NO_UNIT);   // weapon: a deputy's own shot

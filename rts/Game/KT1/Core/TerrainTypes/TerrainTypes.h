@@ -173,13 +173,6 @@ struct PlayableRect {
 	bool AllowsStep(float fromX, float fromZ, float toX, float toZ, float span) const {
 		return !Applies(fromX, fromZ, span) || Fits(toX, toZ, span);
 	}
-	// Original UI parity (CWldSession click handling): a ground click past the edge is pulled one elmo inside the
-	// rectangle, [x0+1, x1-1] by [z0+1, z1-1], instead of being refused. A rectangle under 2 elmos wide pins to its centre.
-	void ClampClick(float& x, float& z) const {
-		if (!bounded) return;
-		x = x1 - x0 < 2.0f ? 0.5f * (x0 + x1) : std::clamp(x, x0 + 1.0f, x1 - 1.0f);
-		z = z1 - z0 < 2.0f ? 0.5f * (z0 + z1) : std::clamp(z, z0 + 1.0f, z1 - 1.0f);
-	}
 	// Terrain overlap is zero on clear ground beyond a scripted boundary. Keep the push along the edge.
 	void ClipPush(float x, float z, float span, float& dx, float& dz) const {
 		if (!Applies(x, z, span)) return;
@@ -188,10 +181,31 @@ struct PlayableRect {
 	}
 };
 
-constexpr bool IsGroundOrder(int id) { return id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_ATTACK; }
-// The same for a whole order: a ground order's point (x, y, z first) is pulled inside, everything else stays.
-inline void ClampOrder(const PlayableRect& rect, int id, std::span<float> params) {
-	if (params.size() >= 3 && IsGroundOrder(id)) rect.ClampClick(params[0], params[2]);
+// The orders whose first three parameters are a point the player chose. Command ids are the engine's and ours
+// (Core/Orders/OrderTypes.h, Core/Input/Formation.h, Core/Abilities/TeleportLanding.h, the silo's and the remote view's).
+constexpr bool IsPointOrder(int id) {
+	constexpr int LOAD_UNITS = 75, UNLOAD_UNITS = 80, UNLOAD_UNIT = 81, MANUALFIRE = 105, TELEPORT = 39260, FERRY = 39402,
+		AMOVE = 39404, FORMATION = 39410, TACTICAL = 39510, STRATEGIC = 39511, REMOTE_VIEW = 39570;   // DESIGN: order ids
+	switch (id) {
+		case CMD_MOVE: case CMD_PATROL: case CMD_FIGHT: case CMD_ATTACK: case LOAD_UNITS: case UNLOAD_UNITS: case UNLOAD_UNIT:
+		case MANUALFIRE: case TELEPORT: case FERRY: case AMOVE: case FORMATION: case TACTICAL: case STRATEGIC: case REMOTE_VIEW:
+			return true;
+		default: return id < 0;   // a build site
+	}
+}
+// PARITY:faf-re Sim.cpp:26541-26562 (OR UI5a): a player's order on a point outside the playable rectangle is dropped, not
+// pulled in, and the units keep the orders they have. An order put into a queue (CMD_INSERT: place, id, options, then the
+// order's own parameters) is asked by the order it holds. Blocked ground is not asked: the original sends units to it.
+inline bool PlayerOrderInside(const PlayableRect& rect, int id, std::span<const float> params) {
+	constexpr int CMD_INSERT = 1;            // DESIGN: engine fact
+	constexpr size_t POINT = 3;              // DESIGN: x, y, z
+	if (!rect.bounded) return true;
+	if (id == CMD_INSERT) {
+		if (params.size() < POINT) return true;
+		id = static_cast<int>(params[1]);
+		params = params.subspan(POINT);
+	}
+	return params.size() < POINT || !IsPointOrder(id) || rect.Contains(params[0], params[2]);
 }
 
 // Clip a requested rectangle to the map. Preserve the previous limit on invalid edits.

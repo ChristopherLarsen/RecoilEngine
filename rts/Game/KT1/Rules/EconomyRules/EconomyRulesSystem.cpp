@@ -280,4 +280,9 @@ bool System::Frozen(int unit) const {
 	return u != nullptr && tech.Frozen(u->unitDef->id, u->team);
 }
 
+bool System::MayBuild(int factory, int product) const {
+	const CUnit* u = unitHandler.GetUnit(factory);
+	return u == nullptr || tech.MayBuild(u->unitDef->id, product, u->team);
+}
+
 } // namespace KT1::EconomyRules

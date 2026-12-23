@@ -174,6 +174,7 @@ CO::PatrolWork WorkOf(const CUnit& u) {
 
 } // namespace
 
+// PARITY:faf-re CUnitPatrolTask.cpp:673-679: a unit still being built counts too, the repair order builds on it
 void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::vector<CA::Friend>& out) {
 	const CUnit* self = U(builder);
 	asking = builder;   // the reclaim question that may follow is this builder's
@@ -184,7 +185,7 @@ void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::ve
 	QuadFieldQuery q;
 	quadField.GetUnitsExactMid(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *q.units) {
-		if (u->id == builder || u->allyteam != self->allyteam || u->beingBuilt || Fakes::Is(u)) continue;
+		if (u->id == builder || u->allyteam != self->allyteam || Fakes::Is(u)) continue;
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || u->midPos.SqDistance2D(centre) > r2) continue;
 		if (u->isDead || (u->unitDef->canfly && u->IsInAir()) || !area.Contains(u->pos.x, u->pos.z)) continue;
 		if (u->health >= u->maxHealth || CBuilderCaches::IsUnitBeingReclaimed(u)) continue;
@@ -247,6 +248,7 @@ void EnginePort::DriveTo(UnitId unit, const CA::Goal& goal) {
 void EnginePort::RemoveOrder(UnitId unit, uint32_t tag) { Orders::Internal::Remove(unit, tag); }
 
 bool EnginePort::WaitsForFormation(UnitId unit) { return FormationMoves::WaitsForFormation(U(unit)); }
+bool EnginePort::InFormation(UnitId unit) { return FormationMoves::KeepsLeg(U(unit)); }
 
 void EnginePort::DropOwnStep(UnitId unit) {
 	CO::State* state = nullptr;

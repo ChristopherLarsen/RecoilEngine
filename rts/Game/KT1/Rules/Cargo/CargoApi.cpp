@@ -111,16 +111,20 @@ void SelectLoad(int32_t transport, std::span<const int32_t> cands, std::vector<i
 	left.clear();
 	const CUnit* t = unitHandler.GetUnit(transport);
 	if (!Known(t)) return;
-	std::vector<int32_t> sizes;
+	std::vector<int32_t> given;
+	std::vector<float> dist2;
 	for (const int32_t c : cands) {
 		const CUnit* u = unitHandler.GetUnit(c);
 		const bool allowed = Known(u) && (!defs[u->unitDef->id].command || defs[t->unitDef->id].carriesCommand);
-		sizes.push_back(allowed ? defs[u->unitDef->id].size : CC::NO_SIZE);
+		given.push_back(allowed ? defs[u->unitDef->id].size : CC::NO_SIZE);
+		dist2.push_back(u != nullptr ? u->pos.SqDistance2D(t->pos) : 0.0f);
 	}
-	std::vector<int32_t> ti, li;
+	const std::vector<int32_t> order = CC::LoadOrder(given, dist2);
+	std::vector<int32_t> sizes, ti, li;
+	for (const int32_t i : order) sizes.push_back(given[i]);
 	CC::SelectLoad(ViewOf(t), sizes, model, ti, li);
-	for (const int32_t i : ti) taken.push_back(cands[i]);
-	for (const int32_t i : li) left.push_back(cands[i]);
+	for (const int32_t i : ti) taken.push_back(cands[order[i]]);
+	for (const int32_t i : li) left.push_back(cands[order[i]]);
 }
 
 bool Full(int32_t transport) {

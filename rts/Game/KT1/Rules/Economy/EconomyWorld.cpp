@@ -8,6 +8,7 @@
 #include <string>
 
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -91,6 +92,8 @@ int32_t EngineWorld::Team(int32_t unit) const {
 
 bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }
 
+bool EngineWorld::Human(int32_t team) const { return MatchEndApi::Human(team); }
+
 // the start script's Advantage or IncomeMultiplier for the team
 float EngineWorld::IncomeScale(int32_t team) const {
 	return teamHandler.IsValidTeam(team) ? teamHandler.Team(team)->GetIncomeMultiplier() : 1.0f;
@@ -169,7 +172,7 @@ void System::SetBase(int team, CE::Amounts storage) {
 	if (!teamHandler.IsValidTeam(team) || Checking() || !Check::MayWrite()) return;
 	CE::Amounts sum;
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) {
-		if (u->buildProgress < 1) continue;
+		if (u->buildProgress < 1 || u->isDead) continue;   // a dying unit has given its storage back already
 		sum.m = sum.m + u->unitDef->storage.metal;
 		sum.e = sum.e + u->unitDef->storage.energy;
 	}

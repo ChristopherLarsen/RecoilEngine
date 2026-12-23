@@ -58,6 +58,7 @@ public:
 	bool Builder(CR::UnitId unit, int& def, int& team) override;
 	std::span<const int> Options(int def) override;
 	std::optional<float> Needed(CR::UnitId unit) override;
+	std::optional<float> NeededFor(CR::UnitId unit, int option) override;
 	bool Restricted(int def) override;
 	void Looked(CR::UnitId unit, int def, int team, const std::optional<float>& need) override;
 	int Find(CR::UnitId unit, int option) override;
@@ -151,7 +152,8 @@ public:
 	void Remove(int unit, float gap);
 	void RefreshGiving(float gap);   // before each settle: a giver gives while it is on (its upkeep paid)
 
-	bool Frozen(int unit) const;                          // GG.Tech.Frozen
+	bool Frozen(int unit) const;                          // GG.Tech.Frozen: a secondary without a primary of its tier
+	bool MayBuild(int factory, int product) const;        // a unit and a unit def (Tech.h)
 
 	CR::T36::Scouts scouts;
 	CR::T36::Values unitValues;

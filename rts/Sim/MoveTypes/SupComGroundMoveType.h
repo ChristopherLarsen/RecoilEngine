@@ -159,12 +159,17 @@ protected:
 	/// MOV-PAR M-4: in a turn of more than 30 degrees, the footprint does not fit ahead (a probe of the footprint plus the
 	/// braking distance)
 	bool NoRoomAhead() const;
+	/// the same probe behind the unit: a swing that would back into something ends, and the unit goes on forwards
+	bool NoRoomBehind() const;
+	/// backShut: set by a swing that ran out of room behind, cleared once the way is ahead or the front is blocked too
+	void UpdateBackShut();
 	void HeldLegProgress();
 public:
 	/// read-only state for Spring.GetUnitMoveTypeData (keys supcom*)
 	void PushLuaState(struct lua_State* L) const;
 protected:
 	bool IsAtGoal() const override;
+	bool BrakesAhead() const override;
 	bool CoverStopHolds(const float3& pos) const;
 	long long FrontCommandTag() const;
 public:
@@ -377,6 +382,7 @@ private:
 	int holdBestFrame = 0;           ///< HoldLastLeg: the frame of that closest approach
 	float3 holdGoal;                 ///< HoldLastLeg: the goal being held
 	float reverseAngle = 0.0f;       ///< customParams supcom_reverse_angle (degrees; 0 = off): MOV-005 R5 with supcom_reverse_dist
+	bool backShut = false;           ///< no room behind for the swing: no backing until the way is no longer behind
 	bool backTurn = false;           ///< MOV-005 R5 second branch: backing up while the front turns towards the goal
 	/// MOV-PAR M-4, customParams supcom_backup_distance (elmos; default 2.9 x the footprint depth): a goal behind within this is
 	/// reached backing straight; beyond it the unit backs while its front swings towards the goal (a three-point turn)

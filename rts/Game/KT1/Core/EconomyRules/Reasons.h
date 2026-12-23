@@ -19,7 +19,7 @@ namespace KT1::Core::EconomyRules::Reasons {
 // DESIGN: the check's numbers; the Lua's keys "restricted", "tier", "cap", and none
 enum class Reason : uint8_t { None, Restricted, Tier, Cap };
 
-// the first that holds, in this order (build_reasons.lua M.Pick); need: the missing primary's tier
+// the first that holds, in this order (build_reasons.lua M.Pick); need: the missing primary's tier for this option
 Reason Pick(bool restricted, const std::optional<float>& need, bool capped);
 
 // handed in at every (re)load of the gadget
@@ -40,7 +40,8 @@ public:
 	// false: not a unit with build options, or still being built
 	virtual bool Builder(UnitId unit, int& def, int& team) = 0;
 	virtual std::span<const int> Options(int def) = 0;       // the def's build options, in the Lua's order
-	virtual std::optional<float> Needed(UnitId unit) = 0;    // tech: the tier a frozen secondary waits for
+	virtual std::optional<float> Needed(UnitId unit) = 0;    // tech: a secondary's state, another number when the primaries change; none: no limit
+	virtual std::optional<float> NeededFor(UnitId unit, int option) = 0;   // tech: the primary's tier this option waits for
 	virtual bool Restricted(int def) = 0;                    // the skirmish setup took it out
 	virtual void Looked(UnitId unit, int def, int team, const std::optional<float>& need) = 0;   // a full redo starts
 	virtual int Find(UnitId unit, int option) = 0;           // the button's command description; NONE: none
@@ -76,7 +77,7 @@ private:
 
 	Capped CapOf(int team) const;
 	void Look(int frame, UnitId unit, const std::string& restricted, World& world);
-	void Redo(UnitId unit, int def, const std::optional<float>& need, bool capped, Unit& state, World& world);
+	void Redo(UnitId unit, int def, const std::optional<float>& limits, bool capped, Unit& state, World& world);
 
 	Settings settings;
 	std::vector<std::vector<UnitId>> slots;    // builders by unit id modulo the period

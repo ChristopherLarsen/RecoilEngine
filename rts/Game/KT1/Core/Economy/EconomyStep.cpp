@@ -69,7 +69,7 @@ constexpr float ON_TREND = -10.0f;         // energy per second; a near-full sto
 
 } // namespace
 
-// each army switches at most one converter per settle, in unit id order
+// each human army switches at most one converter per settle, in unit id order
 // KT1 hot
 void EconomyStep::ToggleConverters(const World& world) {
 	toggled.assign(armies.size(), false);
@@ -77,11 +77,18 @@ void EconomyStep::ToggleConverters(const World& world) {
 		UnitEconomy& u = ledger.At(unit);
 		if (!u.def.converter || !world.Active(unit)) continue;
 		const int32_t team = world.Team(unit);
-		if (!ValidTeam(team) || toggled[static_cast<size_t>(team)]) continue;
+		if (!ValidTeam(team)) continue;
+		// PARITY:EC6b lua.nx2 lua/aibrain.lua:79-92: a computer's army has no such manager; its converters run on, on the share they get
+		if (!world.Human(team)) {
+			u.idled = false;
+			continue;
+		}
+		if (toggled[static_cast<size_t>(team)]) continue;
 		const float stored = world.Stored(team).e;
 		const float storage = world.Storage(team).e;
-		const float usage = armies[static_cast<size_t>(team)].spend.granted.e;
-		const float room = storage - usage / values.settlesPerSecond;      // what is left above one settle's use
+		const float drawn = settlement.ArmyOf(team).drawn.e;           // the last settle's, not the average (component:159)
+		const float room = storage - drawn;                                // what is left above one settle's use
+		const float usage = drawn * values.settlesPerSecond;
 		const float draw = u.upkeep.perSecond.e * u.adjacency.upkeep / values.settlesPerSecond;
 		const bool off = room <= 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
 		const bool on = !off && (stored >= storage * ON_FILL || stored > ON_STORED
@@ -171,12 +178,12 @@ void EconomyStep::OpenIncome(const World& world) {
 }
 
 void EconomyStep::Open(Step now, const World& world) {
+	ToggleConverters(world);   // before Begin: it reads the last settle's draw
 	settlement.Begin();
 	for (const Grant& g: granted)
 		if (ledger.Valid(g.unit)) ledger.At(g.unit).displayDraw = {};
 	granted.clear();
 	fields.clear();
-	ToggleConverters(world);
 	OpenUpkeep(now, world);
 	for (int32_t team = 0; team < Teams(); ++team) {
 		settlement.SetStore(team, world.Stored(team), world.Storage(team));

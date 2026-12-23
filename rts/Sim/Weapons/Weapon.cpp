@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
+#include "Game/KT1/Rules/Commander/CommanderApi.h" // KT1 hook: CMD-005
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
@@ -513,6 +514,8 @@ static bool KT1NotExclusive(const WeaponDef* def)
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (kt1Kamikaze && owner != nullptr && owner->unitDef->canKamikaze)   // KT1: its trigger is CUnit::KT1UpdateKamikaze
+		return false;
 	if (kt1Off || !Kt1ModeOn())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon never fires
 		return false;
 
@@ -579,6 +582,10 @@ void CWeapon::UpdateFire()
 
 	// pre-check if we got enough resources (so CobBlockShot gets only called when really possible to shoot)
 	if (!weaponDef->stockpile && !owner->HaveResources(shotCost))
+		return;
+
+	// KT1 hook: CMD-005 the special shot waits for its stored energy
+	if (weaponDef->manualfire && KT1::CommanderApi::ShotShort(*owner, weaponDef->id))
 		return;
 
 	if (CobBlockShot())
@@ -1196,6 +1203,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if ((trg.isManualFire != weaponDef->manualfire) && owner->unitDef->canManualFire)
+		return false;
+	// KT1 hook: CMD-008 v6 an upgrade's stored missile leaves on a launch order only, never with an attack or the special shot
+	if (weaponDef->kt1StoredMissile)
 		return false;
 
 	switch (trg.type) {

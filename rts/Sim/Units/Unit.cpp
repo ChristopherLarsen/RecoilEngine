@@ -22,6 +22,7 @@
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Core/Lifecycle/Detonator.h" // KT1: when a walking bomb goes off
 #include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-BOX
 #include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND-BUILD
 #include "Game/KT1/Core/Carry/Attachment.h"
@@ -528,6 +529,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	removedNotKilled = KT1::Core::Lifecycle::RemovedNotKilled(reclaimed, weaponDefID,
 		-CSolidObject::DAMAGE_NEGATIVE_HEALTH, -CSolidObject::DAMAGE_SELFD_EXPIRED); // KT1 hook: DS-000180
+	goesQuietly = KT1::Core::Lifecycle::GoesQuietly(removedNotKilled, weaponDefID, -CSolidObject::DAMAGE_FACTORY_KILLED);
 
 	// KT1 hook: ordinary damage and forced kills must settle the same job before STOP clears it.
 	if (auto* fac = dynamic_cast<CFactory*>(this)) {
@@ -541,6 +543,9 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	commandAI->GiveCommand(Command(CMD_STOP));
 
 	isDead = true;
+
+	// KT1 hook: REQ ECO-001 R6: a dying unit stores nothing, however long its death sequence keeps it around
+	SetStorage(0.0f);
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);
@@ -758,6 +763,8 @@ void CUnit::Update()
 			FinishSelfD();
 		}
 	}
+	if (unitDef->canKamikaze)
+		KT1UpdateKamikaze();
 }
 
 void CUnit::FinishSelfD()
@@ -1258,7 +1265,6 @@ void CUnit::SlowUpdate()
 	SlowUpdateRegen();
 
 	SlowUpdateCloak(false);
-	SlowUpdateKamikaze(fireState >= FIRESTATE_FIREATWILL);
 
 	if (moveType->progressState == AMoveType::Active)
 		DoSeismicPing(seismicSignature);
@@ -1279,55 +1285,46 @@ void CUnit::SlowUpdateWeapons()
 	}
 }
 
-void CUnit::SlowUpdateKamikaze(bool scanForTargets)
+// KT1 (parity row SP6b, Core/Lifecycle/Detonator.h): in place of the stock rule, which blew the unit up beside any enemy
+void CUnit::KT1UpdateKamikaze()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!unitDef->canKamikaze)
+	if (isDead || beingBuilt || IsStunned() || GetTransporter() != nullptr)
 		return;
 
-	// if on FAW, actively look for targets close to us
-	if (scanForTargets) {
-		constexpr decltype(&CGameHelper::GetEnemyUnits) helperFuncs[] = {CGameHelper::GetEnemyUnitsNoLosTest, CGameHelper::GetEnemyUnits};
-
-		auto& helperFunc = helperFuncs[unitDef->kamikazeUseLOS];
-		auto& targetIDs = helper->targetUnitIDs;
-
-		// NB: no code reached from here [should] call[s] GameHelper::GetEnemyUnits*(..., targetIDs) while iterating
-		for (size_t i = 0, n = helperFunc(pos, unitDef->kamikazeDist, allyteam, targetIDs); i < n; i++, assert(n == targetIDs.size())) {
-			const CUnit* target = unitHandler.GetUnitUnsafe(targetIDs[i]);
-
-			if (pos.SqDistance(target->pos) >= Square(unitDef->kamikazeDist))
-				continue;
-
-			if (!eventHandler.AllowUnitKamikaze(this, target, target->speed.dot(pos - target->pos) > 0.0f))
-				continue;
-
-			// (by default) self-destruct when target starts moving away from us, should maximize damage
-			KillUnit(nullptr, true, false, -CSolidObject::DAMAGE_KAMIKAZE_ACTIVATED);
-			return;
-		}
-	}
-
-	bool near = false;
-	bool kill = false;
-
-	switch (curTarget.type) {
-		case Target_Unit: {
-			near = (pos.SqDistance(curTarget.unit->pos) < Square(unitDef->kamikazeDist));
-			kill = (near && eventHandler.AllowUnitKamikaze(this, curTarget.unit, near));
-		} break;
-		case Target_Pos: {
-			near = (pos.SqDistance(curTarget.groundPos) < Square(unitDef->kamikazeDist));
-			kill = (near && eventHandler.AllowUnitKamikaze(this, this, near)); // weird
-		} break;
-		default: {
-		} break;
-	}
-
-	if (!kill)
+	namespace LC = KT1::Core::Lifecycle;
+	const CCommandQueue& queue = commandAI->commandQue;
+	const Command* order = queue.empty() ? nullptr : &queue.front();
+	LC::Detonator state;
+	state.ordered = (order != nullptr && order->GetID() == CMD_ATTACK && !order->IsInternalOrder());
+	state.taken = (captureProgress > 0.0f || CBuilderCaches::IsUnitBeingReclaimed(this));
+	state.holdFire = (fireState <= FIRESTATE_HOLDFIRE);
+	if (!LC::Armed(state))
 		return;
 
-	KillUnit(nullptr, true, false, -CSolidObject::DAMAGE_KAMIKAZE_ACTIVATED);
+	const float range = unitDef->kamikazeDist;
+	const auto reached = [&](const float3& at) { return LC::AtTrigger(at.x - pos.x, at.z - pos.z, range); };
+
+	bool fire = false;
+	if (state.ordered && order->GetNumParams() >= 3) {
+		fire = reached(order->GetPos(0));
+	} else if (state.ordered && order->GetNumParams() == 1) {
+		const CUnit* target = unitHandler.GetUnit(order->GetParam(0));
+		fire = (target != nullptr && target != this && !target->IsInAir() && reached(target->pos));
+	}
+	if (!fire) {
+		std::vector<int>& near = helper->targetUnitIDs;
+		if (unitDef->kamikazeUseLOS)
+			CGameHelper::GetEnemyUnits(pos, range, allyteam, near);
+		else
+			CGameHelper::GetEnemyUnitsNoLosTest(pos, range, allyteam, near);
+		fire = std::any_of(near.begin(), near.end(), [&](int id) {
+			const CUnit* u = unitHandler.GetUnitUnsafe(id);
+			return !u->IsInAir() && reached(u->pos);
+		});
+	}
+	if (fire)
+		KillUnit(nullptr, true, false, -CSolidObject::DAMAGE_KAMIKAZE_ACTIVATED);
 }
 
 
@@ -3158,6 +3155,7 @@ CR_REG_METADATA(CUnit, (
 
 	CR_MEMBER(isDead),
 	CR_MEMBER(removedNotKilled),
+	CR_MEMBER(goesQuietly),
 	CR_MEMBER(fallSpeed),
 
 	CR_MEMBER(flankingBonusMode),

@@ -98,7 +98,10 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		lua_newtable(L);
 		lua_pushstring(L, CP::NAMES[s.clip.role]); lua_setfield(L, -2, "role");
 		Num(L, "time", s.clip.time); Num(L, "seconds", clip.seconds);
-		Num(L, "play_s", clip.seconds / CP::Pace(clip, d.roleClips.playS));
+		float play = clip.seconds / CP::Pace(clip, d.roleClips.playS);
+		if (s.clip.role == CP::UNPACK)   // it lasts as long as the weapon's unpack
+			for (const WeaponDef& w : d.weapons) if (w.shot.unpack) play = w.shot.unpackS;
+		Num(L, "play_s", play);
 		Num(L, "dir", static_cast<float>(probe.clipDir));
 		lua_setfield(L, -2, "clip");
 	}
@@ -107,6 +110,7 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));
 	if (d.sensor) Bool(L, "sensor", Operating(unit));
 	if (d.shield >= 0) Bool(L, "shield_piece", ParamIs1(unit, "shield_up"));
+	if (d.shield >= 0) Bool(L, "shield_shown", pieces[d.shield]->GetScriptVisible());
 	if (d.hasShield) {   // ANM-004 v2 R5: shield.visible, shield.flash, shield.opacity, shield.impact = { n, live, age, x, y, z }
 		const auto& t = s.shield;
 		Bool(L, "shield_visible", t.visible);

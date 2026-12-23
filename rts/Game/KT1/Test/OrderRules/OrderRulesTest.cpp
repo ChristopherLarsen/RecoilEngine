@@ -158,6 +158,8 @@ KT1_CASE("ORDR-TARGETS", "what may not be reclaimed, and the engine attack-move 
 	d.Set(DefFlag::Engineer, true);      // an unarmed builder keeps the order (ORD-003 v3 R9), if it has work it can do
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);
 	d.Set(DefFlag::Reclaims, true);
+	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);   // OR9a: no player's reclaim order, no work along the way
+	d.Set(DefFlag::PatrolHelper, true);
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Fight);
 	d.Set(DefFlag::HasAccepts, true);    // the engineers' own set has a patrol and no attack
 	d.accepts = BitOf(AcceptWord::Move);
@@ -206,6 +208,8 @@ KT1_CASE("ORDR-FIRE", "fire states cycle, take a floored parameter and follow an
 	KT1_CHECK(FireFromEngine(0, 0) == FireState::Hold && FireFromEngine(1, 0) == FireState::Free);
 	KT1_CHECK(DiveWanted(true, 1, true) && !DiveWanted(true, 0, false));
 	KT1_CHECK(DiveWanted(false, 0, false) && !DiveWanted(false, 0, true));
+	KT1_CHECK(DiveClearsQueue(true, false, false) && DiveClearsQueue(false, true, false));   // OR3c: down and up
+	KT1_CHECK(!DiveClearsQueue(true, true, false) && !DiveClearsQueue(true, false, true));   // already down; Shift held
 }
 
 KT1_CASE("ORDR-SHORT", "short moves and queued moves near each other") {

@@ -61,7 +61,7 @@ std::optional<UnitAt> Unit(int id) {
 	// the movement layer picks the move and death sounds
 	const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
 	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
-	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight, layer == nullptr ? "" : layer, unit->removedNotKilled};
+	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight, layer == nullptr ? "" : layer, unit->goesQuietly};
 }
 
 bool InLos(const At& at) { return DrawSight::PosSeenBy(gu->myAllyTeam, float3(at.x, at.y, at.z)); }

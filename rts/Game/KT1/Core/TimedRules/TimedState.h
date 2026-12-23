@@ -56,6 +56,7 @@ struct ChargeSpec {
 struct UnitTimed {
 	std::vector<int32_t> classes;           // target_classes and the extra classes, as class ids
 	std::array<int32_t, MAX_UNIT_WEAPONS> weapons{};   // weapon def by weapon number - 1; 0: no weapon
+	bool pulseImmune = false;               // a commander or an aircraft: no stun pulse takes it, landed or not
 	bool crusher = false;                   // customParams.crushes
 	bool crushable = false;                 // customParams.crushable
 	float footfallAmount = 0;               // REQ CMB-017 v2: damage of one footfall; 0: not a footfaller
@@ -113,8 +114,20 @@ public:
 	virtual void SetParalyze(int32_t unit, float damage) = 0;
 	virtual void Destroy(int32_t unit, int32_t attacker) = 0;   // Spring.DestroyUnit(unit, false, false, attacker)
 	virtual void DamageUnit(int32_t unit, float damage, int32_t attacker) = 0;   // Spring.AddUnitDamage, through Doors::Damage
-	// the original's crush DamageArea also hits props: wrecks and other non-plant features within radius of (x, z), by base XZ; plants are left to PlantFall's own contact
-	virtual void DamageFeaturesInCylinder(float /*x*/, float /*z*/, float /*radius*/, float /*damage*/, int32_t /*attacker*/) {}
+	// what the sphere touches with its body, the edge inside; without bodies (tests): the base position in the sphere
+	virtual void UnitsInBlast(const float (&pos)[3], float radius, std::vector<int32_t>& out) {
+		std::vector<int32_t> near;
+		UnitsInCylinder(pos[0], pos[2], radius, near);
+		for (const int32_t u : near) {
+			float p[3];
+			if (!Position(u, p)) continue;
+			const float dx = p[0] - pos[0], dy = p[1] - pos[1], dz = p[2] - pos[2];
+			if (dx * dx + dy * dy + dz * dz <= radius * radius) out.push_back(u);
+		}
+	}
+	// the original's area damage hits props too: wrecks and other non-plant features the sphere touches; plants are left to PlantFall's own contact
+	virtual void DamageFeaturesInBlast(const float (&/*pos*/)[3], float /*radius*/, float /*damage*/, int32_t /*attacker*/) {}
+	virtual float PulseReach(int32_t /*unit*/) { return 0.0f; }                 // the stun pulse's: the range of its main gun now
 	virtual bool DamageActive() = 0;                                            // the Damage rule is live: ArmourMult below is its table, not the neutral 1.0 it answers while off
 	virtual float ArmourMult(int32_t unitDef, const char* damageType) = 0;       // DamageApi::ArmourMult (only consulted while DamageActive)
 	virtual bool StunParam(int32_t unit) = 0;                   // the rules param stun_enabled is 1
@@ -143,6 +156,7 @@ struct ChargeSlot {
 	int32_t weaponDef = 0;
 	float energy = 1;                       // World::ChargeEnergy as this charge began: drawn and pending are after it
 	float speed = 0;                        // World::ChargeSpeed as this charge began; 0: not begun
+	float rest = 0;                         // what the running tick still lacks (Economy/TickPay.h); drawn counts paid ticks only
 };
 
 struct StunLogEntry {
@@ -197,6 +211,7 @@ struct TimedState {
 	Column<int32_t> pulseProtected;         // the step pulses may stun it again (save 4)
 	Column<float> pulseOwed;                // energy its next pulse still needs (save 7)
 	Column<float> pulsePending;             // of it, asked for and not yet answered (save 7)
+	Column<float> pulseRest;                // what its running tick still lacks (save 8)
 	SortedIdList pulseCharging;             // units with pulseOwed above 0 (from it on a load)
 	std::vector<ActivePulse> pulses;        // save 4, in firing order
 	DueWheel wheel;                         // key: rule * maxUnits + unit

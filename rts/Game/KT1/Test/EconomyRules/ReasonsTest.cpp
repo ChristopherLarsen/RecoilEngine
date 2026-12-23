@@ -29,6 +29,7 @@ struct Fake: World {
 	std::map<int, std::string> tooltips{{A, "make a"}, {B, "make b"}};
 	std::vector<std::string> edits;
 	int looks = 0;
+	int open = NONE;              // the option no primary is needed for
 	int team = 1;
 	bool Builder(UnitId unit, int& def, int& out) override {
 		def = 5;
@@ -37,6 +38,7 @@ struct Fake: World {
 	}
 	std::span<const int> Options(int) override { return options; }
 	std::optional<float> Needed(UnitId) override { return need; }
+	std::optional<float> NeededFor(UnitId, int option) override { return option == open ? std::nullopt : need; }
 	bool Restricted(int def) override { return restricted.count(def) != 0; }
 	void Looked(UnitId, int, int, const std::optional<float>&) override { ++looks; }
 	int Find(UnitId, int option) override { return option == GONE ? NONE : option - A; }
@@ -95,6 +97,17 @@ KT1_CASE("ECOR-WHY-SHARE", "a builder is looked at on its share of a period, and
 	w.restricted.clear();
 	r.Pass(283, "t2", w);                        // a new restrictions table: redone at once
 	KT1_CHECK(w.Take() == std::vector<std::string>{"23 1 101 0 make b"});
+}
+
+KT1_CASE("ECOR-WHY-OPTION", "BP2c: only the options that need the lost primary go grey") {
+	Reasons::Reasons r;
+	Fake w;
+	r.Reset(Test());
+	r.Created(UNIT, true);
+	w.need = 2.0f;
+	w.open = A;
+	r.Pass(103, "t", w);
+	KT1_CHECK(w.Take() == std::vector<std::string>{"23 1 101 2 T2"});
 }
 
 KT1_CASE("ECOR-WHY-INPUTS", "the tier needed and the cap change the signature; the button's own tooltip comes back") {

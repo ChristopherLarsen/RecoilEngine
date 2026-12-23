@@ -640,3 +640,84 @@ KT1_CASE("SILO-TWO-NUKES", "SPC-003 v3 R1 (PARITY: one interceptor per strategic
 	KT1_CHECK(!a.Alive());
 	KT1_CHECK(!Hittable(a, 101, 30));
 }
+
+// the 1226 and 1227 releases' record (version 5), field by field: no flight of its own in a def or a missile
+namespace {
+struct DefV5 {
+	Def d;
+	template<class A> void Walk(A& a) {
+		a(d.silo, d.kind, d.max, d.start, d.manual, d.mobile, d.friendly, d.rmin, d.rmax, d.damage, d.radius, d.work, d.mass, d.energy, d.rate, d.firePeriod,
+			d.inner, d.outer, d.buildTime, d.charge, d.icpt, d.redirectRange, d.redirectPeriod, d.redirectOffset, d.redirectTactical, d.redirectStrategic,
+			d.abmRange, d.abmPeriod, d.abmSpeed, d.abmDamage, d.prjHealth, d.splitDamage, d.splitRadius, d.zigMu, d.autoStart, d.weaponDef);
+	}
+};
+struct MissileV5 {
+	Missile m;
+	template<class A> void Walk(A& a) {
+		a(m.kind, m.dead, m.owner, m.team, m.ally, m.def, m.x, m.y, m.z, m.sx, m.sz, m.dist, m.gx, m.gz, m.hasG, m.redirected, m.splitChild, m.orderFrame,
+			m.launchFrame, m.hitFrame, m.deadFrame, m.icpt, m.icptFrame, m.target, m.icptX, m.icptZ, m.health, m.aim, m.shot, m.engageable);
+	}
+};
+struct StateV5 {
+	State s;
+	std::vector<DefV5> defs;
+	std::map<int32_t, MissileV5> all;
+	template<class A> void Walk(A& a) {
+		a(defs, s.values, s.silos, s.queuedAt, all, s.missiles, s.allIcpt, s.interceptors, s.waves, s.redirectReady, s.asks, s.nextMissile, s.nextIcpt,
+			s.nextAsk, s.nextSerial);
+	}
+};
+}
+
+KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air flies on along the straight line") {
+	StateV5 old;
+	old.defs.resize(3);
+	old.defs[1].d.silo = true;
+	old.defs[1].d.weaponDef = 17;
+	old.defs[2].d.max = 4;
+	Missile& m = old.all[9].m;
+	m.owner = 7; m.def = 1; m.x = 800; m.launchFrame = 100; m.hitFrame = 300;
+	m.engageable[3] = 120;
+	old.all[10].m.owner = 8;
+	old.s.missiles = {9, 10};
+	old.s.silos[7] = NewSilo(old.defs[1].d, 1, 4);
+	old.s.nextSerial = 5;
+	Writer w;
+	WalkOut a(w);
+	a(old);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r, MIN_SAVE_VERSION);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	KT1_CHECK(t.defs.size() == 3 && t.defs[1].weaponDef == 17 && t.defs[2].max == 4 && !t.defs[1].flight.Set());
+	KT1_CHECK(t.all.at(9).engageable.at(3) == 120 && t.all.at(9).hitFrame == 300 && t.all.at(10).owner == 8);
+	KT1_CHECK(t.all.at(9).way.empty() && t.all.at(9).up.empty());
+	KT1_CHECK(t.silos.at(7).serial == 4 && t.nextSerial == 5);
+	Writer now;
+	WalkOut b(now);
+	b(t);
+	Reader again(now.Bytes());
+	State u;
+	WalkIn newest(again, SAVE_VERSION);
+	newest(u);
+	KT1_CHECK(newest.Ok() && again.AtEnd() && u.all.at(9).hitFrame == 300);
+}
+
+KT1_CASE("SILO-UPGRADE-FITTED", "CMD-008 v6: the last upgrade weapon switched on gives the silo; the nuke after the tactical missile replaces it") {
+	KT1_CHECK(FittedSilo({}) == -1);
+	KT1_CHECK(FittedSilo({{true, -1}, {false, 40}, {false, 41}}) == -1);
+	KT1_CHECK(FittedSilo({{true, -1}, {true, 40}, {false, 41}}) == 40);
+	KT1_CHECK(FittedSilo({{true, -1}, {true, 40}, {true, 41}}) == 41);
+}
+
+KT1_CASE("SILO-UPGRADE-TIME", "original CAiSiloBuildImpl.cpp:673-678: missile build time over the unit's build rate; no tactical time factor") {
+	Def d;
+	d.kind = static_cast<int32_t>(Kind::Tactical);
+	d.work = 700;
+	KT1_CHECK(BuildSeconds(d, 10, true, 2.0f) == 70);
+	KT1_CHECK(BuildSeconds(d, 100, true, 2.0f) == 7);   // with the tier 3 engineering suite
+	KT1_CHECK(BuildSeconds(d, 10, false, 2.0f) == 140);
+	d.buildTime = 9.0f;
+	KT1_CHECK(BuildSeconds(d, 10, false, 2.0f) == 9);
+}

@@ -64,7 +64,7 @@ void RecordGiven(std::vector<GivenWork>& given, CommandKind kind, std::span<cons
 
 // ORD-003 v3 R9: an unarmed builder keeps an attack-move as a fight order and works along it, as on a patrol
 inline bool WorksOnFight(const DefFacts& def) {
-	return !def.Armed() && def.Has(DefFlag::Engineer) && (def.Has(DefFlag::Repairs) || def.Has(DefFlag::Reclaims));
+	return !def.Armed() && def.Has(DefFlag::Engineer) && def.Has(DefFlag::PatrolHelper) && (def.Has(DefFlag::Repairs) || def.Has(DefFlag::Reclaims));
 }
 
 // a new patrol ends the job the patrol before it had chosen and not started

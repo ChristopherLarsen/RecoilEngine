@@ -12,7 +12,9 @@
 namespace KT1::Core::Exp {
 
 constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off; v5: open steps)
+constexpr uint32_t MIN_SAVE_VERSION = 4;   // DESIGN: the oldest read, the 1226 and 1227 releases'
 
+constexpr float BEAM_MIN_RANGE = 5.0f;    // PARITY:XSL0402_unit.bp MinRadius, SEnergyBallUnit.lua weaponMinRange: map units; nearer units are left alone
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_OPEN_KEYS = 0.7f;     // DESIGN: seconds of animation played at EGG_OPEN_RATE, so the opening is 6.67 s
 constexpr float EGG_PETAL_ANGLE = 1.75f;  // DESIGN: radians each petal swings out from closed
@@ -56,7 +58,7 @@ struct Hatch {   // a finished egg sinking away with its hatched unit standing b
 	int32_t unit = 0, spawn = 0, def = 0, team = 0;   // spawn 0: the hatched unit was not made; the egg still sinks
 	int32_t sinkSteps = 0;   // sink steps elapsed; removal is counted, never read back from a land static's pos.y
 	int32_t openSteps = 0;   // the opening, before the sink
-	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps, openSteps); }
+	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); a.Since(5, openSteps); }   // DESIGN: save version 5
 };
 
 struct State {
@@ -69,6 +71,7 @@ struct State {
 	std::map<int32_t, int32_t> underBy;     // aircraft under construction -> its carrier
 	std::map<int32_t, int32_t> external;    // non-flying unit under construction -> its carrier; rolls off, rides nothing
 	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); }
+	void LoadedFrom(uint32_t version);   // after a record of an older version was read
 	const Def& Of(int32_t def) const;
 	bool QueueProduct(int32_t builderDef, bool shift, bool mobileProduct) const;
 	bool IsRemnant(int32_t unit) const;

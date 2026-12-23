@@ -31,6 +31,7 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -49,6 +50,8 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -106,6 +109,23 @@ void PoseMandibles(CUnitScript* script, float degrees, bool spawn) {
 // presentation only: not sim state, not saved; after a load the first loop simply restarts its count.
 std::map<int32_t, int32_t> loopRaisedAt;
 
+// down far enough that the tip is at the model's ground
+float MissileDrop(const LocalModelPiece& missile) {
+	float drop = missile.original->maxs.y;
+	for (const S3DModelPiece* m = missile.original; m != nullptr; m = m->parent) drop += m->offset.y;
+	return drop;
+}
+
+// DESIGN: a silo killed with its missile up leaves none standing in the wreck
+void LowerMissile(int32_t id) {
+	CUnit* u = Unit(id);
+	if (u == nullptr || u->script == nullptr || !Check::MayWrite()) return;
+	for (int p = 0; p < static_cast<int>(u->script->pieces.size()); ++p) {
+		const LocalModelPiece* piece = u->script->pieces[p];
+		if (piece != nullptr && piece->original->name == "missile") u->script->MoveNow(p, 1, -MissileDrop(*piece));
+	}
+}
+
 void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& state, float fps) {
 	CUnit* u = Unit(id);
 	if (u == nullptr || u->script == nullptr) return;
@@ -117,8 +137,7 @@ void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& 
 	for (int p = 0; p < static_cast<int>(S->pieces.size()); ++p) {
 		const LocalModelPiece* piece = S->pieces[p];
 		if (piece == nullptr || piece->original->name != "missile") continue;
-		float drop = piece->original->maxs.y;   // down far enough that the tip is at the model's ground
-		for (const S3DModelPiece* m = piece->original; m != nullptr; m = m->parent) drop += m->offset.y;
+		const float drop = MissileDrop(*piece);
 		const float was = piece->GetPosition().y - piece->original->offset.y;
 		const float now = s.store >= 1 ? 0.0f : -drop * (1.0f - std::clamp(s.prog, 0.0f, 1.0f));
 		SlideDoors(S, s.store >= 1 || s.prog > 0);
@@ -174,8 +193,8 @@ void Silo::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Silo::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != SI::SAVE_VERSION) return false;
-	Core::Registry::WalkIn a(r);
+	if (version < SI::MIN_SAVE_VERSION || version > SI::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r, version);
 	a(state);
 	DefsRead();
 	return a.Ok();
@@ -187,6 +206,13 @@ void Silo::Publish(int32_t id) {
 	if (it == state.silos.end() || u == nullptr) return;
 	u->modParams["spc_silo_store"].value.emplace<float>(it->second.store);      // KT1 lint: allow direct-write the rule has no check mode
 	u->modParams["spc_silo_progress"].value.emplace<float>(it->second.prog);    // KT1 lint: allow direct-write the rule has no check mode
+	if (it->second.def < firstUpgradeDef) return;
+	const Def& d = state.Of(it->second.def);   // the order panel and the aim rings know a unit def's silo only: an upgrade's is told per unit
+	const float outer = std::max(d.radius, d.outer.r.value_or(0.0f));
+	u->modParams["spc_silo_fitted"].value.emplace<float>(static_cast<float>(d.kind) + 1.0f);   // KT1 lint: allow direct-write the rule has no check mode
+	u->modParams["spc_silo_capacity"].value.emplace<float>(d.max);                             // KT1 lint: allow direct-write the rule has no check mode
+	u->modParams["spc_silo_blast"].value.emplace<float>(outer);                                // KT1 lint: allow direct-write the rule has no check mode
+	u->modParams["spc_silo_blast_inner"].value.emplace<float>(d.inner.r.value_or(0.0f));       // KT1 lint: allow direct-write the rule has no check mode
 }
 
 bool Silo::Created(int32_t u, int32_t def) {
@@ -200,10 +226,41 @@ bool Silo::Created(int32_t u, int32_t def) {
 }
 
 void Silo::Destroyed(int32_t u) {
+	if (state.silos.count(u) != 0) LowerMissile(u);
 	state.silos.erase(u);
 	state.queuedAt.erase(u);
 	loopRaisedAt.erase(u);
 	DefenceApi::ForgetAbm(u);
+}
+
+// CMD-008 v6: as the original's enhancement scripts do, removal (and the nuke replacing the tactical missile) drops the
+// stock and the work in hand (RemoveTacticalSiloAmmo, StopSiloBuild)
+void Silo::Upgraded(int32_t id) {
+	CUnit* u = Unit(id);
+	if (u == nullptr || state.Of(u->unitDef->id).silo) return;
+	std::vector<std::pair<bool, int32_t>> byWeapon;
+	for (const CWeapon* w : u->weapons) {
+		const auto s = upgradeSilos.find({u->unitDef->id, w->weaponDef->id});
+		byWeapon.emplace_back(!w->kt1Off, s != upgradeSilos.end() ? s->second : -1);
+	}
+	const int32_t want = SI::FittedSilo(byWeapon);
+	const auto it = state.silos.find(id);
+	const int32_t have = it != state.silos.end() ? it->second.def : -1;
+	if (want == have) return;
+	if (have >= 0) {
+		state.silos.erase(it);
+		state.queuedAt.erase(id);
+		loopRaisedAt.erase(id);
+		for (const char* key : {"spc_silo_store", "spc_silo_progress", "spc_silo_fitted", "spc_silo_capacity", "spc_silo_blast", "spc_silo_blast_inner"})
+			u->modParams.erase(std::string(key));   // KT1 lint: allow direct-write the rule has no check mode
+		DropButtons(*u);
+	}
+	if (want >= 0) {
+		state.silos[id] = SI::NewSilo(state.Of(want), want, state.nextSerial++);
+		Buttons(*u, state.Of(want));
+		ShowSwitch(id);
+		Publish(id);
+	}
 }
 
 // SPC-004 R5, SPC-002: the missile is spent now, appears after the launch delay and flies
@@ -431,10 +488,11 @@ void Silo::Build(int32_t f) {   // SPC-001
 		// A restored save can have a settled grant awaiting conversion to stock.
 		if (SI::FinishWork(s, d.max)) Publish(id);
 		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr || Paused(*u)) continue;
-		const bool tactical = d.kind == static_cast<int32_t>(SI::Kind::Tactical);
-		const float T = d.buildTime ? *d.buildTime : d.work / d.rate * (tactical ? state.values.timeFactor : 1.0f);   // R3; R3a measured
+		const bool upgrade = s.def >= firstUpgradeDef;
+		const float rate = upgrade ? AbilitiesApi::BuildRate(id, d.rate) : d.rate;   // an engineering upgrade speeds it
+		const float T = SI::BuildSeconds(d, rate, upgrade, state.values.timeFactor);   // R3; R3a measured
 		const auto h = help.find(id);
-		const float nominal = T * FPS / (1.0f + (h != help.end() ? h->second / d.rate : 0.0f));   // the cost is spread over fewer frames
+		const float nominal = T * FPS / (1.0f + (h != help.end() ? h->second / rate : 0.0f));   // the cost is spread over fewer frames
 		const auto due = pending.find(s.serial);
 		const float frames = SI::WorkFrames(s, d.max, nominal, due != pending.end() ? due->second : 0.0f);
 		if (!(frames > 0)) continue;
@@ -486,6 +544,9 @@ float Progress(int unit) {
 bool Launching(int unit, float holdS) {
 	const Silo* r = Silo::Find();
 	return r != nullptr && r->Launching(unit, holdS);
+}
+void Upgraded(int unit) {
+	if (Silo* r = Silo::Find()) r->Upgraded(unit);
 }
 void Carry(int unit, float store, float progress) {
 	Silo* r = Silo::Find();

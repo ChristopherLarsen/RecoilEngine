@@ -13,6 +13,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -29,6 +30,36 @@ KT1_CASE("TERRAIN-HEIGHT-UPDATE", "05-007/013: single height vertices invalidate
 	KT1_CHECK(HeightUpdateRange(lo, hi, 8) && lo == 1 && hi == 6);
 	lo = hi = 9;
 	KT1_CHECK(!HeightUpdateRange(lo, hi, 8));
+}
+
+KT1_CASE("TERRAIN-MIP-PARTIAL", "a change of some heights leaves the same mips as making the whole map anew (late save L21165)") {
+	constexpr int N = 32, LEVELS = 4;
+	using Mips = std::vector<std::vector<float>>;
+	const auto make = [&testCase](Mips& m, int x0, int z0, int x1, int z1) {
+		for (int i = 0; i + 1 < LEVELS; ++i) {
+			const int w = N >> i;
+			ForMipPairs(x0, z0, x1, z1, i, [&](int x, int z) {
+				KT1_CHECK(x + 1 < w && z + 1 < w);
+				m[i + 1][x / 2 + z / 2 * w / 2] = (m[i][x + z * w] + m[i][x + 1 + z * w] + m[i][x + (z + 1) * w] + m[i][x + 1 + (z + 1) * w]) * 0.25f;
+			});
+		}
+	};
+	const auto flat = [] {
+		Mips m;
+		for (int i = 0; i < LEVELS; ++i) m.emplace_back((N >> i) * (N >> i), 0.0f);
+		return m;
+	};
+	for (int lo = 0; lo < N; ++lo) {
+		for (int hi = lo; hi < N; ++hi) {
+			Mips part = flat(), whole;
+			for (int z = lo; z <= hi; ++z)
+				for (int x = lo; x <= hi; ++x) part[0][x + z * N] = static_cast<float>(1 + x + z);
+			whole = part;
+			make(part, lo, lo, hi, hi);
+			make(whole, 0, 0, N - 1, N - 1);
+			KT1_CHECK(part == whole);
+		}
+	}
 }
 
 KT1_CASE("PLC-DS46-SKIRT-LEVELS-UNDEFORMABLE", "DS-000046: a skirt levels on a non-deformable map; the stock terraform job does not") {
@@ -232,20 +263,6 @@ KT1_CASE("BLD-QUEUED-ASSIST-SKIRT", "BLD-005 B2 one cell over: a generator (foot
 	KT1_CHECK(!RedirectQueuedBuild(GEN, block(1000), place(1000), GEN, block(1000), place(1000), -1));
 	KT1_CHECK(!SiteClash(block(1016), place(1016), block(1000), place(1000)));
 	KT1_CHECK(!QueuedBuildAssist(0, GEN, block(1016), place(1016), 0, GEN, block(1000), place(1000), true));
-}
-
-KT1_CASE("BLD-FOOTPRINT-REACH", "BLD-005 A: an undersized model must not pull a builder already within reach onto the site") {
-	const Half site = FootprintHalf(4, 4, 0);
-	constexpr float art = 6.93f, reach = 32;
-	KT1_CHECK(40 > reach + art);
-	KT1_CHECK(40 <= reach + ConstructionRadius(site, 40, 0, 0, art));
-	KT1_CHECK(48 == reach + ConstructionRadius(site, -48, 0, 0, art));
-	KT1_CHECK(49 > reach + ConstructionRadius(site, 49, 0, 0, art));
-	KT1_CHECK(96 > reach + ConstructionRadius(site, 96, 0, 0, art));
-	KT1_CHECK(ConstructionRadius(site, 40, 0, 0, 20) == 20);
-	KT1_CHECK(ConstructionRadius(FootprintHalf(4, 2, 1), 40, 0, 0, art) == 8);
-	KT1_CHECK(ConstructionRadius(site, 40, 40, 0, art) > 22);
-	KT1_CHECK(ConstructionRadius(site, 40, 0, 24, art) < 16);
 }
 
 KT1_CASE("BLD-P1-A", "the idle own unit goes to the nearest free spot, (1032, 1000), outside the site") {

@@ -24,7 +24,7 @@ constexpr size_t UNIT_AMT_BUFFER_ALIGN = 16;
 // smtMemBuffer, caiMemBuffer and usMemBuffer use fixed sizes so that ScriptMoveType.h,
 // BuilderCAI.h and LuaUnitScript.h stay out of Unit.h; Unit.cpp static_asserts each fit.
 constexpr size_t UNIT_SMT_BUFFER_BYTES = 376; // sizeof(CScriptMoveType)
-constexpr size_t UNIT_CAI_BUFFER_BYTES = 744; // sizeof(CBuilderCAI)
+constexpr size_t UNIT_CAI_BUFFER_BYTES = 776; // sizeof(CBuilderCAI)
 constexpr size_t UNIT_US_BUFFER_BYTES  = 352; // sizeof(CLuaUnitScript)
 constexpr size_t UNIT_OBJ_BUFFER_ALIGN = 8;
 class CScriptMoveType;
@@ -202,7 +202,7 @@ public:
 	void UpdateWeaponVectors();
 
 	void SlowUpdateWeapons();
-	void SlowUpdateKamikaze(bool scanForTargets);
+	void KT1UpdateKamikaze();
 	void SlowUpdateRegen(); // DS-000065
 	void SlowUpdateCloak(bool stunCheck);
 
@@ -516,6 +516,8 @@ public:
 	bool isDead = false;
 	// KT1 hook: DS-000180, set at its death: taken away (reclaimed, upgraded, cancelled), not killed
 	bool removedNotKilled = false;
+	// KT1 hook: set with it: removed, and with no death effect or sound (Core/Lifecycle GoesQuietly)
+	bool goesQuietly = false;
 
 	bool armoredState = false;
 

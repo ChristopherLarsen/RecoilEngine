@@ -42,3 +42,15 @@ KT1_CASE("COMMON-REACH-LEASH", "work under way goes on up to 2 x build distance;
 	KT1_CHECK(Reach::Keeps(Reach::Gap(48 + BUILD * 2, 0, builder, factory), BUILD));   // exactly 2 x holds
 	KT1_CHECK_EQ(Reach::Side(-1, 0), 0.0f);                                          // no footprint: no side
 }
+
+// The expected values are new (2026-12-22): the case used to measure to the nearest point of the footprint (48 elmos for this
+// site). The original takes the whole larger skirt side and the builder's own side: CUnitMobileBuildTask.cpp:475-488
+KT1_CASE("BLD-FOOTPRINT-REACH", "BLD-005: a builder already in reach of a site is not pulled onto it, however small the model") {
+	constexpr float reach = 32;
+	const float builder = Reach::Side(1, 1), site = Reach::Side(4, 4);   // 8 and 32 elmos: the edge is at 72
+	const float r = Reach::Radius(reach, builder, site, 0, false);
+	KT1_CHECK_EQ(reach + r, 72.0f);
+	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, Reach::Side(4, 2), 0, false), 72.0f);   // the larger side
+	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, site, 0, true), 104.0f);                // work goes on up to twice the distance
+	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, site, 54, false), 90.0f);               // 72 across, 54 up: still in reach
+}
