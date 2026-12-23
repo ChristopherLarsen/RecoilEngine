@@ -667,9 +667,12 @@ void Abilities::AurasFrame(int32_t f) {
 			CUnit* u = Doors::Living(t);
 			if (t == id || u == nullptr || u->beingBuilt || !teamHandler.AlliedTeams(src->team, u->team)) continue;
 			if (u->unitDef->IsImmobileUnit()) continue;
+			// PARITY:XSL0001_unit.bp:285,471 UnitCategory: units built by a factory, a gate or an engineer, so no commander and no
+			// energy being
+			if (DefParams::Is(*u->unitDef, "command_unit", "1") || DefParams::Is(*u->unitDef, "mch_no_gift", "1")) continue;
 			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
 			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
-			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "command_unit", "1"));
+			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "icon_cmd", "support"));   // PARITY:Blueprints.lua:883-886 a deputy is SUBCOMMANDER
 			AB::AuraBuff& b = state.auras[t];
 			setMax(*u, AB::AuraHealthDelta(u->maxHealth, b.added, d.healthMult));
 			const float baseRegen = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED);   // hp/s the unit already heals

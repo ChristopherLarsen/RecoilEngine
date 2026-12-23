@@ -57,6 +57,7 @@ private:
 	void Make(const Core::Exp::Due& d);
 	void Orders();
 	void Beam(int32_t f, Core::Exp::Live& r, const CUnit& u);
+	bool IsLand(const UnitDef& ud) const;   // the energy being may aim at it
 	float MU = 0;
 	int32_t FPS = 1;
 	std::vector<std::pair<int32_t, float>> sinkers;

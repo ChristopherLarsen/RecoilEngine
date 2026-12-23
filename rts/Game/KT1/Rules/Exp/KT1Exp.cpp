@@ -32,6 +32,7 @@
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the egg pieces are sim geometry
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -351,13 +352,23 @@ void Exp::Orders() {
 	}
 }
 
+// PARITY:SEnergyBallUnit.lua GetUnitsAroundPoint(categories.LAND ...): ground and hover units, and of the buildings only the
+// land factories and the eggs carry LAND; ships, submarines, aircraft and other buildings do not
+bool Exp::IsLand(const UnitDef& ud) const {
+	if (ud.canfly) return false;
+	const MoveDef* move = ud.pathType == -1U ? nullptr : moveDefHandler.GetMoveDefByPathType(ud.pathType);
+	if (move != nullptr) return move->speedModClass != MoveDef::Ship;
+	return state.Of(ud.id).egg != 0 || DefParams::Text(ud, "eco_code").find("FAC-LAND") != std::string::npos;
+}
+
 void Exp::Beam(int32_t f, EX::Live& r, const CUnit& u) {
 	const EX::Remnant& v = state.Of(r.def).remnant;
 	r.nextBeam = f + std::max(1, static_cast<int32_t>(std::floor(static_cast<float>(FPS) / v.rate + 0.5f)));   // DESIGN: rounds as the Lua
 	std::vector<int32_t> cand;
 	for (const int32_t t : Doors::InCylinder(u.pos.x, u.pos.z, v.range * MU)) {
 		const CUnit* x = Doors::Living(t);
-		if (x != nullptr && t != r.unit && !state.IsRemnant(t) && !x->unitDef->canfly) cand.push_back(t);   // land units, any army
+		if (x == nullptr || t == r.unit || state.IsRemnant(t) || !IsLand(*x->unitDef)) continue;   // any army
+		if (x->pos.distance(u.pos) >= EX::BEAM_MIN_RANGE * MU) cand.push_back(t);
 	}
 	if (cand.empty()) return;
 	std::sort(cand.begin(), cand.end());
