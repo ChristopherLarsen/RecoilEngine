@@ -664,6 +664,22 @@ KT1_CASE("UNITSCRIPT-AIM-STILL", "a firing tolerance of 0 accepts a turret on it
 	KT1_CHECK_EQ(TurnStep(1.0f, 1.01f, 0.02f), 1.01f);
 }
 
+KT1_CASE("UNITSCRIPT-AIM-ONE-PITCH", "a launcher that stands at one pitch is in reach of a target at any height, and on aim once its barrel stands there") {
+	constexpr float RAD = 3.14159265358979f / 180, CENTRE = 65 * RAD, TOLERANCE = 2 * RAD;
+	const auto reach = [&](float target, float range, bool one) {   // UnitScriptShots.cpp Reach, its pitch half
+		const float asked = AskedPitch(target, CENTRE, one);
+		const float pit = std::max(CENTRE - range, std::min(CENTRE + range, asked));
+		return WithinTolerance(std::fabs(asked - pit), TOLERANCE);
+	};
+	for (const float target : {-30.0f, 0.0f, 5.0f, 64.0f, 80.0f}) KT1_CHECK(reach(target * RAD, 0, true));
+	KT1_CHECK(!reach(0, 0, false));   // the fault: a level target never came to bear
+	KT1_CHECK(reach(50 * RAD, 20 * RAD, false) && !reach(0, 20 * RAD, false));   // a gun with play keeps its arc
+	// the barrel is held against its own pitch: not ready on the way up, ready there
+	const float asked = AskedPitch(0, CENTRE, true);
+	KT1_CHECK(!OnAim(0, 0, 0, asked, TOLERANCE) && !OnAim(0, 0, 60 * RAD, asked, TOLERANCE) && OnAim(0, 0, CENTRE, asked, TOLERANCE));
+	KT1_CHECK(!OnAim(10 * RAD, 0, CENTRE, asked, TOLERANCE));   // it still turns to face the target
+}
+
 KT1_CASE("UNITSCRIPT-AIM-DOWN", "a gun over its target may fire at any bearing; a level one still turns to it first") {
 	const auto Bearing = [](float yawError, float pitch) { return BearingError(yawError, pitch, std::cos(pitch)); };
 	constexpr float PI = 3.14159265358979f, RAD = PI / 180, FLOOR = 0.02f;   // the script's floor of the pitch tolerance

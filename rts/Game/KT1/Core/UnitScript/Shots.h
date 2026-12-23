@@ -199,6 +199,10 @@ inline float UpperYaw(float yaw, float centre, float upperHalf) {
 	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
 }
 
+// The pitch a gun is asked for: the target's, or its own when it stands at one pitch (Ballistics.h OnePitch), so that the
+// target's height never puts it out of reach and it is on aim once its barrel stands there
+inline float AskedPitch(float targetPitch, float centre, bool onePitch) { return onePitch ? centre : targetPitch; }
+
 // a turret on another turret: the bearing from the hull's front, as seen from the piece it stands on
 inline float CarriedYaw(float heading, float carrierYaw) { return WrapAngle(heading - carrierYaw); }
 

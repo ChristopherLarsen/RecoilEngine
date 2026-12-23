@@ -24,6 +24,22 @@ KT1_CASE("BAL-BARREL", "the shell leaves along the barrel only when the weapon a
 	KT1_CHECK(d.x == 0 && d.y == -1 && d.z == 0);
 }
 
+KT1_CASE("BAL-ONE-PITCH", "a launcher that stands at one pitch sends its shot off at that pitch, whichever way it faces") {
+	KT1_CHECK(OnePitch(true, 0));
+	KT1_CHECK(!OnePitch(false, 0));    // no stated pitch: a gun without an aim of its own, as before
+	KT1_CHECK(!OnePitch(true, 5));     // any play at all: it is aimed
+	const float up = 65 * 3.14159265f / 180, c = std::cos(up), s = std::sin(up);
+	for (const Vec barrel : {Vec{0, 0, 1}, Vec{-1, 0, 0}, Vec{0.6f, 0, -0.8f}, Vec{0.3f, 0.5f, 0.4f}, Vec{0.3f, -0.5f, 0.4f}}) {
+		const Vec d = AtPitch(barrel, c, s);
+		const float flat = std::sqrt(barrel.x * barrel.x + barrel.z * barrel.z);
+		KT1_CHECK(std::fabs(d.y - s) < 1e-6f);
+		KT1_CHECK(std::fabs(d.x - barrel.x / flat * c) < 1e-6f && std::fabs(d.z - barrel.z / flat * c) < 1e-6f);
+		KT1_CHECK(std::fabs(d.x * d.x + d.y * d.y + d.z * d.z - 1) < 1e-5f);
+	}
+	const Vec upright = AtPitch(Vec{0, 1, 0}, c, s);
+	KT1_CHECK(upright.x == 0 && upright.y == 1 && upright.z == 0);
+}
+
 KT1_CASE("BAL-BOMB", "CMB-003-K: release point from the fall; inside the threshold release; 1-2x only once the point is passed and the target is >= 0.866 ahead") {
 	// level flight at 2 per step, 20 up, gravity 0.1 per step^2: fall time 20 steps, release 40 short of the target
 	const auto p = BombDropPoint(Vec{2, 0, 0}, 0.1f, Vec{40, 0, 0}, Vec{0, 20, 0});

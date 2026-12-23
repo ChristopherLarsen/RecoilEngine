@@ -28,6 +28,18 @@ inline Vec LaunchAxis(const Vec& barrel, const Vec& solution, LaunchMode mode) {
 	return mode == LaunchMode::Barrel && pointed ? barrel : solution;
 }
 
+// A launcher that stands at one pitch: its data states the pitch and leaves it no play. PARITY: lua/sim/Weapon.lua:365-369, both
+// ends of the firing arc are TurretPitch when TurretPitchRange is 0 (XAS0306's two missile racks, 65 degrees). It bears on every
+// target its turret faces, and its shot leaves at that pitch. customParams.pitch_center and pitch_range, degrees
+inline bool OnePitch(bool centreStated, float range) { return centreStated && range <= 0; }
+// the direction that faces where the barrel does and rises at the pitch whose cosine and sine are given (from the caller: synced
+// code takes them from math::). A barrel that stands upright faces nowhere and keeps its own direction
+inline Vec AtPitch(const Vec& barrel, float cosPitch, float sinPitch) {
+	const float flat = std::sqrt(barrel.x * barrel.x + barrel.z * barrel.z);
+	if (!(flat > 1e-4f)) return barrel;
+	return Vec{barrel.x / flat * cosPitch, sinPitch, barrel.z / flat * cosPitch};
+}
+
 // ---- bombs (PARITY:BAL-BOMB) ----------------------------------------------------------------------------------------
 
 // Where to release so that a bomb falling from pos with velocity vel under gravity g lands on target. The fall time

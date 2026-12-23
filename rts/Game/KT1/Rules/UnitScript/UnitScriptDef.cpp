@@ -10,6 +10,7 @@
 #include <sstream>
 #include <utility>
 
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
@@ -373,6 +374,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.pitchRate = Rad(Param(cp, "pitch_rate", TURN));
 		w.pitchRange = Rad(Param(cp, "pitch_range", QUARTER));
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
+		w.onePitch = KT1::Core::Ballistics::OnePitch(cp.contains("pitch_center"), w.pitchRange);
 		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
 		w.rangeMin = Param(cp, "range_min", 0) * MU;
 		w.manual = def.GetWeapon(i).def->manualfire;
