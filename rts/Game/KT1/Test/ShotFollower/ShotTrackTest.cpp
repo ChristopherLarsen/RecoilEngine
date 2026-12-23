@@ -735,3 +735,35 @@ KT1_CASE("SHOTT-WEAPON-WIDTH", "a weapon's own width sets its core ribbon; none 
 		KT1_CHECK(Near(own->core.slots[i].shape[1], 3.0f * base->core.slots[i].shape[1]));
 	}
 }
+
+KT1_RATE_CASE("SHOTT-REMNANT-BEAM", "a remnant's strike is one strip in each of its two looks, end to end; without the looks or with shots off, none") {
+	Rig rig(testCase.StepsPerSecond());
+	KT1::Core::Fx::RemnantBeam beam;
+	beam.unit = 7;
+	beam.from = {10.0f, 20.0f, 30.0f};
+	beam.to = {110.0f, 5.0f, 60.0f};
+	LayRemnantBeam(rig.state, rig.In(), beam);     // the fixture's config has neither look
+	for (const NamedRibbons& n : rig.state.ribbons) KT1_CHECK_EQ(n.core.used, 0);
+	for (const char* name : {"fx8_lightning", "fx8_lightning2"}) rig.config.ribbon_looks.push_back({name, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	rig.step = 40;
+	rig.setting = Plan::Setting::None;
+	LayRemnantBeam(rig.state, rig.In(), beam);
+	KT1_CHECK_EQ(rig.Ribbons("fx8_lightning")->core.used, 0);
+	rig.setting = Plan::Setting::Short;
+	LayRemnantBeam(rig.state, rig.In(), beam);
+	for (const char* name : {"fx8_lightning", "fx8_lightning2"}) {
+		const auto& pool = rig.Ribbons(name)->core;
+		KT1_CHECK_EQ(pool.used, 1);
+		const auto& strip = pool.slots[0];
+		KT1_CHECK(strip.p0t[0] == 10.0f && strip.p0t[1] == 20.0f && strip.p1t[0] == 110.0f && strip.p1t[2] == 60.0f);
+		KT1_CHECK(Near(strip.p0t[3], rig.In().simNow) && strip.p0t[3] == strip.p1t[3]);
+		KT1_CHECK(strip.shape[0] > 0.0f && strip.shape[2] == 0.2f);
+		KT1_CHECK_EQ(strip.continued, 1.0f);
+	}
+	KT1_CHECK(rig.Ribbons("fx8_lightning")->core.slots[0].shape[0] > rig.Ribbons("fx8_lightning2")->core.slots[0].shape[0]);
+	rig.step = 45;
+	LayRemnantBeam(rig.state, rig.In(), beam);
+	const auto& two = rig.Ribbons("fx8_lightning")->core;
+	KT1_CHECK(two.used == 2 && two.slots[0].shape[3] != two.slots[1].shape[3]);
+}

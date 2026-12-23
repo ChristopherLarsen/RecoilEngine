@@ -17,6 +17,10 @@ constexpr uint32_t MIN_SAVE_VERSION = 4;   // DESIGN: the oldest read, the 1226 
 constexpr float LET_OUT_BAY = 2.0f;       // PARITY:UEL0401_script.lua:204-229: seconds the finished unit slides out (17 ahead, 3 down, at 10 a second) before the next starts
 constexpr float LET_OUT_DECK = 2.1f;      // PARITY:UAS0401_script.lua:201-211: the same for a ship let go behind its maker (21 ticks)
 constexpr float BEAM_MIN_RANGE = 5.0f;    // PARITY:XSL0402_unit.bp MinRadius, SEnergyBallUnit.lua weaponMinRange: map units; nearer units are left alone
+// What a remnant is: a glow, no model (the game's gamedata/fx_eight.lua REMNANT, its effects fx8_remnant_blue_*)
+constexpr float GLOW_HEIGHT = 20.0f;      // DESIGN (fx_eight.lua REMNANT.height): elmos over the ground
+constexpr float GLOW_BODY_S = 0.1f;       // DESIGN (fx_eight.lua REMNANT.body): seconds between two of its body
+constexpr float GLOW_BEAT_S = 1.2f;       // DESIGN (fx_eight.lua REMNANT.beat): seconds between two of its beat
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_OPEN_KEYS = 0.7f;     // DESIGN: seconds of animation played at EGG_OPEN_RATE, so the opening is 6.67 s
 constexpr float EGG_PETAL_ANGLE = 1.75f;  // DESIGN: radians each petal swings out from closed
@@ -64,6 +68,8 @@ struct Live {
 	std::optional<int32_t> until;
 	template<class A> void Walk(A& a) { a(unit, def, nextBeam, nextMove, hits, last, x, z, until); }
 };
+// one of a remnant's looks is due: every `every` steps, neighbours out of step. By the step alone, so nothing is saved
+constexpr bool GlowDue(int32_t step, int32_t unit, int32_t every) { return every <= 1 || (step + unit) % every == 0; }
 struct Hatch {   // a finished egg sinking away with its hatched unit standing beside it
 	int32_t unit = 0, spawn = 0, def = 0, team = 0;   // spawn 0: the hatched unit was not made; the egg still sinks
 	int32_t sinkSteps = 0;   // sink steps elapsed; removal is counted, never read back from a land static's pos.y

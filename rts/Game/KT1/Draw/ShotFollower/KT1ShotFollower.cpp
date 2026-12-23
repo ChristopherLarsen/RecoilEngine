@@ -98,6 +98,9 @@ void System::Start() {
 	DisplaySink::Listen<Core::Fx::ShotEnd>([this](const Core::Fx::ShotEnd& m) {
 		if (ends.size() < ENDS_MAX) ends.push_back(m);
 	});
+	DisplaySink::Listen<Core::Fx::RemnantBeam>([this](const Core::Fx::RemnantBeam& m) {
+		if (strikes.size() < ENDS_MAX) strikes.push_back(m);
+	});
 }
 
 // The next Genesis binds the new rows. Keep the hosted route and any world pass already drawn this frame.
@@ -113,6 +116,7 @@ void System::ConfigReloaded() {
 	followedWeapons = 0;
 	for (auto& row : commanderKeys) row.fill(Core::Fx::NO_KEY);
 	ends.clear();
+	strikes.clear();
 	clock = {};
 	view = nullptr;
 }
@@ -425,6 +429,7 @@ void System::Genesis(const DrawContext& ctx) {
 	ownership.settledFrame = 0;
 	if (!PreparePlan(ctx)) {
 		ends.clear();
+		strikes.clear();
 		return;
 	}
 	const bool on = Enabled();
@@ -446,6 +451,7 @@ void System::Genesis(const DrawContext& ctx) {
 		DropStains();
 		ClearFollowerView(state);
 		ends.clear();
+		strikes.clear();
 		ownership.plannedStep = -1;
 	}
 	if (!ownership.BeginPlan(step)) return;
@@ -458,6 +464,9 @@ void System::Genesis(const DrawContext& ctx) {
 		EndShot(state, in, end, world);
 	}
 	ends.clear();
+	for (const Core::Fx::RemnantBeam& strike : strikes)
+		if (Core::Fx::Sees(strike.seen, in.allyTeam, in.fullView)) LayRemnantBeam(state, in, strike);
+	strikes.clear();
 	excluded = -1;
 	Gather(ctx);
 	FollowStep(state, in, shots, weaponPointers, world);

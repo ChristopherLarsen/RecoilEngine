@@ -24,6 +24,17 @@ KT1_CASE("EXP-REMNANT", "SPC-015 v10 R7: a script removal leaves nothing; a recl
 	KT1_CHECK(s.Leaves(1, true, true) && s.Leaves(1, false, true) && !s.Leaves(1, true, false));
 }
 
+KT1_CASE("EXP-REMNANT-GLOW", "a remnant's look comes at its period, two remnants out of step, by the step alone") {
+	int32_t first = 0, second = 0, both = 0;
+	for (int32_t step = 100; step < 136; ++step) {
+		const bool a = GlowDue(step, 7, 36), b = GlowDue(step, 8, 36);
+		first += a; second += b; both += a && b;
+	}
+	KT1_CHECK(first == 1 && second == 1 && both == 0);
+	KT1_CHECK(GlowDue(5, 7, 1) && GlowDue(6, 7, 1));
+	KT1_CHECK(GLOW_BODY_S < GLOW_BEAT_S);
+}
+
 KT1_CASE("EXP-LIST", "a removed remnant's place is taken by the last; a build's slot count never goes below 0") {
 	State s;
 	for (int32_t u = 1; u <= 3; ++u) { Live r; r.unit = u; s.live.push_back(r); }
