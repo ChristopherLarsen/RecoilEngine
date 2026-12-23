@@ -107,9 +107,10 @@ void CKT1UnitScript::Created() {
 		if (d.hasRam) RamStart(f);
 		if (d.hasRadar) RadarStart(f);
 	}
+	if (d.hasLayers) LayerFrame();
 	if (d.commandUnit) HoldToTolerance(*unit);
 	state->started = true;
-	if (d.animated || d.kind == Base::Combat || d.hasRoleClips) unitScriptEngine->AddNativeInstance(this);
+	if (d.animated || d.kind == Base::Combat || d.hasRoleClips || d.hasLayers) unitScriptEngine->AddNativeInstance(this);
 }
 
 void CKT1UnitScript::NativeFrame(int f) {
@@ -142,13 +143,16 @@ void CKT1UnitScript::NativeFrame(int f) {
 			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
 		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
 		if (definition->hasFoldArm) FoldArmFrame();   // every frame: it folds before the product may leave
-		if (definition->hasRam) RamFrame(f);
-		if (definition->hasRadar) RadarFrame(f);
+		if (!Upgraded()) {   // their pieces are the clip's
+			if (definition->hasRam) RamFrame(f);
+			if (definition->hasRadar) RadarFrame(f);
+		}
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
 		FireSpins();    // every frame too: a sleeping unit's salvo must start and stop its barrels
 	}
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait);
 	if (definition->vtol.Twin()) FollowCheeks();
+	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!s.aims.empty()) PollAims(f);
 }
 
@@ -323,7 +327,7 @@ void CKT1UnitScript::PitchUpdated(int piece, float angle) {
 void CKT1UnitScript::AimPose(int f) {
 	constexpr float LID = 1.4f, LID_SPEED = 4;   // DESIGN: the lid's turn; the unpack and repack times are per weapon (ShotDef)
 	State& s = *state;
-	s.lockMotion = false;
+	s.lockMotion = Waking();
 	for (size_t i = 0; i < s.shots.size(); ++i) {
 		const WeaponDef& w = definition->weapons[i];
 		if (i < s.unit.W.size() && s.unit.W[i].charging && US::ChargeExpired(s.shots[i], f)) {
@@ -383,7 +387,7 @@ float CKT1UnitScript::NextSleep(int f) {
 }
 
 void CKT1UnitScript::AnimFinished(AnimType type, int piece, int axis) {
-	if (!definition->hasRadar || state->dead || axis != 1) return;
+	if (!definition->hasRadar || state->dead || axis != 1 || Upgraded()) return;
 	const UA::RadarSaved& r = state->radar;
 	const bool waits = (type == AMove && r.s.wait == UA::DW_MOVE) || (type == ATurn && r.s.wait == UA::DW_TURN);
 	if (waits && r.pieces[r.s.waitSlot] == piece) RadarAdvance(gs->GetLuaSimFrame(), false);
@@ -416,6 +420,8 @@ void CKT1UnitScript::BayDoors(bool open) {
 	namespace NP = KT1::Core::UnitScript;
 	const auto& bay = definition->bay;
 	const float a = open ? bay.angle : 0.0f;
+	state->layers.bay = open;
+	if (definition->hasLayers && (definition->layers.Moves(UA::LayerClips::LAND, bay.left) || definition->layers.Moves(UA::LayerClips::OPEN, bay.left))) return;
 	if (bay.left >= 0) Turn(bay.left, 2, NP::BAY_DOOR_SPEED, a);
 	if (bay.right >= 0) Turn(bay.right, 2, NP::BAY_DOOR_SPEED, -a);
 }

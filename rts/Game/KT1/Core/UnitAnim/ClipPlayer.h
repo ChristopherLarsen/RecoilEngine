@@ -29,6 +29,7 @@ struct Track {
 };
 struct Clip {
 	float seconds = 0;
+	bool loop = false;                      // the file's own word; the build roles do not ask it
 	std::vector<Track> tracks;
 	bool Active() const { return seconds > 0 && !tracks.empty(); }
 };

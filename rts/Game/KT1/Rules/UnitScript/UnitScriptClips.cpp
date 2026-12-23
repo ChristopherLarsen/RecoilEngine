@@ -54,10 +54,13 @@ void CKT1UnitScript::ClipFrame() {
 	const CP::Clip& clip = set.clips[role];
 	const float before = h.time;
 	const float step = CP::Pace(clip, set.playS) / GAME_SPEED;
-	const bool building = s.building && !unit->beingBuilt;
+	const bool building = s.building && !unit->beingBuilt && !Upgraded();   // the Upgrade clip has the arms
 	switch (role) {
 		case CP::BUILD_OPEN:
-			if (building) CP::StepOnce(h, clip, step, true);
+			if (building && definition->foldsWhenPaused && KT1::Doors::Paused(*unit)) {
+				constexpr float SLOW = 0.25f;   // PARITY: CConstructionStructureUnit.lua OnPaused, the rate
+				CP::StepOnce(h, clip, step * SLOW, false);
+			} else if (building) CP::StepOnce(h, clip, step, true);
 			else if (h.time > 0.0f && (!set.aims || ArmsAreHome())) CP::StepOnce(h, clip, step, false);
 			break;
 		case CP::BUILD_LOOP:   // a pause stops it, a stall does not; an upgrade does not play it
@@ -74,7 +77,7 @@ void CKT1UnitScript::ClipFrame() {
 			}
 			// a silo's launch goes by its order, not by the weapon's aim: its clip opens with the launch door
 			if (definition->launchDoor && unit->unitDef->IsImmobileUnit()) share = std::max(share, s.func.s.doorOpen);
-			CP::Approach(h, clip, share, unpackS > 0.0f ? clip.seconds / (unpackS * GAME_SPEED) : clip.seconds);
+			CP::Approach(h, clip, share, clip.seconds / ((unpackS > 0.0f ? unpackS : UA::Function::OpenSeconds(s.func.d)) * GAME_SPEED));
 			break;
 		}
 		default: break;

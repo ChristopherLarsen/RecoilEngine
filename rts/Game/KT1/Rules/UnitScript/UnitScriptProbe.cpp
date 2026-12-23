@@ -105,6 +105,19 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		Num(L, "dir", static_cast<float>(probe.clipDir));
 		lua_setfield(L, -2, "clip");
 	}
+	if (d.hasLayers) {   // the clips beside it: layers = { Reload = { time, seconds, live } ... }, layer_hidden = bits
+		namespace LC = KT1::Core::UnitAnim::LayerClips;
+		lua_newtable(L);
+		for (int role = 0; role < LC::N_ROLE && !s.layers.layers.empty(); ++role) {
+			if (!d.layers.Has(role)) continue;
+			lua_newtable(L);
+			Num(L, "time", s.layers.layers[role].time); Num(L, "seconds", d.layers.clips[role].seconds);
+			Bool(L, "live", s.layers.layers[role].live);
+			lua_setfield(L, -2, LC::NAMES[role]);
+		}
+		lua_setfield(L, -2, "layers");
+		Num(L, "layer_hidden", static_cast<float>(s.layers.hidden));
+	}
 	Num(L, "visible", s.work.w.visible); Num(L, "yaw", s.work.w.yawDeg);
 	if (s.work.w.hasRel) Num(L, "rel_t0", s.work.w.relT0);
 	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));

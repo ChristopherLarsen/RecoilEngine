@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/UnitAnim/DeathClip.h"
 #include "Game/KT1/Core/UnitAnim/FoldArm.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
+#include "Game/KT1/Core/UnitAnim/LayerClips.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Misc.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
@@ -86,6 +87,7 @@ public:
 	static constexpr size_t WRECK_POSE_EACH = 6;
 	std::vector<float> WreckPose() const;   // what a death clip leaves its wreck: x, y, z, then the three turns, by piece; empty: none
 	bool ProductBay(float3& at, bool& open) const;   // UnitScriptClips.cpp: UnitScriptApi.h, ProductBay
+	int LetOut(const CUnit& product);   // UnitScriptLayers.cpp: UnitScriptApi.h, LetOut
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
@@ -152,6 +154,11 @@ private:
 		KT1::Core::UnitScript::WalkClips::Set clips;   // the model's own walk and turns, for the generic leg cycle
 		KT1::Core::UnitAnim::ClipPlayer::Set roleClips;   // the model's own clips for a job (construction, death)
 		bool hasRoleClips = false;
+		KT1::Core::UnitAnim::LayerClips::Set layers;   // the clips that run beside it
+		bool hasLayers = false;
+		bool foldsWhenPaused = false;     // an Arachnid engineering station closes slowly while its work is paused
+		int reloadWeapon = 0;             // the weapon whose salvo starts the Reload clip
+		std::vector<int> carried, clamps;  // its customParams fired_pieces: the missiles that go as it fires, and what holds each (-1: nothing)
 		KT1::UnitScripts::ClipWalk walk;
 		int productPad = -1;              // a mobile factory's build point, in a bay its BuildOpen clip opens; -1: it has no bay
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
@@ -210,6 +217,7 @@ private:
 		KT1::Core::UnitAnim::FoldArm::Track foldArm;   // saved
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
+		KT1::Core::UnitAnim::LayerClips::State layers;   // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
@@ -224,6 +232,7 @@ private:
 	static void ReadAimWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadRoleClips(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadLayers(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
 
 	void Bind();
@@ -268,7 +277,21 @@ private:
 	bool ArmsAreHome();
 	void AimArm(int piece, int axis, float speed, float angle);
 	float ClipArmBase(int piece, int axis) const;
-	bool ClipOwns(int piece) const { return definition->hasRoleClips && definition->roleClips.Owns(piece); }
+	bool ClipOwns(int piece) const {
+		return (definition->hasRoleClips && definition->roleClips.Owns(piece)) || (definition->hasLayers && definition->layers.Owns(piece));
+	}
+	// UnitScriptLayers.cpp
+	void LayerFrame();
+	void LayerStart();
+	bool LayerWants(int role) const;
+	bool LayerDown() const;
+	void LayerPose(int role, bool stays);
+	float LayerBase(int role, const KT1::Core::UnitAnim::ClipPlayer::Track& t) const;
+	void ReloadFired(int weapon);
+	void ReloadStep();
+	void ShowCarried();
+	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
+	bool Waking() const;     // it stands still while it rises
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);

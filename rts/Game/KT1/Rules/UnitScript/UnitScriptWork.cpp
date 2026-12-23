@@ -232,7 +232,7 @@ void CKT1UnitScript::MiscTick(int f) {
 		constexpr int WEAVE_S = 6;   // DESIGN: work.lua, a 6 s weave
 		UA::Misc::Cranes(d.craneYaw, d.craneArm, DockBusy(), math::sin(float(f) * 2 * PI / (WEAVE_S * GAME_SPEED)), cr, calls);   // DESIGN: a full turn
 	}
-	if (d.upgrade) {   // ANM-003 R6: the change's completion matches the upgrade's progress
+	if (d.upgrade && !d.layers.Has(UA::LayerClips::UPGRADE)) {   // the model's own clip moves that piece itself. ANM-003 R6: the change's completion matches the upgrade's progress
 		UA::Misc::Upgrade(d.upgradePiece, StructureUpgrade(unit), s.unit.h, calls);
 	}
 	if (d.sensor) {
@@ -370,7 +370,7 @@ void CKT1UnitScript::RamStart(int f) {
 void CKT1UnitScript::RamFrame(int f) {
 	if (unit->isDead || f < state->ram.s.wakeAt) return;
 	std::vector<UA::RamCall> calls;
-	UA::Ram::Step(state->ram.s, f, unit->beingBuilt, FRAME_MS, calls);
+	UA::Ram::Step(state->ram.s, f, unit->beingBuilt || !Operating(unit), FRAME_MS, calls);   // PARITY: UEB1103_script.lua OnProductionPaused, it stops while off
 	RamIssue(calls, f);
 }
 void CKT1UnitScript::RamIssue(const std::vector<UA::RamCall>& calls, int f) {
