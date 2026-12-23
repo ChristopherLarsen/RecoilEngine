@@ -1972,9 +1972,7 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 
 		const auto& bin = mdlRenderer.GetObjectBin(i);
 
-		static vector<const ObjType*> beingBuilt;
 		bool textured = false; // KT1 hook: a type none of whose units need its texture binds nothing
-		beingBuilt.clear();
 
 		for (auto* o : bin) {
 			if (!ShouldDrawUnitShadow(o))
@@ -1986,25 +1984,18 @@ void CUnitDrawerGL4::DrawObjectsShadow(int modelType) const
 				continue;
 			}
 
-			if (o->beingBuilt && o->unitDef->showNanoFrame) {
-				beingBuilt.emplace_back(o);
-				continue;
-			}
+			// KT1 parity (RR-19): a unit under construction casts its whole shadow, as it is drawn (no wire and flat stages)
 
 			smv.AddToSubmission(o);
 			textured = true;
 		}
 
-		if (batch && !textured && beingBuilt.empty())
+		if (batch && !textured)
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
 		smv.Submit(GL_TRIANGLES, false);
 		if (!batch) drawPlain(); // type by type, as before
-
-		for (auto* o : beingBuilt) {
-			DrawUnitModelBeingBuiltShadow(o, false);
-		}
 
 		CModelDrawerHelper::modelDrawerHelpers[modelType]->UnbindShadowTex();
 	}
@@ -2056,7 +2047,8 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 		beingBuilt.clear();
 
 		for (auto* o : visible) {
-			if (o->beingBuilt && o->unitDef->showNanoFrame && !kt1Shaded) { // KT1 hook: D06b: ours whole, as the Lua material
+			// KT1 hook: D06b: ours whole, as the Lua material; RR-19: whole in the water too
+			if (o->beingBuilt && o->unitDef->showNanoFrame && !kt1Shaded && !drawReflection && !drawRefraction) {
 				beingBuilt.emplace_back(o);
 				continue;
 			}
