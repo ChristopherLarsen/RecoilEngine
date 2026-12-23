@@ -28,6 +28,7 @@ struct Body {
 	Ord::DefFacts def;
 	int32_t ally = 0;
 	bool alive = true, seen = true, holds = false, line = true;
+	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
 	bool primary = true;          // weapon 1 takes it as a target
 	int32_t rank = 0;             // as a target
@@ -149,9 +150,9 @@ public:
 	void Seen(int32_t ally, std::vector<SeenUnit>& out) override {
 		++seenAsks;
 		for (const auto& [id, b] : bodies)
-			if (b.ally != ally && b.alive && b.seen) out.push_back({id, b.x, b.z});
+			if (b.ally != ally && b.alive && SightOf(ally, id) != Sight::None) out.push_back({id, b.x, b.z});
 	}
-	bool SeesNow(int32_t, UnitId e) override { return At(e).seen; }
+	Sight SightOf(int32_t, UnitId e) override { return At(e).seen ? Sight::Seen : At(e).radar; }
 
 	void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) override {
 		for (const auto& [id, b] : bodies)

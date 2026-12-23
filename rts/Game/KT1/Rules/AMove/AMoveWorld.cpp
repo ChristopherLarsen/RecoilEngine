@@ -51,11 +51,15 @@ constexpr char SPEED_KEY[] = "maxWantedSpeed";   // DESIGN: the move type's memb
 
 CUnit* U(int32_t id) { return (id < 0) ? nullptr : unitHandler.GetUnit(id); }
 
-// Seen as GG.Int.state says "seen": the sight bit, once the game's intel rule has taken the unit over (the bit's mask).
-// A unit intel has not decided yet is not seen, though the engine's own sight may already hold it.
-bool Sees(const CUnit& u, int32_t ally) {
-	constexpr uint8_t DECIDED_AND_SEEN = LOS_INLOS | LOS_INLOS_MASK;
-	return ally >= 0 && (u.losStatus[ally] & DECIDED_AND_SEEN) == DECIDED_AND_SEEN;
+// Seen as GG.Int.state says "seen": the sight bit, once the game's intel rule has taken the unit over (the bit's mask);
+// a contact the same way by the radar bit, which sonar sets too. What intel has not decided yet does not count, though
+// the engine's own sight may already hold it.
+CA::Sight SightBy(const CUnit& u, int32_t ally) {
+	if (ally < 0) return CA::Sight::None;
+	const auto has = [bits = u.losStatus[ally]](uint8_t bit) { return (bits & bit) == bit; };
+	if (has(LOS_INLOS | LOS_INLOS_MASK)) return CA::Sight::Seen;
+	if (!has(LOS_INRADAR | LOS_INRADAR_MASK)) return CA::Sight::None;
+	return has(LOS_PREVLOS) ? CA::Sight::SeenBefore : CA::Sight::Blip;   // the guns' test (SupComTargeting.cpp SeenEver)
 }
 
 CA::Engaged Of(const Core::Targeting::Engagement& e) { return {e.found, e.reach, e.rank}; }
@@ -141,7 +145,7 @@ bool EnginePort::BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& ra
 void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
 	SCOPED_TIMER("KT1::AMove::Seen");
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (u->allyteam == ally || u->isDead || Fakes::Is(u) || !Sees(*u, ally)) continue;
+		if (u->allyteam == ally || u->isDead || Fakes::Is(u) || SightBy(*u, ally) == CA::Sight::None) continue;
 		out.push_back({u->id, u->pos.x, u->pos.z});
 	}
 	std::sort(out.begin(), out.end(), [](const CA::SeenUnit& a, const CA::SeenUnit& b) { return a.id < b.id; });
@@ -152,9 +156,9 @@ Core::MatchStart::NoRush EnginePort::PickArea(UnitId unit) {
 	return u != nullptr ? MatchStartApi::NoRushOf(u->team) : Core::MatchStart::NoRush{};
 }
 
-bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
+CA::Sight EnginePort::SightOf(int32_t ally, UnitId enemy) {
 	const CUnit* u = U(enemy);
-	return u != nullptr && !u->isDead && Sees(*u, ally);
+	return u != nullptr && !u->isDead ? SightBy(*u, ally) : CA::Sight::None;
 }
 
 // Spring.GetUnitsInCylinder (by mid position), then the Lua's tests: same army, finished, not the builder

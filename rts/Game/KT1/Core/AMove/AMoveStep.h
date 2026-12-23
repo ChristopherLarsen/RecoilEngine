@@ -39,6 +39,13 @@ struct EngagedPair {
 	Engaged primary;                 // weapon 1
 	Engaged any;                     // the best of all weapons
 };
+// what an army knows of an enemy. The numbers are the trace's: 0 and 1 are the no and yes of its older rows
+enum class Sight : uint8_t {
+	None = 0,                        // no contact now
+	Seen = 1,                        // in sight now
+	SeenBefore = 2,                  // on radar or sonar only; its kind is known from before
+	Blip = 3                         // on radar or sonar only and never seen: its kind is not known
+};
 struct Friend {                      // a finished unit of the same army, not the builder itself
 	UnitId id = Orders::NO_UNIT;
 	float x = 0, z = 0;
@@ -69,9 +76,9 @@ public:
 	virtual EngagedPair Engage2(UnitId unit, UnitId target) = 0;    // no line of fire test
 	virtual bool BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& rank) = 0;   // false: no weapon may take it
 
-	// what an army sees
-	virtual void Seen(int32_t ally, std::vector<SeenUnit>& out) = 0;      // the enemies it sees now, ascending id
-	virtual bool SeesNow(int32_t ally, UnitId enemy) = 0;
+	// what an army sees or has on radar or sonar
+	virtual void Seen(int32_t ally, std::vector<SeenUnit>& out) = 0;      // the enemies whose SightOf is not None, ascending id
+	virtual Sight SightOf(int32_t ally, UnitId enemy) = 0;
 	virtual MatchStart::NoRush PickArea(UnitId /*unit*/) { return {}; }      // DS-000268: its army's no-rush circle while one runs
 
 	// the builder step's search, within `radius` of (x, z)
@@ -131,7 +138,7 @@ void EndTask(Walker& w, UnitId unit);          // takes off the speed cap, clear
 void UnitDestroyed(Walker& w, UnitId unit);    // the units attacking it are due at once; its own task ends
 // after the unit turn: the attack-moves started this step to one point share the slowest member's speed
 void CapGroups(Walker& w);
-// ord_orders.lua Pick: over the enemies seen in the strip round the remaining route from (x, z) or the resume point
+// ord_orders.lua Pick: over the enemies seen or on radar in the strip round the remaining route from (x, z) or the resume point
 Choice PickEnemy(Walker& w, UnitId unit, float x, float z);
 // An armed builder on attack-move repairs damaged friends, else reclaims wrecks, near its route and in its sight: one
 // step ahead of the order. True when one was put there.

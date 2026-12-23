@@ -15,6 +15,7 @@ namespace KT1::Core::AMove {
 namespace {
 	// PARITY:faf-re CUnitPatrolTask.cpp:642, 671, 679: what the squared distance of a job is multiplied by
 	constexpr float REPAIR_WEIGHT = 2.0f, OBJECT_WEIGHT = 1.0f, ENEMY_WEIGHT = 0.5f;
+	constexpr int32_t BLIP_GROUP = 2;   // DESIGN: PickKey's group of a contact never seen
 
 	float DistSq(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
 
@@ -27,7 +28,7 @@ namespace {
 		w.state.seen.Build(ally, w.scratch.seen);
 	}
 
-	// scratch.strip: the enemies seen now within g of the route ahead of (ax, az), ascending
+	// scratch.strip: the enemies seen or on radar now within g of the route ahead of (ax, az), ascending
 	void StripEnemies(Walker& w, UnitId unit, Route& route, float ax, float az, float g, int32_t ally) {
 		std::vector<UnitId>& strip = w.scratch.strip;
 		StripCandidates(route, ax, az, ShapeFor(g, w.params), w.state.seen, ally, w.scratch.visited, strip);
@@ -35,45 +36,49 @@ namespace {
 		const MatchStart::NoRush area = w.port.PickArea(unit);   // DS-000268
 		const auto out = std::remove_if(strip.begin(), strip.end(), [&](UnitId e) {
 			float ex = 0, ez = 0;
-			return !(w.port.Position(e, ex, ez) && area.Contains(ex, ez) && RouteNear(route, ex, ez, ax, az, g) && w.port.SeesNow(ally, e));
+			return !(w.port.Position(e, ex, ez) && area.Contains(ex, ez) && RouteNear(route, ex, ez, ax, az, g) && w.port.SightOf(ally, e) != Sight::None);
 		});
 		strip.erase(out, strip.end());
 		std::sort(strip.begin(), strip.end());
 	}
 
-	// the best armed threat of the strip: weapon 1's targets first, then rank, then distance, then id
-	Choice PickThreat(Walker& w, UnitId unit, float x, float z) {
+	// the best armed threat of the strip: weapon 1's targets first, then rank, then distance, then id. PARITY:OR1c
+	// (faf-re Unit.cpp:15017-15033, CAiAttackerImpl.cpp:967-990): a radar contact counts too; one never seen may be
+	// anything, so it is taken unasked whether it is armed, behind every enemy whose kind is known
+	Choice PickThreat(Walker& w, UnitId unit, float x, float z, int32_t ally) {
 		Choice choice;
 		// a pointer-only escort's pointer can take a target but deals no damage: it halts (PickHarmless), never fights
 		if (w.port.Facts(unit).Has(Orders::DefFlag::PointerOnly)) return choice;
 		PickKey best;
 		for (const UnitId e : w.scratch.strip) {
-			if (!w.port.Facts(e).Armed()) continue;
+			const bool blip = w.port.SightOf(ally, e) == Sight::Blip;
+			if (!blip && !w.port.Facts(e).Armed()) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
 			const bool have = choice.target != Orders::NO_UNIT;
 			if (have) {   // one whose best possible key cannot beat the pick so far is not asked further
 				int32_t group = 0, rank = 0;
-				if (!w.port.BestKey(unit, e, group, rank) || !Beats({group, rank, dd}, best)) continue;
+				if (!w.port.BestKey(unit, e, group, rank)) continue;
+				if (!Beats(blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{group, rank, dd}, best)) continue;
 			}
 			const EngagedPair both = w.port.Engage2(unit, e);
 			const Engaged& by = both.primary.can ? both.primary : both.any;
 			if (!by.can) continue;
-			const PickKey key{both.primary.can ? 0 : 1, by.rank, dd};
+			const PickKey key = blip ? PickKey{BLIP_GROUP, 0, dd} : PickKey{both.primary.can ? 0 : 1, by.rank, dd};
 			if (!have || Beats(key, best)) {
 				choice.target = e;
+				choice.primary = both.primary.can;
 				best = key;
 			}
 		}
-		choice.primary = choice.target != Orders::NO_UNIT && best.group == 0;
 		return choice;
 	}
 
 	// the nearest unarmed enemy in sight that the unit could hit; never for an aircraft. A pointer-only escort
 	// (11-129) instead halts for the nearest armed enemy within its halt radius that its pointer can take, so the
 	// tick's harmless answer puts it in Mode::Halt at its own place rather than driving on ahead of the army
-	UnitId PickHarmless(Walker& w, UnitId unit, float x, float z) {
+	UnitId PickHarmless(Walker& w, UnitId unit, float x, float z, int32_t ally) {
 		const Orders::DefFacts& def = w.port.Facts(unit);
 		if (def.Air()) return Orders::NO_UNIT;
 		const bool escort = def.Has(Orders::DefFlag::PointerOnly);
@@ -82,7 +87,7 @@ namespace {
 		UnitId harmless = Orders::NO_UNIT;
 		float best = 0;
 		for (const UnitId e : w.scratch.strip) {
-			if (w.port.Facts(e).Armed() != escort) continue;
+			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Facts(e).Armed() != escort) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
@@ -108,8 +113,8 @@ Choice PickEnemy(Walker& w, UnitId unit, float x, float z) {
 	if (w.state.seen.All(ally).empty() || g <= 0) return {};
 	const Resume& resume = w.state.resume[slot];
 	StripEnemies(w, unit, w.state.route[slot], resume.set ? resume.x : x, resume.set ? resume.z : z, g, ally);
-	Choice choice = PickThreat(w, unit, x, z);
-	if (choice.target == Orders::NO_UNIT) choice.harmless = PickHarmless(w, unit, x, z);
+	Choice choice = PickThreat(w, unit, x, z, ally);
+	if (choice.target == Orders::NO_UNIT) choice.harmless = PickHarmless(w, unit, x, z, ally);
 	return choice;
 }
 

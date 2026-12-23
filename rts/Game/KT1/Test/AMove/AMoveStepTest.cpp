@@ -216,6 +216,61 @@ KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in
 	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).harmless, Ord::NO_UNIT);
 }
 
+KT1_RATE_CASE("AM-RADAR-FIGHT", "OR1c: a contact never seen is fought, armed or not; one known to be unarmed is driven past; without a contact nothing is") {
+	struct { Ord::DefFacts def; Sight radar; Mode mode; } const cases[] = {
+		{Soldier(), Sight::Blip, Mode::Fight},       {Worker(), Sight::Blip, Mode::Fight},
+		{Soldier(), Sight::SeenBefore, Mode::Fight}, {Worker(), Sight::SeenBefore, Mode::Route},
+		{Soldier(), Sight::None, Mode::Route},       {Worker(), Sight::None, Mode::Route},
+	};
+	for (const auto& c : cases) {
+		Run run;
+		run.world.Add(1, 0, 0, Soldier());
+		Body& enemy = run.world.Add(2, 140, 0, c.def, 1);
+		enemy.seen = false;
+		enemy.radar = c.radar;
+		run.Start(1, 1000, 0);
+		run.Step();
+		KT1_CHECK(run.ModeOf(1) == c.mode);
+		KT1_CHECK_EQ(run.TargetOf(1), c.mode == Mode::Fight ? 2 : Ord::NO_UNIT);
+		if (c.mode != Mode::Fight) continue;
+		run.world.At(2).seen = true;                 // it comes into sight: the fight goes on, whatever it is
+		run.Steps(3 * run.params.tick);
+		KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	}
+}
+
+KT1_RATE_CASE("AM-RADAR-LAST", "OR1c: a contact never seen comes behind every enemy of a known kind; of two such the nearer") {
+	for (const bool first : {true, false}) {         // offered before the seen one and after it
+		const int blip = first ? 2 : 4, known = first ? 4 : 2;
+		Run run;
+		run.world.Add(1, 0, 0, Soldier());
+		Body& near = run.world.Add(blip, 100, 0, Soldier(), 1);
+		near.seen = false;
+		near.radar = Sight::Blip;
+		Body& far = run.world.Add(known, 500, 0, Soldier(), 1);
+		far.primary = false;                         // only another weapon takes it, at the last rank
+		far.rank = 9;
+		Body& third = run.world.Add(5, 90, 0, Soldier(), 1);
+		third.seen = false;
+		third.radar = Sight::Blip;
+		third.rank = 3;                              // its rank would tell its kind: it counts for nothing
+		run.Start(1, 1000, 0);
+		Walker w = run.W();
+		Choice c = PickEnemy(w, 1, 0, 0);
+		KT1_CHECK_EQ(c.target, known);
+		KT1_CHECK(!c.primary);
+		far.radar = Sight::SeenBefore;               // known from before is known
+		far.seen = false;
+		++w.now;
+		KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).target, known);
+		far.alive = false;
+		++w.now;
+		c = PickEnemy(w, 1, 0, 0);
+		KT1_CHECK_EQ(c.target, 5);
+		KT1_CHECK(c.primary);                        // weapon 1 still leads the fight
+	}
+}
+
 KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place for an armed enemy within its halt radius, never fights; with the enemy outside it drives on") {
 	Run run;
 	run.world.Add(1, 0, 0, Escort());
