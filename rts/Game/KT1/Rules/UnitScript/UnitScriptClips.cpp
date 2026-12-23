@@ -19,10 +19,12 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 
 using namespace KT1::UnitScripts;
 namespace UA = KT1::Core::UnitAnim;
 namespace CP = KT1::Core::UnitAnim::ClipPlayer;
+namespace US = KT1::Core::UnitScript;
 
 namespace {
 constexpr int X = 0, Y = 1;   // DESIGN: the engine's axes
@@ -62,6 +64,19 @@ void CKT1UnitScript::ClipFrame() {
 			CP::StepLoop(h, clip, step, building && !KT1::Doors::Paused(*unit) && !KT1::EcoFrameApi::Upgrading(unit->id));
 			break;
 		case CP::BUILD_PROGRESS: CP::Follow(h, clip, unit->buildProgress); break;
+		case CP::UNPACK: {   // PARITY: DefaultProjectileWeapon.lua WeaponUnpackingState and WeaponPackingState play the one clip on and back
+			float share = 0.0f, unpackS = 0.0f;
+			for (size_t i = 0; i < s.shots.size(); ++i) {
+				const US::ShotDef& shot = definition->weapons[i].shot;
+				if (!shot.unpack) continue;
+				share = std::max(share, s.shots[i].deploy);
+				unpackS = std::max(unpackS, shot.unpackS);
+			}
+			// a silo's launch goes by its order, not by the weapon's aim: its clip opens with the launch door
+			if (definition->launchDoor && unit->unitDef->IsImmobileUnit()) share = std::max(share, s.func.s.doorOpen);
+			CP::Approach(h, clip, share, unpackS > 0.0f ? clip.seconds / (unpackS * GAME_SPEED) : clip.seconds);
+			break;
+		}
 		default: break;
 	}
 	if (h.posed && h.time == before) return;

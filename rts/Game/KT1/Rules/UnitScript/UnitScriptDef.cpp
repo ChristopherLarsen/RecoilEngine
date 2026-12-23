@@ -381,6 +381,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.shot.unpackS = std::max(0.0f, Param(cp, "unpack_s", w.shot.unpackS));   // PARITY: the unpack clip's length over its rate
 		w.shot.unpack = w.shot.unpacksMoving = Param(cp, "unpacks", 0) > 0;   // for a model descriptor without the unpack flag
 		w.shot.repackS = std::max(0.0f, Param(cp, "repack_s", w.shot.repackS));   // PARITY: the weapon's repack timeout
+		w.hideFired = Param(cp, "hide_muzzle", 0) > 0;
 		w.shot.again = US::ChargeEverySalvo(w.shot.charge);
 		const auto fx = cp.find("fx_muzzle");
 		if (fx != cp.end()) w.effect = fx->second;

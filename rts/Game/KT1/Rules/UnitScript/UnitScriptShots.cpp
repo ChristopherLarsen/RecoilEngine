@@ -287,6 +287,8 @@ void CKT1UnitScript::Shot(int weapon) {
 	std::vector<int> list;
 	US::Kicked(w->order, w->barrelCount, s.shots, list, w->muzzles.empty() ? 1 : gun->projectilesPerShot);   // one muzzle: one kick
 	ProbeKicks(weapon, list);
+	if (w->hideFired)
+		for (const int k : list) if (k < static_cast<int>(w->barrels.size())) SetVisibility(w->barrels[k], false);
 	if (!w->kicks) return;
 	// The deadline has already been set, including speed modifiers. A buff
 	// triggered by this event may have changed the next cycle's base time.
@@ -296,6 +298,15 @@ void CKT1UnitScript::Shot(int weapon) {
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
 		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel, reload);
+	}
+}
+
+// PARITY:lua DefaultProjectileWeapon: RackBones HideMuzzle, RackSalvoFireReadyState shows every muzzle again
+void CKT1UnitScript::ShowReloaded() {
+	for (size_t i = 0; i < definition->weapons.size() && i < unit->weapons.size(); ++i) {
+		const WeaponDef& w = definition->weapons[i];
+		if (!w.hideFired || unit->weapons[i]->salvoLeft > 0 || unit->weapons[i]->reloadStatus > gs->frameNum) continue;
+		for (const int piece : w.barrels) if (!pieces[piece]->GetScriptVisible()) SetVisibility(piece, true);
 	}
 }
 
