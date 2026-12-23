@@ -5167,7 +5167,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	// The first plan leaves out who stands far off (PathFinder StanderCounts). PARITY: faf-re CAiPathNavigator.cpp:1684-1718: on the way the
 	// unit looks ahead 4 x the larger of its footprint and top speed and plans again round what stands there. A single unit in the open is
 	// gone round by CrowdDetour; this is for a held gap or lane with another way elsewhere (PTH-002-G).
-	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", false};
+	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", true};
 	if (!through || (gs->frameNum + owner->id) % KT1::Core::Move::STANDER_RELOOK_FRAMES != 0)
 		return;
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
