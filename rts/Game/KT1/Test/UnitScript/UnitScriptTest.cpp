@@ -227,6 +227,20 @@ KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carryin
 	KT1_CHECK(!Block(d, s, 4, 36, 10, w) && w.fired == 2);
 }
 
+KT1_CASE("UNITSCRIPT-BEAM-HELD", "a beam that another weapon's salvo held up fires as soon as it may, and its period runs from there") {
+	// T3-NAV-BATT-B-A, run L21407: the beam's period is 201 frames, the torpedo tube's salvo holds the unit from 702 to 774
+	ShotDef d;
+	d.pulse = 1.1f;
+	d.period = 6.7f;
+	ShotState s;
+	World w;
+	KT1_CHECK(!Block(d, s, 1, 303, 30, w) && Block(d, s, 1, 336, 30, w));   // on for 33 frames
+	KT1_CHECK(Block(d, s, 1, 503, 30, w) && !Block(d, s, 1, 504, 30, w));
+	KT1_CHECK(!Block(d, s, 1, 775, 30, w));                                 // ready at 705, free at 775: at once, not at 906
+	KT1_CHECK(Block(d, s, 1, 808, 30, w) && Block(d, s, 1, 975, 30, w));
+	KT1_CHECK(!Block(d, s, 1, 976, 30, w));                                 // a whole period after the held shot
+}
+
 KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a ground point") {
 	ShotDef d; d.unpack = true;
 	ShotState s;

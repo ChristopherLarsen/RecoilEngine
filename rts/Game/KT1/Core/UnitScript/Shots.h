@@ -104,20 +104,21 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 		if (w.HasCharge() && !s.windSent) { s.windSent = true; w.Wind(1); }
 	}
 	const int period = PeriodFrames(d.period * fps, true);
-	if (d.pulse > 0) {   // CMB-013 R4: on for the pulse once a period, counted from its first hit on a target
-		if (s.pulseTarget != target || s.cycle == UNSET) {
+	if (d.pulse > 0) {   // CMB-013 R4: on for the pulse once a period
+		// PARITY:RE CFireWeaponTask::Execute: the fire clock runs from the shot that left. A beam that another weapon's salvo held up (the
+		// unit's Busy flag) fires as soon as it may and counts its period from there; it does not wait for the next turn of its old clock
+		if (s.pulseTarget != target || s.cycle == UNSET || f - s.cycle >= period) {
 			s.pulseTarget = target;
 			s.cycle = f;
-			s.paidCycle = UNSET;   // offsets are relative to this target's cycle
+			s.paidCycle = UNSET;   // offsets are relative to this cycle
 		}
-		const int t = (f - s.cycle) % period;
 		constexpr float SLACK = 1e-6f;   // DESIGN: m3_unit.lua's rounding slack
-		if (t >= d.pulse * fps - SLACK) return true;
-		if (d.cost > 0 && s.paidCycle == f - s.cycle - t) return false;   // paid once a cycle
+		if (f - s.cycle >= d.pulse * fps - SLACK) return true;
+		if (d.cost > 0 && s.paidCycle == 0) return false;   // paid once a cycle
 	}
 	if (d.cost <= 0) return false;
 	const bool ok = w.HasCharge() ? w.Fire() : w.Pay(d.cost);
-	if (ok && d.pulse > 0) s.paidCycle = f - s.cycle - (f - s.cycle) % period;
+	if (ok && d.pulse > 0) s.paidCycle = 0;
 	return !ok;
 }
 
