@@ -123,6 +123,8 @@ private:
 	bool May(StrategicEffect e) const;
 	bool SeesPos(float x, float z, bool radarToo) const;
 	float SightDistance(const Vec3& at) const;                     // from the camera
+	struct CutView { float depth = 0.0f, scale = 0.0f; };
+	static CutView CutAt(const Vec3& at);                          // for the effects' own cut-offs, as the explosion generators use them
 	bool Reduced() const;
 	bool Overview() const;
 	std::string OwnerName(int unit) const;

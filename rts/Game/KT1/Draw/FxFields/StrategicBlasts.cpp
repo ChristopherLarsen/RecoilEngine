@@ -12,6 +12,7 @@
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
@@ -81,7 +82,9 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
 	NukeState s;
 	s.water = ground < 0.0f;
-	s.dist = SightDistance({at.x, ground, at.z});
+	const CutView cut = CutAt(base);
+	s.depth = cut.depth;
+	s.cutScale = cut.scale;
 	s.reduced = Reduced();
 	s.lights = v.State(Switch::Lights).on;
 	s.decals = v.State(Switch::Decals).on;
@@ -89,7 +92,6 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	s.reduceMotion = sw.reduceMotion;
 	s.fogged = fogged;
 	s.wave = wave;
-	s.overview = Overview();
 	const NukeVariant* set = large.nuke.Find(variant);
 	if (set != nullptr && set->hitRadius > 0.0f) {
 		for (const int id: view->UnitIds()) {
@@ -100,7 +102,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 			}
 		}
 	}
-	if (KT1::FxDraw::LogOn()) s.overview = s.reduced = false;
+	if (KT1::FxDraw::LogOn()) s.reduced = false;
 	Blast b;
 	PlanNuke(large.nuke, variant, s, b.plan);
 	if (!b.plan.ok) return;
@@ -138,7 +140,9 @@ void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3&
 
 void StrategicRule::EmitPlan(const NukePlan& plan, const Vec3& at, float seed, const Vec3& vel) {
 	LayerLog log;
+	const CutView cut = CutAt(at);
 	EmitNuke(plan, at, now, seed, [&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
+		if (!Core::View::EffectVisible(cut.depth, l.cutoff, cut.scale)) return;   // an emitter past its own cut-off lets nothing out
 		p.vel = {p.vel.x + vel.x, p.vel.y + vel.y, p.vel.z + vel.z};
 		if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
 		if (KT1::FxDraw::LogOn()) log[&l].Add(p, at, now);

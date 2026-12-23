@@ -29,6 +29,7 @@
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Projectiles/ExplosionGenerator.h"
 #include "System/Log/ILog.h"
 #include "System/Config/ConfigHandler.h"
 
@@ -148,6 +149,13 @@ float StrategicRule::SightDistance(const Vec3& at) const {
 	if (KT1::FxDraw::LogOn()) return 0.0f;     // the log records what is spawned, not what this camera would keep
 	const float3& c = facts->Camera().pos;
 	return Length(at, {c.x, c.y, c.z});
+}
+
+StrategicRule::CutView StrategicRule::CutAt(const Vec3& at) {
+	using Generator = CCustomExplosionGenerator;
+	const CCamera* player = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	if (KT1::FxDraw::LogOn() || !Generator::cegCullOn || player == nullptr) return {};   // no cut-off: the log records what is spawned
+	return {(float3(at.x, at.y, at.z) - player->GetPos()).dot(player->GetForward()), Generator::CutScale(Generator::cegCullScale, player)};
 }
 
 std::string StrategicRule::OwnerName(int unit) const {

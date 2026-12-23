@@ -29,12 +29,12 @@ NukeLayer Layer(const char* id, const char* pool, int count) {
 	return l;
 }
 
-// flash (kept far and in fog), shock (a shock ring), dust (ground only), spray (water only), bits (extra), hits (units only)
+// flash (kept in fog), shock (a shock ring), dust (ground only), spray (water only), bits (extra), hits (units only)
 NukeConfig Set() {
 	NukeConfig c;
 	c.layers = {Layer("flash", "flash", 1), Layer("shock", "smoke", 10), Layer("dust", "smoke", 10), Layer("spray", "smoke", 4),
 		Layer("bits", "spark", 8), Layer("hits", "spark", 3)};
-	c.layers[0].far = c.layers[0].fog = true;
+	c.layers[0].fog = true;
 	c.layers[2].ground = true;
 	c.layers[3].water = true;
 	c.layers[4].extra = true;
@@ -57,10 +57,6 @@ NukeConfig Set() {
 	v.layers = {0, 1, 2, 3, 4, 5};
 	v.pulse = true;
 	c.variants = {v};
-	v.name = "tiered";
-	v.tierMid = 3500.0f;
-	v.tierFar = 6000.0f;
-	c.variants.push_back(v);
 	return c;
 }
 
@@ -89,7 +85,7 @@ const NukeBodyNow* FindBody(const std::vector<NukeBodyNow>& list, const char* na
 
 } // namespace
 
-KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced, fog and far each keep their layers") {
+KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced and fog each keep their layers") {
 	const NukeConfig c = Set();
 	NukePlan p;
 	NukeState s;
@@ -110,28 +106,32 @@ KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced, fog and far each 
 	s.fogged = true;
 	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash "));
 	KT1_CHECK(p.decals == nullptr && !p.pulse);
-	s = {};
-	s.dist = 9001.0f;
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash "));
 	PlanNuke(c, "none", {}, p);
 	KT1_CHECK(!p.ok);
 }
 
-KT1_CASE("NUKE-TIERS", "a tiered blast: past its middle distance the flash only, past far or in the overview nothing") {
-	const NukeConfig c = Set();
+KT1_CASE("NUKE-CUTOFFS", "each layer stops at its own cut-off and at no other distance; without one it is thrown from any height") {
+	// PARITY: faf-re CEfxEmitter.cpp:91-99 (cut-off 0 or less: never; the boundary itself still emits), :550-560
+	NukeConfig c = Set();
+	c.layers[1].cutoff = 1200.0f;
+	c.layers[2].cutoff = 2400.0f;
+	c.layers[4].cutoff = -8.0f;
 	NukePlan p;
 	NukeState s;
-	s.dist = 1000.0f;
-	KT1_CHECK_EQ(Planned(c, s, p, "tiered"), std::string("flash shock dust bits "));
-	s.dist = 4000.0f;
-	KT1_CHECK_EQ(Planned(c, s, p, "tiered"), std::string("flash "));
-	s.dist = 7000.0f;
-	Planned(c, s, p, "tiered");
-	KT1_CHECK(!p.ok);
-	s.dist = 1000.0f;
-	s.overview = true;
-	Planned(c, s, p, "tiered");
-	KT1_CHECK(!p.ok);
+	s.cutScale = 1.0f;
+	s.depth = 1200.0f;
+	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
+	s.depth = 1201.0f;
+	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash dust bits "));
+	s.depth = 1.0e6f;
+	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash bits "));
+	KT1_CHECK(p.decals != nullptr && p.bodies != nullptr && p.light != nullptr);
+	s.depth = 1201.0f;
+	s.cutScale = 2.0f;                                 // the detail option, or a narrower view
+	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
+	s.cutScale = 0.0f;                                 // cut-offs off
+	s.depth = 1.0e6f;
+	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
 }
 
 KT1_CASE("NUKE-SWITCHES", "lights, decals, shake and reduce motion") {
@@ -147,31 +147,30 @@ KT1_CASE("NUKE-SWITCHES", "lights, decals, shake and reduce motion") {
 	KT1_CHECK(!p.pulse && Near(p.flashScale, 0.35f));
 }
 
-KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen near by: not in fog, far off, in the overview or reduced") {
+KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any height: not in fog or reduced") {
 	NukeConfig c = Set();
 	NukePlan p;
 	Planned(c, {}, p);
 	KT1_CHECK(p.ok && p.effect == nullptr);            // none named: as before
-	c.variants[0].effect = c.variants[1].effect = "flares";
+	c.variants[0].effect = "flares";
 	Planned(c, {}, p);
 	KT1_CHECK(p.effect != nullptr && *p.effect == "flares");
 	NukeState s;
 	s.water = true;
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
-	for (int k = 0; k < 4; ++k) {
+	for (int k = 0; k < 2; ++k) {
 		s = {};
 		if (k == 0) s.fogged = true;
 		if (k == 1) s.reduced = true;
-		if (k == 2) s.overview = true;
-		if (k == 3) s.dist = 9001.0f;
 		Planned(c, s, p);
 		KT1_CHECK(p.ok && p.effect == nullptr);
 	}
 	s = {};
-	s.dist = 7000.0f;                                  // past the last distance of a tiered blast
-	Planned(c, s, p, "tiered");
-	KT1_CHECK(!p.ok && p.effect == nullptr);
+	s.depth = 1.0e6f;
+	s.cutScale = 1.0f;
+	Planned(c, s, p);
+	KT1_CHECK(p.effect != nullptr);
 }
 
 KT1_CASE("NUKE-SEED", "the same seed gives the same particles, another seed others; the plan's count is emitted") {
@@ -239,7 +238,7 @@ KT1_CASE("NUKE-BODIES-GROW", "the dome grows over 0.94s and is gone at its life;
 	KT1_CHECK(big != nullptr && Near(big->radius, 1590.0f));
 }
 
-KT1_CASE("NUKE-BODIES-GATE", "water, far, fog, the overview and reduced keep the bodies; a tiered blast past its far tier is nothing") {
+KT1_CASE("NUKE-BODIES-GATE", "water, fog and reduced keep the bodies; a height does not") {
 	const NukeConfig c = Set();
 	NukePlan p;
 	NukeState s;
@@ -257,17 +256,10 @@ KT1_CASE("NUKE-BODIES-GATE", "water, far, fog, the overview and reduced keep the
 	Planned(c, s, p);
 	KT1_CHECK(p.bodies == nullptr);
 	s = {};
-	s.dist = 9001.0f;
+	s.depth = 1.0e6f;
+	s.cutScale = 1.0f;
 	Planned(c, s, p);
-	KT1_CHECK(p.ok && p.bodies == nullptr && p.far);
-	s = {};
-	s.overview = true;
-	Planned(c, s, p);
-	KT1_CHECK(p.ok && p.bodies == nullptr);
-	s.dist = 7000.0f;
-	s.overview = false;
-	Planned(c, s, p, "tiered");
-	KT1_CHECK(!p.ok && p.bodies == nullptr);
+	KT1_CHECK(p.ok && p.bodies != nullptr);
 }
 
 KT1_CASE("NUKE-BODIES-ENDS", "the plan ends with its last body, unless a decal outlives it") {

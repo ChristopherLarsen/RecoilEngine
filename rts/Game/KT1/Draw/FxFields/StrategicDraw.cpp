@@ -9,6 +9,7 @@
 #include <initializer_list>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Map/ReadMap.h"
@@ -78,9 +79,10 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 		DrawInterceptors(cam);
 		for (const Blast& b: blasts) {
 			if (b.bodies == nullptr) continue;
+			const CutView cut = CutAt(b.at);
 			for (const NukeBodyNow& at: BodiesAt(b.plan, now - b.t0)) {
 				const NukeBody& body = *at.body;
-				if (at.alpha <= 0.0f || at.radius <= 0.0f) continue;
+				if (at.alpha <= 0.0f || at.radius <= 0.0f || !Core::View::EffectVisible(cut.depth, body.cutoff, cut.scale)) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
 				if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
 					Blend(false);
