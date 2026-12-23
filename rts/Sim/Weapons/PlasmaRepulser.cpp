@@ -135,7 +135,7 @@ bool CPlasmaRepulser::IgnoreInteriorHit(CWeaponProjectile* p) const
 bool CPlasmaRepulser::IsActive() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return isEnabled && !owner->IsStunned() && !owner->beingBuilt;
+	return isEnabled && !owner->KT1HeldAboard() && !owner->beingBuilt;   // KT1 parity (RR-6): a stun leaves the shield up
 }
 
 bool CPlasmaRepulser::CanIntercept(unsigned interceptedType, int allyTeam) const

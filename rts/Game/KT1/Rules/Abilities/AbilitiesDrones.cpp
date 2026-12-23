@@ -189,7 +189,7 @@ void Abilities::Rebuild() {
 		const CUnit* u = Doors::Unit(id);
 		if (u == nullptr) continue;
 		const std::optional<AB::Kind>& k = state.Of(u->unitDef->id).kind;
-		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || u->IsStunned() || Doors::Paused(*u)) continue;
+		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || u->KT1HeldAboard() || Doors::Paused(*u)) continue;
 		if (!s.job) s.job = 0.0f;
 		if (AB::DeliverDrone(s.job, *s.job, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnDrone(id); })) continue;
 		const float rate = Economy::Rate(Doors::Now(), id, u->unitDef->buildSpeed);
@@ -355,7 +355,7 @@ void Abilities::RebuildCmd() {
 		const AB::Def& d = state.Of(c.def);
 		const CUnit* u = Doors::Living(id);
 		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c)
-			|| u == nullptr || u->IsStunned() || Doors::Paused(*u)) continue;
+			|| u == nullptr || u->KT1HeldAboard() || Doors::Paused(*u)) continue;
 		if (c.job && AB::DeliverDrone(c.job, c.job->progress, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnCmdDrone(id); })) continue;
 		float dp;
 		if (d.fixedTime) {
@@ -557,7 +557,7 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 	const AB::State& state = rule->state;
 	for (const auto& [id, work] : state.assistingWork) {
 		const CUnit* u = Doors::Living(id);
-		if (u == nullptr || u->beingBuilt || state.assistOff.count(id) || u->IsStunned() || u->GetTransporter() != nullptr
+		if (u == nullptr || u->beingBuilt || state.assistOff.count(id) || u->GetTransporter() != nullptr
 			|| Doors::Paused(*u) || !Doors::Queue(*u).empty() || Doors::Building(*u) != Doors::NO_UNIT) continue;
 		const AB::Def& def = state.Of(u->unitDef->id);
 		if (!def.reach || !def.WorksItself()) continue;
@@ -592,7 +592,7 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 		const int32_t t = static_cast<int32_t>(work.target);
 		const CUnit* x = Doors::Unit(t);
 		if (u == nullptr || x == nullptr || (x->buildProgress >= 1 && x->health >= x->maxHealth)) { state.assistingWork.erase(id); continue; }
-		if (u->isDead || x->isDead || x->allyteam != u->allyteam || u->IsStunned() || Doors::Paused(*u)
+		if (u->isDead || x->isDead || x->allyteam != u->allyteam || u->KT1HeldAboard() || Doors::Paused(*u)
 			|| Doors::Building(*u) != Doors::NO_UNIT || !Doors::Queue(*u).empty()) continue;
 		const UnitDef& ud = *x->unitDef;
 		if (!state.Of(u->unitDef->id).WorksItself()) continue;
@@ -614,7 +614,7 @@ void Abilities::Frame(int32_t f) {
 			const CUnit* u = Doors::Unit(id);
 			const std::optional<float> reach = u != nullptr ? state.Of(u->unitDef->id).reach : std::nullopt;
 			if (reach && !u->beingBuilt) {
-				if (u->IsStunned() || Doors::Paused(*u)) {
+				if (u->KT1HeldAboard() || Doors::Paused(*u)) {   // RR-6: a stunned station works on
 					state.assistingWork.erase(id);
 					if (auto it = state.stations.find(id); it != state.stations.end()) Withdraw(it->second);
 					continue;

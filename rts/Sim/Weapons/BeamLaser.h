@@ -16,6 +16,7 @@ public:
 	CBeamLaser(CUnit* owner = nullptr, const WeaponDef* def = nullptr);
 
 	void Update() override final;
+	void KT1StunnedUpdate() override;
 	void Init() override final;
 
 private:

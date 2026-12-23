@@ -153,7 +153,7 @@ void CFactory::Update()
 			CGameHelper::BuggerOff(pos + boDir * boOffset, boRadius, boSherical, boForced, team, this);
 		}
 
-		if (!yardOpen && !IsStunned()) {
+		if (!yardOpen && !KT1HeldAboard()) {
 			if (groundBlockingObjectMap.CanOpenYard(this)) {
 				groundBlockingObjectMap.OpenBlockingYard(this); // set yardOpen
 				script->Activate(); // set buildStance
@@ -164,7 +164,7 @@ void CFactory::Update()
 			}
 		}
 
-		if (yardOpen && inBuildStance && !IsStunned()) {
+		if (yardOpen && inBuildStance && !KT1HeldAboard()) {
 			StartBuild(curBuildDef);
 		}
 	}
@@ -178,7 +178,7 @@ void CFactory::Update()
 			FinishBuild(buildee);
 	}
 
-	const bool wantClose = (!IsStunned() && yardOpen && (gs->frameNum >= (lastBuildUpdateFrame + GAME_SPEED * (UNIT_SLOWUPDATE_RATE >> 1))));
+	const bool wantClose = (!KT1HeldAboard() && yardOpen && (gs->frameNum >= (lastBuildUpdateFrame + GAME_SPEED * (UNIT_SLOWUPDATE_RATE >> 1))));
 	const bool closeYard = (wantClose && curBuild == nullptr && groundBlockingObjectMap.CanCloseYard(this));
 
 	if (closeYard) {
@@ -271,7 +271,7 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 
 void CFactory::UpdateBuild(CUnit* buildee) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (IsStunned())
+	if (KT1HeldAboard())
 		return;
 	if (!KT1::Core::Orders::FeedsBuildee(KT1::EcoFrameApi::Upgrading(id))) // PARITY:FAC-PROD-1 one job at a time
 		return;

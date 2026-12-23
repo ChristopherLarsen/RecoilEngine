@@ -1,4 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#include <utility>
+
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -7,6 +9,7 @@
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Health.h"
 #include "Game/KT1/Core/Lifecycle/BuildWatch.h"
+#include "Game/KT1/Core/Lifecycle/Stun.h"
 #include <cmath>
 #include <limits>
 #include <map>
@@ -27,6 +30,36 @@ KT1_CASE("LIFE-SPAWN-HEADING", "02-007 only an opted-in default spawn consumes o
 	KT1_CHECK(draws == 0);
 	KT1_CHECK(SpawnHeading(DEFAULT_SPAWN_FACING, 0, false, false, params, next) == 32767);
 	KT1_CHECK(draws == 1);
+}
+
+KT1_CASE("LIFE-STUN-SCOPE", "RR-6: a gun reloads and a factory builds on during a stun; cargo is held whole") {
+	// a gun ready at frame 40, its unit stunned from 10 to 50: ready when the stun ends; as cargo it has all its wait left
+	const auto readyAfter = [](bool carried) {
+		int ready = 40;
+		for (int f = 10; f < 50; ++f) ready += ReloadPush(true, carried);
+		return ready;
+	};
+	KT1_CHECK(readyAfter(false) == 40 && readyAfter(true) == 80 && ReloadPush(false, true) == 0);
+	// a factory's progress, a step of work a frame while its orders run
+	const auto built = [](bool stunned, bool carried) {
+		int steps = 0;
+		for (int f = 0; f < 30; ++f) steps += OrdersRun(stunned, carried, true, false) && !HeldAboard(stunned, carried);
+		return steps;
+	};
+	KT1_CHECK(built(false, false) == 30 && built(true, false) == 30 && built(true, true) == 0);
+	KT1_CHECK(OrdersRun(true, false, false, true) && !OrdersRun(true, false, false, false));   // an engineer: work in reach, no walk
+	KT1_CHECK(!OrdersRun(true, true, false, true) && OrdersRun(false, false, false, false));
+	// a mobile factory, a move order in front and two products behind it, ten updates each: CBuilderCAI::SlowUpdate's order
+	const auto vehicle = [](bool stunned, bool carried) {
+		int products = 2, moved = 0;
+		for (int update = 1; update <= 20; ++update) {
+			if (HeldAboard(stunned, carried)) continue;
+			if (update % 10 == 0) --products;                          // the products come first
+			if (OrdersRun(stunned, carried, false, false)) ++moved;    // then the order in front
+		}
+		return std::pair(products, moved);
+	};
+	KT1_CHECK(vehicle(true, false) == std::pair(0, 0) && vehicle(false, false) == std::pair(0, 20) && vehicle(true, true) == std::pair(2, 0));
 }
 
 KT1_CASE("LIFE-HEALTH-UPDATE", "02-023/024/083: a completion observes new health, invalid fields make no changes") {

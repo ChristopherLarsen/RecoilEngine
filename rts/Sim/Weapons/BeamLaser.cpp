@@ -223,6 +223,17 @@ void CBeamLaser::UpdateSweep()
 	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
 }
 
+void CBeamLaser::KT1StunnedUpdate()
+{
+	if (salvoLeft == 0)
+		return;
+	CWeapon::KT1StunnedUpdate();
+	if (salvoLeft == 0) {   // as in Update
+		beamOn = false;
+		cadence.Disable();
+	}
+}
+
 void CBeamLaser::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;

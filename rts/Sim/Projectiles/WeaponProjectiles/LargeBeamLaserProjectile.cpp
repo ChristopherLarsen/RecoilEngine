@@ -87,7 +87,7 @@ void CLargeBeamLaserProjectile::Update()
 	if (delay != weaponDef->customParams.end()) {
 		const CUnit* u = owner();
 		const CWeapon* slot = u && weaponNum < u->weapons.size() ? u->weapons[weaponNum] : nullptr;
-		if (!slot || slot->weaponDef != weaponDef || u->isDead || u->IsStunned()) {
+		if (!slot || slot->weaponDef != weaponDef || u->isDead || u->KT1HeldAboard()) {   // RR-6: a stunned unit's salvo fires on
 			deleteMe = true;
 			return;
 		}

@@ -21,6 +21,7 @@ public:
 	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final { return true; }
 
 	void Update() override final;
+	void KT1StunnedUpdate() override { Update(); }
 	void SlowUpdate() override final;
 
 
