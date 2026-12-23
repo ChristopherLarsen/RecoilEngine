@@ -50,6 +50,14 @@ KT1_CASE("MOVE-DS253-FAR", "the cheap test never refuses a pair that touches") {
 	KT1_CHECK(BoxesFar(20.0f, 0.0f, 2.8f, 4.4f, 2.8f, 4.4f, 0.0f));
 }
 
+KT1_CASE("MOVE-PUSH-WEIGHT", "PARITY MO3a: weight is max health x body volume, half for hover: a T1 tank does not shove a T3 assault bot") {
+	const float bot = BodyWeight(60, 5.6f, 5.6f, 7.2f, false), tank = BodyWeight(300, 5.6f, 4, 8.8f, false);   // UEL0106, UEL0201
+	const float assault = BodyWeight(2400, 9.6f, 9.6f, 9.6f, false);                                          // UEL0303
+	KT1_CHECK(std::fabs(bot - 26.46f) < 0.01f && std::fabs(tank - 115.5f) < 0.01f && std::fabs(assault - 4147.2f) < 0.1f);
+	KT1_CHECK(tank / (tank + assault) < 0.1f && bot / (bot + tank) > 0.1f);
+	KT1_CHECK(Near(BodyWeight(300, 5.6f, 4, 8.8f, true) * 2.0f, tank));
+}
+
 KT1_CASE("MOVE-DS253-PUSH", "the push is split by mass and runs along the line between the centres, never sideways") {
 	float x = 0.0f, z = 0.0f;
 	PushDirection(3.0f, 4.0f, true, x, z);

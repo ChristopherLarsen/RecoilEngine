@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_PLANTFALL_STATE_H
 #define KT1_CORE_PLANTFALL_STATE_H
 
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -104,6 +105,14 @@ constexpr Meets MeetsOf(bool fallen, bool blockShots) {
 // Only a stem inside the mover's footprint is a direct contact.
 inline bool StemWithin(float dx, float dz, float reach) {
 	return dx * dx + dz * dz <= reach * reach;
+}
+
+// PARITY:Sim.cpp:26720-26728, CUnitMotion.cpp:2377-2383 how deep a mover's own box, facing (fx, fz), reaches over a single tree at
+// (dx, dz) from its centre, elmos; 0 or less: it does not touch it (parity row MO13a)
+inline constexpr float TREE_HALF = 0.4f;   // PARITY:env.nx2 104 of 109 single trees: SizeX and SizeZ 0.1 map units
+inline float BodyOverTree(float dx, float dz, float fx, float fz, float halfWide, float halfLong) {
+	const float across = std::fabs(dx * fz - dz * fx), along = std::fabs(dx * fx + dz * fz);
+	return std::fmin(halfWide + TREE_HALF - across, halfLong + TREE_HALF - along);
 }
 
 // 02-049/055: numbered copies of a named piece share a child prop definition.

@@ -1154,8 +1154,7 @@ KT1_CASE("FRM-CORE-GUARD-DEFAULTS", "Q-FRM: with no guard table the ring runs on
 }
 
 KT1_CASE("FRM-LAYER-GROUPS", "03-035: ground and air planned apart, each its own leader; overlapping layers merge, air follows the ground leader at the slower speed") {
-	// four tanks (speed 50) and two fliers (speed 200) ordered to (0, 0): each layer gets its own slot grid around the
-	// destination, so both centres are there and the layers overlap -> merged
+	// four tanks (speed 50) and two fliers (speed 200) that stand together, ordered to (0, 0): merged
 	std::vector<Member> m;
 	for (UnitId id = 1; id <= 4; ++id) m.push_back(Unit(id, Role::Front, id, 0, -40));
 	for (UnitId id = 5; id <= 6; ++id) {
@@ -1175,6 +1174,12 @@ KT1_CASE("FRM-LAYER-GROUPS", "03-035: ground and air planned apart, each its own
 	KT1_CHECK(merged && lp.merged);
 	KT1_CHECK_EQ(lp.airInfo.leader, lp.groundInfo.leader);   // the fliers follow the ground leader
 	KT1_CHECK(lp.airInfo.slowest == 50 && lp.groundInfo.slowest == 50);   // and keep the army's pace
+	// PARITY (MO4b): the same fliers 100 map units away from the tanks keep their own leader and pace
+	std::vector<Member> far = m;
+	for (Member& f : far) if (f.fly) f.x += 800;
+	LayerPlans lf;
+	KT1_CHECK(!PlanLayers(far, {0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, lf));
+	KT1_CHECK(lf.airInfo.leader >= 5 && lf.airInfo.slowest == 200 && lf.groundInfo.slowest == 50);
 	// air alone: one layer, its own leader, nothing merged
 	std::vector<Member> air(m.begin() + 4, m.end());
 	LayerPlans la;

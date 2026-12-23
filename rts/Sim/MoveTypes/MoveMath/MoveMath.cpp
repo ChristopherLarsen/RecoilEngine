@@ -11,6 +11,8 @@
 
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/YardmapStatusEffectsMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
@@ -150,10 +152,21 @@ float CMoveMath::ClassSlope(const MoveDef& moveDef, const float3& pos)
 	return ClassSlope(moveDef, unsigned(x), unsigned(z));
 }
 
+// PARITY:STIMap.cpp:3126-3205 a land or amphibious class may not enter a square whose lowest corner is deeper than its limit
+// (MOV-009 v10 R9; parity row MO12). The square's highest corner, which the speed goes by, says so only on flat ground.
+static bool LowestCornerTooDeep(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
+{
+	if (moveDef.speedModClass != MoveDef::Tank && moveDef.speedModClass != MoveDef::KBot)
+		return false;
+	const float* corners = readMap->GetCornerHeightMapSynced() + xSquare + zSquare * mapDims.mapxp1;
+	const float lowest = std::min(std::min(corners[0], corners[1]), std::min(corners[mapDims.mapxp1], corners[mapDims.mapxp1 + 1]));
+	return -lowest > moveDef.depth;
+}
+
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy)
+	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy || LowestCornerTooDeep(moveDef, xSquare, zSquare))
 		return 0.0f;
 
 	const int accurateSquare = xSquare + (zSquare * mapDims.mapx);
@@ -187,7 +200,7 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare, float3 moveDir)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy)
+	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy || LowestCornerTooDeep(moveDef, xSquare, zSquare))
 		return 0.0f;
 
 	const int accurateSquare = xSquare + (zSquare * mapDims.mapx);
@@ -328,8 +341,17 @@ bool CMoveMath::CrushResistant(const MoveDef& colliderMD, const CSolidObject* co
 
 bool CMoveMath::IgnoresStructure(const MoveDef& colliderMD, const CSolidObject* collidee)
 {
-	// a structure is an immobile unit; wrecks and rocks still block
-	return colliderMD.supcomIgnoreStructures && collidee->immobile && dynamic_cast<const CUnit*>(collidee) != nullptr;
+	if (!colliderMD.supcomIgnoreStructures || !collidee->immobile)
+		return false;
+	// PARITY:STIMap.cpp:3300-3305, Prop.cpp:472-485 a structure or a rock: both take the same cells, which such a footprint does not
+	// ask about (row MO13). Any other feature, a map's cliffs among them, still blocks
+	if (dynamic_cast<const CUnit*>(collidee) != nullptr)
+		return true;
+	const CFeature* rock = dynamic_cast<const CFeature*>(collidee);
+	if (rock == nullptr || rock->def == nullptr)
+		return false;
+	const auto it = rock->def->customParams.find("prop_class");
+	return it != rock->def->customParams.end() && it->second.compare(0, 7, "boulder") == 0;
 }
 
 const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& pos, float reach)

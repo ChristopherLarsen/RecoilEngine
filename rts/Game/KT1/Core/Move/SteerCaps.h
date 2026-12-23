@@ -22,6 +22,13 @@ inline bool GroundTraffic(bool dead, bool carried, bool flying, bool blocking) {
 	return !dead && !carried && !flying && blocking;
 }
 
+// PARITY:CUnitMotion.cpp:2856-2883, CAiPathSpline.cpp:1385-1388 how fast a hover unit's body turns: at its facing rate towards the
+// direction of its path, which turns at a rate of its own. So on the way it is the slower of the two; standing, the facing
+// rate alone (parity row MO7a). Any one unit of angle.
+inline constexpr float BodyTurnRate(float pathRate, float facingRate, bool underWay) {
+	return (underWay && pathRate < facingRate) ? pathRate : facingRate;
+}
+
 // F1 crowding (KT1-FACTORY-FINAL P5, FAF 3840: settled tanks 0.135 D apart, KT1 0.0095 D, overlapping): SupComGoRound makes an
 // idle unit a fixed obstacle to a pushing mover. When both units of an overlapping pair are idle, neither would move and the
 // static response scales with the collider's speed (0 at rest), so the overlap stayed for good. Two idle overlapping units

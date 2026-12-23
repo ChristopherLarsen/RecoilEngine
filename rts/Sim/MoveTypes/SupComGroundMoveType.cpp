@@ -1119,13 +1119,10 @@ void CSupComGroundMoveType::KeepInsideMap()
 		owner->Move(d, true);
 }
 
-// The box a unit's step is tested with against the ground: its own footprint, for a ship no more than its class's cells
-// (parity row MO5a, Core/Move/ShipDepth.h)
+// The box a unit's step is tested with against the ground: its own footprint, but no more than its class's cells, which its path is
+// planned with (PARITY:CUnitMotion.cpp:2777, 2900-2917; parity rows MO5a and MO2a, Core/Move/ShipDepth.h)
 static std::pair<float, float> TerrainBox(const MoveDef* md, float x, float z)
 {
-	if (md->speedModClass != MoveDef::Ship)
-		return {x, z};
-
 	return {KT1::Core::Move::ShipStepSide(x, md->xsize, SQUARE_SIZE), KT1::Core::Move::ShipStepSide(z, md->zsize, SQUARE_SIZE)};
 }
 
@@ -2106,9 +2103,9 @@ void CSupComGroundMoveType::UpdateTurnRate()
 	if (inPlaceRate > 0.0f && math::fabs(scSpeed) <= maxSpeed * 0.1f)
 		rate = std::max(rate, inPlaceRate);
 
-	// MOV-PAR M-11: the body of a unit with a facing rate yaws at that rate (its path direction turns at the def's rate)
+	// MOV-PAR M-11: the body of a unit with a facing rate yaws at that rate, on the way no faster than its path turns
 	if (facingRate > 0.0f && !HeadingLocked())
-		rate = facingRate;
+		rate = KT1::Core::Move::BodyTurnRate(rate, facingRate, progressState == Active);
 
 	turnRate = std::clamp(rate, 1.0f, SPRING_CIRCLE_DIVS * 0.5f - 1.0f);
 	turnAccel = turnRate * turnAccelFactor;
@@ -3490,7 +3487,8 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	depthStartFrame = gs->frameNum;
 
 	// a reversal part-way takes the matching part of the full time
-	depthFrames = (diveDepth > 0.0f)? (diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
+	// PARITY:UAS0401_script.lua:134-152 the half map unit a seabed follower sits deeper is its hull's alone and takes no time of its own (row MO6)
+	depthFrames = (diveDepth > 0.0f)? std::min(diveFrames, diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
 }
 
 bool CSupComGroundMoveType::ParityReverse() const

@@ -106,6 +106,13 @@ KT1_CASE("PLANTFALL-PIECES", "02-049/055: resolve numbered child pieces without 
 	KT1_CHECK(PF::UnnumberedPiece("001").empty());
 }
 
+KT1_CASE("PLANTFALL-BODY", "PARITY MO13a: a T1 tank 0.7 x 1.1 map units fells the tree 0.3 from its line, not the one 0.9 beside it; it turns with the unit") {
+	KT1_CHECK(PF::BodyOverTree(2.4f, 0, 0, 1, 2.8f, 4.4f) > 0);
+	KT1_CHECK(PF::BodyOverTree(7.2f, 0, 0, 1, 2.8f, 4.4f) <= 0);
+	KT1_CHECK(PF::BodyOverTree(0, 4.0f, 0, 1, 2.8f, 4.4f) > 0);
+	KT1_CHECK(PF::BodyOverTree(0, 4.0f, 1, 0, 2.8f, 4.4f) <= 0);
+}
+
 KT1_CASE("PLANTFALL-CONTACT", "02-043/050: stem contact fells once, a nearby canopy only sways") {
 	KT1_CHECK(PF::StemWithin(3, -4, 5));
 	KT1_CHECK(!PF::StemWithin(4, -4, 5));
