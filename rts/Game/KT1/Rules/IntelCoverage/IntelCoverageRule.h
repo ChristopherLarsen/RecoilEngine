@@ -69,6 +69,7 @@ public:
 	Core::IntelCoverage::BlipWatches blipWatches;
 	void FlushBlips();
 	bool Grows(int32_t def) const;   // its sight grows while its upkeep is paid (IN8b)
+	bool ViewerStarved(const SimContext& c, const CUnit& u) const;   // a remote viewer of an army whose store ran empty (IN8a)
 	std::array<float, 2> ContactPosition(int32_t unit, float x, float z) const;
 
 private:
