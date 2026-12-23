@@ -16,6 +16,7 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/Camera.h"
+#include "Game/GameVersion.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/IModelParser.h"
 #include "Rendering/Models/ModelsMemStorage.h"
@@ -194,7 +195,7 @@ namespace SupComModelCutoff {
 		dissolveOn = configHandler->GetInt("SupComMeshDissolve") != 0;
 		dissolveBand = configHandler->GetFloat("SupComMeshDissolveBand");
 		lodOn = configHandler->GetInt("SupComModelLod") != 0;
-		if (lodOn) LoadLodChains();
+		if (lodOn && !SpringVersion::IsHeadless()) LoadLodChains();   // nothing is drawn there: the far meshes cost 0.5 GB
 	}
 
 	// a match started in the same process (globalReload) has new defs and, unless they are kept, new models; Update reads
