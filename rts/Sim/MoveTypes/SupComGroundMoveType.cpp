@@ -3413,7 +3413,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				// PTH-009-B (KT1::Core::Move::KeepsOff): right against a standing unit, not overlapping it but on the same map squares,
 				// a step that comes no closer to any standing unit there is taken; never onto a structure or into terrain. Switch
 				// SupComSlideOffSquares, default 1
-				static const bool slideOffOn = SupComSimSwitch::Get("SupComSlideOffSquares", true);
+				static const SupComSimSwitch::Switch slideOffOn{"SupComSlideOffSquares", true};
 				if (blocked && slideOffOn && supcomStandingContact.SqLength2D() > 0.0f && owner->moveDef != nullptr
 						&& !FootprintBlocked(owner->pos + moveRequest) && !EntersNewObstacle(owner, owner->pos, owner->pos + moveRequest)) {
 					QuadFieldQuery q;
