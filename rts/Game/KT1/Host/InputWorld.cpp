@@ -150,6 +150,10 @@ float BuildDistance(int id) {
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	return d == nullptr ? 0.0f : d->buildDistance;
 }
+float ReachSide(int id) {
+	const auto* d = unitDefHandler->GetUnitDefByID(id);
+	return d == nullptr ? 0.0f : d->kt1ReachSide;
+}
 bool Switchable(int id) {
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	return d != nullptr && d->onoffable;

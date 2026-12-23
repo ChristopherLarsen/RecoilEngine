@@ -751,20 +751,18 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	builder.options = 1;
 	KT1_CHECK(BuildRing(builder) && !f.Shown("build") && Filters{" build "}.Shown(FilterOf("build", false)));
 	// a T1 engineer: 5 map units of build distance, one square of its own, one of the target
-	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 2, 2), 56.0f);   // UEL0105: 7 map units; the engine hands in 2 for footprint 1
-	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 2, 4), 64.0f);   // the larger side
-	KT1_CHECK_EQ(BuildRingRadius(builder, 0.0f, 2, 2), 0.0f);
-	builder.params["supcom_footprint_squares"] = "1";
-	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 1, 1), 56.0f);
+	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 8.0f), 56.0f);   // UEL0105: 7 map units, footprint 1
+	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 64.0f), 112.0f); // a long body counts its whole named footprint, as its reach does
+	KT1_CHECK_EQ(BuildRingRadius(builder, 0.0f, 8.0f), 0.0f);
 	builder.params["spc_unit_builder"] = "1";
 	KT1_CHECK(!BuildRing(builder));
-	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 1, 1), 0.0f);
+	KT1_CHECK_EQ(BuildRingRadius(builder, 40.0f, 8.0f), 0.0f);
 	builder.params.clear();
 	builder.immobile = true;
 	KT1_CHECK(!BuildRing(builder));   // stock draws static builder ranges
-	KT1_CHECK_EQ(BuildRingRadius(builder, 24.0f, 5, 5), 0.0f);    // a factory
+	KT1_CHECK_EQ(BuildRingRadius(builder, 24.0f, 40.0f), 0.0f);    // a factory
 	builder.params["spc_station_reach"] = "15";                   // an engineering station: its reach, from the centre
-	KT1_CHECK_EQ(BuildRingRadius(builder, 120.0f, 2, 2), 120.0f);
+	KT1_CHECK_EQ(BuildRingRadius(builder, 120.0f, 16.0f), 120.0f);
 	std::vector<RangeRing> rings(3);
 	rings[0].r = rings[1].r = 100;
 	rings[1].x = 100;
