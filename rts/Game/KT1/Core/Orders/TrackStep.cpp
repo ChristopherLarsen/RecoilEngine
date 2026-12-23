@@ -20,6 +20,7 @@ struct Pass {
 	TrackPort& port;
 	TrackOutput& out;
 	bool hold = false;               // a fill that goes first waited for budget
+	Step longest = NO_STEP;          // since when the longest-waiting of those was due
 	bool released = false;           // the held refills' one slot is taken
 	Step oldest = NO_STEP;           // the longest ago a refill waiting its turn was filled
 	int32_t knownSquares = 0;        // charged for answers from known areas
@@ -211,13 +212,19 @@ bool FarOnOpenGround(Pass& w, const Mover& u, const MoveTrack& m) {
 		&& !w.port.InFactory(u.f);
 }
 
-// an order's own fill, or one whose answer is used at once: these go before the other refills
-bool FillNow(Pass& w) {
-	if (BudgetLeft(w.state, w.p))
+// An order's own fill, or one whose answer is used at once: these go before the other refills. After a pass that ran out of budget the one
+// waiting longest goes first; the visits' order alone would let units of low id with dear repeats hold back one of high id for good.
+bool FillNow(Pass& w, Step due) {
+	if (BudgetLeft(w.state, w.p) && (w.state.fillTurn == NO_STEP || due <= w.state.fillTurn))
 		return true;
 	w.hold = true;
+	if (w.longest == NO_STEP || due < w.longest)
+		w.longest = due;
 	return false;
 }
+
+// since when a move's first fill or a repeat has been due; a fill asked for between the repeats (a change at the goal, the make-up): since the last
+Step DueSince(const MoveTrack& m, bool regular) { return IsOrderFill(m) ? m.start : regular ? m.nextReach : m.reachAt; }
 
 // A refill that only looks for a change: the one filled longest ago first, so that with a short budget none is left out for good. While
 // orders' own fills wait, none goes but one released every REFILL_SLOT passes, whatever is left of the budget.
@@ -330,7 +337,7 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here, bool& waits) {
 		return false;
 	FillAnswer a;
 	if (!FillFromKnown(w, u, m, a)) {
-		if (inTurn ? !RefillsTurn(w, m) : !FillNow(w)) {
+		if (inTurn ? !RefillsTurn(w, m) : !FillNow(w, DueSince(m, regular && !m.skipped))) {
 			waits = !inTurn;
 			return false;
 		}
@@ -601,6 +608,7 @@ void WalkTracking(State& state, const TrackParams& params, const TrackSettings& 
 	DropStaleFresh(state, now);
 	CollectDue(w);
 	state.refillTurn = NextTurn(w);
+	state.fillTurn = BudgetLeft(state, params) ? NO_STEP : w.longest;   // budget over: only the turn held the rest back
 	if (w.newAreas)
 		DropUnusedAreas(state);
 	out.fillSquares = state.fillSquaresUsed - owed;
