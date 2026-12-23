@@ -105,7 +105,10 @@ int32_t LeadWorkIndex(std::span<const OrderView> queue, const ReachWalk& walk, s
 		return found.guard;
 	for (int32_t i = 0; i < static_cast<int32_t>(queue.size()); ++i) {
 		const OrderView& c = queue[i];
-		if (!walk.Has(c.tag) && !(IsOwn(own, c) && own.kind == OwnKind::Follow))
+		// OR2b: a guard's own copy of its lead's building stands for the guard behind it. Read as the guard's own work, it ended the
+		// step at the next look, and the copy came and went
+		const bool mirrored = own.kind == OwnKind::Assist && c.kind == CommandKind::Build;
+		if (!walk.Has(c.tag) && !(IsOwn(own, c) && (own.kind == OwnKind::Follow || mirrored)))
 			return i;
 	}
 	return -1;   // DESIGN: -1, none

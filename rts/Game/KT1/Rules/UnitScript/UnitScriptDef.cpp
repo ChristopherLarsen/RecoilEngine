@@ -471,7 +471,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.muzzles = US::MountMuzzles(ordered, t.barrels, in.P("muzzle" + n), [&](int k) { return in.P("muzzle" + n + "_" + std::to_string(k)); });
 		const auto& shots = *def.GetWeapon(i).def;
 		// a salvo that leaves shot by shot; one that leaves at once spans both sides in the original as well (DRLK001)
-		const bool inTurn = shots.salvosize > 1 && shots.salvodelay * GAME_SPEED >= 2 && shots.projectilespershot <= 1;
+		const bool inTurn = US::SalvoInTurn(shots.salvosize, Param(shots.customParams, "salvo_delay", shots.salvodelay), shots.projectilespershot, GAME_SPEED);
 		if (!t.dual && w.order == US::BarrelOrder::Alternate && inTurn && (w.barrels.empty() || w.barrels.size() == w.muzzles.size())) {
 			std::vector<float> across;
 			for (const int piece : w.muzzles) across.push_back(in.modelX[piece]);

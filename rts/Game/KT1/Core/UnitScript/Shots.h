@@ -243,6 +243,14 @@ std::vector<int> MountMuzzles(bool ordered, int barrels, int muzzle, More more) 
 	return out;
 }
 
+// whether a salvo leaves shot after shot. delayS: the seconds between two muzzles, as the original states them; the engine's own
+// burst rate never goes below a tick, so a salvo with no delay looks spread there. One that leaves at once uses every muzzle.
+// PARITY:SRL0310_unit.bp MuzzleSalvoDelay 0, MuzzleSalvoSize 4, one rack of four muzzles
+inline bool SalvoInTurn(int burst, float delayS, int perShot, int fps) {
+	constexpr float APART = 2;   // DESIGN: frames between two shots that are seen as two
+	return burst > 1 && delayS * static_cast<float>(fps) >= APART && perShot <= 1;
+}
+
 // DS-000193: the barrels of a two-sided launcher whose salvo leaves shot after shot, in firing order: one whole salvo from
 // one side, over that side's barrels in turn, the next salvo from the other side. x: each barrel's place across the mount,
 // in the row's order; burst: the shots of a salvo. Empty: no two sides of two or more barrels, the row's order stands.

@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Core/Rally/WalledIn.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -167,7 +168,10 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	f.motion.accel = d.maxAcc;
 	f.motion.brake = d.maxDec;
 	f.motion.turnRate = d.turnRate;
-	RA::DrivePlan p = RA::MakePlan(f, gs->GetLuaSimFrame());
+	// PARITY: FactoryUnit.lua FinishBuildThread: a land unit stays on an air factory's pad until the FinishBuildLand clip has ended
+	CUnit* pad = Doors::Unit(fac.id);
+	const int32_t held = pad != nullptr ? UnitScripts::LetOut(*pad, u) : 0;
+	RA::DrivePlan p = RA::MakePlan(f, gs->GetLuaSimFrame() + held);
 	if (p.corner) p.h2 = GetHeadingFromVector(p.rx - p.cx, p.rz - p.cz);
 	bool fixed = false;
 	if (!Clear(u, p, 0, &fixed)) {   // the lane is not clear: today's orders, which go round; walled in: it stays (R14)
@@ -309,10 +313,11 @@ void Rally::DriveFrame(int32_t f) {
 		const auto plan = state.driven.find(id);
 		if (plan == state.driven.end()) continue; // stopped during another unit's callback
 		const RA::DrivePlan p = plan->second;
-		if (!Doors::Queue(*u).empty()) { EndDrive(*u, false); continue; }   // ordered while driven
+		const int32_t n = f - p.start;
+		if (n >= 0 && !Doors::Queue(*u).empty()) { EndDrive(*u, false); continue; }   // ordered while driven; on the pad the order waits
 		if (!u->UsingScriptMoveType()) u->EnableScriptMoveType();         // after a load
 		if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u->moveType)) { smt->extrapolate = false; smt->trackGround = false; }
-		const int32_t n = f - p.start;
+		if (n < 0) continue;   // the factory's clip still clears the way
 		bool fixed = false;
 		// FAC-002-U, R14: round a unit or a wall standing on the path; walled in: the unit stops there and its order ends
 		if (!Clear(*u, p, n, &fixed)) { EndDrive(*u, !(fixed && NoWayOut(*u, p))); continue; }

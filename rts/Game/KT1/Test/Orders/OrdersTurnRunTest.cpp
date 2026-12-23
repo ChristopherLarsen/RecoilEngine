@@ -653,6 +653,21 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEAD-WORK-FIRST", "OR2b: the damaged lead's new str
 	{
 		Rig rig(testCase.StepsPerSecond());
 		KT1_CHECK_EQ(start(rig, build), std::string("insert 1 build 400"));
+		const size_t looks = rig.world.log.size();
+		const uint32_t tag = rig.Own(1).tag;
+		for (int step = 1; step <= 4; ++step) {   // the building stays in front while the lead's order stands
+			Actor a = rig.At(step);
+			if (step % 2 == 0) CheckGuard(a, 1, 2, 7);
+			else KT1_CHECK(CheckAssist(a, 1, 2));
+			KT1_CHECK_EQ(rig.world.log.size(), looks);
+			KT1_CHECK(rig.Own(1).kind == OwnKind::Assist && rig.Own(1).tag == tag);
+			KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+		}
+		rig.world.queues[2].clear();                // the lead's order is gone: so is the copy, and it mends
+		Actor a = rig.At(5);
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 2"));
+		KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
 	}
 	{
 		Rig rig(testCase.StepsPerSecond());
