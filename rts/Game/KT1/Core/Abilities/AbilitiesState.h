@@ -309,7 +309,9 @@ inline int ReachTab(int installed, std::span<const int> steps) {
 	}
 	return tab;
 }
-bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading = false);   // DS-000126: a running (unpaused) command-unit upgrade takes it too
+// DS-000126: a running (unpaused) command-unit upgrade takes it too; so does a finished unit short of its full health
+// (PARITY:IAiCommandDispatchImpl.cpp:705-707, OR9d)
+bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading = false, bool damaged = false);
 // PARITY: a deputy sacrifices only while the upgrade that grants the order (its def's gate) is installed; no gate: always
 bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate);
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice

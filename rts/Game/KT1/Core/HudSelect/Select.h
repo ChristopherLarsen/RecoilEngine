@@ -122,7 +122,7 @@ Units Boxable(const Units& list, bool shift, EligibleRank rank) {
 	return out;
 }
 
-// REQ UI-HANDOFF v7 UI-104: only a mixed, non-box selection loses low-priority units.
+// PARITY:gamemain.lua DeselectSelens (OR6b): only a mixed selection loses low-priority units.
 template<class Low>
 Units NonBox(const Units& list, Low low) {
 	Units keep;

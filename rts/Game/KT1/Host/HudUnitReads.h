@@ -76,6 +76,8 @@ bool AsIcon(int unit);                                       // drawn as a strat
 std::string TextParam(int unit, const char* key);            // a text rules param: an allied unit's, or one shown to whoever has the unit in sight
 std::string GivenName(int unit);                            // the name a player gave an allied unit; empty: none
 int TeamOf(int unit);                                       // -1: none
+struct Known { int id = 0; float x = 0, z = 0; };
+std::vector<Known> KnownOfTeam(lua_State* L, int team);     // its finished units I see or have on radar, where I know them to be
 std::optional<int> Transporter(int unit);                   // of a unit of mine
 std::vector<int> Carried(lua_State* L, int unit);            // the kinds an allied transport carries
 std::vector<int> CarriedIds(lua_State* L, int unit);         // the units, in the same order

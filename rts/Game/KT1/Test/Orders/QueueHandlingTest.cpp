@@ -917,6 +917,14 @@ KT1_CASE("ORD-DS32-GROUND-ATTACK-TRIES", "DS-000032: a ground attack gives way t
 	KT1_CHECK_EQ(GroundShots(2, 7u, 8u), 0);       // a new front order starts again
 }
 
+KT1_CASE("ORD-GROUND-ATTACK-ROTATES", "OR4a: a finished ground attack goes behind the next order; alone, dropped or our own, it does not") {
+	using namespace KT1::Core::Orders;
+	KT1_CHECK(GroundAttackRotates(true, false, 2));
+	KT1_CHECK(!GroundAttackRotates(true, false, 1));
+	KT1_CHECK(!GroundAttackRotates(false, false, 2));
+	KT1_CHECK(!GroundAttackRotates(true, true, 2));
+}
+
 KT1_CASE("ORD-COORD-ATTACK", "port 17-074: linked attacks hold until each of the commands has a unit that reached its order") {
 	const auto holds = [](const LinkedOrder&) { return true; };
 	CoordinatedAttacks book;

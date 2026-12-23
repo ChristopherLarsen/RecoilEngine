@@ -39,7 +39,7 @@ constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
 // SPC-007: ownership or the unit behind a queued target id can change while the donor approaches.
 bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site, bool upgrading = false) {
-	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site), upgrading);
+	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site), upgrading, site->health < site->maxHealth);
 }
 int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 
@@ -699,6 +699,14 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 		t.progress = after;
 		Doors::Param(*site, "cmd_upgrade_progress", after);
 		if (after >= 1 - AB::DONE) Complete(site->id, s);
+		return true;
+	}
+	if (!Building(site)) {   // OR9d: a finished unit gains the share of its full health. PARITY:Unit.cpp:14510-14526
+		const float gain = AB::Sacrificed(0, am, ae, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
+		if (!(gain > 0)) return false;
+		before = site->health / site->maxHealth;
+		after = std::min(1.0f, before + gain);
+		Doors::HealthAndBuild(*site, std::min(site->maxHealth, site->health + gain * site->maxHealth), site->buildProgress);
 		return true;
 	}
 	before = site->buildProgress;

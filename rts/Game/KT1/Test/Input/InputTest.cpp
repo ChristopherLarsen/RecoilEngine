@@ -1205,6 +1205,14 @@ KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves i
 	KT1_CHECK(WaypointDragEnd(true, false, false) == DragEnd::Ordered);
 }
 
+KT1_CASE("INPUT-DROP-NEAREST", "OR4b: a target marker dropped on open ground goes to the nearest unit of that army, not to the unit ordered") {
+	struct At { int id; float x, z; };
+	const std::vector<At> army = {{4, 0, 0}, {7, 240, 0}, {9, 200, 0}};
+	KT1_CHECK(NearestOf(army, {230, 0, 8}, 1) == std::optional<int>(7));
+	KT1_CHECK(NearestOf(army, {230, 0, 8}, 7) == std::optional<int>(9));       // a guard's own marker
+	KT1_CHECK(!NearestOf(std::vector<At>{}, {0, 0, 0}, 1));
+}
+
 KT1_CASE("INPUT-PATROL-MARKS", "17-160: a queued move is found by the marker drawn for it: a formation's shared centre, and the right visit of a point") {
 	const auto own = [](Point p) { return p; };
 	const auto formation = [](Point p) { return Point{p.x + 40, p.y, p.z}; };   // this unit's slots stand 40 beside the centre

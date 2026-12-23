@@ -431,6 +431,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 
 	if (inCommand == CMD_ATTACK) {
 		if (c.GetNumParams() >= 3 && KT1GroundTriesDone(c)) {   // KT1 PARITY:MOVE-ATK-1 planes too
+			kt1GroundDone = true;
 			StopMoveAndFinishCommand();
 			return;
 		}

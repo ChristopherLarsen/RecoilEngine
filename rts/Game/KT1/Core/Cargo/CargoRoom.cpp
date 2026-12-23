@@ -65,6 +65,15 @@ void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomMo
 	}
 }
 
+std::vector<int32_t> LoadOrder(std::span<const int32_t> sizes, std::span<const float> dist2) {
+	std::vector<int32_t> order(sizes.size());
+	for (size_t i = 0; i < order.size(); ++i) order[i] = static_cast<int32_t>(i);
+	std::stable_sort(order.begin(), order.end(), [&](int32_t a, int32_t b) {
+		return sizes[a] != sizes[b] ? sizes[a] > sizes[b] : dist2[a] < dist2[b];
+	});
+	return order;
+}
+
 bool Reserve(const Transport& t, std::span<const int32_t> pending, int32_t size, const RoomModel& m) {
 	std::vector<int32_t> sizes(pending.begin(), pending.end()), taken, left;
 	sizes.push_back(size);
