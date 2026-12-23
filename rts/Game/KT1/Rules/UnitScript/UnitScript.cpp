@@ -8,6 +8,7 @@
 #include <limits>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/LayerTransition.h"
 #include "Game/KT1/Host/DrawWrites.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
@@ -23,6 +24,7 @@
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Scripts/CobDefines.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/Unit.h"
@@ -262,7 +264,14 @@ void CKT1UnitScript::Tick(int f) {
 		// Clear the last stride before the ordinary transport fold takes the hips.
 		if (unit->GetTransporter() != nullptr && U.rate != 0) pose.BursterPose(U, this, {});
 	}
+	const bool dropped = !U.sensed && !U.first && unit->GetTransporter() == nullptr;
 	pose.Sense(U, unit, f);
+	if (d.clips.HasWater() && unit->GetTransporter() == nullptr) {
+		// the water clips begin where the hull goes afloat, which is not where the ground meets the water
+		if (const auto* ground = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType); ground != nullptr)
+			U.transWant = KT1::Core::Move::LayerTransition::Wet(U.gh, ground->GetLayerChangeOffset());
+		if (dropped) U.transP = U.transWant ? 1.0f : 0.0f;   // PARITY: SRL0310_script.lua OnLayerChange: at once when it comes from the air
+	}
 	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine, d.clips);
 	if (d.vtol.Active()) {
 		const float forward = (unit->speed.x * unit->frontdir.x + unit->speed.z * unit->frontdir.z) * GAME_SPEED;

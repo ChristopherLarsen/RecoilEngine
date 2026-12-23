@@ -756,6 +756,66 @@ KT1_CASE("UNITSCRIPT-WALK-CLIPS", "own walk clips only with all three; the walk 
 	KT1_CHECK(WC::TimeIn(set.clips[WC::TURN_LEFT], WC::TURN_LEFT, 0.25f, 5.0f) == 1.0f);
 }
 
+namespace {
+KT1::Core::UnitScript::WalkClips::Set WaterWalker() {
+	namespace WC = KT1::Core::UnitScript::WalkClips;
+	WC::Set set;
+	for (WC::Clip& c : set.clips) {
+		c.seconds = 2.0f;
+		c.tracks.push_back({1, 0, true, {{0.0f, 10.0f}, {2.0f, 30.0f}}});
+	}
+	set.clips[WC::WALK].tracks.push_back({3, 1, false, {{0.0f, 4.0f}}});   // only the land walk moves piece 3
+	set.afloat[WC::WALK_WATER].seconds = 4.0f;
+	set.afloat[WC::WALK_WATER].tracks = {{2, 2, true, {{0.0f, 8.0f}}}, {1, 0, true, {{0.0f, 40.0f}, {4.0f, 80.0f}}}};   // only the water walk moves piece 2
+	set.afloat[WC::WATER_POSE].seconds = 1.0f;
+	set.afloat[WC::WATER_POSE].tracks.push_back({1, 0, true, {{0.0f, -20.0f}}});
+	return set;
+}
+} // namespace
+
+KT1_CASE("UNITSCRIPT-WALK-WATER-CLIPS", "both water clips or none; afloat it strides moving or turning and stands in the water pose, blended by the share of the change") {
+	namespace WC = KT1::Core::UnitScript::WalkClips;
+	WC::Set set = WaterWalker();
+	KT1_CHECK(set.Active() && !set.HasWater());
+	for (int c = 0; c < WC::N_AFLOAT; ++c) {
+		WC::Set one = WaterWalker();
+		one.afloat[c] = {};
+		one.Join();
+		KT1_CHECK(one.Active() && !one.HasWater());
+	}
+	set.Join();
+	KT1_CHECK(set.HasWater() && set.joints.size() == 3);
+	const auto at = [&](int piece, WC::Which which, float share) {
+		for (const WC::Joint& j : set.joints) if (j.piece == piece) return WC::Offset(set, j, which, 1.0f, 0.25f, share);
+		return -1000.0f;
+	};
+	// ashore: the land clips, and rest
+	KT1_CHECK(at(1, WC::WALK, 0) == 20 && at(1, WC::TURN_LEFT, 0) == 20 && at(1, WC::REST, 0) == 0);
+	// afloat: a quarter into the stride, also in a turn on the spot; still: the pose
+	KT1_CHECK(at(1, WC::WALK, 1) == 50 && at(1, WC::TURN_LEFT, 1) == 50 && at(1, WC::TURN_RIGHT, 1) == 50 && at(1, WC::REST, 1) == -20);
+	KT1_CHECK(at(1, WC::WALK, 0.5f) == 35 && at(1, WC::REST, 0.5f) == -10);
+	// what a clip leaves out goes back to rest: no pose of the other layer stays behind
+	KT1_CHECK(at(2, WC::WALK, 1) == 8 && at(2, WC::REST, 1) == 0 && at(2, WC::WALK, 0) == 0);
+	KT1_CHECK(at(3, WC::WALK, 0) == 4 && at(3, WC::WALK, 1) == 0 && at(3, WC::TURN_LEFT, 0) == 0);
+}
+
+KT1_CASE("UNITSCRIPT-WALK-WATER-CYCLE", "with water clips the stride goes on afloat and the change is over in its time; without them it ends there") {
+	using namespace KT1::Core::UnitAnim;
+	for (const bool afloat : {true, false}) {
+		UnitState u;
+		bool submarine = false;
+		ReadLocomotion(Parse("a_loco=legs;a_alt=wake"), u, submarine);
+		u.transWant = true; u.transTime = 2; u.dt = 1; u.speed = u.vs = 12; u.stride = 6;
+		StepLandCycle(u, true, false, false, 1, afloat);
+		KT1_CHECK(u.transP == 0.5f && u.rate == 2 && TransformPending(u));
+		const auto wet = StepLandCycle(u, true, false, false, 1, afloat);
+		KT1_CHECK(wet.effective == L_WAKE && u.transP == 1 && !TransformPending(u));
+		KT1_CHECK(u.rate == (afloat ? 2.0f : 0.0f));
+		StepLandCycle(u, true, false, true, 1, afloat);   // locked
+		KT1_CHECK(u.rate == 0);
+	}
+}
+
 KT1_CASE("UNITSCRIPT-WALK-CLIPS-RATE", "a named walk rate plays the clip at rate x speed / MaxSpeed, a turn on the spot at a quarter of the rate") {
 	namespace WC = KT1::Core::UnitScript::WalkClips;
 	WC::Set set;
