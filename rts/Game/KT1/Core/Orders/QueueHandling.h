@@ -52,6 +52,17 @@ inline constexpr float GOAL_CELL_EPS = 1e-3f;   // DESIGN: goal-cell record matc
 bool FindGoalCell(std::span<const GoalCellRecord> records, float restX, float restZ, float same, GoalCellRecord& out);
 void AddGoalCell(std::vector<GoalCellRecord>& records, const GoalCellRecord& record, int32_t keep);
 
+// Why a unit on a waypoint step may stand still without the stuck clocks running.
+// PARITY (faf-re CAiPathNavigator.cpp:1835, read): only UNITSTATE_Immobile is excused, our script's motion lock. A stun does not
+// set that state and its navigator runs on, so a stunned unit counts as standing, and so does one that turns without moving.
+// DESIGN: the gap queue is ours (PTH-009 v2 R2): a unit waiting its turn there does not give up.
+struct StandCauses {
+	bool scriptLock = false;         // legs coming out, a gun unpacked
+	bool waitsAtGap = false;
+	bool stunned = false;
+};
+constexpr bool WaypointHeld(const StandCauses& c) { return c.scriptLock || c.waitsAtGap; }
+
 struct WaypointFacts {
 	float ux = 0, uz = 0;            // the unit
 	float vx = 0, vz = 0;            // its velocity, elmos per step
@@ -60,7 +71,7 @@ struct WaypointFacts {
 	float offset = 0;                // between the stopping point and the ordered point
 	float radius = 0;                // the def's advance radius, else the arrival radius
 	bool hasAdvance = false;         // the def has its own advance radius
-	bool held = false;               // its own script holds it still (legs coming out, a gun unpacked)
+	bool held = false;               // WaypointHeld: standing still does not count
 	Step now = NO_STEP;
 };
 struct WaypointAnswer {

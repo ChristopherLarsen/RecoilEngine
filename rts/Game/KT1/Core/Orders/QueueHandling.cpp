@@ -89,7 +89,7 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 		a.goalRadius = (f.hasAdvance || p.stepAll) ? R : std::max(R - f.offset, R * p.goalFloorShare) * p.goalShare;
 	}
 	const float dist = std::sqrt(d2);
-	// PARITY (faf-re CAiPathNavigator, read): a unit in state Immobile never counts as stuck. Both clocks start when it is let go.
+	// held (WaypointHeld): both clocks start when it is let go
 	if (f.held) {
 		if (w.hasBest) w.bestAt = f.now;
 		w.still = NO_STEP;

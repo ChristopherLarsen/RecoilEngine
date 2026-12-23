@@ -150,6 +150,54 @@ KT1_RATE_CASE("ORDQ-WP-HELD", "order A, then Shift B: a unit its script holds sh
 	}
 }
 
+KT1_RATE_CASE("ORDQ-WP-GAP", "a unit waiting its turn at a gap keeps its waypoint step, however long, and drives the rest") {
+	const int sps = testCase.StepsPerSecond();
+	const WaypointParams p = Wp(sps);
+	for (const float from : {30.0f, 100.0f}) {              // near the point, and beyond four radii
+		WaypointStep w;
+		WaypointFacts f = At(from, 0, 0, 0, p.arrive, 0);
+		bool done = false;
+		for (int now = 0; now < 40 * sps && !done; ++now) {
+			f.now = now;
+			const bool waits = now < 20 * sps;
+			f.held = WaypointHeld({false, waits, false});
+			const float step = waits ? 0.0f : 30.0f / static_cast<float>(sps);
+			f.ux = std::max(0.0f, f.ux - step);
+			f.vx = -step;
+			if (now % (sps / 2) != 0) continue;             // one call per slow update
+			done = RunWaypoint(w, f, p).finished;
+			KT1_CHECK(!(done && waits));
+		}
+		KT1_CHECK(done && f.ux <= p.arrive);
+	}
+}
+
+// PARITY: faf-re CAiPathNavigator.cpp:1835 excuses UNITSTATE_Immobile only; Buff.lua Stun calls SetStunned, which does not set it
+KT1_RATE_CASE("ORDQ-WP-STUNNED", "a stun of three seconds or less keeps the waypoint step; a longer one ends it, as in the original") {
+	const int sps = testCase.StepsPerSecond();
+	const WaypointParams p = Wp(sps);
+	struct Row { float from, stunS; bool arrives; };
+	for (const Row row : {Row{30, 2.0f, true}, Row{100, 2.0f, true}, Row{30, 5.0f, false}, Row{100, 5.0f, false}}) {
+		WaypointStep w;
+		WaypointFacts f = At(row.from, 0, 0, 0, p.arrive, 0);
+		const int stun = static_cast<int>(row.stunS * static_cast<float>(sps));
+		bool done = false;
+		int now = 0;
+		for (; now < 20 * sps && !done; ++now) {
+			f.now = now;
+			const bool stunned = now < stun;
+			f.held = WaypointHeld({false, false, stunned});
+			const float step = stunned ? 0.0f : 30.0f / static_cast<float>(sps);
+			f.ux = std::max(0.0f, f.ux - step);
+			f.vx = -step;
+			if (now % (sps / 2) == 0) done = RunWaypoint(w, f, p).finished;
+		}
+		KT1_CHECK(done);
+		KT1_CHECK_EQ(f.ux <= p.arrive, row.arrives);
+		if (!row.arrives) KT1_CHECK(now > 3 * sps && now <= 4 * sps);   // after the three seconds, not before
+	}
+}
+
 KT1_CASE("ORDQ-WP-HELD-CLOCK", "let go and then stuck: the time limits count from the release") {
 	const WaypointParams p = Wp();
 	WaypointStep w;

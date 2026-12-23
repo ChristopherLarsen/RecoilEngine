@@ -29,6 +29,7 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -86,7 +87,8 @@ Fallback OnFallback(const CUnit* u, const Command& c) {
 		f.orderedX = rec.x; f.orderedZ = rec.z;
 	}
 	f.radius = RadiusOf(*s, u->id, f.hasAdvance);
-	f.held = u->kt1MotionLock;
+	const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+	f.held = CO::WaypointHeld({u->kt1MotionLock, mt != nullptr && mt->WaitsAtGap(), u->IsStunned()});
 	f.now = gs->frameNum;
 	const CO::WaypointAnswer a = CO::RunWaypoint(s->waypointStep[slot], f, waypoint);
 	if (a.setGoal) Internal::SetMoveGoal(u->id, c.GetParam(0), c.GetParam(1), c.GetParam(INDEX_Z), a.goalRadius);
