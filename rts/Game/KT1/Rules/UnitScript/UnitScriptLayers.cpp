@@ -45,8 +45,17 @@ bool CKT1UnitScript::Upgraded() const {
 // PARITY: URL0402_script.lua and XRL0403_script.lua OnStopBeingBuilt: no orders while it rises
 bool CKT1UnitScript::Waking() const {
 	const Definition& d = *definition;
-	if (!d.hasLayers || d.layers.drives[LC::ACTIVATE] != LC::Drive::ONCE || state->layers.layers.empty()) return false;
+	if (!d.hasLayers || state->layers.layers.empty()) return false;
+	// PARITY: URS0201_script.lua TransformThread: SetImmobile until the animation has ended
+	if (d.layers.Has(LC::TRANSFORM) && LC::LegsOf(state->layers.layers[LC::TRANSFORM].time, d.layers.clips[LC::TRANSFORM].seconds) == LC::Legs::MOVING) return true;
+	if (d.layers.drives[LC::ACTIVATE] != LC::Drive::ONCE) return false;
 	return state->layers.layers[LC::ACTIVATE].time < d.layers.clips[LC::ACTIVATE].seconds;
+}
+
+bool CKT1UnitScript::Striding() const {
+	const UA::UnitState& U = state->unit;
+	constexpr float SPEED = 0.3f, TURN = 0.05f;   // DESIGN: UnitScriptPose.h Loco, the least that walks and turns
+	return math::fabs(U.vs) > SPEED || math::fabs(U.turn) > TURN;
 }
 
 bool CKT1UnitScript::LayerDown() const {
@@ -75,6 +84,7 @@ bool CKT1UnitScript::LayerWants(int role) const {
 			}
 			return Operating(unit);
 		case LC::WATER: return built && unit->GetTransporter() == nullptr && CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
+		case LC::TRANSFORM: return built && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f;   // ashore
 		case LC::FINISH_LAND: {   // until the product is off the pad or the next one is begun
 			const CUnit* out = state->layers.leaving >= 0 ? unitHandler.GetUnit(state->layers.leaving) : nullptr;
 			if (out == nullptr || out->isDead || state->building) return false;
@@ -121,13 +131,17 @@ void CKT1UnitScript::LayerFrame() {
 			if (definition->hasRadar) RadarAdvance(gs->GetLuaSimFrame(), true);
 		}
 	}
-	for (const int role : {LC::ACTIVATE, LC::OPEN, LC::PERM_OPEN, LC::WATER, LC::FINISH_LAND}) {
+	for (const int role : {LC::ACTIVATE, LC::OPEN, LC::PERM_OPEN, LC::WATER, LC::FINISH_LAND, LC::TRANSFORM}) {
 		if (!set.Has(role)) continue;
 		LC::Layer& l = L.layers[role];
 		const float before = l.time;
 		l.time = LC::Next(set.drives[role], before, set.clips[role].seconds, STEP, LayerWants(role));
 		// on the water the wheels and legs are the clip's; a loop's arms are shared with the way out of the factory
-		const bool stays = (role == LC::WATER || role == LC::FINISH_LAND) ? l.time > 0.0f : (set.drives[role] == LC::Drive::ONCE && unit->beingBuilt);
+		if (role == LC::TRANSFORM && LC::LegsOf(l.time, set.clips[role].seconds) == LC::Legs::STANDING && Striding()) {   // the walk clips have it
+			l.live = false;
+			continue;
+		}
+		const bool stays = (role == LC::WATER || role == LC::FINISH_LAND || role == LC::TRANSFORM) ? l.time > 0.0f : (set.drives[role] == LC::Drive::ONCE && unit->beingBuilt);
 		LayerPose(role, stays || l.time != before);
 	}
 	if (set.Has(LC::SURFACE) && !unit->beingBuilt) {

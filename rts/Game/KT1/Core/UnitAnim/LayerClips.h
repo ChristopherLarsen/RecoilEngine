@@ -6,7 +6,7 @@
 // PARITY of when they play (the original's unit scripts): Unit.lua OnStopBeingBuilt (PermOpen, Surface) and OnMotionVertEventChange
 // (Surface); SShieldStructureUnit.lua, UEL0307 and UAL0307 (with the shield, and back); the extractors' OnProductionPaused (a loop
 // that stands still while off); TConstructionUnit.lua and CConstructionUnit.lua (Water); UEA0107, URA0107, URA0104 (Land, TakeOff);
-// FactoryUnit.lua FinishBuildThread (FinishBuildLand); an upgrade's clip stands at the new unit's fraction complete.
+// FactoryUnit.lua FinishBuildThread (FinishBuildLand); URS0201_script.lua TransformThread (Transform, a ship that walks ashore); an upgrade's clip stands at the new unit's fraction complete.
 
 #ifndef KT1_CORE_UNITANIM_LAYER_CLIPS_H
 #define KT1_CORE_UNITANIM_LAYER_CLIPS_H
@@ -24,8 +24,8 @@ namespace KT1::Core::UnitAnim::LayerClips {
 using ClipPlayer::Clip;
 using ClipPlayer::Track;
 
-enum Role : int32_t { RELOAD, FINISH_LAND, ACTIVATE, OPEN, PERM_OPEN, SURFACE, WATER, LAND, TAKE_OFF, UPGRADE, N_ROLE };   // saved in this order: a new role goes last
-constexpr const char* NAMES[N_ROLE] = {"Reload", "FinishBuildLand", "Activate", "Open", "PermOpen", "Surface", "Water", "Land", "TakeOff", "Upgrade"};
+enum Role : int32_t { RELOAD, FINISH_LAND, ACTIVATE, OPEN, PERM_OPEN, SURFACE, WATER, LAND, TAKE_OFF, UPGRADE, TRANSFORM, N_ROLE };   // saved in this order: a new role goes last
+constexpr const char* NAMES[N_ROLE] = {"Reload", "FinishBuildLand", "Activate", "Open", "PermOpen", "Surface", "Water", "Land", "TakeOff", "Upgrade", "Transform"};
 
 // how a clip's time goes. NONE: no clip. ONCE: when the unit is built, held at its first pose until then. HELD: forward while
 // wanted, backward while not. LOOP: round while wanted, else it stands. The rest are one role's own (the functions below).
@@ -87,6 +87,11 @@ template<class A> void Walk(A& a, State& s) {
 	if (n != N_ROLE) return;
 	a.I(s.leaving); a.B(s.salvo); a.B(s.reloading); a.I(s.hidden); a.I(s.still); a.B(s.bay);
 }
+
+// A ship with legs (Transform: 0 afloat, its end standing ashore). Its walk clips are made on the standing pose, so they play only
+// there, and when it stops the layer holds that pose, not the model's rest pose, which is the floating one.
+enum class Legs { FOLDED, MOVING, STANDING };
+inline Legs LegsOf(float time, float seconds) { return time <= 0 ? Legs::FOLDED : (time < seconds ? Legs::MOVING : Legs::STANDING); }
 
 // one step towards an end; less than half a step from it is at it, so a clip lasts the nearest whole number of steps
 inline float Toward(float time, float seconds, float step, bool forward) {

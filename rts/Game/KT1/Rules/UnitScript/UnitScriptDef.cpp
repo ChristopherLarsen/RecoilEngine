@@ -721,7 +721,8 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 			case LC::OPEN: drive = clip.loop ? LC::Drive::LOOP : LC::Drive::HELD; break;
 			case LC::PERM_OPEN: drive = LC::Drive::ONCE; break;
 			case LC::WATER:
-			case LC::FINISH_LAND: drive = LC::Drive::HELD; break;
+			case LC::FINISH_LAND:
+			case LC::TRANSFORM: drive = LC::Drive::HELD; break;
 			default: drive = LC::Drive::OWN; break;
 		}
 	}

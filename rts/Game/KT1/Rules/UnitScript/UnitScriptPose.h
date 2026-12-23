@@ -215,10 +215,13 @@ struct Pose {
 		}
 	}
 
+	bool clipsOff = false;    // the walk and turn clips do not play now
+	bool clipsKeep = false;   // standing still they leave the pieces to another clip
 	// the model's own clips on the pieces they name; with none picked the pieces go back to rest
 	void ClipPose(const UnitState& U, CUnitScript* S, const CUnit* u, const Core::UnitScript::WalkClips::Set& set, bool moving, bool turning, float dt) {
 		namespace WC = Core::UnitScript::WalkClips;
 		const WC::Which which = WC::Pick(moving, turning, U.turn);
+		if (clipsOff || (clipsKeep && which == WC::REST)) return;
 		const WC::Clip& clip = set.clips[which == WC::REST ? WC::WALK : which];
 		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, U.phase, U.t, set.TurnPace());
 		for (const WC::Track& tr : clip.tracks) {

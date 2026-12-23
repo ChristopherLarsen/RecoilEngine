@@ -246,6 +246,15 @@ void CKT1UnitScript::Tick(int f) {
 	pose.wakeEvery = std::max(1, cfg.wakeEvery);
 	pose.size = d.size;
 	pose.wakeBones = &d.wakeBones; pose.kickBones = &d.kickBones;   // airfx-hover-naval-bones
+	{   // the walk clips wait while a weapon stands unpacked, and for a ship's legs to be out
+		namespace LC = UA::LayerClips;
+		pose.clipsOff = d.hasRoleClips && s.clip.role == UA::ClipPlayer::UNPACK && s.clip.time > 0.0f;
+		if (d.hasLayers && d.layers.Has(LC::TRANSFORM)) {
+			const float at = s.layers.layers.empty() ? 0.0f : s.layers.layers[LC::TRANSFORM].time;
+			pose.clipsOff = LC::LegsOf(at, d.layers.clips[LC::TRANSFORM].seconds) != LC::Legs::STANDING;
+			pose.clipsKeep = true;
+		}
+	}
 	U.sleeping = false;
 	if (d.burster.active) {
 		pose.burster = &d.burster;

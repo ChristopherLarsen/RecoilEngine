@@ -3,6 +3,7 @@
 // own (KardashevUnits pipeline/clips/small_clips.tsv and tables/).
 
 #include <cmath>
+#include <string>
 
 #include "Game/KT1/Core/UnitAnim/LayerClips.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -94,6 +95,11 @@ KT1_CASE("ANM-LAYER-FADE", "a clip fades in from the pose it finds, the short wa
 	KT1_CHECK(Near(Shown(l, clip, 0), 5.0f));
 	l.age = 0.3f;
 	KT1_CHECK(!Fading(l) && Near(Shown(l, clip, 0), 10.0f));
+}
+
+KT1_CASE("ANM-LAYER-LEGS", "a walking ship's legs are folded afloat, on their way for the clip's length, and stand at its end") {
+	KT1_CHECK(LegsOf(0.0f, 4.0f) == Legs::FOLDED && LegsOf(2.0f, 4.0f) == Legs::MOVING && LegsOf(4.0f, 4.0f) == Legs::STANDING);
+	KT1_CHECK(std::string(NAMES[TRANSFORM]) == "Transform");
 }
 
 KT1_CASE("ANM-LAYER-OWNS", "the generic motion leaves the pieces of a door, pump or gear clip alone, and has a gun that rose once") {

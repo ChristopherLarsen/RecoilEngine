@@ -291,7 +291,8 @@ private:
 	void ReloadStep();
 	void ShowCarried();
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
-	bool Waking() const;     // it stands still while it rises
+	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat
+	bool Striding() const;   // the walk or a turn clip has the legs
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);
