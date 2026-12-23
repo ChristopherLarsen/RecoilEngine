@@ -103,7 +103,7 @@ void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units
 			continue;
 		}
 		++b.own;
-		if (!u.moving && !u.attacking) (u.idle ? b.move : b.busy).push_back(i);
+		if (u.builder || (!u.moving && !u.attacking)) (KeepsOrders(u) ? b.busy : b.move).push_back(i);
 	}
 }
 
