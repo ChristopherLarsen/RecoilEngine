@@ -226,8 +226,8 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 			table.state.transfer[slot] = {true, newTeam, keep, 0};
 			table.state.transfers.Insert(unit);
 		}
-	} else {
-		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);
+	} else if (const auto* builder = dynamic_cast<const CBuilder*>(u); builder == nullptr || builder->KT1InsideJob() == nullptr) {
+		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);   // (V19: a mobile factory's kept product has its order already, CBuilder::ChangeTeam)
 	}
 	// 15-037: the synchronous UnitGiven hook paused these before the deferred queue cleanup.
 	// the trim took the factory's pause off; it goes back on for the item kept (PARITY FAF SimUtils.lua)
