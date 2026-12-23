@@ -297,8 +297,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 10");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 10");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 11");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 11");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
@@ -316,12 +316,31 @@ KT1_CASE("ABIL-SAVE-TELEPORT-8", "a save of version 8, the 1228 release's, has n
 	WalkIn in9(r9, SAVE_VERSION);
 	in9(now);
 	KT1_CHECK(in9.Ok() && r9.AtEnd() && now.rest == 0.25f);
-	const std::string old = newest.substr(0, newest.size() - sizeof(float));   // DESIGN: `rest` is the last field
+	const std::string old = newest.substr(0, newest.size() - sizeof(float) - 1);   // DESIGN: `rest`, then the byte `placed` (11), are the last fields
 	Reader r8(old);
 	WalkIn in8(r8, MIN_SAVE_VERSION);
 	TaskNow past;
 	in8(past);
 	KT1_CHECK(in8.Ok() && r8.AtEnd() && past.rest == 0 && past.progress == 0.5f && past.z == 7);
+}
+
+KT1_CASE("ABIL-SAVE-TELEPORT-10", "a teleport's chosen place comes back as chosen; a save of version 10 holds the asked spot, so it is still to be searched") {
+	TaskNow was, now, past;
+	was.kind = static_cast<int32_t>(Task::Teleport);
+	was.x = 5; was.z = 7; was.rest = 0.25f; was.placed = true;
+	Writer w;
+	WalkOut out(w);
+	out(was);
+	const std::string newest = w.Bytes();
+	Reader r11(newest);
+	WalkIn in11(r11, SAVE_VERSION);
+	in11(now);
+	KT1_CHECK(in11.Ok() && r11.AtEnd() && now.placed && now.x == 5 && now.z == 7);
+	const std::string old = newest.substr(0, newest.size() - 1);
+	Reader r10(old);
+	WalkIn in10(r10, 10);
+	in10(past);
+	KT1_CHECK(in10.Ok() && r10.AtEnd() && !past.placed && past.rest == 0.25f && past.x == 5 && past.z == 7);
 }
 
 // PARITY: URL0001_unit.bp:276 (cloak 1), 367, 403, 484 (laser, torpedo, stealth 10), 335 (every other 0.1), 207 (build rate 10);
@@ -400,7 +419,7 @@ KT1_CASE("ABIL-SAVE-REMOVE-9", "a save of version 8 or 9 has no removal work of 
 	WalkOut out(w);
 	out(was);
 	const std::string old = w.Bytes().substr(0, w.Bytes().size() - 1);   // DESIGN: an empty `removeWork` is the last byte
-	for (const uint32_t version : {MIN_SAVE_VERSION, SAVE_VERSION - 1}) {
+	for (const uint32_t version : {8u, 9u}) {
 		Reader r(old);
 		WalkIn in(r, version);
 		Upgrade now;
