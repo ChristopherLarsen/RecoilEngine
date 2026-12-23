@@ -98,6 +98,7 @@ public:
 
 	void SetGamePausable(const bool arg);
 	void SetReloading(const bool arg) { reloadingServer = arg; }
+	void KT1GiveUp() { quitServer = true; } // KT1 hook: HostLeaves: the host's game is dead (a crash dialog): its thread tells the others and ends
 
 	bool PreSimFrame() const { return (serverFrameNum == -1); }
 	bool HasStarted() const { return gameHasStarted; }

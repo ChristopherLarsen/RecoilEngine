@@ -160,8 +160,18 @@ Packet Client::Next(netcode::CConnection& line) {
 
 bool Client::Halted() { return state != nullptr && state->line.Halted(); }
 bool Client::Sent(const netcode::RawPacket& message) { return state == nullptr || state->line.Sent(Of(message), state->Now()); }
-float Client::Silence(int player) { return state == nullptr ? 0 : state->line.Silence(player, state->Now()); }
-void Client::Decided() { if (state != nullptr) state->line.Over(); }
+float Client::Silence(int player) {
+	const std::lock_guard<spring::spinlock> guard(clientNet->serverConnMutex);
+	return state == nullptr ? 0 : state->line.Silence(player, state->Now());
+}
+void Client::Decided() {
+	const std::lock_guard<spring::spinlock> guard(clientNet->serverConnMutex);
+	if (state != nullptr) state->line.Over();
+}
+void Client::Served(CNetProtocol& net) {
+	const std::lock_guard<spring::spinlock> guard(net.serverConnMutex);
+	Update(net, false);
+}
 
 void Client::Update(CNetProtocol& net, bool main) {
 	if (state == nullptr || state->failed) return;
@@ -252,6 +262,7 @@ void Client::Lead(CNetProtocol& net) {
 		old.Mute();
 		spring::SafeDestruct(net.serverConnPtr);
 		net.serverConnPtr = new (net.serverConnMem) netcode::CLocalConnection();   // before the server's end of it
+		net.remoteServer = false;
 		gameServer = new CGameServer(host, data, setup);
 	} catch (const std::exception& e) {
 		LOG_L(L_ERROR, "[HOSTLEAVES] cannot take the match over: %s", e.what());

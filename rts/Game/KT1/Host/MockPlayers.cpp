@@ -31,12 +31,14 @@ namespace {
 namespace CM = Core::MockPlayers;
 constexpr int PING_TAG = 77;          // DESIGN: ours; a /netping of the player has its own
 constexpr int64_t SECOND_MS = 1000, PING_EVERY_MS = 200, LINE_EVERY_MS = SECOND_MS;   // DESIGN: five pings a line
+constexpr int HANG_S = 120;           // DESIGN: past the 90 s after which the shortest disconnect delay drops a silent player
 constexpr unsigned QUEUE_LOOK = 4096; // DESIGN: packets looked at for the steps that wait
 constexpr int STEPS_KEPT = 2;         // DESIGN: the engine's own aim for a client (NetCommands.cpp, UpdateNumQueuedSimFrames)
 
 struct State {
 	CM::Mode mode = CM::Mode::Off;
-	CM::Planted planted;
+	CM::Planted planted, hang, leaves;
+	int64_t hangMs = 0;
 	bool metered = false, ended = false;
 	int endFrame = 0;
 	std::optional<int64_t> quitAfterMs;
@@ -59,6 +61,9 @@ State& Get() {
 	s.metered = s.mode != CM::Mode::Off || MatchFacts::Option("mp_meter") == "1";
 	s.planted = CM::PlantedOf(MatchFacts::Option("mp_desync"));
 	s.leaves = CM::PlantedOf(MatchFacts::Option("mp_leave"));
+	s.hang = CM::PlantedOf(MatchFacts::Option("mp_hang"));
+	const int hangS = std::atoi(MatchFacts::Option("mp_hang_s").c_str());
+	s.hangMs = (hangS > 0 ? hangS : HANG_S) * SECOND_MS;
 	s.endFrame = std::atoi(MatchFacts::Option("mp_frames").c_str());
 	if (const auto quit = MatchFacts::Option("mp_quit"); !quit.empty()) s.quitAfterMs = std::atoi(quit.c_str()) * SECOND_MS;
 	s.lastPing = s.lastLine = Now();
@@ -180,6 +185,11 @@ void StepEnd(int frame, float stepMs) {
 	if (frame == s.leaves.frame && playerHandler.Player(gu->myPlayerNum)->name == s.leaves.player && SpringVersion::IsHeadless()) {
 		LOG("[MPNET] LEAVE f=%d p=%d", frame, gu->myPlayerNum);
 		gu->globalQuit = true;
+	}
+	if (frame == s.hang.frame && playerHandler.Player(gu->myPlayerNum)->name == s.hang.player) {
+		LOG("[MPNET] HANGS f=%d p=%d", frame, gu->myPlayerNum);
+		spring_msecs(s.hangMs).sleep(true);
+		LOG("[MPNET] HUNG f=%d p=%d", frame, gu->myPlayerNum);
 	}
 	if (s.endFrame > 0 && frame == s.endFrame) End(s, "frames", "-");
 }

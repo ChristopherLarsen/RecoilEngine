@@ -107,6 +107,7 @@ public:
 
 	unsigned int GetPacketQueueSize() const override { return msgQueue.size(); }
 
+	float GetQuietSeconds() const override { return (spring_gettime() - lastPacketRecvTime).toSecsf(); } // KT1
 	std::string Statistics() const override;
 	Counters GetCounters() const override { return {dataSent, dataRecv, sentPackets, recvPackets, resentChunks, droppedChunks}; } // KT1
 	std::string GetFullAddress() const override;

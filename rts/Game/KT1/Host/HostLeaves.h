@@ -36,12 +36,13 @@ struct Client {
 	static Packet Next(netcode::CConnection& line);      // the next message for the game
 	static bool Halted();                                // the match stands still: nothing may be read ahead either
 	static bool Sent(const netcode::RawPacket& message); // false: it does not go on the line now
-	static void Update(CNetProtocol& net, bool main);    // main: from the main loop, with the match loaded
+	static void Served(CNetProtocol& net);               // the game has served its line. Not told while the game hangs and a thread keeps the line
 	static bool LineLost();                              // the main loop asks this: is the match over for this player?
 	static void Decided();                               // the match has been decided: a host that leaves now changes nothing
 	static float Silence(int player);                    // seconds without a word from the host, 0 for anyone else; for the connection window
 
 private:
+	static void Update(CNetProtocol& net, bool main);    // with the line's lock. main: from the main loop, with the match loaded
 	static void Reconnect(CNetProtocol& net, const Packet& first);
 	static void Lead(CNetProtocol& net);
 };
