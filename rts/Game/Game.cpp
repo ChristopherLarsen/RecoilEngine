@@ -2239,6 +2239,11 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 			{
 				LOG("You whispered %s: %s", playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
 			}
+			// KT1 UI8c: an observer reads the players' private lines, in a replay's words
+			else if (senderPlays && Observers::Hears(Observers::Channel::Private, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
+				LOG("%s whispered %s: %s", label.c_str(), playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
+				Channels::UserInterface->PlaySample(chatSound, 5);
+			}
 		}
 	}
 

@@ -50,12 +50,13 @@ inline bool StillPlays(bool spectator, int32_t playedArmy, bool allowed, bool hu
 	return !spectator || LockedView(playedArmy, allowed, humanAlly);
 }
 
-// Who hears a chat line. An observer hears every line; a player hears players' lines, their allies' and their own.
-enum class Channel { Allies, Observers, Everyone };
+// Who hears a chat line. An observer hears every line; a player hears players' lines, their allies' and their own. A private line
+// between others: observers only (PARITY:lua/ui/game/chat/ChatController.lua:175-201, 508-511, UI8c)
+enum class Channel { Allies, Observers, Everyone, Private };
 inline bool Hears(Channel channel, bool listenerPlays, bool senderPlays, bool allied, bool mine, bool observersApart) {
 	if (!listenerPlays) return true;
 	if (channel == Channel::Allies) return allied && senderPlays;
-	if (channel == Channel::Observers) return mine;
+	if (channel == Channel::Observers || channel == Channel::Private) return mine;
 	return senderPlays || !observersApart;
 }
 

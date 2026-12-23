@@ -197,6 +197,7 @@ KT1_CASE("HUD-CHAT-VIEW", "a camera view as a message, a place, an area, a whisp
 	KT1_CHECK(WhisperCommands(-1, "text", 10).empty() && WhisperCommands(2, "", 10).empty());
 	KT1_CHECK(Classify("<Ann> Private: hi").kind == "whisper" && Head("<Ann> Private: hi").line == "Ann to you: hi");
 	KT1_CHECK(Classify("You whispered Bob: hi").kind == "whisper");
+	KT1_CHECK(Classify("<Ann>  whispered Bob: hi").kind == "whisper" && Classify("<Ann>  whispered Bob: hi").name == "Ann");   // as an observer reads it (UI8c)
 }
 
 KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats, the last 50, the typed draft kept") {
