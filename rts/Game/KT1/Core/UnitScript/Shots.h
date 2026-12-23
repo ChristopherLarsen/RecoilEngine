@@ -35,7 +35,8 @@ struct ShotDef {
 struct ShotState {
 	int32_t chargeTarget = NO_TARGET, readyAt = UNSET;
 	bool windSent = false;
-	int32_t pulseTarget = NO_TARGET, cycle = UNSET, paidCycle = UNSET;
+	int32_t cycle = UNSET;       // the frame a pulsed beam last left
+	int32_t pulseTarget = NO_TARGET, paidCycle = UNSET;   // not read any more; saved games hold them
 	int32_t cstart = UNSET, ctarget = NO_TARGET, cseen = UNSET;   // aim.lua: the charge the probes and the glow show
 	float deploy = 0;                                                // aim.lua R7: 0 packed, 1 ready
 	int32_t shots = 0;       // fired so far, the one leaving now included
@@ -103,23 +104,17 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 		}
 		if (w.HasCharge() && !s.windSent) { s.windSent = true; w.Wind(1); }
 	}
-	const int period = PeriodFrames(d.period * fps, true);
-	if (d.pulse > 0) {   // CMB-013 R4: on for the pulse once a period
-		// PARITY:RE CFireWeaponTask::Execute: the fire clock runs from the shot that left. A beam that another weapon's salvo held up (the
-		// unit's Busy flag) fires as soon as it may and counts its period from there; it does not wait for the next turn of its old clock
-		if (s.pulseTarget != target || s.cycle == UNSET || f - s.cycle >= period) {
-			s.pulseTarget = target;
-			s.cycle = f;
-			s.paidCycle = UNSET;   // offsets are relative to this cycle
-		}
+	// CMB-013 R4: a pulsed beam is on for the pulse once a period, and pays once for it
+	// PARITY:RE CFireWeaponTask::Execute: the fire clock runs from the shot that left. A beam that another weapon's salvo held up (the
+	// unit's Busy flag) or that waited for its energy fires as soon as it may and counts its period from there. The clock belongs to the
+	// weapon: a new target does not restart it (UnitWeapon::SetTarget only wakes the task), and a burning beam turns to it
+	if (d.pulse > 0 && s.cycle != UNSET && f - s.cycle < PeriodFrames(d.period * fps, true)) {
 		constexpr float SLACK = 1e-6f;   // DESIGN: m3_unit.lua's rounding slack
-		if (f - s.cycle >= d.pulse * fps - SLACK) return true;
-		if (d.cost > 0 && s.paidCycle == 0) return false;   // paid once a cycle
+		return f - s.cycle >= d.pulse * fps - SLACK;
 	}
-	if (d.cost <= 0) return false;
-	const bool ok = w.HasCharge() ? w.Fire() : w.Pay(d.cost);
-	if (ok && d.pulse > 0) s.paidCycle = 0;
-	return !ok;
+	if (d.cost > 0 && !(w.HasCharge() ? w.Fire() : w.Pay(d.cost))) return true;
+	if (d.pulse > 0) s.cycle = f;
+	return false;
 }
 
 // PARITY:lua DefaultProjectileWeapon (RackSalvoReloadState and IdleState go back to RackSalvoChargeState): every

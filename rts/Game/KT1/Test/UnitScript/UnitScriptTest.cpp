@@ -204,7 +204,7 @@ KT1_CASE("UNITSCRIPT-RELOAD-CLOCK", "22-007/06-018: the animation clock and HUD 
 	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done));
 }
 
-KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carrying credit to another target") {
+KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: a pulse pays once, whatever it turns to; one that cannot pay spends no period") {
 	ShotDef d;
 	d.pulse = 0.5f;
 	d.period = 2;
@@ -214,17 +214,32 @@ KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carryin
 	KT1_CHECK(!Block(d, s, 1, 10, 10, w) && w.paid == 5);
 	KT1_CHECK(!Block(d, s, 1, 11, 10, w) && w.paid == 5);
 	w.rich = false;
-	KT1_CHECK(Block(d, s, 2, 12, 10, w) && w.paid == 5);
+	KT1_CHECK(!Block(d, s, 2, 12, 10, w) && w.paid == 5);      // the burning beam turns to another target: no new shot
+	KT1_CHECK(Block(d, s, 2, 15, 10, w) && Block(d, s, 2, 29, 10, w));
+	KT1_CHECK(Block(d, s, 2, 30, 10, w) && w.paid == 5);       // due, and the store is empty
 	w.rich = true;
-	KT1_CHECK(!Block(d, s, 2, 13, 10, w) && w.paid == 10);
-	KT1_CHECK(!Block(d, s, 2, 32, 10, w) && w.paid == 15);
+	KT1_CHECK(!Block(d, s, 2, 40, 10, w) && w.paid == 10);     // paid later than a pulse: at once, not at 50
+	KT1_CHECK(Block(d, s, 2, 59, 10, w) && w.paid == 10);      // and the period runs from there
 	w.charge = true;
-	KT1_CHECK(!Block(d, s, 3, 33, 10, w) && w.fired == 1);
 	w.full = false;
-	KT1_CHECK(Block(d, s, 4, 34, 10, w));
+	KT1_CHECK(Block(d, s, 3, 60, 10, w) && w.fired == 0);
 	w.full = true;
-	KT1_CHECK(!Block(d, s, 4, 35, 10, w) && w.fired == 2);
-	KT1_CHECK(!Block(d, s, 4, 36, 10, w) && w.fired == 2);
+	KT1_CHECK(!Block(d, s, 3, 66, 10, w) && w.fired == 1);
+	KT1_CHECK(!Block(d, s, 4, 67, 10, w) && w.fired == 1);
+	KT1_CHECK(Block(d, s, 4, 85, 10, w) && !Block(d, s, 4, 86, 10, w) && w.fired == 2);
+}
+
+KT1_CASE("UNITSCRIPT-BEAM-TARGET", "a new target does not restart a pulsed beam's period") {
+	ShotDef d;
+	d.pulse = 1.1f;   // T2-NAV-DEST-Z
+	d.period = 4;
+	ShotState s;
+	World w;
+	KT1_CHECK(!Block(d, s, 1, 100, 30, w));
+	KT1_CHECK(!Block(d, s, 2, 110, 30, w) && Block(d, s, 2, 133, 30, w));   // on for its 33 frames in all
+	KT1_CHECK(Block(d, s, 3, 160, 30, w) && Block(d, s, NO_TARGET, 219, 30, w));
+	KT1_CHECK(!Block(d, s, 4, 220, 30, w));
+	KT1_CHECK(Block(d, s, 1, 339, 30, w) && !Block(d, s, 1, 340, 30, w));
 }
 
 KT1_CASE("UNITSCRIPT-BEAM-HELD", "a beam that another weapon's salvo held up fires as soon as it may, and its period runs from there") {
