@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+#include "Game/KT1/Core/Move/ReachFlood.h"
 #include "Game/KT1/Core/Orders/FootprintProbes.h"
 #include "Game/KT1/Core/Orders/TrackStep.h"
 
@@ -52,6 +53,7 @@ private:
 	std::vector<Core::Orders::AheadUnit> ahead;
 	std::vector<Core::Orders::UnitId> scratch;
 	std::vector<Core::Orders::OrderView> queue;
+	Core::Move::ReachRegions regions;   // closed areas filled in this pass (one port per pass)
 };
 
 } // namespace KT1::Orders

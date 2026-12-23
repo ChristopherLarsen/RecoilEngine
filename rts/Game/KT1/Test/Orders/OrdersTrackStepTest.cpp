@@ -2,6 +2,7 @@
 // Core/Orders: the tracking pass (TrackStep.h) over several steps against a small world, at 30 and at 10 steps per
 // second. The expected steps are ord_orders.lua's.
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -173,17 +174,54 @@ KT1_RATE_CASE("ORD-TRK-STEP-ORDER", "the movers in their order, then the other t
 	KT1_CHECK_EQ(Ids(sim.out.visited), std::string("7 2 3 5 9"));
 }
 
-KT1_RATE_CASE("ORD-TRK-STEP-BUDGET", "four whole floods a pass; the rest wait for the next pass in the movers' order") {
+KT1_RATE_CASE("ORD-TRK-STEP-BUDGET", "16,384 squares a pass; a dearer fill is paid off first, the rest wait in the movers' order") {
 	Sim sim(testCase.StepsPerSecond());
 	for (const UnitId id: {8, 3, 5, 4, 9, 6})
 		sim.Mover(id).fill = Fill(Reach::Undecided, 0, 0, SQUARES, false);
 	sim.Pass(0);
-	KT1_CHECK_EQ(Fills(sim.w), std::string("8:order 3:order 5:order 4:order"));
-	KT1_CHECK_EQ(sim.out.fillSquares, 262144);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("8:order"));
+	KT1_CHECK_EQ(sim.out.fillSquares, 65536);
+	const Step period = sim.run.params.period;
+	for (int pass = 1; pass <= 3; ++pass) {
+		sim.Pass(period * pass);
+		KT1_CHECK_EQ(Fills(sim.w), std::string("8:order"));
+		KT1_CHECK_EQ(sim.out.fillSquares, 0);
+	}
+	sim.Pass(period * 4);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("8:order 3:order"));
+	// answers from an area already filled cost little: all in one pass
+	Sim shared(testCase.StepsPerSecond());
+	for (const UnitId id: {8, 3, 5, 4, 9, 6}) {
+		shared.Mover(id).fill = Fill(Reach::Undecided, 0, 0, SQUARES, false);
+		shared.w.units[id].fill.cost = 1000;
+	}
+	shared.Pass(0);
+	KT1_CHECK_EQ(shared.w.fills.size(), 6u);
+	KT1_CHECK_EQ(shared.out.fillSquares, 6000);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-TURNS", "refills that wait for the budget go in turn, after every order's own fill") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.run.settings.terrainDeforms = true;         // each of them due every second
+	const std::vector<UnitId> ids = {3, 4, 5, 6, 7, 8};
+	for (const UnitId id: ids) {
+		Unit& u = sim.Mover(id);
+		u.fill = Fill(Reach::Undecided, 0, 0, SQUARES, false);
+		u.ahead = {{99, 5}};                        // jammed behind a friend that moves: it keeps its order
+	}
+	const Step second = testCase.StepsPerSecond();
+	sim.Run(0, second * 2);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 4:order 5:order 6:order 7:order 8:order"));
 	sim.w.fills.clear();
-	sim.Pass(sim.run.params.period);
-	KT1_CHECK_EQ(Fills(sim.w), std::string("9:order 6:order"));
-	KT1_CHECK_EQ(sim.out.fillSquares, 131072);
+	sim.Run(second * 2 + 1, second * 12);           // one fill in four passes, ten passes a second: 25 or so
+	int least = 1000, most = 0;
+	for (const UnitId id: ids) {
+		const int n = static_cast<int>(std::count(sim.w.fills.begin(), sim.w.fills.end(), std::to_string(id) + ":refill"));
+		least = std::min(least, n);
+		most = std::max(most, n);
+	}
+	KT1_CHECK(least >= 3 && most <= least + 2);
+	KT1_CHECK(sim.failed.empty());
 }
 
 KT1_RATE_CASE("ORD-TRK-STEP-FAR", "a far goal gets no order fill until the unit has stood a second") {
@@ -305,6 +343,31 @@ KT1_RATE_CASE("ORD-TRK-STEP-HELD", "no redirect in a stale fill; a far land verd
 	KT1_CHECK(!sim.s->stop[sim.s->SlotOf(3)].set);
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-CROWD", "an unreachable goal is not filled again each second while the answer cannot be used") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step refill = sim.run.params.refill;
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 700, 100);   // 200 elmos short of the goal: a far verdict
+	u.ahead = {{9, 5}};                            // in the crowd: a friend ahead that still moves
+	sim.Run(0, refill * 8);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order"));
+	// the friend has gone: the next refill is run, and used at once
+	u.ahead.clear();
+	sim.w.fills.clear();
+	sim.Run(refill * 8 + 1, refill * 9 + sim.run.params.period);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:refill"));
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
+	// a change near the goal is still looked at in the crowd
+	Sim change(testCase.StepsPerSecond());
+	Unit& v = change.Mover(3);
+	v.fill = Fill(Reach::Unreachable, 700, 100);
+	v.ahead = {{9, 5}};
+	change.Run(0, refill * 3);
+	change.s->changes.Mark(900, 100, 8, refill * 3);
+	change.Run(refill * 3 + 1, refill * 5);
+	KT1_CHECK_EQ(Fills(change.w), std::string("3:order 3:refill"));
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is redirected from the drop fill") {
 	Sim sim(testCase.StepsPerSecond());
 	sim.Mover(3);
@@ -316,7 +379,7 @@ KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is r
 	KT1_CHECK_EQ(Fills(sim.w), std::string("3:drop"));
 	KT1_CHECK_EQ(sim.orders.size(), 2u);
 	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
-	KT1_CHECK_EQ(sim.out.fillSquares, 0);
+	KT1_CHECK_EQ(sim.out.fillSquares, 65536);
 	// later than the window it is an ordinary end: nothing is asked
 	Sim late(testCase.StepsPerSecond());
 	late.Mover(3);

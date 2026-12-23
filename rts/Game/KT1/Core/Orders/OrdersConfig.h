@@ -124,7 +124,9 @@ struct TrackConfig {
 	float square_elmo = 8.0f;            // DESIGN: the engine's SQUARE_SIZE
 	float beyond_margin_squares = 3.0f;  // DESIGN: added to the flood's side before halving
 	float beyond_extra_squares = 4.0f;   // DESIGN: further margin of the "beyond the flood" reach
-	int fill_budget_squares = 262144;    // DESIGN: order fills per pass (4 floods); 0: no budget
+	int fill_budget_squares = 16384;     // DESIGN: squares filled per pass, all units together; a dearer fill is paid off by the next passes; 0: none.
+	                                     // The original has no such fill. Its path queue does 2,500 steps per army and tick (faf-re CArmyImpl.cpp:1779-1783);
+	                                     // a fill floods a whole area, so at 2,500 an order's answer would come later than its stuck clock ends it
 	bool skip_far_order_fill = true;     // DESIGN: no order fill for a goal beyond the flood (mod option ord_fill_far "1": off)
 	bool skip_far_refill = true;         // DESIGN: nor an undecided refill there (mod option ord_refill_far "1": off)
 

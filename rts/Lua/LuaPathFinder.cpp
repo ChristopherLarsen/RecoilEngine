@@ -4,6 +4,7 @@
 #include "LuaPathFinder.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/Move/ReachGrid.h" // KT1 hook: move-order reach (03-091)
+#include "Game/KT1/Core/Move/ReachFlood.h" // KT1 hook: the fill, and closed areas shared in a tracking pass
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "LuaInclude.h"
 #include "LuaHandle.h"
@@ -279,7 +280,7 @@ struct ReachProbe {
 };
 
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
-	const float3* ordered, const ReachProbe* probe);
+	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions = nullptr);
 
 // 04-009: synced terrain-only feasibility probes. Return the same four values
 // as GetUnitReachablePoint. Orders still account for structures.
@@ -339,13 +340,14 @@ int LuaPathFinder::CanUnitPathTo(lua_State* L) { return LuaReach(L, true, false)
 // Spring.CanUnitPathToRect(unitID, x0, z0, x1, z1 [, maxSquares])
 int LuaPathFinder::CanUnitPathToRect(lua_State* L) { return LuaReach(L, true, true); }
 
-bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal, const float3* ordered)
+bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal, const float3* ordered,
+	KT1::Core::Move::ReachRegions* regions)
 {
-	return FillReach(u, gx, gz, maxSquares, out, moveGoal, ordered, nullptr);
+	return FillReach(u, gx, gz, maxSquares, out, moveGoal, ordered, nullptr, regions);
 }
 
 static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal,
-	const float3* ordered, const ReachProbe* probe)
+	const float3* ordered, const ReachProbe* probe, KT1::Core::Move::ReachRegions* regions)
 {
 	const CUnit* unit = &u;
 
@@ -448,6 +450,23 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 		return KT1::Core::Move::ReachRank::At(grid.x.Centre(x, SQUARE_SIZE), grid.z.Centre(z, SQUARE_SIZE),
 			z * W + x, aimX, aimZ, unit->pos.x, unit->pos.z);
 	};
+	const bool bestFirst = SupComSimSwitch::Get("ReachFillBestFirst", true);
+	// The open squares are the same for every unit of this key, except for one that is let through something for itself: the factory
+	// it leaves, the raised deck it stands at (CMoveMath::IsNonBlocking; the query keeps the unit's own x and z), or its own
+	// push-resistant body. Those fill for themselves. Synced mod option "reachfillshared" (default on; "0": every unit fills)
+	const KT1::Core::Move::ReachKey key{int(md.pathType), fx, fz, oriented ? grid.x.margin : 0.0f, oriented ? grid.z.margin : 0.0f, bounded};
+	const bool shares = regions != nullptr && oriented && probe == nullptr && seedFits && bestFirst && unit->exitFactoryId < 0
+		&& !unit->moveType->IsPushResistant() && SupComSimSwitch::Get("ReachFillShared", true)
+		&& CMoveMath::SupComRaisedPlatformAt(unit, unit->pos, std::max(mt->GetFootprintX(), mt->GetFootprintZ()) * 1.01f + SQUARE_SIZE * 1.02f) == nullptr;
+	if (shares) {
+		if (const auto* area = regions->ShutIn(key, ssx, ssz, gsx, gsz, maxSquares)) {
+			const int nearest = KT1::Core::Move::ReachRegions::Nearest(*area, W, rank);
+			const int squares = int(area->squares.size());
+			out = {false, false, ((nearest % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE, ((nearest / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE,
+				squares, 1 + squares / KT1::Core::Move::ReachRegions::SCAN_SHARE};
+			return true;
+		}
+	}
 	auto closest = rank(ssx, ssz);
 	const auto consider = [&](int x, int z, int& best) {
 		const auto candidate = rank(x, z);
@@ -462,14 +481,9 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 		}
 	};
 
-	if (SupComSimSwitch::Get("ReachFillBestFirst", true)) {
-		using Item = std::pair<std::int64_t, int>;
+	if (bestFirst) {
 		const auto distSq = [&](int x, int z) { return goal.DistanceSq(x, z); };
-		std::vector<Item>& heap = fb.heap;
 		const int start = ssz * W + ssx;
-
-		heap.push_back({distSq(ssx, ssz), start});
-		fb.seenGen[start] = gen;
 
 		// ties (squares as near the goal): the one nearest the unit, as the breadth-first fill found it first (its rings
 		// grow from the unit: steps, then the straight distance, then the lower index). PTH-003-B: round a square lake
@@ -480,79 +494,33 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 		std::int64_t bestSq = distSq(ssx, ssz);
 		int bestSteps = 0;
 		std::int64_t bestStartSq = 0;
-		bool reached = seedFits && goal.Contains(ssx, ssz);
-		bool limited = false;
-		int pushed = 1;
-		int expanded = 0;
+		if (shares)
+			fb.queue.push_back(start);
 
-		while (!heap.empty() && !reached) {
-			if (expanded >= maxSquares) {
-				limited = true;
-				break;
-			}
+		const auto flood = KT1::Core::Move::BestFirstFlood(W, H, maxSquares, ssx, ssz, seedFits, goal, gen, fb.seenGen, fb.heap, standable,
+			[&](int nx, int nz, int ni, std::int64_t dSq) {
+				if (shares)
+					fb.queue.push_back(ni);
+				if (oriented) {
+					consider(nx, nz, best);
+				} else if (best < 0 || dSq <= bestSq) {
+					const int st = stepsFromStart(nx, nz);
+					const std::int64_t ss = sqFromStart(nx, nz);
 
-			std::pop_heap(heap.begin(), heap.end(), std::greater<Item>());
-			const int ci = heap.back().second;
-			heap.pop_back();
-			expanded++;
-
-			const int cx = ci % W;
-			const int cz = ci / W;
-
-			for (int dz = -1; dz <= 1 && !reached; dz++) {
-				for (int dx = -1; dx <= 1; dx++) {
-					if (dx == 0 && dz == 0)
-						continue;
-
-					const int nx = cx + dx;
-					const int nz = cz + dz;
-
-					if (nx < 0 || nz < 0 || nx >= W || nz >= H)
-						continue;
-
-					const int ni = nz * W + nx;
-
-					if (fb.seenGen[ni] == gen)
-						continue;
-					// the breadth-first fill's corner rule (below): a refused diagonal leaves the square unseen
-					if (dx != 0 && dz != 0 && (!standable(cx + dx, cz) || !standable(cx, cz + dz)))
-						continue;
-
-					fb.seenGen[ni] = gen;
-
-					if (!standable(nx, nz))
-						continue;
-
-					const std::int64_t dSq = distSq(nx, nz);
-
-					heap.push_back({dSq, ni});
-					std::push_heap(heap.begin(), heap.end(), std::greater<Item>());
-					pushed++;
-
-					if (oriented) {
-						consider(nx, nz, best);
-					} else if (best < 0 || dSq <= bestSq) {
-						const int st = stepsFromStart(nx, nz);
-						const std::int64_t ss = sqFromStart(nx, nz);
-
-						if (best < 0 || dSq < bestSq || st < bestSteps || (st == bestSteps && (ss < bestStartSq || (ss == bestStartSq && ni < best)))) {
-							bestSq = dSq;
-							best = ni;
-							bestSteps = st;
-							bestStartSq = ss;
-						}
-					}
-					if (goal.Contains(nx, nz)) {
-						reached = true;
-						break;
+					if (best < 0 || dSq < bestSq || st < bestSteps || (st == bestSteps && (ss < bestStartSq || (ss == bestStartSq && ni < best)))) {
+						bestSq = dSq;
+						best = ni;
+						bestSteps = st;
+						bestStartSq = ss;
 					}
 				}
-			}
-		}
+			});
 
 		if (best < 0) return false;
-		out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
-			((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, pushed};
+		if (shares && !flood.reached && !flood.limited)
+			regions->Add(key, W, fb.queue);
+		out = {flood.reached, flood.limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
+			((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, flood.pushed, flood.pushed};
 		return true;
 	}
 
@@ -624,7 +592,7 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 	// point a move order can reach (PTH-001-F; half a square off, the order to it stopped short)
 	if (best < 0) return false;
 	out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
-		((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, int(queue.size())};
+		((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, int(queue.size()), int(queue.size())};
 	return true;
 }
 

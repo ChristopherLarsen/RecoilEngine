@@ -212,6 +212,8 @@ private:
 	void UpdateCrossing();
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
+	/// PTH-009-D: aim, or while a structure refuses the unit's steps the way off its corner (Core/Move/TrafficChecks.h OffWallAim)
+	float3 OffWall(const float3& aim, const float3& plain, const float3& opos) const;
 	/// MO2a (serial update): a unit that stands on the path within the look ahead: plan again, with it counted
 	void ReplanRoundStander();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the

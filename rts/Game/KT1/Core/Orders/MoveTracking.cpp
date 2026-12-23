@@ -251,6 +251,17 @@ bool RefillDue(const MoveTrack& m, Step now, float x, float z, const ChangeGrid&
 	return m.lastReach == Reach::Undecided && Gap2(x, z, m.rx, m.rz) >= p.refillMoved * p.refillMoved;
 }
 
+bool UnreachableRefillUseful(const MoveTrack& m, Step now, float x, float z, const ChangeGrid& changes, bool queuedBehind, const TrackParams& p) {
+	if (!p.schedule || m.reachAt == NO_STEP || m.lastReach != Reach::Unreachable)
+		return true;
+	if (m.still != NO_STEP && Passed(now, m.still, p.trustStill) && !queuedBehind)
+		return true;
+	// refused then as stale (the unit stood at its nearest point, close to the goal): pushed off it, the answer is used at once
+	const float close = p.redirectNear + p.endSlack;
+	if (Gap2(m.rx, m.rz, m.gx, m.gz) <= close * close)
+		return true;
+	return Passed(now, m.reachAt, p.refillMax) || changes.Near(m.gx, m.gz, p.refillNear, m.reachAt) || changes.Near(x, z, p.refillNear, m.reachAt);
+}
 void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p) {
 	m.nextReach = NextRefill(now, unit, p.refill);
 }

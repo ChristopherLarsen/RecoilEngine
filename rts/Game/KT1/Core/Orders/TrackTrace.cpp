@@ -113,6 +113,7 @@ template<class S> void FillFields(S& s, Ref<S, FillAnswer> v) {
 	s(v.nz);
 	s.Bool(v.hasVisited);
 	s(v.visited);
+	s(v.cost);
 }
 
 // the answers a record holds are written by its asked bits, so an unasked question takes no bytes

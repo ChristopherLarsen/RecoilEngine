@@ -2008,7 +2008,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	// direct-to-goal and smoothing shortcuts are not used: the aim point is the farthest of the next route points in a straight line
 	if (RouteFollowOn() && rfActive && rfAimIdx >= 0 && progressState == Active) {
 		const float3 target = FitWaypoint(rfAim);
-		CGroundMoveType::SetWaypointDir(GapQueueTarget(rfAim, opos, target), opos);
+		CGroundMoveType::SetWaypointDir(OffWall(GapQueueTarget(rfAim, opos, target), target, opos), opos);
 		return;
 	}
 
@@ -2018,7 +2018,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 			scLogTarget = goalPos;
 			LOG("[SupComSteer] f=%d unit %d direct to goal (%.0f, %.0f) from (%.0f, %.0f)", gs->frameNum, owner->id, goalPos.x, goalPos.z, opos.x, opos.z);
 		}
-		CGroundMoveType::SetWaypointDir((gqKey >= 0 && gqWidth > 0.0f)? GapQueueTarget(goalPos, opos, goalPos): TrafficAim(goalPos, opos), opos);
+		CGroundMoveType::SetWaypointDir(OffWall((gqKey >= 0 && gqWidth > 0.0f)? GapQueueTarget(goalPos, opos, goalPos): TrafficAim(goalPos, opos), goalPos, opos), opos);
 		return;
 	}
 
@@ -2035,7 +2035,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	if (!target.same(cwp) && target.SqDistance2D(opos) < Square(SQUARE_SIZE * 0.5f))
 		TriggerSkipWayPoint();
 
-	CGroundMoveType::SetWaypointDir((gqKey < 0)? TrafficAim(target, opos): GapQueueTarget(cwp, opos, target), opos);
+	CGroundMoveType::SetWaypointDir(OffWall((gqKey < 0)? TrafficAim(target, opos): GapQueueTarget(cwp, opos, target), target, opos), opos);
 }
 
 // offsets of up to three squares around a point, nearest first. Worker threads call this (FollowPath ->
@@ -2079,6 +2079,35 @@ bool CSupComGroundMoveType::LineFits(const float3& a, const float3& b, bool stru
 	}
 
 	return true;
+}
+
+float3 CSupComGroundMoveType::OffWall(const float3& aim, const float3& plain, const float3& opos) const
+{
+	// synced mod option SupComOffWall, default 1 (0: the aim is kept)
+	static const bool on = SupComSimSwitch::Get("SupComOffWall", true);
+	if (!on || scStructFrames == 0 || progressState != Active)   // kept until the unit is a square away (SupComStructMemory)
+		return aim;
+
+	// only the first squares of the way: what lies further on is the path's
+	using KT1::Core::Move::AimPoint;
+	const auto fits = [&](AimPoint a, AimPoint b) {
+		const float3 from(a.x, opos.y, a.z);
+		const float3 way(b.x - a.x, 0.0f, b.z - a.z);
+		const float len = way.Length2D();
+		return (len <= 0.0f || LineFits(from, from + way * (std::min(len, HalfSize() * 2.0f + SQUARE_SIZE) / len), true));
+	};
+	const AimPoint pos{opos.x, opos.z};
+	if (fits(pos, {aim.x, aim.z}))   // the step aside for another unit too, where there is room for it
+		return aim;
+
+	AimPoint gap{};
+	const float s = (gqKey >= 0)? (gqPos - opos).dot(gqDir): 0.0f;
+	if (s > 0.0f) {
+		const float3 across = gqPos - gqDir * s;
+		gap = {across.x, across.z};
+	}
+	const AimPoint to = KT1::Core::Move::OffWallAim(pos, {plain.x, plain.z}, {aim.x, aim.z}, (s > 0.0f)? &gap: nullptr, fits);
+	return float3(to.x, aim.y, to.z);
 }
 
 float3 CSupComGroundMoveType::FitWaypoint(const float3& wp) const
@@ -4841,7 +4870,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	// The first plan leaves out who stands far off (PathFinder StanderCounts). PARITY: faf-re CAiPathNavigator.cpp:1684-1718: on the way the
 	// unit looks ahead 4 x the larger of its footprint and top speed and plans again round what stands there. A single unit in the open is
 	// gone round by CrowdDetour; this is for a held gap or lane with another way elsewhere (PTH-002-G).
-	static const bool through = SupComSimSwitch::Get("SupComPlanThroughStanders", true);
+	static const bool through = SupComSimSwitch::Get("SupComPlanThroughStanders", false);
 	if (!through || (gs->frameNum + owner->id) % KT1::Core::Move::STANDER_RELOOK_FRAMES != 0)
 		return;
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)

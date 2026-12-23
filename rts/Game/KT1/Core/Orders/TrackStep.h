@@ -4,7 +4,7 @@
 // the port in the Lua's order, and asks a question only where the Lua asks it (InsideStructure: of every tracked
 // mover), so a fill is run only when it is due.
 //
-// Declared state: State move and moveUnits, fresh and freshUnits, stop, failedAt, failures, changes, fillSquaresUsed,
+// Declared state: State move and moveUnits, fresh and freshUnits, stop, failedAt, failures, changes, fillSquaresUsed, refillTurn,
 // routeEngine and defs; beside it TrackParams and TrackSettings. The walk reads nothing else.
 //
 // The order of visits is the Lua's RS.Movers: the units handed in, in their order, then every other tracked unit,
@@ -61,11 +61,12 @@ struct FillAnswer {
 	float nx = 0, nz = 0;
 	bool hasVisited = false;
 	float visited = 0;               // squares
+	int32_t cost = -1;               // squares filled for it, charged to the budget; -1: visited (or a whole fill)
 };
 
 enum class FillKind : uint8_t {
-	Order,             // the order's own fill: counts against the pass's budget
-	Refill,            // counts only when it makes up a skipped order fill
+	Order,             // the order's own fill
+	Refill,            // a later one
 	Drop,              // after the engine dropped a move at once
 };
 
@@ -140,7 +141,7 @@ struct TrackOutput {
 	std::vector<TrackDue> due;       // every tracked move, ascending unit id
 	std::vector<UnitId> missing;     // visited with nothing to read
 	std::vector<UnitId> others;      // scratch
-	int32_t fillSquares = 0;         // this pass's counted fills
+	int32_t fillSquares = 0;         // this pass's fills, as charged
 
 	void Clear();
 };
