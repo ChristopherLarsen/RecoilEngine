@@ -490,6 +490,10 @@ private:
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
+		// PARITY: lua/sim/weapon.lua:808-809: off for floor(10 x period) - 1 ticks of the original's ten, and only where that is over 4
+		const float offTicks = std::floor(10.0f * ParamNumber(cp, "fire_period", wd.reload) + ROUND) - 1.0f;
+		if (ParamIs(cp, "disable_while_reloading", "1") && offTicks > 4.0f)
+			w.releaseLead = std::max(0, w.period - Period(offTicks / 10.0f));
 		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
 		if (w.kind == DF::MissileKind::Torpedo) ReadInterceptor(w, wd);
 		else if (RocketFlightOf(wd) != RocketFlight::None) ReadRocketFlight(w, wd);
@@ -651,6 +655,8 @@ public:
 		return (r != nullptr && r->Enabled()) ? r : nullptr;
 	}
 	DF::DefenceState& State() { return state; }
+	bool Off(int32_t unit, int32_t step) const { return state.RosterOff(unit, step, values.extraSteps); }
+
 	// a silo's missile is no projectile: what the defence throws at it is told where it is
 	int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float3& at) {
 		std::vector<DF::Gun> flares;
@@ -738,6 +744,7 @@ int32_t AbmReady(int32_t unit) {
 	return r != nullptr ? r->State().RosterReady(unit) : 0;
 }
 bool AbmLooks(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->State().RosterLooks(unit, step); }
+bool AbmOff(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Off(unit, step); }
 int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float (&at)[3]) {
 	DefenceRule* r = DefenceRule::Live();
 	return r != nullptr ? r->FireAbm(unit, step, period, float3(at[0], at[1], at[2])) : 0;
