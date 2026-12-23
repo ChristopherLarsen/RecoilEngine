@@ -134,6 +134,7 @@ private:
 		Base kind = Base::Static;
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
+		bool surfaceGuns = false;        // customParams supcom_surface_guns: its guns that cannot fire submerged are off while diving
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float shotMinEnergy = 0;         // DS-000074: a command unit's special shot (gamedata/kt1/ara_commander.lua)
 		int shotLaunchDelay = 0;         // frames from the first aim to the launch
