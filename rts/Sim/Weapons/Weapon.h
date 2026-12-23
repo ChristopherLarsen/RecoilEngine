@@ -62,6 +62,7 @@ public:
 	virtual bool TestTarget(const float3& pos, const SWeaponTarget& trg) const;
 	/// KT1 N1: whether this weapon can attack the unit on its layer now (target categories, under water), nothing else
 	bool CanTargetLayer(const CUnit* unit) const;
+	bool Kt1ModeOn() const;   // KT1 port 06-047
 	/// test if the enemy/mapspot is in range/angle
 	virtual bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const;
 	/// test if something is blocking our LineOfFire
@@ -137,7 +138,6 @@ private:
 
 	void UpdateInterceptTarget();
 	bool AllowWeaponAutoTarget() const;
-	bool Kt1ModeOn() const;   // KT1 port 06-047
 	bool Kt1TakePrimaryTarget();   // KT1: PrefersPrimaryWeaponTarget
 	bool Kt1WaitsForPrimary() const;   // KT1 CO14: StopOnPrimaryWeaponBusy
 	bool CobBlockShot() const;
