@@ -40,6 +40,35 @@ inline Vec AtPitch(const Vec& barrel, float cosPitch, float sinPitch) {
 	return Vec{barrel.x / flat * cosPitch, sinPitch, barrel.z / flat * cosPitch};
 }
 
+// ---- lead (PARITY:BAL-LEAD) -----------------------------------------------------------------------------------------
+
+// The shot's speed over the ground when it leaves along the muzzle. DESIGN: a muzzle within about 6 degrees of upright (a
+// launch tube, a stowed barrel) says nothing about the flight, so the full speed counts there
+inline float FlatSpeed(float speed, const Vec& muzzle) {
+	constexpr float UPRIGHT = 0.1f;
+	const float flat = std::sqrt(muzzle.x * muzzle.x + muzzle.z * muzzle.z);
+	return flat > UPRIGHT ? speed * std::fmin(flat, 1.0f) : speed;
+}
+// The flight time a turret leads by: the flat distance over the shot's flat speed, solved again for the place the target
+// will be at, until it changes by `close` or less (0.1 s in the original), ten rounds at most. A target that outruns the
+// shot ends after the tenth. PARITY: faf-re ai/CAimManipulator.cpp:450-499. off: the target from the muzzle; vel: its velocity
+inline float LeadSteps(const Vec& off, const Vec& vel, float flatSpeed, float close) {
+	constexpr int ROUNDS = 10;
+	if (!(flatSpeed > 0)) return 0;
+	const auto flight = [&](float t) {
+		const float x = off.x + vel.x * t, z = off.z + vel.z * t;
+		return std::sqrt(x * x + z * z) / flatSpeed;
+	};
+	float t = flight(0);
+	for (int i = 0; i < ROUNDS; ++i) {
+		const float next = flight(t);
+		const bool settled = std::fabs(next - t) <= close;
+		t = next;
+		if (settled) break;
+	}
+	return t;
+}
+
 // ---- bombs (PARITY:BAL-BOMB) ----------------------------------------------------------------------------------------
 
 // Where to release so that a bomb falling from pos with velocity vel under gravity g lands on target. The fall time

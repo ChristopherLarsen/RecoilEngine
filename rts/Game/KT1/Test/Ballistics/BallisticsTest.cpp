@@ -100,3 +100,18 @@ KT1_CASE("BAL-BOMB-SIDE", "CMB-003-L: a release point 2.5 x drop_radius to the s
 	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{0, 0, 25}, Vec{0.9f, 0, 30}, 10, H));   // a target ahead does not help
 	KT1_CHECK(BombRelease(1, 2, plane, nose, Vec{0, 0, 5}, tgt, 10, H));       // control: half the radius to the side releases
 }
+
+KT1_CASE("BAL-LEAD", "the flight time is solved again for the predicted place, ten rounds at most, over the shot's flat speed") {
+	const float close = 3;   // 0.1 s at 30 steps a second
+	KT1_CHECK(LeadSteps(Vec{300, 50, 400}, Vec{}, 5, close) == 100);                       // still: the flat distance alone
+	const float away = LeadSteps(Vec{800, 0, 0}, Vec{4, 0, 0}, 8, close);                  // half as fast as the shot: 200 steps
+	KT1_CHECK(away > 190 && away <= 200);                                                  // one solve gave 100
+	const float across = LeadSteps(Vec{800, 0, 0}, Vec{0, 0, 4}, 8, close);                // 100 / sqrt(1 - 1/4)
+	KT1_CHECK(std::fabs(across - 115.47f) < 1.5f);
+	const float nearing = LeadSteps(Vec{800, 0, 0}, Vec{-4, 0, 0}, 8, close);              // 100 / 1.5
+	KT1_CHECK(std::fabs(nearing - 66.67f) < 1.5f);
+	KT1_CHECK(LeadSteps(Vec{800, 0, 0}, Vec{8, 0, 0}, 8, close) == 1100);                  // never caught: ends after the tenth round
+	KT1_CHECK(LeadSteps(Vec{800, 0, 0}, Vec{4, 0, 0}, 0, close) == 0);
+	KT1_CHECK(std::fabs(FlatSpeed(10, Vec{0.36f, 0.8f, 0.48f}) - 6) < 1e-5f);              // a raised barrel: a slower shot over the ground
+	KT1_CHECK(FlatSpeed(10, Vec{0, 0, 1}) == 10 && FlatSpeed(10, Vec{0, 1, 0}) == 10);     // level; a launch tube
+}
