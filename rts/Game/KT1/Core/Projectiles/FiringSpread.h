@@ -38,7 +38,7 @@ inline bool BeamGoesOut(bool endsOnLoss, bool haveTarget, bool targetDead, bool 
 	return endsOnLoss && (!haveTarget || targetDead) && !lossUnseen;
 }
 // PARITY:faf-re ai/CAiAttackerImpl.cpp SetDesiredTarget: an attack order that stops or turns to another target clears every gun first, so the
-// beam goes out even when the next target follows at once; a first order does the same to a gun that fires by itself. The unit's own internal
+// beam goes out even when the next target follows at once; a first order does the same to a gun that fires by itself, even at that target. The unit's own internal
 // order is no order of the original's. ordered, orderNext: the target the unit had, and the one it gets, are a player's
 inline bool OrderPutsBeamOut(bool ordered, bool orderNext, bool sameAim) { return (ordered || orderNext) && !(ordered && orderNext && sameAim); }
 
