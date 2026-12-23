@@ -657,6 +657,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	smoothPathID = 0;
 	smoothFrame = -1;
 	smoothPts.clear();
+	standerPlanned = -1;
 	crowdFrames = 0;
 	holdBestDist = -1.0f;
 	gqKey = -1;
@@ -1684,6 +1685,23 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	return aim;
 }
 
+// rr-013: after a plan round who stands ahead (ReplanRoundStander) a line through them, as far as that plan counts them, is no way ahead:
+// else the unit steers past the new path straight back at a held gap, and as the path no longer meets them it never plans again
+bool CSupComGroundMoveType::LineHeld(const float3& opos, const float3& p) const
+{
+	if (standerPlanned < 0 || owner->moveDef == nullptr)
+		return false;
+
+	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
+	const float len = p.distance2D(opos);
+	// those at the goal are the arrival's, as in ReplanRoundStander
+	const float look = std::min({len, 4.0f * std::max(fp, GetMaxSpeedDef() * GAME_SPEED) - SQUARE_SIZE, goalPos.distance2D(opos) - fp * 4.0f});
+	if (look <= 0.0f)
+		return false;
+
+	return CMoveMath::SupComStandingNearLine(owner, opos, opos + (p - opos) * XZVector * (look / len), HalfSize() * 0.75f, 1) > 0;
+}
+
 float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& opos)
 {
 	// MOV-020 R2 (wpc case G): a unit with the waypoint dip (every leg, the first too: 0.5 drift on it, L6191) steers straight at the goal while the straight line to it
@@ -1699,7 +1717,7 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 
 	const auto reach = [&](const float3& p) {
 		const bool alongGrid = int(opos.x / SQUARE_SIZE) == int(p.x / SQUARE_SIZE) || int(opos.z / SQUARE_SIZE) == int(p.z / SQUARE_SIZE);
-		return LineOpen(opos, p, KT1::Core::Move::LineRoom(p.x - opos.x, p.z - opos.z, alongGrid) * SQUARE_SIZE);
+		return !LineHeld(opos, p) && LineOpen(opos, p, KT1::Core::Move::LineRoom(p.x - opos.x, p.z - opos.z, alongGrid) * SQUARE_SIZE);
 	};
 
 	// the engine's waypoints beside and behind the unit on its way to the target are passed: the engine moves on, one a frame
@@ -2887,7 +2905,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			return;
 		}
 
-		scBlockedFrames = 0;
+		// rr-012: the place stays remembered (SupComBlockMemory). Forgotten, a unit pressed on a structure got its push back again every
+		// second, so it never was at rest for the 3 s that end its order
+		scBlockedFrames = KT1::Core::Move::RefusedAfterLook(BlockMemoryOn());
 	}
 
 	resultantForces = ZeroVector;

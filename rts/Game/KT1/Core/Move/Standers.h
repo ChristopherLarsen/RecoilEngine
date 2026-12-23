@@ -57,6 +57,10 @@ inline constexpr int FarthestSeen(int count, const Sees& sees, const Near& near)
 inline constexpr int STUCK_TICKS = 30, TICKS_PER_SECOND = 10;
 inline constexpr bool StuckAtRest(int stillFrames, int framesPerSecond) { return stillFrames * TICKS_PER_SECOND > STUCK_TICKS * framesPerSecond; }
 
+// DESIGN: the count of refused steps once the unit was looked at for the engine's own movement and keeps ours. 1: refused at this place
+// before, so its one push back off a structure is not given again and it comes to rest; 0: forgotten
+inline constexpr int RefusedAfterLook(bool remembers) { return remembers ? 1 : 0; }
+
 // DESIGN: the engine's net count of slow updates without headway, down by one when the unit gets on. It paces the searches for another way
 inline constexpr int NextStuckCount(int count, bool idling, int limit)
 {
