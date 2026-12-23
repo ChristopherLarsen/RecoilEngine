@@ -33,6 +33,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Giants/GiantsApi.h"
 #include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -59,6 +60,7 @@ constexpr float TAU = 6.28318531f;
 
 struct Barrel { std::int64_t owner = -1; int piece = -1; int step = 0; int lastReload = -1; int count = 0; };
 using ArmId = std::pair<int, int>;   // the giant, the weapon
+const std::unordered_set<int>* clawHeld = nullptr;   // the running rule's held units
 struct Claw {
 	std::int64_t owner = -1, instance = -1;
 	int target = -1, nextGrab = 0, lastReload = -1;
@@ -73,6 +75,7 @@ int Tier(const CUnit* u) { return static_cast<int>(ParamNumber(u->unitDef->custo
 class Giants : public Rule {
 public:
 	Giants() : Rule({NAME, 2, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
+	~Giants() override { if (clawHeld == &held) clawHeld = nullptr; }
 
 	// Save only live handles, in unit-ID order. Sync IDs protect against
 	// recycled slots within a match. They are local, not part of the wire data.
@@ -185,6 +188,7 @@ public:
 	}
 
 	void Start() override {
+		clawHeld = &held;
 		giantDefs.clear();
 		for (int d = 1, n = unitDefHandler->NumUnitDefs(); d <= n; ++d) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
@@ -367,6 +371,12 @@ private:
 };
 
 } // namespace
+
+bool GiantsApi::Refuses(const CWeapon& weapon, int unit) {
+	if (clawHeld == nullptr || clawHeld->empty() || !clawHeld->contains(unit)) return false;
+	const bool clawed = Data::ParamNumber(weapon.owner->unitDef->customParams, "spc_tractor_range", 0) > 0;
+	return Core::Giants::LetsGoOfHeld(true, clawed, weapon.weaponNum);
+}
 
 KT1_REGISTER_SYSTEM(Giants, 4860, Giants)
 

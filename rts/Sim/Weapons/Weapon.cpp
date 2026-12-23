@@ -47,6 +47,7 @@
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
+#include "Game/KT1/Rules/Giants/GiantsApi.h" // KT1 hook: V19 claw prey
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
@@ -1273,6 +1274,8 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		} break;
 		case Target_Unit: {
 			if (trg.unit == owner || trg.unit == nullptr)
+				return false;
+			if (KT1::GiantsApi::Refuses(*this, trg.unit->id)) // KT1 hook: V19, the Colossus's eye and a claw's prey
 				return false;
 			if ((trg.unit->category & onlyTargetCategory) == 0)
 				return false;
