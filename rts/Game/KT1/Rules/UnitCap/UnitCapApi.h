@@ -9,7 +9,6 @@
 
 namespace KT1::UnitCapApi {
 void Defeated(int32_t team, const std::vector<int32_t>& left);   // R6: its cap is shared; left: the armies in play
-bool AllowReplacement(int fromDef, int toDef, int team);
 bool AllowSpawn(int def, int team);   // true while the rule is off; a refusal logs the gadget's line
 bool AllowBuild(int def, int team);  // silent: true while the rule is off; false when a counted unit would pass the cap (02-074)
 bool FitsTransfer(int from, int to, const std::vector<int32_t>& defs);   // MCH-004: total blueprint cost, including cargo

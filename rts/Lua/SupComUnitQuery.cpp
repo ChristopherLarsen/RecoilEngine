@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "Game/KT1/Host/LuaRun.h" // KT1 hook: does this match have Lua
 #include "LuaHandle.h"
 #include "LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -172,6 +173,10 @@ namespace {
 
 void SupComUnitQuery::OnUnitsUpdated()
 {
+	// only Lua reads the lists (Spring.GetUnitChanges): a match without Lua makes none
+	if (!KT1::LuaRun::Wanted())
+		return;
+
 	if (snaps.size() != unitHandler.MaxUnits())
 		snaps.assign(unitHandler.MaxUnits(), Snap{});
 
@@ -179,15 +184,11 @@ void SupComUnitQuery::OnUnitsUpdated()
 	destroyed.clear();
 	moved.clear();
 
-	static std::vector<const CUnit*> us;
-	SortedActive(us);
-
 	const int prev = snapFrame;
 	const int now = gs->frameNum;
-	size_t k = 0;
 
 	for (int id = 0, n = snaps.size(); id < n; id++) {
-		const CUnit* u = (k < us.size() && us[k]->id == id)? us[k++]: nullptr;
+		const CUnit* u = unitHandler.GetUnitUnsafe(id); // by id: nothing to gather and sort
 		Snap& s = snaps[id];
 		const bool was = (s.frame == prev && prev >= 0);
 

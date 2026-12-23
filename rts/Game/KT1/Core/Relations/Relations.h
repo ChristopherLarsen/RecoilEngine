@@ -91,6 +91,10 @@ template<class Fits> int32_t RecipientWithRoom(const std::vector<Recipient>& ran
 	for (const auto& candidate : ranked) if (fits(candidate.team)) return candidate.team;
 	return -1;
 }
+// The order a beaten army's units are offered in, so the order they take room under a cap: first its unfinished sites, not those inside a
+// factory (PARITY: lua/SimUtils.lua:724-744, 913-920, EC14c), then the dearest first (:233-238)
+struct Offered { bool site = false; float mass = 0; };
+inline bool OfferedBefore(const Offered& a, const Offered& b) { return a.site != b.site ? a.site : a.mass > b.mass; }
 // the army credited with a beaten army's end. PARITY: "command": who killed its command unit; "team_command": who killed the
 // one that died last on its side; else who last killed a unit of it. Killers are stored + 1, 0: none. -1: none.
 struct KillerRow {

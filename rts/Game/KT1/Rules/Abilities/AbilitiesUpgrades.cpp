@@ -244,12 +244,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 // PARITY: a match may ban commander upgrades (port 10-042). DESIGN: by name, in the same list as banned units.
 bool Abilities::Banned(const std::string& upgrade) {
 	const auto& options = CGameSetup::GetModOptions();
-	const auto it = options.find("restrict_units");
-	if (it == options.end()) return false;
-	const std::string name = Core::MatchOptions::Lower(upgrade);
-	for (const std::string& w : Core::MatchOptions::Words(it->second))
-		if (Core::MatchOptions::Lower(w) == name) return true;
-	return false;
+	return Core::MatchOptions::UpgradeBanned({options.begin(), options.end()}, upgrade);
 }
 
 int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd, bool shifted) {
@@ -430,7 +425,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.work = state.RemovalWork(s, which); t.mass = v.removeMass; t.energy = v.removeEnergy;
 	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
 		// PARITY:lua shared/teleport.lua:43, 60: VDist3 from where the unit stands now to the place found (the queue counts in the UI's price only)
-		const float d = AB::JumpDistance(u->pos.x, u->pos.y, u->pos.z, t.x, params[1], t.z) / MU;
+		const float d = AB::JumpDistance(u->pos.x, u->pos.y, u->pos.z, t.x, CGround::GetHeightReal(t.x, t.z), t.z) / MU;
 		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
 		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
 		LOG("[M1J] {\"tag\":\"teleport_start\",\"unit\":%d,\"frame\":%d,\"d_mu\":%.3f,\"energy\":%.3f,\"time\":%.3f}", id, f, d, t.energy, t.time);

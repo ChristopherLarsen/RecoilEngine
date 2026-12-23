@@ -14,6 +14,7 @@ struct UnitPreset {
 	const char* cats;   // Categories() words it bans, space separated
 	const char* codes;  // unit families it bans, space separated
 	const char* keep = "";   // Categories() words and unit families its categories leave alone
+	const char* upgrades = "";   // command unit and deputy upgrades it bans, space separated
 };
 
 // PARITY:UnitsRestrictions the original lobby's named restriction presets, mapped onto our categories and families
@@ -34,6 +35,13 @@ inline constexpr UnitPreset UNIT_PRESETS[] = {
 	{"land", "land amphibious hover", "", "engineer T4-LAND-MEGA-X"},
 	{"naval", "naval", "T1-FAC-NAV T2-FAC-NAV T3-FAC-NAV T2-SFAC-NAV T3-SFAC-NAV", "T2-NAV-SONAR T3-NAV-SONAR"},
 	{"hover", "hover", "", "engineer"},
+	// PARITY:MR6 (lua.nx2 UnitsRestrictions.lua:154, 176, 181-216): the presets that ban upgrades, units included. Only the Human (UEF) engineering
+	// station goes with the drones. Its missile, small nuke, bubble shield, nanite missile and torpedo upgrades are not in our game (CMD-008)
+	{"teleport", "", "", "", "TELE"},
+	{"upgrade_economy", "", "", "", "RES"},
+	{"engineer_drones", "", "T2-ENGSTN-A T3-ENGSTN-A T0-AIR-POD T2-AIR-DRONE T3-AIR-DRONE", "", "DRONE1 DRONE2 POD"},
+	{"cloak", "", "", "", "CLOAK"},
+	{"stealth_land", "", "T2-LAND-STEALTH T1-LAND-SCOUT-Z T4-LAND-MEGA-B-X", "", "STEALTH CLOAK"},
 };
 
 inline const UnitPreset* FindUnitPreset(const std::string& key) {

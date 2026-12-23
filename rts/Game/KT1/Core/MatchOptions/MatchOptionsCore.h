@@ -418,6 +418,23 @@ struct Setup {
 	std::pair<DetMath::LuaNumber, DetMath::LuaNumber> startExtra{0, 0};
 };
 
+// PARITY:MR6 whether the match bans a command unit's or deputy's upgrade: by its name in restrict_units (port 10-042), or through a named preset
+inline bool UpgradeBanned(const ModOptions& opts, const std::string& upgrade) {
+	const std::string name = Lower(upgrade);
+	const auto in = [&name](const std::string& list) {
+		const std::vector<std::string> words = Words(list);
+		return std::any_of(words.begin(), words.end(), [&name](const std::string& w) { return Lower(w) == name; });
+	};
+	std::string raw;
+	if (Raw(opts, "restrict_units", raw) && in(raw)) return true;
+	if (!Raw(opts, "restrict_presets", raw)) return false;
+	const std::vector<std::string> presets = Words(raw);
+	return std::any_of(presets.begin(), presets.end(), [&in](const std::string& key) {
+		const UnitPreset* p = FindUnitPreset(key);
+		return p != nullptr && in(p->upgrades);
+	});
+}
+
 // game_options' load: defs in UnitDefs order (the set is the same in any order)
 inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std::vector<DefFacts>& defs, int32_t gameSpeed, FormatNumber format = nullptr) {
 	Setup s;

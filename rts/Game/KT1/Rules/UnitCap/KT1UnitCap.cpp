@@ -394,7 +394,6 @@ public:
 		UnitCap* r = static_cast<UnitCap*>(Registry::Get().Find("UnitCap"));
 		return r != nullptr && r->SwitchMode() == Mode::On && r->initialized ? r : nullptr;
 	}
-	bool CanReplace(int from, int to, int team) { return cap.AllowReplacement(world, from, to, team); }
 	bool FitsTransferNow(int from, int to, const std::vector<int32_t>& defs) { return cap.FitsTransfer(world, from, to, defs); }
 	bool UseNow(int team, float& used, float& limit) const { return cap.Use(world, team, used, limit); }
 	bool AtCapNow(int team, int extra) { return cap.AtCap(world, team, extra); }
@@ -462,10 +461,6 @@ private:
 namespace UnitCapApi {
 void Defeated(int32_t team, const std::vector<int32_t>& left) {
 	if (UnitCap* r = UnitCap::Live()) r->Defeated(team, left);
-}
-bool AllowReplacement(int fromDef, int toDef, int team) {
-	UnitCap* r = UnitCap::Live();
-	return r == nullptr || r->CanReplace(fromDef, toDef, team);
 }
 bool AllowSpawn(int def, int team) { return UnitCap::NativeSpawn(def, team); }
 bool AllowBuild(int def, int team) {

@@ -99,14 +99,16 @@ void ProjectileState::LeadLow(int32_t pro, const Spec& w, World& world) {
 	if (!(g > 0)) return;
 	const float v = Length(pv);
 	if (!world.UnitMid(t, at) || v <= 0 || !world.UnitVelocity(t, tv)) return;
+	// PARITY:BAL-MV: the gun aims with its weapon's speed; a shot whose own speed differs (CCannon drew it) flies long or short
+	const float aimed = w.speedRandom > 0 ? ShortShotSpeed(w.speed, Length(V3{at.x - p.x, at.y - p.y, at.z - p.z}), w.reduceDist) : v;
 	const V3 a = ShellLead(tv, p.x, p.z, at, [&](float R, float& steps) {
-		const Arc arc = LowArc(trig, v, g, p, V3{p.x + R, at.y, p.z});
+		const Arc arc = LowArc(trig, aimed, g, p, V3{p.x + R, at.y, p.z});
 		const float th = arc.ok ? arc.theta : trig.pi / 4;   // DESIGN: beyond reach, the 45 degree flight
-		steps = R / (v * trig.cos(th));
+		steps = R / (aimed * trig.cos(th));
 		return true;
 	});
 	if (a.x == at.x && a.z == at.z) return;   // not moving: the engine's aim stands
-	const Arc arc = LowArc(trig, v, g, p, a);
+	const Arc arc = LowArc(trig, aimed, g, p, a);
 	if (!arc.ok) return;
 	world.SetShotVelocity(pro, V3{arc.hx * v * trig.cos(arc.theta), v * trig.sin(arc.theta), arc.hz * v * trig.cos(arc.theta)});
 }
@@ -138,8 +140,7 @@ ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const
 	const ShellAim aim = AimHighShell(trig, p, *target, tv, w.speed, w.reduceDist, g, static_cast<float>(values.stepsPerTick));
 	if (!aim.ok) return log;
 	// PARITY:BAL-MV: the shot's own speed varies, and its short-shot rule reads the straight distance to where the target is now
-	float v = w.speed;
-	if (w.speedRandom > 0) v = std::max(TINY, v + DrawNormals(trig, [&world] { return world.Random(); }).first * w.speedRandom);
+	float v = DrawSpeed(trig, w.speed, w.speedRandom, [&world] { return world.Random(); });
 	v = ShortShotSpeed(v, Length(V3{target->x - p.x, target->y - p.y, target->z - p.z}), w.reduceDist);
 	const float flat = v * trig.cos(aim.pitch);
 	V3 vel{aim.hx * flat, v * trig.sin(aim.pitch), aim.hz * flat};

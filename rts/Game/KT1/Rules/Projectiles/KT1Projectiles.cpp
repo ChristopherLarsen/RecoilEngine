@@ -11,7 +11,7 @@
 //             turn_rate_random (deg/s), accel_random (mu/s^2): each shot's own, evenly drawn to either side; shot_variance (a share),
 //             stage_accel_random (mu/s^2, to the acceleration `stages` sets), loft_random (a share of a lofted shot's height),
 //             firing_randomness, fixed_spread_radius (high shells: elmos), shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu;
-//             CCannon reads the last too, for both arcs),
+//             CCannon reads the last too, for both arcs, and the speed for all but arc "high"),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
 //             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on),
 //             lost_target_life (s), lost_target_stop (s), lost_target_speed_max (mu/s), lost_target_accel (mu/s^2, below 0

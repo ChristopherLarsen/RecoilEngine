@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
+#include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -54,7 +55,9 @@ public:
 		const int n = unitDefHandler->NumUnitDefs();
 		hideDef.assign(n + 1, 0);
 		for (int d = 1; d <= n; ++d) hideDef[d] = DefBool(unitDefHandler->GetUnitDefByID(d), "stillhide", "on", false) ? 1 : 0;
-		any = std::find(hideDef.begin(), hideDef.end(), 1) != hideDef.end();
+		hiders.clear();
+		for (int d = 1; d <= n; ++d) if (hideDef[d]) hiders.push_back(d);
+		any = !hiders.empty();
 	}
 
 	void GameFrame(int f) override {
@@ -62,8 +65,7 @@ public:
 		IntelCoverage* cov = IntelCoverage::Find();
 		const int wait = static_cast<int>(std::lround(config.wait_s * GAME_SPEED));
 		ids.clear();
-		for (const CUnit* u : unitHandler.GetActiveUnits())
-			if (u->unitDef->id < (int)hideDef.size() && hideDef[u->unitDef->id]) ids.push_back(u->id);
+		ForUnitsOfDefs(hiders, [this](const CUnit* u) { ids.push_back(u->id); });
 		std::sort(ids.begin(), ids.end());
 		std::erase_if(state.units, [this](const auto& p) { return !std::binary_search(ids.begin(), ids.end(), p.first); });
 		for (const int id : ids) {
@@ -150,6 +152,7 @@ private:
 	SH::Config config;
 	SH::State state;
 	std::vector<char> hideDef;   // per def id
+	std::vector<int> hiders;     // the def ids set in it
 	bool any = false;
 	std::vector<int> ids;        // scratch
 };

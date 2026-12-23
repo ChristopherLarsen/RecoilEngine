@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <variant>
 
 #include "ExternalAI/SkirmishAIHandler.h"
@@ -100,6 +101,17 @@ void MostValuableFirst(std::vector<int32_t>& ids) {
 		const CUnit* y = Doors::Unit(b);
 		return (x != nullptr ? x->unitDef->cost.metal : 0.0f) > (y != nullptr ? y->unitDef->cost.metal : 0.0f);
 	});
+}
+void OfferedFirst(std::vector<int32_t>& ids) {   // EC14c
+	std::set<int32_t> inside;
+	for (const int32_t id : ids) if (const auto* f = dynamic_cast<const CFactory*>(Doors::Unit(id)); f != nullptr && f->curBuild != nullptr) inside.insert(f->curBuild->id);
+	std::vector<std::pair<RL::Offered, int32_t>> order;
+	for (const int32_t id : ids) {
+		const CUnit* u = Doors::Unit(id);
+		order.push_back({u == nullptr ? RL::Offered() : RL::Offered{u->beingBuilt && !inside.contains(id), u->unitDef->cost.metal}, id});
+	}
+	std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return RL::OfferedBefore(a.first, b.first); });
+	for (size_t i = 0; i < ids.size(); ++i) ids[i] = order[i].second;
 }
 int32_t OldOwner(const CUnit& u) { return static_cast<int32_t>(Doors::ParamOf(u, OLDOWNER, 0.0f)) - 1; }
 // an ally's gift is a loan: the first owner is remembered through later transfers, and forgotten when the unit is home
@@ -696,7 +708,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 	UnitCapApi::Bypass(true);
 	if (!continuing && lendBack) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
 	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
-	if (p.share) MostValuableFirst(ids);
+	if (p.share) OfferedFirst(ids);
 	int32_t over = 0;
 	for (const int32_t id : ids) {
 		CUnit* u = Doors::Unit(id);

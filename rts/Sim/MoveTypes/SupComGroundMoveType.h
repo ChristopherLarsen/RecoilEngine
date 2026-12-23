@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
 #include "Game/KT1/Core/Move/CrossField.h"     // KT1 hook: march cost
+#include "Game/KT1/Core/Move/LineSquares.h"    // KT1 hook: march cost
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
 #include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
@@ -265,6 +266,8 @@ private:
 	void AdvanceDrive(float dt, float topSpeed, float& v, float& dist) const;
 
 	bool FootprintBlocked(const float3& pos) const;
+	bool FootprintBox(const float3& pos, KT1::Core::Move::SquareBox& box) const;
+	bool SquaresImpassable(const KT1::Core::Move::SquareBox& box) const;
 	int BlockedSquares(const float3& pos, float* cx, float* cz) const;
 	bool FootprintOnStructure(const float3& pos) const;
 	float FootprintDepth(const float3& pos) const;

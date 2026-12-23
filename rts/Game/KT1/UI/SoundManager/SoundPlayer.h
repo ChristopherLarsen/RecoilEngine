@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,7 @@ private:
 	C::Device device;
 	std::map<int, C::UnitSounds> classes;
 	std::map<std::string, int> fallbacks;
+	std::set<std::string> logged;          // debug: the plays the log has named
 	std::map<std::string, Counts> perEvent, perChannel;
 	std::map<std::string, int> reasons;
 	std::deque<std::string> recent;
