@@ -337,6 +337,31 @@ KT1_CASE("FRONT-ROOM-OBSERVERS-NOCAP", "OBS-05: a room takes any number of obser
 	KT1_CHECK(r.observers.size() == 40 && std::string(r.AddObserver("Watcher3")) == "lobby.refuse_name");
 }
 
+KT1_CASE("FRONT-LOBBY-OBSERVING-HOST", "OBS-06: a host that sits with the observers starts the match and watches it") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& a = t.Add("A");
+	auto& b = t.Add("B");
+	host.Host("Big 0.0.1", {}, 9000, false);
+	host.Send("observe");
+	for (auto* l: {&a, &b}) l->Join("x", false);
+	t.Run(1);
+	KT1_CHECK(host.Now()->Observes("Host") && host.Now()->players.size() == 2);
+	a.Send("ready", V("value", true));
+	t.Run(1);
+	host.Send("start");                                     // B is not ready
+	t.Run(1);
+	KT1_CHECK(host.Now()->status == "waiting" && t.errors.size() == 1 && t.errors.back().At("text").s == "lobby.all_ready");
+	b.Send("ready", V("value", true));
+	t.Run(1);
+	a.Send("start");                                        // only the host starts
+	t.Run(1);
+	KT1_CHECK(host.Now()->status == "waiting" && !t.started);
+	host.Send("start");
+	t.Run(7);
+	KT1_CHECK(t.started && t.started->watch && t.started->Own() == -1 && t.started->Armies() == 2 && t.started->Count() == 3 && t.joins.size() == 2 && t.errors.size() == 1);
+}
+
 KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the observers; an observer takes a free seat") {
 	Table t;
 	auto& host = t.Add("Host");
