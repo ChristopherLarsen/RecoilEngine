@@ -412,7 +412,7 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	// 12-057: the personal cloak uses its actual switch, including a human player's initial off state.
 	// PARITY:DS-000229 a cloak that an upgrade or standing still grants waits as well; IsCloaked already asks for energy.
 	const bool stored = (flags & IntelFactsLua::FL_STORED) != 0;
-	const bool cloakReady = d.mayCloak && state.Recharge(unit, built, cloak && !stored, f, hold);
+	const bool cloakReady = d.mayCloak && IntelFactsApi::Recharge(unit, Core::Intel::Kind::Cloak, built, cloak && !stored, f, hold);
 	state.cloaked[slot] = cloakReady && available ? 1 : 0;
 	if (d.fakes > 0) state.jamSlot[unit] = slot;   // REQ SPC-006 v3 R2: its fakes ask its cover
 	const auto it = state.sources.find(unit);
@@ -428,12 +428,15 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 		const Cap cap = Toggles::Test(unit, Cap::Stealth) ? Cap::Stealth : Cap::Cloak;
 		if (Toggles::Test(unit, cap)) active = active && Toggles::Allowed(unit, cap) && Toggles::Working(unit, cap);
 	}
-	const auto which = d.fakes > 0 || d.mayCloak ? IC::ReactSwitch::SeparateField : IC::ReactSwitch::Primary;
 	// PARITY:DS-000229 fields wait after lost energy and carrier storage too. One wait covers a unit's fields: its energy is one.
-	bool scaled = false;
-	for (size_t k = 0; k < IC::FIELDS; ++k) scaled |= s.field[k].has && IC::FieldScales(k);
+	// A unit with no field but its jammer's has no such kind: it must not stop the jammer's wait.
+	bool scaled = false, fields = false;
+	for (size_t k = 0; k < IC::FIELDS; ++k) {
+		scaled |= s.field[k].has && IC::FieldScales(k);
+		fields |= s.field[k].has && !(k + IC::FIELD0 == IC::JAM_FIELD && d.fakes > 0);
+	}
 	const bool powered = scaled ? Economy::FieldScale(c, unit) > 0 : !Economy::EnergyIntelOff(c, unit);
-	const bool ready = state.Recharge(unit, built, active && powered && !stored, f, hold, which);
+	const bool ready = fields && IntelFactsApi::Recharge(unit, Core::Intel::Kind::Fields, built, active && powered && !stored, f, hold);
 	for (size_t k = 0; k < IC::FIELDS; ++k) {
 		IC::Field& field = s.field[k];
 		if (!field.has) continue;

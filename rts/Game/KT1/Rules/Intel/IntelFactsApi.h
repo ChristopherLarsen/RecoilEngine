@@ -38,6 +38,10 @@ const IntelFactsCore::Src* SourceOf(int unit); // current pass only, as for RowO
 bool Run(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, Out& out);
 const IntelFactsCore::Row* RowOf(int slot);      // nullptr: no such slot
 const IntelFactsCore::Cfg* Config();
+// IN5: the unit's one wait. May this kind work now? on: no reason holds it off. While the rule is off nothing waits. Asked from
+// several threads at once only for different units.
+bool Recharge(int unit, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks);
+bool Waits(int unit, Core::Intel::Kind kind);    // the kind was last seen off, or is in the wait
 
 } // namespace KT1::IntelFactsApi
 

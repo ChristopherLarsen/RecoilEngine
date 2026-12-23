@@ -51,34 +51,6 @@ bool State::ResetStep(int32_t u, int32_t step, int32_t sps) {
 	return off;
 }
 
-bool State::React(int32_t unit, bool switchedOn, int32_t step, int32_t reactSteps, ReactSwitch which) {
-	const int32_t u = unit | static_cast<int32_t>(which);
-	if (reactSteps <= 0) {
-		reactOff.erase(u);
-		reactUntil.erase(u);
-		return switchedOn;
-	}
-	if (!switchedOn) {
-		reactOff.insert(u);
-		reactUntil.erase(u);
-		return false;
-	}
-	if (reactOff.erase(u) != 0) reactUntil[u] = step + reactSteps;
-	const auto it = reactUntil.find(u);
-	if (it == reactUntil.end()) return true;
-	if (step < it->second) return false;
-	reactUntil.erase(it);
-	return true;
-}
-
-bool State::Recharge(int32_t unit, bool built, bool on, int32_t step, int32_t reactSteps, ReactSwitch which) {
-	if (built) return React(unit, on, step, reactSteps, which);
-	const int32_t u = unit | static_cast<int32_t>(which);
-	reactOff.erase(u);
-	reactUntil.erase(u);
-	return false;
-}
-
 void State::UnitGiven(int32_t u) {
 	fresh.insert(u);
 	for (auto& [a, army] : armies) {
@@ -103,10 +75,6 @@ void State::UnitGone(int32_t u) {
 	jamReset.erase(u);
 	jamGap.erase(u);
 	jamSlot.erase(u);
-	reactUntil.erase(u);
-	reactOff.erase(u);
-	reactUntil.erase(u | static_cast<int32_t>(ReactSwitch::SeparateField));
-	reactOff.erase(u | static_cast<int32_t>(ReactSwitch::SeparateField));
 	spoof.erase(u);
 	error.erase(u);
 	fakeOf.erase(u);
@@ -235,8 +203,6 @@ void Save(const State& s, Writer& w) {
 	PutIds(w, s.jamming);
 	Registry::PutMap(w, s.jamReset, [&w](const Reset& v) { w.I32(v.n); w.I32(v.at); });
 	Registry::PutMap(w, s.jamGap, number);
-	Registry::PutMap(w, s.reactUntil, number);
-	PutIds(w, s.reactOff);
 	Registry::PutMap(w, s.jamSlot, number);
 	const auto pair = [&w](const std::array<float, 2>& v) { w.F32(v[0]); w.F32(v[1]); };
 	Registry::PutMap(w, s.spoof, pair);
@@ -251,7 +217,7 @@ void Save(const State& s, Writer& w) {
 	w.F32(s.fieldCell);
 }
 
-bool Load(State& s, size_t maxUnits, Reader& r) {
+bool Load(State& s, size_t maxUnits, Reader& r, bool ownWaits) {
 	for (float& v : s.values.v) v = r.F32();
 	Get(r, s.plan);
 	for (bool* b : {&s.planned, &s.exact, &s.reqRaster, &s.cellRule}) *b = r.Bool();
@@ -274,7 +240,12 @@ bool Load(State& s, size_t maxUnits, Reader& r) {
 	})) return false;
 	if (!GetIds(r, s.jammers) || !GetIds(r, s.jamming)) return false;
 	if (!Registry::GetMap(r, s.jamReset, [&r](int32_t, Reset& v) { v.n = r.I32(); v.at = r.I32(); return true; })) return false;
-	if (!Registry::GetMap(r, s.jamGap, number) || !Registry::GetMap(r, s.reactUntil, number) || !GetIds(r, s.reactOff)) return false;
+	if (!Registry::GetMap(r, s.jamGap, number)) return false;
+	if (ownWaits) {
+		std::map<int32_t, int32_t> until;
+		std::set<int32_t> off;
+		if (!Registry::GetMap(r, until, number) || !GetIds(r, off)) return false;
+	}
 	if (!Registry::GetMap(r, s.jamSlot, number)) return false;
 	const auto pair = [&r](int32_t, std::array<float, 2>& v) { v[0] = r.F32(); v[1] = r.F32(); return true; };
 	if (!Registry::GetMap(r, s.spoof, pair) || !Registry::GetMap(r, s.error, pair)) return false;

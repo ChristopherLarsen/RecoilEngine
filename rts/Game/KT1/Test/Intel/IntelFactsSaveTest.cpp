@@ -85,11 +85,13 @@ namespace {
 		s.cfg = Init();
 		s.units.assign(UNITS, Unit{});
 		s.srcs.assign(UNITS, Src{});
+		s.waits.assign(UNITS, {});
 		s.slots.resize(4);
 		Src& src = s.srcs[7];
 		src.present = true; src.hasV = true; src.vr = 21.0f; src.hasW = true; src.wr = 9.0f; src.anySens = true;
 		src.slotA = 1; src.landed = 0; src.under = 1; src.upOff = true; src.scale = 0.75f;
-		src.shore = {1, true, 90};
+		s.waits[7] = {32, 5, 90};                            // its jammer off, sensors and stealth in a wait until 90
+		s.waits[12] = {2, 4, -1};                            // a wait that was stopped
 		src.sens[0].has = true; src.sens[0].r = 30.0f; src.sens[0].hasDr = true; src.sens[0].dr = 30.0f;
 		src.sens[0].pc = Placed{1, 0, 0.0f, 0.0f, 144.0f, 9.0f, true};
 		src.sens[0].trail = true; src.sens[0].tlx = 4.5f; src.sens[0].tlz = 19.5f;
@@ -109,6 +111,7 @@ namespace {
 		State s;
 		s.units.assign(UNITS, Unit{});
 		s.srcs.assign(UNITS, Src{});
+		s.waits.assign(UNITS, {});
 		return s;
 	}
 }
@@ -176,4 +179,48 @@ KT1_CASE("INTF-SAVE-REFUSE", "a cut chunk, sources and units of different length
 	Reader r2(b2);
 	KT1_CHECK(!LoadState(other, r2));
 	KT1_CHECK(Saved(other) == before);
+}
+
+KT1_CASE("INTF-SAVE-WAIT", "IN5: a unit's one wait comes back and ends when it would have; a stopped one stays stopped") {
+	using KT1::Core::Intel::Kind;
+	State s = Busy(), loaded = Started();
+	const std::string bytes = Saved(s);
+	Reader in(bytes);
+	KT1_CHECK(LoadState(loaded, in) && in.AtEnd());
+	for (State* one : {&s, &loaded}) {
+		auto& u = one->waits[7];
+		KT1_CHECK(!u.Step(Kind::Sensors, true, true, 89, 60) && u.Step(Kind::Sensors, true, true, 90, 60) && u.Step(Kind::Stealth, true, true, 90, 60));
+		KT1_CHECK(!u.Step(Kind::Jammer, true, false, 90, 60) && !u.Step(Kind::Jammer, true, true, 100, 60) && u.Step(Kind::Jammer, true, true, 160, 60));
+		auto& stopped = one->waits[12];
+		KT1_CHECK(!stopped.Step(Kind::Stealth, true, true, 9000, 60) && !stopped.Step(Kind::ShoreSonar, true, true, 9000, 60));
+		KT1_CHECK(stopped.Step(Kind::Stealth, true, true, 9060, 60));
+	}
+	KT1_CHECK(Saved(loaded) == Saved(s));
+	State bad = Busy();
+	bad.waits[7].off = 1;                                    // off and waiting at once: the rule never makes it
+	const std::string broken = Saved(bad);
+	Reader r(broken);
+	KT1_CHECK(!LoadState(loaded, r));
+}
+
+KT1_CASE("INTF-SAVE-V3", "IN5: a v3 save, with two waits in each source, loads with none running") {
+	State old = Started();
+	old.srcs[7].present = true;
+	old.srcs[7].grow = 0.5f;
+	const std::string now = Saved(old);
+	// v3 had the switch's wait (8 bytes) before each of the two grow shares, the shore wait (9) at the record's end, and no list of waits (8)
+	const std::string plain = Saved(Started());
+	KT1_CHECK(now.size() > plain.size());
+	const size_t record = now.size() - plain.size(), tail = 4 + 4 + 1;           // the list of slots (two counts) and lastShadow
+	const size_t end = now.size() - tail - 8, last = end - 5;                    // the second grow share and its flag
+	size_t first = 0;
+	const std::string share = now.substr(last, 5);
+	first = now.find(share, end - record);
+	KT1_CHECK(first != std::string::npos && first < last);
+	const std::string v3 = now.substr(0, first) + std::string(8, 1) + now.substr(first, last - first) + std::string(8, 1) + share + std::string(9, 1) + now.substr(end + 8);
+	Reader r(v3);
+	State loaded = Started();
+	KT1_CHECK(LoadState(loaded, r, 3) && r.AtEnd());
+	KT1_CHECK(loaded.srcs[7].present && loaded.srcs[7].grow == 0.5f && loaded.waits.size() == size_t(UNITS));
+	KT1_CHECK(Saved(loaded) == now);
 }
