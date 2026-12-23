@@ -248,6 +248,8 @@ public:
 
 	///< KT1 hook: customParams.kt1_untargetable = "1": no weapon takes the unit (PARITY: the original's UNTARGETABLE)
 	bool kt1Untargetable = false;
+	///< KT1 hook: customParams.kt1_air_only_when_down = "1": takes an aircraft in flight only while it is down (DAA0206)
+	bool kt1AirOnlyWhenDown = false;
 
 	///< KT1 hook: customParams.face_to_repair (non-"0"): the body turns to the target before a repair starts
 	bool kt1FaceToRepair = false;

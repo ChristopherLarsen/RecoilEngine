@@ -13,6 +13,7 @@
 #include "Game/SelectedUnitsHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
@@ -273,6 +274,10 @@ bool CAirCAI::AirAutoGenerateTarget(AAirMoveType* myPlane) {
 	}
 
 	if (!IsValidTarget(tgt, const_cast<CWeapon*>(wpn)))
+		return false;
+	// KT1 hook: shooter-layer cap: no attack order on an aircraft in flight, which would lift a unit that takes it only while
+	// down; its gun fires from where it stands
+	if (ownerDef->kt1AirOnlyWhenDown && (tgt->category & CCategoryHandler::Instance()->GetCategory("air")) != 0)
 		return false;
 	if (!eventHandler.AllowWeaponTarget(owner->id, tgt->id, wpn->weaponNum, wpn->weaponDef->id, nullptr))
 		return false;

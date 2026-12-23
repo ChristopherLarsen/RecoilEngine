@@ -730,6 +730,8 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 		kt1MuzzleScale = KT1::Core::UnitMaterial::MuzzleScale(customParams); // KT1 hook
 		if (const auto it = customParams.find("kt1_untargetable"); it != customParams.end())
 			kt1Untargetable = it->second == "1";
+		if (const auto it = customParams.find("kt1_air_only_when_down"); it != customParams.end())
+			kt1AirOnlyWhenDown = it->second == "1";
 		// KT1 hook: kept in the def, not in a static by def: a later match in this process may load other defs
 		if (const auto it = customParams.find("supcom_pad_clear"); it != customParams.end())
 			supcomPadClear = std::max(0.0f, std::stof(it->second));

@@ -38,6 +38,12 @@ constexpr bool AircraftOnlyAllows(unsigned int defCat, unsigned int onlyCat, uns
 	return !noGround || (onlyCat & air) == 0 || (defCat & air) != 0;
 }
 
+// PARITY (DAA0206_unit.bp FireTargetLayerCapsTable: the Air row has no Air, the Land and Water rows have it): such a unit takes an
+// aircraft in flight only while it is down itself. The categories as they are now: a landed aircraft carries surface (DS-000112).
+constexpr bool ShooterLayerTakesAir(bool airOnlyWhenDown, unsigned int ownerCat, unsigned int targetCat, unsigned int air) {
+	return !airOnlyWhenDown || (targetCat & air) == 0 || (ownerCat & air) == 0;
+}
+
 // whether a unit may take an Attack order on a ground point: a weapon the order uses can fire there. A unit with no such
 // weapon at all (it explodes itself) is judged elsewhere
 template<class Weapons, class Uses, class Takes>
