@@ -194,6 +194,8 @@ template <typename MarkOf> bool RestartsAsPatrol(const Queue& queue, const Point
 }
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
+// PARITY:commandgraph.lua:8-10 (OR4b): the marker of an order on a map object (a feature, numbered from maxUnits) cannot be dragged
+inline bool Grabbable(std::optional<float> target, int maxUnits) { return !target || *target < static_cast<float>(maxUnits); }
 inline bool SamePlace(const std::vector<float>& params, const Point& p) {
 	return std::abs(params[0] - p.x) <= QueueDetail::SAME && std::abs(params[2] - p.z) <= QueueDetail::SAME;   // DESIGN: x, y, z
 }
@@ -349,8 +351,8 @@ struct Given {
 // PARITY:DS-000200 (community patch copy-queue, distribute-queue, their command table): a dock, a dive and a load are not
 // given again (they have no reissue), and a pause is no order there: a copied WAIT would switch the new unit's own pause.
 namespace QueueDetail {
-constexpr int WAIT = 5, LOAD_UNITS = 75, LOAD_ONTO = 76, UNLOAD_UNIT = 81, TELEPORT = 39260, DIVE = 39403, DOCK = 39500,
-	TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: the engine's order ids, and ours
+constexpr int WAIT = 5, LOAD_UNITS = 75, LOAD_ONTO = 76, UNLOAD_UNIT = 81, MANUALFIRE = 105, TELEPORT = 39260, FERRY = 39402, DIVE = 39403,
+	DOCK = 39500, TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: the engine's order ids, and ours
 // spread one to a unit in turn (three for a patrol), however many there are
 inline size_t InTurn(int id) {
 	switch (id) {
@@ -362,10 +364,13 @@ inline size_t InTurn(int id) {
 }
 inline bool Reissued(int id) {
 	using namespace QueueDetail;
-	return id != WAIT && id != LOAD_UNITS && id != LOAD_ONTO && id != DIVE && id != DOCK;
+	// PARITY:lua/sim/commands/shared.lua:237-361 (OR5a): a ferry and an overcharge have no reissue either
+	return id != WAIT && id != LOAD_UNITS && id != LOAD_ONTO && id != DIVE && id != DOCK && id != FERRY && id != MANUALFIRE;
 }
 inline Queue Reissued(Queue queue) {
-	std::erase_if(queue, [](const Order& o) { return !Reissued(o.id); });
+	// the same table: nor has the unload of one named passenger (x, y, z, unit)
+	const auto named = [](const Order& o) { return o.id == QueueDetail::UNLOAD_UNIT && o.params.size() > QueueDetail::PLACE; };
+	std::erase_if(queue, [&](const Order& o) { return !Reissued(o.id) || named(o); });
 	return queue;
 }
 // PARITY:DS-000200 a distributed queue with a load order: the units board the transports of its last run of load orders at
@@ -403,18 +408,22 @@ inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& t
 	}
 
 	// 11-110: keep each phase of a mixed queue. Distribute consecutive moves, then
-	// consecutive builds (irrespective of blueprint), etc. Duplicate entity targets
-	// only collapse within their own phase, never across a change of command.
+	// consecutive builds (irrespective of blueprint), etc.
+	// PARITY:lua/sim/commands/distribute-queue.lua:84-122 (OR5a): an order on a target that the running phase already has is
+	// left out, another command on it too, and it does not end the phase. A new phase knows only its own targets.
 	const auto kind = [](int id) { return id < 0 ? -1 : id; };
 	for (size_t first = 0; first < queue.size();) {
 		const int cmd = kind(queue[first].id);
 		std::vector<const Order*> group;
 		std::set<float> seen;
-		do {
-			const Order& o = queue[first++];
-			if (o.params.size() == 1 && Target(cmd) != Want::None && !seen.insert(o.params[0]).second) continue;
+		for (; first < queue.size(); ++first) {
+			const Order& o = queue[first];
+			const bool target = o.params.size() == 1 && Target(o.id) != Want::None;
+			if (target && seen.contains(o.params[0])) continue;
+			if (kind(o.id) != cmd) break;
+			if (target) seen.insert(o.params[0]);
 			group.push_back(&o);
-		} while (first < queue.size() && kind(queue[first].id) == cmd);
+		}
 
 		const size_t n = group.size();
 		const size_t units = out.size();
@@ -469,25 +478,18 @@ inline std::optional<float> AreaRadius(const Point& centre, const std::optional<
 	return r >= LEAST ? std::optional<float>(r) : std::nullopt;
 }
 
-// port 17-160: how a dragged queue marker ends. A plain drop moves only that marker and keeps its order (FAF 3840
-// keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only a marker dragged with the Move order armed restarts the
-// moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Over nothing at all it stays
+// port 17-160: how a dragged queue marker ends. A drop moves only that marker and keeps its order (FAF 3840
+// keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Over nothing at all it stays
 // where it was and is never deleted (PARITY:faf-re CWldSession.cpp:6016-6018).
-// One that can no longer restart (reached or changed since the press) leaves the armed Move an ordinary order.
-enum class DragEnd { Moved, Patrol, Kept, Ordered };
-inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
-	if (moveArmed) return canPatrol ? DragEnd::Patrol : DragEnd::Ordered;
-	return onMap ? DragEnd::Moved : DragEnd::Kept;
-}
+enum class DragEnd { Moved, Kept };
+inline DragEnd WaypointDragEnd(bool onMap) { return onMap ? DragEnd::Moved : DragEnd::Kept; }
 
-// port 17-160 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a click on a queued move that the
-// selection can restart as a patrol does so in place of a move there; the pointer over it shows the hint. The right button
-// does it with no order armed and a move as the default order, the left button with Move armed.
-enum class ConvertBy { None, Left, Right };
-inline ConvertBy PatrolOffered(int armed, int defaultOrder, bool canPatrol) {
-	if (!canPatrol) return ConvertBy::None;
-	if (armed == QueueDetail::MOVE) return ConvertBy::Left;
-	return armed == 0 && defaultOrder == QueueDetail::MOVE ? ConvertBy::Right : ConvertBy::None;
+// port 17-160 (PARITY:faf-re UiRuntimeTypes, CWldSession): with the queued orders shown, a right click on a queued move that
+// the selection can restart as a patrol does so in place of a move there, with no order armed and a move as the default
+// order; the pointer over it shows the hint. PARITY:changelog 2023-02-25-3751.lua:51-52 (OR4b): the Move order armed by its key
+// or button never makes a patrol, neither by a click nor by a drag; the unpatched engine did both.
+inline bool PatrolOffered(int armed, int defaultOrder, bool canPatrol) {
+	return canPatrol && armed == 0 && defaultOrder == QueueDetail::MOVE;
 }
 
 // PARITY-VALUES: the area ground attack's spread (FAF lua sim/commands/area-attack-ground-order.lua, read for reference).

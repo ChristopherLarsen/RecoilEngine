@@ -54,6 +54,7 @@ struct Member {
 	bool stratBomber = false;  // frm_strat_bomber == "1": a T3 bomber, laid first by the Compact (Growth) air layout
 	bool water = false;
 	bool sub = false;
+	int32_t tier = 0;          // a land unit's place in its kind's order in a block, 1 to 4 (MO4); 0: a kind without one
 	char ship = 0;             // customParams frm_ship: its letter in BlockRows.h SHIP_QUEUES; 0: none given
 	Num x = 0, z = 0;          // elmos
 	Category cat = Category::Support;   // set by MakePlan (Cat), or by the row layout

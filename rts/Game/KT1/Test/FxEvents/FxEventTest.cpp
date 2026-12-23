@@ -41,7 +41,8 @@ KT1_CASE("FXEV-ROUNDTRIP", "every event struct round trips through the output, e
 	All<BuildSet, DeathSet, WreckImpulse, WreckThud, ScriptBlast, DepthHit, DepthIntercept, DepthLaunch, Scorch, Scale,
 		ShotStart, ShotEnd, Impact, Death, Blast, CritDeath, FogDeath, Teleport, Crash, Remnant, Sacrifice, ShieldState,
 		ShieldHit, CommanderBlast, StrategicLaunch, StrategicEnd, StrategicTactical, StrategicInterceptor,
-		StrategicInterceptorPos, StrategicInterceptorEnd, TacticalLaunch, TacticalPos, TacticalEnd, MissileRedirected>(testCase);
+		StrategicInterceptorPos, StrategicInterceptorEnd, TacticalLaunch, TacticalPos, TacticalEnd, MissileRedirected,
+		RemnantBeam>(testCase);
 }
 
 KT1_CASE("FXEV-ORDER", "the output keeps the events in the order raised and Clear empties every list") {

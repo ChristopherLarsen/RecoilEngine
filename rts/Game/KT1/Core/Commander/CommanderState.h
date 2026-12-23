@@ -12,6 +12,7 @@
 #include <optional>
 #include <vector>
 
+#include "Game/KT1/Core/Common/DetMath.h"
 #include "Game/KT1/Core/Projectiles/HitBox.h"
 
 namespace KT1::Core::Commander {
@@ -141,7 +142,7 @@ struct Ramp {
 	}
 	// the point at u (0: bay, 1: end), at an even pace along bay -> foot -> end
 	void At(float u, float& x, float& z) const {
-		const float a = std::hypot(footX - bayX, footZ - bayZ), b = std::hypot(endX - footX, endZ - footZ);
+		const float a = DetMath::Dist2(footX - bayX, footZ - bayZ), b = DetMath::Dist2(endX - footX, endZ - footZ);
 		float d = std::clamp(u, 0.0f, 1.0f) * (a + b);
 		if (d <= a && a > 0) { x = bayX + (footX - bayX) * d / a; z = bayZ + (footZ - bayZ) * d / a; return; }
 		d -= a;

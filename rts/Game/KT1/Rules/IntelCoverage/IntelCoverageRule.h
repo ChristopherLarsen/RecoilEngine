@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
 #include "Game/KT1/Core/IntelCoverage/PointSight.h"
 #include "Game/KT1/Core/IntelCoverage/SensorFlags.h"
+#include "Game/KT1/Core/IntelCoverage/SourceLists.h"
 #include "Game/KT1/Core/IntelCoverage/ExploredMap.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
@@ -129,6 +130,7 @@ private:
 	Core::IntelCoverage::SensorFlags sensorFlags;
 	std::vector<int32_t> cand, slice, turnList, freshList;
 	std::vector<JamAction> actions;
+	Core::IntelCoverage::SourceLists sourceLists;           // Push marks them old: every change of state.sources goes through it
 	bool hasCloakSource = false;                            // no field lookups for rosters without cloak fields
 	std::vector<Note> notes;
 };

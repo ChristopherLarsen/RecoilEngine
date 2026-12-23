@@ -67,6 +67,8 @@ void main() {
 	}
 	#endif
 
-	if (AlphaDiscard(fragColor.a))
+	// KT1: the blend is premultiplied, so a colour with alpha 0 only adds light; drop a pixel only when it draws nothing
+	float drawn = max(fragColor.a, max(fragColor.r, max(fragColor.g, fragColor.b)));
+	if (AlphaDiscard(drawn))
 		discard;
 }

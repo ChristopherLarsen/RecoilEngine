@@ -164,10 +164,10 @@ private:
 		const int facing = H::Facing();
 		const auto reach = H::Reach(L, def);
 		const auto size = H::PlaceSize(def, facing);
-		const auto first = H::Snap(def, a.x, a.z, facing);
+		const auto first = H::Snap(def, a.x, a.z, facing), last = H::Snap(def, b.x, b.z, facing);
 		Sites out;
 		const auto* d = U::Find(def);
-		for (const auto& p: P::Layout({first.x, first.z}, a, b, rect, H::Pitch(def, facing, Gap()), d && P::RowAllowed(*d))) {
+		for (const auto& p: P::Layout({first.x, first.z}, {last.x, last.z}, rect, H::Pitch(def, facing, Gap()), d && P::RowAllowed(*d))) {
 			out.push_back(H::Snap(def, p.x, p.z, facing));
 			Judge(out.back(), size, reach);
 		}

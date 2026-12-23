@@ -111,6 +111,7 @@ void MiniCircle(float x, float y, float radius, const Rgba& c) {
 }
 
 void MissileBody(const Vec3& at, const Vec3& d, float length, float width, float exhaust) {
+	if (width <= 0.0f && exhaust <= 0.0f) return;
 	const Vec3 axis = std::abs(d.y) > 0.95f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f};   // DESIGN
 	Vec3 s = Cross(d, axis);
 	const float n = std::sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
@@ -144,6 +145,7 @@ void MissileBody(const Vec3& at, const Vec3& d, float length, float width, float
 	glEnd();
 	glDepthMask(GL_FALSE);
 	Blend(true);
+	if (exhaust <= 0.0f) return;
 	glLineWidth(2.0f);                                                            // DESIGN
 	glBegin(GL_LINES);
 	glColor4f(1.0f, 0.95f, 0.8f, 1.0f);                                           // DESIGN

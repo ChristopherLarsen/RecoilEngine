@@ -195,7 +195,7 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 	return out;
 }
 
-bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu) {
+bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu, int32_t least) {
 	if (m.redirected || !rd.redirectRange) return false;
 	const bool tactical = m.kind == static_cast<int32_t>(Kind::Tactical);
 	if (tactical ? !rd.redirectTactical : !rd.redirectStrategic) return false;
@@ -208,7 +208,7 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 	m.target = -1;   // DESIGN: -1 none
 	m.redirected = true;
 	m.dist = Dist(turnX, turnZ, launchX, launchZ) / unit;
-	m.hitFrame = speed > 0 ? f + Frames(m.dist / speed, fps) : f;
+	m.hitFrame = f + std::max(least, speed > 0 ? Frames(m.dist / speed, fps) : 0);
 	if (height) {
 		m.y = m.sy;   // back to where it was launched from
 		Straight(m, *height, fps);

@@ -193,8 +193,8 @@ private:
 	// applies at every visit (coordinator ruling 2026-12-07). Mod option supcomexactverify = 1 decides every skipped pair in full
 	// and checks that nothing changed (SupComExactVerify.h).
 	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; };
-	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
-	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
+	static bool SkipOn() { static const SupComSimSwitch::Switch on{"SupComIntelSkip", true}; return on; }
+	static bool SkipLog() { static const SupComSimSwitch::Switch on{"SupComIntelSkipLog", false}; return on; }
 	Memo& MemoOf(int a, int id) {
 		std::vector<Memo>& v = memos[a];
 		if (id >= (int)v.size()) v.resize(std::max<size_t>(id + 1, recs.size()));
@@ -273,7 +273,6 @@ private:
 		const Def df = (d >= 0 && d < (int)defs.size()) ? defs[d] : Def{};
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
 		bool fieldsRead = false, inJam = false, inCloak = false;
-		const bool sub = IsSub(u);
 		const bool switchedOn = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
 		// PARITY:DS-000212 the hiding scout's own stealth comes and goes with its cloak
@@ -287,6 +286,9 @@ private:
 		const bool own = df.radarStealth || df.sonarStealth || grantStealth || !r.stealth.Plain();
 		const bool stealthOn = own && r.stealth.Step(!u->beingBuilt, powered && !u->kt1Stored && (stealth || grantStealth), f, df.reactSteps);
 		const int modes = Visibility::Read(u->modParams);
+		// On its own army's turn no other army decides it: the loop below would pass over every army. Its stealth has had its step.
+		if (turns && !fresh && owner == turn && modes < 0) return;
+		const bool sub = IsSub(u);
 		const bool skipOn = modes < 0 && SkipOn();
 		// KT1 hook: INTEL_RadarStealth (12-027), INTEL_SonarStealth (12-030): cache the effective flags, including grants.
 		const Core::IntelDetect::Target target{sub, sub || (rules.sonarShips && OnWaterSurface(u, df)), r.cloak,

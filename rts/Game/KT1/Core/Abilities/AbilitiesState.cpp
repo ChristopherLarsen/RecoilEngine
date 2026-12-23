@@ -109,6 +109,11 @@ void State::Project(Upgraded& u, Task kind, int32_t which) const {
 	}
 }
 
+float State::RemovalWork(const Upgraded& u, int32_t slot) const {
+	const Upgrade* up = slot >= 0 && slot < SLOTS ? Find(u, u.slots[static_cast<size_t>(slot)]) : nullptr;
+	return up != nullptr && up->removeWork ? *up->removeWork : values.removeWork;
+}
+
 void State::Install(Upgraded& u, const Upgrade& up) const {
 	u.slots[static_cast<size_t>(up.slot)] = up.name;
 	u.installed.insert(up.name);

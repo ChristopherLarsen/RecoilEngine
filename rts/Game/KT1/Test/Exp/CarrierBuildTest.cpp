@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Exp/Carry core cases (SPC-015 v11): carriers that build, their slots and their launch pace.
+// KT1 Exp/Carry core cases (SPC-015 v12): carriers that build, their slots and their launch pace.
 
 #include <cstdint>
 #include <optional>
@@ -14,7 +14,7 @@ namespace CY = KT1::Core::Carry;
 namespace EX = KT1::Core::Exp;
 }
 
-KT1_CASE("CARRIER-SLOTS", "storage 2, one stored and one building leave no place: the next aircraft build waits, and the finish releases it") {
+KT1_CASE("CARRIER-SLOTS", "storage 2, one stored and one building leave no place in the hold for another finished aircraft; the finish releases it") {
 	CY::State carry;
 	carry.defs.resize(2);
 	carry.defs[1].storage = 2.0f;

@@ -75,6 +75,7 @@ AB::Upgrade UpgradeAt(const LuaTable& t) {
 	u.upkeep = t.GetFloat("upkeep", 0);
 	u.rate = Maybe(t, "rate");
 	u.rangeUp = Maybe(t, "range_up");
+	u.removeWork = Maybe(t, "remove_work");
 	u.requires_ = t.GetInt("requires", 0);
 	const LuaTable removes = t.SubTable("removes");
 	const int n = removes.IsValid() ? removes.GetLength() : 0;

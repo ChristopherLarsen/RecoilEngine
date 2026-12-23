@@ -9,11 +9,14 @@
 #include "Game/KT1/Core/Formations/GiveParams.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -114,6 +117,33 @@ Reached InBlast(float x, float y, float z, float radius) {
 	std::sort(out.units.begin(), out.units.end());
 	std::sort(out.features.begin(), out.features.end());
 	return out;
+}
+
+void DamageFeatures(const float (&pos)[3], float radius, float damage, int32_t weapon, bool byPosition, bool singles, int32_t shelter) {
+	if (!(damage > 0) || !(radius > 0)) return;
+	const float3 at(pos[0], pos[1], pos[2]);
+	std::vector<CUnit*> units;
+	std::vector<CFeature*> features;
+	quadField.GetBlastTargets(at, radius, units, features);
+	std::vector<int32_t> ids;
+	for (const CFeature* t : features) {
+		if (!singles) {
+			const auto it = t->def->customParams.find("prop_class");
+			if (it != t->def->customParams.end() && it->second == "knockable_single") continue;
+		}
+		const CollisionVolume* vol = t->GetCollisionVolume(nullptr);
+		const bool hit = byPosition ? t->pos.SqDistance(at) <= radius * radius
+			: vol->GetPointSurfaceDistance(t, nullptr, at) <= radius || vol->InBlastCube(t, nullptr, at, radius);
+		if (hit) ids.push_back(t->id);
+	}
+	std::sort(ids.begin(), ids.end());   // DESIGN: ascending ids, a synced order
+	for (const int32_t id : ids) {
+		CFeature* t = featureHandler.GetFeature(id);
+		if (t == nullptr) continue;   // an earlier one's end may have removed it
+		const float p[3] = {t->pos.x, t->pos.y, t->pos.z};
+		const float left = shelter == NO_UNIT ? damage : ShieldsApi::ShelterAt(shelter, p, damage);
+		if (left > 0) t->DoDamage(DamageArray(left), ZeroVector, nullptr, weapon, NO_UNIT);   // KT1 lint: allow direct-write the users have no check mode
+	}
 }
 
 const CCommandQueue& Queue(const CUnit& u) {

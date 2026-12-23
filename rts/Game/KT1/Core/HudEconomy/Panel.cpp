@@ -116,9 +116,9 @@ Readout Read(const Resource& in, bool material, Level previous) {
 		out.balanceOut = 50.0f * out.spend / largest;
 	}
 	if (out.net < 0.0f) {
-		// The original low Power flash is steady caution, as is the rest of the panel.
 		// A fractional reserve can already show requested spending, but is still positive.
 		out.rateRole = (out.store <= 0.0f || in.capacity <= 0.0f) ? RateRole::Alert : RateRole::Caution;
+		out.lowFlash = !material && out.rateRole == RateRole::Caution && out.store / in.capacity < LOW_AT;
 	}
 
 	out.eta = Eta(out.store, in.capacity, out.net, full);

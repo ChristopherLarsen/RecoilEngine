@@ -7,6 +7,7 @@
 #include "Game.h"
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle/peace music
 #include "Game/KT1/Host/Patrol.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
@@ -167,7 +168,6 @@
 
 #undef CreateDirectory
 
-CONFIG(int, KT1FieldProbe).defaultValue(1).minimumValue(0).maximumValue(1).description("Compact movement and path occupancy broad phase");
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
@@ -597,6 +597,12 @@ void CGame::Load(const std::string& mapFileName)
 void CGame::LoadMap(const std::string& mapFileName)
 {
 	ENTER_SYNCED_CODE();
+	{ // KT1 hook: this match's choices between equal-result code paths, before any simulation code runs
+		auto& speed = KT1::Core::Move::matchSpeed;
+		speed = KT1::Core::Move::ReadSpeedChoices(CGameSetup::GetModOptions());
+		LOG("[KT1Speed] kt1pathprobe=%d kt1crowdfast=%d kt1patrolprobe=%d kt1fieldprobe=%d supcompathfast=%d pathearlystop=%d",
+			speed.pathProbe, speed.crowdFast, speed.patrol, int(speed.field), speed.pathFast, int(speed.earlyStop));
+	}
 
 	{
 		SCOPED_ONCE_TIMER("Game::LoadMap");
@@ -615,7 +621,7 @@ void CGame::LoadMap(const std::string& mapFileName)
 		buildingMaskMap.Init(mapDims.hmapx * mapDims.hmapy);
 
 		groundBlockingObjectMap.Init(mapDims.mapSquares);
-		if (configHandler->GetInt("KT1FieldProbe")) KT1::field.Reset(mapDims.mapx, mapDims.mapy); // KT1 hook: movement field
+		if (KT1::Core::Move::matchSpeed.field) KT1::field.Reset(mapDims.mapx, mapDims.mapy); // KT1 hook: movement field
 		LOG("[KT1Field] enabled=%d", int(KT1::field.Active()));
 		yardmapStatusEffectsMap.InitNewYardmapStatusEffectsMap();
 	}
@@ -1575,9 +1581,12 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 bool CGame::Draw() {
 	KT1::StepCosts::Draw drawTimer;
 	KT1::FrameCount::DrawFrame(); // KT1 hook: FrameCount
+	KT1::AsyncView::SceneOpen(); // KT1 hook: AsyncView (before the clock read below: a wait must not make it stale)
 	const spring_time currentTimePreUpdate = spring_gettime();
 
-	if (UpdateUnsynced(currentTimePreUpdate))
+	const bool skipDraw = UpdateUnsynced(currentTimePreUpdate);
+	KT1::AsyncView::WindowOpen(); // KT1 hook: AsyncView (the update above draws to textures only, never to the window)
+	if (skipDraw)
 		return false;
 
 	RmlGui::Update();
@@ -1840,15 +1849,15 @@ void CGame::StartPlaying()
 
 static const char* const tracingSimFrameName = "SimFrame";
 
-CONFIG(int, KT1CrowdFast).defaultValue(11).minimumValue(0).maximumValue(15).description("KT1 crowd step cost, same results either way: 1 give-way distance test on copies, 2 remembered gap tests, 4 check them against the plain ones and log a difference, 8 the give-way look leaves out who cannot cross");
-CONFIG(int, KT1PatrolProbe).defaultValue(3).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup, 4 local speed 2 one step per draw with 3D worker, add 8 to bound the local server lead");
+CONFIG(int, KT1PatrolProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 trials, this machine only: 4 local speed 2 one step per draw with 3D worker, add 8 to bound the local server lead. Bits 1 and 2 are the match option kt1patrolprobe.");
 CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).description("Experimental movement job group size. One preserves the default scheduler.");
 CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
 
 void CGame::SimFrame() {
 	static const bool profile = configHandler->GetBool("KT1StepProfile");
 	static const int group = configHandler->GetInt("KT1MoveGroup");
-	static const int patrolMode = configHandler->GetInt("KT1PatrolProbe");
+	static const int localTrials = configHandler->GetInt("KT1PatrolProbe") & 12;
+	const int patrolMode = localTrials | KT1::Core::Move::matchSpeed.patrol;
 	KT1::Patrol::mode = patrolMode;
 	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", patrolMode);
 	KT1::StepCosts::trace = profile;

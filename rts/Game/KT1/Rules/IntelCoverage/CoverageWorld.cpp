@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string>
 #include <variant>
+#include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Host/Patrol.h"
 
 #include "ExternalAI/SkirmishAIHandler.h"
@@ -38,7 +39,6 @@
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
-#include "System/Config/ConfigHandler.h"
 
 namespace KT1 {
 
@@ -343,7 +343,7 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u) || (unit != nullptr && ViewerStarved(c, *unit)), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
-	static const bool skipKnown = (configHandler->GetInt("KT1PathProbe") & 4) != 0;
+	const bool skipKnown = (Core::Move::matchSpeed.pathProbe & 4) != 0;
 	for (const auto& s : out.vision) if (s.army != gaia) explored.Mark(s.army, s.x, s.z, s.radius, skipKnown);
 	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
 	for (const auto& e : out.events) FactEvent(e);
@@ -506,6 +506,7 @@ void IntelCoverage::Lists(int32_t f, int32_t turn) {
 		for (int32_t p = f % RT; p < SG; p += RT)
 			for (const int32_t j : book.Phase(p))
 				if (const FC::Row* row = IntelFactsApi::RowOf(j); row == nullptr || row->own != turn) turnList.push_back(j);
+	if (state.fresh.empty()) return;
 	std::vector<bool> in(static_cast<size_t>(book.Count()) + 1, false);
 	for (const int32_t j : turnList) in[j] = true;
 	for (const int32_t u : state.fresh) {

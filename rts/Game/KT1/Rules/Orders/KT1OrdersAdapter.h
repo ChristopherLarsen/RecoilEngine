@@ -62,6 +62,8 @@ extern Adapter turn;
 void EnsureState();
 // the def, the queue and the strip's question, from the engine now
 void ReadEngine(Core::Orders::TurnUnit& unit);
+// on mode, for a record just reset: what the turn will read of them. True: the front order was enough.
+bool ReadLive(Core::Orders::TurnUnit& unit);
 
 // ---- KT1OrdersNative.cpp --------------------------------------------------------------------------------------------
 

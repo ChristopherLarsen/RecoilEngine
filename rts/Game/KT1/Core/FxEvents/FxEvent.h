@@ -323,7 +323,14 @@ struct MissileRedirected {              // [spc_redirect]
 	SeenMask seenRedirector = 0, seenPoint = 0;
 };
 
-constexpr int32_t EVENT_TYPES = 34;
+struct RemnantBeam {                    // a death remnant strikes: the strips from it to what it struck
+	static constexpr int32_t TYPE = EVENT_BASE + 34;
+	int32_t unit = -1;
+	Vec3 from, to;
+	SeenMask seen = 0;                  // either end
+};
+
+constexpr int32_t EVENT_TYPES = 35;
 static_assert(EVENT_TYPES <= DisplayRange::SPAN, "EFFECTS events fit in the family's range");
 static_assert(sizeof(BuildSet) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(DeathSet) <= SimHost::DISPLAY_TEXT);
@@ -345,6 +352,7 @@ static_assert(sizeof(FogDeath) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Teleport) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Crash) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Remnant) <= SimHost::DISPLAY_TEXT);
+static_assert(sizeof(RemnantBeam) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(Sacrifice) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(ShieldState) <= SimHost::DISPLAY_TEXT);
 static_assert(sizeof(ShieldHit) <= SimHost::DISPLAY_TEXT);

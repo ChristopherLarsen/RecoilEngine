@@ -62,7 +62,7 @@ struct Def {
 	Flight icpt;
 	// a redirector (SPC-011)
 	std::optional<float> redirectRange;
-	float redirectPeriod = 0, redirectOffset = 0;
+	float redirectPeriod = 0, redirectOffset = 0;   // the offset is only a saved game's: SPC-011 v3 has none
 	bool redirectTactical = false, redirectStrategic = false;
 	// a tactical missile defence weapon (CMB-015)
 	std::optional<float> abmRange;
@@ -258,9 +258,16 @@ void Velocity(const Missile& m, float& vx, float& vz);       // elmos a step
 // 07-078: the three ground-bound children a tactical missile leaves at (mx, mz) when shot down; empty unless tactical
 // with split damage and not itself a split child. Speed in MU a second; mu elmos a MU (1: the points already are MU).
 std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_t frame, float mx, float mz, float speed, float fps, float mu = 1.0f);
-// 07-003 (SPC-011 v2): send a missile at its turn point back to its launcher's point; false (no change) if already
+// 07-003 (SPC-011 v3): send a missile at its turn point back to its launcher's point; false (no change) if already
 // redirected, its kind is not allowed, or the turn is outside the redirector's range. Speed in MU a second; mu elmos a MU.
-bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu);
+// least: the fewest steps the way back takes (the original's missile first climbs for a second)
+bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu, int32_t least = 0);
+// SPC-011 v3 R2, case H (PARITY:lua.nx2 lua/sim/weapons/cybran/CDFMissileRedirectWeapon01.lua:132-147): a turned missile is aimed at its
+// launcher when the climb ends; with none left then it is destroyed in the air, without its blast
+constexpr float REDIRECT_CLIMB_S = 1.0f;
+inline bool Orphaned(const Missile& m, int32_t f, int32_t climb, bool launcher) {
+	return m.redirected && m.Alive() && !launcher && f == m.launchFrame + climb;
+}
 // DS-000159 (PARITY:faf-re SIM_DoDamageArea): a blast is a sphere at the impact point, the edge inside. dist: the straight-line
 // distance from that point to the unit's collision volume (0 inside it); lo and hi in the same unit, lo -1 for the centre too
 inline bool InBlast(float dist, float lo, float hi) { return dist > lo + EPS && dist <= hi + EPS; }

@@ -76,6 +76,7 @@ void IntelCoverage::Start() {
 	blipWatches.clear();
 	explored = {};
 	groups.clear();
+	sourceLists.Old();
 	globalSight.clear();
 	const Rule* eco = Registry::Get().Find("Economy");
 	if (!IntelDetectApi::Active() || !IntelFactsApi::Active() || IntelMemoryApi::Get() == nullptr || eco == nullptr || eco->SwitchMode() != Mode::On) {
@@ -104,6 +105,7 @@ bool IntelCoverage::Load(Core::Registry::Reader& r, uint32_t version) {
 	needInit = true;
 	if ((version != MinLoadVersion() && version != SaveVersion()) || !IC::Load(state, unitHandler.MaxUnits(), r)) return false;
 	sensorFlags.Reset(unitHandler.MaxUnits());
+	sourceLists.Old();
 	explored = {};
 	if (version == SaveVersion() && !explored.Load(r)) return false;
 	groups.clear();
@@ -161,6 +163,7 @@ void IntelCoverage::UnitCreated(int32_t unit, int32_t def) {
 
 // F.SrcPush: the facts pass is told a unit's source
 void IntelCoverage::Push(int32_t unit) {
+	sourceLists.Old();
 	const auto it = state.sources.find(unit);
 	if (it == state.sources.end()) { IntelFactsApi::Source(unit, nullptr, nullptr, false, nullptr); return; }
 	const IC::Source& s = it->second;
@@ -286,12 +289,11 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 	}
 	// 12-006: this step's cloak circles, for the units inside them. 12-053: a working sonar's pulse sounds when it is due
 	// (the draw side asks the same Due() for the ring).
-	hasCloakSource = false;
+	sourceLists.Refresh(state.sources);
+	hasCloakSource = sourceLists.Cloak();
 	const int32_t period = Core::SonarPulse::PeriodSteps(stepsPerSecond);
-	for (const auto& [id, src] : state.sources) {
-		hasCloakSource |= src.has[IC::CLOAK_FIELD];
-		if (src.has[IC::SONAR] && Core::SonarPulse::Due(f, id, true, period) && SonarWorks(id)) Cues::Raise("sonar_ping", id);
-	}
+	for (const int32_t id : sourceLists.Sonar())
+		if (Core::SonarPulse::Due(f, id, true, period) && SonarWorks(id)) Cues::Raise("sonar_ping", id);
 	return actions;
 }
 

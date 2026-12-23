@@ -358,4 +358,10 @@ float ShieldBook::ShelterCalled(const ShieldState& state, int32_t handle, int32_
 	return it == blasts.end() ? damage : Shelter(state, it->second, unit, damage, world);
 }
 
+float ShieldBook::ShelterCalledAt(const ShieldState& state, int32_t handle, const float (&p)[3], float damage, ShieldWorld& world) const {
+	if (nuclear) return damage;   // PARITY: as for a unit
+	const auto it = blasts.find(BlastKey{BlastKey::Called, handle, 0, 0});
+	return it == blasts.end() ? damage : ShelterAt(state, it->second, p, damage, world);
+}
+
 } // namespace KT1::Core::Shields

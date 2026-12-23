@@ -102,6 +102,7 @@ struct ShieldBook {
 	// gadget:UnitPreDamaged: the damage; stopped: the impulse is 0 too
 	float PreDamaged(ShieldState& state, const Hit& h, float damage, int32_t step, bool& stopped, ShieldWorld& world, ShotWorld& shotWorld);
 	float ShelterCalled(const ShieldState& state, int32_t handle, int32_t unit, float damage, ShieldWorld& world) const;
+	float ShelterCalledAt(const ShieldState& state, int32_t handle, const float (&p)[3], float damage, ShieldWorld& world) const;   // a wreck or a prop
 };
 
 } // namespace KT1::Core::Shields

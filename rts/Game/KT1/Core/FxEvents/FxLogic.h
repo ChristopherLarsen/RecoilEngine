@@ -89,6 +89,7 @@ bool ForwardBlast(const FxEnv& env, BlastClass cls, BlastFamily family, Faction 
 bool RelayTeleport(const FxEnv& env, Teleport event);                    // y and seen are filled here
 bool RelayCrash(const FxEnv& env, int32_t unit);
 bool RelayRemnant(const FxEnv& env, int32_t unit, const Vec3& pos);
+bool RelayRemnantBeam(const FxEnv& env, int32_t unit, const Vec3& from, const Vec3& to);
 bool RelaySacrifice(const FxEnv& env, Sacrifice event);                  // sizes and seen are filled here
 
 } // namespace KT1::Core::Fx

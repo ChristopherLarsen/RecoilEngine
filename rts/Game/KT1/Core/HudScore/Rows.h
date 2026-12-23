@@ -110,8 +110,8 @@ inline std::optional<float> Figure(const HudEconomy::Resource& resource, Mode mo
 	if (!resource.store) return std::nullopt;
 	if (mode == Mode::Stored) return resource.store;
 	if (mode == Mode::Income) return resource.income;
-	// Use the same granted/requested spending and reclaim calculation as the native economy panel.
-	return HudEconomy::Read(resource, material, HudEconomy::Level::Clear).net;
+	// PARITY: lua.nx2 lua/sim/score.lua:117-140: the balance is income without reclaim, less the economy panel's spending
+	return resource.income - HudEconomy::Read(resource, material, HudEconomy::Level::Clear).spend;
 }
 
 inline std::string MatchLine(std::string_view gift, std::string_view map, float width, float height, bool ranked) {

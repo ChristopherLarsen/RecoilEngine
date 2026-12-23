@@ -22,7 +22,6 @@ constexpr float PEAK_FRACTION = 0.4f;        // DESIGN: peak height / path lengt
 constexpr float PEAK_CAP = 80.0f * MAP_UNIT; // DESIGN
 constexpr float ARC_POWER = 0.7f;            // DESIGN
 constexpr float LAUNCH_HEIGHT = 2.0f * MAP_UNIT;    // DESIGN
-constexpr float MID = 3500.0f, FAR = 6000.0f;       // DESIGN: the shot follower's bands
 constexpr float PI_F = 3.14159265358979323846f;     // DESIGN
 float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 
@@ -35,7 +34,7 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 	if (!SeesPos(x, z, false)) return;
 	if (large.tactical.on) {
 		Pool* pool = PoolOf("tactrail");
-		if (pool == nullptr || SightDistance({x, ground, z}) > MID || Overview()) return;
+		if (pool == nullptr) return;
 		float seed = static_cast<float>(id * 7919 + 29);   // DESIGN: the widget's generator
 		const auto unit = [&seed] {
 			seed = seed * 16807.0f;                        // DESIGN
@@ -61,7 +60,7 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 				p.birth = now + birth;
 				p.drag = 0.15f;                                              // DESIGN
 				p.color = {l.color[0], l.color[1], l.color[2], l.color[3]};
-				KT1::FxDraw::AddParticle(pool->pool, p);
+				births.Add(pool->pool, p, from, l.cutoff, now + l.t0 + l.dur);
 				if (KT1::FxDraw::LogOn()) log.Add(p, from, now);
 			}
 			if (KT1::FxDraw::LogOn()) log.Write("tactical", "tactical", "launch", l.id.c_str(), l.pool, "-", -1.0f, from, now, l.blendCode);
@@ -85,7 +84,7 @@ void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
 void StrategicRule::TacticalPuffs(Tactical& m) {
 	const TacticalLook& k = large.tactical;
 	Pool* pool = PoolOf("tactrail");
-	if (!k.on || pool == nullptr || !m.trailOn || !m.hasBefore || SightDistance(m.vis) >= FAR) return;
+	if (!k.on || pool == nullptr || !m.trailOn || !m.hasBefore || !Within(m.vis, k.cutoff)) return;   // PARITY: its emitter's own cut-off (faf-re CEfxEmitter.cpp:91-99)
 	const Vec3 d{m.vis.x - m.before.x, m.vis.y - m.before.y, m.vis.z - m.before.z};
 	const float n = std::max(1e-3f, Length(m.vis, m.before));   // DESIGN: no division by 0
 	const float stepS = Core::Rate::StepSeconds(), t0 = Time(m.step);

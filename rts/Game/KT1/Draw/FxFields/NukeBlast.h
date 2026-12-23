@@ -30,7 +30,7 @@ struct NukeLayer {
 	float drag = 0.0f, gravity = 0.0f, topShorter = 0.0f;
 	bool tangent = false;
 	bool ground = false, water = false;   // not over water; only over water
-	bool far = false;                 // kept beyond the far distance
+	float cutoff = 0.0f;              // elmos of view width at the blast past which it lets nothing out, asked at each birth (BirthGate); <= 0: from any height
 	bool extra = false;               // dropped while reduced
 	bool fog = false;                 // drawn without sight
 	bool unitOnly = false;            // a unit-hit set
@@ -60,6 +60,7 @@ struct NukeBody {
 	// rise speed (elmos/s) and its acceleration (elmos/s^2). Empty: the plain growth above.
 	float k0 = 1.0f;
 	std::vector<float> stages;
+	float cutoff = 0.0f;              // elmos of view width at the body past which it is not drawn; <= 0: always drawn
 };
 struct NukeMeshScale { float xz = 1.0f, y = 1.0f, rise = 0.0f; };   // shares of r0, never below 0; rise in elmos
 struct NukeBodySet { std::string name; std::vector<NukeBody> bodies; };
@@ -71,7 +72,6 @@ struct NukeVariant {
 	std::string effect;               // an explosion generator played once at the blast's place, upwards; empty: none
 	std::vector<int> layers;          // into NukeConfig::layers, ascending
 	float scale = 1.0f, count = 1.0f;
-	float tierMid = 0.0f, tierFar = 0.0f;   // flash only past mid, nothing past far; 0: no tiers
 	float hitRadius = 0.0f;
 	bool pulse = false;
 	std::vector<NukePhase> shake;     // its own shake phases (all stacked); empty: the config's pulse and extras
@@ -84,7 +84,6 @@ struct NukeConfig {
 	std::vector<NukeLight> lights;
 	std::vector<NukeBodySet> bodySets;
 	std::vector<std::string> shock;   // the outer shock rings: paced with the damage bands
-	float farDist = 9000.0f;          // DESIGN: at scale 1
 	float reduced = 0.4f;             // DESIGN: count factor while reduced
 	float flashDim = 0.35f;           // DESIGN: flashes under reduce motion
 	float pulseT0 = 0.0f, pulseAmp = 0.0f, pulseTime = 0.0f, pulseReach = 0.0f;
@@ -96,17 +95,16 @@ struct NukeWave { bool on = false; float r0 = 0.0f, speed = 0.0f, reach = 0.0f, 
 
 struct NukeState {                    // the viewer's side of one blast
 	bool water = false, reduced = false, fogged = false, lights = true, decals = true, shake = true, reduceMotion = false,
-		overview = false, unitHit = false;
-	float dist = 0.0f;
+		unitHit = false;
 	NukeWave wave;
 };
 
 struct NukePlanLayer { const NukeLayer* layer = nullptr; int32_t count = 0; bool waved = false; };
 
 struct NukePlan {
-	bool ok = false;                  // false: unknown variant, or not drawn at this distance
+	bool ok = false;                  // false: unknown variant
 	float scale = 1.0f, flashScale = 1.0f;
-	bool water = false, far = false, fogged = false, pulse = false;
+	bool water = false, fogged = false, pulse = false;
 	const NukeDecalSet* decals = nullptr;
 	const NukeLight* light = nullptr;
 	const NukeBodySet* bodies = nullptr;

@@ -2,12 +2,14 @@
 // KT1 Projectiles core cases (LUA-FREE S22): cmb_projectiles.lua's call-ins: the target pins (the pass corridor is gone,
 // HIT-CORR), the draws, the steering and the saved state.
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -510,6 +512,73 @@ KT1_CASE("PRJ-LOFT-LAST-PLACE", "a lofted missile whose target dies goes on to w
 		const Flight& f = o.flights.at(10);
 		KT1_CHECK(f.unit == NONE && !f.lost && f.aim && f.aim->x == 400 && f.aim->z == 80);
 		KT1_CHECK(w.asks == 0 && w.callbacks.empty());
+	}
+}
+
+KT1_CASE("PRJ-LOFT-KEEP", "a lofted missile of a one-pitch launcher leaves at its 65 degrees and still comes down on any target in range") {
+	// T3-NAV-BATT-B-Y gun 2: 9 map units a second at launch, 2 more each second up to 30, at least 15 degrees of turn a second
+	constexpr float MU = 8, SPS = 30, RAD = 3.14159265f / 180;
+	const float c = std::cos(65 * RAD), sn = std::sin(65 * RAD);
+	for (const float far : {80.0f, 120.0f, 200.0f}) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0;
+		m.turn = 15 * RAD / SPS;
+		m.speed = 9 * MU / SPS;
+		m.accel = 2 * MU / (SPS * SPS);
+		m.top = 30 * MU / SPS;
+		m.range = 200 * MU;
+		m.loft = true;
+		m.keepLaunch = true;
+		Field w;
+		w.groundHeight = 0;
+		w.units[2] = {{far * MU, 8, 0}, {}, 1};
+		w.shots[10] = {{0, 24, 0}, {c * m.speed, sn * m.speed, 0}, {2, {}}};
+		s.Created(10, 1, MISSILE, 0, w);
+		KT1_CHECK(!s.flights.at(10).apex);
+		KT1_CHECK(std::fabs(w.shots[10].vel.y - sn * m.speed) < 1e-5f);   // the launch is left as it was
+		V3& p = w.shots[10].pos;
+		float nearest = 1e9f;
+		for (int32_t k = 1; k <= 60 * 30 && nearest > MU; ++k) {
+			s.GameFrame(k, w);
+			const V3 v = w.shots[10].vel;
+			p = {p.x + v.x, p.y + v.y, p.z + v.z};
+			nearest = std::min(nearest, std::sqrt((p.x - far * MU) * (p.x - far * MU) + (p.y - 8) * (p.y - 8) + p.z * p.z));
+		}
+		KT1_CHECK(nearest <= MU);
+	}
+}
+
+KT1_CASE("PRJ-ONE-PITCH", "a missile that leaves a 65 degree launcher climbs, turns over at its own rate and comes down on its target") {
+	// T3-NAV-BATT-B-Y gun 1: 5 map units a second at launch, 2 more each second up to 30, 15 degrees of turn a second
+	constexpr float MU = 8, SPS = 30, RAD = 3.14159265f / 180;
+	for (const float far : {80.0f, 120.0f, 200.0f}) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0;
+		m.turn = 15 * RAD / SPS;
+		m.speed = 5 * MU / SPS;
+		m.accel = 2 * MU / (SPS * SPS);
+		m.top = 30 * MU / SPS;
+		m.range = 200 * MU;
+		Field w;
+		w.groundHeight = 0;
+		w.units[2] = {{far * MU, 8, 0}, {}, 1};
+		const auto up = KT1::Core::Ballistics::AtPitch({1, 0, 0}, std::cos(65 * RAD), std::sin(65 * RAD));
+		w.shots[10] = {{0, 24, 0}, {up.x * m.top, up.y * m.top, up.z * m.top}, {2, {}}};
+		s.Created(10, 1, MISSILE, 0, w);
+		V3& p = w.shots[10].pos;
+		float nearest = 1e9f, top = 0;
+		for (int32_t k = 1; k <= 60 * 30 && nearest > MU; ++k) {
+			s.GameFrame(k, w);
+			const V3 v = w.shots[10].vel;
+			if (k == 1) KT1_CHECK(v.y > 0.9f * std::sqrt(v.x * v.x + v.y * v.y));   // the steering keeps the launch direction
+			p = {p.x + v.x, p.y + v.y, p.z + v.z};
+			top = std::max(top, p.y);
+			nearest = std::min(nearest, std::sqrt((p.x - far * MU) * (p.x - far * MU) + (p.y - 8) * (p.y - 8) + p.z * p.z));
+		}
+		KT1_CHECK(nearest <= MU);
+		KT1_CHECK(top > 10 * MU && top < 40 * MU);
 	}
 }
 

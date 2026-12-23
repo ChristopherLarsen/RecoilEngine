@@ -75,7 +75,8 @@ bool Bomber(const UnitDef& ud) {
 }
 
 bool Transport(const UnitDef& ud) {
-	return DefParams::Is(ud, "air_transport", "1") || ud.IsTransportUnit() || ud.transportCapacity > 0;
+	return OM::Transports(DefParams::Is(ud, "air_transport", "1"), ud.IsTransportUnit() || ud.transportCapacity > 0,
+		DefParams::Num(ud, "spc_carry_storage_slots").value_or(0.0f) > 0.0f);
 }
 
 // a weapon with a target that is not a death weapon (sp_death...): the unit is chasing

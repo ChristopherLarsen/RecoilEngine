@@ -170,6 +170,11 @@ bool DrawView::TeamColour(int team, float (&rgba)[4]) const {
 
 float DrawView::GroundHeight(float x, float z) const { return CGround::GetHeightReal(x, z, false); }
 
+float DrawView::GroundTop() const {
+	constexpr float ROUNDING = 1.0f;   // DESIGN: elmos over the highest corner, more than the blend between corners can round up
+	return readMap->GetUnsyncedMaxHeight() + ROUNDING;
+}
+
 bool DrawView::HasLuaRulesUnitInSphere(const float3& centre, float radius, int excluded) const {
 	// LuaRules has full read access. The original query uses a planar rectangle at each unit's base
 	// position, then checks its true midpoint. The game's Spring wrapper discards fake contacts.
@@ -214,6 +219,13 @@ bool DrawView::FireClock(int id, float& done) const {
 		if (Core::UnitScript::ReloadProgress(left, w->reloadTime, u->reloadSpeed, done)) return true;
 	}
 	return false;
+}
+
+bool DrawView::SeenDefId(int id, int& defId) const {   // KT1 hot
+	const CUnit* u = SeenUnit(id);
+	if (u == nullptr) return false;
+	defId = ViewerRules::DefId(*u);
+	return true;
 }
 
 bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
