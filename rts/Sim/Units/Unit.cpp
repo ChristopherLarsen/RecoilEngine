@@ -558,6 +558,11 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 		});
 		if (buildee) buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
 	} else if (auto* bld = dynamic_cast<CBuilder*>(this); bld != nullptr) {
+		// KT1 hook: V19, a mobile factory's job dies with it, as a factory's (lua/defaultcomponents.lua:935-945)
+		if (CUnit* job = bld->KT1InsideJob(); job != nullptr) {
+			if (!removedNotKilled) KT1::Veterancy::CreditCargo(id, team, attacker ? attacker->id : -1, attacker ? attacker->team : -1); // DS-000180
+			job->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
+		}
 		bld->StopBuild(false);
 	}
 	commandAI->GiveCommand(Command(CMD_STOP));

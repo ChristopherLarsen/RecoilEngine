@@ -4,9 +4,10 @@
 // Unit data:  customParams kt1_stillhide_on = "1" (KT1UnitData.h), from the roster's intel.hide_when_still
 // Switch:     mod option kt1_stillhide (default on; a game with no such unit does nothing)
 // Config:     data/kt1/stillhide.json: wait_s, radius_scale, stealth_mu (Core/StillHide/StillHide.h)
-// Each step, for each such unit: built, its cloak switch on (Toggles; off when built) and not carried, and neither moving nor reloading after a shot, for wait_s:
-// it hides: int_cloak = 1 (IntelCoverage reads it), its own radar stealth field (unless its def has one), fire state hold,
-// vision, sight and radar times radius_scale. Moving, firing, the toggle off or being carried shows it again at once.
+// Each step, for each such unit: built, its cloak switch on (Toggles; off when built), not carried and not moving, for wait_s,
+// and not on an attack order then: it hides: int_cloak = 1 (IntelCoverage reads it), its own radar stealth field (unless its
+// def has one), vision, sight and radar times radius_scale. Its weapons are off while hidden (UnitScript BlockShot); its
+// fire state stays the player's. Moving, the toggle off or being carried shows it again at once.
 // Its def's own radar stealth (IntelLos) and its upkeep (Economy) run only while it is hidden: StillHideApi.h.
 // Determinism: units in id order (std::map); synced reads only.
 // Saved game: Persist::Saved, Core/StillHide/StillHide.h.
@@ -32,8 +33,8 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
-#include "Sim/Weapons/Weapon.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 
 namespace KT1 {
 namespace {
@@ -70,7 +71,7 @@ public:
 		std::erase_if(state.units, [this](const auto& p) { return !std::binary_search(ids.begin(), ids.end(), p.first); });
 		for (const int id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
-			const SH::Input in{!u->beingBuilt && SwitchOn(*u) && u->GetTransporter() == nullptr, Busy(*u, f)};
+			const SH::Input in{!u->beingBuilt && SwitchOn(*u) && u->GetTransporter() == nullptr, u->speed.SqLength() > 0.0001f, Attacking(*u)};
 			switch (state.Step(id, in, f, wait)) {
 				case SH::Action::Hide: Hide(*u, cov); break;
 				case SH::Action::Show: Show(*u, cov); break;
@@ -88,6 +89,7 @@ public:
 		Rule* r = kept.Get();
 		return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<StillHide*>(r) : nullptr;
 	}
+	void Fired(int32_t unit) { state.Fired(unit); }
 	bool Hides(int32_t def) const { return def >= 0 && def < static_cast<int32_t>(hideDef.size()) && hideDef[def] != 0; }
 	bool Hidden(int32_t unit) const {
 		const auto it = state.units.find(unit);
@@ -100,11 +102,11 @@ private:
 		return SH::SwitchOn(Toggles::Active() && Toggles::Test(u.id, cloak), Toggles::Working(u.id, cloak), u.activated);
 	}
 
-	static bool Busy(const CUnit& u, int f) {
-		if (u.speed.SqLength() > 0.0001f) return true;
-		for (const CWeapon* w : u.weapons)
-			if (w->reloadStatus > f) return true;   // fired and reloading
-		return false;
+	// an attack ordered, or met on a fight, patrol or guard order; not the idle search's (internal and alone in the queue)
+	static bool Attacking(const CUnit& u) {
+		if (u.commandAI == nullptr || u.commandAI->commandQue.empty()) return false;
+		const auto& queue = u.commandAI->commandQue;
+		return queue.front().GetID() == CMD_ATTACK && !(queue.size() == 1 && queue.front().IsInternalOrder());
 	}
 
 	static void Cloak(CUnit& u, bool on) {
@@ -123,10 +125,9 @@ private:
 		SH::Unit& s = state.units[u.id];
 		s.vision = Radius(cov, u.id, IC::VISION);
 		s.radar = Radius(cov, u.id, IC::RADAR);
-		s.fireState = u.fireState;
+		s.fireState = -1;
 		s.los = static_cast<int32_t>(u.realLosRadius);
 		Cloak(u, true);
-		u.fireState = FIRESTATE_HOLDFIRE;
 		const float k = config.radius_scale;
 		u.realLosRadius = static_cast<int>(s.los * k);
 		u.ChangeLos(u.realLosRadius, u.realAirLosRadius);
@@ -140,7 +141,7 @@ private:
 	void Show(CUnit& u, IntelCoverage* cov) {
 		const SH::Unit& s = state.units[u.id];
 		Cloak(u, false);
-		u.fireState = s.fireState;
+		if (s.fireState >= 0) u.fireState = s.fireState;
 		u.realLosRadius = s.los;
 		u.ChangeLos(u.realLosRadius, u.realAirLosRadius);
 		if (cov == nullptr) return;
@@ -163,6 +164,7 @@ namespace StillHideApi {
 
 bool Hides(int32_t def) { const StillHide* r = StillHide::Find(); return r != nullptr && r->Hides(def); }
 bool Hidden(int32_t unit) { const StillHide* r = StillHide::Find(); return r != nullptr && r->Hidden(unit); }
+void Fired(int32_t unit) { if (StillHide* r = StillHide::Find()) r->Fired(unit); }
 
 } // namespace StillHideApi
 

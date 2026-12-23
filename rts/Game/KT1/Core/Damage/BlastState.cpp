@@ -237,6 +237,7 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 	d.beatS = src.deathBeat;
 	d.delayS = src.deathDelay;
 	d.forward = src.deathForward;
+	d.builtFrom = src.deathBuiltFrom;
 	const float mu = c.elmos_per_mu;
 	if (src.command) { d.air = d.air && !d.crash; return d; }
 	const bool giant = src.tier == c.giant_tier;
@@ -425,7 +426,8 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 	if (slot != DenseIndex::NONE && s.noBlast[slot] != 0) { s.noBlast[slot] = 0; return; }
 	if (world.CargoNoBlast(u, d.weaponDef)) return;                                  // ORD-014 v3 R2, R4
 	if (d.removal) return;
-	if (world.BuildProgress(u) < 1 || world.BeingBuilt(u)) return;                   // a finished unit only
+	// a finished unit only, unless its def blasts half built (PARITY: units/UAL0401/UAL0401_Script.lua:163-169)
+	if (world.BuildProgress(u) < e->builtFrom || (e->builtFrom >= 1 && world.BeingBuilt(u))) return;
 	float p[3];
 	if (!world.Position(u, p)) return;
 	if (!e->crash) {

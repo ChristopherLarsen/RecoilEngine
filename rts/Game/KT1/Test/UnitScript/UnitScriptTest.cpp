@@ -1056,3 +1056,10 @@ KT1_CASE("UNITSCRIPT-WALK-CLIPS-RATE", "a named walk rate plays the clip at rate
 	set.clips[WC::TURN_LEFT].seconds = 2.0f;
 	KT1_CHECK(WC::TimeIn(set.clips[WC::TURN_LEFT], WC::TURN_LEFT, 0.0f, 1.0f, set.TurnPace()) == 0.5f);
 }
+
+KT1_CASE("UNITSCRIPT-DIVE-GUNS", "V19 T2-NAV-DEST-Z: the surface guns are off through dive and surfacing, the torpedoes stay on") {
+	KT1_CHECK(DiveHeld(true, false, true));     // beam turret, diving, down or surfacing
+	KT1_CHECK(!DiveHeld(true, false, false));   // fully up
+	KT1_CHECK(!DiveHeld(true, true, true));     // torpedo, anti-torpedo
+	KT1_CHECK(!DiveHeld(false, false, true));   // another submarine: as before
+}

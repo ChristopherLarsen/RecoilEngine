@@ -37,6 +37,7 @@ public:
 	void CollideShotDown(CWeapon* by);
 	/// KT1 hook (air-end-1221): shot down without an explosion: draws the layers its look has for that, then deletes it
 	void DeleteShotDown();
+	void TellStopped() const;   // KT1 hook: pr-combat-03, a shield or a shot stopped it: its gun's count of misses clears
 	/// KT1 hook: why it ended (graphics only); Unknown while it flies
 	KT1::Core::Projectiles::EndCause GetEndCause() const { return endCause; }
 	void Update() override;

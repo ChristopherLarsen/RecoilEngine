@@ -1,8 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 UnitAnim core: more parts of scripts/pm/work.lua Tick, stepped where the Lua's Work.Tick ran (LUA-FREE S36). No engine include.
 //   Upgrade (ANM-003 R6): the upgrade piece rises with the upgrade's progress; probe upgrade.progress.
-//   Sensor (ANM-004): the sensor spins or sweeps while operating; probe sensor.spin ("on" / "off").
-//   Spinners: the other spinners run while built and active, issued on a change only.
+//   Sensor (ANM-004): the sensor spins or sweeps while the parts run; probe sensor.spin ("on" / "off").
+//   Spinners: the other spinners run while the parts run, issued on a change only.
+//   PartsRun: what stops a unit's moving parts, by what the unit is.
 //   Cranes (T1-AIRPAD-A): one crane per pad slot turns out over a busy slot and weaves.
 // The adapter reads the sim and passes the sines it computes with the engine's Lua maths (math::sin), so the poses are the Lua's.
 
@@ -42,6 +43,31 @@ namespace Misc {
 
 	inline void Upgrade(int32_t upg, float prog, float h, std::vector<MiscCall>& out) {
 		if (upg >= 0) out.push_back({MSC_MOVE, upg, 1, prog * h * UPG_SHARE, UPG_SPEED});
+	}
+
+	// What stops a unit's moving parts. Plain: built, switched on and its upkeep paid (a mass fabricator too: the original
+	// pauses it when energy runs out). The others are structures:
+	//   Extractor: the production switch alone, an energy stall leaves it running; some factions' also stop to upgrade.
+	//     PARITY: lua/sim/units/MassCollectionUnit.lua, UEB1103, UAB1103, XSB1103 OnStartBuild (CMassCollectionUnit has none)
+	//   Shield: while the shield is up (a collapse stops it too). PARITY: the shield structures' OnShieldDisabled
+	//   Intel: its switch, and energy (a depleted store too). PARITY: lua/defaultcomponents.lua:63 OnEnergyDepleted
+	enum class Parts : uint8_t { Plain, Extractor, Shield, Intel };
+	struct PartsFacts {
+		bool built = true, activated = true;
+		bool operating = true;    // Plain
+		bool switchedOn = true;   // Extractor, Intel
+		bool upgrading = false;   // Extractor
+		bool shieldUp = false;    // Shield
+		bool starved = false;     // Intel: no upkeep share, or the store depleted
+	};
+	inline bool PartsRun(Parts kind, const PartsFacts& f, bool stopsInUpgrade) {
+		if (!f.built) return false;
+		switch (kind) {
+			case Parts::Extractor: return f.activated && f.switchedOn && !(stopsInUpgrade && f.upgrading);
+			case Parts::Shield: return f.shieldUp;
+			case Parts::Intel: return f.activated && f.switchedOn && !f.starved;
+			default: return f.operating;
+		}
 	}
 
 	// sensor: spin mode spins at spinRad while on, stops when off; any other mode sweeps to sweepAngle while on

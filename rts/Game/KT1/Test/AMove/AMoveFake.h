@@ -30,7 +30,7 @@ struct Body {
 	bool alive = true, seen = true, drivesOnly = false, line = true;
 	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
-	bool wall = false;            // no pick takes it
+	bool below = false;           // submerged or on the sea bed
 	bool primary = true;          // weapon 1 takes it as a target
 	int32_t rank = 0;             // as a target
 	FrontOrder front;
@@ -145,7 +145,7 @@ public:
 	bool BestKey(UnitId, UnitId t, int32_t& group, int32_t& rank) override {
 		group = At(t).primary ? 0 : 1;
 		rank = At(t).rank;
-		return !At(t).wall;
+		return !At(t).def.Has(Ord::DefFlag::Wall);
 	}
 
 	void Seen(int32_t ally, std::vector<SeenUnit>& out) override {
@@ -153,6 +153,7 @@ public:
 		for (const auto& [id, b] : bodies)
 			if (b.ally != ally && b.alive && SightOf(ally, id) != Sight::None) out.push_back({id, b.x, b.z});
 	}
+	bool UnderWater(UnitId e) override { return At(e).below; }
 	Sight SightOf(int32_t, UnitId e) override { return At(e).seen ? Sight::Seen : At(e).radar; }
 
 	void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) override {

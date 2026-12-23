@@ -35,6 +35,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Weapons/Cannon.h"
 #include "Sim/Weapons/NoWeapon.h"
 #include "System/EventHandler.h"
@@ -49,6 +50,7 @@
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
+#include "Game/KT1/Rules/Giants/GiantsApi.h" // KT1 hook: V19 claw prey
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
@@ -154,6 +156,10 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1GroundZ),
 	CR_MEMBER(kt1AimPiece),
 	CR_MEMBER(kt1Off),
+	CR_MEMBER(kt1WorkGated),
+	CR_MEMBER(kt1OffWhileSlot),
+	CR_MEMBER(kt1SharedClock),
+	CR_MEMBER(kt1SlowUntil),
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
 	CR_MEMBER(kt1TargetBeam),
@@ -426,7 +432,7 @@ void CWeapon::UpdateAim()
 	if (!HaveTarget())
 		return;
 	// KT1 hook: a switched-off or other-mode weapon does not turn the arm that it shares with the gun in use
-	if (!KT1::Core::Projectiles::MayAim(kt1Off, Kt1ModeOn()))
+	if (!KT1::Core::Projectiles::MayAim(Kt1SwitchedOff(), Kt1ModeOn()))
 		return;
 
 	UpdateWantedDir();
@@ -513,6 +519,22 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 }
 
 
+bool CWeapon::Kt1SwitchedOff() const
+{
+	// V19 PARITY:lua UAA0310_script.lua:54-64, XEA0002_script.lua:41-44: the beam goes off at death; ours is not dead while it falls
+	if (owner->IsCrashing() && weaponDef->type == "BeamLaser")
+		return true;
+
+	// V19: only a command unit's weapon is marked, and a command unit is a builder (WeaponLoader)
+	if (kt1Off || (kt1WorkGated && static_cast<const CBuilder*>(owner)->kt1WorkOff != 0))
+		return true;
+
+	// a unit only: the anti-air gun may hold an attack order's ground point, which the original's cannot take
+	return KT1::Core::Projectiles::OffForOther(weaponNum, kt1OffWhileSlot, static_cast<int>(owner->weapons.size()),
+		[this](int i) { return owner->weapons[i]->HaveUnitTarget(); });
+}
+
+
 void CWeapon::Kt1HoldBusy(int until)
 {
 	Core::Projectiles::BusyHold hold{kt1BusyFrom, kt1BusyUntil};
@@ -526,7 +548,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (kt1Kamikaze && owner != nullptr && owner->unitDef->canKamikaze)   // KT1: its trigger is CUnit::KT1UpdateKamikaze
 		return false;
-	if (kt1Off || !Kt1ModeOn())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon never fires
+	if (Kt1SwitchedOff() || !Kt1ModeOn())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon never fires
 		return false;
 
 	if (!ignoreAngleGood && !angleGood)
@@ -591,7 +613,7 @@ void CWeapon::UpdateFire()
 	if (why && HaveTarget() && reloadStatus <= gs->frameNum && gs->frameNum % 60 == 0) {
 		LOG("[KT1WhyNoFire] f=%d unit=%d %s weapon=%d %s angleGood=%d arc=%d canIfAimed=%d try=%d mode=%d salvo=%d/%d res=%d aimedAt=%d drift=%.5f",
 			gs->frameNum, owner->id, owner->unitDef->name.c_str(), weaponNum + 1, weaponDef->name.c_str(), int(angleGood), int(CheckAimingAngle()),
-			int(CanFire(true, false, false)), int(TryTarget(currentTargetPos, currentTarget, true)), int(!kt1Off && Kt1ModeOn()), salvoLeft, nextSalvo - gs->frameNum,
+			int(CanFire(true, false, false)), int(TryTarget(currentTargetPos, currentTarget, true)), int(!Kt1SwitchedOff() && Kt1ModeOn()), salvoLeft, nextSalvo - gs->frameNum,
 			int(owner->HaveResources(weaponDef->cost)), lastAimedFrame - gs->frameNum, 1.0f - wantedDir.dot(lastRequestedDir));
 	}
 	if (!CanFire(false, false, false))
@@ -639,6 +661,11 @@ void CWeapon::UpdateFire()
 	}
 
 	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	if (kt1SharedClock) {   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)
+		KT1::Core::Projectiles::ShareClock(owner->weapons, reloadStatus);
+		if (kt1Mode == 1)
+			kt1SlowUntil = reloadStatus;
+	}
 	// KT1 hook: PARITY:MOVE-ATK-1 count the shots at an ordered ground point
 	KT1::Core::Orders::CountGroundShot(kt1GroundShots, kt1GroundX, kt1GroundZ, currentTarget.type == Target_Pos,
 		currentTarget.groundPos.x, currentTarget.groundPos.z);
@@ -915,7 +942,7 @@ bool CWeapon::AllowWeaponAutoTarget() const
 bool CWeapon::AutoTarget()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (kt1Off || !Kt1ModeOn() || !AllowWeaponAutoTarget())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon picks no target
+	if (Kt1SwitchedOff() || !Kt1ModeOn() || !AllowWeaponAutoTarget())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon picks no target
 		return false;
 
 	// search for other in-range targets
@@ -1022,7 +1049,7 @@ void CWeapon::SlowUpdate()
 // KT1: the original's PrefersPrimaryWeaponTarget (CAcquireTargetTask): weapon 1's unit target, when this weapon can fire at it
 bool CWeapon::Kt1TakePrimaryTarget()
 {
-	if (!kt1PrefersPrimary || kt1Off || !Kt1ModeOn() || owner->weapons.empty())
+	if (!kt1PrefersPrimary || Kt1SwitchedOff() || !Kt1ModeOn() || owner->weapons.empty())
 		return false;
 	CWeapon* primary = owner->weapons[0];
 	const bool has = primary != this && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
@@ -1041,7 +1068,7 @@ bool CWeapon::Kt1WaitsForPrimary() const
 	if (!weaponDef->kt1WaitsForPrimary || owner->weapons.empty())
 		return false;
 	const CWeapon* primary = owner->weapons[0];
-	const bool has = primary != this && !primary->kt1Off && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
+	const bool has = primary != this && !primary->Kt1SwitchedOff() && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
 	return KT1::Core::Targeting::WaitsForPrimary(true, primary == this, has, has && primary->TestTarget(primary->currentTargetPos, primary->currentTarget));
 }
 
@@ -1280,6 +1307,8 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 			if (trg.unit == owner || trg.unit == nullptr)
 				return false;
 			if (trg.unit->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
+				return false;
+			if (KT1::GiantsApi::Refuses(*this, trg.unit->id)) // KT1 hook: V19, the Colossus's eye and a claw's prey
 				return false;
 			if ((trg.unit->category & onlyTargetCategory) == 0)
 				return false;

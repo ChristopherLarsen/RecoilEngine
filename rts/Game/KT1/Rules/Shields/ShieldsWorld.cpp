@@ -125,6 +125,7 @@ bool EngineWorld::ShotPosition(int32_t projectile, float (&p)[3]) {
 void EngineWorld::DeleteShot(int32_t projectile) {
 	CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
 	if (pro == nullptr) return;
+	if (pro->weapon) static_cast<const CWeaponProjectile*>(pro)->TellStopped();   // pr-combat-03
 	pro->quietDelete = true;   // DS-000014: the shot's own land/unit impact is not drawn (FAF FxImpactShield)
 	pro->Delete();
 }

@@ -110,6 +110,8 @@ public:
 	bool IsFastAutoRetargetingEnabled() const { return fastAutoRetargeting; }
 	void UpdateWeaponErrorVector();
 	void UpdateWeaponVectors();
+	static bool TargetUnderWater(const float3& tgtPos, const SWeaponTarget&);   // KT1 hook: public, V19 (Rules/AMove)
+
 protected:
 	bool Kt1InPlaneRange(const float3& tgtPos, const SWeaponTarget& trg) const;   // KT1: RangeGate, the original's range check
 	bool Kt1ArcOk(bool inArc) const;   // KT1: SlavedAcquire, the arc test a slaved weapon passes
@@ -118,7 +120,6 @@ protected:
 	virtual float GetPredictedImpactTime(const float3& p) const; //< how long time we predict it take for a projectile to reach target
 
 	ProjectileParams GetProjectileParams();
-	static bool TargetUnderWater(const float3& tgtPos, const SWeaponTarget&);
 	static bool TargetInWater(const float3& tgtPos, const SWeaponTarget&);
 
 	void UpdateWeaponPieces(const bool updateAimFrom = true);
@@ -251,6 +252,11 @@ public:
 	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
 	int kt1AimPiece;                        // KT1 hook: port 06-072 what this aim cycle aims at (Rules/AimBones: a piece index, -1 stock, <= -2 a point)
 	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
+	bool kt1WorkGated = false;              // KT1 hook: V19 a command unit's fitted weapon: also off while the unit works
+	int kt1OffWhileSlot = 0;                // KT1 hook: V19 customParams off_while_target: off while the gun in this slot (from 1) has a unit
+	bool kt1SharedClock = false;            // KT1 hook: V19 customParams sniper_mode: the two modes share one fire clock
+	int kt1SlowUntil = 0;                   // KT1 hook: V19 the sniper gun's own shot slows the unit until this frame
+	bool Kt1SwitchedOff() const;            // KT1: kt1Off, V19's work hold, or off for another gun's target
 	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)
 	bool kt1TargetBeam;                     // KT1 port 06-046: draw a targeting beam to the target (anti-air)

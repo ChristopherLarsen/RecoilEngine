@@ -178,6 +178,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const float base = *zone.d;
 	const bool slow = zone.Slow();
 	ShieldsApi::Nuclear(!slow);
+	ShieldsApi::CargoOpen(true);   // V19: a slow warhead too
 	int32_t blast = 0;
 	if (slow) {
 		const int32_t ally = Core::Shields::EVERY_ARMY;   // PARITY: NukeDamage.lua:46, 49: damageAllies true, so every army's bubbles
@@ -188,6 +189,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 		Damage(w.owner, w.ally, true, id, damage);   // only a tactical hit reads the def's friendly flag
 	}
 	ShieldsApi::Nuclear(false);
+	ShieldsApi::CargoOpen(false);
 	DamageFeatures(w.owner, d, pos, b.lo, b.hi, base);
 }
 
