@@ -22,9 +22,13 @@ inline bool ReachableCrossing(float room, float look, float need, float a, float
 // PARITY: faf-re CAiSteeringImpl.cpp:568-582, 376-398, 600-735. Two movers that come at each other: of one army only the lower one steps
 // aside, and the one that outranks it brakes while the other swings out. It does not brake for a mate of its formation, nor as a
 // ship or giant for a smaller unit. A mover of any other army, allied ones too, is given way to by whoever sees it.
+// DESIGN `atGoal`: one of the two is about to arrive (a patrol turning at its point). The arriving one goes on and the leaving one steps
+// aside, whatever the rank: with the braking rule the two stood nose to nose on the point (ORD-004-R, L21325, L21328).
 enum class HeadOn { Aside, Brake, Keep };
-inline constexpr HeadOn HeadOnPart(bool sameArmy, bool outranks, bool sameFormation, bool bigAgainstSmall)
+inline constexpr HeadOn HeadOnPart(bool sameArmy, bool outranks, bool sameFormation, bool bigAgainstSmall, bool atGoal = false)
 {
+	if (sameArmy && atGoal)
+		return HeadOn::Aside;
 	if (!sameArmy || !outranks)
 		return HeadOn::Aside;
 	return (sameFormation || bigAgainstSmall)? HeadOn::Keep: HeadOn::Brake;
