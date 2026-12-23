@@ -582,7 +582,7 @@ KT1_RATE_CASE("DEC-CATCHUP", "a frame that covers several sim steps follows ever
 	ScorchRig scorch;
 	scorch.state.span = 3;
 	const int most = 3 * 4 * 30 / testCase.StepsPerSecond();     // KT1 lint: allow frame-literal 4 a step of 30 a second, three steps
-	for (int i = 0; i < most + 2; ++i) scorch.Hit(2, 600.0f + 100.0f * static_cast<float>(i), 2000.0f, 9);
+	for (int i = 0; i < most + 2; ++i) scorch.Hit(2, 600.0f + 100.0f * static_cast<float>(i % 14), 2000.0f + 200.0f * static_cast<float>(i / 14), 9);
 	KT1_CHECK_EQ(static_cast<int>(scorch.state.stats.created), most);
 }
 
