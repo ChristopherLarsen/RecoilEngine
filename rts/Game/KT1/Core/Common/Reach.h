@@ -26,6 +26,15 @@ inline float Side(int32_t xsize, int32_t zsize) {
 	return static_cast<float>(std::max(std::max(xsize, zsize), int32_t(0))) * SQUARE;
 }
 
+// the same from what the engine stores. A mobile unit's footprint is counted in cells of two squares and rounded up to them, so
+// its stored size is twice the original's or more: the exact squares its def names (pm_fp_x, pm_fp_z) count, else half the
+// stored size. A structure's size, and one whose def counts squares itself, is right as it is.
+inline float BodySide(int32_t xsize, int32_t zsize, bool mobile, bool countsSquares, int32_t exactX, int32_t exactZ) {
+	if (!mobile) return Side(xsize, zsize);
+	if (exactX > 0 && exactZ > 0) return Side(exactX, exactZ);
+	return countsSquares ? Side(xsize, zsize) : Side(xsize / 2, zsize / 2);
+}
+
 // the gap between the two bodies, elmos; dx, dz from the target to the builder
 inline float Gap(float dx, float dz, float builderSide, float targetSide) {
 	return std::sqrt(dx * dx + dz * dz) - builderSide - targetSide;

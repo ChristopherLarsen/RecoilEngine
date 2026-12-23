@@ -61,6 +61,7 @@ CB::DefFacts Read(const UnitDef& def) {
 	d.energy = def.cost.energy;
 	d.xsize = def.xsize;
 	d.zsize = def.zsize;
+	d.side = def.kt1ReachSide;
 	d.maxSpeed = def.speed;
 	d.accel = def.maxAcc * GAME_SPEED * GAME_SPEED;   // elmos per frame squared to per second squared
 	float gap = 0;

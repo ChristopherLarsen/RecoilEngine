@@ -85,10 +85,10 @@ static float KT1SiteRadius(const CUnit& builder, const UnitDef& def, int facing,
 	const auto* b = dynamic_cast<const CBuilder*>(&builder);
 	if (b == nullptr) return radius;
 	namespace Reach = KT1::Core::Reach;
-	float side = Reach::Side(def.xsize, def.zsize);
+	float side = def.kt1ReachSide;
 	float x1 = 0.0f, z1 = 0.0f, x2 = 0.0f, z2 = 0.0f;
 	if (KT1::Placement::SiteSkirt(def.id, pos.x, pos.z, facing, x1, z1, x2, z2)) side = std::max(x2 - x1, z2 - z1);
-	return Reach::Radius(b->buildDistance, Reach::Side(builder.unitDef->xsize, builder.unitDef->zsize), side,
+	return Reach::Radius(b->buildDistance, builder.unitDef->kt1ReachSide, side,
 		range3D ? builder.pos.y - pos.y : 0.0f, working);
 }
 

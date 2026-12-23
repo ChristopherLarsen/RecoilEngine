@@ -246,6 +246,9 @@ public:
 	///< 06-076: customParams.fire_from_transport (non-"0"): weapons stay live while carried
 	bool kt1FireFromTransport = false;
 
+	///< KT1 hook: the larger side of the body as a builder's reach counts it, elmos (Core/Common/Reach.h BodySide)
+	float kt1ReachSide = 0.0f;
+
 	///< buildingMask used to disallow construction on certain map squares
 	std::uint16_t buildingMask;
 

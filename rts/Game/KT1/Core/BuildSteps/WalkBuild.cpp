@@ -129,7 +129,7 @@ UnitId Walk::GuardedFactory(UnitId builder, int32_t now, World& world) {
 		const Place at = world.Where(factory);
 		const DefFacts& bd = Def(DefOfBuilder(builder, world));
 		const DefFacts& fd = Def(f.def);
-		const float gap = Reach::Gap(b.x - at.x, b.z - at.z, Reach::Side(bd.xsize, bd.zsize), Reach::Side(fd.xsize, fd.zsize));
+		const float gap = Reach::Gap(b.x - at.x, b.z - at.z, bd.side, fd.side);
 		int32_t worked = NONE;
 		bool feature = false;
 		const bool working = Working(builder, now, worked, feature) && !feature && worked != NONE
