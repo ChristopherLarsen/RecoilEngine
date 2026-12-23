@@ -59,7 +59,7 @@ KT1_RATE_CASE("ORD-TRK-PARAMS", "the thresholds in steps, as H.Every and seconds
 	KT1_CHECK_EQ(p.endSlack, arrive + 8.0f);
 	KT1_CHECK_EQ(p.gain, 8.0f);
 	KT1_CHECK_EQ(p.beyond, 1196.0f);
-	KT1_CHECK_EQ(p.fillBudget, 262144);
+	KT1_CHECK_EQ(p.fillBudget, 16384);
 	KT1_CHECK_EQ(p.tiePoints, 16);
 }
 

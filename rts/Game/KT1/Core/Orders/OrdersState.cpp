@@ -119,6 +119,7 @@ void State::Init(int32_t maxUnits, int32_t defCount, float mapX, float mapZ, con
 	settingFire = false;
 	givingFerryOrder = false;
 	fillSquaresUsed = 0;
+	refillTurn = NO_STEP;
 	routeEngine = -1;   // DESIGN: -1, not known yet
 }
 

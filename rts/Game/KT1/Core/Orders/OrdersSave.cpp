@@ -403,6 +403,7 @@ void SaveState(const State& s, Writer& w) {
 			for (const float v : o.params) w.F32(v);
 		}
 	}
+	w.I32(s.refillTurn);
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -450,6 +451,7 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 			for (float& v : o.params) v = r.F32();
 		}
 	}
+	s.refillTurn = (version >= 13) ? r.I32() : NO_STEP;
 	s.turnThisStep.clear();
 	s.issued.clear();
 	s.fallbacks.clear();

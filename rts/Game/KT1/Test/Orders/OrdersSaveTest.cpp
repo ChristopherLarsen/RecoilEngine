@@ -102,6 +102,13 @@ void Busy(State& s) {
 	s.riderOrders.push_back({5, 12, true, {{10, 32, {1.5f, 2, 3}}, {0, 0, {}}}});
 	s.routeEngine = 1;
 	s.fillSquaresUsed = 17;
+	s.refillTurn = 23;
+}
+
+// the bytes of versions 11 and 12: without refillTurn, which version 13 writes last
+std::string BeforeRefillTurn(std::string bytes) {
+	bytes.resize(bytes.size() - sizeof(int32_t));
+	return bytes;
 }
 
 std::string Saved(const State& s) {
@@ -183,7 +190,7 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	was.bestAt = 990;
 	was.still = 7;                                            // version 11: calls in a row at rest; the layout is the same
 	for (const UnitId u : {3, 12, 20}) old.waypointStep[old.SlotOf(u)].still = 0;   // version 11's default
-	const std::string bytes = Saved(old);
+	const std::string bytes = BeforeRefillTurn(Saved(old));
 
 	State now;
 	Fresh(now);
@@ -194,6 +201,8 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	const WaypointStep& is = now.waypointStep[now.SlotOf(5)];
 	KT1_CHECK(is.active && is.x == 100 && is.since == 900 && is.hasBest && is.best == 300 && is.bestAt == 990);
 
+	KT1_CHECK_EQ(now.refillTurn, NO_STEP);
+	old.refillTurn = NO_STEP;
 	// all the rest is as it was saved
 	for (const UnitId u : {3, 5, 12, 20}) old.waypointStep[old.SlotOf(u)].still = NO_STEP;
 	KT1_CHECK(Saved(now) == Saved(old));
@@ -222,6 +231,7 @@ KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders ru
 	Writer w;
 	SaveRule(Handed(), w);      // the whole chunk, as Turn::Save writes it: the rule's part, then the state
 	SaveState(old, w);
+	const std::string chunk = BeforeRefillTurn(w.Bytes());
 
 	State now;
 	Fresh(now);
@@ -232,9 +242,9 @@ KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders ru
 		return LoadRule(rule, in, DEFS, MAX_UNITS) && rule.hasState && LoadState(now, in, version);
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(!RestoreChunk({{"Orders", 10, w.Bytes()}}, "Orders", MIN_SAVE_VERSION, SAVE_VERSION, load).empty());
+	KT1_CHECK(!RestoreChunk({{"Orders", 10, chunk}}, "Orders", MIN_SAVE_VERSION, SAVE_VERSION, load).empty());
 	KT1_CHECK_EQ(calls, 0);
-	KT1_CHECK_EQ(RestoreChunk({{"Orders", 11, w.Bytes()}}, "Orders", MIN_SAVE_VERSION, SAVE_VERSION, load), std::string());
+	KT1_CHECK_EQ(RestoreChunk({{"Orders", 11, chunk}}, "Orders", MIN_SAVE_VERSION, SAVE_VERSION, load), std::string());
 	KT1_CHECK_EQ(calls, 1);
 	KT1_CHECK_EQ(now.waypointStep[now.SlotOf(5)].still, NO_STEP);
 	KT1_CHECK(now.own[now.SlotOf(3)].tag == 77 && now.ferry[now.SlotOf(12)].active && now.riderOrders.size() == 1);

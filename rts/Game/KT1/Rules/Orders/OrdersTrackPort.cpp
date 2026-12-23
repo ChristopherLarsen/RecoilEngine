@@ -36,17 +36,18 @@ namespace {
 constexpr int GOAL_Z = 2;   // DESIGN: a move's parameters are x, y, z
 
 // ord_orders.lua's fill as the walk takes it
-CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz, const float3* ordered = nullptr) {
+CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz, Core::Move::ReachRegions& regions, const float3* ordered = nullptr) {
 	CO::FillAnswer a;
 	const CUnit* u = unitHandler.GetUnit(unit);
 	UnitReachPoint r;
-	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r, true, ordered)) return a;
+	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r, true, ordered, &regions)) return a;
 	a.verdict = r.reached ? CO::Reach::Reachable : (r.limited ? CO::Reach::Undecided : CO::Reach::Unreachable);
 	a.hasNearest = true;
 	a.nx = r.x;
 	a.nz = r.z;
 	a.hasVisited = true;
 	a.visited = static_cast<float>(r.visited);
+	a.cost = r.cost;
 	return a;
 }
 
@@ -148,12 +149,12 @@ CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::Fi
 	CO::GoalCellRecord record;
 	if (slot != Core::DenseIndex::NONE && CO::FindGoalCell(state.goalCells[slot], gx, gz, CO::GOAL_CELL_EPS, record)) {
 		const float3 ordered(record.x, record.y, record.z);
-		return FillOf(unit, gx, gz, &ordered);
+		return FillOf(unit, gx, gz, regions, &ordered);
 	}
-	return FillOf(unit, gx, gz);
+	return FillOf(unit, gx, gz, regions);
 }
 
-CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z); }
+CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z, regions); }
 
 // this tree's move types report no supcomRouteWaits and no supcomRouteEndFrame; exactGoal as GetUnitMoveTypeData has it
 CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
@@ -180,6 +181,9 @@ void EngineTrackPort::SetStopPoint(CO::UnitId unit, float x, float z) {
 
 void EngineTrackPort::Give(const CO::TrackOrder& order) {
 	if (!write) return;
+	// a push-resistant unit blocks like a structure while it stands: an order can change that
+	const CUnit* u = unitHandler.GetUnit(order.unit);
+	if (u != nullptr && u->moveType->IsPushResistant()) regions.Clear();
 	if (order.kind == CO::TrackOrderKind::Remove) {
 		Internal::Remove(order.unit, order.tag);
 		return;

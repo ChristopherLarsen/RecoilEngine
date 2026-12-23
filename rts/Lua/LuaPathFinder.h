@@ -6,6 +6,7 @@
 struct lua_State;
 class CUnit;
 class float3;
+namespace KT1::Core::Move { class ReachRegions; }
 
 // the answer of Spring.GetUnitReachablePoint (KT1 hook: the native move tracking asks the same fill)
 struct UnitReachPoint {
@@ -15,12 +16,15 @@ struct UnitReachPoint {
 	bool limited = false;             // the limit was hit first (Lua: nil)
 	float x = 0, z = 0;               // the footprint's centre on the visited square nearest the goal
 	int visited = 0;                  // squares
+	int cost = 0;                     // squares filled for this answer; fewer than visited when the area was known already
 };
 
 // The fill itself, synced main thread only. A movement goal uses the oriented stop footprint.
 // Pickup probes keep their route check. False means no move class or no legal stop point.
 // ordered, if present, is the original click for ranking alternate stops only.
-bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal = false, const float3* ordered = nullptr);
+// regions, if present: closed areas already filled, asked first and added to; the answer is the same, only cost differs.
+bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal = false, const float3* ordered = nullptr,
+	KT1::Core::Move::ReachRegions* regions = nullptr);
 
 class LuaPathFinder {
 public:

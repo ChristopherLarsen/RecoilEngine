@@ -321,7 +321,8 @@ public:
 	bool settingFire = false;        // the engine fire-state order of SetFireState (the EngineFireState row)
 	bool givingFerryOrder = false;   // an order to a ferry transport (the EndsFerry row)
 
-	int32_t fillSquaresUsed = 0;     // this tracking pass's order fills
+	int32_t fillSquaresUsed = 0;     // squares filled and not yet paid off by a pass's budget
+	Step refillTurn = NO_STEP;       // refills waited for budget: only one last filled at this step or before may go; NO_STEP: any; REFILLS_HOLD: none
 	int8_t routeEngine = -1;         // the fork's route follower ends blocked moves: -1 not known yet, 0 no, 1 yes
 
 	// per step: the trace columns turn_list, orders_given and fallback_result

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/Arrival.h"
+#include "Game/KT1/Core/Move/ReachFlood.h"
 #include "Game/KT1/Core/Move/ReachGrid.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
@@ -100,6 +101,76 @@ KT1_CASE("MOVE-REACH-RANK", "03-091: closest to the click wins, then closest to 
 	const auto a = ReachRank::At(8, 16, 1, 16, 16, 16, 0);
 	const auto b = ReachRank::At(24, 16, 3, 16, 16, 16, 0);
 	KT1_CHECK(a.Before(b) && !b.Before(a) && !a.Before(a));
+}
+
+KT1_CASE("MOVE-REACH-SHARED", "a unit in an area already filled gets the answer its own fill gives, for any start and goal") {
+	constexpr int W = 40, H = 32, SQ = 8, LIMIT = 65536;
+	struct Answer { bool shared = false, reached = false, limited = false; int best = -1, visited = 0; };
+	std::uint32_t seed = 7;
+	const auto random = [&seed](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % std::uint32_t(n)); };
+	int sharedAnswers = 0, diagonalMaps = 0;
+	for (int map = 0; map < 12; ++map) {
+		// walls that leave closed rooms, some with diagonal steps between blocks, and loose blocks
+		std::vector<std::uint8_t> open(W * H, 1);
+		for (int i = 0; i < W * H; ++i) {
+			const int x = i % W, z = i / W;
+			if (x == 13 || z == 15 || (map % 2 == 1 && x - z == 9) || random(100) < 6 + map) open[i] = 0;
+		}
+		diagonalMaps += map % 2;
+		const auto standable = [&](int x, int z) { return x >= 0 && z >= 0 && x < W && z < H && open[z * W + x] != 0; };
+		std::vector<std::uint32_t> seen(W * H, 0);
+		std::uint32_t gen = 0;
+		ReachRegions regions;
+		const ReachKey key{2, 1, 1, 4, 4, false};
+		const auto ask = [&](ReachRegions* known, int s, int g, float px, float pz) {
+			const auto rank = [&](int x, int z) {
+				return ReachRank::At((x + 0.5f) * SQ, (z + 0.5f) * SQ, z * W + x, (g % W + 0.5f) * SQ, (g / W + 0.5f) * SQ, px, pz);
+			};
+			if (known != nullptr) {
+				if (const auto* area = known->ShutIn(key, s % W, s / W, g % W, g / W, LIMIT))
+					return Answer{true, false, false, ReachRegions::Nearest(*area, W, rank), int(area->squares.size())};
+			}
+			std::vector<std::pair<std::int64_t, int>> heap;
+			std::vector<int> squares{s};
+			auto closest = rank(s % W, s / W);
+			const auto flood = BestFirstFlood(W, H, LIMIT, s % W, s / W, true, ReachGoal{g % W, g / W, g % W, g / W}, ++gen, seen, heap, standable,
+				[&](int x, int z, int i, std::int64_t) {
+					squares.push_back(i);
+					const auto candidate = rank(x, z);
+					if (candidate.Before(closest)) closest = candidate;
+				});
+			if (known != nullptr && !flood.reached && !flood.limited) known->Add(key, W, squares);
+			return Answer{false, flood.reached, flood.limited, closest.index, flood.pushed};
+		};
+		for (int n = 0; n < 400; ++n) {
+			const int s = random(W * H), g = random(W * H);
+			if (!open[s]) continue;
+			const float px = (s % W + random(100) * 0.01f) * SQ, pz = (s / W + random(100) * 0.01f) * SQ;
+			const Answer own = ask(nullptr, s, g, px, pz);
+			const Answer same = ask(&regions, s, g, px, pz);
+			KT1_CHECK(own.reached == same.reached && own.limited == same.limited);
+			KT1_CHECK_EQ(own.best, same.best);
+			KT1_CHECK_EQ(own.visited, same.visited);
+			sharedAnswers += same.shared;
+		}
+		// another movement class, footprint or margin never takes these areas
+		for (const ReachKey& other: {ReachKey{3, 1, 1, 4, 4, false}, ReachKey{2, 2, 1, 4, 4, false}, ReachKey{2, 1, 1, 4, 5, false}, ReachKey{2, 1, 1, 4, 4, true}}) {
+			for (int s = 0; s < W * H; ++s) KT1_CHECK(regions.ShutIn(other, s % W, s / W, 0, 0, LIMIT) == nullptr);
+		}
+	}
+	KT1_CHECK(diagonalMaps == 6 && sharedAnswers > 1000);
+}
+
+KT1_CASE("MOVE-REACH-SHARED-LIMIT", "an area larger than the caller's limit is not taken: its own fill would have ended undecided") {
+	ReachRegions regions;
+	const ReachKey key{1, 1, 1, 4, 4, false};
+	regions.Add(key, 10, {11, 12, 13});
+	KT1_CHECK(regions.ShutIn(key, 2, 1, 5, 5, 3) != nullptr);
+	KT1_CHECK(regions.ShutIn(key, 2, 1, 5, 5, 2) == nullptr);
+	KT1_CHECK(regions.ShutIn(key, 2, 1, 3, 1, 3) == nullptr);   // the goal is inside
+	KT1_CHECK(regions.ShutIn(key, 4, 1, 5, 5, 3) == nullptr);   // the unit is outside
+	regions.Clear();
+	KT1_CHECK_EQ(regions.Size(), 0u);
 }
 
 KT1_CASE("MOVE-REACH-CELL-ORDER", "PTH-003 the approach offset cannot turn a centred click into a detour around an enclosure") {
