@@ -73,10 +73,10 @@
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND(KT1::Core::Recoil::Tilt, )
-CR_REG_METADATA(KT1::Core::Recoil::Tilt, (CR_MEMBER(rx), CR_MEMBER(rz), CR_MEMBER(vx), CR_MEMBER(vz)))
+CR_REG_METADATA(KT1::Core::Recoil::Tilt, (CR_MEMBER(rx), CR_MEMBER(rz), CR_MEMBER(vx), CR_MEMBER(vz), CR_MEMBER(fromX), CR_MEMBER(fromZ)))
 
 CR_BIND(KT1::Core::Move::HoverLean::State, )
-CR_REG_METADATA(KT1::Core::Move::HoverLean::State, (CR_MEMBER(tiltX), CR_MEMBER(tiltZ), CR_MEMBER(wobOffX), CR_MEMBER(wobOffZ), CR_MEMBER(wobVelX), CR_MEMBER(wobVelZ), CR_MEMBER(wobTgtX), CR_MEMBER(wobTgtZ), CR_MEMBER(prevVelX), CR_MEMBER(prevVelZ), CR_MEMBER(fromX), CR_MEMBER(fromZ), CR_MEMBER(rng)))
+CR_REG_METADATA(KT1::Core::Move::HoverLean::State, (CR_MEMBER(wobOffX), CR_MEMBER(wobOffZ), CR_MEMBER(wobVelX), CR_MEMBER(wobVelZ), CR_MEMBER(wobTgtX), CR_MEMBER(wobTgtZ), CR_MEMBER(prevVelX), CR_MEMBER(prevVelZ), CR_MEMBER(rng)))
 
 CR_BIND_DERIVED(CSupComGroundMoveType, CGroundMoveType, (nullptr))
 CR_REG_METADATA(CSupComGroundMoveType, (
@@ -4250,10 +4250,11 @@ void CSupComGroundMoveType::SnapToLayer()
 				owner->Move(UpVector * (height - owner->pos.y), true);
 		}
 		if (!submarine) {
-			KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
-			if (recoilTilt.rx != 0.0f || recoilTilt.rz != 0.0f) {
+			KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum);
+			const KT1::Core::Recoil::Tilt shown = KT1::Core::Recoil::ShownTilt(recoilTilt, gs->frameNum);
+			if (shown.rx != 0.0f || shown.rz != 0.0f) {
 				float up[3];
-				KT1::Core::Recoil::UpNormal(recoilTilt, up);
+				KT1::Core::Recoil::UpNormal(shown, up);
 				owner->UpdateDirVectors(float3{up[0], up[1], up[2]});
 				owner->UpdateMidAndAimPos();
 			}
@@ -4325,8 +4326,8 @@ void CSupComGroundMoveType::SnapToLayer()
 		SupComExactVerify::Check(SupComExactVerify::WATERLINE, same && Reuse::DirsOf(post) == wlMemo.dirs, owner->id);
 		return;
 	}
-	// the lean steps once a tick of the original: only a tick that changed nothing shows a fixed point
-	wlMemo.valid = same && (!hover || KT1::Core::Move::HoverLean::TickDue(gs->frameNum));
+	// tilt and lean step once a tick of the original: unless all is at rest, only a tick that changed nothing shows a fixed point
+	wlMemo.valid = same && (KT1::Core::Recoil::TickDue(gs->frameNum) || (!hover && KT1::Core::Recoil::AtRest(recoilTilt)));
 	if (wlMemo.valid) {
 		wlMemo.words = pre;
 		wlMemo.dirs = Reuse::DirsOf(post);
@@ -4344,10 +4345,10 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	V(owner->frontdir); V(owner->rightdir); V(owner->updir);
 	V(owner->relMidPos); V(owner->relAimPos);
 	F(contactLift); F(footprintX); F(footprintZ); F(uprightSink); F(hoverHeight);
-	F(recoilTilt.rx); F(recoilTilt.rz); F(recoilTilt.vx); F(recoilTilt.vz);   // 03-068: the wobble is an input of the step
-	F(hoverLean.tiltX); F(hoverLean.tiltZ); F(hoverLean.wobOffX); F(hoverLean.wobOffZ);   // 03-064: lean + wobble are inputs of the step
+	F(recoilTilt.rx); F(recoilTilt.rz); F(recoilTilt.vx); F(recoilTilt.vz); F(recoilTilt.fromX); F(recoilTilt.fromZ);   // 03-068: the wobble is an input of the step
+	F(hoverLean.wobOffX); F(hoverLean.wobOffZ);   // 03-064: the wobble is an input of the step
 	F(hoverLean.wobVelX); F(hoverLean.wobVelZ); F(hoverLean.wobTgtX); F(hoverLean.wobTgtZ);
-	F(hoverLean.prevVelX); F(hoverLean.prevVelZ); F(hoverLean.fromX); F(hoverLean.fromZ);
+	F(hoverLean.prevVelX); F(hoverLean.prevVelZ);
 	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean tick's dv is against the current speed
 	w[i++] = hoverLean.rng;
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
@@ -4375,12 +4376,12 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 
 	// recoil tilt (03-068): one motion step of the wobble, before it is applied below (its y part is zero by
 	// construction in the 2D state); stepped even where the tilt is not applied (upright, degenerate normal)
-	KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
-
-	// hover lean + wobble (03-064): hover only, before it is applied below; it steps once per 0.1 s tick, with the
+	// A hover unit's lean and wobble (03-064) go with it, on the same tilt vector: once per 0.1 s tick, with the
 	// velocity change since the last tick
-	if (hover)
-		KT1::Core::Move::HoverLean::StepFrame(hoverLean, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
+	if (!hover)
+		KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum);
+	else
+		KT1::Core::Move::HoverLean::StepFrame(hoverLean, recoilTilt, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 
 	// footprint corners: front right, front left, rear right, rear left
 	float3 corners[4] = {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
@@ -4454,18 +4455,12 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	// recoil tilt (03-068, skipped for upright above): the tilt offset is in unit up space (the original adds it
 	// to (0,1,0)), so it joins the unit plane normal, not the unnormalised cross product; a zero tilt keeps the
 	// existing path bitwise
+	// PARITY (faf-re unit/CUnitMotion.cpp:4690-4701): a hover unit's wobble is added with the tilt, in one sum
 	float3 upDir = normal.Normalize();
-	if (recoilTilt.rx != 0.0f || recoilTilt.rz != 0.0f)
-		upDir = (upDir + float3{recoilTilt.rx, 0.0f, recoilTilt.rz}).Normalize();
-
-	// hover lean + wobble (03-064, skipped for upright above): bank with the acceleration and drift with the
-	// wobble offset, added beside the recoil tilt; a zero offset keeps the existing path bitwise
-	if (hover) {
-		const float hx = KT1::Core::Move::HoverLean::LeanX(hoverLean, gs->frameNum);
-		const float hz = KT1::Core::Move::HoverLean::LeanZ(hoverLean, gs->frameNum);
-		if (hx != 0.0f || hz != 0.0f)
-			upDir = (upDir + float3{hx, 0.0f, hz}).Normalize();
-	}
+	const KT1::Core::Recoil::Tilt shown = !hover ? KT1::Core::Recoil::ShownTilt(recoilTilt, gs->frameNum) :
+		KT1::Core::Recoil::Tilt{KT1::Core::Move::HoverLean::LeanX(hoverLean, recoilTilt, gs->frameNum), KT1::Core::Move::HoverLean::LeanZ(hoverLean, recoilTilt, gs->frameNum)};
+	if (shown.rx != 0.0f || shown.rz != 0.0f)
+		upDir = (upDir + float3{shown.rx, 0.0f, shown.rz}).Normalize();
 
 	owner->UpdateDirVectors(upDir);
 	owner->UpdateMidAndAimPos();
