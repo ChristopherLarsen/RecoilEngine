@@ -219,11 +219,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	if (s.other) Doors::Param(*u, Core::Lifecycle::UPGRADE_REGEN_KEY, regen);   // DS-000266: a deputy heals in the unit's own update
 	{   // 13-008: vision, radar, omni, splash and rate of fire from the installed upgrades' buffs
 		std::vector<Core::Buffs::Buff> on;
-		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) {
-			const auto& set = buffs[static_cast<size_t>(s.set)];
-			for (const int32_t n : s.installed)
-				if (const auto it = set.find(n); it != set.end()) on.insert(on.end(), it->second.begin(), it->second.end());
-		}
+		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) AB::UpgradeBuffs(buffs[static_cast<size_t>(s.set)], s, on);
 		Rules::Buffs::Set(*u, Rules::Buffs::UPGRADES, on);
 	}
 	s.rate = e.rate;
