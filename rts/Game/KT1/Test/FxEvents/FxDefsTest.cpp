@@ -289,6 +289,11 @@ KT1_RATE_CASE("FXDEFS-UNIT-SET", "a weapon's own set for a unit that is hit, els
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_hit"}, {"fx_unit_hit", "1"}})) == own, "its own, and no confirmation");
 	CHECK(sets(Gun("odd", "l", {{"fx_hit", "fxw_h001_hit"}})) == own, "its own where the class has none");
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h002_hit"}})) == shared, "its own hit without a unit set");
+	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h002_hit"}, {"fx_hit_throw", "1"}, {"fx_unit_hit", "1"}})) == "fxw_h002_hit - - - - ",
+		"a thrown hit without a unit set shows on units itself, in place of the class's");
+	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_hit"}, {"fx_hit_throw", "1"}})) == own, "a thrown hit with a unit set keeps that set");
+	CHECK(sets(Gun("shell", "l", {{"fx_hit_throw", "1"}})) == shared, "a thrown library hit keeps a set per tier");
+	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h002_hit"}, {"fx_hit_throw", "1"}, {"fx_pooled", "1"}})) == none, "thrown and pooled: none");
 	CHECK(sets(Gun("shell", "l")) == shared, "a library hit keeps a set per tier");
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h009_hit"}})) == shared, "an unknown hit");
 	CHECK(sets(Gun("shell", "l", {{"fx_hit", "fxw_h001_confirm"}})) == shared, "a name that is no hit");
