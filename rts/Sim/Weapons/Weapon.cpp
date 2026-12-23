@@ -544,7 +544,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 			const bool burning = w->salvoLeft > 0 && w->weaponDef->type == "BeamLaser" && !w->weaponDef->beamburst;
 			return Core::Projectiles::HoldsBusy(w->salvoLeft, burning, KT1NotExclusive(w->weaponDef), {w->kt1BusyFrom, w->kt1BusyUntil}, f);
 		};
-		if (!Core::Projectiles::PastHold(reloadStatus, (salvoSize - 1) * salvoDelay, f)
+		if (!Core::Projectiles::PastHold(reloadStatus, salvoSize > 1 ? salvoSize * salvoDelay : 0, f)
 			&& Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), holds))
 			return false;
 	}
@@ -764,7 +764,7 @@ void CWeapon::UpdateSalvo()
 	if (salvoLeft == 0) {
 		// KT1 hook: CO1 the unit stays busy while the rack reloads
 		Core::Projectiles::BusyHold hold{kt1BusyFrom, kt1BusyUntil};
-		Core::Projectiles::RackHold(hold, gs->frameNum, salvoSize > 1 ? salvoDelay : 0, kt1RackReload);
+		Core::Projectiles::RackHold(hold, gs->frameNum, salvoSize > 1 ? salvoDelay : 0, kt1RackReload, reloadStatus);
 		kt1BusyFrom = hold.from;
 		kt1BusyUntil = hold.until;
 		owner->script->EndBurst(weaponNum);

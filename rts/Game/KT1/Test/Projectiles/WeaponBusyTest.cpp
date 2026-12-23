@@ -35,14 +35,25 @@ KT1_CASE("WPN-CO1-BUSY-CYCLE", "CO1: a gun holds its unit through charge, salvo 
 	KT1_CHECK(!HoldsBusy(0, false, false, h, 130));         // charged: ready
 	StartHold(h, 130);
 	KT1_CHECK(!HoldsBusy(14, false, false, h, 132) && HoldsBusy(14, false, false, h, 133));
-	RackHold(h, 214, 6, 60);
+	RackHold(h, 214, 6, 60, 274);
 	KT1_CHECK(HoldsBusy(0, false, false, h, 214) && HoldsBusy(0, false, false, h, 279));
 	ExtendHold(h, 274, 304, true);                          // the next charge joins on without a gap
 	KT1_CHECK(HoldsBusy(0, false, false, h, 280) && HoldsBusy(0, false, false, h, 303));
 	KT1_CHECK(!HoldsBusy(0, false, false, h, 304));
 	BusyHold plain;
-	RackHold(plain, 214, 6, 0);
+	RackHold(plain, 214, 6, 0, 283);
 	KT1_CHECK(!HoldsBusy(0, false, false, plain, 215));     // no rack reload: free after the last shot
+	// the parity data's reload of 5.1 s (cycle 61 ticks less the charge) ends a tick after the rack: held until then
+	BusyHold clock;
+	RackHold(clock, 214, 6, 60, 283);
+	KT1_CHECK(HoldsBusy(0, false, false, clock, 280) && HoldsBusy(0, false, false, clock, 282));
+	KT1_CHECK(!HoldsBusy(0, false, false, clock, 283));
+	ExtendHold(clock, 283, 313, true);
+	KT1_CHECK(HoldsBusy(0, false, false, clock, 283) && !HoldsBusy(0, false, false, clock, 313));
+	// a reload well past the rack: the weapon stands ready, the unit is free
+	BusyHold slow;
+	RackHold(slow, 214, 6, 60, 400);
+	KT1_CHECK(!HoldsBusy(0, false, false, slow, 280));
 }
 
 KT1_CASE("WPN-CO1-BUSY-RESET", "CO1: a gun kept waiting past its reload and three seconds fires anyway") {
