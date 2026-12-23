@@ -28,6 +28,7 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Projectiles/EndKind.h"
+#include "Game/KT1/Core/Targeting/Blacklist.h" // KT1 hook: how a shot counts as a miss
 
 
 CR_BIND_DERIVED_INTERFACE(CWeaponProjectile, CProjectile)
@@ -246,8 +247,11 @@ void CWeaponProjectile::Collision()
 		impactDir = targetPos - startPos;
 	};
 
-	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())   // port 06-063
-		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, -1, gs->frameNum);
+	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end()) {   // port 06-063
+		// KT1 hook: pr-combat-03, a shot that meets another projectile is no miss
+		const bool stopped = struckShot != nullptr || toldCause == KT1::Core::Projectiles::EndCause::ShotDown;
+		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, stopped ? KT1::Core::Targeting::SHOT_STOPPED : KT1::Core::Targeting::SHOT_ON_NOTHING, gs->frameNum);
+	}
 	Explode(nullptr, nullptr, nullptr, impactPos, impactDir);
 }
 
@@ -340,6 +344,9 @@ void CWeaponProjectile::Collision(CWeapon* weapon)
 		impactDir = targetPos - startPos;
 	}
 
+	// KT1 hook: pr-combat-03, on a shield, or shot down by the weapon: no miss
+	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())
+		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, KT1::Core::Targeting::SHOT_STOPPED, gs->frameNum);
 	Explode(nullptr, nullptr, weapon, impactPos, impactDir);
 }
 

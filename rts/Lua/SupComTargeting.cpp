@@ -1007,7 +1007,9 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	Gun* g = const_cast<Gun*>(GunOf(owner, n0));
 	const CUnit* u = U(owner);
 	if (g == nullptr || u == nullptr) return;
-	if (hit >= 0 && hit == g->target) { g->misses = 0; return; }
+	if (KT1::Core::Targeting::ClearsMisses(hit, g->target)) { g->misses = 0; return; }
+	// An ordered target in reach is not g->target (Visit, `over`), so its misses count for nothing and the unit stays on it.
+	// PARITY:faf-re unit/tasks/CAcquireTargetTask.cpp:767-777: the first weapon of a standing mobile unit never gets past the sixth miss there
 	const CUnit* t = U(g->target);
 	if (t == nullptr || t->unitDef->canfly || u->speed.SqLength() > STILL_SQ || t->speed.SqLength() > STILL_SQ) return;
 	if (!KT1::Core::Targeting::CountMiss(g->misses)) return;
