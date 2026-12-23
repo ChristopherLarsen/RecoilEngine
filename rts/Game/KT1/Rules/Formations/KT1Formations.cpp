@@ -307,7 +307,8 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 Formations::Formations() : Rule({NAME, 3, true, "LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua", true, false, false, Core::Registry::Persist::Saved}) {}   // DESIGN: version 3
 
 Formations* Formations::Find() {
-	Rule* r = Registry::Get().Find(NAME);
+	static constinit Registry::Kept kept{NAME};
+	Rule* r = kept.Get();
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Formations*>(r) : nullptr;
 }
 

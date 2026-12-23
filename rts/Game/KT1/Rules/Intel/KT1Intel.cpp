@@ -695,8 +695,9 @@ public:
 };
 
 Intel* Native() {
-	Rule* r = Registry::Get().Find("Intel");
-	const Rule* los = Registry::Get().Find("IntelLos");
+	static constinit Registry::Kept kept{"Intel"}, keptLos{"IntelLos"};
+	Rule* r = kept.Get();
+	const Rule* los = keptLos.Get();
 	const bool on = r != nullptr && r->SwitchMode() == Rule::Mode::On && los != nullptr && los->SwitchMode() == Rule::Mode::On;
 	return on ? static_cast<Intel*>(r) : nullptr;
 }
