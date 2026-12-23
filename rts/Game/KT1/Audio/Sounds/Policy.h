@@ -135,7 +135,7 @@ inline float LayerGain(const Ambience& a, const Layer& layer, float height, bool
 
 // the alert a console line stands for; empty: none
 inline std::string AlertOfText(const std::string& text) {
-	constexpr std::pair<const char*, const char*> LINES[] = {{"Commander destroyed", "commander_lost"}, {"Transport full", "transport_full"}, {"Commander under attack", "commander_attack"},
+	constexpr std::pair<const char*, const char*> LINES[] = {{"Commander destroyed", "commander_lost"}, {"Transport full", "transport_full"}, {"No air pad", "staging_none"}, {"Air pads busy", "staging_busy"}, {"Commander under attack", "commander_attack"},
 		{"Commander health", "commander_health"}, {"Unit cap reached", "unit_cap"}, {"Material depleted", "mass_critical"},
 		{"Material low", "mass_low"}, {"Power depleted", "energy_critical"}, {"Power low", "energy_low"},
 		{"Base under attack", "base_attack"}, {"under attack", "attack"}, {"Construction complete", "built"},

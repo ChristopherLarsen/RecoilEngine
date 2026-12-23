@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Christopher Larsen
 // SPDX-License-Identifier: GPL-2.0-or-later
+// KT1 engine-free
 #include "AlertQueue.h"
 
 #include <algorithm>
@@ -69,6 +70,7 @@ AlertResult AlertQueue::Request(const AlertRequest& request)
 
 	for (auto i = entries.rbegin(); i != entries.rend(); ++i) {
 		auto& entry = **i;
+		if (request.spaced && entry.status != AlertStatus::Queued) continue;
 		if (entry.kind == request.kind && now - *entry.last <= config.mergeWindowSeconds && Near(entry.position, position)) {
 			entry.last = now;
 			++entry.count;

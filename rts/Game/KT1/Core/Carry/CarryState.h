@@ -260,6 +260,18 @@ struct PadChoice {
 	void Consider(PadSearch search, float scan, int32_t id, float range, bool room);
 };
 
+// What a player's dock order is told: the platforms are the army's own, finished and large enough for the aircraft;
+// open: one that would take it now.
+struct PadCensus {
+	enum class Answer : uint8_t { Room, None, Busy };
+	bool any = false, room = false;
+	void Count(bool open) {
+		any = true;
+		room = room || open;
+	}
+	Answer Says() const { return room ? Answer::Room : any ? Answer::Busy : Answer::None; }
+};
+
 bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded);
 // the idle lowering's target height: never below the transport hover height
 float IdleTargetHeight(float height, float hoverHeight);

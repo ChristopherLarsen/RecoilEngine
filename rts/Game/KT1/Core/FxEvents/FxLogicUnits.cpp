@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -83,12 +84,36 @@ void ConfirmHit(const FxEnv& env, const UnitHitIn& in) {
 		{in.inAir ? Projectiles::Struck::AirUnit : Projectiles::Struck::GroundUnit, Projectiles::EndCause::Struck});
 }
 
+constexpr int32_t NOT_REACHED = -1, DUE_NOW = 0;                          // DESIGN: marks in stateNext, beside a step
+constexpr int32_t PASSED_OVER = std::numeric_limits<int32_t>::max();      // DESIGN: never due
+
+// PARITY: lua/sim/Unit.lua ManageDamageEffects: a fall starts only the state next below the health it came from; one that
+// the same hit passed over stays without emitters until the unit is repaired above it and falls again. A fall from full
+// health starts none (its oldHealth is 1, which no branch there names).
+void ReachStates(const FxEnv& env, int32_t slot, uint32_t active, bool fromFull) {
+	bool first = !fromFull;
+	for (int32_t s = 0; s < DEATH_STATES; ++s) {
+		int32_t& next = env.state.stateNext[s][slot];
+		if ((active & (1u << s)) == 0) next = NOT_REACHED;
+		else if (next == NOT_REACHED) {
+			next = first ? DUE_NOW : PASSED_OVER;
+			first = false;
+		}
+	}
+}
+
 // fx_death_sets R11: a hit that leaves a unit at or below the highest threshold starts tracking it
-void TrackDamage(const FxEnv& env, int32_t unit) {
-	if (!env.config.death.enabled || env.state.damaged.Has(unit)) return;
+void TrackDamage(const FxEnv& env, int32_t unit, float damage) {
+	if (!env.config.death.enabled) return;
 	UnitNow now;
 	if (!env.world.unit(env.world.ctx, unit, now) || !(now.maxHealth > 0)) return;
-	if (now.health / now.maxHealth <= env.defs.death.topFraction) env.state.damaged.Add(unit);
+	const float share = now.health / now.maxHealth;
+	if (share > env.defs.death.topFraction) return;
+	if (!env.state.damaged.Has(unit)) env.state.damaged.Add(unit);
+	// each hit counts, not the scan: two hits between scans are two steps
+	constexpr float WHOLE = 0.9999f;                       // DESIGN: full, but for float error
+	if (now.build >= 1) ReachStates(env, env.state.damaged.SlotOf(unit), ActiveStates(env.defs.death, DamageClassOf(KindOf(env, now.defId)), share),
+		now.health + damage >= now.maxHealth * WHOLE);
 }
 
 // ---------------------------------------------------------------- a death
@@ -431,6 +456,7 @@ bool DamagedUnit(const FxEnv& env, int32_t unit) {
 		(now.box[0] / mu) * (now.box[1] / mu) * (now.box[2] / mu));
 	const std::vector<DamageState>& states = env.defs.death.states[cls];
 	const int32_t slot = env.state.damaged.SlotOf(unit);
+	ReachStates(env, slot, active, false);                 // repaired, or health lost without a hit
 	for (int32_t s = 0; s < DEATH_STATES && s < static_cast<int32_t>(states.size()); ++s) {
 		int32_t& next = env.state.stateNext[s][slot];
 		if ((active & (1u << s)) == 0 || env.step < next) continue;
@@ -462,7 +488,7 @@ void ShowWrecks(const FxEnv& env) {
 
 void OnUnitDamaged(const FxEnv& env, const UnitHitIn& in) {
 	ConfirmHit(env, in);
-	TrackDamage(env, in.unit);
+	TrackDamage(env, in.unit, in.damage);
 }
 
 void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in) {

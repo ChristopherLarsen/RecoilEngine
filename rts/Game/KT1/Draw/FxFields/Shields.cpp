@@ -197,6 +197,19 @@ Vec3 ShieldCentre(const Shield& sh, const Vec3& pos, const Vec3& mid) {
 	return IsDome(sh.kind) || sh.kind == ShieldKind::PersonalBubble ? Vec3{pos.x, pos.y + sh.height, pos.z} : mid;
 }
 
+float PackDirection(const Vec3& d) {
+	constexpr float STEPS = 4095.0f, ROW = 4096.0f;   // DESIGN: 12 bits each way
+	const float sum = std::max(std::abs(d.x) + std::abs(d.y) + std::abs(d.z), TINY);
+	float x = d.x / sum, z = d.z / sum;
+	if (d.y < 0.0f) {                                 // the lower half folds outwards
+		const float fx = (1.0f - std::abs(z)) * (x < 0.0f ? -1.0f : 1.0f);
+		z = (1.0f - std::abs(x)) * (z < 0.0f ? -1.0f : 1.0f);
+		x = fx;
+	}
+	const auto step = [&](float v) { return std::floor(std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f) * STEPS + 0.5f); };   // DESIGN: -1 .. 1 to 0 .. 1, rounded
+	return step(x) * ROW + step(z);
+}
+
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldPlace& place, float now, bool detail) {
 	const float r = DrawRadius(c, sh, place.unitRadius);
 	const Vec3 at = ShieldCentre(sh, place.pos, place.mid);
@@ -209,9 +222,8 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 		{static_cast<float>(sh.down), sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed}, {}};
 	for (int32_t i = 0; i < SHIELD_HITS; ++i) {
 		const float a = detail ? RippleAge(c, sh, i, now) : -1.0f;
-		const Vec3 d = a >= 0.0f ? sh.hits[i].dir : Vec3{0.0f, 1.0f, 0.0f};
-		const float v[] = {d.x, d.y, d.z, a};
-		std::copy(std::begin(v), std::end(v), o.hit[i]);
+		o.hit[i][0] = a >= 0.0f ? PackDirection(sh.hits[i].dir) : 0.0f;
+		o.hit[i][1] = a;
 	}
 	return o;
 }
