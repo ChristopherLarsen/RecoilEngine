@@ -161,9 +161,9 @@ private:
 	float Gap() const {
 		return (ProfileIs("buildskirt", true) ? H::Cell() : 0.0f) + static_cast<float>(H::Spacing()) * P::SPACING_STEP;
 	}
-	void Judge(H::Site& s, P::Size size, const std::vector<P::Builder>& reach) const {
+	void Judge(H::Site& s, P::Size size, const std::vector<P::Builder>& reach, P::Laid laid) const {
 		s.verdict = H::Check(L, s);
-		P::CheckReach(s.verdict, {s.x, s.z}, size, reach);
+		P::CheckReach(s.verdict, {s.x, s.z}, size, reach, laid);
 	}
 	Sites Row(int def, P::Point a, P::Point b, bool rect) const {
 		const int facing = H::Facing();
@@ -174,7 +174,7 @@ private:
 		const auto* d = U::Find(def);
 		for (const auto& p: P::Layout({first.x, first.z}, {last.x, last.z}, rect, H::Pitch(def, facing, Gap()), d && P::RowAllowed(*d))) {
 			out.push_back(H::Snap(def, p.x, p.z, facing));
-			Judge(out.back(), size, reach);
+			Judge(out.back(), size, reach, P::Laid::BY_KIND);
 		}
 		H::Reserve(out);
 		return out;
@@ -199,7 +199,7 @@ private:
 				const int facing = (e.facing + stampTurns) & 3;
 				out.push_back(H::Snap(e.def, p.x + offset.x, p.z + offset.z, facing));
 				if (!reach.contains(e.def)) reach.emplace(e.def, H::Reach(L, e.def));
-				Judge(out.back(), H::PlaceSize(e.def, facing), reach.at(e.def));
+				Judge(out.back(), H::PlaceSize(e.def, facing), reach.at(e.def), P::Laid::AS_TEMPLATE);
 			}
 		}
 		H::Reserve(out);
