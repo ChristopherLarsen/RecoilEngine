@@ -25,6 +25,9 @@ constexpr bool LayerLetIn(bool startsOthers, int32_t limit, int32_t room) { retu
 // PARITY (faf-re CEfxEmitter.cpp:561-567, 610-650, 1139): an emitter lets nothing out while no camera sees the 5 map units round it, so hits
 // elsewhere take no room from those in view. A layer that starts others is made all the same: each of those is asked for when it starts.
 constexpr float SEEN_RADIUS_MU = 5.0f;
+// PARITY (faf-re CEfxEmitter.cpp:571-601): in view, the point must also be in the watching army's sight now, whoever fired. `inSight` is asked
+// only for what is in view.
+template<class Sight> bool HitSeen(bool inView, const Sight& inSight) { return inView && inSight(); }
 constexpr bool LayerAsked(bool seen, bool startsOthers, bool alwaysMade) { return seen || startsOthers || alwaysMade; }
 
 } // namespace KT1::Core::Projectiles

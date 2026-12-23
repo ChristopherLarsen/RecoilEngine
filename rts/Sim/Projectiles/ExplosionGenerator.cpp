@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Projectiles/ParticleRoom.h"
 #include "Game/KT1/Core/Projectiles/WaterHit.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "ExpGenSpawner.h" //!!
 #include "ExpGenSpawnable.h"
 #include "ExpGenSpawnableMemberInfo.h"
@@ -1211,13 +1212,14 @@ bool CCustomExplosionGenerator::Explosion(
 	// projectiles and their spawn code draws only from guRNG, so no synced state depends on it.
 	float cullDepth = -1.0f;
 	float cullScale = 0.0f;
-	bool seen = true;   // KT1 hook: nothing is made out of view (Core ParticleRoom.h)
+	bool seen = true;   // KT1 hook: nothing is made out of view or in fog (Core ParticleRoom.h)
 	if (cegCullOn) {
 		const CCamera* pc = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 		if (pc != nullptr) {
 			cullDepth = (pos - pc->GetPos()).dot(pc->GetForward());
 			cullScale = CutScale(cegCullScale, pc);
-			seen = pc->InView(pos, KT1::Core::Projectiles::SEEN_RADIUS_MU * SQUARE_SIZE);
+			seen = KT1::Core::Projectiles::HitSeen(pc->InView(pos, KT1::Core::Projectiles::SEEN_RADIUS_MU * SQUARE_SIZE),
+				[&] { return KT1::DrawSight::PosSeen(pos.x, pos.y, pos.z); });
 		}
 	}
 
