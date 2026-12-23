@@ -321,6 +321,16 @@ KT1_CASE("BLD-001-Z2", "a wreck of another kind of the line on the exact spot go
 	KT1_CHECK(!RebuildsOver(1, 100, 200, 4, 100, 200, [](int d) { return d == 1 ? 2 : 1; }));   // a loop in the data ends
 }
 
+KT1_CASE("BLD-001-Z3", "a factory, an extractor and the first Cybran station take the wreck of their own kind only; radar, sonar and T2 shields of their line") {
+	for (const char* code : {"T1-FAC-LAND-A", "T2-FAC-NAV-Z", "T2-SFAC-AIR-X", "T1-MEX-Y", "T2-MEX-A", "T2-ENGSTN-X", "T3-SHIELD-X"}) KT1_CHECK(RebuildsOwnKindOnly(code));
+	for (const char* code : {"T1-RADAR-A", "T1-SONAR-Y", "T2-SHIELD-X", "T2-ENGSTN-A", "T1-PGEN-A", ""}) KT1_CHECK(!RebuildsOwnKindOnly(code));
+	const auto next = [](int d) { return d == 1 ? 2 : (d == 2 ? 3 : -1); };
+	KT1_CHECK(RebuildsOver(1, 100, 200, 1, 100, 200, next, true));
+	KT1_CHECK(!RebuildsOver(1, 101, 200, 1, 100, 200, next, true));
+	KT1_CHECK(!RebuildsOver(1, 100, 200, 2, 100, 200, next, true));
+	KT1_CHECK(RebuildsOver(1, 100, 200, 3, 100, 200, next, false));                // an own-kind kind further up does not cut the line
+}
+
 KT1_CASE("WRECK-RETURN", "off-map deaths return to the playable rectangle without changing the material share") {
 	Game g;
 	g.world.bounds = KT1::Core::OffMap::Rect{200, 100, 1200, 1000};

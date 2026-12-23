@@ -62,6 +62,10 @@ Rebuild Match(int builder, int def, float x, float z) {
 	const CUnit* b = unitHandler.GetUnit(builder);
 	if (!b) return {};
 	const bool engineer = Engineer(*b->unitDef);
+	const UnitDef* d = unitDefHandler->GetUnitDefByID(def);
+	if (!d) return {};
+	const auto code = d->customParams.find("eco_code");
+	const bool own = code != d->customParams.end() && CW::RebuildsOwnKindOnly(code->second);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x, 0, z), 1.0f, false);   // DESIGN: narrow query, exact coordinates below
 	Rebuild result;
@@ -70,7 +74,7 @@ Rebuild Match(int builder, int def, float x, float z) {
 		const auto it = f->modParams.find(SOURCE_DEF);
 		if (it == f->modParams.end()) continue;
 		const auto* source = std::get_if<float>(&it->second.value);
-		if (!source || !CW::RebuildsOver(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z, UpgradeOf)) continue;
+		if (!source || !CW::RebuildsOver(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z, UpgradeOf, own)) continue;
 		// another kind of the line, or a builder that is no engineer: the wreck goes and nothing is given
 		const float share = !engineer ? 0.0f : system->Core().RebuildShare(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z,
 			f->resources.metal, f->defResources.metal, f->reclaimLeft, system->World());
