@@ -94,7 +94,7 @@ struct NukeConfig {
 struct NukeWave { bool on = false; float r0 = 0.0f, speed = 0.0f, reach = 0.0f, life = 0.0f, t0 = 0.0f; };
 
 struct NukeState {                    // the viewer's side of one blast
-	bool water = false, reduced = false, fogged = false, lights = true, decals = true, shake = true, reduceMotion = false,
+	bool water = false, reduced = false, lights = true, decals = true, shake = true, reduceMotion = false,
 		unitHit = false;
 	NukeWave wave;
 };
@@ -104,7 +104,7 @@ struct NukePlanLayer { const NukeLayer* layer = nullptr; int32_t count = 0; bool
 struct NukePlan {
 	bool ok = false;                  // false: unknown variant
 	float scale = 1.0f, flashScale = 1.0f;
-	bool water = false, fogged = false, pulse = false;
+	bool water = false, pulse = false;
 	const NukeDecalSet* decals = nullptr;
 	const NukeLight* light = nullptr;
 	const NukeBodySet* bodies = nullptr;
@@ -142,6 +142,15 @@ NukeEmitted EmitNuke(const NukePlan& plan, const Core::Fx::Vec3& pos, float now,
 std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age);
 // a staged mesh body's scale `local` seconds after its t0 (port 21-037); a body without stages: k0, k0, 0
 NukeMeshScale MeshScaleAt(const NukeBody& b, float local);
+// PARITY (faf-re render/CDecalBuffer.cpp:200-225, 339-371, 376-460): the owner's side sees a mark (a decal made with an army) at once, unasked. Any
+// other side sees it from when it first has current vision of a part of the mark's rectangle, and keeps it from then on.
+constexpr float MARK_CELL = 32.0f;                // DESIGN: elmos between the points of the rectangle that are asked
+constexpr int MARK_POINTS = 16;                   // DESIGN: at most this many steps along a side
+using SeesPoint = std::function<bool(float x, float z)>;
+bool SeeMark(float x, float z, float radius, const SeesPoint& sees);
+// PARITY (faf-re entity/Entity.cpp:2153-2156, entity/UserEntity.cpp:837-857): a mesh body is a projectile. Its own side and allies see it
+// anywhere in the playable area, and not outside it; any other side only while it has vision, or water vision, of its place.
+bool BodyShown(bool own, bool playable, bool sees);
 // when the plan is over: the last body end (t0+life), or the decals' life if that is later; 0: neither
 float BodyEnds(const NukePlan& plan);
 

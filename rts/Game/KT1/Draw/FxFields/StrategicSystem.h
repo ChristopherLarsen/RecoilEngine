@@ -44,7 +44,7 @@ public:
 	// Lua
 	void Commander(const Core::Fx::CommanderBlast& m);
 	bool NoBlast(int unit) const { return removed.contains(unit); }
-	void Script(const std::string& variant, const Vec3& at);      // a script tree at an explosion
+	void Script(const std::string& variant, const Vec3& at, int allyTeam = -1);      // a script tree at an explosion
 	bool reduceMotion = false;
 	std::vector<Announcement> announcements;                      // for the HUD bridge, until taken
 	std::vector<BlastSound> sounds;
@@ -83,7 +83,11 @@ private:
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f; };
 	struct Turn { Core::Fx::MissileRedirected ev; float t0 = 0.0f; };
 	struct MapMark { float x = 0.0f, z = 0.0f, t0 = 0.0f; bool intercept = false; };
-	struct Blast { Vec3 at; float t0 = 0.0f, ends = 0.0f, scale = 1.0f; NukePlan plan; const NukeBodySet* bodies = nullptr; };
+	struct Blast { Vec3 at; float t0 = 0.0f, ends = 0.0f, scale = 1.0f; NukePlan plan; const NukeBodySet* bodies = nullptr;
+		int allyTeam = -1;                              // whose blast; -1: not known, so nobody's own
+		std::map<int, std::vector<bool>> marksSeen;     // per viewing ally team (FULL_VIEW: all), the marks it has seen
+	};
+	static constexpr int FULL_VIEW = -2;
 	struct Pool { KT1::FxDraw::ParticlePool pool; KT1::FxDraw::ParticleRenderer renderer; bool drawn = false, additive = false; };
 
 	template<class T> void Hear(void (StrategicRule::*fn)(const T&, int));
@@ -109,7 +113,9 @@ private:
 	void Fade(int step);
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
-	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team);
+	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team, int allyTeam);
+	int ViewerKey() const;                                        // of Blast::marksSeen
+	void LookAtMarks();
 	void PlayEffect(const std::string& name, const Vec3& at);
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);

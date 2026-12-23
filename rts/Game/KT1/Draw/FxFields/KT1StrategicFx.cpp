@@ -280,11 +280,11 @@ void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
 	m.ev.z = e.z;
 	const NukeWave wave = WaveOf(e.ringElmos, e.bands, e.spreadS, std::max(0.0f, Time(step) - Time(e.step)));
 	const bool fogged = !SeesPos(e.x, e.z, false) && who.allyTeam != m.ev.allyTeam;
-	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, fogged, wave, -1, -1);
+	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, fogged, wave, -1, -1, m.ev.allyTeam);
 }
 
 void StrategicRule::OnTacticalHit(const Core::Fx::StrategicTactical& m, int) {
-	if (SeesPos(m.x, m.z, false)) PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, false, {}, -1, -1);
+	if (SeesPos(m.x, m.z, false)) PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, false, {}, -1, -1, -1);
 }
 
 void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int step) {
@@ -434,6 +434,7 @@ void StrategicRule::Step(int step) {
 	waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(n));
 	StepStrategic(step);
 	Fade(step);
+	if (step % Core::Rate::Every(0.1f) == 0) LookAtMarks();   // PARITY: one look a tick, 0.1 s
 }
 
 void StrategicRule::ClearShake() {

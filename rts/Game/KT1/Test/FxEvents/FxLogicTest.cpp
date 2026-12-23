@@ -48,6 +48,7 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	Rig r;
 	r.AllRows();
 	FullWeapon(r);
+	r.world.units[3].allyTeam = 1;
 	r.Init();
 	OnExplosion(r.Env(7), {1, 3, {100.0f, 20.0f, 200.0f}});
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
@@ -73,6 +74,7 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	KT1_CHECK(r.Get<Blast>().cls == BlastClass::Artillery && r.Get<Blast>().faction == Faction::Grey);
 	KT1_CHECK_EQ(r.Get<Blast>().weaponDef, 1);
 	KT1_CHECK(r.Get<ScriptBlast>().tree == ScriptTree::ClsA);
+	KT1_CHECK_EQ(r.Get<ScriptBlast>().allyTeam, 1);
 	KT1_CHECK_EQ(r.Get<Impact>().owner, 3);
 }
 

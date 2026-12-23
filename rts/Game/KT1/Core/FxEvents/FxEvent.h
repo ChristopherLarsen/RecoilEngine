@@ -59,6 +59,7 @@ struct ScriptBlast {                    // [fx_script_blast] an impact whose loo
 	ScriptTree tree = ScriptTree::None;
 	int32_t weaponDef = -1;
 	Vec3 pos;
+	int32_t allyTeam = -1;              // the shooter's; -1: it is gone
 };
 
 struct DepthHit {                       // [fx_depth_hit] a depth-class explosion

@@ -103,10 +103,6 @@ KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced and fog each keep 
 	s.reduced = true;
 	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust "));
 	KT1_CHECK(p.layers[1].count == 4 && p.light == nullptr && !p.pulse);
-	s = {};
-	s.fogged = true;                    // unseen or off the map: every layer all the same (NUKE-UNSEEN)
-	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
-	KT1_CHECK(p.decals == nullptr && !p.pulse);
 	PlanNuke(c, "none", {}, p);
 	KT1_CHECK(!p.ok);
 }
@@ -201,10 +197,6 @@ KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any h
 	Planned(c, s, p);
 	KT1_CHECK(p.effect != nullptr);
 	s = {};
-	s.fogged = true;
-	Planned(c, s, p);
-	KT1_CHECK(p.effect != nullptr);                    // its emitters never ask either
-	s = {};
 	s.reduced = true;
 	Planned(c, s, p);
 	KT1_CHECK(p.ok && p.effect == nullptr);
@@ -213,19 +205,15 @@ KT1_CASE("NUKE-EFFECT", "a blast's own effect plays where it is seen, from any h
 	KT1_CHECK(p.effect != nullptr);
 }
 
-KT1_CASE("NUKE-UNSEEN", "a large blast nobody sees, or one off the map, throws the particles of a seen one; its marks and bodies wait for sight") {
-	const NukeConfig c = Set();
-	NukeState s;
-	NukePlan seen, unseen;
-	const std::string all = Planned(c, s, seen);
-	s.fogged = true;
-	KT1_CHECK_EQ(Planned(c, s, unseen), all);
-	NukeEmitted a, b;
-	const auto x = Emitted(seen, 12345.0f, a), y = Emitted(unseen, 12345.0f, b);
-	KT1_CHECK(!x.empty() && x.size() == y.size() && a.total == b.total);
-	for (size_t i = 0; i < x.size() && i < y.size(); ++i)
-		KT1_CHECK(x[i].pos.x == y[i].pos.x && x[i].vel.y == y[i].vel.y && x[i].birth == y[i].birth && x[i].life == y[i].life);
-	KT1_CHECK(seen.decals != nullptr && seen.bodies != nullptr && unseen.decals == nullptr && unseen.bodies == nullptr);
+KT1_CASE("NUKE-UNSEEN", "another side sees a mark once it has vision of any part of the mark's square") {
+	int asked = 0;
+	const auto none = [&](float, float) { ++asked; return false; };
+	KT1_CHECK(!SeeMark(1000.0f, 2000.0f, 300.0f, none) && asked > 1 && asked <= (MARK_POINTS + 1) * (MARK_POINTS + 1));
+	const auto east = [](float x, float) { return x >= 1290.0f; };          // the rim only, not the centre
+	KT1_CHECK(SeeMark(1000.0f, 2000.0f, 300.0f, east));
+	KT1_CHECK(!SeeMark(1000.0f, 2000.0f, 200.0f, east));
+	const auto corner = [](float x, float z) { return x <= 701.0f && z <= 1701.0f; };
+	KT1_CHECK(SeeMark(1000.0f, 2000.0f, 300.0f, corner));
 }
 
 KT1_CASE("NUKE-SEED", "the same seed gives the same particles, another seed others; the plan's count is emitted") {
@@ -293,7 +281,7 @@ KT1_CASE("NUKE-BODIES-GROW", "the dome grows over 0.94s and is gone at its life;
 	KT1_CHECK(big != nullptr && Near(big->radius, 1590.0f));
 }
 
-KT1_CASE("NUKE-BODIES-GATE", "water, fog and reduced keep the bodies; a height does not") {
+KT1_CASE("NUKE-BODIES-GATE", "water and reduced keep the bodies; a height does not. Own side: in the playable area; another: while it sees their place") {
 	const NukeConfig c = Set();
 	NukePlan p;
 	NukeState s;
@@ -302,10 +290,8 @@ KT1_CASE("NUKE-BODIES-GATE", "water, fog and reduced keep the bodies; a height d
 	s.water = true;
 	Planned(c, s, p);
 	KT1_CHECK(p.ok && p.bodies == nullptr && BodiesAt(p, 0.5f).empty());
-	s = {};
-	s.fogged = true;
-	Planned(c, s, p);
-	KT1_CHECK(p.bodies == nullptr);
+	KT1_CHECK(BodyShown(true, true, false) && !BodyShown(true, false, true));
+	KT1_CHECK(BodyShown(false, false, true) && !BodyShown(false, true, false));
 	s = {};
 	s.reduced = true;
 	Planned(c, s, p);
