@@ -701,6 +701,10 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 	if (clientSetup->isHost && !gameSetup->recordDemo)
 		wantDemo = false;
 
+	// KT1: the menu is a game of its own (mod option frontend); a visit to it is no match, so the Replays screen must not list it
+	if (const auto& options = gameSetup->GetModOptionsCont(); options.find("frontend") != options.end() && options.find("frontend")->second == "1")
+		wantDemo = false;
+
 	if (clientNet != nullptr && wantDemo) {
 		CDemoRecorder recorder = {gameSetup->mapName, gameSetup->modName, false};
 
