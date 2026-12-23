@@ -188,6 +188,8 @@ void CUnitDrawer::KillStatic(bool reload)
 	icons3DShader = nullptr;
 }
 
+static constexpr float KT1_CLOAK_ALPHA = 0.17f;   // KT1 DESIGN: the original's cloak skin alpha
+
 bool CUnitDrawer::ShouldDrawOpaqueUnit(CUnit* u, uint8_t thisPassMask)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1251,7 +1253,7 @@ void CUnitDrawerGLSL::DrawAlphaUnit(CUnit* unit, uint8_t thisPassMask) const
 	const unsigned short losStatus = unit->losStatus[gu->myAllyTeam];
 
 	if ((losStatus & LOS_INLOS) || gu->spectatingFullView) {
-		SetTeamColor(unit->team, unit->IsCloaked() ? 0.17f : IModelDrawerState::alphaValues.x);   // KT1 DESIGN: the original's cloak skin alpha
+		SetTeamColor(unit->team, unit->IsCloaked() ? KT1_CLOAK_ALPHA : IModelDrawerState::alphaValues.x);
 		DrawUnitTrans(unit, 0, 0, false, false);
 	}
 }
@@ -2081,7 +2083,7 @@ void CUnitDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, bool d
 
 	//some magical constant that equalizes alpha with GLSL drawer, the origin of this difference is unknown
 	modelDrawerState->SetColorMultiplier(0.6f);
-	modelDrawerState->SetTeamColor(0, IModelDrawerState::alphaValues.x); //teamID doesn't matter here
+	modelDrawerState->SetTeamColor(0, KT1_CLOAK_ALPHA); //teamID doesn't matter here; this pass holds cloaked units only (IsAlpha)
 	//main cloaked alpha pass
 	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
