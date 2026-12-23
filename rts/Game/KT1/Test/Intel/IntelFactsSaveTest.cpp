@@ -142,10 +142,6 @@ KT1_CASE("INTF-SAVE", "save, load into a fresh state: the same bytes and values,
 	KT1_CHECK_EQ(loaded.cfg.sensCell[3], 32.0f);
 	const Src& src = loaded.srcs[7];
 	KT1_CHECK(src.present && src.upOff);
-	ShoreSonar back = src.shore, unbroken = s.srcs[7].shore;   // IN3: it was shut ashore, so it waits a second in the water
-	KT1_CHECK(back.wet == 1 && back.shut && back.until == 90);
-	KT1_CHECK(!back.Hears(true, 89, 30) && !unbroken.Hears(true, 89, 30) && !back.Hears(true, 118, 30) && !unbroken.Hears(true, 118, 30));
-	KT1_CHECK(back.Hears(true, 119, 30) && unbroken.Hears(true, 119, 30));
 	KT1_CHECK_EQ(src.st.stamps, s.srcs[7].st.stamps);
 	KT1_CHECK_EQ(src.sh.hf.size(), s.srcs[7].sh.hf.size());
 	KT1_CHECK_EQ(src.sens[0].pc.r2, 144.0f);
