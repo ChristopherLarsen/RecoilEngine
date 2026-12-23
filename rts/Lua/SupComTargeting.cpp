@@ -302,7 +302,7 @@ bool Open(const CUnit* t) {
 	const auto& play = KT1::Core::TerrainTypes::PathBounds();
 	const bool inside = !play.bounded ||
 		(t->pos.x >= play.x0 && t->pos.x <= play.x1 && t->pos.z >= play.z0 && t->pos.z <= play.z1);
-	return KT1::Core::Targeting::OpenToPick(std::string_view(SupComLayer::Name(*t)) == "air", attached, t->beingBuilt, inside);
+	return KT1::Core::Targeting::OpenToPick(SupComLayer::PickedAsAir(*t), attached, t->beingBuilt, inside);
 }
 
 int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {

@@ -1300,7 +1300,7 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 				if (!modInfo.targetableTransportedUnits)
 					return false;
 				// KT1 parity (RR-20): a gun passes over a rider by itself only in the air layer or under construction
-				if (!trg.isUserTarget && !KT1::Core::Targeting::RiderOpen(std::string_view(SupComLayer::Name(*trg.unit)) == "air", trg.unit->beingBuilt))
+				if (!trg.isUserTarget && !KT1::Core::Targeting::RiderOpen(SupComLayer::PickedAsAir(*trg.unit), trg.unit->beingBuilt))
 					return false;
 				// the transportee might be "hidden" below terrain, in which case we can't target it
 				if (trg.unit->pos.y < CGround::GetHeightReal(trg.unit->pos.x, trg.unit->pos.z))

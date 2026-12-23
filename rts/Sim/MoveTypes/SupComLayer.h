@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Game/KT1/Core/Move/LayerTransition.h"
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 #include "Map/Ground.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
@@ -32,6 +33,13 @@ inline const char* Name(const CUnit& unit) {
 		return air != nullptr ? AirName(*air) : "air";
 	}
 	return StaticName(unit);
+}
+
+// the layer a gun's own choice goes by (RR-20). PARITY:lua/sim/Unit.lua:3399 a unit aboard has its transport's layer
+inline bool PickedAsAir(const CUnit& unit) {
+	const CUnit* carrier = &unit;
+	while (carrier->GetTransporter() != nullptr) carrier = carrier->GetTransporter();
+	return KT1::Core::Targeting::PickLayerAir(std::string_view(Name(unit)) == "air", carrier != &unit, std::string_view(Name(*carrier)) == "air");
 }
 
 } // namespace SupComLayer
