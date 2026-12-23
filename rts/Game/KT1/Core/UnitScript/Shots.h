@@ -23,6 +23,7 @@ struct ShotDef {
 	float cost = 0;         // shot_cost_energy
 	float pulse = 0;        // beam_on_time or beam_duration, seconds
 	float period = 0;       // beam_period, seconds
+	float clock = 0;        // fire_period, seconds: the original fire clock's turn
 	bool again = false;     // the charge repeats before every salvo (SPC-015)
 	bool unpack = false;
 	bool unpacksMoving = false;   // PARITY: WeaponUnpacks without NeedUnpack (DALK003, DSLK004): deploys, fires on the move
@@ -36,7 +37,8 @@ struct ShotState {
 	int32_t chargeTarget = NO_TARGET, readyAt = UNSET;
 	bool windSent = false;
 	int32_t cycle = UNSET;       // the frame a pulsed beam last left
-	int32_t pulseTarget = NO_TARGET, paidCycle = UNSET;   // not read any more; saved games hold them
+	int32_t waitUntil = UNSET;   // a refused shot: not asked again before this frame
+	int32_t pulseTarget = NO_TARGET;   // not read any more; saved games hold it
 	int32_t cstart = UNSET, ctarget = NO_TARGET, cseen = UNSET;   // aim.lua: the charge the probes and the glow show
 	float deploy = 0;                                                // aim.lua R7: 0 packed, 1 ready
 	int32_t shots = 0;       // fired so far, the one leaving now included
@@ -50,6 +52,7 @@ struct ShotWorld {
 	virtual void Wind(float progress) = 0;    // look only
 	virtual bool Fire() = 0;                  // ECO-018 R3: the shot's energy is complete
 	virtual bool Pay(float energy) = 0;       // without the charge rule: at once from the store
+	virtual float Speed() { return 1; }       // the unit's reload speed (adjacency)
 };
 
 // 06-019: a weapon that must unpack fires only from a unit standing still
@@ -93,6 +96,11 @@ inline bool ReloadProgress(int remaining, int baseFrames, float speed, float& do
 	return true;
 }
 
+// a time of the weapon's in frames, as its reload runs (CWeapon::UpdateFire)
+inline int ClockFrames(float seconds, int fps, float speed) {
+	return std::max(1, static_cast<int>(PeriodFrames(seconds * fps, true) / (speed > 0 ? speed : 1.0f)));
+}
+
 // m3_unit.lua Block after the hold fire and minimum range tests; true: no shot
 inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
 	if (d.charge > 0) {
@@ -106,13 +114,21 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 	}
 	// CMB-013 R4: a pulsed beam is on for the pulse once a period, and pays once for it
 	// PARITY:RE CFireWeaponTask::Execute: the fire clock runs from the shot that left. A beam that another weapon's salvo held up (the
-	// unit's Busy flag) or that waited for its energy fires as soon as it may and counts its period from there. The clock belongs to the
-	// weapon: a new target does not restart it (UnitWeapon::SetTarget only wakes the task), and a burning beam turns to it
-	if (d.pulse > 0 && s.cycle != UNSET && f - s.cycle < PeriodFrames(d.period * fps, true)) {
+	// unit's Busy flag) fires as soon as it may and counts its period from there. The clock belongs to the weapon: a new target does not
+	// restart it (UnitWeapon::SetTarget only wakes the task), and a burning beam turns to it
+	if (d.pulse > 0 && s.cycle != UNSET && f - s.cycle < ClockFrames(d.period, fps, w.Speed())) {
 		constexpr float SLACK = 1e-6f;   // DESIGN: m3_unit.lua's rounding slack
 		return f - s.cycle >= d.pulse * fps - SLACK;
 	}
-	if (d.cost > 0 && !(w.HasCharge() ? w.Fire() : w.Pay(d.cost))) return true;
+	if (d.cost > 0) {
+		// PARITY:RE CFireWeaponTask::Execute sets the clock after every UnitWeapon::Fire, also when the script's OnFire turns the call down
+		// because the energy is not complete: a refused shot costs a whole turn of the clock. A gun that waits for energy is not Busy
+		if (f < s.waitUntil) return true;
+		if (!(w.HasCharge() ? w.Fire() : w.Pay(d.cost))) {
+			if (d.clock > 0) s.waitUntil = f + ClockFrames(d.clock, fps, w.Speed());
+			return true;
+		}
+	}
 	if (d.pulse > 0) s.cycle = f;
 	return false;
 }

@@ -19,7 +19,7 @@ constexpr uint32_t VERSION = 10;       // DESIGN: bump when what Pack writes cha
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {
-	a.I(s.chargeTarget); a.I(s.readyAt); a.B(s.windSent); a.I(s.pulseTarget); a.I(s.cycle); a.I(s.paidCycle);
+	a.I(s.chargeTarget); a.I(s.readyAt); a.B(s.windSent); a.I(s.pulseTarget); a.I(s.cycle); a.I(s.waitUntil);
 	a.I(s.cstart); a.I(s.ctarget); a.I(s.cseen); a.F(s.deploy); a.I(s.shots);
 }
 struct Out {

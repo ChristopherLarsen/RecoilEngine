@@ -40,6 +40,8 @@ struct World final : ShotWorld {
 	bool HasCharge() override { return charge; }
 	void Wind(float p) override { wound = p; }
 	bool Fire() override { fired += full ? 1 : 0; return full; }
+	float speed = 1;
+	float Speed() override { return speed; }
 	bool Pay(float e) override { if (rich) paid += e; return rich; }
 };
 } // namespace
@@ -204,10 +206,10 @@ KT1_CASE("UNITSCRIPT-RELOAD-CLOCK", "22-007/06-018: the animation clock and HUD 
 	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done));
 }
 
-KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: a pulse pays once, whatever it turns to; one that cannot pay spends no period") {
+KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: a pulse pays once, whatever it turns to; one that cannot pay waits a whole period") {
 	ShotDef d;
 	d.pulse = 0.5f;
-	d.period = 2;
+	d.period = d.clock = 2;
 	d.cost = 5;
 	ShotState s;
 	World w;
@@ -218,15 +220,37 @@ KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: a pulse pays once, whatever it turn
 	KT1_CHECK(Block(d, s, 2, 15, 10, w) && Block(d, s, 2, 29, 10, w));
 	KT1_CHECK(Block(d, s, 2, 30, 10, w) && w.paid == 5);       // due, and the store is empty
 	w.rich = true;
-	KT1_CHECK(!Block(d, s, 2, 40, 10, w) && w.paid == 10);     // paid later than a pulse: at once, not at 50
-	KT1_CHECK(Block(d, s, 2, 59, 10, w) && w.paid == 10);      // and the period runs from there
+	KT1_CHECK(Block(d, s, 2, 31, 10, w) && Block(d, s, 2, 49, 10, w) && w.paid == 5);   // the refused call took a turn of the clock
+	KT1_CHECK(!Block(d, s, 2, 50, 10, w) && w.paid == 10);
+	KT1_CHECK(Block(d, s, 2, 69, 10, w) && w.paid == 10);
 	w.charge = true;
 	w.full = false;
-	KT1_CHECK(Block(d, s, 3, 60, 10, w) && w.fired == 0);
+	KT1_CHECK(Block(d, s, 3, 70, 10, w) && w.fired == 0);
 	w.full = true;
-	KT1_CHECK(!Block(d, s, 3, 66, 10, w) && w.fired == 1);
-	KT1_CHECK(!Block(d, s, 4, 67, 10, w) && w.fired == 1);
-	KT1_CHECK(Block(d, s, 4, 85, 10, w) && !Block(d, s, 4, 86, 10, w) && w.fired == 2);
+	KT1_CHECK(Block(d, s, 3, 89, 10, w) && w.fired == 0);
+	KT1_CHECK(!Block(d, s, 3, 90, 10, w) && w.fired == 1);
+	KT1_CHECK(!Block(d, s, 4, 91, 10, w) && w.fired == 1);
+	KT1_CHECK(Block(d, s, 4, 109, 10, w) && !Block(d, s, 4, 110, 10, w) && w.fired == 2);
+}
+
+KT1_CASE("UNITSCRIPT-ENERGY-REFUSED", "a gun asked before its energy is complete is asked again one turn of its fire clock later") {
+	ShotDef d;
+	d.cost = 16000;   // T3-ARTY-A: 399 frames a turn
+	d.clock = 13.3f;
+	ShotState s;
+	World w;
+	w.charge = true;
+	KT1_CHECK(!Block(d, s, 1, 100, 30, w) && w.fired == 1);
+	w.full = false;
+	KT1_CHECK(Block(d, s, 1, 499, 30, w) && Block(d, s, 1, 898, 30, w));
+	w.full = true;                                                            // complete 32 s after the shot
+	KT1_CHECK(Block(d, s, 1, 1060, 30, w) && Block(d, s, 2, 1296, 30, w) && w.fired == 1);
+	KT1_CHECK(!Block(d, s, 2, 1297, 30, w) && w.fired == 2);                  // 39.9 s
+	w.full = false;
+	w.speed = 2;                                                              // a rate of fire bonus shortens the turn
+	KT1_CHECK(Block(d, s, 2, 1496, 30, w));
+	w.full = true;
+	KT1_CHECK(Block(d, s, 2, 1694, 30, w) && !Block(d, s, 2, 1695, 30, w));
 }
 
 KT1_CASE("UNITSCRIPT-BEAM-TARGET", "a new target does not restart a pulsed beam's period") {

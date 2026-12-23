@@ -42,6 +42,7 @@ struct World final : US::ShotWorld {
 	}
 	bool Fire() override { return KT1::TimedRules::ChargeFire(unit->id, weapon + 1); }
 	bool Pay(float energy) override { return teamHandler.Team(unit->team)->UseResources({0.0f, energy}); }
+	float Speed() override { return unit->reloadSpeed; }
 	const CUnit* unit;
 	int weapon;
 };
