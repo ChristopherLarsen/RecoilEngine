@@ -452,6 +452,7 @@ void UDPConnection::Update()
 			asio::error_code err;
 
 			const size_t bytesReceived = mySocket->receive_from(asio::buffer(recvBuffer), udpEndPoint, msgFlags, err);
+			if (letters != nullptr && letters(udpEndPoint, recvBuffer.data(), bytesReceived, err)) continue; // KT1 hook: HostLeaves
 
 			if (CheckErrorCode(err))
 				break;

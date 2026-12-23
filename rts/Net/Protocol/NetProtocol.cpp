@@ -7,6 +7,7 @@
 #include "NetProtocol.h"
 #include "Game/ClientSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
 // #include "System/Net/LocalConnection.h"
@@ -41,6 +42,7 @@ CNetProtocol::~CNetProtocol()
 	// client
 	Send(CBaseNetProtocol::Get().SendQuit(__func__));
 	Close(true);
+	KT1::HostLeaves::Client::Stop(); // KT1 hook: HostLeaves
 
 	LOG("[NetProto::%s] %s",__func__, serverConnPtr->Statistics().c_str());
 
@@ -58,12 +60,14 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 	serverConnPtr->Unmute();
 	serverConnPtr->SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, clientVersion, clientPlatform, globalConfig.networkLossFactor));
 	serverConnPtr->Flush(true);
+	KT1::HostLeaves::Client::Start(*this, clientSetup, clientVersion, clientPlatform); // KT1 hook: HostLeaves
 
 	LOG("[NetProto::%s] connecting to IP %s on port %i using name %s", __func__, clientSetup->hostIP.c_str(), clientSetup->hostPort, userName.c_str());
 }
 
 void CNetProtocol::InitLocalClient()
 {
+	KT1::HostLeaves::Client::Stop(); // KT1 hook: HostLeaves
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
 
@@ -105,6 +109,7 @@ std::shared_ptr<const netcode::RawPacket> CNetProtocol::Peek(unsigned ahead) con
 {
 	// not called while client is loading
 	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	if (KT1::HostLeaves::Client::Halted()) return {}; // KT1 hook: HostLeaves
 	return serverConnPtr->Peek(ahead);
 }
 
@@ -129,7 +134,7 @@ float CNetProtocol::GetPacketTime(int frameNum) const
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::GetData(int frameNum)
 {
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
-	std::shared_ptr<const netcode::RawPacket> ret = serverConnPtr->GetData();
+	std::shared_ptr<const netcode::RawPacket> ret = KT1::HostLeaves::Client::Next(*serverConnPtr); // KT1 hook: HostLeaves (was: serverConnPtr->GetData())
 
 	if (ret == nullptr)
 		return ret;
@@ -147,6 +152,7 @@ void CNetProtocol::Send(const netcode::RawPacket* pkt) { Send(std::shared_ptr<co
 void CNetProtocol::Send(std::shared_ptr<const netcode::RawPacket> pkt)
 {
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	if (!KT1::HostLeaves::Client::Sent(*pkt)) return; // KT1 hook: HostLeaves
 	serverConnPtr->SendData(pkt);
 }
 
@@ -168,6 +174,7 @@ void CNetProtocol::Update()
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 
 	serverConnPtr->Update();
+	KT1::HostLeaves::Client::Update(*this, false); // KT1 hook: HostLeaves
 }
 
 void CNetProtocol::Close(bool flush)

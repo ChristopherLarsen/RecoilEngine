@@ -22,8 +22,6 @@
 
 namespace KT1::Core::HostLeaves {
 
-namespace Type { constexpr uint8_t HOSTLINE = 79; }   // ours; the engine's own end at 78 (Net/Protocol/NetMessageTypes.h)
-
 class Writer {
 public:
 	template<std::integral T> Writer& Put(T value) {

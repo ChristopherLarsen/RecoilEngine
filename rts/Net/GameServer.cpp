@@ -26,6 +26,7 @@
 #include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: MatchGuard (host speed shortcuts)
 #include <charconv>
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
+#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #ifndef DEDICATED
 #include "Game/IVideoCapturing.h"
 #endif
@@ -184,7 +185,9 @@ void CGameServer::Initialize()
 	// start network
 	int serverPort = myClientSetup->hostPort;
 
-	if (!myGameSetup->onlyLocal) {
+	if (KT1::HostLeaves::Door::Taking()) { // KT1 hook: HostLeaves
+		udpListener = KT1::HostLeaves::Door::Listener();
+	} else if (!myGameSetup->onlyLocal) {
 		try {
 			udpListener.reset(new netcode::UDPListener(myClientSetup->hostPort, myClientSetup->hostIP));
 		} catch (const port_in_use_error&) {
@@ -284,7 +287,7 @@ void CGameServer::Initialize()
 		std::sort(commandBlacklist.begin(), commandBlacklist.end());
 	}
 
-	if (configHandler->GetBool("ServerRecordDemos") && myGameDataPacket != nullptr) {
+	if (configHandler->GetBool("ServerRecordDemos") && myGameDataPacket != nullptr && !KT1::HostLeaves::Door::Taking()) { // KT1 hook: HostLeaves (it would lack the start)
 		demoRecorder.reset(new CDemoRecorder(myGameSetup->mapName, myGameSetup->modName, true));
 		demoRecorder->WriteSetupText(myGameData->GetSetupText());
 		demoRecorder->SaveToDemo(myGameDataPacket->data, myGameDataPacket->length, GetDemoTime());
@@ -296,6 +299,7 @@ void CGameServer::Initialize()
 	lastNewFrameTick = spring_gettime();
 	lastBandwidthUpdate = spring_gettime();
 
+	KT1::HostLeaves::Door::Begin(*this); // KT1 hook: HostLeaves
 	thread = spring::thread(std::bind(&CGameServer::UpdateLoop, this));
 
 	LOG("%s: thread affinity %x", __func__, Threading::GetAffinity());
@@ -305,7 +309,7 @@ void CGameServer::Initialize()
 	// Set single precision floating point math.
 	streflop::streflop_init<streflop::Simple>();
 
-	if (!demoReader) {
+	if (!demoReader && !KT1::HostLeaves::Door::Taking()) { // KT1 hook: HostLeaves
 		GenerateAndSendGameID();
 		if (myGameSetup->fixedRNGSeed == 0) {
 			rng.Seed(gameID.intArray[0] ^ gameID.intArray[1] ^ gameID.intArray[2] ^ gameID.intArray[3]);
@@ -847,6 +851,7 @@ void CGameServer::Update()
 
 	gameTime += tdif;
 	lastUpdate = spring_gettime();
+	KT1::HostLeaves::Door::Update(*this); // KT1 hook: HostLeaves
 
 	if (!isPaused && gameHasStarted) {
 		// if we are not playing a demo, or have no local client, or the
@@ -2077,6 +2082,7 @@ void CGameServer::HandleConnectionAttempts()
 				throw netcode::UnpackPacketException("Packet too short (data: " + pkts + ")");
 			}
 
+			if (KT1::HostLeaves::Door::Join(*this, *packet)) continue; // KT1 hook: HostLeaves
 			if (packet->data[0] != NETMSG_ATTEMPTCONNECT)
 				throw netcode::UnpackPacketException("Invalid message ID");
 
@@ -3029,6 +3035,7 @@ void CGameServer::UpdateLoop()
 
 		LOG("%s: thread affinity %x", __func__, Threading::GetAffinity());
 
+		KT1::HostLeaves::Door::Leaving(*this); // KT1 hook: HostLeaves
 		Broadcast(CBaseNetProtocol::Get().SendQuit("Server shutdown"));
 
 		// this is to make sure the Flush has any effect at all (we don't want a forced flush)
@@ -3184,6 +3191,7 @@ bool CGameServer::CheckPlayerPassword(const int playerNum, const std::string& pw
 {
 	if (playerNum >= players.size()) // new player
 		return true;
+	if (!KT1::HostLeaves::Door::Fits(playerNum, players[playerNum].name, pw)) return false; // KT1 hook: HostLeaves
 
 	const auto& opts = players[playerNum].GetAllValues();
 	const auto it = opts.find("password");

@@ -18,7 +18,7 @@
 
 namespace KT1::Core::HostLeaves {
 
-struct PlayerState { int32_t team = 0; bool watches = false, here = false; };
+struct PlayerState { int32_t team = 0; bool watches = false, here = false, gone = false; };   // gone: everyone has been told that this player left
 struct TeamState { int32_t leader = -1; bool active = false; };
 struct ComputerState { int32_t team = 0, runBy = -1; bool reloading = false; };
 
@@ -32,8 +32,8 @@ public:
 		if (m.empty() || !Listed(m[0])) return;
 		at = at.Next(m);
 		switch (m[0]) {
-			case PLAYERNAME: if (Player(m, 2)) players[m[2]].here = true; break;
-			case PLAYERLEFT: if (Player(m, 1)) players[m[1]].here = false; break;
+			case PLAYERNAME: if (Player(m, 2)) Here(players[m[2]], true); break;
+			case PLAYERLEFT: if (Player(m, 1)) Here(players[m[1]], false); break;
 			case PAUSE: if (m.size() > 2) { paused = m[2] != 0; pausedBy = m[1]; } break;
 			case USER_SPEED: Float(m, 2, userSpeed); break;
 			case INTERNAL_SPEED: Float(m, 1, innerSpeed); break;
@@ -41,7 +41,7 @@ public:
 			case CREATE_NEWPLAYER:
 				if (m.size() <= NEW_TEAM) break;
 				if (players.size() <= m[NEW_PLAYER]) players.resize(m[NEW_PLAYER] + 1);
-				players[m[NEW_PLAYER]] = {m[NEW_TEAM], m[NEW_WATCHES] != 0, false};
+				players[m[NEW_PLAYER]] = {m[NEW_TEAM], m[NEW_WATCHES] != 0};
 				break;
 			case AI_CREATED:
 				if (m.size() <= 4 || m[4] >= teams.size()) break;
@@ -66,10 +66,12 @@ private:
 	// takes two bytes; that of PLAYERNAME and AI_CREATED takes one
 	static constexpr uint8_t PLAYERNAME = 6, PAUSE = 13, USER_SPEED = 19, INTERNAL_SPEED = 20, PLAYERLEFT = 39, TEAM = 51,
 		AI_CREATED = 70, AI_STATE_CHANGED = 71, CREATE_NEWPLAYER = 75;
+	// KT1 lint: allow frame-literal the number of a state, not of steps
 	static constexpr uint8_t GIVE_ALL = 1, RESIGN = 2, JOIN = 3, TEAM_DIED = 4, RELOADING = 30, DEAD = 60;
 	static constexpr std::size_t NEW_PLAYER = 3, NEW_WATCHES = 4, NEW_TEAM = 5;
 
 	bool Player(Bytes m, std::size_t byte) const { return m.size() > byte && m[byte] < players.size(); }
+	static void Here(PlayerState& p, bool here) { p.here = here; p.gone = !here; }
 	static void Float(Bytes m, std::size_t byte, float& out) {
 		if (m.size() >= byte + sizeof(float)) std::memcpy(&out, m.data() + byte, sizeof(float));
 	}

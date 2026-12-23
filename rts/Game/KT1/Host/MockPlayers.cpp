@@ -57,6 +57,7 @@ State& Get() {
 	s.mode = CM::ModeOf(MatchFacts::Option("mp_mock"));
 	s.metered = s.mode != CM::Mode::Off || MatchFacts::Option("mp_meter") == "1";
 	s.planted = CM::PlantedOf(MatchFacts::Option("mp_desync"));
+	s.leaves = CM::PlantedOf(MatchFacts::Option("mp_leave"));
 	s.endFrame = std::atoi(MatchFacts::Option("mp_frames").c_str());
 	if (const auto quit = MatchFacts::Option("mp_quit"); !quit.empty()) s.quitAfterMs = std::atoi(quit.c_str()) * SECOND_MS;
 	s.lastPing = s.lastLine = Now();
@@ -113,6 +114,7 @@ void Line(State& s, int64_t now) {
 	const float seconds = static_cast<float>(now - s.lastLine) / static_cast<float>(SECOND_MS);
 	const auto* link = clientNet->GetServerConnection();
 	const auto net = link == nullptr ? s.net : link->GetCounters();
+	if (net.bytesReceived < s.net.bytesReceived) s.net = {};   // a new line: the host has changed
 	const auto Rate = [seconds](unsigned a, unsigned b) { return static_cast<float>(a - b) / seconds; };
 	const int64_t oldest = s.clock.OldestSince();
 	LOG("[MPNET] f=%d p=%d team=%d spec=%d ping=%.0f/%.0f/%.0f up=%.0f down=%.0f pkup=%.0f pkdown=%.0f resent=%u dropped=%u"
@@ -173,6 +175,10 @@ void StepEnd(int frame, float stepMs) {
 	if (frame == s.planted.frame && playerHandler.Player(gu->myPlayerNum)->name == s.planted.player) {
 		LOG("[MPNET] PLANTED f=%d p=%d", frame, gu->myPlayerNum);
 		gsRNG.NextInt();
+	}
+	if (frame == s.leaves.frame && playerHandler.Player(gu->myPlayerNum)->name == s.leaves.player && SpringVersion::IsHeadless()) {
+		LOG("[MPNET] LEAVE f=%d p=%d", frame, gu->myPlayerNum);
+		gu->globalQuit = true;
 	}
 	if (s.endFrame > 0 && frame == s.endFrame) End(s, "frames", "-");
 }

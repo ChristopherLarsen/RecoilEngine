@@ -11,6 +11,7 @@
 //   mp_frames=<step>        the harness's match ends at this step
 //   mp_quit=<seconds>       a headless process leaves this long after the end of the match
 //   mp_desync=<step>:<name> this player's process draws one extra random number at this step: a real difference, to prove the check
+//   mp_leave=<step>:<name>  this player leaves the match at this step, as one who quits does (HostLeaves, when it is the host)
 //
 // Synced: Plays and Give answer the same on every client. All else only reads the match.
 

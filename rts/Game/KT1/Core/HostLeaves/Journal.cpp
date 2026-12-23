@@ -13,9 +13,9 @@ namespace {
 
 constexpr std::size_t BLOCK = 65536;      // DESIGN: bytes of one block, so that the list grows without being copied
 constexpr int32_t MARK_STEPS = 300;       // DESIGN: a mark every 300 steps, so that a place is found without reading it all
-constexpr uint8_t MORE = 0x80, LOW = 0x7f;
-constexpr int BITS = 7;
-constexpr std::size_t LENGTH_BYTES = 5;   // of a 32-bit length
+constexpr uint8_t MORE = 0x80, LOW = 0x7f;   // DESIGN: a length is written seven bits a byte
+constexpr int BITS = 7;                       // DESIGN: as above
+constexpr std::size_t LENGTH_BYTES = 5;       // DESIGN: of a 32-bit length
 
 } // namespace
 
@@ -23,7 +23,7 @@ bool Listed(uint8_t type) {
 	switch (type) {
 		// to one player: greetings, refusals, answers and private lines
 		case Type::QUIT: case Type::SETPLAYERNUM: case Type::GAMEDATA: case Type::SYSTEMMSG: case Type::ATTEMPTCONNECT:
-		case Type::REJECT_CONNECT: case Type::GAME_FRAME_PROGRESS: case Type::PING:
+		case Type::REJECT_CONNECT: case Type::GAME_FRAME_PROGRESS: case Type::PING: case Type::HOSTLINE:
 		// figures: load, ping, state checksums, a player's PC
 		case Type::CPU_USAGE: case Type::PLAYERINFO: case Type::SYNCRESPONSE: case Type::CLIENTDATA:
 			return false;

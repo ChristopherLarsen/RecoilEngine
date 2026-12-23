@@ -21,6 +21,7 @@ namespace Type {
 	constexpr uint8_t KEYFRAME = 1, NEWFRAME = 2, QUIT = 3, STARTPLAYING = 4, SETPLAYERNUM = 5, PLAYERNAME = 6, GAMEID = 9,
 		PATH_CHECKSUM = 10, COMMAND = 11, SELECT = 12, AICOMMAND = 14, AICOMMANDS = 15, AISHARE = 16, CPU_USAGE = 21, SYNCRESPONSE = 33,
 		SYSTEMMSG = 35, STARTPOS = 36, PLAYERINFO = 38, LUAMSG = 50, GAMEDATA = 52, CCOMMAND = 54, CLIENTDATA = 61, ATTEMPTCONNECT = 65, REJECT_CONNECT = 66, GAME_FRAME_PROGRESS = 77, PING = 78;
+	constexpr uint8_t HOSTLINE = 79;   // ours (Wire.h); the engine's own end at 78
 }
 
 // Whether a message is part of the list. Not: what the host may send to one player only (the lists would differ), and figures

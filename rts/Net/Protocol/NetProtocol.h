@@ -11,6 +11,7 @@
 
 class ClientSetup;
 class CDemoRecorder;
+namespace KT1::HostLeaves { struct Client; }
 
 namespace netcode
 {
@@ -28,6 +29,7 @@ namespace netcode
 */
 class CNetProtocol
 {
+	friend struct KT1::HostLeaves::Client; // KT1 hook: HostLeaves (changes the line when the host changes)
 public:
 	CNetProtocol();
 	~CNetProtocol();

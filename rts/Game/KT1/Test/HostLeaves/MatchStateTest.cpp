@@ -33,7 +33,7 @@ KT1_CASE("HOSTLEAVES-STATE", "step, pause, speed and who is here come out of the
 	s.Read(WithFloat({20}, 1.5f));
 	KT1_CHECK(!s.paused && s.userSpeed == 2.5f && s.innerSpeed == 1.5f);
 	s.Read(Message{39, 0, 1});
-	KT1_CHECK(!s.players[0].here && s.players[1].here && !s.players[0].watches);
+	KT1_CHECK(!s.players[0].here && s.players[0].gone && s.players[1].here && !s.players[1].gone && !s.players[0].watches);
 	s.Read(Message{75, 8, 0, 4, 1, 0, 'x', 0});
 	KT1_CHECK(s.players.size() == 5 && s.players[4].watches && !s.players[4].here);
 }
