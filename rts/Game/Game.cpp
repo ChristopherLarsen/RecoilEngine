@@ -1961,7 +1961,7 @@ void CGame::SimFrame() {
 				KT1::Phases::Run(KT1::Core::SimHost::Phase::FrameStart, gs->frameNum); // KT1 hook: SimHost
 			}
 			{
-				Slice timer(KT1::StepCosts::LuaFrame);
+				Slice timer(KT1::StepCosts::Listeners);
 				eventHandler.GameFrame(gs->frameNum);
 			}
 			{
