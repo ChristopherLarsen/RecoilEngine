@@ -697,20 +697,25 @@ static bool HasFollower(Actor& a, UnitId unit, uint32_t orderTag) {
 	return i + 1 < queue.size() && !queue[i + 1].internal;
 }
 
-// The guard's repair of `target` becomes the one step in front of the guard. BuilderCAI::ExecuteGuard can have put its own
-// repair there first: the same target's is adopted (L20866: the guarded builder; L20908: the site in a guarded factory),
-// another target's goes, and comes back by itself when the guard is in front again.
-static void TakeRepair(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId target) {
+// BuilderCAI::ExecuteGuard can have put its own repair of `target` in front of the guard first: that one is adopted (L20866:
+// the guarded builder; L20908: the site in a guarded factory).
+static bool AdoptRepair(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId target) {
 	OrderView front;
-	if (Front(a, unit, front)) {
-		if (IsOwnEntry(a.state.own[slot], front)) {
-			RemoveOne(a, unit, front.tag);
-		} else if (front.internal && front.kind == CommandKind::Repair && front.numParams == 1
-		           && front.params[0] == static_cast<float>(target)) {
-			a.state.own[slot] = {front.tag, OwnKind::Repair, target};
-			return;
-		}
-	}
+	if (!Front(a, unit, front) || IsOwnEntry(a.state.own[slot], front) || !front.internal
+	    || front.kind != CommandKind::Repair || front.numParams != 1 || front.params[0] != static_cast<float>(target))
+		return false;
+	a.state.own[slot] = {front.tag, OwnKind::Repair, target};
+	return true;
+}
+
+// The guard's repair of `target` becomes the one step in front of the guard. The engine's own of another target goes, and
+// comes back by itself when the guard is in front again.
+static void TakeRepair(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId target) {
+	if (AdoptRepair(a, unit, slot, target))
+		return;
+	OrderView front;
+	if (Front(a, unit, front) && IsOwnEntry(a.state.own[slot], front))
+		RemoveOne(a, unit, front.tag);
 	InsertOnUnit(a, unit, CommandKind::Repair, target, OwnKind::Repair, target);
 	std::vector<OrderView>& queue = a.scratch.guard;
 	a.port.Queue(unit, GUARD_READ, queue);
@@ -806,7 +811,13 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 			return;
 		}
 		// PARITY:BP3a faf-re CUnitGuardTask.cpp:1377-1436: a guard of a unit serves that unit alone; the search for other work
-		// around (:1438-1524) belongs to a guard order on a spot
+		// around (:1438-1524) belongs to a guard order on a spot. What the charge is building is part of serving it
+		// (:1407-1416): the engine's own repair of that site is adopted, and nothing is inserted here
+		if (const UnitId site = a.port.Building(guarded); site != NO_UNIT && AdoptRepair(a, unit, slot, site)) {
+			a.state.guardRepair[slot] = NO_UNIT;   // it builds; it does not mend its charge
+			SetShield(a, unit, slot, NO_UNIT);
+			return;
+		}
 		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
 		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);
 	}
