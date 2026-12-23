@@ -698,7 +698,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		const bool cmd = CommandUnit(*u->unitDef);
 		const bool keepKind = how == "partial" ? RL::PartialHandover(u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), cmd) : !wall && !cmd;
 		if (to == -2 || (!temporary && (p.share || how == "civilian") && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
-			Doors::Kill(*u, false, true);
+			Doors::Kill(*u, false, false);                      // PARITY: lua/SimUtils.lua KillUnits: killed, with blast, sound and wreck
 			continue;
 		}
 		const int32_t recipient = ranked.empty() ? to : RL::RecipientWithRoom(ranked, [&](int32_t candidate) {
@@ -712,7 +712,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		}
 		if (recipient < 0) {   // destroy only the surplus that no eligible army can accept
 			if (u->beingBuilt) Wrecks::Refund(Doors::Now(), id);
-			Doors::Kill(*u, false, true);
+			Doors::Kill(*u, false, false);   // PARITY: lua/SimUtils.lua KillRemaining
 			over++;
 			continue;
 		}

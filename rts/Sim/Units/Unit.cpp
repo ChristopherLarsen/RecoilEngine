@@ -529,6 +529,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	removedNotKilled = KT1::Core::Lifecycle::RemovedNotKilled(reclaimed, weaponDefID,
 		-CSolidObject::DAMAGE_NEGATIVE_HEALTH, -CSolidObject::DAMAGE_SELFD_EXPIRED); // KT1 hook: DS-000180
+	goesQuietly = KT1::Core::Lifecycle::GoesQuietly(removedNotKilled, weaponDefID, -CSolidObject::DAMAGE_FACTORY_KILLED);
 
 	// KT1 hook: ordinary damage and forced kills must settle the same job before STOP clears it.
 	if (auto* fac = dynamic_cast<CFactory*>(this)) {
@@ -3154,6 +3155,7 @@ CR_REG_METADATA(CUnit, (
 
 	CR_MEMBER(isDead),
 	CR_MEMBER(removedNotKilled),
+	CR_MEMBER(goesQuietly),
 	CR_MEMBER(fallSpeed),
 
 	CR_MEMBER(flankingBonusMode),
