@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudSession/Controls.h"
+#include "Game/KT1/Core/HudSession/LineKeeper.h"
 #include "Game/KT1/Core/HudSession/PaceRule.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 
@@ -165,6 +166,23 @@ KT1_CASE("HUD-EJECT-MIDGAME", "rr-046, rr-host-leaves: figures that start empty 
 	KT1_CHECK(fresh.ReportPing(5, 600000, true, 5000) < 5000);   // far behind, but not silent for as long as we know
 	KT1_CHECK(!fresh.Silent(5, 5004) && fresh.Silent(5, 5005));
 	KT1_CHECK(!fresh.Vote(1, 5, {1, 2, 3}).passed && fresh.Vote(2, 5, {1, 2, 3}).passed);
+}
+
+// PARITY:faf-re net/CNetUDPConnector.cpp:162-163, CNetUDPConnection.cpp:119-124, 1094-1095; lua.nx2 lua/ui/dialogs/disconnect.lua:133, 205
+KT1_CASE("HUD-HUNG-GAME-WAITS", "rr-046: a player whose game hangs on a live line is never silent, so nobody can drop it; one whose line is dead is") {
+	EjectVotes e;
+	for (float now = 0; now < 600; now += 0.5f) {                    // ten minutes without an answer, a packet 0.2 s old at each look
+		KT1_CHECK(e.ReportLine(5, static_cast<int>(now * 1000.0f), 0.2f, now) < 5000);
+		KT1_CHECK(!e.Silent(5, now) && e.Quiet(5, now) == 0);
+	}
+	KT1_CHECK(e.ReportLine(5, 0, 4.9f, 604.9f) < 5000 && !e.Silent(5, 604.9f));
+	KT1_CHECK(e.ReportLine(5, 0, 5, 605) == 5000 && e.Silent(5, 605));
+	KT1_CHECK(e.ReportLine(5, 0, 30, 630) == 30000 && e.Quiet(5, 630) == DropGrace("quick"));
+	KT1_CHECK(!e.Vote(1, 5, {1, 2, 3}).passed);
+	KT1_CHECK(e.ReportLine(5, 40000, 0.1f, 631) < 5000 && e.Quiet(5, 631) == 0);   // heard again: the vote lapses
+	KT1_CHECK(e.Vote(2, 5, {1, 2, 3}).yes == 1);
+	KT1_CHECK(!KeepsLine(0) && !KeepsLine(GAME_HANGS_MS - 1) && KeepsLine(GAME_HANGS_MS));
+	KT1_CHECK(GAME_HANGS_MS < static_cast<int64_t>(SILENT_S * 1000) / 2);
 }
 
 KT1_CASE("HUD-CONNECTION-OPENS", "rr-163: the window opens at 5 s of silence, for the others, for observers and for the player who hears nothing") {

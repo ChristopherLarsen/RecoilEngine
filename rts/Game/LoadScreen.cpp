@@ -76,6 +76,8 @@ CLoadScreen::~CLoadScreen()
 		clientNet->KeepUpdating(false);
 	if (netHeartbeatThread.joinable())
 		netHeartbeatThread.join();
+	if (clientNet != nullptr && !gu->globalQuit)
+		clientNet->KeepLine(); // KT1 hook: the match has a thread for the line too
 
 	if (!gu->globalQuit) {
 		activeController = game;

@@ -7,6 +7,7 @@
 #include "NetProtocol.h"
 #include "Game/ClientSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/HudSession/LineKeeper.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
 // #include "System/Net/LocalConnection.h"
@@ -36,6 +37,10 @@ CNetProtocol::CNetProtocol() {
 
 CNetProtocol::~CNetProtocol()
 {
+	keepLine = false;
+	if (lineThread.joinable())
+		lineThread.join();
+
 	// when the client-server connection is deleted, make sure
 	// the server cleans up its corresponding connection to the
 	// client
@@ -54,6 +59,7 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 	userName = clientSetup->myPlayerName;
 	userPasswd = clientSetup->myPasswd;
 
+	remoteServer = true;
 	serverConnPtr = new (serverConnMem) netcode::UDPConnection(configHandler->GetInt("SourcePort"), clientSetup->hostIP, clientSetup->hostPort);
 	serverConnPtr->Unmute();
 	serverConnPtr->SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, clientVersion, clientPlatform, globalConfig.networkLossFactor));
@@ -73,6 +79,7 @@ void CNetProtocol::InitLocalClient()
 
 void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::string& myPlatform)
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	netcode::UDPConnection conn(*serverConnPtr);
 
 	conn.Unmute();
@@ -84,10 +91,12 @@ void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::str
 
 
 bool CNetProtocol::NeedsReconnect() {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->NeedsReconnect();
 }
 
 bool CNetProtocol::CheckTimeout(int nsecs, bool initial) const {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->CheckTimeout(nsecs, initial);
 }
 
@@ -103,15 +112,14 @@ std::string CNetProtocol::ConnectionStr() const
 
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::Peek(unsigned ahead) const
 {
-	// not called while client is loading
-	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	// KT1: KeepLine's thread may add to the queue (at its end, so an index stays good between two calls)
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->Peek(ahead);
 }
 
 void CNetProtocol::DeleteBufferPacketAt(unsigned index)
 {
-	// not called while client is loading
-	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->DeleteBufferPacketAt(index);
 }
 
@@ -164,6 +172,36 @@ void CNetProtocol::UpdateLoop()
 
 void CNetProtocol::Update()
 {
+	gameUpdateMs = spring_gettime().toMilliSecsi();
+	UpdateLine();
+}
+
+// PARITY:faf-re net/CNetUDPConnector.cpp:162-163 (the lines have a thread of their own), CNetUDPConnection.cpp:1094-1095, 1137-1138 (it
+// sends a sign of life at a fixed interval, whatever the game does)
+void CNetProtocol::KeepLine()
+{
+	if (!remoteServer || lineThread.joinable())
+		return;
+
+	gameUpdateMs = spring_gettime().toMilliSecsi();
+	keepLine = true;
+	lineThread = spring::thread(Threading::CreateNewThread(std::bind(&CNetProtocol::KeepLineLoop, this)));
+}
+
+__FORCE_ALIGN_STACK__
+void CNetProtocol::KeepLineLoop()
+{
+	Threading::SetThreadName("keepline");
+
+	while (keepLine) {
+		if (KT1::Core::HudSession::KeepsLine(spring_gettime().toMilliSecsi() - gameUpdateMs))
+			UpdateLine();
+		spring_msecs(100).sleep();
+	}
+}
+
+void CNetProtocol::UpdateLine()
+{
 	// any call to clientNet->Send is unsafe while heartbeat thread exists, i.e. during loading
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 
@@ -182,6 +220,6 @@ void CNetProtocol::Close(bool flush)
 void CNetProtocol::SetDemoRecorder(CDemoRecorder&& r) { std::swap(*demoRecordPtr, r); }
 void CNetProtocol::ResetDemoRecorder() { SetDemoRecorder({}); }
 
-unsigned int CNetProtocol::GetNumWaitingServerPackets() const { return (serverConnPtr->GetPacketQueueSize()); }
-unsigned int CNetProtocol::GetNumWaitingPingPackets() const { return (serverConnPtr->GetNumQueuedPings()); }
+unsigned int CNetProtocol::GetNumWaitingServerPackets() const { std::lock_guard<spring::spinlock> lock(serverConnMutex); return (serverConnPtr->GetPacketQueueSize()); }
+unsigned int CNetProtocol::GetNumWaitingPingPackets() const { std::lock_guard<spring::spinlock> lock(serverConnMutex); return (serverConnPtr->GetNumQueuedPings()); }
 

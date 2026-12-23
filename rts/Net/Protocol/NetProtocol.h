@@ -98,6 +98,10 @@ public:
 	/// Must be called to send / receive packets
 	void Update();
 
+	/// KT1: from the end of the loading on, a thread keeps the line to a remote server alive whenever the game itself has not
+	/// for LineKeeper.h's GAME_HANGS_MS, so a game that hangs is waited for and not taken for a dead line
+	void KeepLine();
+
 	void Close(bool flush = false);
 
 	void KeepUpdating(bool b) { keepUpdating = b; }
@@ -112,9 +116,17 @@ public:
 	unsigned int GetNumWaitingPingPackets() const;
 
 private:
-	std::atomic<bool> keepUpdating;
+	void KeepLineLoop();
+	void UpdateLine();
 
-	spring::spinlock serverConnMutex;
+	std::atomic<bool> keepUpdating{false};
+
+	std::atomic<bool> keepLine{false};
+	std::atomic<int64_t> gameUpdateMs{0}; // when the game last served the line itself
+	spring::thread lineThread;
+	bool remoteServer = false;
+
+	mutable spring::spinlock serverConnMutex;
 
 	uint8_t serverConnMem[1024];
 	uint8_t demoRecordMem[ 512];

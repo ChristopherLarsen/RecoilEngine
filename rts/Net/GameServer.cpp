@@ -3047,16 +3047,12 @@ void CGameServer::UpdateLoop()
 }
 
 
-// KT1: the ping told to everyone; from SILENT_S on, how long the player has not answered
+// KT1: the ping told to everyone; from SILENT_S on, how long nothing has come from the player's line
 int CGameServer::KT1ReportedPing(const GameParticipant& p, float now)
 {
 	const int ping = ((serverFrameNum - p.lastFrameResponse) * 1000) / (GAME_SPEED * internalSpeed);
-	bool pending = serverFrameNum > p.lastFrameResponse;
-#ifndef SYNCCHECK
-	pending = serverFrameNum / int(serverKeyframeInterval) > p.lastFrameResponse / int(serverKeyframeInterval);
-#endif
 	const bool eligible = !isPaused && !demoReader && !p.isLocal && !p.spectator && !p.isReconn;
-	return kt1Eject.ReportPing(p.id, ping, eligible && pending, now);
+	return kt1Eject.ReportLine(p.id, ping, (eligible && p.clientLink != nullptr)? p.clientLink->GetQuietSeconds(): 0.0f, now);
 }
 
 // KT1 rr-046: the player the match waits for, -1 for none. The host's own lead is limited in CreateNewFrame. Not an observer, and
@@ -3074,8 +3070,8 @@ int CGameServer::KT1StalledPlayer() const
 }
 
 // KT1 rr-051: counts how long a player of the start script has been missing before the start, tells everyone, and gives up on it
-// after the time that drops a silent player in the match. rr-046: in the match, gives up on a player whose connection lives but
-// whose game does not answer, which no connection timeout sees
+// after the time that drops a silent player in the match. In the match the line's own timeout does that (ServerReadNet); a player whose
+// game hangs while its line lives is waited for (KT1StalledPlayer), as in the original
 void CGameServer::KT1WatchSilence()
 {
 	const spring_time tick = spring_gettime();
@@ -3097,8 +3093,6 @@ void CGameServer::KT1WatchSilence()
 				if (kt1Eject.Silent(p.id, now))
 					Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, p.cpuUsage, reported));
 			}
-			if (limit > 0.0f && !p.isLocal && !p.spectator && p.myState == GameParticipant::INGAME && kt1Eject.Quiet(p.id, now) >= limit)
-				KT1DropSilent(p.id, "timeout", 0);
 			continue;
 		}
 
