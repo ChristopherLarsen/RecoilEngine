@@ -151,7 +151,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
 		FireSpins();    // every frame too: a sleeping unit's salvo must start and stop its barrels
 	}
-	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait);
+	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait, Stowed());
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!s.aims.empty()) PollAims(f);
@@ -263,7 +263,12 @@ void CKT1UnitScript::Tick(int f) {
 		if (unit->GetTransporter() != nullptr && U.rate != 0) pose.BursterPose(U, this, {});
 	}
 	pose.Sense(U, unit, f);
-	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine, d.clips);
+	const bool carried = unit->GetTransporter() != nullptr;
+	if (Stowed()) {   // the legs are the Fold clip's; what else a walk moved goes back to rest
+		if (carried && d.clips.Active()) pose.ClipPose(U, this, unit, d.clips, false, false, U.dt);
+		pose.clipsOff = true;
+	}
+	if (!pose.Carry(U, this, carried, !Folds())) pose.Loco(U, this, unit, s.lockMotion, d.submarine, d.clips);
 	if (d.vtol.Active()) {
 		const float forward = (unit->speed.x * unit->frontdir.x + unit->speed.z * unit->frontdir.z) * GAME_SPEED;
 		const bool flying = U.inAir && unit->GetTransporter() == nullptr;
