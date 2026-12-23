@@ -219,6 +219,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqAhead),
 	CR_MEMBER(gqHeld),
 	CR_MEMBER(gqPlugged),
+	CR_MEMBER(gqOpposed),
 	CR_MEMBER(crossYieldTo),
 	CR_MEMBER(crossCap),
 	CR_MEMBER(standerPlanned),
@@ -468,6 +469,8 @@ static constexpr int SGAP_MAX_LENGTH = 24;          // DESIGN: squares; a longer
 static constexpr int SGAP_SCAN_EVERY = 8;           // DESIGN: frames between looks ahead, spread over the units (cost)
 static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far along its way a unit looks for such a gap
 static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
+// SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
+static bool GapOpposedOn() { static const bool on = SupComSimSwitch::Get("SupComGapOpposed", true); return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
 // path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
@@ -4301,7 +4304,7 @@ bool CSupComGroundMoveType::Update()
 	}
 	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
 	// fails the order (it failed units waiting their turn after eight seconds, PTH-002-B)
-	if ((gqHeld && gqAhead) || owner->kt1MotionLock) {   // nor is one that its script holds still
+	if ((gqHeld && gqAhead) || WaitsForOpposed() || owner->kt1MotionLock) {   // nor is one that its script holds still
 		numIdlingUpdates = 0;
 		numIdlingSlowUpdates = 0;
 	}
@@ -4508,7 +4511,13 @@ bool CSupComGroundMoveType::WaitsAtGap() const
 {
 	// held behind a queue that moves, or queued between structures, where the traffic the other way also holds it up
 	// without holding it in the queue (PTH-009-D)
-	return (gqHeld && gqAhead) || (gqKey >= 0 && gqWidth > 0.0f && gqFrame >= 0 && (gs->frameNum - gqBestFrame) < SGAP_WAIT_MAX);
+	return (gqHeld && gqAhead) || WaitsForOpposed() || (gqKey >= 0 && gqWidth > 0.0f && gqFrame >= 0 && (gs->frameNum - gqBestFrame) < SGAP_WAIT_MAX);
+}
+
+bool CSupComGroundMoveType::WaitsForOpposed() const
+{
+	// no longer than at a gap between structures
+	return gqOpposed && gqKey >= 0 && gqFrame >= 0 && (gs->frameNum - gqBestFrame) < SGAP_WAIT_MAX;
 }
 
 void CSupComGroundMoveType::UpdateGapQueue()
@@ -4520,6 +4529,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 	gqAhead = false;
 	gqPlugged = false;
+	gqOpposed = false;
 
 	if (!GapQueueOn() || progressState != Active || scYielding || owner->GetTransporter() != nullptr) {
 		gqKey = -1;
@@ -4639,6 +4649,10 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		if (GapPluggedOn() && mt != nullptr && u->allyteam == owner->allyteam && mt->progressState != Active && !mt->scYielding &&
 			u->pos.SqDistance2D(gqPos) < Square(HalfSize() + mt->HalfSize()))
 			gqPlugged = true;
+
+		if (GapOpposedOn() && gqWidth <= 0.0f && mt != nullptr && mt->gqKey >= 0 && mt->gqFrame >= 0 && KT1::Core::Move::GapOpposed(mt->progressState == Active,
+			mt->gqDir.dot(gqDir), mt->gqPos.SqDistance2D(gqPos), HalfSize() * 2.0f, mt->gqHeld, gs->frameNum - mt->gqBestFrame, GAPQ_STALL_FRAMES))
+			gqOpposed = true;
 
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
 			continue;

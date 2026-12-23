@@ -125,6 +125,7 @@ public:
 	bool CoverHolding() const { return coverHolding; }
 	// waiting its turn at a gap (the orders tracker does not fail it)
 	bool WaitsAtGap() const;
+	bool WaitsForOpposed() const;
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
@@ -420,6 +421,7 @@ private:
 	bool gqAhead = false;        ///< a unit ahead in the queue: gqRoom applies
 	bool gqHeld = false;         ///< braking or at rest for the queue (set in the parallel update)
 	bool gqPlugged = false;      ///< an idle unit of the own ally team stands in the gap
+	bool gqOpposed = false;      ///< a gap in the terrain: a mover the other way is on its way through it (PTH-002-B)
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;
