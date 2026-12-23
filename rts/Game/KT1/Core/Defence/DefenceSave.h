@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Defence {
 
-constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: bump when what SaveDefence writes changes (2: flares, missile redirects; 3: charges; 4: interceptors, lures; 5: a missile's return; 6: a missile's cap, a gun's target)
+constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: bump when what SaveDefence writes changes (2: flares, missile redirects; 3: charges; 4: interceptors, lures; 5: a missile's return; 6: a missile's cap, a gun's target; 7: no ready step shared by a unit's guns)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read: its guns choose again, its missiles get the cap of the health they have left
 
 void SaveDefence(const DefenceState& state, Registry::Writer& w);

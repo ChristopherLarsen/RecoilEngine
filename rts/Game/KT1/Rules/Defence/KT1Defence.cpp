@@ -381,7 +381,6 @@ public:
 	void Start() override {
 		ReadDefs();
 		values.stepsPerSecond = Core::Rate::StepsPerSecond();
-		state.shares = true;   // the silo rule's defences share the guns' ready steps
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {
 		LuaPass p{"Missile defence", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed", "UnitCreated", "UnitDestroyed"}, {}, {}};
@@ -483,6 +482,7 @@ private:
 		state.defends[id] = true;
 		w.range = wd.range;
 		w.period = Period(ParamNumber(cp, "fire_period", wd.reload));
+		w.scan = Period(ParamNumber(cp, "scan_interval", 0));   // PARITY: the weapon's TargetCheckInterval; none: every step
 		w.damage = wd.damages.Get(0);
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
@@ -647,8 +647,7 @@ public:
 		DefenceRule* r = static_cast<DefenceRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled()) ? r : nullptr;
 	}
-	std::map<int32_t, int32_t>& SharedReady() { return state.sharedReady; }
-	void Share() { state.shares = true; }
+	DF::DefenceState& State() { return state; }
 	bool Aims(int32_t unit) const {
 		const auto d = std::lower_bound(state.defenders.begin(), state.defenders.end(), unit, [](const DF::Defender& x, int32_t u) { return x.unit < u; });
 		if (d == state.defenders.end() || d->unit != unit) return false;
@@ -657,16 +656,13 @@ public:
 
 private:
 	static int LShareOn(lua_State* L) {
-		if (DefenceRule* r = Self(L)) r->state.shares = true;
-		return 0;
+		return 0;   // each gun has its own clock
 	}
 
 	static int LAbmReady(lua_State* L) {
 		DefenceRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const auto it = r->state.sharedReady.find(luaL_checkint(L, 1));
-		if (it == r->state.sharedReady.end()) return 0;
-		lua_pushnumber(L, it->second);
+		lua_pushnumber(L, r->state.RosterReady(luaL_checkint(L, 1)));
 		return 1;
 	}
 
@@ -674,8 +670,7 @@ private:
 		DefenceRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const int unit = luaL_checkint(L, 1);
-		if (lua_isnumber(L, 2)) r->state.sharedReady[unit] = lua_toint(L, 2);
-		else r->state.sharedReady.erase(unit);
+		r->state.SetRosterReady(unit, lua_isnumber(L, 2) ? lua_toint(L, 2) : 0);
 		return 0;
 	}
 
@@ -697,15 +692,12 @@ private:
 
 namespace DefenceApi {
 bool Active() { return DefenceRule::Live() != nullptr; }
-void ShareOn() { if (DefenceRule* r = DefenceRule::Live()) r->Share(); }
 int32_t AbmReady(int32_t unit) {
 	DefenceRule* r = DefenceRule::Live();
-	if (r == nullptr) return 0;
-	const auto it = r->SharedReady().find(unit);
-	return it != r->SharedReady().end() ? it->second : 0;
+	return r != nullptr ? r->State().RosterReady(unit) : 0;
 }
-void SetAbmReady(int32_t unit, int32_t step) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady()[unit] = step; }
-void ForgetAbm(int32_t unit) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady().erase(unit); }
+bool AbmLooks(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->State().RosterLooks(unit, step); }
+int32_t FireAbm(int32_t unit, int32_t step, int32_t period) { DefenceRule* r = DefenceRule::Live(); return r != nullptr ? r->State().FireRoster(unit, step, period) : 0; }
 bool Aims(int32_t unit) { const DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Aims(unit); }
 } // namespace DefenceApi
 

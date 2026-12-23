@@ -3,6 +3,9 @@
 
 #include "Game/KT1/Core/Defence/DefenceSave.h"
 
+#include <algorithm>
+#include <map>
+
 namespace KT1::Core::Defence {
 
 void SaveDefence(const DefenceState& state, Registry::Writer& w) {
@@ -31,8 +34,6 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 			w.I32(g.target);
 		}
 	}
-	w.Bool(state.shares);
-	Registry::PutMap(w, state.sharedReady, [&w](int32_t step) { w.I32(step); });
 	Registry::PutCount(w, state.flares.size());
 	for (const Flare& f : state.flares) {
 		w.I32(f.projectile);
@@ -105,8 +106,12 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r, uint32_t version) {
 		return id >= 0 && guns;
 	});
 	if (!defenders) return false;
-	state.shares = r.Bool();
-	if (!Registry::GetMap(r, state.sharedReady, [&](int32_t id, int32_t& step) { step = r.I32(); return id >= 0; })) return false;
+	if (version < 7) {   // one ready step for all of a unit's guns: each goes on from it
+		r.Bool();
+		std::map<int32_t, int32_t> ready;
+		if (!Registry::GetMap(r, ready, [&](int32_t id, int32_t& step) { step = r.I32(); return id >= 0; })) return false;
+		for (const auto& [unit, step] : ready) state.SetRosterReady(unit, std::max(step, state.RosterReady(unit)));
+	}
 	const bool flares = Registry::GetIds(r, [&](int32_t id) {
 		Flare f;
 		f.projectile = id;

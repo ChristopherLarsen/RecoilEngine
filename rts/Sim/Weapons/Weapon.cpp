@@ -1353,7 +1353,9 @@ bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 		// true iff ground does not block the ray of length <length> from <srcPos> along <tgtDir>
 		// A surface source pointing into terrain can hit at distance 0, so keep >= 0
 		// and retain the AoE exception.
-		if ((gndDst >= 0.0f) && (tgtDst > Square(damages->damageAreaOfEffect)))
+		// KT1: a target on the ground is where the trace ends; without area of effect its rounding alone refused clear shots.
+		// DESIGN: an elmo of slack, an eighth of a map unit. The original asks for no clear ground here (UnitWeapon.cpp:3077-3200).
+		if ((gndDst >= 0.0f) && (tgtDst > Square(std::max(damages->damageAreaOfEffect, 1.0f))))
 			return false;
 
 		unit = nullptr;

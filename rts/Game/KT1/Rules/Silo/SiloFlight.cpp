@@ -481,9 +481,9 @@ void Silo::Defences(int32_t f) {
 			if (reach(m) < 0) m.Leave(u->id);
 			else held = &m;
 		}
-		if (f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
+		if (!u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
 		if (held == nullptr) {
-			if (DefenceApi::Aims(u->id)) continue;   // it shoots at a missile of the other kind
+			if (!DefenceApi::AbmLooks(u->id, f) || DefenceApi::Aims(u->id)) continue;   // it shoots at a missile of the other kind
 			float heldD = 0;
 			for (const int32_t id : state.missiles) {
 				Missile& m = state.all[id];
@@ -494,7 +494,8 @@ void Silo::Defences(int32_t f) {
 			if (held == nullptr) continue;
 			held->shooters.push_back(u->id);
 		}
-		DefenceApi::SetAbmReady(u->id, f + a.abmPeriod);
+		const int32_t shots = DefenceApi::FireAbm(u->id, f, a.abmPeriod);
+		if (shots == 0) continue;
 		SI::Shot s;
 		s.by = u->id;
 		s.ally = u->allyteam;
@@ -502,8 +503,10 @@ void Silo::Defences(int32_t f) {
 		s.sx = s.x = u->pos.x;
 		s.sz = s.z = u->pos.z;
 		s.speed = a.abmSpeed;
-		if (held->shot) held->more.push_back(s);
-		else held->shot = s;
+		for (int32_t k = 0; k < shots; ++k) {
+			if (held->shot) held->more.push_back(s);
+			else held->shot = s;
+		}
 	}
 }
 

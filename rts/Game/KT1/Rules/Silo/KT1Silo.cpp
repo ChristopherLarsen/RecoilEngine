@@ -175,7 +175,6 @@ void Silo::Start() {
 		std::abort();
 	}
 	BuildDefs();
-	DefenceApi::ShareOn();
 	consumer = Economy::AddConsumer(NAME, this, &Silo::Granted);
 }
 
@@ -221,7 +220,6 @@ void Silo::Destroyed(int32_t u) {
 	state.queuedAt.erase(u);
 	loopRaisedAt.erase(u);
 	state.ShooterGone(u);
-	DefenceApi::ForgetAbm(u);
 }
 
 // SPC-004 R5, SPC-002: the missile is spent now, appears after the launch delay and flies

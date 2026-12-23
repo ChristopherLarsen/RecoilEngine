@@ -32,8 +32,9 @@ struct DefenceWeapon {             // per weapon def that defends
 	float range = 0;               // elmos
 	int32_t period = 1;            // steps: max(1, floor(fire period x rate + 0.5))
 	float damage = 0;
-	bool roster = false;           // targets "incoming rocket": shares its period with the silo-missile defence
+	bool roster = false;           // targets "incoming rocket": it shoots at a silo's missiles too (Rules/Silo asks for its guns)
 	MissileKind kind = MissileKind::Rocket;
+	int32_t scan = 1;              // steps between two looks for a target
 	int32_t shots = 1;             // interceptors leaving in one firing, all at the one target; one reload for them all
 	float minRange = 0;            // elmos: no missile nearer than this is shot at
 	bool seabedOnly = false;       // it fires only while its unit stands below the water
@@ -105,12 +106,11 @@ struct DefenceState {
 	std::vector<Charge> charges;          // ascending projectile id
 	std::vector<Interceptor> interceptors;   // ascending projectile id
 	std::vector<Defender> defenders;      // ascending unit id
-	bool shares = false;                  // spc_silo.lua shares its missile defence's table (GG.SpcSilo.abmReady)
-	std::map<int32_t, int32_t> sharedReady;   // unit -> the step of its next shot; absent: 0
-	int32_t SharedReady(int32_t unit) const {
-		const auto it = sharedReady.find(unit);
-		return it == sharedReady.end() ? 0 : it->second;
-	}
+	// a unit's roster guns, for a silo's missiles. PARITY:units each gun has its own clock: a ship with two has twice the rate of one
+	int32_t RosterReady(int32_t unit) const;               // the step the first of them is ready at; 0: at once, or it has none
+	void SetRosterReady(int32_t unit, int32_t step);
+	bool RosterLooks(int32_t unit, int32_t f) const;       // one of them looks for a target at step f
+	int32_t FireRoster(int32_t unit, int32_t f, int32_t period);   // every one that is ready at f shoots: how many did
 	void MissileCreated(int32_t projectile, int32_t ally, float health, MissileKind kind);
 	void MissileGone(int32_t projectile);
 	void FlareCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef);
