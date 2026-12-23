@@ -506,6 +506,16 @@ KT1_RATE_CASE("DMG-CMB-022-R3", "incendiary: the pattern's pulses at the impact 
 	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 4);
 }
 
+KT1_CASE("DMG-CMB-022-R3-SPLASH", "PRC-CO5-BURN: a splash weapon's own burn pulses land whole; its engine hit is still the Explosion's") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(30);
+	d.weapons[FIRE].splashRadiusMu = 2;
+	w.units[1] = {}; w.units[1].hp = 1000;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 8, FIRE, 40, NONE), 0, w).damage, 0.0f);
+	s.inStage = true;                                                           // as RunPatternPulses sets it round its AddDamage
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 8, FIRE, NONE, NONE), 0, w).damage, 8.0f);
+}
+
 KT1_RATE_CASE("DMG-CMB-022-R5", "a torpedo under the surface becomes n children, each 1 / n of a hit; they burst on time") {
 	const int sps = testCase.StepsPerSecond();
 	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;

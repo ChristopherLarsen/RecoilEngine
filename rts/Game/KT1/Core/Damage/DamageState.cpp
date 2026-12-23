@@ -159,7 +159,7 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 	}
 	const WeaponRules* wr = defs.Weapon(hit.weaponDef);
 	const WeaponRules* w = (wr != nullptr && wr->rules) ? wr : nullptr;
-	if (w != nullptr && w->splashRadiusMu > 0 && !state.inSplash && !state.inDot && !state.inSpill) return Zero(hit, RULE_SPLASH_DROP);   // the area hit is the Explosion's
+	if (w != nullptr && w->splashRadiusMu > 0 && !state.inSplash && !state.inDot && !state.inSpill && !state.inStage) return Zero(hit, RULE_SPLASH_DROP);   // the area hit is the Explosion's
 	float damage = hit.damage;
 	uint8_t rules = RULE_NONE;
 	if (w != nullptr) {
