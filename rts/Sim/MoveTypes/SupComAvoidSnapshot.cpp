@@ -24,7 +24,7 @@ namespace {
 
 	bool On()
 	{
-		static constinit const SupComSimSwitch::Switch on{"AvoidSnapshot", true};
+		static const SupComSimSwitch::Switch on{"AvoidSnapshot", true};
 		return on;
 	}
 
@@ -41,7 +41,7 @@ CONFIG(bool, AvoidPlanSplit).defaultValue(true).description("supcom: the paralle
 namespace SupComAvoidSnapshot {
 	bool PlanSplit()
 	{
-		static constinit const SupComSimSwitch::Switch split{"AvoidPlanSplit", true};
+		static const SupComSimSwitch::Switch split{"AvoidPlanSplit", true};
 		return split;
 	}
 

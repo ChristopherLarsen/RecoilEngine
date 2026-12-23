@@ -2,8 +2,6 @@
 
 #include "SupComFactoryPad.h"
 
-#include <vector>
-
 #include "Factory.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
@@ -11,29 +9,13 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
-#include "System/SupComMatch.h"
 
 #include <cmath>
 #include <variant>
 
-static float PadClear(const UnitDef* ud)
-{
-	// per unit def, read once in a match: -1 = no key (stock rule)
-	static SupComMatch::Table<std::vector<float>> table;
-	std::vector<float>& cache = table.Now();
-	if (cache.size() <= size_t(ud->id))
-		cache.resize(ud->id + 1, -2.0f);
-	float& c = cache[ud->id];
-	if (c < -1.5f) {
-		const auto it = ud->customParams.find("supcom_pad_clear");
-		c = (it == ud->customParams.end())? -1.0f: std::max(0.0f, std::stof(it->second));
-	}
-	return c;
-}
-
 bool SupComFactoryPad::Blocked(const CFactory* factory, const float3& buildPos)
 {
-	const float clear = PadClear(factory->unitDef);
+	const float clear = factory->unitDef->supcomPadClear;
 
 	if (clear < 0.0f)
 		return groundBlockingObjectMap.GroundBlocked(buildPos, factory);

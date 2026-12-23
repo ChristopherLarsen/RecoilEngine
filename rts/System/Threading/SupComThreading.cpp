@@ -12,7 +12,7 @@ CONFIG(bool, PathRequestsSerial).defaultValue(true).description("supcom: the HAP
 namespace SupComThreading {
 	bool PathRequestsSerial()
 	{
-		static constinit const SupComSimSwitch::Switch on{"PathRequestsSerial", true};
+		static const SupComSimSwitch::Switch on{"PathRequestsSerial", true};
 		return on;
 	}
 
@@ -20,7 +20,7 @@ namespace SupComThreading {
 	{
 		if (configHandler == nullptr)
 			return false;
-		static constinit const SupComSimSwitch::Switch on{"PathLanes", true};
+		static const SupComSimSwitch::Switch on{"PathLanes", true};
 		return on;
 	}
 
@@ -28,7 +28,7 @@ namespace SupComThreading {
 	{
 		if (configHandler == nullptr)
 			return true;
-		static constinit const SupComSimSwitch::Switch on{"PathCacheMainThreadOnly", true};
+		static const SupComSimSwitch::Switch on{"PathCacheMainThreadOnly", true};
 		// every thread reads the same value, so the race on the first read in a match is benign
 		const int now = on? 1: 0;
 		if (pathCacheMainThreadOnly.load(std::memory_order_relaxed) != now)

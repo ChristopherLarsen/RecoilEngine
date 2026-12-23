@@ -22,7 +22,7 @@ namespace SupComPathEarlyStop {
 	{
 		if (configHandler == nullptr)
 			return false;
-		static constinit const SupComMatch::Value<bool> on{[] { return SupComLocalSetting::Bool("PathEarlyStop"); }};
+		static const SupComMatch::Value<bool> on{[] { return SupComLocalSetting::Bool("PathEarlyStop"); }};
 		return on;
 	}
 

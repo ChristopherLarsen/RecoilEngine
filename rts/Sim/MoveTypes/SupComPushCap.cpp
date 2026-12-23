@@ -24,12 +24,12 @@ namespace {
 	}
 
 	// step plus push per frame, as a fraction of top speed
-	float TotalFrac() { static constinit const SupComMatch::Value<float> v{[] { return Opt("supcompushcap_total", SupComPushCap::TOTAL_FRACTION); }}; return v; }
+	float TotalFrac() { static const SupComMatch::Value<float> v{[] { return Opt("supcompushcap_total", SupComPushCap::TOTAL_FRACTION); }}; return v; }
 }
 
 bool SupComPushCap::On()
 {
-	static constinit const SupComSimSwitch::Switch on{"SupComPushCap", true};
+	static const SupComSimSwitch::Switch on{"SupComPushCap", true};
 	return on;
 }
 
@@ -41,6 +41,6 @@ void SupComPushCap::Clamp(float3& push, const float3& step, float maxSpeed)
 	CapPush(push, step, TotalFrac() * maxSpeed);
 }
 
-float SupComPushCap::PushClearFrac() { static constinit const SupComMatch::Value<float> v{[] { return Opt("supcompushclear", 0.1f); }}; return v; }
-float SupComPushCap::PushBackFrac() { static constinit const SupComMatch::Value<float> v{[] { return Opt("supcompushback", 0.25f); }}; return v; }
-bool SupComPushCap::NoSlide() { static constinit const SupComSimSwitch::Switch on{"SupComNoSlide", true}; return on; }
+float SupComPushCap::PushClearFrac() { static const SupComMatch::Value<float> v{[] { return Opt("supcompushclear", 0.1f); }}; return v; }
+float SupComPushCap::PushBackFrac() { static const SupComMatch::Value<float> v{[] { return Opt("supcompushback", 0.25f); }}; return v; }
+bool SupComPushCap::NoSlide() { static const SupComSimSwitch::Switch on{"SupComNoSlide", true}; return on; }

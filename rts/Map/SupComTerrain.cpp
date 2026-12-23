@@ -18,7 +18,7 @@
 namespace SupComTerrain {
 	bool FollowHeights()
 	{
-		static constinit const SupComSimSwitch::Switch on{"TerrainFollowHeights", true};
+		static const SupComSimSwitch::Switch on{"TerrainFollowHeights", true};
 		return on;
 	}
 

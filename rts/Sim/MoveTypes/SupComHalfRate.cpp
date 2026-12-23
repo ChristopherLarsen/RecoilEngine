@@ -29,7 +29,7 @@ namespace {
 	int gTot = 0, gHalf = 0, aTot = 0, aHalf = 0;
 
 	bool Enabled() {
-		static constinit const SupComMatch::Value<bool> enabled{[] {
+		static const SupComMatch::Value<bool> enabled{[] {
 			const auto& mo = CGameSetup::GetModOptions();
 			const auto it = mo.find("supcom_half_rate");
 			return it == mo.end() || it->second != "0";   // on unless the game turns it off
@@ -61,7 +61,7 @@ namespace {
 	struct Bits { std::uint64_t stamp = SupComMatch::Stamp(-1); unsigned char b = 0; };   // stamp: the match and frame
 	bool Now(const Bits& x) { return x.stamp == SupComMatch::Stamp(gs->frameNum); }
 	std::vector<Bits> bits;
-	bool BitsOn() { static constinit const SupComSimSwitch::Switch on{"SupComSleepBits", true}; return on; }
+	bool BitsOn() { static const SupComSimSwitch::Switch on{"SupComSleepBits", true}; return on; }
 
 	// the run of idle frames, kept in the unit; true when the unit is on half rate this frame
 	bool Half(CUnit* u, bool idle) {
@@ -104,8 +104,8 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 
 bool SupComHalfRate::PlanOffTick(CUnit* u)
 {
-	static constinit const SupComSimSwitch::Switch on{"SupComHalfRatePlan", true};
-	static constinit const SupComSimSwitch::Switch sleepOn{"SupComMoveSleep", true};
+	static const SupComSimSwitch::Switch on{"SupComHalfRatePlan", true};
+	static const SupComSimSwitch::Switch sleepOn{"SupComMoveSleep", true};
 	const bool odd = ((u->id + gs->frameNum) & 1) != 0;
 	bool skip = false;
 	if (on && Enabled() && (odd || sleepOn)) {

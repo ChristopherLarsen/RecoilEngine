@@ -345,7 +345,7 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u) || (unit != nullptr && ViewerStarved(c, *unit)), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
-	static constinit const SupComMatch::Value<bool> skipKnown{[] { return (SupComLocalSetting::Int("KT1PathProbe") & 4) != 0; }};
+	static const SupComMatch::Value<bool> skipKnown{[] { return (SupComLocalSetting::Int("KT1PathProbe") & 4) != 0; }};
 	for (const auto& s : out.vision) if (s.army != gaia) explored.Mark(s.army, s.x, s.z, s.radius, skipKnown);
 	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
 	for (const auto& e : out.events) FactEvent(e);

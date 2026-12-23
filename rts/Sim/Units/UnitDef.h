@@ -248,6 +248,8 @@ public:
 
 	///< KT1 hook: the larger side of the body as a builder's reach counts it, elmos (Core/Common/Reach.h BodySide)
 	float kt1ReachSide = 0.0f;
+	/// supcom: customParams.supcom_pad_clear: the factory pad is free when no unit is this near its build point, elmos (-1: no key, the stock rule)
+	float supcomPadClear = -1.0f;
 
 	///< buildingMask used to disallow construction on certain map squares
 	std::uint16_t buildingMask;

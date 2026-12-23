@@ -213,6 +213,10 @@ public:
 	bool kt1NoGroundTarget = false;
 	/// KT1 CMD-008 v6: customParams.silo_kind: a stored missile an upgrade brings; the Silo rule launches it, the weapon itself never fires
 	bool kt1StoredMissile = false;
+	/// KT1 DS-000054: customParams.not_exclusive = "1": the unit's other weapons may fire while this one is busy
+	bool kt1NotExclusive = false;
+	/// supcom: customParams.fixed_spread_radius: a cannon's shots land in a circle of this many elmos (0: none)
+	float supcomFixedSpread = 0.0f;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

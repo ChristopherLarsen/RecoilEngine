@@ -36,7 +36,6 @@
 #include "Sim/Weapons/NoWeapon.h"
 #include "System/EventHandler.h"
 #include "System/SpringMath.h"
-#include "System/SupComMatch.h"
 #include "System/creg/DefTypes.h"
 #include "System/Sound/ISoundChannels.h"
 #include "System/Log/ILog.h"
@@ -503,21 +502,6 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 }
 
 
-// DS-000054: customparams not_exclusive = "1", cached per weapon def (defs never change in a match)
-static bool KT1NotExclusive(const WeaponDef* def)
-{
-	static SupComMatch::Table<std::vector<int8_t>> table;
-	std::vector<int8_t>& known = table.Now();
-	if (def == nullptr) return false;
-	const size_t id = static_cast<size_t>(def->id);
-	if (id >= known.size()) known.resize(id + 1, -1);
-	if (known[id] < 0) {
-		const auto it = def->customParams.find("not_exclusive");
-		known[id] = (it != def->customParams.end() && it->second == "1") ? 1 : 0;
-	}
-	return known[id] == 1;
-}
-
 void CWeapon::Kt1HoldBusy(int until)
 {
 	Core::Projectiles::BusyHold hold{kt1BusyFrom, kt1BusyUntil};
@@ -546,7 +530,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 		const auto holds = [this, f](const CWeapon* w) {
 			if (w == this || w == nullptr) return false;
 			const bool burning = w->salvoLeft > 0 && w->weaponDef->type == "BeamLaser" && !w->weaponDef->beamburst;
-			return Core::Projectiles::HoldsBusy(w->salvoLeft, burning, KT1NotExclusive(w->weaponDef), {w->kt1BusyFrom, w->kt1BusyUntil}, f);
+			return Core::Projectiles::HoldsBusy(w->salvoLeft, burning, w->weaponDef != nullptr && w->weaponDef->kt1NotExclusive, {w->kt1BusyFrom, w->kt1BusyUntil}, f);
 		};
 		if (!Core::Projectiles::PastHold(reloadStatus, salvoSize > 1 ? salvoSize * salvoDelay : 0, f)
 			&& Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), holds))

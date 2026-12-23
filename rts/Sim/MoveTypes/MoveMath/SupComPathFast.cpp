@@ -18,7 +18,7 @@ CONFIG(int, SupComPathFast).defaultValue(0).minimumValue(0).maximumValue(2).desc
 
 static thread_local bool inStockCheck = false;
 
-static constinit const SupComMatch::Value<int> pathFastMode{[] { return SupComLocalSetting::Int("SupComPathFast"); }};
+static const SupComMatch::Value<int> pathFastMode{[] { return SupComLocalSetting::Int("SupComPathFast"); }};
 int SupComPathFast::Mode() { return pathFastMode; }
 bool SupComPathFast::InStockCheck() { return inStockCheck; }
 

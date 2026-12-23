@@ -96,7 +96,7 @@ LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_GMT)
 // MOV-PAR M-13 (parity plan 3): with no headway the move ends after about 3 s (6 slow updates of 0.5 s), as the original's
 // stuck rule; mod option SupComStuckDone (default 1), 0: after MAX_IDLING_SLOWUPDATES as before
 static int MaxIdlingSlowUpdates() {
-	static constinit const SupComSimSwitch::Switch stuckDone{"SupComStuckDone", true};
+	static const SupComSimSwitch::Switch stuckDone{"SupComStuckDone", true};
 	return stuckDone? 6: MAX_IDLING_SLOWUPDATES;
 }
 // PARITY:lua.nx2 blueprints-units.lua:829-844, Unit.cpp:289-292 what a unit weighs in a push: its max health times the volume of its
@@ -939,7 +939,7 @@ void CGroundMoveType::SlowUpdate()
 			if (pathID != 0) {
 				// PTH-002-I, candidate 2: only a unit that does not move at all is stuck (Core/Move/Standers.h). Mod option
 				// SupComStuckAtRest, default 0: off until the scene pth002i has shown which cause it is
-				static constinit const SupComSimSwitch::Switch restOnly{"SupComStuckAtRest", false};
+				static const SupComSimSwitch::Switch restOnly{"SupComStuckAtRest", false};
 				numIdlingSlowUpdates = KT1::Core::Move::NextStuckCount(int(numIdlingSlowUpdates), idling, owner->IsMoving(), MaxIdlingSlowUpdates(), restOnly);
 
 				if (numIdlingUpdates > (SPRING_MAX_HEADING / turnRate)) {
@@ -2734,7 +2734,7 @@ void CGroundMoveType::HandleObjectCollisions()
 	float3 tryForce = forceFromStaticCollidees + forceFromMovingCollidees;
 	// supcom: pathing fix 8 (L11603 PTH-002-D: the collision pass carried a mover through a standing enemy in a one-cell gap): no
 	// collision push towards a standing unit in contact (MOV-007 R1 occupied space). Switch SupComStandingClipPush, default 1
-	static constinit const SupComSimSwitch::Switch clipOn{"SupComStandingClipPush", true};
+	static const SupComSimSwitch::Switch clipOn{"SupComStandingClipPush", true};
 	if (clipOn && supcomStandingContact.SqLength2D() > 0.0f) {
 		const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
 		const float into = tryForce.x * n.x + tryForce.z * n.z;
@@ -2752,7 +2752,7 @@ void CGroundMoveType::HandleObjectCollisions()
 	// supcom: AI-005-F (L16521 wave 2: 22138, 25506 ended on hill squares above their max slope): UpdatePos may change the clipped push
 	// (its slide along a blocked square), and that result was applied unchecked; it is held to the same no-deeper rule.
 	// Switch SupComClipAfterSlide, default 1 (DESIGN)
-	{ static constinit const SupComSimSwitch::Switch afterSlide{"SupComClipAfterSlide", true}; if (afterSlide) ClipCollisionForce(resultantForces); }
+	{ static const SupComSimSwitch::Switch afterSlide{"SupComClipAfterSlide", true}; if (afterSlide) ClipCollisionForce(resultantForces); }
 
 	if (resultantForces.same(ZeroVector) && positionStuck){
 		resultantForces = forceFromStaticCollidees;
@@ -3038,7 +3038,7 @@ void CGroundMoveType::HandleUnitCollisions(
 
 	// DS-000253 (PARITY: faf-re Sim::DoCollisionsFor): two surface units touch by their collision boxes and push straight apart
 	// by mass share (KT1::Core::Move::BoxOverlap, BoxPushStep). Switch SupComBoxContact, default 1 (0 = footprint circles)
-	static constinit const SupComSimSwitch::Switch boxContactOn{"SupComBoxContact", true};
+	static const SupComSimSwitch::Switch boxContactOn{"SupComBoxContact", true};
 	constexpr float BOX_STANDING_MARGIN = SQUARE_SIZE * 0.5f; // the half square of SupComStandingMargin
 	const float3* colliderHalf = boxContactOn? KT1ContactHalfSize(collider): nullptr;
 	KT1::Core::Move::ContactBox colliderBox = {};
@@ -3061,7 +3061,7 @@ void CGroundMoveType::HandleUnitCollisions(
 	// another standing unit settles as in the original: straight apart by its mass share of the overlap, the mean over its
 	// overlaps, at most 0.2 of top speed a frame; no sideways slide, no 1-elmo floor, and no separation push between the two.
 	// Switch SupComSettlePush, default 1 (0 = the old push)
-	static constinit const SupComSimSwitch::Switch settleOn{"SupComSettlePush", true};
+	static const SupComSimSwitch::Switch settleOn{"SupComSettlePush", true};
 	const bool colliderStanding = settleOn && !collider->IsMoving() && progressState != Active;
 	float3 settlePush;
 	int settlePairs = 0;
@@ -3128,18 +3128,18 @@ void CGroundMoveType::HandleUnitCollisions(
 		// bounced or separated out, stepping in again): a standing unit (not moving, no active move order) within half a square of
 		// contact counts as contact, so the mover's step loses its inward part before it overlaps, and no separation push from it
 		// moves the mover off. Switch SupComStandingMargin, default 1
-		static constinit const SupComSimSwitch::Switch standingMarginOn{"SupComStandingMargin", true};
+		static const SupComSimSwitch::Switch standingMarginOn{"SupComStandingMargin", true};
 		// pathing fix 10 (L11628/L11630: fix 9 broke PTH-004-A and MOV-018-F, and PTH-002-J/PTH-004-B stayed red: movers no longer slid
 		// between ring engineers or into a crowd of arrived units): the standing rule is for a unit straight ahead (within 60 degrees
 		// of the heading) that is not in the crowd at the mover's own goal (12 squares; replaced by PTH-008 R3 below)
-		static constinit const SupComSimSwitch::Switch standingAheadOn{"SupComStandingAhead", true};
+		static const SupComSimSwitch::Switch standingAheadOn{"SupComStandingAhead", true};
 		const float3 toCollidee = (collidee->pos - collider->pos).SafeNormalize2D();
 		// pathing fix 11 (L11654 PTH-006-E: the mover lining up at the held gap turned off the 60 degrees and the contact flickered): an
 		// actual overlap needs no heading test, the margin does; the goal crowd is excluded for both
 		// PTH-008 v1 R3, R6 (G0-PTHSLIDE [crowd_short]: a crowd 4 to 16 cells short of the goal was gone round by every unit, none stopped
 		// short; no arrival-by-proximity distance): with SupComGoalCrowdNone (default 0 for the combined run kt1-big-1128; 1 turns it on) a standing unit near the goal is an obstacle like any
 		// other; 0 (default) excludes the crowd within 12 squares of the goal as before (pathing fix 10's mechanism value)
-		static constinit const SupComSimSwitch::Switch goalCrowdNoneOn{"SupComGoalCrowdNone", false};
+		static const SupComSimSwitch::Switch goalCrowdNoneOn{"SupComGoalCrowdNone", false};
 		// PTH-008 v4 R4b, R4c: a goal covered by standing units with no lane through it (SupComGroundMoveType coveredGoal): its
 		// crowd is an obstacle like any other
 		const bool outsideGoalCrowd = (goalCrowdNoneOn || GoalCrowdIsObstacle() || collidee->pos.SqDistance2D(goalPos) > Square(12.0f * SQUARE_SIZE));
@@ -3222,7 +3222,7 @@ void CGroundMoveType::HandleUnitCollisions(
 		pushCollidee = pushCollidee && (!collidee->beingBuilt && !collidee->UsingScriptMoveType() && !collidee->moveType->IsPushResistant());
 		// supcom: SupComGoRound (an idle unit is not displaced by a mover). F1 crowding: two idle units that overlap are pushed apart
 		// as ordinary units (KT1::Core::Move::HoldsInPair). Switch SupComIdleSeparate, default 1 (0 = the old rule)
-		static constinit const SupComSimSwitch::Switch idleSeparate{"SupComIdleSeparate", true};
+		static const SupComSimSwitch::Switch idleSeparate{"SupComIdleSeparate", true};
 		const bool colliderHolds = collider->moveType->HoldsAgainstPush();
 		const bool collideeHolds = collideeMobile && collidee->moveType->HoldsAgainstPush();
 		pushCollider = pushCollider && !KT1::Core::Move::HoldsInPair(colliderHolds, collideeHolds, isCollision, idleSeparate);
@@ -3231,7 +3231,7 @@ void CGroundMoveType::HandleUnitCollisions(
 		// only when its footprint has no flags, or both footprints ignore structures (IgnoreStructures); and only when its
 		// mass share of the pair, other / (own + other), is above 0.1, so a unit about nine times heavier is not shoved.
 		// Synced mod option SupComPushGate, default 1 (0 = the old rule)
-		static constinit const SupComSimSwitch::Switch pushGate{"SupComPushGate", true};
+		static const SupComSimSwitch::Switch pushGate{"SupComPushGate", true};
 		if (pushGate) {
 			constexpr float MIN_PUSH_SHARE = 0.1f; // PARITY: kMinPushFactor
 			const auto ignores = [](const CUnit* u) { return (u->moveDef != nullptr && u->moveDef->supcomIgnoreStructures); };
@@ -3246,7 +3246,7 @@ void CGroundMoveType::HandleUnitCollisions(
 		}
 		// MOV-PAR M-12 (parity plan 3): ships never push ships: the collision is met as an obstacle, with a repath (mod option
 		// SupComShipsHold, default 1)
-		static constinit const SupComSimSwitch::Switch shipsHold{"SupComShipsHold", true};
+		static const SupComSimSwitch::Switch shipsHold{"SupComShipsHold", true};
 		if (shipsHold && colliderMD->speedModClass == MoveDef::Ship && collidee->moveDef != nullptr && collidee->moveDef->speedModClass == MoveDef::Ship) {
 			pushCollider = false;
 			pushCollidee = false;
@@ -3320,7 +3320,7 @@ void CGroundMoveType::HandleUnitCollisions(
 				// supcom: AI-005-F (DESIGN, MOV-021 withdrawn; Reference question open): a companion moving the same way (velocity dot > 0) does not
 				// hold the collider in the MOV-021 R4 pushed state; two side-by-side movers held
 				// each other at speed 0. Switch SupComCompanionPush, default 1 (0 = old rule)
-				static constinit const SupComSimSwitch::Switch companionOn{"SupComCompanionPush", true};
+				static const SupComSimSwitch::Switch companionOn{"SupComCompanionPush", true};
 				const bool sameWay = companionOn && (collidee->speed.x * owner->speed.x + collidee->speed.z * owner->speed.z) > 0.0f;
 				if (collidee->IsMoving() && !sameWay)
 					supcomPushFromMovers += push; // supcom: MOV-021 R4 (SupComGroundMoveType)

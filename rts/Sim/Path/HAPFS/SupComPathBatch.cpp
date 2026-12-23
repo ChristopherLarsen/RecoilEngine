@@ -47,7 +47,7 @@ namespace SupComPathBatch {
 	}
 
 	bool On() {
-		static constinit const SupComSimSwitch::Switch on{"PathBatchCache", true};
+		static const SupComSimSwitch::Switch on{"PathBatchCache", true};
 		return on;
 	}
 

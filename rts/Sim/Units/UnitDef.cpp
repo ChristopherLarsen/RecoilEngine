@@ -727,6 +727,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 		// custom parameters table
 		paramsTable.GetMap(customParams);
 		kt1MuzzleScale = KT1::Core::UnitMaterial::MuzzleScale(customParams); // KT1 hook
+		if (const auto it = customParams.find("supcom_pad_clear"); it != customParams.end()) supcomPadClear = std::max(0.0f, (float)std::atof(it->second.c_str())); // supcom hook
 
 		// 06-076: fire from a transport (PARITY: faf-re unit blueprint flag, per carried unit)
 		{

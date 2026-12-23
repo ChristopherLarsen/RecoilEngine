@@ -1851,7 +1851,7 @@ void CGame::SimFrame() {
 	static const bool profile = configHandler->GetBool("KT1StepProfile");
 	static const int group = configHandler->GetInt("KT1MoveGroup");
 	// 4 and 8 pace this machine's own network reads; 1 and 2 are in the simulation
-	static constinit const SupComMatch::Value<int> patrolMode{[] {
+	static const SupComMatch::Value<int> patrolMode{[] {
 		return (configHandler->GetInt("KT1PatrolProbe") & ~3) | (SupComLocalSetting::Int("KT1PatrolProbe") & 3); }};
 	KT1::Patrol::mode = patrolMode;
 	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", int(patrolMode));
