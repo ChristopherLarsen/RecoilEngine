@@ -51,3 +51,27 @@ KT1_CASE("PRJ-ROOM-UNSEEN", "a layer out of view is not made, unless it starts o
 	KT1_CHECK(LayerAsked(false, true, false));
 	KT1_CHECK(LayerAsked(false, false, true));
 }
+
+KT1_CASE("PRJ-ROOM-FOG", "a hit in view but out of the army's sight is not seen, whoever fired; sight is asked only in view") {
+	int asked = 0;
+	const auto sight = [&](bool lit) { return [&asked, lit] { ++asked; return lit; }; };
+	KT1_CHECK(HitSeen(true, sight(true)));
+	KT1_CHECK(!HitSeen(true, sight(false)));
+	KT1_CHECK_EQ(asked, 2);
+	KT1_CHECK(!HitSeen(false, sight(true)));
+	KT1_CHECK_EQ(asked, 2);
+	// a hit in fog leaves the last place to one in sight
+	int living = 999;
+	if (LayerAsked(HitSeen(true, sight(false)), false, false)) LayerOut(1000, living, 1);
+	KT1_CHECK_EQ(living, 999);
+	if (LayerAsked(HitSeen(true, sight(true)), false, false)) LayerOut(1000, living, 1);
+	KT1_CHECK_EQ(living, 1000);
+}
+
+KT1_CASE("PRJ-ROOM-LONG-DEATH", "a dying unit's late blasts are seen while its own vision stands, not from explored ground or under water") {
+	KT1_CHECK(HitSighted(true, false, 0));
+	KT1_CHECK(HitSighted(false, false, 2));      // the engine's sight has gone, the unit is still there
+	KT1_CHECK(!HitSighted(false, false, 1));     // explored only
+	KT1_CHECK(!HitSighted(false, true, 2));      // under water by water vision alone
+	KT1_CHECK(HitSighted(true, true, 0));
+}
