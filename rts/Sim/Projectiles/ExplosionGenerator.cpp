@@ -1028,6 +1028,7 @@ bool CCustomExplosionGenerator::Load(CExplosionGeneratorHandler* handler, const 
 		psi.atSurface = spawnTable.GetBool("atSurface", false);
 		psi.atGround = spawnTable.GetBool("atGround", false);
 		psi.maxHeight = spawnTable.GetFloat("maxHeight", 0.0f);
+		psi.madeUnseen = spawnTable.GetBool("madeUnseen", false);
 
 		std::string code;
 		spring::unordered_map<string, string> props;
@@ -1248,7 +1249,7 @@ bool CCustomExplosionGenerator::Explosion(
 			continue;
 		}
 
-		if (!KT1::Core::Projectiles::LayerAsked(seen, psi.spawnableID == spawnerID, cegMadeUnseen)) {
+		if (!KT1::Core::Projectiles::LayerAsked(seen, psi.spawnableID == spawnerID, cegMadeUnseen || psi.madeUnseen)) {
 			cegCulled += psi.count;
 			continue;
 		}
