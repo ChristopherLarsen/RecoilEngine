@@ -89,6 +89,7 @@ struct SynUnitDef {
 	float footprintRadius = 0.0f;                    // U
 	int32_t deathScript = -1;                        // DeathPlan::scripts index; -1: none
 	bool wreckSmokes = true;
+	float deathAnimS = 0.0f;                         // customParams death_anim_s: how long its death animation lasts; 0: none
 };
 
 struct SynFeatureDef { bool unitWreck = false; };

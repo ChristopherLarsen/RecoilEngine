@@ -69,7 +69,7 @@ KT1_CASE("MATCHEND-VICTORY", "the last army is proposed, confirmed and wins afte
 	Book b(s, w);
 	b.Begin("command");
 	w.alive = {1};
-	for (int32_t f = 1; f <= 8; ++f) b.Frame(f, false, true);
+	for (int32_t f = 1; f <= 8; ++f) b.Frame(f, true);
 	KT1_CHECK(w.told == " defeat1 defeat1 proposed1@1 victory1@3 end6 over1mode");
 }
 
@@ -81,9 +81,9 @@ KT1_CASE("MATCHEND-ALLIED", "allies win together only with allied victory on") {
 	Book b(s, w);
 	b.Begin("command");
 	w.alive = {0, 1};
-	b.Frame(1, false, false);
+	b.Frame(1, false);
 	KT1_CHECK(!s.proposal);
-	b.Frame(2, false, true);
+	b.Frame(2, true);
 	KT1_CHECK(s.proposal && s.proposal->set == std::vector<int32_t>({0, 1}));
 }
 
@@ -98,18 +98,18 @@ KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately 
 	KT1_CHECK(!b.SetAlliedVictory(0, false, true) && w.AlliedVictory(0));
 	w.friends.insert({0, 2});
 	w.friends.insert({1, 2});
-	b.Frame(1, false, true);
+	b.Frame(1, true);
 	KT1_CHECK(!s.proposal && b.SetAlliedVictory(2, true, false));
-	b.Frame(2, false, true);
+	b.Frame(2, true);
 	KT1_CHECK(s.proposal && b.SetAlliedVictory(1, false, false));
 	KT1_CHECK(b.SetAlliedVictory(0, true, false) && !w.AlliedVictory(1));
-	b.Frame(3, false, true);
-	b.Frame(4, false, true);
+	b.Frame(3, true);
+	b.Frame(4, true);
 	KT1_CHECK(s.proposal && s.proposal->frame == 2 && !s.endingAt);   // DS-000179: kept, but no victory
 	w.alive.erase(1);
-	b.Frame(5, false, true);
+	b.Frame(5, true);
 	KT1_CHECK(s.proposal && s.proposal->frame == 5 && !b.SetAlliedVictory(1, true, false));
-	b.Frame(7, false, true);
+	b.Frame(7, true);
 	KT1_CHECK(s.endingAt && !b.SetAlliedVictory(0, false, false));
 }
 
@@ -121,24 +121,24 @@ KT1_CASE("MATCHEND-LAPSED-PROPOSAL", "DS-000179, MCH-002 v6: a lapsed proposal k
 	w.friends = {{0, 1}};
 	Book b(s, w);
 	b.Begin("command");
-	b.Frame(1, false, true);
+	b.Frame(1, true);
 	KT1_CHECK(s.proposal && s.proposal->frame == 1);
 	KT1_CHECK(b.SetAlliedVictory(1, false, false));
-	for (int32_t f = 2; f <= 5; ++f) b.Frame(f, false, true);
+	for (int32_t f = 2; f <= 5; ++f) b.Frame(f, true);
 	KT1_CHECK(!s.endingAt);
 	KT1_CHECK(b.SetAlliedVictory(1, true, false));
-	b.Frame(6, false, true);
+	b.Frame(6, true);
 	KT1_CHECK_EQ(s.endingAt.value_or(0), 9);   // confirm (2) passed since frame 1: victory at once, the end 3 later
 
 	State again;
 	again.values = Set();
 	Book c(again, w);
 	c.Begin("command");
-	c.Frame(1, false, true);
+	c.Frame(1, true);
 	KT1_CHECK(c.SetAlliedVictory(1, false, false));
-	c.Frame(5, false, true);
+	c.Frame(5, true);
 	w.alive.erase(1);
-	c.Frame(6, false, true);
+	c.Frame(6, true);
 	KT1_CHECK(again.proposal && again.proposal->frame == 6 && !again.endingAt);
 }
 
@@ -150,7 +150,7 @@ KT1_CASE("MATCHEND-NO-RESIGN", "DS-000134, MCH-002 R7: a player's message cannot
 		Book b(s, w);
 		b.Begin(mode);
 		KT1_CHECK(!b.Message(0, "resign", "", 1));
-		b.Frame(1, false, true);
+		b.Frame(1, true);
 		KT1_CHECK(s.inPlay.count(0) == 1 && s.defeatHow.count(0) == 0);
 		KT1_CHECK(b.Message(0, "draw", "1", 2) && s.offers.count(0) == 1);
 		KT1_CHECK(b.Message(0, "draw", "0", 3) && s.offers.count(0) == 0);
@@ -169,7 +169,7 @@ KT1_CASE("MATCHEND-CIVILIAN", "surviving civilians neither veto allied victory n
 	b.Begin("command");
 	KT1_CHECK(!s.inPlay.count(3) && !b.SetAlliedVictory(3, true, false));
 	w.alive.erase(2);
-	b.Frame(1, false, true);
+	b.Frame(1, true);
 	KT1_CHECK(s.proposal && s.proposal->set == std::vector<int32_t>({0, 1}));
 	KT1_CHECK(b.Draw(0, true, 2) == nullptr && b.Draw(1, true, 2) == nullptr && s.drawAt);
 	KT1_CHECK(!s.defeatHow.count(3));
@@ -204,7 +204,7 @@ KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out a
 	KT1_CHECK((w.nums[{1, "mch_recall_yes"}] + w.nums[{1, "mch_recall_no"}] == static_cast<float>(s.votes[0].yes.size() + s.votes[0].no.size())));
 	KT1_CHECK(b.Cast(1, true, 2) == nullptr && s.votes.empty());
 	KT1_CHECK((w.texts[{1, "mch_recall_result"}] == "passed" && w.nums[{1, "mch_recall_end"}] == 0));
-	b.Frame(3, false, true);
+	b.Frame(3, true);
 	KT1_CHECK(s.inPlay == std::set<int32_t>({2}) && s.defeatHow[0] == "recalled");
 	KT1_CHECK(b.EndHow({2}) == "recall");
 }
@@ -223,11 +223,11 @@ KT1_CASE("MATCHEND-DS185-RECALL-LOCKED-TEAMS", "DS-000185, MCH-020 R2/R5: recall
 		KT1_CHECK(why != nullptr && std::string(why) == "not a team game");
 	}
 	KT1_CHECK(s.votes.empty() && s.recalling.empty());
-	b.Frame(10, false, true);
+	b.Frame(10, true);
 	KT1_CHECK((w.texts[{0, "mch_recall_refused"}] == "not a team game"));
 	w.locked = true;
 	KT1_CHECK(b.RequestRecall(2, 9) != nullptr);   // the opening wait still applies to a lone army
-	b.Frame(11, false, true);
+	b.Frame(11, true);
 	KT1_CHECK((w.texts[{0, "mch_recall_refused"}].empty() && w.texts[{2, "mch_recall_refused"}].empty()));
 	KT1_CHECK(b.RequestRecall(0, 11) == nullptr && s.votes.size() == 1 && s.recalling.empty());
 	KT1_CHECK(b.RequestRecall(2, 11) == nullptr && s.votes.size() == 1 && s.recalling == std::set<int32_t>({2}));
@@ -299,7 +299,7 @@ KT1_CASE("MATCHEND-RECALL-DEPART", "deputies depart with commanders and a passed
 	b.Begin("command");
 	KT1_CHECK(b.Leave(1, 1) && b.RequestRecall(0, 2) == nullptr);
 	KT1_CHECK(!b.Leave(0, 2) && b.RequestRecall(0, 2) != nullptr);
-	b.Frame(3, false, true);
+	b.Frame(3, true);
 	KT1_CHECK(s.defeatHow[0] == "recalled" && s.defeatHow[1] == "disconnect");
 	b.EndAt(10, 4);
 	KT1_CHECK(b.RequestRecall(2, 5) != nullptr);
@@ -312,8 +312,8 @@ KT1_CASE("MATCHEND-DRAW", "every human army offered: a draw after the delay; an 
 	Book b(s, w);
 	b.Begin("command");
 	for (const int32_t t : {0, 1, 2}) KT1_CHECK(b.Draw(t, true, 5) == nullptr);
-	b.Frame(7, false, true);
-	b.Frame(8, false, true);
+	b.Frame(7, true);
+	b.Frame(8, true);
 	KT1_CHECK(w.told == " draw5 end8 over0draw");
 	State s2;
 	w.ai = {2};
@@ -330,12 +330,12 @@ KT1_CASE("MATCHEND-DRAW-PRIORITY", "a unanimous draw supersedes pending victory 
 	Book b(s, w);
 	b.Begin("command");
 	w.alive.erase(2);
-	b.Frame(1, false, true);
+	b.Frame(1, true);
 	KT1_CHECK(s.proposal);
 	for (const int32_t t : {0, 1}) KT1_CHECK(b.Draw(t, true, 2) == nullptr);
 	KT1_CHECK(!s.proposal && s.drawAt == 5);
 	KT1_CHECK(b.Draw(1, true, 3) == nullptr && s.drawAt == 5);
-	for (int32_t f = 3; f <= 10; ++f) b.Frame(f, false, true);
+	for (int32_t f = 3; f <= 10; ++f) b.Frame(f, true);
 	KT1_CHECK(w.told == " defeat1 proposed0,1@1 draw2 end5 over0draw");
 }
 
@@ -348,13 +348,13 @@ KT1_CASE("MATCHEND-DRAW-RECOUNT", "losing the last dissenter starts the draw at 
 	b.Begin("command");
 	for (const int32_t t : {0, 1}) KT1_CHECK(b.Draw(t, true, 1) == nullptr);
 	w.alive.erase(2);
-	b.Frame(2, false, true);
+	b.Frame(2, true);
 	KT1_CHECK(s.drawAt == 5 && !s.proposal);
 	KT1_CHECK(b.Draw(1, false, 3) == nullptr && !s.drawAt);
-	b.Frame(3, false, true);
+	b.Frame(3, true);
 	KT1_CHECK(s.proposal && s.proposal->frame == 3);
 	w.alive.erase(0);
-	b.Frame(4, false, true);
+	b.Frame(4, true);
 	KT1_CHECK((w.nums.at({0, "mch_draw_offer"}) == 0 && s.offers.empty()));
 }
 
@@ -365,7 +365,7 @@ KT1_CASE("MATCHEND-CORE", "core counts builders and structures but never walls e
 	w.kinds = {{0, WALL | STRUCTURE | BUILDER}, {1, BUILDER}, {2, STRUCTURE}};
 	Book b(s, w);
 	b.Begin("core");
-	b.Frame(1, false, true);
+	b.Frame(1, true);
 	KT1_CHECK(s.inPlay == std::set<int32_t>({1, 2}));
 }
 
@@ -377,13 +377,13 @@ KT1_CASE("MATCHEND-DISCONNECT-WAIT", "an abandoned army is out only once the dis
 	b.Begin("command");
 	KT1_CHECK(b.Leave(1, 10, 5));
 	KT1_CHECK(b.Leaving(1));
-	b.Frame(14, false, true);
+	b.Frame(14, true);
 	KT1_CHECK(b.InPlay().size() == 3);
-	b.Frame(15, false, true);
+	b.Frame(15, true);
 	KT1_CHECK(b.InPlay().size() == 2 && !b.Leaving(1));
 	KT1_CHECK(b.Leave(2, 20, 5));
 	KT1_CHECK(b.Return(2));
-	b.Frame(30, false, true);
+	b.Frame(30, true);
 	KT1_CHECK(b.InPlay().size() == 2);
 	KT1_CHECK(b.Leave(2, 31));   // wait 0: at once
 	KT1_CHECK(b.InPlay().size() == 1);
@@ -418,7 +418,7 @@ KT1_CASE("MATCHEND-GIVE-AWAY", "RR-2: an army whose player gave it up is out at 
 	KT1_CHECK(b.Leave(1, 10, DepartureWait(1, b.Leaving(1), 300)));
 	KT1_CHECK(!s.inPlay.contains(1) && s.inPlay.contains(2) && s.defeatedAt.at(1) == 10);
 	KT1_CHECK(b.Resign(2) && !b.Resign(1));   // a computer player's army: out at the next check, and only one in play
-	b.Frame(11, false, false);
+	b.Frame(11, false);
 	KT1_CHECK(!s.inPlay.contains(2) && s.defeatHow.at(2) == "resigned");
 }
 
@@ -431,13 +431,13 @@ KT1_CASE("MATCHEND-AI-REPLACEMENT", "reconnection cancels takeover and a replace
 	Book b(s, w);
 	b.Begin("command");
 	KT1_CHECK(b.Leave(1, 1, 3));
-	b.Frame(2, false, true);
+	b.Frame(2, true);
 	KT1_CHECK(b.Return(1) && w.ai.empty());
-	b.Frame(4, false, true);
+	b.Frame(4, true);
 	KT1_CHECK(w.ai.empty() && b.Draw(1, true, 5) == nullptr);
 	KT1_CHECK(b.RequestRecall(0, 5) == nullptr && !s.votes.empty());
 	KT1_CHECK(b.Leave(1, 5, 2));
-	b.Frame(7, false, true);
+	b.Frame(7, true);
 	KT1_CHECK(w.ai.count(1) && s.inPlay.count(1) && s.votes.empty() && s.offers.empty());
 	KT1_CHECK(b.Draw(0, true, 8) != nullptr && b.RequestRecall(0, 8) != nullptr);
 	KT1_CHECK(b.Leave(2, 9, 0) && w.ai.count(2));
@@ -458,12 +458,12 @@ KT1_CASE("MATCHEND-SHARE-WAIT", "a delayed army share holds off normal defeat cl
 	Book b(s, w);
 	b.Begin("command");
 	w.alive.erase(1);
-	b.Frame(1, false, true);
-	b.Frame(3, false, true);
+	b.Frame(1, true);
+	b.Frame(3, true);
 	KT1_CHECK(s.defeatedAt.at(1) == 1 && w.told == " defeat1");
 	w.pendingShare = false;
-	b.Frame(4, false, true);
-	b.Frame(5, false, true);
+	b.Frame(4, true);
+	b.Frame(5, true);
 	KT1_CHECK(s.defeatedAt.at(1) == NEVER && w.told == " defeat1 kill1 grace_destroy4");
 }
 
@@ -505,9 +505,9 @@ KT1_CASE("MATCHEND-LEAVE", "recheck 01-019: a player leaves: under union_on_disc
 	KT1_CHECK(b.Leaving(1) && r.HandedOver(1));
 	KT1_CHECK(r.MayOrder(0, 1) == nullptr);   // the ally orders the abandoned army's units
 	KT1_CHECK(r.MayOrder(2, 1) == nullptr);   // MayOrder asks among allies only; the engine checks alliance first
-	b.Frame(14, false, true);
+	b.Frame(14, true);
 	KT1_CHECK(In(b.InPlay(), 1) == 1);
-	b.Frame(15, false, true);
+	b.Frame(15, true);
 	KT1_CHECK(In(b.InPlay(), 1) == 0 && !b.Leaving(1));
 	// army 0's player leaves and comes back in time: play and the hand-over both end
 	KT1_CHECK(b.Leave(0, 20, 5));
@@ -516,7 +516,7 @@ KT1_CASE("MATCHEND-LEAVE", "recheck 01-019: a player leaves: under union_on_disc
 	KT1_CHECK(b.Return(0));
 	r.disconnected.erase(0);
 	KT1_CHECK(!r.HandedOver(0) && r.MayOrder(1, 0) != nullptr);
-	b.Frame(30, false, true);
+	b.Frame(30, true);
 	KT1_CHECK(In(b.InPlay(), 0) == 1);
 }
 
@@ -531,21 +531,34 @@ KT1_CASE("MATCHEND-DS58-TEAM-COMMAND-CHAIN", "team_command spares an army allied
 		State s; s.values = Set(); Fake w;
 		w.friends = {{0, 1}, {1, 2}};
 		w.kinds = {{0, COMMAND}, {1, 0}, {2, 0}};
-		Book b(s, w); b.Begin("team_command"); b.Frame(1, false, false);
+		Book b(s, w); b.Begin("team_command"); b.Frame(1, false);
 		KT1_CHECK(s.inPlay == std::set<int32_t>({0, 1, 2}));
 	}
 	{
 		State s; s.values = Set(); Fake w;
 		w.friends = {{0, 1}};
 		w.kinds = {{0, COMMAND}, {1, 0}, {2, 0}};
-		Book b(s, w); b.Begin("team_command"); b.Frame(1, false, false);
+		Book b(s, w); b.Begin("team_command"); b.Frame(1, false);
 		KT1_CHECK(s.inPlay.count(2) == 0 && s.inPlay.count(1) == 1);
 	}
 	{
 		State s; s.values = Set(); Fake w;
 		w.friends = {{1, 2}};
 		w.kinds = {{0, 0}, {1, 0}, {2, COMMAND}};
-		Book b(s, w); b.Begin("team_command"); b.Frame(1, false, false);
+		Book b(s, w); b.Begin("team_command"); b.Frame(1, false);
 		KT1_CHECK(s.inPlay.count(0) == 0 && s.inPlay.count(1) == 1 && s.inPlay.count(2) == 1);
+	}
+}
+
+KT1_CASE("MATCHEND-COMMON-ALLY", "MCH-002 v6 R1(a), MCH-004 v7 R9: a common army without a commander is beaten though an allied computer army has one") {
+	// PARITY:simInit.lua:479-538 merges the human armies only; no victory condition reads CommonArmy
+	for (const char* mode : {"command", "core", "annihilation"}) {
+		State s; s.values = Set(); Fake w;
+		w.friends = {{0, 1}};   // army 0 the common one, 1 its computer ally, 2 the enemy
+		w.ai = {1};
+		Book b(s, w); b.Begin(mode);
+		w.alive = {1, 2};
+		b.Frame(1, false);
+		KT1_CHECK(s.inPlay == std::set<int32_t>({1, 2}));
 	}
 }

@@ -953,6 +953,24 @@ KT1_CASE("WRECK-LAND-CLIP", "a naval unit ashore waits for its land clip; an air
 	KT1_CHECK_EQ(run(false, 0.0f, false, true), 6);   // and has none left when it hits the ground
 }
 
+KT1_CASE("WRECK-BUILDING-ANIM", "a building's wreck comes with the blast after its death animation; a small one's as the animation ends") {
+	const auto run = [](bool blastsAfter, float animS) {
+		Game g(30);
+		std::vector<DefFacts> defs = Defs();
+		defs[T1].deathAnimS = animS;
+		defs[T1].blastsAfterAnim = blastsAfter;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(Fixture());
+		g.Spawn(LAND);
+		return g.Kill(LAND, T1, 10).wreck.at - 10;
+	};
+	KT1_CHECK_EQ(run(true, 5.0f), 162);    // PARITY: XSB1301: 5 s, then 0.4 s
+	KT1_CHECK_EQ(run(false, 5.0f), 150);
+	KT1_CHECK_EQ(run(true, 0.0f), 6);      // no animation: the land delay alone
+}
+
 KT1_CASE("WRECK-SINK-DRAWS", "two draws for a sinking hull and none for any other death; the hull asks the book for the same step") {
 	const auto game = [](std::vector<float> draws) {
 		auto g = std::make_unique<Game>(30);

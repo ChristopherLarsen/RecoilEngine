@@ -141,7 +141,7 @@ public:
 	bool Leave(int32_t team, int32_t f, int32_t wait = 0);               // MCH-002 v6 R7: every player of it has left; out after `wait` steps (15-056)
 	bool Return(int32_t team);                                           // 15-056: a player of a leaving army is back in time
 	bool Leaving(int32_t team) const { return s.leaving.count(team) > 0; }
-	void Frame(int32_t f, bool common, bool alliedVictory);
+	void Frame(int32_t f, bool alliedVictory);
 	std::vector<int32_t> InPlay() const { return {s.inPlay.begin(), s.inPlay.end()}; }
 
 	void EndAt(int32_t at, int32_t f);                    // a test: the match is ending from now and ends at step `at` (MCH-006-E)
@@ -163,7 +163,7 @@ private:
 	void DrawStep(int32_t f);
 	void Grace(int32_t f);
 	void Leavers(int32_t f);
-	void Lost(int32_t f, bool common);
+	void Lost(int32_t f);
 	void Victory(int32_t f, bool alliedVictory);
 	State& s;
 	World& w;

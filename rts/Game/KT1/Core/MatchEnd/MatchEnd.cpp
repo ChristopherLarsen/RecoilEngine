@@ -383,14 +383,14 @@ void Book::Leavers(int32_t f) {
 	}
 }
 
-void Book::Lost(int32_t f, bool common) {   // R1: evaluated for all armies of the check together
+void Book::Lost(int32_t f) {   // R1: evaluated for all armies of the check together
 	if (s.mode == "open") return;
 	std::set<int32_t> good;
 	for (const int32_t t : s.inPlay) if (Qualifies(t)) good.insert(t);
 	std::vector<int32_t> lost;
 	for (const int32_t t : s.inPlay) {
 		if (good.count(t) > 0) continue;
-		const bool helped = (s.mode == "team_command" || common) && std::any_of(good.begin(), good.end(), [this, t](int32_t o) { return w.Allied(t, o); });
+		const bool helped = s.mode == "team_command" && std::any_of(good.begin(), good.end(), [this, t](int32_t o) { return w.Allied(t, o); });
 		// DS-000058: a spared army joins the good set in army order, so a later army allied only to it is spared too (FAF DecapitationCondition; MCH-002 v6 R1(b))
 		if (helped) good.insert(t); else lost.push_back(t);
 	}
@@ -431,7 +431,7 @@ void Book::Victory(int32_t f, bool alliedVictory) {
 	}
 }
 
-void Book::Frame(int32_t f, bool common, bool alliedVictory) {
+void Book::Frame(int32_t f, bool alliedVictory) {
 	EvaluateVotes(f);
 	DrawStep(f);
 	if (f % s.values.check != 0) return;
@@ -451,7 +451,7 @@ void Book::Frame(int32_t f, bool common, bool alliedVictory) {
 	}
 	const auto before = s.inPlay.size();
 	Leavers(f);
-	Lost(f, common);
+	Lost(f);
 	if (!s.votes.empty() && s.inPlay.size() != before) {
 		EvaluateVotes(f);   // R10: tally only the remaining armies
 		for (const auto& v : s.votes) PublishVote(v, true);

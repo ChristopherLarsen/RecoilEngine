@@ -120,6 +120,7 @@ public:
 	bool inUpdateQue = false;
 	bool deleteMe = false;
 	bool alphaFade = true; // unsynced
+	bool madeOnSeaBed = false; // KT1 hook: gone features: the ground was under water when it was made; only drawing reads it
 
 	float drawAlpha = 1.0f; // unsynced
 	float resurrectProgress = 0.0f;

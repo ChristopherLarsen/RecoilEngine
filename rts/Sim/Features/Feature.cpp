@@ -9,6 +9,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: RR-5
+#include "Game/KT1/Core/DrawHost/GoneFeatures.h" // KT1 hook: gone features
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -43,6 +44,7 @@ CR_REG_METADATA(CFeature, (
 	CR_MEMBER(inUpdateQue),
 	CR_MEMBER(deleteMe),
 	CR_MEMBER(alphaFade),
+	CR_MEMBER(madeOnSeaBed),
 
 	CR_MEMBER(drawAlpha),
 	CR_MEMBER(resurrectProgress),
@@ -205,6 +207,7 @@ void CFeature::Initialize(const FeatureLoadParams& params)
 
 	// set position before mid-position
 	Move(((po == nullptr)? params.pos: po->pos).cClampInMap(), false);
+	madeOnSeaBed = KT1::Core::DrawHost::OnSeaBed(CGround::GetHeightReal(pos.x, pos.z), CGround::GetWaterLevel(pos.x, pos.z)); // KT1 hook: gone features
 
 	// use base-class version, AddFeature() below
 	// will already insert us in the update-queue

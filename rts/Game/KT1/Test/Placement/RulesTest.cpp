@@ -135,7 +135,7 @@ constexpr float SITE_HALF = 16;          // a k22 site: 2 by 2 cells of 16 elmos
 Rect Site(float x, float z, float half = SITE_HALF) { return Around(x, z, Half{half, half}); }
 
 struct UOpt {
-	bool idle = true, moving = false, airborne = false, carried = false, building = false, attacking = false;
+	bool idle = true, moving = false, airborne = false, carried = false, building = false, attacking = false, builder = false;
 };
 SiteUnit U(int id, int team, float x, float z, UOpt o = {}) {
 	SiteUnit u;
@@ -150,6 +150,7 @@ SiteUnit U(int id, int team, float x, float z, UOpt o = {}) {
 	u.carried = o.carried;
 	u.building = o.building;
 	u.attacking = o.attacking;
+	u.builder = o.builder;
 	return u;
 }
 
@@ -343,6 +344,21 @@ KT1_CASE("BLD-001-BUSY", "an own unit at rest with orders is asked as well, not 
 	KT1_CHECK((r.b.others == std::vector<int>{2}));
 	KT1_CHECK_EQ(r.b.ground, 4);
 	KT1_CHECK(r.waits);
+}
+
+// PARITY:faf-re CUnitMobileBuildTask.cpp:627, sim/Sim.cpp:27072: no exception for a unit that guards the builder or builds the same site
+KT1_CASE("BLD-001-HELPER", "a guard or co-builder at rest steps off ahead of its order, a moving one is not asked; the builder gets a bare goal") {
+	UOpt guard{false}, walks{false, true}, builder{false};
+	builder.builder = true;
+	UOpt turns = builder;
+	turns.moving = true;
+	const std::vector<SiteUnit> units{U(1, 0, 1000, 1000, builder), U(2, 0, 990, 1000, guard), U(3, 0, 1010, 1000, walks), U(4, 0, 1000, 990)};
+	const Result r = Run(Site(1000, 1000), units);
+	KT1_CHECK((r.b.move == std::vector<int>{0, 3}));
+	KT1_CHECK((r.b.busy == std::vector<int>{1}));
+	KT1_CHECK(KeepsOrders(units[1]));
+	KT1_CHECK(!KeepsOrders(units[0]) && !KeepsOrders(units[3]));
+	KT1_CHECK((Run(Site(1000, 1000), {U(1, 0, 1000, 1000, turns)}).b.move == std::vector<int>{0}));
 }
 
 KT1_CASE("BLD-P1-E", "bounded: with no free ground, no spot and at most clear_max_tests tests") {
