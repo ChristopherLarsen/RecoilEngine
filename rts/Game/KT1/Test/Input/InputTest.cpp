@@ -332,6 +332,10 @@ KT1_CASE("INPUT-CATEGORY", "role needs the same layer, tier the same mobility, e
 	b.immobile = true;
 	b.engineer = true;
 	KT1_CHECK(!Matches(Category::Tier, &a, b) && Matches(Category::Engineers, nullptr, b) && !Matches(Category::Type, nullptr, b));
+	b.engineer = false;
+	KT1_CHECK(!Matches(Category::Engineers, nullptr, b));
+	b.command = true;                     // the commander builds too: lua.nx2 keyactions.lua:206
+	KT1_CHECK(Matches(Category::Engineers, nullptr, b));
 }
 
 KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") {
