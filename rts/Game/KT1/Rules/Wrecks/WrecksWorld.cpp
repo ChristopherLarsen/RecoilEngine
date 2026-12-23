@@ -9,6 +9,7 @@
 #include <span>
 
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
@@ -22,6 +23,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -30,6 +32,19 @@
 #include "System/SpringMath.h"
 
 namespace KT1::Wrecks {
+
+// PARITY: a shot down aircraft is on Land or Water as it comes down (faf-re unit/CUnitMotion.cpp:2146-2160)
+std::string_view LayerAtDeath(const CUnit& unit) {
+	if (!unit.unitDef->canfly) return SupComLayer::Name(unit);
+	if (unit.IsInAir() && !unit.IsInWater() && !unit.IsCrashing()) return "air";
+	return CGround::GetHeightReal(unit.pos.x, unit.pos.z) < 0.0f ? "water" : "land";
+}
+
+// PARITY: lua/sim/units/AirUnit.lua:122-126, 146-155: an aircraft sinks where it falls into water, as any mobile unit there
+bool DiesOverWater(const CUnit& unit) {
+	const std::string_view layer = LayerAtDeath(unit);
+	return unit.unitDef->IsImmobileUnit() ? CW::Timing::Wet(layer) : CW::Timing::Sinks(layer);
+}
 
 namespace {
 
@@ -89,6 +104,8 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.heading = u->heading;
 	f.airborne = u->unitDef->canfly && u->IsInAir() && !u->IsInWater();
 	f.crashing = u->IsCrashing();
+	f.sinks = !u->unitDef->IsImmobileUnit() && DiesOverWater(*u);
+	f.wet = CW::Timing::Wet(LayerAtDeath(*u));
 	return f;
 }
 

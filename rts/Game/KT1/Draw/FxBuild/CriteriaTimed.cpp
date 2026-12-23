@@ -101,22 +101,25 @@ void MainBlast(Step& st, const DeathRec& d) {
 	const float unit = st.shake.map_unit;
 	const float radius = Between(st, st.c.death_flash_min, st.c.death_flash_random) * d.radius * unit;
 	const float life = Between(st, st.c.death_flash_life, st.c.death_flash_life_random);
-	if (radius > 0.0f && !d.deep) Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
-	if (st.env.optional && !d.deep) DeathDebris(st, d);
-	if (!d.deep) st.s.stats.chunks += static_cast<uint32_t>(ThrowChunks(st.s.chunks, st.c.chunks, unit, d.chunks, st.now, st.s.random));
-	if (d.medium == DeathMedium::Land) {     // the death mark, footprint sized
-		// the original sizes it 0.25 x (SizeX + SizeZ) map units; the footprint is taken as engine squares
-		// of one map unit each, and a unit with no footprint falls back to its model radius
-		const int32_t foot = d.xsize + d.zsize;
-		const float mark = foot > 0 ? st.c.scorch_footprint_share * static_cast<float>(foot) * unit
-			: st.c.scorch_size * d.radius * unit;
+	// PARITY: lua/defaultexplosions.lua:318-326, 329, 346: the flash and the debris come on every layer, but debris made under water
+	// is gone at once, with no splash (DestroyOnWater; faf-re projectile/Projectile.cpp:650-652, read by Windows)
+	if (radius > 0.0f) Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
+	if (st.env.optional && d.pos.y >= 0.0f) DeathDebris(st, d);
+	st.s.stats.chunks += static_cast<uint32_t>(ThrowChunks(st.s.chunks, st.c.chunks, unit, d.chunks, st.now, st.s.random));
+	// PARITY: lua/defaultexplosions.lua:240-275: the mark is 0.25 x (SizeX + SizeZ) map units over its full width (engine/Sim.lua:211-224 CreateDecal), which is
+	// the bound its sets were chosen by. Without sets the footprint stands in (engine squares of one map unit), then the radius
+	const int32_t foot = d.xsize + d.zsize;
+	const float width = d.sets ? d.bound : foot > 0 ? st.c.scorch_footprint_share * static_cast<float>(foot)
+		: st.c.scorch_size * d.radius;
+	const float mark = width * unit * 0.5f;     // DESIGN: the decals take the half side
+	for (int32_t i = 0; i < d.marks; ++i) {
 		const float stays = Between(st, st.c.scorch_life, st.c.scorch_life_random);
 		st.marks.push_back({d.pos.x, d.pos.z, mark, stays, st.c.scorch_alpha});
 		st.s.stats.scorches++;
 	}
 	AddShake(st.s, st.env, d.pos, st.shake.death_reach * d.radius, d.radius, st.shake.death_time, st.now);
 	if (!st.env.optional) return;
-	if (d.medium == DeathMedium::Water && !d.deep && !d.sets) WaterMark(st, d);     // a set brings its own foam
+	if (d.medium == DeathMedium::Water && !d.sets) WaterMark(st, d);     // a set brings its own foam
 	if (d.structure && d.medium == DeathMedium::Land) StructureCloud(st, d);
 	if (d.smokes) WreckPlumes(st, d);
 }

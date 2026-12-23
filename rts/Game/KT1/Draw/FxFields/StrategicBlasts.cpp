@@ -12,6 +12,8 @@
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
@@ -87,6 +89,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	s.reduced = Reduced();
 	s.lights = v.State(Switch::Lights).on;
 	s.decals = v.State(Switch::Decals).on;
+	s.marks = KT1::FxDecals::Active();
 	s.shake = v.State(Switch::Shake).on;
 	s.reduceMotion = sw.reduceMotion;
 	s.fogged = fogged;
@@ -128,6 +131,25 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
 	if (b.plan.effect != nullptr) PlayEffect(*b.plan.effect, base);
 	blasts.push_back(std::move(b));
+}
+
+// a blast's own marks, each at its time. Who saw the blast sees them at once, the others when they see the place
+void StrategicRule::LayMarks() {
+	for (Blast& b: blasts) {
+		if (b.plan.marks == nullptr) continue;
+		for (; b.laid < b.plan.marks->size() && now >= b.t0 + (*b.plan.marks)[b.laid].t0; ++b.laid) {
+			const NukeMark& m = (*b.plan.marks)[b.laid];
+			Core::Fx::Scorch e;
+			e.pos = b.at;
+			e.size = m.width;
+			e.lifeS = m.life > 0.0f ? m.life : -1.0f;
+			e.cutoff = m.cut;
+			e.source = m.crater ? Core::Fx::ScorchSource::Script : Core::Fx::ScorchSource::ScriptScorch;
+			const int ally = view->Viewer().allyTeam;
+			if (!b.plan.fogged && ally >= 0 && ally < Core::Fx::SEEN_ALLY_TEAMS) e.seen = Core::Fx::SeenMask(1) << ally;
+			if (!KT1::FxDecals::Lay(e)) break;     // not ready yet: asked again the next step
+		}
+	}
 }
 
 void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel) {

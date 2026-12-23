@@ -113,9 +113,7 @@ int Book::CargoSteps() const {
 }
 
 // REQ ECO-009 R2, R3, R7: a wreck in water keeps less
-void Book::Place(Wreck& w, float x, float y, float z, World& world, bool airborne) const {
-	// PARITY:02-112 an aircraft killed above the sea is on the air layer, even if the wreck sinks.
-	const bool inWater = !airborne && (world.Ground(x, z) < 0 || y < 0);
+void Book::Place(Wreck& w, float x, float z, bool inWater) const {
 	const float water = inWater ? values.waterFactor.value_or(1) : 1.0f;
 	w.x = x;
 	w.z = z;
@@ -152,7 +150,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 		result.usedNoOverkill = true;
 	} else if (def.overkill) {
 		overkill = *def.overkill;
-	} else if (def.overkillAshore && !u.airborne && !(world.Ground(u.x, u.z) < 0 || u.y < 0)) {
+	} else if (def.overkillAshore && !u.airborne && !u.sinks) {   // PARITY: URS0201_script.lua:130, by its layer
 		overkill = *def.overkillAshore;
 	}
 	if (overkill > values.overkillLimit) return Outcome::Overkill;
@@ -186,8 +184,9 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 		w.dryMetal = cost.metal * build;
 		w.dryEnergy = 0;
 	}
-	Place(w, u.x, u.y, u.z, world, u.airborne);
+	Place(w, u.x, u.z, u.wet);   // PARITY: lua/sim/Unit.lua:1795, by its layer: not in the shallows, nor for one killed in the air (02-112)
 	result.airborne = u.airborne || u.crashing;
+	result.sinks = u.sinks;
 	if (refunded) w.metal = w.dryMetal;   // no water loss either
 	w.y = u.y;
 	w.keepY = build < 1;   // PARITY: a half-built unit's wreck keeps the unit's height, not the ground's
@@ -235,13 +234,13 @@ Result Book::Died(const Death& death, World& world) {
 		return result;
 	}
 	if (death.cargo.kind == Cargo::Kind::At) {                      // REQ ORD-014 R7
-		Place(w, death.cargo.x, world.Ground(death.cargo.x, death.cargo.z), death.cargo.z, world);
+		Place(w, death.cargo.x, death.cargo.z, world.Ground(death.cargo.x, death.cargo.z) < 0);   // DESIGN: carried, it has no layer of its own
 	}
 	const DefFacts& def = defs[death.def];
 	const auto played = DeathVariants::Of(def.deathVariants, def.deathVariants.empty() ? DeathVariants::Draw{} : world.DeathDraw(death.unit), def.deathAnimS);
 	int delay = 0;
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
-	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def, played, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
+	else if (def.ship || result.sinks) delay = ShipSteps(def, played, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks every mobile unit there, AirUnit.lua a plane too
 	if (delay == 0) delay = DeathSteps(def, played, result.airborne);
 	// PARITY:faf-re CUnitReclaimTask TaskTick: the wreck is made as the unit goes; no death to wait for, no sinking
 	if (reclaimed) delay = 1;   // DESIGN: the next step
@@ -261,7 +260,7 @@ bool Book::Release(int unit, float x, float y, float z, int contact, World& worl
 	if (it == held.end() || it->first != unit) return false;
 	Wreck w = it->second;
 	held.erase(it);
-	Place(w, x, y, z, world);
+	Place(w, x, z, world.Ground(x, z) < 0 || y < 0);
 	w.at = contact + CargoSteps();
 	Add(w);
 	Record(unit, Made::Unknown);

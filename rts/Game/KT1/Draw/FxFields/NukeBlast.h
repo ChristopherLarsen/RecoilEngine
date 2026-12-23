@@ -47,7 +47,10 @@ struct NukeDecal {
 	float t0 = 0.0f, radius = 0.0f, life = 0.0f;
 	float color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 };
-struct NukeDecalSet { std::string name; std::vector<NukeDecal> decals; };
+// the original's own mark of a blast, laid with the ground decals, in the order of t0: elmos over its full width, seconds
+// (life 0: for good) and the camera distance in elmos at which it is no longer drawn
+struct NukeMark { float t0 = 0.0f, width = 0.0f, life = 0.0f, cut = 0.0f; bool crater = false; };
+struct NukeDecalSet { std::string name; std::vector<NukeDecal> decals; std::vector<NukeMark> marks; };   // marks: in place of the discs
 struct NukeLight { std::string name; float life = 0.0f, radius = 0.0f; float color[3] = {1.0f, 1.0f, 1.0f}; };
 
 // one growing mesh body of the dummy's blast (UEFNukeFlavorPlume01's parts): its radius grows r0->r1 over growS from t0, and it is gone at t0+life.
@@ -95,7 +98,7 @@ struct NukeWave { bool on = false; float r0 = 0.0f, speed = 0.0f, reach = 0.0f, 
 
 struct NukeState {                    // the viewer's side of one blast
 	bool water = false, reduced = false, fogged = false, lights = true, decals = true, shake = true, reduceMotion = false,
-		unitHit = false;
+		unitHit = false, marks = false;   // marks: the ground decals take a set's own marks
 	NukeWave wave;
 };
 
@@ -106,6 +109,7 @@ struct NukePlan {
 	float scale = 1.0f, flashScale = 1.0f;
 	bool water = false, fogged = false, pulse = false;
 	const NukeDecalSet* decals = nullptr;
+	const std::vector<NukeMark>* marks = nullptr;    // on any ground, seen or not: the decals keep an unseen one until its place is
 	const NukeLight* light = nullptr;
 	const NukeBodySet* bodies = nullptr;
 	const std::string* effect = nullptr;             // the variant's own explosion generator, when it is played

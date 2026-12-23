@@ -12,6 +12,7 @@
 namespace KT1::FxDecals {
 namespace {
 constexpr float TAU = 6.28318530717958647692f;     // DESIGN: a full turn
+constexpr float FOR_GOOD = 1.0e9f;                  // DESIGN: seconds, a life no game reaches
 constexpr int64_t CELL_ROW = 100003;                // DESIGN (gfx_scorch.lua Key): cells of one column apart
 
 int64_t CellOf(const ScorchConfig& c, float x, float z) {
@@ -47,27 +48,31 @@ void Retire(ScorchState& s, ScorchMark& m, DecalOutput& out) {
 	if (at != s.grid.end() && at->cell == m.cell && at->handle == m.handle) s.grid.erase(at);
 }
 
-void PassOldest(ScorchState& s) {
-	s.marks.erase(s.marks.begin());
-	if (s.scan > 0) --s.scan;
+// the place at `first` closes: the oldest of the marks that go (at keeps), or of those that stay (0)
+void PassOldest(ScorchState& s, uint32_t first) {
+	s.marks.erase(s.marks.begin() + first);
+	if (first < s.keeps) --s.keeps;
+	if (s.scan > first) --s.scan;
 	s.stats.alive = static_cast<uint32_t>(s.marks.size());
 }
 
-// over the cap: the oldest go
+// over the cap: the oldest go. A mark that stays for good neither takes a place of the others nor holds up their passing
 void Trim(ScorchState& s, const ScorchConfig& c, DecalOutput& out) {
 	const size_t cap = static_cast<size_t>(std::max(0.0f, std::floor(static_cast<float>(c.cap) * s.scale)));
-	while (s.marks.size() > cap) {
-		if (s.marks.front().live) ++s.stats.dropped;
-		Retire(s, s.marks.front(), out);
-		PassOldest(s);
-	}
+	const auto drop = [&](uint32_t first) {
+		if (s.marks[first].live) ++s.stats.dropped;
+		Retire(s, s.marks[first], out);
+		PassOldest(s, first);
+	};
+	while (s.keeps > cap) drop(0);
+	while (s.marks.size() - s.keeps > cap) drop(s.keeps);
 }
 
 struct NewMark {
 	float x = 0.0f, z = 0.0f, size = 0.0f;
 	MarkKind kind = MarkKind::Scorch;
 	bool death = false;
-	float alpha = -1.0f, lifeS = 0.0f;     // below 0 and 0: the defaults
+	float alpha = -1.0f, lifeS = 0.0f;     // below 0 and 0: the defaults; a life below 0: for good
 	float cutoff = -1.0f;                  // elmos of camera zoom; below 0: NamedCut of its size
 	Core::Fx::SeenMask seen = 0;
 };
@@ -89,8 +94,10 @@ float DeathCut(ScorchState& s, const ScorchConfig& c) {
 }
 
 void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, DecalOutput& out, float hiddenSeconds) {
-	if (s.textures.empty()) return;
-	const std::string& texture = s.textures[static_cast<size_t>(s.random.Int(0, static_cast<int32_t>(s.textures.size()) - 1))];
+	const bool crater = n.kind == MarkKind::Crater && !s.craters.empty(), stays = n.lifeS < 0.0f;
+	const std::vector<std::string>& textures = crater ? s.craters : s.textures;
+	if (textures.empty()) return;
+	const std::string& texture = textures[static_cast<size_t>(s.random.Int(0, static_cast<int32_t>(textures.size()) - 1))];
 	ScorchMark m;
 	m.x = n.x;
 	m.z = n.z;
@@ -98,7 +105,9 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	m.size = n.size;
 	m.alpha = m.alpha0 = n.alpha < 0.0f ? c.alpha : n.alpha;
 	m.born = now - hiddenSeconds;
-	if (n.lifeS > 0.0f)
+	if (stays)
+		m.life = FOR_GOOD;
+	else if (n.lifeS > 0.0f)
 		m.life = n.lifeS;
 	else if (n.death)
 		m.life = c.death_life_s + c.death_life_random_s * s.random.Unit();
@@ -119,13 +128,21 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	r.rotation = s.random.Unit() * TAU;
 	r.alpha = m.alpha;
 	r.cutoff = m.cutoff;
-	r.lifeS = m.life - hiddenSeconds;
+	r.lifeS = stays ? 0.0f : m.life - hiddenSeconds;     // 0: until removed
+	r.normalMap = crater ? 1 : 0;
 	out.requests.push_back(r);
 	m.cell = CellOf(c, n.x, n.z);
-	s.marks.push_back(m);
-	const auto at = GridAt(s, m.cell);
-	if (at != s.grid.end() && at->cell == m.cell) at->handle = m.handle;
-	else s.grid.insert(at, {m.cell, m.handle});
+	if (stays) {
+		if (s.scan > s.keeps) ++s.scan;
+		s.marks.insert(s.marks.begin() + s.keeps++, m);
+	} else {
+		s.marks.push_back(m);
+	}
+	if (n.kind != MarkKind::Crater && !stays) {     // neither a crater nor a mark that stays is a scorch for a later death to renew
+		const auto at = GridAt(s, m.cell);
+		if (at != s.grid.end() && at->cell == m.cell) at->handle = m.handle;
+		else s.grid.insert(at, {m.cell, m.handle});
+	}
 	++s.stats.created;
 	s.stats.alive = static_cast<uint32_t>(s.marks.size());
 	Trim(s, c, out);
@@ -153,6 +170,19 @@ void OnParity(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (s.scale <= 0.0f || Ground(world, e.pos.x, e.pos.z) < c.min_ground || !Admit(s, c, step)) return;
 	const float size = std::max(c.parity_size_min, std::min(e.size, c.size_max));
 	NewMark n{e.pos.x, e.pos.z, size, MarkKind::Scorch, false, c.parity_alpha, e.lifeS};
+	n.cutoff = e.cutoff > 0.0f ? e.cutoff : -1.0f;
+	n.seen = e.seen;
+	Create(s, c, n, now, out, world.hiddenSeconds);
+}
+
+// a death script's crater, of the size, life and cut-off that come with it.
+// PARITY: effects/Entities/SCUDeath01/SCUDeath01_script.lua EffectThread lays it with no look at water, height or other marks;
+// a commander's blast its burn and its crater the same (effects/Entities/UEFNukeEffectController01/UEFNukeEffectController01_script.lua:50-52)
+void OnScript(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, float now, const MarkWorld& world, DecalOutput& out) {
+	if (s.scale <= 0.0f || !(e.size > 0.0f)) return;
+	const MarkKind kind = e.source == Core::Fx::ScorchSource::ScriptScorch ? MarkKind::Scorch : MarkKind::Crater;
+	NewMark n{e.pos.x, e.pos.z, e.size * 0.5f, kind, false, c.parity_alpha, e.lifeS};     // DESIGN: the engine's half side
+	n.cutoff = e.cutoff > 0.0f ? e.cutoff : -1.0f;
 	n.seen = e.seen;
 	Create(s, c, n, now, out, world.hiddenSeconds);
 }
@@ -228,6 +258,10 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 		OnParity(s, c, e, step, now, world, out);
 		return;
 	}
+	if (e.source == Core::Fx::ScorchSource::Script || e.source == Core::Fx::ScorchSource::ScriptScorch) {
+		OnScript(s, c, e, now, world, out);
+		return;
+	}
 	const int32_t def = e.weaponDef;
 	if (s.scale <= 0.0f || def < 0 || def >= static_cast<int32_t>(s.tiers.size())) return;
 	if (def < static_cast<int32_t>(s.parityWeapon.size()) && s.parityWeapon[def] != 0) return;
@@ -258,7 +292,7 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 
 bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float size, float lifeS, float alpha, float now,
 	const MarkWorld& world, DecalOutput& out) {
-	if (s.scale <= 0.0f || Ground(world, x, z) < c.min_ground) return false;
+	if (s.scale <= 0.0f) return false;
 	Create(s, c, {x, z, size, MarkKind::Death, true, alpha, lifeS, DeathCut(s, c)}, now, out, world.hiddenSeconds);
 	return true;
 }
@@ -302,13 +336,14 @@ void ExpireScorch(ScorchState& s, const ScorchConfig& c, float now, DecalOutput&
 			}
 		}
 	}
-	while (!s.marks.empty() && !s.marks.front().live) PassOldest(s);
+	while (s.marks.size() > s.keeps && !s.marks[s.keeps].live) PassOldest(s, s.keeps);
 }
 
 void ClearScorch(ScorchState& s, DecalOutput& out) {
 	for (const ScorchMark& m : s.marks)
 		if (m.live) Simple(out, DecalOp::Remove, MarkKind::Scorch, m.handle, 0.0f);
 	s.marks.clear();
+	s.keeps = 0;
 	s.scan = 0;
 	s.concealed = false;
 	s.grid.clear();

@@ -125,6 +125,7 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 		out.decal = true;
 		out.decalSize = decal->decalSize;
 		out.decalLife = decal->decalLife;
+		out.decalCut = decal->decalCut;
 	}
 	if (beam != nullptr && beam->beamEveryS > 0.0f) {
 		BeamScorch& b = out.beamScorch;

@@ -5,8 +5,10 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 
 #include <algorithm>
+#include <string_view>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Projectiles/HitBox.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
@@ -22,6 +24,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -63,11 +66,21 @@ UnitNow NowOf(const CUnit& u) {
 	n.box[0] = scales.x;
 	n.box[1] = scales.y;
 	n.box[2] = scales.z;
+	// PARITY: lua/defaultexplosions.lua:216-223: a death goes by SizeX, SizeY, SizeZ, never by the sphere an aircraft flies with
+	if (u.unitDef->canfly) {
+		const auto land = u.unitDef->customParams.find("hit_land");
+		float mid[3];
+		if (land != u.unitDef->customParams.end()) Core::Projectiles::ParseHitLand(land->second, n.box, mid);
+	}
 	n.defId = u.unitDef->id;
 	n.team = u.team;
 	n.allyTeam = u.allyteam;
 	n.heading = u.heading;
 	n.beingBuilt = u.beingBuilt;
+	if (u.pos.y < 0.0f) {     // one carried over water stands on nothing
+		const std::string_view layer = SupComLayer::Name(u);
+		n.footing = layer == "seabed" ? UnitNow::Footing::Seabed : layer == "land" ? UnitNow::Footing::Land : UnitNow::Footing::None;
+	}
 	return n;
 }
 

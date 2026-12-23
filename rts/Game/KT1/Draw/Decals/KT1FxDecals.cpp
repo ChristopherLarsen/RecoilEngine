@@ -252,6 +252,7 @@ void System::PlaceTerrain() {
 void System::ReadTextures() {
 	availableTextures = Engine::KnownTextures();
 	scorch.textures = ScorchTextures(biome, availableTextures);
+	scorch.craters = CraterTextures(biome, availableTextures);
 }
 
 bool System::Prepare(const DrawContext& ctx) {
@@ -307,6 +308,7 @@ void System::ReadOptions(float now) {
 			PlaceTerrain();
 		} else {
 			scorch.textures.clear();
+			scorch.craters.clear();
 		}
 		sentFar = -1.0f;
 	}
@@ -393,7 +395,10 @@ void System::Genesis(const DrawContext& ctx) {
 			OnScorch(scorch, config.scorch, e, config.criteria_deaths, step, now, world, out);
 			return true;
 		});
-		if (unseen.size() > UNSEEN_MAX) unseen.erase(unseen.begin(), unseen.end() - UNSEEN_MAX);
+		size_t over = unseen.size() - std::min(unseen.size(), UNSEEN_MAX);
+		std::erase_if(unseen, [&over](const HeldScorch& held) {     // the oldest; a mark that stays for good waits on
+			return over > 0 && held.event.lifeS >= 0.0f && over-- > 0;
+		});
 		std::erase_if(unseenDeaths, [&](const HeldDeath& d) {
 			world.hiddenSeconds = std::max(0.0f, now - d.born);
 			if (d.lifeS > 0.0f && world.hiddenSeconds >= d.lifeS) return true;
@@ -434,6 +439,12 @@ uint32_t System::TestDecal(const DecalRequest& request) {
 	const uint32_t handle = AddCutDecal(dressing, request, out);
 	engine.Run(out);
 	return handle;
+}
+
+bool System::Lay(const Core::Fx::Scorch& mark) {
+	if (!prepared || !Enabled()) return false;
+	if (events.size() < EVENTS_MAX) events.push_back(mark);
+	return true;
 }
 
 bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
