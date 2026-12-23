@@ -5,6 +5,9 @@ set -e
 cmake --build /build/out "$@"
 
 if [ $# -eq 0 ]; then
+    # Start from an empty folder: an install only adds files, so in a reused build folder it would keep what the
+    # build no longer makes (a Skirmish AI that is left out now, an older version of one).
+    rm -rf /build/out/install
     cmake --install /build/out
 
     # Manually remove the lib, include and share directories coming
