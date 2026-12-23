@@ -15,7 +15,7 @@
 
 namespace KT1::Core::UnitScript::SaveTail {
 
-constexpr uint32_t FOLD_ARM = 6, CLIP = 7, GAIT = 8, DEATH = 9, LAYERS = 10;   // DESIGN: the record version each came with; 7 (the 1228 release's) has the clip's place alone
+constexpr uint32_t FOLD_ARM = 6, CLIP = 7, GAIT = 8, DEATH = 9, LAYERS = 10, HULL_SHIFT = 11;   // DESIGN: the record version each came with; 7 (the 1228 release's) has the clip's place alone
 constexpr uint32_t MIN_VERSION = 5;          // DESIGN: the oldest read, the 1226 and 1227 releases'
 
 // `a` writes or reads (I, F, B). What an older record lacks starts as in a new unit: the arm folded, no clip playing or held,
@@ -38,6 +38,8 @@ template<class A> void Walk(A& a, uint32_t version, UnitAnim::FoldArm::Track& ar
 	else fall = {};
 	if (version >= LAYERS) UnitAnim::LayerClips::Walk(a, layers);
 	else layers = {};
+	if (version >= HULL_SHIFT) a.F(fall.shift);
+	else fall.shift = 0;
 }
 
 } // namespace KT1::Core::UnitScript::SaveTail
