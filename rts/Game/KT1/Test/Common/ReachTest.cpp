@@ -69,3 +69,12 @@ KT1_CASE("BLD-FOOTPRINT-REACH", "BLD-005: a builder already in reach of a site i
 	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, site, 0, true), 104.0f);                // work goes on up to twice the distance
 	KT1_CHECK_EQ(reach + Reach::Radius(reach, builder, site, 54, false), 90.0f);               // 72 across, 54 up: still in reach
 }
+
+// PARITY:faf-re RUnitBlueprint.cpp:481 (MaxBuildDistance 5 by default; the pods' Economy.BuildRadius is no field), CUnitRepairTask.cpp:436-449
+KT1_CASE("BLD-POD-REACH", "BP3a: an engineer drone reaches as an engineer does, whatever its height") {
+	const float pod = Reach::BodySide(2, 2, true, false, 0, 0);
+	const float factory = Reach::Side(5, 5);
+	KT1_CHECK_EQ(BUILD + Reach::Radius(BUILD, pod, factory, 0, false), 88.0f);
+	const float up = BUILD + Reach::Radius(BUILD, pod, factory, 24, false);   // 3 map units up: 88 across is still the edge
+	KT1_CHECK(std::fabs(up * up - (88.0f * 88.0f + 24.0f * 24.0f)) < 0.1f);
+}

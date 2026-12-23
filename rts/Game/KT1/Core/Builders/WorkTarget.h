@@ -44,6 +44,15 @@ constexpr WorkStep NextWorkStep(WorkOn kind, const WorkTargetFacts& f) {
 	return WorkStep::Go;
 }
 
+constexpr float FACE_DOT = 0.95f;   // PARITY:faf-re CUnitRepairTask.cpp:514-541, 18.2 degrees
+
+// the nose points at the target, seen from above. front, to: x and z, of any length
+constexpr bool Faces(float frontX, float frontZ, float toX, float toZ) {
+	const float dot = frontX * toX + frontZ * toZ;
+	const float square = (frontX * frontX + frontZ * frontZ) * (toX * toX + toZ * toZ);
+	return square <= 0.0f || (dot > 0.0f && dot * dot > FACE_DOT * FACE_DOT * square);
+}
+
 } // namespace KT1::Core::Builders
 
 #endif

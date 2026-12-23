@@ -246,6 +246,9 @@ public:
 	///< 06-076: customParams.fire_from_transport (non-"0"): weapons stay live while carried
 	bool kt1FireFromTransport = false;
 
+	///< KT1 hook: customParams.face_to_repair (non-"0"): the body turns to the target before a repair starts
+	bool kt1FaceToRepair = false;
+
 	///< supcom: customParams.supcom_pad_clear, elmos; -1 without one: the stock rule (SupComFactoryPad)
 	float supcomPadClear = -1.0f;
 

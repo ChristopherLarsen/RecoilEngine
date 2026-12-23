@@ -105,7 +105,8 @@ private:
 	int FindReclaimTarget(const float3& pos, float radius, unsigned char cmdopt, ReclaimOption recoptions, float bestStartDist = 1.0e30f) const;
 
 	bool MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed = false);
-	bool MoveInBuildRange(const float3& pos, float radius, const bool checkMoveTypeForFailed = false);
+	bool MoveInBuildRange(const float3& pos, float radius, const bool checkMoveTypeForFailed = false, float standRadius = -1.0f);   // KT1 hook: standRadius, where a hovering builder circles
+	bool KT1FacesRepair(const CUnit* unit);   // KT1 hook: BP3a, the body turns to the target first
 	bool KT1StandWalk(const UnitDef* def, const float3& pos, int facing, float objRadius, bool clear);
 	bool KT1WorkOrder(const Command& c, bool& outOfRange) const;
 	bool KT1PausedUpdate();   // KT1 hook: DS-000202

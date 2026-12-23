@@ -79,6 +79,7 @@ public:
 
 	void KeepPointingTo(float3 pos, float distance, bool aggressive) override;
 	void KeepPointingTo(CUnit* unit, float distance, bool aggressive) override;
+	void KT1FaceBody(const float3& pos);   // KT1 hook: turn on the spot until the nose points at pos
 
 	void TestNewTerrainSquare();
 	bool CanApplyImpulse(const float3&) override;
@@ -339,6 +340,7 @@ private:
 	bool pushResistant = false;
 	bool pushResistanceBlockActive = false;
 	bool canReverse = false;
+	bool kt1FaceBody = false;               /// KT1 hook: turn the body toward mainHeadingPos, whatever weapons[0] reaches
 	bool useMainHeading = false;            /// if true, turn toward mainHeadingPos until weapons[0] can TryTarget() it
 	float3 kt1BackDir;                      /// KT1 (FRM-001 R15): the back-up (KT1StartBackup)
 	float kt1BackSpeed = 0.0f;

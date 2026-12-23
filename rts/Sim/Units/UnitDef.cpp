@@ -740,6 +740,12 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 			kt1FireFromTransport = (it != customParams.end() && it->second != "0" && !it->second.empty());
 		}
 
+		// PARITY:faf-re CUnitRepairTask.cpp:514-541 NeedToFaceTargetToBuild
+		{
+			const auto it = customParams.find("face_to_repair");
+			kt1FaceToRepair = (it != customParams.end() && it->second != "0" && !it->second.empty());
+		}
+
 		// PARITY:faf-re CUnitRepairTask.cpp BuildRangeGap: the original's own footprint, not the engine's doubled one
 		{
 			const auto squares = [&](const char* key) {
