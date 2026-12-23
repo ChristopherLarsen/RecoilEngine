@@ -207,7 +207,7 @@ void MissileEnded(const RelayEnv& env, const TrackedMissile& t, const MissileIn&
 		e.spreadS = m.outerSpreadS;
 		env.out.Raise(e);
 	} else if (m.end == MissileEnd::Hit) {
-		env.out.Raise(StrategicTactical{m.x, m.z});
+		env.out.Raise(StrategicTactical{m.x, m.z, m.allyTeam});
 	}
 }
 

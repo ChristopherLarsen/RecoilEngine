@@ -99,6 +99,7 @@ struct NukeWave { bool on = false; float r0 = 0.0f, speed = 0.0f, reach = 0.0f, 
 struct NukeState {                    // the viewer's side of one blast
 	bool water = false, reduced = false, lights = true, decals = true, shake = true, reduceMotion = false,
 		unitHit = false, marks = false;   // marks: the ground decals take a set's own marks
+	bool hidden = false;              // its emitters ask whether they are seen, and they are not (a tactical hit in fog)
 	NukeWave wave;
 };
 

@@ -73,7 +73,8 @@ void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 	explGenHandler.GenExplosion(id, float3(at.x, at.y, at.z), UpVector, 0.0f, 0.0f, 1.0f, nullptr, ExplosionHitObject());
 }
 
-void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam) {
+void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool heard, const NukeWave& wave, int defId, int team, int allyTeam,
+		bool hidden) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
@@ -93,6 +94,7 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool h
 	s.shake = v.State(Switch::Shake).on;
 	s.reduceMotion = sw.reduceMotion;
 	s.wave = wave;
+	s.hidden = hidden;
 	const NukeVariant* set = large.nuke.Find(variant);
 	if (set != nullptr && set->hitRadius > 0.0f) {
 		for (const int id: view->UnitIds()) {

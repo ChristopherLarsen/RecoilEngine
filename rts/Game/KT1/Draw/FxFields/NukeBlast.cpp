@@ -74,10 +74,13 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	// every layer and the effect are thrown in fog and off the map too. The light flash and the camera shake (faf-re entity/Entity.cpp:4594-4647,
 	// render/camera/CameraImpl.cpp:1164-1180: range and strength only) do not ask either. The marks and the mesh bodies do, while they
 	// last (SeeMark, BodyShown), and the sound does when it starts.
+	// PARITY (effects/emitters, the parts of TMissileHit01-02, CMissileHit02, AMissileHit01, SLaanseMissleHit: EmitIfVisible = true): a tactical
+	// hit's emitters do ask, so an unseen one throws no layer and no effect, and leaves its marks.
 	out.ok = true;
 	out.water = state.water;
 	out.wave = state.wave;
 	for (const int at: v->layers) {
+		if (state.hidden) break;
 		const NukeLayer& l = c.layers[at];
 		if (!Kept(l, state, out)) continue;
 		const float n = static_cast<float>(l.count) * v->count * (state.reduced ? c.reduced : 1.0f);
@@ -89,7 +92,7 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	else if (!out.water) out.decals = ground;
 	if (!v->bodies.empty() && !out.water && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
-	if (!v->effect.empty() && !state.reduced) out.effect = &v->effect;
+	if (!v->effect.empty() && !state.reduced && !state.hidden) out.effect = &v->effect;
 	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced;
 	out.shake = v->shake.empty() ? nullptr : &v->shake;
 	if (state.reduceMotion) out.flashScale = c.flashDim;

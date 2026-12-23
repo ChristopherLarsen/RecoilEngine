@@ -53,6 +53,7 @@ KT1_CASE("FXREL-TACTICAL", "a tactical missile: progress, a redirection's carrie
 	Rig r;
 	MissileIn m;
 	m.key = 1;
+	m.allyTeam = 3;
 	m.x = 100.0f;
 	m.launchStep = 0;
 	m.hitStep = 10;
@@ -84,6 +85,7 @@ KT1_CASE("FXREL-TACTICAL", "a tactical missile: progress, a redirection's carrie
 	KT1_CHECK_EQ(r.Get<TacticalEnd>().result, 1);
 	KT1_CHECK_EQ(r.Get<TacticalEnd>().x, 20.0f);
 	KT1_CHECK_EQ(r.Get<StrategicTactical>().x, 900.0f);
+	KT1_CHECK_EQ(r.Get<StrategicTactical>().allyTeam, 3);     // the shooter's side: its mark is theirs at once
 }
 
 KT1_CASE("FXREL-TACTICAL-PATH", "a missile with its own path: the share of the way it has flown, not of its time, and its height") {

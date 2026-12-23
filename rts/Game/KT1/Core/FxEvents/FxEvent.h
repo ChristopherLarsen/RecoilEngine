@@ -268,6 +268,7 @@ struct StrategicEnd {                   // [strat_end]
 struct StrategicTactical {              // [strat_tac] a tactical missile's hit
 	static constexpr int32_t TYPE = EVENT_BASE + 26;
 	float x = 0.0f, z = 0.0f;
+	int32_t allyTeam = -1;              // the shooter's
 };
 
 struct StrategicInterceptor {           // [strat_icpt]
