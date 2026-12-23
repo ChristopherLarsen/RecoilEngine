@@ -3,6 +3,8 @@
 #ifndef LUA_PATH_FINDER_H
 #define LUA_PATH_FINDER_H
 
+#include <cstdint>
+
 struct lua_State;
 class CUnit;
 class float3;
