@@ -242,8 +242,8 @@ KT1_CASE("CARGO-DROP-ONE-PLACE", "MO10a: the gunship that carries one unit choos
 	// its side is 1: an order on a cliff 10 squares wide ends beside it, in steps of 2 squares
 	const auto open = [](float, float, float, float) { return false; };
 	const auto ridge = [](float x, float) { return 6.0f + 2.0f * std::max(0.0f, 40.0f - std::abs(x - 800.0f)); };
-	const auto spot = NearestDrop({800, 800}, {0, 800}, 16, [&](DropPoint p) { return TransportFits(p, 1, 8, false, ridge, open); });
-	KT1_CHECK(spot && spot->x == 752 && spot->z == 800);
+	const auto spot = NearestDrop({808, 800}, {0, 800}, 16, [&](DropPoint p) { return TransportFits(p, 1, 8, false, ridge, open); });
+	KT1_CHECK(spot && spot->x == 856 && spot->z == 800);   // the third ring; its west side is still on the slope
 }
 
 KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; one past the room is refused") {
