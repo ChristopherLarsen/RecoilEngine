@@ -80,6 +80,11 @@ template<class Source> void ReadFlight(const Source& from, const std::string& pr
 	w.heightFactor = own("height_factor").value_or(w.heightFactor);
 	w.minHeight = own("min_height").value_or(w.minHeight);
 	w.boostAngle = own("boost_angle").value_or(w.boostAngle);
+	w.launchTicksRange = own("launch_ticks_range").value_or(0);
+	w.launchTurnRange = own("launch_turn_range").value_or(0);
+	w.heightFactorRange = own("height_factor_range").value_or(0);
+	w.minHeightRange = own("min_height_range").value_or(0);
+	w.boostAngleRange = own("boost_angle_range").value_or(0);
 	w.endSpeed = own("end_speed");
 	w.endDistance = own("end_distance");
 	w.splitSpeed = own("split_speed");

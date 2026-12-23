@@ -16,7 +16,7 @@ namespace KT1::Core::Defence { struct FlareAt; }
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 8;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare)
+constexpr uint32_t SAVE_VERSION = 9;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -45,11 +45,14 @@ struct FlightDef {
 	float launchTicks = 2, launchTurn = 6;    // PARITY:faf: steps of the first turn, and its rate
 	float heightFactor = 5, minHeight = 2;    // PARITY:faf: the arc's height is distance / factor, this at least
 	float boostAngle = 0;                     // PARITY:faf: degrees above level when the climb ends
+	// PARITY:faf lua/terranprojectiles.lua:318-331 and the Hadean scripts' ...Range fields: each missile's own, evenly to either side
+	float launchTicksRange = 0, launchTurnRange = 0, heightFactorRange = 0, minHeightRange = 0, boostAngleRange = 0;
 	std::optional<float> endSpeed, endDistance;
 	std::optional<float> splitSpeed, splitAccel;   // the children of a missile shot down
 	bool Set() const { return accel && top && *accel > 0 && *top > 0 && heightFactor > 0; }
 	template<class A> void Walk(A& a) {
 		a(accel, top, start, angle, launchTicks, launchTurn, heightFactor, minHeight, boostAngle, endSpeed, endDistance, splitSpeed, splitAccel);
+		a.Since(9, launchTicksRange, launchTurnRange, heightFactorRange, minHeightRange, boostAngleRange);
 	}
 };
 struct Def {

@@ -293,7 +293,7 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	m.hitFrame = f + SI::Frames(delay + (strategic ? E.strategicLift : 0.0f) + d / speed, FPS);   // owner bug nuke speed: climb and turn, then cruise
 	m.sx = u->pos.x; m.sy = u->pos.y; m.sz = u->pos.z;
 	m.dist = d;
-	SI::Route(m, d0, EngTrig(), FPS, MU);   // its own flight, where the def gives one
+	SI::Route(m, d0, EngTrig(), FPS, MU, [] { return gsRNG.NextFloat(); });   // its own flight, where the def gives one
 	m.target = target;
 	const int32_t mid = state.nextMissile++;
 	state.all[mid] = m;

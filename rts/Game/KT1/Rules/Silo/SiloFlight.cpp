@@ -117,7 +117,7 @@ void Silo::PickAim(int32_t f) {
 		if (t != nullptr && !t->isDead) {
 			AimPoint(*t, m.aim->rx, m.aim->rz, m.x, m.y, m.z);
 			m.dist = SI::Dist(m.sx, m.sz, m.x, m.z) / MU;
-			if (!SI::Route(m, state.Of(m.def), EngTrig(), FPS, MU)) m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
+			if (!SI::Route(m, state.Of(m.def), EngTrig(), FPS, MU, [] { return gsRNG.NextFloat(); })) m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
 		}
 		m.aim.reset();
 	}
