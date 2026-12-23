@@ -10,10 +10,9 @@
 #include <string>
 
 namespace {
-	// DESIGN from PARITY G0-PTHBURST [burst] (PTH-005 v5 R9, reference only): the original starts one army's order burst at
-	// about 20 units a 0.1 s tick (500 units: half started at tick 16, 95 % at tick 30, the first at tick 5; 200 units: 10,
-	// 16, 5), so a frame plans at most 20 requests of one army: one tick's starts at the 10 Hz sim (owner 2026-11-24), three
-	// ticks' worth a second at 30 Hz. 500 requests then take 25 frames (PTH-005-H: all served within 100) and a frame plans
+	// DESIGN from PARITY G0-PTHBURST release 2 (the numbers of release 1, which stood here, were withdrawn): in the original the first
+	// unit starts at tick 5, half of 200 at 6 and the last at 10; of 500 half at 8, the last at 13. A frame plans at most 20 requests
+	// of one army. 500 requests then take 25 frames (PTH-005-H: all served within 100) and a frame plans
 	// well under 1 ms (500 in one frame took 7.8 to 9.3 ms, L15199; R8: 25 % of a tick). Not 200 a second (7 a frame at
 	// 30 Hz): that split a 10-unit order over two frames and PTH-002-E's corridor stop grew from 50 to 163 frames (L15226).
 	constexpr int DEFAULT_CAP = 20;

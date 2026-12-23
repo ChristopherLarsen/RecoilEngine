@@ -11,6 +11,8 @@
 
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/YardmapStatusEffectsMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
@@ -339,8 +341,17 @@ bool CMoveMath::CrushResistant(const MoveDef& colliderMD, const CSolidObject* co
 
 bool CMoveMath::IgnoresStructure(const MoveDef& colliderMD, const CSolidObject* collidee)
 {
-	// a structure is an immobile unit; wrecks and rocks still block
-	return colliderMD.supcomIgnoreStructures && collidee->immobile && dynamic_cast<const CUnit*>(collidee) != nullptr;
+	if (!colliderMD.supcomIgnoreStructures || !collidee->immobile)
+		return false;
+	// PARITY:STIMap.cpp:3300-3305, Prop.cpp:472-485 a structure or a rock: both take the same cells, which such a footprint does not
+	// ask about (row MO13). Any other feature, a map's cliffs among them, still blocks
+	if (dynamic_cast<const CUnit*>(collidee) != nullptr)
+		return true;
+	const CFeature* rock = dynamic_cast<const CFeature*>(collidee);
+	if (rock == nullptr || rock->def == nullptr)
+		return false;
+	const auto it = rock->def->customParams.find("prop_class");
+	return it != rock->def->customParams.end() && it->second.compare(0, 7, "boulder") == 0;
 }
 
 const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& pos, float reach)
