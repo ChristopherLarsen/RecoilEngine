@@ -168,6 +168,14 @@ CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::Fi
 	return withArea(FillOf(unit, gx, gz, regions));
 }
 
+bool EngineTrackPort::FillKnown(CO::UnitId unit, float gx, float gz, CO::FillAnswer& answer) {
+	if (regions.Size() == 0) return false;
+	regions.knownOnly = true;
+	answer = Fill(unit, gx, gz, CO::FillKind::Refill);   // the kind makes no difference to the answer
+	regions.knownOnly = false;
+	return answer.verdict == CO::Reach::Unreachable && regions.last.region >= 0;
+}
+
 std::vector<int32_t> EngineTrackPort::CellsOfLast() const {
 	return state.changes.CellsOf(regions.LastSquares(), mapDims.mapx, SQUARE_SIZE, static_cast<float>(regions.last.margin * SQUARE_SIZE));
 }

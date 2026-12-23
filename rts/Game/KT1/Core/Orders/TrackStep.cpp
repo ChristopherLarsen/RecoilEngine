@@ -19,7 +19,10 @@ struct Pass {
 	Step now;
 	TrackPort& port;
 	TrackOutput& out;
-	Step nextTurn = NO_STEP;         // State::refillTurn for the next pass
+	bool hold = false;               // a fill that goes first waited for budget
+	bool released = false;           // the held refills' one slot is taken
+	Step oldest = NO_STEP;           // the longest ago a refill waiting its turn was filled
+	int32_t knownSquares = 0;        // charged for answers from known areas
 	bool newAreas = false;           // State::areas grew: those no move rests on any more go
 };
 
@@ -117,6 +120,13 @@ bool AheadMoving(Pass& w, const Mover& u, const MoveTrack& m) {
 
 // ---- the redirect --------------------------------------------------------------------------------------------------
 
+void Charge(Pass& w, const FillAnswer& a) {
+	constexpr int32_t ENOUGH = 1000000000;   // DESIGN: the sum stays within 32 bits; the next pass keeps one whole fill of it
+	const int32_t squares = (a.cost >= 0) ? a.cost : a.hasVisited ? static_cast<int32_t>(a.visited) : w.p.fillSquares;
+	if (w.state.fillSquaresUsed < ENOUGH)
+		w.state.fillSquaresUsed += squares;
+}
+
 // Lua ApplyRedirect, R1 ties: of the reachable points as near the goal as (nx, nz), the one nearest the unit
 void BreakTies(Pass& w, const Mover& u, const MoveTrack& m, bool exact, float& nx, float& nz) {
 	const float r = DetMath::Dist2(nx - m.gx, nz - m.gz);
@@ -128,6 +138,7 @@ void BreakTies(Pass& w, const Mover& u, const MoveTrack& m, bool exact, float& n
 		if (!(px > 0 && pz > 0 && px < w.set.mapX && pz < w.set.mapZ))
 			continue;
 		const FillAnswer a = w.port.Probe(u.f.unit, k, px, pz);
+		Charge(w, a);
 		const bool ok = a.verdict == Reach::Reachable;
 		if (ok && a.hasNearest && exact) {
 			px = a.nx;
@@ -204,21 +215,50 @@ bool FarOnOpenGround(Pass& w, const Mover& u, const MoveTrack& m) {
 bool FillNow(Pass& w) {
 	if (BudgetLeft(w.state, w.p))
 		return true;
-	w.nextTurn = REFILLS_HOLD;
+	w.hold = true;
 	return false;
 }
 
-// a refill that only looks for a change: the one filled longest ago first, so that with a short budget none is left out for good
+// A refill that only looks for a change: the one filled longest ago first, so that with a short budget none is left out for good. While
+// orders' own fills wait, none goes but one released every REFILL_SLOT passes, whatever is left of the budget.
 bool RefillsTurn(Pass& w, const MoveTrack& m) {
 	const Step turn = w.state.refillTurn;
-	if (w.p.fillBudget == 0 || (BudgetLeft(w.state, w.p) && (turn == NO_STEP || m.reachAt <= turn)))
+	if (w.p.fillBudget == 0)
 		return true;
-	if (w.nextTurn == NO_STEP || (w.nextTurn != REFILLS_HOLD && m.reachAt < w.nextTurn))
-		w.nextTurn = m.reachAt;
+	if (turn <= REFILLS_RELEASE) {
+		if (!w.released && m.reachAt <= REFILLS_RELEASE - turn)
+			return w.released = true;
+	} else if (BudgetLeft(w.state, w.p) && (turn == NO_STEP || m.reachAt <= turn)) {
+		return true;
+	}
+	if (w.oldest == NO_STEP || m.reachAt < w.oldest)
+		w.oldest = m.reachAt;
 	return false;
 }
 
-// the order's own fill: recorded unrun for a far goal (fix 1), or left to the next pass without budget (fix 2)
+// State::refillTurn after the pass
+Step NextTurn(const Pass& w) {
+	if (!w.hold)
+		return w.oldest;
+	const bool release = w.oldest != NO_STEP && w.now / w.p.period % REFILL_SLOT == REFILL_SLOT - 1;
+	return release ? REFILLS_RELEASE - w.oldest : REFILLS_HOLD;
+}
+
+// The answer from an area another unit's fill found closed in this pass: it takes a scan, no fill, so it does not wait for the budget
+// (an area larger than the budget would else be filled anew for each unit in it). It has a limit of its own.
+bool FillFromKnown(Pass& w, const Mover& u, const MoveTrack& m, FillAnswer& a) {
+	constexpr int32_t KNOWN_BUDGETS = 2;   // DESIGN: at 1/64 of a square's fill per square scanned, 2 million squares a pass
+	constexpr int32_t LOOKUP = 4;          // DESIGN: squares; asking whether the area is known
+	if (w.p.fillBudget == 0 || w.knownSquares >= KNOWN_BUDGETS * w.p.fillBudget)
+		return false;
+	w.knownSquares += LOOKUP;
+	if (!w.port.FillKnown(u.f.unit, m.gx, m.gz, a))
+		return false;
+	w.knownSquares += std::max(a.cost, 0);
+	return true;
+}
+
+// the order's own fill: recorded unrun for a far goal (fix 1), or run when there is budget (fix 2, RunFill)
 bool OrderFillAllowed(Pass& w, const Mover& u, MoveTrack& m) {
 	if (!IsOrderFill(m))
 		return true;
@@ -226,7 +266,7 @@ bool OrderFillAllowed(Pass& w, const Mover& u, MoveTrack& m) {
 		RecordSkippedFill(m, u.f.unit, w.now, u.f.x, u.f.z, w.p);
 		return false;
 	}
-	return FillNow(w);
+	return true;
 }
 
 // a refill: only when something could have changed the verdict, and not a far undecided flood again (fix 3)
@@ -273,27 +313,30 @@ bool WantsRedirect(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer
 	return !(stale && !w.port.BoxedIn(u.f));
 }
 
-void Charge(Pass& w, const FillAnswer& a) {
-	w.state.fillSquaresUsed += (a.cost >= 0) ? a.cost : a.hasVisited ? static_cast<int32_t>(a.visited) : w.p.fillSquares;
-}
-
 // the schedule, the fill when due and the redirect; true: the move was redirected (and its track stored)
-bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
+// waits: a fill whose answer this move needs is due and waits for the budget
+bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here, bool& waits) {
 	// PTH-003 R2: a change near the goal is checked at once, within the pass's fill budget (a burst of structures near many
 	// goals must not flood every mover in one pass; the rest follow in later passes)
 	const bool regular = FillWanted(m, w.now, here, w.p);
-	const bool goalChanged = !regular && GoalChangedSinceFill(m, w.state.changes, here, w.p) && FillNow(w);
+	const bool goalChanged = !regular && GoalChangedSinceFill(m, w.state.changes, here, w.p);
 	bool due = (regular || goalChanged) && OrderFillAllowed(w, u, m) && RefillAllowed(w, u, m);
-	if (due && regular && m.nextReach != NO_STEP)
-		due = (m.lastReach == Reach::Unreachable) ? FillNow(w) : RefillsTurn(w, m);
+	bool inTurn = due && regular && m.nextReach != NO_STEP && m.lastReach != Reach::Unreachable;
 	if (MakeUpFillWanted(m, w.now, here, w.p) && !QueuedBehind(w, u, m)) {
-		due = FillNow(w);
+		due = true;
+		inTurn = false;
 	}
 	if (!due)
 		return false;
-	const FillKind kind = (m.nextReach != NO_STEP) ? FillKind::Refill : FillKind::Order;
-	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, kind);
-	Charge(w, a);
+	FillAnswer a;
+	if (!FillFromKnown(w, u, m, a)) {
+		if (inTurn ? !RefillsTurn(w, m) : !FillNow(w)) {
+			waits = !inTurn;
+			return false;
+		}
+		a = w.port.Fill(u.f.unit, m.gx, m.gz, (m.nextReach != NO_STEP) ? FillKind::Refill : FillKind::Order);
+		Charge(w, a);
+	}
 	NoteFill(m, u.f.unit, w.now, u.f.x, u.f.z, a.verdict, w.p);
 	if (a.verdict == Reach::Unreachable) {
 		const int32_t last = w.state.lastArea;
@@ -313,7 +356,7 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
 // ---- the two walks of one unit -------------------------------------------------------------------------------------
 
 // the clocks of a move that goes on: forced stops, the redirect's stop point, stuck and give-up
-void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist) {
+void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist, bool waits) {
 	RouteFacts route;
 	if (u.def.Has(DefFlag::OwnMove))
 		route = w.port.Route(u.f.unit);
@@ -331,6 +374,11 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist) {
 	}
 	if (EndsAtRedirectStop(m, dist, w.now, w.p)) {
 		Fail(w, u, m, FailReason::Unreachable);
+		return;
+	}
+	// DESIGN: a move is not given up while its fill waits for the budget: the answer may redirect it. No longer than refillMax
+	if (waits && static_cast<float>(w.now - std::max(m.start, m.reachAt)) < w.p.refillMax) {
+		Store(w.state, u, m);
 		return;
 	}
 	const bool engineEnds = Ends(w, u);
@@ -361,9 +409,10 @@ void FollowMove(Pass& w, const Mover& u) {
 	const float dist = DetMath::Dist2(u.f.x - m.gx, u.f.z - m.gz);
 	NoteGain(m, dist, w.now, w.p);
 	const bool here = !w.port.InsideStructure(u.f);          // BLD-001 R5: not inside a new footprint
-	if (RunFill(w, u, m, here))
+	bool waits = false;
+	if (RunFill(w, u, m, here, waits))
 		return;                                              // tracked from the next pass
-	CheckClocks(w, u, m, dist);
+	CheckClocks(w, u, m, dist, waits);
 }
 
 // the engine dropped the move at once (PTH-003 v2 R1, land classes); true: it was redirected
@@ -373,8 +422,11 @@ bool RedirectDropped(Pass& w, const Mover& u, const MoveTrack& m) {
 	const float age = static_cast<float>(w.now - m.start);
 	if (!EngineDropped(age, u.f.x, u.f.z, m.hasStartPos, m.sx, m.sz, m.gx, m.gz, w.p))
 		return false;
-	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, FillKind::Drop);
-	Charge(w, a);   // run at once, paid off by the later ones
+	FillAnswer a;
+	if (!FillFromKnown(w, u, m, a)) {
+		a = w.port.Fill(u.f.unit, m.gx, m.gz, FillKind::Drop);
+		Charge(w, a);   // run at once, paid off by the later passes
+	}
 	if (a.verdict == Reach::Reachable || !a.hasNearest || !ShortOfGoal(u.f.x, u.f.z, a.nx, a.nz, w.p))
 		return false;
 	ApplyRedirect(w, u, m, a);
@@ -536,8 +588,9 @@ bool EngineEndsBlocked(State& state, const DefFacts* def, const RouteFacts& rout
 void WalkTracking(State& state, const TrackParams& params, const TrackSettings& settings, Step now,
                   std::span<const UnitId> movers, TrackPort& port, TrackOutput& out) {
 	out.Clear();
-	// what a fill took beyond one pass's budget is paid off by the passes after it
-	state.fillSquaresUsed = (params.fillBudget == 0) ? 0 : std::max(0, state.fillSquaresUsed - params.fillBudget);
+	// What a fill took beyond one pass's budget is paid off by the passes after it, one whole fill at most: moves the engine drops are
+	// filled at once whatever the budget, and a burst of them must not keep every order waiting for seconds.
+	state.fillSquaresUsed = (params.fillBudget == 0) ? 0 : std::max(0, std::min(state.fillSquaresUsed, params.fillSquares) - params.fillBudget);
 	const int32_t owed = state.fillSquaresUsed;
 	Pass w{state, params, settings, now, port, out};
 	OrderOfVisits(state, movers, out);
@@ -545,7 +598,7 @@ void WalkTracking(State& state, const TrackParams& params, const TrackSettings& 
 		VisitMover(w, unit);
 	DropStaleFresh(state, now);
 	CollectDue(w);
-	state.refillTurn = w.nextTurn;
+	state.refillTurn = NextTurn(w);
 	if (w.newAreas)
 		DropUnusedAreas(state);
 	out.fillSquares = state.fillSquaresUsed - owed;

@@ -148,6 +148,8 @@ template<class S> void AnswerFields(S& s, Ref<S, TrackUnit> v) {
 	}
 	if (v.asked & ASKED_SHAPE)
 		s(v.shape);
+	if (v.asked & ASKED_KNOWN)
+		s.Bool(v.known);
 }
 
 template<class S> void UnitFields(S& s, Ref<S, TrackUnit> v) {

@@ -82,6 +82,7 @@ enum TrackAsked : uint16_t {
 	ASKED_HEIGHT = 64,
 	ASKED_FRONT = 128,
 	ASKED_SHAPE = 256,
+	ASKED_KNOWN = 512,
 };
 
 struct TrackProbe {
@@ -105,6 +106,7 @@ struct TrackUnit {
 	bool hasFrontTag = false;
 	uint32_t frontTag = 0;
 	uint8_t shape = 0;
+	bool known = false;              // `fill` came from FillKnown
 };
 
 struct TrackInput {
@@ -127,6 +129,7 @@ public:
 	bool InsideStructure(const TrackFacts& facts) override;
 	std::span<const AheadUnit> Ahead(UnitId unit, float x, float z, float radius) override;
 	FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) override;
+	bool FillKnown(UnitId unit, float gx, float gz, FillAnswer& answer) override;
 	FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) override;
 	uint8_t Shape(UnitId unit) override;
 	RouteFacts Route(UnitId unit) override;
@@ -160,6 +163,7 @@ public:
 	bool InsideStructure(const TrackFacts& facts) override;
 	std::span<const AheadUnit> Ahead(UnitId unit, float x, float z, float radius) override;
 	FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) override;
+	bool FillKnown(UnitId unit, float gx, float gz, FillAnswer& answer) override;
 	FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) override;
 	uint8_t Shape(UnitId unit) override;
 	RouteFacts Route(UnitId unit) override;

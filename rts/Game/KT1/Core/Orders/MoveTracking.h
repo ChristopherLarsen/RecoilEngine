@@ -106,7 +106,9 @@ bool MakeUpFillWanted(const MoveTrack& m, Step now, bool outsideStructures, cons
 // fill (a structure, a closed ring of impassable ground) asks for a fill at once, even while the unit still gains. Only
 // within redirectNear of the goal: a verdict there moves the order at once (RedirectUnreachable).
 bool GoalChangedSinceFill(const MoveTrack& m, const ChangeGrid& changes, bool outsideStructures, const TrackParams& p);
-constexpr Step REFILLS_HOLD = -2;   // DESIGN: State::refillTurn while an order's own fill waits
+constexpr Step REFILLS_HOLD = -2;        // DESIGN: State::refillTurn: orders' own fills wait, so no refill goes
+constexpr Step REFILLS_RELEASE = -3;     // DESIGN: this less a step: one refill last filled at that step or before goes, though orders wait
+constexpr int REFILL_SLOT = 10;          // DESIGN: passes between two such releases, about a second
 bool BudgetLeft(const State& state, const TrackParams& p);
 void NoteFill(MoveTrack& m, UnitId unit, Step now, float x, float z, Reach verdict, const TrackParams& p);
 

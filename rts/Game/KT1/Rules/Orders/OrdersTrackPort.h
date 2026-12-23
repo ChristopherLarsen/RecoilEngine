@@ -37,6 +37,7 @@ public:
 	bool InsideStructure(const Core::Orders::TrackFacts& f) override;
 	std::span<const Core::Orders::AheadUnit> Ahead(Core::Orders::UnitId unit, float x, float z, float radius) override;
 	Core::Orders::FillAnswer Fill(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillKind kind) override;
+	bool FillKnown(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillAnswer& answer) override;
 	Core::Orders::FillAnswer Probe(Core::Orders::UnitId unit, int32_t k, float& x, float& z) override;
 	uint8_t Shape(Core::Orders::UnitId unit) override;
 	Core::Orders::RouteFacts Route(Core::Orders::UnitId unit) override;

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,7 @@ struct Unit {
 	bool boxed = false;
 	bool inside = false;
 	uint8_t shape = 0;
+	int room = 0;                  // the closed area it stands in; 0: its area is never shared
 	RouteFacts route;
 };
 
@@ -109,6 +111,7 @@ struct World final : TrackPort {
 	bool dropInserts = false;      // an inserted order is gone at once
 	std::vector<std::string> fills;   // "unit:kind" of every fill, ties apart
 	int probes = 0;
+	std::set<int> rooms;           // filled in this pass (the caller empties it)
 
 	Unit& Add(UnitId id, int32_t def, float x, float z) {
 		Unit& u = units[id];
@@ -146,7 +149,17 @@ struct World final : TrackPort {
 	FillAnswer Fill(UnitId unit, float, float, FillKind kind) override {
 		const char* name = (kind == FillKind::Order) ? "order" : (kind == FillKind::Refill) ? "refill" : "drop";
 		fills.push_back(std::to_string(unit) + ":" + name);
+		if (units[unit].room != 0)
+			rooms.insert(units[unit].room);
 		return units[unit].fill;
+	}
+	bool FillKnown(UnitId unit, float, float, FillAnswer& answer) override {
+		if (!rooms.contains(units[unit].room))
+			return false;
+		fills.push_back(std::to_string(unit) + ":known");
+		answer = units[unit].fill;
+		answer.cost = 1 + static_cast<int32_t>(answer.visited) / 64;
+		return true;
 	}
 	// every tie point on the near side of the goal is reachable
 	FillAnswer Probe(UnitId unit, int32_t, float& x, float& z) override {
