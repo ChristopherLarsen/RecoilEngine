@@ -111,3 +111,9 @@ KT1_CASE("HIDE-RADAR-STEALTH", "DS-000212: enemy radar sees the scout until it i
 	KT1_CHECK(seen());
 	KT1_CHECK(FollowsHiding(false, false, true) && !FollowsHiding(false, true, false));   // any other unit: its own switch
 }
+
+KT1_RATE_CASE("STILLHIDE-MOVES-RATE", "a unit moves above 0.3 elmos a second, at both rates") {
+	const int32_t sps = testCase.StepsPerSecond();
+	const auto moves = [sps](float elmosPerSecond) { return KT1::Core::StillHide::Moves(elmosPerSecond / sps * (elmosPerSecond / sps), sps); };
+	KT1_CHECK(!moves(0) && !moves(0.25f) && moves(0.35f));
+}

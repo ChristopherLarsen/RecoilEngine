@@ -1237,14 +1237,14 @@ KT1_CASE("FRM-LANE-LEAD", "FRM-A2: a follower leaves for its target only once th
 KT1_CASE("FRM-LANE-RESUME", "03-036/041: all travellers can leave and resume, an uncapped click stays uncapped") {
 	HoldRecord m;
 	m.x = 100;
-	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8, 30) == LaneStep::Out);
 	m.slowest = 30;
 	m.capped = true;
-	KT1_CHECK(LaneStepOf(m, true, 0, 0, 1, 0, 8) == LaneStep::Leave);
+	KT1_CHECK(LaneStepOf(m, true, 0, 0, 1, 0, 8, 30) == LaneStep::Leave);
 	m.capped = false;
-	KT1_CHECK(LaneStepOf(m, false, 0, 0, 0, 0, 8) == LaneStep::Out);
-	KT1_CHECK(LaneStepOf(m, false, 100, 0, 1, 0, 8) == LaneStep::Out);
-	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8) == LaneStep::Rejoin);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 0, 0, 8, 30) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 100, 0, 1, 0, 8, 30) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8, 30) == LaneStep::Rejoin);
 }
 
 KT1_CASE("FRM-REPLAN-CENTRE", "03-047: slots paired again around the live centre; units the route swapped across trade slots, a second pass changes nothing") {

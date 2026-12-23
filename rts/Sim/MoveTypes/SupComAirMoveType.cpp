@@ -161,8 +161,6 @@ static constexpr float LAND_DESCENT_FLOOR = 2.4f * SQUARE_SIZE;
 static constexpr float LAND_DESCENT_SHARE = 0.49f;
 // MOV-PAR M-1: the default start-turn distance, in footprint depths (near the original's 3)
 static constexpr float START_TURN_DEPTHS = 2.9f;
-// MOV-PAR M-1: a winged aircraft lowering onto its idle point keeps this share of its speed per frame (about 1.5 s to a near stop)
-static constexpr float LAND_SLOW_KEEP = 0.95f;
 
 // MOV-PAR M-5, M-6 (parity plan 3): the combat states of a winged attacker (values near the original's, never equal)
 CONFIG(bool, SupComAirCombat).defaultValue(true).description("supcom: winged aircraft engage by the parity combat states (MOV-PAR M-5, M-6: combat, tail chase, random turn phases, break-off, return to the map) in place of the fixed pass; 0 keeps the passes.");
@@ -839,9 +837,7 @@ void CSupComAirMoveType::UpdateFlight()
 
 		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
 		if (idleStage >= IDLE_LOWER) {
-			// DS-000210: onto a chosen spot it keeps its speed until the braking brings it there, so it cannot stop short
-			const float carried = toSpot? std::max(prevHorSpeed, topSpeed * 0.1f): (prevHorSpeed * LAND_SLOW_KEEP);   // DESIGN: 0.1, never stuck at rest
-			horSpeed = std::min(carried, aimDist * (1.0f - LAND_SLOW_KEEP));
+			horSpeed = KT1::Core::AirMove::LandingSpeed(prevHorSpeed, topSpeed, aimDist, toSpot, GAME_SPEED);
 			dir = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
 		}
 	} else {
