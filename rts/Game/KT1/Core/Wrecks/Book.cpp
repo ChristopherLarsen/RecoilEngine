@@ -80,10 +80,7 @@ void Book::Reset(const Settings& s, std::vector<DefFacts> facts, bool wreckFeatu
 
 void Book::StartWheel(int step) { wheel.Init(BUCKETS, PER_BUCKET, FAR_ENTRIES, step); }
 
-int Book::Steps(float seconds) const {
-	const float steps = std::floor(seconds * static_cast<float>(settings.stepsPerSecond) + HALF);
-	return std::max(1, static_cast<int>(steps));
-}
+int Book::Steps(float seconds) const { return Timing::Steps(seconds, settings.stepsPerSecond); }
 
 // REQ ECO-009 R6, CMB-008 R5: the unit's own delay, else the live combat values', else the economy's
 int Book::DeathSteps(const DefFacts& def, const DeathVariants::Played& played, bool airborne) const {

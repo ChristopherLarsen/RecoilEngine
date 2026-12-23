@@ -527,7 +527,7 @@ void CKT1UnitScript::Killed() {
 	} else {
 		wait = hold;
 	}
-	s.deathFrame = wreckDue > f ? wreckDue : f + US::SleepFrames(wait * MS, GAME_SPEED);   // the hull goes as its wreck comes
+	s.deathFrame = wreckDue > f ? wreckDue : f + WT::Steps(wait, GAME_SPEED);   // the hull goes as its wreck comes
 	s.fall.seconds = static_cast<float>(s.deathFrame - f) / GAME_SPEED;
 }
 

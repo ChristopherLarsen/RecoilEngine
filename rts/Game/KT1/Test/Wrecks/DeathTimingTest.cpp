@@ -18,6 +18,16 @@ KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longe
 	KT1_CHECK_EQ(LandSeconds(1.0f, 0.5f), 1.0f);
 }
 
+KT1_CASE("WRECK-TIME-STEPS", "the hull's hold and the wreck's delay are the same whole number of steps, however long") {
+	KT1_CHECK_EQ(Steps(0.2f, 30), 6);
+	KT1_CHECK_EQ(Steps(5.0f, 30), 150);        // L21265: 33 ms to a step made it 151, and 262 for the next
+	KT1_CHECK_EQ(Steps(8.667f, 30), 260);
+	KT1_CHECK_EQ(Steps(78.6f, 30), 2358);
+	KT1_CHECK_EQ(Steps(1.733f, 30), 52);
+	KT1_CHECK_EQ(Steps(0.0f, 30), 1);
+	KT1_CHECK_EQ(Steps(5.0f, 60), 300);
+}
+
 KT1_CASE("WRECK-TIME-SINK", "a sinking unit waits 4 ticks per unit of scale (2 to 7), then falls from rest to the sea floor") {
 	// PARITY: Sinker_script.lua Start (WaitTicks) and StartSinking, Sinker_proj.bp SinkSpeed 0.05
 	const auto near = [](float a, float b) { return std::abs(a - b) < 0.001f; };
