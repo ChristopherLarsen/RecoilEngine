@@ -313,6 +313,7 @@ namespace {
 // PARITY: how an area damage meets a bubble its sphere touches (moho/sim/CDamage.cpp:663-676): one that holds its centre stops none of it
 // (:654-661). A commander's death blast meets structure bubbles only, every army's (PORT08-2026-12-11, 062)
 enum class Meets { No, Outside, Holds };
+constexpr float HOLD_MARGIN = 0.1f * 8.0f;   // PARITY: moho/sim/CDamage.cpp:654-661: held only from 0.1 map units (of 8 elmos) inside its surface
 Meets MeetsBlast(const ShieldState& state, const Shield& s, const Blast& b, ShieldWorld& world, float& dist) {
 	const ShieldDef& d = state.defs[s.def];
 	const bool met = b.dtype == "death_blast" ? d.structure : Enemy(b.ally, s.unit, world);
@@ -320,7 +321,7 @@ Meets MeetsBlast(const ShieldState& state, const Shield& s, const Blast& b, Shie
 	float c[3];
 	if (!Centre(state, s, world, c)) return Meets::No;
 	dist = Dist3(c, b.x, b.y, b.z);
-	if (dist < d.radius) return Meets::Holds;
+	if (dist < d.radius - HOLD_MARGIN) return Meets::Holds;
 	return dist < d.radius + b.r ? Meets::Outside : Meets::No;
 }
 
@@ -402,21 +403,21 @@ void RingAbsorb(ShieldState& state, Blast& b, float inner, int32_t step, ShieldW
 
 // Cover(b, u)
 float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float damage, ShieldWorld& world) {
-	if (b.amount <= 0) return damage;
+	float p[3];
+	return b.hasOutside && MidOrBase(world, unit, p) ? ShelterAt(state, b, p, damage, world) : damage;
+}
+
+float ShelterAt(const ShieldState& state, const Blast& b, const float (&p)[3], float damage, ShieldWorld& world) {
+	if (b.amount <= 0 || !b.hasOutside) return damage;
 	float a = 0;
-	if (b.hasOutside) {
-		float p[3];
-		if (MidOrBase(world, unit, p)) {
-			for (const auto& o : b.outside) {
-				const Shield* s = state.Find(o.first);
-				if (!o.second || s == nullptr) continue;
-				float c[3];
-				if (Centre(state, *s, world, c) && Dist3(c, p[0], p[1], p[2]) < state.defs[s->def].radius) {
-					float g = 0;
-					b.Got(o.first, &g);
-					a = a + g;
-				}
-			}
+	for (const auto& o : b.outside) {
+		const Shield* s = state.Find(o.first);
+		if (!o.second || s == nullptr) continue;
+		float c[3];
+		if (Centre(state, *s, world, c) && Dist3(c, p[0], p[1], p[2]) < state.defs[s->def].radius) {
+			float g = 0;
+			b.Got(o.first, &g);
+			a = a + g;
 		}
 	}
 	if (a <= 0) return damage;

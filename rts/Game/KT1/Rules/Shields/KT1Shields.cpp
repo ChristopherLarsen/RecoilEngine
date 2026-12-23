@@ -785,6 +785,7 @@ public:
 	}
 	float NativeTopUp(int32_t unit, float amount) { return SH::TopUp(state, unit, amount, gs->frameNum); }
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
+	float NativeShelterAt(int32_t blast, const float (&p)[3], float damage) { return book.ShelterCalledAt(state, blast, p, damage, world); }
 	void NativeFollowUp(int32_t weapon, const float (&p)[3], float radius, float amount, int32_t owner) {
 		book.FollowUp(state, weapon, p, radius, amount, owner, AllyOf(owner), gs->frameNum, world);
 	}
@@ -945,6 +946,7 @@ bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam,
 	return Active() && ShieldsRule::Live()->NativeMissileStop(prev, at, allyTeam, owner, damage, heights);
 }
 float Shelter(int32_t blast, int32_t unit, float damage) { return Active() ? ShieldsRule::Live()->NativeShelter(blast, unit, damage) : damage; }
+float ShelterAt(int32_t blast, const float (&pos)[3], float damage) { return Active() ? ShieldsRule::Live()->NativeShelterAt(blast, pos, damage) : damage; }
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner) {
 	if (ShieldsRule* r = ShieldsRule::Live()) r->NativeFollowUp(weaponDef, pos, radius, amount, owner);
 }

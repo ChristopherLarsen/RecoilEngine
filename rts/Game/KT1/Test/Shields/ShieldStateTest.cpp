@@ -347,6 +347,47 @@ KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds hurts it in fu
 	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
 }
 
+KT1_CASE("SHD-BLAST-WRECKS", "a bubble shelters a wreck or a prop by its position as it shelters a unit, and pays once for all of them (moho/sim/CDamage.cpp:702-718, 888, 903-915)") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};      // the bubble, radius 100, health 1000
+	w.units[20] = {80, 0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	Blast b;
+	b.x = 150; b.r = 80; b.amount = 1500; b.dtype = "ordinary"; b.ally = EVERY_ARMY; b.attacker = 9;
+	BlastAbsorb(s, b, 40, w);
+	const float under[3] = {80, 0, 0}, beside[3] = {90, 0, 0}, out[3] = {130, 0, 0};
+	for (int k = 0; k < 3; ++k) {
+		KT1_CHECK_EQ(ShelterAt(s, b, under, 1500, w), 500.0f);                    // what its health could not stop
+		KT1_CHECK_EQ(ShelterAt(s, b, beside, 1500, w), 500.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 1500, w), 500.0f);
+		KT1_CHECK_EQ(ShelterAt(s, b, out, 1500, w), 1500.0f);
+	}
+	KT1_CHECK_EQ(s.Find(5)->health <= 0, true);
+	Blast c = Blast();
+	c.x = 150; c.r = 80; c.amount = 300; c.dtype = "ordinary"; c.ally = EVERY_ARMY; c.attacker = 9;
+	ShieldState t = Make();
+	t.UnitCreated(5, BUBBLE);
+	BlastAbsorb(t, c, 40, w);
+	for (int k = 0; k < 3; ++k) KT1_CHECK_EQ(ShelterAt(t, c, under, 300, w), 0.0f);
+	KT1_CHECK_EQ(t.Find(5)->health, 700.0f);                                    // once, however many are under it
+}
+
+KT1_CASE("SHD-BLAST-MARGIN", "a bubble still shelters from a blast that begins up to 0.1 map units inside it, and not from one further in (moho/sim/CDamage.cpp:654-661)") {
+	for (const float in : {0.5f, 1.0f}) {
+		ShieldState s = Make();
+		World w;
+		w.units[5] = {0, 0, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		Blast b;
+		b.x = 100 - in; b.r = 80; b.amount = 300; b.dtype = "ordinary"; b.ally = EVERY_ARMY; b.attacker = 9;
+		BlastAbsorb(s, b, 40, w);
+		const float under[3] = {80, 0, 0};
+		KT1_CHECK_EQ(ShelterAt(s, b, under, 300, w), in < 0.8f ? 0.0f : 300.0f);
+		KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	}
+}
+
 KT1_CASE("SHD-NUKE-RING", "a slow warhead's ring (lua/sim/NukeDamage.lua:46-51; moho/sim/CDamage.cpp:627-692, 728-836): a bubble shelters what is under it and is not charged; what it cannot stop breaks it as the ring first reaches it; one that holds the centre does neither") {
 	const auto Ring = [](float amount) {
 		Blast b;

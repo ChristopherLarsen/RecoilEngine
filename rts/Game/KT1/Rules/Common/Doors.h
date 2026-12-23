@@ -39,8 +39,9 @@ std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team = N
 struct Reached { std::vector<int32_t> units, features; };
 Reached InBlast(float x, float y, float z, float radius);
 // a blast on wrecks and props: each takes the whole damage once. byPosition: by their position, else by the body as the engine's
-// explosion; singles: the single plants (prop_class knockable_single) too
-void DamageFeatures(const float (&pos)[3], float radius, float damage, int32_t weapon, bool byPosition, bool singles);
+// explosion; singles: the single plants (prop_class knockable_single) too; shelter: the blast of ShieldsApi whose bubbles spare
+// what stands under them, NO_UNIT: none
+void DamageFeatures(const float (&pos)[3], float radius, float damage, int32_t weapon, bool byPosition, bool singles, int32_t shelter);
 const CCommandQueue& Queue(const CUnit& u);                               // GetUnitCommands' queue
 bool Paused(const CUnit& u);                                              // GG.Eco.Paused: a wait in front of any builder's queue
 int32_t Building(const CUnit& u);                                         // GetUnitIsBuilding: NO_UNIT: none

@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Formations/GiveParams.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaUtils.h"
@@ -118,7 +119,7 @@ Reached InBlast(float x, float y, float z, float radius) {
 	return out;
 }
 
-void DamageFeatures(const float (&pos)[3], float radius, float damage, int32_t weapon, bool byPosition, bool singles) {
+void DamageFeatures(const float (&pos)[3], float radius, float damage, int32_t weapon, bool byPosition, bool singles, int32_t shelter) {
 	if (!(damage > 0) || !(radius > 0)) return;
 	const float3 at(pos[0], pos[1], pos[2]);
 	std::vector<CUnit*> units;
@@ -136,10 +137,13 @@ void DamageFeatures(const float (&pos)[3], float radius, float damage, int32_t w
 		if (hit) ids.push_back(t->id);
 	}
 	std::sort(ids.begin(), ids.end());   // DESIGN: ascending ids, a synced order
-	const DamageArray all(damage);
-	for (const int32_t id : ids)
-		if (CFeature* t = featureHandler.GetFeature(id))   // an earlier one's end may have removed it
-			t->DoDamage(all, ZeroVector, nullptr, weapon, NO_UNIT);   // KT1 lint: allow direct-write the users have no check mode
+	for (const int32_t id : ids) {
+		CFeature* t = featureHandler.GetFeature(id);
+		if (t == nullptr) continue;   // an earlier one's end may have removed it
+		const float p[3] = {t->pos.x, t->pos.y, t->pos.z};
+		const float left = shelter == NO_UNIT ? damage : ShieldsApi::ShelterAt(shelter, p, damage);
+		if (left > 0) t->DoDamage(DamageArray(left), ZeroVector, nullptr, weapon, NO_UNIT);   // KT1 lint: allow direct-write the users have no check mode
+	}
 }
 
 const CCommandQueue& Queue(const CUnit& u) {
