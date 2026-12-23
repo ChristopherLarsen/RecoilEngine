@@ -142,6 +142,9 @@ public:
 	// shields in a blast (GG.Shields.Blast and Shelter): NONE shelters nobody
 	virtual int32_t ShieldBlast(const float (&pos)[3], float radius, float damage, int32_t damageType, int32_t source) = 0;
 	virtual float Shelter(int32_t shelter, int32_t unit, float amount) = 0;
+	// every wreck and prop in the blast takes the damage once; byPosition: those whose position is within the radius, else those
+	// whose body the sphere touches
+	virtual void DamageFeaturesInBlast(const float (&/*pos*/)[3], float /*radius*/, float /*damage*/, int32_t /*weaponDef*/, bool /*byPosition*/) {}
 	// a falling aircraft inside an enemy bubble strikes it: what the shield took of its crash damage (PORT08-2026-12-11)
 	virtual float CrashShield(int32_t unit, const float (&pos)[3], float damage) { return 0; }
 	// a falling aircraft crossing an enemy bubble surface between prev and pos strikes it and bounces (MOV-014):

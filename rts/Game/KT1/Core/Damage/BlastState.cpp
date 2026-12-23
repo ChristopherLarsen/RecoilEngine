@@ -103,6 +103,10 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 		else entry.hits.push_back({v, world.UnitTeam(v), d, amount});
 		if (amount > 0) world.AddDamage(v, amount, NONE, cx.params.weaponDef);         // REQ SPC-014 R5: every army
 	}
+	// PARITY: wrecks and props take it too, with no armour, side or bubble asked (lua/sim/Unit.lua:1892-1896, lua/sim/DamageArea.lua:34-39,
+	// lua/sim/Prop.lua:152, lua/wreckage.lua:23). That a bubble shelters no wreck from an ordinary death: Windows to cite faf-re
+	const float whole = std::max(0.0f, z.damage - spent);
+	if (whole > 0) world.DamageFeaturesInBlast(pos, z.radius, whole, cx.params.weaponDef, !bubbles);
 }
 
 void Blast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], BlastKind kind,

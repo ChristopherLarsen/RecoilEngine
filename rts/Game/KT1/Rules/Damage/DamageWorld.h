@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxRuleAdapter.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
@@ -195,6 +196,10 @@ public:
 			if (vol->GetPointSurfaceDistance(u, nullptr, c) <= radius || vol->InBlastCube(u, nullptr, c, radius)) out.push_back(u->id);
 		}
 		std::sort(out.begin(), out.end());   // DESIGN: ascending ids, a synced order
+	}
+	// a single plant is left out: PlantFall rolls the death's own damage as it fells it (FellIgnite), and an immediate blast comes first
+	void DamageFeaturesInBlast(const float (&p)[3], float radius, float damage, int32_t weaponDef, bool byPosition) override {
+		Doors::DamageFeatures(p, radius, damage, weaponDef, byPosition, false);
 	}
 	void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) override {
 		const float r2 = radius * radius;
