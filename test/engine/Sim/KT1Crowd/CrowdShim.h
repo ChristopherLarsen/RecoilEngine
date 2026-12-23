@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/CrowdCache.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h"
 
 #define RECOIL_DETAILED_TRACY_ZONE
 #define LOG(...) ((void) 0)
@@ -31,6 +32,15 @@ struct float3 {
 	float3 operator + (float f) const { return {x + f, y + f, z + f}; }
 	float3 operator - (float f) const { return {x - f, y - f, z - f}; }
 	float3 operator * (float f) const { return {x * f, y * f, z * f}; }
+	float3 operator * (const float3& o) const { return {x * o.x, y * o.y, z * o.z}; }
+	float3& SafeNormalize2D() {
+		y = 0.0f;
+		const float l = SqLength2D();
+		if (l > 1e-12f)
+			*this = *this * (1.0f / std::sqrt(l));
+		return *this;
+	}
+	float Length2D() const { return std::sqrt(SqLength2D()); }
 	float dot(const float3& o) const { return x * o.x + y * o.y + z * o.z; }
 	float SqLength2D() const { return x * x + z * z; }
 	float SqDistance2D(const float3& o) const { return (*this - o).SqLength2D(); }
@@ -39,6 +49,9 @@ struct float3 {
 	void ClampInBounds() { x = std::clamp(x, 0.0f, 4095.0f); z = std::clamp(z, 0.0f, 4095.0f); }
 };
 
+inline const float3 XZVector = {1.0f, 0.0f, 1.0f};
+inline float Square(float f) { return f * f; }
+
 struct int2 {
 	int x, y;
 	int2(int x, int y): x(x), y(y) {}
@@ -46,6 +59,7 @@ struct int2 {
 
 namespace math {
 	inline float fabs(float f) { return std::fabs(f); }
+	inline float sqrt(float f) { return std::sqrt(f); }
 	inline float ceil(float f) { return std::ceil(f); }
 }
 

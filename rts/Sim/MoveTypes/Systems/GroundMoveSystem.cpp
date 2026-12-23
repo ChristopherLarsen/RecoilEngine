@@ -13,6 +13,7 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "GroundMoveSystem.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h" // KT1 hook: march cost
 #include "Sim/MoveTypes/SupComHalfRate.h"
 #include "Sim/MoveTypes/SupComAvoidSnapshot.h"
 
@@ -267,6 +268,7 @@ void GroundMoveSystem::Update() {
         KT1::StepCosts::Mark(KT1::StepCosts::Events);
         SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround");
         auto view = Sim::registry.view<GroundMoveType>();
+        CSupComGroundMoveType::BeginCrossStep(true); // KT1 hook: march cost
         view.each([&view](GroundMoveType& unitId){
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
@@ -275,6 +277,7 @@ void GroundMoveSystem::Update() {
                 // supcom: idle half rate (SupComHalfRate::PlanOffTick); the map edge still holds every tick (MAP-EDGE-UNIT-INSIDE)
                 if (unit->GetTransporter() == nullptr && !unit->IsSkidding() && !unit->IsFalling())
                     moveType->KeepInsideMap();
+                CSupComGroundMoveType::CrossUnitDone(unit);
                 return;
             }
             const bool sample = KT1::StepCosts::Sample(gs->frameNum, unitId.value); // KT1 hook: Ground split, x13
@@ -288,11 +291,13 @@ void GroundMoveSystem::Update() {
                 KT1::StepCosts::Slice timer(KT1::StepCosts::GMoved, sample);
                 eventHandler.UnitMoved(unit);
             }
+            CSupComGroundMoveType::CrossUnitDone(unit); // KT1 hook: march cost
 
             #ifndef NDEBUG
             unit->SanityCheck();
             #endif
         });
+        CSupComGroundMoveType::BeginCrossStep(false);
     }
 	SupComMoveTimers::Flush();
 	KT1::StepCosts::Mark(KT1::StepCosts::Ground);

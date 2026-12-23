@@ -4,6 +4,7 @@
 
 #include "LuaUnitScript.h"
 
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "CobDefines.h"
 #include "CobInstance.h"
 #include "LuaInclude.h"
@@ -1001,6 +1002,7 @@ bool CLuaUnitScript::RawRunCallIn(int functionId, int inArgs, int outArgs)
 	activeUnit = unit;
 	activeScript = this;
 
+	KT1::Core::Move::crowdOutside++; // KT1 hook: a script may change any unit
 	std::string err;
 	const int error = handle->RunCallInLUS(L, &err, inArgs, outArgs);
 
