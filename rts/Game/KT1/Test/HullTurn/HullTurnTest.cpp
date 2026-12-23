@@ -311,3 +311,108 @@ KT1_RATE_CASE("HULL-SLAVED-LIMITS", "SlavedToBody: no turn moving, on hold fire,
 		KT1_CHECK(o.face && !r.slavedTurn);
 	}
 }
+
+namespace {
+	constexpr float START_DEG = 1;   // DESIGN: the config's attack_start_deg
+	float Deg(float d) { return d * TRIG.pi / 180; }
+	Params AttackParams() { Params p = P(); p.attackStart = Deg(START_DEG); return p; }
+
+	// bow and stern guns slaved to the body, as the ships have them, and an attack angle of 60 degrees; step 0.05 rad
+	DefSpec Warship(float angleDeg = 60) {
+		DefSpec s;
+		s.step = 0.05f;
+		s.attackAngle = Deg(angleDeg);
+		s.weapons = 2;
+		s.w[0] = {Deg(150), Deg(2), 0.0f, true, Deg(145)};
+		s.w[1] = {Deg(150), Deg(2), Deg(180), true, Deg(145)};
+		return s;
+	}
+	// its target at `bearing` radians from a hull that faces `head`, 100 away
+	View Facing(float head, float bearing) {
+		View v = Idle(std::sin(head + bearing) * 100, std::cos(head + bearing) * 100);
+		v.dx = std::sin(head); v.dz = std::cos(head);
+		v.weapons = 2; v.range[1] = 300;
+		v.sw = 0; v.swx = v.wx; v.swz = v.wz;
+		return v;
+	}
+	constexpr float NEVER = 1000;
+	// the target's bearing once the hull has stopped; NEVER when it does not within 100 visits
+	float Settle(const DefSpec& s, float bearing) {
+		UnitState r; Shared sh;
+		float head = 0.3f;
+		const float line = head + bearing;
+		for (int i = 0; i < 100; ++i) {
+			const Out o = Update(r, s, Facing(head, line - head), AttackParams(), TRIG, sh);
+			if (!o.face) return r.turning ? NEVER : Wrap(line - head, TRIG);
+			head = o.faceA;
+		}
+		return NEVER;
+	}
+	bool Near(float a, float b) { return std::fabs(a - b) < 2e-3f; }
+}
+
+KT1_RATE_CASE("HULL-ATTACK-ANGLE-SETTLE", "AI.AttackAngle: a resting hull stops at its angle off the target, from inside it or past it, on the side it shows") {
+	KT1_CHECK(Near(Settle(Warship(), Deg(10)), Deg(60)));     // nearly ahead: turns away
+	KT1_CHECK(Near(Settle(Warship(), Deg(-10)), Deg(-60)));
+	KT1_CHECK(Near(Settle(Warship(), Deg(150)), Deg(60)));    // well behind: turns in, and not on to the target
+	KT1_CHECK(Near(Settle(Warship(), Deg(-150)), Deg(-60)));
+	KT1_CHECK(Near(Settle(Warship(90), Deg(10)), Deg(90)));
+	KT1_CHECK(Near(Settle(Warship(20), Deg(100)), Deg(20)));
+}
+
+KT1_RATE_CASE("HULL-ATTACK-ANGLE-STEP", "AI.AttackAngle: one step a visit, dead ahead takes the positive side, the last step is what is left") {
+	{ UnitState r; Shared sh; View v = Facing(0, 0); v.swx = 0; v.swz = 100;
+	  const Out o = Update(r, Warship(), v, AttackParams(), TRIG, sh);
+	  KT1_CHECK(o.face && r.turning && std::fabs(o.faceA + 0.05f) < 1e-6f); }
+	{ UnitState r; Shared sh; const Out o = Update(r, Warship(), Facing(0.3f, Deg(62)), AttackParams(), TRIG, sh);
+	  KT1_CHECK(o.face && std::fabs(o.faceA - (0.3f + Deg(2))) < 1e-5f); }
+}
+
+KT1_RATE_CASE("HULL-ATTACK-ANGLE-REST", "AI.AttackAngle: a stopped hull stays until it is more than the start angle off, and a turning one goes on") {
+	UnitState r; Shared sh;
+	KT1_CHECK(!Update(r, Warship(), Facing(0.3f, Deg(60.5f)), AttackParams(), TRIG, sh).face);
+	KT1_CHECK(!Update(r, Warship(), Facing(0.3f, Deg(59.5f)), AttackParams(), TRIG, sh).face);
+	KT1_CHECK(Update(r, Warship(), Facing(0.3f, Deg(62)), AttackParams(), TRIG, sh).face);
+	KT1_CHECK(Update(r, Warship(), Facing(0.3f, Deg(60.5f)), AttackParams(), TRIG, sh).face);
+}
+
+KT1_RATE_CASE("HULL-ATTACK-ANGLE-ORDER", "AI.AttackAngle: under an attack order the ordered target counts, with or without a slaved gun, once a gun reaches it") {
+	const float x = std::sin(0.3f) * 100, z = std::cos(0.3f) * 100;   // dead ahead
+	const auto order = [](View v, float ox, float oz) { v.cmd = Cmd::Attack; v.nparams = 1; v.p1Unit = true; v.p1x = ox; v.p1z = oz; return v; };
+	DefSpec plain = Warship(20);   // the land experimental: no gun is slaved to the body
+	plain.w[0].slaved = plain.w[1].slaved = false;
+	View v = Facing(0.3f, 0); v.sw = -1;
+	{ UnitState r; Shared sh; KT1_CHECK(Update(r, plain, order(v, x, z), AttackParams(), TRIG, sh).face); }
+	{ UnitState r; Shared sh; KT1_CHECK(!Update(r, plain, v, AttackParams(), TRIG, sh).face); }   // no order, no slaved gun: the arc rule, and the bow gun covers it
+	{ UnitState r; Shared sh; KT1_CHECK(Update(r, Warship(), order(v, x, z), AttackParams(), TRIG, sh).face); }
+	{   // out of the guns' reach it does not turn, though a missile launcher reaches
+		DefSpec s = Warship();
+		s.weapons = 3;
+		s.w[2] = {TRIG.pi, Deg(2)};
+		View far = order(v, 5 * x, 5 * z);
+		far.weapons = 3; far.range[2] = 1000;
+		UnitState r; Shared sh;
+		KT1_CHECK(!Update(r, s, far, AttackParams(), TRIG, sh).face);
+	}
+	{   // the ordered target decides, not the one a gun is on
+		View w = order(Facing(0.3f, Deg(60)), x, z);
+		UnitState r; Shared sh;
+		KT1_CHECK(Update(r, Warship(), w, AttackParams(), TRIG, sh).face);
+	}
+	{   // a point on the ground
+		View g = v; g.cmd = Cmd::Attack; g.nparams = 3; g.p1 = x; g.p3 = z;
+		UnitState r; Shared sh;
+		KT1_CHECK(Update(r, Warship(), g, AttackParams(), TRIG, sh).face);
+	}
+}
+
+KT1_RATE_CASE("HULL-ATTACK-ANGLE-LIMITS", "AI.AttackAngle: no turn while moving, under a move order or on hold fire; without the angle the slaved arc holds as before") {
+	const auto turns = [](const DefSpec& s, const View& v) { UnitState r; Shared sh; return Update(r, s, v, AttackParams(), TRIG, sh).face; };
+	const View v = Facing(0.3f, Deg(10));
+	KT1_CHECK(turns(Warship(), v));
+	{ View m = v; m.speed = 1; KT1_CHECK(!turns(Warship(), m)); }
+	{ View m = v; m.cmd = Cmd::Moving; KT1_CHECK(!turns(Warship(), m)); }
+	{ View m = v; m.fireState = 0; KT1_CHECK(!turns(Warship(), m)); }
+	KT1_CHECK(!turns(Warship(0), v));                          // inside the 145 degree slaved arc
+	KT1_CHECK(turns(Warship(0), Facing(0.3f, Deg(150))));
+}

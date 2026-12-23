@@ -11,6 +11,7 @@ struct HullTurnConfig {
 	float rest_speed_s = 1.5f;   // DESIGN 2026-10-28: elmos per second below which a unit counts as at rest (0.05 per step at 30)
 	float done_rad = 1e-3f;      // DESIGN: radians; a turn this close to the arc edge has arrived
 	float axis_rad = 1e-4f;      // DESIGN (engine heading readout): radians kept off an exact axis direction
+	float attack_start_deg = 1;  // DESIGN: degrees off its attack angle at which a resting hull turns again (the original's default slaved arc)
 	int attack_move_cmd = 39404; // DESIGN: the game command id of attack-move (frm_formations), a move order for R7
 };
 

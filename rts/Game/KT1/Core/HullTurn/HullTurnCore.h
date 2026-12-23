@@ -5,7 +5,8 @@
 // REQ MOV-005 v4 R6 (the Lua cites v3, superseded: correction note): a unit with no move order whose target lies outside the arc of every weapon that reaches it turns in
 // place, at no more than its turn rate, until an arc covers it. REQ MOV-005 v4 R7: a hover unit under a move order turns
 // its hull towards the target while it follows its route (the move type's supcomHeadingFree), and hands the hull back
-// once it faces the way it travels. Hold fire (ORD-002 v1 R4) never turns.
+// once it faces the way it travels. Hold fire (ORD-002 v1 R4) never turns. A def with an attack angle (DefSpec) turns to that
+// angle off its target instead of only until an arc covers it.
 //
 // Update() is one call of the Lua's Update(r): the adapter reads the unit into a View, Update decides, the adapter applies
 // the Out (a heading and up to two heading-free writes, in order). Every number is the Lua number (float), in the Lua's
@@ -45,6 +46,7 @@ struct Weapon {
 struct DefSpec {
 	LuaNumber step = 0;   // radians per step: turnRate * TAU / 65536 (the engine's turn rate is in angle units per step)
 	bool hover = false;   // moveDef name holds "hover", or customParams.supcom_hover_height is set
+	LuaNumber attackAngle = 0;   // radians off the line to the target at which the hull attacks (customParams.ai_attack_angle, the original's AI.AttackAngle); 0: none
 	int32_t weapons = 0;
 	std::array<Weapon, MAX_WEAPONS> w{};
 };
@@ -54,6 +56,7 @@ struct Params {
 	LuaNumber rest = 0;   // elmos per step: below this a unit counts as at rest
 	LuaNumber done = 0;   // radians: a turn that brought the bearing this close to the arc edge has arrived
 	LuaNumber axis = 0;   // radians kept off an exact axis direction
+	LuaNumber attackStart = 0;   // radians off its attack angle at which a hull that holds one starts to turn again
 };
 
 // Lua: (a + PI) % TAU - PI
@@ -132,6 +135,30 @@ namespace Detail {
 	}
 	inline LuaNumber Abs(LuaNumber x) { return x < 0 ? -x : x; }
 
+	// a weapon that can bear on the ordered target from here: one slaved to the body, or any where the def has none (a long
+	// missile launcher does not count for the guns)
+	inline bool InReach(const DefSpec& s, const View& v, LuaNumber x, LuaNumber z) {
+		const LuaNumber ex = x - v.ux, ez = z - v.uz;
+		const LuaNumber d2 = ex * ex + ez * ez;
+		bool slaved = false;
+		for (int32_t n = 0; n < s.weapons; ++n) slaved = slaved || s.w[n].slaved;
+		for (int32_t n = 0; n < s.weapons && n < v.weapons; ++n) {
+			if (!v.off[n] && (s.w[n].slaved || !slaved) && v.range[n] * v.range[n] >= d2) return true;
+		}
+		return false;
+	}
+	// the target a hull with an attack angle attacks: the attack order's once it is in reach, else the first slaved weapon's
+	inline bool AttackTarget(const DefSpec& s, const View& v, LuaNumber& x, LuaNumber& z) {
+		if (v.cmd == Cmd::Attack && (v.nparams >= 3 || v.p1Unit)) {
+			x = (v.nparams >= 3) ? v.p1 : v.p1x;
+			z = (v.nparams >= 3) ? v.p3 : v.p1z;
+			if (InReach(s, v, x, z)) return true;
+		}
+		if (v.sw < 0 || v.sw >= s.weapons) return false;
+		x = v.swx; z = v.swz;
+		return true;
+	}
+
 	// Lua Return(r, gx, gz)
 	inline void Return(UnitState& r, const DefSpec& s, bool hasGoal, LuaNumber gx, LuaNumber gz, const View& v,
 		const Params& p, const Trig& t, Shared& sh, Out& o) {
@@ -176,6 +203,24 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 		return o;
 	}
 	if (!travelling && v.speed > p.rest) return o;
+
+	// the original's AI.AttackAngle (engine/Core/Blueprints/UnitBlueprint.lua:134-138): at rest, the hull holds this angle off
+	// the line to its target, on the side it already shows, so that its side and stern turrets bear. It replaces the slaved
+	// arc below. DESIGN until the original's engine is read: the side (dead ahead counts as the positive one) and attackStart.
+	LuaNumber ax = 0, az = 0;
+	if (!travelling && s.attackAngle > 0 && AttackTarget(s, v, ax, az)) {
+		r.slavedTurn = false;
+		const LuaNumber have = t.atan2(v.dx, v.dz);
+		const LuaNumber b = Wrap(t.atan2(ax - v.ux, az - v.uz) - have, t);
+		const LuaNumber over = Abs(b) - s.attackAngle;   // over 0: turn towards the target; under: away from it
+		const LuaNumber left = Abs(over);
+		if (left <= (was ? p.done : p.attackStart)) return o;
+		const int32_t sign = ((b < 0) == (over < 0)) ? 1 : -1;
+		const LuaNumber turn = (s.step < left) ? s.step : left;
+		Face(have + static_cast<LuaNumber>(sign) * turn, sign, p, t, o);
+		r.turning = true;
+		return o;
+	}
 
 	// the original's SlavedToBody (CUnitMotion::CalcMoveCommon): at rest, the first slaved weapon with a target steers the
 	// body. Its turn starts once the bearing is past the arc and ends once it is inside half of it; an arc of 180 or more

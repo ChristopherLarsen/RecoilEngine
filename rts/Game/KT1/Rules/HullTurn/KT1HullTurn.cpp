@@ -24,6 +24,7 @@
 #include "HullTurnConfig.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <vector>
 
@@ -69,6 +70,7 @@ constexpr int PHASE_ORDER = 100;            // DESIGN: after Targeting (0) in Fr
 constexpr float FULL_ARC_DEG = 180;          // DESIGN: a weapon with no yaw_range turns all round (the Lua default)
 constexpr float FIRE_TOLERANCE_DEG = 2;      // DESIGN: the Lua default fire_tolerance
 constexpr float SLAVED_ARC_DEG = 1;          // the original's SlavedToBodyArcRange default (RUnitBlueprint)
+constexpr float ATTACK_ANGLE_MAX_DEG = 90;   // DESIGN: beyond square-on is no attack angle (as Core/AI/AiUnitFields ApproachAngle)
 constexpr float ANGLE_UNITS = 65536;         // DESIGN (engine fact): the turn rate counts a full turn as 65536 angle units
 constexpr int32_t GROUND_PARAMS = 3;         // DESIGN (engine fact): a command with x, y, z is a ground point
 constexpr int32_t KIND_POS = 2;              // DESIGN (engine fact): the Lua weapon-target kind of a ground point (Target_Pos)
@@ -112,11 +114,13 @@ public:
 		config.done_rad = cfg.GetFloat("done_rad", config.done_rad);
 		config.axis_rad = cfg.GetFloat("axis_rad", config.axis_rad);
 		config.attack_move_cmd = cfg.GetInt("attack_move_cmd", config.attack_move_cmd);
+		config.attack_start_deg = cfg.GetFloat("attack_start_deg", config.attack_start_deg);
 		checkSteps = Core::Rate::Every(config.check_s);
 		// per step in float: the bits of the Lua's per-frame literal at 30 steps per second
 		params.rest = config.rest_speed_s / static_cast<float>(Core::Rate::StepsPerSecond());
 		params.done = config.done_rad;
 		params.axis = config.axis_rad;
+		params.attackStart = config.attack_start_deg * math::DEG_TO_RAD;
 		trig = {EngAtan2, EngSin, EngCos, math::PI};
 		units.assign(MAX_UNITS, Unit{});
 		RegisterPhases();
@@ -128,6 +132,7 @@ public:
 		v.Add("rest_speed_s", config.rest_speed_s);
 		v.Add("done_rad", config.done_rad);
 		v.Add("axis_rad", config.axis_rad);
+		v.Add("attack_start_deg", config.attack_start_deg);
 	}
 
 	void Start() override { ReadDefs(); }
@@ -170,7 +175,7 @@ private:
 		bool supComMove = false;   // while (anm_hold.lua), so each visit also asks UsingScriptMoveType()
 	};
 
-	// Lua: the spec table, one entry per def that can turn and has a weapon with a limited arc
+	// Lua: the spec table, one entry per def that can turn and has a weapon with a limited arc, or an attack angle
 	void ReadDefs() {
 		const int n = unitDefHandler->NumUnitDefs();
 		specs.assign(n + 1, HT::DefSpec{});
@@ -200,7 +205,9 @@ private:
 			// recheck 03-112: a hover hull yaws at its facing rate (deg/s) when the def has one, as the move type turns its body
 			const float facingDeg = ParamNum(ud->customParams, "supcom_turn_facing_rate", 0.0f);
 			if (s.hover && facingDeg > 0.0f) s.step = facingDeg * math::DEG_TO_RAD / GAME_SPEED;
-			if (limited) { specs[d] = s; has[d] = 1; }
+			// the original's AI.AttackAngle: the same key the computer opponent reads
+			s.attackAngle = std::min(std::fabs(ParamNum(ud->customParams, "ai_attack_angle", 0)), ATTACK_ANGLE_MAX_DEG) * math::DEG_TO_RAD;
+			if (limited || s.attackAngle > 0) { specs[d] = s; has[d] = 1; }
 		}
 	}
 
