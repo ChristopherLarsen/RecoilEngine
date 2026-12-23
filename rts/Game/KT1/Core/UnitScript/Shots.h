@@ -175,6 +175,9 @@ inline float UpperYaw(float yaw, float centre, float upperHalf) {
 	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
 }
 
+// a turret on another turret: the bearing from the hull's front, as seen from the piece it stands on
+inline float CarriedYaw(float heading, float carrierYaw) { return WrapAngle(heading - carrierYaw); }
+
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track: a turret steps toward its target first and is held against the firing
 // tolerance after that, in the same tick. The aim is asked before the pieces turn here, so the test takes the angle a piece
 // has at the end of the tick: `dest` once it is within one step (radians a frame), else one step nearer

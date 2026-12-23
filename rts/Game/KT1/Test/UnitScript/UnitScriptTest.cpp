@@ -485,6 +485,11 @@ KT1_CASE("UNITSCRIPT-07", "port 06-001: a heading arc sits on its centre; rear a
 	const float up = UpperYaw(PI - 0.6f, PI, 0.4f);
 	KT1_CHECK(near(up, PI - 0.4f) && near(WrapAngle((PI - 0.6f) - up), -0.2f));
 	KT1_CHECK(near(UpperYaw(0.3f, 0, 0.4f), 0.3f));
+	// a launcher of 20 degrees each side on a waist: abeam it is out of reach until the waist has turned, then straight ahead of it
+	const float A = PI / 9;
+	KT1_CHECK(near(ArcYaw(CarriedYaw(Q, 0), 0, A), A));
+	KT1_CHECK(near(ArcYaw(CarriedYaw(Q, Q), 0, A), 0));
+	KT1_CHECK(near(ArcYaw(CarriedYaw(-PI + 0.1f, PI - 0.1f), 0, A), 0.2f));   // across the stern
 }
 
 namespace {
