@@ -84,6 +84,24 @@ inline bool OrderInReach(bool canFly, double dist, double rangeMin, double range
 // canTake for a ground-position order: the weapon must fire at surface targets and may fire into the ground
 inline bool CanTakeGroundOrder(bool surface, bool noGround) { return surface && !noGround; }
 
+// RR-14: the ground is asked about when a weapon picks a target (TerrainBlock.h), never before a shot: a weapon that holds a
+// target or follows an order fires, and a shell whose way a hill has come into hits the hill (PARITY:faf-re UnitWeapon.cpp:3077-3200,
+// CAiAttackerImpl.cpp:934). Every other bit of the weapon's avoid flags (own units, neutrals, features) stays as it was.
+inline bool ShotIgnoresGround(bool follows, int target) { return follows || target >= 0; }
+
+// the weapon's avoid flags with the ground bit set (on) or as they were before; saved: those flags, -1 while nothing was changed
+inline int GroundAvoidFlags(int flags, int groundBit, bool on, int& saved) {
+	if (on) {
+		if ((flags & groundBit) != 0) return flags;
+		saved = flags;
+		return flags | groundBit;
+	}
+	if (saved < 0) return flags;
+	const int before = saved;
+	saved = -1;
+	return before;
+}
+
 }
 
 #endif
