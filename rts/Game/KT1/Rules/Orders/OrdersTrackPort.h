@@ -38,6 +38,7 @@ public:
 	std::span<const Core::Orders::AheadUnit> Ahead(Core::Orders::UnitId unit, float x, float z, float radius) override;
 	Core::Orders::FillAnswer Fill(Core::Orders::UnitId unit, float gx, float gz, Core::Orders::FillKind kind) override;
 	Core::Orders::FillAnswer Probe(Core::Orders::UnitId unit, int32_t k, float& x, float& z) override;
+	uint8_t Shape(Core::Orders::UnitId unit) override;
 	Core::Orders::RouteFacts Route(Core::Orders::UnitId unit) override;
 	float GroundHeight(Core::Orders::UnitId unit, float x, float z) override;
 	void SetStopPoint(Core::Orders::UnitId unit, float x, float z) override;
@@ -53,7 +54,9 @@ private:
 	std::vector<Core::Orders::AheadUnit> ahead;
 	std::vector<Core::Orders::UnitId> scratch;
 	std::vector<Core::Orders::OrderView> queue;
+	std::vector<int32_t> CellsOfLast() const;
 	Core::Move::ReachRegions regions;   // closed areas filled in this pass (one port per pass)
+	std::vector<std::vector<int32_t>> regionCells;   // by region: its cells of State::changes, made at the first unit that needs them
 };
 
 } // namespace KT1::Orders

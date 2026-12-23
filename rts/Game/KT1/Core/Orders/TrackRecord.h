@@ -81,6 +81,7 @@ enum TrackAsked : uint16_t {
 	ASKED_ROUTE = 32,
 	ASKED_HEIGHT = 64,
 	ASKED_FRONT = 128,
+	ASKED_SHAPE = 256,
 };
 
 struct TrackProbe {
@@ -103,6 +104,7 @@ struct TrackUnit {
 	float groundY = 0;               // at the one move point given
 	bool hasFrontTag = false;
 	uint32_t frontTag = 0;
+	uint8_t shape = 0;
 };
 
 struct TrackInput {
@@ -126,6 +128,7 @@ public:
 	std::span<const AheadUnit> Ahead(UnitId unit, float x, float z, float radius) override;
 	FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) override;
 	FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) override;
+	uint8_t Shape(UnitId unit) override;
 	RouteFacts Route(UnitId unit) override;
 	float GroundHeight(UnitId unit, float x, float z) override;
 	void SetStopPoint(UnitId, float, float) override {}
@@ -158,6 +161,7 @@ public:
 	std::span<const AheadUnit> Ahead(UnitId unit, float x, float z, float radius) override;
 	FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) override;
 	FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) override;
+	uint8_t Shape(UnitId unit) override;
 	RouteFacts Route(UnitId unit) override;
 	float GroundHeight(UnitId unit, float x, float z) override;
 	void SetStopPoint(UnitId unit, float x, float z) override { live.SetStopPoint(unit, x, z); }

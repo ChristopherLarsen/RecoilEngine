@@ -20,6 +20,7 @@ struct Pass {
 	TrackPort& port;
 	TrackOutput& out;
 	Step nextTurn = NO_STEP;         // State::refillTurn for the next pass
+	bool newAreas = false;           // State::areas grew: those no move rests on any more go
 };
 
 // the unit being visited
@@ -238,7 +239,8 @@ bool RefillAllowed(Pass& w, const Mover& u, MoveTrack& m) {
 	}
 	// the look ahead is asked only where it can decide: an unreachable answer, the unit standing long enough
 	const bool stood = m.lastReach == Reach::Unreachable && m.still != NO_STEP && static_cast<float>(w.now - m.still) >= w.p.trustStill;
-	if (!u.def.Has(DefFlag::Naval) && !UnreachableRefillUseful(m, w.now, u.f.x, u.f.z, w.state.changes, stood && QueuedBehind(w, u, m), w.p)) {
+	if (!u.def.Has(DefFlag::Naval) && !UnreachableRefillUseful(m, w.now, u.f.x, u.f.z, w.state.changes, stood && QueuedBehind(w, u, m), w.p)
+		&& ClosedAreaHolds(w.state, m, u.f.x, u.f.z, w.port.Shape(u.f.unit))) {
 		PostponeRefill(m, u.f.unit, w.now, w.p);
 		return false;
 	}
@@ -293,6 +295,14 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
 	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, kind);
 	Charge(w, a);
 	NoteFill(m, u.f.unit, w.now, u.f.x, u.f.z, a.verdict, w.p);
+	if (a.verdict == Reach::Unreachable) {
+		const int32_t last = w.state.lastArea;
+		m.area = KeepArea(w.state, a.area);
+		w.newAreas = w.newAreas || w.state.lastArea != last;
+		m.shape = a.shape;
+		m.offGrid = a.offGrid;
+		m.pocket = a.hasVisited && a.visited <= w.p.redirectSmallFill;
+	}
 	if (!WantsRedirect(w, u, m, a))
 		return false;
 	Store(w.state, u, m);
@@ -536,6 +546,8 @@ void WalkTracking(State& state, const TrackParams& params, const TrackSettings& 
 	DropStaleFresh(state, now);
 	CollectDue(w);
 	state.refillTurn = w.nextTurn;
+	if (w.newAreas)
+		DropUnusedAreas(state);
 	out.fillSquares = state.fillSquaresUsed - owed;
 }
 

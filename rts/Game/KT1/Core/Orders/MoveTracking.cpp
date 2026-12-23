@@ -262,6 +262,39 @@ bool UnreachableRefillUseful(const MoveTrack& m, Step now, float x, float z, con
 		return true;
 	return Passed(now, m.reachAt, p.refillMax) || changes.Near(m.gx, m.gz, p.refillNear, m.reachAt) || changes.Near(x, z, p.refillNear, m.reachAt);
 }
+
+bool ClosedAreaHolds(const State& state, const MoveTrack& m, float x, float z, uint8_t shape) {
+	constexpr float SQUARE = 8;   // DESIGN: elmos, one square of the fill
+	if (m.area == 0 || m.pocket || m.shape != shape)
+		return false;
+	if (m.offGrid && Gap2(x, z, m.rx, m.rz) >= SQUARE * SQUARE)
+		return false;
+	const auto a = std::find_if(state.areas.begin(), state.areas.end(), [&](const ClosedArea& k) { return k.id == m.area; });
+	return a != state.areas.end() && state.changes.Within(a->cells, x, z) && !state.changes.AnySince(a->cells, m.reachAt);
+}
+
+int32_t KeepArea(State& state, const std::vector<int32_t>& cells) {
+	if (cells.empty())
+		return 0;
+	for (const ClosedArea& a: state.areas) {
+		if (a.cells == cells)
+			return a.id;
+	}
+	state.areas.push_back({++state.lastArea, cells});
+	return state.lastArea;
+}
+
+void DropUnusedAreas(State& state) {
+	std::vector<int32_t> used;
+	for (int32_t i = 0; i < state.moveUnits.Size(); ++i) {
+		const DenseIndex::Slot slot = state.SlotOf(state.moveUnits.At(i));
+		if (slot != DenseIndex::NONE && state.move[slot].area != 0)
+			used.push_back(state.move[slot].area);
+	}
+	std::sort(used.begin(), used.end());
+	std::erase_if(state.areas, [&](const ClosedArea& a) { return !std::binary_search(used.begin(), used.end(), a.id); });
+}
+
 void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p) {
 	m.nextReach = NextRefill(now, unit, p.refill);
 }
@@ -290,6 +323,8 @@ void NoteFill(MoveTrack& m, UnitId unit, Step now, float x, float z, Reach verdi
 	m.rz = z;
 	m.unreach = verdict == Reach::Unreachable;
 	m.skipped = false;
+	m.area = 0;   // the caller sets what an unreachable answer rests on
+	m.offGrid = m.pocket = false;
 }
 
 // ---- the redirect --------------------------------------------------------------------------------------------------

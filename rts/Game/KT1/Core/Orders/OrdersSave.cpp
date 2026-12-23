@@ -404,6 +404,17 @@ void SaveState(const State& s, Writer& w) {
 		}
 	}
 	w.I32(s.refillTurn);
+	w.I32(s.lastArea);
+	PutCount(w, s.areas.size());
+	for (const ClosedArea& a : s.areas) {
+		w.I32(a.id);
+		PutCount(w, a.cells.size());
+		for (const int32_t c : a.cells) w.I32(c);
+	}
+	for (DenseIndex::Slot i = 0; i < index.Size(); ++i) {
+		const MoveTrack& m = s.move[i];
+		w.I32(m.area); w.U8(m.shape); w.Bool(m.offGrid); w.Bool(m.pocket);
+	}
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -452,6 +463,21 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 		}
 	}
 	s.refillTurn = (version >= 13) ? r.I32() : NO_STEP;
+	if (version >= 13) {                                       // before: every area unknown, so each next refill is run
+		s.lastArea = r.I32();
+		if (!GetCount(r, n, MOST, 2 * ID_BYTES)) return false;   // DESIGN: an area is at least an id and a count
+		s.areas.assign(n, {});
+		for (ClosedArea& a : s.areas) {
+			a.id = r.I32();
+			if (!GetCount(r, n, MOST, ID_BYTES)) return false;
+			a.cells.assign(n, 0);
+			for (int32_t& c : a.cells) c = r.I32();
+		}
+		for (DenseIndex::Slot i = 0; i < index.Size(); ++i) {
+			MoveTrack& m = s.move[i];
+			m.area = r.I32(); m.shape = r.U8(); m.offGrid = r.Bool(); m.pocket = r.Bool();
+		}
+	}
 	s.turnThisStep.clear();
 	s.issued.clear();
 	s.fallbacks.clear();

@@ -340,6 +340,20 @@ int LuaPathFinder::CanUnitPathTo(lua_State* L) { return LuaReach(L, true, false)
 // Spring.CanUnitPathToRect(unitID, x0, z0, x1, z1 [, maxSquares])
 int LuaPathFinder::CanUnitPathToRect(lua_State* L) { return LuaReach(L, true, true); }
 
+std::uint8_t GetUnitReachShape(const CUnit& u)
+{
+	const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+	if (mt == nullptr)
+		return 0;
+	const float3& dir = mt->GetFlatFrontDir();
+	const bool alongX = math::fabs(dir.x) > math::fabs(dir.z);
+	const auto grid = KT1::Core::Move::ReachGrid::Oriented(mt->GetFootprintX(), mt->GetFootprintZ(),
+		u.unitDef->xsize, u.unitDef->zsize, SQUARE_SIZE, alongX);
+	if (grid.x.span == grid.z.span && grid.x.margin == grid.z.margin)
+		return 0;
+	return alongX ? 2 : 1;
+}
+
 bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal, const float3* ordered,
 	KT1::Core::Move::ReachRegions* regions)
 {
@@ -458,10 +472,16 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 	const bool shares = regions != nullptr && oriented && probe == nullptr && seedFits && bestFirst && unit->exitFactoryId < 0
 		&& !unit->moveType->IsPushResistant() && SupComSimSwitch::Get("ReachFillShared", true)
 		&& CMoveMath::SupComRaisedPlatformAt(unit, unit->pos, std::max(mt->GetFootprintX(), mt->GetFootprintZ()) * 1.01f + SQUARE_SIZE * 1.02f) == nullptr;
+	if (regions != nullptr) {
+		regions->last = {};
+		regions->last.fits = seedFits;
+		regions->last.margin = std::max(fx, fz) / 2 + 2;   // the neighbour square, and half of its footprint rounded up
+	}
 	if (shares) {
 		if (const auto* area = regions->ShutIn(key, ssx, ssz, gsx, gsz, maxSquares)) {
 			const int nearest = KT1::Core::Move::ReachRegions::Nearest(*area, W, rank);
 			const int squares = int(area->squares.size());
+			regions->last.region = regions->IndexOf(area);
 			out = {false, false, ((nearest % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE, ((nearest / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE,
 				squares, 1 + squares / KT1::Core::Move::ReachRegions::SCAN_SHARE};
 			return true;
@@ -494,12 +514,12 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 		std::int64_t bestSq = distSq(ssx, ssz);
 		int bestSteps = 0;
 		std::int64_t bestStartSq = 0;
-		if (shares)
+		if (regions != nullptr)
 			fb.queue.push_back(start);
 
 		const auto flood = KT1::Core::Move::BestFirstFlood(W, H, maxSquares, ssx, ssz, seedFits, goal, gen, fb.seenGen, fb.heap, standable,
 			[&](int nx, int nz, int ni, std::int64_t dSq) {
-				if (shares)
+				if (regions != nullptr)
 					fb.queue.push_back(ni);
 				if (oriented) {
 					consider(nx, nz, best);
@@ -517,8 +537,14 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 			});
 
 		if (best < 0) return false;
-		if (shares && !flood.reached && !flood.limited)
-			regions->Add(key, W, fb.queue);
+		if (regions != nullptr && !flood.reached && !flood.limited) {
+			if (shares) {
+				regions->Add(key, W, fb.queue);
+				regions->last.region = int(regions->Size()) - 1;
+			} else {
+				regions->last.squares = fb.queue;
+			}
+		}
 		out = {flood.reached, flood.limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
 			((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, flood.pushed, flood.pushed};
 		return true;
@@ -591,6 +617,8 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 	// the centre of the footprint standing on the square (an even footprint's centre is the square's corner): the
 	// point a move order can reach (PTH-001-F; half a square off, the order to it stopped short)
 	if (best < 0) return false;
+	if (regions != nullptr && !reached && !limited)
+		regions->last.squares = queue;
 	out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
 		((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, int(queue.size()), int(queue.size())};
 	return true;

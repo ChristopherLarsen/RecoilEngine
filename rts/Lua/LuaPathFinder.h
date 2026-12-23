@@ -23,6 +23,8 @@ struct UnitReachPoint {
 // Pickup probes keep their route check. False means no move class or no legal stop point.
 // ordered, if present, is the original click for ranking alternate stops only.
 // regions, if present: closed areas already filled, asked first and added to; the answer is the same, only cost differs.
+// how the oriented stop footprint lies: 0 the same both ways, 1 its length along z, 2 along x
+std::uint8_t GetUnitReachShape(const CUnit& unit);
 bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal = false, const float3* ordered = nullptr,
 	KT1::Core::Move::ReachRegions* regions = nullptr);
 

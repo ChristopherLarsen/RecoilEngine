@@ -26,6 +26,11 @@ public:
 	void Mark(float x, float z, float radius, Step step);
 	// a cell within `reach` of (x, z) changed at `since` or later
 	bool Near(float x, float z, float reach, Step since) const;
+	// The cells a closed area lies in, `margin` elmos round each of its squares included; ascending. A square is a map index (z * mapSquares + x).
+	std::vector<int32_t> CellsOf(const std::vector<int32_t>& squares, int32_t mapSquares, float squareElmo, float margin) const;
+	bool AnySince(const std::vector<int32_t>& areaCells, Step since) const;
+	// whether (x, z) lies in one of these cells
+	bool Within(const std::vector<int32_t>& areaCells, float x, float z) const;
 	// a saved game (OrdersSave.cpp): Load needs a grid made by Init with the same sizes, and refuses another
 	void Save(Registry::Writer& out) const;
 	bool Load(Registry::Reader& in);

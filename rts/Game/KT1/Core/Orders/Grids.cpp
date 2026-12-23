@@ -80,6 +80,41 @@ bool ChangeGrid::Near(float x, float z, float reach, Step since) const {
 	return false;
 }
 
+std::vector<int32_t> ChangeGrid::CellsOf(const std::vector<int32_t>& squares, int32_t mapSquares, float squareElmo, float margin) const {
+	std::vector<int32_t> found;
+	if (cells.empty() || mapSquares <= 0)
+		return found;
+	std::vector<uint8_t> hit(cells.size(), 0);
+	for (const int32_t i: squares) {
+		const float x = (static_cast<float>(i % mapSquares) + 0.5f) * squareElmo;
+		const float z = (static_cast<float>(i / mapSquares) + 0.5f) * squareElmo;
+		const Span sx = Clipped(x, margin, cell, -first, wide - first - 1);
+		const Span sz = Clipped(z, margin, cell, -first, deep - first - 1);
+		for (int32_t cx = sx.from; cx <= sx.to; ++cx) {
+			for (int32_t cz = sz.from; cz <= sz.to; ++cz)
+				hit[(cx + first) * deep + (cz + first)] = 1;
+		}
+	}
+	for (size_t k = 0; k < hit.size(); ++k) {
+		if (hit[k] != 0)
+			found.push_back(static_cast<int32_t>(k));
+	}
+	return found;
+}
+
+bool ChangeGrid::AnySince(const std::vector<int32_t>& areaCells, Step since) const {
+	return std::any_of(areaCells.begin(), areaCells.end(), [&](int32_t k) {
+		return k >= 0 && static_cast<size_t>(k) < cells.size() && cells[k] != NO_STEP && cells[k] >= since;
+	});
+}
+
+bool ChangeGrid::Within(const std::vector<int32_t>& areaCells, float x, float z) const {
+	const Span sx = Clipped(x, 0, cell, -first, wide - first - 1);
+	const Span sz = Clipped(z, 0, cell, -first, deep - first - 1);
+	return sx.from <= sx.to && sz.from <= sz.to
+		&& std::binary_search(areaCells.begin(), areaCells.end(), (sx.from + first) * deep + (sz.from + first));
+}
+
 // ---- the immobile units ---------------------------------------------------------------------------------------------
 
 void StructureGrid::Init(float mapX, float mapZ, float cellElmo, int32_t maxUnits) {

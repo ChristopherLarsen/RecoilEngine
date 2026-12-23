@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../KT1Test.h"
@@ -43,6 +44,15 @@ namespace {
 			return u;
 		}
 	};
+
+	// a closed area with squares at these points
+	std::vector<int32_t> Area(const Sim& sim, const std::vector<std::pair<int, int>>& points) {
+		constexpr int WIDE = static_cast<int>(MAP) / 8;
+		std::vector<int32_t> squares;
+		for (const auto& [x, z]: points)
+			squares.push_back(z / 8 * WIDE + x / 8);
+		return sim.s->changes.CellsOf(squares, WIDE, 8, 24);
+	}
 
 	std::string Fills(const World& w) {
 		std::string s;
@@ -348,6 +358,7 @@ KT1_RATE_CASE("ORD-TRK-STEP-CROWD", "an unreachable goal is not filled again eac
 	const Step refill = sim.run.params.refill;
 	Unit& u = sim.Mover(3);
 	u.fill = Fill(Reach::Unreachable, 700, 100);   // 200 elmos short of the goal: a far verdict
+	u.fill.area = Area(sim, {{100, 100}, {700, 100}});
 	u.ahead = {{9, 5}};                            // in the crowd: a friend ahead that still moves
 	sim.Run(0, refill * 8);
 	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order"));
@@ -361,11 +372,104 @@ KT1_RATE_CASE("ORD-TRK-STEP-CROWD", "an unreachable goal is not filled again eac
 	Sim change(testCase.StepsPerSecond());
 	Unit& v = change.Mover(3);
 	v.fill = Fill(Reach::Unreachable, 700, 100);
+	v.fill.area = Area(change, {{100, 100}, {700, 100}});
 	v.ahead = {{9, 5}};
 	change.Run(0, refill * 3);
 	change.s->changes.Mark(900, 100, 8, refill * 3);
 	change.Run(refill * 3 + 1, refill * 5);
 	KT1_CHECK_EQ(Fills(change.w), std::string("3:order 3:refill"));
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-AREA-CHANGE", "a wall that opens far from the unit and the goal, at the edge of its closed area: filled again within a second") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step second = testCase.StepsPerSecond();
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 700, 100);
+	u.fill.area = Area(sim, {{100, 100}, {700, 100}, {2500, 2500}});
+	u.ahead = {{9, 5}};
+	sim.Run(0, second * 2);
+	sim.s->changes.Mark(3500, 600, 8, second * 2);      // a wreck elsewhere on the map: not its area
+	sim.Run(second * 2 + 1, second * 4);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order"));
+	sim.s->changes.Mark(2500, 2500, 8, second * 4);     // the wall: the new nearest point is close to the goal
+	u.fill.nx = 850;
+	sim.Run(second * 4 + 1, second * 5 + sim.run.params.period);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 3:refill"));
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);   // redirected without standing still
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-AREA-DEATH", "a dead structure frees its ground after its death script: the mark made then asks for one more fill") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step second = testCase.StepsPerSecond();
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 700, 100);
+	u.fill.area = Area(sim, {{100, 100}, {700, 100}, {2500, 2500}});
+	u.ahead = {{9, 5}};
+	sim.Run(0, second * 2);
+	sim.s->changes.Mark(2500, 2500, 16, second * 2);    // killed: its ground is still blocked, so the refill repeats the answer
+	sim.Run(second * 2 + 1, second * 4);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 3:refill"));
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->unreach);
+	sim.s->changes.Mark(2500, 2500, 16, second * 4);    // deleted
+	u.fill = Fill(Reach::Reachable, 900, 100);
+	sim.Run(second * 4 + 1, second * 5 + sim.run.params.period);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 3:refill 3:refill"));
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && !TrackOf(*sim.s, 3)->unreach);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-AREA-TURN", "a footprint that turns is filled again; one whose sides are equal has one shape and is not") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step second = testCase.StepsPerSecond();
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 700, 100);
+	u.fill.area = Area(sim, {{100, 100}, {700, 100}});
+	u.fill.shape = u.shape = 1;
+	u.ahead = {{9, 5}};
+	sim.Run(0, second * 3);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order"));
+	u.fill.shape = u.shape = 2;
+	sim.Run(second * 3 + 1, second * 6);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:order 3:refill"));
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-AREA-POCKET", "in a tiny pocket each second is looked at: a unit that becomes boxed in is redirected without standing still") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step second = testCase.StepsPerSecond();
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 300, 100, 9);
+	u.fill.area = Area(sim, {{100, 100}});
+	u.ahead = {{9, 5}};
+	sim.Run(0, second * 3);
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && !TrackOf(*sim.s, 3)->failOnEnd);
+	u.boxed = true;
+	sim.Run(second * 3 + 1, second * 4 + sim.run.params.period);
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
+}
+
+KT1_RATE_CASE("ORD-TRK-AREA-HOLDS", "when an unreachable answer still stands, and which cells an area takes") {
+	const TrackParams p = NewRun(testCase.StepsPerSecond()).params;
+	auto s = NewState();
+	// 512-elmo cells: a square a margin away from the cell's side takes one cell, one at the side takes both
+	KT1_CHECK_EQ(s->changes.CellsOf({20 * 512 + 20}, 512, 8, 24).size(), 1u);
+	KT1_CHECK_EQ(s->changes.CellsOf({20 * 512 + 62}, 512, 8, 24).size(), 2u);
+	const std::vector<int32_t> cells = s->changes.CellsOf({20 * 512 + 20, 20 * 512 + 200}, 512, 8, 24);
+	MoveTrack m = BeginTrack(7, 900, 100, 0, 100, 100);
+	NoteFill(m, 3, 100, 100, 100, Reach::Unreachable, p);
+	KT1_CHECK(!ClosedAreaHolds(*s, m, 100, 100, 0));             // nothing known of the area
+	m.area = KeepArea(*s, cells);
+	KT1_CHECK(m.area != 0 && KeepArea(*s, cells) == m.area && s->areas.size() == 1u);
+	KT1_CHECK(ClosedAreaHolds(*s, m, 100, 100, 0));
+	KT1_CHECK(!ClosedAreaHolds(*s, m, 100, 100, 1));
+	KT1_CHECK(!ClosedAreaHolds(*s, m, 100, 3000, 0));            // carried elsewhere
+	m.offGrid = true;
+	KT1_CHECK(ClosedAreaHolds(*s, m, 105, 100, 0) && !ClosedAreaHolds(*s, m, 108, 100, 0));
+	m.offGrid = false;
+	s->changes.Mark(1700, 100, 8, 99);                           // before the fill
+	KT1_CHECK(ClosedAreaHolds(*s, m, 100, 100, 0));
+	s->changes.Mark(1700, 100, 8, 100);
+	KT1_CHECK(!ClosedAreaHolds(*s, m, 100, 100, 0));
+	DropUnusedAreas(*s);                                         // no move rests on it
+	KT1_CHECK(s->areas.empty());
 }
 
 KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is redirected from the drop fill") {

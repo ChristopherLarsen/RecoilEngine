@@ -62,6 +62,10 @@ struct FillAnswer {
 	bool hasVisited = false;
 	float visited = 0;               // squares
 	int32_t cost = -1;               // squares filled for it, charged to the budget; -1: visited (or a whole fill)
+	// of a fill that found the unit shut in (Fill only, not Probe)
+	uint8_t shape = 0;               // TrackPort::Shape
+	bool offGrid = false;            // it began on a square the unit does not fit on
+	std::vector<int32_t> area;       // the closed area, as cells of State::changes; empty: not known
 };
 
 enum class FillKind : uint8_t {
@@ -106,6 +110,8 @@ public:
 	virtual FillAnswer Fill(UnitId unit, float gx, float gz, FillKind kind) = 0;
 	// the fill toward tie point k at (x, z); a replay puts the recorded point there (its trig is not the engine's)
 	virtual FillAnswer Probe(UnitId unit, int32_t k, float& x, float& z) = 0;
+	// how the footprint lies: 0 the same both ways, 1 its length along z, 2 along x
+	virtual uint8_t Shape(UnitId unit) = 0;
 	virtual RouteFacts Route(UnitId unit) = 0;
 	virtual float GroundHeight(UnitId unit, float x, float z) = 0;
 	virtual void SetStopPoint(UnitId unit, float x, float z) = 0;     // rules params ord_stop_x, ord_stop_z

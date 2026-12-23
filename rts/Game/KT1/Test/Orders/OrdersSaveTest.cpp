@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/MoveTracking.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
@@ -103,11 +104,16 @@ void Busy(State& s) {
 	s.routeEngine = 1;
 	s.fillSquaresUsed = 17;
 	s.refillTurn = 23;
+	s.move[a].area = KeepArea(s, {2, 5, 6});
+	s.move[a].shape = 2;
+	s.move[a].offGrid = true;
 }
 
-// the bytes of versions 11 and 12: without refillTurn, which version 13 writes last
-std::string BeforeRefillTurn(std::string bytes) {
-	bytes.resize(bytes.size() - sizeof(int32_t));
+// the bytes of versions 11 and 12: without what version 13 writes at the end (refillTurn, the closed areas, 7 bytes a unit)
+std::string BeforeVersion13(std::string bytes, const State& s) {
+	size_t words = 3;   // refillTurn, lastArea, the area count
+	for (const ClosedArea& a : s.areas) words += 2 + a.cells.size();
+	bytes.resize(bytes.size() - words * sizeof(int32_t) - static_cast<size_t>(s.units.index.Size()) * 7);
 	return bytes;
 }
 
@@ -190,7 +196,7 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	was.bestAt = 990;
 	was.still = 7;                                            // version 11: calls in a row at rest; the layout is the same
 	for (const UnitId u : {3, 12, 20}) old.waypointStep[old.SlotOf(u)].still = 0;   // version 11's default
-	const std::string bytes = BeforeRefillTurn(Saved(old));
+	const std::string bytes = BeforeVersion13(Saved(old), old);
 
 	State now;
 	Fresh(now);
@@ -202,7 +208,13 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	KT1_CHECK(is.active && is.x == 100 && is.since == 900 && is.hasBest && is.best == 300 && is.bestAt == 990);
 
 	KT1_CHECK_EQ(now.refillTurn, NO_STEP);
+	KT1_CHECK(now.areas.empty() && now.move[now.SlotOf(3)].area == 0);   // unknown: the next refill is run
 	old.refillTurn = NO_STEP;
+	old.areas.clear();
+	old.lastArea = 0;
+	old.move[old.SlotOf(3)].area = 0;
+	old.move[old.SlotOf(3)].shape = 0;
+	old.move[old.SlotOf(3)].offGrid = false;
 	// all the rest is as it was saved
 	for (const UnitId u : {3, 5, 12, 20}) old.waypointStep[old.SlotOf(u)].still = NO_STEP;
 	KT1_CHECK(Saved(now) == Saved(old));
@@ -231,7 +243,7 @@ KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders ru
 	Writer w;
 	SaveRule(Handed(), w);      // the whole chunk, as Turn::Save writes it: the rule's part, then the state
 	SaveState(old, w);
-	const std::string chunk = BeforeRefillTurn(w.Bytes());
+	const std::string chunk = BeforeVersion13(w.Bytes(), old);
 
 	State now;
 	Fresh(now);
