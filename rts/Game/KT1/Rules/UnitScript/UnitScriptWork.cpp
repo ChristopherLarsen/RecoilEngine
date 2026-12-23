@@ -34,6 +34,7 @@
 #include "Sim/Projectiles/PieceProjectile.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/UnitDef.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -276,7 +277,7 @@ void CKT1UnitScript::MiscTick(int f) {
 
 // 21-025: a structure's lamp blinks; a storage's stays lit for as long a share of the blink as the team's store is full
 void CKT1UnitScript::Blink(UA::FuncIn& in) {
-	constexpr int PERIOD = 45;                       // DESIGN: sim frames a blink
+	const int PERIOD = Core::Rate::Every(1.5);       // DESIGN: seconds a blink
 	constexpr float LIT = 0.7f, LEAST = 0.1f;        // DESIGN: lit share; an empty storage still winks
 	constexpr float STORE = 100.0f;                  // DESIGN: a structure holding this much and building nothing is a storage
 	in.blinkAt = static_cast<float>((gs->frameNum + unit->id) % PERIOD) / PERIOD;
@@ -304,7 +305,7 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) {
 
 // ANM-004: door, activation, deploy, lights, cargo door, landing gear; the shield between the two parts
 void CKT1UnitScript::FuncTick(bool operating) {
-	constexpr int AIMED = 45;   // PARITY: work.lua FunctionDoor, frames an aim keeps the door open
+	const int AIMED = Core::Rate::Steps(1.5);   // PARITY: work.lua FunctionDoor, seconds an aim keeps the door open
 	const Definition& d = *definition;
 	State& s = *state;
 	const UA::FuncSpec& spec = s.func.d;

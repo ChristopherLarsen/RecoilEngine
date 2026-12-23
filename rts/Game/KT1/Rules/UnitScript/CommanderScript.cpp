@@ -31,6 +31,7 @@
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace Ara = KT1::Core::UnitAnim::AraCommander;
 namespace US = KT1::UnitScripts;
@@ -38,7 +39,7 @@ namespace US = KT1::UnitScripts;
 namespace {
 constexpr char HUMAN[] = "scripts/hum_cmd_01.lua", GREY[] = "scripts/cantor_cmd_y.lua";
 constexpr int X = 0, Y = 1, Z = 2;   // DESIGN: the engine's axes
-constexpr int REARM_GAP = 30;                                   // KT1 lint: allow frame-literal DESIGN: both scripts, frames whatever the sim rate
+constexpr float REARM_GAP_S = 1.0f;                                   // DESIGN: both scripts, seconds (30 frames in the Lua)
 constexpr float LIMIT_SLACK = 1e-6f;                            // DESIGN: both scripts, the aim limits' slack
 // DESIGN: hum_cmd_01.lua art tuning
 constexpr float HUMAN_PITCH = 45 * Ara::RADIANS, CYCLE_DIST = 12.7f, BLEND = 8, HUMAN_RECOIL = 1.5f, HUMAN_RETURN = 4;
@@ -339,7 +340,7 @@ void CKT1CommanderScript::AimWeapon(int weapon, float heading, float pitch) {
 			unit->weapons[weapon]->AimScriptFinished(false);
 			return;
 		}
-	} else if (!Ara::AimShot(charge, ReadShot(), d.cfg.minEnergy, f, REARM_GAP)) {   // REQ CMD-005 v4 R4
+	} else if (!Ara::AimShot(charge, ReadShot(), d.cfg.minEnergy, f, Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}

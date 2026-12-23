@@ -34,12 +34,13 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 namespace {
 
 constexpr const char* NAME = "UnitScript";
-constexpr int COUNT_EVERY = 15;   // PARITY: pm_tick.lua UPDATE_EVERY, frames between counts of the units alive
+constexpr float COUNT_EVERY_S = 0.5f;   // PARITY: pm_tick.lua UPDATE_EVERY, seconds between counts of the units alive
 
 class UnitScriptRule final : public Rule {
 public:
@@ -57,7 +58,7 @@ public:
 		clipPoses.clear();
 		Count();
 	}
-	void GameFrame(int frame) override { if (frame % COUNT_EVERY == 0) Count(); }
+	void GameFrame(int frame) override { if (frame % Core::Rate::Every(COUNT_EVERY_S) == 0) Count(); }
 	void Count() {
 		constexpr float MS = 1000;   // DESIGN: milliseconds per second
 		units = static_cast<int>(unitHandler.GetActiveUnits().size());
