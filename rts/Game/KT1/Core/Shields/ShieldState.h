@@ -222,6 +222,8 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 void RingAbsorb(ShieldState& state, Blast& b, float inner, int32_t step, ShieldWorld& world);
 // what unit u takes of blast b whose full hit is damage (R8)
 float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float damage, ShieldWorld& world);
+// the same for what stands at a point: a wreck or a prop. PARITY: no test for the kind of target (moho/sim/CDamage.cpp:702-718, 888)
+float ShelterAt(const ShieldState& state, const Blast& b, const float (&p)[3], float damage, ShieldWorld& world);
 
 // the room left in an up shield below full; false otherwise
 bool Room(const ShieldState& state, int32_t unit, float& room, float& max);

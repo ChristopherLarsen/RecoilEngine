@@ -198,8 +198,8 @@ public:
 		std::sort(out.begin(), out.end());   // DESIGN: ascending ids, a synced order
 	}
 	// a single plant is left out: PlantFall rolls the death's own damage as it fells it (FellIgnite), and an immediate blast comes first
-	void DamageFeaturesInBlast(const float (&p)[3], float radius, float damage, int32_t weaponDef, bool byPosition) override {
-		Doors::DamageFeatures(p, radius, damage, weaponDef, byPosition, false);
+	void DamageFeaturesInBlast(const float (&p)[3], float radius, float damage, int32_t weaponDef, bool byPosition, int32_t shelter) override {
+		Doors::DamageFeatures(p, radius, damage, weaponDef, byPosition, false, shelter);
 	}
 	void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) override {
 		const float r2 = radius * radius;
