@@ -41,12 +41,21 @@ KT1_CASE("PRJ-BEAM-LOSS", "WVFX-BEAM-001 v8 R5: a marked timed beam goes out onc
 	KT1_CHECK(!BeamGoesOut(false, false, false, false));
 }
 
-KT1_CASE("PRJ-BEAM-ORDER", "WVFX-BEAM-001 v8 R5: a player's attack order that starts, stops or turns puts the beam out, whoever comes next") {
-	KT1_CHECK(OrderPutsBeamOut(true, true, false));      // turned
-	KT1_CHECK(OrderPutsBeamOut(true, false, false));     // stopped, or its target is gone
-	KT1_CHECK(OrderPutsBeamOut(false, true, false));     // a first order to a gun that fires by itself
-	KT1_CHECK(!OrderPutsBeamOut(true, true, true));      // the same target with another flag
-	KT1_CHECK(!OrderPutsBeamOut(false, false, false));   // the idle unit's own order
+// faf-re unit/tasks/CUnitAttackTargetTask.cpp:1005-1011 (SetDesiredTarget as the attack begins), 469-472 (Stop as it ends or is replaced)
+KT1_CASE("PRJ-BEAM-ORDER", "WVFX-BEAM-001 v10 R5: an attack order that starts, stops, turns or is given again puts the beam out") {
+	KT1_CHECK(OrderPutsBeamOut(true, true));             // turned, or the same order again
+	KT1_CHECK(OrderPutsBeamOut(true, false));            // stopped, or its target is gone
+	KT1_CHECK(OrderPutsBeamOut(false, true));            // a first order to a gun that fires by itself
+	KT1_CHECK(!OrderPutsBeamOut(false, false));          // no order: the gun's own next look decides
+}
+
+KT1_CASE("PRJ-BEAM-ORDER-KIND", "WVFX-BEAM-001 v10 R5: the attacks of a patrol, an attack-move or a guard are orders, an idle unit's own is not") {
+	KT1_CHECK(AttackIsOrder(true, true, 1));             // a player's attack
+	KT1_CHECK(AttackIsOrder(true, false, 0));            // a target set without an order
+	KT1_CHECK(AttackIsOrder(false, true, 3));            // attack, attack-move, patrol: a patrol's enemy
+	KT1_CHECK(AttackIsOrder(false, true, 2));            // attack, guard: the enemy of the unit it guards
+	KT1_CHECK(!AttackIsOrder(false, true, 1));           // the idle unit's own attack
+	KT1_CHECK(!AttackIsOrder(false, false, 2));          // no attack in front
 }
 
 KT1_CASE("PRJ-AIM-NEW-TARGET", "a new target asks the aim script at once; the same target, or none, waits for the re-aim interval") {
