@@ -1800,8 +1800,12 @@ static bool SupComUnloadAll(const CUnit* owner)
 static bool SetsDownTogether(const CUnit* owner)
 {
 	const auto& cp = owner->unitDef->customParams;
-	const auto it = cp.find("spc_unload_interval");
-	return (SupComUnloadAll(owner) && (it == cp.end() || std::atof(it->second.c_str()) <= 0.0));
+	const auto Num = [&cp](const char* key) {
+		const auto it = cp.find(key);
+		return (it != cp.end())? static_cast<float>(std::atof(it->second.c_str())): 0.0f;
+	};
+	const float most = std::max({Num("spc_slots_small"), Num("spc_slots_medium"), Num("spc_slots_large")});
+	return KT1::Core::Cargo::LetsGoTogether(SupComUnloadAll(owner), Num("spc_unload_interval"), static_cast<int32_t>(most));
 }
 
 // KT1 hook: MO10a, an air transport that sets everyone down in one step: where it goes is chosen for the transport

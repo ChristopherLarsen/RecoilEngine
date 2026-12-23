@@ -46,7 +46,7 @@ std::optional<DropPoint> NearestDrop(DropPoint point, DropPoint from, float step
 	return std::nullopt;
 }
 
-constexpr float DROP_MAX_SLOPE = 0.25f;   // PARITY: Footprint.MaxSlope of all nine transports: rise over run (UEA0107_unit.bp:185)
+constexpr float DROP_MAX_SLOPE = 0.25f;   // PARITY: Footprint.MaxSlope of all ten transports: rise over run (UEA0107_unit.bp:185)
 
 // PARITY: faf-re Unit.cpp:15560-15640 (PrepareMove of an aircraft with a land goal). The drop place has to suit the TRANSPORT, not a rider: a
 // square of its longer side (`side` map squares of `square` elmos), free of structures and standing units, no steeper than its own
@@ -74,6 +74,11 @@ bool TransportFits(DropPoint centre, int32_t side, float square, bool landsOnWat
 	}
 	return true;
 }
+
+// Whether a transport sets its whole load down in one step at a place chosen for itself. PARITY: the original does so for every
+// transport, the T2 gunship with its one place too (UEA0203: TRANSPORTATION). Here the definition says so (`unloadAll`), or it has
+// room for one unit only, which needs no switch. One with a set-down interval of its own lets them go one by one.
+constexpr bool LetsGoTogether(bool unloadAll, float intervalS, int32_t most) { return intervalS <= 0 && (unloadAll || most == 1); }
 
 // The riders let go together with the first one: only those that can stand where they hang. The others stay aboard.
 template<class Rider, class Stands>
