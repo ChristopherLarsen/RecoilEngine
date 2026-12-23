@@ -462,7 +462,8 @@ private:
 			if (removing) return true;
 		}
 		if (CoordinatePress(key, x, y, button)) return true;
-		if (area && button != Input::LEFT_BUTTON) {
+		if (area && button != Input::LEFT_BUTTON) {   // no circle; the press's order stands, so Attack ends as at the release
+			if (!area->shift || !U::Keys().shift) Input::Disarm();
 			area.reset();
 			return true;
 		}
