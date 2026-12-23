@@ -63,7 +63,7 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word);   // false: no accepted-o
 
 struct DefFacts {
 	float reach = 0;              // the longest non-interceptor weapon range, elmos; 0: unarmed
-	float escortHalt = 0;         // PointerOnly: an armed enemy this close (elmos) halts an attack-move; 0: none
+	float escortHalt = 0;         // PointerOnly: an enemy this close (elmos) halts an attack-move; 0: none
 	float amoveStrip = 0;         // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
 	float amoveLeash = -1;        // PARITY:MOVE-ATK-3: customParams guard_return_radius (map units) as elmos, the original's
 	                              // GuardReturnRadius: how far an attack-move chases from where it left; 0: no chase; below 0: unset, the global leash

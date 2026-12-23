@@ -271,7 +271,7 @@ KT1_RATE_CASE("AM-RADAR-LAST", "OR1c: a contact never seen comes behind every en
 	}
 }
 
-KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place for an armed enemy within its halt radius, never fights; with the enemy outside it drives on") {
+KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place for an enemy within its halt radius, never fights; with the enemy outside it drives on") {
 	Run run;
 	run.world.Add(1, 0, 0, Escort());
 	run.world.Add(2, 100, 0, Soldier(), 1);
@@ -287,6 +287,12 @@ KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place fo
 	for (int i = 0; i < 4 * run.params.tick && run.ModeOf(1) != Mode::Route; ++i) run.Step();
 	KT1_CHECK(run.ModeOf(1) == Mode::Route);
 	KT1_CHECK(run.world.Take().find("drive 1 1000,0") != std::string::npos);
+	auto unarmed = Soldier();                     // V19: an unarmed enemy halts it too
+	unarmed.reach = 0;
+	run.world.Add(3, 100, 0, unarmed, 1);
+	for (int i = 0; i < 4 * run.params.tick && run.ModeOf(1) != Mode::Halt; ++i) run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK_EQ(run.TargetOf(1), 3);
 }
 
 KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pauses for surface threats only") {
@@ -296,6 +302,7 @@ KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pa
 	run.world.Add(1, 0, 0, escort);
 	run.world.Add(2, 50, 0, Soldier(), 1).def.Set(Ord::DefFlag::CanFly, true);
 	run.world.Add(3, 130, 0, Soldier(), 1);
+	run.world.Add(4, 60, 0, Soldier(), 1).below = true;   // V19: nearer, but submerged
 	run.Start(1, 1000, 0);
 	run.world.Take();
 	run.Step();

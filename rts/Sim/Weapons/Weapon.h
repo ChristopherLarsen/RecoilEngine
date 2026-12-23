@@ -109,6 +109,8 @@ public:
 	bool IsFastAutoRetargetingEnabled() const { return fastAutoRetargeting; }
 	void UpdateWeaponErrorVector();
 	void UpdateWeaponVectors();
+	static bool TargetUnderWater(const float3& tgtPos, const SWeaponTarget&);   // KT1 hook: public, V19 (Rules/AMove)
+
 protected:
 	bool Kt1InPlaneRange(const float3& tgtPos, const SWeaponTarget& trg) const;   // KT1: RangeGate, the original's range check
 	bool Kt1ArcOk(bool inArc) const;   // KT1: SlavedAcquire, the arc test a slaved weapon passes
@@ -117,7 +119,6 @@ protected:
 	virtual float GetPredictedImpactTime(const float3& p) const; //< how long time we predict it take for a projectile to reach target
 
 	ProjectileParams GetProjectileParams();
-	static bool TargetUnderWater(const float3& tgtPos, const SWeaponTarget&);
 	static bool TargetInWater(const float3& tgtPos, const SWeaponTarget&);
 
 	void UpdateWeaponPieces(const bool updateAimFrom = true);
