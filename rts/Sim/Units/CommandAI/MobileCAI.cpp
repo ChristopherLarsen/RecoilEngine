@@ -740,7 +740,9 @@ void CMobileCAI::ExecuteFight(Command& c)
 		const float leashRadius = 100.0f * owner->moveState * owner->moveState;
 		const float searchRadius = owner->maxRange + leashRadius;
 
-		CUnit* enemy = CGameHelper::GetClosestValidTarget(curPosOnLine, searchRadius, owner->allyteam, this);
+		// KT1 hook: RR-9 a patrol looks round the unit itself, as far as its own scan radius (the original GuardScanRadius)
+		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), owner->unitDef->id) : 0.0f;
+		CUnit* enemy = CGameHelper::GetClosestValidTarget(kt1Scan > 0.0f ? owner->pos : curPosOnLine, kt1Scan > 0.0f ? kt1Scan : searchRadius, owner->allyteam, this);
 
 		// ORD-004-Q: ending the diversion alone is insufficient. The same
 		// update can start it again before the unit takes a step home.
