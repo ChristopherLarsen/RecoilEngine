@@ -28,28 +28,29 @@ constexpr bool SonarOk(bool inField, bool selfHidden) { return !inField && !self
 struct Target {
 	bool submerged, sonarLayer, cloak, radarStealth, sonarStealth;
 
-	constexpr unsigned char MemoBits(bool globalSight = false) const {
+	constexpr unsigned char MemoBits(bool globalSight = false, bool globalOmni = false) const {
 		// DESIGN: one bit per input, internal to the detection cache
 		return (submerged ? 1 : 0) | (sonarLayer ? 2 : 0) | (cloak ? 4 : 0) | (radarStealth ? 8 : 0) | (sonarStealth ? 16 : 0)
-			| (globalSight ? 32 : 0);
+			| (globalSight ? 32 : 0) | (globalOmni ? 64 : 0);
 	}
 
+	// PARITY:IN4 (faf-re CAiReconDBImpl.cpp:1522-1524): where the watcher or an ally has omni, no counter holds: a cloaked unit
+	// is seen by whatever ordinary sight reaches it.
 	// Fog off supplies direct sight on every layer before counter-intel.
-	constexpr bool GlobalVision(bool globalSight, bool inCloak) const { return globalSight && !cloak && !inCloak; }
+	constexpr bool GlobalVision(bool globalSight, bool inCloak, bool inOmni = false) const { return globalSight && (inOmni || (!cloak && !inCloak)); }
 
 	// REQ INT-002 v3 R3/R8: a diving ship loses both ordinary channels even if its hull is marked as a floater.
-	constexpr bool Vision(bool inCloak) const { return !submerged && !cloak && !inCloak; }
-	constexpr bool WaterVision(bool enabled) const { return submerged && !cloak && enabled; }
+	constexpr bool Vision(bool inCloak, bool inOmni = false) const { return !submerged && (inOmni || (!cloak && !inCloak)); }
+	constexpr bool WaterVision(bool enabled, bool inOmni = false) const { return submerged && (inOmni || !cloak) && enabled; }
 	constexpr bool Radar(bool inField, bool jammer, bool inJam) const { return !submerged && RadarOk(inField, radarStealth, jammer, inJam); }
 	constexpr bool Sonar(bool inField) const { return sonarLayer && SonarOk(inField, sonarStealth); }
 };
 
-// INT-003 R3: our own omni gives sight. PARITY:faf-re CAiReconDBImpl.cpp:1580-1595 (every allied army's recon flags are
-// OR-merged into the viewer's, omni included): an ally's omni counts as the viewer's own and gives sight too. This
-// supersedes INT-007 R3 (ally omni = contact only). Contact stays in the enum; the caller reads it.
-enum class Reveal { None, Contact, Sight };
+// PARITY:IN4 (faf-re CAiReconDBImpl.cpp:1276-1283, 1580-1595; UserUnit.cpp:2050-2052; CWldSession.cpp:2946-2977): omni, own or
+// an ally's alike, gives a contact at the true place: no model, type or health until ordinary sight reaches the unit.
+enum class Reveal { None, Contact };
 constexpr Reveal OmniReveal(bool own, bool shared) {
-	return (own || shared) ? Reveal::Sight : Reveal::None;
+	return (own || shared) ? Reveal::Contact : Reveal::None;
 }
 
 } // namespace KT1::Core::IntelDetect

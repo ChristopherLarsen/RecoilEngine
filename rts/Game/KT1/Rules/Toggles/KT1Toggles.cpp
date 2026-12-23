@@ -140,10 +140,8 @@ public:
 		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
 		EnsureLane(unit, u->unitDef->id);
 		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
-		const bool was = TC::Working(bits[unit], cap);
 		bits[unit] = TC::Set(bits[unit], cap, on);
-		Publish(*u, bits[unit]);
-		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(was, TC::Working(bits[unit], cap))) Cues::Raise(cue, unit);
+		Publish(*u, bits[unit]);   // no cue: a rule set it, not the player
 		return true;
 	}
 	bool Toggle(int32_t unit, Cap cap) {

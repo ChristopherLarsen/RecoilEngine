@@ -16,27 +16,96 @@
 
 namespace KT1::Core::VisionPoints {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what State::Save writes changes
+constexpr uint32_t SAVE_VERSION = 2;       // DESIGN: bump when what State::Save writes changes
+constexpr uint32_t OLD_SAVE_VERSION = 1;   // DESIGN: its viewers are another state machine's and start anew; no played unit had one
 constexpr int32_t FOREVER = -1;        // DESIGN: an end frame that never comes
+constexpr int32_t NEVER = -1;          // DESIGN: a viewer waits for nothing
 
 struct Config {
 	float elmos_per_mu = 8.0f;   // DESIGN: as IntelCoverage (1 map unit = 1 map square)
 	template<class S> void Describe(S& s) { s.Field("elmos_per_mu", elmos_per_mu); }
 };
 
+// PARITY:IN8c (units.nx2 XSA0101_Script.lua:15-25, lua.nx2 AirUnit.lua:174-243): the sight is left at the impact, so only by a
+// finished aircraft that was shot down in the air: not by a landed, unfinished, stored, reclaimed or removed one.
+constexpr bool LeavesSight(bool unfinished, bool stored, bool removed, bool inAir) { return !unfinished && !stored && !removed && inAir; }
+
 struct Point {
 	int32_t unit = -1;      // the marker unit that carries the sight
 	int32_t end = FOREVER;  // frame it goes
 };
 
-// a remote viewer (12-049..051): a structure that pays a charge, then upkeep, to hold a point at its target
-enum class Phase : uint8_t { Idle, Charging, Up };
+// a remote viewer (12-049..051): a structure that pays a charge for each place it is told to look at, then upkeep while it looks.
+// PARITY:IN8a (lua.nx2 lua/RemoteViewing.lua:76-201, lua/sim/Unit.lua:491-548)
+struct Times { int32_t charge = 1, check = 1, wait = 0; };   // steps: the charge's length, between two looks at the paid share, to come back
 struct Viewer {
-	Phase phase = Phase::Idle;
-	float x = 0, z = 0;       // its target
-	int32_t point = -1;       // its point's marker while Up
-	int32_t readyAt = 0;      // frame from which it may charge again
+	bool charging = false;
+	int32_t paid = 0;               // steps of the running charge that were paid in full
+	float x = 0, z = 0;             // the place the running charge is for
+	bool placed = false;            // it has paid for a place: vx, vz
+	float vx = 0, vz = 0;
+	bool button = true;             // its sensor switch, as last seen
+	bool sensing = true;            // the switch on and the army's store not run empty, as last seen
+	bool drain = false;             // it asks for its upkeep
+	bool show = false;              // its point stands at vx, vz
+	int32_t backAt = NEVER;         // its sensors are back after a switch-off or an empty store
+	int32_t retryAt = NEVER;        // it tries again after a shortage
+	int32_t checkAt = NEVER;        // the next look at the paid share
+	int32_t point = -1;             // its point's marker unit
+	float px = 0, pz = 0;           // where that marker was put
+	bool drawn = false;             // its upkeep stands in the economy
+
+	// an order: during a charge it only changes the place, else a new charge starts, whatever is shown now
+	void Order(float toX, float toZ) {
+		x = toX; z = toZ;
+		if (charging) return;
+		charging = true;
+		paid = 0;
+	}
+	// one step of the charge was paid in full. True: that was the last one
+	bool Paid(int32_t f, const Times& t) {
+		if (!charging || ++paid < t.charge) return false;
+		charging = false;
+		placed = true;
+		vx = x; vz = z;
+		Reveal(f, t);
+		return true;
+	}
+	// before each step. on: its switch. stored: the army's store has not run empty. share: of its upkeep, last paid
+	void Step(int32_t f, bool on, bool stored, float share, const Times& t) {
+		if (on != button) { button = on; drain = on; }              // switched on it draws at once, and sees after the wait
+		if (const bool now = on && stored; now != sensing) {
+			sensing = now;
+			show = show && now;
+			backAt = now ? f + t.wait : NEVER;
+		}
+		if (backAt != NEVER && f >= backAt) { backAt = NEVER; Reveal(f, t); }
+		if (retryAt != NEVER && f >= retryAt) { retryAt = NEVER; Reveal(f, t); }
+		if (!show || f < checkAt) return;
+		if (share < 1.0f) {                                          // half paid is not paid
+			show = false;
+			retryAt = f + t.wait;
+		} else checkAt = f + t.check;
+	}
+
+private:
+	void Reveal(int32_t f, const Times& t) {
+		if (!placed) { drain = false; return; }
+		if (!sensing || backAt != NEVER || retryAt != NEVER) return;
+		drain = show = true;
+		checkAt = f + t.check;
+	}
 };
+
+// a viewer whose unit changed hands: as new, but what stands for it in the world stays known until it is taken away
+inline Viewer Handed(const Viewer& was) {
+	Viewer v;
+	v.point = was.point;
+	v.drawn = was.drawn;
+	return v;
+}
+
+constexpr uint32_t VIEWER_BYTES = 55, OLD_VIEWER_BYTES = 21;   // DESIGN: one saved viewer
 
 struct State {
 	std::map<int32_t, Point> points;    // by marker unit id; ordered: determinism
@@ -61,11 +130,11 @@ struct State {
 		return out;
 	}
 	bool Remove(int32_t unit) { return points.erase(unit) != 0; }
-	// External removals detach the viewer before the unit id can be reused. Its next step starts cooldown.
+	// External removals detach the viewer before the unit id can be reused. Its next step makes a new marker.
 	bool Destroyed(int32_t unit) {
 		if (!Remove(unit)) return false;
 		for (auto& [id, v] : viewers)
-			if (v.phase == Phase::Up && v.point == unit) v.point = -1;
+			if (v.point == unit) v.point = -1;
 		return true;
 	}
 
@@ -73,9 +142,16 @@ struct State {
 		w.U32(static_cast<uint32_t>(points.size()));
 		for (const auto& [id, p] : points) { w.I32(id); w.I32(p.end); }
 		w.U32(static_cast<uint32_t>(viewers.size()));
-		for (const auto& [id, v] : viewers) { w.I32(id); w.U8(static_cast<uint8_t>(v.phase)); w.F32(v.x); w.F32(v.z); w.I32(v.point); w.I32(v.readyAt); }
+		for (const auto& [id, v] : viewers) {
+			w.I32(id);
+			w.Bool(v.charging); w.I32(v.paid); w.F32(v.x); w.F32(v.z);
+			w.Bool(v.placed); w.F32(v.vx); w.F32(v.vz);
+			w.Bool(v.button); w.Bool(v.sensing); w.Bool(v.drain); w.Bool(v.show);
+			w.I32(v.backAt); w.I32(v.retryAt); w.I32(v.checkAt);
+			w.I32(v.point); w.F32(v.px); w.F32(v.pz); w.Bool(v.drawn);
+		}
 	}
-	bool Load(Registry::Reader& r) {
+	bool Load(Registry::Reader& r, uint32_t version = SAVE_VERSION) {
 		points.clear();
 		const uint32_t n = r.U32();
 		if (!r.Ok() || !r.Fits(n, 8)) return false;   // DESIGN: one point is 8 bytes
@@ -86,14 +162,22 @@ struct State {
 		}
 		viewers.clear();
 		const uint32_t m = r.U32();
-		if (!r.Ok() || !r.Fits(m, 21)) return false;   // DESIGN: one viewer is 21 bytes
+		const bool old = version == OLD_SAVE_VERSION;
+		if (!r.Ok() || !r.Fits(m, old ? OLD_VIEWER_BYTES : VIEWER_BYTES)) return false;
 		for (uint32_t i = 0; i < m; ++i) {
 			const int32_t id = r.I32();
 			Viewer v;
-			const uint8_t ph = r.U8();
-			v.x = r.F32(); v.z = r.F32(); v.point = r.I32(); v.readyAt = r.I32();
-			if (!r.Ok() || ph > static_cast<uint8_t>(Phase::Up) || viewers.count(id) != 0) return false;
-			v.phase = static_cast<Phase>(ph);
+			if (old) {
+				r.U8(); r.F32(); r.F32(); r.I32(); r.I32();
+				if (!r.Ok()) return false;
+				continue;
+			}
+			v.charging = r.Bool(); v.paid = r.I32(); v.x = r.F32(); v.z = r.F32();
+			v.placed = r.Bool(); v.vx = r.F32(); v.vz = r.F32();
+			v.button = r.Bool(); v.sensing = r.Bool(); v.drain = r.Bool(); v.show = r.Bool();
+			v.backAt = r.I32(); v.retryAt = r.I32(); v.checkAt = r.I32();
+			v.point = r.I32(); v.px = r.F32(); v.pz = r.F32(); v.drawn = r.Bool();
+			if (!r.Ok() || viewers.count(id) != 0) return false;
 			viewers[id] = v;
 		}
 		return r.Ok();

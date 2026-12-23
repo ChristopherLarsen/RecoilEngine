@@ -82,6 +82,7 @@ void Put(Writer& w, const Src& s) {
 	w.I32(s.prevOn); w.I32(s.holdUntil); w.F32(s.grow); w.Bool(s.defDone);
 	for (const Sens& c : s.sens) Put(w, c);
 	w.I32(s.prevOn); w.I32(s.holdUntil); w.F32(s.grow); w.Bool(s.defDone);   // v2: appended at the end
+	w.I32(s.shore.wet); w.Bool(s.shore.shut); w.I32(s.shore.until);
 }
 bool Get(Reader& r, Src& s) {
 	s.present = r.Bool(); s.hasV = r.Bool(); s.hasW = r.Bool(); s.nv = r.Bool(); s.anySens = r.Bool();
@@ -97,6 +98,7 @@ bool Get(Reader& r, Src& s) {
 	s.prevOn = r.I32(); s.holdUntil = r.I32(); s.grow = r.F32(); s.defDone = r.Bool();
 	for (Sens& c : s.sens) if (!Get(r, c)) return false;
 	s.prevOn = r.I32(); s.holdUntil = r.I32(); s.grow = r.F32(); s.defDone = r.Bool();   // v2: appended at the end
+	s.shore.wet = r.I32(); s.shore.shut = r.Bool(); s.shore.until = r.I32();
 	// landed and under: -1 not yet sent, else the 0 or 1 sent
 	return r.Ok() && s.landed >= -1 && s.landed <= 1 && s.under >= -1 && s.under <= 1;
 }

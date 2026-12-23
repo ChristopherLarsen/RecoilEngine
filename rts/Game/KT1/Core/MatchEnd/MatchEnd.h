@@ -31,6 +31,20 @@ inline int32_t DisconnectSeconds(std::string_view value) {
 
 constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: the save's format
 constexpr int32_t NEVER = INT32_MAX;          // DESIGN: the Lua's math.huge
+// PARITY:MR2 (lua.nx2 VictoryConditionFactory.lua:25-43): what keeps a beaten army in Supremacy is the original's ENGINEER
+// category: our target class "maker", and the deputies, which are engineers there. A carrier or a giant that builds is none.
+inline bool KeepsArmy(std::string_view targetClasses, std::string_view ecoCode) {
+	constexpr std::string_view MAKER = "maker", DEPUTY = "T3-LAND-DEPUTY";
+	if (ecoCode.substr(0, DEPUTY.size()) == DEPUTY) return true;
+	while (!targetClasses.empty()) {
+		const size_t comma = targetClasses.find(',');
+		if (targetClasses.substr(0, comma) == MAKER) return true;
+		if (comma == std::string_view::npos) break;
+		targetClasses.remove_prefix(comma + 1);
+	}
+	return false;
+}
+
 enum UnitKind : int32_t { COMMAND = 1, STRUCTURE = 2, BUILDER = 4, WALL = 8 };   // DESIGN: the bits of Kinds
 
 // MCH-020 R1: deputies leave with their commanders. They do not count as

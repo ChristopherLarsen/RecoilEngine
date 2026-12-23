@@ -97,6 +97,8 @@ public:
 		srcs.assign(unitHandler.MaxUnits(), Src{});
 		slots.clear();
 		redraws.clear();
+		const UnitDef* point = unitDefHandler->GetUnitDefByName("spc_vision_point");
+		pointDef = point != nullptr ? point->id : -1;
 	}
 
 	// after Start on load: everything int_coverage handed it (Init's cfg included: int_coverage does not call Init again after a
@@ -280,6 +282,7 @@ private:
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
+			if (k == SONAR && built && Flag(cfg.shoreSonar, d) && !s.shore.Hears(wet, gs->frameNum, GAME_SPEED)) live = false;   // PARITY:IN3
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
 			if (k == WATER_VISION) live = live && C::WaterVisionLive(cfg.waterSeesSub, wet, air);   // PARITY: 02-038
 			c.hasDr = live && r > 0.0f; c.dr = c.hasDr ? r : 0.0f;
@@ -406,6 +409,19 @@ private:
 		B(C_PSUB, o.sub); B(C_PLAND, o.landed);
 	}
 
+	// PARITY:IN5b (units.nx2 UEA0304, URA0303, URA0304, URA0401, URL0101 scripts): finished for a human, its hiding switch is off.
+	// The switch bits are inverted (set: off) and are what effect and upkeep follow; the player's button turns the same bit
+	// back. The engine's own on/off state is left alone, because no button would bring it back.
+	static void StartSwitchedOff(int u, const CUnit& unit) {
+		using Core::Toggles::Cap;
+		uint32_t caps = 0;
+		for (const Cap cap : {Cap::Stealth, Cap::Cloak, Cap::Jamming})
+			if (Toggles::Active() && Toggles::Test(u, cap)) caps |= Core::Toggles::Value(cap);
+		for (const Cap cap : {Cap::Stealth, Cap::Cloak, Cap::Jamming})
+			if (Core::Toggles::Test(caps, cap) && Toggles::Working(u, cap)) Toggles::Set(u, cap, true);
+		if (caps == 0 && unit.activated) const_cast<CUnit&>(unit).Deactivate();
+	}
+
 	// one candidate slot (the body of SupComIntFactsRun's loop)
 	void Candidate(int i, float f, float FG, float ff, int stamp, bool all0, bool shadow, lua_State* L, Counts& n) {
 		constexpr int FIN = 8, DROP = 9, EV = 10;                          // DESIGN: Run's argument slots (LRun)
@@ -427,14 +443,10 @@ private:
 		}
 		const float x = unit->pos.x, y = unit->pos.y, z = unit->pos.z;
 		Src& s = srcs[u];
-		if (!s.defDone && !unit->beingBuilt) {                             // PLACEHOLDER 12-067: switchable stealth starts off for humans
+		if (!s.defDone && !unit->beingBuilt) {
 			s.defDone = true;
-			if (Flag(cfg.defOff, unit->unitDef->id) && cfg.HumanOwner(unit->team, unit->allyteam)) {
-				if (unit->activated) const_cast<CUnit*>(unit)->Deactivate();
-				// The cloak bit is inverted; a single-cap order subsequently changes this bit, not activated.
-				const auto cap = Core::Toggles::Cap::Cloak;
-				if (Toggles::Active() && Toggles::Test(u, cap)) Toggles::Set(u, cap, true);
-			}
+			if (Flag(cfg.grow, unit->unitDef->id)) s.grow = cfg.growMin;     // PARITY:IN8b it starts at its smallest circle
+			if (Flag(cfg.defOff, unit->unitDef->id) && cfg.HumanOwner(unit->team, unit->allyteam)) StartSwitchedOff(u, *unit);
 		}
 		const bool calm = s.present && s.calm;
 		const C::Row& o = sr.row;
@@ -446,7 +458,9 @@ private:
 		C::Cells(cfg.rules.geo, x, z, row);
 		row.py = y; row.def = unit->unitDef->id; row.own = unit->allyteam;
 		row.sub = Submerged(unit, y, layer);
-		row.wet = layer != LAYER_NONE || row.sub;   // seabed reads LAYER_NONE: the submerged flag stands for it
+		// seabed reads LAYER_NONE: the submerged flag stands for it, and the layer's own name for a giant whose back is above water
+		row.wet = layer != LAYER_NONE || row.sub || OnSeabed(unit, y)   // PARITY:IN3 lua.nx2 Unit.lua:3422-3426
+			|| row.def == pointDef;                 // PARITY:IN8a a view point sees into water wherever it stands
 		const bool air = Flag(cfg.air, row.def);
 		row.landed = air && C::Landed(cfg.rules, y, gh);
 		sr.hasRow = true;
@@ -471,13 +485,11 @@ private:
 			return;
 		}
 		const bool liveV = Core::IntelReasons::Available(false, Core::IntelReasons::WHY_NONE, un.built, carried, cfg.unfinished);
-		if (Flag(cfg.grow, row.def)) {                                     // PLACEHOLDER 12-066: the circle grows step by step while powered
+		if (Flag(cfg.grow, row.def)) {                                     // PARITY:IN8b, 12-066: a building site sees its smallest circle
 			const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
 				Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
 			const bool pw = (!Flag(cfg.onoff, row.def) || active) && !s.upOff && liveV;
-			const float tg = pw ? 1.0f : cfg.growMin;
-			float g = s.grow;
-			if (g < tg) g = std::min(tg, g + cfg.growStep); else if (g > tg) g = std::max(tg, g - cfg.growStep);
+			const float g = un.built ? C::Grown(s.grow, pw, cfg.growStep, cfg.growMin, cfg.growMax) : cfg.growMin;
 			if (g != s.grow) { s.grow = g; s.calm = false; }
 		}
 		const float oldRadius = s.dr;
@@ -519,6 +531,7 @@ private:
 	// cfg, units, freshIds, srcs, slots, lastShadow: C::State (saved)
 	IntelFactsApi::Out* out = nullptr;    // a native Run in progress: where its answers go
 	bool lean = false;                    // this Run's lean flag
+	int pointDef = -1;                    // the view points' def (Rules/VisionPoints)
 	int col[C_N] = {};                    // this Run's stack index of each F column
 };
 

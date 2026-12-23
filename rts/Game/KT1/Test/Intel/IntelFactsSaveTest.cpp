@@ -89,6 +89,7 @@ namespace {
 		Src& src = s.srcs[7];
 		src.present = true; src.hasV = true; src.vr = 21.0f; src.hasW = true; src.wr = 9.0f; src.anySens = true;
 		src.slotA = 1; src.landed = 0; src.under = 1; src.upOff = true; src.scale = 0.75f;
+		src.shore = {1, true, 90};
 		src.sens[0].has = true; src.sens[0].r = 30.0f; src.sens[0].hasDr = true; src.sens[0].dr = 30.0f;
 		src.sens[0].pc = Placed{1, 0, 0.0f, 0.0f, 144.0f, 9.0f, true};
 		src.sens[0].trail = true; src.sens[0].tlx = 4.5f; src.sens[0].tlz = 19.5f;

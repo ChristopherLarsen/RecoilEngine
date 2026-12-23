@@ -20,6 +20,7 @@ void Group(int allyTeam, const std::vector<int>& group);
 void UnitFlags(int unit, bool cloak, bool fake);
 void Forget(int unit);
 void Turn(bool on, int allyTeam);
+void GlobalOmni(int allyTeam, bool on);   // omni over the whole map: a cheating computer's (PARITY:MR7)
 // the LOS mask and state of a unit this rule does not decide (a fake), as its own events set them; now: 0 none, 1 contact, 2 seen
 void ApplyLos(CUnit* unit, int allyTeam, int now, bool first, bool canMove);
 void SeenBefore(CUnit* unit, int allyTeam, bool contact = false);   // an ally handed its record over, keep any current contact

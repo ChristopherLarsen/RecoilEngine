@@ -780,10 +780,12 @@ void CUnitDrawerData::UpdateLiveGhostTransforms()
 	// Ghosts are static, so each slot is filled once on first sight; entries not seen this sweep
 	// (units that regained LOS, died, or belong to a different allyTeam now) are freed.
 	const int stamp = ++liveGhostSweepStamp;
+	handedGhosts.clear(); // KT1 hook: IN7
 
 	for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
 		for (const auto& lgb : savedData.liveGhostBuildings[gu->myAllyTeam][modelType]) {
 			const CUnit* u = lgb.unit;
+			if (u->team != lgb.team) handedGhosts[u] = lgb.team; // KT1 hook: IN7
 			const auto it = liveGhostTransforms.find(u);
 			if (it == liveGhostTransforms.end()) {
 				ScopedTransformMemAlloc alloc(1);

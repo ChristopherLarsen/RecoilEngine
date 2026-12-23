@@ -5,9 +5,12 @@
 #ifndef KT1_CORE_MATCHSTART_NORUSH_H
 #define KT1_CORE_MATCHSTART_NORUSH_H
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
+
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
 namespace KT1::Core::MatchStart {
 
@@ -43,6 +46,17 @@ inline NoRush NoRushAt(const NoRushMap& map, float startX, float startZ, int32_t
 		c.z += map.offsets[point - 1].z * NO_RUSH_ELMOS;
 	}
 	return c;
+}
+
+// PARITY:MR6 (faf-re Sim.cpp:2877-2886, 2963-2975): the circle holds every order with a target, ours too. What the target of
+// one of our own orders is: a point (its first three parameters), a unit (its first), or none (a switch, a stop).
+enum class OwnTarget : uint8_t { None, Point, Unit };
+constexpr OwnTarget TargetOfOwn(int32_t cmd, size_t params) {
+	constexpr int32_t PICKUP = 39406, DOCK = 39500, CALL = 39501;   // DESIGN: order ids whose target is always a unit
+	if (params == 0) return OwnTarget::None;
+	if (cmd == PICKUP || cmd == DOCK || cmd == CALL) return OwnTarget::Unit;
+	if (cmd < 0 || !TerrainTypes::IsPointOrder(cmd)) return OwnTarget::None;
+	return params >= 3 ? OwnTarget::Point : OwnTarget::Unit;
 }
 
 } // namespace KT1::Core::MatchStart

@@ -24,6 +24,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/SupComIntIndex.h"
+#include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include seed remembered civilian structures
 #include "Sim/Misc/GlobalConstants.h"
@@ -147,20 +148,27 @@ float DefNum(const UnitDef& def, const char* key) {   // 0: none
 }
 void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 	c.reactDef.assign(n, -1);                                                 // DESIGN: -1 = the global reactTicks
-	c.grow.assign(n, 0); c.defOff.assign(n, 0);
+	c.grow.assign(n, 0); c.defOff.assign(n, 0); c.shoreSonar.assign(n, 0);
 	bool growSet = false;
 	for (size_t d = 0; d < n; ++d) {
 		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(d));
 		if (def == nullptr) continue;
 		c.reactDef[d] = IC::Steps(state.DefOf(static_cast<int32_t>(d)).react, stepsPerSecond);   // PARITY:12-057
 		c.defOff[d] = DefNum(*def, "kt1_intel_default_off_human") > 0.0f;     // PARITY:12-067
+		c.shoreSonar[d] = DefNum(*def, "kt1_intel_sonar_off_ashore") > 0.0f;   // PARITY:IN3
 		const float mx = DefNum(*def, "kt1_intel_expand_max");                // PARITY:12-066 radii in MU
 		if (mx <= 0.0f) continue;
 		c.grow[d] = 1;
 		if (growSet) continue;                                                // PLACEHOLDER 12-066: one step and floor for all growers (one in data)
 		growSet = true;
-		c.growStep = DefNum(*def, "kt1_intel_expand_step") / mx;             // share per pass
-		c.growMin = DefNum(*def, "kt1_intel_expand_min") / mx;
+		// shares of the unit's own sight radius, so a radius that is the smallest circle grows and one that is the largest shrinks
+		const float own = state.DefOf(static_cast<int32_t>(d)).r[IC::VISION];
+		const float full = own > 0 ? own : mx;
+		const float pass = static_cast<float>(c.rules.steps.FG) / static_cast<float>(stepsPerSecond);
+		const float every = DefNum(*def, "kt1_intel_expand_interval");       // seconds a step; none: one step a pass
+		c.growStep = DefNum(*def, "kt1_intel_expand_step") * (every > 0 ? pass / every : 1.0f) / full;
+		c.growMin = DefNum(*def, "kt1_intel_expand_min") / full;
+		c.growMax = mx / full;
 	}
 	// 12-067: allies share sight but can have different controllers and initial toggle states.
 	c.humanTeam.assign(teamHandler.ActiveTeams(), 0);
@@ -293,6 +301,11 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	return notes;
 }
 
+bool IntelCoverage::Grows(int32_t def) const {
+	const FC::Cfg* c = IntelFactsApi::Config();
+	return c != nullptr && def >= 0 && static_cast<size_t>(def) < c->grow.size() && c->grow[def] != 0;
+}
+
 // the facts pass over this step's slice, then what this rule finishes: cloak, jammers, the counter fields
 void IntelCoverage::Facts(int32_t f, bool all0) {
 	const SimContext c = Context(f);
@@ -312,6 +325,13 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			const auto& has = it->second.has;
 			return has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION];
 		};
+		if (const CUnit* unit = unitHandler.GetUnit(u); unit != nullptr && Grows(unit->unitDef->id)) {
+			// PARITY:IN8b anything but its whole upkeep counts as a shortage for a growing sight
+			float share = 0;
+			const bool fed = Economy::UpkeepShare(c, u, share) ? share >= 1.0f : !Economy::Active();
+			IntelFactsApi::Answers(u, !fed, Economy::FieldScale(c, u));
+			continue;
+		}
 		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
 			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
 	}
@@ -637,6 +657,14 @@ void IntelCoverage::FakeContacts(int32_t f, int32_t army, const std::vector<int3
 	}
 }
 
+static bool OnSeaBed(int32_t army, const Core::IntelMemory::Candidate& c) {
+	const auto* records = IntelMemoryApi::Records(army);
+	if (records == nullptr) return false;
+	const auto it = records->find(c.unit);
+	const UnitDef* d = it != records->end() ? unitDefHandler->GetUnitDefByID(it->second.def) : nullptr;
+	return d != nullptr && !d->floatOnWater && CGround::GetHeightReal(c.x, c.z) < 0.0f;
+}
+
 // remembered structures: the seen ones' places, and records dropped when their cell is in vision again or their unit is gone
 void IntelCoverage::Memory(int32_t f, int32_t army) {
 	auto* memory = IntelMemoryApi::Get();
@@ -654,9 +682,9 @@ void IntelCoverage::Memory(int32_t f, int32_t army) {
 	std::vector<Core::IntelMemory::Candidate> swept;
 	memory->Sweep(army, g, state.plan.SG, f % state.plan.SG, state.values[V::DeadGhostDrop] > 0, *IntelMemoryApi::UnitReads(), swept);
 	for (const auto& c : swept) {
-		// INT-006 R2b: the observer's own omni can also confirm an empty location.
-		if (!c.sure && !Sees("vision", army, c.x, c.z)
-			&& !SupComIntIndex::SeesAny("omni", &army, 1, c.x, c.z)) continue;
+		// PARITY:IN7 (faf-re CAiReconDBImpl.cpp:670-707, 1804-1805): only sight of the place shows that it is empty, on the sea
+		// bed only sight under water. Omni and radar over it clear nothing.
+		if (!c.sure && !Sees(OnSeaBed(army, c) ? "water_vision" : "vision", army, c.x, c.z)) continue;
 		memory->Drop(army, c.unit);
 		notes.push_back({false, army, c.unit, NONE});
 	}

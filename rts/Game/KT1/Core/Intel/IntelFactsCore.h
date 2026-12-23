@@ -82,8 +82,8 @@ inline bool Landed(const Rules& r, float y, float groundY) {
 }
 
 // PARITY: Unit.lua DisableIntel WaterVision on layer Land, enabled on Seabed, Water and Sub (02-038): a unit on land has no water
-// vision; an aircraft keeps it as before.
-inline bool WaterVisionLive(bool seesSub, bool wet, bool air) { return seesSub && (wet || air); }
+// vision. PARITY:IN1 an aircraft goes from land to air and never enters a water layer (Unit.lua:3422-3426), so it has none either.
+inline bool WaterVisionLive(bool seesSub, bool wet, bool air) { return seesSub && wet && !air; }
 
 // INT-005 v7 R3b and the facts slice: is unit u read this step. all0: every unit; fresh: new or given; same: its slot still
 // holds it; ff = step % FG.
@@ -121,6 +121,29 @@ inline bool VisionSettled(const Stamped& stamp, const Shots& shots) {
 
 // CMD-010 v6 R8 (VI.Reach): the radius in whole cells, as a length.
 inline float Reach(float radius, float MU, float c) { return std::floor(radius * MU / c + static_cast<float>(1e-9)) * c; }
+
+// PARITY:IN8b (units.nx2 XRB3301_script.lua:93-140): one pass of a growing sight. Up while its upkeep is paid in full and its
+// switch is on, else down at the same pace, from where it is. All are shares of the unit's own sight radius.
+inline float Grown(float now, bool powered, float step, float low, float high) {
+	const float to = powered ? high : low;
+	return now < to ? (now + step < to ? now + step : to) : (now - step > to ? now - step : to);
+}
+
+// PARITY:IN3 (units.nx2 URL0402_script.lua:99-107, XRL0403_script.lua:160-170, URS0201_script.lua:58-66; lua.nx2
+// defaultcomponents.lua:81-273): the sonar of these walkers is off ashore and works a second after they enter the water. One
+// finished ashore is deaf from the start (MobileUnit.lua:117-126 calls the change of layer once more after the finish); one
+// finished in the water hears at once.
+struct ShoreSonar {
+	int wet = -1;            // the last look: -1 none yet, 0 dry, 1 in the water
+	bool shut = false;
+	int until = 0;           // the frame its wait ends
+	bool Hears(bool inWater, int frame, int wait) {
+		if (!inWater) shut = true;
+		if (inWater && shut) { shut = false; until = frame + wait; }
+		wet = inWater ? 1 : 0;
+		return !shut && frame >= until;
+	}
+};
 
 // The circle's squared reach in the index: the reach plus one cell (the index tests cell centres).
 inline float CircleR2(float cE, float c) { return Sq(cE + c); }

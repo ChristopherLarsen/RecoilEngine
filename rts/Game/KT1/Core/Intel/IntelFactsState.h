@@ -25,7 +25,7 @@
 
 namespace KT1::IntelFactsCore {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveState writes changes
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what SaveState writes changes (v3: the sonar of walkers, IN3)
 
 constexpr int NONE = INT_MIN;          // DESIGN: no ally team
 constexpr int NSENS = 4;               // DESIGN: the sensor kinds (the adapter's SENS_NAME order)
@@ -60,6 +60,7 @@ struct Src {
 	int prevOn = -1; int holdUntil = 0;   // 12-057: last seen switch state (-1 unseen), frame its hold ends
 	float grow = 1.0f;                    // 12-066: share of the vision radius now reached
 	bool defDone = false;                 // 12-067: default switch state applied
+	ShoreSonar shore;                     // IN3: a walker's sonar goes off ashore
 	Sens sens[NSENS];
 };
 
@@ -84,7 +85,9 @@ struct Cfg {
 	int reactTicks = 0;                                  // 12-057: frames before re-enabled intel works (0: none)
 	std::vector<int> reactDef;                           // 12-015: per def reactivate frames (-1: use reactTicks)
 	float growStep = 0, growMin = 1;                     // 12-066: share gained or lost per pass, lowest share
+	float growMax = 1;                                   // IN8b: highest share (not saved: the rules are handed again after a load)
 	std::vector<uint8_t> grow, defOff, human;            // per def, per def, legacy Lua per ally team
+	std::vector<uint8_t> shoreSonar;                     // IN3: per def, its sonar goes off when it leaves the water (not saved, as grow)
 	std::vector<uint8_t> humanTeam;                       // native controller of each owning team, rebuilt on load
 	bool HumanOwner(int team, int allyTeam) const {
 		const auto& flags = humanTeam.empty() ? human : humanTeam;

@@ -61,6 +61,9 @@ inline int Layer(const CUnit* u) {
 	return std::strcmp(n, "water") == 0 ? LAYER_WATER : LAYER_NONE;
 }
 
+// it walks on the sea floor, however far its back stands out of the water; most units are left at the first test
+inline bool OnSeabed(const CUnit* u, float y) { return y < 0.0f && std::strcmp(SupComLayer::Name(*u), "seabed") == 0; }
+
 inline int Flags(const CUnit* u, int layer) {
 	int fl = 0;
 	if (u->GetTransporter() != nullptr) fl |= FL_CARRIED;

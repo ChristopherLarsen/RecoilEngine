@@ -431,7 +431,13 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 	if (preset != mv.restrictionMaxTier.end()) {
 		s.restrict = true;
 		maxTier = preset->second;
-		for (const DefFacts& d : defs) if (Tier(d) > maxTier && !d.commandUnit) s.restricted.insert(d.id);
+		// PARITY:MR6 (UnitsRestrictions.lua:47-51): a tier ban leaves engineers alone, below tier 4 also factories and the economy
+		for (const DefFacts& d : defs) {
+			if (Tier(d) <= maxTier || d.commandUnit) continue;
+			const std::set<std::string> of = Categories(d, format);
+			if (of.count("engineer") != 0 || (Tier(d) < 4 && (of.count("factory") != 0 || of.count("economy") != 0))) continue;
+			s.restricted.insert(d.id);
+		}
 	}
 	std::set<std::string> cats, names;
 	for (const std::string& w : Words(Raw(opts, "restrict_categories", raw) ? raw : "")) cats.insert(w);
@@ -440,7 +446,14 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 	for (const std::string& w : Words(Raw(opts, "restrict_codes", raw) ? raw : "")) codes.insert(w);
 	for (const std::string& w : Words(Raw(opts, "restrict_presets", raw) ? raw : ""))
 		if (const UnitPreset* p = FindUnitPreset(w)) {
-			for (const std::string& c : Words(p->cats)) cats.insert(c);
+			const std::vector<std::string> bans = Words(p->cats), keeps = Words(p->keep);
+			for (const DefFacts& d : defs) {
+				if (d.commandUnit || bans.empty()) continue;
+				const std::set<std::string> of = Categories(d, format);
+				const bool kept = std::any_of(keeps.begin(), keeps.end(), [&](const std::string& k) { return of.count(k) != 0 || InFamily(d.ecoCode, k); });
+				if (!kept && std::any_of(bans.begin(), bans.end(), [&](const std::string& c) { return of.count(c) != 0; })) s.restricted.insert(d.id);
+			}
+			s.restrict = true;
 			for (const std::string& c : Words(p->codes)) codes.insert(c);
 		}
 	if (!cats.empty() || !names.empty() || !codes.empty()) {
