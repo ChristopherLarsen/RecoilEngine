@@ -67,3 +67,11 @@ KT1_CASE("PRJ-ROOM-FOG", "a hit in view but out of the army's sight is not seen,
 	if (LayerAsked(HitSeen(true, sight(true)), false, false)) LayerOut(1000, living, 1);
 	KT1_CHECK_EQ(living, 1000);
 }
+
+KT1_CASE("PRJ-ROOM-LONG-DEATH", "a dying unit's late blasts are seen while its own vision stands, not from explored ground or under water") {
+	KT1_CHECK(HitSighted(true, false, 0));
+	KT1_CHECK(HitSighted(false, false, 2));      // the engine's sight has gone, the unit is still there
+	KT1_CHECK(!HitSighted(false, false, 1));     // explored only
+	KT1_CHECK(!HitSighted(false, true, 2));      // under water by water vision alone
+	KT1_CHECK(HitSighted(true, true, 0));
+}

@@ -1219,7 +1219,10 @@ bool CCustomExplosionGenerator::Explosion(
 			cullDepth = (pos - pc->GetPos()).dot(pc->GetForward());
 			cullScale = CutScale(cegCullScale, pc);
 			seen = KT1::Core::Projectiles::HitSeen(pc->InView(pos, KT1::Core::Projectiles::SEEN_RADIUS_MU * SQUARE_SIZE),
-				[&] { return KT1::DrawSight::PosSeen(pos.x, pos.y, pos.z); });
+				[&] {
+					return KT1::Core::Projectiles::HitSighted(KT1::DrawSight::PosSeen(pos.x, pos.y, pos.z),
+						pos.y < CGround::GetWaterLevel(pos.x, pos.z), KT1::DrawSight::ReconAt(pos.x, pos.z));
+				});
 		}
 	}
 

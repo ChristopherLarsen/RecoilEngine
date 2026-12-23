@@ -28,6 +28,9 @@ constexpr float SEEN_RADIUS_MU = 5.0f;
 // PARITY (faf-re CEfxEmitter.cpp:571-601): in view, the point must also be in the watching army's sight now, whoever fired. `inSight` is asked
 // only for what is in view.
 template<class Sight> bool HitSeen(bool inView, const Sight& inSight) { return inView && inSight(); }
+// The army's sight of a hit now. The engine drops a dead unit's sight 1.5 s after the kill; PARITY: the original's goes when the unit is removed, so
+// the late blasts of a long death are seen: `recon` 2 (the coverage rule's current vision, DS-000035) counts too, for a point not under water.
+constexpr bool HitSighted(bool engineSight, bool underWater, int32_t recon) { return engineSight || (!underWater && recon == 2); }
 constexpr bool LayerAsked(bool seen, bool startsOthers, bool alwaysMade) { return seen || startsOthers || alwaysMade; }
 
 } // namespace KT1::Core::Projectiles
