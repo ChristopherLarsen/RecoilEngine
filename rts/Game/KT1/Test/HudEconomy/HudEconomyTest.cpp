@@ -37,6 +37,25 @@ KT1_CASE("HUD-ECO-SHORTAGE", "the empty requested rate and limiting tooltip inpu
 	KT1_CHECK(!Read(power, false, Level::Clear).limiting);
 }
 
+KT1_CASE("HUD-ECO-LOW-FLASH", "falling Power below a fifth of the store flashes white and grey (lua.nx2 economy.lua:282-303)") {
+	Resource r;
+	r.capacity = 1000.0f;
+	r.store = 199.0f;
+	r.request = r.granted = 8.0f;
+	KT1_CHECK(Read(r, false, Level::Clear).lowFlash && !Read(r, true, Level::Clear).lowFlash);   // Power only
+	r.store = 200.0f;
+	KT1_CHECK(!Read(r, false, Level::Clear).lowFlash);
+	r.store = 0.0f;
+	KT1_CHECK(!Read(r, false, Level::Clear).lowFlash);   // empty: steady red
+	r.store = 100.0f;
+	r.income = 9.0f;
+	KT1_CHECK(!Read(r, false, Level::Clear).lowFlash);   // rising
+	LowFlash f;
+	KT1_CHECK(f.Next(false) == nullptr);
+	KT1_CHECK(std::string(f.Next(true)) == "#ffffff" && std::string(f.Next(true)) == "#404040" && std::string(f.Next(true)) == "#ffffff");
+	KT1_CHECK(f.Next(false) == nullptr);
+}
+
 KT1_CASE("HUD-ECO-IDLE", "efficiency follows income up to one per second when there is no spending") {
 	Resource row;
 	KT1_CHECK_EQ(Read(row, false, Level::Clear).efficiency, 0.0f);

@@ -108,10 +108,10 @@ KT1_CASE("HUD-SCORE-FIGURES", "income excludes reclaim, requests count at an emp
 	const auto income = Figure(e, Mode::Income, false);
 	KT1_CHECK_EQ(income.value(), 10.0f);
 	const auto emptyNet = Figure(e, Mode::Net, false);
-	KT1_CHECK_EQ(emptyNet.value(), -2.0f);
+	KT1_CHECK_EQ(emptyNet.value(), -5.0f);   // PARITY: lua.nx2 lua/sim/score.lua:121, 131: income without reclaim
 	e.store = 1.0f;
 	const auto stockedNet = Figure(e, Mode::Net, false);
-	KT1_CHECK_EQ(stockedNet.value(), 11.0f);
+	KT1_CHECK_EQ(stockedNet.value(), 8.0f);
 }
 
 KT1_CASE("HUD-SCORE-MATCH-LINE", "existing share labels, map dimensions, ranked state and unknown options") {
