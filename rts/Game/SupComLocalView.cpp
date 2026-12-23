@@ -121,8 +121,8 @@ void SupComLocalView::AlliedSight()
 
 	const bool locked = LockedView();
 	const bool revealing = !locked && !gu->spectatingFullView;
-	// a beaten player who still commands the ally in view keeps it there
-	const bool focused = KT1::RelationsApi::FocusFirst() && gu->GetMyPlayer()->CanControlTeam(gu->myTeam);
+	// an ally in view stays there: SettleFocus decides once control is settled, after the army is out
+	const bool focused = KT1::RelationsApi::FocusFirst() && gu->myTeam != gu->myPlayingTeam && teamHandler.AlliedTeams(gu->myPlayingTeam, gu->myTeam);
 	if (locked && !focused) {
 		gu->myTeam = gu->myPlayingTeam;
 		gu->myAllyTeam = gu->myPlayingAllyTeam;
@@ -140,6 +140,9 @@ void SupComLocalView::AlliedSight()
 bool SupComLocalView::MayFocus(int team)
 {
 	if (gu == nullptr || gameSetup == nullptr || !teamHandler.IsValidTeam(team))
+		return false;
+
+	if (gu->spectating && !LockedView()) // a free observer: /specteam
 		return false;
 
 	const bool running = !gs->PreSimFrame() && !gameSetup->hostDemo;
@@ -175,6 +178,8 @@ void SupComLocalView::SettleFocus()
 		return;
 	if (gu->spectating && !LockedView()) // an observer's own choice of army
 		return;
-	if (!gu->GetMyPlayer()->CanControlTeam(gu->myTeam))
+	if (gu->GetMyPlayer()->CanControlTeam(gu->myTeam))
+		CLuaUI::UpdateTeams(); // the player may just have been beaten: LuaUI keeps control of the ally in view
+	else
 		Focus(gu->myPlayingTeam);
 }

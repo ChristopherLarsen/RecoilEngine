@@ -216,7 +216,7 @@ private:
 			row.ai = army.ai;
 			row.dead = army.dead;
 			row.abandoned = M::IsOne(M::TeamParam(L, army.team, "mch_disconnected"));   // 15-084
-			row.otherAllyTeam = army.allyTeam != M::MyAllyTeam();
+			row.otherAllyTeam = army.allyTeam != M::OwnAllyTeam();
 			row.color = Core::HudKit::Hex(army.rgb);
 			if (!row.otherAllyTeam || army.mutual) {
 				v.allies.push_back(std::move(row));
@@ -314,7 +314,7 @@ private:
 		if (Locked() || !Available()) return;
 		for (const auto& army: M::Armies()) {
 			if (army.team == M::OwnTeam() || army.gaia) continue;
-			const bool proposes = !army.dead && !army.ai && !army.mutual && !M::IsOne(M::TeamParam(L, army.team, "mch_civilian")) && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
+			const bool proposes = !army.dead && !army.ai && !army.mutual && !M::IsOne(M::TeamParam(L, army.team, "mch_civilian")) && OfferFrom(army.team) && army.allyTeam != M::OwnAllyTeam();
 			const float sequence = proposes ? M::Float(M::TeamParam(L, M::OwnTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
 			if (queue.Scan(army.team, army.name, proposes, sequence)) ShowOffer();
 		}
