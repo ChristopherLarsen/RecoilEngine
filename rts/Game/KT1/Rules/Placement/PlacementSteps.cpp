@@ -219,7 +219,7 @@ void PlacementRule::MoveOut(const P::Rect& site, int def, const std::vector<P::R
 			continue;
 		}
 		const float y = CGround::GetHeightReal(p.x, p.z);
-		if (std::any_of(c.units.begin(), c.units.end(), [&](const P::SiteUnit& r) { return r.id == p.id && !r.idle; })) {
+		if (std::any_of(c.units.begin(), c.units.end(), [&](const P::SiteUnit& r) { return r.id == p.id && P::KeepsOrders(r); })) {
 			const auto& q = u->commandAI->commandQue;
 			const bool move = !q.empty() && q.front().GetID() == CMD_MOVE;
 			const float tag = q.empty() ? 0.0f : static_cast<float>(q.front().GetTag());
@@ -258,22 +258,9 @@ void PlacementRule::StepAside(const CUnit& factory, int def, float x, float z) {
 Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder, bool askBusy) {
 	Cleared out;
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
-	const auto helps = [&](const CUnit& u) {
-		const auto& q = u.commandAI->commandQue;
-		if (builder == nullptr || q.empty()) return false;
-		if (q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0)
-			return static_cast<int>(q.front().GetParam(0)) == builder->id;
-		Site s;
-		return BuildOrder(q.front(), s) && P::QueuedBuildAssist(team, def, Rect(def, bx, bz, facing), site,
-			u.team, s.def, Rect(s.def, s.x, s.z, s.facing), PlaceRect(s.def, s.x, s.z, s.facing), true);
-	};
 	out.units = UnitsOn(site);
-	for (P::SiteUnit& r : out.units) {
-		const CUnit* u = unitHandler.GetUnit(r.id);
-		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
-		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
-		else if (u->team == team && !r.airborne && helps(*u)) { r.idle = true; r.moving = false; }
-	}
+	// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
+	for (P::SiteUnit& r : out.units) r.builder = builder != nullptr && r.id == builder->id;
 	P::SortBlockers(site, team, out.units, out.b);
 	std::vector<int> ask = out.b.move;
 	if (askBusy) ask.insert(ask.end(), out.b.busy.begin(), out.b.busy.end());
