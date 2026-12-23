@@ -11,9 +11,11 @@
 
 namespace KT1::Core::Exp {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off; v5: open steps)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off; v5: open steps; v6: letting out)
 constexpr uint32_t MIN_SAVE_VERSION = 4;   // DESIGN: the oldest read, the 1226 and 1227 releases'
 
+constexpr float LET_OUT_BAY = 2.0f;       // PARITY:UEL0401_script.lua:204-229: seconds the finished unit slides out (17 ahead, 3 down, at 10 a second) before the next starts
+constexpr float LET_OUT_DECK = 2.1f;      // PARITY:UAS0401_script.lua:201-211: the same for a ship let go behind its maker (21 ticks)
 constexpr float BEAM_MIN_RANGE = 5.0f;    // PARITY:XSL0402_unit.bp MinRadius, SEnergyBallUnit.lua weaponMinRange: map units; nearer units are left alone
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_OPEN_KEYS = 0.7f;     // DESIGN: seconds of animation played at EGG_OPEN_RATE, so the opening is 6.67 s
@@ -48,6 +50,14 @@ struct Finish {   // a build's last moment: its carrier, and whether it was non-
 	int32_t carrier = 0;
 	bool external = false;
 };
+// what a mobile factory does with the product at the head of its queue
+enum class ProductStep { Make, LetGo, Wait, Start };
+// making: it has begun this product; held: it still holds the unit; unfinished: that unit is not done; lettingOut: State::LettingOut.
+// A done unit is let go wherever it stands: it is set down out of reach of a factory that drives on
+constexpr ProductStep NextProductStep(bool making, bool held, bool unfinished, bool lettingOut) {
+	if (making) return held && unfinished ? ProductStep::Make : ProductStep::LetGo;
+	return lettingOut ? ProductStep::Wait : ProductStep::Start;
+}
 struct Live {
 	int32_t unit = 0, def = 0, nextBeam = 0, nextMove = 0, hits = 0, last = -1;
 	float x = 0, z = 0;
@@ -70,7 +80,8 @@ struct State {
 	std::map<int32_t, int32_t> building;    // carrier -> aircraft under construction
 	std::map<int32_t, int32_t> underBy;     // aircraft under construction -> its carrier
 	std::map<int32_t, int32_t> external;    // non-flying unit under construction -> its carrier; rolls off, rides nothing
-	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); }
+	std::map<int32_t, int32_t> letsOut;     // mobile factory -> the step its last non-flying product is out
+	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); a.Since(6, letsOut); }   // DESIGN: save version 6
 	void LoadedFrom(uint32_t version);   // after a record of an older version was read
 	const Def& Of(int32_t def) const;
 	bool QueueProduct(int32_t builderDef, bool shift, bool mobileProduct) const;
@@ -91,6 +102,8 @@ struct State {
 	std::optional<Finish> BuildFinished(int32_t unit);              // out of the books; none: not a carrier's build
 	float FreeAfterBuilds(int32_t carrier, float freePlaces) const;
 	bool MakesInside(int32_t unit, int32_t maker) const;          // begun by BuildStarted and not finished or lost
+	void LetsOut(int32_t maker, int32_t step, float seconds, int32_t stepsPerSecond);   // a product done at this step
+	bool LettingOut(int32_t maker, int32_t step) const;           // no next product yet
 	void CancelOrders(int32_t builder);
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);

@@ -106,6 +106,10 @@ bool ExpApi::MakesInside(int product, int maker) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.MakesInside(product, maker);
 }
+bool ExpApi::LettingOut(int maker) {
+	const Exp* exp = Exp::Find();
+	return exp != nullptr && exp->state.LettingOut(maker, gs->frameNum);
+}
 bool ExpApi::MobileFactory(int def) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.Of(def).builder;
@@ -264,6 +268,11 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 	if (const std::optional<EX::Finish> done = state.BuildFinished(id); done) {
 		const int32_t c = done->carrier;
 		if (done->external) {
+			const CUnit* maker = Doors::Unit(c);
+			float3 at;
+			bool open = false;
+			const bool bay = maker != nullptr && UnitScripts::ProductBay(*maker, at, open);
+			state.LetsOut(c, gs->frameNum, bay ? EX::LET_OUT_BAY : EX::LET_OUT_DECK, FPS);
 			RollOff(id, c);
 		} else {
 			Carry* carry = Carry::Find();
