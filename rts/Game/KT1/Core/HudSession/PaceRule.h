@@ -14,15 +14,19 @@ struct PaceClient {
 	float excessLagS = 0.0f; // behind the server, less its network baseline
 	float rate = -1.0f;      // speed it achieved over the last interval; below 0: not measured
 	float load = 0.0f;       // share of its time the current speed takes (NETMSG_CPU_USAGE); 0: not reported
+	bool silent = false;     // behind and answered nothing over the last interval: stalled, not slow
 };
 
 // Speed to move towards; 1.0 is real time. A client's load only limits how far the speed rises (current / load is never
-// below the current speed), so nothing but a client that is behind slows the match.
+// below the current speed), so nothing but a client that is behind slows the match. While a client is silent the speed
+// stays: the server holds the steps (rr-net-stall), and the match goes on at its speed when the client answers.
 inline float PaceTarget(const std::vector<PaceClient>& clients, float user, float current, float lagLowS, float headroom, float dtS) {
 	float target = user;
 	// lag is in game seconds: above real time the allowance grows with the speed, so it stays the same wall time
 	const float allowed = lagLowS * std::max(1.0f, current);
 	for (const PaceClient& c: clients) {
+		if (c.silent)
+			return current;
 		if (c.load > 0.0f)
 			target = std::min(target, current / std::min(c.load, 1.0f));
 		if (c.excessLagS > allowed && c.rate >= 0.0f) {

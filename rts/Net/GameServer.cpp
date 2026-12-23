@@ -1082,9 +1082,10 @@ void CGameServer::PaceFromFrameLag()
 		p.paceBaselineLagS = std::min(lagS, p.paceBaselineLagS + PACE_BASELINE_RISE_S_PER_S * dtS);
 		const float excessS = std::max(0.0f, lagS - p.paceBaselineLagS);
 		const float rate = (dtS > 0.0f && prevResp > 0)? (resp - prevResp) / (dtS * GAME_SPEED): -1.0f;
-		clients.push_back({excessS, rate, p.cpuUsage});
+		const bool silent = dtS > 0.0f && prevResp > 0 && resp == prevResp && resp < serverFrameNum;
+		clients.push_back({excessS, rate, p.cpuUsage, silent});
 
-		if (excessS > paceLagLowS && excessS > worstExcessS) {
+		if (!silent && excessS > paceLagLowS && excessS > worstExcessS) {
 			worstExcessS = excessS;
 			worstId = p.id;
 		}
