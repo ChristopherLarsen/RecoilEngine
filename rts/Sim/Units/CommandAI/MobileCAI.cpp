@@ -519,6 +519,9 @@ void CMobileCAI::Execute()
 		}
 	}
 
+	if (KT1::FormationMoves::WaitsForRow(owner))   // KT1 hook (MO2b): a group sets off row by row
+		return;
+
 	switch (c.GetID()) {
 		case CMD_MOVE:      { ExecuteMove(c);     return; }
 		case CMD_PATROL:    { ExecutePatrol(c);   return; }

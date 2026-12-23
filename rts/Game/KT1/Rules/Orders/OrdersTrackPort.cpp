@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Lua/LuaPathFinder.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
@@ -63,7 +64,8 @@ bool ReadTrackFacts(CO::UnitId unit, CO::TrackFacts& out) {
 	out.unit = unit;
 	out.defId = u->unitDef->id;
 	out.carried = u->GetTransporter() != nullptr;
-	out.stunned = u->IsStunned() || u->beingBuilt;      // Spring.GetUnitIsStunned's first result
+	out.stunned = u->IsStunned() || u->beingBuilt       // Spring.GetUnitIsStunned's first result
+		|| FormationMoves::WaitsForRow(u);              // MO2b: made to stand too, so its move is not stuck
 	static std::vector<CO::OrderView> front;            // reused: synced code is one thread
 	Internal::ReadQueue(unit, 1, front);
 	if (!front.empty()) {

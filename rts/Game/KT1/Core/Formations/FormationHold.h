@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "FormationLayout.h"
+#include "RowStart.h"
 
 namespace KT1::Core::Formations {
 
@@ -36,8 +37,10 @@ struct HoldRecord {
 	Num boost = 0;
 	int32_t group = -1;            // the group record's index (the Lua's grp table)
 	Num slowest = 0;               // positive for pace-matched travel, retained while fighting
+	RowStart start;                // MO2b: its wait for its row's turn
 	template<class A> void Walk(A& a) {
 		a(x, z, across, behind, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest);
+		a.Since(9, start);   // DESIGN: FormationState.h SAVE_VERSION
 	}
 };
 

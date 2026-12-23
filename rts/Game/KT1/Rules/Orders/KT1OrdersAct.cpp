@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
@@ -350,6 +351,7 @@ void EngineActPort::SetRingSettled(CO::UnitId unit, bool settled) {
 
 void EngineActPort::StartAMove(CO::UnitId unit, uint32_t tag, float x, float y, float z) {
 	amoveTag = static_cast<float>(tag);
+	if (FormationMoves::WaitsForRow(unitHandler.GetUnit(unit))) return;   // MO2b: the turn asks again, at the latest with the safety net
 	if (write && context != nullptr) AMove::Start(*context, unit, tag, x, y, z);
 }
 

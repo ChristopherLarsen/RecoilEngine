@@ -169,6 +169,10 @@ bool WaitsForFormation(const CUnit* unit) {
 	const Formations* rule = Formations::Find();
 	return rule != nullptr && unit != nullptr && rule->Waits(*unit);
 }
+bool WaitsForRow(const CUnit* unit) {
+	const Formations* rule = Formations::Find();
+	return rule != nullptr && unit != nullptr && rule->WaitsForRow(*unit);
+}
 
 } // namespace FormationMoves
 
@@ -245,12 +249,15 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 	for (CUnit* u : members) {
 		const F::HoldRecord& m = state.held[u->id];
 		F::Follower& f = state.follow[u->id];
+		const bool rowWaits = m.start.Waits();   // MO2b: it is told to stand, which is not being stuck
+		if (rowWaits) f.stillSet = false;        // KT1 lint: allow direct-write the follower record, no unit
 		const int32_t still = f.Still(u->pos.x, u->pos.z, frame, MU);
 		if (Engaged(*u, m)) f.foughtAt = frame;   // KT1 lint: allow direct-write the follower record, no unit
 		if (!steering || u == leader) f.DropPlace();
 		if (u == leader) {
 			f.lag = F::Dist(steering ? ahead : Sub({m.x, m.z}, At(*u)), {}) / MU;   // as the others' (R6)
 			f.ownUntil = 0;
+			if (rowWaits) continue;
 			if (CSupComGroundMoveType* mover = Ground(*u); mover != nullptr && mover->StartedAsFollower()) mover->FollowOwnPath();   // R2: the new leader's one path
 			else if (CSupComAirMoveType* flier = Air(*u); flier != nullptr && flier->StartedAsFollower()) flier->FollowToSlot();
 			continue;
@@ -263,7 +270,7 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 			f.lag = F::Dist(At(*u), goal) / MU;
 		}
 		if (lead.arrived || Engaged(*u, m)) f.lag = F::Dist(At(*u), {m.x, m.z}) / MU;   // R6: to its own slot
-		SteerMember(*u, m, f, steering, lead.arrived, pathWait, still, frame);
+		if (!rowWaits) SteerMember(*u, m, f, steering, lead.arrived, pathWait, still, frame);
 	}
 	if (!lead.formed && members.size() > 0 && state.held[members.front()->id].order != CMD_MOVE) lead.formed = LegReady(key, g, lead, frame);
 }
@@ -309,11 +316,13 @@ void Formations::ReleaseFollower(int32_t unit) {
 
 // ------------------------------------------------------------------ the patrol
 
-// R10: a patrol's points stay in the queue, so its next leg shows as the internal fight order to another hold's slot
+// R10: a patrol's points stay in the queue, so its next leg shows as the internal fight order to another hold's slot, or as the
+// patrol order there while the unit's row waits for its turn (MO2b)
 void Formations::NextPatrolLeg(const CUnit& u, F::HoldRecord& m) {
 	if (m.order != CMD_PATROL) return;
 	const CCommandQueue& q = Doors::Queue(u);
-	if (q.empty() || q.front().GetID() != CMD_FIGHT || !q.front().IsInternalOrder() || GoesTo(q.front(), m)) return;
+	if (q.empty() || GoesTo(q.front(), m)) return;
+	if (q.front().GetID() != CMD_PATROL && (q.front().GetID() != CMD_FIGHT || !q.front().IsInternalOrder())) return;
 	const auto n = state.next.find(u.id);
 	if (n == state.next.end()) return;
 	const auto leg = std::find_if(n->second.begin(), n->second.end(), [&](const F::HoldRecord& r) { return r.order == CMD_PATROL && GoesTo(q.front(), r); });
