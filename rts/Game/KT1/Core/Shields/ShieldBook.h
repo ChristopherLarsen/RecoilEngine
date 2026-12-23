@@ -56,6 +56,8 @@ public:
 	virtual void DeleteShot(int32_t projectile) = 0;
 	// DS-000094: the shot's area damage, dealt at p (no burst look of its own: the bubble's hit shows)
 	virtual void BurstShot(int32_t /*projectile*/, const float (&/*p*/)[3]) {}
+	// a shield stopped the shot at p, before it is deleted: the weapon's own look on a shield (look only)
+	virtual void ShotStruck(int32_t /*projectile*/, int32_t /*weapon*/, int32_t /*attacker*/, const float (&/*p*/)[3]) {}
 };
 
 struct ShieldBook {

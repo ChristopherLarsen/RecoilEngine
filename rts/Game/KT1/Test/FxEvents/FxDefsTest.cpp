@@ -307,6 +307,14 @@ KT1_RATE_CASE("FXDEFS-UNIT-SET", "a weapon's own set for a unit that is hit, els
 	CHECK(f.Weapon(beam).unitSetSteps == 0 && f.Weapon(beam).contactSteps > 0, "a beam with a contact gap keeps that one");
 }
 
+KT1_RATE_CASE("FXDEFS-SHIELD-SET", "a weapon's own set for a shield it strikes is its hit's name with _shield, where that is listed") {
+	Fixture f;
+	for (const char* name : {"fxw_h001_hit", "fxw_h001_shield", "fxw_h002_hit"}) f.facts.effects.push_back(name);
+	const auto set = [&](const char* hit) { return f.ids.Name(f.Weapon(Gun("shell", "l", {{"fx_hit", hit}})).shieldSet.effect); };
+	CHECK(set("fxw_h001_hit") == "fxw_h001_shield", "its own");
+	CHECK(set("fxw_h002_hit") == "-" && set("fxw_h009_hit") == "-" && set("fxw_h001_shield") == "-", "none");
+}
+
 KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprint of a unit") {
 	Fixture f;
 	FxUnitFacts u;

@@ -30,6 +30,7 @@ public:
 	bool ShotPosition(int32_t projectile, float (&p)[3]) override;
 	void DeleteShot(int32_t projectile) override;
 	void BurstShot(int32_t projectile, const float (&p)[3]) override;
+	void ShotStruck(int32_t projectile, int32_t weapon, int32_t attacker, const float (&p)[3]) override;
 	std::map<std::string, std::map<std::string, float>> armour;   // class -> type -> multiplier
 };
 
