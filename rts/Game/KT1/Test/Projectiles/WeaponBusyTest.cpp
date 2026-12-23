@@ -41,8 +41,14 @@ KT1_CASE("WPN-CO1-BUSY-CYCLE", "CO1: a gun holds its unit through charge, salvo 
 	KT1_CHECK(HoldsBusy(0, false, false, h, 280) && HoldsBusy(0, false, false, h, 303));
 	KT1_CHECK(!HoldsBusy(0, false, false, h, 304));
 	BusyHold plain;
-	RackHold(plain, 214, 6, 0, 283);
-	KT1_CHECK(!HoldsBusy(0, false, false, plain, 215));     // no rack reload: free after the last shot
+	RackHold(plain, 214, 6, 0, 221);
+	// no rack reload: free one salvo delay after the last shot (DefaultProjectileWeapon.lua 1130-1139), a reload that ends then adds nothing
+	KT1_CHECK(HoldsBusy(0, false, false, plain, 214) && HoldsBusy(0, false, false, plain, 219));
+	KT1_CHECK(!HoldsBusy(0, false, false, plain, 220));
+	KT1_CHECK(!HoldsBusy(0, false, true, plain, 215));      // a NotExclusive weapon frees the unit for the wait
+	BusyHold single;
+	RackHold(single, 214, 0, 0, 283);
+	KT1_CHECK(!HoldsBusy(0, false, false, single, 214));    // one shot, no delay: free at once
 	// the parity data's reload of 5.1 s (cycle 61 ticks less the charge) ends a tick after the rack: held until then
 	BusyHold clock;
 	RackHold(clock, 214, 6, 60, 283);
