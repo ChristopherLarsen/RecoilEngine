@@ -386,7 +386,7 @@ bool EcoFrame::CancelSite(int32_t unit, std::optional<int> team) {
 	return true;
 }
 
-// the order card's "cancelsite:<unit>"
+// "cancelsite:<unit>", for dev checks: the game's own cancel ends the builders' orders and leaves the site (ECO-016 v3 R5)
 bool EcoFrame::PlayerMessage(const std::string& msg, int player) {
 	static const std::string OP = "cancelsite:";
 	if (msg.compare(0, OP.size(), OP) != 0) return false;

@@ -171,7 +171,7 @@ private:
 		q.cancelled = true;
 		since = REFRESH;                   // the queues are read again at once
 		for (const auto& [u, tag]: q.builders) U::Give(L, {u}, U::CMD_REMOVE_ID, {static_cast<float>(tag)});
-		if (const int unit = H::Started(L, q.site); unit >= 0) RulesMsg("cancelsite:" + std::to_string(unit));   // BLD-REFUND
+		// ECO-016 v3 R5: a started site stays and decays. PARITY: faf-re CUnitMobileBuildTask.cpp:740-776, the ended job releases its site
 		return static_cast<int>(q.builders.size());
 	}
 	bool Active() const { return all || placing; }
