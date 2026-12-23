@@ -557,6 +557,10 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 			return false;
 	}
 
+	// KT1 hook: CO14 a fighter-bomber lets no bomb go while its first gun has a plane to shoot at
+	if (Kt1WaitsForPrimary())
+		return false;
+
 	// if in FPS mode, player must be pressing at least one button to fire
 	const CPlayer* fpsPlayer = owner->fpsControlPlayer;
 	if (fpsPlayer != nullptr && !fpsPlayer->fpsController.mouse1 && !fpsPlayer->fpsController.mouse2)
@@ -959,6 +963,12 @@ void CWeapon::SlowUpdate()
 	// HoldFire: if Weapon Target isn't valid
 	HoldIfTargetInvalid();
 
+	// KT1 hook: CO14 while the first gun has a target the bombs have none; a salvo under way is finished
+	if (salvoLeft == 0 && Kt1WaitsForPrimary()) {
+		DropCurrentTarget();
+		return;
+	}
+
 	// SlavedWeapon: Update Weapon Target
 	if (slavedTo != nullptr) {
 		// clone targets from the weapon we are slaved to
@@ -994,6 +1004,17 @@ bool CWeapon::Kt1TakePrimaryTarget()
 	if (currentTarget.type != Target_Unit || currentTarget.unit != primary->currentTarget.unit)
 		SetAttackTarget(SWeaponTarget(primary->currentTarget.unit));
 	return true;
+}
+
+
+// KT1 CO14: units only. A place on the ground is no target of the original's first gun (CannotAttackGround), so it holds no bomb back
+bool CWeapon::Kt1WaitsForPrimary() const
+{
+	if (!weaponDef->kt1WaitsForPrimary || owner->weapons.empty())
+		return false;
+	const CWeapon* primary = owner->weapons[0];
+	const bool has = primary != this && !primary->kt1Off && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
+	return KT1::Core::Targeting::WaitsForPrimary(true, primary == this, has, has && primary->TryTarget(primary->currentTarget));
 }
 
 

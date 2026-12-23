@@ -139,6 +139,7 @@ private:
 	bool AllowWeaponAutoTarget() const;
 	bool Kt1ModeOn() const;   // KT1 port 06-047
 	bool Kt1TakePrimaryTarget();   // KT1: PrefersPrimaryWeaponTarget
+	bool Kt1WaitsForPrimary() const;   // KT1 CO14: StopOnPrimaryWeaponBusy
 	bool CobBlockShot() const;
 	bool CheckAimingAngle() const;
 	bool CanCallAimingScript(bool validAngle) const;
