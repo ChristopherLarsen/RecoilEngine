@@ -404,7 +404,6 @@ void SaveState(const State& s, Writer& w) {
 		}
 	}
 	w.I32(s.refillTurn);
-	w.I32(s.fillTurn);
 	w.I32(s.lastArea);
 	PutCount(w, s.areas.size());
 	for (const ClosedArea& a : s.areas) {
@@ -416,6 +415,7 @@ void SaveState(const State& s, Writer& w) {
 		const MoveTrack& m = s.move[i];
 		w.I32(m.area); w.U8(m.shape); w.Bool(m.offGrid); w.Bool(m.pocket);
 	}
+	w.I32(s.fillTurn);
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -465,7 +465,6 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 	}
 	s.refillTurn = (version >= 13) ? r.I32() : NO_STEP;
 	if (version >= 13) {                                       // before: every area unknown, so each next refill is run
-		s.fillTurn = r.I32();
 		s.lastArea = r.I32();
 		if (!GetCount(r, n, MOST, 2 * ID_BYTES)) return false;   // DESIGN: an area is at least an id and a count
 		s.areas.assign(n, {});
@@ -480,6 +479,7 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 			m.area = r.I32(); m.shape = r.U8(); m.offGrid = r.Bool(); m.pocket = r.Bool();
 		}
 	}
+	s.fillTurn = (version >= 14) ? r.I32() : NO_STEP;
 	s.turnThisStep.clear();
 	s.issued.clear();
 	s.fallbacks.clear();

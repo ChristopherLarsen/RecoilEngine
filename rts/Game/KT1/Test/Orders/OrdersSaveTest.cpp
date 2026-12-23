@@ -110,9 +110,16 @@ void Busy(State& s) {
 	s.move[a].offGrid = true;
 }
 
-// the bytes of versions 11 and 12: without what version 13 writes at the end (refillTurn, the closed areas, 7 bytes a unit)
+// the bytes of version 13: without fillTurn, which version 14 writes last
+std::string BeforeVersion14(std::string bytes) {
+	bytes.resize(bytes.size() - sizeof(int32_t));
+	return bytes;
+}
+
+// the bytes of versions 11 and 12: also without what version 13 writes at the end (refillTurn, the closed areas, 7 bytes a unit)
 std::string BeforeVersion13(std::string bytes, const State& s) {
-	size_t words = 4;   // refillTurn, fillTurn, lastArea, the area count
+	bytes = BeforeVersion14(std::move(bytes));
+	size_t words = 3;   // refillTurn, lastArea, the area count
 	for (const ClosedArea& a : s.areas) words += 2 + a.cells.size();
 	bytes.resize(bytes.size() - words * sizeof(int32_t) - static_cast<size_t>(s.units.index.Size()) * 7);
 	return bytes;
@@ -237,6 +244,26 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 		Reader again(bytes);
 		KT1_CHECK(!LoadState(other, again, version));
 	}
+}
+
+KT1_CASE("ORDS-SAVE-V13", "a version 13 block (1232) loads whole; no fill has a turn yet") {
+	State old;
+	Busy(old);
+	const std::string bytes = BeforeVersion14(Saved(old));
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 13));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK_EQ(now.fillTurn, NO_STEP);
+	KT1_CHECK(now.refillTurn == old.refillTurn && now.areas.size() == 1 && now.move[now.SlotOf(3)].area == old.move[old.SlotOf(3)].area);
+	old.fillTurn = NO_STEP;
+	KT1_CHECK(Saved(now) == Saved(old));
+	// read as the present version it is a cut chunk
+	State cut;
+	Fresh(cut);
+	Reader again(bytes);
+	KT1_CHECK(!LoadState(cut, again, 14));
 }
 
 KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders rule's range, lets a version 11 chunk through to the load and stops version 10") {
