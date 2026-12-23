@@ -16,10 +16,10 @@ KT1_CASE("TGT-PREFER-PRIMARY", "a flagged secondary weapon takes weapon 1's targ
 	KT1_CHECK(!TakePrimaryTarget(true, false, true, false));   // no solution: its own pick
 }
 
-KT1_CASE("TGT-WAIT-PRIMARY", "CO14: a fighter-bomber's bombs wait while weapon 1 has a unit it can attack") {
+KT1_CASE("TGT-WAIT-PRIMARY", "CO14: a fighter-bomber's bombs wait while weapon 1 has a unit it may attack") {
 	KT1_CHECK(WaitsForPrimary(true, false, true, true));
 	KT1_CHECK(!WaitsForPrimary(false, false, true, true));     // no flag: any other bomber drops
 	KT1_CHECK(!WaitsForPrimary(true, true, true, true));       // weapon 1 never waits for itself
 	KT1_CHECK(!WaitsForPrimary(true, false, false, true));     // no plane in weapon 1's sights
-	KT1_CHECK(!WaitsForPrimary(true, false, true, false));     // one it cannot attack now
+	KT1_CHECK(!WaitsForPrimary(true, false, true, false));     // one it may not attack
 }

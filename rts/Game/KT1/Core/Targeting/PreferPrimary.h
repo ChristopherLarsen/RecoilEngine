@@ -15,7 +15,8 @@ inline bool TakePrimaryTarget(bool flag, bool isPrimary, bool primaryHasTarget, 
 }
 
 // The original's StopOnPrimaryWeaponBusy (CAcquireTargetTask.cpp:402-412): the bombs of a fighter-bomber have no target of their own
-// while weapon 1 has a unit it can attack. customParams.waits_for_primary. The other arguments as above, for weapon 1's own shot
+// while weapon 1 has a unit it may attack. customParams.waits_for_primary. primaryCanAttack: by layer and category, not by reach or
+// a clear shot
 inline bool WaitsForPrimary(bool flag, bool isPrimary, bool primaryHasTarget, bool primaryCanAttack) {
 	return flag && !isPrimary && primaryHasTarget && primaryCanAttack;
 }

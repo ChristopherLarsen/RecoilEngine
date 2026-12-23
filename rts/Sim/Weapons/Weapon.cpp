@@ -963,8 +963,13 @@ void CWeapon::SlowUpdate()
 	// HoldFire: if Weapon Target isn't valid
 	HoldIfTargetInvalid();
 
-	// KT1 hook: CO14 while the first gun has a target the bombs have none; a salvo under way is finished
-	if (salvoLeft == 0 && Kt1WaitsForPrimary()) {
+	// KT1 hook: CO14 while the first gun has a target the bombs have none. A salvo under way is cut off: its unfired bombs are lost
+	// and the reload still counts from its start. PARITY:lua DefaultProjectileWeapon.lua:672-687 (OnLostTarget, to the idle state)
+	if (Kt1WaitsForPrimary()) {
+		if (salvoLeft > 0) {
+			salvoLeft = 0;
+			owner->script->EndBurst(weaponNum);
+		}
 		DropCurrentTarget();
 		return;
 	}
@@ -1007,14 +1012,15 @@ bool CWeapon::Kt1TakePrimaryTarget()
 }
 
 
-// KT1 CO14: units only. A place on the ground is no target of the original's first gun (CannotAttackGround), so it holds no bomb back
+// KT1 CO14: the first gun's target counts while the gun may attack it at all, in reach or not and with or without a clear shot
+// (PARITY: faf-re unit/core/UnitWeapon.cpp:3282-3297). Units only: a place on the ground is no target of the original's first gun (CannotAttackGround), so it holds no bomb back
 bool CWeapon::Kt1WaitsForPrimary() const
 {
 	if (!weaponDef->kt1WaitsForPrimary || owner->weapons.empty())
 		return false;
 	const CWeapon* primary = owner->weapons[0];
 	const bool has = primary != this && !primary->kt1Off && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
-	return KT1::Core::Targeting::WaitsForPrimary(true, primary == this, has, has && primary->TryTarget(primary->currentTarget));
+	return KT1::Core::Targeting::WaitsForPrimary(true, primary == this, has, has && primary->TestTarget(primary->currentTargetPos, primary->currentTarget));
 }
 
 
