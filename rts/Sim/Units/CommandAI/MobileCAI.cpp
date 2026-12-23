@@ -1839,12 +1839,14 @@ void CMobileCAI::ExecuteLoadUnits(Command& c)
 				const float sqUnitDist = unit->pos.SqDistance2D(owner->pos);
 				const float loadRadius = owner->unitDef->loadingRadius;
 
-				const bool inLoadingRadius = (sqUnitDist <= Square(loadRadius));
+				// KT1 hook MO10: a rider that was handed over waits below and is lifted from there; the transport stays put
+				const bool handed = (am != nullptr && KT1::PickupApi::HandedOver(owner->id, unit->id));
+				const bool inLoadingRadius = (handed || sqUnitDist <= Square(loadRadius));
 				// subtract 1 square to account for PFS/GMT inaccuracy
 				const bool outOfRange = (owner->moveType->goalPos.SqDistance2D(unit->pos) > Square(loadRadius - SQUARE_SIZE));
 				const bool moveCloser = (!inLoadingRadius && (!owner->IsMoving() || (am != nullptr && am->aircraftState != AAirMoveType::AIRCRAFT_FLYING)));
 
-				if (outOfRange || moveCloser)
+				if (!handed && (outOfRange || moveCloser))
 					SetGoal(unit->pos, owner->pos, std::min(64.0f, loadRadius));
 
 				if (inLoadingRadius) {
@@ -1852,7 +1854,7 @@ void CMobileCAI::ExecuteLoadUnits(Command& c)
 
 					if (am != nullptr) {
 						// handle air transports differently
-						if (KT1::PickupApi::HandedOver(owner->id, unit->id)) {   // KT1 hook MO10: it waits below, the transport stays put
+						if (handed) {   // KT1 hook MO10
 							wantedPos.x = owner->pos.x;
 							wantedPos.z = owner->pos.z;
 						}
