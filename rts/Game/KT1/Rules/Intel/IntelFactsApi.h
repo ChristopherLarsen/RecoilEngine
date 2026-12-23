@@ -41,7 +41,7 @@ const IntelFactsCore::Cfg* Config();
 // IN5: the unit's one wait. May this kind work now? on: no reason holds it off. While the rule is off nothing waits. Asked from
 // several threads at once only for different units.
 bool Recharge(int unit, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks);
-bool Waits(int unit, Core::Intel::Kind kind);    // the kind was last seen off, or is in the wait
+bool KindSeen(int unit, Core::Intel::Kind kind);    // the kind was seen since the unit was built
 
 } // namespace KT1::IntelFactsApi
 

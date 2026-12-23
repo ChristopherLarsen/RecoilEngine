@@ -101,6 +101,8 @@ public:
 		waits.assign(unitHandler.MaxUnits(), {});
 		live = SwitchMode() == Mode::On ? this : nullptr;
 		SimHooks::AddUnitDeleted("IntelFacts", 0, [this](int id) { if (ValidId(id)) waits[id] = {}; });
+		// PARITY:IN5 a given unit is a new one there, whose intel works at once (lua.nx2 lua/SimUtils.lua:386, defaultcomponents.lua:53-60)
+		SimHooks::AddUnitGiven("IntelFacts", 0, [this](const CUnit* unit, int, int) { if (ValidId(unit->id)) waits[unit->id] = {}; });
 		slots.clear();
 		redraws.clear();
 		const UnitDef* point = unitDefHandler->GetUnitDefByName("spc_vision_point");
@@ -243,7 +245,7 @@ public:
 	bool NativeRecharge(int u, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks) {
 		return ValidId(u) ? waits[u].Step(kind, built, on, frame, ticks) : built && on;
 	}
-	bool NativeWaits(int u, Core::Intel::Kind kind) const { return ValidId(u) && waits[u].Knows(kind); }
+	bool NativeKindSeen(int u, Core::Intel::Kind kind) const { return ValidId(u) && waits[u].Knows(kind); }
 
 private:
 	// ---- circles (the index writes; never in shadow) ----
@@ -798,7 +800,7 @@ const C::Row* RowOf(int slot) { const IntelFacts* r = Native(); return r != null
 bool Recharge(int u, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks) {
 	return IntelFacts::live != nullptr ? IntelFacts::live->NativeRecharge(u, kind, built, on, frame, ticks) : built && on;
 }
-bool Waits(int u, Core::Intel::Kind kind) { return IntelFacts::live != nullptr && IntelFacts::live->NativeWaits(u, kind); }
+bool KindSeen(int u, Core::Intel::Kind kind) { return IntelFacts::live != nullptr && IntelFacts::live->NativeKindSeen(u, kind); }
 const C::Cfg* Config() { const IntelFacts* r = Native(); return r != nullptr ? &r->NativeCfg() : nullptr; }
 } // namespace IntelFactsApi
 

@@ -19,9 +19,13 @@ constexpr uint8_t KINDS_ALL = 63;   // DESIGN: every bit of Kind
 // starts it, or joins the one that runs, and all that joined work again at its end. Any kind that goes off stops it for all: the
 // others stay dark until a later wait runs to its end. A finished unit's kinds work at once.
 // Ours, on purpose: a kind that is off at the end of a wait stays off (the original turns it on, as it never leaves the list).
+// The rules look at a unit in turns, so one event (an upgrade that swaps stealth for a cloak) can show as "on" first and "off" up
+// to one round later: an "off" that soon after the wait's start does not stop it.
 struct UnitWait {
 	static constexpr int IDLE = -1;   // DESIGN: no wait runs
-	uint8_t off = 0, waiting = 0;     // bits of Kind: last seen off; dark until a wait ends
+	static constexpr int ROUND = 12;  // DESIGN: steps, the detection grid (int_values.lua stagger_frames' note), the longest round of looks
+	uint8_t off = 0, live = 0;        // bits of Kind: last seen off, last seen on (neither: not seen since built)
+	uint8_t waiting = 0;              // bits of Kind: seen on, dark until a wait ends
 	int until = IDLE;                 // the frame the running wait ends
 
 	// on: every reason that can switch this kind off is clear. May the kind work at frame now? The same answer when asked again.
@@ -30,13 +34,14 @@ struct UnitWait {
 		if (until != IDLE && now >= until) { waiting = 0; until = IDLE; }
 		if (!built || ticks <= 0) {
 			off &= static_cast<uint8_t>(~bit);
+			live &= static_cast<uint8_t>(~bit);
 			Leave(bit);
 			return built && on;
 		}
 		if (!on) {
-			// the kinds of a unit are asked one after another: one that goes off as another comes back does not stop the new wait
-			if ((off & bit) == 0 && until != now + ticks) until = IDLE;
+			if ((live & bit) != 0 && now - (until - ticks) > ROUND) until = IDLE;   // first seen off: nothing was switched
 			off |= bit;
+			live &= static_cast<uint8_t>(~bit);
 			Leave(bit);
 			return false;
 		}
@@ -45,10 +50,11 @@ struct UnitWait {
 			waiting |= bit;
 			if (until == IDLE) until = now + ticks;
 		}
+		live |= bit;
 		return (waiting & bit) == 0;
 	}
-	constexpr bool Knows(Kind kind) const { return ((off | waiting) & static_cast<uint8_t>(kind)) != 0; }
-	constexpr bool Sound() const { return (off & waiting) == 0 && (off | waiting) <= KINDS_ALL && until >= IDLE && (until == IDLE || waiting != 0); }
+	constexpr bool Knows(Kind kind) const { return ((off | live) & static_cast<uint8_t>(kind)) != 0; }   // seen since built
+	constexpr bool Sound() const { return (off & live) == 0 && (waiting & ~live) == 0 && (off | live) <= KINDS_ALL && until >= IDLE && (until == IDLE || waiting != 0); }
 
 private:
 	constexpr void Leave(uint8_t bit) {

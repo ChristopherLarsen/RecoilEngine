@@ -285,7 +285,7 @@ private:
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
 		const bool powered = !((df.radarStealth || df.sonarStealth || grantStealth) && Unpowered(u->id, f));
 		// PARITY:DS-000229 own stealth waits like every other intel: after its switch, energy, carrier storage or an upgrade
-		const bool own = df.radarStealth || df.sonarStealth || grantStealth || IntelFactsApi::Waits(u->id, Core::Intel::Kind::Stealth);
+		const bool own = df.radarStealth || df.sonarStealth || grantStealth || IntelFactsApi::KindSeen(u->id, Core::Intel::Kind::Stealth);
 		const bool stealthOn = own && IntelFactsApi::Recharge(u->id, Core::Intel::Kind::Stealth, !u->beingBuilt, powered && !u->kt1Stored && (stealth || grantStealth), f, df.reactSteps);
 		const int modes = Visibility::Read(u->modParams);
 		const bool skipOn = modes < 0 && SkipOn();

@@ -78,7 +78,7 @@ KT1_CASE("INTEL-RECHARGE", "DS-000229: whatever switched intel off, it waits its
 	KT1_CHECK(!r(true, true, 270, wait));             // and starts anew, until 330
 	KT1_CHECK(!r(true, true, 329, wait));
 	KT1_CHECK(r(true, true, 330, wait));
-	KT1_CHECK(u.off == 0 && u.waiting == 0 && u.until == UnitWait::IDLE);
+	KT1_CHECK(u.off == 0 && u.Knows(Kind::Sensors) && u.waiting == 0 && u.until == UnitWait::IDLE);
 	KT1_CHECK(!r(true, false, 400, 0) && r(true, true, 401, 0));   // an explicit 0: on at once
 }
 
@@ -99,7 +99,7 @@ KT1_CASE("INTEL-ONE-WAIT", "IN5: a unit has one wait: a kind that goes off stops
 	KT1_CHECK(ask(Kind::Stealth, true, 0) && ask(Kind::ShoreSonar, true, 0) && ask(Kind::Jammer, true, 0));
 	for (const Kind k : {Kind::Stealth, Kind::ShoreSonar}) KT1_CHECK(!ask(k, false, 100));   // the store is empty
 	for (const Kind k : {Kind::Stealth, Kind::ShoreSonar}) KT1_CHECK(!ask(k, true, 200));    // energy: dark until 230
-	KT1_CHECK(!ask(Kind::ShoreSonar, false, 210));                      // it walks ashore: the stealth's wait stops too
+	KT1_CHECK(!ask(Kind::ShoreSonar, false, 215));                      // it walks ashore: the stealth's wait stops too
 	KT1_CHECK(!ask(Kind::Stealth, true, 230) && !ask(Kind::Stealth, true, 5000));
 	KT1_CHECK(ask(Kind::Jammer, true, 5000));                           // a kind that never went off works on
 	KT1_CHECK(!ask(Kind::ShoreSonar, true, 6000));                      // back in the water: a new wait, for both
@@ -113,8 +113,21 @@ KT1_CASE("INTEL-ONE-WAIT-JOIN", "IN5: a kind that comes back during a wait ends 
 	for (const Kind k : {Kind::Cloak, Kind::Fields, Kind::Stealth}) KT1_CHECK(!ask(k, false, 0));
 	KT1_CHECK(!ask(Kind::Cloak, true, 100) && !ask(Kind::Fields, true, 120));
 	KT1_CHECK(ask(Kind::Fields, true, 130) && ask(Kind::Cloak, true, 130) && !ask(Kind::Stealth, false, 130));
-	// two at one moment, asked in either order: the one that goes off does not stop the wait the other starts
+	// two at one event, seen in either order and up to a round apart: the one that goes off does not stop the wait the other starts
 	KT1_CHECK(!ask(Kind::Stealth, true, 200) && !ask(Kind::Cloak, false, 200) && ask(Kind::Stealth, true, 230));
-	KT1_CHECK(!ask(Kind::Stealth, false, 300) && !ask(Kind::Cloak, true, 300) && ask(Kind::Cloak, true, 330));
-	KT1_CHECK(!u.Step(Kind::Stealth, false, true, 340, WAIT) && !u.Knows(Kind::Stealth));
+	KT1_CHECK(!ask(Kind::Cloak, true, 240) && !ask(Kind::Stealth, false, 240 + UnitWait::ROUND) && ask(Kind::Cloak, true, 270));
+	KT1_CHECK(!ask(Kind::Cloak, false, 280) && !ask(Kind::Stealth, true, 280) && ask(Kind::Stealth, true, 310));
+	KT1_CHECK(!ask(Kind::Cloak, true, 320) && !ask(Kind::Stealth, false, 321 + UnitWait::ROUND) && !ask(Kind::Cloak, true, 900));   // later: it stops
+	KT1_CHECK(!ask(Kind::Cloak, false, 901) && !ask(Kind::Stealth, true, 910) && ask(Kind::Stealth, true, 940));
+	KT1_CHECK(!ask(Kind::Stealth, false, 1000) && !ask(Kind::Cloak, true, 1000) && ask(Kind::Cloak, true, 1030));
+	KT1_CHECK(!u.Step(Kind::Stealth, false, true, 1040, WAIT) && !u.Knows(Kind::Stealth));
+}
+
+KT1_CASE("INTEL-ONE-WAIT-SEEN", "IN5: a kind that worked is remembered, so switching it off and on waits; one first seen off stops no wait") {
+	constexpr int WAIT = 30;
+	UnitWait u;
+	KT1_CHECK(!u.Knows(Kind::Stealth) && u.Step(Kind::Stealth, true, true, 0, WAIT) && u.Knows(Kind::Stealth));   // an upgrade's stealth
+	KT1_CHECK(!u.Step(Kind::Stealth, true, false, 50, WAIT) && u.Knows(Kind::Stealth));
+	KT1_CHECK(!u.Step(Kind::Stealth, true, true, 60, WAIT));
+	KT1_CHECK(!u.Step(Kind::Cloak, true, false, 80, WAIT) && u.Step(Kind::Stealth, true, true, 90, WAIT));
 }

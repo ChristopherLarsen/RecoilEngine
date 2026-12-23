@@ -83,9 +83,9 @@ void Put(Writer& w, const Src& s) {
 	for (const Sens& c : s.sens) Put(w, c);
 	w.F32(s.grow); w.Bool(s.defDone);   // v2: appended at the end
 }
-void Put(Writer& w, const Core::Intel::UnitWait& u) { w.U8(u.off); w.U8(u.waiting); w.I32(u.until); }
+void Put(Writer& w, const Core::Intel::UnitWait& u) { w.U8(u.off); w.U8(u.live); w.U8(u.waiting); w.I32(u.until); }
 bool Get(Reader& r, Core::Intel::UnitWait& u) {
-	u.off = r.U8(); u.waiting = r.U8(); u.until = r.I32();
+	u.off = r.U8(); u.live = r.U8(); u.waiting = r.U8(); u.until = r.I32();
 	return r.Ok() && u.Sound();
 }
 bool Get(Reader& r, Src& s, bool ownWaits = false) {   // ownWaits: before v4 each source kept its own two
