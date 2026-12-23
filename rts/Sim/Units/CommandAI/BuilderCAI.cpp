@@ -1224,8 +1224,11 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		}
 		#endif
 
+		// KT1 hook (BP1b): what obstructs a structure's footprint goes first, the nearest to the builder before the farther
+		// ones; the engine's test names whichever blocks the last square it reads
 		CFeature* f = nullptr;
-		CGameHelper::TestUnitBuildSquare(bi, f, owner->allyteam, true);
+		if (!KT1::Placement::ClearsSite(bi.def->id, owner->id, owner->team, bi.pos.x, bi.pos.z, bi.buildFacing, f))
+			CGameHelper::TestUnitBuildSquare(bi, f, owner->allyteam, true);
 
 		if (f != nullptr) {
 			if (!bi.def->isFeature || bi.def->wreckName != f->def->name) {
