@@ -372,7 +372,8 @@ bool LargeLook::Read() {
 }
 
 const FlightClass* LargeLook::ClassOf(const std::string& name) const {
-	static constexpr std::string_view SLOTS = "axyz", LAND = "ABCD", SEA = "EFGH";
+	// DATA: the pack's order of the factions, a y x z (gamedata/fx_stm.lua ClassOf): B and F are the Grey's, C and G the Arachnids'
+	static constexpr std::string_view SLOTS = "ayxz", LAND = "ABCD", SEA = "EFGH";
 	const char slot = SlotOf(name);
 	const size_t i = slot != 0 ? SLOTS.find(slot) : std::string_view::npos;
 	if (i == std::string_view::npos) return nullptr;

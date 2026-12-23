@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Draw/FxFields/LargeLook.h"
 #include "Game/KT1/Draw/FxFields/Strategic.h"
 
 #include <cmath>
@@ -215,4 +216,13 @@ KT1_CASE("STW-LAUNCH-GLOW", "a class without lights of its own keeps the four ol
 	KT1_CHECK(Near(g.ring[1], 0.7f) && Near(g.ring[2], 0.4f) && Near(g.lift[1], 0.75f) && Near(g.lift[2], 0.45f));
 	KT1_CHECK(Near(g.head[1], 0.97f) && Near(g.head[2], 0.92f));
 	KT1_CHECK(g.wait[3] == 1.0f && g.ring[3] == 1.0f && g.lift[3] == 1.0f && g.head[3] == 1.0f);
+}
+
+KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the look's classes stand in the pack's order a, y, x, z") {
+	LargeLook look;
+	for (const char* name: {"A", "B", "C", "D", "E", "F", "G", "H"}) look.classes[name];
+	const auto is = [&](const char* launcher, const char* name) { return look.ClassOf(launcher) == &look.classes.at(name); };
+	KT1_CHECK(is("t3_strike_a", "A") && is("t3_strike_y", "B") && is("t3_strike_x", "C") && is("t3_strike_z", "D"));
+	KT1_CHECK(is("t3_nav_strikesub_a", "E") && is("t3_nav_strikesub_y", "F") && is("t3_nav_strikesub_x", "G") && is("t3_nav_batt_z", "H"));
+	KT1_CHECK(look.ClassOf("nothing") == nullptr);
 }
