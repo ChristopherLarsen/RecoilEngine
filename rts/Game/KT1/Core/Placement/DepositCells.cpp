@@ -61,15 +61,9 @@ void Snap(float x, float z, Half half, float cell, bool fine, float& outX, float
 	outZ = SnapAxis(z, half.z + half.z, grid, up);
 }
 
-int SnapSquares(int size, float place) { return std::max(size, static_cast<int>(place / SQUARE + HALF)); }
-
 float SnapSquareLine(float v, int squares) { return SnapAxis(v, static_cast<float>(std::max(squares, 1)) * SQUARE, SQUARE, false); }
 
-void SnapKind(float x, float z, int xsize, int zsize, float placeX, float placeZ, int facing, float cell, bool fine, float& outX, float& outZ) {
-	if (fine) {
-		xsize = SnapSquares(xsize, placeX);
-		zsize = SnapSquares(zsize, placeZ);
-	}
+void SnapKind(float x, float z, int xsize, int zsize, int facing, float cell, bool fine, float& outX, float& outZ) {
 	Snap(x, z, FootprintHalf(xsize, zsize, facing), cell, fine, outX, outZ);
 }
 
@@ -80,6 +74,12 @@ Rect DepositRect(const Deposit& d, float cell) {
 	}
 	const Half half{static_cast<float>(std::max(1, d.nx)) * cell * HALF, static_cast<float>(std::max(1, d.nz)) * cell * HALF};
 	return Around(d.x, d.z, half);
+}
+
+Deposit OnSquareCentre(const Deposit& deposit, float cell) {
+	const Rect r = DepositRect(deposit, cell);
+	const auto centre = [](float lo, float hi) { return (std::floor((lo + hi) * HALF / SQUARE) + HALF) * SQUARE; };
+	return {centre(r.x1, r.x2), centre(r.z1, r.z2), std::max(1, deposit.nx), std::max(1, deposit.nz)};
 }
 
 int Find(std::span<const Deposit> deposits, const Rect& rect, float cell) {

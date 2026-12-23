@@ -444,13 +444,14 @@ KT1_CASE("BLD-006-CLASH", "a site clashes when its blocking or its skirt overlap
 KT1_CASE("BLD-006-T4-SITES", "the T4 structures' sites: a skirt of 9, 8 or 10 squares round a footprint of 6, 5 or 7; neighbours stand skirt to skirt") {
 	struct Site4 { int footprint, skirt; float at; };
 	// PARITY: XEB2402_unit.bp 85/128, UEB2401_unit.bp 83/119, XAB2307_unit.bp 80/116 (Footprint.SizeX, Physics.SkirtSizeX).
-	// at: where an order at 203 builds: a skirt of an odd count of squares is centred on a square, an even one on a line
-	constexpr Site4 SITES[] = {{6, 9, 204}, {5, 8, 200}, {7, 10, 200}};
+	// at: where an order at 203 builds. PARITY: faf-re sim/STIMap.cpp 3209 to 3217: the footprint snaps, so an odd one is centred on
+	// a square and an even one on a line
+	constexpr Site4 SITES[] = {{6, 9, 200}, {5, 8, 204}, {7, 10, 204}};
 	constexpr float SQUARE = 8, CELL = 16;
 	for (const Site4& s : SITES) {
 		const float skirt = float(s.skirt) * SQUARE;
 		float bx = 0, bz = 0;
-		SnapKind(203, 203, s.footprint, s.footprint, skirt, skirt, 0, CELL, true, bx, bz);
+		SnapKind(203, 203, s.footprint, s.footprint, 0, CELL, true, bx, bz);
 		KT1_CHECK_EQ(bx, s.at);
 		KT1_CHECK_EQ(bz, s.at);
 		const float half = float(s.footprint) * SQUARE / 2;
@@ -584,32 +585,31 @@ KT1_CASE("PLACE-SKIRT-EDGE", "DS-000113: a site whose placement skirt leaves the
 // Issue 282: the rule gives an order again wherever the engine would build elsewhere, so its own centre must be the engine's.
 // Else the order it gives is again "elsewhere": AllowCommand calls itself until "C stack overflow"
 KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPos build a kind at one centre, so no order is given again without end") {
-	struct Case { int xsize, zsize; float placeX, placeZ; };
-	// footprint squares, skirt elmos: radar, land factory, naval factory, hydrocarbon plant, torpedo launcher, extractor, wall, fraction,
-	// T4-FAC-AIR-A, T4-MEGA-Y
-	constexpr Case CASES[] = {{1, 1, 16, 16}, {5, 5, 64, 64}, {6, 8, 72, 88}, {3, 3, 48, 48}, {2, 2, 24, 24}, {2, 2, 16, 16}, {1, 1, 0, 0}, {1, 2, 20, 11},
-		{6, 6, 72, 72}, {7, 7, 80, 80}};
+	struct Case { int xsize, zsize; };
+	// footprint squares: radar, extractor, storage or wall; land factory; naval factory; hydrocarbon plant; torpedo launcher;
+	// uneven; T4-FAC-AIR-A; T4-MEGA-Y
+	constexpr Case CASES[] = {{1, 1}, {5, 5}, {6, 8}, {3, 3}, {2, 2}, {1, 2}, {6, 6}, {7, 7}};
 	constexpr float CELL = 16;
 	for (const Case& c : CASES) {
 		for (int facing = 0; facing < 4; ++facing) {
 			const bool turned = (facing & 1) != 0;
-			const int nx = turned ? SnapSquares(c.zsize, c.placeZ) : SnapSquares(c.xsize, c.placeX);
-			const int nz = turned ? SnapSquares(c.xsize, c.placeX) : SnapSquares(c.zsize, c.placeZ);
+			const int nx = turned ? c.zsize : c.xsize;
+			const int nz = turned ? c.xsize : c.zsize;
 			for (float at = 200; at < 232; at += 1) {
 				const float x = at, z = 431 - at;
 				float bx = 0, bz = 0, again = 0, againZ = 0;
-				SnapKind(x, z, c.xsize, c.zsize, c.placeX, c.placeZ, facing, CELL, true, bx, bz);
+				SnapKind(x, z, c.xsize, c.zsize, facing, CELL, true, bx, bz);
 				KT1_CHECK(bx == SnapSquareLine(x, nx) && bz == SnapSquareLine(z, nz));     // no order is given again
 				KT1_CHECK(bx == SnapSquareLine(bx, nx) && bz == SnapSquareLine(bz, nz));   // and one at the centre stays
-				SnapKind(bx, bz, c.xsize, c.zsize, c.placeX, c.placeZ, facing, CELL, true, again, againZ);
+				SnapKind(bx, bz, c.xsize, c.zsize, facing, CELL, true, again, againZ);
 				KT1_CHECK(again == bx && againZ == bz);
 			}
 		}
 	}
 	float bx = 0, bz = 0;
-	SnapKind(203, 203, 5, 5, 64, 64, 0, CELL, true, bx, bz);   // a land factory: its 8-square skirt sits on square lines
-	KT1_CHECK(bx == 200 && bz == 200);
-	SnapKind(203, 203, 5, 5, 64, 64, 0, CELL, false, bx, bz);  // not a fine kind: the footprint on the build grid, as before
+	SnapKind(203, 203, 5, 5, 0, CELL, true, bx, bz);           // a land factory: its middle square; the 8-square skirt ends on half squares
+	KT1_CHECK(bx == 204 && bz == 204);
+	SnapKind(203, 203, 5, 5, 0, CELL, false, bx, bz);  // not a fine kind: the footprint on the build grid, as before
 	float cx = 0, cz = 0;
 	Snap(203, 203, FootprintHalf(5, 5, 0), CELL, false, cx, cz);
 	KT1_CHECK(bx == cx && bz == cz);
@@ -623,23 +623,49 @@ KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPo
 	v.mapX = v.mapZ = 2048;
 	KT1_CHECK(CheckSite(k, 203, 203, 0, true, v, [](float, float) { return 10.0f; }, [](float, float) { return false; },
 		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz) == Reason::NONE);
-	KT1_CHECK(bx == 200 && bz == 200);
-	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's skirt snap (PlacementRule::OnHydroSite),
-	// not at the footprint snap: a plant (3 squares, skirt 48) at 207 builds at 208, off a deposit [184, 216]
-	const Deposit hydro[] = {Deposit{200, 200, 2, 2}};
+	KT1_CHECK(bx == 204 && bz == 204);
+	// DS-000247: the hydrocarbon check nests the deposit with the footprint at the engine's own snap: a plant (3 squares) builds on
+	// the centre of the deposit or not at all
+	const Deposit hydro[] = {OnSquareCentre(Deposit{200, 200, 2, 2}, CELL)};
 	auto onHydro = [&](float x, float z) {
 		float sx = 0, sz = 0;
-		SnapKind(x, z, 3, 3, 48, 48, 0, CELL, true, sx, sz);
+		SnapKind(x, z, 3, 3, 0, CELL, true, sx, sz);
 		return Find(hydro, Around(sx, sz, FootprintHalf(3, 3, 0)), CELL) >= 0;
 	};
-	auto onHydroFootprint = [&](float x, float z) {   // the old check
-		float sx = 0, sz = 0;
-		Snap(x, z, FootprintHalf(3, 3, 0), CELL, true, sx, sz);
-		return Find(hydro, Around(sx, sz, FootprintHalf(3, 3, 0)), CELL) >= 0;
-	};
-	KT1_CHECK(onHydro(203, 203) && onHydro(200, 200));          // the engine builds at 200: on the deposit
-	KT1_CHECK(!onHydro(207, 207) && !onHydro(216, 216));        // the engine builds at 208 or 216: off it, so no order is accepted
-	KT1_CHECK(onHydroFootprint(207, 207));                      // the footprint snap accepted it: the order the build start refused
+	KT1_CHECK(hydro[0].x == 204 && onHydro(204, 204) && onHydro(201, 207));
+	KT1_CHECK(!onHydro(199, 204) && !onHydro(209, 204));
+}
+
+// PARITY: UEB1103_unit.bp and UEB1105_unit.bp 110 to 118: footprint 1, skirt 2, offset -0.5 for both, so a storage stands flush at every side
+KT1_CASE("BLD-SNAP-DEPOSIT", "a map's deposit stands on a square's centre; one extractor site fits it, and storages stand skirt to skirt around it") {
+	constexpr float CELL = 16, SKIRT = 16;
+	const Deposit small = OnSquareCentre(Deposit{952, 184}, CELL);   // as our maps write one: the centre of a 16-elmo cell
+	KT1_CHECK(small.x == 956 && small.z == 188 && small.nx == 1 && small.nz == 1);
+	const Deposit same = OnSquareCentre(small, CELL);
+	KT1_CHECK(same.x == small.x && same.z == small.z);               // one that stands there stays
+	const Deposit loose = OnSquareCentre(Deposit{945, 190}, CELL);   // no size: the cell that holds the point, as before
+	KT1_CHECK(loose.x == small.x && loose.z == small.z);
+	const Deposit points[] = {small};
+	int fits = 0;
+	for (float x = 930; x < 980; x += 1) {
+		float bx = 0, bz = 0;
+		SnapKind(x, 188, 1, 1, 0, CELL, true, bx, bz);
+		if (Find(points, Around(bx, bz, FootprintHalf(1, 1, 0)), CELL) < 0) continue;
+		++fits;
+		KT1_CHECK(bx == small.x && bz == small.z);
+	}
+	KT1_CHECK_EQ(fits, 7);                                            // PARITY: ties to the even line (faf-re sim/STIMap.cpp 3209 to 3217): both ends of the square go to its neighbours
+	const Rect block = Around(small.x, small.z, FootprintHalf(1, 1, 0)), skirt = Site(small.x, small.z, SKIRT / 2);
+	for (const auto& [dx, dz] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+		float bx = 0, bz = 0;
+		SnapKind(small.x + dx * SKIRT, small.z + dz * SKIRT, 1, 1, 0, CELL, true, bx, bz);
+		KT1_CHECK(bx == small.x + dx * SKIRT && bz == small.z + dz * SKIRT);
+		KT1_CHECK(!SiteClash(Around(bx, bz, FootprintHalf(1, 1, 0)), Site(bx, bz, SKIRT / 2), block, skirt));
+	}
+	// a radar (footprint 1, skirt 2) and a point defence (1, 1) snap alike
+	float rx = 0, rz = 0;
+	SnapKind(1001, 1001, 1, 1, 0, CELL, true, rx, rz);
+	KT1_CHECK(rx == 1004 && rz == 1004);
 }
 
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
