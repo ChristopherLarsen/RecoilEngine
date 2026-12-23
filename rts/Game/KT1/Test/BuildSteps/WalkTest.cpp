@@ -1309,6 +1309,7 @@ namespace {
 struct Captors: Run {
 	float energy = 0;     // drawn so far
 	float mass = 0;       // asked for so far
+	float crowd = 1;      // the share other consumers leave of whatever is asked
 
 	explicit Captors(float second = 0) {
 		auto defs = Defs();
@@ -1336,7 +1337,7 @@ struct Captors: Run {
 		if (world.asked.empty()) return;
 		mass += world.asked[1];
 		const float want = world.asked[2];
-		const float share = income < 0 || want <= income ? 1.0f : income / want;
+		const float share = crowd * (income < 0 || want <= income ? 1.0f : income / want);
 		energy += want * share;
 		walk.Grant(0, share, 3 * i, world);
 	}
@@ -1376,6 +1377,18 @@ KT1_CASE("CMD-006-J", "an empty store with half the income a step needs: a step 
 	const int done = whole.Until(500, 2);
 	KT1_CHECK(done >= 399 && done <= 402);
 	KT1_CHECK(std::fabs(whole.energy - 800) < 0.1f);
+}
+
+KT1_CASE("ECOB-CAPTURE-CROWD", "beside others at 75 % supply each settle pays three quarters of the rest: 10 to 14 settles a step") {
+	Captors r;
+	r.crowd = 0.75f;
+	int first = 0;
+	for (float progress = 0; first < 40 && progress <= 0; ++first) {
+		r.Settle(first);
+		KT1_CHECK(r.walk.CaptureProgress(3, progress));
+	}
+	KT1_CHECK(first >= 10 && first <= 14);   // CEconomy.cpp:458-459, CUnitCaptureTask.cpp:465
+	KT1_CHECK(std::fabs(r.energy - 4) < 1e-3f);
 }
 
 KT1_CASE("CMD-006-K", "a paused builder asks for nothing and gains nothing, then goes on from the same fraction") {

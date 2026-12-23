@@ -82,6 +82,13 @@ public:
 	}
 	static float GetPosSpeedMod(const MoveDef& moveDef, unsigned squareIndex);
 
+	// supcom (parity rows MO5a, MO12): GetPosSpeedMod for a unit whose centre is in this square: 0 unless all the squares under
+	// its class's path cells are open to it (deep enough for a ship, not too steep or deep for a giant on land). For tests of the centre square only; a loop over the footprint keeps GetPosSpeedMod.
+	static float GetPathSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare);
+	static float GetPathSpeedMod(const MoveDef& moveDef, const float3& pos) {
+		return (GetPathSpeedMod(moveDef, pos.x / SQUARE_SIZE, pos.z / SQUARE_SIZE));
+	}
+
 	// supcom (DS-000255): the slope a class sees in a square; above moveDef.maxSlope the square is blocked
 	static float ClassSlope(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare);
 	static float ClassSlope(const MoveDef& moveDef, const float3& pos);
@@ -151,7 +158,7 @@ public:
 /* Check if a given square-position is accessible by the MoveDef footprint. */
 inline CMoveMath::BlockType CMoveMath::IsBlocked(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread)
 {
-	if (GetPosSpeedMod(moveDef, xSquare, zSquare) == 0.0f)
+	if (GetPathSpeedMod(moveDef, xSquare, zSquare) == 0.0f)
 		return BLOCK_IMPASSABLE;
 
 	return (IsBlockedNoSpeedModCheck(moveDef, xSquare, zSquare, collider, thread));

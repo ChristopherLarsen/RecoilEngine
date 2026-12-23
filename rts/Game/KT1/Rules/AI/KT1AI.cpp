@@ -30,6 +30,7 @@
 #include "Game/KT1/Core/AI/AiBrain.h"
 #include "Game/KT1/Core/AI/AiCodes.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/MockPlayers.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
@@ -155,12 +156,12 @@ private:
 		const auto v = MatchFacts::Given("ai_replacement");
 		return v == "1" || v == "true";
 	}
-	// the armies this opponent plays, ascending: by its name, or, for demos, by mod option
+	// the armies this opponent plays, ascending: by its name, or, for demos and the stress harness, by mod option
 	static std::vector<int> Armies() {
 		const std::vector<int> asked = CA::OptionNumbers(MatchFacts::Option("ai_teams"));
 		std::vector<int> out;
 		for (int t = 0; t < teamHandler.ActiveTeams(); ++t)
-			if (Named(t) || std::find(asked.begin(), asked.end(), t) != asked.end()) out.push_back(t);
+			if (Named(t) || MockPlayers::Plays(t) || std::find(asked.begin(), asked.end(), t) != asked.end()) out.push_back(t);
 		return out;
 	}
 	static bool Named(int team) {   // Spring.GetTeamLuaAI

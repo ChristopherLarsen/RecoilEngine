@@ -279,6 +279,22 @@ inline TaskPlan PlanTask(bool active, bool first, bool paused, bool sameTag, boo
 	return {active && !retained, ready && !retained, ready};
 }
 
+// PARITY:faf-re Sim.cpp:2978-2981 (OR4c, OR4d): while a command unit fits or removes an upgrade, also paused, it refuses
+// every player's order that would clear its queue; only Stop does. Orders that never clear a queue (switches, a pause, edits
+// of the queue) pass. An upgrade that still waits behind another order protects nothing: no task runs yet.
+constexpr bool ClearsQueue(int32_t cmd) {
+	constexpr int32_t ENGINE[] = {10, 15, 16, 20, 21, 25, 40, 75, 76, 80, 81, 90, 105, 110, 125, 130};   // DESIGN: the engine's order ids, move to capture
+	constexpr int32_t OURS[] = {39260, 39402, 39404, 39406, 39410, 39500, 39501, 39510, 39511, 39520, 39570};   // DESIGN: Core/Orders/OrderTypes.h and the rules' own ids
+	constexpr int32_t UPGRADES = 39200, UPGRADES_END = 39260;   // DESIGN: Abilities::INSTALL up to TELEPORT
+	if (cmd < 0 || (cmd > UPGRADES && cmd < UPGRADES_END)) return true;
+	for (const int32_t id : ENGINE) if (id == cmd) return true;
+	for (const int32_t id : OURS) if (id == cmd) return true;
+	return false;
+}
+inline bool UpgradeHolds(const std::optional<TaskNow>& task, int32_t cmd, bool shift) {
+	return task && static_cast<Task>(task->kind) != Task::Teleport && !shift && ClearsQueue(cmd);
+}
+
 // 10-096: the engineering suite's tab: base is 0, ENG2 1, ENG3 2 (the higher suite's tab includes the lower's)
 inline int SuiteTab(bool eng2, bool eng3) { return eng3 ? 2 : eng2 ? 1 : 0; }
 // 10-096: a build target's tab needs the suite to reach it: 0 always, 1 ENG2, 2 ENG3 (the menu's tabs)
@@ -293,7 +309,9 @@ inline int ReachTab(int installed, std::span<const int> steps) {
 	}
 	return tab;
 }
-bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading = false);   // DS-000126: a running (unpaused) command-unit upgrade takes it too
+// DS-000126: a running (unpaused) command-unit upgrade takes it too; so does a finished unit short of its full health
+// (PARITY:IAiCommandDispatchImpl.cpp:705-707, OR9d)
+bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction, bool upgrading = false, bool damaged = false);
 // PARITY: a deputy sacrifices only while the upgrade that grants the order (its def's gate) is installed; no gate: always
 bool SacrificeOpen(const State& s, int32_t unit, const std::string& gate);
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice

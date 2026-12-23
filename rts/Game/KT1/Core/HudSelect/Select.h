@@ -13,6 +13,10 @@
 
 namespace KT1::Core::HudSelect {
 
+// PARITY:faf-re UserUnit.cpp:2669-2675 (OR6a): a unit still being built cannot be selected, unless it is a factory or
+// takes orders while it is built (customParams ord_queue_unbuilt). A drone carrier is no factory in the original.
+inline bool UnfinishedSelectable(bool factory, bool carrier, bool queues) { return queues || (factory && !carrier); }
+
 using Units = std::vector<int>;
 
 // Quiet scripted changes name the actual resulting selection. If a player
@@ -118,7 +122,7 @@ Units Boxable(const Units& list, bool shift, EligibleRank rank) {
 	return out;
 }
 
-// REQ UI-HANDOFF v7 UI-104: only a mixed, non-box selection loses low-priority units.
+// PARITY:gamemain.lua DeselectSelens (OR6b): only a mixed selection loses low-priority units.
 template<class Low>
 Units NonBox(const Units& list, Low low) {
 	Units keep;

@@ -417,7 +417,7 @@ void CSelectedUnitsHandler::AddUnit(CUnit* unit)
 	if (trans != nullptr && trans->unitDef->IsTransportUnit() && !trans->unitDef->isFirePlatform && !SupComSelect::CarriedSelectable(unit)) // supcom
 		return;
 
-	if (unit->noSelect)
+	if (unit->noSelect || SupComSelect::UnfinishedHidden(unit)) // supcom
 		return;
 
 	if (selectedUnits.insert(unit->id).second) {

@@ -513,6 +513,8 @@ static bool KT1NotExclusive(const WeaponDef* def)
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (kt1Kamikaze && owner != nullptr && owner->unitDef->canKamikaze)   // KT1: its trigger is CUnit::KT1UpdateKamikaze
+		return false;
 	if (kt1Off || !Kt1ModeOn())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon never fires
 		return false;
 

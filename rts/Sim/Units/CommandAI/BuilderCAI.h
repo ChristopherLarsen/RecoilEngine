@@ -34,6 +34,7 @@ public:
 
 	void FinishCommand();
 	void InterruptWork();   // KT1 10-057: accepted edits that replace the active order
+	bool KT1Producing();    // KT1 hook: SPC-015, a mobile factory with a product to make
 	void GiveCommandReal(const Command& c, bool fromSynced = true);
 	void BuggerOff(const float3& pos, float radius);
 	bool TargetInterceptable(const CUnit* unit, float uspeed);
@@ -102,9 +103,16 @@ private:
 
 	bool MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed = false);
 	bool MoveInBuildRange(const float3& pos, float radius, const bool checkMoveTypeForFailed = false);
-	bool KT1StandWalk(float objRadius);
+	bool KT1StandWalk(const UnitDef* def, const float3& pos, int facing, float objRadius, bool clear);
 	bool KT1WorkOrder(const Command& c, bool& outOfRange) const;
 	bool KT1PausedUpdate();   // KT1 hook: DS-000202
+	// KT1 hook (SPC-015 R1): a mobile factory's products stand behind its other orders and are made beside them
+	bool KT1MobileFactory();
+	bool KT1Product(const Command& c) const;
+	CCommandQueue::iterator KT1NextProduct();
+	void KT1OrdersFirst();
+	void KT1BuildBeside();
+	void KT1GiveMobileFactory(const Command& c, bool fromSynced);
 
 	bool IsBuildPosBlocked(const BuildInfo& bi, const CUnit** nanoFrame) const;
 	bool IsBuildPosBlocked(const BuildInfo& bi) const {
@@ -158,7 +166,11 @@ private:
 	int kt1StandState = 0;
 	int kt1StandFrame = 0;
 	int kt1StandTries = 0;
+	int kt1StandUnit = -1;   // the unit a repair order walks up to (its factory when that is guarded)
 	bool kt1PauseLifted = false;   // DS-000202: this update runs the order behind the pause
+
+	int kt1Mobile = -1;            // KT1MobileFactory's answer; -1: not asked since the start or a load
+	bool kt1KeepProduct = false;   // an order for the vehicle is being taken: the product in the making goes on
 
 	bool range3D;
 };

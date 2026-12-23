@@ -71,7 +71,16 @@ struct FakeWorld : TimedWorld {
 	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
 	struct FeatHit { float x, z, r, damage; int32_t attacker; };
 	std::vector<FeatHit> featureHits;
-	void DamageFeaturesInCylinder(float x, float z, float r, float d, int32_t a) override { featureHits.push_back({x, z, r, d, a}); }
+	void DamageFeaturesInBlast(const float (&p)[3], float r, float d, int32_t a) override { featureHits.push_back({p[0], p[2], r, d, a}); }
+	void UnitsInBlast(const float (&p)[3], float r, std::vector<int32_t>& out) override {   // as Doors::InBlast: touched by the body, a ball here
+		if (!bodies) { TimedWorld::UnitsInBlast(p, r, out); return; }
+		for (auto it = units.rbegin(); it != units.rend(); ++it) {
+			const FakeUnit& u = it->second;
+			const float dx = u.pos[0] - p[0], dy = u.pos[1] - p[1], dz = u.pos[2] - p[2];
+			if (std::sqrt(dx * dx + dy * dy + dz * dz) - u.radius <= r) out.push_back(it->first);
+		}
+	}
+	bool bodies = false;
 	bool DamageActive() override { return damageLive; }
 	float ArmourMult(int32_t def, const char* type) override {
 		armourTypes.push_back(type != nullptr ? type : "");
@@ -129,11 +138,11 @@ KT1_CASE("TMR-CRUSH-ROSTER", "generated units match built-in foot and tread rule
 	for (const auto& row : config.footfalls) {
 		KT1_CHECK(row.Matches(row.unit_code, false));
 		KT1_CHECK(!row.Matches(row.roster_code, false));
-		KT1_CHECK(!row.Matches("T4-LAND-MEGA-B-X", true));
+		KT1_CHECK(!row.Matches("T4-LAND-MEGA-X", true));   // URL0401 has no footfall weapon
 		KT1_CHECK(!row.Matches("T4-LAND-MEGA-A", true));
 	}
 	KT1_CHECK(config.footfalls.at(0).unit_code == "UAL0401" && config.footfalls.at(0).Matches("T4-LAND-MEGA-Y", true));
-	KT1_CHECK(config.footfalls.at(1).unit_code == "URL0402" && config.footfalls.at(1).Matches("T4-LAND-MEGA-X", true));
+	KT1_CHECK(config.footfalls.at(1).unit_code == "URL0402" && config.footfalls.at(1).Matches("T4-LAND-MEGA-B-X", true));
 	KT1_CHECK(config.footfalls.at(0).amount == 3500.0f && config.footfalls.at(1).amount == 1500.0f && config.footfalls.at(2).amount == 2500.0f);
 	KT1_CHECK(config.footfalls.at(3).amount == 3500.0f && config.footfalls.at(0).radius_mu == 1.0f);
 	KT1_CHECK(config.footfalls.at(2).unit_code == "XRL0403" && config.footfalls.at(2).Matches("T4-LAND-MEGA-C-X", true));
@@ -144,7 +153,7 @@ KT1_CASE("TMR-CRUSH-ROSTER", "generated units match built-in foot and tread rule
 	KT1_CHECK(!tread.Matches("T4-LAND-MEGA-A", false));
 	KT1_CHECK(tread.amount == 400.0f && tread.radius_mu == 1.2f && tread.pulse_s == 0.5f);
 	const FootfallConfig explicitRow{"URL0402", 80, 1, 2};
-	KT1_CHECK(!explicitRow.Matches("T4-LAND-MEGA-X", true));
+	KT1_CHECK(!explicitRow.Matches("T4-LAND-MEGA-B-X", true));
 	KT1_CHECK(!explicitRow.Matches("", true));
 }
 
@@ -220,7 +229,7 @@ KT1_CASE("TMR-FOOTFALL-2", "at the footfall: the walker itself, allies, the air,
 	KT1_CHECK_EQ(Hits(f.world, 8), 0);
 	KT1_CHECK_EQ(Hits(f.world, 9), 0);
 	KT1_CHECK(!f.world.armourTypes.empty());
-	KT1_CHECK(f.world.armourTypes.back() == "ExperimentalFootfall");
+	KT1_CHECK(f.world.armourTypes.back() == "quake");
 }
 
 KT1_CASE("TMR-FOOTFALL-3", "a walker that is no footfaller never fires, and a destroyed footfaller stops firing at once") {
@@ -281,7 +290,21 @@ KT1_CASE("TMR-FOOTFALL-5", "while the Damage rule is not live the footfall stand
 	KT1_CHECK_EQ(Hits(f.world, 2), 0);       // its foot passed while gated
 	KT1_CHECK_EQ(static_cast<int>(f.world.damaged.size()), 1);
 	KT1_CHECK(!f.world.armourTypes.empty());
-	KT1_CHECK(f.world.armourTypes.back() == "ExperimentalFootfall");
+	KT1_CHECK(f.world.armourTypes.back() == "quake");
+}
+
+KT1_CASE("TMR-FOOTFALL-BODY", "a foot hits whatever its sphere touches with its body, not only what has its centre in it (moho/sim/CDamage.cpp:855-863)") {
+	Fixture f;
+	f.world.bodies = true;
+	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;
+	f.Add(1, w);
+	FakeUnit house = At(10, -56, 2); house.radius = 40; f.Add(2, house);    // its side is on the foot's edge at (10, -6)
+	FakeUnit beside = At(10, -57, 2); beside.radius = 40; f.Add(3, beside);  // one further
+	int32_t step = 0;
+	f.Run(step);
+	f.MoveTo(1, 10, step);
+	KT1_CHECK_EQ(Hits(f.world, 2), 1);
+	KT1_CHECK_EQ(Hits(f.world, 3), 0);
 }
 
 KT1_CASE("TMR-FOOTFALL-SAVE", "DS-000256: a save keeps each footfaller's last position, travel and side, so the next foot lands at the step and on the side of the unbroken walk") {

@@ -44,6 +44,7 @@ public:
 	void GiveCommand(const Command& c, int playerNum, bool fromSynced       , bool fromLua); // net,Lua
 
 	void ClearTargetLock(const Command& fc);
+	const CWeapon* KT1GroundWeapon(const float3& point) const;   // KT1 hook: OR4a, the weapon whose tries count
 	void WeaponFired(CWeapon* weapon, const bool searchForNewTarget, bool raiseEvent = true);
 
 	virtual bool CanWeaponAutoTarget(const CWeapon* weapon) const { return true; }
@@ -130,8 +131,9 @@ public:
 	bool targetDied;
 	bool repeatOrders;
 	bool kt1RemovingFront = false; // KT1 hook: 11-028 consumed by the current FinishCommand only
+	bool kt1GroundDone = false;    // KT1 hook: OR4a, consumed by the current FinishCommand only
 	int lastSelectedCommandPage;
-	int kt1GroundShots = 0;          // KT1 hook DS-000032: primary-weapon salvos at the front ground attack
+	int kt1GroundShots = 0;          // KT1 hook DS-000032: KT1GroundWeapon's salvos at the front ground attack
 	unsigned kt1GroundShotsTag = 0;  // the front order those shots count for
 	int inCommand;
 	float3 KT1PatrolAnchor(bool shift) const; // KT1 hook: where a new patrol starts (queue tail with shift, else here)   // public: KT1Formations calls it

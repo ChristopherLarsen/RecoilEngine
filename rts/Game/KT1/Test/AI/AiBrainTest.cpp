@@ -870,7 +870,7 @@ KT1_CASE("AI-NAV-GROUP-DIVES", "MOV-011 v5: a naval group's submersibles that ar
 	KT1_CHECK(w.given.size() == 4 && b.state.teams[0].navPool.empty());
 	if (w.given.size() == 4) {
 		KT1_CHECK(w.given[0].unit == 6 && w.given[0].cmd == KT1::Core::Orders::CUSTOM_DIVE);
-		KT1_CHECK(w.given[0].params == std::vector<float>{1.0f} && w.given[0].opts == 0);
+		KT1_CHECK(w.given[0].params == std::vector<float>{1.0f} && w.given[0].opts == OPT_SHIFT);
 		for (size_t i = 1; i < 4; ++i) KT1_CHECK(w.given[i].unit == static_cast<int>(i) + 5 && w.given[i].cmd == CMD_FIGHT);
 	}
 }

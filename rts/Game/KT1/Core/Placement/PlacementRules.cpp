@@ -70,16 +70,6 @@ bool RedirectQueuedBuild(int def, const Rect& block, const Rect& place, int fram
 	return building < 0 && def == frameDef && SiteClash(block, place, frameBlock, framePlace) && !SameBuildSite(def, block, frameDef, frameBlock);
 }
 
-float ConstructionRadius(Half half, float dx, float dz, float dy, float modelRadius) {
-	// The engine compares centre distance with work reach + radius. Subtracting the distance to the
-	// rectangle gives the radius for that comparison, including corners and the builder's 3D range mode.
-	const float x = std::max(std::fabs(dx) - half.x, 0.0f);
-	const float z = std::max(std::fabs(dz) - half.z, 0.0f);
-	const float centre = std::sqrt(dx * dx + dy * dy + dz * dz);
-	const float nearest = std::sqrt(x * x + dy * dy + z * z);
-	return std::max(modelRadius, centre - nearest);
-}
-
 float FreeWidth(const Rect& a, const Rect& b, int axis) {
 	const float alo = axis == 0 ? a.x1 : a.z1, ahi = axis == 0 ? a.x2 : a.z2;
 	const float blo = axis == 0 ? b.x1 : b.z1, bhi = axis == 0 ? b.x2 : b.z2;

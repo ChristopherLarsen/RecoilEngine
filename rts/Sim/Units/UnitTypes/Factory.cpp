@@ -357,6 +357,13 @@ void CFactory::FinishBuild(CUnit* buildee) {
 
 
 
+void CFactory::KT1SendOff(CUnit* unit)
+{
+	AssignBuildeeOrders(unit);
+	eventHandler.UnitFromFactory(unit, this, false);
+}
+
+
 unsigned int CFactory::QueueBuild(const UnitDef* buildeeDef, const Command& buildCmd)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

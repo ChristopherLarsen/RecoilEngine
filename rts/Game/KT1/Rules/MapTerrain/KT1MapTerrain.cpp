@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <span>
+#include <vector>
 
 namespace KT1 {
 namespace {
@@ -93,7 +94,9 @@ public:
 				c.Write([]() { PlaceWrecks(); });
 			}
 		});
-		AllowChain::AddCommand(NAME, 0, [this](const CUnit*, const Command& c, int, bool fromSynced, bool, Faked) {
+		AllowChain::AddCommand(NAME, 0, [this](const CUnit*, const Command& c, int player, bool fromSynced, bool fromLua, Faked) {
+			// a player's order reaches the unit as synced too: told apart by its player, and by not coming from a script
+			if (player >= 0 && !fromLua) return PlayerAllowed(c);
 			return fromSynced || Allowed(c);
 		});
 	}
@@ -135,6 +138,13 @@ private:
 	}
 
 	bool Bounded() const { return play[2] > play[0] && play[3] > play[1]; }
+
+	bool PlayerAllowed(const Command& c) const {
+		if (!Bounded()) return true;
+		std::vector<float> params;
+		for (int i = 0; i < c.GetNumParams(); ++i) params.push_back(c.GetParam(i));
+		return Core::TerrainTypes::PlayerOrderInside({true, play[0], play[1], play[2], play[3]}, c.GetID(), params);
+	}
 
 	// the gate decision itself is Core::TerrainTypes::OrderAllowed (tested engine-free); this only hands it the
 	// command's id and position (params are x, y, z, read only when there are 3) and the playable rectangle

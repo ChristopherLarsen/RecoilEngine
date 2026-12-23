@@ -18,6 +18,7 @@ namespace {
 constexpr float ROUND = 0.5f;                    // DESIGN: seconds to steps rounds half up (cmb_stun: floor(s * FPS + 0.5))
 constexpr const char* CLEAR_PARALYZE = "clear_paralyze";
 constexpr const char* STUN_ROW = "stun";
+constexpr const char* FOOT_DAMAGE = "quake";   // the damage type of feet and wheels in the armour table (cmb_roster.toml)
 
 int32_t Steps(float seconds, int32_t sps) {
 	return static_cast<int32_t>(std::floor(seconds * static_cast<float>(sps) + ROUND));
@@ -124,7 +125,7 @@ TimedParams MakeTimedParams(const TimedRulesConfig& c, int32_t stepsPerSecond) {
 	p.crushContactPad = c.crush_contact_pad;
 	p.crushQueryPad = c.crush_query_pad;
 	p.crushMoveThreshold = c.crush_move_threshold;
-	p.pulse = MakeStunPulse(p.stepsPerSecond, c.elmos_per_mu);
+	p.pulse = MakeStunPulse(p.stepsPerSecond);
 	return p;
 }
 
@@ -278,7 +279,9 @@ void SetPulse(TimedState& state, int32_t unit, bool on) {
 
 namespace {
 bool PulseTarget(const TimedContext& cx, int32_t team, int32_t u, TimedWorld& world) {
-	return Enemy(team, u, world) && Passes(cx.defs, cx.defs.pulse, world.UnitDef(u)) && !world.InAirLayer(u);
+	const int32_t d = world.UnitDef(u);
+	if (d >= 0 && d < static_cast<int32_t>(cx.defs.units.size()) && cx.defs.units[d].pulseImmune) return false;
+	return Enemy(team, u, world) && Passes(cx.defs, cx.defs.pulse, d) && !world.InAirLayer(u);
 }
 
 // one slice: every eligible unprotected enemy within its radius of the unit's centre, stunned and then protected
@@ -286,18 +289,19 @@ void PulseSlice(TimedState& state, const TimedContext& cx, const ActivePulse& p,
 	const StunPulseConfig& c = cx.params.pulse;
 	float pos[3];
 	if (!world.MidPosition(p.unit, pos)) return;
+	const float reach = world.PulseReach(p.unit);
 	std::vector<int32_t> list;
-	world.UnitsInSphere(pos, SliceRadius(c, p.slice) + cx.params.stunAreaPad, list);
+	world.UnitsInSphere(pos, SliceRadius(c, reach, p.slice) + cx.params.stunAreaPad, list);
 	std::sort(list.begin(), list.end());
 	StunEntry e = cx.defs.pulse;
 	e.seconds = SliceSeconds(c, p.slice);
 	e.steps = static_cast<int32_t>(std::floor(e.seconds * static_cast<float>(cx.params.stepsPerSecond) + 0.5f));
-	e.radius = SliceRadius(c, p.slice);
+	e.radius = SliceRadius(c, reach, p.slice);
 	for (int32_t u : list) {
 		float m[3];
 		const DenseIndex::Slot us = state.units.index.SlotOf(u);
 		const int32_t guard = us != DenseIndex::NONE ? state.pulseProtected[us] : 0;
-		if (!world.MidPosition(u, m) || !SliceHits(c, p.slice, Dist2(m, pos), step, guard)) continue;
+		if (!world.MidPosition(u, m) || !SliceHits(c, reach, p.slice, Dist2(m, pos), step, guard)) continue;
 		if (!PulseTarget(cx, p.team, u, world)) continue;
 		Stun(state, cx, u, e, NONE, step, world);
 		if (us != DenseIndex::NONE) state.pulseProtected[us] = p.fireStep + c.protectSteps;   // counted from the firing
@@ -314,10 +318,11 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 		const int32_t team = world.UnitTeam(unit);
 		float pos[3];
 		if (team == NONE || !world.MidPosition(unit, pos)) continue;
+		const float reach = world.PulseReach(unit);
 		list.clear();
-		world.UnitsInSphere(pos, PulseReach(c) + cx.params.stunAreaPad, list);
+		world.UnitsInSphere(pos, reach + cx.params.stunAreaPad, list);
 		std::sort(list.begin(), list.end());
-		const float r2 = PulseReach(c) * PulseReach(c);
+		const float r2 = reach * reach;
 		bool any = false;
 		for (int32_t u : list) {
 			float m[3];
@@ -512,10 +517,27 @@ void RunCrush(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& wo
 
 // ---- footfall damage (REQ CMB-017 v2, SPC-014 R4) ----
 
+// a foot or a wheel comes down at `at`: whatever touches the sphere with its body takes the whole amount, enemies only (a
+// neutral counts as one), the giants' armour none, wrecks without armour. PARITY: lua/sim/Unit.lua:3584-3598 (feet),
+// moho/sim/CDamage.cpp:855-863, 893-900 (touching, no falloff), lua/armordefinition.lua:83-89
+static void HurtUnder(int32_t giant, const float (&at)[3], float radius, float amount, const TimedContext& cx, TimedWorld& world) {
+	if (!world.ValidUnit(giant) || world.DeadUnit(giant)) return;   // an earlier foot's victim took it along
+	world.DamageFeaturesInBlast(at, radius, amount, giant);
+	const int32_t team = world.UnitTeam(giant);
+	std::vector<int32_t> list;
+	world.UnitsInBlast(at, radius, list);
+	std::sort(list.begin(), list.end());
+	for (const int32_t victim : list) {
+		if (victim == giant || !world.ValidUnit(victim) || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
+		if (!Enemy(team, victim, world)) continue;
+		const float damage = amount * world.ArmourMult(world.UnitDef(victim), FOOT_DAMAGE);
+		if (damage > 0) world.DamageUnit(victim, damage, giant);
+	}
+}
+
 void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& world) {
 	const TimedParams& p = cx.params;
 	std::vector<int32_t> ids(state.footfallers.begin(), state.footfallers.end());   // a footfaller destroyed meanwhile is skipped
-	std::vector<int32_t> list;
 	for (int32_t u : ids) {
 		if (!state.footfallers.Contains(u) || !world.ValidUnit(u) || world.DeadUnit(u)) continue;
 		const int32_t def = world.UnitDef(u);
@@ -560,20 +582,7 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 		const float off = static_cast<float>(side) * 0.6f * ud.footfallRadiusElmos;   // DESIGN: the foot beside the body
 		const float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
 		if (!world.DamageActive()) continue;   // DamageApi answers the neutral 1.0 while its rule is off, which would silently break the Experimental armour immunity (§2): the footfall stands down with Damage instead
-		world.DamageFeaturesInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, ud.footfallAmount, u);   // wrecks under the foot, no armour (features have none)
-		const int32_t team = world.UnitTeam(u);
-		list.clear();
-		world.UnitsInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, list);   // XZ candidates by base position: a sphere query pre-filters by mid-position height and would drop the victim under the foot
-		std::sort(list.begin(), list.end());
-		const float r2 = ud.footfallRadiusElmos * ud.footfallRadiusElmos;
-		for (int32_t victim : list) {
-			if (victim == u || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
-			if (!Enemy(team, victim, world)) continue;   // DamageFriendly=false: allies spared, neutral counts as an enemy
-			float b[3];
-			if (!world.Position(victim, b) || Dist2(b, foot) > r2) continue;   // the victim's base Position against the foot (the original DamageArea's GetPosition, as RunCrush), the edge inside, no falloff; MidPosition is the unit's centre, a radius above its base, and the 8.4-elmo footfall sphere would miss a ground victim under the foot on that alone
-			const float damage = ud.footfallAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
-			if (damage > 0) world.DamageUnit(victim, damage, u);
-		}
+		HurtUnder(u, foot, ud.footfallRadiusElmos, ud.footfallAmount, cx, world);
 	}
 }
 
@@ -582,7 +591,6 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
 	const TimedParams& p = cx.params;
 	std::vector<int32_t> ids(state.treadCrushers.begin(), state.treadCrushers.end());   // a tread crusher destroyed meanwhile is skipped
-	std::vector<int32_t> list;
 	for (int32_t u : ids) {
 		if (!state.treadCrushers.Contains(u) || !world.ValidUnit(u) || world.DeadUnit(u)) continue;
 		const int32_t def = world.UnitDef(u);
@@ -610,24 +618,8 @@ void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, Time
 			{pos[0] + hx * off + hz * off, pos[1], pos[2] + hz * off - hx * off},
 			{pos[0] - hx * off - hz * off, pos[1], pos[2] - hz * off + hx * off},
 			{pos[0] - hx * off + hz * off, pos[1], pos[2] - hz * off - hx * off}};
-		for (const float (&pt)[3] : points) world.DamageFeaturesInCylinder(pt[0], pt[2], ud.treadRadiusElmos, ud.treadAmount, u);   // the original's DamageArea per wheel bone: a wreck under two wheels takes two hits
-		const int32_t team = world.UnitTeam(u);
-		list.clear();
-		world.UnitsInCylinder(pos[0], pos[2], ud.treadRadiusElmos + off * std::sqrt(2.0f), list);   // one query at the centre: every corner point lies within it
-		std::sort(list.begin(), list.end());
-		const float r2 = ud.treadRadiusElmos * ud.treadRadiusElmos;
-		for (int32_t victim : list) {
-			if (victim == u || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
-			if (!Enemy(team, victim, world)) continue;   // friendly damage off: allies (and itself) spared, neutral counts as an enemy
-			float b[3];
-			if (!world.Position(victim, b)) continue;
-			bool inside = false;
-			for (const float (&pt)[3] : points)   // at most one hit per victim per pulse, however many points cover it
-				if (Dist2(b, pt) <= r2) { inside = true; break; }   // the victim's base Position (as RunFootfall), the edge inside, no falloff
-			if (!inside) continue;
-			const float damage = ud.treadAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
-			if (damage > 0) world.DamageUnit(victim, damage, u);
-		}
+		// PARITY: lua/defaultcomponents.lua:417-452 one area damage per wheel: what two wheels touch takes two hits
+		for (const float (&pt)[3] : points) HurtUnder(u, pt, ud.treadRadiusElmos, ud.treadAmount, cx, world);
 	}
 }
 

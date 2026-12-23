@@ -3,6 +3,7 @@
 //
 // Unit data:  customParams kt1_orbitbase_child = the child's unit def name (a factory def)
 // Switch:     mod option kt1_orbitbase (default on; nothing happens without such a def)
+// A finished base seen for the first time gets a finished child, free, sent off as a factory sends its product.
 // Each step, for each finished base: the unit it is building of its child def becomes its child; with no living child and
 // an empty queue it orders one built (the factory then sends it to its rally point, as any factory does). The base's death
 // kills the child; the base given to another army gives the child too.
@@ -82,6 +83,7 @@ public:
 		SimHooks::AddUnitGiven(NAME, 0, [this](const CUnit* u, int, int newTeam) {
 			const int32_t c = state.Of(u->id);
 			if (c != OB::NONE) handed.push_back({c, newTeam});
+			else state.Gone(u->id);   // PARITY: XEB2402_Script.lua:79-81: with its satellite lost, a captured base opens again as a new one
 		});
 	}
 
@@ -99,6 +101,10 @@ public:
 			CUnit* u = unitHandler.GetUnit(id);
 			const int cd = childDef[u->unitDef->id];
 			const CFactory* fac = dynamic_cast<const CFactory*>(u);
+			if (state.First(id) && (fac == nullptr || fac->curBuild == nullptr)) {
+				Gift(*u, cd);
+				continue;
+			}
 			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) state.Adopt(id, fac->curBuild->id);
 			const bool alive = Doors::Living(state.Of(id)) != nullptr;
 			const bool idle = (fac == nullptr || fac->curBuild == nullptr) && u->commandAI != nullptr && u->commandAI->commandQue.empty();
@@ -111,6 +117,14 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == OB::SAVE_VERSION && state.Load(in); }
 
 private:
+	// the free first child; refused (the unit cap, a stopped match): asked again next step
+	void Gift(CUnit& base, int def) {
+		CUnit* c = Doors::Create(unitDefHandler->GetUnitDefByID(def), base.pos.x, base.pos.y, base.pos.z, base.buildFacing, base.team);
+		if (c == nullptr) return;
+		state.Adopt(base.id, c->id);
+		if (auto* fac = dynamic_cast<CFactory*>(&base)) fac->KT1SendOff(c);
+	}
+
 	OB::State state;
 	std::vector<int> childDef;                    // per def id: its child's def id (0: not a base)
 	bool any = false;

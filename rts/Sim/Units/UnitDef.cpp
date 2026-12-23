@@ -509,8 +509,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 
 	highTrajectoryType = udTable.GetInt("highTrajectory", 0);
 
-	// we count 3d distance while ta count 2d distance so increase slightly
-	kamikazeDist = udTable.GetFloat("kamikazeDistance", -25.0f) + 25.0f;
+	kamikazeDist = udTable.GetFloat("kamikazeDistance", 0.0f);   // KT1: as given, on the flat (Core/Lifecycle/Detonator.h)
 	kamikazeUseLOS = udTable.GetBool("kamikazeUseLOS", false);
 
 	showNanoFrame = udTable.GetBool("showNanoFrame", true);
