@@ -91,9 +91,9 @@ bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float
 	const float reachYaw = std::min(w.yawRange + w.yaw2Range, float(math::PI));   // port 06-113: both joints together
 	yaw = US::ArcYaw(heading, w.yawCentre, reachYaw);   // port 06-001: the arc sits on its centre, not always the bow
 	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
-	if (w.elevation && !w.onePitch) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
+	if (w.elevation) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
 	return US::WithinTolerance(math::fabs(US::WrapAngle(heading - yaw)), w.tolerance)
-		&& US::WithinTolerance(math::fabs(pitch - pit), std::max(w.tolerance, PITCH_TOLERANCE));
+		&& US::PitchOnTarget(math::fabs(pitch - pit), std::max(w.tolerance, PITCH_TOLERANCE), w.yawOnly);
 }
 
 // port 06-113: the upper joint takes the bearing as far as its arc allows, the gun's yaw the rest
@@ -117,9 +117,9 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 		return;
 	}
 	heading = Wrap(heading);
-	pitch = US::AskedPitch(pitch, w->pitchCentre, w->onePitch);
 	float yaw = 0, pit = 0;
 	const bool reach = Reach(*w, heading, pitch, yaw, pit);
+	if (w->yawOnly) pitch = pit;   // from here on the pitch its arc allows
 	// Test the target against the existing arc first. Only the launcher and its
 	// alignment check use the lofted pitch, including subsequent AimPoll calls.
 	if (definition->crane.Active()) pitch = pit = US::CraneBattery::LaunchPitch(pit);
@@ -165,12 +165,12 @@ int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float he
 		ey = US::BearingError(math::fabs(Wrap(TurnedAngle(w.yaw, 1) + stands + upper + under - heading)), pitch, math::cos(pitch));
 		ok = ok && US::WithinTolerance(ey, US::SteepAim(pitch) ? ptol : w.tolerance);
 	}
-	if (w.pitch >= 0) { ep = math::fabs(Wrap((w.aft ? 1.0f : -1.0f) * TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::WithinTolerance(ep, ptol); }
+	if (w.pitch >= 0) { ep = math::fabs(Wrap((w.aft ? 1.0f : -1.0f) * TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::PitchOnTarget(ep, ptol, w.yawOnly); }
 	if (ok) return 0;
 	if (packed || !definition->animated || w.carrier >= 0) return 1;   // a carrier turns at its own rate: look every frame
 	float bound = 0;
 	if (w.yaw >= 0) bound = std::max(bound, (ey - w.tolerance) / ((w.yawRate + (w.yaw2 >= 0 ? w.yaw2Rate : 0.0f)) / float(GAME_SPEED)));
-	if (w.pitch >= 0) bound = std::max(bound, (ep - ptol) / (w.pitchRate / float(GAME_SPEED)));
+	if (w.pitch >= 0 && !w.yawOnly) bound = std::max(bound, (ep - ptol) / (w.pitchRate / float(GAME_SPEED)));
 	const float skip = math::floor(bound) - 1;
 	constexpr float MOST = 1e6f;   // DESIGN: aim.lua's bound of a usable count
 	return (skip >= 2 && skip < MOST) ? static_cast<int>(skip) : 1;   // DESIGN: two frames or more

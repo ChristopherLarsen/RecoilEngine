@@ -29,8 +29,8 @@ inline Vec LaunchAxis(const Vec& barrel, const Vec& solution, LaunchMode mode) {
 }
 
 // A launcher that stands at one pitch: its data states the pitch and leaves it no play. PARITY: lua/sim/Weapon.lua:365-369, both
-// ends of the firing arc are TurretPitch when TurretPitchRange is 0 (XAS0306's two missile racks, 65 degrees). It bears on every
-// target its turret faces, and its shot leaves at that pitch. customParams.pitch_center and pitch_range, degrees
+// ends of the firing arc are TurretPitch when TurretPitchRange is 0 (XAS0306's two missile racks, 65 degrees). Its shot leaves
+// at that pitch; whether it is on target is another matter (UnitScript Shots.h PitchOnTarget). customParams.pitch_center and pitch_range, degrees
 inline bool OnePitch(bool centreStated, float range) { return centreStated && range <= 0; }
 // the direction that faces where the barrel does and rises at the pitch whose cosine and sine are given (from the caller: synced
 // code takes them from math::). A barrel that stands upright faces nowhere and keeps its own direction

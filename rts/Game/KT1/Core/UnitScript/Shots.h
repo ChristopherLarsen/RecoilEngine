@@ -199,10 +199,6 @@ inline float UpperYaw(float yaw, float centre, float upperHalf) {
 	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
 }
 
-// The pitch a gun is asked for: the target's, or its own when it stands at one pitch (Ballistics.h OnePitch), so that the
-// target's height never puts it out of reach and it is on aim once its barrel stands there
-inline float AskedPitch(float targetPitch, float centre, bool onePitch) { return onePitch ? centre : targetPitch; }
-
 // a turret on another turret: the bearing from the hull's front, as seen from the piece it stands on
 inline float CarriedYaw(float heading, float carrierYaw) { return WrapAngle(heading - carrierYaw); }
 
@@ -218,6 +214,10 @@ inline float TurnStep(float now, float dest, float step) {
 // would refuse a turret that is dead on its target; 0.0006 of a degree is far below any tolerance the data states
 constexpr float ANGLE_ROUNDING = 1e-5f;
 inline bool WithinTolerance(float error, float tolerance) { return error <= tolerance + ANGLE_ROUNDING; }
+
+// PARITY: YawOnlyOnTarget (XAS0306_unit.bp:243, 316; SRL0310_unit.bp:299; ai/CAimManipulator.cpp:1373-1397): only the heading decides when such a gun may fire. Its
+// barrel still turns as far as its pitch arc lets it. customParams.yaw_only_on_target
+inline bool PitchOnTarget(float pitchError, float tolerance, bool yawOnly) { return yawOnly || WithinTolerance(pitchError, tolerance); }
 
 // PARITY:RE CAimManipulator::Track (0x00630760): a gun that rests pointing straight down (the orbital laser) is tracked in
 // that rest frame, so over its target it has no bearing to turn to. Here the bearing is the hull's, and it means nothing
