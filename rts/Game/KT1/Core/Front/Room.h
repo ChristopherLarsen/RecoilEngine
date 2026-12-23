@@ -60,7 +60,7 @@ struct Room {
 	}
 	const char* AddObserver(const std::string& who) {
 		if (Observes(who) || Find(who) != nullptr) return "lobby.refuse_name";   // one name, one seat of either kind
-		if (!ObserversAllowed()) return "lobby.refuse_observing";
+		// Seated whatever allow_observers says: the option counts at the start only (StartRefusal).
 		// No observer cap. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:7217 (TryAddObserver: gameInfo.Observers is an open list,
 		// a new observer takes the next free index, no limit); the engine's client limit stays.
 		if (Frozen()) return "lobby.refuse_started";
@@ -69,11 +69,9 @@ struct Room {
 	}
 	// a seated player becomes an observer. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:652-655 (the host's slot menu
 	// 'remove_to_observer') and :6983 (ConvertPlayerToObserver: the seat is freed, the player is appended to the
-	// observers). KT1 also refuses it once the room is frozen, and while observers are not allowed (a seated observer
-	// would only block the start, Lobby StartMatch).
+	// observers, whatever AllowObservers says). KT1 also refuses it once the room is frozen.
 	const char* ToObserver(const std::string& who) {
 		if (Frozen()) return "lobby.refuse_started";
-		if (!ObserversAllowed()) return "lobby.refuse_observing";
 		const auto it = std::find_if(players.begin(), players.end(), [&who](const RoomPlayer& p) { return p.name == who; });
 		if (it == players.end()) return "lobby.refuse_name";
 		players.erase(it);
@@ -90,6 +88,14 @@ struct Room {
 		std::erase(observers, who);
 		players.push_back({who, faction, static_cast<int>(players.size()) + 1, FreeColour()});
 		return "";
+	}
+	// why the host may not start with the observers it has; kick: the host agreed that they go. PARITY: lua.nx2
+	// lua/ui/lobby/lobby.lua:2191-2235 (TryLaunch: with observers off an observing host cannot launch; other observers
+	// are removed once the host says yes)
+	const char* StartRefusal(bool kick) const {
+		if (ObserversAllowed() || observers.empty()) return "";
+		if (Observes(host)) return "lobby.host_needs_seat";
+		return kick ? "" : "lobby.refuse_observing";
 	}
 	// the start: players, then observers; each remote one with a password
 	std::vector<Slot> Slots(const std::string& me, const std::function<std::string(const std::string&)>& password) const {

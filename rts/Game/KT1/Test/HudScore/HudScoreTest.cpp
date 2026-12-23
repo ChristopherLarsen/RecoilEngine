@@ -107,23 +107,23 @@ KT1_CASE("HUD-SCORE-TRUCE", "fractional seconds round up and only a countdown cr
 	KT1_CHECK(!late.Update(0, 11));
 }
 
-KT1_CASE("HUD-SCORE-FIGURES", "income excludes reclaim, requests count at an empty store, and withheld values stay blank") {
+KT1_CASE("HUD-SCORE-FIGURES", "the balance leaves out reclaim and counts what was granted, at an empty store too; withheld values stay blank") {
 	KT1::Core::HudEconomy::Resource e;
 	e.income = 10;
 	e.reclaim = 3;
 	e.granted = 2;
 	e.request = 15;
-	KT1_CHECK(!Figure(e, Mode::Net, false));
+	KT1_CHECK(!Figure(e, Mode::Net));
 	e.store = 0.0f;
 	e.capacity = 100;
-	const auto emptyStore = Figure(e, Mode::Stored, false);
+	const auto emptyStore = Figure(e, Mode::Stored);
 	KT1_CHECK_EQ(emptyStore.value(), 0.0f);
-	const auto income = Figure(e, Mode::Income, false);
+	const auto income = Figure(e, Mode::Income);
 	KT1_CHECK_EQ(income.value(), 10.0f);
-	const auto emptyNet = Figure(e, Mode::Net, false);
-	KT1_CHECK_EQ(emptyNet.value(), -5.0f);   // PARITY: lua.nx2 lua/sim/score.lua:121, 131: income without reclaim
+	const auto emptyNet = Figure(e, Mode::Net);
+	KT1_CHECK_EQ(emptyNet.value(), 8.0f);   // PARITY: lua.nx2 lua/sim/score.lua:121-124, 131-135: 10 of income less 2 granted, not the 15 asked
 	e.store = 1.0f;
-	const auto stockedNet = Figure(e, Mode::Net, false);
+	const auto stockedNet = Figure(e, Mode::Net);
 	KT1_CHECK_EQ(stockedNet.value(), 8.0f);
 }
 

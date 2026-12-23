@@ -122,12 +122,13 @@ inline std::optional<float> Score(const std::optional<Stats>& stats, const Total
 	return std::floor(spending + std::max(0.0f, fighting) + t.kills * v.killBonus);
 }
 
-inline std::optional<float> Figure(const HudEconomy::Resource& resource, Mode mode, bool material) {
+inline std::optional<float> Figure(const HudEconomy::Resource& resource, Mode mode) {
 	if (!resource.store) return std::nullopt;
 	if (mode == Mode::Stored) return resource.store;
 	if (mode == Mode::Income) return resource.income;
-	// PARITY: lua.nx2 lua/sim/score.lua:117-140: the balance is income without reclaim, less the economy panel's spending
-	return resource.income - HudEconomy::Read(resource, material, HudEconomy::Level::Clear).spend;
+	// PARITY: lua.nx2 lua/sim/score.lua:117-135: the balance is income without reclaim, less what was consumed. The counter
+	// sums what the economy granted (faf-re src/moho/sim/CEconomy.cpp:442-456, 546-547), at an empty store too, not what was asked
+	return resource.income - resource.granted.value_or(0.0f);
 }
 
 inline std::string MatchLine(std::string_view gift, std::string_view map, float width, float height, bool ranked) {
