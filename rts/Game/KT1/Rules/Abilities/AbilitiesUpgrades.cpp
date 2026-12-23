@@ -244,12 +244,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 // PARITY: a match may ban commander upgrades (port 10-042). DESIGN: by name, in the same list as banned units.
 bool Abilities::Banned(const std::string& upgrade) {
 	const auto& options = CGameSetup::GetModOptions();
-	const auto it = options.find("restrict_units");
-	if (it == options.end()) return false;
-	const std::string name = Core::MatchOptions::Lower(upgrade);
-	for (const std::string& w : Core::MatchOptions::Words(it->second))
-		if (Core::MatchOptions::Lower(w) == name) return true;
-	return false;
+	return Core::MatchOptions::UpgradeBanned({options.begin(), options.end()}, upgrade);
 }
 
 int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd, bool shifted) {

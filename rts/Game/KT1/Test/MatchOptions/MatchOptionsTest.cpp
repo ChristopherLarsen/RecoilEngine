@@ -189,6 +189,31 @@ KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban
 	KT1_CHECK(fams == static_cast<int>(sizeof(UNIT_FAMILIES) / sizeof(UNIT_FAMILIES[0])));
 }
 
+KT1_CASE("MCH-CORE-PRESET-UPGRADES", "PARITY:MR6 (UnitsRestrictions.lua:181-216) presets that ban command unit upgrades, and the units that go with them") {
+	const auto banned = [](const ModOptions& opts) {
+		std::string out;
+		for (const char* u : {"AURA", "AURA_ADV", "BLAST", "CLOAK", "DRONE1", "DRONE2", "ENG2", "ENG3", "GUN", "REPAIR", "RES", "SENSOR", "SHIELD", "STEALTH", "TELE", "POD"})
+			if (UpgradeBanned(opts, u)) out += std::string(u) + " ";
+		return out;
+	};
+	KT1_CHECK(banned({}) == "" && banned({{"restrict_presets", "nukes,air,shields,nonsense"}}) == "");   // the personal shield is not the original's bubble
+	KT1_CHECK(banned({{"restrict_presets", "teleport"}}) == "TELE " && banned({{"restrict_presets", "upgrade_economy"}}) == "RES ");
+	KT1_CHECK(banned({{"restrict_presets", "engineer_drones"}}) == "DRONE1 DRONE2 POD ");
+	KT1_CHECK(banned({{"restrict_presets", "cloak"}}) == "CLOAK " && banned({{"restrict_presets", "stealth_land"}}) == "CLOAK STEALTH ");
+	KT1_CHECK(banned({{"restrict_presets", "nukes,teleport"}, {"restrict_units", "tank, gun"}}) == "GUN TELE ");   // by name as before
+	std::vector<DefFacts> defs = {Def(1, "station", "2", false), Def(2, "stationx", "2", false), Def(3, "drone", "2"), Def(4, "mobilestealth", "2"), Def(5, "scout", "1"),
+		Def(6, "scoutx", "1"), Def(7, "boss", "4")};
+	const char* codes[] = {"T2-ENGSTN-A", "T2-ENGSTN-B-X", "T2-AIR-DRONE-B-A", "T2-LAND-STEALTH-X", "T1-LAND-SCOUT-Z", "T1-LAND-SCOUT-X", "T0-LAND-CMD-X"};
+	for (size_t i = 0; i < defs.size(); ++i) defs[i].ecoCode = codes[i];
+	defs[6].commandUnit = true;
+	const Setup drones = MakeSetup({}, {{"restrict_presets", "engineer_drones"}}, defs, 30);
+	KT1_CHECK(Restricted(drones, 1) && !Restricted(drones, 2) && Restricted(drones, 3) && !Restricted(drones, 4));
+	const Setup stealth = MakeSetup({}, {{"restrict_presets", "stealth_land"}}, defs, 30);
+	KT1_CHECK(Restricted(stealth, 4) && Restricted(stealth, 5) && !Restricted(stealth, 6) && !Restricted(stealth, 7) && !Restricted(stealth, 1));
+	const Setup cloak = MakeSetup({}, {{"restrict_presets", "cloak"}}, defs, 30);
+	for (int id = 1; id <= 7; ++id) KT1_CHECK(!Restricted(cloak, id));
+}
+
 KT1_CASE("MCH-CORE-PRESET-ENGINEERS", "PARITY:MR6 no hover, land or air leaves the engineers; a tier ban leaves engineers, factories and the economy") {
 	std::vector<DefFacts> defs = {Def(1, "eng", "1"), Def(2, "hovertank", "1"), Def(3, "drone", "2"), Def(4, "plane", "1"), Def(5, "pad", "1", false),
 		Def(6, "fac3", "3", false), Def(7, "mex3", "3", false), Def(8, "eng3", "3"), Def(9, "tank3", "3"), Def(10, "gen4", "4", false), Def(11, "navfac", "1", false)};

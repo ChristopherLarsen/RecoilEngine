@@ -75,7 +75,7 @@ public:
 	void Now(int32_t u, int32_t name, bool remove);
 	void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
 	int32_t AllowUpgrade(int32_t u, int32_t cmd, bool shifted);            // 0 yes, 1 no, 2 refuse
-	static bool Banned(const std::string& upgrade);          // port 10-042: named in the match's restrict_units
+	static bool Banned(const std::string& upgrade);          // port 10-042: named in the match's restrict_units or by a preset
 
 	State state;
 	std::vector<Doors::Note> notes;
