@@ -406,6 +406,19 @@ KT1_CASE("MATCHEND-EXIT-REASON", "01-019: confirmed exits end control now, conne
 	KT1_CHECK(!s.inPlay.contains(1) && s.defeatedAt.at(1) == 22);
 }
 
+KT1_CASE("MATCHEND-GIVE-AWAY", "RR-2: an army whose player gave it up is out at once; a lobby spectator never commanded one") {
+	KT1_CHECK(CommandedEver(false, true) && CommandsNow(true, false));                                  // playing
+	KT1_CHECK(CommandedEver(true, true) && !CommandsNow(true, true));                                   // gave it up, still connected
+	KT1_CHECK(!CommandedEver(true, false) && !CommandsNow(true, true) && !CommandsNow(false, false));   // a lobby spectator; a player gone
+	State s;
+	s.values = Set();
+	Fake w;
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.Leave(1, 10, DepartureWait(1, b.Leaving(1), 300)));
+	KT1_CHECK(!s.inPlay.contains(1) && s.inPlay.contains(2) && s.defeatedAt.at(1) == 10);
+}
+
 KT1_CASE("MATCHEND-AI-REPLACEMENT", "reconnection cancels takeover and a replacement inherits no human votes") {
 	State s;
 	s.values = Set();

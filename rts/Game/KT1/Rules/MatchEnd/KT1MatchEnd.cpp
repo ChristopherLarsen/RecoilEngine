@@ -284,7 +284,7 @@ namespace {
 bool Commanded(int32_t t, bool now) {   // by a connected player, or (!now) by any player ever
 	for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
 		const CPlayer* c = playerHandler.Player(p);
-		if ((c->active || !now) && !c->spectator && c->team == t) return true;
+		if (c->team == t && (now ? ME::CommandsNow(c->active, c->spectator) : ME::CommandedEver(c->spectator, c->StartedAsPlayer()))) return true;
 	}
 	return false;
 }

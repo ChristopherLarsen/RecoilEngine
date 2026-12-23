@@ -1726,12 +1726,9 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						teams[giverTeam].SetActive(false);
 						teams[giverTeam].SetLeader(-1);
 
-						const int leadPlayer = teams[toTeam].GetLeader();
-
-						const std::string  giverName = players[player].name;
-						const std::string& recipName = (leadPlayer >= 0) ? players[leadPlayer].name : UncontrolledPlayerName;
-
-						Broadcast(CBaseNetProtocol::Get().SendSystemMessage(SERVER_PLAYER, giverName + " gave everything to " + recipName));
+						// KT1 hook: RR-2 the match options say what becomes of the army, so no recipient is named
+						if (isGiverOwnTeam)
+							Broadcast(CBaseNetProtocol::Get().SendSystemMessage(SERVER_PLAYER, spring::format(PlayerResigned, playerName, "left the army")));
 					}
 					break;
 				}

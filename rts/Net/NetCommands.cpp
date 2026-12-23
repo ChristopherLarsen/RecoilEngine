@@ -1297,6 +1297,9 @@ void CGame::ClientReadNet()
 						}
 
 						CPlayer::UpdateControlledTeams();
+						// KT1 hook: RR-2 the player gave the army up, as by quitting: its allies take it over, or it is out
+						if (giverTeam == player->team && player->spectator)
+							KT1::MatchEndApi::PlayerLeft(1);
 					} break;
 					case TEAMMSG_RESIGN: {
 						if (!playing)
