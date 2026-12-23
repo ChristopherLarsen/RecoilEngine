@@ -104,6 +104,9 @@ public:
 	/// normal, keeping the retain share of it, and set the wreck on the surface point; the fall continues there
 	void BounceFall(const float3& surfacePos, const float3& normal, float retain);
 
+	/// where this carrier's bombs are meant to land: ahead of a unit by bombLead seconds; without that, the given place
+	static float3 BombAim(const CUnit* carrier, const CUnit* target, const float3& aimPos);
+
 private:
 	enum IdleStage {
 		IDLE_NONE    = 0, // under an order
@@ -146,6 +149,10 @@ private:
 	void UpdateBank(short oldHeading);
 	void UpdateHoverBank();      ///< 03-065 #2: non-winged velocity-change bank
 	const CUnit* AttackTarget() const;
+	/// how far the target gets in this many seconds, on the ground plane
+	static float3 Lead(const CUnit* target, float seconds);
+	/// the lead of this aircraft's attack run on the target
+	float3 LeadOf(const CUnit* target) const;
 	/// MOV-016 v10: the fighter-bomber bomb pass is on (a fighter-bomber attack on a non-air unit, front order not a move)
 	bool BomberActive() const;
 	bool InTransportOrder() const;
@@ -241,6 +248,10 @@ private:
 	float bomberTriggerMult = 1.0f;  ///< supcom_air_bomber_trigger_mult (2.05)
 	float bomberDistMult = 1.0f;     ///< supcom_air_bomber_distance_mult (2.95)
 	bool fighterBomber = false;      ///< winged with both an air-only weapon and a ground weapon, and the pass enabled
+	/// customParams supcom_air_bomb_lead_s (seconds; 3 on a winged aircraft with a bomb, else 0): the attack run, the release and the
+	/// bomb aim this far ahead of a moving target that does not fly; everything else leads its target by one second (MOV-016 R2)
+	float bombLead = 0.0f;
+	float turnStep = 0.0f;       ///< the turn of the last frame (radians, growing with the heading)
 
 	// state
 	int combatState = ACS_NONE;

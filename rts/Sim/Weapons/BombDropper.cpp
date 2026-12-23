@@ -2,6 +2,7 @@
 
 #include "BombDropper.h"
 #include "SupComBombRelease.h"
+#include "Sim/MoveTypes/SupComAirMoveType.h" // supcom: BombAim
 #include "WeaponDef.h"
 #include "Game/GameHelper.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -105,16 +106,19 @@ bool CBombDropper::TestRange(const float3& tgtPos, const SWeaponTarget& trg) con
 	// target position is already behind owner's position
 	const float torpDist = torpMoveRange * (owner->frontdir.dot(tgtPos - aimFromPos) > 0.0f);
 
+	// supcom: a bomber's bomb goes for the place its attack run aims at, ahead of a moving unit
+	const float3 aimPos = dropTorpedoes? tgtPos: CSupComAirMoveType::BombAim(owner, (trg.type == Target_Unit)? trg.unit: nullptr, tgtPos);
+
 	if (!dropTorpedoes) {
 		if (const float th = SupComBombRelease::Threshold(weaponDef); th > 0.0f) {
 			const float g = (weaponDef->myGravity == 0) ? -mapInfo->map.gravity : weaponDef->myGravity;
-			return SupComBombRelease::OriginalRelease(owner, tgtPos, g, th);
+			return SupComBombRelease::OriginalRelease(owner, aimPos, g, th);
 		}
 	}
 
 	// SupCom: release when the predicted impact point reaches the target (customParams supcom_bomb_impact)
 	if (!dropTorpedoes && SupComBombRelease::Enabled(weaponDef))
-		return SupComBombRelease::InRange(owner, weaponMuzzlePos, tgtPos, fallTime, dropDist);
+		return SupComBombRelease::InRange(owner, weaponMuzzlePos, aimPos, fallTime, dropDist);
 
 	return (tgtPos.SqDistance2D(aimFromPos + owner->speed * fallTime) < Square(dropDist + torpDist));
 }
@@ -151,7 +155,9 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		WeaponProjectileFactory::LoadProjectile(params);
 	} else {
 		// fudge a bit better lateral aim to compensate for imprecise aircraft steering
-		float3 dif = (currentTargetPos - weaponMuzzlePos) * XZVector;
+		// supcom: the same place as in TestRange
+		const float3 aimPos = CSupComAirMoveType::BombAim(owner, (currentTarget.type == Target_Unit)? currentTarget.unit: nullptr, currentTargetPos);
+		float3 dif = (aimPos - weaponMuzzlePos) * XZVector;
 		float3 dir = owner->speed;
 
 		dir = dir.SafeNormalize();
@@ -169,7 +175,7 @@ void CBombDropper::FireImpl(const bool scriptCall)
 
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
-		params.end = currentTargetPos;
+		params.end = aimPos;
 		params.speed = owner->speed + dif;
 		params.ttl = 1000;
 		params.gravity = (weaponDef->myGravity == 0)? mapInfo->map.gravity: -weaponDef->myGravity;
