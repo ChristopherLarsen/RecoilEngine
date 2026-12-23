@@ -145,6 +145,7 @@ struct DeathRec {
 	bool structure = false;
 	bool smokes = false;                     // no death animation of its own
 	bool deep = false;                       // died under water: no fire, debris or foam
+	bool fell = false;                       // an aircraft shot down: no mark on the ground
 	bool sets = false;                       // its own effect sets play, foam included
 	int32_t parts = 0;
 	int32_t xsize = 0, zsize = 0;           // footprint in engine squares (1 square = 1 U)

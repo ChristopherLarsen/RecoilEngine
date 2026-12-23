@@ -344,6 +344,7 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
+		e.fell = in.now.crashing ? 1 : 0;
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());

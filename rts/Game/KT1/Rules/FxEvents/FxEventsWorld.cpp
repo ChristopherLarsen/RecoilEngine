@@ -68,6 +68,7 @@ UnitNow NowOf(const CUnit& u) {
 	n.allyTeam = u.allyteam;
 	n.heading = u.heading;
 	n.beingBuilt = u.beingBuilt;
+	n.crashing = u.IsCrashing();
 	return n;
 }
 
