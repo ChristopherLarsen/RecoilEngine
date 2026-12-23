@@ -434,7 +434,7 @@ private:
 		const auto adds = UC::Tally(N(ud->cost.metal), N(ud->cost.energy), command, team, hasAttacker,
 			attacker, !UnitCapWorld::LuaAllied(attacker, team), progress);
 		for (const auto& add : adds) {
-			if (!teamHandler.IsValidTeam(add.team)) continue;
+			if (!teamHandler.IsValidTeam(add.team) || (On() && UnitCapWorld::ScoreClosed(add.team))) continue;
 			const N total = UnitCapWorld::ScoreValue(add.team, add.key) + add.value;
 			if (On()) UnitCapWorld::PublishTeam(add.team, add.key, total);
 			else Native(add.key, add.team, def, total);

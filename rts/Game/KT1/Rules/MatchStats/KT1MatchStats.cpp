@@ -305,6 +305,7 @@ private:
 	void Sample(int frame) {
 		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
 			if (t == teamHandler.GaiaTeamID()) continue;
+			if (UnitCapWorld::ScoreClosed(t)) continue;   // PARITY:MR3
 			state.Sample(t, frame);
 			// Snapshot the same cumulative, progress-scaled values as the live score.
 			const auto value = [t](const char* key) { return UnitCapWorld::ScoreValue(t, key); };
@@ -313,7 +314,9 @@ private:
 		}
 	}
 	void Bump(int32_t team, NS::Kind k, const CUnit& u) {   // audit-score-stats: in every class of the unit
-		state.BumpAll(team, k, classesOf[static_cast<size_t>(u.unitDef->id)], u.unitDef->id, [team, k](NS::Class c, int32_t n) { Show(team, k, c, n); });
+		state.BumpAll(team, k, classesOf[static_cast<size_t>(u.unitDef->id)], u.unitDef->id, [team, k](NS::Class c, int32_t n) {
+			if (!UnitCapWorld::ScoreClosed(team)) Show(team, k, c, n);   // PARITY:MR3 the shown count stands still, the statistics go on
+		});
 	}
 
 	void Destroyed(const CUnit& u, int32_t attackerTeam) {

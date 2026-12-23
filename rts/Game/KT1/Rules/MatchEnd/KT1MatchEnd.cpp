@@ -22,6 +22,7 @@
 #include "Game/Game.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
+#include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -183,6 +184,7 @@ public:
 	void Event(const char* kind, int32_t f, int32_t t) override { match.Note({kind, "", f, t}); }
 	void EventSet(const char* kind, int32_t f, const std::string& set) override { match.Note({kind, set, f, -1}); }   // DESIGN: -1 nobody
 	void Defeated(int32_t t, int32_t f) override {
+		if (!book.test) Param(t, Core::HudScore::CLOSES, static_cast<float>(Core::HudScore::ClosingFrame(f, GAME_SPEED)), true);   // PARITY:MR3
 		std::vector<int32_t> left;
 		for (const int32_t other : book.inPlay)
 			if (other != t && !Civilian(other)) left.push_back(other);   // PARITY:15-095 only surviving, non-civilian armies

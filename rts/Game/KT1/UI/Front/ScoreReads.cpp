@@ -48,10 +48,12 @@ F::Snapshot Of(const TeamStatistics& s, float frame) {
 	out.captured = s.unitsCaptured, out.outCaptured = s.unitsOutCaptured, out.killed = s.unitsKilled, out.damage = s.damageDealt;
 	return out;
 }
-void History(F::ScoreArmy& a, const CTeam& team) {
+void History(F::ScoreArmy& a, const CTeam& team, int32_t closes) {
 	const auto& h = team.statHistory;
-	a.history.reserve(h.size());
-	for (size_t i = 0; i < h.size(); ++i) {
+	const bool closed = Core::HudScore::Closed(closes, M::Frame());   // PARITY:MR3 nothing after a beaten army's closing frame
+	const size_t count = closed && !h.empty() ? Core::HudScore::ClosedIndex(h.size(), closes, [&h](size_t i) { return h[i].frame; }) + 1 : h.size();
+	a.history.reserve(count);
+	for (size_t i = 0; i < count; ++i) {
 		const bool running = i + 1 == h.size();
 		// CTeam timestamps the running entry with the next archive deadline.
 		auto sample = Of(h[i], static_cast<float>(running ? M::Frame() : h[i].frame));
@@ -128,7 +130,7 @@ F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const
 	for (const std::string kind: {"built_", "lost_", "kills_"}) for (const char* c: F::Score::CLASSES) a.classes[kind + c] = param("st_" + kind + c);
 	ClassHistory(a);
 	a.totals = {param("mch_score_md"), param("mch_score_ml"), param("mch_score_ed"), param("mch_score_el"), param("mch_score_kills")};
-	History(a, *teamHandler.Team(a.team));
+	History(a, *teamHandler.Team(a.team), static_cast<int32_t>(param(Core::HudScore::CLOSES)));
 	return a;
 }
 
