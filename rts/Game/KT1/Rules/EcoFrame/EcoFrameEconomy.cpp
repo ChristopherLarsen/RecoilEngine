@@ -222,7 +222,7 @@ void EcoFrame::TopUp(int builder, int unit) {
 	if (!teamHandler.AlliedTeams(b->team, g->team) || !(max > 0)) return;
 	// PARITY:faf-re CUnitRepairTask: the gap between the bodies against the build distance (Core/Common/Reach.h)
 	const float gap = KT1::Core::Reach::Gap(b->pos.x - g->pos.x, b->pos.z - g->pos.z,
-		KT1::Core::Reach::Side(b->unitDef->xsize, b->unitDef->zsize), KT1::Core::Reach::Side(g->unitDef->xsize, g->unitDef->zsize));
+		b->unitDef->kt1ReachSide, g->unitDef->kt1ReachSide);
 	if (!KT1::Core::Reach::Starts(gap, b->unitDef->buildDistance)) return;
 	const UnitDef& def = *g->unitDef;
 	// All helpers read the same missing health until the grants arrive.

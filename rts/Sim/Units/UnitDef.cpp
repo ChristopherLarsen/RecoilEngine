@@ -3,6 +3,7 @@
 #include "UnitDef.h"
 #include "UnitDefHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Reach.h"       // KT1 hook: kt1ReachSide
 #include "Lua/LuaParser.h"
 #include "Map/MapInfo.h"
 #include "Sim/Misc/CategoryHandler.h"
@@ -729,6 +730,16 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 		{
 			const auto it = customParams.find("fire_from_transport");
 			kt1FireFromTransport = (it != customParams.end() && it->second != "0" && !it->second.empty());
+		}
+
+		// PARITY:faf-re CUnitRepairTask.cpp BuildRangeGap: the original's own footprint, not the engine's doubled one
+		{
+			const auto squares = [&](const char* key) {
+				const auto it = customParams.find(key);
+				return it != customParams.end() ? std::atoi(it->second.c_str()) : 0;
+			};
+			kt1ReachSide = KT1::Core::Reach::BodySide(xsize, zsize, !IsImmobileUnit(), squares("supcom_footprint_squares") != 0,
+				squares("pm_fp_x"), squares("pm_fp_z"));
 		}
 
 		// raised platforms (03-056): customParams.supcom_raised_platforms, comma floats (elmos),

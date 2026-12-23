@@ -90,7 +90,7 @@ float UpgradeWorld::Radius(CR::UnitId unit) {
 
 float UpgradeWorld::Side(CR::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
-	return u != nullptr ? KT1::Core::Reach::Side(u->unitDef->xsize, u->unitDef->zsize) : 0.0f;
+	return u != nullptr ? u->unitDef->kt1ReachSide : 0.0f;
 }
 
 void UpgradeWorld::Discount(CR::UnitId unit, float& mass, float& energy) { Economy::DiscountBuild(unit, mass, energy); }

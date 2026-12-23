@@ -72,6 +72,7 @@ struct DefFacts {
 	float armUnfold = 0;           // DS-000119: work_arm_unfold_ticks, reference ticks the work arm takes to unfold
 	int32_t xsize = 0;
 	int32_t zsize = 0;
+	float side = 0;                // the body's larger side, elmos (Core/Common/Reach.h BodySide)
 	bool builder = false;          // ud.isBuilder with a build speed
 	bool factory = false;          // ud.isFactory or customParams.plant
 	bool command = false;          // customParams.command_unit
@@ -90,7 +91,7 @@ struct DefFacts {
 	bool Gap() const { return hasGap || hasPad; }   // the factory holds until its unit is clear
 	template<class S> void Visit(S&& s) {
 		s(buildSpeed); s(buildDistance); s(buildTime); s(metal); s(energy); s(padFree); s(extraHold); s(clearDistance);
-		s(rolloff); s(reclaimMult); s(armUnfold); s(xsize); s(zsize); s(builder); s(factory); s(command); s(canFly); s(capturable);
+		s(rolloff); s(reclaimMult); s(armUnfold); s(xsize); s(zsize); s(side); s(builder); s(factory); s(command); s(canFly); s(capturable);
 		s(reclaimable); s(needsPoint); s(needsHydrocarbon); s(fine); s(hasGap); s(hasPad); s(hasClear); s(hasReclaimMult); s(hasArm);
 	}
 };

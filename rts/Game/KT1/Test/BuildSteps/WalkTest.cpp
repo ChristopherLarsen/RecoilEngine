@@ -79,6 +79,7 @@ struct Small: World {
 	std::map<int32_t, FeatureFacts> features;
 	std::map<int32_t, int32_t> building;
 	std::map<int32_t, Guards> guards;
+	std::map<int32_t, Place> places;
 	Amounts factors{1, 1};
 	std::map<int32_t, CommandFacts> orders;
 	std::vector<float> asked;                  // tag, metal, energy per request
@@ -101,7 +102,7 @@ struct Small: World {
 		units[id] = {true, false, progress < 1, def, team, 0, health, 100, progress};
 	}
 	UnitFacts Unit(UnitId id) override { return units.count(id) ? units[id] : UnitFacts{}; }
-	Place Where(UnitId) override { return {}; }
+	Place Where(UnitId id) override { return places.count(id) ? places[id] : Place{}; }
 	UnitId Building(UnitId id) override { return building.count(id) ? building[id] : NONE; }
 	bool Paused(UnitId id) override { return paused || id == pausedUnit; }
 	bool Queued(UnitId) override { return false; }
@@ -365,6 +366,29 @@ KT1_CASE("ECOB-FACTORY-ALLIANCE", "a guard stops assisting when the factory chan
 	r.world.asked.clear();
 	r.Step(3);
 	KT1_CHECK(r.world.asked.empty());
+}
+
+// PARITY:faf-re CUnitRepairTask.cpp BuildRangeGap: planar distance less the builder's footprint and the factory's skirt
+KT1_CASE("ECOB-FACTORY-REACH", "a guard helps its factory from its build distance plus both bodies' sides, not one square further") {
+	const auto helps = [](float x) {
+		Run r;
+		auto defs = Defs();
+		defs[BUILDER].side = 8;
+		defs[BUILDER].xsize = defs[BUILDER].zsize = 2;   // the engine's doubled size does not count
+		defs[VICTIM].factory = true;
+		defs[VICTIM].side = 40;
+		r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+		r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		r.world.Add(3, VICTIM, 0, 1, 100);
+		r.world.building[3] = 2;
+		r.world.guards[1] = {1, {3}};
+		r.world.places[1].x = x;
+		r.Step(0);
+		return r.world.asked.size() == 3;
+	};
+	KT1_CHECK(helps(148));
+	KT1_CHECK(!helps(149));
+	KT1_CHECK(!helps(156));
 }
 
 KT1_CASE("ECOB-FACTORY-PAUSE", "DS-000164: a paused factory's assistant builds on and pays its own share; each obeys its own pause") {

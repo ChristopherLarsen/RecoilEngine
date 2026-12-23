@@ -28,6 +28,21 @@ KT1_CASE("COMMON-REACH-START", "a builder reaches a 5x5 factory at distance = bu
 	KT1_CHECK(Reach::Starts(Reach::Gap(80, 0, builder, factory), BUILD));
 }
 
+// PARITY:faf-re CUnitRepairTask.cpp BuildRangeGap reads mFootprint of the builder and the skirt of the target, at least its footprint
+// (RUnitBlueprint.cpp:641)
+KT1_CASE("COMMON-REACH-BODY", "a mobile unit counts the original's footprint, a structure its stored size") {
+	KT1_CHECK_EQ(Reach::BodySide(2, 2, true, false, 1, 1), 8.0f);       // an engineer: footprint 1, stored as 2
+	KT1_CHECK_EQ(Reach::BodySide(2, 2, true, false, 0, 0), 8.0f);       // none named: half
+	KT1_CHECK_EQ(Reach::BodySide(2, 2, true, false, 2, 2), 16.0f);      // footprint 2 is stored as 2 as well
+	KT1_CHECK_EQ(Reach::BodySide(6, 6, true, false, 5, 5), 40.0f);
+	KT1_CHECK_EQ(Reach::BodySide(6, 22, true, false, 6, 22), 176.0f);   // the larger side
+	KT1_CHECK_EQ(Reach::BodySide(3, 3, true, true, 0, 0), 24.0f);       // its def counts squares itself
+	KT1_CHECK_EQ(Reach::BodySide(8, 8, false, true, 0, 0), 64.0f);
+	KT1_CHECK_EQ(Reach::BodySide(10, 6, false, false, 0, 0), 80.0f);    // a structure stays
+	// an engineer mending a tank: 5 map units and one of each body
+	KT1_CHECK_EQ(BUILD + 2 * Reach::BodySide(2, 2, true, false, 1, 1), 56.0f);
+}
+
 KT1_CASE("COMMON-REACH-LEASH", "work under way goes on up to 2 x build distance; a new start does not") {
 	const float builder = Reach::Side(1, 1);
 	const float factory = Reach::Side(5, 5);
