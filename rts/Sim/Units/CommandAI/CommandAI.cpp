@@ -1045,6 +1045,13 @@ void CCommandAI::ClearTargetLock(const Command &c) {
 }
 
 
+static bool KT1SameAttack(const Command& a, const Command& b)
+{
+	return a.GetID() == CMD_ATTACK && b.GetID() == CMD_ATTACK && a.GetNumParams() == 1 && b.GetNumParams() == 1 && a.GetParam(0) == b.GetParam(0)
+		&& !a.IsInternalOrder() && !b.IsInternalOrder();
+}
+
+
 void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1098,7 +1105,10 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 			builder->InterruptWork();
 		KT1::Orders::QueueReplaced(owner->id);
 		waitCommandsAI.ClearUnitQueue(owner, commandQue);
-		ClearTargetLock((commandQue.empty())? Command(CMD_STOP): commandQue.front());
+		// KT1 hook: WVFX-BEAM-001 v8 R5, PARITY:faf-re unit/tasks/CUnitAttackTargetTask.cpp:1005-1011: an order onto the target the unit has been
+		// ordered onto already clears no gun
+		if (commandQue.empty() || !KT1SameAttack(commandQue.front(), c))
+			ClearTargetLock((commandQue.empty())? Command(CMD_STOP): commandQue.front());
 		ClearCommandDependencies();
 		SetOrderTarget(nullptr);
 		targetDied = false;
