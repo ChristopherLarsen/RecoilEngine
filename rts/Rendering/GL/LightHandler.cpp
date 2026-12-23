@@ -6,6 +6,7 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/KT1/Host/DrawSight.h" // KT1 hook: RR-5
+#include "Sim/Objects/SolidObject.h"
 #include "Sim/Projectiles/Projectile.h"
 
 #include "System/Misc/TracyDefs.h"
