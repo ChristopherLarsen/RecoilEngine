@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Core/Orders/QueueRules.h"
 
 using namespace KT1::Core::Orders;
@@ -130,4 +131,11 @@ KT1_CASE("ORD-GUARD-MIRROR-BUILD", "a guard of an engineer about to build places
 	same = build;
 	same.numParams = 3;                                // no facing on one side: position and blueprint decide
 	KT1_CHECK(SameBuild(build, same));
+}
+
+KT1_RATE_CASE("ORD-STILL-RATE", "RR-27: a unit stands below 1.5 elmos a second, whatever the steps a second") {
+	const float step = 1.0f / static_cast<float>(testCase.StepsPerSecond());
+	KT1_CHECK(StandsStill(1.4f * step, 0) && !StandsStill(1.6f * step, 0));
+	const float still = MakeGuardParams(OrdersConfig{}).stillSpeed;
+	KT1_CHECK(still > 1.49f * step && still < 1.51f * step);
 }

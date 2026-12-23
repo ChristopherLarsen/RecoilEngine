@@ -54,7 +54,7 @@ namespace OI = Orders::Internal;
 constexpr const char* NAME = "OrderFrame";
 constexpr const char* PASS = "Orders";
 constexpr const char* ROWS = "ord_orders";
-constexpr float RECLAIM_LATENCY = 3;   // PARITY (ord_reclaim_still.lua): frames stopped in reach before work starts (reference fixture: 3 ticks)
+constexpr float RECLAIM_LATENCY_S = 0.1f;   // PARITY (ord_reclaim_still.lua): seconds stopped in reach before work starts (reference fixture: 3 ticks)
 constexpr int AMOVE = CO::CUSTOM_AMOVE, DIVE = CO::CUSTOM_DIVE, FIRE = CO::CUSTOM_FIRE_STATE,
 	STAY = CO::CUSTOM_STAY_IN_WATER;
 
@@ -112,7 +112,7 @@ public:
 	void Start() override {
 		turn.routeFollow = SupComSimSwitch::Get("SupComRouteFollow", false);   // the mod option supcomroutefollow
 		turn.terrainDeforms = !mapDamage->Disabled();
-		rows.reclaimLatencyS = RECLAIM_LATENCY / static_cast<float>(GAME_SPEED);
+		rows.reclaimLatencyS = RECLAIM_LATENCY_S;
 		OrderRules::HandValues(rows);
 		for (unsigned id = 1; id <= unitDefHandler->NumUnitDefs(); ++id) {
 			const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(id));

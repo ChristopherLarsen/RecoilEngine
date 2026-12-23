@@ -394,6 +394,7 @@ KT1_CASE("FACG-CORE-ALLOW", "fac_guard.lua AllowCommand: R9 a script's factory g
 }
 
 KT1_CASE("FACG-CORE-WAITING", "fac_guard.lua Waiting and START_F: build entries without the one in progress; 0.5 s rounded") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const std::vector<int32_t> q = {-5, -5, -6, 25};
 	std::vector<int32_t> w;
 	Waiting(q, true, w);
@@ -404,6 +405,7 @@ KT1_CASE("FACG-CORE-WAITING", "fac_guard.lua Waiting and START_F: build entries 
 }
 
 KT1_CASE("FACG-CORE-STEP", "fac_guard.lua GameFrame: release, ask the removal, take the item once B lost one, give up after 90 frames") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	AssistRecord r;
 	r.of = 2;
 	r.at = 100;
@@ -428,4 +430,18 @@ KT1_CASE("FACG-CORE-STEP", "fac_guard.lua GameFrame: release, ask the removal, t
 	KT1_CHECK(AssistStep(r, f, 217, 15) == AssistAct::None);
 	f.alive = false;
 	KT1_CHECK(AssistStep(r, f, 220, 15) == AssistAct::Release);
+}
+
+KT1_RATE_CASE("FACG-RATE", "RR-27: a removal that never shows is given up after three seconds, looked for ten times a second") {
+	const int sps = testCase.StepsPerSecond();
+	KT1_CHECK_EQ(LookFrames() * 10, sps);
+	AssistRecord r;
+	r.waiting = true;
+	r.waitAt = 0;
+	r.n0 = 1;
+	AssistFacts f;
+	f.ownGuard = true;
+	f.targetQueue = 1;
+	KT1_CHECK(AssistStep(r, f, 3 * sps - 1, 0) == AssistAct::None);
+	KT1_CHECK(AssistStep(r, f, 3 * sps, 0) == AssistAct::WaitExpired);
 }

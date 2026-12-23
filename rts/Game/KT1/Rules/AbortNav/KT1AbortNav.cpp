@@ -66,6 +66,7 @@ AbortNav* AbortNav::Find() {
 void AbortNav::Start() {
 	CTimeProfiler::RegisterTimer("KT1::AbortNav");
 	state.values.guardSteps = Core::Rate::Every(GUARD_S);
+	state.values.stillSpeed = Core::Rate::Speed30(AN::Values{}.stillSpeed);
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 		if (ud.id <= 0) continue;
 		AN::Def d;
