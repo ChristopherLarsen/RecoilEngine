@@ -173,7 +173,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-EVERY-SALVO", "every charged weapon charges again be
 namespace {
 // one weapon, a frame at a time, as the engine asks it: CKT1UnitScript::PollCharges, then CWeapon CanFire and UpdateFire
 struct ChargeGun {
-	static constexpr int GONE = -2, DYING = -3, FPS = 30;   // no target at all; one the gun still has and may not shoot at (CWeapon::TryTarget). NO_TARGET is a ground point
+	static constexpr int GONE = -2, DYING = -3, UNSEEN = -4, FPS = 30;   // UNSEEN: as GONE, but the gun has not looked since. No target at all; one the gun still has and may not shoot at (CWeapon::TryTarget). NO_TARGET is a ground point
 	struct Change { int frame, target; };
 	ShotDef d;
 	ShotState s;
@@ -187,8 +187,8 @@ struct ChargeGun {
 		reload = cycle - Frames(d.charge, FPS);
 	}
 	void Frame(int f) {
-		if (target == GONE) {
-			const int next = LoseTarget(d, s, f, reload, FPS);
+		if (target == GONE || target == UNSEEN) {
+			const int next = LoseTarget(d, s, f, reload, FPS, target == GONE);
 			if (next != UNSET) reloadStatus = std::max(reloadStatus, next);
 			return;
 		}
@@ -281,6 +281,26 @@ KT1_CASE("UNITSCRIPT-CHARGE-SHORT-LOST", "parity: no target left, muzzle charge 
 	KT1_CHECK(Near(on.Elapsed(), 11.0f / 15) && on.s.readyAt == 327);           // the clock ran while nobody was there
 	const ChargeGun spent = ChargeGun(0, 0.5f, 312, true).Play(328, {{318, GONE}});
 	KT1_CHECK(spent.s.readyAt == UNSET && spent.reloadStatus == 624);
+}
+
+KT1_CASE("UNITSCRIPT-CHARGE-LOSS-UNSEEN", "parity: a lost target is a loss at the gun's next look only (CAcquireTargetTask.cpp:360-372): an enemy that look finds gets the shot in time") {
+	constexpr int UNSEEN = ChargeGun::UNSEEN;
+	const auto play = [](float rack, float muzzle, int cycle, int until, const std::vector<ChargeGun::Change>& changes) { return ChargeGun(rack, muzzle, cycle, true).Play(until, changes); };
+	// t2_pd_y_w1: a shot in 4 s, a charge of 1 s, from 120 to 150
+	KT1_CHECK(play(0, 1, 120, 391, {{130, UNSEEN}, {140, 8}}).Fired({{30, 7}, {150, 8}, {270, 8}, {390, 8}}));                // found by the look
+	KT1_CHECK(play(0, 1, 120, 391, {{149, UNSEEN}, {150, 8}}).Fired({{30, 7}, {150, 8}, {270, 8}, {390, 8}}));                // in the last frame
+	KT1_CHECK(play(0, 1, 120, 391, {{110, UNSEEN}, {130, 8}}).Fired({{30, 7}, {160, 8}, {280, 8}}));                          // lost before it: a whole charge
+	KT1_CHECK(play(0, 1, 120, 391, {{130, UNSEEN}, {140, ChargeGun::GONE}, {145, 8}}).Fired({{30, 7}, {270, 8}, {390, 8}}));  // the look finds nobody: dropped
+	const ChargeGun late = play(0, 1, 120, 391, {{130, UNSEEN}, {160, 8}});                                                   // the look after the charge: spent
+	KT1_CHECK(late.Fired({{30, 7}, {270, 8}, {390, 8}}) && late.NoneTooSoon(120));
+	KT1_CHECK(play(0, 1, 120, 2000, {{130, UNSEEN}}).shots.size() == 1);                                                      // nothing leaves without a target
+	KT1_CHECK(play(0, 0.5f, 312, 952, {{318, UNSEEN}, {323, 8}}).Fired({{15, 7}, {327, 8}, {639, 8}, {951, 8}}));             // t3_arty_z_w1: as before
+	// a rack charge from 150 to 180 waits ready for the look's target; its glow does not start again
+	const ChargeGun rack = play(1, 0, 150, 351, {{160, UNSEEN}, {200, 8}});
+	KT1_CHECK(rack.Fired({{30, 7}, {200, 8}, {350, 8}}));
+	const ChargeGun glow = play(1, 0, 150, 179, {{155, UNSEEN}, {175, 8}});
+	KT1_CHECK(glow.s.readyAt == 180 && glow.s.cstart == 150);
+	KT1_CHECK(play(1, 0, 150, 261, {{160, UNSEEN}, {200, ChargeGun::GONE}, {210, 8}}).Fired({{30, 7}, {240, 8}}));
 }
 
 // PARITY:faf-re CAcquireTargetTask: a dead target counts as the weapon's until the next look for one, which takes the best enemy in

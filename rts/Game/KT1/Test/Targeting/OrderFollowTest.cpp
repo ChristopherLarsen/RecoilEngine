@@ -102,6 +102,27 @@ KT1_CASE("TGT-RECHECK-SCHEDULED", "PARITY TargetCheckInterval: a lost or killed 
 
 namespace {
 struct ScanGun { int reg = -1, target = -1, misses = 0, nextScan = 0; bool noticing = false; };
+} // namespace
+
+KT1_CASE("TGT-LOSS-UNSEEN", "CO1: a gun's lost target is unseen until its next scheduled scan has found nobody") {
+	for (const bool killed : {false, true}) {
+		std::vector<ScanGun> guns{{4, 4, 0, 90, false}};   // looks at 90 + 48 k (T2-PD-Y, 1.6 s)
+		ScanGun& gun = guns[0];
+		KT1_CHECK(LossUnseen(gun, 100, false));   // the gun still holds it
+		if (killed) ForgetRegistration(guns, 4, 100, [](const ScanGun& g) { return NextScheduledScan(100, g.nextScan, 48); });
+		else LoseTarget(gun, 100, 48);
+		KT1_CHECK(gun.nextScan == 138 && LossUnseen(gun, 100, false) && LossUnseen(gun, 137, true));
+		ScanGun found = gun;
+		TakeScan(found, 5, 138, 9, 48);           // at once, no notice delay
+		KT1_CHECK(found.target == 5);
+		TakeScan(gun, -1, 138, 9, 48);
+		KT1_CHECK(!LossUnseen(gun, 138, true) && !LossUnseen(gun, 185, false));
+	}
+	const ScanGun ordered{-1, -1, 0, 90, false};  // its scan stays due while an order leads
+	KT1_CHECK(LossUnseen(ordered, 100, true) && !LossUnseen(ordered, 100, false));
+}
+
+namespace {
 
 // steps from `from` until the gun holds a target, `found` being in range from then on
 int Reaction(ScanGun& gun, int from, int found, int notice, int every) {

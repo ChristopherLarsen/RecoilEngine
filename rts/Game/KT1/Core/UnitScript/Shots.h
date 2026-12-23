@@ -166,10 +166,13 @@ inline bool BlockSalvo(const ShotDef& d, ShotState& s, int target, int f, int fp
 // muzzle charge of more than half a second is dropped, and a shorter one runs on and its shot leaves without a target.
 // PARITY:faf-re CFireWeaponTask: the fire call takes the period when the muzzle charge begins, so a dropped or unaimed shot
 // costs the whole cycle. DESIGN: the unaimed shot itself is not shown, the engine fires at a target only.
-inline int LoseTarget(const ShotDef& d, ShotState& s, int f, int reload, int fps) {
+// looked: the gun has looked for a target since. PARITY:faf-re CAcquireTargetTask.cpp:360-372: OnLostTarget comes with that look, not
+// before, so until then any charge runs on, and a target the look finds gets the shot in time (Targeting/TargetPick.h LossUnseen)
+inline int LoseTarget(const ShotDef& d, ShotState& s, int f, int reload, int fps, bool looked = true) {
 	constexpr float RUNS_ON = 0.5f;   // PARITY:lua DefaultProjectileWeapon RackSalvoFiringState.OnLostTarget
 	if (!d.keepCharge || d.charge <= 0 || !d.again || s.readyAt == UNSET) return UNSET;
-	if (f < s.readyAt && d.muzzle > 0 && d.muzzle <= RUNS_ON) return UNSET;
+	if (!looked && d.muzzle <= 0) return UNSET;   // a rack charge waits ready
+	if (f < s.readyAt && (!looked || (d.muzzle > 0 && d.muzzle <= RUNS_ON))) return UNSET;
 	const int ready = s.readyAt;
 	s.readyAt = UNSET;
 	s.cstart = UNSET;
@@ -204,12 +207,12 @@ inline bool ChargeExpired(const ShotState& s, int frame) {
 // aim.lua BlockShot: what it does before the combat script's. True: blocked, the weapon still unpacks.
 // DS-000149: a ground point goes on to the combat script's gates and pays like a unit target; two ground points
 // share NO_TARGET, so a charge left alone for the gap starts again there too. With keepCharge LoseTarget sees every lost target, a
-// ground point too, and the glow follows the same charge, whoever the target is
+// ground point too, and the glow follows the same charge, whoever the target is and however long the gun was without one
 inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f) {
 	if (d.aimCharge > 0) {
 		const bool expired = ChargeExpired(s, f);
 		if (!d.keepCharge && expired && target == NO_TARGET) s.readyAt = UNSET;
-		if (s.cstart == UNSET || (!d.keepCharge && s.ctarget != target) || expired) { s.cstart = f; s.ctarget = target; }
+		if (s.cstart == UNSET || (!d.keepCharge && s.ctarget != target) || (expired && (!d.keepCharge || s.readyAt == UNSET))) { s.cstart = f; s.ctarget = target; }
 		s.cseen = f;
 	}
 	return d.unpack && s.deploy < 1;
