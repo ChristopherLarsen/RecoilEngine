@@ -26,16 +26,17 @@ inline void ExtendHold(BusyHold& h, int frame, int until, bool atOnce) {
 // a salvo starts: the other weapons of this tick still go
 inline void StartHold(BusyHold& h, int frame) { h.from = frame + BUSY_TICK; h.until = frame; }
 
-// the last shot has left: the rack reloads. The original waits out the salvo delay after the last shot too
+// the last shot has left: the rack reloads. The original waits out the salvo delay after the last shot too, with or without a
+// rack reload, and the firing state keeps the flag meanwhile (DefaultProjectileWeapon.lua 1130-1139)
 // readyAt: the frame the weapon's own reload is over. The data puts the tick a weapon fires after its rack reload or its charge
 // into the reload, so it ends a tick after the rack; no other weapon starts in between. A reload that is longer than that leaves
 // the unit free: the weapon stands ready and waits for its rate of fire.
 // PARITY:lua DefaultProjectileWeapon.lua 1255-1268 (the charge state follows the rack reload at once), 837 (and sets the flag)
 inline void RackHold(BusyHold& h, int frame, int salvoDelay, int rackReload, int readyAt) {
-	if (rackReload <= 0) return;
+	if (rackReload <= 0 && salvoDelay <= 0) return;
 	h.from = frame;
-	h.until = frame + salvoDelay + rackReload;
-	if (readyAt > h.until && readyAt <= h.until + BUSY_TICK) h.until = readyAt;
+	h.until = frame + salvoDelay + std::max(rackReload, 0);
+	if (rackReload > 0 && readyAt > h.until && readyAt <= h.until + BUSY_TICK) h.until = readyAt;
 }
 
 // `burning`: a beam in the middle of its lifetime. Its firing state is over once the beam is lit, so it holds nothing
