@@ -12,10 +12,18 @@ inline constexpr float BackUpDistance(float explicitDistance, float reverseDista
 	return reverseDistance > 0.0f ? reverseDistance : fallback;
 }
 
-inline constexpr bool ReverseMayStart(bool backing, float speed, float topSpeed)
+// PARITY: faf-re CAiPathSpline.cpp:1328. A hull whose turn radius (map units) is a larger number than its turn rate (degrees a
+// second): the two naval giants (40 over 35 and 40 over 18), no other ship and no land unit.
+inline constexpr bool TurnsWide(float radiusMapUnits, float degreesPerSecond) { return radiusMapUnits > degreesPerSecond; }
+
+inline constexpr bool ReverseMayStart(bool backing, float speed, float topSpeed, bool turnsWide = false)
 {
-	return backing || speed < 0.5f * topSpeed; // PARITY:03-111 only start below half speed
+	return backing || turnsWide || speed < 0.5f * topSpeed; // PARITY:03-111 only start below half speed; :1343 a wide turner at any
 }
+
+// PARITY: faf-re CAiPathSpline.cpp:1465-1472. What a wide turner keeps of its speed: half of 1 + the cosine between the way it goes
+// and the way to its point, never under a quarter.
+inline constexpr float WideTurnSpeed(float alignment) { return ((alignment < -0.5f ? -0.5f : alignment) + 1.0f) * 0.5f; }
 
 enum class ReverseChoice { Forward, Straight, Swing, CheckClearance };
 

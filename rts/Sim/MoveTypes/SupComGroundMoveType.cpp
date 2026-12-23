@@ -99,6 +99,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(backTurn),
 	CR_MEMBER(backShut),
 	CR_MEMBER(backUpDist),
+	CR_MEMBER(turnsWide),
 	CR_MEMBER(steerForce),
 	CR_MEMBER(facingRate),
 	CR_MEMBER(travelHeading),
@@ -554,6 +555,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	}
 	uprightSink = std::max(0.0f, CustomParam(ud, "supcom_upright_sink", 0.24f)); // near the original: an upright unit sinks a quarter of the corner spread unless the unit says otherwise (03-076/078)
 	turnRadius = std::max(0.0f, CustomParam(ud, "supcom_turn_radius", 0.0f));
+	turnsWide = KT1::Core::Move::TurnsWide(turnRadius / SQUARE_SIZE, ud->turnRate * GAME_SPEED * (360.0f / SPRING_CIRCLE_DIVS));
 	inPlaceRate = std::max(0.0f, CustomParam(ud, "supcom_turn_in_place_rate", 0.0f)) * (SPRING_CIRCLE_DIVS / 360.0f) / GAME_SPEED;
 	// MOV-020 R3: moving on to a new point while driving, the speed dips to this fraction of the top speed for this many frames, then
 	// the unit accelerates again at its own rate (0 or no keys: no dip)
@@ -2965,6 +2967,13 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		}
 	}
 
+	// MO5: a wide turner slows with the angle to its point, measured from the stern when it backs straight to it
+	if (turnsWide && !stop) {
+		float d = 0.0f;
+		const float align = GoalAlign(d);
+		topSpeed *= KT1::Core::Move::WideTurnSpeed(wantReverse? -align: align);
+	}
+
 	if (crossCap >= 0.0f)
 		topSpeed = std::min(topSpeed, crossCap);
 
@@ -3528,14 +3537,25 @@ bool CSupComGroundMoveType::ReverseMayStart() const
 {
 	// already backing (a reverse or a three-point turn under way) or slow enough. PARITY:03-111 the radius clause (any speed when
 	// the turn radius lifts the rate above the def's) is gone: it held for every baked tank, so full-speed units braked to reverse
-	return KT1::Core::Move::ReverseMayStart(scDir < 0, math::fabs(scSpeed), maxSpeed);
+	// MO5: the two numbers as the blueprint gives them, map units against degrees a second (TurnsWide), hold for the two naval giants only
+	return KT1::Core::Move::ReverseMayStart(scDir < 0, math::fabs(scSpeed), maxSpeed, turnsWide);
 }
 
 bool CSupComGroundMoveType::NoRoomAhead() const
 {
 	// the footprint's length plus the braking distance ahead along the front
 	const float probe = std::max(footprintX, footprintZ) + StoppingDistance(scSpeed);
-	return (FootprintBlocked(owner->pos + flatFrontDir * probe) && !FootprintBlocked(owner->pos));
+	if (FootprintBlocked(owner->pos + flatFrontDir * probe) && !FootprintBlocked(owner->pos))
+		return true;
+	if (!turnsWide)
+		return false;
+	// PARITY: faf-re CAiPathSpline.cpp:1614: for a wide turner a standing unit there is no room either
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, owner->pos + flatFrontDir * probe, 0.5f * std::min(footprintX, footprintZ), false);
+	return std::any_of(q.units->begin(), q.units->end(), [this](const CUnit* u) {
+		return u != owner && !u->IsFlying() && CMoveMath::SupComStandingUnit(u, owner);
+	});
 }
 
 bool CSupComGroundMoveType::NoRoomBehind() const
