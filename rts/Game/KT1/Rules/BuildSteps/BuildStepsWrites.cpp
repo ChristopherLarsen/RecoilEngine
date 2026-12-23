@@ -208,12 +208,13 @@ void EngineWorld::Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uin
 
 void EngineWorld::Gain(int32_t team, CB::Amounts amount) { Economy::Gain(Context(), team, amount); }
 
-// as Spring.GiveOrderToUnit(builder, CMD.INSERT, { 0, CMD.RECLAIM, 0, feature + Game.maxUnits }, CMD.OPT_ALT)
+// as Spring.GiveOrderToUnit(builder, CMD.INSERT, { 0, CMD.RECLAIM, 0, feature + Game.maxUnits }, CMD.OPT_ALT); behind the
+// pause of a paused builder, which drains a unit to its end but takes nothing from the wreck
 void EngineWorld::ReclaimOrder(CB::UnitId builder, int32_t feature) {
 	CUnit* u = Writable(builder);
 	if (u == nullptr) return;
 	Command c(CMD_INSERT, ALT_KEY);
-	c.PushParam(0);
+	c.PushParam(Doors::Paused(*u) ? 1 : 0);
 	c.PushParam(CMD_RECLAIM);
 	c.PushParam(0);
 	c.PushParam(static_cast<float>(feature + static_cast<int>(unitHandler.MaxUnits())));

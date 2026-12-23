@@ -147,9 +147,10 @@ bool Walk::NextUnitReclaim(int32_t now, World& world, Pending& out) {
 
 // Only while the builder's current order is a reclaim. PARITY:faf-re CUnitReclaimTask TaskTick (Starting): the player's
 // one-target order takes its unit; a guard helps to drain a finished one but never ends it. Another internal step takes an
-// unfinished unit only.
+// unfinished unit only. A pause does not stop it: the source asks for one only where the target is a prop (TASKSTATE_Complete,
+// CUnitReclaimTask.cpp:698-726), so a paused builder goes on with a unit and holds at the wreck (ECO-008 v4 R5).
 bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world, bool& ends) {
-	if (world.Paused(builder) || Builders::ReclaimRefused(facts.airborne, facts.beingBuilt)) return false;
+	if (Builders::ReclaimRefused(facts.airborne, facts.beingBuilt)) return false;
 	const CommandFacts c = world.Order(builder);
 	if (!c.any || !c.reclaim || c.params != 1 || c.first != static_cast<float>(target)) return false;
 	// REQ ORD-004 v6 R5: the one-target reclaim a patrol gives counts as the player's
@@ -159,20 +160,14 @@ bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts,
 }
 
 // PARITY: a unit somebody is building takes no reclaim (port 10-062). DESIGN: for every reclaimer, its own side too.
+// A finished unit somebody repairs does take it: the source reads the mark only on a unit under construction
+// (CUnitReclaimTask.cpp:456).
 bool Walk::BeingBuilt(UnitId target, int32_t now) const {
 	// A builder can still have a reclaim callback from before it changed jobs.
 	// Use this settle's actual construction, including free fixed-time builds.
 	if (At(target).fixedStep == now) return true;
 	for (const Job& job : jobs)
 		if (job.kind == JobKind::Build && job.target == target) return true;
-	return false;
-}
-
-// PARITY:faf-re CUnitRepairTask.cpp:546,610-613: a finished unit that somebody repairs this settle takes no reclaim;
-// the repairer holds it until the repair stops (our own rule from the source's: the repair claims the target).
-bool Walk::UnderRepair(UnitId target) const {
-	for (const Job& job : jobs)
-		if (job.kind == JobKind::Repair && job.target == target) return true;
 	return false;
 }
 
@@ -183,7 +178,6 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 	const bool allowed = ReclaimAllowed(builder, target, u, world, ends);
 	if (!allowed || !u.exists || u.dead || target == builder || !(rate > 0) || u.noReclaim || !Def(u.def).reclaimable) return false;
 	if (u.progress < 1 && BeingBuilt(target, now)) return false;
-	if (u.progress >= 1 && UnderRepair(target)) return false;
 	const Place at = world.Where(target);
 	if (!SetupDone(builder, {WorkKind::Unit, target}, false, now, world, Aim{true, at.x, at.z})) return false;
 	const DefFacts& d = Def(u.def);
@@ -193,13 +187,17 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		values.settlesPerSecond).step;
 	MarkWorking(builder, now, target, false, world);
 	if (u.progress < 1) {                               // unfinished: it pays that share of its cost, no wreck
-		const float part = std::min(u.progress, step);
+		// PARITY:faf-re CUnitReclaimTask.cpp:670-673, 698-712: the share left is the lower of the progress and the health, so
+		// what damage took pays nothing, and the health follows the share
+		const float share = u.maxHealth > 0 ? std::min(u.progress, std::max(0.0f, u.health / u.maxHealth)) : u.progress;
+		const float part = std::min(share, step);
+		const float left = share - part;
 		const int32_t team = world.Unit(builder).team;
 		AddGain(team, d.metal * part);   // DS-000007: banked in full, as a wreck (settlement spends, shares or clamps it)
 		AddGainE(team, d.energy * part);
 		world.Reclaimed(builder, d.metal * part, d.energy * part);
-		paid.Take(target, {d.metal, d.energy}, part);
-		if (u.progress - part <= NOTHING) {
+		paid.Take(target, {d.metal, d.energy}, u.progress - left);
+		if (left <= NOTHING) {
 			waiting = target;
 			waitingBuilder = builder;
 			waitingFinished = false;
@@ -207,10 +205,10 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 			out = {Await::Remove, target, NONE};
 			return true;
 		}
-		const float health = std::max(0.0f, u.health * (u.progress - part) / u.progress);
-		world.Note(Column::BuildProgress, target, 0, u.progress - part);
+		const float health = u.maxHealth * left;
+		world.Note(Column::BuildProgress, target, 0, left);
 		world.Note(Column::Health, target, 0, health);
-		world.SetBuild(target, health, u.progress - part);
+		world.SetBuild(target, health, left);
 	} else {
 		// PARITY:faf-re CUnitReclaimTask TaskTick (Starting): a finished unit's health is drained and pays nothing. At the end it
 		// goes without a blast and leaves its ordinary wreck at no overkill, which the same order goes on to reclaim: the wreck's

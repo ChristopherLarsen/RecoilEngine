@@ -835,6 +835,40 @@ KT1_CASE("ECOB-WALK-RECLAIM-SAVE", "a save during the drain of a finished unit l
 	KT1_CHECK(r.world.gained.m == before);
 }
 
+// The unit is gone and its wreck comes a step later: a save between the two keeps who goes on to it. The same for a paused
+// builder, and for a wreck that was made but not yet handed over.
+KT1_CASE("ECOB-RECLAIM-SAVE-GAP", "a save between the end of a unit and its wreck loads, and the order still goes on to the wreck") {
+	using KT1::Core::Registry::Reader;
+	using KT1::Core::Registry::Writer;
+	for (const bool paused : {false, true}) {
+		for (const bool madeFirst : {false, true}) {
+			Run r;
+			if (paused) r.world.pausedUnit = 1;
+			r.world.Add(3, SITE, 1, 1, 0.5f);
+			r.world.orders[1] = {true, true, false, 1, 3.0f};
+			r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+			r.Step(0);                                        // no answer yet: the wreck is not made
+			KT1_CHECK(r.world.Did("destroy 3") && !r.world.Did("order 1 5"));
+			Input made = Change(Op::WreckMade, 3, 5);
+			made.on = true;
+			r.world.features[5] = {true, false, {81, 0}, {81, 0}};
+			if (madeFirst) r.walk.Apply(made);
+			Writer out;
+			SaveAccess::Save(r.walk, out);
+			const std::string bytes = out.Bytes();
+			r.walk.Init(16, 2, Active(), Defs(), {CAPTURE_COMMAND});
+			Reader in(bytes);
+			KT1_CHECK(SaveAccess::Load(r.walk, in) && in.Ok() && in.AtEnd());
+			if (!madeFirst) r.walk.Apply(made);
+			r.Step(3);
+			KT1_CHECK(r.world.Did("order 1 5"));
+			std::vector<int32_t> left;
+			r.walk.PendingWrecks(left);
+			KT1_CHECK(left.empty() && r.world.gained.m == 0);
+		}
+	}
+}
+
 KT1_CASE("ECOB-WALK-RECLAIM-REGEN", "reclaiming a finished unit also drains its self-heal") {
 	float left[2] = {0, 0};
 	for (int i = 0; i < 2; i++) {
@@ -1052,15 +1086,10 @@ KT1_CASE("ECOB-WALK-RECLAIM-UNFINISHED", "an unfinished unit goes to a guard's s
 	}
 }
 
-KT1_CASE("ECOB-RECLAIM-ORDER", "unit reclaim stops on pause, target change, area order or an unreclaimable type") {
+KT1_CASE("ECOB-RECLAIM-ORDER", "unit reclaim stops on target change, area order or an unreclaimable type") {
 	Run r;
 	r.world.Add(3, SITE, 1, 0.5f, 50);
-	r.world.orders[1] = {true, true, false, 1, 3.0f};
-	r.world.paused = true;
-	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
-	r.Step(0);
-	r.world.paused = false;
-	r.world.orders[1].first = 2;
+	r.world.orders[1] = {true, true, false, 1, 2.0f};
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(3);
 	r.world.orders[1].first = 3;
@@ -1092,6 +1121,66 @@ KT1_CASE("ECOB-WALK-RECLAIM-PROTECTED", "a unit somebody is building takes no re
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(6);
 	KT1_CHECK(r.world.units[3].progress < 0.5f);
+}
+
+// PARITY:faf-re CUnitReclaimTask.cpp:586-641 (no pause asked), :698-726 (asked for a prop only)
+KT1_CASE("ECOB-RECLAIM-UNIT-PAUSED", "a paused builder goes on with a unit, finished or not, to its end, and holds at the wreck") {
+	for (const float progress : {1.0f, 0.5f}) {
+		Run free, held;
+		held.world.pausedUnit = 1;
+		for (Run* r : {&free, &held}) {
+			r->world.Add(3, SITE, 1, progress, 100 * progress);
+			r->world.orders[1] = {true, true, false, 1, 3.0f};
+			r->walk.Apply(Change(Op::ReclaimStep, 1, 3));
+			r->Step(0);
+		}
+		KT1_CHECK(held.world.units[3].health < 100 * progress);
+		KT1_CHECK_EQ(held.world.units[3].health, free.world.units[3].health);
+		KT1_CHECK_EQ(held.world.units[3].progress, free.world.units[3].progress);
+		KT1_CHECK_EQ(held.world.gained.m, free.world.gained.m);
+	}
+	Run r;
+	r.world.pausedUnit = 1;
+	r.world.Add(3, SITE, 1, 1, 0.5f);
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(0, [&](const Pending& p) {
+		if (p.kind != Await::Wrecks) return;
+		Input made = Change(Op::WreckMade, 3, 5);
+		made.on = true;
+		r.world.features[5] = {true, false, {81, 0}, {81, 0}};
+		r.walk.Apply(made);
+	});
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("order 1 5"));
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(3);
+	KT1_CHECK(r.world.features[5].left.m == 81 && r.world.gained.m == 0);
+	r.world.pausedUnit = NONE;
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(6);
+	KT1_CHECK(r.world.features[5].left.m < 81 && r.world.gained.m > 0);
+}
+
+// PARITY:faf-re CUnitReclaimTask.cpp:670-673 (the share left is the lower of health and progress), :698-712 (paid by the share
+// removed, the health follows it)
+KT1_CASE("ECOB-RECLAIM-DAMAGED-SITE", "a damaged unfinished unit pays only for the share its health still covers") {
+	const auto all = [&](float health) {
+		Run r;
+		r.world.Add(3, SITE, 1, 0.5f, health);
+		r.world.orders[1] = {true, true, false, 1, 3.0f};
+		for (int32_t now = 0; now < 30000 && r.world.units.contains(3); now += 3) {
+			r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+			r.Step(now);
+			if (r.world.units.contains(3))
+				KT1_CHECK(std::fabs(r.world.units[3].health - 100 * r.world.units[3].progress) < 1e-3f);
+		}
+		KT1_CHECK(r.world.Did("destroy 3"));
+		return r.world.gained;
+	};
+	const Amounts whole = all(50), hurt = all(20), over = all(54);   // 54: a new site's start health is above its share
+	KT1_CHECK(whole.m > 0);
+	KT1_CHECK(std::fabs(hurt.m - whole.m * 0.4f) < whole.m * 1e-3f && std::fabs(hurt.e - whole.e * 0.4f) <= whole.e * 1e-3f);
+	KT1_CHECK(std::fabs(over.m - whole.m) < whole.m * 1e-3f);
 }
 
 // PARITY:faf-re CUnitReclaimTask TaskTick (Starting): a guard drains, but only a builder with the order ends the unit
@@ -1142,8 +1231,9 @@ KT1_CASE("ECOB-RECLAIM-NO-WRECK", "a kind that leaves no wreck is removed: nothi
 	KT1_CHECK(left.empty());
 }
 
-// Source rule, faf-re CUnitRepairTask.cpp:546 and 610-613: reclaim refuses a target that is under repair.
-KT1_CASE("BSTEP-REPAIR-NORECLAIM", "a damaged finished unit somebody repairs takes no reclaim until the repair stops") {
+// PARITY:faf-re CUnitReclaimTask.cpp:456: the mark a repair sets (CUnitRepairTask.cpp:553) refuses reclaim only on a unit under
+// construction; a finished one is drained while somebody repairs it.
+KT1_CASE("BSTEP-REPAIR-RECLAIM", "a damaged finished unit somebody repairs is drained all the same") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1.0f, 50);
 	r.world.Add(4, BUILDER, 1, 1, 100);
@@ -1153,10 +1243,7 @@ KT1_CASE("BSTEP-REPAIR-NORECLAIM", "a damaged finished unit somebody repairs tak
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(3);
 	KT1_CHECK(r.world.gained.m == 0 && r.world.gained.e == 0 && r.world.units.contains(3));
-	r.world.building.erase(4);
-	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
-	r.Step(6);
-	KT1_CHECK(!r.world.units.contains(3) || r.world.units[3].health < 50);
+	KT1_CHECK(r.world.units[3].health < 50);
 }
 
 // PARITY:faf-re CUnitReclaimTask: a finished unit in the air is no reclaim target; on the ground, or unfinished, it is.
