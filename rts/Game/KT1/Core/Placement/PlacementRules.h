@@ -70,18 +70,24 @@ Heights RingHeights(HeightAt&& heightAt, const Rect& ring, float stride);
 template<class HeightAt>
 Heights AreaHeights(HeightAt&& heightAt, const Rect& area, float stride);
 
-// ---------------------------------------------------------------- units on a site (BLD-001 v12 R5; P1, P3)
+// ---------------------------------------------------------------- units on a site (BLD-001 R5; P1, P3)
+// PARITY:faf-re sim/Sim.cpp:27072, 27102, 27167, 26893-26925, CUnitMobileBuildTask.cpp:593, 611-629 (read by Windows): the builder's task
+// asks the army's own ground units at rest on the site, idle or not, to step aside, at once and every 5 s. A moving one is never asked. Any
+// ground unit left on the site, whose and in what state ever, holds the start, and the task gives up after about 55 s.
 struct SiteUnit {
 	int id = 0, team = 0;
 	float x = 0, z = 0;
 	Half half;
 	float offX = 0, offZ = 0;   // from (x, z) to the middle of the map squares it holds: they, not its box, block a start (RR-13)
 	bool airborne = false, idle = false, moving = false, carried = false, building = false;
+	bool attacking = false;     // at rest in an attack: its task ends any other move (CUnitAttackTargetTask.cpp:688), so it is not asked
 };
 
 // indices into the units given, each list in id order
 struct Blockers {
-	std::vector<int> move, clearing, others, moving, busy;
+	std::vector<int> move, busy;   // own at rest, asked to step aside: idle, and with orders
+	std::vector<int> others;       // another army's
+	int own = 0;                   // own on the ground
 	int ground = 0;
 };
 void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units, Blockers& out);
@@ -90,9 +96,6 @@ struct Planned {
 	int id = 0;
 	float x = 0, z = 0;
 };
-
-enum class Start : uint8_t { START, WAIT, ENGINE, PASS };
-Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::vector<Planned>& plan);
 
 struct Spot {
 	double x = 0, z = 0, dist = 0;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)

@@ -65,14 +65,6 @@ KT1_CASE("BLD-START-REFUSAL", "only the watched order refused at construction st
 	KT1_CHECK(s.watched.count(11) == 0);
 }
 
-KT1_CASE("PLACEMENT-PASS-TWICE", "a mover crossing two new sites restores its original blocking flags once") {
-	State s;
-	s.PassOnce(17, Blocking{});
-	s.PassOnce(17, Blocking{false});
-	KT1_CHECK_EQ(s.passing.size(), 1u);
-	KT1_CHECK(s.passing.front().second.blocking);
-}
-
 KT1_CASE("PLACEMENT-REUSED-IDS", "a replacement unit cannot inherit builder credit, pending work or collision flags") {
 	State s = Pending();
 	s.UnitGone(BUILDER);

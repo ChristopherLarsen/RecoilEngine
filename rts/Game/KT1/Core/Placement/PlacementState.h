@@ -70,17 +70,11 @@ struct State {
 		if (it != watched.end() && it->second && it->second->tag == tag) it->second->refused = true;
 	}
 	std::vector<ClearSite> clearNext;                   // sites placed this frame: their units move next frame
-	std::vector<std::pair<int, Blocking>> passing;      // own units let through for one frame
-	// One mover can straddle two adjacent starts in the same frame. The second
-	// callback sees it unblocked, so keep only the first snapshot.
-	void PassOnce(int id, const Blocking& state) {
-		if (std::none_of(passing.begin(), passing.end(), [&](const auto& p) { return p.first == id; }))
-			passing.emplace_back(id, state);
-	}
-	std::map<int, LetThrough> letThrough;               // structure -> the units it lets through
-	std::optional<PassStart> passStart;                 // the start being allowed
+	std::vector<std::pair<int, Blocking>> passing;      // a save of 1235 or older: own units let through for one frame
+	std::map<int, LetThrough> letThrough;               // the same: structure -> the units it lets through
+	std::optional<PassStart> passStart;                 // the same: the start being allowed
 	std::map<int, int> createdBy;                       // structure -> the builder that started it
-	std::map<int, std::string> waiting;                 // builder -> site key, to log a wait once
+	std::map<int, std::string> waiting;                 // builder -> site key, since when it waits and its next ask
 	// Unit ids are reused. No replacement builder inherits a queue or credit
 	// for the previous builder's work, or a departed mover's collision flags.
 	void UnitGone(int id) {
