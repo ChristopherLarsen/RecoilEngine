@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "Game/KT1/Core/Common/Rate.h"
+
 namespace KT1::Core::Carry {
 
 struct LaunchPose {

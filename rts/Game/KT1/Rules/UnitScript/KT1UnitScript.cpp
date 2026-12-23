@@ -58,7 +58,7 @@ public:
 		clipPoses.clear();
 		Count();
 	}
-	void GameFrame(int frame) override { if (frame % Core::Rate::Every(COUNT_EVERY_S) == 0) Count(); }
+	void GameFrame(int frame) override { if (frame % KT1::Core::Rate::Every(COUNT_EVERY_S) == 0) Count(); }
 	void Count() {
 		constexpr float MS = 1000;   // DESIGN: milliseconds per second
 		units = static_cast<int>(unitHandler.GetActiveUnits().size());

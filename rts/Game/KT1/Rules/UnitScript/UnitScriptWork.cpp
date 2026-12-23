@@ -198,7 +198,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const float* v = rp != unit->modParams.end() ? std::get_if<float>(&rp->second.value) : nullptr;
 		if (M.prel && v != nullptr && (!w.hasLastRel || *v != w.lastRel)) { w.hasLastRel = true; w.lastRel = *v; w.hasRel = true; w.relT0 = *v; }
 		if (M.prel && w.hasRel) {
-			const bool hold = UA::Work::ReleaseActive(w, float(f), static_cast<float>(Core::Rate::Steps(KT1::Core::Touches::RELEASE_HOLD_S)));
+			const bool hold = UA::Work::ReleaseActive(w, float(f), static_cast<float>(KT1::Core::Rate::Steps(KT1::Core::Touches::RELEASE_HOLD_S)));
 			if (M.arm >= 0 && !w.hasProduct && mayAim && !ClipOwns(M.arm))
 				Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, hold ? UA::Work::RELEASE_ARM : 0.0f);
 		}
@@ -277,7 +277,7 @@ void CKT1UnitScript::MiscTick(int f) {
 
 // 21-025: a structure's lamp blinks; a storage's stays lit for as long a share of the blink as the team's store is full
 void CKT1UnitScript::Blink(UA::FuncIn& in) {
-	const int PERIOD = Core::Rate::Every(1.5);       // DESIGN: seconds a blink
+	const int PERIOD = KT1::Core::Rate::Every(1.5);       // DESIGN: seconds a blink
 	constexpr float LIT = 0.7f, LEAST = 0.1f;        // DESIGN: lit share; an empty storage still winks
 	constexpr float STORE = 100.0f;                  // DESIGN: a structure holding this much and building nothing is a storage
 	in.blinkAt = static_cast<float>((gs->frameNum + unit->id) % PERIOD) / PERIOD;
@@ -305,7 +305,7 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) {
 
 // ANM-004: door, activation, deploy, lights, cargo door, landing gear; the shield between the two parts
 void CKT1UnitScript::FuncTick(bool operating) {
-	const int AIMED = Core::Rate::Steps(1.5);   // PARITY: work.lua FunctionDoor, seconds an aim keeps the door open
+	const int AIMED = KT1::Core::Rate::Steps(1.5);   // PARITY: work.lua FunctionDoor, seconds an aim keeps the door open
 	const Definition& d = *definition;
 	State& s = *state;
 	const UA::FuncSpec& spec = s.func.d;

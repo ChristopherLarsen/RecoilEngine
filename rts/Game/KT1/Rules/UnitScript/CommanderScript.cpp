@@ -340,7 +340,7 @@ void CKT1CommanderScript::AimWeapon(int weapon, float heading, float pitch) {
 			unit->weapons[weapon]->AimScriptFinished(false);
 			return;
 		}
-	} else if (!Ara::AimShot(charge, ReadShot(), d.cfg.minEnergy, f, Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
+	} else if (!Ara::AimShot(charge, ReadShot(), d.cfg.minEnergy, f, KT1::Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
