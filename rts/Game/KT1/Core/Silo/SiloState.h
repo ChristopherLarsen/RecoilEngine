@@ -24,6 +24,9 @@ struct Zone {
 	std::optional<float> r, d;
 	int32_t steps = 1;
 	float spread = 0;
+	// PARITY: lua/sim/NukeDamage.lua:29-51: with no time it is dealt unit by unit past the bubbles; over time by the engine's area and ring
+	// damage, which ask them. Of the original's only XSB2401's missile is slow (XSB2401_unit.bp:201-208)
+	bool Slow() const { return spread > 0; }
 	template<class A> void Walk(A& a) { a(r, d, steps, spread); }
 };
 struct Flight {   // an interceptor's own flight values (none: the engine-wide ones)

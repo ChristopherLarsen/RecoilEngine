@@ -113,6 +113,21 @@ Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float
 	return b;
 }
 
+Blast& ShieldBook::NewRing(ShieldState& state, const BlastKey& key, const float (&p)[3], float inner, float r, float amount,
+		const std::string& dtype, int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world) {
+	Blast& b = blasts[key];
+	b = Blast{};
+	b.x = p[0]; b.y = p[1]; b.z = p[2];
+	b.r = r;
+	b.amount = amount;
+	b.dtype = dtype;
+	b.ally = ally;
+	b.attacker = attacker;
+	b.step = step;
+	RingAbsorb(state, b, inner, step, world);
+	return b;
+}
+
 Blast* ShieldBook::ProjectileBlast(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
 	const BlastKey key{BlastKey::Projectile, pro, 0, 0};
 	const auto found = blasts.find(key);

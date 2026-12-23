@@ -214,9 +214,13 @@ void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype
 float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dtype, bool direct, int32_t attacker,
 	int32_t step, ShieldWorld& world, const float* point = nullptr, int32_t weapon = NONE);
 
-// a blast bursts: every up enemy bubble it reaches absorbs once (R4, R8; the overlap pair rule); one reached from outside spills to the
-// allied bubbles overlapping it that the blast does not reach
+// a blast bursts: every up enemy bubble it reaches from outside absorbs once (R4, R8; the overlap pair rule) and spills to the
+// allied bubbles overlapping it that the blast does not reach; one that holds its centre is left out
 void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world);
+// one ring of a slow strategic warhead, from `inner` to b.r. PARITY: DamageRing (lua/sim/NukeDamage.lua:48-51; moho/sim/CDamage.cpp:788-836): the
+// bubbles it reaches from outside shelter what is under them, but are not charged for that as by an area hit (:894-908); as a unit in the
+// ring's band (:728-776) a bubble takes what is more than it can stop, so a warhead's core breaks it at first touch
+void RingAbsorb(ShieldState& state, Blast& b, float inner, int32_t step, ShieldWorld& world);
 // what unit u takes of blast b whose full hit is damage (R8)
 float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float damage, ShieldWorld& world);
 

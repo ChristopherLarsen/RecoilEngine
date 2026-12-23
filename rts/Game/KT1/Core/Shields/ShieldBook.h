@@ -64,7 +64,7 @@ struct ShieldBook {
 	std::map<BlastKey, Blast> blasts;
 	std::map<std::pair<int32_t, int32_t>, Blast> byShooter;   // (weapon def, attacker or NONE)
 	int32_t blastSeq = 0;
-	bool nuclear = false;   // set while a strategic warhead deals its damage; not saved
+	bool nuclear = false;   // set while an instant strategic warhead deals its damage; not saved
 
 	const ShotDef* Shot(int32_t weapon) const {
 		return (weapon >= 0 && static_cast<size_t>(weapon) < shots.size() && shots[weapon].known) ? &shots[weapon] : nullptr;
@@ -73,6 +73,9 @@ struct ShieldBook {
 	void Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world, ShotWorld& shotWorld);
 	Blast& NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
 		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world, int32_t weapon = NONE, float vsStructure = -1, float vsCommand = -1);
+	// a ring of a slow strategic warhead (RingAbsorb), from inner to r
+	Blast& NewRing(ShieldState& state, const BlastKey& key, const float (&p)[3], float inner, float r, float amount, const std::string& dtype,
+		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world);
 	Blast* ProjectileBlast(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
 	void Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
 	// gadget:Explosion; ownerAlly: the owner's ally team, NONE without a valid owner

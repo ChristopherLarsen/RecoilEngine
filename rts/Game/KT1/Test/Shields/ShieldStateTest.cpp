@@ -298,13 +298,13 @@ KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a 
 		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
 		KT1_CHECK_EQ(s.Find(6)->health, 900.0f);
 	}
-	{	// more than the bubble has left: its share is of what it took
+	{	// more than the bubble has left: its share is of the whole
 		World w; ShieldState s = Three(w);
 		s.Find(5)->health = 100;
 		Blast b = Shell(120, 200);
 		BlastAbsorb(s, b, 40, w);
 		KT1_CHECK(!s.Find(5)->up);
-		KT1_CHECK_EQ(s.Find(6)->health, 975.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);    // 0.25 x 200: both parts of the hit spill (moho/sim/CDamage.cpp:869-908)
 	}
 	{	// from inside, by nobody, or of 1 or less: no share
 		for (int i = 0; i < 3; ++i) {
@@ -314,6 +314,72 @@ KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a 
 			BlastAbsorb(s, b, 40, w);
 			KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
 		}
+	}
+}
+
+KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds costs that bubble nothing and is not stopped by it (moho/sim/CDamage.cpp:654-661); another bubble it reaches takes it") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {0, 0, 210, 0, 0};    // no overlap, its edge 110 from 5
+	w.units[20] = {30, 0, 60, 0, 0};   // under 5
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Blast b;
+	b.z = 90; b.r = 60; b.amount = 300; b.dtype = "kinetic"; b.ally = 1; b.attacker = 9;
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 700.0f);
+	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
+}
+
+KT1_CASE("SHD-NUKE-RING", "a slow warhead's ring (lua/sim/NukeDamage.lua:46-51; moho/sim/CDamage.cpp:627-692, 728-836): a bubble shelters what is under it and is not charged; what it cannot stop breaks it as the ring first reaches it; one that holds the centre does neither") {
+	const auto Ring = [](float amount) {
+		Blast b;
+		b.x = 150; b.r = 80; b.amount = amount; b.dtype = "ordinary"; b.ally = EVERY_ARMY; b.attacker = 9;
+		return b;
+	};
+	const auto Two = [](World& w) {
+		ShieldState s = Make();
+		w.units[5] = {0, 0, 0, 0, 0};       // its edge is 50 from the centre
+		w.units[6] = {-150, 0, 0, 0, 0};    // overlaps 5, out of reach
+		w.units[20] = {80, 0, 0, 0, 0};     // under 5
+		w.units[21] = {130, 0, 0, 0, 0};    // open
+		s.UnitCreated(5, BUBBLE);
+		s.UnitCreated(6, BUBBLE);
+		return s;
+	};
+	{	// the outer zone's: less than the bubble has
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(400);
+		RingAbsorb(s, b, 40, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 400, w), 0.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 21, 400, w), 400.0f);
+	}
+	{	// the core's: 1000 stopped, the rest breaks the bubble and spills
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(3000);
+		RingAbsorb(s, b, 40, 40, w);
+		KT1_CHECK(!s.Find(5)->up);
+		KT1_CHECK_EQ(s.Find(6)->health, 500.0f);   // 0.25 x 2000
+		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 2000.0f);
+	}
+	{	// the ring's inner edge is past the bubble's: it shelters still, and takes nothing
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(3000);
+		RingAbsorb(s, b, 60, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 2000.0f);
+	}
+	{	// the centre under the bubble
+		World w; ShieldState s = Two(w);
+		Blast b = Ring(3000);
+		b.x = 50;
+		RingAbsorb(s, b, 10, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 3000.0f);
 	}
 }
 
