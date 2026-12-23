@@ -266,6 +266,7 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	v.landB = Land(land.SubTable("B"));
 	const LuaTable naval = blocks.SubTable("naval");
 	v.hasNaval = naval.IsValid();
+	v.navalSeparation = naval.GetFloat("separation", v.navalSeparation);
 	v.navalStepFraction = naval.GetFloat("step_fraction", v.navalStepFraction);   // FRM-001 v10 section 2 defaults
 	v.navalStepAbsolute = naval.GetFloat("step_absolute", v.navalStepAbsolute);
 	v.navalLineBreak = naval.GetFloat("line_break", v.navalLineBreak);
@@ -334,7 +335,7 @@ void Formations::Start() {
 		// FRM-001 v10; 03-049: with no frm_shield / frm_antiair the flags come from the def itself, so AA and mobile
 		// shields get their own formation categories (shields spread in the block) without per-def data
 		const std::string shield = Custom(*def, "frm_shield");
-		i.member.shield = shield.empty() ? !Custom(*def, "shd_kind").empty() : shield == "1";
+		i.member.shield = shield.empty() ? Custom(*def, "shd_kind") == "bubble" : shield == "1";   // MO4 (PARITY:categorizeUnits.lua:5, 11): a unit with a shield of its own fights in front
 		const std::string antiAir = Custom(*def, "frm_antiair");
 		if (antiAir.empty()) {
 			std::vector<uint32_t> masks;
@@ -351,6 +352,8 @@ void Formations::Start() {
 		i.member.water = def->minWaterDepth >= 1.0f;
 		const std::string submarine = Custom(*def, "supcom_submarine");
 		i.member.sub = !submarine.empty() && submarine != "0";
+		const std::string ship = Custom(*def, "frm_ship");
+		i.member.ship = ship.empty() ? '\0' : ship[0];
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;

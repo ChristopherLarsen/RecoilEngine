@@ -54,6 +54,7 @@ struct Member {
 	bool stratBomber = false;  // frm_strat_bomber == "1": a T3 bomber, laid first by the Compact (Growth) air layout
 	bool water = false;
 	bool sub = false;
+	char ship = 0;             // customParams frm_ship: its letter in BlockRows.h SHIP_QUEUES; 0: none given
 	Num x = 0, z = 0;          // elmos
 	Category cat = Category::Support;   // set by MakePlan (Cat), or by the row layout
 };
@@ -133,6 +134,7 @@ struct LayoutValues {
 	std::vector<StepPoint> landSteps;
 	std::vector<LandBlockRow> landA, landB;
 	bool hasNaval = false;
+	Num navalSeparation = static_cast<Num>(1.15);   // PARITY:categorizeUnits.lua:247-252: a ship's size in cells, as `separation` for land
 	Num navalStepFraction = static_cast<Num>(1.78), navalStepAbsolute = static_cast<Num>(4.1), navalLineBreak = static_cast<Num>(0.52);
 	std::vector<NavalBlockRow> navalA, navalB;
 	AirValues air;
@@ -180,6 +182,7 @@ struct Block {
 	int32_t width = 0;     // 0: no row of the table matched (the Lua's nil width)
 	Num gap = 0;
 	bool land = false;
+	int32_t subWidth = 0;  // ships: the submarines' own block
 };
 bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, Block& out);   // false: the Lua's nil
 

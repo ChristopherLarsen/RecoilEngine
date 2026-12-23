@@ -119,6 +119,7 @@ I::FormationValues Values() {
 	}
 	if (const auto* b = Child(blocks, "naval")) {
 		v.hasNaval = true;
+		v.navalSeparation = Num(b->Find("separation"), v.navalSeparation);
 		v.navalStepFraction = Num(b->Find("step_fraction"), v.navalStepFraction);   // FRM-001 v10 section 2 defaults
 		v.navalStepAbsolute = Num(b->Find("step_absolute"), v.navalStepAbsolute);
 		v.navalLineBreak = Num(b->Find("line_break"), v.navalLineBreak);
@@ -283,7 +284,7 @@ private:
 			footprint = F::AirFootprint(bomber, gunship, tech, excluded, fallback);
 		}
 		m.footprint = footprint;
-		m.shield = d.Param("frm_shield") == "1";       // FRM-001 v10
+		m.shield = d.params.contains("frm_shield") ? d.Param("frm_shield") == "1" : d.Param("shd_kind") == "bubble";   // as the rule (KT1Formations.cpp)
 		m.antiAir = d.Param("frm_antiair") == "1";
 		m.intel = F::IntelByParams(d.Param("frm_intel"), d.Param("frm_backup"), d.canFly);
 		m.speed = d.speed;
@@ -293,6 +294,8 @@ private:
 		m.airPriority = airPriority ? std::max(0, std::min(8, static_cast<int32_t>(*airPriority))) : 8;
 		m.water = d.minWaterDepth >= 1.0f;
 		m.sub = d.params.contains("supcom_submarine") && d.Param("supcom_submarine") != "0";
+		const std::string ship(d.Param("frm_ship"));
+		m.ship = ship.empty() ? '\0' : ship[0];
 		u.mobile = d.speed > 0.0f;
 		return defs.emplace(d.id, u).first->second;
 	}
