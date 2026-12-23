@@ -561,7 +561,9 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 		return false;
 
 	// muzzle is underwater but we cannot fire underwater
-	if (!weaponDef->fireSubmersed && aimFromPos.y <= 0.0f)
+	// KT1 hook: the muzzle itself, as in the original (UnitWeapon.cpp:3099-3110, 2803-2816), not the point it aims from: a commander
+	// in shallow water aims from low on its body and never fired (PROBE-MOVE2-WET-GUNS-COMMANDER-05)
+	if (!weaponDef->fireSubmersed && weaponMuzzlePos.y <= 0.0f)
 		return false;
 
 	// sanity check to force new aim
