@@ -37,14 +37,16 @@ inline Size Skirt(const HudKit::Def& d, int xs, int zs, int facing) {
 	return d.Number("skirt_x") ? Sized(d, "skirt_x", "skirt_z", xs, zs, facing) : Place(d, xs, zs, facing);
 }
 
-// REQ UI-GAP-003 v7 R1, R10: the row step; a kind with no skirt keeps its placement rectangle
+// REQ UI-GAP-003 v8 R2, R10: the step on each axis of a filled rectangle; a kind with no skirt keeps its placement rectangle
 inline Size Pitch(const HudKit::Def& d, int xs, int zs, int facing, float gap) {
 	const auto f = Footprint(xs, zs, facing);
 	const auto p = Skirt(d, xs, zs, facing);
 	return {std::max(f.w, p.w) + gap, std::max(f.h, p.h) + gap};
 }
+// R9: the whole steps between two cells, and the site at the press
 inline int SiteCount(float d, float pitch) {
-	return static_cast<int>(std::floor(std::fabs(d) / pitch + 0.5f + 0.01f)) + 1;   // PLACEHOLDER: half a step and a hair
+	constexpr float HAIR = 0.01f;         // DESIGN: against rounding only; both ends are cells
+	return static_cast<int>(std::floor(std::fabs(d) / pitch + HAIR)) + 1;
 }
 
 struct Point { float x = 0, z = 0; };
@@ -58,14 +60,24 @@ inline Point TurnOffset(Point p, int turns) {
 	for (int t = 0; t < (turns & 3); ++t) p = {p.z, -p.x};
 	return p;
 }
-// the raw places of a gesture from press a to b: a row along the longer axis, or with rect the box; first is the snapped a
-inline std::vector<Point> Layout(Point first, Point a, Point b, bool rect, Size pitch, bool allowRow = true) {
+// the raw places of a gesture between two cells (each where a single site would snap): a row along the drag, or with rect the box.
+// REQ UI-GAP-003 v8 R1 (PARITY:faf-re moho/ui/UiRuntimeTypes.cpp:8517-8560, 8628-8653, 8736-8743): the row steps by the larger side of
+// the placement rectangle along the drag's longer axis and in proportion along the other; the caller snaps each place to its cell
+inline std::vector<Point> Layout(Point first, Point last, bool rect, Size pitch, bool allowRow = true) {
 	if (!allowRow) return {first};
-	const float dx = b.x - a.x, dz = b.z - a.z;
-	const float sx = dx < 0.0f ? -1.0f : 1.0f, sz = dz < 0.0f ? -1.0f : 1.0f;
-	int nx = SiteCount(dx, pitch.w), nz = SiteCount(dz, pitch.h);
-	if (!rect) (std::fabs(dx) >= std::fabs(dz) ? nz : nx) = 1;
+	const float dx = last.x - first.x, dz = last.z - first.z;
 	std::vector<Point> out;
+	if (!rect) {
+		const float step = std::max(pitch.w, pitch.h), along = std::max(std::fabs(dx), std::fabs(dz));
+		const int n = std::min(SiteCount(along, step), MAX_SITES);
+		for (int i = 0; i < n; ++i) {
+			const float t = i == 0 ? 0.0f : static_cast<float>(i) * step / along;
+			out.push_back({first.x + dx * t, first.z + dz * t});
+		}
+		return out;
+	}
+	const float sx = dx < 0.0f ? -1.0f : 1.0f, sz = dz < 0.0f ? -1.0f : 1.0f;
+	const int nx = SiteCount(dx, pitch.w), nz = SiteCount(dz, pitch.h);
 	for (int j = 0; j < nz && out.size() < MAX_SITES; ++j)
 		for (int i = 0; i < nx && out.size() < MAX_SITES; ++i)
 			out.push_back({first.x + sx * static_cast<float>(i) * pitch.w, first.z + sz * static_cast<float>(j) * pitch.h});

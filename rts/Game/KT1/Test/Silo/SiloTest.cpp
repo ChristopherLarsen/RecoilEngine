@@ -434,6 +434,26 @@ KT1_CASE("SILO-REDIRECT-BACK", "07-003: a tactical missile turned within range f
 	KT1_CHECK(x == 0.0f && z == 0.0f);
 }
 
+KT1_CASE("SILO-REDIRECT-ORPHAN", "SPC-011 v3 H: a turned missile with no launcher left dies when its climb of a second ends; with one it flies on") {
+	Def rd;
+	rd.redirectRange = 14.5f;
+	rd.redirectTactical = true;
+	const int32_t climb = Frames(REDIRECT_CLIMB_S, 10.0f);
+	KT1_CHECK_EQ(climb, 10);
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.sx = 0; m.sz = 0; m.x = 800; m.z = 0;
+	m.launchFrame = 0; m.hitFrame = 200;
+	KT1_CHECK(!Orphaned(m, climb, climb, false));            // never turned: a missile outlives its launcher
+	KT1_CHECK(RedirectBack(m, rd, 100, 400, 0, 410, 0, 376, 0, 8, 10, 8, climb + 1));   // 3 MU back, 4 steps by its speed
+	KT1_CHECK_EQ(m.hitFrame, 111);                           // but not before the climb is over
+	KT1_CHECK(!Orphaned(m, 100, climb, false) && !Orphaned(m, 109, climb, false));
+	KT1_CHECK(Orphaned(m, 110, climb, false) && !Orphaned(m, 110, climb, true));
+	KT1_CHECK(!Orphaned(m, 111, climb, false));              // aimed by then: a launcher lost later changes nothing
+	m.dead = static_cast<int32_t>(Dead::Hit);
+	KT1_CHECK(!Orphaned(m, 110, climb, false));
+}
+
 KT1_CASE("SILO-REDIRECT-GATE", "07-003: an already redirected missile, a kind the redirector does not take and a turn outside its range each stay unchanged; speed 0 hits at once") {
 	Def rd;
 	rd.redirectRange = 14.5f;
