@@ -42,8 +42,6 @@
 namespace KT1::PlacementImpl {
 namespace {
 
-bool IsMoveOrder(int id) { return id == CMD_MOVE || id == CMD_MOVE_ALT; }
-
 // game_placement QUEUED: an order that starts a new queue unless shift is held
 bool IsQueuedCmd(int id) {
 	switch (id) {
@@ -194,9 +192,10 @@ std::vector<P::SiteUnit> PlacementRule::UnitsOn(const P::Rect& r) const {
 	return l;
 }
 
-// the units c.units[move] each get a move goal, no order, to the nearest free spot round the site. PARITY:faf-re CUnitMoveTask.cpp:524-560,
+// the units c.units[move] each go to the nearest free spot round the site: an idle one by a move goal and no order, one with orders by an
+// internal move ahead of them, for its front order would take a mere goal back at its next step. PARITY:faf-re CUnitMoveTask.cpp:524-560,
 // CAiNavigatorLand.cpp:611-618: a move order is done when any move of its unit's navigator is, so it ends here. Every other order stays and
-// goes on by itself (a patrol, an attack-move: CUnitPatrolTask.cpp:873-878)
+// goes on after the step (a patrol, an attack-move: CUnitPatrolTask.cpp:873-878)
 void PlacementRule::MoveOut(const P::Rect& site, int def, const std::vector<P::Rect>& avoid, const std::vector<int>& move, Cleared& c) {
 	const auto free = [&](float x, float z, const P::SiteUnit& su) { return Free(x, z, su, avoid); };
 	P::PlanOptions o{config.cell_elmos, config.clear_rings, config.clear_gap_elmos, config.clear_max_tests};
@@ -219,10 +218,18 @@ void PlacementRule::MoveOut(const P::Rect& site, int def, const std::vector<P::R
 			LOG("[PLACE] skipped unit %d (%s): moveType %p dead %d beingBuilt %d", p.id, u->unitDef->name.c_str(), (void*)u->moveType, (int)u->isDead, (int)u->beingBuilt);
 			continue;
 		}
-		if (const auto& q = u->commandAI->commandQue; !q.empty() && IsMoveOrder(q.front().GetID()))
-			Give(u, CMD_REMOVE, {static_cast<float>(q.front().GetTag())}, 0);
-		// as Spring.SetUnitMoveGoal(u, x, y, z, radius)
-		u->moveType->StartMoving(float3(p.x, CGround::GetHeightReal(p.x, p.z), p.z), config.clear_goal_radius_elmos, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
+		const float y = CGround::GetHeightReal(p.x, p.z);
+		if (std::any_of(c.units.begin(), c.units.end(), [&](const P::SiteUnit& r) { return r.id == p.id && !r.idle; })) {
+			const auto& q = u->commandAI->commandQue;
+			const bool move = !q.empty() && q.front().GetID() == CMD_MOVE;
+			const float tag = q.empty() ? 0.0f : static_cast<float>(q.front().GetTag());
+			// shift: no new queue, so the rules keep what they hold for the orders behind it
+			Give(u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MOVE), static_cast<float>(INTERNAL_ORDER | SHIFT_KEY), p.x, y, p.z}, ALT_KEY);
+			if (move && !q.empty() && static_cast<float>(q.front().GetTag()) != tag) Give(u, CMD_REMOVE, {tag}, 0);   // after the insert: the order behind it does not run in between
+		} else {
+			// as Spring.SetUnitMoveGoal(u, x, y, z, radius)
+			u->moveType->StartMoving(float3(p.x, y, p.z), config.clear_goal_radius_elmos, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
+		}
 		LOG("[PLACE] moved unit %d (%s) off the %s site to %.0f, %.0f", p.id, u->unitDef->name.c_str(), DefName(def), p.x, p.z);
 		ListRecord rec;
 		rec.kind = 'm'; rec.unit = p.id; rec.def = def; rec.x = p.x; rec.z = p.z;
