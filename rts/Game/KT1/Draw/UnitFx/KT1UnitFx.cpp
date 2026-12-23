@@ -27,6 +27,7 @@
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/Decals/DecalSystem.h"
+#include "Game/KT1/Draw/Decals/ScorchTextures.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
@@ -48,8 +49,7 @@ constexpr size_t ASKS_MAX = 4096;         // DESIGN: events kept while no frame 
 constexpr Pool DRAW_ORDER_OF[] = {Pool::Wreck, Pool::SpriteDust, Pool::SpriteSmoke, Pool::Smoke, Pool::SpriteFire,
 	Pool::Glow, Pool::SpriteSpark, Pool::SpriteFlash, Pool::Spark};
 static_assert(std::size(DRAW_ORDER_OF) == static_cast<size_t>(Pool::Count));
-constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember"};   // DESIGN: our biomes, in gamedata/resources.lua graphics.scars order
-constexpr int SCARS_PER_BIOME = 4;        // DESIGN: gamedata/resources.lua graphics.scars
+constexpr const char* NO_BIOME = "meadow";     // DESIGN: a map without a biome file counts as this one
 
 bool IsBasePool(Pool p) { return p == Pool::Smoke || p == Pool::Spark || p == Pool::Glow; }
 
@@ -94,7 +94,7 @@ void System::Resumed() {
 }
 
 void System::ReadMap() {
-	biome = KT1::FxDecals::Engine::MapBiome(BIOMES[0]);
+	biome = KT1::FxDecals::Engine::MapBiome(NO_BIOME);
 	terrainBiomes.clear();
 	const auto* roster = HudData::Table("gamedata/fx_env_roster");
 	const auto* types = roster != nullptr ? roster->Find("terrain_types") : nullptr;
@@ -107,16 +107,9 @@ void System::ReadMap() {
 			if (!palette.empty()) terrainBiomes.emplace(row.items[0].text, palette);
 		}
 	}
-	int index = 0;     // a biome without scars of its own takes the first's
-	for (int i = 0; i < static_cast<int>(std::size(BIOMES)); i++)
-		if (biome == BIOMES[i]) index = i;
 	scars.clear();
 	if (groundDecals == nullptr) return;
-	const std::vector<std::string> known = groundDecals->GetDecalTextures(true);
-	for (int k = 1; k <= SCARS_PER_BIOME; k++) {
-		const std::string name = "mainscar_" + std::to_string(index * SCARS_PER_BIOME + k);
-		if (std::find(known.begin(), known.end(), name) != known.end()) scars.push_back(name);
-	}
+	scars = KT1::FxDecals::ScorchTextures(biome, groundDecals->GetDecalTextures(true));
 }
 
 // the three analytic pools must be made; a textured pool that cannot be drawn is emptied, so its parts use the analytic one
