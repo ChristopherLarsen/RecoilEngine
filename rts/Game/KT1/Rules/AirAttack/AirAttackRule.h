@@ -44,6 +44,8 @@ private:
 	// RECHECK 03-005: circle a point; id is the centre unit, or FOCUS for a builder's work that is not a unit
 	void TurnAt(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t id, float tx, float tz, bool air,
 		Core::AirAttack::CircleMode mode, int32_t f);
+	// N47: straight at the target until the attack task hands it over; true: handed over, so it circles
+	bool Approach(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t id, float tx, float tz, int32_t f);
 	void StopTurn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t f);
 	void PassStep(CUnit& u, Core::AirAttack::Pass& t, const Core::AirAttack::PassDef& d, int32_t f);
 	void Resume(CUnit& u, Core::AirAttack::Pass& t, int32_t f);

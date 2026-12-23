@@ -147,9 +147,11 @@ float CircleHeight(float base, float draw, const Values& v);
 // MOV-016 v10: the direction after a re-roll: a coin draw under 0.52 flips it, a def that keeps its direction does not
 float NextDir(float dir, float draw, bool change);
 // MOV-016 v10: what the unit circles: a build or repair focus wins over an attack target; hover-over-attack units never circle
-enum class CircleMode { None, Attack, Work };
+// Approach: it has the attack order, but the target is not handed over yet: it flies straight at it
+enum class CircleMode { None, Attack, Work, Approach };
 static_assert(static_cast<int32_t>(CircleMode::Attack) == 1, "State::CircleV2 loads old circles as mode 1");
 CircleMode CircleModeOf(bool hoverOverAttack, bool hasAttack, bool hasFocus);
+constexpr bool Attacking(int32_t mode) { return mode == static_cast<int32_t>(CircleMode::Attack) || mode == static_cast<int32_t>(CircleMode::Approach); }
 // RECHECK 03-005: a radius drawn in a fixed band [lo, hi] for a draw in [0, 1)
 float BandRadius(float lo, float hi, float draw);
 bool Passed(float minD, float d, float trigger);   // the distance rises again after its lowest point within the trigger
@@ -161,6 +163,11 @@ float BomberScale(float base, float mult, bool on);
 // PARITY: faf-re CUnitAttackTargetTask.cpp:1263-1267. An attack run starts where the target comes within the range of the first
 // weapon that can hit it, or within the engage distance, whichever is met first. weaponRange 0: not given
 constexpr float RunStart(float engageDistance, float weaponRange) { return weaponRange > engageDistance ? weaponRange : engageDistance; }
+constexpr float ENGAGE_DISTANCE = 50.0f;   // PARITY: map units, where the blueprint sets no Air.EngageDistance (docs/parity/review/cards/MO8b.md)
+// N47: whether a hovering attacker circles its target yet. Until the attack task hands the target over, at RunStart, it flies straight at it.
+// PARITY: faf-re CUnitAttackTargetTask.cpp:1263-1267, :1320, CUnitMotion.cpp:3450-3457, :4119-4123. A unit once handed over stays
+// so while it is the target; a point on the ground cannot move away, so one out of reach is a new order
+constexpr bool HandedOver(float distance, float runStart, bool circling, bool ground) { return distance <= runStart || (circling && !ground); }
 // a drop of the attack order is given back for this unit still
 bool GivesBack(const Pass& p, int32_t f, int32_t window);
 
