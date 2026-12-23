@@ -16,12 +16,11 @@ struct UnitNow {                      // a live unit, read at the moment of the 
 	Vec3 pos, mid;
 	float radius = 0.0f, height = 0.0f;
 	float health = 0.0f, maxHealth = 0.0f, build = 1.0f;
-	float box[3] = {16.0f, 16.0f, 16.0f};   // DESIGN: the collision volume's sizes, elmos (fx_death_sets.lua Sizes' default)
+	float box[3] = {16.0f, 16.0f, 16.0f};   // DESIGN: the collision box's sizes, elmos, an aircraft's landed one (fx_death_sets.lua Sizes' default)
 	int32_t defId = -1;
 	int32_t team = -1, allyTeam = -1;
 	int32_t heading = 0;
 	bool beingBuilt = false;
-	bool crashing = false;            // shot down: falling, or just at the ground
 	enum class Footing : uint8_t { None, Land, Seabed } footing = Footing::None;   // the ground its movement layer has it stand on
 };
 

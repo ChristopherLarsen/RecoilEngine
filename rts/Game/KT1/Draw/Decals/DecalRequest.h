@@ -211,7 +211,7 @@ ScorchTier TierOf(const ScorchConfig& c, const Core::Fx::WeaponFx& weapon, bool 
 // criteriaDeaths: a unit's death mark is the criteria effects' (Draw/FxBuild asks for it), so a death tier is skipped
 void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, bool criteriaDeaths, int32_t step, float now,
 	const MarkWorld& world, DecalOutput& out);
-// a death mark of a given diameter, life and alpha (GG.Scorch.Death); false: on water, or marks are off
+// a death mark of a given diameter, life and alpha (GG.Scorch.Death), also in the shallows: who asks knows the layer; false: marks are off
 bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float size, float lifeS, float alpha, float now,
 	const MarkWorld& world, DecalOutput& out);
 void ExpireScorch(ScorchState& s, const ScorchConfig& c, float now, DecalOutput& out);

@@ -40,6 +40,7 @@ struct Rig {
 		e.heading = 16384;
 		e.pos = {500, 20, 600};
 		e.medium = medium;
+		e.marks = medium == Fx::DeathMedium::Land ? 1 : 0;
 		Fx::UnitDefFx def;
 		def.radius = 32;
 		def.height = 40;

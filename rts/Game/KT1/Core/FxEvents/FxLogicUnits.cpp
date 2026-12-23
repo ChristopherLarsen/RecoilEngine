@@ -322,7 +322,7 @@ void AwaitWreck(const FxEnv& env, const UnitGoneIn& in, const SynUnitDef& d, int
 	w.reach = std::max(c.hide_reach_min, d.footprintRadius * c.map_unit * c.hide_reach_per_radius);
 	w.show = show;
 	w.ends = env.step + Rate::Steps(c.hide_wait_s);
-	if (smokes) {
+	if (smokes && d.wreckSmokes) {
 		const float mu = env.config.death.map_unit;
 		w.unit = in.unit;
 		w.defId = in.now.defId;
@@ -358,9 +358,10 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
-		// PARITY: lua/defaultexplosions.lua:240-275: only a unit on the Land layer marks the ground, and an aircraft shot down is
-		// still on the Air layer when it lands (lua/sim/units/AirUnit.lua ShallSink; engine-only: Windows to cite faf-re)
-		e.marks = static_cast<uint8_t>(in.now.crashing ? 0 : std::clamp(times.marks, 0, 255));   // DESIGN: the field's range
+		// PARITY: lua/defaultexplosions.lua:233-275: a unit on the Land layer marks the ground. So does one in the shallows, above its
+		// switch depth, and a shot down aircraft, which is on Land before its impact (faf-re unit/CUnitMotion.cpp:2129, :2146-2160)
+		const bool onLand = medium == DeathMedium::Land || in.now.footing == UnitNow::Footing::Land;
+		e.marks = static_cast<uint8_t>(onLand ? std::clamp(times.marks, 0, 255) : 0);   // DESIGN: the field's range
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());

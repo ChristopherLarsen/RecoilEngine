@@ -170,6 +170,7 @@ void OnParity(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (s.scale <= 0.0f || Ground(world, e.pos.x, e.pos.z) < c.min_ground || !Admit(s, c, step)) return;
 	const float size = std::max(c.parity_size_min, std::min(e.size, c.size_max));
 	NewMark n{e.pos.x, e.pos.z, size, MarkKind::Scorch, false, c.parity_alpha, e.lifeS};
+	n.cutoff = e.cutoff > 0.0f ? e.cutoff : -1.0f;
 	n.seen = e.seen;
 	Create(s, c, n, now, out, world.hiddenSeconds);
 }
@@ -291,7 +292,7 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 
 bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float size, float lifeS, float alpha, float now,
 	const MarkWorld& world, DecalOutput& out) {
-	if (s.scale <= 0.0f || Ground(world, x, z) < c.min_ground) return false;
+	if (s.scale <= 0.0f) return false;
 	Create(s, c, {x, z, size, MarkKind::Death, true, alpha, lifeS, DeathCut(s, c)}, now, out, world.hiddenSeconds);
 	return true;
 }

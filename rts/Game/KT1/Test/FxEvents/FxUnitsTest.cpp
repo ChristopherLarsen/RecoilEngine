@@ -111,17 +111,22 @@ KT1_RATE_CASE("FXEV-DS98-DEATH-SIGHT", "a death is seen at the unit's top: a shi
 	}
 }
 
-KT1_RATE_CASE("FXEV-DEATH-MARKS", "the crit death asks for one ordinary mark, none under a shot down aircraft, or what its script says") {
-	for (const bool fell : {false, true}) {
+KT1_RATE_CASE("FXEV-DEATH-MARKS", "the crit death asks for one ordinary mark on land and in the shallows, none in other water or in the air, or what its script says") {
+	using Footing = UnitNow::Footing;
+	struct Place { float y, ground; Footing footing; int marks; };     // elmos
+	for (const Place& place : {Place{0.0f, 0.0f, Footing::None, 1}, Place{-4.0f, -4.0f, Footing::Land, 1},
+			Place{-40.0f, -40.0f, Footing::Seabed, 0}, Place{0.0f, -40.0f, Footing::None, 0}, Place{200.0f, 0.0f, Footing::None, 0}}) {
 		Rig r;
 		r.AllRows();
 		Units(r);
 		r.config.death.enabled = false;
 		r.Init();
-		UnitNow plane = Land(1);
-		plane.crashing = fell;
-		OnUnitDestroyed(r.Env(10), {7, plane});
-		KT1_CHECK_EQ(r.Get<CritDeath>().marks, fell ? 0 : 1);
+		r.world.ground = place.ground;
+		UnitNow u = Land(1);
+		u.pos.y = place.y;
+		u.footing = place.footing;
+		OnUnitDestroyed(r.Env(10), {7, u});
+		KT1_CHECK_EQ(r.Get<CritDeath>().marks, place.marks);
 	}
 	for (const int marks : {0, 1, 2}) {     // PARITY: units/UAL0401 DeathThread lays none, units/UEL0401/UEL0401_script.lua:344 and :358 two
 		Rig r;
@@ -457,6 +462,18 @@ KT1_RATE_CASE("FXEV-ONE-TIMELINE", "with one timeline the criteria death has the
 			KT1_CHECK(p.at >= 10 + main);
 		}
 	KT1_CHECK_EQ(smokes, 2);
+	Rig still;                                                   // PARITY: lua/defaultexplosions.lua:682-684: none after a death animation
+	still.AllRows();
+	Units(still);
+	still.config = r.config;
+	still.defs.death = r.defs.death;
+	still.defs.deathSets = r.defs.deathSets;
+	still.defs.units[2].wreckSmokes = false;
+	still.Init();
+	OnUnitDestroyed(still.Env(10), {7, Land(2)});
+	OnFeatureCreated(still.Env(11), 5, 1, {110.0f, 0.0f, 100.0f});
+	KT1_CHECK((still.out.hideFeatures == std::vector<int32_t>{5}));
+	for (const PendingSet& p : still.state.pending) KT1_CHECK(p.set != still.defs.death.wreckSmoke);
 	StepFx(r.Env(10 + main));
 	KT1_CHECK_EQ(r.out.spawns.back().length, 2.0f);              // the effect's size number
 }

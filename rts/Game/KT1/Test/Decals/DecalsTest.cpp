@@ -191,8 +191,26 @@ KT1_CASE("DEC-OWNMARK", "a look's own mark is sized by it and silences the weapo
 	rig.Hit(0, 2000.0f, 2000.0f, 2);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
 	KT1_CHECK(DeathMark(rig.state, rig.config, 2000.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
-	KT1_CHECK(!DeathMark(rig.state, rig.config, 100.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
 	KT1_CHECK(Near(rig.state.marks.back().life, 50.0f));
+	// PARITY: a unit in the shallows is on the Land layer (faf-re unit/CUnitMotion.cpp:2129): x under 500 is the wet strip
+	KT1_CHECK(DeathMark(rig.state, rig.config, 100.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
+	KT1_CHECK(Near(rig.out.requests.back().x, 100.0f));
+}
+
+KT1_CASE("DEC-OWNMARK-CUT", "a look's own mark takes the cut-off that comes with it, else one by its size") {
+	for (const float cut : {0.0f, 2000.0f}) {     // PARITY: units/XRL0302/XRL0302_Script.lua:64: 250 map units
+		ScorchRig rig;
+		Scorch e;
+		e.weaponDef = 0;
+		e.pos = {1000.0f, 0.0f, 1000.0f};
+		e.size = 44.0f;
+		e.lifeS = 120.0f;
+		e.cutoff = cut;
+		e.source = ScorchSource::Parity;
+		OnScorch(rig.state, rig.config, e, true, 1, 1.0f, rig.world, rig.out);
+		KT1_CHECK_EQ(rig.out.requests.size(), size_t(1));
+		KT1_CHECK_EQ(rig.out.requests[0].cutoff == 2000.0f, cut > 0.0f);
+	}
 }
 
 KT1_CASE("DEC-SCRIPT-MARK", "a death script's crater: its own width and cut-off, on the sea floor too, for good and outside the cap") {
