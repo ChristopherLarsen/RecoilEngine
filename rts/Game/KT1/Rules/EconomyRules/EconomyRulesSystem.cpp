@@ -10,10 +10,12 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/UnitScript/ChargedWeapon.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -24,6 +26,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -34,6 +37,14 @@ namespace {
 constexpr size_t MOVES_READ = 16;     // DESIGN (unit_t36_rules.lua): the orders looked through for the ship's moves
 
 constexpr unsigned int PLACE = 3;    // DESIGN (engine fact): a move order's x, y and z
+
+// CMB-001: the engine divides the whole reload by the unit's speed, so a charged weapon's reload is set to what gives the right frames
+void ChargedReloads(CUnit& u, float share) {
+	if (share > 1) return;
+	for (CWeapon* w : u.weapons)
+		if (const int frames = Rules::UnitScript::ChargedReloadOf(*w->weaponDef, share); frames > 0)
+			w->reloadTime = Core::UnitScript::ReloadBase(frames, u.reloadSpeed);   // KT1 lint: allow direct-write the adjacency reload bonus
+}
 
 // the queued moves' targets among the unit's first orders, as Spring.GetUnitCommands gives them (a factory: the orders
 // its new units get)
@@ -240,8 +251,10 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 		Doors::Param(*u, "kt1_adj_mass_gain", f.mass > 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
 		Doors::Param(*u, "kt1_adj_upkeep_saving", f.upkeep < 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
 	}
-	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0)
+	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0) {
 		u->reloadSpeed = 1.0f / f.reload;   // KT1 lint: allow direct-write the adjacency reload bonus
+		ChargedReloads(*u, f.reload);
+	}
 	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit())
 		u->kt1WeaponEnergy = f.weaponEnergy;   // KT1 lint: allow direct-write the adjacency weapon energy bonus
 }

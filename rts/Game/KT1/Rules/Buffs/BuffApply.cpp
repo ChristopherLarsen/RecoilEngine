@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Game/KT1/Rules/UnitScript/ChargedWeapon.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -78,6 +79,11 @@ void Splash(CWeapon& w, const CB::Sum& s) {
 }
 
 void Reload(CWeapon& w, const CB::Sum& s) {
+	// pr-roster-16: the upgrade shortens the period, and the muzzle charge inside it keeps its length (T0-LAND-CMD-Z's gun)
+	if (const int frames = KT1::Rules::UnitScript::ChargedReloadOf(*w.weaponDef, CB::ApplyReload(1.0f, s)); frames > 0) {
+		w.reloadTime = frames;   // KT1 lint: allow direct-write the buff layer owns reload
+		return;
+	}
 	const float ticks = CB::ApplyReload(w.weaponDef->reload * GAME_SPEED, s);
 	w.reloadTime = KT1::Core::UnitScript::PeriodFrames(ticks, w.weaponDef->customParams.contains("fire_period"));   // KT1 lint: allow direct-write the buff layer owns reload
 }
