@@ -184,4 +184,7 @@ KT1_CASE("MOV-DS29-GROUP-ORDER-NO-PUSH", "DS-000029: units whose head commands a
 	KT1_CHECK(!SharedHeadOrder(a, 10, b, 10));                   // two separate Move clicks: push as before
 	KT1_CHECK(!SharedHeadOrder(a, 10, a, 20));                   // same issue, different command
 	KT1_CHECK(!SharedHeadOrder(0, 10, 0, 10));                   // internal orders carry no issue
+	// MO3b: a formation order, answered a pass later: one mark for its units, never that of a player's order of the frame
+	KT1_CHECK(BatchIssueId(100, 0) != a && BatchIssueId(100, 0) != b && BatchIssueId(100, 0) != BatchIssueId(100, 1));
+	KT1_CHECK(BatchIssueId(100, 0x7FFE) < BatchIssueId(101, 0) && BatchIssueId(100, 0x7FFE) >> 16 == 100);
 }

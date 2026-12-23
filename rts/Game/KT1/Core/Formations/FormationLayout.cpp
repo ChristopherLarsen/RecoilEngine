@@ -4,6 +4,8 @@
 
 #include "FormationLayout.h"
 
+#include "BlockRows.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -379,15 +381,44 @@ int32_t LandCells(const Member& m, Num separation, Num step) {
 // front to back, columns centre out, each anchor taking the first unit its row prefers whose cells-by-cells block
 // (down and right from the anchor) is free. A fresh row whose whole scan places nothing force-places the preferred
 // head unit at column 0, so a unit wider than the row (or barred everywhere) still gets a place.
-Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const LayoutValues& F, std::vector<Slot>& out) {
+// MO4: each anchor asks for the kind its place has in the original's rows (BlockRows.h). Ships and submarines use the same
+// builder with their own rows, sizes and line spacing (PARITY:formations.lua:650-651, 834-958).
+size_t QueueOf(const Member& m, BlockLayer layer) {
+	if (layer == BlockLayer::Subs) return SHIP_QUEUES.find('s');
+	if (layer == BlockLayer::Ships) {
+		const size_t at = m.ship != 0 ? SHIP_QUEUES.find(m.ship) : std::string_view::npos;
+		return at != std::string_view::npos ? at : SHIP_QUEUES.find('x');
+	}
+	switch (m.cat) {
+		case Category::Front: return LAND_QUEUES.find('F');
+		case Category::Artillery:
+		case Category::Missile: return LAND_QUEUES.find('R');
+		case Category::AntiAir: return LAND_QUEUES.find('A');
+		case Category::Shield: return LAND_QUEUES.find('S');
+		case Category::Intel: return LAND_QUEUES.find('U');
+		default: return LAND_QUEUES.find('C');
+	}
+}
+
+struct BlockPlan {
+	BlockLayer layer = BlockLayer::Land;
+	bool compact = false;
+	int32_t width = 0;
+	Num step = 0, separation = 0;
+	Num line = 0;   // between rows
+};
+
+Num BlockSlots(const std::vector<Member>& members, const BlockPlan& blk, std::vector<Slot>& out) {
 	const int32_t W = blk.width;
 	const Num step = blk.step;
+	const std::span<const std::string_view> rows = BlockRows(blk.layer, blk.compact, W);
+	const std::string_view letters = blk.layer == BlockLayer::Land ? LAND_QUEUES : SHIP_QUEUES;
 	struct Queued {
 		const Member* member;
 		int32_t cells;
 	};
-	std::vector<Queued> queues[4];   // by Category: Front, Artillery, Missile, Support
-	for (const Member& m: members) queues[std::min<size_t>(static_cast<size_t>(m.cat), 3)].push_back({&m, LandCells(m, F.separation, step)});
+	std::vector<std::vector<Queued>> queues(letters.size());
+	for (const Member& m: members) queues[QueueOf(m, blk.layer)].push_back({&m, LandCells(m, blk.separation, step)});
 	for (auto& q: queues) {
 		std::sort(q.begin(), q.end(), [](const Queued& a, const Queued& b) {
 			if (a.cells != b.cells) return a.cells > b.cells;   // larger cells first, then the unit id
@@ -415,13 +446,13 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 			if (cell != 0) return true;
 		return false;
 	};
-	const auto placeAt = [&occupied, &queues, &out, W, step, TWO](size_t cat, size_t at, int32_t col, int32_t row, int32_t cells) {
+	const auto placeAt = [&occupied, &queues, &out, &blk, step](size_t cat, size_t at, int32_t col, int32_t row, int32_t cells, int32_t rowLen) {
 		const Queued item = queues[cat][at];
 		Slot s;
 		s.cat = item.member->cat;
 		s.id = item.member->id;
-		s.across = (static_cast<Num>(col) + static_cast<Num>(cells - 1) / TWO - static_cast<Num>(W - 1) / TWO) * step;
-		s.behind = (static_cast<Num>(row) + static_cast<Num>(cells - 1) / TWO) * step;
+		s.across = (static_cast<Num>(col) + static_cast<Num>(cells - 1) / TWO - static_cast<Num>(rowLen - 1) / TWO) * step;   // a shortened row stands on the centre line too (formations.lua:917-932)
+		s.behind = (static_cast<Num>(row) + static_cast<Num>(cells - 1) / TWO) * blk.line;
 		out.push_back(s);
 		if (static_cast<int32_t>(occupied.size()) < row + cells) occupied.resize(static_cast<size_t>(row + cells));
 		for (int32_t r = row; r < row + cells; ++r) {
@@ -430,8 +461,6 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 		}
 		queues[cat].erase(queues[cat].begin() + static_cast<std::ptrdiff_t>(at));
 	};
-	const Category frontFirst[4] = {Category::Front, Category::Artillery, Category::Missile, Category::Support};
-	const Category behindFirst[4] = {Category::Artillery, Category::Missile, Category::Front, Category::Support};
 	int32_t row = 0;
 	while (remainingCount() > 0) {
 		// the row-parity shortening, at a fresh row only (a row a large unit above already occupies keeps its full
@@ -442,6 +471,7 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 		const int32_t remaining = remainingCount();
 		if (fresh && remaining < rowLen && (remaining % 2) != (rowLen % 2) && remainingCells() < rowLen) --rowLen;
 		if (rowLen < 1) rowLen = 1;
+		const bool shortened = rowLen < W;
 		std::vector<int32_t> cols;
 		for (int32_t c = 0; c < rowLen; ++c) cols.push_back(c);
 		const Num centre = static_cast<Num>(rowLen - 1) / TWO;
@@ -451,14 +481,15 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 			if (da != db) return da < db;
 			return a < b;   // centre out, ties to the lower column
 		});
-		const Category* const pref = (row == 0) ? frontFirst : behindFirst;
 		bool placed = false;
 		for (size_t vi = 0; vi < cols.size(); ++vi) {
 			const int32_t col = cols[vi];
 			if (occupiedAt(row, col)) continue;
 			bool anchorPlaced = false;
-			for (int32_t pi = 0; pi < 4 && !anchorPlaced; ++pi) {
-				const size_t cat = static_cast<size_t>(pref[pi]);
+			const std::string_view pref = PlaceTakes(PlaceAt(blk.layer, rows, row, rowLen, shortened, static_cast<int32_t>(vi)));
+			for (size_t pi = 0; pi < pref.size() && !anchorPlaced; ++pi) {
+				const size_t cat = letters.find(pref[pi]);
+				if (cat == std::string_view::npos) continue;
 				auto& q = queues[cat];
 				for (size_t qi = 0; qi < q.size(); ++qi) {
 					const int32_t cells = q[qi].cells;
@@ -471,7 +502,7 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 						for (int32_t c = col; c < col + cells; ++c)
 							if (occupiedAt(r, c)) blocked = true;
 					if (blocked) continue;
-					placeAt(cat, qi, col, row, cells);
+					placeAt(cat, qi, col, row, cells, rowLen);
 					anchorPlaced = true;
 					placed = true;
 					break;
@@ -480,10 +511,11 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 		}
 		if (!placed && fresh) {
 			bool forced = false;
-			for (int32_t pi = 0; pi < 4 && !forced; ++pi) {
-				const size_t cat = static_cast<size_t>(pref[pi]);
-				if (queues[cat].empty()) continue;
-				placeAt(cat, 0, 0, row, queues[cat][0].cells);
+			const std::string_view pref = PlaceTakes(PlaceAt(blk.layer, rows, row, rowLen, shortened, 0));
+			for (size_t pi = 0; pi < pref.size() && !forced; ++pi) {
+				const size_t cat = letters.find(pref[pi]);
+				if (cat == std::string_view::npos || queues[cat].empty()) continue;
+				placeAt(cat, 0, 0, row, queues[cat][0].cells, rowLen);
 				forced = true;
 			}
 			if (!forced) break;   // nothing left (the loop condition says otherwise)
@@ -661,8 +693,6 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 	} else {
 		if (!F.hasNaval) return false;
 		step = LuaMax(F.navalStepFraction * f, f + F.navalStepAbsolute);
-		const Num across = LuaMax(1, LuaCeil(f * F.separation / step - CEIL_EPS));
-		for (size_t i = 0; i < members.size(); ++i) area = area + across * across;
 	}
 	out = {};
 	out.step = step;
@@ -677,13 +707,45 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 		for (const LandBlockRow& row: t)
 			if (row.areaUpTo < 0 || area <= row.areaUpTo) { out.width = row.width; break; }
 	} else {
+		// PARITY:formations.lua:637-651: one row of the table for both blocks, by the ships' area and the submarines'
+		Num seaArea = 0, subArea = 0;
+		for (const Member& m: members) {
+			const Num cells = static_cast<Num>(LandCells(m, F.navalSeparation, step));
+			(m.sub ? subArea : seaArea) += cells * cells;
+		}
 		const std::vector<NavalBlockRow>& t = (kind == Kind::Compact) ? F.navalB : F.navalA;
 		for (const NavalBlockRow& row: t)
-			if (row.seaUpTo < 0 || area <= (subs ? row.subUpTo : row.seaUpTo)) { out.width = subs ? row.subWidth : row.shipWidth; break; }
+			if ((row.seaUpTo < 0 || seaArea <= row.seaUpTo) && (row.subUpTo < 0 || subArea <= row.subUpTo)) {
+				out.width = subs ? row.subWidth : row.shipWidth;
+				out.subWidth = row.subWidth;
+				break;
+			}
 		out.gap = step * (1 + F.navalLineBreak);
 	}
 	return true;
 }
+
+namespace {
+// MO4: the ground layer in the original's blocks: land units, ships and submarines each in their own, all with the front row at
+// the order's point. False: a flier among them, or a table missing; the older layouts then
+bool GroundBlocks(const std::vector<Member>& members, Kind kind, const LayoutValues& F, std::vector<Slot>& out, Num& slot) {
+	std::vector<Member> land, water, ships, subs;
+	for (const Member& m: members) {
+		if (m.fly) return false;
+		(m.water ? water : land).push_back(m);
+		if (m.water) (m.sub ? subs : ships).push_back(m);
+	}
+	Block landBlk, seaBlk;
+	if (!land.empty() && (!BlockOf(land, kind, F, landBlk) || landBlk.width <= 0 || !(landBlk.step > 0))) return false;
+	if (!water.empty() && (!BlockOf(water, kind, F, seaBlk) || seaBlk.width <= 0 || seaBlk.subWidth <= 0 || !(seaBlk.step > 0))) return false;
+	const bool compact = kind == Kind::Compact;
+	if (!land.empty()) BlockSlots(land, {BlockLayer::Land, compact, landBlk.width, landBlk.step, F.separation, landBlk.step}, out);
+	if (!ships.empty()) BlockSlots(ships, {BlockLayer::Ships, compact, seaBlk.width, seaBlk.step, F.navalSeparation, seaBlk.gap}, out);
+	if (!subs.empty()) BlockSlots(subs, {BlockLayer::Subs, compact, seaBlk.subWidth, seaBlk.step, F.navalSeparation, seaBlk.gap}, out);
+	slot = land.empty() ? seaBlk.step : landBlk.step;
+	return true;
+}
+} // namespace
 
 Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const RankWidthFn& rankWidth,
           std::vector<Slot>& out) {
@@ -724,10 +786,10 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	Num rowStep = 0;
 	if (RowSlots(members, F, out, rowStep)) return rowStep;   // PTH-006 v5: four land units of one size end in a row
 	if (ChevronSlots(members, kind, F, slot, out)) return slot;   // FRM-001 v10: an all-fly group flies in chevrons
+	if (F.hasBlocks && GroundBlocks(members, kind, F, out, slot)) return slot;   // 03-046, PTH-006 v7 R6, R7; MO4: the ships too
 	Block blk;
-	const bool hasBlk = BlockOf(members, kind, F, blk);         // PTH-006 v7 R6, R7
+	const bool hasBlk = BlockOf(members, kind, F, blk);
 	if (hasBlk) slot = blk.step;
-	if (hasBlk && blk.land && blk.width > 0 && blk.step > 0) return LandBlockSlots(members, blk, F, out);   // 03-046: the land block, both kinds
 	const Num gap = hasBlk ? blk.gap : (F.hasRankGap ? F.rankGap : slot);
 	std::vector<const Member*> row;
 	row.reserve(members.size());

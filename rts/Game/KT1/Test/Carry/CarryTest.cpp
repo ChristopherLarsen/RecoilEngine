@@ -2,6 +2,7 @@
 // KT1 Carry core cases (LUA-FREE S13): spc_cargo.lua's and spc_staging.lua's books and sums, by hand from the Lua.
 
 #include <cmath>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -14,6 +15,13 @@ namespace {
 using namespace KT1::Core::Carry;
 using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
+}
+
+KT1_CASE("CARRY-BOARD-EASE", "MO10: a rider starts and ends its rise slowly and is halfway at half the time") {
+	const auto ease = [](float k) { return BoardEase(k, [](float half) { return std::cos(3.14159265f * half); }); };
+	KT1_CHECK(ease(0) == 0 && ease(1) == 1 && ease(-1) == 0 && ease(2) == 1);
+	KT1_CHECK(std::abs(ease(0.5f) - 0.5f) < 1e-4f);
+	KT1_CHECK(std::abs(ease(0.25f) - 0.146447f) < 1e-4f);
 }
 
 KT1_CASE("CARRY-ATTACH", "02-014: forced transfers cannot introduce parent cycles") {

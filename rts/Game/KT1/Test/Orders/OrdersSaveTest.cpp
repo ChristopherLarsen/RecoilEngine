@@ -97,6 +97,7 @@ void Busy(State& s) {
 	s.defs[2].escortHalt = 228;
 	s.defs[2].Set(DefFlag::PointerOnly, true);
 	s.failures.push_back({5, 44, FailReason::BoxedIn});
+	s.riderOrders.push_back({5, 12, true, {{10, 32, {1.5f, 2, 3}}, {0, 0, {}}}});
 	s.routeEngine = 1;
 	s.fillSquaresUsed = 17;
 }

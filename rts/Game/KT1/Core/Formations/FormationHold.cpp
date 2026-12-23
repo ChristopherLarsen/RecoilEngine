@@ -88,9 +88,11 @@ Num GroupPace(Num slowest, const SpeedValues& v) { return slowest * v.paceFactor
 
 Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly) {
 	const Num gain = fly ? LAW_GAIN_AIR : LAW_GAIN_GROUND;
-	const Num scale = 1 + 0.104 * std::clamp(gain * (lag - refLag), Num(-5.2), Num(20.8));
+	const Num scale = 1 + LAW_SHARE * std::clamp(gain * (lag - refLag), LAW_AHEAD, LAW_BEHIND);
 	return std::min(ownSpeed, scale * slowest * LAW_PACE);
 }
+
+Num OwnPathWant(Num slowest, Num ownSpeed) { return std::min(ownSpeed, LAW_OWN_PATH * slowest * LAW_PACE); }
 
 Num TravelWant(Num lag, Num refLag, Num cappedSlowest, Num ownSpeed, bool fly, const HoldRecord& held, const SpeedValues& speed) {
 	// FRM-001 R10: at full pace CapOnMove leaves the slowest members uncapped. A correction based on the

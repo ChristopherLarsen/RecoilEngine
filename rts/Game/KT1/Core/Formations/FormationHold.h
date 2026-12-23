@@ -94,13 +94,17 @@ Num MidpointLag(std::span<const Num> lags);
 // `trailed`: a faster member trails the group (R16), so a member not behind its place slows.
 Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v, bool trailed = false);
 // MOV-PAR M-10 (parity plan 3): the original's continuous speed law. The group speed is the slowest top speed times
-// LAW_PACE; each member goes at scale x that, scale = 1 + 0.104 x clamp(gain x (its lag - the reference lag), -5.2, 20.8)
-// (lags in map units, > 0 behind), never above its own top speed. gain: LAW_GAIN_GROUND or LAW_GAIN_AIR. Values near
-// the original's.
-constexpr Num LAW_PACE = 0.84;
-constexpr Num LAW_GAIN_GROUND = 3.9;
-constexpr Num LAW_GAIN_AIR = 1.52;   // DESIGN (FRM-002 v2): near the original's 1.5
+// LAW_PACE; each member goes at scale x that, scale = 1 + LAW_SHARE x clamp(gain x (its lag - the reference lag), LAW_AHEAD, LAW_BEHIND)
+// (lags in map units, > 0 behind), never above its own top speed. gain: LAW_GAIN_GROUND or LAW_GAIN_AIR.
+constexpr Num LAW_PACE = 0.85;         // PARITY:faf-re CAiFormationInstance.cpp:3017
+constexpr Num LAW_OWN_PATH = 0.85;     // PARITY:faf-re CAiFormationInstance.cpp:3684-3722: a member on a path of its own, over the group speed
+constexpr Num LAW_SHARE = 0.1;         // PARITY:faf-re CAiFormationInstance.cpp:3684-3722, as the next four
+constexpr Num LAW_GAIN_GROUND = 4;
+constexpr Num LAW_GAIN_AIR = 1.5;
+constexpr Num LAW_AHEAD = -5;
+constexpr Num LAW_BEHIND = 20;
 Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly);
+Num OwnPathWant(Num slowest, Num ownSpeed);
 // The lag loop visits capped members only. If the pace setter is already at top speed it is absent from that sample.
 Num TravelWant(Num lag, Num refLag, Num cappedSlowest, Num ownSpeed, bool fly, const HoldRecord& held, const SpeedValues& speed);
 // DS-000049: a member's pace base in the law: its own top speed, clamped to the merged slowest held on it (the original

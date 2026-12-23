@@ -119,6 +119,7 @@ I::FormationValues Values() {
 	}
 	if (const auto* b = Child(blocks, "naval")) {
 		v.hasNaval = true;
+		v.navalSeparation = Num(b->Find("separation"), v.navalSeparation);
 		v.navalStepFraction = Num(b->Find("step_fraction"), v.navalStepFraction);   // FRM-001 v10 section 2 defaults
 		v.navalStepAbsolute = Num(b->Find("step_absolute"), v.navalStepAbsolute);
 		v.navalLineBreak = Num(b->Find("line_break"), v.navalLineBreak);
@@ -283,7 +284,7 @@ private:
 			footprint = F::AirFootprint(bomber, gunship, tech, excluded, fallback);
 		}
 		m.footprint = footprint;
-		m.shield = d.Param("frm_shield") == "1";       // FRM-001 v10
+		m.shield = d.params.contains("frm_shield") ? d.Param("frm_shield") == "1" : d.Param("shd_kind") == "bubble";   // as the rule (KT1Formations.cpp)
 		m.antiAir = d.Param("frm_antiair") == "1";
 		m.intel = F::IntelByParams(d.Param("frm_intel"), d.Param("frm_backup"), d.canFly);
 		m.speed = d.speed;
@@ -293,6 +294,8 @@ private:
 		m.airPriority = airPriority ? std::max(0, std::min(8, static_cast<int32_t>(*airPriority))) : 8;
 		m.water = d.minWaterDepth >= 1.0f;
 		m.sub = d.params.contains("supcom_submarine") && d.Param("supcom_submarine") != "0";
+		const std::string ship(d.Param("frm_ship"));
+		m.ship = ship.empty() ? '\0' : ship[0];
 		u.mobile = d.speed > 0.0f;
 		return defs.emplace(d.id, u).first->second;
 	}
@@ -336,13 +339,13 @@ private:
 			Call("WG.hudOrderLines.Ack", args);
 		}
 		if (d.plan) Sound("formation_confirm");
-		const size_t sent = d.sent.size(), dropped = d.dropped.size();
+		const size_t dropped = d.dropped.size();
 		if (d.orders.empty() && dropped > 0) {
 			refusal = Why(d.dropped[0], press);
 			Tell("Order refused: " + refusal);
-		} else if (sent + dropped > 0) {                    // PLACEHOLDER wording
-			refusal = NoPlace(sent + dropped);
-			Tell(refusal + (dropped == 0 ? ": sent to the point" : sent == 0 ? ": left out" : ": sent to the point or left out"));
+		} else if (dropped > 0) {                           // PLACEHOLDER wording
+			refusal = NoPlace(dropped);
+			Tell(refusal + ": left out");
 		}
 	}
 	static std::string NoPlace(size_t n) { return std::to_string(n) + (n == 1 ? " unit cannot stand in its place" : " units cannot stand in their place"); }
@@ -709,7 +712,7 @@ private:
 		if (!I::FadeShown(labelAlpha)) return;
 		std::string text = preview->plan->kind == F::Kind::Line ? "line" : "compact";                       // PLACEHOLDER wording
 		if (preview->travel) text += ", together";
-		if (const size_t out = preview->sent.size() + preview->dropped.size()) text += " (" + std::to_string(out) + " cannot stand there)";
+		if (const size_t out = preview->dropped.size()) text += " (" + std::to_string(out) + " cannot stand there)";
 		const auto at = HudSites::OnScreen(drag->press.x, drag->press.y, drag->press.z);
 		const float s = Scale();
 		HudDraw::Text(text, at.x + LABEL_X * s, at.y - LABEL_Y * s, LABEL * s, {1.0f, 1.0f, 1.0f, labelAlpha});

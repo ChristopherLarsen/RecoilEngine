@@ -23,6 +23,7 @@
 #include <unordered_set>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
@@ -265,6 +266,7 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	v.landB = Land(land.SubTable("B"));
 	const LuaTable naval = blocks.SubTable("naval");
 	v.hasNaval = naval.IsValid();
+	v.navalSeparation = naval.GetFloat("separation", v.navalSeparation);
 	v.navalStepFraction = naval.GetFloat("step_fraction", v.navalStepFraction);   // FRM-001 v10 section 2 defaults
 	v.navalStepAbsolute = naval.GetFloat("step_absolute", v.navalStepAbsolute);
 	v.navalLineBreak = naval.GetFloat("line_break", v.navalLineBreak);
@@ -333,7 +335,7 @@ void Formations::Start() {
 		// FRM-001 v10; 03-049: with no frm_shield / frm_antiair the flags come from the def itself, so AA and mobile
 		// shields get their own formation categories (shields spread in the block) without per-def data
 		const std::string shield = Custom(*def, "frm_shield");
-		i.member.shield = shield.empty() ? !Custom(*def, "shd_kind").empty() : shield == "1";
+		i.member.shield = shield.empty() ? Custom(*def, "shd_kind") == "bubble" : shield == "1";   // MO4 (PARITY:categorizeUnits.lua:5, 11): a unit with a shield of its own fights in front
 		const std::string antiAir = Custom(*def, "frm_antiair");
 		if (antiAir.empty()) {
 			std::vector<uint32_t> masks;
@@ -350,6 +352,8 @@ void Formations::Start() {
 		i.member.water = def->minWaterDepth >= 1.0f;
 		const std::string submarine = Custom(*def, "supcom_submarine");
 		i.member.sub = !submarine.empty() && submarine != "0";
+		const std::string ship = Custom(*def, "frm_ship");
+		i.member.ship = ship.empty() ? '\0' : ship[0];
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;
@@ -779,7 +783,7 @@ void Formations::RunPass(const std::string& name, int frame) {
 		RingFrame(frame);
 		return;
 	}
-	Serve();
+	Serve(frame);
 	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) LeadPass(frame);
 	if (frame % Core::Rate::Every(LAG_S) == 0) Lags();
 	std::vector<int32_t> keys;
@@ -791,9 +795,10 @@ void Formations::RunPass(const std::string& name, int frame) {
 	}
 }
 
-void Formations::Serve() {
+void Formations::Serve(int frame) {
 	const std::vector<F::Batch> list = std::move(state.batches);
 	state.batches.clear();
+	uint32_t batch = 0;
 	for (const F::Batch& b : list) {
 		const F::FormationParams p = b.Params();
 		MoveOrder o;
@@ -808,7 +813,11 @@ void Formations::Serve() {
 		o.hasOrigin = p.hasOrigin;
 		o.originX = p.originX;
 		o.originZ = p.originZ;
+		// MO3b (PARITY:DS-000029): one group order is one command, so its units do not push each other. The order comes here without
+		// the player's mark; each batch gets its own, apart from those of the player's orders of this frame
+		Command::kt1IssueScope = Core::Move::BatchIssueId(frame, batch++);
 		Move(b.units, o);
+		Command::kt1IssueScope = 0;
 		++state.served;
 		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
 		Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);
@@ -926,8 +935,10 @@ void Formations::Lags() {
 				F::HoldRecord& m = state.held[lags[i].first];
 				const bool fly = InfoOf(*u).fly;
 				const Num ref = fly ? airRef : groundRef;
-				const bool ownPath = form && !fly && OnOwnPath(*u);   // FRM-006 R6: the plain share, but not for the leader
-				const Num want = F::TravelWant(F::ShareLag(u->id == g.leader, ownPath, lags[i].second, ref), ref, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
+				const bool ownPath = form && !fly && OnOwnPath(*u);   // FRM-006 R6
+				const Num slowest = fly ? airSlowest : groundSlowest;
+				const Num want = F::FixedShare(u->id == g.leader, ownPath) ? F::OwnPathWant(slowest, owns[i])
+					: F::TravelWant(lags[i].second, ref, slowest, owns[i], fly, m, g.speed);
 				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;

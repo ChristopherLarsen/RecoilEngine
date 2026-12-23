@@ -116,7 +116,7 @@ void Pickup::LoadConfig(const LuaTable& t) {
 	const LuaTable k = t.SubTable("kinds");
 	for (int i = 1; i <= k.GetLength(); ++i) {
 		const LuaTable one = k.SubTable(i);
-		configKinds[one.GetString("code", "")] = {one.GetFloat("reach", 0), one.GetFloat("walk", 0)};
+		configKinds[one.GetString("code", "")] = {one.GetFloat("reach", 0), one.GetFloat("walk", 0), one.GetFloat("board", one.GetFloat("reach", 0))};
 	}
 }
 

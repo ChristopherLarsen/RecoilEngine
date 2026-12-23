@@ -71,7 +71,7 @@ private:
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
 	void Accepted(int32_t unit, const Command& c);
 	void NoteGuard(const Command& c, const CUnit& u);
-	void Serve();
+	void Serve(int frame);
 	void Lags();
 	void Backup(Core::Formations::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place);
 	void Rest(int32_t id, Core::Formations::HoldRecord& m, int32_t f);

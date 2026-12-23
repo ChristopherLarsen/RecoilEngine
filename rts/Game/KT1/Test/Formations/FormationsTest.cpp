@@ -4,6 +4,7 @@
 // text; the working is in the comment above the checks.
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <vector>
 
@@ -512,16 +513,16 @@ KT1_CASE("FRM-CORE-LAW", "formation speed law, per layer: aircraft capped too, t
 	KT1_CHECK_EQ(MidpointLag(std::vector<Num>{0, 10, 30}), static_cast<Num>(15));                    // (0 + 30) / 2
 	KT1_CHECK_EQ(MidpointLag(std::vector<Num>{5}), static_cast<Num>(5));
 	KT1_CHECK_EQ(MidpointLag(std::span<const Num>{}), static_cast<Num>(0));
-	// slowest 10, own 30, reference 15: at the reference the scale is 1, so 10 x 0.84 = 8.4
-	KT1_CHECK_EQ(LawWant(15, 15, 10, 30, false), static_cast<Num>(8.4));
-	// one map unit behind: ground scale 1 + 0.104 x 3.9 = 1.4056 -> 11.807; air 1 + 0.104 x 1.53 = 1.15912 -> 9.737
+	// slowest 10, own 30, reference 15: at the reference the scale is 1, so 10 x 0.85 = 8.5
+	KT1_CHECK_EQ(LawWant(15, 15, 10, 30, false), static_cast<Num>(8.5));
+	// one map unit behind: ground scale 1 + 0.1 x 4 = 1.4 -> 11.9; air 1 + 0.1 x 1.5 = 1.15 -> 9.775
 	const Num ground = LawWant(16, 15, 10, 30, false);
 	const Num air = LawWant(16, 15, 10, 30, true);
 	KT1_CHECK(ground > 11 && ground < 12);
 	KT1_CHECK(air > 9 && air < static_cast<Num>(10.5) && air < ground);
-	// far ahead: the gain clamps at -5.2, scale 1 - 0.104 x 5.2 = 0.4592 -> 3.857
+	// far ahead: the gain clamps at -5, scale 1 - 0.1 x 5 = 0.5 -> 4.25
 	const Num ahead = LawWant(15 - 100, 15, 10, 30, false);
-	KT1_CHECK(ahead > static_cast<Num>(3.8) && ahead < 4);
+	KT1_CHECK(ahead > static_cast<Num>(4.24) && ahead < static_cast<Num>(4.26));
 	KT1_CHECK_EQ(LawWant(115, 15, 10, 12, false), static_cast<Num>(12));                            // far behind: its own top speed, never over
 }
 
@@ -849,6 +850,59 @@ KT1_CASE("FRM-CORE-LANDBLOCK-ROLES", "03-046: row 0 prefers front, then support 
 	KT1_CHECK(Find(s, 4)->across == 4 && Find(s, 4)->behind == 8);
 }
 
+KT1_CASE("FRM-BLOCK-KINDS", "MO4: 8 tanks, 2 shields, 2 anti-air, 2 artillery and 2 scouts: tanks in front, behind them anti-air at the ends, scouts, shields, artillery in the middle") {
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 8; ++id) m.push_back(Unit(id, Role::Front, 1));
+	for (UnitId id = 9; id <= 16; ++id) m.push_back(Unit(id, id <= 14 ? Role::Support : Role::Artillery, 2 + (id - 9) / 2));
+	m[8].shield = m[9].shield = true;
+	m[10].antiAir = m[11].antiAir = true;
+	m[12].intel = m[13].intel = true;
+	m = WithCats(m);
+	LayoutValues F = LandFixture();
+	F.landA = {{16, 8}, {-1, 10}};
+	std::vector<Slot> s;
+	Slots(m, Kind::Line, F, Sf1Width, s);
+	KT1_CHECK_EQ(s.size(), size_t(16));
+	for (const Slot& x: s) KT1_CHECK_EQ(x.behind, static_cast<Num>(x.id <= 8 ? 0 : 4));
+	const auto apart = [&s](UnitId a, UnitId b) { return std::abs(Find(s, a)->across) + std::abs(Find(s, b)->across); };
+	KT1_CHECK(apart(11, 12) == 28 && apart(13, 14) == 20 && apart(9, 10) == 12 && apart(15, 16) == 4);
+	// the opposite case: tanks only, one row
+	m.resize(8);
+	Slots(m, Kind::Line, F, Sf1Width, s);
+	for (const Slot& x: s) KT1_CHECK_EQ(x.behind, static_cast<Num>(0));
+}
+
+KT1_CASE("FRM-BLOCK-SHIPS", "MO4: 6 frigates stand 5 + 1; a battleship and a cruiser go behind the frigates; submarines have a block of their own at the point") {
+	LayoutValues F = LandFixture();
+	F.hasNaval = true;
+	F.navalStepFraction = static_cast<Num>(1.75);
+	F.navalStepAbsolute = 4;
+	F.navalLineBreak = static_cast<Num>(0.5);
+	F.navalA = {{10, 8, 5, 4}, {21, 18, 7, 6}, {-1, -1, 11, 10}};
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 6; ++id) {
+		m.push_back(Unit(id, Role::Front, 1));
+		m.back().water = true;
+		m.back().footprint = 6;                              // step max(10.5, 10) = 10.5; 6 x 1.15 / 10.5: one cell
+		m.back().ship = 'f';
+	}
+	m = WithCats(m);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, F, Sf1Width, s), static_cast<Num>(10.5));
+	int32_t front = 0;
+	for (const Slot& x: s) front += x.behind == 0 ? 1 : 0;
+	KT1_CHECK(front == 5 && Find(s, 6)->behind == static_cast<Num>(15.75) && Find(s, 6)->across == 0);
+	// five frigates, then a battleship (id 1) and a cruiser (id 2) behind; one submarine beside them, its own front row
+	for (UnitId id = 7; id <= 8; ++id) { m.push_back(m[5]); m.back().id = id; }
+	m[0].ship = 'b';
+	m[1].ship = 'c';
+	m[7].sub = true;
+	Slots(m, Kind::Line, F, Sf1Width, s);
+	KT1_CHECK_EQ(s.size(), size_t(8));
+	for (const UnitId id: {3, 4, 5, 6, 7, 8}) KT1_CHECK_EQ(Find(s, id)->behind, static_cast<Num>(0));
+	KT1_CHECK(Find(s, 1)->behind > 0 && Find(s, 2)->behind > 0);
+}
+
 KT1_CASE("FRM-CORE-LANDBLOCK-EVEN", "03-046: an even-sized unit is barred from the centre of an odd row; the next unit takes it") {
 	// Front id 1 footprint 3 (2 cells), ids 2-5 footprint 1; W = 5, step 4. At the centre anchor id 1 (even size, not the
 	// last unit) is skipped and id 2 takes 0/0; id 3 takes col 1. At col 3 id 1 fits (cols 3-4): across (3 + 0.5 - 2) * 4
@@ -871,7 +925,7 @@ KT1_CASE("FRM-CORE-LANDBLOCK-OCCUPIED", "03-046 review: the parity shortening ap
 	// W = 4, step 4: id 1 footprint 3 (2 cells), ids 2-6 footprint 1. Row 0 centre out (cols 1, 2, 0, 3): id 1 at col 1
 	// (0/2, block cols 1-2, rows 0-1), id 2 at col 0, id 3 at col 3. Row 1 is partly occupied by id 1, so it keeps its
 	// full length 4: id 4 at col 0 (-6/4) and id 5 at col 3 (6/4) -- shortening there would drop col 3 and defer id 5.
-	// Row 2 is fresh: one unit left of even parity shortens it to 3, and id 6 takes its centre col 1 (-2/8).
+	// Row 2 is fresh: one unit left of even parity shortens it to 3, and id 6 takes its centre, on the centre line (0/8).
 	LayoutValues F = LandFixture();
 	F.landA = {{-1, 4}};
 	std::vector<Member> m;
@@ -886,7 +940,7 @@ KT1_CASE("FRM-CORE-LANDBLOCK-OCCUPIED", "03-046 review: the parity shortening ap
 	KT1_CHECK(Find(s, 3)->across == 6 && Find(s, 3)->behind == 0);
 	KT1_CHECK(Find(s, 4)->across == -6 && Find(s, 4)->behind == 4);
 	KT1_CHECK(Find(s, 5)->across == 6 && Find(s, 5)->behind == 4);
-	KT1_CHECK(Find(s, 6)->across == -2 && Find(s, 6)->behind == 8);
+	KT1_CHECK(Find(s, 6)->across == 0 && Find(s, 6)->behind == 8);
 }
 
 KT1_CASE("FRM-CORE-LANDBLOCK-DEFAULTS", "03-046: no land steps falls back to the median step; no land tables use the default widths") {
@@ -1291,7 +1345,7 @@ KT1_CASE("FRM-DS49-MERGED-GROUND-PACE", "DS-000049: merged ground and air layers
 	const Num groundBase = LayerPaceBase(4, held.slowest);
 	KT1_CHECK_EQ(groundBase, Num(2));
 	KT1_CHECK_EQ(LayerPaceBase(2, held.slowest), Num(2));
-	// at the reference lag both layers want 0.84 x 2, not 0.84 x 4 for the ground
+	// at the reference lag both layers want 0.85 x 2, not 0.85 x 4 for the ground
 	KT1_CHECK_EQ(TravelWant(10, 10, groundBase, 4, false, held, speed), LawWant(10, 10, 2, 4, false));
 	KT1_CHECK_EQ(TravelWant(10, 10, LayerPaceBase(2, held.slowest), 2, true, held, speed), LawWant(10, 10, 2, 2, true));
 	// controls: nothing held keeps the member's own speed; a held value above it changes nothing

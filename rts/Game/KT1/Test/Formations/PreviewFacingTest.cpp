@@ -31,7 +31,7 @@ const Point FAR{103, 0, 104};
 
 } // namespace
 
-KT1_CASE("FRM-PREVIEW-MIXED", "03-033/043: drag and centred click preview the same air and ground slots as the rule") {
+KT1_CASE("FRM-PREVIEW-MIXED", "03-033/043: drag and click preview the same air and ground slots as the rule") {
 	std::vector<FormationUnit> units(4);
 	for (int i = 0; i < 4; ++i) {
 		units[i].mobile = true;
@@ -58,9 +58,7 @@ KT1_CASE("FRM-PREVIEW-MIXED", "03-033/043: drag and centred click preview the sa
 		F::PlanLayers(members, {p.LayX(), p.LayZ(), p.fx, p.fz, p.kind, 8}, {}, [](int n) { return n; }, synced);
 		for (const auto& layer: {synced.ground, synced.air})
 			for (const auto& s: layer.slots) KT1_CHECK(result.plan->slots[s.id - 1] == s);
-		float x = 0, z = 0;
-		for (const auto& s: result.plan->slots) { x += s.x; z += s.z; }
-		if (!drag) KT1_CHECK(std::fabs(x / 4 - d.press.x) < 0.001f && std::fabs(z / 4 - d.press.z) < 0.001f);
+		KT1_CHECK(p.LayX() == d.press.x && p.LayZ() == d.press.z);   // MO3b: the front rank on the point
 	}
 }
 

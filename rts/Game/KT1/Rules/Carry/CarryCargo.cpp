@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/AbortNav/AbortNavState.h"
+#include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Core/Carry/LaunchPose.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
@@ -791,7 +792,7 @@ void Carry::CargoFrame(int32_t f) {
 // update (CUnit::UpdateTransportees) moves cargo to its piece every frame after this rule runs, so moving it here is
 // overwritten (L19166: 0 elmos from the piece at load). Board only starts and ends the glide; UpdateTransportees asks
 // GlideAt for the point between.
-constexpr float GLIDE_S = 1.5f;   // PLACEHOLDER (A13 13-069): boarding glide time
+constexpr float GLIDE_S = 1.0f;   // PARITY:faf-re CUnitCallTransport.cpp:266-298, 339 (MO10): ten ticks from the ground to the attach point
 
 void Carry::Board(int32_t f) {
 	boardFrame = f;
@@ -813,7 +814,7 @@ bool Carry::GlideAt(int32_t c, float3& attach) const {
 	if (it->second.start < 0) { attach = it->second.from; return true; }
 	const float k = static_cast<float>(boardFrame - it->second.start) / std::max(1, Core::Rate::Every(GLIDE_S));
 	if (k >= 1.0f) return false;
-	attach = it->second.from + (attach - it->second.from) * std::max(0.0f, k);
+	attach = it->second.from + (attach - it->second.from) * Core::Carry::BoardEase(k, [](float half) { return math::cos(math::PI * half); });
 	return true;
 }
 
