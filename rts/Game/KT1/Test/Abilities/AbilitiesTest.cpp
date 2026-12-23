@@ -237,6 +237,7 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.defs[1].kind = Kind{1, 2, 3};
 	s.stations[4].job = 0.5f;
 	s.stations[4].given[7] = {40, 9};   // 10-004: a tasked drone's work
+	s.stations[4].docked[12] = 2;       // V19: a docked drone's dock
 	s.carriers[5].given[6] = {40, 7};
 	s.units[8].task = TaskNow{};
 	s.handing = Station{};
@@ -256,6 +257,7 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
 	KT1_CHECK(t.stations.at(4).given.at(7) == (Work{40, 9}));
+	KT1_CHECK(t.stations.at(4).docked.at(12) == 2);
 	const std::string half = w.Bytes().substr(0, w.Bytes().size() / 2);
 	Reader cut(half);
 	State u;
@@ -297,8 +299,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 11");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 11");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 12");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 12");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);

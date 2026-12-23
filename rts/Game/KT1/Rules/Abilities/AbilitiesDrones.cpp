@@ -6,18 +6,22 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <string>
 
+#include "Game/KT1/Core/Carry/CarryState.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the dock pieces are sim geometry
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -89,6 +93,27 @@ void FlyTo(CUnit& drone, float x, float y, float z) {
 	Doors::Goal(drone, x, y, z, NEAR);
 	if (auto* air = dynamic_cast<CSupComAirMoveType*>(drone.moveType)) air->KeepRuleGoal();   // KT1 lint: allow direct-write as Doors::Goal
 }
+// V19: dock k (from 1) of a station is its model's piece drone<k>; a model without it, the top of the station
+float3 DockPos(const CUnit& station, int32_t k) {
+	const std::string name = "drone" + std::to_string(k);
+	for (const LocalModelPiece& piece : station.localModel.pieces) {
+		if (piece.original->name != name) continue;
+		float3 pos, dir;
+		piece.GetEmitDirPos(pos, dir);
+		return station.GetObjectSpacePos(pos);
+	}
+	return station.pos + UpVector * station.height;
+}
+// A docked drone is held by script, as an aircraft on a pad is (Carry::Attach)
+void Hold(CUnit& drone) {
+	drone.EnableScriptMoveType();                                                   // KT1 lint: allow direct-write as Carry::Attach
+	static_cast<CScriptMoveType*>(drone.moveType)->SetNoBlocking(true);
+}
+void Release(CUnit& drone) {
+	drone.DisableScriptMoveType();                                                  // KT1 lint: allow direct-write as Carry::Leave
+	drone.neutral = false;
+	FlyTo(drone, drone.pos.x, drone.pos.y, drone.pos.z);   // one that never flew takes off, also for work in reach of its dock
+}
 // a structure's own upgrade, or a command unit's: drones help with both (11-034, SPC-008 v3)
 bool UpgradeRuns(const AB::State& state, int32_t id) {
 	const auto it = state.units.find(id);
@@ -111,14 +136,18 @@ bool Abilities::SpawnDrone(int32_t id) {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(state.droneDef);
 	CUnit* u = Doors::Unit(id);
 	if (def == nullptr || u == nullptr) return false;
-	const size_t k = state.stations[id].drones.size() + 1;
-	const float a = 2 * math::PI * Count(k) / static_cast<float>(std::max(1, state.stations[id].want));   // DESIGN: a whole turn
-	const CUnit* d = Doors::Create(def, u->pos.x + ORBIT * math::cos(a), u->pos.y, u->pos.z + ORBIT * math::sin(a), 0, u->team);
+	// PARITY: TPodTowerUnit.lua:205-222, InitializeTower: a pod is made at its attach point and starts loose; the next Tend
+	// docks it, after it has looked for work once
+	const float3 at = DockPos(*u, static_cast<int32_t>(state.stations[id].drones.size()) + 1);
+	const CUnit* d = Doors::Create(def, at.x, at.y, at.z, 0, u->team);
 	if (d == nullptr) return false;
 	state.stations[id].drones.push_back(d->id);
 	state.droneOwner[d->id] = id;
 	Doors::Param(*u, "spc_drones_alive", Count(state.stations[id].drones.size()));
-	if (CUnit* du = Doors::Unit(d->id)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the panel's select-drones tile finds them by it
+	if (CUnit* du = Doors::Unit(d->id)) {
+		Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the panel's select-drones tile finds them by it
+		FlyTo(*du, at.x, at.y, at.z);   // takes off, so that work in reach of the tower is not done standing inside it
+	}
 	Note("no_wreck", {static_cast<float>(d->id)});
 	return true;
 }
@@ -212,37 +241,54 @@ void Abilities::Tend(int32_t f) {
 	for (auto& [id, s] : state.stations) {
 		const CUnit* u = Doors::Unit(id);
 		if (u == nullptr) continue;
-		std::optional<AB::Work> work;
-		if (const auto t = state.assistingWork.find(id); t != state.assistingWork.end()) work = t->second;
-		const auto& queue = Doors::Queue(*u);
-		if (!queue.empty()) {
-			const Command& order = queue.front();
-			if (order.GetNumParams() == 1 && (order.GetID() == CMD_REPAIR || order.GetID() == CMD_RECLAIM))
-				work = AB::Work{order.GetID(), order.GetParam(0)};
-			else work.reset();
-		}
-		const int32_t focus = Doors::Building(*u);
-		const CUnit* site = focus != Doors::NO_UNIT ? Doors::Living(focus)
-			: work ? Doors::Living(static_cast<int32_t>(work->target)) : nullptr;
-		const CFeature* feature = work ? ReclaimFeature(*work) : nullptr;
-		const float3 c = site != nullptr ? site->pos : feature != nullptr ? feature->pos : u->pos;
 		const std::vector<int32_t> list = s.drones;
 		for (size_t k = 1; k <= list.size(); ++k) {
 			const int32_t did = list[k - 1];
-			const auto given = s.given.find(did);   // 10-004: a tasked drone's order stands over the orbit
-			const CUnit* host = nullptr;
-			if (given != s.given.end()) {   // an upgrade it helps leaves it without an order (KeepPodAssignment): it flies there all the same
-				if (given->second.id == CMD_REPAIR) host = Doors::Living(static_cast<int32_t>(given->second.target));
-				if (host == nullptr) continue;
-			}
-			const float a = 2 * math::PI * Count(k) / Count(std::max<size_t>(1, list.size())) + static_cast<float>(f) / FPS * TURN;   // DESIGN: a whole turn
 			CUnit* d = Doors::Living(did);
-			if (d == nullptr || !Doors::Queue(*d).empty()) continue;
-			if (host != nullptr) FlyTo(*d, host->pos.x + ORBIT * math::cos(a), host->pos.y, host->pos.z + ORBIT * math::sin(a));
-			else if (site != nullptr || feature != nullptr) FlyTo(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a));
-			else if (d->pos.SqDistance2D(c) > NEAR * NEAR) FlyTo(*d, c.x, c.y, c.z);
+			if (d == nullptr) continue;
+			const auto given = s.given.find(did);
+			const CCommandQueue& orders = Doors::Queue(*d);
+			const bool busy = AB::PodBusy(given != s.given.end(), orders.size(), !orders.empty() && orders.front().GetID() == CMD_WAIT);
+			switch (AB::BerthOf(s.docked.count(did) > 0, busy, orders.empty(), d->pos.SqDistance2D(u->pos) <= NEAR * NEAR)) {
+				case AB::Berth::Home: FlyTo(*d, u->pos.x, u->pos.y, u->pos.z); break;
+				case AB::Berth::Dock: s.docked[did] = s.FreeDock(); Hold(*d); break;   // Berths() brings it down
+				case AB::Berth::Launch: s.docked.erase(did); Release(*d); break;
+				case AB::Berth::Keep: break;
+			}
+			// an upgrade it helps leaves it without an order (KeepPodAssignment): it flies there all the same
+			if (given == s.given.end() || given->second.id != CMD_REPAIR || !orders.empty()) continue;
+			const CUnit* host = Doors::Living(static_cast<int32_t>(given->second.target));
+			if (host == nullptr) continue;
+			const float a = 2 * math::PI * Count(k) / Count(list.size()) + static_cast<float>(f) / FPS * TURN;   // DESIGN: a whole turn
+			FlyTo(*d, host->pos.x + ORBIT * math::cos(a), host->pos.y, host->pos.z + ORBIT * math::sin(a));
 		}
 	}
+}
+
+// V19: a docking drone glides down to its dock and can be targeted until it is on it. The dock is asked every step, so an
+// upgraded station takes it to its own
+void Abilities::Berths() {
+	for (const auto& [id, s] : state.stations) {
+		const CUnit* u = Doors::Unit(id);
+		if (u == nullptr) continue;
+		for (const auto& [did, dock] : s.docked) {
+			CUnit* d = Doors::Living(did);
+			if (d == nullptr || !d->UsingScriptMoveType()) continue;
+			const float3 to = DockPos(*u, dock);
+			const auto at = Core::Carry::GlideStep(d->pos.x, d->pos.y, d->pos.z, to.x, to.y, to.z, d->unitDef->speed / FPS);
+			static_cast<CScriptMoveType*>(d->moveType)->SetPosition(float3(at.x, at.y, at.z));   // KT1 lint: allow direct-write as Carry::LandingFrame
+			d->neutral = at.there;   // KT1 lint: allow direct-write as the docked command pods. PARITY: TPodTowerUnit.lua:156, 183
+		}
+	}
+}
+
+void Abilities::Undock(int32_t drone) {
+	const auto owner = state.droneOwner.find(drone);
+	if (owner == state.droneOwner.end()) return;
+	const auto it = state.stations.find(owner->second);
+	CUnit* d = Doors::Unit(drone);
+	if (it == state.stations.end() || d == nullptr || it->second.docked.erase(drone) == 0) return;
+	Release(*d);
 }
 
 // ------------------------------------------------------------------ SPC-016 command-unit carriers
@@ -325,7 +371,10 @@ void Abilities::DroneLost(int32_t d, bool surviving, bool retiring) {
 	if (surviving) {
 		if (CUnit* drone = Doors::Living(d)) {
 			Doors::Param(*drone, "spc_drone_owner", static_cast<float>(Doors::NO_UNIT));
-			if (link->docked) drone->neutral = false;
+			if (link->docked) {
+				drone->DisableScriptMoveType();   // KT1 lint: allow direct-write a station's drone given apart leaves its dock; else nothing
+				drone->neutral = false;
+			}
 			if (link->order && WorkingOn(*drone, *link->order))
 				Doors::Order(*drone, CMD_REMOVE, {static_cast<float>(Doors::Queue(*drone).front().GetTag())});
 		}
@@ -388,8 +437,10 @@ void Abilities::RebuildCmd() {
 	}
 }
 
+// every step: command pods follow their carriers, station drones come down to their docks
 void Abilities::Follow(int32_t f) {
 	for (auto& [id, c] : state.carriers) FollowOne(f, id, c);
+	Berths();
 }
 
 // R7: a drone with no order of its own takes up the carrier's work, and docks on the carrier while it walks with none
@@ -506,7 +557,7 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 		const Command* own = Front(*x);
 		const bool busy = own != nullptr || Doors::Building(*x) != Doors::NO_UNIT || (g != s.given.end() && g->second.id == CMD_REPAIR
 			&& UpgradeRuns(state, static_cast<int32_t>(g->second.target)));   // an upgrade it helps leaves it without an order
-		const AB::PodState pod = g == s.given.end() && x->pos.SqDistance2D(station->pos) <= NEAR * NEAR ? AB::PodState::Home : AB::PodState::Free;
+		const AB::PodState pod = g == s.given.end() && s.docked.count(d) > 0 && x->neutral ? AB::PodState::Home : AB::PodState::Free;
 		if (!busy && !AB::PodLooks(pod, f, Core::Rate::Every(TICK_S))) continue;
 		if (PlayerControls(*x, g == s.given.end() ? nullptr : &g->second)) {
 			s.given.erase(d);   // its own order stands

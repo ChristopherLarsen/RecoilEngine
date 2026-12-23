@@ -105,6 +105,8 @@ private:
 	bool SpawnCmdDrone(int32_t u);
 	void Rebuild();
 	void Tend(int32_t f);
+	void Berths();
+	void Undock(int32_t drone);
 	void RebuildCmd();
 	void Follow(int32_t f);
 	void FollowOne(int32_t f, int32_t u, Core::Abilities::Carrier& c);
