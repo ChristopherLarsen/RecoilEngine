@@ -2096,9 +2096,9 @@ void CSupComGroundMoveType::UpdateTurnRate()
 	if (inPlaceRate > 0.0f && math::fabs(scSpeed) <= maxSpeed * 0.1f)
 		rate = std::max(rate, inPlaceRate);
 
-	// MOV-PAR M-11: the body of a unit with a facing rate yaws at that rate (its path direction turns at the def's rate)
+	// MOV-PAR M-11: the body of a unit with a facing rate yaws at that rate, on the way no faster than its path turns
 	if (facingRate > 0.0f && !HeadingLocked())
-		rate = facingRate;
+		rate = KT1::Core::Move::BodyTurnRate(rate, facingRate, progressState == Active);
 
 	turnRate = std::clamp(rate, 1.0f, SPRING_CIRCLE_DIVS * 0.5f - 1.0f);
 	turnAccel = turnRate * turnAccelFactor;

@@ -92,6 +92,12 @@ KT1_CASE("MOVE-STEERCAP-CIRCLE", "a target off the travel direction caps the spe
 	KT1_CHECK(Near(CircleCap(1.0f, 0.0f, 17.320508f, 10.0f, 0.1f, 0.49f, 9.0f), 0.98f, 1e-4f));
 }
 
+KT1_CASE("MOVE-BODY-TURN", "PARITY MO7a: on the way a hover body turns at the slower of path and facing rate, standing at the facing rate") {
+	KT1_CHECK(BodyTurnRate(90, 120, true) == 90);     // XSL0103: the path is the slower
+	KT1_CHECK(BodyTurnRate(310, 120, true) == 120);   // UAL0201: the body is
+	KT1_CHECK(BodyTurnRate(90, 120, false) == 120);
+}
+
 KT1_CASE("MOVE-STEERCAP-TURN", "the travel heading turns at max(def rate, speed / turnRadius) a frame and wraps; no snap to the way") {
 	// no radius: the def's rate; a fast small-radius unit: the radius term
 	KT1_CHECK_EQ(TravelTurnLimit(100.0f, 3.0f, 0.0f, 10430.378f), 100.0f);
