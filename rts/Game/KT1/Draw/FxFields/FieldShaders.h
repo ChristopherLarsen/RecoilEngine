@@ -13,9 +13,14 @@ layout (location = 2) in vec4 fill;      // rgb, base alpha
 layout (location = 3) in vec4 rim;       // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 layout (location = 4) in vec4 state;     // assemble 0..1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
 layout (location = 5) in vec4 state2;    // down kind (1 collapse, 2 fade), up, health, seed
-layout (location = 6) in vec2 hits;      // its patches in hitList: the first, how many
+layout (location = 6) in vec4 axisX;     // the shape's half axes, of the radius (a sphere's: 1 long)
+layout (location = 7) in vec4 axisY;
+layout (location = 8) in vec4 axisZ;
+layout (location = 9) in vec2 hits;      // its patches in hitList: the first, how many
 uniform mat4 viewProj;
 out vec3 vN;
+out vec3 vFace;
+flat out vec3 vStretch;
 out vec3 vW;
 flat out vec4 vFill, vRim, vState, vState2;
 flat out vec2 vHits;
@@ -23,9 +28,13 @@ flat out float vR;
 void main() {
 	float r = posRad.w;
 	if (state.y >= 0.0 && state2.x < 1.5) r *= 1.0 + 0.10 * state.y;      // a collapse swells as it breaks
-	vec3 w = posRad.xyz + pos * r;
+	vec3 w = posRad.xyz + (axisX.xyz * pos.x + axisY.xyz * pos.y + axisZ.xyz * pos.z) * r;
 	if (state2.y < 0.5 && state.y < 0.0 && state.w > 0.5) w = posRad.xyz + vec3(pos.x * r, 3.0 - (state.w - 1.0) * r, pos.z * r);   // down dome: a flat disc on its unit's ground
 	gl_Position = viewProj * vec4(w, 1.0);
+	vec3 l2 = vec3(dot(axisX.xyz, axisX.xyz), dot(axisY.xyz, axisY.xyz), dot(axisZ.xyz, axisZ.xyz));
+	vFace = axisX.xyz * (pos.x / l2.x) + axisY.xyz * (pos.y / l2.y) + axisZ.xyz * (pos.z / l2.z);
+	vec3 l = sqrt(l2);
+	vStretch = l / pow(l.x * l.y * l.z, 1.0 / 3.0);
 	vN = pos; vW = w; vR = r;
 	vFill = fill; vRim = rim; vState = state; vState2 = state2;
 	vHits = hits;
@@ -33,7 +42,9 @@ void main() {
 )";
 
 inline constexpr const char* SHIELD_FS = R"(#version 330
-in vec3 vN;
+in vec3 vN;                  // on the unit sphere, in the shape's own frame: the pattern and the hits
+in vec3 vFace;               // the surface's own normal: the light
+flat in vec3 vStretch;       // the half axes over their mean (a sphere: 1, 1, 1), so that a patch is round on a long dome
 in vec3 vW;
 flat in vec4 vFill, vRim, vState, vState2;
 flat in vec2 vHits;
@@ -68,9 +79,12 @@ vec3 direction(float p) {
 	return normalize(d);
 }
 
+// how far a point is from a hit: the chord, on a sphere of radius 1
+float chord(vec3 n, vec3 h) { return length((n - h) * vStretch); }
+
 // ripple light from one hit: a ring running out from the impact and a spot at it
 vec2 ripple(vec4 h, vec3 n) {
-	float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));      // chord length: close to the angle, no acos
+	float ang = chord(n, h.xyz);                                // close to the angle, no acos
 	float a = h.w, fade = 1.0 - a;
 	float front = a * 1.5;
 	float dr = (ang - front) * 10.0;
@@ -83,7 +97,7 @@ vec2 ripple(vec4 h, vec3 n) {
 // the broad lit patch facing a hit: flat inside hitPatch, soft edge, full for the first half of its life then fading
 // a large pulse lights the whole half that faces it (the Czar: its mesh spans the hull, CzarSphereSection)
 float patchLight(vec4 h, vec3 n, bool large) {
-	float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
+	float ang = chord(n, h.xyz);
 	float f = 1.0 - smoothstep(0.5, 1.0, h.w);
 	return (large ? smoothstep(0.0, 0.1, dot(n, h.xyz)) : 1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * f;
 }
@@ -109,7 +123,8 @@ void main() {
 	}
 
 	vec3 V = normalize(camPos - vW);
-	float facing = abs(dot(n, V));
+	vec3 face3 = normalize(vFace);
+	float facing = abs(dot(face3, V));
 	float fres = pow(1.0 - facing, 2.5);
 
 	// panels: hexagons on the six faces of a cube projected onto the sphere (few seams, flat-looking cells)
@@ -137,7 +152,7 @@ void main() {
 		float strand = max(1.0 - smoothstep(0.0, 0.03 + fwidth(phi * 14.0), ds), 1.0 - smoothstep(0.0, 0.04 + fwidth(theta * 18.0), dr));
 		body = 0.25 + 0.55 * fres; line = strand * 0.8;
 	} else if (look == 2) {                                     // The Grey: glass
-		float spec = pow(max(dot(reflect(-V, n), normalize(vec3(0.3, 1.0, 0.2))), 0.0), 24.0);
+		float spec = pow(max(dot(reflect(-V, face3), normalize(vec3(0.3, 1.0, 0.2))), 0.0), 24.0);
 		body = 0.30 + 1.2 * fres; line = spec * 0.8;
 	} else {                                                    // Hadean: rippling hot air
 		float h = noise(n * 5.0 + vec3(0.0, -now * 1.1, seed)) * 0.6 + noise(n * 11.0 + vec3(now * 0.4, -now * 2.0, 0.0)) * 0.4;
@@ -194,7 +209,7 @@ void main() {
 		rp += ripple(h, n);
 		lit += patchLight(h, n, large);
 		if (look != 2) continue;
-		float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
+		float ang = chord(n, h.xyz);
 		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * (1.0 - h.w); }   // the glass rings: three rings
 	}
 	if (count == 0) {}

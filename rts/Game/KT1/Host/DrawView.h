@@ -36,6 +36,7 @@ struct UnitView {
 	int allyTeam = 0;
 	float3 drawPos;          // where the engine draws it this frame
 	float3 drawMidPos;
+	float3 axisX, axisY, axisZ;   // its model's unit axes: across, up, ahead
 	float radius = 0.0f;
 	float drawRadius = 0.0f;
 	bool inLos = false;      // the local view sees it (always, with a full view)

@@ -27,6 +27,7 @@ float Smooth(float e0, float e1, float v) {
 	return t * t * (3.0f - (t + t));     // DESIGN: the smooth step
 }
 
+float Dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 float Length(const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 
 } // namespace
@@ -54,6 +55,8 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	if (e.radius > 0.0f || fresh) sh.radius = e.radius;
 	sh.height = e.height;
 	sh.patchLife = e.patchLife;
+	sh.hullHalf = e.hullHalf;
+	sh.hullCentre = e.hullCentre;
 	const float fraction = std::clamp(e.fraction, 0.0f, 1.0f);
 	const bool up = e.up == 1, was = sh.up;
 	sh.fraction = fraction;
@@ -96,11 +99,15 @@ bool OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, float now)
 	return false;
 }
 
-void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now, int32_t ripples) {
+void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now, int32_t ripples,
+	const ShieldAxes& axes) {
 	const Core::DenseIndex::Slot at = s.units.SlotOf(unit);
 	if (at == Core::DenseIndex::NONE || ripples <= 0) return;
 	Shield& sh = s.shields[at];
 	Vec3 d{point.x - centre.x, point.y - centre.y, point.z - centre.z};
+	if (sh.Hull()) d = {Dot(d, axes.x), Dot(d, axes.y), Dot(d, axes.z)};
+	const float over = d.y;              // elmos above the middle, in the unit's own frame
+	if (sh.Hull()) d = {d.x / sh.hullHalf.x, d.y / sh.hullHalf.y, d.z / sh.hullHalf.z};
 	float l = Length(d);
 	if (l < TINY) {
 		d = {0.0f, 1.0f, 0.0f};
@@ -108,7 +115,7 @@ void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& p
 	}
 	// PARITY: lua/shield.lua CzarShield:CreateImpactEffect: a hit more than 1 map unit above or below makes one large pulse over
 	// the middle, not a patch at the hit. Its cap ends 26 / 2 - 9.5 = 3.5 from the centre, on the hull (CzarEllipsoid: 3.3)
-	const Core::Shields::CzarImpact side = sh.kind == ShieldKind::Czar ? Core::Shields::CzarImpactOf(d.y / ELMOS_PER_MU) : Core::Shields::CzarImpact::Side;
+	const Core::Shields::CzarImpact side = sh.kind == ShieldKind::Czar ? Core::Shields::CzarImpactOf(over / ELMOS_PER_MU) : Core::Shields::CzarImpact::Side;
 	if (side != Core::Shields::CzarImpact::Side) d = {0.0f, side == Core::Shields::CzarImpact::Top ? l : -l, 0.0f};
 	d = {d.x / l, d.y / l, d.z / l};
 	if (IsDome(sh.kind) && d.y < c.hemi_min_up) {
@@ -185,6 +192,7 @@ bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool 
 }
 
 float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius) {
+	if (shield.Hull()) return std::max({shield.hullHalf.x, shield.hullHalf.y, shield.hullHalf.z});
 	const float ur = unitRadius > 0.0f ? unitRadius : NO_RADIUS;
 	float r = shield.radius;
 	if (shield.kind == ShieldKind::PersonalBubble) return r;   // its own radius, never unit-sized
@@ -198,7 +206,12 @@ float DomeCode(const Shield& shield, float radius) {
 	return 1.0f + std::clamp(shield.height / std::max(radius, TINY), 0.0f, 1.0f);
 }
 
-Vec3 ShieldCentre(const Shield& sh, const Vec3& pos, const Vec3& mid) {
+Vec3 ShieldCentre(const Shield& sh, const Vec3& pos, const Vec3& mid, const ShieldAxes& a) {
+	if (sh.Hull()) {
+		const Vec3& c = sh.hullCentre;
+		return {pos.x + a.x.x * c.x + a.y.x * c.y + a.z.x * c.z, pos.y + a.x.y * c.x + a.y.y * c.y + a.z.y * c.z,
+			pos.z + a.x.z * c.x + a.y.z * c.y + a.z.z * c.z};
+	}
 	return IsDome(sh.kind) || sh.kind == ShieldKind::PersonalBubble ? Vec3{pos.x, pos.y + sh.height, pos.z} : mid;
 }
 
@@ -217,14 +230,17 @@ float PackDirection(const Vec3& d) {
 
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldPlace& place, float now, bool detail) {
 	const float r = DrawRadius(c, sh, place.unitRadius);
-	const Vec3 at = ShieldCentre(sh, place.pos, place.mid);
+	const Vec3 at = ShieldCentre(sh, place.pos, place.mid, place.axes);
+	const ShieldAxes u = sh.Hull() ? place.axes : ShieldAxes{};
+	const Vec3 h = sh.Hull() ? Vec3{sh.hullHalf.x / r, sh.hullHalf.y / r, sh.hullHalf.z / r} : Vec3{1.0f, 1.0f, 1.0f};   // DESIGN: x, y, z
 	const ShieldStyle& st = StyleOf(c, sh.faction);
 	const Rgb fill = ShieldTint(c, sh.faction, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
 	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * std::max(ShieldOpacity(c, sh.fraction), detail ? ShownGlow(c, sh, now) : 0.0f)},
 		{rim.r, rim.g, rim.b, static_cast<float>(st.look)},
 		{detail ? Assemble(c, sh, now) : 1.0f, detail ? Down(c, sh, now) : -1.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
 			DomeCode(sh, r)},
-		{static_cast<float>(sh.down), sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed}, {}};
+		{static_cast<float>(sh.down), sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed},
+		{{u.x.x * h.x, u.x.y * h.x, u.x.z * h.x, 0.0f}, {u.y.x * h.y, u.y.y * h.y, u.y.z * h.y, 0.0f}, {u.z.x * h.z, u.z.y * h.z, u.z.z * h.z, 0.0f}}, {}};
 	return o;
 }
 

@@ -205,7 +205,7 @@ struct Sacrifice {                      // [fxev_sac]
 // Charging weapons: COMBAT's Core::TimedRules::ChargeProgress and ChargeFired (Core/Damage/CombatEvents.h); the barrel
 // tip they are drawn at is FxSamples.h MuzzleSample.
 
-enum class ShieldKind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar };   // Czar: sized as Personal
+enum class ShieldKind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar };   // Czar: sized as Personal unless it has a hull dome
 enum class ShieldWhy : uint8_t { Up, Off, Collapsed, NoEnergy, Gone, Other };
 
 struct ShieldState {                    // [shield_state]
@@ -218,6 +218,7 @@ struct ShieldState {                    // [shield_state]
 	float patchLife = 0.0f;             // seconds a hit patch lives on this shield; 0: the draw side's own
 	ShieldWhy why = ShieldWhy::Up;
 	Faction faction = Faction::Human;   // the unit rules param fx_faction, else the def's
+	Vec3 hullHalf, hullCentre;          // a dome round the hull (Core/Shields HullDome): across, up, ahead; 0: none
 };
 
 struct ShieldHit {                      // [shield_hit]

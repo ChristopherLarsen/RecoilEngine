@@ -466,11 +466,34 @@ CzarImpact CzarImpactOf(float dirY) {
 	return CzarImpact::Side;
 }
 
+bool MeetHull(const HullDome& dome, const UnitFrame& unit, const float (&from)[3], const float (&to)[3], float (&point)[3]) {
+	if (!dome.Is()) return false;
+	float a = 0, b = 0, k = -1;   // |m + t d| = 1 where the dome is the unit sphere
+	for (int i = 0; i < 3; ++i) {
+		float m = -dome.centre[i], d = 0;
+		for (int j = 0; j < 3; ++j) {
+			m += (from[j] - unit.pos[j]) * unit.axis[i][j];
+			d += (to[j] - from[j]) * unit.axis[i][j];
+		}
+		m /= dome.half[i];
+		d /= dome.half[i];
+		a += d * d;
+		b += m * d;
+		k += m * m;
+	}
+	const float disc = b * b - a * k;
+	if (k < 0 || !(a > 0) || disc < 0) return false;
+	const float t = (-b - std::sqrt(disc)) / a;
+	if (t < 0 || t > 1) return false;
+	for (int j = 0; j < 3; ++j) point[j] = from[j] + (to[j] - from[j]) * t;
+	return true;
+}
+
 std::vector<int32_t> SphereWearers(const ShieldState& state) {
 	std::vector<int32_t> out;
 	for (const Shield& s : state.shields) {
 		const ShieldDef& d = state.defs[s.def];
-		if (s.up && d.kind == Kind::PersonalBubble && d.radius > 0) out.push_back(s.unit);
+		if (s.up && (d.hull.Is() || (d.kind == Kind::PersonalBubble && d.radius > 0))) out.push_back(s.unit);
 	}
 	return out;
 }

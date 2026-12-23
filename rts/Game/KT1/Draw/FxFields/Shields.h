@@ -29,16 +29,17 @@ static_assert(sizeof(HitTexel) == 8);
 constexpr float LARGE_PULSE = 2.0f;      // DESIGN: the shader parts it from an age at 1.5
 constexpr size_t HIT_TEXELS = 65536;     // DESIGN: the longest list every GL 3.1 takes (GL_MAX_TEXTURE_BUFFER_SIZE)
 
-// one instance, 22 floats (shader locations 1 .. 6)
+// one instance, 34 floats (shader locations 1 .. 9)
 struct ShieldInstance {
-	float posRad[4];             // centre (dome: base), radius
+	float posRad[4];             // centre (dome: base), radius (a dome round a hull: its longest half axis)
 	float fill[4];               // rgb, base alpha
 	float rim[4];                // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 	float state[4];              // assemble 0 .. 1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
 	float state2[4];             // down kind (1 collapse, 2 fade), up, health, seed
+	float axes[3][4];            // the shape's half axes, of the radius: a sphere's are 1 long. [3]: unused
 	float hits[2];               // its patches in the list: the first, how many
 };
-static_assert(sizeof(ShieldInstance) == 88);
+static_assert(sizeof(ShieldInstance) == 136);
 
 // a unit vector in one float: its octahedral map in steps of 1 / 4095, x * 4096 + z, exact in a float; the shader undoes it (direction)
 float PackDirection(const Vec3& d);
@@ -123,6 +124,8 @@ struct Shield {
 	Core::Fx::ShieldKind kind = Core::Fx::ShieldKind::Bubble;
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
 	float radius = 0.0f, height = 0.0f;
+	Vec3 hullHalf, hullCentre;           // a dome round the hull (Core/Shields HullDome); 0: none
+	bool Hull() const { return hullHalf.x > 0.0f && hullHalf.y > 0.0f && hullHalf.z > 0.0f; }
 	float patchLife = 0.0f;              // seconds; 0: ShieldConfig::ripple_life_s
 	float upSince = -100.0f, downSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
 	ShieldDown down = ShieldDown::None;
@@ -147,12 +150,15 @@ struct ShieldState {
 	ShieldStats stats;
 };
 
+struct ShieldAxes { Vec3 x{1.0f, 0.0f, 0.0f}, y{0.0f, 1.0f, 0.0f}, z{0.0f, 0.0f, 1.0f}; };   // DESIGN: the unit's own: across, up, ahead
+
 struct ShieldPlace {                     // where a shield's unit is this frame
 	Vec3 pos, mid;
 	float unitRadius = 0.0f;
 	Rgb teamColour;
+	ShieldAxes axes;
 };
-Vec3 ShieldCentre(const Shield& shield, const Vec3& pos, const Vec3& mid);
+Vec3 ShieldCentre(const Shield& shield, const Vec3& pos, const Vec3& mid, const ShieldAxes& axes = {});
 
 void InitShields(ShieldState& s, const ShieldConfig& c, int32_t maxUnits);
 // ShieldState event; up -1 removes the shield. Returns what changed
@@ -162,8 +168,10 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 bool Thinned(int32_t live, float size, int32_t roll);
 // a hit is heard; false: it makes no patch (no such shield, or thinned out)
 bool OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, float now);
-// its patch at the point (hemi: a dome, from its sphere's centre), as `ripples` on one another; it lives its whole life
-void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now, int32_t ripples = 1);
+// its patch at the point (hemi: a dome, from its sphere's centre), as `ripples` on one another; it lives its whole life.
+// On a dome round a hull its direction is kept in the unit's frame, where the dome is a unit sphere: it turns with the unit
+void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now, int32_t ripples = 1,
+	const ShieldAxes& axes = {});
 const ShieldStyle& StyleOf(const ShieldConfig& c, Core::Fx::Faction faction);
 float ShieldOpacity(const ShieldConfig& c, float fraction);
 float ShownGlow(const ShieldConfig& c, const Shield& shield, float now);   // 1 just after coming up, 0 once rested

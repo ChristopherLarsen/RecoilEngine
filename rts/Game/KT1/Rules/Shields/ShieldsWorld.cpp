@@ -69,6 +69,10 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 		e.radius = d.radius;
 		e.height = d.height;
 		e.patchLife = d.patchLife;
+		if (d.hull.Is()) {
+			e.hullHalf = {d.hull.half[0], d.hull.half[1], d.hull.half[2]};           // DESIGN: across, up, ahead
+			e.hullCentre = {d.hull.centre[0], d.hull.centre[1], d.hull.centre[2]};   // DESIGN: across, up, ahead
+		}
 		DisplayEvents::Send(e);
 		Cues::ShieldState(n.unit, e.up, e.up == 0 && n.amount <= 0.0f ? "collapsed" : "", d.height);
 	}
@@ -84,6 +88,16 @@ bool EngineWorld::MidPosition(int32_t unit, float (&pos)[3]) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return false;
 	pos[0] = u->midPos.x; pos[1] = u->midPos.y; pos[2] = u->midPos.z;
+	return true;
+}
+bool EngineWorld::Frame(int32_t unit, Core::Shields::UnitFrame& frame) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return false;
+	const float3 at[4] = {u->pos, -u->rightdir, u->updir, u->frontdir};   // the model's axes: CSolidObject::ComposeMatrix
+	for (int i = 0; i < 3; ++i) {
+		frame.pos[i] = at[0][i];
+		for (int j = 0; j < 3; ++j) frame.axis[j][i] = at[1 + j][i];
+	}
 	return true;
 }
 int32_t EngineWorld::AllyTeam(int32_t unit) {
