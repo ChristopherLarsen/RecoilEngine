@@ -24,6 +24,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SpringMath.h"
 
 namespace KT1::Orders {
 
@@ -159,6 +160,8 @@ CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
 		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
 		route.holdsCross = mt->CoverHolding();
 		route.waitsAtGap = mt->WaitsAtGap();
+		route.turning = (u->heading != mt->GetWantedHeading());
+		route.fullTurn = (mt->GetTurnRate() > 0.0f)? SPRING_CIRCLE_DIVS / mt->GetTurnRate(): 0.0f;
 	}
 	return route;
 }

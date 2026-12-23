@@ -30,7 +30,7 @@ struct FakeWorld : World {
 	int32_t nextId = 100;
 	DamageState* state = nullptr;
 	const DamageDefs* defs = nullptr;
-	struct Spawn { int32_t id, wd, owner, team; float pos[3]; float vel[3]; };
+	struct Spawn { int32_t id, wd, owner, team; float pos[3]; float vel[3]; float fall = 0; };
 	std::vector<Spawn> spawned;
 	std::vector<int32_t> deleted;
 	int aims = 0;
@@ -72,6 +72,9 @@ struct FakeWorld : World {
 		return id;
 	}
 	void SetAim(int32_t, const ProjectileAim&) override { aims += 1; }
+	void FlyFree(int32_t id, const float (&v)[3], float fall) override {
+		for (Spawn& s : spawned) if (s.id == id) { s.fall = fall; for (int i = 0; i < 3; ++i) s.vel[i] = v[i]; }
+	}
 	bool SetWeave(int32_t, float, int32_t) override { return true; }
 	void DeleteProjectile(int32_t p) override { deleted.push_back(p); }
 	void BurstProjectile(int32_t) override {}
@@ -123,7 +126,7 @@ KT1_CASE("FRAG-STAGE1", "a descending fragment shell just below its band spawns 
 	for (const auto& c : w.spawned) {
 		KT1_CHECK_EQ(c.wd, FRAG);
 		KT1_CHECK_EQ(c.pos[1], 300.0f);
-		KT1_CHECK(Near(std::sqrt(c.pos[0] * c.pos[0] + c.pos[2] * c.pos[2]), 7.07f * 8.0f));
+		KT1_CHECK(c.pos[0] == 0 && c.pos[2] == 0);              // all from the shell's own place
 		KT1_CHECK(Near(std::sqrt(c.vel[0] * c.vel[0] + c.vel[1] * c.vel[1] + c.vel[2] * c.vel[2]), 12.12f * 8.0f / 30.0f));
 	}
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
@@ -131,6 +134,29 @@ KT1_CASE("FRAG-STAGE1", "a descending fragment shell just below its band spawns 
 	KT1_CHECK_EQ(s.splits, 1);
 	KT1_CHECK_EQ(static_cast<int>(s.parents.size()), 6);
 	for (const SplitParent& par : s.parents) KT1_CHECK_EQ(par.stage, 1);
+}
+
+KT1_CASE("FRAG-LANDS", "slower pieces come down where the whole shell would, the others round the first") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.unitTeam[1] = 0;
+	const DamageParams p = Params();
+	const float height = 45.45f * 8.0f, g = 4.9f * 8.0f / 900.0f;
+	ProjectileCreated(s, d, 50, 1, FRAG);
+	w.proPos[50] = {0, height - 0.01f, 0};
+	w.proVel[50] = {8, -16, 0};
+	const float left = (std::sqrt(16.0f * 16.0f + 2 * g * height) - 16.0f) / g;   // steps, and 8 elmos on in each
+	RunSplits(s, d, p, 0, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 6);
+	for (size_t i = 0; i < w.spawned.size(); ++i) {
+		const auto& c = w.spawned[i];
+		KT1_CHECK(c.fall > 0 && c.fall < g);                      // slower down than the shell
+		const float down = -c.vel[1];
+		const float t = (std::sqrt(down * down + 2 * c.fall * height) - down) / c.fall;
+		const float x = c.vel[0] * t, z = c.vel[2] * t;
+		if (i == 0) KT1_CHECK(std::fabs(x - 8.0f * left) < 0.5f && std::fabs(z) < 0.01f);
+		else KT1_CHECK(std::hypot(x - 8.0f * left, z) < 7.07f * 8.0f * 1.5f);
+	}
 }
 
 KT1_CASE("FRAG-STAGE2", "a stage-1 child below the second band spawns terminals untracked; a save keeps its stage") {
@@ -156,7 +182,7 @@ KT1_CASE("FRAG-STAGE2", "a stage-1 child below the second band spawns terminals 
 	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 6);
 	for (const auto& c : w.spawned) {
 		KT1_CHECK_EQ(c.wd, FRAG);
-		KT1_CHECK(Near(std::sqrt(c.pos[0] * c.pos[0] + c.pos[2] * c.pos[2]), 4.04f * 8.0f));
+		KT1_CHECK(c.pos[0] == 0 && c.pos[2] == 0);
 		KT1_CHECK(Near(std::sqrt(c.vel[0] * c.vel[0] + c.vel[1] * c.vel[1] + c.vel[2] * c.vel[2]), 34.34f * 8.0f / 30.0f));
 	}
 	KT1_CHECK(loaded.parents.empty());                           // terminals untracked

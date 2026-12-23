@@ -67,12 +67,13 @@ struct WeaponRules {
 	float selfDestructS = -1;      // below 0: none
 	int32_t fragCount = 0;         // burst_fragments, first fragmentation (customParams.frag_count)
 	float fragHeightMu = 0;        // customParams.frag_height_mu; split below this height above the surface
-	float fragRadiusMu = 0;        // customParams.frag_radius_mu; the ring the children spawn on
+	float fragRadiusMu = 0;        // customParams.frag_radius_mu; how far beside the shell's own place the children come down
 	float fragChildSpeed = 0;      // customParams.frag_child_speed, MU/s
 	int32_t frag2Count = 0;        // a second fragmentation of the first children, if any (frag2_*)
 	float frag2HeightMu = 0;
 	float frag2RadiusMu = 0;
 	float frag2ChildSpeed = 0;     // MU/s
+	float fragSpeedRangeMu = 3;    // PARITY:projectiles, customParams.frag_speed_range: a piece's speed is up to this much off, MU/s
 };
 
 // per unit def
@@ -178,6 +179,8 @@ public:
 	// Spring.SpawnProjectile with the parent's weapon, place, velocity, owner and team; NONE: refused
 	virtual int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&velocity)[3], int32_t owner, int32_t team) = 0;
 	virtual void SetAim(int32_t projectile, const ProjectileAim& aim) = 0;   // the engine target and the flight's (projectiles)
+	// a piece of a shell flies free: this velocity (elmos a step) and this fall (elmos a step, each step), not its weapon's launch
+	virtual void FlyFree(int32_t, const float (&)[3], float) {}
 	// the guided flight's weave (GG.CmbProjectiles.flights: zig in elmos, redraw every n steps); false: no flight
 	virtual bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) = 0;
 	virtual void DeleteProjectile(int32_t projectile) = 0;

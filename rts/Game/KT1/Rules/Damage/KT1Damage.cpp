@@ -295,6 +295,7 @@ private:
 					w.frag2HeightMu = Number(cp, "frag2_height_mu", 0);
 					w.frag2RadiusMu = Number(cp, "frag2_radius_mu", 0);
 					w.frag2ChildSpeed = Number(cp, "frag2_child_speed", 0);
+					w.fragSpeedRangeMu = Number(cp, "frag_speed_range", w.fragSpeedRangeMu);
 					splitDefs += 1;
 				}
 				if (*pattern == "cluster_visual") {
