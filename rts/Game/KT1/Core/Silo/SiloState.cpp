@@ -2,6 +2,7 @@
 // KT1 Core: SiloState.h, as spc_silo.lua has it.
 #pragma GCC optimize("fp-contract=off")
 
+#include "Game/KT1/Core/Defence/DefenceState.h"
 #include "Game/KT1/Core/Silo/SiloState.h"
 #include "Game/KT1/Core/Silo/MissilePath.h"
 
@@ -139,7 +140,7 @@ void PositionAt(const Missile& m, int32_t f, float zigMu, float fps, float mu, S
 	// 07-018: the weave, laterally in sim (was draw-only). The phase is derived from launchFrame/def/start, so no new
 	// saved state; it vanishes at launch and at the hit, so Velocity (the straight mean) stays endpoints-consistent.
 	// The sine is handed in (review 4): synced positions must not call libm directly.
-	if (t <= 0.0f || t >= 1.0f || !(fps > 0) || !(mu > 0)) return;
+	if (t <= 0.0f || t >= 1.0f || !(fps > 0) || !(mu > 0) || m.Drawn()) return;   // a drawn one flies straight at the flare
 	const float ageS = static_cast<float>(f - m.launchFrame) / fps;
 	const float ampMu = WeaveAmp(ageS, 1.0f - t, m.splitChild, zigMu);
 	const float dx = m.x - m.sx, dz = m.z - m.sz, len = std::sqrt(dx * dx + dz * dz);
@@ -214,6 +215,40 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 		Straight(m, *height, fps);
 	}
 	return true;
+}
+
+void DrawToFlares(State& state, std::vector<Defence::FlareAt>& flares, int32_t f, float fps, float mu, SinFn sine, RandomFn random) {
+	for (Defence::FlareAt& flare : flares) {
+		for (const int32_t id : state.missiles) {
+			Missile& m = state.all[id];
+			if (m.kind != static_cast<int32_t>(Kind::Tactical) || !m.Alive() || m.redirected || m.ally == flare.ally || f < m.launchFrame || f >= m.hitFrame) continue;
+			const Def& d = state.Of(m.def);
+			float x, z;
+			PositionAt(m, f, d.zigMu.value_or(0.0f), fps, mu, sine, x, z);
+			const std::optional<float> height = HeightAt(m, f, fps);   // none (an old save's): the level distance
+			const float dx = x - flare.at[0], dy = height ? *height - flare.at[1] : 0.0f, dz = z - flare.at[2];
+			const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+			if (dist <= Defence::FLARE_CONTACT_RADIUS) {
+				m.dead = static_cast<int32_t>(Dead::ShotDown);
+				continue;
+			}
+			if (m.Drawn() || dist > flare.radius || flare.drawn >= Defence::FLARE_MAX_REDIRECTED) continue;
+			++flare.drawn;
+			const float speed = d.flight.Set() ? *d.flight.top : state.values.tacticalSpeed;
+			m.sx = x; m.sz = z;
+			m.x = flare.at[0]; m.z = flare.at[2];
+			m.launchFrame = f;
+			m.target = -1;   // DESIGN: -1 none
+			m.dist = dist / (mu > 0 ? mu : 1.0f);
+			m.hitFrame = f + std::max(1, speed > 0 ? Frames(m.dist / speed, fps) : 0);
+			if (height) {
+				m.y = flare.at[1];
+				Straight(m, *height, fps);   // DESIGN: straight at where the flare is now; the original turns at 120 degrees a second
+			}
+			// there before its time: destroyed there
+			m.killAt = std::min(m.hitFrame, f + std::max(1, Frames(Defence::FLARE_KILL_BASE_S + Defence::FLARE_KILL_SPREAD_S * random(), fps)));
+		}
+	}
 }
 
 int32_t MissileWeapon(const std::vector<WeaponKind>& weapons, int32_t kind) {

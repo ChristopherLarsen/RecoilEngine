@@ -147,12 +147,13 @@ bool DefenceState::RosterOff(int32_t unit, int32_t f, int32_t extraSteps) const 
 	return any && all;
 }
 
-int32_t DefenceState::FireRoster(int32_t unit, int32_t f, int32_t period) {
+int32_t DefenceState::FireRoster(int32_t unit, int32_t f, int32_t period, std::vector<Gun>* flares) {
 	int32_t fired = 0;
-	EachRoster(*this, unit, [&](Gun& g, const DefenceWeapon&) {
+	EachRoster(*this, unit, [&](Gun& g, const DefenceWeapon& w) {
 		if (f < g.ready) return;
 		g.ready = f + period;
-		++fired;
+		if (flares != nullptr && w.flare && w.launches) flares->push_back(g);
+		else ++fired;
 	});
 	return fired;
 }

@@ -44,14 +44,17 @@ Def Weaves() {   // PARITY:faf AIFMissileTactical01
 	d.zigMu = 4.0f;
 	return d;
 }
-Missile Fired(const Def& d, Kind kind, float distance, float fps, float ground = 0) {
+float drawn = 0.5f;   // what Random gives
+int32_t draws = 0;
+float Random() { ++draws; return drawn; }
+Missile Fired(const Def& d, Kind kind, float distance, float fps, float ground = 0, RandomFn random = nullptr) {
 	Missile m;
 	m.kind = static_cast<int32_t>(kind);
 	m.launchFrame = 100;
 	m.sx = 80;
 	m.x = 80 + distance * MU;
 	m.y = ground;
-	Route(m, d, TRIG, fps, MU);
+	Route(m, d, TRIG, fps, MU, random);
 	return m;
 }
 float Seconds(const Missile& m, float fps) { return static_cast<float>(m.hitFrame - m.launchFrame) / fps; }
@@ -75,6 +78,40 @@ KT1_CASE("SILO-PATH-KINDS", "each launcher's missile has its own time and height
 		KT1_CHECK(Near(Top(m), r.top, 1.5f));
 		KT1_CHECK_EQ(m.up.back(), 0.0f);
 	}
+}
+
+KT1_CASE("SILO-PATH-DRAW", "PARITY:faf lua/terranprojectiles.lua:318-331: each missile draws its launch (10 steps, 2 to either side, whole), first turn, boost angle and height once, evenly; without spreads nothing is drawn") {
+	const auto human = [](float side) {   // the def at that end of its spreads: -1, 0 or 1
+		Def d = Human();
+		d.flight.launchTicks += 2 * side; d.flight.launchTurn += 2 * side; d.flight.boostAngle += 5 * side;
+		d.flight.heightFactor += 0.5f * side; d.flight.minHeight += side;
+		return d;
+	};
+	Def d = Human();
+	d.flight.launchTicksRange = 2; d.flight.launchTurnRange = 2; d.flight.boostAngleRange = 5;
+	d.flight.heightFactorRange = 0.5f; d.flight.minHeightRange = 1;
+	for (const float side : {-1.0f, 0.0f, 1.0f}) {
+		drawn = (side + 1) / 2;
+		draws = 0;
+		const Missile m = Fired(d, Kind::Tactical, 110, 30, 0, Random), want = Fired(human(side), Kind::Tactical, 110, 30);
+		KT1_CHECK_EQ(draws, 5);
+		KT1_CHECK(m.way == want.way && m.up == want.up && m.hitFrame == want.hitFrame);
+	}
+	KT1_CHECK(Fired(human(-1), Kind::Tactical, 110, 30).up != Fired(human(1), Kind::Tactical, 110, 30).up);
+	draws = 0;
+	KT1_CHECK(Fired(Human(), Kind::Tactical, 110, 30, 0, Random).up == Fired(Human(), Kind::Tactical, 110, 30).up && draws == 0);
+	KT1_CHECK(Fired(d, Kind::Tactical, 110, 30).up == Fired(Human(), Kind::Tactical, 110, 30).up);
+	State s, t;   // a launcher loaded from a save spreads its missiles as before
+	s.defs = {d};
+	KT1::Core::Registry::Writer w;
+	KT1::Core::Registry::WalkOut out(w);
+	out(s);
+	KT1::Core::Registry::Reader r(w.Bytes());
+	KT1::Core::Registry::WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	const FlightDef& f = t.defs[0].flight;
+	KT1_CHECK(f.launchTicksRange == 2 && f.launchTurnRange == 2 && f.heightFactorRange == 0.5f && f.minHeightRange == 1 && f.boostAngleRange == 5);
 }
 
 KT1_CASE("SILO-PATH-STRATEGIC", "PARITY:faf NukeProjectile: straight up over its silo for 7.5 s, over the ground after that, down on the target; its top speed is never reached") {

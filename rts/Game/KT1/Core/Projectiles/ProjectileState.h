@@ -30,11 +30,14 @@ struct Stage {
 struct Spec {
 	std::array<Stage, 3> stages{};     // in time order
 	int32_t stageCount = 0;
+	float stageAccelRandom = 0;    // the acceleration a stage sets differs by up to this for each shot, drawn once as the stage starts (elmos a step squared)
+	bool stagedAccel = false;      // AtAge: a stage has set the acceleration
 	bool flight = false;           // WD: steered or high arc
 	bool steer = false, high = false, under = false, lead = false;
 	bool guidedLead = true;        // DS-000165: a steered shot leads its target (the original projectile's own LeadTarget; `lead` is the weapon's)
 	bool water = false;            // steers from its water entry
 	bool loft = false;             // port 07-014, 07-017: climbs to a height set by the distance, then dives
+	float loftRandom = 0;          // each lofted shot's height differs by up to this share
 	bool keepLaunch = false;       // a launcher that stands at one pitch: the lofted shot leaves as launched, only its turn is the loft one
 	bool ground = false;           // aims at one ground point
 	bool burst = false;            // port 07-032: bursts at the height above the surface it was aimed at
@@ -73,7 +76,7 @@ inline Spec AtAge(const Spec& w, int32_t age) {
 	for (int32_t i = 0; i < w.stageCount && age >= w.stages[i].at; ++i) {
 		const Stage& g = w.stages[i];
 		if (g.top >= 0) s.top = g.top;
-		if (g.accel >= 0) s.accel = g.accel;
+		if (g.accel >= 0) { s.accel = g.accel; s.stagedAccel = true; }
 		if (g.turn >= 0) s.turn = g.turn;
 	}
 	return s;

@@ -12,9 +12,11 @@
 #include <string>
 #include <vector>
 
+namespace KT1::Core::Defence { struct FlareAt; }
+
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it)
+constexpr uint32_t SAVE_VERSION = 9;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -43,11 +45,14 @@ struct FlightDef {
 	float launchTicks = 2, launchTurn = 6;    // PARITY:faf: steps of the first turn, and its rate
 	float heightFactor = 5, minHeight = 2;    // PARITY:faf: the arc's height is distance / factor, this at least
 	float boostAngle = 0;                     // PARITY:faf: degrees above level when the climb ends
+	// PARITY:faf lua/terranprojectiles.lua:318-331 and the Hadean scripts' ...Range fields: each missile's own, evenly to either side
+	float launchTicksRange = 0, launchTurnRange = 0, heightFactorRange = 0, minHeightRange = 0, boostAngleRange = 0;
 	std::optional<float> endSpeed, endDistance;
 	std::optional<float> splitSpeed, splitAccel;   // the children of a missile shot down
 	bool Set() const { return accel && top && *accel > 0 && *top > 0 && heightFactor > 0; }
 	template<class A> void Walk(A& a) {
 		a(accel, top, start, angle, launchTicks, launchTurn, heightFactor, minHeight, boostAngle, endSpeed, endDistance, splitSpeed, splitAccel);
+		a.Since(9, launchTicksRange, launchTurnRange, heightFactorRange, minHeightRange, boostAngleRange);
 	}
 };
 struct Def {
@@ -158,17 +163,20 @@ struct Missile {
 	int32_t cap = 1;                         // the most units that shoot at it at one time
 	std::vector<int32_t> shooters;           // the units that do: a defence from taking it as target, an interceptor silo while its shot flies
 	std::vector<Shot> more;                  // the shots at it beside `shot`, which is the one drawn
+	int32_t killAt = 0;                      // drawn by a flare: the step it is destroyed in the air; 0: not drawn
 	std::vector<float> way, up;              // MissilePath.h: every tenth of a second from launch, its share of the way and its height; empty: the straight line
 	template<class A> void Walk(A& a) {
 		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
 			target, icptX, icptZ, health, aim, shot, engageable);
 		a.Since(6, sy, way, up);   // DESIGN: save version 6
 		a.Since(7, cap, shooters, more);   // DESIGN: save version 7
+		a.Since(8, killAt);   // DESIGN: save version 8
 	}
 	bool ShotAtBy(int32_t unit) const { return std::find(shooters.begin(), shooters.end(), unit) != shooters.end(); }
 	bool HasPlace() const { return shooters.size() < static_cast<size_t>(cap); }
 	void Leave(int32_t unit) { std::erase(shooters, unit); }
 	bool Alive() const { return dead == 0; }
+	bool Drawn() const { return killAt > 0; }
 };
 struct Icpt {
 	int32_t by = 0, team = 0, ally = 0, target = 0, launchFrame = 0, lastFrame = 0, result = 0;   // result: 1 hit, 2 missed
@@ -268,6 +276,12 @@ constexpr float REDIRECT_CLIMB_S = 1.0f;
 inline bool Orphaned(const Missile& m, int32_t f, int32_t climb, bool launcher) {
 	return m.redirected && m.Alive() && !launcher && f == m.launchFrame + climb;
 }
+// PARITY:lua/defaultantiprojectile.lua:67-123: an enemy flare draws a tactical missile that comes inside its sphere, three at most and each
+// missile once: it turns to the flare and is destroyed in the air a moment later. One that touches the flare is destroyed at once, drawn or
+// not, the three full or not. A redirected one is no longer its launcher's: left alone. flares: ascending projectile id, their `drawn`
+// counted on. random: 0 to 1, asked once for each missile drawn
+using RandomFn = float (*)();
+void DrawToFlares(State& state, std::vector<Defence::FlareAt>& flares, int32_t f, float fps, float mu, SinFn sine, RandomFn random);
 // DS-000159 (PARITY:faf-re SIM_DoDamageArea): a blast is a sphere at the impact point, the edge inside. dist: the straight-line
 // distance from that point to the unit's collision volume (0 inside it); lo and hi in the same unit, lo -1 for the centre too
 inline bool InBlast(float dist, float lo, float hi) { return dist > lo + EPS && dist <= hi + EPS; }

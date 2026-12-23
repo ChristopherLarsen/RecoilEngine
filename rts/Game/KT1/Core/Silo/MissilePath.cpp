@@ -172,6 +172,21 @@ void FlyTactical(Flyer& f, const FlightDef& d, float weave) {
 	while (!f.done) f.Wait(LATE_WAIT);
 }
 
+// PARITY:faf TacticalMissileComponent.lua, SemiBallisticComponent.lua: a missile draws its own launch and climb, each once, evenly to either side
+FlightDef Drawn(FlightDef d, RandomFn random) {
+	if (random == nullptr) return d;
+	const auto spread = [random](float& value, float range) { if (range > 0) value += range * (2 * random() - 1); };
+	spread(d.launchTurn, d.launchTurnRange);
+	if (d.launchTicksRange > 0) {   // whole steps, both ends included
+		const float most = 2 * d.launchTicksRange;
+		d.launchTicks = std::max(0.0f, d.launchTicks - d.launchTicksRange + std::min(most, std::floor(random() * (most + 1))));
+	}
+	spread(d.boostAngle, d.boostAngleRange);
+	spread(d.heightFactor, d.heightFactorRange);
+	spread(d.minHeight, d.minHeightRange);
+	return d;
+}
+
 float Sample(const std::vector<float>& v, const Missile& m, int32_t f, float fps) {
 	const float at = std::max(0.0f, static_cast<float>(f - m.launchFrame) / fps / PATH_STEP_S);
 	const size_t i = static_cast<size_t>(at);
@@ -181,8 +196,8 @@ float Sample(const std::vector<float>& v, const Missile& m, int32_t f, float fps
 
 } // namespace
 
-bool Route(Missile& m, const Def& d, const Trig& trig, float fps, float mu) {
-	const FlightDef& w = d.flight;
+bool Route(Missile& m, const Def& d, const Trig& trig, float fps, float mu, RandomFn random) {
+	const FlightDef w = Drawn(d.flight, random);
 	if (!w.Set() || !(fps > 0) || !(mu > 0) || trig.sine == nullptr || trig.cosine == nullptr || trig.atan2 == nullptr) return false;
 	m.dist = Dist(m.sx, m.sz, m.x, m.z) / mu;
 	const float high = (std::max(0.0f, m.y) - m.sy) / mu;   // it bursts on the ground, or on the water over it (the surface is at 0)

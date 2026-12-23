@@ -172,7 +172,9 @@ void ProjectileState::Loft(int32_t pro, Flight& f, const V3& p, World& world) {
 	const float dx = t->x - p.x, dz = t->z - p.z;
 	const float len = std::sqrt(dx * dx + dz * dz), speed = Length(v);
 	if (!(len > 1) || !(speed > TINY)) return;
-	const float rise = std::max(len / LOFT_RATIO, LOFT_MIN * values.elmosPerMu);
+	float rise = std::max(len / LOFT_RATIO, LOFT_MIN * values.elmosPerMu);
+	// PARITY: lua.nx2 lua/terranprojectiles.lua HeightDistanceFactorRange, MinHeightRange: each Human missile climbs to its own height
+	if (specs[f.def].loftRandom > 0) rise *= 1 + Signed(world) * specs[f.def].loftRandom;
 	const V3 top{p.x + dx / 2, std::max(p.y, t->y) + rise, p.z + dz / 2};
 	const float up = top.y - p.y, half = len / 2;
 	const float n = std::sqrt(half * half + up * up);
@@ -457,7 +459,12 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 				steering = false;
 			}
 		}
-		if (steering && w.stageCount > 0) Steer(pro, f, AtAge(w, step - f.created), step, world);
+		if (steering && w.stageCount > 0) {
+			const Spec now = AtAge(w, step - f.created);
+			// PARITY: the Arachnid anti-air scripts' SetAcceleration(10 + Random() * 8) and its like (projectiles.nx2 CAAMissileNanite01 to 03, CAANanoDart01, 03, 04)
+			if (now.stagedAccel && w.stageAccelRandom > 0 && !f.accel) f.accel = std::max(now.accel + Signed(world) * w.stageAccelRandom, 0.0f);
+			Steer(pro, f, now, step, world);
+		}
 		else if (steering) Steer(pro, f, w, step, world);
 		V3 v;
 		if (w.push && world.ShotVelocity(pro, v)) {   // PARITY: the original's Acceleration and MaxSpeed hold for unguided shots too

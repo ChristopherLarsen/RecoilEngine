@@ -117,7 +117,7 @@ void Silo::PickAim(int32_t f) {
 		if (t != nullptr && !t->isDead) {
 			AimPoint(*t, m.aim->rx, m.aim->rz, m.x, m.y, m.z);
 			m.dist = SI::Dist(m.sx, m.sz, m.x, m.z) / MU;
-			if (!SI::Route(m, state.Of(m.def), EngTrig(), FPS, MU)) m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
+			if (!SI::Route(m, state.Of(m.def), EngTrig(), FPS, MU, [] { return gsRNG.NextFloat(); })) m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
 		}
 		m.aim.reset();
 	}
@@ -407,12 +407,20 @@ void Silo::ShotStep(Missile& m, int32_t f) const {
 	}
 }
 
+// a flare draws a silo's missiles as it draws the other rockets, whichever kind it was thrown at
+void Silo::Flares(int32_t f) {
+	std::vector<Core::Defence::FlareAt> flares = DefenceApi::Flares();
+	if (flares.empty()) return;
+	SI::DrawToFlares(state, flares, f, FPS, MU, EngSin, [] { return gsRNG.NextFloat(); });
+	DefenceApi::SetDrawn(flares);
+}
+
 void Silo::Missiles(int32_t f) {
 	std::vector<Missile> born;   // 07-078: split children, placed once the backward walk is done
 	for (size_t i = state.missiles.size(); i > 0; --i) {
 		const int32_t id = state.missiles[i - 1];
 		Missile& m = state.all[id];
-		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
+		if (anyRedirect && !m.redirected && !m.Drawn() && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
 		const bool orphan = m.redirected && SI::Orphaned(m, f, SI::Frames(SI::REDIRECT_CLIMB_S, FPS), Unit(m.owner) != nullptr && !Unit(m.owner)->isDead);
 		if (orphan) m.dead = static_cast<int32_t>(SI::Dead::ShotDown);   // SPC-011 v3 case H
 		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {
@@ -431,6 +439,7 @@ void Silo::Missiles(int32_t f) {
 			if (had && m.Alive() && ShieldsApi::MissileStop(prev, at, m.ally, Unit(m.owner) != nullptr ? m.owner : -1, amount, now ? heights : nullptr))
 				m.dead = static_cast<int32_t>(SI::Dead::Hit);
 		}
+		if (m.Alive() && m.Drawn() && f >= m.killAt) m.dead = static_cast<int32_t>(SI::Dead::ShotDown);   // before its hit: a drawn one never lands
 		if ((m.shot || !m.more.empty()) && m.Alive()) ShotStep(m, f);
 		if (m.Alive() && f >= m.hitFrame) {
 			m.dead = static_cast<int32_t>(SI::Dead::Hit);
@@ -488,7 +497,8 @@ void Silo::Defences(int32_t f) {
 			if (held == nullptr) continue;
 			held->shooters.push_back(u->id);
 		}
-		const int32_t shots = DefenceApi::FireAbm(u->id, f, a.abmPeriod);
+		const float at[3] = {held->gx, SI::HeightAt(*held, f, FPS).value_or(u->pos.y), held->gz};
+		const int32_t shots = DefenceApi::FireAbm(u->id, f, a.abmPeriod, at);
 		if (shots == 0) continue;
 		SI::Shot s;
 		s.by = u->id;
