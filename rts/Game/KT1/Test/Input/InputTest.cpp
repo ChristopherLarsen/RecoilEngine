@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Game/KT1/Core/Input/Rings.h"
 #include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Core/Input/StockDrag.h"
 #include "Game/KT1/Core/MinimapTerrain/Cartographic.h"
 
 using namespace KT1::Core::Input;
@@ -1472,4 +1473,25 @@ KT1_CASE("INPUT-MINIMAP-WATER-SURFACE", "an overview map point over water stands
 	KT1_CHECK(MapPointHeight(-180.0f) == 0.0f);
 	KT1_CHECK(MapPointHeight(0.0f) == 0.0f);
 	KT1_CHECK(MapPointHeight(42.5f) == 42.5f);
+}
+
+KT1_CASE("INPUT-STOCK-DRAG", "with the HUD up a drag gives no engine shape but the ferry's, and Ctrl or Alt no group rule (RR-4)") {
+	constexpr int FERRY = KT1::Core::Orders::CUSTOM_FERRY;
+	for (const int order: {10, 16, 20, 21, 40, 75, 80, 90, 125, 130}) {   // move, fight, attack, area attack, repair, load, unload, reclaim, resurrect, capture
+		KT1_CHECK(!KeepsStockDrag(true, order));
+		KT1_CHECK(KeepsStockDrag(false, order));
+	}
+	KT1_CHECK(KeepsStockDrag(true, FERRY) && KeepsStockDrag(false, FERRY));
+	constexpr unsigned char SHIFT = 1 << 5, RIGHT = 1 << 4, ALL = SHIFT | RIGHT | StockOrder::CTRL | StockOrder::ALT;
+	for (const int ground: {10, 15, 16}) KT1_CHECK(MouseOptions(true, ground, ALL) == (SHIFT | RIGHT) && MouseOptions(false, ground, ALL) == ALL);
+	KT1_CHECK(MouseOptions(true, 40, ALL) == ALL && MouseOptions(true, FERRY, ALL) == ALL);
+}
+
+KT1_CASE("INPUT-AT-PRESS", "an armed order goes out as the left button goes down; a site and the ferry wait for the release (RR-4b)") {
+	constexpr int FERRY = KT1::Core::Orders::CUSTOM_FERRY;
+	for (const int order: {10, 15, 16, 25, 40, 75, 80, 90, 130}) {   // move, patrol, fight, guard, repair, load, unload, reclaim, capture
+		KT1_CHECK(GivesAtPress(true, true, false, order));
+		KT1_CHECK(!GivesAtPress(false, true, false, order) && !GivesAtPress(true, false, false, order));
+	}
+	KT1_CHECK(!GivesAtPress(true, true, true, -5) && !GivesAtPress(true, true, false, -5) && !GivesAtPress(true, true, false, FERRY));
 }
