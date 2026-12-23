@@ -116,6 +116,14 @@ inline Action Taunt(const std::string& rest, int roll) {
 	return {Action::Kind::Taunt, rest};
 }
 
+// RR-10: with other people in the match, console mode runs only these: they change the picture, the sound or the log on this
+// computer and nothing else. The engine's take, controlunit, aikill, spectator and the rest have no counterpart in the original
+constexpr std::array<const char*, 11> SHARED_CONSOLE = {"clock", "debuginfo", "echo", "fps", "fullscreen",   // DESIGN
+	"hideinterface", "info", "mutesound", "screenshot", "speed", "vsync"};
+inline bool ConsoleAllows(const std::string& word) {
+	return std::any_of(SHARED_CONSOLE.begin(), SHARED_CONSOLE.end(), [&](const char* c) { return word == c; });
+}
+
 // one typed line as an action; an unknown /command is a local error and is never sent (DS-000192); a lone / is chat
 inline Action Parse(const std::string& typed, const Context& ctx) {
 	auto text = Trim(typed);
@@ -124,6 +132,8 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		const auto bare = text[0] == '/' ? text.substr(1) : text;
 		const auto word = Lower(FirstWord(bare).first);
 		if (word == "console" || word == "clear" || word == "help") text = "/" + bare;
+		else if (ctx.multiplayer && (!ConsoleAllows(word) || bare.find_first_of("\r\n") != std::string::npos))
+			return {Action::Kind::Error, "In a match with other players the console runs display commands only."};
 		else return {Action::Kind::Engine, Trim(bare)};
 	}
 	if (text[0] == '/') {

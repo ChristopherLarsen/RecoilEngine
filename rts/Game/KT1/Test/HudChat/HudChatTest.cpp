@@ -259,3 +259,19 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 				KT1_CHECK(page.rows * 23 + page.lift + 344 + 210 <= height);
 			}
 }
+
+KT1_CASE("HUD-CHAT-CONSOLE-SHARED", "with other people in the match console mode runs display commands only (RR-10)") {
+	using K = Action::Kind;
+	Context ctx;
+	ctx.console = true;
+	for (const char* line: {"take", "/take", "Take 1", "controlunit", "aikill 2", "spectator", "cheat", "luarules x", "", "fps\ntake"}) {
+		ctx.multiplayer = true;
+		const auto shared = Parse(line, ctx).kind;
+		ctx.multiplayer = false;
+		KT1_CHECK(shared == (*line == 0 ? K::None : K::Error));
+		KT1_CHECK(Parse(line, ctx).kind == (*line == 0 ? K::None : K::Engine));
+	}
+	ctx.multiplayer = true;
+	for (const char* line: {"fps", "/FPS", "screenshot png", "vsync 1"}) KT1_CHECK(Parse(line, ctx).kind == K::Engine);
+	KT1_CHECK(Parse("console", ctx).kind == K::Console && Parse("help", ctx).kind == K::Help);
+}
