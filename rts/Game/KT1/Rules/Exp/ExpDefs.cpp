@@ -95,7 +95,7 @@ void Exp::Flush() {
 }
 
 void Exp::LuaPasses(std::vector<LuaPass>& out) const {
-	out.push_back({"Experimental builders", 1, {"GameFrame", "AllowCommand", "AllowUnitCreation", "UnitCreated", "UnitFinished", "UnitPreDamaged", "UnitDestroyed", "UnitGiven"}, {}, {}});   // DESIGN: the gadget layer
+	out.push_back({"Experimental builders", 1, {"GameFrame", "AllowCommand", "UnitCreated", "UnitFinished", "UnitPreDamaged", "UnitDestroyed", "UnitGiven"}, {}, {}});   // DESIGN: the gadget layer
 }
 void Exp::RunPass(const std::string&, int frame) {
 	ScopedTimer t(hashString("KT1::Exp"));
@@ -107,14 +107,6 @@ int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L,
 	if (callin == "AllowCommand") {
 		if (!state.Of(def).builder) return Yes(L, true);
 		return Yes(L, Allow(unit, def, lua_toint(L, first + 3), PassDoors::Numbers(L, first + 4), PassDoors::Shift(L, first + 5)));   // DESIGN: the call-in's arguments
-	}
-	if (callin == "AllowUnitCreation") {   // def, builder, team, x, y, z, facing
-		const int32_t made = unit;
-		if (!lua_isnumber(L, first + 1) || !state.Of(made).flies) return Yes(L, true);
-		if (AllowCreation(made, def)) return Yes(L, true);
-		lua_pushboolean(L, false);   // full deck
-		lua_pushboolean(L, false);   // keep the original tagged build in the builder's queue
-		return 2;                    // DESIGN: allow and drop
 	}
 	if (callin == "UnitPreDamaged") {      // R7: a remnant cannot be damaged or killed
 		if (!state.IsRemnant(unit)) return 0;

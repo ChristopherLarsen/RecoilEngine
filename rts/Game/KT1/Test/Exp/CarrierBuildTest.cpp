@@ -37,7 +37,7 @@ KT1_CASE("CARRIER-ARRIVALS", "incoming flights and unfinished aircraft reserve t
 	EX::State s;
 	s.BuildStarted(21, 5, true);
 	KT1_CHECK(carry.QueueArrival(5, 22, true, true));
-	KT1_CHECK(s.FreeAfterBuilds(5, carry.UnreservedPlaces(5, 1)) == 0.0f);   // another build must wait
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.UnreservedPlaces(5, 1)) == 0.0f);   // no place for another finished aircraft: it stays outside
 	KT1_CHECK(s.FreeAfterBuilds(5, carry.FreePlaces(5, 1)) == 1.0f);         // 22 can still land
 	carry.CancelArrival(22);
 	KT1_CHECK(s.FreeAfterBuilds(5, carry.UnreservedPlaces(5, 1)) == 1.0f);

@@ -153,7 +153,7 @@ static bool NoSlot(int32_t carrier) {
 }
 
 // port 13-093: a carrier flagged spc_auto_deploy acts as the original's: with its switch on (the unit active), or with no
-// place left, an aircraft it finishes leaves at once instead of being stored; its builds never wait for a place
+// place left, an aircraft it finishes leaves at once instead of being stored
 static bool AutoDeploys(const UnitDef& d) {
 	const auto it = d.customParams.find("spc_auto_deploy");
 	return it != d.customParams.end() && (it->second == "1" || it->second == "true");
@@ -198,13 +198,6 @@ bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& 
 	if ((cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT) && IsCarrier(id)) return true;
 	if (!shift && !ExpApi::Product(def, cmd)) state.CancelOrders(id);
 	return true;
-}
-
-// R2: a built aircraft that has no slot waits in the factory queue
-bool Exp::AllowCreation(int32_t def, int32_t builder) {
-	if (builder < 0 || !IsCarrier(builder) || !state.Of(def).flies || !NoSlot(builder)) return true;
-	if (const CUnit* b = Doors::Unit(builder); b != nullptr && AutoDeploys(*b)) return true;   // 13-093: it will leave at once
-	return false;
 }
 
 void Exp::Created(int32_t id, int32_t def, int32_t builder) {
@@ -269,7 +262,8 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 		} else {
 			Carry* carry = Carry::Find();
 			const CUnit* cu = Doors::Unit(c);
-			const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || NoSlot(c));
+			// PARITY:SPC-015-C a full hold holds no build back: the aircraft it finishes stays outside
+			const bool leaves = cu != nullptr && (NoSlot(c) || (AutoDeploys(*cu) && cu->activated));
 			if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
 		}
 	}

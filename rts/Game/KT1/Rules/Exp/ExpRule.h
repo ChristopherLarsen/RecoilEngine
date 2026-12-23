@@ -35,7 +35,6 @@ public:
 	static Exp* Find();   // the running rule, else nullptr
 
 	bool Allow(int32_t u, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift);
-	bool AllowCreation(int32_t def, int32_t builder);
 	void Created(int32_t u, int32_t def, int32_t builder);
 	void Finished(int32_t u, int32_t def, int32_t team);
 	void Destroyed(int32_t u, int32_t def, int32_t team, bool removed, bool reclaimed);
