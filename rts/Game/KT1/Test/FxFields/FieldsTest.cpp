@@ -4,7 +4,9 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "Game/KT1/Draw/FxFields/FxFieldsConfig.h"
 
@@ -42,22 +44,93 @@ KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off
 	KT1_CHECK_EQ(s.units.Size(), 0);
 }
 
-KT1_CASE("FXF-HIT", "ten ripples of 2 s, the oldest replaced; a dome's stay above the ground; a hit makes the fall a collapse") {
+KT1_CASE("FXF-HIT", "a patch lives 2 s; a dome's stays above the ground; a hit makes the fall a collapse") {
 	ShieldConfig c;
 	ShieldState s;
 	InitShields(s, c, 16);
+	KT1_CHECK(!OnShieldHit(s, c, 5, 0.0f));      // no such shield
 	OnShieldState(s, c, State(1, 0.5f), 0.0f);
-	for (int i = 0; i < 10; ++i) KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.0f + 0.04f * i), i);
-	KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.45f), 0);
+	KT1_CHECK(OnShieldHit(s, c, 5, 1.45f));
+	AddPatch(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.45f);
 	const Shield& sh = s.shields[s.units.SlotOf(5)];
-	KT1_CHECK(sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh, 0, 2.45f), 0.5f));
-	KT1_CHECK(RippleAge(c, sh, 0, 3.44f) > 0.99f && RippleAge(c, sh, 0, 3.46f) < 0.0f);
+	KT1_CHECK(sh.hits.size() == 1u && sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh.hits[0], 2.45f), 0.5f));
+	KT1_CHECK(RippleAge(c, sh.hits[0], 3.44f) > 0.99f && RippleAge(c, sh.hits[0], 3.46f) < 0.0f);
 	KT1_CHECK(OnShieldState(s, c, State(0, 0.5f), 1.5f) == ShieldChange::Collapse);
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.6f, true);
-	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hit[0][1] > 0.0f);
+	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hits[1] == 0.0f);
 	KT1_CHECK(OnShieldState(s, c, State(1, 1.0f), 1.65f) == ShieldChange::Assemble);
-	KT1_CHECK(RippleAge(c, sh, 0, 1.66f) < 0.0f);
+	KT1_CHECK(sh.hits.empty());
 	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.7f) == ShieldChange::PowerDown);
+}
+
+KT1_CASE("FXF-HIT-THIN", "PARITY lua/shield.lua ApplyDamage: above ten live patches a hit makes none when 0.2 size <= roll < live") {
+	for (int roll = 1; roll <= 26; ++roll) KT1_CHECK(!Thinned(10, 26.0f, roll));
+	KT1_CHECK(!Thinned(11, 26.0f, 5) && Thinned(11, 26.0f, 6) && Thinned(11, 26.0f, 10) && !Thinned(11, 26.0f, 11));
+	KT1_CHECK(!Thinned(40, 26.0f, 5) && Thinned(40, 26.0f, 26));
+	KT1_CHECK(Thinned(11, 6.0f, 2) && !Thinned(11, 6.0f, 1));   // a personal shield, 6 across
+}
+
+KT1_CASE("FXF-HIT-HEAVY", "under heavy fire patches are thinned, none is cut short, and the live ones pass ten") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	OnShieldState(s, c, State(1, 1.0f), 0.0f);   // 100 elmos: 25 across
+	const Shield& sh = s.shields[s.units.SlotOf(5)];
+	int made = 0;
+	size_t most = 0;
+	float now = 1.0f;
+	std::vector<float> born;
+	for (int i = 0; i < 2000; ++i, now += 0.005f) {   // 200 a second
+		if (OnShieldHit(s, c, 5, now)) {
+			AddPatch(s, c, 5, {100, 50, 0}, {0, 0, 0}, now);
+			born.push_back(now);
+			++made;
+		}
+		if (i < 11) KT1_CHECK_EQ(made, i + 1);       // the first eleven always
+		size_t live = 0;
+		for (const float t : born) live += (now - t) / c.ripple_life_s < 1.0f;
+		size_t kept = 0;
+		for (const ShieldHitMark& h : sh.hits) kept += RippleAge(c, h, now) >= 0.0f;
+		KT1_CHECK_EQ(kept, live);                    // each for its whole life
+		most = std::max(most, live);
+	}
+	KT1_CHECK(most > 40u && made < 1000 && s.stats.thinned == static_cast<uint32_t>(2000 - made));
+}
+
+KT1_CASE("FXF-HIT-THINNED-FALL", "a hit that made no patch still makes the fall a collapse") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	Fx::ShieldState e = State(1, 1.0f);
+	e.radius = 12.0f;                            // 3 across: above ten live every roll is thinned
+	OnShieldState(s, c, e, 0.0f);
+	for (int i = 0; i < 11; ++i) AddPatch(s, c, 5, {10, 5, 0}, {0, 0, 0}, 1.0f);   // no hit heard yet
+	KT1_CHECK(!OnShieldHit(s, c, 5, 1.0f));
+	KT1_CHECK(OnShieldState(s, c, State(0, 0.5f), 1.1f) == ShieldChange::Collapse);
+}
+
+KT1_CASE("FXF-HIT-LIST", "the drawn shields' live patches stand one after the other; a shield breaker's counts once and draws twice") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	for (const int unit : {5, 6}) {
+		Fx::ShieldState e = State(1, 1.0f);
+		e.unit = unit;
+		OnShieldState(s, c, e, 0.0f);
+	}
+	const Shield &a = s.shields[s.units.SlotOf(5)], &b = s.shields[s.units.SlotOf(6)];
+	AddPatch(s, c, 5, {100, 50, 0}, {0, 0, 0}, 1.0f);
+	AddPatch(s, c, 5, {0, 100, 0}, {0, 0, 0}, 2.5f, 2);
+	AddPatch(s, c, 5, {0, 100, 0}, {0, 0, 0}, 2.5f, 0);      // the budget let none through
+	AddPatch(s, c, 6, {0, 50, 100}, {0, 0, 0}, 2.0f);
+	KT1_CHECK_EQ(a.hits.size(), 2u);
+	std::vector<HitTexel> list;
+	ShieldInstance oa{}, ob{};
+	PackHits(c, a, 3.5f, list, oa);              // the first has ended
+	PackHits(c, b, 3.5f, list, ob);
+	KT1_CHECK(list.size() == 3u && oa.hits[0] == 0.0f && oa.hits[1] == 2.0f && ob.hits[0] == 2.0f && ob.hits[1] == 1.0f);
+	KT1_CHECK(Near(list[0].age, 0.5f) && Near(list[1].age, 0.5f) && Near(list[2].age, 0.75f));
+	KT1_CHECK(list[0].direction == PackDirection({0, 1, 0}));
 }
 
 // the shader's direction(), in C++
@@ -86,10 +159,11 @@ KT1_CASE("FXF-FOCUS", "a new viewer sees the active shield without old hit rippl
 	ShieldState s;
 	InitShields(s, c, 16);
 	OnShieldState(s, c, State(1, 1.0f), 0.0f);
-	OnShieldHit(s, c, 5, {100, 0, 0}, {0, 0, 0}, 1.0f);
+	OnShieldHit(s, c, 5, 1.0f);
+	AddPatch(s, c, 5, {100, 0, 0}, {0, 0, 0}, 1.0f);
 	Shield& sh = s.shields[s.units.SlotOf(5)];
 	sh.ClearHits();
-	KT1_CHECK(sh.up && RippleAge(c, sh, 0, 1.01f) < 0.0f);
+	KT1_CHECK(sh.up && sh.hits.empty());
 	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.02f) == ShieldChange::PowerDown);
 }
 
@@ -106,7 +180,8 @@ KT1_CASE("FXF-PB-DRAW", "a personal bubble draws as a full sphere at pos+height 
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.0f, true);
 	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), 25.0f) && Near(o.posRad[1], 12) && Near(o.posRad[3], 25) && Near(o.state[3], 0));
 	const auto centre = ShieldCentre(sh, {1, 2, 3}, {1, 9, 3});
-	KT1_CHECK_EQ(OnShieldHit(s, c, 5, {26, 12, 3}, centre, 1.1f), 0);
+	AddPatch(s, c, 5, {26, 12, 3}, centre, 1.1f);
+	KT1_CHECK_EQ(sh.hits.size(), 1u);
 	KT1_CHECK(Near(sh.hits[0].dir.x, 1) && Near(sh.hits[0].dir.y, 0));
 }
 

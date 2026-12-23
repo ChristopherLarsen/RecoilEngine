@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Common/Column.h"
 #include "Game/KT1/Core/Common/DenseIndex.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
 
 namespace KT1::FxFields {
@@ -19,18 +20,24 @@ namespace KT1::FxFields {
 using Core::Fx::Vec3;
 using KT1::FxDraw::Rgb;
 
-constexpr int32_t SHIELD_HITS = 10;      // PARITY: lua/shield.lua OnDamage thins the patches out above 10; here the oldest gives way (the instance carries them)
+// one hit patch, a texel of the shader's list
+struct HitTexel {
+	float direction = 0.0f;      // from the centre (PackDirection)
+	float age = 0.0f;            // 0 .. 1
+};
+static_assert(sizeof(HitTexel) == 8);
+constexpr size_t HIT_TEXELS = 65536;     // DESIGN: the longest list every GL 3.1 takes (GL_MAX_TEXTURE_BUFFER_SIZE)
 
-// one instance, 40 floats (shader locations 1 .. 10)
+// one instance, 22 floats (shader locations 1 .. 6)
 struct ShieldInstance {
 	float posRad[4];             // centre (dome: base), radius
 	float fill[4];               // rgb, base alpha
 	float rim[4];                // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 	float state[4];              // assemble 0 .. 1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
 	float state2[4];             // down kind (1 collapse, 2 fade), up, health, seed
-	float hit[SHIELD_HITS][2];   // direction from the centre (PackDirection), age 0 .. 1 (-1 none); two to a shader vector
+	float hits[2];               // its patches in the list: the first, how many
 };
-static_assert(sizeof(ShieldInstance) == 160);
+static_assert(sizeof(ShieldInstance) == 88);
 
 // a unit vector in one float: its octahedral map in steps of 1 / 4095, x * 4096 + z, exact in a float; the shader undoes it (direction)
 float PackDirection(const Vec3& d);
@@ -107,7 +114,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 enum class ShieldDown : uint8_t { None, Collapse, Power };
 enum class ShieldChange : uint8_t { None, Assemble, Collapse, PowerDown };
 
-struct ShieldHitMark { Vec3 dir; float time = 0.0f; uint8_t used = 0; };
+struct ShieldHitMark { Vec3 dir; float time = 0.0f; int32_t ripples = 1; };
 
 struct Shield {
 	bool up = false;
@@ -117,21 +124,23 @@ struct Shield {
 	float radius = 0.0f, height = 0.0f;
 	float upSince = -100.0f, downSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
 	ShieldDown down = ShieldDown::None;
-	ShieldHitMark hits[SHIELD_HITS];
+	std::vector<ShieldHitMark> hits;     // the live ones, and the ended ones since the last hit
 
 	void ClearHits() {
 		lastHit = Shield{}.lastHit;
-		for (auto& hit : hits) hit = {};
+		hits.clear();
 	}
 };
 
-struct ShieldStats { uint32_t drawn = 0, draws = 0, ripples = 0, skipped = 0, collapses = 0, fades = 0, breaker = 0; };
+struct ShieldStats { uint32_t drawn = 0, draws = 0, ripples = 0, skipped = 0, thinned = 0, collapses = 0, fades = 0, breaker = 0; };
 
 struct ShieldState {
 	Core::DenseIndex units;                    // by unit id
 	Core::Column<Shield> shields;
 	std::vector<uint8_t> ripples;        // by weapon def id: the ripples its look asks (a shield breaker); 1: normal
 	KT1::FxDraw::InstanceList<ShieldInstance> instances;
+	std::vector<HitTexel> texels;        // the drawn shields' patches, shield by shield
+	KT1::FxDraw::Random random{1};       // DESIGN: the seed. Look only: never the sim's
 	bool hidden = false;                 // test hook: draw nothing
 	ShieldStats stats;
 };
@@ -146,15 +155,20 @@ Vec3 ShieldCentre(const Shield& shield, const Vec3& pos, const Vec3& mid);
 void InitShields(ShieldState& s, const ShieldConfig& c, int32_t maxUnits);
 // ShieldState event; up -1 removes the shield. Returns what changed
 ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx::ShieldState& e, float now);
-// a hit ripple at the point (hemi: a dome, from its sphere's centre); returns the slot, -1: none
-int32_t OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now);
+// PARITY: lua/shield.lua ApplyDamage: with `live` patches up, a hit whose roll (1 .. size, both ends) is this makes none.
+// size: the shield's diameter in map units
+bool Thinned(int32_t live, float size, int32_t roll);
+// a hit is heard; false: it makes no patch (no such shield, or thinned out)
+bool OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, float now);
+// its patch at the point (hemi: a dome, from its sphere's centre), as `ripples` on one another; it lives its whole life
+void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now, int32_t ripples = 1);
 const ShieldStyle& StyleOf(const ShieldConfig& c, Core::Fx::Faction faction);
 float ShieldOpacity(const ShieldConfig& c, float fraction);
 float ShownGlow(const ShieldConfig& c, const Shield& shield, float now);   // 1 just after coming up, 0 once rested
 float ShieldFlicker(const ShieldConfig& c, float fraction);
 Rgb ShieldTint(const ShieldConfig& c, Core::Fx::Faction faction, float fraction);
 Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team);
-float RippleAge(const ShieldConfig& c, const Shield& shield, int32_t slot, float now);   // -1: none
+float RippleAge(const ShieldConfig& c, const ShieldHitMark& hit, float now);              // -1: ended
 float Assemble(const ShieldConfig& c, const Shield& shield, float now);
 float Down(const ShieldConfig& c, const Shield& shield, float now);                      // -1: none
 bool Animating(const ShieldConfig& c, const Shield& shield, float now);
@@ -162,6 +176,8 @@ bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool 
 float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius);
 float DomeCode(const Shield& shield, float radius);
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& shield, const ShieldPlace& place, float now, bool detail);
+// the shield's live patches onto the end of the list, and where they are into its instance
+void PackHits(const ShieldConfig& c, const Shield& shield, float now, std::vector<HitTexel>& list, ShieldInstance& instance);
 
 } // namespace KT1::FxFields
 

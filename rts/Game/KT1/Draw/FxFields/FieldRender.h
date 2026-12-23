@@ -5,6 +5,7 @@
 #define KT1_FIELD_RENDER_H
 
 #include <memory>
+#include <vector>
 
 #include "Game/KT1/Draw/FxFields/Cloak.h"
 #include "Game/KT1/Draw/FxFields/Shields.h"
@@ -24,11 +25,12 @@ public:
 	ShieldRenderer();
 	~ShieldRenderer();
 	bool Init(const ShieldConfig& config);
-	void Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list, const FrameFacts& facts, float now);
+	void Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list, const std::vector<HitTexel>& hits, const FrameFacts& facts, float now);
 	void Kill();
 private:
 	std::unique_ptr<KT1::FxDraw::FxGl> gl;
 	float patch = 0.9f;   // ShieldConfig::hit_patch
+	unsigned hitBuffer = 0, hitTexture = 0;   // the patches of all shields drawn, one texel each
 };
 
 class CloakRenderer {

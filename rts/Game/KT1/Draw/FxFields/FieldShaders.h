@@ -13,12 +13,12 @@ layout (location = 2) in vec4 fill;      // rgb, base alpha
 layout (location = 3) in vec4 rim;       // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 layout (location = 4) in vec4 state;     // assemble 0..1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
 layout (location = 5) in vec4 state2;    // down kind (1 collapse, 2 fade), up, health, seed
-layout (location = 6) in vec4 hits[5];   // two hits each: packed direction from the centre, age 0..1 (-1 none)
+layout (location = 6) in vec2 hits;      // its patches in hitList: the first, how many
 uniform mat4 viewProj;
 out vec3 vN;
 out vec3 vW;
 flat out vec4 vFill, vRim, vState, vState2;
-flat out vec4 vHits[5];
+flat out vec2 vHits;
 flat out float vR;
 void main() {
 	float r = posRad.w;
@@ -28,7 +28,7 @@ void main() {
 	gl_Position = viewProj * vec4(w, 1.0);
 	vN = pos; vW = w; vR = r;
 	vFill = fill; vRim = rim; vState = state; vState2 = state2;
-	for (int i = 0; i < 5; i++) vHits[i] = hits[i];
+	vHits = hits;
 }
 )";
 
@@ -36,10 +36,11 @@ inline constexpr const char* SHIELD_FS = R"(#version 330
 in vec3 vN;
 in vec3 vW;
 flat in vec4 vFill, vRim, vState, vState2;
-flat in vec4 vHits[5];
+flat in vec2 vHits;
 flat in float vR;
 uniform float now;
 uniform vec3 camPos;
+uniform samplerBuffer hitList;   // a patch each: packed direction from the centre, age 0..1
 uniform float hitPatch;      // the hit patch radius, as a chord of the unit sphere
 out vec4 frag;
 
@@ -184,11 +185,9 @@ void main() {
 	// hits
 	vec2 rp = vec2(0.0);
 	float rr = 0.0, lit = 0.0, hitLight = 0.0;
-	bool anyHit = false;
-	for (int i = 0; i < 10; i++) {
-		vec2 hit = i % 2 == 0 ? vHits[i / 2].xy : vHits[i / 2].zw;
-		if (hit.y < 0.0) continue;                                 // the same for the whole shield: a cheap branch
-		anyHit = true;
+	int first = int(vHits.x + 0.5), count = int(vHits.y + 0.5);
+	for (int i = 0; i < count; i++) {
+		vec2 hit = texelFetch(hitList, first + i).xy;
 		vec4 h = vec4(direction(hit.x), hit.y);
 		rp += ripple(h, n);
 		lit += patchLight(h, n);
@@ -196,7 +195,7 @@ void main() {
 		float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
 		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * (1.0 - h.w); }   // the glass rings: three rings
 	}
-	if (!anyHit) {}
+	if (count == 0) {}
 	else if (look == 0) hitLight = rp.x * (0.4 + edge) + rp.y * 1.2;                          // the panels round the hit light up
 	else if (look == 1) hitLight = (rp.x + rp.y) * line * 2.5 + rp.y * 0.3;              // the strands glisten
 	else if (look == 2) hitLight = rr * 0.9 + rp.y * 0.8;
