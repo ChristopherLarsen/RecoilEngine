@@ -201,6 +201,27 @@ KT1_CASE("CARGO-DROP-NEAREST", "an unload where nothing fits goes to the nearest
 	KT1_CHECK_EQ(asked, 841);                                  // it gives up
 }
 
+KT1_CASE("CARGO-DROP-TRANSPORT", "MO10a: the drop place suits the transport: its square, its slope of 0.25, water allowed (Unit.cpp:15560-15640)") {
+	using KT1::Core::Cargo::TransportFits;
+	const DropPoint at{800, 800};
+	const auto open = [](float, float, float, float) { return false; };
+	const auto flat = [](float, float) { return 20.0f; };
+	KT1_CHECK(TransportFits(at, 4, 8, true, flat, open));
+	// a slope a tank may stand on (0.5) is too steep for the transport; 0.24 is not
+	KT1_CHECK(!TransportFits(at, 4, 8, true, [](float x, float) { return 0.5f * x; }, open));
+	KT1_CHECK(TransportFits(at, 4, 8, true, [](float x, float) { return 0.24f * x; }, open));
+	// deep water: a transport hovers there whoever is aboard, a giant does not
+	const auto sea = [](float, float) { return -120.0f; };
+	KT1_CHECK(TransportFits(at, 4, 8, true, sea, open));
+	KT1_CHECK(!TransportFits(at, 4, 8, false, sea, open));
+	// on land with one corner over the water line: not a land place
+	KT1_CHECK(!TransportFits(at, 4, 8, true, [](float x, float) { return x < 790 ? -1.0f : 0.5f; }, open));
+	// something stands 20 elmos off the point: inside the 48 of a T2 transport, outside the 32 of a T1 one
+	const auto standing = [](float x1, float, float x2, float) { return x1 < 820 && x2 > 820; };
+	KT1_CHECK(TransportFits(at, 4, 8, true, flat, standing));
+	KT1_CHECK(!TransportFits(at, 6, 8, true, flat, standing));
+}
+
 KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; one past the room is refused") {
 	const int32_t three[] = {S, S, S};
 	const int32_t four[] = {S, S, S, S};
