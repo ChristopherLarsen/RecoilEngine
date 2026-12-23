@@ -139,6 +139,7 @@ public:
 	float ShipDeathToWreck() const override { return config.ship_death_to_wreck_s; }
 	float FirstHitAmountOf(int32_t wd, float d) const override { return FirstHitAmount(defs, params, wd, d); }
 	bool SplitShotDown(int32_t projectile, const float (&pos)[3]) override { return ClusterKilled(state, defs, projectile, pos, gs->frameNum, world); }
+	void SplitShotStopped(int32_t projectile, const float (&pos)[3]) override { FragmentImpact(state, defs, params, projectile, pos, world); }
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}

@@ -12,6 +12,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
@@ -139,5 +140,6 @@ void EngineWorld::BurstShot(int32_t projectile, const float (&p)[3]) {
 	};
 	helper->DamageObjectsInExplosionRadius(params, std::max(1.0f, params.damageAreaOfEffect), def->id);
 }
+void EngineWorld::SplitShot(int32_t projectile, const float (&p)[3]) { KT1::Damage::ShotStopped(projectile, p); }
 
 } // namespace KT1::ShieldsSide

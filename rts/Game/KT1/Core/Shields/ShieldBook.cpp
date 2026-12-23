@@ -238,6 +238,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 	// after the walk: a burst may kill units, and their shields go with them
 	for (const Stopped& s : stopped) {
 		if (s.burst) shotWorld.BurstShot(s.pro, s.p);
+		shotWorld.SplitShot(s.pro, s.p);
 		shotWorld.DeleteShot(s.pro);
 	}
 }

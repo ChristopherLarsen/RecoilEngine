@@ -26,6 +26,7 @@ const Core::Damage::BlastDef* EffectOf(int32_t unitDef) { return Active() ? answ
 bool Impact(int32_t, const float (&)[3], int32_t) { return false; }
 int32_t Splits() { return 0; }
 bool ShotDown(int32_t projectile, const float (&pos)[3]) { return Active() && answers->SplitShotDown(projectile, pos); }
+void ShotStopped(int32_t projectile, const float (&pos)[3]) { if (Active()) answers->SplitShotStopped(projectile, pos); }
 
 float ArmourMult(int32_t unitDef, const char* damageType) { return Active() ? answers->ArmourMultOf(unitDef, damageType) : 1; }
 

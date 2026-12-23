@@ -56,6 +56,8 @@ public:
 	virtual void DeleteShot(int32_t projectile) = 0;
 	// DS-000094: the shot's area damage, dealt at p (no burst look of its own: the bubble's hit shows)
 	virtual void BurstShot(int32_t /*projectile*/, const float (&/*p*/)[3]) {}
+	// a shell that splits on impact splits where the shield stops it, too; its pieces start outside and strike the shield themselves
+	virtual void SplitShot(int32_t /*projectile*/, const float (&/*p*/)[3]) {}
 };
 
 struct ShieldBook {
