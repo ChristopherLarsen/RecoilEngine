@@ -291,6 +291,30 @@ private:
 public:
 	const UnitDef* unitDef = nullptr;
 
+	// supcom: what almost every per-step pass asks of a unit stands together from supcomState to weapons, before the object
+	// buffers below: these were spread over 4.5 KB and two memory pages. Keep a rarely read member out of it.
+	// last frame unit was attacked by other unit
+	int lastAttackFrame = -200;
+	int moveState = 0;
+	// prevent damage from hitting an already dead unit (causing multi wreck etc)
+	bool isDead = false;
+	// if unit is currently incompletely constructed (implies buildProgress < 1)
+	bool beingBuilt = true;
+	// if the updir is straight up or align to the ground vector
+	bool upright = true;
+private:
+	// if we are stunned by a weapon or for other reason, access via IsStunned/SetStunned(bool)
+	bool stunned = false;
+public:
+	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
+	bool kt1MotionLock = false;
+	// transport that the unit is currently in
+	CUnit* transporter = nullptr;
+	AMoveType* moveType = nullptr;
+	CCommandAI* commandAI = nullptr;
+	CUnitScript* script = nullptr;
+	std::vector<CWeapon*> weapons;
+
 	// Our shield weapon, NULL if we have none
 	CWeapon* shieldWeapon = nullptr;
 	// Our weapon with stockpiled ammo, NULL if we have none
@@ -302,17 +326,10 @@ public:
 	CUnit* soloBuilder = nullptr;
 	int exitFactoryId = -1;   // supcom (FAC-002 v7 R13): the factory that built this unit; its footprint does not block it while inside
 	CUnit* lastAttacker = nullptr;
-	// transport that the unit is currently in
-	CUnit* transporter = nullptr;
-
 	// player who is currently FPS'ing this unit
 	CPlayer* fpsControlPlayer = nullptr;
 
-	AMoveType* moveType = nullptr;
 	AMoveType* prevMoveType = nullptr;
-
-	CCommandAI* commandAI = nullptr;
-	CUnitScript* script = nullptr;
 
 	// current attackee
 	SWeaponTarget curTarget;
@@ -329,8 +346,6 @@ public:
 	// static asserts will catch any overflow
 	alignas(UNIT_OBJ_BUFFER_ALIGN) uint8_t caiMemBuffer[UNIT_CAI_BUFFER_BYTES];
 
-
-	std::vector<CWeapon*> weapons;
 
 	// which squares the unit can currently observe, per los-type
 	std::array<SLosInstance*, /*ILosType::LOS_TYPE_COUNT*/ 7> los{{nullptr}};
@@ -378,8 +393,6 @@ public:
 	// How much reapir power has been added to this recently
 	float repairAmount = 0.0f;
 
-	// last frame unit was attacked by other unit
-	int lastAttackFrame = -200;
 	// last time this unit fired a weapon
 	int lastFireWeapon = 0;
 
@@ -470,7 +483,6 @@ public:
 	float recentDamage = 0.0f;
 
 	int fireState = 0;
-	int moveState = 0;
 
 	// for units being dropped from transports (parachute drops)
 	float fallSpeed = 0.2f;
@@ -511,8 +523,6 @@ public:
 
 	// if the unit is in it's 'on'-state
 	bool activated = false;
-	// prevent damage from hitting an already dead unit (causing multi wreck etc)
-	bool isDead = false;
 	// KT1 hook: DS-000180, set at its death: taken away (reclaimed, upgraded, cancelled), not killed
 	bool removedNotKilled = false;
 	// KT1 hook: set with it: removed, and with no death effect or sound (Core/Lifecycle GoesQuietly)
@@ -541,10 +551,6 @@ public:
 
 	// if true, unit will not be automatically fired upon unless attacker's fireState is set to > FIREATWILL
 	bool neutral = false;
-	// if unit is currently incompletely constructed (implies buildProgress < 1)
-	bool beingBuilt = true;
-	// if the updir is straight up or align to the ground vector
-	bool upright = true;
 	// whether the ground below this unit has been terraformed
 	bool groundLevelled = true;
 
@@ -570,12 +576,6 @@ public:
 	mutable size_t customIconIndex = size_t(-1); // icon::INVALID_ICON_INDEX;
 
 	bool drawIcon = true;
-private:
-	// if we are stunned by a weapon or for other reason, access via IsStunned/SetStunned(bool)
-	bool stunned = false;
-public:
-	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
-	bool kt1MotionLock = false;
 	// KT1 DS-000012/13: held in a carrier's storage (Carry SetHidden); its switched intel is off, as FAF DisableUnitIntel('Cargo')
 	bool kt1Stored = false;
 };
