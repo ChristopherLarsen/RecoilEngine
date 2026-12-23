@@ -153,6 +153,7 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1AimPiece),
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1WorkGated),
+	CR_MEMBER(kt1OffWhileSlot),
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
 	CR_MEMBER(kt1TargetBeam),
@@ -513,7 +514,12 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 bool CWeapon::Kt1SwitchedOff() const
 {
 	// V19: only a command unit's weapon is marked, and a command unit is a builder (WeaponLoader)
-	return kt1Off || (kt1WorkGated && static_cast<const CBuilder*>(owner)->kt1WorkOff != 0);
+	if (kt1Off || (kt1WorkGated && static_cast<const CBuilder*>(owner)->kt1WorkOff != 0))
+		return true;
+
+	// a unit only: the anti-air gun may hold an attack order's ground point, which the original's cannot take
+	return KT1::Core::Projectiles::OffForOther(weaponNum, kt1OffWhileSlot, static_cast<int>(owner->weapons.size()),
+		[this](int i) { return owner->weapons[i]->HaveUnitTarget(); });
 }
 
 
@@ -1045,7 +1051,7 @@ bool CWeapon::Kt1WaitsForPrimary() const
 	if (!weaponDef->kt1WaitsForPrimary || owner->weapons.empty())
 		return false;
 	const CWeapon* primary = owner->weapons[0];
-	const bool has = primary != this && !primary->kt1Off && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
+	const bool has = primary != this && !primary->Kt1SwitchedOff() && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
 	return KT1::Core::Targeting::WaitsForPrimary(true, primary == this, has, has && primary->TestTarget(primary->currentTargetPos, primary->currentTarget));
 }
 

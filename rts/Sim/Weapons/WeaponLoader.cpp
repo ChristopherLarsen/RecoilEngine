@@ -201,6 +201,7 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 			weapon->kt1Mode = (mode->second == "1") ? 1 : 0;
 		if (const auto m = cp.find("toggle_mode"); m != cp.end()) weapon->kt1Mode = (m->second == "on") ? 1 : (m->second == "off" ? 0 : -1);   // KT1 port 06-047
 		weapon->kt1Off = (cp.find("enhancement") != cp.end() && !cp.find("enhancement")->second.empty());
+		weapon->kt1OffWhileSlot = int(num("off_while_target"));   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)
 		// KT1 hook: V19 PARITY:lua ACUUnit.lua: only a commander's fitted weapons go off while it works, a deputy's do not
 		const auto armour = owner->unitDef->customParams.find("armour_class");
 		weapon->kt1WorkGated = weapon->kt1Off && armour != owner->unitDef->customParams.end() && armour->second == "command"

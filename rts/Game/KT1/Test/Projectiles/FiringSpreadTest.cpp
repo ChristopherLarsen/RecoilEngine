@@ -124,3 +124,14 @@ KT1_CASE("BAL-FR-MOVING", "audit-weapon-ballistics G2: firing_randomness_moving 
 	KT1_CHECK_EQ(MoveSpreadStep(was, false, still, moving), still);
 	KT1_CHECK(moving > still);
 }
+
+KT1_CASE("PRJ-OFF-WHILE-TARGET", "a gun is off while the gun it names has a target, and only then") {
+	bool target[2] = {false, false};
+	const auto has = [&](int i) { return target[i]; };
+	KT1_CHECK(!OffForOther(0, 2, 2, has));
+	target[1] = true;
+	KT1_CHECK(OffForOther(0, 2, 2, has));
+	KT1_CHECK(!OffForOther(0, 0, 2, has));   // names none
+	KT1_CHECK(!OffForOther(1, 2, 2, has));   // itself
+	KT1_CHECK(!OffForOther(0, 3, 2, has));   // no such slot
+}
