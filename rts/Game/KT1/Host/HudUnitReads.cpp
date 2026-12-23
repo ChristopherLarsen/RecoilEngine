@@ -8,6 +8,7 @@
 #include <set>
 #include "Game/KT1/UI/HudHost/Handler.h"
 
+#include "Game/KT1/Core/HudKit/SplitPieces.h"
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudSelect/BandBox.h"
@@ -134,7 +135,7 @@ Def Make(const UnitDef& d) {
 		Core::HudKit::Weapon row;
 		row.name = w.def->name;
 		row.description = w.def->description;
-		row.damage = w.def->damages.Get(0);
+		row.damage = w.def->damages.Get(0) * Core::HudKit::SplitPieces(w.def->customParams);
 		row.shield = w.def->shieldPower;
 		row.reload = w.def->reload;
 		row.range = w.def->range;
