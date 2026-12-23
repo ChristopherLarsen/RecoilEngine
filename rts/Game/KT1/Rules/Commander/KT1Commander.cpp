@@ -513,6 +513,11 @@ void CommanderApi::BaseStores(int32_t team) {
 	if (Commander* r = Commander::Find()) r->BaseStores(team);
 }
 
+bool CommanderApi::ShotShort(const CUnit& u, int32_t weapon) {
+	const Commander* r = Commander::Find();
+	return r != nullptr && r->ShotShort(u, weapon);
+}
+
 // ORDER: 4805, after Shields' and Economy's, which it calls
 KT1_REGISTER_SYSTEM(Commander, 4805, Commander)
 
