@@ -557,6 +557,7 @@ void CAirCAI::ExecuteGuard(Command& c)
 	const bool pushAttackCommand =
 		(owner->maxRange > 0.0f) &&
 		owner->unitDef->canAttack &&
+		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
 		KT1::Core::Orders::RecentAttack(guardee->lastAttackFrame, gs->frameNum, 40) &&   // KT1 hook: was reversed
 		IsValidTarget(guardee->lastAttacker, nullptr);
 

@@ -563,8 +563,9 @@ void CheckPatrol(Actor& a, UnitId unit) {
 	UnitView me;
 	if (def == nullptr || !a.port.Unit(unit, me))
 		return;
-	// OR7, PARITY:faf-re CUnitPatrolTask.cpp:827-865: whatever its fire state; on hold fire it stands before the enemy without a shot
-	if (def->Armed()) {
+	// OR7, PARITY:faf-re CUnitPatrolTask.cpp:486-487, CAcquireTargetTask.cpp:506-512, 576: on hold fire no enemy is found; an attack
+	// begun before stays
+	if (def->Armed() && !me.holdsFire) {
 		// ORD-004-Q: never restart a diversion outside the route limit.
 		if (a.params.pursuitLimit > 0) {
 			PatrolRoute(a, unit);
@@ -819,7 +820,8 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
-	if (GuardReacts(*def, a.state.Def(g.defId))) {   // R2
+	// OR7, PARITY:faf-re CUnitGuardTask.cpp:1651: the patrol's list, so on hold fire no enemy is found
+	if (!me.holdsFire && GuardReacts(*def, a.state.Def(g.defId))) {   // R2
 		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)

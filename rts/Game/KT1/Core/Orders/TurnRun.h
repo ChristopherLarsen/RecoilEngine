@@ -33,6 +33,7 @@ struct UnitView {
 	float build = 1;                 // build progress
 	bool beingBuilt = false;
 	bool dead = false;               // Spring.GetUnitIsDead
+	bool holdsFire = false;          // rules param fire_state is "hold"
 	bool airborne = false;
 	bool fuelShort = false;          // uses fuel and its tank is not full
 	bool reclaimable = true;

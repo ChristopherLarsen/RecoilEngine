@@ -422,8 +422,7 @@ const UnitTargets* GunsOf(const TargetingContext& c, int32_t u, TargetingWorld& 
 
 } // namespace
 
-// OR7: what the guns could take, on hold fire too: an attack-move closes in on it all the same (PARITY:faf-re
-// CUnitPatrolTask.cpp:827-865), and the guns' own turn bars the shot
+// OR7: whatever the fire state: a fight begun before hold fire goes on; who may begin one is the caller's test
 Engagement Engage(const TargetingContext& c, int32_t u, int32_t t, bool noLine, int32_t only, TargetingWorld& world) {
 	int32_t unused;
 	const UnitTargets* ud = GunsOf(c, u, world, unused);

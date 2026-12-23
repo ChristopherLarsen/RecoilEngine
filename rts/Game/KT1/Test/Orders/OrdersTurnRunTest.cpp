@@ -16,7 +16,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Test/Orders/OrdersTurnRunFake.h"
 
-KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; a builder with none repairs") {
+KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hold fire a builder repairs instead") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_TANK, 0, 100, 100);
 	rig.Put(5, DEF_TANK, 1, 300, 100);
@@ -34,6 +34,33 @@ KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; a buil
 	rig.Put(3, DEF_TANK, 0, 150, 100, 50);
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
+}
+
+// PARITY:faf-re CUnitPatrolTask.cpp:486-487, CUnitGuardTask.cpp:1651, CAcquireTargetTask.cpp:506-512, 576
+KT1_RATE_CASE("ORD-ACT-HOLD-FIRE", "OR7: on hold fire a patrol and a guard take no enemy; an attack begun before stays") {
+	for (const bool guard : {false, true}) {
+		for (const bool holds : {false, true}) {
+			Rig rig(testCase.StepsPerSecond());
+			rig.Put(1, DEF_TANK, 0, 100, 100);
+			rig.Put(2, DEF_TANK, 0, 120, 100);
+			rig.Put(4, DEF_TANK, 1, 160, 100);
+			rig.world.units[1].holdsFire = holds;
+			const OrderView order = guard ? Order(CommandKind::Guard, 7, 2) : Order(CommandKind::Patrol, 7, 0);
+			const auto check = [&](Actor& a) { if (guard) CheckGuard(a, 1, 2, 7); else CheckPatrol(a, 1); };
+			const std::string attack = "insert 1 attack 4";
+			rig.world.queues[1] = {order};
+			Actor a = rig.At(0);
+			check(a);
+			const auto& log = rig.world.log;
+			KT1_CHECK_EQ(std::find(log.begin(), log.end(), attack) != log.end(), !holds);
+			if (holds) continue;
+			rig.world.units[1].holdsFire = true;   // set in the fight
+			const size_t before = log.size();
+			check(a);
+			KT1_CHECK_EQ(log.size(), before);
+			KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+		}
+	}
 }
 
 KT1_RATE_CASE("ORD-ACT-NO-RUSH", "DS-000268: a patrol and a guard pass over enemies outside the no-rush circle, and take them when it is over") {
