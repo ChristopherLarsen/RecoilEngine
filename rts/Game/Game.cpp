@@ -213,7 +213,6 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(updateDeltaSeconds),
 	CR_MEMBER(totalGameTime),
 
-	CR_IGNORED(chatSound),
 	CR_MEMBER(hideInterface),
 
 	// FIXME: atomic type deduction
@@ -707,7 +706,6 @@ void CGame::LoadDefs(LuaParser* defsParser)
 		soundDefsParser.EndTable();
 
 		sound->LoadSoundDefs(&soundDefsParser);
-		chatSound = sound->GetDefSoundId("IncomingChat");
 	}
 
 	LEAVE_SYNCED_CODE();
@@ -2205,13 +2203,11 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 			const bool allied = teamHandler.Ally(msgAllyTeam, gu->myAllyTeam);
 			if (Observers::Hears(Observers::Channel::Allies, listenerPlays, senderPlays, allied, myMsg, noSpectatorChat)) {
 				LOG("%sAllies: %s", label.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if (msg.destination == ChatMessage::TO_SPECTATORS) {
 			if (Observers::Hears(Observers::Channel::Observers, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
 				LOG("%sSpectators: %s", label.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if (msg.destination == ChatMessage::TO_EVERYONE) {
@@ -2222,7 +2218,6 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 				} else {
 					LOG("%s%s", label.c_str(), s.c_str());
 				}
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if ((msg.destination < playerHandler.ActivePlayers()) && player)
@@ -2233,7 +2228,6 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 				LOG("%s whispered %s: %s", label.c_str(), playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
 			} else if (msg.destination == gu->myPlayerNum && senderPlays == listenerPlays) {
 				LOG("%sPrivate: %s", label.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 			else if (player->playerNum == gu->myPlayerNum)
 			{
@@ -2242,7 +2236,6 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 			// KT1 UI8c: an observer reads the players' private lines, in a replay's words
 			else if (senderPlays && Observers::Hears(Observers::Channel::Private, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
 				LOG("%s whispered %s: %s", label.c_str(), playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 	}
