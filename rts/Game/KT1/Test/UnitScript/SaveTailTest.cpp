@@ -72,3 +72,49 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 10 read to their end; 
 		KT1_CHECK(again.Bytes() == bytes);
 	}
 }
+
+namespace {
+struct Store final : UnitScript::ShotWorld {
+	bool rich = false;
+	bool HasCharge() override { return false; }
+	void Wind(float) override {}
+	bool Ready() override { return rich; }
+	bool Fire() override { return rich; }
+	bool Pay(float) override { return rich; }
+};
+}
+
+KT1_CASE("ANM-SCRIPT-SAVE-SHOT", "a refused shot waits its turn of the clock, and a pulsed beam its period, over a save as without one") {
+	UnitScript::ShotDef d;
+	d.cost = 100;
+	d.clock = 2;     // seconds: the next asking is 60 frames after the refusal
+	d.period = 4;
+	d.pulse = 1;
+	Store store;
+	UnitScript::ShotState s;
+	KT1_CHECK(UnitScript::Block(d, s, 7, 100, 30, store) && s.waitUntil == 160);
+	store.rich = true;
+	const auto saved = [&testCase](UnitScript::ShotState& from) {
+		Writer w;
+		Out out{w};
+		UnitScript::SaveTail::Walk(out, from);
+		const std::string bytes = w.Bytes();
+		Reader r(bytes);
+		In in{r};
+		UnitScript::ShotState to;
+		UnitScript::SaveTail::Walk(in, to);
+		KT1_CHECK(r.Ok() && r.AtEnd() && bytes.size() == 41);   // SHOT_BYTES in UnitScriptSave.cpp
+		return to;
+	};
+	UnitScript::ShotState t = saved(s);
+	for (int f = 101; f <= 170; ++f) {      // refused until 160, then the beam burns
+		KT1_CHECK_EQ(UnitScript::Block(d, t, 7, f, 30, store), f < 160);
+		KT1_CHECK_EQ(UnitScript::Block(d, s, 7, f, 30, store), f < 160);
+	}
+	UnitScript::ShotState u = saved(t);     // in the pulse: it left at 160, is off from 190 and leaves again at 280
+	KT1_CHECK(u.cycle == 160);
+	for (int f = 171; f <= 300; ++f) {
+		KT1_CHECK_EQ(UnitScript::Block(d, u, 7, f, 30, store), f >= 190 && f < 280);
+		KT1_CHECK_EQ(UnitScript::Block(d, t, 7, f, 30, store), f >= 190 && f < 280);
+	}
+}

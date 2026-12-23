@@ -9,6 +9,7 @@ namespace KT1::UnitCapWorld {
 
 void PublishTeam(int team, const char* key, float value);
 float ScoreValue(int team, const char* key);
+bool ScoreClosed(int team);             // PARITY:MR3 a beaten army's score stands still by now
 void WaitFlag(int producer, int value);
 int WaitFlagOf(int producer);           // the producer's mch_cap_wait now (0 when none)
 bool MobileBuilder(int producer);       // a builder that is not a factory (its refused order stays in its queue)

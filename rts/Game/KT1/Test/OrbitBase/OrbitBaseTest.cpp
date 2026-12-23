@@ -42,6 +42,32 @@ KT1_CASE("ORB-SAVE", "the saved pairs come back and write the same bytes; a cut 
 	KT1_CHECK(!c.Load(cut));
 }
 
+KT1_CASE("ORB-SAVE-WAITING", "the child of a base that died or changed hands after the step still follows it after a load; a version 1 save has none waiting") {
+	State a;
+	a.Adopt(10, 20);
+	a.doomed = {21, 22};
+	a.handed = {{23, 3}, {24, 4}};
+	KT1::Core::Registry::Writer w; a.Save(w);
+	const std::string bytes = w.Bytes();
+	State b;
+	KT1::Core::Registry::Reader r(bytes);
+	KT1_CHECK(b.Load(r) && r.AtEnd() && b.Of(10) == 20 && b.doomed == a.doomed && b.handed == a.handed);
+	b.Removed(22); b.Removed(23); b.Removed(20);   // the units themselves go before the step
+	KT1_CHECK(b.doomed == std::vector<int32_t>{21} && b.handed.size() == 1 && b.handed[0].first == 24 && b.Of(10) == NONE);
+	for (size_t n = 0; n < bytes.size(); ++n) {
+		const std::string part = bytes.substr(0, n);
+		KT1::Core::Registry::Reader cut(part);
+		State c;
+		KT1_CHECK(!c.Load(cut));
+	}
+	KT1::Core::Registry::Writer old; old.U32(1); old.I32(10); old.I32(20);
+	const std::string was = old.Bytes();
+	KT1::Core::Registry::Reader o(was);
+	KT1_CHECK(b.Load(o, PAIRS_SAVE_VERSION) && o.AtEnd() && b.Of(10) == 20 && b.doomed.empty() && b.handed.empty());
+	KT1::Core::Registry::Reader later(bytes);
+	KT1_CHECK(!b.Load(later, SAVE_VERSION + 1));
+}
+
 KT1_CASE("ORB-MANUAL", "a satellite ordered by hand is refused while one lives or is already ordered") {
 	State s;
 	KT1_CHECK(s.RefusesManual(10, false, 0, true)); // one click must not queue a batch

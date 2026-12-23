@@ -2,6 +2,10 @@
 
 // #undef NDEBUG
 
+#include <array>
+#include <atomic>
+#include <cstring>
+
 #include "Sim/Units/SupComUnitState.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
@@ -22,6 +26,8 @@
 #include "Sim/Units/UnitHandler.h"
 
 #include "System/EventHandler.h"
+#include "System/SupComExactVerify.h"
+#include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 #include "System/Threading/ThreadPool.h"
 
@@ -58,7 +64,12 @@ void GroundMoveSystem::Update() {
 	{
 		SCOPED_TIMER("Sim::Unit::MoveType::1::UpdateTraversalPlan");
 		SupComMoveTimers::Begin();
-		{
+		// supcom: with the plan split the path switch writes nothing the snapshot copies, so the snapshot is taken after it, and
+		// only when a unit that wants to move will read it. Mod option supcomsnapshotlate (default on)
+		static const SupComSimSwitch::Switch late{"SupComSnapshotLate", true};
+		const bool snapshotLate = late && SupComAvoidSnapshot::PlanSplit();
+		std::atomic<bool> snapshotRead{false};
+		if (!snapshotLate) {
 			SCOPED_TIMER("Sim::Unit::MoveType::1a::AvoidSnapshot");
 			SupComAvoidSnapshot::Take(); // supcom: avoidance reads the pre-pass state (SupComAvoidSnapshot.h)
 		}
@@ -67,7 +78,7 @@ void GroundMoveSystem::Update() {
 		{
 		KT1::StepCosts::Mark(KT1::StepCosts::Snapshot);
 		SCOPED_TIMER("Sim::Unit::MoveType::1b::PathSwitch"); // with AvoidPlanSplit on: the new-path check only
-        MovementJobs(int(view.size()), [&view](const int i){
+        MovementJobs(int(view.size()), [&view, &snapshotRead](const int i){
             auto entity = (*view.storage<GroundMoveType>())[i];
             auto unitId = view.get<GroundMoveType>(entity);
 
@@ -81,9 +92,15 @@ void GroundMoveSystem::Update() {
 
 			if (SupComHalfRate::PlanOffTick(unit)) return; // supcom: idle half rate for the plan (SupComHalfRate.h)
 			moveType->UpdateTraversalPlan();
+			if (!moveType->WantToStop() && !snapshotRead.load(std::memory_order_relaxed)) snapshotRead.store(true, std::memory_order_relaxed);
 		});
 		}
 		KT1::StepCosts::Mark(KT1::StepCosts::Switch);
+		if (snapshotLate && snapshotRead.load(std::memory_order_relaxed)) {
+			SCOPED_TIMER("Sim::Unit::MoveType::1a::AvoidSnapshot");
+			SupComAvoidSnapshot::Take();
+			KT1::StepCosts::Mark(KT1::StepCosts::Snapshot);
+		}
 		// supcom: AvoidPlanSplit, every unit's avoidance, then every unit's speed and heading (SupComAvoidSnapshot.h)
 		if (SupComAvoidSnapshot::PlanSplit()) {
 			for (int part = 2; part <= 3; ++part) {
@@ -125,7 +142,17 @@ void GroundMoveSystem::Update() {
                 if (event.changed) {
                     CUnit* unit = unitHandler.GetUnit(event.unitId);
                     CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
-                    moveType->SetMainHeading();
+                    if (SupComExactVerify::On() && SupComHalfRate::HeadingSettledNow(event.unitId)) {
+                        const auto Words = [unit]() { return std::array<float3, 3>{float3(unit->frontdir), float3(unit->rightdir), float3(unit->updir)}; };
+                        const auto before = Words();
+                        const short heading = unit->heading;
+                        moveType->SetMainHeading();
+                        const auto after = Words();
+                        SupComExactVerify::Check(SupComExactVerify::IDLE_HEADING, std::memcmp(&before, &after, sizeof(before)) == 0
+                            && unit->heading == heading && moveType->GetWantedHeading() == heading, unit->id);
+                    } else {
+                        moveType->SetMainHeading();
+                    }
                     event.changed = false;
                 }
             });
@@ -148,30 +175,45 @@ void GroundMoveSystem::Update() {
 			// would overwrite its fall velocity before the serial step.
 			if (!unit->IsFalling())
 				moveType->UpdateUnitPosition();
+			SupComHalfRate::MarkPreQuiet(unit); // supcom: the serial step below has nothing to do for it (SupComHalfRate.h)
 		});
 		}
 
 		KT1::StepCosts::Mark(KT1::StepCosts::Position);
 		SCOPED_TIMER("Sim::Unit::MoveType::2c::PreCollisions");
-		view.each([](GroundMoveType& unitId){
+		bool othersReached = false;   // a unit's step may have changed a later unit: from there on every unit is read again
+		view.each([&othersReached](GroundMoveType& unitId){
 			if (SupComHalfRate::AsleepNow(unitId.value)) {
 				// supcom: asleep this frame: as below, Tiers first, else SkipGround's count and skip, without reading the unit
 				if (KT1::Tiers::on && KT1::Tiers::Asleep(unitHandler.GetUnit(unitId.value))) return; // KT1 hook: Tiers
 				SupComHalfRate::TallySleep();
 				return;
 			}
+			const bool nothingToDo = !othersReached && SupComHalfRate::PreQuietNow(unitId.value);
+			if (nothingToDo && !SupComExactVerify::On()) {
+				SupComHalfRate::TallySleep(); // supcom: SkipGround's count; the rest would change nothing
+				return;
+			}
 			CUnit* unit = unitHandler.GetUnit(unitId.value);
 			CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
 
+			if (nothingToDo) {
+				const auto before = moveType->SupComPreWords();
+				if (!SupComHalfRate::SkipGround(unit)) moveType->UpdatePreCollisions();
+				SupComExactVerify::Check(SupComExactVerify::IDLE_PRE, before == moveType->SupComPreWords(), unit->id);
+				return;
+			}
 			if (KT1::Tiers::Asleep(unit)) return; // KT1 hook: Tiers
 			if (SupComHalfRate::SkipGround(unit)) return; // supcom: idle half rate (SupComHalfRate.h)
-			moveType->UpdatePreCollisions();
+			othersReached |= moveType->UpdatePreCollisions();
 
             // this unit is not coming back, kill it now without any death
             // sequence (s.t. deathScriptFinished becomes true immediately)
-            if (!unit->pos.IsInBounds() && (unit->speed.w > MAX_UNIT_SPEED))
+            if (!unit->pos.IsInBounds() && (unit->speed.w > MAX_UNIT_SPEED)) {
+                othersReached = true;
                 unit->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_OOB);
+            }
 		});
 	}
     {

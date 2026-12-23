@@ -4,8 +4,13 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Audio/Manager/AlertQueue.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Sounds/Policy.h"
+#include "Game/KT1/Core/HudAlerts/Alerts.h"
+#include "Game/KT1/Core/HudKit/Format.h"
+
+#include <vector>
 
 using namespace KT1::Audio::Rules;
 
@@ -44,12 +49,52 @@ KT1_CASE("VO-TRIGGER-COMBAT", "combat and commander rows reach the right kinds, 
 
 KT1_CASE("VO-TRIGGER-GAPS", "per-kind lock gaps follow the original's voice timeouts") {
 	using KT1::Audio::VoiceGap;
-	KT1_CHECK(VoiceGap("commander_attack") >= 15.0f && VoiceGap("commander_attack") < 16.0f);   // PARITY 15 s
 	KT1_CHECK(VoiceGap("unit_cap") >= 10.0f && VoiceGap("transfer_failed") == VoiceGap("unit_cap"));   // PARITY 10 s
-	KT1_CHECK(VoiceGap("staging") >= 5.0f && VoiceGap("staging") < 6.0f);   // PARITY 5 s
 	KT1_CHECK(VoiceGap("transport_full") >= 1.0f && VoiceGap("nuke") < 2.0f);   // PARITY 1 s
 	KT1_CHECK(VoiceGap("mass_low") > 0.0f && VoiceGap("energy_critical") > 0.0f && VoiceGap("base_attack") > 0.0f);
 	KT1_CHECK(VoiceGap("attack") == 0.0f && VoiceGap("built") == 0.0f && VoiceGap("unit_lost") == 0.0f);
+}
+
+namespace {
+// a row of the HUD through its throttle, the sound manager's mapping and the alert queue, as KT1HudAlerts and
+// KT1SoundManager::HudAlert join them; speed: sim seconds a wall second. Returns the sim times at which the line plays.
+std::vector<int> Played(const char* kind, const char* text, const std::vector<int>& at, float speed) {
+	namespace A = KT1::Core::HudAlerts;
+	using namespace KT1::Audio;
+	double wall = 0.0;
+	std::vector<int> played;
+	int now = 0;
+	AlertQueue queue({6.0, 30.0, 10.0, 0.15, {"low", "high", "critical"}, {{"commander_attack", {"c", "high"}}, {"staging_none", {"n", "low"}}, {"staging_busy", {"b", "low"}}}},
+		{[&] { return wall; }, [&](const AlertEntry&) { played.push_back(now); return std::optional(1.0); }, {}, {}});
+	A::Alerts rows;
+	for (const int t: at) {
+		now = t;
+		wall = t / speed;
+		if (rows.Raise(kind, text, "caution", A::Pos{1, 0, 1}, static_cast<float>(wall), static_cast<float>(t))) {
+			const auto voice = Rules::AlertOfText(text);
+			queue.Request({voice, {}, AlertPosition{1, 1}, A::SimPaced(voice)});
+		}
+		queue.Step();
+	}
+	return played;
+}
+std::vector<int> Every(int step, int last) {
+	std::vector<int> out;
+	for (int t = 0; t <= last; t += step) out.push_back(t);
+	return out;
+}
+} // namespace
+
+KT1_CASE("VO-TRIGGER-COMMANDER", "SF1: under steady fire the commander's line plays at 0, 15 and 30 s, at any game speed") {
+	for (const float speed: {0.5f, 1.0f, 4.0f})
+		KT1_CHECK((Played("commander_attack", "Commander under attack", Every(1, 40), speed) == std::vector<int>{0, 15, 30}));
+}
+
+KT1_CASE("VO-TRIGGER-PADS", "SF1, UI9: the two air pad lines play at most every 5 s, also inside the queue's merge window") {
+	for (const float speed: {1.0f, 4.0f}) {
+		KT1_CHECK((Played("staging_none", "No air pad", {0, 3, 6, 9, 12}, speed) == std::vector<int>{0, 6, 12}));
+		KT1_CHECK((Played("staging_busy", "Air pads busy", {0, 5, 10, 15}, speed) == std::vector<int>{0, 5, 10, 15}));
+	}
 }
 
 KT1_CASE("VO-TRIGGER-LOCK", "an economy line repeats only after its gap, per army") {

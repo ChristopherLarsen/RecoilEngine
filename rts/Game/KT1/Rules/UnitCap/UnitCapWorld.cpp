@@ -2,8 +2,10 @@
 
 #include "UnitCapWorld.h"
 
+#include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Host/Check.h"
 #include "Lua/LuaRulesParams.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -40,6 +42,10 @@ float ScoreValue(int team, const char* key) {
 	if (it == params.end()) return 0;
 	const auto* number = std::get_if<float>(&it->second.value);
 	return number == nullptr ? 0.0f : *number;
+}
+
+bool ScoreClosed(int team) {
+	return Core::HudScore::Closed(static_cast<int32_t>(ScoreValue(team, Core::HudScore::CLOSES)), gs->GetLuaSimFrame());
 }
 
 void WaitFlag(int producer, int value) {

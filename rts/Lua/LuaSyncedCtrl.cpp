@@ -3624,6 +3624,7 @@ int LuaSyncedCtrl::SetUnitPhysicalStateBit(lua_State* L)
 	int statebit = luaL_checkint(L, 2);
 
 	unit->SetPhysicalStateBit(statebit);
+	KT1::Core::Move::CrowdTouch(unit->id); // KT1 hook: march cost
 	return 0;
 }
 

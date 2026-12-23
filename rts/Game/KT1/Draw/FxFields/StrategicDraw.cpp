@@ -67,7 +67,8 @@ void StrategicRule::DrawDecals() {
 }
 
 void StrategicRule::DrawWorld(const DrawContext& ctx) {
-	KT1::DrawTargetBeams();   // KT1 port 06-046
+	if (beamDefs.empty()) beamDefs = KT1::TargetBeamDefs();
+	KT1::DrawTargetBeams(beamDefs);   // KT1 port 06-046
 	const CameraFacts& cam = ctx.facts.Camera();
 	{
 		State state;

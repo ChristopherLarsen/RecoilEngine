@@ -87,6 +87,7 @@ void Busy(State& s) {
 	s.ferry[t].marker = 33;
 	s.ferry[t].arrived.push_back({5, 44});
 	s.ferry[t].waiting = {5, 3};
+	s.ferry[t].helper = true;
 	s.ferryUnits.Insert(12);
 	s.loading[t].active = true;
 	s.loading[t].intervalS = 0.75f;
@@ -172,6 +173,12 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(Saved(b) == bytes);
 	const PatrolPending& job = b.pending[b.SlotOf(3)];   // DS-000245
 	KT1_CHECK(job.active && job.kind == CommandKind::Reclaim && job.own == OwnKind::Reclaim && job.param == 1009);
+	const RiderOrders& rider = b.riderOrders[0];
+	KT1_CHECK(b.ferry[b.SlotOf(12)].helper && b.riderOrders.size() == 1 && rider.unit == 5 && rider.transport == 12 && rider.down);
+	KT1_CHECK(rider.orders.size() == 2 && rider.orders[0].command == 10 && (rider.orders[0].params == std::vector<float>{1.5f, 2, 3}));
+	const MoveTrack& moved = b.move[b.SlotOf(3)];
+	KT1_CHECK(b.areas.size() == 1 && b.areas[0].cells == a.areas[0].cells && moved.area == b.areas[0].id && moved.shape == 2 && moved.offGrid);
+	KT1_CHECK(b.refillTurn == 23 && b.fillTurn == 21 && b.fillSquaresUsed == 17);
 	KT1_CHECK(b.defs[2].escortHalt == a.defs[2].escortHalt && b.defs[2].Has(DefFlag::PointerOnly));
 	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
 	KT1_CHECK_EQ(b.turn.Size(), a.turn.Size());

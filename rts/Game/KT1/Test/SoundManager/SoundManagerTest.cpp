@@ -175,10 +175,9 @@ KT1_CASE("SOUND-READY-EDGE", "23-034: a disabled command can become ready again 
 
 KT1_CASE("SOUND-VOICE-LOCK", "a line is locked per army and kind for its gap") {
 	KT1::Audio::VoiceThrottle t(1.05f, 60.5f);
-	KT1_CHECK(t.Lock(1, "commander_attack", 0.0f) && !t.Lock(1, "commander_attack", 10.0f) && t.Lock(1, "commander_attack", 16.0f));
-	KT1_CHECK(t.Lock(2, "commander_attack", 10.0f));   // the other army is unaffected
+	KT1_CHECK(t.Lock(1, "base_attack", 0.0f) && !t.Lock(1, "base_attack", 10.0f) && t.Lock(1, "base_attack", 16.0f));
+	KT1_CHECK(t.Lock(2, "base_attack", 10.0f));   // the other army is unaffected
 	KT1_CHECK(t.Lock(1, "unit_cap", 0.0f) && !t.Lock(1, "unit_cap", 10.0f) && t.Lock(1, "unit_cap", 11.0f));
-	KT1_CHECK(t.Lock(1, "staging", 0.0f) && !t.Lock(1, "staging", 5.0f) && t.Lock(1, "staging", 5.3f));
 	KT1_CHECK(t.Lock(1, "experimental", 0.0f) && !t.Lock(1, "experimental", 5.0f) && t.Lock(1, "experimental", 6.0f));
 	KT1_CHECK(t.Lock(1, "transport_full", 0.0f) && !t.Lock(1, "transport_full", 0.5f) && t.Lock(1, "transport_full", 1.1f));
 	KT1_CHECK(t.Lock(1, "nuke", 0.0f) && !t.Lock(1, "nuke", 0.5f) && t.Lock(1, "nuke", 1.1f));

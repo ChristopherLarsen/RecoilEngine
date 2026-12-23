@@ -18,7 +18,7 @@ struct SpeedChoices {
 	// 16 search-local collision origin, 32 exact dry ground, 64 search-local terrain, 128 lazy traffic checks
 	int pathProbe = 79;
 	// DESIGN: 1 give-way distance test on copies, 2 remembered gap tests, 4 check them against the plain ones and log a difference,
-	// 8 the give-way look leaves out who cannot cross
+	// 8 the give-way look leaves out who cannot cross (CrossField.h)
 	int crowdFast = 11;
 	int patrol = 3;         // DESIGN: 1 bounded queue reads, 2 sensor presence lookup
 	int pathFast = 0;       // DESIGN: SupComPathFast: 0 stock, 1 on, 2 on and cross-checked against stock

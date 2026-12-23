@@ -13,7 +13,7 @@ class CUnit;
 class CFeature;
 struct Command;
 
-class CFactoryCAI : public CCommandAI
+class CFactoryCAI final : public CCommandAI
 {
 public:
 	CR_DECLARE(CFactoryCAI)

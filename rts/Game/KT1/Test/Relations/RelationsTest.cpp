@@ -183,6 +183,19 @@ KT1_CASE("RELATIONS-PARTIAL-KIND", "partial share hands over structures and engi
 	KT1_CHECK(!KeepLoan("partial", PartialKind(false, false, false)));
 }
 
+KT1_CASE("RELATIONS-WALLS", "MR6b: a beaten army's walls go over only under partial share; full share, killer, defect and civilian leave them standing") {
+	for (const char* how : {"share", "killer", "defect", "civilian"}) {
+		KT1_CHECK(FateOf(how, true, true, false, false) == HandoverFate::Stay);
+		KT1_CHECK(FateOf(how, false, true, false, false) == HandoverFate::Give);
+		KT1_CHECK(FateOf(how, false, false, false, false) == HandoverFate::Give);
+		KT1_CHECK(FateOf(how, false, false, true, true) == HandoverFate::Kill);
+	}
+	KT1_CHECK(FateOf("partial", true, true, false, false) == HandoverFate::Give);
+	KT1_CHECK(FateOf("partial", false, false, false, false) == HandoverFate::Kill);
+	KT1_CHECK(FateOf("until_death", true, true, false, false) == HandoverFate::Kill);
+	KT1_CHECK(FateOf("neutral", true, true, false, false) == HandoverFate::Give);
+}
+
 KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an abandoned army's commanders; they explode before the rest is handed over") {
 	KT1_CHECK(AbandonedCommand("destroy") == CommandFate::Explode);
 	KT1_CHECK(AbandonedCommand("share") == CommandFate::Share);
