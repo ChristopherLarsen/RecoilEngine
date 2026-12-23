@@ -61,7 +61,7 @@ private:
 	void UpdateVerticalSpeed(const float4& spd, float curRelHeight, float curVertSpeed) const;
 
 	bool CanLand(bool busy) const { return (!busy && (!dontLand && autoLand)); }
-	bool CanLandAt(const float3& pos) const;
+	bool CanLandAt(const float3& pos, bool hovers = false) const;   // KT1 hook: hovers: it will hold a height there, not touch down, so the landing veto does not count
 
 	void ExecuteStop();
 	void Takeoff() override;

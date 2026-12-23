@@ -1026,12 +1026,12 @@ void CHoverAirMoveType::SlowUpdate()
 }
 
 /// Returns true if indicated position is a suitable landing spot
-bool CHoverAirMoveType::CanLandAt(const float3& pos) const
+bool CHoverAirMoveType::CanLandAt(const float3& pos, bool hovers) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (forceHeading)
 		return true;
-	if (!CanLand(false))
+	if (!hovers && !CanLand(false))
 		return false;
 	if (!pos.IsInBounds())
 		return false;
