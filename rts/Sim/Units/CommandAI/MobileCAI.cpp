@@ -3,6 +3,7 @@
 
 #include "MobileCAI.h"
 #include "Game/KT1/Core/Orders/GroundTries.h"
+#include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an ordered attack outlasts the contact
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Cargo/DropSearch.h"
@@ -1153,6 +1154,17 @@ bool CMobileCAI::KT1GroundTriesDone(const Command& c) const
 	return KT1::Core::Orders::GroundAttackGivesWay(shots, KT1::Core::Orders::GROUND_TRIES, commandQue.size() > 1);
 }
 
+// KT1 hook IN2: the player's attack on this unit goes on without a contact, for the order and for the guns (CWeapon::TestTarget)
+bool CMobileCAI::KT1FollowsLost(const CUnit* target) const
+{
+	if (target == nullptr || commandQue.empty())
+		return false;
+	const Command& c = commandQue.front();
+	if ((c.GetID() != CMD_ATTACK && c.GetID() != CMD_MANUALFIRE) || c.GetNumParams() != 1 || int(c.GetParam(0)) != target->id)
+		return false;
+	return KT1::Core::Orders::FollowsLostContact(!owner->unitDef->IsImmobileUnit(), tempOrder || c.IsInternalOrder(), target->id == kt1PickedTarget);
+}
+
 void CMobileCAI::ExecuteGroundAttack(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1296,7 +1308,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 
 	// if our target is dead or we lost it then stop attacking
 	// NOTE: unit should actually just continue to target area!
-	if (targetDied || (c.GetNumParams() == 1 && UpdateTargetLostTimer(int(c.GetParam(0))) == 0)) {
+	if (targetDied || (c.GetNumParams() == 1 && !KT1FollowsLost(orderTarget) && UpdateTargetLostTimer(int(c.GetParam(0))) == 0)) {
 		// cancel keeppointingto
 		StopMoveAndFinishCommand();
 		return;

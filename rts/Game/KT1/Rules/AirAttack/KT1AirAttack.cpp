@@ -31,6 +31,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitTypes/Builder.h"
@@ -80,7 +81,9 @@ bool AirAttack::Load(Core::Registry::Reader& r, uint32_t version) {
 }
 void AirAttack::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
 	giving = true;
+	const int picked = u.commandAI->kt1PickedTarget;   // IN2: the next pass at its own pick stays its own
 	Doors::Order(u, cmd, params, options);
+	u.commandAI->kt1PickedTarget = picked;   // KT1 lint: allow direct-write the users have no check mode
 	giving = false;
 }
 bool AirAttack::Grounded(const CUnit& u) {
@@ -152,6 +155,7 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s, int32_t f) {
 			return;
 		}
 		Doors::Order(g, CMD_ATTACK, {static_cast<float>(next)});
+		g.commandAI->kt1PickedTarget = next;   // IN2; KT1 lint: allow direct-write the users have no check mode
 	}
 	if (d->second.reacquire == 0 || s.diedAt == AA::NONE || next < 0) return;
 	s.holdTarget = next;               // MOV-016 R9: no weapon is ready before the delay is over
