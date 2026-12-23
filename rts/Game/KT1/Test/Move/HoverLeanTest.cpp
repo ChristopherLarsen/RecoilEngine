@@ -71,7 +71,7 @@ KT1_RATE_CASE("HOVER-LEAN-TICKS", "two seconds of wobble are the original's twen
 	KT1_CHECK(s.wobOffX != 0.0f);
 }
 
-KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a hover unit's shots do not rock it: the impulse gathers and the tilt is the lean alone; while the layer changes the lean stays") {
+KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a hover unit's shots do not rock it: the impulse gathers and the tilt is the lean alone; held still by a layer change, it leans back") {
 	namespace Recoil = KT1::Core::Recoil;
 	const int n = testCase.StepsPerSecond() / 10;
 	Hull fired, quiet;
@@ -83,8 +83,12 @@ KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a hover unit's shots do not rock it: the imp
 	}
 	const float lean = quiet.t.rx;
 	KT1_CHECK(lean != 0.0f);
-	for (int f = 11 * n; f < 13 * n; ++f) KT1::Core::Move::HoverLean::Hold(quiet, quiet.t, f);
-	KT1_CHECK(quiet.t.rx == lean && LeanX(quiet, 12 * n) == lean);
+	// PARITY:faf-re unit/CUnitMotion.cpp:1905-1942: the drive is held while the layer changes, the lean runs on, back to level
+	for (int f = 11 * n; f < 13 * n; ++f) StepFrame(quiet, 0.0f, 0.0f, f, 0.5f, 3.8f, 0.0f, 0.0f);
+	const float stopped = quiet.t.rx;
+	KT1_CHECK(stopped != lean);
+	for (int f = 13 * n; f < 200 * n; ++f) StepFrame(quiet, 0.0f, 0.0f, f, 0.5f, 3.8f, 0.0f, 0.0f);
+	KT1_CHECK(std::fabs(quiet.t.rx) < 1e-3f && std::fabs(quiet.t.rx) < std::fabs(stopped));
 }
 
 KT1_RATE_CASE("HOVER-LEAN-ASHORE", "a floating unit that comes ashore rocking stands on the plain ground normal; its tilt is kept and shows again on the water") {
