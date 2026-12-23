@@ -38,8 +38,9 @@ struct Candidate {
 // PARITY CAiAttackerImpl::FindBestEnemy: what a gun may pick for itself (an order is not held to this). An attached unit is
 // left out while it is in the air layer or under construction, so guns pass over the unfinished unit inside a factory; so
 // is any aircraft under construction, and anything but an aircraft outside the playable rectangle (its edges count as inside).
+inline bool RiderOpen(bool airLayer, bool beingBuilt) { return !airLayer && !beingBuilt; }
 inline bool OpenToPick(bool airLayer, bool attached, bool beingBuilt, bool insidePlayable) {
-	if (attached && (airLayer || beingBuilt))
+	if (attached && !RiderOpen(airLayer, beingBuilt))
 		return false;
 	return airLayer? !beingBuilt: insidePlayable;
 }

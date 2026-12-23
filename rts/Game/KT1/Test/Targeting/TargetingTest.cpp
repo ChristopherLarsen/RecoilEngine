@@ -601,6 +601,7 @@ KT1_CASE("TGT-PICK-GATE", "guns pass over units still inside a factory, aircraft
 	KT1_CHECK(OpenToPick(false, false, true, true));     // a building under construction
 	KT1_CHECK(!OpenToPick(false, true, true, true));     // the unfinished tank in its factory
 	KT1_CHECK(OpenToPick(false, true, false, true));     // a finished ground unit carried by a transport
+	KT1_CHECK(RiderOpen(false, false) && !RiderOpen(true, false) && !RiderOpen(false, true));   // the gun itself agrees (RR-20)
 	KT1_CHECK(!OpenToPick(true, true, false, true));     // an aircraft docked on a carrier
 	KT1_CHECK(!OpenToPick(true, false, true, true));     // an unfinished aircraft
 	KT1_CHECK(!OpenToPick(false, false, false, false));  // a tank off the playable map
