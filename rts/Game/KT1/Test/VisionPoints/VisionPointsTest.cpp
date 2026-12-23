@@ -26,6 +26,29 @@ KT1_CASE("VPT-DEATH-SIGHT", "PARITY:IN8c only a finished aircraft shot down in t
 	KT1_CHECK(!LeavesSight(false, false, true, true) && !LeavesSight(false, false, false, false));
 }
 
+// PARITY:IN8b, units.nx2 XRB3301_script.lua:40-72
+KT1_CASE("VPT-SHRINK", "a killed growing viewer's sight loses one map unit a tick for 30 ticks and is then gone") {
+	State s;
+	s.AddShrinking(5, 100, 200.0f, 30);
+	KT1_CHECK(s.RadiusAt(s.points[5], 100, 30) == 199.0f && s.RadiusAt(s.points[5], 102, 30) == 199.0f);
+	KT1_CHECK(s.RadiusAt(s.points[5], 103, 30) == 198.0f && s.RadiusAt(s.points[5], 189, 30) == 170.0f);
+	KT1_CHECK(s.Expire(189).empty() && s.Expire(190) == std::vector<int32_t>{5});
+	KT1_CHECK(ShrunkRadius(10, 24, 30) == 1.0f && ShrunkRadius(10, 89, 30) == 1.0f);   // the smallest circle stays at one
+}
+
+KT1_CASE("VPT-SHRINK-SAVE", "a shrinking point goes on after a load; a version 2 save's points keep their radius") {
+	State a, b, c;
+	a.AddShrinking(5, 100, 200.0f, 30);
+	KT1::Core::Registry::Writer w; a.Save(w);
+	const std::string bytes = w.Bytes();
+	KT1::Core::Registry::Reader r(bytes);
+	KT1_CHECK(b.Load(r) && r.AtEnd() && b.RadiusAt(b.points[5], 130, 30) == 189.0f);
+	KT1::Core::Registry::Writer old; old.U32(1); old.I32(9); old.I32(60); old.U32(0);
+	const std::string was = old.Bytes();
+	KT1::Core::Registry::Reader o(was);
+	KT1_CHECK(c.Load(o, STEADY_SAVE_VERSION) && o.AtEnd() && c.points[9].end == 60 && c.points[9].from == 0);
+}
+
 KT1_CASE("VPT-REUSE", "an externally removed marker cannot move or remove a new point using the same id") {
 	State s;
 	s.Add(9, 10, 0.0f, 30);
@@ -75,7 +98,7 @@ KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut
 	KT1_CHECK(got.checkAt == 85 && got.retryAt == 77 && got.point == 9 && got.pz == 30 && got.drawn);
 	KT1::Core::Registry::Writer again; b.Save(again);
 	KT1_CHECK(again.Bytes() == bytes);
-	KT1_CHECK(bytes.size() == 8 + 2 * 8 + VIEWER_BYTES);
+	KT1_CHECK(bytes.size() == 8 + 2 * 12 + VIEWER_BYTES);
 	const std::string part = bytes.substr(0, bytes.size() - 2);
 	KT1::Core::Registry::Reader cut(part);
 	State c;

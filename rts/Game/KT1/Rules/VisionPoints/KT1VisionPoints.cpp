@@ -73,6 +73,7 @@ public:
 		deathR.assign(n + 1, 0);
 		deathS.assign(n + 1, 0);
 		rv.assign(n + 1, {});
+		grows.assign(n + 1, 0);
 		for (int d = 1; d <= n; ++d) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
 			deathR[d] = DefNum(ud, "visionpoints", "death_r", 0);
@@ -80,6 +81,7 @@ public:
 			rv[d] = {DefNum(ud, "visionpoints", "rv_r", 0), DefNum(ud, "visionpoints", "rv_charge", 0),
 				DefNum(ud, "visionpoints", "rv_upkeep", 0), DefNum(ud, "visionpoints", "rv_cooldown", 0)};
 			anyViewer = anyViewer || rv[d].r > 0;
+			grows[d] = DefNum(ud, "intel", "expand_max", 0) > 0;
 		}
 		CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [this](const CUnit* u, const Command& c, Faked) { return Order(u, c); });
 		// The original hands over a new unit: its charge and its view are gone. The upkeep and the old marker go at the next step.
@@ -95,13 +97,19 @@ public:
 			const int d = u->unitDef->id;
 			const bool inAir = u->IsCrashing() || (u->unitDef->canfly && u->IsInAir() && !u->IsInWater());
 			if (d < (int)deathR.size() && deathR[d] > 0 && VP::LeavesSight(u->beingBuilt, u->kt1Stored, u->removedNotKilled, inAir)) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
+			if (d < (int)grows.size() && grows[d] != 0 && !u->removedNotKilled && u->realLosRadius > 0)
+				shrinks.push_back({u->team, u->pos.x, u->pos.z, static_cast<float>(u->realLosRadius) / config.elmos_per_mu, 0});
 		});
 	}
 
 	void GameFrame(int f) override {
 		for (const Pending& p : deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
 		deaths.clear();
+		for (const Pending& p : shrinks)
+			if (const int32_t id = Add(p.team, p.x, p.z, VP::ShrunkRadius(p.r, 0, GAME_SPEED), 0, false, f); id >= 0) state.AddShrinking(id, f, p.r, GAME_SPEED);
+		shrinks.clear();
 		for (const int32_t id : state.Expire(f)) Drop(id);
+		Shrink(f);
 		if (anyViewer) {
 			// VisionPoints starts at 4004, before the economy exists (4620).
 			// Register on the first frame, before exposing any viewer commands.
@@ -120,7 +128,7 @@ public:
 	uint32_t SaveVersion() const override { return VP::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if ((version != VP::SAVE_VERSION && version != VP::OLD_SAVE_VERSION) || !state.Load(in, version)) return false;
+		if (version < VP::OLD_SAVE_VERSION || version > VP::SAVE_VERSION || !state.Load(in, version)) return false;
 		for (const int32_t id : state.Markers())   // DS-000206: the units are loaded by now, their draw state is not saved
 			if (CUnit* m = Marker(id)) Hide(*m);
 		return true;
@@ -152,6 +160,17 @@ public:
 	}
 
 private:
+	// PARITY:IN8b the circle a killed growing viewer leaves gets smaller each tick
+	void Shrink(int f) {
+		IntelCoverage* cov = IntelCoverage::Find();
+		if (cov == nullptr) return;
+		for (const auto& [id, p] : state.points) {
+			if (p.from <= 0) continue;
+			const float r = VP::State::RadiusAt(p, f, GAME_SPEED);
+			if (r != VP::State::RadiusAt(p, f - 1, GAME_SPEED) && Marker(id) != nullptr) cov->SetRadius(id, IC::VISION, r);
+		}
+	}
+
 	struct Pending { int32_t team; float x, z, r, s; };
 	struct Rv { float r = 0, charge = 0, upkeep = 0, cooldown = 0; };
 
@@ -300,6 +319,8 @@ private:
 	VP::State state;
 	std::vector<float> deathR, deathS;   // per def id
 	std::vector<Pending> deaths;         // made at the next step (not saved: a save falls between steps)
+	std::vector<uint8_t> grows;          // per def id: its sight grows (IN8b)
+	std::vector<Pending> shrinks;        // as deaths: r is the sight it had
 	std::vector<Rv> rv;                  // per def id: remote viewing
 	bool anyViewer = false;
 	Economy::ConsumerId consumer = 0;

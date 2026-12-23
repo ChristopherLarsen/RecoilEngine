@@ -306,6 +306,12 @@ bool IntelCoverage::Grows(int32_t def) const {
 	return c != nullptr && def >= 0 && static_cast<size_t>(def) < c->grow.size() && c->grow[def] != 0;
 }
 
+// PARITY:IN8a (lua.nx2 EnergyManagerBrainComponent.lua:292-300, defaultcomponents.lua:63-68): a viewer's own omni goes with an empty
+// store also while it is idle and asks for no upkeep, so the economy's answer alone does not cover it
+bool IntelCoverage::ViewerStarved(const SimContext& c, const CUnit& u) const {
+	return Economy::StoreDepleted(c, u.team) && DefNum(*u.unitDef, "kt1_visionpoints_rv_upkeep") > 0;
+}
+
 // the facts pass over this step's slice, then what this rule finishes: cloak, jammers, the counter fields
 void IntelCoverage::Facts(int32_t f, bool all0) {
 	const SimContext c = Context(f);
@@ -325,7 +331,8 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			const auto& has = it->second.has;
 			return has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION];
 		};
-		if (const CUnit* unit = unitHandler.GetUnit(u); unit != nullptr && Grows(unit->unitDef->id)) {
+		const CUnit* unit = unitHandler.GetUnit(u);
+		if (unit != nullptr && Grows(unit->unitDef->id)) {
 			// PARITY:IN8b anything but its whole upkeep counts as a shortage for a growing sight
 			float share = 0;
 			const bool fed = Economy::UpkeepShare(c, u, share) ? share >= 1.0f : !Economy::Active();
@@ -333,7 +340,7 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			continue;
 		}
 		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
-			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
+			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u) || (unit != nullptr && ViewerStarved(c, *unit)), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
 	static const bool skipKnown = (configHandler->GetInt("KT1PathProbe") & 4) != 0;
@@ -632,15 +639,20 @@ bool IntelCoverage::FakeShown(int32_t army, int32_t fake, const FC::Row& row) {
 	if (viewer.known.count(fake) != 0 || jammer == nullptr || jammer->allyteam != owner) return false;
 	// REQ INT-008 v2 R1/R3: only a revealing sensor covering the fake itself reveals it
 	const bool revealed = globalSight[army] || x < 0 || z < 0 || x >= MapX() || z >= MapZ() || Sees("omni", army, x, z) || Sees("vision", army, x, z);
-	// REQ SPC-006 v3 R2 / INT-008 v2 R4, D2: only for an army whose radar covers the jammer itself
-	bool covered = !state.values.On(V::JamNeedCover);
-	if (!revealed && !covered) {
+	// PARITY:IN6 (faf-re CAiReconDBImpl.cpp:793-800, 1360-1395): an army is shown fakes while it detects the jammer itself, by any
+	// sense. :1264-1267, 1483-1493: a fake is then found where radar covers it, or sonar while its jammer is in the water.
+	bool covered = !state.values.On(V::JamNeedCover) || viewer.Of(j) == IC::Seen::Contact || viewer.Of(j) == IC::Seen::Sight;
+	bool heard = false;
+	if (!revealed) {
 		const auto it = state.jamSlot.find(j);
 		if (it != state.jamSlot.end() && state.book.UnitAt(it->second) == j) {
-			if (const FC::Row* at = IntelFactsApi::RowOf(it->second)) covered = Sees("radar", army, at->px, at->pz);
+			if (const FC::Row* at = IntelFactsApi::RowOf(it->second)) {
+				covered = covered || Sees("radar", army, at->px, at->pz);
+				heard = at->wet && Sees("sonar", army, x, z);
+			}
 		}
 	}
-	return viewer.ShowFake(fake, revealed, !revealed && Sees("radar", army, x, z), covered);
+	return viewer.ShowFake(fake, revealed, !revealed && (heard || Sees("radar", army, x, z)), covered);
 }
 
 void IntelCoverage::FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list) {
