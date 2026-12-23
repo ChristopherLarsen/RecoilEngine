@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/BeamHit.h"
 
 namespace KT1::Core::Shields {
@@ -189,8 +190,8 @@ void ShieldBook::FollowUp(ShieldState& state, int32_t weapon, const float (&p)[3
 }
 
 void ShieldBook::Expire(int32_t step) {
-	std::erase_if(blasts, [step](const auto& kv) { return kv.second.step < step - BLAST_KEEP; });
-	std::erase_if(byShooter, [step](const auto& kv) { return kv.second.step < step - BLAST_KEEP; });
+	std::erase_if(blasts, [step](const auto& kv) { return kv.second.step < step - Rate::Steps(BLAST_KEEP_S); });
+	std::erase_if(byShooter, [step](const auto& kv) { return kv.second.step < step - Rate::Steps(BLAST_KEEP_S); });
 }
 
 // projectiles crossing into bubbles (one sphere each, 3D): ascending projectile, then ascending unit
@@ -328,7 +329,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 			const auto by = byShooter.find({h.weapon, h.attacker});
 			if (by != byShooter.end()) b = &by->second;
 		}
-		if (b != nullptr && b->step < step - BLAST_KEEP) b = nullptr;
+		if (b != nullptr && b->step < step - Rate::Steps(BLAST_KEEP_S)) b = nullptr;
 		if (b == nullptr && h.projectile >= 0 && flying.count(h.projectile) != 0) b = ProjectileBlast(state, h.projectile, step, world, shotWorld);
 		if (b != nullptr && !nuclear) damage = Shelter(state, *b, h.unit, damage, world);   // PARITY: a nuke bypasses bubble shelter (08-003)
 		if (damage <= 0) { stopped = true; return 0; }

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Shields/ShieldSave.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -90,6 +91,7 @@ bool Loads(const std::string& bytes, ShieldState& s, ShieldBook& b) {
 } // namespace
 
 KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one fired from inside and an own one pass") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -111,6 +113,7 @@ KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one
 }
 
 KT1_CASE("SHD-PASS-THROUGH", "DS-000111: a shot that crosses a whole bubble between two steps is stopped at its surface; one whose path misses the sphere passes") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -128,6 +131,7 @@ KT1_CASE("SHD-PASS-THROUGH", "DS-000111: a shot that crosses a whole bubble betw
 }
 
 KT1_CASE("SHD-STRUCK-LOOK", "a shot a bubble stops is told once, at the surface and before it is deleted; one that passes is not") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -151,6 +155,7 @@ KT1_CASE("SHD-STRUCK-LOOK", "a shot a bubble stops is told once, at the surface 
 }
 
 KT1_CASE("SHD-HIT-SAME-STEP", "DS-000111: a direct shot that lands in the step it enters the bubble hits the bubble, once; one from inside hits the unit") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -172,6 +177,7 @@ KT1_CASE("SHD-HIT-SAME-STEP", "DS-000111: a direct shot that lands in the step i
 }
 
 KT1_CASE("SHD-OVERLAP-ORDER", "shield-overlap-order: a shot entering two overlapping bubbles in one step hits the one its path touches first, not the lowest id") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -188,6 +194,7 @@ KT1_CASE("SHD-OVERLAP-ORDER", "shield-overlap-order: a shot entering two overlap
 }
 
 KT1_CASE("SHD-MISSILE-STOP", "silo-tml-bubble: a tactical missile entering an enemy bubble is stopped and the bubble takes its damage; allied, started-inside and down bubbles let it pass") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -211,6 +218,7 @@ KT1_CASE("SHD-MISSILE-STOP", "silo-tml-bubble: a tactical missile entering an en
 }
 
 KT1_CASE("SHD-RAISED", "one sphere: raised by shd_center_height; a shot below it passes, one inside it at firing passes; overlap in 3D") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	s.defs[BUBBLE].height = 80;
 	ShieldBook b = Book();
@@ -231,6 +239,7 @@ KT1_CASE("SHD-RAISED", "one sphere: raised by shd_center_height; a shot below it
 }
 
 KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, area ones too; a bubble stops area shots too; a collapsed one lets all") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -266,6 +275,7 @@ KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, ar
 }
 
 KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast and spills it (lua/shield.lua:637-663), a unit under it is sheltered, one outside is hit") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	s.defs[BUBBLE].spill = 0.5f;
 	ShieldBook b = Book();
@@ -288,6 +298,7 @@ KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts a
 }
 
 KT1_CASE("SHD-SPLIT-STOP", "PARITY:faf TIFFragmentationSensorShell01_script.lua:18-68, shield.lua:729-769: a shell a bubble stops splits there; the hit is one piece, the four behind it strike the bubble too: five times the damage, and once only") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -320,6 +331,7 @@ KT1_CASE("SHD-SPLIT-STOP", "PARITY:faf TIFFragmentationSensorShell01_script.lua:
 }
 
 KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubble in the step it enters counts as a blast at the surface; one fired from inside does not") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -340,6 +352,7 @@ KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubbl
 }
 
 KT1_CASE("SHD-BURST-AT", "a shot that enters a bubble and lands in the same step: its further blasts and pulses are centred where it burst, at the surface, and charge the bubble; one fired from inside stays") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -373,6 +386,7 @@ KT1_CASE("SHD-BURST-AT", "a shot that enters a bubble and lands in the same step
 }
 
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -393,6 +407,7 @@ KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the exp
 }
 
 KT1_CASE("SHD-BOOK-IDS", "08-032/033: do not borrow shelter from a previous event or a reused ID") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -414,6 +429,7 @@ KT1_CASE("SHD-BOOK-IDS", "08-032/033: do not borrow shelter from a previous even
 }
 
 KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blast of its own, by its own amount, not the shot's blast") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -434,6 +450,7 @@ KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blas
 }
 
 KT1_CASE("SHD-BEAMSTOP", "CMB-009 v4 R9: a beam stops at the nearest up enemy bubble's surface and pulses it; down, origin-inside and allied bubbles pass") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	{
 		ShieldState s = Make();
 		ShieldBook b = Book();
@@ -504,6 +521,7 @@ KT1_CASE("SHD-BEAMSTOP", "CMB-009 v4 R9: a beam stops at the nearest up enemy bu
 }
 
 KT1_CASE("SHD-PREDAMAGED", "CMB-012 R1 the carrier and cargo; CMB-011 the excess and the FAF_AntiShield guard") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -535,6 +553,7 @@ KT1_CASE("SHD-PREDAMAGED", "CMB-012 R1 the carrier and cargo; CMB-011 the excess
 }
 
 KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a personal shield still takes its part (08-003)") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	{	// nuclear on: a blast from just outside (104.5 elmos, bubble radius 100) is neither absorbed nor sheltered
 		ShieldState s = Make();
 		ShieldBook b = Book();
@@ -600,6 +619,7 @@ KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a perso
 }
 
 KT1_CASE("SHD-PB-PASS", "CMB-011 variant: a personal bubble takes the hit like a personal shield, hull takes only the excess") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -617,6 +637,7 @@ KT1_CASE("SHD-PB-PASS", "CMB-011 variant: a personal bubble takes the hit like a
 }
 
 KT1_CASE("SHD-PB-NOCROSS", "CMB-011 variant: no shot stops at its sphere and no bystander is sheltered by the drawn bubble") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -636,6 +657,7 @@ KT1_CASE("SHD-PB-NOCROSS", "CMB-011 variant: no shot stops at its sphere and no 
 }
 
 KT1_CASE("SHD-PB-GEOM", "CMB-011 variant: personal_bubble kind, its sphere about pos+height, and no spill into it") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	Field w;
 	w.units[5] = {0, 0, 0, 0};
@@ -650,6 +672,7 @@ KT1_CASE("SHD-PB-GEOM", "CMB-011 variant: personal_bubble kind, its sphere about
 }
 
 KT1_CASE("SHD-TRANSPORT", "CMB-012 R1: a Transport shield up spares the carrier and its cargo; down (off, drained) both take the hit again") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	s.defs[TRANSPORT].max = 1000;
 	ShieldBook b = Book();
@@ -670,6 +693,7 @@ KT1_CASE("SHD-TRANSPORT", "CMB-012 R1: a Transport shield up spares the carrier 
 }
 
 KT1_CASE("SHD-TRANSPORT-HEALTH", "shield-transport-health: a hit on the carrier or its cargo drains the transport shield; at 0 it collapses and the next hit lands") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -686,6 +710,7 @@ KT1_CASE("SHD-TRANSPORT-HEALTH", "shield-transport-health: a hit on the carrier 
 }
 
 KT1_CASE("SHD-SAVE-SPHERE", "DS-000104: a loaded game names the units saved with their personal bubble's sphere as hit area: up ones only") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	s.UnitCreated(5, BUBBLE);
@@ -701,6 +726,7 @@ KT1_CASE("SHD-SAVE-SPHERE", "DS-000104: a loaded game names the units saved with
 }
 
 KT1_CASE("SHD-SAVE-SHOWN", "DS-000188: after a load every shield, up or down, is sent to the drawing again, once") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const auto sent = [](ShieldState& s, int32_t f) {
 		s.notes.clear();
 		for (Shield& x : s.shields) SendState(s, x, f);
@@ -724,6 +750,7 @@ KT1_CASE("SHD-SAVE-SHOWN", "DS-000188: after a load every shield, up or down, is
 }
 
 KT1_CASE("SHD-SEND-CAP", "DS-000188: shields over a step's message cap are sent on the next steps, not dropped") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	for (int32_t id = 1; id <= 70; ++id) s.UnitCreated(id, BUBBLE);
 	s.notes.clear();
@@ -736,6 +763,7 @@ KT1_CASE("SHD-SEND-CAP", "DS-000188: shields over a step's message cap are sent 
 }
 
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -768,6 +796,7 @@ KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids pas
 }
 
 KT1_CASE("SHD-D18-OC-BLAST", "D18: the overcharge blast a rule asks for takes commandDamage (400) off a commander's shield, never the shot's own damage") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	for (const bool command: {true, false}) {
 		ShieldState s = Make();
 		s.defs[BUBBLE].structure = false;

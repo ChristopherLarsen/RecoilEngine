@@ -476,7 +476,7 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 			const float len = std::max(u->frontdir.Length2D(), 0.001f);   // DESIGN: a unit on its nose still has a facing
 			Contact(u->pos.x, u->pos.z, t->id, f, PF::BodyOverTree(t->pos.x - u->pos.x, t->pos.z - u->pos.z, u->frontdir.x / len, u->frontdir.z / len, wide, deep));
 		}
-	const bool fallTick = f % PF::FALL_EVERY == 0;   // PARITY: the swing and sway step at the original's 10 Hz
+	const bool fallTick = f % Core::Rate::Every(PF::FALL_STEP_S) == 0;   // PARITY: the swing and sway step at the original's 10 Hz
 	if (fallTick && !state.swaying.empty()) SwayStep(f);   // 20-002: after the contacts that push the plants
 	if (!state.burning.empty()) Burn(f);
 	if (!state.sinking.empty()) {

@@ -16,7 +16,7 @@
 
 namespace KT1::Core::Shields {
 
-constexpr int32_t BLAST_KEEP = 30;   // KT1 lint: allow frame-literal the Lua counts frames. DESIGN (2026-10-30): steps a blast is kept for the units its damage reaches later (the Lua's frames)
+constexpr float BLAST_KEEP_S = 1.0f;   // DESIGN (2026-10-30): seconds a blast is kept for the units its damage reaches later (30 frames in the Lua)
 
 // per weapon def
 struct ShotDef {

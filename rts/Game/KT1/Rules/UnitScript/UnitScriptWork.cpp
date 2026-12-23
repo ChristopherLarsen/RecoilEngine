@@ -176,7 +176,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const float* v = rp != unit->modParams.end() ? std::get_if<float>(&rp->second.value) : nullptr;
 		if (M.prel && v != nullptr && (!w.hasLastRel || *v != w.lastRel)) { w.hasLastRel = true; w.lastRel = *v; w.hasRel = true; w.relT0 = *v; }
 		if (M.prel && w.hasRel) {
-			const bool hold = UA::Work::ReleaseActive(w, float(f), KT1::Core::Touches::RELEASE_HOLD);
+			const bool hold = UA::Work::ReleaseActive(w, float(f), static_cast<float>(Core::Rate::Steps(KT1::Core::Touches::RELEASE_HOLD_S)));
 			if (M.arm >= 0 && !w.hasProduct && mayAim && !ClipOwns(M.arm))
 				Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, hold ? UA::Work::RELEASE_ARM : 0.0f);
 		}
