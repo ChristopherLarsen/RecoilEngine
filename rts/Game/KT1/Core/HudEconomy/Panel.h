@@ -37,10 +37,22 @@ struct Readout {
 	Level warning = Level::Clear;
 	Level status = Level::Clear;
 	RateRole rateRole = RateRole::Healthy;
+	bool lowFlash = false;   // Power below the warning store and falling: the rate flashes
 	std::optional<float> limiting;
 	std::optional<std::string> eta;
 	bool showEta = true;
 	std::string word;
+};
+
+// PARITY: lua.nx2 lua/ui/game/economy.lua:282-303: the low Power rate turns white and grey in turn, one step an update
+struct LowFlash {
+	bool grey = true;
+	// this update's colour; null: the rate's own
+	const char* Next(bool flashing) {
+		if (!flashing) return nullptr;
+		grey = !grey;
+		return grey ? "#404040" : "#ffffff";
+	}
 };
 
 Readout Read(const Resource& resource, bool material, Level previous);

@@ -291,7 +291,7 @@ private:
 
 enum class Category { Role, Tier, Engineers, Type };
 inline bool Matches(Category c, const Kind* ref, const Kind& k) {
-	if (c == Category::Engineers) return k.engineer;
+	if (c == Category::Engineers) return k.engineer || k.command;   // PARITY: lua.nx2 lua/keymap/keyactions.lua:206, 242: the category ENGINEER holds the commanders
 	if (ref == nullptr) return false;
 	if (c == Category::Role) return !ref->role.empty() && ref->role == k.role && ref->layer == k.layer;
 	if (c == Category::Tier) return ref->tier == k.tier && ref->immobile == k.immobile;

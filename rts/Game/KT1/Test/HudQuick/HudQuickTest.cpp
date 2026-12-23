@@ -106,6 +106,11 @@ KT1_CASE("DS-000262", "a fighting unit that builds or repairs is picked with the
 	}
 	KT1_CHECK(facts("T2-ENG-B-A").kind.field);
 	KT1_CHECK(I::Picked(I::Pick::Engineers, facts("T3-AIR-DRONE-A", "", true)));
+	Def commander;
+	commander.builder = commander.canMove = true;
+	commander.params = {{"command_unit", "1"}};
+	const auto chief = I::DefinitionPicks(commander, {true});   // lua.nx2 keyactions.lua:242: the commander among the engineers on screen
+	KT1_CHECK(I::Picked(I::Pick::Engineers, chief) && !I::Picked(I::Pick::Land, chief) && !I::Picked(I::Pick::IdleEngineers, chief));
 }
 
 KT1_CASE("HUD-QUICK-CREATION", "cycle past removed entries and put a reused ID after older survivors") {

@@ -154,12 +154,8 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	s.hoverOrder = HoverOrderCursor(90, true);
 	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
 	s.hoverOrder = HoverOrderCursor(130, false);
-	s.queued = true;
-	KT1_CHECK(PickCursor(s) == "Move");
-	s.queued = false;
-	s.alt = true;
-	s.altFight = true;
-	KT1_CHECK(PickCursor(s) == "Fight");
+	s.alt = s.altFight = true;
+	KT1_CHECK(PickCursor(s) == "capture");   // PARITY: lua.nx2 lua/ui/controls/worldview.lua:397-404 the order there comes before Alt
 	s.alt = s.altFight = false;
 	s.hostile = true;
 	s.valid = true;
@@ -171,6 +167,21 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	KT1_CHECK(PickCursor(s) == "Repair");
 }
 
+KT1_CASE("CUR-OPEN-GROUND", "nothing armed: a move shows the plain pointer, Alt the attack cursor (lua.nx2 worldview.lua:397-405)") {
+	CursorFacts s;
+	KT1_CHECK(PickCursor(s).empty());        // no order there: left to the engine
+	s.move = true;
+	KT1_CHECK(PickCursor(s) == "Normal");
+	s.alt = s.altFight = true;
+	KT1_CHECK(PickCursor(s) == "Attack");
+	s.ctrl = true;
+	KT1_CHECK(PickCursor(s) == "Normal");
+	s.ctrl = s.alt = s.altFight = false;
+	s.active = 10;
+	s.actionKind = "";
+	KT1_CHECK(PickCursor(s).empty());        // Move armed: the engine's move cursor
+}
+
 KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is attack-move over units, wrecks and an armed order, which comes back after") {
 	KT1_CHECK(ForcedFight(true, true, false, true));
 	KT1_CHECK(!ForcedFight(false, true, false, true) && !ForcedFight(true, false, false, true));
@@ -179,7 +190,7 @@ KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is atta
 	s.forceFight = true;
 	s.active = 40;
 	s.valid = false;
-	s.wpHover = s.hover = s.hostile = s.queued = true;
+	s.wpHover = s.hover = s.hostile = true;
 	KT1_CHECK(PickCursor(s) == "Fight");
 	s.forceFight = false;
 	KT1_CHECK(PickCursor(s) == "notallowed");
@@ -321,6 +332,10 @@ KT1_CASE("INPUT-CATEGORY", "role needs the same layer, tier the same mobility, e
 	b.immobile = true;
 	b.engineer = true;
 	KT1_CHECK(!Matches(Category::Tier, &a, b) && Matches(Category::Engineers, nullptr, b) && !Matches(Category::Type, nullptr, b));
+	b.engineer = false;
+	KT1_CHECK(!Matches(Category::Engineers, nullptr, b));
+	b.command = true;                     // the commander builds too: lua.nx2 keyactions.lua:206
+	KT1_CHECK(Matches(Category::Engineers, nullptr, b));
 }
 
 KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") {
