@@ -119,3 +119,25 @@ KT1_CASE("SHD-CZAR-IMPACT", "the czar impact mesh is the top or bottom only past
 	KT1_CHECK(CzarImpactOf(-1.5f) == CzarImpact::Bottom);
 	KT1_CHECK(CzarImpactOf(0.0f) == CzarImpact::Side);
 }
+
+KT1_CASE("SHD-WORN-HIT-POINT", "a hit on a worn shield is shown where the shot is; a beam's at the shield's edge towards the shooter; else at the middle") {
+	ShieldState s = Make();
+	s.defs[CZAR].radius = 104;
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 200, 0, 0};
+	w.units[7] = {0, 0, 0, 1};
+	w.shots[3] = {80, 190, 10, 1};
+	s.UnitCreated(5, CZAR);
+	bool stopped = false;
+	const auto shown = [&](int32_t projectile, int32_t attacker) {
+		s.notes.clear();
+		b.PreDamaged(s, {5, NONE, SHOT, projectile, attacker}, 10, 100, stopped, w, w);
+		KT1_CHECK(!s.notes.empty() && s.notes[0].kind == NoteKind::Hit && s.notes[0].hasPoint);
+		return s.notes.empty() ? Note{} : s.notes[0];
+	};
+	const Note shot = shown(3, 7), beam = shown(NONE, 7), bare = shown(NONE, NONE);
+	KT1_CHECK(shot.p[0] == 80 && shot.p[1] == 190 && shot.p[2] == 10);
+	KT1_CHECK(beam.p[0] == 0 && beam.p[1] == 96 && beam.p[2] == 0);
+	KT1_CHECK(bare.p[0] == 0 && bare.p[1] == 200 && bare.p[2] == 0);
+}

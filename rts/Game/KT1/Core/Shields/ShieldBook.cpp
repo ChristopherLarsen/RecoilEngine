@@ -294,6 +294,21 @@ bool ShieldBook::BeamStop(ShieldState& state, int32_t weaponDefId, const ShotDef
 	return true;
 }
 
+namespace {
+// where a hit met a worn shield, for the look: the shot's place, or without one (a beam) the shield's edge towards the
+// shooter, or the unit's middle. PARITY: lua/shield.lua CreateImpactEffect turns the impact towards the hit
+void HitPoint(const ShieldBook::Hit& h, float radius, const float (&mid)[3], ShieldWorld& world, ShotWorld& shotWorld, float (&point)[3]) {
+	if (h.projectile >= 0 && shotWorld.ShotPosition(h.projectile, point)) return;
+	std::copy(mid, mid + 3, point);   // DESIGN: x, y, z
+	float from[3];
+	if (h.attacker < 0 || !world.MidPosition(h.attacker, from)) return;
+	const float d[3] = {from[0] - mid[0], from[1] - mid[1], from[2] - mid[2]};
+	const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+	if (!(l > 0)) return;
+	for (int i = 0; i < 3; ++i) point[i] = mid[i] + d[i] / l * std::min(radius, l);   // DESIGN: x, y, z
+}
+} // namespace
+
 float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int32_t step, bool& stopped, ShieldWorld& world,
 		ShotWorld& shotWorld) {
 	stopped = false;
@@ -341,12 +356,13 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 	}
 	Shield* s = state.Find(h.unit);
 	if (s != nullptr && s->up && (state.defs[s->def].kind == Kind::Personal || state.defs[s->def].kind == Kind::PersonalBubble || state.defs[s->def].kind == Kind::Czar)) {
-		float mid[3];
+		float mid[3], point[3];
 		const bool has = world.MidPosition(h.unit, mid);
+		if (has) HitPoint(h, state.defs[s->def].radius, mid, world, shotWorld, point);
 		stopped = true;
 		// port 13-025: the shield takes the shield-only amount too; the unit never more than the shot's own damage
 		const float extra = w != nullptr ? w->shieldDamage : 0;
-		const float through = PersonalHit(state, *s, damage + extra, dtype, step, h.attacker, world, has ? mid : nullptr);
+		const float through = PersonalHit(state, *s, damage + extra, dtype, step, h.attacker, world, has ? point : nullptr);
 		return std::min(damage, through);
 	}
 	if (dtype == "FAF_AntiShield") { stopped = true; return 0; }   // CMB-011: the hull ignores it without an up personal shield

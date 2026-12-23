@@ -79,6 +79,30 @@ KT1_CASE("FXF-HIT-LIFE", "PARITY lua/shield.lua CzarShield CreateImpactEffect: a
 	KT1_CHECK(OnShieldHit(s, c, 5, 15.1f) && sh.hits.empty());
 }
 
+KT1_CASE("FXF-HIT-CZAR", "PARITY lua/shield.lua CzarShield CreateImpactEffect: past 1 map unit above or below, the pulse stands over the middle; else at the hit") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	Fx::ShieldState e = State(1, 1.0f);
+	e.kind = Fx::ShieldKind::Czar;
+	OnShieldState(s, c, e, 0.0f);
+	const Shield& sh = s.shields[s.units.SlotOf(5)];
+	AddPatch(s, c, 5, {40, 5, 30}, {0, 0, 0}, 1.0f);     // 1.25 map units up
+	AddPatch(s, c, 5, {40, -5, 30}, {0, 0, 0}, 1.0f);
+	AddPatch(s, c, 5, {40, 3, 30}, {0, 0, 0}, 1.0f);     // 0.75: the edge
+	KT1_CHECK_EQ(sh.hits.size(), 3u);
+	KT1_CHECK(Near(sh.hits[0].dir.y, 1.0f) && Near(sh.hits[0].dir.x, 0.0f) && Near(sh.hits[1].dir.y, -1.0f));
+	KT1_CHECK(Near(sh.hits[2].dir.x, 0.7985f) && Near(sh.hits[2].dir.y, 0.0599f));
+	Shield worn = sh;
+	worn.kind = Fx::ShieldKind::Personal;
+	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), DrawRadius(c, worn, 20.0f)));
+	e.unit = 6;
+	e.kind = Fx::ShieldKind::Personal;                   // any other worn shield: at the hit
+	OnShieldState(s, c, e, 0.0f);
+	AddPatch(s, c, 6, {30, 40, 0}, {0, 0, 0}, 1.0f);
+	KT1_CHECK(Near(s.shields[s.units.SlotOf(6)].hits[0].dir.x, 0.6f));
+}
+
 KT1_CASE("FXF-HIT-THIN", "PARITY lua/shield.lua ApplyDamage: above ten live patches a hit makes none when 0.2 size <= roll < live") {
 	for (int roll = 1; roll <= 26; ++roll) KT1_CHECK(!Thinned(10, 26.0f, roll));
 	KT1_CHECK(!Thinned(11, 26.0f, 5) && Thinned(11, 26.0f, 6) && Thinned(11, 26.0f, 10) && !Thinned(11, 26.0f, 11));
