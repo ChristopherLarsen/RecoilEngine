@@ -33,7 +33,7 @@ rm -f "$stamp"
 # 2 GB for each program before strip, and a fifth more compile time and memory.
 cmake --fresh -S /build/src -B /build/out \
     -DCMAKE_INSTALL_PREFIX:PATH=/build/out/install \
-    -DAI_EXCLUDE_REGEX="^CppTestAI$" \
+    -DAI_EXCLUDE_REGEX="^(CppTestAI|BARb|CircuitAI|CampaignAI)$" \
     -DUSERDOCS_PLAIN=ON \
     -DCMAKE_BUILD_TYPE=RELWITHDEBINFO \
     -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g1 -DNDEBUG" \
