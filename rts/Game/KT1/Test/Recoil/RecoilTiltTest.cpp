@@ -49,3 +49,20 @@ KT1_CASE("RECOIL-TILT-SETTLE", "with no further impulse the wobble settles below
 	KT1_CHECK(tiltMag < 1e-4f);
 	KT1_CHECK(recoilMag < 1e-4f);
 }
+
+KT1_RATE_CASE("RECOIL-TILT-RATE", "the spring runs once per 0.1 s at any rate; between two ticks the shown tilt moves evenly, and only a hull at rest says so") {
+	const int n = testCase.StepsPerSecond() / 10;
+	Tilt ticks, t;
+	KT1_CHECK(AtRest(t));
+	Add(ticks, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, BLEND);
+	Add(t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, BLEND);
+	for (int i = 1; i <= 10; ++i) {
+		const float before = ticks.rx;
+		Step(ticks, DAMPING, STABILITY);
+		for (int k = 0; k < n; ++k) {
+			StepFrame(t, i * n + k);
+			KT1_CHECK(std::fabs(ShownTilt(t, i * n + k).rx - (before + (ticks.rx - before) * (k + 1) / n)) < 1e-6f);
+		}
+		KT1_CHECK(t.rx == ticks.rx && t.vx == ticks.vx && !AtRest(t));
+	}
+}

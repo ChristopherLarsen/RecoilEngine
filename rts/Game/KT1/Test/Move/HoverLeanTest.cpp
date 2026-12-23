@@ -9,37 +9,48 @@
 
 using namespace KT1::Core::Move::HoverLean;
 
-KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.1995,-0.09975) after one step, tiltX 0.3611 after a second identical step; the state is x/z only, there is no y") {
-	State s;
+namespace {
+struct Hull : State { Tilt t; };   // the wobble state with the unit's one tilt vector
+void Step(Hull& h, float dvx, float dvz, int tick, float slope, float maxAccel, float factor, float speed) {
+	KT1::Core::Move::HoverLean::Step(h, h.t, dvx, dvz, tick, slope, maxAccel, factor, speed);
+}
+void StepFrame(Hull& h, float vx, float vz, int frame, float slope, float maxAccel, float factor, float speed) {
+	KT1::Core::Move::HoverLean::StepFrame(h, h.t, vx, vz, frame, slope, maxAccel, factor, speed);
+}
+float LeanX(const Hull& h, int frame) { return KT1::Core::Move::HoverLean::LeanX(h, h.t, frame); }
+} // namespace
+
+KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.2,-0.1) after one step, x 0.36 after a second identical step; the state is x/z only, there is no y") {
+	Hull s;
 	Step(s, 2.0f, -1.0f, 1, 0.525f, 10.5f, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(s.tiltX - 0.1995f) < 1e-4f);
-	KT1_CHECK(std::fabs(s.tiltZ + 0.09975f) < 1e-4f);
+	KT1_CHECK(std::fabs(s.t.rx - 0.2f) < 1e-4f);
+	KT1_CHECK(std::fabs(s.t.rz + 0.1f) < 1e-4f);
 	Step(s, 2.0f, -1.0f, 2, 0.525f, 10.5f, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(s.tiltX - 0.3611f) < 1e-4f);
+	KT1_CHECK(std::fabs(s.t.rx - 0.36f) < 1e-4f);
 }
 
-KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tick's tilt after 0.1 s at any rate, and a steady speed lets it go by the tick") {
+KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tick's tilt after 0.1 s at any rate, and at a steady speed the lean and the recoil spring take it back together") {
 	// t1_eng_y at maximum acceleration: 3.8 map units/s^2, so the reference tick gains 0.38 map units/s.
-	State reference;
+	Hull reference;
 	Step(reference, 0.38f, -0.19f, 1, 0.5f, 3.8f, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(reference.tiltX - 0.09975f) < 1e-6f);
+	KT1_CHECK(std::fabs(reference.t.rx - 0.1f) < 1e-6f);
 	const int sps = testCase.StepsPerSecond(), n = sps / 10;
 	const float accel = 3.8f * 8 / static_cast<float>(sps * sps);
-	State s;
+	Hull s;
 	for (int f = 1; f <= n; ++f) StepFrame(s, accel * f, -accel / 2 * f, f, 0.5f, accel, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(s.tiltX - reference.tiltX) < 1e-6f && std::fabs(s.tiltZ - reference.tiltZ) < 1e-6f);
+	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx) < 1e-6f && std::fabs(s.t.rz - reference.t.rz) < 1e-6f);
 	for (int f = n + 1; f <= 2 * n; ++f) StepFrame(s, accel * n, -accel / 2 * n, f, 0.5f, accel, 0.0f, 0.0f);
-	KT1_CHECK(std::fabs(s.tiltX - reference.tiltX * TILT_RETAIN) < 1e-6f);
+	KT1_CHECK(std::fabs(s.t.rx - reference.t.rx * (TILT_RETAIN - KT1::Core::Recoil::STABILITY * (1.0f - KT1::Core::Recoil::DAMPING))) < 1e-6f);
 }
 
 KT1_RATE_CASE("HOVER-LEAN-TICKS", "two seconds of wobble are the original's twenty ticks bit for bit at any rate; between two ticks the shown lean moves evenly") {
 	const int n = testCase.StepsPerSecond() / 10;
-	State ticks, s;
+	Hull ticks, s;
 	ticks.rng = s.rng = 4242u;
 	for (int t = 1; t <= 20; ++t) {
-		const float before = ticks.tiltX + ticks.wobOffX;
+		const float before = ticks.t.rx + ticks.wobOffX;
 		Step(ticks, 0.0f, 0.0f, t, 0.0f, 0.0f, 0.1f, 0.01f);
-		const float after = ticks.tiltX + ticks.wobOffX;
+		const float after = ticks.t.rx + ticks.wobOffX;
 		for (int k = 0; k < n; ++k) {
 			const int f = t * n + k;
 			StepFrame(s, 0.0f, 0.0f, f, 0.0f, 0.0f, 0.1f, 0.01f);
@@ -51,8 +62,24 @@ KT1_RATE_CASE("HOVER-LEAN-TICKS", "two seconds of wobble are the original's twen
 	KT1_CHECK(s.wobOffX != 0.0f);
 }
 
-KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 6 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
-	State s;
+KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a shot's recoil moves the vector the lean is in: each tick the lean is blended into it, then the spring moves it and pulls it back") {
+	namespace Recoil = KT1::Core::Recoil;
+	const int n = testCase.StepsPerSecond() / 10;
+	Hull h;
+	Tilt by;
+	Recoil::Add(h.t, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, Recoil::BLEND);
+	Recoil::Add(by, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, Recoil::BLEND);
+	for (int t = 1; t <= 10; ++t) {
+		for (int k = 0; k < n; ++k) StepFrame(h, 0.0f, 0.0f, t * n + k, 0.5f, 3.8f, 0.0f, 0.0f);
+		by.rx *= TILT_RETAIN;
+		Recoil::Step(by, Recoil::DAMPING, Recoil::STABILITY);
+		KT1_CHECK(std::fabs(h.t.rx - by.rx) < 1e-7f && std::fabs(h.t.vx - by.vx) < 1e-7f);
+	}
+	KT1_CHECK(by.vx != 0.0f);
+}
+
+KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 5 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
+	Hull s;
 	s.rng = 12345u;
 	for (int tick = 1; tick <= 120; ++tick) {
 		const float pvx = s.wobVelX, pvz = s.wobVelZ;
@@ -61,33 +88,33 @@ KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-
 			KT1_CHECK_EQ(s.wobTgtX, 0.0f);
 			KT1_CHECK_EQ(s.wobTgtZ, 0.0f);
 		}
-		if (tick == 6) {
+		if (tick == 5) {
 			KT1_CHECK(std::fabs(s.wobTgtX) <= 0.1f + 1e-6f);
 			KT1_CHECK(std::fabs(s.wobTgtZ) <= 0.1f + 1e-6f);
 			KT1_CHECK(s.wobTgtX != 0.0f || s.wobTgtZ != 0.0f);
 		}
 		const float dvx = s.wobVelX - pvx, dvz = s.wobVelZ - pvz;
 		KT1_CHECK(std::sqrt(s.wobVelX * s.wobVelX + s.wobVelZ * s.wobVelZ) <= 0.01f + 1e-6f);
-		KT1_CHECK(std::sqrt(dvx * dvx + dvz * dvz) <= 0.104f * 0.01f + 1e-6f);
+		KT1_CHECK(std::sqrt(dvx * dvx + dvz * dvz) <= 0.1f * 0.01f + 1e-6f);
 		KT1_CHECK(std::isfinite(s.wobVelX) && std::isfinite(s.wobVelZ));
 		KT1_CHECK(std::isfinite(s.wobOffX) && std::isfinite(s.wobOffZ));
 	}
 }
 
 KT1_CASE("HOVER-LEAN-GUARDS", "maxAccel 0 or slope 0 keeps the tilt at zero; speed 0 keeps the wobble at zero despite a factor, factor 0 keeps its target at zero; two same-seed states fed identical steps match exactly after 60 steps") {
-	State a;
+	Hull a;
 	for (int tick = 1; tick <= 30; ++tick)
 		Step(a, 2.0f, -1.0f, tick, 0.525f, 0.0f, 0.0f, 0.0f);
-	KT1_CHECK_EQ(a.tiltX, 0.0f);
-	KT1_CHECK_EQ(a.tiltZ, 0.0f);
+	KT1_CHECK_EQ(a.t.rx, 0.0f);
+	KT1_CHECK_EQ(a.t.rz, 0.0f);
 
-	State b;
+	Hull b;
 	for (int tick = 1; tick <= 30; ++tick)
 		Step(b, 2.0f, -1.0f, tick, 0.0f, 10.5f, 0.0f, 0.0f);
-	KT1_CHECK_EQ(b.tiltX, 0.0f);
-	KT1_CHECK_EQ(b.tiltZ, 0.0f);
+	KT1_CHECK_EQ(b.t.rx, 0.0f);
+	KT1_CHECK_EQ(b.t.rz, 0.0f);
 
-	State c;
+	Hull c;
 	c.rng = 999u;
 	for (int tick = 1; tick <= 60; ++tick)
 		Step(c, 0.0f, 0.0f, tick, 0.0f, 0.0f, 0.1f, 0.0f);
@@ -96,7 +123,7 @@ KT1_CASE("HOVER-LEAN-GUARDS", "maxAccel 0 or slope 0 keeps the tilt at zero; spe
 	KT1_CHECK_EQ(c.wobOffX, 0.0f);
 	KT1_CHECK_EQ(c.wobOffZ, 0.0f);
 
-	State d;
+	Hull d;
 	d.rng = 999u;
 	for (int tick = 1; tick <= 60; ++tick)
 		Step(d, 0.0f, 0.0f, tick, 0.0f, 0.0f, 0.0f, 0.01f);
@@ -107,7 +134,7 @@ KT1_CASE("HOVER-LEAN-GUARDS", "maxAccel 0 or slope 0 keeps the tilt at zero; spe
 	KT1_CHECK_EQ(d.wobOffX, 0.0f);
 	KT1_CHECK_EQ(d.wobOffZ, 0.0f);
 
-	State e, f;
+	Hull e, f;
 	e.rng = 777u;
 	f.rng = 777u;
 	for (int tick = 1; tick <= 60; ++tick) {
@@ -116,8 +143,8 @@ KT1_CASE("HOVER-LEAN-GUARDS", "maxAccel 0 or slope 0 keeps the tilt at zero; spe
 		Step(e, dvx, dvz, tick, 0.5f, 3.0f, 0.08f, 0.012f);
 		Step(f, dvx, dvz, tick, 0.5f, 3.0f, 0.08f, 0.012f);
 	}
-	KT1_CHECK_EQ(e.tiltX, f.tiltX);
-	KT1_CHECK_EQ(e.tiltZ, f.tiltZ);
+	KT1_CHECK_EQ(e.t.rx, f.t.rx);
+	KT1_CHECK_EQ(e.t.rz, f.t.rz);
 	KT1_CHECK_EQ(e.wobOffX, f.wobOffX);
 	KT1_CHECK_EQ(e.wobOffZ, f.wobOffZ);
 	KT1_CHECK_EQ(e.wobVelX, f.wobVelX);

@@ -8,11 +8,16 @@
 // (retention 0.48 per step), stability 0.21; the projection and spring rules are the original's. 03-089 adds the
 // hull up normal (UpNormal) for the surface-ship water snap and the turn bank (TurnRoll, the B_BANK rule of
 // UnitAnim) for the piece rock; the turn deadband is ours at 0.0105.
+// The spring is a law of the original's tick, 0.1 s: StepFrame runs it once a tick whatever the sim rate, and between
+// two ticks the shown tilt moves evenly. PARITY (faf-re unit/CUnitMotion.cpp:4504-4553): there is one tilt vector. A
+// hover unit's lean (HoverLean.h) is blended into the same rx, rz that this spring moves and pulls back.
 
 #ifndef KT1_CORE_RECOIL_RECOIL_TILT_H
 #define KT1_CORE_RECOIL_RECOIL_TILT_H
 
 #include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Recoil {
 
@@ -21,15 +26,16 @@ inline constexpr float DAMPING = 0.52f;
 inline constexpr float STABILITY = 0.21f;
 inline constexpr float TURN_DEADBAND = 0.0105f;   // the turn rate under which TurnRoll banks nothing
 
-// the wobble state, x/z only (the y parts are the ones each step zeroes)
+// the tilt state, x/z only (the y parts are the ones each step zeroes)
 struct Tilt {
 #if defined(USING_CREG)
 	// engine builds only (SupComGroundMoveType.h includes this after creg): creg like float3, bound in
-	// SupComGroundMoveType.cpp. Engine-free tests see the plain struct; this header includes only <cmath>.
+	// SupComGroundMoveType.cpp. Engine-free tests see the plain struct; this header includes nothing of the engine.
 	CR_DECLARE_STRUCT(Tilt)
 #endif
 	float rx = 0, rz = 0;   // tilt offset: added to the hull up-direction
 	float vx = 0, vz = 0;   // recoil vector: receives impulses, feeds the tilt offset each step
+	float fromX = 0, fromZ = 0;   // the whole offset (with a hover unit's wobble) before the last tick: what the shown one moves from
 };
 
 // adds an impulse in world axes to the recoil vector: the part along the forward direction (any non-zero length;
@@ -57,6 +63,33 @@ inline void Step(Tilt& t, float damping, float stability) {
 	t.vx -= t.rx * stability;
 	t.vz -= t.rz * stability;
 }
+
+// sim steps in one tick of the original
+inline int TickSteps() {
+	constexpr float TICK_S = 0.1f;   // REQ CMD-002 v3 R1: seconds in one reference tick
+	return Rate::Every(TICK_S);
+}
+inline bool TickDue(int frame) { return frame % TickSteps() == 0; }
+
+// a unit that does not hover
+inline void StepFrame(Tilt& t, int frame) {
+	if (!TickDue(frame)) return;
+	t.fromX = t.rx;
+	t.fromZ = t.rz;
+	Step(t, DAMPING, STABILITY);
+}
+
+// nothing moves it and nothing shows: every later step leaves it so
+inline bool AtRest(const Tilt& t) {
+	return t.rx == 0.0f && t.rz == 0.0f && t.vx == 0.0f && t.vz == 0.0f && t.fromX == 0.0f && t.fromZ == 0.0f;
+}
+
+// the offset shown in this step: the tick's own value in the last step before the next tick (always, at 10 steps a second)
+inline float Shown(float from, float to, int frame) {
+	const int n = TickSteps(), k = frame % n + 1;
+	return (k >= n || from == to)? to: from + (to - from) * (static_cast<float>(k) / static_cast<float>(n));
+}
+inline Tilt ShownTilt(const Tilt& t, int frame) { return {Shown(t.fromX, t.rx, frame), Shown(t.fromZ, t.rz, frame)}; }
 
 // the hull up normal: (rx, 1, rz) normalised. The length is at least 1, so no zero guard is needed; a zero tilt
 // gives exactly (0, 1, 0)
