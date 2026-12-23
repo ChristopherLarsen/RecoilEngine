@@ -553,6 +553,13 @@ endif()
 		"|void CSupComGroundMoveType::CrossUnitDone(|bool CSupComGroundMoveType::CrossFieldReady("
 		"|void CSupComGroundMoveType::UpdateCrossing(|void CSupComGroundMoveType::CrossingUnits("
 		"|void CSupComGroundMoveType::GiveWayAmong(")
+	cut_crowd_source(CrowdQuadField.inc Sim/Misc/QuadField.cpp function "${crowd_quad_starts}")
+	cut_crowd_source(CrowdQueryCache.inc Sim/Misc/QuadField.h class "template<typename T>")
+	cut_crowd_source(CrowdGap.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_gap_starts}")
+	cut_crowd_source(CrowdCrossing.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_crossing_starts}")
+	cut_crowd_source(CrowdSkid.inc Sim/MoveTypes/GroundMoveType.cpp function "void CGroundMoveType::CheckCollisionSkid(")
+	cut_crowd_source(CrowdMove.inc Sim/Objects/SolidObject.cpp function "void CSolidObject::Move(")
+	cut_crowd_source(CrowdGapMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct GapMemo {")
 	string(CONCAT crowd_pressed_starts
 		"static std::pair<float, float> TerrainBox(|bool CSupComGroundMoveType::FootprintBlocked("
 		"|bool CSupComGroundMoveType::FootprintBox(|bool CSupComGroundMoveType::SquaresImpassable("
@@ -562,13 +569,6 @@ endif()
 		"|float3 CSupComGroundMoveType::RoundCorner(")
 	cut_crowd_source(CrowdPressed.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_pressed_starts}")
 	cut_crowd_source(CrowdPressedMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct PressedMemo {")
-	cut_crowd_source(CrowdQuadField.inc Sim/Misc/QuadField.cpp function "${crowd_quad_starts}")
-	cut_crowd_source(CrowdQueryCache.inc Sim/Misc/QuadField.h class "template<typename T>")
-	cut_crowd_source(CrowdGap.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_gap_starts}")
-	cut_crowd_source(CrowdCrossing.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_crossing_starts}")
-	cut_crowd_source(CrowdSkid.inc Sim/MoveTypes/GroundMoveType.cpp function "void CGroundMoveType::CheckCollisionSkid(")
-	cut_crowd_source(CrowdMove.inc Sim/Objects/SolidObject.cpp function "void CSolidObject::Move(")
-	cut_crowd_source(CrowdGapMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct GapMemo {")
 
 	add_spring_test(CrowdQuadField
 		"${crowd_dir}/testCrowdQuadField.cpp;${crowd_out}/CrowdQuadField.inc;${crowd_out}/CrowdQueryCache.inc;${test_Catch_main}"
@@ -579,13 +579,13 @@ endif()
 	add_spring_test(CrowdCrossing
 		"${crowd_dir}/testCrowdCrossing.cpp;${crowd_out}/CrowdCrossing.inc;${crowd_out}/CrowdSkid.inc;${crowd_out}/CrowdMove.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
-	target_include_directories(test_CrowdCrossing PRIVATE "${crowd_out}")
-	target_include_directories(test_CrowdQuadField PRIVATE "${crowd_out}")
-	target_include_directories(test_CrowdGap PRIVATE "${crowd_out}")
 	add_spring_test(CrowdPressed
 		"${crowd_dir}/testCrowdPressed.cpp;${crowd_out}/CrowdPressed.inc;${crowd_out}/CrowdPressedMemo.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	target_include_directories(test_CrowdPressed PRIVATE "${crowd_out}")
+	target_include_directories(test_CrowdCrossing PRIVATE "${crowd_out}")
+	target_include_directories(test_CrowdQuadField PRIVATE "${crowd_out}")
+	target_include_directories(test_CrowdGap PRIVATE "${crowd_out}")
 
 ################################################################################
 ### PointerWarp
