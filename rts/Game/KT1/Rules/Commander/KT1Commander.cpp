@@ -207,8 +207,9 @@ void Commander::BaseStores(int32_t team) {   // CMD-009 R2
 	if (!teamHandler.IsValidTeam(team)) return;
 	CTeam* t = teamHandler.Team(team);
 	if (t == nullptr) return;
-	Store(t->res.energy, t->resStorage.energy, state.values.arrival.baseEnergy);
-	Store(t->res.metal, t->resStorage.metal, state.values.arrival.baseMass);
+	const auto seats = static_cast<float>(MatchStartApi::Seats(team));   // simInit.lua:479-538: each player's storage in a common army
+	Store(t->res.energy, t->resStorage.energy, state.values.arrival.baseEnergy * seats);
+	Store(t->res.metal, t->resStorage.metal, state.values.arrival.baseMass * seats);
 	Fill(t->res.energy, t->resStorage.energy, 0);
 	Fill(t->res.metal, t->resStorage.metal, 0);
 }
@@ -385,19 +386,35 @@ void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	}
 }
 
+// a common army is filled once, by its first living start commander; else every start commander fills, as before
+bool Commander::FillsStores(int32_t id, int32_t team) const {
+	if (MatchStartApi::Seats(team) <= 1) return true;
+	for (const auto& [other, o] : state.units)
+		if (o.atStart && !o.dead && o.team == team) return other == id;
+	return true;
+}
+
 void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy) {
 	const CO::Arrival& v = state.values.arrival;
 	const float age = static_cast<float>(f - c.born);
-	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team)) {   // CMD-009 R3
-		const float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team) && FillsStores(id, c.team)) {   // CMD-009 R3
+		const int32_t seats = MatchStartApi::Seats(c.team);
+		float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+		if (seats > 1 && Economy::Active()) {   // a common army's one fill: every start commander's income
+			for (const auto& [other, o] : state.units)
+				if (other != id && o.atStart && !o.dead && o.team == c.team) income += incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), other));
+		}
+		// simInit.lua:532-534: the army's stocks are the players' added, the start extras among them
+		extraMass *= static_cast<float>(seats);
+		extraEnergy *= static_cast<float>(seats);
 		CTeam* t = teamHandler.Team(c.team);
 		if (extraMass > 0 || extraEnergy > 0) {
 			const float ms = t->resStorage.metal, es = t->resStorage.energy;
 			Store(t->res.metal, t->resStorage.metal, ms + extraMass);
 			Store(t->res.energy, t->resStorage.energy, es + extraEnergy);
 		}
-		Fill(t->res.metal, t->resStorage.metal, v.massStore + extraMass);
-		Fill(t->res.energy, t->resStorage.energy, v.energyStore + income + extraEnergy);
+		Fill(t->res.metal, t->resStorage.metal, v.massStore * static_cast<float>(seats) + extraMass);
+		Fill(t->res.energy, t->resStorage.energy, v.energyStore * static_cast<float>(seats) + income + extraEnergy);
 	}
 	const CUnit* self = Doors::Unit(id);
 	const auto* cd = self != nullptr ? state.DefOf(self->unitDef->id) : nullptr;

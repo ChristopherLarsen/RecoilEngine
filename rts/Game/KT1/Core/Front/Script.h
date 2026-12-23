@@ -143,6 +143,7 @@ private:
 		for (const auto& [key, value]: cfg.options) t.Set((Wired(key) || style.plain.contains(key) ? "" : "opt_") + key, value.Text());
 		t.Set("host_name", me);          // speed_host_only (MCH-007) lets this player alone change the speed
 		if (!cheat.empty()) t.Set("ai_cheat_teams", Join(cheat));
+		if (const auto further = Further(); !further.empty()) t.Set("common_players", Join(further));
 		if (facts.Has("ai_levels")) levels.push_back(facts.Get("ai_levels"));   // a dev launch's own list comes last and wins
 		if (!levels.empty()) t.Set("ai_levels", Join(levels));
 		for (const char* key: {"setup_writedir", "setup_config", "m0_autotest", "m0_quitframe", "m0_scenario", "ai_log", "match_probe", "e2e_player",
@@ -168,6 +169,21 @@ private:
 		}
 		if (!facts.Get("fe_next").empty()) t.Set("fe_test", facts.Get("fe_next"));
 		t.Close();
+	}
+	// Core/MatchStart/Seats.h: "team:side:point" of each army that shares an earlier one's team (army_control=common)
+	std::vector<std::string> Further() const {
+		std::vector<std::string> out;
+		std::set<int> owned;
+		for (size_t i = 0; i < list.size(); ++i) {
+			if (owned.insert(plan.teamOf[i]).second) continue;
+			int point = -1;
+			for (const auto& pair: Split(cfg.Option("start_positions"), ',')) {
+				const size_t colon = pair.find(':');
+				if (colon != std::string::npos && std::atoi(pair.c_str()) == list[i].slot) point = std::atoi(pair.c_str() + colon + 1) - 1;
+			}
+			out.push_back(std::to_string(plan.teamOf[i]) + ":" + list[i].s->faction + ":" + std::to_string(point));
+		}
+		return out;
 	}
 	void Player(const std::string& name, const std::string& password, int team, int spectator) {
 		t.Open("PLAYER" + std::to_string(players++));

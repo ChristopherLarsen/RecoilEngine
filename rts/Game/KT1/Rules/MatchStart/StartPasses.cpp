@@ -7,6 +7,8 @@
 #include <cctype>
 #include <utility>
 
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/MatchStart/Seats.h"
 #include "Game/KT1/Core/MatchStart/Showcase.h"
 #include "Map/ReadMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -201,7 +203,21 @@ std::string RaceLetter(const std::string& unit) {
 	}
 	return "a";
 }
+
+// the further players of each common army, as the script gives them
+std::vector<MS::Seat> Further() {
+	if (MatchOptionsApi::Text("army_control", "") != "common") return {};
+	std::map<int32_t, int32_t> players;
+	for (const auto& p : CGameSetup::GetPlayerStartingData()) if (!p.spectator && teamHandler.IsValidTeam(p.team)) ++players[p.team];
+	for (const auto& bot : gameSetup->GetAIStartingDataCont()) players.erase(bot.team);   // 15-042: computers share with nobody
+	return MS::FurtherSeats(MatchFacts::Given("common_players").value_or(""), players);
+}
 } // namespace
+
+int32_t MatchStartApi::Seats(int32_t team) {
+	const std::vector<MS::Seat> further = Further();
+	return 1 + static_cast<int32_t>(std::count_if(further.begin(), further.end(), [team](const MS::Seat& s) { return s.team == team; }));
+}
 
 bool MatchStartApi::PrebuiltBase() {
 	const auto v = MatchFacts::Given("start_base");
@@ -354,23 +370,41 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 	const bool base = MatchStartApi::PrebuiltBase();
 	std::vector<MS::Point> points;
 	if (base) for (const auto& p : MatchFacts::MapPoints()) points.push_back({p.x, p.z});
+	const std::vector<MS::Seat> further = Further();
+	std::vector<MS::Spot> listed, taken;   // for the further players: the map's spots, and those in use
+	if (!further.empty()) {
+		for (const auto& p : ListedSpots(teams.size() + further.size())) listed.push_back({p.x, p.z});
+		for (const auto& [team, p] : state.spawned) taken.push_back({p.x, p.z});
+	}
 	for (const int32_t t : teams) {
-		const std::string name = StartUnit(t);
+		std::string name = StartUnit(t);
 		const auto at = state.spawned.find(t);
 		if (name.empty() || at == state.spawned.end() || !(at->second.x >= 0)) continue;
 		const MS::Place place = at->second;
 		CommanderApi::BaseStores(t);
-		const std::string race = base ? RaceLetter(name) : "";
-		const auto Own = [&race](const char* kind) {    // the faction's own where profiled, else the Human one
-			const int32_t id = DefOf(std::string("t1_") + kind + "_" + race);
-			return id >= 0 ? id : DefOf(std::string("t1_") + kind + "_a");
+		const auto SpawnOne = [&](const MS::Place& where) {   // one player's commander, with its base where prebuilt
+			const std::string race = base ? RaceLetter(name) : "";
+			const auto Own = [&race](const char* kind) {    // the faction's own where profiled, else the Human one
+				const int32_t id = DefOf(std::string("t1_") + kind + "_" + race);
+				return id >= 0 ? id : DefOf(std::string("t1_") + kind + "_a");
+			};
+			StartArmy army = {t, DefOf(name)};
+			if (base) army = {t, DefOf(name), Own("fac_land"), Own("pgen"), Own("mex")};
+			const int32_t id = MatchStart::Spawn(army, base, points, &where);
+			const CUnit* u = Doors::Unit(id);
+			const std::string shown = u != nullptr ? std::to_string(id) : "nil";
+			LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, where.x, where.z, u != nullptr ? static_cast<int>(u->heading) : 0);
 		};
-		StartArmy army = {t, DefOf(name)};
-		if (base) army = {t, DefOf(name), Own("fac_land"), Own("pgen"), Own("mex")};
-		const int32_t id = MatchStart::Spawn(army, base, points);
-		const CUnit* u = Doors::Unit(id);
-		const std::string shown = u != nullptr ? std::to_string(id) : "nil";
-		LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, place.x, place.z, u != nullptr ? static_cast<int>(u->heading) : 0);
+		SpawnOne(place);
+		int32_t nth = 0;
+		for (const MS::Seat& seat : further) {
+			if (seat.team != t) continue;
+			const std::string own = seat.side.empty() ? std::string() : sideParser.GetStartUnit(seat.side);
+			name = own.empty() ? StartUnit(t) : own;
+			const MS::Spot spot = MS::SeatSpot(listed, taken, seat.point, {place.x, place.z}, ++nth);
+			taken.push_back(spot);
+			SpawnOne({spot.x, CGround::GetHeightReal(spot.x, spot.z), spot.z});
+		}
 	}
 }
 

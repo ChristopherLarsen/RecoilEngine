@@ -39,7 +39,8 @@ public:
 	bool Circle(int32_t team, Core::MatchStart::NoRush& out) const;   // the no-rush circle: the spawn + the map's offset, the match's radius; false: no spot
 	bool Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const;   // R9
 	// the armies (game_spawn): where each starts, then its units
-	int32_t Spawn(const StartArmy& army, bool base, const std::vector<Core::MatchStart::Point>& points);   // the unit, -1: none
+	// the unit, -1: none. at: where, else the army's start
+	int32_t Spawn(const StartArmy& army, bool base, const std::vector<Core::MatchStart::Point>& points, const Core::MatchStart::Place* at = nullptr);
 
 	Core::MatchStart::State state;
 
