@@ -19,6 +19,7 @@ public:
 	void Init(const CUnit* owner, const float3& offset) override;   // KT1 hook
 	void Update() override;
 	void SetHitEnd(KT1::Core::Projectiles::HitEnd end) override;   // KT1 hook
+	void SetMadeUnseen() override { madeUnseen = true; }   // KT1 hook
 
 	int GetProjectilesCount() const override { return 0; }
 	int FitRoom(int) override { return 0; }   // KT1 hook: no particle itself
@@ -37,6 +38,7 @@ private:
 	// KT1 hook: a HitEnd, for the effect it starts
 	unsigned char struck = 0;
 	unsigned char cause = 0;
+	bool madeUnseen = false;
 
 	// KT1 hook: more than one repeat plays the effect that many times over repeatFrames, on a circle (Core RepeatPlan.h)
 	int repeats = 1;

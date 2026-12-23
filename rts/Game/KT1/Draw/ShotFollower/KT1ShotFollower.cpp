@@ -224,7 +224,11 @@ Plan::Mode System::ModeNow() const {
 void System::ReadWeapons(const DrawContext& ctx) {
 	const auto* defs = ctx.view.Snapshots<Core::Fx::WeaponFx>();
 	std::vector<std::string> names;
-	for (const ShotRecipe& r : config.recipes) names.push_back(r.name);
+	anyUnseen = false;
+	for (const ShotRecipe& r : config.recipes) {
+		names.push_back(r.name);
+		anyUnseen |= r.EmitsUnseen();
+	}
 	KT1::FxDraw::KeyTable keys;
 	KT1::FxDraw::BuildKeys(keys, names);
 	weapons.assign(static_cast<size_t>(defs->Capacity()), {});
@@ -359,12 +363,13 @@ bool System::UnitNear(void* ctx, const Vec3& pos, float radius) {
 }
 
 // the weapon shots in view (pieces are the unit effects'), in the snapshot's order
-Core::Fx::RosterKey System::CommanderLook(const DrawContext& ctx, const Core::Fx::ShotSample& shot) const {
+Core::Fx::RosterKey System::CommanderLook(const DrawContext& ctx, const Core::Fx::ShotSample& shot, bool drawn) const {
 	if (shot.owner < 0 || shot.weaponDef < 0 || static_cast<size_t>(shot.weaponDef) >= weapons.size()) return Core::Fx::NO_KEY;
 	const int kind = CommanderKind(weapons[shot.weaponDef]);
 	if (kind < 0) return Core::Fx::NO_KEY;
 	UnitView unit;
-	if (!ctx.view.Unit(shot.owner, unit) || !unit.inLos || unit.hidden) return Core::Fx::NO_KEY;
+	// a shot not drawn is asked only for its trail made unseen, which needs no sight of its owner either
+	if (!ctx.view.Unit(shot.owner, unit) || (drawn && (!unit.inLos || unit.hidden))) return Core::Fx::NO_KEY;
 	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
 	const auto* def = defs ? defs->Current(unit.defId) : nullptr;
 	if (!def || !(def->flags & Core::Fx::UnitDefFlag::Command)) return Core::Fx::NO_KEY;
@@ -377,6 +382,12 @@ Core::Fx::RosterKey System::CommanderLook(const DrawContext& ctx, const Core::Fx
 	return index < commanderKeys[kind].size() ? commanderKeys[kind][index] : Core::Fx::NO_KEY;
 }
 
+bool System::EmitsUnseen(Core::Fx::RosterKey commanderLook, int32_t weaponDef) const {
+	const bool known = weaponDef >= 0 && static_cast<size_t>(weaponDef) < weaponPointers.size() && weaponPointers[weaponDef] != nullptr;
+	const size_t look = commanderLook != Core::Fx::NO_KEY || !known ? commanderLook : weaponPointers[weaponDef]->look;
+	return look < config.recipes.size() && config.recipes[look].EmitsUnseen();
+}
+
 void System::Gather(const DrawContext& ctx) {
 	shots.clear();
 	const auto* samples = ctx.view.Snapshots<Core::Fx::ShotSample>();
@@ -384,8 +395,12 @@ void System::Gather(const DrawContext& ctx) {
 	for (const int id : samples->Ids()) {
 		if (shots.size() >= static_cast<size_t>(std::max(config.track.scan_max, 0))) break;
 		const Core::Fx::ShotSample* s = samples->Current(id);
-		if (s != nullptr && s->piece == 0 && ctx.view.VisibleWeaponProjectile(id))
-			shots.push_back({id, s, samples->Previous(id) == nullptr, CommanderLook(ctx, *s)});
+		if (s == nullptr || s->piece != 0) continue;
+		const bool drawn = ctx.view.VisibleWeaponProjectile(id);
+		if (!drawn && !anyUnseen) continue;
+		const Core::Fx::RosterKey look = CommanderLook(ctx, *s, drawn);
+		if (!drawn && !EmitsUnseen(look, s->weaponDef)) continue;
+		shots.push_back({id, s, samples->Previous(id) == nullptr, look, drawn});
 	}
 }
 

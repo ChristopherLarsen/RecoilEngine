@@ -25,6 +25,7 @@ CR_REG_METADATA(CExpGenSpawner,
 	CR_MEMBER_ENDFLAG(CM_Config),
 	CR_MEMBER(struck),
 	CR_MEMBER(cause),
+	CR_MEMBER(madeUnseen),
 	CR_MEMBER(repeatSeed),
 	CR_MEMBER(repeatsMade),
 	CR_MEMBER(repeatAge),
@@ -110,6 +111,7 @@ void CExpGenSpawner::Play(const float3& at, const float3& along)
 	ExplosionHitObject hitObject;
 	hitObject = static_cast<KT1::Core::Projectiles::Struck>(struck);
 	hitObject = static_cast<KT1::Core::Projectiles::EndCause>(cause);
+	const CCustomExplosionGenerator::MadeUnseen unseen(madeUnseen);
 	explosionGenerator->Explosion(
 		at,
 		along,

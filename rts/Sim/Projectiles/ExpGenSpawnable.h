@@ -28,7 +28,10 @@ public:
 	virtual void Init(const CUnit* owner, const float3& offset);
 	virtual void SetHitEnd(KT1::Core::Projectiles::HitEnd) {}   // KT1 hook: the hit its effect shows; before Init
 	virtual int FitRoom(int) { return 1; }   // KT1 hook: makes it fit this many particles, 1 or more; how many it takes; before Init
+	virtual void SetMadeUnseen() {}   // KT1 hook: a layer that starts others, whose own layers never ask for sight; before Init
 	virtual void SetWaterSurface(float) {}   // KT1 hook: a layer with atSurface over water, the water's level; before Init
+
+	bool kt1DrawnToItsEnd = false;   // KT1 hook: RR-24, its sight was asked when it was made (Core ParticleRoom.h). Graphics only
 
 	static bool GetSpawnableMemberInfo(const std::string& spawnableName, SExpGenSpawnableMemberInfo& memberInfo);
 	static int GetSpawnableID(const std::string& spawnableName);

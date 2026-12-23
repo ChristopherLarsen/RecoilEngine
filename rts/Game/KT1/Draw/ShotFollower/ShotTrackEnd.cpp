@@ -142,6 +142,10 @@ void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end,
 	if (slot == Core::DenseIndex::NONE) return;     // not followed, or out of the viewer's sight
 	if (s.tracks.owner[slot] != end.owner || (end.weaponDef >= 0 && s.tracks.weaponDef[slot] != end.weaponDef))
 		return;   // a delayed end event for an older use of this id
+	if ((s.tracks.flags[slot] & TrackFlag::Unseen) != 0) {     // its trail alone was followed
+		Parts::RemoveTrack(s, end.projectile);
+		return;
+	}
 	if ((s.tracks.flags[slot] & TrackFlag::Enemy) != 0 && !Core::Fx::Sees(end.seen, in.allyTeam, in.fullView)) {
 		Parts::RemoveTrack(s, end.projectile);
 		return;
