@@ -24,6 +24,8 @@ struct PreviewLook {
 	int curveSteps = 8;            // DESIGN: the move preview's samples a curved segment
 	LuaNumber arrowLen = 26;       // DESIGN: the arrowhead's length, elmos
 	int moveMax = 256;             // DESIGN (MOVE_PV_MAX): the move preview's instances
+	int formationMax = 1024;       // PLACEHOLDER (PREVIEW_MAX): the formation preview's instances
+	std::array<float, 4> formationColour{0.95f, 0.9f, 0.6f, 1.0f};   // PLACEHOLDER (PREVIEW_COL), alpha 1
 };
 
 // Simplify: the nodes a straight cut from first to last passes farther than tol from are kept (Douglas-Peucker in x, z)
@@ -150,6 +152,39 @@ inline void EmitArrow(std::vector<Instance>& buf, const RibbonLook& look, const 
 	const LuaNumber dx = e.x - bx, dz = e.z - bz;
 	if (dx * dx + dz * dz < 1) return;
 	Put(buf, look, bx, by, bz, 0, e.x, e.y, e.z, len, col[0], col[1], col[2], col[3], w, 2, false, false, born, 0, style);
+}
+
+// GEOM.Chevron (UI-149 v6 R6): a slot marker pointing along the drag (fx, fz), centred on (x, z), half size r: two arms
+inline std::array<std::array<P3, 2>, 2> Chevron(LuaNumber x, LuaNumber z, LuaNumber fx, LuaNumber fz, LuaNumber r) {
+	const LuaNumber px = -fz, pz = fx;
+	const LuaNumber back = 0.7f;                         // DESIGN: the arms' back, x r behind the centre
+	const P3 tip{x + fx * r, 0, z + fz * r};
+	const LuaNumber bx = x - fx * r * back, bz = z - fz * r * back;
+	return {{{P3{bx + px * r, 0, bz + pz * r}, tip}, {tip, P3{bx - px * r, 0, bz - pz * r}}}};
+}
+
+// hud_orderribbons SetPreview's instances: one chevron per slot ring { x, z, r } along the drag, (measured on the original: UI-149 R6, RCF-05; no facing arrow)
+template <typename H>
+std::vector<Instance> FormationPreview(const std::vector<std::array<LuaNumber, 3>>& rings, LuaNumber ax, LuaNumber az, LuaNumber bx,
+                                       LuaNumber bz, LuaNumber w, H height, const RibbonLook& look, const PreviewLook& pl, const Pow& pw) {
+	std::vector<Instance> buf;
+	const std::array<float, 4>& col = pl.formationColour;
+	const LuaNumber dx = bx - ax, dz = bz - az;
+	const LuaNumber dl = std::sqrt(dx * dx + dz * dz);
+	const LuaNumber minLen = 0.001f;                     // DESIGN: the Lua's facing guard
+	const LuaNumber fx = dl > minLen ? dx / dl : 0, fz = dl > minLen ? dz / dl : 1;
+	const LuaNumber armR = 0.6f;                         // DESIGN: a chevron's half size, x the ring
+	const int room = 16;                                 // DESIGN: the Lua stops adding chevrons this close to PREVIEW_MAX
+	for (const auto& r : rings) {
+		for (const auto& arm : Chevron(r[0], r[1], fx, fz, r[2] * armR)) {
+			LuaNumber u = 0;
+			const std::vector<FPt> f = Follow({arm[0], arm[1]}, height, u, look.lift, look, pw);
+			EmitRibbon(buf, look, f, col, 0, w, false, 0, false, 0);
+		}
+		if (static_cast<int>(buf.size()) >= pl.formationMax - room) break;
+	}
+	if (static_cast<int>(buf.size()) > pl.formationMax) buf.resize(static_cast<size_t>(pl.formationMax));
+	return buf;
 }
 
 // The move preview's instances along pts (the end of the line carries the arrowhead), cut arrowLen short; half width pw0

@@ -9,12 +9,16 @@
 #include "Game/KT1/Core/Input/GuardDrag.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Host/MapDrawing.h"
+#include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
+#include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
+#include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
+#include "System/float4.h"
 
 namespace KT1 {
 namespace {
@@ -30,6 +34,10 @@ constexpr float EVERY = 0.1f;             // DESIGN (2026-10-27): seconds betwee
 constexpr int STROKE_MOST = 200;          // PLACEHOLDER: segments a stroke
 constexpr int KEY_ESCAPE = 27;            // the escape key's code (SDLK_ESCAPE)
 constexpr float STROKE_LEAST = 16.0f, STROKE_SHARE = 1.0f / 60.0f, STROKE_FAR = 1000.0f;   // DESIGN: elmos, of the camera's distance
+constexpr float RING = 0.4f, ARROW_WIDTH = 3.0f;                                // DESIGN: of a slot; elmos
+constexpr float LINE = 2.0f;                                                    // DESIGN: the classic look
+constexpr int SIDES = 16;                 // DESIGN
+constexpr float RIBBON_HALF = 1.5f, RIBBON_FAR = 0.5f;                          // DESIGN: the preview's half width in pixels, near and far
 constexpr float STEP_DEG = 15.0f, HALF_TURN = 180.0f;                           // DESIGN: degrees
 
 float Num(const Data::Node* n, float def = 0.0f) { return n == nullptr || n->kind != Data::Node::Kind::Number ? def : std::strtof(n->text.c_str(), nullptr); }
@@ -133,7 +141,7 @@ protected:
 			{"callin", "MousePress", "press"},
 			{"callin", "MouseMove", "move"},
 			{"callin", "MouseRelease", "release"},
-			{"callin", "DrawWorld", "draw"},
+			{"callin", "DrawWorld", "draw", {"hudOrderLines.DrawStyle"}},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"action", "formation_shape", "shape"},
 			{"action", "move_hard", "hard"},
@@ -188,7 +196,7 @@ protected:
 		if (name == "setpick") pick = ArgNil(0) ? -1 : static_cast<int>(ArgNumber(0));
 		else if (name == "move") Move(x, y);
 		else if (name == "release") Release(x, y);
-		else if (name == "draw") Draw();
+		else if (name == "draw") Draw(ArgString(0));
 		else if (name == "shape") CycleShape();
 		else if (name == "hard") ToggleHard();
 		else if (name == "atpoint") AtPoint();
@@ -468,6 +476,7 @@ private:
 		if (!key.empty() && key != heard) Sound("formation_preview");
 		heard = key;
 		drag->at = now;
+		if (!preview) ClearRibbon();
 	}
 	void Release(float x, float y) {
 		if (stroke) {
@@ -497,7 +506,15 @@ private:
 		Give(hard && !settled && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl, settled), d->press, keys.shift);
 		if (d->armed && !liveShift) Input::Disarm();   // the armed order stays while Shift is held now
 	}
-	void ClearPreview() { preview.reset(); }
+	void ClearPreview() {
+		preview.reset();
+		ClearRibbon();
+	}
+	void ClearRibbon() {
+		auto* port = OrderLinesPort::Get();
+		if (ribboned && port != nullptr) port->Ribbon().Preview().ClearFormation();
+		ribboned = false;
+	}
 
 	// map drawing (UI-SPEC 6.11, UI-187): a right drag with nothing selected; Alt erases. The drawing option: everyone
 	// (default), spectators only, or off (false and "off"; the older "observing" value reads as spectators only)
@@ -597,6 +614,34 @@ private:
 		Tell(std::string("Formation: ") + (pick < 0 ? "from the units" : pick == LINE_PICK ? "line" : "compact"));   // PLACEHOLDER wording
 	}
 
+	bool DrawRibbon(const std::string& style, const F::Plan& plan, const I::Point& p, const Zoom& zoom) {
+		auto* port = OrderLinesPort::Get();
+		if (port == nullptr || !port->On() || port->View() == nullptr || (style != "ribbon" && style != "path")) return false;
+		auto& ribbon = port->Ribbon();
+		OrderLinesRibbons::Previews::FormationLook look;
+		look.shadows = Input::ConfigInt("Shadows", 0) > 0;
+		if (!ribbon.Ready(look.shadows)) return false;
+		const auto number = [](float v) { return std::to_string(static_cast<int>(std::floor(v))); };
+		std::string key = std::to_string(static_cast<int>(plan.kind)) + ":" + number(p.x) + ":" + number(p.z) + ":" + HudKit::Number(plan.fx, "%.4f") + ":" + HudKit::Number(plan.fz, "%.4f");
+		for (const auto& s: plan.slots) key += ":" + number(s.x) + ":" + number(s.z);
+		if (!ribbon.Preview().FormationMatches(key.c_str())) {
+			std::vector<std::array<Core::OrderGeom::LuaNumber, 3>> rings;        // DESIGN: x, z, radius
+			const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU;
+			for (const auto& s: plan.slots) rings.push_back({s.x, s.z, slot * RING});
+			ribbon.Preview().SetFormation(key, rings, p.x, p.z, p.x + plan.fx, p.z + plan.fz, ARROW_WIDTH, *port->View());
+		}
+		ribboned = true;
+		const float epp = zoom.elmosPerPixel;
+		const float scale = epp > 0.0f ? 1.0f + (std::min(1.0f, RIBBON_FAR * epp / ARROW_WIDTH) - 1.0f) * zoom.iconAlpha : 1.0f;
+		look.ribbonStyle = style != "path";
+		look.half = (RIBBON_HALF + (RIBBON_FAR - RIBBON_HALF) * zoom.iconAlpha) * epp;
+		look.width = ProfileNumber("orderwidth", 1.0f) * scale;
+		look.opacity = ProfileNumber("orderopacity", 1.0f) * I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true);
+		look.anim = ProfileNumber("orderanim", 1.0f);
+		look.epp = epp;
+		ribbon.Preview().DrawFormation(ribbon, look);
+		return true;
+	}
 	// Actual assignments only. Sent or dropped units have no formation slot.
 	// Retain the rings at strategic zoom, where the models become unreadable.
 	void Ghosts(const F::Plan& plan, const Zoom& zoom) {
@@ -631,10 +676,20 @@ private:
 		glPopAttrib();
 	}
 
-	// PARITY:faf-re CWldSession::RenderMeshPreviews: only the assigned units' ghosts (no slot rings, arrow or label)
-	void Draw() {
+	// the units' ghosts at their slots (PARITY: faf-re CWldSession::RenderMeshPreviews) and a chevron a slot (measured on
+	// the original, UI-149 R6); no facing arrow, no label
+	void Draw(const std::string& style) {
 		if (hidden || !preview || !drag) return;
-		Ghosts(*preview->plan, ZoomNow());
+		const auto& plan = *preview->plan;
+		const auto zoom = ZoomNow();
+		Ghosts(plan, zoom);
+		if (DrawRibbon(style, plan, drag->press, zoom)) return;
+		const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU;
+		const SColor colour(0.95f, 0.9f, 0.6f, 0.8f * I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));   // PLACEHOLDER
+		glLineWidth(I::LineWidth(LINE, zoom.iconAlpha));
+		for (const auto& s: plan.slots) glSurfaceCircleLua(float3(s.x, U::Height(s.x, s.z), s.z), slot * RING, colour, SIDES);
+		glLineWidth(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 
 	I::FormationValues values;
@@ -645,6 +700,7 @@ private:
 	std::optional<float> unplaced;
 	std::string heard, refusal;
 	int pick = -1, strokes = 0;
+	bool ribboned = false;
 	bool hard = false;                     // port 17-109: the hard move toggle
 };
 

@@ -1,8 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw system OrderLines, D13 part 2: the move preview drawn by the engine.
 //
-// Replaces:   hud_orderribbons' MovePreview (the ribbon look). The formation drag draws only unit ghosts
-//             (UI/Input/KT1InputFormation.cpp), as the original does.
+// Replaces:   hud_orderribbons' MovePreview and SetPreview (the ribbon look). The formation drag's unit ghosts are
+//             UI/Input/KT1InputFormation.cpp's.
 // Reads:      DrawView (Status, UnitCommands, UnitDefInfo, UnitDefModelRadius, GroundHeight, Visible, Feature), FrameFacts
 //             (pointer, selection), the style command, and DrawOrderReads::PlanRoute when the pathfinding option is on.
 // Draws:      the instances in the ribbons' buffer range MAX_INST - PREVIEW_MAX - MOVE_PV_MAX with the ribbons' shader.
@@ -36,9 +36,10 @@ LuaNumber EngPow(LuaNumber a, LuaNumber b) { return math::pow(a, b); }   // the 
 const OG::Pow PW{EngPow};
 
 constexpr int MAX_INST = 16384;       // PLACEHOLDER (MAX_INST): the ribbons' buffer
-constexpr int PREVIEW_MAX = 1024;     // PLACEHOLDER (PREVIEW_MAX): the free range at the top
+constexpr int PREVIEW_MAX = 1024;     // PLACEHOLDER (PREVIEW_MAX): the formation preview's range at the top
 constexpr int MOVE_PV_MAX = 256;      // DESIGN (MOVE_PV_MAX): the move preview's range, under the formation's
 constexpr int MOVE_FIRST = MAX_INST - PREVIEW_MAX - MOVE_PV_MAX;
+constexpr int FORMATION_FIRST = MAX_INST - PREVIEW_MAX;
 constexpr int ROUTE_EVERY = 6;        // DESIGN (MOVE_PV_EVERY): frames between route requests
 constexpr float ROUTE_STEP = 32.0f;   // DESIGN (MOVE_PV_STEP): elmos the ends move before the route is asked again
 constexpr float ROUTE_RADIUS = 16.0f; // DESIGN: the route request's goal radius (the widget's RequestPath(..., 16))
@@ -160,6 +161,39 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 	u.tune = {in.width, in.opacity, in.anim, 0.0f};
 	u.look = {0.0f, in.lepp, MARK_LO, MARK_HI};
 	r.DrawRange(MOVE_FIRST, n, u, in.shadows);
+}
+
+void Previews::SetFormation(const std::string& k, const std::vector<std::array<LuaNumber, 3>>& rings, float ax, float az, float bx, float bz,
+                            float w, const DrawView& view) {
+	formationKey = k; hasFormation = true;
+	auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
+	formation = OG::FormationPreview(rings, ax, az, bx, bz, w, H, look, pl, PW);
+	formationEpoch = -1;
+}
+
+void Previews::ClearFormation() {
+	formation.clear();
+	formationKey.clear();
+	hasFormation = false;
+	formationEpoch = -1;
+	if (loggedFormation > 0) LOG("[KT1ORD] preview formation 0");
+	loggedFormation = 0;
+}
+
+void Previews::DrawFormation(Ribbons& r, const FormationLook& f) {
+	const int n = static_cast<int>(formation.size());
+	if (n != loggedFormation || (n > 0 && formationEpoch != r.Epoch())) {
+		loggedFormation = n;
+		LOG("[KT1ORD] preview formation %d", n);
+	}
+	if (n == 0) return;
+	if (formationEpoch != r.Epoch()) { r.WriteRange(FORMATION_FIRST, formation); formationEpoch = r.Epoch(); }
+	RangeUniforms u;
+	u.params = {0.0f, f.ribbonStyle ? 1.0f : 0.0f, GLOW_W, 0.0f};
+	u.zoom = {f.half, OG::ThinHalf(16, look), 0.0f, 0.0f};          // DESIGN: the widget's numbers
+	u.tune = {f.width, f.opacity, f.anim, 0.0f};
+	u.look = {0.0f, f.epp, MARK_LO, MARK_HI};
+	r.DrawRange(FORMATION_FIRST, n, u, f.shadows);
 }
 
 } // namespace OrderLinesRibbons
