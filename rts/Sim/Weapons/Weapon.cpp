@@ -515,6 +515,10 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 
 bool CWeapon::Kt1SwitchedOff() const
 {
+	// V19 PARITY:lua UAA0310_script.lua:54-64, XEA0002_script.lua:41-44: the beam goes off at death; ours is not dead while it falls
+	if (owner->IsCrashing() && weaponDef->type == "BeamLaser")
+		return true;
+
 	// V19: only a command unit's weapon is marked, and a command unit is a builder (WeaponLoader)
 	if (kt1Off || (kt1WorkGated && static_cast<const CBuilder*>(owner)->kt1WorkOff != 0))
 		return true;
