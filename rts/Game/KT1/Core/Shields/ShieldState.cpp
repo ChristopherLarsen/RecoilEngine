@@ -310,62 +310,18 @@ float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dty
 }
 
 namespace {
-struct Reached { int32_t unit; float c[3]; float r; int32_t ally; };
-
-// OverlapPairs(b): CMB-010 v6 R8's measured case, one unit under exactly two allied bubbles reached from outside
-void OverlapPairs(ShieldState& state, Blast& b, ShieldWorld& world) {
-	std::vector<Reached> reached;
-	for (const Shield& s : state.shields) {
-		const ShieldDef& d = state.defs[s.def];
-		if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !Enemy(b.ally, s.unit, world)) continue;
-		Reached o;
-		if (!Centre(state, s, world, o.c)) continue;
-		const float dist = Dist3(o.c, b.x, b.y, b.z);
-		if (dist >= d.radius && dist < d.radius + b.r) {
-			o.unit = s.unit;
-			o.r = d.radius;
-			o.ally = world.AllyTeam(s.unit);
-			reached.push_back(o);
-		}
-	}
-	if (reached.size() < 2) return;   // DESIGN: the Lua formula's constant
-	std::vector<int32_t> units;
-	world.UnitsInSphere(b.x, b.y, b.z, b.r, units);
-	std::vector<std::vector<size_t>> under(units.size());
-	std::vector<int32_t> count(reached.size(), 0);
-	for (size_t k = 0; k < units.size(); ++k) {
-		float p[3];
-		if (!MidOrBase(world, units[k], p)) continue;
-		for (size_t i = 0; i < reached.size(); ++i)
-			if (Dist3(reached[i].c, p[0], p[1], p[2]) < reached[i].r) { under[k].push_back(i); ++count[i]; }
-	}
-	// the Lua's second query returns the same units; under[] is keyed by unit, so a unit listed twice reads its one entry
-	std::vector<int32_t> again;
-	world.UnitsInSphere(b.x, b.y, b.z, b.r, again);
-	for (const int32_t v : again) {
-		const std::vector<size_t>* l = nullptr;
-		for (size_t k = 0; k < units.size(); ++k) if (units[k] == v && !under[k].empty()) { l = &under[k]; break; }
-		if (l == nullptr || l->size() != 2) continue;   // DESIGN: the Lua formula's constant
-		const size_t i = (*l)[0], j = (*l)[1];
-		if (count[i] == 1 && count[j] == 1 && reached[i].ally == reached[j].ally) {
-			b.SetGot(reached[i].unit, 0);
-			b.SetGot(reached[j].unit, 0);
-		}
-	}
-}
-} // namespace
-
-namespace {
-// PARITY: a bubble meets an area damage only from outside: one that holds its centre is passed over (moho/sim/CDamage.cpp:654-661), else one
-// its sphere touches (:663-676). A commander's death blast meets structure bubbles only, every army's (PORT08-2026-12-11, 062)
-bool MetFromOutside(const ShieldState& state, const Shield& s, const Blast& b, ShieldWorld& world, float& dist) {
+// PARITY: how an area damage meets a bubble its sphere touches (moho/sim/CDamage.cpp:663-676): one that holds its centre stops none of it
+// (:654-661). A commander's death blast meets structure bubbles only, every army's (PORT08-2026-12-11, 062)
+enum class Meets { No, Outside, Holds };
+Meets MeetsBlast(const ShieldState& state, const Shield& s, const Blast& b, ShieldWorld& world, float& dist) {
 	const ShieldDef& d = state.defs[s.def];
 	const bool met = b.dtype == "death_blast" ? d.structure : Enemy(b.ally, s.unit, world);
-	if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !met) return false;
+	if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !met) return Meets::No;
 	float c[3];
-	if (!Centre(state, s, world, c)) return false;
+	if (!Centre(state, s, world, c)) return Meets::No;
 	dist = Dist3(c, b.x, b.y, b.z);
-	return dist >= d.radius && dist < d.radius + b.r;
+	if (dist < d.radius) return Meets::Holds;
+	return dist < d.radius + b.r ? Meets::Outside : Meets::No;
 }
 
 // the bubble covers what is under it from this blast by `absorbed`
@@ -402,13 +358,15 @@ struct AreaHits {
 } // namespace
 
 void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world) {
-	OverlapPairs(state, b, world);
 	AreaHits hits;
 	float dist = 0;
 	for (Shield& s : state.shields) {
-		if (!MetFromOutside(state, s, b, world, dist)) continue;
+		const Meets meets = MeetsBlast(state, s, b, world, dist);
+		if (meets == Meets::No) continue;
 		const AbsorbResult r = hits.Take(state, s, b, b.AmountOn(state.defs[s.def]), step, world);
-		Covers(b, s.unit, r.lost);
+		// PARITY: one that holds the centre is hurt in full as one more thing in the sphere, and spares nothing under it (CDamage.cpp:859-901)
+		if (meets == Meets::Outside) Covers(b, s.unit, r.lost);
+		else b.SetGot(s.unit, 0);
 	}
 	hits.Spread(state, b, step, world);
 }
@@ -418,7 +376,7 @@ void RingAbsorb(ShieldState& state, Blast& b, float inner, int32_t step, ShieldW
 	std::vector<int32_t> struck;
 	float dist = 0;
 	for (Shield& s : state.shields) {
-		if (!MetFromOutside(state, s, b, world, dist)) continue;
+		if (MeetsBlast(state, s, b, world, dist) != Meets::Outside) continue;   // one that holds the centre is in the ring's inner sphere: left out (:765-770)
 		const ShieldDef& d = state.defs[s.def];
 		Covers(b, s.unit, std::min(s.health, b.amount * Mult(d, b.dtype, world)));   // lua/shield.lua:473-491
 		if (dist >= d.radius + inner) struck.push_back(s.unit);

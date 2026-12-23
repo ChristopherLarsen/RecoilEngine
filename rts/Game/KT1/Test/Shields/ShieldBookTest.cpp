@@ -29,7 +29,6 @@ public:
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
-	void UnitsInSphere(float, float, float, float, std::vector<int32_t>& out) override { out.clear(); }
 	float ArmourMult(const std::string& a, const std::string& t) override {
 		auto it = armour.find(a + ":" + t);
 		return it == armour.end() ? 1.0f : it->second;
@@ -347,7 +346,7 @@ KT1_CASE("SHD-BOOK-IDS", "08-032/033: do not borrow shelter from a previous even
 		KT1_CHECK(!stopped);
 		b.Destroyed(s, id, 10, w, w);
 	}
-	KT1_CHECK(s.Find(5)->health == 900);   // the two shells burst inside it: no cost (moho/sim/CDamage.cpp:654-661)
+	KT1_CHECK(s.Find(5)->health == 700);   // the two shells burst inside it: 100 each, and nothing under it is spared
 }
 
 KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blast of its own, by its own amount, not the shot's blast") {

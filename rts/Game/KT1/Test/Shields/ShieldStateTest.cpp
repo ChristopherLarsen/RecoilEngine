@@ -27,13 +27,6 @@ public:
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Position(u, p); }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
-	void UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) override {
-		out.clear();
-		for (const auto& [u, p] : units) {
-			const float dx = p.x - x, dy = p.y - y, dz = p.z - z;
-			if (dx * dx + dy * dy + dz * dz <= r * r) out.push_back(u);
-		}
-	}
 	float ArmourMult(const std::string& a, const std::string& t) override {
 		auto it = armour.find(a + ":" + t);
 		return it == armour.end() ? 1.0f : it->second;
@@ -238,7 +231,7 @@ KT1_CASE("SHD-PARITY-ALLY-SKIP", "shield.lua OnCollisionCheck: own and allied sh
 	}
 }
 
-KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
+KT1_CASE("SHD-BLAST-PAIR", "CMB-010-M: one unit under two bubbles, reached from outside: both stop the blast and pay, the unit is spared (moho/sim/CDamage.cpp:627-692, 702-718, 903-915)") {
 	ShieldState s = Make();
 	World w;
 	w.units[5] = {0, 0, 0, 0, 0};
@@ -249,9 +242,9 @@ KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly 
 	Blast b;
 	b.x = 110; b.z = 60; b.r = 100; b.amount = 300; b.dtype = "kinetic"; b.ally = 1;
 	BlastAbsorb(s, b, 40, w);
-	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
-	KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
-	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 700.0f);
+	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 0.0f);
 }
 
 KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a blast on one bubble spills to the allied bubbles overlapping it; one the blast reaches too takes its own hit and no share") {
@@ -306,11 +299,18 @@ KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a 
 		KT1_CHECK(!s.Find(5)->up);
 		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);    // 0.25 x 200: both parts of the hit spill (moho/sim/CDamage.cpp:869-908)
 	}
-	{	// from inside, by nobody, or of 1 or less: no share
-		for (int i = 0; i < 3; ++i) {
+	{	// from inside: hurt and shared as from outside
+		World w; ShieldState s = Three(w);
+		Blast b = Shell(20, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);
+	}
+	{	// by nobody, or of 1 or less: no share
+		for (const bool nobody : {true, false}) {
 			World w; ShieldState s = Three(w);
-			Blast b = Shell(i == 0 ? 20.0f : 120.0f, i == 2 ? 1.0f : 200.0f);
-			if (i == 1) b.attacker = NONE;
+			Blast b = Shell(120, nobody ? 200.0f : 1.0f);
+			if (nobody) b.attacker = NONE;
 			BlastAbsorb(s, b, 40, w);
 			KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
 		}
@@ -331,7 +331,7 @@ KT1_CASE("SHD-SPILL-LAUNCHER-GONE", "a blast whose launcher is gone still spills
 	KT1_CHECK_EQ(s.Find(6)->health, 950.0f);   // 0.25 x 200
 }
 
-KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds costs that bubble nothing and is not stopped by it (moho/sim/CDamage.cpp:654-661); another bubble it reaches takes it") {
+KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds hurts it in full and is not stopped by it (moho/sim/CDamage.cpp:654-661, 859-901); another bubble it reaches takes it") {
 	ShieldState s = Make();
 	World w;
 	w.units[5] = {0, 0, 0, 0, 0};
@@ -342,7 +342,7 @@ KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds costs that bub
 	Blast b;
 	b.z = 90; b.r = 60; b.amount = 300; b.dtype = "kinetic"; b.ally = 1; b.attacker = 9;
 	BlastAbsorb(s, b, 40, w);
-	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
 	KT1_CHECK_EQ(s.Find(6)->health, 700.0f);
 	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
 }
