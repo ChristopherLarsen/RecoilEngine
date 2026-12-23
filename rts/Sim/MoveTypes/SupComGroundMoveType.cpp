@@ -221,6 +221,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqPlugged),
 	CR_MEMBER(crossYieldTo),
 	CR_MEMBER(crossCap),
+	CR_MEMBER(standerPlanned),
+	CR_MEMBER(standerPlannedFrame),
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
@@ -1544,6 +1546,15 @@ bool CSupComGroundMoveType::Arriving() const
 	return goalPos.SqDistance2D(owner->pos) < Square(HalfSize() * 8.0f);
 }
 
+bool CSupComGroundMoveType::HeadOnRoom(const CUnit* u, const float3& udir, float otherFp, const float3& opos) const
+{
+	// the point TrafficAim gives u (its own offset and side), tested with this unit's footprint
+	const float fp = HalfSize() * 2.0f;
+	const float3 uright = float3(-udir.z, 0.0f, udir.x);
+	const float side = KT1::Core::Move::HeadOnSide(((opos - u->pos) * XZVector).dot(uright), otherFp, fp);
+	return !FootprintBlocked(opos + uright * (side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
+}
+
 float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
 {
 	const float fp = HalfSize() * 2.0f;
@@ -1583,14 +1594,21 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		const float otherFp = (mt != nullptr)? mt->HalfSize() * 2.0f: std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE;
 		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < (fp + otherFp) * 0.5f) {
 			if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
-			if (HeadOnPartOf(*ownFacts, u, mt) != KT1::Core::Move::HeadOn::Aside)
+			using KT1::Core::Move::HeadOn;
+			using KT1::Core::Move::HeadOnStep;
+			const HeadOn part = HeadOnPartOf(*ownFacts, u, mt);
+			if (part == HeadOn::Keep)
 				continue;
 			const float side = KT1::Core::Move::HeadOnSide(lat, fp, otherFp); // KT1 hook: 03-117
 			// PARITY: faf-re CAiSteeringImpl.cpp:327-335, 700-735: to a point beside the other, both longer sides and half a map unit off it
 			// at the goal of an own unit one footprint, as there is no room for more in a group that turns there (DESIGN, ORD-004-R)
 			const bool atGoal = (u->team == owner->team && (mt == nullptr || mt->Arriving()));
-			const float3 p = atGoal? (opos + front * (fp * 2.0f) + right * (side * fp)):
-				(opos + front * along + right * (lat + side * (fp + otherFp + 0.5f * SQUARE_SIZE)));
+			const float3 wide = opos + front * along + right * (lat + side * (fp + otherFp + 0.5f * SQUARE_SIZE));
+			const bool room = !atGoal && ((part == HeadOn::Aside)? !FootprintBlocked(wide): HeadOnRoom(u, udir, otherFp, opos));
+			const HeadOnStep step = KT1::Core::Move::HeadOnStepOf(part, room);
+			if (step == HeadOnStep::None)
+				continue;
+			const float3 p = (step == HeadOnStep::Wide)? wide: (opos + front * (fp * 2.0f) + right * (side * fp));
 
 			if (!FootprintBlocked(p))
 				return p;
@@ -4247,6 +4265,7 @@ bool CSupComGroundMoveType::Update()
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
 		UpdateCrossing();
+		ReplanRoundStander();
 	}
 	}
 	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
@@ -4749,7 +4768,8 @@ void CSupComGroundMoveType::UpdateCrossing()
 			if (along > 0.0f && along < HalfSize() * 10.0f && math::fabs(lat) < HalfSize() + mt->HalfSize()) {
 				if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
 				const float slow = maxSpeed * HEAD_ON_KEEP;
-				if (HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Brake && (crossCap < 0.0f || slow < crossCap))
+				if ((crossCap < 0.0f || slow < crossCap) && HeadOnPartOf(*ownFacts, u, mt) == KT1::Core::Move::HeadOn::Brake
+					&& HeadOnRoom(u, odir, mt->HalfSize() * 2.0f, owner->pos))   // no room for its wide step: both take the short one (PTH-002-E)
 					crossCap = slow;
 			}
 			continue;
@@ -4812,6 +4832,68 @@ void CSupComGroundMoveType::UpdateCrossing()
 			crossYieldTo = u->id;
 		}
 	}
+}
+
+void CSupComGroundMoveType::ReplanRoundStander()
+{
+	// The first plan leaves out who stands far off (PathFinder StanderCounts). PARITY: faf-re CAiPathNavigator.cpp:1684-1718: on the way the
+	// unit looks ahead 4 x the larger of its footprint and top speed and plans again round what stands there. A single unit in the open is
+	// gone round by CrowdDetour; this is for a held gap or lane with another way elsewhere (PTH-002-G).
+	static const bool through = SupComSimSwitch::Get("SupComPlanThroughStanders", true);
+	if (!through || (gs->frameNum + owner->id) % KT1::Core::Move::STANDER_RELOOK_FRAMES != 0)
+		return;
+	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
+		return;
+	if (FollowingLeader() || useRawMovement || GetDirectSteer() || scDetourSide != 0 || coveredGoal != COVERED_NONE)
+		return;
+
+	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
+	// a square short of the planner's own range, so that the plan does count the unit found here
+	const float look = 4.0f * std::max(fp, GetMaxSpeedDef() * GAME_SPEED) - SQUARE_SIZE;
+
+	std::vector<const CUnit*> standers;
+	{
+		QuadFieldQuery q;
+		q.threadOwner = ThreadPool::GetThreadNum();
+		quadField.GetUnitsExact(q, owner->pos, look, false);
+		for (const CUnit* u: *q.units) {
+			// those at the goal are the arrival's (PTH-006 rows, PTH-008 R4)
+			if (!u->IsFlying() && CMoveMath::SupComStandingUnit(u, owner) && u->pos.SqDistance2D(goalPos) > Square(fp * 4.0f) && u->pos.SqDistance2D(owner->pos) < Square(look))
+				standers.push_back(u);
+		}
+	}
+	if (standers.empty())
+		return;
+
+	std::vector<float3> route;
+	RouteAhead(route);
+
+	int found = -1;
+	float3 from = owner->pos;
+	float gone = 0.0f;
+	for (const float3& to: route) {
+		for (const CUnit* u: standers) {
+			float hx = 0.0f, hz = 0.0f;
+			FootHalf(u, hx, hz);
+			// DESIGN: three quarters of the half footprint: a unit that is only brushed is slid past
+			if (CMoveMath::SupComSegRectDistSq(from, to, u->pos.x, u->pos.z, hx, hz) >= Square(HalfSize() * 0.75f))
+				continue;
+			if (found < 0 || u->id < found)
+				found = u->id;
+		}
+		gone += from.distance2D(to);
+		from = to;
+		if (found >= 0 || gone > look)
+			break;
+	}
+
+	if (!KT1::Core::Move::PlansAgain(found, standerPlanned, gs->frameNum, standerPlannedFrame, GAME_SPEED * 3))
+		return;
+	standerPlanned = found;
+	standerPlannedFrame = gs->frameNum;
+	if (YieldLog())
+		LOG("[SupComSteer] f=%d unit %d plans again round unit %d on its way", gs->frameNum, owner->id, found);
+	ReRequestPath(true);
 }
 
 float CSupComGroundMoveType::GapDist(const float3& p) const

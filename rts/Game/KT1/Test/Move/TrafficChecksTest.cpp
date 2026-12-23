@@ -58,6 +58,25 @@ KT1_CASE("MOVE-HEAD-ON", "MO3: of one army the lower one steps aside and the oth
 	KT1_CHECK(HeadOnPart(true, true, true, false, true) == HeadOn::Aside);
 }
 
+KT1_CASE("MOVE-HEAD-ON-ROOM", "PTH-002-E: where the wide step beside the other does not fit, both take the short one and nobody brakes") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(HeadOnStepOf(HeadOn::Aside, true) == HeadOnStep::Wide);
+	KT1_CHECK(HeadOnStepOf(HeadOn::Brake, true) == HeadOnStep::None);
+	KT1_CHECK(HeadOnStepOf(HeadOn::Aside, false) == HeadOnStep::Short);
+	KT1_CHECK(HeadOnStepOf(HeadOn::Brake, false) == HeadOnStep::Short);
+	KT1_CHECK(HeadOnStepOf(HeadOn::Keep, true) == HeadOnStep::None);
+	KT1_CHECK(HeadOnStepOf(HeadOn::Keep, false) == HeadOnStep::None);
+}
+
+KT1_CASE("MOVE-PLANS-AGAIN", "PTH-002-G: a unit held in the gap ahead is planned round when it comes near, not at every look") {
+	using KT1::Core::Move::PlansAgain;
+	KT1_CHECK(!PlansAgain(-1, -1, 500, 0, 90));      // nothing stands on the way
+	KT1_CHECK(PlansAgain(7, -1, 500, 0, 90));
+	KT1_CHECK(!PlansAgain(7, 7, 521, 500, 90));
+	KT1_CHECK(PlansAgain(7, 7, 590, 500, 90));
+	KT1_CHECK(PlansAgain(8, 7, 521, 500, 90));       // another one
+}
+
 KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {
 	using KT1::Core::Move::PlansRound;
 	KT1_CHECK(PlansRound(13, 0, 1, 3.4f));      // a T1 tank, top speed 3.4: 13.6 squares
