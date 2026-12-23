@@ -727,6 +727,7 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		}
 	}
 	if (!set.Has(LC::LAND)) set.drives[LC::TAKE_OFF] = LC::Drive::NONE;
+	if (set.Has(LC::WATER) || set.Has(LC::TRANSFORM)) out.unit.transDeg = 0;   // the clip folds the running gear, not the generic pose too
 	// customParams fired_pieces "missile:clamp missile:clamp": what a salvo takes with it, in the order it goes, and what holds each
 	for (size_t i = 0; i < out.weapons.size() && out.carried.empty(); ++i) {
 		const Params& cp = def.GetWeapon(i).def->customParams;
