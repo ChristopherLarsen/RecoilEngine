@@ -54,7 +54,7 @@ struct Spec {
 	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
 	float fixedSpread = 0;         // fixed_spread_radius, elmos: a high shell's launch angles spread by the distance instead (FixedSpreadDegrees)
 	float speed = 0;               // elmos a step
-	float speedRandom = 0;         // a high shell: the standard deviation of its launch speed (elmos a step)
+	float speedRandom = 0;         // the standard deviation of a shell's launch speed (elmos a step); CCannon draws a low shell's
 	float reduceDist = 0;          // a high shell: closer than this (elmos) its speed falls (ShortShotSpeed); a low one leaves CCannon slowed
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
