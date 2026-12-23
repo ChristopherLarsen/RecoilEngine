@@ -326,7 +326,7 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawImpl(bool drawReflection
 	// passes have nothing to draw; skip their fixed setup (vision-rebuild L8928: ~1.9 ms at 8,692 masked features)
 	{
 		bool anyObj = false;
-		for (int mt = MODELTYPE_3DO; mt < MODELTYPE_CNT; ++mt) anyObj |= !modelDrawerData->GetModelRenderer(mt).empty();
+		for (int mt = MODELTYPE_3DO; mt < MODELTYPE_CNT; ++mt) anyObj |= !modelDrawerData->NothingOf(mt);
 		if (!anyObj) {
 			if constexpr (legacy) { glDisable(GL_FOG); glDisable(GL_TEXTURE_2D); }
 			return;
@@ -361,7 +361,7 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawOpaquePassImpl(bool defe
 	SetupOpaqueDrawing(deferredPass);
 
 	for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; ++modelType) {
-		if (modelDrawerData->GetModelRenderer(modelType).empty())
+		if (modelDrawerData->NothingOf(modelType))
 			continue;
 
 		CModelDrawerHelper::PushModelRenderState(modelType);
@@ -390,7 +390,7 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawAlphaPassImpl(bool drawR
 	SetupAlphaDrawing(false);
 
 	for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; ++modelType) {
-		if (modelDrawerData->GetModelRenderer(modelType).empty())
+		if (modelDrawerData->NothingOf(modelType))
 			continue;
 
 		CModelDrawerHelper::PushModelRenderState(modelType);
@@ -442,7 +442,7 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawShadowPassImpl() const
 		// culling for them
 		// glDisable(GL_CULL_FACE); Draw(); glEnable(GL_CULL_FACE);
 		for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; ++modelType) {
-			if (modelDrawerData->GetModelRenderer(modelType).empty())
+			if (modelDrawerData->NothingOf(modelType))
 				continue;
 
 			CModelDrawerHelper::PushModelRenderState(modelType);
