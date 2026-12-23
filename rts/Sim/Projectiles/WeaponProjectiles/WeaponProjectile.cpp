@@ -279,6 +279,12 @@ void CWeaponProjectile::CollideShotDown(CWeapon* by)
 	toldCause = KT1::Core::Projectiles::EndCause::Unknown;
 }
 
+void CWeaponProjectile::TellStopped() const
+{
+	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())
+		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, KT1::Core::Targeting::SHOT_STOPPED, gs->frameNum);
+}
+
 void CWeaponProjectile::DeleteShotDown()
 {
 	// the standard generator has no layers to pick from
@@ -345,8 +351,7 @@ void CWeaponProjectile::Collision(CWeapon* weapon)
 	}
 
 	// KT1 hook: pr-combat-03, on an engine shield, or shot down by the weapon: no miss
-	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())
-		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, KT1::Core::Targeting::SHOT_STOPPED, gs->frameNum);
+	TellStopped();
 	Explode(nullptr, nullptr, weapon, impactPos, impactDir);
 }
 

@@ -12,12 +12,9 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Damage/CombatEvents.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
-#include "Game/KT1/Core/Targeting/Blacklist.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
-#include "Lua/SupComTargeting.h"
-#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
@@ -128,12 +125,7 @@ bool EngineWorld::ShotPosition(int32_t projectile, float (&p)[3]) {
 void EngineWorld::DeleteShot(int32_t projectile) {
 	CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
 	if (pro == nullptr) return;
-	if (pro->weapon) {   // pr-combat-03: a shot stopped by a bubble clears its gun's count of misses
-		const auto* shot = static_cast<const CWeaponProjectile*>(pro);
-		const WeaponDef* def = shot->GetWeaponDef();
-		if (def != nullptr && def->customParams.find("retarget_on_miss") != def->customParams.end())
-			SupComTargeting::ShotLanded(shot->GetOwnerID(), shot->weaponNum, Core::Targeting::SHOT_STOPPED, gs->frameNum);
-	}
+	if (pro->weapon) static_cast<const CWeaponProjectile*>(pro)->TellStopped();   // pr-combat-03
 	pro->quietDelete = true;   // DS-000014: the shot's own land/unit impact is not drawn (FAF FxImpactShield)
 	pro->Delete();
 }
