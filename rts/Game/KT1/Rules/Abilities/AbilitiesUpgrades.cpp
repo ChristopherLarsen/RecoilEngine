@@ -430,7 +430,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.work = state.RemovalWork(s, which); t.mass = v.removeMass; t.energy = v.removeEnergy;
 	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
 		// PARITY:lua shared/teleport.lua:43, 60: VDist3 from where the unit stands now to the place found (the queue counts in the UI's price only)
-		const float d = AB::JumpDistance(u->pos.x, u->pos.y, u->pos.z, t.x, params[1], t.z) / MU;
+		const float d = AB::JumpDistance(u->pos.x, u->pos.y, u->pos.z, t.x, CGround::GetHeightReal(t.x, t.z), t.z) / MU;
 		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
 		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
 		LOG("[M1J] {\"tag\":\"teleport_start\",\"unit\":%d,\"frame\":%d,\"d_mu\":%.3f,\"energy\":%.3f,\"time\":%.3f}", id, f, d, t.energy, t.time);
