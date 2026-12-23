@@ -22,6 +22,13 @@ Offset RingPoint(float dx, float dz, float radius, float dir, float ahead) {
 float CircleRadius(float range, float draw, bool air, const Values& v) {
 	return range * (v.minShare + (v.maxShare - v.minShare) * draw) * (air ? v.airShare : 1.0f);
 }
+Values BandOf(const CircleDef& d, Values v) {
+	if (d.maxShare > 0) {
+		v.minShare = d.minShare;
+		v.maxShare = d.maxShare;
+	}
+	return v;
+}
 float CircleHeight(float base, float draw, const Values& v) { return base * (1 + v.heightShare * (2 * draw - 1)); }
 float NextDir(float dir, float draw, bool change) { return change && draw < 0.52f ? -dir : dir; }
 CircleMode CircleModeOf(bool hoverOverAttack, bool hasAttack, bool hasFocus) {

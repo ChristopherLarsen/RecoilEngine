@@ -60,6 +60,9 @@ void AirAttack::BuildDefs() {
 			// RECHECK 03-005: air_orbit_min/max (elmos, both set) give a fixed radius band in place of the drawn radius
 			const auto orbitMin = DefParams::Num(ud, "air_orbit_min"), orbitMax = DefParams::Num(ud, "air_orbit_max");
 			const bool band = orbitMin && orbitMax && *orbitMax > 0 && *orbitMin <= *orbitMax;
+			// N38: air_attack_circle_min_share/max_share (both set): the unit's own band in place of the common one
+			const auto low = DefParams::Num(ud, "air_attack_circle_min_share"), high = DefParams::Num(ud, "air_attack_circle_max_share");
+			const bool own = low && high && *low >= 0 && *high > 0 && *low <= *high;
 			// air_attack_circle_every_s (default 2, RUnitBlueprint.cpp:326): seconds between re-rolls, at least (at most twice this)
 			const float every = std::max(1.0f / FPS, DefParams::Num(ud, "air_attack_circle_every_s").value_or(2.0f));
 			// air_attack_circle_start_turn (default 41 elmos, near the original's 5 units): the build/repair circle base
@@ -67,7 +70,7 @@ void AirAttack::BuildDefs() {
 			state.circleDefs[ud.id] = {range, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), static_cast<int32_t>(math::floor(every * FPS + 0.5f)),
 				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f)),
 				startTurn, DefParams::Num(ud, "air_attack_circle_dir_change").value_or(1.0f) != 0.0f,
-				band ? *orbitMin : 0.0f, band ? *orbitMax : 0.0f};   // DESIGN: rounds to whole steps
+				band ? *orbitMin : 0.0f, band ? *orbitMax : 0.0f, own ? *low : 0.0f, own ? *high : 0.0f};   // DESIGN: rounds to whole steps
 		}
 		const auto swing = DefParams::Num(ud, "supcom_air_pass_swing"), mult = DefParams::Num(ud, "air_break_off_random_mult");
 		if (combatStates || DefParams::Num(ud, "supcom_air_pass_random_mult") || !winged || !swing || !(*swing > 0) || !mult || !(*mult >= 1)) continue;
