@@ -233,3 +233,21 @@ KT1_RATE_CASE("FX-SAVE-V2", "a version 2 record loads whole: what waits in it ha
 		KT1_CHECK_EQ(Bytes(g.rig.state), newest);
 	}
 }
+
+KT1_RATE_CASE("FX-SAVE-SCRIPT-MARK", "a death script's crater that still waits is saved, and laid after the load") {
+	Flight before, after;
+	for (Flight* f : {&before, &after}) {
+		f->rig.AllRows();
+		f->rig.defs.death.marks = {{5.0f, 9.0f, 300.0f}, {20.0f, 0.0f, 1200.0f}};
+	}
+	before.rig.state.pending = {{103, MarkAsSet(1), 15, 3, {522.0f, -40.0f, 388.0f}}};
+	const std::string saved = Bytes(before.rig.state);
+	Registry::Reader reader(saved);
+	KT1_CHECK(LoadFxState(after.rig.state, reader, after.rig.config, after.rig.defs));
+	after.Tick(102);
+	KT1_CHECK_EQ(after.rig.Count<Scorch>(), 0);
+	after.Tick(103);
+	KT1_CHECK_EQ(after.rig.Count<Scorch>(), 1);
+	KT1_CHECK(after.rig.Get<Scorch>().size == 160.0f && after.rig.Get<Scorch>().lifeS < 0.0f);
+	KT1_CHECK(after.rig.Count<DeathSet>() == 0 && after.rig.state.pending.empty());
+}

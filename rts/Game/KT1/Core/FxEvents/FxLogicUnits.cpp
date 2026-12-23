@@ -199,9 +199,10 @@ void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, flo
 	}
 }
 
-// a unit's own death: every step of its script at its time. Steps until the main one (the last start, if none is marked)
-int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<DeathStep>& script, float bound, float sx, float sy,
-	float sz) {
+// a unit's own death: every step of its script at its time, those that its depth under water (map units) leaves out aside. Steps
+// until the main one, played or not (the last start, if none is marked)
+int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<DeathStep>& script, bool land, float bound,
+	float sx, float sy, float sz) {
 	const Vec3& p = in.now.pos;
 	const float mu = env.config.death.map_unit;
 	int32_t main = -1, latest = 0;
@@ -209,7 +210,9 @@ int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<De
 		const int32_t start = Rate::Steps(s.atS);
 		if (s.main && main < 0) main = start;
 		latest = std::max(latest, start);
-		for (int32_t i = 0; i < s.count; ++i) {
+		if (!land && s.depth >= 0.0f && (s.depth == 0.0f || -p.y / mu >= s.depth)) continue;
+		if (s.mark >= 0) Later(env, env.step + start, MarkAsSet(s.mark), in, p, 0.0f);
+		for (int32_t i = 0; i < s.count && s.set >= 0; ++i) {
 			const float x = p.x + (Random(env) - HALF) * s.box * sx * mu;
 			const float y = p.y + (s.low + (s.high - s.low) * Random(env)) * sy * mu;
 			const float z = p.z + (Random(env) - HALF) * s.box * sz * mu;
@@ -231,10 +234,14 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	times.bound = c.bound_xz_factor * (sx + sz);
 	times.deep = layer == DeathLayer::Sub;
 	const SynUnitDef* def = UnitDef(env, in.now.defId);
-	if (layer == DeathLayer::Land && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
+	// PARITY: the death threads of UEL0401, URL0402, XRL0403, UAL0401, XSL0401 and the deputies' SCUDeath01 ask for no layer: they play
+	// on the sea floor as on land. Nor do these walkers get the sinking effects there: lua/sim/Unit.lua ShallSink takes the Water
+	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (engine-only: Windows to cite faf-re)
+	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
 		times.scripted = true;
-		times.main = QueueScript(env, in, env.defs.death.scripts[def->deathScript], times.bound, sx, sy, sz);
+		times.main = QueueScript(env, in, env.defs.death.scripts[def->deathScript], layer == DeathLayer::Land,
+			times.bound, sx, sy, sz);
 		return times;
 	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
@@ -413,14 +420,30 @@ void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const 
 	env.out.Raise(e);
 }
 
+// a death script's own mark on the ground
+void RaiseGroundMark(const FxEnv& env, int32_t mark, const Vec3& pos) {
+	if (mark >= static_cast<int32_t>(env.defs.death.marks.size()) || !Mapped(env.config, "UnitDestroyed", "Scorch")) return;
+	const DeathGroundMark& m = env.defs.death.marks[mark];
+	const float mu = env.config.death.map_unit;
+	Scorch e;
+	e.pos = pos;
+	e.size = m.width * mu;
+	e.lifeS = m.lifeS > 0.0f ? m.lifeS : -1.0f;
+	e.cutoff = m.cut * mu;
+	e.source = ScorchSource::Script;
+	e.seen = env.world.seen(env.world.ctx, pos);
+	env.out.Raise(e);
+}
+
 // due entries spawn in the order made; the rest close up
 void DueSets(const FxEnv& env) {
 	std::vector<PendingSet>& pending = env.state.pending;
 	size_t kept = 0;
 	for (size_t i = 0; i < pending.size(); ++i) {
 		const PendingSet p = pending[i];
-		if (env.step >= p.at) SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death, p.scale);
-		else pending[kept++] = p;
+		if (env.step < p.at) pending[kept++] = p;
+		else if (const int32_t mark = MarkOfSet(p.set); mark >= 0) RaiseGroundMark(env, mark, p.pos);
+		else SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death, p.scale);
 	}
 	pending.resize(kept);
 }

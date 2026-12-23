@@ -97,8 +97,13 @@ void ResolveScripts(const DeathConfig& c, DeathPlan& plan) {
 	plan.scripts.resize(texts.size());
 	for (const DeathScriptRow& row: c.scripts) {
 		const size_t at = std::find(texts.begin(), texts.end(), std::string_view(row.units)) - texts.begin();
+		int32_t mark = -1;
+		if (row.mark > 0.0f) {
+			mark = static_cast<int32_t>(plan.marks.size());
+			plan.marks.push_back({row.mark, std::max(row.mark_life_s, 0.0f), std::max(row.mark_cut, 0.0f)});
+		}
 		plan.scripts[at].push_back({std::max(row.at_s, 0.0f), std::max(row.every_s, 0.0f), row.box, row.low, row.high, row.scale,
-			SetIndex(plan, row.set), std::max(row.count, 0), row.main});
+			SetIndex(plan, row.set), std::max(row.count, 0), row.main, row.depth, mark});
 	}
 }
 

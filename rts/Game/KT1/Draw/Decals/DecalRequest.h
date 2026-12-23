@@ -182,9 +182,12 @@ struct ScorchStats { uint32_t created = 0, merged = 0, dropped = 0, alive = 0; }
 struct ScorchState {
 	std::vector<ScorchTier> tiers;            // by weapon def id
 	std::vector<uint8_t> parityWeapon;        // by weapon def id: its mark comes as a Parity scorch
-	std::vector<ScorchMark> marks;            // in creation order, with the places of marks that went early
+	// in creation order, with the places of marks that went early; the first `keeps` of them stay for good, under a cap of their own
+	std::vector<ScorchMark> marks;
+	uint32_t keeps = 0;
 	std::vector<CellMark> grid;               // sorted by cell
 	std::vector<std::string> textures;        // of the map's biome
+	std::vector<std::string> craters;         // the same, each with its relief; empty: a crater takes one of `textures`
 	KT1::FxDraw::Random random;
 	int32_t step = -1, made = 0;
 	int32_t span = 1;                         // sim steps this call covers: each has its own share of new marks

@@ -153,3 +153,20 @@ KT1_CASE("FXDEATH-SCRIPT", "rows with one unit list are one script; a unit finds
 	KT1_CHECK(plan.sets[plan.scripts[0][1].set] == "END");
 	KT1_CHECK(plan.scripts[0][1].main && plan.scripts[0][0].count == 3);
 }
+
+KT1_CASE("FXDEATH-SCRIPT-MARK", "a row's crater is resolved with it; a waiting mark is told from a set and from none") {
+	DeathConfig c;
+	DeathScriptRow set{"A", "HIT"}, mark{"A", ""};
+	mark.mark = 20.0f;
+	mark.mark_cut = 1200.0f;
+	mark.depth = 2.0f;
+	c.scripts = {set, mark};
+	DeathPlan plan;
+	ResolveDeathPlan(c, plan);
+	KT1_CHECK(plan.scripts[0][0].mark == -1 && plan.scripts[0][0].depth < 0.0f);     // any depth, unless the row says
+	KT1_CHECK(plan.scripts[0][1].mark == 0 && plan.scripts[0][1].set == -1 && plan.scripts[0][1].depth == 2.0f);
+	KT1_CHECK_EQ(plan.marks.size(), size_t(1));
+	KT1_CHECK(plan.marks[0].width == 20.0f && plan.marks[0].cut == 1200.0f && plan.marks[0].lifeS == 0.0f);
+	KT1_CHECK(MarkOfSet(MarkAsSet(0)) == 0 && MarkOfSet(MarkAsSet(3)) == 3);
+	KT1_CHECK(MarkAsSet(0) != -1 && MarkOfSet(-1) < 0 && MarkOfSet(0) < 0 && MarkOfSet(7) < 0);
+}
