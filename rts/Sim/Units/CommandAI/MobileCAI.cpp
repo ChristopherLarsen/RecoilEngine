@@ -882,6 +882,7 @@ void CMobileCAI::ExecuteGuard(Command& c)
 	constexpr int retaliationTimeout = 40;
 	const bool pushAttackCommand =
 		owner->unitDef->canAttack &&
+		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
 		(guardee->lastAttackFrame + retaliationTimeout > gs->frameNum) &&
 		IsValidTarget(guardee->lastAttacker, nullptr);
 

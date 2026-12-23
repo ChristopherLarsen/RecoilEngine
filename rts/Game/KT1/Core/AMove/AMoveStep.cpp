@@ -98,9 +98,12 @@ namespace {
 		float x = 0, z = 0;
 		w.port.Position(unit, x, z);
 		const float g = GuardRadius(w.port.Facts(unit), w.params);
-		// OR7, PARITY:faf-re CUnitPatrolTask.cpp:827-865: the fire state is not asked: on hold fire the unit turns off, closes in and
-		// stands there; only the shot is barred (CFireWeaponTask.cpp:242)
-		if (g <= 0 || w.port.DrivesOnly(unit)) {
+		// OR7, PARITY:faf-re CUnitPatrolTask.cpp:486-487: the search reads a list that only the guns' own look fills
+		// (CAcquireTargetTask.cpp:576), and on hold fire that look ends before it (:506-512): no enemy is found, armed or not, and the
+		// unit keeps its route. A fight begun before goes on, without a shot, until its target is gone
+		const bool holds = w.port.HoldsFire(unit);
+		if (holds && g > 0 && ModeOf(w, slot) == Mode::Fight && Fight(w, unit, slot, x, z, g)) return;
+		if (g <= 0 || holds) {
 			if (ModeOf(w, slot) != Mode::Route) Drive(w, unit);
 			if (g <= 0) return;
 			AdvanceLeg(w.state.route[slot], x, z);

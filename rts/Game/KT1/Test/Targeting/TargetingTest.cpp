@@ -229,7 +229,7 @@ KT1_RATE_CASE("TGT-LANDED-AIR", "DS-000112: a landed aircraft is a land target: 
 	KT1_CHECK(OrderRefusal(c, 1, 12, false, w) == Refusal::None);   // the player's attack order stands
 }
 
-KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; only one weapon; OR7 PARITY:CUnitPatrolTask.cpp:827-865 the same on hold fire") {
+KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; only one weapon; OR7 the same on hold fire") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
