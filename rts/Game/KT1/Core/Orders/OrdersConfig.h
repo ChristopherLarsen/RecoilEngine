@@ -214,7 +214,7 @@ struct WaypointConfig {
 	float near_radii = 4.0f;             // DESIGN: within this many radii the first time limit applies ...
 	float anywhere_factor = 2.0f;        // DESIGN: ... and this factor of it anywhere
 	float rest_speed_elmo_s = 0.3f;      // DESIGN: slower than this is at rest
-	float rest_s = 1.0f;                 // DESIGN: at rest this long ends the step
+	float rest_s = 3.0f;                 // PARITY (faf-re CAiPathNavigator, read): more than 30 of its ticks without moving end the leg
 	float goal_floor_share = 0.4f;       // DESIGN: the move goal radius is at least this share of the radius ...
 	float goal_share = 0.8f;             // DESIGN: ... times this
 	bool step_all = false;               // DESIGN: mod option ord_step_all (diagnosis): every unit steps to the ordered point

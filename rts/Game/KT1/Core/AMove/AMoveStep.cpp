@@ -171,6 +171,8 @@ namespace {
 		} else if (w.now >= w.state.due[slot] || w.now >= w.state.pickDue[slot]) {
 			if (w.now >= w.state.due[slot])
 				w.state.due[slot] = NextUpkeep(w.state.flags[slot], unit, w.now, w.params.tick);
+			// PARITY (faf-re CAiPathNavigator, read): a unit in state Immobile never counts as stuck
+			if (w.port.HeldByScript(unit)) w.state.arrival[slot].at = w.state.back[slot].at = w.now;
 			Tick(w, unit, 0);
 			if (AtGoal(w, unit) && !w.port.WaitsForFormation(unit)) {
 				const uint32_t tag = w.state.tag[slot];

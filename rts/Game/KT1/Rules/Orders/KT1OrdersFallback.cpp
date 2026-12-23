@@ -86,6 +86,7 @@ Fallback OnFallback(const CUnit* u, const Command& c) {
 		f.orderedX = rec.x; f.orderedZ = rec.z;
 	}
 	f.radius = RadiusOf(*s, u->id, f.hasAdvance);
+	f.held = u->kt1MotionLock;
 	f.now = gs->frameNum;
 	const CO::WaypointAnswer a = CO::RunWaypoint(s->waypointStep[slot], f, waypoint);
 	if (a.setGoal) Internal::SetMoveGoal(u->id, c.GetParam(0), c.GetParam(1), c.GetParam(INDEX_Z), a.goalRadius);

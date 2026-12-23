@@ -42,7 +42,7 @@ WaypointParams MakeWaypointParams(const OrdersConfig& c) {
 	p.nearRadii = c.waypoint.near_radii;
 	p.anywhereFactor = c.waypoint.anywhere_factor;
 	p.restSpeed = c.waypoint.rest_speed_elmo_s / sps;       // Lua: vx * vx + vz * vz < 1e-4 (0.01 elmo per frame at 30)
-	p.restSteps = c.waypoint.rest_s * sps;                  // Lua: w.still > FPS
+	p.restSteps = c.waypoint.rest_s * sps;
 	p.goalFloorShare = c.waypoint.goal_floor_share;
 	p.goalShare = c.waypoint.goal_share;
 	p.same = GOAL_CELL_EPS;
@@ -89,6 +89,12 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 		a.goalRadius = (f.hasAdvance || p.stepAll) ? R : std::max(R - f.offset, R * p.goalFloorShare) * p.goalShare;
 	}
 	const float dist = std::sqrt(d2);
+	// PARITY (faf-re CAiPathNavigator, read): a unit in state Immobile never counts as stuck. Both clocks start when it is let go.
+	if (f.held) {
+		if (w.hasBest) w.bestAt = f.now;
+		w.still = NO_STEP;
+		return a;
+	}
 	if (!w.hasBest || dist < w.best - p.progress) {
 		w.hasBest = true;
 		w.best = dist;
@@ -101,14 +107,14 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 		return a;
 	}
 	if (f.vx * f.vx + f.vz * f.vz < p.restSpeed * p.restSpeed) {
-		w.still = w.still + 1;
-		if (static_cast<float>(w.still) > p.restSteps) {
+		if (w.still == NO_STEP) w.still = f.now;
+		if (static_cast<float>(f.now - w.still) > p.restSteps) {
 			w = WaypointStep{};
 			a.finished = true;
 			return a;
 		}
 	} else {
-		w.still = 0;
+		w.still = NO_STEP;
 	}
 	return a;
 }

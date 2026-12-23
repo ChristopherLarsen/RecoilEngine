@@ -39,7 +39,7 @@ struct WaypointParams {
 	float nearRadii = 0;
 	float anywhereFactor = 0;
 	float restSpeed = 0;             // elmos per step
-	float restSteps = 0;             // calls at rest, in steps
+	float restSteps = 0;             // steps at rest
 	float goalFloorShare = 0;
 	float goalShare = 0;
 	float same = 0;                  // elmos: a goal-cell record matches within this
@@ -60,6 +60,7 @@ struct WaypointFacts {
 	float offset = 0;                // between the stopping point and the ordered point
 	float radius = 0;                // the def's advance radius, else the arrival radius
 	bool hasAdvance = false;         // the def has its own advance radius
+	bool held = false;               // its own script holds it still (legs coming out, a gun unpacked)
 	Step now = NO_STEP;
 };
 struct WaypointAnswer {
