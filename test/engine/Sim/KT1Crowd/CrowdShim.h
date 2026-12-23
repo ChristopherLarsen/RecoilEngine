@@ -1,0 +1,60 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The little of the engine that the functions cut from QuadField.cpp and SupComGroundMoveType.cpp use
+// (testCrowdQuadField.cpp, testCrowdGap.cpp).
+
+#ifndef KT1_TEST_CROWD_SHIM_H
+#define KT1_TEST_CROWD_SHIM_H
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <random>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Move/CrowdCache.h"
+
+#define RECOIL_DETAILED_TRACY_ZONE
+#define LOG(...) ((void) 0)
+#define LOG_L(...) ((void) 0)
+
+constexpr int SQUARE_SIZE = 8;
+
+struct float3 {
+	float x = 0.0f, y = 0.0f, z = 0.0f;
+	float3() = default;
+	float3(float x, float y, float z): x(x), y(y), z(z) {}
+	float3 operator + (const float3& o) const { return {x + o.x, y + o.y, z + o.z}; }
+	float3 operator - (const float3& o) const { return {x - o.x, y - o.y, z - o.z}; }
+	float3 operator + (float f) const { return {x + f, y + f, z + f}; }
+	float3 operator - (float f) const { return {x - f, y - f, z - f}; }
+	float3 operator * (float f) const { return {x * f, y * f, z * f}; }
+	float dot(const float3& o) const { return x * o.x + y * o.y + z * o.z; }
+	float SqLength2D() const { return x * x + z * z; }
+	float SqDistance2D(const float3& o) const { return (*this - o).SqLength2D(); }
+	float SqDistance(const float3& o) const { return (*this - o).dot(*this - o); }
+	void AssertNaNs() const {}
+	void ClampInBounds() { x = std::clamp(x, 0.0f, 4095.0f); z = std::clamp(z, 0.0f, 4095.0f); }
+};
+
+struct int2 {
+	int x, y;
+	int2(int x, int y): x(x), y(y) {}
+};
+
+namespace math {
+	inline float fabs(float f) { return std::fabs(f); }
+	inline float ceil(float f) { return std::ceil(f); }
+}
+
+// the same numbers with every standard library
+struct Dice {
+	std::mt19937 engine;
+	explicit Dice(unsigned seed): engine(seed) {}
+	unsigned Roll(unsigned n) { return engine() % n; }
+	float In(float low, float high) { return low + (high - low) * (float(engine() >> 8) / float(1 << 24)); }
+};
+
+#endif
