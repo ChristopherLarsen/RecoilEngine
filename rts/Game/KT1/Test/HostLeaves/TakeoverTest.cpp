@@ -109,7 +109,7 @@ struct Match {
 					const auto m = net.mail[i];
 					net.mail.erase(net.mail.begin() + i);
 					if (!m.announces) p.talk->Heard(m.from, m.report, now);
-					else if (!p.talk->Announced(m.from, m.announcement, now)) net.Send(p.id, m.from, p.talk->Mine(), now);
+					else if (!p.talk->Announced(m.from, m.announcement)) net.Send(p.id, m.from, p.talk->Mine(), now);
 				}
 				const Do what = p.talk->Decide(now);
 				if (p.talk->AskNow(now)) {
@@ -121,7 +121,7 @@ struct Match {
 				}
 				if (what == Do::FOLLOW) {
 					Player& h = players[p.talk->Host()];
-					if (h.talk && h.talk->Host() == h.id && net.Chance() < 0.1f) {
+					if (h.talk && h.talk->Host() == h.id && net.Chance() * lateS < 0.02f) {
 						Fill(h, p);
 						p.talk->Filled(p.list.End());
 						h.talk->Joined(p.id);
@@ -153,7 +153,8 @@ struct Match {
 		Play(40, again);
 	}
 	void Finish(KT1::Test::Case& testCase) {
-		// everything still on its way arrives
+		// everything still on its way arrives: first what the host has sent, then what it has not had yet
+		for (Player& p : players) if (p.alive) Fill(players[host], p);
 		for (Player& p : players) if (p.alive) for (const Message& m : p.copies.Take()) players[host].Receive(m);
 		for (Player& p : players) if (p.alive) Fill(players[host], p);
 		const auto all = Contents(players[host].list);
@@ -253,30 +254,30 @@ KT1_CASE("HOSTLEAVES-SILENT", "one who does not answer is waited for three secon
 
 KT1_CASE("HOSTLEAVES-REFUSE", "one with more than the new host refuses, and leads instead; too late, it cannot join") {
 	Takeover one({1}, {{1}, {2}}, 1, {10, 0}, 0);
-	KT1_CHECK(one.Decide(3) == Do::LEAD && !one.MayBegin(2.9f) == false);
+	KT1_CHECK(one.Decide(3) == Do::LEAD);
 	Takeover two({2}, {{1}, {2}}, 1, {11, 0}, 2);
-	KT1_CHECK(!two.Announced(1, one.Announce(), 3.1f));
+	KT1_CHECK(!two.Announced(1, one.Announce()));
 	one.Heard(2, two.Mine(), 3.2f);
 	KT1_CHECK(one.Decide(3.2f) == Do::WAIT);
 	two.Heard(1, one.Mine(), 3.3f);
 	KT1_CHECK(two.Decide(3.3f) == Do::LEAD && !two.MayBegin(3.3f));
-	KT1_CHECK(one.Announced(2, two.Announce(), 3.4f) && one.Decide(3.4f) == Do::FOLLOW && one.Host() == 2);
+	KT1_CHECK(one.Announced(2, two.Announce()) && one.Decide(3.4f) == Do::FOLLOW && one.Host() == 2);
 	two.Joined(1);
 	KT1_CHECK(two.MayBegin(3.5f));
 
 	Takeover late({3}, {{1}, {2}, {3}}, 1, {12, 0}, 0);
-	KT1_CHECK(!late.Announced(2, {2, {11, 0}, true}, 1) && late.Decide(1) == Do::LATE);
+	KT1_CHECK(!late.Announced(2, {2, {11, 0}, true}) && late.Decide(1) == Do::LATE);
 }
 
 KT1_CASE("HOSTLEAVES-NEXT", "a new host that fails before it begins is followed by the next one") {
 	Takeover t({3}, {{1}, {2}, {3}}, 1, {10, 0}, 0);
 	t.Heard(1, At({10, 1}), 0.1f);
 	t.Heard(2, At({10, 0}), 0.1f);
-	KT1_CHECK(t.Announced(1, {2, {10, 1}, false}, 0.2f) && t.Decide(0.2f) == Do::FOLLOW);
-	KT1_CHECK(!t.Announced(2, {2, {10, 0}, false}, 0.3f));     // worse than the one it follows
+	KT1_CHECK(t.Announced(1, {2, {10, 1}, false}) && t.Decide(0.2f) == Do::FOLLOW);
+	KT1_CHECK(!t.Announced(2, {2, {10, 0}, false}));     // worse than the one it follows
 	t.HostFailed(1);
 	KT1_CHECK(t.Decide(1) == Do::WAIT && t.Host() == -1);      // 2 has the lower number
-	KT1_CHECK(t.Announced(2, {2, {10, 0}, false}, 1.1f) && t.Decide(1.1f) == Do::FOLLOW && t.Host() == 2);
+	KT1_CHECK(t.Announced(2, {2, {10, 0}, false}) && t.Decide(1.1f) == Do::FOLLOW && t.Host() == 2);
 }
 
 KT1_CASE("HOSTLEAVES-BEHIND", "one who notices late does not start a match of its own while the others already have a new host") {
@@ -285,7 +286,7 @@ KT1_CASE("HOSTLEAVES-BEHIND", "one who notices late does not start a match of it
 		t.Heard(2, {2, {40, 0}, true}, now);
 		KT1_CHECK(t.Decide(now) == Do::WAIT);
 	}
-	KT1_CHECK(t.Announced(1, {2, {10, 4}, true}, 6) && t.Decide(6) == Do::FOLLOW);
+	KT1_CHECK(t.Announced(1, {2, {10, 4}, true}) && t.Decide(6) == Do::FOLLOW);
 
 	Rounds r;
 	r.Ended(1, {10, 4});

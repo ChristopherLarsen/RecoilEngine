@@ -99,7 +99,7 @@ public:
 
 	// Someone says it is the new host. False: this player does not accept it and answers with its report (Mine). True is not yet a
 	// place in the match: the new host checks this player's position again when it connects (Rounds).
-	bool Announced(int32_t from, const Announcement& a, double now) {
+	bool Announced(int32_t from, const Announcement& a) {
 		const auto it = members.find(from);
 		if (it == members.end() || a.round <= round || begun) return false;
 		if (self.at > a.at) {
