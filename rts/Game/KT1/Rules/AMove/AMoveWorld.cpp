@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Lua/LuaRulesParams.h"
+#include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -159,6 +160,11 @@ Core::MatchStart::NoRush EnginePort::PickArea(UnitId unit) {
 bool EnginePort::UnderWater(UnitId unit) {
 	const CUnit* u = U(unit);
 	return u != nullptr && CWeapon::TargetUnderWater(u->pos, SWeaponTarget(u));
+}
+
+bool EnginePort::Wall(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && SupComTargeting::IsWall(u);
 }
 
 CA::Sight EnginePort::SightOf(int32_t ally, UnitId enemy) {

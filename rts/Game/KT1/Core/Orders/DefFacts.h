@@ -47,7 +47,6 @@ enum class DefFlag : uint32_t {
 	UnloadPaced,       // customParams spc_unload_interval over 0: riders go one at a time, that far apart (DESIGN)
 	PatrolHelper,      // looks for work along a patrol or attack-move: the def takes a player's reclaim order (OR9a)
 	Chief,             // a commander or support commander, by its target class: no such work on a plain attack-move
-	Wall,              // no unit picks it by itself (PARITY:CAiAttackerImpl.cpp:881 BENIGN); an attack order takes it
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 

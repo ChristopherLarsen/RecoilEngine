@@ -220,9 +220,9 @@ KT1_RATE_CASE("AM-WALL", "PARITY:CAiAttackerImpl.cpp:881 BENIGN: a wall is passe
 	for (const bool enemy : {false, true}) {
 		Run run;
 		run.world.Add(1, 0, 0, Soldier());
-		run.world.Add(2, 100, 0, Worker(), 1).def.Set(Ord::DefFlag::Wall, true);
+		run.world.Add(2, 100, 0, Worker(), 1).wall = true;
 		Body& contact = run.world.Add(3, 120, 0, Worker(), 1);
-		contact.def.Set(Ord::DefFlag::Wall, true);
+		contact.wall = true;
 		contact.seen = false;
 		contact.radar = Sight::Blip;
 		if (enemy) run.world.Add(4, 200, 0, Soldier(), 1);
@@ -233,7 +233,7 @@ KT1_RATE_CASE("AM-WALL", "PARITY:CAiAttackerImpl.cpp:881 BENIGN: a wall is passe
 	}
 	Run escort;                                   // a mobile shield halts for any other enemy, not for a wall
 	escort.world.Add(1, 0, 0, Escort());
-	escort.world.Add(2, 100, 0, Worker(), 1).def.Set(Ord::DefFlag::Wall, true);
+	escort.world.Add(2, 100, 0, Worker(), 1).wall = true;
 	escort.Start(1, 1000, 0);
 	escort.Step();
 	KT1_CHECK(escort.ModeOf(1) == Mode::Route);

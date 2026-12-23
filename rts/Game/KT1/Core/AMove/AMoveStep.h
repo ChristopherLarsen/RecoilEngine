@@ -80,6 +80,7 @@ public:
 	virtual void Seen(int32_t ally, std::vector<SeenUnit>& out) = 0;      // the enemies whose SightOf is not None, ascending id
 	virtual Sight SightOf(int32_t ally, UnitId enemy) = 0;
 	virtual bool UnderWater(UnitId /*unit*/) { return false; }          // on the sub or sea bed layer
+	virtual bool Wall(UnitId /*unit*/) { return false; }                // no unit picks it by itself
 	virtual MatchStart::NoRush PickArea(UnitId /*unit*/) { return {}; }      // DS-000268: its army's no-rush circle while one runs
 
 	// the builder step's search, within `radius` of (x, z)

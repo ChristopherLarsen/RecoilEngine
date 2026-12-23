@@ -18,7 +18,6 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/Check.h"
-#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/CategoryHandler.h"
@@ -91,8 +90,6 @@ bool IsNaval(const UnitDef& ud) {
 
 void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
 	const bool command = Is(ud, "command_unit", "1");
-	const std::string* code = Param(ud.customParams, "eco_code");
-	d.Set(DefFlag::Wall, MatchFacts::Wall(ud.name, code != nullptr ? *code : std::string()));
 	d.Set(DefFlag::CanMove, ud.canmove);
 	d.Set(DefFlag::CanFly, ud.canfly);
 	d.Set(DefFlag::Building, ud.IsBuildingUnit());

@@ -89,7 +89,7 @@ namespace {
 		UnitId harmless = Orders::NO_UNIT;
 		float best = 0;
 		for (const UnitId e : w.scratch.strip) {
-			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Facts(e).Has(Orders::DefFlag::Wall) || (!escort && w.port.Facts(e).Armed())) continue;
+			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Wall(e) || (!escort && w.port.Facts(e).Armed())) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
