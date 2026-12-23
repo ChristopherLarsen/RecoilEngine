@@ -334,6 +334,7 @@ struct ShotRecipe {
 	PuffStream puffs;                 // pool empty: none
 	std::vector<PuffStream> extra_puffs;   // DATA
 	std::vector<Burst> enter_water;   // DATA
+	std::vector<Burst> exit_water;    // DATA: where the shot comes up out of the water
 	PrimPart prim;
 	MeshPart mesh;
 	BodyPart body;
@@ -374,6 +375,7 @@ struct ShotRecipe {
 		s.Object("puffs", [&](auto& o) { puffs.Describe(o); });
 		s.List("extra_puffs", extra_puffs, [](auto& o, PuffStream& p) { p.Describe(o); });
 		s.List("enter_water", enter_water, [](auto& o, Burst& b) { b.Describe(o); });
+		s.List("exit_water", exit_water, [](auto& o, Burst& b) { b.Describe(o); });
 		s.Object("prim", [&](auto& o) { prim.Describe(o); });
 		s.Object("mesh", [&](auto& o) { mesh.Describe(o); });
 		s.Object("body", [&](auto& o) { body.Describe(o); });

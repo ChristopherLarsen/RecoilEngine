@@ -112,6 +112,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	if (enemy) ++stats.enemySeen;
 	const Vec3 at = PointOf(m);
 	Set(flags, CROSSED, t.pos[slot].y > 0.0f && at.y <= 0.0f);
+	Set(flags, SURFACED, t.pos[slot].y <= 0.0f && at.y > 0.0f);
 	t.pos[slot] = at;
 	t.vel[slot] = m.vel;
 	t.drawFrom[slot] = m.preFramePos;
