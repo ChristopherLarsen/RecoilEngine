@@ -98,6 +98,8 @@ public:
 	const std::optional<Table>& Known() const { return table; }
 	int32_t Me() const { return me; }
 	int32_t Left() const { return left; }              // the host that is gone, after LEAD
+	float PausedFor(float now) const { return now - pausedAt; }        // since the last pause began or ended
+	std::size_t OrdersDropped() const { return copies.Dropped(); }     // too many waited: a new host will never get these
 	Gone Why() const { return why; }
 	std::optional<Memory> ToRemember(const std::string& name);   // when it has changed
 
@@ -113,6 +115,7 @@ private:
 	void Open(const Address& from, const Letter& l, float now);
 	void Reported(const Letter& l, float now);
 	void Announced(const Letter& l, float now);
+	void ShowSelf(int32_t to, int32_t itsRound);
 	void Post(int32_t to, Letter l);
 	void PostAll(const Letter& l);
 	Letter Mine(bool hears) const;
@@ -136,7 +139,7 @@ private:
 	std::map<int32_t, Address> learned;      // where the others' letters come from
 	std::optional<Takeover> takeover;
 	std::optional<float> joining;           // since when this player waits for the new host's table
-	float announcedAt = 0, letterAt = -1e9f, votedAt = -1e9f, soughtAt = -1e9f;
+	float announcedAt = 0, followedSince = 0, pausedAt = 0, letterAt = -1e9f, votedAt = -1e9f, soughtAt = -1e9f;
 	bool begunThere = false, joinHeard = false, hostBack = false, ownLineBroken = false;
 	bool voted = false, again = false, sameHost = false, hosting = false, fresh = false, over = false, lost = false, toRemember = false, redirect = false;
 	std::optional<Memory> seeking;
@@ -144,6 +147,18 @@ private:
 	std::vector<Mailed> inbox;
 	std::vector<Out> out;
 };
+
+// For the new server: a place in the match, as it stands when somebody says "I am player `id`" (Join). Every player knows the match's
+// key and all the numbers, so that alone gives nobody a place: its owner must have left it, or fallen silent, or it is the owner's address.
+struct Seat {
+	bool waiting = false;   // its owner has not come over from the old host yet
+	bool open = false;      // nobody is connected there
+	float quietS = 0;       // seconds since anything came from the one who is
+	Address at;
+};
+inline bool MayTake(const Seat& seat, const Address& from) {
+	return seat.waiting || seat.open || seat.quietS >= QUIET_S || (from.Known() && seat.at == from);
+}
 
 // For the new server: f(message) for each of `messages` that a player who has played up to `from` still misses. The rule of
 // Journal::After, for a list kept in another form: bytes(message) gives the bytes. False: `from` is no place in it.

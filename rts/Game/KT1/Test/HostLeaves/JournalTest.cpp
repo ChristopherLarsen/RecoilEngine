@@ -82,6 +82,19 @@ KT1_CASE("HOSTLEAVES-SIZE", "an hour without orders takes well under a megabyte"
 	KT1_CHECK_MSG(j.Size() < 600000, std::to_string(j.Size()));
 }
 
+KT1_CASE("HOSTLEAVES-LONG", "messages of 40 kilobytes take hardly more room than their bytes, and come out alike") {
+	Journal j;
+	std::vector<Message> all;
+	for (int i = 0; i < 200; ++i) for (const std::size_t size : {std::size_t(40000), std::size_t(9)}) {
+		all.push_back(Message(size, static_cast<uint8_t>(i)));
+		all.back()[0] = Type::LUAMSG;
+		j.Add(all.back());
+	}
+	KT1_CHECK_MSG(j.Size() < 8100000, std::to_string(j.Size()));
+	bool found = false;
+	KT1_CHECK(Rest(j, Position{}, &found) == all && found);
+}
+
 KT1_CASE("HOSTLEAVES-COPIES", "an order is kept until it comes back; two that are alike are two") {
 	OrderCopies c;
 	c.Sent(Order(1, 7));
@@ -98,4 +111,6 @@ KT1_CASE("HOSTLEAVES-COPIES", "an order is kept until it comes back; two that ar
 	for (const Message& m : left) c.Sent(m);      // sent to the new host
 	c.Came(Order(1, 9));                          // it refused the 7
 	KT1_CHECK_EQ(c.Waiting(), std::size_t(0));
+	for (int i = 0; i < 4100; ++i) c.Sent(Order(1, i));
+	KT1_CHECK(c.Waiting() == 4096 && c.Dropped() == 4);   // never without a trace
 }

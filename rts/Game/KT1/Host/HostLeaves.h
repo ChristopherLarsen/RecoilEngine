@@ -11,8 +11,10 @@
 #ifndef KT1_HOST_HOSTLEAVES_H
 #define KT1_HOST_HOSTLEAVES_H
 
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 class CGameServer;
 class CNetProtocol;
@@ -21,6 +23,11 @@ namespace netcode {
 	class CConnection;
 	class RawPacket;
 	class UDPListener;
+}
+
+namespace KT1::Core::HostLeaves {
+	class MatchState;
+	struct Table;
 }
 
 namespace KT1::HostLeaves {
@@ -59,6 +66,8 @@ struct Door {
 
 private:
 	static void TakeOver(CGameServer& s);
+	static void TakeRules(CGameServer& s, const Core::HostLeaves::Table& t, const Core::HostLeaves::MatchState& m);
+	static std::vector<uint8_t> Table(const CGameServer& s);
 };
 
 #else   // the dedicated server links no KT1 source; its players have no list to go on from, and lose the match with it as before

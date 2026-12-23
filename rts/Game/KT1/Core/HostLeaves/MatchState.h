@@ -34,7 +34,12 @@ public:
 		switch (m[0]) {
 			case PLAYERNAME: if (Player(m, 2)) Here(players[m[2]], true); break;
 			case PLAYERLEFT: if (Player(m, 1)) Here(players[m[1]], false); break;
-			case PAUSE: if (m.size() > 2) { paused = m[2] != 0; pausedBy = m[1]; } break;
+			case PAUSE:
+				if (m.size() <= 2) break;
+				if (m[2] != 0 && !paused && std::count_if(players.begin(), players.end(), [](const PlayerState& p) { return !p.watches && p.here; }) > 1) ++pauses[m[1]];
+				paused = m[2] != 0;
+				pausedBy = m[1];
+				break;
 			case USER_SPEED: Float(m, 2, userSpeed); break;
 			case INTERNAL_SPEED: Float(m, 1, innerSpeed); break;
 			case TEAM: if (m.size() > 4 && Player(m, 1)) TeamMessage(m[1], m[2], m[3], m[4]); break;
@@ -60,6 +65,16 @@ public:
 	float userSpeed, innerSpeed;
 	bool paused = false;
 	int32_t pausedBy = -1;
+	std::map<int32_t, int> pauses;                // how many each player has made; alone in the match they do not count (MatchGuard::Pauses)
+
+	// The new host's own game says that this team is dead. The list says so only of a team that a player played, and not when the
+	// first host died just then. True: the list does not have it yet, so it must be told once more.
+	bool Died(int32_t team) {
+		if (team < 0 || static_cast<std::size_t>(team) >= teams.size()) return false;
+		const bool news = PlayersOf(team) > 0;
+		TeamMessage(0, TEAM_DIED, static_cast<uint8_t>(team), 0);
+		return news;
+	}
 
 private:
 	// the numbers of Net/Protocol/NetMessageTypes.h and ExternalAI/SkirmishAIBase.h, and the bytes of CREATE_NEWPLAYER, whose length

@@ -95,12 +95,17 @@ struct Person {
 	Address at;               // known only while the player is here, and never the host's own
 	std::string name;
 	Secret password{};
+	uint8_t barred = 0;       // Barred: what the host has forbidden this player
 };
+namespace Barred { constexpr uint8_t CHAT = 1, DRAW = 2, COMPUTER_PLAYERS = 4; }
+// what the host has switched in the running match and tells nobody, or only the players' games
+namespace Switched { constexpr uint8_t NO_PAUSE = 1, NO_HELPERS = 2, NO_WATCHERS_DRAW = 4; }
 
 // What every player must know before the host is gone. The host sends it when a player comes, and after every change.
 struct Table {
 	uint64_t key = 0;         // of this match: a datagram without it is not ours
 	int32_t round = 1, host = 0;
+	uint8_t switched = 0;     // Switched
 	std::vector<std::pair<int32_t, Position>> ends;   // where the lists of the earlier hosts ended (Rounds)
 	std::vector<Person> people;
 	const Person* Find(int32_t id) const {
@@ -133,23 +138,23 @@ inline std::optional<std::pair<Line, Bytes>> FromTheLine(Bytes m) {
 
 inline std::vector<uint8_t> Pack(const Table& t) {
 	Writer w;
-	w.Put(t.key).Put(t.round).Put(t.host).Put(static_cast<uint8_t>(t.ends.size()));
+	w.Put(t.key).Put(t.round).Put(t.host).Put(t.switched).Put(static_cast<uint8_t>(t.ends.size()));
 	for (const auto& [round, at] : t.ends) w.Put(round).Put(at);
 	w.Put(static_cast<uint8_t>(t.people.size()));
 	for (const Person& p : t.people)
-		w.Put(p.id).Put(static_cast<uint8_t>(p.plays)).Put(static_cast<uint8_t>(p.here)).Put(p.at.ip).Put(p.at.port).Put(p.name).Put(p.password);
+		w.Put(p.id).Put(static_cast<uint8_t>(p.plays)).Put(static_cast<uint8_t>(p.here)).Put(p.at.ip).Put(p.at.port).Put(p.name).Put(p.password).Put(p.barred);
 	return std::move(w.out);
 }
 inline std::optional<Table> TableOf(Bytes body) {
 	Reader r(body);
 	Table t;
 	uint8_t count = 0;
-	r.Get(t.key).Get(t.round).Get(t.host).Get(count);
+	r.Get(t.key).Get(t.round).Get(t.host).Get(t.switched).Get(count);
 	for (; count > 0 && r.Good(); --count) { auto& [round, at] = t.ends.emplace_back(); r.Get(round).Get(at); }
 	r.Get(count);
 	for (; count > 0 && r.Good(); --count) {
 		Person& p = t.people.emplace_back();
-		r.Get(p.id).Get(p.plays).Get(p.here).Get(p.at.ip).Get(p.at.port).Get(p.name).Get(p.password);
+		r.Get(p.id).Get(p.plays).Get(p.here).Get(p.at.ip).Get(p.at.port).Get(p.name).Get(p.password).Get(p.barred);
 	}
 	return r.Good() ? std::optional(std::move(t)) : std::nullopt;
 }

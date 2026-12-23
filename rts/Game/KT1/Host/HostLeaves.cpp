@@ -36,6 +36,8 @@
 #include "Net/Protocol/BaseNetProtocol.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Team.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/GlobalConfig.h"
@@ -62,6 +64,7 @@ struct State {
 	spring_time since = spring_gettime();
 	Packet gameData;                   // the match's setup, as the first host sent it
 	unsigned received = 0;
+	std::size_t dropped = 0;           // orders that waited too long, as told in the log
 	bool ruled = false, halted = false, failed = false;
 	float Now() const { return (spring_gettime() - since).toSecsf(); }
 };
@@ -161,10 +164,12 @@ Packet Client::Next(netcode::CConnection& line) {
 bool Client::Halted() { return state != nullptr && state->line.Halted(); }
 bool Client::Sent(const netcode::RawPacket& message) { return state == nullptr || state->line.Sent(Of(message), state->Now()); }
 float Client::Silence(int player) {
+	if (clientNet == nullptr) return 0;
 	const std::lock_guard<spring::spinlock> guard(clientNet->serverConnMutex);
 	return state == nullptr ? 0 : state->line.Silence(player, state->Now());
 }
 void Client::Decided() {
+	if (clientNet == nullptr) return;
 	const std::lock_guard<spring::spinlock> guard(clientNet->serverConnMutex);
 	if (state != nullptr) state->line.Over();
 }
@@ -193,6 +198,10 @@ void Client::Update(CNetProtocol& net, bool main) {
 	}
 	const auto what = s.line.Update(now, main);
 	Watch(s);
+	if (const std::size_t n = s.line.OrdersDropped(); n != s.dropped) {
+		if (s.dropped == 0) LOG_L(L_WARNING, "[HOSTLEAVES] too many orders wait for the host's answer: a new host would not get the oldest");
+		s.dropped = n;
+	}
 	const Mail mail = s.line.Mail();
 	if (hosted) {
 		const std::lock_guard<spring::mutex> guard(mailbox.lock);
@@ -313,11 +322,11 @@ bool Here(const GameParticipant& p) {
 	return p.clientLink != nullptr && (p.myState == GameParticipant::CONNECTED || p.myState == GameParticipant::INGAME);
 }
 
-HL::Table TableOf(const std::vector<GameParticipant>& players, unsigned host) {
-	HL::Table t{house.key, house.round, static_cast<int32_t>(host), house.ends, {}};
+HL::Table TableOf(const std::vector<GameParticipant>& players, unsigned host, uint8_t switched, const std::vector<uint8_t>& barred) {
+	HL::Table t{house.key, house.round, static_cast<int32_t>(host), switched, house.ends, {}};
 	for (const GameParticipant& p : players) {
 		if (p.isFromDemo) continue;
-		HL::Person q{p.id, !p.spectator, Here(p), {}, p.name, {}};
+		HL::Person q{p.id, !p.spectator, Here(p), {}, p.name, {}, barred[p.id]};
 		if (const auto it = house.waiting.find(p.id); it != house.waiting.end()) {
 			q.here = true;
 			q.at = it->second;
@@ -330,6 +339,13 @@ HL::Table TableOf(const std::vector<GameParticipant>& players, unsigned host) {
 	return t;
 }
 Packet TablePacket(const Raw& table) { return PacketOf(HL::OnTheLine(HL::Line::TABLE, table)); }
+
+// how the place that a player asks for stands, HL::MayTake
+HL::Seat SeatOf(const GameParticipant& p) {
+	const auto* line = dynamic_cast<const netcode::UDPConnection*>(p.clientLink.get());
+	const bool taken = Here(p) && line != nullptr;
+	return {house.waiting.contains(p.id), !taken, taken ? line->GetQuietSeconds() : 0, taken ? AddressOf(line->GetEndpoint()) : Address{}};
+}
 
 using Machines = std::vector<std::pair<bool, GameSkirmishAI>>;
 
@@ -402,10 +418,42 @@ void Door::Begin(CGameServer& s) {
 	house.key = (static_cast<uint64_t>(random()) << HALF) | random();
 }
 
+// the table for the players, as it is now
+HL::Raw Door::Table(const CGameServer& s) {
+	std::vector<uint8_t> barred(s.players.size(), 0);
+	for (std::size_t i = 0; i < std::min(barred.size(), s.chatMutedFlags.size()); ++i)
+		barred[i] = (s.chatMutedFlags[i].first ? HL::Barred::CHAT : 0) | (s.chatMutedFlags[i].second ? HL::Barred::DRAW : 0) | (s.aiControlFlags[i] ? HL::Barred::COMPUTER_PLAYERS : 0);
+	const uint8_t switched = (s.gamePausable ? 0 : HL::Switched::NO_PAUSE) | (s.noHelperAIs ? HL::Switched::NO_HELPERS : 0) | (s.allowSpecDraw ? 0 : HL::Switched::NO_WATCHERS_DRAW);
+	return HL::Pack(TableOf(s.players, s.localClientNumber, switched, barred));
+}
+
+// what the first host had set by hand, and the pauses so far
+void Door::TakeRules(CGameServer& s, const HL::Table& t, const HL::MatchState& m) {
+	for (const HL::Person& p : t.people) {
+		if (p.id < 0 || static_cast<std::size_t>(p.id) >= s.chatMutedFlags.size()) continue;
+		s.chatMutedFlags[p.id] = {(p.barred & HL::Barred::CHAT) != 0, (p.barred & HL::Barred::DRAW) != 0};
+		s.aiControlFlags[p.id] = (p.barred & HL::Barred::COMPUTER_PLAYERS) != 0;
+	}
+	s.gamePausable = (t.switched & HL::Switched::NO_PAUSE) == 0;
+	s.noHelperAIs = (t.switched & HL::Switched::NO_HELPERS) != 0;
+	s.allowSpecDraw = (t.switched & HL::Switched::NO_WATCHERS_DRAW) == 0;
+	for (const auto& [player, made] : m.pauses) s.playerPauses.made[player] = made;
+	s.isPaused = m.paused;
+	s.pauseOwner.Set(m.pausedBy, m.paused);
+	s.pauseOwner.since = spring_gettime().toSecs<double>() - taking->from->line.PausedFor(taking->from->Now());   // KT1 lint: allow double the server's clock
+	if (s.minUserSpeed == s.maxUserSpeed) s.minUserSpeed = s.maxUserSpeed = m.userSpeed;   // the first host had moved both (HostControlsRate)
+	s.userSpeedFactor = m.userSpeed;
+	s.internalSpeed = m.innerSpeed;
+	s.cheating = gs->cheatEnabled;
+}
+
 void Door::TakeOver(CGameServer& s) {
 	const HL::HostLine& line = taking->from->line;
 	const HL::Journal& list = line.List();
-	const HL::MatchState m = Replay(s.players, s.teams, s.skirmishAIs, list);
+	HL::MatchState m = Replay(s.players, s.teams, s.skirmishAIs, list);
+	std::vector<int> died;       // told once more: what the first host was told of them is lost
+	for (int team = 0; !line.Fresh() && team < static_cast<int>(s.teams.size()); ++team)
+		if (teamHandler.IsValidTeam(team) && teamHandler.Team(team)->isDead && m.Died(team)) died.push_back(team);
 	const int me = line.Me(), left = line.Left();
 	const bool begun = list.End().Begun();
 	house.key = line.Known()->key;
@@ -422,13 +470,7 @@ void Door::TakeOver(CGameServer& s) {
 	s.gameHasStarted = begun;
 	s.generatedGameID = true;
 	s.canReconnect = true;       // the list is kept: whoever comes late gets it
-	s.isPaused = m.paused;
-	s.pauseOwner.Set(m.pausedBy, m.paused);
-	s.pauseOwner.since = spring_gettime().toSecs<double>();   // KT1 lint: allow double the server's clock
-	if (s.minUserSpeed == s.maxUserSpeed) s.minUserSpeed = s.maxUserSpeed = m.userSpeed;   // the first host had moved both (HostControlsRate)
-	s.userSpeedFactor = m.userSpeed;
-	s.internalSpeed = m.innerSpeed;
-	s.cheating = gs->cheatEnabled;
+	TakeRules(s, *line.Known(), m);
 	s.refClientVersion = {s.players[me].name, taking->from->version};
 	list.After({}, [&](HL::Bytes b) {
 		s.packetCache.push_back(PacketOf(b));
@@ -444,6 +486,7 @@ void Door::TakeOver(CGameServer& s) {
 
 	const uint8_t reason = line.Why() == HL::Gone::LEFT ? WENT : line.Why() == HL::Gone::VOTED ? THROWN_OUT : LOST;
 	if (!m.players[left].gone) s.Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(static_cast<uint8_t>(left), reason));   // it may have said so itself
+	for (const int team : died) s.Broadcast(CBaseNetProtocol::Get().SendTeamDied(static_cast<uint8_t>(me), static_cast<uint8_t>(team)));
 	s.ResumeIfPauser(left);
 	s.Message(spring::format("%s has left: %s is the host now", s.players[left].name.c_str(), s.players[me].name.c_str()));
 	// as CGameServer::StartGame: armies count as left only once the match runs, so who left before that leaves again then
@@ -478,7 +521,7 @@ void Door::Update(CGameServer& s) {
 	}
 	if ((now - house.looked).toSecsf() < TABLE_S) return;
 	house.looked = now;
-	const Raw table = HL::Pack(TableOf(s.players, s.localClientNumber));
+	const Raw table = Table(s);
 	const bool news = table != house.table;
 	house.table = table;
 	Packet packet;
@@ -498,11 +541,12 @@ bool Door::Join(CGameServer& s, const netcode::RawPacket& first) {
 	const auto join = HL::JoinOf(ours->second);
 	const auto link = s.udpListener->AcceptConnection();
 	link->Unmute();
-	HL::Rounds rounds;
+	HL::Rounds rounds(house.round);
 	for (const auto& [round, at] : house.ends) rounds.Ended(round, at);
 	std::vector<Packet> rest;
 	const bool fits = join && join->key == house.key && join->version == s.refClientVersion.second && s.HasLocalClient()
 		&& join->id >= 0 && join->id < static_cast<int>(s.players.size()) && !s.players[join->id].isLocal
+		&& HL::MayTake(SeatOf(s.players[join->id]), AddressOf(link->GetEndpoint()))
 		&& rounds.MayJoin(join->round, join->at)
 		&& HL::Missing(s.packetCache, [](const Packet& p) { return Of(*p); }, join->at, [&](const Packet& p) { rest.push_back(p); });
 	if (!fits) {
@@ -522,7 +566,7 @@ bool Door::Join(CGameServer& s, const netcode::RawPacket& first) {
 	house.told[p.id] = p.clientLink;
 	if (s.gameHasStarted) p.SendData(CBaseNetProtocol::Get().SendCurrentFrameProgress(s.serverFrameNum));
 	for (const Packet& m : rest) p.SendData(m);
-	p.SendData(TablePacket(HL::Pack(TableOf(s.players, s.localClientNumber))));
+	p.SendData(TablePacket(Table(s)));
 	s.PrivateMessage(p.id, spring::format("%s is the host now", s.players[s.localClientNumber].name.c_str()));
 	if (gone && loaded) s.Broadcast(CBaseNetProtocol::Get().SendPlayerName(static_cast<uint8_t>(p.id), p.name));
 	link->Flush(true);

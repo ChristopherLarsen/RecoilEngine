@@ -31,7 +31,10 @@ public:
 	// what this player sends, also while there is no host to send it to
 	void Sent(Bytes message) {
 		if (message.empty() || !Kept(message[0])) return;
-		if (waiting.size() >= MOST) waiting.pop_front();
+		if (waiting.size() >= MOST) {
+			waiting.pop_front();
+			++dropped;
+		}
 		waiting.emplace_back(message.begin(), message.end());
 	}
 	// every message of the list, as it is received. An order that comes back before an older one: the host refused the older one,
@@ -49,10 +52,12 @@ public:
 		return out;
 	}
 	std::size_t Waiting() const { return waiting.size(); }
+	std::size_t Dropped() const { return dropped; }   // more than MOST waited: these were given up
 
 private:
 	static constexpr std::size_t MOST = 4096;   // DESIGN: a host that refuses everything must not fill the memory
 	std::deque<std::vector<uint8_t>> waiting;
+	std::size_t dropped = 0;
 };
 
 } // namespace KT1::Core::HostLeaves

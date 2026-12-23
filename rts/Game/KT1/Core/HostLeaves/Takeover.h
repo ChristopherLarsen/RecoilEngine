@@ -23,6 +23,7 @@ constexpr float ANSWER_S = 3;     // DESIGN: how long to wait for a player who d
 constexpr float LEAD_S = 5;       // DESIGN: how long the chosen one has to take over: it may itself wait ANSWER_S, and have begun later
 constexpr float JOIN_S = 5;       // DESIGN: how long the new host waits for those who answered to connect
 constexpr float FRESH_S = 1;      // DESIGN: "I hear the host" counts this long after it was last said
+constexpr float AHEAD_S = 30;     // DESIGN: how long a player tries to get into a match that the others play on
 
 struct Member { int32_t id = -1; bool plays = true; };   // plays: false for an observer
 
@@ -44,18 +45,20 @@ struct Report { int32_t round = 1; Position at; bool hearsHost = false; };
 // "I am the host of this round." at: the end of the old host's list, where the new one begins. gone: the new one has begun
 struct Announcement { int32_t round = 2; Position at; bool gone = false; };
 
+// Until the new host has begun, the old one may still be alive: one player who hears it stops the takeover.
 class Takeover {
 public:
 	enum class Do : uint8_t {
 		WAIT,        // ask on; the match halts
 		RECONNECT,   // someone still hears the host, so this player's own line is broken: no takeover
-		LEAD,        // start the server, announce it (Announce) every ASK_S, and begin when MayBegin says so
-		FOLLOW,      // connect to Host()
-		LATE,        // the others went on from an earlier place than this player has played: it cannot join them
+		LEAD,        // announce it (Announce) every ASK_S, and start the server and begin when MayBegin says so
+		FOLLOW,      // Host() leads: connect to it once it has begun
+		LATE,        // the others went on without this player: it has played further than they had, or cannot reach their host
 	};
 
 	// others: everyone in the match but this player and the old host. at: this player's place. It must not grow by itself while the
-	// takeover runs: the caller holds back what the old host still sends, and takes it in only after RECONNECT.
+	// takeover runs: the caller holds back what the old host still sends, and takes it in only after RECONNECT. When it plays on with the
+	// old host after that, this object is used up: the next takeover needs a new one.
 	Takeover(Member me, const std::vector<Member>& others, int32_t round, Position at, float now)
 		: self{me.id, me.plays, at}, round(round), since(now) {
 		for (const Member& m : others) if (m.id != me.id) members[m.id].plays = m.plays;
@@ -70,14 +73,26 @@ public:
 	Report Mine() const { return {round, self.at, hears}; }
 	Announcement Announce() const { return {round + 1, self.at, begun}; }
 
-	// the old host speaks to this player again. Too late once a new one is chosen
-	void HostBack() { if (host < 0) hears = true; }
+	// the old host speaks to this player again. Too late once a new one has begun
+	void HostBack() {
+		if (begun || hostBegun) return;
+		hears = true;
+		Cancel();
+	}
 	// the new host has filled this player's list up to here
 	void Filled(Position at) { self.at = std::max(self.at, at); }
-	// the line to the new host broke before it had begun, or it never came up: the next one
+	// The line to the new host never came up, or broke at once: the next one. Not that one again, whatever it says: its letters may come
+	// through all the same, and it would be the best again and again. Only when others do play with it (ahead) is it tried once more.
 	void HostFailed(float now) {
 		if (host < 0 || host == self.id) return;
-		members[host].failed = true;
+		members[host].unreached = true;
+		if (ahead) ahead = now;
+		Reopen(now);
+	}
+	// the one that leads has stopped to say so, or does not begin: the next one
+	void HostSilent(float now) {
+		if (host < 0 || host == self.id) return;
+		Miss(members[host]);
 		Reopen(now);
 	}
 
@@ -86,13 +101,16 @@ public:
 		if (it == members.end() || r.round < round) return;
 		if (r.round > round) {
 			ahead = now;
+			if (!aheadSince) aheadSince = now;
 			return;
 		}
 		Peer& p = it->second;
 		p.at = r.at;
 		p.answered = !r.hearsHost;
 		p.heardHost = r.hearsHost ? std::optional(now) : std::nullopt;
-		if (host != self.id || begun || r.at <= self.at) return;
+		if (begun || hostBegun) return;
+		if (r.hearsHost) return Cancel();
+		if (host != self.id || r.at <= self.at || p.unreached || p.missed >= CHANCES) return;
 		p.failed = false;      // it has more than this player: it takes over
 		Reopen(now);
 	}
@@ -101,37 +119,42 @@ public:
 	// place in the match: the new host checks this player's position again when it connects (Rounds).
 	bool Announced(int32_t from, const Announcement& a) {
 		const auto it = members.find(from);
-		if (it == members.end() || a.round <= round || begun) return false;
+		if (it == members.end() || a.round <= round || begun || hears) return false;
+		Peer& p = it->second;
+		if (p.unreached && !(a.gone && ahead)) return false;
 		if (self.at > a.at) {
 			late = late || (a.gone && host != self.id);   // one who already leads others goes on with them
 			return false;
 		}
-		Peer& p = it->second;
+		if (!a.gone && (p.missed >= CHANCES || std::any_of(members.begin(), members.end(), [](const auto& m) { return m.second.heardHost.has_value(); }))) return false;
 		p.at = a.at;
 		p.answered = true;
 		p.failed = false;
 		p.heardHost.reset();
-		if (host >= 0 && host != from && !a.gone && !Before(Of(from), Of(host))) return false;
+		if (host >= 0 && host != from && !a.gone && (hostBegun || !Before(Of(from), Of(host)))) return false;
+		hostBegun = a.gone || (hostBegun && host == from);
 		host = from;
-		hears = false;
 		joined.clear();
 		return true;
 	}
 
 	Do Decide(float now) {
-		if (late) return Do::LATE;
-		if (host >= 0) return host == self.id ? Do::LEAD : Do::FOLLOW;
 		if (hears) return Do::RECONNECT;
+		if (late || (aheadSince && now - *aheadSince >= AHEAD_S && host < 0)) return Do::LATE;
+		if (host >= 0) return host == self.id ? Do::LEAD : Do::FOLLOW;
 		if (ahead && now - *ahead <= ANSWER_S) return Do::WAIT;   // the others have a new host already: it will announce itself
-		for (const auto& [_, p] : members) {
-			if (!p.heardHost || now - *p.heardHost > FRESH_S) continue;
+		bool alive = false;
+		for (auto& [_, p] : members) {
+			if (p.heardHost && now - *p.heardHost > FRESH_S) p.heardHost.reset();
+			alive = alive || p.heardHost;
+		}
+		if (alive) {
 			since = now;       // the three seconds begin when the last of them has lost the host too
-			chosen = -1;
 			return Do::RECONNECT;
 		}
-		const bool all = std::all_of(members.begin(), members.end(), [](const auto& m) { return m.second.answered || m.second.failed; });
+		const bool all = std::all_of(members.begin(), members.end(), [](const auto& m) { return m.second.answered || m.second.Out(); });
 		if (!all && now - since < ANSWER_S) return Do::WAIT;
-		if (chosen >= 0 && now - chosenAt >= LEAD_S) members[chosen].failed = true;   // it fell silent: the next one
+		if (chosen >= 0 && now - chosenAt >= LEAD_S) Miss(members[chosen]);   // it fell silent: the next one
 		const int32_t best = Best();
 		if (best == self.id) {
 			host = self.id;
@@ -149,15 +172,19 @@ public:
 	bool MayBegin(float now) const {
 		if (host != self.id) return false;
 		if (now - ledSince >= JOIN_S) return true;
-		return std::all_of(members.begin(), members.end(), [this](const auto& m) { return !m.second.answered || m.second.failed || joined.contains(m.first); });
+		return std::all_of(members.begin(), members.end(), [this](const auto& m) { return !m.second.answered || m.second.Out() || joined.contains(m.first); });
 	}
 	void Begin() { begun = true; }
 
 private:
 	struct Peer {
-		bool plays = true, answered = false, failed = false;
+		bool plays = true, answered = false;
+		bool failed = false;              // it was to lead, and did not. Until it is heard again, and no more than CHANCES times
+		bool unreached = false;           // this player could not connect to its server: nothing it says changes that
+		int missed = 0;
 		Position at;
 		std::optional<float> heardHost;   // when it last said that it hears the host
+		bool Out() const { return failed || unreached; }
 	};
 	Candidate Of(int32_t id) const {
 		if (id == self.id) return self;
@@ -166,36 +193,56 @@ private:
 	}
 	int32_t Best() const {
 		Candidate best = self;
-		for (const auto& [id, p] : members) if (p.answered && !p.failed && Before(Of(id), best)) best = Of(id);
+		for (const auto& [id, p] : members) if (p.answered && !p.Out() && Before(Of(id), best)) best = Of(id);
 		return best.id;
+	}
+	static void Miss(Peer& p) {
+		p.failed = true;
+		++p.missed;
 	}
 	void Reopen(float now) {
 		host = chosen = -1;
+		hostBegun = false;
 		since = now - ANSWER_S;   // no second wait: the others are known
 		joined.clear();
 	}
+	// the old host is alive. When it is gone after all, everyone is asked again, and has all its chances
+	void Cancel() {
+		host = chosen = -1;
+		joined.clear();
+		for (auto& [_, p] : members) {
+			p.failed = false;
+			p.missed = 0;
+		}
+	}
 
+	static constexpr int CHANCES = 2;   // DESIGN: how often one may be chosen and then not lead, so that the match never waits for ever
 	Candidate self;
 	int32_t round;
 	float since, chosenAt = 0, ledSince = 0;
-	std::optional<float> asked, ahead;   // the last question; when someone last spoke of a later round
+	std::optional<float> asked;               // the last question
+	std::optional<float> ahead, aheadSince;   // when someone last, and first, spoke of a later round: the others play on
 	std::map<int32_t, Peer> members;
 	std::set<int32_t> joined;
 	int32_t chosen = -1, host = -1;   // the one this player waits for; the one that has taken over
 	bool hears = false, begun = false, late = false;
+	bool hostBegun = false;           // the one it follows has begun
 };
 
-// Where each host's list ended. A player who comes late, still at an earlier round, may join if it has not played past the first of
-// these ends after its own round: up to there its list is the same as everyone's.
+// Where each host's list ended. A player who comes late, still at an earlier round, may join if it has not played past the end of its
+// own round: up to there its list is the same as everyone's.
 class Rounds {
 public:
+	explicit Rounds(int32_t current): current(current) {}   // the round that is played now: it has no end yet
 	void Ended(int32_t round, Position at) { ends.emplace(round, at); }
 	bool MayJoin(int32_t round, Position at) const {
-		const auto it = ends.lower_bound(round);
-		return it == ends.end() || at <= it->second;
+		if (round >= current) return round == current;
+		const auto it = ends.find(round);
+		return it != ends.end() && at <= it->second;        // no end known for it: it may have played past that
 	}
 
 private:
+	int32_t current;
 	std::map<int32_t, Position> ends;
 };
 

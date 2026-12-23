@@ -12,6 +12,7 @@ namespace KT1::Core::HostLeaves {
 namespace {
 
 constexpr std::size_t BLOCK = 65536;      // DESIGN: bytes of one block, so that the list grows without being copied
+constexpr std::size_t SPARE = BLOCK / 16;     // DESIGN: more than this is not left empty at the end of a block
 constexpr int32_t MARK_STEPS = 300;       // DESIGN: a mark every 300 steps, so that a place is found without reading it all
 constexpr uint8_t MORE = 0x80, LOW = 0x7f;   // DESIGN: a length is written seven bits a byte
 constexpr int BITS = 7;                       // DESIGN: as above
@@ -47,6 +48,7 @@ bool Journal::Add(Bytes message) {
 	if (message.empty() || !Listed(message[0])) return false;
 	const std::size_t room = message.size() + LENGTH_BYTES;
 	if (blocks.empty() || blocks.back().size() + room > blocks.back().capacity()) {
+		if (!blocks.empty() && blocks.back().capacity() - blocks.back().size() > SPARE) blocks.back().shrink_to_fit();   // before a long message
 		blocks.emplace_back();
 		blocks.back().reserve(std::max(BLOCK, room));
 	}

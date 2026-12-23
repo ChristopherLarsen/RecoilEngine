@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_HOSTLEAVES_NOTICE_H
 #define KT1_CORE_HOSTLEAVES_NOTICE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -27,7 +28,7 @@ public:
 	void Closed(float now) { if (!closed) closed = now; lastClosed = now; }   // "no one listens at that port"
 	void Left() { left = true; }                                              // it said so itself, to this player or to another
 	float Silence(float now) const { return now - heard; }
-	void Stood(float seconds) { heard += seconds; }                          // this process stood still and could hear nobody
+	void Stood(float seconds, float now) { heard = std::min(now, heard + seconds); }   // this process stood still and could hear nobody
 
 	// The vote to drop a silent host, counted by each player for itself: the host cannot count it.
 	// PARITY: more than half of the others, and only after the room's delay (HudSession/Eject.h)

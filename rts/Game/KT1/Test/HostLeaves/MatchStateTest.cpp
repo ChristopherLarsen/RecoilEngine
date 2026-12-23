@@ -59,3 +59,26 @@ KT1_CASE("HOSTLEAVES-TEAMS", "resign, death, gifts and computer players change l
 	s.Read(Message{70, 7, 0, 3, 1, 'a', 0});
 	KT1_CHECK(s.computers.at(3).team == 1 && s.teams[1].leader == 0 && s.teams[1].active);
 }
+
+KT1_CASE("HOSTLEAVES-DEAD", "a team that is dead in the new host's game is dead for its server, and is told again only when the list lacks it") {
+	MatchState s = Setup();
+	KT1_CHECK(!s.Died(2) && !s.teams[2].active && s.teams[2].leader == -1);   // a computer player's: the first host never told
+	KT1_CHECK(s.Died(1) && s.players[1].watches && !s.teams[1].active);       // its message was lost with the first host
+	KT1_CHECK(!s.Died(1) && !s.Died(-1) && !s.Died(9));
+	s = Setup();
+	s.Read(Message{51, 0, 4, 1, 0});
+	KT1_CHECK(!s.Died(1) && s.teams[0].active && !s.players[0].watches);
+}
+
+KT1_CASE("HOSTLEAVES-PAUSES", "the pauses each player has made are counted, but not those of a player who is alone") {
+	MatchState s = Setup();
+	s.Read(Message{6, 4, 0, 0});
+	const auto Pause = [&](uint8_t player) { s.Read(Message{13, player, 1}); s.Read(Message{13, player, 1}); s.Read(Message{13, 1, 0}); };
+	Pause(0);
+	KT1_CHECK(s.pauses.empty());
+	s.Read(Message{6, 4, 1, 0});
+	Pause(0);
+	Pause(1);
+	Pause(0);
+	KT1_CHECK(s.pauses.at(0) == 2 && s.pauses.at(1) == 1 && !s.paused);
+}

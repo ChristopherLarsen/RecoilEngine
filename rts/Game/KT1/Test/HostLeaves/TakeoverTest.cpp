@@ -288,9 +288,12 @@ KT1_CASE("HOSTLEAVES-BEHIND", "one who notices late does not start a match of it
 	}
 	KT1_CHECK(t.Announced(1, {2, {10, 4}, true}) && t.Decide(6) == Do::FOLLOW);
 
-	Rounds r;
+	Rounds r(3);
 	r.Ended(1, {10, 4});
 	r.Ended(2, {90, 0});
+	Rounds joinedLater(3);         // a host that does not know how the first round ended lets nobody in from there
+	joinedLater.Ended(2, {90, 0});
+	KT1_CHECK(!joinedLater.MayJoin(1, {10, 0}) && joinedLater.MayJoin(2, {90, 0}) && !joinedLater.MayJoin(4, {90, 0}));
 	KT1_CHECK(r.MayJoin(1, {10, 4}) && !r.MayJoin(1, {10, 5}));   // it played on with the old host
 	KT1_CHECK(r.MayJoin(2, {50, 0}) && !r.MayJoin(2, {90, 1}) && r.MayJoin(3, {500, 0}));
 }

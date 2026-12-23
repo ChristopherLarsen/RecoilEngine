@@ -58,6 +58,7 @@ HostLine::Take HostLine::Read(Bytes m, float now) {
 	if (hosting) return ours ? Take::EAT : Take::PASS;
 	if (ours) return Ours(ours->first, ours->second, now);
 	if (m[0] == Type::SETPLAYERNUM && m.size() > 1) me = m[1];
+	if (m[0] == Type::PAUSE && m.size() > 2) pausedAt = now;
 	if (list.Add(m)) copies.Came(m);
 	return Take::PASS;
 }
@@ -204,21 +205,15 @@ void HostLine::Open(const Address& from, const Letter& l, float now) {
 }
 
 void HostLine::Reported(const Letter& l, float now) {
-	if (hosting) {   // it still looks for a host: here it is, if it has not played on without us
-		if (l.round >= round) return;
-		Letter a;
-		a.kind = Letter::Kind::ANNOUNCE;
-		a.round = round;
-		a.gone = true;
-		for (const auto& [ended, at] : table->ends) if (ended >= l.round) { a.at = at; break; }
-		Post(l.from, a);
+	if (hosting) {
+		if (!l.hearsHost) ShowSelf(l.from, l.round);
 		return;
 	}
 	if (joining) return;
 	const auto Pass = [&] {
 		Report r{l.round, l.at, l.hearsHost};
 		if (l.round < round) {   // it missed a host or two, but what it has is the beginning of the same list
-			Rounds rounds;
+			Rounds rounds(round);
 			for (const auto& [ended, at] : table->ends) rounds.Ended(ended, at);
 			if (!rounds.MayJoin(l.round, l.at)) return;
 			r = {round, l.at, false};
@@ -239,14 +234,33 @@ void HostLine::Reported(const Letter& l, float now) {
 	if (!l.hearsHost && l.round <= round) Post(l.from, Mine(true));
 }
 
+// To one who still looks for a host, or would become one: here it is, if it has not played on without us
+void HostLine::ShowSelf(int32_t to, int32_t itsRound) {
+	if (itsRound >= round) return;
+	Letter a;
+	a.kind = Letter::Kind::ANNOUNCE;
+	a.round = round;
+	a.gone = true;
+	for (const auto& [ended, at] : table->ends) if (ended == itsRound) a.at = at;
+	Post(to, a);
+}
+
 void HostLine::Announced(const Letter& l, float now) {
-	if (hosting || joining || l.round <= round) return;
+	if (hosting) {
+		if (!l.gone) ShowSelf(l.from, l.round - 1);
+		return;
+	}
+	if (joining || l.round <= round) return;
+	const auto Refuse = [&](bool hears) { if (!l.gone) Post(l.from, Mine(hears)); };   // one that has begun cannot be stopped
 	if (!takeover) {
-		if (notice.Silence(now) < QUIET_S) return Post(l.from, Mine(true));
-		why = Gone::SILENT;
+		if (l.told && l.round == round + 1) notice.Left();
+		else if (notice.Silence(now) < QUIET_S) return Refuse(true);
+		why = l.told ? Gone::LEFT : Gone::SILENT;
 		Begin(now);
 	}
-	if (!takeover->Announced(l.from, {l.round, l.at, l.gone})) return Post(l.from, Mine(false));
+	const int32_t before = takeover->Host();
+	if (!takeover->Announced(l.from, {l.round, l.at, l.gone})) return Refuse(takeover->Mine().hearsHost);
+	if (takeover->Host() != before) followedSince = now;
 	announcedAt = now;
 	begunThere = l.gone;
 	Letter yes;
@@ -284,7 +298,7 @@ HostLine::Do HostLine::Seek(float now) {
 }
 
 HostLine::Do HostLine::Update(float now, bool canLead) {
-	if (now - updated > STOOD_S && !hosting) notice.Stood(now - updated);
+	if (now - updated > STOOD_S && !hosting) notice.Stood(now - updated, now);
 	updated = now;
 	for (const Mailed& m : std::exchange(inbox, {})) if (const auto l = LetterOf(m.bytes); l && !over) Open(m.from, *l, now);
 	const Do what = over || hosting ? Do::NOTHING : lost ? Do::LOST : !table ? Seek(now) : !Able() ? Do::NOTHING : Talk(now, canLead);
@@ -325,6 +339,7 @@ HostLine::Do HostLine::Talk(float now, bool canLead) {
 			l.kind = Letter::Kind::ANNOUNCE;
 			l.round = a.round;
 			l.at = a.at;
+			l.told = why == Gone::LEFT;
 		}
 		PostAll(l);
 	}
@@ -341,7 +356,7 @@ HostLine::Do HostLine::Talk(float now, bool canLead) {
 			lost = true;
 			return Do::LOST;
 		case Takeover::Do::FOLLOW:
-			if (now - announcedAt > ANSWER_S) takeover->HostFailed(now);
+			if (!begunThere && (now - announcedAt > ANSWER_S || now - followedSince > (list.End().Begun() ? LEAD_S + JOIN_S : rules.loadingLimitS))) takeover->HostSilent(now);
 			else if (begunThere) {
 				hostAt = AddressOf(takeover->Host());
 				hosts.push_back(hostAt);
@@ -367,6 +382,7 @@ void HostLine::Lead() {
 	a.round = round + 1;
 	a.at = Place();
 	a.gone = true;
+	a.told = why == Gone::LEFT;
 	PostAll(a);
 	left = table->host;
 	table->ends.emplace_back(round, Place());
