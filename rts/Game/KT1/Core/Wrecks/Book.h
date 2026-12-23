@@ -44,8 +44,8 @@ template<typename Next>
 bool RebuildsOver(int def, float x, float z, int sourceDef, float wx, float wz, const Next& next) {
 	if (x != wx || z != wz)
 		return false;
-	constexpr int LINE_MAX = 8;   // DESIGN: no line is longer; ends a loop in the data
-	for (int d = def, i = 0; d >= 0 && i < LINE_MAX; d = next(d), i++) {
+	constexpr int LONGEST_LINE = 8;   // DESIGN: no line is longer; ends a loop in the data
+	for (int d = def, i = 0; d >= 0 && i < LONGEST_LINE; d = next(d), i++) {
 		if (d == sourceDef)
 			return true;
 	}

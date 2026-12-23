@@ -37,6 +37,7 @@ void CKT1UnitScript::ClipFrame() {
 	CP::Head& h = s.clip;
 	probe.clipDir = 0;
 	if (UA::DeathClip::Is(h.role)) {   // it holds its last pose, the hull goes on down
+		if (s.deathFrame < 0) return;   // its time is over, the engine takes it away in a step or two
 		const CP::Clip& fall = set.clips[h.role];
 		// asked anew each step: nothing of it is saved
 		const float seconds = definition->deathDraws.empty() ? 0.0f : PlayedDeath(UA::DeathClip::KilledAt(s.fall, s.deathFrame, GAME_SPEED)).seconds;
@@ -129,7 +130,9 @@ bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float dept
 	State& s = *state;
 	s.fall = {};
 	s.fall.depth = facts.sinks ? depth : 0.0f;
-	s.fall.start = KT1::Core::Wrecks::DeathVariants::Touch(definition->floorTouch, PlayedDeath(gs->GetLuaSimFrame())).start;
+	namespace CW = KT1::Core::Wrecks;
+	s.fall.start = facts.naval ? CW::DeathVariants::Touch(definition->floorTouch, PlayedDeath(gs->GetLuaSimFrame())).start
+		: -CW::Timing::SinkWait(CW::Timing::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize));   // a hover: its clip plays, and it sinks as one without
 	std::vector<float> now;
 	now.reserve(set.clips[role].tracks.size());
 	for (const CP::Track& t : set.clips[role].tracks) {

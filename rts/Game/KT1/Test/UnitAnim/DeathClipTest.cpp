@@ -55,8 +55,8 @@ KT1_CASE("ANM-DEATHCLIP-PICK", "which deaths play a clip: built more than half, 
 	f = {};
 	f.overWater = true;                   // a walker on the sea floor falls as on land
 	KT1_CHECK(DC::Pick(set, f) == DEATH);
-	f.sinks = true;                       // a hover: no clip while it sinks
-	KT1_CHECK(DC::Pick(set, f) == NONE);
+	f.sinks = true;                       // PARITY: Unit.lua:1725, ShallSink() or not NAVAL: a hover plays it while it sinks
+	KT1_CHECK(DC::Pick(set, f) == DEATH);
 	f.naval = true;                       // PARITY: Unit.lua PlayAnimationThread
 	KT1_CHECK(DC::Pick(set, f) == DEATH);
 	f = {};
@@ -151,6 +151,20 @@ KT1_CASE("ANM-DEATHCLIP-LOWER", "the engine lowers the hull: each depth is passe
 	KT1_CHECK(Near(DC::Lowered(none, 2.0f), 4.0f));
 	none.start = 9.0f;                    // a start after the end is no start
 	KT1_CHECK(Near(DC::Lowered(none, 2.0f), 4.0f));
+}
+
+KT1_CASE("ANM-DEATHCLIP-HOVER", "a hover killed over water waits, then falls from rest, and is on the floor as its wreck comes") {
+	// PARITY: Unit.lua StartSinking, Sinker_script.lua
+	const float scale = WT::SinkScale(4, 4), depth = 10.0f;
+	DC::Fall f;
+	f.depth = depth * WT::ELMOS_PER_MU;
+	f.start = -WT::SinkWait(scale);
+	f.seconds = WT::SinkSeconds(scale, depth, 0.5f, 0.5f);      // the mean of both draws
+	const float wait = -f.start;
+	KT1_CHECK(Near(wait, 1.05f));
+	KT1_CHECK_EQ(DC::Lowered(f, wait), 0.0f);
+	for (const float after : {5.0f, 10.0f, 20.0f}) KT1_CHECK(std::fabs(DC::Lowered(f, wait + after) - 0.5f * WT::SINK_ACCEL * after * after * WT::ELMOS_PER_MU) < 0.01f);
+	KT1_CHECK(Near(DC::Lowered(f, f.seconds), f.depth));
 }
 
 KT1_CASE("ANM-DEATHCLIP-SAVE", "a save in the middle of a death goes on as one that was never saved") {

@@ -35,6 +35,11 @@ inline float SinkScale(int xsize, int zsize) {
 inline float SinkDepth(float y, float ground) {
 	return std::max(0.0f, std::min(y, 0.0f) - ground) / ELMOS_PER_MU;
 }
+// the mean wait before a hull with no sinking animation lets go (its wreck's own time has the draw in it, SinkSeconds)
+inline float SinkWait(float scale) {
+	constexpr float MEAN = 0.5f;
+	return BLAST_WAIT_S * MEAN + SINK_WAIT_PER_SCALE_S * std::clamp(scale, SINK_SCALE_MIN, SINK_SCALE_MAX);
+}
 // how long a unit with no sinking animation takes to reach the sea floor `depth` map units down. blast and accel are the two
 // synchronised draws, 0 to 1.
 inline float SinkSeconds(float scale, float depth, float blast, float accel) {
