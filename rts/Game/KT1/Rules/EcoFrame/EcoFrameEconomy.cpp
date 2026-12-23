@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
@@ -37,6 +38,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 
 namespace KT1 {
 
@@ -106,6 +108,13 @@ void EcoFrame::Construction(int frame) {
 	if (keepLogs) events.insert(events.end(), drained.begin(), drained.end());
 }
 
+// PARITY: lua/defaultcomponents.lua:858-908: a mobile factory's own product is made inside it, on the move too, with no arm to aim
+static bool MakesInside(const CUnit& u) {
+	if (!ExpApi::MobileFactory(u.unitDef->id)) return false;
+	const auto* b = dynamic_cast<const CBuilder*>(&u);
+	return b != nullptr && b->curBuild != nullptr && b->curBuild->beingBuilt && b->curBuild->soloBuilder == &u;
+}
+
 void EcoFrame::Facts(int) {
 	const SimContext now = Doors::Now();
 	const Core::Economy::Ledger& ledger = Economy::Live()->Core().Units();
@@ -117,7 +126,7 @@ void EcoFrame::Facts(int) {
 		if (u == nullptr || !ledger.Rate(id, rate)) continue;
 		if (Orders::Refused(now, id)) in.facts.refused.push_back(id);
 		if (Orders::GuardRepairOf(now, id) >= 0) in.facts.guardRepair.push_back(id);
-		if (carry != nullptr && carry->IsCarrier(id)) in.facts.carriers.push_back(id);
+		if ((carry != nullptr && carry->IsCarrier(id)) || MakesInside(*u)) in.facts.carriers.push_back(id);
 		// PARITY:BP2c faf-re CFactoryBuildTask.cpp:428-436: no factory is frozen; a lost primary stops no unit in progress
 	}
 	for (const auto& [team, seconds] : state.fixed) in.facts.fixed.emplace_back(team, seconds);

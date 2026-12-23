@@ -1302,24 +1302,25 @@ void CUnit::KT1UpdateKamikaze()
 		return;
 
 	const float range = unitDef->kamikazeDist;
-	const auto reached = [&](const float3& at) { return LC::AtTrigger(at.x - pos.x, at.z - pos.z, range); };
+	// between the middles, as CMobileCAI::ExecuteObjectAttack stops: by the base the bomb rested 0.4 elmos out of its own range
+	const auto reached = [&](const float3& at) { return LC::AtTrigger(at.x - midPos.x, at.z - midPos.z, range); };
 
 	bool fire = false;
 	if (state.ordered && order->GetNumParams() >= 3) {
 		fire = reached(order->GetPos(0));
 	} else if (state.ordered && order->GetNumParams() == 1) {
 		const CUnit* target = unitHandler.GetUnit(order->GetParam(0));
-		fire = (target != nullptr && target != this && !target->IsInAir() && reached(target->pos));
+		fire = (target != nullptr && target != this && !target->IsInAir() && reached(target->midPos));
 	}
 	if (!fire) {
 		std::vector<int>& near = helper->targetUnitIDs;
 		if (unitDef->kamikazeUseLOS)
-			CGameHelper::GetEnemyUnits(pos, range, allyteam, near);
+			CGameHelper::GetEnemyUnits(midPos, range + SQUARE_SIZE, allyteam, near);
 		else
-			CGameHelper::GetEnemyUnitsNoLosTest(pos, range, allyteam, near);
+			CGameHelper::GetEnemyUnitsNoLosTest(midPos, range + SQUARE_SIZE, allyteam, near);
 		fire = std::any_of(near.begin(), near.end(), [&](int id) {
 			const CUnit* u = unitHandler.GetUnitUnsafe(id);
-			return !u->IsInAir() && reached(u->pos);
+			return !u->IsInAir() && reached(u->midPos);
 		});
 	}
 	if (fire)

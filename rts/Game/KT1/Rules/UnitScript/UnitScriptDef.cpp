@@ -602,7 +602,10 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.wr = D.Num("wr", 1);
 	const bool rolling = U.loco == UA::L_TREADS || U.loco == UA::L_WHEELS;
 	U.stride = D.Num("stride", rolling ? TAU * U.wr : std::max(MIN_STRIDE, U.vmax * D.Num("gait", 1)));
-	if (out.clips.Active() && out.clips.rate > 0 && U.vmax > 0) U.stride = out.clips.Stride(U.vmax);   // own clips at the original's walk rate
+	if (out.clips.Active() && out.clips.rate > 0 && def.speed > 0) {   // own clips at the original's walk rate, reached at the unit's own top speed
+		U.vmax = def.speed;                                             // the art's description may hold an older one
+		U.stride = out.clips.Stride(def.speed);
+	}
 	// Only the authored biped has both complete jack assemblies and sole markers.
 	const auto code = def.customParams.find("eco_code");
 	if (code != def.customParams.end() && code->second == "T2-LAND-SUICIDE-X" && U.loco == UA::L_LEGS &&
