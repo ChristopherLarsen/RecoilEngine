@@ -154,8 +154,8 @@ void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, cons
 struct DeathTimes {
 	float bound = 0.0f;               // map units
 	int32_t main = -1;                // steps until the main set; negative: not known
+	int32_t marks = 1;                // the ordinary marks that come with it
 	bool scripted = false;
-	int32_t marks = 1;                // ordinary marks on the ground
 };
 
 // DS-000189 (the original's sinking effects): a ship or submarine that goes down keeps making effects at random places of
@@ -235,14 +235,16 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const SynUnitDef* def = UnitDef(env, in.now.defId);
 	// PARITY: the death threads of UEL0401, URL0402, XRL0403, UAL0401, XSL0401 and the deputies' SCUDeath01 ask for no layer: they play
 	// on the sea floor as on land. Nor do these walkers get the sinking effects there: lua/sim/Unit.lua ShallSink takes the Water
-	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (engine-only: Windows to cite faf-re)
+	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (faf-re unit/CUnitMotion.cpp:2129, :2141)
 	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
-		times.scripted = true;
 		const std::vector<DeathStep>& script = env.defs.death.scripts[def->deathScript];
-		times.marks = static_cast<int32_t>(std::count_if(script.begin(), script.end(), [](const DeathStep& s) { return s.scorch; }));
 		times.main = QueueScript(env, in, script, layer == DeathLayer::Land, times.bound, sx, sy, sz);
-		return times;
+		for (const DeathStep& s: script)
+			if (s.main) times.marks = s.mainMarks;
+		// a script of marks alone comes with the ordinary death
+		times.scripted = std::any_of(script.begin(), script.end(), [](const DeathStep& s) { return s.set >= 0; });
+		if (times.scripted) return times;
 	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
 	const DeathParts parts = PartsOfDeath(c, env.defs.death, KindOf(env, in.now.defId), layer, sx, sz, legacy,
@@ -351,8 +353,9 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
-		e.fell = in.now.crashing ? 1 : 0;
-		e.marks = static_cast<uint8_t>(times.marks);
+		// PARITY: lua/defaultexplosions.lua:240-275: only a unit on the Land layer marks the ground, and an aircraft shot down is
+		// still on the Air layer when it lands (lua/sim/units/AirUnit.lua ShallSink; engine-only: Windows to cite faf-re)
+		e.marks = static_cast<uint8_t>(in.now.crashing ? 0 : std::clamp(times.marks, 0, 255));   // DESIGN: the field's range
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());

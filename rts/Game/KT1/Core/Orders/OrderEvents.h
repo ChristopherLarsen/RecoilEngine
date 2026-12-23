@@ -41,6 +41,13 @@ struct DockAnswer {
 	uint8_t busy = 0;                // 1: the army has platforms, none free now; 0: it has none
 };
 
+// A unit did not change armies because the receiving army is at its unit cap (a gift, a capture, a beaten army's units).
+// Told to the receiving army only (PARITY: faf-re sim/Sim.cpp:8258-8266, OnFailedUnitTransfer of its brain).
+struct TransferRefused {
+	static constexpr int32_t TYPE = Core::DisplayRange::ORDERS + 3;
+	int32_t team = -1;
+};
+
 } // namespace KT1::Core::Orders
 
 #endif

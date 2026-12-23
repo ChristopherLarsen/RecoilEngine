@@ -1223,7 +1223,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				break;
 			}
 			if (gamePausable || players[a].isLocal) { // allow host to pause even if nopause is set
-				if (!players[a].isLocal && players[a].spectator && demoReader == nullptr) {
+				// PARITY (KT1 UI8b): a spectator may end a pause (after the wait below), never start one
+				if (!players[a].isLocal && players[a].spectator && demoReader == nullptr && inbuf[2] != 0) {
 					PrivateMessage(a, "Spectators cannot pause the game");
 				} else {
 					// Check before broadcasting so a refused request never freezes
@@ -1243,8 +1244,11 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						const int humans = std::count_if(players.begin(), players.end(), [](const GameParticipant& p) {
 							return !p.spectator && !p.isFromDemo && p.myState == GameParticipant::INGAME;
 						});
+						const int present = std::count_if(players.begin(), players.end(), [](const GameParticipant& p) {
+							return !p.isFromDemo && p.myState == GameParticipant::INGAME;
+						});
 						const double now = spring_gettime().toSecs<double>();
-						const bool multi = demoReader == nullptr && humans > 1;
+						const bool multi = demoReader == nullptr && KT1::Core::MatchGuard::PauseOwner::Shared(humans, present, players[a].spectator);
 						if (isPaused && inbuf[2] == 0 && !demoReader && !pauseOwner.MayResume(a, now, multi)) {
 							PrivateMessage(a, spring::format("Wait %d s before resuming a game another player paused",
 								static_cast<int>(KT1::Core::MatchGuard::PauseOwner::ResumeAfter - (now - pauseOwner.since)) + 1));

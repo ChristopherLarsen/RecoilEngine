@@ -314,8 +314,8 @@ KT1_CASE("FXC-MARK-FOOTPRINT", "without sets a land death mark is a quarter of f
 
 // PARITY: lua/defaultexplosions.lua:240-275 with engine/Sim.lua:211-224: a Land death's decal is 0.25 x (SizeX + SizeZ) over its
 // full width, at full opacity, for 200 + 150 x a draw seconds; no other layer marks the ground
-KT1_CASE("FXC-MARK-SIZE", "a death with its sets' size marks the land by that size, not by the footprint; a shot down aircraft leaves none") {
-	for (const bool fell : {false, true}) {
+KT1_CASE("FXC-MARK-SIZE", "a death with its sets' size marks the land by that size, not by the footprint, as many times as the event says") {
+	for (const int marks : {0, 1, 2}) {
 		Rig rig;
 		Fx::CritDeath e;
 		e.unit = 77;
@@ -323,34 +323,18 @@ KT1_CASE("FXC-MARK-SIZE", "a death with its sets' size marks the land by that si
 		e.medium = Fx::DeathMedium::Land;
 		e.bound = 1.5f;                                           // 0.25 x (3 + 3) map units
 		e.mainS = 1.0f;
-		e.fell = fell ? 1 : 0;
+		e.marks = static_cast<uint8_t>(marks);
 		Fx::UnitDefFx def;
 		def.radius = 32;
 		def.xsize = def.zsize = 8;                                // not used
 		OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, def, 3.0f);
 		rig.Step(4.01f);
 		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 1u);       // its blast is drawn either way
-		KT1_CHECK_EQ(rig.marks.size(), size_t(fell ? 0 : 1));
-		if (fell) continue;
+		KT1_CHECK_EQ(rig.marks.size(), size_t(marks));
+		if (marks == 0) continue;
 		KT1_CHECK(Near(rig.marks[0].size, 1.5f * rig.c.shake.map_unit * 0.5f));
 		KT1_CHECK(Near(rig.marks[0].alpha, 1.0f));
 		KT1_CHECK(rig.marks[0].life >= 200.0f && rig.marks[0].life <= 350.0f);
-	}
-}
-
-KT1_CASE("FXC-MARK-COUNT", "a death lays as many ordinary marks as its event says, on land only") {
-	for (const int marks : {0, 1, 2}) {
-		for (const Fx::DeathMedium medium : {Fx::DeathMedium::Land, Fx::DeathMedium::Water}) {
-			Rig rig;
-			Fx::CritDeath e;
-			e.pos = {500, 0, 600};
-			e.medium = medium;
-			e.bound = e.mainS = 1.0f;
-			e.marks = static_cast<uint8_t>(marks);
-			OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, {}, 3.0f);
-			rig.Step(4.01f);
-			KT1_CHECK_EQ(rig.marks.size(), size_t(medium == Fx::DeathMedium::Land ? marks : 0));
-		}
 	}
 }
 

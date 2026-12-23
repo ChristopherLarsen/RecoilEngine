@@ -111,7 +111,7 @@ KT1_RATE_CASE("FXEV-DS98-DEATH-SIGHT", "a death is seen at the unit's top: a shi
 	}
 }
 
-KT1_RATE_CASE("FXEV-DEATH-FELL", "the crit death says whether the unit was an aircraft shot down") {
+KT1_RATE_CASE("FXEV-DEATH-MARKS", "the crit death asks for one ordinary mark, none under a shot down aircraft, or what its script says") {
 	for (const bool fell : {false, true}) {
 		Rig r;
 		r.AllRows();
@@ -121,7 +121,21 @@ KT1_RATE_CASE("FXEV-DEATH-FELL", "the crit death says whether the unit was an ai
 		UnitNow plane = Land(1);
 		plane.crashing = fell;
 		OnUnitDestroyed(r.Env(10), {7, plane});
-		KT1_CHECK_EQ(r.Get<CritDeath>().fell, fell ? 1 : 0);
+		KT1_CHECK_EQ(r.Get<CritDeath>().marks, fell ? 0 : 1);
+	}
+	for (const int marks : {0, 1, 2}) {     // PARITY: units/UAL0401 DeathThread lays none, units/UEL0401/UEL0401_script.lua:344 and :358 two
+		Rig r;
+		r.AllRows();
+		Units(r);
+		DeathScriptRow hit{"X", "HIT"}, blast{"X", "BLAST", 0.2f};
+		blast.main = true;
+		blast.main_marks = marks;
+		r.config.death.scripts = {hit, blast};
+		DeathData(r);
+		r.defs.units[2].deathScript = 0;
+		r.Init();
+		OnUnitDestroyed(r.Env(10), {7, Land(2)});
+		KT1_CHECK_EQ(r.Get<CritDeath>().marks, marks);
 	}
 }
 
@@ -525,18 +539,33 @@ KT1_RATE_CASE("FXEV-DEATH-SCRIPT-DEPTH", "a scripted death plays on the sea floo
 	}
 }
 
-KT1_RATE_CASE("FXEV-DEATH-SCRIPT-SCORCH", "a scripted death lays the ordinary mark once for each step that says so; any other death one") {
-	for (const int steps : {0, 1, 2}) {
+KT1_RATE_CASE("FXEV-DEATH-MARKS-ALONE", "a script of marks alone comes with the unit's ordinary death") {
+	// PARITY: projectiles/AIFQuantumWarhead02/AIFQuantumWarhead02_script.lua:33-36 (XAB1401's death weapon): 50 wide, for good, beside the
+	// structure's own death; units/URS0201/URS0201_script.lua:129-155: three ordinary marks on land
+	const auto Sets = [](bool script, int& marks, int& ordinary) {
 		Rig r;
-		Deputy(r);
-		for (int i = 0; i < steps; ++i) r.defs.death.scripts[0][i].scorch = true;
+		r.AllRows();
+		Units(r);
+		DeathScriptRow own{"X", "", 0.5f};
+		own.mark = 50.0f;
+		own.main = true;
+		own.main_marks = 3;
+		if (script) r.config.death.scripts = {own};
+		DeathData(r);
+		r.defs.units[2].deathScript = script ? 0 : -1;
+		r.Init();
 		OnUnitDestroyed(r.Env(10), {7, Land(2)});
-		KT1_CHECK_EQ(int(r.Get<CritDeath>().marks), steps);
-		UnitNow site = Land(2);
-		site.beingBuilt = true;
-		OnUnitDestroyed(r.Env(11), {8, site});
-		KT1_CHECK_EQ(int(r.Get<CritDeath>(1).marks), 1);
-	}
+		ordinary = r.Get<CritDeath>().marks;
+		int sets = 0;
+		marks = 0;
+		for (const PendingSet& p : r.state.pending) ++(MarkOfSet(p.set) >= 0 ? marks : sets);
+		return sets;
+	};
+	int marks = 0, ordinary = 0;
+	const int without = Sets(false, marks, ordinary);
+	KT1_CHECK(without > 0 && marks == 0 && ordinary == 1);
+	KT1_CHECK_EQ(Sets(true, marks, ordinary), without);
+	KT1_CHECK(marks == 1 && ordinary == 3);
 }
 
 KT1_RATE_CASE("FXEV-DEATH-SCRIPT-AIR", "a scripted unit killed in the air, or not yet built, has the ordinary death") {

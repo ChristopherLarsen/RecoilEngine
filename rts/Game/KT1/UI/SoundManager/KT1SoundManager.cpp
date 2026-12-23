@@ -420,11 +420,6 @@ private:
 		const auto energy = M::Resources(L, team, false);
 		const bool ready = shotMin >= 0.0f && energy && energy->current >= shotMin && SoundReads::ReadyCommandUnit(team);
 		if (throttle->Shot(team, ready, now)) Request({"shot_ready", {}, {}});
-		const auto count = M::TeamParam(L, team, "mch_count"), cap = M::TeamParam(L, team, "mch_cap");
-		const auto* c = std::get_if<float>(&count);
-		const auto* most = std::get_if<float>(&cap);
-		if (throttle->Cap(team, c != nullptr ? *c : static_cast<float>(SoundReads::TeamUnits(team)), most != nullptr ? std::optional(*most) : std::nullopt, now))
-			Request({"unit_cap", {}, {}});
 	}
 	void Modal(const std::string& top) {
 		switch (modals.Top(top)) {

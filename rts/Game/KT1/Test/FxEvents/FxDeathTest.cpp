@@ -160,13 +160,11 @@ KT1_CASE("FXDEATH-SCRIPT-MARK", "a row's crater is resolved with it; a waiting m
 	mark.mark = 20.0f;
 	mark.mark_cut = 1200.0f;
 	mark.depth = 2.0f;
-	mark.scorch = true;
 	c.scripts = {set, mark};
 	DeathPlan plan;
 	ResolveDeathPlan(c, plan);
 	KT1_CHECK(plan.scripts[0][0].mark == -1 && plan.scripts[0][0].depth < 0.0f);     // any depth, unless the row says
 	KT1_CHECK(plan.scripts[0][1].mark == 0 && plan.scripts[0][1].set == -1 && plan.scripts[0][1].depth == 2.0f);
-	KT1_CHECK(!plan.scripts[0][0].scorch && plan.scripts[0][1].scorch);     // the ordinary mark, where the row says so
 	KT1_CHECK_EQ(plan.marks.size(), size_t(1));
 	KT1_CHECK(plan.marks[0].width == 20.0f && plan.marks[0].cut == 1200.0f && plan.marks[0].lifeS == 0.0f);
 	KT1_CHECK(MarkOfSet(MarkAsSet(0)) == 0 && MarkOfSet(MarkAsSet(3)) == 3);

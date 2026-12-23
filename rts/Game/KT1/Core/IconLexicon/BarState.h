@@ -19,7 +19,7 @@ namespace KT1::Core::UnitBars {
 // depth, dropped below the unit along the camera's up axis, opaque, health over at most two more rows.
 struct BarConfig {
 	int max_bars = 0;                         // 0: no cap (PARITY: faf-re sim/CWldSession.cpp:12690-12710, UI5c); else hovered and selected units win
-	float hide_zoom = 1584.0f;                // REQ CAM-003 v4 R2 bar_hide_zoom (198 map units; PARITY:BAR-LOD ui_LifebarLOD 200)
+	float hide_zoom = 1600.0f;                // PARITY:BAR-LOD ui_LifebarLOD 200 map units (faf-re sim/CWldSession.cpp:735, 12690); CAM-003 v4 R2 measured it as 198 (196-200)
 	std::string hide_sweep = "bars";          // REQ RND-006 v2 R14: the level-of-detail sweep that scales it
 	float good_cutoff = 0.75f;                // PARITY:BAR-CUT ui_LifeBarGoodCutoff: health above it is good
 	float bad_cutoff = 0.25f;                 // PARITY:BAR-CUT ui_LifeBarBadCutoff: above it medium, else bad
@@ -46,7 +46,7 @@ struct BarConfig {
 	float progress[3] = {1.0f, 0.6f, 0.0f};          // PARITY:BAR-COLOUR ui_ProgressBarColor 0xFFFF9900
 	float veterancy[3] = {0.95f, 0.85f, 0.3f};    // PLACEHOLDER
 	float countdown[3] = {1.0f, 0.4980f, 0.0f};   // PARITY:SELFD-TEXT unittext.lua colour ffff7f00 (orange)
-	float countdown_hide_zoom = 1030.0f;          // PARITY:SELFD-TEXT the original hides the number past zoom 130 of its bar LOD 200: 0.65 of hide_zoom
+	float countdown_hide_zoom = 1040.0f;          // PARITY:SELFD-TEXT the original hides the number past zoom 130 map units: 0.65 of hide_zoom
 	float countdown_cancel_s = 1.0f;              // PARITY:SELFD-TEXT 'Cancelled' fades out over about a second
 	template<class S> void Describe(S& s) {
 		s.Field("max_bars", max_bars);
@@ -109,7 +109,7 @@ struct BarOptions: IconLexicon::HudOptions {
 
 struct BarUnitFacts {
 	int32_t id = -1;
-	bool mine = false;                 // the viewer's own team, or every team for a full-view observer
+	bool mine = false;                 // a team the viewer commands, or every team for a full-view observer: only it shows more than health
 	bool allied = false;               // the viewer's ally team
 	bool seen = false;                 // allied, full view, an enemy in sight now (never radar or fog), or a structure ghost
 	                                   // drawn from the values frozen at last sight (GhostBar.h)
@@ -124,10 +124,10 @@ struct BarUnitFacts {
 	bool hasFuel = false;
 	float fuel = 0.0f;                 // 0..1
 	bool fuelFlash = false;            // PARITY:BAR-FUEL the tank is empty and this is the lit half of the blink
-	float work = -1.0f;                // port 18-143: allied work progress 0..1 (the original's workProgress: production, upgrade,
+	float work = -1.0f;                // port 18-143: own work progress 0..1 (the original's workProgress: production, upgrade,
 	                                   // enhancement, silo, capture); below 0: none. Never a unit's own build progress.
 	float ghostBuild = -1.0f;          // PARITY: a structure ghost's build fraction as last seen (GhostBar.h); below 0: none
-	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading (feeds the work lane)
+	bool reloading = false;            // PARITY:06-018: an own unit's fire-clock weapon is reloading (feeds the work lane)
 	float reload = 1.0f;               // 0..1 of its reload done
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the anchor: the unit dropped by its offset along the camera's up axis; view px x, y (up), depth
 	float pxPerElmo = 0.0f;            // view px one elmo spans at the unit's depth (the original's 1 / viewport row 2)

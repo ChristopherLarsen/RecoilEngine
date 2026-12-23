@@ -42,6 +42,32 @@ KT1_CASE("PRJ-AIM-NEW-TARGET", "a new target asks the aim script at once; the sa
 	KT1_CHECK(!AimOnTargetChange(42, kAimNone));      // lost: nothing to aim at
 }
 
+// Two guns on one arm, both asked to aim every 15 steps: the used one wants `pitch` (degrees) at 3 a step, the switched-off one
+// wants 0 at 1 a step and is asked right after it. True when the used gun ever stands within its 2 degrees.
+namespace {
+bool SharedArmReady(float pitch, bool otherOff) {
+	const auto turned = [](float at, float goal, float rate) { return at + std::fmax(-rate, std::fmin(rate, goal - at)); };
+	float arm = 0, goal = 0, rate = 0;
+	bool waits = false;
+	for (int step = 0; step < 300; ++step) {
+		arm = turned(arm, goal, rate);
+		if (step % 15 == 0) { goal = pitch; rate = 3; waits = true; }
+		if (waits && std::fabs(turned(arm, goal, rate) - pitch) <= 2.0f) return true;
+		if (step % 15 == 0 && MayAim(otherOff, true)) { goal = 0; rate = 1; waits = false; }
+	}
+	return false;
+}
+} // namespace
+
+KT1_CASE("PRJ-AIM-OFF-GUN", "a switched-off or other-mode weapon does not aim: it would keep the arm it shares from the gun in use") {
+	KT1_CHECK(MayAim(false, true));
+	KT1_CHECK(!MayAim(true, true));
+	KT1_CHECK(!MayAim(false, false));
+	KT1_CHECK(SharedArmReady(3.9f, false));    // the Hadean deputy at 17.5 map units: one step brings the arm near enough
+	KT1_CHECK(!SharedArmReady(5.5f, false));   // at 24.5 it never did
+	KT1_CHECK(SharedArmReady(5.5f, true));     // its overcharge not fitted: the arm is the gun's
+}
+
 KT1_CASE("PRJ-RACK-TIMEOUT", "a rack cut short keeps its unfired shots until its timeout; after it the salvo is full") {
 	RackKeep k;
 	KT1_CHECK_EQ(ResumeRack(k, 100, 6), 6);           // nothing kept: a full salvo

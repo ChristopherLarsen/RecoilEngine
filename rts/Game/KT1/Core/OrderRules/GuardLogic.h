@@ -162,8 +162,9 @@ bool ShortDropSpot(float x, float z, float stride, Fits fits) {
 	return false;
 }
 
-// an attack on a unit known but not seen, within range: attack its position
-bool KnownNotSeen(int32_t losBits);
+// an attack on a unit only remembered from a sighting, within range: attack its position. A contact on radar or sonar now stays the
+// target, so the order follows it (OR1b, pr-ord-26; PARITY:faf-re CUnitAttackTargetTask.cpp:1278-1293, CAiTarget.cpp:297-330)
+bool OnlyRemembered(int32_t losBits);
 bool KnownTargetInRange(float range, float distSq);
 
 // reclaim only while standing still: one asked step; true when the latency has passed

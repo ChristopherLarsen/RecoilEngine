@@ -86,7 +86,8 @@ enum class ScorchSource : uint8_t {
 	Explosion,      // [scorch] an explosion: size and life from the weapon's tier (gfx_scorch.lua)
 	Parity,         // [fx_parity_scorch] a look's own mark: size and life are given
 	Death,          // [scorch] a scripted mark: a crash, the ring round an experimental's death
-	Script          // a death script's own crater: its size, life and cut-off come with it, on land and on the sea floor
+	Script,         // a death script's own crater: its size, life and cut-off come with it, on land and on the sea floor
+	ScriptScorch    // the same with a scorch texture (a strategic blast's burn)
 };
 
 struct Scorch {                         // COMBAT raises this one too (death_blast's crash mark); decals take every one,
@@ -158,8 +159,7 @@ struct CritDeath {                      // [crit_death] a finished unit died (th
 	int32_t heading = 0;
 	float bound = 0.0f;                 // map units: the size the death's sets were chosen by (with mainS)
 	float mainS = -1.0f;                // seconds until the death's main set; negative: the criteria effects plan their own blasts
-	uint8_t fell = 0;                   // an aircraft shot down: no mark on the ground
-	uint8_t marks = 1;                  // on land: this many ordinary marks (a death script's own number)
+	uint8_t marks = 1;                  // the ordinary marks it leaves on land
 	float size[3] = {};                 // map units: the width, height and length its sets were chosen by (with mainS)
 	SeenMask seen = 0;
 };

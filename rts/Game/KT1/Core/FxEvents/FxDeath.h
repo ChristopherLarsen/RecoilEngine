@@ -84,9 +84,8 @@ struct DeathScriptRow {
 	// DATA: map units of water over the unit's place under which the step still plays; 0: on land only; negative: at any depth, as
 	// the original's scripts, which ask for no layer
 	float depth = -1.0f;
-	// DATA: the step is the original's CreateScalableUnitExplosion: on land it also lays the ordinary mark, by the unit's size. A
-	// script without one lays none (PARITY: URL0402, XRL0403, UAL0401 and XSL0401 never call it; UEL0401_script.lua:344, 358 twice)
-	bool scorch = false;
+	// DATA: on the main row: the ordinary death marks that come with it, on land. Rows without any set leave the unit its ordinary death
+	int main_marks = 1;
 	float mark = 0.0f;                // DATA: also a crater on the ground under the unit, this wide, map units; 0: none
 	float mark_life_s = 0.0f;         // DATA: how long it stays; 0: for good (PARITY: engine/Sim.lua CreateDecal, duration 0)
 	float mark_cut = 0.0f;            // DATA: the camera distance at which it is no longer drawn, map units; 0: by its size
@@ -102,7 +101,7 @@ struct DeathScriptRow {
 		s.Field("scale", scale);
 		s.Field("main", main);
 		s.Field("depth", depth);
-		s.Field("scorch", scorch);
+		s.Field("main_marks", main_marks);
 		s.Field("mark", mark);
 		s.Field("mark_life_s", mark_life_s);
 		s.Field("mark_cut", mark_cut);
@@ -212,7 +211,7 @@ constexpr int32_t DEATH_STATES = 4;   // DESIGN: damage states one fx class may 
 // the roster with its names resolved once (Start): indexes into the effect list, -1: none
 struct DeathSelect { DeathLayer layer = DeathLayer::Land; float lo = 0.0f, hi = -1.0f, extraBelow = 0.0f; int32_t base = -1, extra = -1; };
 struct DamageState { float fraction = 0.0f; std::vector<std::vector<int32_t>> alternatives; };
-struct DeathStep { float atS = 0.0f, everyS = 0.0f, box = 0.0f, low = 0.0f, high = 0.0f, scale = 0.0f; int32_t set = -1, count = 0; bool main = false; float depth = -1.0f; int32_t mark = -1; bool scorch = false; };   // mark: a DeathPlan::marks index
+struct DeathStep { float atS = 0.0f, everyS = 0.0f, box = 0.0f, low = 0.0f, high = 0.0f, scale = 0.0f; int32_t set = -1, count = 0; bool main = false; float depth = -1.0f; int32_t mark = -1, mainMarks = 1; };   // mark: a DeathPlan::marks index
 struct DeathGroundMark { float width = 0.0f, lifeS = 0.0f, cut = 0.0f; };   // map units; lifeS 0: for good
 struct DeathPlan {
 	std::vector<DeathSelect> selection;

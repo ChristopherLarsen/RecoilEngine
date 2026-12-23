@@ -115,7 +115,6 @@ int ConfigInt(const std::string& key, int def) { return configHandler->IsSet(key
 void SetConfigInt(const std::string& key, int value) {
 	HudMatch::SetConfig(key.c_str(), std::to_string(value));
 }
-int TeamUnits(int team) { return teamHandler.IsValidTeam(team) ? static_cast<int>(teamHandler.Team(team)->GetNumUnits()) : 0; }
 bool ReadyCommandUnit(int team) {
 	if (!teamHandler.IsValidTeam(team) || team != gu->myTeam) return false;
 	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {

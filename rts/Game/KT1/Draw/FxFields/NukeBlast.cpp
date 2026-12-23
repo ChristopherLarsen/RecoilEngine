@@ -82,7 +82,9 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 		const bool waved = state.wave.on && std::find(c.shock.begin(), c.shock.end(), l.id) != c.shock.end();
 		out.layers.push_back({&l, std::max(1, static_cast<int32_t>(std::floor(n + HALF))), waved});
 	}
-	if (!v->decals.empty() && !out.water && state.decals && !out.fogged) out.decals = ByName(c.decalSets, v->decals);
+	const NukeDecalSet* ground = v->decals.empty() || !state.decals ? nullptr : ByName(c.decalSets, v->decals);
+	if (ground != nullptr && state.marks && !ground->marks.empty()) out.marks = &ground->marks;
+	else if (!out.water && !out.fogged) out.decals = ground;
 	if (!v->bodies.empty() && !out.water && !out.fogged && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
 	if (!v->effect.empty() && !out.fogged && !state.reduced) out.effect = &v->effect;
@@ -205,6 +207,8 @@ float BodyEnds(const NukePlan& plan) {
 		for (const NukeBody& b: plan.bodies->bodies) ends = std::max(ends, b.t0 + b.life);
 	if (plan.decals != nullptr)
 		for (const NukeDecal& d: plan.decals->decals) ends = std::max(ends, d.life);
+	if (plan.marks != nullptr)
+		for (const NukeMark& m: *plan.marks) ends = std::max(ends, m.t0 + 1.0f);     // DESIGN: kept until they are laid
 	return ends;
 }
 

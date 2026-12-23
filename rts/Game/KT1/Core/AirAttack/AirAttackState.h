@@ -13,7 +13,7 @@ namespace KT1::Core::AirAttack {
 
 // DESIGN: the save's format (2: MOV-PAR M-7 circles re-roll; 3: MOV-016 v10 build and repair circles; 4: RECHECK 03-005
 // orbit bands). Loads of 2 and 3 still read (LoadV2 / LoadV3 below)
-constexpr uint32_t SAVE_VERSION = 4;
+constexpr uint32_t SAVE_VERSION = 5;   // 5: a def's own share band (LoadV4)
 constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame
 constexpr int32_t GROUND = -3;         // DESIGN: the target of a gunship's circle round a point on the ground (DS-000125)
 // what an attack order's parameters name: one a unit, three or more a point
@@ -60,7 +60,8 @@ struct CircleDef {                     // a gunship or builder def, elmos; below
 	float startTurn = 0;               // MOV-016 v10: the radius base while building or repairing
 	bool dirChange = true;             // MOV-016 v10: a re-roll may flip the direction
 	float orbitLo = 0, orbitHi = 0;    // RECHECK 03-005: a fixed radius band (elmos) in place of the drawn radius; 0: none
-	template<class A> void Walk(A& a) { a(range, height, every, reacquire, startTurn, dirChange, orbitLo, orbitHi); }
+	float minShare = 0, maxShare = 0;  // N38: its own band of the base (CirclingRadiusChangeMinRatio, MaxRatio); 0: the common one in Values
+	template<class A> void Walk(A& a) { a(range, height, every, reacquire, startTurn, dirChange, orbitLo, orbitHi, minShare, maxShare); }
 };
 struct Circle {                        // a gunship or builder
 	int32_t target = NONE, since = 0, nextAfter = NONE, diedAt = NONE, holdTarget = NONE, holdUntil = NONE;
@@ -102,6 +103,10 @@ struct State {
 	template<class A> void Walk(A& a) { a(values, circleDefs, passDefs, circles, passes); }
 
 	// older saves: their defs lack the later fields, which keep their defaults
+	struct CircleDefV4 {               // save 4: no share band of its own
+		CircleDef d;
+		template<class A> void Walk(A& a) { a(d.range, d.height, d.every, d.reacquire, d.startTurn, d.dirChange, d.orbitLo, d.orbitHi); }
+	};
 	struct CircleDefV3 {               // save 3: no orbit band
 		CircleDef d;
 		template<class A> void Walk(A& a) { a(d.range, d.height, d.every, d.reacquire, d.startTurn, d.dirChange); }
@@ -117,8 +122,10 @@ struct State {
 			c.mode = 1;                // CircleMode::Attack
 		}
 	};
-	template<class A> void LoadV3(A& a) {
-		std::map<int32_t, CircleDefV3> defs;
+	template<class A> void LoadV4(A& a) { LoadDefs<CircleDefV4>(a); }
+	template<class A> void LoadV3(A& a) { LoadDefs<CircleDefV3>(a); }
+	template<class D, class A> void LoadDefs(A& a) {
+		std::map<int32_t, D> defs;
 		a(values, defs, passDefs, circles, passes);
 		circleDefs.clear();
 		for (const auto& [id, x] : defs) circleDefs[id] = x.d;
@@ -142,6 +149,8 @@ struct Offset { float x = 0, z = 0; };
 Offset RingPoint(float dx, float dz, float radius, float dir, float ahead);
 // MOV-PAR M-7: the circle radius for a draw in [0, 1): the range times a share in the band (x airShare against an aircraft)
 float CircleRadius(float range, float draw, bool air, const Values& v);
+// the band this def draws in: its own where it has one, else the common one
+Values BandOf(const CircleDef& d, Values v);
 // MOV-PAR M-7: the circle height for a draw in [0, 1): the base height, up to heightShare of it either way
 float CircleHeight(float base, float draw, const Values& v);
 // MOV-016 v10: the direction after a re-roll: a coin draw under 0.52 flips it, a def that keeps its direction does not

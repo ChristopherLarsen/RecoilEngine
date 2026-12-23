@@ -22,7 +22,7 @@ public:
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	uint32_t SaveVersion() const override { return Core::AirAttack::SAVE_VERSION; }
-	uint32_t MinLoadVersion() const override { return 2; }   // LoadV2 / LoadV3
+	uint32_t MinLoadVersion() const override { return 2; }   // LoadV2 / LoadV3 / LoadV4
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static AirAttack* Find();   // the running rule, else nullptr

@@ -144,7 +144,7 @@ struct DeathRec {
 	Core::Fx::DeathMedium medium = Core::Fx::DeathMedium::Land;
 	bool structure = false;
 	bool smokes = false;                     // no death animation of its own
-	int32_t marks = 1;                       // ordinary marks it lays on land; an aircraft shot down: none
+	int32_t marks = 1;                       // on land
 	bool sets = false;                       // its own effect sets play, foam included
 	int32_t parts = 0;
 	int32_t xsize = 0, zsize = 0;           // footprint in engine squares (1 square = 1 U)

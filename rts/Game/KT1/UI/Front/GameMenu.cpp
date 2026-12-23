@@ -139,6 +139,11 @@ void GameMenu::Results(bool final) {
 }
 
 // the match info (UI-SPEC 9.1): scenario, version, rules, mod options
+// PARITY (UI7): F12 shows the map and the match options and takes them away again (lua.nx2 lua/keymap/defaultKeyMap.lua:34)
+void GameMenu::ToggleInfo() {
+	if (infoOpen) host.DialogKey(Key::ESC);
+	else if (!host.DialogOpen() && page.empty()) Info();
+}
 void GameMenu::Info() {
 	std::string t = Head(T("game.scenario")) + Row(T("game.info_map"), M::MapName()) + Row(T("game.info_game"), modInfo.humanName + " " + modInfo.version)
 		+ Row(T("game.info_build"), Facts::Build().Short()) + Row(T("game.info_engine"), SpringVersion::GetFull())
@@ -185,6 +190,8 @@ void GameMenu::Info() {
 	d.wide = true;
 	d.html = "<div class=\"dlg-list\" style=\"height: 300dp;\">" + t + "</div>";
 	d.buttons.push_back({.label = T("game.close"), .primary = true, .cancel = true});
+	d.onClose = [this] { infoOpen = false; };
+	infoOpen = true;
 	host.Open(std::move(d));
 }
 

@@ -64,6 +64,27 @@ int LMinimapKey(lua_State* L) {          // KEY-MINIMAP
 	return 0;
 }
 
+// UI7: the next or the previous layout, as the options row "layout" sets it (HudOptions Apply); not while the interface is hidden
+int StepLayout(lua_State* L, int step) {
+	if (Flag(L, "hidden")) return 0;
+	const auto now = ProfileValue(L, H::PRESET_KEY);
+	const auto* name = std::get_if<std::string>(&now);
+	const std::string next(H::NextPreset(name == nullptr ? std::string_view() : std::string_view(*name), step));
+	const auto scales = H::LayoutPreset(next);
+	if (!scales) return 0;
+	SetProfile(L, H::PRESET_KEY, next);
+	SetProfile(L, "uiscale", H::ClampUiScale(scales->ui));
+	SetProfile(L, "iconscale", scales->icon);
+	Panel::RunCommand("iconscaleui " + HudKit::Number(scales->icon, "%.2f"));
+	SaveProfile(L);
+	ApplyScale(L);
+	Emit(L, "options", 0);
+	LOG("[HUD] layout preset %s", next.c_str());
+	return 0;
+}
+int LNextLayout(lua_State* L) { return StepLayout(L, 1); }
+int LPreviousLayout(lua_State* L) { return StepLayout(L, -1); }
+
 // ---- the start ----
 
 int Remove(lua_State* L) {
@@ -159,6 +180,8 @@ int LInitialize(lua_State* L) {
 	StartLayout(L);
 	Register(L, "hideui", LHideUi);
 	Register(L, "minimap", LMinimapKey);
+	Register(L, "layout_next", LNextLayout);
+	Register(L, "layout_prev", LPreviousLayout);
 	LOG("[HUD] core ready: layout %s, scale %d%%", LAYOUT, static_cast<int>(H::ChosenScale(ScaleInputs(L)) * 100.0f));   // DESIGN: percent
 	return 0;
 }

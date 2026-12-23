@@ -454,7 +454,9 @@ bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const s
 			}
 		}
 	}
-	return UnitCapApi::FitsTransfer(giver, receiver, defs);
+	if (UnitCapApi::FitsTransfer(giver, receiver, defs)) return true;
+	if (cargo != nullptr) UnitCapApi::TransferRefused(receiver);   // only the giving itself asks for the cargo, not an order's check
+	return false;
 }
 
 void Relations::QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units) {
@@ -722,7 +724,9 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 			continue;
 		}
 		const int32_t recipient = ranked.empty() ? to : RL::RecipientWithRoom(ranked, [&](int32_t candidate) {
-			return UnitCapApi::FitsTransfer(p.team, candidate, {u->unitDef->id});
+			const bool fits = UnitCapApi::FitsTransfer(p.team, candidate, {u->unitDef->id});
+			if (!fits) UnitCapApi::TransferRefused(candidate);
+			return fits;
 		});
 		// Ordinary defeat shares offer leftovers to the next recipient
 		// one second later. Temporary commanders must change hands now.

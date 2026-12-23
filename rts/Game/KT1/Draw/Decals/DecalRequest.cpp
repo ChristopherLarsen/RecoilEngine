@@ -138,7 +138,7 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	} else {
 		s.marks.push_back(m);
 	}
-	if (n.kind != MarkKind::Crater) {     // a crater is no scorch for a later death to renew
+	if (n.kind != MarkKind::Crater && !stays) {     // neither a crater nor a mark that stays is a scorch for a later death to renew
 		const auto at = GridAt(s, m.cell);
 		if (at != s.grid.end() && at->cell == m.cell) at->handle = m.handle;
 		else s.grid.insert(at, {m.cell, m.handle});
@@ -175,10 +175,12 @@ void OnParity(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 }
 
 // a death script's crater, of the size, life and cut-off that come with it.
-// PARITY: effects/Entities/SCUDeath01/SCUDeath01_script.lua EffectThread lays it with no look at water, height or other marks
+// PARITY: effects/Entities/SCUDeath01/SCUDeath01_script.lua EffectThread lays it with no look at water, height or other marks;
+// a commander's blast its burn and its crater the same (effects/Entities/UEFNukeEffectController01/UEFNukeEffectController01_script.lua:50-52)
 void OnScript(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, float now, const MarkWorld& world, DecalOutput& out) {
 	if (s.scale <= 0.0f || !(e.size > 0.0f)) return;
-	NewMark n{e.pos.x, e.pos.z, e.size * 0.5f, MarkKind::Crater, false, c.parity_alpha, e.lifeS};     // DESIGN: the engine's half side
+	const MarkKind kind = e.source == Core::Fx::ScorchSource::ScriptScorch ? MarkKind::Scorch : MarkKind::Crater;
+	NewMark n{e.pos.x, e.pos.z, e.size * 0.5f, kind, false, c.parity_alpha, e.lifeS};     // DESIGN: the engine's half side
 	n.cutoff = e.cutoff > 0.0f ? e.cutoff : -1.0f;
 	n.seen = e.seen;
 	Create(s, c, n, now, out, world.hiddenSeconds);
@@ -255,7 +257,7 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 		OnParity(s, c, e, step, now, world, out);
 		return;
 	}
-	if (e.source == Core::Fx::ScorchSource::Script) {
+	if (e.source == Core::Fx::ScorchSource::Script || e.source == Core::Fx::ScorchSource::ScriptScorch) {
 		OnScript(s, c, e, now, world, out);
 		return;
 	}

@@ -74,8 +74,11 @@ KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {
 	KT1_CHECK(CanResume(r).ok);
 	r.mine = false;
 	r.observer = true;
-	KT1_CHECK(!CanResume(r).ok && !CanResume(r).wait);
-	r.solo = true;   // Only one active player remains. A spectator is still a spectator.
+	KT1_CHECK(!CanResume(r).ok && CanResume(r).wait.value() == 10);   // PARITY: pause.lua:77-100, an observer waits as a player does
+	r.elapsed = 10.5f;
+	KT1_CHECK(CanResume(r).ok);
+	r.elapsed = 0.0f;
+	r.solo = true;   // Only one active player remains. A spectator still waits.
 	KT1_CHECK(!CanResume(r).ok);
 	r.observer = false;
 	KT1_CHECK(CanResume(r).ok);
