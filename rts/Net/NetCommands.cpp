@@ -51,6 +51,7 @@
 #include "System/Sync/DumpHistory.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Sim/Units/Unit.h"
 
 CONFIG(bool, LogClientData).defaultValue(false);
 

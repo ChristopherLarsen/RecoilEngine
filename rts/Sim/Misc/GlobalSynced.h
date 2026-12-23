@@ -5,7 +5,7 @@
 
 #include "System/creg/creg_cond.h"
 #include "System/GlobalRNG.h"
-#include "System/Threading/ThreadPool.h"
+#include "System/Threading/ThreadNum.h"
 
 
 class CGameSetup;

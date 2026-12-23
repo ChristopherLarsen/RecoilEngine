@@ -23,6 +23,9 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <string>
+#include <unordered_set>
+
 CSelectionKeyHandler selectionKeys;
 
 

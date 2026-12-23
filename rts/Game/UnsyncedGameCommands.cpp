@@ -114,6 +114,7 @@
 #include "System/Sound/ISound.h"
 #include "System/Sound/ISoundChannels.h"
 #include "System/Sync/DumpState.h"
+#include "Sim/Units/Unit.h"
 
 #include <SDL_events.h>
 #include <SDL_video.h>

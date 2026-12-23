@@ -10,6 +10,7 @@
 #include "System/float3.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Sim/Units/Unit.h"
 
 CR_BIND(CGroup, (0, 0))
 CR_REG_METADATA(CGroup, (

@@ -30,6 +30,7 @@ Registered as `Spring.UnitRendering` and `Spring.FeatureRendering`.
 #include "System/StringUtil.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "LuaObjectUtils.h"
 
 static int material_index(lua_State* L)
 {

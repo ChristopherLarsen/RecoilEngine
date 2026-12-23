@@ -41,6 +41,7 @@
 #include "fmt/printf.h"
 
 #ifdef _WIN32
+	#include "System/Platform/Win/win32.h"
 	#include <nowide/convert.hpp>
 #endif // _WIN32
 

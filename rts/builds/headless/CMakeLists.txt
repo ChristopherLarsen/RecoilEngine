@@ -7,9 +7,9 @@
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 
-add_definitions(-DHEADLESS)
-add_definitions(-DNO_SOUND)
 remove_definitions(-DAVI_CAPTURING)
+get_target_property(gameSources GameCommon INTERFACE_SOURCES)
+recoil_set_variant_definitions("HEADLESS;NO_SOUND" ${engineSources} ${gameSources})
 
 set(OpenGL_GL_PREFERENCE LEGACY)
 

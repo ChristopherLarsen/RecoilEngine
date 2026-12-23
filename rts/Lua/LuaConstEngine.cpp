@@ -9,6 +9,7 @@
 #include "Sim/Misc/CustomColorPalette.h"
 #include "Rendering/Fonts/FontHandler.h"
 #include "Rendering/Fonts/FontConstants.hpp"
+#include "Rendering/Models/3DModelDefs.hpp"
 
 /******************************************************************************
  * Engine constants

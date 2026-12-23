@@ -8,6 +8,7 @@
 #include <System/GflagsExt.h>
 
 #ifdef _WIN32
+#include "System/Platform/Win/win32.h"
 //windows workarrounds
 #undef KeyPress
 #undef KeyRelease

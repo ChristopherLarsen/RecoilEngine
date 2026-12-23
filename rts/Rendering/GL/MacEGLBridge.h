@@ -4,8 +4,10 @@
 
 // Renders through Mesa EGL + Zink into a pbuffer and presents it via SDL_Renderer.
 
-#if defined(__APPLE__) && defined(MAC_EGL_ZINK) && !defined(HEADLESS)
-	#define MAC_EGL_BRIDGE_AVAILABLE 1
+#if defined(__APPLE__) && defined(MAC_EGL_ZINK)
+	#ifndef HEADLESS
+		#define MAC_EGL_BRIDGE_AVAILABLE 1
+	#endif
 #endif
 
 #ifdef MAC_EGL_BRIDGE_AVAILABLE

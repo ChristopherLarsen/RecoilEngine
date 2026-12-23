@@ -9,6 +9,7 @@
 // - use materials instead of raw calls (again, handle dlists)
 
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GL/glFunctionAvailable.h"
 
 #include <cmath>
 #include <limits>
@@ -90,6 +91,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
+#include "LuaObjectUtils.h"
 
 CONFIG(bool, LuaShaders).defaultValue(true).headlessValue(false).safemodeValue(false);
 CONFIG(int, DeprecatedGLWarnLevel).defaultValue(0).headlessValue(0).safemodeValue(0);

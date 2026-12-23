@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "Game/KT1/Core/Projectiles/EndKind.h"   // KT1 hook
+#include "Game/KT1/Core/Projectiles/HitEnd.h"   // KT1 hook
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Projectiles/ExplosionListener.h"
 #include "Sim/Units/CommandAI/Command.h"

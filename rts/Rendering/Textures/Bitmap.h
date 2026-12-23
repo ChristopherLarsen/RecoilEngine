@@ -7,9 +7,7 @@
 #include <string>
 #include <span>
 #include <vector>
-#ifndef HEADLESS
-	#include "nv_dds.h"
-#endif // !HEADLESS
+#include "nv_dds.h"
 #include "System/float3.h"
 #include "System/Color.h"
 #include "Rendering/Textures/TextureCreationParams.hpp"
@@ -120,9 +118,7 @@ public:
 	// GL_TEXTURE_2D, GL_TEXTURE_CUBE_MAP, ...
 	// not set to anything until Load is called
 	int32_t textype = 0;
-	#ifndef HEADLESS
-	nv_dds::CDDSImage ddsimage;
-	#endif
+	nv_dds::CDDSImage ddsimage; // stays empty in headless
 
 	bool compressed = false;
 };

@@ -9,6 +9,7 @@
 #include "TextWrap.h"
 #include "ustring.h"
 
+#include "Game/GameVersion.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "System/float4.h"
 #include "System/Color.h"
@@ -186,18 +187,13 @@ float CglFont::GetTextHeight(const std::string& text, float* descender, int* num
 }
 
 //templated inlines
-#ifdef HEADLESS
-template<typename ...Args>
-inline void CglFont::glFormat(float x, float y, float s, const int options, const char* fmt, Args && ...args) {}
-#else
 #include "fmt/printf.h"
 
 template<typename ...Args>
 inline void CglFont::glFormat(float x, float y, float s, const int options, const char* fmt, Args && ...args)
 {
-	if (fmt == nullptr)
+	if (fmt == nullptr || SpringVersion::IsHeadless())
 		return;
 
 	glPrint(x, y, s, options, fmt::sprintf(fmt, args...));
 }
-#endif

@@ -15,6 +15,7 @@
 #include "System/StringUtil.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Sim/Units/Unit.h"
 
 std::vector<CGroupHandler> uiGroupHandlers;
 

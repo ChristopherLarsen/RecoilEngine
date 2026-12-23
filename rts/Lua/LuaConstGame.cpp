@@ -24,6 +24,7 @@
 #include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/StringUtil.h"
+#include "Sim/Objects/SolidObject.h"
 
 /******************************************************************************
  * Game constants
