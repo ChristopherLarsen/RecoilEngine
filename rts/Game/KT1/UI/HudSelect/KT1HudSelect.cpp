@@ -475,6 +475,12 @@ private:
 			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
 			return;
 		}
+		// PARITY:selection.lua:344-364 (OR6b): Shift with nothing selected does nothing; else it ends a pair of presses, as the
+		// call there names no group
+		if (mode == "add") {
+			if (M::Selection().empty()) return;
+			recallTaps.Clear();
+		}
 		const auto pick = S::RecallUnits(units, mode, [this](int u) { return U::Of(L, u); });
 		if (mode != "factories" && mode != "add") {
 			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
