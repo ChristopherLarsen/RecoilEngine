@@ -177,6 +177,22 @@ KT1_CASE("HUD-PLACE-RANGE", "stationary builders cannot reach a remote site whil
 	KT1_CHECK(!NearbySkirt({0, 0}, {32, 32}, {33, 0}, {16, 16}));
 }
 
+KT1_CASE("HUD-PLACE-TEMPLATE-RANGE", "BP1d: a template has no range test, a row out of an immobile builder's range is skipped") {
+	const std::vector<Builder> station{{0, 0, 20, false}};
+	Verdict row, stamp, blocked{"blocked", {}};
+	CheckReach(row, {64, 0}, {32, 32}, station, Laid::BY_KIND);
+	CheckReach(stamp, {64, 0}, {32, 32}, station, Laid::AS_TEMPLATE);
+	CheckReach(blocked, {64, 0}, {32, 32}, station, Laid::AS_TEMPLATE);
+	KT1_CHECK(row.reason == "out of build range");
+	KT1_CHECK(stamp.reason.empty() && stamp.note.empty());
+	KT1_CHECK(blocked.reason == "blocked");   // a spot that cannot be built is still skipped (8713-8717)
+	struct Site { int def, facing; float x, z; Verdict verdict; };
+	int given = 0;
+	KT1_CHECK(IssueSites(std::vector<Site>{{7, 0, 64, 0, row}, {7, 0, 96, 0, stamp}, {7, 0, 128, 0, blocked}}, {1}, false,
+		[](int, int) { return true; }, [&](const std::vector<int>&, const Site& s, bool) { given += static_cast<int>(s.x); }));
+	KT1_CHECK_EQ(given, 96);
+}
+
 KT1_CASE("HUD-PLACE-JUDGE", "one reason, the first that applies; notes are no refusals") {
 	Found f;
 	f.unit = f.prop = true;

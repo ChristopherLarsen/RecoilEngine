@@ -128,8 +128,11 @@ struct Found {
 	std::string ground = {};   // the placement rule's own refusal of the ground (Placement::GroundRefusal); empty: none
 };
 struct Verdict { std::string reason, note; };   // empty: none
-inline void CheckReach(Verdict& verdict, Point point, Size size, const std::vector<Builder>& builders) {
-	if (!verdict.reason.empty() || InReach(point, size, builders)) return;
+// PARITY:faf-re moho/ui/UiRuntimeTypes.cpp:8754-8759: a row, wall or single site out of an immobile builder's range is skipped; the template's path
+// (8659-8732) has no range test
+enum class Laid { BY_KIND, AS_TEMPLATE };
+inline void CheckReach(Verdict& verdict, Point point, Size size, const std::vector<Builder>& builders, Laid laid = Laid::BY_KIND) {
+	if (laid == Laid::AS_TEMPLATE || !verdict.reason.empty() || InReach(point, size, builders)) return;
 	if (std::none_of(builders.begin(), builders.end(), [](const Builder& b) { return b.mobile; }))
 		verdict.reason = "out of build range";
 	else if (verdict.note.empty()) verdict.note = "builder must move";
