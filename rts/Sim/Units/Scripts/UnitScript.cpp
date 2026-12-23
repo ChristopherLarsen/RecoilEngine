@@ -12,7 +12,6 @@
 #ifndef _CONSOLE
 
 #include "Game/GameHelper.h"
-#include "Game/KT1/Core/Projectiles/ParticleRoom.h" // KT1 hook
 #include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: TurnStep
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
@@ -971,8 +970,7 @@ void CUnitScript::Shatter(int piece, const float3& pos, const float3& speed)
 	if (!omp->HasGeometryData())
 		return;
 
-	// KT1 hook: all of them while there is room (Core ParticleRoom.h); stock thinned them from 2000 below the limit on
-	const float pieceChance = KT1::Core::Projectiles::ParticleRoom(projectileHandler.maxParticles, projectileHandler.GetCurrentParticles()) > 0 ? 1.0f : 0.0f;
+	const float pieceChance = 1.0f - (projectileHandler.GetCurrentParticles() - (projectileHandler.maxParticles - 2000)) / 2000.0f;
 	if (pieceChance > 0.0f) {
 		const CMatrix44f m = unit->GetTransformMatrix() * lmp->GetModelSpaceMatrix();
 		omp->Shatter(pieceChance, unit->model->type, unit->model->textureType, unit->team, pos, speed, m);
