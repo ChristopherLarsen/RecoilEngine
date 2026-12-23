@@ -82,7 +82,7 @@ public:
 	EngagedPair Engage2(UnitId unit, UnitId target) override;
 	bool BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& rank) override;
 	void Seen(int32_t ally, std::vector<SeenUnit>& out) override;
-	bool SeesNow(int32_t ally, UnitId enemy) override;
+	Sight SightOf(int32_t ally, UnitId enemy) override;
 	void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) override;
 	void Wrecks(float x, float z, float radius, std::vector<Wreck>& out) override;
 	void Path(UnitId unit, const Goal& goal, std::vector<Point>& out) override;
@@ -126,7 +126,7 @@ public:
 	EngagedPair Engage2(UnitId unit, UnitId target) override;
 	bool BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& rank) override;
 	void Seen(int32_t ally, std::vector<SeenUnit>& out) override;
-	bool SeesNow(int32_t ally, UnitId enemy) override;
+	Sight SightOf(int32_t ally, UnitId enemy) override;
 	void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) override;
 	void Wrecks(float x, float z, float radius, std::vector<Wreck>& out) override;
 	void Path(UnitId unit, const Goal& goal, std::vector<Point>& out) override;

@@ -89,6 +89,9 @@ namespace {
 		r.world.Add(1, 0, 0, Soldier(90));
 		r.world.Add(4, 0, 20, Worker());
 		r.world.Add(2, 300, 100, Soldier(), 1);
+		Body& blip = r.world.Add(3, 60, 0, Worker(), 1);   // OR1c: known by radar only, gone after one tick
+		blip.seen = false;
+		blip.radar = Sight::Blip;
 		r.world.area = {0, 0, 200};   // DS-000268: the threat comes inside the no-rush circle on the way
 		r.Init();
 		for (const UnitId u : {1, 4}) {
@@ -102,6 +105,7 @@ namespace {
 		const int steps = 8 * r.run.params.tick;
 		for (int i = 0; i < steps; ++i) {
 			++r.run.now;
+			if (i == r.run.params.tick) r.world.bodies.erase(3);
 			if (i == 2 * r.run.params.tick) r.world.At(2).x = 80;
 			r.Do(Recording::Of(CallKind::Walk));
 			r.Do(Recording::Of(CallKind::Rows));

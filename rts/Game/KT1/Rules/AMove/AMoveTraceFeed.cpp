@@ -51,7 +51,7 @@ public:
 	CA::EngagedPair Engage2(CA::UnitId u, CA::UnitId t) override { return engine.Engage2(u, t); }
 	bool BestKey(CA::UnitId u, CA::UnitId t, int32_t& group, int32_t& rank) override { return engine.BestKey(u, t, group, rank); }
 	void Seen(int32_t ally, std::vector<CA::SeenUnit>& out) override { engine.Seen(ally, out); }
-	bool SeesNow(int32_t ally, CA::UnitId e) override { return engine.SeesNow(ally, e); }
+	CA::Sight SightOf(int32_t ally, CA::UnitId e) override { return engine.SightOf(ally, e); }
 	void Friends(CA::UnitId b, float x, float z, float r, std::vector<CA::Friend>& out) override { engine.Friends(b, x, z, r, out); }
 	void Wrecks(float x, float z, float r, std::vector<CA::Wreck>& out) override { engine.Wrecks(x, z, r, out); }
 	void Path(CA::UnitId, const CA::Goal&, std::vector<CA::Point>& out) override { out = path; }

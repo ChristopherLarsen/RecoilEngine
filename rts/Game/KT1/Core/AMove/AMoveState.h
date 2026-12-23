@@ -165,10 +165,10 @@ bool Arrived(Headway& arrival, Mode mode, float distSq, bool air, Step now, cons
 // mode Back, farther than the arrival radius from the resume point: still making headway (keep returning)
 bool StillReturning(Headway& back, float distSq, Step now, const Params& p);
 
-// The pick's order: the primary weapon's targets first, then the weapon's rank, then distance; on a full tie the one
+// The pick's order: the primary weapon's targets first, contacts never seen last, then the weapon's rank, then distance; on a full tie the one
 // offered first (ascending id) stays.
 struct PickKey {
-	int32_t group = 0;               // 0: weapon 1 takes it, 1: only another weapon
+	int32_t group = 0;               // 0: weapon 1 takes it, 1: only another weapon, 2: never seen, so of no known kind (rank 0)
 	int32_t rank = 0;
 	float distSq = 0;
 };
