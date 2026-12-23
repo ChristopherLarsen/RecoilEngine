@@ -74,7 +74,7 @@ static IPath::SearchResult MaxResPath(
 ) {
 	const IPath::SearchResult first = pf->GetPath(moveDef, pfDef, owner, startPos, path, maxNodes);
 
-	static const bool on = SupComSimSwitch::Get("SupComPathOtherStart", true);
+	static const SupComSimSwitch::Switch on{"SupComPathOtherStart", true};
 	if (!on || owner == nullptr || first == IPath::Error || !pfDef.allowDefPath)
 		return first;
 

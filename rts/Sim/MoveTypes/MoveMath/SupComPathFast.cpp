@@ -5,19 +5,16 @@
 #include <optional>
 
 #include "Game/KT1/Core/Move/FootprintStep.h" // DS-000153
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Objects/SolidObject.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
-
-CONFIG(int, SupComPathFast).defaultValue(0).minimumValue(0).maximumValue(2).description("supcom: path blocking test without the collision query on empty footprint squares (0 stock (default until proven faster), 1 on, 2 on and cross-checked against stock; same results)");
 
 static thread_local bool inStockCheck = false;
 
-static int pathFastMode = -1;
-int SupComPathFast::Mode() { if (pathFastMode < 0) pathFastMode = configHandler->GetInt("SupComPathFast"); return pathFastMode; }
+int SupComPathFast::Mode() { return KT1::Core::Move::matchSpeed.pathFast; }
 bool SupComPathFast::InStockCheck() { return inStockCheck; }
 
 // CMoveMath::IsBlockedNoSpeedModCheckDiff, the same squares in the same order. The stock code builds the collision query (with
