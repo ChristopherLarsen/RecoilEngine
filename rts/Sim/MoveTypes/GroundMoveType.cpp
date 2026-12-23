@@ -3198,7 +3198,7 @@ void CGroundMoveType::HandleUnitCollisions(
 		// crowd is an obstacle like any other
 		const bool outsideGoalCrowd = (goalCrowdNoneOn || GoalCrowdIsObstacle() || collidee->pos.SqDistance2D(goalPos) > Square(12.0f * SQUARE_SIZE));
 		// PTH-002-J: a unit whose order has ended stops at the contact inside the goal's crowd too. Switch SupComCoastStop, default 1
-		static const bool coastStops = SupComSimSwitch::Get("SupComCoastStop", true);
+		static const SupComSimSwitch::Switch coastStops{"SupComCoastStop", true};
 		const bool standingStops = KT1::Core::Move::StandingStops(outsideGoalCrowd, progressState == Active, collider->IsMoving(), coastStops);
 		const bool standingAhead = (!standingAheadOn || ((isCollision || toCollidee.dot(flatFrontDir) > 0.5f) && standingStops));
 		const bool standingNear = (collideeMobile && !collidee->IsMoving() && collidee->moveType->progressState != AMoveType::Active && standingAhead
