@@ -1947,8 +1947,10 @@ bool CUnit::AttackUnit(CUnit* targetUnit, bool isUserTarget, bool wantManualFire
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget(&newTarget);
+		const bool kt1Order = Kt1AttackIsOrder(isUserTarget);
+		DropCurrentAttackTarget(kt1Order);
 		curTarget = newTarget;
+		kt1OrderTarget = kt1Order;
 		AddDeathDependence(targetUnit, DEPENDENCE_TARGET);
 	}
 
@@ -1966,8 +1968,10 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget(&newTarget);
+		const bool kt1Order = Kt1AttackIsOrder(isUserTarget);
+		DropCurrentAttackTarget(kt1Order);
 		curTarget = newTarget;
+		kt1OrderTarget = kt1Order;
 	}
 
 	bool ret = false;
@@ -1978,14 +1982,23 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 }
 
 
-void CUnit::DropCurrentAttackTarget(const SWeaponTarget* kt1Next)
+bool CUnit::Kt1AttackIsOrder(bool isUserTarget) const
+{
+	if (commandAI == nullptr)
+		return isUserTarget;
+	const CCommandQueue& queue = commandAI->commandQue;
+	return KT1::Core::Projectiles::AttackIsOrder(isUserTarget, !queue.empty() && queue.front().IsAttackCommand(), queue.size());
+}
+
+
+void CUnit::DropCurrentAttackTarget(bool kt1OrderNext)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// KT1 hook: a player's attack order that starts, stops or turns puts out every timed beam of the unit (WVFX-BEAM-001 v8 R5)
-	const bool kt1SameAim = kt1Next != nullptr && kt1Next->type == curTarget.type && kt1Next->unit == curTarget.unit && kt1Next->groundPos == curTarget.groundPos;
-	if (KT1::Core::Projectiles::OrderPutsBeamOut(curTarget.isUserTarget, kt1Next != nullptr && kt1Next->isUserTarget, kt1SameAim)) {
+	// KT1 hook: an order that takes or leaves its target puts out every timed beam of the unit (WVFX-BEAM-001 v10 R5)
+	if (KT1::Core::Projectiles::OrderPutsBeamOut(kt1OrderTarget, kt1OrderNext)) {
 		for (CWeapon* w: weapons) w->Kt1PutBeamOut();
 	}
+	kt1OrderTarget = false;
 
 	if (curTarget.type == Target_Unit)
 		DeleteDeathDependence(curTarget.unit, DEPENDENCE_TARGET);
@@ -3176,6 +3189,7 @@ CR_REG_METADATA(CUnit, (
 	CR_MEMBER(sonarStealth),
 
 	CR_MEMBER(curTarget),
+	CR_MEMBER(kt1OrderTarget),
 
 	CR_MEMBER(resourcesCondUse),
 	CR_MEMBER(resourcesCondMake),

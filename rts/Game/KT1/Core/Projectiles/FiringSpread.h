@@ -37,10 +37,14 @@ inline bool SalvoStops(bool stopsOnLoss, bool haveTarget) { return stopsOnLoss &
 inline bool BeamGoesOut(bool endsOnLoss, bool haveTarget, bool targetDead, bool lossUnseen) {
 	return endsOnLoss && (!haveTarget || targetDead) && !lossUnseen;
 }
-// PARITY:faf-re ai/CAiAttackerImpl.cpp SetDesiredTarget: an attack order that stops or turns to another target clears every gun first, so the
-// beam goes out even when the next target follows at once; a first order does the same to a gun that fires by itself, even at that target. The unit's own internal
-// order is no order of the original's. ordered, orderNext: the target the unit had, and the one it gets, are a player's
-inline bool OrderPutsBeamOut(bool ordered, bool orderNext, bool sameAim) { return (ordered || orderNext) && !(ordered && orderNext && sameAim); }
+// PARITY:faf-re unit/tasks/CUnitAttackTargetTask.cpp:1005-1011, 469-472: an attack order clears every gun as it takes its target (SetDesiredTarget)
+// and as it ends or is replaced (Stop), also onto the same target. So the beam goes out even when the next target follows at once. The attacks of an
+// attack-move, a patrol or a guard are such orders too.
+// ordered, orderNext: the target the unit had, and the one it gets, are an order's
+inline bool OrderPutsBeamOut(bool ordered, bool orderNext) { return ordered || orderNext; }
+// The attack an idle unit of ours gives itself (GenerateAttackCmd, alone in its queue) is no order of the original's: there the gun fires by itself.
+// An order's own attack stands in front of the patrol, move or guard it belongs to
+inline bool AttackIsOrder(bool byPlayer, bool attackInFront, size_t queued) { return byPlayer || (attackInFront && queued > 1); }
 
 // PARITY:lua DefaultProjectileWeapon IdleState OnGotTarget: a new target starts the weapon at once, so the aim
 // script is asked on a target change instead of waiting out the 15-frame re-aim interval. A key names the

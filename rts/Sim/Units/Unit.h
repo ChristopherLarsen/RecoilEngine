@@ -103,7 +103,8 @@ public:
 
 	bool AttackUnit(CUnit* unit, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
 	bool AttackGround(const float3& pos, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
-	void DropCurrentAttackTarget(const SWeaponTarget* kt1Next = nullptr);   // KT1: the target that follows at once
+	void DropCurrentAttackTarget(bool kt1OrderNext = false);   // KT1: an order's target follows at once
+	bool Kt1AttackIsOrder(bool isUserTarget) const;            // KT1: not the idle unit's own attack
 
 	int GetBlockingMapID() const override { return id; }
 	const YardMapStatus* GetBlockMap() const override;
@@ -338,6 +339,7 @@ public:
 
 	// current attackee
 	SWeaponTarget curTarget;
+	bool kt1OrderTarget = false;   // KT1 WVFX-BEAM-001 R5: curTarget is an order's
 
 
 	// sufficient for the largest UnitScript (CLuaUnitScript)
