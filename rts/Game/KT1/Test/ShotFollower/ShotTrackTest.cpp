@@ -284,7 +284,7 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history
 	KT1_CHECK_EQ(smoke->core.used, withClosingSegment);
 }
 
-KT1_RATE_CASE("SHOTT-HEAD-RING", "only the head that survives ring wrap takes over its own history cap") {
+KT1_RATE_CASE("SHOTT-HEAD-RING", "with room for one head the first keeps it and takes over its own history cap; the head without room takes none") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.config.track.bodies_max = 1;   // one head per look
 	InitFollower(rig.state, rig.config, 1024);
@@ -294,8 +294,8 @@ KT1_RATE_CASE("SHOTT-HEAD-RING", "only the head that survives ring wrap takes ov
 	const NamedRibbons* smoke = rig.Ribbons("smoke");
 	const int newest = smoke->core.used - 1;
 	rig.Heads(0.5f);
-	KT1_CHECK(smoke->head.used == 1 && smoke->head.slots[0].p0t[2] == 20.0f);
-	KT1_CHECK(smoke->core.slots[newest].continued == 1.0f && smoke->core.slots[newest - 1].continued == 0.0f);
+	KT1_CHECK(smoke->head.used == 1 && smoke->head.slots[0].p0t[2] == 0.0f);   // PARITY: faf-re particles/ParticleRenderBuckets.cpp:1128-1171: the living stay, the new is dropped
+	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 1.0f);
 	rig.Heads();
 	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 0.0f);
 }

@@ -69,7 +69,7 @@ KT1_CASE("ICON-RIM-HOVERED", "UI-424: selected and hovered together, both parts 
 	KT1_CHECK_EQ(count("vec3 ring = hovered ? rgb : vec3(1.0);"), 1);
 	KT1_CHECK_EQ(count("vec3 edge = (hovered || selected) ? rgb : vec3(0.0);"), 1);   // selected: no black line under the rim
 	KT1_CHECK_EQ(count("col = vec4(ring, 1.0);"), 2);   // round the shape and round the tier marks
-	KT1_CHECK_EQ(count("col = vec4(1.0);"), 0);
+	KT1_CHECK_EQ(count("col = vec4(1.0);"), 1);   // the tier marks alone: white in the original (CAM-003 R7; its shader tints only the grey body)
 	KT1_CHECK(fs.find("vec3 rgb = vcol.rgb;") < fs.find("vec3 ring ="));
 }
 
