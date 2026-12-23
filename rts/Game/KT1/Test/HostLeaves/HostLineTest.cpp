@@ -476,7 +476,11 @@ KT1_CASE("HOSTLEAVES-STUCK", "the one who should lead says so, but cannot begin:
 		KT1_CHECK_MSG(took >= 0 && took < 30, where + ": " + std::to_string(took) + " s");
 		if (took < 0) return;
 		w.nodes[1].loaded = true;
-		KT1_CHECK_MSG(w.Until([&] { return w.Settled(); }, 10) >= 0, where + ": it does not come in");
+		const bool in = w.Until([&] { return w.Settled(); }, 10) >= 0;
+		std::string how = " leaders " + std::to_string(w.Leaders()) + " took " + std::to_string(took);
+		for (const Node& n : w.nodes) if (n.line) how += "; " + std::to_string(n.id) + " on " + std::to_string(n.on) + (n.here ? " here" : "") + (n.line->Halted() ? " halted" : "") + (n.lost > 0 ? " lost" : "") + " follows " + std::to_string(n.followed);
+		KT1_CHECK_MSG(in, where + ": it does not come in:" + how);
+		if (!in) return;
 		Server& s = *w.Current();
 		s.nextStep = w.now;
 		s.begun = w.orders = true;
