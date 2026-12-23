@@ -28,12 +28,15 @@ enum Role : int32_t { RELOAD, FINISH_LAND, ACTIVATE, OPEN, PERM_OPEN, SURFACE, W
 constexpr const char* NAMES[N_ROLE] = {"Reload", "FinishBuildLand", "Activate", "Open", "PermOpen", "Surface", "Water", "Land", "TakeOff", "Upgrade", "Transform"};
 
 // how a clip's time goes. NONE: no clip. ONCE: when the unit is built, held at its first pose until then. HELD: forward while
-// wanted, backward while not. LOOP: round while wanted, else it stands. The rest are one role's own (the functions below).
-enum class Drive : uint8_t { NONE, ONCE, HELD, LOOP, OWN };
+// wanted, backward while not. LOOP: round while wanted, else it stands. BUILT: with the end of the unit's own construction (BuiltTime).
+// The rest are one role's own (the functions below).
+enum class Drive : uint8_t { NONE, ONCE, HELD, LOOP, BUILT, OWN };
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;
 	std::array<Drive, N_ROLE> drives{};
+	std::array<float, N_ROLE> paces{};   // clip seconds a second; 0: as authored
+	float Pace(int role) const { return paces[role] > 0 ? paces[role] : 1.0f; }
 	bool Has(int role) const { return role >= 0 && role < N_ROLE && drives[role] != Drive::NONE; }
 	bool Any() const { return std::any_of(drives.begin(), drives.end(), [](Drive d) { return d != Drive::NONE; }); }
 	bool Moves(int role, int piece) const {
@@ -78,6 +81,7 @@ struct State {
 	int32_t hidden = 0;          // bit k: the carried missile k is gone
 	int32_t still = 0;           // bit k: missile k still hangs on during this reload, so its clamp stays shut
 	bool bay = false;            // the bay doors are wanted open
+	bool aimed = false;          // a weapon of the unit has had a target
 };
 template<class A> void Walk(A& a, State& s) {
 	int32_t n = static_cast<int32_t>(s.layers.size());
@@ -85,7 +89,7 @@ template<class A> void Walk(A& a, State& s) {
 	s.layers.resize(n == N_ROLE ? n : 0);
 	for (Layer& l : s.layers) Walk(a, l);
 	if (n != N_ROLE) return;
-	a.I(s.leaving); a.B(s.salvo); a.B(s.reloading); a.I(s.hidden); a.I(s.still); a.B(s.bay);
+	a.I(s.leaving); a.B(s.salvo); a.B(s.reloading); a.I(s.hidden); a.I(s.still); a.B(s.bay); a.B(s.aimed);
 }
 
 // A ship with legs (Transform: 0 afloat, its end standing ashore). Its walk clips are made on the standing pose, so they play only
@@ -112,6 +116,21 @@ inline float Next(Drive drive, float time, float seconds, float step, bool want)
 		case Drive::LOOP: return want ? Round(time, seconds, step) : time;
 		default: return time;
 	}
+}
+
+// PARITY: EffectUtilitiesAeon.lua CreateAeonColossusBuildingEffectsThread: the clip runs over the last fifth of the build, slowly at first
+inline float BuiltTime(float progress, float seconds) {
+	constexpr float FROM = 0.8f;   // PARITY: the share built when it begins
+	const float p = std::clamp((progress - FROM) / (1.0f - FROM), 0.0f, 1.0f);
+	return p * p * p * seconds;
+}
+
+// A hull that dives and comes up. PARITY: Unit.lua OnMotionVertEventChange: backward from the start of the dive, forward once it is up.
+// `calm`: it neither sinks nor rises
+inline float SurfaceTime(float time, float seconds, float step, bool under, bool sinks, bool calm) {
+	if (under) return 0.0f;
+	if (sinks) return Toward(time, seconds, step, false);
+	return time > 0 || calm ? Toward(time, seconds, step, true) : time;
 }
 
 // the upgrade's clip: at the new unit's fraction complete; a cancelled one runs back to the first pose

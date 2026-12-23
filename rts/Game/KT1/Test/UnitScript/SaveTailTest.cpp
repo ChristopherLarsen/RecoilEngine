@@ -39,7 +39,7 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 10 read to their end; 
 		if (version >= 10) {
 			w.I32(UnitAnim::LayerClips::N_ROLE);
 			for (int k = 0; k < UnitAnim::LayerClips::N_ROLE; ++k) { w.F32(0.5f * k); w.Bool(true); w.Bool(false); w.F32(0.1f); w.I32(1); w.F32(6.0f); }
-			w.I32(41); w.Bool(true); w.Bool(false); w.I32(1); w.I32(2); w.Bool(true);
+			w.I32(41); w.Bool(true); w.Bool(false); w.I32(1); w.I32(2); w.Bool(true); w.Bool(true);
 		}
 		const std::string bytes = w.Bytes();
 		Reader r(bytes);
@@ -65,7 +65,7 @@ KT1_CASE("ANM-SCRIPT-SAVE-OLD", "records of versions 5 to 10 read to their end; 
 		KT1_CHECK(gait.walkPhase == (version >= 8 ? 0.1f : 0.0f) && gait.lastHeading == (version >= 8 ? 77 : 0) && gait.haveHeading == (version >= 8));
 		KT1_CHECK(fall.depth == (version >= 9 ? 24.0f : 0.0f) && fall.start == (version >= 9 ? 3.3f : 0.0f) && fall.seconds == (version >= 9 ? 8.2f : 0.0f));
 		KT1_CHECK(layers.layers.size() == (version >= 10 ? size_t(UnitAnim::LayerClips::N_ROLE) : 0u) && layers.leaving == (version >= 10 ? 41 : -1));
-		KT1_CHECK(version < 10 || (layers.layers[3].time == 1.5f && layers.layers[3].from.size() == 1 && layers.salvo && layers.hidden == 1 && layers.still == 2 && layers.bay));
+		KT1_CHECK(version < 10 || (layers.layers[3].time == 1.5f && layers.layers[3].from.size() == 1 && layers.salvo && layers.hidden == 1 && layers.still == 2 && layers.bay && layers.aimed));
 		Writer again;
 		Out out{again};
 		UnitScript::SaveTail::Walk(out, version, arm, clip, gait, fall, layers);

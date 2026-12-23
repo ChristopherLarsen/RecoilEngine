@@ -77,7 +77,7 @@ bool CKT1UnitScript::LayerWants(int role) const {
 		case LC::ACTIVATE:
 		case LC::OPEN:
 			if (!built) return false;
-			if (d.layers.drives[role] == LC::Drive::ONCE) return true;
+			if (d.layers.drives[role] == LC::Drive::ONCE) return role != LC::OPEN || state->layers.aimed;
 			if (d.layers.drives[role] == LC::Drive::HELD) {
 				if (d.hasShield) return ParamIs1(unit, "shield_up");
 				if (unit->unitDef->canfly) return true;   // PARITY: URA0104_script.lua, it opens when it is built and never closes
@@ -106,7 +106,9 @@ void CKT1UnitScript::LayerStart() {
 		const float end = set.clips[role].seconds;
 		if (set.drives[role] == LC::Drive::LOOP) continue;
 		if (role == LC::RELOAD || role == LC::SURFACE || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND) l.posed = true;
-		if (role == LC::RELOAD || role == LC::SURFACE) l.time = end;
+		if (role == LC::RELOAD) l.time = end;
+		else if (role == LC::SURFACE) l.time = unit->beingBuilt ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose
+		else if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, end) : end;
 		else if (role == LC::LAND) l.time = LayerDown() ? end : 0.0f;
 		else if (role != LC::UPGRADE && LayerWants(role)) l.time = end;
 	}
@@ -131,30 +133,30 @@ void CKT1UnitScript::LayerFrame() {
 			if (definition->hasRadar) RadarAdvance(gs->GetLuaSimFrame(), true);
 		}
 	}
+	// PARITY: UEB2401_script.lua OnGotTarget: the gun opens at its first target and never shuts
+	if (!L.aimed && !unit->beingBuilt && set.drives[LC::OPEN] == LC::Drive::ONCE)
+		L.aimed = std::any_of(unit->weapons.begin(), unit->weapons.end(), [](const CWeapon* w) { return w->HaveTarget(); });
 	for (const int role : {LC::ACTIVATE, LC::OPEN, LC::PERM_OPEN, LC::WATER, LC::FINISH_LAND, LC::TRANSFORM}) {
 		if (!set.Has(role)) continue;
 		LC::Layer& l = L.layers[role];
 		const float before = l.time;
-		l.time = LC::Next(set.drives[role], before, set.clips[role].seconds, STEP, LayerWants(role));
+		if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, set.clips[role].seconds) : set.clips[role].seconds;
+		else l.time = LC::Next(set.drives[role], before, set.clips[role].seconds, STEP * set.Pace(role), LayerWants(role));
 		// on the water the wheels and legs are the clip's; a loop's arms are shared with the way out of the factory
 		if (role == LC::TRANSFORM && LC::LegsOf(l.time, set.clips[role].seconds) == LC::Legs::STANDING && Striding()) {   // the walk clips have it
 			l.live = false;
 			continue;
 		}
-		const bool stays = (role == LC::WATER || role == LC::FINISH_LAND || role == LC::TRANSFORM) ? l.time > 0.0f : (set.drives[role] == LC::Drive::ONCE && unit->beingBuilt);
+		const bool stays = (role == LC::WATER || role == LC::FINISH_LAND || role == LC::TRANSFORM) ? l.time > 0.0f : ((set.drives[role] == LC::Drive::ONCE || set.drives[role] == LC::Drive::BUILT) && unit->beingBuilt);
 		LayerPose(role, stays || l.time != before);
 	}
 	if (set.Has(LC::SURFACE) && !unit->beingBuilt) {
 		LC::Layer& l = L.layers[LC::SURFACE];
-		constexpr float LEVEL = 0.05f;   // DESIGN: elmos a frame, a hull that has come up
+		constexpr float LEVEL = 0.05f;   // DESIGN: elmos a frame, a hull that neither sinks nor rises
 		const bool under = unit->IsUnderWater();
 		const float before = l.time;
-		if (under) {
-			if (before > 0.0f) l.posed = false;   // nobody sees it fold down there
-			l.time = 0.0f;
-		} else if (before > 0.0f || math::fabs(unit->speed.y) < LEVEL) {
-			l.time = LC::Toward(before, set.clips[LC::SURFACE].seconds, STEP, true);
-		}
+		if (under && before > 0.0f) l.posed = false;   // what is left of the fold nobody sees down there
+		l.time = LC::SurfaceTime(before, set.clips[LC::SURFACE].seconds, STEP * set.Pace(LC::SURFACE), under, unit->speed.y < -LEVEL, math::fabs(unit->speed.y) < LEVEL);
 		LayerPose(LC::SURFACE, l.time != before || l.time <= 0.0f);
 	}
 	if (set.Has(LC::LAND)) {

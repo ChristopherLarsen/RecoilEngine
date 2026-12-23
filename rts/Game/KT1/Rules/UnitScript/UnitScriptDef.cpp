@@ -719,7 +719,8 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 		LC::Drive& drive = set.drives[role];
 		switch (role) {
 			case LC::ACTIVATE: drive = clip.loop ? LC::Drive::LOOP : (LC::EndsAtRest(clip) ? LC::Drive::ONCE : LC::Drive::HELD); break;
-			case LC::OPEN: drive = clip.loop ? LC::Drive::LOOP : LC::Drive::HELD; break;
+			// an armed structure opens at its first target, and stays open
+			case LC::OPEN: drive = clip.loop ? LC::Drive::LOOP : ((!out.weapons.empty() && def.IsImmobileUnit()) ? LC::Drive::ONCE : LC::Drive::HELD); break;
 			case LC::PERM_OPEN: drive = LC::Drive::ONCE; break;
 			case LC::WATER:
 			case LC::FINISH_LAND:
@@ -727,6 +728,13 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 			default: drive = LC::Drive::OWN; break;
 		}
 	}
+	// customParams clip_activate: "none", the original never plays it; "built", it runs with the end of the unit's own construction
+	if (const auto how = def.customParams.find("clip_activate"); how != def.customParams.end() && set.Has(LC::ACTIVATE)) {
+		if (how->second == "none") { set.clips[LC::ACTIVATE] = {}; set.drives[LC::ACTIVATE] = LC::Drive::NONE; }
+		else if (how->second == "built") set.drives[LC::ACTIVATE] = LC::Drive::BUILT;
+	}
+	// customParams clip_transform_s: the seconds it takes in play, where the original's differs from the clip's own length
+	if (const float s = Param(def.customParams, "clip_transform_s", 0.0f); s > 0) set.paces[LC::TRANSFORM] = set.clips[LC::TRANSFORM].seconds / s;
 	if (!set.Has(LC::LAND)) set.drives[LC::TAKE_OFF] = LC::Drive::NONE;
 	if (set.Has(LC::WATER) || set.Has(LC::TRANSFORM)) out.unit.transDeg = 0;   // the clip folds the running gear, not the generic pose too
 	// customParams fired_pieces "missile:clamp missile:clamp": what a salvo takes with it, in the order it goes, and what holds each

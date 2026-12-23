@@ -55,6 +55,23 @@ KT1_CASE("ANM-LAYER-UPGRADE", "an upgrade's clip stands at the new unit's fracti
 	KT1_CHECK(t == 0.0f && std::abs(steps - 60) <= 1);   // DESIGN: UPGRADE_BACK_S at 30 a second
 }
 
+KT1_CASE("ANM-LAYER-BUILT", "a clip of the build stands at its first pose until four fifths, then goes with the cube of what is left, and is done with the unit") {
+	KT1_CHECK(BuiltTime(0.0f, 3.0f) == 0.0f && BuiltTime(0.8f, 3.0f) == 0.0f);   // T4-LAND-MEGA-Y
+	KT1_CHECK(Near(BuiltTime(0.9f, 3.0f), 0.375f) && Near(BuiltTime(1.0f, 3.0f), 3.0f));
+}
+
+KT1_CASE("ANM-LAYER-SURFACE", "a finished hull opens from its first pose, folds from the start of a dive, and opens again once it is up and level") {
+	constexpr float STEP = 1.0f / 30;
+	float t = 0;   // T4-NAV-MEGA-Y leaves the yard
+	for (int k = 0; k < 125; ++k) t = SurfaceTime(t, 4.0f, STEP, false, false, true);
+	KT1_CHECK(t == 4.0f);
+	for (int k = 0; k < 30; ++k) t = SurfaceTime(t, 4.0f, STEP, false, true, false);
+	KT1_CHECK(Near(t, 3.0f));
+	KT1_CHECK(SurfaceTime(t, 4.0f, STEP, true, true, false) == 0.0f);
+	KT1_CHECK(SurfaceTime(0.0f, 4.0f, STEP, false, false, false) == 0.0f);   // still rising
+	KT1_CHECK(SurfaceTime(0.0f, 4.0f, STEP, false, false, true) > 0.0f);
+}
+
 KT1_CASE("ANM-LAYER-GEAR", "landing plays Land, an aborted landing plays it back, and a landed transport goes up with TakeOff") {
 	constexpr float STEP = 1.0f / 30;
 	Gear g;
