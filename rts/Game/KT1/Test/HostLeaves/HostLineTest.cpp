@@ -16,6 +16,7 @@ namespace {
 constexpr double TICK_S = 0.02f, STEP_S = 0.1f, KNOCK_S = 0.2f, TABLE_S = 0.5f;
 constexpr uint8_t PLAYERLEFT = 39, NAME = 6;
 constexpr uint64_t KEY = 0x1122334455667788;
+const Raw MATCH_ID{Type::GAMEID, 7, 7, 7}, START{Type::STARTPLAYING, 0, 0, 0, 0};
 
 Address At(int32_t id, uint16_t port = 0) { return {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 10, 0, 0, static_cast<uint8_t>(id + 1)}, static_cast<uint16_t>(port == 0 ? 8000 + id : port)}; }
 
@@ -24,7 +25,7 @@ struct Mail { double due; Raw bytes; };
 // a host's server, as the engine's works: one list for all, and to each player its part of it, in order
 struct Server {
 	int32_t host = 0, step = -1;
-	bool alive = true, begun = true;
+	bool alive = true, begun = true, started = false;
 	std::vector<Raw> list;
 	Table table;
 	double nextStep = 0, nextTable = 0;
@@ -38,7 +39,7 @@ struct Node {
 	std::vector<Raw> played, given;
 	std::deque<Mail> down, up;          // the line to the host it is on: whole, in order, late
 	int32_t on = 0;                     // whose line that is
-	double knocked = 0, lastDue = 0, tookOver = -1;
+	double knocked = 0, lastDue = 0;
 	Do last = Do::NOTHING;
 	int lost = 0, redirected = 0;
 };
@@ -55,7 +56,7 @@ struct World {
 	bool tellsClosed = true;            // whether a closed port is reported (a firewall may swallow it)
 	bool orders = true;
 
-	World(uint32_t seed, int count, double lateS, double loss, HostLine::Rules rules = {}): random(seed), nodes(count), lateS(lateS), loss(loss), rules(rules) {
+	World(uint32_t seed, int count, double lateS, double loss, HostLine::Rules rules = {120, 30, 60}): random(seed), nodes(count), lateS(lateS), loss(loss), rules(rules) {
 		Server& s = servers[0];
 		for (int32_t i = 0; i < count; ++i) {
 			nodes[i].id = i;
@@ -68,6 +69,7 @@ struct World {
 			Post(n, {Type::SETPLAYERNUM, static_cast<uint8_t>(n.id)});
 			SendTable(s, n);
 		}
+		Broadcast(s, MATCH_ID);
 		for (uint8_t i = 0; i < count; ++i) Broadcast(s, {NAME, 4, i, 0});
 	}
 	double Chance() { return random() / 4294967296.0; }
@@ -127,6 +129,7 @@ struct World {
 			for (Node& n : nodes) if (OnLine(s, n)) SendTable(s, n);
 		}
 		for (; s.begun && now >= s.nextStep; s.nextStep += STEP_S) {
+			if (!std::exchange(s.started, true)) Broadcast(s, START);
 			Raw m{Type::NEWFRAME};
 			if (++s.step % 16 == 0) {
 				m.assign(1 + sizeof(s.step), Type::KEYFRAME);
@@ -147,17 +150,21 @@ struct World {
 	}
 	void Lead(Node& n) {
 		const int32_t left = n.line->Left();
+		if (n.line->Fresh()) for (const Mail& m : n.down) n.line->Rest(m.bytes);
 		Server s;
 		s.host = n.id;
 		s.table = *n.line->Known();
 		n.line->List().After({}, [&](Bytes m) { s.list.emplace_back(m.begin(), m.end()); });
 		s.step = n.line->List().End().step;
 		s.nextStep = now;
-		s.begun = s.step >= 0;
+		s.begun = s.started = n.line->List().End().Begun();
 		n.on = n.id;
 		n.down.clear();
 		n.up.clear();
-		n.tookOver = now;
+		if (n.line->Fresh()) {
+			n.played.clear();
+			for (const Raw& m : s.list) Post(n, m);
+		}
 		for (Node& o : nodes) if (o.id != n.id && o.on != n.id) o.here = false;   // until it joins
 		servers[n.id] = std::move(s);
 		Broadcast(servers[n.id], {PLAYERLEFT, static_cast<uint8_t>(left), 0});
@@ -194,7 +201,7 @@ struct World {
 				n.up.clear();
 				n.lastDue = now;
 				if (n.last == Do::FOLLOW) {
-					if (line.List().End().step < 0) n.played.clear();
+					if (!line.List().End().Begun()) n.played.clear();
 					n.up.push_back({now + Chance() * lateS, line.Hello()});
 				} else ++n.redirected;
 				break;
@@ -243,6 +250,7 @@ struct World {
 		if (s == nullptr) return;
 		s->begun = false;
 		For(2 + 4 * lateS);
+		KT1_CHECK_MSG(std::count(s->list.begin(), s->list.end(), START) == 1 && std::count(s->list.begin(), s->list.end(), MATCH_ID) == 1, where + ": the start or the match's number is lost or doubled");
 		for (const Node& n : nodes) {
 			if (!n.alive || n.lost) continue;
 			KT1_CHECK_MSG(n.played == s->list, where + ": player " + std::to_string(n.id) + " has another list (" + std::to_string(n.played.size()) + " of " + std::to_string(s->list.size()) + ")");
@@ -374,6 +382,30 @@ KT1_CASE("HOSTLEAVES-LOADING", "the host leaves while the match loads: all who s
 	}
 }
 
+KT1_CASE("HOSTLEAVES-START", "the host leaves around the first step: the match starts once for everyone, and all go on alike") {
+	for (uint32_t seed = 1; seed <= 150; ++seed) {
+		const std::string where = "seed " + std::to_string(seed);
+		World w(seed, 4, 0.2f, 0.05f);
+		w.orders = false;
+		w.servers[0].begun = false;
+		w.For(1);
+		w.servers[0].nextStep = w.now;
+		w.servers[0].begun = true;
+		w.For(w.Chance() * 0.4f);
+		if (seed % 2 == 0) w.Kill(0);
+		else w.Quit(0);
+		const double took = w.Until([&] { return w.Settled(); });
+		KT1_CHECK_MSG(took >= 0 && took < 12, where + ": " + std::to_string(took) + " s");
+		if (took < 0) return;
+		Server& s = *w.Current();
+		if (!s.begun) s.nextStep = w.now;
+		s.begun = w.orders = true;
+		w.For(3);
+		w.Same(testCase, where);
+		if (testCase.Failed()) return;
+	}
+}
+
 KT1_CASE("HOSTLEAVES-REJOIN", "a player drops out, the host leaves, the player comes back to the old address and finds the new host") {
 	World w(5, 5, 0.03f, 0.05f);
 	w.For(4);
@@ -406,7 +438,7 @@ KT1_CASE("HOSTLEAVES-REJOIN", "a player drops out, the host leaves, the player c
 }
 
 KT1_CASE("HOSTLEAVES-OVER", "a host that leaves after the match has been decided, or before a table came, ends it as before") {
-	HostLine a("v1", At(0), {}, 0);
+	HostLine a("v1", At(0), {120, 30, 60}, 0);
 	KT1_CHECK(!a.Handles() && a.Read(OnTheLine(Line::LEAVING), 1) == HostLine::Take::EAT && !a.Halted());
 	World w(6, 3, 0.03f, 0);
 	w.For(2);

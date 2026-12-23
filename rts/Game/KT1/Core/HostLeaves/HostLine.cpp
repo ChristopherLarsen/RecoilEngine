@@ -13,18 +13,17 @@ namespace KT1::Core::HostLeaves {
 
 namespace {
 
-constexpr double STOOD_S = 1;         // DESIGN: this process itself stood still: the time does not count as the host's silence
-constexpr double OWN_ECHO_S = 1;      // DESIGN: a closed port may be that of a player this one just wrote to
-constexpr double VOTE_AGAIN_S = 0.5f, SEEK_AFTER_S = 1, SEEK_AGAIN_S = 0.5f;   // DESIGN
+constexpr float STOOD_S = 1;         // DESIGN: this process itself stood still: the time does not count as the host's silence
+constexpr float OWN_ECHO_S = 1;      // DESIGN: a closed port may be that of a player this one just wrote to
+constexpr float VOTE_AGAIN_S = 0.5f, SEEK_AFTER_S = 1, SEEK_AGAIN_S = 0.5f;   // DESIGN
 
-constexpr uint8_t PLAYERNAME = 6, PATH_CHECKSUM = 10, STARTPOS = 36, CCOMMAND = 54;   // Net/Protocol/NetMessageTypes.h
-bool Early(uint8_t type) { return type == PLAYERNAME || type == PATH_CHECKSUM || type == STARTPOS; }
+bool Early(uint8_t type) { return type == Type::PLAYERNAME || type == Type::PATH_CHECKSUM || type == Type::STARTPOS; }
 
 // the player that "/kt1eject <player>" asks to drop. The command message: type, size (2), player (4), command, 0, extra, 0
 std::optional<int32_t> VoteAgainst(Bytes m) {
 	static const std::string COMMAND = "kt1eject";
-	constexpr std::size_t HEAD = 7;
-	if (m.size() < HEAD + COMMAND.size() + 2 || m[0] != CCOMMAND) return {};
+	constexpr std::size_t HEAD = 7, ENDS = 2;   // REQ: the message's type, size and player; the zeros after its two texts
+	if (m.size() < HEAD + COMMAND.size() + ENDS || m[0] != Type::CCOMMAND) return {};
 	const auto* text = reinterpret_cast<const char*>(m.data()) + HEAD;
 	const auto* end = reinterpret_cast<const char*>(m.data()) + m.size();
 	if (std::string(text, std::find(text, end, '\0')) != COMMAND) return {};
@@ -36,7 +35,7 @@ std::optional<int32_t> VoteAgainst(Bytes m) {
 
 } // namespace
 
-HostLine::HostLine(std::string version, Address host, Rules rules, double now)
+HostLine::HostLine(std::string version, Address host, Rules rules, float now)
 	: version(std::move(version)), hostAt(host), rules(rules), notice(now), started(now), updated(now), hosts{host} {}
 
 void HostLine::Remembered(const Memory& m) {
@@ -53,7 +52,7 @@ Address HostLine::AddressOf(int32_t id) const {
 
 // ---- the line
 
-HostLine::Take HostLine::Read(Bytes m, double now) {
+HostLine::Take HostLine::Read(Bytes m, float now) {
 	if (m.empty()) return Take::PASS;
 	const auto ours = FromTheLine(m);
 	if (hosting) return ours ? Take::EAT : Take::PASS;
@@ -63,7 +62,7 @@ HostLine::Take HostLine::Read(Bytes m, double now) {
 	return Take::PASS;
 }
 
-HostLine::Take HostLine::Ours(Line kind, Bytes body, double now) {
+HostLine::Take HostLine::Ours(Line kind, Bytes body, float now) {
 	switch (kind) {
 		case Line::TABLE: {
 			auto t = TableOf(body);
@@ -97,7 +96,7 @@ HostLine::Take HostLine::Ours(Line kind, Bytes body, double now) {
 	}
 }
 
-bool HostLine::Sent(Bytes m, double now) {
+bool HostLine::Sent(Bytes m, float now) {
 	if (hosting || over || m.empty()) return true;
 	if (const auto against = VoteAgainst(m); against && table && *against == table->host && Able()) {
 		voted = notice.Silence(now) >= rules.voteS;
@@ -118,7 +117,7 @@ std::vector<Raw> HostLine::Again() {
 	if (sameHost) return all;   // the rest is still on its way: the line loses nothing
 	all.clear();
 	for (auto& [_, e] : early) {
-		if (e.held || list.End().step < 0) all.push_back(e.bytes);   // before step 0 the new host cannot know who is ready
+		if (e.held || !list.End().Begun()) all.push_back(e.bytes);   // until the match begins the new host cannot know who is ready
 		e.held = false;
 	}
 	for (Raw& m : copies.Take()) {
@@ -128,7 +127,7 @@ std::vector<Raw> HostLine::Again() {
 	return all;
 }
 
-void HostLine::Heard(double now) {
+void HostLine::Heard(float now) {
 	seeking.reset();
 	if (joining) joinHeard = true;
 	if (takeover && !joining) {
@@ -140,7 +139,7 @@ void HostLine::Heard(double now) {
 	notice.Heard(now);
 }
 
-void HostLine::Closed(double now) {
+void HostLine::Closed(float now) {
 	if (now - letterAt >= OWN_ECHO_S) notice.Closed(now);
 }
 
@@ -169,7 +168,7 @@ Letter HostLine::Mine(bool hears) const {
 	return l;
 }
 
-void HostLine::Open(const Address& from, const Letter& l, double now) {
+void HostLine::Open(const Address& from, const Letter& l, float now) {
 	using Kind = Letter::Kind;
 	if (!table) {
 		if (!seeking || l.key != seeking->key || l.kind != Kind::HOST_IS) return;
@@ -204,7 +203,7 @@ void HostLine::Open(const Address& from, const Letter& l, double now) {
 	}
 }
 
-void HostLine::Reported(const Letter& l, double now) {
+void HostLine::Reported(const Letter& l, float now) {
 	if (hosting) {   // it still looks for a host: here it is, if it has not played on without us
 		if (l.round >= round) return;
 		Letter a;
@@ -240,7 +239,7 @@ void HostLine::Reported(const Letter& l, double now) {
 	if (!l.hearsHost && l.round <= round) Post(l.from, Mine(true));
 }
 
-void HostLine::Announced(const Letter& l, double now) {
+void HostLine::Announced(const Letter& l, float now) {
 	if (hosting || joining || l.round <= round) return;
 	if (!takeover) {
 		if (notice.Silence(now) < QUIET_S) return Post(l.from, Mine(true));
@@ -264,14 +263,14 @@ std::set<int32_t> HostLine::Voters() const {
 	return all;
 }
 
-void HostLine::Begin(double now) {
+void HostLine::Begin(float now) {
 	std::vector<Member> others;
 	for (const Person& p : table->people) if (p.here && p.id != me && p.id != table->host) others.push_back({p.id, p.plays});
 	takeover.emplace(Member{me, table->Find(me)->plays}, others, round, Place(), now);
 	begunThere = hostBack = ownLineBroken = false;
 }
 
-HostLine::Do HostLine::Seek(double now) {
+HostLine::Do HostLine::Seek(float now) {
 	if (std::exchange(redirect, false)) return Do::REDIRECT;
 	if (!seeking || now - started < SEEK_AFTER_S || now - soughtAt < SEEK_AGAIN_S) return Do::NOTHING;
 	soughtAt = now;
@@ -284,7 +283,7 @@ HostLine::Do HostLine::Seek(double now) {
 	return Do::NOTHING;
 }
 
-HostLine::Do HostLine::Update(double now, bool canLead) {
+HostLine::Do HostLine::Update(float now, bool canLead) {
 	if (now - updated > STOOD_S && !hosting) notice.Stood(now - updated);
 	updated = now;
 	for (const Mailed& m : std::exchange(inbox, {})) if (const auto l = LetterOf(m.bytes); l && !over) Open(m.from, *l, now);
@@ -293,8 +292,8 @@ HostLine::Do HostLine::Update(double now, bool canLead) {
 	return what;
 }
 
-HostLine::Do HostLine::Talk(double now, bool canLead) {
-	const double limit = list.End().step < 0 ? rules.loadingLimitS : rules.limitS;
+HostLine::Do HostLine::Talk(float now, bool canLead) {
+	const float limit = list.End().step < 0 ? rules.loadingLimitS : rules.limitS;
 	if (joining) {
 		const bool closed = notice.Is(now, limit, {}) != Gone::NO;
 		if (!closed && (joinHeard || now - *joining < JOIN_S)) return Do::NOTHING;
@@ -349,31 +348,35 @@ HostLine::Do HostLine::Talk(double now, bool canLead) {
 				joining = now;
 				joinHeard = false;
 				notice = Notice(now);
-				if (list.End().step < 0) list = {};   // the new host sends everything again
+				if (!list.End().Begun()) list = {};   // the new host sends everything again
 				return Do::FOLLOW;
 			}
 			return Do::NOTHING;
-		case Takeover::Do::LEAD: {
+		case Takeover::Do::LEAD:
 			if (!canLead || !takeover->MayBegin(now)) return Do::NOTHING;
-			Letter a;
-			a.kind = Letter::Kind::ANNOUNCE;
-			a.round = round + 1;
-			a.at = Place();
-			a.gone = true;
-			PostAll(a);
-			left = table->host;
-			table->ends.emplace_back(round, Place());
-			table->round = ++round;
-			table->host = me;
-			for (Person& p : table->people) if (p.id == left) p.here = false;
-			hosting = again = true;
-			sameHost = false;
-			takeover.reset();
+			Lead();
 			return Do::LEAD;
-		}
 		default:
 			return Do::NOTHING;
 	}
+}
+
+void HostLine::Lead() {
+	Letter a;
+	a.kind = Letter::Kind::ANNOUNCE;
+	a.round = round + 1;
+	a.at = Place();
+	a.gone = true;
+	PostAll(a);
+	left = table->host;
+	table->ends.emplace_back(round, Place());
+	table->round = ++round;
+	table->host = me;
+	for (Person& p : table->people) if (p.id == left) p.here = false;
+	hosting = again = true;
+	sameHost = false;
+	fresh = !list.End().Begun();
+	takeover.reset();
 }
 
 // ---- for a player who comes back
@@ -397,10 +400,14 @@ std::string Show(const Address& a) {
 std::optional<Address> AddressIn(std::istream& in) {
 	std::string hex;
 	Address a;
-	if (!(in >> hex >> a.port) || hex.size() != 2 * a.ip.size()) return {};
-	for (std::size_t i = 0; i < a.ip.size(); ++i) {
-		const auto got = std::from_chars(hex.data() + 2 * i, hex.data() + 2 * i + 2, a.ip[i], 16);
-		if (got.ec != std::errc{} || got.ptr != hex.data() + 2 * i + 2) return {};
+	constexpr std::size_t DIGITS = 2;   // REQ: of a byte
+	constexpr int BASE = 16;            // REQ: hexadecimal
+	if (!(in >> hex >> a.port) || hex.size() != DIGITS * a.ip.size()) return {};
+	const char* at = hex.data();
+	for (uint8_t& b : a.ip) {
+		const auto got = std::from_chars(at, at + DIGITS, b, BASE);
+		if (got.ec != std::errc{} || got.ptr != at + DIGITS) return {};
+		at += DIGITS;
 	}
 	return a;
 }

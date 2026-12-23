@@ -18,22 +18,25 @@ using Bytes = std::span<const uint8_t>;   // one network message; its first byte
 
 // The message types this code names, with the numbers of Net/Protocol/NetMessageTypes.h.
 namespace Type {
-	constexpr uint8_t KEYFRAME = 1, NEWFRAME = 2, QUIT = 3, SETPLAYERNUM = 5, COMMAND = 11, SELECT = 12, AICOMMAND = 14, AICOMMANDS = 15,
-		AISHARE = 16, CPU_USAGE = 21, SYNCRESPONSE = 33, SYSTEMMSG = 35, PLAYERINFO = 38, LUAMSG = 50, GAMEDATA = 52, CLIENTDATA = 61,
-		ATTEMPTCONNECT = 65, REJECT_CONNECT = 66, GAME_FRAME_PROGRESS = 77, PING = 78;
+	constexpr uint8_t KEYFRAME = 1, NEWFRAME = 2, QUIT = 3, STARTPLAYING = 4, SETPLAYERNUM = 5, PLAYERNAME = 6, GAMEID = 9,
+		PATH_CHECKSUM = 10, COMMAND = 11, SELECT = 12, AICOMMAND = 14, AICOMMANDS = 15, AISHARE = 16, CPU_USAGE = 21, SYNCRESPONSE = 33,
+		SYSTEMMSG = 35, STARTPOS = 36, PLAYERINFO = 38, LUAMSG = 50, GAMEDATA = 52, CCOMMAND = 54, CLIENTDATA = 61, ATTEMPTCONNECT = 65, REJECT_CONNECT = 66, GAME_FRAME_PROGRESS = 77, PING = 78;
 }
 
 // Whether a message is part of the list. Not: what the host may send to one player only (the lists would differ), and figures
 // about the players that do not touch the match.
 bool Listed(uint8_t type);
 
-// A place in the list: the last step, and how many listed messages came after it. Two places can be compared from step 0 on.
-// Before it each player gets a few messages of its own (the host names a joining player's team to it twice).
+// A place in the list: the last step, and how many listed messages came after it. Two places can be compared once the match has
+// begun, that is from the "start playing" just before step 0. Until then each player gets a few messages of its own (the host names
+// a joining player's team to it twice).
 struct Position {
 	int32_t step = -1;
 	int32_t after = 0;
 	auto operator<=>(const Position&) const = default;
-	Position Next(Bytes message) const;   // the place after one more listed message
+	static constexpr int32_t BEGUN = 1 << 20;   // `after` of "start playing": more messages than ever come before it
+	bool Begun() const { return step >= 0 || after >= BEGUN; }
+	Position Next(Bytes message) const;         // the place after one more listed message
 };
 
 class Journal {

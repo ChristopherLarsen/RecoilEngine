@@ -10,31 +10,31 @@
 
 namespace KT1::Core::HostLeaves {
 
-constexpr double QUIET_S = 5;      // PARITY: the original's window opens after five silent seconds; until then the host counts as heard
-constexpr double CLOSED_S = 0.5f;  // DESIGN: the system says that the host's port is closed, for this long: its process has ended
+constexpr float QUIET_S = 5;      // PARITY: the original's window opens after five silent seconds; until then the host counts as heard
+constexpr float CLOSED_S = 0.5f;  // DESIGN: the system says that the host's port is closed, for this long: its process has ended
 
 enum class Gone : uint8_t { NO, LEFT, CLOSED, SILENT, VOTED };
 
 class Notice {
 public:
-	explicit Notice(double now): heard(now) {}
+	explicit Notice(float now): heard(now) {}
 
-	void Heard(double now) {
+	void Heard(float now) {
 		heard = now;
 		closed.reset();
 		votes.clear();
 	}
-	void Closed(double now) { if (!closed) closed = now; lastClosed = now; }   // "no one listens at that port"
+	void Closed(float now) { if (!closed) closed = now; lastClosed = now; }   // "no one listens at that port"
 	void Left() { left = true; }                                              // it said so itself, to this player or to another
-	double Silence(double now) const { return now - heard; }
-	void Stood(double seconds) { heard += seconds; }                          // this process stood still and could hear nobody
+	float Silence(float now) const { return now - heard; }
+	void Stood(float seconds) { heard += seconds; }                          // this process stood still and could hear nobody
 
 	// The vote to drop a silent host, counted by each player for itself: the host cannot count it.
 	// PARITY: more than half of the others, and only after the room's delay (HudSession/Eject.h)
-	void Vote(int32_t from, double now, double delay) { if (Silence(now) >= delay) votes.insert(from); }
+	void Vote(int32_t from, float now, float delay) { if (Silence(now) >= delay) votes.insert(from); }
 
 	// limit: the silence after which any player is dropped. voters: the players who are left, and have a say
-	Gone Is(double now, double limit, const std::set<int32_t>& voters) const {
+	Gone Is(float now, float limit, const std::set<int32_t>& voters) const {
 		if (left) return Gone::LEFT;
 		if (closed && lastClosed - *closed >= CLOSED_S) return Gone::CLOSED;
 		std::size_t yes = 0;
@@ -44,8 +44,8 @@ public:
 	}
 
 private:
-	double heard, lastClosed = 0;
-	std::optional<double> closed;    // since when, with nothing heard in between
+	float heard, lastClosed = 0;
+	std::optional<float> closed;    // since when, with nothing heard in between
 	std::set<int32_t> votes;
 	bool left = false;
 };

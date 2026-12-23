@@ -18,11 +18,11 @@
 
 namespace KT1::Core::HostLeaves {
 
-constexpr double ASK_S = 0.1f;     // DESIGN: the question is repeated this often
-constexpr double ANSWER_S = 3;     // DESIGN: how long to wait for a player who does not answer
-constexpr double LEAD_S = 5;       // DESIGN: how long the chosen one has to take over: it may itself wait ANSWER_S, and have begun later
-constexpr double JOIN_S = 5;       // DESIGN: how long the new host waits for those who answered to connect
-constexpr double FRESH_S = 1;      // DESIGN: "I hear the host" counts this long after it was last said
+constexpr float ASK_S = 0.1f;     // DESIGN: the question is repeated this often
+constexpr float ANSWER_S = 3;     // DESIGN: how long to wait for a player who does not answer
+constexpr float LEAD_S = 5;       // DESIGN: how long the chosen one has to take over: it may itself wait ANSWER_S, and have begun later
+constexpr float JOIN_S = 5;       // DESIGN: how long the new host waits for those who answered to connect
+constexpr float FRESH_S = 1;      // DESIGN: "I hear the host" counts this long after it was last said
 
 struct Member { int32_t id = -1; bool plays = true; };   // plays: false for an observer
 
@@ -56,13 +56,13 @@ public:
 
 	// others: everyone in the match but this player and the old host. at: this player's place. It must not grow by itself while the
 	// takeover runs: the caller holds back what the old host still sends, and takes it in only after RECONNECT.
-	Takeover(Member me, const std::vector<Member>& others, int32_t round, Position at, double now)
+	Takeover(Member me, const std::vector<Member>& others, int32_t round, Position at, float now)
 		: self{me.id, me.plays, at}, round(round), since(now) {
 		for (const Member& m : others) if (m.id != me.id) members[m.id].plays = m.plays;
 	}
 
 	// true every ASK_S: send Mine() to everyone, or Announce() while this player leads
-	bool AskNow(double now) {
+	bool AskNow(float now) {
 		if (asked && now - *asked < ASK_S) return false;
 		asked = now;
 		return true;
@@ -75,13 +75,13 @@ public:
 	// the new host has filled this player's list up to here
 	void Filled(Position at) { self.at = std::max(self.at, at); }
 	// the line to the new host broke before it had begun, or it never came up: the next one
-	void HostFailed(double now) {
+	void HostFailed(float now) {
 		if (host < 0 || host == self.id) return;
 		members[host].failed = true;
 		Reopen(now);
 	}
 
-	void Heard(int32_t from, const Report& r, double now) {
+	void Heard(int32_t from, const Report& r, float now) {
 		const auto it = members.find(from);
 		if (it == members.end() || r.round < round) return;
 		if (r.round > round) {
@@ -118,7 +118,7 @@ public:
 		return true;
 	}
 
-	Do Decide(double now) {
+	Do Decide(float now) {
 		if (late) return Do::LATE;
 		if (host >= 0) return host == self.id ? Do::LEAD : Do::FOLLOW;
 		if (hears) return Do::RECONNECT;
@@ -146,7 +146,7 @@ public:
 
 	// For the one who leads: a player has connected and has been filled up; whether the match may go on; it goes on.
 	void Joined(int32_t id) { joined.insert(id); }
-	bool MayBegin(double now) const {
+	bool MayBegin(float now) const {
 		if (host != self.id) return false;
 		if (now - ledSince >= JOIN_S) return true;
 		return std::all_of(members.begin(), members.end(), [this](const auto& m) { return !m.second.answered || m.second.failed || joined.contains(m.first); });
@@ -157,7 +157,7 @@ private:
 	struct Peer {
 		bool plays = true, answered = false, failed = false;
 		Position at;
-		std::optional<double> heardHost;   // when it last said that it hears the host
+		std::optional<float> heardHost;   // when it last said that it hears the host
 	};
 	Candidate Of(int32_t id) const {
 		if (id == self.id) return self;
@@ -169,7 +169,7 @@ private:
 		for (const auto& [id, p] : members) if (p.answered && !p.failed && Before(Of(id), best)) best = Of(id);
 		return best.id;
 	}
-	void Reopen(double now) {
+	void Reopen(float now) {
 		host = chosen = -1;
 		since = now - ANSWER_S;   // no second wait: the others are known
 		joined.clear();
@@ -177,8 +177,8 @@ private:
 
 	Candidate self;
 	int32_t round;
-	double since, chosenAt = 0, ledSince = 0;
-	std::optional<double> asked, ahead;   // the last question; when someone last spoke of a later round
+	float since, chosenAt = 0, ledSince = 0;
+	std::optional<float> asked, ahead;   // the last question; when someone last spoke of a later round
 	std::map<int32_t, Peer> members;
 	std::set<int32_t> joined;
 	int32_t chosen = -1, host = -1;   // the one this player waits for; the one that has taken over

@@ -39,6 +39,7 @@ Position Position::Next(Bytes message) const {
 		std::memcpy(&number, message.data() + 1, sizeof(number));
 		return {number, 0};
 	}
+	if (message[0] == Type::STARTPLAYING && step < 0 && std::all_of(message.begin() + 1, message.end(), [](uint8_t b) { return b == 0; })) return {step, BEGUN};
 	return {step, after + 1};
 }
 

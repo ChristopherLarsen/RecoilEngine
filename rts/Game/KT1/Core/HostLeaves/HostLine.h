@@ -38,9 +38,9 @@ std::optional<Memory> MemoryOf(const std::string& text);
 class HostLine {
 public:
 	struct Rules {
-		double limitS = 120;        // a player silent this long is dropped (MatchGuard/Guard.h DropAfter, or the engine's timeout)
-		double loadingLimitS = 30;  // the same while the match loads
-		double voteS = 60;          // a silent host may be voted out after this (HudSession/Eject.h VoteDelay)
+		float limitS = 0;          // a player silent this long is dropped (MatchGuard/Guard.h DropAfter, or the engine's timeout)
+		float loadingLimitS = 0;   // the same while the match loads
+		float voteS = 0;           // a silent host may be voted out after this (HudSession/Eject.h VoteDelay)
 	};
 	struct Out { Address to; Raw bytes; };
 	enum class Take : uint8_t {
@@ -51,29 +51,29 @@ public:
 	enum class Do : uint8_t {
 		NOTHING,
 		FOLLOW,     // give the old line up, make a new one to At() and send Hello() on it, before anything else
-		LEAD,       // start the server from List(), Known() and Left(); this player's own line goes to it
+		LEAD,       // Rest() if Fresh(), then start the server from List(), Known() and Left(); this player's own line goes to it
 		LOST,       // the others have gone on from an earlier place: the match is over for this player
 		REDIRECT,   // a player who comes back: the host is now at At(), join there like any player
 	};
 
-	HostLine(std::string version, Address host, Rules rules, double now);
+	HostLine(std::string version, Address host, Rules rules, float now);
 	void Setup(Rules r) { rules = r; }                 // once the match's options are known
 	void Remembered(const Memory& m);                  // from an earlier run of this player's game, if the host was the same
 
 	// the line. Halted: nothing may be read from it, the match stands still
 	bool Halted() const { return lost || (takeover && !joining); }
-	Take Read(Bytes message, double now);              // each message, as it is taken to be played
-	bool Sent(Bytes message, double now);              // each message of this player. False: do not send it (kept, or for the others)
+	Take Read(Bytes message, float now);              // each message, as it is taken to be played
+	bool Sent(Bytes message, float now);              // each message of this player. False: do not send it (kept, or for the others)
 	std::vector<Raw> Again();                          // when the match goes on: what must be sent now, or once more, in this order
-	void Heard(double now);                            // anything came in on the line
-	void Closed(double now);                           // the system says that the other end's port is closed
+	void Heard(float now);                            // anything came in on the line
+	void Closed(float now);                           // the system says that the other end's port is closed
 
 	// straight from another player
 	void Letters(const Address& from, Bytes datagram) { if (IsLetter(datagram)) inbox.push_back({from, Raw(datagram.begin(), datagram.end())}); }
 	std::vector<Out> Mail() { return std::exchange(out, {}); }   // to send now
 
 	// often. canLead: this process can start a server now (it has loaded the match)
-	Do Update(double now, bool canLead);
+	Do Update(float now, bool canLead);
 	const Address& At() const { return hostAt; }
 	Raw Hello() const;
 
@@ -82,8 +82,12 @@ public:
 	// timeout ends its match as before.
 	bool Handles() const { return !over && !lost && Able() && !ownLineBroken; }
 	bool Hosting() const { return hosting; }
-	double Silence(double now) const { return hosting || !Able() ? 0 : notice.Silence(now); }
+	float Silence(float now) const { return hosting || !Able() ? 0 : notice.Silence(now); }
 
+	// After LEAD, when the match had not begun for this player: it has more of the list in hand than it has played (Rest: all that,
+	// in order), and then needs the whole list from its own server, like the others
+	bool Fresh() const { return fresh; }
+	void Rest(Bytes message) { list.Add(message); }
 	const Journal& List() const { return list; }
 	void DropList() { list = {}; }                     // the new server has it now
 	const std::optional<Table>& Known() const { return table; }
@@ -97,25 +101,26 @@ private:
 	struct Kept { Raw bytes; bool held = false; };
 
 	bool Able() const { return table && me >= 0 && me != table->host && table->Find(me) != nullptr; }
-	Position Place() const { return list.End().step < 0 ? Position{} : list.End(); }   // before step 0 the lists cannot be compared
+	Position Place() const { return list.End().Begun() ? list.End() : Position{}; }
 	Address AddressOf(int32_t id) const;
-	Take Ours(Line kind, Bytes body, double now);
-	void Begin(double now);
-	void Open(const Address& from, const Letter& l, double now);
-	void Reported(const Letter& l, double now);
-	void Announced(const Letter& l, double now);
+	Take Ours(Line kind, Bytes body, float now);
+	void Begin(float now);
+	void Open(const Address& from, const Letter& l, float now);
+	void Reported(const Letter& l, float now);
+	void Announced(const Letter& l, float now);
 	void Post(int32_t to, Letter l);
 	void PostAll(const Letter& l);
 	Letter Mine(bool hears) const;
 	std::set<int32_t> Voters() const;
-	Do Talk(double now, bool canLead);
-	Do Seek(double now);
+	Do Talk(float now, bool canLead);
+	void Lead();
+	Do Seek(float now);
 
 	std::string version;
 	Address hostAt;
 	Rules rules;
 	Notice notice;
-	double started, updated;
+	float started, updated;
 	int32_t me = -1, round = 1, left = -1;
 	Gone why = Gone::NO;
 	std::optional<Table> table;
@@ -125,10 +130,10 @@ private:
 	std::vector<Raw> withheld;               // not sent because the match stood still; for the same host, if it is back
 	std::map<int32_t, Address> learned;      // where the others' letters come from
 	std::optional<Takeover> takeover;
-	std::optional<double> joining;           // since when this player waits for the new host's table
-	double announcedAt = 0, letterAt = -1e9f, votedAt = -1e9f, soughtAt = -1e9f;
+	std::optional<float> joining;           // since when this player waits for the new host's table
+	float announcedAt = 0, letterAt = -1e9f, votedAt = -1e9f, soughtAt = -1e9f;
 	bool begunThere = false, joinHeard = false, hostBack = false, ownLineBroken = false;
-	bool voted = false, again = false, sameHost = false, hosting = false, over = false, lost = false, toRemember = false, redirect = false;
+	bool voted = false, again = false, sameHost = false, hosting = false, fresh = false, over = false, lost = false, toRemember = false, redirect = false;
 	std::optional<Memory> seeking;
 	std::vector<Address> hosts;
 	std::vector<Mailed> inbox;
@@ -139,7 +144,7 @@ private:
 // Journal::After, for a list kept in another form: bytes(message) gives the bytes. False: `from` is no place in it.
 template<class Messages, class Get, class F> bool Missing(const Messages& messages, Get&& bytes, Position from, F&& f) {
 	Position place;
-	if (from.step < 0) from = {};
+	if (!from.Begun()) from = {};
 	bool found = from == place;
 	for (const auto& m : messages) {
 		const Bytes b = bytes(m);
