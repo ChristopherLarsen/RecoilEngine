@@ -224,5 +224,6 @@ KT1_CASE("STW-CLASS-OF", "each launcher flies its own faction's missile: the loo
 	const auto is = [&](const char* launcher, const char* name) { return look.ClassOf(launcher) == &look.classes.at(name); };
 	KT1_CHECK(is("t3_strike_a", "A") && is("t3_strike_y", "B") && is("t3_strike_x", "C") && is("t3_strike_z", "D"));
 	KT1_CHECK(is("t3_nav_strikesub_a", "E") && is("t3_nav_strikesub_y", "F") && is("t3_nav_strikesub_x", "G") && is("t3_nav_batt_z", "H"));
+	KT1_CHECK(is("hum_cmd_01", "E"));                                                // the commander's nuke is the submarine's missile
 	KT1_CHECK(look.ClassOf("nothing") == nullptr);
 }
