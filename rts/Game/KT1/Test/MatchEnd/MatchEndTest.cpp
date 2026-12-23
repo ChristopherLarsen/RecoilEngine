@@ -417,6 +417,9 @@ KT1_CASE("MATCHEND-GIVE-AWAY", "RR-2: an army whose player gave it up is out at 
 	b.Begin("command");
 	KT1_CHECK(b.Leave(1, 10, DepartureWait(1, b.Leaving(1), 300)));
 	KT1_CHECK(!s.inPlay.contains(1) && s.inPlay.contains(2) && s.defeatedAt.at(1) == 10);
+	KT1_CHECK(b.Resign(2) && !b.Resign(1));   // a computer player's army: out at the next check, and only one in play
+	b.Frame(11, false, false);
+	KT1_CHECK(!s.inPlay.contains(2) && s.defeatHow.at(2) == "resigned");
 }
 
 KT1_CASE("MATCHEND-AI-REPLACEMENT", "reconnection cancels takeover and a replacement inherits no human votes") {

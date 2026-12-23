@@ -565,6 +565,9 @@ bool Ending() {
 void PlayerLeft(uint8_t reason) {
 	if (MatchEnd* r = MatchEnd::Find()) r->Left(reason);
 }
+void Resigned(int32_t team) {
+	if (MatchEnd* r = MatchEnd::Find(); r != nullptr && !r->state.endingAt) Asked(*r).book.Resign(team);
+}
 } // namespace MatchEndApi
 
 // ORDER: 4770, with the rules called from their gadgets' call-ins

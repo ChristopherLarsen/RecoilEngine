@@ -1298,8 +1298,11 @@ void CGame::ClientReadNet()
 
 						CPlayer::UpdateControlledTeams();
 						// KT1 hook: RR-2 the player gave the army up, as by quitting: its allies take it over, or it is out
+						// an army of one of their computer players is out: nobody plays it any more
 						if (giverTeam == player->team && player->spectator)
 							KT1::MatchEndApi::PlayerLeft(1);
+						else if (giveAwayOk && giverTeam != player->team && numControllersInGiverTeam == 1)
+							KT1::MatchEndApi::Resigned(giverTeam);
 					} break;
 					case TEAMMSG_RESIGN: {
 						if (!playing)
@@ -1334,6 +1337,7 @@ void CGame::ClientReadNet()
 
 						selectedUnitsHandler.ClearNetSelect(playerNum);
 						CPlayer::UpdateControlledTeams();
+						KT1::MatchEndApi::PlayerLeft(1);   // KT1 hook: RR-2 as at the give-away above
 					} break;
 
 					case TEAMMSG_JOIN_TEAM: {
