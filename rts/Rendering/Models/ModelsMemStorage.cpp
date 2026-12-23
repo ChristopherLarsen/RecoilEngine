@@ -34,7 +34,7 @@ size_t ModelUniformsStorage::AddObject(const CWorldObject* o)
 	return idx;
 }
 
-size_t ModelUniformsStorage::AddSlot(const MyType& data)
+size_t ModelUniformsStorage::AddSlot(MyType data)
 {
 	const size_t idx = storage.Add(data);
 

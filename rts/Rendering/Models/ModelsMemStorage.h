@@ -168,7 +168,7 @@ public:
 	MyType& GetObjUniformsArray(const CWorldObject* o);
 	void   DelObject(const CWorldObject* o);
 	// KT1 hook: a slot of no object (a gone feature that is still drawn); the caller gives it back
-	size_t AddSlot(const MyType& data);
+	size_t AddSlot(MyType data); // by value: the data may lie in this storage, which can move as it grows
 	void   DelSlot(size_t idx);
 
 	// KT1 hook: uniforms of still objects. `change` edits a copy, which is kept and uploaded only when it differs

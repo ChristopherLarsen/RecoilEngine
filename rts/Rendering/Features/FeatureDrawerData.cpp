@@ -280,7 +280,8 @@ void CFeatureDrawerData::KeepGone(const CFeature* f)
 	p.fades = f->alphaFade;
 	p.radius = f->GetDrawRadius();
 	p.pos = f->pos;
-	p.midPos = f->GetMdlDrawMidPos();
+	// GetMdlDrawMidPos goes by drawPos, which is not kept up for a feature far from the camera or masked (SupComFeatureDrawSkip)
+	p.midPos = f->GetMdlDrawMidPos() + (f->pos - f->drawPos);
 	p.gate = KT1::ViewSet::GateOf(f->id);
 	gone->of[MDL_TYPE(f)].Keep(std::move(p));
 }
