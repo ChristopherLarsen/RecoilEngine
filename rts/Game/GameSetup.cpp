@@ -12,6 +12,7 @@
 #include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/RapidHandler.h"
 #include "System/SpringHash.h"
+#include "System/SupComMatch.h" // supcom
 #include "System/Log/ILog.h"
 
 #include <algorithm>
@@ -108,6 +109,7 @@ bool CGameSetup::LoadReceivedScript(const std::string& script, bool isHost)
 	// set the global instance
 	gLocalGameSetup = std::move(tempGameSetup);
 	gameSetup = &gLocalGameSetup;
+	SupComMatch::Next(); // supcom hook: values kept per match are read again
 	return true;
 }
 
@@ -132,6 +134,7 @@ bool CGameSetup::LoadSavedScript(const std::string& file, const std::string& scr
 	// set the global instance
 	gLocalGameSetup = std::move(tempGameSetup);
 	gameSetup = &gLocalGameSetup;
+	SupComMatch::Next(); // supcom hook: values kept per match are read again
 	return true;
 }
 

@@ -70,15 +70,15 @@ namespace {
 	// reference ticks to frames (reference tick 0.1 s, PARITY:G0-MOVE ref_tick)
 	int Ticks(float t) { return std::max(1, int(t * GAME_SPEED * 0.1f + 0.5f)); }
 
-	int LookPoints() { static const int v = std::max(1, int(Opt("supcomroute_look_points", 10.0f))); return v; }                 // PARITY:G0-PATHFOL
-	float LookRange() { static const float v = Opt("supcomroute_look_range", 9999.0f) * SQUARE_SIZE; return v; }                // PARITY:G0-PATHFOL
-	float Retarget() { static const float v = Opt("supcomroute_retarget", 0.5f); return v; }                                    // PARITY:G0-PATHFOL
-	int RecheckFrames() { static const int v = Ticks(Opt("supcomroute_recheck", 7.0f)); return v; }                             // PARITY:G0-PATHFOL
-	int WaitFrames() { static const int v = Ticks(Opt("supcomroute_retry_wait", 10.0f)); return v; }                            // PARITY:G0-PTHBLK
-	int Retries() { static const int v = int(Opt("supcomroute_retries", 3.0f)); return v; }                                     // PARITY:G0-PTHBLK
-	int Rounds() { static const int v = std::max(1, int(Opt("supcomroute_rounds", 3.0f))); return v; }                          // PARITY:G0-PTHBLK
-	int StuckFrames() { static const int v = Ticks(Opt("supcomroute_stuck_time", 30.0f)); return v; }                           // PARITY:G0-PTHBLK
-	int ShortRoute() { static const int v = int(Opt("supcomroute_short_route", 3.0f)); return v; }                              // PARITY:G0-PTHBLK
+	int LookPoints() { static const SupComMatch::Value<int> v{[] { return std::max(1, int(Opt("supcomroute_look_points", 10.0f))); }}; return v; }                 // PARITY:G0-PATHFOL
+	float LookRange() { static const SupComMatch::Value<float> v{[] { return Opt("supcomroute_look_range", 9999.0f) * SQUARE_SIZE; }}; return v; }                // PARITY:G0-PATHFOL
+	float Retarget() { static const SupComMatch::Value<float> v{[] { return Opt("supcomroute_retarget", 0.5f); }}; return v; }                                    // PARITY:G0-PATHFOL
+	int RecheckFrames() { static const SupComMatch::Value<int> v{[] { return Ticks(Opt("supcomroute_recheck", 7.0f)); }}; return v; }                             // PARITY:G0-PATHFOL
+	int WaitFrames() { static const SupComMatch::Value<int> v{[] { return Ticks(Opt("supcomroute_retry_wait", 10.0f)); }}; return v; }                            // PARITY:G0-PTHBLK
+	int Retries() { static const SupComMatch::Value<int> v{[] { return int(Opt("supcomroute_retries", 3.0f)); }}; return v; }                                     // PARITY:G0-PTHBLK
+	int Rounds() { static const SupComMatch::Value<int> v{[] { return std::max(1, int(Opt("supcomroute_rounds", 3.0f))); }}; return v; }                          // PARITY:G0-PTHBLK
+	int StuckFrames() { static const SupComMatch::Value<int> v{[] { return Ticks(Opt("supcomroute_stuck_time", 30.0f)); }}; return v; }                           // PARITY:G0-PTHBLK
+	int ShortRoute() { static const SupComMatch::Value<int> v{[] { return int(Opt("supcomroute_short_route", 3.0f)); }}; return v; }                              // PARITY:G0-PTHBLK
 
 	bool RouteLog() { static const bool on = configHandler->GetBool("SupComRouteLog"); return on; }
 
@@ -92,7 +92,7 @@ namespace {
 
 bool CSupComGroundMoveType::RouteFollowOn()
 {
-	static const bool on = SupComSimSwitch::Get("SupComRouteFollow", false);   // off by default (owner 2026-11-30): on with mod option supcomroutefollow=1
+	static const SupComSimSwitch::Switch on{"SupComRouteFollow", false};   // off by default (owner 2026-11-30): on with mod option supcomroutefollow=1
 	return on;
 }
 
