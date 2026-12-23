@@ -271,6 +271,14 @@ KT1_CASE("ECOR-ADJ-GIVER-OFF", "a giver that is off gives nothing; on again, it 
 }
 
 
+KT1_CASE("ECOR-ADJ-GIVES", "EC5a: a switched-off extractor keeps giving while its upgrade draws, not while that is paused") {
+	KT1_CHECK(StillGives(true, false, false));      // on
+	KT1_CHECK(StillGives(true, true, true));        // on, upgrade paused: the upkeep still consumes
+	KT1_CHECK(!StillGives(false, false, false));    // off, idle
+	KT1_CHECK(StillGives(false, true, false));      // off, upgrading
+	KT1_CHECK(!StillGives(false, true, true));      // off, upgrade paused: nothing is consumed
+}
+
 KT1_CASE("ECOR-ADJ-ARTILLERY", "DS-000107: a power generator shortens the smallest artillery's reload, and no point defence's or launcher's") {
 	KT1_CHECK(IsArtillery("fixture,grade_2,siege", false));
 	KT1_CHECK(!IsArtillery("fixture,grade_2,siege", true));      // a tactical missile launcher

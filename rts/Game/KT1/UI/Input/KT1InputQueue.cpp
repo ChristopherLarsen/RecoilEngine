@@ -221,7 +221,13 @@ protected:
 
 private:
 	struct Drag { Waypoint w; std::optional<I::Point> to; };
-	struct AreaDrag { I::Point centre; std::optional<float> radius; };
+	struct AreaDrag {                 // Attack held on the ground: its order is given, a circle adds the rest
+		I::Point centre;
+		std::optional<float> radius;
+		std::vector<int> units;   // who took the press's order
+		bool follows = false;     // the first of them attacks the ground
+		bool shift = false;       // at the press
+	};
 	struct CursorText { float x = 0, y = 0, at = 0; bool attack = false; };
 	struct Offered { Waypoint w; unsigned tag = 0; };
 	struct Convert { Waypoint w; float x = 0, y = 0; };
@@ -456,7 +462,8 @@ private:
 			if (removing) return true;
 		}
 		if (CoordinatePress(key, x, y, button)) return true;
-		if (area && button != Input::LEFT_BUTTON) {
+		if (area && button != Input::LEFT_BUTTON) {   // no circle; the press's order stands, so Attack ends as at the release
+			if (!area->shift || !U::Keys().shift) Input::Disarm();
 			area.reset();
 			return true;
 		}
@@ -470,7 +477,11 @@ private:
 			if (OnMap(x, y)) return false; // the overview map's press is InputMinimap's
 			const auto c = Ground(x, y);   // OR5b: the ground also under a unit; a unit is attacked by the right button
 			if (!c) return false;
-			area = AreaDrag{*c, std::nullopt};
+			// PARITY:faf-re ui/UiRuntimeTypes.cpp:21649-21705 (OR5b): the press gives the order on the point, the release only a circle's
+			const bool shift = U::Keys().shift;
+			auto units = M::Selection();
+			const bool follows = AttackPoint(units, *c, shift);
+			area = AreaDrag{*c, std::nullopt, std::move(units), follows, shift};
 			return true;
 		}
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
@@ -640,9 +651,10 @@ private:
 			return;
 		}
 		if (const auto a = std::exchange(area, std::nullopt)) {
-			const bool shift = U::Keys().shift;
-			Attack(M::Selection(), a->centre, Radius(*a, x, y), shift);
-			if (!shift) Input::Disarm();
+			std::vector<int> units;
+			for (const int u: a->units) if (!Input::Dead(u)) units.push_back(u);
+			if (const auto radius = Radius(*a, x, y); radius && a->follows) SpreadAttack(units, a->centre, *radius);
+			if (!a->shift || !U::Keys().shift) Input::Disarm();   // stays armed only while Shift is still held
 			return;
 		}
 		const auto d = std::exchange(drag, std::nullopt);
@@ -879,7 +891,11 @@ private:
 	// the first unit took a ground attack, then one more per unit spread over the circle, each given to every unit. Always the
 	// ground: no enemy is picked as a target.
 	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) {
-		if (units.empty()) return 0;
+		return AttackPoint(units, c, append) && radius ? SpreadAttack(units, c, *radius) : 0;
+	}
+	// the order on the point itself; true: a circle may follow
+	bool AttackPoint(const std::vector<int>& units, const I::Point& c, bool append) {
+		if (units.empty()) return false;
 		const unsigned char shift = append ? Input::SHIFT : 0;
 		std::vector<I::Mover> movers;
 		for (const int u: units) {
@@ -894,8 +910,10 @@ private:
 			Call("WG.hudFormation.FightAt", args);
 		} else if (!fight.empty()) Input::Give(L, fight, Input::FIGHT, {c.x, c.y, c.z}, shift);
 		if (!ground.empty()) Input::Give(L, ground, Input::ATTACK, {c.x, c.y, c.z}, shift);
-		if (!radius || !I::AreaFollows(units, ground)) return 0;
-		const auto spread = I::AreaSpread(c, *radius, static_cast<int>(units.size()));
+		return I::AreaFollows(units, ground);
+	}
+	int SpreadAttack(const std::vector<int>& units, const I::Point& c, float radius) {
+		const auto spread = I::AreaSpread(c, radius, static_cast<int>(units.size()));
 		for (const auto& p: spread) Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);
 		return static_cast<int>(spread.size());
 	}

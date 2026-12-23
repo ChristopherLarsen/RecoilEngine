@@ -61,6 +61,7 @@ public:
 	int GetCancelDistance() { return cancelDistance; }
 
 	virtual bool IsValidTarget(const CUnit* enemy, CWeapon* weapon) const;
+	bool KT1FollowsLost(const CUnit* target) const override;
 	virtual bool CanWeaponAutoTarget(const CWeapon* weapon) const override;
 
 	void SetTransportee(CUnit* unit);

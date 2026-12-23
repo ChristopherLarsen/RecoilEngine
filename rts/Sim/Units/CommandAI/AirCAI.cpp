@@ -435,7 +435,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 			StopMoveAndFinishCommand();
 			return;
 		}
-		if (targetDied || (c.GetNumParams() == 1 && UpdateTargetLostTimer(int(c.GetParam(0))) == 0)) {
+		if (targetDied || (c.GetNumParams() == 1 && !KT1FollowsLost(orderTarget) && UpdateTargetLostTimer(int(c.GetParam(0))) == 0)) {
 			StopMoveAndFinishCommand();
 			return;
 		}
@@ -476,6 +476,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 
 			SetGoal(targetUnit->pos, owner->pos, cancelDistance);
 			SetOrderTarget(targetUnit);
+			if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id; // KT1 hook IN2: its next pass is a plain order
 			owner->AttackUnit(targetUnit, !c.IsInternalOrder(), false);
 
 			inCommand = CMD_ATTACK;

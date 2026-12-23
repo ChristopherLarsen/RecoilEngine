@@ -97,6 +97,10 @@ inline int SizeClass(const DefInput& d) { return d.size == BY_FOOTPRINT ? SizeCl
 bool SideContact(float dx, float dz, float ax, float az, float bx, float bz, float gap);
 bool Touching(const Structure& a, const Structure& b, float gap);
 
+// PARITY: lua/sim/units/MassCollectionUnit.lua:26-31: a giver's bonus stays while it consumes anything: its upkeep, or its own
+// upgrade, which goes on drawing while the extractor is switched off (lua/sim/Unit.lua:1112-1115 stops only upkeep and output)
+inline bool StillGives(bool upkeepPaid, bool upgrading, bool paused) { return upkeepPaid || (upgrading && !paused); }
+
 class Adjacency {
 public:
 	void Reset(const std::vector<DefInput>& inputs);   // by unit def id; nothing is kept

@@ -96,6 +96,7 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(lastSelectedCommandPage),
 	CR_MEMBER(kt1GroundShots),
 	CR_MEMBER(kt1GroundShotsTag),
+	CR_MEMBER(kt1PickedTarget),
 	CR_MEMBER(inCommand),
 	CR_MEMBER(commandDeathDependences),
 	CR_MEMBER(targetLostTimer),
@@ -912,6 +913,7 @@ void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, b
 	eventHandler.UnitCommand(owner, c, playerNum, fromSynced, fromLua);
 	const bool outer = kt1OrderFromLua;
 	kt1OrderFromLua = fromLua;
+	if (c.GetID() == CMD_ATTACK && c.GetNumParams() == 1 && int(c.GetParam(0)) == kt1PickedTarget) kt1PickedTarget = -1; // KT1 hook IN2
 	GiveCommandReal(c, fromSynced); // send to the sub-classes
 	if (owner->isSelected) KT1::Core::HudUnitPanel::OrderGiven(); // KT1 item 7 (L20230): draw-side only, the local selection
 	kt1OrderFromLua = outer;

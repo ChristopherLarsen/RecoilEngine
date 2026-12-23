@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Weapon.h"
+#include "System/Config/ConfigHandler.h"
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
@@ -548,7 +549,9 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 		return false;
 
 	// muzzle is underwater but we cannot fire underwater
-	if (!weaponDef->fireSubmersed && aimFromPos.y <= 0.0f)
+	// KT1 hook: the muzzle itself, as in the original (UnitWeapon.cpp:3099-3110, 2803-2816), not the point it aims from: a commander
+	// in shallow water aims from low on its body and never fired (PROBE-MOVE2-WET-GUNS-COMMANDER-05)
+	if (!weaponDef->fireSubmersed && weaponMuzzlePos.y <= 0.0f)
 		return false;
 
 	// sanity check to force new aim
@@ -569,9 +572,19 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 	return true;
 }
 
+// KT1 dev: which gate holds back a weapon that has a target and is reloaded, once in 60 frames. All ones: the script's BlockShot.
+CONFIG(bool, KT1WhyNoFire).defaultValue(false).description("KT1 development: log why a reloaded weapon with a target does not fire");
+
 void CWeapon::UpdateFire()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	static const bool why = configHandler->GetBool("KT1WhyNoFire");
+	if (why && HaveTarget() && reloadStatus <= gs->frameNum && gs->frameNum % 60 == 0) {
+		LOG("[KT1WhyNoFire] f=%d unit=%d %s weapon=%d %s angleGood=%d arc=%d canIfAimed=%d try=%d mode=%d salvo=%d/%d res=%d aimedAt=%d drift=%.5f",
+			gs->frameNum, owner->id, owner->unitDef->name.c_str(), weaponNum + 1, weaponDef->name.c_str(), int(angleGood), int(CheckAimingAngle()),
+			int(CanFire(true, false, false)), int(TryTarget(currentTargetPos, currentTarget, true)), int(!kt1Off && Kt1ModeOn()), salvoLeft, nextSalvo - gs->frameNum,
+			int(owner->HaveResources(weaponDef->cost)), lastAimedFrame - gs->frameNum, 1.0f - wantedDir.dot(lastRequestedDir));
+	}
 	if (!CanFire(false, false, false))
 		return;
 
@@ -1268,7 +1281,8 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 				return false;
 			// KT1: a structure seen before stays a target the player chose, where it is remembered (the original's recon blip)
 			if ((trg.unit->losStatus[owner->allyteam] & (LOS_INLOS | LOS_INRADAR)) == 0
-			    && !(trg.isUserTarget && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0))
+			    && !(trg.isUserTarget && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0)
+			    && !(trg.isUserTarget && owner->commandAI->KT1FollowsLost(trg.unit)))   // IN2: nor does an ordered attack end with the contact
 				return false;
 			if (!trg.isUserTarget && trg.unit->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
 				return false;

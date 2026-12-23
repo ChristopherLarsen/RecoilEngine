@@ -259,8 +259,8 @@ void System::Remove(int unit, float gap) {
 	adjacency.Remove(unit, gap, [this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
 }
 
-// PARITY: a mass extractor or fabricator gives its bonus only while it is on (MassCollectionUnit and MassFabricationUnit
-// OnConsumptionInActive remove it). Here: while its upkeep is paid; a giver with no upkeep always gives. Before a settle.
+// PARITY: a mass extractor or fabricator gives its bonus only while it consumes (MassCollectionUnit and MassFabricationUnit
+// OnConsumptionInActive remove it). Here: CR::Adjacency::StillGives; a giver with no upkeep always gives. Before a settle.
 void System::RefreshGiving(float gap) {
 	if (!made.adjacency || !adjacency.Any()) return;
 	const SimContext context = Doors::Now();
@@ -268,7 +268,11 @@ void System::RefreshGiving(float gap) {
 	for (const auto& [unit, s] : adjacency.All()) {
 		if (!adjacency.HasGives(s.def)) continue;
 		float energy = 0;
-		const bool on = !Economy::UpkeepEnergy(context, unit, energy) || Economy::UpkeepOn(context, unit);
+		const CUnit* u = unitHandler.GetUnit(unit);
+		const auto* task = upgrades.Find(unit);
+		const bool drawing = task != nullptr && task->progress < 1.0f;   // one held at full progress draws nothing
+		const bool on = !Economy::UpkeepEnergy(context, unit, energy) || CR::Adjacency::StillGives(Economy::UpkeepOn(context, unit),
+			u != nullptr && drawing, u != nullptr && Doors::Paused(*u));
 		if (on != s.giving) changed.emplace_back(unit, on);
 	}
 	for (const auto& [unit, on] : changed)

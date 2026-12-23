@@ -252,7 +252,13 @@ private:
 		f.command = def.CommandUnit();
 		std::string cells;
 		for (const auto& a: K::Abilities(def, f)) cells += "<span class=\"ud-abil\"><span class=\"ud-abic\">*</span>" + Esc(a.label) + " " + Esc(a.text) + "</span>";
-		return cells.empty() ? cells : D::Section("Abilities", "<div class=\"ud-abils\">" + cells + "</div>");
+		const auto own = K::RosterAbilities(def, [](const std::string& key, const std::string& fallback) {
+			const auto text = HudData::T(key, {});
+			return text.empty() || text == key || text.rfind("[!", 0) == 0 ? fallback : text;
+		});
+		std::string body = cells.empty() ? cells : "<div class=\"ud-abils\">" + cells + "</div>";
+		if (!own.empty()) body += "<div class=\"ud-wline\">" + Esc(own) + "</div>";
+		return body.empty() ? body : D::Section("Abilities", body);
 	}
 	static std::string Armour(const U::Def& def) {
 		const auto kind = D::ArmourClass(def);

@@ -423,7 +423,7 @@ struct Classified { std::string kind = "system", name = {}; };
 inline Classified Classify(const std::string& msg) {
 	const auto s = Sender(msg);
 	if (!s) return msg.starts_with("You whispered ") ? Classified{"whisper", {}} : Classified{};
-	if (s->rest.starts_with("Private:")) return {"whisper", s->first};
+	if (s->rest.starts_with("Private:") || s->rest.starts_with("whispered ")) return {"whisper", s->first};   // the second: read by an observer or in a replay
 	return {s->rest.starts_with("Allies:") ? "ally" : s->rest.starts_with("Spectators:") ? "spec" : "chat", s->first};
 }
 // The option that shows a gift's line: units (their line links to the place) and resources are muted apart

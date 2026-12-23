@@ -42,7 +42,8 @@ KT1_CASE("OBSERVERS-STILL-PLAYS", "a defeated player talks as a player while a h
 
 KT1_CASE("OBSERVERS-CHAT", "who hears a line: observers every line, players no enemy's allied and no observer's line") {
 	using Ch = MO::Channel;
-	for (const auto ch : {Ch::Allies, Ch::Observers, Ch::Everyone}) KT1_CHECK(MO::Hears(ch, false, true, false, false, true));
+	for (const auto ch : {Ch::Allies, Ch::Observers, Ch::Everyone, Ch::Private}) KT1_CHECK(MO::Hears(ch, false, true, false, false, true));
+	KT1_CHECK(!MO::Hears(Ch::Private, true, true, true, false, true));    // another player's private line, an ally's too
 	KT1_CHECK(MO::Hears(Ch::Allies, true, true, true, false, true));
 	KT1_CHECK(!MO::Hears(Ch::Allies, true, true, false, false, true));    // an enemy's
 	KT1_CHECK(!MO::Hears(Ch::Allies, true, false, true, false, true));    // an observer's

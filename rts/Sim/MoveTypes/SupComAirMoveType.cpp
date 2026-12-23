@@ -489,7 +489,7 @@ void CSupComAirMoveType::UpdateIdle()
 
 bool CSupComAirMoveType::LandingSpotFree(const float3& p) const
 {
-	if (!CanLandAt(p))
+	if (!CanLandAt(p, transportHoverHeight > 0.0f))   // a transport that keeps its cargo lowers to its hover height: the veto on landing (set by its cargo) does not count (pr-move-47)
 		return false;
 
 	const float hx = owner->xsize * SQUARE_SIZE * 0.5f, hz = owner->zsize * SQUARE_SIZE * 0.5f;
@@ -516,7 +516,7 @@ bool CSupComAirMoveType::ChooseLandingSpot(const float3& p)
 		landSpot = p * XZVector;
 		return true;
 	}
-	if (!CanLand(false))
+	if (!CanLand(false) && !(transportHoverHeight > 0.0f && autoLand))
 		return false;
 
 	const float side = std::max(owner->xsize, owner->zsize) * SQUARE_SIZE;
