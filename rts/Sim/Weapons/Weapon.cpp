@@ -9,6 +9,7 @@
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
+#include "Game/KT1/Core/Projectiles/WaterGun.h" // MO7b
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/Commander/CommanderApi.h" // KT1 hook: CMD-005
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
@@ -551,7 +552,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 	// muzzle is underwater but we cannot fire underwater
 	// KT1 hook: the muzzle itself, as in the original (UnitWeapon.cpp:3099-3110, 2803-2816), not the point it aims from: a commander
 	// in shallow water aims from low on its body and never fired (PROBE-MOVE2-WET-GUNS-COMMANDER-05)
-	if (!weaponDef->fireSubmersed && weaponMuzzlePos.y <= 0.0f)
+	if (!weaponDef->fireSubmersed && KT1::Core::Projectiles::GunUnderWater(weaponMuzzlePos.y, owner->pos.y, weaponDef->kt1WaterGunHeight))
 		return false;
 
 	// sanity check to force new aim
@@ -1340,7 +1341,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		if (!owner->IsUnderWater() && TargetUnderWater(tgtPos, trg))
 			return false;
 		// if we are underwater but target is *not* in water, fireSubmersed gets checked
-		if (owner->IsUnderWater() && TargetInWater(tgtPos, trg))
+		// KT1 hook: MO7b, a gun stated to stand above the water is not under it, however low the model is
+		if (owner->IsUnderWater() && TargetInWater(tgtPos, trg)
+			&& !(weaponDef->kt1WaterGunHeight > 0.0f && !KT1::Core::Projectiles::GunUnderWater(weaponMuzzlePos.y, owner->pos.y, weaponDef->kt1WaterGunHeight)))
 			return false;
 	}
 
