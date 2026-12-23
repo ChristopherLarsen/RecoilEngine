@@ -174,10 +174,12 @@ private:
 	std::vector<std::string> Further() const {
 		std::vector<std::string> out;
 		std::set<int> owned;
+		const auto mode = cfg.Option("spawn");   // the slots' spots hold in fixed mode alone, as MatchKeys
+		const bool fixed = mode.empty() || mode == "fixed";
 		for (size_t i = 0; i < list.size(); ++i) {
 			if (owned.insert(plan.teamOf[i]).second) continue;
 			int point = -1;
-			for (const auto& pair: Split(cfg.Option("start_positions"), ',')) {
+			for (const auto& pair: Split(fixed ? cfg.Option("start_positions") : std::string(), ',')) {
 				const size_t colon = pair.find(':');
 				if (colon != std::string::npos && std::atoi(pair.c_str()) == list[i].slot) point = std::atoi(pair.c_str() + colon + 1) - 1;
 			}
