@@ -106,6 +106,12 @@ void State::BuildStarted(int32_t unit, int32_t carrier, bool flies) {
 	}
 }
 
+bool State::MakesInside(int32_t unit, int32_t maker) const {
+	for (const auto* list : {&external, &underBy})
+		if (const auto it = list->find(unit); it != list->end()) return it->second == maker;
+	return false;
+}
+
 std::optional<Finish> State::BuildFinished(int32_t unit) {
 	if (const auto it = underBy.find(unit); it != underBy.end()) {
 		const int32_t carrier = it->second;

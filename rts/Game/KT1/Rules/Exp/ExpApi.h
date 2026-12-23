@@ -8,6 +8,7 @@ struct Command;
 
 namespace KT1::ExpApi {
 bool QueueProduct(int builderDef, const Command& command);
+bool MakesInside(int product, int maker);            // the product in the making rides in this maker
 bool MobileFactory(int def);                        // it builds its products beside its other orders, on the move too
 bool Product(int builderDef, int command);          // a build order of a mobile factory for a mobile unit
 }

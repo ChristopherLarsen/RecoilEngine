@@ -56,6 +56,17 @@ KT1_CASE("MOBILE-FACTORY-QUEUE", "only shifted products from a mobile factory by
 	KT1_CHECK(!s.QueueProduct(-1, true, true));
 }
 
+KT1_CASE("MOBILE-FACTORY-INSIDE", "a mobile factory makes its own product inside it, from its start to its end, and nobody else's") {
+	EX::State s;
+	s.BuildStarted(21, 5, true);
+	s.BuildStarted(22, 5, false);
+	KT1_CHECK(s.MakesInside(21, 5) && s.MakesInside(22, 5));
+	KT1_CHECK(!s.MakesInside(22, 6) && !s.MakesInside(23, 5));   // another builder's help, another site
+	s.BuildFinished(22);
+	s.UnitGone(5);
+	KT1_CHECK(!s.MakesInside(22, 5) && !s.MakesInside(21, 5));
+}
+
 KT1_CASE("MOBILE-FACTORY-CANCEL", "stop clears deferred orders and a lost or given factory cannot pull old builds to its successor") {
 	EX::State s;
 	s.held[5] = {1, 0, {}};

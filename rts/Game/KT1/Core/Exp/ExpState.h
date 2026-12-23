@@ -90,6 +90,7 @@ struct State {
 	void BuildStarted(int32_t unit, int32_t carrier, bool flies);   // aircraft take a slot, the rest only roll off
 	std::optional<Finish> BuildFinished(int32_t unit);              // out of the books; none: not a carrier's build
 	float FreeAfterBuilds(int32_t carrier, float freePlaces) const;
+	bool MakesInside(int32_t unit, int32_t maker) const;          // begun by BuildStarted and not finished or lost
 	void CancelOrders(int32_t builder);
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);

@@ -110,9 +110,8 @@ void EcoFrame::Construction(int frame) {
 
 // PARITY: lua/defaultcomponents.lua:858-908: a mobile factory's own product is made inside it, on the move too, with no arm to aim
 static bool MakesInside(const CUnit& u) {
-	if (!ExpApi::MobileFactory(u.unitDef->id)) return false;
 	const auto* b = dynamic_cast<const CBuilder*>(&u);
-	return b != nullptr && b->curBuild != nullptr && b->curBuild->beingBuilt && b->curBuild->soloBuilder == &u;
+	return b != nullptr && b->curBuild != nullptr && b->curBuild->beingBuilt && ExpApi::MakesInside(b->curBuild->id, u.id);
 }
 
 void EcoFrame::Facts(int) {
