@@ -62,6 +62,11 @@ inline float Radius(float buildDistance, float builderSide, float targetSide, fl
 // build distance, at the start and while it works. Both count the target's footprint, not its skirt.
 constexpr float CAPTURE_START = 5.0f * SQUARE;    // PARITY:faf-re CUnitCaptureTask.cpp:316
 constexpr float CAPTURE_KEEP = 10.0f * SQUARE;    // PARITY:faf-re CUnitCaptureTask.cpp:310, 342
+// PARITY:faf-re CUnitReclaimTask.cpp:523-535, 552-557: a builder walks up to the build distance, on a patrol too. Where that walk
+// ends short of a wreck, a patrol still starts within the guard scan radius, and stays on it. A unit is always held to the build distance
+inline float ReclaimLimit(float buildDistance, float guardScan, bool wreck, bool patrol, bool walked) {
+	return (wreck && patrol && walked) ? std::max(buildDistance, guardScan) : buildDistance;
+}
 inline float CaptureLimit(bool working) { return working ? CAPTURE_KEEP : CAPTURE_START; }
 
 // one call for a site: working says whether the builder worked on this target last time

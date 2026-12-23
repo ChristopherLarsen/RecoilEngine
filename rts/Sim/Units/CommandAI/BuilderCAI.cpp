@@ -120,11 +120,19 @@ static float KT1TakeRadius(const CBuilder& builder, const CWorldObject& obj, boo
 	return Reach::RadiusFor(limit, builder.buildDistance, builder.unitDef->kt1ReachSide, side, range3D ? builder.pos.y - obj.pos.y : 0.0f);
 }
 
+// walked: it has done its walk to obj, or is reclaiming it
+static float KT1ReclaimRadius(const CBuilder& builder, const CWorldObject& obj, const CCommandQueue& queue, bool range3D, bool walked) {
+	const bool wreck = walked && dynamic_cast<const CFeature*>(&obj) != nullptr;
+	const bool patrol = wreck && !queue.empty() && queue.front().IsInternalOrder() && KT1OnPatrol(queue);   // the patrol's own job
+	const float scan = patrol ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), builder.unitDef->id) : 0.0f;
+	return KT1TakeRadius(builder, obj, range3D, KT1::Core::Reach::ReclaimLimit(builder.buildDistance, scan, wreck, patrol, walked));
+}
+
 // at: KT1WorkAt(obj); leash: work under way counts twice the build distance
 static float KT1AssistRadius(const CUnit& builder, const CWorldObject& obj, const CWorldObject& at, const CCommandQueue& queue, bool range3D, bool leash = true) {
 	const auto* b = dynamic_cast<const CBuilder*>(&builder);
 	const int cmd = queue.empty() ? CMD_STOP : queue.front().GetID();
-	if (b != nullptr && (cmd == CMD_RECLAIM || b->curReclaim == &obj)) return KT1TakeRadius(*b, obj, range3D, b->buildDistance);
+	if (b != nullptr && (cmd == CMD_RECLAIM || b->curReclaim == &obj)) return KT1ReclaimRadius(*b, obj, queue, range3D, leash && b->curReclaim == &obj);
 	if (b != nullptr && (cmd == CMD_CAPTURE || b->curCapture == &obj))
 		return KT1TakeRadius(*b, obj, range3D, KT1::Core::Reach::CaptureLimit(leash && b->curCapture == &obj));
 	if (queue.empty()) return obj.buildeeRadius;
@@ -2169,10 +2177,15 @@ int CBuilderCAI::GetDefaultCmd(const CUnit* pointed, const CFeature* feature)
 bool CBuilderCAI::ReclaimObject(CSolidObject* object) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// KT1 hook: a guard reclaims without a reclaim order of its own in front
-	if (MoveInBuildRange(object->pos, KT1TakeRadius(*ownerBuilder, *object, range3D, ownerBuilder->buildDistance))) {
+	const unsigned int tag = commandQue.empty() ? 0 : commandQue.front().GetTag();
+	const bool walkEnded = tag != 0 && kt1WorkTag == tag && owner->moveType->progressState != AMoveType::Active;
+	const float reach = KT1ReclaimRadius(*ownerBuilder, *object, commandQue, range3D, walkEnded || ownerBuilder->curReclaim == object);
+	const float stand = GetBuildRange(KT1ReclaimRadius(*ownerBuilder, *object, commandQue, range3D, false));
+	if (MoveInBuildRange(object->pos, reach, false, stand)) {
 		ownerBuilder->SetReclaimTarget(object);
 		return true;
 	}
+	kt1WorkTag = tag;   // the walk of this order is on its way
 
 	return (owner->moveType->progressState != AMoveType::Failed);
 }

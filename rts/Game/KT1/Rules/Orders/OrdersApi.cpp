@@ -76,6 +76,10 @@ bool PatrolHolds(const SimContext&, int unit) {
 	Core::DenseIndex::Slot slot{};
 	return Kept(unit, s, slot) && s->pending[slot].active && s->pending[slot].kind == CO::CommandKind::Reclaim;
 }
+float GuardScanOf(const SimContext&, int unitDefID) {
+	const auto& defs = Internal::Defs();
+	return Internal::State() != nullptr && unitDefID >= 0 && static_cast<size_t>(unitDefID) < defs.size() ? defs[unitDefID].guardScan : 0.0f;
+}
 float AttackStopDistance(const SimContext&) {
 	return Internal::State() != nullptr ? Internal::Config().attack_order.stop_mu * ELMOS_PER_MU : 0.0f;
 }

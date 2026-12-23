@@ -95,3 +95,13 @@ KT1_CASE("BLD-CAPTURE-REACH", "a capture starts at 5 map units and holds to 10, 
 		KT1_CHECK_EQ(build + Reach::RadiusFor(Reach::CaptureLimit(true), build, side, side, 0), 96.0f);
 	}
 }
+
+// PARITY:faf-re CUnitReclaimTask.cpp:523-535, 552-557, 600, 688
+KT1_CASE("BLD-RECLAIM-PATROL", "a patrol whose walk ends short of a wreck reclaims it from within its guard scan radius") {
+	constexpr float SCAN = 208.0f;      // PARITY:fa-lua blueprints-units.lua: builders 26 map units
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, true, true, true), SCAN);
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, true, true, false), BUILD);    // it walks up first
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, true, false, true), BUILD);    // a player's order
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, false, true, true), BUILD);    // a unit
+	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, 0, true, true, true), BUILD);
+}
