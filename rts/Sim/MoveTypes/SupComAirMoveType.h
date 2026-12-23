@@ -68,6 +68,7 @@ public:
 	float GetGoalRadius(float s = 0.0f) const override { return 4.0f; }
 	// KT1-WRAP-1414 (L20208 air): through a queued travel point, reached within a second of top speed (PARITY: AtTarget)
 	bool IsAtGoal() const override;
+	bool HoversInPlace() const override;
 
 	/// formation follower (FRM-006): steers to a place the formation rule moves; the goal stays its own final slot
 	bool FollowingLeader() const { return followOn && !followFinal && progressState == Active; }
@@ -233,6 +234,8 @@ private:
 	float breakOffMult = 1.0f;
 	/// supcom_air_engage_distance (map units; 50): the combat states run only within this distance (on the ground plane) of the target
 	float engageDist = 0.0f;
+	/// supcom_air_run_range (map units; 0): against the ground the run starts at this distance already when it is the longer one (MO8b)
+	float runRange = 0.0f;
 	/// supcom_air_break_off_near_new (0/1; fighter 0, else 1): a new target already closer than the break-off distance breaks off first
 	bool breakOffNearNew = false;
 	/// MOV-016 v10 bomb pass (customParams, set in the constructor): while on, the top speed flies at bomberSpeedShare of it and the

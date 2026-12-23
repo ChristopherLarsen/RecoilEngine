@@ -70,6 +70,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/EventClient.h"
 #include "System/EventHandler.h"
@@ -234,7 +235,7 @@ public:
 			float undockedRate = 0.0f;   // carried aircraft neither burn nor recharge
 			if ((padRate < 0.0f || dt > 1) && u->GetTransporter() == nullptr) {
 				const float terrain = CGround::GetHeightReal(u->pos.x, u->pos.z, true);
-				undockedRate = Core::Fuel::AboveSurface(u->pos.y, terrain, climbAbove) ? -1.0f : ground[d];   // SPC-012 R3
+				undockedRate = Core::Fuel::UndockedRate(Core::Fuel::AboveSurface(u->pos.y, terrain, climbAbove), u->moveType->HoversInPlace(), ground[d]);   // SPC-012 R3
 			}
 			v = Core::Fuel::Advance(v, c, dt, GAME_SPEED, undockedRate, padRate);
 			fuel[id] = v;

@@ -188,3 +188,12 @@ KT1_CASE("FUEL-SAVE-REFUSE", "another unit limit, bad events, values, walk ids o
 	KT1_CHECK(Refused(bytes.substr(0, bytes.size() / 2)));
 	KT1_CHECK(Refused(bytes.substr(0, bytes.size() - 1)));
 }
+
+KT1_CASE("FUEL-HOVER", "MO9: a transport that hovers in place refuels at the ground rate; in flight it burns (CUnitMotion.cpp:658-661)") {
+	using KT1::Core::Fuel::UndockedRate;
+	KT1_CHECK(UndockedRate(false, false, 7) == 7);     // landed
+	KT1_CHECK(UndockedRate(true, true, 7) == 7);       // hovering with cargo
+	KT1_CHECK(UndockedRate(true, false, 7) == -1);     // flying
+	// UEA0107: rate 70, a tenth of it without a pad, tank 800 s: ten seconds of hovering
+	KT1_CHECK(KT1::Core::Fuel::Advance(100, 800, 300, 30, UndockedRate(true, true, 7), -1) == 170);
+}
