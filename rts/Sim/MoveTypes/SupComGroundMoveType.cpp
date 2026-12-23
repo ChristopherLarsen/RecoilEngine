@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
+#include "Game/KT1/Core/Move/CrossField.h" // KT1 hook: march cost
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -1133,7 +1134,7 @@ void CSupComGroundMoveType::KeepInsideMap()
 // The box a unit's step is tested with against the ground: its own footprint, but no more than its class's cells, which its path is
 // planned with (PARITY:CUnitMotion.cpp:2777, 2900-2917; parity rows MO5a and MO2a, Core/Move/ShipDepth.h)
 // KT1 crowd step cost, no result changes: 1 give-way distance test on the quad field's copies, 2 remembered gap tests,
-// 4 check each against the plain one and log a difference
+// 4 check each against the plain one and log a difference, 8 the give-way look leaves out who cannot cross (CrossField.h)
 static int CrowdFast()
 {
 	static const int fast = configHandler->GetInt("KT1CrowdFast");
@@ -4816,6 +4817,78 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	gqAhead = true;
 }
 
+// The ground step's copy of the quad lists for UpdateCrossing. Built at the first looks of a step that has many, kept while only the
+// units' own updates change anything, so nothing of it is saved
+static KT1::Core::Move::CrossField<CUnit> crossField;
+static std::vector<CUnit*> crossUnits;   // of one look
+static bool crossStep = false;    // inside the serial ground loop
+static bool crossBuilt = false;
+static int crossLooks = 0;
+static int crossBuilds = 0;
+constexpr int CROSS_FEW_LOOKS = 32;   // fewer cost less than a copy
+constexpr int CROSS_MAX_BUILDS = 4;
+
+KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
+{
+	KT1::Core::Move::CrossMover m;
+	m.x = u->pos.x;
+	m.z = u->pos.z;
+	m.r = u->radius;
+	// as GiveWayAmong leaves them out
+	if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
+		return m;
+	const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+	if (mt == nullptr || mt->progressState != AMoveType::Active || mt->GetMaxSpeed() <= 0.0f)
+		return m;
+	const float3 dir = TravelDirOf(u);
+	m.dirX = dir.x;
+	m.dirZ = dir.z;
+	m.half = mt->HalfSize();
+	// no line to test with: no copy this step
+	if (!KT1::Core::Move::CrossLine(m.dirX, m.dirZ))
+		KT1::Core::Move::crowdOutside++;
+	return m;
+}
+
+void CSupComGroundMoveType::BeginCrossStep(bool on)
+{
+	crossStep = on && (CrowdFast() & 8) != 0;
+	crossBuilt = false;
+	crossLooks = 0;
+	crossBuilds = 0;
+}
+
+void CSupComGroundMoveType::CrossUnitDone(const CUnit* u)
+{
+	if (crossBuilt && crossField.Fresh() && crossField.Has(u->id))
+		crossField.Set(u->id, CrossMoverOf(u));
+}
+
+bool CSupComGroundMoveType::CrossFieldReady()
+{
+	if (!crossStep || ++crossLooks <= CROSS_FEW_LOOKS)
+		return false;
+	if (crossBuilt && crossField.Fresh())
+		return true;
+	if (crossBuilds >= CROSS_MAX_BUILDS)
+		return false;
+
+	const int quads = quadField.GetNumQuadsX() * quadField.GetNumQuadsZ();
+	crossBuilds++;
+	crossBuilt = true;
+	crossField.Begin(unitHandler.MaxUnits(), quads);
+	for (int i = 0; i < quads; ++i) {
+		for (CUnit* u: quadField.GetQuad(i).units) {
+			if (crossField.Has(u->id))
+				crossField.AddAgain(u->id, u);
+			else
+				crossField.Add(u->id, u, CrossMoverOf(u));
+		}
+		crossField.EndQuad();
+	}
+	return crossField.Fresh();
+}
+
 void CSupComGroundMoveType::UpdateCrossing()
 {
 	// serial (as the gap queue): reads the other movers' headings and whom they give way to
@@ -4831,21 +4904,36 @@ void CSupComGroundMoveType::UpdateCrossing()
 	if (owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetID() == CMD_GUARD)
 		return;
 
-	const float3 pos = owner->pos * XZVector;
 	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
 	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
 
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
+	bool few = false;
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::CrossQuery,KT1::StepCosts::Sample(gs->frameNum,owner->id));
-		if (CrowdFast() & 1)
+		few = KT1::Core::Move::CrossLine(dir.x, dir.z) && CrossFieldReady();
+		if (few)
+			CrossingUnits(dir, reach);
+		else if (CrowdFast() & 1)
 			quadField.GetUnitsExactMirrored(q, owner->pos, reach);
 		else
 			quadField.GetUnitsExact(q, owner->pos, reach, false);
 	}
 
-	if ((CrowdFast() & 5) == 5) {
+	if (few && (CrowdFast() & 4)) {
+		QuadFieldQuery plain;
+		plain.threadOwner = q.threadOwner;
+		quadField.GetUnitsExact(plain, owner->pos, reach, false);
+		GiveWayAmong(*plain.units, dir, held);
+		const int plainTo = std::exchange(crossYieldTo, -1);
+		const float plainCap = std::exchange(crossCap, -1.0f);
+		GiveWayAmong(crossUnits, dir, held);
+		if (plainTo != crossYieldTo || plainCap != crossCap)
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH crossing f=%d unit=%d to=%d plain=%d cap=%f plain=%f", gs->frameNum, owner->id, crossYieldTo, plainTo, crossCap, plainCap);
+		return;
+	}
+	if (!few && (CrowdFast() & 5) == 5) {
 		QuadFieldQuery plain;
 		plain.threadOwner = q.threadOwner;
 		quadField.GetUnitsExact(plain, owner->pos, reach, false);
@@ -4853,13 +4941,41 @@ void CSupComGroundMoveType::UpdateCrossing()
 			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH give-way f=%d unit=%d found=%d plain=%d", gs->frameNum, owner->id, int(q.units->size()), int(plain.units->size()));
 	}
 
+	GiveWayAmong(few? crossUnits: *q.units, dir, held);
+}
+
+// into crossUnits: of the units GetUnitsExact(reach) finds, in its order, those that GiveWayAmong may not leave out at once
+void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
+{
+	const int thread = ThreadPool::GetThreadNum();
+	QuadFieldQuery in;
+	in.threadOwner = thread;
+	quadField.GetQuads(in, owner->pos, reach);
+	const int seen = gs->GetMtTempNum(thread);
+	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK};
+
+	crossUnits.clear();
+	for (const int i: *in.quads) {
+		crossField.Near(i, look, [&](CUnit* u) {
+			if (u->mtTempNum[thread] == seen)
+				return;
+			u->mtTempNum[thread] = seen;
+			crossUnits.push_back(u);
+		});
+	}
+}
+
+void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
+{
+	const float3 pos = owner->pos * XZVector;
+
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
 	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
-	for (const CUnit* u: *q.units) {
+	for (const CUnit* u: units) {
 		if (u == owner || u->IsUnderWater() != owner->IsUnderWater())
 			continue;
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
@@ -5185,6 +5301,7 @@ void CSupComGroundMoveType::CheckYield()
 		return;
 	}
 	// runs in the serial move type update, so it may start another unit moving
+	KT1::Core::Move::crowdOutside++;
 	if (progressState != Active || scYielding || owner->beingBuilt || owner->GetTransporter() != nullptr) {
 		scYieldFrames = 0;
 		scYieldUnit = -1;

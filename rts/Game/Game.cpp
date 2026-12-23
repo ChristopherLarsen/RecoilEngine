@@ -1843,7 +1843,7 @@ void CGame::StartPlaying()
 
 static const char* const tracingSimFrameName = "SimFrame";
 
-CONFIG(int, KT1CrowdFast).defaultValue(3).minimumValue(0).maximumValue(7).description("KT1 crowd step cost, same results either way: 1 give-way distance test on copies, 2 remembered gap tests, 4 check both against the plain ones and log a difference");
+CONFIG(int, KT1CrowdFast).defaultValue(11).minimumValue(0).maximumValue(15).description("KT1 crowd step cost, same results either way: 1 give-way distance test on copies, 2 remembered gap tests, 4 check them against the plain ones and log a difference, 8 the give-way look leaves out who cannot cross");
 CONFIG(int, KT1PatrolProbe).defaultValue(3).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup, 4 local speed 2 one step per draw with 3D worker, add 8 to bound the local server lead");
 CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).description("Experimental movement job group size. One preserves the default scheduler.");
 CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
