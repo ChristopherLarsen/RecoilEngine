@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudKit/SplitPieces.h"
 #include "Game/KT1/Core/HudUnitDetail/Detail.h"
 
 using namespace KT1::Core::HudUnitDetail;
@@ -35,4 +36,24 @@ KT1_CASE("HUD-DETAIL-ROWS", "weapons, regeneration, armour, economy and queue ro
 	const auto runs = Runs({-4, -4, 10, -5, -4});
 	KT1_CHECK(runs.size() == 3 && runs[0].def == 4 && runs[0].count == 2);
 	KT1_CHECK(runs[1].def == 5 && runs[2].def == 4 && runs[2].count == 1);
+}
+
+KT1_CASE("HUD-DETAIL-PIECES", "PARITY:lua ui/game/unitviewDetail.lua:612-617: a card's damage counts the pieces a shell splits into") {
+	using KT1::Core::HudKit::SplitPieces;
+	using Params = std::map<std::string, std::string>;
+	KT1_CHECK_EQ(SplitPieces(Params{}), 1.0f);
+	const Params light{{"impact_pattern", "burst_fragments"}, {"frag_count", "5"}};
+	KT1_CHECK_EQ(SplitPieces(light), 5.0f);                                                                  // UEL0103, XSL0103
+	KT1_CHECK_EQ(SplitPieces(Params{{"impact_pattern", "burst_fragments"}, {"frag_count", "6"}, {"frag2_count", "6"}}), 36.0f);   // XAB2307: 6, then 6 each
+	KT1_CHECK_EQ(SplitPieces(Params{{"impact_pattern", "burst_fragments"}}), 1.0f);                          // T1-AIR-BOMB-X: no split of ours
+	KT1_CHECK_EQ(SplitPieces(Params{{"impact_pattern", "split_on_water"}, {"split_count", "3"}}), 1.0f);     // a torpedo: no Fragments
+	KT1_CHECK_EQ(SplitPieces(Params{{"impact_pattern", "burst_fragments"}, {"frag_count", "0"}}), 1.0f);
+	Def d;
+	KT1::Core::HudKit::Weapon w;
+	w.name = "shell";
+	w.damage = 100.0f * SplitPieces(light);
+	w.reload = 5.0f;
+	w.range = 240.0f;
+	d.weapons.push_back(w);
+	KT1_CHECK(WeaponsRml(d).find("Damage 500 x 1, reload 5s, range 30, kinetic, 100 dps") != std::string::npos);
 }
