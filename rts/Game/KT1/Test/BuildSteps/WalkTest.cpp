@@ -75,6 +75,8 @@ struct Small: World {
 	void RepairShield(UnitId id, float amount) override { if (id == 2) shield.room -= amount; }
 	FuelWork tank;      // unit 2's
 	FuelWork FuelOf(UnitId id) override { return id == 2 ? tank : FuelWork{}; }
+	bool upgrading = false;   // unit 2 upgrades, with everybody's help
+	bool HelpsUpgrade(UnitId, UnitId id) override { return id == 2 && upgrading; }
 	void Refuel(UnitId id, float seconds) override { if (id == 2) tank.room = std::max(0.0f, tank.room - seconds); }
 	std::map<int32_t, FeatureFacts> features;
 	std::map<int32_t, int32_t> building;
@@ -245,6 +247,11 @@ KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, includi
 		return KT1::Core::Builders::AssistsUpgrade(queue, 3, assigned, GUARD, MOVE, REPAIR);
 	};
 	KT1_CHECK(helps({{MOVE, NONE, true}, {GUARD, 3}}, false));
+	KT1_CHECK(helps({{REPAIR, 3, true}, {GUARD, 3}}, false));    // PARITY:faf-re CUnitRepairTask.cpp:417-433
+	KT1_CHECK(!helps({{REPAIR, 2, true}, {GUARD, 3}}, false));   // it mends another first
+	KT1_CHECK(!helps({{REPAIR, 3}, {GUARD, 3}}, false));         // a player's repair mends the hull
+	KT1_CHECK(!helps({{REPAIR, 3, true}, {GUARD, 2}}, false));
+	KT1_CHECK(!helps({{REPAIR, 3, true}}, false));
 	KT1_CHECK(!helps({{WAIT}, {GUARD, 3}}, false));
 	KT1_CHECK(!helps({{GUARD, 2}, {GUARD, 3}}, false));
 	KT1_CHECK(!helps({}, false));
@@ -252,6 +259,15 @@ KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, includi
 	KT1_CHECK(helps({{REPAIR, 3}}, true));
 	KT1_CHECK(!helps({{REPAIR, 2}}, true));
 	KT1_CHECK(!helps({{MOVE}}, true));                // player picked new work before the next drone scan
+	// a player's repair of an installing commander: PARITY:faf-re CBuildTaskHelper.cpp:314-337
+	const auto installs = [](std::vector<Order> queue, int building) {
+		return KT1::Core::Builders::RepairsInstall(queue, 3, building, REPAIR);
+	};
+	KT1_CHECK(installs({{REPAIR, 3}}, 3) && installs({{REPAIR, 3}, {MOVE}}, 3));
+	KT1_CHECK(installs({{REPAIR, 3, true}, {GUARD, 3}}, 3));
+	KT1_CHECK(!installs({{REPAIR, 3}}, NONE));        // still on its way
+	KT1_CHECK(!installs({{REPAIR, 2}}, 2));
+	KT1_CHECK(!installs({{WAIT}, {REPAIR, 3}}, 3) && !installs({{MOVE}, {REPAIR, 3}}, 3) && !installs({}, 3));
 }
 
 KT1_RATE_CASE("ECOB-COMMAND-SETUP", "ORD-006 v4 R2: command latency resets on a new job and leaves existing shortcuts intact") {
@@ -528,6 +544,38 @@ KT1_CASE("ECOB-REFUEL", "DS-000167: a repair fills a landed aircraft's tank at t
 	r.world.asked.clear();
 	r.Step(12);
 	KT1_CHECK(r.world.asked.empty());                    // full: the work is over
+}
+
+KT1_CASE("ECOB-ONE-RATE", "a builder whose rate goes into its target's upgrade mends nothing until that is over") {
+	// PARITY:faf-re CBuildTaskHelper.cpp:314-337, CUnitRepairTask.cpp:417-433
+	Run r;
+	r.world.Add(2, SITE, 0, 1, 50);
+	r.world.building[1] = 2;
+	r.world.upgrading = true;
+	r.Step(0);
+	KT1_CHECK(r.world.asked.empty() && r.world.units[2].health == 50);
+	r.world.upgrading = false;
+	r.Step(3);
+	KT1_CHECK(r.world.asked.size() == 3);
+	r.walk.Grant(0, 1, 3, r.world);
+	KT1_CHECK(r.world.units[2].health > 50);
+}
+
+KT1_CASE("ECOB-ONE-RATE-SHIELD", "a guard whose rate goes into its charge's install tops up no shield with it") {
+	// PARITY:faf-re CBuildTaskHelper.cpp:314-337
+	using KT1::Core::Builders::ShieldGuard;
+	using KT1::Core::Builders::TopsUpShield;
+	const ShieldGuard idle{true};
+	KT1_CHECK(TopsUpShield(idle));
+	ShieldGuard g = idle;
+	g.helpsInstall = true;
+	KT1_CHECK(!TopsUpShield(g));
+	g.helpsInstall = false;      // the install is over
+	KT1_CHECK(TopsUpShield(g));
+	g.upgrading = true;
+	KT1_CHECK(!TopsUpShield(g));
+	KT1_CHECK(!TopsUpShield({}));
+	KT1_CHECK(!TopsUpShield({true, true}) && !TopsUpShield({true, false, true}));
 }
 
 KT1_CASE("ECOB-REFUEL-AIRBORNE", "DS-000167: an aircraft in the air takes no fuel from a repair; a fixed-time army fills the tank at once") {

@@ -121,7 +121,7 @@ bool UpgradeWorld::Guards(CR::UnitId builder, CR::UnitId target, int look) {
 	if (dynamic_cast<const CFactoryCAI*>(u->commandAI) != nullptr) return false;
 	const auto& orders = u->commandAI->commandQue;
 	// SPC-008 v3: a station's drone helps by the work it was given: the engine ends a repair of a healthy unit at once
-	if (AbilitiesApi::Mends(builder, target) && Core::Builders::AssistsUpgrade(orders, target, true, CMD_GUARD, CMD_MOVE, CMD_REPAIR)) return true;
+	if (Core::Builders::AssistsUpgrade(orders, target, AbilitiesApi::Mends(builder, target), CMD_GUARD, CMD_MOVE, CMD_REPAIR)) return true;
 	return Core::Builders::ActiveGuard(orders, look, CMD_GUARD, CMD_MOVE) == target;
 }
 

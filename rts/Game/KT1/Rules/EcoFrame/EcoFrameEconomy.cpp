@@ -226,7 +226,8 @@ void EcoFrame::TopUp(int builder, int unit) {
 	float room = 0, max = 0, rate = 0, perWork = -1;
 	if (b == nullptr || g == nullptr || !ShieldsApi::Room(unit, room, max, &perWork)) return;
 	if (!Economy::Live()->Core().Units().Rate(builder, rate) || !(rate > 0) || !(g->unitDef->buildTime > 0)) return;
-	if (Doors::Building(*b) != Doors::NO_UNIT || Doors::Paused(*b) || !Guarding(*b, unit) || Upgrading(unit)) return;
+	if (!Core::Builders::TopsUpShield({Guarding(*b, unit), Doors::Building(*b) != Doors::NO_UNIT, Doors::Paused(*b), Upgrading(unit),
+		AbilitiesApi::HelpsInstall(builder, unit)})) return;
 	if (!teamHandler.AlliedTeams(b->team, g->team) || !(max > 0)) return;
 	// PARITY:faf-re CUnitRepairTask: the gap between the bodies against the build distance (Core/Common/Reach.h)
 	const float gap = KT1::Core::Reach::Gap(b->pos.x - g->pos.x, b->pos.z - g->pos.z,

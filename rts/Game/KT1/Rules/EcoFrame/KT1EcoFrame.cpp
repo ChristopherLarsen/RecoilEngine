@@ -175,6 +175,11 @@ bool Upgrading(int32_t unit) {
 	const EcoFrame* r = EcoFrame::Find();
 	return r != nullptr && r->Upgrading(unit);
 }
+
+bool HelpsUpgrade(int32_t builder, int32_t unit) {
+	const EcoFrame* r = EcoFrame::Find();
+	return r != nullptr && r->HelpsUpgrade(builder, unit);
+}
 } // namespace EcoFrameApi
 
 // ORDER: 4845, no phase: the passes run at their layers. After every rule it hands values to

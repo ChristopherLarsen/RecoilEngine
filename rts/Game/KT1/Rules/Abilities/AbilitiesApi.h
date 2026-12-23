@@ -20,6 +20,7 @@ struct StationJob {
 	bool feature;
 };
 bool Mends(int32_t drone, int32_t unit);   // SPC-008 v3: its station (or carrier) has given the drone the repair of this unit
+bool HelpsInstall(int32_t builder, int32_t unit);   // its rate goes into the unit's running install
 bool PauseOnTransfer(int32_t unit);   // 15-037 engineering station or one of its drones
 std::vector<StationJob> StationJobs();   // SPC-008: the automatic work of the stations that work themselves (no drones)
 // 11-130: the torpedo approach range, elmos, only where the torpedo governs (submerged with it fitted), for the

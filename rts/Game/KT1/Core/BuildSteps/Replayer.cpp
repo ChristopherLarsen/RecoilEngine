@@ -182,6 +182,9 @@ void Replayer::RepairShield(UnitId unit, float amount) { Written(Write::RepairSh
 FuelWork Replayer::FuelOf(UnitId unit) {
 	return NextRead(Read::FuelOf) ? Answered<FuelWork>(Read::FuelOf, unit) : FuelWork{};
 }
+bool Replayer::HelpsUpgrade(UnitId builder, UnitId) {   // earlier traces hold no such read
+	return NextRead(Read::HelpsUpgrade) && Answered<bool>(Read::HelpsUpgrade, builder);
+}
 void Replayer::Refuel(UnitId unit, float seconds) { Written(Write::Refuel, unit, seconds); }
 
 void Replayer::SetHealth(UnitId unit, float health) { Written(Write::Health, unit, health); }

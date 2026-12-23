@@ -328,29 +328,44 @@ void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
 		if (auto* live = Doors::Living(u.id)) Doors::Order(*live, CMD_REMOVE, invalid, SHIFT_KEY);
 }
 
-float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-034: or drones repairing) the command unit add their build rate
-	const CUnit* u = Doors::Unit(id);
+// R9: a builder guarding or repairing (11-034: or a drone given the repair of) the command unit
+bool Abilities::Assists(int32_t b, const CUnit& u) const {
+	const CUnit* x = Doors::Living(b);
+	if (b == u.id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) return false;
 	// 11-034: drones given the repair of the upgrading unit (its own pods, a station's) help as a guard does; the
 	// engine ends a repair of a healthy unit at once, so the work given counts, not the queue
 	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
-	const AB::Work mend{CMD_REPAIR, static_cast<float>(id)};
-	std::set<int32_t> mending;
-	for (const auto& [cid, c] : state.carriers)
-		for (const auto& [d, w] : c.given) if (w == mend) mending.insert(d);
-	for (const auto& [sid, st] : state.stations)
-		for (const auto& [d, w] : st.given) if (w == mend) mending.insert(d);
+	const bool mends = state.Given(b, {CMD_REPAIR, static_cast<float>(u.id)});
+	// Station pods scan allies too. Recheck ownership here in case of a transfer.
+	if (x->allyteam != u.allyteam || (x->team != u.team && !mends)) return false;
+	// Factory queues hold rally orders for future units.
+	if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit()) return false;
+	if (Core::Builders::RepairsInstall(Doors::Queue(*x), u.id, Doors::Building(*x), CMD_REPAIR)) return true;
+	if (!x->unitDef->canAssist) return false;
+	return Core::Builders::AssistsUpgrade(Doors::Queue(*x), u.id, mends, CMD_GUARD, CMD_MOVE, CMD_REPAIR);
+}
+
+float Abilities::AssistRate(int32_t id) const {   // R9: they add their build rate
+	const CUnit* u = Doors::Unit(id);
 	float total = 0;
-	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, Doors::NO_UNIT)) {
-		const CUnit* x = Doors::Living(b);
-		if (b == id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) continue;
-		// Station pods scan allies too. Recheck ownership here in case of a transfer.
-		if (x->allyteam != u->allyteam || (x->team != u->team && !mending.count(b))) continue;
-		// Factory queues hold rally orders for future units.
-		if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit() || !x->unitDef->canAssist) continue;
-		if (Core::Builders::AssistsUpgrade(Doors::Queue(*x), id, mending.count(b) != 0, CMD_GUARD, CMD_MOVE, CMD_REPAIR))
-			total += Economy::Rate(Doors::Now(), b, x->unitDef->buildSpeed);
-	}
+	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, Doors::NO_UNIT))
+		if (Assists(b, *u)) total += Economy::Rate(Doors::Now(), b, Doors::Unit(b)->unitDef->buildSpeed);
 	return total;
+}
+
+// the step UpgradesFrame gives this install counts the builder's rate
+bool Abilities::HelpsInstall(int32_t builder, int32_t id) const {
+	const auto it = state.units.find(id);
+	const CUnit* u = Doors::Living(id);
+	const CUnit* b = Doors::Living(builder);
+	if (it == state.units.end() || u == nullptr || b == nullptr || !it->second.task) return false;
+	const TaskNow& t = *it->second.task;
+	if (static_cast<AB::Task>(t.kind) != AB::Task::Install || !(u->speed.w < STILL)) return false;
+	if (u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr) return false;
+	const CCommandQueue& q = Doors::Queue(*u);
+	if (q.empty() || static_cast<int32_t>(q.front().GetTag()) != t.tag) return false;   // R6: a wait in front pauses it
+	const float dx = b->pos.x - u->pos.x, dz = b->pos.z - u->pos.z;
+	return dx * dx + dz * dz <= HELPERS * HELPERS && Assists(builder, *u);
 }
 
 void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params, float legDistance) {

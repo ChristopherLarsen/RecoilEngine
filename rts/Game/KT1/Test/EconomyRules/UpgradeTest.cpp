@@ -443,6 +443,26 @@ KT1_CASE("ECOR-UP-ASSIST", "allied builders guarding the unit within reach, with
 	KT1_CHECK(t->guardSteps == 5 && t->assistSteps == 3 && t->maxAssistDist == before.maxAssistDist);
 }
 
+KT1_CASE("ECOR-UP-HELPS", "exactly the builders a running upgrade counts have no rate left for a repair") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 0, 1, {0, 0}, 5};
+	w.units[2] = {BUILDER, 2, 1, {25, 0}, 5, false, 1, 0};
+	w.units[3] = {BUILDER, 0, 1, {30, 40}, 5, false, 1, 1};    // beyond reach
+	w.units[4] = {BUILDER, 1, 1, {1, 0}, 5, false, 1, 0};      // an enemy
+	w.units[6] = {BUILDER, 0, 1, {1, 0}, 5, false, 9, 0};      // guards another
+	KT1_CHECK(!up.Helps(2, 1, w));                             // no upgrade yet
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	std::vector<UnitId> builders;
+	up.Assist(1, w, builders);
+	for (const UnitId b : {2, 3, 4, 6})
+		KT1_CHECK(up.Helps(b, 1, w) == (std::find(builders.begin(), builders.end(), b) != builders.end()));
+	KT1_CHECK(up.Helps(2, 1, w));
+	w.producing.insert(1);                                     // it waits for the product on its pad
+	KT1_CHECK(!up.Helps(2, 1, w));
+}
+
 KT1_CASE("ECOR-UP-ASSIST-INACTIVE", "dead, unfinished and upgrading helpers cannot contribute their own rate") {
 	Upgrades up;
 	Fake w;

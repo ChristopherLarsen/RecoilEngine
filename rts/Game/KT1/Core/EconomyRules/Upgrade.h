@@ -256,6 +256,7 @@ public:
 	// a step's work on one unit, in the Lua's order: Visit; then, unless it is paused, Assist, Cost, the request
 	const Task* Visit(UnitId unit, World& world);             // nullptr: no task (dropped when the unit is gone)
 	void Assist(UnitId unit, World& world, std::vector<UnitId>& builders);   // the guards in reach, counted on the task
+	bool Helps(UnitId builder, UnitId unit, World& world) const;   // Assist would count it, and the upgrade runs
 	bool CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out, float pending = 0) const;
 	Granted Grant(UnitId unit, uint32_t serial, float part, float share, World& world, bool replaceReady = true);
 	// after the Lua's part of a completion: the chain's next step on the unit made, an enhancement's upkeep
@@ -274,6 +275,7 @@ public:
 	}
 
 private:
+	bool Serves(UnitId builder, UnitId unit, const Point& at, World& world, float& gap, float& reach) const;
 	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	void Start(UnitId unit, Kind kind, World& world, bool support = false);
 	void State(UnitId unit, float state, World& world);
