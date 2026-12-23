@@ -204,6 +204,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 
 Result Book::Died(const Death& death, World& world) {
 	Result result;
+	const bool reclaimed = death.noOverkill || Get(noOverkill, death.unit);
 	const auto forget = [&]() {
 		// The next occupant of a recycled id has its own death policy, including after early exits.
 		Set(noWreck, death.unit, false);
@@ -242,6 +243,8 @@ Result Book::Died(const Death& death, World& world) {
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
 	else if (def.ship || (def.floats && w.water)) delay = ShipSteps(def, played, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
 	if (delay == 0) delay = DeathSteps(def, played, result.airborne);
+	// PARITY:faf-re CUnitReclaimTask TaskTick: the wreck is made as the unit goes; no death to wait for, no sinking
+	if (reclaimed) delay = 1;   // DESIGN: the next step
 	w.at = death.frame + delay;
 	Add(w);
 	Record(death.unit, Made::Unknown);   // a reused unit ID must not report its previous feature

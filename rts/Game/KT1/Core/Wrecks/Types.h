@@ -127,7 +127,7 @@ struct Death {
 	int unit = NONE, def = NONE, frame = 0;
 	bool noWreck = false;      // GG.Eco.noWreck[unit]
 	bool inFactory = false;    // GG.Eco.factoryOf[unit]
-	bool noOverkill = false;   // GG.Wrecks.noOverkill[unit]
+	bool noOverkill = false;   // GG.Wrecks.noOverkill[unit]: reclaimed to the end
 	Cargo cargo;
 };
 
