@@ -224,9 +224,8 @@ struct Pose {
 		if (clipsOff || (clipsKeep && which == WC::REST)) return;
 		const WC::Clip& clip = set.clips[which == WC::REST ? WC::WALK : which];
 		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, U.phase, U.t, set.TurnPace());
-		for (const WC::Track& tr : clip.tracks) {
+		const auto put = [&](const auto& tr, float offset) {   // tr: a track or a joint
 			const LocalModelPiece& piece = u->localModel.pieces[tr.piece];
-			const float offset = which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time);
 			if (tr.turn) {
 				const float to = Rad(offset);
 				S->Turn(tr.piece, tr.axis, std::max(1.0f, math::fabs(to - piece.GetRotation()[tr.axis]) / dt * 1.2f), to);   // DESIGN: the leg swing's margin
@@ -234,7 +233,12 @@ struct Pose {
 				const float now = piece.GetPosition()[tr.axis] - piece.original->offset[tr.axis];
 				S->Move(tr.piece, tr.axis, std::max(1.0f, math::fabs(offset - now) / dt * 1.2f), offset);   // DESIGN: the leg swing's margin
 			}
+		};
+		if (set.HasWater()) {
+			for (const WC::Joint& joint : set.joints) put(joint, WC::Offset(set, joint, which, time, U.phase, U.transP));
+			return;
 		}
+		for (const WC::Track& tr : clip.tracks) put(tr, which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time));
 	}
 
 	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine, const Core::UnitScript::WalkClips::Set& clips) {
@@ -243,7 +247,7 @@ struct Pose {
 		const float foldRad = Rad(U.transDeg);
 		const bool moving = math::fabs(U.vs) > 0.3f;   // DESIGN: animation tuning of scripts/pm/loco.lua
 		const bool turning = math::fabs(U.turn) > 0.05f;   // DESIGN: animation tuning of scripts/pm/loco.lua
-		const auto cycle = Core::UnitScript::StepLandCycle(U, moving, turning, lock, spinRate);
+		const auto cycle = Core::UnitScript::StepLandCycle(U, moving, turning, lock, spinRate, clips.HasWater());
 		const bool folding = U.transDeg != 0 && U.transP > 0;
 		int touchdown = -1;
 		if (burster != nullptr) {
@@ -377,12 +381,13 @@ struct Pose {
 			for (size_t i = 0; i < U.fans.size(); ++i)
 				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 		} else if (effLoco == L_WAKE) {
-			if (U.base >= 0 && U.body != B_ROCK)
+			const bool strides = clips.HasWater() && (moving || turning);   // the water walk rolls the body itself
+			if (U.base >= 0 && U.body != B_ROCK && !strides)
 				S->Turn(U.base, 2, 1.0f, (float)Rad(U.layer == Y_SURFACE ? (submarine ? 0.2f : 0.8f) * math::sin(U.t * 1.3f) : 0.0f));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.prop >= 0)
 				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, Core::UnitScript::ShowWake(U, moving));
-			if (U.loco != L_WAKE) U.rollSentSet = false;   // the wake sway overrode the cached roll
+			if (U.loco != L_WAKE && !strides) U.rollSentSet = false;   // the wake sway overrode the cached roll
 		} else if (U.locoWater == L_WAKE) {
 			if (U.propSet && U.propSpun != 0) SpinTo(S, U.prop, 2, 0, 8.0f, U.propSpun, U.propSet);   // DESIGN: same ramp as the water propeller
 			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, false);
