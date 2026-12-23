@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
+#include "Game/KT1/Core/AirMove/TargetLead.h" // KT1 hook: AirMove (MOV-016 R2, aim ahead of a moving target)
 #include "Game/KT1/Core/AirMove/PassThrough.h" // KT1 hook: AirMove (KT1-WRAP-1414 air Patrol)
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
@@ -102,6 +103,8 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(bomberTriggerMult),
 	CR_MEMBER(bomberDistMult),
 	CR_MEMBER(fighterBomber),
+	CR_MEMBER(bombLead),
+	CR_MEMBER(turnStep),
 	CR_MEMBER(combatState),
 	CR_MEMBER(combatUntil),
 	CR_MEMBER(turnFrames),
@@ -193,6 +196,16 @@ static bool AirOnlyWeapons(const UnitDef* ud)
 
 // MOV-016 v10: a fighter-bomber carries weapons that between them hit air and the ground. PARITY:03-118 the baked fighter-bomber's
 // weapons are "AIR SURFACE", so a weapon counts toward both sides by any of its categories (an all-air weapon was required: never true)
+static bool DropsBombs(const UnitDef* ud)
+{
+	for (const UnitDefWeapon& w: ud->weapons) {
+		if (w.def != nullptr && w.def->type == "AircraftBomb")
+			return true;
+	}
+
+	return false;
+}
+
 static bool HasAirAndGroundWeapons(const UnitDef* ud)
 {
 	bool air = false;
@@ -310,6 +323,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	bomberTriggerMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_trigger_mult", KT1::Core::AirMove::BOMBER_TRIGGER_MULT));
 	bomberDistMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_distance_mult", KT1::Core::AirMove::BOMBER_DISTANCE_MULT));
 	fighterBomber = (winged && HasAirAndGroundWeapons(ud) && bomberSpeedShare < 1.0f);
+	bombLead = std::max(0.0f, CustomParam(ud, "supcom_air_bomb_lead_s", (winged && DropsBombs(ud))? KT1::Core::AirMove::BOMB_LEAD_SECONDS: 0.0f));
 
 	// the cruise lane as defined, plus MOV-PAR M-5: a per-unit offset of up to about a map unit either way, one synced
 	// draw per aircraft (none for a cruise height too low to take it); MOV-013 v4 keeps the draw apart from the lane so
@@ -591,6 +605,8 @@ bool CSupComAirMoveType::Update()
 	} else {
 		UpdateHeading();
 	}
+
+	turnStep = short(owner->heading - oldHeading) * (math::TWOPI / SPRING_CIRCLE_DIVS);
 
 	if (winged)
 		UpdateBank(oldHeading);
@@ -1101,8 +1117,10 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 
 	switch (combatState) {
 		case ACS_COMBAT: {
+			aim += LeadOf(target);
 		} break;
 		case ACS_NORMAL_TURN: {
+			aim += LeadOf(target);
 			// close at the distance per second, no slower than the min speed
 			if (airTarget && target->speed.SqLength() > 0.0f)
 				topSpeed = std::clamp(dist / GAME_SPEED, minSpd, maxSpd);
@@ -1166,6 +1184,35 @@ float CSupComAirMoveType::UpdateIdleHeight()
 
 	idleStage = IDLE_LOWER2;
 	return (landHoldHeight * math::exp(-landDecay * (t - tHold - landHoldFrames)));
+}
+
+float3 CSupComAirMoveType::Lead(const CUnit* target, float seconds)
+{
+	if (target == nullptr || seconds <= 0.0f || target->speed.SqLength2D() <= 0.0f)
+		return ZeroVector;
+
+	// only an aircraft's path bends: the original keeps a turn rate for flying units alone
+	const auto* air = dynamic_cast<const CSupComAirMoveType*>(target->moveType);
+	const float turn = (air != nullptr && target->IsInAir())? air->turnStep: 0.0f;
+	const auto o = KT1::Core::AirMove::TargetLead(target->speed.x, target->speed.z, math::cos(turn), math::sin(turn), seconds * GAME_SPEED);
+	return float3(o.x, 0.0f, o.z);
+}
+
+float3 CSupComAirMoveType::LeadOf(const CUnit* target) const
+{
+	const bool bombing = (bombLead > 0.0f && target != nullptr && !target->IsInAir());
+	return Lead(target, bombing? bombLead: KT1::Core::AirMove::LEAD_SECONDS);
+}
+
+float3 CSupComAirMoveType::BombAim(const CUnit* carrier, const CUnit* target, const float3& aimPos)
+{
+	const auto* air = dynamic_cast<const CSupComAirMoveType*>(carrier->moveType);
+
+	if (air == nullptr || air->bombLead <= 0.0f || target == nullptr)
+		return aimPos;
+
+	const float3 p = target->pos + Lead(target, air->bombLead);
+	return float3(p.x, aimPos.y, p.z);
 }
 
 const CUnit* CSupComAirMoveType::AttackTarget() const
