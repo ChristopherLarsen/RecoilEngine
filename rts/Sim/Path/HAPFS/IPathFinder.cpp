@@ -9,6 +9,7 @@
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 #include "System/Threading/SupComThreading.h"
+#include "System/Threading/ThreadPool.h"
 #include "SupComPathBatch.h"
 
 #include "System/Misc/TracyDefs.h"

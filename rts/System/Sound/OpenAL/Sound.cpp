@@ -43,6 +43,7 @@
 #include "System/Platform/Threading.h"
 #include "System/Platform/Watchdog.h"
 #include "System/Threading/SpringThreading.h"
+#include "System/Threading/ThreadPool.h"
 
 #include "System/float3.h"
 
