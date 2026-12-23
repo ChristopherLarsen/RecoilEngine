@@ -1,5 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include <chrono>
+
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudSession/Controls.h"
 #include "Game/KT1/Core/HudSession/LineKeeper.h"
@@ -183,6 +185,66 @@ KT1_CASE("HUD-HUNG-GAME-WAITS", "rr-046: a player whose game hangs on a live lin
 	KT1_CHECK(e.Vote(2, 5, {1, 2, 3}).yes == 1);
 	KT1_CHECK(!KeepsLine(0) && !KeepsLine(GAME_HANGS_MS - 1) && KeepsLine(GAME_HANGS_MS));
 	KT1_CHECK(GAME_HANGS_MS < static_cast<int64_t>(SILENT_S * 1000) / 2);
+}
+
+namespace {
+// a line served by a LineKeeper whose game has hung since time 0; a serve can be held open, as one that waits for a lock
+struct ServedLine {
+	std::atomic<int64_t> nowMs{GAME_HANGS_MS};
+	std::atomic<int> served{0}, looks{0};
+	std::atomic<bool> hold{false}, inside{false};
+	LineKeeper keeper;   // last: its thread ends before the rest goes
+	static void Nap() { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+	void Start() {
+		keeper.Start(0, [this] { return std::thread([this] {
+			keeper.Run([this] { return nowMs.load(); }, [this] {
+				inside = true;
+				while (hold) Nap();
+				++served;
+				inside = false;
+			}, [this] { ++looks; Nap(); });
+		}); });
+	}
+	template<class Done> static bool Within(Done done) {   // up to 10 s
+		for (int i = 0; i < 10000 && !done(); ++i) Nap();
+		return done();
+	}
+};
+} // namespace
+
+KT1_CASE("HUD-CRASH-DIALOG-DROPS", "rr-046: a game that gives its line up (a crash dialog) sends nothing more, and giving up waits for nobody") {
+	ServedLine line;
+	line.Start();
+	KT1_CHECK(line.Within([&] { return line.served > 2; }));   // the game hangs: the thread serves the line
+	line.hold = true;
+	KT1_CHECK(line.Within([&] { return line.inside.load(); }));
+	line.keeper.GiveUp();                                      // returns although a serve is stuck
+	KT1_CHECK(line.inside);
+	const int before = line.served;
+	line.hold = false;
+	line.keeper.Stop();
+	KT1_CHECK(line.served == before + 1);                      // the stuck one ends, no other follows
+}
+
+KT1_CASE("HUD-LINE-REPLACED", "rr-046: once the thread is stopped nobody serves the old line, so another connection can take its place") {
+	ServedLine line;
+	line.Start();
+	line.hold = true;
+	KT1_CHECK(line.Within([&] { return line.inside.load(); }));
+	std::atomic<bool> stopped{false};
+	std::thread stop([&] { line.keeper.Stop(); stopped = true; });
+	for (int i = 0; i < 20; ++i) line.Nap();
+	KT1_CHECK(!stopped);                                       // it waits for the serve that runs
+	line.hold = false;
+	stop.join();
+	const int served = line.served, looks = line.looks;
+	for (int i = 0; i < 20; ++i) line.Nap();
+	KT1_CHECK(!line.inside && line.served == served && line.looks == looks);
+	line.nowMs = 0;                                            // started again, with a game that serves the line itself
+	line.Start();
+	KT1_CHECK(line.Within([&] { return line.looks > looks + 5; }));
+	KT1_CHECK(line.served == served);
+	line.keeper.Stop();
 }
 
 KT1_CASE("HUD-CONNECTION-OPENS", "rr-163: the window opens at 5 s of silence, for the others, for observers and for the player who hears nothing") {

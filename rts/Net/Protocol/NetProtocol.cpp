@@ -7,7 +7,6 @@
 #include "NetProtocol.h"
 #include "Game/ClientSetup.h"
 #include "Game/GlobalUnsynced.h"
-#include "Game/KT1/Core/HudSession/LineKeeper.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
 // #include "System/Net/LocalConnection.h"
@@ -37,9 +36,7 @@ CNetProtocol::CNetProtocol() {
 
 CNetProtocol::~CNetProtocol()
 {
-	keepLine = false;
-	if (lineThread.joinable())
-		lineThread.join();
+	lineKeeper.Stop();
 
 	// when the client-server connection is deleted, make sure
 	// the server cleans up its corresponding connection to the
@@ -70,6 +67,10 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 
 void CNetProtocol::InitLocalClient()
 {
+	// KT1: in a match (GameEndOnConnectionLoss off) this replaces the connection that KeepLine's thread serves
+	lineKeeper.Stop();
+	remoteServer = false;
+
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
 
@@ -172,7 +173,7 @@ void CNetProtocol::UpdateLoop()
 
 void CNetProtocol::Update()
 {
-	gameUpdateMs = spring_gettime().toMilliSecsi();
+	lineKeeper.GameServed(spring_gettime().toMilliSecsi());
 	UpdateLine();
 }
 
@@ -180,24 +181,16 @@ void CNetProtocol::Update()
 // sends a sign of life at a fixed interval, whatever the game does)
 void CNetProtocol::KeepLine()
 {
-	if (!remoteServer || lineThread.joinable())
+	if (!remoteServer)
 		return;
 
-	gameUpdateMs = spring_gettime().toMilliSecsi();
-	keepLine = true;
-	lineThread = spring::thread(Threading::CreateNewThread(std::bind(&CNetProtocol::KeepLineLoop, this)));
-}
-
-__FORCE_ALIGN_STACK__
-void CNetProtocol::KeepLineLoop()
-{
-	Threading::SetThreadName("keepline");
-
-	while (keepLine) {
-		if (KT1::Core::HudSession::KeepsLine(spring_gettime().toMilliSecsi() - gameUpdateMs))
-			UpdateLine();
-		spring_msecs(100).sleep();
-	}
+	const auto now = [] { return spring_gettime().toMilliSecsi(); };
+	lineKeeper.Start(now(), [this, now] {
+		return Threading::CreateNewThread([this, now] {
+			Threading::SetThreadName("keepline");
+			lineKeeper.Run(now, [this] { UpdateLine(); }, [] { spring_msecs(100).sleep(); });
+		});
+	});
 }
 
 void CNetProtocol::UpdateLine()

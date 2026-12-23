@@ -23,6 +23,7 @@
 	#include "System/Platform/Threading.h"
 #endif
 #if !defined(DEDICATED) && !defined(HEADLESS)
+	#include "Net/Protocol/NetProtocol.h"
 	#include "System/Platform/MessageBox.h"
 #endif
 #ifdef DEDICATED
@@ -105,6 +106,9 @@ void ErrorMessageBox(const char* msg, const char* caption, unsigned int flags)
 		// hangs, so deregister it here (by forwarding an empty error)
 		// note: main also does the talking for other threads via Run
 		SpringApp::PostKill({});
+		// KT1: a game in a crash dialog is dead; the others must not wait for its player until somebody closes the dialog
+		if (clientNet != nullptr)
+			clientNet->GiveUpLine();
 		Platform::MsgBox(msg, caption, flags);
 	}
 	#endif
