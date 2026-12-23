@@ -838,6 +838,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	out.sensor = sensor != "none" && D.Num("radar", 0) != 1;
 	out.sensorSpin = sensor == "spin";
 	out.sensorPiece = in.P("spin1");
+	out.sonarBall = in.P("sonar_ball");
 	out.upgradePiece = in.P("upg1");
 	out.spinners = !D.spins.empty() && !(out.sensorSpin && out.sensorPiece >= 0 && D.spins.front().name == "spin1");
 	for (const US::Spinner& s : D.spins) {

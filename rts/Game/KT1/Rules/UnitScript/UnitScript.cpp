@@ -149,12 +149,25 @@ void CKT1UnitScript::NativeFrame(int f) {
 			if (definition->hasRadar) RadarFrame(f);
 		}
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
+		SonarBallFrame();   // every frame: it is still on its way when the unit falls asleep
 		FireSpins();    // every frame too: a sleeping unit's salvo must start and stop its barrels
 	}
 	if (definition->walk.Active()) KT1::UnitScripts::StepClipWalk(*this, *unit, definition->walk, s.gait);
 	if (definition->vtol.Twin()) FollowCheeks();
 	if (definition->hasLayers) LayerFrame();   // last: it moves its pieces whatever the rest asked of them
 	if (!s.aims.empty()) PollAims(f);
+}
+
+// The height is read back from the piece, so a save needs nothing more
+void CKT1UnitScript::SonarBallFrame() {
+	if (definition->sonarBall < 0) return;
+	constexpr int Y = 1;            // DESIGN: the axis index
+	constexpr float STILL = 0.3f;   // DESIGN: as Pose::Loco's moving
+	const LocalModelPiece& piece = *pieces[definition->sonarBall];
+	const float at = piece.GetPosition()[Y] - piece.original->offset[Y];
+	const float to = US::SonarBall::Step([](float v) { return math::sqrt(v); }, at, math::fabs(state->unit.vs) > STILL, 1.0f / GAME_SPEED);
+	if (math::fabs(to - at) < 1e-4f) return;   // DESIGN: there, but for the rounding of the offset
+	Move(definition->sonarBall, Y, float(GAME_SPEED) * US::SonarBall::RISE, to);   // reached in this step, interpolated as drawn
 }
 
 // No state of its own: a repeated Spin or StopSpin only restates the speed the piece goes to

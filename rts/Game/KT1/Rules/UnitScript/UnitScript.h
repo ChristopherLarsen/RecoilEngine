@@ -30,6 +30,7 @@
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/UnitScript/RocketVtol.h"
+#include "Game/KT1/Core/UnitScript/SonarBall.h"
 #include "Game/KT1/Core/UnitScript/Scroller.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Core/UnitScript/WalkClips.h"
@@ -181,6 +182,7 @@ private:
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;
+		int sonarBall = -1;        // the piece sonar_ball: up while the ship is under way (Core/UnitScript/SonarBall.h)
 		KT1::Core::UnitAnim::Work::ArmLimits armLimits;
 		float buildS = 0;          // descriptor a_build_s: seconds of one build cycle; 0: the shared rates
 		float holdS = 0;           // descriptor a_hold_s: seconds a silo's door stays open after a launch; 0: the shared hold
@@ -250,6 +252,7 @@ private:
 	void Tick(int frame);
 	void AimPose(int frame);
 	void Crawlers();
+	void SonarBallFrame();
 	void Scrollers(int f);
 	bool AimIdle() const;
 	float NextSleep(int frame);
