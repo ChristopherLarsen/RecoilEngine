@@ -14,6 +14,13 @@ inline constexpr bool AtIdlePoint(bool winged, bool emptyQueue, float distance, 
 	return (!winged && emptyQueue) || distance <= turnDistance;
 }
 
+// RR-12: an idle hovering aircraft brakes where it is; a goal that a rule keeps for it (a drone called back to its station) is
+// flown to all the same, and it comes down only there.
+inline constexpr bool HoldsStill(bool idle, bool toSpot, bool emptyQueue, bool ruleGoal)
+{
+	return idle && !toSpot && emptyQueue && !ruleGoal;
+}
+
 // A landing veto also applies to an approach already in progress. DS-000050: a transport hover hold never touches
 // down, so the veto (set while cargo is attached) does not stop it lowering to its hover height, as in the original.
 inline constexpr bool MayDescend(float delay, bool autoLand, bool dontLand, bool hoverHold = false)

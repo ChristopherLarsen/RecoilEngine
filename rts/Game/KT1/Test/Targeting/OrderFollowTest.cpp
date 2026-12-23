@@ -248,3 +248,19 @@ KT1_CASE("TGT-PICK-CURRENT", "PARITY FindBestEnemy: the present target holds aga
 	Candidate other{12, 1, 50.0, false, SOL_AVAILABLE};
 	KT1_CHECK(BetterPick(other, nearer, 5));    // between two others, distance
 }
+
+KT1_CASE("TGT-FIRE-INTO-HILL", "RR-14: a weapon with a target or an order fires into a hill; its friendly-fire flags stay") {
+	constexpr int FRIENDLY = 2, NEUTRAL = 8, GROUND = 64;
+	KT1_CHECK(ShotIgnoresGround(false, 17));    // its own pick
+	KT1_CHECK(ShotIgnoresGround(true, -1));     // a player's order: the pick is cleared then
+	KT1_CHECK(!ShotIgnoresGround(false, -1));   // idle: it asks before it takes anything
+	int saved = -1;
+	const int held = GroundAvoidFlags(FRIENDLY | NEUTRAL, GROUND, true, saved);
+	KT1_CHECK(held == (FRIENDLY | NEUTRAL | GROUND));
+	KT1_CHECK(GroundAvoidFlags(held, GROUND, true, saved) == held && saved == (FRIENDLY | NEUTRAL));   // a second time changes nothing
+	KT1_CHECK(GroundAvoidFlags(held, GROUND, false, saved) == (FRIENDLY | NEUTRAL) && saved == -1);
+	// a weapon whose definition never asks about the ground keeps its bit when the target is gone
+	const int def = GroundAvoidFlags(GROUND | NEUTRAL, GROUND, true, saved);
+	KT1_CHECK(def == (GROUND | NEUTRAL) && saved == -1);
+	KT1_CHECK(GroundAvoidFlags(def, GROUND, false, saved) == def);
+}

@@ -1328,14 +1328,8 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		}
 
 		if (!inWaitStance) {
-			const float xhalf = (((build.buildFacing & 1) == 0) ? build.def->xsize : build.def->zsize)* 0.5f * SQUARE_SIZE;
-			const float zhalf = (((build.buildFacing & 1) == 1) ? build.def->xsize : build.def->zsize)* 0.5f * SQUARE_SIZE;
-
-			const float3 mins{build.pos.x - xhalf, build.pos.y, build.pos.z - zhalf};
-			const float3 maxs{build.pos.x + xhalf, build.pos.y, build.pos.z + zhalf};
-
-			CGameHelper::BuggerOffRectangle(mins, maxs, true, owner->team, nullptr);
-
+			// KT1 RR-13: no push of the units on the site, allies' too: AllowUnitCreation above has asked the army's own idle ones to
+			// go and waits for the others (Rules/Placement, BLD-001 R5)
 			NonMoving();
 			return;
 		}

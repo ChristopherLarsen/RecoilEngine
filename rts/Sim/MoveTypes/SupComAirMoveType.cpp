@@ -11,6 +11,8 @@
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
+#include "Game/KT1/Core/AirMove/TurnSpring.h" // KT1 hook: AirMove (N49, a hovering aircraft's turn)
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/AirMove/TargetLead.h" // KT1 hook: AirMove (MOV-016 R2, aim ahead of a moving target)
 #include "Game/KT1/Core/AirMove/PassThrough.h" // KT1 hook: AirMove (KT1-WRAP-1414 air Patrol)
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
@@ -105,6 +107,11 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(fighterBomber),
 	CR_MEMBER(bombLead),
 	CR_MEMBER(turnStep),
+	CR_MEMBER(kTurn),
+	CR_MEMBER(kTurnDamping),
+	CR_MEMBER(circlingTurnMult),
+	CR_MEMBER(turnSpeed),
+	CR_MEMBER(turnAccel),
 	CR_MEMBER(combatState),
 	CR_MEMBER(combatUntil),
 	CR_MEMBER(turnFrames),
@@ -114,6 +121,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(horSpeed),
 	CR_MEMBER(idleStage),
 	CR_MEMBER(idleFrame),
+	CR_MEMBER(ruleGoal),
 	CR_MEMBER(idleHeight),
 	CR_MEMBER(hoverHold),
 	CR_MEMBER(falling),
@@ -261,6 +269,10 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	// MOV-012 v7: the blueprint's air damping, and the TARGETCHASER category that bypasses it
 	kMove = std::max(0.0f, CustomParam(ud, "supcom_air_kmove", KT1::Core::AirMove::DEFAULT_KMOVE));
 	kMoveDamping = std::max(0.0f, CustomParam(ud, "supcom_air_kmove_damping", KT1::Core::AirMove::DEFAULT_KMOVE_DAMPING));
+	// N49: the blueprint's turning spring
+	kTurn = winged? 0.0f: std::max(0.0f, CustomParam(ud, "supcom_air_kturn", 0.0f));
+	kTurnDamping = std::max(0.0f, CustomParam(ud, "supcom_air_kturn_damping", 1.0f));
+	circlingTurnMult = std::max(0.0f, CustomParam(ud, "supcom_air_circling_turn_mult", KT1::Core::AirMove::DEFAULT_CIRCLING_TURN_MULT));
 	targetChaser = (ud->category & CCategoryHandler::Instance()->GetCategory("TARGETCHASER")) != 0;
 
 	// per second -> per frame
@@ -386,6 +398,7 @@ static bool QueueIdle(const CUnit* u)
 void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 {
 	CHoverAirMoveType::StartMoving(pos, goalRadius);
+	ruleGoal = false;
 
 	// KT1 hook (FRM-006): in a formation move only the leader flies its own way
 	followOn = KT1::FormationMoves::FollowsLeader(owner, pos);
@@ -430,6 +443,7 @@ void CSupComAirMoveType::KeepPointingTo(float3 pos, float distance, bool aggress
 void CSupComAirMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 {
 	CHoverAirMoveType::StopMoving(callScript, hardStop, cancelRaw);
+	ruleGoal = false;
 
 	// the stop is handled here, not by the base class's stop state changes; arrival is the moment the
 	// command queue empties (UpdateIdle)
@@ -464,6 +478,7 @@ void CSupComAirMoveType::UpdateIdle()
 			SetState(AIRCRAFT_FLYING);
 
 		hoverHold = false;
+		ruleGoal = ruleGoal && queueIdle;
 		idleStage = queueIdle ? IDLE_WAIT : IDLE_NONE;
 		if (queueIdle) idleFrame = gs->frameNum;
 		return;
@@ -483,7 +498,7 @@ void CSupComAirMoveType::UpdateIdle()
 	passOut = false;
 	passTurn = false;
 	// the waypoint step still steers to its point
-	if (owner->commandAI->commandQue.empty())
+	if (owner->commandAI->commandQue.empty() && !ruleGoal)
 		goalPos = owner->pos * XZVector;
 }
 
@@ -550,6 +565,7 @@ bool CSupComAirMoveType::Update()
 		case AIRCRAFT_LANDED: {
 			// no air movement on the ground
 			horSpeed = 0.0f;
+			turnSpeed = turnAccel = 0.0f;
 			// idle half rate (PRF-002 v1, SupComHalfRate.h): an aircraft at rest on the ground (no speed, standing at the ground
 			// height) re-settles on every other tick (tick + id even); the settle at rest moves it by zero and recomputes the same
 			// direction vectors (two Move calls and UpdateDirVectors per aircraft per tick)
@@ -602,8 +618,11 @@ bool CSupComAirMoveType::Update()
 		turnRate = combatTurnRate;
 		UpdateHeading();
 		turnRate = defTurnRate;
+	} else if (kTurn > 0.0f && !forceHeading) {
+		SpringHeading();
 	} else {
 		UpdateHeading();
+		turnSpeed = turnAccel = 0.0f;
 	}
 
 	turnStep = short(owner->heading - oldHeading) * (math::TWOPI / SPRING_CIRCLE_DIVS);
@@ -616,6 +635,23 @@ bool CSupComAirMoveType::Update()
 
 	SupComMoveTimers::Section st(SupComMoveTimers::ACollisions);
 	return HandleCollisions(collide);
+}
+
+/// N49, PARITY: the original's hovering aircraft turn by a damped spring (Core/AirMove/TurnSpring.h)
+void CSupComAirMoveType::SpringHeading()
+{
+	constexpr float RADIANS = math::TWOPI / SPRING_CIRCLE_DIVS;
+
+	if (gs->frameNum % KT1::Core::Rate::Every(KT1::Core::AirMove::TURN_TICK_S) == 0) {
+		const float error = short(wantedHeading - owner->heading) * RADIANS;
+		// PARITY: CUnitMotion.cpp:3450-3458: round an attack target or a builder's job alike. An empty tank does not slow the turn
+		// (SetTurnMult is read by the path spline only, ai/CAiPathSpline.cpp:105-150)
+		const bool circling = luaAttackGoal && attackFaceX >= 0.0f;
+		turnAccel = KT1::Core::AirMove::TurnAccel(error, turnSpeed, kTurn * (circling? circlingTurnMult: 1.0f), kTurnDamping);
+	}
+
+	const float turn = KT1::Core::AirMove::StepTurn(turnSpeed, turnAccel, INV_GAME_SPEED);
+	owner->AddHeading(short(math::floor(turn / RADIANS + 0.5f)), owner->IsOnGround(), false, 0.0f);
 }
 
 float CSupComAirMoveType::GetRise90() const
@@ -823,7 +859,7 @@ void CSupComAirMoveType::UpdateFlight()
 		// exponential approach to the top speed, and to rest at the goal
 		// recheck 04-008: a hovering aircraft whose only queued order is the waypoint step flies it (the step ends a cut move);
 		// idling in place, it coasted to rest short of the point
-		const bool holdStill = idle && !toSpot && owner->commandAI->commandQue.empty();
+		const bool holdStill = KT1::Core::AirMove::HoldsStill(idle, toSpot, owner->commandAI->commandQue.empty(), ruleGoal);
 		const float target = holdStill? 0.0f: topSpeed;
 		horSpeed = target - (target - horSpeed) * math::exp(-response);
 
@@ -855,7 +891,7 @@ void CSupComAirMoveType::UpdateFlight()
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand, transportHoverHeight > 0.0f) && QueueIdle(owner)) {
 		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
-		    KT1::Core::AirMove::AtIdlePoint(winged || toSpot, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
+		    KT1::Core::AirMove::AtIdlePoint(winged || toSpot, owner->commandAI->commandQue.empty() && !ruleGoal, goalDist, startTurnDist)) {
 			if (!ChooseLandingSpot((winged || toSpot)? goalPos: pos)) {
 				// MOV-PAR M-1: no room anywhere near (or water it cannot float on): wait the delay again, then retry
 				// (a second at least: the search is not run every frame)

@@ -75,6 +75,7 @@ struct SiteUnit {
 	int id = 0, team = 0;
 	float x = 0, z = 0;
 	Half half;
+	float offX = 0, offZ = 0;   // from (x, z) to the middle of the map squares it holds: they, not its box, block a start (RR-13)
 	bool airborne = false, idle = false, moving = false, carried = false, building = false;
 };
 
@@ -109,6 +110,25 @@ struct PlanOptions {
 template<class IsFree>
 void Plan(const Rect& site, const std::vector<SiteUnit>& units, const std::vector<int>& move, const PlanOptions& o,
 	IsFree&& isFree, std::vector<Planned>& plan, std::vector<int>& none);
+
+// The original looks at up to 900 cells for a unit's spot (PARITY:faf-re Unit::PrepareMove): the search of a unit that the
+// options above find no spot for
+inline constexpr int WIDE_RINGS = 16;       // DESIGN: 900 tests reach about this far round a middling site
+inline constexpr int WIDE_MAX_TESTS = 900;
+
+// ---------------------------------------------------------------- units on a factory's pad (RR-13)
+// A factory whose build spot is not free asks the units there to step aside: its own army's, idle and at rest, on the footprint
+// of the unit to come or on the square whose blocking holds the start. Allies' units are never asked. It asks at once and again
+// every 5 s while the spot is taken (PARITY:faf-re sim/Sim.cpp:27072, CFactoryBuildTask.cpp:402)
+inline constexpr float STEP_ASIDE_S = 5.0f;
+Rect Union(const Rect& a, const Rect& b);
+void StepAsideUnits(const Rect& pad, int team, const std::vector<SiteUnit>& units, std::vector<int>& move);   // indices, in id order
+// next: the frame of the next ask, 0 for a new order
+inline bool AskNow(int frame, int every, int& next) {
+	if (frame < next) return false;
+	next = frame + every;
+	return true;
+}
 
 // ---------------------------------------------------------------- where a mobile builder stands (BLD-005 R7)
 // The original's mobile build task walks its builder, before each structure, to the free spot nearest it in the first square

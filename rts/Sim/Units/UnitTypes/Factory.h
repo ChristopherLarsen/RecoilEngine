@@ -70,6 +70,7 @@ public:
 private:
 	const UnitDef* curBuildDef;
 	int lastBuildUpdateFrame;
+	int kt1NextAsk; // RR-13: the frame it next asks the units on its build spot to step aside
 	float kt1CarryProgress; // PARITY:FAC-PROD-2 progress carried to the first build after an enemy capture
 
 	Command finishedBuildCommand;

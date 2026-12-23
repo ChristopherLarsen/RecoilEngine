@@ -99,6 +99,8 @@ public:
 	float TransportHeight(const float3& pos, float engineHeight) const;
 	/// DS-000124: launched from a carrier's deck: airborne at once, at its top speed along its heading
 	void LaunchAt();
+	/// after StartMoving with no order in the queue: the goal stands until the next one, a stop or an order (RR-12)
+	void KeepRuleGoal() { ruleGoal = true; }
 	/// true when a load height is set: the transport docks only once it holds that height
 	bool HoldsLoadHeight() const { return (loadHeight > 0.0f); }
 	/// MOV-014: a falling wreck struck a shield surface: reflect the fall velocity about the surface outward
@@ -148,6 +150,7 @@ private:
 	float EffectiveCruise() const;
 	void ApplyStep(const float3& step);
 	void UpdateBank(short oldHeading);
+	void SpringHeading();        ///< N49: a hovering aircraft's turn (kTurn above 0)
 	void UpdateHoverBank();      ///< 03-065 #2: non-winged velocity-change bank
 	const CUnit* AttackTarget() const;
 	/// how far the target gets in this many seconds, on the ground plane
@@ -170,6 +173,9 @@ private:
 	float kMove = 1.05f;
 	/// MOV-012 v7: the blueprint's KMoveDamping (customParams supcom_air_kmove_damping; default near the original's 1)
 	float kMoveDamping = 1.05f;
+	/// N49, customParams supcom_air_kturn (1/s^2; 0: the def's constant turn rate), supcom_air_kturn_damping (1/s) and
+	/// supcom_air_circling_turn_mult: the blueprint's KTurn, KTurnDamping and CirclingTurnMult (hovering)
+	float kTurn = 0.0f, kTurnDamping = 1.0f, circlingTurnMult = 3.0f;
 	/// MOV-012 v7: the def's TARGETCHASER category: the damping factor is exactly 1
 	bool targetChaser = false;
 	float attackFaceX = -1.0f, attackFaceZ = -1.0f;   ///< supcomAttackFaceX/Z: with luaAttackGoal, the point the nose is kept on (below 0: the way it flies)
@@ -264,9 +270,12 @@ private:
 	int sustainedTurn = 0;
 	float groundRef = -1.0f;     ///< the ground its height is measured from, on its way to the highest point of its map block (elmos); < 0 not set yet
 	float combatHeight = -1.0f;  ///< wanted height while engaging an aircraft (elmos above the reference); < 0 none
+	float turnSpeed = 0.0f;      ///< N49: radians per second, growing with the heading
+	float turnAccel = 0.0f;      ///< N49: radians per second squared, read every TURN_TICK_S and held between
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)
 	int idleStage = IDLE_NONE;
 	int idleFrame = 0;           ///< frame the current idle stage started
+	bool ruleGoal = false;       ///< goalPos is a rule's, with no order in the queue: flown to while idle (KeepRuleGoal)
 	float idleHeight = 0.0f;     ///< height above the ground when the current lowering stage started
 	bool landAtSpot = false;     ///< DS-000210: land on landSpot itself, not where the aircraft happens to stop
 	float3 landSpot;             ///< the ground kept for this landing (from the start of the lowering, or once landAtSpot)

@@ -103,6 +103,7 @@ public:
 	void TakePoints(const std::vector<P::Deposit>& points, float cell);
 	void GivePoints(std::vector<P::Deposit>& points, float& cell) const;
 	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
+	void StepAside(const CUnit& factory, int def, float x, float z);   // RR-13
 	void DropRecords() { placementState.records.clear(); }
 	const CUnit* SharedFrame(int def, int team, float x, float z, int facing) const;
 	P::Reason Ground(int def, float x, float z, int facing) const;   // Check's part about the map and the ground
@@ -156,6 +157,8 @@ private:
 	P::SiteUnit Record(const CUnit& u) const;
 	std::vector<P::Rect> QueuedSites(const CUnit* builder) const;
 	bool Free(float x, float z, const P::SiteUnit& su, const std::vector<P::Rect>& avoid) const;
+	std::vector<P::SiteUnit> UnitsOn(const P::Rect& r) const;
+	void MoveOut(const P::Rect& site, int def, const std::vector<P::Rect>& avoid, const std::vector<int>& move, Cleared& c);
 	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder);
 	int ClearProps(int def, const P::Rect& site, int builder, int onlyFeature = -1, int keep = -1);
 	bool Reclaimable(const CFeature& f) const;
