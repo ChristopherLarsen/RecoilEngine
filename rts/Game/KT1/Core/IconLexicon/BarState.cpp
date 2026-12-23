@@ -123,7 +123,7 @@ bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit)
 }
 
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit) {
-	return state.drawn < config.max_bars || unit.selected || unit.hovered;
+	return config.max_bars <= 0 || state.drawn < config.max_bars || unit.selected || unit.hovered;
 }
 
 void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions& o, const BarUnitFacts& u) {

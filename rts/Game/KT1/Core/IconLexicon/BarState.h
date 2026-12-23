@@ -18,7 +18,7 @@ namespace KT1::Core::UnitBars {
 // The original's world-space life bars (docs/parity/unit-bars.md in the game build): sized in world units at the unit's
 // depth, dropped below the unit along the camera's up axis, opaque, health over at most two more rows.
 struct BarConfig {
-	int max_bars = 300;                       // PLACEHOLDER (R5 thinning cap): hovered and selected units win
+	int max_bars = 0;                         // 0: no cap (PARITY: faf-re sim/CWldSession.cpp:12690-12710, UI5c); else hovered and selected units win
 	float hide_zoom = 1584.0f;                // REQ CAM-003 v4 R2 bar_hide_zoom (198 map units; PARITY:BAR-LOD ui_LifebarLOD 200)
 	std::string hide_sweep = "bars";          // REQ RND-006 v2 R14: the level-of-detail sweep that scales it
 	float good_cutoff = 0.75f;                // PARITY:BAR-CUT ui_LifeBarGoodCutoff: health above it is good
