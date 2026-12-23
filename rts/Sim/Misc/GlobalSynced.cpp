@@ -13,6 +13,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/SafeUtil.h"
 #include "System/Log/FramePrefixer.h"
+#include "System/Misc/TracyDefs.h"
 
 #ifdef SYNCCHECK
 	#include "System/Sync/SyncChecker.h"

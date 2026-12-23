@@ -2,6 +2,7 @@
 
 #include "System/Platform/CrashHandler.h"
 
+#include <chrono>
 #include <cinttypes> // uintptr_t
 #include <cstring> // strnlen
 #include <cstdlib>

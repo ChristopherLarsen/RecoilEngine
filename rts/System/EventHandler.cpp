@@ -8,6 +8,9 @@
 #include "Game/KT1/Host/CommandHooks.h" // KT1 hook: SimHost
 #include "Lua/LuaCallInCheck.h"
 #include "Lua/LuaOpenGL.h"  // FIXME -- should be moved
+#include "Sim/Features/Feature.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Units/Unit.h"
 
 #include "System/Config/ConfigHandler.h"
 #include "System/Platform/Threading.h"
@@ -1137,3 +1140,440 @@ void CEventHandler::FontsChanged()
 }
 
 /******************************************************************************/
+
+/******************************************************************************/
+/******************************************************************************/
+//
+// Call-in loops
+//
+
+#define ITERATE_EVENTCLIENTLIST(name, ...)                         \
+	for (size_t i = 0; i < list##name.size(); ) {                  \
+		CEventClient* ec = list##name[i];                          \
+		ec->name(__VA_ARGS__);                                     \
+                                                                   \
+		/* the call-in may remove itself from the list */          \
+		i += (i < list##name.size() && ec == list##name[i]);       \
+	}
+
+#define ITERATE_ALLYTEAM_EVENTCLIENTLIST(name, allyTeam, ...)      \
+	for (size_t i = 0; i < list##name.size(); ) {                  \
+		CEventClient* ec = list##name[i];                          \
+                                                                   \
+		if (ec->CanReadAllyTeam(allyTeam))                         \
+			ec->name(__VA_ARGS__);                                 \
+                                                                   \
+		/* the call-in may remove itself from the list */          \
+		i += (i < list##name.size() && ec == list##name[i]);       \
+	}
+
+#define ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(name, unit, ...)     \
+	const auto unitAllyTeam = unit->allyteam;                      \
+	for (size_t i = 0; i < list##name.size(); ) {                  \
+		CEventClient* ec = list##name[i];                          \
+                                                                   \
+		if (ec->CanReadAllyTeam(unitAllyTeam))                     \
+			ec->name(unit, __VA_ARGS__);                           \
+                                                                   \
+		/* the call-in may remove itself from the list */          \
+		i += (i < list##name.size() && ec == list##name[i]);       \
+	}
+
+void CEventHandler::UnitCreated(const CUnit* unit, const CUnit* builder)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitCreated, unit, builder)
+}
+
+
+void CEventHandler::UnitDestroyed(const CUnit* unit, const CUnit* attacker, int weaponDefID)
+{
+	KT1::SimHookCalls::UnitDestroyed(unit, attacker, weaponDefID); // KT1 hook: SimHooks
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitDestroyed, unit, attacker, weaponDefID)
+}
+
+void CEventHandler::UnitSelfDestructStarted(const CUnit* unit, float remainingSeconds)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitSelfDestructStarted, unit, remainingSeconds)
+}
+
+void CEventHandler::UnitSelfDestructCancelled(const CUnit* unit, float remainingSeconds)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitSelfDestructCancelled, unit, remainingSeconds)
+}
+
+#define UNIT_CALLIN_NO_PARAM(name)                                 \
+	void CEventHandler:: name (const CUnit* unit)           \
+	{                                                              \
+		const auto unitAllyTeam = unit->allyteam;                  \
+		for (size_t i = 0; i < list##name.size(); ) {              \
+			CEventClient* ec = list##name[i];                      \
+                                                                   \
+			if (ec->CanReadAllyTeam(unitAllyTeam))                 \
+				ec->name(unit);                                    \
+                                                                   \
+			i += (i < list##name.size() && ec == list##name[i]);   \
+		}                                                          \
+	}
+
+UNIT_CALLIN_NO_PARAM(UnitReverseBuilt);
+UNIT_CALLIN_NO_PARAM(UnitFinished)
+UNIT_CALLIN_NO_PARAM(UnitIdle)
+UNIT_CALLIN_NO_PARAM(UnitMoveFailed)
+UNIT_CALLIN_NO_PARAM(UnitArrivedAtGoal)
+UNIT_CALLIN_NO_PARAM(UnitEnteredUnderwater)
+UNIT_CALLIN_NO_PARAM(UnitEnteredWater)
+UNIT_CALLIN_NO_PARAM(UnitEnteredAir)
+UNIT_CALLIN_NO_PARAM(UnitLeftUnderwater)
+UNIT_CALLIN_NO_PARAM(UnitLeftWater)
+UNIT_CALLIN_NO_PARAM(UnitLeftAir)
+UNIT_CALLIN_NO_PARAM(UnitMoved)
+
+#define UNIT_CALLIN_INT_PARAMS(name)                                              \
+	void CEventHandler:: Unit ## name (const CUnit* unit, int p1, int p2)  \
+	{                                                                             \
+		ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(Unit ## name, unit, p1, p2)         \
+	}
+
+UNIT_CALLIN_INT_PARAMS(Taken)
+
+void CEventHandler::UnitGiven(const CUnit* unit, int p1, int p2)
+{
+	KT1::SimHookCalls::UnitGiven(unit, p1, p2); // KT1 hook: SimHooks
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitGiven, unit, p1, p2)
+}
+
+
+#define UNIT_CALLIN_LOS_PARAM(name)                                        \
+	void CEventHandler:: Unit ## name (const CUnit* unit, int at)   \
+	{                                                                      \
+		ITERATE_ALLYTEAM_EVENTCLIENTLIST(Unit ## name, at, unit, at)       \
+	}
+
+UNIT_CALLIN_LOS_PARAM(EnteredRadar)
+UNIT_CALLIN_LOS_PARAM(EnteredLos)
+UNIT_CALLIN_LOS_PARAM(LeftRadar)
+UNIT_CALLIN_LOS_PARAM(LeftLos)
+
+
+void CEventHandler::UnitConstructionDecayed(const CUnit* unit,
+                                                   float timeSinceLastBuild, float iterationPeriod,
+                                                   float part)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitConstructionDecayed, unit, timeSinceLastBuild, iterationPeriod, part)
+}
+
+void CEventHandler::UnitFromFactory(const CUnit* unit,
+                                               const CUnit* factory,
+                                               bool userOrders)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitFromFactory, unit, factory, userOrders)
+}
+
+
+UNIT_CALLIN_NO_PARAM(UnitCloaked)
+UNIT_CALLIN_NO_PARAM(UnitDecloaked)
+
+
+bool CEventHandler::UnitUnitCollision(const CUnit* collider, const CUnit* collidee)
+{
+	auto& clients = listUnitUnitCollision;
+
+	for (size_t i = 0; i < clients.size(); ) {
+		CEventClient* ec = clients[i];
+
+		// discard return-value from clients lacking full-read access
+		// (redundant for synced gadgets; watchWeaponDefs is checked)
+		// NOTE: the call-in may remove itself from the client list
+		if (!ec->UnitUnitCollision(collider, collidee) || !ec->GetFullRead()) {
+			i += (i < clients.size() && ec == clients[i]);
+			continue;
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+bool CEventHandler::UnitFeatureCollision(const CUnit* collider, const CFeature* collidee)
+{
+	auto& clients = listUnitFeatureCollision;
+
+	for (size_t i = 0; i < clients.size(); ) {
+		CEventClient* ec = clients[i];
+
+		// discard return-value from clients lacking full-read access
+		// (redundant for synced gadgets; watch{U,F}*Defs is checked)
+		// NOTE: the call-in may remove itself from the client list
+		if (!ec->UnitFeatureCollision(collider, collidee) || !ec->GetFullRead()) {
+			i += (i < clients.size() && ec == clients[i]);
+			continue;
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+
+
+void CEventHandler::UnitCommand(const CUnit* unit, const Command& command, int playerNum, bool fromSynced, bool fromLua)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitCommand, unit, command, playerNum, fromSynced, fromLua)
+}
+
+void CEventHandler::UnitCmdDone(const CUnit* unit, const Command& command)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitCmdDone, unit, command)
+}
+
+
+void CEventHandler::UnitDamaged(
+	const CUnit* unit,
+	const CUnit* attacker,
+	float damage,
+	int weaponDefID,
+	int projectileID,
+	bool paralyzer)
+{
+	KT1::SimHookCalls::UnitDamaged(unit, attacker, damage, weaponDefID, projectileID, paralyzer); // KT1 hook: SimHooks
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitDamaged, unit, attacker, damage, weaponDefID, projectileID, paralyzer)
+}
+
+void CEventHandler::UnitStunned(
+	const CUnit* unit,
+	bool stunned)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitStunned, unit, stunned)
+}
+
+
+void CEventHandler::UnitExperience(const CUnit* unit,
+                                              float oldExperience)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitExperience, unit, oldExperience)
+}
+
+
+void  CEventHandler::UnitSeismicPing(const CUnit* unit,
+                                                int allyTeam,
+                                                const float3& pos,
+                                                float strength)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitSeismicPing, unit, allyTeam, pos, strength)
+}
+
+
+void CEventHandler::UnitLoaded(const CUnit* unit,
+                                          const CUnit* transport)
+{
+	const size_t count = listUnitLoaded.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listUnitLoaded[i];
+		const int ecAllyTeam = ec->GetReadAllyTeam();
+		if (ec->GetFullRead() ||
+		    (ecAllyTeam == unit->allyteam) ||
+		    (ecAllyTeam == transport->allyteam)) {
+			ec->UnitLoaded(unit, transport);
+		}
+	}
+}
+
+
+void CEventHandler::UnitUnloaded(const CUnit* unit,
+                                            const CUnit* transport)
+{
+	const size_t count = listUnitUnloaded.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listUnitUnloaded[i];
+		const int ecAllyTeam = ec->GetReadAllyTeam();
+		if (ec->GetFullRead() ||
+		    (ecAllyTeam == unit->allyteam) ||
+		    (ecAllyTeam == transport->allyteam)) {
+			ec->UnitUnloaded(unit, transport);
+		}
+	}
+}
+
+void CEventHandler::FeatureCreated(const CFeature* feature)
+{
+	const int featureAllyTeam = feature->allyteam;
+	const size_t count = listFeatureCreated.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listFeatureCreated[i];
+
+		if ((featureAllyTeam < 0) || ec->CanReadAllyTeam(featureAllyTeam))
+			ec->FeatureCreated(feature);
+	}
+}
+
+void CEventHandler::FeatureDestroyed(const CFeature* feature)
+{
+	const int featureAllyTeam = feature->allyteam;
+	const size_t count = listFeatureDestroyed.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listFeatureDestroyed[i];
+
+		if ((featureAllyTeam < 0) || ec->CanReadAllyTeam(featureAllyTeam))
+			ec->FeatureDestroyed(feature);
+	}
+}
+
+void CEventHandler::FeatureDamaged(
+	const CFeature* feature,
+	const CUnit* attacker,
+	float damage,
+	int weaponDefID,
+	int projectileID)
+{
+	const int featureAllyTeam = feature->allyteam;
+	const size_t count = listFeatureDamaged.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listFeatureDamaged[i];
+
+		if (featureAllyTeam < 0 || ec->CanReadAllyTeam(featureAllyTeam))
+			ec->FeatureDamaged(feature, attacker, damage, weaponDefID, projectileID);
+	}
+}
+
+void CEventHandler::FeatureMoved(const CFeature* feature, const float3& oldpos)
+{
+	const int featureAllyTeam = feature->allyteam;
+	const size_t count = listFeatureMoved.size();
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listFeatureMoved[i];
+
+		if ((featureAllyTeam < 0) || ec->CanReadAllyTeam(featureAllyTeam))
+			ec->FeatureMoved(feature, oldpos);
+	}
+}
+
+
+void CEventHandler::ProjectileCreated(const CProjectile* proj, int allyTeam)
+{
+	if (proj->synced) KT1::SimHookCalls::ProjectileCreated(proj); // KT1 hook: SimHooks
+	const size_t count = listProjectileCreated.size();
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listProjectileCreated[i];
+		if ((allyTeam < 0) || // projectile had no owner at creation
+		    ec->CanReadAllyTeam(allyTeam)) {
+			ec->ProjectileCreated(proj);
+		}
+	}
+}
+
+
+void CEventHandler::ProjectileDestroyed(const CProjectile* proj, int allyTeam)
+{
+	if (proj->synced) KT1::SimHookCalls::ProjectileDestroyed(proj); // KT1 hook: SimHooks
+	const size_t count = listProjectileDestroyed.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listProjectileDestroyed[i];
+		if ((allyTeam < 0) || // projectile had no owner at creation
+		    ec->CanReadAllyTeam(allyTeam)) {
+			ec->ProjectileDestroyed(proj);
+		}
+	}
+}
+
+
+void CEventHandler::UnsyncedHeightMapUpdate(const SRectangle& rect)
+{
+	ITERATE_EVENTCLIENTLIST(UnsyncedHeightMapUpdate, rect)
+}
+
+
+
+
+bool CEventHandler::Explosion(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params)
+{
+	const bool kt1 = KT1::SimHookCalls::Explosion(weaponDefID, weaponDef, params); // KT1 hook: SimHooks
+	auto& clients = listExplosion;
+
+	for (size_t i = 0; i < clients.size(); ) {
+		CEventClient* ec = clients[i];
+
+		// discard return-value from clients lacking full-read access
+		// (redundant for synced gadgets; watchWeaponDefs is checked)
+		// NOTE: the call-in may remove itself from the client list
+		if (!ec->Explosion(weaponDefID, weaponDef, params) || !ec->GetFullRead()) {
+			i += (i < clients.size() && ec == clients[i]);
+			continue;
+		}
+
+		return true;
+	}
+
+	return kt1; // KT1 hook: SimHooks
+}
+
+
+void CEventHandler::StockpileChanged(const CUnit* unit,
+                                                const CWeapon* weapon,
+                                                int oldCount)
+{
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(StockpileChanged, unit, weapon, oldCount)
+}
+
+
+void CEventHandler::DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd)
+{
+	const size_t count = listDefaultCommand.size();
+
+	for (size_t i = 0; i < count; i++) {
+		CEventClient* ec = listDefaultCommand[i];
+
+		ec->DefaultCommand(unit, feature, cmd);
+	}
+}
+
+
+UNIT_CALLIN_NO_PARAM(RenderUnitPreCreated)
+
+void CEventHandler::RenderUnitCreated(const CUnit* unit, int cloaked)
+{
+	ITERATE_EVENTCLIENTLIST(RenderUnitCreated, unit, cloaked)
+}
+
+UNIT_CALLIN_NO_PARAM(RenderUnitDestroyed)
+
+void CEventHandler::RenderFeaturePreCreated(const CFeature* feature)
+{
+	ITERATE_EVENTCLIENTLIST(RenderFeaturePreCreated, feature)
+}
+
+void CEventHandler::RenderFeatureCreated(const CFeature* feature)
+{
+	ITERATE_EVENTCLIENTLIST(RenderFeatureCreated, feature)
+}
+
+void CEventHandler::RenderFeatureDestroyed(const CFeature* feature)
+{
+	ITERATE_EVENTCLIENTLIST(RenderFeatureDestroyed, feature)
+}
+
+
+void CEventHandler::RenderProjectileCreated(const CProjectile* proj)
+{
+	ITERATE_EVENTCLIENTLIST(RenderProjectileCreated, proj)
+}
+
+void CEventHandler::RenderProjectileDestroyed(const CProjectile* proj)
+{
+	ITERATE_EVENTCLIENTLIST(RenderProjectileDestroyed, proj)
+}
+
+
+#undef ITERATE_EVENTCLIENTLIST
+#undef ITERATE_ALLYTEAM_EVENTCLIENTLIST
+#undef ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST
+#undef UNIT_CALLIN_NO_PARAM
+#undef UNIT_CALLIN_INT_PARAMS
+#undef UNIT_CALLIN_LOS_PARAM

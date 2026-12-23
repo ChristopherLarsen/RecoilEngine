@@ -19,6 +19,7 @@
 #include "System/SpringMath.h"
 #include "System/Log/ILog.h"
 #include "System/SpringHash.h"
+#include "LuaObjectUtils.h"
 
 #include <cctype>
 

@@ -5,15 +5,21 @@
 
 #if   defined(_WIN32)
 
-#include <windows.h>
+// no <windows.h> here: this header reaches most of the engine, and windows.h costs each file about 3 s to compile
 #include <atomic>
+#include <cstddef>
 #include "System/Misc/SpringTime.h"
 
+
+struct _RTL_CRITICAL_SECTION; // CRITICAL_SECTION
 
 class CriticalSection
 {
 private:
-	typedef CRITICAL_SECTION native_type;
+	typedef _RTL_CRITICAL_SECTION native_type;
+
+	// sizeof(CRITICAL_SECTION); CriticalSection.cpp static_asserts it
+	static constexpr size_t NATIVE_SIZE = (sizeof(void*) == 8) ? 40 : 24;
 
 public:
 	typedef native_type* native_handle_type;
@@ -28,10 +34,10 @@ public:
 	bool try_lock() noexcept;
 	void unlock();
 
-	native_handle_type native_handle() { return &mtx; }
+	native_handle_type native_handle() { return reinterpret_cast<native_handle_type>(&mtx[0]); }
 
 protected:
-	native_type mtx;
+	alignas(void*) unsigned char mtx[NATIVE_SIZE];
 };
 
 
@@ -50,7 +56,7 @@ public:
 
 protected:
 	std::atomic_int sleepers;
-	HANDLE event;
+	void* event; // HANDLE
 };
 
 #endif

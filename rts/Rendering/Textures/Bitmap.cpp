@@ -5,6 +5,7 @@
 #include <utility>
 #include <cstring>
 #include <memory>
+#include <numeric>
 
 #include <IL/il.h>
 #include <SDL_video.h>

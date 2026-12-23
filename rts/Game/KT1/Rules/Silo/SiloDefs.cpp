@@ -18,6 +18,7 @@
 #include "Lua/LuaParser.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"

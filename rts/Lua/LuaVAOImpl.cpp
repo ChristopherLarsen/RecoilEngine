@@ -15,6 +15,7 @@
 #include "LuaVBOImpl.h"
 
 #include "LuaUtils.h"
+#include "LuaObjectUtils.h"
 
 namespace {
 	// restart only matters for connected primitives, but some drivers (e.g. KosmicKrisp)

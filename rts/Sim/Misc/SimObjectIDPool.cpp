@@ -9,6 +9,8 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <numeric>
+
 
 CR_BIND(SimObjectIDPool, )
 CR_REG_METADATA(SimObjectIDPool, (

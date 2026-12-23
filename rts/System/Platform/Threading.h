@@ -13,7 +13,6 @@
 #include <libkern/OSAtomic.h> // OSAtomicIncrement64
 #endif
 #include "CpuTopology.h"
-#include "System/Platform/Win/win32.h"
 #include "System/Threading/SpringThreading.h"
 
 #include <atomic>
@@ -47,8 +46,8 @@ namespace Threading {
 
 	// generic types & functions to handle OS native threads
 #ifdef _WIN32
-	typedef DWORD     NativeThreadId;
-	typedef HANDLE    NativeThreadHandle;
+	typedef unsigned long NativeThreadId;     // DWORD (no windows.h in this header; Threading.cpp static_asserts both)
+	typedef void*         NativeThreadHandle; // HANDLE
 #else
 	typedef pthread_t NativeThreadId;
 	typedef pthread_t NativeThreadHandle;

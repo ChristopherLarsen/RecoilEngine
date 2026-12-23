@@ -32,6 +32,7 @@
 #include "Game/GlobalUnsynced.h"
 
 #include "LuaUtils.h"
+#include "LuaObjectUtils.h"
 
 
 /***

@@ -11,6 +11,7 @@
 #include "System/float4.h"
 #include "System/Object.h"
 #include "System/UnorderedSet.hpp"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 
 class CUnit;
 class CFeature;

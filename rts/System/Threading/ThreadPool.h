@@ -3,6 +3,8 @@
 #ifndef _THREADPOOL_H
 #define _THREADPOOL_H
 
+#include "ThreadNum.h"
+
 #ifndef THREADPOOL
 #include <functional>
 #include <future>
@@ -23,15 +25,12 @@ namespace ThreadPool {
 	static inline void SetMaximumThreadCount() {}
 	static inline void SetDefaultThreadCount() {}
 	static inline void SetThreadCount(int num) {}
-	static inline int GetThreadNum() { return 0; }
 	static inline int IsInMultiThreadedSection() { return false; }
 	static inline void SetInMultiThreadedSection(const bool ignored) {}
 	static inline int GetMaxThreads() { return 1; }
 	static inline int GetNumThreads() { return 1; }
 	static inline void NotifyWorkerThreads(bool force, bool async) {}
 	static inline bool HasThreads() { return false; }
-
-	static constexpr int MAX_THREADS = 1;
 }
 
 template <typename F>
@@ -128,15 +127,12 @@ namespace ThreadPool {
 	void SetMaximumThreadCount();
 	void SetDefaultThreadCount();
 	void SetThreadCount(int num);
-	int GetThreadNum();
 	int IsInMultiThreadedSection();
 	void SetInMultiThreadedSection(const bool value);
 	bool HasThreads();
 	int GetMaxThreads();
 	int GetNumThreads();
 	void NotifyWorkerThreads(bool force, bool async);
-
-	static constexpr int MAX_THREADS = 32;
 }
 
 

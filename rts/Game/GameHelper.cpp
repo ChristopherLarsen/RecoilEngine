@@ -48,6 +48,7 @@
 #include "System/Sound/ISoundChannels.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/ThreadPool.h"
 
 
 static CGameHelper gGameHelper;

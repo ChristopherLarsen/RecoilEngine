@@ -1,36 +1,40 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "CriticalSection.h"
+#include "win32.h"
 #include <algorithm>
+
+static_assert(sizeof(CRITICAL_SECTION) == sizeof(CriticalSection) && alignof(CRITICAL_SECTION) == alignof(CriticalSection));
+static_assert(std::is_same_v<HANDLE, void*>);
 
 
 CriticalSection::CriticalSection() noexcept
 {
-	InitializeCriticalSection(&mtx);
+	InitializeCriticalSection(native_handle());
 }
 
 
 CriticalSection::~CriticalSection()
 {
-	DeleteCriticalSection(&mtx);
+	DeleteCriticalSection(native_handle());
 }
 
 
 void CriticalSection::lock()
 {
-	EnterCriticalSection(&mtx);
+	EnterCriticalSection(native_handle());
 }
 
 
 bool CriticalSection::try_lock() noexcept
 {
-	return TryEnterCriticalSection(&mtx);
+	return TryEnterCriticalSection(native_handle());
 }
 
 
 void CriticalSection::unlock()
 {
-	LeaveCriticalSection(&mtx);
+	LeaveCriticalSection(native_handle());
 }
 
 

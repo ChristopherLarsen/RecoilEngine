@@ -18,11 +18,12 @@
 #include <numeric>
 #include <cinttypes>
 #include <ranges>
+#include <type_traits>
 #if defined(__APPLE__)
 	#include <pthread/qos.h>
 #elif defined(__FreeBSD__) || defined(__OpenBSD__)
 #elif defined(_WIN32)
-	#include <windows.h>
+	#include "System/Platform/Win/win32.h"
 	#include "System/Platform/Win/DllLib.h"
 #else
 	#include <unistd.h>
@@ -37,6 +38,12 @@
 #endif
 
 #include "System/Misc/TracyDefs.h"
+
+#ifdef _WIN32
+// Threading.h names these without <windows.h>
+static_assert(std::is_same_v<Threading::NativeThreadId, DWORD>);
+static_assert(std::is_same_v<Threading::NativeThreadHandle, HANDLE>);
+#endif
 
 enum ConfigPinPolicy {
 	None,

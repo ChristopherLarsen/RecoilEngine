@@ -7,6 +7,7 @@
 #include "Rendering/Common/ModelDrawerData.h"
 #include "Rendering/UnitDefImage.h"
 #include "Game/GlobalUnsynced.h"
+#include "Sim/Units/Unit.h"
 
 struct S3DModel;
 class CUnitDrawer;

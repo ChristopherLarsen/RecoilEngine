@@ -18,6 +18,7 @@
 #include "System/Config/ConfigHandler.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/ThreadPool.h"
 
 CONFIG(bool, AnimationMT).deprecated(true);
 

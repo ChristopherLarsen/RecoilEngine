@@ -8,10 +8,6 @@
 #include <cstdint>
 #include <cassert>
 
-#undef gt
-#include <chrono>
-namespace chrono { using namespace std::chrono; }
-
 namespace spring_clock {
 	// NOTE:
 	//   1e-x are double-precision literals but T can be float

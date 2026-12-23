@@ -18,6 +18,7 @@
 #include "Lua/LuaCallInCheck.h"
 #include "Lua/LuaGaia.h"
 #include "Lua/LuaHandleSynced.h"
+#include "Lua/LuaObjectUtils.h"
 #include "Lua/LuaRules.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"

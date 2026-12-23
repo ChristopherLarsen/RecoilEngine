@@ -22,6 +22,7 @@
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: visual model scale
 #include "Game/GlobalUnsynced.h"
 #include "Game/CameraHandler.h"
+#include "Sim/Objects/SolidObject.h"
 
 class CModelDrawerDataConcept : public CEventClient {
 public:

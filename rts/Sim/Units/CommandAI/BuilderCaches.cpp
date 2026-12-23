@@ -3,6 +3,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 
 // not adding to creg, should repopulate itself
 spring::unordered_set<int> CBuilderCaches::reclaimers;

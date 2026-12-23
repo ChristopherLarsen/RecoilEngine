@@ -10,6 +10,7 @@
 
 struct UnitDef;
 struct Command;
+class CCommandQueue;
 class CFactory;
 
 class CFactory : public CUnit

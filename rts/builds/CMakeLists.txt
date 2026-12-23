@@ -3,6 +3,7 @@
 # Macros and functions defined in this file:
 # * create_engine_build_and_install_target
 # * recoil_add_variant_library
+# * recoil_set_variant_definitions
 #
 
 include_directories(${CMAKE_BINARY_DIR}/src-generated/engine)
@@ -112,6 +113,43 @@ function(recoil_add_variant_library targetName commonTarget)
 
 	add_library(${targetName} STATIC)
 	target_link_libraries(${targetName} PRIVATE ${commonTarget})
+endfunction()
+
+# Every engine source is compiled for spring and again for spring-headless. With this option only the
+# sources that name a variant (HEADLESS, NO_SOUND, ...) get the variant's defines. All others get the
+# same command line in both, so the second compile is a ccache hit instead of 10-15 s of work.
+# VariantGuard.h makes the build fail if one of those others reaches a header that tests a variant.
+option(RECOIL_SHARE_VARIANT_OBJECTS "Give the variant's defines only to the sources that name a variant" ${MINGW})
+
+# Sets the variant's defines for the sources of the targets in the current directory.
+# example:
+# 	recoil_set_variant_definitions("HEADLESS;NO_SOUND" ${engineSources})
+function(recoil_set_variant_definitions definitions)
+	if (NOT RECOIL_SHARE_VARIANT_OBJECTS)
+		foreach (definition ${definitions})
+			add_definitions(-D${definition})
+		endforeach()
+		return()
+	endif()
+
+	set(guard "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/VariantGuard.h")
+	set(variantNames "HEADLESS|NO_SOUND|AVI_CAPTURING|USE_FONTCONFIG|IS_GL_FUNCTION_AVAILABLE")
+	set(numVariant 0)
+	set(numShared 0)
+	foreach (source ${ARGN})
+		if (NOT source MATCHES "\\.(c|cpp)$")
+			continue()
+		endif()
+		file(STRINGS "${source}" match REGEX "${variantNames}" LIMIT_COUNT 1)
+		if (match)
+			set_property(SOURCE "${source}" APPEND PROPERTY COMPILE_DEFINITIONS ${definitions})
+			math(EXPR numVariant "${numVariant} + 1")
+		else()
+			set_property(SOURCE "${source}" APPEND PROPERTY COMPILE_OPTIONS "-include" "${guard}")
+			math(EXPR numShared "${numShared} + 1")
+		endif()
+	endforeach()
+	message(STATUS "Build variant ${definitions}: ${numVariant} sources of its own, ${numShared} shared")
 endfunction()
 
 # add default dummy target which is used later on

@@ -32,6 +32,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Sim/Units/CommandAI/Command.h"
 
 namespace KT1 {
 namespace {

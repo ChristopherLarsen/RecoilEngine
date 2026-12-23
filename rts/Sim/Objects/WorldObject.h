@@ -6,7 +6,7 @@
 #include "System/Object.h"
 #include "System/float4.h"
 #include "System/Transform.hpp"
-#include "System/Threading/ThreadPool.h"
+#include "System/Threading/ThreadNum.h"
 #include "System/SpringMath.h"
 
 struct S3DModel;

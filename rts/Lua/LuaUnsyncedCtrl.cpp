@@ -96,6 +96,7 @@
 #include "System/Platform/WindowManagerHelper.h"
 #include "System/SpringHash.h"
 #include "System/LoadLock.h"
+#include "Sim/Features/Feature.h"
 
 
 #if !defined(HEADLESS) && !defined(NO_SOUND)

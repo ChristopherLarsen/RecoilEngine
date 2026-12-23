@@ -12,6 +12,7 @@
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "System/SpringMath.h" // FACING
+#include "Sim/Units/CommandAI/CommandDescription.h"
 
 #define DEFAULT_GUI_CONFIG "ctrlpanel.txt"
 

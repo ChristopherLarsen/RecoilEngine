@@ -15,8 +15,9 @@
 	// do not include <cmath> or <math.h> before this, it'll cause ambiguous call er
 	#include "lib/streflop/streflop_cond.h"
 
-	#ifdef HEADLESS
-		// workaround for mingw64 bug which leads to undefined reference to _imp__gl*
+	// workaround for mingw64 bug which leads to undefined reference to _imp__gl* in headless.
+	// Set in every build, so headless and normal builds see the same text and can share objects.
+	#ifndef _GDI32_
 		#define _GDI32_
 	#endif
 

@@ -5,6 +5,7 @@
 #include "VertexArrayTypes.h"
 #include "VAO.h"
 
+#include "Game/GameVersion.h"
 #include "System/TypeToStr.h"
 #include "System/ContainerUtil.h"
 #include "System/Log/ILog.h"
@@ -105,9 +106,7 @@ public:
 		if (!shader)
 			shader = shaderHandler->CreateProgramObject(poClass, typeName);
 
-#ifndef HEADLESS
-		assert(shader);
-#endif
+		assert(shader || SpringVersion::IsHeadless());
 
 		std::string vertSrc = std::string(vsRenderBufferSrc);
 		std::string fragSrc = std::string(fsRenderBufferSrc);
@@ -157,9 +156,7 @@ public:
 		shader->Disable();
 
 		shader->Validate();
-#ifndef HEADLESS
-		assert(shader->IsValid());
-#endif
+		assert(shader->IsValid() || SpringVersion::IsHeadless());
 		shader->SetReloadComplete();
 
 		return *shader;
@@ -859,7 +856,10 @@ inline void TypedRenderBuffer<T>::UploadEBO()
 template<typename T>
 inline void TypedRenderBuffer<T>::AssertBoundShader() const
 {
-#if defined(DEBUG) && !defined(HEADLESS)
+#if defined(DEBUG)
+	if (SpringVersion::IsHeadless())
+		return;
+
 	auto* shader = shaderHandler->GetCurrentlyBoundProgram();
 	assert(shader);
 	assert(shader->IsValid());
@@ -877,9 +877,7 @@ inline void TypedRenderBuffer<T>::DrawArrays(uint32_t mode, bool rewind)
 	size_t vertsCount = (verts.size() - vboStartIndex);
 	if (vertsCount <= 0)
 		return;
-#ifndef HEADLESS
-	assert(vao.GetIdRaw() > 0);
-#endif
+	assert(vao.GetIdRaw() > 0 || SpringVersion::IsHeadless());
 	vao.Bind();
 	glDrawArrays(mode, static_cast<GLint>(vbo->BufferElemOffset() + vboStartIndex), static_cast<GLsizei>(vertsCount));
 	vao.Unbind();
@@ -905,9 +903,7 @@ inline void TypedRenderBuffer<T>::DrawElements(uint32_t mode, bool rewind)
 	}
 
 	#define BUFFER_OFFSET(T, n) (reinterpret_cast<void*>(sizeof(T) * (n)))
-#ifndef HEADLESS
-	assert(vao.GetIdRaw() > 0);
-#endif
+	assert(vao.GetIdRaw() > 0 || SpringVersion::IsHeadless());
 	vao.Bind();
 	glDrawElements(mode, static_cast<GLsizei>(indcsCount), GL_UNSIGNED_INT, BUFFER_OFFSET(uint32_t, ebo->BufferElemOffset() + eboStartIndex));
 	vao.Unbind();
@@ -936,9 +932,7 @@ inline void TypedRenderBuffer<T>::DrawElementsRange(uint32_t mode, size_t eboRan
 
 	assert(eboRangeStart + eboRangeCount <= indcs.size());
 	assert(eboRangeStart + eboRangeCount <= eboUploadIndex);
-#ifndef HEADLESS
-	assert(vao.GetIdRaw() > 0);
-#endif
+	assert(vao.GetIdRaw() > 0 || SpringVersion::IsHeadless());
 	vao.Bind();
 	glDrawElements(mode, static_cast<GLsizei>(eboRangeCount), GL_UNSIGNED_INT, reinterpret_cast<void*>(sizeof(uint32_t) * (ebo->BufferElemOffset() + eboRangeStart)));
 	vao.Unbind();

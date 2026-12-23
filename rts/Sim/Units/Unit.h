@@ -30,9 +30,8 @@ constexpr size_t UNIT_OBJ_BUFFER_ALIGN = 8;
 class CScriptMoveType;
 class CBuilderCAI;
 class CLuaUnitScript;
-// the base types, still needed by most includers of Unit.h
-#include "Sim/Units/CommandAI/CommandAI.h"
-#include "Sim/Units/Scripts/UnitScript.h"
+// Unit.h only holds pointers to CCommandAI and CUnitScript: include CommandAI.h or UnitScript.h where
+// they are used. Both change often, and Unit.h reaches most of the engine.
 #include "Sim/MoveTypes/MoveType.h"
 
 

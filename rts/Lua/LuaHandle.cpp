@@ -72,6 +72,8 @@
 #include <SDL_mouse.h>
 
 #include "System/Misc/TracyDefs.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include <tracy/TracyLua.hpp>
 
 #include <algorithm>

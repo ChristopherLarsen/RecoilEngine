@@ -29,7 +29,6 @@ list(APPEND engineLibraries OpenGL::GL)
 find_fontconfig_hack()
 find_package_static(Fontconfig 2.11 REQUIRED)
 list(APPEND engineLibraries Fontconfig::Fontconfig)
-add_definitions(-DUSE_FONTCONFIG)
 
 if (NOT WIN32)
 	find_package_static(EXPAT 2.2.5 REQUIRED)
@@ -75,6 +74,15 @@ list(APPEND engineIncludes ${ENGINE_SRC_ROOT_DIR}/lib/slimsig/include)
 list(APPEND engineIncludes ${ENGINE_SRC_ROOT_DIR}/lib/cereal/include)
 
 include_directories(${engineIncludes})
+
+get_target_property(gameSources GameCommon INTERFACE_SOURCES)
+set(variantDefinitions USE_FONTCONFIG)
+if (WIN32 AND NOT NO_AVI)
+	# the root directory defines this one for every target
+	remove_definitions(-DAVI_CAPTURING)
+	list(APPEND variantDefinitions AVI_CAPTURING)
+endif()
+recoil_set_variant_definitions("${variantDefinitions}" ${engineSources} ${gameSources})
 
 ### Build the executable
 add_executable(engine-legacy ${EXE_FLAGS} ${engineSources} ${ENGINE_ICON} ${engineHeaders})

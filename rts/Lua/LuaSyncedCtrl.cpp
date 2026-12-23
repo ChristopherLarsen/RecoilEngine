@@ -89,6 +89,7 @@
 #include "System/EventHandler.h"
 #include "System/ObjectDependenceTypes.h"
 #include "System/Log/ILog.h"
+#include "LuaObjectUtils.h"
 
 using std::max;
 

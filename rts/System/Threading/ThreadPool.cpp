@@ -24,6 +24,7 @@
 #undef unlikely
 #endif
 
+#include <chrono>
 #include <utility>
 #include <functional>
 #include <cinttypes>
