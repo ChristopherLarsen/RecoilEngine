@@ -12,6 +12,7 @@
 #include "Game/KT1/Data/Check.h"
 #include "KT1Rule.h"
 #include "Core/Registry/LuaLayers.h"
+#include "Core/Registry/NameIndex.h"
 #include "Core/SimHost/StartGate.h"
 #include "Prof/KT1FrameCount.h" // KT1 hook: FrameCount (dev frame counters; stock files call KT1::FrameCount::*)
 
@@ -62,6 +63,7 @@ namespace KT1 {
 		void StartUnsynced();  // once: every enabled unsynced rule's Start, at the first sim step or drawn frame
 
 		std::vector<std::unique_ptr<Rule>> rules;
+		Core::Registry::NameIndex<Rule> byName;   // the rules by Key(), for Find
 		bool built = false, inited = false;
 		Core::SimHost::StartGate starts;
 		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
