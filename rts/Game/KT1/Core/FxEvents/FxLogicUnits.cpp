@@ -283,6 +283,9 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 			Later(env, at, env.defs.death.timedSet, in, {x, y, z}, times.bound);
 			at += std::max(1, env.world.randomRange(env.world.ctx, lo, hi)) * tick;
 		}
+		// the original's waits are cut to one tick, so it finds the animation over within one: a longer wait of ours may not carry the
+		// blast past the hull, which stands that long (Core/Wrecks/DeathTiming.h BUILDING_BLAST_S)
+		if (animated && at > animEnds) at = std::min(at, std::max(animEnds + tick, env.step + parts.waitTicks * tick));
 		at += c.timed_pause_ticks * tick;
 	}
 	const Vec3 middle = {p.x, p.y + sy * mu * HALF, p.z};

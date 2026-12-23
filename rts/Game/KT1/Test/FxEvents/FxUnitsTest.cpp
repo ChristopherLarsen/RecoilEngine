@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "FxTestWorld.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 
 using namespace KT1::Test::Fx;
 using KT1::Core::Rate;
@@ -273,13 +274,15 @@ KT1_RATE_CASE("FXEV-DEATH-TIMED", "a wide structure's timed hits draw three plac
 
 KT1_RATE_CASE("FXEV-DEATH-TIMED-ANIM", "a building with a death animation is hit until it ends, and its blast follows; a site less than half built has none") {
 	// PARITY: lua/defaultexplosions.lua:446-458, lua/sim/units/StructureUnit.lua:583-585, lua/sim/Unit.lua:1575-1577
-	const auto run = [&](float animS, bool site, float build) {
+	const auto run = [&](float animS, bool site, float build, float waits = 1.0f) {
 		Rig r;
 		Units(r);
 		r.defs.units[1].giant = false;
 		r.defs.units[1].deathAnimS = animS;
 		DeathData(r);
 		r.config.death.tick_s = 0.1f;
+		r.config.death.timed_wait_ticks[0] = r.config.death.timed_wait_ticks[1] = waits;
+		r.config.death.timed_pause_ticks = 3;
 		r.Init();
 		UnitNow u = Land(1);
 		u.box[0] = u.box[2] = 24.0f;                     // 3 map units: 3 hits without an animation
@@ -296,7 +299,14 @@ KT1_RATE_CASE("FXEV-DEATH-TIMED-ANIM", "a building with a death animation is hit
 	KT1_CHECK(hits.size() > 3 && !blasts.empty());
 	KT1_CHECK_EQ(hits.front(), tick);
 	KT1_CHECK(hits.back() < ends && hits.back() + tick >= ends);           // the test's waits are one tick each
-	KT1_CHECK(blasts.front() >= ends + 2 * tick && blasts.front() <= ends + 3 * tick);
+	KT1_CHECK(blasts.front() >= ends + 3 * tick && blasts.front() <= ends + 4 * tick);
+	// longer waits than a tick do not carry the blast past the hull, which goes when its wreck comes
+	const int hull = Rate::Steps(KT1::Core::Wrecks::Timing::BuildingSeconds(5.0f, true));
+	for (const float waits : {1.0f, 2.0f, 3.0f, 4.0f, 7.0f}) {
+		const auto [some, last] = run(5.0f, false, 1.0f, waits);
+		KT1_CHECK(some.back() < ends && some.back() + static_cast<int>(waits) * tick >= ends);
+		KT1_CHECK(last.front() >= ends + 3 * tick && last.front() <= hull);
+	}
 	KT1_CHECK_EQ(run(0.0f, false, 1.0f).first.size(), size_t(3));
 	KT1_CHECK_EQ(run(5.0f, true, 0.5f).first.size(), size_t(3));
 	KT1_CHECK_EQ(run(5.0f, true, 0.6f).first.size(), hits.size());
