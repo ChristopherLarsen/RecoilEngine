@@ -43,6 +43,9 @@ struct DefFacts {
 	bool floats = false;       // (recheck 02-082 #2) hover or floating amphibious: over water it sinks like a ship
 	bool ownModel = false;     // its wreck is drawn with its own model (it may lie as the death left it)
 	float tier = 1;            // DESIGN: eco_tier, 1 when absent
+	// PARITY: a death script of the unit's own hands the wreck a fixed overkill share, whatever the hit was (units.nx2:URL0402_script.lua:244,
+	// XRL0403_script.lua:294); ashore: only where it does not die in water (URS0201_script.lua:129-160)
+	std::optional<float> overkill, overkillAshore;
 	std::optional<float> massFactor, energyFactor, healthFactor;   // the unit's own (REQ ECO-009 R2 to R4)
 	std::optional<float> deathDelay;                               // customParams.death_delay, s
 	float deathAnimS = 0;      // death-wreck-timing: customParams.death_anim_s, the death animation length in s (0: none)
