@@ -164,6 +164,13 @@ inline Gear GearStep(Gear g, float landS, float takeOffS, float step, bool down)
 	return g;
 }
 
+// The cargo's Fold and Unfold. PARITY: without an Unfold clip it is open at once: Unit.lua:4725-4751 plays the fold clip again at rate -1,
+// and a clip starts at time 0, where a rate under 0 holds it (faf-re animation/CAnimationManipulator.cpp:1322-1349, 1541)
+inline Gear CargoStep(Gear g, float foldS, float unfoldS, float step, bool folds) {
+	if (!folds && !(unfoldS > 0)) return {};
+	return GearStep(g, foldS, unfoldS, step, folds);
+}
+
 // Which way the cargo's clip goes. PARITY: Unit.lua TransportAnimationThread: WaitSeconds(.5) before the clip, picked up or set down.
 // DESIGN: one set down again within the wait does not fold at all
 constexpr float FOLD_WAIT_S = 0.5f;   // PARITY: the same

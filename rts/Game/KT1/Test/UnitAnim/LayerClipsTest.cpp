@@ -100,7 +100,7 @@ KT1_RATE_CASE("ANM-LAYER-FOLD", "cargo folds half a second after it is picked up
 	struct Cargo { bool folds = false; float wait = 0; Gear g; };
 	const auto play = [&](Cargo& c, float unfoldS, bool carried) {
 		c.folds = FoldTurns(c.folds, c.wait, step, carried);
-		c.g = GearStep(c.g, FOLD_S, unfoldS, step, c.folds);
+		c.g = CargoStep(c.g, FOLD_S, unfoldS, step, c.folds);
 	};
 	const auto steps = [](float seconds, float rate) { return static_cast<int>(std::lround(seconds * rate)); };
 	for (const float unfoldS : {UNFOLD_S, 0.0f}) {   // 0: SRL0310 and DEL0204 have no clip of their own for the way back
@@ -119,7 +119,7 @@ KT1_RATE_CASE("ANM-LAYER-FOLD", "cargo folds half a second after it is picked up
 		play(c, unfoldS, false);
 		KT1_CHECK(c.g.rising == (unfoldS > 0));
 		for (n = 1; (c.g.land > 0 || c.g.takeOff > 0) && n < 1000; ++n) play(c, unfoldS, false);
-		KT1_CHECK_EQ(n, steps(unfoldS > 0 ? unfoldS : FOLD_S, fps));
+		KT1_CHECK_EQ(n, unfoldS > 0 ? steps(unfoldS, fps) : 1);   // no clip for the way back: open at once
 	}
 	Cargo brief;   // down again within the wait: it never folds, and the next wait is a whole one
 	for (int k = 0; k < wait - 1; ++k) play(brief, UNFOLD_S, true);

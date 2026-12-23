@@ -188,8 +188,7 @@ void CKT1UnitScript::LayerFrame() {
 }
 
 // The cargo folds, stays folded, and unfolds once it is down. Last of the layers: while it holds the pieces they are nobody else's.
-// Without an Unfold clip Fold runs back. DESIGN: Windows to cite faf-re: Unit.lua plays the fold clip at rate -1 from its start, which
-// may show the open pose at once.
+// Without an Unfold clip it is open at once (LayerClips.h, CargoStep).
 void CKT1UnitScript::FoldStep() {
 	const LC::Set& set = definition->layers;
 	LC::State& L = state->layers;
@@ -198,7 +197,7 @@ void CKT1UnitScript::FoldStep() {
 	const float before = fold.time, unfoldBefore = unfold.time;
 	const float unfoldS = set.Has(LC::UNFOLD) ? set.clips[LC::UNFOLD].seconds : 0.0f;
 	L.folds = LC::FoldTurns(L.folds, L.foldWait, STEP, LayerWants(LC::FOLD));
-	const LC::Gear g = LC::GearStep({before, unfoldBefore, unfoldBefore > 0.0f}, set.clips[LC::FOLD].seconds, unfoldS, STEP, L.folds);
+	const LC::Gear g = LC::CargoStep({before, unfoldBefore, unfoldBefore > 0.0f}, set.clips[LC::FOLD].seconds, unfoldS, STEP, L.folds);
 	fold.time = g.land;
 	unfold.time = g.takeOff;
 	const bool away = fold.time > 0.0f || unfold.time > 0.0f, moved = fold.time != before || unfold.time != unfoldBefore;
