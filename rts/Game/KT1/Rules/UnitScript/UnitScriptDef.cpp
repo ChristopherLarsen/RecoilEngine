@@ -487,6 +487,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 				w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 			}
 		}
+		// no gun<n>_<k> pieces: the mount's one barrel still kicks (after the side order, which wants one a muzzle or none)
+		if (w.barrels.empty() && w.barrel >= 0) w.barrels.push_back(w.barrel);
 		w.shot.unpacksMoving = w.shot.unpacksMoving && !t.unpack;
 		w.shot.unpack = w.shot.unpack || t.unpack;
 		w.unpackLocks = t.unpackLocks;
