@@ -67,6 +67,24 @@ KT1_CASE("MOBILE-FACTORY-INSIDE", "a mobile factory makes its own product inside
 	KT1_CHECK(!s.MakesInside(22, 5) && !s.MakesInside(21, 5));
 }
 
+KT1_CASE("MOBILE-FACTORY-NEXT", "a done product is let go wherever it stands, and the next starts when it is out: 2 s from a bay, 2.1 s from a deck") {
+	using EX::NextProductStep;
+	using EX::ProductStep;
+	KT1_CHECK(NextProductStep(true, true, true, false) == ProductStep::Make);
+	KT1_CHECK(NextProductStep(true, true, false, true) == ProductStep::LetGo);     // done and still held: out of reach while the factory drives on
+	KT1_CHECK(NextProductStep(true, false, false, false) == ProductStep::LetGo);   // lost, or let go already
+	KT1_CHECK(NextProductStep(false, false, false, true) == ProductStep::Wait);
+	KT1_CHECK(NextProductStep(false, false, false, false) == ProductStep::Start);
+	EX::State s;
+	s.LetsOut(5, 100, EX::LET_OUT_BAY, 30);
+	s.LetsOut(6, 100, EX::LET_OUT_DECK, 30);
+	KT1_CHECK(s.LettingOut(5, 159) && !s.LettingOut(5, 160));
+	KT1_CHECK(s.LettingOut(6, 162) && !s.LettingOut(6, 163));
+	KT1_CHECK(!s.LettingOut(7, 100));
+	s.UnitGone(5);
+	KT1_CHECK(!s.LettingOut(5, 101));   // a recycled id waits for nothing
+}
+
 KT1_CASE("MOBILE-FACTORY-CANCEL", "stop clears deferred orders and a lost or given factory cannot pull old builds to its successor") {
 	EX::State s;
 	s.held[5] = {1, 0, {}};

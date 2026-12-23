@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a group sets off row by row (MO2b)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
+#include "Game/KT1/Core/Exp/ExpState.h"               // KT1 hook: a mobile factory's next product (SPC-015)
 #include "Game/KT1/Rules/Exp/ExpApi.h"                // KT1 hook: mobile factories (SPC-015)
 #include "Game/KT1/Core/Orders/PatrolWork.h"        // KT1 hook: what counts as standing still (OR9b)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
@@ -934,10 +935,19 @@ void CBuilderCAI::KT1BuildBeside()
 		eventHandler.UnitCmdDone(owner, done);
 	};
 
-	if (building) {
-		if (ownerBuilder->curBuild == nullptr)
+	using KT1::Core::Exp::ProductStep;
+	const CUnit* made = ownerBuilder->curBuild;
+	switch (KT1::Core::Exp::NextProductStep(building, made != nullptr, made != nullptr && made->beingBuilt, KT1::ExpApi::LettingOut(owner->id))) {
+		case ProductStep::Make:
+		case ProductStep::Wait:
+			return;
+		case ProductStep::LetGo:
+			if (made != nullptr)
+				ownerBuilder->StopBuild();
 			finish();
-		return;
+			return;
+		case ProductStep::Start:
+			break;
 	}
 
 	const UnitDef* product = unitDefHandler->GetUnitDefByID(-next->GetID());

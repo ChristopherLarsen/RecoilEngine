@@ -126,6 +126,15 @@ std::optional<Finish> State::BuildFinished(int32_t unit) {
 	return done;
 }
 
+void State::LetsOut(int32_t maker, int32_t step, float seconds, int32_t stepsPerSecond) {
+	letsOut[maker] = step + Steps(seconds, stepsPerSecond);
+}
+
+bool State::LettingOut(int32_t maker, int32_t step) const {
+	const auto it = letsOut.find(maker);
+	return it != letsOut.end() && step < it->second;
+}
+
 float State::FreeAfterBuilds(int32_t carrier, float freePlaces) const {
 	const auto it = building.find(carrier);
 	return std::max(0.0f, freePlaces - static_cast<float>(it != building.end() ? it->second : 0));
@@ -140,6 +149,7 @@ void State::UnitGone(int32_t unit) {
 	CancelOrders(unit);
 	BuildFinished(unit);
 	building.erase(unit);
+	letsOut.erase(unit);
 	std::erase_if(underBy, [unit](const auto& entry) { return entry.second == unit; });
 	std::erase_if(external, [unit](const auto& entry) { return entry.second == unit; });
 }
