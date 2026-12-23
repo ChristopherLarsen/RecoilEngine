@@ -172,7 +172,7 @@ void System::SetBase(int team, CE::Amounts storage) {
 	if (!teamHandler.IsValidTeam(team) || Checking() || !Check::MayWrite()) return;
 	CE::Amounts sum;
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) {
-		if (u->buildProgress < 1) continue;
+		if (u->buildProgress < 1 || u->isDead) continue;   // a dying unit has given its storage back already
 		sum.m = sum.m + u->unitDef->storage.metal;
 		sum.e = sum.e + u->unitDef->storage.energy;
 	}
