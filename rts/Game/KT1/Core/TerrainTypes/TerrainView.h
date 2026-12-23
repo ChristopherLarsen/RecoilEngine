@@ -47,6 +47,19 @@ inline int RingBands(float x0, float z0, float x1, float z1, float width, float 
 	return n;
 }
 
+// Whether the ground hides the end of a ray: any of the steps - 1 points between its ends lies more than `clear` under the
+// ground. No ground is above `top`, so a point that clears it is not looked up.
+template<typename Ground>
+bool GroundHides(const float (&from)[3], const float (&to)[3], int steps, float clear, float top, Ground&& ground) {
+	for (int i = 1; i < steps; ++i) {
+		const float share = static_cast<float>(i) / steps;
+		const float y = from[1] + (to[1] - from[1]) * share;
+		if (y + clear >= top) continue;
+		if (ground(from[0] + (to[0] - from[0]) * share, from[2] + (to[2] - from[2]) * share) > y + clear) return true;
+	}
+	return false;
+}
+
 // Weather sits above the visible surface, including over deep water.
 inline float WeatherBase(float ground, float lift) {
 	return std::max(ground, 0.0f) + lift;
