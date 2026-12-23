@@ -712,7 +712,7 @@ private:
 		if (!I::FadeShown(labelAlpha)) return;
 		std::string text = preview->plan->kind == F::Kind::Line ? "line" : "compact";                       // PLACEHOLDER wording
 		if (preview->travel) text += ", together";
-		if (const size_t out = preview->sent.size() + preview->dropped.size()) text += " (" + std::to_string(out) + " cannot stand there)";
+		if (const size_t out = preview->dropped.size()) text += " (" + std::to_string(out) + " cannot stand there)";
 		const auto at = HudSites::OnScreen(drag->press.x, drag->press.y, drag->press.z);
 		const float s = Scale();
 		HudDraw::Text(text, at.x + LABEL_X * s, at.y - LABEL_Y * s, LABEL * s, {1.0f, 1.0f, 1.0f, labelAlpha});
