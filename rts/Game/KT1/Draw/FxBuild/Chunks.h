@@ -106,6 +106,7 @@ struct ChunkSource {                  // the dying unit
 	float size[3] = {};               // DATA: width, height and length, U
 	int32_t heading = 0, team = 0;
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
+	bool overWater = false;           // a place under height 0 is under water: no chunk is made there
 };
 
 struct Chunk {
@@ -133,7 +134,7 @@ struct ChunkEnv {
 void ChunkRange(const ChunksConfig& c, float bound, int32_t& least, int32_t& most);
 // the size of the i-th chunk thrown (from 1): the first ones are the first of the list, as in the original
 int32_t ChunkSize(const ChunksConfig& c, int32_t i, KT1::FxDraw::Random& random);
-// throws a death's chunks; how many
+// throws a death's chunks, but for those that would start under water; how many
 int32_t ThrowChunks(std::vector<Chunk>& chunks, const ChunksConfig& c, float mapUnit, const ChunkSource& from, float now,
 	KT1::FxDraw::Random& random);
 // moves them to `now`, lets them smoke into `smoke`, and drops the ones that landed

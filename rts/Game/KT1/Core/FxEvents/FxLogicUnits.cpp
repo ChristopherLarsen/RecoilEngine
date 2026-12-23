@@ -154,8 +154,8 @@ void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, cons
 struct DeathTimes {
 	float bound = 0.0f;               // map units
 	int32_t main = -1;                // steps until the main set; negative: not known
-	bool deep = false;
 	bool scripted = false;
+	int32_t marks = 1;                // ordinary marks on the ground
 };
 
 // DS-000189 (the original's sinking effects): a ship or submarine that goes down keeps making effects at random places of
@@ -232,7 +232,6 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const float sx = in.now.box[0] / mu, sy = in.now.box[1] / mu, sz = in.now.box[2] / mu;
 	const DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
 	times.bound = c.bound_xz_factor * (sx + sz);
-	times.deep = layer == DeathLayer::Sub;
 	const SynUnitDef* def = UnitDef(env, in.now.defId);
 	// PARITY: the death threads of UEL0401, URL0402, XRL0403, UAL0401, XSL0401 and the deputies' SCUDeath01 ask for no layer: they play
 	// on the sea floor as on land. Nor do these walkers get the sinking effects there: lua/sim/Unit.lua ShallSink takes the Water
@@ -240,8 +239,9 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
 		times.scripted = true;
-		times.main = QueueScript(env, in, env.defs.death.scripts[def->deathScript], layer == DeathLayer::Land,
-			times.bound, sx, sy, sz);
+		const std::vector<DeathStep>& script = env.defs.death.scripts[def->deathScript];
+		times.marks = static_cast<int32_t>(std::count_if(script.begin(), script.end(), [](const DeathStep& s) { return s.scorch; }));
+		times.main = QueueScript(env, in, script, layer == DeathLayer::Land, times.bound, sx, sy, sz);
 		return times;
 	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
@@ -352,10 +352,10 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.medium = medium;
 		e.heading = in.now.heading;
 		e.fell = in.now.crashing ? 1 : 0;
+		e.marks = static_cast<uint8_t>(times.marks);
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());
-			e.deep = times.deep ? 1 : 0;
 			for (int i = 0; i < 3; ++i) e.size[i] = in.now.box[i] / env.config.death.map_unit;   // DESIGN: three axes
 		}
 		e.seen = env.world.seen(env.world.ctx, SightPos(in.now));

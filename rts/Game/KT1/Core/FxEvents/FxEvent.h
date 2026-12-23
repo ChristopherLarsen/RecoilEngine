@@ -158,8 +158,8 @@ struct CritDeath {                      // [crit_death] a finished unit died (th
 	int32_t heading = 0;
 	float bound = 0.0f;                 // map units: the size the death's sets were chosen by (with mainS)
 	float mainS = -1.0f;                // seconds until the death's main set; negative: the criteria effects plan their own blasts
-	uint8_t deep = 0;                   // it died under water: no fire and no debris
 	uint8_t fell = 0;                   // an aircraft shot down: no mark on the ground
+	uint8_t marks = 1;                  // on land: this many ordinary marks (a death script's own number)
 	float size[3] = {};                 // map units: the width, height and length its sets were chosen by (with mainS)
 	SeenMask seen = 0;
 };

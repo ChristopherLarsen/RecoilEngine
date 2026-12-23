@@ -394,7 +394,7 @@ KT1_RATE_CASE("FXEV-ONE-TIMELINE", "with one timeline the criteria death has the
 	OnUnitDestroyed(r.Env(10), {7, Land(2)});
 	KT1_CHECK_EQ(r.Get<CritDeath>().bound, 2.0f);                // 0.5 x (2 + 2) map units
 	KT1_CHECK(std::abs(r.Get<CritDeath>().mainS - static_cast<float>(main) / static_cast<float>(testCase.StepsPerSecond())) < 0.001f);
-	KT1_CHECK_EQ(r.Get<CritDeath>().deep, 0);
+	KT1_CHECK_EQ(int(r.Get<CritDeath>().marks), 1);
 	KT1_CHECK(r.Get<CritDeath>().size[0] == 2.0f && r.Get<CritDeath>().size[2] == 2.0f);
 	KT1_CHECK_EQ(r.state.hideWaits.size(), size_t(1));
 	const int show = 10 + main + Rate::Steps(r.config.criteria.hide_after_s);
@@ -522,6 +522,20 @@ KT1_RATE_CASE("FXEV-DEATH-SCRIPT-DEPTH", "a scripted death plays on the sea floo
 		StepFx(r.Env(10 + Rate::Steps(0.8f)));
 		KT1_CHECK_EQ(r.Count<Scorch>(), 1);
 		KT1_CHECK_EQ(r.Get<Scorch>().pos.y, u.pos.y);
+	}
+}
+
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT-SCORCH", "a scripted death lays the ordinary mark once for each step that says so; any other death one") {
+	for (const int steps : {0, 1, 2}) {
+		Rig r;
+		Deputy(r);
+		for (int i = 0; i < steps; ++i) r.defs.death.scripts[0][i].scorch = true;
+		OnUnitDestroyed(r.Env(10), {7, Land(2)});
+		KT1_CHECK_EQ(int(r.Get<CritDeath>().marks), steps);
+		UnitNow site = Land(2);
+		site.beingBuilt = true;
+		OnUnitDestroyed(r.Env(11), {8, site});
+		KT1_CHECK_EQ(int(r.Get<CritDeath>(1).marks), 1);
 	}
 }
 

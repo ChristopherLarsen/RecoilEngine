@@ -338,7 +338,23 @@ KT1_CASE("FXC-MARK-SIZE", "a death with its sets' size marks the land by that si
 	}
 }
 
-KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one blast then, of that size, and none before; none under water") {
+KT1_CASE("FXC-MARK-COUNT", "a death lays as many ordinary marks as its event says, on land only") {
+	for (const int marks : {0, 1, 2}) {
+		for (const Fx::DeathMedium medium : {Fx::DeathMedium::Land, Fx::DeathMedium::Water}) {
+			Rig rig;
+			Fx::CritDeath e;
+			e.pos = {500, 0, 600};
+			e.medium = medium;
+			e.bound = e.mainS = 1.0f;
+			e.marks = static_cast<uint8_t>(marks);
+			OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, {}, 3.0f);
+			rig.Step(4.01f);
+			KT1_CHECK_EQ(rig.marks.size(), size_t(medium == Fx::DeathMedium::Land ? marks : 0));
+		}
+	}
+}
+
+KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one blast then, of that size, and none before; under water the flash without debris") {
 	for (const bool deep : {false, true}) {
 		Rig rig;
 		Fx::CritDeath e;
@@ -347,7 +363,8 @@ KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one bla
 		e.medium = deep ? Fx::DeathMedium::Water : Fx::DeathMedium::Land;
 		e.bound = 0.5f;
 		e.mainS = 1.0f;
-		e.deep = deep ? 1 : 0;
+		if (deep) e.pos.y = -20;
+		rig.c.criteria.debris_cap = 100;
 		Fx::UnitDefFx def;
 		def.radius = 32;                                          // 4 map units: not used
 		OnDeath(rig.s, rig.book, rig.c.criteria, rig.c.timing, e, def, 3.0f);
@@ -356,8 +373,8 @@ KT1_CASE("FXC-ONE-TIMELINE", "a death with its sets' size and time makes one bla
 		rig.Step(3.9f);
 		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 0u);
 		rig.Step(4.01f);
-		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, deep ? 0u : 1u);
-		if (!deep) KT1_CHECK(rig.P(CriteriaPool::Flash).slots[0].shape[0] <= 3.0f * 0.5f * 8.0f);
-		if (deep) KT1_CHECK_EQ(rig.s.stats.debris, 0u);
+		KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 1u);
+		KT1_CHECK(rig.P(CriteriaPool::Flash).slots[0].shape[0] <= 3.0f * 0.5f * 8.0f);
+		KT1_CHECK_EQ(rig.s.stats.debris > 0u, !deep);
 	}
 }
