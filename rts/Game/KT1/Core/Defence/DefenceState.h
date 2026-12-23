@@ -96,6 +96,9 @@ struct Defender { int32_t unit = NONE; std::vector<Gun> guns; };                
 // PARITY: a missile's own number says how many units may shoot at it; the data gives a rocket and a torpedo as many as its health
 inline int32_t ShooterCap(float health) { return health > 1 ? static_cast<int32_t>(health + 0.5f) : 1; }
 
+// a flare in flight as a silo's missiles meet it (Core/Silo DrawToFlares): they are no projectiles, and count to the same three
+struct FlareAt { int32_t projectile = NONE; int32_t ally = NONE; float at[3] = {0, 0, 0}; float radius = 0; int32_t drawn = 0; };
+
 struct DefenceState {
 	std::vector<DefenceWeapon> weapons;   // by weapon def id
 	std::vector<bool> defends;            // by weapon def id
@@ -113,7 +116,8 @@ struct DefenceState {
 	void SetRosterReady(int32_t unit, int32_t step);
 	bool RosterLooks(int32_t unit, int32_t f) const;       // one of them looks for a target at step f
 	bool RosterOff(int32_t unit, int32_t f, int32_t extraSteps) const;   // it has missile guns and every one is off (releaseLead)
-	int32_t FireRoster(int32_t unit, int32_t f, int32_t period);   // every one that is ready at f shoots: how many did
+	// every one that is ready at f shoots: how many did. flares: those that launch one are put there and not counted
+	int32_t FireRoster(int32_t unit, int32_t f, int32_t period, std::vector<Gun>* flares = nullptr);
 	void MissileCreated(int32_t projectile, int32_t ally, float health, MissileKind kind);
 	void MissileGone(int32_t projectile);
 	void FlareCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef);

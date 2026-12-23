@@ -520,6 +520,7 @@ void Silo::Frame(int32_t f) {
 	Waves(f);
 	if (!state.missiles.empty()) { PickAim(f); Engage(f); }
 	if (!state.interceptors.empty()) Fly(f);
+	if (!state.missiles.empty()) Flares(f);
 	Missiles(f);
 	if (anyAbm && !state.missiles.empty()) Defences(f);
 	Fx::ReportSilo(*this, f);

@@ -32,7 +32,7 @@ Core::Fx::MissileIn Read(int32_t id, const SI::Missile& m, const SI::Def& d, int
 	in.key = id;
 	in.strategic = m.kind == static_cast<int32_t>(SI::Kind::Strategic) ? 1 : 0;
 	in.end = EndOf(m.dead);
-	in.redirected = m.redirected ? 1 : 0;
+	in.redirected = m.redirected || m.Drawn() ? 1 : 0;   // a new path from here on: its trail and arc carry on
 	in.team = m.team;
 	in.allyTeam = m.ally;
 	in.owner = m.owner;

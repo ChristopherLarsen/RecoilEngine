@@ -227,11 +227,14 @@ public:
 	}
 	// from the k-th muzzle of the firing: a torpedo's along it, a missile's at where the two meet (its turret does not follow missiles)
 	int32_t Launch(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shot, int32_t missile) override {
-		CUnit* u = unitHandler.GetUnit(unit);
 		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
+		return m != nullptr ? LaunchAt(unit, weapon, weaponDef, shot, m->pos, m->speed) : NONE;
+	}
+	int32_t LaunchAt(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shot, const float3& target, const float3& targetSpeed) {
+		CUnit* u = unitHandler.GetUnit(unit);
 		ProjectileParams params;
 		params.weaponDef = weaponDefHandler->GetWeaponDefByID(weaponDef);
-		if (u == nullptr || u->script == nullptr || m == nullptr || params.weaponDef == nullptr) return NONE;
+		if (u == nullptr || u->script == nullptr || params.weaponDef == nullptr) return NONE;
 		const int num = weapon - 1;   // the engine counts weapons from 0
 		const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(u->script);
 		const int piece = us != nullptr ? us->MuzzlePiece(num, shot) : u->script->QueryWeapon(num);
@@ -243,15 +246,15 @@ public:
 		if (cap > 0) speed = std::min(speed, cap);
 		params.pos = u->GetObjectSpacePos(pos);
 		params.speed = u->GetObjectSpaceVec(dir).SafeNormalize() * speed;
-		params.end = m->pos;
+		params.end = target;
 		params.owner = u;
 		params.ownerID = u->id;
 		params.teamID = u->team;
 		params.weaponNum = num;
 		params.ttl = params.weaponDef->flighttime;
 		if (w.kind == DF::MissileKind::Rocket) {
-			const float from[3] = {params.pos.x, params.pos.y, params.pos.z}, at[3] = {m->pos.x, m->pos.y, m->pos.z};
-			const float still[3] = {0, 0, 0}, moves[3] = {m->speed.x, m->speed.y, m->speed.z};
+			const float from[3] = {params.pos.x, params.pos.y, params.pos.z}, at[3] = {target.x, target.y, target.z};
+			const float still[3] = {0, 0, 0}, moves[3] = {targetSpeed.x, targetSpeed.y, targetSpeed.z};
 			const float top = w.tracks ? std::max(speed, w.speed) : speed;
 			float meet[3];
 			if (w.flare) DF::MeetPoint(from, speed, at, still, meet);   // DESIGN: a flare only has to come near
@@ -654,6 +657,44 @@ public:
 	DF::DefenceState& State() { return state; }
 	bool Off(int32_t unit, int32_t step) const { return state.RosterOff(unit, step, values.extraSteps); }
 
+	// a silo's missile is no projectile: what the defence throws at it is told where it is
+	int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float3& at) {
+		std::vector<DF::Gun> flares;
+		const int32_t shots = state.FireRoster(unit, step, period, &flares);
+		const CUnit* u = unitHandler.GetUnit(unit);
+		CKT1UnitScript* us = u != nullptr ? dynamic_cast<CKT1UnitScript*>(u->script) : nullptr;
+		for (const DF::Gun& g : flares) {
+			const int32_t many = std::max<int32_t>(1, state.weapons[static_cast<size_t>(g.weaponDef)].shots);
+			for (int32_t k = 0; k < many; ++k) {
+				if (us != nullptr) us->DefenceFlash(g.weapon - 1, k, &at);   // the engine counts weapons from 0
+				DF::Interceptor i;   // as Core/Defence Step launches one: it drifts, and has no target to lose
+				i.projectile = world.LaunchAt(unit, g.weapon, g.weaponDef, k, at, ZeroVector);
+				if (i.projectile == NONE) continue;
+				i.ally = world.AllyTeam(unit);
+				i.launcher = unit;
+				i.weaponDef = g.weaponDef;
+				i.lost = true;
+				float v[3];
+				if (world.Motion(i.projectile, i.last, v)) i.wet = i.last[1] < 0;
+				state.InterceptorCreated(i);
+			}
+		}
+		return shots;
+	}
+	std::vector<DF::FlareAt> Flares() {
+		std::vector<DF::FlareAt> out;
+		for (const DF::Flare& flare : state.flares) {
+			if (flare.weaponDef < 0 || static_cast<size_t>(flare.weaponDef) >= state.isFlare.size() || !state.isFlare[flare.weaponDef]) continue;
+			DF::FlareAt a{flare.projectile, flare.ally, {0, 0, 0}, state.flareWeapons[static_cast<size_t>(flare.weaponDef)].radii[2], flare.redirected};
+			if (world.MissilePosition(flare.projectile, a.at)) out.push_back(a);
+		}
+		return out;
+	}
+	void SetDrawn(const std::vector<DF::FlareAt>& flares) {
+		for (const DF::FlareAt& a : flares)
+			for (DF::Flare& flare : state.flares)
+				if (flare.projectile == a.projectile) flare.redirected = a.drawn;
+	}
 	bool Aims(int32_t unit) const {
 		const auto d = std::lower_bound(state.defenders.begin(), state.defenders.end(), unit, [](const DF::Defender& x, int32_t u) { return x.unit < u; });
 		if (d == state.defenders.end() || d->unit != unit) return false;
@@ -704,7 +745,12 @@ int32_t AbmReady(int32_t unit) {
 }
 bool AbmLooks(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->State().RosterLooks(unit, step); }
 bool AbmOff(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Off(unit, step); }
-int32_t FireAbm(int32_t unit, int32_t step, int32_t period) { DefenceRule* r = DefenceRule::Live(); return r != nullptr ? r->State().FireRoster(unit, step, period) : 0; }
+int32_t FireAbm(int32_t unit, int32_t step, int32_t period, const float (&at)[3]) {
+	DefenceRule* r = DefenceRule::Live();
+	return r != nullptr ? r->FireAbm(unit, step, period, float3(at[0], at[1], at[2])) : 0;
+}
+std::vector<Core::Defence::FlareAt> Flares() { DefenceRule* r = DefenceRule::Live(); return r != nullptr ? r->Flares() : std::vector<Core::Defence::FlareAt>(); }
+void SetDrawn(const std::vector<Core::Defence::FlareAt>& flares) { if (DefenceRule* r = DefenceRule::Live()) r->SetDrawn(flares); }
 bool Aims(int32_t unit) { const DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Aims(unit); }
 } // namespace DefenceApi
 
