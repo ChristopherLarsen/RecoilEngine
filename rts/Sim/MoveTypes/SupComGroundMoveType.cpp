@@ -75,7 +75,7 @@ CR_BIND(KT1::Core::Recoil::Tilt, )
 CR_REG_METADATA(KT1::Core::Recoil::Tilt, (CR_MEMBER(rx), CR_MEMBER(rz), CR_MEMBER(vx), CR_MEMBER(vz)))
 
 CR_BIND(KT1::Core::Move::HoverLean::State, )
-CR_REG_METADATA(KT1::Core::Move::HoverLean::State, (CR_MEMBER(tiltX), CR_MEMBER(tiltZ), CR_MEMBER(wobOffX), CR_MEMBER(wobOffZ), CR_MEMBER(wobVelX), CR_MEMBER(wobVelZ), CR_MEMBER(wobTgtX), CR_MEMBER(wobTgtZ), CR_MEMBER(prevVelX), CR_MEMBER(prevVelZ), CR_MEMBER(rng)))
+CR_REG_METADATA(KT1::Core::Move::HoverLean::State, (CR_MEMBER(tiltX), CR_MEMBER(tiltZ), CR_MEMBER(wobOffX), CR_MEMBER(wobOffZ), CR_MEMBER(wobVelX), CR_MEMBER(wobVelZ), CR_MEMBER(wobTgtX), CR_MEMBER(wobTgtZ), CR_MEMBER(prevVelX), CR_MEMBER(prevVelZ), CR_MEMBER(fromX), CR_MEMBER(fromZ), CR_MEMBER(rng)))
 
 CR_BIND_DERIVED(CSupComGroundMoveType, CGroundMoveType, (nullptr))
 CR_REG_METADATA(CSupComGroundMoveType, (
@@ -4134,7 +4134,7 @@ void CSupComGroundMoveType::SnapToLayer()
 	namespace Reuse = KT1::Core::Move::WaterLineReuse;
 	const bool hit = wlMemo.valid && wlMemo.match == SupComMatch::Number() && pre == wlMemo.words
 		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp
-		&& !(hover && hoverLeanWobbleFactor != 0.0f && gs->frameNum % KT1::Core::Move::HoverLean::WOBBLE_REROLL_TICKS == 0);
+		&& !(hover && hoverLeanWobbleFactor != 0.0f && KT1::Core::Move::HoverLean::RerollDue(gs->frameNum));
 	if (hit && !SupComExactVerify::On()) {
 		float3 dirs[3];
 		static_assert(sizeof(dirs) == sizeof(wlMemo.dirs));
@@ -4153,8 +4153,9 @@ void CSupComGroundMoveType::SnapToLayer()
 		SupComExactVerify::Check(SupComExactVerify::WATERLINE, same && Reuse::DirsOf(post) == wlMemo.dirs, owner->id);
 		return;
 	}
-	wlMemo.valid = same;
-	if (same) {
+	// the lean steps once a tick of the original: only a tick that changed nothing shows a fixed point
+	wlMemo.valid = same && (!hover || KT1::Core::Move::HoverLean::TickDue(gs->frameNum));
+	if (wlMemo.valid) {
 		wlMemo.words = pre;
 		wlMemo.dirs = Reuse::DirsOf(post);
 		wlMemo.stamp = stamp;
@@ -4174,8 +4175,8 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	F(recoilTilt.rx); F(recoilTilt.rz); F(recoilTilt.vx); F(recoilTilt.vz);   // 03-068: the wobble is an input of the step
 	F(hoverLean.tiltX); F(hoverLean.tiltZ); F(hoverLean.wobOffX); F(hoverLean.wobOffZ);   // 03-064: lean + wobble are inputs of the step
 	F(hoverLean.wobVelX); F(hoverLean.wobVelZ); F(hoverLean.wobTgtX); F(hoverLean.wobTgtZ);
-	F(hoverLean.prevVelX); F(hoverLean.prevVelZ);
-	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean step's dv is against the current speed
+	F(hoverLean.prevVelX); F(hoverLean.prevVelZ); F(hoverLean.fromX); F(hoverLean.fromZ);
+	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean tick's dv is against the current speed
 	w[i++] = hoverLean.rng;
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
 	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
@@ -4204,8 +4205,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	// construction in the 2D state); stepped even where the tilt is not applied (upright, degenerate normal)
 	KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
 
-	// hover lean + wobble (03-064): one motion step, hover only, before it is applied below; dv is this step's
-	// velocity change against the stored previous velocity, which then takes the current one
+	// hover lean + wobble (03-064): hover only, before it is applied below; it steps once per 0.1 s tick, with the
+	// velocity change since the last tick
 	if (hover)
 		KT1::Core::Move::HoverLean::StepFrame(hoverLean, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 
@@ -4288,8 +4289,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	// hover lean + wobble (03-064, skipped for upright above): bank with the acceleration and drift with the
 	// wobble offset, added beside the recoil tilt; a zero offset keeps the existing path bitwise
 	if (hover) {
-		const float hx = hoverLean.tiltX + hoverLean.wobOffX;
-		const float hz = hoverLean.tiltZ + hoverLean.wobOffZ;
+		const float hx = KT1::Core::Move::HoverLean::LeanX(hoverLean, gs->frameNum);
+		const float hz = KT1::Core::Move::HoverLean::LeanZ(hoverLean, gs->frameNum);
 		if (hx != 0.0f || hz != 0.0f)
 			upDir = (upDir + float3{hx, 0.0f, hz}).Normalize();
 	}
