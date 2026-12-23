@@ -272,7 +272,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	// N49: the blueprint's turning spring
 	kTurn = winged? 0.0f: std::max(0.0f, CustomParam(ud, "supcom_air_kturn", 0.0f));
 	kTurnDamping = std::max(0.0f, CustomParam(ud, "supcom_air_kturn_damping", 1.0f));
-	circlingTurnMult = std::max(0.0f, CustomParam(ud, "supcom_air_circling_turn_mult", 1.0f));
+	circlingTurnMult = std::max(0.0f, CustomParam(ud, "supcom_air_circling_turn_mult", KT1::Core::AirMove::DEFAULT_CIRCLING_TURN_MULT));
 	targetChaser = (ud->category & CCategoryHandler::Instance()->GetCategory("TARGETCHASER")) != 0;
 
 	// per second -> per frame

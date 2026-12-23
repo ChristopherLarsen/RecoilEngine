@@ -175,7 +175,7 @@ private:
 	float kMoveDamping = 1.05f;
 	/// N49, customParams supcom_air_kturn (1/s^2; 0: the def's constant turn rate), supcom_air_kturn_damping (1/s) and
 	/// supcom_air_circling_turn_mult: the blueprint's KTurn, KTurnDamping and CirclingTurnMult (hovering)
-	float kTurn = 0.0f, kTurnDamping = 1.0f, circlingTurnMult = 1.0f;
+	float kTurn = 0.0f, kTurnDamping = 1.0f, circlingTurnMult = 3.0f;
 	/// MOV-012 v7: the def's TARGETCHASER category: the damping factor is exactly 1
 	bool targetChaser = false;
 	float attackFaceX = -1.0f, attackFaceZ = -1.0f;   ///< supcomAttackFaceX/Z: with luaAttackGoal, the point the nose is kept on (below 0: the way it flies)

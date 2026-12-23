@@ -8,6 +8,7 @@
 namespace KT1::Core::AirMove {
 
 inline constexpr float TURN_TICK_S = 0.1f;   // PARITY: CUnitMotion.cpp:3835, seconds between two readings of the error
+inline constexpr float DEFAULT_CIRCLING_TURN_MULT = 3.0f;   // PARITY: resource/blueprints/RUnitBlueprint.cpp:321
 
 /// radians per second squared; error: the angle still to turn (radians), rate: radians per second, same sign.
 /// The original divides kTurn by a transport's load factor, which is always 1 (unit/core/Unit.cpp:14088-14092).
