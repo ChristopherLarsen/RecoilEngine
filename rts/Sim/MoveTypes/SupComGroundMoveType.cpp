@@ -3991,6 +3991,9 @@ bool CSupComGroundMoveType::OnSeabed() const
 	return KT1::Core::Move::SeabedAtHeight(CGround::GetHeightReal(owner->pos.x, owner->pos.z), seabedSwitchDepth); // KT1 hook: Q-WATERPACK
 }
 
+// immobile or stunned: a hover unit so held takes no move step of its own (HoverLean.h HoldFrame, LayerTransition.h ShowsBlend)
+static bool KT1HeldStill(const CUnit* u) { return u->kt1MotionLock || u->IsStunned(); }
+
 bool CSupComGroundMoveType::LayerTransitionActive() const
 {
 	return (layerTransFrames > 0 && layerTransStart >= 0 && KT1::Core::Move::LayerTransition::Share(gs->frameNum - layerTransStart, layerTransFrames) < 1.0f);
@@ -4032,7 +4035,7 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		return;
 	}
 	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
-	if (!LT::ShowsBlend(hover, owner->kt1MotionLock || owner->IsStunned()))
+	if (!LT::ShowsBlend(hover, KT1HeldStill(owner)))
 		return;
 	const float y = LT::Blend(layerTransFromY, owner->pos.y, share);
 	const float3 up = (layerTransFromUp + (owner->updir - layerTransFromUp) * share).SafeNormalize();
@@ -4188,7 +4191,7 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean tick's dv is against the current speed
 	w[i++] = hoverLean.rng;
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
-	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
+	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u) | (hover && KT1HeldStill(owner) ? 8u : 0u);   // held: lean and wobble do not step
 }
 
 // The script mover owns x/z and heading during the drive. Use the disconnected
@@ -4211,9 +4214,11 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	const float3& pos = owner->pos;
 
 	// The recoil spring (03-068) does not run on the ground, nor for a hover unit (RecoilTilt.h). A hover unit's lean and wobble
-	// (03-064) step once per 0.1 s tick, with the velocity change since the last tick, also while its layer changes
+	// (03-064) step once per 0.1 s tick, with the velocity change since the last tick, also while its layer changes, but not while it is held still
 	if (!hover)
 		KT1::Core::Recoil::StepFrame(recoilTilt, gs->frameNum, false);
+	else if (KT1HeldStill(owner))
+		KT1::Core::Move::HoverLean::HoldFrame(hoverLean, recoilTilt, owner->speed.x, owner->speed.z, gs->frameNum);
 	else
 		KT1::Core::Move::HoverLean::StepFrame(hoverLean, recoilTilt, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 

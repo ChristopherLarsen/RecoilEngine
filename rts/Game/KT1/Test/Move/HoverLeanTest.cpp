@@ -91,6 +91,27 @@ KT1_RATE_CASE("HOVER-LEAN-RECOIL", "a hover unit's shots do not rock it: the imp
 	KT1_CHECK(std::fabs(quiet.t.rx) < 1e-3f && std::fabs(quiet.t.rx) < std::fabs(stopped));
 }
 
+KT1_RATE_CASE("HOVER-LEAN-HELD", "an immobile or stunned hover unit's lean and wobble stand still, and let go it goes on from there without a jolt") {
+	const int n = testCase.StepsPerSecond() / 10;
+	Hull h;
+	h.rng = 12345u;
+	int f = n;
+	for (; f < 11 * n; ++f) StepFrame(h, 0.1f, 0.0f, f, 0.5f, 3.8f, 0.1f, 0.01f);
+	const Hull was = h;
+	KT1_CHECK(was.t.rx != 0.0f && was.wobOffX != 0.0f);
+	for (; f < 31 * n; ++f) {
+		KT1::Core::Move::HoverLean::HoldFrame(h, h.t, 0.0f, 0.0f, f);
+		KT1_CHECK(h.t.rx == was.t.rx && h.t.rz == was.t.rz && h.wobOffX == was.wobOffX && h.wobOffZ == was.wobOffZ);
+		KT1_CHECK(h.wobVelX == was.wobVelX && h.wobTgtX == was.wobTgtX && h.rng == was.rng);
+		if (f >= 12 * n) KT1_CHECK_EQ(LeanX(h, f), was.t.rx + was.wobOffX);
+	}
+	Hull still = h;
+	still.prevVelX = 0.0f;
+	StepFrame(h, 0.0f, 0.0f, f, 0.5f, 3.8f, 0.1f, 0.01f);
+	StepFrame(still, 0.0f, 0.0f, f, 0.5f, 3.8f, 0.1f, 0.01f);
+	KT1_CHECK(h.t.rx == still.t.rx && h.t.rx != was.t.rx);
+}
+
 KT1_RATE_CASE("HOVER-LEAN-ASHORE", "a floating unit that comes ashore rocking stands on the plain ground normal; its tilt is kept and shows again on the water") {
 	namespace Recoil = KT1::Core::Recoil;
 	const int n = testCase.StepsPerSecond() / 10;
