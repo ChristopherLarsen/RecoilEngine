@@ -292,6 +292,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		d.nano = in.First({in.P("nano"), in.P("arm"), in.P("arm_yaw"), d.base});
 	}
 	if (d.kind == Base::Combat) ReadWeapons(def, in, d);
+	d.walk = KT1::UnitScripts::ReadClipWalk(def, *model);   // the plain scripts too: the Hadean commander's is m3_unit.lua (L21274)
 	if (!d.animated) return d;
 	// An older install may still have the rotor model. Bind only the named
 	// R6 joints, never the old rotor pieces or a whole pod.
@@ -327,7 +328,6 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 			w.kick.back = std::min(w.kick.back, 0.8f);   // DESIGN: R2 slide travel in elmos, limited by the breech well
 		}
 	}
-	if (const S3DModel* model = def.LoadModel()) d.walk = KT1::UnitScripts::ReadClipWalk(def, *model);
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
 	return d;
