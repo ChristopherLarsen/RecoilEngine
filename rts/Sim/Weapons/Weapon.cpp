@@ -1204,6 +1204,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	RECOIL_DETAILED_TRACY_ZONE;
 	if ((trg.isManualFire != weaponDef->manualfire) && owner->unitDef->canManualFire)
 		return false;
+	// KT1 hook: CMD-008 v6 an upgrade's stored missile leaves on a launch order only, never with an attack or the special shot
+	if (weaponDef->kt1StoredMissile)
+		return false;
 
 	switch (trg.type) {
 		case Target_None: {

@@ -93,6 +93,8 @@ public:
 	virtual void SyncWaypoints() {}
 	virtual unsigned int GetPathId() { return 0; }
 	virtual bool IsAtGoal() const { return false; }
+	/// supcom: driving to its goal and not yet where it has to brake for it (KT1 hook, MOV-003 R2)
+	virtual bool BrakesAhead() const { return false; }
 
 public:
 	CUnit* owner;

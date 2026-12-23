@@ -543,6 +543,9 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	isDead = true;
 
+	// KT1 hook: REQ ECO-001 R6: a dying unit stores nothing, however long its death sequence keeps it around
+	SetStorage(0.0f);
+
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);
 

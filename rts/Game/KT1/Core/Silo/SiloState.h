@@ -79,6 +79,22 @@ struct Def {
 		a.Since(6, flight);   // DESIGN: save version 6
 	}
 };
+// CMD-008 v6: a command unit's missile upgrade brings a silo while it is installed. byWeapon: per weapon in the unit's
+// order, (switched on, its silo def, -1 none). The last one on wins, so the nuke listed after the tactical missile
+// replaces it, as the original's script does (UEL0001_script.lua ProcessEnhancementTacticalNukeMissile).
+inline int32_t FittedSilo(const std::vector<std::pair<bool, int32_t>>& byWeapon) {
+	int32_t out = -1;
+	for (const auto& [on, def] : byWeapon)
+		if (on && def >= 0) out = def;
+	return out;
+}
+// Seconds to build one missile. An upgrade silo: the missile's work over the unit's build rate now, nothing else
+// (original CAiSiloBuildImpl.cpp:673-678). A building's or ship's silo: its measured time, else R3.
+inline float BuildSeconds(const Def& d, float rate, bool upgrade, float timeFactor) {
+	if (upgrade) return d.work / rate;
+	if (d.buildTime) return *d.buildTime;
+	return d.work / rate * (d.kind == static_cast<int32_t>(Kind::Tactical) ? timeFactor : 1.0f);
+}
 // Both the button and scripted orders use the same capability. In
 // particular, an automatic-only store is not a strategic order source.
 inline std::optional<Kind> ManualKind(const Def& d) {
