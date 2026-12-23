@@ -133,8 +133,8 @@ bool PackAccepts(const DefFacts& def, CommandKind kind, bool factoryRally) {
 	return word == AcceptWord::AttackMove && (def.accepts & Orders::BitOf(AcceptWord::Attack)) != 0;
 }
 
-bool RefusesUnbuilt(const DefFacts& def, bool beingBuilt, bool internal) {
-	return beingBuilt && !internal && !def.Has(DefFlag::Factory) && !def.Has(DefFlag::QueueUnbuilt);
+bool RefusesUnbuilt(const DefFacts& def, CommandKind kind, bool beingBuilt, bool internal) {
+	return beingBuilt && !internal && kind != CommandKind::SelfDestruct && !def.Has(DefFlag::Factory) && !def.Has(DefFlag::QueueUnbuilt);
 }
 
 bool FactoryAssistsFactory(const DefFacts& def, CommandKind kind, bool targetAlliedFactory) {
