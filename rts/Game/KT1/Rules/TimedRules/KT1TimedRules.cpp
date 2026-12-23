@@ -59,6 +59,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileTypes.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
@@ -111,7 +112,9 @@ public:
 	bool ValidUnit(int32_t u) override { return U(u) != nullptr; }
 	bool CanStartPulse(int32_t u) override {
 		const CUnit* x = U(u);
-		return x != nullptr && !x->beingBuilt && !x->IsStunned() && Doors::ParamOf(*x, "cmd_arriving", 0.0f) == 0.0f;
+		const auto* b = dynamic_cast<const CBuilder*>(x);   // V19: the stun pulse is a fitted weapon, off while its unit works
+		return x != nullptr && !x->beingBuilt && !x->IsStunned() && (b == nullptr || b->kt1WorkOff == 0)
+			&& Doors::ParamOf(*x, "cmd_arriving", 0.0f) == 0.0f;
 	}
 	bool DeadUnit(int32_t u) override { const CUnit* x = U(u); return x != nullptr && x->isDead; }
 	int32_t UnitTeam(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->team : NONE; }

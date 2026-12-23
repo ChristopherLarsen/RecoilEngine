@@ -120,8 +120,12 @@ void State::Install(Upgraded& u, const Upgrade& up) const {
 }
 
 void State::Empty(Upgraded& u, const Upgrade& up) const {   // CMD-007 v3: a removed upgrade stops being its preset's, so a hand-made reinstall counts
-	if (up.removes.empty()) { u.installed.erase(up.name); u.presetDone.erase(up.name); }
-	for (const int32_t n : up.removes) { u.installed.erase(n); u.presetDone.erase(n); }
+	const auto gone = [&](int32_t n) {
+		if (const Upgrade* was = Find(u, n); u.installed.erase(n) != 0 && was != nullptr && was->keepBuffs) ++u.kept[n];
+		u.presetDone.erase(n);
+	};
+	if (up.removes.empty()) gone(up.name);
+	for (const int32_t n : up.removes) gone(n);
 }
 
 // CMD-007 v3: a gate preset's upgrades, free and in order at completion. Checked on a copy first, so a
@@ -195,6 +199,20 @@ float UpkeepOf(const State& s, const Upgraded& u) {
 	for (const int32_t n : u.installed)
 		if (const Upgrade* up = s.Find(u, n)) e += up->upkeep;
 	return e;
+}
+
+void UpgradeBuffs(const std::map<int32_t, std::vector<Buffs::Buff>>& set, const Upgraded& u, std::vector<Buffs::Buff>& out) {
+	out.clear();
+	for (const int32_t n : u.installed)
+		if (const auto it = set.find(n); it != set.end()) out.insert(out.end(), it->second.begin(), it->second.end());
+	for (const auto& [n, times] : u.kept) {
+		const auto it = set.find(n);
+		if (it == set.end()) continue;
+		for (const Buffs::Buff& b : it->second) {
+			if (b.affect == Buffs::Affect::Splash) out.insert(out.end(), static_cast<size_t>(times), b);
+			else if (u.installed.count(n) == 0) out.push_back(b);
+		}
+	}
 }
 
 std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed) {

@@ -13,15 +13,17 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Buffs/BuffLayer.h"
+
 namespace KT1::Core::Abilities {
 
 // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
 // 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2; 6: regen aura and stun pulse roles and the aura buffs, 13-010/
 // 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
 // 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work;
-// 11: a teleport's place is chosen at its start). A save of 8, the 1228 release's, loads: its running
-// tick starts whole, and every removal takes the shared work.
-constexpr uint32_t SAVE_VERSION = 11;
+// 11: a teleport's place is chosen at its start; 12: an upgrade whose buffs outlast its removal, and each unit's such removals).
+// A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
+constexpr uint32_t SAVE_VERSION = 12;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
@@ -66,9 +68,13 @@ struct Upgrade {
 	std::vector<int32_t> removes;
 	std::vector<std::string> showBones, hideBones;   // CMD-008 v5: the model's enhancement pieces
 	std::optional<float> removeWork;       // PARITY: the work of its own removal (URL0001_unit.bp:276, 367, 403, 484); none: Values::removeWork
+	// PARITY: UAL0301_script.lua ProcessEnhancementStabilitySuppressantRemove fails before it touches the gun: the slot is
+	// freed, the buffs stay (UpgradeBuffs)
+	bool keepBuffs = false;
 	template<class A> void Walk(A& a) {
 		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, upkeep, rate, rangeUp, requires_, removes, showBones, hideBones);
 		a.Since(10, removeWork);
+		a.Since(12, keepBuffs);
 	}
 };
 enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
@@ -195,6 +201,7 @@ struct Upgraded {
 	std::optional<TaskNow> task;
 	std::vector<int32_t> presetPending;    // CMD-007 v3: its preset, stashed at UnitFinished for the next frame
 	std::set<int32_t> presetDone;          // CMD-007 v3: the upgrades its preset installed
+	std::map<int32_t, int32_t> kept;       // keepBuffs upgrades removed from it, by name place: how often. Not carried on capture
 	// Reverse construction can send UnitFinished again after the player
 	// removed a preset. The unit's persistent marker outlives that removal.
 	bool QueuePreset(const Def& def, bool issued) {
@@ -202,7 +209,7 @@ struct Upgraded {
 		if (presetDone.empty() && presetPending.empty()) presetPending = def.preset;
 		return true;
 	}
-	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, upkeep, other, carrier, task, presetPending, presetDone); }
+	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, upkeep, other, carrier, task, presetPending, presetDone); a.Since(12, kept); }
 };
 // ORD-012 R2: capture preserves installed upgrades and which ones were included in the unit price.
 // The successor has its own team, base stats, carrier registration and empty order queue.
@@ -286,6 +293,10 @@ struct Effects {   // CMD-008 R1 to R4 of the installed set
 };
 Effects EffectsOf(const State& s, const Upgraded& u);
 float UpkeepOf(const State& s, const Upgraded& u);   // the installed upgrades' energy upkeep, per second
+// The buffs on the unit from its set's: the installed upgrades', and what removed keepBuffs ones left (kept). PARITY:lua
+// Weapon.AddDamageRadiusMod adds up, so a splash buff counts once a removal and once more while installed; the others
+// set a value (ChangeMaxRadius) and count once
+void UpgradeBuffs(const std::map<int32_t, std::vector<Buffs::Buff>>& set, const Upgraded& u, std::vector<Buffs::Buff>& out);
 // 06-075: a weapon gated by an upgrade name is on while that upgrade is installed; ungated (empty) always on.
 // PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
 bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);

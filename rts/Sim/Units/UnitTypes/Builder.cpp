@@ -7,6 +7,8 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
+#include "Game/KT1/Core/Builders/WorkWeapons.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"   // KT1 hook: V19
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
@@ -57,6 +59,7 @@ CR_REG_METADATA(CBuilder, (
 	CR_MEMBER(curResurrect),
 	CR_MEMBER(lastResurrected),
 	CR_MEMBER(curBuild),
+	CR_MEMBER(kt1WorkOff),
 	CR_MEMBER(curCapture),
 	CR_MEMBER(curReclaim),
 	CR_MEMBER(reclaimingUnit),
@@ -633,6 +636,12 @@ void CBuilder::Update()
 		updated = updated || UpdateReclaim(fCommand);
 		updated = updated || UpdateResurrect(fCommand);
 		updated = updated || UpdateCapture(fCommand);
+	}
+
+	// KT1 hook: V19 a command unit's fitted weapons while it works
+	if (kt1WorkOff != 0 || curBuild != nullptr) {
+		const bool busy = kt1WorkOff != 0 && gs->frameNum >= kt1WorkOff && (curReclaim != nullptr || KT1::AbilitiesApi::Enhancing(id));
+		kt1WorkOff = KT1::Core::Builders::WorkOff(kt1WorkOff, gs->frameNum, GAME_SPEED / 2, curBuild != nullptr, busy);
 	}
 
 	CUnit::Update();

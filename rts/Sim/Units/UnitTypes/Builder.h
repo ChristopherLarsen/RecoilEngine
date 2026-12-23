@@ -78,6 +78,7 @@ public:
 	CFeature* curResurrect;
 	int lastResurrected;
 	CUnit* curBuild;
+	int kt1WorkOff = 0;   // KT1 hook: V19 a command unit's fitted weapons are off (Core/Builders/WorkWeapons.h); saved
 	CUnit* curCapture;
 	CSolidObject* curReclaim;
 	bool reclaimingUnit;
