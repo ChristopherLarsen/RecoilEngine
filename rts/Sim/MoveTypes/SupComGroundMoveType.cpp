@@ -620,15 +620,15 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	depthStartFrame = gs->frameNum;
 
 	// stay-in-water toggle (03-120): supcom_stay_in_water="1" and supcom_water_movedef naming a water-only move
-	// def of the primary footprint. The human default is issued at UnitFinished, using the final position.
+	// def, of its own size. PARITY (faf-re resource/blueprints/RUnitBlueprint.cpp:602-619; row MO5a): a second motion type
+	// picks its own path footprint. The human default is issued at UnitFinished, using the final position.
 	{
 		const auto stayIt = ud->customParams.find("supcom_stay_in_water");
 		const auto waterIt = ud->customParams.find("supcom_water_movedef");
 		if (stayIt != ud->customParams.end() && stayIt->second == "1"
 				&& waterIt != ud->customParams.end() && !waterIt->second.empty()) {
 			MoveDef* waterMd = moveDefHandler.GetMoveDefByName(waterIt->second);
-			if (waterMd != nullptr && waterMd->speedModClass == MoveDef::Ship && md->speedModClass == MoveDef::Hover
-					&& waterMd->xsize == md->xsize && waterMd->zsize == md->zsize) {
+			if (waterMd != nullptr && waterMd->speedModClass == MoveDef::Ship && md->speedModClass == MoveDef::Hover) {
 				amphibMoveDef = owner->moveDef;
 				waterMoveDef = waterMd;
 				stayInWaterCapable = true;
@@ -3844,7 +3844,17 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 			return false;
 
 		stayInWater = stay;
-		owner->moveDef = (stay? waterMoveDef: amphibMoveDef);
+		{
+			// the unit is as large as its move def (CGroundMoveType's constructor): off the blocking map in the old size, back in the new
+			const bool blocked = owner->IsBlocking();
+			owner->UnBlock();
+			owner->moveDef = (stay? waterMoveDef: amphibMoveDef);
+			owner->xsize = owner->moveDef->xsize;
+			owner->zsize = owner->moveDef->zsize;
+			ownerRadius = owner->moveDef->CalcFootPrintMinExteriorRadius();
+			if (blocked)
+				owner->Block();
+		}
 
 		// the old path was made with the other move def: drop it and let the move repath under the new one
 		if (pathID != 0) {
