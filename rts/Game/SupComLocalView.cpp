@@ -6,7 +6,6 @@
 #include "Game/KT1/Core/MatchObservers/Observers.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Rules/MatchObservers/MatchObserversApi.h"
-#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
@@ -122,7 +121,7 @@ void SupComLocalView::AlliedSight()
 	const bool locked = LockedView();
 	const bool revealing = !locked && !gu->spectatingFullView;
 	// an ally in view stays there: SettleFocus decides once control is settled, after the army is out
-	const bool focused = KT1::RelationsApi::FocusFirst() && gu->myTeam != gu->myPlayingTeam && teamHandler.AlliedTeams(gu->myPlayingTeam, gu->myTeam);
+	const bool focused = gu->myTeam != gu->myPlayingTeam && teamHandler.AlliedTeams(gu->myPlayingTeam, gu->myTeam);
 	if (locked && !focused) {
 		gu->myTeam = gu->myPlayingTeam;
 		gu->myAllyTeam = gu->myPlayingAllyTeam;
@@ -146,7 +145,7 @@ bool SupComLocalView::MayFocus(int team)
 		return false;
 
 	const bool running = !gs->PreSimFrame() && !gameSetup->hostDemo;
-	return KT1::Core::Relations::State::MayFocus(KT1::RelationsApi::FocusFirst(), running, gs->godMode != 0,
+	return KT1::Core::Relations::State::MayFocus(running, gs->godMode != 0,
 		team == gu->myPlayingTeam, gu->GetMyPlayer()->CanControlTeam(team));
 }
 

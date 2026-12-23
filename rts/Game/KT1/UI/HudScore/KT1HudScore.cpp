@@ -416,7 +416,7 @@ private:
 			});
 		}
 	}
-	// observers: a click on a row views that army; a live player only with cheats (UI-371), or an ally's they command (army control union)
+	// observers: a click on a row views that army; a live player only with cheats (UI-371), or an ally's they command
 	void View(int team) {
 		const auto keys = HudUnits::Keys();
 		if (std::exchange(figureClick, false) || keys.ctrl || keys.shift) return;

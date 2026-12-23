@@ -9,7 +9,6 @@
 #include "Game/Players/Player.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Core/Relations/Relations.h"
-#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
 #include "Game/Players/PlayerHandler.h"
 #include "UI/CommandColors.h"
@@ -288,9 +287,9 @@ bool CSelectedUnitsHandler::CanISelectTeam(const CPlayer* myPlayer, int teamID)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	/* The team in view: spectators cannot control it. Control of another team
-	 * comes from godmode or an ally's army; under army control `union` (KT1 hook)
+	 * comes from godmode or an ally's army; KT1 hook:
 	 * an ally's units are selected only while its army is in view. */
-	return KT1::Core::Relations::State::Selectable(KT1::RelationsApi::FocusFirst(), gu->myTeam == teamID, gu->spectatingFullSelect,
+	return KT1::Core::Relations::State::Selectable(gu->myTeam == teamID, gu->spectatingFullSelect,
 		gs->godMode != 0, myPlayer->CanControlTeam(teamID));
 }
 

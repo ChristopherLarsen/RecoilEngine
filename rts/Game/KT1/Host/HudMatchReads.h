@@ -31,7 +31,7 @@ namespace HudMatch {
 	int MyTeam();                // the army in view
 	int OwnTeam();               // the army I play, also while an ally's is in view: the sender of my messages
 	int OwnAllyTeam();
-	bool MayFocus(int team);     // army control union: my view may turn to this army
+	bool MayFocus(int team);     // my view may turn to this army: my own or an ally's I command
 	bool Focus(int team);
 	int MyAllyTeam();
 	int MyPlayer();
