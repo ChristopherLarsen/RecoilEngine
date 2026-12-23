@@ -105,20 +105,21 @@ KT1_CASE("UCAP-CORE-TRANSFER", "transfers and captures over the cap are refused;
 	KT1_CHECK(c.AllowSpawn(f.w, 5, 1));
 }
 
-KT1_CASE("UCAP-REPLACEMENT", "in-place upgrades consume only the additional cap cost of the new definition") {
+KT1_CASE("UCAP-REPLACEMENT", "PARITY:EC13 (faf-re CUnitUpgradeTask.cpp:310-313) an upgrade skips the cap, dearer or in an army above it, and is counted") {
 	Fake f;
 	Cap c;
 	c.Start({0, 1}, true, 1);
-	c.SetCost(4, 0.5f);
 	c.SetCost(6, 1.5f);
-	c.Created(1, 5, 0);
+	c.Created(1, 5, 0); c.Created(2, 5, 0); c.Created(3, 5, 0);   // three under a cap of one
 	f.w.recount = [&](int32_t t) { return c.count[t]; };
+	c.Destroyed(1);
+	KT1_CHECK(!c.AllowSpawn(f.w, 5, 0) && !c.AllowSpawn(f.w, 6, 0));
+	c.bypass = true;   // EcoFrame::Replace, round the one spawn
+	KT1_CHECK(c.AllowSpawn(f.w, 5, 0) && c.AllowSpawn(f.w, 6, 0));
+	c.Created(4, 6, 0);
+	c.bypass = false;
+	KT1_CHECK_EQ(c.Count(f.w, 0), 3.5f);
 	KT1_CHECK(!c.AllowSpawn(f.w, 5, 0));
-	KT1_CHECK(c.AllowReplacement(f.w, 5, 5, 0));
-	KT1_CHECK(c.AllowReplacement(f.w, 5, 4, 0));
-	KT1_CHECK(!c.AllowReplacement(f.w, 5, 6, 0));
-	c.strict = false;
-	KT1_CHECK(c.AllowReplacement(f.w, 5, 6, 0));
 }
 
 KT1_CASE("UCAP-CORE-GIFT-COST", "15-105: gift and cargo consume their exact total once, including in the last available slot") {
