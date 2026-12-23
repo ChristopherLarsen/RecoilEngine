@@ -3,8 +3,8 @@
 // faf-re CUnitGuardTask / CUnitFerryTask, read for reference). No engine include.
 //
 // An air transport told to guard a ferry beacon, or a transport that runs a ferry route, runs that same route: the same
-// beacon, the same end and the same riders. Its own trip state starts fresh. The beacon is shared: it goes only when the
-// last route on it ends.
+// beacon, the same end and the same riders. Its own trip state starts fresh. The beacon is the first transport's: it goes
+// with that one's order, and the helpers' routes with it (PARITY:faf-re unit/CUnitCommand.cpp:1539-1541, CUnitFerryTask.cpp:946-969).
 
 #ifndef KT1_CORE_ORDERS_FERRY_JOIN_H
 #define KT1_CORE_ORDERS_FERRY_JOIN_H
@@ -61,6 +61,7 @@ inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	r.ez = src.ez;
 	r.via = src.via;
 	r.riders = src.riders;
+	r.helper = true;
 	dst = std::move(r);
 }
 
@@ -105,6 +106,21 @@ inline UnitId FirstFerry(const State& state, UnitId marker) {
 		if (slot != DenseIndex::NONE && state.ferry[slot].active && state.ferry[slot].marker == marker) return t;
 	}
 	return NO_UNIT;
+}
+
+// MO11: the transports whose routes end because the route of `ended` did, lowest id first. A helper takes nobody with it. Ask while
+// `ended`'s route is still there.
+inline std::vector<UnitId> HelpersEnded(const State& state, UnitId ended) {
+	std::vector<UnitId> out;
+	const auto own = state.SlotOf(ended);
+	if (own == DenseIndex::NONE || !state.ferry[own].active || state.ferry[own].helper) return out;
+	for (const UnitId t : state.ferryUnits.Ids()) {
+		const auto slot = state.SlotOf(t);
+		if (t == ended || slot == DenseIndex::NONE) continue;
+		const FerryRoute& r = state.ferry[slot];
+		if (r.active && r.helper && r.marker == state.ferry[own].marker) out.push_back(t);
+	}
+	return out;
 }
 
 // A rider that has left the route cannot be picked up or stopped by the old trip again. Retire a lost

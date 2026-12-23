@@ -354,7 +354,7 @@ private:
 		const float n = Input::TeamParam(L, "frm_unplaced").value_or(0.0f);
 		if (unplaced && n > *unplaced) {
 			refusal = NoPlace(static_cast<size_t>(n - *unplaced));
-			Tell(refusal + ": sent to the point");          // PLACEHOLDER wording
+			Tell(refusal + ": no free place near");         // PLACEHOLDER wording
 		}
 		unplaced = n;
 	}

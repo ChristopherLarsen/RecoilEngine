@@ -686,9 +686,12 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 				fallback = false;
 			}
 		}
-		if (fallback) {                     // section F item 6: to the destination; the HUD tells the player
-			px = o.x;
-			pz = o.z;
+		if (fallback) {                     // section F item 6; the HUD tells the player
+			// PARITY:faf-re CAiFormationInstance.cpp:4090-4101 (MO3b): no free place within the search: the unit stays where it is. A
+			// queued order starts elsewhere later and an aircraft has no such search: those keep the destination
+			const bool stay = !fly && !o.shift;
+			px = stay ? u->pos.x : static_cast<float>(o.x);
+			pz = stay ? u->pos.z : static_cast<float>(o.z);
 			const auto& params = teamHandler.Team(u->team)->modParams;
 			const auto it = params.find("frm_unplaced");
 			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;

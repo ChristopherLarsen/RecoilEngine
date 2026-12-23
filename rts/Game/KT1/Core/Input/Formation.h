@@ -90,7 +90,7 @@ struct Decision {
 	std::vector<FormationOrder> orders;   // in the order to give them
 	std::optional<F::Plan> plan;
 	bool travel = false;
-	std::vector<int> dropped;             // neither its place nor the point is ground it can stand on: left out
+	std::vector<int> dropped;             // a lone unit that cannot stand at the point: left out
 };
 
 template<class CanStand>                  // canStand(unit, x, z)
@@ -144,30 +144,21 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		std::sort(plan.slots.begin(), plan.slots.end(), [](const F::Slot& a, const F::Slot& b) { return a.id < b.id; });
 	};
 	// MO3b: the front rank is at the press, for a click as for a formation move (PARITY:faf-re CAiFormationInstance.cpp:3059-3060, 3225-3270).
-	// A unit whose slot is blocked stays in the block: the rule finds it the nearest free cell (4052-4101)
-	for (;;) {                            // until every unit can go
-		plan = {};
-		F::PlanOrder o;
-		o.x = d.press.x;
-		o.z = d.press.z;
-		o.fx = fx;
-		o.fz = fz;
-		o.kind = static_cast<float>(kind);
-		o.mu = HudKit::ELMOS_PER_MU;
-		layout(o);
-		std::vector<int> bad;
-		for (const auto& s: plan.slots) if (!canStand(s.id, s.x, s.z) && !canStand(s.id, d.press.x, d.press.z)) bad.push_back(s.id);
-		if (bad.empty()) break;
-		std::erase_if(mobile, [&](const F::Member& m) { return std::find(bad.begin(), bad.end(), m.id) != bad.end(); });
-		out.dropped.insert(out.dropped.end(), bad.begin(), bad.end());
-	}
+	// No unit is left out: one whose slot is blocked goes to the nearest free cell, which the rule finds (4052-4101)
+	F::PlanOrder o;
+	o.x = d.press.x;
+	o.z = d.press.z;
+	o.fx = fx;
+	o.fz = fz;
+	o.kind = static_cast<float>(kind);
+	o.mu = HudKit::ELMOS_PER_MU;
+	layout(o);
 	std::vector<int> ids;
 	for (const auto& s: plan.slots) ids.push_back(s.id);
 	// DS-000095: the order's point is the press, as the original's command target; the lines, the marker and a patrol use
 	// it.
 	std::vector<float> params{d.press.x, d.press.y, d.press.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)};
 	order(ids, CMD_FORMATION, params);
-	std::sort(out.dropped.begin(), out.dropped.end());
 	order(fixed, d.order, dest);          // rally (structures)
 	out.plan = std::move(plan);
 	return out;

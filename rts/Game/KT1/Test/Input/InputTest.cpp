@@ -830,7 +830,7 @@ KT1_CASE("INPUT-RINGS-MERGE", "PARITY (the original's range renderer): a layer's
 	KT1_CHECK(LayerEdges(big).size() < 200);
 }
 
-KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); carried units are left out, a unit with no place is dropped") {
+KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); carried units are left out, a unit with no place stays in the order") {
 	std::vector<FormationUnit> units(3);
 	for (int i = 0; i < 3; ++i) {
 		units[i].member.id = 3 - i;
@@ -841,10 +841,11 @@ KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); car
 	d.press = {10, 0, 20};
 	d.order = 10;
 	const auto out = Decide(d, units, [](int unit, float, float) { return unit != 2; }, {});
-	// two mobile units: a formation; unit 2 has no place and cannot stand at the point; unit 1 alone goes to the point
-	KT1_CHECK(out.orders.size() == 1 && out.orders[0].units == std::vector<int>{1} && out.orders[0].cmd == CMD_FORMATION);
+	// two mobile units: a formation. Unit 2 cannot stand in its place: MO3b, the rule finds it the nearest free one
+	// (PARITY:faf-re ai/CAiFormationInstance.cpp:4052-4101)
+	KT1_CHECK(out.orders.size() == 1 && out.orders[0].units == (std::vector<int>{1, 2}) && out.orders[0].cmd == CMD_FORMATION);
 	KT1_CHECK(out.orders[0].params.size() == 8 && Near(out.orders[0].params[0], 10) && Near(out.orders[0].params[2], 20));
-	KT1_CHECK(out.orders[0].params[6] == 0.0f && out.orders[0].params[7] == 10.0f && out.dropped == std::vector<int>{2} && out.plan);
+	KT1_CHECK(out.orders[0].params[6] == 0.0f && out.orders[0].params[7] == 10.0f && out.dropped.empty() && out.plan);
 	units[0].transported = false;
 	const auto one = Decide(d, {units[1]}, [](int, float, float) { return true; }, {});   // one unit: the plain order at the point
 	KT1_CHECK(one.orders.size() == 1 && one.orders[0].cmd == 10 && one.orders[0].params == (std::vector<float>{10, 0, 20}) && !one.plan);
