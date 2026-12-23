@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 march cost (KT1CrowdFast 8): the give-way look with the step's own copy of the quad lists (Core/Move/CrossField.h) gives
+// KT1 march cost (kt1crowdfast 8): the give-way look with the step's own copy of the quad lists (Core/Move/CrossField.h) gives
 // each unit the cap and the unit to give way to that the plain query gives, in crowds that march, cross, meet and mix, while
 // scripts stop, start, turn and move units between two updates, a skidding unit pushes others, and an arriving builder sends units
 // off its site. The functions are the engine's own, cut from its files at build time, those that start, stop, move and push a unit
 // among them; the units, the quad field and the priority facts around them are small ones. Not covered: the engine's other writers
-// (each calls CrowdTouch or counts crowdOutside; KT1CrowdFast 15 in the game logs a difference).
+// (each calls CrowdTouch or counts crowdOutside; kt1crowdfast 15 in the game logs a difference).
 
 #include "CrowdShim.h"
 
@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/CrossField.h"
 #include "Game/KT1/Core/Move/Priority.h"
+#include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 
@@ -35,10 +36,6 @@ struct GlobalSynced {
 };
 GlobalSynced globalSynced;
 GlobalSynced* gs = &globalSynced;
-
-struct ConfigHandler { int GetInt(const char*) { return 0xff; } };
-ConfigHandler configHandlerObject;
-ConfigHandler* configHandler = &configHandlerObject;
 
 int crowdFast = 0;
 int CrowdFast() { return crowdFast; }

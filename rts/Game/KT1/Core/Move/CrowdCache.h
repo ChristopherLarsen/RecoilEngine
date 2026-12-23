@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 crowd step cost: two copies that change no result (config KT1CrowdFast). Engine-free.
+// KT1 crowd step cost: two copies that change no result (match option kt1crowdfast). Engine-free.
 
 #ifndef KT1_CORE_MOVE_CROWD_CACHE_H
 #define KT1_CORE_MOVE_CROWD_CACHE_H

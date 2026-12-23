@@ -41,6 +41,13 @@ namespace SupComHalfRate {
 	void Prepare(int maxUnits);
 	bool PlanSkipNow(int id);   // supcomPlanSkip as PlanOffTick set it this frame
 	bool AsleepNow(int id);     // supcomSleep as PlanOffTick set it this frame
+	/// Idle skips (2026-12-23): serial steps that would leave a standing unit as it is, found out in the parallel pass before them
+	/// and kept as this frame's bits. The same result on the same tick, not a longer sleep: exact reuse (SupComExactVerify.h).
+	/// Mod options supcomidleheading and supcomidleprecollision, default on.
+	void MarkHeadingSettled(int id);      // plan pass: the main heading step would change nothing
+	bool HeadingSettledNow(int id);
+	void MarkPreQuiet(CUnit* u);          // position pass: SkipGround and the pre-collision step would change nothing
+	bool PreQuietNow(int id);             // then TallySleep's count is all that is left to do
 	/// a unit is deleted (CUnitHandler::DeleteUnit): its id's bits are cleared, so a unit given the id later never reads them
 	void Forget(int id);
 	void TallySleep();          // SkipGround's count for a sleeping unit ([HALFRATE] lines)
