@@ -4408,6 +4408,7 @@ bool CSupComGroundMoveType::Update()
 	if ((gqHeld && gqAhead) || WaitsForOpposed() || owner->kt1MotionLock) {   // nor is one that its script holds still
 		numIdlingUpdates = 0;
 		numIdlingSlowUpdates = 0;
+		stillFrames = 0;
 	}
 	SupComMoveTimers::Section st(SupComMoveTimers::GYield);
 	KT1::StepCosts::Slice yieldTimer(KT1::StepCosts::Yield,KT1::StepCosts::Sample(gs->frameNum,owner->id));
