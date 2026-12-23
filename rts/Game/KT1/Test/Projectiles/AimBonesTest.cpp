@@ -36,3 +36,22 @@ KT1_CASE("AIM-BONES-PICK", "06-072: the draw spreads over every suiting piece; n
 	KT1_CHECK_EQ(PickAimPiece(ys, true, 7u), -1);
 	KT1_CHECK_EQ(PickAimPiece(std::span<const float>{}, false, 3u), -1);
 }
+
+KT1_CASE("AIM-BONES-POINT", "V18: \"@x;y;z\" is a point by shares of the model's extent; anything else is a piece name") {
+	float f[3];
+	KT1_CHECK(ParseAimPoint("@0;0.85;-1", f));
+	KT1_CHECK(f[0] == 0.0f && f[1] == 0.85f && f[2] == -1.0f);
+	for (const char* bad : {"turret1", "", "@", "@1;2", "@0;0;0;0", "@0;x;0", "@0;1.5;0", "@0;0.5;0 ", "@nan;0;0"})
+		KT1_CHECK(!ParseAimPoint(bad, f));
+	const auto v = SplitAimPieces("turret1, @0;0.5;0, @-0.5;0.5;0");
+	KT1_CHECK_EQ(v.size(), size_t(3));
+	KT1_CHECK(v[1] == "@0;0.5;0" && ParseAimPoint(v[2], f));
+}
+
+KT1_CASE("AIM-BONES-AXIS", "V18: a share is taken on its own side of the origin, so a point below it stays below") {
+	KT1_CHECK_EQ(AimPointAxis(0.5f, -4.0f, 10.0f), 5.0f);
+	KT1_CHECK_EQ(AimPointAxis(-0.5f, -4.0f, 10.0f), -2.0f);
+	KT1_CHECK_EQ(AimPointAxis(0.0f, -4.0f, 10.0f), 0.0f);
+	const std::array<float, 2> ys{ AimPointAxis(0.5f, -4.0f, 10.0f), AimPointAxis(-0.5f, -4.0f, 10.0f) };
+	KT1_CHECK_EQ(PickAimPiece(ys, true, 0u), 1);
+}

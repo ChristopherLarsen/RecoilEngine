@@ -1,7 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 aim points on live weapons (port 06-072; rule in Core/Projectiles/AimBones.h). Header-only adapter for Weapon.cpp.
-// The weapon's chosen piece (a model piece index, -1: none) is saved in CWeapon::kt1AimPiece. The names
-// come from the unit def; nothing is kept between matches.
+// The weapon's choice is saved in CWeapon::kt1AimPiece: a model piece index, -1 for none, or -2-i for entry i of
+// the target def's list when that entry is a "@x;y;z" point. The entries come from the unit def; nothing is kept
+// between matches.
 
 #ifndef KT1_RULES_AIMBONES_AIMBONES_APPLY_H
 #define KT1_RULES_AIMBONES_AIMBONES_APPLY_H
@@ -18,38 +19,53 @@
 
 namespace KT1::Rules::AimBones {
 
-// the model piece indices a unit's def lists in customParams.target_pieces (empty: no list or no such pieces)
-inline std::vector<int> Pieces(const CUnit& u) {
-	std::vector<int> out;
-	if (u.model == nullptr) return out;
-	for (const std::string& n : u.unitDef->kt1AimPieces) {
-		const size_t i = u.model->FindPieceOffset(n);
-		if (i != size_t(-1)) out.push_back(static_cast<int>(i));
+// the world position of a choice (a piece index, or -2-i for the point in entry i); false: none
+inline bool ChoicePos(const CUnit& u, int choice, float3& out) {
+	if (u.model == nullptr || u.unitDef == nullptr || choice == -1) return false;
+	if (choice >= 0) {
+		if (!u.localModel.HasPiece(choice)) return false;
+		out = u.GetObjectSpacePos(u.localModel.GetRawPiecePos(choice));
+		return true;
 	}
-	return out;
+	const int i = -2 - choice;
+	float f[3];
+	if (i >= static_cast<int>(u.unitDef->kt1AimPieces.size()) || !Core::Projectiles::ParseAimPoint(u.unitDef->kt1AimPieces[i], f)) return false;
+	using Core::Projectiles::AimPointAxis;
+	const S3DModel& m = *u.model;
+	out = u.GetObjectSpacePos(float3(AimPointAxis(f[0], m.mins.x, m.maxs.x), AimPointAxis(f[1], m.mins.y, m.maxs.y), AimPointAxis(f[2], m.mins.z, m.maxs.z)));
+	return true;
 }
 
-inline float3 PieceWorldPos(const CUnit& u, int piece) {
-	return u.GetObjectSpacePos(u.localModel.GetRawPiecePos(piece));
-}
-
-// one aim cycle: draw the piece to aim at on this target, or -1 for the stock aim point. Draws from the synced RNG
-// only when the target lists pieces.
+// one aim cycle: draw what to aim at on this target, or -1 for the stock aim point. Draws from the synced RNG only
+// when the target lists entries the model has.
 inline int Pick(const CUnit* target, const WeaponDef& wd) {
-	if (target == nullptr || target->unitDef == nullptr) return -1;
-	const std::vector<int> ps = Pieces(*target);
-	if (ps.empty()) return -1;
+	if (target == nullptr || target->unitDef == nullptr || target->model == nullptr) return -1;
+	std::vector<int> choices;
 	std::vector<float> ys;
-	ys.reserve(ps.size());
-	for (int p : ps) ys.push_back(target->localModel.HasPiece(p) ? PieceWorldPos(*target, p).y : 0.0f);
+	float f[3];
+	float3 pos;
+	for (int i = 0; i < static_cast<int>(target->unitDef->kt1AimPieces.size()); ++i) {
+		const std::string& n = target->unitDef->kt1AimPieces[i];
+		int choice = -2 - i;
+		if (!Core::Projectiles::ParseAimPoint(n, f)) {
+			const size_t p = target->model->FindPieceOffset(n);
+			if (p == size_t(-1)) continue;
+			choice = static_cast<int>(p);
+		}
+		if (!ChoicePos(*target, choice, pos)) continue;
+		choices.push_back(choice);
+		ys.push_back(pos.y);
+	}
+	if (choices.empty()) return -1;
 	const int k = Core::Projectiles::PickAimPiece(ys, wd.waterweapon, gsRNG.NextInt());
-	return (k < 0) ? -1 : ps[k];
+	return (k < 0) ? -1 : choices[k];
 }
 
-// the shift from the target's stock aim point to the chosen piece (zero without one)
-inline float3 Offset(const CUnit* target, int piece) {
-	if (piece < 0 || target == nullptr || !target->localModel.HasPiece(piece)) return ZeroVector;
-	return PieceWorldPos(*target, piece) - target->aimPos;
+// the shift from the target's stock aim point to the choice (zero without one)
+inline float3 Offset(const CUnit* target, int choice) {
+	float3 pos;
+	if (target == nullptr || !ChoicePos(*target, choice, pos)) return ZeroVector;
+	return pos - target->aimPos;
 }
 
 } // namespace KT1::Rules::AimBones
