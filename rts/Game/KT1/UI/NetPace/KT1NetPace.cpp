@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: NetPace, the interim multiplayer pace (NEW-ENGINE-PLAN Phase 1, F4): while two or more players are in the match
+// KT1 interface system: NetPace. It acts only where a config sets SpeedControl 1 or 2: the default, 3 (rr-speed-limit), paces
+// alone and with others, and this system leaves it. Formerly the interim multiplayer pace (NEW-ENGINE-PLAN Phase 1, F4): while two or more players are in the match
 // the host's server paces the game by the most loaded client instead of the median, through the engine's "speedcontrol" action (it acts
 // only on the machine that runs the server), so nothing is written to the player's settings. Mod option speedcontrol_host=0 turns it off.
 //

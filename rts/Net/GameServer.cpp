@@ -11,6 +11,9 @@
 
 #include "GameServer.h"
 
+// KT1 lint: allow stock-includes-kt1 the server holds the pace rule
+#include "Game/KT1/Core/HudSession/PaceRule.h"
+
 #include "GameParticipant.h"
 #include "GameSkirmishAI.h"
 #include "AutohostInterface.h"
@@ -73,8 +76,8 @@ using netcode::RawPacket;
 
 CONFIG(int, AutohostPort).defaultValue(0).description("Which port should the engine listen on for Autohost interfact connections.");
 CONFIG(int, ServerSleepTime).defaultValue(5).description("Number of milliseconds to sleep per tick for the server thread. Lower values have marginally higher CPU load, while high values can introduce additional latency.");
-CONFIG(int, SpeedControl).defaultValue(1).minimumValue(1).maximumValue(3)
-	.description("Sets how server adjusts speed according to player's load (CPU), 1: use average, 2: use highest, 3: KT1 pace from the largest client frame lag");
+CONFIG(int, SpeedControl).defaultValue(3).minimumValue(1).maximumValue(3)
+	.description("Sets how server adjusts speed according to player's load (CPU), 1: use average, 2: use highest, 3: KT1, slow only for a client that falls behind, to the rate it achieves");
 // KT1 pace rule (SpeedControl 3). Times in seconds.
 CONFIG(float, PaceLagLowS).defaultValue(0.25f).minimumValue(0.05f).description("KT1 pace: client lag above its network baseline, in seconds, at which the server starts to slow the game");
 CONFIG(float, PaceHeadroom).defaultValue(0.95f).minimumValue(0.5f).maximumValue(1.0f).description("KT1 pace: share of the slowest client's measured step rate that the server targets");
@@ -1031,12 +1034,12 @@ bool CGameServer::PaceCountsPlayer(const GameParticipant& p) const
 	return (p.isLocal || (demoReader ? !p.isFromDemo : !p.spectator));
 }
 
-// KT1 pace rule (SpeedControl 3; NEW-ENGINE-PLAN Phase 2 item 3). Game speed follows the client furthest behind:
+// KT1 pace rule (SpeedControl 3, the default; rr-speed-limit). The match runs at the user's speed until a client cannot keep up:
 // - a counted client's lag is serverFrameNum - lastFrameResponse, in seconds, less its network baseline (the lowest lag
 //   seen, rising slowly so a worse link becomes the new baseline);
 // - each client's achieved step rate over the last interval is measured from its frame responses;
-// - when a client's excess lag is above PaceLagLowS, the target is the slowest such client's rate times PaceHeadroom, less
-//   a term that drains its backlog over one interval; otherwise the target is the user's speed;
+// - KT1::Core::HudSession::PaceTarget takes the slowest rate among clients more than PaceLagLowS behind, and lets the speed
+//   rise no further than the busiest client's reported load allows; no drawing reserve and no load target;
 // - the existing averaging with the current speed (one LagProtection interval, 2 s) smooths the change.
 // Lost time is never repaid (SIM-RATE-002 v4 R3, R8): CreateNewFrame keeps its 200 ms elapsed cap and makes no frame while a
 // client is a second behind (KT1StalledPlayer), so after a hold a capped burst runs (R4).
@@ -1046,8 +1049,9 @@ void CGameServer::PaceFromFrameLag()
 	const float dtS = (!spring_istime(paceLastTick))? 0.0f: (now - paceLastTick).toSecsf();
 	paceLastTick = now;
 
+	std::vector<KT1::Core::HudSession::PaceClient> clients;
+	clients.reserve(players.size());
 	float worstExcessS = 0.0f;
-	float slowRate = userSpeedFactor; // game-speed units: 1.0 = GAME_SPEED steps per wall second
 	int worstId = -1;
 
 	for (GameParticipant& p: players) {
@@ -1061,37 +1065,23 @@ void CGameServer::PaceFromFrameLag()
 		const float lagS = (serverFrameNum - resp) / float(GAME_SPEED);
 		p.paceBaselineLagS = std::min(lagS, p.paceBaselineLagS + PACE_BASELINE_RISE_S_PER_S * dtS);
 		const float excessS = std::max(0.0f, lagS - p.paceBaselineLagS);
+		const float rate = (dtS > 0.0f && prevResp > 0)? (resp - prevResp) / (dtS * GAME_SPEED): -1.0f;
+		clients.push_back({excessS, rate, p.cpuUsage});
 
-		if (excessS <= paceLagLowS)
-			continue;
-
-		if (excessS > worstExcessS) {
+		if (excessS > paceLagLowS && excessS > worstExcessS) {
 			worstExcessS = excessS;
 			worstId = p.id;
-		}
-		if (dtS > 0.0f && prevResp > 0) {
-			const float rate = (resp - prevResp) / (dtS * GAME_SPEED);
-			const float drain = (excessS - paceLagLowS) / std::max(dtS, 0.5f);
-			slowRate = std::min(slowRate, rate * paceHeadroom - drain);
 		}
 	}
 
 	if (isPaused)
 		return;
 
-	float newSpeed = (worstId < 0)? userSpeedFactor: slowRate;
-	newSpeed = std::clamp(newSpeed, 0.1f, userSpeedFactor);
-	newSpeed = (newSpeed + internalSpeed) * 0.5f;
+	const float target = KT1::Core::HudSession::PaceTarget(clients, userSpeedFactor, internalSpeed, paceLagLowS, paceHeadroom, dtS);
+	const float newSpeed = (target + internalSpeed) * 0.5f;
 
-#ifndef DEDICATED
-	// the host's own cap, as in the CPU modes
-	const float invSimDrawFract = 1.0f - globalConfig.minSimDrawBalance;
-	const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime) * invSimDrawFract;
-	const float maxNewSpeed = std::max(0.1f, ((maxSimFrameRate / GAME_SPEED) + internalSpeed) * 0.5f);
-	newSpeed = std::clamp(newSpeed, 0.1f, maxNewSpeed);
-#endif
-
-	LOG("[GameServer::%s] worstExcessLag=%.3fs player=%d slowRate=%.3f speed %.3f -> %.3f", __func__, worstExcessS, worstId, slowRate, internalSpeed, newSpeed);
+	if (std::abs(newSpeed - internalSpeed) > 0.01f)
+		LOG("[GameServer::%s] worstExcessLag=%.3fs player=%d target=%.3f speed %.3f -> %.3f", __func__, worstExcessS, worstId, target, internalSpeed, newSpeed);
 
 	if (newSpeed != internalSpeed)
 		InternalSpeedChange(newSpeed);
@@ -3005,7 +2995,7 @@ std::string CGameServer::SpeedControlToString(int speedCtrl)
 	} else if (speedCtrl == 1) {
 		desc = "Average CPU";
 	} else if (speedCtrl == 3) {
-		desc = "KT1 frame lag";
+		desc = "KT1 keep up";
 	}
 	return desc;
 }
