@@ -344,7 +344,7 @@ void CWeaponProjectile::Collision(CWeapon* weapon)
 		impactDir = targetPos - startPos;
 	}
 
-	// KT1 hook: pr-combat-03, on a shield, or shot down by the weapon: no miss
+	// KT1 hook: pr-combat-03, on an engine shield, or shot down by the weapon: no miss
 	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())
 		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, KT1::Core::Targeting::SHOT_STOPPED, gs->frameNum);
 	Explode(nullptr, nullptr, weapon, impactPos, impactDir);

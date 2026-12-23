@@ -41,6 +41,7 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
+#include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: a shot on a personal shield is no miss
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -1007,9 +1008,12 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	Gun* g = const_cast<Gun*>(GunOf(owner, n0));
 	const CUnit* u = U(owner);
 	if (g == nullptr || u == nullptr) return;
+	// a raised personal shield stops the shot, not the unit behind it (a dome does it in the shield rule, ShieldsWorld.cpp DeleteShot)
+	if (hit >= 0 && KT1::ShieldsApi::PersonalHealth(hit) > 0.0f) hit = KT1::Core::Targeting::SHOT_STOPPED;
 	if (KT1::Core::Targeting::ClearsMisses(hit, g->target)) { g->misses = 0; return; }
-	// An ordered target in reach is not g->target (Visit, `over`), so its misses count for nothing and the unit stays on it.
-	// PARITY:faf-re unit/tasks/CAcquireTargetTask.cpp:767-777: the first weapon of a standing mobile unit never gets past the sixth miss there
+	// An ordered target in reach is not g->target (Visit, `over`), so its misses are not counted and no gun gives it up.
+	// PARITY:faf-re unit/tasks/CAcquireTargetTask.cpp:767-777 for the first weapon of a standing mobile unit, which never gets past the
+	// sixth miss there. Any other gun reaches the eleventh in the original (786-798)
 	const CUnit* t = U(g->target);
 	if (t == nullptr || t->unitDef->canfly || u->speed.SqLength() > STILL_SQ || t->speed.SqLength() > STILL_SQ) return;
 	if (!KT1::Core::Targeting::CountMiss(g->misses)) return;
