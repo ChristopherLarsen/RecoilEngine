@@ -196,7 +196,9 @@ void CKT1UnitScript::LayerPose(int role, bool moves) {
 	if (!l.live) {
 		std::vector<float> off;
 		if (l.posed)
-			for (const CP::Track& t : clip.tracks) off.push_back(now(t) - LayerBase(role, t) - UA::AraCommander::Sample(t.keys, l.time));
+			for (const CP::Track& t : clip.tracks) off.push_back(now(t) - LayerBase(role, t));
+		CP::NearerAngles(clip, l.time, off);
+		for (size_t i = 0; i < off.size(); ++i) off[i] -= UA::AraCommander::Sample(clip.tracks[i].keys, l.time);
 		LC::Take(l, clip, std::move(off));
 	} else {
 		l.age += STEP;

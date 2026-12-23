@@ -89,7 +89,31 @@ inline void Start(Head& h, Role role) { h = {}; h.role = role; }
 // a clip that takes over from any pose: `now` is the pieces' offsets, one a track in the clip's order. What each one stands off the
 // clip's first key is carried into the clip, a turn the short way round.
 constexpr float BLEND_S = 0.3f;   // DESIGN: the pose it took over fades into the clip over this time, so that nothing jumps
-inline void StartFrom(Head& h, Role role, const Clip& clip, const std::vector<float>& now) {
+inline float Wrapped(float degrees) { return degrees - 360.0f * std::floor(degrees / 360.0f + 0.5f); }   // DESIGN: degrees, half a circle either way
+// One orientation has two sets of the engine's angles (the model turns about z, then x, then y): (x, y, z) and (180 - x, y + 180, z + 180). A
+// clip's exporter may give either, and a fade between them would swing the piece right round. `now` holds the tracks' values; a piece
+// that all three turns move takes the set nearer to the clip's own at `time`.
+inline void NearerAngles(const Clip& clip, float time, std::vector<float>& now) {
+	constexpr size_t AXES = 3;
+	constexpr float HALF = 180.0f;   // DESIGN: degrees
+	for (size_t i = 0; i < clip.tracks.size() && i < now.size(); ++i) {
+		if (!clip.tracks[i].turn || clip.tracks[i].axis != 0) continue;
+		size_t at[AXES] = {i, now.size(), now.size()};
+		for (size_t k = 0; k < clip.tracks.size() && k < now.size(); ++k)
+			if (clip.tracks[k].turn && clip.tracks[k].piece == clip.tracks[i].piece) at[clip.tracks[k].axis] = k;
+		if (at[1] == now.size() || at[2] == now.size()) continue;
+		const float other[AXES] = {HALF - now[at[0]], now[at[1]] + HALF, now[at[2]] + HALF};
+		float asIs = 0, turned = 0;
+		for (size_t a = 0; a < AXES; ++a) {
+			const float want = AraCommander::Sample(clip.tracks[at[a]].keys, time);
+			asIs += std::fabs(Wrapped(now[at[a]] - want));
+			turned += std::fabs(Wrapped(other[a] - want));
+		}
+		if (turned < asIs) for (size_t a = 0; a < AXES; ++a) now[at[a]] = other[a];
+	}
+}
+inline void StartFrom(Head& h, Role role, const Clip& clip, std::vector<float> now) {
+	NearerAngles(clip, 0.0f, now);
 	constexpr float CIRCLE = 360.0f;
 	Start(h, role);
 	h.from.assign(clip.tracks.size(), 0.0f);
