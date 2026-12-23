@@ -266,10 +266,10 @@ private:
 		s.ctrl = keys.ctrl;
 		if (active && *active > 0) return Armed(s, *active, kind, id);
 		if (active) return;
-		s.altFight = keys.alt && !keys.ctrl && AltMove(m.x, m.y);
 		s.hover = unit || kind == I::HoverKind::Contact;
 		const bool enemy = s.hover && !M::FullView() && !(unit && Input::Allied(id));
 		const auto smart = Input::DefaultCommand();
+		s.altFight = keys.alt && I::AltCursor(keys.alt, keys.ctrl, !M::Selection().empty(), !smart, AltMove(m.x, m.y));
 		s.move = smart == Input::MOVE;
 		s.hostile = enemy && smart == Input::ATTACK;
 		if (s.hostile) s.valid = Valid(Input::ATTACK, -1, kind, id);

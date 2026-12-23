@@ -12,6 +12,7 @@ void Defeated(int32_t team, const std::vector<int32_t>& left);   // R6: its cap 
 bool AllowSpawn(int def, int team);   // true while the rule is off; a refusal logs the gadget's line
 bool AllowBuild(int def, int team);  // silent: true while the rule is off; false when a counted unit would pass the cap (02-074)
 bool FitsTransfer(int from, int to, const std::vector<int32_t>& defs);   // MCH-004: total blueprint cost, including cargo
+void TransferRefused(int to);         // FitsTransfer said no to a transfer being carried out: the receiving army hears it
 bool AtCap(int team, int extra);      // GG.Mch.Cap.AtCap; false while the rule is off
 bool Use(int team, float& used, float& limit);   // cap cost used and the army's cap; false: the rule is off or the army has no cap
 void Bypass(bool on);                // GG.Mch.Cap.Bypass

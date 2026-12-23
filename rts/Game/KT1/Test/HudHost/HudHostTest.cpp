@@ -34,6 +34,12 @@ KT1_CASE("HUDHOST-LAYOUT-PRESET", "scale presets do not collide with the panel a
 	KT1_CHECK(!LayoutPreset("c") && !LayoutPreset("a"));
 }
 
+KT1_CASE("HUDHOST-LAYOUT-KEYS", "UI7: the layout keys step through every preset and wrap, both ways") {
+	KT1_CHECK(NextPreset("classic", 1) == "compact" && NextPreset("compact", 1) == "large" && NextPreset("large", 1) == "classic");
+	KT1_CHECK(NextPreset("classic", -1) == "large" && NextPreset("large", -1) == "compact" && NextPreset("compact", -1) == "classic");
+	KT1_CHECK(NextPreset("", 1) == "compact" && LayoutPreset(NextPreset("", -1)));   // none chosen: from the classic one
+}
+
 KT1_CASE("HUDHOST-NEED-HEIGHT", "the floor until the economy panel is measured, then the stack") {
 	const ScaleBudget b;
 	KT1_CHECK_EQ(NeedHeight(b, -1), 720.0f);

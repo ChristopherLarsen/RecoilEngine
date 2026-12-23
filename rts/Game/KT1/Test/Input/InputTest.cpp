@@ -182,6 +182,20 @@ KT1_CASE("CUR-OPEN-GROUND", "nothing armed: a move shows the plain pointer, Alt 
 	KT1_CHECK(PickCursor(s).empty());        // Move armed: the engine's move cursor
 }
 
+KT1_CASE("CUR-ALT-NO-ORDER", "UI2a: Alt shows the attack cursor also where the right button gives no order (lua.nx2 worldview.lua:378-405)") {
+	KT1_CHECK(AltCursor(true, false, true, true, false));    // units selected, no order there
+	KT1_CHECK(AltCursor(true, false, true, false, true));    // open ground
+	KT1_CHECK(!AltCursor(true, false, false, true, false));  // nothing selected
+	KT1_CHECK(!AltCursor(false, false, true, true, true) && !AltCursor(true, true, true, true, true));
+	KT1_CHECK(!AltCursor(true, false, true, false, false));  // another order there keeps its own cursor
+	CursorFacts s;
+	s.alt = true;
+	s.altFight = AltCursor(true, false, true, true, false);
+	KT1_CHECK(PickCursor(s) == "Attack");
+	s.alt = s.altFight = false;
+	KT1_CHECK(PickCursor(s).empty());
+}
+
 KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is attack-move over units, wrecks and an armed order, which comes back after") {
 	KT1_CHECK(ForcedFight(true, true, false, true));
 	KT1_CHECK(!ForcedFight(false, true, false, true) && !ForcedFight(true, false, false, true));

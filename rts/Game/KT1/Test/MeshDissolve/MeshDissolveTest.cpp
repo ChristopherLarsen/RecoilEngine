@@ -107,7 +107,7 @@ KT1_CASE("ZOOM-THRESHOLDS-WIDTH", "CAM-003: icons, health bars and models switch
 	const IL::HudOptions shown{.bars = true};
 	constexpr float ELMOS = 8.0f, MODEL = 235.0f, DEG = 3.14159265f / 180.0f;   // elmos in a map unit; a T1 bot's cut-off
 	KT1_CHECK_EQ(icons.view.switch_zoom, 130.0f);
-	KT1_CHECK_EQ(bars.hide_zoom, 198.0f * ELMOS);
+	KT1_CHECK_EQ(bars.hide_zoom, 200.0f * ELMOS);   // PARITY:BAR-LOD faf-re sim/CWldSession.cpp:735
 	for (const float fov : {50.0f, 60.0f, 62.4f, 65.0f, 75.0f}) {
 		// a camera that shows `width` map units at the focus, straight above the origin
 		const auto view = [fov](float width) { return In::CameraZoom{width * ELMOS, fov}; };
@@ -117,7 +117,7 @@ KT1_CASE("ZOOM-THRESHOLDS-WIDTH", "CAM-003: icons, health bars and models switch
 			return Alpha(WidthAt(WidthRowOf(eye, down, std::tan(fov * 0.5f * DEG)), 0, 0, 0), MODEL, 0.0f);
 		};
 		KT1_CHECK(measure(129.0f) / ELMOS < icons.view.switch_zoom && measure(131.0f) / ELMOS > icons.view.switch_zoom);
-		KT1_CHECK(UB::BarsShown(bars, shown, measure(197.0f), 1.0f) && !UB::BarsShown(bars, shown, measure(199.0f), 1.0f));
+		KT1_CHECK(UB::BarsShown(bars, shown, measure(199.0f), 1.0f) && !UB::BarsShown(bars, shown, measure(201.0f), 1.0f));
 		KT1_CHECK(model(234.0f) == 1.0f && model(236.0f) == 0.0f);
 		// the view's measure and a unit's own agree at the focus, so nothing is corrected twice
 		KT1_CHECK(std::fabs(measure(MODEL) / ELMOS - MODEL) < 0.05f);
@@ -150,7 +150,7 @@ struct Picture {
 };
 }
 
-KT1_CASE("ZOOM-THRESHOLDS-SEEN", "CAM-003: icons come at 130 and bars go at 198 of the width measured in the picture, at every fov, aspect and scale") {
+KT1_CASE("ZOOM-THRESHOLDS-SEEN", "CAM-003: icons come at 130 and bars go at 200 of the width measured in the picture, at every fov, aspect and scale") {
 	namespace In = KT1::Core::Input;
 	namespace IL = KT1::Core::IconLexicon;
 	namespace UB = KT1::Core::UnitBars;
@@ -187,8 +187,8 @@ KT1_CASE("ZOOM-THRESHOLDS-SEEN", "CAM-003: icons come at 130 and bars go at 198 
 				};
 				const auto bar = [&](float width) { return UB::BarsShown(bars, options, told(width), 1.0f); };
 				KT1_CHECK(!icon(129.5f) && icon(130.5f) && !icon(129.5f));   // and back in
-				KT1_CHECK(bar(197.5f) && !bar(198.5f) && bar(197.5f));
-				KT1_CHECK(bar(130.5f) && icon(198.5f));                      // between them both show
+				KT1_CHECK(bar(199.5f) && !bar(200.5f) && bar(199.5f));
+				KT1_CHECK(bar(130.5f) && icon(199.5f));                      // between them both show
 			}
 		}
 	}

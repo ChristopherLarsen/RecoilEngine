@@ -22,6 +22,8 @@ public:
 	void Back();
 	void OutsideRead();                 // the option rows are there
 	void Over(const std::vector<int>& winners, int playedSide, bool dead);
+	bool InfoOpen() const { return infoOpen; }
+	void ToggleInfo();                  // the match info by its key
 	void Out();                         // my army is defeated and the match goes on
 	bool CanSave() const;
 	bool CanLoad() const;
@@ -57,6 +59,7 @@ private:
 	std::string page;                   // the page that is up, empty: none
 	bool menuReturn = false;            // it was opened from the menu: Back reopens it
 	bool wantOptions = false;
+	bool infoOpen = false;
 	bool ended = false;
 	bool finalResults = false;          // the score screen is the match's last page: leaving it leaves the match
 	std::string outcome = "unknown";

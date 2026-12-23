@@ -7,11 +7,13 @@
 
 #include "UnitCapWorld.h"
 #include "UnitCapApi.h"
+#include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
@@ -142,7 +144,10 @@ public:
 		}
 		else if (callin == "AllowUnitTransfer") {
 			const bool allow = cap.AllowTransfer(world, I(1), I(ARG_4), I(ARG_3));
-			if (!allow) LOG("[MCH] transfer of unit %d to army %d refused: unit cap", I(0), I(ARG_4));
+			if (!allow) {
+				LOG("[MCH] transfer of unit %d to army %d refused: unit cap", I(0), I(ARG_4));
+				DisplayEvents::Send(Core::Orders::TransferRefused{I(ARG_4)});
+			}
 			lua_pushboolean(L, allow);
 			return 1;
 		}
@@ -466,6 +471,7 @@ bool FitsTransfer(int from, int to, const std::vector<int32_t>& defs) {
 	UnitCap* r = UnitCap::Live();
 	return r == nullptr || r->FitsTransferNow(from, to, defs);
 }
+void TransferRefused(int to) { DisplayEvents::Send(Core::Orders::TransferRefused{to}); }
 bool AtCap(int team, int extra) {
 	UnitCap* r = UnitCap::Live();
 	return r != nullptr && r->AtCapNow(team, extra);

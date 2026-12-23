@@ -168,6 +168,10 @@ struct ForcedHold {
 	}
 };
 
+// PARITY (UI2a): lua.nx2 lua/ui/controls/worldview.lua:378-405: with units selected and no order chosen, Alt shows the attack
+// cursor where the right button would move and where it would give no order at all. The pointer only: the press is AltMove's.
+inline bool AltCursor(bool alt, bool ctrl, bool selection, bool noOrder, bool altMove) { return alt && !ctrl && (altMove || (selection && noOrder)); }
+
 struct CursorFacts {
 	std::string forced;
 	std::string hoverOrder;               // HoverOrderCursor of the default order over an unarmed hover

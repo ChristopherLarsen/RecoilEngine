@@ -42,6 +42,7 @@ public:
 		DisplaySink::Listen<Core::Orders::DockAnswer>([this](const Core::Orders::DockAnswer& m) {
 			dockAnswers[{m.team, m.busy != 0}] = {m.x, m.y, m.z};
 		});
+		DisplaySink::Listen<Core::Orders::TransferRefused>([this](const Core::Orders::TransferRefused& m) { transfersRefused.insert(m.team); });
 	}
 
 protected:
@@ -142,6 +143,7 @@ private:
 		refusedSeen.clear();
 		shieldHits.clear();
 		dockAnswers.clear();
+		transfersRefused.clear();
 		hudAlertFeed.clear();
 		since = 0.0f;
 		prime = true;   // existing completions, refusals and a full army are not new events
@@ -227,6 +229,9 @@ private:
 			if (focus.Watches(team)) Raise(busy ? "staging_busy" : "staging_none", "limits", busy ? "Air pads busy" : "No air pad", "caution", pos);
 		}
 		dockAnswers.clear();
+		// UI9: the original has a voice for this and none for reaching the cap (lua/aibrain.lua:186-191)
+		for (const int team: transfersRefused) if (focus.Watches(team)) Raise("transfer_failed", "limits", "Transfer refused: unit cap", "caution");
+		transfersRefused.clear();
 	}
 	void Finished(int unit, int def, int team) {
 		if (!focus.Watches(team)) return;
@@ -420,6 +425,7 @@ private:
 	float since = 0.0f;
 	std::map<int, float> refusedSeen;   // A13 13-082: last cargo_refused_f per own transport
 	std::set<int> shieldHits;                                 // units whose shield took a hit since the last frame
+	std::set<int> transfersRefused;                           // teams at their cap that a unit was not handed to since the last frame
 	std::map<std::pair<int, bool>, A::Pos> dockAnswers;       // by team and busy: the aircraft that asked
 	A::StructureChanges changes;
 	std::map<int, std::string> announced;   // last completed enhancement by unit

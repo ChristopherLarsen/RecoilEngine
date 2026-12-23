@@ -133,10 +133,10 @@ inline float LayerGain(const Ambience& a, const Layer& layer, float height, bool
 	return layer.battle ? gain * std::min(1.0f, cueRate / a.fullRate) : gain;
 }
 
-// the alert a console line stands for; empty: none
+// the alert a console line stands for; empty: none. PARITY (UI9): "Unit cap reached" is text only, lua/aibrain.lua:186
 inline std::string AlertOfText(const std::string& text) {
 	constexpr std::pair<const char*, const char*> LINES[] = {{"Commander destroyed", "commander_lost"}, {"Transport full", "transport_full"}, {"No air pad", "staging_none"}, {"Air pads busy", "staging_busy"}, {"Commander under attack", "commander_attack"},
-		{"Commander health", "commander_health"}, {"Unit cap reached", "unit_cap"}, {"Material depleted", "mass_critical"},
+		{"Commander health", "commander_health"}, {"Transfer refused", "transfer_failed"}, {"Material depleted", "mass_critical"},
 		{"Material low", "mass_low"}, {"Power depleted", "energy_critical"}, {"Power low", "energy_low"},
 		{"Base under attack", "base_attack"}, {"under attack", "attack"}, {"Construction complete", "built"},
 		{"Resource", "resource"}, {"Unit lost", "unit_lost"}, {"storage full", "storage_full"},
