@@ -33,13 +33,13 @@ KT1_CASE("AIRATTACK-RUN-START", "MO8b: a run starts at the weapon's range or the
 	KT1_CHECK(AA::RunStart(50, 25) == 50);   // UEA0103
 	KT1_CHECK(AA::RunStart(50, 0) == 50);    // not given
 }
-KT1_CASE("N47-HANDOVER", "a gunship circles from the engage distance or its first weapon's range on, and keeps on round a unit that draws away") {
+KT1_CASE("N47-HANDOVER", "a gunship circles from its first weapon's range on, or from a longer engage distance, and keeps on round a unit that draws away") {
 	const float start = AA::RunStart(AA::ENGAGE_DISTANCE, 22);   // UEA0203: weapon 22 (UEA0203_unit.bp:258), no EngageDistance
-	KT1_CHECK(start == 50);
-	KT1_CHECK(!AA::HandedOver(50.1f, start, false, false) && AA::HandedOver(50, start, false, false));
+	KT1_CHECK(start == 22);
+	KT1_CHECK(!AA::HandedOver(22.1f, start, false, false) && AA::HandedOver(22, start, false, false));
 	KT1_CHECK(AA::HandedOver(60, start, true, false));      // the same unit, further off by now
 	KT1_CHECK(!AA::HandedOver(60, start, true, true));      // another point on the ground
-	KT1_CHECK(AA::HandedOver(60, AA::RunStart(AA::ENGAGE_DISTANCE, 60), false, false));
+	KT1_CHECK(AA::HandedOver(60, AA::RunStart(60, 22), false, false));
 	const auto mode = [](AA::CircleMode m) { return static_cast<int32_t>(m); };
 	KT1_CHECK(AA::Attacking(mode(AA::CircleMode::Approach)) && AA::Attacking(mode(AA::CircleMode::Attack)));     // a kill on the way: it picks the next
 	KT1_CHECK(!AA::Attacking(mode(AA::CircleMode::Work)) && !AA::Attacking(mode(AA::CircleMode::None)));

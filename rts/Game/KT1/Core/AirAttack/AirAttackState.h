@@ -163,7 +163,10 @@ float BomberScale(float base, float mult, bool on);
 // PARITY: faf-re CUnitAttackTargetTask.cpp:1263-1267. An attack run starts where the target comes within the range of the first
 // weapon that can hit it, or within the engage distance, whichever is met first. weaponRange 0: not given
 constexpr float RunStart(float engageDistance, float weaponRange) { return weaponRange > engageDistance ? weaponRange : engageDistance; }
-constexpr float ENGAGE_DISTANCE = 50.0f;   // PARITY: map units, where the blueprint sets no Air.EngageDistance (docs/parity/review/cards/MO8b.md)
+// Air.EngageDistance, map units. PARITY: faf-re resource/blueprints/RUnitBlueprint.cpp:308: 0 where the blueprint sets none, as no gunship's does
+constexpr float ENGAGE_DISTANCE = 0.0f;
+// The original's winged aircraft write theirs: 50 (UEA0103_unit.bp) or 75; only DAA0206 has none. Our defs name only what differs from 50
+constexpr float WINGED_ENGAGE_DISTANCE = 50.0f;
 // N47: whether a hovering attacker circles its target yet. Until the attack task hands the target over, at RunStart, it flies straight at it.
 // PARITY: faf-re CUnitAttackTargetTask.cpp:1263-1267, :1320, CUnitMotion.cpp:3450-3457, :4119-4123. A unit once handed over stays
 // so while it is the target; a point on the ground cannot move away, so one out of reach is a new order

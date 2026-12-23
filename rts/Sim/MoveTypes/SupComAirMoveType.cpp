@@ -312,7 +312,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	breakOffDist = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_distance", -1.0f), CustomParam(ud, "supcom_air_pass_swing", -1.0f), fighter? 9.8f: 31.4f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
 	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
 	sustainedTurn = int(std::max(0.0f, CustomParam(ud, "supcom_air_sustained_turn_s", SUSTAINED_TURN_S)) * GAME_SPEED);
-	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", KT1::Core::AirAttack::ENGAGE_DISTANCE)) * SQUARE_SIZE;
+	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", KT1::Core::AirAttack::WINGED_ENGAGE_DISTANCE)) * SQUARE_SIZE;
 	// MO8b: the range of the first weapon that can hit the ground, where it is longer than the engage distance (the original's T3 bombers
 	// have a weapon of 64 before the bomb, which ours do not, so it is a value of the def and not read from our weapons)
 	runRange = std::max(0.0f, CustomParam(ud, "supcom_air_run_range", 0.0f)) * SQUARE_SIZE;

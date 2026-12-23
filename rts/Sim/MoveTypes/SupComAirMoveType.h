@@ -239,7 +239,7 @@ private:
 	float breakOffDist = 0.0f;
 	/// supcom_air_break_off_random_mult (>= 1; 1.48): the break-off length is drawn between 1 and this times its distance
 	float breakOffMult = 1.0f;
-	/// supcom_air_engage_distance (map units; 50): the combat states run only within this distance (on the ground plane) of the target
+	/// supcom_air_engage_distance (map units; 50, WINGED_ENGAGE_DISTANCE): the combat states run only within this distance (on the ground plane) of the target
 	float engageDist = 0.0f;
 	/// supcom_air_run_range (map units; 0): against the ground the run starts at this distance already when it is the longer one (MO8b)
 	float runRange = 0.0f;
