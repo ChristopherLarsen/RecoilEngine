@@ -58,6 +58,14 @@ inline float BoxPushStep(float penetration, float ownerLongSide, float ownerSpee
 	return (base / framesPerTick + step) * share;
 }
 
+// PARITY:lua.nx2 blueprints-units.lua:829-844, Unit.cpp:289-292 a unit's weight in a push: max health x body volume in map units,
+// half for hover. The sides are elmos.
+inline float BodyWeight(float maxHealth, float wide, float high, float deep, bool hover) {
+	constexpr float MU = 8.0f;             // DESIGN: elmos per map unit
+	constexpr float HOVER_SHARE = 0.5f;    // PARITY: blueprints-units.lua:829-844
+	return maxHealth * (wide / MU) * (high / MU) * (deep / MU) * (hover ? HOVER_SHARE : 1.0f);
+}
+
 // Unit vector from the other unit to this one. Coincident centres: along x, opposite for the two (the original picks a random
 // way; this is synced).
 inline void PushDirection(float dx, float dz, bool higherId, float& outX, float& outZ) {

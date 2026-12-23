@@ -228,6 +228,10 @@ bool Overlap(const LayerInfo& a, const LayerInfo& b);
 // FRM-002 v2: on overlap the layers merge into the ground group's: both take the slower speed, the air leader
 // follows the ground leader, both extents the larger floored at 10.5 and the air centre the ground centre
 void MergeLayers(LayerInfo& ground, LayerInfo& air);
+// PARITY:CAiFormationInstance.cpp:1416-1445, 3014-3015 whether aircraft and the rest stand together when the order is laid: each
+// box lies round the mean place of its units now, as wide to each side as its shape, at least START_EXTENT_MIN (parity row MO4b)
+inline constexpr Num START_EXTENT_MIN = 2;   // PARITY:CAiFormationInstance.cpp:1675-1692 map units
+bool StartTogether(std::span<const Member> ground, std::span<const Member> air, const LayerInfo& g, const LayerInfo& a, Num mu);
 // a slot's world place (L.Plan's loop): the centre plus its stored offset, `mu` elmos a map unit
 void SlotWorld(Num cx, Num cz, Num fx, Num fz, Num rx, Num rz, Num across, Num behind, Num mu, Num& x, Num& z);
 // one slot already handed out (CAiFormationInstance SAssignedLocInfo): its place, its size in map units and its layer (fly: air)

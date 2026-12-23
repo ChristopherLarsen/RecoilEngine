@@ -150,10 +150,21 @@ float CMoveMath::ClassSlope(const MoveDef& moveDef, const float3& pos)
 	return ClassSlope(moveDef, unsigned(x), unsigned(z));
 }
 
+// PARITY:STIMap.cpp:3126-3205 a land or amphibious class may not enter a square whose lowest corner is deeper than its limit
+// (MOV-009 v10 R9; parity row MO12). The square's highest corner, which the speed goes by, says so only on flat ground.
+static bool LowestCornerTooDeep(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
+{
+	if (moveDef.speedModClass != MoveDef::Tank && moveDef.speedModClass != MoveDef::KBot)
+		return false;
+	const float* corners = readMap->GetCornerHeightMapSynced() + xSquare + zSquare * mapDims.mapxp1;
+	const float lowest = std::min(std::min(corners[0], corners[1]), std::min(corners[mapDims.mapxp1], corners[mapDims.mapxp1 + 1]));
+	return -lowest > moveDef.depth;
+}
+
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy)
+	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy || LowestCornerTooDeep(moveDef, xSquare, zSquare))
 		return 0.0f;
 
 	const int accurateSquare = xSquare + (zSquare * mapDims.mapx);
@@ -187,7 +198,7 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare, float3 moveDir)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy)
+	if (xSquare >= mapDims.mapx || zSquare >= mapDims.mapy || LowestCornerTooDeep(moveDef, xSquare, zSquare))
 		return 0.0f;
 
 	const int accurateSquare = xSquare + (zSquare * mapDims.mapx);

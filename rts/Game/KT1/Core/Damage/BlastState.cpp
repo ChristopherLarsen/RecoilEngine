@@ -82,7 +82,9 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 	const int32_t shelter = world.ShieldBlast(pos, z.radius, std::max(0.0f, z.damage - spent), z.damageType, u);
 	const int32_t armourType = z.damageType == NO_TYPE ? cx.armour.TypeIndex("") : z.damageType;
 	std::vector<int32_t> list;
-	world.UnitsInCylinder(pos[0], pos[2], z.radius + cx.params.queryPad, list);   // the engine's order, as the Lua's
+	// PARITY:CDamage.cpp:850-864, COGrid.cpp:1476-1507 every unit whose collision shape the sphere touches, not only those with
+	// their centre inside: a building or a giant beside the crash is hit (parity row MO8d)
+	world.UnitsInBlast(pos, z.radius, list);
 	for (int32_t v : list) {
 		if (v == u || world.DeadUnit(v) || world.Transported(v)) continue;
 		if (!z.friendly && world.Allied(team, world.UnitTeam(v))) continue;           // DS-000259: DamageFriendly=false
@@ -90,7 +92,6 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 		if (!world.Position(v, vp)) continue;                                       // gone in this frame
 		const float dx = vp[0] - pos[0], dy = vp[1] - pos[1], dz = vp[2] - pos[2];
 		const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-		if (d > z.radius) continue;                                                  // REQ SPC-014 R2; CMB-006 R2
 		const UnitRules* r = cx.damage.Unit(world.UnitDef(v));
 		float amount = std::max(0.0f, z.damage - spent) * cx.armour.Mult(r != nullptr ? r->armourClass : NONE, armourType);
 		if (shelter != NONE) amount = world.Shelter(shelter, v, amount);             // CMB-010 R8

@@ -99,6 +99,13 @@ static int MaxIdlingSlowUpdates() {
 	static const int n = SupComSimSwitch::Get("SupComStuckDone", true)? 6: MAX_IDLING_SLOWUPDATES;
 	return n;
 }
+// PARITY:lua.nx2 blueprints-units.lua:829-844, Unit.cpp:289-292 what a unit weighs in a push: its max health times the volume of its
+// body in map units, half of it for a hover unit (parity row MO3a). The engine's own mass has no part in it.
+static float PushWeight(const CUnit* u) {
+	const float3& size = u->unitDef->collisionVolume.GetScales();
+	const bool hover = (u->moveDef != nullptr && u->moveDef->speedModClass == MoveDef::Hover);
+	return KT1::Core::Move::BodyWeight(u->unitDef->health, size.x, size.y, size.z, hover);
+}
 #define IGNORE_OBSTACLES            0
 #define WAIT_FOR_PATH               0
 #define MODEL_TURN_INERTIA          1
@@ -3231,8 +3238,8 @@ void CGroundMoveType::HandleUnitCollisions(
 			const auto allowed = [&](const CUnit* pushed, const CUnit* against) {
 				if (ignores(pushed) && !ignores(against))
 					return false;
-				const float mSum = pushed->mass + against->mass;
-				return (mSum <= 0.0f || (against->mass / mSum) > MIN_PUSH_SHARE);
+				const float other = PushWeight(against), mSum = PushWeight(pushed) + other;
+				return (mSum <= 0.0f || (other / mSum) > MIN_PUSH_SHARE);
 			};
 			pushCollider = pushCollider && allowed(collider, collidee);
 			pushCollidee = pushCollidee && allowed(collidee, collider);
@@ -3284,8 +3291,8 @@ void CGroundMoveType::HandleUnitCollisions(
 				const float3 sep = static_cast<float3>(separationVect) * XZVector;
 				const float dist = sep.Length2D();
 				const float radiusSum = colliderParams.y + collideeParams.y;
-				const float mSum = collider->mass + collidee->mass;
-				const float share = (!pushCollidee || mSum <= 0.0f) ? 1.0f : (collidee->mass / mSum);
+				const float other = PushWeight(collidee), mSum = PushWeight(collider) + other;
+				const float share = (!pushCollidee || mSum <= 0.0f) ? 1.0f : (other / mSum);
 				const float step = KT1::Core::Move::SettleStep(boxPair? boxOverlap: (radiusSum - dist), share);
 				if (step > 0.0f) {
 					// coincident centres: apart along x, opposite for the two (the original picks a random way; this is synced)
@@ -3303,7 +3310,7 @@ void CGroundMoveType::HandleUnitCollisions(
 					const float3& firstHalf = (first == collider)? *colliderHalf: *collideeHalf;
 					constexpr float FRAMES_PER_TICK = GAME_SPEED * 0.1f; // PARITY: the original's 0.1 s tick
 					const float step = KT1::Core::Move::BoxPushStep(boxOverlap, 2.0f * std::max(firstHalf.x, firstHalf.z),
-						first->speed.w, first->moveType->GetMaxSpeed(), collider->mass, collidee->mass, FRAMES_PER_TICK);
+						first->speed.w, first->moveType->GetMaxSpeed(), PushWeight(collider), PushWeight(collidee), FRAMES_PER_TICK);
 					KT1::Core::Move::PushDirection(separationVect.x, separationVect.z, collider->id > collidee->id, push.x, push.z);
 					push *= step;
 				} else {

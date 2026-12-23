@@ -10,14 +10,14 @@
 namespace KT1 {
 
 struct OffMapConfig {
-	float zone_width = 102.0f;        // DESIGN: elmos, the width of each border zone outside the playable rectangle
+	float zone_width = 800.0f;        // PARITY:ScenarioFramework.lua:2205-2245 100 map units, in elmos: the width of each border zone outside the playable rectangle
 	float scan_every_s = 0.4f;        // DESIGN: seconds between scans for aircraft in the zones (12 ticks at 30 Hz)
 	float watcher_every_s = 1.0f;     // DESIGN: seconds between two steps of one watcher
-	float on_map_s = 5.2f;            // DESIGN: seconds on the map that end a watcher (counted in whole seconds: the 6th)
-	float inset = 5.2f;               // DESIGN: elmos inside the rectangle the return point sits on a violated axis
-	float bomber_divisor = 5.2f;      // DESIGN: a bomber's allowed seconds are its max speed divided by this
-	float transport_s = 2.1f;         // DESIGN: seconds a transport may stay off the map
-	float chasing_mult = 2.1f;        // DESIGN: a unit with a target strays this times its max speed in seconds
+	float on_map_s = 5.0f;            // PARITY:ScenarioFramework.lua:2205-2378: seconds on the map that end a watcher (counted in whole seconds: the 6th)
+	float inset = 40.0f;              // PARITY:ScenarioFramework.lua:2300-2318 5 map units, in elmos inside the rectangle the return point sits on a violated axis
+	float bomber_divisor = 5.0f;      // PARITY:ScenarioFramework.lua:2360: a bomber's allowed seconds are its max speed divided by this
+	float transport_s = 2.0f;         // PARITY:ScenarioFramework.lua:2362: seconds a transport may stay off the map
+	float chasing_mult = 2.0f;        // PARITY:ScenarioFramework.lua:2369: a unit with a target strays this times its max speed in seconds
 	float x0 = -1.0f;                 // DESIGN: playable rectangle, elmos; -1 (any of the four) means the whole map:
 	float z0 = -1.0f;                 // the engine has no playable rectangle of its own, so the game configures it here
 	float x1 = -1.0f;

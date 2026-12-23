@@ -196,10 +196,7 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 
 // 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
 static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
-static constexpr float SWAY_KICK = 0.052f;   // 20-002, DESIGN: the kick a standing plant's brush gives, radians a tick
-static constexpr float SWAY_UPROOT = 0.07f;   // 20-002, DESIGN (cf. the original's tree_UprootFactor): a push that would swing a standing
-                                             // plant faster than this, radians a tick, uproots it; one brush (SWAY_KICK) does not,
-                                             // a push held over the next tick does
+static constexpr float MU = 8.0f;   // DESIGN: elmos per map unit
 static void Tip(CFeature& t, const PF::Fall& f) {
 	float3 up;
 	PF::TiltUp(math::sin(f.fallAngle), math::cos(f.fallAngle), math::sin(f.fallDir), math::cos(f.fallDir), up.x, up.y, up.z);
@@ -209,7 +206,7 @@ static void Tip(CFeature& t, const PF::Fall& f) {
 	t.UpdateMidAndAimPos();
 }
 
-void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
+void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling, float kick) {
 	CFeature* t = At(id);
 	if (t == nullptr || t->deleteMe || state.fallen.count(id) != 0) return;
 	const PF::Values& v = state.values;
@@ -224,7 +221,7 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	s.ux = ux;
 	s.uz = uz;
 	s.fall = state.TakeSway(id);   // 02-043: a breaking whack adds to the existing swing
-	PF::Whack(s.fall, ux, uz, WHACK, true, math::atan2(ux, uz));   // 16-053: the felling hit starts the swing
+	PF::Whack(s.fall, ux, uz, kick > 0 ? kick : WHACK, true, math::atan2(ux, uz));   // 16-053: the felling hit starts the swing
 	s.sinkY0 = s.y0;
 	if (felling) {                     // R5a: felled by felling damage, it can no longer burn
 		s.noFire = true;
@@ -357,11 +354,12 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	return out;
 }
 
-void PlantFall::Contact(float x, float z, int32_t id, int32_t f, bool direct) {
+void PlantFall::Contact(float x, float z, int32_t id, int32_t f, float overlap) {
 	const CFeature* t = At(id);
 	if (t != nullptr && t->deleteMe) return;   // 02-049: broken already this frame, not broken a second time
 	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
 	if (d == nullptr) return;
+	if (d->kind == PF::SINGLE && !(overlap > 0)) return;   // PARITY (MO13a): only a tree the body touches; one beside it stands still
 	int32_t falls = id;
 	if (d->kind == PF::CLUSTER) {      // the one the unit touches falls
 		falls = Doors::NO_UNIT;
@@ -379,14 +377,8 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f, bool direct) {
 	if (t == nullptr || state.fallen.count(falls) != 0) return;
 	float ux = 0, uz = 0;
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
-	if (!direct && d->kind == PF::SINGLE) {   // 20-002: a push below the uproot threshold sways a standing single (a cluster's singles still fall, below)
-		PF::Fall bend = state.swaying.count(falls) != 0 ? state.swaying[falls] : PF::Fall{};
-		if (PF::Push(bend, ux, uz, SWAY_KICK, math::atan2(ux, uz), SWAY_UPROOT)) {
-			state.swaying[falls] = bend;
-			return;
-		}
-	}
-	Fall(falls, ux, uz, f);   // over the threshold: uprooted (Fall drops the sway entry and starts the breaking swing)
+	// PARITY:proptree.lua:73-86, 154-157 the first swing is the depth of the touch in map units
+	Fall(falls, ux, uz, f, false, d->kind == PF::SINGLE ? std::max(WHACK, overlap / MU) : WHACK);
 }
 
 void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, until it lies flat
@@ -409,8 +401,8 @@ void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, u
 		if (s.fall.fallAngle >= math::HALFPI) {   // flat: the sink may start, after its drawn wait
 			s.flat = true;
 			s.sinkY0 = y;
-			const int32_t delay = s.sinkAt - s.at;
-			s.sinkAt = f + delay;
+			// PARITY:proptree.lua:159-169 the wait runs from the touch; a tree still falling when it ends sinks once it lies flat
+			s.sinkAt = std::max(s.sinkAt, f);
 			s.goneAt = s.sinkAt + static_cast<int32_t>(v.remove);
 		}
 	}
@@ -477,8 +469,11 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 		if (const CUnit* u = Doors::Unit(contacts[i])) {
 			const CFeature* t = At(contacts[i + 1]);
 			if (t == nullptr) continue;
-			const float half = std::max(u->xsize, u->zsize) * (SQUARE_SIZE * 0.5f);
-			Contact(u->pos.x, u->pos.z, t->id, f, PF::StemWithin(t->pos.x - u->pos.x, t->pos.z - u->pos.z, half));
+			const float square = std::max(u->xsize, u->zsize) * static_cast<float>(SQUARE_SIZE);
+			const float wide = DefParams::Num(*u->unitDef, "supcom_footprint_x").value_or(square) * 0.5f;   // the body's box, as in contact
+			const float deep = DefParams::Num(*u->unitDef, "supcom_footprint_z").value_or(square) * 0.5f;
+			const float len = std::max(u->frontdir.Length2D(), 0.001f);   // DESIGN: a unit on its nose still has a facing
+			Contact(u->pos.x, u->pos.z, t->id, f, PF::BodyOverTree(t->pos.x - u->pos.x, t->pos.z - u->pos.z, u->frontdir.x / len, u->frontdir.z / len, wide, deep));
 		}
 	const bool fallTick = f % PF::FALL_EVERY == 0;   // PARITY: the swing and sway step at the original's 10 Hz
 	if (fallTick && !state.swaying.empty()) SwayStep(f);   // 20-002: after the contacts that push the plants

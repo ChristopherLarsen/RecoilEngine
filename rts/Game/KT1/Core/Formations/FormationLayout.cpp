@@ -1118,8 +1118,7 @@ bool Overlap(const LayerInfo& a, const LayerInfo& b) {
 	return std::fabs(a.cx - b.cx) <= a.extentX + b.extentX && std::fabs(a.cz - b.cz) <= a.extentZ + b.extentZ;
 }
 
-void MergeLayers(LayerInfo& ground, LayerInfo& air) {
-	if (!Overlap(ground, air)) return;
+static void JoinLayers(LayerInfo& ground, LayerInfo& air) {
 	const Num slowest = LuaMin(ground.slowest, air.slowest);
 	const Num extentX = LuaMax(LuaMax(ground.extentX, air.extentX), MERGED_EXTENT_MIN);
 	const Num extentZ = LuaMax(LuaMax(ground.extentZ, air.extentZ), MERGED_EXTENT_MIN);
@@ -1132,6 +1131,27 @@ void MergeLayers(LayerInfo& ground, LayerInfo& air) {
 	air.extentZ = extentZ;
 	air.cx = ground.cx;
 	air.cz = ground.cz;
+}
+
+void MergeLayers(LayerInfo& ground, LayerInfo& air) {
+	if (Overlap(ground, air)) JoinLayers(ground, air);
+}
+
+bool StartTogether(std::span<const Member> ground, std::span<const Member> air, const LayerInfo& g, const LayerInfo& a, Num mu) {
+	if (ground.empty() || air.empty()) return false;
+	const auto box = [mu](std::span<const Member> list, const LayerInfo& laid) {
+		LayerInfo b;
+		for (const Member& m: list) {
+			b.cx = b.cx + m.x;
+			b.cz = b.cz + m.z;
+		}
+		b.cx = b.cx / static_cast<Num>(list.size());
+		b.cz = b.cz / static_cast<Num>(list.size());
+		b.extentX = LuaMax(laid.extentX, START_EXTENT_MIN * mu);
+		b.extentZ = LuaMax(laid.extentZ, START_EXTENT_MIN * mu);
+		return b;
+	};
+	return Overlap(box(ground, g), box(air, a));
 }
 
 bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
@@ -1156,8 +1176,8 @@ bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const Layou
 		out.airInfo.leader = leaderOr(out.air);
 		out.hasAir = !out.air.slots.empty();
 	}
-	if (out.hasGround && out.hasAir && Overlap(out.groundInfo, out.airInfo)) {
-		MergeLayers(out.groundInfo, out.airInfo);
+	if (out.hasGround && out.hasAir && StartTogether(ground, air, out.groundInfo, out.airInfo, o.mu)) {
+		JoinLayers(out.groundInfo, out.airInfo);
 		out.merged = true;
 	}
 	return out.merged;
