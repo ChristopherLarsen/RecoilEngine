@@ -313,7 +313,7 @@ private:
 		for (const auto& p: players) {
 			const auto army = HudMatch::Army(p.team);
 			out.push_back({p.id, p.name, p.ping, p.active, army && army->dead, p.load,
-				!HudMatch::Spectating(), p.spectator, p.id == HudMatch::MyPlayer()});
+				!HudMatch::Spectating(), p.spectator, p.id == HudMatch::MyPlayer(), p.missing});
 		}
 		return out;
 	}
@@ -355,7 +355,7 @@ private:
 			OnClick("cn-drop-" + std::to_string(i + 1), [this, i] {
 				if (i >= clients.size() || !canDrop[i] || feed || HudMatch::Paused() || HudMatch::Spectating()) return;
 				const auto target = HudMatch::Player(clients[i].id);
-				if (!target || !target->active || target->spectator || target->ping < S::VoteDelay(HudMatch::ModOption)) return;
+				if (!target || (!target->missing && (!target->active || target->spectator)) || target->ping < S::VoteDelay(HudMatch::ModOption)) return;
 				if (!connection.RequestVote(target->id, HudKit::Now())) return;
 				Command("kt1eject " + std::to_string(target->id));
 				LOG("[HUD] vote to drop %s", target->name.c_str());

@@ -139,6 +139,24 @@ KT1_CASE("HUD-CONNECTION-ROLES", "24-017/018/089: the local player and observers
 	KT1_CHECK(page.rml.find("cn-drop-") == std::string::npos);
 }
 
+KT1_CASE("HUD-CONNECTION-MISSING", "rr-051: a player who has not connected before the start opens the overlay and can be voted out, an observer too") {
+	Connection c;
+	std::vector<Client> peers{{1, "Own", 0.0f, true, false, 0, true, false, true}, {2, "Late", 0.0f, false, false},
+		{3, "Viewer", 0.0f, false, false, 0, true, true}};
+	peers[1].missing = peers[2].missing = true;
+	KT1_CHECK_EQ(c.Render(peers, 0, 10).lagging, 0);
+	peers[1].ping = peers[2].ping = SILENT_S;
+	const auto open = c.Render(peers, 5, 10);
+	KT1_CHECK(open.lagging == 2 && !open.canDrop[1] && !open.canDrop[2]);
+	KT1_CHECK(open.rml.find("not connected, ") != std::string::npos);
+	peers[1].ping = peers[2].ping = 10.0f;
+	const auto late = c.Render(peers, 10, 10);
+	KT1_CHECK(!late.canDrop[0] && late.canDrop[1] && late.canDrop[2]);
+	KT1_CHECK(c.RequestVote(2, 10) && !c.Render(peers, 11, 10).canDrop[1]);
+	peers[1].missing = false;   // the match runs
+	KT1_CHECK(!c.Render(peers, 12, 10).canDrop[1]);
+}
+
 KT1_CASE("HUD-CONNECTION-VOTE", "24-089: suppress repeated votes until recovery and allow retry without a server count") {
 	Connection c;
 	std::vector<Client> peers{{1, "Own", 0.1f, true, false, 0, true, false, true}, {2, "Lee A", 10.0f, true, false}};

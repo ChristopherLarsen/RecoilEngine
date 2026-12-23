@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
@@ -116,6 +117,17 @@ KT1_CASE("GUARD-DISCONNECT-DELAY", "15-081: the disconnection delay drops a sile
 	KT1_CHECK(PeerTimeout(delays) == 90);
 	delays["disconnect_delay"] = "invalid";
 	KT1_CHECK(PeerTimeout(delays) == 0);
+}
+
+KT1_CASE("GUARD-START-WAITS", "rr-051: the start waits for every player, however long it takes, and goes on without one who was dropped") {
+	const Seat here{true, true, false, true, true};
+	KT1_CHECK(Start(here, false) == StartVote::Ready);
+	KT1_CHECK(Start({}, false) == StartVote::Waits);                             // never connected: no 30 s limit any more
+	KT1_CHECK(Start({true, false, false, true, true}, false) == StartVote::Waits);   // connected and loading
+	KT1_CHECK(Start({true, true, false, true, false}, false) == StartVote::Waits);   // no start position yet
+	KT1_CHECK(Start({true, true, false, true, false}, true) == StartVote::Ready);
+	KT1_CHECK(Start({true, true, false, false, false}, false) == StartVote::Ready);  // an observer
+	KT1_CHECK(Start({true, false, true, true, false}, false) == StartVote::Absent);  // dropped, or left while loading
 }
 
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {

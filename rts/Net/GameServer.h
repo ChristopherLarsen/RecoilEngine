@@ -311,7 +311,11 @@ private:
 	static std::array<std::string, 27> commandBlacklist;
 
 	void KT1EjectVote(int voter, const std::string& arg);
+	void KT1WatchSilence();
+	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;
+	spring_time kt1SilenceTick = spring_notime;
+	std::vector<int> kt1LeftBeforeStart; // dropped before the match; told again once it runs
 
 	std::unique_ptr<netcode::UDPListener> udpListener;
 	std::unique_ptr<CDemoReader> demoReader;

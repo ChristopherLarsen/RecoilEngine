@@ -24,6 +24,7 @@
 #include "Game/CommandMessage.h"
 #include "Game/GlobalUnsynced.h" // for syncdebug
 #include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: MatchGuard (host speed shortcuts)
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include <charconv>
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #ifndef DEDICATED
@@ -886,6 +887,8 @@ void CGameServer::Update()
 			}
 		}
 	}
+
+	KT1WatchSilence();
 
 	if (!gameHasStarted)
 		CheckForGameStart();
@@ -2396,19 +2399,20 @@ void CGameServer::CheckForGameStart(bool forced)
 		if (players[a].isFromDemo)
 			continue;
 
-		if (players[a].myState == GameParticipant::UNCONNECTED && serverStartTime + spring_secs(30) < spring_gettime()) {
-			// autostart the game when 30 seconds have passed and everyone who managed to connect is ready
-			continue;
-		}
-		else if (players[a].myState < GameParticipant::INGAME) {
+		// KT1 rr-051: waits for everyone; KT1WatchSilence and KT1EjectVote give up on a player who never comes
+		KT1::Core::MatchGuard::Seat seat;
+		seat.connected = players[a].myState != GameParticipant::UNCONNECTED;
+		seat.loaded = players[a].myState == GameParticipant::INGAME;
+		seat.gone = players[a].myState > GameParticipant::INGAME;
+		seat.plays = !players[a].spectator && teams[players[a].team].IsActive();
+		seat.ready = players[a].IsReadyToStart();
+
+		const auto vote = KT1::Core::MatchGuard::Start(seat, demoReader != nullptr);
+		if (vote == KT1::Core::MatchGuard::StartVote::Waits) {
 			allReady = false;
 			break;
-		} else if (!players[a].spectator && teams[players[a].team].IsActive() && !players[a].IsReadyToStart() && demoReader == nullptr) {
-			allReady = false;
-			break;
-		} else {
-			anyReady = true;
 		}
+		anyReady |= (vote == KT1::Core::MatchGuard::StartVote::Ready);
 	}
 
 	// msecs to wait until the game starts after all players are ready
@@ -2518,6 +2522,12 @@ void CGameServer::StartGame(bool forced)
 	lastNewFrameTick = spring_gettime() - spring_msecs(1);
 
 	CreateNewFrame(true, false);
+
+	// KT1 rr-051: armies count as left only once the match runs, so a player who was dropped before it leaves again now
+	for (size_t a = static_cast<size_t>(myGameSetup->numDemoPlayers); a < players.size(); a++) {
+		if (!players[a].isFromDemo && !players[a].spectator && players[a].myState > GameParticipant::INGAME)
+			kt1LeftBeforeStart.push_back(players[a].id);
+	}
 }
 
 void CGameServer::SetGamePausable(const bool arg)
@@ -2978,6 +2988,15 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 			outstandingSyncFrames.insert(serverFrameNum);
 		#endif
 		}
+
+		// KT1 rr-051: see StartGame
+		if (serverFrameNum >= 1 && !kt1LeftBeforeStart.empty()) {
+			for (const int id: kt1LeftBeforeStart) {
+				if (players[id].myState > GameParticipant::INGAME)
+					Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(id, 2));
+			}
+			kt1LeftBeforeStart.clear();
+		}
 	}
 }
 
@@ -3050,6 +3069,53 @@ void CGameServer::UpdateLoop()
 }
 
 
+// KT1 rr-051: before the start, counts how long a player of the start script has been missing, tells everyone, and gives up on
+// it after the time that drops a silent player in the match
+void CGameServer::KT1WatchSilence()
+{
+	const spring_time tick = spring_gettime();
+	if (demoReader != nullptr || (tick - kt1SilenceTick) < spring_msecs(500))
+		return;
+	kt1SilenceTick = tick;
+
+	const float now = (tick - serverStartTime).toSecsf();
+	const float limit = (peerTimeoutSeconds > 0)? peerTimeoutSeconds: globalConfig.networkTimeout;
+
+	for (GameParticipant& p: players) {
+		if (p.isFromDemo || gameHasStarted)
+			continue;
+
+		if (p.myState != GameParticipant::UNCONNECTED) {
+			if (kt1Eject.Quiet(p.id, now) > 0.0f)
+				Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, 0, 0)); // it came: no longer missing
+			kt1Eject.Forget(p.id);
+			continue;
+		}
+
+		const int reported = kt1Eject.ReportPing(p.id, 0, true, now);
+		if (kt1Eject.Silent(p.id, now))
+			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(p.id, 0, reported));
+		if (limit > 0.0f && kt1Eject.Quiet(p.id, now) >= limit)
+			KT1DropSilent(p.id, "never connected", 0);
+	}
+}
+
+// KT1: takes a player out who does not answer, connected or not
+void CGameServer::KT1DropSilent(int playerNum, const char* why, int reason)
+{
+	GameParticipant& p = players[playerNum];
+
+	Message(spring::format(PlayerLeft, p.GetType(), p.name.c_str(), why));
+	Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(playerNum, reason));
+	ResumeIfPauser(playerNum);
+	kt1Eject.Left(playerNum);
+
+	p.Kill(why, true);
+
+	if (hostif != nullptr)
+		hostif->SendPlayerLeft(playerNum, reason);
+}
+
 // KT1: a silent player is dropped once more than half of the other connected players ask for it
 void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 {
@@ -3060,7 +3126,10 @@ void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 		return;
 
 	const GameParticipant& silent = players[target];
-	if (isPaused || demoReader || silent.isLocal || silent.spectator || silent.isReconn || silent.myState != GameParticipant::INGAME)
+	const bool missing = !gameHasStarted && silent.myState == GameParticipant::UNCONNECTED; // rr-051: an observer too, the start waits for it
+	if (demoReader || silent.isLocal || silent.isFromDemo)
+		return;
+	if (!missing && (isPaused || silent.spectator || silent.isReconn || silent.myState != GameParticipant::INGAME))
 		return;
 	const auto& options = myGameSetup->GetModOptionsCont();
 	const float grace = KT1::Core::HudSession::VoteDelay([&](const std::string& key) {
@@ -3084,7 +3153,11 @@ void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 
 	Message(spring::format("%s voted to drop %s (%d of %d)", players[voter].name.c_str(), silent.name.c_str(), tally.yes, tally.of));
 
-	if (tally.passed)
+	if (!tally.passed)
+		return;
+	if (missing)
+		KT1DropSilent(target, "voted out", 2);
+	else
 		KickPlayer(target);
 }
 

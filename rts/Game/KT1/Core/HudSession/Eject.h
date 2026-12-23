@@ -48,6 +48,7 @@ public:
 		const auto it = waiting.find(id);
 		return it == waiting.end() ? 0.0f : std::max(0.0f, now - it->second);
 	}
+	bool Silent(int id, float now) const { return Quiet(id, now) >= SILENT_S; }
 	struct Tally { int yes = 0, of = 0; bool passed = false, counted = false; };
 	// voters: the players with a say about this target (it is not one of them)
 	Tally Vote(int voter, int target, const std::vector<int>& voters) {
