@@ -128,6 +128,7 @@ void CSupComGroundMoveType::SlowUpdate()
 	wantRepath = false;
 	numIdlingUpdates = 0;
 	numIdlingSlowUpdates = 0;
+	stillFrames = 0;
 
 	if (!owner->IsFlying() && !owner->pos.IsInBounds())
 		owner->Move(oldPos = owner->pos.cClampInBounds(), false);

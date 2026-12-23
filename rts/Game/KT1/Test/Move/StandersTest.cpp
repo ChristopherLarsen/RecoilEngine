@@ -14,28 +14,23 @@ KT1_CASE("PTH-002-I-STANDER", "PTH-002 R3a: one standing unit is gone round from
 	KT1_CHECK_EQ(StandersGoneRound(true), 1);
 }
 
-KT1_CASE("PTH-002-I-STUCK", "PTH-002-I: with the original's rule a unit that still moves is never stuck") {
+KT1_CASE("PTH-002-I-STUCK", "PTH-002-I: a unit is stuck after more than 30 ticks in a row at rest; one that still moves never is") {
+	KT1_CHECK(!StuckAtRest(0, 30));
+	KT1_CHECK(!StuckAtRest(90, 30)); // 30 ticks: not more than 30
+	KT1_CHECK(StuckAtRest(91, 30));
+	KT1_CHECK(!StuckAtRest(30, 10)); // the same at 10 steps a second
+	KT1_CHECK(StuckAtRest(31, 10));
+}
+
+KT1_CASE("PTH-002-I-NETCOUNT", "the net count of slow updates without headway goes up to its limit and down by one") {
 	constexpr int limit = 6;
-	// at rest against an obstacle: both rules reach the limit in six slow updates and stay there
-	int oldRule = 0, rest = 0;
+	int count = 0;
 	for (int k = 0; k < 8; k++) {
-		oldRule = NextStuckCount(oldRule, true, false, limit, false);
-		rest = NextStuckCount(rest, true, false, limit, true);
-		KT1_CHECK_EQ(oldRule, (k < limit) ? k + 1 : limit);
-		KT1_CHECK_EQ(rest, oldRule);
+		count = NextStuckCount(count, true, limit);
+		KT1_CHECK_EQ(count, (k < limit) ? k + 1 : limit);
 	}
-	// sliding round a unit with little headway: the old rule counts it as stuck, the original's does not
-	oldRule = rest = 0;
-	for (int k = 0; k < 8; k++) {
-		oldRule = NextStuckCount(oldRule, true, true, limit, false);
-		rest = NextStuckCount(rest, true, true, limit, true);
-	}
-	KT1_CHECK_EQ(oldRule, limit);
-	KT1_CHECK_EQ(rest, 0);
-	// five counts at rest, then one step: from the start again; the old rule only steps down
-	KT1_CHECK_EQ(NextStuckCount(5, false, true, limit, true), 0);
-	KT1_CHECK_EQ(NextStuckCount(5, false, true, limit, false), 4);
-	KT1_CHECK_EQ(NextStuckCount(0, false, false, limit, true), 0);
+	KT1_CHECK_EQ(NextStuckCount(5, false, limit), 4);
+	KT1_CHECK_EQ(NextStuckCount(0, false, limit), 0);
 }
 
 // PTH-002-I in numbers: fixture pth_m1, 16 elmos square, 32 elmos a second; the stander 20 cells (320 elmos) ahead, the goal 20
