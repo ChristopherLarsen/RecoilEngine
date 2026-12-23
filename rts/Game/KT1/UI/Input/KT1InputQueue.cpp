@@ -483,8 +483,8 @@ private:
 		if (w) drag = Drag{*w, std::nullopt, moveArmed};
 		return w.has_value();
 	}
-	// port 10-013, 10-014: the first selected unit that can build the kind rings the own structure under the pointer; the
-	// other selected builders assist it
+	// port 10-013, 10-014, OR2e: the selected engineers of one faction ring the own structure under the pointer, each with all the
+	// orders; the other selected builders assist the first (Core/Input/Ringing.h TeamForRing)
 	// UI-195: a quick second storage press on an extractor gives the eight fabricators. Without Shift it replaces the
 	// storages, with Shift it follows them.
 	I::RingPresses ringPresses;
@@ -500,7 +500,14 @@ private:
 		}
 		if (kind == I::RingKind::Storages) RingUnit(target, "MSTOR", I::Ring::Sides);
 		else if (kind == I::RingKind::Fabricators) RingUnit(target, "MFAB", I::Ring::Second);
-		else if (kind == I::RingKind::Power) RingUnit(target, "PGEN", I::Ring::Perimeter);
+		else if (kind == I::RingKind::Power) {
+			const int tier = target ? PowerTier(*target) : 0;
+			RingUnit(target, "PGEN", tier > 0 ? I::Ring::Sides : I::Ring::Perimeter, {}, tier);   // DESIGN: our key also rings other structures
+		}
+	}
+	static int PowerTier(int target) {
+		const auto* d = U::Find(U::Seen(target).def);
+		return d == nullptr ? 0 : I::PowerRingTier(d->Param("eco_code"), I::KindOf(*d, {}).tier);
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)
@@ -523,7 +530,7 @@ private:
 			return b && b->builder && !b->factory;
 		})) return false;
 		const int tier = I::KindOf(*d, {}).tier;
-		const bool artillery = d->Param("eco_code").find("-ARTY-") != std::string::npos;
+		const int power = PowerTier(target);
 		const auto options = static_cast<unsigned char>(ArgNumber(2));
 		const bool shift = (options & Input::SHIFT) != 0;
 		const bool upgrading = U::Rule(target, "eco_upgrade_state").value_or(0.0f) > 0;
@@ -542,42 +549,52 @@ private:
 		if (grows == Input::Grows::Radar || d->Param("eco_code").find("-OMNI-") != std::string::npos) {
 			if (!capTaps.BasicRing(tier, upgrading, shift) || ProfileString("cap_radar") == "off") return false;
 			capTaps = {};
-			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+			return RingUnit(target, "PGEN", I::Ring::Sides, options, 1);
 		}
-		if (artillery && tier >= 2 && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
-			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+		if (power > 0 && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
+			return RingUnit(target, "PGEN", I::Ring::Sides, options, power);
 		return false;
 	}
-	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}) {
+	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}, int pieceTier = 0) {
 		const auto failed = [&](const char* why) { if (!guard) Echo(why); return false; };
 		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
 		if (!base) return failed("[HUD] Ring: point at one of your structures");
 		const bool shift = guard ? (*guard & Input::SHIFT) != 0 : U::Keys().shift;
 		const auto selected = M::Selection();
-		std::optional<int> lead;
+		std::vector<I::RingEngineer> engineers;
+		std::vector<int> others;
+		std::optional<Input::Piece> best;
 		for (const int u: selected) {
-			const auto piece = Input::PieceOf(u, kind);
-			if (!piece) continue;
-			std::vector<HudSites::Site> sites;
-			for (const auto& [dx, dz]: I::RingSpots(shape, {base->halfX, base->halfZ}, {piece->halfX, piece->halfZ})) {
-				auto& site = sites.emplace_back(HudSites::Snap(piece->def, base->at.x + dx, base->at.z + dz, 0));
-				site.verdict = HudSites::Check(L, site);
-			}
-			if (!HudSites::P::IssueSites(sites, {u}, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
-				Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);
-			})) return failed("[HUD] Ring: no free sites");
-			lead = u;
-			break;
-		}
-		if (!lead) return failed("[HUD] Ring: no selected unit can build that");
-		std::vector<int> helpers, others;
-		for (const int u: selected) {
-			if (u == *lead) continue;
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->builder && !d->factory && CanHelp(u, d->id)) helpers.push_back(u);
+			if (d == nullptr || !d->builder || d->factory) {
+				if (guard) others.push_back(u);
+				continue;
+			}
+			const auto as = I::KindOf(*d, {});
+			const auto piece = Input::PieceOf(u, kind, pieceTier);
+			const auto at = HudSites::Place(L, u);
+			engineers.push_back({u, as.tier, as.faction, piece ? piece->def : 0, at ? at->x - base->at.x : 0.0f, at ? at->z - base->at.z : 0.0f});
+		}
+		const auto team = I::TeamForRing(engineers);
+		if (team.piece != 0) best = Input::PieceOf(team.build.front(), kind, pieceTier);
+		if (!best) return failed("[HUD] Ring: no selected unit can build that");
+		auto spots = I::RingSpots(shape, {base->halfX, base->halfZ}, {best->halfX, best->halfZ});
+		if (team.nearest) I::NearestFirst(spots, team.nearest->first, team.nearest->second);
+		std::vector<HudSites::Site> sites;
+		for (const auto& [dx, dz]: spots) {
+			auto& site = sites.emplace_back(HudSites::Snap(best->def, base->at.x + dx, base->at.z + dz, 0));
+			site.verdict = HudSites::Check(L, site);
+		}
+		if (!HudSites::P::IssueSites(sites, team.build, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
+			Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);
+		})) return failed("[HUD] Ring: no free sites");
+		std::vector<int> helpers;
+		for (const int u: team.guard) {
+			const auto* d = U::Of(L, u);
+			if (d != nullptr && CanHelp(u, d->id)) helpers.push_back(u);
 			else if (guard) others.push_back(u);
 		}
-		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
+		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(team.build.front())}, shift ? Input::SHIFT : 0);
 		if (guard) Input::Give(L, others, Input::GUARD, {static_cast<float>(*target)}, *guard);
 		return true;
 	}

@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <utility>
 
 namespace KT1::Core::Placement {
 
@@ -155,6 +157,18 @@ void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<
 	for (const Prop& f: props)
 		if ((onlyFeature < 0 || f.id == onlyFeature) && Under(site, f)) out.push_back(f.id);
 	std::sort(out.begin(), out.end());
+}
+
+void NearestFirst(std::vector<int>& ids, const std::vector<Prop>& props, float x, float z) {
+	const auto distance = [&](int id) {
+		for (const Prop& f: props)
+			if (f.id == id) return (f.x - x) * (f.x - x) + (f.z - z) * (f.z - z);
+		return std::numeric_limits<float>::infinity();
+	};
+	std::vector<std::pair<float, int>> order;
+	for (const int id: ids) order.emplace_back(distance(id), id);
+	std::sort(order.begin(), order.end());
+	for (size_t i = 0; i < ids.size(); ++i) ids[i] = order[i].second;
 }
 
 const char* ReasonText(Reason r) {

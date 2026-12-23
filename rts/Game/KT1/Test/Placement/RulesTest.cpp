@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -212,6 +213,21 @@ KT1_CASE("PLACE-AUDIT-SKIRT", "audit-placement-rules: the slope ring and the dep
 KT1_CASE("PLACE-AUDIT-TREES", "audit-placement-rules: trees are not reclaimed before a build; they are destroyed at start with no yield") {
 	KT1_CHECK(!ReclaimBeforeBuild(true));
 	KT1_CHECK(ReclaimBeforeBuild(false));
+}
+
+KT1_CASE("BP1B-PROPS", "only marked props are reclaimed before a build, the nearest first; the rest go unpaid in a circle at the start") {
+	using Params = std::map<std::string, std::string>;
+	KT1_CHECK(ObstructsBuilding(Params{{"blocks_building", "1"}}));                          // a rock
+	KT1_CHECK(ObstructsBuilding(Params{{"blocks_building", "1"}, {"is_tree", "1"}}));        // a tree group
+	KT1_CHECK(!ObstructsBuilding(Params{{"blocks_building", "0"}, {"is_tree", "1"}}));       // a single tree
+	KT1_CHECK(!ObstructsBuilding(Params{{"blocks_building", "0"}}));                         // a bush
+	KT1_CHECK(ObstructsBuilding(Params{}) && !ObstructsBuilding(Params{{"is_tree", "1"}}));  // no mark: a wreck; an old tree def
+	KT1_CHECK(GoesAtStart(false, false, 30, 0, 31) && !GoesAtStart(false, false, 31, 0, 31));   // under the radius, not at it
+	KT1_CHECK(!GoesAtStart(false, false, 25, 25, 31));                                       // a circle, not a square
+	KT1_CHECK(!GoesAtStart(true, false, 0, 0, 31) && !GoesAtStart(false, true, 0, 0, 31));
+	std::vector<int> ids = {1, 2, 3, 4};
+	NearestFirst(ids, {Prop{1, 100, 0}, Prop{2, 10, 0}, Prop{3, 50, 0}, Prop{4, 0, 10}}, 0, 0);
+	KT1_CHECK(ids == std::vector<int>({2, 4, 3, 1}));
 }
 
 } // namespace
@@ -793,6 +809,30 @@ KT1_CASE("BLD-002-R3-WATER", "BLD-002 v3 R3: steep ground takes away land and se
 		k.layers.sub = true;
 		KT1_CHECK(GroundOf(k, 200, 200, spike(-80, at)) == Reason::NONE);
 	}
+}
+
+KT1_CASE("BP1A-SKIRT-WATER", "a land building is refused with water under its skirt alone, a floating one with a shoal there (faf-re STIMap.cpp 3683 to 3692)") {
+	// the footprint is 192 to 208, the skirt 184 to 216, the ring of a kind that levels 176 to 224
+	const auto shore = [](float from, float land, float sea) { return [=](float x, float) { return x >= from ? sea : land; }; };
+	for (const bool levels: {true, false}) {
+		const float edge = levels ? 224.0f : 216.0f;                                        // the last point that counts
+		Kind k = SlopeKind(levels);
+		k.variation = 1000;                                                                 // the water alone decides
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, 4, -1)) == Reason::WRONG_TERRAIN);
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge + 8, 4, -1)) == Reason::NONE);           // one square further out
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, 4, 0)) == Reason::NONE);                // at the water line, not under it
+		k.layers.water = true;                                                              // on land or afloat: a site half on each is neither
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, 4, -1)) == Reason::WRONG_TERRAIN);
+		k.layers = {};
+		k.layers.water = true;
+		k.surfaceDepth = 12;
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, -30, -11)) == Reason::WRONG_TERRAIN);
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge, -30, -12)) == Reason::NONE);            // exactly its depth
+		KT1_CHECK(GroundOf(k, 200, 200, shore(edge + 8, -30, 5)) == Reason::NONE);
+	}
+	Kind bare = SlopeKind(true);                                                            // no skirt: the footprint alone, as before
+	bare.skirtX = bare.skirtZ = 0;
+	KT1_CHECK(GroundOf(bare, 200, 200, shore(216, 4, -1)) == Reason::NONE);
 }
 
 KT1_CASE("BLD-002-R3-PREVIEW", "BLD-002 v3: over a hill, a shore and the map's edges the preview and the order give one answer at every site") {

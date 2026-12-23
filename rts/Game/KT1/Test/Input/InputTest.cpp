@@ -1165,6 +1165,30 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 	KT1_CHECK(round.size() == 8 && apart(round, pgen));
 }
 
+KT1_CASE("INPUT-RING-POWER", "BP1d: T1 generators round radar, omni and T2 artillery, T3 round T3 artillery and T4-MEGA-A, four in all, none round T4-MEGA-Y") {
+	namespace I = KT1::Core::Input;
+	KT1_CHECK(I::PowerRingTier("T1-RADAR-A", 1) == 1 && I::PowerRingTier("T3-OMNI-X", 3) == 1 && I::PowerRingTier("T2-ARTY-Z", 2) == 1);
+	KT1_CHECK(I::PowerRingTier("T3-ARTY-Y", 3) == 3 && I::PowerRingTier("T4-MEGA-A", 4) == 3);
+	KT1_CHECK(I::PowerRingTier("T4-MEGA-Y", 4) == 0 && I::PowerRingTier("T2-SHIELD-A", 2) == 0 && I::PowerRingTier("T1-SONAR-A", 1) == 0);
+	const auto big = I::RingSpots(I::Ring::Sides, {32, 32}, {32, 32});       // 8 map units to each side (ring-with-power-tech3.lua:27)
+	KT1_CHECK(big.size() == 4 && big[0].second == -64.0f && big[1].first == 64.0f);
+	const auto small = I::RingSpots(I::Ring::Sides, {8, 8}, {8, 8});         // 2 (ring-with-power-tech1.lua:27)
+	KT1_CHECK(small.size() == 4 && small[1].first == 16.0f && small[2].second == 16.0f);
+}
+
+KT1_CASE("INPUT-RING-TEAM", "OR2e: the highest engineer decides; all of its faction build the ring, nearest place first; the rest guard it") {
+	namespace I = KT1::Core::Input;
+	constexpr int PIECE = 40, OTHER = 41;
+	auto team = I::TeamForRing({{1, 1, "a", 0, 10, 0}, {2, 2, "x", OTHER, 5, 0}, {3, 3, "a", PIECE, 200, 0}, {4, 3, "a", PIECE, 0, 90}, {5, 3, "x", OTHER, 1, 0}});
+	KT1_CHECK(team.piece == PIECE && team.build == std::vector<int>({3, 4}));
+	KT1_CHECK(team.guard == std::vector<int>({1, 2, 5}));                    // one that cannot build it, and the other faction
+	KT1_CHECK(team.nearest && team.nearest->first == 0.0f && team.nearest->second == 90.0f);
+	auto spots = I::RingSpots(I::Ring::Sides, {8, 8}, {8, 8});
+	I::NearestFirst(spots, 0, 90);
+	KT1_CHECK(spots.front() == std::pair(0.0f, 16.0f) && spots.back() == std::pair(0.0f, -16.0f));
+	KT1_CHECK(I::TeamForRing({{1, 1, "a", 0, 0, 0}}).piece == 0 && I::TeamForRing({}).build.empty());
+}
+
 KT1_CASE("INPUT-RING-SHORTCUT", "UI-195: a second storage press within half a second rings the extractor with fabricators; other quick repeats do nothing") {
 	namespace I = KT1::Core::Input;
 	using K = I::RingKind;

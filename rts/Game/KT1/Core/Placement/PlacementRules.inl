@@ -60,11 +60,10 @@ Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect,
 	return Terrain::OK;
 }
 
-template<class HeightAt>
-bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit) {
-	if (!(variation < std::numeric_limits<float>::infinity())) return true;
-	std::vector<float> hs;
-	const auto add = [&](float x, float z) { hs.push_back(heightAt(x, z)); };
+namespace Detail {
+// the points of a rectangle's edges, every `stride`, both ends included
+template<class Add>
+void EachOnRing(const Rect& ring, float stride, Add&& add) {
 	const float step = stride > 0 ? stride : 8.0f;
 	for (float x = ring.x1; x < ring.x2 + 0.5f * step; x += step) {
 		const float cx = std::min(x, ring.x2);
@@ -75,28 +74,47 @@ bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variati
 		add(ring.x1, z);
 		add(ring.x2, z);
 	}
-	float lo = std::numeric_limits<float>::infinity();
-	for (const float h: hs) lo = std::min(lo, h);
-	const float base = std::ceil(lo / unit) * unit;
-	for (const float h: hs) {
-		if (std::fabs(h - base) > variation) return false;
+}
+} // namespace Detail
+
+template<class HeightAt>
+Heights RingHeights(HeightAt&& heightAt, const Rect& ring, float stride) {
+	Heights h{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
+	Detail::EachOnRing(ring, stride, [&](float x, float z) {
+		const float at = heightAt(x, z);
+		h.lo = std::min(h.lo, at);
+		h.hi = std::max(h.hi, at);
+	});
+	return h;
+}
+
+template<class HeightAt>
+Heights AreaHeights(HeightAt&& heightAt, const Rect& area, float stride) {
+	const float step = stride > 0 ? stride : 8.0f;
+	Heights h{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
+	for (float z = area.z1; z < area.z2 + 0.5f * step; z += step) {
+		for (float x = area.x1; x < area.x2 + 0.5f * step; x += step) {
+			const float at = heightAt(std::min(x, area.x2), std::min(z, area.z2));
+			h.lo = std::min(h.lo, at);
+			h.hi = std::max(h.hi, at);
+		}
 	}
-	return true;
+	return h;
+}
+
+template<class HeightAt>
+bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit) {
+	if (!(variation < std::numeric_limits<float>::infinity())) return true;
+	const Heights h = RingHeights(heightAt, ring, stride);
+	const float base = std::ceil(h.lo / unit) * unit;
+	return std::fabs(h.hi - base) <= variation && std::fabs(h.lo - base) <= variation;
 }
 
 template<class HeightAt>
 bool TestArea(HeightAt&& heightAt, const Rect& area, float stride, float variation) {
 	if (!(variation < std::numeric_limits<float>::infinity())) return true;
-	const float step = stride > 0 ? stride : 8.0f;
-	float lo = std::numeric_limits<float>::infinity(), hi = -lo;
-	for (float z = area.z1; z < area.z2 + 0.5f * step; z += step) {
-		for (float x = area.x1; x < area.x2 + 0.5f * step; x += step) {
-			const float h = heightAt(std::min(x, area.x2), std::min(z, area.z2));
-			lo = std::min(lo, h);
-			hi = std::max(hi, h);
-		}
-	}
-	return hi - lo <= variation;
+	const Heights h = AreaHeights(heightAt, area, stride);
+	return h.hi - h.lo <= variation;
 }
 
 template<class IsFree>
