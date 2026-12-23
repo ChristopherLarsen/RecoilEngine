@@ -2,6 +2,8 @@
 // KT1 UnitAnim core cases (LUA-FREE S36): the animation part of scripts/pm/death.lua Killed: spins stop, each class poses as the
 // Lua's M.Play in its order and values, and M.Throw's pieces explode and hide last.
 
+#include <array>
+#include <cmath>
 #include <vector>
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
@@ -83,10 +85,10 @@ KT1_CASE("ANM-DEATH-SINK-WATER", "only a sinking unit over water is held for the
 	KT1_CHECK_EQ(Death::Duration(DC_SINK, true, 40.0f, 4.0f), 40.0f);
 }
 
-KT1_CASE("ANM-DEATH-SINK-FLOOR", "recheck 02-082: over water a floating unit sinks whatever its class, to the sea floor") {
-	KT1_CHECK_EQ(Death::ClassNow(DC_BURST, true, true), int32_t(DC_SINK));     // hover or floating amphibious over water
+KT1_CASE("ANM-DEATH-SINK-FLOOR", "recheck 02-082: over water a mobile unit sinks whatever its class, to the sea floor") {
+	KT1_CHECK_EQ(Death::ClassNow(DC_BURST, true, true), int32_t(DC_SINK));     // a hover, a floating amphibian or a crashed plane over water
 	KT1_CHECK_EQ(Death::ClassNow(DC_BURST, false, true), int32_t(DC_BURST));   // the same unit on land
-	KT1_CHECK_EQ(Death::ClassNow(DC_TOPPLE, true, false), int32_t(DC_TOPPLE)); // a non-floating unit keeps its class
+	KT1_CHECK_EQ(Death::ClassNow(DC_TOPPLE, true, false), int32_t(DC_TOPPLE)); // a structure keeps its class
 	KT1_CHECK_EQ(Death::SinkDrop(10.0f, 0.0f), 12.0f);    // no depth: SINK_DROP share of the height
 	KT1_CHECK_EQ(Death::SinkDrop(10.0f, 60.0f), 60.0f);   // over water: all the way to the floor
 	DeathIn in;
@@ -94,4 +96,27 @@ KT1_CASE("ANM-DEATH-SINK-FLOOR", "recheck 02-082: over water a floating unit sin
 	std::vector<DeathCall> c;
 	Death::Play(in, c);
 	KT1_CHECK(c.size() == 3 && c[2].op == DTH_MOVE && c[2].dest == -60.0f && c[2].speed == 3.0f);
+}
+
+KT1_CASE("ANM-DEATH-SINK-TUMBLED", "a plane that fell into the water on its back, its side or askew still goes straight down to the sea floor") {
+	using V = std::array<float, 3>;
+	struct Lie { V right, up, front; };                          // the unit's axes in the world, as CSolidObject has them
+	const float a = 0.6f, b = 0.8f;
+	for (const Lie& lie : {Lie{{-1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, Lie{{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}, Lie{{0, -1, 0}, {-1, 0, 0}, {0, 0, 1}},
+			Lie{{0, 1, 0}, {1, 0, 0}, {0, 0, 1}}, Lie{{-1, 0, 0}, {0, 0, 1}, {0, -1, 0}}, Lie{{-a, b, 0}, {b, a, 0}, {0, 0, 1}},
+			Lie{{-a, b * b, a * b}, {b, a * b, a * a}, {0, -a, b}}}) {
+		DeathIn in;
+		in.base = 0; in.delay = 20; in.cls = DC_SINK; in.depth = 60;
+		in.down = Death::ModelDown(lie.right[1], lie.up[1], lie.front[1]);
+		std::vector<DeathCall> c;
+		Death::Play(in, c);
+		V moved{};                                             // as ComposeMatrix(pos, -right, up, front) places the piece
+		for (const DeathCall& call : c) {
+			if (call.op != DTH_MOVE) continue;
+			const V& axis = call.axis == 0 ? lie.right : call.axis == 1 ? lie.up : lie.front;
+			for (int k = 0; k < 3; ++k) moved[k] += (call.axis == 0 ? -call.dest : call.dest) * axis[k];
+			KT1_CHECK(std::fabs(std::fabs(call.dest) / call.speed - 20.0f) < 0.001f);     // all arrive together
+		}
+		KT1_CHECK(std::fabs(moved[0]) < 0.001f && std::fabs(moved[1] + 60.0f) < 0.001f && std::fabs(moved[2]) < 0.001f);
+	}
 }

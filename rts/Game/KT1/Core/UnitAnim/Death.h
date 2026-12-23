@@ -8,6 +8,8 @@
 #ifndef KT1_CORE_UNITANIM_DEATH_H
 #define KT1_CORE_UNITANIM_DEATH_H
 
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -35,6 +37,7 @@ struct DeathIn {
 	float h = 0;
 	bool crit = true;    // CRIT_ON: the criteria effects are on (no shatter)
 	int32_t shatterFlags = 0, throwFlags = 0;
+	std::array<float, 3> down = {0, -1, 0};   // the world's down along the model's axes (ModelDown): a shot down aircraft has tumbled
 	float depth = 0;     // sink over water: the drop to the sea floor below the unit, elmos (0: none, the pose drops SINK_DROP * h)
 	int32_t attachedFlag = 0;
 };
@@ -70,16 +73,20 @@ namespace Death {
 		return (cls == DC_SINK && overWater && delay < sink) ? sink : delay;
 	}
 
-	// (recheck 02-082 #2) PARITY: Unit.lua sinks every mobile non-structure unit that dies on the water layer, and a hover or
-	// floating-amphibious unit takes that layer over water, so over water it plays the sink whatever its own class
-	inline int32_t ClassNow(int32_t cls, bool overWater, bool floats) {
-		return (overWater && floats) ? static_cast<int32_t>(DC_SINK) : cls;
+	// (recheck 02-082 #2) PARITY: Unit.lua sinks every mobile non-structure unit that dies on the water layer, and AirUnit.lua a
+	// plane that falls into it, so there it plays the sink whatever its own class
+	inline int32_t ClassNow(int32_t cls, bool overWater, bool mobile) {
+		return (overWater && mobile) ? static_cast<int32_t>(DC_SINK) : cls;
 	}
 	// (recheck 02-082 #1) PARITY: Unit.lua's sink runs until the hull reaches the sea floor, so over water the pose drops to
 	// the floor; on land (no depth) it keeps death.lua's SINK_DROP share of the height
 	inline float SinkDrop(float h, float depth) {
 		return depth > 0 ? depth : h * SINK_DROP;
 	}
+
+	// the world's down along the model's own x, y and z, from the heights of the unit's right, up and front vectors. The model's x is
+	// the unit's left (CSolidObject::ComposeMatrix)
+	inline std::array<float, 3> ModelDown(float rightY, float upY, float frontY) { return {rightY, -upY, -frontY}; }
 
 	inline void Play(const DeathIn& in, std::vector<DeathCall>& out) {
 		for (const int32_t p : in.pieces) out.push_back({DTH_STOP_SPIN, p, 1, 0, STOP_DECEL});
@@ -102,7 +109,11 @@ namespace Death {
 				break;
 			default: {   // sink
 				const float drop = SinkDrop(h, in.depth);
-				if (b >= 0) { out.push_back({DTH_TURN, b, 2, sign * SINK_TILT, SINK_TILT / delay}); out.push_back({DTH_MOVE, b, 1, -drop, drop / delay}); }
+				if (b >= 0) { out.push_back({DTH_TURN, b, 2, sign * SINK_TILT, SINK_TILT / delay}); }
+				for (int k = 0; b >= 0 && k < 3; ++k) {   // DESIGN: three axes
+					const float way = in.down[k] * drop;
+					if (way != 0) out.push_back({DTH_MOVE, b, k, way, std::fabs(way) / delay});
+				}
 				break;
 			}
 		}

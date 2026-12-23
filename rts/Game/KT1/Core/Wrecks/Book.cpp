@@ -240,7 +240,7 @@ Result Book::Died(const Death& death, World& world) {
 	const auto played = DeathVariants::Of(def.deathVariants, def.deathVariants.empty() ? DeathVariants::Draw{} : world.DeathDraw(death.unit), def.deathAnimS);
 	int delay = 0;
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
-	else if (def.ship || (def.floats && result.sinks)) delay = ShipSteps(def, played, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
+	else if (def.ship || result.sinks) delay = ShipSteps(def, played, w, world);   // (recheck 02-082 #2) PARITY: Unit.lua sinks every mobile unit there, AirUnit.lua a plane too
 	if (delay == 0) delay = DeathSteps(def, played, result.airborne);
 	// PARITY:faf-re CUnitReclaimTask TaskTick: the wreck is made as the unit goes; no death to wait for, no sinking
 	if (reclaimed) delay = 1;   // DESIGN: the next step

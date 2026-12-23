@@ -40,10 +40,10 @@ std::string_view LayerAtDeath(const CUnit& unit) {
 	return CGround::GetHeightReal(unit.pos.x, unit.pos.z) < 0.0f ? "water" : "land";
 }
 
-// PARITY: lua/sim/units/AirUnit.lua:122-126, 146-155: an aircraft sinks where it falls into water, whatever its layer
+// PARITY: lua/sim/units/AirUnit.lua:122-126, 146-155: an aircraft sinks where it falls into water, as any mobile unit there
 bool DiesOverWater(const CUnit& unit) {
-	if (unit.unitDef->IsImmobileUnit() || unit.unitDef->canfly) return CGround::GetHeightReal(unit.pos.x, unit.pos.z) < 0.0f;
-	return CW::Timing::Sinks(SupComLayer::Name(unit));
+	const std::string_view layer = LayerAtDeath(unit);
+	return unit.unitDef->IsImmobileUnit() ? CW::Timing::Wet(layer) : CW::Timing::Sinks(layer);
 }
 
 namespace {
@@ -104,7 +104,7 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.heading = u->heading;
 	f.airborne = u->unitDef->canfly && u->IsInAir() && !u->IsInWater();
 	f.crashing = u->IsCrashing();
-	f.sinks = DiesOverWater(*u);
+	f.sinks = !u->unitDef->IsImmobileUnit() && DiesOverWater(*u);
 	f.wet = CW::Timing::Wet(LayerAtDeath(*u));
 	return f;
 }
