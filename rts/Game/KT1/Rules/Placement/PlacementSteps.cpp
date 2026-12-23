@@ -37,6 +37,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/Log/ILog.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::PlacementImpl {
 namespace {
@@ -157,7 +158,7 @@ P::SiteUnit PlacementRule::Record(const CUnit& u) const {
 	const bool canFly = d != nullptr && d->canFly;
 	r.airborne = canFly && u.pos.y - std::max(CGround::GetHeightReal(u.pos.x, u.pos.z), 0.0f) > config.airborne_height_elmos;
 	r.idle = q.empty();
-	r.moving = u.speed.w > config.moving_speed || (!q.empty() && IsMovingCmd(q.front().GetID()));
+	r.moving = u.speed.w > Core::Rate::Speed30(config.moving_speed) || (!q.empty() && IsMovingCmd(q.front().GetID()));
 	r.carried = u.transporter != nullptr;
 	r.building = u.buildProgress < 1;
 	return r;
