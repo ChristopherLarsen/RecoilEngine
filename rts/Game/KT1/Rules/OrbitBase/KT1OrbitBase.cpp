@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -42,11 +43,13 @@ public:
 	void Start() override {
 		const int n = unitDefHandler->NumUnitDefs();
 		childDef.assign(n + 1, 0);
+		bases.clear();
 		for (int d = 1; d <= n; ++d) {
 			const std::string* name = DefParam(unitDefHandler->GetUnitDefByID(d), "orbitbase", "child");
 			const UnitDef* c = name != nullptr ? unitDefHandler->GetUnitDefByName(*name) : nullptr;
 			childDef[d] = c != nullptr ? c->id : 0;
 			any = any || childDef[d] != 0;
+			if (childDef[d] != 0) bases.push_back(d);
 		}
 		if (!any) return;
 		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command& c, int, bool, bool, Faked) {
@@ -90,8 +93,7 @@ public:
 		for (const int32_t c : std::exchange(state.doomed, {})) if (CUnit* u = Doors::Living(c)) Doors::Kill(*u, false, false);
 		for (const auto& [c, team] : std::exchange(state.handed, {})) if (CUnit* u = Doors::Living(c)) Doors::Give(*u, team);
 		ids.clear();
-		for (const CUnit* u : unitHandler.GetActiveUnits())
-			if (!u->beingBuilt && u->unitDef->id < (int)childDef.size() && childDef[u->unitDef->id] != 0) ids.push_back(u->id);
+		ForUnitsOfDefs(bases, [this](const CUnit* u) { if (!u->beingBuilt) ids.push_back(u->id); });
 		std::sort(ids.begin(), ids.end());
 		for (const int32_t id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
@@ -124,6 +126,7 @@ private:
 
 	OB::State state;
 	std::vector<int> childDef;                    // per def id: its child's def id (0: not a base)
+	std::vector<int> bases;                       // the def ids that have one
 	bool any = false;
 	std::vector<int32_t> ids;                     // scratch
 };

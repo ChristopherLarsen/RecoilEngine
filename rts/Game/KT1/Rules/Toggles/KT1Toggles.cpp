@@ -28,6 +28,7 @@
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Sim/Units/CommandAI/Command.h"
@@ -62,13 +63,21 @@ public:
 			if (const std::string* kinds = DefParams::Find(*ud, "spc_toggles")) defCaps[d] = TC::MaskFromKinds(*kinds);
 			defStart[d] = TC::StartBits(defCaps[d], DefBool(ud, "stillhide", "on", false));
 		}
+		toggled.clear();
+		for (int d = 1; d <= n; ++d) if (defCaps[d] != 0) toggled.push_back(d);
 		caps.clear();
 		bits.clear();
 		granted.clear();
+		Unlane();
 		RegisterValidators();
 	}
 
 	void GameFrame(int frame) override {
+		// most steps no unit is new and none is gone (P17): then there is nothing to make, publish or prune
+		bool all = !swept;
+		if (!all) ForUnitsOfDefs(toggled, [&](const CUnit* u) { all = all || !Laned(u->id); });
+		if (!all) all = std::any_of(lanes.begin(), lanes.end(), [](int32_t id) { return unitHandler.GetUnit(id) == nullptr; });
+		if (!all) return;
 		for (CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u == nullptr || u->unitDef == nullptr) continue;
 			const int def = u->unitDef->id;
@@ -80,6 +89,9 @@ public:
 		std::erase_if(caps, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
 		std::erase_if(bits, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
 		std::erase_if(granted, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
+		Unlane();
+		for (const auto& p : caps) if (bits.contains(p.first)) Lane(p.first);
+		swept = true;
 	}
 
 	uint32_t SaveVersion() const override { return SAVE_VERSION; }
@@ -90,6 +102,7 @@ public:
 		for (const auto& [id, mask] : bits) { out.I32(id); out.U32(mask); }
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		Unlane();
 		if (version != SAVE_VERSION || !ReadMap(in, caps) || !ReadMap(in, bits)) return false;
 		granted.clear();
 		for (const auto& [id, mask] : caps) {   // 11-115: what the runtime mask holds beyond the def counts as granted
@@ -110,6 +123,7 @@ public:
 		return true;
 	}
 	bool LoadWithoutChunk() override {
+		Unlane();
 		caps.clear();
 		bits.clear();
 		granted.clear();
@@ -215,8 +229,23 @@ private:
 		return it != bits.end() ? it->second : DefBits(DefOf(unit));
 	}
 	void EnsureLane(int32_t unit, int def) {
+		if (Laned(unit)) return;
 		if (caps.find(unit) == caps.end()) caps[unit] = DefCaps(def);
 		if (bits.find(unit) == bits.end()) bits[unit] = DefBits(def);
+		Lane(unit);
+	}
+	// which units have a lane: a quick answer to what caps and bits hold, made again by the first step after a load
+	bool Laned(int32_t unit) const { return unit >= 0 && unit < static_cast<int32_t>(laned.size()) && laned[unit] != 0; }
+	void Lane(int32_t unit) {
+		if (unit < 0 || Laned(unit)) return;
+		if (unit >= static_cast<int32_t>(laned.size())) laned.resize(unit + 1, 0);
+		laned[unit] = 1;
+		lanes.push_back(unit);
+	}
+	void Unlane() {
+		laned.clear();
+		lanes.clear();
+		swept = false;
 	}
 	static std::string Key(Cap cap) { return std::string("spc_toggle_") + TC::Name(cap); }
 	void Publish(CUnit& u, uint32_t mask) {
@@ -300,6 +329,10 @@ private:
 
 	std::vector<uint32_t> defCaps;              // by def id
 	std::vector<uint32_t> defStart;             // a new unit's script bits, by def id
+	std::vector<int> toggled;                   // the def ids with caps
+	std::vector<char> laned;                    // by unit id: caps and bits both hold it
+	std::vector<int32_t> lanes;                 // the ids set in laned
+	bool swept = false;                         // a whole step ran since the start or a load
 	std::map<int32_t, uint32_t> caps;           // runtime mask, ascending
 	std::map<int32_t, uint32_t> bits;           // script bits, ascending
 	std::map<int32_t, uint32_t> granted;        // caps an upgrade ever granted the unit (not in the def); publish only, not saved

@@ -33,6 +33,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/UnitsOfDefs.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Models/LocalModelPiece.hpp"
@@ -44,6 +45,7 @@
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponTarget.h"
@@ -182,6 +184,14 @@ public:
 		return u && !u->isDead && u->GetSyncID() == instance;
 	}
 
+	void Start() override {
+		giantDefs.clear();
+		for (int d = 1, n = unitDefHandler->NumUnitDefs(); d <= n; ++d) {
+			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
+			if (ud != nullptr && (ud->customParams.contains("spc_barrel_count") || ud->customParams.contains("spc_tractor_range"))) giantDefs.push_back(d);
+		}
+	}
+
 	void GameFrame(int frame) override {
 		// Drop old handles before the next owner of a recycled ID can act.
 		for (auto it = claws.begin(); it != claws.end();) {
@@ -206,11 +216,7 @@ public:
 		// Only the owners need sorting. Do not hold an active-list iterator
 		// across an effect that can create or remove units.
 		owners.clear();
-		for (const CUnit* u: unitHandler.GetActiveUnits()) {
-			if (u->isDead || u->beingBuilt) continue;
-			const auto& cp = u->unitDef->customParams;
-			if (cp.contains("spc_barrel_count") || cp.contains("spc_tractor_range")) owners.push_back(u->id);
-		}
+		ForUnitsOfDefs(giantDefs, [this](const CUnit* u) { if (!u->isDead && !u->beingBuilt) owners.push_back(u->id); });
 		std::sort(owners.begin(), owners.end());
 		for (int id: owners) {
 			CUnit* u = unitHandler.GetUnit(id);
@@ -353,6 +359,7 @@ private:
 	}
 
 	std::vector<int> owners;
+	std::vector<int> giantDefs;   // the defs with barrels or claws (read in Start, not saved)
 	std::map<int, Barrel> barrels;
 	std::map<ArmId, Claw> claws;
 	std::map<int, Fall> falls;
