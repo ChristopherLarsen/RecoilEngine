@@ -58,7 +58,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	int rings = 16;              // DESIGN: the mesh
 	int sectors = 32;            // DESIGN
 	float assemble_s = 0.9f;     // DESIGN
-	float ripple_life_s = 2.0f;  // PARITY: lua/shield.lua CreateImpactEffect, 20 ticks; the combat values' look.shield_impact_life wins
+	float ripple_life_s = 2.0f;  // PARITY: lua/shield.lua CreateImpactEffect, 20 ticks; the combat values' look.shield_impact_life wins, a shield's own patchLife over both
 	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
@@ -122,6 +122,7 @@ struct Shield {
 	Core::Fx::ShieldKind kind = Core::Fx::ShieldKind::Bubble;
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
 	float radius = 0.0f, height = 0.0f;
+	float patchLife = 0.0f;              // seconds; 0: ShieldConfig::ripple_life_s
 	float upSince = -100.0f, downSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
 	ShieldDown down = ShieldDown::None;
 	std::vector<ShieldHitMark> hits;     // the live ones, and the ended ones since the last hit
@@ -168,7 +169,7 @@ float ShownGlow(const ShieldConfig& c, const Shield& shield, float now);   // 1 
 float ShieldFlicker(const ShieldConfig& c, float fraction);
 Rgb ShieldTint(const ShieldConfig& c, Core::Fx::Faction faction, float fraction);
 Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team);
-float RippleAge(const ShieldConfig& c, const ShieldHitMark& hit, float now);              // -1: ended
+float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now);   // -1: ended
 float Assemble(const ShieldConfig& c, const Shield& shield, float now);
 float Down(const ShieldConfig& c, const Shield& shield, float now);                      // -1: none
 bool Animating(const ShieldConfig& c, const Shield& shield, float now);

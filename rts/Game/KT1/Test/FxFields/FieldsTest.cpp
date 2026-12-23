@@ -53,8 +53,8 @@ KT1_CASE("FXF-HIT", "a patch lives 2 s; a dome's stays above the ground; a hit m
 	KT1_CHECK(OnShieldHit(s, c, 5, 1.45f));
 	AddPatch(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.45f);
 	const Shield& sh = s.shields[s.units.SlotOf(5)];
-	KT1_CHECK(sh.hits.size() == 1u && sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh.hits[0], 2.45f), 0.5f));
-	KT1_CHECK(RippleAge(c, sh.hits[0], 3.44f) > 0.99f && RippleAge(c, sh.hits[0], 3.46f) < 0.0f);
+	KT1_CHECK(sh.hits.size() == 1u && sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh, sh.hits[0], 2.45f), 0.5f));
+	KT1_CHECK(RippleAge(c, sh, sh.hits[0], 3.44f) > 0.99f && RippleAge(c, sh, sh.hits[0], 3.46f) < 0.0f);
 	KT1_CHECK(OnShieldState(s, c, State(0, 0.5f), 1.5f) == ShieldChange::Collapse);
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.6f, true);
 	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hits[1] == 0.0f);
@@ -63,11 +63,27 @@ KT1_CASE("FXF-HIT", "a patch lives 2 s; a dome's stays above the ground; a hit m
 	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.7f) == ShieldChange::PowerDown);
 }
 
+KT1_CASE("FXF-HIT-LIFE", "PARITY lua/shield.lua CzarShield CreateImpactEffect: a shield's own patch life, 5 s, holds over the common 2 s") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	Fx::ShieldState e = State(1, 1.0f);
+	e.kind = Fx::ShieldKind::Personal;
+	e.patchLife = 5.0f;
+	OnShieldState(s, c, e, 0.0f);
+	const Shield& sh = s.shields[s.units.SlotOf(5)];
+	AddPatch(s, c, 5, {100, 50, 0}, {0, 0, 0}, 10.0f);
+	KT1_CHECK(Near(RippleAge(c, sh, sh.hits[0], 12.5f), 0.5f));
+	KT1_CHECK(RippleAge(c, sh, sh.hits[0], 14.9f) > 0.9f && RippleAge(c, sh, sh.hits[0], 15.1f) < 0.0f);
+	KT1_CHECK(OnShieldHit(s, c, 5, 14.9f) && sh.hits.size() == 1u);   // a later hit keeps the live one
+	KT1_CHECK(OnShieldHit(s, c, 5, 15.1f) && sh.hits.empty());
+}
+
 KT1_CASE("FXF-HIT-THIN", "PARITY lua/shield.lua ApplyDamage: above ten live patches a hit makes none when 0.2 size <= roll < live") {
 	for (int roll = 1; roll <= 26; ++roll) KT1_CHECK(!Thinned(10, 26.0f, roll));
 	KT1_CHECK(!Thinned(11, 26.0f, 5) && Thinned(11, 26.0f, 6) && Thinned(11, 26.0f, 10) && !Thinned(11, 26.0f, 11));
 	KT1_CHECK(!Thinned(40, 26.0f, 5) && Thinned(40, 26.0f, 26));
-	KT1_CHECK(Thinned(11, 6.0f, 2) && !Thinned(11, 6.0f, 1));   // a personal shield, 6 across
+	KT1_CHECK(Thinned(11, 3.0f, 1) && Thinned(11, 3.0f, 3));   // PARITY UEL0001_unit.bp:441: a commander's personal shield, 3 across: always thinned
 }
 
 KT1_CASE("FXF-HIT-HEAVY", "under heavy fire patches are thinned, none is cut short, and the live ones pass ten") {
@@ -90,7 +106,7 @@ KT1_CASE("FXF-HIT-HEAVY", "under heavy fire patches are thinned, none is cut sho
 		size_t live = 0;
 		for (const float t : born) live += (now - t) / c.ripple_life_s < 1.0f;
 		size_t kept = 0;
-		for (const ShieldHitMark& h : sh.hits) kept += RippleAge(c, h, now) >= 0.0f;
+		for (const ShieldHitMark& h : sh.hits) kept += RippleAge(c, sh, h, now) >= 0.0f;
 		KT1_CHECK_EQ(kept, live);                    // each for its whole life
 		most = std::max(most, live);
 	}

@@ -7,7 +7,7 @@
 // Switch:     mod option kt1_shields = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/shields.lua
 // Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6)
-// Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_decay_time,
+// Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_patch_life, shd_decay_time,
 //             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb, shd_tier_* (a second tier an installed upgrade switches to; shd_tier_kind, shd_tier_center_height)
 //             ("type:mult,..."), shd_spill, cmb_armour_class / armour_profile; per weapon damages[0], damage_type, the area
 //             of effect, customParams artillery, BeamLaser
@@ -238,6 +238,7 @@ private:
 			d.radius = ParamNumber(cp, "shd_radius", 0) * elmosPerMu;
 			d.height = ParamNumber(cp, "shd_center_height", 0) * elmosPerMu;
 			d.sizeY = ParamNumber(cp, "pm_size_y", 0) * elmosPerMu;
+			d.patchLife = ParamNumber(cp, "shd_patch_life", 0);
 			d.decay = ParamNumber(cp, "shd_decay_time", NONE);
 			d.regen = ParamNumber(cp, "shd_regen_rate", 0);
 			d.assistMult = ParamNumber(cp, "shd_regen_assist_mult", -1);

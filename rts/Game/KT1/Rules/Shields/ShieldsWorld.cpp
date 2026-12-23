@@ -67,6 +67,7 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 			: d.kind == Kind::AntiArtillery ? Fx::ShieldKind::AntiArtillery : Fx::ShieldKind::Transport;
 		e.radius = d.radius;
 		e.height = d.height;
+		e.patchLife = d.patchLife;
 		DisplayEvents::Send(e);
 		Cues::ShieldState(n.unit, e.up, e.up == 0 && n.amount <= 0.0f ? "collapsed" : "", d.height);
 	}
