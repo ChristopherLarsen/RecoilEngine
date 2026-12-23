@@ -73,14 +73,15 @@ struct LandCycle {
 	float gaitWeight;
 };
 
-inline LandCycle StepLandCycle(UnitAnim::UnitState& u, bool moving, bool turning, bool lock, float spinRate) {
+// walksAfloat: its own clips walk it on the water too, so the cycle does not end there
+inline LandCycle StepLandCycle(UnitAnim::UnitState& u, bool moving, bool turning, bool lock, float spinRate, bool walksAfloat = false) {
 	const float old = u.transP;
 	u.transP = UnitAnim::Transform::Step(old, u.transWant, u.dt, u.transTime);
 	const int effective = UnitAnim::Transform::EffectiveLoco(u.loco, u.locoWater, u.transWant, u.transP);
 	const bool finishUnfold = u.transDeg != 0 && old > 0 && u.transP == 0;
 	const bool wasMoving = u.rate != 0;
 	u.rate = u.sl = u.sr = 0;
-	if (HasLandCycle(u.loco) && !lock && effective == u.loco) {
+	if (HasLandCycle(u.loco) && !lock && (walksAfloat || effective == u.loco)) {
 		if (moving) {
 			// A walker runs its cycle forward even when backing up. Wheels roll in reverse, and so does the walk of the units whose script
 			// asks for it. PARITY:RE CAnimationManipulator::ManipulatorUpdate, mDirectionalAnim: the rate is negated against the facing
