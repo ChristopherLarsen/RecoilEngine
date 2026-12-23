@@ -56,6 +56,7 @@
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
+#include "Game/KT1/Core/Move/PathAhead.h"
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "Game/KT1/Core/Move/LayerTransition.h" // KT1 hook: 03-070 timed layer transition
 #include "System/SpringHash.h"
@@ -189,6 +190,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(smoothPathID),
 	CR_MEMBER(smoothFrame),
 	CR_MEMBER(smoothTarget),
+	CR_MEMBER(smoothNext),
+	CR_MEMBER(smoothReach),
 	CR_MEMBER(crowdFrames),
 	CR_MEMBER(coveredGoal),
 	CR_MEMBER(coverFor),
@@ -384,10 +387,11 @@ static constexpr float LINEUP_STEP = 0.25f;
 // yield is under way before contact (PTH-002 R3: yield_delay_max 30 ticks; PLACEHOLDER)
 static constexpr float YIELD_LOOKAHEAD_FRAMES = 20.0f;
 
-CONFIG(bool, SupComPathSmooth).defaultValue(false).description("supcom: 1 makes SupComGroundMoveType units steer to the furthest waypoint ahead they reach in a straight line over open ground, clear of walls and structures, not the engine's 8-direction grid path (PTH-001 B and I); default 0 (off: it still costs PTH-002-A and PTH-004-D) follows the waypoints as before.");
-static bool PathSmoothOn() { static const SupComSimSwitch::Switch on{"SupComPathSmooth", false}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
-// path smoothing: waypoints looked ahead, and frames between re-checks of the target (PLACEHOLDER)
-static constexpr int SMOOTH_LOOKAHEAD = 32;
+CONFIG(bool, SupComPathSmooth).defaultValue(true).description("supcom: 1 (default) makes SupComGroundMoveType units steer to the farthest point of their path they reach in a straight line, on every move (Core/Move/PathAhead.h); 0 follows the 8-direction grid path point by point.");
+static bool PathSmoothOn() { static const SupComSimSwitch::Switch on{"SupComPathSmooth", true}; return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
+// PARITY: faf-re CAiPathNavigator.cpp:1651-1655: the line is looked at again each 7th tick
+static constexpr int SMOOTH_LINE_FRAMES = 7 * GAME_SPEED / 10;
+// no point of the path in reach: frames until the next try (PLACEHOLDER)
 static constexpr int SMOOTH_RECHECK_FRAMES = 8;
 
 CONFIG(bool, SupComExactGoal).defaultValue(true).description("supcom: a SupComGroundMoveType unit's move ends at its goal when its own footprint fits there; the engine widens the arrival radius by the footprint radius whenever its wider move class does not fit (PTH-001-F, PTH-003); 0 widens as before.");
@@ -480,7 +484,7 @@ static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths befor
 static bool GapOpposedOn() { static const SupComSimSwitch::Switch on{"SupComGapOpposed", true}; return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
-// path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
+// the room the straight line of a unit with the waypoint dip keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
 static constexpr float SMOOTH_CLEARANCE = SQUARE_SIZE * 1.0f;
 // MOV-PAR M-3 (parity plan 3): in a turn a unit drives at this share of the speed its turn rate allows on the circle through its
 // target (near the original's half)
@@ -1434,7 +1438,7 @@ bool CSupComGroundMoveType::GetDirectSteer() const
 	return (progressState == Active && owner->commandAI->commandQue.size() <= 1 && directClear && goalPos.equals(directGoal));
 }
 
-bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b) const
+bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b, float room) const
 {
 	if (!LineFits(a, b))
 		return false;
@@ -1442,16 +1446,15 @@ bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b) const
 	// open ground only: a costly square is left to the path (PTH-001-D)
 	const float3 d = (b - a) * XZVector;
 	const int steps = std::max(1, int(math::ceil(d.Length2D() / (SQUARE_SIZE * 0.5f))));
-	// and clear of walls and structures: the footprint moved sideways by the clearance fits too (PTH-002 A and B,
-	// PTH-004-D)
-	const float3 side = float3(-d.z, 0.0f, d.x).SafeNormalize2D() * SMOOTH_CLEARANCE;
+	// and clear of walls and structures: the footprint moved sideways by the room fits too (PTH-002 A and B, PTH-004-D)
+	const float3 side = float3(-d.z, 0.0f, d.x).SafeNormalize2D() * room;
 
 	for (int k = 1; k <= steps; k++) {
 		const float3 p = a + d * (float(k) / steps);
 
 		if (CMoveMath::GetPathSpeedMod(*owner->moveDef, p) < 0.99f)
 			return false;
-		if (!FootprintFitsAt(p + side) || !FootprintFitsAt(p - side))
+		if (!FootprintFitsAt(p + side) || (room > 0.0f && !FootprintFitsAt(p - side)))
 			return false;
 	}
 
@@ -1685,31 +1688,66 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 {
 	// MOV-020 R2 (wpc case G): a unit with the waypoint dip (every leg, the first too: 0.5 drift on it, L6191) steers straight at the goal while the straight line to it
 	// is clear and open ground, instead of onto the planner's square-centre waypoints (a 7-9 deg kick at each hand-over)
-	if (wpDip > 0.0f && wpDipFrames > 0 && goalPos.SqDistance2D(opos) > Square(SQUARE_SIZE) && LineOpen(opos, goalPos))
+	if (wpDip > 0.0f && wpDipFrames > 0 && goalPos.SqDistance2D(opos) > Square(SQUARE_SIZE) && LineOpen(opos, goalPos, SMOOTH_CLEARANCE))
 		return goalPos;
 
-	if (!PathSmoothOn() || pathID == 0)
+	// a gap being queued for has its own way in, along the path (GapQueueTarget; PTH-002-A)
+	if (!PathSmoothOn() || pathID == 0 || gqKey >= 0) {
+		smoothPathID = 0;
 		return cwp;
+	}
 
-	// the target holds until the re-check, unless reached
-	if (pathID == smoothPathID && gs->frameNum < smoothFrame && smoothTarget.SqDistance2D(opos) > Square(SQUARE_SIZE))
-		return smoothTarget;
+	const auto reach = [&](const float3& p) {
+		const bool alongGrid = int(opos.x / SQUARE_SIZE) == int(p.x / SQUARE_SIZE) || int(opos.z / SQUARE_SIZE) == int(p.z / SQUARE_SIZE);
+		return LineOpen(opos, p, KT1::Core::Move::LineRoom(p.x - opos.x, p.z - opos.z, alongGrid) * SQUARE_SIZE);
+	};
 
-	// read again at every re-check: the engine re-plans a path under the same id
+	// the engine's waypoints beside and behind the unit on its way to the target are passed: the engine moves on, one a frame
+	const auto passed = [&]() {
+		if (smoothReach > 0.0f && cwp.y != -1.0f && cwp.SqDistance2D(goalPos) > Square(SQUARE_SIZE) && ((cwp - opos) * XZVector).dot((smoothTarget - opos) * XZVector) <= 0.0f)
+			TriggerSkipWayPoint();
+	};
+
+	// the target holds to half the way to it, while the first stretch of the line stays open; not looked at for a while
+	// (steered at something else meanwhile): chosen again
+	if (pathID == smoothPathID && gs->frameNum <= smoothFrame + SMOOTH_RECHECK_FRAMES) {
+		if (smoothReach <= 0.0f && gs->frameNum < smoothFrame)
+			return cwp;
+
+		const float left = smoothTarget.distance2D(opos);
+		if (smoothReach > 0.0f && (smoothNext.y == -1.0f || !KT1::Core::Move::ChooseAgain(left, smoothReach))) {   // the last point: nothing beyond it
+			bool open = true;
+			if (gs->frameNum >= smoothFrame) {
+				smoothFrame = gs->frameNum + SMOOTH_LINE_FRAMES;
+				const float probe = KT1::Core::Move::AheadProbe(std::max(footprintX, footprintZ) / SQUARE_SIZE, maxSpeed * GAME_SPEED / SQUARE_SIZE) * SQUARE_SIZE;
+				open = reach(opos + (smoothTarget - opos) * XZVector * std::min(probe / left, 1.0f));
+			}
+			if (open) {
+				passed();
+				return smoothTarget;
+			}
+		}
+	}
+
+	// read again each time: the engine re-plans a path under the same id
 	{
 		std::vector<int> starts;
 		pathManager->GetPathWayPoints(pathID, smoothPts, starts);
 		smoothPathID = pathID;
 	}
-
+	smoothReach = 0.0f;
 	smoothFrame = gs->frameNum + SMOOTH_RECHECK_FRAMES;
-	smoothTarget = cwp;
 
-	// the path point nearest the engine's current waypoint, then the furthest one ahead in a straight open line
+	// a path that ends at the goal ends at its exact place, not at the middle of its square
+	const int count = int(smoothPts.size());
+	if (count > 0 && smoothPts.back().SqDistance2D(goalPos) <= Square(goalRadius + extraRadius + SQUARE_SIZE))
+		smoothPts.back() = goalPos;
+
+	// from the path point nearest the engine's current waypoint on
 	int i0 = -1;
 	float best = std::numeric_limits<float>::max();
 
-	for (int i = 0; i < int(smoothPts.size()); i++) {
+	for (int i = 0; i < count; i++) {
 		const float d = smoothPts[i].SqDistance2D(cwp);
 
 		if (d < best) {
@@ -1721,35 +1759,24 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 	if (i0 < 0)
 		return cwp;
 
-	const int iEnd = std::min(int(smoothPts.size()) - 1, i0 + SMOOTH_LOOKAHEAD);
+	const int k = KT1::Core::Move::FarthestAhead(i0 + 1, count,
+		[&](int i) { return smoothPts[i].distance2D(smoothPts[i + 1]); },
+		[&](int i) { return reach(smoothPts[i]); });
 
-	for (int k = i0 + 1; k <= iEnd; k++) {
-		if (!LineOpen(opos, smoothPts[k]))
-			break;
+	if (k < 0)
+		return cwp;
 
-		smoothTarget = smoothPts[k];
-	}
-
-	// the unit past the engine's waypoint along the path (the path point nearest the unit comes after it): the engine
-	// moves on to its next one
-	if (!smoothTarget.same(cwp)) {
-		int iu = -1;
-		float bu = std::numeric_limits<float>::max();
-
-		for (int i = 0; i < int(smoothPts.size()); i++) {
-			const float d = smoothPts[i].SqDistance2D(opos);
-
-			if (d < bu) {
-				bu = d;
-				iu = i;
-			}
-		}
-
-		if (iu > i0)
-			TriggerSkipWayPoint();
-	}
-
+	smoothTarget = smoothPts[k];
+	smoothNext = (k + 1 < count)? smoothPts[k + 1]: -OnesVector;
+	smoothReach = std::max(smoothTarget.distance2D(opos), 0.1f);
+	smoothFrame = gs->frameNum + SMOOTH_LINE_FRAMES;
+	passed();
 	return smoothTarget;
+}
+
+bool CSupComGroundMoveType::SteersAhead() const
+{
+	return PathSmoothOn() && progressState == Active && pathID != 0 && smoothPathID == pathID && smoothReach > 0.0f && gqKey < 0 && gs->frameNum <= smoothFrame + SMOOTH_RECHECK_FRAMES;
 }
 
 // PTH-008 v4 R3, R4c (G0-PTHSLIDE [crowd_short]; L15810): a crowd of four standing tanks short of the goal was driven through
@@ -3032,14 +3059,17 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// every step; here, while steering at a path waypoint more than a square short of the goal, that waypoint gets the
 		// queued corner's arc cap and braking shape (turning onto the leg to the next path waypoint) and the turn-circle cap.
 		bool steerAtPathWp = false;
-		float3 w0;
+		float3 w0, pathNext = -OnesVector;
 		float pathFloor = 0.0f; // the path corner arc speed below which the turn-circle cap to w0 must not go
 		if (earlyCurrWayPoint.y != -1.0f && scDetourSide == 0 && !GetDirectSteer() && !(RouteFollowOn() && rfActive && rfAimIdx >= 0)) {
-			w0 = earlyCurrWayPoint * XZVector;
-			steerAtPathWp = (w0.distance2D(p0) > SQUARE_SIZE);
+			// steering at a point further along the path: that one is the corner; the last one is the goal, capped above
+			const bool ahead = SteersAhead();
+			w0 = (ahead? smoothTarget: earlyCurrWayPoint) * XZVector;
+			pathNext = ahead? smoothNext: earlyNextWayPoint;
+			steerAtPathWp = (w0.distance2D(p0) > SQUARE_SIZE) && !(ahead && smoothNext.y == -1.0f);
 		}
-		if (steerAtPathWp && earlyNextWayPoint.y != -1.0f) {
-			const float3 w1 = earlyNextWayPoint * XZVector;
+		if (steerAtPathWp && pathNext.y != -1.0f) {
+			const float3 w1 = pathNext * XZVector;
 			if (w1.distance2D(w0) > SQUARE_SIZE) {
 				const float3 here = owner->pos * XZVector;
 				const float3 in = (w0 - here).SafeNormalize2D();

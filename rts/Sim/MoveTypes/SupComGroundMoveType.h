@@ -290,9 +290,12 @@ private:
 	static std::vector<int> arrivePolls; // MOV-020-A: arrivals found after the move, reported after the loop
 	/// the waypoint, or the nearest point where the footprint fits; round a corner, a point to go to first
 	float3 FitWaypoint(const float3& wp) const;
-	/// SupComPathSmooth: the furthest waypoint ahead on the path reached in a straight line over open ground
+	/// SupComPathSmooth: the farthest point of the path reached in a straight line over open ground, or cwp
 	float3 SmoothedWaypoint(const float3& cwp, const float3& opos);
-	bool LineOpen(const float3& a, const float3& b) const;
+	/// whether SetWaypointDir steers at smoothTarget (SmoothedWaypoint)
+	bool SteersAhead() const;
+	/// open ground all along, with room elmos on each side of the footprint
+	bool LineOpen(const float3& a, const float3& b, float room) const;
 	/// whether the footprint fits all along the straight line from a to b
 	bool LineFits(const float3& a, const float3& b, bool structures = false) const;
 	bool DirectLineClear();
@@ -385,7 +388,7 @@ private:
 	float uprightSink = 0.0f;
 	float3 scLogTarget; ///< diagnosis only (SupComYieldLog): the last steering target logged
 	int coverOpenLog = 0; ///< diagnosis only (SupComCoverLog): the open lanes of the last classification
-	// SupComPathSmooth: the path's points (rebuilt from the path, not saved), the target and when it is re-checked
+	// SupComPathSmooth: the path's points (read again with each choice), the target and when it is re-checked
 	std::vector<float3> smoothPts;
 	// SupComCrowdArrive: frames this order's early arrival was held back (not saved: a load restarts it)
 	int crowdFrames = 0;
@@ -460,6 +463,8 @@ private:
 	unsigned int smoothPathID = 0;
 	int smoothFrame = -1;
 	float3 smoothTarget;
+	float3 smoothNext;           ///< the path point after it (y -1: it is the last)
+	float smoothReach = 0.0f;    ///< how far it was when chosen (0: none in reach, the engine's waypoint)
 	float footprintX = 0.0f;     ///< elmos, along the unit's right axis
 	float footprintZ = 0.0f;     ///< elmos, along the unit's forward axis
 	bool sinkLower = false;
