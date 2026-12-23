@@ -232,7 +232,12 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	++total.played;
 	++perChannel[ch].played;
 	++perEvent[event].played;
-	if (debug) recent.push_back("PLAY " + event + " " + pitched.name);
+	if (debug) {
+		recent.push_back("PLAY " + event + " " + pitched.name);
+		// a run's proof: which unit played which item, once each. The engine took it (Engine above)
+		if (const std::string line = (kind != nullptr ? kind->name : std::string("-")) + " " + event + " " + pitched.name; logged.insert(line).second)
+			LOG("[SND] play %s", line.c_str());
+	}
 	if (recent.size() > RECENT) recent.pop_front();
 	if (onVoice && (ch == "voice" || ch == "alerts")) onVoice({isCue ? cue->key : std::string(), event, length});
 	return length;
