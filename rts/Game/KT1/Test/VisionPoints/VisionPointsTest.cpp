@@ -200,3 +200,10 @@ KT1_CASE("VPT-RV-OLD-SAVE", "a version 1 save gives its points; its viewers star
 	State s;
 	KT1_CHECK(s.Load(r, OLD_SAVE_VERSION) && r.AtEnd() && s.points.count(9) == 1 && s.viewers.empty());
 }
+
+KT1_CASE("VPT-CIVILIANS", "MR1: a civilian unit is seen from half its sight for ten seconds, a blind one from five map units") {
+	KT1_CHECK(RevealRadius(26) == 13 && RevealRadius(0) == 5 && RevealRadius(-1) == 5);
+	State s;
+	s.Add(4, 30, REVEAL_S, 30);
+	KT1_CHECK(s.Expire(329).empty() && s.Expire(330) == std::vector<int32_t>{4});
+}

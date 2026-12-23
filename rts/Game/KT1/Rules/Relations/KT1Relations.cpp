@@ -703,8 +703,9 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		if (NoGift(*u->unitDef)) continue;                      // PARITY:FAF lua/SimUtils.lua:259-260: never handed over; it stays with the beaten army
 		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
 		const bool cmd = CommandUnit(*u->unitDef);
-		const bool keepKind = how == "partial" ? RL::PartialHandover(u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), cmd) : !wall && !cmd;
-		if (to == -2 || (!temporary && (p.share || how == "civilian") && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
+		const RL::HandoverFate fate = temporary ? RL::HandoverFate::Give : RL::FateOf(how, wall, u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), cmd);
+		if (fate == RL::HandoverFate::Stay) continue;           // PARITY:MR6b its walls are left as they stand
+		if (fate == RL::HandoverFate::Kill) {
 			Doors::Kill(*u, false, false);                      // PARITY: lua/SimUtils.lua KillUnits: killed, with blast, sound and wreck
 			continue;
 		}
@@ -717,6 +718,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 			retry = true;
 			continue;
 		}
+		if (recipient < 0 && wall) continue;   // PARITY:MR6b lua/SimUtils.lua KillRemaining: all but the walls
 		if (recipient < 0) {   // destroy only the surplus that no eligible army can accept
 			if (u->beingBuilt) Wrecks::Refund(Doors::Now(), id);
 			Doors::Kill(*u, false, false);   // PARITY: lua/SimUtils.lua KillRemaining

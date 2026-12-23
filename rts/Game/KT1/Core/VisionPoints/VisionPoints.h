@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
@@ -22,6 +23,9 @@ constexpr uint32_t STEADY_SAVE_VERSION = 2;   // DESIGN: its points all keep the
 constexpr int32_t FOREVER = -1;        // DESIGN: an end frame that never comes
 constexpr int32_t NEVER = -1;          // DESIGN: a viewer waits for nothing
 
+// the marker's def. It is sight, not a unit: no statistic and no score counts it (the original's vision markers are no units)
+constexpr std::string_view MARKER = "spc_vision_point";
+
 struct Config {
 	float elmos_per_mu = 8.0f;   // DESIGN: as IntelCoverage (1 map unit = 1 map square)
 	template<class S> void Describe(S& s) { s.Field("elmos_per_mu", elmos_per_mu); }
@@ -30,6 +34,11 @@ struct Config {
 // PARITY:IN8c (units.nx2 XSA0101_Script.lua:15-25, lua.nx2 AirUnit.lua:174-243): the sight is left at the impact, so only by a
 // finished aircraft that was shot down in the air: not by a landed, unfinished, stored, reclaimed or removed one.
 constexpr bool LeavesSight(bool unfinished, bool stored, bool removed, bool inAir) { return !unfinished && !stored && !removed && inAir; }
+
+// PARITY:MR1 (lua/sim/ScenarioUtilities.lua:538-583, 686-694): a second in, each army sees half the sight of every civilian
+// unit round the place it then stands at, for ten seconds; five map units for a unit without sight.
+constexpr float REVEAL_S = 10.0f, REVEAL_BLIND = 5.0f;
+constexpr float RevealRadius(float vision) { return vision > 0 ? vision / 2 : REVEAL_BLIND; }
 
 struct Point {
 	int32_t unit = -1;      // the marker unit that carries the sight

@@ -50,6 +50,22 @@ inline size_t StatsIndex(size_t count) {
 	return count == 0 ? 0 : count - 1;
 }
 
+// PARITY:MR3 (lua/sim/score.lua:1, 100-165, 245-260): fifteen seconds after its defeat an army's score waits for the next pass of
+// the thirty-second history, is taken once more there and never again. The two seconds the defeat may go unnoticed are left out.
+constexpr int32_t CLOSE_WAIT_S = 15, CLOSE_PASS_S = 30, OPEN = 0;   // OPEN: no closing frame (a rules param not given reads 0)
+constexpr const char* CLOSES = "mch_score_closes";                  // DESIGN: the team rules param that holds the closing frame
+constexpr int32_t ClosingFrame(int32_t defeat, int32_t fps) {
+	const int32_t pass = CLOSE_PASS_S * fps;
+	return ((defeat + CLOSE_WAIT_S * fps) / pass + 1) * pass;
+}
+constexpr bool Closed(int32_t closes, int32_t frame) { return closes != OPEN && frame > closes; }
+// the last history entry a closed score may show; frameOf(i) is entry i's frame. The running entry is never one
+template<class F> size_t ClosedIndex(size_t count, int32_t closes, F&& frameOf) {
+	size_t i = count < 2 ? 0 : count - 2;
+	while (i > 0 && frameOf(i) > closes) --i;
+	return i;
+}
+
 // UI-366..368: publishing a score does not publish an enemy's economy or unit count.
 struct Disclosure {
 	bool score, economy, details;
