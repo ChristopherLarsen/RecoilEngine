@@ -200,6 +200,8 @@ private:
 		std::sort(names.begin(), names.end());
 		return O::Customs(names, HudData::Plain);
 	}
+	// a unit of the script switches, even while its list is empty (a structure upgrading): never the native on/off
+	bool HasToggleList(int u) const { return !std::holds_alternative<std::monostate>(U::Param(L, u, "spc_toggles")); }
 	// UI-T1: one tile per toggle kind among the selected units; a unit's state is spc_toggle_<kind>, else its on/off order
 	std::vector<O::Toggle> Toggles() const {
 		std::vector<O::Toggle> out;
@@ -241,7 +243,7 @@ private:
 			std::vector<int> units;
 			bool anyOff = false;
 			for (const int u: M::Selection()) {
-				if (U::TeamOf(u) != M::MyTeam() || !M::String(U::Param(L, u, "spc_toggles")).empty()) continue;
+				if (U::TeamOf(u) != M::MyTeam() || HasToggleList(u)) continue;
 				const auto state = U::ButtonState(L, u, command);
 				if (!state) continue;
 				units.push_back(u);
@@ -296,6 +298,7 @@ private:
 			const bool low = stored && stored->current < need;
 			O::BlueprintOrders support;
 			std::set<int> checked;
+			bool locked = false, native = false;   // selected units with every switch withdrawn, or with the plain on/off
 			for (const auto& b: U::ActiveButtons(true)) in.cmds.push_back({b.id, b.type, b.disabled || (low && b.id == O::MANUAL_FIRE), b.name, b.action, b.params});
 			for (const int u: M::Selection()) {
 				const auto* d = U::Of(L, u);
@@ -311,6 +314,8 @@ private:
 				else if (const auto fitted = U::Rule(u, "spc_silo_fitted"))   // a missile upgrade's launcher: 1 tactical, 2 strategic
 					silos.push_back({true, false, U::Rule(u, "spc_silo_store").value_or(0.0f), *fitted == 1.0f ? O::TACTICAL : O::STRATEGIC,
 						static_cast<int>(U::Rule(u, "spc_silo_capacity").value_or(1.0f))});
+				if (!HasToggleList(u)) native |= U::HasButton(L, u, O::ONOFF);
+				else locked |= M::String(U::Param(L, u, "spc_toggles")).empty();
 				const auto drones = U::Rule(u, "spc_drone_assist");
 				on |= drones == 1.0f;
 				off |= drones == 0.0f;
@@ -323,7 +328,8 @@ private:
 			const bool special = has(O::MANUAL_FIRE), dive = has(O::DIVE);
 			std::erase_if(in.cmds, [&](const auto& cmd) {
 				return !support.Supports(cmd.id) || Core::HudBuild::SlotInstall(cmd.id) || Core::HudBuild::SlotRemoval(cmd.id)
-					|| (special && cmd.id == O::AUTO_SHOT) || (dive && cmd.id == O::AUTO_SURFACE);
+					|| (special && cmd.id == O::AUTO_SHOT) || (dive && cmd.id == O::AUTO_SURFACE)
+					|| (cmd.id == O::ONOFF && locked && !native);
 			});
 			if (std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& c) { return c.id == O::FIRE_STATE; }))
 				in.cmds.push_back({O::FIRE_STATE, O::TYPE_ICON, true, "Fire control", "firestate", {}});

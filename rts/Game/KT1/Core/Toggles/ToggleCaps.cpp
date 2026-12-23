@@ -132,6 +132,16 @@ void SyncUpgrades(uint32_t blueprint, uint32_t managed, uint32_t installed, uint
 	runtime = next;
 }
 
+bool UpgradeLocked(Cap cap, bool upgrading) {
+	return upgrading && (cap == Cap::Weapon || cap == Cap::Production || cap == Cap::Generic || cap == Cap::Special);
+}
+
+uint32_t Unlocked(uint32_t runtime, bool upgrading) {
+	for (const Cap cap : CAPS)
+		if (UpgradeLocked(cap, upgrading)) runtime = RemoveCap(runtime, cap);
+	return runtime;
+}
+
 bool Inverted(Cap cap) {
 	switch (cap) {
 		case Cap::Jamming: case Cap::Intel: case Cap::Production: case Cap::Stealth: case Cap::Generic: case Cap::Cloak:

@@ -183,3 +183,14 @@ KT1_CASE("TOGGLES-MODE-WAS-SET", "N45: a changed weapon mode is remembered, also
 	KT1_CHECK(set(Cap::Weapon, false) && !Working(bits, Cap::Weapon));
 	KT1_CHECK(set(Cap::Shield, true));
 }
+
+KT1_CASE("TOGGLE-UPGRADE", "V19 T1-MEX: an upgrading structure offers no weapon, production, generic or special switch") {
+	using namespace KT1::Core::Toggles;
+	const uint32_t caps = MaskFromKinds("shield, weapon, jamming, intel, production, stealth, generic, special, cloak");
+	KT1_CHECK(Unlocked(caps, false) == caps);
+	KT1_CHECK(NamesForMask(Unlocked(caps, true)) == "shield,jamming,intel,stealth,cloak");
+	KT1_CHECK(UpgradeLocked(Cap::Production, true) && !UpgradeLocked(Cap::Production, false));
+	KT1_CHECK(!UpgradeLocked(Cap::Intel, true) && !UpgradeLocked(Cap::Shield, true));
+	// the setting stays: an extractor switched on keeps working, and paying, through its upgrade
+	KT1_CHECK(Working(0, Cap::Production) && Allowed(MaskFromKinds("production"), Cap::Production));
+}
