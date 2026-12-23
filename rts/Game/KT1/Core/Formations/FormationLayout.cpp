@@ -898,8 +898,18 @@ static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> member
 	}
 }
 
-// the slots, by index, in the order Assign fills them: farthest first from a point well ahead of the first slot laid (the front
-// row's middle); of two as far, the one laid first. `largest`: the largest footprint of the group, map units
+// the front row runs from its left end to its right (Row, RowSlots); the blocks and the aircraft lay theirs from the middle out
+static bool LaidFromLeft(const std::vector<Slot>& slots) {
+	size_t n = 1;
+	for (; n < slots.size() && slots[n].behind == slots[0].behind; ++n)
+		if (slots[n].across <= slots[n - 1].across) return false;
+	if (n < slots.size() && slots[n].startRow == slots[0].startRow) return false;   // aircraft, or a large unit in a block
+	return n > 1;
+}
+
+// the slots, by index, in the order Assign fills them: farthest first from a point well ahead of the front row's middle; of two
+// as far, the one the original lays first. `largest`: the largest footprint of the group, map units
+// PARITY: lua.nx2 formations.lua:918-932: a row's first place is its middle, the left one of two, then right and left by turns
 static std::vector<size_t> FillOrder(const std::vector<Slot>& slots, Num largest) {
 	constexpr Num EXTENT_LEAST = 2;   // PARITY:CAiFormationInstance.cpp:3014
 	constexpr Num SPAN_MORE = 2;      // PARITY:CAiFormationInstance.cpp:2831
@@ -910,17 +920,23 @@ static std::vector<size_t> FillOrder(const std::vector<Slot>& slots, Num largest
 		front = std::min(front, s.behind);
 		rear = std::max(rear, s.behind);
 	}
+	const bool fromLeft = LaidFromLeft(slots);
+	size_t middle = 0;
+	for (size_t i = 1; fromLeft && i < slots.size() && slots[i].behind == slots[0].behind; ++i)
+		if (std::fabs(slots[i].across) < std::fabs(slots[middle].across)) middle = i;
 	const Num extent = std::max({EXTENT_LEAST, right - left, rear - front});
-	const Num pointAhead = extent * (largest + SPAN_MORE) - slots[0].behind;
+	const Num pointAhead = extent * (largest + SPAN_MORE) - slots[middle].behind;
 	std::vector<Num> away;   // squared
 	std::vector<size_t> order;
 	for (const Slot& s: slots) {
-		const Num da = s.across - slots[0].across, db = s.behind + pointAhead;
+		const Num da = s.across - slots[middle].across, db = s.behind + pointAhead;
 		order.push_back(order.size());
 		away.push_back(da * da + db * db);
 	}
-	std::sort(order.begin(), order.end(), [&away](size_t a, size_t b) {
+	std::sort(order.begin(), order.end(), [&away, &slots, fromLeft](size_t a, size_t b) {
 		if (away[a] != away[b]) return away[a] > away[b];
+		if (fromLeft && slots[a].behind != slots[b].behind) return slots[a].behind < slots[b].behind;
+		if (fromLeft && slots[a].across != slots[b].across) return slots[a].across > slots[b].across;
 		return a < b;
 	});
 	return order;
