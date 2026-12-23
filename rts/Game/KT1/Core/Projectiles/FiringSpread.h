@@ -31,6 +31,17 @@ inline float SprayFromSpread(float sinSpread) {
 // the rest of its salvo once it has no target; the next shot is the first one skipped
 inline bool SalvoStops(bool stopsOnLoss, bool haveTarget) { return stopsOnLoss && !haveTarget; }
 
+// WVFX-BEAM-001 v8 R5, PARITY:lua DefaultBeamWeapon.lua:162-163, 254-261, DefaultProjectileWeapon.lua:672-687: a gun that loses its target goes
+// idle, and that puts out its lit beam, hits and all; the fire clock runs on. lossUnseen: the gun has not looked since (Targeting/TargetPick.h
+// LossUnseen); a target that look finds takes the beam over (faf-re UnitWeapon.cpp:3707-3712, CAcquireTargetTask.cpp:579-602)
+inline bool BeamGoesOut(bool endsOnLoss, bool haveTarget, bool targetDead, bool lossUnseen) {
+	return endsOnLoss && (!haveTarget || targetDead) && !lossUnseen;
+}
+// PARITY:faf-re ai/CAiAttackerImpl.cpp SetDesiredTarget: an attack order that stops or turns to another target clears every gun first, so the
+// beam goes out even when the next target follows at once; a first order does the same to a gun that fires by itself. The unit's own internal
+// order is no order of the original's. ordered, orderNext: the target the unit had, and the one it gets, are a player's
+inline bool OrderPutsBeamOut(bool ordered, bool orderNext, bool sameAim) { return (ordered || orderNext) && !(ordered && orderNext && sameAim); }
+
 // PARITY:lua DefaultProjectileWeapon IdleState OnGotTarget: a new target starts the weapon at once, so the aim
 // script is asked on a target change instead of waiting out the 15-frame re-aim interval. A key names the
 // target: a unit's id, kAimGround for a ground point, kAimNone for none

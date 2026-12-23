@@ -142,6 +142,7 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SprayMoving),
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
+	CR_MEMBER(kt1BeamEndsOnLoss),
 	CR_MEMBER(kt1AimedKey),
 	CR_MEMBER(kt1ReaimStepSq),
 	CR_MEMBER(kt1AimedLocal),
@@ -730,6 +731,13 @@ void CWeapon::UpdateSalvo()
 	if (!salvoLeft || nextSalvo > gs->frameNum)
 		return;
 
+	// KT1 hook: a timed beam goes out as its gun is told that the target is gone
+	if (kt1BeamEndsOnLoss && KT1::Core::Projectiles::BeamGoesOut(true, HaveTarget(), HaveUnitTarget() && currentTarget.unit->isDead,
+			SupComTargeting::LossUnseen(this, false))) {
+		Kt1PutBeamOut();
+		return;
+	}
+
 	salvoLeft--;
 	nextSalvo = gs->frameNum + salvoDelay;
 
@@ -811,6 +819,16 @@ void CWeapon::UpdateSalvo()
 		kt1BusyUntil = hold.until;
 		owner->script->EndBurst(weaponNum);
 	}
+}
+
+
+// KT1: the rest of a marked beam is lost; the reload still counts from its start
+void CWeapon::Kt1PutBeamOut()
+{
+	if (!kt1BeamEndsOnLoss || salvoLeft == 0)
+		return;
+	salvoLeft = 0;
+	owner->script->EndBurst(weaponNum);
 }
 
 

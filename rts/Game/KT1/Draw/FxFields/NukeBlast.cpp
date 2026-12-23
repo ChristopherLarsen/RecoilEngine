@@ -71,10 +71,11 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	// PARITY (faf-re CEfxEmitter.cpp:91-99, 550-560, 610-640): a large blast has no far version. Each of its emitters stops at its own
 	// LODCutoff (0 or less: never) while it emits, whatever the camera mode (BirthGate, FxParticles.h); the marks, the light and the effect are thrown from any height.
 	// PARITY (effects.nx2 nuke_base, nuke_head_*, nuke_plume: EmitIfVisible = false): the emitters never ask whether they are seen, so
-	// every layer and the effect are thrown in fog and off the map too. The marks and the mesh bodies are no emitters and still ask.
+	// every layer and the effect are thrown in fog and off the map too. The light flash and the camera shake (faf-re entity/Entity.cpp:4594-4647,
+	// render/camera/CameraImpl.cpp:1164-1180: range and strength only) do not ask either. The marks and the mesh bodies do, while they
+	// last (SeeMark, BodyShown), and the sound does when it starts.
 	out.ok = true;
 	out.water = state.water;
-	out.fogged = state.fogged;
 	out.wave = state.wave;
 	for (const int at: v->layers) {
 		const NukeLayer& l = c.layers[at];
@@ -85,11 +86,11 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 	}
 	const NukeDecalSet* ground = v->decals.empty() || !state.decals ? nullptr : ByName(c.decalSets, v->decals);
 	if (ground != nullptr && state.marks && !ground->marks.empty()) out.marks = &ground->marks;
-	else if (!out.water && !out.fogged) out.decals = ground;
-	if (!v->bodies.empty() && !out.water && !out.fogged && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
+	else if (!out.water) out.decals = ground;
+	if (!v->bodies.empty() && !out.water && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
 	if (!v->effect.empty() && !state.reduced) out.effect = &v->effect;
-	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced && !out.fogged;
+	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced;
 	out.shake = v->shake.empty() ? nullptr : &v->shake;
 	if (state.reduceMotion) out.flashScale = c.flashDim;
 }
@@ -201,6 +202,16 @@ NukeMeshScale MeshScaleAt(const NukeBody& b, float local) {
 	m.y = std::max(0.0f, m.y);
 	return m;
 }
+
+bool SeeMark(float x, float z, float radius, const SeesPoint& sees) {
+	const int n = std::max(1, std::min(MARK_POINTS, static_cast<int>(std::ceil(2.0f * radius / MARK_CELL))));
+	for (int i = 0; i <= n; ++i)
+		for (int k = 0; k <= n; ++k)
+			if (sees(x - radius + 2.0f * radius * i / n, z - radius + 2.0f * radius * k / n)) return true;
+	return false;
+}
+
+bool BodyShown(bool own, bool playable, bool sees) { return own ? playable : sees; }
 
 float BodyEnds(const NukePlan& plan) {
 	float ends = 0.0f;

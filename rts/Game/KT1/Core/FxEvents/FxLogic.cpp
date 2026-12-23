@@ -270,6 +270,7 @@ void ScriptAsk(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	e.tree = w.script;
 	e.weaponDef = in.weaponDef;
 	e.pos = in.pos;
+	if (UnitNow shooter; in.owner >= 0 && env.world.unit(env.world.ctx, in.owner, shooter)) e.allyTeam = shooter.allyTeam;
 	env.out.Raise(e);
 }
 

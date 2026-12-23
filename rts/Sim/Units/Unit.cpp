@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h" // KT1: when a walking bomb goes off
+#include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 hook: a turned attack order puts a timed beam out
 #include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-BOX
 #include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND-BUILD
 #include "Game/KT1/Core/Carry/Attachment.h"
@@ -1946,7 +1947,7 @@ bool CUnit::AttackUnit(CUnit* targetUnit, bool isUserTarget, bool wantManualFire
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget();
+		DropCurrentAttackTarget(&newTarget);
 		curTarget = newTarget;
 		AddDeathDependence(targetUnit, DEPENDENCE_TARGET);
 	}
@@ -1965,7 +1966,7 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 	newTarget.isManualFire = wantManualFire || fpsMode;
 
 	if (curTarget != newTarget) {
-		DropCurrentAttackTarget();
+		DropCurrentAttackTarget(&newTarget);
 		curTarget = newTarget;
 	}
 
@@ -1977,9 +1978,15 @@ bool CUnit::AttackGround(const float3& pos, bool isUserTarget, bool wantManualFi
 }
 
 
-void CUnit::DropCurrentAttackTarget()
+void CUnit::DropCurrentAttackTarget(const SWeaponTarget* kt1Next)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 hook: a player's attack order that starts, stops or turns puts out every timed beam of the unit (WVFX-BEAM-001 v8 R5)
+	const bool kt1SameAim = kt1Next != nullptr && kt1Next->type == curTarget.type && kt1Next->unit == curTarget.unit && kt1Next->groundPos == curTarget.groundPos;
+	if (KT1::Core::Projectiles::OrderPutsBeamOut(curTarget.isUserTarget, kt1Next != nullptr && kt1Next->isUserTarget, kt1SameAim)) {
+		for (CWeapon* w: weapons) w->Kt1PutBeamOut();
+	}
+
 	if (curTarget.type == Target_Unit)
 		DeleteDeathDependence(curTarget.unit, DEPENDENCE_TARGET);
 
