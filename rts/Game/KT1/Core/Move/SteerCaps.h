@@ -37,6 +37,14 @@ inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idle
 	return holds && !(idleSeparate && otherHolds && overlapping);
 }
 
+// PTH-002-J (L21586, seed 3): does a standing unit ahead count as an obstacle, so that a step loses its part into it? Outside the
+// crowd at the goal always. Inside it a unit still driving goes on between the others (fixes 9 to 11: stopping it there broke
+// PTH-004-A and MOV-018-F), but one whose order has ended and that only rolls out stops at the contact: it has nowhere to get to,
+// and what it overlapped was pushed apart again after both had come to rest.
+inline bool StandingStops(bool outsideGoalCrowd, bool driving, bool rolling, bool coastStops) {
+	return outsideGoalCrowd || (coastStops && !driving && rolling);
+}
+
 // Unit jitter (owner 2026-12-19: units vibrate in place in a clump). Two standing units that overlap (neither driving) settle as
 // in the original: a push straight apart, never sideways, and none under a penetration of 0.001 (PARITY: Sim DoCollisionsFor);
 // each takes its mass share of the penetration, and the summed step is capped at 0.2 of top speed a frame (PARITY: CUnitMotion

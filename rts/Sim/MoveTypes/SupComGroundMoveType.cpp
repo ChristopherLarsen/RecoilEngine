@@ -3305,7 +3305,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// step (less than a tenth left) slides along the contact face instead, at the step's length: on the side already
 					// chosen for this goal, else to the right of the step (DESIGN: R2 gives no side for a centred start). Switch
 					// SupComStandingHeadOnSlide, default 1
-					if (HeadOnSlideOn() && moveRequest.SqLength2D() < Square(0.1f * wanted.Length2D())) {
+					if (HeadOnSlideOn() && progressState == Active && moveRequest.SqLength2D() < Square(0.1f * wanted.Length2D())) {
 						if (!scSlideGoal.same(goalPos)) { scSlideGoal = goalPos; scSlideSide = 0; }
 						const float len = wanted.Length2D();
 						// along the face, perpendicular to n; the side sign of a slide d is sign(d.z * n.x - d.x * n.z), as below

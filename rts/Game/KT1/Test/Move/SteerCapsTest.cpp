@@ -155,6 +155,13 @@ KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units
 	KT1_CHECK(!HoldsInPair(false, true, true, true));    // the mover never holds
 	KT1_CHECK(HoldsInPair(true, true, false, true));     // a near miss of two idle units: no separation drift
 	KT1_CHECK(HoldsInPair(true, true, true, false));     // switch off: the old rule
+	// PTH-002-J: a standing unit is an obstacle outside the goal's crowd, and inside it to a unit that only rolls out
+	KT1_CHECK(StandingStops(true, true, true, true));
+	KT1_CHECK(StandingStops(true, false, true, false));
+	KT1_CHECK(StandingStops(false, false, true, true));     // its order has ended, still rolling: stops at the contact
+	KT1_CHECK(!StandingStops(false, true, true, true));     // still driving: on between the others (PTH-004-A, MOV-018-F)
+	KT1_CHECK(!StandingStops(false, false, false, true));   // at rest: the settle push alone
+	KT1_CHECK(!StandingStops(false, false, true, false));   // switch off: the old rule
 }
 
 KT1_CASE("MOVE-SETTLE-PUSH", "unit jitter (owner 2026-12-19): standing overlapping units settle as in the original, no 1-elmo floor") {
