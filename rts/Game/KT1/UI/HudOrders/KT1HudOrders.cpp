@@ -307,6 +307,9 @@ private:
 						U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f)),
 						d->Param("spc_silo_kind") == "tactical missile" ? O::TACTICAL : O::STRATEGIC,
 						static_cast<int>(d->Number("spc_silo_storage_max").value_or(1.0f))});
+				else if (const auto fitted = U::Rule(u, "spc_silo_fitted"))   // a missile upgrade's launcher: 1 tactical, 2 strategic
+					silos.push_back({true, false, U::Rule(u, "spc_silo_store").value_or(0.0f), *fitted == 1.0f ? O::TACTICAL : O::STRATEGIC,
+						static_cast<int>(U::Rule(u, "spc_silo_capacity").value_or(1.0f))});
 				const auto drones = U::Rule(u, "spc_drone_assist");
 				on |= drones == 1.0f;
 				off |= drones == 0.0f;
