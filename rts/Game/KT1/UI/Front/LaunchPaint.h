@@ -40,6 +40,7 @@ public:
 	void Row(const Boxes::Row& row);
 	void Line(const std::string& text, const Colour& c);
 	void Tip(const std::string& text);
+	void Notice(const std::string& text);       // one line in a panel in the middle of the window
 	void Credit();
 	void Cards(const std::vector<Card>& cards, float scale);
 	void Stamp(const std::string& stamp, const std::string& build);
@@ -63,6 +64,7 @@ private:
 	float Width(Face face, const std::string& s, float size);                       // px, of a dp size
 	void Text(Face face, const std::string& s, float x, float y, float size, const Colour& c, Align align = Align::Left, float track = 0.0f);
 	std::string Fit(Face face, std::string s, float size, float room);
+	void Panel(float x1, float y1, float x2, float y2) const;                       // px: the tip's cut panel
 	void Paragraph(const std::string& s, float x, float y, float room);
 
 	std::shared_ptr<CglFont> fonts[FACES];

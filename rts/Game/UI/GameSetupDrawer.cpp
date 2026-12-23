@@ -7,6 +7,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/UI/Front/FrontLaunch.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Net/GameServer.h"
@@ -82,6 +83,8 @@ void GameSetupDrawer::Draw()
 			return; // *this is deleted!
 		}
 	}
+
+	if (CStartPosSelecter::GetSelector() == nullptr && KT1::Front::Launch::Waiting()) return; // KT1 hook: FrontLaunch (our own waiting line)
 
 	const unsigned int numPlayers = playerHandler.ActivePlayers();
 

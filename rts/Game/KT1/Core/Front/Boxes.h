@@ -28,6 +28,7 @@ constexpr float TIP_TOP = 630.0f, TIP_BOTTOM = 730.0f, TIP_HALF = 420.0f, TIP_PA
 constexpr float TIP_LABEL_Y = 22.0f, TIP_LABEL_SIZE = 12.0f, TIP_LABEL_TRACK = 2.0f;
 constexpr float TIP_TEXT_Y = 54.0f, TIP_TEXT_SIZE = 18.0f, TIP_LINE = 26.0f, TIP_SECONDS = 7.0f;
 constexpr int TIP_LINES = 3;
+constexpr float NOTICE_Y = 540.0f, NOTICE_HALF = 214.0f, NOTICE_HALF_H = 32.0f, NOTICE_PAD = 40.0f;   // the wait for other players, mid-window
 constexpr float CREDIT_X = 930.0f, CREDIT_Y = 1052.0f, CREDIT_SIZE = 13.0f;
 constexpr float LOGO_H = 26.0f, LOGO_GAP = 8.0f, LOGO_ASPECT = 262.0f / 128.0f;
 constexpr float STAMP_Y = 1004.0f, STAMP_SIZE = 12.0f, BUILD_Y = 1026.0f, BUILD_SIZE = 11.0f;
