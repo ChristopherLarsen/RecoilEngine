@@ -276,6 +276,39 @@ KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubbl
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 11, 7}, 100, 1, stopped, w, w), 100.0f);
 }
 
+KT1_CASE("SHD-BURST-AT", "a shot that enters a bubble and lands in the same step: its further blasts and pulses are centred where it burst, at the surface, and charge the bubble; one fired from inside stays") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {200, 0, 0, 0};
+	w.shots[11] = {80, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	b.Created(s, 11, 7, 1, SHELL, w, w);
+	const float p[3] = {40, 0, 0};
+	const auto At = [&](int32_t pro, int32_t step) {
+		float at[3] = {p[0], p[1], p[2]};
+		b.BurstAt(s, pro, step, w, at);
+		return at[0];
+	};
+	const float early = At(10, 1);                                  // asked before the shields saw the explosion
+	KT1_CHECK(early >= 100 && early < 101);
+	b.Exploded(s, SHELL, p, 7, 1, 10, 1, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+	KT1_CHECK_EQ(At(10, 1), early);                                 // and after
+	b.Destroyed(s, 10, 1, w, w);
+	KT1_CHECK_EQ(At(10, 1), early);                                 // and when the shot is gone
+	KT1_CHECK_EQ(At(10, 2), 40.0f);                                 // another step's: an id used again
+	KT1_CHECK_EQ(At(11, 1), 40.0f);
+	KT1_CHECK_EQ(At(NONE, 1), 40.0f);
+	const float at[3] = {early, 0, 0};
+	b.NewBlast(s, {BlastKey::Called, 1, 0, 0}, at, 30, 200, "overcharge", 1, 7, 1, w);   // the overcharge's own blast
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	b.FollowUp(s, SHELL, at, 30, 50, 7, 1, 12, w);                  // a later pulse
+	KT1_CHECK_EQ(s.Find(5)->health, 650.0f);
+}
+
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
 	ShieldState s = Make();
 	ShieldBook b = Book();

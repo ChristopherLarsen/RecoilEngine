@@ -12,6 +12,8 @@ namespace KT1::ShieldsApi {
 bool Active();
 int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind = "ordinary",
 		float vsStructure = -1, float vsCommand = -1);   // PARITY:D18 overcharge on structure / commander shields   // owner -1: none; a handle
+// 2026-12-23: a shot that enters a bubble and lands in the same step burst at its surface: the centre of its further blasts and pulses
+void BurstAt(int32_t projectile, float (&pos)[3]);
 // one ring of a slow strategic warhead, inner to radius (elmos): a handle for Shelter
 int32_t Ring(const float (&pos)[3], float inner, float radius, float damage, int32_t allyTeam, int32_t owner);
 float Shelter(int32_t blast, int32_t unit, float damage);

@@ -383,7 +383,7 @@ void Covers(Blast& b, int32_t unit, float absorbed) {
 struct AreaHits {
 	std::vector<std::pair<int32_t, float>> spills;
 	AbsorbResult Take(ShieldState& state, Shield& s, const Blast& b, float amount, int32_t step, ShieldWorld& world) {
-		const bool byUnit = b.attacker != NONE;                                      // :642, only what a unit did
+		const bool byUnit = b.attacker != NONE;                                      // :642, only what an entity did (its launcher gone, the projectile itself: lua/sim/Projectile.lua:341-347)
 		if (byUnit) GiveBackSpill(state, s, b.attacker, step);
 		const float burst[3] = {b.x, b.y, b.z};
 		const AbsorbResult r = Absorb(state, s, amount, b.dtype, step, false, b.attacker, world, burst, b.weapon);
@@ -415,14 +415,29 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 
 void RingAbsorb(ShieldState& state, Blast& b, float inner, int32_t step, ShieldWorld& world) {
 	AreaHits hits;
+	std::vector<int32_t> struck;
 	float dist = 0;
 	for (Shield& s : state.shields) {
 		if (!MetFromOutside(state, s, b, world, dist)) continue;
 		const ShieldDef& d = state.defs[s.def];
-		const float absorbed = std::min(s.health, b.amount * Mult(d, b.dtype, world));   // lua/shield.lua:473-491
-		// the ring strikes the bubble itself only as it first reaches it, and then by what the bubble cannot stop
-		if (dist >= d.radius + inner && b.amount > absorbed) hits.Take(state, s, b, b.amount - absorbed, step, world);
-		Covers(b, s.unit, absorbed);
+		Covers(b, s.unit, std::min(s.health, b.amount * Mult(d, b.dtype, world)));   // lua/shield.lua:473-491
+		if (dist >= d.radius + inner) struck.push_back(s.unit);
+	}
+	// the ring strikes the bubble itself only as it first reaches it, and then, like a unit, by what the bubbles over its centre, itself
+	// among them, cannot stop (moho/sim/CDamage.cpp:702-718, 764-776, 822)
+	for (const int32_t unit : struck) {
+		Shield* s = state.Find(unit);
+		float c[3];
+		if (s == nullptr || !Centre(state, *s, world, c)) continue;
+		float left = b.amount;
+		for (const auto& [over, outside] : b.outside) {
+			const Shield* o = state.Find(over);
+			float oc[3], got = 0;
+			if (!outside || o == nullptr || !Centre(state, *o, world, oc) || !(Dist3(oc, c[0], c[1], c[2]) < state.defs[o->def].radius)) continue;
+			b.Got(over, &got);
+			left -= got;
+		}
+		if (left > 0) hits.Take(state, *s, b, left, step, world);
 	}
 	hits.Spread(state, b, step, world);
 }

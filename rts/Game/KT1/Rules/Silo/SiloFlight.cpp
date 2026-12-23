@@ -212,9 +212,9 @@ void Silo::Hit(const Missile& m) {
 		const float pos[3] = {m.x, SI::BurstHeight(CGround::GetHeightReal(m.x, m.z)), m.z};
 		if (m.splitChild) {   // 07-078: split damage through the bubbles, like Deliver's area band; ordinary, no pierce
 			const float radius = d.splitRadius.value_or(0), damage = d.splitDamage.value_or(0);
-			const int32_t owner = Unit(m.owner) != nullptr ? m.owner : -1;   // DESIGN: -1 none
 			Report(m, d, pos, radius);
-			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, owner);
+			// PARITY: its launcher gone, the missile itself did it (lua/sim/Projectile.lua:341-347): the bubbles spill still
+			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, m.owner);
 			for (const int32_t id : InBlast(pos, -1, radius, MU)) Damage(m.owner, m.ally, d.friendly, id, ShieldsApi::Shelter(blast, id, damage));   // DESIGN: -1 the centre too
 			DamageFeatures(m.owner, d, pos, -1, radius, damage);   // DESIGN: -1 the centre too
 			return;

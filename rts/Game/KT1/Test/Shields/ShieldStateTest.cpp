@@ -317,6 +317,20 @@ KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a 
 	}
 }
 
+KT1_CASE("SHD-SPILL-LAUNCHER-GONE", "a blast whose launcher is gone still spills: the projectile itself did it (lua/sim/Projectile.lua:341-347, lua/shield.lua:637-663)") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {-150, 0, 0, 0, 0};    // overlaps 5, out of reach
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Blast b;
+	b.x = 150; b.r = 80; b.amount = 200; b.dtype = "ordinary"; b.ally = 1; b.attacker = 77;   // no such unit
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 950.0f);   // 0.25 x 200
+}
+
 KT1_CASE("SHD-BLAST-INSIDE", "a blast whose centre a bubble holds costs that bubble nothing and is not stopped by it (moho/sim/CDamage.cpp:654-661); another bubble it reaches takes it") {
 	ShieldState s = Make();
 	World w;
@@ -365,6 +379,15 @@ KT1_CASE("SHD-NUKE-RING", "a slow warhead's ring (lua/sim/NukeDamage.lua:46-51; 
 		KT1_CHECK(!s.Find(5)->up);
 		KT1_CHECK_EQ(s.Find(6)->health, 500.0f);   // 0.25 x 2000
 		KT1_CHECK_EQ(Shelter(s, b, 20, 3000, w), 2000.0f);
+	}
+	{	// each of two bubbles over the other's centre shelters it too (CDamage.cpp:702-718)
+		World w; ShieldState s = Two(w);
+		w.units[6] = {-60, 0, 0, 0, 0};
+		Blast b = Ring(2500);
+		b.r = 120;                                 // reaches both: their edges are 50 and 110 from the centre
+		RingAbsorb(s, b, 40, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 500.0f);   // 2500 less 1000 of each
+		KT1_CHECK_EQ(s.Find(6)->health, 500.0f);
 	}
 	{	// the ring's inner edge is past the bubble's: it shelters still, and takes nothing
 		World w; ShieldState s = Two(w);

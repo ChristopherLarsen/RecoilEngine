@@ -168,6 +168,18 @@ void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3
 	byShooter[{weapon, owner}] = *b;
 }
 
+void ShieldBook::BurstAt(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, float (&p)[3]) {
+	if (pro < 0) return;
+	const auto known = blasts.find(BlastKey{BlastKey::Projectile, pro, 0, 0});
+	if (known != blasts.end() && known->second.step == step) {
+		p[0] = known->second.x; p[1] = known->second.y; p[2] = known->second.z;
+		return;
+	}
+	const auto fl = flying.find(pro);
+	const ShotDef* w = fl != flying.end() ? Shot(fl->second.weapon) : nullptr;
+	if (w != nullptr) BurstPoint(state, fl->second, *w, world, p);
+}
+
 void ShieldBook::FollowUp(ShieldState& state, int32_t weapon, const float (&p)[3], float r, float amount, int32_t owner,
 		int32_t ownerAlly, int32_t step, ShieldWorld& world) {
 	const ShotDef* w = Shot(weapon);

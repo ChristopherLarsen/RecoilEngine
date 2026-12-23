@@ -677,6 +677,7 @@ public:
 		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, SH::NONE, vsStructure, vsCommand);
 		return seq;
 	}
+	void NativeBurstAt(int32_t projectile, float (&p)[3]) { book.BurstAt(state, projectile, gs->frameNum, world, p); }
 	int32_t NativeRing(const float (&p)[3], float inner, float radius, float damage, int32_t ally, int32_t owner) {
 		const int32_t seq = ++book.blastSeq;
 		book.NewRing(state, {SH::BlastKey::Called, seq, 0, 0}, p, inner, radius, damage, "ordinary", ally, owner, gs->frameNum, world);
@@ -935,6 +936,7 @@ int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTea
 	ShieldsRule* r = ShieldsRule::Live();
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind, vsStructure, vsCommand) : 0;
 }
+void BurstAt(int32_t projectile, float (&pos)[3]) { if (Active()) ShieldsRule::Live()->NativeBurstAt(projectile, pos); }
 int32_t Ring(const float (&pos)[3], float inner, float radius, float damage, int32_t allyTeam, int32_t owner) {
 	return Active() ? ShieldsRule::Live()->NativeRing(pos, inner, radius, damage, allyTeam, owner) : 0;
 }
