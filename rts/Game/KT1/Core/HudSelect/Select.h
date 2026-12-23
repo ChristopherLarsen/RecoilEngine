@@ -84,6 +84,8 @@ struct BandRanks {
 	std::map<std::string, int> kinds;
 
 	int Rank(const HudKit::Def& d) const {
+		// a def's own rank comes first: a deputy's loadouts share one eco_code but not one rank
+		if (const auto own = d.Number("sel_rank")) return static_cast<int>(*own);
 		const auto code = d.Param("eco_code");
 		const auto alias = d.Param("parity_code");
 		for (const auto* key: {&code, &alias}) {

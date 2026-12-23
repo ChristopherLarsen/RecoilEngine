@@ -38,6 +38,11 @@ constexpr int kAimNone = -1, kAimGround = -2;
 inline int AimKey(bool isUnit, int unitId, bool isGround) { return isUnit ? unitId : (isGround ? kAimGround : kAimNone); }
 inline bool AimOnTargetChange(int aimedKey, int currentKey) { return currentKey != kAimNone && aimedKey != currentKey; }
 
+// PARITY:faf-re unit/tasks/CAcquireTargetTask.cpp:396 and CFireWeaponTask.cpp:226: a disabled weapon neither takes a target nor aims.
+// Two guns on one arm that aim in the same step undo each other: the Hadean deputy with its overcharge not fitted never fired
+// from about 22 map units on, where the two pitches lie further apart than one step of the arm and the tolerance.
+inline bool MayAim(bool off, bool modeOn) { return !off && modeOn; }
+
 // PARITY:RE CAimManipulator::ManipulatorUpdate / Track (DS-000108): the turret is held against the weapon's firing tolerance
 // every tick, so a shot never leaves with the target further off the bore than that. Here the script holds the pieces, as they
 // stand after the frame's turn, against the tolerance when it is asked to aim, so it must be asked again before the target's bearing, seen from the hull, has moved

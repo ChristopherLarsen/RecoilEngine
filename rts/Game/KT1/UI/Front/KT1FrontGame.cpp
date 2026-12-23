@@ -14,6 +14,7 @@
 #include "Game/GlobalUnsynced.h"
 
 #include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GlobalRendering.h"
@@ -24,6 +25,8 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <SDL_keycode.h>
+
+#include <algorithm>
 
 namespace KT1 {
 namespace {
@@ -111,6 +114,7 @@ private:
 		else if (name == "openmenu") OpenMenu();
 		else if (name == "chatcommand") menu->ChatCommand(ArgString(0), ArgString(1));
 		else if (name == "menuaction") MenuAction();
+		else if (name == "matchinfo") menu->ToggleInfo();
 		else if (name == "go") menu->Go(ArgString(0));
 		else if (name == "back") menu->Back();
 		else if (name == "savedialog") menu->files.SaveDialog({});
@@ -125,7 +129,16 @@ private:
 	bool Key() {
 		if ((!host->DialogOpen() && !menu->Page()) || !ArgNil(0) || !ArgNil(1)) return false;
 		if (ArgBool(5)) return true;   // DESIGN: the arguments' places
+		if (menu->InfoOpen() && InfoKey(static_cast<int>(ArgNumber(3)), static_cast<int>(ArgNumber(8)))) {   // DESIGN: the arguments' places
+			menu->ToggleInfo();        // an open dialog keeps every key from the actions: its own key closes it here
+			return true;
+		}
 		return menu->Key(static_cast<int>(ArgNumber(3)), Shift());   // DESIGN: the arguments' places
+	}
+	static bool InfoKey(int key, int scan) {
+		const Core::HudActions::Mods mods{KeyInput::GetKeyModState(KMOD_CTRL) != 0, KeyInput::GetKeyModState(KMOD_SHIFT) != 0, KeyInput::GetKeyModState(KMOD_ALT) != 0};
+		const auto ids = HudActions::Map().Pressed(key, mods, scan);
+		return std::find(ids.begin(), ids.end(), "matchinfo") != ids.end();
 	}
 	int State(const std::string& key) {
 		if (key == "dialog") lua_pushboolean(L, host->DialogOpen());

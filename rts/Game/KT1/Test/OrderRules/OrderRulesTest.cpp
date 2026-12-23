@@ -144,7 +144,9 @@ KT1_CASE("ORDR-SIGHT", "unseen enemies, known targets and their range") {
 	KT1_CHECK(!EnemyUnseen(false, true, 4, true));
 	KT1_CHECK(EnemyUnseen(false, true, 4, false) && EnemyUnseen(false, true, 0, true) && EnemyUnseen(false, true, 8, true));
 	KT1_CHECK(EnemyUnseen(false, false, 4, true) && !EnemyUnseen(true, true, 0, true));
-	KT1_CHECK(KnownNotSeen(2) && KnownNotSeen(4) && !KnownNotSeen(3) && !KnownNotSeen(0) && !KnownNotSeen(8));
+	// OR1b, pr-ord-26: in sight (1) or on radar (2) the unit stays the target, seen before or not; only a remembered one (4) is a place
+	KT1_CHECK(OnlyRemembered(4) && !OnlyRemembered(2) && !OnlyRemembered(6) && !OnlyRemembered(1) && !OnlyRemembered(5));
+	KT1_CHECK(!OnlyRemembered(0) && !OnlyRemembered(8));
 	KT1_CHECK(KnownTargetInRange(10, 100) && !KnownTargetInRange(10, 101) && !KnownTargetInRange(0, 0));
 }
 

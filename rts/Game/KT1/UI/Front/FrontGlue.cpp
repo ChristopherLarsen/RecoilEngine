@@ -38,8 +38,9 @@ int LRaise(lua_State* L) {                         // upvalue: the event
 	Send(L, "FrontGame", lua_tostring(L, lua_upvalueindex(1)), 0);
 	return 0;
 }
-int LHook(lua_State* L) {                          // F10 and the HUD's Menu button, quick save and quick load, after the HUD's own
-	for (const auto& [action, event]: {std::pair{"menu", "menuaction"}, {"quicksave", "quicksave"}, {"quickload", "quickload"}}) {
+int LHook(lua_State* L) {                          // F10 and the HUD's Menu button, quick save, quick load and the match info, after the HUD's own
+	for (const auto& [action, event]: {std::pair{"menu", "menuaction"}, {"quicksave", "quicksave"}, {"quickload", "quickload"},
+		{"matchinfo", "matchinfo"}}) {
 		lua_pushstring(L, action);
 		lua_pushstring(L, event);
 		lua_pushcclosure(L, LRaise, 1);

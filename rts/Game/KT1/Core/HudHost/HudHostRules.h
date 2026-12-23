@@ -83,6 +83,16 @@ inline std::optional<LayoutScales> LayoutPreset(std::string_view name) {
 	return std::nullopt;
 }
 
+// PARITY (UI7): the layout keys step through the layouts and wrap (lua.nx2 lua/keymap/defaultKeyMap.lua:18-19, switch_layout_up
+// and _down); ours are the presets, in the options row's order. No preset chosen: from the classic one.
+inline std::string_view NextPreset(std::string_view now, int step) {
+	constexpr std::string_view ORDER[] = {"classic", "compact", "large"};
+	constexpr int COUNT = static_cast<int>(std::size(ORDER));
+	int at = 0;
+	for (int i = 0; i < COUNT; ++i) if (ORDER[i] == now) at = i;
+	return ORDER[((at + step) % COUNT + COUNT) % COUNT];
+}
+
 // OPT-UISCALE range (UI-SPEC L7)
 inline float ClampUiScale(float pct) { return std::clamp(pct, 50.0f, 200.0f); }
 

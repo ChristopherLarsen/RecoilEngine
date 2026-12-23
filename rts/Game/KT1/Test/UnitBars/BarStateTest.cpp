@@ -76,11 +76,11 @@ KT1_CASE("BARS-COLOURS", "PARITY:BAR-COLOUR green, yellow, red health; orange wo
 	KT1_CHECK(c.progress[0] == 1 && c.progress[1] == 0.6f && c.progress[2] == 0);
 }
 
-KT1_CASE("BARS-CUT", "CAM-003 v4 R2: no bars at or beyond bar_hide_zoom times the detail factor; hidden HUD or bars off: none") {
+KT1_CASE("BARS-CUT", "PARITY:BAR-LOD no bars at or beyond 200 map units times the detail factor (faf-re sim/CWldSession.cpp:735); hidden HUD or bars off: none") {
 	const BarConfig c;
 	HudOptions o;
-	KT1_CHECK(BarsShown(c, o, 1583, 1));
-	KT1_CHECK(!BarsShown(c, o, 1584, 1));
+	KT1_CHECK(BarsShown(c, o, 1599, 1));
+	KT1_CHECK(!BarsShown(c, o, 1600, 1));
 	KT1_CHECK(BarsShown(c, o, 2000, 2));
 	o.bars = false;
 	KT1_CHECK(!BarsShown(c, o, 100, 1));
@@ -253,6 +253,27 @@ KT1_CASE("BARS-FUEL", "PARITY:BAR-FUEL no shield: the larger of fuel and work; a
 	u.hovered = true;
 	ReadFuel(u, 120, false, 0, false);   // a private enemy gauge is unknown: no fuel row
 	KT1_CHECK(!u.hasFuel);
+}
+
+KT1_CASE("BARS-OTHER-ARMY", "UI5c: an ally's or an enemy's bar is its health alone (faf-re sim/ReconBlip.cpp:985-1016, 1318-1360)") {
+	BarUnitFacts u = Own();
+	u.hasShield = u.shieldUp = true; u.shield = 0.5f;
+	u.hasFuel = true; u.fuel = 0.5f;
+	u.work = 0.25f;
+	u.reloading = true; u.reload = 0.5f;
+	KT1_CHECK_EQ(Draw(u).size(), size_t(6));          // our own: health, shield, fuel
+	u.mine = false;                                   // an ally's
+	KT1_CHECK_EQ(Draw(u).size(), size_t(2));
+	u.hasFuel = u.hasShield = false;
+	KT1_CHECK_EQ(Draw(u).size(), size_t(2));          // its work neither
+	u.fuelFlash = u.hasFuel = true; u.fuel = 0.0f;
+	KT1_CHECK_EQ(Draw(u).size(), size_t(2));          // nor an empty tank's warning
+	u.allied = false; u.hovered = true;               // an enemy's
+	KT1_CHECK_EQ(Draw(u).size(), size_t(2));
+	BarUnitFacts ghost = Own();                       // a structure ghost keeps the build fraction last seen
+	ghost.mine = ghost.allied = false; ghost.hovered = true;
+	ghost.ghostBuild = 0.5f;
+	KT1_CHECK_EQ(Draw(ghost).size(), size_t(4));
 }
 
 KT1_CASE("BARS-FUEL-BLINK", "PARITY:BAR-FUEL lit while fmod(ticks * 0.1, 1) is above 0.5") {

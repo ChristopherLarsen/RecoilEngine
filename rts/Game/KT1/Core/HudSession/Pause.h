@@ -35,9 +35,9 @@ inline bool CanPause(const PauseState& s) {
 // may resume; otherwise the whole seconds still to wait, when there is a wait
 struct Resume { bool ok = false; std::optional<int> wait; };
 inline Resume CanResume(const PauseState& s) {
-	if (s.replay || s.alone) return {true, std::nullopt};
-	if (s.observer) return {false, std::nullopt};
-	if (s.solo || s.mine) return {true, std::nullopt};
+	if (s.replay || s.alone || s.mine || (s.solo && !s.observer)) return {true, std::nullopt};
+	// PARITY (UI8b): an observer waits as another player does: it has a command source of its own (faf-re net/CLobby.cpp:3497-3498,
+	// with no pauses to spend) and lua.nx2 lua/ui/game/pause.lua:77-100 makes no exception for it
 	if (s.elapsed >= RESUME_MIN) return {true, std::nullopt};
 	return {false, static_cast<int>(std::ceil(RESUME_MIN - s.elapsed))};
 }

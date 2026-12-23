@@ -166,6 +166,16 @@ KT1_CASE("MATCHGUARD-PAUSE-RESUME", "PARITY pause.lua: in multiplayer only the p
 	KT1_CHECK(p.Request(3, paused, false, false, 302.0, true) && !paused);                 // nobody holds it: anyone resumes
 }
 
+KT1_CASE("MATCHGUARD-PAUSE-OBSERVER", "UI8b: an observer resumes another's pause past 10 s, at once only when alone") {
+	KT1_CHECK(PauseOwner::Shared(2, 2, false) && !PauseOwner::Shared(1, 2, false));
+	KT1_CHECK(PauseOwner::Shared(1, 2, true) && PauseOwner::Shared(2, 3, true) && !PauseOwner::Shared(0, 1, true));
+	PauseOwner p;
+	bool paused = false;
+	KT1_CHECK(p.Request(1, paused, true, false, 100.0, true));
+	KT1_CHECK(!p.Request(7, paused, false, false, 105.0, PauseOwner::Shared(1, 2, true)) && paused);
+	KT1_CHECK(p.Request(7, paused, false, false, 110.5, PauseOwner::Shared(1, 2, true)) && !paused);
+}
+
 KT1_CASE("MATCHGUARD-PAUSE-LEAVE", "recheck 01-019: a player who leaves while holding the pause resumes the game; anyone else leaving does not") {
 	KT1::Core::MatchGuard::PauseOwner p;
 	KT1_CHECK(!p.Left(0));                       // running: nothing to resume

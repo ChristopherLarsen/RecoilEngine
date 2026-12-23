@@ -232,8 +232,8 @@ bool HoldsSpot(float ux, float uz, float radius, float sx, float sz, float cargo
 	return DistSq(ux, uz, sx, sz) < both * both;
 }
 
-bool KnownNotSeen(int32_t losBits) {
-	return (losBits & LOS_IN_SIGHT) == 0 && (losBits & (LOS_IN_RADAR | LOS_SEEN_BEFORE)) != 0;
+bool OnlyRemembered(int32_t losBits) {
+	return (losBits & (LOS_IN_SIGHT | LOS_IN_RADAR)) == 0 && (losBits & LOS_SEEN_BEFORE) != 0;
 }
 
 bool KnownTargetInRange(float range, float distSq) { return range > 0 && distSq <= range * range; }

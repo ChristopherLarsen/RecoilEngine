@@ -33,6 +33,7 @@
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -342,7 +343,7 @@ private:
 			UnitStatus st;
 			if (!view.Status(id, st)) return;
 			u.allied = st.readAsAlly;
-			u.mine = viewer.fullView || st.team == viewer.team;
+			u.mine = viewer.fullView || st.team == viewer.team || HudUnits::Commands(st.team);   // also a common or a handed-over army
 			u.seen = u.allied || st.inLos;   // R4: in sight now, never radar or fog
 			if (!st.hasHealth || !(st.maxHealth > 0.0f)) return;
 			{
@@ -371,20 +372,21 @@ private:
 			const DefFacts* d = DefOf(st.defId);
 			if (d != nullptr && d->noModel) return;
 			if (d != nullptr && d->hideBars) return;   // recheck 02-007: a def that hides its bars
-			if (d != nullptr && d->shieldMax > 0.0f && view.UnitRulesParam(id, Param::SHIELD_HEALTH, v)) {
+			// UI5c: an ally or an enemy shows its health only (Core ExtraRows), so the rest is not read
+			if (u.mine && d != nullptr && d->shieldMax > 0.0f && view.UnitRulesParam(id, Param::SHIELD_HEALTH, v)) {
 				u.hasShield = true;
 				float upV = 0.0f;
 				u.shieldUp = view.UnitRulesParam(id, Param::SHIELD_UP, upV) && upV == 1.0f;
 				u.shield = u.shieldUp ? std::max(0.0f, std::min(1.0f, v / d->shieldMax)) : 0.0f;
 			}
-			if (d != nullptr && d->fuelCapacity > 0.0f) {   // hud.Fuel(u)
+			if (u.mine && d != nullptr && d->fuelCapacity > 0.0f) {   // hud.Fuel(u)
 				const bool known = view.UnitRulesParam(id, Param::SPC_FUEL, v);
 				CB::ReadFuel(u, d->fuelCapacity, known, v, lit);
 			}
-			if (u.allied && view.UnitRulesParam(id, Param::SPC_SILO_PROGRESS, v) && v > 0.0f && v < 1.0f) u.work = v;
-			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;
-			else if (u.allied && upgrade >= 0.0f) u.work = upgrade;
-			if (u.allied && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018
+			if (u.mine && view.UnitRulesParam(id, Param::SPC_SILO_PROGRESS, v) && v > 0.0f && v < 1.0f) u.work = v;
+			else if (u.mine && UnitWorkProgress(id, v)) u.work = v;
+			else if (u.mine && upgrade >= 0.0f) u.work = upgrade;
+			if (u.mine && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018
 			// PARITY:BAR-SIZE the drawn position dropped by (def offset + ui offset) along the camera's up axis, then
 			// projected; the size is world units at that depth
 			if (d != nullptr) { u.barSize = d->size; u.barHeight = d->height; }

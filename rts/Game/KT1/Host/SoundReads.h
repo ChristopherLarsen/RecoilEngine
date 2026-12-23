@@ -22,7 +22,6 @@ void PauseMatch(bool paused);                            // leaves the UI channe
 int Random(int n);                                         // 0 to n - 1, the interface's own
 int ConfigInt(const std::string& key, int def);
 void SetConfigInt(const std::string& key, int value);
-int TeamUnits(int team);
 bool ReadyCommandUnit(int team);
 std::string MapName();                                     // Game.mapName
 

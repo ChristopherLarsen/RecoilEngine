@@ -45,6 +45,16 @@ KT1_CASE("AIRATTACK-CIRCLE-ROLL", "MOV-PAR M-7: the circle radius stays in its b
 		KT1_CHECK(AA::CircleRadius(100, draw, true, v) < r);
 	}
 }
+KT1_CASE("AIRATTACK-CIRCLE-BAND", "N38: a def with a share band of its own circles in it, any other in the common one") {
+	AA::Values v;
+	v.minShare = 0.5f;
+	v.maxShare = 0.7f;
+	AA::CircleDef wide, plain;
+	wide.minShare = 0.4f;
+	wide.maxShare = 0.9f;
+	KT1_CHECK(AA::CircleRadius(100, 0, false, AA::BandOf(wide, v)) == 40 && AA::CircleRadius(100, 1, false, AA::BandOf(wide, v)) == 90);
+	KT1_CHECK(AA::CircleRadius(100, 0, false, AA::BandOf(plain, v)) == 50 && AA::CircleRadius(100, 1, false, AA::BandOf(plain, v)) == 70);
+}
 KT1_CASE("AIRATTACK-CIRCLE-DIRGATE", "MOV-016 v10: a def that keeps its direction never flips it on a re-roll") {
 	KT1_CHECK(AA::NextDir(1, 0.1f, false) == 1);
 	KT1_CHECK(AA::NextDir(1, 0.1f, true) == -1);
@@ -107,7 +117,7 @@ KT1_CASE("AIRATTACK-GROUND-CIRCLE", "DS-000125: an attack on the ground is circl
 }
 KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	AA::State s, t;
-	s.circleDefs[3] = {50, -1, 4, 9, 41, false, 96, 160};
+	s.circleDefs[3] = {50, -1, 4, 9, 41, false, 96, 160, 0.25f, 0.75f};
 	s.circles[7].target = 8;
 	s.circles[7].mode = 2;
 	s.passDefs[4] = {1, 2, 3, true};
@@ -118,7 +128,7 @@ KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	Registry::Reader r(w.Bytes());
 	Registry::WalkIn b(r);
 	b(t);
-	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circleDefs[3].startTurn == 41 && !t.circleDefs[3].dirChange && t.circleDefs[3].orbitHi == 160);
+	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circleDefs[3].startTurn == 41 && !t.circleDefs[3].dirChange && t.circleDefs[3].orbitHi == 160 && t.circleDefs[3].maxShare == 0.75f);
 	KT1_CHECK(t.circles[7].target == 8 && t.circles[7].mode == 2 && t.passDefs[4].hold && t.passes[9].tag == 12);
 }
 KT1_CASE("AIRATTACK-REACQUIRE", "DS-000175: after a kill the player's own orders go first; an idle gunship picks, and its idle AI's order is kept") {
@@ -141,7 +151,7 @@ KT1_CASE("AIRATTACK-NEXT-TARGET", "DS-000175: the next target is a gun's own nor
 	KT1_CHECK(AA::NextTarget({{false, -2}, {false, 6}}) == AA::NONE);
 	KT1_CHECK(AA::NextTarget({{true, 0}}) == 0);                 // unit 0 is a unit
 }
-KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 and 3 still load: no orbit band, and a save-2 circle is round an attack target") {
+KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 to 4 still load: no share band, before 4 no orbit band, and a save-2 circle is round an attack target") {
 	AA::State s;
 	std::map<int32_t, AA::State::CircleDefV3> d3;
 	d3[3].d = {50, -1, 4, 9, 30, false};
@@ -155,6 +165,16 @@ KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 and 3 still load: no orbit band, and a s
 	Registry::WalkIn b3(r3);
 	t.LoadV3(b3);
 	KT1_CHECK(b3.Ok() && t.circleDefs[3].startTurn == 30 && !t.circleDefs[3].dirChange && t.circleDefs[3].orbitHi == 0 && t.circles[7].mode == 2);
+	std::map<int32_t, AA::State::CircleDefV4> d4;
+	d4[3].d = {50, -1, 4, 9, 30, false, 96, 160};
+	Registry::Writer w4;
+	Registry::WalkOut a4(w4);
+	a4(s.values, d4, s.passDefs, s.circles, s.passes);
+	AA::State q;
+	Registry::Reader r4(w4.Bytes());
+	Registry::WalkIn b4(r4);
+	q.LoadV4(b4);
+	KT1_CHECK(b4.Ok() && q.circleDefs[3].orbitHi == 160 && q.circleDefs[3].maxShare == 0 && q.circles[7].mode == 2);
 	std::map<int32_t, AA::State::CircleDefV2> d2;
 	d2[3].d = {50, -1, 4, 9};
 	std::map<int32_t, AA::State::CircleV2> c2;

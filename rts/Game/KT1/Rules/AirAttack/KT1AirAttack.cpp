@@ -74,6 +74,7 @@ void AirAttack::Save(Core::Registry::Writer& w) const {
 bool AirAttack::Load(Core::Registry::Reader& r, uint32_t version) {
 	Core::Registry::WalkIn a(r);
 	if (version == AA::SAVE_VERSION) a(state);
+	else if (version == 4) state.LoadV4(a);   // no share band of a def's own
 	else if (version == 3) state.LoadV3(a);   // MOV-016 v10 saves: no orbit band
 	else if (version == 2) state.LoadV2(a);   // M-7 saves: no build/repair circling
 	else return false;
@@ -167,7 +168,7 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& cen
 	TurnAt(u, s, d, centre.id, centre.pos.x, centre.pos.z, !Grounded(centre), mode, f);
 }
 void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t id, float tx, float tz, bool air, AA::CircleMode mode, int32_t f) {
-	const AA::Values& v = state.values;
+	const AA::Values v = AA::BandOf(d, state.values);
 	const bool attack = mode == AA::CircleMode::Attack;
 	const float ux = u.pos.x, uz = u.pos.z;
 	const bool fresh = s.target != id || s.mode != static_cast<int32_t>(mode);
