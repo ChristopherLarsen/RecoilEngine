@@ -21,6 +21,7 @@ struct StationJob {
 };
 bool Mends(int32_t drone, int32_t unit);   // SPC-008 v3: its station (or carrier) has given the drone the repair of this unit
 bool HelpsInstall(int32_t builder, int32_t unit);   // its rate goes into the unit's running install
+bool Enhancing(int32_t unit);                       // V19: an install or a removal is its running task
 bool PauseOnTransfer(int32_t unit);   // 15-037 engineering station or one of its drones
 std::vector<StationJob> StationJobs();   // SPC-008: the automatic work of the stations that work themselves (no drones)
 // 11-130: the torpedo approach range, elmos, only where the torpedo governs (submerged with it fitted), for the
@@ -28,6 +29,8 @@ std::vector<StationJob> StationJobs();   // SPC-008: the automatic work of the s
 float ApproachRangeOf(const SimContext& context, int32_t unit);
 // commander-shields-rest: whether the unit has the named upgrade installed (false: no such unit, name or rule)
 bool Installed(int32_t unit, const std::string& name);
+// V19: the toggle caps an installed upgrade has taken from the player
+uint32_t LockedSwitches(int32_t unit);
 std::optional<Core::Abilities::CarriedUpgrades> CaptureUpgrades(int32_t unit);
 void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
 float BuildRate(int32_t unit, float none);   // its build rate with its upgrades; none: not an upgraded unit

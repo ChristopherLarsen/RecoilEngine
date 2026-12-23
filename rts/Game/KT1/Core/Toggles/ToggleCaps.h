@@ -57,6 +57,14 @@ std::string NamesForMask(uint32_t runtime);
 // Update only caps controlled by the upgrade set. Existing switches keep their player settings.
 void SyncUpgrades(uint32_t blueprint, uint32_t managed, uint32_t installed, uint32_t& runtime, uint32_t& bits);
 
+// A structure that is upgrading has no weapon, production, generic or special switch; the switch keeps its setting.
+// PARITY: lua/sim/units/StructureUnit.lua:977-1038 and lua/sim/Unit.lua DisableDefaultToggleCaps
+bool UpgradeLocked(Cap cap, bool upgrading);
+uint32_t Unlocked(uint32_t runtime, bool upgrading);   // the caps still offered; Working and upkeep keep the runtime mask
+// The switches an installed upgrade has taken from the player (URL0001_script.lua:234-236, URL0301_script.lua: the cloak
+// generator removes the stealth toggle cap): not offered and no upkeep of their own; the setting and its effect stay.
+uint32_t Offered(uint32_t runtime, bool upgrading, uint32_t taken);
+
 bool Inverted(Cap cap);                    // working on is the bit clear
 bool Working(uint32_t bits, Cap cap);
 bool PausedLook(uint32_t runtime, uint32_t bits);         // the icon's pause badge: a switch the unit has is off

@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Lifecycle/Detonator.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Rules/Lifecycle/LifecycleConfig.h"
 
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Health.h"
@@ -157,6 +158,13 @@ KT1_CASE("LIFE-SITE-SLOPE", "02-120: a single cell samples two edges and larger 
 KT1_CASE("LIFE-FAMILY", "02-069 #6: a code is of a family when it is it or continues it with '-'") {
 	KT1_CHECK(OfFamily("T1-PD", {"T1-PD"}) && OfFamily("T1-PD-X", {"T2-ABM", "T1-PD"}));
 	KT1_CHECK(!OfFamily("T1-PDX", {"T1-PD"}) && !OfFamily("T1", {"T1-PD"}) && !OfFamily("T1-PD", {}));
+}
+
+KT1_CASE("LIFE-CENTRE-ARTY", "V19 T4-MEGA-A, T4-MEGA-Y: experimental static artillery faces the map centre as T2 and T3 artillery do") {
+	namespace LC = KT1::Core::Lifecycle;
+	const KT1::LifecycleConfig config;
+	for (const char* code : {"T2-ARTY-X", "T3-ARTY-Z", "T4-MEGA-A", "T4-MEGA-Y"}) KT1_CHECK(LC::OfFamily(code, config.centre_families));
+	for (const char* code : {"T1-LAND-ARTY-A", "T4-LAND-MEGA-Y", "T4-STRIKE-Z"}) KT1_CHECK(!LC::OfFamily(code, config.centre_families));
 }
 
 KT1_CASE("LIFE-DETONATOR", "a walking bomb is armed only by an attack order, capture or reclaim, never on hold fire (XRL0302_Script.lua:107-140, CFireWeaponTask.cpp:32); its trigger counts flat, the edge inside (UnitWeapon.cpp:280-309)") {

@@ -23,7 +23,7 @@ public:
 	bool Position(UnitId unit, float& x, float& z) override;
 	const Core::Orders::DefFacts& Facts(UnitId unit) override;
 	std::int32_t AllyOf(UnitId unit) override;
-	bool HoldsFire(UnitId unit) override;
+	bool DrivesOnly(UnitId unit) override;
 	Core::AMove::FrontOrder Front(UnitId unit) override;
 	Core::AMove::StepOrder OwnStepOf(UnitId unit) override;
 	std::int32_t ScanSteps(UnitId unit) override;
@@ -33,6 +33,8 @@ public:
 	bool BestKey(UnitId unit, UnitId target, std::int32_t& group, std::int32_t& rank) override;
 
 	void Seen(std::int32_t ally, std::vector<Core::AMove::SeenUnit>& out) override;
+	bool UnderWater(Core::AMove::UnitId unit) override;
+	bool Wall(Core::AMove::UnitId unit) override;
 	Core::AMove::Sight SightOf(std::int32_t ally, UnitId enemy) override;
 	Core::MatchStart::NoRush PickArea(UnitId unit) override;
 

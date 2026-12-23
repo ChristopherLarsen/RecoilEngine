@@ -37,6 +37,17 @@ KT1_CASE("TGT-PREF-RANK", "a target of the class ranks first; the others keep th
 	KT1_CHECK_EQ(PreferredRank(static_cast<uint8_t>(PreferredClass::Command), masks[2], 3), 1);
 }
 
+KT1_CASE("TGT-WALL", "PARITY:CAiAttackerImpl.cpp:827, 881 (BENIGN): no gun picks a wall by itself, unless its player prefers walls") {
+	UnitTargets wall; wall.barrier = true;
+	UnitTargets armedWall = wall; armedWall.defence = true;
+	const auto masks = BuildClassMasks({wall, armedWall, Tower(), Mobile(), UnitTargets{}});
+	const uint8_t walls = static_cast<uint8_t>(PreferredClass::Barrier), defence = static_cast<uint8_t>(PreferredClass::Defence);
+	KT1_CHECK(!WallOpen(masks[0], 0) && !WallOpen(masks[1], 0));
+	KT1_CHECK(!WallOpen(masks[1], defence));              // another class preferred opens no wall
+	KT1_CHECK(WallOpen(masks[0], walls));
+	KT1_CHECK(WallOpen(masks[2], 0) && WallOpen(masks[3], 0) && WallOpen(masks[4], 0) && WallOpen(0, 0));
+}
+
 KT1_CASE("TGT-PREF-ORDER", "the order's parameters: mode 2 with a class sets it; a bad class or mode 0 resets") {
 	auto o = ParsePriorityOrder(2, 2.0f, 4.0f);
 	KT1_CHECK_EQ(o.mode, 2); KT1_CHECK_EQ(o.cls, 4);

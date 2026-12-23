@@ -73,8 +73,10 @@ namespace {
 		return choice;
 	}
 
-	// only for a pointer-only escort (11-129): the nearest armed enemy in sight within its halt radius that its pointer can
-	// take, so the tick's harmless answer puts it in Mode::Halt at its own place rather than driving on ahead of the army
+	// only for a pointer-only escort (11-129): the nearest enemy, armed or not but no wall, in sight within its halt radius
+	// that its pointer can take, so the tick's harmless answer puts it in Mode::Halt at its own place rather than driving on
+	// ahead of the army. PARITY:lua UEL0307_script.lua:19,36-38 and its FireTargetLayerCapsTable: the dummy pointer weapon takes
+	// any enemy on land or water, none in the air, submerged or on the sea bed
 	UnitId PickHarmless(Walker& w, UnitId unit, float x, float z, int32_t ally) {
 		const Orders::DefFacts& def = w.port.Facts(unit);
 		if (def.Air() || !def.Has(Orders::DefFlag::PointerOnly)) return Orders::NO_UNIT;
@@ -83,7 +85,7 @@ namespace {
 		UnitId harmless = Orders::NO_UNIT;
 		float best = 0;
 		for (const UnitId e : w.scratch.strip) {
-			if (w.port.SightOf(ally, e) != Sight::Seen || !w.port.Facts(e).Armed()) continue;
+			if (w.port.SightOf(ally, e) != Sight::Seen || w.port.Wall(e)) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
@@ -91,7 +93,7 @@ namespace {
 			// response to a visible ground threat is to pause at its current spot.
 			const bool passive = def.primaryRange <= 0;
 			if (dd <= limit * limit && (harmless == Orders::NO_UNIT || dd < best)
-					&& (passive ? !w.port.Facts(e).Air() : w.port.Engage(unit, e, true, 0).can)) {
+					&& (passive ? !w.port.Facts(e).Air() && !w.port.UnderWater(e) : w.port.Engage(unit, e, true, 0).can)) {
 				harmless = e;
 				best = dd;
 			}

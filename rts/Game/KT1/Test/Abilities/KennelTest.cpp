@@ -51,14 +51,15 @@ KT1_CASE("ABILITIES-DRONE-DETACH", "a transferred or surviving drone leaves its 
 	station.drones = {10, 11};
 	station.given[10] = task;
 	s.droneOwner = {{10, 7}, {11, 7}};
+	station.docked = {{10, 1}};
 	const auto given = s.DetachDrone(10);
-	KT1_CHECK(given && !given->carrier && given->owner == 7 && !given->docked && given->order == task);
+	KT1_CHECK(given && !given->carrier && given->owner == 7 && given->docked && given->order == task && station.docked.empty());
 	KT1_CHECK(station.given.empty() && station.drones.size() == 1 && station.want == 2);
 	KT1_CHECK(!s.droneOwner.count(10) && s.droneOwner.count(11));
 	s.stations.at(7).given[11] = task;
 	s.HandOver(7);
 	const auto passing = s.DetachDrone(11);
-	KT1_CHECK(passing && passing->order == task && s.handing->drones.empty() && s.handing->given.empty() && s.droneOwner.empty());
+	KT1_CHECK(passing && !passing->docked && passing->order == task && s.handing->drones.empty() && s.handing->given.empty() && s.droneOwner.empty());
 }
 
 KT1_CASE("ABILITIES-KENNEL-HANDOVER", "an upgraded station takes its drones with the work they were given (SPC-016 R5)") {
@@ -66,6 +67,7 @@ KT1_CASE("ABILITIES-KENNEL-HANDOVER", "an upgraded station takes its drones with
 	const Work job{40, 44.0f};
 	s.stations[7].drones = {10, 11};
 	s.stations[7].given[10] = job;
+	s.stations[7].docked[11] = 2;
 	s.droneOwner = {{10, 7}, {11, 7}};
 	KT1_CHECK(!s.TakeOver(8) && s.stations.count(8) == 0);   // none are passing
 	s.HandOver(7);
@@ -74,6 +76,7 @@ KT1_CASE("ABILITIES-KENNEL-HANDOVER", "an upgraded station takes its drones with
 	const Station& now = s.stations.at(8);
 	KT1_CHECK(now.drones == (std::vector<int32_t>{10, 11}) && now.given.size() == 1 && now.given.at(10) == job);
 	KT1_CHECK(s.droneOwner.at(10) == 8 && s.droneOwner.at(11) == 8);
+	KT1_CHECK(now.docked.size() == 1 && now.docked.at(11) == 2);   // V19: it stays in its dock
 	// so its order still reads as the station's, and the switch or a pause can end it
 	KT1_CHECK(PodQueue(&now.given.at(10), true, 1, job, false) == PodControl::Automatic);
 }
@@ -91,6 +94,29 @@ KT1_CASE("ABILITIES-DRONE-GIVEN", "a drone helps an upgrade only while its own s
 	KT1_CHECK(s.Given(20, {40, 3.0f}) && !s.Given(20, mend) && !s.Given(99, mend));
 	s.stations[7].given.clear();           // withdrawn: the switch, a pause or a player's order
 	KT1_CHECK(!s.Given(10, mend));
+}
+
+KT1_CASE("ABILITIES-DRONE-BERTH", "a station's drone is docked until there is work, launches for it at once and comes back (V19)") {
+	// made docked; no work: it stays, also while a wait alone pauses it
+	KT1_CHECK(!PodBusy(false, 0, false) && !PodBusy(false, 1, true));
+	KT1_CHECK(BerthOf(true, false, true, true) == Berth::Keep && BerthOf(true, false, false, true) == Berth::Keep);
+	// work its station gave, also with no order left (an upgrade it helps), or an order of its own: out
+	KT1_CHECK(PodBusy(true, 0, false) && PodBusy(false, 1, false) && PodBusy(false, 2, true));
+	KT1_CHECK(BerthOf(true, true, true, true) == Berth::Launch && BerthOf(false, true, false, false) == Berth::Keep);
+	// done: home, and into the dock only once it is there
+	KT1_CHECK(BerthOf(false, false, true, false) == Berth::Home && BerthOf(false, false, true, true) == Berth::Dock);
+	KT1_CHECK(BerthOf(false, false, false, false) == Berth::Keep);   // paused out there: it stays
+	// orders that send it off its dock before it takes them: move, repair, reclaim, guard and an insert; not stop or wait
+	for (const int32_t cmd : {10, 40, 90, 25, 1}) KT1_CHECK(LeavesDock(cmd));
+	KT1_CHECK(!LeavesDock(0) && !LeavesDock(5));
+}
+
+KT1_CASE("ABILITIES-DRONE-DOCKS", "each docked drone has its own dock, and a lost drone's dock is the next one's (V19)") {
+	Station s;
+	for (const int32_t drone : {10, 11, 12}) s.docked[drone] = s.FreeDock();
+	KT1_CHECK(s.docked.at(10) == 1 && s.docked.at(11) == 2 && s.docked.at(12) == 3);
+	s.docked.erase(11);
+	KT1_CHECK_EQ(s.FreeDock(), 2);
 }
 
 KT1_CASE("ABILITIES-DRONE-PAID", "a blocked station or command drone retries delivery without a second rebuild") {

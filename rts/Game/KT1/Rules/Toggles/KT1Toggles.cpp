@@ -5,6 +5,8 @@
 // Switch:     mod option kt1_toggles (default on)
 // Unit data:  customParams spc_toggles, the caps a def has (Core/Toggles/ToggleCaps.h parses the names and RULEUTC_* spellings)
 // State:      per unit: the runtime cap mask and the script bits
+// Upgrading:  a structure's upgrade takes its weapon, production, generic and special switches away (Core UpgradeLocked):
+//             their orders are refused and their buttons withdrawn, the settings stay. Read from EcoFrame, not saved.
 // Command:    CUSTOM_TOGGLE [bitIndex, optional working on]: non-queued; a CMD_ONOFF on a unit with one cap maps into it
 // Saved game: Persist::Saved, version 1; an old save seeds shield from activated and leaves the other bits clear
 // ORDER: 4002, with the after-move range (IntelFacts 4000, IntelLos 4001, StillHide 4003).
@@ -13,6 +15,7 @@
 // of a missing lane answer the def's default; GameFrame makes the lane and prunes the dead ids.
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -26,9 +29,11 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Common/UnitsOfDefs.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Sim/Units/CommandAI/Command.h"
@@ -73,6 +78,7 @@ public:
 	}
 
 	void GameFrame(int frame) override {
+		PublishUpgradeLocks();
 		// most steps no unit is new and none is gone (P17): then there is nothing to make, publish or prune
 		bool all = !swept;
 		if (!all) ForUnitsOfDefs(toggled, [&](const CUnit* u) { all = all || !Laned(u->id); });
@@ -243,7 +249,25 @@ private:
 		laned[unit] = 1;
 		lanes.push_back(unit);
 	}
+	static bool Upgrading(const CUnit& u) {
+		return !u.beingBuilt && u.unitDef->IsImmobileUnit() && EcoFrameApi::Upgrading(u.id);
+	}
+	// republish the buttons of a structure whose upgrade started or ended since the last step
+	void PublishUpgradeLocks() {
+		std::vector<int32_t> now;
+		for (const int32_t id : EcoFrameApi::UpgradeUnits()) {
+			const CUnit* u = unitHandler.GetUnit(id);
+			if (u != nullptr && Upgrading(*u) && TC::Unlocked(CapsOf(id), true) != CapsOf(id)) now.push_back(id);
+		}
+		if (now == locked) return;
+		std::vector<int32_t> changed;
+		std::set_symmetric_difference(now.begin(), now.end(), locked.begin(), locked.end(), std::back_inserter(changed));
+		locked.swap(now);
+		for (const int32_t id : changed)
+			if (CUnit* u = unitHandler.GetUnit(id); u != nullptr && u->unitDef != nullptr) Publish(*u, BitsOf(id));
+	}
 	void Unlane() {
+		locked.clear();
 		laned.clear();
 		lanes.clear();
 		swept = false;
@@ -256,7 +280,7 @@ private:
 		const uint32_t named = blueprint | (g != granted.end() ? g->second : 0u);   // 11-115: a granted cap publishes too, and its 0 after the upgrade goes
 		// The HUD discovers buttons by name. A per-cap state alone cannot add
 		// an upgrade button or withdraw it when that upgrade goes away.
-		if (named != 0) Doors::Param(u, "spc_toggles", TC::NamesForMask(runtime), Doors::ALLIED);
+		if (named != 0) Doors::Param(u, "spc_toggles", TC::NamesForMask(TC::Offered(runtime, Upgrading(u), AbilitiesApi::LockedSwitches(u.id))), Doors::ALLIED);
 		for (const Cap cap : CAPS) {
 			if (!TC::Test(named, cap)) continue;
 			const bool on = TC::Allowed(runtime, cap) && TC::Working(mask, cap);
@@ -290,6 +314,8 @@ private:
 		if (!Check::MayWrite()) return false;
 		EnsureLane(u.id, u.unitDef->id);
 		if (!TC::MayFlip(caps[u.id], cap, u.GetTransporter() != nullptr)) return false;
+		if (TC::UpgradeLocked(cap, Upgrading(u))) return false;   // the order, not only the button
+		if (AbilitiesApi::LockedSwitches(u.id) & TC::Value(cap)) return false;
 		if (cap == Cap::Production && u.unitDef->canKamikaze) {   // PARITY: XRL0302_Script.lua:150-152, XRL0302_unit.bp:113-119: the Detonate button
 			if (!u.beingBuilt) u.StartSelfD(0.0f);                // KT1 lint: allow direct-write the order's own effect
 			return true;
@@ -333,6 +359,7 @@ private:
 	std::vector<int> toggled;                   // the def ids with caps
 	std::vector<char> laned;                    // by unit id: caps and bits both hold it
 	std::vector<int32_t> lanes;                 // the ids set in laned
+	std::vector<int32_t> locked;                // upgrading structures whose buttons are withdrawn, ascending; not saved
 	bool swept = false;                         // a whole step ran since the start or a load
 	std::map<int32_t, uint32_t> caps;           // runtime mask, ascending
 	std::map<int32_t, uint32_t> bits;           // script bits, ascending

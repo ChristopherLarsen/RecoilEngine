@@ -24,6 +24,7 @@ struct FakeUnit {
 	float pos[3] = {};
 	float vel[3] = {};
 	bool dead = false, built = true, transported = false;
+	float progress = 0.5f;          // while not built
 	AirState air = AirState::NotAircraft;
 };
 
@@ -114,7 +115,7 @@ struct FakeWorld : BlastWorld {
 	void BurstProjectile(int32_t) override {}
 	int32_t UnitDef(int32_t u) override { return units.count(u) ? units[u].def : NONE; }
 	bool BeingBuilt(int32_t u) override { return units.count(u) && !units[u].built; }
-	float BuildProgress(int32_t u) override { return (units.count(u) && !units[u].built) ? 0.5f : 1.0f; }
+	float BuildProgress(int32_t u) override { return (units.count(u) && !units[u].built) ? units[u].progress : 1.0f; }
 	bool Transported(int32_t u) override { return units.count(u) && units[u].transported; }
 	AirState Air(int32_t u) override { return units.count(u) ? units[u].air : AirState::NotAircraft; }
 	bool Velocity(int32_t u, float (&v)[3]) override { if (!units.count(u)) return false; for (int i = 0; i < 3; ++i) v[i] = units[u].vel[i]; return true; }
@@ -533,6 +534,24 @@ KT1_RATE_CASE("DEATH-FORWARD", "a def's spc_death_forward moves its death blast 
 	KT1_CHECK_EQ(f.state.lastBlast.pos[2], 0.0f);
 	bool hit3 = false; for (auto& a : f.world.adds) hit3 = hit3 || a.unit == 3;
 	KT1_CHECK(hit3);
+}
+
+KT1_CASE("V19-DEATH-HALF-BUILT", "a def's spc_death_built_from gives its death blast from that share built (UAL0401 and XSL0401 0.5, URL0402 and XRL0403 0.99); without it a finished unit only") {
+	const auto blasts = [](float from, float built, bool removal) {
+		Fixture f(10);
+		BlastDefSource s; s.deathBlast = "40, 1.5"; s.mobile = true; s.deathBuiltFrom = from;
+		f.blasts.units[TANK] = MakeBlastDef(s, f.config, f.armour);
+		f.Add(1, TANK, 0, 0);
+		f.world.units[1].progress = built; f.world.units[1].built = built >= 1;
+		f.Add(2, TANK, 1, 0);
+		BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, removal, false}, 100, f.world);
+		RunBlasts(f.state, f.Cx(), 100 + f.params.beatSteps, f.world);
+		return f.world.adds.size() == 1;
+	};
+	KT1_CHECK(blasts(0.5f, 0.5f, false) && !blasts(0.5f, 0.49f, false));
+	KT1_CHECK(blasts(0.99f, 0.99f, false) && !blasts(0.99f, 0.98f, false));
+	KT1_CHECK(blasts(1, 1, false) && !blasts(1, 0.99f, false));
+	KT1_CHECK(!blasts(0.5f, 0.8f, true));                             // reclaimed, decayed or cancelled
 }
 
 KT1_CASE("AIR-CRASH-DAMAGE", "air-crash-damage: a bomber with no custom blast takes its roster code's impact (the original's DeathImpact: bomber 100, radius 1) and hits a unit under its contact") {

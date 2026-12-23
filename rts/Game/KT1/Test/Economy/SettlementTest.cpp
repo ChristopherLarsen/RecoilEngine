@@ -377,6 +377,20 @@ KT1_CASE("ECOS-UPKEEP-TOGGLES", "ability switches control upkeep even when engin
 	KT1_CHECK(!active(0, 0, false));
 }
 
+KT1_CASE("ECOS-UPKEEP-TAKEN", "V19: with stealth's switch taken, the cloak switch alone decides the upkeep") {
+	namespace TC = KT1::Core::Toggles;
+	using TC::Cap;
+	const uint32_t offered = TC::Offered(TC::MaskFromKinds("stealth, cloak"), false, TC::Value(Cap::Stealth));
+	const auto active = [offered](uint32_t bits) {
+		return UpkeepActive(7, true,
+			[offered](UnitId, Cap cap) { return TC::Test(offered, cap); },
+			[bits](UnitId, Cap cap) { return TC::Working(bits, cap); });
+	};
+	const uint32_t on = TC::Set(0, Cap::Cloak, !TC::Inverted(Cap::Cloak));
+	KT1_CHECK(active(on));
+	KT1_CHECK(!active(TC::Flip(on, Cap::Cloak)));             // stealth still on, and free
+}
+
 KT1_CASE("ECOS-UPKEEP", "a stalled unit waits its restart delay once supply returns; a field does not") {
 	Upkeep unit, field;
 	unit.perSecond = field.perSecond = {0, 20};

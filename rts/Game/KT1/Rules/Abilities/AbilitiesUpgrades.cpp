@@ -219,11 +219,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	if (s.other) Doors::Param(*u, Core::Lifecycle::UPGRADE_REGEN_KEY, regen);   // DS-000266: a deputy heals in the unit's own update
 	{   // 13-008: vision, radar, omni, splash and rate of fire from the installed upgrades' buffs
 		std::vector<Core::Buffs::Buff> on;
-		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) {
-			const auto& set = buffs[static_cast<size_t>(s.set)];
-			for (const int32_t n : s.installed)
-				if (const auto it = set.find(n); it != set.end()) on.insert(on.end(), it->second.begin(), it->second.end());
-		}
+		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) AB::UpgradeBuffs(buffs[static_cast<size_t>(s.set)], s, on);
 		Rules::Buffs::Set(*u, Rules::Buffs::UPGRADES, on);
 	}
 	s.rate = e.rate;
@@ -702,6 +698,7 @@ void Abilities::AurasFrame(int32_t f) {
 			// nor a drone (UEA0001, UEA0003, XEA3204 have none of those categories)
 			if (DefParams::Is(*u->unitDef, "spc_eng_drone", "1") || DefParams::Text(*u->unitDef, "parity_code").starts_with("T0-AIR-POD-")
 				|| DefParams::Text(*u->unitDef, "parity_code").starts_with("T3-AIR-DRONE-")) continue;
+			if (!AB::AuraReaches(DefParams::Text(*u->unitDef, "eco_code"))) continue;
 			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
 			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
 			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "icon_cmd", "support"));   // PARITY:Blueprints.lua:883-886 a deputy is SUBCOMMANDER

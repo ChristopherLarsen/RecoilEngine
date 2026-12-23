@@ -115,6 +115,10 @@ bool ExpApi::MakesInside(int product, int maker) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.MakesInside(product, maker);
 }
+bool ExpApi::LostWithJob(int product, int maker, bool unfinished) {
+	const Exp* exp = Exp::Find();
+	return exp != nullptr && exp->state.LostWithJob(product, maker, unfinished);
+}
 bool ExpApi::LettingOut(int maker) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.LettingOut(maker, gs->frameNum);
@@ -266,8 +270,10 @@ void Exp::RollOff(int32_t id, int32_t carrier) {
 	const CUnit* c = Doors::Unit(carrier);
 	if (u == nullptr || c == nullptr) return;
 	const float reach = c->unitDef->GetModelRadius() + u->unitDef->GetModelRadius() + ROLL_OFF_MARGIN * MU;
-	const float x = c->pos.x + c->frontdir.x * reach;
-	const float z = c->pos.z + c->frontdir.z * reach;
+	const bool astern = DefParams::Is(*c->unitDef, "spc_roll_astern", "1") || DefParams::Is(*c->unitDef, "spc_roll_astern", "true");
+	const float along = EX::RollOffAlong(reach, astern);
+	const float x = c->pos.x + c->frontdir.x * along;
+	const float z = c->pos.z + c->frontdir.z * along;
 	Doors::PlaceAt(*u, x, c->pos.y, z);
 	Doors::Order(*u, CMD_MOVE, {x, c->pos.y, z});
 }
@@ -330,14 +336,14 @@ void Exp::Make(const EX::Due& d) {
 
 void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool reclaimed) {
 	const CUnit* u = Doors::Unit(id);
-	if (u != nullptr && state.Leaves(def, removed, reclaimed) && u->buildProgress >= 1 && u->GetTransporter() == nullptr) {
+	if (u != nullptr && state.Leaves(def, removed, reclaimed, u->buildProgress) && u->GetTransporter() == nullptr) {
 		EX::Due d;
-		const float delay = state.Of(def).remnant.delay;
+		const float delay = state.RemnantDelay(def, reclaimed);
 		d.def = def;
 		d.team = team;
 		d.x = u->pos.x; d.y = u->pos.y; d.z = u->pos.z;
 		d.at = gs->GetLuaSimFrame() + EX::Steps(delay, FPS);
-		if (delay > 0) state.due.push_back(d);
+		if (delay > 0 || reclaimed) state.due.push_back(d);   // reclaimed: the next step, not inside the destroy
 		else Make(d);
 	}
 	for (size_t i = 0; i < state.live.size(); ++i)

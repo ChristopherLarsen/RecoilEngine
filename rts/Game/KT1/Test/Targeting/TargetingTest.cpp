@@ -229,7 +229,7 @@ KT1_RATE_CASE("TGT-LANDED-AIR", "DS-000112: a landed aircraft is a land target: 
 	KT1_CHECK(OrderRefusal(c, 1, 12, false, w) == Refusal::None);   // the player's attack order stands
 }
 
-KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on hold fire; only one weapon") {
+KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; only one weapon; OR7 PARITY:CUnitPatrolTask.cpp:827-865 the same on hold fire") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -242,7 +242,7 @@ KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on h
 	const Engagement2 e2 = Engage2(c, 1, 12, true, w);
 	KT1_CHECK(!e2.primary.found && e2.best.found);
 	w.u[1].fire = 0;
-	KT1_CHECK(!Engage(c, 1, 10, true, 0, w).found);
+	KT1_CHECK(Engage(c, 1, 10, true, 0, w).found && Engage2(c, 1, 10, true, w).best.found);
 	int32_t kind = 0, rank = 0;
 	KT1_CHECK(BestKey(c, 1, 4, kind, rank) && kind == 0 && rank == 1);
 	KT1_CHECK(BestKey(c, 1, 2, kind, rank) && kind == 0 && rank == 2);   // def kinds only: no layer test

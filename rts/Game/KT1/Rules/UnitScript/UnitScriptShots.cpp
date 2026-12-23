@@ -6,8 +6,10 @@
 #include "streflop_cond.h"
 #include <algorithm>
 
+#include "Game/KT1/Core/Projectiles/FiringSpread.h"
 #include "Game/KT1/Rules/Cues/CueSim.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -20,9 +22,11 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -209,6 +213,7 @@ void CKT1UnitScript::PollCharges(int f) {
 		const US::ShotDef& d = definition->weapons[i].shot;
 		const int next = US::LoseTarget(d, shot, f, reload, GAME_SPEED, !SupComTargeting::LossUnseen(gun, d.muzzle > 0));
 		if (next != US::UNSET) gun->reloadStatus = std::max(gun->reloadStatus, next);
+		if (next != US::UNSET && gun->kt1SharedClock) KT1::Core::Projectiles::ShareClock(unit->weapons, next);   // V19
 		if (shot.readyAt == US::UNSET && i < s.unit.W.size()) s.unit.W[i].charging = false;
 	}
 }
@@ -239,6 +244,11 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
 	if (HoldsFire(*w)) return true;   // before the charge: a held gun does not wind up
+	if (KT1::StillHideApi::Hidden(unit->id)) return true;   // PARITY: XSL0101_script.lua: the hidden scout's gun is disabled
+	if (definition->surfaceGuns) {
+		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+		if (boat != nullptr && US::DiveHeld(true, unit->weapons[weapon]->weaponDef->fireSubmersed, boat->BelowSurface())) return true;
+	}
 	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
 	if (definition->animated) {
 		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test
@@ -309,6 +319,7 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 void CKT1UnitScript::Shot(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
+	KT1::StillHideApi::Fired(unit->id);
 	if (SpecialShot(*w)) state->special.armedAt = -1;   // the next shot arms again
 	US::ShotState& s = state->shots[weapon];
 	const bool first = US::CountShot(s, gs->GetLuaSimFrame());

@@ -134,6 +134,7 @@ private:
 		Base kind = Base::Static;
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
+		bool surfaceGuns = false;        // customParams supcom_surface_guns: its guns that cannot fire submerged are off while diving
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float shotMinEnergy = 0;         // DS-000074: a command unit's special shot (gamedata/kt1/ara_commander.lua)
 		int shotLaunchDelay = 0;         // frames from the first aim to the launch
@@ -171,6 +172,8 @@ private:
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
+		KT1::Core::UnitAnim::Misc::Parts parts = KT1::Core::UnitAnim::Misc::Parts::Plain;   // what stops its moving parts
+		bool partsStopInUpgrade = false;
 		KT1::Core::UnitAnim::StageSaved stage;
 		KT1::Core::UnitAnim::WorkSaved work;
 		KT1::Core::UnitAnim::FuncSaved func;
@@ -271,6 +274,7 @@ private:
 	bool SpecialShot(const WeaponDef& w) const { return definition->commandUnit && w.manual; }   // DS-000074
 	KT1::Core::UnitAnim::AraCommander::ShotInput ReadShot() const;
 	bool CommandWorking() const;      // 13-096
+	bool PartsRun() const;            // Core/UnitAnim/Misc.h PartsRun: the moving parts run
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);
 	void WorkBlock(int frame);

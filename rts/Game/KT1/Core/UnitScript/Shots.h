@@ -68,6 +68,10 @@ inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed 
 // unit's special shot, a launcher's) goes whatever the fire state, as on the other commander scripts
 inline bool FireHeld(bool holdFire, bool exempt, bool manual) { return holdFire && !exempt && !manual; }
 
+// A diving boat's surface guns (customParams supcom_surface_guns) are off from the dive order until it is fully up.
+// PARITY: units/XSS0201/XSS0201_script.lua OnMotionVertEventChange; its torpedo weapons stay on
+inline bool DiveHeld(bool surfaceGuns, bool firesSubmersed, bool belowSurface) { return surfaceGuns && !firesSubmersed && belowSurface; }
+
 // DS-000080, CMB-003 R4: the horizontal offset to the aim point, a unit or a ground point, lies inside the minimum range
 inline bool TooClose(float rangeMin, float dx, float dz) { return rangeMin > 0 && dx * dx + dz * dz < rangeMin * rangeMin; }
 

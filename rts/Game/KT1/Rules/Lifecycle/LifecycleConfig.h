@@ -16,7 +16,9 @@ struct LifecycleConfig {
 	// port 02-069: structures that turn toward the enemy when finished
 	std::vector<std::string> aim_families = {"T1-PD", "T1-AA", "T1-TORP", "T2-PD", "T2-AA", "T2-TORP", "T2-ABM", "T3-PD", "T3-AA", "T3-TORP"};  // DESIGN
 	std::vector<std::string> air_families = {"T1-AA", "T2-AA", "T3-AA"};   // DESIGN: of those, the ones that look for aircraft
-	std::vector<std::string> centre_families = {"T2-ARTY", "T3-ARTY"};     // DESIGN: face the map centre in quarter turns
+	// PARITY: lua/sim/units/StructureUnit.lua:67,184-234 static artillery of tech 2 up faces the map centre in quarter turns;
+	// T4-MEGA is the experimental static artillery (UEB2401, XAB2307)
+	std::vector<std::string> centre_families = {"T2-ARTY", "T3-ARTY", "T4-MEGA"};
 	float aim_min_radius = 320.0f;     // PLACEHOLDER: the least search radius, elmos
 	float aim_range_factor = 1.1f;     // PLACEHOLDER: search radius over weapon range
 	bool rebuild = true;               // DESIGN (port 02-070): repairers of a structure that dies rebuild it

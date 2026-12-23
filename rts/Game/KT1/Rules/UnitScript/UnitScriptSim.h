@@ -121,6 +121,13 @@ inline bool Operating(const CUnit* u) {
 	return !Economy::UpkeepBlocksWork(c, u->id);
 }
 
+// the unit's energy-run sensors get nothing: no upkeep share, or its army's store depleted (DS-000008)
+inline bool IntelStarved(const CUnit* u) {
+	static const Core::SimHost::EventBatch NONE;
+	const SimContext c{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, false};
+	return Economy::EnergyIntelOff(c, u->id);
+}
+
 // a muzzle effect, inside the effect budget (GG.Fx.Spawn "trail", else Spring.SpawnCEG)
 inline void SpawnEffect(const std::string& name, const float3& pos, const float3& dir) {
 	if (Fx::Active()) { Fx::Spawn(name, pos, dir, Core::Fx::Priority::Trail); return; }

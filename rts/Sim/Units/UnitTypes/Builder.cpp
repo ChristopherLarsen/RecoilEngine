@@ -7,6 +7,9 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
+#include "Game/KT1/Core/Builders/WorkWeapons.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"   // KT1 hook: V19
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
@@ -57,6 +60,7 @@ CR_REG_METADATA(CBuilder, (
 	CR_MEMBER(curResurrect),
 	CR_MEMBER(lastResurrected),
 	CR_MEMBER(curBuild),
+	CR_MEMBER(kt1WorkOff),
 	CR_MEMBER(curCapture),
 	CR_MEMBER(curReclaim),
 	CR_MEMBER(reclaimingUnit),
@@ -635,6 +639,12 @@ void CBuilder::Update()
 		updated = updated || UpdateCapture(fCommand);
 	}
 
+	// KT1 hook: V19 a command unit's fitted weapons while it works
+	if (kt1WorkOff != 0 || curBuild != nullptr) {
+		const bool busy = kt1WorkOff != 0 && gs->frameNum >= kt1WorkOff && (curReclaim != nullptr || KT1::AbilitiesApi::Enhancing(id));
+		kt1WorkOff = KT1::Core::Builders::WorkOff(kt1WorkOff, gs->frameNum, GAME_SPEED / 2, curBuild != nullptr, busy);
+	}
+
 	CUnit::Update();
 }
 
@@ -792,9 +802,19 @@ void CBuilder::StartRestore(float3 centerPos, float radius)
 }
 
 
+CUnit* CBuilder::KT1InsideJob() const
+{
+	if (curBuild == nullptr || curBuild->isDead)
+		return nullptr;
+	return KT1::ExpApi::LostWithJob(curBuild->id, id, curBuild->beingBuilt) ? curBuild : nullptr;
+}
+
 void CBuilder::StopBuild(bool callScript)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 hook: V19, a mobile factory's unfinished product goes with its job (PARITY: units/UEL0401/UEL0401_script.lua:103-111,
+	// lua/defaultcomponents.lua OnStopBuildWithStorage)
+	CUnit* job = KT1InsideJob();
 	if (curBuild != nullptr)
 		DeleteDeathDependence(curBuild, DEPENDENCE_BUILD);
 	if (curReclaim != nullptr)
@@ -826,6 +846,9 @@ void CBuilder::StopBuild(bool callScript)
 		script->StopBuilding();
 
 	SetHoldFire(false);
+
+	if (job != nullptr) // last: its death calls back here
+		job->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_CANCEL);
 }
 
 

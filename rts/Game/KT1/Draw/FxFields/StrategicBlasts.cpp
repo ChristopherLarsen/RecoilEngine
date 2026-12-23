@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/Light.h"
@@ -73,14 +74,14 @@ void StrategicRule::PlayEffect(const std::string& name, const Vec3& at) {
 	CCustomExplosionGenerator::cegMadeUnseen = false;
 }
 
-void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team) {
+void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, bool heard, const NukeWave& wave, int defId, int team) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
 	const CameraFacts& cam = facts->Camera();
 	const bool onScreen = screen.z < 1.0f && screen.x >= 0.0f && screen.x <= cam.viewW && screen.y >= 0.0f && screen.y <= cam.viewH;
-	// PARITY: audio/CUserSoundManager.cpp:1813-1833: a sound of the world is silent where neither the listener's army nor an ally sees
-	if (!fogged) sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
+	// PARITY: audio/CUserSoundManager.cpp:1813-1833: a sound of the world is silent where neither the listener's army nor an ally sees, whoever fired
+	if (heard) sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
 	const EffectSwitches sw = Switches();
 	using KT1::FxDraw::Switch;
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
@@ -177,16 +178,20 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 			return;
 		}
 		removed.erase(m.unit);   // a later occupant of an old unit id
-		const bool fogged = !SeesPos(m.pos.x, m.pos.z, false) && view->Viewer().allyTeam != m.allyTeam;
+		// DESIGN: its own side hears it seen or not, since it stood there; open whether the original's vision still holds at that moment
+		const bool fogged = !DrawSight::PosSeen(m.pos.x, m.pos.y, m.pos.z) && view->Viewer().allyTeam != m.allyTeam;
 		// PARITY: units/U?L0001 DeathWeapon ProjectileId: a commander dies in its own faction's strategic blast
 		UnitDefView def;
 		const std::string own = view->UnitDefInfo(m.defId, def) ? large.TreeOf(std::string(def.name)) : std::string();
-		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, fogged, {}, m.defId, m.team);
+		PlayBlast(large.nuke.Find(own) != nullptr ? own : "commander", m.pos, fogged, !fogged, {}, m.defId, m.team);
 	}});
 }
 
 void StrategicRule::Script(const std::string& variant, const Vec3& at) {
-	if (large.nuke.Find(variant) != nullptr) PlayBlast(variant, at, !SeesPos(at.x, at.z, false), {}, -1, -1);
+	if (large.nuke.Find(variant) != nullptr) {
+		const bool sees = SeesPos(at.x, at.z, false);
+		PlayBlast(variant, at, !sees, sees, {}, -1, -1);
+	}
 }
 
 void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {

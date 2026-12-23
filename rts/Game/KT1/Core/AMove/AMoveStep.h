@@ -66,7 +66,7 @@ public:
 	virtual bool Position(UnitId unit, float& x, float& z) = 0;    // false: dying (its place still given) or no such unit
 	virtual const Orders::DefFacts& Facts(UnitId unit) = 0;
 	virtual int32_t AllyOf(UnitId unit) = 0;
-	virtual bool HoldsFire(UnitId unit) = 0;
+	virtual bool DrivesOnly(UnitId unit) = 0;                       // no targeting rule: it can engage nothing
 	virtual FrontOrder Front(UnitId unit) = 0;
 	virtual StepOrder OwnStepOf(UnitId unit) = 0;
 	virtual int32_t ScanSteps(UnitId unit) = 0;                     // the first scanned weapon's interval; 0: none
@@ -79,6 +79,8 @@ public:
 	// what an army sees or has on radar or sonar
 	virtual void Seen(int32_t ally, std::vector<SeenUnit>& out) = 0;      // the enemies whose SightOf is not None, ascending id
 	virtual Sight SightOf(int32_t ally, UnitId enemy) = 0;
+	virtual bool UnderWater(UnitId /*unit*/) { return false; }          // on the sub or sea bed layer
+	virtual bool Wall(UnitId /*unit*/) { return false; }                // no unit picks it by itself
 	virtual MatchStart::NoRush PickArea(UnitId /*unit*/) { return {}; }      // DS-000268: its army's no-rush circle while one runs
 
 	// the builder step's search, within `radius` of (x, z)
@@ -106,7 +108,7 @@ public:
 struct Choice {                      // Pick's answer
 	UnitId target = Orders::NO_UNIT;
 	bool primary = false;            // weapon 1 takes it
-	UnitId harmless = Orders::NO_UNIT;   // only without a target, for a PointerOnly escort: the armed enemy it halts for
+	UnitId harmless = Orders::NO_UNIT;   // only without a target, for a PointerOnly escort: the enemy it halts for
 };
 
 // the walk's reused buffers

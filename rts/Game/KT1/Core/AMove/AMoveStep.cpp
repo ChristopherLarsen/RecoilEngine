@@ -98,7 +98,9 @@ namespace {
 		float x = 0, z = 0;
 		w.port.Position(unit, x, z);
 		const float g = GuardRadius(w.port.Facts(unit), w.params);
-		if (g <= 0 || w.port.HoldsFire(unit)) {   // on hold fire the unit only drives
+		// OR7, PARITY:faf-re CUnitPatrolTask.cpp:827-865: the fire state is not asked: on hold fire the unit turns off, closes in and
+		// stands there; only the shot is barred (CFireWeaponTask.cpp:242)
+		if (g <= 0 || w.port.DrivesOnly(unit)) {
 			if (ModeOf(w, slot) != Mode::Route) Drive(w, unit);
 			if (g <= 0) return;
 			AdvanceLeg(w.state.route[slot], x, z);
