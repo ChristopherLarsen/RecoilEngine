@@ -16,6 +16,7 @@
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Unit.h"
 #include "System/SpringMath.h"
+#include "System/SupComMatch.h"
 #include "System/FastMath.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -158,8 +159,9 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 
 static float FixedSpreadRadius(const WeaponDef* wd)
 {
-	// parsed once per def; customParams never change after load
-	static std::vector<float> cache;
+	// parsed once per def and match; customParams never change after load
+	static SupComMatch::Table<std::vector<float>> table;
+	std::vector<float>& cache = table.Now();
 	const size_t i = wd->id;
 	if (i >= cache.size())
 		cache.resize(i + 1, -1.0f);

@@ -17,20 +17,15 @@ CONFIG(bool, AvoidSnapshot).defaultValue(true).description("supcom: obstacle avo
 namespace {
 	struct Entry {
 		SupComAvoidSnapshot::View v;
-		int frame = -1;
+		std::uint64_t stamp = SupComMatch::Stamp(-1);   // the match and frame it was taken in
 	};
 
 	std::vector<Entry> entries;
-	int on = -1;
 
 	bool On()
 	{
-		if (on < 0) {
-			if (configHandler == nullptr)
-				return true;
-			on = SupComSimSwitch::Get("AvoidSnapshot", true) ? 1 : 0;
-		}
-		return (on != 0);
+		static constinit const SupComSimSwitch::Switch on{"AvoidSnapshot", true};
+		return on;
 	}
 
 	SupComAvoidSnapshot::View Live(const CSolidObject* o)
@@ -46,10 +41,8 @@ CONFIG(bool, AvoidPlanSplit).defaultValue(true).description("supcom: the paralle
 namespace SupComAvoidSnapshot {
 	bool PlanSplit()
 	{
-		static int split = -1;
-		if (split < 0)
-			split = (configHandler == nullptr || SupComSimSwitch::Get("AvoidPlanSplit", true)) ? 1 : 0;
-		return (split != 0);
+		static constinit const SupComSimSwitch::Switch split{"AvoidPlanSplit", true};
+		return split;
 	}
 
 	void Take()
@@ -57,7 +50,7 @@ namespace SupComAvoidSnapshot {
 		if (!On())
 			return;
 
-		const int frame = gs->frameNum;
+		const std::uint64_t stamp = SupComMatch::Stamp(gs->frameNum);
 		for (const CUnit* u: unitHandler.GetActiveUnits()) {
 			if (u->id < 0)
 				continue;
@@ -70,7 +63,7 @@ namespace SupComAvoidSnapshot {
 				entries.resize(u->id + 1024);
 
 			const bool holds = (u->moveType != nullptr && u->moveType->HoldsAgainstPush());
-			entries[u->id] = {{u->pos, u->speed, u->rightdir, u->frontdir, u->IsMoving(), holds}, frame};   // Live(u) without its dynamic_cast
+			entries[u->id] = {{u->pos, u->speed, u->rightdir, u->frontdir, u->IsMoving(), holds}, stamp};   // Live(u) without its dynamic_cast
 		}
 	}
 
@@ -81,6 +74,6 @@ namespace SupComAvoidSnapshot {
 			return Live(o);
 
 		const Entry& e = entries[u->id];
-		return ((e.frame == gs->frameNum)? e.v: Live(o));
+		return ((e.stamp == SupComMatch::Stamp(gs->frameNum))? e.v: Live(o));
 	}
 }

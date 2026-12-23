@@ -158,7 +158,7 @@ static constexpr float LAND_SLOW_KEEP = 0.95f;
 
 // MOV-PAR M-5, M-6 (parity plan 3): the combat states of a winged attacker (values near the original's, never equal)
 CONFIG(bool, SupComAirCombat).defaultValue(true).description("supcom: winged aircraft engage by the parity combat states (MOV-PAR M-5, M-6: combat, tail chase, random turn phases, break-off, return to the map) in place of the fixed pass; 0 keeps the passes.");
-static bool AirCombatOn() { static const bool on = SupComSimSwitch::Get("SupComAirCombat", true); return on; }
+static bool AirCombatOn() { static constinit const SupComSimSwitch::Switch on{"SupComAirCombat", true}; return on; }
 // aligned with the target within about 30 degrees
 static constexpr float COMBAT_ALIGN_COS = 0.866f;
 // continuous turning this long breaks off (frames; about 9.8 s)

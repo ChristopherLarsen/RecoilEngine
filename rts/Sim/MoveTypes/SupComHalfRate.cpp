@@ -25,17 +25,16 @@ namespace {
 	constexpr int HIT_FRAMES = 1;     // PRF-002 v1 R4: damage wakes the unit for the next tick
 	constexpr int SLEEP_FRAMES = 30;  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
 
-	int enabled = -1;                 // -1 unknown, then 0 or 1 (mod options are fixed for the game)
 	int countFrame = -1;
 	int gTot = 0, gHalf = 0, aTot = 0, aHalf = 0;
 
 	bool Enabled() {
-		if (enabled < 0) {
+		static constinit const SupComMatch::Value<bool> enabled{[] {
 			const auto& mo = CGameSetup::GetModOptions();
 			const auto it = mo.find("supcom_half_rate");
-			enabled = (it != mo.end() && it->second == "0") ? 0 : 1;   // on unless the game turns it off
-		}
-		return enabled == 1;
+			return it == mo.end() || it->second != "0";   // on unless the game turns it off
+		}};
+		return enabled;
 	}
 
 	void Tally(bool ground, bool half) {
@@ -59,9 +58,10 @@ namespace {
 	}
 
 	// this frame's PlanOffTick bits by unit id (Prepare, PlanSkipNow, AsleepNow); 1 plan skip, 2 asleep
-	struct Bits { int frame = -1; unsigned char b = 0; };
+	struct Bits { std::uint64_t stamp = SupComMatch::Stamp(-1); unsigned char b = 0; };   // stamp: the match and frame
+	bool Now(const Bits& x) { return x.stamp == SupComMatch::Stamp(gs->frameNum); }
 	std::vector<Bits> bits;
-	bool BitsOn() { static const bool on = SupComSimSwitch::Get("SupComSleepBits", true); return on; }
+	bool BitsOn() { static constinit const SupComSimSwitch::Switch on{"SupComSleepBits", true}; return on; }
 
 	// the run of idle frames, kept in the unit; true when the unit is on half rate this frame
 	bool Half(CUnit* u, bool idle) {
@@ -104,8 +104,8 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 
 bool SupComHalfRate::PlanOffTick(CUnit* u)
 {
-	static const bool on = SupComSimSwitch::Get("SupComHalfRatePlan", true);
-	static const bool sleepOn = SupComSimSwitch::Get("SupComMoveSleep", true);
+	static constinit const SupComSimSwitch::Switch on{"SupComHalfRatePlan", true};
+	static constinit const SupComSimSwitch::Switch sleepOn{"SupComMoveSleep", true};
 	const bool odd = ((u->id + gs->frameNum) & 1) != 0;
 	bool skip = false;
 	if (on && Enabled() && (odd || sleepOn)) {
@@ -132,7 +132,7 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 	u->supcomState->supcomSleep = sleep;
 	u->supcomState->supcomPlanSkip = skip;
 	if (BitsOn() && u->id >= 0 && u->id < (int)bits.size())   // each unit its own entry: safe in the parallel pass
-		bits[u->id] = Bits{gs->frameNum, static_cast<unsigned char>((skip ? 1 : 0) | (sleep ? 2 : 0))};
+		bits[u->id] = Bits{SupComMatch::Stamp(gs->frameNum), static_cast<unsigned char>((skip ? 1 : 0) | (sleep ? 2 : 0))};
 	return skip;
 }
 
@@ -140,12 +140,12 @@ void SupComHalfRate::Prepare(int maxUnits) { if (BitsOn() && (int)bits.size() < 
 
 bool SupComHalfRate::PlanSkipNow(int id)
 {
-	return id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum && (bits[id].b & 1) != 0;
+	return id >= 0 && id < (int)bits.size() && Now(bits[id]) && (bits[id].b & 1) != 0;
 }
 
 bool SupComHalfRate::AsleepNow(int id)
 {
-	return id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum && (bits[id].b & 2) != 0;
+	return id >= 0 && id < (int)bits.size() && Now(bits[id]) && (bits[id].b & 2) != 0;
 }
 
 void SupComHalfRate::Forget(int id) { if (id >= 0 && id < (int)bits.size()) bits[id] = Bits{}; }

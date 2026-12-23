@@ -7,6 +7,8 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SupComLocalSetting.h"
+#include "System/SupComMatch.h"
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
 
@@ -18,13 +20,10 @@ namespace SupComPathEarlyStop {
 
 	bool On()
 	{
-		static int on = -1;
-		if (on < 0) {
-			if (configHandler == nullptr)
-				return false;
-			on = configHandler->GetBool("PathEarlyStop")? 1: 0;
-		}
-		return (on != 0);
+		if (configHandler == nullptr)
+			return false;
+		static constinit const SupComMatch::Value<bool> on{[] { return SupComLocalSetting::Bool("PathEarlyStop"); }};
+		return on;
 	}
 
 	bool StartWalledIn(const MoveDef& moveDef, const float3& startPos, const float3& goalPos, float goalRadius, const CSolidObject* owner)

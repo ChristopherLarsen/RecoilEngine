@@ -12,34 +12,27 @@ CONFIG(bool, PathRequestsSerial).defaultValue(true).description("supcom: the HAP
 namespace SupComThreading {
 	bool PathRequestsSerial()
 	{
-		static int on = -1;
-		if (on < 0) {
-			if (configHandler == nullptr)
-				return true;
-			on = SupComSimSwitch::Get("PathRequestsSerial", true) ? 1 : 0;
-		}
-		return (on != 0);
+		static constinit const SupComSimSwitch::Switch on{"PathRequestsSerial", true};
+		return on;
 	}
 
 	bool PathLanes()
 	{
-		static int on = -1;
-		if (on < 0) {
-			if (configHandler == nullptr)
-				return false;
-			on = SupComSimSwitch::Get("PathLanes", true) ? 1 : 0;
-		}
-		return (on != 0);
+		if (configHandler == nullptr)
+			return false;
+		static constinit const SupComSimSwitch::Switch on{"PathLanes", true};
+		return on;
 	}
 
 	bool PathCacheMainThreadOnly()
 	{
-		// every thread reads the same value, so the race on the first read is benign
-		if (pathCacheMainThreadOnly.load(std::memory_order_relaxed) < 0) {
-			if (configHandler == nullptr)
-				return true;
-			pathCacheMainThreadOnly.store(SupComSimSwitch::Get("PathCacheMainThreadOnly", true)? 1: 0, std::memory_order_relaxed);
-		}
-		return PathCacheMainThreadOnlyCached();
+		if (configHandler == nullptr)
+			return true;
+		static constinit const SupComSimSwitch::Switch on{"PathCacheMainThreadOnly", true};
+		// every thread reads the same value, so the race on the first read in a match is benign
+		const int now = on? 1: 0;
+		if (pathCacheMainThreadOnly.load(std::memory_order_relaxed) != now)
+			pathCacheMainThreadOnly.store(now, std::memory_order_relaxed);
+		return (now != 0);
 	}
 }

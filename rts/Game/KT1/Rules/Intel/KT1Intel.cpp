@@ -193,8 +193,8 @@ private:
 	// applies at every visit (coordinator ruling 2026-12-07). Mod option supcomexactverify = 1 decides every skipped pair in full
 	// and checks that nothing changed (SupComExactVerify.h).
 	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; };
-	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
-	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
+	static bool SkipOn() { static constinit const SupComSimSwitch::Switch on{"SupComIntelSkip", true}; return on; }
+	static bool SkipLog() { static constinit const SupComSimSwitch::Switch on{"SupComIntelSkipLog", false}; return on; }
 	Memo& MemoOf(int a, int id) {
 		std::vector<Memo>& v = memos[a];
 		if (id >= (int)v.size()) v.resize(std::max<size_t>(id + 1, recs.size()));

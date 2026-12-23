@@ -42,15 +42,13 @@ namespace SupComPathBatch {
 		// one per lane (SupComThreading.h, PathLanes); lane L's only while lane L runs, on that lane's thread
 		std::unordered_map<Key, HAPFS::CPathCache::CacheItem, KeyHash> items[SupComThreading::PATH_LANES];
 		std::atomic<bool> active{false};
-		int on = -1;
 		std::atomic<unsigned int> hits{0}, misses{0}, requests{0};
 		int Lane() { return SupComThreading::pathLane; }
 	}
 
 	bool On() {
-		if (on < 0)
-			on = SupComSimSwitch::Get("PathBatchCache", true) ? 1 : 0;
-		return (on != 0);
+		static constinit const SupComSimSwitch::Switch on{"PathBatchCache", true};
+		return on;
 	}
 
 	bool Active() {

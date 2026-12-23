@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 aim points on live weapons (port 06-072; rule in Core/Projectiles/AimBones.h). Header-only adapter for Weapon.cpp.
 // The weapon's chosen piece (a model piece index, -1: none) is saved in CWeapon::kt1AimPiece. Piece lists are
-// resolved once per unit def; defs never change in a game, so the cache is the same on every client.
+// resolved once per unit def; defs never change in a match, and the next match starts with an empty table.
 
 #ifndef KT1_RULES_AIMBONES_AIMBONES_APPLY_H
 #define KT1_RULES_AIMBONES_AIMBONES_APPLY_H
@@ -15,12 +15,14 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "System/SupComMatch.h"
 
 namespace KT1::Rules::AimBones {
 
 // the model piece indices a def lists in customParams.target_pieces (empty: no list or no such pieces)
 inline const std::vector<int>& Pieces(const CUnit& u) {
-	static std::unordered_map<const UnitDef*, std::vector<int>> cache;
+	static SupComMatch::Table<std::unordered_map<const UnitDef*, std::vector<int>>> table;
+	auto& cache = table.Now();
 	const auto it = cache.find(u.unitDef);
 	if (it != cache.end()) return it->second;
 	std::vector<int>& out = cache[u.unitDef];

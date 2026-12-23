@@ -102,7 +102,7 @@ float CMoveMath::yLevel(const MoveDef& moveDef, const float3& pos)
 // the face normals of a 2x2 block, which blocked diagonal slopes the original lets through. Switch SupComAdjacentSlope, default 1
 bool CMoveMath::SupComAdjacentSlopeOn()
 {
-	static const bool on = SupComSimSwitch::Get("SupComAdjacentSlope", true);
+	static constinit const SupComSimSwitch::Switch on{"SupComAdjacentSlope", true};
 	return on;
 }
 
@@ -678,13 +678,13 @@ bool CMoveMath::SupComCrowdLineOn()
 {
 	// default 0 (2026-12-06): it did not make C or D4 go round (L15219: the crowd check saw one unit within half the mover's
 	// width, nearest 4.0 elmos) and it cost PTH-002-E's corridor 23 -> 50 frames of stop (L15233); 1 turns it on
-	static const bool on = SupComSimSwitch::Get("SupComCrowdLine", false);
+	static constinit const SupComSimSwitch::Switch on{"SupComCrowdLine", false};
 	return on;
 }
 
 bool CMoveMath::SupComStepGapOn()
 {
-	static const bool on = SupComSimSwitch::Get("SupComStepGap", true);
+	static constinit const SupComSimSwitch::Switch on{"SupComStepGap", true};
 	return on;
 }
 

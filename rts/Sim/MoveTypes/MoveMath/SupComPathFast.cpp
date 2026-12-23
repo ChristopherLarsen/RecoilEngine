@@ -10,14 +10,16 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Objects/SolidObject.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SupComLocalSetting.h"
+#include "System/SupComMatch.h"
 #include "System/Log/ILog.h"
 
 CONFIG(int, SupComPathFast).defaultValue(0).minimumValue(0).maximumValue(2).description("supcom: path blocking test without the collision query on empty footprint squares (0 stock (default until proven faster), 1 on, 2 on and cross-checked against stock; same results)");
 
 static thread_local bool inStockCheck = false;
 
-static int pathFastMode = -1;
-int SupComPathFast::Mode() { if (pathFastMode < 0) pathFastMode = configHandler->GetInt("SupComPathFast"); return pathFastMode; }
+static constinit const SupComMatch::Value<int> pathFastMode{[] { return SupComLocalSetting::Int("SupComPathFast"); }};
+int SupComPathFast::Mode() { return pathFastMode; }
 bool SupComPathFast::InStockCheck() { return inStockCheck; }
 
 // CMoveMath::IsBlockedNoSpeedModCheckDiff, the same squares in the same order. The stock code builds the collision query (with

@@ -36,6 +36,7 @@
 #include "Sim/Weapons/NoWeapon.h"
 #include "System/EventHandler.h"
 #include "System/SpringMath.h"
+#include "System/SupComMatch.h"
 #include "System/creg/DefTypes.h"
 #include "System/Sound/ISoundChannels.h"
 #include "System/Log/ILog.h"
@@ -505,7 +506,8 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 // DS-000054: customparams not_exclusive = "1", cached per weapon def (defs never change in a match)
 static bool KT1NotExclusive(const WeaponDef* def)
 {
-	static std::vector<int8_t> known;
+	static SupComMatch::Table<std::vector<int8_t>> table;
+	std::vector<int8_t>& known = table.Now();
 	if (def == nullptr) return false;
 	const size_t id = static_cast<size_t>(def->id);
 	if (id >= known.size()) known.resize(id + 1, -1);

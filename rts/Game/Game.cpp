@@ -136,6 +136,8 @@
 #include "UI/ProfileDrawer.h"
 #include "UI/Groups/GroupHandler.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SupComLocalSetting.h"
+#include "System/SupComMatch.h"
 #include "System/creg/SerializeLuaState.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
@@ -615,7 +617,7 @@ void CGame::LoadMap(const std::string& mapFileName)
 		buildingMaskMap.Init(mapDims.hmapx * mapDims.hmapy);
 
 		groundBlockingObjectMap.Init(mapDims.mapSquares);
-		if (configHandler->GetInt("KT1FieldProbe")) KT1::field.Reset(mapDims.mapx, mapDims.mapy); // KT1 hook: movement field
+		if (SupComLocalSetting::Int("KT1FieldProbe")) KT1::field.Reset(mapDims.mapx, mapDims.mapy); // KT1 hook: movement field
 		LOG("[KT1Field] enabled=%d", int(KT1::field.Active()));
 		yardmapStatusEffectsMap.InitNewYardmapStatusEffectsMap();
 	}
@@ -1848,9 +1850,11 @@ CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wa
 void CGame::SimFrame() {
 	static const bool profile = configHandler->GetBool("KT1StepProfile");
 	static const int group = configHandler->GetInt("KT1MoveGroup");
-	static const int patrolMode = configHandler->GetInt("KT1PatrolProbe");
+	// 4 and 8 pace this machine's own network reads; 1 and 2 are in the simulation
+	static constinit const SupComMatch::Value<int> patrolMode{[] {
+		return (configHandler->GetInt("KT1PatrolProbe") & ~3) | (SupComLocalSetting::Int("KT1PatrolProbe") & 3); }};
 	KT1::Patrol::mode = patrolMode;
-	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", patrolMode);
+	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", int(patrolMode));
 	KT1::StepCosts::trace = profile;
 	KT1::StepCosts::width = group;
 	if (gs->frameNum==0) LOG("[KT1Group] width=%d profile=%d",group,int(profile));
