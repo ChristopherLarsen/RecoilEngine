@@ -830,11 +830,19 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		}
 		// PARITY:BP3a faf-re CUnitGuardTask.cpp:1377-1436: a guard of a unit serves that unit alone; the search for other work
 		// around (:1438-1524) belongs to a guard order on a spot. What the charge is building is part of serving it
-		// (:1407-1416): the engine's own repair of that site is adopted, and nothing is inserted here
-		if (const UnitId site = a.port.Building(guarded); site != NO_UNIT && AdoptRepair(a, unit, slot, site)) {
-			a.state.guardRepair[slot] = NO_UNIT;   // it builds; it does not mend its charge
-			SetShield(a, unit, slot, NO_UNIT);
-			return;
+		// (:1407-1416): the engine's own repair of that site is adopted. A factory's product is taken up at this check, not at the
+		// engine's next slow updates: the original's guard of a factory looks every tick (:560-564, :1861-1865; L21268)
+		if (const UnitId site = a.port.Building(guarded); site != NO_UNIT) {
+			UnitView product;
+			const bool start = def->Has(DefFlag::Assists) && leadDef != nullptr && leadDef->Has(DefFlag::FactoryOrPlant)
+				&& a.port.Unit(site, product) && !product.dead && product.ally == me.ally && product.beingBuilt;
+			if (start)
+				TakeRepair(a, unit, slot, site);
+			if (start || AdoptRepair(a, unit, slot, site)) {
+				a.state.guardRepair[slot] = NO_UNIT;   // it builds; it does not mend its charge
+				SetShield(a, unit, slot, NO_UNIT);
+				return;
+			}
 		}
 		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
 		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);

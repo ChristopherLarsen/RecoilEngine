@@ -717,6 +717,27 @@ KT1_RATE_CASE("ORD-ACT-GUARD-FACTORY-SITE", "L20908: the engine's repair of a gu
 	}
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-FACTORY-AT-ONCE", "PARITY:faf-re CUnitGuardTask.cpp:1407-1416, 1861-1865: a guard takes up its factory's new product at its next check") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_FACTORY, 0, 120, 100);
+	rig.Put(3, DEF_TANK, 0, 120, 100, 20);
+	rig.world.units[3].beingBuilt = true;
+	rig.world.units[3].build = 0.01f;
+	rig.world.building[2] = 3;
+	rig.Put(4, DEF_TANK, 0, 130, 100, 50);    // damaged and near the factory: not its business
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	for (int turn = 0; turn < 3; ++turn) {
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+		KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).target == 3);
+		KT1_CHECK_EQ(rig.world.queues[1][0].tag, rig.Own(1).tag);
+		KT1_CHECK_EQ(rig.world.queues[1][1].tag, 7u);
+	}
+	KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], NO_UNIT);
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-ONE-REPAIR", "the guard's repair of its charge replaces the engine's repair of the site in it; a player's own repair stays") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
