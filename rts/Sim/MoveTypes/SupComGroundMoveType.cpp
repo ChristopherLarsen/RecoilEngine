@@ -1149,11 +1149,18 @@ static std::pair<float, float> TerrainBox(const MoveDef* md, float x, float z)
 
 bool CSupComGroundMoveType::FootprintBlocked(const float3& pos) const
 {
+	KT1::Core::Move::SquareBox box;
+	return !FootprintBox(pos, box) || SquaresImpassable(box);
+}
+
+// the squares under the footprint at pos; false: it may not stand there (the playable area, the map's edge)
+bool CSupComGroundMoveType::FootprintBox(const float3& pos, KT1::Core::Move::SquareBox& box) const
+{
 	const MoveDef* md = owner->moveDef;
 
 	if (!KT1::Core::TerrainTypes::PathBounds().AllowsStep(owner->pos.x, owner->pos.z, pos.x, pos.z,
 			std::max(md->xsize, md->zsize) * SQUARE_SIZE))
-		return true;
+		return false;
 
 	// axis-aligned footprint, turned with the unit's facing
 	const bool alongX = (math::fabs(flatFrontDir.x) > math::fabs(flatFrontDir.z));
@@ -1170,19 +1177,23 @@ bool CSupComGroundMoveType::FootprintBlocked(const float3& pos) const
 	const float z1 = pos.z + hz;
 
 	if (x0 < 0.0f || z0 < 0.0f || x1 > mapDims.mapx * SQUARE_SIZE || z1 > mapDims.mapy * SQUARE_SIZE)
-		return true;
+		return false;
 
-	const int sx0 = std::clamp(int(x0 / SQUARE_SIZE), 0, mapDims.mapxm1);
-	const int sz0 = std::clamp(int(z0 / SQUARE_SIZE), 0, mapDims.mapym1);
+	box.x0 = std::clamp(int(x0 / SQUARE_SIZE), 0, mapDims.mapxm1);
+	box.z0 = std::clamp(int(z0 / SQUARE_SIZE), 0, mapDims.mapym1);
 	// the last square the footprint overlaps; an edge exactly on a square boundary does not enter the next square
-	const int sx1 = std::clamp(std::max(sx0, int(math::ceil(x1 / SQUARE_SIZE)) - 1), 0, mapDims.mapxm1);
-	const int sz1 = std::clamp(std::max(sz0, int(math::ceil(z1 / SQUARE_SIZE)) - 1), 0, mapDims.mapym1);
+	box.x1 = std::clamp(std::max(box.x0, int(math::ceil(x1 / SQUARE_SIZE)) - 1), 0, mapDims.mapxm1);
+	box.z1 = std::clamp(std::max(box.z0, int(math::ceil(z1 / SQUARE_SIZE)) - 1), 0, mapDims.mapym1);
+	return true;
+}
 
-	for (int sz = sz0; sz <= sz1; sz++) {
-		for (int sx = sx0; sx <= sx1; sx++) {
-			if (CMoveMath::GetPosSpeedMod(*md, sx, sz) <= 0.0f) {
+bool CSupComGroundMoveType::SquaresImpassable(const KT1::Core::Move::SquareBox& box) const
+{
+	for (int sz = box.z0; sz <= box.z1; sz++) {
+		for (int sx = box.x0; sx <= box.x1; sx++) {
+			if (CMoveMath::GetPosSpeedMod(*owner->moveDef, sx, sz) <= 0.0f) {
 				if (YieldLog() && yieldLogSquares)
-					LOG("[SupComYield]   blocked square (%d, %d) of footprint x %.2f..%.2f z %.2f..%.2f (squares %d..%d, %d..%d), along x %d", sx, sz, x0, x1, z0, z1, sx0, sx1, sz0, sz1, int(alongX));
+					LOG("[SupComYield]   blocked square (%d, %d) of the footprint's squares %d..%d, %d..%d", sx, sz, box.x0, box.x1, box.z0, box.z1);
 				return true;
 			}
 		}
@@ -1806,13 +1817,52 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	scDetourGoal = goalPos;
 	scDetourCheckFrame = gs->frameNum + DETOUR_CHECK_FRAMES;
 
-	// nothing standing near: nothing to go round, and no line or route is read
-	{
+	struct Box { float x, z, hx, hz; bool in; };
+	std::vector<Box> boxes;
+	const auto gather = [&](const float3& centre, float radius) {
+		boxes.clear();
 		QuadFieldQuery q;
 		q.threadOwner = ThreadPool::GetThreadNum();
-		quadField.GetUnitsExact(q, opos, DETOUR_LOOK + half + DETOUR_GROW);
-		if (std::none_of(q.units->begin(), q.units->end(), [this](const CUnit* o) { return !o->IsFlying() && CMoveMath::SupComStandingUnit(o, owner); }))
-			return false;
+		quadField.GetUnitsExact(q, centre, radius);
+		for (const CUnit* o: *q.units) {
+			if (o->IsFlying() || !CMoveMath::SupComStandingUnit(o, owner))
+				continue;
+			float hx = 0.0f, hz = 0.0f;
+			FootHalf(o, hx, hz);
+			boxes.push_back({o->pos.x, o->pos.z, hx, hz, false});
+		}
+	};
+
+	// nothing standing near: nothing to go round, and no line or route is read
+	gather(opos, DETOUR_LOOK + half + DETOUR_GROW);
+	if (boxes.empty())
+		return false;
+
+	// march cost: the lines below run to the goal and to each route point, whatever their length. First: is enough standing on the way
+	// to any point the look can be judged against (its boxes are all among those gathered above)? If not, it ends with none on the way
+	if ((CrowdFast() & 16) != 0) {
+		const auto onWay = [&](const float3& to) {
+			const float3 delta = (to - opos) * XZVector;
+			const float dist = delta.Length2D();
+			if (dist < 2.0f * half + SQUARE_SIZE)
+				return false;
+			const float3 end = opos + (delta / dist) * std::min(dist, DETOUR_LOOK);
+			return std::count_if(boxes.begin(), boxes.end(), [&](const Box& b) {
+				return CMoveMath::SupComSegRectDistSq(opos, end, b.x, b.z, b.hx, b.hz) < Square(half); }) >= DetourSeeds();
+		};
+		if (!onWay(goalPos)) {
+			// near enough for any way at all, then the route's points as FarthestSeen takes them
+			if (std::none_of(boxes.begin(), boxes.end(), [&](const Box& b) {
+					return CMoveMath::SupComSegRectDistSq(opos, opos, b.x, b.z, b.hx, b.hz) < Square(DETOUR_LOOK + half + SQUARE_SIZE); }))
+				return false;
+			std::vector<float3> route;
+			RouteAhead(route);
+			bool any = false;
+			for (size_t i = 0; !any && i < route.size() && opos.SqDistance2D(route[i]) <= Square(DETOUR_GATHER_MAX); i++)
+				any = onWay(route[i]);
+			if (!any)
+				return false;
+		}
 	}
 
 	// PTH-002-I: a goal that is not on a straight line (the path bends round terrain or a structure) is judged up to the
@@ -1837,8 +1887,6 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	const float look = std::min(len, DETOUR_LOOK);
 	const float3 lookEnd = opos + u * look;
 
-	struct Box { float x, z, hx, hz; bool in; };
-	std::vector<Box> boxes;
 	const float3 qc = (opos + lookEnd) * 0.5f;
 	float qr = look * 0.5f + half + DETOUR_GROW;
 	int seeds = 0;
@@ -1848,19 +1896,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	// into the rest of the row: no side was open and the mover stopped at the row. The circle grows while a crowd unit lies
 	// near its edge, up to DETOUR_GATHER_MAX
 	for (;;) {
-		boxes.clear();
-		{
-			QuadFieldQuery q;
-			q.threadOwner = ThreadPool::GetThreadNum();
-			quadField.GetUnitsExact(q, qc, qr);
-			for (const CUnit* o: *q.units) {
-				if (o->IsFlying() || !CMoveMath::SupComStandingUnit(o, owner))
-					continue;
-				float hx = 0.0f, hz = 0.0f;
-				FootHalf(o, hx, hz);
-				boxes.push_back({o->pos.x, o->pos.z, hx, hz, false});
-			}
-		}
+		gather(qc, qr);
 
 		// on the way: a footprint nearer than the mover's half footprint to the line ahead; two or more make a crowd (one is
 		// the slide's, R1; with SupComGoRoundSingle it is gone round too)
@@ -2084,18 +2120,18 @@ bool CSupComGroundMoveType::LineFits(const float3& a, const float3& b, bool stru
 	const int asx = int(a.x / SQUARE_SIZE), asz = int(a.z / SQUARE_SIZE);
 	const bool startOn = structures && StructEscapeOn() && CMoveMath::IsBlockedStructure(*owner->moveDef, asx, asz, owner, thread) != 0;
 
-	for (int k = 1; k <= steps; k++) {
-		const float3 p = a + d * (float(k) / steps);
-		if (FootprintBlocked(p))
-			return false;
-		// the structure test the engine's step test makes (UpdatePos: the move def's footprint round the centre square)
-		// AI-005-F: a start square already on a structure does not close the line (the line may leave it)
-		if (structures && !(startOn && int(p.x / SQUARE_SIZE) == asx && int(p.z / SQUARE_SIZE) == asz)
-				&& CMoveMath::IsBlockedStructure(*owner->moveDef, int(p.x / SQUARE_SIZE), int(p.z / SQUARE_SIZE), owner, thread))
-			return false;
-	}
-
-	return true;
+	// the structure test the engine's step test makes (UpdatePos: the move def's footprint round the centre square)
+	// AI-005-F: a start square already on a structure does not close the line (the line may leave it)
+	using KT1::Core::Move::MapSquare;
+	using KT1::Core::Move::SquareBox;
+	return KT1::Core::Move::LineClear(steps, structures, (CrowdFast() & 16) == 0,
+		[&](int k) { return a + d * (float(k) / steps); },
+		[&](const float3& p, SquareBox& box) { return FootprintBox(p, box); },
+		[&](const SquareBox& box) { return SquaresImpassable(box); },
+		[&](const float3& p) { return MapSquare{int(p.x / SQUARE_SIZE), int(p.z / SQUARE_SIZE)}; },
+		[&](const MapSquare& s) {
+			return !(startOn && s.x == asx && s.z == asz) && CMoveMath::IsBlockedStructure(*owner->moveDef, s.x, s.z, owner, thread) != 0;
+		});
 }
 
 float3 CSupComGroundMoveType::OffWall(const float3& aim, const float3& plain, const float3& opos) const
