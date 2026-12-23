@@ -293,8 +293,8 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 			const bool has = c.GetNumParams() > 0;
 			const bool down = sub != nullptr && sub->IsSubmergedOrdered();
 			const bool wanted = Rows::DiveWanted(has, has ? c.GetParam(X) : 0.0f, down);
-			// PARITY:orders.lua:383-416 (OR3c): a change of depth replaces the queue; with Shift, or already there, the queue stays
-			if (Rows::DiveClearsQueue(wanted, down, Shifted(c))) Internal::Give(u.id, CMD_STOP, {}, 0);
+			// PARITY:orders.lua:383-416 (OR3c): a change of depth replaces the queue, with Shift too; already there, the queue stays
+			if (Rows::DiveClearsQueue(wanted, down)) Internal::Give(u.id, CMD_STOP, {}, 0);
 			Internal::SetDive(u.id, wanted);
 			return false;
 		}
