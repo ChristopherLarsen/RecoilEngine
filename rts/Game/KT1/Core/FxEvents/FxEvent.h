@@ -205,7 +205,7 @@ struct Sacrifice {                      // [fxev_sac]
 // Charging weapons: COMBAT's Core::TimedRules::ChargeProgress and ChargeFired (Core/Damage/CombatEvents.h); the barrel
 // tip they are drawn at is FxSamples.h MuzzleSample.
 
-enum class ShieldKind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery };
+enum class ShieldKind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar };   // Czar: drawn as Personal, its patches last longer
 enum class ShieldWhy : uint8_t { Up, Off, Collapsed, NoEnergy, Gone, Other };
 
 struct ShieldState {                    // [shield_state]

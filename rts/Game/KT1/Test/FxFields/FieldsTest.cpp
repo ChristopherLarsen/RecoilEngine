@@ -69,6 +69,22 @@ Fx::Vec3 Direction(float p) {
 	return {d.x / l, d.y / l, d.z / l};
 }
 
+KT1_CASE("FXF-HIT-CZAR", "PARITY:lua/shield.lua:1431 the Czar's hit patch lasts 5 s, a bubble's 2; the Czar is sized as a personal shield") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	OnShieldState(s, c, State(1, 1.0f), 0.0f);
+	OnShieldHit(s, c, 5, {100, 0, 0}, {0, 0, 0}, 1.0f);
+	Shield sh = s.shields[s.units.SlotOf(5)];
+	sh.kind = KT1::Core::Fx::ShieldKind::Czar;
+	KT1_CHECK(RippleAge(c, sh, 0, 5.9f) > 0.0f && RippleAge(c, sh, 0, 6.1f) < 0.0f);
+	const float czar = DrawRadius(c, sh, 20.0f);
+	sh.kind = KT1::Core::Fx::ShieldKind::Personal;
+	KT1_CHECK(Near(czar, DrawRadius(c, sh, 20.0f)));
+	sh.kind = KT1::Core::Fx::ShieldKind::Bubble;
+	KT1_CHECK(RippleAge(c, sh, 0, 2.9f) > 0.0f && RippleAge(c, sh, 0, 3.1f) < 0.0f);
+}
+
 KT1_CASE("FXF-HIT-PACK", "a hit's direction survives its one float all round the sphere") {
 	for (int i = 0; i <= 12; ++i)
 		for (int j = 0; j < 24; ++j) {

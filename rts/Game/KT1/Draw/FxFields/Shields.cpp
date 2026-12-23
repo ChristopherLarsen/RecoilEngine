@@ -76,6 +76,10 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	return collapse ? ShieldChange::Collapse : ShieldChange::PowerDown;
 }
 
+namespace {
+float RippleLife(const ShieldConfig& c, const Shield& sh) { return sh.kind == ShieldKind::Czar ? c.czar_ripple_life_s : c.ripple_life_s; }
+} // namespace
+
 int32_t OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now) {
 	const Core::DenseIndex::Slot at = s.units.SlotOf(unit);
 	if (at == Core::DenseIndex::NONE) return -1;
@@ -96,7 +100,7 @@ int32_t OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, const V
 	float oldest = std::numeric_limits<float>::max();
 	for (int32_t i = 0; i < SHIELD_HITS; ++i) {
 		const ShieldHitMark& h = sh.hits[i];
-		if (h.used == 0 || now - h.time >= c.ripple_life_s) {
+		if (h.used == 0 || now - h.time >= RippleLife(c, sh)) {
 			slot = i;
 			break;
 		}
@@ -153,7 +157,7 @@ Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team) {
 float RippleAge(const ShieldConfig& c, const Shield& shield, int32_t slot, float now) {
 	const ShieldHitMark& h = shield.hits[slot];
 	if (h.used == 0) return -1.0f;
-	const float a = (now - h.time) / c.ripple_life_s;
+	const float a = (now - h.time) / RippleLife(c, shield);
 	return (a < 0.0f || a >= 1.0f) ? -1.0f : a;
 }
 
@@ -183,7 +187,7 @@ float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius) 
 	const float ur = unitRadius > 0.0f ? unitRadius : NO_RADIUS;
 	float r = shield.radius;
 	if (shield.kind == ShieldKind::PersonalBubble) return r;   // its own radius, never unit-sized
-	if (shield.kind == ShieldKind::Personal || r <= 0.0f) r = ur * c.personal_radius;
+	if (shield.kind == ShieldKind::Personal || shield.kind == ShieldKind::Czar || r <= 0.0f) r = ur * c.personal_radius;
 	if (shield.kind == ShieldKind::Transport) r = std::max(r, ur * c.transport_radius);
 	return r;
 }
