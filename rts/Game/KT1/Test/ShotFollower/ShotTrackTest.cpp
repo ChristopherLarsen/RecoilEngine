@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Draw/ShotFollower/ShotPrimState.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/IconLexicon/IconMinimapState.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 #include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
@@ -154,6 +155,23 @@ KT1_RATE_CASE("SHOTT-PRJDOT-CLOCK", "20-028: glow animation samples the fraction
 	const float step = 0.625f * testCase.StepsPerSecond();
 	const float seconds = KT1::Looks::AnimationSeconds(static_cast<int>(step), step - std::floor(step));
 	KT1_CHECK(Near(seconds, 0.625f) && Near(PrjDotGlow(PrjDotConfig{}, seconds), 0.2f));
+}
+
+KT1_CASE("SHOTT-PRJDOT-OVERVIEW", "RR-16: the overview map marks a shot where it is, by the far view's gate") {
+	PrjDotConfig c;
+	const float map = 4096.0f;   // elmos: 512 map units
+	KT1_CHECK(PrjDotOn(c, PrjDotOverviewZoom(c, map, 1.0f)));
+	KT1_CHECK(!PrjDotOn(c, PrjDotOverviewZoom(c, map, 4.0f)));   // 128 map units across
+	KT1::Core::IconLexicon::MinimapView view;
+	view.w = 200.0f;
+	view.h = 100.0f;
+	float x = 0.0f, y = 0.0f;
+	view.SetMap(map, map, 0, 1.0f, 0.5f, 0.5f);
+	view.Point({1024.0f, 500.0f, 1024.0f, 0.0f}, x, y);
+	KT1_CHECK(Near(x, 50.0f, 0.01f) && Near(y, 75.0f, 0.01f));   // height plays no part, north is up
+	view.SetMap(map, map, 0, 2.0f, 0.25f, 0.75f);
+	view.Point({1024.0f, 500.0f, 1024.0f, 0.0f}, x, y);
+	KT1_CHECK(Near(x, 100.0f, 0.01f) && Near(y, 50.0f, 0.01f));   // zoomed in on it
 }
 
 KT1_CASE("SHOTT-PRJDOT", "projectile dots as prjdot.lua") {

@@ -33,8 +33,8 @@ void Readable(int allyTeam, std::vector<Flying>& out);
 std::vector<int> UnitWeapons(int unitDefId);                    // the weapon def ids of the unit's mounts
 WeaponFacts Facts(int weaponDefId);
 
-// synced weapon projectiles (no pieces) in the view; allyTeam >= 0: only its side's and those it sees
-void Visible(int allyTeam, float fraction, std::vector<Shot>& out);
+// synced weapon projectiles (no pieces) in the view, or (wholeMap) anywhere; allyTeam >= 0: only its side's and those it sees
+void Visible(int allyTeam, float fraction, std::vector<Shot>& out, bool wholeMap = false);
 std::string WeaponName(int weaponDefId);                        // "": none
 std::string WeaponParam(int weaponDefId, const char* key);      // "": unset
 

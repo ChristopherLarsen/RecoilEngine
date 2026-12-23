@@ -29,6 +29,8 @@ float PrjDotGateZoom(const PrjDotConfig& c, float zoomElmos, const float (&camer
 	return zoomElmos >= 0.0f ? zoomElmos / c.map_unit : PrjDotZoom(c, camera, focus);
 }
 
+float PrjDotOverviewZoom(const PrjDotConfig& c, float mapWidth, float zoom) { return mapWidth / zoom / c.map_unit; }
+
 void PrjDotColour(const PrjDotConfig& c, const float* teamRgb, float (&out)[4]) {
 	const bool plain = c.force_yellow || teamRgb == nullptr;
 	for (int i = 0; i < 3; ++i) out[i] = plain ? c.colour[i] : teamRgb[i];     // DESIGN: x, y, z
