@@ -46,10 +46,19 @@ public:
 		return std::max<int32_t>(0, Round(seconds));
 	}
 
+	// a step count and a speed (elmos a step) that were set at 30 steps a second, for data keys that hold such a count and for
+	// counts that are no round time. The identity at 30; a count above 0 stays at least 1
+	static constexpr int32_t Of30(int32_t steps, int32_t stepsPerSecond) {
+		return (stepsPerSecond == AT || steps <= 0) ? steps : std::max<int32_t>(1, (steps * stepsPerSecond + AT / 2) / AT);
+	}
+	static int32_t Of30(int32_t steps) { return IsSet() ? Of30(steps, StepsPerSecond()) : steps; }
+	static float Speed30(float perStep) { return !IsSet() || sps == AT ? perStep : perStep * (static_cast<float>(AT) / sps); }
+
 	// steps back to seconds, for logs and for config written back out
 	static float Seconds(int32_t steps) { assert(IsSet()); return IsSet() ? static_cast<float>(steps) / sps : 0; }
 
 private:
+	static constexpr int32_t AT = 30;   // KT1 lint: allow frame-literal the rate the old counts were set at
 	static int32_t Round(double seconds) {   // KT1 lint: allow double seconds-to-steps conversion of a config value, not ported Lua maths; the result is an integer step count
 		assert(IsSet());
 		return static_cast<int32_t>(std::lround(seconds * sps));
