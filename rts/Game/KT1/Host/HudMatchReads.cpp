@@ -55,7 +55,9 @@ HudPlayer Of(int id, const CPlayer& player) {
 	out.name = player.name;
 	out.active = player.active;
 	out.spectator = player.spectator;
-	out.ping = player.ping * 0.001f;   // DESIGN: the engine's milliseconds in seconds, as GetPlayerInfo
+	out.missing = !player.active && gs->PreSimFrame();
+	const bool loading = out.missing && player.ping == static_cast<int>(PATHING_FLAG);
+	out.ping = loading ? 0.0f : player.ping * 0.001f;   // DESIGN: the engine's milliseconds in seconds, as GetPlayerInfo
 	out.load = player.cpuUsage;
 	return out;
 }
@@ -111,6 +113,8 @@ std::optional<HudPlayer> Player(int id) {
 	if (player == nullptr) return std::nullopt;
 	return Of(id, *player);
 }
+
+bool HostSilent(int seconds) { return clientNet != nullptr && clientNet->CheckTimeout(seconds); }
 
 int MyTeam() { return gu->myTeam; }
 int OwnTeam() { return gu->spectating || gu->myPlayingTeam < 0 ? gu->myTeam : gu->myPlayingTeam; }
