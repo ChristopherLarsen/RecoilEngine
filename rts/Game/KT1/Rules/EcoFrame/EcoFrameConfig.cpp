@@ -78,7 +78,7 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	config.upgrade.assistLook = u.GetInt("assist_look", 0);
 	const LuaTable c = t.SubTable("cancel");
 	config.cancel.decayPerSecond = c.GetFloat("decay", 0);
-	config.cancel.decaySteps = c.GetFloat("decay_frames", 0);
+	config.cancel.decaySteps = static_cast<float>(Core::Rate::Of30(c.GetInt("decay_frames", 0)));   // frames of 30 a second; the pass runs every 0.2 s
 	config.cancel.confirmSteps = c.GetInt("confirm_frames", 0);
 	config.cancel.takeShift = c.GetInt("shift", 1);
 	config.cancel.takeCtrl = c.GetInt("ctrl", 1);

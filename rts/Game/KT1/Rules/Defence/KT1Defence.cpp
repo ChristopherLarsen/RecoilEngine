@@ -431,7 +431,7 @@ public:
 private:
 	void SetRules(float threshold, float extraSteps) {
 		values.threshold = threshold;
-		values.extraSteps = static_cast<int32_t>(std::ceil(extraSteps));   // the gadget compares whole steps with it: the first at or after
+		values.extraSteps = Core::Rate::Of30(static_cast<int32_t>(std::ceil(extraSteps)));   // the data counts frames of 30 a second. The gadget compares whole steps with it: the first at or after
 	}
 
 	void ReadDefs() {
