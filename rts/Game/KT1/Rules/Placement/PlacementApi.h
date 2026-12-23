@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Placement/DepositCells.h"
 
 struct Command;
+class CFeature;
 class CUnit;
 
 namespace KT1::Placement {
@@ -24,6 +25,9 @@ const CUnit* SharedFrame(int def, int team, float x, float z, int facing);
 // BLD-004 R3, R4: the core drops a build order whose site is blocked at its start time; a structure in the way (of any
 // army) is the refusal "overlaps structure". True: refused and recorded; false: no structure, or the rule is off
 bool StartBlocked(int def, int builder, int team, float x, float z, int facing);
+// BP1b: at the start of a build order, before the walk: true: a structure, its props are this rule's; next: the one to
+// reclaim now, the nearest to the builder that obstructs the footprint, else nullptr. PARITY: CUnitMobileBuildTask.cpp:345-411, 463-468
+bool ClearsSite(int def, int builder, int team, float x, float z, int facing, CFeature*& next);
 // BLD-005 R7: the structure's skirt (its place rectangle) at the build position; false: not a structure, or the rule is off
 bool SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2);
 // BLD-005 R7: where a mobile builder at (bx, bz) with a half box (hx, hz) stands to build the structure: the free spot

@@ -130,6 +130,7 @@ private:
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h
 	friend bool StartBlocked(int def, int builder, int team, float x, float z, int facing);   // PlacementApi.h
+	friend bool ClearsSite(int def, int builder, int team, float x, float z, int facing, CFeature*& next);   // PlacementApi.h
 	friend bool ::KT1::Placement::SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2);   // PlacementApi.h
 	P::Reason Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known);
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);
@@ -159,6 +160,7 @@ private:
 	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder);
 	int ClearProps(int def, const P::Rect& site, int builder, int onlyFeature = -1, int keep = -1);
 	bool Reclaimable(const CFeature& f) const;
+	CFeature* NextProp(int def, const P::Rect& site, int builder, int keep);
 	bool ReclaimProps(int def, const P::Rect& site, int builder, int keep);
 	int KeptWreck(int def, const P::Rect& site, int builder) const;
 	void ClearPlants(const CUnit& building, int builder);

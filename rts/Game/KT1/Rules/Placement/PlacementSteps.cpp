@@ -257,9 +257,9 @@ int PlacementRule::KeptWreck(int def, const P::Rect& site, int builder) const {
 	return EcoFrameApi::Active() ? Wrecks::RebuildFeature(builder, def, (site.x1 + site.x2) * 0.5f, (site.z1 + site.z2) * 0.5f) : -1;
 }
 
-// the builder reclaims the props that obstruct the footprint itself, the nearest first, before it starts (BP1b); true: not clear
-// yet. A prop with nothing to take, or one still there after RECLAIM_TRIES orders, is left to ClearProps
-bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int keep) {
+// the next prop to reclaim before the start: of those that obstruct the footprint itself the nearest to the builder (BP1b);
+// nullptr: none. One with nothing to take, or still there after RECLAIM_TRIES orders, is left to ClearProps
+CFeature* PlacementRule::NextProp(int def, const P::Rect& site, int builder, int keep) {
 	CUnit* b = unitHandler.GetUnit(builder);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(site.x1 - MARGIN, 0.0f, site.z1 - MARGIN), float3(site.x2 + MARGIN, 0.0f, site.z2 + MARGIN));
@@ -270,24 +270,32 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int 
 	if (b != nullptr) P::NearestFirst(ids, fs, b->pos.x, b->pos.z);
 	for (const int id : ids) {
 		if (id == keep) continue;
-		const CFeature* f = featureHandler.GetFeature(id);
-		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !Reclaimable(*f)) continue;
+		CFeature* f = featureHandler.GetFeature(id);
+		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !f->isReclaimable || !Reclaimable(*f)) continue;
 		if (!P::ObstructsBuilding(f->def->customParams)) continue;   // cleared at the start, no yield
 		const std::string key = "reclaim:" + std::to_string(id) + ":";
 		const auto it = placementState.waiting.find(builder);
 		const int tries = (it != placementState.waiting.end() && it->second.compare(0, key.size(), key) == 0)
 			? std::atoi(it->second.c_str() + key.size()) : 0;
 		if (tries >= RECLAIM_TRIES) continue;
-		if (!Check::MayWrite()) return true;
+		if (!Check::MayWrite()) return f;
 		placementState.waiting[builder] = key + std::to_string(tries + 1);
 		LOG("[PLACE] builder %d reclaims %s under the %s site", builder, f->def->name.c_str(), DefName(def));
 		ListRecord rec;
 		rec.kind = 'c'; rec.unit = id; rec.def = def; rec.builder = builder; rec.text = f->def->name;
 		Note(std::move(rec));
-		Give(b, CMD_INSERT, {0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(id + unitHandler.MaxUnits())}, ALT_KEY);
-		return true;
+		return f;
 	}
-	return false;
+	return nullptr;
+}
+
+// true: not clear yet, the builder has the order
+bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int keep) {
+	const CFeature* f = NextProp(def, site, builder, keep);
+	if (f == nullptr) return false;
+	Give(unitHandler.GetUnit(builder), CMD_INSERT,   // Give asks MayWrite
+		{0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(f->id + unitHandler.MaxUnits())}, ALT_KEY);
+	return true;
 }
 
 // a building's start on land removes the plants and other loose props round it, unpaid (P::GoesAtStart)
