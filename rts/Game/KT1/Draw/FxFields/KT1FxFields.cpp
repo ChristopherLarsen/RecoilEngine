@@ -420,13 +420,13 @@ void System::On(const Core::Fx::ShieldHit& m, const DrawContext& ctx) {
 	const bool known = m.weaponDef >= 0 && m.weaponDef < static_cast<int32_t>(shields.ripples.size());
 	const int ripples = known ? shields.ripples[m.weaponDef] : 1;
 	if (ripples > 1) ++shields.stats.breaker;
+	if (!OnShieldHit(shields, config.shields, m.unit, clock.now)) return;
+	int shown = 0;
 	for (int i = 0; i < ripples; ++i) {
-		if (Limited(s) || !KT1::FxDraw::View().Admit(Core::Fx::Priority::Shield)) {
-			++shields.stats.skipped;
-			continue;
-		}
-		OnShieldHit(shields, config.shields, m.unit, m.pos, centre, clock.now);
+		if (Limited(s) || !KT1::FxDraw::View().Admit(Core::Fx::Priority::Shield)) ++shields.stats.skipped;
+		else ++shown;
 	}
+	AddPatch(shields, config.shields, m.unit, m.pos, centre, clock.now, shown);
 }
 
 // ---------------------------------------------------------------- cloaks
@@ -497,6 +497,7 @@ bool System::GatherCloaks(const DrawContext& ctx) {
 void System::GatherShields(const DrawContext& ctx) {
 	auto& list = shields.instances;
 	list.items.clear();
+	shields.texels.clear();
 	shields.stats.drawn = 0;
 	if (!shieldsOn || shields.hidden || KT1::FxDraw::View().Scale() <= 0.0f) return;
 	const bool detail = KT1::FxDraw::View().State(Switch::Shields).on;
@@ -507,8 +508,10 @@ void System::GatherShields(const DrawContext& ctx) {
 		float team[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN: red, green, blue, alpha
 		ctx.view.TeamColour(u.team, team);
 		const ShieldPlace place{Of(u.drawPos), Of(u.drawMidPos), u.radius, {team[0], team[1], team[2]}};   // DESIGN: red, green, blue
-		const ShieldInstance o = PackShield(config.shields, sh, place, clock.now, detail);
-		if (camera->InView(float3(o.posRad[0], o.posRad[1], o.posRad[2]), o.posRad[3] * VIEW_GROW)) list.items.push_back(o);   // DESIGN: x, y, z, radius
+		ShieldInstance o = PackShield(config.shields, sh, place, clock.now, detail);
+		if (!camera->InView(float3(o.posRad[0], o.posRad[1], o.posRad[2]), o.posRad[3] * VIEW_GROW)) continue;   // DESIGN: x, y, z, radius
+		if (detail) PackHits(config.shields, sh, clock.now, shields.texels, o);
+		list.items.push_back(o);
 	}
 	shields.stats.drawn = static_cast<uint32_t>(list.items.size());
 	if (!list.items.empty()) ++shields.stats.draws;
@@ -522,7 +525,7 @@ void System::World(const DrawContext& ctx) {
 			if (!pools[i]->slots.empty()) blastRenderers[i].Draw(*pools[i], ctx.facts, clock.now);
 	}
 	GatherShields(ctx);
-	shieldRenderer.Draw(shields.instances, ctx.facts, clock.now);
+	shieldRenderer.Draw(shields.instances, shields.texels, ctx.facts, clock.now);
 	if (depthOn) {
 		for (const DepthPool p: {DepthPool::Smoke, DepthPool::Bubble, DepthPool::Spark, DepthPool::Glow}) {
 			const int i = static_cast<int>(p);

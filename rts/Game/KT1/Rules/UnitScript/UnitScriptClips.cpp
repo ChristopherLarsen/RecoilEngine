@@ -133,6 +133,7 @@ bool CKT1UnitScript::PlayDeathClip(const UA::DeathClip::Facts& facts, float dept
 	State& s = *state;
 	s.fall = {};
 	s.fall.depth = facts.sinks ? depth : 0.0f;
+	if (const int root = RootIndex(); facts.sinks && root >= 0) s.fall.shift = pieces[root]->GetPosition().y - pieces[root]->original->offset.y;
 	namespace CW = KT1::Core::Wrecks;
 	s.fall.start = facts.naval ? CW::DeathVariants::Touch(definition->floorTouch, PlayedDeath(gs->GetLuaSimFrame())).start
 		: -CW::Timing::SinkWait(CW::Timing::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize));   // a hover: its clip plays, and it sinks as one without

@@ -120,6 +120,38 @@ KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
 	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(0, 2) != nullptr);
 }
 
+KT1_CASE("RELATIONS-UNION", "PARITY:EC14d under union every ally commands every ally's army from the start, a computer's too; a left army lives on while an ally is there") {
+	State s;
+	s.control = "union";
+	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(1, 0) == nullptr);
+	KT1_CHECK(s.Commands(0, 1) && s.Commands(1, 0) && s.Commands(0, 2));   // of allies: the caller asks for the alliance
+	KT1_CHECK(!s.HandedOver(1));                                           // no hand-over: nobody has left
+	KT1_CHECK(State::OutlivesItsPlayers("union") && State::OutlivesItsPlayers("union_on_disconnect"));
+	for (const char* c : {"separate", "focus", "common"}) KT1_CHECK(!State::OutlivesItsPlayers(c));
+	KT1_CHECK(State::TakesOver(1, 0, true, true, false) && !State::TakesOver(1, 0, false, true, false));
+	KT1_CHECK(State::Beaten(true, true, true) && !State::Beaten(true, false, true));   // a lobby spectator sits on army 0 and commands nothing
+	KT1_CHECK(!State::Beaten(false, true, true) && !State::Beaten(true, true, false));
+	// beaten: command stays while a human ally is in the match, and goes with the last one
+	KT1_CHECK(State::KeepsCommand(false, false) && State::KeepsCommand(true, true) && !State::KeepsCommand(true, false));
+}
+
+KT1_CASE("RELATIONS-UNION-SELECT", "PARITY:EC14d in every mode a click or a box takes only the units of the army in view (faf-re CWldSession.cpp:10678)") {
+	// inView, fullSelect, cheat, commands
+	KT1_CHECK(!State::Selectable(false, false, false, true));   // an ally I command, not in view
+	KT1_CHECK(State::Selectable(true, false, false, true) && State::Selectable(true, false, false, false));   // in view
+	KT1_CHECK(State::Selectable(false, false, true, true) && State::Selectable(false, true, false, false));   // cheats, an observer
+	KT1_CHECK(!State::Selectable(false, false, true, false) && !State::Selectable(false, false, false, false));
+}
+
+KT1_CASE("RELATIONS-UNION-FOCUS", "PARITY:EC14d a player turns their view to any army they command and back to their own (lua/ui/game/score.lua:398-400)") {
+	// running, cheat, own, commands
+	KT1_CHECK(State::MayFocus(true, false, false, true));    // an ally, also for a beaten player who still commands it
+	KT1_CHECK(State::MayFocus(true, false, true, false));    // back to my own, beaten or not
+	KT1_CHECK(!State::MayFocus(true, false, false, false));  // an enemy, or an ally I do not command
+	KT1_CHECK(!State::MayFocus(false, false, false, true));  // before the start, a replay
+	KT1_CHECK(!State::MayFocus(true, true, false, true));    // cheats join the army instead (UI-371)
+}
+
 KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed over only under union_on_disconnect, and only while disconnected") {
 	State s;
 	s.disconnected.insert(1);
@@ -181,6 +213,19 @@ KT1_CASE("RELATIONS-PARTIAL-KIND", "partial share hands over structures and engi
 	KT1_CHECK(!PartialHandover(false, true, true) && !PartialHandover(false, false, true));
 	KT1_CHECK(KeepLoan("partial", PartialKind(false, true, true)));                     // a lent commander is an engineer and stays
 	KT1_CHECK(!KeepLoan("partial", PartialKind(false, false, false)));
+}
+
+KT1_CASE("RELATIONS-WALLS", "MR6b: a beaten army's walls go over only under partial share; full share, killer, defect and civilian leave them standing") {
+	for (const char* how : {"share", "killer", "defect", "civilian"}) {
+		KT1_CHECK(FateOf(how, true, true, false, false) == HandoverFate::Stay);
+		KT1_CHECK(FateOf(how, false, true, false, false) == HandoverFate::Give);
+		KT1_CHECK(FateOf(how, false, false, false, false) == HandoverFate::Give);
+		KT1_CHECK(FateOf(how, false, false, true, true) == HandoverFate::Kill);
+	}
+	KT1_CHECK(FateOf("partial", true, true, false, false) == HandoverFate::Give);
+	KT1_CHECK(FateOf("partial", false, false, false, false) == HandoverFate::Kill);
+	KT1_CHECK(FateOf("until_death", true, true, false, false) == HandoverFate::Kill);
+	KT1_CHECK(FateOf("neutral", true, true, false, false) == HandoverFate::Give);
 }
 
 KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an abandoned army's commanders; they explode before the rest is handed over") {

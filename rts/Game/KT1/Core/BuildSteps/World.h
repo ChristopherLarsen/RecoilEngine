@@ -177,7 +177,7 @@ struct Guards {
 	}
 };
 
-// the first order of a unit's own queue
+// the first order of a unit's own queue, a pause in front of it left out
 struct CommandFacts {
 	bool any = false;
 	bool reclaim = false;
@@ -259,6 +259,8 @@ public:
 	virtual ShieldWork ShieldOf(UnitId) { return {}; }
 	virtual void RepairShield(UnitId, float) {}
 	virtual FuelWork FuelOf(UnitId) { return {}; }
+	// the target's running upgrade counts this builder's rate: none is left for a repair of it
+	virtual bool HelpsUpgrade(UnitId /*builder*/, UnitId /*target*/) { return false; }
 	virtual void Refuel(UnitId, float /*seconds*/) {}                        // held at a full tank
 	virtual void SetHealth(UnitId unit, float health) = 0;                   // held at the maximum
 	virtual void SetBuild(UnitId unit, float health, float progress) = 0;    // health first; 1 finishes the unit

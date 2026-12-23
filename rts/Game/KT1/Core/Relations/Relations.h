@@ -40,6 +40,16 @@ inline bool KeepLoan(const std::string& mode, bool partialKind) {
 }
 // a beaten army's own unit goes over under partial share: that kind, but never a commander
 constexpr bool PartialHandover(bool structure, bool engineer, bool command) { return !command && PartialKind(structure, engineer, command); }
+// PARITY:MR6b (lua/SimUtils.lua:836-838, 1051-1053, 1120-1200): what a handover does with one unit of the beaten army. Walls go
+// only under partial share, as structures; full share, the killer, defectors and civilians leave them standing, with nobody.
+enum class HandoverFate { Give, Kill, Stay };
+inline HandoverFate FateOf(const std::string& how, bool wall, bool structure, bool engineer, bool command) {
+	if (how == "until_death") return HandoverFate::Kill;
+	if (how == "neutral") return HandoverFate::Give;   // REQ MCH-006 R4: ours, everything
+	if (how == "partial") return PartialHandover(structure, engineer, command) ? HandoverFate::Give : HandoverFate::Kill;
+	if (wall) return HandoverFate::Stay;
+	return command ? HandoverFate::Kill : HandoverFate::Give;
+}
 constexpr int32_t COMMAND_SAFE_S = 120;   // PARITY: CommanderSafeTime
 constexpr int32_t EARLIEST_RECALL_S = 300;   // PARITY: MinimumShareTime
 inline int32_t RecallAt(int32_t now, int32_t fps) {
@@ -176,6 +186,18 @@ struct State {
 	const char* MayOrder(int32_t issuer, int32_t owner) const;    // of an ally: nullptr: yes, else why not
 	bool HandedOver(int32_t owner) const;                        // its allies hold real control of it (union_on_disconnect, owner disconnected)
 	bool Commands(int32_t issuer, int32_t owner) const;          // of an ally: the engine lets the issuer select and order it
+	// PARITY:lua/aibrain.lua:518 an army is abandoned only when every player who commands it has left; under `union` each allied
+	// human does from the start (lua/simInit.lua:461-475), under union_on_disconnect from the leaving on
+	static bool OutlivesItsPlayers(const std::string& control);
+	// PARITY:lua/sim/VictoryCondition/AbstractVictoryCondition.lua:304-345 a beaten player loses command of every army once no allied
+	// human army is left in the match, also where a computer ally fights on
+	// a player of a beaten army, who may still command its allies' armies. A lobby spectator, whom the engine keeps on army 0, is none
+	static bool Beaten(bool spectator, bool startedAsPlayer, bool armyOut) { return spectator && startedAsPlayer && armyOut; }
+	// PARITY:faf-re CWldSession.cpp:10678 only the army in view gives up its units to a click or a box, in every army control mode; a player turns the
+	// view to an ally's army they command by its row on the score board (lua/ui/game/score.lua:398-400)
+	static bool Selectable(bool inView, bool fullSelect, bool cheat, bool commands) { return inView || fullSelect || (commands && cheat); }
+	static bool MayFocus(bool running, bool cheat, bool own, bool commands) { return running && !cheat && (own || commands); }
+	static bool KeepsCommand(bool beaten, bool humanAllyInPlay) { return !beaten || humanAllyInPlay; }
 	void DropFocus(int32_t team);                                // a defeated army takes no army over and none takes it
 	// recheck 01-019: a connected player of army `taker` may take over abandoned army `owner`: allied both ways and not
 	// abandoned itself. Defeat does not count: the original lets a defeated ally rejoin by taking control

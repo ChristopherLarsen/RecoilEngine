@@ -13,14 +13,12 @@ layout (location = 2) in vec4 fill;      // rgb, base alpha
 layout (location = 3) in vec4 rim;       // rgb, look (0 Human, 1 Arachnid, 2 Grey, 3 Hadean)
 layout (location = 4) in vec4 state;     // assemble 0..1, down progress (-1 none), flicker, dome (0 sphere; 1 + cut share)
 layout (location = 5) in vec4 state2;    // down kind (1 collapse, 2 fade), up, health, seed
-layout (location = 6) in vec4 hit0;      // direction from the centre, age 0..1 (-1 none)
-layout (location = 7) in vec4 hit1;
-layout (location = 8) in vec4 hit2;
-layout (location = 9) in vec4 hit3;
+layout (location = 6) in vec2 hits;      // its patches in hitList: the first, how many
 uniform mat4 viewProj;
 out vec3 vN;
 out vec3 vW;
-flat out vec4 vFill, vRim, vState, vState2, vHit0, vHit1, vHit2, vHit3;
+flat out vec4 vFill, vRim, vState, vState2;
+flat out vec2 vHits;
 flat out float vR;
 void main() {
 	float r = posRad.w;
@@ -30,17 +28,19 @@ void main() {
 	gl_Position = viewProj * vec4(w, 1.0);
 	vN = pos; vW = w; vR = r;
 	vFill = fill; vRim = rim; vState = state; vState2 = state2;
-	vHit0 = hit0; vHit1 = hit1; vHit2 = hit2; vHit3 = hit3;
+	vHits = hits;
 }
 )";
 
 inline constexpr const char* SHIELD_FS = R"(#version 330
 in vec3 vN;
 in vec3 vW;
-flat in vec4 vFill, vRim, vState, vState2, vHit0, vHit1, vHit2, vHit3;
+flat in vec4 vFill, vRim, vState, vState2;
+flat in vec2 vHits;
 flat in float vR;
 uniform float now;
 uniform vec3 camPos;
+uniform samplerBuffer hitList;   // a patch each: packed direction from the centre, age 0..1
 uniform float hitPatch;      // the hit patch radius, as a chord of the unit sphere
 out vec4 frag;
 
@@ -60,9 +60,16 @@ vec4 hexCell(vec2 p) {
 }
 float hexEdge(vec2 h) { h = abs(h); return 0.5 - max(dot(h, HS * 0.5), h.x); }
 
+// Shields.cpp PackDirection undone
+vec3 direction(float p) {
+	vec2 e = vec2(floor(p / 4096.0), mod(p, 4096.0)) / 4095.0 * 2.0 - 1.0;
+	vec3 d = vec3(e.x, 1.0 - abs(e.x) - abs(e.y), e.y);
+	if (d.y < 0.0) d.xz = (1.0 - abs(d.zx)) * vec2(d.x < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
+	return normalize(d);
+}
+
 // ripple light from one hit: a ring running out from the impact and a spot at it
 vec2 ripple(vec4 h, vec3 n) {
-	if (h.w < 0.0) return vec2(0.0);
 	float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));      // chord length: close to the angle, no acos
 	float a = h.w, fade = 1.0 - a;
 	float front = a * 1.5;
@@ -75,7 +82,6 @@ vec2 ripple(vec4 h, vec3 n) {
 
 // the broad lit patch facing a hit: flat inside hitPatch, soft edge, full for the first half of its life then fading
 float patchLight(vec4 h, vec3 n) {
-	if (h.w < 0.0) return 0.0;
 	float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
 	float f = 1.0 - smoothstep(0.5, 1.0, h.w);
 	return (1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * f;
@@ -177,23 +183,24 @@ void main() {
 	}
 
 	// hits
-	bool anyHit = max(max(vHit0.w, vHit1.w), max(vHit2.w, vHit3.w)) >= 0.0;   // the same for the whole shield: a cheap branch
-	vec2 rp = anyHit ? ripple(vHit0, n) + ripple(vHit1, n) + ripple(vHit2, n) + ripple(vHit3, n) : vec2(0.0);
-	float hitLight = 0.0;
-	if (!anyHit) {}
+	vec2 rp = vec2(0.0);
+	float rr = 0.0, lit = 0.0, hitLight = 0.0;
+	int first = int(vHits.x + 0.5), count = int(vHits.y + 0.5);
+	for (int i = 0; i < count; i++) {
+		vec2 hit = texelFetch(hitList, first + i).xy;
+		vec4 h = vec4(direction(hit.x), hit.y);
+		rp += ripple(h, n);
+		lit += patchLight(h, n);
+		if (look != 2) continue;
+		float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
+		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * (1.0 - h.w); }   // the glass rings: three rings
+	}
+	if (count == 0) {}
 	else if (look == 0) hitLight = rp.x * (0.4 + edge) + rp.y * 1.2;                          // the panels round the hit light up
 	else if (look == 1) hitLight = (rp.x + rp.y) * line * 2.5 + rp.y * 0.3;              // the strands glisten
-	else if (look == 2) {                                                               // the glass rings: three rings
-		float rr = 0.0;
-		vec4 hs[4] = vec4[4](vHit0, vHit1, vHit2, vHit3);
-		for (int i = 0; i < 4; i++) {
-			if (hs[i].w < 0.0) continue;
-			float ang = sqrt(max(2.0 - 2.0 * dot(n, hs[i].xyz), 0.0));
-			for (int j = 1; j <= 3; j++) { float q = (ang - hs[i].w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * (1.0 - hs[i].w); }
-		}
-		hitLight = rr * 0.9 + rp.y * 0.8;
-	} else hitLight = rp.y * 1.8 + rp.x * 0.3;                                          // hot air glows brighter
-	if (anyHit) hitLight += 0.45 * (patchLight(vHit0, n) + patchLight(vHit1, n) + patchLight(vHit2, n) + patchLight(vHit3, n));
+	else if (look == 2) hitLight = rr * 0.9 + rp.y * 0.8;
+	else hitLight = rp.y * 1.8 + rp.x * 0.3;                                          // hot air glows brighter
+	hitLight += 0.45 * lit;
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3) + flash;

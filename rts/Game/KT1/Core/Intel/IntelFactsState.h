@@ -21,11 +21,12 @@
 #include <vector>
 
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
+#include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::IntelFactsCore {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what SaveState writes changes (v3: the sonar of walkers, IN3)
+constexpr uint32_t MIN_SAVE_VERSION = 3, SAVE_VERSION = 4;   // DESIGN: bump when what SaveState writes changes (v3: the sonar of walkers, IN3; v4: one wait per unit, IN5)
 
 constexpr int NONE = INT_MIN;          // DESIGN: no ally team
 constexpr int NSENS = 4;               // DESIGN: the sensor kinds (the adapter's SENS_NAME order)
@@ -57,10 +58,8 @@ struct Src {
 	bool trail = false; float tlx = 0, tlz = 0;
 	bool calm = false;
 	bool upOff = false; float scale = 1.0f;
-	int prevOn = -1; int holdUntil = 0;   // 12-057: last seen switch state (-1 unseen), frame its hold ends
 	float grow = 1.0f;                    // 12-066: share of the vision radius now reached
 	bool defDone = false;                 // 12-067: default switch state applied
-	ShoreSonar shore;                     // IN3: a walker's sonar goes off ashore
 	Sens sens[NSENS];
 };
 
@@ -101,6 +100,7 @@ struct State {
 	std::vector<Unit> units;              // per unit id
 	std::vector<int> freshIds;            // the units Fresh(u, true) marked since the last Run (cleared there)
 	std::vector<Src> srcs;                // per unit id
+	std::vector<Core::Intel::UnitWait> waits;   // per unit id: IN5, shared by the rules Intel and IntelCoverage
 	std::vector<SlotRec> slots;           // per slot, 1-based as Lua's (slot 0 unused)
 	bool lastShadow = false;
 };
@@ -109,7 +109,8 @@ struct State {
 void SaveState(const State& s, Core::Registry::Writer& out);
 // false, and s left as it was, for a chunk that is cut short or holds what the rule never makes (sizes that disagree, a slot
 // out of range, a shot record with columns of different lengths)
-bool LoadState(State& s, Core::Registry::Reader& in);
+// An older save's waits are not kept: what is on works at once, what is off waits when it comes back.
+bool LoadState(State& s, Core::Registry::Reader& in, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::IntelFactsCore
 

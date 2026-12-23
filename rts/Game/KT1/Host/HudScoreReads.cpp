@@ -59,9 +59,7 @@ Core::HudEconomy::Resource Resource(const CTeam& team, int mask, bool material, 
 	out.income = Param(team, mask, material ? "eco_income_m" : "eco_income_e").value_or(0);
 	if (mode == Score::Mode::Income) return out;
 	out.capacity = material ? team.resStorage.metal : team.resStorage.energy;
-	out.reclaim = Param(team, mask, material ? "reclaim_rate_m" : "reclaim_rate_e").value_or(0);
 	out.granted = Param(team, mask, material ? "eco_granted_m" : "eco_granted_e");
-	out.request = Param(team, mask, material ? "eco_request_m" : "eco_request_e");
 	return out;
 }
 
@@ -109,7 +107,9 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		// PARITY (18-104, sim/score.lua): with the score option on every army's score shows live, an enemy's too; with it off
 		// every score is withheld from a player (own and allies' too) until the game ends; observers and replays see all
 		if (access.score && !history.empty()) {
-			const auto& stats = history[Score::StatsIndex(history.size())];
+			const auto closes = static_cast<int32_t>(Param(*team, LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK, Score::CLOSES).value_or(0));
+			const auto& stats = history[Score::Closed(closes, gs->frameNum)   // PARITY:MR3
+				? Score::ClosedIndex(history.size(), closes, [&history](size_t i) { return history[i].frame; }) : Score::StatsIndex(history.size())];
 			row.stats = Score::Stats{stats.metalUsed, stats.energyUsed, stats.unitsKilled, stats.unitsDied};
 		}
 		if (row.stats) {

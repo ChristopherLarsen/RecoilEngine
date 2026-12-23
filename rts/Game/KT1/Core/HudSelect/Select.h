@@ -213,6 +213,13 @@ public:
 		if (out.empty()) sets.erase(found);
 		return out;
 	}
+	// those of them in the army in view; the others stay in the group
+	template<class Alive, class Shown>
+	Units Members(int g, Alive alive, Shown shown) {
+		Units out = Members(g, alive);
+		std::erase_if(out, [&](int u) { return !shown(u); });
+		return out;
+	}
 	Units Of(int u) const {
 		Units out;
 		for (const auto& [n, set]: sets) if (set.contains(u)) out.push_back(n);

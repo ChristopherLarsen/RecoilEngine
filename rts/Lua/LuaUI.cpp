@@ -33,6 +33,7 @@
 #include "LuaZip.h"
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/Players/Player.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
@@ -270,7 +271,7 @@ void CLuaUI::UpdateTeams()
 		return;
 
 	const bool allAccessCtrl = (gs->godMode == GODMODE_MAX_VAL);
-	const bool  noAccessCtrl = (gs->godMode == 0 && gu->spectating);
+	const bool  noAccessCtrl = (gs->godMode == 0 && gu->spectating && !gu->GetMyPlayer()->CanControlTeam(gu->myTeam)); // KT1 hook: a beaten player may command the ally in view
 
 	luaUI->SetFullCtrl(allAccessCtrl);
 	luaUI->SetCtrlTeam(allAccessCtrl ? AllAccessTeam : (noAccessCtrl ? NoAccessTeam : gu->myTeam));

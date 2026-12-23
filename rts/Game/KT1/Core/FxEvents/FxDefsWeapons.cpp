@@ -158,6 +158,7 @@ void FxDefsPlan::UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const {
 	const std::string* faction = Find(params, "fx_faction");
 	const std::string_view scale = Value(params, "fx_scale", "s");
 	out.throws = Value(params, "fx_hit_throw") == "1";
+	out.shieldSet = catalog.OwnShieldSet(Value(params, "fx_hit"));
 	if (Value(params, "fx_pooled") != "1") {
 		const std::string_view hit = Value(params, "fx_hit");
 		out.unitSet = catalog.OwnUnitSet(hit);

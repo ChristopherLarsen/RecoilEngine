@@ -40,6 +40,7 @@ struct AlertRequest {
 	std::string kind;
 	std::optional<std::string> severity;
 	std::optional<AlertPosition> position;
+	bool spaced = false;   // the caller spaces its repeats: merge only into one still waiting, never into one already played
 };
 
 struct AlertEntry {

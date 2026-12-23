@@ -3,8 +3,10 @@
 // MayWrite() first: in check mode nothing is written. The economy is spent only through EconomyApi.h.
 
 #include "BuildStepsSystem.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 
@@ -63,6 +65,10 @@ void EngineWorld::RepairShield(CB::UnitId unit, float amount) {
 CB::FuelWork EngineWorld::FuelOf(CB::UnitId unit) {
 	CB::FuelWork tank;
 	return FuelApi::Room(unit, tank.room, tank.perSecond) ? tank : CB::FuelWork{};
+}
+
+bool EngineWorld::HelpsUpgrade(CB::UnitId builder, CB::UnitId target) {
+	return AbilitiesApi::HelpsInstall(builder, target) || EcoFrameApi::HelpsUpgrade(builder, target);
 }
 
 void EngineWorld::Refuel(CB::UnitId unit, float seconds) {
@@ -208,12 +214,13 @@ void EngineWorld::Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uin
 
 void EngineWorld::Gain(int32_t team, CB::Amounts amount) { Economy::Gain(Context(), team, amount); }
 
-// as Spring.GiveOrderToUnit(builder, CMD.INSERT, { 0, CMD.RECLAIM, 0, feature + Game.maxUnits }, CMD.OPT_ALT)
+// as Spring.GiveOrderToUnit(builder, CMD.INSERT, { 0, CMD.RECLAIM, 0, feature + Game.maxUnits }, CMD.OPT_ALT); behind the
+// pause of a paused builder, which drains a unit to its end but takes nothing from the wreck
 void EngineWorld::ReclaimOrder(CB::UnitId builder, int32_t feature) {
 	CUnit* u = Writable(builder);
 	if (u == nullptr) return;
 	Command c(CMD_INSERT, ALT_KEY);
-	c.PushParam(0);
+	c.PushParam(Doors::Paused(*u) ? 1 : 0);
 	c.PushParam(CMD_RECLAIM);
 	c.PushParam(0);
 	c.PushParam(static_cast<float>(feature + static_cast<int>(unitHandler.MaxUnits())));

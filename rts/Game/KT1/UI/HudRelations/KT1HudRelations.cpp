@@ -21,6 +21,7 @@ using Core::HudKit::Esc;
 using HudKit::Class;
 
 constexpr char NAME[] = "HudRelations";
+constexpr float TURN_WAIT = 5.0f;       // DESIGN: seconds for the sim to answer; refused after that
 constexpr float SCAN_EVERY = 1.0f;      // DESIGN: seconds, as the Lua
 
 class HudRelations final: public HudKit::Panel {
@@ -62,6 +63,8 @@ protected:
 
 	void Update(float dt) override {
 		since += dt;
+		// "Take control" also turns the view there, once the sim has granted it: units are selected only in the army in view
+		if (turnTo >= 0 && (M::Focus(turnTo) || HudKit::Now() > turnUntil)) turnTo = -1;
 		if (since <= SCAN_EVERY) return;
 		since = 0.0f;
 		ScanRecallVote();
@@ -123,13 +126,13 @@ private:
 		return std::holds_alternative<std::monostate>(lock) || M::IsOne(lock);   // without the param the Lua's Game.fixedAllies fallback is true
 	}
 	static bool Available() { return !M::Replay() && !M::Spectating(); }
-	bool OfferFrom(int team) const { return M::IsOne(M::TeamParam(L, team, "mch_offer_" + std::to_string(M::MyTeam()))); }
-	bool OfferTo(int team) const { return M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_offer_" + std::to_string(team))); }
+	bool OfferFrom(int team) const { return M::IsOne(M::TeamParam(L, team, "mch_offer_" + std::to_string(M::OwnTeam()))); }
+	bool OfferTo(int team) const { return M::IsOne(M::TeamParam(L, M::OwnTeam(), "mch_offer_" + std::to_string(team))); }
 
 	float Amount(bool metal, int team, float share) const {
 		const auto army = M::Army(team);
-		if (!Available() || !army || team == M::MyTeam() || !army->mutual || army->dead || army->gaia) return 0;
-		const auto mine = M::Resources(L, M::MyTeam(), metal);
+		if (!Available() || !army || team == M::OwnTeam() || !army->mutual || army->dead || army->gaia) return 0;
+		const auto mine = M::Resources(L, M::OwnTeam(), metal);
 		const auto theirs = M::Resources(L, team, metal);
 		std::optional<float> free;
 		if (theirs) free = theirs->capacity - theirs->current;
@@ -154,7 +157,7 @@ private:
 	}
 	void AskGiveUnits(int team) {
 		const auto army = M::Army(team);
-		if (!Available() || !army || team == M::MyTeam() || !army->mutual || army->dead || army->gaia) return;
+		if (!Available() || !army || team == M::OwnTeam() || !army->mutual || army->dead || army->gaia) return;
 		giveTeam = team;
 		giveList.clear();
 		for (const int id: M::Selection()) giveList += (giveList.empty() ? "" : ",") + std::to_string(id);
@@ -194,7 +197,7 @@ private:
 
 	R::View Read() {
 		R::View v;
-		const int me = M::MyTeam();
+		const int me = M::OwnTeam();
 		v.locked = Locked();
 		v.giftsOff = M::String(M::GameParam("mch_gift_units")) == "none";
 		v.share = M::IsOne(M::TeamParam(L, me, "mch_overflow"));
@@ -216,7 +219,7 @@ private:
 			row.ai = army.ai;
 			row.dead = army.dead;
 			row.abandoned = M::IsOne(M::TeamParam(L, army.team, "mch_disconnected"));   // 15-084
-			row.otherAllyTeam = army.allyTeam != M::MyAllyTeam();
+			row.otherAllyTeam = army.allyTeam != M::OwnAllyTeam();
 			row.color = Core::HudKit::Hex(army.rgb);
 			if (!row.otherAllyTeam || army.mutual) {
 				v.allies.push_back(std::move(row));
@@ -275,8 +278,8 @@ private:
 			case R::Act::GiveCancel: giving.reset(); break;
 			case R::Act::Accept: Message("accept", team); break;
 			case R::Act::OfferAlliance: Message("offer", team); break;
-			case R::Act::Focus: Message("focus", team); focus = bind.team; break;   // the sim refuses if not allowed
-			case R::Act::Unfocus: Message("focus", "-1"); focus = -1; break;
+			case R::Act::Focus: Message("focus", team); focus = turnTo = bind.team; turnUntil = HudKit::Now() + TURN_WAIT; break;   // the sim refuses if not allowed
+			case R::Act::Unfocus: Message("focus", "-1"); focus = turnTo = -1; M::Focus(M::OwnTeam()); break;
 			case R::Act::None: break;
 		}
 	}
@@ -288,7 +291,7 @@ private:
 		if (o != nullptr) HudKit::Text("offer-text", o->recall ? RecallText() : Esc(o->name) + " offers an alliance.");
 	}
 	std::string RecallText() const {   // 15-068: the countdown and who has voted
-		const int me = M::MyTeam();
+		const int me = M::OwnTeam();
 		const auto Num = [&](const char* k) { return M::Float(M::TeamParam(L, me, k), 0.0f); };
 		return R::RecallLine(Num("mch_recall_end") - static_cast<float>(M::Frame()), M::FramesPerSecond(), static_cast<int>(Num("mch_recall_yes")),
 			static_cast<int>(Num("mch_recall_no")), static_cast<int>(Num("mch_recall_size")));
@@ -300,22 +303,22 @@ private:
 		else if (kind == "accept" || kind == "reject" || kind == "never") Message(kind, std::to_string(o->team));
 		ShowOffer();
 	}
-	float RecallStamp(const char* key) const { return M::Float(M::TeamParam(L, M::MyTeam(), key), -1.0f); }
+	float RecallStamp(const char* key) const { return M::Float(M::TeamParam(L, M::OwnTeam(), key), -1.0f); }
 	void ScanRecallVote() {
 		if (!Available()) return;
 		if (recall.Poll(RecallStamp("mch_recall_ack"), RecallStamp("mch_recall_closed"))) {
-			const auto result = M::String(M::TeamParam(L, M::MyTeam(), "mch_recall_result"));
+			const auto result = M::String(M::TeamParam(L, M::OwnTeam(), "mch_recall_result"));
 			if (!result.empty()) Call("WG.hudAlerts.Raise", {std::string("recall_result"), std::string("match"), "Surrender vote " + result, std::string("caution")});
 		}
-		if (queue.Recall(M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_recall_vote")))) ShowOffer();
+		if (queue.Recall(M::IsOne(M::TeamParam(L, M::OwnTeam(), "mch_recall_vote")))) ShowOffer();
 		else if (const auto* o = queue.Front(); o != nullptr && o->recall && !hidden) HudKit::Text("offer-text", RecallText());   // the countdown ticks
 	}
 	void ScanOffers() {
 		if (Locked() || !Available()) return;
 		for (const auto& army: M::Armies()) {
-			if (army.team == M::MyTeam() || army.gaia) continue;
-			const bool proposes = !army.dead && !army.ai && !army.mutual && !M::IsOne(M::TeamParam(L, army.team, "mch_civilian")) && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
-			const float sequence = proposes ? M::Float(M::TeamParam(L, M::MyTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
+			if (army.team == M::OwnTeam() || army.gaia) continue;
+			const bool proposes = !army.dead && !army.ai && !army.mutual && !M::IsOne(M::TeamParam(L, army.team, "mch_civilian")) && OfferFrom(army.team) && army.allyTeam != M::OwnAllyTeam();
+			const float sequence = proposes ? M::Float(M::TeamParam(L, M::OwnTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
 			if (queue.Scan(army.team, army.name, proposes, sequence)) ShowOffer();
 		}
 	}
@@ -333,6 +336,8 @@ private:
 	float since = 0.0f;
 	std::optional<std::string> lastRml;
 	std::optional<R::Giving> giving;
+	int turnTo = -1;  // the ally whose army my view turns to when control is granted
+	float turnUntil = 0.0f;
 	int focus = -1;   // 15-084: the ally I asked to order (local; the sim holds the truth)
 	R::OfferQueue queue;
 };

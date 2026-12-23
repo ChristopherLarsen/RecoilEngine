@@ -28,7 +28,11 @@ namespace HudMatch {
 	std::optional<HudArmy> Army(int team);
 	std::vector<HudPlayer> Players();               // Spring.GetPlayerList order
 	std::optional<HudPlayer> Player(int id);
-	int MyTeam();
+	int MyTeam();                // the army in view
+	int OwnTeam();               // the army I play, also while an ally's is in view: the sender of my messages
+	int OwnAllyTeam();
+	bool MayFocus(int team);     // my view may turn to this army: my own or an ally's I command
+	bool Focus(int team);
 	int MyAllyTeam();
 	int MyPlayer();
 	bool Spectating();

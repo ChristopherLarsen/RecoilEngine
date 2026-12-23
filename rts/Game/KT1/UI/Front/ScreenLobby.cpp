@@ -235,7 +235,7 @@ private:
 		const auto both = [&e](const char* game, const char* engine) { return Say("lobby.game_engine", {e.At(game).Text(), e.At(engine).Text()}); };
 		if (code == "version") return {T("lobby.e_version_title"), Say("lobby.e_version", {both("hostGame", "hostEngine"), both("yourGame", "yourEngine")})};
 		if (code == "full") return {T("lobby.e_full_title"), Say("lobby.e_full", {Or(e.At("players"), T("lobby.arg_all")), Or(e.At("max"), T("lobby.arg_its"))})};
-		for (const char* plain: {"started", "name", "closed", "lost", "removed", "address"})
+		for (const char* plain: {"started", "name", "closed", "lost", "address"})
 			if (code == plain) return {T("lobby.e_" + code + "_title"), T("lobby.e_" + code)};
 		if (code == "unreachable") return {T("lobby.e_unreach_title"), Say("lobby.e_unreach", {Or(e.At("host"), T("lobby.arg_address")), Or(e.At("port"), "")})};
 		if (code == "listen") return {T("lobby.e_listen_title"), Say("lobby.e_listen", {e.At("text").Text()})};
@@ -466,9 +466,17 @@ private:
 			t += Button("rm-seat", T("lobby.take_seat"), free ? "primary" : "disabled");
 			if (free) foot.On("rm-seat", [this] { lobby->Send("seat"); });
 		}
-		foot.On("rm-start", [this] { lobby->Send("start"); });
+		foot.On("rm-start", [this] { Start(); });
 		foot.On("rm-leave", [this] { lobby->Leave(); });
 		foot.Html(t);
+	}
+	// With observers off, the host is asked before those seated are removed. PARITY: lua.nx2 lua/ui/lobby/lobby.lua:2226-2234
+	void Start() {
+		const auto* r = lobby->Now();
+		if (r == nullptr) return;
+		if (r->observers.empty() || !r->AllReady() || *r->StartRefusal(true) != '\0' || *r->StartRefusal(false) == '\0') return lobby->Send("start");
+		host.Confirm(T("lobby.start"), Say("lobby.kick_observers", {Joined(r->observers)}), T("lobby.start"),
+			[this] { if (lobby) lobby->Send("start", Field("kick", true)); });
 	}
 	void RenderPropose() {
 		const auto* r = lobby->Now();

@@ -195,7 +195,7 @@ void ShieldBook::Expire(int32_t step) {
 
 // projectiles crossing into bubbles (one sphere each, 3D): ascending projectile, then ascending unit
 void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
-	struct Stopped { int32_t pro; bool burst; float p[3]; };
+	struct Stopped { int32_t pro; bool burst; float p[3]; int32_t weapon, attacker; };
 	std::vector<Stopped> stopped;
 	std::vector<size_t> stoppers;
 	for (size_t k = 0; k < state.shields.size(); ++k)
@@ -217,7 +217,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 		}
 		if (hit.s != nullptr) {
 			const bool bubble = state.defs[hit.s->def].kind == Kind::Bubble;
-			Stopped out{pro, bubble && w->area, {hit.p[0], hit.p[1], hit.p[2]}};
+			Stopped out{pro, bubble && w->area, {hit.p[0], hit.p[1], hit.p[2]}, p.weapon, p.attacker};
 			float direct = w->OnShield();
 			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches; each spills (BlastAbsorb)
 				ToSurface(state, *hit.s, world, out.p);
@@ -237,6 +237,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 	}
 	// after the walk: a burst may kill units, and their shields go with them
 	for (const Stopped& s : stopped) {
+		shotWorld.ShotStruck(s.pro, s.weapon, s.attacker, s.p);
 		if (s.burst) shotWorld.BurstShot(s.pro, s.p);
 		shotWorld.SplitShot(s.pro, s.p);
 		shotWorld.DeleteShot(s.pro);

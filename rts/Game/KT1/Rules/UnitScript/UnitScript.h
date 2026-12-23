@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/SubDive/SubDiveHeight.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Core/UnitAnim/ClipPlayer.h"
 #include "Game/KT1/Core/UnitAnim/DeathClip.h"
@@ -146,6 +147,8 @@ private:
 		bool floats = false;             // Wrecks::Timing::Floats: over water it sinks, and its wreck comes, as a ship's
 		bool naval = false;              // Wrecks::Timing::Naval: its death animation plays only over water
 		int base = -1, nano = -1;
+		float hullFloor = 0, hullDrop = 0;   // customParams supcom_hull_floor, supcom_hull_drop: a hull that follows the sea floor, elmos; 0: none
+		int hullEvery = 1;                   // customParams supcom_hull_period: the steps between two looks at the floor
 		std::vector<int> attachPoints;   // attach_point_01..: small riders; empty: piece 0, as before
 		std::vector<int> attachMedium, attachLarge;   // attach_point_med_01.., attach_point_lrg_01..
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
@@ -222,6 +225,7 @@ private:
 		KT1::Core::UnitAnim::ClipPlayer::Head clip;    // saved
 		KT1::Core::UnitAnim::DeathClip::Fall fall;     // saved
 		KT1::Core::UnitAnim::LayerClips::State layers;   // saved
+		KT1::Core::SubDive::HullDive hull;             // saved
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		KT1::Core::UnitAnim::AraCommander::Gait gait;   // the walk clips of a plain combat unit
@@ -252,6 +256,7 @@ private:
 	void AimPose(int frame);
 	void Crawlers();
 	void Scrollers(int f);
+	void HullFrame(int f);
 	bool AimIdle() const;
 	float NextSleep(int frame);
 	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit);
@@ -288,6 +293,7 @@ private:
 	// UnitScriptLayers.cpp
 	void LayerFrame();
 	void LayerStart();
+	void FoldStep();
 	bool LayerWants(int role) const;
 	bool LayerDown() const;
 	void LayerPose(int role, bool stays);
@@ -298,6 +304,8 @@ private:
 	bool Upgraded() const;   // the Upgrade clip has the unit, and every other look waits
 	bool Waking() const;     // it stands still while it rises, and while it goes ashore or afloat
 	bool Striding() const;   // the walk or a turn clip has the legs
+	bool Folds() const;      // the model has a Fold clip, for a transport
+	bool Stowed() const;     // and it is carried, or not unfolded yet: no walk
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);

@@ -8,6 +8,7 @@
 #include "UnitCapWorld.h"
 #include "UnitCapApi.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
+#include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Host/Check.h"
@@ -427,14 +428,14 @@ private:
 	}
 	void Score(int def, int team, int attacker, N progress) const {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
-		if (ud == nullptr) return;
+		if (ud == nullptr || (On() && ud->name == Core::VisionPoints::MARKER)) return;
 		const bool hasAttacker = teamHandler.IsValidTeam(attacker);
 		const auto cp = ud->customParams.find("command_unit");
 		const bool command = cp != ud->customParams.end() && cp->second == "1";
 		const auto adds = UC::Tally(N(ud->cost.metal), N(ud->cost.energy), command, team, hasAttacker,
 			attacker, !UnitCapWorld::LuaAllied(attacker, team), progress);
 		for (const auto& add : adds) {
-			if (!teamHandler.IsValidTeam(add.team)) continue;
+			if (!teamHandler.IsValidTeam(add.team) || (On() && UnitCapWorld::ScoreClosed(add.team))) continue;
 			const N total = UnitCapWorld::ScoreValue(add.team, add.key) + add.value;
 			if (On()) UnitCapWorld::PublishTeam(add.team, add.key, total);
 			else Native(add.key, add.team, def, total);

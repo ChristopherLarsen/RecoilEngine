@@ -1,0 +1,27 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core/Projectiles: ParticleRoom - what an effect may still put out when the particles near their limit (MaxParticles).
+// PARITY: the original has one pool for all effects. What lives is never removed; nothing is refused while there is room; when it runs out
+//   only the new particles that do not fit are dropped, and an emitter goes on, so its later ones come in as soon as room is made
+//   (faf-re particles/ParticleRenderBuckets.cpp:560-585, 593-633). The limit itself is ours, by preset (Codex ruling 538).
+// No engine include, no allocation.
+
+#ifndef KT1_CORE_PROJECTILES_PARTICLE_ROOM_H
+#define KT1_CORE_PROJECTILES_PARTICLE_ROOM_H
+
+#include <algorithm>
+#include <cstdint>
+
+namespace KT1::Core::Projectiles {
+
+constexpr int32_t ParticleRoom(int32_t limit, int32_t living) { return std::max<int32_t>(limit - living, 0); }
+
+// of the particles a layer wants, those that come out
+constexpr int32_t ParticlesLetIn(int32_t wanted, int32_t room) { return std::clamp<int32_t>(wanted, 0, std::max<int32_t>(room, 0)); }
+
+// a layer that only starts others later (an emitter) is no particle: it is made without room too, and those others are judged when they start.
+// A limit of 0 turns particles off, and the emitters with them.
+constexpr bool LayerLetIn(bool startsOthers, int32_t limit, int32_t room) { return room > 0 || (startsOthers && limit > 0); }
+
+} // namespace KT1::Core::Projectiles
+
+#endif // KT1_CORE_PROJECTILES_PARTICLE_ROOM_H

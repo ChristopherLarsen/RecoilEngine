@@ -161,10 +161,12 @@ void System::CollectGlows() {
 	if (defs == nullptr) return;
 	const int ally = view->Viewer().allyTeam;
 	for (const int id : view->UnitIds()) {
+		int defId = 0;   // the type before the full read: most units are no building
+		if (!view->SeenDefId(id, defId)) continue;
+		const Core::Fx::UnitDefFx* def = defs->Current(defId);
+		if (def == nullptr || (def->flags & Core::Fx::UnitDefFlag::Building) == 0) continue;
 		UnitStatus unit;
 		if (!view->Status(id, unit) || view->TeamAllyTeam(unit.team) != ally) continue;
-		const Core::Fx::UnitDefFx* def = defs->Current(unit.defId);
-		if (def == nullptr || (def->flags & Core::Fx::UnitDefFlag::Building) == 0) continue;
 		std::string_view fake;
 		if (view->UnitDefParam(unit.defId, FAKE_PARAM, fake) && fake == "1") continue;   // the script's unit lists leave them out
 		float rgba[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN: white for a team without a colour

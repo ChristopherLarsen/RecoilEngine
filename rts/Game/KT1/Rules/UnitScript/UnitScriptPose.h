@@ -163,8 +163,9 @@ struct Pose {
 
 	// pm/loco.lua Tick, the parts an engine unit has (Turn(p, axis, dest, speed) in Lua is S->Turn(p, axis, speed, dest))
 	// KT1 lint: allow function-size one ported block, scripts/pm/loco.lua Tick
-	// a carried walker folds its legs under it; set down, it unfolds them slowly. True while carried
-	bool Carry(UnitState& U, CUnitScript* S, bool carried) const {
+	// a carried walker folds its legs under it; set down, it unfolds them slowly. True while carried. `tucks` false: the model's Fold clip has them
+	bool Carry(UnitState& U, CUnitScript* S, bool carried, bool tucks) const {
+		if (!tucks) return carried;
 		constexpr float TUCK_DEG = 55;      // DESIGN: how far the legs fold in a transport
 		constexpr float FOLD_DEG_S = 120;   // DESIGN: fold speed
 		constexpr float DROP_DEG_S = 80;    // DESIGN: unfold speed after the drop

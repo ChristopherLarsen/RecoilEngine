@@ -48,6 +48,13 @@ namespace {
 		if (ground) { ++gTot; gHalf += half; } else { ++aTot; aHalf += half; }
 	}
 
+	// UnitIdle without its note of the health
+	bool UnitIdleSameHealth(const CUnit* u) {
+		return u->health == u->supcomState->supcomLastHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding()
+			&& u->GetTransporter() == nullptr && u->commandAI != nullptr && u->commandAI->commandQue.empty()
+			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES;
+	}
+
 	bool UnitIdle(CUnit* u) {
 		// PRF-002 v1 R2: a change of health (damage or regeneration) is a change: awake on the next tick
 		const bool sameHealth = (u->health == u->supcomState->supcomLastHealth);
@@ -57,10 +64,11 @@ namespace {
 			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES;
 	}
 
-	// this frame's PlanOffTick bits by unit id (Prepare, PlanSkipNow, AsleepNow); 1 plan skip, 2 asleep
+	// this frame's PlanOffTick bits by unit id (Prepare, PlanSkipNow, AsleepNow); 1 plan skip, 2 asleep, 4 heading settled, 8 pre-collision step quiet
 	struct Bits { std::uint64_t stamp = SupComMatch::Stamp(-1); unsigned char b = 0; };   // stamp: the match and frame
 	bool Now(const Bits& x) { return x.stamp == SupComMatch::Stamp(gs->frameNum); }
 	std::vector<Bits> bits;
+	bool Bit(int id, unsigned char bit) { return id >= 0 && id < (int)bits.size() && Now(bits[id]) && (bits[id].b & bit) != 0; }
 	bool BitsOn() { static const SupComSimSwitch::Switch on{"SupComSleepBits", true}; return on; }
 
 	// the run of idle frames, kept in the unit; true when the unit is on half rate this frame
@@ -140,13 +148,41 @@ void SupComHalfRate::Prepare(int maxUnits) { if (BitsOn() && (int)bits.size() < 
 
 bool SupComHalfRate::PlanSkipNow(int id)
 {
-	return id >= 0 && id < (int)bits.size() && Now(bits[id]) && (bits[id].b & 1) != 0;
+	return Bit(id, 1);
 }
 
 bool SupComHalfRate::AsleepNow(int id)
 {
-	return id >= 0 && id < (int)bits.size() && Now(bits[id]) && (bits[id].b & 2) != 0;
+	return Bit(id, 2);
 }
+
+// each unit its own entry, written after PlanOffTick wrote it this frame: safe in the parallel passes
+void SupComHalfRate::MarkHeadingSettled(int id)
+{
+	if (id >= 0 && id < (int)bits.size() && Now(bits[id]))
+		bits[id].b |= 4;
+}
+
+bool SupComHalfRate::HeadingSettledNow(int id) { return Bit(id, 4); }
+
+void SupComHalfRate::MarkPreQuiet(CUnit* u)
+{
+	static const SupComSimSwitch::Switch on{"SupComIdlePreCollision", true};
+	if (!on || !Enabled() || KT1::Tiers::on)
+		return;
+	if (u->id < 0 || u->id >= (int)bits.size() || !Now(bits[u->id]) || (bits[u->id].b & 2) != 0)
+		return;
+	// SkipGround with an idle run that is full: it counts the unit and notes the frame, and nothing else
+	const bool idle = u->supcomState->supcomIdleRun >= IDLE_FRAMES && !u->supcomState->supcomSleep
+		&& u->speed.w == 0.0f && UnitIdleSameHealth(u);
+	if (!static_cast<CGroundMoveType*>(u->moveType)->SupComPreChangesNothing(idle))
+		return;
+	if (((u->id + gs->frameNum) & 1) == 0)
+		u->supcomState->supcomMoveFrame = gs->frameNum;
+	bits[u->id].b |= 8;
+}
+
+bool SupComHalfRate::PreQuietNow(int id) { return Bit(id, 8); }
 
 void SupComHalfRate::Forget(int id) { if (id >= 0 && id < (int)bits.size()) bits[id] = Bits{}; }
 

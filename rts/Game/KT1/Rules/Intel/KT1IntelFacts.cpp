@@ -35,6 +35,7 @@
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
+#include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
@@ -59,7 +60,7 @@ using C::NSENS;                                                            // th
 const char* const SENS_NAME[NSENS] = { "radar", "sonar", "omni", "water_vision" };
 constexpr bool SENS_SWITCHED[NSENS] = { true, true, true, false };          // DESIGN: int_coverage SWITCHED (on/off-able)
 constexpr bool SENS_POWER[NSENS] = { true, true, false, false };            // DESIGN: int_coverage POWER_FIELD (ECO-003 v9 R5: on/off only)
-constexpr int RADAR = 0, SONAR = 1, WATER_VISION = 3;                       // DESIGN: indices of SENS_NAME
+constexpr int RADAR = 0, SONAR = 1, OMNI = 2, WATER_VISION = 3;                       // DESIGN: indices of SENS_NAME
 constexpr float EV_LANDED = 1.0f, EV_UNDER = 2.0f;                          // DESIGN: event codes of ev (int_landed, under water)
 
 // the state (Core/Intel/IntelFactsState.h; saved with the game, LUA-FREE H06 part 2)
@@ -84,6 +85,8 @@ const char* const COL_NAME[C_N] = { "px", "pz", "py", "pdef", "pown", "pcloak", 
 class IntelFacts : public Rule, private C::State {
 public:
 	IntelFacts() : Rule(Info()) {}
+	~IntelFacts() override { if (live == this) live = nullptr; }
+	static inline IntelFacts* live = nullptr;   // the running rule: Recharge is asked per unit and step
 
 	static RuleInfo Info() {
 		RuleInfo i{"IntelFacts", 1, true, "LuaRules/Gadgets/int_coverage.lua (facts copy of SupComIntFactsRun)", true};   // default on (proof complete 2026-11-28: check, verify, off/on pairs L12272 and L12276)
@@ -95,6 +98,11 @@ public:
 	void Start() override {
 		units.assign(unitHandler.MaxUnits(), Unit{});
 		srcs.assign(unitHandler.MaxUnits(), Src{});
+		waits.assign(unitHandler.MaxUnits(), {});
+		live = SwitchMode() == Mode::On ? this : nullptr;
+		SimHooks::AddUnitDeleted("IntelFacts", 0, [this](int id) { if (ValidId(id)) waits[id] = {}; });
+		// PARITY:IN5 a given unit is a new one there, whose intel works at once (lua.nx2 lua/SimUtils.lua:386, defaultcomponents.lua:53-60)
+		SimHooks::AddUnitGiven("IntelFacts", 0, [this](const CUnit* unit, int, int) { if (ValidId(unit->id)) waits[unit->id] = {}; });
 		slots.clear();
 		redraws.clear();
 		const UnitDef* point = unitDefHandler->GetUnitDefByName("spc_vision_point");
@@ -104,11 +112,11 @@ public:
 	// after Start on load: everything int_coverage handed it (Init's cfg included: int_coverage does not call Init again after a
 	// load, F.efKey) and every unit's, source's and slot's state, as at the save
 	uint32_t SaveVersion() const override { return C::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return C::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { C::SaveState(*this, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != C::SAVE_VERSION) return false;
 		C::State got;
-		if (!C::LoadState(got, in) || got.units.size() != units.size()) return false;   // per unit id: the same unit limit
+		if (!C::LoadState(got, in, version) || got.units.size() != units.size()) return false;   // per unit id: the same unit limit
 		static_cast<C::State&>(*this) = std::move(got);
 		redraws.clear();
 		for (int u = 0; u < (int)srcs.size(); ++u) {
@@ -234,6 +242,10 @@ public:
 	const Src* NativeSourceOf(int u) const { return ValidId(u) && srcs[u].present ? &srcs[u] : nullptr; }
 	const C::Row* NativeRow(int j) const { return (j < 1 || j >= (int)slots.size()) ? nullptr : &slots[j].row; }
 	const Cfg& NativeCfg() const { return cfg; }
+	bool NativeRecharge(int u, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks) {
+		return ValidId(u) ? waits[u].Step(kind, built, on, frame, ticks) : built && on;
+	}
+	bool NativeKindSeen(int u, Core::Intel::Kind kind) const { return ValidId(u) && waits[u].Knows(kind); }
 
 private:
 	// ---- circles (the index writes; never in shadow) ----
@@ -269,7 +281,14 @@ private:
 			| Core::IntelReasons::Stored((fl & FL_STORED) != 0));
 		const bool on = why == Core::IntelReasons::WHY_NONE;
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
-		if (!Core::Intel::Recharged(s.prevOn, s.holdUntil, built, on, gs->frameNum, rt) && built && on) {   // 12-057/12-015
+		using Core::Intel::Kind;
+		const bool switched = s.sens[RADAR].has || s.sens[SONAR].has || s.sens[OMNI].has;   // a unit without them does not stop its other kinds
+		const bool ready = !switched || waits[u].Step(Kind::Sensors, built, on, gs->frameNum, rt);
+		// PARITY:IN3 (units.nx2 URL0402_script.lua:99-107, XRL0403_script.lua:160-170, URS0201_script.lua:58-66): the sonar of these
+		// walkers is off ashore and waits when they enter the water. One finished ashore is deaf from the start (MobileUnit.lua:117-126
+		// calls the change of layer once more after the finish); one finished in the water hears at once.
+		const bool hears = !s.sens[SONAR].has || !Flag(cfg.shoreSonar, d) || waits[u].Step(Kind::ShoreSonar, built, on && wet, gs->frameNum, rt);
+		if (!ready && built && on) {   // 12-057/12-015
 			why |= Core::IntelReasons::WHY_HOLD;
 			s.calm = false;
 		}
@@ -282,7 +301,7 @@ private:
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
-			if (k == SONAR && built && Flag(cfg.shoreSonar, d) && !s.shore.Hears(wet, gs->frameNum, GAME_SPEED)) live = false;   // PARITY:IN3
+			if (k == SONAR && built && !hears) live = false;   // PARITY:IN3
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
 			if (k == WATER_VISION) live = live && C::WaterVisionLive(cfg.waterSeesSub, wet, air);   // PARITY: 02-038
 			c.hasDr = live && r > 0.0f; c.dr = c.hasDr ? r : 0.0f;
@@ -754,7 +773,8 @@ int IntelFacts::LSensorCircle(lua_State* L) {
 }
 
 IntelFacts* Native() {
-	Rule* r = Registry::Get().Find("IntelFacts");
+	static constinit Registry::Kept kept{"IntelFacts"};
+	Rule* r = kept.Get();
 	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? static_cast<IntelFacts*>(r) : nullptr;
 }
 
@@ -778,6 +798,10 @@ bool Run(const std::vector<int32_t>& cand, bool part, int n, int frame, int stam
 	return r != nullptr && r->NativeRun(cand, part, n, frame, stamp, all0, out);
 }
 const C::Row* RowOf(int slot) { const IntelFacts* r = Native(); return r != nullptr ? r->NativeRow(slot) : nullptr; }
+bool Recharge(int u, Core::Intel::Kind kind, bool built, bool on, int frame, int ticks) {
+	return IntelFacts::live != nullptr ? IntelFacts::live->NativeRecharge(u, kind, built, on, frame, ticks) : built && on;
+}
+bool KindSeen(int u, Core::Intel::Kind kind) { return IntelFacts::live != nullptr && IntelFacts::live->NativeKindSeen(u, kind); }
 const C::Cfg* Config() { const IntelFacts* r = Native(); return r != nullptr ? &r->NativeCfg() : nullptr; }
 } // namespace IntelFactsApi
 

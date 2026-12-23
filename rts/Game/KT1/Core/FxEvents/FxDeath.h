@@ -59,7 +59,7 @@ struct DamageCountRow {
 struct DamageStateRow {
 	std::string fx_class;             // DATA: mobile, structure, sub
 	std::string state;                // DATA
-	float fraction = 0.0f;            // DATA: active at or below this health share
+	float fraction = 0.0f;            // DATA: active below this health share
 	std::string alternatives;         // DATA: "set+set|set": one alternative is drawn at random per emitter
 	template<class S> void Describe(S& s) {
 		s.Field("fx_class", fx_class);

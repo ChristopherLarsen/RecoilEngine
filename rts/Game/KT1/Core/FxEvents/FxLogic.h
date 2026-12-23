@@ -50,6 +50,11 @@ struct ExplosionIn {
 Vec3 ThrowDir(const FxEnv& env, const ExplosionIn& in);
 // hit set, own and gated marks, depth hit, script tree, scorch request, blast core and blast, wreck push, Impact
 void OnExplosion(const FxEnv& env, const ExplosionIn& in);
+// A shield stopped the shot or the beam's pulse, without an explosion: the weapon's own shield set, at the rate of its hit; none: nothing.
+// PARITY:lua Projectile.OnImpact, CollisionBeam.OnImpact 'Shield' (faf-re EImpactTypeTypeInfo.cpp IMPACT_Shield): FxImpactShield alone,
+// and at a beam's end its end point too.
+struct ShieldStruckIn { int32_t weaponDef = -1, owner = -1; Vec3 pos, dir; };   // dir: the flight, any length; 0, 0, 0: not told
+void OnShieldStruck(const FxEnv& env, const ShieldStruckIn& in);
 void OnShotRemoved(const FxEnv& env, int32_t weaponDef, const Vec3& pos);   // shot down without an explosion: the hit set's layers for that alone
 
 struct UnitHitIn { int32_t unit = -1, attacker = -1, weaponDef = -1; float damage = 0.0f; bool inAir = false; };   // inAir: the unit flies

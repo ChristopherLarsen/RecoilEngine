@@ -92,7 +92,7 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "resize") lastTop.reset();
 		else if (name == "created") {
-			if (static_cast<int>(ArgNumber(2)) == M::MyTeam()) order.Observe(static_cast<int>(ArgNumber(0)));   // DESIGN: unit, definition, team
+			if (U::Commands(static_cast<int>(ArgNumber(2)))) order.Observe(static_cast<int>(ArgNumber(0)));   // DESIGN: unit, definition, team
 		} else if (name == "destroyed") order.Forget(static_cast<int>(ArgNumber(0)));
 		else if (name == "render") Render();
 		else if (name == "click") {

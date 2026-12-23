@@ -41,6 +41,11 @@ public:
 	void BurstShot(int32_t p, const float (&v)[3]) override { bursts[p] = v[0]; }
 	std::function<void(int32_t, const float (&)[3])> split;   // what a shell does where a shield stops it
 	void SplitShot(int32_t p, const float (&v)[3]) override { if (split) split(p, v); }
+	struct Strike { int32_t shot, weapon, attacker; float x; bool deleted; };
+	std::vector<Strike> strikes;
+	void ShotStruck(int32_t p, int32_t weapon, int32_t attacker, const float (&v)[3]) override {
+		strikes.push_back({p, weapon, attacker, v[0], std::find(deleted.begin(), deleted.end(), p) != deleted.end()});
+	}
 };
 
 constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3, PERSONAL_BUBBLE = 4;
@@ -120,6 +125,29 @@ KT1_CASE("SHD-PASS-THROUGH", "DS-000111: a shot that crosses a whole bubble betw
 	b.Crossing(s, 1, w, w);
 	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && s.Find(5)->health == 960);
 	KT1_CHECK(s.notes.size() == 2 && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].p[0] == 100);
+}
+
+KT1_CASE("SHD-STRUCK-LOOK", "a shot a bubble stops is told once, at the surface and before it is deleted; one that passes is not") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {150, 0, 0, 0};
+	w.shots[11] = {150, 0, 0, 0};
+	w.shots[12] = {50, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHOT, w, w);
+	b.Created(s, 11, 7, 1, SHELL, w, w);
+	b.Created(s, 12, 7, 1, SHOT, w, w);   // fired from inside
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.strikes.empty());
+	w.shots[10].x = w.shots[11].x = 90;
+	w.shots[12].x = 40;
+	b.Crossing(s, 2, w, w);
+	b.Crossing(s, 3, w, w);
+	KT1_CHECK(w.strikes.size() == 2 && w.strikes[0].shot == 10 && w.strikes[0].weapon == SHOT && w.strikes[0].attacker == 7);
+	KT1_CHECK(std::abs(w.strikes[0].x - 100) < 0.01f && w.strikes[1].shot == 11 && w.strikes[1].weapon == SHELL && std::abs(w.strikes[1].x - 100.1f) < 0.01f);
+	KT1_CHECK(!w.strikes[0].deleted && !w.strikes[1].deleted);
 }
 
 KT1_CASE("SHD-HIT-SAME-STEP", "DS-000111: a direct shot that lands in the step it enters the bubble hits the bubble, once; one from inside hits the unit") {

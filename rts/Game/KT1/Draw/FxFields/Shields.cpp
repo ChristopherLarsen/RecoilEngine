@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <limits>
 
 namespace KT1::FxFields {
 namespace {
@@ -17,6 +16,7 @@ using Core::Fx::ShieldKind;
 
 constexpr int32_t SEED_STEPS = 97;       // DESIGN: fx_shields.lua: a shield's seed by its unit id
 constexpr float TINY = 1e-3f;            // DESIGN: no division by a length under this
+constexpr float ELMOS_PER_MU = 8.0f;     // REQ CAM-001 v5 Units (map units x 8 = elmos)
 constexpr float NO_RADIUS = 16.0f;       // DESIGN: a unit without a radius
 
 bool IsDome(ShieldKind k) { return k == ShieldKind::Bubble || k == ShieldKind::AntiArtillery; }
@@ -52,6 +52,7 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	sh.kind = e.kind;
 	if (e.radius > 0.0f || fresh) sh.radius = e.radius;
 	sh.height = e.height;
+	sh.patchLife = e.patchLife;
 	const float fraction = std::clamp(e.fraction, 0.0f, 1.0f);
 	const bool up = e.up == 1, was = sh.up;
 	sh.fraction = fraction;
@@ -76,9 +77,27 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	return collapse ? ShieldChange::Collapse : ShieldChange::PowerDown;
 }
 
-int32_t OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now) {
+bool Thinned(int32_t live, float size, int32_t roll) {
+	constexpr int32_t FREE = 10;         // PARITY: lua/shield.lua ApplyDamage: LiveImpactEntities > 10
+	constexpr float ALWAYS = 0.2f;       // PARITY: the same: r >= 0.2 * Size
+	return live > FREE && static_cast<float>(roll) >= ALWAYS * size && roll < live;
+}
+
+bool OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, float now) {
 	const Core::DenseIndex::Slot at = s.units.SlotOf(unit);
-	if (at == Core::DenseIndex::NONE) return -1;
+	if (at == Core::DenseIndex::NONE) return false;
+	Shield& sh = s.shields[at];
+	sh.lastHit = now;
+	std::erase_if(sh.hits, [&](const ShieldHitMark& h) { return RippleAge(c, sh, h, now) < 0.0f; });
+	const float size = (sh.radius + sh.radius) / ELMOS_PER_MU;
+	if (!Thinned(static_cast<int32_t>(sh.hits.size()), size, s.random.Int(1, static_cast<int32_t>(size)))) return true;
+	++s.stats.thinned;
+	return false;
+}
+
+void AddPatch(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now, int32_t ripples) {
+	const Core::DenseIndex::Slot at = s.units.SlotOf(unit);
+	if (at == Core::DenseIndex::NONE || ripples <= 0) return;
 	Shield& sh = s.shields[at];
 	Vec3 d{point.x - centre.x, point.y - centre.y, point.z - centre.z};
 	float l = Length(d);
@@ -92,23 +111,8 @@ int32_t OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, const V
 		l = Length(d);
 		d = {d.x / l, d.y / l, d.z / l};
 	}
-	int32_t slot = 0;
-	float oldest = std::numeric_limits<float>::max();
-	for (int32_t i = 0; i < SHIELD_HITS; ++i) {
-		const ShieldHitMark& h = sh.hits[i];
-		if (h.used == 0 || now - h.time >= c.ripple_life_s) {
-			slot = i;
-			break;
-		}
-		if (h.time < oldest) {
-			oldest = h.time;
-			slot = i;
-		}
-	}
-	sh.hits[slot] = {d, now, 1};
-	sh.lastHit = now;
-	++s.stats.ripples;
-	return slot;
+	sh.hits.push_back({d, now, ripples});
+	s.stats.ripples += static_cast<uint32_t>(ripples);
 }
 
 const ShieldStyle& StyleOf(const ShieldConfig& c, Faction faction) {
@@ -150,10 +154,8 @@ Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team) {
 	return {fill.r + (team.r - fill.r) * t, fill.g + (team.g - fill.g) * t, fill.b + (team.b - fill.b) * t};
 }
 
-float RippleAge(const ShieldConfig& c, const Shield& shield, int32_t slot, float now) {
-	const ShieldHitMark& h = shield.hits[slot];
-	if (h.used == 0) return -1.0f;
-	const float a = (now - h.time) / c.ripple_life_s;
+float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now) {
+	const float a = (now - hit.time) / (shield.patchLife > 0.0f ? shield.patchLife : c.ripple_life_s);
 	return (a < 0.0f || a >= 1.0f) ? -1.0f : a;
 }
 
@@ -170,9 +172,7 @@ float Down(const ShieldConfig& c, const Shield& shield, float now) {
 bool Animating(const ShieldConfig& c, const Shield& shield, float now) {
 	if ((shield.up && Assemble(c, shield, now) < 1.0f) || Down(c, shield, now) >= 0.0f) return true;
 	if (ShownGlow(c, shield, now) > 0.0f) return true;
-	for (int32_t i = 0; i < SHIELD_HITS; ++i)
-		if (RippleAge(c, shield, i, now) >= 0.0f) return true;
-	return false;
+	return std::any_of(shield.hits.begin(), shield.hits.end(), [&](const ShieldHitMark& h) { return RippleAge(c, shield, h, now) >= 0.0f; });
 }
 
 bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool detail) {
@@ -197,6 +197,19 @@ Vec3 ShieldCentre(const Shield& sh, const Vec3& pos, const Vec3& mid) {
 	return IsDome(sh.kind) || sh.kind == ShieldKind::PersonalBubble ? Vec3{pos.x, pos.y + sh.height, pos.z} : mid;
 }
 
+float PackDirection(const Vec3& d) {
+	constexpr float STEPS = 4095.0f, ROW = 4096.0f;   // DESIGN: 12 bits each way
+	const float sum = std::max(std::abs(d.x) + std::abs(d.y) + std::abs(d.z), TINY);
+	float x = d.x / sum, z = d.z / sum;
+	if (d.y < 0.0f) {                                 // the lower half folds outwards
+		const float fx = (1.0f - std::abs(z)) * (x < 0.0f ? -1.0f : 1.0f);
+		z = (1.0f - std::abs(x)) * (z < 0.0f ? -1.0f : 1.0f);
+		x = fx;
+	}
+	const auto step = [&](float v) { return std::floor(std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f) * STEPS + 0.5f); };   // DESIGN: -1 .. 1 to 0 .. 1, rounded
+	return step(x) * ROW + step(z);
+}
+
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldPlace& place, float now, bool detail) {
 	const float r = DrawRadius(c, sh, place.unitRadius);
 	const Vec3 at = ShieldCentre(sh, place.pos, place.mid);
@@ -207,13 +220,18 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 		{detail ? Assemble(c, sh, now) : 1.0f, detail ? Down(c, sh, now) : -1.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
 			DomeCode(sh, r)},
 		{static_cast<float>(sh.down), sh.up ? 1.0f : 0.0f, sh.fraction, sh.seed}, {}};
-	for (int32_t i = 0; i < SHIELD_HITS; ++i) {
-		const float a = detail ? RippleAge(c, sh, i, now) : -1.0f;
-		const Vec3 d = a >= 0.0f ? sh.hits[i].dir : Vec3{0.0f, 1.0f, 0.0f};
-		const float v[] = {d.x, d.y, d.z, a};
-		std::copy(std::begin(v), std::end(v), o.hit[i]);
-	}
 	return o;
+}
+
+void PackHits(const ShieldConfig& c, const Shield& sh, float now, std::vector<HitTexel>& list, ShieldInstance& o) {
+	const size_t first = list.size();
+	for (const ShieldHitMark& h : sh.hits) {
+		const float a = RippleAge(c, sh, h, now);
+		if (a < 0.0f) continue;
+		for (int32_t i = 0; i < h.ripples && list.size() < HIT_TEXELS; ++i) list.push_back({PackDirection(h.dir), a});
+	}
+	o.hits[0] = static_cast<float>(first);
+	o.hits[1] = static_cast<float>(list.size() - first);
 }
 
 } // namespace KT1::FxFields

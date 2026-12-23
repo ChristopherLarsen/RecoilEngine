@@ -6,6 +6,7 @@
 #define SUPCOM_UNIT_STATIC_H
 
 #include "Sim/Units/SupComUnitState.h"
+#include "Rendering/Models/SupComPiecesSame.h"
 #include <cstring>
 #include "Unit.h"
 
@@ -19,11 +20,7 @@ inline bool SupComUnitUnchanged(CUnit* u)
 	}
 	if (std::memcmp(&u->pos, &u->preFrameTra.t, sizeof(float3)) != 0)
 		return false;
-	for (const auto& lmp: u->localModel.pieces) {
-		if (!lmp.SupComPrevSame())
-			return false;
-	}
-	return true;
+	return SupComPiecesSame(u->localModel, u->id);
 }
 
 #endif

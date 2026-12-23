@@ -20,7 +20,7 @@
 
 namespace KT1::Core::IntelCoverage {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what Save writes changes
+constexpr uint32_t OLD_SAVE_VERSION = 3, SAVE_VERSION = 4;   // DESIGN: bump when what Save writes changes (v4: the waits went to IntelFacts, IN5)
 
 // the source kinds; the last four are the counter fields
 enum Kind : uint8_t { VISION, WATER_VISION, RADAR, SONAR, OMNI, STEALTH_RADAR, STEALTH_SONAR, CLOAK_FIELD, JAM_FIELD, KINDS };
@@ -140,9 +140,6 @@ struct Army {
 
 struct Reset { int32_t n = 0, at = 0; };
 
-// A combined source has an independently switched jammer and counter field. Keep the jammer on its original save key.
-enum class ReactSwitch : int32_t { Primary = 0, SeparateField = 1 << 30 };   // DESIGN: above the engine's unit-id range
-
 struct State {
 	Values values;
 	Plan plan;                            // as of the last pass
@@ -159,8 +156,6 @@ struct State {
 	std::map<int32_t, std::array<float, 2>> jamOffset;   // fake -> its offset from the jammer, elmos
 	std::set<int32_t> jammers, jamming;   // jamming: its fakes are placed
 	std::map<int32_t, Reset> jamReset;
-	std::map<int32_t, int32_t> reactUntil;   // 12-015/12-057: unit -> the step its reactivate hold ends
-	std::set<int32_t> reactOff;           // units last seen switched off (a hold starts when they switch on)
 	std::map<int32_t, int32_t> jamGap, jamSlot;   // jamSlot: the slot a jammer's facts were last read in
 	std::map<int32_t, std::array<float, 2>> spoof, error;   // error: the radar error last set
 	std::map<int32_t, std::string> groupKey;
@@ -188,12 +183,6 @@ struct State {
 	void ArmReset(int32_t u, int32_t step, int32_t stepsPerSecond);
 	// one jammer's countdown at this step: true when jamming stops now for the gap
 	bool ResetStep(int32_t u, int32_t step, int32_t stepsPerSecond);
-	// 12-015/12-057: may source u work this step? Switched off it may not; switched back on it waits reactSteps steps
-	// (PARITY:12-057 ReactivateTime) for its fields and its jam fakes alike. Same answer for repeat calls in a step.
-	bool React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps, ReactSwitch which = ReactSwitch::Primary);
-	// DS-000229: React for a unit that may still be under construction: finishing it starts no wait. on: no reason holds it off
-	// (switch, energy, storage, reset gap).
-	bool Recharge(int32_t u, bool built, bool on, int32_t step, int32_t reactSteps, ReactSwitch which = ReactSwitch::Primary);
 	void UnitGiven(int32_t u);
 	void UnitGone(int32_t u);             // after its armies' memories were told
 
@@ -201,7 +190,7 @@ struct State {
 };
 
 void Save(const State& s, Registry::Writer& w);
-bool Load(State& s, size_t maxUnits, Registry::Reader& r);   // s: freshly started
+bool Load(State& s, size_t maxUnits, Registry::Reader& r, bool ownWaits = false);   // s: freshly started; ownWaits: a save from before v4
 
 } // namespace KT1::Core::IntelCoverage
 

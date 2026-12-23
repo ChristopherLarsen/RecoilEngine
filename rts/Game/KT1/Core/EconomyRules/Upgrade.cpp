@@ -244,25 +244,40 @@ const Task* Upgrades::Visit(UnitId unit, World& world) {
 	return &it->second;
 }
 
+// a builder of the same or an allied army that guards the unit, free for its upgrade; the gap between them and its reach
+bool Upgrades::Serves(UnitId b, UnitId unit, const Point& at, World& world, float& gap, float& reach) const {
+	if (b == unit || !world.Allied(world.Team(unit), world.Team(b))) return false;
+	if (!world.Guards(b, unit, settings.assistLook)) return false;
+	float built = 0;
+	if (!world.Alive(b) || !world.Built(b, built) || built < 1 || Find(b) != nullptr) return false;
+	Point from;
+	if (!world.Position(b, from)) return false;
+	const DefUpgrade* d = Def(world.Def(b));
+	// PARITY:faf-re CUnitRepairTask: the gap between the bodies against the build distance (Core/Common/Reach.h)
+	reach = d != nullptr ? d->buildDistance : 0.0f;
+	gap = Reach::Gap(from.x - at.x, from.z - at.z, world.Side(b), world.Side(unit));
+	return true;
+}
+
+bool Upgrades::Helps(UnitId builder, UnitId unit, World& world) const {
+	const Task* t = Find(unit);
+	float built = 0, gap = 0, reach = 0;
+	Point at;
+	if (t == nullptr || t->progress >= 1 || !world.Alive(unit) || !world.Built(unit, built) || built < 1) return false;
+	if (!UpgradeRuns(world.Producing(unit)) || !world.Position(unit, at)) return false;
+	return Serves(builder, unit, at, world, gap, reach) && Reach::Starts(gap, reach);
+}
+
 // REQ ECO-006 R3, BLD-003 R7: builders of the same or an allied army guarding the unit
 void Upgrades::Assist(UnitId unit, World& world, std::vector<UnitId>& builders) {
 	builders.clear();
 	Point at;
 	if (!world.Position(unit, at)) return;
-	const int team = world.Team(unit);
 	near.clear();
 	world.Near(at, settings.assistRadius, near);
 	for (const UnitId b : near) {
-		if (b == unit || !world.Allied(team, world.Team(b))) continue;
-		if (!world.Guards(b, unit, settings.assistLook)) continue;
-		float built = 0;
-		if (!world.Alive(b) || !world.Built(b, built) || built < 1 || Find(b) != nullptr) continue;
-		Point from;
-		if (!world.Position(b, from)) continue;
-		const DefUpgrade* d = Def(world.Def(b));
-		// PARITY:faf-re CUnitRepairTask: the gap between the bodies against the build distance (Core/Common/Reach.h)
-		const float reach = d != nullptr ? d->buildDistance : 0.0f;
-		const float gap = Reach::Gap(from.x - at.x, from.z - at.z, world.Side(b), world.Side(unit));
+		float gap = 0, reach = 0;
+		if (!Serves(b, unit, at, world, gap, reach)) continue;
 		const bool inReach = Reach::Starts(gap, reach);
 		if (inReach) builders.push_back(b);
 		const auto it = tasks.find(unit);

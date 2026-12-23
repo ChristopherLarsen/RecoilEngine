@@ -4,6 +4,7 @@
 #include <cctype>
 
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -805,6 +806,7 @@ static int SetWorldObjectVelocity(lua_State* L, CWorldObject* o)
 	speed.z = std::clamp(luaL_checkfloat(L, 4), -MAX_UNIT_SPEED, MAX_UNIT_SPEED);
 
 	o->SetVelocityAndSpeed(speed);
+	KT1::Core::Move::CrowdTouch(o->id); // KT1 hook: march cost
 	return 0;
 }
 
@@ -848,6 +850,7 @@ static int SetSolidObjectPhysicalState(lua_State* L, CSolidObject* o)
 	// do not need ForcedSpin, above three calls cover it
 	o->ForcedMove(pos);
 	o->SetVelocityAndSpeed(speed);
+	KT1::Core::Move::CrowdTouch(o->id); // KT1 hook: march cost
 	return 0;
 }
 
@@ -3621,6 +3624,7 @@ int LuaSyncedCtrl::SetUnitPhysicalStateBit(lua_State* L)
 	int statebit = luaL_checkint(L, 2);
 
 	unit->SetPhysicalStateBit(statebit);
+	KT1::Core::Move::CrowdTouch(unit->id); // KT1 hook: march cost
 	return 0;
 }
 
@@ -3840,6 +3844,7 @@ int LuaSyncedCtrl::SetUnitRadiusAndHeight(lua_State* L)
 	}
 
 	unit->SetRadiusAndHeight(newRadius, newHeight);
+	KT1::Core::Move::CrowdTouch(unit->id); // KT1 hook: march cost
 
 	if (updateQuads) {
 		quadField.MovedUnit(unit);

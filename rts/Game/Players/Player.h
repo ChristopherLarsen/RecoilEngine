@@ -38,6 +38,8 @@ public:
 	}
 	bool ControlsAnyTeam() const { return !controlledTeams.empty(); }   // DS-000064
 	void SetControlledTeams();
+	/// KT1 hook: watches because its army is beaten, not as a lobby spectator
+	bool Beaten() const;
 	/// SetControlledTeams() for all players
 	static void UpdateControlledTeams();
 

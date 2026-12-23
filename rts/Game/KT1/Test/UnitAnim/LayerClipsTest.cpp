@@ -93,6 +93,41 @@ KT1_CASE("ANM-LAYER-GEAR", "landing plays Land, an aborted landing plays it back
 	KT1_CHECK(one.land == 0.0f && !one.rising);
 }
 
+KT1_RATE_CASE("ANM-LAYER-FOLD", "cargo folds half a second after it is picked up, stays folded, and unfolds half a second after it is down") {
+	const float fps = testCase.StepsPerSecond(), step = 1.0f / fps;
+	constexpr float FOLD_S = 0.8f, UNFOLD_S = 0.667f;   // T3-LAND-AA-X
+	const int wait = static_cast<int>(std::lround(FOLD_WAIT_S * fps));
+	struct Cargo { bool folds = false; float wait = 0; Gear g; };
+	const auto play = [&](Cargo& c, float unfoldS, bool carried) {
+		c.folds = FoldTurns(c.folds, c.wait, step, carried);
+		c.g = CargoStep(c.g, FOLD_S, unfoldS, step, c.folds);
+	};
+	const auto steps = [](float seconds, float rate) { return static_cast<int>(std::lround(seconds * rate)); };
+	for (const float unfoldS : {UNFOLD_S, 0.0f}) {   // 0: SRL0310 and DEL0204 have no clip of their own for the way back
+		Cargo c;
+		for (int k = 0; k < 10; ++k) play(c, unfoldS, false);
+		KT1_CHECK(!c.folds && c.g.land == 0.0f && c.g.takeOff == 0.0f);
+		for (int k = 0; k < wait - 1; ++k) play(c, unfoldS, true);
+		KT1_CHECK(!c.folds && c.g.land == 0.0f);
+		int n = 0;
+		for (; c.g.land < FOLD_S && n < 1000; ++n) play(c, unfoldS, true);
+		KT1_CHECK_EQ(n, steps(FOLD_S, fps));
+		for (int k = 0; k < 300; ++k) play(c, unfoldS, true);
+		KT1_CHECK(c.g.land == FOLD_S && !c.g.rising);   // for as long as it is carried
+		for (int k = 0; k < wait - 1; ++k) play(c, unfoldS, false);
+		KT1_CHECK(c.g.land == FOLD_S && !c.g.rising);
+		play(c, unfoldS, false);
+		KT1_CHECK(c.g.rising == (unfoldS > 0));
+		for (n = 1; (c.g.land > 0 || c.g.takeOff > 0) && n < 1000; ++n) play(c, unfoldS, false);
+		KT1_CHECK_EQ(n, unfoldS > 0 ? steps(unfoldS, fps) : 1);   // no clip for the way back: open at once
+	}
+	Cargo brief;   // down again within the wait: it never folds, and the next wait is a whole one
+	for (int k = 0; k < wait - 1; ++k) play(brief, UNFOLD_S, true);
+	play(brief, UNFOLD_S, false);
+	for (int k = 0; k < wait - 1; ++k) play(brief, UNFOLD_S, true);
+	KT1_CHECK(!brief.folds && brief.g.land == 0.0f);
+}
+
 KT1_CASE("ANM-LAYER-CARRIED", "two missiles stand for a salvo of six: the first is gone after three shots, the second after the last") {
 	const int32_t want[] = {0, 0, 0, 1, 1, 1, 3};   // T3-AIR-TORP-Y; PARITY: XAA0306, a salvo of 6 from one muzzle
 	for (int gone = 0; gone <= 6; ++gone) KT1_CHECK_EQ(Fired(gone, 6, 2), want[gone]);

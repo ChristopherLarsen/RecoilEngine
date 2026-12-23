@@ -24,6 +24,11 @@ bool Mends(int32_t drone, int32_t unit) {
 	return rule != nullptr && rule->state.Given(drone, {CMD_REPAIR, static_cast<float>(unit)});
 }
 
+bool HelpsInstall(int32_t builder, int32_t unit) {
+	const auto* rule = Abilities::Find();
+	return rule != nullptr && rule->HelpsInstall(builder, unit);
+}
+
 bool PauseOnTransfer(int32_t unit) {
 	const auto* rule = Abilities::Find();
 	return rule && (rule->state.stations.count(unit) || rule->state.droneOwner.count(unit));

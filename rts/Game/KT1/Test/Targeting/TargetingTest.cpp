@@ -251,9 +251,8 @@ KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on h
 
 KT1_RATE_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can take is refused, the reason left on the unit") {
 	TargetingDefs d = Defs();
-	d.units[5].weapons[0] = 1;   // a tank with weapon 1 alone
 	d.units.resize(6);
-	d.units[5].weapons[0] = 1;
+	d.units[5].weapons[0] = 1;   // a tank with weapon 1 alone
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
 	FakeWorld w = World();

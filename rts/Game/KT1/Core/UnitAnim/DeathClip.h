@@ -51,6 +51,7 @@ struct Fall {
 	float depth = 0;           // the way to the sea floor, elmos; 0: the hull stays where it is
 	float start = 0;           // seconds before it goes down (customParams death_floor_s); below 0: after so many it falls from rest
 	float seconds = 0;         // the whole hold: the hull is on the floor when it ends
+	float shift = 0;           // where the hull stood above the unit at the kill, elmos (row MO6); it is gone as the hull lands
 };
 // the step the unit was killed at, from what is saved: the hull goes at `deathStep`, `seconds` after it
 inline int KilledAt(const Fall& f, int deathStep, float stepsPerSecond) {
@@ -67,7 +68,8 @@ inline float Lowered(const Fall& f, float t) {
 	const float wait = std::fabs(f.start);
 	const float start = wait < f.seconds ? wait : 0.0f;
 	const float share = std::clamp((t - start) / (f.seconds - start), 0.0f, 1.0f);
-	return f.depth * (f.start < 0 ? share * share : share);   // PARITY: Sinker_script.lua, a steady pull from rest
+	const float way = f.start < 0 ? share * share : share;   // PARITY: Sinker_script.lua, a steady pull from rest
+	return f.depth * way - f.shift * (1.0f - way);
 }
 
 } // namespace KT1::Core::UnitAnim::DeathClip

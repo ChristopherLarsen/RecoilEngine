@@ -22,6 +22,7 @@
 #include "Game/Game.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
+#include "Game/KT1/Core/HudScore/Rows.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -148,6 +149,7 @@ public:
 		std::vector<int32_t> ids;
 		for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) {
 			if (Fakes::Is(u)) continue;
+			if (!recalled && (Kinds(*u) & ME::WALL) != 0) continue;   // PARITY:MR6b lua/SimUtils.lua:1051-1053: the last removal leaves walls
 			if (recalled) {
 				const auto& params = u->unitDef->customParams;
 				const auto code = params.find("eco_code");
@@ -163,11 +165,14 @@ public:
 	bool WaitingToShare(int32_t t) const override { return RelationsApi::WaitingToShare(t); }
 	void DestroyAll(int32_t t) override {
 		RelationsApi::Removing(t);
-		Kill(t, false);
+		Kill(t, false);   // walls stay: under keep they went at the defeat
 	}
 	bool ReplaceByAI(int32_t t) override { return !book.test && AiApi::Takeover(t); }
 	void Depart(int32_t t) override { Kill(t, true); }
-	void KillTeam(int32_t t) override { if (CTeam* team = teamHandler.Team(t)) team->Died(); }
+	void KillTeam(int32_t t) override {
+		if (CTeam* team = teamHandler.Team(t)) team->Died();
+		CPlayer::UpdateControlledTeams();   // Died asks before the army is out: its player may keep an ally's, an earlier one lose it
+	}
 	void Param(int32_t t, const char* key, const std::string& value) override {
 		LuaRulesParams::Param& p = teamHandler.Team(t)->modParams[key];
 		p.value.emplace<std::string>(value);
@@ -182,6 +187,7 @@ public:
 	void Event(const char* kind, int32_t f, int32_t t) override { match.Note({kind, "", f, t}); }
 	void EventSet(const char* kind, int32_t f, const std::string& set) override { match.Note({kind, set, f, -1}); }   // DESIGN: -1 nobody
 	void Defeated(int32_t t, int32_t f) override {
+		if (!book.test) Param(t, Core::HudScore::CLOSES, static_cast<float>(Core::HudScore::ClosingFrame(f, GAME_SPEED)), true);   // PARITY:MR3
 		std::vector<int32_t> left;
 		for (const int32_t other : book.inPlay)
 			if (other != t && !Civilian(other)) left.push_back(other);   // PARITY:15-095 only surviving, non-civilian armies
@@ -300,13 +306,13 @@ void MatchEnd::Left(uint8_t reason) {
 		const std::vector<int32_t> played = AiApi::Teams();
 		if (std::find(played.begin(), played.end(), team) != played.end()) continue;   // the computer already has it
 		bool taken = false;
-		if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
+		if (Core::Relations::State::OutlivesItsPlayers(MatchOptionsApi::Text("army_control", ""))) {
 			// recheck 01-019: any connected human ally, a defeated (spectating) one too, while its own army is not abandoned
 			for (int p = 0; p < playerHandler.ActivePlayers() && !taken; ++p) {
 				const CPlayer* c = playerHandler.Player(p);
 				const int32_t t = c->team;
 				if (t < 0 || t >= teamHandler.ActiveTeams() || skirmishAIHandler.HasSkirmishAIsInTeam(t)) continue;
-				const bool defeated = c->spectator && teamHandler.Team(t)->isDead;   // a lobby spectator never played: skipped
+				const bool defeated = c->Beaten();   // a lobby spectator never played: skipped
 				if (c->spectator && !defeated) continue;
 				taken = Core::Relations::State::TakesOver(team, t, c->active, teamHandler.AlliedTeams(team, t) && teamHandler.AlliedTeams(t, team), RelationsApi::IsDisconnected(t));
 			}

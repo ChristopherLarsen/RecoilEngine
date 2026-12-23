@@ -455,7 +455,7 @@ void Silo::Missiles(int32_t f) {
 }
 
 // CMB-015 R1, R2: a defence takes the nearest missile in range with a place free for one more shooter, keeps it until it is gone or
-// out of reach (while it reloads too, PARITY:engine), and fires at it whenever it is ready
+// out of reach (while it reloads too, PARITY:engine, unless its guns are off then), and fires at it whenever it is ready
 void Silo::Defences(int32_t f) {
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		const Def& a = state.Of(u->unitDef->id);
@@ -466,13 +466,15 @@ void Silo::Defences(int32_t f) {
 			const float dist = SI::Dist(u->pos.x, u->pos.z, m.gx, m.gz);
 			return dist <= *a.abmRange ? dist : -1.0f;
 		};
+		const bool off = DefenceApi::AbmOff(u->id, f);   // PARITY: DisableWhileReloading
 		Missile* held = nullptr;
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];
 			if (!m.ShotAtBy(u->id)) continue;
-			if (reach(m) < 0) m.Leave(u->id);
+			if (off || reach(m) < 0) m.Leave(u->id);
 			else held = &m;
 		}
+		if (off) continue;
 		if (!u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
 		if (held == nullptr) {
 			if (!DefenceApi::AbmLooks(u->id, f) || DefenceApi::Aims(u->id)) continue;   // it shoots at a missile of the other kind

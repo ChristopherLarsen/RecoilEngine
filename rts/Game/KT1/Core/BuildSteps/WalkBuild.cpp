@@ -300,6 +300,9 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 		const FuelWork tank = u.airborne ? FuelWork{} : world.FuelOf(target);
 		if (tank.perSecond > 0 && tank.room > 0) world.Refuel(target, tank.room);
 	} else {
+		// PARITY:faf-re CBuildTaskHelper.cpp:314-337, CUnitRepairTask.cpp:417-433: a builder has one piece of work and one rate.
+		// Helping an upgrade takes all of it, a damaged hull waits.
+		if (world.HelpsUpgrade(builder, target)) return;
 		// 08-027/039: one work budget for a damaged hull and its raised shield.
 		const ShieldWork shield = world.ShieldOf(target);
 		const float from = std::max(u.health, proposed[target]);

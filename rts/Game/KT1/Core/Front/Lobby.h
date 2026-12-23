@@ -300,11 +300,18 @@ private:
 	void ChangeMap(const std::string& map) {
 		room.map = map;
 		room.max = MapMax(map);
+		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:2126-2130: a player beyond the new map's seats becomes an observer
 		while (static_cast<int>(room.players.size()) > room.max) {
 			const auto name = room.players.back().name;
 			room.players.pop_back();
-			for (auto& p: peers) if (p->name == name) Refuse(*p, Refusal("removed", T("lobby.refuse_removed")));
+			room.observers.push_back(name);
+			Moved(name, true);
 		}
+	}
+	// tells the room which kind of seat a member has now
+	void Moved(const std::string& name, bool observer) {
+		for (auto& peer: peers) if (peer->name == name) peer->observer = observer;
+		Sys(observer ? "lobby.now_observer" : "lobby.now_player", {name});
 	}
 	void Propose(const std::string& by, const Value& a) {
 		RoomVote vote;
@@ -341,7 +348,9 @@ private:
 	void StartMatch() {
 		std::map<std::string, std::string> passwords;
 		Config cfg;
-		cfg.slots = room.Slots(me, [&](const std::string& name) { return passwords[name] = Password(); });
+		Room going = room;
+		if (!room.ObserversAllowed()) going.observers.clear();   // the host agreed to it at the start (Room StartRefusal)
+		cfg.slots = going.Slots(me, [&](const std::string& name) { return passwords[name] = Password(); });
 		cfg.map = FullMap(room.map);
 		cfg.options = room.options;
 		// The match registry uses observers, and its default differs from the lobby's.
@@ -356,13 +365,15 @@ private:
 			cfg.map = maps[world.pick(static_cast<int>(maps.size()))]->name;
 		}
 		// Check the resolved room before any participant is instructed to disconnect.
-		// Keep seated observers connected so the players can reverse a policy vote.
-		if (!room.ObserversAllowed() && !room.observers.empty())
-			return CancelCountdown("lobby.refuse_observing");
 		if (const auto v = Check(cfg, *world.catalog); !v.ok)
 			return CancelCountdown("lobby.cannot_start", {T(v.key.c_str(), {v.arg})});
 		room.status = "started";                      // the options are frozen from here
+		room.observers = std::move(going.observers);
 		for (auto& p: peers) {
+			if (p->observer && !room.Observes(p->name)) {
+				Refuse(*p, Refusal("observers", T("lobby.refuse_kicked")));
+				continue;
+			}
 			Value m = Message("start");
 			m.Set("name", p->name);
 			if (const auto word = passwords.find(p->name); word != passwords.end()) m.Set("password", word->second);
@@ -403,8 +414,9 @@ private:
 		if (cmd == "observe" || cmd == "seat") return Move(who, a.At("name").Str(who), cmd == "observe");
 		if (cmd == "start") {                         // the host's alone, whether it plays or observes (OBS-06)
 			if (who != room.host) return;
-			if (room.AllReady()) BeginCountdown();
-			else if (who == me) Error("", T("lobby.all_ready"));
+			const char* why = room.AllReady() ? room.StartRefusal(a.At("kick").Truthy()) : "lobby.all_ready";
+			if (*why == '\0') BeginCountdown();
+			else if (who == me) Error("", T(why));
 			return;
 		}
 		if (p == nullptr) return;
@@ -443,8 +455,7 @@ private:
 			if (by == me) Error("", T(why));
 			return;
 		}
-		for (auto& peer: peers) if (peer->name == name) peer->observer = toObserver;
-		Sys(toObserver ? "lobby.now_observer" : "lobby.now_player", {name});
+		Moved(name, toObserver);
 		CancelCountdown("lobby.cancel_setting", {name});
 		PushRoom();
 	}
@@ -491,9 +502,10 @@ private:
 		}
 		const auto name = LobbyName(m.At("name").IsNil() ? "" : m.At("name").Text());
 		if (name.empty() || room.Find(name) != nullptr || room.Observes(name)) return Refuse(peer, Refusal("name", T("lobby.refuse_name")));
-		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:7255-7261 (TryAddPlayer: with no slot free a human is made an observer)
+		// PARITY: lua.nx2 lua/ui/lobby/lobby.lua:7255-7261 (TryAddPlayer: with no slot free a human is made an observer,
+		// whatever AllowObservers says)
 		const bool full = static_cast<int>(room.players.size()) >= room.max;
-		const bool spectate = m.At("spectate").Truthy() || (full && room.ObserversAllowed() && !room.Frozen());
+		const bool spectate = m.At("spectate").Truthy() || (full && !room.Frozen());
 		if (spectate) {
 			if (const std::string why = room.AddObserver(name); !why.empty()) return Refuse(peer, Refusal("observer", T(why.c_str())));
 		} else {

@@ -448,7 +448,9 @@ bool CBuilder::UpdateReclaim(const Command& fCommand)
 	if (curReclaimee == nullptr || f3SqDist(curReclaimee->pos, pos) >= Square(buildDistance + curReclaimee->buildeeRadius) || !inBuildStance)
 		return false;
 
-	if (fCommand.GetID() == CMD_WAIT) {
+	// KT1 hook: a pause does not hold the reclaim of a unit
+	if (fCommand.GetID() == CMD_WAIT
+	    && !(reclaimingUnit && static_cast<const CBuilderCAI*>(commandAI)->KT1PausedOnUnitReclaim(curReclaimee->id))) {
 		StopBuild();
 		return true;
 	}

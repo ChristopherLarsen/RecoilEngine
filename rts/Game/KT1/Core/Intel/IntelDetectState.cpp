@@ -23,7 +23,7 @@ bool GetCount(Reader& r, size_t& n, size_t each) {
 	return r.Ok() && n <= MOST && r.Fits(n, each);
 }
 
-bool Plain(const UnitRec& u) { return !u.seen && u.ally == -1 && !u.cloak && !u.fake && u.stealth.Plain(); }
+bool Plain(const UnitRec& u) { return !u.seen && u.ally == -1 && !u.cloak && !u.fake; }
 bool Plain(const St& s) { return s.now == ST_NONE && !s.also && !s.set && s.frame == -1 && s.channels == 0; }
 
 // a vector's size, then its entries that differ from a new one, ascending index
@@ -39,7 +39,7 @@ void PutSparse(Writer& w, const std::vector<T>& v, Put put) {
 
 // the index of each entry must rise and be inside the size; an entry written that is a new one's is refused (Save never writes it)
 template <typename T, typename Get>
-bool GetSparse(Reader& r, std::vector<T>& v, size_t each, Get get) {
+bool GetSparse(Reader& r, std::vector<T>& v, size_t each, Get get, bool plainToo = false) {
 	size_t size = 0, n = 0;
 	if (!GetCount(r, size, 0) || !GetCount(r, n, each) || n > size) return false;
 	v.assign(size, T{});
@@ -48,7 +48,7 @@ bool GetSparse(Reader& r, std::vector<T>& v, size_t each, Get get) {
 		const size_t i = r.U32();
 		if (!r.Ok() || i < next || i >= size) return false;
 		get(v[i]);
-		if (!r.Ok() || Plain(v[i])) return false;
+		if (!r.Ok() || (Plain(v[i]) && !plainToo)) return false;
 		next = i + 1;
 	}
 	return r.Ok();
@@ -62,7 +62,7 @@ void Save(const State& s, Writer& w) {
 	w.Bool(s.turns); w.I32(s.turn);
 	PutCount(w, s.defs.size());
 	for (const Def& d : s.defs) { w.Bool(d.floater); w.Bool(d.jam); w.Bool(d.canMove); w.Bool(d.hover); w.Bool(d.layered); w.Bool(d.radarStealth); w.Bool(d.sonarStealth); w.I32(d.reactSteps); }
-	PutSparse(w, s.recs, [&](const UnitRec& u) { w.Bool(u.seen); w.I32(u.ally); w.Bool(u.cloak); w.Bool(u.fake); w.I32(u.stealth.prevOn); w.I32(u.stealth.holdUntil); });
+	PutSparse(w, s.recs, [&](const UnitRec& u) { w.Bool(u.seen); w.I32(u.ally); w.Bool(u.cloak); w.Bool(u.fake); });
 	PutCount(w, s.armies.size());
 	for (const auto& [a, ar] : s.armies) {
 		w.I32(a);
@@ -75,18 +75,18 @@ void Save(const State& s, Writer& w) {
 bool Load(State& s, Reader& r, uint32_t version) {
 	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
 	const bool hasChannels = version > MIN_SAVE_VERSION;   // v4: learn the channels on the next visit, never guess a trail
-	const bool hasStealthWait = version >= 6;              // DESIGN: an older save keeps stealth without the wait
+	const bool hasReact = version >= 6, ownWait = version == 6;   // DESIGN: v6 kept a wait here; it is read and left out
 	State got;
 	got.rules.exact = r.Bool(); got.rules.waterSeesSub = r.Bool(); got.rules.sonarShips = r.Bool(); got.rules.losVerify = r.Bool();
 	got.rules.cell = r.F32(); got.rules.rate = r.I32();
 	got.turns = r.Bool(); got.turn = r.I32();
 	size_t n = 0;
-	if (!GetCount(r, n, DEF_BYTES_V5 + (hasStealthWait ? 4 : 0))) return false;
+	if (!GetCount(r, n, DEF_BYTES_V5 + (hasReact ? 4 : 0))) return false;
 	got.defs.assign(n, Def{});
-	for (Def& d : got.defs) { d.floater = r.Bool(); d.jam = r.Bool(); d.canMove = r.Bool(); d.hover = r.Bool(); d.layered = r.Bool(); d.radarStealth = r.Bool(); d.sonarStealth = r.Bool(); if (hasStealthWait) d.reactSteps = r.I32(); }
-	if (!GetSparse(r, got.recs, REC_BYTES_V5 + (hasStealthWait ? 8 : 0),
+	for (Def& d : got.defs) { d.floater = r.Bool(); d.jam = r.Bool(); d.canMove = r.Bool(); d.hover = r.Bool(); d.layered = r.Bool(); d.radarStealth = r.Bool(); d.sonarStealth = r.Bool(); if (hasReact) d.reactSteps = r.I32(); }
+	if (!GetSparse(r, got.recs, REC_BYTES_V5 + (ownWait ? 8 : 0),
 	               [&](UnitRec& u) { u.seen = r.Bool(); u.ally = r.I32(); u.cloak = r.Bool(); u.fake = r.Bool();
-	                   if (hasStealthWait) { u.stealth.prevOn = r.I32(); u.stealth.holdUntil = r.I32(); } }))
+	                   if (ownWait) { r.I32(); r.I32(); } }, ownWait))
 		return false;
 	if (!GetCount(r, n, ARMY_BYTES)) return false;
 	for (size_t k = 0; k < n; ++k) {

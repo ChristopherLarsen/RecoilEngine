@@ -35,8 +35,8 @@ public:
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
-	uint32_t MinLoadVersion() const override { return Core::IntelCoverage::SAVE_VERSION; } // v3 has no exploration
-	uint32_t SaveVersion() const override { return MinLoadVersion() + Core::IntelCoverage::EXPLORED_SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::IntelCoverage::OLD_SAVE_VERSION; } // v3 has no exploration, v4 has it, v5 has no waits (IN5)
+	uint32_t SaveVersion() const override { return Core::IntelCoverage::SAVE_VERSION + Core::IntelCoverage::EXPLORED_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 

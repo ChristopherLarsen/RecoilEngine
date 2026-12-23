@@ -367,22 +367,24 @@ const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& 
 	// pos.y = POS_Y_UNAVAILABLE (+inf), which would make every distance +inf, so the mover's
 	// own height stands in for it
 	const float py = (self != nullptr && pos.y == MoveTypes::CheckCollisionQuery::POS_Y_UNAVAILABLE)? self->pos.y: pos.y;
-	std::vector<KT1::Core::Move::Cand> cands(q.units->size());
+	// only what may carry a deck is listed: near most units there is none, and nothing is allocated
+	std::vector<KT1::Core::Move::Cand> cands;
+	std::vector<const CUnit*> carriers;
 
-	for (size_t i = 0; i < q.units->size(); ++i) {
-		const CUnit* u = (*q.units)[i];
-		KT1::Core::Move::Cand& c = cands[i];
+	for (const CUnit* u: *q.units) {
+		if (u == self || !u->immobile || u->isDead)
+			continue;
+		carriers.push_back(u);
+		KT1::Core::Move::Cand& c = cands.emplace_back();
 
 		c.dx = u->pos.x - pos.x;
 		c.dy = u->pos.y - py;
 		c.dz = u->pos.z - pos.z;
-		c.mobile = (u == self || !u->immobile);
-		c.dead = u->isDead;
-		c.hasQuads = !c.mobile && !c.dead && !KT1::MusterGate::Deck(u, self).empty();
+		c.hasQuads = !KT1::MusterGate::Deck(u, self).empty();
 	}
 
 	const int pick = KT1::Core::Move::Pick(cands.data(), int(cands.size()));
-	return (pick >= 0)? (*q.units)[pick]: nullptr;
+	return (pick >= 0)? carriers[pick]: nullptr;
 }
 
 bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::CheckCollisionQuery* collider)

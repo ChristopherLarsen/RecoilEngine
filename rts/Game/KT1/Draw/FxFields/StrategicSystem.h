@@ -4,6 +4,7 @@
 #ifndef KT1_STRATEGIC_SYSTEM_H
 #define KT1_STRATEGIC_SYSTEM_H
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -161,6 +162,7 @@ private:
 	KT1::FxDraw::BirthGate births;                   // points into pools
 	std::map<std::string, std::string> alias;        // a textured pool that could not be made: the plain one for its layer
 	std::vector<std::string> texAdd, texSmoke;
+	std::vector<uint8_t> beamDefs;                   // TargetBeamDefs, read at the first draw
 	uint32_t random = 1;
 	float edgeUntil = 0.0f, now = 0.0f;
 	int lastStep = -1;

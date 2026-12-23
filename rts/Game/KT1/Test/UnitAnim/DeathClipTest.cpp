@@ -153,6 +153,16 @@ KT1_CASE("ANM-DEATHCLIP-LOWER", "the engine lowers the hull: each depth is passe
 	KT1_CHECK(Near(DC::Lowered(none, 2.0f), 4.0f));
 }
 
+KT1_CASE("ANM-DEATHCLIP-HULL", "row MO6: a giant killed with its hull below or above the unit falls from there and lands on the same floor") {
+	for (const float shift : {-4.0f, 7.6f}) {   // DESIGN: elmos
+		DC::Fall f;
+		f.depth = 80.0f; f.start = 3.0f; f.seconds = 13.0f; f.shift = shift;
+		KT1_CHECK(Near(DC::Lowered(f, 0.0f), -shift) && Near(DC::Lowered(f, 3.0f), -shift));
+		KT1_CHECK(Near(DC::Lowered(f, 8.0f), 40.0f - 0.5f * shift));
+		KT1_CHECK(Near(DC::Lowered(f, 13.0f), 80.0f));
+	}
+}
+
 KT1_CASE("ANM-DEATHCLIP-HOVER", "a hover killed over water waits, then falls from rest, and is on the floor as its wreck comes") {
 	// PARITY: Unit.lua StartSinking, Sinker_script.lua
 	const float scale = WT::SinkScale(4, 4), depth = 10.0f;

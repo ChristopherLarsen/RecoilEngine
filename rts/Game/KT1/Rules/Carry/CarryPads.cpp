@@ -8,7 +8,9 @@
 
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the pad pieces are sim geometry
@@ -138,6 +140,24 @@ int32_t Carry::FindPad(int32_t a, CY::PadSearch search) const {
 		best.Consider(search, scan, p->id, u->pos.distance2D(p->pos), room);
 	}
 	return best.unit;
+}
+
+// The original's lines "no staging platform" and "platforms busy", for a player's dock order at the moment it is given.
+// PARITY:faf-re CCommandLuaFunctionRegistrations.cpp:2830-2888: every finished platform of the army counts, whatever the aircraft's
+// size; one under water or with orders is busy, a ground pad has room else, a carrier while it has a free place. Automatic docks stay silent.
+void Carry::AnswerDock(int32_t a) const {
+	const CUnit* u = Unit(a);
+	if (u == nullptr || state.padOf.count(a) || state.carrierOf.count(a)) return;
+	CY::PadCensus pads;
+	for (const CUnit* p : unitHandler.GetActiveUnits()) {
+		if (p == u || p->team != u->team || !IsPad(p->id)) continue;
+		pads.Count(CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), true)
+			&& (!IsCarrier(p->id) || FreeSlots(p->id) > 0));
+	}
+	const auto says = pads.Says();
+	if (says == CY::PadCensus::Answer::Room) return;
+	DisplayEvents::Send(Core::Orders::DockAnswer{a, u->team, u->pos.x, u->pos.y, u->pos.z,
+		static_cast<uint8_t>(says == CY::PadCensus::Answer::Busy)});
 }
 
 bool Carry::Needs(int32_t a) const {
@@ -340,6 +360,7 @@ Carry::Allow Carry::AllowOrder(const OrderIn& o) {
 		if (!IsPad(pad) || pad == o.unit || p->team != o.team) return Allow::Refuse;
 		if (state.Of(p->unitDef->id).padSlots && Size(pad, o.unit) > Capacity(pad)) return Allow::Refuse;   // T45: too big for this pad (11-046: the pad's own size first)
 	}
+	if (o.id == CMD_DOCK && o.player) AnswerDock(o.unit);
 	// DS-000257: the cargo's own load order meets the same checks as a Dock or a carrier's load; refused, the unit keeps its orders
 	int32_t recall = -1;   // DESIGN: -1 none
 	if (o.id == CMD_LOAD_ONTO && o.params.size() == 1) {

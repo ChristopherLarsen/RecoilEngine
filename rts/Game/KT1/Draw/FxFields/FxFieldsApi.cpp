@@ -21,6 +21,7 @@ int LShieldStats(lua_State* L) {
 	Set(L, "draws", st.draws);
 	Set(L, "ripples", st.ripples);
 	Set(L, "skipped", st.skipped);
+	Set(L, "thinned", st.thinned);
 	Set(L, "collapses", st.collapses);
 	Set(L, "fades", st.fades);
 	Set(L, "breaker", st.breaker);
@@ -51,7 +52,7 @@ int LShield(lua_State* L) {
 	if (at == Core::DenseIndex::NONE) return 0;
 	const Shield& sh = s->shields.shields[at];
 	int ripples = 0;
-	for (const ShieldHitMark& h: sh.hits) ripples += h.used;
+	for (const ShieldHitMark& h: sh.hits) ripples += h.ripples;
 	lua_newtable(L);
 	LuaPushNamedBool(L, "up", sh.up);
 	LuaPushNamedNumber(L, "frac", sh.fraction);

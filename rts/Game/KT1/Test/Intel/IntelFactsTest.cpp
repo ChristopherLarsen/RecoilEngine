@@ -5,6 +5,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
 
 #include <set>
@@ -219,16 +220,18 @@ KT1_CASE("INTEL-GROWN", "a growing sight goes from 10 to 200 in 19 s while fed, 
 }
 
 KT1_CASE("INTEL-SHORE-SONAR", "a walker's sonar is off ashore, from its finish on, and works a second after it enters the water") {
-	ShoreSonar born;
-	for (int f = 0; f < 300; f += 6) KT1_CHECK(!born.Hears(false, f, 30));   // finished ashore: deaf
-	KT1_CHECK(!born.Hears(true, 300, 30) && !born.Hears(true, 324, 30));    // the first time in: the wait
-	KT1_CHECK(born.Hears(true, 330, 30));
-	ShoreSonar wetBorn;
-	KT1_CHECK(wetBorn.Hears(true, 0, 30));                                  // finished in the water: at once
-	KT1_CHECK(!born.Hears(false, 336, 30) && !born.Hears(false, 600, 30));  // ashore again: off
-	KT1_CHECK(!born.Hears(true, 606, 30) && !born.Hears(true, 630, 30));    // back in: the wait
-	KT1_CHECK(born.Hears(true, 636, 30));
-	KT1_CHECK(!born.Hears(false, 642, 30) && !born.Hears(true, 648, 30));
-	KT1_CHECK(!born.Hears(false, 654, 30) && !born.Hears(true, 684, 30));   // out again during the wait: it starts anew
-	KT1_CHECK(born.Hears(true, 714, 30));
+	using KT1::Core::Intel::UnitWait;
+	const auto hears = [](UnitWait& u, bool wet, int f) { return u.Step(KT1::Core::Intel::Kind::ShoreSonar, true, wet, f, 30); };
+	UnitWait born;
+	for (int f = 0; f < 300; f += 6) KT1_CHECK(!hears(born, false, f));   // finished ashore: deaf
+	KT1_CHECK(!hears(born, true, 300) && !hears(born, true, 324));       // the first time in: the wait
+	KT1_CHECK(hears(born, true, 330));
+	UnitWait wetBorn;
+	KT1_CHECK(hears(wetBorn, true, 0));                                  // finished in the water: at once
+	KT1_CHECK(!hears(born, false, 336) && !hears(born, false, 600));     // ashore again: off
+	KT1_CHECK(!hears(born, true, 606) && !hears(born, true, 630));       // back in: the wait
+	KT1_CHECK(hears(born, true, 636));
+	KT1_CHECK(!hears(born, false, 642) && !hears(born, true, 648));
+	KT1_CHECK(!hears(born, false, 654) && !hears(born, true, 684));      // out again during the wait: it starts anew
+	KT1_CHECK(hears(born, true, 714));
 }

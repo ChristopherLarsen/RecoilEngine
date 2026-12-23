@@ -26,8 +26,8 @@ struct ClipWalk {
 
 // empty without kt1_walk_clips; content_error on a bad file or a missing piece
 ClipWalk ReadClipWalk(const UnitDef& def, const S3DModel& model);
-// one sim frame of the pose
-void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips, KT1::Core::UnitAnim::AraCommander::Gait& gait);
+// one sim frame of the pose. `still`: the unit is moved, it does not walk; the clip fades out
+void StepClipWalk(CUnitScript& script, const CUnit& unit, const ClipWalk& clips, KT1::Core::UnitAnim::AraCommander::Gait& gait, bool still = false);
 
 } // namespace KT1::UnitScripts
 

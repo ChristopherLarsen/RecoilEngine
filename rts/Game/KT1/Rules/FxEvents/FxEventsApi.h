@@ -46,6 +46,9 @@ bool Move(Core::Fx::MoveKind kind, Core::Fx::SizeBucket size, const float3& pos)
 // a charge or torpedo met by a counter-shot at pos, fired from `from` (nullptr: unknown)
 bool Intercept(const float3& pos, const float3* from);
 
+// a shield stopped a shot or a beam's pulse without an explosion: the weapon's own shield set; dir: the flight, any length
+void ShieldStruck(int32_t weaponDef, int32_t owner, const float3& pos, const float3& dir);
+
 // a shot shot down without an explosion: its hit effect's shot-down layers
 void ShotRemoved(int32_t weaponDef, const float3& pos);
 

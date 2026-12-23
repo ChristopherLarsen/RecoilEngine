@@ -5,6 +5,7 @@
 #include "GroundMoveType.h"
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
+#include "Game/KT1/Core/Move/CrossField.h"     // KT1 hook: march cost
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
 #include "Game/KT1/Core/Move/TrafficChecks.h"  // MO3 who steps aside head-on
 #include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
@@ -53,6 +54,11 @@ class CSupComGroundMoveType : public CGroundMoveType
 	CR_DECLARE_DERIVED(CSupComGroundMoveType)
 
 public:
+	/// KT1 march cost: the serial ground loop begins or ends, and a unit's own update in it is done (UpdateCrossing)
+	static void BeginCrossStep(bool on);
+	static void BeginCrossUnit(const CUnit* u);
+	static void CrossUnitDone(const CUnit* u);
+
 	CSupComGroundMoveType(CUnit* owner);
 
 	static bool IsWantedBy(const UnitDef* ud);
@@ -137,6 +143,7 @@ public:
 	void SetFormationPriority(int group, int lead, int order, float distance);
 	bool StayInWaterCapable() const { return stayInWaterCapable; }
 	bool IsDiving() const;
+	bool IsDived() const { return submarine && subOrdered && !IsDiving(); }   ///< fully down, also where a shallow floor ended the dive
 	bool BelowSurface() const;  ///< 03-085/121: includes both dive transitions
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
@@ -183,7 +190,8 @@ protected:
 	void SnapToLayer();                  ///< the land/water snap without the timed transition (03-070)
 	void SyncSubCategory();         ///< KT1 N1: a submarine's surface/underwater category follows its layer
 	bool LayerTransitionActive() const;  ///< a timed layer transition is blending (03-070)
-	void AdjustCornersToWaterLine(bool hover, const CUnit* factory = nullptr);
+	/// lookForDeck false: the caller has just looked and found no raised platform
+	void AdjustCornersToWaterLine(bool hover, const CUnit* factory = nullptr, bool lookForDeck = true);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
 	// the step, bitwise, except the heights, which SupComHeightStamp guards
 	using WaterLineWords = SupComWaterLineWords;
@@ -211,6 +219,11 @@ private:
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	void UpdateCrossing();
+	// KT1 march cost (Core/Move/CrossField.h)
+	static KT1::Core::Move::CrossMover CrossMoverOf(const CUnit* u);
+	static bool CrossFieldReady();
+	void CrossingUnits(const float3& dir, float reach) const;
+	void GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held);
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
 	/// PTH-009-D: aim, or while a structure refuses the unit's steps the way off its corner (Core/Move/TrafficChecks.h OffWallAim)
@@ -532,8 +545,6 @@ private:
 	bool subOrdered = false;     ///< the last dive order: true = submerged, false = surfaced
 	float diveDepth = 0.0f;      ///< elmos below the surface when submerged
 	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction from Down until Top (supcom_sub_speed_mult)
-	bool seabedFollow = false;   ///< seabed-following dive (03-119; customParams supcom_seabed_follow)
-	float seabedDepth = -1.0f;   ///< following depth below the surface (elmos; negative = not following)
 	// 03-070, 03-075: timed layer transition (saved)
 	int layerTransFrames = 0;      ///< supcom_layer_transition_time in frames; 0 = snap
 	float layerChangeOffset = 0.0f;///< supcom_layer_change_offset: the flip point's shift from the water surface (elmos)

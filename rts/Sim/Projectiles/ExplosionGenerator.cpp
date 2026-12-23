@@ -7,6 +7,7 @@
 
 #include "ExplosionGenerator.h"
 #include "Game/KT1/Core/Projectiles/EndKind.h"
+#include "Game/KT1/Core/Projectiles/ParticleRoom.h"
 #include "Game/KT1/Core/Projectiles/WaterHit.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "ExpGenSpawner.h" //!!
@@ -1217,6 +1218,8 @@ bool CCustomExplosionGenerator::Explosion(
 		}
 	}
 
+	static const unsigned int spawnerID = CExpGenSpawnable::GetSpawnableID("CExpGenSpawner");   // KT1 hook
+
 	for (int a = 0; a < spawnInfo.size(); a++) {
 		const ProjectileSpawnInfo& psi = spawnInfo[a];
 
@@ -1237,15 +1240,18 @@ bool CCustomExplosionGenerator::Explosion(
 			continue;
 		}
 
-		// no new projectiles if we're saturated
-		if (projectileHandler.GetParticleSaturation() > 1.0f)
-			break;
+		// KT1 hook: a full screen drops only the new particles that do not fit (Core ParticleRoom.h); stock drew lots from 77% on and ended the hit
+		const int particleLimit = projectileHandler.maxParticles;
+		int room = KT1::Core::Projectiles::ParticleRoom(particleLimit, projectileHandler.GetCurrentParticles());
 
 		const float3 layerPos(pos.x, GroundLayerHeight(psi.atGround, groundHeight, LayerHeight(psi.atSurface, depth, pos.y)), pos.z);
 		const bool fxLog = KT1::FxDraw::LogOn();
 		for (unsigned int c = 0; c < psi.count; c++) {
+			if (!KT1::Core::Projectiles::LayerLetIn(psi.spawnableID == spawnerID, particleLimit, room))
+				break;
 			CExpGenSpawnable* projectile = CExpGenSpawnable::CreateSpawnable(psi.spawnableID);
 			ExecuteExplosionCode(&psi.code[0], damage, (char*) projectile, c, dir);
+			room -= projectile->FitRoom(room);
 			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, layerPos);
 			projectile->SetHitEnd(ChildEnd({struck, cause}));
 			if (psi.atSurface && inWater) projectile->SetWaterSurface(waterLevel);

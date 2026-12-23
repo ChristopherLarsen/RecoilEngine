@@ -61,23 +61,47 @@ bool ShieldRenderer::Init(const ShieldConfig& c) {
 	Kill();
 	patch = c.hit_patch;
 	gl = KT1::FxDraw::MakeFxGl("FxFields.shields", SHIELD_VS, SHIELD_FS, c.max, sizeof(ShieldInstance), Sphere(c.rings, c.sectors), COMPONENTS);
-	return gl != nullptr;
+	if (gl == nullptr) return false;
+	const HitTexel none;
+	glGenBuffers(1, &hitBuffer);
+	glBindBuffer(GL_TEXTURE_BUFFER, hitBuffer);
+	glBufferData(GL_TEXTURE_BUFFER, sizeof(none), &none, GL_STREAM_DRAW);
+	glBindBuffer(GL_TEXTURE_BUFFER, 0);
+	glGenTextures(1, &hitTexture);
+	glBindTexture(GL_TEXTURE_BUFFER, hitTexture);
+	glTexBuffer(GL_TEXTURE_BUFFER, GL_RG32F, hitBuffer);
+	glBindTexture(GL_TEXTURE_BUFFER, 0);
+	return true;
 }
 
-void ShieldRenderer::Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list, const FrameFacts& facts, float now) {
+void ShieldRenderer::Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list, const std::vector<HitTexel>& hits, const FrameFacts& facts, float now) {
 	const int32_t n = static_cast<int32_t>(list.items.size());
 	if (gl == nullptr || n == 0) return;
 	KT1::FxDraw::UploadFx(*gl, list.items.data(), 0, n);
+	if (!hits.empty()) {
+		glBindBuffer(GL_TEXTURE_BUFFER, hitBuffer);
+		glBufferData(GL_TEXTURE_BUFFER, static_cast<GLsizeiptr>(hits.size() * sizeof(HitTexel)), hits.data(), GL_STREAM_DRAW);
+		glBindBuffer(GL_TEXTURE_BUFFER, 0);
+	}
 	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE), DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL),
 		DepthMask(GL_FALSE), Culling(GL_TRUE), CullFace(GL_BACK));   // the outer wall only
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_BUFFER, hitTexture);
 	gl->shader->Enable();
 	Common(*gl->shader, facts.Camera(), now);
 	gl->shader->SetUniform("hitPatch", patch);
+	gl->shader->SetUniform("hitList", 0);
 	KT1::FxDraw::DrawFx(*gl, n);
 	gl->shader->Disable();
+	glBindTexture(GL_TEXTURE_BUFFER, 0);
 }
 
-void ShieldRenderer::Kill() { KT1::FxDraw::KillFxGl(gl); }
+void ShieldRenderer::Kill() {
+	KT1::FxDraw::KillFxGl(gl);
+	if (hitTexture != 0) glDeleteTextures(1, &hitTexture);
+	if (hitBuffer != 0) glDeleteBuffers(1, &hitBuffer);
+	hitTexture = hitBuffer = 0;
+}
 
 CloakRenderer::CloakRenderer() = default;
 CloakRenderer::~CloakRenderer() = default;

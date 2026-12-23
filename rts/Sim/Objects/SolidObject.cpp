@@ -1,6 +1,10 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <cstring>
+#include <utility>
+
 #include "SolidObject.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "SolidObjectDef.h"
 #include "Map/ReadMap.h"
 #include "Map/Ground.h"
@@ -165,6 +169,7 @@ void CSolidObject::Move(const float3& v, bool relative)
 	midPos += dv;
 	aimPos += dv;
 	Kt1Mirror(); // KT1 hook
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 
 	CondUpdatePrevTransform();
 }
@@ -233,6 +238,7 @@ void CSolidObject::UnBlock()
 		return;
 
 	groundBlockingObjectMap.RemoveGroundBlockingObject(this);
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 	assert(!IsBlocking());
 }
 
@@ -253,6 +259,7 @@ void CSolidObject::Block()
 	// only block when `touching` the ground
 	if (FootPrintOnGround()) {
 		groundBlockingObjectMap.AddGroundBlockingObject(this);
+		KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 		assert(IsBlocking());
 	}
 }
@@ -420,6 +427,7 @@ void CSolidObject::SetDirVectorsEuler(const float3& angles)
 	// our system is left-handed, so R(X)R(Y)R(Z) is really T(R(-Z)R(-Y)R(-X))
 	// whenever these angles are retrieved, the handedness is converted again
 	SetDirVectors(matrix.RotateEulerXYZ(angles));
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 	SetHeadingFromDirection();
 	SetFacingFromHeading();
 	UpdateMidAndAimPos();
@@ -446,9 +454,9 @@ void CSolidObject::UpdateDirVectors(bool useGroundNormal, bool useObjectNormal, 
 	UpdateDirVectors(uDir);
 }
 
-void CSolidObject::UpdateDirVectors(const float3& uDir)
+// the front and right vectors of a heading tilted to uDir
+static std::pair<float3, float3> TiltedDirs(short heading, const float3& uDir)
 {
-	RECOIL_DETAILED_TRACY_ZONE;
 	// set initial rotation of the object around updir=UpVector first
 	const float3 fDir = GetVectorFromHeading(heading);
 	const float3 rDir = float3{ -fDir.z, 0.0f, fDir.x };
@@ -459,9 +467,27 @@ void CSolidObject::UpdateDirVectors(const float3& uDir)
 	CQuaternion quat(uDir.z, 0.0f, -uDir.x, 1.0f + uDir.y);
 	quat.ANormalize();
 
-	frontdir = quat * fDir;
-	rightdir = quat * rDir;
+	return {quat * fDir, quat * rDir};
+}
+
+void CSolidObject::UpdateDirVectors(const float3& uDir)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
+	const auto [fDir, rDir] = TiltedDirs(heading, uDir);
+	frontdir = fDir;
+	rightdir = rDir;
 	updir = uDir;
+}
+
+bool CSolidObject::SupComDirVectorsSettled(bool useGroundNormal, bool useObjectNormal, float dirSmoothing) const
+{
+	const float3 uDir = GetWantedUpDir(useGroundNormal, useObjectNormal, dirSmoothing);
+	const auto Same = [](const float3& a, const float3& b) { return std::memcmp(&a, &b, sizeof(float3)) == 0; };
+	if (!Same(updir, uDir))
+		return false;
+	const auto [fDir, rDir] = TiltedDirs(heading, uDir);
+	return Same(frontdir, fDir) && Same(rightdir, rDir);
 }
 
 void CSolidObject::CondUpdatePrevTransform()
@@ -498,6 +524,7 @@ void CSolidObject::ForcedSpin(const float3& zdir)
 	const float3 xdir = (zdir.cross(udir)).Normalize();
 	const float3 ydir = (xdir.cross(zdir)).Normalize();
 
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 	frontdir = zdir;
 	rightdir = xdir;
 	   updir = ydir;
@@ -512,6 +539,7 @@ void CSolidObject::ForcedSpin(const float3& newFrontDir, const float3& newRightD
 	assert(math::fabsf(newFrontDir.SqLength() - 1.0f) <= float3::cmp_eps());
 	assert(math::fabsf(newRightDir.SqLength() - 1.0f) <= float3::cmp_eps());
 
+	KT1::Core::Move::CrowdTouch(id); // KT1 hook: march cost
 	frontdir = newFrontDir;
 	rightdir = newRightDir;
 	   updir = (newRightDir.cross(newFrontDir)).Normalize();

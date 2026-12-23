@@ -283,6 +283,9 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		if (!d.gaugeBars.empty())
 			d.gaugeSpan = model->pieceObjects[d.gaugeBars.back()]->offset.y - model->pieceObjects[d.gaugeBars.front()]->offset.y;
 	}
+	d.hullFloor = std::max(0.0f, Param(cp, "supcom_hull_floor", 0.0f));
+	d.hullDrop = std::max(0.0f, Param(cp, "supcom_hull_drop", 0.0f));
+	d.hullEvery = std::max(1, static_cast<int>(Param(cp, "supcom_hull_period", 0.0f) * GAME_SPEED + 0.5f));
 	d.base = in.P("base");
 	d.nano = d.base;
 	// named pieces by exact name only, so placeholder_* pieces are never chosen or turned (owner)
@@ -762,6 +765,7 @@ void CKT1UnitScript::ReadLayers(const UnitDef& def, const DefReader& in, Definit
 	// customParams clip_transform_s: the seconds it takes in play, where the original's differs from the clip's own length
 	if (const float s = Param(def.customParams, "clip_transform_s", 0.0f); s > 0) set.paces[LC::TRANSFORM] = set.clips[LC::TRANSFORM].seconds / s;
 	if (!set.Has(LC::LAND)) set.drives[LC::TAKE_OFF] = LC::Drive::NONE;
+	if (!set.Has(LC::FOLD)) set.drives[LC::UNFOLD] = LC::Drive::NONE;
 	if (set.Has(LC::WATER) || set.Has(LC::TRANSFORM)) out.unit.transDeg = 0;   // the clip folds the running gear, not the generic pose too
 	// customParams fired_pieces "missile:clamp missile:clamp": what a salvo takes with it, in the order it goes, and what holds each
 	for (size_t i = 0; i < out.weapons.size() && out.carried.empty(); ++i) {

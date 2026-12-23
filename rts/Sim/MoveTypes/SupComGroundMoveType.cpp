@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
+#include "Game/KT1/Core/Move/CrossField.h" // KT1 hook: march cost
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
@@ -16,6 +17,7 @@
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
 #include "Game/KT1/Core/SubDive/DiveState.h"   // KT1 hook: shallow dive end (03-071)
 #include "Game/KT1/Core/Move/UprightSink.h"   // KT1 hook: upright sink (03-076/078)
+#include "Game/KT1/Core/Move/WaterLineReuse.h"   // KT1 hook: units standing on slopes
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "Sim/Units/UnitHandler.h"
@@ -254,8 +256,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(hoverLeanWobbleSpeed),
 	CR_MEMBER(hoverLeanMaxAccel),
 	// save order is append-only: 03-119 seabed members moved here (recheck 03-119 #3)
-	CR_MEMBER(seabedFollow),
-	CR_MEMBER(seabedDepth),
 	// recheck 03-119 #1: appended so the members above keep their saved places
 	CR_MEMBER(liftDepth),
 	// 03-070, 03-075: timed layer transition, appended so the members above keep their saved places
@@ -366,11 +366,11 @@ static bool StructCornerOn() { static const SupComSimSwitch::Switch on{"SupComSt
 static bool IdleNoPushInOn() { static const SupComSimSwitch::Switch on{"SupComIdleNoPushIn", true}; return on; }
 // exact reuse of the footprint water line step (AdjustPosToWaterLine); mod option supcomwaterlinememo, default on
 static bool WaterLineMemoOn() { static const SupComSimSwitch::Switch on{"SupComWaterLineMemo", true}; return on; }
-// per unit id, the last water line step that changed nothing. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
+// per unit id, the last water line step that changed the direction vectors at most. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
 // not saved. An entry left by an earlier unit with the same id is harmless: the step is a function of the words and heights only.
 // Read and written only in the single-threaded ground update (UpdateGround, the skid step).
 namespace {
-	struct WaterLineMemo { SupComWaterLineWords words{}; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false; };   // match: another match has other heights
+	struct WaterLineMemo { SupComWaterLineWords words{}; KT1::Core::Move::WaterLineReuse::Dirs dirs{}; std::uint64_t stamp = 0; unsigned match = 0; bool valid = false; };   // match: another match has other heights
 	std::vector<WaterLineMemo> waterLineMemos;
 }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -600,9 +600,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 		travelHeading = owner->heading;
 	}
 	waterSpeedFactor = std::max(0.01f, CustomParam(ud, "supcom_water_speed_factor", 1.0f));
-	// seabed-following dive (03-119): a following unit with no clearance given rides 0.26 elmos above the floor
-	seabedFollow = (CustomParam(ud, "supcom_seabed_follow", 0.0f) != 0.0f);
-	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", seabedFollow? 0.26f: 0.0f));
+	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", 0.0f));
 	seabedSwitchDepth = std::max(0.0f, CustomParam(ud, "supcom_seabed_switch_depth", 0.0f));
 	// 03-070, 03-075: seconds of blend between the land and water heights (0 = snap) and the flip point's shift (elmos)
 	layerTransFrames = std::max(0, int(CustomParam(ud, "supcom_layer_transition_time", 0.0f) * GAME_SPEED + 0.5f));
@@ -752,6 +750,7 @@ void CSupComGroundMoveType::PushLuaState(lua_State* L) const
 
 void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRadius)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// MOV-020 R3: an advance moves on from a point the unit has (nearly) reached; a new order from elsewhere is no advance
 	// after a coast (the dip already taken at the soft stop) the next order is no second advance
 	wpFromCoast = wpCoast;
@@ -837,6 +836,7 @@ void CSupComGroundMoveType::RouteAhead(std::vector<float3>& points) const
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	// KT1 hook (FRM-006): in a formation move only the leader finds a path
 	if (!followOwn && !yieldInternal && KT1::FormationMoves::FollowsLeader(owner, moveGoalPos)) {
 		StartFollowing(moveGoalPos, moveGoalRadius);
@@ -865,6 +865,7 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 
 void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool cancelRaw)
 {
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 	if (CornerLog())
 		LOG("[SupComStop] f=%d u=%d StopMoving(script %d, hard %d, raw %d) speed %.3f q %d progress %d further %d", gs->frameNum, owner->id, int(callScript), int(hardStop), int(cancelRaw), scSpeed, (owner->commandAI != nullptr)? int(owner->commandAI->commandQue.size()): -1, int(progressState), (owner->commandAI != nullptr)? int(HasFurtherPoint()): -1);
 	const bool wasMoving = (progressState == Active) || wpCoast;
@@ -1135,7 +1136,7 @@ void CSupComGroundMoveType::KeepInsideMap()
 // The box a unit's step is tested with against the ground: its own footprint, but no more than its class's cells, which its path is
 // planned with (PARITY:CUnitMotion.cpp:2777, 2900-2917; parity rows MO5a and MO2a, Core/Move/ShipDepth.h)
 // KT1 crowd step cost, no result changes: 1 give-way distance test on the quad field's copies, 2 remembered gap tests,
-// 4 check each against the plain one and log a difference
+// 4 check each against the plain one and log a difference, 8 the give-way look leaves out who cannot cross (CrossField.h)
 static int CrowdFast()
 {
 	return KT1::Core::Move::matchSpeed.crowdFast;
@@ -3579,10 +3580,7 @@ float CSupComGroundMoveType::SubSpeedFactor() const
 
 void CSupComGroundMoveType::StartDive(bool submerge)
 {
-	// surfacing from a seabed follow starts at the following depth (seabedDepth), not the fixed dive depth; the
-	// proportional frames below then smoothstep that depth to 0 (03-119)
-	const float from = (!submerge && seabedFollow && seabedDepth >= 0.0f)? seabedDepth: CurrentDepth();
-	seabedDepth = -1.0f;
+	const float from = CurrentDepth();
 	liftDepth = -1.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
@@ -3596,7 +3594,6 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	depthStartFrame = gs->frameNum;
 
 	// a reversal part-way takes the matching part of the full time
-	// PARITY:UAS0401_script.lua:134-152 the half map unit a seabed follower sits deeper is its hull's alone and takes no time of its own (row MO6)
 	depthFrames = (diveDepth > 0.0f)? std::min(diveFrames, diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
 }
 
@@ -3970,8 +3967,7 @@ void CSupComGroundMoveType::SnapToLayer()
 
 	if (submarine) {
 		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7).
-		// A seabed-following submarine (03-119), once fully dived (the GetLayerName "sub" test), instead rides
-		// up to half a map unit below its normal dive. Record even a zero depth for smooth surfacing.
+		// A giant's hull that follows the floor is its script's (UnitScript HullFrame): the unit stays (row MO6).
 		const float floor = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
 		// PARITY: CUnitMotion HandleDivingAndSurfacing commits the dive once the floor-limited depth is reached; a
 		// dive over a shallow floor ends there and counts as dived, holding that depth (03-071/081/084)
@@ -3979,12 +3975,8 @@ void CSupComGroundMoveType::SnapToLayer()
 			liftDepth = KT1::Core::SubDive::AvailableDepth(floor, floorClearance);
 			depthFrames = 0.0f;
 		}
-		const bool following = seabedFollow && subOrdered && !IsDiving() && depthTo >= diveDepth;
-		const float height = KT1::Core::SubDive::TargetHeight(floor, following ? -diveDepth : -CurrentDepth(),
-			floorClearance, following ? 0.5f * SQUARE_SIZE : 0.0f);
-		if (following)
-			seabedDepth = -height;
-		else if (subOrdered && !IsDiving() && height > -CurrentDepth())
+		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, 0.0f);
+		if (subOrdered && !IsDiving() && height > -CurrentDepth())
 			liftDepth = std::max(0.0f, -height);
 		owner->Move(UpVector * (height - owner->pos.y), true);
 		return;
@@ -4027,11 +4019,11 @@ void CSupComGroundMoveType::SnapToLayer()
 
 	// Exact reuse (SupComExactVerify.h; perf 2026-12-07): the footprint step below is a function of the words SnapWaterLine
 	// takes (position, direction vectors, mid and aim points and their offsets, contact lift, heading, footprint, sink and hover
-	// settings) and of the synced heights under the footprint. A step that left every word as it was is a fixed point: while
-	// the words are bitwise the same and no height under the footprint changed since (SupComHeightStamp), the step again
-	// changes nothing, so it is not taken. Not on the unit's creation frame (Move copies the transform then). The record is a
+	// settings) and of the synced heights under the footprint. While the words are bitwise the same and no height under the
+	// footprint changed since (SupComHeightStamp), the step again gives what it gave, so it is not taken. Kept are the steps
+	// that changed the direction vectors at most (WaterLineReuse.h); those are written again. Not on the unit's creation frame (Move copies the transform then). The record is a
 	// cache, not saved and free to differ between clients: a unit without one takes the step. supcomexactverify = 1 takes
-	// the step where it would be skipped and checks that nothing changed.
+	// the step where it would be skipped and checks that it gives the same.
 	if (!WaterLineMemoOn() || gs->frameNum == owner->creationFrame) {
 		AdjustCornersToWaterLine(hover);
 		return;
@@ -4054,23 +4046,32 @@ void CSupComGroundMoveType::SnapToLayer()
 	const float3& p0 = owner->pos;
 	// 03-064: a wobble re-roll tick must take the step even at a fixed point, where every word is unchanged: the
 	// memo key has no tick phase, so without this the target would never re-roll while the unit stays put
+	namespace Reuse = KT1::Core::Move::WaterLineReuse;
 	const bool hit = wlMemo.valid && wlMemo.match == SupComMatch::Number() && pre == wlMemo.words
 		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp
 		&& !(hover && hoverLeanWobbleFactor != 0.0f && gs->frameNum % KT1::Core::Move::HoverLean::WOBBLE_REROLL_TICKS == 0);
-	if (hit && !SupComExactVerify::On())
-		return;
-	const std::uint64_t stamp = SupComHeightStamp::Now();
-	AdjustCornersToWaterLine(hover);
-	WaterLineWords post;
-	SnapWaterLine(post, hover);
-	const bool fixed = (pre == post);
-	if (hit) {
-		SupComExactVerify::Check(SupComExactVerify::WATERLINE, fixed, owner->id);
+	if (hit && !SupComExactVerify::On()) {
+		float3 dirs[3];
+		static_assert(sizeof(dirs) == sizeof(wlMemo.dirs));
+		std::memcpy(dirs, wlMemo.dirs.data(), sizeof(dirs));
+		owner->frontdir = dirs[0];
+		owner->rightdir = dirs[1];
+		owner->updir = dirs[2];
 		return;
 	}
-	wlMemo.valid = fixed;
-	if (fixed) {
-		wlMemo.words = post;
+	const std::uint64_t stamp = SupComHeightStamp::Now();
+	AdjustCornersToWaterLine(hover, nullptr, false);
+	WaterLineWords post;
+	SnapWaterLine(post, hover);
+	const bool same = Reuse::OnlyDirsChanged(pre, post);
+	if (hit) {
+		SupComExactVerify::Check(SupComExactVerify::WATERLINE, same && Reuse::DirsOf(post) == wlMemo.dirs, owner->id);
+		return;
+	}
+	wlMemo.valid = same;
+	if (same) {
+		wlMemo.words = pre;
+		wlMemo.dirs = Reuse::DirsOf(post);
 		wlMemo.stamp = stamp;
 		wlMemo.match = SupComMatch::Number();
 	}
@@ -4106,7 +4107,7 @@ void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
 	AdjustCornersToWaterLine(hover, factory);
 }
 
-void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* factory)
+void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* factory, bool lookForDeck)
 {
 	const float3 fDir = GetVectorFromHeading(owner->heading);
 	const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
@@ -4128,7 +4129,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 
 	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
 	// every snap (no saved state); each corner and the centre sample that one deck only
-	const KT1::FactoryDeck deck(factory != nullptr ? factory :
+	const KT1::FactoryDeck deck((factory != nullptr || !lookForDeck) ? factory :
 		CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f), owner);
 
 	float hMean = 0.0f;
@@ -4821,6 +4822,85 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	gqAhead = true;
 }
 
+// The ground step's copy of the quad lists for UpdateCrossing. Built at the first looks of a step that has many, kept while only the
+// units' own updates change anything, so nothing of it is saved
+static KT1::Core::Move::CrossField<CUnit> crossField;
+static std::vector<CUnit*> crossUnits;   // of one look
+static bool crossStep = false;    // inside the serial ground loop
+static bool crossBuilt = false;
+static int crossLooks = 0;
+static int crossBuilds = 0;
+constexpr int CROSS_FEW_LOOKS = 32;   // fewer cost less than a copy
+constexpr int CROSS_MAX_BUILDS = 4;
+
+KT1::Core::Move::CrossMover CSupComGroundMoveType::CrossMoverOf(const CUnit* u)
+{
+	KT1::Core::Move::CrossMover m;
+	m.x = u->pos.x;
+	m.z = u->pos.z;
+	m.r = u->radius;
+	// as GiveWayAmong leaves them out
+	if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
+		return m;
+	const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
+	if (mt == nullptr || mt->progressState != AMoveType::Active || mt->GetMaxSpeed() <= 0.0f)
+		return m;
+	const float3 dir = TravelDirOf(u);
+	m.dirX = dir.x;
+	m.dirZ = dir.z;
+	m.half = mt->HalfSize();
+	// no line to test with: no copy this step
+	if (!KT1::Core::Move::CrossLine(m.dirX, m.dirZ))
+		KT1::Core::Move::crowdOutside++;
+	return m;
+}
+
+void CSupComGroundMoveType::BeginCrossStep(bool on)
+{
+	crossStep = on && (CrowdFast() & 8) != 0;
+	KT1::Core::Move::crowdUnit = crossStep ? KT1::Core::Move::BETWEEN_UNITS : KT1::Core::Move::NO_GROUND_STEP;
+	crossBuilt = false;
+	crossLooks = 0;
+	crossBuilds = 0;
+}
+
+void CSupComGroundMoveType::BeginCrossUnit(const CUnit* u)
+{
+	if (crossStep)
+		KT1::Core::Move::crowdUnit = u->id;
+}
+
+void CSupComGroundMoveType::CrossUnitDone(const CUnit* u)
+{
+	if (crossBuilt && crossField.Fresh() && crossField.Has(u->id))
+		crossField.Set(u->id, CrossMoverOf(u));
+}
+
+bool CSupComGroundMoveType::CrossFieldReady()
+{
+	if (!crossStep || ++crossLooks <= CROSS_FEW_LOOKS)
+		return false;
+	if (crossBuilt && crossField.Fresh())
+		return true;
+	if (crossBuilds >= CROSS_MAX_BUILDS)
+		return false;
+
+	const int quads = quadField.GetNumQuadsX() * quadField.GetNumQuadsZ();
+	crossBuilds++;
+	crossBuilt = true;
+	crossField.Begin(unitHandler.MaxUnits(), quads);
+	for (int i = 0; i < quads; ++i) {
+		for (CUnit* u: quadField.GetQuad(i).units) {
+			if (crossField.Has(u->id))
+				crossField.AddAgain(u->id, u);
+			else
+				crossField.Add(u->id, u, CrossMoverOf(u));
+		}
+		crossField.EndQuad();
+	}
+	return crossField.Fresh();
+}
+
 void CSupComGroundMoveType::UpdateCrossing()
 {
 	// serial (as the gap queue): reads the other movers' headings and whom they give way to
@@ -4836,21 +4916,36 @@ void CSupComGroundMoveType::UpdateCrossing()
 	if (owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetID() == CMD_GUARD)
 		return;
 
-	const float3 pos = owner->pos * XZVector;
 	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
 	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
 
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
+	bool few = false;
 	{
 		KT1::StepCosts::Slice timer(KT1::StepCosts::CrossQuery,KT1::StepCosts::Sample(gs->frameNum,owner->id));
-		if (CrowdFast() & 1)
+		few = KT1::Core::Move::CrossLine(dir.x, dir.z) && CrossFieldReady();
+		if (few)
+			CrossingUnits(dir, reach);
+		else if (CrowdFast() & 1)
 			quadField.GetUnitsExactMirrored(q, owner->pos, reach);
 		else
 			quadField.GetUnitsExact(q, owner->pos, reach, false);
 	}
 
-	if ((CrowdFast() & 5) == 5) {
+	if (few && (CrowdFast() & 4)) {
+		QuadFieldQuery plain;
+		plain.threadOwner = q.threadOwner;
+		quadField.GetUnitsExact(plain, owner->pos, reach, false);
+		GiveWayAmong(*plain.units, dir, held);
+		const int plainTo = std::exchange(crossYieldTo, -1);
+		const float plainCap = std::exchange(crossCap, -1.0f);
+		GiveWayAmong(crossUnits, dir, held);
+		if (plainTo != crossYieldTo || plainCap != crossCap)
+			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH crossing f=%d unit=%d to=%d plain=%d cap=%f plain=%f", gs->frameNum, owner->id, crossYieldTo, plainTo, crossCap, plainCap);
+		return;
+	}
+	if (!few && (CrowdFast() & 5) == 5) {
 		QuadFieldQuery plain;
 		plain.threadOwner = q.threadOwner;
 		quadField.GetUnitsExact(plain, owner->pos, reach, false);
@@ -4858,13 +4953,41 @@ void CSupComGroundMoveType::UpdateCrossing()
 			LOG_L(L_ERROR, "[KT1Crowd] MISMATCH give-way f=%d unit=%d found=%d plain=%d", gs->frameNum, owner->id, int(q.units->size()), int(plain.units->size()));
 	}
 
+	GiveWayAmong(few? crossUnits: *q.units, dir, held);
+}
+
+// into crossUnits: of the units GetUnitsExact(reach) finds, in its order, those that GiveWayAmong may not leave out at once
+void CSupComGroundMoveType::CrossingUnits(const float3& dir, float reach) const
+{
+	const int thread = ThreadPool::GetThreadNum();
+	QuadFieldQuery in;
+	in.threadOwner = thread;
+	quadField.GetQuads(in, owner->pos, reach);
+	const int seen = gs->GetMtTempNum(thread);
+	const KT1::Core::Move::CrossLook look = {owner->pos.x, owner->pos.z, reach, dir.x, dir.z, HalfSize(), CROSS_MAX_COS, CROSS_MARGIN, CROSS_LOOK};
+
+	crossUnits.clear();
+	for (const int i: *in.quads) {
+		crossField.Near(i, look, [&](CUnit* u) {
+			if (u->mtTempNum[thread] == seen)
+				return;
+			u->mtTempNum[thread] = seen;
+			crossUnits.push_back(u);
+		});
+	}
+}
+
+void CSupComGroundMoveType::GiveWayAmong(const std::vector<CUnit*>& units, const float3& dir, int held)
+{
+	const float3 pos = owner->pos * XZVector;
+
 	// Both priority reads are pure. No command, position or priority
 	// field of the owner changes in this serial candidate loop.
 	const bool lazy = (KT1::Core::Move::matchSpeed.pathProbe & 128) != 0;
 	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
 	// built at the first candidate that needs it (below): the same value, the owner is not changed before it
 
-	for (const CUnit* u: *q.units) {
+	for (const CUnit* u: units) {
 		if (u == owner || u->IsUnderWater() != owner->IsUnderWater())
 			continue;
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
@@ -5190,6 +5313,7 @@ void CSupComGroundMoveType::CheckYield()
 		return;
 	}
 	// runs in the serial move type update, so it may start another unit moving
+	KT1::Core::Move::crowdOutside++;
 	if (progressState != Active || scYielding || owner->beingBuilt || owner->GetTransporter() != nullptr) {
 		scYieldFrames = 0;
 		scYieldUnit = -1;

@@ -128,7 +128,9 @@ CB::CommandFacts EngineWorld::Order(CB::UnitId unit) {
 	CB::CommandFacts f;
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr || Own(*u).empty()) return f;
-	const Command& c = Own(*u).front();
+	const CCommandQueue& orders = Own(*u);
+	const bool pause = orders.size() > 1 && orders.front().GetID() == CMD_WAIT && orders.front().GetNumParams() == 0;
+	const Command& c = pause ? orders[1] : orders.front();
 	f.any = true;
 	f.reclaim = c.GetID() == CMD_RECLAIM;
 	f.internal = c.IsInternalOrder();

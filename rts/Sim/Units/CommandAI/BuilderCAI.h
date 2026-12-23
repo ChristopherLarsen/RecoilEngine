@@ -60,6 +60,7 @@ public:
 	KT1::Core::Builders::WorkStep KT1WorkStep(const Command& c, const CUnit* unit, KT1::Core::Builders::WorkOn kind, bool working);   // KT1 hook: OR9b
 	bool HasCurrentBuild() const;
 	bool KT1RunsWhilePaused(const Command& c) const;   // KT1 hook: DS-000202
+	bool KT1PausedOnUnitReclaim(int unitID) const;     // KT1 hook: paused, and the order behind the pause reclaims this unit
 	bool GetCurrentBuildCommandTag(unsigned int& commandTag) const;
 
 public:

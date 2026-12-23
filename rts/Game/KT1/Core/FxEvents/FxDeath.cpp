@@ -195,7 +195,7 @@ uint32_t ActiveStates(const DeathPlan& plan, int32_t damageClass, float healthSh
 	uint32_t on = 0;
 	uint32_t bit = 1;
 	for (const DamageState& state: plan.states[damageClass]) {
-		if (healthShare <= state.fraction)
+		if (healthShare < state.fraction)   // PARITY:faf-re Entity.cpp:3470-3476: the share is floored to quarters, so at a mark it is not under it
 			on |= bit;
 		bit <<= 1;
 	}

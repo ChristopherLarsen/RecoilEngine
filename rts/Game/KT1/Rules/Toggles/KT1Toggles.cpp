@@ -125,7 +125,8 @@ public:
 	}
 
 	static TogglesRule* Find() {
-		Rule* r = Registry::Get().Find(NAME);
+		static constinit Registry::Kept kept{NAME};
+		Rule* r = kept.Get();
 		return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<TogglesRule*>(r) : nullptr;
 	}
 

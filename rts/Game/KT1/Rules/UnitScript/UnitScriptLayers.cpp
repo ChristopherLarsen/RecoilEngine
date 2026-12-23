@@ -58,6 +58,14 @@ bool CKT1UnitScript::Striding() const {
 	return math::fabs(U.vs) > SPEED || math::fabs(U.turn) > TURN;
 }
 
+bool CKT1UnitScript::Folds() const { return definition->hasLayers && definition->layers.Has(LC::FOLD); }
+
+bool CKT1UnitScript::Stowed() const {
+	if (!Folds()) return false;
+	const std::vector<LC::Layer>& layers = state->layers.layers;
+	return unit->GetTransporter() != nullptr || (!layers.empty() && (layers[LC::FOLD].time > 0.0f || layers[LC::UNFOLD].time > 0.0f));
+}
+
 bool CKT1UnitScript::LayerDown() const {
 	if (state->layers.bay) return true;   // the cargo doors are this clip's
 	const float agl = unit->pos.y - CGround::GetHeightAboveWater(unit->pos.x, unit->pos.z);
@@ -84,6 +92,8 @@ bool CKT1UnitScript::LayerWants(int role) const {
 			}
 			return Operating(unit);
 		case LC::WATER: return built && unit->GetTransporter() == nullptr && CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
+		// PARITY: Unit.lua OnStartTransportBeamUp: a KT1 transport takes its cargo when the rise begins (Carry::Board), not at its end
+		case LC::FOLD: return built && unit->GetTransporter() != nullptr;
 		case LC::TRANSFORM: return built && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f;   // ashore
 		case LC::FINISH_LAND: {   // until the product is off the pad or the next one is begun
 			const CUnit* out = state->layers.leaving >= 0 ? unitHandler.GetUnit(state->layers.leaving) : nullptr;
@@ -105,13 +115,15 @@ void CKT1UnitScript::LayerStart() {
 		LC::Layer& l = layers[role];
 		const float end = set.clips[role].seconds;
 		if (set.drives[role] == LC::Drive::LOOP) continue;
-		if (role == LC::RELOAD || role == LC::SURFACE || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND) l.posed = true;
+		if (role == LC::RELOAD || role == LC::SURFACE || role == LC::UPGRADE || role == LC::TAKE_OFF || role == LC::FINISH_LAND || role == LC::FOLD || role == LC::UNFOLD) l.posed = true;
 		if (role == LC::RELOAD) l.time = end;
 		else if (role == LC::SURFACE) l.time = unit->beingBuilt ? 0.0f : end;   // PARITY: Unit.lua OnStopBeingBuilt plays it from its first pose
 		else if (set.drives[role] == LC::Drive::BUILT) l.time = unit->beingBuilt ? LC::BuiltTime(unit->buildProgress, end) : end;
 		else if (role == LC::LAND) l.time = LayerDown() ? end : 0.0f;
 		else if (role != LC::UPGRADE && LayerWants(role)) l.time = end;
 	}
+	state->layers.folds = layers[LC::FOLD].time > 0.0f;
+	state->layers.foldWait = 0.0f;
 }
 
 void CKT1UnitScript::LayerFrame() {
@@ -172,6 +184,27 @@ void CKT1UnitScript::LayerFrame() {
 		LayerPose(role, land.time != before || up.time != upBefore);
 	}
 	ReloadStep();
+	if (set.Has(LC::FOLD)) FoldStep();
+}
+
+// The cargo folds, stays folded, and unfolds once it is down. Last of the layers: while it holds the pieces they are nobody else's.
+// Without an Unfold clip it is open at once (LayerClips.h, CargoStep).
+void CKT1UnitScript::FoldStep() {
+	const LC::Set& set = definition->layers;
+	LC::State& L = state->layers;
+	LC::Layer& fold = L.layers[LC::FOLD];
+	LC::Layer& unfold = L.layers[LC::UNFOLD];
+	const float before = fold.time, unfoldBefore = unfold.time;
+	const float unfoldS = set.Has(LC::UNFOLD) ? set.clips[LC::UNFOLD].seconds : 0.0f;
+	L.folds = LC::FoldTurns(L.folds, L.foldWait, STEP, LayerWants(LC::FOLD));
+	const LC::Gear g = LC::CargoStep({before, unfoldBefore, unfoldBefore > 0.0f}, set.clips[LC::FOLD].seconds, unfoldS, STEP, L.folds);
+	fold.time = g.land;
+	unfold.time = g.takeOff;
+	const bool away = fold.time > 0.0f || unfold.time > 0.0f, moved = fold.time != before || unfold.time != unfoldBefore;
+	if (away) for (int role = 0; role < LC::FOLD; ++role) L.layers[role].live = false;   // they fade in from the fold's pose afterwards
+	L.layers[g.rising ? LC::FOLD : LC::UNFOLD].live = false;
+	LayerPose(g.rising ? LC::UNFOLD : LC::FOLD, away || moved);
+	if (moved && !away) state->clip.posed = false;   // open again: the unit's main clip has its pieces back
 }
 
 float CKT1UnitScript::LayerBase(int role, const CP::Track& t) const {
