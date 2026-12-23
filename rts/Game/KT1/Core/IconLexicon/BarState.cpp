@@ -47,10 +47,14 @@ struct Row {
 // PARITY:BAR-ROW rows two and three: shield, then fuel or work; without a shield the larger of fuel and work.
 // An empty tank on the lit half of its blink is a full warning row. A row is drawn only above 0, and the third only
 // after the second.
+// PARITY:BAR-VIS (UI5c) only the units of the army in focus are drawn directly (faf-re unit/core/Unit.cpp:14277-14283); an ally's
+// or an enemy's bar is its recon copy's, which is never given a shield, fuel or work value (sim/ReconBlip.cpp:985-1016,
+// 1318-1360): its health alone. A structure ghost keeps its frozen build fraction.
 int ExtraRows(const BarConfig& c, const BarUnitFacts& u, Row (&rows)[MAX_ROWS - 1]) {
+	if (!u.mine && !(u.ghostBuild > 0.0f)) return 0;
 	const float fuel = u.hasFuel ? u.fuel : -1.0f;   // the original's no-fuel-lane sentinel
-	float work = u.allied ? std::max(0.0f, u.work) : std::max(0.0f, u.ghostBuild);   // PARITY: a ghost's frozen build fraction
-	if (u.allied && u.work < 0.0f && u.reloading) work = Clamp01(u.reload);   // PARITY:06-018
+	float work = std::max(0.0f, u.mine ? u.work : u.ghostBuild);   // PARITY: a ghost's frozen build fraction
+	if (u.mine && u.work < 0.0f && u.reloading) work = Clamp01(u.reload);   // PARITY:06-018
 	const bool warn = u.hasFuel && !(fuel > 0.0f) && u.fuelFlash;
 	const float shield = (u.hasShield && u.shieldUp) ? u.shield : 0.0f;
 	Row second, third;
@@ -152,7 +156,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	const HealthBand b = BandOf(c, f);
 	fill(0, f, HealthColour(c, o, b));
 	for (int r = 0; r < extra; ++r) fill(r + 1, rows[r].fraction, rows[r].colour);
-	if (u.hasFuel) s.fuels += 1;
+	if (u.mine && u.hasFuel) s.fuels += 1;
 	const float rowBottom = top - H;
 	if (o.paletteChosen && b == HealthBand::Critical)   // REQ UI-GAP-002 v4 R7: a marker besides the hue
 		Rect(s, left - c.critical_mark[0], rowBottom, left - c.critical_mark[1], top, HealthColour(c, o, b), a);
