@@ -19,6 +19,7 @@
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -228,6 +229,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	s.rate = e.rate;
 	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'
 	s.approachRange = approach;
+	SiloApi::Upgraded(id);   // CMD-008 v6: after the weapons are gated and the build rate is set
 	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f, approach});
 	if (s.carrier) SetUpgrades(id, s.other ? state.DroneUpgrades(s) : e.drones);
 	std::vector<std::string> on;
@@ -682,6 +684,9 @@ void Abilities::AurasFrame(int32_t f) {
 			// PARITY:XSL0001_unit.bp:285,471 UnitCategory: units built by a factory, a gate or an engineer, so no commander and no
 			// energy being
 			if (DefParams::Is(*u->unitDef, "command_unit", "1") || DefParams::Is(*u->unitDef, "mch_no_gift", "1")) continue;
+			// nor a drone (UEA0001, UEA0003, XEA3204 have none of those categories)
+			if (DefParams::Is(*u->unitDef, "spc_eng_drone", "1") || DefParams::Text(*u->unitDef, "parity_code").starts_with("T0-AIR-POD-")
+				|| DefParams::Text(*u->unitDef, "parity_code").starts_with("T3-AIR-DRONE-")) continue;
 			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
 			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
 			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "icon_cmd", "support"));   // PARITY:Blueprints.lua:883-886 a deputy is SUBCOMMANDER
