@@ -45,6 +45,11 @@ bool MayFlip(uint32_t runtime, Cap cap, bool carried);   // allowed and not carr
 
 uint32_t Set(uint32_t bits, Cap cap, bool on);    // the script bit itself
 uint32_t Flip(uint32_t bits, Cap cap);
+// N45: beside the caps in the saved bits: the weapon mode was changed at least once, there and back too. Stays set
+constexpr uint32_t MODE_WAS_SET = 1u << 16;
+constexpr uint32_t NoteMode(uint32_t before, uint32_t after) {
+	return after | (before & MODE_WAS_SET) | (((before ^ after) & static_cast<uint32_t>(Cap::Weapon)) != 0 ? MODE_WAS_SET : 0u);
+}
 uint32_t AddCap(uint32_t runtime, Cap cap);
 uint32_t RemoveCap(uint32_t runtime, Cap cap);
 uint32_t RestoreCaps(uint32_t blueprint);

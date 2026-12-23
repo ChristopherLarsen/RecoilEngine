@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Cargo/DropSearch.h"
 #include "Game/KT1/Core/Orders/ReachFor.h" // KT1 hook: hover range by target layer (DS-000083)
+#include "Game/KT1/Rules/Orders/AttackReach.h" // KT1 hook: N45 the weapon that sets where an attack stops
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: a failed move gets no waypoint step (PTH-002 R11)
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Core/Carry/Attachment.h"
@@ -95,29 +96,27 @@ static constexpr float KT1_CLOSE_IN_MARGIN = 0.0f;
 // (the original stops at max range; braking only once the weapon reached left it about 2 map units inside: L17723)
 static constexpr float KT1_STOP_REACH = 0.99f;
 
-// KT1 hook: CMB-004 v6 K: the reach an attack order closes to; the special shot's range counts only for its own order
-static float KT1AttackReach(const CUnit* owner, bool manualOrder) {
-	return KT1::Core::Orders::AttackReach(owner->weapons, owner->maxRange, manualOrder,
-		[](const CWeapon* w) { return w->weaponDef->manualfire; }, [](const CWeapon* w) { return w->range; });
-}
+// KT1 hook: N45: the weapon that sets where an attack order stops, and its reach
+using KT1::Orders::AttackWeaponOf;
+using KT1::Orders::AttackReachOf;
 
 // MOV-PAR M-14: the ground close-in goal on the line from the attacker to the target, at the reach less the margin (never nearer
 // the target than its edge, as before for short weapons)
 // MOV-PAR M-14 with ORD-003 v3 (F: an attack-move tank stops within the stopping band of its first target): a ground attacker
 // stops at this share of its reach, but never farther out than the Orders stopping distance where one is set (elmos)
-static float KT1GroundStopAt(const CUnit* owner, float share, bool manualOrder) {
+static float KT1GroundStopAt(const CUnit* owner, const CUnit* target, float share, bool manualOrder) {
 	const float stop = KT1::Orders::AttackStopDistance(KT1::Doors::Now());
-	const float reach = KT1AttackReach(owner, manualOrder) * share;
+	const float reach = AttackReachOf(owner, target, manualOrder) * share;
 	if (stop <= 0.0f) return reach;
 	// 11-130: a torpedo approach past the global stop (60.5 mu) is not clamped back to that stop; the Api gives it only where the torpedo governs
 	const float approach = KT1::AbilitiesApi::ApproachRangeOf(KT1::Doors::Now(), owner->id);
 	return (approach > stop) ? std::max(reach, approach * share) : std::min(reach, stop);
 }
 
-static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float edgeDist, bool manualOrder) {
+static float3 KT1CloseInGoal(const CUnit* owner, const CUnit* target, const float3& targetPos, float edgeDist, bool manualOrder) {
 	float3 norm = targetPos - owner->pos;
 	norm.Normalize2D();
-	const float reach = std::max(edgeDist, KT1GroundStopAt(owner, KT1_ATTACK_REACH, manualOrder) - KT1_CLOSE_IN_MARGIN);
+	const float reach = std::max(edgeDist, KT1GroundStopAt(owner, target, KT1_ATTACK_REACH, manualOrder) - KT1_CLOSE_IN_MARGIN);
 	return targetPos - norm * reach;
 }
 
@@ -945,7 +944,7 @@ void CMobileCAI::ExecuteStop(Command& c)
 
 // KT1 hook: ORD-003 v3 R13, R16, R18: the stopping distance of a player's attack order on a unit for a ground unit, elmos;
 // 0 for the stock approach (an aircraft, an internal or temporary order, or system Orders off)
-static float KT1AttackStop(const CUnit* owner, const Command& c, bool tempOrder)
+static float KT1AttackStop(const CUnit* owner, const CUnit* target, const Command& c, bool tempOrder)
 {
 	if (owner->unitDef->canfly || tempOrder || c.IsInternalOrder())
 		return 0.0f;
@@ -955,7 +954,7 @@ static float KT1AttackStop(const CUnit* owner, const Command& c, bool tempOrder)
 	const float approach = KT1::AbilitiesApi::ApproachRangeOf(KT1::Doors::Now(), owner->id);
 	if (approach > stop) return 0.0f;
 	// recheck 04-010: the stop never exceeds the unit's own reach (PARITY: the original stops once the target is in weapon range)
-	const float reach = KT1AttackReach(owner, c.GetID() == CMD_MANUALFIRE);
+	const float reach = AttackReachOf(owner, target, c.GetID() == CMD_MANUALFIRE);
 	return (reach > 0.0f) ? std::min(stop, reach) : stop;
 }
 
@@ -995,7 +994,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 
 	const short targetHeading = GetHeadingFromVector(-targetMidPosVec.x, -targetMidPosVec.z);
 	// ORD-003 v3 R13: the stopping distance of a player's attack order on a unit by a ground unit; 0: M-14 governs
-	const float kt1Ring = KT1AttackStop(owner, c, tempOrder);
+	const float kt1Ring = KT1AttackStop(owner, orderTarget, c, tempOrder);
 
 	// MOV-PAR M-14: inside a weapon's minimum range, back off until it can fire (not on hold position, not an idle unit's own attack)
 	if (float3 kt1Goal; !KT1IdleAttack(tempOrder, commandQue) && KT1BackOffGoal(owner, targetMidPosVec, orderTgtInfo, kt1Goal)) {
@@ -1007,7 +1006,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// MOV-PAR M-14: closing on a still target, a ground unit brakes in time to stop at about max range
 	if (const auto* gmt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType); gmt != nullptr && kt1Ring <= 0.0f && owner->moveState != MOVESTATE_HOLDPOS
 	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < 0.01f && owner->speed.w > 0.01f) {
-		const float stopAt = KT1GroundStopAt(owner, KT1_STOP_REACH, orderTgtInfo.isManualFire);
+		const float stopAt = KT1GroundStopAt(owner, orderTarget, KT1_STOP_REACH, orderTgtInfo.isManualFire);
 		// this runs once a slow update: look one update of travel ahead, or the stop falls up to that much inside (L17729)
 		const float nextTravel = owner->speed.w * UNIT_SLOWUPDATE_RATE;
 		if (targetMidPosDist2D > stopAt * 0.9f && targetMidPosDist2D - gmt->BrakingDistance() - nextTravel <= stopAt) {
@@ -1019,21 +1018,43 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 
 	assert(c.GetID() != CMD_MANUALFIRE || (!owner->weapons.empty() && owner->unitDef->canManualFire));
 
+	// KT1 hook: N45, the unit stops for the weapon that sets the reach; the others in use fire on the way
+	const CWeapon* const kt1Setter = AttackWeaponOf(owner, orderTarget, orderTgtInfo.isManualFire);
+	const float kt1Reach = AttackReachOf(owner, orderTarget, orderTgtInfo.isManualFire);
+	const bool kt1MayMove = owner->moveState != MOVESTATE_HOLDPOS && !KT1IdleAttack(tempOrder, commandQue);
+
 	for (CWeapon* w: owner->weapons) {
 		if (c.GetID() == CMD_MANUALFIRE && !w->weaponDef->manualfire)
 			continue;
+		if (w->kt1Off || !w->Kt1ModeOn()) {   // it never fires; as the setter it only holds the unit at its reach
+			tryTargetRotate |= (w == kt1Setter && targetMidPosDist2D <= kt1Reach);
+			if (tryTargetRotate && rotateWeapon == nullptr) rotateWeapon = w;
+			continue;
+		}
 
-		tryTargetRotate = w->TryTargetRotate(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
+		const bool has = w->TryTargetRotate(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
 
-		edgeFactor = math::fabs(w->weaponDef->targetBorder);
+		if (rotateWeapon == nullptr)
+			edgeFactor = math::fabs(w->weaponDef->targetBorder);
 
-		if (tryTargetRotate) {
-			rotateWeapon = w;
-			break;
+		if (has) {
+			if (rotateWeapon == nullptr || w == kt1Setter)
+				rotateWeapon = w;
+			// (its own test, not the plain distance, which the target's size and height go into; attack_reach is a distance)
+			const bool setterHas = (w == kt1Setter && (kt1Reach >= w->range || targetMidPosDist2D <= kt1Reach));
+			if (KT1::Core::Orders::StopsToFire(setterHas, true, kt1Setter != nullptr, kt1MayMove)) {
+				tryTargetRotate = true;
+				rotateWeapon = w;
+				edgeFactor = math::fabs(w->weaponDef->targetBorder);
+				break;
+			}
+			continue;
 		}
 
 		tryOwnerRotation |= w->WantOwnerRotation();
 	}
+	if (!tryTargetRotate && rotateWeapon != nullptr)
+		owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
 
 	// if w->AttackUnit() returned true then we are already
 	// in range with our biggest (?) weapon, so stop moving
@@ -1049,7 +1070,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 			// (ORD-003 v3 R18: a player's order on the stop ring keeps the stock lead; its ring test re-aims it)
 			SetGoal((kt1Ring > 0.0f)? (owner->pos + (orderTarget->speed * 80)): orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
 		} else if (canChaseTarget && kt1Ring <= 0.0f && !owner->unitDef->canfly && owner->moveType->progressState == AMoveType::Active
-		        && KT1CloseInGoal(owner, targetErrPos, 0.0f, orderTgtInfo.isManualFire).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
+		        && KT1CloseInGoal(owner, orderTarget, targetErrPos, 0.0f, orderTgtInfo.isManualFire).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
 		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(0.49f * SQUARE_SIZE)) {
 			// MOV-PAR M-14: in reach but short of the close-in goal: keep going, so the arrival brakes it at about max range
 		} else {
@@ -1074,11 +1095,9 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		return;
 	}
 
-	// KT1 DS-000083: a hovering aircraft stops by the weapons that can take the target on its layer now, so a gunship whose
-	// lasers outrange its torpedoes comes on to torpedo range of a dived submarine
-	const float closeReach = !owner->unitDef->IsHoveringAirUnit()? KT1AttackReach(owner, orderTgtInfo.isManualFire):
-		KT1::Core::Orders::ReachFor(owner->weapons, owner->maxRange,
-			[&](const CWeapon* w) { return w->CanTargetLayer(orderTarget); }, [](const CWeapon* w) { return w->range; });
+	// KT1 DS-000083: a unit stops by a weapon that can take the target on its layer now, so a gunship whose lasers outrange its
+	// torpedoes comes on to torpedo range of a dived submarine
+	const float closeReach = kt1Reach;
 
 	// target is probably close enough
 	if (targetMidPosDist2D < (closeReach * ((kt1Ring > 0.0f)? 0.9f: KT1_ATTACK_REACH))) {
@@ -1127,7 +1146,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		closeGoal = targetErrPos - (targetErrPos - owner->pos).Normalize() * edgeDist;
 		goalStale = (targetGoalDist > targetPosDist);
 	} else {
-		closeGoal = KT1CloseInGoal(owner, targetErrPos, edgeDist, orderTgtInfo.isManualFire);
+		closeGoal = KT1CloseInGoal(owner, orderTarget, targetErrPos, edgeDist, orderTgtInfo.isManualFire);
 		goalStale = (closeGoal.SqDistance2D(owner->moveType->goalPos) > targetPosDist);
 	}
 
@@ -1194,13 +1213,23 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		return;
 	}
 
+	// KT1 hook: N45, as for a unit: the first weapon that can fire at the ground sets where the attacker stops
+	const CWeapon* const kt1Setter = KT1GroundWeapon(attackPos);
+	const float kt1Reach = (kt1Setter != nullptr) ? kt1Setter->range : owner->maxRange;
+
 	for (CWeapon* w: owner->weapons) {
+		if (w->kt1Off || !w->Kt1ModeOn())
+			continue;
 		// NOTE:
 		//   we call TryTargetHeading which is less restrictive than TryTarget
 		//   (eg. the former succeeds even if the unit has not already aligned
 		//   itself with <attackVec>)
 		if (!w->TryTargetHeading(attackHeading, attackTgtInfo))
 			continue;
+		if (kt1Setter != nullptr && w != kt1Setter && owner->moveState != MOVESTATE_HOLDPOS) {
+			owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
+			continue;
+		}
 
 		if (owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false)) {
 			StopMoveAndKeepPointing(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
@@ -1217,7 +1246,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		owner->moveType->KeepPointingTo(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
 	}
 
-	if (attackVec.SqLength2D() >= Square(owner->maxRange * KT1_ATTACK_REACH))
+	if (attackVec.SqLength2D() >= Square(kt1Reach * KT1_ATTACK_REACH))
 		return;
 
 	owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
@@ -1286,7 +1315,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 
 				// FIXME: don't call SetGoal() if target is already in range of some weapon?
 				// KT1 hook: ORD-003 v3 R13, a ground unit ordered onto a unit heads for the stopping distance, not the target's edge
-				const float kt1Stop = KT1AttackStop(owner, c, tempOrder);
+				const float kt1Stop = KT1AttackStop(owner, targetUnit, c, tempOrder);
 				SetGoal(tgtErrPos - tgtPosDir * std::max(kt1Stop, CalcTargetRadius(targetUnit, targetUnit->radius, 1.0f)), owner->pos);
 				SetOrderTarget(targetUnit);
 				owner->AttackUnit(targetUnit, !c.IsInternalOrder(), c.GetID() == CMD_MANUALFIRE);

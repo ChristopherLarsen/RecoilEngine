@@ -1970,7 +1970,7 @@ const CWeapon* CCommandAI::KT1GroundWeapon(const float3& point) const
 {
 	const SWeaponTarget target(point, true);
 	for (const CWeapon* w: owner->weapons) {
-		if (!w->weaponDef->manualfire && w->TestTarget(point, target))
+		if (!w->weaponDef->manualfire && w->Kt1ModeOn() && w->TestTarget(point, target))
 			return w;
 	}
 	return nullptr;

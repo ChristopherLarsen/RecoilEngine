@@ -11,6 +11,7 @@
 #define KT1_CORE_UNITSCRIPT_AIMREST_H
 
 #include <algorithm>
+#include <cstddef>
 
 namespace KT1::Core::UnitScript {
 
@@ -35,6 +36,20 @@ inline AimRestStep AimRestTick(int f, int& aimFrame, bool rested, int restDelay,
 // scan_interval) when it has one, else the unit-wide fallback. The engine asks a gun that holds its target again only every
 // reaimFrames (CWeapon::reaimTime): a shorter interval would turn the gun home between two asks and back at the next one.
 inline int RestDelayFor(int weaponSteps, int fallback, int reaimFrames = 0) { return std::max(weaponSteps > 0 ? weaponSteps : fallback, reaimFrames); }
+
+// N45: whether another weapon on the same mount (one turret or barrel piece) still aims, its last aim within its own rest delay. The
+// mount is that one's then: a gun switched off beside it (T3-LAND-ASSAULT-Z's two modes) must not turn it home.
+// delayOf(w): the steps of RestDelayFor for that weapon
+template<class Weapons, class DelayOf>
+bool MountInUse(const Weapons& weapons, size_t self, int f, DelayOf&& delayOf) {
+	const auto& me = weapons[self];
+	for (size_t i = 0; i < weapons.size(); ++i) {
+		const auto& w = weapons[i];
+		const bool shared = (me.turret >= 0 && w.turret == me.turret) || (me.barrel >= 0 && w.barrel == me.barrel);
+		if (i != self && shared && w.aimFrame > AIM_NEVER && f - w.aimFrame <= delayOf(w)) return true;
+	}
+	return false;
+}
 
 } // namespace KT1::Core::UnitScript
 
