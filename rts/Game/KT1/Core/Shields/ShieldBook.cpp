@@ -192,7 +192,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			const bool bubble = state.defs[hit.s->def].kind == Kind::Bubble;
 			Stopped out{pro, bubble && w->area, {hit.p[0], hit.p[1], hit.p[2]}};
 			float direct = w->OnShield();
-			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches: no spill (R8)
+			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches; each spills (BlastAbsorb)
 				ToSurface(state, *hit.s, world, out.p);
 				byShooter[{p.weapon, p.attacker}] = NewBlast(state, BlastKey{BlastKey::Projectile, pro, 0, 0}, out.p, w->radius,
 					w->Blast(), w->dtype, p.ally, p.attacker, step, world, p.weapon);

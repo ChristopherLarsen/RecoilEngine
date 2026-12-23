@@ -234,7 +234,7 @@ KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, ar
 	KT1_CHECK((w.deleted == std::vector<int32_t>{10, 13}));
 }
 
-KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast without spill, a unit under it is sheltered, one outside is hit") {
+KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast and spills it (lua/shield.lua:637-663), a unit under it is sheltered, one outside is hit") {
 	ShieldState s = Make();
 	s.defs[BUBBLE].spill = 0.5f;
 	ShieldBook b = Book();
@@ -250,7 +250,7 @@ KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts a
 	w.shots[10].x = 40;
 	b.Crossing(s, 1, w, w);
 	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && w.bursts.count(10) == 1 && w.bursts[10] >= 100 && w.bursts[10] < 101);
-	KT1_CHECK(s.Find(5)->health == 900 && s.Find(9)->health == 1000);
+	KT1_CHECK(s.Find(5)->health == 900 && s.Find(9)->health == 950);   // 0.5 of 100
 	bool stopped = false;
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
 	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 100.0f);

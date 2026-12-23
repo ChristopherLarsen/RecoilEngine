@@ -238,19 +238,22 @@ void Collapse(ShieldState& state, Shield& s, int32_t step) {   // CMB-009 R3, R4
 	s.collapsed = true;
 }
 
+namespace {
+// CMB-010 R6: a spill from this attacker taken earlier in this step is given back when the attacker's own hit comes
+void GiveBackSpill(ShieldState& state, Shield& s, int32_t attacker, int32_t step) {
+	const ByAttacker* sp = FindBy(s.spillBy, attacker);
+	if (sp == nullptr || sp->step != step) return;
+	s.health = std::min(state.defs[s.def].max, s.health + sp->take);
+	EraseBy(s.spillBy, attacker);
+}
+} // namespace
+
 AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
 		int32_t attacker, ShieldWorld& world, const float* point, int32_t weapon) {
 	AbsorbResult r;
 	if (!s.up) { r.passed = amount; return r; }
 	const ShieldDef& d = state.defs[s.def];
-	// CMB-010 R6: a spill from this attacker taken earlier in this step is given back
-	if (direct) {
-		const ByAttacker* sp = FindBy(s.spillBy, attacker);
-		if (sp != nullptr && sp->step == step) {
-			s.health = std::min(d.max, s.health + sp->take);
-			EraseBy(s.spillBy, attacker);
-		}
-	}
+	if (direct) GiveBackSpill(state, s, attacker, step);
 	const float m = Mult(d, dtype, world);
 	r.take = amount * m;
 	r.lost = std::min(s.health, r.take);
@@ -354,6 +357,10 @@ void OverlapPairs(ShieldState& state, Blast& b, ShieldWorld& world) {
 
 void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world) {
 	OverlapPairs(state, b, world);
+	// PARITY: every bubble an area damage reaches from outside takes it as a hit of its own (moho/sim/CDamage.cpp:627-692, 894-908), and
+	// each of them passes its share on (lua/shield.lua:511-521, 637-663), but not to one the same attacker hits in this tick (:566-575)
+	std::vector<std::pair<int32_t, float>> spills;
+	const bool spilling = b.attacker != NONE;   // :642, only what a unit did
 	for (size_t k = 0; k < state.shields.size(); ++k) {
 		Shield& s = state.shields[k];
 		const ShieldDef& d = state.defs[s.def];
@@ -365,14 +372,25 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 		const float dist = Dist3(c, b.x, b.y, b.z);
 		if (!(dist < d.radius + b.r)) continue;
 		const float burst[3] = {b.x, b.y, b.z};
+		const bool hit = spilling && dist >= d.radius;
+		if (hit) GiveBackSpill(state, s, b.attacker, step);
 		const AbsorbResult r = Absorb(state, s, b.AmountOn(d), b.dtype, step, false, b.attacker, world, burst, b.weapon);
 		b.SetGot(s.unit, r.lost);
+		if (hit) {
+			SetBy(s.directBy, b.attacker, step).step = step;
+			const float amount = b.dtype == "overcharge" ? b.AmountOn(d) : r.lost;   // :543-550, 648
+			constexpr float LEAST = 1;                                               // :644
+			if (amount > LEAST) spills.push_back({s.unit, amount});
+		}
 		b.hasOutside = true;
 		auto at = std::lower_bound(b.outside.begin(), b.outside.end(), s.unit,
 			[](const std::pair<int32_t, bool>& o, int32_t u) { return o.first < u; });
 		if (at != b.outside.end() && at->first == s.unit) at->second = dist >= d.radius;
 		else b.outside.insert(at, {s.unit, dist >= d.radius});
 	}
+	// after all of them: a bubble the blast reaches takes its own hit and no share
+	for (const auto& [unit, amount] : spills)
+		if (Shield* s = state.Find(unit); s != nullptr) Spill(state, *s, amount, b.dtype, step, b.attacker, world);
 }
 
 // Cover(b, u)

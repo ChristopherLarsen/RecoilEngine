@@ -78,8 +78,10 @@ bool InFlight(const BlastContext& cx, int32_t u, BlastWorld& world) {
 	return p[1] - std::max(world.GroundHeight(p[0], p[2]), 0.0f) > cx.params.inFlightHeight;
 }
 
-void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, const BlastZone& z, const float (&pos)[3], float spent, BlastWorld& world) {
-	const int32_t shelter = world.ShieldBlast(pos, z.radius, std::max(0.0f, z.damage - spent), z.damageType, u);
+// bubbles: false for a nuclear death. PARITY: lua/sim/weapons/DeathNukeWeapon.lua:57-58 and lua/sim/NukeDamage.lua:30-31 deal it unit by unit
+// (lua/sim/DamageArea.lua), "to bypass the bubble damage absorption of shields"; only the engine's own area damage asks the bubbles
+void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, const BlastZone& z, const float (&pos)[3], float spent, bool bubbles, BlastWorld& world) {
+	const int32_t shelter = !bubbles ? NONE : world.ShieldBlast(pos, z.radius, std::max(0.0f, z.damage - spent), z.damageType, u);
 	const int32_t armourType = z.damageType == NO_TYPE ? cx.armour.TypeIndex("") : z.damageType;
 	std::vector<int32_t> list;
 	world.UnitsInCylinder(pos[0], pos[2], z.radius + cx.params.queryPad, list);   // the engine's order, as the Lua's
@@ -110,8 +112,8 @@ void Blast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_
 	for (int i = 0; i < AXES; ++i) entry.pos[i] = pos[i];
 	entry.radius = e->hasAlso ? std::max(e->zone.radius, e->also.radius) : e->zone.radius;
 	entry.damage = std::max(0.0f, e->zone.damage - spent) + (e->hasAlso ? std::max(0.0f, e->also.damage - spent) : 0.0f);
-	Zone(entry, cx, u, team, e->zone, pos, spent, world);
-	if (e->hasAlso) Zone(entry, cx, u, team, e->also, pos, spent, world);                        // REQ SPC-014 v4 R6: the second zone adds
+	Zone(entry, cx, u, team, e->zone, pos, spent, !e->passesBubbles, world);
+	if (e->hasAlso) Zone(entry, cx, u, team, e->also, pos, spent, !e->passesBubbles, world);                        // REQ SPC-014 v4 R6: the second zone adds
 	if (kind != BlastKind::Death && kind != BlastKind::FallImpact) world.LogBlast(entry);   // giant units only
 	if (s.keepLog) s.log.push_back(entry);
 	s.lastBlast = std::move(entry);
@@ -255,6 +257,7 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 		d.zone = {n[0], n[1] * mu, TypeOf(twoType, armour)};
 		d.also = {n[2], n[3] * mu, TypeOf(twoType, armour)};
 		d.hasAlso = true;
+		d.passesBubbles = true;   // the two-zone deaths are the original's DeathNukeWeapons, both of them
 	} else if (!src.deathBlast.empty()) {
 		float dmg = 0, r = 0;
 		if (Fields(src.deathBlast, ONE_FIELDS, f, rest) && ToNumber(f[0], dmg) && ToNumber(f[1], r)) {

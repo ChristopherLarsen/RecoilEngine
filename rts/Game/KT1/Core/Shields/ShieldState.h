@@ -214,7 +214,8 @@ void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype
 float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dtype, bool direct, int32_t attacker,
 	int32_t step, ShieldWorld& world, const float* point = nullptr, int32_t weapon = NONE);
 
-// a blast bursts: every up enemy bubble it reaches absorbs once (R4, R8; the overlap pair rule)
+// a blast bursts: every up enemy bubble it reaches absorbs once (R4, R8; the overlap pair rule); one reached from outside spills to the
+// allied bubbles overlapping it that the blast does not reach
 void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world);
 // what unit u takes of blast b whose full hit is damage (R8)
 float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float damage, ShieldWorld& world);

@@ -40,6 +40,7 @@ struct BlastDef {
 	bool fall = false;             // the move type has a fall of its own (supcom_air_fall_gravity above 0)
 	bool shield = false;           // the def has a shield weapon
 	bool hasAlso = false;          // a giant structure's second zone
+	bool passesBubbles = false;    // PARITY: a DeathNukeWeapon (XAB1401, XSB2401): bubbles neither take nor stop its damage
 	BlastKind kind = BlastKind::Death;
 	BlastZone zone, also;
 	float mass = 0;                // metal cost: the kill credit of a crash

@@ -254,6 +254,69 @@ KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly 
 	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
 }
 
+KT1_CASE("SHD-BLAST-SPILL", "CO9B (lua/shield.lua:511-521, 554-581, 637-663): a blast on one bubble spills to the allied bubbles overlapping it; one the blast reaches too takes its own hit and no share") {
+	const auto Three = [](World& w) {
+		ShieldState s = Make();
+		w.units[5] = {0, 0, 0, 0, 0};
+		w.units[6] = {-150, 0, 0, 0, 0};   // overlaps 5, out of the blast's reach
+		w.units[7] = {0, 0, -400, 0, 0};   // apart
+		w.units[8] = {0, 0, 150, 1, 1};    // overlaps, the attacker's own side
+		for (int32_t u : {5, 6, 7, 8}) s.UnitCreated(u, BUBBLE);
+		return s;
+	};
+	const auto Shell = [](float x, float amount) {
+		Blast b;
+		b.x = x; b.r = 30; b.amount = amount; b.dtype = "kinetic"; b.ally = 1; b.attacker = 9;
+		return b;
+	};
+	{
+		World w; ShieldState s = Three(w);
+		Blast b = Shell(120, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);    // 0.25 x 200
+		KT1_CHECK_EQ(s.Find(7)->health, 1000.0f);
+		KT1_CHECK_EQ(s.Find(8)->health, 1000.0f);
+		BlastAbsorb(s, b, 40, w);                   // absorbed once, spilled once
+		KT1_CHECK_EQ(s.Find(6)->health, 950.0f);
+	}
+	{	// it reaches both, whichever comes first: 200 each
+		World w; ShieldState s = Three(w);
+		w.units[6].x = 150; w.units[6].z = 100;
+		Blast b = Shell(110, 200);
+		b.z = -30; b.r = 60;
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 800.0f);
+	}
+	{	// the share of an earlier hit of the same attacker in the same step is given back
+		World w; ShieldState s = Three(w);
+		Hit(s, 6, 100, "kinetic", true, 9, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 975.0f);
+		Blast b = Shell(120, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 800.0f);
+		KT1_CHECK_EQ(s.Find(6)->health, 900.0f);
+	}
+	{	// more than the bubble has left: its share is of what it took
+		World w; ShieldState s = Three(w);
+		s.Find(5)->health = 100;
+		Blast b = Shell(120, 200);
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK(!s.Find(5)->up);
+		KT1_CHECK_EQ(s.Find(6)->health, 975.0f);
+	}
+	{	// from inside, by nobody, or of 1 or less: no share
+		for (int i = 0; i < 3; ++i) {
+			World w; ShieldState s = Three(w);
+			Blast b = Shell(i == 0 ? 20.0f : 120.0f, i == 2 ? 1.0f : 200.0f);
+			if (i == 1) b.attacker = NONE;
+			BlastAbsorb(s, b, 40, w);
+			KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
+		}
+	}
+}
+
 KT1_CASE("SHD-STATE", "CMB-009 R7, R8, R10: off and carried drop it; back after drain recharge; zero power decays to down") {
 	ShieldState s = Make();
 	s.UnitCreated(5, BUBBLE);
