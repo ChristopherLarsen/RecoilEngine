@@ -102,6 +102,14 @@ private:
 			one.mark = mark;
 			one.icon = icons[mark.team];
 			shown.push_back(one);
+			std::vector<C::FurtherStart> further;   // a common army's other players
+			std::vector<std::string> theirs;
+			for (const auto& s : MatchStartApi::FurtherStarts(mark.team)) {
+				theirs.push_back(s.side.empty() ? one.icon : IconFor(s.side));
+				further.push_back({{s.x, s.y, s.z}, s.name, !theirs.back().empty()});
+			}
+			const auto marks = C::FurtherMarks(mark, further);
+			for (size_t i = 0; i < marks.size(); ++i) shown.push_back({marks[i], theirs[i]});
 		}
 		built = true;
 	}

@@ -86,11 +86,11 @@ void MatchStart::Base(const StartArmy& army, float x, float z, const std::vector
 	}
 }
 
-int32_t MatchStart::Spawn(const StartArmy& army, bool base, const std::vector<MS::Point>& points) {
+int32_t MatchStart::Spawn(const StartArmy& army, bool base, const std::vector<MS::Point>& points, const MS::Place* at) {
 	const auto it = state.spawned.find(army.team);
 	const UnitDef* d = army.unit >= 0 ? unitDefHandler->GetUnitDefByID(army.unit) : nullptr;
 	if (it == state.spawned.end() || d == nullptr || it->second.x < 0) return Doors::NO_UNIT;
-	const float x = it->second.x, z = it->second.z;
+	const float x = at != nullptr ? at->x : it->second.x, z = at != nullptr ? at->z : it->second.z;
 	CUnit* u = Doors::Create(d, x, CGround::GetHeightReal(x, z), z, Core::Lifecycle::DEFAULT_SPAWN_FACING, army.team);
 	const float dx = MapX() / 2 - x, dz = MapZ() / 2 - z;   // DESIGN: the middle
 	const float len = math::sqrt(dx * dx + dz * dz);
