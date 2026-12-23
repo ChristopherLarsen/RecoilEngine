@@ -15,7 +15,7 @@
 #include <cstdint>
 
 /// the words of the footprint water line step (CSupComGroundMoveType::SnapWaterLine)
-using SupComWaterLineWords = std::array<std::uint32_t, 48>;
+using SupComWaterLineWords = std::array<std::uint32_t, 50>;
 
 /**
  * @brief Ground movement with continuous-time speed rules.

@@ -18,19 +18,37 @@ KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.1
 	KT1_CHECK(std::fabs(s.tiltX - 0.3611f) < 1e-4f);
 }
 
-KT1_CASE("HOVER-LEAN-FRAME", "the same baked acceleration share produces the same tilt at 10 and 30 Hz") {
-	// t1_eng_y at maximum acceleration: 3.8 map units/s², so the reference tick gains 0.38 map units/s.
+KT1_RATE_CASE("HOVER-LEAN-FRAME", "the same acceleration gives the reference tick's tilt after 0.1 s at any rate, and a steady speed lets it go by the tick") {
+	// t1_eng_y at maximum acceleration: 3.8 map units/s^2, so the reference tick gains 0.38 map units/s.
 	State reference;
-	Step(reference, 0.38f, -0.19f, 1, 0.5f, 3.8f, 0.015f, 0.015f);
+	Step(reference, 0.38f, -0.19f, 1, 0.5f, 3.8f, 0.0f, 0.0f);
 	KT1_CHECK(std::fabs(reference.tiltX - 0.09975f) < 1e-6f);
-	for (float fps : {10.0f, 30.0f}) {
-		State s;
-		const float accel = 3.8f * 8 / (fps * fps);
-		StepFrame(s, accel, -accel / 2, 1, 0.5f, accel, 0.015f, 0.015f);
-		KT1_CHECK(std::fabs(s.tiltX - reference.tiltX) < 1e-6f && std::fabs(s.tiltZ - reference.tiltZ) < 1e-6f);
-		StepFrame(s, accel, -accel / 2, 2, 0.5f, accel, 0.015f, 0.015f);
-		KT1_CHECK(std::fabs(s.tiltX - reference.tiltX * TILT_RETAIN) < 1e-6f);
+	const int sps = testCase.StepsPerSecond(), n = sps / 10;
+	const float accel = 3.8f * 8 / static_cast<float>(sps * sps);
+	State s;
+	for (int f = 1; f <= n; ++f) StepFrame(s, accel * f, -accel / 2 * f, f, 0.5f, accel, 0.0f, 0.0f);
+	KT1_CHECK(std::fabs(s.tiltX - reference.tiltX) < 1e-6f && std::fabs(s.tiltZ - reference.tiltZ) < 1e-6f);
+	for (int f = n + 1; f <= 2 * n; ++f) StepFrame(s, accel * n, -accel / 2 * n, f, 0.5f, accel, 0.0f, 0.0f);
+	KT1_CHECK(std::fabs(s.tiltX - reference.tiltX * TILT_RETAIN) < 1e-6f);
+}
+
+KT1_RATE_CASE("HOVER-LEAN-TICKS", "two seconds of wobble are the original's twenty ticks bit for bit at any rate; between two ticks the shown lean moves evenly") {
+	const int n = testCase.StepsPerSecond() / 10;
+	State ticks, s;
+	ticks.rng = s.rng = 4242u;
+	for (int t = 1; t <= 20; ++t) {
+		const float before = ticks.tiltX + ticks.wobOffX;
+		Step(ticks, 0.0f, 0.0f, t, 0.0f, 0.0f, 0.1f, 0.01f);
+		const float after = ticks.tiltX + ticks.wobOffX;
+		for (int k = 0; k < n; ++k) {
+			const int f = t * n + k;
+			StepFrame(s, 0.0f, 0.0f, f, 0.0f, 0.0f, 0.1f, 0.01f);
+			KT1_CHECK(std::fabs(LeanX(s, f) - (before + (after - before) * (k + 1) / n)) < 1e-6f);
+		}
+		KT1_CHECK_EQ(LeanX(s, t * n + n - 1), after);
+		KT1_CHECK(s.wobOffX == ticks.wobOffX && s.wobOffZ == ticks.wobOffZ && s.wobVelX == ticks.wobVelX && s.rng == ticks.rng);
 	}
+	KT1_CHECK(s.wobOffX != 0.0f);
 }
 
 KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 6 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
