@@ -77,7 +77,8 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
 	const CameraFacts& cam = facts->Camera();
 	const bool onScreen = screen.z < 1.0f && screen.x >= 0.0f && screen.x <= cam.viewW && screen.y >= 0.0f && screen.y <= cam.viewH;
-	sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
+	// PARITY: audio/CUserSoundManager.cpp:1813-1833: a sound of the world is silent where neither the listener's army nor an ally sees
+	if (!fogged) sounds.push_back({defId >= 0 ? "commander" : variant, base, onScreen, defId, team});   // only a commander's blast names its unit
 	const EffectSwitches sw = Switches();
 	using KT1::FxDraw::Switch;
 	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
