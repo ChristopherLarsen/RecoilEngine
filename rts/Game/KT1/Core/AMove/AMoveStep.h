@@ -66,7 +66,7 @@ public:
 	virtual bool Position(UnitId unit, float& x, float& z) = 0;    // false: dying (its place still given) or no such unit
 	virtual const Orders::DefFacts& Facts(UnitId unit) = 0;
 	virtual int32_t AllyOf(UnitId unit) = 0;
-	virtual bool HoldsFire(UnitId unit) = 0;
+	virtual bool DrivesOnly(UnitId unit) = 0;                       // no targeting rule: it can engage nothing
 	virtual FrontOrder Front(UnitId unit) = 0;
 	virtual StepOrder OwnStepOf(UnitId unit) = 0;
 	virtual int32_t ScanSteps(UnitId unit) = 0;                     // the first scanned weapon's interval; 0: none

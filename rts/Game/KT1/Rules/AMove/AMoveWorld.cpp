@@ -106,10 +106,9 @@ int32_t EnginePort::AllyOf(UnitId unit) {
 	return u ? u->allyteam : -1;
 }
 
-bool EnginePort::HoldsFire(UnitId unit) {
-	const CUnit* u = U(unit);
+bool EnginePort::DrivesOnly(UnitId unit) {
 	// without the targeting rule there is nothing to engage with: the unit only drives, as the Lua without GG.Cmb
-	return u != nullptr && (!Targeting::Active() || u->fireState == FIRESTATE_HOLDFIRE);
+	return U(unit) != nullptr && !Targeting::Active();
 }
 
 CA::FrontOrder EnginePort::Front(UnitId unit) {

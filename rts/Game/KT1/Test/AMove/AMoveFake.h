@@ -27,7 +27,7 @@ struct Body {
 	float x = 0, z = 0;
 	Ord::DefFacts def;
 	int32_t ally = 0;
-	bool alive = true, seen = true, holds = false, line = true;
+	bool alive = true, seen = true, drivesOnly = false, line = true;
 	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
 	bool below = false;           // submerged or on the sea bed
@@ -118,7 +118,7 @@ public:
 	}
 	const Ord::DefFacts& Facts(UnitId u) override { return At(u).def; }
 	int32_t AllyOf(UnitId u) override { return At(u).ally; }
-	bool HoldsFire(UnitId u) override { return At(u).holds; }
+	bool DrivesOnly(UnitId u) override { return At(u).drivesOnly; }
 	FrontOrder Front(UnitId u) override { return At(u).front; }
 	StepOrder OwnStepOf(UnitId u) override { return At(u).own; }
 	int32_t ScanSteps(UnitId) override { return scan; }
@@ -130,7 +130,7 @@ public:
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {
 		const Body& by = At(u);
 		const Body& on = At(t);
-		if (by.holds || (only == 1 && !on.primary)) return {};
+		if (by.drivesOnly || (only == 1 && !on.primary)) return {};
 		// a pointer can take a target (its reach here is the halt radius; the pick tests the distance itself)
 		if (by.def.Has(Ord::DefFlag::PointerOnly) && by.def.primaryRange > 0) return {noLine || on.line, by.def.escortHalt, on.rank};
 		if (!by.def.Armed()) return {};
