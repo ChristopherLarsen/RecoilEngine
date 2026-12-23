@@ -5,6 +5,7 @@
 #include "PathManager.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Core/Move/PathQueue.h"
+#include "Game/KT1/Core/Move/TrafficChecks.h"
 #include "System/SupComSimSwitch.h"
 #include "System/Threading/SupComPathRequests.h"
 #include "PathingState.h"
@@ -27,6 +28,7 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 #include "System/Threading/ThreadPool.h"
@@ -57,6 +59,51 @@ static CPathEstimator gLowResPE;
 namespace HAPFS {
 
 int debugLoggingActive = -1;
+
+// KT1 hook: PTH-002-G (Core/Move/TrafficChecks.h OtherStart). A max-res search that ran out of squares short of its goal is run again from the
+// squares beside the unit's, which reach the rows and columns it stepped over; all of them together test no more squares than one search may.
+// Synced mod option SupComPathOtherStart, default 1 (0: the stock single search)
+static IPath::SearchResult MaxResPath(
+	IPathFinder* pf,
+	const MoveDef& moveDef,
+	const CPathFinderDef& pfDef,
+	const CSolidObject* owner,
+	const float3& startPos,
+	IPath::Path& path,
+	const unsigned int maxNodes
+) {
+	const IPath::SearchResult first = pf->GetPath(moveDef, pfDef, owner, startPos, path, maxNodes);
+
+	static const bool on = SupComSimSwitch::Get("SupComPathOtherStart", true);
+	if (!on || owner == nullptr || first == IPath::Error || !pfDef.allowDefPath)
+		return first;
+
+	unsigned int tested = pf->openBlockBuffer.GetSize();
+	if (!KT1::Core::Move::TriesOtherStart(first == IPath::Ok, pfDef.startInGoalRadius, tested, pf->maxBlocksToBeSearched))
+		return first;
+
+	const int thread = ThreadPool::GetThreadNum();
+	for (int i = 0; i < 3 && tested < maxNodes; i++) {
+		const auto sq = KT1::Core::Move::OtherStart(startPos.x / SQUARE_SIZE, startPos.z / SQUARE_SIZE, i);
+		if (sq.x >= mapDims.mapx || sq.z >= mapDims.mapy)
+			continue;
+		if ((CMoveMath::IsBlocked(moveDef, sq.x, sq.z, owner, thread) & CMoveMath::BLOCK_STRUCTURE) != 0)
+			continue;
+
+		IPath::Path other;
+		const float3 from((sq.x + 0.5f) * SQUARE_SIZE, startPos.y, (sq.z + 0.5f) * SQUARE_SIZE);
+		const IPath::SearchResult result = pf->GetPath(moveDef, pfDef, owner, from, other, maxNodes - tested);
+		if (result == IPath::Ok) {
+			if (SupComPathLogOn())
+				LOG("[SupComPath] f=%d unit %d no way from square (%d, %d), a way from (%d, %d)", gs->frameNum, owner->id,
+					int(startPos.x / SQUARE_SIZE), int(startPos.z / SQUARE_SIZE), sq.x, sq.z);
+			path = std::move(other);
+			return result;
+		}
+		tested += pf->openBlockBuffer.GetSize();
+	}
+	return first;
+}
 
 enum {
 	PATH_LOW_RES = 0,
@@ -367,7 +414,9 @@ IPath::SearchResult CPathManager::ArrangePath(
 				pfDef->DisableConstraint(!useConstraints[n]);
 				pfDef->AllowRawPathSearch(allowRawSearch[n]);
 
-				const IPath::SearchResult currResult = ownPathFinders[n]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[n], nodeLimits[n]);
+				const IPath::SearchResult currResult = (n == PATH_MAX_RES)?
+					MaxResPath(ownPathFinders[n], *moveDef, *pfDef, caller, startPos, *pathObjects[n], nodeLimits[n]):
+					ownPathFinders[n]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[n], nodeLimits[n]);
 				logLevel[n] = int(currResult);
 
 				// if (debugLoggingActive == currentThread){
@@ -655,7 +704,7 @@ void CPathManager::LowRes2MaxRes(MultiPath& multiPath, const float3& startPos, c
 
 	auto maxResPF = &maxResPFs[(SupComThreading::pathLane >= 0) ? SupComThreading::pathLane : ThreadPool::GetThreadNum()]; // supcom: PathLanes
 
-	const IPath::SearchResult result = maxResPF->GetPath(*multiPath.moveDef, pfd, owner, startPos, maxResPath, MAX_SEARCHED_NODES_ON_REFINE);
+	const IPath::SearchResult result = MaxResPath(maxResPF, *multiPath.moveDef, pfd, owner, startPos, maxResPath, MAX_SEARCHED_NODES_ON_REFINE);
 
 	// Final refinement can hit its node limit even when the coarse search succeeded.
 	if (lowResPath.path.empty() && result == IPath::GoalOutOfRange)

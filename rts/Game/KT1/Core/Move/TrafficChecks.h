@@ -61,6 +61,25 @@ inline constexpr bool PlansRound(int dx, int dz, float footprint, float speedPer
 	return static_cast<float>(dx * dx + dz * dz) <= look * look;
 }
 
+// PTH-002-G. The max-res search steps two squares at a time, so it only reaches every second row and column, counted from the start. A gap just
+// as wide as the unit can lie on the rows it never tests. OtherStart gives the three starts beside the unit's square that reach the rest: the
+// next row, the next column, both; each on the side the unit is nearer to. x, z: the unit's place in squares.
+// PARITY: the original's search steps one cell of its grid at a time (faf-re PathTables.cpp:242-280 AddAdjacentCells), so no gap depends on where a unit starts.
+struct OtherSquare { int x, z; };
+inline constexpr OtherSquare OtherStart(float x, float z, int which)
+{
+	const int sx = static_cast<int>(x), sz = static_cast<int>(z);
+	const int nx = sx + ((x - sx) < 0.5f && sx > 0? -1: 1);
+	const int nz = sz + ((z - sz) < 0.5f && sz > 0? -1: 1);
+	return {which == 0? sx: nx, which == 1? sz: nz};
+}
+
+// Another start is only worth a search when this one ran out of squares to test: not when it hit its node limit, nor when the unit is at its goal
+inline constexpr bool TriesOtherStart(bool reached, bool startAtGoal, unsigned tested, unsigned limit)
+{
+	return !reached && !startAtGoal && tested < limit;
+}
+
 // PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
 // within the mover's own half width of its centre line. `along` and `across` are its offsets from the gap's centre
 inline bool StandsInGap(float along, float across, float depth, float half, float otherHalf)

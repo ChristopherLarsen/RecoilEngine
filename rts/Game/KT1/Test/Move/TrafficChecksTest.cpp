@@ -77,6 +77,29 @@ KT1_CASE("MOVE-PLANS-AGAIN", "PTH-002-G: a unit held in the gap ahead is planned
 	KT1_CHECK(PlansAgain(8, 7, 521, 500, 90));       // another one
 }
 
+KT1_CASE("MOVE-OTHER-START", "PTH-002-G: a gap as wide as the unit is found from any square, though the search tests every second one") {
+	using namespace KT1::Core::Move;
+	// a 2 x 2 unit fits a 2-square gap only with its middle on row 7 (the gap at cell 3); it stands at row 18.98, so its search tests even rows
+	const auto Finds = [](int startRow) { return (startRow - 7) % 2 == 0; };
+	KT1_CHECK(!Finds(18));
+	KT1_CHECK(Finds(OtherStart(47.0f, 18.98f, 0).z));
+	// the three starts and the unit's own square cover all four sets of squares, each one square off at most
+	bool seen[2][2] = {};
+	seen[47 % 2][18 % 2] = true;
+	for (int i = 0; i < 3; i++) {
+		const OtherSquare o = OtherStart(47.2f, 18.98f, i);
+		KT1_CHECK(o.x >= 46 && o.x <= 48 && o.z >= 17 && o.z <= 19);
+		seen[o.x % 2][o.z % 2] = true;
+	}
+	KT1_CHECK(seen[0][0] && seen[0][1] && seen[1][0] && seen[1][1]);
+	KT1_CHECK(OtherStart(47.2f, 18.98f, 2).x == 46 && OtherStart(47.2f, 18.98f, 2).z == 19);   // the nearer side
+	KT1_CHECK(OtherStart(0.2f, 0.2f, 2).x == 1 && OtherStart(0.2f, 0.2f, 2).z == 1);           // never off the map
+	KT1_CHECK(TriesOtherStart(false, false, 300, 8000));
+	KT1_CHECK(!TriesOtherStart(true, false, 300, 8000));
+	KT1_CHECK(!TriesOtherStart(false, true, 0, 8000));
+	KT1_CHECK(!TriesOtherStart(false, false, 8000, 8000));    // too far, not shut in
+}
+
 KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {
 	using KT1::Core::Move::PlansRound;
 	KT1_CHECK(PlansRound(13, 0, 1, 3.4f));      // a T1 tank, top speed 3.4: 13.6 squares
