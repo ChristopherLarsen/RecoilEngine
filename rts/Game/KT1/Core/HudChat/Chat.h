@@ -426,7 +426,7 @@ inline std::optional<std::string> FeedLine(const std::string& msg) {
 		const auto note = msg.substr(sizeof("[MCH] ") - 1);
 		for (const char* head: {"A surrender vote is open", "The surrender vote ", "A lone army surrendered", "cheats are on ", "cheat /"})
 			if (note.starts_with(head)) return note;
-		for (const char* part: {" offers an alliance to ", " accepted the alliance with ", " rejected the alliance offer from ", " is ignoring your alliance offers"})
+		for (const char* part: {" offers an alliance to ", " accepted the alliance with ", " rejected the alliance offer from ", " broke the alliance with ", " is ignoring your alliance offers"})
 			if (note.find(part) != std::string::npos) return note;
 		return std::nullopt;
 	}

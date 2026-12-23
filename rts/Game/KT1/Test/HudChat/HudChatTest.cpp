@@ -236,6 +236,7 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 	KT1_CHECK(feed("Player Ann left the game:  normal quit") == "Ann left the match" && feed("Player Ann left the game:  timeout") == "Ann lost the connection");
 	KT1_CHECK(feed("Spectator Bo Li left the game: kicked") == "Bo Li was removed from the match" && feed("Player Ann resigned from the game: forced spec") == "Ann resigned");
 	KT1_CHECK(feed("[MCH] A surrender vote is open.") == "A surrender vote is open." && feed("[MCH] Ann offers an alliance to Bob") == "Ann offers an alliance to Bob");
+	KT1_CHECK(feed("[MCH] Ann broke the alliance with Bob") == "Ann broke the alliance with Bob");
 	KT1_CHECK(feed("No pauses remaining") == "You have no pauses left" && feed("Zoom locked: wheel zoom off, zoom keys still work") != "-");
 	for (const auto* line: {"Scanning: C:/games", "Set \"shadows\" config-parameter to 1", "[GiveUnits] spawned", "[FXGUARD] limiting", "Warning: enemy nearby", "Cheating is enabled!",
 	                        "[MCH] options (valid): all defaults", "[MCH] unit cap 2000 per army", "[MCH] match frozen at frame 49470", "[MCH] armies 0 and 1 are allied", "[MCH] Ann sent 2 units",
