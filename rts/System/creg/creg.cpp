@@ -68,7 +68,7 @@ Class::Class(const char* className, ClassFlags cf,
 	, serializeProc(nullptr)
 	, postLoadProc(nullptr)
 	, getSizeProc(nullptr)
-	, isAlignableAddress(false)
+	, isAlignableAddress(size_t(instanceAlignment) > __STDCPP_DEFAULT_NEW_ALIGNMENT__)
 {
 	System::AddClass(this);
 
@@ -188,9 +188,13 @@ void* Class::CreateInstance(size_t size)
 	void* inst;
 	if (poolAlloc != nullptr) {
 		inst = poolAlloc(size);
-	} else {
+	} else if (isAlignableAddress) {
 		inst = ::operator new(size, std::align_val_t{(size_t)alignment});
-		isAlignableAddress = true;
+	} else {
+		// the same operator new that `new T` picks: the owner of a loaded object frees it with a plain `delete`,
+		// and in the Windows C runtime aligned memory must not go there (heap corruption). The engine's own
+		// operator new (MemoryOverride.cpp, mimalloc) takes both; a program without it, as the tests, does not.
+		inst = ::operator new(size);
 	}
 
 	if (constructor != nullptr)
