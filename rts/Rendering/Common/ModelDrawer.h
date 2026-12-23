@@ -9,6 +9,7 @@
 #include "ModelDrawerData.h"
 #include "ModelDrawerState.hpp"
 #include "ModelDrawerHelpers.h"
+#include "Game/GameVersion.h"
 #include "System/Log/ILog.h"
 #include "System/TypeToStr.h"
 #include "Rendering/LuaObjectDrawer.h"
@@ -302,9 +303,7 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::SelectImplementation(int tar
 
 	modelDrawerState = IModelDrawerState::modelDrawerStates[targetImplementation];
 	assert(modelDrawerState);
-#ifndef HEADLESS
-	assert(modelDrawerState->CanEnable());
-#endif
+	assert(modelDrawerState->CanEnable() || SpringVersion::IsHeadless());
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////

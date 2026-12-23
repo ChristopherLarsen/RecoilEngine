@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "System/Misc/NonCopyable.h"
-#include "System/Threading/ThreadPool.h"
+#include "System/Threading/ThreadNum.h"
 #include "System/creg/creg_cond.h"
 #include "System/float3.h"
 #include "System/type2.h"

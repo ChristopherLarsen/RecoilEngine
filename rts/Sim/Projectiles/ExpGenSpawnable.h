@@ -7,9 +7,8 @@
 #include <array>
 #include <tuple>
 
-#include "Game/KT1/Core/Projectiles/EndKind.h"
+#include "Game/KT1/Core/Projectiles/HitEnd.h"
 #include "Sim/Objects/WorldObject.h"
-#include "System/Threading/ThreadPool.h"
 #include "Rendering/GL/RenderBuffersFwd.h"
 
 struct SExpGenSpawnableMemberInfo;

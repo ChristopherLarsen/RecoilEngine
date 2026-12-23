@@ -186,14 +186,13 @@ protected:
 
 	std::unique_ptr<CglFontRenderer> fontRenderer;
 private:
-#ifndef HEADLESS
 	int curTextureUpdate = 0;
 	int lastTextureUpdate = 0;
 	bool needsTextureUpload = true;
 	inline static int maxFontTries = 0;
 	inline static int maxPinnedFonts = 0;
 	inline static int allowColorFonts = 0;
-#endif
+
 	std::shared_ptr<FontFace> shFace;
 
 	spring::unordered_map<char32_t, int> failedAttemptsToReplace;

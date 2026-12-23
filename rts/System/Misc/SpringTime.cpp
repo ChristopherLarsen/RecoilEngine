@@ -37,6 +37,7 @@
 
 #include "System/Threading/SpringThreading.h"
 namespace this_thread { using namespace std::this_thread; }
+namespace chrono { using namespace std::chrono; }
 
 
 

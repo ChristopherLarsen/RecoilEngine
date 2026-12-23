@@ -15,6 +15,7 @@
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Log/ILog.h"
+#include "Rendering/Models/3DModelDefs.hpp"
 
 
 static ParamMap paramMap;

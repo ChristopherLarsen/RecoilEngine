@@ -2,6 +2,7 @@
 
 #include "Sound.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <cmath>
 #include <alext.h>

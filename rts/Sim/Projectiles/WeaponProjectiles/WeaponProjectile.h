@@ -3,7 +3,7 @@
 #ifndef WEAPON_PROJECTILE_H
 #define WEAPON_PROJECTILE_H
 
-#include "Game/KT1/Core/Projectiles/EndKind.h"   // KT1 hook
+#include "Game/KT1/Core/Projectiles/HitEnd.h"   // KT1 hook
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileParams.h" // easier to include this here
 #include "Sim/Weapons/WeaponDef.h"

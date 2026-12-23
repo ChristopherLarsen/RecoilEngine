@@ -14,6 +14,7 @@
 #include "Registry.h"
 #include "Game/KT1/Core/Move/CallerIndex.h"
 #include "System/UnorderedMap.hpp"
+#include "System/Threading/ThreadPool.h"
 
 #include <mutex>
 

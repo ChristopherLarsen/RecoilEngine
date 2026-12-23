@@ -12,9 +12,7 @@
 
 class LuaTable;
 class MapParser;
-#if !defined(HEADLESS) && !defined(NO_SOUND)
-	struct EAXSfxProps;
-#endif
+struct EAXSfxProps;
 
 
 class CMapInfo
@@ -257,9 +255,7 @@ public:
 	/**
 	 * Sound EFX param structure
 	 */
-#if !defined(HEADLESS) && !defined(NO_SOUND)
-	EAXSfxProps* efxprops;
-#endif
+	EAXSfxProps* efxprops = nullptr; // stays null without sound
 
 private:
 	void ReadGlobal();

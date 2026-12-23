@@ -18,7 +18,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "Game/KT1/Core/Projectiles/EndKind.h"
+#include "Game/KT1/Core/Projectiles/HitEnd.h"
 
 namespace KT1::Core::SimHost {
 

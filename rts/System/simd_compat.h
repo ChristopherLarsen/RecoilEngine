@@ -19,10 +19,9 @@
 #else
     #ifdef _MSC_VER
         #include <intrin.h>   // MSVC umbrella
-    #else
-        #include <x86intrin.h> // GCC / Clang umbrella
+        #include <immintrin.h>
     #endif
-    #include <immintrin.h>
+    // the engine is built for plain SSE2 (sync); the GCC umbrella <x86intrin.h> adds 1.8 MB of AVX-512 text to every file
     #include <xmmintrin.h>
     #include <emmintrin.h>
 #endif

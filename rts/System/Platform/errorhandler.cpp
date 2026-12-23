@@ -8,6 +8,7 @@
 
 #include "errorhandler.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <string>
 #include <functional>

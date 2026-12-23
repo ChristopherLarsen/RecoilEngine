@@ -27,6 +27,7 @@
 #include "System/creg/DefTypes.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/Projectiles/EndKind.h"
 
 
 CR_BIND_DERIVED_INTERFACE(CWeaponProjectile, CProjectile)

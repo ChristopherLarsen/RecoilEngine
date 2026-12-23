@@ -24,6 +24,7 @@
 #include "System/FileSystem/SimpleParser.h"
 #include "System/Log/ILog.h"
 #include "System/StringUtil.h"
+#include "Rendering/Models/3DModelDefs.hpp"
 
 
 static ParamMap paramMap;

@@ -57,6 +57,8 @@
 #include "System/LoadLock.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Projectiles/Projectile.h"
 
 #include <ranges>
 

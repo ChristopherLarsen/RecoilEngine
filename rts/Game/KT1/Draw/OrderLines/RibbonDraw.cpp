@@ -35,6 +35,7 @@
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

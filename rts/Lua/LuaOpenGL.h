@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <unordered_map>
 
+#include "Game/GameVersion.h"
 #include "Lua/LuaHandle.h"
 
 struct lua_State;
@@ -375,8 +376,8 @@ class LuaOpenGL {
 };
 
 inline void LuaOpenGL::InitMatrixState(lua_State* L, const char* fn) {
-#if !defined(NDEBUG) && !defined(HEADLESS)
-	if (IsDrawingEnabled(L)) {
+#if !defined(NDEBUG)
+	if (!SpringVersion::IsHeadless() && IsDrawingEnabled(L)) {
 		GLint curmode; // the matrix mode should be set to GL_MODELVIEW before calling any lua code
 		glGetIntegerv(GL_MATRIX_MODE, &curmode);
 		if (curmode != GL_MODELVIEW)

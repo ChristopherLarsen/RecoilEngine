@@ -22,6 +22,7 @@
 #include <cstdint>
 
 #ifdef _WIN32
+	#include "System/Platform/Win/win32.h"
 	#include "lib/SOP/SOP.hpp" // NvOptimus
 #endif
 

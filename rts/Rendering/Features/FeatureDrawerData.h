@@ -2,6 +2,7 @@
 
 #include "System/float3.h"
 #include "Rendering/Common/ModelDrawerData.h"
+#include "Sim/Features/Feature.h"
 
 class CFeature;
 class CCamera;
