@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Abilities core cases (LUA-FREE S15): spc_abilities.lua's and unit_cmd_upgrades.lua's sums, by hand from the Lua.
 
+#include <algorithm>
 #include <string>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
@@ -295,8 +296,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 9");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 9");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 10");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 10");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
@@ -320,4 +321,72 @@ KT1_CASE("ABIL-SAVE-TELEPORT-8", "a save of version 8, the 1228 release's, has n
 	TaskNow past;
 	in8(past);
 	KT1_CHECK(in8.Ok() && r8.AtEnd() && past.rest == 0 && past.progress == 0.5f && past.z == 7);
+}
+
+// PARITY: URL0001_unit.bp:276 (cloak 1), 367, 403, 484 (laser, torpedo, stealth 10), 335 (every other 0.1), 207 (build rate 10);
+// EnhanceTask.lua:73-77: the work over the build rate, so the cloak takes 0.1 s, the three 1 s
+KT1_CASE("ABIL-REMOVE-WORK", "a slot is emptied at the work of its installed upgrade's own removal, else the shared one, at the build rate; the work outlives a save") {
+	constexpr float RATE = 10, STEPS = 30;
+	State s, t;
+	s.names = {"STEALTH", "REPAIR", "CLOAK", "TORP"};
+	s.values.removeWork = 0.1f;
+	Upgrade stealth, repair, cloak, torp;
+	stealth.name = 1; stealth.slot = BACK; stealth.removeWork = 10.0f;
+	repair.name = 2; repair.slot = BACK; repair.requires_ = 1; repair.removes = {1, 2};
+	cloak.name = 3; cloak.slot = BACK; cloak.requires_ = 2; cloak.removes = {1, 2, 3}; cloak.removeWork = 1.0f;
+	torp.name = 4; torp.slot = 1; torp.removeWork = 10.0f;
+	s.sets.push_back({{1, stealth}, {2, repair}, {3, cloak}, {4, torp}});
+	const auto Steps = [](float work) {
+		int n = 0;
+		for (float done = 0; done < 1 - DONE; ++n) done = std::min(1.0f, done + std::min(WorkStep(RATE, work, STEPS), 1 - done));
+		return n;
+	};
+	Upgraded u;
+	KT1_CHECK_EQ(s.RemovalWork(u, BACK), 0.1f);                                   // an empty slot, and none at all
+	KT1_CHECK_EQ(s.RemovalWork(u, SLOTS), 0.1f);
+	s.Install(u, torp);
+	s.Install(u, stealth);
+	KT1_CHECK_EQ(s.RemovalWork(u, 1), 10.0f);
+	KT1_CHECK_EQ(s.RemovalWork(u, BACK), 10.0f);
+	s.Install(u, repair);
+	KT1_CHECK_EQ(s.RemovalWork(u, BACK), 0.1f);                                   // the chain's last upgrade counts, not the stealth under it
+	s.Install(u, cloak);
+	KT1_CHECK_EQ(s.RemovalWork(u, BACK), 1.0f);
+	KT1_CHECK_EQ(Steps(0.1f), 1);                                                 // CMD-007 R7: at once
+	KT1_CHECK(Steps(1.0f) >= 3 && Steps(1.0f) <= 4);                              // 0.1 s
+	KT1_CHECK(Steps(10.0f) >= 30 && Steps(10.0f) <= 31);                          // 1 s
+
+	// saved half way through the torpedo's removal
+	TaskNow half;
+	half.kind = static_cast<int32_t>(Task::Remove);
+	half.slot = 1; half.work = s.RemovalWork(u, 1); half.progress = 0.5f;
+	u.task = half;
+	s.units[8] = u;
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	Reader r(w.Bytes());
+	WalkIn in(r, SAVE_VERSION);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	KT1_CHECK(t.units.at(8).task && t.units.at(8).task->work == 10.0f && t.units.at(8).task->progress == 0.5f);
+	KT1_CHECK_EQ(t.RemovalWork(t.units.at(8), BACK), 1.0f);
+	KT1_CHECK_EQ(t.RemovalWork(t.units.at(8), 1), 10.0f);
+	KT1_CHECK(!t.sets[0].at(2).removeWork);
+}
+
+KT1_CASE("ABIL-SAVE-REMOVE-9", "a save of version 8 or 9 has no removal work of an upgrade: it reads, and the shared work stands") {
+	Upgrade was;
+	was.name = 4; was.work = 1500; was.hideBones = {"Tube"};
+	Writer w;
+	WalkOut out(w);
+	out(was);
+	const std::string old = w.Bytes().substr(0, w.Bytes().size() - 1);   // DESIGN: an empty `removeWork` is the last byte
+	for (const uint32_t version : {MIN_SAVE_VERSION, SAVE_VERSION - 1}) {
+		Reader r(old);
+		WalkIn in(r, version);
+		Upgrade now;
+		in(now);
+		KT1_CHECK(in.Ok() && r.AtEnd() && now.name == 4 && now.work == 1500 && now.hideBones == was.hideBones && !now.removeWork);
+	}
 }

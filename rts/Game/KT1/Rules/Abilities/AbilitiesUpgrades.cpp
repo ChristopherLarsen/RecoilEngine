@@ -385,7 +385,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		named.value.emplace<std::string>(Text(state, which));
 	} else if (kind == AB::Task::Remove) {
 		t.slot = which;
-		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
+		t.work = state.RemovalWork(s, which); t.mass = v.removeMass; t.energy = v.removeEnergy;
 	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
 		const float dx = params[0] - u->pos.x, dy = params[1] - u->pos.y, dz = params[2] - u->pos.z;   // PARITY: 3D, VDist3
 		const float d = (legDistance >= 0.0f ? legDistance : std::sqrt(dx * dx + dy * dy + dz * dz)) / MU;
@@ -566,9 +566,8 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
 	float dp;
 	if (teleport) dp = Core::Economy::PayAsk(t.rest, TeleportTick(t), t.pend, 1 / (t.time * FPS));
-	else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) dp = 1;   // CMD-007: a removal completes within one tick at any rate
-	else if (fx != fixed.end()) dp = 1 / (fx->second * FPS);
-	else dp = (Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id)) / t.work / FPS;   // R4, R9
+	else if (fx != fixed.end()) dp = static_cast<AB::Task>(t.kind) == AB::Task::Remove ? 1.0f : 1 / (fx->second * FPS);   // a removal at once
+	else dp = AB::WorkStep(Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id), t.work, FPS);   // R4, R9; CMD-007 R7: the shared removal work is done in one step
 	if (!teleport) dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
 	if (!(dp > AB::LEAST)) return;
 	t.pend = t.pend + dp;
