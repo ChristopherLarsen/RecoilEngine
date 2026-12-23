@@ -112,14 +112,15 @@ KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mo
 		return true;
 	};
 	const AimPoint pos{1656.0f, 1207.5f}, goal{1318.0f, 1220.0f}, gap{1656.0f, 1220.0f};
-	AimPoint to = OffWallAim(pos, goal, &gap, Fits);
+	AimPoint to = OffWallAim(pos, goal, goal, &gap, Fits);
 	KT1_CHECK(to.x == 1656.0f && to.z == 1220.0f);
-	to = OffWallAim(pos, goal, nullptr, Fits);                          // not at a gap it knows: the axis that is open
+	to = OffWallAim(pos, goal, goal, nullptr, Fits);                          // not at a gap it knows: the axis that is open
 	KT1_CHECK(to.x == 1656.0f && to.z == 1220.0f);
-	to = OffWallAim({1656.0f, 1220.0f}, goal, &gap, Fits);              // on the line: straight on
+	to = OffWallAim({1656.0f, 1220.0f}, goal, goal, &gap, Fits);              // on the line: straight on
 	KT1_CHECK(to.x == goal.x && to.z == goal.z);
-	to = OffWallAim({1656.0f, 1100.0f}, {1318.0f, 1100.0f}, nullptr, Fits);   // a wall across the way and no way known: as before
-	KT1_CHECK(to.x == 1318.0f && to.z == 1100.0f);
+	// a wall across the way and nothing open: the queue's or traffic rule's aim is kept, not the plain waypoint (PTH-002-B, PTH-006-E)
+	to = OffWallAim({1656.0f, 1100.0f}, {1318.0f, 1100.0f}, {1640.0f, 1104.0f}, nullptr, Fits);
+	KT1_CHECK(to.x == 1640.0f && to.z == 1104.0f);
 }
 
 KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {

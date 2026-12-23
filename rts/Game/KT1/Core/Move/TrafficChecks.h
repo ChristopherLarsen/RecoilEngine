@@ -85,9 +85,10 @@ inline constexpr bool TriesOtherStart(bool reached, bool startAtGoal, unsigned t
 // open; else it goes straight across to the gap's line (`gap`, when it is at one), else along the axis that is open and leads on to the aim.
 // PARITY: the original's navigator moves its target on only to a cell the footprint can sweep to, corners included (faf-re
 // CAiPathNavigator.cpp:612-677, 1496-1531), so its units are never aimed through a corner.
+// `keep` is the aim to go on with when none of these is open (the gap queue's or the traffic rule's, not the plain waypoint).
 // fits(from, to): the footprint can go there in a straight line.
 struct AimPoint { float x, z; };
-template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, const AimPoint* gap, const Fits& fits)
+template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, AimPoint keep, const AimPoint* gap, const Fits& fits)
 {
 	const auto apart = [](AimPoint a, AimPoint b) { return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) >= 1.0f; };
 	if (fits(pos, aim))
@@ -100,7 +101,7 @@ template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, const Ai
 		if (apart(pos, c) && fits(pos, c) && fits(c, aim))
 			return c;
 	}
-	return aim;
+	return keep;
 }
 
 // PTH-008 R5: a standing unit is in a gap when its footprint reaches into the passage (half as long as `depth`) and
