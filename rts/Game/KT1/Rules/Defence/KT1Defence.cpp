@@ -487,6 +487,10 @@ private:
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
+		// PARITY: lua/sim/weapon.lua:808-809: off for floor(10 x period) - 1 ticks of the original's ten, and only where that is over 4
+		const float offTicks = std::floor(10.0f * ParamNumber(cp, "fire_period", wd.reload) + ROUND) - 1.0f;
+		if (ParamIs(cp, "disable_while_reloading", "1") && offTicks > 4.0f)
+			w.releaseLead = std::max(0, w.period - Period(offTicks / 10.0f));
 		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
 		if (w.kind == DF::MissileKind::Torpedo) ReadInterceptor(w, wd);
 		else if (RocketFlightOf(wd) != RocketFlight::None) ReadRocketFlight(w, wd);
@@ -648,6 +652,8 @@ public:
 		return (r != nullptr && r->Enabled()) ? r : nullptr;
 	}
 	DF::DefenceState& State() { return state; }
+	bool Off(int32_t unit, int32_t step) const { return state.RosterOff(unit, step, values.extraSteps); }
+
 	bool Aims(int32_t unit) const {
 		const auto d = std::lower_bound(state.defenders.begin(), state.defenders.end(), unit, [](const DF::Defender& x, int32_t u) { return x.unit < u; });
 		if (d == state.defenders.end() || d->unit != unit) return false;
@@ -697,6 +703,7 @@ int32_t AbmReady(int32_t unit) {
 	return r != nullptr ? r->State().RosterReady(unit) : 0;
 }
 bool AbmLooks(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->State().RosterLooks(unit, step); }
+bool AbmOff(int32_t unit, int32_t step) { DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Off(unit, step); }
 int32_t FireAbm(int32_t unit, int32_t step, int32_t period) { DefenceRule* r = DefenceRule::Live(); return r != nullptr ? r->State().FireRoster(unit, step, period) : 0; }
 bool Aims(int32_t unit) { const DefenceRule* r = DefenceRule::Live(); return r != nullptr && r->Aims(unit); }
 } // namespace DefenceApi
