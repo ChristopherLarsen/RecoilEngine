@@ -9,13 +9,11 @@
 
 namespace KT1::Core::UnitMaterial {
 
-// params: a unit definition's custom parameters; pos: a muzzle point relative to the unit
-template<typename Params, typename Pos>
-void ScaleMuzzle(const Params& params, Pos& pos) {
+// params: a unit definition's custom parameters. Read once when the definition loads (UnitDef::kt1MuzzleScale)
+template<typename Params>
+float MuzzleScale(const Params& params) {
 	const auto it = params.find("art_model");
-	if (it == params.end()) return;
-	const float scale = CommanderScale(it->second);
-	if (scale != 1.0f) pos *= scale;
+	return it == params.end() ? 1.0f : CommanderScale(it->second);
 }
 
 } // namespace KT1::Core::UnitMaterial

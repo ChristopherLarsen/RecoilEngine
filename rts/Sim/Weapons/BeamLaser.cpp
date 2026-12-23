@@ -24,7 +24,6 @@
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
-#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h" // KT1 hook: drawn Commander size
 
 #include <cstdlib>
 #include <vector>
@@ -151,7 +150,8 @@ void CBeamLaser::UpdatePosAndMuzzlePos()
 		const float3 newWeaponDir = owner->GetObjectSpaceVec(float3(weaponMat[2], weaponMat[6], weaponMat[10]));
 
 		relWeaponMuzzlePos = owner->script->GetPiecePos(weaponPiece);
-		KT1::Core::UnitMaterial::ScaleMuzzle(owner->unitDef->customParams, relWeaponMuzzlePos); // KT1 hook
+		if (owner->unitDef->kt1MuzzleScale != 1.0f)
+			relWeaponMuzzlePos *= owner->unitDef->kt1MuzzleScale; // KT1 hook: drawn Commander size
 
 		aimFromPos = owner->GetObjectSpacePos(relWeaponPos * float3(-1.0f, 1.0f, -1.0f)); // ??
 		weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);

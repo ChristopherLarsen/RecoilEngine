@@ -45,7 +45,6 @@
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
-#include "Game/KT1/Core/UnitMaterial/MuzzleScale.h" // KT1 hook: drawn Commander size
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 
@@ -340,7 +339,8 @@ void CWeapon::UpdateWeaponVectors()
 
 	relAimFromPos = owner->script->GetPiecePos(aimFromPiece);
 	owner->script->GetEmitDirPos(muzzlePiece, relWeaponMuzzlePos, weaponDir);
-	KT1::Core::UnitMaterial::ScaleMuzzle(owner->unitDef->customParams, relWeaponMuzzlePos); // KT1 hook
+	if (owner->unitDef->kt1MuzzleScale != 1.0f)
+		relWeaponMuzzlePos *= owner->unitDef->kt1MuzzleScale; // KT1 hook: drawn Commander size
 
 	aimFromPos = owner->GetObjectSpacePos(relAimFromPos);
 	weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);

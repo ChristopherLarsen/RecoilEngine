@@ -31,14 +31,9 @@ KT1_CASE("UNITMAT-COMMANDER-SCALE", "only the four base Commander models get vis
 
 KT1_CASE("UNITMAT-MUZZLE-SCALE", "a Commander's muzzle point follows its drawn size, others stay") {
 	using Params = std::map<std::string, std::string>;
-	float y = 8.0f;
-	ScaleMuzzle(Params{{"art_model", "t0_land_cmd_x"}}, y);
-	KT1_CHECK(y == 8.0f * 1.95f);
-	y = 8.0f;
-	ScaleMuzzle(Params{{"art_model", "t3_land_deputy_a"}}, y);
-	KT1_CHECK(y == 8.0f);
-	ScaleMuzzle(Params{}, y);
-	KT1_CHECK(y == 8.0f);
+	KT1_CHECK(MuzzleScale(Params{{"art_model", "t0_land_cmd_x"}}) == 1.95f);
+	KT1_CHECK(MuzzleScale(Params{{"art_model", "t3_land_deputy_a"}}) == 1.0f);
+	KT1_CHECK(MuzzleScale(Params{}) == 1.0f);
 }
 
 KT1_CASE("UNITMAT-BUILD-LAYER", "20-059: progress is measured from the model's own foundation even with an offset pivot") {

@@ -310,6 +310,7 @@ public:
 
 	bool canFireControl;
 	bool canManualFire;
+	float kt1MuzzleScale = 1.0f; // KT1: the model is drawn this large, and its muzzle points with it
 
 	int fireState;
 	int moveState;
