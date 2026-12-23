@@ -148,6 +148,7 @@ public:
 		std::vector<int32_t> ids;
 		for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) {
 			if (Fakes::Is(u)) continue;
+			if (!recalled && (Kinds(*u) & ME::WALL) != 0) continue;   // PARITY:MR6b lua/SimUtils.lua:1051-1053: the last removal leaves walls
 			if (recalled) {
 				const auto& params = u->unitDef->customParams;
 				const auto code = params.find("eco_code");
@@ -163,7 +164,7 @@ public:
 	bool WaitingToShare(int32_t t) const override { return RelationsApi::WaitingToShare(t); }
 	void DestroyAll(int32_t t) override {
 		RelationsApi::Removing(t);
-		Kill(t, false);
+		Kill(t, false);   // walls stay: under keep they went at the defeat
 	}
 	bool ReplaceByAI(int32_t t) override { return !book.test && AiApi::Takeover(t); }
 	void Depart(int32_t t) override { Kill(t, true); }
