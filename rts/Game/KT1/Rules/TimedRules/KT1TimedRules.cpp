@@ -359,7 +359,7 @@ public:
 	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({STUN_PASS, 0, {}}); out.push_back({CRUSH_PASS, 0, {}}); }
 	bool Driven() const { return driven || EcoFrameApi::Active(); }
 	void ChargePass() { if (Enabled()) RunCharges(state, Cx(), gs->frameNum, world); }
-	void Granted(int32_t unit, int32_t weapon, float want, float share) { if (Enabled()) ChargeGrant(state, Cx(), unit, weapon, want, share); }
+	void Granted(int32_t unit, int32_t weapon, float want, float share) { if (Enabled()) ChargeGrant(state, Cx(), unit, weapon, want, share, gs->frameNum); }
 	void RunPass(const std::string& name, int) override {
 		if (!Driven()) return;
 		const TimedContext cx = Cx();
@@ -700,7 +700,7 @@ private:
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const int u = luaL_checkint(L, 1), n = luaL_checkint(L, 2);
-		ChargeGrant(r->state, r->Cx(), u, n, luaL_checkfloat(L, 3), luaL_checkfloat(L, 4));   // KT1 lint: allow number-label Lua argument positions
+		ChargeGrant(r->state, r->Cx(), u, n, luaL_checkfloat(L, 3), luaL_checkfloat(L, 4), gs->frameNum);   // KT1 lint: allow number-label Lua argument positions
 		return 0;
 	}
 	static int LStunned(lua_State* L) {

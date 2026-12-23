@@ -340,6 +340,25 @@ KT1_RATE_CASE("TMR-ECO-018-ADJACENCY", "a bonus on weapon energy and rate of fir
 	KT1_CHECK(std::fabs(f.world.requests[0].want - 15.0f / sps) < 1e-6f);   // the next charge: without the bonus
 }
 
+KT1_RATE_CASE("TMR-ECO-018-SAME-STEP", "a charge completed in a step is too late for that step's shot and in time for the next") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	f.Add(1, At(0, 3));
+	ChargeArm(f.state, f.cx, 1, f.world);
+	const auto slot = f.state.units.index.SlotOf(1);
+	int step = 0;
+	while (f.state.charge[slot][1].charging && step < 5 * sps) {
+		++step;
+		f.world.requests.clear();
+		RunCharges(f.state, f.cx, step, f.world);
+		const auto asked = f.world.requests;
+		for (const auto& q : asked) ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, 1.0f, step);
+	}
+	KT1_CHECK(!f.state.charge[slot][1].charging && step >= 2 * sps);          // cost 30 at 15 a second
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, step, f.world));
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, step + 1, f.world));
+}
+
 KT1_RATE_CASE("TMR-ECO-018-CROWD", "beside others a charge of two seconds takes 13 times as long at 75 % supply and 25 times at 50 %") {
 	// PARITY:faf-re CEconomyEvent.cpp:708-744, CEconomy.cpp:236-242, 458-459: each settle pays its share of the tick's rest
 	const int sps = testCase.StepsPerSecond();

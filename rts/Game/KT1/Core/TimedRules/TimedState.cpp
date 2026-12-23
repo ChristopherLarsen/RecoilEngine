@@ -367,6 +367,9 @@ bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 		c->started = true;
 		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost; else c->charging = true;
 	}
+	// PARITY:RE a tick asks the guns first (CArmyImpl.cpp 1320-1322, the stage of CAiAttackerImpl.cpp 482-483) and pays the energy events after
+	// that (Sim.cpp 10662-10664, Unit::MotionTick): a charge that completes in this step is too late for this step's shot
+	if (c->fullStep != NONE && c->fullStep == step) return false;
 	if (c->drawn >= ChargeCost(cx, *c) - cx.params.chargeReadyEpsilon) {
 		// PARITY: lua sim/weapons/DefaultBeamWeapon.lua RackSalvoFireReadyState: a beam the economy cannot carry at the shot goes
 		// idle with its charge already spent
@@ -409,7 +412,7 @@ void ChargeSet(TimedState& state, const TimedContext& cx, int32_t unit, int32_t 
 	c->drawn = drawn; c->started = true; c->charging = drawn < cx.defs.charges[c->weaponDef].cost; c->energy = 1; c->speed = 0; c->rest = 0;
 }
 
-void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float want, float share) {
+void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, float want, float share, int32_t step) {
 	// the Lua callback holds its slot even when the unit is gone: a gone unit's grant changes nothing anyone reads
 	if (weapon < PULSE_WEAPON || weapon > MAX_UNIT_WEAPONS) return;
 	const DenseIndex::Slot s = state.units.index.SlotOf(unit);
@@ -435,7 +438,7 @@ void ChargeGrant(TimedState& state, const TimedContext& cx, int32_t unit, int32_
 	const float tick = ChargeTick(cx, c);
 	if (!Economy::PayGrant(c.rest, tick, c.pending, want, share)) return;                       // PARITY:EC4a a tick paid in part does not count
 	c.drawn += tick;
-	if (c.drawn >= cost - cx.params.chargeReadyEpsilon) { c.drawn = cost; c.charging = false; }
+	if (c.drawn >= cost - cx.params.chargeReadyEpsilon) { c.drawn = cost; c.charging = false; c.fullStep = step; }
 }
 
 // PARITY: lua sim/weapons/DefaultProjectileWeapon.lua StartEconomyDrain, a charge's energy and pace are the unit's as it begins.

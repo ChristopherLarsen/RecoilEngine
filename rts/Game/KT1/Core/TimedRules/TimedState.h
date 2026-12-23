@@ -167,6 +167,7 @@ struct ChargeSlot {
 	float energy = 1;                       // World::ChargeEnergy as this charge began: drawn and pending are after it
 	float speed = 0;                        // World::ChargeSpeed as this charge began; 0: not begun
 	float rest = 0;                         // what the running tick still lacks (Economy/TickPay.h); drawn counts paid ticks only
+	int32_t fullStep = NONE;                // the step it was completed in; only that step reads it, so it is not saved
 };
 
 struct StunLogEntry {
@@ -269,7 +270,8 @@ void ChargeWind(TimedState& state, const TimedContext& context, int32_t unit, in
 void ChargeArm(TimedState& state, const TimedContext& context, int32_t unit, TimedWorld& world);
 void ChargeSet(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float drawn, TimedWorld& world);
 // the economy's answer to RequestEnergy: `share` of `want` was supplied
-void ChargeGrant(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float want, float share);
+// step: the one the grant comes in, NONE: not told
+void ChargeGrant(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float want, float share, int32_t step = NONE);
 
 void RunCharges(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 // PARITY: DefaultBeamWeapon.lua EconomySupportsBeam: a beam charges when the store holds its cost or the income its drain. The
