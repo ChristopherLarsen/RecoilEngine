@@ -520,7 +520,9 @@ void CKT1UnitScript::Killed() {
 			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize), depth, blast, accel);
 		}
 	}
-	const float hold = WT::HullSeconds(sinksOverWater, wait, seaS, WT::LandAnimSeconds(animS, d.naval, landS, facts.airborne));
+	const bool blastsAfter = WT::BlastsAfterAnim(unit->unitDef->IsImmobileUnit(), WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize));
+	const float hold = WT::HullSeconds(sinksOverWater, wait, seaS,
+		WT::BuildingSeconds(WT::LandAnimSeconds(animS, d.naval, landS, facts.airborne), blastsAfter));
 	facts.sinks = sinksOverWater;
 	const bool clip = PlayDeathClip(facts, depth * WT::ELMOS_PER_MU);   // the model's own; else the built-in motion
 	probe.deathT0 = f;
@@ -544,7 +546,7 @@ void CKT1UnitScript::Killed() {
 		}
 	} else if (holdsStructure) {
 		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
-		wait = WT::MotionSeconds(delay, animS);
+		wait = WT::MotionSeconds(delay, WT::BuildingSeconds(animS, blastsAfter));
 		probe.deathDelay = wait;
 		if (!clip) DeathPlay(wait, overWater ? UA::DC_SINK : UA::DC_COLLAPSE);
 	} else {
