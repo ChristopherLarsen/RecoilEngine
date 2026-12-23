@@ -547,6 +547,8 @@ endif()
 		"static const CSupComGroundMoveType* TrafficMover(|static float3 TravelDirOf("
 		"|KT1::Core::Move::HeadOn CSupComGroundMoveType::HeadOnPartOf("
 		"|static KT1::Core::Move::CrossField<CUnit> crossField|void CSupComGroundMoveType::BeginCrossStep("
+		"|void CSupComGroundMoveType::BeginCrossUnit(|void CSupComGroundMoveType::StartMovingRaw("
+		"|void CSupComGroundMoveType::StartMoving(|void CSupComGroundMoveType::StopMoving("
 		"|void CSupComGroundMoveType::CrossUnitDone(|bool CSupComGroundMoveType::CrossFieldReady("
 		"|void CSupComGroundMoveType::UpdateCrossing(|void CSupComGroundMoveType::CrossingUnits("
 		"|void CSupComGroundMoveType::GiveWayAmong(")
@@ -554,6 +556,8 @@ endif()
 	cut_crowd_source(CrowdQueryCache.inc Sim/Misc/QuadField.h class "template<typename T>")
 	cut_crowd_source(CrowdGap.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_gap_starts}")
 	cut_crowd_source(CrowdCrossing.inc Sim/MoveTypes/SupComGroundMoveType.cpp function "${crowd_crossing_starts}")
+	cut_crowd_source(CrowdSkid.inc Sim/MoveTypes/GroundMoveType.cpp function "void CGroundMoveType::CheckCollisionSkid(")
+	cut_crowd_source(CrowdMove.inc Sim/Objects/SolidObject.cpp function "void CSolidObject::Move(")
 	cut_crowd_source(CrowdGapMemo.inc Sim/MoveTypes/SupComGroundMoveType.h member "	struct GapMemo {")
 
 	add_spring_test(CrowdQuadField
@@ -563,7 +567,7 @@ endif()
 		"${crowd_dir}/testCrowdGap.cpp;${crowd_out}/CrowdGap.inc;${crowd_out}/CrowdGapMemo.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	add_spring_test(CrowdCrossing
-		"${crowd_dir}/testCrowdCrossing.cpp;${crowd_out}/CrowdCrossing.inc;${test_Catch_main}"
+		"${crowd_dir}/testCrowdCrossing.cpp;${crowd_out}/CrowdCrossing.inc;${crowd_out}/CrowdSkid.inc;${crowd_out}/CrowdMove.inc;${test_Catch_main}"
 		"" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 	target_include_directories(test_CrowdCrossing PRIVATE "${crowd_out}")
 	target_include_directories(test_CrowdQuadField PRIVATE "${crowd_out}")

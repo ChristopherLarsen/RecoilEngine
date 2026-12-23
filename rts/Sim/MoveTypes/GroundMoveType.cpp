@@ -26,6 +26,7 @@
 #include "Game/KT1/Core/Move/IdleStep.h"
 #include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
 #include "Game/KT1/Core/Move/PropPath.h"
+#include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/Move/Standers.h" // KT1 hook: PTH-002-I stuck count
@@ -1985,6 +1986,7 @@ void CGroundMoveType::CheckCollisionSkid()
 			collidee->Move(-collideeImpactImpulse, true);
 			collider->SetVelocity        (collider->speed + colliderImpactImpulse);
 			collidee->SetVelocityAndSpeed(collidee->speed - collideeImpactImpulse);
+			KT1::Core::Move::CrowdTouch(collidee->id); // KT1 hook: march cost
 		}
 	}
 
@@ -3615,6 +3617,7 @@ void CGroundMoveType::KeepPointingTo(float3 pos, float distance, bool aggressive
 		return;
 
 	progressState = Active;
+	KT1::Core::Move::CrowdTouch(owner->id); // KT1 hook: march cost
 }
 
 

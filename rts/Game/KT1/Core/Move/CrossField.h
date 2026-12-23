@@ -2,7 +2,7 @@
 // KT1 march cost: which units the give-way look at a crossing (CSupComGroundMoveType::UpdateCrossing) has to test in full.
 // A copy of the quad field's lists for one ground step, with the few numbers that rule a unit out: out of reach, no mover,
 // driving the same way, or not where the two lines can meet. It only leaves out units that the full test leaves out too
-// (config KT1CrowdFast 8). Engine-free; Unit is only passed through.
+// (match option kt1crowdfast 8). Engine-free; Unit is only passed through.
 
 #ifndef KT1_CORE_MOVE_CROSS_FIELD_H
 #define KT1_CORE_MOVE_CROSS_FIELD_H
