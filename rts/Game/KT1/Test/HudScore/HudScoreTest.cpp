@@ -64,7 +64,7 @@ KT1_CASE("HUD-SCORE-VISIBILITY", "live score permission is independent of econom
 	KT1_CHECK(!Before(3, true, 1, false, true));
 	KT1_CHECK(Before(1, false, 3, false, false));
 	KT1_CHECK(DisplayMode(Mode::Net, true) == Mode::Stored);
-	KT1_CHECK(DisplayMode(Mode::Net) == Mode::Net);
+	KT1_CHECK(DisplayMode(Mode::Net, false) == Mode::Net);
 }
 
 KT1_CASE("HUD-SCORE-PROTECT", "18-174: the last opening restriction controls the clock and single notice") {
