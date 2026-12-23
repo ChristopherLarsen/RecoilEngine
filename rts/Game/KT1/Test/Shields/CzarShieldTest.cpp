@@ -27,7 +27,6 @@ public:
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
-	void UnitsInSphere(float, float, float, float, std::vector<int32_t>& out) override { out.clear(); }
 	float ArmourMult(const std::string&, const std::string&) override { return 1; }
 	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
