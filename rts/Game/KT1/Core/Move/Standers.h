@@ -52,12 +52,14 @@ inline constexpr int FarthestSeen(int count, const Sees& sees, const Near& near)
 	return last;
 }
 
-// The stuck count at a slow update. The old rule steps down by one when the unit gets on; restOnly is the original's: a unit
-// that moves at all is not stuck, and its count starts again.
-inline constexpr int NextStuckCount(int count, bool idling, bool moving, int limit, bool restOnly)
+// PARITY: faf-re CAiPathNavigator.cpp:1833-1863: a move ends where the unit stands once its position has not changed at all for more
+// than 30 ticks of 0.1 s in a row. Any movement, a nudge too, starts the count again.
+inline constexpr int STUCK_TICKS = 30, TICKS_PER_SECOND = 10;
+inline constexpr bool StuckAtRest(int stillFrames, int framesPerSecond) { return stillFrames * TICKS_PER_SECOND > STUCK_TICKS * framesPerSecond; }
+
+// DESIGN: the engine's net count of slow updates without headway, down by one when the unit gets on. It paces the searches for another way
+inline constexpr int NextStuckCount(int count, bool idling, int limit)
 {
-	if (restOnly && moving)
-		return 0;
 	if (idling)
 		return (count + 1 < limit) ? count + 1 : limit;
 	return (count > 0) ? count - 1 : 0;

@@ -315,6 +315,7 @@ private:
 
 	unsigned int numIdlingUpdates = 0;      /// {in, de}creased every Update if idling is true/false and pathId != 0
 	unsigned int numIdlingSlowUpdates = 0;  /// {in, de}creased every SlowUpdate if idling is true/false and pathId != 0
+	int stillFrames = 0;                    /// KT1 (rr-012): frames in a row in which the unit has not moved at all
 
 	short wantedHeading = 0;
 	short minScriptChangeHeading = 0;       /// minimum required turn-angle before script->ChangeHeading is called

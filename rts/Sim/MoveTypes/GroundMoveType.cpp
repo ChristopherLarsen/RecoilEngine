@@ -193,6 +193,7 @@ CR_REG_METADATA(CGroundMoveType, (
 
 	CR_MEMBER(numIdlingUpdates),
 	CR_MEMBER(numIdlingSlowUpdates),
+	CR_MEMBER(stillFrames),
 
 	CR_MEMBER(wantedHeading),
 	CR_MEMBER(minScriptChangeHeading),
@@ -656,6 +657,8 @@ bool CGroundMoveType::OwnerMoved(const short oldHeading, const float3& posDif, c
 		idling = true;
 		idling &= !atGoal;
 		idling &= (std::abs(owner->heading - oldHeading) < turnRate);
+		// a unit that may not move (stunned, held by its script) is not counted, as the original's immobile state
+		stillFrames = (owner->IsStunned() || owner->kt1MotionLock)? 0: stillFrames + 1;
 
 		return false;
 	}
@@ -666,6 +669,7 @@ bool CGroundMoveType::OwnerMoved(const short oldHeading, const float3& posDif, c
 	// direction of our waypoint, which compensates for the fact distance
 	// decreases much less quickly when moving orthogonal to <waypointDir>
 	oldPos = owner->pos;
+	stillFrames = 0;
 
 	const float3 ffd = flatFrontDir * posDif.SqLength() * 0.5f;
 	const float3 wpd = waypointDir * ((int(!reversing) * 2) - 1);
@@ -990,18 +994,22 @@ void CGroundMoveType::SlowUpdate()
 		}
 		if (progressState == Active) {
 			if (pathID != 0) {
-				// PTH-002-I, candidate 2: only a unit that does not move at all is stuck (Core/Move/Standers.h). Mod option
-				// SupComStuckAtRest, default 0: off until the scene pth002i has shown which cause it is
-				static const SupComSimSwitch::Switch restOnly{"SupComStuckAtRest", false};
-				numIdlingSlowUpdates = KT1::Core::Move::NextStuckCount(int(numIdlingSlowUpdates), idling, owner->IsMoving(), MaxIdlingSlowUpdates(), restOnly);
+				// rr-012: only a unit that has not moved at all for more than 30 ticks in a row is stuck (Core/Move/Standers.h). It tries
+				// its next path point every frame and plans again below while it waits, so there is nothing left to try when the count is
+				// full. Mod option SupComStuckAtRest (default 1), 0: a net count of slow updates without headway, as before
+				static const SupComSimSwitch::Switch restOnly{"SupComStuckAtRest", true};
+				numIdlingSlowUpdates = KT1::Core::Move::NextStuckCount(int(numIdlingSlowUpdates), idling, MaxIdlingSlowUpdates());
+				const bool counting = int(numIdlingSlowUpdates) < MaxIdlingSlowUpdates();
+				const bool stuck = restOnly? KT1::Core::Move::StuckAtRest(stillFrames, GAME_SPEED): !counting;
 
 				if (numIdlingUpdates > (SPRING_MAX_HEADING / turnRate)) {
 					// case A: we have a path but are not moving
 					LOG_L(L_DEBUG, "[%s] unit %i has pathID %i but %i ETA failures", __func__, owner->id, pathID, numIdlingUpdates);
 
-					if (numIdlingSlowUpdates < MaxIdlingSlowUpdates()) {
+					if (!stuck) {
 						// avoid spamming rerequest paths if the unit is making progress.
-						if (idling) {
+						// DESIGN: a unit that is only nudged is never stuck; past the old limit it plans again at the engine's own rate
+						if (idling && (counting || gs->frameNum >= lastRepathFrame + modInfo.pfRepathMaxRateInFrames)) {
 							// Unit may have got stuck in
 							// 1) a wreck that has spawned
 							// 2) a push-resistant unit that stopped moving
@@ -1138,6 +1146,7 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 
 	numIdlingUpdates = 0;
 	numIdlingSlowUpdates = 0;
+	stillFrames = 0;
 
 	currWayPointDist = 0.0f;
 	prevWayPointDist = 0.0f;
@@ -1206,6 +1215,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 
 	numIdlingUpdates = 0;
 	numIdlingSlowUpdates = 0;
+	stillFrames = 0;
 
 	currWayPointDist = 0.0f;
 	prevWayPointDist = 0.0f;
