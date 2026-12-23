@@ -101,7 +101,7 @@ CB::UnitId EngineWorld::Building(CB::UnitId unit) {
 
 bool EngineWorld::Paused(CB::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
-	return u != nullptr && (u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr || BuildSteps::Paused(*u));
+	return u != nullptr && (u->beingBuilt || u->GetTransporter() != nullptr || BuildSteps::Paused(*u));
 }
 
 bool EngineWorld::Queued(CB::UnitId unit) {

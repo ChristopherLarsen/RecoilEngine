@@ -44,7 +44,9 @@ struct Inputs {
 	bool shown = false;          // GEOM.ShownUnits: the key held or the check's force
 	bool fresh = false;          // the widget restarted or Lua rendered since the engine last drew
 	bool sameWidget = false;     // on fallback return, regroup while keeping the path cache; old callers retain the full reset
-	bool queue = false;          // the queue key held (hud_orderlines QueueKey): the move preview starts at the leader's last order
+	bool queue = false;          // the queue key held (hud_orderlines QueueKey): the move preview shows only then
+	bool drawPathPreview = false;   // PARITY:ui_DrawPathPreview, off: the preview line
+	bool pathPreview = false;       // PARITY:ui_PathPreview, off: that line follows the planned path
 	bool probeCaptureQueues = false; // opt-in: queue and hover witness on each capture draw
 	bool probeMidInstances = false;  // opt-in: read the ribbon VBO on the designated capture draw
 	int probePathUnit = -1;      // opt-in: first-leg inputs, reported at the captured submission

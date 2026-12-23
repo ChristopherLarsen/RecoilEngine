@@ -22,6 +22,10 @@ inline int32_t DepartureWait(uint8_t reason, bool alreadyWaiting, int32_t reconn
 	return !alreadyWaiting && (reason == 1 || reason == 2) ? 0 : reconnectSteps;
 }
 
+// Does a player of an army command it now, or (ever) did they? One who gave the army up and watches did (RR-2).
+inline bool CommandsNow(bool connected, bool spectator) { return connected && !spectator; }
+inline bool CommandedEver(bool spectator, bool startedAsPlayer) { return !spectator || startedAsPlayer; }
+
 inline int32_t DisconnectSeconds(std::string_view value) {
 	// 15-056: the three lobby choices plus the older registry's delays.
 	for (const int32_t seconds : {0, 10, 30, 60, 90, 120})

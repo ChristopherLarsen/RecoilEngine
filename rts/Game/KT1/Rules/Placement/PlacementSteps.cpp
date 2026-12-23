@@ -153,6 +153,10 @@ P::SiteUnit PlacementRule::Record(const CUnit& u) const {
 	r.x = u.pos.x;
 	r.z = u.pos.z;
 	r.half = P::FootprintHalf(u.unitDef->xsize, u.unitDef->zsize, u.buildFacing);
+	if (u.IsBlocking()) {
+		r.offX = (static_cast<float>(u.mapPos.x) + 0.5f * static_cast<float>(u.xsize)) * SQUARE_SIZE - r.x;
+		r.offZ = (static_cast<float>(u.mapPos.y) + 0.5f * static_cast<float>(u.zsize)) * SQUARE_SIZE - r.z;
+	}
 	const auto& q = u.commandAI->commandQue;
 	const bool canFly = d != nullptr && d->canFly;
 	r.airborne = canFly && u.pos.y - std::max(CGround::GetHeightReal(u.pos.x, u.pos.z), 0.0f) > config.airborne_height_elmos;
@@ -188,39 +192,32 @@ bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vec
 	return TestMoveOrder(u->unitDef, x, CGround::GetHeightReal(x, z), z);
 }
 
-// the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1), and so does the builder itself
-Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder) {
-	Cleared out;
-	const P::Rect site = PlaceRect(def, bx, bz, facing);
-	const auto helps = [&](const CUnit& u) {
-		const auto& q = u.commandAI->commandQue;
-		if (builder == nullptr || q.empty()) return false;
-		if (q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0)
-			return static_cast<int>(q.front().GetParam(0)) == builder->id;
-		Site s;
-		return BuildOrder(q.front(), s) && P::QueuedBuildAssist(team, def, Rect(def, bx, bz, facing), site,
-			u.team, s.def, Rect(s.def, s.x, s.z, s.facing), PlaceRect(s.def, s.x, s.z, s.facing), true);
-	};
-	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
+std::vector<P::SiteUnit> PlacementRule::UnitsOn(const P::Rect& r) const {
+	const float x1 = r.x1 - MARGIN, z1 = r.z1 - MARGIN, x2 = r.x2 + MARGIN, z2 = r.z2 + MARGIN;
 	QuadFieldQuery query;
 	quadField.GetUnitsExact(query, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
+	std::vector<P::SiteUnit> l;
 	for (const CUnit* u : *query.units) {
 		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2) continue;   // Spring.GetUnitsInRectangle
 		if (u->isDead || Fakes::Is(u) || StructureOnSite(*u)) continue;   // DS-000182: a fake is not in the way
-		P::SiteUnit r = Record(*u);
-		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
-		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
-		else if (u->team == team && !r.airborne && helps(*u)) { r.idle = true; r.moving = false; }
-		out.units.push_back(r);
+		l.push_back(Record(*u));
 	}
-	P::SortBlockers(site, team, out.units, out.b);
-	if (out.b.move.empty()) return out;
-	const std::vector<P::Rect> avoid = QueuedSites(builder);
-	const P::PlanOptions o{config.cell_elmos, config.clear_rings, config.clear_gap_elmos, config.clear_max_tests};
+	return l;
+}
+
+// the units c.units[move] each get a move goal, no order, to the nearest free spot round the site
+void PlacementRule::MoveOut(const P::Rect& site, int def, const std::vector<P::Rect>& avoid, const std::vector<int>& move, Cleared& c) {
+	const auto free = [&](float x, float z, const P::SiteUnit& su) { return Free(x, z, su, avoid); };
+	P::PlanOptions o{config.cell_elmos, config.clear_rings, config.clear_gap_elmos, config.clear_max_tests};
 	std::vector<int> none;
-	P::Plan(site, out.units, out.b.move, o, [&](float x, float z, const P::SiteUnit& su) { return Free(x, z, su, avoid); }, out.plan, none);
+	P::Plan(site, c.units, move, o, free, c.plan, none);
+	if (!none.empty()) {
+		o.rings = std::max(o.rings, P::WIDE_RINGS);
+		o.maxTests = std::max(o.maxTests, P::WIDE_MAX_TESTS);
+		P::Plan(site, c.units, move, o, free, c.plan, none);
+	}
 	const bool check = Check::InCheck(NAME);
-	for (const P::Planned& p : out.plan) {
+	for (const P::Planned& p : c.plan) {
 		if (check) {
 			Check::Native(NAME, "move_goal", p.id, 0, 0, p.x);
 			Check::Native(NAME, "move_goal", p.id, 1, 0, p.z);
@@ -239,8 +236,46 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		Note(std::move(rec));
 	}
 	if (Check::MayWrite()) {
-		for (const int id : none) LOG("[PLACE] no free spot for unit %d within %d rings of the %s site", id, config.clear_rings, DefName(def));
+		for (const int id : none) LOG("[PLACE] no free spot for unit %d within %d rings of the %s site", id, o.rings, DefName(def));
 	}
+}
+
+// RR-13: the pad is the footprint of the unit to come and the square SupComFactoryPad::Blocked reads; the spots lie round the
+// factory's skirt, so a unit that has gone there does not hold the pad
+void PlacementRule::StepAside(const CUnit& factory, int def, float x, float z) {
+	const float sx = std::floor(x / SQUARE_SIZE) * SQUARE_SIZE, sz = std::floor(z / SQUARE_SIZE) * SQUARE_SIZE;
+	const P::Rect pad = P::Union(Rect(def, x, z, factory.buildFacing), {sx, sz, sx + SQUARE_SIZE, sz + SQUARE_SIZE});
+	Cleared c;
+	c.units = UnitsOn(pad);
+	std::erase_if(c.units, [&](const P::SiteUnit& u) { return u.id == factory.id; });
+	std::vector<int> move;
+	P::StepAsideUnits(pad, factory.team, c.units, move);
+	if (!move.empty()) MoveOut(P::Union(pad, UnitPlaceRect(factory)), def, {}, move, c);
+}
+
+// the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1), and so does the builder itself
+Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder) {
+	Cleared out;
+	const P::Rect site = PlaceRect(def, bx, bz, facing);
+	const auto helps = [&](const CUnit& u) {
+		const auto& q = u.commandAI->commandQue;
+		if (builder == nullptr || q.empty()) return false;
+		if (q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0)
+			return static_cast<int>(q.front().GetParam(0)) == builder->id;
+		Site s;
+		return BuildOrder(q.front(), s) && P::QueuedBuildAssist(team, def, Rect(def, bx, bz, facing), site,
+			u.team, s.def, Rect(s.def, s.x, s.z, s.facing), PlaceRect(s.def, s.x, s.z, s.facing), true);
+	};
+	out.units = UnitsOn(site);
+	for (P::SiteUnit& r : out.units) {
+		const CUnit* u = unitHandler.GetUnit(r.id);
+		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
+		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
+		else if (u->team == team && !r.airborne && helps(*u)) { r.idle = true; r.moving = false; }
+	}
+	P::SortBlockers(site, team, out.units, out.b);
+	if (out.b.move.empty()) return out;
+	MoveOut(site, def, QueuedSites(builder), out.b.move, out);
 	return out;
 }
 
@@ -257,9 +292,9 @@ int PlacementRule::KeptWreck(int def, const P::Rect& site, int builder) const {
 	return EcoFrameApi::Active() ? Wrecks::RebuildFeature(builder, def, (site.x1 + site.x2) * 0.5f, (site.z1 + site.z2) * 0.5f) : -1;
 }
 
-// the builder reclaims the props that obstruct the footprint itself, the nearest first, before it starts (BP1b); true: not clear
-// yet. A prop with nothing to take, or one still there after RECLAIM_TRIES orders, is left to ClearProps
-bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int keep) {
+// the next prop to reclaim before the start: of those that obstruct the footprint itself the nearest to the builder (BP1b);
+// nullptr: none. One with nothing to take, or still there after RECLAIM_TRIES orders, is left to ClearProps
+CFeature* PlacementRule::NextProp(int def, const P::Rect& site, int builder, int keep) {
 	CUnit* b = unitHandler.GetUnit(builder);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(site.x1 - MARGIN, 0.0f, site.z1 - MARGIN), float3(site.x2 + MARGIN, 0.0f, site.z2 + MARGIN));
@@ -270,24 +305,32 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int 
 	if (b != nullptr) P::NearestFirst(ids, fs, b->pos.x, b->pos.z);
 	for (const int id : ids) {
 		if (id == keep) continue;
-		const CFeature* f = featureHandler.GetFeature(id);
-		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !Reclaimable(*f)) continue;
+		CFeature* f = featureHandler.GetFeature(id);
+		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !f->isReclaimable || !Reclaimable(*f)) continue;
 		if (!P::ObstructsBuilding(f->def->customParams)) continue;   // cleared at the start, no yield
 		const std::string key = "reclaim:" + std::to_string(id) + ":";
 		const auto it = placementState.waiting.find(builder);
 		const int tries = (it != placementState.waiting.end() && it->second.compare(0, key.size(), key) == 0)
 			? std::atoi(it->second.c_str() + key.size()) : 0;
 		if (tries >= RECLAIM_TRIES) continue;
-		if (!Check::MayWrite()) return true;
+		if (!Check::MayWrite()) return f;
 		placementState.waiting[builder] = key + std::to_string(tries + 1);
 		LOG("[PLACE] builder %d reclaims %s under the %s site", builder, f->def->name.c_str(), DefName(def));
 		ListRecord rec;
 		rec.kind = 'c'; rec.unit = id; rec.def = def; rec.builder = builder; rec.text = f->def->name;
 		Note(std::move(rec));
-		Give(b, CMD_INSERT, {0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(id + unitHandler.MaxUnits())}, ALT_KEY);
-		return true;
+		return f;
 	}
-	return false;
+	return nullptr;
+}
+
+// true: not clear yet, the builder has the order
+bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder, int keep) {
+	const CFeature* f = NextProp(def, site, builder, keep);
+	if (f == nullptr) return false;
+	Give(unitHandler.GetUnit(builder), CMD_INSERT,   // Give asks MayWrite
+		{0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(f->id + unitHandler.MaxUnits())}, ALT_KEY);
+	return true;
 }
 
 // a building's start on land removes the plants and other loose props round it, unpaid (P::GoesAtStart)

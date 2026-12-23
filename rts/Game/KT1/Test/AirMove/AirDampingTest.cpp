@@ -164,6 +164,14 @@ KT1_CASE("AIRMOVE-DAMPING-LEN", "MOV-012 v7: the goal distance (elmos) is held t
 	KT1_CHECK(AM::DampingFactor(farLen, formationTop, 1.05f, 2.1f, false) == 1.05f);
 }
 
+KT1_CASE("AIR-RULE-GOAL", "RR-12: an idle drone flies to the goal its station keeps for it, and holds still with none") {
+	KT1_CHECK(AM::HoldsStill(true, false, true, false));
+	KT1_CHECK(!AM::HoldsStill(true, false, true, true));     // called back to its station
+	KT1_CHECK(!AM::HoldsStill(true, true, true, false));     // its landing spot
+	KT1_CHECK(!AM::HoldsStill(true, false, false, false));   // the waypoint step
+	KT1_CHECK(!AM::HoldsStill(false, false, true, false));
+}
+
 KT1_CASE("AIR-PATROL-PASS-THROUGH", "a winged plane reaches a queued point within a second of top speed (L20208 air)") {
 	using namespace KT1::Core::AirMove;
 	// DESIGN: the L20208 scout passed B at 41.45 elmos flying about 150 elmos a second; base tolerance 4

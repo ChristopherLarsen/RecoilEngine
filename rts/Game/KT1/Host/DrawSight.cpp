@@ -5,10 +5,10 @@
 
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Intel/BeamSight.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
-#include "Map/Ground.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
@@ -16,12 +16,7 @@
 
 namespace KT1::DrawSight {
 namespace {
-bool PointSeenBy(int allyTeam, const float3& pos, bool air) {
-	if (losHandler->GetGlobalLOS(allyTeam)) return true;
-	return Core::IntelCoverage::PointSeen(pos.y, CGround::GetWaterLevel(pos.x, pos.z, false),
-		[&] { return air ? losHandler->InAirLos(pos, allyTeam) : losHandler->InLos(pos, allyTeam); },
-		[&] { return IntelCoverageApi::WaterSightAt(allyTeam, pos.x, pos.z); });
-}
+bool PointSeenBy(int allyTeam, const float3& pos) { return IntelCoverageApi::PointSeen(allyTeam, pos.x, pos.y, pos.z, false); }
 } // namespace
 
 int ReconAt(float x, float z) {
@@ -37,20 +32,34 @@ bool PosSeen(float x, float y, float z) {
 }
 
 bool PosSeenBy(int allyTeam, const float3& pos) {
-	return losHandler != nullptr && teamHandler.IsValidAllyTeam(allyTeam) && PointSeenBy(allyTeam, pos, false);
+	return losHandler != nullptr && teamHandler.IsValidAllyTeam(allyTeam) && PointSeenBy(allyTeam, pos);
 }
 
 bool ProjectileSeenBy(int allyTeam, const CProjectile& p) {
 	if (losHandler == nullptr || !teamHandler.IsValidAllyTeam(allyTeam)) return false;
 	const int from = p.GetAllyteamID();
-	return Core::Intel::ShotSeenBy(teamHandler.IsValidAllyTeam(from) && teamHandler.Ally(from, allyTeam), p.alwaysVisible, p.hitscan,
-		[&] { return PointSeenBy(allyTeam, p.pos, p.useAirLos); },
-		[&] { return PointSeenBy(allyTeam, p.pos + p.speed, p.useAirLos); });
+	return Core::Intel::ShotSeenBy(teamHandler.IsValidAllyTeam(from) && teamHandler.Ally(from, allyTeam), p.alwaysVisible,
+		[&] { return PointSeenBy(allyTeam, p.pos); },
+		[&] { return PointSeenBy(allyTeam, p.pos + p.speed); });
+}
+
+bool OwnShown(const float3& pos, bool model) {
+	return Core::Intel::OwnShown(model, pos.IsInMap(), Core::TerrainTypes::PathBounds().Contains(pos.x, pos.z));
+}
+
+bool ProjectileShownBy(int allyTeam, const CProjectile& p) {
+	if (!ProjectileSeenBy(allyTeam, p)) return false;
+	const int from = p.GetAllyteamID();
+	if (p.alwaysVisible || !teamHandler.IsValidAllyTeam(from) || !teamHandler.Ally(from, allyTeam)) return true;
+	const bool model = p.weapon && !p.hitscan;
+	return OwnShown(p.pos, model) || OwnShown(p.pos + p.speed, model);
 }
 
 bool PosInRadar(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;
-	return losHandler != nullptr && teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->InRadar(float3(x, y, z), gu->myAllyTeam);
+	if (losHandler == nullptr || !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
+	return Core::IntelCoverage::SeenOr(IntelCoverageApi::RadarAt(gu->myAllyTeam, x, z),
+		[&] { return losHandler->InRadar(float3(x, y, z), gu->myAllyTeam); });
 }
 
 std::string LeaderName(int team) {

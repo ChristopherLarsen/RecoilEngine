@@ -40,6 +40,8 @@ public:
 	void SetControlledTeams();
 	/// KT1 hook: watches because its army is beaten, not as a lobby spectator
 	bool Beaten() const;
+	/// KT1 hook: started the match in an army, not as a lobby spectator
+	bool StartedAsPlayer() const;
 	/// SetControlledTeams() for all players
 	static void UpdateControlledTeams();
 

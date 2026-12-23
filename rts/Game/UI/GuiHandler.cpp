@@ -40,6 +40,7 @@
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/QuadField.h"
 #include "Game/KT1/Core/Input/PropPick.h"
+#include "Game/KT1/Core/Input/StockDrag.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -985,6 +986,7 @@ bool CGuiHandler::MousePress(int x, int y, int button)
 
 		pressQueueKey = GetQueueKeystate();   // KT1 (DS-000006): append or replace is decided at the press
 		pressQueueHeld = true;
+		const bool ownLeft = button == SDL_BUTTON_LEFT;   // not a click passed on by the minimap, whose release brings its own ray
 
 		if (button < 0) {
 			// proxied click from the minimap
@@ -1015,6 +1017,9 @@ bool CGuiHandler::MousePress(int x, int y, int button)
 					return false;
 			}
 			activeMousePress = true;
+			// KT1 RR-4b: the order goes out now; the button's release then finds no press and gives nothing
+			if (size_t(inCommand) < commands.size() && KT1::Core::Input::GivesAtPress(hudCommandPanel, ownLeft, commands[inCommand].type == CMDTYPE_ICON_BUILDING, commands[inCommand].id))
+				MouseRelease(x, y, button, camera->GetPos(), mouse->buttons[button].dir);
 			return true;
 		}
 	}
@@ -1949,6 +1954,11 @@ bool ZeroRadiusAllowed(const Command &c) {
 	return true;
 }
 
+// KT1 RR-4: with our HUD up a drag gives the plain order, at the press
+namespace StockOrder = KT1::Core::Input::StockOrder;
+static_assert(StockOrder::MOVE == CMD_MOVE && StockOrder::PATROL == CMD_PATROL && StockOrder::FIGHT == CMD_FIGHT);
+static_assert(StockOrder::CTRL == CONTROL_KEY && StockOrder::ALT == ALT_KEY);
+
 Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool preview, const float3& cameraPos, const float3& mouseDir)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2003,7 +2013,7 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 			if (dist < 0.0f)
 				dist = CGround::LinePlaneCol(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, cameraPos.y + (mouseDir.y * camera->GetFarPlaneDist() * 1.4f));
 
-			return CheckCommand(Command(commands[tempInCommand].id, CreateOptions(button), cameraPos + (mouseDir * dist)));
+			return CheckCommand(Command(commands[tempInCommand].id, KT1::Core::Input::MouseOptions(hudCommandPanel, commands[tempInCommand].id, CreateOptions(button)), cameraPos + (mouseDir * dist)));
 		}
 
 		case CMDTYPE_ICON_BUILDING: {
@@ -2108,9 +2118,10 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 			float3 innerPos = camTracePos + (camTraceDir * innerDist);
 			float3 outerPos;
 
-			Command c(commands[tempInCommand].id, CreateOptions(button), innerPos);
+			const int frontID = commands[tempInCommand].id;
+			Command c(frontID, KT1::Core::Input::MouseOptions(hudCommandPanel, frontID, CreateOptions(button)), innerPos);
 
-			if (mouse->buttons[button].movement > mouse->dragFrontCommandThreshold) {
+			if (KT1::Core::Input::KeepsStockDrag(hudCommandPanel, frontID) && mouse->buttons[button].movement > mouse->dragFrontCommandThreshold) {
 				// only create the front if the mouse has moved enough
 				if ((outerDist = CGround::LineGroundCol(cameraPos, cameraPos + mouseDir * traceDist, false)) < 0.0f)
 					outerDist = CGround::LinePlaneCol(cameraPos, mouseDir, traceDist, innerPos.y);
@@ -2139,13 +2150,16 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
-			const bool areaDrag = mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragCircleCommandThreshold);
-			if (areaDrag && c.GetID() == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f))
+			const bool dragged = (!preview || mouse->buttons[button].pressed) && mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragCircleCommandThreshold);
+			const bool areaDrag = dragged && KT1::Core::Input::KeepsStockDrag(hudCommandPanel, c.GetID());
+			if (areaDrag && c.GetID() == CMD_RECLAIM && mouse->kt1ReclaimPixels > 0.0f)
 				return defaultRet;  // KT1 ORD-010: a reclaim drag cannot issue an area order
 			if (!areaDrag) {
+				const float3 clickPos = dragged ? mouse->buttons[button].camPos : cameraPos;
+				const float3 clickDir = dragged ? mouse->buttons[button].dir : mouseDir;
 				const CUnit* unit = nullptr;
 				const CFeature* feature = nullptr;
-				const float dist2 = TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, NULL, unit, feature, true);
+				const float dist2 = TraceRay::GuiTraceRay(clickPos, clickDir, camera->GetFarPlaneDist() * 1.4f, NULL, unit, feature, true);
 
 				if (dist2 > (camera->GetFarPlaneDist() * 1.4f - 300) && (commands[tempInCommand].type != CMDTYPE_ICON_UNIT_FEATURE_OR_AREA))
 					return defaultRet;
@@ -2154,7 +2168,7 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 				// zero-radius ground reclaim that reclaims nothing. The original picks a prop under the cursor by its
 				// footprint, so on a ground hit take the nearest visible reclaimable feature whose footprint covers it.
 				if (feature == nullptr && unit == nullptr && c.GetID() == CMD_RECLAIM && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA && dist2 > 0.0f) {
-					const float3 at = cameraPos + mouseDir * dist2;
+					const float3 at = clickPos + clickDir * dist2;
 					QuadFieldQuery qfq;
 					quadField.GetFeaturesExact(qfq, at, 64.0f, false);
 					std::vector<KT1::Core::Input::PropSeen> seen;
@@ -2178,7 +2192,7 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 					if (explicitCommand < 0 || !ZeroRadiusAllowed(c))
 						return defaultRet;
 
-					c.PushPos(cameraPos + (mouseDir * dist2));
+					c.PushPos(clickPos + (clickDir * dist2));
 					c.PushParam(0); // zero radius
 
 					if (c.GetID() == CMD_UNLOAD_UNITS)
@@ -2219,15 +2233,18 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 		case CMDTYPE_ICON_UNIT_OR_RECTANGLE: {
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
-			const bool areaDrag = mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragBoxCommandThreshold);
-			if (areaDrag && c.GetID() == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f))
+			const bool dragged = (!preview || mouse->buttons[button].pressed) && mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragBoxCommandThreshold);
+			const bool areaDrag = dragged && KT1::Core::Input::KeepsStockDrag(hudCommandPanel, c.GetID());
+			if (areaDrag && c.GetID() == CMD_RECLAIM && mouse->kt1ReclaimPixels > 0.0f)
 				return defaultRet;  // KT1 ORD-010: a reclaim drag cannot issue an area order
 			if (!areaDrag) {
+				const float3 clickPos = dragged ? mouse->buttons[button].camPos : cameraPos;
+				const float3 clickDir = dragged ? mouse->buttons[button].dir : mouseDir;
 				const CUnit* unit = nullptr;
 				const CFeature* feature = nullptr;
 
 				const float traceDist = camera->GetFarPlaneDist() * 1.4f;
-				const float outerDist = TraceRay::GuiTraceRay(cameraPos, mouseDir, traceDist, nullptr, unit, feature, true);
+				const float outerDist = TraceRay::GuiTraceRay(clickPos, clickDir, traceDist, nullptr, unit, feature, true);
 
 				if (outerDist > (traceDist - 300.0f))
 					return defaultRet;
@@ -2240,7 +2257,7 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 					if (explicitCommand < 0)
 						return defaultRet;
 
-					c.PushPos(cameraPos + (mouseDir * outerDist));
+					c.PushPos(clickPos + (clickDir * outerDist));
 				}
 			} else {
 				// create rectangular area-command
@@ -3420,7 +3437,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 		tracePos = minimap->GetMapPosition(mouse->lastx, mouse->lasty);
 		traceDir = -UpVector;
 
-		if (miniMapMarker && minimap->FullProxy() && !onMiniMap && !minimap->GetMinimized()) {
+		if (miniMapMarker && !hudCommandPanel && minimap->FullProxy() && !onMiniMap && !minimap->GetMinimized()) {
 			DrawMiniMapMarker(tracePos);
 		}
 	} else {
@@ -3445,7 +3462,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 
 		if (mouse->buttons[button].pressed && (cmdIndex >= 0) && ((size_t)cmdIndex < commands.size())) {
 			const SCommandDescription& cmdDesc = commands[cmdIndex];
-			switch (cmdDesc.type) {
+			switch (KT1::Core::Input::KeepsStockDrag(hudCommandPanel, cmdDesc.id) ? cmdDesc.type : CMDTYPE_ICON) {   // KT1 RR-4: no shape, no picture of one
 				case CMDTYPE_ICON_FRONT: {
 					if (mouse->buttons[button].movement > mouse->dragFrontCommandThreshold) {
 						float maxSize = 1000000.0f;
@@ -3469,7 +3486,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 					if (cmdDesc.params.size() == 1)
 						maxRadius = atof(cmdDesc.params[0].c_str());
 
-					if (cmdDesc.id == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f)) break;
+					if (cmdDesc.id == CMD_RECLAIM && mouse->kt1ReclaimPixels > 0.0f) break;
 					if (mouse->AreaDrag(button, cmdDesc.id == CMD_RECLAIM && inCommand >= 0, mouse->dragCircleCommandThreshold)) {
 						const float3 camTracePos = mouse->buttons[button].camPos;
 						const float3 camTraceDir = mouse->buttons[button].dir;
@@ -3535,7 +3552,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 
 				case CMDTYPE_ICON_UNIT_OR_RECTANGLE: {
 					// draw rectangular area-command
-					if (cmdDesc.id == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f)) break;
+					if (cmdDesc.id == CMD_RECLAIM && mouse->kt1ReclaimPixels > 0.0f) break;
 					if (mouse->AreaDrag(button, cmdDesc.id == CMD_RECLAIM && inCommand >= 0, mouse->dragBoxCommandThreshold)) {
 						const float3 camTracePos = mouse->buttons[button].camPos;
 						const float3 camTraceDir = mouse->buttons[button].dir;
@@ -3576,6 +3593,10 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 		glLineWidth(1.49f);
 	}
 
+	// KT1 RR-3: with our HUD up the stock marks stay off: the ranges of the unit pointed at, the weapon circle of each selected
+	// unit, the squares on queued sites, the minimap's marker and the group cursor. Our own rings and site models show what the
+	// original shows (PARITY: lua/ui/game/multifunction.lua:42-64, 271-286; lua/ui/controls/worldview.lua:378-405).
+	// The build reach below stays: it is the placement ring.
 	// draw the ranges for the unit that is being pointed at
 	const CUnit* pointeeUnit = nullptr;
 	const UnitDef* buildeeDef = nullptr;
@@ -3583,7 +3604,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 	const float maxTraceDist = camera->GetFarPlaneDist() * 1.4f;
 	      float rayTraceDist = -1.0f;
 
-	if (GetQueueKeystate()) {
+	if (GetQueueKeystate() && !hudCommandPanel) {
 		const CUnit* unit = nullptr;
 		const CFeature* feature = nullptr;
 
@@ -3797,9 +3818,11 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 				if (!gu->spectatingFullView && !unit->IsInLosForAllyTeam(gu->myAllyTeam))
 					continue;
 
-				glDisable(GL_DEPTH_TEST);
-				glBallisticCircle(unit->weapons[0], { cmdColors.rangeAttack }, 40, unit->pos, { unit->maxRange, 0.0f, mapInfo->map.gravity });
-				glEnable(GL_DEPTH_TEST);
+				if (!hudCommandPanel) {
+					glDisable(GL_DEPTH_TEST);
+					glBallisticCircle(unit->weapons[0], { cmdColors.rangeAttack }, 40, unit->pos, { unit->maxRange, 0.0f, mapInfo->map.gravity });
+					glEnable(GL_DEPTH_TEST);
+				}
 
 				if (!drawWeaponArcs)
 					continue;
@@ -3809,7 +3832,8 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 		}
 	}
 
-	DrawQueuedBuildSquares(cancelledBuildCommandTags);
+	if (!hudCommandPanel)
+		DrawQueuedBuildSquares(cancelledBuildCommandTags);
 
 	glLineWidth(1.0f);
 
@@ -3876,6 +3900,8 @@ void CGuiHandler::DrawMiniMapMarker(const float3& cameraPos)
 void CGuiHandler::DrawCentroidCursor()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (hudCommandPanel)
+		return; // KT1 RR-3
 	int cmd = -1;
 	if (size_t(inCommand) < commands.size()) {
 		cmd = commands[inCommand].id;

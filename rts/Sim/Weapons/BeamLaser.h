@@ -16,6 +16,7 @@ public:
 	CBeamLaser(CUnit* owner = nullptr, const WeaponDef* def = nullptr);
 
 	void Update() override final;
+	void KT1StunnedUpdate() override;
 	void Init() override final;
 
 private:
@@ -24,6 +25,7 @@ private:
 	void UpdatePosAndMuzzlePos();
 	bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const override final;
 	float GetPredictedImpactTime(const float3& p) const override final;
+	float KT1ShotSpeed(float) const override final { return 0.0f; }
 	void UpdateSweep();
 
 	void FireInternal(float3 curDir);

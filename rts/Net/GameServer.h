@@ -179,7 +179,6 @@ private:
 	void LagProtection();
 	void PaceFromFrameLag();
 	bool PaceCountsPlayer(const GameParticipant& p) const;
-	float PaceWorstExcessLagS() const;
 
 	/** @brief Generate a unique game identifier and send it to all clients. */
 	void GenerateAndSendGameID();
@@ -268,7 +267,6 @@ private:
 	int medianPing = 0;
 	int curSpeedCtrl = 0;
 	float paceLagLowS = 0.25f;
-	float paceLagCapS = 1.0f;
 	float paceHeadroom = 0.95f;
 	spring_time paceLastTick = spring_notime;
 	int loopSleepTime = 0;
@@ -313,7 +311,14 @@ private:
 	static std::array<std::string, 27> commandBlacklist;
 
 	void KT1EjectVote(int voter, const std::string& arg);
+	int KT1StalledPlayer() const;
+	int KT1ReportedPing(const GameParticipant& p, float now);
+	void KT1WatchSilence();
+	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;
+	spring_time kt1SilenceTick = spring_notime;
+	int kt1HeldBy = -1; // the player the match stands still for
+	std::vector<int> kt1LeftBeforeStart; // dropped before the match; told again once it runs
 
 	std::unique_ptr<netcode::UDPListener> udpListener;
 	std::unique_ptr<CDemoReader> demoReader;

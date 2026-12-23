@@ -77,7 +77,7 @@ float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.
 bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reach);
 
 // Filter before ranking so an ineligible contact cannot mask an eligible one.
-UnitId NearestPatrolEnemy(Actor& a, UnitId self, const UnitView& me, float reach) {
+UnitId NearestPatrolEnemy(Actor& a, UnitId self, const UnitView& me, float reach, const DefFacts& def) {
 	const PatrolArea area = a.port.WorkArea(self);   // DS-000268: nothing outside the no-rush circle
 	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
 	a.port.InCylinder(me.x, me.z, reach, a.scratch.near);
@@ -86,6 +86,8 @@ UnitId NearestPatrolEnemy(Actor& a, UnitId self, const UnitView& me, float reach
 		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e) || !area.Contains(v.x, v.z))
 			continue;
 		if (a.params.pursuitLimit > 0 && !NearRoute(a.scratch.queue, v.x, v.z, a.params.pursuitLimit))
+			continue;
+		if (def.amoveLeash == 0 && ChaseOver(0, 0, Gap(me, v), def.reach))   // RR-21: it never leaves its route to close in
 			continue;
 		best.Offer(e, a.port.TargetLane(self, e), Gap(me, v), true);
 	}
@@ -567,7 +569,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 			PatrolRoute(a, unit);
 			if (!NearRoute(a.scratch.queue, me.x, me.z, a.params.pursuitLimit)) return;
 		}
-		const UnitId e = NearestPatrolEnemy(a, unit, me, def->guardScan > 0 ? def->guardScan : def->reach);
+		const UnitId e = NearestPatrolEnemy(a, unit, me, def->guardScan > 0 ? def->guardScan : def->reach, *def);
 		if (e != NO_UNIT) {
 			ChooseJob(a, unit, CommandKind::Attack, e, OwnKind::Attack);
 			return;

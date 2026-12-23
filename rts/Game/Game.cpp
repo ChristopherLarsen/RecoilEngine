@@ -214,7 +214,6 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(updateDeltaSeconds),
 	CR_MEMBER(totalGameTime),
 
-	CR_IGNORED(chatSound),
 	CR_MEMBER(hideInterface),
 
 	// FIXME: atomic type deduction
@@ -708,7 +707,6 @@ void CGame::LoadDefs(LuaParser* defsParser)
 		soundDefsParser.EndTable();
 
 		sound->LoadSoundDefs(&soundDefsParser);
-		chatSound = sound->GetDefSoundId("IncomingChat");
 	}
 
 	LEAVE_SYNCED_CODE();
@@ -797,7 +795,9 @@ void CGame::PostLoadSimulation(LuaParser* defsParser)
 	unitDefHandler->SanitizeUnitDefs();
 
 	envResHandler.LoadTidal(mapInfo->map.tidalStrength);
-	envResHandler.LoadWind(mapInfo->atmosphere.minWind, mapInfo->atmosphere.maxWind);
+	// KT1 hook: RR-23, no wind, whatever the map says: the original has none (PARITY: faf-re sim/Sim.cpp, no wind state).
+	// It pushed smoke, fire and grass, and drew from the match's random numbers
+	envResHandler.LoadWind(0.0f, 0.0f);
 
 
 	inMapDrawerModel = new CInMapDrawModel();
@@ -2038,7 +2038,7 @@ void CGame::SimFrame() {
 		// multiply by 0.5 to give unsynced code some execution time (50% of our sleep-budget)
 		const float msecSleepTime = (msecMaxSimFrameTime - msecDifSimFrameTime) * 0.5f;
 
-		if (msecSleepTime > 0.0f) {
+		if (msecSleepTime > 0.0f && !KT1::MockPlayers::Late()) { // KT1 hook: multiplayer stress harness
 			spring_sleep(spring_msecs(msecSleepTime));
 		}
 	}
@@ -2207,13 +2207,11 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 			const bool allied = teamHandler.Ally(msgAllyTeam, gu->myAllyTeam);
 			if (Observers::Hears(Observers::Channel::Allies, listenerPlays, senderPlays, allied, myMsg, noSpectatorChat)) {
 				LOG("%sAllies: %s", label.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if (msg.destination == ChatMessage::TO_SPECTATORS) {
 			if (Observers::Hears(Observers::Channel::Observers, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
 				LOG("%sSpectators: %s", label.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if (msg.destination == ChatMessage::TO_EVERYONE) {
@@ -2224,7 +2222,6 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 				} else {
 					LOG("%s%s", label.c_str(), s.c_str());
 				}
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 		else if ((msg.destination < playerHandler.ActivePlayers()) && player)
@@ -2235,7 +2232,6 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 				LOG("%s whispered %s: %s", label.c_str(), playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
 			} else if (msg.destination == gu->myPlayerNum && senderPlays == listenerPlays) {
 				LOG("%sPrivate: %s", label.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 			else if (player->playerNum == gu->myPlayerNum)
 			{
@@ -2244,7 +2240,6 @@ void CGame::HandleChatMsg(const ChatMessage& msg)
 			// KT1 UI8c: an observer reads the players' private lines, in a replay's words
 			else if (senderPlays && Observers::Hears(Observers::Channel::Private, listenerPlays, senderPlays, false, myMsg, noSpectatorChat)) {
 				LOG("%s whispered %s: %s", label.c_str(), playerHandler.Player(msg.destination)->name.c_str(), s.c_str());
-				Channels::UserInterface->PlaySample(chatSound, 5);
 			}
 		}
 	}

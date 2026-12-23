@@ -448,10 +448,10 @@ void CPathFinder::TestNeighborSquares(
 	dirtyBlocks.push_back(square->nodeNum);
 }
 
-// KT1 hook: MO2a (Core/Move/TrafficChecks.h PlansRound). Synced mod option SupComPlanThroughStanders, default 0 (a standing unit counts anywhere) until PTH-009-D passes with it on
+// KT1 hook: MO2a (Core/Move/TrafficChecks.h PlansRound). Synced mod option SupComPlanThroughStanders (default 1; rr-013), 0: a standing unit counts anywhere
 static bool StanderCounts(const CSolidObject* owner, const int2& square, const CPathFinderDef& pfDef)
 {
-	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", false};
+	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", true};
 	if (!through || owner == nullptr || owner->moveDef == nullptr)
 		return true;
 	const CUnit* u = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit

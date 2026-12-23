@@ -154,7 +154,7 @@ void Later(const FxEnv& env, int32_t at, int32_t set, const UnitGoneIn& in, cons
 struct DeathTimes {
 	float bound = 0.0f;               // map units
 	int32_t main = -1;                // steps until the main set; negative: not known
-	bool deep = false;
+	int32_t marks = 1;                // the ordinary marks that come with it
 	bool scripted = false;
 };
 
@@ -199,9 +199,10 @@ void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, flo
 	}
 }
 
-// a unit's own death: every step of its script at its time. Steps until the main one (the last start, if none is marked)
-int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<DeathStep>& script, float bound, float sx, float sy,
-	float sz) {
+// a unit's own death: every step of its script at its time, those that its depth under water (map units) leaves out aside. Steps
+// until the main one, played or not (the last start, if none is marked)
+int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<DeathStep>& script, bool land, float bound,
+	float sx, float sy, float sz) {
 	const Vec3& p = in.now.pos;
 	const float mu = env.config.death.map_unit;
 	int32_t main = -1, latest = 0;
@@ -209,7 +210,9 @@ int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<De
 		const int32_t start = Rate::Steps(s.atS);
 		if (s.main && main < 0) main = start;
 		latest = std::max(latest, start);
-		for (int32_t i = 0; i < s.count; ++i) {
+		if (!land && s.depth >= 0.0f && (s.depth == 0.0f || -p.y / mu >= s.depth)) continue;
+		if (s.mark >= 0) Later(env, env.step + start, MarkAsSet(s.mark), in, p, 0.0f);
+		for (int32_t i = 0; i < s.count && s.set >= 0; ++i) {
 			const float x = p.x + (Random(env) - HALF) * s.box * sx * mu;
 			const float y = p.y + (s.low + (s.high - s.low) * Random(env)) * sy * mu;
 			const float z = p.z + (Random(env) - HALF) * s.box * sz * mu;
@@ -227,15 +230,26 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	const Vec3& p = in.now.pos;
 	const float mu = c.map_unit;
 	const float sx = in.now.box[0] / mu, sy = in.now.box[1] / mu, sz = in.now.box[2] / mu;
-	const DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	DeathLayer layer = LayerOf(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	// PARITY: a unit that stands on the ground in water is on the original's Land layer in the shallows, on Seabed below its switch
+	// depth (faf-re unit/CUnitMotion.cpp:2129, :2141). Seabed has no blast by layer (lua/defaultexplosions.lua:233-315), as Sub here,
+	// and neither sinks (lua/sim/Unit.lua:1980-1985)
+	const bool stands = in.now.footing != UnitNow::Footing::None && (layer == DeathLayer::Water || layer == DeathLayer::Sub);
+	if (stands) layer = in.now.footing == UnitNow::Footing::Land ? DeathLayer::Land : DeathLayer::Sub;
 	times.bound = c.bound_xz_factor * (sx + sz);
-	times.deep = layer == DeathLayer::Sub;
 	const SynUnitDef* def = UnitDef(env, in.now.defId);
-	if (layer == DeathLayer::Land && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
+	// PARITY: the death threads of UEL0401, URL0402, XRL0403, UAL0401, XSL0401 and the deputies' SCUDeath01 ask for no layer: they play
+	// on the sea floor as on land. Nor do these walkers get the sinking effects there: lua/sim/Unit.lua ShallSink takes the Water
+	// and Sub layers only, and an amphibious unit under water is on the Seabed layer (faf-re unit/CUnitMotion.cpp:2129, :2141)
+	if (layer != DeathLayer::Air && def != nullptr && !in.now.beingBuilt && def->deathScript >= 0 &&
 		def->deathScript < static_cast<int32_t>(env.defs.death.scripts.size())) {
-		times.scripted = true;
-		times.main = QueueScript(env, in, env.defs.death.scripts[def->deathScript], times.bound, sx, sy, sz);
-		return times;
+		const std::vector<DeathStep>& script = env.defs.death.scripts[def->deathScript];
+		times.main = QueueScript(env, in, script, layer == DeathLayer::Land, times.bound, sx, sy, sz);
+		for (const DeathStep& s: script)
+			if (s.main) times.marks = s.mainMarks;
+		// a script of marks alone comes with the ordinary death
+		times.scripted = std::any_of(script.begin(), script.end(), [](const DeathStep& s) { return s.set >= 0; });
+		if (times.scripted) return times;
 	}
 	const float legacy = (sx + sz) * HALF;            // PARITY: GetAverageBoundingXZRadius: the timed run's threshold
 	const DeathParts parts = PartsOfDeath(c, env.defs.death, KindOf(env, in.now.defId), layer, sx, sz, legacy,
@@ -268,7 +282,7 @@ DeathTimes QueueDeathSets(const FxEnv& env, const UnitGoneIn& in) {
 	if (parts.base >= 0) Later(env, at, parts.base, in, middle, times.bound);
 	if (parts.extra >= 0) Later(env, at, parts.extra, in, middle, times.bound);
 	times.main = at - env.step;
-	QueueSinkSets(env, in, layer, sx, sy, sz);
+	if (!stands) QueueSinkSets(env, in, layer, sx, sy, sz);
 	return times;
 }
 
@@ -308,7 +322,7 @@ void AwaitWreck(const FxEnv& env, const UnitGoneIn& in, const SynUnitDef& d, int
 	w.reach = std::max(c.hide_reach_min, d.footprintRadius * c.map_unit * c.hide_reach_per_radius);
 	w.show = show;
 	w.ends = env.step + Rate::Steps(c.hide_wait_s);
-	if (smokes) {
+	if (smokes && d.wreckSmokes) {
 		const float mu = env.config.death.map_unit;
 		w.unit = in.unit;
 		w.defId = in.now.defId;
@@ -319,13 +333,19 @@ void AwaitWreck(const FxEnv& env, const UnitGoneIn& in, const SynUnitDef& d, int
 	env.state.hideWaits.push_back(w);
 }
 
+// PARITY: lua/sim/Unit.lua:1828 and lua/defaultexplosions.lua:233: a death goes by the unit's layer. One in the shallows, above its
+// switch depth, is on Land (faf-re unit/CUnitMotion.cpp:2129), as QueueDeathSets has it
+DeathMedium MediumOf(const FxEnv& env, const UnitNow& u) {
+	const DeathMedium medium = MediumOfDeath(env.config.criteria, u.pos.y, env.world.groundHeight(env.world.ctx, u.pos.x, u.pos.z));
+	return medium == DeathMedium::Water && u.footing == UnitNow::Footing::Land ? DeathMedium::Land : medium;
+}
+
 // PARITY: lua/sim/Unit.lua CreateWreckageProp: the wreck a reclaimed unit leaves on land smokes as any other. A captured unit leaves
 // none: its wait runs out unused
 void QuietWreck(const FxEnv& env, const UnitGoneIn& in) {
 	if (!env.config.core.criteria_owns_hits || !env.config.death.one_timeline || in.now.beingBuilt) return;
 	const SynUnitDef* d = UnitDef(env, in.now.defId);
-	const Vec3& p = in.now.pos;
-	if (d == nullptr || MediumOfDeath(env.config.criteria, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z)) != DeathMedium::Land) return;
+	if (d == nullptr || MediumOf(env, in.now) != DeathMedium::Land) return;
 	AwaitWreck(env, in, *d, env.step, true);
 }
 
@@ -334,7 +354,7 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 	if (!env.config.core.criteria_owns_hits) return;   // crit_fx_off: the gadget is off; port 02-078 #5: a killed construction site still gets the main blast and debris (PARITY: 02-078)
 	const CriteriaTimingConfig& c = env.config.criteria;
 	const Vec3& p = in.now.pos;
-	const DeathMedium medium = MediumOfDeath(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
+	const DeathMedium medium = MediumOf(env, in.now);
 	const bool one = env.config.death.one_timeline && times.main >= 0;
 	if (Mapped(env.config, "UnitDestroyed", "CritDeath")) {
 		CritDeath e;
@@ -344,10 +364,12 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& tim
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
+		// PARITY: lua/defaultexplosions.lua:233-275: a unit on the Land layer marks the ground. So does a shot down aircraft, which is
+		// on Land before its impact (faf-re unit/CUnitMotion.cpp:2146-2160)
+		e.marks = static_cast<uint8_t>(medium == DeathMedium::Land ? std::clamp(times.marks, 0, 255) : 0);   // DESIGN: the field's range
 		if (one) {
 			e.bound = times.bound;
 			e.mainS = F(times.main) / F(Rate::StepsPerSecond());
-			e.deep = times.deep ? 1 : 0;
 			for (int i = 0; i < 3; ++i) e.size[i] = in.now.box[i] / env.config.death.map_unit;   // DESIGN: three axes
 		}
 		e.seen = env.world.seen(env.world.ctx, SightPos(in.now));
@@ -413,14 +435,30 @@ void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const 
 	env.out.Raise(e);
 }
 
+// a death script's own mark on the ground
+void RaiseGroundMark(const FxEnv& env, int32_t mark, const Vec3& pos) {
+	if (mark >= static_cast<int32_t>(env.defs.death.marks.size()) || !Mapped(env.config, "UnitDestroyed", "Scorch")) return;
+	const DeathGroundMark& m = env.defs.death.marks[mark];
+	const float mu = env.config.death.map_unit;
+	Scorch e;
+	e.pos = pos;
+	e.size = m.width * mu;
+	e.lifeS = m.lifeS > 0.0f ? m.lifeS : -1.0f;
+	e.cutoff = m.cut * mu;
+	e.source = m.burn ? ScorchSource::ScriptScorch : ScorchSource::Script;
+	e.seen = env.world.seen(env.world.ctx, pos);
+	env.out.Raise(e);
+}
+
 // due entries spawn in the order made; the rest close up
 void DueSets(const FxEnv& env) {
 	std::vector<PendingSet>& pending = env.state.pending;
 	size_t kept = 0;
 	for (size_t i = 0; i < pending.size(); ++i) {
 		const PendingSet p = pending[i];
-		if (env.step >= p.at) SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death, p.scale);
-		else pending[kept++] = p;
+		if (env.step < p.at) pending[kept++] = p;
+		else if (const int32_t mark = MarkOfSet(p.set); mark >= 0) RaiseGroundMark(env, mark, p.pos);
+		else SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death, p.scale);
 	}
 	pending.resize(kept);
 }

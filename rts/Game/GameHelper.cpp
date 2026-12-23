@@ -9,6 +9,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Damage/BlastArea.h"
 #include "Game/KT1/Core/Damage/FireRate.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"   // KT1 hook: RR-5
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
 #include "Lua/LuaUI.h"
 #include "Map/Ground.h"
@@ -496,12 +497,14 @@ namespace {
 			const CMobileCAI* const cai;
 			const KT1::Core::MatchStart::NoRush noRush;   // KT1 hook: DS-000268
 
-			ClosestValidTarget(const float3& pos, float searchRadius, const CMobileCAI* cai) :
-				ClosestUnit(pos, searchRadius), cai(cai), noRush(KT1::MatchStartApi::NoRushOf(cai->owner->team)) {}
+			const bool kt1Patrol;   // KT1 hook: RR-21, an enemy the patrol leaves alone hides none farther off
+
+			ClosestValidTarget(const float3& pos, float searchRadius, const CMobileCAI* cai, bool kt1Patrol) :
+				ClosestUnit(pos, searchRadius), cai(cai), noRush(KT1::MatchStartApi::NoRushOf(cai->owner->team)), kt1Patrol(kt1Patrol) {}
 
 			void AddUnit(CUnit* u) {
 				const float sqDist = (pos - u->midPos).SqLength2D();
-				if (sqDist <= closeSqDist && noRush.Contains(u->pos.x, u->pos.z) && cai->IsValidTarget(u, nullptr)) {
+				if (sqDist <= closeSqDist && noRush.Contains(u->pos.x, u->pos.z) && cai->IsValidTarget(u, nullptr) && (!kt1Patrol || cai->KT1PatrolTakes(u))) {
 					closeSqDist = sqDist;
 					closeUnit = u;
 				}
@@ -775,13 +778,13 @@ CUnit* CGameHelper::GetClosestEnemyUnit(const CUnit* excludeUnit, const float3& 
 	return q.GetClosestUnit();
 }
 
-CUnit* CGameHelper::GetClosestValidTarget(const float3& pos, float searchRadius, int searchAllyteam, const CMobileCAI* cai)
+CUnit* CGameHelper::GetClosestValidTarget(const float3& pos, float searchRadius, int searchAllyteam, const CMobileCAI* cai, bool kt1Patrol)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!quadField.MayHaveEnemyUnits(pos, searchRadius, searchAllyteam))
 		return nullptr;
 
-	Query::ClosestValidTarget q(pos, searchRadius, cai);
+	Query::ClosestValidTarget q(pos, searchRadius, cai, kt1Patrol);
 	QueryUnits(Filter::Enemy_InLos(nullptr, searchAllyteam), q);
 	return q.GetClosestUnit();
 }
@@ -1408,7 +1411,7 @@ CGameHelper::BuildSquareStatus CGameHelper::TestBuildSquare(
 
 	if (yardmapStatusEffectsMap.AreAnyFlagsSet(sqx, sqz, YardmapStatusEffectsMap::BLOCK_BUILDING)) {
 		bool isStackable = (!unitDef->yardmap.empty() && unitDef->yardmap[ymIdx] <= YardmapStates::YARDMAP_STACKABLE);
-		if ( !isStackable && (synced || ((allyteam < 0) || losHandler->InLos(pos, allyteam))) ) {
+		if ( !isStackable && (synced || ((allyteam < 0) || KT1::IntelCoverageApi::OrdinarySeen(allyteam, pos.x, pos.y, pos.z))) ) {
 			return BUILDSQUARE_BLOCKED;
 		}
 	}

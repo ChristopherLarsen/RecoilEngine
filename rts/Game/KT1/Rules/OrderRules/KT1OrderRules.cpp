@@ -280,7 +280,7 @@ private:
 		const int def = u.unitDef->id;
 		if (def <= 0 || def >= static_cast<int>(defs.size())) return true;
 		const CommandAsk ask{u, c, Orders::Internal::KindOf(c.GetID()), defs[def], gs->frameNum};
-		if (Rows::RefusesUnbuilt(ask.def, u.beingBuilt, c.IsInternalOrder())) return false;   // 11-125
+		if (Rows::RefusesUnbuilt(ask.def, ask.kind, u.beingBuilt, c.IsInternalOrder())) return false;   // 11-125
 		return Run(table, CallIn::Command, only, u.id, c.GetID(), [&](const CompiledRow& row) {
 			if (Rows::CheckInsertedOrder(row.condition, ask.kind, c.GetNumParams())) {
 				// CMD_INSERT parameters are position, order id, options, then order arguments.

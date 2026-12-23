@@ -250,14 +250,23 @@ void LaunchPaint::Row(const Boxes::Row& row) {
 		Text(DISPLAY, B::Upper(HudData::T(row[i].label)), X(x), Y(B::LABEL_Y), B::LABEL_SIZE, row[i].state == B::State::Waiting ? theme.inkDim : theme.ink, Align::Left, B::LABEL_TRACK);
 	}
 }
-void LaunchPaint::Tip(const std::string& text) {
-	if (text.empty()) return;
-	const float x1 = X(-B::TIP_HALF), x2 = X(B::TIP_HALF), y1 = Y(B::TIP_BOTTOM), y2 = Y(B::TIP_TOP), cut = theme.cut * unit, pad = B::TIP_PAD * unit;
+void LaunchPaint::Panel(float x1, float y1, float x2, float y2) const {
+	const float cut = theme.cut * unit;
 	const std::vector<Point> outline = {{x1, y2 - cut}, {x1 + cut, y2}, {x2, y2}, {x2, y1 + cut}, {x2 - cut, y1}, {x1, y1}};
 	Fill(outline, theme.scrim, 0.0f);
 	Fill(outline, theme.glass, 0.0f);
 	Fill(outline, {1.0f, 1.0f, 1.0f, 1.0f}, B::HATCH);
 	Edge(outline, theme.edge);
+}
+void LaunchPaint::Notice(const std::string& text) {
+	const float half = std::max(B::NOTICE_HALF * unit, Width(BODY, text, B::LINE_SIZE) / 2.0f + B::NOTICE_PAD * unit);   // DESIGN: half
+	Panel(X(0.0f) - half, Y(B::NOTICE_Y + B::NOTICE_HALF_H), X(0.0f) + half, Y(B::NOTICE_Y - B::NOTICE_HALF_H));
+	Text(BODY, text, X(0.0f), Y(B::NOTICE_Y), B::LINE_SIZE, theme.ink, Align::Centre);
+}
+void LaunchPaint::Tip(const std::string& text) {
+	if (text.empty()) return;
+	const float x1 = X(-B::TIP_HALF), x2 = X(B::TIP_HALF), pad = B::TIP_PAD * unit;
+	Panel(x1, Y(B::TIP_BOTTOM), x2, Y(B::TIP_TOP));
 	Text(DISPLAY, B::Upper(HudData::T("loading.tip_label")), x1 + pad, Y(B::TIP_TOP + B::TIP_LABEL_Y), B::TIP_LABEL_SIZE, theme.inkDim, Align::Left, B::TIP_LABEL_TRACK);
 	Paragraph(text, x1 + pad, Y(B::TIP_TOP + B::TIP_TEXT_Y), x2 - x1 - pad - pad);
 }

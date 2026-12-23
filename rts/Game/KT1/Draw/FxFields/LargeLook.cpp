@@ -216,6 +216,15 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 			Get(d, "color", decal.color);
 			s.decals.push_back(decal);
 		});
+		Each(n, "marks", [&](const Node& d) {
+			NukeMark mark;
+			Get(d, "t0", mark.t0);
+			Get(d, "width", mark.width);
+			Get(d, "life", mark.life);
+			Get(d, "cut", mark.cut);
+			Get(d, "crater", mark.crater);
+			s.marks.push_back(mark);
+		});
 		c.decalSets.push_back(s);
 	});
 	const auto readSets = [&](const char* key) {
@@ -372,7 +381,10 @@ bool LargeLook::Read() {
 }
 
 const FlightClass* LargeLook::ClassOf(const std::string& name) const {
-	static constexpr std::string_view SLOTS = "axyz", LAND = "ABCD", SEA = "EFGH";
+	// DATA: the pack's order of the factions, a y x z (gamedata/fx_stm.lua ClassOf): B and F are the Grey's, C and G the Arachnids'
+	static constexpr std::string_view SLOTS = "ayxz", LAND = "ABCD", SEA = "EFGH";
+	// PARITY: projectiles/TIFMissileNukeCDR has the missile submarine's beam and trails (TIFMissileNuke02), so the class of its launcher
+	if (name == "hum_cmd_01") return ClassOf("t3_nav_strikesub_a");
 	const char slot = SlotOf(name);
 	const size_t i = slot != 0 ? SLOTS.find(slot) : std::string_view::npos;
 	if (i == std::string_view::npos) return nullptr;

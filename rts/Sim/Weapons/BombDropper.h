@@ -12,6 +12,7 @@ public:
 	CBombDropper(CUnit* owner = nullptr, const WeaponDef* def = nullptr, bool useTorps = false);
 
 	float GetPredictedImpactTime(const float3& p) const override final;
+	float KT1ShotSpeed(float) const override final { return 0.0f; }
 
 private:
 	bool CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const override final;

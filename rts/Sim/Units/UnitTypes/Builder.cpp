@@ -626,7 +626,7 @@ void CBuilder::Update()
 
 	nanoPieceCache.Update();
 
-	if (!beingBuilt && !IsStunned()) {
+	if (!beingBuilt && !KT1HeldAboard()) {
 		updated = updated || UpdateTerraform(fCommand);
 		updated = updated || AssistTerraform(fCommand);
 		updated = updated || UpdateBuild(fCommand);

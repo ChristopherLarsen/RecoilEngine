@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Core/MatchGuard/Waiting.h"
 #include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
@@ -116,6 +117,44 @@ KT1_CASE("GUARD-DISCONNECT-DELAY", "15-081: the disconnection delay drops a sile
 	KT1_CHECK(PeerTimeout(delays) == 90);
 	delays["disconnect_delay"] = "invalid";
 	KT1_CHECK(PeerTimeout(delays) == 0);
+}
+
+KT1_CASE("GUARD-START-WAITS", "rr-051: the start waits for every player, however long it takes, and goes on without one who was dropped") {
+	const Seat here{true, true, false, true, true};
+	KT1_CHECK(Start(here, false) == StartVote::Ready);
+	KT1_CHECK(Start({}, false) == StartVote::Waits);                             // never connected: no 30 s limit any more
+	KT1_CHECK(Start({true, false, false, true, true}, false) == StartVote::Waits);   // connected and loading
+	KT1_CHECK(Start({true, true, false, true, false}, false) == StartVote::Waits);   // no start position yet
+	KT1_CHECK(Start({true, true, false, true, false}, true) == StartVote::Ready);
+	KT1_CHECK(Start({true, true, false, false, false}, false) == StartVote::Ready);  // an observer
+	KT1_CHECK(Start({true, false, true, true, false}, false) == StartVote::Absent);  // dropped, or left while loading
+}
+
+KT1_CASE("GUARD-STALL", "rr-046: the match stands still once a player is a second behind, at any speed, and goes on when it answers") {
+	KT1_CHECK(!Behind(100, 100, 30, 1.0f) && !Behind(129, 100, 30, 1.0f));
+	KT1_CHECK(Behind(130, 100, 30, 1.0f));
+	KT1_CHECK(!Behind(130, 101, 30, 1.0f));                                  // one answer lets it go on
+	KT1_CHECK(Behind(130, 100, 30, 0.5f));                                   // a slowed match keeps the same steps under way
+	KT1_CHECK(!Behind(159, 100, 30, 2.0f) && Behind(160, 100, 30, 2.0f));    // twice the speed, twice the steps in a second
+
+	// a line that carries steps with a delay each way: the match runs at full rate as long as the way there and back is under a second
+	const auto run = [](int delay, int stallAt, int stallFor) {
+		std::vector<int> sentAt;   // the tick of each step
+		int sent = 0, answered = 0, most = 0;
+		for (int tick = 0; tick < 600; ++tick) {
+			const bool silent = tick >= stallAt && tick < stallAt + stallFor;
+			while (!silent && answered < sent && sentAt[answered] + delay <= tick) ++answered;
+			if (!Behind(sent, answered, 30, 1.0f)) {
+				sentAt.push_back(tick);
+				++sent;
+			}
+			most = std::max(most, sent - answered);
+		}
+		return std::pair(sent, most);
+	};
+	KT1_CHECK(run(24, 0, 0).first == 600);
+	const auto held = run(3, 100, 300);
+	KT1_CHECK(held.second == 30 && held.first >= 300 && held.first <= 330);   // ten seconds of silence cost the match ten seconds
 }
 
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {

@@ -302,7 +302,7 @@ bool Open(const CUnit* t) {
 	const auto& play = KT1::Core::TerrainTypes::PathBounds();
 	const bool inside = !play.bounded ||
 		(t->pos.x >= play.x0 && t->pos.x <= play.x1 && t->pos.z >= play.z0 && t->pos.z <= play.z1);
-	return KT1::Core::Targeting::OpenToPick(std::string_view(SupComLayer::Name(*t)) == "air", attached, t->beingBuilt, inside);
+	return KT1::Core::Targeting::OpenToPick(SupComLayer::PickedAsAir(*t), attached, t->beingBuilt, inside);
 }
 
 int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
@@ -407,16 +407,7 @@ void Overridden(const CUnit* u, bool& over, bool& attack, bool& hold, int& order
 
 void FireIntoGround(CWeapon* wp, Gun& g, bool on) {
 	g.groundOff = on;
-	if (on) {
-		const int fl = wp->avoidFlags;
-		if ((fl % (2 * NOGROUND)) < NOGROUND) {
-			g.avoid0 = fl;
-			wp->avoidFlags = fl + NOGROUND;
-		}
-	} else if (g.avoid0 >= 0) {
-		wp->avoidFlags = g.avoid0;
-		g.avoid0 = -1;
-	}
+	wp->avoidFlags = KT1::Core::Targeting::GroundAvoidFlags(wp->avoidFlags, NOGROUND, on, g.avoid0);
 }
 
 void SetReg(int u, Gun& g) {
@@ -557,8 +548,6 @@ void Visit(int uid, int f) {
 		const bool attack = uAttack && role == KT1::Core::Targeting::OrderRole::Follow;
 		if (g.target >= 0)
 			stHolds++;
-		if (apply && w.direct && attack != g.groundOff)
-			FireIntoGround(wp, g, attack);   // CMB-016 R2
 		const double range = wp->range;
 		if (g.target >= 0) {
 			const bool ok = Acceptable(u, w, g.target, (f + uid) % 15 != 0 || !w.direct, failed);   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
@@ -611,6 +600,9 @@ void Visit(int uid, int f) {
 			KT1::Core::Targeting::TakeScan(g, c, f, w.notice, every);
 		}
 		AgeOnNewTarget(g, seen);
+		// CMB-016 R2, RR-14: before Attack below, which asks TryTarget
+		if (const bool on = KT1::Core::Targeting::ShotIgnoresGround(attack, g.target); apply && on != g.groundOff)
+			FireIntoGround(wp, g, on);
 		if (apply && g.target >= 0) {
 			const SWeaponTarget& cur = wp->GetCurrentTarget();
 			const int curId = (cur.type == Target_Unit && cur.unit != nullptr)? cur.unit->id: -1;

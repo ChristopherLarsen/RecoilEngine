@@ -134,7 +134,8 @@ WEAPONTAG(float, movingAccuracy).fallbackName("accuracy").defaultValue(0.0f).tag
 WEAPONTAG(float, targetMoveError).defaultValue(0.0f).description("Fraction of target speed per second added as a random error. E.g. if target moves at 50 elmo/s and targetMoveError is 0.5 then a random vector of length up to 25 will be added to the target position");
 WEAPONTAG(float, leadLimit).defaultValue(-1.0f).description("Maximum distance in elmos the unit will lead a moving target. Less than zero is unlimited.");
 WEAPONTAG(float, leadBonus).defaultValue(0.0f).description("If `leadLimit` is not unlimited, add this value multiplied by raw unit XP (not limXP) to the limit.");
-WEAPONTAG(float, predictBoost).defaultValue(0.0f).description("How well the unit leads its targets. Between 0 and 1. At pb=0 it will over- or under-estimate target speed by between 0-2x its actual value. At pb=1 it will estimate speed perfectly. Keep in mind `leadLimit` can still make it undershoot.");
+// KT1 hook: RR-8 the default is 1, no random part in the lead, as in the original (stock: 0, and 0.5 for a selfExplode weapon)
+WEAPONTAG(float, predictBoost).defaultValue(1.0f).description("How well the unit leads its targets. Between 0 and 1. At pb=0 it will over- or under-estimate target speed by between 0-2x its actual value. At pb=1 it will estimate speed perfectly. Keep in mind `leadLimit` can still make it undershoot.");
 WEAPONDUMMYTAG(float, ownerExpAccWeight).description("How much does accuracy (but not sprayAngle!) improve with unit limXP? Multiplier for limXP which is then subtracted as a fraction (for example at limXP=0.4 and ownerExpAccWeight=2, the weapon only has 1-(0.4*2) = 20% of original inaccuracy.");
 
 // Laser Stuff
@@ -375,9 +376,6 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 		if (paralyzer)
 			cameraShake = wdTable.GetFloat("cameraShake", 0.0f);
 
-		if (selfExplode)
-			predictBoost = wdTable.GetFloat("predictBoost", 0.5f);
-
 		switch (hashString(type.c_str())) {
 			case hashString("Melee"): {
 				targetBorder = std::clamp(wdTable.GetFloat("targetBorder", 1.0f), -1.0f, 1.0f);
@@ -570,6 +568,7 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 	supcomNoFireSeabed = (wdTable.SubTable("customParams").GetInt("supcom_no_fire_seabed", 0) != 0); // KT1 hook: amph seabed cap
 	kt1WaterGunHeight = std::max(0.0f, wdTable.SubTable("customParams").GetFloat("water_gun_height", 0.0f));   // KT1 hook: MO7b
 	kt1NoGroundTarget = (wdTable.SubTable("customParams").GetInt("no_ground_target", 0) != 0); // KT1 hook: DS-000198
+	kt1Steers = (wdTable.SubTable("customParams").GetInt("steer", 0) != 0); // KT1 hook: RR-22
 	kt1StoredMissile = !wdTable.SubTable("customParams").GetString("silo_kind", "").empty(); // KT1 hook: CMD-008 v6
 	// KT1 hook: kept in the def, not in a static by def id: a later match in this process may load other defs
 	if (const auto it = customParams.find("fixed_spread_radius"); it != customParams.end())

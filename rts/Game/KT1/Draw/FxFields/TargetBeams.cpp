@@ -7,7 +7,6 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
 #include "Rendering/GL/myGL.h"
-#include "Sim/Misc/LosHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -40,7 +39,7 @@ void DrawTargetBeams(const std::vector<uint8_t>& beamDefs) {
 	for (const CUnit* u: unitHandler.GetActiveUnits()) {
 		if (beamDefs[u->unitDef->id] == 0) continue;   // before its weapons are read: hardly any type has a beam
 		if (!u->CanUpdateWeapons()) continue;
-		if (!gu->spectatingFullView && !losHandler->InLos(u, gu->myAllyTeam)) continue;
+		if (!gu->spectatingFullView && (u->losStatus[gu->myAllyTeam] & LOS_INLOS) == 0) continue;
 		for (const CWeapon* w: u->weapons) {
 			if (!w->kt1TargetBeam || !w->HaveTarget()) continue;
 			ends.push_back(w->weaponMuzzlePos);

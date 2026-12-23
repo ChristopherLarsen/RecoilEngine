@@ -830,10 +830,13 @@ private:
 	void AimTick(Unit& U, CUnitScript* S, int f, bool stunned) {
 		// PARITY:AIM-REST-1: structures hold their last aim; mobile mounts go home at the weapon's own turret rates
 		const bool holds = U.owner->unitDef->IsImmobileUnit();
-		for (Weapon& w : U.W) {
+		const auto delayOf = [this](const Weapon& w) { return KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay); };
+		for (size_t i = 0; i < U.W.size(); ++i) {
+			Weapon& w = U.W[i];
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay), stunned);
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, delayOf(w), stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
+				if (KT1::Core::UnitScript::MountInUse(U.W, i, f, delayOf)) continue;   // N45: the other gun has the mount
 				w.rested = true;   // a holding structure still counts as rested, so its tick backs off
 				if (holds) continue;
 				const float yr = w.yawRate > 0 ? w.yawRate : restRate, pr = w.pitchRate > 0 ? w.pitchRate : restRate;

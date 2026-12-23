@@ -73,6 +73,7 @@ FxFacts Facts() {
 	again.hasDecal = true;
 	again.decalSize = 88.0f;
 	again.decalLife = 120.0f;
+	again.decalCut = 2000.0f;
 	FxLookFacts flat = own;
 	flat.fxClass = "depth";
 	flat.radius = 0.0f;
@@ -235,7 +236,7 @@ KT1_CASE("FXDEFS-BLAST", "the size class, family, faction and core of a weapon's
 KT1_CASE("FXDEFS-MARKS", "the look's decal and gated scorch row, the later look of a class winning") {
 	Fixture f;
 	const SynWeapon w = f.Weapon(Gun("own", "m"));
-	CHECK(w.decal && w.decalSize == 88.0f && w.decalLife == 120.0f, "decal");
+	CHECK(w.decal && w.decalSize == 88.0f && w.decalLife == 120.0f && w.decalCut == 2000.0f, "decal");
 	CHECK(w.gated.on && w.gated.leaves && w.gated.gate == 0.25f && w.gated.size == 2.0f, "row");
 	CHECK(w.gated.radius == 3.0f * f.config.core.gate_radius_unit, "radius in elmos, of the later row");
 	CHECK(f.ids.Name(w.gated.puff.effect) == "sp_hum_own_m_puff", "puff");
@@ -337,6 +338,10 @@ KT1_CASE("FXDEFS-UNITS", "death class, build slot, giant, structure and footprin
 	CHECK(f.Unit(u).deathKind == DeathKind::Air && !f.Unit(u).structure, "air first");
 	u.canFly = false;
 	CHECK(f.Unit(u).structure, "no speed, no flight");
+	FxUnitFacts clip = u, wall = u;
+	clip.params["death_anim_s"] = "1.5";
+	wall.params["wreck_smoke"] = "0";
+	CHECK(f.Unit(u).wreckSmokes && !f.Unit(clip).wreckSmokes && !f.Unit(wall).wreckSmokes, "no smoke after a death animation");
 	u.params["eco_tier"] = "4";
 	CHECK(f.Unit(u).giant && !f.Unit(u, {true, false, false}).giant, "giant, but not in a front end");
 	const auto slot = [&](const std::string& name, const FxTextMap& params) {

@@ -104,7 +104,7 @@ void CModInfo::ResetState()
 		transportHover  = false;
 		transportShip   = false;
 		transportAir    = false;
-		targetableTransportedUnits = 0;
+		targetableTransportedUnits = 1;   // KT1 parity (RR-20): a rider is a target; Weapon.cpp TestTarget has the exceptions
 	}
 	{
 		fireAtKilled   = false;

@@ -20,8 +20,8 @@
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Units/CommandAI/Command.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/Platform/Misc.h"
 #include "Sim/Misc/GlobalSynced.h"
 
 #include <algorithm>
@@ -51,8 +51,6 @@ constexpr char COORDINATE_LEFT[] = "Double left-click for coordinated attack";  
 constexpr char CONVERT_RIGHT[] = "Right-click to convert moves into patrol";       // PARITY: the original's cursor text (Engine0010, port 17-160)
 constexpr char COORDINATED_TEXT[] = "Coordinated Attack!";                       // PARITY: the original's cursor text on the second click
 constexpr float CLICK_PX = 6.0f, SAME_PLACE = 4.0f;                              // DESIGN: pixels, elmos
-constexpr int CLICK_MS = 200;                                                    // DESIGN: the engine's DoubleClickTime default
-constexpr float MS = 1000.0f;                                                    // DESIGN: milliseconds in a second
 
 struct Waypoint {
 	I::Point pos;
@@ -745,7 +743,7 @@ private:
 		return Offered{*w, queue[w->index].tag};
 	}
 	bool CoordinatePress(bool key, float x, float y, int button) {
-		const float gap = static_cast<float>(configHandler->GetIntSafe("DoubleClickTime", CLICK_MS)) / MS;
+		const float gap = Platform::DoubleClickSeconds();
 		if (!clicks.Second(button, HudKit::Now(), x, y, gap, CLICK_PX * Scale())) {
 			const auto offer = button == (AttackArmed() ? Input::LEFT_BUTTON : Input::RIGHT_BUTTON) ? Offer(key, x, y) : std::nullopt;
 			if (offer && offer->w.target) {      // PARITY:faf-re CWldSession: a click on the ground itself links nothing

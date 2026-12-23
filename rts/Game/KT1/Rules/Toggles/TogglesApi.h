@@ -24,6 +24,8 @@ inline bool AlternateMode(int32_t unit, bool activated) {
 	return Test(unit, cap) ? Working(unit, cap) : activated;
 }
 
+bool ModeWasSet(int32_t unit);   // N45: its weapon mode was changed since it was made
+
 // HUD callers check visibility before reading a live unit. Most slots have
 // no mode switch and require no registry lookup.
 inline bool SlotVisible(int32_t unit, bool activated, bool disabled, int mode) {

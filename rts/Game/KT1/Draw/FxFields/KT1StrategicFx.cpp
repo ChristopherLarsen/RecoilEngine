@@ -433,6 +433,7 @@ void StrategicRule::Step(int step) {
 	for (; n < waiting.size() && waiting[n].step <= step; ++n) waiting[n].run();
 	waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(n));
 	StepStrategic(step);
+	LayMarks();
 	Fade(step);
 }
 

@@ -516,7 +516,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 	kamikazeUseLOS = udTable.GetBool("kamikazeUseLOS", false);
 
 	showNanoFrame = udTable.GetBool("showNanoFrame", true);
-	showNanoSpray = udTable.GetBool("showNanoSpray", true);
+	showNanoSpray = udTable.GetBool("showNanoSpray", false);   // KT1 hook: RR-15 our build beams alone show the work (stock: true)
 	nanoColor = udTable.GetFloat3("nanoColor", float3(0.2f,0.7f,0.2f));
 
 	canfly      = udTable.GetBool("canFly",      false);
@@ -728,6 +728,8 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 		// custom parameters table
 		paramsTable.GetMap(customParams);
 		kt1MuzzleScale = KT1::Core::UnitMaterial::MuzzleScale(customParams); // KT1 hook
+		if (const auto it = customParams.find("kt1_untargetable"); it != customParams.end())
+			kt1Untargetable = it->second == "1";
 		// KT1 hook: kept in the def, not in a static by def: a later match in this process may load other defs
 		if (const auto it = customParams.find("supcom_pad_clear"); it != customParams.end())
 			supcomPadClear = std::max(0.0f, std::stof(it->second));

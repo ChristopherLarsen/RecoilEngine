@@ -37,6 +37,8 @@ struct FakeWorld : World {
 	std::map<int32_t, int32_t> proTeam;
 	struct Seen { int32_t team; float x, z, r, s; };
 	std::vector<Seen> sights;
+	std::vector<std::array<float, 3>> flashes;
+	void SplitEffect(int32_t, const float (&p)[3]) override { flashes.push_back({p[0], p[1], p[2]}); }
 
 	int32_t ProjectileTeam(int32_t p) override { const auto it = proTeam.find(p); return it != proTeam.end() ? it->second : NONE; }
 	void LeaveSight(int32_t team, float x, float z, float r, float s) override { sights.push_back({team, x, z, r, s}); }
@@ -238,6 +240,7 @@ KT1_CASE("FRAG-LIGHT-SPLIT", "a light shell splits once below 3 map units: one p
 	KT1_CHECK(std::hypot(sumX, sumZ) < 0.001f);                   // the four stand evenly round (the draw is the middle one)
 	KT1_CHECK_EQ(static_cast<int>(w.sights.size()), 1);
 	KT1_CHECK(w.sights[0].team == 7 && w.sights[0].x == 80 && w.sights[0].z == 40 && w.sights[0].r == 4 && w.sights[0].s == 5);
+	KT1_CHECK(w.flashes.size() == 1 && w.flashes[0][0] == 80 && w.flashes[0][1] == 23 && w.flashes[0][2] == 40);   // the flash where it burst
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
 	KT1_CHECK(s.parents.empty());                                 // no piece splits again
 	for (const auto& c : std::vector<FakeWorld::Spawn>(w.spawned)) {

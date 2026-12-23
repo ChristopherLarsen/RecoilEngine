@@ -365,7 +365,9 @@ private:
 		rangeHidden = hide;
 		std::string value = "0 0 0 0";
 		if (!hide) {
-			value = H::ColourOf(ArgBool(0) ? "LuaUI/config/cmdcolors_off.txt" : "LuaUI/config/cmdcolors_hud.txt", "rangeBuild");
+			// RR-19: back to the colours in use (GlueOptions CommandColours), not always the first scheme's
+			value = H::ColourOf(ArgBool(0) ? "LuaUI/config/cmdcolors_off.txt" : M::Config("HudRingScheme") != "0" ?
+				"LuaUI/config/cmdcolors_hud_proposed.txt" : "LuaUI/config/cmdcolors_hud.txt", "rangeBuild");
 			if (value.empty()) value = "0.3 1.0 0.3 0.4";
 		}
 		Call("Spring.LoadCmdColorsConfig", {"rangeBuild " + value});

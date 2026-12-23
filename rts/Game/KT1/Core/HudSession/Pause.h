@@ -56,6 +56,10 @@ struct Client {
 	bool active = false, dead = false;
 	float load = 0.0f;
 	bool votable = true, observer = false, self = false;
+	bool missing = false;   // rr-051: before the start, not in the game yet: ping counts how long it has not connected, 0 while it loads
+
+	bool Playing() const { return active && !self && !observer; }
+	bool MayGo() const { return votable && !self && (Playing() || missing); }   // others may vote it out
 };
 
 constexpr float SLOW_LOAD = 0.75f;    // GameServer::LagProtection target in most-loaded mode
@@ -67,6 +71,15 @@ constexpr float SLOW_S = 5.0f;        // PLACEHOLDER: seconds of both before the
 // what other parts of the interface ask of the overlay
 struct ConnectionAsk {
 	static inline bool open = false;       // the game menu asked for the window
+};
+// Seconds without a word from the host. The connection only tells whether it has been longer than SILENT_S, so count on from there.
+struct HostQuiet {
+	std::optional<float> since;
+	float Seconds(bool silent, float now) {
+		if (!silent) since.reset();
+		else if (!since) since = now - SILENT_S;
+		return since ? now - *since : 0.0f;
+	}
 };
 struct ConnectionPage { std::string rml; int lagging = 0; std::vector<bool> canDrop; };
 
@@ -151,11 +164,12 @@ public:
 	}
 
 	// behind: the game is running under its set speed
-	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false, bool paused = false) {
+	// hostQuiet: seconds since anything came from the host; the others' figures come through it, so then none of them is known
+	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false, bool paused = false, float hostQuiet = 0.0f) {
 		ConnectionPage page;
 		std::erase_if(ballots, [&](const auto& entry) {
 			return std::none_of(clients.begin(), clients.end(), [&](const Client& c) {
-				return c.id == entry.first && c.active && c.votable && !c.self && !c.observer && c.ping >= grace;
+				return c.id == entry.first && c.MayGo() && c.ping >= grace;
 			});
 		});
 		// The HUD can omit a disconnected slot entirely. Time outside the
@@ -167,15 +181,20 @@ public:
 		float peak = SLOW_LOAD;
 		for (const auto& c: clients)
 			if (c.active && !c.observer && c.ping < SILENT_S) peak = std::max(peak, c.load);
-		page.rml = "<div class=\"dlg-title\">Connection</div><div id=\"cn-clients\" style=\"max-height: 280dp; overflow-y: auto;\">";
+		page.rml = "<div class=\"dlg-title\">Connection</div>";
+		if (hostQuiet >= SILENT_S) {
+			++page.lagging;
+			page.rml += HudKit::Fmt("<div class=\"cn-lag\">No answer from the host, %d s</div>", static_cast<int>(std::floor(hostQuiet)));
+		}
+		page.rml += "<div id=\"cn-clients\" style=\"max-height: 280dp; overflow-y: auto;\">";
 		int row = 0;
 		for (const auto& c: clients) {
 			++row;
-			const bool silent = c.active && !c.self && !c.observer && c.ping >= SILENT_S;
+			const bool silent = (c.Playing() || c.missing) && c.ping >= SILENT_S;
 			// ReportPing sends the actual wall-time silence. Local UI time may run
 			// ahead of the host or miss the start of a new silent interval.
 			const float seconds = silent ? c.ping : 0.0f;
-			const bool vote = c.active && c.votable && !c.self && !c.observer;
+			const bool vote = c.MayGo();
 			const auto ballot = ballots.find(c.id);
 			const bool retry = ballot != ballots.end() && ballot->second.Retry(now);
 			const bool drop = vote && !paused && silent && seconds >= grace && (ballot == ballots.end() || retry);
@@ -200,7 +219,8 @@ public:
 			} else if (!c.dead && wasActive.count(c.id) != 0) gone = now - goneSince.try_emplace(c.id, now).first->second < GONE_S;
 			page.lagging += silent || slow || gone;
 			page.canDrop.push_back(drop);
-			const std::string state = !c.active ? "<span class=\"cn-gone\">not connected</span>"
+			const std::string state = c.missing && silent ? HudKit::Fmt("<span class=\"cn-lag\">not connected, %d s</span>", static_cast<int>(std::floor(seconds)))
+				: !c.active ? "<span class=\"cn-gone\">not connected</span>"
 				: silent ? HudKit::Fmt("<span class=\"cn-lag\">silent %d s</span>", static_cast<int>(std::floor(seconds)))
 				: slow ? std::string("<span class=\"cn-lag\">slow computer</span>")
 				: HudKit::Fmt("%d ms", static_cast<int>(std::floor(c.ping * 1000.0f)));   // DESIGN: milliseconds

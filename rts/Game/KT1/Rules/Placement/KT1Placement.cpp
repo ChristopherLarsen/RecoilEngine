@@ -577,6 +577,19 @@ bool SiteRefused(int def, float x, float z, int facing) {
 	return r != nullptr && r->Enabled() && r->IsStructure(def) && r->Check(-1, def, x, z, facing, nullptr, false) != P::Reason::NONE;
 }
 
+bool ClearsSite(int def, int builder, int team, float x, float z, int facing, CFeature*& next) {
+	next = nullptr;
+	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
+	if (r == nullptr || !r->Enabled() || !r->IsStructure(def)) return false;
+	float bx = 0, bz = 0;
+	r->Snap(def, x, z, facing, bx, bz);
+	const CUnit* assist = nullptr;
+	if (r->Occupant(def, bx, bz, facing, -1, team, &assist) != nullptr || assist != nullptr) return true;   // refused, or helped: nothing to clear
+	const P::Rect block = r->Rect(def, bx, bz, facing);
+	next = r->NextProp(def, block, builder, r->KeptWreck(def, block, builder));
+	return true;
+}
+
 bool StartBlocked(int def, int builder, int team, float x, float z, int facing) {
 	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
 	if (r == nullptr || !r->Enabled() || !r->IsStructure(def)) return false;
@@ -624,6 +637,12 @@ const char* Placement::GroundRefusal(int def, float x, float z, int facing) {
 }
 bool Placement::StartBlocked(int def, int builder, int team, float x, float z, int facing) {
 	return PlacementImpl::StartBlocked(def, builder, team, x, z, facing);
+}
+void Placement::StepAside(const CUnit& factory, int def, float x, float z) {
+	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->StepAside(factory, def, x, z);
+}
+bool Placement::ClearsSite(int def, int builder, int team, float x, float z, int facing, CFeature*& next) {
+	return PlacementImpl::ClearsSite(def, builder, team, x, z, facing, next);
 }
 bool Placement::SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2) {
 	const auto* r = PlacementImpl::PlacementRule::Live();

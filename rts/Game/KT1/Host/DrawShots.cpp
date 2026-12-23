@@ -16,14 +16,14 @@
 
 namespace KT1::DrawShots {
 
-void Visible(int allyTeam, float fraction, std::vector<Shot>& out) {
+void Visible(int allyTeam, float fraction, std::vector<Shot>& out, bool wholeMap) {
 	out.clear();
 	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->piece) continue;
 		if (allyTeam >= 0 && !DrawSight::ProjectileSeenBy(allyTeam, *p)) continue;
 		// Use the same sample as ProjectileDrawer after checking the viewer's sight.
 		const float3 pos = p->GetDrawPos(fraction);
-		if (!camera->InView(pos, p->GetDrawRadius())) continue;
+		if (!wholeMap && !camera->InView(pos, p->GetDrawRadius())) continue;
 		Shot shot;
 		shot.pos = pos;
 		shot.team = p->GetTeamID();
@@ -39,7 +39,7 @@ void Readable(int allyTeam, std::vector<Flying>& out) {
 	out.clear();
 	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->piece || !p->weapon) continue;
-		if (allyTeam >= 0 && !DrawSight::ProjectileSeenBy(allyTeam, *p)) continue;
+		if (allyTeam >= 0 && !DrawSight::ProjectileShownBy(allyTeam, *p)) continue;
 		const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 		if (def != nullptr) out.push_back({p->id, def->id, p->pos, p->speed, p->mygravity});
 	}

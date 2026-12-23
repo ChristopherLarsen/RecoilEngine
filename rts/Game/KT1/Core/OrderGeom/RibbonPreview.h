@@ -1,8 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 core: the order ribbons' previews and path smoothing (D13 part 2, the port of game-build LuaUI/hud/orderline_geom.lua's
-// Smooth (Douglas-Peucker then Chaikin corner cutting), PreviewPoints, EmitArrow and Chevron, and hud_orderribbons.lua's
-// SetPreview (the formation drag's chevrons and facing arrow) and MovePreview's geometry (the placed order's line to the
-// pointer, on its planned route, ending in an arrowhead). Engine-free: the ground height is handed in.
+// KT1 core: the move preview's geometry (the line drawn while a destination is chosen with the queue key held and the
+// "arrow line" option on). PARITY-VALUES. Reference read: faf-re sim/CWldSession.cpp (DrawPathPreview), ui/CUIWorldView.cpp
+// (PickPathPreviewSubject, SimplifyPathSpan, RenderCommandGraph). Engine-free: the ground height is handed in.
 
 #ifndef KT1_CORE_ORDERGEOM_RIBBON_PREVIEW_H
 #define KT1_CORE_ORDERGEOM_RIBBON_PREVIEW_H
@@ -18,13 +17,15 @@ namespace Core {
 namespace OrderGeom {
 
 struct PreviewLook {
-	LuaNumber smoothTol = 12;      // PLACEHOLDER (SMOOTH_TOL): path nodes a straight cut passes this close to are dropped
-	int chaikin = 2;               // PLACEHOLDER (CHAIKIN): rounds of corner cutting on a planned path
-	LuaNumber pathEndR = 160;      // orderline_geom PATH_END_R: a planned path counts when it ends this close to the target
-	LuaNumber arrowLen = 26;       // hud_orderribbons ARROW_LEN, elmos
-	int formationMax = 1024;       // PLACEHOLDER (PREVIEW_MAX): the formation preview's instances
+	LuaNumber smoothTol = 12;      // PLACEHOLDER (SMOOTH_TOL): a queued path leg's simplify tolerance
+	int chaikin = 2;               // PLACEHOLDER (CHAIKIN): rounds of corner cutting on a queued path leg
+	LuaNumber pathEndR = 160;      // orderline_geom PATH_END_R: a queued path leg counts when it ends this close to its goal
+	LuaNumber smoothness = 16;     // PARITY:ui_PathSmoothness 2 map units x 8 elmos: the move preview's tolerance and tangent limit
+	int curveSteps = 8;            // DESIGN: the move preview's samples a curved segment
+	LuaNumber arrowLen = 26;       // DESIGN: the arrowhead's length, elmos
 	int moveMax = 256;             // DESIGN (MOVE_PV_MAX): the move preview's instances
-	std::array<float, 4> formationColour{0.95f, 0.9f, 0.6f, 1.0f};   // PLACEHOLDER (PREVIEW_COL), alpha 1 (col[4] or 1)
+	int formationMax = 1024;       // PLACEHOLDER (PREVIEW_MAX): the formation preview's instances
+	std::array<float, 4> formationColour{0.95f, 0.9f, 0.6f, 1.0f};   // PLACEHOLDER (PREVIEW_COL), alpha 1
 };
 
 // Simplify: the nodes a straight cut from first to last passes farther than tol from are kept (Douglas-Peucker in x, z)
@@ -74,19 +75,61 @@ inline std::vector<P3> Smooth(const std::vector<P3>& pts, const PreviewLook& pl)
 	return cur;
 }
 
-// GEOM.PreviewPoints: from (fx, fz) to the pointer (tx, tz), on the planned route when it ends near the pointer, smoothed
-inline std::vector<P3> PreviewPoints(LuaNumber fx, LuaNumber fz, LuaNumber tx, LuaNumber tz, const std::vector<P3>* path,
-                                     const PreviewLook& pl, const Pow& pw) {
-	if (path != nullptr && path->size() >= 2) {
-		const P3& e = path->back();
-		if (pw.Sq(e.x - tx) + pw.Sq(e.z - tz) <= pw.Sq(pl.pathEndR)) {
-			std::vector<P3> pts{P3{fx, 0, fz}};
-			for (size_t i = 1; i + 1 < path->size(); ++i) pts.push_back(P3{(*path)[i].x, 0, (*path)[i].z});
-			pts.push_back(P3{tx, 0, tz});
-			return Smooth(pts, pl);
+// the distance from p to the segment a-b (not the endless line)
+inline LuaNumber SegmentDistance(const P3& p, const P3& a, const P3& b) {
+	const LuaNumber dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+	const LuaNumber len2 = dx * dx + dy * dy + dz * dz;
+	LuaNumber t = len2 > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / len2 : 0;
+	t = t < 0 ? 0 : (t > 1 ? 1 : t);
+	const LuaNumber ex = p.x - (a.x + dx * t), ey = p.y - (a.y + dy * t), ez = p.z - (a.z + dz * t);
+	return std::sqrt(ex * ex + ey * ey + ez * ez);
+}
+
+inline void SimplifySpan(const std::vector<P3>& pts, LuaNumber tol, size_t first, size_t last, std::vector<bool>& keep) {
+	LuaNumber worst = 0;
+	size_t wi = 0;
+	for (size_t i = first + 1; i < last; ++i) {
+		const LuaNumber d = SegmentDistance(pts[i], pts[first], pts[last]);
+		if (d > worst) { worst = d; wi = i; }
+	}
+	if (worst > tol) {
+		keep[wi] = true;
+		SimplifySpan(pts, tol, first, wi, keep);
+		SimplifySpan(pts, tol, wi, last, keep);
+	}
+}
+
+// v, shortened to `most` when longer
+inline P3 Limit(P3 v, LuaNumber most) {
+	const LuaNumber len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+	if (len > most && len > 0) { const LuaNumber k = most / len; v.x = v.x * k; v.y = v.y * k; v.z = v.z * k; }
+	return v;
+}
+
+// a planned path's drawn points: simplified, then a curve through the kept nodes whose tangents are at most `smoothness` long
+inline std::vector<P3> CurvePreview(const std::vector<P3>& pts, const PreviewLook& pl) {
+	if (pts.size() < 3) return pts;
+	std::vector<bool> keep(pts.size(), false);
+	keep.front() = true; keep.back() = true;
+	SimplifySpan(pts, pl.smoothness, 0, pts.size() - 1, keep);
+	std::vector<P3> k;
+	for (size_t i = 0; i < pts.size(); ++i) if (keep[i]) k.push_back(pts[i]);
+	if (k.size() < 3) return k;
+	std::vector<P3> out{k.front()};
+	const auto minus = [](const P3& a, const P3& b) { return P3{a.x - b.x, a.y - b.y, a.z - b.z}; };
+	for (size_t i = 0; i + 1 < k.size(); ++i) {
+		const P3& p0 = k[i];
+		const P3& p1 = k[i + 1];
+		const P3 t0 = Limit(minus(p1, i > 0 ? k[i - 1] : p0), pl.smoothness);
+		const P3 t1 = Limit(minus(i + 2 < k.size() ? k[i + 2] : p1, p0), pl.smoothness);
+		for (int n = 1; n <= pl.curveSteps; ++n) {
+			const LuaNumber s = static_cast<LuaNumber>(n) / pl.curveSteps, s2 = s * s, s3 = s2 * s;
+			const LuaNumber a = 2 * s3 - 3 * s2 + 1, b = s3 - 2 * s2 + s, c = -2 * s3 + 3 * s2, d = s3 - s2;
+			out.push_back(P3{a * p0.x + b * t0.x + c * p1.x + d * t1.x, a * p0.y + b * t0.y + c * p1.y + d * t1.y,
+			                 a * p0.z + b * t0.z + c * p1.z + d * t1.z});
 		}
 	}
-	return {P3{fx, 0, fz}, P3{tx, 0, tz}};
+	return out;
 }
 
 // GEOM.EmitArrow: an arrowhead of length len capping a followed polyline: its base len elmos before the end, its tip the end
@@ -120,7 +163,7 @@ inline std::array<std::array<P3, 2>, 2> Chevron(LuaNumber x, LuaNumber z, LuaNum
 	return {{{P3{bx + px * r, 0, bz + pz * r}, tip}, {tip, P3{bx - px * r, 0, bz - pz * r}}}};
 }
 
-// hud_orderribbons SetPreview's instances: one chevron per slot ring { x, z, r } along the drag, then the facing arrow a to b
+// hud_orderribbons SetPreview's instances: one chevron per slot ring { x, z, r } along the drag, (measured on the original: UI-149 R6, RCF-05; no facing arrow)
 template <typename H>
 std::vector<Instance> FormationPreview(const std::vector<std::array<LuaNumber, 3>>& rings, LuaNumber ax, LuaNumber az, LuaNumber bx,
                                        LuaNumber bz, LuaNumber w, H height, const RibbonLook& look, const PreviewLook& pl, const Pow& pw) {
@@ -140,30 +183,23 @@ std::vector<Instance> FormationPreview(const std::vector<std::array<LuaNumber, 3
 		}
 		if (static_cast<int>(buf.size()) >= pl.formationMax - room) break;
 	}
-	LuaNumber u = 0;
-	const std::vector<FPt> f = Follow({P3{ax, 0, az}, P3{bx, 0, bz}}, height, u, look.lift, look, pw);
-	const LuaNumber headW = 2.2f;                        // DESIGN: the facing arrow's head, x the line
-	EmitRibbon(buf, look, f, col, 0, w, false, pl.arrowLen, false, 0);
-	EmitArrow(buf, look, f, col, 0, w * headW, pl.arrowLen, 0);
 	if (static_cast<int>(buf.size()) > pl.formationMax) buf.resize(static_cast<size_t>(pl.formationMax));
 	return buf;
 }
 
-// hud_orderribbons MovePreview's instances: the line from (fx, fz) to the pointer (straight for an attack, else on the route),
-// cut ARROW_LEN short, and its arrowhead; half width pw0 (ThinHalf of the leader's radius), the head three times as wide
+// The move preview's instances along pts (the end of the line carries the arrowhead), cut arrowLen short; half width pw0
+// (ThinHalf of the subject's radius), the head three times as wide
 template <typename H>
-std::vector<Instance> MovePreview(LuaNumber fx, LuaNumber fz, LuaNumber tx, LuaNumber tz, bool straight, const std::vector<P3>* route,
-                                  const std::array<float, 4>& col, bool animated, LuaNumber pw0, H height, const RibbonLook& look,
-                                  const PreviewLook& pl, const Pow& pw, bool* routed = nullptr) {
-	const std::vector<P3> pts = straight ? std::vector<P3>{P3{fx, 0, fz}, P3{tx, 0, tz}} : PreviewPoints(fx, fz, tx, tz, route, pl, pw);
+std::vector<Instance> MovePreview(const std::vector<P3>& pts, const std::array<float, 4>& col, bool animated, LuaNumber pw0, H height,
+                                  const RibbonLook& look, const PreviewLook& pl, const Pow& pw) {
+	std::vector<Instance> buf;
+	if (pts.size() < 2) return buf;
 	LuaNumber u = 0;
 	const std::vector<FPt> f = Follow(pts, height, u, look.lift, look, pw);
-	std::vector<Instance> buf;
 	const LuaNumber headW = 3;                           // DESIGN: the arrowhead, x the line's half width
 	EmitRibbon(buf, look, f, col, 0, pw0, animated, pl.arrowLen, false, 0);
 	EmitArrow(buf, look, f, col, 0, pw0 * headW, pl.arrowLen, 0);
 	if (static_cast<int>(buf.size()) > pl.moveMax) buf.resize(static_cast<size_t>(pl.moveMax));
-	if (routed != nullptr) *routed = pts.size() > 2 && !buf.empty();
 	return buf;
 }
 
@@ -180,10 +216,20 @@ struct PreviewCommandInput {
 	}
 };
 
-// GEOM.PreviewKinds with the straight ones: move, fight, patrol, attack, manual fire (20-051: an armed move shows its path too)
-inline bool PreviewKind(int id) { return id == 10 || id == 16 || id == 15 || id == 20 || id == 105; }
-inline bool PreviewStraight(int id) { return id == 20 || id == 105; }   // ATTACK, MANUALFIRE: never routed
 inline bool Animated(int id) { return id == 15 || id == 16 || id == 39404; }   // Kinds' ANIMATED: patrol, fight, attack-move
+
+// The unit the line is drawn for: the deepest (its collision volume's Z) of the selected units that are finished; -1: none.
+// Info(id, depth): false when the unit cannot be it (unreadable, under construction)
+template <typename Info>
+int PreviewSubject(const std::vector<int>& selected, Info info) {
+	int subject = -1;
+	float deepest = 0.0f;
+	for (const int id : selected) {
+		float depth = 0.0f;
+		if (info(id, depth) && depth > deepest) { deepest = depth; subject = id; }
+	}
+	return subject;
+}
 
 } // namespace OrderGeom
 } // namespace Core

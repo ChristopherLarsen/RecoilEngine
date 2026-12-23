@@ -19,7 +19,8 @@ struct HudPlayer {
 	int id = 0, team = 0;
 	std::string name;
 	bool active = false, spectator = false;
-	float ping = 0.0f;               // seconds
+	bool missing = false;            // the match has not started and this player is not in it yet
+	float ping = 0.0f;               // seconds; missing: since when it has not connected, 0 while it loads
 	float load = 0.0f;    // its share of frame time spent simulating, 0..1
 };
 
@@ -28,6 +29,7 @@ namespace HudMatch {
 	std::optional<HudArmy> Army(int team);
 	std::vector<HudPlayer> Players();               // Spring.GetPlayerList order
 	std::optional<HudPlayer> Player(int id);
+	bool HostSilent(int seconds);                   // nothing has come from the host for longer than this; never on the host itself
 	int MyTeam();                // the army in view
 	int OwnTeam();               // the army I play, also while an ally's is in view: the sender of my messages
 	int OwnAllyTeam();

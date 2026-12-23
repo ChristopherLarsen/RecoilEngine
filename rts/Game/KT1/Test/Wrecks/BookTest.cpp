@@ -172,6 +172,7 @@ struct Game {
 		u.y = y;
 		u.z = 1000;
 		u.heading = 77;
+		u.wet = world.ground < 0 || y < 0;
 		world.units[unit] = u;
 	}
 	// the killing hit leaves the unit `over` of its maximum below zero, then it dies
@@ -240,6 +241,7 @@ KT1_CASE("WRECK-OWN-OVERKILL", "a death script's own overkill share counts inste
 		Game g;
 		g.world.ground = r.water ? -40.0f : 0.0f;
 		g.Spawn(LAND, r.built, r.water ? -40.0f : 0.0f);
+		g.world.units[LAND].sinks = r.water;
 		const Result got = g.Kill(LAND, r.def, 0, r.over);
 		KT1_CHECK_MSG(got.outcome == Outcome::Pending, r.id);
 		KT1_CHECK_MSG(Near(got.wreck.metal, r.metal) && Near(got.wreck.energy, r.energy), r.id);
@@ -247,7 +249,28 @@ KT1_CASE("WRECK-OWN-OVERKILL", "a death script's own overkill share counts inste
 	Game sunk;
 	sunk.world.ground = -40;
 	sunk.Spawn(LAND, 1, -40);
+	sunk.world.units[LAND].sinks = true;
 	KT1_CHECK(sunk.Kill(LAND, WALKSHIP, 0, 3).outcome == Outcome::Overkill);
+}
+
+KT1_CASE("WRECK-LAYER-MASS", "a wreck keeps less on the water, sub and sea-floor layers alone: in the shallows it is worth what it is ashore") {
+	// PARITY: lua/sim/Unit.lua:1795-1798; T1 is worth 80 metal and 100 energy ashore, half in our fixture's water
+	struct Place { const char* layer; float ground, share; };     // elmos
+	for (const Place& place : {Place{"land", 0, 1}, Place{"land", -4, 1}, Place{"air", -80, 1}, Place{"water", -80, 0.5f},
+			Place{"sub", -80, 0.5f}, Place{"seabed", -80, 0.5f}}) {
+		Game g;
+		g.world.ground = place.ground;
+		g.Spawn(LAND, 1, place.ground);
+		g.world.units[LAND].sinks = Timing::Sinks(place.layer);
+		g.world.units[LAND].wet = Timing::Wet(place.layer);
+		const Wreck w = g.Kill(LAND, T1, 0).wreck;
+		KT1_CHECK_MSG(Near(w.metal, 80 * place.share) && Near(w.energy, 100 * place.share) && w.water == (place.share < 1), place.layer);
+	}
+	Game g;                                   // the walking destroyer: no overkill ashore, the shallows too
+	g.world.ground = -4;
+	g.Spawn(LAND, 1, -4);
+	g.world.units[LAND].sinks = g.world.units[LAND].wet = false;
+	KT1_CHECK(Near(g.Kill(LAND, WALKSHIP, 0, 3).wreck.metal, 80));
 }
 
 KT1_CASE("WRECK-VETERAN-HEALTH", "DS-000172: a veteran's raised maximum does not reach its wreck; overkill still reads it") {
@@ -369,6 +392,7 @@ KT1_CASE("WRECK-AIR-LAYER", "an aircraft above deep water keeps its dry resource
 	g.world.ground = -48;
 	g.Spawn(LAND, 1, 90);
 	g.world.units[LAND].airborne = true;
+	g.world.units[LAND].wet = g.world.units[LAND].sinks = false;
 	const Result r = g.Kill(LAND, T1, 0);
 	KT1_CHECK(!r.wreck.water && Near(r.wreck.metal, 80) && Near(r.wreck.energy, 100));
 	g.Step(r.wreck.at);
@@ -888,7 +912,6 @@ KT1_CASE("WRECK-NAVAL-CLIP", "a naval unit that also walks: its death animation 
 	const auto run = [](bool naval, float ground) {
 		Game g(30);
 		std::vector<DefFacts> defs = Defs();
-		defs[T1].floats = true;
 		defs[T1].naval = naval;
 		defs[T1].deathAnimS = 21.7f;
 		defs[T1].sinkScale = 4;
@@ -899,6 +922,7 @@ KT1_CASE("WRECK-NAVAL-CLIP", "a naval unit that also walks: its death animation 
 		g.world.ground = ground;
 		g.world.draws = {0, 0.5f};
 		g.Spawn(LAND);
+		g.world.units[LAND].sinks = g.world.ground < 0;
 		return g.Kill(LAND, T1, 10).wreck.at - 10;
 	};
 	KT1_CHECK_EQ(run(true, -80), 651);    // the clip
@@ -961,17 +985,74 @@ KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious un
 	const auto run = [&](float ground) {
 		Game g(30, v);
 		std::vector<DefFacts> defs = Defs();
-		defs[T1].floats = true;
 		Settings s;
 		s.stepsPerSecond = 30;
 		g.book.Reset(s, defs, true, -1);
 		g.book.SetValues(v);
 		g.world.ground = ground;
 		g.Spawn(LAND);
+		g.world.units[LAND].sinks = ground < 0;
 		return g.Kill(LAND, T1, 10).wreck.at - 10;
 	};
 	KT1_CHECK_EQ(run(-40.0f), 90);   // 3 s at 30 steps
 	KT1_CHECK_EQ(run(0.0f), 6);      // 0.2 s
+}
+
+KT1_RATE_CASE("WRECK-HULL-LAYER", "without a death animation the hull goes on the step its wreck comes: ashore, in the shallows, on the sea floor and sinking") {
+	// PARITY: Unit.lua:1980-1987 ShallSink, 2016-2047 DeathThread: only a hull on the Water or Sub layer waits to sink
+	struct Place { const char* layer; float y, ground; };     // elmos
+	const int sps = testCase.StepsPerSecond();
+	for (const Place& place : {Place{"land", 0, 0}, Place{"land", -4, -4}, Place{"land", -0.4f, -0.4f},
+			Place{"seabed", -80, -80}, Place{"water", 0, -80}}) {
+		const Values v = Fixture();      // wreck_delay 0.2 s
+		Game g(sps, v);
+		std::vector<DefFacts> defs = Defs();
+		defs[T1].sinkScale = 4;
+		Settings s;
+		s.stepsPerSecond = sps;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(v);
+		g.world.ground = place.ground;
+		g.world.draws = {0.5f, 0.5f};
+		g.Spawn(LAND, 1, place.y);
+		const bool sinks = Timing::Sinks(place.layer);
+		g.world.units[LAND].sinks = sinks;
+		const int wreck = g.Kill(LAND, T1, 10).wreck.at - 10;
+		const float sea = Timing::SinkSeconds(4, Timing::SinkDepth(place.y, place.ground), 0.5f, 0.5f);
+		KT1_CHECK_EQ(Timing::Steps(Timing::HullSeconds(sinks, v.delay, sea, 0), sps), wreck);
+		KT1_CHECK_EQ(wreck > sps, sinks);
+	}
+}
+
+KT1_RATE_CASE("WRECK-PLANE-SINKS", "a plane shot down over water leaves its wreck when its hull reaches the sea floor, ashore after the death delay") {
+	// PARITY: lua/sim/units/AirUnit.lua:122-155, Unit.lua:2031-2041: no death animation, so the made-up sinking, then the wreck
+	const int sps = testCase.StepsPerSecond();
+	const auto run = [&](std::string_view layer, float ground, bool airborne) {
+		Game g(sps, Fixture());
+		std::vector<DefFacts> defs = Defs();
+		defs[T1].sinkScale = 1;
+		defs[T1].deathAnimS = 30;      // PARITY: AirUnit.lua OnKilled: it falls without its animation
+		Settings s;
+		s.stepsPerSecond = sps;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(Fixture());
+		g.world.ground = ground;
+		g.world.draws = {0.5f, 0.5f};
+		g.Spawn(LAND);
+		UnitFacts& u = g.world.units[LAND];
+		u.crashing = !airborne;
+		u.airborne = airborne;
+		u.sinks = Timing::Sinks(layer);
+		u.wet = Timing::Wet(layer);
+		const Wreck w = g.Kill(LAND, T1, 10).wreck;
+		return std::pair<int, float>(w.at - 10, w.metal);
+	};
+	const int land = Timing::Steps(0.2f, sps);     // Fixture's wreck_delay
+	KT1_CHECK(run("land", 0, false) == std::pair(land, 80.0f));
+	KT1_CHECK(run("air", -80, true) == std::pair(land, 80.0f));     // destroyed in the air: no fall, no sinking (02-112)
+	const auto [at, metal] = run("water", -80, false);
+	KT1_CHECK_EQ(at, Timing::Steps(Timing::SinkSeconds(1, Timing::SinkDepth(0, -80), 0.5f, 0.5f), sps));
+	KT1_CHECK(at > 10 * sps / 2 && Near(metal, 40));
 }
 
 KT1_CASE("WRECK-UNFINISHED", "ECO-009 R1: a structure or an experimental leaves a wreck only when complete, any other unit from half built") {

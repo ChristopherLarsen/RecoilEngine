@@ -3,11 +3,11 @@
 // true / false to stand in for the pointer over the bar.
 
 #include "Game/KT1/Core/HudClockbar/Speed.h"
+#include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/UI/KeyBindings.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -44,6 +44,7 @@ protected:
 			{"action", "speedup", "faster"},
 			{"action", "resetspeed", "normal"},
 			{"callin", "GamePaused", "draw"},
+			{"on", "keys", "keys"},
 		}};
 	}
 	void Attach() override {
@@ -63,14 +64,7 @@ protected:
 		for (const char* id: BOXES) take(id);
 		over.reset();
 		Draw();
-		const auto keys = [](const char* action) {   // the speed keys as the engine has them bound ("+, =" or "none")
-			std::string out;
-			for (const auto& k: keyBindings.GetHotkeys(action)) out += (out.empty() ? "" : ", ") + k;
-			return out.empty() ? std::string("none") : out;
-		};
-		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Normal: " + keys("resetspeed") + " or click the speed.";
-		for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
-			if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", tip);
+		Keys();
 		if (auto* bar = HudKit::El("clockbar")) bar->SetAttribute(OWNER, true);
 	}
 	void Released() override {
@@ -100,6 +94,7 @@ protected:
 
 	int Event(const std::string& name) override {
 		if (name == "draw") Draw();
+		else if (name == "keys") Keys();
 		else if (name == "step") StepSpeed(static_cast<int>(ArgNumber(0)));
 		else if (name == "slower" || name == "faster") { StepSpeed(name == "faster" ? 1 : -1); Draw(); }
 		else if (name == "normal") { ResetSpeed(); Draw(); }
@@ -114,6 +109,16 @@ protected:
 	}
 
 private:
+	void Keys() {                                 // the tooltip names the speed keys of the map in force
+		const auto keys = [](const char* action) {
+			std::string out;
+			for (const auto& k: HudActions::Map().Keys(action)) out += (out.empty() ? "" : ", ") + k;
+			return out.empty() ? std::string("none") : out;
+		};
+		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Normal: " + keys("resetspeed") + " or click the speed.";
+		for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
+			if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", tip);
+	}
 	static bool HostOnly() { return M::IsOne(M::GameParam("mch_speed_host_only")); }
 	static bool IsHost() {
 		const auto me = M::Player(M::MyPlayer());

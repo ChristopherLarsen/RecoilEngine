@@ -352,8 +352,10 @@ void CAirCAI::ExecuteFight(Command& c)
 	// CMD_FIGHT is pretty useless if !canAttack, but we try to honour the modders wishes anyway...
 	if ((owner->fireState >= FIRESTATE_FIREATWILL) && (owner->moveState != MOVESTATE_HOLDPOS) && (owner->maxRange > 0.0f) && ownerDef->canAttack) {
 		CUnit* enemy = nullptr;
+		// KT1 hook: RR-9 a patrol looks round the aircraft itself, as far as its own scan radius (the original GuardScanRadius)
+		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), ownerDef->id) : 0.0f;
 
-		if (ownerDef->IsFighterAirUnit()) {
+		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit()) {
 			const float3 ofs = owner->speed * 10.0f;
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
@@ -384,9 +386,9 @@ void CAirCAI::ExecuteFight(Command& c)
 
 		{
 			const float3 ofs = owner->speed * 20.0f;
-			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
+			const float3 pos = kt1Scan > 0.0f ? owner->pos : ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
-			if ((enemy = CGameHelper::GetClosestValidTarget(pos, 500.0f * owner->moveState, owner->allyteam, this)) != nullptr) {
+			if ((enemy = CGameHelper::GetClosestValidTarget(pos, kt1Scan > 0.0f ? kt1Scan : 500.0f * owner->moveState, owner->allyteam, this, kt1Scan > 0.0f)) != nullptr) {   // KT1 hook: RR-21
 				// KT1 hook: ORD-004 v6 R8, a patrolling aircraft goes on to its next patrol point after the fight
 				if (!(KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)))
 					PushOrUpdateReturnFight();
@@ -420,7 +422,14 @@ void CAirCAI::ExecuteAttack(Command& c)
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
 		return;
 
-	if (tempOrder && owner->moveState == MOVESTATE_MANEUVER) {
+	// KT1 hook: RR-21, a patrolling aircraft follows its target up to its own return radius from where it left its route
+	bool kt1Patrol = false;
+	if (KT1ChaseOver(c, kt1Patrol)) {
+		owner->DropCurrentAttackTarget();
+		StopMoveAndFinishCommand();
+		return;
+	}
+	if (!kt1Patrol && tempOrder && owner->moveState == MOVESTATE_MANEUVER) {
 		// limit how far away we fly
 		if (orderTarget && LinePointDist(commandPos1, commandPos2, orderTarget->pos) > 1500) {
 			owner->DropCurrentAttackTarget();
@@ -478,6 +487,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 			SetOrderTarget(targetUnit);
 			if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id; // KT1 hook IN2: its next pass is a plain order
 			owner->AttackUnit(targetUnit, !c.IsInternalOrder(), false);
+			kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
 			inCommand = CMD_ATTACK;
 		} else {

@@ -110,6 +110,10 @@ static float PushWeight(const CUnit* u) {
 	const bool hover = (u->moveDef != nullptr && u->moveDef->speedModClass == MoveDef::Hover);
 	return KT1::Core::Move::BodyWeight(u->unitDef->health, size.x, size.y, size.z, hover);
 }
+static bool StockWeave() {
+	static const SupComSimSwitch::Switch weave{"SupComStockWeave", false};
+	return weave;
+}
 #define IGNORE_OBSTACLES            0
 #define WAIT_FOR_PATH               0
 #define MODEL_TURN_INERTIA          1
@@ -119,6 +123,14 @@ static float PushWeight(const CUnit* u) {
 #define UNIT_CMD_QUE_SIZE(u) (u->commandAI->commandQue.size())
 // Not using IsMoveCommand on purpose, as the following is changing the effective goalRadius
 #define UNIT_HAS_MOVE_CMD(u) (u->commandAI->commandQue.empty() || u->commandAI->commandQue[0].GetID() == CMD_MOVE || u->commandAI->commandQue[0].GetID() == CMD_FIGHT)
+
+// rr-053. PARITY: faf-re CAiPathNavigator.cpp:1656-1662, 1833-1863: a move ends in the last cell of its path or by the still-tick rule, and
+// being held up does not bring the end nearer. Mod option SupComGrowingArrival (default 0), 1: the engine's own radius, wider with every
+// half second without headway
+static bool GrowsArrival(const CUnit* u) {
+	static const SupComSimSwitch::Switch grows{"SupComGrowingArrival", false};
+	return grows && UNIT_HAS_MOVE_CMD(u);
+}
 
 #define WAYPOINT_RADIUS (1.25f * SQUARE_SIZE)
 
@@ -189,6 +201,7 @@ CR_REG_METADATA(CGroundMoveType, (
 
 	CR_MEMBER(numIdlingUpdates),
 	CR_MEMBER(numIdlingSlowUpdates),
+	CR_MEMBER(stillFrames),
 
 	CR_MEMBER(wantedHeading),
 	CR_MEMBER(minScriptChangeHeading),
@@ -652,6 +665,8 @@ bool CGroundMoveType::OwnerMoved(const short oldHeading, const float3& posDif, c
 		idling = true;
 		idling &= !atGoal;
 		idling &= (std::abs(owner->heading - oldHeading) < turnRate);
+		// a unit that may not move (stunned, held by its script) is not counted, as the original's immobile state
+		stillFrames = (owner->IsStunned() || owner->kt1MotionLock)? 0: stillFrames + 1;
 
 		return false;
 	}
@@ -662,6 +677,7 @@ bool CGroundMoveType::OwnerMoved(const short oldHeading, const float3& posDif, c
 	// direction of our waypoint, which compensates for the fact distance
 	// decreases much less quickly when moving orthogonal to <waypointDir>
 	oldPos = owner->pos;
+	stillFrames = 0;
 
 	const float3 ffd = flatFrontDir * posDif.SqLength() * 0.5f;
 	const float3 wpd = waypointDir * ((int(!reversing) * 2) - 1);
@@ -986,18 +1002,22 @@ void CGroundMoveType::SlowUpdate()
 		}
 		if (progressState == Active) {
 			if (pathID != 0) {
-				// PTH-002-I, candidate 2: only a unit that does not move at all is stuck (Core/Move/Standers.h). Mod option
-				// SupComStuckAtRest, default 0: off until the scene pth002i has shown which cause it is
-				static const SupComSimSwitch::Switch restOnly{"SupComStuckAtRest", false};
-				numIdlingSlowUpdates = KT1::Core::Move::NextStuckCount(int(numIdlingSlowUpdates), idling, owner->IsMoving(), MaxIdlingSlowUpdates(), restOnly);
+				// rr-012: only a unit that has not moved at all for more than 30 ticks in a row is stuck (Core/Move/Standers.h). It tries
+				// its next path point every frame and plans again below while it waits, so there is nothing left to try when the count is
+				// full. Mod option SupComStuckAtRest (default 1), 0: a net count of slow updates without headway, as before
+				static const SupComSimSwitch::Switch restOnly{"SupComStuckAtRest", true};
+				numIdlingSlowUpdates = KT1::Core::Move::NextStuckCount(int(numIdlingSlowUpdates), idling, MaxIdlingSlowUpdates());
+				const bool counting = int(numIdlingSlowUpdates) < MaxIdlingSlowUpdates();
+				const bool stuck = restOnly? KT1::Core::Move::StuckAtRest(stillFrames, GAME_SPEED): !counting;
 
 				if (numIdlingUpdates > (SPRING_MAX_HEADING / turnRate)) {
 					// case A: we have a path but are not moving
 					LOG_L(L_DEBUG, "[%s] unit %i has pathID %i but %i ETA failures", __func__, owner->id, pathID, numIdlingUpdates);
 
-					if (numIdlingSlowUpdates < MaxIdlingSlowUpdates()) {
+					if (!stuck) {
 						// avoid spamming rerequest paths if the unit is making progress.
-						if (idling) {
+						// DESIGN: a unit that is only nudged is never stuck; past the old limit it plans again at the engine's own rate
+						if (idling && (counting || gs->frameNum >= lastRepathFrame + modInfo.pfRepathMaxRateInFrames)) {
 							// Unit may have got stuck in
 							// 1) a wreck that has spawned
 							// 2) a push-resistant unit that stopped moving
@@ -1134,6 +1154,7 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 
 	numIdlingUpdates = 0;
 	numIdlingSlowUpdates = 0;
+	stillFrames = 0;
 
 	currWayPointDist = 0.0f;
 	prevWayPointDist = 0.0f;
@@ -1202,6 +1223,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 
 	numIdlingUpdates = 0;
 	numIdlingSlowUpdates = 0;
+	stillFrames = 0;
 
 	currWayPointDist = 0.0f;
 	prevWayPointDist = 0.0f;
@@ -1374,9 +1396,7 @@ bool CGroundMoveType::FollowPath(int thread)
 			//   the last two atGoal conditions will just cause flatFrontDir to be selected as the
 			//   "wanted" direction when this happens
 			const float curGoalDistSq = (opos - goalPos).SqLength2D();
-			const float minGoalDistSq = (UNIT_HAS_MOVE_CMD(owner))?
-				Square((goalRadius + extraRadius) * (numIdlingSlowUpdates + 1)):
-				Square((goalRadius + extraRadius)                             );
+			const float minGoalDistSq = Square((goalRadius + extraRadius) * (GrowsArrival(owner)? numIdlingSlowUpdates + 1: 1));
 			const float spdGoalDistSq = Square(currentSpeed * 1.05f);
 
 			bool arrived = (curGoalDistSq <= minGoalDistSq);
@@ -2078,6 +2098,15 @@ float3 CGroundMoveType::GetObstacleAvoidanceDir(const float3& desiredDir) {
 	if (WantToStop())
 		return lastAvoidanceDir = flatFrontDir;
 
+	// rr-010: no stock weave, which bends both units of a pair off their lines and steers round enemies that hold their place.
+	// PARITY: faf-re CAiSteeringImpl.cpp:568-582, 625-735: the meeting is seen ahead, and only the unit of lower priority steps aside or
+	// brakes. That is TrafficAim (in the waypoint direction already) and UpdateCrossing; who stands is planned round. Mod option
+	// SupComStockWeave (default 0), 1: the stock weave on top of them, as before
+	if (!StockWeave()) {
+		avoidingUnits = false;
+		return lastAvoidanceDir = desiredDir;
+	}
+
 	// Speed-optimizer. Reduces the times this system is run.
 	if ((gs->frameNum + owner->id) % modInfo.groundUnitCollisionAvoidanceUpdateRate) {
 		if (!avoidingUnits)
@@ -2512,9 +2541,7 @@ bool CGroundMoveType::CanSetNextWayPoint(int thread) {
 
 	{
 		const float curGoalDistSq = (earlyCurrWayPoint - goalPos).SqLength2D();
-		const float minGoalDistSq = (UNIT_HAS_MOVE_CMD(owner)) ?
-			Square((goalRadius + extraRadius) * (numIdlingSlowUpdates + 1)):
-			Square((goalRadius + extraRadius)                             );
+		const float minGoalDistSq = Square((goalRadius + extraRadius) * (GrowsArrival(owner)? numIdlingSlowUpdates + 1: 1));
 
 		// trigger Arrived on the next Update (only if we have non-temporary waypoints)
 		// note:

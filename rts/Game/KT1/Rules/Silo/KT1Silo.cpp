@@ -464,7 +464,7 @@ float BuildRate(const CUnit& u) {
 std::map<int32_t, float> Assisting(const SI::State& state) {
 	std::map<int32_t, float> sum;
 	for (const CUnit* b : unitHandler.GetActiveUnits()) {
-		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->IsStunned() || b->GetTransporter() != nullptr || b->commandAI->commandQue.empty()) continue;
+		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->GetTransporter() != nullptr || b->commandAI->commandQue.empty()) continue;
 		const Command& c = b->commandAI->commandQue.front();
 		if (c.GetID() != CMD_GUARD || c.GetNumParams() < 1) continue;
 		const int32_t id = static_cast<int32_t>(c.GetParam(0));
@@ -487,7 +487,7 @@ void Silo::Build(int32_t f) {   // SPC-001
 		const CUnit* u = Unit(id);
 		// A restored save can have a settled grant awaiting conversion to stock.
 		if (SI::FinishWork(s, d.max)) Publish(id);
-		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr || Paused(*u)) continue;
+		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || u->GetTransporter() != nullptr || Paused(*u)) continue;
 		const bool upgrade = s.def >= firstUpgradeDef;
 		const float rate = upgrade ? AbilitiesApi::BuildRate(id, d.rate) : d.rate;   // an engineering upgrade speeds it
 		const float T = SI::BuildSeconds(d, rate, upgrade, state.values.timeFactor);   // R3; R3a measured

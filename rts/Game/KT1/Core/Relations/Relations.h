@@ -222,6 +222,13 @@ struct ResourceGift { float spent = 0, received = 0; };
 inline bool MayShare(bool allied, bool alliedBack, bool neutral, bool giverOut, bool receiverOut) {
 	return allied && alliedBack && !neutral && !giverOut && !receiverOut;
 }
+// RR-2: what of an engine share packet (share box, chat, a computer player) may pass. mayShare: MayShare above
+// PARITY:FAF lua/SimUtils.lua:748-756 (units: to allies, by the option), 1544-1555 (resources: to allies; an observer gives none)
+struct PacketGift { bool resources = false, units = false; };
+inline PacketGift PacketGiftAllowed(bool observer, bool mayShare, const std::string& mode) {
+	const bool pass = !observer && mayShare;
+	return {pass, pass && mode != "none"};
+}
 std::string CleanName(const std::string& name, int limit, bool marker);
 // as the original, a player's starting commander carries the player's name; an AI's has none
 std::optional<std::string> CommanderName(const std::string& player, bool ai, int limit);

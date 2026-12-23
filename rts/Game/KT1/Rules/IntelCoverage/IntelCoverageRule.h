@@ -65,6 +65,8 @@ public:
 	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
 	int ReconAt(int army, float x, float z) const;
 	Core::IntelCoverage::WaterSight WaterSightAt(int army, float x, float z) const;
+	Core::IntelCoverage::Sight VisionAt(int army, float x, float z) const;
+	Core::IntelCoverage::Sight RadarAt(int army, float x, float z) const;
 
 	Core::IntelCoverage::State state;
 

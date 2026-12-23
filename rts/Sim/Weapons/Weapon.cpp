@@ -5,6 +5,7 @@
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Ballistics/Ballistics.h" // KT1 hook: BAL-LEAD
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
@@ -43,6 +44,7 @@
 #include "System/Log/ILog.h"
 #include "Lua/SupComTargeting.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
@@ -50,6 +52,7 @@
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -349,9 +352,11 @@ void CWeapon::UpdateWeaponVectors()
 	weaponMuzzlePos = owner->GetObjectSpacePos(relWeaponMuzzlePos);
 	weaponDir = owner->GetObjectSpaceVec(weaponDir).SafeNormalize();
 
-	// hope that we are underground because we are a popup weapon and will come above ground later
+	// KT1 hook: RR-22, a gun whose pivot is under the ground (a slope) aims from its muzzle (PARITY: faf-re
+	// ai/CAimManipulator.cpp:991-1010); with the muzzle down there too it is a popup weapon that comes up later
 	if (aimFromPos.y < CGround::GetHeightReal(aimFromPos.x, aimFromPos.z)) {
-		aimFromPos = owner->pos + UpVector * 10;
+		const bool muzzleUp = weaponMuzzlePos.y >= CGround::GetHeightReal(weaponMuzzlePos.x, weaponMuzzlePos.z);
+		aimFromPos = muzzleUp ? weaponMuzzlePos : owner->pos + UpVector * 10;
 	}
 }
 
@@ -1274,6 +1279,8 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		case Target_Unit: {
 			if (trg.unit == owner || trg.unit == nullptr)
 				return false;
+			if (trg.unit->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
+				return false;
 			if ((trg.unit->category & onlyTargetCategory) == 0)
 				return false;
 			// KT1 hook: DS-000198, an anti-air weapon that reaches landed aircraft takes no other unit on the ground
@@ -1296,6 +1303,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 
 			if (trg.unit->GetTransporter() != nullptr) {
 				if (!modInfo.targetableTransportedUnits)
+					return false;
+				// KT1 parity (RR-20): a gun passes over a rider by itself only in the air layer or under construction
+				if (!trg.isUserTarget && !KT1::Core::Targeting::RiderOpen(SupComLayer::PickedAsAir(*trg.unit), trg.unit->beingBuilt))
 					return false;
 				// the transportee might be "hidden" below terrain, in which case we can't target it
 				if (trg.unit->pos.y < CGround::GetHeightReal(trg.unit->pos.x, trg.unit->pos.z))
@@ -1971,12 +1981,26 @@ float CWeapon::GetAccuratePredictedImpactTime(const float3& targetPos, const flo
 }
 
 
+// KT1 hook: BAL-LEAD (RR-22). A near target's slower shot goes by the distance to where the target is now, as in the original
+float CWeapon::KT1LeadSteps(const CUnit* unit, float speedMult) const
+{
+	namespace B = KT1::Core::Ballistics;
+	const float3 off = unit->pos - weaponMuzzlePos;
+	const float speed = KT1ShotSpeed(off.Length2D());
+	if (speed <= 0.0f)
+		return GetPredictedImpactTime(unit->pos);
+
+	const float3 vel = unit->speed * speedMult;
+	constexpr float CLOSE = 0.1f * GAME_SPEED;
+	return B::LeadSteps({off.x, off.y, off.z}, {vel.x, vel.y, vel.z}, B::LeadSpeed(speed, KT1GravityShot(), {weaponDir.x, weaponDir.y, weaponDir.z}), CLOSE);
+}
+
 float3 CWeapon::GetLeadVec(const CUnit* unit) const
 {
 	const float predictMult = mix(predictSpeedMod, 1.0f, weaponDef->predictBoost);
 	const float predictTime = (accurateLeading > 0)
 		? GetAccuratePredictedImpactTime(unit->pos, unit->speed * predictMult)
-		: GetPredictedImpactTime(unit->pos)
+		: KT1LeadSteps(unit, predictMult)
 	;
 	float3 lead = unit->speed * predictTime * predictMult;
 

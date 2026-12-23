@@ -193,6 +193,7 @@ bool InCategory(const UnitTargets& u, const std::string& cat) {
 } // namespace
 
 bool ClassAllowed(const WeaponTargets& w, const UnitTargets& u) {
+	if (InCategory(u, "UNTARGETABLE")) return false;   // PARITY: no weapon takes the original's UNTARGETABLE units
 	for (const std::string& cat : w.notCategories) {
 		if (InCategory(u, cat)) return false;
 	}

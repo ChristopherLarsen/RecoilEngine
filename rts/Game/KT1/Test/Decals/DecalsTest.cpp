@@ -191,8 +191,108 @@ KT1_CASE("DEC-OWNMARK", "a look's own mark is sized by it and silences the weapo
 	rig.Hit(0, 2000.0f, 2000.0f, 2);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
 	KT1_CHECK(DeathMark(rig.state, rig.config, 2000.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
-	KT1_CHECK(!DeathMark(rig.state, rig.config, 100.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
 	KT1_CHECK(Near(rig.state.marks.back().life, 50.0f));
+	// PARITY: a unit in the shallows is on the Land layer (faf-re unit/CUnitMotion.cpp:2129): x under 500 is the wet strip
+	KT1_CHECK(DeathMark(rig.state, rig.config, 100.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
+	KT1_CHECK(Near(rig.out.requests.back().x, 100.0f));
+}
+
+KT1_CASE("DEC-OWNMARK-CUT", "a look's own mark takes the cut-off that comes with it, else one by its size") {
+	for (const float cut : {0.0f, 2000.0f}) {     // PARITY: units/XRL0302/XRL0302_Script.lua:64: 250 map units
+		ScorchRig rig;
+		Scorch e;
+		e.weaponDef = 0;
+		e.pos = {1000.0f, 0.0f, 1000.0f};
+		e.size = 44.0f;
+		e.lifeS = 120.0f;
+		e.cutoff = cut;
+		e.source = ScorchSource::Parity;
+		OnScorch(rig.state, rig.config, e, true, 1, 1.0f, rig.world, rig.out);
+		KT1_CHECK_EQ(rig.out.requests.size(), size_t(1));
+		KT1_CHECK_EQ(rig.out.requests[0].cutoff == 2000.0f, cut > 0.0f);
+	}
+}
+
+KT1_CASE("DEC-SCRIPT-MARK", "a death script's crater: its own width and cut-off, on the sea floor too, for good and outside the cap") {
+	ScorchRig rig;
+	rig.config.cap = 3;
+	rig.state.craters = {"fx_crater_meadow_1"};
+	const auto Lay = [&rig](float x, float life, float now) {
+		Scorch e;
+		e.pos = {x, -30.0f, 1000.0f};
+		e.size = 160.0f;                                         // PARITY: SCUDeath01 CreateDecal: 20 map units, cut off at 1200, duration 0
+		e.cutoff = 9600.0f;
+		e.lifeS = life;
+		e.source = ScorchSource::Script;
+		OnScorch(rig.state, rig.config, e, true, static_cast<int32_t>(now), now, rig.world, rig.out);
+	};
+	rig.Hit(2, 1000.0f, 1000.0f, 1);
+	Lay(100.0f, -1.0f, 1.0f);                                    // x under 500: the wet strip
+	KT1_CHECK_EQ(rig.out.requests.size(), size_t(2));
+	const DecalRequest r = rig.out.requests.back();
+	KT1_CHECK(r.kind == MarkKind::Crater && r.normalMap == 1 && std::string(r.texture) == "fx_crater_meadow_1");
+	KT1_CHECK(r.halfX == 80.0f && r.halfZ == 80.0f && r.cutoff == 9600.0f && r.alpha == 1.0f);
+	KT1_CHECK_EQ(r.lifeS, 0.0f);                                 // until removed
+	const auto Kept = [&rig, &r] {
+		for (const DecalRequest& q : rig.out.requests)
+			if (q.op == DecalOp::Remove && q.handle == r.handle) return false;
+		return rig.state.keeps == 1 && rig.state.marks[0].handle == r.handle && rig.state.marks[0].live;
+	};
+	for (int i = 1; i <= 10; ++i) rig.Hit(2, 1000.0f + 100.0f * static_cast<float>(i), 1000.0f, 1 + i);
+	KT1_CHECK_EQ(rig.state.marks.size(), size_t(4));             // the cap's three, and the crater
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.dropped), 8);
+	KT1_CHECK(Kept());
+	ExpireScorch(rig.state, rig.config, 5000.0f, rig.out);
+	KT1_CHECK_EQ(rig.state.marks.size(), size_t(1));             // the others' places pass, though it is the first
+	KT1_CHECK(Kept());
+	Lay(1500.0f, 30.0f, 5000.0f);                                // one with a life goes at its end
+	KT1_CHECK_EQ(rig.state.marks.size(), size_t(2));
+	ExpireScorch(rig.state, rig.config, 5031.0f, rig.out);
+	KT1_CHECK(rig.state.marks.size() == 1 && Kept());
+	for (int i = 0; i < 3; ++i) Lay(2000.0f, -1.0f, 5040.0f);
+	KT1_CHECK(rig.state.keeps == 3 && rig.state.marks.size() == 3);     // their own cap: the oldest crater goes
+	KT1_CHECK(rig.state.marks[0].handle != r.handle);
+	rig.state.scale = 0.0f;                                      // the player's option is off
+	Lay(2000.0f, -1.0f, 5041.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.keeps), 3);
+	ClearScorch(rig.state, rig.out);
+	KT1_CHECK(rig.state.keeps == 0 && rig.state.marks.empty());
+}
+
+KT1_CASE("DEC-SCRIPT-SCORCH", "a strategic blast's burn takes a scorch texture where its crater takes a crater's; both stay") {
+	ScorchRig rig;
+	rig.state.craters = {"a_crater"};
+	for (const ScorchSource source : {ScorchSource::ScriptScorch, ScorchSource::Script}) {
+		Scorch e;
+		e.pos = {1000.0f, 10.0f, 1000.0f};
+		e.size = 480.0f;
+		e.lifeS = -1.0f;
+		e.cutoff = 9600.0f;
+		e.source = source;
+		OnScorch(rig.state, rig.config, e, true, 1, 1.0f, rig.world, rig.out);
+		const DecalRequest r = rig.out.requests.back();
+		const bool crater = std::string(r.texture) == "a_crater";
+		KT1_CHECK(crater == (source == ScorchSource::Script));
+		KT1_CHECK(r.halfX == 240.0f && r.cutoff == 9600.0f && r.lifeS == 0.0f);
+	}
+	KT1_CHECK_EQ(rig.state.keeps, 2u);
+}
+
+KT1_CASE("DEC-SCRIPT-MARK-PLAIN", "without crater textures it takes the biome's scorch; a later death mark beside it is its own") {
+	ScorchRig rig;
+	Scorch e;
+	e.pos = {1000.0f, 10.0f, 1000.0f};
+	e.size = 160.0f;
+	e.lifeS = -1.0f;
+	e.source = ScorchSource::Script;
+	OnScorch(rig.state, rig.config, e, true, 1, 1.0f, rig.world, rig.out);
+	KT1_CHECK(rig.out.requests[0].normalMap == 0 && std::string(rig.out.requests[0].texture).starts_with("mainscar_"));
+	rig.Hit(1, 1001.0f, 1001.0f, 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.merged), 0);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 2);
+	const std::vector<std::string> known = {"fx_crater_dunes_1", "fx_crater_dunes_2", "fx_crater_meadow_2"};
+	KT1_CHECK(CraterTextures("dunes", known) == (std::vector<std::string>{"fx_crater_dunes_1", "fx_crater_dunes_2"}));
+	KT1_CHECK(CraterTextures("", known) == std::vector<std::string>{"fx_crater_meadow_2"} && CraterTextures("swamp", known).empty());
 }
 
 KT1_CASE("DEC-REVEAL", "time spent out of sight counts toward decal lifetime") {

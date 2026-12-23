@@ -83,7 +83,7 @@ private:
 	struct Flash { float x = 0.0f, z = 0.0f, t0 = 0.0f; };
 	struct Turn { Core::Fx::MissileRedirected ev; float t0 = 0.0f; };
 	struct MapMark { float x = 0.0f, z = 0.0f, t0 = 0.0f; bool intercept = false; };
-	struct Blast { Vec3 at; float t0 = 0.0f, ends = 0.0f, scale = 1.0f; NukePlan plan; const NukeBodySet* bodies = nullptr; };
+	struct Blast { Vec3 at; float t0 = 0.0f, ends = 0.0f, scale = 1.0f; NukePlan plan; const NukeBodySet* bodies = nullptr; size_t laid = 0; };
 	struct Pool { KT1::FxDraw::ParticlePool pool; KT1::FxDraw::ParticleRenderer renderer; bool drawn = false, additive = false; };
 
 	template<class T> void Hear(void (StrategicRule::*fn)(const T&, int));
@@ -107,6 +107,7 @@ private:
 	void Step(int step);
 	void StepStrategic(int step);
 	void Fade(int step);
+	void LayMarks();
 	void Shake(const DrawContext& ctx);
 	void ClearShake();
 	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team);

@@ -105,6 +105,9 @@ bool Play(const std::string& item, float volume, const std::optional<At>& at, co
 	return true;
 }
 
+void PlaySelect(int unit) {
+	if (const CUnit* u = unitHandler.GetUnit(unit); u != nullptr) Channels::UnitReply->PlayRandomSample(u->unitDef->sounds.select, u);
+}
 void PauseMatch(bool paused) {
 	for (IAudioChannel* channel : {Channels::Battle, Channels::General, Channels::UnitReply, Channels::BGMusic})
 		if (channel != nullptr) channel->SetPaused(paused);

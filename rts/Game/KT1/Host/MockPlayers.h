@@ -36,6 +36,7 @@ void StepEnd(int frame, float stepMs);        // after a sim step: sends the ste
 void Update();                                // once per main loop: the meter
 void Pong(int tag, int64_t sentMs, int64_t receivedMs);
 void ServerFrame(int frame);
+bool Late();                                  // more steps wait here than the engine means to keep: a headless process does not sleep now
 void Ended(const std::vector<unsigned char>& winners);
 
 } // namespace KT1::MockPlayers

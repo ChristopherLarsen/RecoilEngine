@@ -360,7 +360,11 @@ private:
 			const int unit = static_cast<int>(ArgNumber(i));
 			if (U::TeamOf(unit) == M::MyTeam()) own.push_back(unit);
 		}
-		if (const auto first = selection.Changed(own)) player.Play("ack_select", {*first, 0, -1, {}});
+		// PARITY:lua/ui/game/gamemain.lua:697-698 the first unit added sounds, once for each change: its click under its voice
+		if (const auto first = selection.Changed(own)) {
+			SoundReads::PlaySelect(*first);
+			player.Play("ack_select", {*first, 0, -1, {}});
+		}
 	}
 	void Order() {                             // unit, def, team, command, parameters..., the options' bits
 		enum { UNIT, DEF, TEAM, COMMAND };

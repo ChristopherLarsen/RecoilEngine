@@ -102,6 +102,7 @@ struct UnitDefView {
 	float buildSpeed = 0.0f;     // UnitDefs[].buildSpeed, work units a second
 	float extractsMetal = 0.0f;  // UnitDefs[].extractsMetal
 	float radarRadius = 0.0f;    // UnitDefs[].radarRadius, elmos
+	float sizeZ = 0.0f;          // the collision volume's length along the unit's Z, elmos
 };
 
 struct FeatureDefView {

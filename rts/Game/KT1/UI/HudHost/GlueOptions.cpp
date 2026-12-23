@@ -206,7 +206,6 @@ int LQueueKey(lua_State* L) {                      // Shift, or the checks' queu
 	return 1;
 }
 int LLinesEnd(lua_State* L) {
-	CallWg(L, "hudOrderRibbons.ClearPreview", 0, 0);
 	return 0;
 }
 

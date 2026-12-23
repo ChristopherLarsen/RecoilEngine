@@ -52,7 +52,7 @@ bool InCategory(int unit, const char* category);                            // t
 std::vector<int> UnitsNear(lua_State* L, float x, float z, float radius);   // Spring.GetUnitsInCylinder
 struct Sight { bool los = false, radar = false; };
 Sight SightOf(int unit);                                                    // Spring.GetUnitLosState for my ally team
-bool PosInLos(lua_State* L, float x, float y, float z);                     // Spring.IsPosInLos
+bool PosInLos(lua_State* L, float x, float y, float z);                     // the reader sees the ground there (IntelCoverage)
 bool CanStand(lua_State* L, int def, const Spot& at, bool centreOnly);      // Spring.TestMoveOrder(def, x, y, z, 0, 0, 0, true, false, centreOnly)
 std::optional<Spot> FeaturePlace(lua_State* L, int feature);                // Spring.GetFeaturePosition
 // port 10-081: the build order that puts back the structure whose wreck this is, as this builder can give it; none: the

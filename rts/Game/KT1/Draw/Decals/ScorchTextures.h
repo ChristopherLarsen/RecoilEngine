@@ -40,6 +40,15 @@ inline std::vector<std::string> ScorchTextures(std::string_view biome, const std
 	return marksFrom(SCORCH_SLOTS[0].first);
 }
 
+// The biome's craters that the atlas has (game tools/fx/make_crater_textures.py), each with its <name>_normal.
+inline std::vector<std::string> CraterTextures(std::string_view biome, const std::vector<std::string>& known) {
+	std::vector<std::string> craters;
+	const std::string stem = "fx_crater_" + std::string(biome.empty() ? SCORCH_SLOTS[0].biome : biome) + "_";
+	for (const char* number : {"1", "2"})     // DESIGN: two a biome
+		if (std::find(known.begin(), known.end(), stem + number) != known.end()) craters.push_back(stem + number);
+	return craters;
+}
+
 } // namespace KT1::FxDecals
 
 #endif
