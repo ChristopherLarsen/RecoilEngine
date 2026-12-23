@@ -118,6 +118,7 @@ private:
 		float yawCentre = 0;             // port 06-085: radians from the hull's front to the middle of the heading arc (customParams yaw_center)
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
+		bool aft = false;                // the model's turret stands facing the stern: its joints turn from there
 		float rangeMin = 0;              // elmos
 		float restDelayS = 0;            // anim-rest-delay: customParams scan_interval, seconds; 0: the unit-wide rest delay
 		bool manual = false;             // fired by the manual order only (commandFire)

@@ -528,6 +528,14 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.elevMax = Rad(D.Num("elev_max", 0));
 			w.rest = Rad(D.Num("elev_rest", 0));
 		}
+		// The third turrets of T3-NAV-BATT-Y and T3-NAV-BATT-Z are modelled facing the stern; the muzzle's one direction vertex
+		// says so. Without this they stopped on the bearing with the barrel the other way and fired away from the target.
+		if (w.yaw >= 0 && w.yaw2 < 0 && w.muzzle >= 0) {
+			const auto* tip = def.LoadModel()->pieceObjects[w.muzzle];
+			const auto axis = tip->GetEmitDir();
+			w.aft = tip->GetVerticesVec().size() == 1 && -axis.z > math::fabs(axis.y) && -axis.z > math::fabs(axis.x);
+			if (w.aft) w.kick.back = -w.kick.back;   // back along this barrel is towards the bow
+		}
 	}
 	for (WeaponDef& w : out.weapons) w.carrier = carrierOf(w);
 }

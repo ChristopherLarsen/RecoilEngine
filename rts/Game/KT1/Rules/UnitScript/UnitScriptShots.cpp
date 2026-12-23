@@ -101,7 +101,7 @@ void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
 		Turn(w.yaw2, 1, w.yaw2Rate, upper);
 		yaw = US::WrapAngle(yaw - upper);
 	}
-	if (w.yaw >= 0) Turn(w.yaw, 1, w.yawRate, yaw);
+	if (w.yaw >= 0) Turn(w.yaw, 1, w.yawRate, w.aft ? US::WrapAngle(yaw - float(math::PI)) : yaw);
 }
 
 void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
@@ -127,8 +127,9 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 		drop();   // Signal comes before the reach test, and the pieces turn as far as the arc allows
 		TurnYaw(*w, yaw);
 		if (w->pitch >= 0) {
-			Turn(w->pitch, 0, w->pitchRate, -(pit - w->rest));
-			if (w->barrelb >= 0) Turn(w->barrelb, 0, w->pitchRate, -pit);
+			const float up = w->aft ? 1.0f : -1.0f;   // a barrel that points to the stern rises the other way round its axle
+			Turn(w->pitch, 0, w->pitchRate, up * (pit - w->rest));
+			if (w->barrelb >= 0) Turn(w->barrelb, 0, w->pitchRate, up * pit);
 		}
 		if (!reach) {
 			unit->weapons[weapon]->AimScriptFinished(false);
@@ -157,10 +158,11 @@ int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float he
 	if (w.yaw >= 0) {
 		const float upper = w.yaw2 >= 0 ? TurnedAngle(w.yaw2, 1) : 0.0f;   // port 06-113: the two joints add
 		const float under = w.carrier >= 0 ? TurnedAngle(w.carrier, 1) : 0.0f;
-		ey = US::BearingError(math::fabs(Wrap(TurnedAngle(w.yaw, 1) + upper + under - heading)), pitch, math::cos(pitch));
+		const float stands = w.aft ? float(math::PI) : 0.0f;
+		ey = US::BearingError(math::fabs(Wrap(TurnedAngle(w.yaw, 1) + stands + upper + under - heading)), pitch, math::cos(pitch));
 		ok = ok && US::WithinTolerance(ey, US::SteepAim(pitch) ? ptol : w.tolerance);
 	}
-	if (w.pitch >= 0) { ep = math::fabs(Wrap(-TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::WithinTolerance(ep, ptol); }
+	if (w.pitch >= 0) { ep = math::fabs(Wrap((w.aft ? 1.0f : -1.0f) * TurnedAngle(w.pitch, 0) + w.rest - pitch)); ok = ok && US::WithinTolerance(ep, ptol); }
 	if (ok) return 0;
 	if (packed || !definition->animated || w.carrier >= 0) return 1;   // a carrier turns at its own rate: look every frame
 	float bound = 0;
