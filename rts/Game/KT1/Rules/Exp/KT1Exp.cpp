@@ -102,6 +102,10 @@ bool ExpApi::QueueProduct(int builderDef, const Command& command) {
 	return exp->state.QueueProduct(builderDef, (command.GetOpts() & SHIFT_KEY) != 0, product != nullptr && !product->IsImmobileUnit());
 }
 
+bool ExpApi::MakesInside(int product, int maker) {
+	const Exp* exp = Exp::Find();
+	return exp != nullptr && exp->state.MakesInside(product, maker);
+}
 bool ExpApi::MobileFactory(int def) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.Of(def).builder;
