@@ -8,6 +8,7 @@
 // Config:     gamedata/kt1/shields.lua
 // Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6)
 // Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_patch_life, shd_decay_time,
+//             shd_hull (elmos "hx hy hz mx my mz": the dome round the hull, drawn and hit; game-build tools/fx/fit_shield_hull.py),
 //             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb, shd_tier_* (a second tier an installed upgrade switches to; shd_tier_kind, shd_tier_center_height)
 //             ("type:mult,..."), shd_spill, cmb_armour_class / armour_profile; per weapon damages[0], damage_type, the area
 //             of effect, customParams artillery, BeamLaser
@@ -41,6 +42,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Economy/EnergyReturn.h"
+#include "Game/KT1/Core/Projectiles/HitBox.h"
 #include "Game/KT1/Core/Shields/ShieldSave.h"
 #include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -238,6 +240,8 @@ private:
 			d.radius = ParamNumber(cp, "shd_radius", 0) * elmosPerMu;
 			d.height = ParamNumber(cp, "shd_center_height", 0) * elmosPerMu;
 			d.sizeY = ParamNumber(cp, "pm_size_y", 0) * elmosPerMu;
+			if (const std::string* hull = Param(cp, "shd_hull"); hull != nullptr && !Core::Projectiles::ParseHitLand(*hull, d.hull.half, d.hull.centre))
+				LOG_L(L_WARNING, "[KT1] shields: %s: shd_hull is not six numbers: %s", ud->name.c_str(), hull->c_str());
 			d.patchLife = ParamNumber(cp, "shd_patch_life", 0);
 			d.decay = ParamNumber(cp, "shd_decay_time", NONE);
 			d.regen = ParamNumber(cp, "shd_regen_rate", 0);
@@ -320,7 +324,8 @@ private:
 	}
 
 	// a personal bubble's hit area is a sphere on its owner (CMB-011 variant): while up the owner's collision volume is
-	// that sphere, radius d.radius centred d.height above its base; while down the saved original volume comes back
+	// that sphere, radius d.radius centred d.height above its base; while down the saved original volume comes back.
+	// A dome round the hull (shd_hull, the Czar) the same way: an ellipsoid that turns with the unit
 	struct SavedVolume {
 		CollisionVolume volume;
 		float radius = 0, height = 0;
@@ -350,14 +355,23 @@ private:
 	}
 
 	void ReconcileBubble(CUnit& u, const SH::Shield& s, const SH::ShieldDef& d) {
-		if (d.kind != SH::Kind::PersonalBubble) return;
+		const bool hull = d.hull.Is();
+		if (d.kind != SH::Kind::PersonalBubble && !hull) return;
 		if (!s.up) { RestoreBubble(u, s.unit); return; }
-		if (!(d.radius > 0) || bubbleOrig.count(s.unit) != 0) return;
+		if (!(hull || d.radius > 0) || bubbleOrig.count(s.unit) != 0) return;
 		SavedVolume saved;
 		saved.volume = u.collisionVolume;
 		saved.radius = u.radius;
 		saved.height = u.height;
 		bubbleOrig[s.unit] = saved;
+		if (hull) {   // the unit keeps its radius and height: they are its model's, not the dome's
+			const auto& [half, centre] = d.hull;
+			quadField.RemoveUnit(&u);
+			u.collisionVolume.InitShape(float3(half[0], half[1], half[2]) * 2.0f, float3(centre[0], centre[1], centre[2]) - u.relMidPos,
+				CollisionVolume::COLVOL_TYPE_ELLIPSOID, CollisionVolume::COLVOL_HITTEST_CONT, CollisionVolume::COLVOL_AXIS_Z);
+			quadField.MovedUnit(&u);
+			return;
+		}
 		const float3 offset(0.0f, (u.pos.y + d.HitHeight()) - u.midPos.y, 0.0f);   // centred HitHeight above the base, wrt midPos
 		quadField.RemoveUnit(&u);
 		u.collisionVolume.InitShape(OnesVector * d.radius * 2.0f, offset, CollisionVolume::COLVOL_TYPE_SPHERE,

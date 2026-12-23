@@ -8,6 +8,7 @@
 #include <cmath>
 #include <vector>
 
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Draw/FxFields/FxFieldsConfig.h"
 
 using namespace KT1::FxFields;
@@ -223,10 +224,52 @@ KT1_CASE("FXF-PB-DRAW", "a personal bubble draws as a full sphere at pos+height 
 	const Shield& sh = s.shields[s.units.SlotOf(5)];
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.0f, true);
 	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), 25.0f) && Near(o.posRad[1], 12) && Near(o.posRad[3], 25) && Near(o.state[3], 0));
+	KT1_CHECK(o.axes[0][0] == 1.0f && o.axes[1][1] == 1.0f && o.axes[2][2] == 1.0f && o.axes[0][2] == 0.0f);   // a true sphere
 	const auto centre = ShieldCentre(sh, {1, 2, 3}, {1, 9, 3});
 	AddPatch(s, c, 5, {26, 12, 3}, centre, 1.1f);
 	KT1_CHECK_EQ(sh.hits.size(), 1u);
 	KT1_CHECK(Near(sh.hits[0].dir.x, 1) && Near(sh.hits[0].dir.y, 0));
+}
+
+KT1_CASE("FXF-HULL-DOME", "owner 2026-12-23: the Czar's dome is drawn, struck and lit on one surface: an ellipsoid that turns with the unit") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	Fx::ShieldState e = State(1, 1.0f);
+	e.kind = Fx::ShieldKind::Czar;
+	e.hullHalf = {40, 20, 100};
+	e.hullCentre = {0, 16, -15};
+	OnShieldState(s, c, e, 0.0f);
+	const Shield& sh = s.shields[s.units.SlotOf(5)];
+	const ShieldAxes east{{0, 0, -1}, {0, 1, 0}, {1, 0, 0}};   // it points along +x
+	const ShieldPlace place{{1000, 200, 500}, {1000, 200, 500}, 80.0f, {}, east};
+	const ShieldInstance o = PackShield(c, sh, place, 1.0f, true);
+	KT1_CHECK(Near(o.posRad[0], 985) && Near(o.posRad[1], 216) && Near(o.posRad[2], 500) && Near(o.posRad[3], 100));
+	const Fx::Vec3 centre = ShieldCentre(sh, place.pos, place.mid, east);
+	const KT1::Core::Shields::HullDome dome{{40, 20, 100}, {0, 16, -15}};
+	const KT1::Core::Shields::UnitFrame frame{{1000, 200, 500}, {{0, 0, -1}, {0, 1, 0}, {1, 0, 0}}};
+	int side = 0, large = 0;
+	for (int i = 0; i <= 12; ++i)
+		for (int j = 0; j < 24; ++j) {
+			const float a = i * 3.14159265f / 12.0f, b = j * 3.14159265f / 12.0f;
+			const float n[3] = {std::sin(a) * std::cos(b), std::cos(a), std::sin(a) * std::sin(b)};   // a corner of the mesh
+			float drawn[3], from[3], struck[3];
+			const float to[3] = {centre.x, centre.y, centre.z};
+			for (int k = 0; k < 3; ++k) {     // the vertex shader's place for it
+				drawn[k] = o.posRad[k] + (o.axes[0][k] * n[0] + o.axes[1][k] * n[1] + o.axes[2][k] * n[2]) * o.posRad[3];
+				from[k] = to[k] + (drawn[k] - to[k]) * 3.0f;
+			}
+			KT1_CHECK(MeetHull(dome, frame, from, to, struck));   // a shot at its middle stops there
+			for (int k = 0; k < 3; ++k) KT1_CHECK(Near(struck[k], drawn[k], 0.01f));
+			AddPatch(s, c, 5, {struck[0], struck[1], struck[2]}, centre, 1.0f, 1, east);
+			const ShieldHitMark& h = sh.hits.back();
+			const float over = 20.0f * n[1];
+			if (std::fabs(std::fabs(over) - 8.0f) < 0.01f) continue;
+			if (std::fabs(over) > 8.0f) KT1_CHECK(h.large && Near(h.dir.y, over > 0 ? 1.0f : -1.0f));
+			else KT1_CHECK(!h.large && Near(h.dir.x, n[0]) && Near(h.dir.y, n[1]) && Near(h.dir.z, n[2]));   // and the patch is lit there
+			++(h.large ? large : side);
+		}
+	KT1_CHECK(side > 50 && large > 50);
 }
 
 KT1_CASE("FXF-CLOAK", "own haze, ally outline, enemy nothing, a flash for who sees the decloak") {

@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 czar shield cases: the named personal variant (UAA0310 CzarShield), numbers worked by hand.
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -25,6 +27,15 @@ public:
 	}
 	bool Position(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
 	bool MidPosition(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
+	bool east = false;   // the unit points along +x, else along +z
+	bool Frame(int32_t u, UnitFrame& f) override {
+		f = {};
+		if (east) {
+			const float turned[3][3] = {{0, 0, -1}, {0, 1, 0}, {1, 0, 0}};
+			for (int i = 0; i < 3; ++i) std::copy(turned[i], turned[i] + 3, f.axis[i]);
+		}
+		return Get(units, u, f.pos);
+	}
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
 	float ArmourMult(const std::string&, const std::string&) override { return 1; }
@@ -140,4 +151,33 @@ KT1_CASE("SHD-WORN-HIT-POINT", "a hit on a worn shield is shown where the shot i
 	KT1_CHECK(shot.p[0] == 80 && shot.p[1] == 190 && shot.p[2] == 10);
 	KT1_CHECK(beam.p[0] == 0 && beam.p[1] == 96 && beam.p[2] == 0);
 	KT1_CHECK(bare.p[0] == 0 && bare.p[1] == 200 && bare.p[2] == 0);
+}
+
+KT1_CASE("SHD-CZAR-HULL-POINT", "owner 2026-12-23: a beam on a dome round the hull is shown where it enters the dome, which turns with the unit; the dome is its hit volume while it is up") {
+	ShieldState s = Make();
+	s.defs[CZAR].radius = 104;
+	s.defs[CZAR].hull = {{40, 20, 100}, {0, 16, 0}};   // DESIGN: half width, height, length; its middle 16 up
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 200, 0, 0};       // aimed at its underside, inside the dome
+	w.units[7] = {0, 0, 0, 1};
+	w.units[8] = {1000, 200, 0, 1};
+	w.units[9] = {0, 210, 0, 1};
+	s.UnitCreated(5, CZAR);
+	bool stopped = false;
+	const auto at = [&](int32_t attacker, float x, float y, float z) {
+		s.notes.clear();
+		b.PreDamaged(s, {5, NONE, SHOT, NONE, attacker}, 10, 100, stopped, w, w);
+		if (s.notes.empty() || !s.notes[0].hasPoint) return false;
+		const auto& p = s.notes[0].p;
+		return std::fabs(p[0] - x) < 0.01f && std::fabs(p[1] - y) < 0.01f && std::fabs(p[2] - z) < 0.01f;
+	};
+	KT1_CHECK(at(7, 0, 196, 0));       // from below: its lowest point, 216 - 20
+	KT1_CHECK(at(8, 24, 200, 0));      // from the side, 16 under the middle: 40 * sqrt(1 - (16 / 20)^2)
+	KT1_CHECK(at(9, 0, 200, 0));       // a shooter inside it: the middle
+	w.east = true;
+	KT1_CHECK(at(8, 60, 200, 0));      // from ahead: 100 * 0.6
+	KT1_CHECK(SphereWearers(s) == std::vector<int32_t>{5});
+	s.Find(5)->up = false;
+	KT1_CHECK(SphereWearers(s).empty());
 }

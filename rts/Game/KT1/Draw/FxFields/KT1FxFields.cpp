@@ -416,7 +416,8 @@ void System::On(const Core::Fx::ShieldHit& m, const DrawContext& ctx) {
 	const SwitchState s = KT1::FxDraw::View().State(Switch::Shields);
 	if (at == Core::DenseIndex::NONE || !s.on || !s.effects || !ctx.view.Unit(m.unit, u) || !u.inLos || u.hidden) return;
 	const Shield& sh = shields.shields[at];
-	const auto centre = ShieldCentre(sh, Of(u.drawPos), Of(u.drawMidPos));
+	const ShieldAxes axes{Of(u.axisX), Of(u.axisY), Of(u.axisZ)};
+	const auto centre = ShieldCentre(sh, Of(u.drawPos), Of(u.drawMidPos), axes);
 	const bool known = m.weaponDef >= 0 && m.weaponDef < static_cast<int32_t>(shields.ripples.size());
 	const int ripples = known ? shields.ripples[m.weaponDef] : 1;
 	if (ripples > 1) ++shields.stats.breaker;
@@ -426,7 +427,7 @@ void System::On(const Core::Fx::ShieldHit& m, const DrawContext& ctx) {
 		if (Limited(s) || !KT1::FxDraw::View().Admit(Core::Fx::Priority::Shield)) ++shields.stats.skipped;
 		else ++shown;
 	}
-	AddPatch(shields, config.shields, m.unit, m.pos, centre, clock.now, shown);
+	AddPatch(shields, config.shields, m.unit, m.pos, centre, clock.now, shown, axes);
 }
 
 // ---------------------------------------------------------------- cloaks
@@ -507,7 +508,8 @@ void System::GatherShields(const DrawContext& ctx) {
 		if (!ShieldVisible(config.shields, sh, clock.now, detail) || !ctx.view.Unit(shields.units.IdOf(i), u) || !u.inLos || u.hidden) continue;
 		float team[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN: red, green, blue, alpha
 		ctx.view.TeamColour(u.team, team);
-		const ShieldPlace place{Of(u.drawPos), Of(u.drawMidPos), u.radius, {team[0], team[1], team[2]}};   // DESIGN: red, green, blue
+		const ShieldPlace place{Of(u.drawPos), Of(u.drawMidPos), u.radius, {team[0], team[1], team[2]},   // DESIGN: red, green, blue
+			{Of(u.axisX), Of(u.axisY), Of(u.axisZ)}};
 		ShieldInstance o = PackShield(config.shields, sh, place, clock.now, detail);
 		if (!camera->InView(float3(o.posRad[0], o.posRad[1], o.posRad[2]), o.posRad[3] * VIEW_GROW)) continue;   // DESIGN: x, y, z, radius
 		if (detail) PackHits(config.shields, sh, clock.now, shields.texels, o);

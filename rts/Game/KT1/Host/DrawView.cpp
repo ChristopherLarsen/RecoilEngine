@@ -58,6 +58,9 @@ bool DrawView::Unit(int id, UnitView& out) const {   // KT1 hot
 	out.allyTeam = u->allyteam;
 	out.drawPos = u->drawPos;
 	out.drawMidPos = u->drawMidPos;
+	out.axisX = -u->rightdir;   // CSolidObject::ComposeMatrix
+	out.axisY = u->updir;
+	out.axisZ = u->frontdir;
 	out.radius = u->radius;
 	out.drawRadius = u->GetDrawRadius();
 	out.inLos = full || (los & LOS_INLOS) != 0;

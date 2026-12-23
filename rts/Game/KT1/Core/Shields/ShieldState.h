@@ -42,6 +42,21 @@ enum class Reason : uint8_t { None, Collapsed, Off, Carried, Drained, Building }
 inline bool FirstRaise(Reason r) { return r == Reason::Building; }
 
 // per unit def with customParams shd_kind
+// owner 2026-12-23, the Czar: "big enough to enclose the unit, not a sphere or a flat shell": an ellipsoid along the unit's own
+// axes. The dome that is drawn, the patches on it and the hit volume are all this one shape. Elmos
+struct HullDome {
+	float half[3] = {0, 0, 0};     // half width, half height, half length
+	float centre[3] = {0, 0, 0};   // from the unit's position: across, up, ahead
+	bool Is() const { return half[0] > 0 && half[1] > 0 && half[2] > 0; }
+};
+// where a unit stands and turns: its position and its model's unit axes across, up and ahead
+struct UnitFrame {
+	float pos[3] = {0, 0, 0};
+	float axis[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+};
+// where the straight line from..to first meets the dome from outside; false (point untouched): it does not, or starts inside
+bool MeetHull(const HullDome& dome, const UnitFrame& unit, const float (&from)[3], const float (&to)[3], float (&point)[3]);
+
 struct ShieldDef {
 	Kind kind = Kind::Other;
 	float max = 0;                 // shd_max_health
@@ -49,6 +64,7 @@ struct ShieldDef {
 	float radius = 0;              // elmos (shd_radius x elmos per map unit)
 	float height = 0;              // elmos above the unit's position (shd_center_height)
 	float sizeY = 0;               // elmos: the unit's height (pm_size_y); 0: not given
+	HullDome hull;                 // shd_hull "hx hy hz mx my mz", elmos; none: the kind's own shape. Not the size the rules read (radius)
 	float patchLife = 0;           // seconds a hit patch lives, for the draw side (shd_patch_life); 0: the common life
 	float decay = -1;              // seconds, shd_decay_time or the values' shd.decay_time; < 0: none (DECAY_TIME)
 	float regen = 0;               // per second
@@ -116,6 +132,7 @@ public:
 	virtual ~ShieldWorld() = default;
 	virtual bool Position(int32_t unit, float (&pos)[3]) = 0;          // false: gone
 	virtual bool MidPosition(int32_t unit, float (&pos)[3]) = 0;       // the unit's mid point; false: gone
+	virtual bool Frame(int32_t /*unit*/, UnitFrame& /*frame*/) { return false; }   // false: gone, or not known
 	virtual int32_t AllyTeam(int32_t unit) = 0;
 	virtual bool TeamsAllied(int32_t unitA, int32_t unitB) = 0;       // Spring.AreTeamsAllied of the units' teams
 	virtual float ArmourMult(const std::string& armour, const std::string& dtype) = 0;   // CV().mult or the fixture's
