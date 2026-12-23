@@ -329,7 +329,7 @@ private:
 		static const char* const SPEED[3] = {"spc_tractor_speed_t1", "spc_tractor_speed_t2", "spc_tractor_speed_t3"};
 		const int tier = std::max(1, std::min(3, Tier(t)));
 		const Core::Giants::ClawAct act = c.hold.Step(frame, ParamNumber(cp, SPEED[tier - 1], Core::Giants::ClawSpeed(tier)), GAME_SPEED,
-			t->health, ParamNumber(cp, "spc_tractor_floor", 241), static_cast<int>(ParamNumber(cp, "spc_tractor_damage_frames", Core::Giants::ClawSteps(Core::Giants::CLAW_HURT_TICKS))));
+			t->health, ParamNumber(cp, "spc_tractor_floor", 241), Core::Giants::ClawHurtSteps(ParamNumber(cp, "spc_tractor_damage_frames", 0)));
 		// the arm stays on what it holds, and shoots at nothing else
 		if (w->GetCurrentTarget().unit != t && !w->Attack(SWeaponTarget(t, true))) w->DropCurrentTarget();   // KT1 lint: allow direct-write no check mode
 		if (!c.hold.Attached()) return;
