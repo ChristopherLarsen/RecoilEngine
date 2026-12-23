@@ -38,6 +38,7 @@
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "System/Input/KeyInput.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -296,7 +297,7 @@ void CKardashevCamera::KeyMove(float3 move)
 
 	// move.xy are seconds of key hold this frame; 19-007: arrow pan gates this branch only (the turn above is unaffected)
 	const float rate = KeyRate();
-	const auto step = CI::GatePan({move.x * rate, move.y * rate}, arrowPan);
+	const auto step = CI::GatePan({move.x * rate, move.y * rate}, CI::PanRuns(arrowPan, KeyInput::GetKeyModState(KMOD_ALT)));
 	if (step == CI::PanStep{})
 		return;
 	Pan(step.right, step.forward);
@@ -353,7 +354,7 @@ void CKardashevCamera::MouseMove(float3 move)
 void CKardashevCamera::ScreenEdgeMove(float3 move)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!edgePan)
+	if (!CI::PanRuns(edgePan, KeyInput::GetKeyModState(KMOD_ALT)))
 		return;
 	// only within the band at the window's edge, whatever EdgeMoveWidth says (KT1InputEdge turns the edge move off over the HUD)
 	// C-10 with edgeStrict 1: not in a window (fullscreen and borderless scroll); 2 (REQ CAM-004 v4 R6): nor without

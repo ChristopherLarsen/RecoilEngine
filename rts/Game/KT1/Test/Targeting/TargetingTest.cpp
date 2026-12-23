@@ -611,8 +611,21 @@ KT1_CASE("TGT-PICK-GATE", "guns pass over units still inside a factory, aircraft
 	KT1_CHECK(OpenToPick(false, false, true, true));     // a building under construction
 	KT1_CHECK(!OpenToPick(false, true, true, true));     // the unfinished tank in its factory
 	KT1_CHECK(OpenToPick(false, true, false, true));     // a finished ground unit carried by a transport
+	KT1_CHECK(RiderOpen(false, false) && !RiderOpen(true, false) && !RiderOpen(false, true));   // the gun itself agrees (RR-20)
 	KT1_CHECK(!OpenToPick(true, true, false, true));     // an aircraft docked on a carrier
 	KT1_CHECK(!OpenToPick(true, false, true, true));     // an unfinished aircraft
 	KT1_CHECK(!OpenToPick(false, false, false, false));  // a tank off the playable map
 	KT1_CHECK(OpenToPick(true, false, false, false));    // an aircraft may be off it
+}
+
+KT1_CASE("TGT-PICK-RIDER", "RR-20: a loaded transport in flight beside an enemy tank: the tank is picked, not the tanks aboard") {
+	struct Unit { bool ownAir, aboard, carrierAir; };
+	const auto open = [](const Unit& u) {
+		const bool air = PickLayerAir(u.ownAir, u.aboard, u.carrierAir);
+		return OpenToPick(air, u.aboard, false, true) && (!u.aboard || RiderOpen(air, false));   // the picker, then the gun
+	};
+	KT1_CHECK(open({false, false, false}));   // the tank on the ground
+	KT1_CHECK(!open({false, true, true}));    // a tank in the flying transport
+	KT1_CHECK(open({true, false, false}));    // the transport itself
+	KT1_CHECK(open({false, true, false}));    // a tank in the transport landed, or riding on a ground unit
 }

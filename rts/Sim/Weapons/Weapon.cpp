@@ -44,6 +44,7 @@
 #include "System/Log/ILog.h"
 #include "Lua/SupComTargeting.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
@@ -51,6 +52,7 @@
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -1301,6 +1303,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 
 			if (trg.unit->GetTransporter() != nullptr) {
 				if (!modInfo.targetableTransportedUnits)
+					return false;
+				// KT1 parity (RR-20): a gun passes over a rider by itself only in the air layer or under construction
+				if (!trg.isUserTarget && !KT1::Core::Targeting::RiderOpen(SupComLayer::PickedAsAir(*trg.unit), trg.unit->beingBuilt))
 					return false;
 				// the transportee might be "hidden" below terrain, in which case we can't target it
 				if (trg.unit->pos.y < CGround::GetHeightReal(trg.unit->pos.x, trg.unit->pos.z))

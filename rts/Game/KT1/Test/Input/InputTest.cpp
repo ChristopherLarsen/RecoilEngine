@@ -1062,6 +1062,7 @@ KT1_CASE("CAM-004-PANTOGGLE", "edge and arrow pan are on unless explicitly off, 
 	const bool edge = PanChannelOn(false), arrow = PanChannelOn(std::nullopt);
 	KT1_CHECK(!edge && arrow);                                          // the channels are independent
 	KT1_CHECK(GatePan({3.0f, -2.0f}, false) == (PanStep{0.0f, 0.0f}));
+	KT1_CHECK(PanRuns(true, false) && !PanRuns(true, true) && !PanRuns(false, false));   // RR-20: Alt holds both
 	const auto kept = GatePan({3.0f, -2.0f}, true);
 	KT1_CHECK(kept == (PanStep{3.0f, -2.0f}));
 }

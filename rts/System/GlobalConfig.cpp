@@ -58,7 +58,7 @@ CONFIG(int, LinkIncomingMaxWaitingPackets)
 	.minimumValue(0);
 
 CONFIG(int, TeamHighlight)
-	.defaultValue(CTeamHighlight::HIGHLIGHT_PLAYERS)
+	.defaultValue(CTeamHighlight::HIGHLIGHT_NONE)   // KT1 parity (RR-19): the icons of a player who left or lags keep the army colour
 	.minimumValue(CTeamHighlight::HIGHLIGHT_FIRST)
 	.maximumValue(CTeamHighlight::HIGHLIGHT_LAST);
 
