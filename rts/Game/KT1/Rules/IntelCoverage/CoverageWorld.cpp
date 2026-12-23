@@ -506,6 +506,7 @@ void IntelCoverage::Lists(int32_t f, int32_t turn) {
 		for (int32_t p = f % RT; p < SG; p += RT)
 			for (const int32_t j : book.Phase(p))
 				if (const FC::Row* row = IntelFactsApi::RowOf(j); row == nullptr || row->own != turn) turnList.push_back(j);
+	if (state.fresh.empty()) return;
 	std::vector<bool> in(static_cast<size_t>(book.Count()) + 1, false);
 	for (const int32_t j : turnList) in[j] = true;
 	for (const int32_t u : state.fresh) {
