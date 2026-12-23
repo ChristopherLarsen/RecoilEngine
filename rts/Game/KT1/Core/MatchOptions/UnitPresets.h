@@ -17,7 +17,7 @@ struct UnitPreset {
 };
 
 // PARITY:UnitsRestrictions the original lobby's named restriction presets, mapped onto our categories and families
-// PARITY:MR6 (lua.nx2 UnitsRestrictions.lua:79-83): land and hover leave engineers alone, air the drones and the satellite and
+// PARITY:MR6 (lua.nx2 UnitsRestrictions.lua:79-83): land and hover leave engineers alone, land url0401 too, air the drones and the satellite and
 // takes the air pads, naval takes the naval factories and leaves the sonar platforms
 inline constexpr UnitPreset UNIT_PRESETS[] = {
 	{"nukes", "", "T3-STRIKE T4-STRIKE T3-NAV-STRIKESUB"},
@@ -31,7 +31,7 @@ inline constexpr UnitPreset UNIT_PRESETS[] = {
 	{"experimentals", "experimental", ""},
 	{"game_enders", "experimental", "T3-STRIKE T4-STRIKE T3-ARTY"},
 	{"air", "air", "T1-AIRPAD", "engineer T0-AIR-POD T2-AIR-DRONE T3-AIR-DRONE T4-AIR-ORBIT"},
-	{"land", "land amphibious hover", "", "engineer"},
+	{"land", "land amphibious hover", "", "engineer T4-LAND-MEGA-X"},
 	{"naval", "naval", "T1-FAC-NAV T2-FAC-NAV T3-FAC-NAV T2-SFAC-NAV T3-SFAC-NAV", "T2-NAV-SONAR T3-NAV-SONAR"},
 	{"hover", "hover", "", "engineer"},
 };
