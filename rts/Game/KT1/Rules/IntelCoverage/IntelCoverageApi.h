@@ -16,6 +16,7 @@ Core::IntelCoverage::WaterSight WaterSightAt(int allyTeam, float x, float z);   
 Core::IntelCoverage::Sight VisionAt(int allyTeam, float x, float z);            // the same of ordinary vision, which shows the units
 // RR-5: the one answer for a point that is no unit (a shot, an effect, a sound): PointSight.h's rule over the two
 bool PointSeen(int allyTeam, float x, float y, float z, bool synced);
+bool OrdinarySeen(int allyTeam, float x, float y, float z);   // by ordinary vision alone, also under water (a wreck or a prop)
 bool HasArmy(int allyTeam);
 const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; nullptr: none yet
 bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses

@@ -8,6 +8,7 @@
 #include "FeatureHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Move/PropPath.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: RR-5
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -139,17 +140,18 @@ bool CFeature::IsInLosForAllyTeam(int argAllyTeam) const
 		return true;
 
 	const bool isGaia = allyteam == std::max(0, teamHandler.GaiaAllyTeamID());
+	const auto inSight = [&] { return KT1::IntelCoverageApi::OrdinarySeen(argAllyTeam, pos.x, pos.y, pos.z); };   // KT1 hook: RR-5
 
 	switch (modInfo.featureVisibility) {
 		case CModInfo::FEATURELOS_NONE:
 		default:
-			return losHandler->InLos(pos, argAllyTeam);
+			return inSight();
 
 		// these next two only make sense when Gaia is enabled
 		case CModInfo::FEATURELOS_GAIAONLY:
-			return (isGaia || losHandler->InLos(pos, argAllyTeam));
+			return (isGaia || inSight());
 		case CModInfo::FEATURELOS_GAIAALLIED:
-			return (isGaia || allyteam == argAllyTeam || losHandler->InLos(pos, argAllyTeam));
+			return (isGaia || allyteam == argAllyTeam || inSight());
 
 		case CModInfo::FEATURELOS_ALL:
 			return true;

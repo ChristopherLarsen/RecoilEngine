@@ -12,6 +12,7 @@
 
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Host/DrawSight.h" // KT1 hook: RR-5
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/SubState.h"
@@ -607,9 +608,6 @@ void Renderer::GatherVisibleEnemies(int frame)
 		return;
 
 	const float cullRadius = GetConfig().render.cullRadius;
-	const bool globalLos = losHandler->GetGlobalLOS(allyTeam);
-	const ILosType& los = losHandler->los;
-	const CLosMap& losMap = los.losMaps[allyTeam];
 	const CCamera::Frustum& frustum = camera->GetFrustum();
 
 	for (std::uint32_t cellIndex = 0; cellIndex < enemyCellCount; ++cellIndex) {
@@ -630,7 +628,7 @@ void Renderer::GatherVisibleEnemies(int frame)
 			if (!frustum.IntersectSphere(simPos, cullRadius, FRUSTUM_TEST_MASK))
 				continue;
 
-			if (!globalLos && losMap.At(los.PosToSquare(simPos)) == 0 && losMap.At(los.PosToSquare(simPos + particle.velocity)) == 0)
+			if (!KT1::DrawSight::PosSeenBy(allyTeam, simPos) && !KT1::DrawSight::PosSeenBy(allyTeam, simPos + particle.velocity))
 				continue;
 
 			transientVertices.emplace_back(MakeVertex(particle));
