@@ -63,8 +63,8 @@ inline float NextUnit(State& s) {
 	return u * 2.0f - 1.0f;
 }
 
-// one move step: dv is this step's velocity change (x/z), tick the step counter (re-rolls at multiples of
-// WOBBLE_REROLL_TICKS), slope/maxAccel the banking slope and max acceleration, wobFactor/wobSpeed the wobble
+// one tick: dv is its velocity change (x/z, distance a tick), tick the tick counter (re-rolls at multiples of
+// WOBBLE_REROLL_TICKS), slope/maxAccel the banking slope and max acceleration (a second squared), wobFactor/wobSpeed the wobble
 // factor and speed (0 = off, per the guards in the header note)
 inline void Step(State& s, Tilt& t, float dvx, float dvz, int tick, float slope, float maxAccel, float wobFactor, float wobSpeed) {
 	float tgtX = 0.0f, tgtZ = 0.0f;
@@ -96,15 +96,16 @@ using Recoil::TickDue;
 using Recoil::TickSteps;
 inline bool RerollDue(int frame) { return frame % (TickSteps() * WOBBLE_REROLL_TICKS) == 0; }
 
-// The lean law takes the velocity change in a reference tick divided by acceleration per second. Engine velocity is
-// elmos a step and maxAcc elmos a step^2, so their ratio is in steps: times the step's duration it is the law's input.
+// PARITY (faf-re unit/CUnitMotion.cpp:1907-1912, 2891-2896; ai/CAiPathSpline.cpp:37, 133): the lean law takes the change of the
+// velocity in distance a tick, over the acceleration a second squared, so full acceleration leans toward a tenth of the slope. Engine
+// velocity is elmos a step and maxAcc elmos a step^2: their ratio, in steps, times the step's and the tick's seconds is the law's input.
 inline void StepFrame(State& s, Tilt& t, float vx, float vz, int frame, float slope, float maxAccel, float wobFactor, float wobSpeed) {
 	if (!TickDue(frame)) return;
 	t.fromX = t.rx + s.wobOffX;
 	t.fromZ = t.rz + s.wobOffZ;
-	const float stepS = Rate::StepSeconds();
-	Step(s, t, (vx - s.prevVelX) * stepS, (vz - s.prevVelZ) * stepS, frame / TickSteps(), slope, maxAccel, wobFactor, wobSpeed);
-	Recoil::Step(t, Recoil::DAMPING, Recoil::STABILITY);   // PARITY (CUnitMotion.cpp:1891-1951, then :4504-4553): the recoil spring on the same vector
+	const float toLaw = Rate::StepSeconds() * Recoil::TICK_S;
+	Step(s, t, (vx - s.prevVelX) * toLaw, (vz - s.prevVelZ) * toLaw, frame / TickSteps(), slope, maxAccel, wobFactor, wobSpeed);
+	Recoil::Step(t, Recoil::DAMPING, Recoil::STABILITY);   // PARITY (CUnitMotion.cpp:1905-1947, 4615): after lean and wobble, the recoil spring on the same vector
 	s.prevVelX = vx;
 	s.prevVelZ = vz;
 }

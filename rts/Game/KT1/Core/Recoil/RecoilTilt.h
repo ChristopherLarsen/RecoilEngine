@@ -4,8 +4,8 @@
 // scaled by the blend, feeds a stored recoil vector. Each motion step (the vertical part of both vectors is zero,
 // which the 2D state below has by construction) the recoil vector is damped, added to the tilt offset, and pulled
 // back by the tilt offset times the stability. The hull up-direction is (0,1,0) plus the tilt offset, normalised,
-// so the hull wobbles and settles level; there is no position push. Our values: blend 0.105, damping 0.52
-// (retention 0.48 per step), stability 0.21; the projection and spring rules are the original's. 03-089 adds the
+// so the hull wobbles and settles level; there is no position push. The values are the original's
+// defaults, as are the projection and spring rules. 03-089 adds the
 // hull up normal (UpNormal) for the surface-ship water snap and the turn bank (TurnRoll, the B_BANK rule of
 // UnitAnim) for the piece rock; the turn deadband is ours at 0.0105.
 // The spring is a law of the original's tick, 0.1 s: StepFrame runs it once a tick whatever the sim rate, and between
@@ -21,9 +21,11 @@
 
 namespace KT1::Core::Recoil {
 
-inline constexpr float BLEND = 0.105f;
-inline constexpr float DAMPING = 0.52f;
-inline constexpr float STABILITY = 0.21f;
+inline constexpr float TICK_S = 0.1f;   // REQ CMD-002 v3 R1: seconds in one reference tick
+// PARITY: the original's own values, which the owner allows for now; to be changed before release
+inline constexpr float BLEND = 0.1f;        // faf-re unit/CUnitMotion.cpp:52, 1409-1411
+inline constexpr float DAMPING = 0.5f;      // faf-re resource/blueprints/RUnitBlueprint.cpp:365, RollDamping
+inline constexpr float STABILITY = 0.2f;    // :366, RollStability
 inline constexpr float TURN_DEADBAND = 0.0105f;   // the turn rate under which TurnRoll banks nothing
 
 // the tilt state, x/z only (the y parts are the ones each step zeroes)
@@ -65,10 +67,7 @@ inline void Step(Tilt& t, float damping, float stability) {
 }
 
 // sim steps in one tick of the original
-inline int TickSteps() {
-	constexpr float TICK_S = 0.1f;   // REQ CMD-002 v3 R1: seconds in one reference tick
-	return Rate::Every(TICK_S);
-}
+inline int TickSteps() { return Rate::Every(TICK_S); }
 inline bool TickDue(int frame) { return frame % TickSteps() == 0; }
 
 // a unit that does not hover
