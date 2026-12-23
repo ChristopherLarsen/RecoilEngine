@@ -58,7 +58,10 @@ constexpr float ROLL_OFF_MARGIN = 2;     // DESIGN: map units of clearance betwe
 
 // a remnant's look (the game's gamedata/fx_eight.lua). Asked for as a hit: the budget drops no hit, and it has no other body
 void Show(const char* effect, const float3& pos, const float3& dir) { Fx::Spawn(effect, pos, dir, Core::Fx::Priority::Hit); }
-float3 GlowAt(const CUnit& u) { return u.pos + UpVector * EX::GLOW_HEIGHT; }
+// over the ground or the water, not over the unit: it hovers at about that height itself
+float3 GlowAt(const CUnit& u) {
+	return {u.pos.x, std::max(u.pos.y, CGround::GetHeightAboveWater(u.pos.x, u.pos.z) + EX::GLOW_HEIGHT), u.pos.z};
+}
 
 bool Busy(const CUnit& u) {
 	if (Doors::Building(u) != Doors::NO_UNIT) return true;
