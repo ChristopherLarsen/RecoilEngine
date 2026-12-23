@@ -77,7 +77,6 @@ CONFIG(int, SpeedControl).defaultValue(1).minimumValue(1).maximumValue(3)
 	.description("Sets how server adjusts speed according to player's load (CPU), 1: use average, 2: use highest, 3: KT1 pace from the largest client frame lag");
 // KT1 pace rule (SpeedControl 3). Times in seconds.
 CONFIG(float, PaceLagLowS).defaultValue(0.25f).minimumValue(0.05f).description("KT1 pace: client lag above its network baseline, in seconds, at which the server starts to slow the game");
-CONFIG(float, PaceLagCapS).defaultValue(1.0f).minimumValue(0.1f).description("KT1 pace: client lag above its baseline, in seconds, at which the server makes no new frames");
 CONFIG(float, PaceHeadroom).defaultValue(0.95f).minimumValue(0.5f).maximumValue(1.0f).description("KT1 pace: share of the slowest client's measured step rate that the server targets");
 CONFIG(bool, AllowSpectatorJoin).defaultValue(true).dedicatedValue(false).description("allow any unauthenticated clients to join as spectator with any name, name will be prefixed with ~");
 CONFIG(bool, WhiteListAdditionalPlayers).defaultValue(true);
@@ -171,7 +170,6 @@ void CGameServer::Initialize()
 	// configs
 	curSpeedCtrl = configHandler->GetInt("SpeedControl");
 	paceLagLowS = configHandler->GetFloat("PaceLagLowS");
-	paceLagCapS = std::max(configHandler->GetFloat("PaceLagCapS"), paceLagLowS + 0.05f);
 	paceHeadroom = configHandler->GetFloat("PaceHeadroom");
 	allowSpecJoin = myGameSetup->onlyLocal || KT1::Core::MatchGuard::MayJoinAsObserver(
 		myGameSetup->GetModOptionsCont(), configHandler->GetBool("AllowSpectatorJoin"));
@@ -1033,18 +1031,6 @@ bool CGameServer::PaceCountsPlayer(const GameParticipant& p) const
 	return (p.isLocal || (demoReader ? !p.isFromDemo : !p.spectator));
 }
 
-float CGameServer::PaceWorstExcessLagS() const
-{
-	float worst = 0.0f;
-	for (const GameParticipant& p: players) {
-		if (!PaceCountsPlayer(p))
-			continue;
-		const float lagS = (serverFrameNum - p.lastFrameResponse) / float(GAME_SPEED);
-		worst = std::max(worst, lagS - std::min(p.paceBaselineLagS, lagS));
-	}
-	return worst;
-}
-
 // KT1 pace rule (SpeedControl 3; NEW-ENGINE-PLAN Phase 2 item 3). Game speed follows the client furthest behind:
 // - a counted client's lag is serverFrameNum - lastFrameResponse, in seconds, less its network baseline (the lowest lag
 //   seen, rising slowly so a worse link becomes the new baseline);
@@ -1053,7 +1039,7 @@ float CGameServer::PaceWorstExcessLagS() const
 //   a term that drains its backlog over one interval; otherwise the target is the user's speed;
 // - the existing averaging with the current speed (one LagProtection interval, 2 s) smooths the change.
 // Lost time is never repaid (SIM-RATE-002 v4 R3, R8): CreateNewFrame keeps its 200 ms elapsed cap and makes no frame while a
-// client is PaceLagCapS behind, so after a hold a capped burst runs (R4).
+// client is a second behind (KT1StalledPlayer), so after a hold a capped burst runs (R4).
 void CGameServer::PaceFromFrameLag()
 {
 	const spring_time now = spring_gettime();
@@ -2943,19 +2929,8 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 		}
 		#endif
 
-		// KT1 pace (SpeedControl 3): a lead limit for every counted client, not only the host. Fewer frames as the worst
-		// excess lag rises from PaceLagLowS, none at PaceLagCapS; frames not made are not repaid.
-		if (curSpeedCtrl == 3 && serverFrameNum >= 0) {
-			const float excessS = PaceWorstExcessLagS();
-			const float ratio = std::clamp((excessS - paceLagLowS) / (paceLagCapS - paceLagLowS), 0.0f, 1.0f);
-			const unsigned int capFrames = (ratio >= 1.0f)? 0u: (unsigned int)math::ceil(GAME_SPEED * paceLagCapS * (1.0f - ratio));
-			if (numNewFrames > capFrames) {
-				numNewFrames = capFrames;
-				frameTimeLeft = std::min(frameTimeLeft, 0.0f);
-			}
-		}
-
 		// KT1 rr-046: nobody plays on while a player does not answer, whatever the speed control. The time lost is not repaid.
+		// This is the only limit on the lead over other players; it counts real time, so it holds at every game speed.
 		if (normalFrame) {
 			const int heldBy = KT1StalledPlayer();
 			if (heldBy >= 0) {
