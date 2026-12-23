@@ -40,10 +40,12 @@ inline bool BuildRing(const HudKit::Def& d) {
 }
 // The radius of the build ring, elmos; 0: none. PARITY (blueprints-units.lua, the build range overlay): a mobile builder's
 // is its build distance plus its own footprint side plus one square, the least a target adds, so the ring is where work
-// can start (Core::Reach). An engineering station's is the reach its def names, measured from its centre.
+// can start (Core::Reach). xsize, zsize are the engine's, which stores a mobile unit's footprint doubled (UnitDef.cpp,
+// SPRING_FOOTPRINT_SCALE) unless the def counts squares itself. An engineering station's is the reach its def names, measured from its centre.
 inline float BuildRingRadius(const HudKit::Def& d, float buildDistance, int xsize, int zsize) {
 	if (d.builder && d.Structure()) return std::max(0.0f, d.Number("spc_station_reach").value_or(0.0f)) * HudKit::ELMOS_PER_MU;
-	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + Reach::Side(xsize, zsize) + Reach::SQUARE : 0.0f;
+	const int scale = d.Param("supcom_footprint_squares") == "1" ? 1 : 2;
+	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + Reach::Side(xsize / scale, zsize / scale) + Reach::SQUARE : 0.0f;
 }
 
 struct RangeWeapon {
