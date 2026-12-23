@@ -461,7 +461,7 @@ private:
 			if (mode == Mode::Attack) rings.outer = std::max(rings.outer, Input::SplashRadius(def));
 			else if (const auto* d = U::Find(def)) rings.Include(mode, *d, shot ? &*shot : nullptr);
 			// a missile upgrade's launcher is the unit's, not its def's: 1 tactical, 2 strategic
-			const float fitted = mode == Mode::Tactical ? 1.0f : (mode == Mode::Strategic ? 2.0f : 0.0f);
+			const float fitted = mode == Mode::Tactical ? 1.0f : (mode == Mode::Strategic ? 2.0f : 0.0f);   // DESIGN: the codes Silo::Publish gives
 			if (fitted == 0.0f || U::Rule(u, "spc_silo_fitted") != fitted) continue;
 			rings.outer = std::max(rings.outer, U::Rule(u, "spc_silo_blast").value_or(0.0f) * Core::HudKit::ELMOS_PER_MU);
 			rings.inner = std::max(rings.inner, U::Rule(u, "spc_silo_blast_inner").value_or(0.0f) * Core::HudKit::ELMOS_PER_MU);
