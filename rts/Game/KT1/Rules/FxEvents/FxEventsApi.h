@@ -58,6 +58,7 @@ uint32_t Intercepts();
 bool Teleport(Core::Fx::TeleportKind kind, int32_t unit, float fromX, float fromZ, float toX, float toZ, float value);
 bool Crash(int32_t unit);
 bool Remnant(int32_t unit, const float3& pos);
+bool RemnantBeam(int32_t unit, const float3& from, const float3& to);
 bool Sacrifice(int32_t engineer, int32_t site, const float3& pos, float buildBefore, float buildAfter);
 
 // ---------------------------------------------------------------- classified blasts (GG.CombatFx)

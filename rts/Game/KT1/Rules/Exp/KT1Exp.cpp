@@ -27,6 +27,7 @@
 #include "Game/KT1/Rules/Builders/BuildersApi.h"
 #include "Game/KT1/Core/Builders/UnderwaterLock.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -54,6 +55,10 @@ constexpr const char* NAME = "Exp";
 constexpr size_t LOOK = 32;              // DESIGN (spc_exp.lua Busy): orders looked at for a queued build
 constexpr float ROAM_S = 2;              // DESIGN (2026-11-21, spc_exp.lua): a new point every 2 s
 constexpr float ROLL_OFF_MARGIN = 2;     // DESIGN: map units of clearance between a carrier and its rolled-off build
+
+// a remnant's look (the game's gamedata/fx_eight.lua). Asked for as a hit: the budget drops no hit, and it has no other body
+void Show(const char* effect, const float3& pos, const float3& dir) { Fx::Spawn(effect, pos, dir, Core::Fx::Priority::Hit); }
+float3 GlowAt(const CUnit& u) { return u.pos + UpVector * EX::GLOW_HEIGHT; }
 
 bool Busy(const CUnit& u) {
 	if (Doors::Building(u) != Doors::NO_UNIT) return true;
@@ -386,7 +391,16 @@ void Exp::Beam(int32_t f, EX::Live& r, const CUnit& u) {
 	const int32_t t = cand[static_cast<size_t>(gsRNG.NextInt(static_cast<uint32_t>(cand.size())))];
 	r.hits++;
 	r.last = t;
+	const float3 from = GlowAt(u), to = Doors::Unit(t)->aimPos;   // before the damage, which may end it
+	Show("fx8_remnant_blue_strike", from, (to - from).SafeNormalize());
+	Show("fx8_remnant_blue_hit", to, UpVector);
+	Fx::RemnantBeam(r.unit, from, to);
 	Doors::Damage(*Doors::Unit(t), v.damage, Doors::Unit(r.unit));
+}
+
+void Exp::Glow(int32_t f, const CUnit& u) const {
+	if (EX::GlowDue(f, u.id, Core::Rate::Every(EX::GLOW_BODY_S))) Show("fx8_remnant_blue_body", GlowAt(u), UpVector);
+	if (EX::GlowDue(f, u.id, Core::Rate::Every(EX::GLOW_BEAT_S))) Show("fx8_remnant_blue_beat", GlowAt(u), UpVector);
 }
 
 void Exp::Frame(int32_t f) {
@@ -464,6 +478,7 @@ void Exp::Frame(int32_t f) {
 			Doors::Order(*u, CMD_MOVE, {tx, CGround::GetHeightReal(tx, tz), tz});
 			r.nextMove = f + EX::Steps(ROAM_S, FPS);
 		}
+		if (u != nullptr) Glow(f, *u);
 		if (u != nullptr && v.rate > 0 && f >= r.nextBeam) Beam(f, r, *u);
 		if (i < state.live.size() && state.live[i].unit == r.unit) state.live[i] = r;
 		++i;
