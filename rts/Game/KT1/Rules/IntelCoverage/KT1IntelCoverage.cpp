@@ -104,11 +104,11 @@ void IntelCoverage::Save(Core::Registry::Writer& w) const {
 }
 bool IntelCoverage::Load(Core::Registry::Reader& r, uint32_t version) {
 	needInit = true;
-	if ((version != MinLoadVersion() && version != SaveVersion()) || !IC::Load(state, unitHandler.MaxUnits(), r)) return false;
+	if (version < MinLoadVersion() || version > SaveVersion() || !IC::Load(state, unitHandler.MaxUnits(), r, version < SaveVersion())) return false;
 	sensorFlags.Reset(unitHandler.MaxUnits());
 	sourceLists.Old();
 	explored = {};
-	if (version == SaveVersion() && !explored.Load(r)) return false;
+	if (version > MinLoadVersion() && !explored.Load(r)) return false;
 	groups.clear();
 	for (const auto& [fake, jammer] : state.fakeOf) Hide(fake);
 	return true;
@@ -276,9 +276,9 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		const bool gated = u->unitDef->customParams.count("spc_jam_enhancement") != 0;   // read live: the kept Def is saved
 		// For a multi-switch unit CMD_ONOFF controls activation separately from the jamming switch.
 		const bool active = IC::JamSwitchedOn(gated, u->activated, hasToggle, switches && Toggles::Allowed(j, cap), switches && Toggles::Working(j, cap));
-		// 12-057: the jammer and its other fields have independent switch histories.
+		// 12-057: the jammer and its other fields are switched apart. PARITY:IN5 they share the unit's one wait.
 		// PARITY:DS-000229 lost energy, carrier storage and the reset gap start the wait too, not only the switch.
-		const bool ready = state.Recharge(j, !u->beingBuilt, active && !u->kt1Stored && Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0,
+		const bool ready = IntelFactsApi::Recharge(j, Core::Intel::Kind::Jammer, !u->beingBuilt, active && !u->kt1Stored && Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0,
 			f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
 		// 12-035; intel-stun-check: stun keeps the false contacts, as the original (IntelReasons::StunOff).
 		const bool on = ready && !Core::IntelReasons::StunOff(u->IsStunned()) && !Core::IntelReasons::CarriedOff(u->GetTransporter() != nullptr);

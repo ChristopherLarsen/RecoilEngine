@@ -70,6 +70,7 @@
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include clear a hidden structure from the drawer
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
+#include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -283,8 +284,8 @@ private:
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
 		const bool powered = !((df.radarStealth || df.sonarStealth || grantStealth) && Unpowered(u->id, f));
 		// PARITY:DS-000229 own stealth waits like every other intel: after its switch, energy, carrier storage or an upgrade
-		const bool own = df.radarStealth || df.sonarStealth || grantStealth || !r.stealth.Plain();
-		const bool stealthOn = own && r.stealth.Step(!u->beingBuilt, powered && !u->kt1Stored && (stealth || grantStealth), f, df.reactSteps);
+		const bool own = df.radarStealth || df.sonarStealth || grantStealth || IntelFactsApi::KindSeen(u->id, Core::Intel::Kind::Stealth);
+		const bool stealthOn = own && IntelFactsApi::Recharge(u->id, Core::Intel::Kind::Stealth, !u->beingBuilt, powered && !u->kt1Stored && (stealth || grantStealth), f, df.reactSteps);
 		const int modes = Visibility::Read(u->modParams);
 		// On its own army's turn no other army decides it: the loop below would pass over every army. Its stealth has had its step.
 		if (turns && !fresh && owner == turn && modes < 0) return;

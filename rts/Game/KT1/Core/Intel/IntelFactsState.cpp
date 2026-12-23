@@ -79,12 +79,16 @@ void Put(Writer& w, const Src& s) {
 	w.Bool(s.trail); w.F32(s.tlx); w.F32(s.tlz);
 	w.Bool(s.calm);
 	w.Bool(s.upOff); w.F32(s.scale);
-	w.I32(s.prevOn); w.I32(s.holdUntil); w.F32(s.grow); w.Bool(s.defDone);
+	w.F32(s.grow); w.Bool(s.defDone);
 	for (const Sens& c : s.sens) Put(w, c);
-	w.I32(s.prevOn); w.I32(s.holdUntil); w.F32(s.grow); w.Bool(s.defDone);   // v2: appended at the end
-	w.I32(s.shore.wet); w.Bool(s.shore.shut); w.I32(s.shore.until);
+	w.F32(s.grow); w.Bool(s.defDone);   // v2: appended at the end
 }
-bool Get(Reader& r, Src& s) {
+void Put(Writer& w, const Core::Intel::UnitWait& u) { w.U8(u.off); w.U8(u.live); w.U8(u.waiting); w.I32(u.until); }
+bool Get(Reader& r, Core::Intel::UnitWait& u) {
+	u.off = r.U8(); u.live = r.U8(); u.waiting = r.U8(); u.until = r.I32();
+	return r.Ok() && u.Sound();
+}
+bool Get(Reader& r, Src& s, bool ownWaits = false) {   // ownWaits: before v4 each source kept its own two
 	s.present = r.Bool(); s.hasV = r.Bool(); s.hasW = r.Bool(); s.nv = r.Bool(); s.anySens = r.Bool();
 	s.vr = r.F32(); s.wr = r.F32();
 	s.hasDr = r.Bool(); s.dr = r.F32();
@@ -95,10 +99,12 @@ bool Get(Reader& r, Src& s) {
 	s.trail = r.Bool(); s.tlx = r.F32(); s.tlz = r.F32();
 	s.calm = r.Bool();
 	s.upOff = r.Bool(); s.scale = r.F32();
-	s.prevOn = r.I32(); s.holdUntil = r.I32(); s.grow = r.F32(); s.defDone = r.Bool();
+	if (ownWaits) { r.I32(); r.I32(); }
+	s.grow = r.F32(); s.defDone = r.Bool();
 	for (Sens& c : s.sens) if (!Get(r, c)) return false;
-	s.prevOn = r.I32(); s.holdUntil = r.I32(); s.grow = r.F32(); s.defDone = r.Bool();   // v2: appended at the end
-	s.shore.wet = r.I32(); s.shore.shut = r.Bool(); s.shore.until = r.I32();
+	if (ownWaits) { r.I32(); r.I32(); }
+	s.grow = r.F32(); s.defDone = r.Bool();   // v2: appended at the end
+	if (ownWaits) { r.I32(); r.Bool(); r.I32(); }
 	// landed and under: -1 not yet sent, else the 0 or 1 sent
 	return r.Ok() && s.landed >= -1 && s.landed <= 1 && s.under >= -1 && s.under <= 1;
 }
@@ -187,15 +193,15 @@ void PutSparse(Writer& w, const std::vector<T>& v) {
 }
 
 // each index must rise and be inside the size
-template <typename T>
-bool GetSparse(Reader& r, std::vector<T>& v) {
+template <typename T, typename... Old>
+bool GetSparse(Reader& r, std::vector<T>& v, Old... old) {
 	size_t size = 0, n = 0;
 	if (!GetCount(r, size, 0) || !GetCount(r, n, ENTRY_BYTES) || n > size) return false;
 	v.assign(size, T{});
 	size_t next = 0;
 	for (size_t k = 0; k < n; ++k) {
 		const size_t i = r.U32();
-		if (!r.Ok() || i < next || i >= size || !Get(r, v[i])) return false;
+		if (!r.Ok() || i < next || i >= size || !Get(r, v[i], old...)) return false;
 		next = i + 1;
 	}
 	return r.Ok();
@@ -209,22 +215,28 @@ void SaveState(const State& s, Writer& w) {
 	PutCount(w, s.freshIds.size());
 	for (const int u : s.freshIds) w.I32(u);
 	PutSparse(w, s.srcs);
+	PutSparse(w, s.waits);
 	PutSparse(w, s.slots);
 	w.Bool(s.lastShadow);
 }
 
-bool LoadState(State& s, Reader& r) {
+bool LoadState(State& s, Reader& r, uint32_t version) {
+	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
+	const bool ownWaits = version == MIN_SAVE_VERSION;
 	State got;
 	if (!Get(r, got.cfg) || !GetSparse(r, got.units)) return false;
 	size_t n = 0;
 	if (!GetCount(r, n, ID_BYTES)) return false;
 	got.freshIds.assign(n, 0);
 	for (int& u : got.freshIds) u = r.I32();
-	if (!GetSparse(r, got.srcs) || !GetSparse(r, got.slots)) return false;
+	if (!GetSparse(r, got.srcs, ownWaits)) return false;
+	if (ownWaits) got.waits.assign(got.units.size(), {});
+	else if (!GetSparse(r, got.waits)) return false;
+	if (!GetSparse(r, got.slots)) return false;
 	got.lastShadow = r.Bool();
 	if (!r.Ok()) return false;
 	// per unit id both: Start sizes them alike and nothing resizes them
-	if (got.srcs.size() != got.units.size()) return false;
+	if (got.srcs.size() != got.units.size() || got.waits.size() != got.units.size()) return false;
 	// a unit's slot is -1 or one Slot made (slot 0 is never used)
 	for (const Unit& u : got.units)
 		if (u.slot != -1 && (u.slot < 1 || u.slot >= static_cast<int>(got.slots.size()))) return false;

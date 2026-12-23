@@ -62,25 +62,72 @@ KT1_CASE("INTEL-STORED-CARGO", "DS-000013: an aircraft in carrier storage loses 
 	KT1_CHECK_EQ(int(Shown(Collect(false, false, true, false) | Stored(true))), int(WHY_STUN));
 }
 
+using KT1::Core::Intel::Kind;
+using KT1::Core::Intel::UnitWait;
+
 KT1_CASE("INTEL-RECHARGE", "DS-000229: whatever switched intel off, it waits its whole time once the last reason clears") {
-	KT1::Core::Intel::Recharge r;
+	UnitWait u;
+	const auto r = [&u](bool built, bool on, int now, int wait) { return u.Step(Kind::Sensors, built, on, now, wait); };
 	const int wait = 60;   // PARITY:DS-000229 2 s ReactivateTime at 30 steps a second
-	KT1_CHECK(r.Step(true, true, 0, wait));                // never off: no wait
-	KT1_CHECK(!r.Step(true, false, 100, wait));            // the store runs empty
-	KT1_CHECK(!r.Step(true, true, 200, wait));             // energy is back: dark until 260
-	KT1_CHECK(!r.Step(true, true, 259, wait));
-	KT1_CHECK(!r.Step(true, false, 259, wait));            // empty again: the wait is cancelled
-	KT1_CHECK(!r.Step(true, true, 270, wait));             // and starts anew, until 330
-	KT1_CHECK(!r.Step(true, true, 329, wait));
-	KT1_CHECK(r.Step(true, true, 330, wait));
-	KT1_CHECK(!r.Step(true, false, 400, 0) && r.Step(true, true, 401, 0));   // an explicit 0: on at once
+	KT1_CHECK(r(true, true, 0, wait));                // never off: no wait
+	KT1_CHECK(!r(true, false, 100, wait));            // the store runs empty
+	KT1_CHECK(!r(true, true, 200, wait));             // energy is back: dark until 260
+	KT1_CHECK(!r(true, true, 200, wait));             // asked again in the step: the same answer
+	KT1_CHECK(!r(true, true, 259, wait));
+	KT1_CHECK(!r(true, false, 259, wait));            // empty again: the wait is cancelled
+	KT1_CHECK(!r(true, true, 270, wait));             // and starts anew, until 330
+	KT1_CHECK(!r(true, true, 329, wait));
+	KT1_CHECK(r(true, true, 330, wait));
+	KT1_CHECK(u.off == 0 && u.Knows(Kind::Sensors) && u.waiting == 0 && u.until == UnitWait::IDLE);
+	KT1_CHECK(!r(true, false, 400, 0) && r(true, true, 401, 0));   // an explicit 0: on at once
 }
 
 KT1_CASE("INTEL-RECHARGE-BUILT", "DS-000229: finishing construction turns intel on at once; an upgrade's intel, off until installed, waits") {
-	KT1::Core::Intel::Recharge r;
-	KT1_CHECK(!r.Step(false, true, 0, 60) && !r.Step(false, false, 10, 60));
-	KT1_CHECK(r.Plain());
-	KT1_CHECK(r.Step(true, true, 20, 60));
-	KT1::Core::Intel::Recharge upgrade;
-	KT1_CHECK(!upgrade.Step(true, false, 0, 60) && !upgrade.Step(true, true, 30, 60) && upgrade.Step(true, true, 90, 60));
+	UnitWait r;
+	KT1_CHECK(!r.Step(Kind::Fields, false, true, 0, 60) && !r.Step(Kind::Fields, false, false, 10, 60));
+	KT1_CHECK(!r.Knows(Kind::Fields));
+	KT1_CHECK(r.Step(Kind::Fields, true, true, 20, 60));
+	UnitWait upgrade;
+	KT1_CHECK(!upgrade.Step(Kind::Stealth, true, false, 0, 60) && !upgrade.Step(Kind::Stealth, true, true, 30, 60) && upgrade.Step(Kind::Stealth, true, true, 90, 60));
+}
+
+// PARITY:IN5 lua.nx2 lua/defaultcomponents.lua:87, 213-246, 249-272
+KT1_CASE("INTEL-ONE-WAIT", "IN5: a unit has one wait: a kind that goes off stops it for all, and they work again after a later wait") {
+	constexpr int WAIT = 30;
+	UnitWait u;
+	const auto ask = [&u](Kind k, bool on, int now) { return u.Step(k, true, on, now, WAIT); };
+	KT1_CHECK(ask(Kind::Stealth, true, 0) && ask(Kind::ShoreSonar, true, 0) && ask(Kind::Jammer, true, 0));
+	for (const Kind k : {Kind::Stealth, Kind::ShoreSonar}) KT1_CHECK(!ask(k, false, 100));   // the store is empty
+	for (const Kind k : {Kind::Stealth, Kind::ShoreSonar}) KT1_CHECK(!ask(k, true, 200));    // energy: dark until 230
+	KT1_CHECK(!ask(Kind::ShoreSonar, false, 215));                      // it walks ashore: the stealth's wait stops too
+	KT1_CHECK(!ask(Kind::Stealth, true, 230) && !ask(Kind::Stealth, true, 5000));
+	KT1_CHECK(ask(Kind::Jammer, true, 5000));                           // a kind that never went off works on
+	KT1_CHECK(!ask(Kind::ShoreSonar, true, 6000));                      // back in the water: a new wait, for both
+	KT1_CHECK(!ask(Kind::Stealth, true, 6029) && ask(Kind::Stealth, true, 6030) && ask(Kind::ShoreSonar, true, 6030));
+}
+
+KT1_CASE("INTEL-ONE-WAIT-JOIN", "IN5: a kind that comes back during a wait ends with it; one that is off at its end stays off") {
+	constexpr int WAIT = 30;
+	UnitWait u;
+	const auto ask = [&u](Kind k, bool on, int now) { return u.Step(k, true, on, now, WAIT); };
+	for (const Kind k : {Kind::Cloak, Kind::Fields, Kind::Stealth}) KT1_CHECK(!ask(k, false, 0));
+	KT1_CHECK(!ask(Kind::Cloak, true, 100) && !ask(Kind::Fields, true, 120));
+	KT1_CHECK(ask(Kind::Fields, true, 130) && ask(Kind::Cloak, true, 130) && !ask(Kind::Stealth, false, 130));
+	// two at one event, seen in either order and up to a round apart: the one that goes off does not stop the wait the other starts
+	KT1_CHECK(!ask(Kind::Stealth, true, 200) && !ask(Kind::Cloak, false, 200) && ask(Kind::Stealth, true, 230));
+	KT1_CHECK(!ask(Kind::Cloak, true, 240) && !ask(Kind::Stealth, false, 240 + UnitWait::ROUND) && ask(Kind::Cloak, true, 270));
+	KT1_CHECK(!ask(Kind::Cloak, false, 280) && !ask(Kind::Stealth, true, 280) && ask(Kind::Stealth, true, 310));
+	KT1_CHECK(!ask(Kind::Cloak, true, 320) && !ask(Kind::Stealth, false, 321 + UnitWait::ROUND) && !ask(Kind::Cloak, true, 900));   // later: it stops
+	KT1_CHECK(!ask(Kind::Cloak, false, 901) && !ask(Kind::Stealth, true, 910) && ask(Kind::Stealth, true, 940));
+	KT1_CHECK(!ask(Kind::Stealth, false, 1000) && !ask(Kind::Cloak, true, 1000) && ask(Kind::Cloak, true, 1030));
+	KT1_CHECK(!u.Step(Kind::Stealth, false, true, 1040, WAIT) && !u.Knows(Kind::Stealth));
+}
+
+KT1_CASE("INTEL-ONE-WAIT-SEEN", "IN5: a kind that worked is remembered, so switching it off and on waits; one first seen off stops no wait") {
+	constexpr int WAIT = 30;
+	UnitWait u;
+	KT1_CHECK(!u.Knows(Kind::Stealth) && u.Step(Kind::Stealth, true, true, 0, WAIT) && u.Knows(Kind::Stealth));   // an upgrade's stealth
+	KT1_CHECK(!u.Step(Kind::Stealth, true, false, 50, WAIT) && u.Knows(Kind::Stealth));
+	KT1_CHECK(!u.Step(Kind::Stealth, true, true, 60, WAIT));
+	KT1_CHECK(!u.Step(Kind::Cloak, true, false, 80, WAIT) && u.Step(Kind::Stealth, true, true, 90, WAIT));
 }

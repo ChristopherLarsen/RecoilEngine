@@ -200,60 +200,6 @@ KT1_CASE("INTCOV-JAM-GIVEN", "12-036/043: a transfer starts fresh contacts with 
 	KT1_CHECK(s.jamSlot.empty());
 }
 
-KT1_CASE("INTCOV-REACT", "switched back on, a source waits its reactivate time before its fields and fakes (12-057)") {
-	State s;
-	const int32_t hold = 90;   // PARITY:12-057 3 s ReactivateTime at 30 steps a second
-	KT1_CHECK(s.React(7, true, 0, hold));          // never switched off: no hold
-	KT1_CHECK(!s.React(7, false, 10, hold));
-	KT1_CHECK(!s.React(7, false, 40, hold));
-	KT1_CHECK(!s.React(7, true, 50, hold));        // on at 50: dark until 140
-	KT1_CHECK(!s.React(7, true, 50, hold));        // a second caller the same step agrees
-	KT1_CHECK(!s.React(7, true, 139, hold));
-	KT1_CHECK(s.React(7, true, 140, hold));
-	KT1_CHECK(s.React(7, true, 141, hold));
-	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
-	KT1_CHECK(!s.React(8, false, 0, 0));
-	KT1_CHECK(s.React(8, true, 1, 0));              // no reactivate time: on at once
-	s.React(9, false, 0, hold);
-	s.React(9, true, 5, hold);
-	s.UnitGone(9);
-	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
-}
-
-KT1_CASE("INTCOV-RECHARGE-BUILT", "DS-000229: a finished building's field works at once; lost energy or storage makes it wait") {
-	State s;
-	const int32_t hold = 150;   // PARITY:DS-000229 5 s ReactivateTime at 30 steps a second
-	KT1_CHECK(!s.Recharge(7, false, false, 0, hold));      // under construction, not yet switched on
-	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
-	KT1_CHECK(s.Recharge(7, true, true, 10, hold));
-	KT1_CHECK(!s.Recharge(7, true, false, 20, hold));      // no energy
-	KT1_CHECK(!s.Recharge(7, true, true, 30, hold));
-	KT1_CHECK(!s.Recharge(7, true, true, 179, hold) && s.Recharge(7, true, true, 180, hold));
-}
-
-KT1_CASE("INTCOV-DUAL-REACT", "12-057: jamming and stealth toggles cannot restart or cancel each other's recharge") {
-	State s;
-	s.book.Reset(64);
-	const auto field = ReactSwitch::SeparateField;
-	KT1_CHECK(!s.React(7, false, 20, 30));
-	KT1_CHECK(s.React(7, true, 20, 30, field));
-	KT1_CHECK(!s.React(7, true, 30, 30));
-	KT1_CHECK(!s.React(7, false, 30, 30, field));
-	KT1_CHECK(!s.React(7, true, 40, 30, field));
-	Writer w;
-	Save(s, w);
-	State loaded;
-	loaded.book.Reset(64);
-	Reader r(w.Bytes());
-	KT1_CHECK(Load(loaded, 64, r) && r.AtEnd());
-	KT1_CHECK(loaded.React(7, true, 60, 30));
-	KT1_CHECK(!loaded.React(7, true, 60, 30, field));
-	KT1_CHECK(loaded.React(7, true, 70, 30, field));
-	loaded.React(7, false, 80, 30, field);
-	loaded.UnitGone(7);
-	KT1_CHECK(loaded.reactUntil.empty() && loaded.reactOff.empty());
-}
-
 KT1_CASE("INTCOV-SHARED-CONTACT", "12-039: an ally's remembered identity preserves a live contact and its count") {
 	State s;
 	KT1_CHECK(s.Remember(0, 3) == Seen::None);
@@ -283,9 +229,6 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	s.fakeOf[20] = s.fakeOf[21] = 5;
 	s.defs.resize(4);
 	s.defs[2].react = 3.0f;
-	s.React(3, false, 10, 90);
-	s.React(4, false, 10, 90);
-	s.React(4, true, 11, 90);
 	Writer w;
 	Save(s, w);
 	State t;
@@ -296,7 +239,7 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	Save(t, again);
 	KT1_CHECK(again.Bytes() == w.Bytes());
 	KT1_CHECK(t.blips == s.blips);
-	KT1_CHECK(t.reactOff == s.reactOff && t.reactUntil == s.reactUntil && t.defs[2].react == 3.0f);
+	KT1_CHECK(t.defs[2].react == 3.0f);
 	t.UnitGone(3);
 	KT1_CHECK(t.ArmyOf(0).Of(3) == Seen::Nothing);
 }

@@ -34,8 +34,6 @@ namespace {
 		s.recs[7] = UnitRec{true, 1, true, false};
 		s.recs[42] = UnitRec{true, 0, false, true};
 	s.defs[4].reactSteps = 150;
-	s.recs[42].stealth = {1, 400};
-	s.recs[43].stealth.prevOn = 0;   // differs from a new record by its wait alone
 		Army& a0 = s.armies[0];
 		a0.group = {0, 2};
 		a0.st.assign(UNITS, St{});
@@ -89,7 +87,6 @@ KT1_CASE("INTDET-SAVE", "save, load into a fresh state: the same bytes and the s
 	KT1_CHECK(loaded.recs[42].fake && loaded.recs[42].seen);
 	KT1_CHECK_EQ(loaded.recs[42].ally, 0);
 	KT1_CHECK_EQ(loaded.defs[4].reactSteps, 150);
-	KT1_CHECK(loaded.recs[42].stealth.prevOn == 1 && loaded.recs[42].stealth.holdUntil == 400 && loaded.recs[43].stealth.prevOn == 0);
 	KT1_CHECK_EQ(loaded.armies.size(), size_t(2));
 	KT1_CHECK_EQ(loaded.armies[2].st.size(), size_t(UNITS + 20));
 	KT1_CHECK_EQ(loaded.armies[2].group[0], 2);
@@ -119,15 +116,27 @@ KT1_CASE("INTDET-SAVE-V5", "DS-000229: a v5 save loads with its own stealth work
 	old.defs[0].radarStealth = true;
 	old.recs.assign(1, UnitRec{true, 1, true, false});
 	std::string bytes = Saved(old);
-	const size_t armies = 4, recs = 4 + 4 + (4 + 7 + 8);   // the last count; two counts, then one index, v5 record and v6 wait
-	bytes.erase(bytes.size() - armies - 8, 8);
-	bytes.erase(bytes.size() - armies - (recs - 8) - 4, 4);
+	const size_t armies = 4, recs = 4 + 4 + (4 + 7);   // the last count; two counts, then one index and record
+	bytes.erase(bytes.size() - armies - recs - 4, 4);
 	Reader r(bytes);
 	State loaded;
 	KT1_CHECK(Load(loaded, r, 5) && r.AtEnd());
 	KT1_CHECK(loaded.defs.size() == 1 && loaded.defs[0].radarStealth && loaded.defs[0].reactSteps == 0);
 	KT1_CHECK(loaded.recs.size() == 1 && loaded.recs[0].seen && loaded.recs[0].ally == 1 && loaded.recs[0].cloak);
-	KT1_CHECK(loaded.recs[0].stealth.Plain());
+}
+
+KT1_CASE("INTDET-SAVE-V6", "IN5: a v6 save's own stealth wait is read and left out; the wait is IntelFacts' now") {
+	State old;
+	old.defs.assign(1, Def{});
+	old.defs[0].reactSteps = 150;
+	old.recs.assign(1, UnitRec{true, 1, true, false});
+	std::string bytes = Saved(old);
+	bytes.insert(bytes.size() - 4, std::string(8, 1));   // v6: the switch last seen and the wait's end, after the one record
+	Reader r(bytes);
+	State loaded;
+	KT1_CHECK(Load(loaded, r, 6) && r.AtEnd());
+	KT1_CHECK(loaded.defs[0].reactSteps == 150 && loaded.recs[0].seen && loaded.recs[0].ally == 1);
+	KT1_CHECK(Saved(loaded) == Saved(old));
 }
 
 KT1_CASE("INTDET-SAVE-REFUSE", "a cut chunk or a state code the rule never makes is refused and the state is left as it was") {
