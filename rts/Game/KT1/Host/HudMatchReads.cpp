@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudMatchReads.h"
+#include "HostLeaves.h"
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/Camera/CameraController.h"
@@ -33,6 +34,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/GlobalConfig.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace KT1::HudMatch {
@@ -58,6 +60,7 @@ HudPlayer Of(int id, const CPlayer& player) {
 	out.missing = !player.active && gs->PreSimFrame();
 	const bool loading = out.missing && player.ping == static_cast<int>(PATHING_FLAG);
 	out.ping = loading ? 0.0f : player.ping * 0.001f;   // DESIGN: the engine's milliseconds in seconds, as GetPlayerInfo
+	out.ping = std::max(out.ping, HostLeaves::Client::Silence(id));   // the host cannot report its own silence
 	out.load = player.cpuUsage;
 	return out;
 }

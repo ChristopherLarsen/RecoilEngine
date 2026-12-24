@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
+#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #include "Game/KT1/Host/LuaGate.h"
 #include "Game/KT1/Host/LuaGuard.h"
 #include "Game/KT1/Host/LuaRun.h"
@@ -1281,7 +1282,7 @@ bool CGame::Update()
 		if (clientNet->NeedsReconnect())
 			clientNet->AttemptReconnect(SpringVersion::GetSync(), Platform::GetPlatformStr());
 
-		if (clientNet->CheckTimeout(0, gs->PreSimFrame()))
+		if (KT1::HostLeaves::Client::LineLost()) // KT1 hook: HostLeaves (was: clientNet->CheckTimeout(0, gs->PreSimFrame()))
 			GameEnd({}, true);
 	}
 
@@ -2100,6 +2101,7 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 
 
 	KT1::LuaGuard::MatchEnd(); // KT1 hook: LuaGuard
+	KT1::HostLeaves::Client::Decided(); // KT1 hook: HostLeaves
 	KT1::MockPlayers::Ended(winningAllyTeams); // KT1 hook: multiplayer stress harness
 	gameOver = true;
 	eventHandler.GameOver(winningAllyTeams);
