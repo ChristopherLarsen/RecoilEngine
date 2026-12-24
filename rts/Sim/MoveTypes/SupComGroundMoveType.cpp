@@ -93,6 +93,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(reorderDipFrames),
 	CR_MEMBER(dipCap),
 	CR_MEMBER(wpCoast),
+	CR_MEMBER(wpArriveFrame),
 	CR_MEMBER(wpFromCoast),
 	CR_MEMBER(settleRate),
 	CR_MEMBER(stopSpeed),
@@ -978,6 +979,12 @@ bool CSupComGroundMoveType::ArrivalAllowed() const
 }
 
 
+bool CSupComGroundMoveType::PatrolLegWaits() const
+{
+	// it coasts on at the dip speed, and a coast polls the command AI every step: the leg starts in the next one
+	return KT1::Core::Move::PatrolLegWaits(wpArriveFrame, gs->frameNum, GAME_SPEED) && progressState == Done && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && !scStopNow;
+}
+
 bool CSupComGroundMoveType::BrakesAhead() const
 {
 	const bool driving = progressState == Active && !scBraking && !scStopNow && !gqHeld && !wpCoast && !FollowingLeader();
@@ -1291,6 +1298,7 @@ void CSupComGroundMoveType::FlushCoastPolls()
 				continue;
 			mt->atGoal = true;
 			mt->atEndOfPath = true;
+			mt->wpArriveFrame = gs->frameNum;
 			mt->Arrived(false);
 		}
 	}
@@ -2918,12 +2926,21 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		if (!still)
 			scPushBack = ZeroVector;
 	}
+	// KT1 hook: SIM-10HZ M20, at the original's rate the push is a velocity that dies away
+	constexpr bool dampedPush = KT1::Core::Move::PushCap::Damped(GAME_SPEED);
+	if (dampedPush && KT1::Core::Move::PushCap::PushOver(scPushBack.Length2D(), maxSpeedDef))
+		scPushBack = ZeroVector;
 	if (scPushBack.SqLength2D() > 0.0f) {
 		scSpeed = 0.0f;
 		owner->SetVelocityAndSpeed(ZeroVector);
+		if (dampedPush) {
+			const float pushSpeed = scPushBack.Length2D();
+			scPushBack *= KT1::Core::Move::PushCap::DampedPush(pushSpeed, decRate) / pushSpeed;
+		}
 		resultantForces = scPushBack;
 		ClipPlayableStep(owner, resultantForces);
-		scPushBack = ZeroVector;
+		if (!dampedPush)
+			scPushBack = ZeroVector;
 		{ static const SupComSimSwitch::Switch on21{"SupComNoDeeperPushBack", true}; if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperPushBack, default 1 // pathing fix 21 (PTH-004-E): the push back obeys the no-deeper rule of fix 20
 		UpdateTurnRate();
 		return;
