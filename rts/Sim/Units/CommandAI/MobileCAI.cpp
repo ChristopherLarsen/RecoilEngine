@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Orders/DefFacts.h" // KT1 hook: RR-21 a patrol chase ends
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h" // KT1 hook: SP6b a walking bomb takes no enemy of its own
+#include "Game/KT1/Core/Orders/DefFacts.h" // KT1 hook: IN2 the direct-fire class
 #include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an ordered attack outlasts the contact
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -210,6 +211,8 @@ CR_REG_METADATA(CMobileCAI, (
 	CR_MEMBER(commandPos2),
 	CR_MEMBER(buggerOffPos),
 	CR_MEMBER(kt1LeftRoute),
+	CR_MEMBER(kt1LastSpot),
+	CR_MEMBER(kt1LastSpotTag),
 
 	CR_MEMBER(buggerOffRadius),
 	CR_MEMBER(repairBelowHealth),
@@ -570,6 +573,12 @@ void CMobileCAI::ExecuteMove(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const AMoveType* moveType = owner->moveType;
+
+	// KT1 hook: IN2, the drive to a gone target's last spot
+	if (c.GetKT1After() == KT1::Core::Orders::DRIVES_ON && (commandQue.size() > 1 || KT1Reaches(c.GetPos(0)))) {
+		StopMoveAndFinishCommand();
+		return;
+	}
 
 	const float3& cmdPos = c.GetPos(0);
 	const float3& ownPos = owner->pos;
@@ -1190,6 +1199,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 // KT1 PARITY:MOVE-ATK-1: a weapon that has fired its 3 tries at the point gives way to the next queued order
 bool CMobileCAI::KT1GroundTriesDone(const Command& c) const
 {
+	if (c.GetKT1After() != 0)   // IN2: a structure's ghost, not a point on the ground
+		return false;
 	const float3 p = c.GetPos(0);
 	const CWeapon* w = KT1GroundWeapon(p);   // OR4a: one weapon counts
 	const int shots = (w != nullptr) ? KT1::Core::Orders::GroundShotsAt(w->kt1GroundShots, w->kt1GroundX, w->kt1GroundZ, p.x, p.z) : 0;
@@ -1205,6 +1216,36 @@ bool CMobileCAI::KT1FollowsLost(const CUnit* target) const
 	if ((c.GetID() != CMD_ATTACK && c.GetID() != CMD_MANUALFIRE) || c.GetNumParams() != 1 || int(c.GetParam(0)) != target->id)
 		return false;
 	return KT1::Core::Orders::FollowsLostContact(!owner->unitDef->IsImmobileUnit(), tempOrder || c.IsInternalOrder(), target->id == kt1PickedTarget);
+}
+
+bool CMobileCAI::KT1Reaches(const float3& spot) const
+{
+	const float sqDist = owner->pos.SqDistance2D(spot);
+	for (const CWeapon* w: owner->weapons) {
+		if (!w->kt1Off && w->Kt1ModeOn() && w->weaponDef->interceptor == 0 && sqDist <= Square(w->range))
+			return true;
+	}
+	return false;
+}
+
+// KT1 hook IN2: the front order is the player's attack on a target that is gone
+bool CMobileCAI::KT1DriveOn()
+{
+	const Command& c = commandQue.front();
+	if (c.GetID() != CMD_ATTACK || c.IsInternalOrder() || tempOrder || owner->moveState == MOVESTATE_HOLDPOS)
+		return false;
+	const bool ghost = (c.GetKT1After() > 0);
+	if (!ghost && (c.GetNumParams() != 1 || c.GetTag() != kt1LastSpotTag || int(c.GetParam(0)) == kt1PickedTarget))
+		return false;
+	const float3 spot = ghost ? c.GetPos(0) : kt1LastSpot;
+	const auto classes = owner->unitDef->customParams.find("target_classes");
+	const bool directFire = (classes != owner->unitDef->customParams.end() && KT1::Core::Orders::HasClass(classes->second, "assault"));
+	if (!KT1::Core::Orders::DrivesOn(!owner->unitDef->IsImmobileUnit() && !owner->unitDef->canfly, directFire, commandQue.size() > 1, KT1Reaches(spot)))
+		return false;
+	Command drive(CMD_MOVE, INTERNAL_ORDER, spot);
+	drive.SetKT1After(KT1::Core::Orders::DRIVES_ON);
+	commandQue.push_back(drive);
+	return true;
 }
 
 void CMobileCAI::ExecuteGroundAttack(Command& c)
@@ -1285,6 +1326,9 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
 		return;
 
+	if (KT1GhostOver())   // KT1 hook: IN2
+		return;
+
 	// KT1 hook: ORD-004 v6 R8, RR-21, a patrolling unit follows its target up to its own return radius from where it left its
 	// route, in place of the move-state leash below
 	bool kt1Patrol = false;
@@ -1358,9 +1402,21 @@ void CMobileCAI::ExecuteAttack(Command& c)
 		}
 	}
 
+	// KT1 hook: IN2, where the target is, for when it is gone
+	if (orderTarget != nullptr) {
+		kt1LastSpot = orderTarget->pos;
+		kt1LastSpotTag = c.GetTag();
+	}
+	if (KT1EndsAtKill())
+		return;
+
 	// if our target is dead or we lost it then stop attacking
 	// NOTE: unit should actually just continue to target area!
 	if (targetDied || (c.GetNumParams() == 1 && !KT1FollowsLost(orderTarget) && UpdateTargetLostTimer(int(c.GetParam(0))) == 0)) {
+		if (KT1DriveOn()) {   // KT1 hook: IN2, a false contact whose jammer is lost
+			KT1RemoveFront();
+			return;
+		}
 		// cancel keeppointingto
 		StopMoveAndFinishCommand();
 		return;

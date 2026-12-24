@@ -422,6 +422,9 @@ void CAirCAI::ExecuteAttack(Command& c)
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
 		return;
 
+	if (KT1GhostOver())   // KT1 hook: IN2
+		return;
+
 	// KT1 hook: RR-21, a patrolling aircraft follows its target up to its own return radius from where it left its route
 	bool kt1Patrol = false;
 	if (KT1ChaseOver(c, kt1Patrol)) {

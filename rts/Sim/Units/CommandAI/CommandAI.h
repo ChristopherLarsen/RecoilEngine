@@ -138,6 +138,12 @@ public:
 	int kt1PickedTarget = -1;        // KT1 hook IN2: the target this unit took by itself; a player's order on it clears this
 	virtual bool KT1FollowsLost(const CUnit* target) const { return false; } // KT1 hook IN2: the front order keeps this target with no contact
 	int inCommand;
+	// KT1 hook IN2: the target of an ordered attack is gone (Core/Orders/LostContact.h)
+	bool KT1OntoGhost(int target);     // the orders on it go on at what the army still knows of it; true: the front one did
+	bool KT1EndsAtKill();              // the front attack's target was killed: the order ended or goes on at its ghost
+	bool KT1GhostOver();               // the front attack was on a ghost that no longer stands: the order ended
+	virtual bool KT1DriveOn() { return false; } // a drive to the last spot is queued behind the front order
+	void KT1RemoveFront();             // the front order goes and is not repeated
 	float3 KT1PatrolAnchor(bool shift) const; // KT1 hook: where a new patrol starts (queue tail with shift, else here)   // public: KT1Formations calls it
 	void KT1GiveRallyOrder(const Command& c); // KT1 hook ORD-004 v14 R16: a factory rally order given on as the player's
 protected:
