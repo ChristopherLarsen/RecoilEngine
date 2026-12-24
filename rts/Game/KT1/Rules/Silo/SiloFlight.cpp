@@ -269,24 +269,23 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 	}
 }
 
-// SPC-003 v3 R1, R6: one defence looks for a missile and fires at the one that became engageable first
+// SPC-003 v3 R1, R6: one defence looks for a missile and fires at the closest it can reach (PARITY: faf-re ai/CAiAttackerImpl.cpp:1645-1651)
 void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	const CUnit* u = Unit(unit);
 	SI::SiloUnit& s = state.silos[unit];
 	const Def& d = state.Of(s.def);
 	if (u == nullptr || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) return;   // DS-000024
-	int32_t pick = 0, pickAt = 0;
+	SI::Closest pick;
 	for (const int32_t id : state.missiles) {
-		Missile& m = state.all[id];
+		const Missile& m = state.all[id];
 		if (!SI::Hittable(m, f, after) || m.ShotAtBy(unit) || teamHandler.AlliedTeams(u->team, m.team)) continue;
 		float mx, mz;
 		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
-		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > d.rmax + SI::EPS) continue;
-		const int32_t at = m.engageable.emplace(unit, f).first->second;
-		if (pick == 0 || at < pickAt) { pick = id; pickAt = at; }
+		const float dist = SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU;
+		if (dist <= d.rmax + SI::EPS) pick.Offer(id, dist);
 	}
-	if (pick == 0 || s.store < 1 || f < s.readyAt) return;
-	Missile& m = state.all[pick];
+	if (pick.id == 0 || s.store < 1 || f < s.readyAt) return;
+	Missile& m = state.all[pick.id];
 	float mx, mz;
 	SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 	s.store = s.store - 1;
@@ -301,7 +300,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	i.by = unit;
 	i.team = u->team;
 	i.ally = u->allyteam;
-	i.target = pick;
+	i.target = pick.id;
 	i.x = i.sx = u->pos.x;
 	i.z = i.sz = u->pos.z;
 	i.launchFrame = f;
