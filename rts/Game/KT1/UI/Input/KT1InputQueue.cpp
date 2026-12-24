@@ -455,8 +455,7 @@ private:
 		removing = false;
 		// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): Shift+Ctrl+right-click takes a queued order away, at the release
 		if (key && button == Input::RIGHT_BUTTON && U::Keys().shift && U::Keys().ctrl && !HudKit::OverHud() && !OnMap(x, y)) {
-			const auto w = At(x, y);
-			removing = w && !w->rally;
+			removing = At(x, y).has_value();
 			if (removing) return true;
 		}
 		if (CoordinatePress(key, x, y, button)) return true;
@@ -639,7 +638,7 @@ private:
 	}
 	void Release(float x, float y) {
 		if (std::exchange(removing, false)) {
-			if (const auto w = At(x, y); w && !w->rally && U::Keys().shift && U::Keys().ctrl) RemoveWaypoint(*w);
+			if (const auto w = At(x, y); w && U::Keys().shift && U::Keys().ctrl) w->rally ? RemoveRally(*w) : RemoveWaypoint(*w);
 			return;
 		}
 		if (const auto c = std::exchange(convert, std::nullopt)) {
@@ -809,13 +808,23 @@ private:
 		dest = I::Inside(*dest, Playable());
 		EditRally({w.unit, w.index}, *dest);
 		EditRallies(w.pos, w.cmd, *dest, w.unit);
+		OnHolders(w, [&](int unit, size_t i, const I::Order& c) { Replace(unit, c, i, I::MovedParams(c, *dest)); });
+	}
+	// the order of a rally marker in the units' own queues: whoever already took it
+	template <typename Do> void OnHolders(const Waypoint& w, Do act) const {
 		std::vector<std::pair<int, I::Queue>> queues;
 		for (const int u: OwnUnits()) queues.emplace_back(u, QueueOf(L, u));
 		for (const auto& h: I::OrderHolders(queues, w.pos, w.cmd)) {
 			const auto at = std::find_if(queues.begin(), queues.end(), [&](const auto& q) { return q.first == h.unit; });
-			const auto& c = at->second[h.index];
-			Replace(h.unit, c, h.index, I::MovedParams(c, *dest));
+			act(h.unit, h.index, at->second[h.index]);
 		}
+	}
+	// PARITY:faf-re UiRuntimeTypes.cpp:21745-21763 (OR4b): the order leaves every own factory's rally and every unit that has it
+	void RemoveRally(const Waypoint& w) const {
+		const auto drop = [this](const I::Holder& h) { RulesMsg("rally_del:" + std::to_string(h.unit) + ":" + std::to_string(h.index + 1)); };
+		drop({w.unit, w.index});
+		for (const auto& h: RallyHolders(w.pos, w.cmd, w.unit)) drop(h);
+		OnHolders(w, [this](int unit, size_t, const I::Order& c) { Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)}); });
 	}
 	// a rally order to dest
 	void EditRally(const I::Holder& h, const I::Point& dest) const {
@@ -824,9 +833,12 @@ private:
 	}
 	// the same in every own factory's rally that holds the order (but the one given)
 	void EditRallies(const I::Point& pos, int cmd, const I::Point& dest, int but = 0) const {
+		for (const auto& h: RallyHolders(pos, cmd, but)) EditRally(h, dest);
+	}
+	static std::vector<I::Holder> RallyHolders(const I::Point& pos, int cmd, int but) {
 		std::vector<std::pair<int, I::Queue>> rallies;
 		for (const int u: OwnUnits()) if (u != but) if (auto r = RallyOf(u); !r.empty()) rallies.emplace_back(u, std::move(r));
-		for (const auto& h: I::OrderHolders(rallies, pos, cmd)) EditRally(h, dest);
+		return I::OrderHolders(rallies, pos, cmd);
 	}
 	// a factory's rally as a queue, each order in its place (a guard rally has its unit alone)
 	static I::Queue RallyOf(int fac) {
