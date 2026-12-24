@@ -181,6 +181,28 @@ KT1_CASE("FERRY-POINT-SPOTS", "MO11: a rider keeps the beacon place it set out f
 	KT1_CHECK(s.ferrySpots.empty());
 }
 
+KT1_CASE("FERRY-HELD", "UI-GAP-024 v6 R8: loads with Shift wait behind the ferry order, those of one command together (PARITY: faf-re CUnitCallTransport.cpp:202-213)") {
+	State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, OrdersConfig{});
+	const auto slot = s.Track(9, 1);
+	s.ferryUnits.Insert(9);
+	FerryRoute& r = s.ferry[slot];
+	r = Route();
+	const std::vector<UnitId> none, first = {3}, second = {5};
+	HoldFerryLoad(r, 3, none);
+	HoldFerryLoad(r, 4, first);       // of the same command
+	HoldFerryLoad(r, 5, none);        // the next command
+	HoldFerryLoad(r, 6, second);
+	KT1_CHECK(r.held.size() == 4 && r.held[0].load == r.held[1].load && r.held[2].load == r.held[3].load && r.held[1].load != r.held[2].load);
+	KT1_CHECK(HoldsFerryLoad(r, 6) && !HoldsFerryLoad(r, 7));
+	ForgetFerryUnit(s, 3);                                                   // a dead unit's id can be taken again
+	KT1_CHECK(r.held.size() == 3 && !HoldsFerryLoad(r, 3));
+	HoldFerryLoad(r, 5, none);        // it had another order, and comes again: behind the rest, once
+	KT1_CHECK(r.held.size() == 3 && r.held.back().unit == 5 && r.held.back().load > r.held[1].load);
+	r.active = false;
+	KT1_CHECK(!HoldsFerryLoad(r, 6));
+}
+
 KT1_CASE("INPUT-FERRY-NODE", "MO11: a ferry route's point is taken before a queued order at the same place, whichever is found first; out of reach neither is") {
 	using KT1::Core::Input::NodePick;
 	NodePick a{10.0f};

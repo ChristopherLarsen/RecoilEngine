@@ -66,6 +66,18 @@ inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	dst = std::move(r);
 }
 
+// UI-GAP-024 v6 R8 (PARITY:faf-re CUnitCallTransport.cpp:202-213: the unit stands until the command is the front one of its transport too):
+// a load with Shift onto a ferrying transport. joined: the units this same command has sent aboard before `unit`
+inline void HoldFerryLoad(FerryRoute& r, UnitId unit, std::span<const UnitId> joined) {
+	std::erase_if(r.held, [unit](const FerryHeld& h) { return h.unit == unit; });   // it had another order since
+	const auto same = std::ranges::find_if(r.held, [&](const FerryHeld& h) { return std::ranges::find(joined, h.unit) != joined.end(); });
+	const int32_t load = same != r.held.end() ? same->load : r.held.empty() ? 1 : r.held.back().load + 1;
+	r.held.push_back({unit, load});
+}
+inline bool HoldsFerryLoad(const FerryRoute& r, UnitId unit) {
+	return r.active && std::ranges::find(r.held, unit, &FerryHeld::unit) != r.held.end();
+}
+
 // 13-031: one beacon has one destination. Editing it preserves each transport's own trip and arrival order.
 // extend: a further ferry order: the old end becomes a route point (UI-GAP-024 v3 R5); on a route of the beacon alone there was none
 inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z, bool extend = false) {
@@ -141,6 +153,7 @@ inline void ForgetFerryUnit(State& state, UnitId unit) {
 		std::erase(route.riders, unit);
 		std::erase(route.waiting, unit);
 		std::erase(route.trip, unit);
+		std::erase_if(route.held, [unit](const FerryHeld& h) { return h.unit == unit; });
 		std::erase_if(route.arrived, [unit](const FerryArrival& arrival) { return arrival.unit == unit; });
 	}
 	for (const UnitId t : ended) state.ferryUnits.Erase(t);

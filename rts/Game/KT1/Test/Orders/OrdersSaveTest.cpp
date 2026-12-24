@@ -109,19 +109,29 @@ void Busy(State& s) {
 	s.ferrySpots.push_back({5, 20, 1.5f, 2, 3});
 	s.ferry[t].single = true;
 	s.ferryMoves.push_back({33, 4.5f, 5, 6, {{12, -3}}});
+	s.ferry[t].held = {{5, 1}, {20, 2}};
 	s.move[a].area = KeepArea(s, {2, 5, 6});
 	s.move[a].shape = 2;
 	s.move[a].offGrid = true;
 }
 
-// what a block before version 16 does not have
+// what a block before version 17, and before 16, does not have
+void NoVersion17(State& s) { s.ferry[s.SlotOf(12)].held.clear(); }
 void NoVersion16(State& s) {
+	NoVersion17(s);
 	s.ferry[s.SlotOf(12)].single = false;
 	s.ferryMoves.clear();
 }
 
-// the bytes of version 15: without the one route of a beacon alone and the one dragged beacon of Busy, which version 16 writes last
+// the bytes of version 16: without the two loads that wait behind Busy's ferry, which version 17 writes last
+std::string BeforeVersion17(std::string bytes) {
+	bytes.resize(bytes.size() - 7 * sizeof(int32_t));   // a count; the transport, the unit, its load, twice
+	return bytes;
+}
+
+// the bytes of version 15: also without the one route of a beacon alone and the one dragged beacon of Busy, which version 16 writes last
 std::string BeforeVersion16(std::string bytes) {
+	bytes = BeforeVersion17(std::move(bytes));
 	bytes.resize(bytes.size() - 10 * sizeof(int32_t));   // a count, the transport; a count, the beacon, x, y, z, a count, the transport, its leg
 	return bytes;
 }
@@ -203,6 +213,8 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(b.areas.size() == 1 && b.areas[0].cells == a.areas[0].cells && moved.area == b.areas[0].id && moved.shape == 2 && moved.offGrid);
 	KT1_CHECK(b.refillTurn == 23 && b.fillTurn == 21 && b.fillSquaresUsed == 17);
 	KT1_CHECK(b.ferrySpots.size() == 1 && b.ferrySpots[0].unit == 5 && b.ferrySpots[0].marker == 20 && b.ferrySpots[0].x == 1.5f && b.ferrySpots[0].z == 3);
+	const std::vector<FerryHeld>& held = b.ferry[b.SlotOf(12)].held;
+	KT1_CHECK(held.size() == 2 && held[0].unit == 5 && held[0].load == 1 && held[1].unit == 20 && held[1].load == 2);
 	KT1_CHECK(b.ferry[b.SlotOf(12)].single && b.ferryMoves.size() == 1 && b.ferryMoves[0].marker == 33 && b.ferryMoves[0].x == 4.5f && b.ferryMoves[0].legs[0].leg == -3);
 	KT1_CHECK(b.defs[2].escortHalt == a.defs[2].escortHalt && b.defs[2].Has(DefFlag::PointerOnly));
 	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
@@ -438,5 +450,19 @@ KT1_CASE("ORDS-SAVE-V15", "a version 15 block loads whole; no route is a beacon'
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(now.ferrySpots.size() == 1 && !now.ferry[now.SlotOf(12)].single && now.ferryMoves.empty());
 	NoVersion16(old);
+	KT1_CHECK(Saved(now) == Saved(old));
+}
+
+KT1_CASE("ORDS-SAVE-V16", "a version 16 block loads whole; no load waits behind a ferry order") {
+	State old;
+	Busy(old);
+	const std::string bytes = BeforeVersion17(Saved(old));
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 16));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(now.ferry[now.SlotOf(12)].single && now.ferry[now.SlotOf(12)].held.empty());
+	NoVersion17(old);
 	KT1_CHECK(Saved(now) == Saved(old));
 }
