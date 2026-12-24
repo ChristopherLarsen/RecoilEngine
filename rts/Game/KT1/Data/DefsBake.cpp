@@ -3,6 +3,7 @@
 // KT1 lint: allow-file number-label format limits of the bake form (float-exact key range, JSON control range, nesting cap, strtol base), not game values
 
 #include "DefsBake.h"
+#include "BakeRate.h"
 #include "Json.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -62,7 +63,7 @@ struct Key {
 	std::string s;
 };
 
-bool Dump(lua_State* L, int index, const std::string& path, int depth, std::string& out, std::string& error);
+bool Dump(lua_State* L, int index, const std::string& path, int depth, std::string& out, std::string& error, int rate = 0);
 
 bool DumpValue(lua_State* L, int index, const std::string& path, int depth, std::string& out, std::string& error)
 {
@@ -82,7 +83,7 @@ bool DumpValue(lua_State* L, int index, const std::string& path, int depth, std:
 	}
 }
 
-bool Dump(lua_State* L, int index, const std::string& path, int depth, std::string& out, std::string& error)
+bool Dump(lua_State* L, int index, const std::string& path, int depth, std::string& out, std::string& error, int rate)
 {
 	if (depth > 64) {
 		error = "tables nested deeper than 64 (a cycle?) at " + path;
@@ -128,13 +129,15 @@ bool Dump(lua_State* L, int index, const std::string& path, int depth, std::stri
 		return a.isInt ? (a.n < b.n) : (a.s < b.s);
 	});
 
-	bool isList = !keys.empty();
+	bool isList = !keys.empty() && rate == 0;
 	for (size_t i = 0; i < keys.size() && isList; ++i)
 		isList = keys[i].isInt && keys[i].n == static_cast<int>(i + 1);
 
 	out += isList ? '[' : '{';
+	if (rate > 0)
+		out += '"' + std::string(BakeRate::KEY) + "\":" + std::to_string(rate);
 	for (size_t i = 0; i < keys.size(); ++i) {
-		if (i > 0)
+		if (i > 0 || rate > 0)
 			out += ',';
 		const Key& k = keys[i];
 		const std::string sub = path + "." + (k.isInt ? std::to_string(k.n) : k.s);
@@ -189,7 +192,7 @@ bool PushTableNode(lua_State* L, const Node& n, const std::string& path, int dep
 			sub = path + "." + std::to_string(i + 1);
 		} else {
 			const std::string& k = n.keys[i];
-			if (depth == 0 && k == SHARED_KEY)
+			if (depth == 0 && (k == SHARED_KEY || k == BakeRate::KEY))
 				continue;
 			if (!k.empty() && k[0] == '#') {
 				char* end = nullptr;
@@ -308,14 +311,14 @@ bool PushBakedTable(lua_State* L, const Node& root, std::string& error)
 	return ok;
 }
 
-bool DumpBakedTable(lua_State* L, int index, std::string& out, std::string& error)
+bool DumpBakedTable(lua_State* L, int index, int rate, std::string& out, std::string& error)
 {
 	if (!lua_istable(L, index)) {
 		error = "not a table";
 		return false;
 	}
 	out.clear();
-	return Dump(L, index, "ROOT", 0, out, error);
+	return Dump(L, index, "ROOT", 0, out, error, rate);
 }
 
 } // namespace KT1::Data

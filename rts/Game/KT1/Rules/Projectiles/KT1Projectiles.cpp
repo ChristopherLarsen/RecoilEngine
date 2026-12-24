@@ -75,6 +75,7 @@ using Data::ParamNumber;
 
 constexpr const char* NAME = "Projectiles";
 constexpr int32_t NONE = PR::NONE;
+constexpr float TICK_S = 0.1f;         // PARITY: the original's tick (units_helpers.lua REF_TICK)
 constexpr float DEFAULT_SPEED = 20;   // DESIGN: the gadget's speed (map units a second) of a weapon that gives none
 
 float EngSin(float a) { return math::sin(a); }
@@ -93,7 +94,7 @@ public:
 		PR::Values& v = state.values;
 		v.elmosPerMu = cfg.GetFloat("elmos_per_mu", 0);
 		v.stepsPerSecond = Core::Rate::StepsPerSecond();
-		v.stepsPerTick = cfg.GetInt("steps_per_tick", 1);
+		v.stepsPerTick = Core::Rate::Every(TICK_S);   // not the data's steps_per_tick, a count of the rate it was baked at
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
 		shotVariance = cfg.GetFloat("shot_variance", 0);   // PARITY:engine: a shot whose data names no spread has none
 		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),

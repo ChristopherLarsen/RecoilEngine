@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Common/StepKey.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
@@ -45,7 +46,7 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	v.unitReclaimFactor = b.GetFloat("unit_reclaim_rate_factor", 1);
 	v.unitReclaimMult = b.GetFloat("unit_reclaim_time_mult", 1);
 	v.wreckMult = b.GetFloat("wreck_mult", 1);
-	v.captureGrace = b.GetInt("capture_grace", 0);
+	v.captureGrace = StepKey(b, "capture_grace_s", "capture_grace", 0);
 	v.checkS = b.GetFloat("check_s", 0);
 	v.restartS = b.GetFloat("restart_s", 0);
 	v.clearAirS = b.GetFloat("clear_air_s", 0);
@@ -78,8 +79,8 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	config.upgrade.assistLook = u.GetInt("assist_look", 0);
 	const LuaTable c = t.SubTable("cancel");
 	config.cancel.decayPerSecond = c.GetFloat("decay", 0);
-	config.cancel.decaySteps = static_cast<float>(Core::Rate::Of30(c.GetInt("decay_frames", 0)));   // frames of 30 a second; the pass runs every 0.2 s
-	config.cancel.confirmSteps = c.GetInt("confirm_frames", 0);
+	config.cancel.decaySteps = static_cast<float>(StepKey(c, "decay_s", "decay_frames", 0));   // the pass runs every 0.2 s
+	config.cancel.confirmSteps = StepKey(c, "confirm_s", "confirm_frames", 0);
 	config.cancel.takeShift = c.GetInt("shift", 1);
 	config.cancel.takeCtrl = c.GetInt("ctrl", 1);
 	const LuaTable d = t.SubTable("t36");
@@ -92,7 +93,7 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	config.factoryLog = !MatchFacts::Option("fac_test").empty();   // development option
 	const LuaTable r = t.SubTable("reasons");
 	config.reasonsPeriodS = r.GetFloat("period_s", 1);
-	config.reasonsRefresh = std::max(1, r.GetInt("refresh", 1));
+	config.reasonsRefresh = std::max(1, StepKey(r, "refresh_s", "refresh", 1));
 	config.reasonsDebug = MatchFacts::Option("bld_reasons_debug") == "1";
 	config.restricted = r.GetString("restricted", "");
 	config.cap = r.GetString("cap", "");

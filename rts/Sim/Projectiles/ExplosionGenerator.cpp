@@ -525,7 +525,7 @@ bool CStdExplosionGenerator::Explosion(
 		assert(Threading::IsMainThread());
 	}
 
-	projMemPool.alloc<CHeatCloudProjectile>(owner, npos, KT1::Fx::Speed(UpVector * 0.3f), KT1::Fx::Steps(8.0f + sqrtDmg * 0.5f), 7 + damage * 2.8f);
+	projMemPool.alloc<CHeatCloudProjectile>(owner, npos, UpVector * 0.3f, 8.0f + sqrtDmg * 0.5f, 7 + damage * 2.8f);
 
 	if (projectileHandler.GetParticleSaturation() < 1.0f) {
 		// turn off lots of graphic only particles when we have more particles than we want
@@ -555,13 +555,13 @@ bool CStdExplosionGenerator::Explosion(
 			const float time = 40.0f + smokeDamageSQRT * 15.0f;
 			const float mult = 0.8f + guRNG.NextFloat() * 0.7f;
 
-			projMemPool.alloc<CSmokeProjectile2>(owner, pos, pos + dir, KT1::Fx::Speed(speed), KT1::Fx::Steps(time * mult), smokeDamageSQRT * 4.0f, KT1::Fx::Speed(0.4f), 0.6f);
+			projMemPool.alloc<CSmokeProjectile2>(owner, pos, pos + dir, speed, time * mult, smokeDamageSQRT * 4.0f, 0.4f, 0.6f);
 		}
 
 		if (groundExplosion) {
 			constexpr float3 color(0.15f, 0.1f, 0.05f);
 
-			const float explSpeedMod = 0.7f + std::min(30.0f, damage) / KT1::Core::PerStep::SET_AT;   // KT1: of the damage, no rate
+			const float explSpeedMod = 0.7f + std::min(30.0f, damage) / GAME_SPEED;
 
 			for (int a = 0, n = std::min(20.0f, damage * 0.8f); a < n; ++a) {
 				const float3 explSpeed = float3(
@@ -576,7 +576,7 @@ bool CStdExplosionGenerator::Explosion(
 					pos.z - (0.5f - guRNG.NextFloat()) * (radius * 0.6f)
 				);
 
-				projMemPool.alloc<CDirtProjectile>(owner, npos, KT1::Fx::Speed(explSpeed  * explSpeedMod), KT1::Fx::Steps(90.0f + damage * 2.0f), 2.0f + sqrtDmg * 1.5f, KT1::Fx::Speed(0.4f), KT1::Fx::Keep(0.999f), color);
+				projMemPool.alloc<CDirtProjectile>(owner, npos, explSpeed  * explSpeedMod, 90.0f + damage * 2.0f, 2.0f + sqrtDmg * 1.5f, 0.4f, 0.999f, color);
 			}
 		}
 
@@ -598,11 +598,11 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CDirtProjectile>(
 					owner,
 					npos,
-					KT1::Fx::Speed(speed * (0.7f + std::min(30.0f, damage) / KT1::Core::PerStep::SET_AT)),
-					KT1::Fx::Steps(90.0f + damage * 2.0f),
+					speed * (0.7f + std::min(30.0f, damage) / GAME_SPEED),
+					90.0f + damage * 2.0f,
 					2.0f + sqrtDmg * 2.0f,
-					KT1::Fx::Speed(0.3f),
-					KT1::Fx::Keep(0.99f),
+					0.3f,
+					0.99f,
 					color
 				);
 			}
@@ -621,7 +621,7 @@ bool CStdExplosionGenerator::Explosion(
 					pos.z - (0.5f - guRNG.NextFloat()) * (radius * 1)
 				);
 
-				projMemPool.alloc<CWreckProjectile>(owner, npos, KT1::Fx::Speed(explSpeed * explSpeedMod), KT1::Fx::Steps(90.0f + damage * 2.0f));
+				projMemPool.alloc<CWreckProjectile>(owner, npos, explSpeed * explSpeedMod, 90.0f + damage * 2.0f);
 			}
 		}
 		if (uwExplosion) {
@@ -629,10 +629,10 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CBubbleProjectile>(
 					owner,
 					pos + guRNG.NextVector() * radius * 0.5f,
-					KT1::Fx::Speed(guRNG.NextVector() * 0.2f + float3(0.0f, 0.2f, 0.0f)),
-					KT1::Fx::Steps(damage * 2.0f + guRNG.NextFloat() * damage),
+					guRNG.NextVector() * 0.2f + float3(0.0f, 0.2f, 0.0f),
+					damage * 2.0f + guRNG.NextFloat() * damage,
 					1.0f + guRNG.NextFloat() * 2.0f,
-					KT1::Fx::Speed(0.02f),
+					0.02f,
 					0.5f + guRNG.NextFloat() * 0.3f
 				);
 			}
@@ -642,12 +642,12 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CWakeProjectile>(
 					owner,
 					pos + guRNG.NextVector() * radius * 0.2f,
-					KT1::Fx::Speed(guRNG.NextVector() * radius * 0.003f),
+					guRNG.NextVector() * radius * 0.003f,
 					sqrtDmg * 4.0f,
-					KT1::Fx::Speed(damage * 0.03f),
+					damage * 0.03f,
 					0.3f + guRNG.NextFloat() * 0.2f,
-					KT1::Fx::Speed(0.8f / (sqrtDmg * 3 + 50 + guRNG.NextFloat() * 90.0f)),
-					KT1::Fx::Steps(1)
+					0.8f / (sqrtDmg * 3 + 50 + guRNG.NextFloat() * 90.0f),
+					1
 				);
 			}
 		}
@@ -663,11 +663,11 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CExploSpikeProjectile>(
 					owner,
 					pos + explSpeed,
-					KT1::Fx::Speed(explSpeed * (0.9f + guRNG.NextFloat() * 0.4f)),
+					explSpeed * (0.9f + guRNG.NextFloat() * 0.4f),
 					radius * 0.1f,
 					radius * 0.1f,
 					0.6f,
-					KT1::Fx::Speed(0.8f / (8.0f + sqrtDmg))
+					0.8f / (8.0f + sqrtDmg)
 				);
 			}
 		}
@@ -688,16 +688,16 @@ bool CStdExplosionGenerator::Explosion(
 				circleGrowth = (8.0f + damage * 2.5f) / (9.0f + sqrtDmg * 0.7f) * 0.55f;
 			}
 
-			projMemPool.alloc<CStandardGroundFlash>(pos, circleAlpha, flashAlpha, flashSize, KT1::Fx::Speed(circleGrowth), KT1::Fx::Steps(ttl));
+			projMemPool.alloc<CStandardGroundFlash>(pos, circleAlpha, flashAlpha, flashSize, circleGrowth, ttl);
 		}
 	}
 
 	if (radius > 40.0f && damage > 12.0f) {
 		CSpherePartProjectile::CreateSphere(
 			owner,
-			KT1::Fx::LifeSteps(5 + int(sqrtDmg * 0.7f)),
+			5.0f + int(sqrtDmg * 0.7f),
 			std::min(0.7f, damage * 0.02f),
-			KT1::Fx::Speed((8.0f + damage * 2.5f) / (9.0f + sqrtDmg * 0.7f) * 0.5f),
+			(8.0f + damage * 2.5f) / (9.0f + sqrtDmg * 0.7f) * 0.5f,
 			pos
 		);
 	}
