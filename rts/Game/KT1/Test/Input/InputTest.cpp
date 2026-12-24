@@ -1589,3 +1589,11 @@ KT1_CASE("INPUT-AT-PRESS", "an armed order goes out as the left button goes down
 	}
 	KT1_CHECK(!GivesAtPress(true, true, true, -5) && !GivesAtPress(true, true, false, -5) && !GivesAtPress(true, true, false, FERRY));
 }
+
+KT1_CASE("INPUT-SOFTSTOP-KINDS", "OR3a: soft stop clears a missile unit's orders, reduces a producer's or upgrading structure's queue, stops the rest") {
+	KT1_CHECK(SoftStopOf(true, false, false) == Soft::ClearOrders);   // a launcher, or a commander with a silo
+	KT1_CHECK(SoftStopOf(true, true, true) == Soft::ClearOrders);
+	KT1_CHECK(SoftStopOf(false, true, false) == Soft::ReduceQueue);   // a factory
+	KT1_CHECK(SoftStopOf(false, false, true) == Soft::ReduceQueue);   // an upgrading extractor or radar
+	KT1_CHECK(SoftStopOf(false, false, false) == Soft::Stop);
+}
