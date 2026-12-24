@@ -1441,6 +1441,9 @@ bool CSupComGroundMoveType::DirectLineClear()
 
 	if (len > DIRECT_MAX_DIST)
 		return false;
+	// it has planned round who stands on this line (ReplanRoundStander)
+	if (LineHeld(owner->pos, goalPos))
+		return false;
 
 	const MoveDef* md = owner->moveDef;
 	const int thread = ThreadPool::GetThreadNum();
@@ -5453,7 +5456,8 @@ void CSupComGroundMoveType::ReplanRoundStander()
 		return;
 	if (progressState != Active || pathID == 0 || scYielding || owner->moveDef == nullptr || owner->GetTransporter() != nullptr)
 		return;
-	if (FollowingLeader() || useRawMovement || GetDirectSteer() || scDetourSide != 0 || coveredGoal != COVERED_NONE)
+	// driving straight at its goal too: it drove up to who stood there and pushed them before it planned again (MO3a, L21941)
+	if (FollowingLeader() || useRawMovement || scDetourSide != 0 || coveredGoal != COVERED_NONE)
 		return;
 
 	const float fp = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE;
@@ -5512,6 +5516,7 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	// the point steered at is chosen again: the line to it leads through them
 	smoothFrame = -1;
 	smoothPathID = 0;
+	directCheckFrame = -1;
 	ReRequestPath(true);
 }
 
