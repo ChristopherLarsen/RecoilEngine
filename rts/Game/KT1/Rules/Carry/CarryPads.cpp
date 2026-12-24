@@ -10,6 +10,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
@@ -44,7 +45,12 @@ constexpr float GOAL_SHARE = 0.5f;              // DESIGN (the move goal's radiu
 
 float Sq(float x) { return x * x; }
 float Dist2(const CUnit& a, const CUnit& b) { return Sq(a.pos.x - b.pos.x) + Sq(a.pos.z - b.pos.z); }
-bool Neutral(int32_t id) { return id == CMD_STOP || id == CMD_REMOVE || id == CMD_FIRE_STATE || id == CMD_MOVE_STATE || id == CMD_REPEAT; }
+// no order to fly somewhere: it goes through on a pad too, and the aircraft stays there. PARITY: lua/selfdestruct.lua:13-20 and the fire
+// state are no commands of the original: they reach a unit whatever it is doing
+bool Neutral(int32_t id) {
+	return id == CMD_STOP || id == CMD_REMOVE || id == CMD_FIRE_STATE || id == CMD_MOVE_STATE || id == CMD_REPEAT || id == CMD_SELFD
+		|| id == Core::Orders::CUSTOM_FIRE_STATE;
+}
 } // namespace
 
 float Carry::Size(int32_t a) const {
