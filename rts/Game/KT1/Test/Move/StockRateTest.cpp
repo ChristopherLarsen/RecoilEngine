@@ -49,6 +49,8 @@ KT1_CASE("MOVE-STOCK-RATE-30", "at 30 steps a second each rule is the stock one,
 		KT1_CHECK(SR::TrimTurn(0.02f, v, 0.02f, 0.01f, AT) == 0.02f);
 	}
 	KT1_CHECK(SR::NoiseGain(0.9f, AT) == 1.0f);
+	for (const float scale : {0.0f, 0.7f, 1.0f, 3.3f})
+		for (const float mass : {1.0f, 37.7f, 54000.0f}) KT1_CHECK(SR::Friction(scale, 0.1f, mass, AT) == scale * (0.1f * mass));
 	for (float pen = -20.0f; pen < 50.0f; pen += 0.37f) {
 		const SR::Separation s = SR::Separate(pen, AT);
 		const float stock = std::max(pen, 1.0f);
@@ -79,10 +81,28 @@ KT1_RATE_CASE("MOVE-STOCK-SKID", "a skid slides as far and as long, and an impac
 	float left = 1;
 	for (int32_t n = 0; n < sps; ++n) left *= PerStep::Keep(1.0f - 0.1f * 0.9f, sps);
 	KT1_CHECK(Close(left, std::pow(0.91f, 30.0f), 0.0001f));   // KT1 lint: allow frame-literal the stock second
-	// friction, a share of the speed, is the same a second too
-	left = 1;
-	for (int32_t n = 0; n < sps; ++n) left -= left * SR::Follow(0.1f, sps);
-	KT1_CHECK(Close(left, std::pow(0.9f, 30.0f), 0.0001f));    // KT1 lint: allow frame-literal the stock second
+}
+
+KT1_RATE_CASE("MOVE-STOCK-FRICTION", "a wreck, a landed aircraft and a skidding unit lose as much speed to the ground in the same time at both rates") {
+	const int32_t sps = testCase.StepsPerSecond();
+	// as GetDragAccelerationVec: the friction force on the speed, by the mass, never more than the speed
+	const auto slide = [](float speed, float seconds, float scale, float coeff, int32_t rate) {
+		float v = speed / rate, way = 0;
+		for (int32_t n = Steps(seconds, rate); n > 0; --n) {
+			v -= std::min(v, v * SR::Friction(scale, coeff, 540.0f, rate) / 540.0f);
+			way += v;
+		}
+		return Slide{way, v * rate};   // the way, and the speed left in elmos a second
+	};
+	for (const float scale : {0.0f, 0.5f, 1.0f, 2.0f})
+		for (const float coeff : {0.01f, 0.1f, 0.3f})   // a unit's default, a feature and a landed aircraft, a hard brake
+			for (const float seconds : {0.1f, 0.5f, 2.0f}) {
+				const Slide s = slide(90.0f, seconds, scale, coeff, sps), stock = slide(90.0f, seconds, scale, coeff, AT);
+				KT1_CHECK(Close(s.seconds, stock.seconds, 0.01f));
+				KT1_CHECK(Close(s.way, stock.way, 90.0f / AT));   // the longer step's own error: under a 30th of a second of the first speed
+			}
+	KT1_CHECK(slide(90.0f, 0.1f, 1.0f, 1.0f, sps).seconds == 0.0f);   // a full share stops it in a step
+	KT1_CHECK(slide(90.0f, 0.1f, 2.0f, 1.5f, sps).seconds == 0.0f);   // and more than that never turns it round
 }
 
 KT1_RATE_CASE("MOVE-STOCK-SPIN", "a thrown unit's spin is the same at both rates: it counts in 30ths of a second") {

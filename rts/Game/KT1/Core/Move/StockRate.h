@@ -32,6 +32,11 @@ constexpr float Follow(float share, int32_t stepsPerSecond) {
 	return stepsPerSecond == PerStep::SET_AT ? share : 1.0f - PerStep::Keep(1.0f - share, stepsPerSecond);
 }
 
+// ground friction as a force: what the speed is multiplied by. scale * coeff is the share of the speed lost in a 30th
+constexpr float Friction(float scale, float coeff, float mass, int32_t stepsPerSecond) {
+	return stepsPerSecond == PerStep::SET_AT ? scale * (coeff * mass) : Follow(std::min(scale * coeff, 1.0f), stepsPerSecond) * mass;
+}
+
 // x = x * keep + noise, a new draw each step: what the noise is multiplied by, so that x wanders as far at any rate
 inline float NoiseGain(float keep, int32_t stepsPerSecond) {
 	if (stepsPerSecond == PerStep::SET_AT) return 1.0f;

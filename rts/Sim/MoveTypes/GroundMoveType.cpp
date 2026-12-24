@@ -513,7 +513,7 @@ static float3 CalcSpeedVectorExclGravity(const CUnit* owner, const CGroundMoveTy
 		if (vel > effectiveMaxSpeed) {
 			// Once a unit is travelling faster than their maximum speed, their engine power is no longer sufficient to counteract
 			// the drag from air and rolling resistance. So reduce their velocity by these forces until a return to maximum speed.
-			float rollingResistanceCoeff = StockRate::Follow(owner->unitDef->rollingResistanceCoefficient, GAME_SPEED);
+			float rollingResistanceCoeff = owner->unitDef->rollingResistanceCoefficient;
 			vel = std::max(effectiveMaxSpeed,
 				(owner->speed +
 				owner->GetDragAccelerationVec(
@@ -1784,7 +1784,7 @@ void CGroundMoveType::UpdateSkid()
 			mapInfo->atmosphere.fluidDensity,
 			mapInfo->water.fluidDensity,
 			owner->unitDef->atmosphericDragCoefficient,
-			StockRate::Follow(owner->unitDef->groundFrictionCoefficient, GAME_SPEED)
+			owner->unitDef->groundFrictionCoefficient
 		)
 	);
 
@@ -1922,7 +1922,7 @@ void CGroundMoveType::UpdateControlledDrop()
 			mapInfo->atmosphere.fluidDensity,
 			mapInfo->water.fluidDensity,
 			owner->unitDef->atmosphericDragCoefficient,
-			StockRate::Follow(owner->unitDef->groundFrictionCoefficient * 10, GAME_SPEED)
+			owner->unitDef->groundFrictionCoefficient * 10
 		)
 	);
 	const auto step = KT1::Core::Carry::CargoDrop(pos.y, spd.y, GetGroundHeight(pos + spd));
