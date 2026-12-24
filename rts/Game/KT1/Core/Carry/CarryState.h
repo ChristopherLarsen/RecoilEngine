@@ -180,6 +180,10 @@ struct DropStep {
 	float dy;
 	bool landed;
 };
+// The drag of a unit slower than 0.5 a second takes away all its speed (SolidObject GetDragAccelerationVec), so a unit let go
+// by a transport that hangs still never began to fall: it stayed under it, its orders with it (L22072). A fall is never
+// slower than one step's pull. DESIGN: pull is that step's gravity, at most 0
+inline float FallSpeed(float afterDrag, float pull) { return afterDrag < pull ? afterDrag : pull; }
 inline DropStep CargoDrop(float y, float vy, float groundAtDestination) {
 	const bool landed = y + vy <= groundAtDestination;
 	return {landed ? groundAtDestination - y : vy, landed};
