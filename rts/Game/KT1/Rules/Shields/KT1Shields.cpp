@@ -737,49 +737,15 @@ public:
 		}
 		return 0;
 	}
-	// MOV-014: the first enemy bubble surface the falling unit's step (prev to pos) crosses takes the same
-	// share; the surface point and its outward normal are returned for the bounce. Inside is not a crossing:
-	// that strike is NativeCrashHit's
+	// MOV-014: the first bubble surface, of any side, the falling unit's step (prev to pos) crosses takes the same share; the surface point and
+	// its outward normal are returned for the bounce. Inside is not a crossing: that strike is NativeCrashHit's
 	float NativeCrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 		if (!(damage > 0)) return 0;   // nothing left to transfer: no hit on the shield (Absorb would still reset its regen)
-		float dir[3];
-		for (int i = 0; i < 3; ++i) dir[i] = pos[i] - prev[i];
-		const float a = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-		if (!(a > 0)) return 0;
-		int32_t best = NONE;
-		float bestT = 2.0f, bestSurface[3] = {}, bestCentre[3] = {}, bestRadius = 0;
-		for (size_t si = 0; si < state.shields.size(); ++si) {
-			const SH::Shield& s = state.shields[si];
-			const SH::ShieldDef& d = state.defs[s.def];
-			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
-			float c[3];
-			if (!SH::Centre(state, s, world, c)) continue;
-			float f[3];
-			for (int i = 0; i < 3; ++i) f[i] = prev[i] - c[i];
-			const float cc = f[0] * f[0] + f[1] * f[1] + f[2] * f[2] - d.radius * d.radius;
-			if (!(cc > 0)) continue;   // already inside: the inside strike, not a crossing
-			const float b = 2.0f * (f[0] * dir[0] + f[1] * dir[1] + f[2] * dir[2]);
-			const float disc = b * b - 4.0f * a * cc;
-			if (disc < 0) continue;
-			const float t = (-b - std::sqrt(disc)) / (2.0f * a);   // the entry t of |prev + t dir - centre| = radius
-			if (!(t >= 0 && t <= 1) || t >= bestT) continue;
-			best = static_cast<int32_t>(si);
-			bestT = t;
-			bestRadius = d.radius;
-			for (int i = 0; i < 3; ++i) {
-				bestCentre[i] = c[i];
-				bestSurface[i] = prev[i] + t * dir[i];
-			}
-		}
-		if (best == NONE) return 0;
-		const SH::Shield& s = state.shields[best];
-		const SH::ShieldDef& d = state.defs[s.def];
-		for (int i = 0; i < 3; ++i) {
-			surface[i] = bestSurface[i];
-			normal[i] = (bestSurface[i] - bestCentre[i]) / bestRadius;
-		}
-		const float take = SH::CrashShieldTake(damage, d.max);   // DS-000022: 20% of max, as FAF
-		if (take > 0) SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world, surface);
+		const int32_t struck = SH::CrashCrossing(state, unit, prev, pos, world, surface, normal);
+		const SH::Shield* s = struck != NONE ? state.Find(struck) : nullptr;
+		if (s == nullptr) return 0;
+		const float take = SH::CrashShieldTake(damage, state.defs[s->def].max);   // DS-000022: 20% of max, as FAF
+		if (take > 0) SH::Hit(state, struck, take, "", false, unit, gs->frameNum, world, surface);
 		return take;
 	}
 	// CMB-009 v4 R9: the nearest up bubble on the beam segment takes the pulse; the stop distance, or -1

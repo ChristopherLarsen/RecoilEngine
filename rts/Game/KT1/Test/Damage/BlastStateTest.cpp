@@ -424,6 +424,30 @@ KT1_CASE("CRASH-BOUNCE", "a falling plane crossing an enemy bubble bounces once 
 	KT1_CHECK_EQ(f.state.lastBlast.damage, 6.0f);
 }
 
+KT1_CASE("CRASH-BOUNCE-TRANSPORT", "a falling transport strikes a bubble once and falls on without a bounce; the gunship that can carry bounces (projectiles/ShieldCollider/ShieldCollider_script.lua:103-146)") {
+	for (const bool gunship : {false, true}) {
+		Fixture f(30);
+		BlastDefSource src; src.code = gunship ? "T2-AIR-GUN-A" : "T1-AIR-TRANS-A"; src.transport = src.canFly = true;
+		KT1_CHECK_EQ(MakeBlastDef(src, f.config, f.armour).bounces, gunship);
+		f.blasts.units[PLANE].bounces = gunship;
+		f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+		f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 10; f.world.shield = 4;
+		f.world.units[1].pos[1] = 25;
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK_EQ(f.world.bounces, gunship ? 1 : 0);
+		KT1_CHECK_EQ(f.world.crosses, gunship ? 0 : 1);
+		f.world.units[1].pos[1] = 50;
+		RunBlasts(f.state, f.Cx(), 12, f.world);
+		f.world.units[1].pos[1] = 25;
+		RunBlasts(f.state, f.Cx(), 13, f.world);
+		KT1_CHECK_EQ(f.world.bounces + f.world.crosses, 1);                       // one strike a fall
+		f.world.units[1].pos[1] = 0; f.world.ground = -5;
+		RunBlasts(f.state, f.Cx(), 40, f.world);
+		KT1_CHECK_EQ(f.state.lastBlast.damage, 6.0f);                             // the ground takes the rest
+	}
+}
+
 KT1_CASE("CRASH-BOUNCE-GIANT", "a giant aircraft is exempt from the bounce (MOV-014): with no shield up its blast is the full worked-out one") {
 	Fixture f(30);
 	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;

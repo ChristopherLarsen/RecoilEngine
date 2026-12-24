@@ -40,6 +40,7 @@ struct BlastDef {
 	bool fall = false;             // the move type has a fall of its own (supcom_air_fall_gravity above 0)
 	bool shield = false;           // the def has a shield weapon
 	bool hasAlso = false;          // a giant structure's second zone
+	bool bounces = true;           // PARITY: ShieldCollider_script.lua:103-119: a giant or a transport strikes a bubble and falls on
 	bool passesBubbles = false;    // PARITY: a DeathNukeWeapon (XAB1401, XSB2401): bubbles neither take nor stop its damage
 	BlastKind kind = BlastKind::Death;
 	BlastZone zone, also;
@@ -62,6 +63,7 @@ struct BlastDefSource {
 	bool canFly = false;
 	bool aircraft = false;         // customParams.eco_mode is "aircraft"
 	bool shield = false;
+	bool transport = false;        // an aircraft that carries others
 	float fallGravity = 0;         // customParams.supcom_air_fall_gravity
 	float mass = 0;
 	float deathBeat = -1;          // customParams.spc_death_beat (seconds)

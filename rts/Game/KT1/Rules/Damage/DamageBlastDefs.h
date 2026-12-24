@@ -123,6 +123,7 @@ inline BlastDefSource BlastSource(const UnitDef& ud, const std::string* code) {
 	s.tier = (hasTier && tier == std::floor(tier)) ? static_cast<int32_t>(tier) : NONE;   // tonumber(...) == GIANT_TIER
 	s.mobile = ud.canmove;
 	s.canFly = ud.canfly;
+	s.transport = ud.canfly && ud.transportCapacity > 0;
 	s.aircraft = mode != nullptr && *mode == "aircraft";
 	s.shield = ud.shieldWeaponDef != nullptr;
 	s.fallGravity = Number(cp, "supcom_air_fall_gravity", 0);

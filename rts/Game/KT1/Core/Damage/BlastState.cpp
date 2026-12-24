@@ -238,6 +238,8 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 	d.delayS = src.deathDelay;
 	d.forward = src.deathForward;
 	d.builtFrom = src.deathBuiltFrom;
+	// PARITY: ShieldCollider_script.lua:103: EXPERIMENTAL + TRANSPORTATION - uea0203, the gunship that can carry (a giant's fall is GiantStep's)
+	d.bounces = !src.transport || src.code == "T2-AIR-GUN-A";
 	const float mu = c.elmos_per_mu;
 	if (src.command) { d.air = d.air && !d.crash; return d; }
 	const bool giant = src.tier == c.giant_tier;
@@ -484,7 +486,8 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 			AirFallState& a = s.airFall[slot];
 			if (!a.bounced && e != nullptr && e->present) {                       // MOV-014: crossing a bubble surface bounces it, once
 				const float remaining = std::max(0.0f, e->zone.damage - a.shielded);   // capped by the crash damage left
-				const float take = world.CrashBounce(u, a.prevPos, p, remaining, cx.params.crashBounceRetain);
+				const float take = e->bounces ? world.CrashBounce(u, a.prevPos, p, remaining, cx.params.crashBounceRetain)
+					: world.CrashCross(u, a.prevPos, p, remaining);
 				if (take > 0) {
 					a.bounced = true;
 					a.shielded += take;
