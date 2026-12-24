@@ -148,6 +148,20 @@ KT1_CASE("MOV-003-J-BRAKE", "MOV-003 R2: a brake of 2.0 stops top speed 2.0 in 1
 	KT1_CHECK_EQ(BrakeAllow(0.0f, 2.0f, 0.0f), 0.0f);
 }
 
+KT1_CASE("MOVE-STANDS-FAST", "MO3a: a unit its script or its task holds takes no push; one that only works does (faf-re Sim.cpp:26805, 26823-26830)") {
+	KT1_CHECK(StandsFast(true, false));      // a gun that unpacks and locks its motion
+	KT1_CHECK(StandsFast(false, true));      // a commander's upgrade, a teleport
+	KT1_CHECK(!StandsFast(false, false));    // an engineer that builds, a tank that shoots
+}
+
+KT1_CASE("MOVE-SHIPS-PASS", "MO3a (Sim.cpp:26673): contact of two ships under way moves neither; a standing ship and any other pair keep their rule") {
+	KT1_CHECK(ShipsPass(true, true, true));
+	KT1_CHECK(!ShipsPass(true, true, false));    // the other one stands: an obstacle
+	KT1_CHECK(!ShipsPass(true, false, true));    // a hover unit
+	KT1_CHECK(!ShipsPass(false, true, true));
+	KT1_CHECK(!ShipsPass(false, false, true));   // two tanks push each other
+}
+
 KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units are pushed apart; an idle unit still holds against a mover") {
 	// before the fix an idle unit always held: both idle and overlapping, neither took a push (0.605 elmos apart for 10 s in KT1)
 	KT1_CHECK(!HoldsInPair(true, true, true, true));

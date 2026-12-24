@@ -465,3 +465,9 @@ KT1_CASE("ABIL-KEPT-BUFFS", "a keepBuffs upgrade's buffs outlast its removal, a 
 	in(t);
 	KT1_CHECK(in.Ok() && r.AtEnd() && t.sets[0][1].keepBuffs && t.units[4].kept == u.kept && u.kept[1] == 2);
 }
+
+KT1_CASE("ABIL-HOLDS-STILL", "MO3a: a commander at an upgrade or its removal stands fast, any unit at a teleport does, a support commander at an upgrade does not") {
+	KT1_CHECK(HoldsStill(Task::Install, true) && HoldsStill(Task::Remove, true) && HoldsStill(Task::Teleport, true));
+	KT1_CHECK(!HoldsStill(Task::Install, false) && !HoldsStill(Task::Remove, false));
+	KT1_CHECK(HoldsStill(Task::Teleport, false));
+}

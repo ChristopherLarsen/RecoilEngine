@@ -429,6 +429,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		Note("teleport_start", {me, u->pos.x, u->pos.z, t.x, t.z, t.time});
 	}
 	s.task = t;
+	u->kt1TaskHold = AB::HoldsStill(kind, !s.other);
 	// port 23-001: the task's start one-shot and lane (an install or removal is an enhancement)
 	if (kind == AB::Task::Teleport) {
 		Cues::Raise("teleport_start", id);
@@ -454,6 +455,7 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s, const char* reason) {
 		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
 	}
 	if (CUnit* u = Doors::Unit(id)) {
+		u->kt1TaskHold = false;
 		Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 		if (static_cast<AB::Task>(t.kind) == AB::Task::Install) Doors::Param(*u, "cmd_upgrade_progress", 0);
 	}
@@ -545,6 +547,7 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
 	}
 	s.task.reset();
+	u->kt1TaskHold = false;
 	Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 }
 

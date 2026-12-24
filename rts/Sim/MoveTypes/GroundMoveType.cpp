@@ -3310,6 +3310,10 @@ void CGroundMoveType::HandleUnitCollisions(
 		pushCollidee = pushCollidee && (alliedCollision || allowPEU || !collidee->blockEnemyPushing);
 		pushCollider = pushCollider && (!collider->beingBuilt && !collider->UsingScriptMoveType() && !collider->moveType->IsPushResistant());
 		pushCollidee = pushCollidee && (!collidee->beingBuilt && !collidee->UsingScriptMoveType() && !collidee->moveType->IsPushResistant());
+		// MO3a, PARITY:faf-re Sim.cpp:26805, 26823-26830: a unit in state Immobile takes no push (a weapon that unpacks and locks its
+		// motion, legs coming out, a commander's upgrade, a teleport). Any other unit at work is shoved by its share of the weight
+		pushCollider = pushCollider && !KT1::Core::Move::StandsFast(collider->kt1MotionLock, collider->kt1TaskHold);
+		pushCollidee = pushCollidee && !KT1::Core::Move::StandsFast(collidee->kt1MotionLock, collidee->kt1TaskHold);
 		// supcom: SupComGoRound (an idle unit is not displaced by a mover). F1 crowding: two idle units that overlap are pushed apart
 		// as ordinary units (KT1::Core::Move::HoldsInPair). Switch SupComIdleSeparate, default 1 (0 = the old rule)
 		static const SupComSimSwitch::Switch idleSeparate{"SupComIdleSeparate", true};
@@ -3334,10 +3338,15 @@ void CGroundMoveType::HandleUnitCollisions(
 			pushCollider = pushCollider && allowed(collider, collidee);
 			pushCollidee = pushCollidee && allowed(collidee, collider);
 		}
-		// MOV-PAR M-12 (parity plan 3): ships never push ships: the collision is met as an obstacle, with a repath (mod option
-		// SupComShipsHold, default 1)
+		// MOV-PAR M-12 (parity plan 3): ships never push ships. Two under way are left to their steering: met as an obstacle, the
+		// one would be shoved off the other (MO3a, KT1::Core::Move::ShipsPass). A standing one is met as an obstacle, with a repath
+		// (mod option SupComShipsHold, default 1)
 		static const SupComSimSwitch::Switch shipsHold{"SupComShipsHold", true};
-		if (shipsHold && colliderMD->speedModClass == MoveDef::Ship && collidee->moveDef != nullptr && collidee->moveDef->speedModClass == MoveDef::Ship) {
+		const bool ship = (colliderMD->speedModClass == MoveDef::Ship);
+		const bool otherShip = (collideeMobile && collideeMD->speedModClass == MoveDef::Ship);
+		if (shipsHold && ship && otherShip) {
+			if (KT1::Core::Move::ShipsPass(ship, otherShip, collidee->IsMoving() || collidee->moveType->progressState == AMoveType::Active))
+				continue;
 			pushCollider = false;
 			pushCollidee = false;
 		}
