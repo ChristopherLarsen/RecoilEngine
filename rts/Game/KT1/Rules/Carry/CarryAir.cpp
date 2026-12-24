@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Projectiles/HitBox.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
