@@ -662,7 +662,7 @@ private:
 		const int team = M::MyTeam();
 		glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT | GL_LIGHTING_BIT);
 		glEnable(GL_DEPTH_TEST);
-		glDepthFunc(GL_LESS);              // PARITY: mesh.fx Depth_Enable_Less writes depth too: a copy's far side does not add up
+		glDepthFunc(GL_LESS);              // PARITY: mesh.fx Depth_Enable_Less writes depth too
 		glDepthMask(GL_TRUE);
 		glDisable(GL_TEXTURE_2D);
 		glEnable(GL_CULL_FACE);
