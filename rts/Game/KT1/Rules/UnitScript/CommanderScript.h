@@ -87,9 +87,8 @@ private:
 	void PollAims();
 	void TurnGuns(float pitch, float rate);
 	bool Param(const char* name) const;
-	bool Submerged() const;
 	bool Working() const;
-	bool Locked() const;                     // under water, the special shot ordered, arriving
+	bool Locked() const;                     // the special shot ordered, arriving
 	ShotInput ReadShot() const;
 
 	const Definition* definition = nullptr;

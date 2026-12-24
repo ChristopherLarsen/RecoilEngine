@@ -277,7 +277,7 @@ private:
 	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire(const WeaponDef& w) const;
 	bool SpecialShot(const WeaponDef& w) const { return definition->commandUnit && w.manual; }   // DS-000074
-	KT1::Core::UnitAnim::AraCommander::ShotInput ReadShot() const;
+	KT1::Core::UnitAnim::AraCommander::ShotInput ReadShot(int weapon) const;
 	bool CommandWorking() const;      // 13-096
 	bool PartsRun() const;            // Core/UnitAnim/Misc.h PartsRun: the moving parts run
 	// UnitScriptWork.cpp

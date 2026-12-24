@@ -530,6 +530,11 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 }
 
 
+bool CWeapon::Kt1GunUnderWater() const
+{
+	return KT1::Core::Projectiles::GunUnderWater(weaponMuzzlePos.y, owner->pos.y, weaponDef->kt1WaterGunHeight);
+}
+
 bool CWeapon::Kt1SwitchedOff() const
 {
 	// V19 PARITY:lua UAA0310_script.lua:54-64, XEA0002_script.lua:41-44: the beam goes off at death; ours is not dead while it falls
@@ -593,7 +598,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 	// muzzle is underwater but we cannot fire underwater
 	// KT1 hook: the muzzle itself, as in the original (UnitWeapon.cpp:3099-3110, 2803-2816), not the point it aims from: a commander
 	// in shallow water aims from low on its body and never fired (PROBE-MOVE2-WET-GUNS-COMMANDER-05)
-	if (!weaponDef->fireSubmersed && KT1::Core::Projectiles::GunUnderWater(weaponMuzzlePos.y, owner->pos.y, weaponDef->kt1WaterGunHeight))
+	if (!weaponDef->fireSubmersed && Kt1GunUnderWater())
 		return false;
 
 	// sanity check to force new aim
@@ -1440,7 +1445,7 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		// if we are underwater but target is *not* in water, fireSubmersed gets checked
 		// KT1 hook: MO7b, a gun stated to stand above the water is not under it, however low the model is
 		if (owner->IsUnderWater() && TargetInWater(tgtPos, trg)
-			&& !(weaponDef->kt1WaterGunHeight > 0.0f && !KT1::Core::Projectiles::GunUnderWater(weaponMuzzlePos.y, owner->pos.y, weaponDef->kt1WaterGunHeight)))
+			&& !(weaponDef->kt1WaterGunHeight > 0.0f && !Kt1GunUnderWater()))
 			return false;
 	}
 
