@@ -46,8 +46,6 @@ constexpr unsigned PARAM_X = 0;                          // DESIGN: a build orde
 constexpr unsigned PARAM_Y = 1;                          // DESIGN
 constexpr unsigned PARAM_Z = 2;                          // DESIGN
 constexpr unsigned PARAM_FACING = 3;                     // DESIGN
-constexpr float GIVEUP_S = 54.0f;                        // PARITY G0-BLDOCC v1 [occupied].enemy_unit_giveup_ticks 540, ten a second; faf-re
-                                                         // CUnitMobileBuildTask.cpp:611-629 whoever holds the site
 constexpr int RECLAIM_TRIES = 20;                        // DESIGN: reclaim orders for one prop before it is just removed
 constexpr unsigned BUILD_PARAMS = 3;                     // DESIGN: a build order with a position (the Lua's params[3])
 // the Lua stack offsets of a call-in's arguments from the first one

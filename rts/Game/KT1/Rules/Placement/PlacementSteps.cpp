@@ -549,7 +549,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		if (!Check::MayWrite()) return false;
 		if (taken == nullptr) {
 			LOG("[PLACE] %s site waits for %d unit(s) of other armies, %d own", DefName(def), static_cast<int>(c.b.others.size()), c.b.own);
-		} else if (gs->frameNum - since >= static_cast<int>(GIVEUP_S * GAME_SPEED)) {
+		} else if (P::GivesUp(gs->frameNum, since, static_cast<int>(P::GIVEUP_S * GAME_SPEED))) {
 			LOG("[PLACE] %s site given up: a unit stayed on it", DefName(def));
 			placementState.waiting.erase(builder);
 			drop = true;
