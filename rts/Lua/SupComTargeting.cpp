@@ -1097,7 +1097,11 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	const CUnit* t = U(target);
 	if (t == nullptr || Body(t)->unitDef->canfly || u->speed.SqLength() > STILL_SQ || Body(t)->speed.SqLength() > STILL_SQ) return;
 	if (ordered && !KT1::Core::Targeting::DropsOrdered(n0, u->moveDef != nullptr || u->unitDef->canfly)) return;
-	if (!KT1::Core::Targeting::CountMiss(g->misses)) return;
+	if (!KT1::Core::Targeting::CountMiss(g->misses)) {
+		// PARITY:faf-re CAcquireTargetTask.cpp:777-802: up to the limit a miss only moves its aim to another spot of the target
+		if (wp != nullptr && wp->GetCurrentTarget().type == Target_Unit && wp->GetCurrentTarget().unit == t) wp->KT1PickAimSpot();
+		return;
+	}
 	KT1::Core::Targeting::BlacklistAdd(g->black, target);
 	if (ordered) {   // off it until the gun's next look: the weapon keeps the target, for the unit hands it back at once, and holds its fire
 		wp->reloadStatus = std::max(wp->reloadStatus, KT1::Core::Targeting::NextLook(f, owner, wdefs[g->wd].scan));
