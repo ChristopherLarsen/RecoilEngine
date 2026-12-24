@@ -902,6 +902,7 @@ void CMobileCAI::ExecuteGuard(Command& c)
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts(), guardee->lastAttacker->id));
+		kt1PickedTarget = guardee->lastAttacker->id;   // KT1 hook: IN2, the guard's own pick
 
 		StopSlowGuard();
 		SlowUpdate();
@@ -1384,6 +1385,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 				const float kt1Stop = KT1AttackStop(owner, targetUnit, c, tempOrder);
 				SetGoal(tgtErrPos - tgtPosDir * std::max(kt1Stop, CalcTargetRadius(targetUnit, targetUnit->radius, 1.0f)), owner->pos);
 				SetOrderTarget(targetUnit);
+				if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id;   // KT1 hook: IN2, an attack-move's pick is a plain order
 				owner->AttackUnit(targetUnit, !c.IsInternalOrder(), c.GetID() == CMD_MANUALFIRE);
 				kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
@@ -1654,6 +1656,7 @@ void CMobileCAI::FinishCommand()
 		lastUserGoal = owner->pos;
 
 	tempOrder = false;
+	if (!owner->unitDef->canfly) kt1PickedTarget = -1;   // KT1 hook: IN2, only an aircraft attacks its pick again
 	abortedMove = false;   // KT1 hook: AbortNav (03-090) -- the flag belongs to the finished command
 
 	StopSlowGuard();

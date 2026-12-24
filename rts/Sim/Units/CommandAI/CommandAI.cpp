@@ -1631,12 +1631,14 @@ void CCommandAI::KT1RemoveFront()
 bool CCommandAI::KT1OntoGhost(int target)
 {
 	const auto* r = KT1RecordOf(owner, target);
-	if (!KT1::Core::Orders::GhostStands(r) || target == kt1PickedTarget)
+	if (!KT1::Core::Orders::GhostStands(r))
 		return false;
 	bool front = false;
 	for (auto it = commandQue.begin(); it != commandQue.end(); ++it) {
 		Command& c = *it;
 		if (c.GetID() != CMD_ATTACK || c.GetNumParams() != 1 || int(c.GetParam(0)) != target || c.IsInternalOrder())
+			continue;
+		if (it == commandQue.begin() && target == kt1PickedTarget)   // the unit took it by itself: its own order goes on
 			continue;
 		c.SetParam(0, r->x);   // in place: its tag, options and place in the queue stay
 		c.PushParam(CGround::GetHeightAboveWater(r->x, r->z));
