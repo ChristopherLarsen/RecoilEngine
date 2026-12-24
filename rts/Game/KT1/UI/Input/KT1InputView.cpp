@@ -439,7 +439,7 @@ private:
 	// rings, which it never replaces (:528-544, 595).
 	void Combined(const U::Def& d, const U::Spot& p, float alpha, float width, int unit) {
 		auto reach = Input::ReachOf(d.id, unit);
-		if (reach.build <= 0.0f) reach.build = BuildReach(d);
+		reach.build = BuildReach(d);
 		const auto band = I::CombinedRing(filters, Input::RangesOf(d.id), reach, I::ShieldRingRadius(d) > 0.0f);
 		if (band.range <= 0.0f) return;
 		I::RangeRing g{p.x, p.z, band.range, WEAPON * alpha, "mil", d.title, "mil"};
@@ -518,7 +518,7 @@ private:
 			const float bold = I::RangeWidth(width, u == hovered && !picked);
 			Join(picked, u == hovered);
 			Weapons(*d, *p, fade, bold, u);
-			const float reach = d->builder ? BuildReach(*d) : 0.0f;
+			const float reach = BuildReach(*d);
 			const float buildWidth = I::RangeWidth(I::RingWidth(BUILD_WIDTH, zoom.iconAlpha), u == hovered);
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, focus) * fade, buildWidth}, "build", d->title)) ++weapons;
 		}
@@ -530,7 +530,11 @@ private:
 			const auto* d = in(units, u) || !I::OverlayRange(false, seen.beingBuilt) ? nullptr : U::Find(seen.def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
-			if (p) Weapons(*d, *p, other, width, u);
+			if (!p) continue;
+			Weapons(*d, *p, other, width, u);
+			// the build range profile is asked over the units in view like the others (RangeRenderer.cpp:1612-1619)
+			if (const float reach = BuildReach(*d); reach > 0.0f
+				&& Ring(*p, reach, {looks["build"].colour, WEAPON * other, I::RingWidth(BUILD_WIDTH, zoom.iconAlpha)}, "build", d->title)) ++weapons;
 		}
 		if (combined && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
 			if (U::TeamOf(u) != M::MyTeam() && !scope.all && !Truthy("weaponsall")) continue;
@@ -572,7 +576,7 @@ private:
 		placing = true;                    // PARITY (faf-re RangeRenderer.cpp:568-623): every ring it has, each on its own, whatever the filters say
 		Weapons(*d, *p, focus, width);
 		// PARITY:UI2b an engineering station's reach too: the same profiles over the placed structure (faf-re RangeRenderer.cpp:1550-1551)
-		if (const float reach = d->builder ? BuildReach(*d) : 0.0f; reach > 0.0f)
+		if (const float reach = BuildReach(*d); reach > 0.0f)
 			Ring(*p, reach, {looks["build"].colour, focus, I::RingWidth(BUILD_WIDTH, ZoomNow().iconAlpha)}, "build", d->title);
 		Sources(*d, *p, INTEL_BRIGHT * focus, width);
 		placing = false;

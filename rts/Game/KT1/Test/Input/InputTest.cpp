@@ -194,6 +194,14 @@ KT1_CASE("INPUT-RING-COMBINED", "combine: one ring a unit over all its weapons, 
 	commander.Add(176, 5);
 	commander.build = 96;
 	KT1_CHECK(CombinedRing(four, {ring("direct", 176, 5)}, commander, false).range == 96.0f && CombinedRing(four, {ring("direct", 176, 5)}, commander, false).least == 0.0f);
+	CombinedReach launcher;                                 // UEB2108: 256 and 25 inside, and a death weapon
+	launcher.Add(2048, 25);
+	KT1_CHECK(CombinedRing(four, {ring("indirect", 2048, 25)}, launcher, false).least == 200.0f);
+	launcher.filled = true;
+	KT1_CHECK(CombinedRing(four, {ring("indirect", 2048, 25)}, launcher, false).range == 2048.0f && CombinedRing(four, {ring("indirect", 2048, 25)}, launcher, false).least == 0.0f);
+	CombinedReach unarmed;                                  // a death weapon alone is no ring
+	unarmed.filled = true;
+	KT1_CHECK(CombinedRing(all, {}, unarmed, true).range == 0.0f);
 	CombinedReach engineer;
 	engineer.build = 56;
 	KT1_CHECK(CombinedRing(all, {}, engineer, false).range == 56.0f && CombinedRing(four, {}, engineer, false).range == 0.0f);
@@ -924,6 +932,13 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	builder.params.clear();
 	builder.params["spc_assist_range"] = "25";                    // one that works through drones: the range of its help
 	KT1_CHECK_EQ(BuildRingRadius(builder, 64.0f, 16.0f), 200.0f);
+	KT1::Core::HudKit::Def pad;                                    // T1-AIRPAD-A builds nothing: UEB5202_unit.bp:9
+	KT1_CHECK_EQ(BuildRingRadius(pad, 0.0f, 0.0f), 0.0f);
+	pad.params["ring_misc"] = "300";
+	KT1_CHECK_EQ(BuildRingRadius(pad, 0.0f, 0.0f), 2400.0f);
+	pad.builder = pad.canMove = true;                              // a carrier is a factory with a build distance of its own
+	pad.factory = true;
+	KT1_CHECK_EQ(BuildRingRadius(pad, 40.0f, 24.0f), 2400.0f);
 	KT1::Core::HudKit::Def dome;
 	KT1_CHECK_EQ(ShieldRingRadius(dome), 0.0f);
 	dome.params = {{"shd_kind", "bubble"}, {"shd_radius", "13"}};   // UEB4202_unit.bp:51: ShieldSize 26

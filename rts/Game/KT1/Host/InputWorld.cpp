@@ -155,10 +155,8 @@ Core::Input::CombinedReach ReachOf(int id, int unit) {
 		const auto f = d->customParams.find(key);
 		return f == d->customParams.end() ? 0.0f : std::strtof(f->second.c_str(), nullptr);
 	};
-	// map units: the rings of weapons ours does not have
-	for (const std::string role: Core::Input::WEAPON_ROLES) out.Add(number("ring_" + role) * Core::HudKit::ELMOS_PER_MU, number("ring_" + role + "_min"));
-	out.Add(number("ring_all") * Core::HudKit::ELMOS_PER_MU, number("ring_all_min"));
-	out.build = number("ring_misc") * Core::HudKit::ELMOS_PER_MU;
+	out.Add(number("ring_all") * Core::HudKit::ELMOS_PER_MU, number("ring_all_min"));   // map units: a real weapon ours does not have
+	out.filled = number("ring_filled") > 0.0f;
 	out.profile = number("ring_profile") > 0.0f;
 	return out;
 }
