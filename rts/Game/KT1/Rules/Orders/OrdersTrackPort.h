@@ -12,12 +12,14 @@
 #include "Game/KT1/Core/Orders/FootprintProbes.h"
 #include "Game/KT1/Core/Orders/TrackStep.h"
 
+class CUnit;
+
 namespace KT1::Orders {
 
 // what the walk reads of a unit, now; false: no such unit
 bool ReadTrackFacts(Core::Orders::UnitId unit, Core::Orders::TrackFacts& out);
 // the same with its front order already read; nullptr: it has none
-bool ReadTrackFacts(Core::Orders::UnitId unit, const Core::Orders::OrderView* front, Core::Orders::TrackFacts& out);
+void ReadTrackFacts(const CUnit& unit, const Core::Orders::OrderView* front, Core::Orders::TrackFacts& out);
 
 class EngineProbeWorld final : public Core::Orders::ProbeWorld {
 public:
@@ -53,6 +55,7 @@ private:
 	const Core::Orders::State& state;
 	const Core::Orders::ProbeParams& probes;
 	std::span<const Core::Orders::TrackFacts> facts;
+	size_t next = 0;                    // the fact after the last one read: the walk mostly ascends
 	bool write;
 	std::vector<Core::Orders::AheadUnit> ahead;
 	std::vector<Core::Orders::UnitId> scratch;

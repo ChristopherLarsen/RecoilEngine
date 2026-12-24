@@ -62,16 +62,21 @@ void SetParam(CUnit& u, const char* name, float value) {
 } // namespace
 
 bool ReadTrackFacts(CO::UnitId unit, CO::TrackFacts& out) {
-	static std::vector<CO::OrderView> front;            // reused: synced code is one thread
-	Internal::ReadQueue(unit, 1, front);
-	return ReadTrackFacts(unit, front.empty() ? nullptr : &front.front(), out);
-}
-
-bool ReadTrackFacts(CO::UnitId unit, const CO::OrderView* front, CO::TrackFacts& out) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return false;
+	if (const ::Command* front = Internal::FrontOf(*u); front != nullptr) {
+		const CO::OrderView view = Internal::ViewOf(*front);
+		ReadTrackFacts(*u, &view, out);
+	} else {
+		ReadTrackFacts(*u, nullptr, out);
+	}
+	return true;
+}
+
+void ReadTrackFacts(const CUnit& unit, const CO::OrderView* front, CO::TrackFacts& out) {
+	const CUnit* u = &unit;
 	out = CO::TrackFacts{};
-	out.unit = unit;
+	out.unit = u->id;
 	out.defId = u->unitDef->id;
 	out.carried = u->GetTransporter() != nullptr;
 	out.stunned = u->IsStunned() || u->beingBuilt       // Spring.GetUnitIsStunned's first result
@@ -89,7 +94,6 @@ bool ReadTrackFacts(CO::UnitId unit, const CO::OrderView* front, CO::TrackFacts&
 	out.x = u->pos.x;
 	out.z = u->pos.z;
 	out.speed = u->speed.w;
-	return true;
 }
 
 bool EngineProbeWorld::Place(CO::UnitId unit, CO::UnitPlace& out) {
@@ -111,10 +115,15 @@ bool EngineProbeWorld::GroundOpen(int32_t defID, float x, float z) {
 }
 
 bool EngineTrackPort::Read(CO::UnitId unit, CO::TrackFacts& out) {
+	if (next < facts.size() && facts[next].unit == unit) {
+		out = facts[next++];
+		return true;
+	}
 	const auto it = std::lower_bound(facts.begin(), facts.end(), unit,
 		[](const CO::TrackFacts& f, CO::UnitId id) { return f.unit < id; });
 	if (it == facts.end() || it->unit != unit) return false;
 	out = *it;
+	next = static_cast<size_t>(it - facts.begin()) + 1;
 	return true;
 }
 
