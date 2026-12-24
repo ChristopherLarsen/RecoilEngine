@@ -9,6 +9,9 @@
 #include "Rendering/Env/SunLighting.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/IWater.h"
+#include "Rendering/Env/WaterRendering.h"
+#include "Game/KT1/Draw/WorldLooks/UnderwaterTint.h"
+#include "Map/ReadMap.h"
 #include "Rendering/Env/CubeMapHandler.h"
 #include "Rendering/Env/SkyLight.h"
 #include "Rendering/GL/GeometryBuffer.h"
@@ -329,6 +332,14 @@ void CModelDrawerStateGL4::Enable(bool deferredPass, bool alphaPass) const
 
 	float gtThreshold = mix(0.5, 0.1, static_cast<float>(alphaPass));
 	modelShader->SetUniform("alphaCtrl", gtThreshold, 1.0f, 0.0f, 0.0f); // test > 0.1 | 0.5
+
+	if (!deferredPass) { // KT1 hook: underwater tint
+		const bool water = globalRendering->drawWater && readMap != nullptr && readMap->HasVisibleWater();
+		const float3& base = waterRendering->baseColor;
+		const float3& deep = waterRendering->minColor;
+		modelShader->SetUniform("kt1WaterBase", base.x, base.y, base.z, water ? 1.0f / KT1::UnderwaterTint::ABYSS_ELMOS : 0.0f);
+		modelShader->SetUniform("kt1WaterDeep", deep.x, deep.y, deep.z, KT1::UnderwaterTint::FLOOR_SHADE);
+	}
 
 	// end of EnableCommon();
 }
