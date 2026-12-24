@@ -31,6 +31,11 @@ struct Key {
 	static bool Left(int k) { return k == 0x40000050 || k == 276; }
 	static bool Right(int k) { return k == 0x4000004F || k == 275; }
 };
+// where a front end's KeyPress door gives its values: a HUD dialog on top, a text field, Shift, then the call-in's own. The
+// modifiers' table takes no place: HudDriver's Arguments spreads a table, and this one has no list part
+struct Place {
+	static constexpr int TOP = 0, FIELD = 1, SHIFT = 2, KEY = 3, REPEAT = 4, SCAN = 7;   // DESIGN: 5 the key's label, 6 unused
+};
 
 std::string T(const std::string& key, const Args& args = {});
 std::string TE(const std::string& key, const Args& args = {});   // escaped for markup

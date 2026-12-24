@@ -32,6 +32,7 @@ namespace KT1 {
 namespace {
 
 namespace M = HudMatch;
+using Front::Place;
 using Front::Value;
 constexpr char NAME[] = "FrontGame";
 constexpr const char* DOCUMENT = "LuaUI/frontend/ingame.rml";
@@ -124,16 +125,15 @@ private:
 		else if (name == "blur") host->BlurText();
 		return 0;
 	}
-	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
-	// arguments: a HUD dialog on top, a text field, Shift, the key, the modifiers, a repeat
+	bool Shift() const { return ArgBool(Place::SHIFT) || KeyInput::GetKeyModState(KMOD_SHIFT); }
 	bool Key() {
-		if ((!host->DialogOpen() && !menu->Page()) || !ArgNil(0) || !ArgNil(1)) return false;
-		if (ArgBool(5)) return true;   // DESIGN: the arguments' places
-		if (menu->InfoOpen() && InfoKey(static_cast<int>(ArgNumber(3)), static_cast<int>(ArgNumber(8)))) {   // DESIGN: the arguments' places
+		if ((!host->DialogOpen() && !menu->Page()) || !ArgNil(Place::TOP) || !ArgNil(Place::FIELD)) return false;
+		if (ArgBool(Place::REPEAT)) return true;
+		if (menu->InfoOpen() && InfoKey(static_cast<int>(ArgNumber(Place::KEY)), static_cast<int>(ArgNumber(Place::SCAN)))) {
 			menu->ToggleInfo();        // an open dialog keeps every key from the actions: its own key closes it here
 			return true;
 		}
-		return menu->Key(static_cast<int>(ArgNumber(3)), Shift());   // DESIGN: the arguments' places
+		return menu->Key(static_cast<int>(ArgNumber(Place::KEY)), Shift());
 	}
 	static bool InfoKey(int key, int scan) {
 		const Core::HudActions::Mods mods{KeyInput::GetKeyModState(KMOD_CTRL) != 0, KeyInput::GetKeyModState(KMOD_SHIFT) != 0, KeyInput::GetKeyModState(KMOD_ALT) != 0};
