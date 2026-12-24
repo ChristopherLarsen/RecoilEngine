@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/AirMove/TargetLead.h" // KT1 hook: AirMove (MOV-016 R2, aim ahead of a moving target)
 #include "Game/KT1/Core/AirMove/PassThrough.h" // KT1 hook: AirMove (KT1-WRAP-1414 air Patrol)
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
+#include "Game/KT1/Core/AirMove/WingedApproach.h" // KT1 hook: AirMove (MO3, MO8d: it comes to rest on its point)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Game/KT1/Core/AirMove/HeightBlocks.h" // KT1 hook: AirMove (parity row MO8)
@@ -786,8 +787,15 @@ void CSupComAirMoveType::UpdateFlight()
 			passTurn = false;
 		}
 
+		// KT1 hook: MO3, MO8d. On its way to a point, not at a target and not after a leader, it slows onto it (Core/AirMove/WingedApproach.h)
+		const bool settles = !combat && !follows && AttackTarget() == nullptr && !luaAttackGoal && orbitRadius <= 0.0f && (idle || InTravelOrder());
+		if (settles) {
+			passOut = false;
+			passTurn = false;
+		}
+
 		// passes: overshoot the aim point, run straight out to the swing distance, then turn back (never while idle: MOV-PAR M-1)
-		if (passSwing > 0.0f && !idle && !combat) {
+		if (passSwing > 0.0f && !idle && !combat && !settles) {
 			if (passOut) {
 				passOut = (aimDist < ((passRun > 0.0f)? passRun: passSwing) * passFactor);
 				passTurn = !passOut;
@@ -833,7 +841,25 @@ void CSupComAirMoveType::UpdateFlight()
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
 		dir = GetVectorFromHeading(owner->heading);
-		horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-riseRate);
+		if (settles) {
+			const float3 way = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
+			const bool through = !idle && KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue, KT1::Core::Move::Ferrying(owner->id));
+			const auto aim = KT1::Core::AirMove::ApproachPoint(aimDist, topSpeed, dir.dot(way), through, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
+
+			if (aim.straight) {
+				// the nose stays as it is
+				wantedHeading = owner->heading;
+				const float3 want = way * aim.speed;
+				const float3 fly = want + (owner->speed * XZVector - want) * math::exp(-aim.rate);
+				horSpeed = fly.Length2D();
+				dir = (horSpeed > 0.0f)? (fly / horSpeed): ZeroVector;
+			} else {
+				// speeding up keeps its measured rate (MOV-012 R4), slowing down goes at the damping's
+				horSpeed = aim.speed - (aim.speed - horSpeed) * math::exp(-((horSpeed < aim.speed)? riseRate: aim.rate));
+			}
+		} else {
+			horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-riseRate);
+		}
 
 		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
 		if (idleStage >= IDLE_LOWER) {
@@ -873,6 +899,18 @@ void CSupComAirMoveType::UpdateFlight()
 				wantedHeading = GetHeadingFromVector(attackFaceX - pos.x, attackFaceZ - pos.z);
 			else if (goalDist > 1.0f)
 				wantedHeading = GetHeadingFromVector(dir.x, dir.z);
+
+			// KT1 hook: MO8c. Circling, the point runs ahead of it all the time, and it is drawn there as any aircraft is: no faster than
+			// the way left a second, and it swings wide by the way it already has. Turned at once and at its top speed, as ours flew, a
+			// transport went round at twice the speed and well inside its ring (PARITY: CUnitMotion.cpp:3323-3383, 2928-2962, 3548-3550)
+			if (!idle && luaAttackGoal && attackFaceX >= 0.0f) {
+				const auto aim = KT1::Core::AirMove::ApproachPoint(goalDist, topSpeed, 1.0f, false, startTurnDist, kMove, kMoveDamping, targetChaser, GAME_SPEED);
+				const float3 want = dir * aim.speed;
+				const float3 fly = want + (owner->speed * XZVector - want) * math::exp(-aim.rate);
+				horSpeed = fly.Length2D();
+				dir = (horSpeed > 0.0f)? (fly / horSpeed): ZeroVector;
+				reachPoint = false;
+			}
 		}
 	}
 
@@ -1287,6 +1325,15 @@ bool CSupComAirMoveType::InAttackOrder() const
 {
 	const auto& queue = owner->commandAI->commandQue;
 	return (!queue.empty() && queue.front().GetID() == CMD_ATTACK);
+}
+
+bool CSupComAirMoveType::InTravelOrder() const
+{
+	const auto& queue = owner->commandAI->commandQue;
+	if (queue.empty() || InInternalMove())   // an internal move is a break-off's leg
+		return false;
+	const int id = queue.front().GetID();
+	return (id != CMD_ATTACK && id != CMD_GUARD && KT1::Core::Move::TravelOrder(id));
 }
 
 bool CSupComAirMoveType::InInternalMove() const
