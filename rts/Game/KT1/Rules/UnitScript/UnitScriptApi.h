@@ -35,6 +35,7 @@ int LetOut(CUnit& factory, const CUnit& product);
 // MO10: the attach points riders of these size classes (0, 1, 2) take beside those aboard, one after the other, as offsets in the
 // transport's own space; zero: none left, or a model without points
 std::vector<float3> AttachPlaces(const CUnit& transport, std::span<const int> sizes);
+int AttachPoints(const CUnit& transport);   // how many it has
 
 } // namespace KT1::UnitScripts
 

@@ -5,6 +5,7 @@
 
 #include "Game/KT1/Core/Move/CrowdCache.h" // KT1 hook: crowd step cost
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
+#include "Game/KT1/Core/Orders/OneCommand.h" // KT1 hook: MO10
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -6145,6 +6146,7 @@ int LuaSyncedCtrl::GiveOrderToUnitMap(lua_State* L)
 		luaL_error(L, "[%s] recursion not permitted, max depth: %d", __func__, MAX_CMD_RECURSION_DEPTH);
 
 	inGiveOrder++;
+	const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
 	int count = 0;
 	for (CUnit* unit: units) {
 		if (CanControlUnit(L, unit)) {
@@ -6188,6 +6190,7 @@ int LuaSyncedCtrl::GiveOrderToUnitArray(lua_State* L)
 
 	inGiveOrder++;
 
+	const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
 	int count = 0;
 	for (CUnit* unit: units) {
 		if (CanControlUnit(L, unit)) {

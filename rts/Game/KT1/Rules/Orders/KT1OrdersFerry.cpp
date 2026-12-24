@@ -22,6 +22,7 @@
 
 #include "Game/KT1/Core/Orders/FerryEdit.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
+#include "Game/KT1/Core/Orders/OneCommand.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -201,6 +202,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	facts.markerX = mx; facts.markerZ = mz;
 	std::vector<CO::FerryAction> plan;
 	CO::PlanFerry(fr, facts, World(t), f, p, plan);
+	const CO::OneCommand load;   // MO10: the riders it calls in one step are one load
 	for (const CO::FerryAction& act : plan) {
 		switch (act.kind) {
 			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;

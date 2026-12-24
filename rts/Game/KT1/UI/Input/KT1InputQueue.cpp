@@ -1058,12 +1058,14 @@ private:
 		std::map<int, int> aboard;
 		for (const auto& l: HudUnits::Lifts(L, all)) aboard[l.rider] = l.transport;
 		std::vector<int> out;
+		std::map<int, std::vector<int>> loads;   // MO10: the riders of one transport are one command
 		for (const int u: riders) {
 			const auto at = aboard.find(u);
 			if (at == aboard.end()) continue;
-			Input::Give(L, {u}, CMD_LOAD_ONTO, {static_cast<float>(at->second)}, append ? Input::SHIFT : 0);
+			loads[at->second].push_back(u);
 			out.push_back(u);
 		}
+		for (const auto& [transport, group]: loads) Input::Give(L, group, CMD_LOAD_ONTO, {static_cast<float>(transport)}, append ? Input::SHIFT : 0);
 		return out;
 	}
 	void Distribute(bool append) {

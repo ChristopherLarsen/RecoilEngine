@@ -202,6 +202,10 @@ std::vector<float3> AttachPlaces(const CUnit& transport, std::span<const int> si
 	CKT1UnitScript* us = dynamic_cast<CKT1UnitScript*>(transport.script);
 	return us != nullptr ? us->AttachPlaces(sizes) : std::vector<float3>(sizes.size(), ZeroVector);
 }
+int AttachPoints(const CUnit& transport) {
+	const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(transport.script);
+	return us != nullptr ? us->AttachPoints() : 0;
+}
 int LetOut(CUnit& factory, const CUnit& product) {
 	CKT1UnitScript* us = dynamic_cast<CKT1UnitScript*>(factory.script);
 	return us != nullptr ? us->LetOut(product) : 0;

@@ -82,6 +82,7 @@ public:
 	void Killed() override;
 	int QueryTransport(const CUnit* unit) override;   // a free attach point of the rider's size class; 0 without points
 	std::vector<float3> AttachPlaces(std::span<const int> sizes);   // UnitScriptApi.h
+	int AttachPoints() const { return static_cast<int>(definition->attachPoints.size()); }
 	std::vector<int> FreeAttachPieces(std::span<const int> sizes);
 	void BeginTransport(const CUnit*) override { BayDoors(true); }
 	void TransportPickup(const CUnit*) override { BayDoors(false); }

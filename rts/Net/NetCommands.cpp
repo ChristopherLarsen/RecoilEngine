@@ -6,6 +6,7 @@
 #include "Game/Game.h"
 #include "Game/ClientSetup.h"
 #include "Game/KT1/Core/DrawHost/Pan.h"
+#include "Game/KT1/Core/Orders/OneCommand.h"
 #include "Game/KT1/Host/AsyncView.h"
 #include "Game/KT1/Host/MockPlayers.h"
 #include "Game/KT1/Host/Patrol.h"
@@ -940,6 +941,7 @@ void CGame::ClientReadNet()
 						}
 					} else {
 						for (int16_t c = 0; c < commandCount; c++) {
+							const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
 							for (int16_t u = 0; u < unitCount; u++) {
 								selectedUnitsHandler.AINetOrder(unitIDs[u], aiInstID, playerID, commands[c]);
 							}

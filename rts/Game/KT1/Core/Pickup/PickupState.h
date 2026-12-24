@@ -16,7 +16,7 @@
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board; 6: Member.right, front)
 
 // The two boarding phases keep the original travel plan in the saved way field.
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
@@ -37,7 +37,8 @@ struct Member {
 	bool creep = false, moving = false;   // moving: our move order to (mx, mz)
 	float best = 0, mx = 0, mz = 0;
 	bool waits = false;                   // DS-000091: a Shift load: it runs its own earlier orders first
-	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits); }
+	float right = 0, front = 0;           // MO10: its attach point, from the transport's middle
+	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits, right, front); }
 	// a queued load leaves the unit's orders alone; the walk we gave it ourselves is not one of them
 	static bool KeepsOrders(bool queued, bool hasOrders, bool ourWalk) { return queued && hasOrders && !ourWalk; }
 	// its own orders have run: true once, when it may start for the transport
@@ -114,18 +115,34 @@ struct Plan {
 };
 Plan PointFor(float tx, float tz, const std::vector<std::pair<float, float>>& cargo, float walk);
 
-// MO10 (PARITY:faf-re CAiTransportImpl.cpp:701-716, 833-849; CUnitCallTransport.cpp:221-263): each walker waits at the pickup point
-// plus twice its attach point's offset (right, front) from the transport, turned to the pickup facing (fx, fz); from there it is
-// lifted, `board` counted from its own attach point. A point further out than it could board from (a model or data set of another
-// size) gives the pickup point itself.
-std::pair<float, float> WaitPlace(float px, float pz, float fx, float fz, float right, float front, const Kind& kind);
-// where a rider is lifted, the transport at (tx, tz): a walker's attach point, half way out to its place; any other's: the transport
-std::pair<float, float> LiftPlace(float tx, float tz, const Job& job, const Member& m);
+// MO10 (PARITY:faf-re CAiTransportImpl.cpp:700-716, 833-849; CUnitCallTransport.cpp:221-263): the place of an attach point.
+// The rider's attach point (right, front); one further out than it could board from (a model or data set of another size): the middle.
+void SetAttach(Member& m, float right, float front, const Kind& kind);
+struct Facing { float x = 0, z = 1; };
+// the way from the transport to the pickup point, whatever way it faces; `own` when it is right there
+Facing PickupFacing(float tx, float tz, float px, float pz, Facing own);
+// A transport on its way: the rider waits at the pickup point plus twice the offset, turned to the pickup facing; none with a single
+// attach point (the original turns that one to the rider, which moves no place)
+std::pair<float, float> WaitPlace(float px, float pz, Facing pickup, const Member& m, bool onePoint);
+// One that is ready, at (tx, tz) facing `own`: a walker goes to the attach point itself and is lifted there; any other: to the middle
+std::pair<float, float> LiftPlace(float tx, float tz, Facing own, const Member& m);
 // the rider's distance to it
-float BoardDistance(float cx, float cz, float tx, float tz, const Job& job, const Member& m);
+float BoardDistance(float cx, float cz, float tx, float tz, Facing own, const Member& m);
 
-// The riders of one order set themselves to the slots in the order of their mass figure, equal ones the nearest first
-// (CUnitLoadUnits.cpp:74-125, 399, 404-435); those of earlier orders keep theirs, before them.
+// The riders of one command set themselves to the slots in the order of their mass figure, equal ones the nearest first
+// (IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:74-125, 377-399, 404-435); those of earlier commands keep theirs, before them
+// (CAiTransportImpl.cpp:1394-1404), also when both come in the same step of the game.
+struct Batch {
+	int32_t frame = -1;
+	uint32_t command = 0;   // OneCommand::Now(): 0 is an order to one unit, always a batch of its own
+	std::map<int32_t, std::vector<int32_t>> riders;   // by transport
+	std::vector<int32_t>& Of(int32_t transport, int32_t nowFrame, uint32_t nowCommand) {
+		if (nowCommand == 0 || nowCommand != command || nowFrame != frame) riders.clear();
+		frame = nowFrame;
+		command = nowCommand;
+		return riders[transport];
+	}
+};
 struct Weight { float mass = 0, dist2 = 0; };
 template<class F> void HeavyFirst(std::vector<Member>& seq, const std::vector<int32_t>& joined, F weightOf) {
 	const auto isNew = [&joined](const Member& m) { return std::find(joined.begin(), joined.end(), m.unit) != joined.end(); };

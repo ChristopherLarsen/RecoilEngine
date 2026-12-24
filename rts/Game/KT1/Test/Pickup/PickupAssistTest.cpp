@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/OneCommand.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
 #include "Game/KT1/Core/Pickup/FactoryFerry.h"
 #include "Game/KT1/Core/Pickup/LoadOnto.h"
@@ -216,31 +217,38 @@ KT1_CASE("PICKUP-RISE-TOGETHER", "MO10: a transport at the pickup point takes ev
 	KT1_CHECK(p.x == 100 && p.way == Pickup::STAY);      // a lone rider waits where it stands
 }
 
-KT1_CASE("PICKUP-PLACES", "MO10: each walker waits at the pickup point plus twice its attach point's offset, turned to the pickup facing, and is lifted from there (PARITY: faf-re CAiTransportImpl.cpp:701-716, 833-849; CUnitCallTransport.cpp:221-263)") {
+KT1_CASE("PICKUP-PLACES", "MO10: a walker waits at the pickup point plus twice its attach point's offset, turned to the way from the transport to that point; under a ready transport it goes to the attach point itself (PARITY: faf-re CAiTransportImpl.cpp:700-716, 833-849; CUnitCallTransport.cpp:221-263)") {
+	using Place = std::pair<float, float>;
 	const Pickup::Kind t1{3.2f, 200, 64};
-	// facing +z: the engine's right is -x; facing +x: +z
-	KT1_CHECK(Pickup::WaitPlace(100, 50, 0, 1, 8, 6, t1) == std::pair(84.0f, 62.0f));
-	KT1_CHECK(Pickup::WaitPlace(100, 50, 1, 0, 8, 6, t1) == std::pair(112.0f, 66.0f));
-	KT1_CHECK(Pickup::WaitPlace(100, 50, 0, 1, 0, 0, t1) == std::pair(100.0f, 50.0f));    // no attach point left
-	KT1_CHECK(Pickup::WaitPlace(100, 50, 0, 1, 62, 0, t1) == std::pair(100.0f, 50.0f));   // too far out to be lifted from
-	Pickup::Job job;
-	job.px = 100;
-	job.pz = 50;
 	Pickup::Member m;
 	m.way = Pickup::WALK;
-	m.moving = true;
-	m.mx = 84;
-	m.mz = 62;
-	KT1_CHECK(Pickup::LiftPlace(100, 50, job, m) == std::pair(92.0f, 56.0f));
-	const float d = Pickup::BoardDistance(84, 62, 100, 50, job, m);
+	Pickup::SetAttach(m, 8, 6, t1);
+	// facing +z: the engine's right is -x; facing +x: +z
+	const Pickup::Facing z{0, 1}, x{1, 0};
+	KT1_CHECK(Pickup::WaitPlace(100, 50, z, m, false) == Place(84, 62));
+	KT1_CHECK(Pickup::WaitPlace(100, 50, x, m, false) == Place(112, 66));
+	KT1_CHECK(Pickup::WaitPlace(100, 50, x, m, true) == Place(100, 50));       // a single attach point: no offset
+	// the pickup facing is the way to the point, however near that is, and not the transport's own
+	const Pickup::Facing on = Pickup::PickupFacing(99, 50, 100, 50, z);
+	KT1_CHECK(on.x == 1 && on.z == 0);
+	KT1_CHECK(Pickup::WaitPlace(100, 50, on, m, false) == Place(112, 66));
+	const Pickup::Facing there = Pickup::PickupFacing(100, 50, 100, 50, z);
+	KT1_CHECK(there.x == 0 && there.z == 1);
+	// ready, it came in on x and faces z: the attach point is where the transport has it now
+	KT1_CHECK(Pickup::LiftPlace(100, 50, z, m) == Place(92, 56));
+	KT1_CHECK(Pickup::LiftPlace(100, 50, x, m) == Place(106, 58));
+	const float d = Pickup::BoardDistance(84, 62, 100, 50, z, m);
 	KT1_CHECK(d == 10 && t1.Boards(d, true) && !t1.Boards(d, false));
 	m.HandedOver();
-	KT1_CHECK(Pickup::BoardDistance(84, 62, 100, 50, job, m) == 10);    // the same once handed over
+	KT1_CHECK(Pickup::BoardDistance(84, 62, 100, 50, z, m) == 10);             // the same once handed over
 	m.way = Pickup::STAY;
-	KT1_CHECK(Pickup::BoardDistance(103, 54, 100, 50, job, m) == 5);    // one that stays: to the transport
+	KT1_CHECK(Pickup::BoardDistance(103, 54, 100, 50, z, m) == 5);             // one that stays: to the transport
+	m.way = Pickup::WALK;
+	Pickup::SetAttach(m, 62, 0, t1);                                           // too far out to be lifted from: the middle
+	KT1_CHECK(Pickup::WaitPlace(100, 50, z, m, false) == Place(100, 50) && Pickup::LiftPlace(100, 50, z, m) == Place(100, 50));
 }
 
-KT1_CASE("PICKUP-HEAVY-FIRST", "MO10: one order's riders go heaviest first, then nearest; those of earlier orders keep their places before them (PARITY: faf-re CUnitLoadUnits.cpp:74-125, 399)") {
+KT1_CASE("PICKUP-HEAVY-FIRST", "MO10: one command's riders go heaviest first, then nearest; those of earlier commands keep their places before them (PARITY: faf-re CUnitLoadUnits.cpp:74-125, 377-399; CAiTransportImpl.cpp:1394-1404)") {
 	std::vector<Pickup::Member> seq(5);
 	for (int i = 0; i < 5; ++i) seq[i].unit = i;
 	const float mass[] = {12, 1, 42, 115.5f, 42}, dist2[] = {0, 0, 90, 500, 10};
@@ -248,6 +256,37 @@ KT1_CASE("PICKUP-HEAVY-FIRST", "MO10: one order's riders go heaviest first, then
 	std::vector<int32_t> order;
 	for (const Pickup::Member& m : seq) order.push_back(m.unit);
 	KT1_CHECK(order == std::vector<int32_t>({0, 3, 4, 2, 1}));
+}
+
+namespace { constexpr int32_t T = 9, OTHER = 10, FRAME = 300; }   // PICKUP-ONE-COMMAND: transports, step
+KT1_CASE("PICKUP-ONE-COMMAND", "MO10: the riders sorted together are those of one command, not of one game step (PARITY: faf-re IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:377-399)") {
+	Pickup::Batch b;
+	const auto join = [&](int32_t unit, int32_t t = T, int32_t frame = FRAME) {
+		std::vector<int32_t>& riders = b.Of(t, frame, Orders::OneCommand::Now());
+		riders.push_back(unit);
+		return riders;
+	};
+	using Riders = std::vector<int32_t>;
+	{
+		const Orders::OneCommand one;
+		KT1_CHECK(join(1) == Riders{1});
+		KT1_CHECK(join(5, OTHER) == Riders{5});
+		KT1_CHECK(join(2) == Riders({1, 2}));
+		{
+			const Orders::OneCommand inner;   // an order given in answer to this one
+			KT1_CHECK(Orders::OneCommand::Now() != 0);
+		}
+		KT1_CHECK(join(3) == Riders({1, 2, 3}));   // and this one goes on
+	}
+	{
+		const Orders::OneCommand two;              // the same step, another command
+		KT1_CHECK(join(4) == Riders{4});
+		KT1_CHECK(join(6, T, FRAME + 1) == Riders{6});
+	}
+	KT1_CHECK_EQ(Orders::OneCommand::Now(), 0u);
+	KT1_CHECK(join(7) == Riders{7});               // orders to one unit each: every one is a command
+	KT1_CHECK(join(8) == Riders{8});
+	KT1_CHECK(b.Of(T, FRAME, 0).empty());          // the plan made again later sorts nobody
 }
 
 KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {

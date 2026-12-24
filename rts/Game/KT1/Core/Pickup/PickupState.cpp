@@ -20,19 +20,34 @@ Plan PointFor(float tx, float tz, const std::vector<std::pair<float, float>>& ca
 	return {x, z, cargo.size() == 1 ? STAY : WALK};
 }
 
-std::pair<float, float> WaitPlace(float px, float pz, float fx, float fz, float right, float front, const Kind& kind) {
-	if (std::sqrt(right * right + front * front) + kind.reach > kind.board) return {px, pz};   // it stops up to `reach` off its place
-	// the engine's right of a front (fx, fz) is (-fz, fx)
-	return {px + 2 * (fx * front - fz * right), pz + 2 * (fz * front + fx * right)};
+namespace {
+// the engine's right of a front (x, z) is (-z, x)
+std::pair<float, float> Off(float x, float z, Facing f, const Member& m, float times) {
+	return {x + times * (f.x * m.front - f.z * m.right), z + times * (f.z * m.front + f.x * m.right)};
+}
 }
 
-std::pair<float, float> LiftPlace(float tx, float tz, const Job& job, const Member& m) {
-	if (m.Travel() != WALK || !m.moving) return {tx, tz};
-	return {tx + (m.mx - job.px) / 2, tz + (m.mz - job.pz) / 2};
+void SetAttach(Member& m, float right, float front, const Kind& kind) {
+	const bool tooFar = std::sqrt(right * right + front * front) + kind.reach > kind.board;   // it stops up to `reach` off its place
+	m.right = tooFar ? 0 : right;
+	m.front = tooFar ? 0 : front;
 }
 
-float BoardDistance(float cx, float cz, float tx, float tz, const Job& job, const Member& m) {
-	const auto [x, z] = LiftPlace(tx, tz, job, m);
+Facing PickupFacing(float tx, float tz, float px, float pz, Facing own) {
+	const float dx = px - tx, dz = pz - tz, n = std::sqrt(dx * dx + dz * dz);
+	return n > 0.01f ? Facing{dx / n, dz / n} : own;   // DESIGN: nearer than this it has no direction
+}
+
+std::pair<float, float> WaitPlace(float px, float pz, Facing pickup, const Member& m, bool onePoint) {
+	return Off(px, pz, pickup, m, onePoint ? 0.0f : 2.0f);
+}
+
+std::pair<float, float> LiftPlace(float tx, float tz, Facing own, const Member& m) {
+	return Off(tx, tz, own, m, m.Travel() == WALK ? 1.0f : 0.0f);
+}
+
+float BoardDistance(float cx, float cz, float tx, float tz, Facing own, const Member& m) {
+	const auto [x, z] = LiftPlace(tx, tz, own, m);
 	return std::sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z));
 }
 
