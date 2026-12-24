@@ -163,6 +163,42 @@ KT1_CASE("INPUT-RING-PROFILE", "a unit has one ring a range category: the larges
 	KT1_CHECK(weapon("none", "defence", 1, 0).interceptor == false && weapon("UWRC_x", "direct", 1, 0).role == "direct");
 }
 
+KT1_CASE("INPUT-RING-COMBINED", "combine: one ring a unit over all its weapons, asked by the four profiles and by what is ticked") {
+	const auto ring = [](const char* role, float range, float least) {
+		RangeWeapon w;
+		w.SetRadii(range, least);
+		SetRole(w, role, "");
+		return w;
+	};
+	const Filters all{" antiair antinaval defence direct indirect build +mil "}, four{" direct +mil "}, bare{" +mil "};
+	CombinedReach cruiser;                                  // T2-NAV-CRUISER-A: missile, gun, anti-air, Phalanx, map units 20 and 2 inside
+	cruiser.Add(1200, 20), cruiser.Add(480, 0), cruiser.Add(560, 0), cruiser.Add(480, 2);
+	const std::vector<RangeWeapon> rings{ring("indirect", 1200, 20), ring("direct", 480, 0), ring("antiair", 560, 0), ring("defence", 480, 2)};
+	KT1_CHECK(CombinedRing(all, rings, cruiser, false).range == 1200.0f && CombinedRing(all, rings, cruiser, false).least == 0.0f);   // the gun's 0 fills the hole
+	KT1_CHECK(CombinedRing(bare, rings, cruiser, false).range == 1200.0f);   // the four count with their own filters off
+	CombinedReach gun;
+	gun.Add(800, 20), gun.Add(400, 5), gun.Add(0, 0);       // each radius on its own; a weapon without reach is none
+	KT1_CHECK(CombinedRing(four, {ring("indirect", 800, 20)}, gun, false).least == 40.0f);
+	CombinedReach abm;                                      // T2-ABM-Y: its gun, 24, has no category and counts here; the dummy's 20
+	abm.Add(192, 0), abm.Add(160, 0);
+	KT1_CHECK(CombinedRing(all, {ring("defence", 160, 0)}, abm, false).range == 192.0f);
+	KT1_CHECK(CombinedRing(four, {ring("defence", 160, 0)}, abm, false).range == 0.0f);   // countermeasures not ticked
+	KT1_CHECK(CombinedRing(all, {}, CombinedReach{}, true).range == 0.0f);   // a shield alone: asked, but it is no weapon
+	KT1_CHECK(CombinedRing(all, {}, abm, true).range == 192.0f && CombinedRing(four, {}, abm, true).range == 0.0f);
+	CombinedReach bomber;                                   // a bomb without a category: no profile asks it
+	bomber.Add(320, 0);
+	KT1_CHECK(CombinedRing(all, {}, bomber, false).range == 0.0f);
+	bomber.profile = true;                                  // UAA0204: its torpedoes make it OVERLAYANTINAVY all the same
+	KT1_CHECK(CombinedRing(bare, {}, bomber, false).range == 320.0f);
+	CombinedReach commander;                                // OVERLAYMISC: the build range instead of the weapons
+	commander.Add(176, 5);
+	commander.build = 96;
+	KT1_CHECK(CombinedRing(four, {ring("direct", 176, 5)}, commander, false).range == 96.0f && CombinedRing(four, {ring("direct", 176, 5)}, commander, false).least == 0.0f);
+	CombinedReach engineer;
+	engineer.build = 56;
+	KT1_CHECK(CombinedRing(all, {}, engineer, false).range == 56.0f && CombinedRing(four, {}, engineer, false).range == 0.0f);
+}
+
 KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space floor, avoid filling tiny brackets") {
 	KT1_CHECK(ReticleStroke(10.0f, 0.1f) == 0.6f && ReticleStroke(100.0f, 0.1f) == 3.5f);
 	KT1_CHECK(ReticleStroke(20.0f, 1.0f) == 1.5f && ReticleStroke(20.0f, 2.0f) == 3.0f);

@@ -43,7 +43,7 @@ constexpr float LABEL_OFF = 16.0f, LABEL = 14.0f;                               
 constexpr float BUILD_WIDTH = 3.0f, BUILD_SHADOW = 4.0f, BUILD_LABEL = 17.0f;    // DESIGN: pixels
 
 const std::pair<const char*, const char*> WORDS[] = {{"direct", "direct fire"}, {"indirect", "indirect fire"}, {"antiair", "anti-air"}, {"antinaval", "anti-naval"},
-	{"defence", "defensive structures"}, {"build", "build reach"}, {"radar", "radar"}, {"sonar", "sonar"}, {"omni", "omni"}, {"stealth_radar", "radar stealth"},
+	{"defence", "defensive structures"}, {"build", "build reach"}, {"mil", "military range"}, {"radar", "radar"}, {"sonar", "sonar"}, {"omni", "omni"}, {"stealth_radar", "radar stealth"},
 	{"stealth_sonar", "sonar stealth"}, {"cloak_field", "cloak field"}, {"jam", "jamming"}};
 std::string LabelOf(const I::RangeRing& g) {
 	for (const auto& [role, word]: WORDS) if (g.role == role) return g.name + ": " + word;
@@ -339,13 +339,14 @@ private:
 			float least = 0.0f, float leastWidth = 0.0f) {
 		const auto filter = I::FilterOf(role, interceptor);
 		if (!placing && !filters.Shown(filter)) return false;
+		if (combined && layer == OTHERS && !I::Intel(filter)) return false;   // Combined draws those units
 		I::RangeRing g{p.x, p.z, r, look.alpha, role, name, filter};
 		const float weight = looks[role].width;
 		g.inner = least;
 		g.colour = look.colour;
 		g.width = look.width * weight;
 		g.innerWidth = leastWidth * weight;
-		g.layer = !placing && filters.Merged(filter) ? -1 : layer;      // a combined section is drawn once, by Merged
+		g.layer = !placing && I::Intel(filter) && filters.Merged(filter) ? -1 : layer;      // the combined intel section is drawn once, by Merged
 		g.alone = alone;
 		drawn.push_back(std::move(g));
 		return true;
@@ -399,29 +400,27 @@ private:
 	}
 	void Merged() const {
 		const float width = I::RingWidth(MERGED_WIDTH, ZoomNow().iconAlpha);
-		for (const char* section: {"mil", "intel"}) {
-			if (!filters.Has(std::string("+") + section)) continue;
-			std::vector<const I::RangeRing*> rings;
-			float alpha = 0.0f;
-			for (const auto& g: drawn) if (g.layer < 0 && std::string(I::SectionOf(g.filter)) == section) {
-				rings.push_back(&g);
-				alpha = std::max(alpha, g.alpha);
-			}
-			const auto arcs = I::Outline(rings);
-			const I::Rgb c = section[0] == 'm' ? I::Rgb{1.0f, 0.45f, 0.25f} : I::Rgb{0.3f, 0.8f, 1.0f};   // DESIGN (UI-GAP-017 R3)
-			for (const bool shadow: {true, false}) {
-				glLineWidth(shadow ? width + SHADOW_WIDTH : width);
-				if (shadow) glColor4f(0.0f, 0.0f, 0.0f, alpha * SHADOW_SHARE);
-				else glColor4f(c[0], c[1], c[2], alpha);    // DESIGN: red, green, blue
-				for (const auto& a: arcs) {
-					const int n = std::max(2, static_cast<int>(std::ceil((a.to - a.from) / (2.0f * std::numbers::pi_v<float>) * SEGMENTS)));   // DESIGN: at least two parts
-					glBegin(GL_LINE_STRIP);
-					for (int i = 0; i <= n; ++i) {
-						const auto p = OnCircle(a.x, a.z, a.r, a.from + (a.to - a.from) * static_cast<float>(i) / static_cast<float>(n));
-						glVertex3f(p.x, p.y, p.z);
-					}
-					glEnd();
+		if (!filters.Has("+intel")) return;
+		std::vector<const I::RangeRing*> rings;
+		float alpha = 0.0f;
+		for (const auto& g: drawn) if (g.layer < 0) {
+			rings.push_back(&g);
+			alpha = std::max(alpha, g.alpha);
+		}
+		const auto arcs = I::Outline(rings);
+		const I::Rgb c{0.3f, 0.8f, 1.0f};   // DESIGN (UI-GAP-017 R3)
+		for (const bool shadow: {true, false}) {
+			glLineWidth(shadow ? width + SHADOW_WIDTH : width);
+			if (shadow) glColor4f(0.0f, 0.0f, 0.0f, alpha * SHADOW_SHARE);
+			else glColor4f(c[0], c[1], c[2], alpha);    // DESIGN: red, green, blue
+			for (const auto& a: arcs) {
+				const int n = std::max(2, static_cast<int>(std::ceil((a.to - a.from) / (2.0f * std::numbers::pi_v<float>) * SEGMENTS)));   // DESIGN: at least two parts
+				glBegin(GL_LINE_STRIP);
+				for (int i = 0; i <= n; ++i) {
+					const auto p = OnCircle(a.x, a.z, a.r, a.from + (a.to - a.from) * static_cast<float>(i) / static_cast<float>(n));
+					glVertex3f(p.x, p.y, p.z);
 				}
+				glEnd();
 			}
 		}
 	}
@@ -434,6 +433,23 @@ private:
 		}
 		if (const float shield = I::ShieldRingRadius(d); shield > 0.0f
 			&& Ring(p, shield, {looks["defence"].colour, WEAPON * alpha, width}, "defence", d.title)) ++weapons;
+	}
+	// PARITY:UI2b (faf-re RangeRenderer.cpp:92-115, 368-412, 1612-1619): the combined military ring is one more layer over the
+	// finished units in view, the selected ones too, inner edges included; the selected and the hovered unit keep their own
+	// rings, which it never replaces (:528-544, 595).
+	void Combined(const U::Def& d, const U::Spot& p, float alpha, float width, int unit) {
+		auto reach = Input::ReachOf(d.id, unit);
+		if (reach.build <= 0.0f) reach.build = BuildReach(d);
+		const auto band = I::CombinedRing(filters, Input::RangesOf(d.id), reach, I::ShieldRingRadius(d) > 0.0f);
+		if (band.range <= 0.0f) return;
+		I::RangeRing g{p.x, p.z, band.range, WEAPON * alpha, "mil", d.title, "mil"};
+		g.inner = band.least;
+		g.colour = {1.0f, 0.45f, 0.25f};   // DESIGN (UI-GAP-017 R3)
+		g.width = width;
+		g.innerWidth = I::RangeWidth(width, false, true);
+		g.layer = OTHERS;
+		drawn.push_back(std::move(g));
+		++weapons;
 	}
 	static float BuildReach(const U::Def& d) {
 		return I::BuildRingRadius(d, Input::BuildDistance(d.id), Input::ReachSide(d.id));
@@ -467,6 +483,7 @@ private:
 		filters = {text};   // the selection-only path also consumes the current filters
 		const auto scope = I::ScopeOf(filters, ranges, M::Config("HudRingsOnSelect") == "0", Truthy("intelall"));
 		if (!scope.Any()) return;
+		combined = scope.overlay && filters.Has("+mil");
 		// sorted ids, not sets: the selection can be thousands of units, every frame
 		const auto tidy = [](std::vector<int>& ids) {
 			std::sort(ids.begin(), ids.end());
@@ -514,6 +531,13 @@ private:
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
 			if (p) Weapons(*d, *p, other, width, u);
+		}
+		if (combined && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+			if (U::TeamOf(u) != M::MyTeam() && !scope.all && !Truthy("weaponsall")) continue;
+			const auto seen = U::Seen(u);
+			const auto* d = I::OverlayRange(false, seen.beingBuilt) ? U::Find(seen.def) : nullptr;
+			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			if (p) Combined(*d, *p, other, I::RingWidth(MERGED_WIDTH, zoom.iconAlpha), u);
 		}
 		auto sources = units;
 		if (scope.intelAll) {
@@ -577,6 +601,7 @@ private:
 	static constexpr int SELECTED = 1, OTHERS = 2;   // the merged layers: the selection, and every other unit's (the all-units options)
 	int layer = 0;                         // the layer Ring puts the next rings in
 	bool alone = false;
+	bool combined = false;                 // the overlay is on with one ring for the military section
 	bool placing = false;                  // the next rings are the structure's at the cursor
 	I::Filters filters;
 	int weapons = 0, intel = 0;

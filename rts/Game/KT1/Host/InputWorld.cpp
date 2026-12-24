@@ -139,6 +139,29 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	}
 	return out;
 }
+Core::Input::CombinedReach ReachOf(int id, int unit) {
+	Core::Input::CombinedReach out;
+	const auto* d = unitDefHandler->GetUnitDefByID(id);
+	if (d == nullptr) return out;
+	const auto* u = Unit(unit);
+	const CUnit* live = u && ViewerRules::ReadsAsAlly(*u) && u->unitDef == d ? u : nullptr;
+	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
+		const auto* w = d->GetWeapon(i).def;
+		if (w == nullptr || w->isShield) continue;
+		const CWeapon* slot = live && i < live->weapons.size() ? live->weapons[i] : nullptr;
+		out.Add(slot && slot->weaponDef == w ? slot->range : w->range, MinRangeMu(*w));   // a switched-off weapon counts too
+	}
+	const auto number = [&](const std::string& key) {
+		const auto f = d->customParams.find(key);
+		return f == d->customParams.end() ? 0.0f : std::strtof(f->second.c_str(), nullptr);
+	};
+	// map units: the rings of weapons ours does not have
+	for (const std::string role: Core::Input::WEAPON_ROLES) out.Add(number("ring_" + role) * Core::HudKit::ELMOS_PER_MU, number("ring_" + role + "_min"));
+	out.Add(number("ring_all") * Core::HudKit::ELMOS_PER_MU, number("ring_all_min"));
+	out.build = number("ring_misc") * Core::HudKit::ELMOS_PER_MU;
+	out.profile = number("ring_profile") > 0.0f;
+	return out;
+}
 float BuildDistance(int id) {
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	return d == nullptr ? 0.0f : d->buildDistance;

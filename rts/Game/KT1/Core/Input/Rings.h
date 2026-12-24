@@ -127,6 +127,37 @@ struct Filters {
 	}
 };
 
+// PARITY:UI2b "combine" for the military section: one ring a unit, instead of one a category (faf-re, read by Windows:
+// CombinedMilitaryExtractor.cpp:5, 32-39; RangeExtractor.cpp:65, 241-249; UserUnit.cpp:2848-2889).
+// The profiles that ask a unit: the four of rangeoverlayparams.lua:52-55, always, and countermeasures and build range where
+// ticked (multifunction.lua:157-172 adds every ticked filter's categories to the combined one).
+// Weak secondary weapons count like any other: the WEAK* tags of blueprints-units.lua are read nowhere in faf-re, the rings read
+// OVERLAY* only (render/RangeRenderer.cpp, misc/RangeExtractor.cpp, misc/CombinedMilitaryExtractor.cpp, unit/core/UserUnit.cpp).
+struct CombinedReach {
+	RangeWeapon every;                    // of all its weapons, with a category or not, switched off or not: the largest range and the smallest inner radius
+	float build = 0;                      // elmos; the unit's build range stands for its weapons
+	bool profile = false;                 // one of the four asks it though no weapon of it has the category
+	void Add(float maxElmos, float minMapUnits) {
+		if (maxElmos <= 0.0f) return;
+		RangeWeapon w;
+		w.SetRadii(maxElmos, minMapUnits);
+		every.least = every.range > 0.0f ? std::min(every.least, w.least) : w.least;
+		every.range = std::max(every.range, w.range);
+	}
+};
+// The unit's band in the combined ring; range 0: none. rings: its rings by category. shield: it has one, which gives no ring of
+// its own here but is a countermeasure.
+inline RangeWeapon CombinedRing(const Filters& f, const std::vector<RangeWeapon>& rings, const CombinedReach& reach, bool shield) {
+	const bool defence = f.Has("defence");
+	const bool asked = reach.profile || (defence && shield) || (f.Has("build") && reach.build > 0.0f)
+		|| std::any_of(rings.begin(), rings.end(), [&](const RangeWeapon& w) { return w.role != "defence" || defence; });
+	RangeWeapon out;
+	if (!asked) return out;
+	if (reach.build > 0.0f) out.SetRadii(reach.build, 0.0f);
+	else out = reach.every;
+	return out;
+}
+
 // What draws rings this frame. PARITY (faf-re RangeRenderer::Render; multifunction.lua, the three conditions are on when
 // unset): the selected and the hovered own unit show every profile they have (weapons, build reach, intel), and the
 // structure being placed its own, whether or not the military overlay is on; the overlay only adds other units.
