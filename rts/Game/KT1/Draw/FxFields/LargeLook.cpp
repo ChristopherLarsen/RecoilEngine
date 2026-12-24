@@ -367,6 +367,17 @@ bool LargeLook::Read() {
 		Get(n, "name", name);
 		classes[name] = ReadClass(n);
 	});
+	Each(*t, "missiles", [&](const Node& n) {
+		std::string kind, unit;
+		MissileLook m;
+		Get(n, "kind", kind);
+		Get(n, "unit", unit);
+		Get(n, "model", m.model);
+		Get(n, "scale", m.scale);
+		Get(n, "cutoff", m.cutoff);
+		const MissileKind k = kind == "strategic" ? MissileKind::Strategic : kind == "tactical" ? MissileKind::Tactical : MissileKind::Interceptor;
+		if (!m.model.empty()) missiles[{k, unit}] = m;
+	});
 	if (const Node* m = t->Find("trees"); m != nullptr) {
 		for (size_t i = 0; i < m->keys.size(); ++i) trees[m->keys[i]] = m->items[i].text;
 	}

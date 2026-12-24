@@ -41,6 +41,11 @@ SeenMask SeenGround(const RelayEnv& env, float x, float z) {
 	return env.world.seen(env.world.ctx, {x, std::max(env.world.groundHeight(env.world.ctx, x, z), 0.0f), z});
 }
 
+int32_t DefOf(const RelayEnv& env, int32_t unit) {
+	UnitNow u;
+	return env.world.unit(env.world.ctx, unit, u) ? u.defId : -1;
+}
+
 void Launch(const RelayEnv& env, int32_t id, const MissileIn& m) {
 	StrategicLaunch e;
 	e.id = id;
@@ -111,6 +116,8 @@ void Interceptors(const RelayEnv& env, std::span<const InterceptorIn> intercepto
 			e.sx = i.sx;
 			e.sz = i.sz;
 			e.launchStep = i.launchStep;
+			e.team = i.team;
+			e.ownerDef = DefOf(env, i.owner);
 			env.out.Raise(e);
 		}
 		env.out.Raise(StrategicInterceptorPos{i.id, i.x, i.z, env.step, i.hasTarget, i.mx, i.mz});
@@ -138,6 +145,8 @@ void TacticalFlight(const RelayEnv& env, TrackedMissile& t, const MissileIn& m) 
 		e.sz = m.sz;
 		e.x = m.x;
 		e.z = m.z;
+		e.team = m.team;
+		e.ownerDef = DefOf(env, m.owner);
 		e.seenLaunch = SeenGround(env, m.sx, m.sz);
 		env.out.Raise(e);
 	}

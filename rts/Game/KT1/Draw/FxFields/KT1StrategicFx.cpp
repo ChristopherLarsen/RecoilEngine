@@ -96,6 +96,7 @@ void StrategicRule::Kill() {
 	texAdd.clear();
 	texSmoke.clear();
 	beamDefs.clear();
+	DropModels();
 	waiting.clear();
 	view = nullptr;
 	facts = nullptr;
@@ -112,6 +113,7 @@ void StrategicRule::ClearEvents() {
 	missiles.clear();
 	interceptors.clear();
 	tacticals.clear();
+	tacticalFrom.clear();
 	bursts.clear();
 	tacticalBursts.clear();
 	lifts.clear();
@@ -169,6 +171,11 @@ std::string StrategicRule::OwnerName(int unit) const {
 	return std::string(def.name);
 }
 
+std::string StrategicRule::DefName(int defId) const {
+	UnitDefView def;
+	return defId >= 0 && view->UnitDefInfo(defId, def) ? std::string(def.name) : std::string();
+}
+
 // ---------------------------------------------------------------- pools
 
 StrategicRule::Pool* StrategicRule::AddPool(const std::string& name, const KT1::FxDraw::ParticlePoolConfig& config) {
@@ -220,6 +227,7 @@ bool StrategicRule::Prepare(const DrawContext& ctx) {
 	plume.max = 512;                         // DESIGN: the tactical missile's own
 	AddPool("tacplume", plume);
 	if (large.tactical.on) AddPool("tactrail", large.tactical.pool);
+	LoadModels();
 	prepared = true;
 	return true;
 }
@@ -252,6 +260,7 @@ void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
 	const std::string owner = OwnerName(ev.owner);
 	m.tree = large.TreeOf(owner);
 	m.look = large.ClassOf(owner);
+	m.model = ModelOf(MissileKind::Strategic, owner);
 	m.prep = May(StrategicEffect::Prep);
 	m.launch = May(StrategicEffect::Launch);
 	m.trailOn = May(StrategicEffect::Trail);
@@ -300,6 +309,8 @@ void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int 
 	Interceptor& i = interceptors[ev.id];
 	i = {};
 	i.ev = ev;
+	i.pos = i.before = {ev.sx, view->GroundHeight(ev.sx, ev.sz), ev.sz};
+	i.model = ModelOf(MissileKind::Interceptor, DefName(ev.ownerDef));
 	i.trailOn = May(StrategicEffect::Trail);
 	if (const auto m = missiles.find(ev.missile); m != missiles.end()) {
 		float x = 0.0f, z = 0.0f;
@@ -320,6 +331,7 @@ void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e,
 		if (!i.hasTarget) i.startDistance = std::hypot(e.mx - i.ev.sx, e.mz - i.ev.sz);
 		i.hasTarget = true;
 	}
+	i.before = i.pos;
 	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
 		Time(e.step), Core::Rate::StepSeconds(), Ground(), i.hasTarget ? i.target : nullptr);
 	i.hasPos = true;

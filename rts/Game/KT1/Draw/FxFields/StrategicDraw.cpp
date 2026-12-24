@@ -180,25 +180,37 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 			glLineWidth(3.0f);                                                                                                   // DESIGN
 			Trail(m.interceptTrail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});                                              // DESIGN
 		}
-		if (m.look != nullptr && m.look->beam && m.hasPos && m.trail.size() >= 2) {   // DESIGN: the last two points give its way
+		Vec3 at, d;
+		const bool flies = StrategicPose(m, at, d);
+		if (m.look != nullptr && m.look->beam && flies) {
 			const FlightClass& f = *m.look;
-			const Vec3 &a = m.trail[m.trail.size() - 1].at, &b = m.trail[m.trail.size() - 2].at;   // DESIGN
-			const Vec3 d{a.x - b.x, a.y - b.y, a.z - b.z};
-			if (const float l = std::hypot(d.x, d.y, d.z); l > 0.01f) {   // DESIGN: it moved
-				const float k = f.beamLength / l;
-				Blend(true);
-				glLineWidth(f.beamWidth);
-				glBegin(GL_LINES);
+			const float k = f.beamLength;
+			Blend(true);
+			glLineWidth(1.5f);                                                                                               // DESIGN: the least on screen
+			glBegin(GL_LINES);
+			glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], f.a0);
+			glVertex3f(at.x, at.y, at.z);
+			glColor4f(f.rgb1[0], f.rgb1[1], f.rgb1[2], f.a1);
+			glVertex3f(at.x - d.x * k, at.y - d.y * k, at.z - d.z * k);
+			glEnd();
+			// the same strip in the world: beamWidth elmos across, facing the camera, bright along its middle
+			const Vec3 eye{at.x - cam.pos.x, at.y - cam.pos.y, at.z - cam.pos.z};
+			Vec3 s{d.y * eye.z - d.z * eye.y, d.z * eye.x - d.x * eye.z, d.x * eye.y - d.y * eye.x};
+			const float n = std::hypot(s.x, s.y, s.z), r = n > 1e-3f ? f.beamWidth * 0.5f / n : 0.0f;   // DESIGN: seen end on, no strip
+			for (const float side: {-r, r}) {
+				glBegin(GL_TRIANGLES);
 				glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], f.a0);
-				glVertex3f(m.pos.x, m.pos.y, m.pos.z);
+				glVertex3f(at.x, at.y, at.z);
 				glColor4f(f.rgb1[0], f.rgb1[1], f.rgb1[2], f.a1);
-				glVertex3f(m.pos.x - d.x * k, m.pos.y - d.y * k, m.pos.z - d.z * k);
+				glVertex3f(at.x - d.x * k, at.y - d.y * k, at.z - d.z * k);
+				glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], 0.0f);
+				glVertex3f(at.x + s.x * side, at.y + s.y * side, at.z + s.z * side);
 				glEnd();
 			}
 		}
-		if (m.hasPos && glow.head[3] > 0.0f) {
-			Glow(cam, m.pos, 60.0f, tint(glow.head, 1.0f), DISC);                     // DESIGN
-			Glow(cam, m.pos, 22.0f, {1.0f, 1.0f, 1.0f, glow.head[3]}, DISC);          // DESIGN
+		if (flies && glow.head[3] > 0.0f) {
+			Glow(cam, at, 60.0f, tint(glow.head, 1.0f), DISC);                     // DESIGN
+			Glow(cam, at, 22.0f, {1.0f, 1.0f, 1.0f, glow.head[3]}, DISC);          // DESIGN
 		}
 		if (m.hasIntercept) Glow(cam, m.intercept, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
 	}
@@ -211,7 +223,7 @@ void StrategicRule::DrawInterceptors(const CameraFacts& cam) {
 		const Vec3 p = i.hasPos || !place ? i.pos : i.trail.back().at;
 		if (view->Viewer().allyTeam != i.ev.defenceAlly && !(place && SeesPos(p.x, p.z, true))) continue;
 		if (i.trailOn) Trail(i.trail, t, look.trail_life, {0.55f, 0.8f, 1.0f, 0.9f});   // DESIGN
-		if (!i.hasPos) continue;
+		if (!i.hasPos || i.model.model != nullptr) continue;   // its model flies instead of the light
 		Glow(cam, i.pos, 45.0f, {0.6f, 0.85f, 1.0f, 1.0f}, DISC);   // DESIGN
 		Glow(cam, i.pos, 16.0f, {1.0f, 1.0f, 1.0f, 1.0f}, DISC);    // DESIGN
 	}
@@ -271,10 +283,14 @@ void StrategicRule::DrawTactical(const DrawContext& ctx) {
 	}
 }
 
+bool StrategicRule::TacticalShown(const Tactical& m) const {
+	return m.ended < 0 && m.seenStep == m.step && m.hasVis && facts->Step() - m.step <= 1;
+}
+
 void StrategicRule::DrawTacticalOne(const CameraFacts& cam, const Tactical& m, float fraction) {
 	const int step = facts->Step();
 	const float t = Time(step);
-	const bool shown = m.ended < 0 && m.seenStep == m.step && m.hasVis && step - m.step <= 1;
+	const bool shown = TacticalShown(m);
 	const Vec3 before = m.hasBefore ? m.before : m.vis;
 	Vec3 d{m.vis.x - before.x, m.vis.y - before.y, m.vis.z - before.z};
 	const Vec3 at{m.vis.x + d.x * fraction, m.vis.y + d.y * fraction, m.vis.z + d.z * fraction};
@@ -284,7 +300,7 @@ void StrategicRule::DrawTacticalOne(const CameraFacts& cam, const Tactical& m, f
 	if (large.tactical.on) {
 		// PARITY: the body and the beam behind it each stop at their own cut-off, in every camera mode (faf-re Mesh.cpp:2821, CEfxBeam.cpp:435)
 		const TacticalLook& k = large.tactical;
-		if (shown) MissileBody(at, d, k.length, Within(at, k.bodyCutoff) ? k.width : 0.0f, Within(at, k.exhaustCutoff) ? k.exhaust : 0.0f);
+		if (shown) MissileBody(at, d, k.length, m.model.model == nullptr && Within(at, k.bodyCutoff) ? k.width : 0.0f, Within(at, k.exhaustCutoff) ? k.exhaust : 0.0f);
 	} else {
 		const float bright = 1.0f - 0.5f * std::clamp(m.progress, 0.0f, 1.0f);                          // DESIGN
 		Blend(true);

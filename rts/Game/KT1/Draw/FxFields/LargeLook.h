@@ -43,6 +43,13 @@ struct TacticalLook {
 	float Height(float p, float length, float launchHeight) const;   // elmos over the ground at progress p
 };
 
+// The model a launcher's missile flies as: gamedata/fx_largelook "missiles", by kind and unit name
+enum class MissileKind : uint8_t { Strategic, Tactical, Interceptor };
+struct MissileLook {
+	std::string model;               // under objects3d/
+	float scale = 1.0f, cutoff = 0.0f;   // elmos of view width; <= 0: never cut
+};
+
 struct LargeLook {
 	NukeConfig nuke;
 	std::vector<NamedPool> pools;                    // sorted by name
@@ -52,10 +59,12 @@ struct LargeLook {
 	PuffLook strategicPuff, tacticalPuff;
 	TacticalLook tactical;
 	std::map<std::string, FlightClass> classes;
+	std::map<std::pair<MissileKind, std::string>, MissileLook> missiles;
 	std::map<std::string, std::string> trees;        // faction slot, or a unit's whole name (a commander): the detonation variant
 
 	bool Read();                                     // false: no table
 	const FlightClass* ClassOf(const std::string& launcher) const;   // by the launcher's unit name
+	const MissileLook* MissileOf(MissileKind kind, const std::string& launcher) const;   // nullptr: none told
 	std::string TreeOf(const std::string& launcher) const;           // "": none
 };
 
