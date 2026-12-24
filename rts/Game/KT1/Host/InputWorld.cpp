@@ -142,7 +142,7 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 		r.SetRadii(reach, MinRangeMu(*w));
 		r.role = role;
 		r.interceptor = role == "defence";
-		out.push_back(r);
+		Core::Input::AddRange(out, r);
 	}
 	return out;
 }

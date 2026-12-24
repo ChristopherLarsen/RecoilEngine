@@ -131,6 +131,27 @@ KT1_CASE("INPUT-RING-UNITS", "18-161: inner range follows the map scale while th
 	KT1_CHECK(ring.range == 300.0f && ring.least == 0.0f);
 }
 
+KT1_CASE("INPUT-RING-PROFILE", "a unit's countermeasures share one ring: the largest range, the smallest inner radius") {
+	const auto weapon = [](const char* role, float range, float least) {
+		RangeWeapon w;
+		w.SetRadii(range, least);
+		w.role = role;
+		w.interceptor = w.role == "defence";
+		return w;
+	};
+	std::vector<RangeWeapon> all;
+	AddRange(all, weapon("defence", 240, 10));   // XES0307: the anti-torpedo charge, 30 and 10 map units
+	AddRange(all, weapon("direct", 800, 0));
+	AddRange(all, weapon("defence", 248, 2));    // the Phalanx, 31 and 2
+	AddRange(all, weapon("direct", 360, 0));
+	KT1_CHECK(all.size() == 3 && all[0].range == 248.0f && all[0].least == 16.0f && all[0].interceptor);
+	KT1_CHECK(all[1].range == 800.0f && all[2].range == 360.0f);
+	all.clear();
+	AddRange(all, weapon("defence", 300, 5));    // each radius on its own, not both from one weapon
+	AddRange(all, weapon("defence", 200, 1));
+	KT1_CHECK(all.size() == 1 && all[0].range == 300.0f && all[0].least == 8.0f);
+}
+
 KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space floor, avoid filling tiny brackets") {
 	KT1_CHECK(ReticleStroke(10.0f, 0.1f) == 0.6f && ReticleStroke(100.0f, 0.1f) == 3.5f);
 	KT1_CHECK(ReticleStroke(20.0f, 1.0f) == 1.5f && ReticleStroke(20.0f, 2.0f) == 3.0f);

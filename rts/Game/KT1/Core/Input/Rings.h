@@ -62,6 +62,16 @@ struct RangeWeapon {
 		return range > 0.0f && (!fixed || (distance >= least && distance <= range + radius));
 	}
 };
+// PARITY:UI2b (faf-re CountermeasureExtractor.cpp:42-50, 81-87; WeaponExtractor.cpp:21-64; UserUnit.cpp:2848-2886, read by Windows):
+// a unit's countermeasures share one ring: the largest range and, on its own, the smallest inner radius. The other roles keep a
+// ring a weapon: our role is worked out from targets and arc, not the original's RangeCategory, so one ring would hide a gun's
+// behind a missile's.
+inline void AddRange(std::vector<RangeWeapon>& all, const RangeWeapon& w) {
+	const auto same = w.role == "defence" ? std::find_if(all.begin(), all.end(), [&](const RangeWeapon& o) { return o.role == w.role; }) : all.end();
+	if (same == all.end()) return all.push_back(w);
+	same->range = std::max(same->range, w.range);
+	same->least = std::min(same->least, w.least);
+}
 inline std::string WeaponRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high) {
 	const auto has = [&](const char* k) { return ("," + targets + ",").find("," + std::string(k) + ",") != std::string::npos; };
 	const bool ground = has("land");
