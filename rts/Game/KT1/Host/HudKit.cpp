@@ -8,6 +8,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/UI/GuiHandler.h"
+#include "Game/UI/MouseHandler.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Net/Protocol/NetProtocol.h"
@@ -202,6 +203,13 @@ std::optional<Rect> PanelRect(const std::string& id) {
 Size ViewSize() { return {static_cast<float>(globalRendering->viewSizeX), static_cast<float>(globalRendering->viewSizeY)}; }
 
 bool OverHud() { return RmlGui::IsMouseInteractingWith(); }
+// RmlUi hears no mouse movement while a button is held (MouseHandler::MouseMove), so OverHud keeps the answer of the press
+bool HudAtPointer() {
+	auto* context = RmlGui::GetContext(HUD);
+	if (context == nullptr || mouse == nullptr) return false;
+	const auto* e = context->GetElementAtPoint({static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty)});
+	return e != nullptr && e != context->GetRootElement();
+}
 Rml::Element* Hover() {
 	auto* context = RmlGui::GetContext(HUD);
 	return context == nullptr ? nullptr : context->GetHoverElement();
