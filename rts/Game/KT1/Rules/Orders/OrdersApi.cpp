@@ -11,6 +11,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
+#include "Game/KT1/Core/Orders/FerryEdit.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
 namespace KT1::Orders {
@@ -120,6 +121,7 @@ void FerryWaiting(const SimContext&, int transport, std::vector<int>& units) {
 bool UseFerry(const SimContext&, int unit, int marker) {
 	CO::State* s = Internal::State();
 	if (s == nullptr || marker < 0) return false;
+	CO::DropFerrySpot(*s, unit);   // MO11: it sets out for where the beacon is now
 	bool used = false;
 	for (const int32_t t : s->ferryUnits.Ids()) {
 		const Core::DenseIndex::Slot slot = s->SlotOf(t);

@@ -67,7 +67,8 @@ inline bool NeedsStill(const ShotDef& d) { return d.unpack && !d.unpacksMoving; 
 inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > Rate::Speed30(STILL_SPEED); }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
 // ORD-002 R4: hold fire stops a weapon, also on an attack order. DS-000074: a weapon fired by its own order (the command
-// unit's special shot, a launcher's) goes whatever the fire state, as on the other commander scripts
+// unit's special shot, a launcher's) goes whatever the fire state (PARITY:faf-re CFireWeaponTask.cpp:230-232 returns for ManualFire
+// before the fire state's test at :242; the order's own task asks none, CUnitAttackTargetTask.cpp:1380-1381)
 inline bool FireHeld(bool holdFire, bool exempt, bool manual) { return holdFire && !exempt && !manual; }
 
 // A diving boat's surface guns (customParams supcom_surface_guns) are off from the dive order until it is fully up.

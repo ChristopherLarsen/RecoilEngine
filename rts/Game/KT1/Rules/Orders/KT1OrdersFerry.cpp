@@ -8,6 +8,9 @@
 // (Rules/Cargo/CargoApi.h; plan ruling 2026-11-28).
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
+#include <string>
 #include <vector>
 
 #include "OrdersInternal.h"
@@ -17,7 +20,9 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
 
+#include "Game/KT1/Core/Orders/FerryEdit.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
+#include "Game/KT1/Core/Orders/OneCommand.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -28,7 +33,10 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Map/Ground.h"
+#include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/EventClient.h"
@@ -52,25 +60,53 @@ void FerryOrder(CO::State& s, int t, int cmd, std::span<const float> params, std
 	s.givingFerryOrder = false;
 }
 
-// Lua Unload(t, fr, n)
+// Lua Unload(t, fr, n); drop: where to
 // via: first through these route points, in order (PARITY: faf-re CUnitFerryTask flies every point out)
-void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p, std::span<const float> via) {
+void Unload(CO::State& s, int t, std::span<const float> drop, size_t n, const CO::FerryParams& p, std::span<const float> via) {
 	std::uint8_t opts = 0;
 	for (size_t i = 0; i + POINT <= via.size(); i += POINT) {
 		FerryOrder(s, t, CMD_MOVE, via.subspan(i, POINT), opts);
 		opts = SHIFT_KEY;
 	}
 	if (n == UNLOAD_ONE) {
-		const float q[] = {fr.ex, fr.ey, fr.ez};
+		const float q[] = {drop[0], drop[1], drop[2]};
 		FerryOrder(s, t, CMD_UNLOAD_UNIT, q, opts);
 	} else {
-		const float q[] = {fr.ex, fr.ey, fr.ez, p.dropRadius};
+		const float q[] = {drop[0], drop[1], drop[2], p.dropRadius};
 		FerryOrder(s, t, CMD_UNLOAD_UNITS, q, opts);
 	}
 }
 
 bool LoadsOnto(const Command& c, int t) { return c.GetID() == CMD_LOAD_ONTO && c.GetNumParams() == 1 && static_cast<int>(c.GetParam(0)) == t; }
 bool GuardsMarker(const Command& c, CO::UnitId marker) { return c.GetID() == CMD_GUARD && c.GetNumParams() == 1 && c.GetParam(0) == static_cast<float>(marker); }
+
+CO::FerryGuard RiderGuard(const CUnit& u, CO::UnitId marker) {
+	return CO::FindFerryGuard(u.commandAI->commandQue, [&](const Command& c) { return GuardsMarker(c, marker); }, [](const Command& c) { return c.IsInternalOrder(); });
+}
+
+// UI-GAP-024 v6 R7: on its order aboard, or handed to the transport's pickup (sent straight to it, case I, or by a Load below)
+bool Boards(const CUnit& u, int t) {
+	::KT1::Pickup* pickup = ::KT1::Pickup::Find();
+	const CCommandQueue& q = u.commandAI->commandQue;
+	return (!q.empty() && LoadsOnto(q.front(), t)) || (pickup != nullptr && pickup->Loading(t, u.id));
+}
+
+// MO11: what the transport is doing (Core FerryLegOf)
+CO::FerryLeg LegOf(const CO::State& s, const CUnit& t) {
+	using Kind = CO::FerryOrderFact::Kind;
+	std::vector<CO::FerryOrderFact> queue;
+	for (const Command& c : t.commandAI->commandQue) {
+		const int id = c.GetID();
+		const Kind kind = id == CMD_LOAD_UNITS ? Kind::Load : (id == CMD_UNLOAD_UNIT || id == CMD_UNLOAD_UNITS) ? Kind::Drop : Kind::Other;
+		queue.push_back({kind, c.IsInternalOrder(), static_cast<int32_t>(c.GetTag())});
+	}
+	const auto slot = s.SlotOf(t.id);
+	const bool boarding = slot != Core::DenseIndex::NONE && std::ranges::any_of(s.ferry[slot].riders, [&t](CO::UnitId r) {
+		const CUnit* u = U(r);
+		return u != nullptr && !u->isDead && u->GetTransporter() == nullptr && Boards(*u, t.id);
+	});
+	return {t.id, CO::FerryLegOf(queue, boarding)};
+}
 
 // MO11: the rider's own orders, without the ones that bring it aboard
 std::vector<CO::LaterOrder> OwnOrders(const CUnit& u, int t, CO::UnitId marker) {
@@ -143,16 +179,12 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding;
 	int32_t boarding = 0;
-	::KT1::Pickup* pickup = ::KT1::Pickup::Find();
 	std::erase_if(fr.riders, [&](CO::UnitId r) {
 		const CUnit* u = U(r);
 		if (u == nullptr || u->isDead || u->team != tr->team) return true;
 		if (u->GetTransporter() != nullptr) return false;
-		const CCommandQueue& rq = u->commandAI->commandQue;
-		if (!rq.empty() && LoadsOnto(rq.front(), t)) { ++boarding; return false; }
-		// UI-GAP-024 v6 R7: handed to the transport's pickup (sent straight to it, case I, or by a Load below): still boarding
-		if (pickup != nullptr && pickup->Loading(t, r)) { ++boarding; return false; }
-		const auto guard = CO::FindFerryGuard(rq, [&](const Command& c) { return GuardsMarker(c, fr.marker); }, [](const Command& c) { return c.IsInternalOrder(); });
+		if (Boards(*u, t)) { ++boarding; return false; }
+		const auto guard = RiderGuard(*u, fr.marker);
 		if (guard == CO::FerryGuard::Active) guarding.push_back(r);
 		return guard == CO::FerryGuard::Missing;
 	});
@@ -170,6 +202,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	facts.markerX = mx; facts.markerZ = mz;
 	std::vector<CO::FerryAction> plan;
 	CO::PlanFerry(fr, facts, World(t), f, p, plan);
+	const CO::OneCommand load;   // MO10: the riders it calls in one step are one load
 	for (const CO::FerryAction& act : plan) {
 		switch (act.kind) {
 			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;
@@ -181,7 +214,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
-			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p, act.queued ? std::span<const float>(fr.via) : std::span<const float>{}); break;
+			case K::Unload: Unload(s, t, std::array{fr.ex, fr.ey, fr.ez}, static_cast<size_t>(act.count), p, act.queued ? std::span<const float>(fr.via) : std::span<const float>{}); break;
 			case K::Return: Return(s, t, fr, facts, p); break;
 			case K::MoveBack: {
 				float wx = mx, wz = mz;
@@ -230,6 +263,44 @@ void RunSelfDestructs(const SimContext& c) {
 	});
 }
 
+namespace {
+
+std::vector<CO::UnitId> TransportsOn(const CO::State& s, CO::UnitId marker) {
+	std::vector<CO::UnitId> out;
+	for (const CO::UnitId t : s.ferryUnits.Ids()) {
+		const auto slot = s.SlotOf(t);
+		if (slot != Core::DenseIndex::NONE && s.ferry[slot].active && s.ferry[slot].marker == marker) out.push_back(t);
+	}
+	// the one whose route it is first: its helpers end with it
+	std::stable_partition(out.begin(), out.end(), [&](CO::UnitId t) { return !s.ferry[s.SlotOf(t)].helper; });
+	return out;
+}
+
+// MO11: a dragged beacon goes to its place once a transport on the route is between two legs; whoever set out for it goes on to where
+// it was. True: it went
+bool MoveBeaconIfDue(CO::State& s, int markerId) {
+	const CO::FerryMove* move = CO::FerryMoveOf(s, markerId);
+	CUnit* marker = move != nullptr ? unitHandler.GetUnit(markerId) : nullptr;
+	if (marker == nullptr || marker->isDead || !Check::MayWrite()) return false;
+	std::vector<CO::FerryLeg> legs;
+	const std::vector<CO::UnitId> on = TransportsOn(s, markerId);
+	for (const CO::UnitId t : CO::FerryMovers(s, markerId)) if (const CUnit* tr = U(t)) legs.push_back(LegOf(s, *tr));
+	if (!CO::FerryMoveDue(*move, legs)) return false;
+	std::vector<CO::UnitId> walkers;
+	for (const CO::UnitId t : on)
+		for (const CO::UnitId r : s.ferry[s.SlotOf(t)].riders)
+			if (const CUnit* u = U(r); u != nullptr && !u->isDead && RiderGuard(*u, markerId) == CO::FerryGuard::Active) walkers.push_back(r);
+	std::sort(walkers.begin(), walkers.end());
+	walkers.erase(std::unique(walkers.begin(), walkers.end()), walkers.end());
+	CO::KeepFerrySpots(s, markerId, walkers, marker->pos.x, marker->pos.y, marker->pos.z);
+	marker->ForcedMove({move->x, move->y, move->z});   // KT1 lint: allow direct-write MayWrite is asked above
+	std::erase_if(s.ferryMoves, [markerId](const CO::FerryMove& k) { return k.marker == markerId; });
+	PublishFerry(markerId);
+	return true;
+}
+
+} // namespace
+
 // Lua: if f % H.Every(0.5) == 0 then for t, fr in SortedPairs(ferries) do Ferry(t, fr) or EndFerry(t)
 void RunFerries(const SimContext& c) {
 	CO::State* s = State();
@@ -237,15 +308,44 @@ void RunFerries(const SimContext& c) {
 	GiveRiderOrders(*s);
 	CO::FerryParams p = CO::MakeFerryParams(Config());
 	if (c.frame % p.period != 0) return;
+	// MO11: a rider no longer on its order to use the beacon has no place kept
+	std::erase_if(s->ferrySpots, [](const CO::FerrySpot& k) {
+		const CUnit* u = U(k.unit);
+		return u == nullptr || u->isDead || RiderGuard(*u, k.marker) != CO::FerryGuard::Active;
+	});
 	if (Times().lift >= 0) p.leaveDelay = Times().lift * static_cast<float>(Core::Rate::StepsPerSecond());   // ferry_lift_delay, as MakeFerryParams scales leave_delay_s
 	const std::vector<int32_t> ids(s->ferryUnits.Ids().begin(), s->ferryUnits.Ids().end());
 	for (const int32_t t : ids) {
 		if (!c.ids.Contains(t)) continue;
 		const auto slot = s->SlotOf(t);
 		if (unitHandler.GetUnit(t) == nullptr || slot == Core::DenseIndex::NONE || !s->ferry[slot].active) { EndFerry(t); continue; }
+		MoveBeaconIfDue(*s, s->ferry[slot].marker);   // MO11: before the next leg begins
 		Ferry(*s, t, s->ferry[slot], c.frame, p);
 	}
 }
+
+namespace {
+
+// a trip's own orders still in the queue
+struct TripQueue {
+	std::vector<float> moves, drop;   // the route points still queued; where the unload goes (empty: none)
+	bool dropping = false;            // the unload is next
+	explicit TripQueue(const CUnit& t) {
+		const CCommandQueue& q = t.commandAI->commandQue;
+		const auto Unloads = [](const Command& c) { return c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS; };
+		dropping = !q.empty() && Unloads(q.front());
+		for (const Command& c : q) {
+			const bool unload = Unloads(c);
+			if (!unload && (c.GetID() != CMD_MOVE || c.IsInternalOrder())) continue;
+			const float3 at = c.GetPos(0);
+			std::vector<float>& into = unload ? drop : moves;
+			into.insert(into.end(), {at.x, at.y, at.z});
+			if (unload) break;
+		}
+	}
+};
+
+} // namespace
 
 // a further ferry order while the transport is on its way out (Core EditFerryTrip); its queue is this trip's own orders
 void ExtendFerryTrip(int transport) {
@@ -255,20 +355,133 @@ void ExtendFerryTrip(int transport) {
 	const auto slot = s->SlotOf(transport);
 	if (slot == Core::DenseIndex::NONE || !s->ferry[slot].active) return;
 	const CO::FerryRoute& fr = s->ferry[slot];
-	const auto Unloads = [](const Command& c) { return c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS; };
-	std::vector<float> moves, drop;
-	const CCommandQueue& q = tr->commandAI->commandQue;
-	for (const Command& c : q) {
-		const bool unload = Unloads(c);
-		if (!unload && (c.GetID() != CMD_MOVE || c.IsInternalOrder())) continue;
-		const float3 at = c.GetPos(0);
-		std::vector<float>& into = unload ? drop : moves;
-		into.insert(into.end(), {at.x, at.y, at.z});
-		if (unload) break;
-	}
+	const TripQueue q(*tr);
 	const float end[] = {fr.ex, fr.ey, fr.ez};
-	const CO::FerryTripEdit edit = CO::EditFerryTrip(fr.onTrip, !q.empty() && Unloads(q.front()), moves, drop, end);
-	if (edit.change) Unload(*s, transport, fr, tr->transportedUnits.size(), CO::MakeFerryParams(Config()), edit.points);
+	const CO::FerryTripEdit edit = CO::EditFerryTrip(fr.onTrip, q.dropping, q.moves, q.drop, end);
+	if (!edit.change) return;
+	Unload(*s, transport, end, tr->transportedUnits.size(), CO::MakeFerryParams(Config()), edit.points);
+	CO::KeepFerryLeg(*s, fr.marker, LegOf(*s, *tr));
+}
+
+// ---- MO11: a point of a route dragged or deleted (Core/Orders/FerryEdit.h) --------------------------------------------
+
+namespace {
+
+// a trip under way flies to where the point is now; before: the route's points before the edit
+void RetargetTrip(CO::State& s, int t, std::span<const float> before, const CO::FerryPointEdit& e) {
+	const CUnit* tr = U(t);
+	const CO::FerryRoute& fr = s.ferry[s.SlotOf(t)];
+	if (tr == nullptr || !fr.onTrip) return;
+	const TripQueue q(*tr);
+	if (q.drop.empty()) return;   // no order left: the ferry pass gives the drop
+	const CO::FerryParams p = CO::MakeFerryParams(Config());
+	const size_t carried = tr->transportedUnits.size();
+	if (q.dropping && CO::FerryUnloadBegun(fr, carried, tr->pos.x - q.drop[0], tr->pos.z - q.drop[2], p.returnDistance)) return;
+	std::vector<float> queued = q.moves;
+	queued.insert(queued.end(), q.drop.begin(), q.drop.end());
+	if (const auto now = CO::EditedFerryTrip(queued, before, e)) {
+		const std::span<const float> points(*now);
+		Unload(s, t, points.last(POINT), carried, p, points.first(points.size() - POINT));
+		CO::KeepFerryLeg(s, fr.marker, LegOf(s, *tr));
+	}
+}
+
+// The beacon's order goes to `to` at once, and with it the set-down of a route of the beacon alone; the beacon follows between two legs
+void DragBeacon(CO::State& s, CUnit& marker, const CO::FerryPointEdit& e) {
+	std::vector<CO::FerryLeg> legs;
+	for (const CO::UnitId t : CO::FerryMovers(s, marker.id)) if (const CUnit* tr = U(t)) legs.push_back(LegOf(s, *tr));
+	CO::DragFerryBeacon(s, marker.id, e.to, legs);
+	for (const CO::UnitId t : TransportsOn(s, marker.id)) {
+		CO::FerryRoute& route = s.ferry[s.SlotOf(t)];
+		if (!route.single) continue;
+		const float before[] = {route.ex, route.ey, route.ez};
+		CO::SetFerryPoints(route, {}, e.to);
+		RetargetTrip(s, t, before, {1, false, e.to});   // its only point is where it sets down
+	}
+	if (!MoveBeaconIfDue(s, marker.id)) PublishFerry(marker.id);
+}
+
+// the riders on their way aboard drop that order and go on with their next one
+void DropBoarding(CO::State& s, int t) {
+	const std::vector<CO::UnitId> riders = s.ferry[s.SlotOf(t)].riders;   // a copy: an order may change the list
+	for (const CO::UnitId r : riders) {
+		const CUnit* u = U(r);
+		if (u == nullptr || u->isDead || u->GetTransporter() != nullptr || !Boards(*u, t)) continue;
+		Give(r, CMD_STOP, {}, 0);
+		for (CO::RiderOrders& k : s.riderOrders) if (k.unit == r) k.down = true;   // due at the next step
+	}
+}
+
+// PARITY:faf-re CUnitCommandQueue.cpp:431-456, CUnitCommand.cpp:1539-1541, CUnitFerryTask.cpp:250-275, 955-962: the transport's task is
+// interrupted, the beacon goes with its order, the helpers and the waiting riders drop theirs, and the next point is the new beacon
+void RemoveBeacon(CO::State& s, CUnit& marker) {
+	const std::vector<CO::UnitId> on = TransportsOn(s, marker.id);
+	if (on.empty()) return;
+	const CO::UnitId first = on.front();
+	for (const CO::UnitId t : on) DropBoarding(s, t);
+	CO::FerryRoute& route = s.ferry[s.SlotOf(first)];
+	const std::vector<float> points = CO::FerryPoints(route);
+	// the beacon alone: with it goes the last order. One point left: the new beacon is there, and the route stays (CUnitFerryTask.cpp:233-259)
+	CUnit* next = !points.empty() ? MakeFerryMarker({points[0], CGround::GetHeightReal(points[0], points[2], true), points[2]}, marker.team) : nullptr;
+	if (next == nullptr) {
+		EndFerry(first);
+	} else {
+		EndFerryHelpers(first);
+		CO::FerryRoute r;
+		r.active = true;
+		r.marker = next->id;
+		CO::SetFerryPoints(r, std::span<const float>(points).subspan(CO::FERRY_POINT), {next->pos.x, next->pos.y, next->pos.z});
+		route = std::move(r);   // before the old beacon goes: its loss ends the routes on it
+		marker.ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the caller asks MayWrite
+		PublishFerry(next->id, first);
+	}
+	FerryOrder(s, first, CMD_STOP, {}, 0);
+}
+
+void EditFerry(CO::State& s, CUnit& marker, const CO::FerryPointEdit& e) {
+	if (e.place == 0) {
+		if (e.remove) return RemoveBeacon(s, marker);
+		return DragBeacon(s, marker, e);
+	}
+	const CO::FerryMove* moving = CO::FerryMoveOf(s, marker.id);
+	const std::array<float, CO::FERRY_POINT> beacon = moving != nullptr ? std::array{moving->x, moving->y, moving->z} : std::array{marker.pos.x, marker.pos.y, marker.pos.z};
+	for (const CO::UnitId t : TransportsOn(s, marker.id)) {
+		CO::FerryRoute& route = s.ferry[s.SlotOf(t)];
+		const std::vector<float> before = CO::FerryPoints(route);
+		const auto after = CO::EditedFerryPoints(route, e);
+		if (!after) return;                                   // no such point (any more)
+		CO::SetFerryPoints(route, *after, beacon);            // its last one: the beacon alone is left, and the route stays (CUnitFerryTask.cpp:727)
+		RetargetTrip(s, t, before, e);
+	}
+	PublishFerry(marker.id);
+}
+
+} // namespace
+
+// ferry_move:<beacon>:<place>:<x>:<z>, ferry_del:<beacon>:<place>; place as FerryPointEdit's
+bool FerryPointMessage(const std::string& msg, int player, bool act) {
+	static const std::string MOVE = "ferry_move:", DEL = "ferry_del:";
+	const bool move = msg.starts_with(MOVE);
+	if (!move && !msg.starts_with(DEL)) return false;
+	const std::string body = msg.substr(move ? MOVE.size() : DEL.size());
+	if (body.find_first_not_of("0123456789.:-") != std::string::npos) return true;
+	int id = 0, used = 0;
+	CO::FerryPointEdit e;
+	float x = 0, z = 0;
+	const bool ok = move
+		? std::sscanf(body.c_str(), "%9d:%9d:%f:%f%n", &id, &e.place, &x, &z, &used) == 4 && used == static_cast<int>(body.size())   // DESIGN: the message's numbers
+		: std::sscanf(body.c_str(), "%9d:%9d%n", &id, &e.place, &used) == 2 && used == static_cast<int>(body.size());
+	CO::State* s = State();
+	const CPlayer* p = playerHandler.IsValidPlayer(player) ? playerHandler.Player(player) : nullptr;
+	CUnit* marker = ok && id >= 0 ? unitHandler.GetUnit(id) : nullptr;
+	if (!act || s == nullptr || !Check::MayWrite() || p == nullptr || !p->active || marker == nullptr || marker->isDead || !p->CanControlTeam(marker->team)
+	    || e.place < 0 || CO::FirstFerry(*s, id) == CO::NO_UNIT) return true;
+	float3 to(x, 0.0f, z);
+	to.ClampInBounds();
+	e.remove = !move;
+	e.to = {to.x, CGround::GetHeightReal(to.x, to.z, true), to.z};
+	EditFerry(*s, *marker, e);
+	return true;
 }
 
 namespace {

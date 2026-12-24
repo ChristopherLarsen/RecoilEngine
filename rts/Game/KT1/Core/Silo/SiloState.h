@@ -251,7 +251,8 @@ float Dist(float ax, float az, float bx, float bz);
 enum class FireAt : int32_t { Fire, BackOff, Close, Wait, Fail };
 FireAt FireAtStep(float d, float rmin, float rmax, bool mobile, bool loaded, bool canBuild);
 // port 06-032 hold fire (PARITY:faf-re EFireState, changelog 3680 fire states on launchers): a launcher on hold fire
-// keeps a launch order that is ready to fire, so several strikes can be held and released together
+// keeps a launch order that is ready to fire, so several strikes can be held and released together. The engine's launch task asks no
+// fire state (CUnitFireAtTask.cpp:374); the weapon's script waits (PARITY:lua/sim/weapons/DefaultProjectileWeapon.lua:893-911)
 // DS-000038 (parity: CDamage skips allied targets unless the damage is DamageFriendly): a band or blast reaches a
 // unit of the firing ally team only when the weapon def's friendly flag is set
 inline bool Hits(bool friendly, bool sameAlly) { return friendly || !sameAlly; }

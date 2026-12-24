@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -25,6 +26,7 @@
 
 struct Command;
 class CUnit;
+class float3;
 
 namespace KT1::Core::Orders {
 struct RuleSave;
@@ -124,6 +126,12 @@ void InsertDueSteps(const SimContext& context);
 // reclaims, RunSelfDestructs, move tracking, RunFerries
 void RunSelfDestructs(const SimContext& c);
 void RunFerries(const SimContext& c);
+// MO11: a player's drag or deletion of a point of the route on a beacon, from the HUD; true: the message was one
+bool FerryPointMessage(const std::string& msg, int player, bool act);
+// the route on this beacon as rules params, for the order lines and the HUD; transport: the one they name, -1 as it was
+void PublishFerry(int marker, int transport = -1);
+CUnit* MakeFerryMarker(const float3& pos, int team);   // null at the team's unit limit
+void EndFerryHelpers(int transport);                   // the routes that joined this one's end with its beacon
 void ExtendFerryTrip(int transport);                   // a further ferry order while it is on its way out
 void AddUnloadClient();   // the ferry's stop at set-down (UnitUnloaded)
 

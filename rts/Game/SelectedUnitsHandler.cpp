@@ -49,6 +49,7 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
+#include "Game/KT1/Core/Orders/OneCommand.h"
 
 
 
@@ -734,6 +735,7 @@ void CSelectedUnitsHandler::NetOrder(Command& c, int playerId)
 	kt1Count = KT1::Core::Move::NextCountInFrame(gs->frameNum, kt1LastFrame, kt1Count);
 	kt1LastFrame = gs->frameNum;
 	Command::kt1IssueScope = KT1::Core::Move::IssueId(gs->frameNum, kt1Count);
+	const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
 	selectedUnitsAI.GiveCommandNet(c, playerId);
 	Command::kt1IssueScope = 0;
 	eoh->PlayerCommandGiven(netSelected[playerId], c, playerId);
