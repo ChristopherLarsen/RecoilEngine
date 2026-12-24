@@ -22,8 +22,9 @@ namespace KT1::Core::Abilities {
 // 13-049/13-094; 7: an upgrade's upkeep and what each unit's upgrades added to the ledger;
 // 8: a definition's command unit mark; 9: what a teleport's running tick lacks; 10: an upgrade's own removal work;
 // 11: a teleport's place is chosen at its start; 12: an upgrade whose buffs outlast its removal, and each unit's such removals, and
-// a station's docked drones). A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
-constexpr uint32_t SAVE_VERSION = 13;
+// a station's docked drones; 14: the donors with a sacrifice under way and their waits).
+// A save of 8, the 1228 release's, loads: its running tick starts whole, and every removal takes the shared work.
+constexpr uint32_t SAVE_VERSION = 14;
 constexpr uint32_t MIN_SAVE_VERSION = 8;
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
@@ -263,6 +264,12 @@ struct DetachedDrone {
 	std::optional<Work> order;
 };
 
+// SPC-007 R1: a donor whose sacrifice order is under way, looked at every step. `at`: the step it lands, 0 before it is in reach
+struct SacrificeWait {
+	float site = 0, at = 0, seen = 0;
+	template<class A> void Walk(A& a) { a(site, at, seen); }
+};
+
 struct State {
 	std::vector<Def> defs;                 // by unit def id
 	Values values;
@@ -280,9 +287,11 @@ struct State {
 	int32_t nextSerial = 1, nextAsk = 1, droneDef = 0;
 	std::array<int32_t, EXTRA_ROLES> extraRoles{};   // a name's place by ExtraRole, 0: none
 	std::map<int32_t, AuraBuff> auras;               // by buffed unit
+	std::map<int32_t, SacrificeWait> sacrificing;    // by donor
 	template<class A> void Walk(A& a) {
 		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef, extraRoles, auras);
+		a.Since(14, sacrificing);
 	}
 	const Def& Of(int32_t def) const;
 	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade
@@ -361,9 +370,12 @@ inline bool UpgradeHolds(const std::optional<TaskNow>& task, int32_t cmd, bool s
 // V19: an order that sends a docked drone off its dock before the drone takes it: what clears a queue, and an insert into one
 constexpr bool LeavesDock(int32_t cmd) { return cmd == 1 || ClearsQueue(cmd); }   // DESIGN: 1 is the engine's insert
 
-// PARITY:faf-re CUnitSacrificeTask.cpp:397-398, :408-432: in reach, the sacrifice lands `delay` steps later (card OR9d: about
-// 1 s). The order keeps `site`, `at` and `seen` on the donor: another site, or `gap` steps without asking (longer than the
-// engine's own interval), starts the wait anew
+// PARITY:faf-re CUnitSacrificeTask.cpp:397-398 returns 10 once in reach, and the thread runs it again after 10 - 1 ticks
+// (task/CTaskThread.cpp:368, :435-437): 9 ticks of 0.1 s
+constexpr float SACRIFICE_S = 0.9f;
+
+// PARITY:faf-re CUnitSacrificeTask.cpp:397-398, :408-432: in reach, the sacrifice lands `delay` steps later. Asked every step while the
+// donor is in reach and free to act: another site, or more than `gap` steps without asking, starts the wait anew
 inline bool SacrificeDue(float& site, float& at, float& seen, float target, float step, float delay, float gap) {
 	if (site != target || !(at > 0) || step - seen > gap) {
 		site = target;

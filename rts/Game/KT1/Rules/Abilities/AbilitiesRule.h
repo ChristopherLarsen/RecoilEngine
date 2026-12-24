@@ -67,7 +67,7 @@ public:
 	bool Asks(Economy::ConsumerId id) const { return id == consumer; }
 	bool HelpsInstall(int32_t builder, int32_t id) const;   // its rate goes into the command unit's running install
 	bool Installing(const CUnit* site) const;                                                // DS-000126
-	bool Fallback(int32_t u, float site, bool& remove, float& before, float& after);         // true: the sacrifice was made
+	bool Fallback(int32_t u, float site, bool walk, bool& remove, float& before, float& after);         // true: the sacrifice was made
 
 	// AbilitiesUpgrades.cpp: unit_cmd_upgrades.lua
 	void UpgradeCreated(int32_t u, int32_t def, int32_t team);
@@ -99,7 +99,8 @@ private:
 	static void DoEffects(CUnit& u, const std::vector<float>& v);
 	void SpecialButtons(CUnit& u) const;
 	bool SacrificeOpen(const CUnit& u) const;                // a def's spc_sacrifice_enhancement: the upgrade that grants the order
-	void Sacrifice(int32_t unit, float site, bool& remove);
+	void Sacrifice(int32_t unit, float site, bool walk, bool& remove);   // walk: may set the goal
+	void SacrificeFrame();
 	int SpecialCallIn(const std::string& callin, lua_State* L, int first);
 	void UpgradeButtons(CUnit& u, int32_t set);
 	const char* UpgradeReason(int32_t cmd) const;

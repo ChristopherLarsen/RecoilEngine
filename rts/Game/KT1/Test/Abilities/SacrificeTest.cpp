@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -82,4 +84,42 @@ KT1_CASE("SPC-007-DELAY", "a sacrifice in reach lands after the delay; another s
 	const auto Slow = [&](float step) { return KT1::Core::Abilities::SacrificeDue(s, a, n, 7, step, 10, 31); };
 	KT1_CHECK(!Slow(100));
 	KT1_CHECK(Slow(115));
+}
+
+KT1_RATE_CASE("SPC-007-TICKS", "a sacrifice lands nine tenths of a second after the step its donor comes in reach, whatever step that is") {
+	// PARITY:faf-re CUnitSacrificeTask.cpp:398 (returns 10), task/CTaskThread.cpp:368, 435-437 (runs again after 10 - 1 ticks)
+	const int sps = testCase.StepsPerSecond();
+	KT1::Core::Rate::SetStepsPerSecond(sps);
+	const int delay = KT1::Core::Rate::Every(SACRIFICE_S);
+	KT1_CHECK_EQ(delay * 10, 9 * sps);
+	for (int reach = 100; reach < 116; ++reach) {   // every phase of the engine's own look, once in 15 steps
+		SacrificeWait w;
+		int step = reach;
+		while (!SacrificeDue(w.site, w.at, w.seen, 7, static_cast<float>(step), static_cast<float>(delay), 31) && step < reach + 100) ++step;
+		KT1_CHECK_EQ(step, reach + delay);
+	}
+	KT1::Core::Rate::Clear();
+}
+
+KT1_CASE("SPC-007-SAVE", "a wait under way is saved; a save of version 13 has none and reads") {
+	using namespace KT1::Core::Registry;
+	State was, now, past;
+	was.sacrificing[5] = {7, 127, 110};
+	Writer w;
+	WalkOut out(w);
+	out(was);
+	Reader r(w.Bytes());
+	WalkIn in(r, SAVE_VERSION);
+	in(now);
+	KT1_CHECK(in.Ok() && r.AtEnd() && now.sacrificing.size() == 1);
+	KT1_CHECK(now.sacrificing[5].site == 7 && now.sacrificing[5].at == 127 && now.sacrificing[5].seen == 110);
+	State none;
+	Writer e;
+	WalkOut outNone(e);
+	outNone(none);
+	const std::string old = e.Bytes().substr(0, e.Bytes().size() - sizeof(uint32_t));   // DESIGN: the empty list's count is last
+	Reader r13(old);
+	WalkIn in13(r13, 13);
+	in13(past);
+	KT1_CHECK(in13.Ok() && r13.AtEnd() && past.sacrificing.empty());
 }

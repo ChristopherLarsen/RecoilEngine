@@ -45,7 +45,6 @@ constexpr float ORBIT = 40;          // DESIGN (spc_abilities.lua DRONE_ORBIT): 
 constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
 constexpr float WALKING = Core::PerStep::Speed(0.01f, GAME_SPEED);   // DESIGN (spc_abilities.lua): elmos a step of 30 a second above which a target walks
 constexpr float OUT_X = 20, OUT_Y = 30;   // DESIGN (spc_abilities.lua SpawnCmdDrone), elmos. KT1 lint: allow frame-literal a distance
-constexpr float SACRIFICE_S = 1.0f;  // PARITY:faf-re CUnitSacrificeTask.cpp:398, card OR9d
 constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
 constexpr float TICK_S = 0.1f;       // PARITY:faf-re CUnitPodAssist.cpp:338-352: a pod looks for work each tick of the original
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
@@ -212,6 +211,7 @@ void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured st
 }
 
 void Abilities::Destroyed(int32_t id) {
+	state.sacrificing.erase(id);
 	state.stationUnits.erase(id);
 	state.assistOff.erase(id);
 	state.assistingWork.erase(id);
@@ -691,7 +691,25 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 	}
 }
 
+// SPC-007 R1: the engine asks for the order only each SlowUpdate; the reach and the wait are looked at every step. An order that cannot go on
+// is left to the engine's next look, which ends it
+void Abilities::SacrificeFrame() {
+	std::vector<int32_t> list;
+	for (const auto& [id, wait] : state.sacrificing) list.push_back(id);
+	for (const int32_t id : list) {
+		const CUnit* u = Doors::Living(id);
+		const CCommandQueue* q = u != nullptr ? &Doors::Queue(*u) : nullptr;
+		if (q == nullptr || q->empty() || q->front().GetID() != SACRIFICE || q->front().GetNumParams() == 0) {
+			state.sacrificing.erase(id);
+			continue;
+		}
+		bool remove = true;
+		Sacrifice(id, q->front().GetParam(0), false, remove);
+	}
+}
+
 void Abilities::Frame(int32_t f) {
+	SacrificeFrame();
 	if (f % Core::Rate::Every(TICK_S) == 0) {
 		const std::vector<int32_t> list(state.stationUnits.begin(), state.stationUnits.end());
 		for (const int32_t id : list) {
@@ -754,7 +772,7 @@ bool Abilities::Installing(const CUnit* site) const {
 	return q.empty() || q.front().GetID() != CMD_WAIT;
 }
 
-bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, float& after) {
+bool Abilities::Fallback(int32_t id, float target, bool walk, bool& remove, float& before, float& after) {
 	remove = true;
 	CUnit* u = Doors::Unit(id);
 	CUnit* site = Doors::Unit(static_cast<int32_t>(target));
@@ -766,18 +784,14 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	const float mine = u->unitDef->kt1ReachSide, theirs = site->unitDef->kt1ReachSide;
 	const float r = reach + mine + theirs;
 	if (!Core::Reach::Reaches(u->pos.x - site->pos.x, u->pos.z - site->pos.z, mine, theirs, reach)) {
-		Doors::Goal(*u, site->pos.x, site->pos.y, site->pos.z, r * STOP_AT);
+		if (walk) Doors::Goal(*u, site->pos.x, site->pos.y, site->pos.z, r * STOP_AT);   // not each step: a goal is a new path
 		remove = false;
 		return false;
 	}
-	float waitSite = Doors::ParamOf(*u, "cmd_sacrifice_site", 0), waitAt = Doors::ParamOf(*u, "cmd_sacrifice_at", 0);
-	float waitSeen = Doors::ParamOf(*u, "cmd_sacrifice_seen", 0);
-	const bool due = AB::SacrificeDue(waitSite, waitAt, waitSeen, target, static_cast<float>(gs->GetLuaSimFrame()),
-		static_cast<float>(Core::Rate::Every(SACRIFICE_S)),
-		static_cast<float>(std::max(Core::Rate::Every(SACRIFICE_S), 2 * UNIT_SLOWUPDATE_RATE) + 1));   // asked each SlowUpdate
-	Doors::Param(*u, "cmd_sacrifice_site", waitSite);
-	Doors::Param(*u, "cmd_sacrifice_at", waitAt);
-	Doors::Param(*u, "cmd_sacrifice_seen", waitSeen);
+	AB::SacrificeWait& wait = state.sacrificing[id];
+	const int32_t delay = Core::Rate::Every(AB::SACRIFICE_S);
+	const bool due = AB::SacrificeDue(wait.site, wait.at, wait.seen, target, static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(delay),
+		static_cast<float>(std::max(delay, 2 * UNIT_SLOWUPDATE_RATE) + 1));   // DESIGN: a stun this short does not start it anew
 	if (!due) { remove = false; return false; }
 	const auto& a = u->unitDef->cost;
 	const auto& b = site->unitDef->cost;
