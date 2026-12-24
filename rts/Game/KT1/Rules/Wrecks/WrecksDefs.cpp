@@ -78,7 +78,8 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	if (const std::string* list = Text(def, "death_variants")) d.deathVariants = CW::DeathVariants::Parse(*list);
 	d.floorTouch = {Number(def, "death_floor_s").value_or(0), Number(def, "death_floor_per_mu").value_or(0)};
 	d.sinkScale = CW::Timing::SinkScale(def.xsize, def.zsize);
-	d.blastsAfterAnim = CW::Timing::BlastsAfterAnim(def.IsImmobileUnit(), d.sinkScale);
+	const float3& size = def.collisionVolume.GetScales();
+	d.blastsAfterAnim = CW::Timing::BlastsAfterAnim(def.IsImmobileUnit(), size.x, size.z);
 	const std::string* placeholder = Text(def, "pm_wreck");
 	const int pm = placeholder != nullptr ? FeatureOf(*placeholder) : CW::NONE;
 	const int own = OwnWreck(def);

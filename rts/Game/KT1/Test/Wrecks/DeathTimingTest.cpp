@@ -19,7 +19,12 @@ KT1_CASE("WRECK-TIME-ANIM", "on land the wreck waits for a death animation longe
 }
 
 KT1_CASE("WRECK-TIME-BUILDING", "a building of size 1 or more stands 0.4 s past its death animation, for its blast; without an animation nothing changes") {
-	KT1_CHECK(BlastsAfterAnim(true, 1.0f) && !BlastsAfterAnim(true, 0.5f) && !BlastsAfterAnim(false, 4.0f));
+	KT1_CHECK(BlastsAfterAnim(true, 8.0f, 8.0f) && !BlastsAfterAnim(true, 4.0f, 4.0f) && !BlastsAfterAnim(false, 32.0f, 32.0f));
+	KT1_CHECK(BlastsAfterAnim(true, 6.0f, 10.0f) && !BlastsAfterAnim(true, 6.0f, 9.0f));   // the mean of the two
+	// a one-cell footprint (2 by 2 squares) is size 1 for sinking; the small building on it is not size 1
+	KT1_CHECK_EQ(SinkScale(2, 2), 1.0f);
+	KT1_CHECK(!BlastsAfterAnim(true, 6.4f, 6.4f));
+	KT1_CHECK_EQ(BuildingSeconds(1.667f, BlastsAfterAnim(true, 6.4f, 6.4f)), 1.667f);
 	KT1_CHECK_EQ(BuildingSeconds(5.0f, true), 5.4f);
 	KT1_CHECK_EQ(BuildingSeconds(5.0f, false), 5.0f);
 	KT1_CHECK_EQ(BuildingSeconds(0.0f, true), 0.0f);

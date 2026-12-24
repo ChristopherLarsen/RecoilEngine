@@ -520,7 +520,8 @@ void CKT1UnitScript::Killed() {
 			seaS = WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize), depth, blast, accel);
 		}
 	}
-	const bool blastsAfter = WT::BlastsAfterAnim(unit->unitDef->IsImmobileUnit(), WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize));
+	const float3& size = unit->unitDef->collisionVolume.GetScales();   // the def's, as the wreck book reads it (WrecksDefs.cpp)
+	const bool blastsAfter = WT::BlastsAfterAnim(unit->unitDef->IsImmobileUnit(), size.x, size.z);
 	const float hold = WT::HullSeconds(sinksOverWater, wait, seaS,
 		WT::BuildingSeconds(WT::LandAnimSeconds(animS, d.naval, landS, facts.airborne), blastsAfter));
 	facts.sinks = sinksOverWater;
