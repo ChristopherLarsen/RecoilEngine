@@ -1010,7 +1010,9 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 		return;
 	ReachStall& stall = a.state.stall[slot];
 	Target t;
-	if (!WorkTarget(a, kind, target, t) || (!t.feature && a.port.Building(unit) == t.id)) {
+	// a builder at work is no stalled one: the engine's own reach (Common/Reach.h, both footprints) lets it work from further
+	// away than buildReach + radius below
+	if (!WorkTarget(a, kind, target, t) || (!t.feature && a.port.Building(unit) == t.id) || a.port.Reclaiming(unit, t.id, t.feature)) {
 		stall = ReachStall{};
 		return;
 	}

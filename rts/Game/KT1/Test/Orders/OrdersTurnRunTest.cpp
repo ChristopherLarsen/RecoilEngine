@@ -401,6 +401,34 @@ KT1_RATE_CASE("ORD-ACT-REACH-OFF-ROUTE", "DS-000246: on patrol a wreck with no w
 	}
 }
 
+KT1_RATE_CASE("ORD-ACT-REACH-AT-WORK", "a builder reclaiming from the far end of its reach is not stalled: no walk round, and a patrol keeps the wreck") {
+	const int steps = testCase.StepsPerSecond();
+	for (const bool patrol: {true, false}) {
+		for (const bool working: {true, false}) {
+			Rig rig(steps);
+			rig.state.defs[DEF_BUILDER].guardScan = 208;
+			rig.Put(2, DEF_BUILDER, 0, 400, 340);
+			auto start = Order(CommandKind::Patrol, 7, 0);
+			auto end = Order(CommandKind::Patrol, 8, 800);
+			start.numParams = end.numParams = 3;
+			start.params[2] = end.params[2] = 0;
+			rig.world.queues[2] = {Order(CommandKind::Reclaim, 30, 1006, patrol)};
+			if (patrol) {
+				rig.world.queues[2].push_back(end);
+				rig.world.queues[2].push_back(start);
+			}
+			rig.world.features[6] = {400, 460};
+			rig.world.atWork[2] = {6, working};   // the unit of the same number is another target
+			for (int second = 0; second <= 3; second++) {
+				Actor a = rig.At(second * steps);
+				CheckReach(a, 2, CommandKind::Reclaim, 1006);
+			}
+			KT1_CHECK_EQ(rig.world.log.empty(), working);
+			KT1_CHECK(!working || (!rig.state.stall[rig.state.SlotOf(2)].active && !rig.state.walk[rig.state.SlotOf(2)].active));
+		}
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-PENDING", "DS-000245: a job chosen on patrol starts one check later; only a unit that will reclaim stands still until then") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.params.patrolDelay = Rate::Every(OrdersConfig{}.patrol.patrol_check_s);

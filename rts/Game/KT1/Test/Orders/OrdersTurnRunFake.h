@@ -80,6 +80,11 @@ public:
 	std::map<UnitId, int32_t> lanes;   // DS-000051: an enemy's target-priority lane; unset: 0
 	int32_t TargetLane(UnitId, UnitId e) override { const auto it = lanes.find(e); return it == lanes.end() ? 0 : it->second; }
 	UnitId Building(UnitId u) override { return building.count(u) ? building[u] : NO_UNIT; }
+	std::map<UnitId, std::pair<int32_t, bool>> atWork;   // what a builder reclaims now, and whether that is a feature
+	bool Reclaiming(UnitId u, int32_t target, bool feature) override {
+		const auto it = atWork.find(u);
+		return it != atWork.end() && it->second == std::pair(target, feature);
+	}
 	void Queue(UnitId u, int32_t max, std::vector<OrderView>& out) override {
 		out = queues[u];
 		if (static_cast<int32_t>(out.size()) > max)

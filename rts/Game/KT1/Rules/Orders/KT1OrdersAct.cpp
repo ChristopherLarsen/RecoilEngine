@@ -245,6 +245,12 @@ CO::UnitId EngineActPort::Building(CO::UnitId builder) {
 	return CO::NO_UNIT;
 }
 
+bool EngineActPort::Reclaiming(CO::UnitId builder, int32_t target, bool feature) {
+	const CBuilder* b = dynamic_cast<const CBuilder*>(U(builder));
+	if (b == nullptr || b->curReclaim == nullptr || b->curReclaim->id != target) return false;
+	return feature == (dynamic_cast<const CFeature*>(b->curReclaim) != nullptr);
+}
+
 void EngineActPort::Queue(CO::UnitId unit, int32_t max, std::vector<CO::OrderView>& out) {
 	if (write || unit != current || (inserted.empty() && removed.empty())) {
 		Internal::ReadQueue(unit, max, out);
