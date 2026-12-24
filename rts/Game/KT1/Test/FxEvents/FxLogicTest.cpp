@@ -5,6 +5,7 @@
 
 #include "FxTestWorld.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Game/KT1/Core/Common/EvenCone.h"
@@ -86,6 +87,24 @@ KT1_RATE_CASE("FXEV-HIT-END", "the hit and blast effects are told what the shot 
 	OnExplosion(r.Env(8), {1, 3, {100.0f, 20.0f, 200.0f}});   // not told
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
 	KT1_CHECK(r.out.spawns[0].end.struck == Struck::Nothing && r.out.spawns[0].end.cause == EndCause::Unknown);
+}
+
+KT1_RATE_CASE("FXEV-SCORCH-GROUND", "a shot marks the ground it hits and the ground under a unit on it; a shield, an air unit, a prop or a shot leaves none") {
+	Rig r;
+	r.AllRows();
+	FullWeapon(r);
+	r.defs.weapons[1].decal = false;          // the class's own mark is another matter
+	r.Init();
+	int32_t step = 6;
+	const auto marks = [&](Struck struck, EndCause cause) {
+		r.out.Clear();
+		OnExplosion(r.Env(++step), {1, 3, {100.0f, 20.0f, 200.0f}, false, -1, {struck, cause}});
+		return std::ranges::count(r.Types(), Kind<Scorch>());
+	};
+	KT1_CHECK_EQ(marks(Struck::Nothing, EndCause::Surface), 1);
+	KT1_CHECK_EQ(marks(Struck::GroundUnit, EndCause::Struck), 1);
+	for (const Struck struck : {Struck::Shield, Struck::AirUnit, Struck::Feature, Struck::Shot})
+		KT1_CHECK_EQ(marks(struck, EndCause::Struck), 0);
 }
 
 KT1_RATE_CASE("FXEV-SHOT-REMOVED", "a shot shot down without an explosion shows its hit effect as removed, and nothing else") {
