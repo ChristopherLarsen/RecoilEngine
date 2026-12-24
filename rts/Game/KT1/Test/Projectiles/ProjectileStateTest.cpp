@@ -1168,6 +1168,7 @@ Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL
 		if (shot.pos.y / 8 > t.top) { t.top = shot.pos.y / 8; t.topAt = static_cast<float>(f) / 30; }
 		t.miss = std::min(t.miss, std::hypot(shot.pos.x - far * 8, shot.pos.y) / 8);
 		if (shot.pos.y <= 0) t.hit = f;
+		if (w.ttl > 0 && --w.ttl == 0) break;   // its life is over
 	}
 	return t;
 }
@@ -1260,19 +1261,23 @@ KT1_CASE("PRJ-CLIMB-DRAWN-OFF", "PARITY: defaultantiprojectile.lua:73-78: a flar
 	KT1_CHECK(f.leg == Leg::None && f.turn == 0.07f && f.unit == 7);
 }
 
-KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4) and every one still comes down at its target") {
-	float worst = 0;
+KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4): from both its launchers (5 and 9 map units a second) they come down on the ground near the point, and one that misses never climbs away") {
 	uint32_t seed = 7;
-	for (int32_t n = 0; n < 40; ++n) {
-		ProjectileState s = Make();
-		Serpentine(s.specs[MISSILE], 8, 30, true);
-		s.specs[MISSILE].zig = 32;
-		s.specs[MISSILE].zigEvery = 30;
-		Field w;
-		for (int32_t k = 0; k < 400; ++k) { seed = seed * 1664525u + 1013904223u; w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f); }
-		const Trip t = FlyScript(s, w, 150);
-		worst = std::max(worst, t.miss);
-		KT1_CHECK(t.hit > 0);
+	for (const float launch : {5.0f, 9.0f}) {
+		int32_t down = 0;
+		for (int32_t n = 0; n < 100; ++n) {
+			ProjectileState s = Make();
+			Serpentine(s.specs[MISSILE], 8, 30, true);
+			s.specs[MISSILE].speed = launch * 8 / 30;
+			s.specs[MISSILE].zig = 32;
+			s.specs[MISSILE].zigEvery = 30;
+			Field w;
+			w.ttl = 25 * 30;   // flight_time_max
+			for (int32_t k = 0; k < 400; ++k) { seed = seed * 1664525u + 1013904223u; w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f); }
+			const Trip t = FlyScript(s, w, 150);
+			down += t.hit > 0;
+			KT1_CHECK(t.miss < 10 && t.top < 100);   // DESIGN: bounds against one that circles; the original names no figure
+		}
+		KT1_CHECK(down >= 95);   // the script's own end covers the rest: "so that we do not fly off indefinitely"
 	}
-	KT1_CHECK(worst < 10);   // DESIGN: a check against a missile that circles or flies off; the original names no figure
 }

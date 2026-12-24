@@ -28,6 +28,7 @@ struct Climb {
 
 enum class Leg : int32_t { None, Launch, Boost, Ramp, Glide, End, Late };
 
+constexpr float CLIMB_CLEAR_MU = 0.5f;         // PARITY:faf-re Projectile.cpp UpdateTracking (docs/parity/ballistics.md BAL-ZIGZAG)
 constexpr float CLIMB_END_SHARE = 0.25f;       // PARITY:faf TerminalTimeFactor
 constexpr float CLIMB_END_TURN = 0.6f;         // PARITY:faf: the last part turns 1 + this x weave times as fast
 constexpr float CLIMB_LATE_TURN[] = {40, 30, 20, 10};   // PARITY:faf degrees a second, once it should have hit; KT1 lint: allow frame-literal degrees

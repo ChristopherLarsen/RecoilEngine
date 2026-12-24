@@ -193,7 +193,7 @@ void ProjectileState::NextLeg(int32_t pro, Flight& f, const Spec& w, int32_t ste
 	const auto wait = [&](float ticks) {
 		f.legEnd = step + WaitSteps(ticks, values.stepsPerTick);
 		const int32_t ttl = world.ShotTtl(pro), need = f.legEnd - step + values.stepsPerSecond;   // DESIGN: it outlives its leg by a second
-		if (ttl >= 0 && ttl < need) world.SetShotTtl(pro, need);
+		if (f.leg <= Leg::Boost && ttl >= 0 && ttl < need) world.SetShotTtl(pro, need);
 	};
 	const float ticksOf = 1 / static_cast<float>(values.stepsPerTick);
 	const float weave = values.elmosPerMu > 0 ? w.zig / values.elmosPerMu : 0;
@@ -421,11 +421,13 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	V3 p{aim.x + f.off.x * s, aim.y + f.off.y * s, aim.z + f.off.z * s};
 	const float gy = world.Ground(p.x, p.z);   // R3: clearance at the aim point; the ground rule wins
 	if (w.under && !torp) p.y = f.unit == NONE ? values.waterLevel : std::min(p.y, values.waterLevel);   // a ground aim: the surface above it
-	p.y = std::max(p.y, gy + values.groundClearance);
+	// PARITY:faf-re Projectile.cpp UpdateTracking: the ground lifts a shot's aim no higher than what it aims at; with our clearance, a missile sent at the ground flies over it
+	const float least = w.climb.on ? std::min(aim.y, gy + CLIMB_CLEAR_MU * mu) : gy + values.groundClearance;
+	p.y = std::max(p.y, least);
 	f.lastAim = V3{aim.x / mu, aim.y / mu, aim.z / mu};
 	f.lastOff = V3{f.off.x * s / mu, f.off.y * s / mu, f.off.z * s / mu};
 	const float look = speed * 2 * static_cast<float>(values.stepsPerSecond);   // DESIGN: the Lua's two seconds ahead
-	p = ClearAhead(at, p, look, [&](float x, float z) { return world.Ground(x, z) + values.groundClearance; });
+	if (!w.climb.on) p = ClearAhead(at, p, look, [&](float x, float z) { return world.Ground(x, z) + values.groundClearance; });
 	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
