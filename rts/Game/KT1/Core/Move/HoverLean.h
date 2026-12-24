@@ -110,6 +110,18 @@ inline void StepFrame(State& s, Tilt& t, float vx, float vz, int frame, float sl
 	s.prevVelZ = vz;
 }
 
+// the tick of a unit that is held still (immobile or stunned): lean and wobble stand (PARITY:faf-re unit/CUnitMotion.cpp:1905-1948: they
+// are in the hover unit's own move step, which such a unit does not take). The velocity is still noted,
+// as the unit brakes to a stop (:4404-4411, 2817, 2825, 2846: the common step runs, without waypoints, and sets the previous velocity to
+// the braked one, or to zero), so let go it leans on from where it was, without a jolt
+inline void HoldFrame(State& s, Tilt& t, float vx, float vz, int frame) {
+	if (!TickDue(frame)) return;
+	t.fromX = t.rx + s.wobOffX;
+	t.fromZ = t.rz + s.wobOffZ;
+	s.prevVelX = vx;
+	s.prevVelZ = vz;
+}
+
 // lean and wobble together, as shown in this step
 inline float LeanX(const State& s, const Tilt& t, int frame) { return Recoil::Shown(t.fromX, t.rx + s.wobOffX, frame); }
 inline float LeanZ(const State& s, const Tilt& t, int frame) { return Recoil::Shown(t.fromZ, t.rz + s.wobOffZ, frame); }
