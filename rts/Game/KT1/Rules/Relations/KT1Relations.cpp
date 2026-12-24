@@ -567,7 +567,7 @@ void Relations::Removing(int32_t team, const std::string& mode) {
 			CUnit* u = Doors::Unit(id);
 			if (u == nullptr || u->isDead || u->team != t || OldOwner(*u) != team) continue;
 			Doors::Param(*u, OLDOWNER, 0.0f);
-			if (!RL::KeepLoan(mode, RL::PartialKind(u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), CommandUnit(*u->unitDef)))) Doors::Kill(*u, false, false);
+			if (!RL::KeepLoan(mode, RL::PartialKind(u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), CommandUnit(*u->unitDef)))) Doors::KillAsHit(*u);   // PARITY: lua/SimUtils.lua:842-859
 		}
 	}
 	if (mode == "share") return;
@@ -744,7 +744,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		const RL::HandoverFate fate = temporary ? RL::HandoverFate::Give : RL::FateOf(how, wall, u->unitDef->IsImmobileUnit(), EngineerUnit(*u->unitDef), cmd);
 		if (fate == RL::HandoverFate::Stay) continue;           // PARITY:MR6b its walls are left as they stand
 		if (fate == RL::HandoverFate::Kill) {
-			Doors::Kill(*u, false, false);                      // PARITY: lua/SimUtils.lua KillUnits: killed, with blast, sound and wreck
+			Doors::KillAsHit(*u);                               // PARITY: lua/SimUtils.lua KillUnits: killed, with blast, sound and wreck
 			continue;
 		}
 		const int32_t recipient = ranked.empty() ? to : RL::RecipientWithRoom(ranked, [&](int32_t candidate) {
@@ -761,7 +761,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		if (recipient < 0 && wall) continue;   // PARITY:MR6b lua/SimUtils.lua KillRemaining: all but the walls
 		if (recipient < 0) {   // destroy only the surplus that no eligible army can accept
 			if (u->beingBuilt) Wrecks::Refund(Doors::Now(), id);
-			Doors::Kill(*u, false, false);   // PARITY: lua/SimUtils.lua KillRemaining
+			Doors::KillAsHit(*u);   // PARITY: lua/SimUtils.lua KillRemaining
 			over++;
 			continue;
 		}

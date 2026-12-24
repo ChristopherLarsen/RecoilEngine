@@ -59,6 +59,7 @@ void Health(CUnit& u, float value);                                       // Set
 void HealthAndBuild(CUnit& u, float health, float build);                 // SetUnitHealth(u, { health, build })
 CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int32_t team);   // CreateUnit; nullptr: the unit limit
 void Kill(CUnit& u, bool selfDestruct, bool reclaimed, CUnit* attacker = nullptr);            // DestroyUnit
+void KillAsHit(CUnit& u, bool selfDestruct = false);                      // Unit::Kill of the original: as a killing hit, so an aircraft in the air or on a pad falls first
 void Damage(CUnit& u, float damage, CUnit* attacker, int32_t weapon = NO_UNIT);   // AddUnitDamage(u, damage, 0, attacker, weapon)
 void Goal(CUnit& u, float x, float y, float z, float radius);             // SetUnitMoveGoal
 void Place(CUnit& u, float x, float z);                                   // SetUnitPosition(u, x, z)

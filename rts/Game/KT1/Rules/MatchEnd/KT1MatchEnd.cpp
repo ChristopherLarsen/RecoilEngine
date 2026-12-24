@@ -159,7 +159,9 @@ public:
 		}
 		for (const int32_t id : ids) {
 			CUnit* u = unitHandler.GetUnit(static_cast<unsigned>(id));
-			if (u != nullptr) u->ForcedKillUnit(nullptr, false, recalled, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the rule has no check mode
+			if (u == nullptr) continue;
+			if (recalled) Doors::Kill(*u, false, true);   // KT1 lint: allow direct-write the rule has no check mode
+			else Doors::KillAsHit(*u);   // PARITY: lua/SimUtils.lua:1024-1033, 1056-1058: unit:Kill(), so its aircraft fall
 		}
 	}
 	bool WaitingToShare(int32_t t) const override { return RelationsApi::WaitingToShare(t); }

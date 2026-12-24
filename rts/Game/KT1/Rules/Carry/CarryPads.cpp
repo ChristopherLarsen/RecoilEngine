@@ -426,7 +426,9 @@ void Carry::PlatformChanged(int32_t unit) {
 	if (const auto it = state.occupants.find(unit); it != state.occupants.end()) {
 		const auto list = it->second;
 		for (const int32_t a : list) {
+			const bool parked = state.padOf.count(a) != 0;
 			Leave(a);
+			if (CUnit* u = Unit(a); parked && u != nullptr) u->SetVelocityAndSpeed(ZeroVector);   // the speed it flew in with is still on it
 			FinishDock(unit, a);
 		}
 		state.occupants.erase(unit);
