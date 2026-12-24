@@ -378,7 +378,7 @@ void ProjectileState::UnitGone(int32_t unit) {
 // a high shell's step: the gravity made up, and what the tests read
 void ProjectileState::HighStep(int32_t pro, Flight& f, int32_t step, World& world) {
 	V3 v, p;
-	if (f.extraG != 0 && world.ShotVelocity(pro, v)) world.SetShotVelocity(pro, V3{v.x, v.y - f.extraG, v.z});
+	if (f.extraG != 0 && world.ShotVelocity(pro, v)) world.StepShotVelocity(pro, V3{v.x, v.y - f.extraG, v.z});
 	if (!world.ShotPosition(pro, p)) return;
 	f.peak = std::max(f.peak.value_or(0), (p.y - f.y0) / values.elmosPerMu);
 	if (!f.backFrame && step > f.created + 2 && p.y < f.y0) {   // DESIGN: the Lua's 2 steps; back at launch height

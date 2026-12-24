@@ -155,9 +155,9 @@ void CProjectile::Update()
 	if (luaMoveCtrl)
 		return;
 
-	const float3 lag = moveLag; // KT1 mean-move
+	const float3 was = TakeStepStart(); // KT1 mean-move
 	SetVelocityAndSpeed(speed + (UpVector * mygravity));
-	SetPosition(pos + speed + lag);
+	MoveByMean(was);
 }
 
 namespace {

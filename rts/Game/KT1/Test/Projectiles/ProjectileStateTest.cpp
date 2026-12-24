@@ -694,6 +694,24 @@ KT1_CASE("PRJ-SHELL", "CMB-014 v4 R1, R2: the weapon's speed on the higher arc, 
 	KT1_CHECK(std::fabs(w.shots[10].vel.y - v.y - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
 }
 
+KT1_CASE("PRJ-SHELL-FALL", "PARITY:faf-re projectile/Projectile.cpp:900-903: a high shell stays on the parabola its aim solved, the gravity made up included: it passes through the point") {
+	ProjectileState s = Make();
+	Field w;
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {NONE, V3{120, 50, 0}}};
+	KT1_CHECK(s.Created(10, 1, SHELL, 1, w).made);
+	V3 last;
+	S& shot = w.shots[10];
+	for (int32_t k = 2; k <= 400 && shot.pos.x < 120; ++k) {
+		last = shot.pos;
+		s.GameFrame(k, w);
+		w.StepShotVelocity(10, {shot.vel.x, shot.vel.y - s.specs[SHELL].gravity, shot.vel.z}, NO_CEILING);   // CProjectile::Update
+		w.Move(10);
+	}
+	KT1_CHECK(shot.pos.x >= 120);
+	const float share = (120 - last.x) / (shot.pos.x - last.x);
+	KT1_CHECK(Near(last.y + (shot.pos.y - last.y) * share, 50, 0.1f));
+}
+
 KT1_CASE("PRJ-SHELL-OUT", "CMB-014 v4 R2, case K: out of reach there is no arc: nothing is drawn and the shot keeps its launch") {
 	ProjectileState s = Make();
 	s.specs[SHELL].randomness = 1;
