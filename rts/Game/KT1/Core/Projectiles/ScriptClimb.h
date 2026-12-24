@@ -24,11 +24,15 @@ struct Climb {
 	Drawn ratio{5, 0};    // HeightDistanceFactor
 	Drawn least;          // MinHeight, elmos
 	Drawn angle;          // FinalBoostAngle, radians above level
+	float endTop = 0;     // TerminalSpeed, elmos a step: its last part flies at this, slowed down to it before; 0: at its top speed
+	float endRun = 0;     // TerminalDistance, elmos: that part's length; 0: a share of the glide (CLIMB_END_SHARE)
 };
 
-enum class Leg : int32_t { None, Launch, Boost, Ramp, Glide, End, Late };
+enum class Leg : int32_t { None, Launch, Boost, Ramp, Glide, End, Late, Slow };   // the save holds these numbers: a new one goes last
 
 constexpr float CLIMB_END_SHARE = 0.25f;       // PARITY:faf TerminalTimeFactor
+constexpr int32_t CLIMB_SLOW_WAIT = 3;         // PARITY:faf WaitTicks between two steps of the slowing down
+constexpr float CLIMB_SLOW_TICKS = 2;          // PARITY:faf: each step takes off what 0.2 s of the missile's own acceleration would
 constexpr float CLIMB_END_TURN = 0.6f;         // PARITY:faf: the last part turns 1 + this x weave times as fast
 constexpr float CLIMB_LATE_TURN[] = {40, 30, 20, 10};   // PARITY:faf degrees a second, once it should have hit; KT1 lint: allow frame-literal degrees
 constexpr int32_t CLIMB_LATE_WAIT = 6;         // PARITY:faf ticks

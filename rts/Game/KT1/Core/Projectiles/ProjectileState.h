@@ -185,6 +185,7 @@ struct Flight {
 	Leg leg = Leg::None;
 	int32_t legPart = 0, legEnd = NONE;
 	float glideTurn = 0, glideLeft = 0;
+	std::optional<float> top;      // its own top speed (elmos a step) once its script has set one, in place of the def's
 };
 
 struct Pass {

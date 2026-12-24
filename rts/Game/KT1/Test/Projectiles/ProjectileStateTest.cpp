@@ -1165,17 +1165,63 @@ KT1_CASE("PRJ-CLIMB-DRAW", "PARITY: LaunchTicks 26 +- 10, LaunchTurnRate 6 +- 2:
 	KT1_CHECK(late.top > early.top + 2 && early.miss < 1 && late.miss < 1);
 }
 
-KT1_CASE("PRJ-CLIMB-SAVE", "a missile saved on any leg of its script flies on as the unbroken one") {
-	for (const float weave : {0.0f, 32.0f}) {
+namespace {
+// PARITY: SIFLaanseTacticalMissile01 of XSL0111: 4 map units a second, +14 a second squared to 28; its script's numbers without their spreads
+void Laanse(Spec& m, float mu, float rate) {
+	const float rad = 3.14159265f / 180;
+	Serpentine(m, mu, rate, false);
+	m.speed = 4 * mu / rate; m.top = 28 * mu / rate; m.accel = 14 * mu / (rate * rate);
+	m.termMult = 0.25f;
+	m.climb.ticks = {4, 0}; m.climb.turn = {8 * rad / rate, 0}; m.climb.ratio = {5, 0}; m.climb.least = {4 * mu, 0}; m.climb.angle = {12 * rad, 0};
+	m.climb.endTop = 20 * mu / rate; m.climb.endRun = 10 * mu;
+}
+} // namespace
+
+KT1_CASE("PRJ-CLIMB-SLOWS", "PARITY: SIFLaanseTacticalMissile01_script.lua TerminalSpeed 20, TerminalDistance 10: it slows from 28 to 20 map units a second in steps of 2.8 every 0.2 s and flies its last part at 20") {
+	constexpr float TO_MU = 30.0f / 8;   // elmos a step to map units a second
+	for (const bool slows : {true, false}) {
 		ProjectileState s = Make();
-		Serpentine(s.specs[MISSILE], 8, 30, true);
+		Laanse(s.specs[MISSILE], 8, 30);
+		if (!slows) s.specs[MISSILE].climb.endTop = s.specs[MISSILE].climb.endRun = 0;
+		Field w;
+		w.groundHeight = 0;
+		const float level = 45 * 3.14159265f / 180, v0 = s.specs[MISSILE].speed;
+		w.shots[10] = {{0, 6, 0}, {v0 * std::cos(level), v0 * std::sin(level), 0}, {NONE, V3{480, 0, 0}}};
+		w.ttl = 1400;
+		s.Created(10, 1, MISSILE, 0, w);
+		std::map<int32_t, int32_t> at;   // steps at each top speed, in tenths of a map unit a second
+		float fastest = 0, end = 0, from = -1;
+		S& t = w.shots[10];
+		for (int32_t f = 1; f <= 300 && t.pos.y > 0; ++f) {
+			s.GameFrame(f, w);
+			t.pos = {t.pos.x + t.vel.x, t.pos.y + t.vel.y, t.pos.z + t.vel.z};
+			end = std::hypot(t.vel.x, t.vel.y) * TO_MU;
+			fastest = std::max(fastest, end);
+			if (const auto own = s.flights.at(10).top) ++at[static_cast<int32_t>(std::lround(*own * TO_MU * 10))];
+			if (from < 0 && s.flights.at(10).terminal) from = std::hypot(480 - t.pos.x, t.pos.y) / 8;
+		}
+		KT1_CHECK(Near(t.pos.x, 480, 8) && fastest > 27.5f && fastest < 28.01f);
+		if (!slows) { KT1_CHECK(at.empty() && end > 27); continue; }
+		KT1_CHECK(at.size() == 3 && at[252] == 6 && at[224] == 6 && at[200] > 10);
+		KT1_CHECK(end <= 20.01f && end > 19);
+		// the script's own sums: it plans 13.7 for the slowing down but its two steps cover 9.5 (0.2 s at 25.2 and at 22.4), and its first wait is a
+		// tick short, 2.8: so its last part starts 10 + 4.2 + 2.8 = 17 out, and it meets the target at the lower speed
+		KT1_CHECK(Near(from, 17, 1.5f));
+	}
+}
+
+KT1_CASE("PRJ-CLIMB-SAVE", "a missile saved on any leg of its script flies on as the unbroken one") {
+	for (const float weave : {0.0f, 32.0f}) for (const bool slows : {false, true}) {
+		ProjectileState s = Make();
+		if (slows) Laanse(s.specs[MISSILE], 8, 30);
+		else Serpentine(s.specs[MISSILE], 8, 30, true);
 		s.specs[MISSILE].zig = weave;
 		s.specs[MISSILE].zigEvery = 30;
 		Field w;
 		w.shots[10] = {{0, 0, 0}, {2, 3, 0}, {NONE, V3{1200, 0, 0}}};
 		w.groundHeight = 0;
 		s.Created(10, 1, MISSILE, 0, w);
-		std::vector<bool> seen(static_cast<size_t>(Leg::Late) + 1);
+		std::vector<bool> seen(static_cast<size_t>(Leg::Slow) + 1);
 		const auto move = [](Field& x) { S& t = x.shots[10]; t.pos = {t.pos.x + t.vel.x, t.pos.y + t.vel.y, t.pos.z + t.vel.z}; };
 		for (int32_t f = 1; f <= 400; ++f) {
 			const size_t leg = static_cast<size_t>(s.flights.at(10).leg);
@@ -1193,7 +1239,7 @@ KT1_CASE("PRJ-CLIMB-SAVE", "a missile saved on any leg of its script flies on as
 			s.GameFrame(f, w);
 			move(w);
 		}
-		KT1_CHECK(seen[1] && seen[2] && seen[4] && seen[5] && seen[3] == (weave > 8));
+		KT1_CHECK(seen[1] && seen[2] && seen[4] && seen[5] && seen[7] == slows && (slows || seen[3] == (weave > 8)));
 	}
 }
 

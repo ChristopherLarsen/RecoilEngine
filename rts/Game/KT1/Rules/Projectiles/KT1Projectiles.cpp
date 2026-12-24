@@ -248,6 +248,8 @@ private:
 				s.climb.ratio = drawn("flight_height_factor", "flight_height_factor_range", 1);
 				s.climb.least = drawn("flight_min_height", "flight_min_height_range", mu);
 				s.climb.angle = drawn("flight_boost_angle", "flight_boost_angle_range", Rad(1));
+				s.climb.endTop = ParamNumber(cp, "flight_terminal_speed", 0) * mu / rate;
+				s.climb.endRun = ParamNumber(cp, "flight_terminal_distance", 0) * mu;
 			}
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.fixedSpread = ParamNumber(cp, "fixed_spread_radius", 0);   // elmos, as CCannon reads it for the other arcs
