@@ -23,6 +23,17 @@ KT1_CASE("PRJ-TORPEDO-TTL", "a torpedo runs while ttl is left and detonates the 
 	KT1_CHECK_EQ(detonatedAt, 10);
 }
 
+KT1_CASE("PRJ-TORPEDO-DROP-REACH", "CO12: an aircraft drops its torpedoes within the weapon's range of itself, ahead, and not by the way they fall") {
+	const float cos30 = 0.8660254f;   // UEA0204: MaxRadius 42, MinRadius 4, HeadingArcRange 30 (UEA0204_unit.bp:217-220), elmos
+	const auto reach = [&](float x, float z) { return AirTorpedoInReach(x, z, 0.0f, 2.0f, 336.0f, 32.0f, cos30); };
+	KT1_CHECK(reach(0.0f, 335.0f) && !reach(0.0f, 337.0f));
+	KT1_CHECK(!reach(0.0f, 477.0f));   // where ours let the first one go, L21923
+	KT1_CHECK(!reach(0.0f, 32.0f) && reach(0.0f, 33.0f));
+	KT1_CHECK(reach(110.0f, 200.0f) && !reach(120.0f, 200.0f));   // 28.8 and 31.0 degrees aside
+	KT1_CHECK(!reach(0.0f, -200.0f));
+	KT1_CHECK(AirTorpedoInReach(200.0f, -20.0f, 0.0f, 1.0f, 336.0f, 0.0f, -0.5f) && !AirTorpedoInReach(0.0f, -200.0f, 0.0f, 1.0f, 336.0f, 0.0f, -0.5f));
+}
+
 KT1_CASE("PRJ-SHOT-ENDS-IN-PLACE", "a bolt or steered missile explodes where it is the step its time runs out, once, and not after a hit") {
 	int ttl = 3, ends = 0, endedAt = 0;
 	bool live = true;
