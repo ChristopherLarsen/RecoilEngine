@@ -329,6 +329,10 @@ inline float CReadMap::SetHeight(const int idx, const float h, const int add) {
 	// supcom: a changed synced height stamps its region for the exact reuse keys (SupComHeightStamp.h)
 	if (std::memcmp(&old, &nh, sizeof(float)) != 0)
 		SupComHeightStamp::Touch(idx);
+	// KT1: raised ground stops a ray at once. The bounds are counted again over one to two seconds (UpdateHeightBounds), and until
+	// then LineGroundCol skipped every ray above the old highest point: a shell flew through a new ridge (RR14-INTO-HILL, L22041)
+	currHeightBounds.y = std::max(currHeightBounds.y, nh);
+	tempHeightBounds.y = std::max(tempHeightBounds.y, nh);
 	return nh;
 }
 
