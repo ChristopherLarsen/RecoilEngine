@@ -36,6 +36,10 @@ constexpr uint8_t Stored(bool stored) { return stored ? WHY_CARGO : WHY_NONE; }
 // does the sensor of this kind work for these reasons; switched: the kind is one the reasons can switch off
 constexpr bool Works(bool switched, uint8_t why) { return !switched || why == WHY_NONE; }
 
+// a command unit's maintenance-free omni ignores the energy reason (the facts pass files it under WHY_UPGRADE) and the recharge
+// wait it causes; the unit's paid sonar (the torpedo upgrade's) obeys both
+constexpr uint8_t OmniWhy(bool freeOmni, uint8_t why) { return freeOmni ? uint8_t(why & ~(WHY_UPGRADE | WHY_HOLD)) : why; }
+
 // 12-063: only ordinary and water vision can operate during construction.
 constexpr bool Available(bool switched, uint8_t why, bool built, bool carried, bool unfinishedVision) {
 	return !CarriedOff(carried) && (built || (!switched && unfinishedVision)) && Works(switched, why);

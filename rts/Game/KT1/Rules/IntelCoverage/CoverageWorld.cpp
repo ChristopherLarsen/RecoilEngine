@@ -352,8 +352,10 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			IntelFactsApi::Answers(u, !fed, Economy::FieldScale(c, u));
 			continue;
 		}
-		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
-			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u) || (unit != nullptr && ViewerStarved(c, *unit)), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
+		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup()) {
+			const bool freeOmni = Economy::FreeOmni(c, u);
+			IntelFactsApi::Answers(u, Core::Economy::OmniUpkeepOff(freeOmni, Economy::EnergyIntelOff(c, u)) || (unit != nullptr && ViewerStarved(c, *unit)), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)), freeOmni);   // DS-000251
+		}
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
 	const bool skipKnown = (Core::Move::matchSpeed.pathProbe & 4) != 0;

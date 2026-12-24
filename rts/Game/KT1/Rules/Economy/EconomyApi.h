@@ -58,6 +58,7 @@ bool UpkeepOn(const SimContext& context, int unit);                // paid and n
 bool UpkeepShare(const SimContext& context, int unit, float& out);   // false: none yet
 bool UpkeepEnergy(const SimContext& context, int unit, float& out);  // per second after adjacency; false: no upkeep
 bool FreeSensors(const SimContext& context, int unit);              // DS-000251: radar and sonar are maintenance-free (eco_free_sensors)
+bool FreeOmni(const SimContext& context, int unit);                 // a command unit or deputy: its omni is maintenance-free
 float FieldScale(const SimContext& context, int unit);             // the field range factor; 1: no upkeep
 int BookedSettles(const SimContext& context, int unit);            // settles that booked the unit's income
 

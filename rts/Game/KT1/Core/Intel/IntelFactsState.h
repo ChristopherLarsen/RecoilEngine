@@ -58,6 +58,7 @@ struct Src {
 	bool trail = false; float tlx = 0, tlz = 0;
 	bool calm = false;
 	bool upOff = false; float scale = 1.0f;
+	bool freeOmni = false;                // of the def; not saved: every answer sets it before the pass reads it
 	float grow = 1.0f;                    // 12-066: share of the vision radius now reached
 	bool defDone = false;                 // 12-067: default switch state applied
 	Sens sens[NSENS];

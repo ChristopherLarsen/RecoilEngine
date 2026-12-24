@@ -538,3 +538,16 @@ KT1_CASE("ABIL-POD-PAY", "a pod is rebuilt in int(seconds x 10) ticks of the tim
 		}
 	}
 }
+
+KT1_CASE("ABIL-STATION-REBUILD", "a station builds no drone while it is full, held, paused or upgrading itself") {
+	using KT1::Core::Abilities::StationRebuilds;
+	KT1_CHECK(StationRebuilds(true, false, false, false));
+	KT1_CHECK(!StationRebuilds(false, false, false, false) && !StationRebuilds(true, true, false, false));
+	KT1_CHECK(!StationRebuilds(true, false, true, false) && !StationRebuilds(true, false, false, true));
+}
+
+KT1_CASE("ABIL-PAUSED-JOIN", "a guard that starts during a pause does not join an install; one helping before, or repairing, does") {
+	using KT1::Core::Abilities::HelpJoins;
+	KT1_CHECK(HelpJoins(false, true, false) && HelpJoins(true, true, true) && HelpJoins(true, false, false));
+	KT1_CHECK(!HelpJoins(true, true, false));
+}

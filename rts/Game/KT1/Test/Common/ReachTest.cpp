@@ -105,3 +105,10 @@ KT1_CASE("BLD-RECLAIM-PATROL", "a patrol whose walk ends short of a wreck reclai
 	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, SCAN, false, true, true), BUILD);    // a unit
 	KT1_CHECK_EQ(Reach::ReclaimLimit(BUILD, 0, true, true, true), BUILD);
 }
+
+KT1_CASE("COMMON-REACH-BODIES", "a helper or donor reaches a big body from farther than build distance plus one side") {
+	KT1_CHECK(Reach::Reaches(88, 0, 8, 40, BUILD) && !Reach::Reaches(88.1f, 0, 8, 40, BUILD));
+	KT1_CHECK(Reach::Reaches(48 + 1, 64, 8, 40, BUILD));   // centres 81 apart: past build distance + the target's 40
+	KT1_CHECK(!Reach::Reaches(100, 0, 8, 16, BUILD) && Reach::Helps(100, 0, 8, 16, BUILD, 60));   // where its guard stops
+	KT1_CHECK(Reach::Helps(64, 0, 8, 16, BUILD, 0) && !Reach::Helps(100.1f, 0, 8, 16, BUILD, 60));
+}

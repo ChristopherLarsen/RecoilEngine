@@ -14,11 +14,12 @@ using KT1::Core::HudBuild::MenuTab;
 using KT1::Core::HudBuild::RequiredSuite;
 }
 
-KT1_CASE("INSTALL-WAIT-REPLACE", "waiting holds a running install but cannot start a queued one or retain a replaced one") {
+KT1_CASE("INSTALL-WAIT-REPLACE", "waiting keeps a running install (its helpers go on) but cannot start a queued one or retain a replaced one") {
 	const auto queued = PlanTask(false, false, true, false);
 	KT1_CHECK(!queued.begin && !queued.step);
 	const auto paused = PlanTask(true, false, true, true);
-	KT1_CHECK(!paused.cancel && !paused.begin && !paused.step);
+	KT1_CHECK(!paused.cancel && !paused.begin && paused.step);   // paid and helped, the own rate apart
+	KT1_CHECK(!PlanTask(true, false, true, true, true).step);
 	const auto resumed = PlanTask(true, true, false, true);
 	KT1_CHECK(!resumed.cancel && !resumed.begin && resumed.step);
 	const auto changed = PlanTask(true, false, true, false);

@@ -31,6 +31,8 @@ struct LuaFacts {
 class EngineWorld: public Core::Economy::World {
 public:
 	explicit EngineWorld(const LuaFacts& facts): facts(facts) {}
+	bool Upgrading(int32_t unit) const override;
+	bool Paused(int32_t unit) const override;
 	bool Active(int32_t unit) const override;
 	int32_t Team(int32_t unit) const override;
 	bool Free(int32_t team) const override;

@@ -5,9 +5,13 @@
 #include "EconomySystem.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
@@ -40,6 +44,17 @@ void SetParam(CTeam& team, const std::string& name, float value) {
 	LuaRulesParams::Param& p = team.modParams[name];
 	p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
 	p.value.emplace<float>(value);
+}
+
+// a bubble shield unit riding a transport: its upkeep stops with the shield (the carried test of KT1Shields.cpp)
+bool CarriedShield(const CUnit& u) {
+	if (u.GetTransporter() == nullptr) return false;
+	const auto& cp = u.unitDef->customParams;
+	const auto kind = cp.find("shd_kind");
+	const auto upkeep = cp.find("eco_upkeep_energy");
+	if (kind == cp.end() || upkeep == cp.end()) return false;
+	return CE::CarriedShieldUpkeepStops(true, Core::Shields::OffWhenCarried(Core::Shields::KindOf(kind->second)),
+		std::strtof(upkeep->second.c_str(), nullptr));
 }
 
 int Radius(float range) { return std::clamp(static_cast<int>(range), 0, MAX_UNIT_SENSOR_RADIUS); }
@@ -79,6 +94,9 @@ void AddStats(CTeam& team, const CE::Army& a) {
 bool EngineWorld::Active(int32_t unit) const {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return true;
+	// PARITY:Unit.lua:4661-4709 stored in a carrier that switches its cargo off, or riding a unit stored there
+	const CUnit* ride = u->GetTransporter();
+	if (u->kt1Stored || (ride != nullptr && ride->kt1Stored) || CarriedShield(*u)) return false;
 	if (StillHideApi::Hides(u->unitDef->id)) return StillHideApi::Hidden(unit);   // PARITY:DS-000211 its upkeep runs only while it is hidden
 	if (!Toggles::Active()) return u->activated;
 	const uint32_t taken = AbilitiesApi::LockedSwitches(unit);   // V19: a switch taken away asks for no upkeep of its own
@@ -90,6 +108,12 @@ bool EngineWorld::Active(int32_t unit) const {
 int32_t EngineWorld::Team(int32_t unit) const {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	return u != nullptr ? u->team : -1;
+}
+
+bool EngineWorld::Upgrading(int32_t unit) const { return EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit); }
+bool EngineWorld::Paused(int32_t unit) const {
+	const CUnit* u = Doors::Unit(unit);
+	return u != nullptr && Doors::Paused(*u);
 }
 
 bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }

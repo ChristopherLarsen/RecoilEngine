@@ -66,6 +66,7 @@ struct UnitEconomy {
 	bool hasFraction = false;
 	bool hasRadar = false;
 	bool hasSonar = false;
+	float feed = -1;               // an upgrading producer: its output factor this settle (set at Open, not saved)
 };
 
 class Ledger {

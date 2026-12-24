@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Buffs/BuffLayer.h"
@@ -129,10 +130,12 @@ private:
 	void Cancel(int32_t f, int32_t u, Upgraded& s, const char* reason = "order replaced");
 	void Complete(int32_t u, Upgraded& s);
 	bool Teleport(int32_t u, const TaskNow& t);
-	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed);
+	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed, bool paused);
 	void Progress(int32_t u, int32_t serial, float dp, float factor);
 	bool Assists(int32_t builder, const CUnit& u) const;
-	float AssistRate(int32_t u) const;
+	bool InAssistReach(const CUnit& builder, const CUnit& u) const;
+	std::vector<Core::EconomyRules::Upgrade::TeamRate> Helpers(const CUnit& u, int32_t serial, bool paused) const;
+	bool Joins(const CUnit& builder, int32_t serial, bool paused) const;
 	void Note(const char* kind, std::vector<float> values, std::string text = "") { notes.push_back({kind, std::move(values), std::move(text)}); }
 	float MU = 1, FPS = 1;
 	Economy::ConsumerId consumer = 0;

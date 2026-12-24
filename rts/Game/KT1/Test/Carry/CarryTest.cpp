@@ -478,6 +478,11 @@ KT1_CASE("CARRY-PAD-COST-CLASS", "owner 2026-12-19: pad slots by the original's 
 }
 
 
+KT1_CASE("CARRY-STORED-CARGO-OFF", "DS-000013: a naval carrier switches its stored aircraft's intel and upkeep off, a flying one does not") {
+	KT1_CHECK(StorageDisablesCargo(true));
+	KT1_CHECK(!StorageDisablesCargo(false));   // the CZAR's cargo keeps both
+}
+
 KT1_CASE("CARRY-RELEASE-FALLS", "owner 2026-12-19: cargo let go above the ground falls to it, never hangs") {
 	KT1_CHECK(FallsOnRelease(false, 120.0f));   // the Commander let go at flight height
 	KT1_CHECK(!FallsOnRelease(false, 0.5f));    // set down on the ground: stays put

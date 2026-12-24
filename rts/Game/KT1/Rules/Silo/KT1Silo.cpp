@@ -20,6 +20,8 @@
 
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Common/Reach.h"
+#include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
@@ -460,9 +462,11 @@ float BuildRate(const CUnit& u) {
 	const auto it = u.unitDef->customParams.find("eco_build_rate");
 	return it != u.unitDef->customParams.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
 }
-// PARITY: builders guarding a silo add their build rate to its missile. Silo id -> the sum, over guards in build range that do not wait
-std::map<int32_t, float> Assisting(const SI::State& state) {
-	std::map<int32_t, float> sum;
+// PARITY: builders guarding a silo add their build rate to its missile, each paying its part from its own army at its own
+// neighbours' factors. Silo id -> the guards in build range that do not wait
+using Helpers = std::vector<Core::EconomyRules::Upgrade::TeamRate>;
+std::map<int32_t, Helpers> Assisting(const SI::State& state) {
+	std::map<int32_t, Helpers> out;
 	for (const CUnit* b : unitHandler.GetActiveUnits()) {
 		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->GetTransporter() != nullptr || b->commandAI->commandQue.empty()) continue;
 		const Command& c = b->commandAI->commandQue.front();
@@ -470,16 +474,19 @@ std::map<int32_t, float> Assisting(const SI::State& state) {
 		const int32_t id = static_cast<int32_t>(c.GetParam(0));
 		const CUnit* u = state.silos.count(id) != 0 ? Unit(id) : nullptr;
 		if (u == nullptr || !teamHandler.Ally(b->allyteam, u->allyteam)) continue;
-		const float reach = b->unitDef->buildDistance + u->radius;
-		if (b->pos.SqDistance2D(u->pos) <= reach * reach) sum[id] += BuildRate(*b);
+		if (!Core::Reach::Helps(b->pos.x - u->pos.x, b->pos.z - u->pos.z, b->unitDef->kt1ReachSide, u->unitDef->kt1ReachSide,
+				b->unitDef->buildDistance, u->immobile ? u->buildeeRadius : u->buildeeRadius * 0.8f)) continue;   // as ExecuteGuard
+		Core::EconomyRules::Upgrade::TeamRate h{b->team, AbilitiesApi::BuildRate(b->id, BuildRate(*b))};
+		Economy::DiscountBuild(b->id, h.mass, h.energy);
+		out[id].push_back(h);
 	}
-	return sum;
+	return out;
 }
 } // namespace
 
 void Silo::Build(int32_t f) {   // SPC-001
 	if (state.silos.empty()) return;
-	const std::map<int32_t, float> help = Assisting(state);
+	const std::map<int32_t, Helpers> help = Assisting(state);
 	const auto pending = state.PendingWork();
 	const bool publish = f % Core::Rate::Every(PUBLISH_S) == 0;
 	for (auto& [id, s] : state.silos) {
@@ -492,18 +499,26 @@ void Silo::Build(int32_t f) {   // SPC-001
 		const float rate = upgrade ? AbilitiesApi::BuildRate(id, d.rate) : d.rate;   // an engineering upgrade speeds it
 		const float T = SI::BuildSeconds(d, rate, upgrade, state.values.timeFactor);   // R3; R3a measured
 		const auto h = help.find(id);
-		const float nominal = T * FPS / (1.0f + (h != help.end() ? h->second / rate : 0.0f));   // the cost is spread over fewer frames
+		float helped = 0;
+		if (h != help.end())
+			for (const auto& a : h->second) helped += a.rate;
+		const float nominal = T * FPS / (1.0f + helped / rate);   // the cost is spread over fewer frames
 		const auto due = pending.find(s.serial);
 		const float frames = SI::WorkFrames(s, d.max, nominal, due != pending.end() ? due->second : 0.0f);
 		if (!(frames > 0)) continue;
 		if (d.mass > 0 || d.energy > 0) {
 			static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
 			const SimContext c{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
-			const int32_t tag = state.nextAsk++;
-			state.asks[tag] = {id, s.serial, frames};
-			Core::Economy::Amounts drain{d.mass / frames, d.energy / frames};
-			Economy::DiscountBuild(id, drain.m, drain.e);
-			Economy::Request(c, u->team, drain, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(tag));
+			float mass = 1, energy = 1;
+			Economy::DiscountBuild(id, mass, energy);
+			static const Helpers ALONE;
+			for (const auto& p : Core::EconomyRules::Upgrade::PartsByTeam(u->team, rate, h != help.end() ? h->second : ALONE, 1,
+					mass, energy)) {
+				const int32_t tag = state.nextAsk++;
+				state.asks[tag] = {id, s.serial, frames / p.part};   // its grant moves the missile by its part
+				const Core::Economy::Amounts drain{d.mass / frames * p.part * p.mass, d.energy / frames * p.part * p.energy};
+				Economy::Request(c, p.team, drain, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(tag));
+			}
 		} else {
 			s.prog = s.prog + 1 / frames;
 		}

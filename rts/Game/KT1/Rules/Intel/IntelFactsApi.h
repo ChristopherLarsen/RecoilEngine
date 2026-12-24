@@ -28,7 +28,7 @@ bool Active();
 bool Init(const IntelFactsCore::Cfg& cfg);
 // vision, water: nullptr none; sensors: nullptr none, per kind below 0 none; all absent and not nv: the source is forgotten
 void Source(int unit, const float* vision, const float* water, bool nv, const float (*sensors)[IntelFactsCore::NSENS]);
-void Answers(int unit, bool upkeepOff, float scale);
+void Answers(int unit, bool upkeepOff, float scale, bool freeOmni = false);
 void Reset();
 void Slot(int slot, int unit);                   // unit -1: a hole
 void Fresh(int unit, bool on);

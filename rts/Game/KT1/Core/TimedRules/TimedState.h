@@ -242,6 +242,8 @@ struct TimedContext {
 
 void TimedUnitCreated(TimedState& state, const TimedContext& context, int32_t unit, int32_t unitDef);
 void TimedUnitDestroyed(TimedState& state, int32_t unit);
+// a unit given or captured is a new unit to the original: its weapon charges start again (`built`: finished)
+void TimedUnitGiven(TimedState& state, const TimedContext& context, int32_t unit, bool built, TimedWorld& world);
 
 // stun
 void StunExplosion(TimedState& state, const TimedContext& context, int32_t weaponDef, const float (&pos)[3], int32_t attacker,

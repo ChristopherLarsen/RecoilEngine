@@ -645,6 +645,7 @@ private:
 			}
 			TimedUnitDestroyed(state, u->id);
 		});
+		SimHooks::AddUnitGiven(NAME, 0, [this](const CUnit* u, int, int) { TimedUnitGiven(state, Cx(), u->id, !u->beingBuilt, world); });
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitFinished), [this](const SimContext& c) {
 			const TimedContext cx = Cx();
 			c.events.ForEachRaised([&](const Core::SimHost::Event& e) {

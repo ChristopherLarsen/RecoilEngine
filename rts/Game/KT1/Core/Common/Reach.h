@@ -42,6 +42,15 @@ inline float Gap(float dx, float dz, float builderSide, float targetSide) {
 
 // PARITY:faf-re CUnitRepairTask: work may start
 inline bool Starts(float gap, float buildDistance) { return gap <= buildDistance; }
+// whether a builder reaches a body from where it stands; dx, dz from the target to the builder
+inline bool Reaches(float dx, float dz, float builderSide, float targetSide, float buildDistance) {
+	return Starts(Gap(dx, dz, builderSide, targetSide), buildDistance);
+}
+// the same for a helper that may stand guard: the engine walks a guard up to its build distance from `standOff`, the
+// target's build radius, which can be more than the two footprints
+inline bool Helps(float dx, float dz, float builderSide, float targetSide, float buildDistance, float standOff) {
+	return Reaches(dx, dz, builderSide, std::max(targetSide, standOff - builderSide), buildDistance);
+}
 
 // PARITY:faf-re CUnitRepairTask: work already under way goes on
 inline bool Keeps(float gap, float buildDistance) { return gap <= LEASH * buildDistance; }

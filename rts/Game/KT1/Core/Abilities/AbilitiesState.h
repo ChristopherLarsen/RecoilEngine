@@ -335,7 +335,9 @@ struct TaskPlan { bool cancel, begin, step; };
 inline TaskPlan PlanTask(bool active, bool first, bool paused, bool sameTag, bool blocked = false) {
 	const bool retained = active && (first || paused) && sameTag;
 	const bool ready = first && !blocked;
-	return {active && !retained, ready && !retained, ready};
+	// PARITY:faf-re Unit.cpp:12890, CBuildTaskHelper.cpp:314-331: paused, a teleport's event goes on being paid and helpers go
+	// on building; only the unit's own rate stops
+	return {active && !retained, ready && !retained, ready || (retained && paused && !blocked)};
 }
 
 // PARITY:faf-re Sim.cpp:2978-2981 (OR4c, OR4d): while a command unit fits or removes an upgrade, also paused, it refuses
@@ -355,6 +357,22 @@ inline bool UpgradeHolds(const std::optional<TaskNow>& task, int32_t cmd, bool s
 }
 // V19: an order that sends a docked drone off its dock before the drone takes it: what clears a queue, and an insert into one
 constexpr bool LeavesDock(int32_t cmd) { return cmd == 1 || ClearsQueue(cmd); }   // DESIGN: 1 is the engine's insert
+
+// PARITY:faf-re CUnitSacrificeTask.cpp:397-398, :408-432: in reach, the sacrifice lands `delay` steps later (card OR9d: about
+// 1 s). The order keeps `site`, `at` and `seen` on the donor: another site, or `gap` steps without asking (longer than the
+// engine's own interval), starts the wait anew
+inline bool SacrificeDue(float& site, float& at, float& seen, float target, float step, float delay, float gap) {
+	if (site != target || !(at > 0) || step - seen > gap) {
+		site = target;
+		at = step + delay;
+	}
+	seen = step;
+	return step >= at;
+}
+
+// PARITY:faf-re CUnitGuardTask.cpp:1400, CBuildTaskHelper.cpp:252: a guard does not newly pick up a paused enhancer; one
+// already helping goes on, and so does a repair order
+inline bool HelpJoins(bool paused, bool guards, bool helpedBefore) { return !paused || !guards || helpedBefore; }
 
 // 10-096: the engineering suite's tab: base is 0, ENG2 1, ENG3 2 (the higher suite's tab includes the lower's)
 inline int SuiteTab(bool eng2, bool eng3) { return eng3 ? 2 : eng2 ? 1 : 0; }

@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Core/Abilities/TeleportPay.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -327,8 +328,8 @@ bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	// engine ends a repair of a healthy unit at once, so the work given counts, not the queue
 	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
 	const bool mends = state.Given(b, {CMD_REPAIR, static_cast<float>(u.id)});
-	// Station pods scan allies too. Recheck ownership here in case of a transfer.
-	if (x->allyteam != u.allyteam || (x->team != u.team && !mends)) return false;
+	// an ally's builder helps too, paying its own part; station pods scan allies, so recheck in case of a transfer
+	if (x->allyteam != u.allyteam) return false;
 	// Factory queues hold rally orders for future units.
 	if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit()) return false;
 	if (Core::Builders::RepairsInstall(Doors::Queue(*x), u.id, Doors::Building(*x), CMD_REPAIR)) return true;
@@ -336,12 +337,36 @@ bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	return Core::Builders::AssistsUpgrade(Doors::Queue(*x), u.id, mends, CMD_GUARD, CMD_MOVE, CMD_REPAIR);
 }
 
-float Abilities::AssistRate(int32_t id) const {   // R9: they add their build rate
-	const CUnit* u = Doors::Unit(id);
-	float total = 0;
-	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, Doors::NO_UNIT))
-		if (Assists(b, *u)) total += Economy::Rate(Doors::Now(), b, Doors::Unit(b)->unitDef->buildSpeed);
-	return total;
+// a builder stands where it can work on the unit: within its build distance of the body; a drone given the repair flies to it
+bool Abilities::InAssistReach(const CUnit& b, const CUnit& u) const {
+	const float dx = b.pos.x - u.pos.x, dz = b.pos.z - u.pos.z;
+	if (state.Given(b.id, {CMD_REPAIR, static_cast<float>(u.id)})) return dx * dx + dz * dz <= HELPERS * HELPERS;
+	return Core::Reach::Helps(dx, dz, b.unitDef->kt1ReachSide, u.unitDef->kt1ReachSide, b.unitDef->buildDistance,
+		u.immobile ? u.buildeeRadius : u.buildeeRadius * 0.8f);   // as ExecuteGuard walks a guard up
+}
+
+// whether the builder may help this task now; while the unit is not paused it is marked as helping
+bool Abilities::Joins(const CUnit& b, int32_t serial, bool paused) const {
+	const CCommandQueue& q = Doors::Queue(b);
+	const bool guards = !q.empty() && q.front().GetID() == CMD_GUARD;
+	const float mark = static_cast<float>(serial);
+	const bool joins = AB::HelpJoins(paused, guards, Doors::ParamOf(b, "cmd_helps_task", 0) == mark);
+	if (joins && !paused)
+		if (CUnit* live = Doors::Living(b.id)) Doors::Param(*live, "cmd_helps_task", mark);
+	return joins;
+}
+
+// R9: who adds its build rate to the unit's install, each with its army
+std::vector<Core::EconomyRules::Upgrade::TeamRate> Abilities::Helpers(const CUnit& u, int32_t serial, bool paused) const {
+	std::vector<Core::EconomyRules::Upgrade::TeamRate> out;
+	for (const int32_t b : Doors::InCylinder(u.pos.x, u.pos.z, HELPERS, Doors::NO_UNIT)) {
+		const CUnit* x = Doors::Unit(b);
+		if (x == nullptr || !Assists(b, u) || !InAssistReach(*x, u) || !Joins(*x, serial, paused)) continue;
+		Core::EconomyRules::Upgrade::TeamRate h{x->team, Economy::Rate(Doors::Now(), b, x->unitDef->buildSpeed)};
+		Economy::DiscountBuild(b, h.mass, h.energy);
+		out.push_back(h);
+	}
+	return out;
 }
 
 // the step UpgradesFrame gives this install counts the builder's rate
@@ -354,9 +379,9 @@ bool Abilities::HelpsInstall(int32_t builder, int32_t id) const {
 	if (static_cast<AB::Task>(t.kind) != AB::Task::Install || !(u->speed.w < STILL)) return false;
 	if (u->beingBuilt || u->GetTransporter() != nullptr) return false;
 	const CCommandQueue& q = Doors::Queue(*u);
-	if (q.empty() || static_cast<int32_t>(q.front().GetTag()) != t.tag) return false;   // R6: a wait in front pauses it
-	const float dx = b->pos.x - u->pos.x, dz = b->pos.z - u->pos.z;
-	return dx * dx + dz * dz <= HELPERS * HELPERS && Assists(builder, *u);
+	const size_t at = !q.empty() && q.front().GetID() == CMD_WAIT ? 1 : 0;   // R6: paused, helpers go on
+	if (q.size() <= at || static_cast<int32_t>(q.at(at).GetTag()) != t.tag) return false;
+	return Assists(builder, *u) && InAssistReach(*b, *u) && Joins(*b, t.serial, at != 0);
 }
 
 namespace {
@@ -565,22 +590,41 @@ void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
 	if (t.progress >= 1 - AB::DONE) Complete(id, it->second);   // R8: full effect at 1
 }
 
-void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>& fixed) {
+void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>& fixed, bool paused) {
 	TaskNow& t = *s.task;
 	const CUnit* u = Doors::Unit(id);
 	if (!(u->speed.w < STILL)) return;   // R4: progress only once stationary
 	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
 	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
+	if (paused && !teleport && fx != fixed.end()) return;   // a fixed-time army's own clock stops with its pause
 	float dp;
+	std::vector<Core::EconomyRules::Upgrade::TeamRate> helpers;
+	float own = 0;
 	if (teleport) dp = AB::TeleportAsk(t, FPS);
 	else if (fx != fixed.end()) dp = static_cast<AB::Task>(t.kind) == AB::Task::Remove ? 1.0f : 1 / (fx->second * FPS);   // a removal at once
-	else dp = AB::WorkStep(Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id), t.work, FPS);   // R4, R9; CMD-007 R7: the shared removal work is done in one step
+	else {   // R4, R9; CMD-007 R7: the shared removal work is done in one step
+		own = paused ? 0.0f : Economy::Rate(Doors::Now(), id, s.rate);   // paused, the helpers alone
+		helpers = Helpers(*u, t.serial, paused);
+		float rate = own;
+		for (const auto& h : helpers) rate += h.rate;
+		dp = AB::WorkStep(rate, t.work, FPS);
+	}
 	if (!teleport) dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
 	if (!(dp > AB::LEAST)) return;
 	t.pend = t.pend + dp;
 	if (fx != fixed.end() && !teleport) { Progress(id, t.serial, dp, 1); return; }
 	const bool free = fx != fixed.end();                       // GG.Eco.Request: pays nothing
-	Request({static_cast<int32_t>(AB::AskKind::Task), id, t.serial, 0, dp}, s.team, free ? 0.0f : t.mass * dp, free ? 0.0f : t.energy * dp);
+	if (free || teleport) {
+		Request({static_cast<int32_t>(AB::AskKind::Task), id, t.serial, 0, dp}, s.team, free ? 0.0f : t.mass * dp, free ? 0.0f : t.energy * dp);
+		return;
+	}
+	// each army helping pays its rate's part of the step; a grant may complete the task, so nothing reads it after the loop
+	const float mass = t.mass, energy = t.energy;
+	const int32_t serial = t.serial;
+	float fm = 1, fe = 1;
+	Economy::DiscountBuild(id, fm, fe);
+	for (const auto& p : Core::EconomyRules::Upgrade::PartsByTeam(s.team, own, helpers, dp, fm, fe))
+		Request({static_cast<int32_t>(AB::AskKind::Task), id, serial, 0, p.part}, p.team, mass * p.part * p.mass, energy * p.part * p.energy);
 }
 
 // the front order decides what runs (R4, R6); a wait in front of it pauses it (R6)
@@ -654,7 +698,7 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		if (plan.begin) {
 			Begin(f, id, s, cmd, tag, params.data());
 		}
-		if (plan.step && s.task) StepTask(id, s, fixed);
+		if (plan.step && s.task) StepTask(id, s, fixed, paused);
 	}
 }
 

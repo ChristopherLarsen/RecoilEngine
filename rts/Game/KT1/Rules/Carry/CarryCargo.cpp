@@ -62,7 +62,7 @@ void SetBlocking(CUnit& u, bool on) {     // Spring.SetUnitBlocking(u, on, on, o
 }
 
 void SetHidden(CUnit& u, bool on) {
-	u.kt1Stored = on;   // DS-000013: storage switches the aircraft's intel off until it leaves
+	u.kt1Stored = on;   // DS-000013: storage switches the aircraft's intel and upkeep off until it leaves (Store: only some carriers)
 	u.noDraw = on;
 	u.noSelect = on;
 	if (on && selectedUnitsHandler.selectedUnits.find(u.id) != selectedUnitsHandler.selectedUnits.end()) selectedUnitsHandler.RemoveUnit(&u);
@@ -316,6 +316,7 @@ void Carry::Store(int32_t c, int32_t a) {
 	HoverHold(c);   // MOV-015 v5: a carrier holding aircraft holds its hover height
 	if (!state.dockOrdered.count(a)) Order(*u, CMD_STOP, {});
 	SetHidden(*u, true);
+	u->kt1Stored = CY::StorageDisablesCargo(state.Of(carrier->unitDef->id).naval);
 	u->allowUseWeapons = false;   // recheck 02-093: a stored aircraft fires nothing (the original disables its weapons)
 	u->EnableScriptMoveType();   // its own move type stops while it rides inside
 }

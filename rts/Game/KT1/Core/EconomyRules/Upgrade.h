@@ -288,6 +288,25 @@ private:
 	uint32_t serial = 0;
 };
 
+// a step's `part` split among the armies building it, each by its rate's share and at its own factors of the raw cost
+struct TeamPart {
+	int team;
+	float part, mass, energy;
+};
+inline std::vector<TeamPart> PartsByTeam(int owner, float own, const std::vector<TeamRate>& helpers, float part,
+	float mass = 1, float energy = 1) {
+	std::vector<TeamRate> shares;
+	RatesByTeam(owner, own, helpers, shares, mass, energy);
+	float total = 0;
+	for (const TeamRate& s : shares) total += s.rate;
+	std::vector<TeamPart> out;
+	for (const TeamRate& s : shares) {
+		const float f = total > 0 ? s.rate / total : (s.team == owner ? 1.0f : 0.0f);
+		if (f > 0) out.push_back({s.team, part * f, s.mass, s.energy});
+	}
+	return out;
+}
+
 } // namespace KT1::Core::EconomyRules::Upgrade
 
 #endif

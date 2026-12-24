@@ -227,10 +227,11 @@ public:
 	void NativeSource(int u, const float* vision, const float* water, bool nv, const float (*sensors)[NSENS]) {
 		if (ValidId(u)) SetSource(u, vision, water, nv, sensors);
 	}
-	void NativeAnswers(int u, bool upkeepOff, float scale) {
+	void NativeAnswers(int u, bool upkeepOff, float scale, bool freeOmni) {
 		if (!ValidId(u) || !srcs[u].present) return;
 		srcs[u].upOff = upkeepOff;
 		srcs[u].scale = scale;
+		srcs[u].freeOmni = freeOmni;
 	}
 	void NativeReset() { for (size_t u = 0; u < srcs.size(); ++u) if (srcs[u].present) FreeAll(srcs[u], (int)u); }
 	void NativeSlot(int j, int u) { SetSlot(j, u); }
@@ -297,7 +298,7 @@ private:
 		for (int k = 0; k < NSENS; ++k) {
 			Sens& c = s.sens[k];
 			if (!c.has) continue;
-			bool live = Core::IntelReasons::Available(SENS_SWITCHED[k], why, built, carried, cfg.unfinished);
+			bool live = Core::IntelReasons::Available(SENS_SWITCHED[k], k == OMNI ? Core::IntelReasons::OmniWhy(s.freeOmni, why) : why, built, carried, cfg.unfinished);
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
@@ -786,7 +787,7 @@ bool Init(const C::Cfg& cfg) { IntelFacts* r = Native(); return r != nullptr && 
 void Source(int u, const float* vision, const float* water, bool nv, const float (*sensors)[NSENS]) {
 	if (IntelFacts* r = Native()) r->NativeSource(u, vision, water, nv, sensors);
 }
-void Answers(int u, bool upkeepOff, float scale) { if (IntelFacts* r = Native()) r->NativeAnswers(u, upkeepOff, scale); }
+void Answers(int u, bool upkeepOff, float scale, bool freeOmni) { if (IntelFacts* r = Native()) r->NativeAnswers(u, upkeepOff, scale, freeOmni); }
 void Reset() { if (IntelFacts* r = Native()) r->NativeReset(); }
 void Slot(int j, int u) { if (IntelFacts* r = Native()) r->NativeSlot(j, u); }
 void Fresh(int u, bool on) { if (IntelFacts* r = Native()) r->NativeFresh(u, on); }

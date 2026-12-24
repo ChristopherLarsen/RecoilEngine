@@ -69,3 +69,17 @@ KT1_CASE("SPC-007-DEPUTY", "a deputy sacrifices only while the upgrade that gran
 	KT1_CHECK(!SacrificeOpen(s, 7, "SACRIFICE"));  // gone with the upgrade, also for an order under way
 	KT1_CHECK(!SacrificeOpen(s, 8, "SACRIFICE"));  // no upgrade set at all
 }
+
+KT1_CASE("SPC-007-DELAY", "a sacrifice in reach lands after the delay; another site or a break in the order starts it anew") {
+	float site = 0, at = 0, seen = 0;
+	const auto Due = [&](float target, float step) { return KT1::Core::Abilities::SacrificeDue(site, at, seen, target, step, 30, 31); };
+	KT1_CHECK(!Due(7, 100) && !Due(7, 116));
+	KT1_CHECK(Due(7, 132));
+	KT1_CHECK(!Due(8, 148));
+	KT1_CHECK(!Due(8, 200));   // not asked for longer than the delay: the order was off
+	KT1_CHECK(Due(8, 230));
+	float s = 0, a = 0, n = 0;   // at 10 steps a second the delay is 10 and the engine still asks every 15
+	const auto Slow = [&](float step) { return KT1::Core::Abilities::SacrificeDue(s, a, n, 7, step, 10, 31); };
+	KT1_CHECK(!Slow(100));
+	KT1_CHECK(Slow(115));
+}

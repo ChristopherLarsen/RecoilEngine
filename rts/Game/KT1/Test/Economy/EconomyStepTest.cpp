@@ -7,6 +7,7 @@
 #include <set>
 
 #include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -568,6 +569,27 @@ KT1_CASE("ECOS-DEPLETED-INTEL-OFF", "DS-000008: energy-run intel is off while th
 	}
 }
 
+KT1_CASE("ECOS-COMMAND-OMNI-FREE", "a command unit's omni stays on when its paid abilities are off, unpaid or the store is empty") {
+	KT1_CHECK(!OmniUpkeepOff(true, EnergyIntelOff(true, true, false)));    // switched off or unpaid
+	KT1_CHECK(!OmniUpkeepOff(true, EnergyIntelOff(false, true, true)));    // store empty
+	KT1_CHECK(OmniUpkeepOff(false, EnergyIntelOff(false, true, true)));    // an omni structure pays
+	KT1_CHECK(!OmniUpkeepOff(false, EnergyIntelOff(false, true, false)));
+	{   // with a paid sonar (a torpedo upgrade) the unit's power also reaches the facts pass as a reason
+		using namespace KT1::Core::IntelReasons;
+		const uint8_t unpowered = WHY_UPGRADE | WHY_HOLD;
+		KT1_CHECK(Works(true, OmniWhy(true, unpowered)));
+		KT1_CHECK(!Works(true, OmniWhy(false, unpowered)));
+		KT1_CHECK(!Works(true, OmniWhy(true, uint8_t(unpowered | WHY_CARGO))));
+	}
+}
+
+KT1_CASE("ECOS-CARRIED-SHIELD-UPKEEP", "a carried bubble shield stops paying; a personal shield and other upkeep keep paying") {
+	KT1_CHECK(CarriedShieldUpkeepStops(true, true, 80));      // bubble on a transport
+	KT1_CHECK(!CarriedShieldUpkeepStops(false, true, 80));    // on the ground
+	KT1_CHECK(!CarriedShieldUpkeepStops(true, false, 10));    // personal shield stays on
+	KT1_CHECK(!CarriedShieldUpkeepStops(true, true, 0));      // the ledger's upkeep is not the shield's (installed by upgrade)
+}
+
 KT1_CASE("ECOS-ENERGY-RETURN-PARITY", "DS-000009: intel fields come back at FAF's level, 10 % of the store, at most 10000 (store of 100000 or more)") {
 	const KT1::Core::Economy::EnergyReturn r;
 	KT1_CHECK(!r.Reached(2009, 20100) && r.Reached(2010, 20100));        // two storages: 10 %, not 1000
@@ -593,4 +615,14 @@ KT1_RATE_CASE("ECOS-REQUESTED-RATE", "DS-000215: the requested rate is what cons
 	KT1_CHECK(std::abs(e.SpendOf(0).requested.m - 2) < 0.01f);
 	KT1_CHECK(std::abs(e.SpendOf(0).requested.e - 45) < 0.1f);
 	KT1_CHECK(e.SpendOf(0).granted.e < 25);
+}
+
+KT1_CASE("ECOS-UPGRADING-EXTRACTOR", "an upgrading extractor's output takes the lower share and the energy factor; out of mass the mass factor goes") {
+	const Amounts full = {100, 100}, empty = {0, 0}, per = {10, 20}, in = {5, 10}, asked = {10, 20};
+	KT1_CHECK_EQ(UpgradingFeed(false, 1, 1, 1, full, per, in, asked), 1.0f);
+	KT1_CHECK_EQ(UpgradingFeed(false, 1, 0.5f, 1, full, per, in, asked), 0.5f);   // mass short, store not yet empty
+	KT1_CHECK_EQ(UpgradingFeed(false, 1, 0.5f, 1, {0, 100}, per, in, asked), 1.0f);   // out of mass: divided out
+	KT1_CHECK_EQ(UpgradingFeed(false, 0.5f, 1, 0.5f, empty, per, in, asked), 1.0f);   // no mass held: the mass factor goes, energy's stays in low
+	KT1_CHECK_EQ(UpgradingFeed(false, 0.5f, 1, 0.5f, {100, 0}, per, in, asked), 0.25f);   // energy: script's factor and the engine's
+	KT1_CHECK_EQ(UpgradingFeed(true, 0.5f, 0, 1, {0, 0}, per, in, asked), 0.25f);    // paused: no mass asked
 }
