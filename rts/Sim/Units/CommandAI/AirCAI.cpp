@@ -422,6 +422,9 @@ void CAirCAI::ExecuteAttack(Command& c)
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !tempOrder && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
 		return;
 
+	if (KT1GhostOver())   // KT1 hook: IN2
+		return;
+
 	// KT1 hook: RR-21, a patrolling aircraft follows its target up to its own return radius from where it left its route
 	bool kt1Patrol = false;
 	if (KT1ChaseOver(c, kt1Patrol)) {
@@ -559,7 +562,8 @@ void CAirCAI::ExecuteGuard(Command& c)
 		owner->unitDef->canAttack &&
 		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
 		KT1::Core::Orders::RecentAttack(guardee->lastAttackFrame, gs->frameNum, 40) &&   // KT1 hook: was reversed
-		IsValidTarget(guardee->lastAttacker, nullptr);
+		IsValidTarget(guardee->lastAttacker, nullptr) &&
+		!KT1::Orders::GuardWalksBack(KT1::Doors::Now(), owner->id, guardee->id);   // KT1 hook: IN2, back beside its charge first
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts() | INTERNAL_ORDER, guardee->lastAttacker->id));

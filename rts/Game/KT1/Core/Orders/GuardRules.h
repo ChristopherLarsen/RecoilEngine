@@ -62,7 +62,7 @@ struct GuardParams {
 	float ringOnWay = 0;
 	float ferryNear = 0;             // a ferry marker's guard: stopping distance it walks to, elmos (UI-GAP-024 v3 R6)
 	float ferryFar = 0;              // and beyond which it walks back, elmos
-	float stillSpeed = 0.05f;        // DESIGN: elmos per step; slower, a guard of a ferry marker counts as standing
+	float stillSpeed = 0.05f;        // DESIGN: elmos per step, given here at 30 a second; slower, a guard of a ferry marker counts as standing
 };
 GuardParams MakeGuardParams(const OrdersConfig& config);
 
@@ -91,6 +91,10 @@ struct FollowPlan {
 	bool ringSettled = false;        // the ring place's new settled flag (write it back when hasRing)
 };
 FollowPlan PlanFollow(const FollowFacts& facts, const GuardParams& p);
+// PARITY:faf-re CUnitGuardTask.cpp:894-913, 951-974, 1781-1787, 1821-1825: after a fight a guard only walks back, and takes the next enemy
+// once it is within the guarded footprint + half its scan radius of its own place beside the charge. DESIGN: ours gives a place to a group
+// guard alone (its ring); any other guard, an engineer and an aircraft too, goes by the charge itself
+bool GuardInPlace(const FollowFacts& facts, const GuardParams& p);
 // a guard of a ferry marker (UI-GAP-024 v3 R6): within ferryFar it stays; farther, it walks to ferryNear on its own side
 FollowPlan PlanFerryGuard(const FollowFacts& facts, const GuardParams& p);
 

@@ -28,6 +28,7 @@ constexpr size_t FIRST_FLAG = 28;    // the first unit's mobile flag: capacity, 
 
 CueConfig Config() {
 	CueConfig c;
+	c.max_per_step = 5;     // 15 a step at 10: some are cut
 	CueRow limited = PlainRow("Explosion", "impact_big");
 	limited.min_gap_s = 0.3f;
 	limited.max_per_s = 2.0f;

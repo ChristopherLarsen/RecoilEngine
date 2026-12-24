@@ -318,7 +318,7 @@ void HashState(Table& table, Core::SimHost::StateHash& h) {
 	}
 }
 
-constexpr int ASSIST_EVERY_FRAMES = 30;   // PLACEHOLDER (11-052: how often an idle guarding factory looks for a slot)
+constexpr float ASSIST_EVERY_S = 1.0f;   // PLACEHOLDER (11-052: how often an idle guarding factory looks for a slot)
 
 // the guarded factory of a factory's guard order for its new units, when that factory is allied
 const CUnit* GuardedFactory(const CUnit& u, const CFactoryCAI& cai) {
@@ -371,7 +371,7 @@ void FactoryAssist() {
 } // namespace
 
 void FactoryAssistStep(const SimContext& c) {
-	if (trimmed != nullptr && c.frame % ASSIST_EVERY_FRAMES == 0) FactoryAssist();
+	if (trimmed != nullptr && c.frame % Core::Rate::Every(ASSIST_EVERY_S) == 0) FactoryAssist();
 }
 
 void RepeatTrimsStep(const SimContext& c) {

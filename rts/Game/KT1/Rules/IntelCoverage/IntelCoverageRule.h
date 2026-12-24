@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/IntelCoverage/SensorFlags.h"
 #include "Game/KT1/Core/IntelCoverage/SourceLists.h"
 #include "Game/KT1/Core/IntelCoverage/ExploredMap.h"
+#include "Game/KT1/Core/Targeting/FalseContact.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 
@@ -63,6 +64,8 @@ public:
 	const std::vector<Note>& Run(int32_t f, bool changed);   // the pass; changed: fakes were made or removed since Begin
 	bool SonarWorks(int32_t unit) const;                     // 12-053: it has a sonar and that sonar is on, built, carried by none, not stunned
 	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
+	Core::Targeting::FalseContact FalseContactOf(int32_t army, int32_t fake) const;   // IN2
+	bool OrderHoldsOn(int32_t fake) const;   // IN2: an ordered attack on it lasts
 	int ReconAt(int army, float x, float z) const;
 	Core::IntelCoverage::WaterSight WaterSightAt(int army, float x, float z) const;
 	Core::IntelCoverage::Sight VisionAt(int army, float x, float z) const;
@@ -111,6 +114,8 @@ private:
 	void OnState(int32_t army, int32_t unit, const IntelFactsCore::Row& row, Core::IntelCoverage::Seen now, int32_t f, bool byEvent);
 	void FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list);
 	bool FakeShown(int32_t army, int32_t fake, const IntelFactsCore::Row& row);
+	const IntelFactsCore::Row* JammerRow(int32_t jammer) const;
+	bool JammerFound(int32_t army, const Core::IntelCoverage::Army& viewer, int32_t jammer, const IntelFactsCore::Row* at) const;
 	void Memory(int32_t f, int32_t army);
 	void SpoofAndSnap(int32_t slot);
 	bool InGroup(int32_t army, int32_t ally) const;

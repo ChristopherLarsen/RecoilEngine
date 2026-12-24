@@ -18,15 +18,16 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/StringHash.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
 namespace RA = Core::Rally;
 
 namespace {
-constexpr int32_t WATCH_F = 60;     // DESIGN (ord_rally.lua): frames after the unit leaves in which the engine's step is taken out
-constexpr int32_t RECHECK_F = 5;    // DESIGN (ord_rally.lua): frames between looks
-constexpr int32_t REBUILD_F = 2;    // DESIGN (ord_rally.lua): frames after the unit leaves
+constexpr float WATCH_S = 2.0f;     // DESIGN (ord_rally.lua): seconds after the unit leaves in which the engine's step is taken out
+constexpr int32_t RECHECK_F = 5;    // DESIGN (ord_rally.lua): steps of 30 a second between looks
+constexpr int32_t REBUILD_F = 2;    // DESIGN (ord_rally.lua): frames after the unit leaves: the order of events, no time
 constexpr size_t EXIT_LOOK = 8;     // DESIGN (ord_rally.lua GroundExit): orders looked at
 constexpr size_t QUEUE_LOOK = 32;   // DESIGN (ord_rally.lua Rebuild): orders looked at in front of the inherited ones
 constexpr int32_t WAYPOINT = 39401; // DESIGN: the orders rule's waypoint step
@@ -200,7 +201,7 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	}
 	p.fac = home;
 	p.at = gs->GetLuaSimFrame() + REBUILD_F;
-	p.till = gs->GetLuaSimFrame() + WATCH_F;
+	p.till = gs->GetLuaSimFrame() + Core::Rate::Steps(WATCH_S);
 	p.fx = fac->pos.x; p.fz = fac->pos.z;
 	// ECO-012 v10 R3d: first to the exit point nearest the rally. A naval factory's point takes the build point's lateral
 	// (u->pos is still the build point here) and grows its forward with the built unit's length (SeaFactoryUnit.lua)
@@ -263,7 +264,7 @@ void Rally::Look(int32_t id, int32_t f) {
 		p.sideTag.reset();
 		if (!q.empty()) p.sideTag = static_cast<int32_t>(q.front().GetTag());
 	}
-	p.at = f + RECHECK_F;                                           // the engine's step may come later (aircraft)
+	p.at = f + Core::Rate::Of30(RECHECK_F);                                           // the engine's step may come later (aircraft)
 	if (!ok || state.leaving.count(id) == 0) state.leaving.erase(id);
 	else state.leaving[id] = p;
 }

@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Rally core (LUA-FREE S15): factory guard on a factory (REQ FAC-002 v5 R9, R10) - the decisions of
 // LuaRules/Gadgets/fac_guard.lua: AllowCommand's answer, the target's waiting entries, and the assist record's step each
-// look (GameFrame every LOOK_F frames). Pure; the rule reads the queues and gives the orders. No engine include.
+// look (GameFrame every LOOK_S seconds). Pure; the rule reads the queues and gives the orders. No engine include.
 
 #ifndef KT1_CORE_RALLY_FACTORY_GUARD_H
 #define KT1_CORE_RALLY_FACTORY_GUARD_H
@@ -28,7 +28,7 @@ GuardAllow AllowGuard(const GuardFacts& f);
 
 // the first-start delay in frames: floor(ASSIST_START_S * FPS + 0.5) (fac_gap_values.lua ASSIST_START_S, default 0.5)
 int32_t StartFrames(Num assistStartS, int32_t fps);
-int32_t LookFrames();   // LOOK_F
+int32_t LookFrames();   // LOOK_S in steps
 
 // fac_guard.lua Waiting(b): the target's build entries (negative command ids) without the item it is building
 void Waiting(std::span<const int32_t> queueCmds, bool building, std::vector<int32_t>& out);

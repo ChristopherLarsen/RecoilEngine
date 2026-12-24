@@ -44,6 +44,7 @@
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
@@ -160,7 +161,7 @@ private:
 		Doors::Param(fac, "anm_release", static_cast<float>(gs->GetLuaSimFrame()));
 		u.EnableScriptMoveType();
 		// PARITY: FactoryUnit.lua FinishBuildThread: a land unit stays on an air factory's pad until the FinishBuildLand clip has ended
-		state.holds[u.id] = gs->GetLuaSimFrame() + std::max<int>(NS::RELEASE_HOLD, UnitScripts::LetOut(fac, u));
+		state.holds[u.id] = gs->GetLuaSimFrame() + std::max<int>(Core::Rate::Steps(NS::RELEASE_HOLD_S), UnitScripts::LetOut(fac, u));
 	}
 	void Release(int frame) {
 		std::vector<int32_t> done = state.Due(frame);

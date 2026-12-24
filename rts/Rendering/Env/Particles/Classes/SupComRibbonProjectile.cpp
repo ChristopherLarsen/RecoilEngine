@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "SupComRibbonProjectile.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -37,7 +38,7 @@ namespace {
 		bool on = false;
 		std::string texName;
 		AtlasedTexture* tex = nullptr; // resolved on first draw
-		int time = 15;                 // frames a segment lives (DEFAULT)
+		int time = KT1::Core::Rate::Of30(15, GAME_SPEED);   // frames a segment lives (DEFAULT)
 		int period = 1;                // frames per segment (DEFAULT)
 		float w0 = 2.0f, w1 = 2.0f;    // half-width, elmos (DEFAULT)
 		RGBA c0 = {1.0f, 1.0f, 1.0f, 0.0f};
@@ -58,8 +59,8 @@ namespace {
 		if (const auto* s = Find("supcom_ribbon")) p.on = (*s == "1" || *s == "true");
 		if (!p.on) return p;
 		if (const auto* s = Find("supcom_ribbon_texture")) p.texName = *s;
-		if (const auto* s = Find("supcom_ribbon_time")) p.time = std::max(1, std::atoi(s->c_str()));
-		if (const auto* s = Find("supcom_ribbon_period")) p.period = std::max(1, std::atoi(s->c_str()));
+		if (const auto* s = Find("supcom_ribbon_time")) p.time = std::max(1, KT1::Core::Rate::Of30(std::atoi(s->c_str()), GAME_SPEED));
+		if (const auto* s = Find("supcom_ribbon_period")) p.period = std::max(1, KT1::Core::Rate::Of30(std::atoi(s->c_str()), GAME_SPEED));
 		p.time = std::max(p.time, p.period + 1); // a segment outlives the period that stretches it
 		if (const auto* s = Find("supcom_ribbon_width")) { std::istringstream in(*s); in >> p.w0 >> p.w1; }
 		if (const auto* s = Find("supcom_ribbon_color0")) { std::istringstream in(*s); in >> p.c0.r >> p.c0.g >> p.c0.b >> p.c0.a; }

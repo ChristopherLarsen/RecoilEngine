@@ -68,6 +68,13 @@ inline float Blend(float from, float to, float share) {
 	return from + (to - from) * share;
 }
 
+// Does a unit whose layer changes show the blended height and up vector? PARITY (faf-re unit/CUnitMotion.cpp:1905-1948, 4691-4700): a hover
+// unit's own move step snaps it to the surface after the blend, with the ground normal, lean and wobble for its up vector, so nothing of
+// the blend shows. held (immobile or stunned): it takes no such step and shows the blend. Floaters that do not hover show it always
+inline bool ShowsBlend(bool hover, bool held) {
+	return !hover || held;
+}
+
 // DS-000063: does a float-on-water unit take the ship ride path (centre waterline, no corner tilt)?
 // A true hover (hover height > 0) never does. A hover-class unit with hover height 0 (amphibious
 // floater) does only over water; on dry land it falls through to the footprint-corner snap, as the

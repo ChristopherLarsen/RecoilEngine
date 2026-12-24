@@ -27,6 +27,7 @@ KT1_CASE("WPN-DS54-BUSY-LOCK", "DS-000054: another weapon's salvo blocks firing 
 }
 
 KT1_CASE("WPN-CO1-BUSY-CYCLE", "CO1: a gun holds its unit through charge, salvo and rack reload") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	// the T2 bot's gatling: charge 30 frames, 15 shots 6 frames apart, rack reload 60
 	BusyHold h;
 	ExtendHold(h, 100, 130, false);
@@ -63,7 +64,21 @@ KT1_CASE("WPN-CO1-BUSY-CYCLE", "CO1: a gun holds its unit through charge, salvo 
 }
 
 KT1_CASE("WPN-CO1-BUSY-RESET", "CO1: a gun kept waiting past its reload and three seconds fires anyway") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(!PastHold(300, 27, 416));
 	KT1_CHECK(PastHold(300, 27, 417));
 	KT1_CHECK(PastHold(0, 0, 1000));                        // never fired: a new target clears the flag
+}
+
+KT1_RATE_CASE("WPN-BUSY-RATE", "RR-27: the other guns have a tenth of a second to join a shot, and a ready gun waits three seconds") {
+	const int sps = testCase.StepsPerSecond();
+	BusyHold h;
+	StartHold(h, 0);
+	int free = 0;
+	while (!HoldsBusy(1, false, false, h, free)) ++free;
+	KT1_CHECK_EQ(free * 10, sps);
+	KT1_CHECK(!PastHold(0, 0, 3 * sps - 1) && PastHold(0, 0, 3 * sps));
+	BusyHold rack;
+	RackHold(rack, 0, 0, 2 * sps, 2 * sps + sps / 10);   // the reload ends a tick after the rack: held until then
+	KT1_CHECK(HoldsBusy(0, false, false, rack, 2 * sps) && !HoldsBusy(0, false, false, rack, 2 * sps + sps / 10));
 }

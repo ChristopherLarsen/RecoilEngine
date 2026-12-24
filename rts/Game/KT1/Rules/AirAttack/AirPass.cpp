@@ -3,6 +3,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -58,6 +59,12 @@ bool TargetOf(const Front& c, float& x, float& z) {
 }
 } // namespace
 
+// a target an order may be given back on: there, and no false contact whose jammer nobody finds (IN2)
+static bool Stays(int32_t id) {
+	const CUnit* t = Doors::Unit(id);
+	return t != nullptr && IntelCoverageApi::OrderHolds(t);
+}
+
 void AirAttack::PassCreated(int32_t id) {
 	const CUnit* u = Doors::Unit(id);
 	if (u != nullptr && state.passDefs.count(u->unitDef->id) != 0) state.passes[id] = {};
@@ -72,7 +79,7 @@ void AirAttack::PassOrdered(int32_t id) {
 }
 
 void AirAttack::Resume(CUnit& u, AA::Pass& t, int32_t f) {   // after the leg the attack order goes on
-	if (Doors::Unit(t.resume) == nullptr || (t.resumeUntil != AA::NONE && f > t.resumeUntil)) {
+	if (!Stays(t.resume) || (t.resumeUntil != AA::NONE && f > t.resumeUntil)) {
 		t.resume = t.resumeUntil = AA::NONE;
 		return;
 	}
@@ -123,7 +130,7 @@ void AirAttack::PassStep(CUnit& u, AA::Pass& t, const AA::PassDef& d, int32_t f)
 		t.lastAt = f;
 		t.lastTarget = c.unit;
 	}
-	if (!c.any && !t.hasTag && AA::GivesBack(t, f, v.window) && t.lastTarget != AA::NONE && Doors::Unit(t.lastTarget) != nullptr) {
+	if (!c.any && !t.hasTag && AA::GivesBack(t, f, v.window) && t.lastTarget != AA::NONE && Stays(t.lastTarget)) {
 		Give(u, CMD_ATTACK, {static_cast<float>(t.lastTarget)});   // the command AI dropped it on the approach
 		c = Look(u);
 	}

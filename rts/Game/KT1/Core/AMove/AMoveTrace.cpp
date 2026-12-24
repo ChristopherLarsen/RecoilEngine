@@ -17,7 +17,7 @@ namespace {
 
 	enum class Q : uint8_t {
 		Valid, Position, Facts, AllyOf, HoldsFire, Front, OwnStepOf, ScanSteps, Engage, Engage2, BestKey, Seen, SightOf,
-		Friends, Wrecks, Path, SetMaxSpeed, PickArea
+		Friends, Wrecks, Path, SetMaxSpeed, PickArea, Height
 	};
 	Question Ask(Q q, int32_t a, int32_t b = 0, int32_t c = 0) { return {static_cast<uint8_t>(q), a, b, c}; }
 	int32_t Bits(float v) { return std::bit_cast<int32_t>(v); }
@@ -88,6 +88,7 @@ namespace {
 		switch (q) {
 			case Q::Valid: case Q::HoldsFire: case Q::SightOf: case Q::SetMaxSpeed: GetBool(r); break;
 			case Q::Position: GetBool(r); r.Get<float>(); r.Get<float>(); break;
+			case Q::Height: r.Get<float>(); break;
 			case Q::PickArea: r.Get<float>(); r.Get<float>(); r.Get<float>(); break;
 			case Q::Facts: case Q::AllyOf: case Q::ScanSteps: GetInt(r); break;
 			case Q::Front: case Q::OwnStepOf: r.Get<uint8_t>(); GetInt(r); break;
@@ -203,6 +204,12 @@ bool RecordPort::Position(UnitId unit, float& x, float& z) {
 		row->Put(z);
 	}
 	return ok;
+}
+
+float RecordPort::Height(UnitId unit) {
+	const float y = inner.Height(unit);
+	if (New(Ask(Q::Height, unit))) row->Put(y);
+	return y;
 }
 
 const Orders::DefFacts& RecordPort::Facts(UnitId unit) {
@@ -391,6 +398,12 @@ bool ReplayPort::Position(UnitId unit, float& x, float& z) {
 	x = r.Get<float>();
 	z = r.Get<float>();
 	return alive;
+}
+
+float ReplayPort::Height(UnitId unit) {
+	bool found = false;
+	ByteReader r = Find(Ask(Q::Height, unit), found);
+	return found ? r.Get<float>() : 0;
 }
 
 const Orders::DefFacts& ReplayPort::Facts(UnitId unit) {

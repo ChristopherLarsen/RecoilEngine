@@ -243,6 +243,12 @@ KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; only one wea
 	KT1_CHECK(!e2.primary.found && e2.best.found);
 	w.u[1].fire = 0;
 	KT1_CHECK(Engage(c, 1, 10, true, 0, w).found && Engage2(c, 1, 10, true, w).best.found);
+	w.u[10].los = 0;                                  // IN2: lost from every sensor, only the target it fights already stays one
+	KT1_CHECK(!Engage(c, 1, 10, true, 0, w).found && Engage(c, 1, 10, true, 0, w, true).found);
+	KT1_CHECK(!Engage(c, 1, 12, true, 1, w, true).found);   // the layer still counts
+	w.u[10].dead = true;
+	KT1_CHECK(!Engage(c, 1, 10, true, 0, w, true).found);
+	w.u[10] = World().u[10];
 	int32_t kind = 0, rank = 0;
 	KT1_CHECK(BestKey(c, 1, 4, kind, rank) && kind == 0 && rank == 1);
 	KT1_CHECK(BestKey(c, 1, 2, kind, rank) && kind == 0 && rank == 2);   // def kinds only: no layer test

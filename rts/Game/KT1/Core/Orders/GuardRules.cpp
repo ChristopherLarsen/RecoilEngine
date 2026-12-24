@@ -61,6 +61,7 @@ GuardParams MakeGuardParams(const OrdersConfig& config) {
 	p.leadSteps = config.guard.follow_lead_s * sps;
 	p.behind = config.guard.follow_behind_mu * mu;
 	p.movingSpeed = config.guard.moving_speed_elmo_s / sps;
+	p.stillSpeed = Rate::Speed30(p.stillSpeed);
 	p.ringSettle = config.guard.ring_settle_mu * mu;
 	p.ringPush = config.guard.ring_push_mu * mu;
 	p.ringOnWay = config.guard.ring_on_way_mu * mu;
@@ -106,7 +107,18 @@ FollowPlan FollowRing(const FollowFacts& f, const GuardParams& p, bool moving) {
 	return plan;
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:951-974, 1781: follow once farther than the guarded footprint + half the scan radius
+float NearCharge(const FollowFacts& f, const GuardParams& p) {
+	if (f.guardScan > 0 || f.guardedSide > 0) return f.guardedSide + f.guardScan / 2;
+	return p.half / 2;   // DESIGN: half of half the guard radius, where the facts give no scan or footprint
+}
+
 } // namespace
+
+bool GuardInPlace(const FollowFacts& f, const GuardParams& p) {
+	if (f.hasRing) return DetMath::Dist2(f.ux - f.gx - f.ringDx, f.uz - f.gz - f.ringDz) <= NearCharge(f, p);
+	return DetMath::Dist2(f.ux - f.gx, f.uz - f.gz) <= std::max(NearCharge(f, p), f.holdWithin);
+}
 
 FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	const bool moving = f.vx * f.vx + f.vz * f.vz > Square(p.movingSpeed);
@@ -115,9 +127,7 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	FollowPlan plan;
 	plan.ringSettled = f.ringSettled;
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
-	float near = p.half / 2;   // DESIGN: half of half the guard radius, where the facts give no scan or footprint
-	// PARITY:faf-re CUnitGuardTask.cpp:951-974, 1781: follow once farther than the guarded footprint + half the scan radius
-	if (f.guardScan > 0 || f.guardedSide > 0) near = f.guardedSide + f.guardScan / 2;
+	float near = NearCharge(f, p);
 	// PARITY:faf-re CUnitGuardTask.cpp:1044-1048: an engineer stays put inside twice its build distance
 	if (f.coverRadius <= 0 && f.holdWithin > 0 && !(dist > f.holdWithin)) return plan;
 	float behind = p.behind;

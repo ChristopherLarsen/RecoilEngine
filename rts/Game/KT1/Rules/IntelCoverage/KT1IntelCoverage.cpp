@@ -28,6 +28,7 @@
 #include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 #include "Game/KT1/Core/UnitAnim/SonarPulse.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
@@ -383,6 +384,24 @@ bool IntelCoverageApi::SonarWorks(int unit) {
 bool IntelCoverageApi::InCloakField(int unit) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr && r->InCloakField(unit);
+}
+const CUnit* IntelCoverageApi::BodyOf(const CUnit* unit) {
+	if (unit == nullptr || !Fakes::Is(unit)) return unit;
+	const IntelCoverage* r = IntelCoverage::Find();
+	if (r == nullptr) return unit;
+	const auto it = r->state.fakeOf.find(unit->id);
+	const CUnit* jammer = it != r->state.fakeOf.end() ? unitHandler.GetUnit(it->second) : nullptr;
+	return jammer != nullptr ? jammer : unit;
+}
+bool IntelCoverageApi::HoldsFalse(int allyTeam, const CUnit* target, bool mobile) {
+	if (target == nullptr || !Fakes::Is(target)) return false;
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr && Core::Targeting::HoldsFalse(r->FalseContactOf(allyTeam, target->id), mobile);
+}
+bool IntelCoverageApi::OrderHolds(const CUnit* target) {
+	if (target == nullptr || !Fakes::Is(target)) return true;
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr && r->OrderHoldsOn(target->id);
 }
 bool IntelCoverageApi::HasArmy(int allyTeam) {
 	const IntelCoverage* r = IntelCoverage::Find();

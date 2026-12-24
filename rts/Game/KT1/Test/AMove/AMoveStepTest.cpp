@@ -118,7 +118,7 @@ KT1_RATE_CASE("AM-FRONT-LOST", "a replaced front order ends the task at the unit
 	KT1_CHECK_EQ(run.world.Take(), std::string(""));
 }
 
-KT1_RATE_CASE("AM-FIGHT", "a threat near the route is closed with, held at reach, and left when it leaves the strip") {
+KT1_RATE_CASE("AM-FIGHT", "with no leash set: a threat near the route is closed with, held at reach, and left when it leaves the strip") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier());
 	run.world.Add(2, 300, 100, Soldier(), 1);
@@ -549,6 +549,44 @@ KT1_RATE_CASE("AM-MOVPAR-LEASH", "MOV-PAR M-8: a chase past the leash drops the 
 	const std::string log = run.world.Take();
 	KT1_CHECK_MSG(log.find("drive 1 1000,0") != std::string::npos, "on to the leg end");
 	KT1_CHECK_MSG(log.find("goal 1 0,0") == std::string::npos, "not back first");
+}
+
+KT1_RATE_CASE("AM-MOVPAR-STRIP", "the route's strip is for the pick alone; past the leash the same enemy is taken again, and the leash starts anew") {
+	Run run(0, true);
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 100, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.Step();
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	run.world.At(2).z = 900;                      // far out of the strip: CUnitPatrolTask.cpp:497-519 asks only at the pick
+	run.Steps(4 * run.params.tick);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	run.world.At(1).x = 420;                      // past the leash, the enemy back in the strip
+	run.world.At(2).x = 600;
+	run.world.At(2).z = 100;
+	run.Steps(run.params.tick + run.params.pickEvery);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);             // CUnitPatrolTask.cpp:855-863
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].x, 420.0f);
+}
+
+KT1_RATE_CASE("AM-MOVPAR-LEASH-3D", "a climb counts in the leash") {
+	Run run(0, true);
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 90, 0, Soldier(), 1);
+	run.world.At(1).y = 40;
+	run.Start(1, 1000, 0);
+	run.Step();
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].y, 40.0f);
+	run.world.At(1).x = 300;                      // 300 along and 240 up: 384, inside 392
+	run.world.At(1).y = 280;
+	run.world.At(2).x = 390;
+	run.Steps(run.params.tick);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].x, 0.0f);
+	run.world.At(1).y = 300;                      // 260 up: 397, so dropped and, the enemy still beside it, taken anew from here
+	run.Steps(run.params.tick + run.params.pickEvery);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].x, 300.0f);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].y, 300.0f);
 }
 
 KT1_RATE_CASE("AM-MOVPAR-NOCAP", "MOV-PAR M-8: a plain group attack-move keeps each unit's own speed") {

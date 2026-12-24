@@ -11,6 +11,7 @@
 #include <span>
 #include <string_view>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 
 namespace KT1::Core::UnitAnim::AraCommander {
@@ -22,6 +23,8 @@ constexpr float PITCH_MIN = -90.0f * RADIANS;
 constexpr float PITCH_MAX = 90.0f * RADIANS;
 constexpr float RECOIL_TIME = 0.35f;
 constexpr int FLASH_MS = 80;
+constexpr float REARM_S = 1.0f;   // DESIGN (ara_cmd_x.lua AimWeapon2): a gun not aimed for longer than this arms anew; as the other commanders (CommanderScript.cpp)
+inline int RearmSteps() { return Rate::Steps(REARM_S); }
 
 constexpr bool SelectNative(std::optional<std::string_view> option, bool marked, bool legacyBody)
 {

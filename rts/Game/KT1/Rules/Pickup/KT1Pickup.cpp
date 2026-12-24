@@ -43,6 +43,7 @@
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 
@@ -58,7 +59,7 @@ constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, 
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
 constexpr float FERRY_BOARD_REACH = 4.0f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
                                            // (the walk's last map unit is a slow creep; 18 s on train-4, 8.1 s against 8 on train-5)
-constexpr float FERRY_STILL = 0.1f;        // DESIGN: elmos a frame; slower than this a ferry transport stands waiting (UI-GAP-024 v6 case I:
+constexpr float FERRY_STILL = 0.1f;        // DESIGN: elmos a step of 30 a second; slower than this a ferry transport stands waiting (UI-GAP-024 v6 case I:
                                            // 0.05 missed a transport still settling as the order came; the case's own waiting bound)
 
 bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
@@ -300,7 +301,7 @@ const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 			if (!q.empty() && q.front().GetID() != CMD_PICKUP && q.front().GetID() != CMD_LOAD_UNITS) continue;
 			// without pickup values its collecting is the engine's own load at the front of its queue (DS-000121)
 			const bool collecting = KindOf(t) == nullptr && !q.empty() && q.front().GetID() == CMD_LOAD_UNITS;
-			if (!collecting && t->speed.SqLength2D() > FERRY_STILL * FERRY_STILL) continue;
+			if (!collecting && t->speed.SqLength2D() > Square(Core::Rate::Speed30(FERRY_STILL))) continue;
 		}   // still on its way (not yet off the ground, case H): not waiting
 		// A full ferry leaves this rider at the marker for the next trip or another transport.
 		if (!Fits(*t, rider)) continue;
@@ -571,7 +572,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 		return;
 	}
 	const bool there = Goal(*t, state.jobs[id], reach, f);
-	const bool ready = there || (Orders::HasFerry(Doors::Now(), id) && t->speed.SqLength2D() <= FERRY_STILL * FERRY_STILL);
+	const bool ready = there || (Orders::HasFerry(Doors::Now(), id) && t->speed.SqLength2D() <= Square(Core::Rate::Speed30(FERRY_STILL)));
 	seq.clear();
 	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
 	// R3: below the transport, hand over; UI-GAP-024 v6 R7: every unit there in the same step, in job order, so the

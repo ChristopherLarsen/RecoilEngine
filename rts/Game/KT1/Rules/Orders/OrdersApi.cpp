@@ -8,7 +8,9 @@
 #include "OrdersInternal.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
 namespace KT1::Orders {
@@ -147,6 +149,25 @@ bool HasGuardRing(const SimContext&, int unit, int guarded) {
 	int g = -1;
 	float dx = 0.0f, dz = 0.0f;
 	return Internal::RingOf(unit, g, dx, dz) && g == guarded;
+}
+
+bool GuardWalksBack(const SimContext&, int unit, int guarded) {
+	const auto& defs = Internal::Defs();
+	const CUnit* u = unitHandler.GetUnit(unit);
+	const CUnit* g = unitHandler.GetUnit(guarded);
+	if (Internal::State() == nullptr || u == nullptr || g == nullptr) return false;
+	if (static_cast<size_t>(std::max(u->unitDef->id, g->unitDef->id)) >= defs.size()) return false;
+	const CO::DefFacts& guard = defs[u->unitDef->id];
+	const CO::DefFacts& charge = defs[g->unitDef->id];
+	CO::FollowFacts f;
+	f.gx = g->pos.x;
+	f.gz = g->pos.z;
+	f.ux = u->pos.x;
+	f.uz = u->pos.z;
+	f.guardedSide = 2 * std::max(charge.halfX, charge.halfZ);
+	f.guardScan = guard.guardScan;
+	if (guard.Has(CO::DefFlag::Engineer)) f.holdWithin = 2 * guard.buildReach;
+	return !CO::GuardInPlace(f, CO::MakeGuardParams(Internal::Config()));
 }
 
 bool FerryBeside(const SimContext&, int transport) {

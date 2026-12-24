@@ -3,11 +3,13 @@
 
 #include "FactoryGuard.h"
 
+#include "Game/KT1/Core/Common/Rate.h"
+
 namespace KT1::Core::Rally {
 
 namespace {
-constexpr int32_t WAIT_F = 90;           // DESIGN (fac_guard.lua WAIT_F): frames to wait for a removal from B's queue to show
-constexpr int32_t LOOK_F = 3;            // DESIGN (fac_guard.lua LOOK_F): frames between looks
+constexpr float WAIT_S = 3.0f;           // DESIGN (fac_guard.lua WAIT_F): seconds to wait for a removal from B's queue to show
+constexpr float LOOK_S = 0.1f;           // DESIGN (fac_guard.lua LOOK_F): seconds between looks
 constexpr int32_t GUARD_GRACE_F = 2;     // DESIGN (fac_guard.lua `f > s.at + 2`): the guard reaches A's queue after the click
 } // namespace
 
@@ -22,7 +24,7 @@ int32_t StartFrames(Num assistStartS, int32_t fps) {
 	return static_cast<int32_t>(DetMath::RoundHalfUp(assistStartS * static_cast<Num>(fps)));
 }
 
-int32_t LookFrames() { return LOOK_F; }
+int32_t LookFrames() { return Rate::Every(LOOK_S); }
 
 void Waiting(std::span<const int32_t> queueCmds, bool building, std::vector<int32_t>& out) {
 	out.clear();
@@ -52,7 +54,7 @@ AssistAct AssistStep(AssistRecord& r, const AssistFacts& facts, int32_t f, int32
 			r.waiting = false;
 			return AssistAct::GiveAssistant;
 		}
-		if (f >= r.waitAt + WAIT_F) {
+		if (f >= r.waitAt + Rate::Steps(WAIT_S)) {
 			r.waiting = false;
 			return AssistAct::WaitExpired;
 		}
