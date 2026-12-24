@@ -10,12 +10,14 @@
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Cargo/DropSearch.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h" // KT1 hook: IN2 the attack-move order
 #include "Game/KT1/Core/Orders/ReachFor.h" // KT1 hook: hover range by target layer (DS-000083)
 #include "Game/KT1/Rules/Orders/AttackReach.h" // KT1 hook: N45 the weapon that sets where an attack stops
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: a failed move gets no waypoint step (PTH-002 R11)
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
+#include "Game/KT1/Rules/AMove/AMoveApi.h" // KT1 hook: IN2 an attack-move's own target
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
 #include "Game/KT1/Rules/Pickup/PickupApi.h" // KT1 hook: MO10 the riders of one load rise together
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
@@ -170,6 +172,13 @@ static bool KT1OnPatrol(const CCommandQueue& queue) {
 	return false;
 }
 
+// IN2: the attack-move, patrol or guard that goes on after the attack in front of it; nullptr: none
+static const Command* KT1Errand(const CCommandQueue& queue) {
+	if (queue.size() < 2) return nullptr;
+	const int id = queue[1].GetID();
+	return (id == CMD_FIGHT || id == CMD_PATROL || id == CMD_GUARD) ? &queue[1] : nullptr;
+}
+
 // REQ ORD-004 v6 R8: how far the unit is from its patrol route, the closed path through the queue's patrol points;
 // the stock order line when the queue holds fewer than two
 static float KT1RouteSqDist(const CCommandQueue& queue, const float3& pos, const float3& a, const float3& b) {
@@ -191,16 +200,33 @@ static float KT1RouteSqDist(const CCommandQueue& queue, const float3& pos, const
 bool CMobileCAI::KT1PatrolTakes(const CUnit* enemy) const {
 	const float3 at = enemy->GetErrorPos(owner->allyteam, false);
 	const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
-	if (limit > 0.0f && KT1RouteSqDist(commandQue, at, commandPos1, commandPos2) > Square(limit)) return false;
+	if (limit > 0.0f && KT1OnPatrol(commandQue) && KT1RouteSqDist(commandQue, at, commandPos1, commandPos2) > Square(limit)) return false;
 	return KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id) != 0.0f
 		|| !KT1::Core::Orders::ChaseOver(0.0f, 0.0f, owner->pos.distance2D(at), owner->maxRange);
 }
 
+bool CMobileCAI::KT1OwnPick(const Command& c) const {
+	return tempOrder || c.IsInternalOrder() || (c.GetNumParams() == 1 && int(c.GetParam(0)) == kt1PickedTarget);
+}
+
+bool CMobileCAI::KT1PastLeash(const float3& guardPoint, const CUnit* target) const {
+	return KT1::Core::Orders::ChaseOver(owner->pos.distance2D(guardPoint), KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id),
+		owner->pos.distance2D(target->GetErrorPos(owner->allyteam, false)), owner->maxRange);
+}
+
+// PARITY:faf-re CAcquireTargetTask.cpp:231-256, 449-451: the leash runs from the guarded unit where it is now, else from where the
+// target was taken (CUnitPatrolTask.cpp:856), by distance alone. DESIGN: an aircraft's only on a patrol, as before
 bool CMobileCAI::KT1ChaseOver(const Command& c, bool& onPatrol) const {
-	const float leash = KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id);
-	onPatrol = leash >= 0.0f && (tempOrder || c.IsInternalOrder()) && orderTarget != nullptr && KT1OnPatrol(commandQue);
-	return onPatrol && inCommand == CMD_ATTACK && KT1::Core::Orders::ChaseOver(owner->pos.distance2D(kt1LeftRoute), leash,
-		owner->pos.distance2D(orderTarget->GetErrorPos(owner->allyteam, false)), owner->maxRange);
+	const bool flies = owner->unitDef->canfly;
+	const Command* errand = flies ? nullptr : KT1Errand(commandQue);
+	const bool own = flies ? (tempOrder || c.IsInternalOrder()) : KT1OwnPick(c);
+	onPatrol = own && orderTarget != nullptr && (errand != nullptr || KT1OnPatrol(commandQue))
+		&& KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id) >= 0.0f;
+	if (!onPatrol || inCommand != CMD_ATTACK)
+		return false;
+	const bool guards = errand != nullptr && errand->GetID() == CMD_GUARD && errand->GetNumParams() == 1;
+	const CUnit* guarded = guards ? unitHandler.GetUnit(errand->GetParam(0)) : nullptr;
+	return KT1PastLeash(guarded != nullptr ? guarded->pos : kt1LeftRoute, orderTarget);
 }
 
 CR_BIND_DERIVED(CMobileCAI ,CCommandAI , )
@@ -770,7 +796,7 @@ void CMobileCAI::ExecuteFight(Command& c)
 		// KT1 hook: RR-9 a patrol looks round the unit itself, as far as its own scan radius (the original GuardScanRadius)
 		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), owner->unitDef->id) : 0.0f;
 		const bool kt1Patrol = c.IsInternalOrder() && KT1OnPatrol(commandQue);
-		CUnit* enemy = CGameHelper::GetClosestValidTarget(kt1Scan > 0.0f ? owner->pos : curPosOnLine, kt1Scan > 0.0f ? kt1Scan : searchRadius, owner->allyteam, this, kt1Patrol);
+		CUnit* enemy = CGameHelper::GetClosestValidTarget(kt1Scan > 0.0f ? owner->pos : curPosOnLine, kt1Scan > 0.0f ? kt1Scan : searchRadius, owner->allyteam, this, true);   // RR-21: one that never chases leaves what is out of reach
 
 		// ORD-004-Q: ending the diversion alone is insufficient. The same
 		// update can start it again before the unit takes a step home.
@@ -900,7 +926,8 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		owner->unitDef->canAttack &&
 		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
 		(guardee->lastAttackFrame + retaliationTimeout > gs->frameNum) &&
-		IsValidTarget(guardee->lastAttacker, nullptr);
+		IsValidTarget(guardee->lastAttacker, nullptr) &&
+		(owner->unitDef->canfly || !KT1PastLeash(guardee->pos, guardee->lastAttacker));   // KT1 hook: IN2, past its leash it takes none
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts(), guardee->lastAttacker->id));
@@ -1210,17 +1237,21 @@ bool CMobileCAI::KT1GroundTriesDone(const Command& c) const
 	return KT1::Core::Orders::GroundAttackGivesWay(shots, KT1::Core::Orders::GROUND_TRIES, commandQue.size() > 1);
 }
 
-// KT1 hook IN2: the player's attack on this unit goes on without a contact, for the order and for the guns (CWeapon::TestTarget)
+// KT1 hook IN2: the attack on this unit, the player's or the unit's own on its way, goes on without a contact, for the order and for the guns (CWeapon::TestTarget)
 bool CMobileCAI::KT1FollowsLost(const CUnit* target) const
 {
 	if (target == nullptr || commandQue.empty())
 		return false;
 	const Command& c = commandQue.front();
+	const bool mobile = !owner->unitDef->IsImmobileUnit(), flies = owner->unitDef->canfly;
+	if (c.GetID() == KT1::Core::Orders::CUSTOM_AMOVE)   // no attack order: system AMove holds the target, and its leash
+		return KT1::Core::Orders::FollowsLostContact(mobile, flies, true, KT1::AMove::Fights(owner->id, c.GetTag(), target->id));
 	if ((c.GetID() != CMD_ATTACK && c.GetID() != CMD_MANUALFIRE) || c.GetNumParams() != 1 || int(c.GetParam(0)) != target->id)
 		return false;
 	if (KT1::IntelCoverageApi::BodyOf(target) != target)   // a jammer's false contact goes with its jammer
 		return !tempOrder && KT1OrdersFalse(target);
-	return KT1::Core::Orders::FollowsLostContact(!owner->unitDef->IsImmobileUnit(), tempOrder || c.IsInternalOrder(), target->id == kt1PickedTarget);
+	const bool leashed = KT1Errand(commandQue) != nullptr && KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id) >= 0.0f;
+	return KT1::Core::Orders::FollowsLostContact(mobile, flies, KT1OwnPick(c), leashed);
 }
 
 bool CMobileCAI::KT1Reaches(const float3& spot) const

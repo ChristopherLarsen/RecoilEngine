@@ -3,13 +3,14 @@
 // IN2 (pr-int-08), engine-free: does an attack order outlast the contact with its target?
 // PARITY:faf-re unit/tasks/CAcquireTargetTask.cpp:446-476, CUnitAttackTargetTask.cpp:645-672,817-826: an ordered unit that can
 // move keeps its order and its guns on the target and follows its true place. One that cannot move drops the order
-// (CAcquireTargetTask.cpp:262-266), and a target the unit took by itself is let go.
+// (CAcquireTargetTask.cpp:262-266). A target the unit took by itself on an attack-move, a patrol or a guard is an attack task on
+// the same contact (CUnitPatrolTask.cpp:853-864, CUnitGuardTask.cpp:1581-1589): only the leash lets go of it (ChaseOver).
 
 namespace KT1::Core::Orders {
 
-// own: the unit's own attack (an internal order, or one on the way of an attack-move); pickedBefore: a plain order that only
-// goes on with a target the unit took by itself (an aircraft's next pass)
-constexpr bool FollowsLostContact(bool mobile, bool own, bool pickedBefore) { return mobile && !own && !pickedBefore; }
+// own: the unit took the target by itself; onErrand: on an attack-move, patrol or guard that goes on after it. An idle unit's own
+// target is let go, and an aircraft's (the original's aircraft: not read)
+constexpr bool FollowsLostContact(bool mobile, bool flies, bool own, bool onErrand) { return mobile && (!own || (onErrand && !flies)); }
 
 // PARITY:faf-re unit/tasks/CUnitAttackTargetTask.cpp:1142-1152, 1251-1262, CAiAttackerImpl.cpp:1134-1159: the target of an
 // ordered attack is gone (killed, or a false contact whose jammer is lost). The order ends at once, but a DIRECTFIRE unit with no

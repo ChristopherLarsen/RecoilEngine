@@ -677,6 +677,21 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH", "a guard chasing past its return radius dro
 	KT1_CHECK(BeyondLeash(51, 50) && !BeyondLeash(50, 50) && !BeyondLeash(1000, 0));
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard past its leash takes no enemy beside it until it is back inside") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_TANK].guardReturn = 300;
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 500, 100);    // 400 away: past the leash
+	rig.Put(5, DEF_TANK, 1, 160, 100);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
+	rig.world.units[2].x = 300;           // 200 away
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 5");
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-ASIDE", "a guard's attack behind a step aside from a building site stands: no second attack ahead of the step") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_TANK, 0, 100, 100);

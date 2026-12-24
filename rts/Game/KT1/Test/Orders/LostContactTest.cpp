@@ -8,11 +8,14 @@
 
 using namespace KT1::Core::Orders;
 
-KT1_CASE("ORDERS-LOST-CONTACT", "a mobile unit's ordered attack follows a lost contact; a fixed unit's and its own picks do not") {
-	KT1_CHECK(FollowsLostContact(true, false, false));    // CAcquireTargetTask.cpp:446-476
-	KT1_CHECK(!FollowsLostContact(false, false, false));  // CAcquireTargetTask.cpp:262-266
-	KT1_CHECK(!FollowsLostContact(true, true, false));    // its own attack, or an attack-move's
-	KT1_CHECK(!FollowsLostContact(true, false, true));    // an aircraft's next pass at its own pick
+KT1_CASE("ORDERS-LOST-CONTACT", "a mobile unit's attack follows a lost contact, its own on an attack-move, patrol or guard too; an idle unit's does not") {
+	KT1_CHECK(FollowsLostContact(true, false, false, false));    // CAcquireTargetTask.cpp:446-476
+	KT1_CHECK(FollowsLostContact(true, true, false, false));     // an aircraft's ordered attack
+	KT1_CHECK(!FollowsLostContact(false, false, false, false));  // CAcquireTargetTask.cpp:262-266
+	KT1_CHECK(FollowsLostContact(true, false, true, true));      // CUnitPatrolTask.cpp:853-864, CUnitGuardTask.cpp:1581-1589
+	KT1_CHECK(!FollowsLostContact(true, false, true, false));    // an idle unit's own
+	KT1_CHECK(!FollowsLostContact(true, true, true, true));      // an aircraft's own
+	KT1_CHECK(!FollowsLostContact(false, false, true, true));    // a fixed gun's
 }
 
 KT1_CASE("ORDERS-TARGET-GONE", "with its target gone a direct-fire unit with no next order drives until a weapon reaches the last spot") {

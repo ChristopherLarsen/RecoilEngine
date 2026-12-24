@@ -28,9 +28,9 @@ bool Active() { return On() != nullptr; }
 
 int32_t Target(int32_t unit, int32_t weapon) { return On() ? SupComTargeting::TargetOf(unit, weapon - 1) : TG::NONE; }
 
-TG::Engagement Engage(int32_t unit, int32_t target, bool noLine, int32_t only) {
+TG::Engagement Engage(int32_t unit, int32_t target, bool noLine, int32_t only, bool held) {
 	TargetingRule* r = OnFor(unit);
-	return r ? TG::Engage(r->Context(), unit, target, noLine, only, r->world) : TG::Engagement{};
+	return r ? TG::Engage(r->Context(), unit, target, noLine, only, r->world, held) : TG::Engagement{};
 }
 
 TG::Engagement2 Engage2(int32_t unit, int32_t target, bool noLine) {

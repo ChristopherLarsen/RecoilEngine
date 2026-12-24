@@ -25,6 +25,7 @@ void ConfigChanged();
 // the attack-move order reached the front of the unit's queue (the Orders turn): asks the route and drives
 void Start(const SimContext& context, int unit, std::uint32_t tag, float x, float y, float z);
 bool Running(int unit, std::uint32_t tag);            // the unit's task is for this order
+bool Fights(int unit, std::uint32_t tag, int target);  // on this order it has left its route for this target (mode Fight)
 void End(const SimContext& context, int unit);        // takes off the speed cap, clears focus and rules params
 // UnitDestroyed: ends the unit's task; the units attacking it are due at once
 void UnitDestroyed(const SimContext& context, int unit);

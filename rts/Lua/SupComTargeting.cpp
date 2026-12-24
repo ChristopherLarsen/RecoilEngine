@@ -258,7 +258,8 @@ bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& faile
 	// (1 in sight, 2 radar or sonar/omni via int_coverage, 4 seen before: structures only); the 0xF0 mask bits do not count.
 	// No contact is like a gone target (not a failed check): no skip memory, so it is taken as soon as it is detected (CMB-027-G)
 	// KT1 hook: IN2, but a gun keeps a false contact that its army has come to know (a scan passes it over)
-	if ((t->losStatus[u->allyteam] & 7) == 0 && !KT1::IntelCoverageApi::HoldsFalse(u->allyteam, t, Mobile(u)))
+	if ((t->losStatus[u->allyteam] & 7) == 0 && !KT1::IntelCoverageApi::HoldsFalse(u->allyteam, t, Mobile(u))
+	    && !u->commandAI->KT1FollowsLost(t))   // IN2: nor does the target of the unit's attack end with the contact
 		return false;
 	failed = true;
 	if (!LayerOK(w, t))

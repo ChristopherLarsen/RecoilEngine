@@ -112,6 +112,8 @@ protected:
 	int lastCloseInTry = -1;
 	// KT1 hook: RR-21, a patrolling unit's own return radius
 	bool KT1ChaseOver(const Command& c, bool& onPatrol) const;        // onPatrol: the rule holds for this attack
+	bool KT1OwnPick(const Command& c) const;                          // KT1 hook: IN2, an attack on a target it took by itself
+	bool KT1PastLeash(const float3& guardPoint, const CUnit* target) const;
 	float3 kt1LastSpot;                 // KT1 hook: IN2, where the target of the attack with the tag below was last
 	unsigned int kt1LastSpotTag = 0;    // DESIGN: 0 is no order's tag
 	float3 kt1LeftRoute;                                              // where the running attack began

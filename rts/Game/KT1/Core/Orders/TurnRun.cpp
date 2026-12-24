@@ -829,7 +829,8 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
 	// OR7, PARITY:faf-re CUnitGuardTask.cpp:1651: the patrol's list, so on hold fire no enemy is found
-	if (!me.holdsFire && GuardReacts(*def, a.state.Def(g.defId))) {   // R2
+	// PARITY:faf-re CAcquireTargetTask.cpp:231-256: past its leash every target is exempt, so it takes no new one on the way back
+	if (!me.holdsFire && GuardReacts(*def, a.state.Def(g.defId)) && !BeyondLeash(Gap(g, me), def->guardReturn)) {   // R2
 		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)

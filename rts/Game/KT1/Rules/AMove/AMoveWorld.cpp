@@ -28,6 +28,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Path/IPathManager.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -132,7 +133,9 @@ int32_t EnginePort::ScanSteps(UnitId unit) {
 }
 
 CA::Engaged EnginePort::Engage(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) {
-	return Of(Targeting::Engage(unit, target, noLine, onlyWeapon));
+	const CUnit* u = U(unit);   // IN2: the target it fights stays one without a contact; the leash in Fight lets go of it
+	const bool held = u != nullptr && u->commandAI->KT1FollowsLost(U(target));
+	return Of(Targeting::Engage(unit, target, noLine, onlyWeapon, held));
 }
 
 CA::EngagedPair EnginePort::Engage2(UnitId unit, UnitId target) {

@@ -23,7 +23,7 @@ int32_t Target(int32_t unit, int32_t weapon);   // the chosen target of one weap
 
 // the reach and rank of the unit's weapon that takes the target; found false: none can, or the unit holds fire.
 // noLine: the line of fire is not read. only: that weapon number alone, 0: all
-Core::Targeting::Engagement Engage(int32_t unit, int32_t target, bool noLine, int32_t only);
+Core::Targeting::Engagement Engage(int32_t unit, int32_t target, bool noLine, int32_t only, bool held = false);
 Core::Targeting::Engagement2 Engage2(int32_t unit, int32_t target, bool noLine);   // weapon 1 and all, in one pass
 // the best key Engage2 could give the unit on a def, from weapon kinds only; false: no weapon may take it
 bool BestKey(int32_t unit, int32_t targetDef, int32_t& kind, int32_t& rank);
