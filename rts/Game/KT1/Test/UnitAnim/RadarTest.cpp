@@ -46,6 +46,7 @@ struct Sim {
 } // namespace
 
 KT1_CASE("ANM-RADAR-01", "an active radar deploys: three masts, six petals of 21 steps, then the sweep") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	Sim r;
 	int f = 0;
 	for (; f < 2000 && r.s.phase != DP_DEPLOYED; ++f) r.Frame(f, true);
@@ -64,6 +65,7 @@ KT1_CASE("ANM-RADAR-01", "an active radar deploys: three masts, six petals of 21
 }
 
 KT1_CASE("ANM-RADAR-02", "switched off it stows in reverse: spin forward, petals 6..1, masts 3..1") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	Sim r;
 	int f = 0;
 	for (; r.s.phase != DP_DEPLOYED; ++f) r.Frame(f, true);
@@ -86,6 +88,7 @@ KT1_CASE("ANM-RADAR-02", "switched off it stows in reverse: spin forward, petals
 }
 
 KT1_CASE("ANM-RADAR-03", "an inactive new radar stays stowed and only looks every 3 frames; turning off mid-deploy finishes the step") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	Sim r;
 	for (int f = 0; f < 30; ++f) r.Frame(f, false);
 	KT1_CHECK(r.all.empty() && r.s.phase == DP_STOWED && r.s.wakeAt == 30);
@@ -101,6 +104,7 @@ KT1_CASE("ANM-RADAR-03", "an inactive new radar stays stowed and only looks ever
 }
 
 KT1_CASE("ANM-RADAR-04", "the hinge rotation at 0 is no turn and at pi/4 matches the Lua's Euler angles") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	std::vector<RadarCall> c;
 	Radar::Set(1, 0, c);   // petal2: axis -x
 	KT1_CHECK(c.size() == 3 && std::fabs(c[0].a) < 1e-6f && std::fabs(c[1].a) < 1e-6f && std::fabs(c[2].a) < 1e-6f);
@@ -110,6 +114,7 @@ KT1_CASE("ANM-RADAR-04", "the hinge rotation at 0 is no turn and at pi/4 matches
 }
 
 KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current mast before stowing a suspended radar") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	Sim prior;
 	for (int f = 0; f < 10; ++f) prior.Frame(f, true);
 	KT1_CHECK(prior.s.at == DA_MAST_UP && prior.s.wait == DW_MOVE && prior.s.masts == 0);
@@ -237,4 +242,10 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 	for (int f = 10; f <= 2 * MOVE_FRAMES + 3; ++f) resumed.Frame(f, false);
 	KT1_CHECK(resumed.s.phase == DP_STOWED && resumed.s.masts == 0 && resumed.s.tStow == MOVE_FRAMES + 3);
 	KT1_CHECK(resumed.all.size() == 1 && resumed.all[0].op == DO_MOVE && resumed.all[0].slot == 0 && resumed.all[0].a == 0);
+}
+
+KT1_RATE_CASE("ANM-RADAR-RATE", "RR-27: a petal takes its 0.7 s in as many steps as the game has, one a frame") {
+	const int sps = testCase.StepsPerSecond(), frameMs = 1000 / sps;
+	KT1_CHECK_EQ(Radar::PetalSteps() * 10, 7 * sps);
+	KT1_CHECK_EQ(Radar::SleepFrames(Radar::PetalSleepMs(), frameMs), 1);
 }

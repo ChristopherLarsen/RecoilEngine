@@ -37,7 +37,7 @@
 // Upgrade:    GG.EcoUpgrade.tasks[occ] is read as "an upgrade order in the structure's queue" until the eco upgrade is
 //             readable natively
 // State:      PlacementSave keeps in-flight orders, temporary blocking overrides and the game's handoffs (H06).
-// Per step:   watch_s (0.2 s = 6 steps at 30 Hz), moving_speed (0.05 elmos per step)
+// Per step:   watch_s (0.2 s = 6 steps at 30 Hz), moving_speed (0.05 elmos per step of 30 a second)
 // Determinism: units and features in the quad field's order (as Spring.GetUnitsInRectangle gives them, then the core's
 //             id sort); std::map walks in key order
 // Doc:        game-build docs/engine/rules/placement.md

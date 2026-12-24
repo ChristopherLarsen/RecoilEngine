@@ -20,7 +20,7 @@ struct Values {
 	float orderMax = 164.0f;      // DESIGN (§2): elmos from the unload order's point (was 20 map units)
 	float goalMax = 21.0f;        // DESIGN (§2): elmos from the navigator goal (was 2.5 map units)
 	float heightRatio = 1.52f;    // DESIGN (§2): of the hover height (was 1.5x)
-	float stillSpeed = 0.052f;    // DESIGN (§2): elmos per step; slower than this a transport stands still
+	float stillSpeed = 0.052f;    // DESIGN (§2): elmos per step, given here at 30 a second (Start sets it); slower than this a transport stands still
 	int32_t guardSteps = 5;       // DESIGN (§2): steps a player waits between accepted requests (0.52 s; Start sets it)
 	template<class A> void Walk(A& a) { a(orderMax, goalMax, heightRatio, stillSpeed, guardSteps); }
 };

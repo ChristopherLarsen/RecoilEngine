@@ -303,12 +303,12 @@ private:
 			if (b.returnAt < 0 || f < b.returnAt) continue;
 			if (!b.returning) {
 				b.returning = true;
-				b.nextCheck = f + config.pollTicks;
+				b.nextCheck = f + Core::Rate::Of30(config.pollTicks);
 				for (const int32_t s : b.slots)
 					if (CUnit* bot = s >= 0 ? Bot(s, d.botDefId) : nullptr)
 						Doors::Order(*bot, CMD_MOVE, {u->pos.x, u->pos.y + config.returnElevation, u->pos.z});
 			} else if (f >= b.nextCheck) {
-				b.nextCheck = f + config.pollTicks;
+				b.nextCheck = f + Core::Rate::Of30(config.pollTicks);
 				bool still = false;
 				for (size_t i = 0; i < b.slots.size(); ++i) {
 					CUnit* bot = b.slots[i] >= 0 ? Bot(b.slots[i], d.botDefId) : nullptr;
@@ -485,7 +485,7 @@ private:
 	}
 
 	int32_t RandBelow(int32_t n) { return n > 1 ? static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(n))) : 0; }
-	int32_t Stagger() { return config.killStaggerMinTicks + RandBelow(config.killStaggerSpanTicks); }
+	int32_t Stagger() { return Core::Rate::Of30(config.killStaggerMinTicks) + RandBelow(Core::Rate::Of30(config.killStaggerSpanTicks)); }
 	void DropBot(Core::Builders::Builder& b, size_t slot) {
 		if (b.slots[slot] >= 0) state.botOwner.erase(b.slots[slot]);
 		b.slots[slot] = -1;

@@ -24,7 +24,7 @@ struct PlacementConfig {
 	float clear_goal_radius_elmos = 4.0f;                 // DESIGN: how near its spot a moved unit stops
 	float airborne_height_elmos = 4.0f;                   // DESIGN: an aircraft this high never blocks
 	float watch_s = 0.2f;                                 // DESIGN: between start-time site checks
-	float moving_speed = 0.05f;                           // DESIGN: elmos per step above which a unit is under way
+	float moving_speed = 0.05f;                           // DESIGN: elmos per step of 30 a second above which a unit is under way
 
 	template<class S> void Describe(S& s) {
 		s.Field("min_surface_depth", min_surface_depth);

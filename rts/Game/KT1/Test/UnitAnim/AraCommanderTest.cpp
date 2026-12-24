@@ -138,6 +138,15 @@ KT1_CASE("ANM-ARA-03", "special aim arms at the energy threshold and a 31-frame 
 	KT1_CHECK_EQ(charge.armedAt, 74);
 }
 
+KT1_RATE_CASE("ANM-ARA-REARM", "the overcharge arms anew after more than a second without an aim, at any rate") {
+	const int sps = testCase.StepsPerSecond();
+	Ara::ShotInput in{.energy = 100};
+	Ara::Charge charge;
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 0, Ara::RearmSteps()));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, sps, Ara::RearmSteps()) && charge.armedAt == 0);
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 2 * sps + 1, Ara::RearmSteps()) && charge.armedAt == 2 * sps + 1);
+}
+
 KT1_CASE("ANM-ARA-04", "recoil and the flash and death sleeps retain Lua's sim-rate rounding") {
 	KT1_CHECK_EQ(Ara::RecoilDistance(1), 2 * Ara::RecoilDistance(0));
 	KT1_CHECK_EQ(Ara::SleepFrames(Ara::FLASH_MS, 30), 2);

@@ -13,9 +13,12 @@ namespace KT1::Core::Move {
 // How many standing units on the way are gone round from a distance. The old rule leaves a single one to the slide at contact.
 inline constexpr int StandersGoneRound(bool singleToo) { return singleToo ? 1 : 2; }
 
-// How long a refused look for a way round one standing unit rests, in frames. PARITY: the look ahead runs each 7th tick of 0.1 s.
+// How long a refused look for a way round one standing unit rests, in steps. PARITY: the look ahead runs each 7th tick of 0.1 s.
 // (A crowd keeps its own shorter interval.)
-inline constexpr int STANDER_RELOOK_FRAMES = 21;
+inline constexpr int StanderRelookSteps(int stepsPerSecond) { return 7 * stepsPerSecond / 10; }
+
+// How long the mover has been at rest before a unit that made way goes back to its place, in steps. PARITY: 30 ticks of 0.1 s.
+inline constexpr int YieldReturnSteps(int stepsPerSecond) { return 30 * stepsPerSecond / 10; }
 
 // The way round what stands on the line to the goal, in the mover's own frame: u ahead along the line, v to its right. The
 // obstacle spans u0..u1 and v0..v1; half is the mover's half footprint, clear the gap kept, len the distance to the goal.
