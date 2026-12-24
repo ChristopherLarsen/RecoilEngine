@@ -722,64 +722,15 @@ public:
 	bool NativeMissileStop(const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t owner, float damage, const float* heights) {
 		return book.MissileStop(state, prev, at, ally, owner, damage, gs->frameNum, world, heights);
 	}
-	// PORT08-2026-12-11: the first enemy bubble the falling unit is inside takes its crash damage, up to a share of its max
-	float NativeCrashHit(int32_t unit, const float (&p)[3], float damage) {
-		for (const SH::Shield& s : state.shields) {
-			const SH::ShieldDef& d = state.defs[s.def];
-			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
-			if (!SH::Inside(state, s.unit, p[0], p[1], p[2], world)) continue;
-			const float take = SH::CrashShieldTake(damage, d.max);   // DS-000022: 20% of max, as FAF
-			const float before = s.health;
-			SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world);
-			const SH::Shield* after = state.Find(s.unit);
-			// the health the shield actually lost (it cannot absorb more than it has): the share the wreck is charged
-			return (after != nullptr) ? std::min(take, std::max(0.0f, before - after->health)) : take;
-		}
-		return 0;
-	}
-	// MOV-014: the first enemy bubble surface the falling unit's step (prev to pos) crosses takes the same
-	// share; the surface point and its outward normal are returned for the bounce. Inside is not a crossing:
-	// that strike is NativeCrashHit's
+	// MOV-014: the first bubble surface, of any side, the falling unit's step (prev to pos) crosses takes the same share; the surface point and
+	// its outward normal are returned for the bounce. In or out is the same; a fall that stays inside a bubble does not strike it
 	float NativeCrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 		if (!(damage > 0)) return 0;   // nothing left to transfer: no hit on the shield (Absorb would still reset its regen)
-		float dir[3];
-		for (int i = 0; i < 3; ++i) dir[i] = pos[i] - prev[i];
-		const float a = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-		if (!(a > 0)) return 0;
-		int32_t best = NONE;
-		float bestT = 2.0f, bestSurface[3] = {}, bestCentre[3] = {}, bestRadius = 0;
-		for (size_t si = 0; si < state.shields.size(); ++si) {
-			const SH::Shield& s = state.shields[si];
-			const SH::ShieldDef& d = state.defs[s.def];
-			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
-			float c[3];
-			if (!SH::Centre(state, s, world, c)) continue;
-			float f[3];
-			for (int i = 0; i < 3; ++i) f[i] = prev[i] - c[i];
-			const float cc = f[0] * f[0] + f[1] * f[1] + f[2] * f[2] - d.radius * d.radius;
-			if (!(cc > 0)) continue;   // already inside: the inside strike, not a crossing
-			const float b = 2.0f * (f[0] * dir[0] + f[1] * dir[1] + f[2] * dir[2]);
-			const float disc = b * b - 4.0f * a * cc;
-			if (disc < 0) continue;
-			const float t = (-b - std::sqrt(disc)) / (2.0f * a);   // the entry t of |prev + t dir - centre| = radius
-			if (!(t >= 0 && t <= 1) || t >= bestT) continue;
-			best = static_cast<int32_t>(si);
-			bestT = t;
-			bestRadius = d.radius;
-			for (int i = 0; i < 3; ++i) {
-				bestCentre[i] = c[i];
-				bestSurface[i] = prev[i] + t * dir[i];
-			}
-		}
-		if (best == NONE) return 0;
-		const SH::Shield& s = state.shields[best];
-		const SH::ShieldDef& d = state.defs[s.def];
-		for (int i = 0; i < 3; ++i) {
-			surface[i] = bestSurface[i];
-			normal[i] = (bestSurface[i] - bestCentre[i]) / bestRadius;
-		}
-		const float take = SH::CrashShieldTake(damage, d.max);   // DS-000022: 20% of max, as FAF
-		if (take > 0) SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world, surface);
+		const int32_t struck = SH::CrashCrossing(state, unit, prev, pos, world, surface, normal);
+		const SH::Shield* s = struck != NONE ? state.Find(struck) : nullptr;
+		if (s == nullptr) return 0;
+		const float take = SH::CrashShieldTake(damage, state.defs[s->def].max);   // DS-000022: 20% of max, as FAF
+		if (take > 0) SH::Hit(state, struck, take, "", false, unit, gs->frameNum, world, surface);
 		return take;
 	}
 	// CMB-009 v4 R9: the nearest up bubble on the beam segment takes the pulse; the stop distance, or -1
@@ -972,7 +923,6 @@ void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amou
 	if (ShieldsRule* r = ShieldsRule::Live()) r->NativeFollowUp(weaponDef, pos, radius, amount, owner);
 }
 bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
-float CrashHit(int32_t unit, const float (&pos)[3], float damage) { return Active() ? ShieldsRule::Live()->NativeCrashHit(unit, pos, damage) : 0.0f; }
 float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 	return Active() ? ShieldsRule::Live()->NativeCrashBounce(unit, prev, pos, damage, surface, normal) : 0.0f;
 }

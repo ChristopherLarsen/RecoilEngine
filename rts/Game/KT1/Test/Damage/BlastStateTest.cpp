@@ -35,20 +35,11 @@ struct FakeWorld : BlastWorld {
 	std::vector<Add> adds;
 	std::vector<int32_t> neutral, destroyed, credited, logged, scorched, cargoFell;
 	bool crashTakes = true;
-	float shield = 0;      // what an enemy bubble around a falling unit would take
-	int strikes = 0;
-	bool insideOnly = false;
+	std::vector<int32_t> pads;                   // the aircraft on a pad: the script move type, so no air state of their own
+	bool LeavePad(int32_t u) override { if (std::erase(pads, u) == 0) return false; units[u].air = AirState::Flying; return true; }
+	float shield = 0;      // what the bubble would take
 	float facing[2] = {0, 1};   // every unit faces +z
-	bool Facing(int32_t u, float (&d)[2]) override { if (!units.count(u)) return false; d[0] = facing[0]; d[1] = facing[1]; return true; }   // DS-000022: the inside strike tests the bubble (the older cases strike wherever they are)
-	float CrashShield(int32_t, const float (&p)[3], float damage) override {
-		if (insideOnly) {
-			float d2 = 0;
-			for (int i = 0; i < 3; ++i) d2 += (p[i] - bubbleCentre[i]) * (p[i] - bubbleCentre[i]);
-			if (!(bubbleRadius > 0) || d2 > bubbleRadius * bubbleRadius) return 0;
-		}
-		if (shield > 0) ++strikes;
-		return std::min(shield, damage);
-	}
+	bool Facing(int32_t u, float (&d)[2]) override { if (!units.count(u)) return false; d[0] = facing[0]; d[1] = facing[1]; return true; }
 	int crosses = 0;
 	float CrashCross(int32_t u, const float (&prev)[3], const float (&pos)[3], float damage) override {
 		const int before = bounces;
@@ -56,11 +47,11 @@ struct FakeWorld : BlastWorld {
 		if (bounces != before) { bounces = before; ++crosses; }
 		return take;
 	}
-	float bubbleCentre[3] = {};   // the enemy bubble a falling unit may cross (CRASH-BOUNCE)
+	float bubbleCentre[3] = {};   // the bubble a falling unit may cross (CRASH-BOUNCE)
 	float bubbleRadius = 0;
 	int bounces = 0;
 	float lastRetain = 0;
-	// the adapter's crossing test on one bubble: prev outside, its segment reaching the surface takes min(shield, damage)
+	// the adapter's crossing test on one bubble: a segment that reaches the surface, from outside or inside, takes min(shield, damage)
 	float CrashBounce(int32_t, const float (&prev)[3], const float (&pos)[3], float damage, float retain) override {
 		lastRetain = retain;
 		if (!(bubbleRadius > 0) || !(shield > 0)) return 0;
@@ -71,11 +62,11 @@ struct FakeWorld : BlastWorld {
 		}
 		const float a = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
 		const float cc = f[0] * f[0] + f[1] * f[1] + f[2] * f[2] - bubbleRadius * bubbleRadius;
-		if (!(a > 0) || !(cc > 0)) return 0;   // no step, or already inside: the inside strike, not a crossing
+		if (!(a > 0)) return 0;
 		const float b = 2.0f * (f[0] * dir[0] + f[1] * dir[1] + f[2] * dir[2]);
 		const float disc = b * b - 4.0f * a * cc;
 		if (disc < 0) return 0;
-		const float t = (-b - std::sqrt(disc)) / (2.0f * a);
+		const float t = (-b + (cc > 0 ? -1.0f : 1.0f) * std::sqrt(disc)) / (2.0f * a);
 		if (!(t >= 0 && t <= 1)) return 0;
 		++bounces;
 		return std::min(shield, damage);
@@ -387,20 +378,26 @@ KT1_CASE("VET-NONENEMY-CRASH", "DS-000180: an aircraft killed in flight by a fri
 	}
 }
 
-KT1_CASE("BLAST-CRASH-SHIELD", "a falling aircraft strikes a shield once; its crash blast loses what the shield took") {
-	Fixture f(30);
-	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
-	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
-	f.world.shield = 4;
-	RunBlasts(f.state, f.Cx(), 11, f.world);
-	RunBlasts(f.state, f.Cx(), 12, f.world);
-	KT1_CHECK_EQ(f.world.strikes, 1);
-	f.world.units[1].pos[1] = 0; f.world.ground = -5;
-	RunBlasts(f.state, f.Cx(), 40, f.world);
-	KT1_CHECK_EQ(f.state.lastBlast.damage, 6.0f);
+KT1_CASE("CRASH-INSIDE", "a plane shot down inside a bubble strikes it only where its fall goes out through the surface, once; one that stays inside keeps its whole blast (inference: faf-re projectile/Projectile.cpp:1600-1671 tests the tick's segment, and the library's segment and sphere test, not read, is taken to report surface crossings only)") {
+	for (const bool out : {false, true}) {
+		Fixture f(30);
+		f.world.bubbleCentre[1] = 50; f.world.bubbleRadius = out ? 30 : 80; f.world.shield = 4;
+		f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+		f.world.units[1].pos[1] = 45;
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK_EQ(f.world.bounces, 0);
+		f.world.units[1].pos[1] = 15;                                            // under the small one's surface at 20
+		RunBlasts(f.state, f.Cx(), 12, f.world);
+		KT1_CHECK_EQ(f.world.bounces, out ? 1 : 0);
+		f.world.units[1].pos[1] = 0; f.world.ground = -5;
+		RunBlasts(f.state, f.Cx(), 40, f.world);
+		KT1_CHECK_EQ(f.world.bounces, out ? 1 : 0);
+		KT1_CHECK_EQ(f.state.lastBlast.damage, out ? 6.0f : 10.0f);
+	}
 }
 
-KT1_CASE("CRASH-BOUNCE", "a falling plane crossing an enemy bubble bounces once (MOV-014): the shield takes its capped share, the later water blast loses it, and neither a second bounce nor an inside strike follows") {
+KT1_CASE("CRASH-BOUNCE", "a falling plane crossing an enemy bubble bounces once (MOV-014): the shield takes its capped share, the later water blast loses it, and no second bounce follows") {
 	Fixture f(30);
 	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
 	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
@@ -417,11 +414,34 @@ KT1_CASE("CRASH-BOUNCE", "a falling plane crossing an enemy bubble bounces once 
 	f.world.units[1].pos[1] = 25;   // ...and across the surface again: no second bounce
 	RunBlasts(f.state, f.Cx(), 13, f.world);
 	KT1_CHECK_EQ(f.world.bounces, 1);
-	KT1_CHECK_EQ(f.world.strikes, 0);
 	f.world.units[1].pos[1] = 0; f.world.ground = -5;
 	RunBlasts(f.state, f.Cx(), 40, f.world);
 	KT1_CHECK(f.state.lastBlast.kind == BlastKind::FallImpact);
 	KT1_CHECK_EQ(f.state.lastBlast.damage, 6.0f);
+}
+
+KT1_CASE("CRASH-BOUNCE-TRANSPORT", "a falling transport strikes a bubble once and falls on without a bounce; the gunship that can carry bounces (projectiles/ShieldCollider/ShieldCollider_script.lua:103-146)") {
+	for (const bool gunship : {false, true}) {
+		Fixture f(30);
+		BlastDefSource src; src.code = gunship ? "T2-AIR-GUN-A" : "T1-AIR-TRANS-A"; src.transport = src.canFly = true;
+		KT1_CHECK_EQ(MakeBlastDef(src, f.config, f.armour).bounces, gunship);
+		f.blasts.units[PLANE].bounces = gunship;
+		f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+		f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 10; f.world.shield = 4;
+		f.world.units[1].pos[1] = 25;
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK_EQ(f.world.bounces, gunship ? 1 : 0);
+		KT1_CHECK_EQ(f.world.crosses, gunship ? 0 : 1);
+		f.world.units[1].pos[1] = 50;
+		RunBlasts(f.state, f.Cx(), 12, f.world);
+		f.world.units[1].pos[1] = 25;
+		RunBlasts(f.state, f.Cx(), 13, f.world);
+		KT1_CHECK_EQ(f.world.bounces + f.world.crosses, 1);                       // one strike a fall
+		f.world.units[1].pos[1] = 0; f.world.ground = -5;
+		RunBlasts(f.state, f.Cx(), 40, f.world);
+		KT1_CHECK_EQ(f.state.lastBlast.damage, 6.0f);                             // the ground takes the rest
+	}
 }
 
 KT1_CASE("CRASH-BOUNCE-GIANT", "a giant aircraft is exempt from the bounce (MOV-014): with no shield up its blast is the full worked-out one") {
@@ -438,8 +458,7 @@ KT1_CASE("CRASH-BOUNCE-GIANT", "a giant aircraft is exempt from the bounce (MOV-
 	RunBlasts(f.state, f.Cx(), 10 + n, f.world);
 	KT1_CHECK(f.state.lastBlast.kind == BlastKind::CrashWorkedOut);
 	KT1_CHECK_EQ(f.state.lastBlast.damage, 300.0f);
-	KT1_CHECK_EQ(f.world.bounces, 0);
-	KT1_CHECK_EQ(f.world.strikes, 0);
+	KT1_CHECK_EQ(f.world.bounces + f.world.crosses, 0);
 	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
 	KT1_CHECK_EQ(f.world.adds[0].amount, 300.0f);
 }
@@ -453,20 +472,106 @@ KT1_CASE("BLAST-GIANT-LANDED", "MO8d: a giant aircraft killed on the ground does
 	KT1_CHECK(f.world.adds.empty() && f.state.falls.empty() && f.state.beats.empty());
 }
 
-KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant aircraft is exempt from the bounce, not the damage: it strikes the bubble once and its blast loses the share") {
+KT1_RATE_CASE("BLAST-AIR-LANDED", "an aircraft killed on the ground does not blast; a landed transport does, and so does one taking off (AirUnit.lua:181-183; INFERENCE: every state but landed is the original's air layer)") {
+	enum Way { LANDED, TRANSPORT, TAKING_OFF, LAND_UNIT };
+	for (const Way way : {LANDED, TRANSPORT, TAKING_OFF, LAND_UNIT}) {
+		Fixture f(testCase.StepsPerSecond());
+		if (way == TRANSPORT) {
+			BlastDefSource src; src.canFly = src.mobile = src.transport = true; src.deathBlast = "10,1";
+			f.blasts.units[PLANE] = MakeBlastDef(src, f.config, f.armour);
+		}
+		const int32_t def = way == LAND_UNIT ? TANK : PLANE;
+		f.Add(1, def, 0, 0);
+		f.Add(2, TANK, 1, 4);
+		f.world.units[1].hp = 0;
+		f.world.units[1].air = way == LAND_UNIT ? AirState::NotAircraft : way == TAKING_OFF ? AirState::Flying : AirState::Landed;
+		BlastUnitDamaged(f.state, f.Cx(), {1, def, 0, 9, 1, false}, 10, f.world);
+		KT1_CHECK(f.state.falling.Empty());                                          // on the ground: no fall
+		BlastUnitDestroyed(f.state, f.Cx(), {1, def, 0, NONE, false, false}, 10, f.world);
+		RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), way == LANDED ? 0 : 1);
+		KT1_CHECK(f.state.beats.empty() && f.state.falls.empty());
+	}
+}
+
+KT1_RATE_CASE("BLAST-AIR-DROP", "a landed transport blasts after the fall from its drop height in whole ticks, at least one, whatever the common beat is (ShieldCollider_script.lua; INFERENCE: the ticks)") {
+	const int sps = testCase.StepsPerSecond();
+	for (const auto& [drop, ticks] : {std::pair{0.0f, 1}, std::pair{-0.5f, 1}, std::pair{0.02f, 1}, std::pair{0.03f, 2}, std::pair{0.898f, 7}}) {   // g 4.9 mu/s2
+		Fixture f(sps);
+		f.config.fall_gravity_mu_s2 = 4.9f; f.params = MakeBlastParams(f.config, sps, 77);
+		BlastDefSource src; src.canFly = src.mobile = src.transport = true; src.deathBlast = "10,1"; src.deathDrop = drop;
+		f.blasts.units[PLANE] = MakeBlastDef(src, f.config, f.armour);
+		f.Add(1, PLANE, 0, 0);
+		f.Add(2, TANK, 1, 4);
+		f.world.units[1].hp = 0; f.world.units[1].air = AirState::Landed;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, false}, 10, f.world);
+		const int wait = std::max(1, static_cast<int>(std::floor(ticks * 0.1f * sps + 0.5f)));
+		RunBlasts(f.state, f.Cx(), 10 + wait - 1, f.world);
+		KT1_CHECK(f.world.adds.empty());
+		RunBlasts(f.state, f.Cx(), 10 + wait, f.world);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+	}
+}
+
+KT1_CASE("BLAST-AIR-PAD", "an aircraft killed on a pad is let go of and falls: no blast at the kill, one where it lands, however low the pad; one that lives stays on it (unit/core/Unit.cpp:16295-16301, CUnitMotion.cpp:1634-1680)") {
+	for (const float height : {0.5f, 20.0f}) {
+		Fixture f(30);
+		f.Add(1, PLANE, 0, 0, height);
+		f.Add(2, TANK, 1, 4);
+		f.world.pads = {1};
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 9, f.world);    // hit, not killed
+		KT1_CHECK_EQ(static_cast<int>(f.world.pads.size()), 1);
+		KT1_CHECK(f.state.falling.Empty());
+		f.world.units[1].hp = 0;
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+		KT1_CHECK(f.world.pads.empty());
+		KT1_CHECK(f.state.falling.Contains(1));
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK(f.world.adds.empty() && f.state.beats.empty());
+		f.world.units[1].pos[1] = 0;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, true}, 25, f.world);   // the engine's crash: ground contact
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+		KT1_CHECK(f.state.lastBlast.kind == BlastKind::FallImpact);
+		KT1_CHECK_EQ(f.state.lastBlast.step, 25);
+	}
+}
+
+KT1_CASE("BLAST-AIR-SELFD", "a self-destruct is a kill: an aircraft in flight or on a pad falls and blasts where it lands, whatever its health; one on the ground does not fall (lua/selfdestruct.lua:13-20; unit/core/Unit.cpp:16295-16301)") {
+	for (const bool pad : {false, true}) {
+		Fixture f(30);
+		f.Add(1, PLANE, 0, 0, pad ? 0.5f : 100.0f); f.world.units[1].air = AirState::Flying;
+		f.Add(2, TANK, 1, 4);
+		if (pad) f.world.pads = {1};
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false, true}, 10, f.world);
+		KT1_CHECK(f.world.units[1].hp > 0 && f.world.pads.empty());
+		KT1_CHECK(f.state.falling.Contains(1));
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK(f.world.adds.empty() && f.state.beats.empty());
+		f.world.units[1].pos[1] = 0;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, true}, 25, f.world);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+		KT1_CHECK(f.state.lastBlast.kind == BlastKind::FallImpact);
+	}
 	Fixture f(30);
-	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;
-	f.Add(2, TANK, 1, 0);
-	f.world.bubbleCentre[1] = 50; f.world.bubbleRadius = 60; f.world.shield = 100;
-	BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, false}, 10, f.world);
-	KT1_CHECK_EQ(f.world.strikes, 1);
-	RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
-	KT1_CHECK(f.state.lastBlast.kind == BlastKind::CrashWorkedOut);
-	KT1_CHECK_EQ(f.state.lastBlast.damage, 200.0f);
-	KT1_CHECK_EQ(f.world.bounces, 0);
-	KT1_CHECK_EQ(f.world.strikes, 1);
-	KT1_CHECK_EQ(f.world.adds[0].amount, 200.0f);
-	KT1_CHECK_EQ(f.world.crosses, 0);   // struck where it is: the path is not tested as well
+	f.Add(1, PLANE, 0, 0, 0); f.world.units[1].air = AirState::Landed;
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false, true}, 10, f.world);
+	KT1_CHECK(f.state.falling.Empty());
+}
+
+KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant killed inside a bubble strikes it where its fall goes out through the surface, with no bounce, and its blast loses the share; one whose fall ends inside does not strike") {
+	for (const bool out : {false, true}) {
+		Fixture f(30);
+		f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;
+		f.Add(2, TANK, 1, 0);
+		f.world.bubbleCentre[1] = out ? 60 : 50; f.world.bubbleRadius = out ? 45 : 60; f.world.shield = 100;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, false}, 10, f.world);
+		RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
+		KT1_CHECK(f.state.lastBlast.kind == BlastKind::CrashWorkedOut);
+		KT1_CHECK_EQ(f.world.crosses, out ? 1 : 0);
+		KT1_CHECK_EQ(f.world.bounces, 0);
+		KT1_CHECK_EQ(f.state.lastBlast.damage, out ? 200.0f : 300.0f);
+		KT1_CHECK_EQ(f.world.adds[0].amount, out ? 200.0f : 300.0f);
+	}
 }
 
 KT1_CASE("CRASH-SHIELD-SHARE", "DS-000022: a crash strike takes its damage up to a fifth of the bubble's max health, as FAF ShieldCollider") {
@@ -479,10 +584,8 @@ KT1_CASE("CRASH-SHIELD-SHARE", "DS-000022: a crash strike takes its damage up to
 KT1_CASE("CRASH-SHIELD-GIANT-PATH", "DS-000022: a dead giant's worked-out fall strikes a bubble it crosses on the way down, once") {
 	Fixture f(30);
 	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;
-	f.world.insideOnly = true;
 	f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 30; f.world.shield = 100;   // below it, not around it
 	BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, false}, 10, f.world);
-	KT1_CHECK_EQ(f.world.strikes, 0);
 	KT1_CHECK_EQ(f.world.crosses, 1);
 	RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
 	KT1_CHECK_EQ(f.state.lastBlast.damage, 200.0f);
@@ -493,11 +596,10 @@ KT1_CASE("CRASH-SHIELD-GIANT-MIDFALL", "DS-000022: a crashing giant with a fall 
 	Fixture f(30);
 	f.blasts.units[GIANTAIR].fall = true;
 	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
-	f.world.insideOnly = true;
 	f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 30; f.world.shield = 100;
 	BlastUnitDamaged(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, NONE, false}, 10, f.world);
 	KT1_CHECK(f.state.giants.Contains(1));
-	KT1_CHECK_EQ(f.world.strikes + f.world.crosses, 0);   // outside the bubble as it starts
+	KT1_CHECK_EQ(f.world.crosses, 0);   // outside the bubble as it starts
 	f.world.units[1].pos[1] = 60; RunBlasts(f.state, f.Cx(), 11, f.world);
 	KT1_CHECK_EQ(f.world.crosses, 0);
 	f.world.units[1].pos[1] = 40; RunBlasts(f.state, f.Cx(), 12, f.world);
@@ -607,10 +709,11 @@ KT1_CASE("BLAST-WRECKS-SPENT", "a crash a shield took whole damages no wreck") {
 	Fixture f(30);
 	f.Add(1, PLANE, 0, 0, 100);
 	f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
-	f.world.shield = 1000;
+	f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 10; f.world.shield = 1000;
 	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false}, 10, f.world);
+	f.world.units[1].pos[1] = 25;
 	RunBlasts(f.state, f.Cx(), 11, f.world);
-	KT1_CHECK_EQ(f.world.strikes, 1);
+	KT1_CHECK_EQ(f.world.bounces, 1);
 	f.world.units[1].pos[1] = 0;
 	BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, true}, 20, f.world);
 	KT1_CHECK(f.world.featureHits.empty());

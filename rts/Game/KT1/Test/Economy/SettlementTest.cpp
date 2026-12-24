@@ -183,6 +183,27 @@ KT1_CASE("ECOS-ROTATE-SLIVER", "an ask of one resource for less than a unit gets
 	}
 }
 
+KT1_CASE("ECOS-ROTATE-LONE", "a lone ask between one unit and two at half supply gets its exact share, so a charge's tick goes on to its end") {
+	// PARITY:faf-re CEconomy.cpp:438-459, CEconomyEvent.cpp:708-744: every settle grants the share of the tick's rest
+	for (const float share : {0.75f, 0.5f, 0.3f}) {
+		Settlement s;
+		s.Init(1, 2, 0);
+		const float crowd = 900;
+		float rest = 10;
+		for (int settle = 1; settle <= 60 && rest > 1e-6f; ++settle) {
+			s.Begin();
+			s.SetStore(0, {0, crowd * share}, {1000, 1000});
+			std::vector<Request> list = {{0, {0, crowd}}, {0, {0, rest}, 20}};
+			s.AddRequests(list);
+			s.Share();
+			const std::vector<float> shares = DrawAll(s, list.size(), Rules(s));
+			KT1_CHECK(shares[1] > 0);
+			rest -= rest * shares[1];
+		}
+		KT1_CHECK(rest <= 1e-6f);
+	}
+}
+
 KT1_CASE("ECOS-REFUND", "a failed grant is not charged") {
 	Settlement s;
 	s.Init(1, 2, 0);

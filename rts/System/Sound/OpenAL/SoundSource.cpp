@@ -8,6 +8,7 @@
 #include "ALShared.h"
 #include "EFX.h"
 #include "System/Sound/IAudioChannel.h"
+#include "System/Sound/ISound.h"
 #include "MusicStream.h"
 #include "System/Sound/SoundLog.h"
 #include "SoundBuffer.h"
@@ -15,21 +16,18 @@
 
 #include "Sound.h" //remove when unified ElmoInMeters
 
+#include "Game/KT1/Core/Cues/DistanceGain.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/float3.h"
 #include "System/StringUtil.h"
 #include "System/SpringMath.h"
 
 
-static constexpr float ROLLOFF_FACTOR = 5.0f;
 static constexpr float REFERENCE_DIST = 200.0f;
 
 
 // used to adjust the pitch to the GameSpeed (optional)
 float CSoundSource::globalPitch = 1.0f;
-
-// reduce the rolloff when the camera is height above the ground (so we still hear something in tab mode or far zoom)
-float CSoundSource::heightRolloffModifier = 1.0f;
 
 void CSoundSource::swap(CSoundSource& r)
 {
@@ -43,7 +41,7 @@ void CSoundSource::swap(CSoundSource& r)
 	std::swap(in3D, r.in3D);
 	std::swap(efxEnabled, r.efxEnabled);
 	std::swap(efxUpdates, r.efxUpdates);
-	std::swap(curHeightRolloffModifier, r.curHeightRolloffModifier);
+	std::swap(curPos, r.curPos);
 
 	std::swap(curPlayingItem, r.curPlayingItem);
 	std::swap(asyncPlayItem, r.asyncPlayItem);
@@ -112,10 +110,8 @@ void CSoundSource::Update()
 			efxUpdates = efx.updates;
 		}
 
-		if (heightRolloffModifier != curHeightRolloffModifier) {
-			curHeightRolloffModifier = heightRolloffModifier;
-			alSourcef(id, AL_ROLLOFF_FACTOR, ROLLOFF_FACTOR * curPlayingItem.rolloff * heightRolloffModifier);
-		}
+		if (in3D)
+			alSourcef(id, AL_GAIN, Gain());   // the camera moves under a playing sound
 
 		if (!IsPlaying(true) || ((curPlayingItem.loopTime > 0) && (spring_gettime() > loopStop)))
 			Stop();
@@ -261,11 +257,10 @@ void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, flo
 	Stop();
 
 	curVolume = volume;
-	curPlayingItem = {item->soundItemID,  item->loopTime, item->priority,  item->GetGain(), item->rolloff};
+	curPlayingItem = {item->soundItemID,  item->loopTime, item->priority,  item->GetGain(), item->rolloff, item->blast};
 	curChannel = channel;
 
 	alSourcei(id, AL_BUFFER, itemBuffer.GetId());
-	alSourcef(id, AL_GAIN, volume * item->GetGain() * channel->volume);
 	alSourcef(id, AL_PITCH, item->GetPitch() * globalPitch);
 
 	velocity *= item->dopplerScale * ELMOS_TO_METERS;
@@ -276,6 +271,7 @@ void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, flo
 
 	if (relative || !item->in3D) {
 		in3D = false;
+		alSourcef(id, AL_GAIN, Gain());
 		if (efxEnabled) {
 			alSource3i(id, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
 			alSourcei(id, AL_DIRECT_FILTER, AL_FILTER_NULL);
@@ -303,30 +299,10 @@ void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, flo
 		alSourcei(id, AL_SOURCE_RELATIVE, AL_FALSE);
 		pos *= ELMOS_TO_METERS;
 		alSource3f(id, AL_POSITION, pos.x, pos.y, pos.z);
-		curHeightRolloffModifier = heightRolloffModifier;
-		alSourcef(id, AL_ROLLOFF_FACTOR, ROLLOFF_FACTOR * item->rolloff * heightRolloffModifier);
-
-
-#if defined(__APPLE__) || defined(__OpenBSD__)
-		alSourcef(id, AL_MAX_DISTANCE, 1000000.0f);
-		// Max distance is too small by default on my Mac...
-		ALfloat gain = channel->volume * item->GetGain() * volume;
-		if (gain > 1.0f) {
-			// OpenAL on Mac cannot handle AL_GAIN > 1 well, so we will adjust settings to get the same output with AL_GAIN = 1.
-			const ALint model = alGetInteger(AL_DISTANCE_MODEL);
-			const ALfloat rolloff = ROLLOFF_FACTOR * item->rolloff * heightRolloffModifier;
-			const ALfloat refDist = REFERENCE_DIST * ELMOS_TO_METERS;
-
-			if ((model == AL_INVERSE_DISTANCE_CLAMPED) || (model == AL_INVERSE_DISTANCE)) {
-				alSourcef(id, AL_REFERENCE_DISTANCE, ((gain - 1.0f) * refDist / rolloff) + refDist);
-				alSourcef(id, AL_ROLLOFF_FACTOR, (gain + rolloff - 1.0f) / gain);
-				alSourcef(id, AL_GAIN, 1.0f);
-			}
-		} else {
-			alSourcef(id, AL_REFERENCE_DISTANCE, REFERENCE_DIST * ELMOS_TO_METERS);
-		}
-#endif
-
+		// no OpenAL distance model: the gain follows our own curve
+		curPos = pos;
+		alSourcef(id, AL_ROLLOFF_FACTOR, 0.0f);
+		alSourcef(id, AL_GAIN, Gain());
 	}
 	alSourcePlay(id);
 
@@ -421,6 +397,18 @@ float CSoundSource::GetStreamPlayTime()
 	;
 }
 
+float CSoundSource::Gain() const
+{
+	using namespace KT1::Core::Cues;
+	const float gain = curVolume * curPlayingItem.rndGain * curChannel->volume;
+	// rolloff 0: a sound that is as loud from anywhere
+	if (!in3D || curPlayingItem.rolloff <= 0.0f)
+		return gain;
+
+	const float mapUnits = curPos.distance(sound->GetListenerPos() * ELMOS_TO_METERS);
+	return gain * DistanceGain(curPlayingItem.blast ? SoundCurve::Blast : SoundCurve::Weapon, mapUnits);
+}
+
 void CSoundSource::UpdateVolume()
 {
 	if (curChannel == nullptr)
@@ -431,7 +419,7 @@ void CSoundSource::UpdateVolume()
 		return;
 	}
 	if (curPlayingItem.id != 0) {
-		alSourcef(id, AL_GAIN, curVolume * curPlayingItem.rndGain * curChannel->volume);
+		alSourcef(id, AL_GAIN, Gain());
 		return;
 	}
 }

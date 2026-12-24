@@ -7,7 +7,6 @@
 #include <set>
 
 #include "Game/KT1/Core/Economy/EconomyStep.h"
-#include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -566,20 +565,6 @@ KT1_CASE("ECOS-DEPLETED-INTEL-OFF", "DS-000008: energy-run intel is off while th
 		d.freeSensors = true;
 		KT1_CHECK(!d.Field());
 		KT1_CHECK(FreeSensorScale(true, 0.0f) == 1.0f && FreeSensorScale(false, 0.0f) == 0.0f && FreeSensorScale(false, 1.0f) == 1.0f);
-	}
-}
-
-KT1_CASE("ECOS-COMMAND-OMNI-FREE", "a command unit's omni stays on when its paid abilities are off, unpaid or the store is empty") {
-	KT1_CHECK(!OmniUpkeepOff(true, EnergyIntelOff(true, true, false)));    // switched off or unpaid
-	KT1_CHECK(!OmniUpkeepOff(true, EnergyIntelOff(false, true, true)));    // store empty
-	KT1_CHECK(OmniUpkeepOff(false, EnergyIntelOff(false, true, true)));    // an omni structure pays
-	KT1_CHECK(!OmniUpkeepOff(false, EnergyIntelOff(false, true, false)));
-	{   // with a paid sonar (a torpedo upgrade) the unit's power also reaches the facts pass as a reason
-		using namespace KT1::Core::IntelReasons;
-		const uint8_t unpowered = WHY_UPGRADE | WHY_HOLD;
-		KT1_CHECK(Works(true, OmniWhy(true, unpowered)));
-		KT1_CHECK(!Works(true, OmniWhy(false, unpowered)));
-		KT1_CHECK(!Works(true, OmniWhy(true, uint8_t(unpowered | WHY_CARGO))));
 	}
 }
 

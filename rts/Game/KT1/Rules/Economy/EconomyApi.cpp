@@ -182,12 +182,6 @@ bool FreeSensors(const SimContext&, int unit) {
 	return system->Core().Units().At(unit).def.freeSensors;
 }
 
-bool FreeOmni(const SimContext&, int unit) {
-	System* system = Live();
-	if (system == nullptr || !system->Core().Units().Valid(unit)) return false;
-	return system->Core().Units().At(unit).def.natural;   // the command units and their deputies (EconomySystem.cpp Read)
-}
-
 bool UpkeepOn(const SimContext&, int unit) {
 	System* system = Live();
 	return system != nullptr && system->Core().Units().UpkeepOn(unit);

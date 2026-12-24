@@ -34,12 +34,13 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1 {
 namespace {
 
 constexpr const char* NAME = "UnitScript";
-constexpr int COUNT_EVERY = 15;   // PARITY: pm_tick.lua UPDATE_EVERY, frames between counts of the units alive
+constexpr float COUNT_EVERY_S = 0.5f;   // PARITY: pm_tick.lua UPDATE_EVERY, seconds between counts of the units alive
 
 class UnitScriptRule final : public Rule {
 public:
@@ -57,7 +58,7 @@ public:
 		clipPoses.clear();
 		Count();
 	}
-	void GameFrame(int frame) override { if (frame % COUNT_EVERY == 0) Count(); }
+	void GameFrame(int frame) override { if (frame % KT1::Core::Rate::Every(COUNT_EVERY_S) == 0) Count(); }
 	void Count() {
 		constexpr float MS = 1000;   // DESIGN: milliseconds per second
 		units = static_cast<int>(unitHandler.GetActiveUnits().size());
@@ -197,6 +198,14 @@ bool TakeDeathPose(int32_t unit, float& rx, float& rz) {
 bool ProductBay(const CUnit& maker, float3& at, bool& open) {
 	const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(maker.script);
 	return us != nullptr && us->ProductBay(at, open);
+}
+std::vector<float3> AttachPlaces(const CUnit& transport, std::span<const int> sizes) {
+	CKT1UnitScript* us = dynamic_cast<CKT1UnitScript*>(transport.script);
+	return us != nullptr ? us->AttachPlaces(sizes) : std::vector<float3>(sizes.size(), ZeroVector);
+}
+int AttachPoints(const CUnit& transport) {
+	const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(transport.script);
+	return us != nullptr ? us->AttachPoints() : 0;
 }
 int LetOut(CUnit& factory, const CUnit& product) {
 	CKT1UnitScript* us = dynamic_cast<CKT1UnitScript*>(factory.script);

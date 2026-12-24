@@ -262,6 +262,25 @@ IPath::SearchResult CPathFinder::DoSearch(
 	return IPath::Error;
 }
 
+// KT1 hook: MO2a (Core/Move/TrafficChecks.h PlansRound). Synced mod option SupComPlanThroughStanders (default 1; rr-013), 0: a standing unit counts anywhere
+static bool StanderCounts(const CSolidObject* owner, const int2& square, const CPathFinderDef& pfDef)
+{
+	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", true};
+	if (!through || owner == nullptr || owner->moveDef == nullptr)
+		return true;
+	const CUnit* u = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit
+	const float speed = (u->moveType != nullptr)? u->moveType->GetMaxSpeedDef() * GAME_SPEED / SQUARE_SIZE: 0.0f;
+	return KT1::Core::Move::PlansRound(square.x - int(pfDef.startSquareX), square.y - int(pfDef.startSquareZ),
+		float(std::max(owner->moveDef->xsize, owner->moveDef->zsize)), speed);
+}
+
+// KT1 hook: a standing unit between two nodes counts as well. Synced mod option SupComStepGapStanders (default 1)
+static bool StepGapStandersOn()
+{
+	static const SupComSimSwitch::Switch on{"SupComStepGapStanders", true};
+	return on;
+}
+
 void CPathFinder::TestNeighborSquares(
 	const MoveDef& moveDef,
 	const CPathFinderDef& pfDef,
@@ -336,11 +355,17 @@ void CPathFinder::TestNeighborSquares(
 			continue;
 		}
 
-		// supcom (CMoveMath::SupComStepGapBlocked, PTH-008 v4 R5): a structure between the two nodes refuses this step only;
+		// supcom (CMoveMath::SupComStepGapType, PTH-008 v4 R5): a structure between the two nodes refuses this step only;
 		// the node stays open for its other neighbours (speedMod 0: not tested, and no diagonal through it)
-		if (CMoveMath::SupComStepGapOn() && !clear && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner, origin)) {
-			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
-			continue;
+		if (CMoveMath::SupComStepGapOn() && !clear) {
+			const CMoveMath::BlockType between = CMoveMath::SupComStepGapType(moveDef, squarePos, ngbSquareCoors, owner, origin);
+			if (between & MMBT::BLOCK_STRUCTURE) {
+				sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
+				continue;
+			}
+			// PTH-009-B: a standing unit there makes the step dear, as one on the node does; it counts by its own square's distance
+			if ((between & MMBT::BLOCK_MOBILE) && StepGapStandersOn() && StanderCounts(owner, (squarePos + ngbSquareCoors) / 2, pfDef))
+				sqState.blockMask |= MMBT::BLOCK_MOBILE_BETWEEN;
 		}
 
 		// KT1 probe. Every edge still executes its collision and gap tests.
@@ -448,18 +473,6 @@ void CPathFinder::TestNeighborSquares(
 	dirtyBlocks.push_back(square->nodeNum);
 }
 
-// KT1 hook: MO2a (Core/Move/TrafficChecks.h PlansRound). Synced mod option SupComPlanThroughStanders (default 1; rr-013), 0: a standing unit counts anywhere
-static bool StanderCounts(const CSolidObject* owner, const int2& square, const CPathFinderDef& pfDef)
-{
-	static const SupComSimSwitch::Switch through{"SupComPlanThroughStanders", true};
-	if (!through || owner == nullptr || owner->moveDef == nullptr)
-		return true;
-	const CUnit* u = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit
-	const float speed = (u->moveType != nullptr)? u->moveType->GetMaxSpeedDef() * GAME_SPEED / SQUARE_SIZE: 0.0f;
-	return KT1::Core::Move::PlansRound(square.x - int(pfDef.startSquareX), square.y - int(pfDef.startSquareZ),
-		float(std::max(owner->moveDef->xsize, owner->moveDef->zsize)), speed);
-}
-
 bool CPathFinder::TestBlock(
 	const MoveDef& moveDef,
 	const CPathFinderDef& pfDef,
@@ -501,7 +514,7 @@ bool CPathFinder::TestBlock(
 			case (uint32_t(MMBT::BLOCK_NONE       ) | uint32_t(MMBT::BLOCK_MOBILE) | uint32_t(MMBT::BLOCK_MOVING)):   // 011
 			case (uint32_t(MMBT::BLOCK_NONE       ) | uint32_t(MMBT::BLOCK_MOBILE) | uint32_t(MMBT::BLOCK_NONE  )): { // 010
 				// KT1 hook: MO2a, only what stands near the start is planned round; farther on, the unit goes round it when it gets there
-				if (StanderCounts(owner, square, pfDef))
+				if (!(blockStatus & uint32_t(MMBT::BLOCK_MOBILE_BETWEEN)) && StanderCounts(owner, square, pfDef))
 					speedMod *= moveDef.speedModMults[MoveDef::SPEEDMOD_MOBILE_IDLE_MULT];
 			} break;
 
@@ -512,6 +525,8 @@ bool CPathFinder::TestBlock(
 			default: {
 			} break;
 		}
+		if (blockStatus & uint32_t(MMBT::BLOCK_MOBILE_BETWEEN))
+			speedMod *= moveDef.speedModMults[MoveDef::SPEEDMOD_MOBILE_IDLE_MULT];
 	}
 
 	const float heatCost  = (pfDef.testMobile) ? gPathHeatMap.GetHeatCost(square.x, square.y, moveDef, ((owner != nullptr)? owner->id: -1U)) : 0.0f;

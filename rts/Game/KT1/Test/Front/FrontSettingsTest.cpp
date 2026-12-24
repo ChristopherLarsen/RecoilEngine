@@ -232,6 +232,11 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	KT1_CHECK(fast && fast->engine == mine + " gs31");
 	const auto rate = Decide(mine + " gs31", "K 1", mine, "K 1", true);
 	KT1_CHECK(rate.outcome == DemoDecision::Outcome::Refuse && rate.failed == "rate");
+	const std::string ten = mine + " gs10";   // a 10 Hz engine: its own recordings play, those of 30 do not, allowed or not
+	KT1_CHECK(Decide(ten, "K 1", ten, "K 1", false).outcome == DemoDecision::Outcome::Play);
+	KT1_CHECK(Decide(other + " gs10", "K 1", ten, "K 1", false).failed == "engine");
+	KT1_CHECK(Decide(mine, "K 1", ten, "K 1", true).outcome == DemoDecision::Outcome::Refuse && Decide(mine, "K 1", ten, "K 1", true).failed == "rate");
+	KT1_CHECK(Decide(ten, "K 1", mine, "K 1", true).outcome == DemoDecision::Outcome::Refuse && Decide(ten, "K 1", mine, "K 1", true).failed == "rate");
 	// the engine reader has no game from the header: it judges the engine stamp alone
 	KT1_CHECK(Decide(mine, "", mine, "", false).outcome == DemoDecision::Outcome::Play);
 	KT1_CHECK(Decide(other, "", mine, "", true).outcome == DemoDecision::Outcome::PlayAsCurrent);

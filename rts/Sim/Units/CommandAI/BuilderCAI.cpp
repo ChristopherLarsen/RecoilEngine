@@ -1686,6 +1686,13 @@ void CBuilderCAI::ExecuteGuard(Command& c)
 	if (!(c.GetOpts() & CONTROL_KEY) && CBuilderCaches::IsUnitBeingReclaimed(guardee, owner))
 		return;
 
+	// KT1 hook: IN2, an engineer stands where the orders rule keeps it, within twice its build distance; its repairs come from there too
+	if (!guardee->beingBuilt && KT1::Orders::KeepsGuardSpot(KT1::Doors::Now(), owner->id)) {
+		StopSlowGuard();
+		NonMoving();
+		return;
+	}
+
 	const float3 pos    = guardee->pos;
 	const float  radius = (guardee->immobile) ? guardee->buildeeRadius : guardee->buildeeRadius * 0.8f; // in case of mobile units reduce radius a bit
 

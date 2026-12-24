@@ -314,6 +314,8 @@ private:
 public:
 	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
 	bool kt1MotionLock = false;
+	// KT1 MO3a: a commander at an upgrade, or a unit that charges a teleport: no push moves it (KT1::Core::Abilities::HoldsStill)
+	bool kt1TaskHold = false;
 	// transport that the unit is currently in
 	CUnit* transporter = nullptr;
 	AMoveType* moveType = nullptr;

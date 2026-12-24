@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxRuleAdapter.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -394,6 +395,7 @@ public:
 	}
 	float GroundHeight(float x, float z) override { return CGround::GetHeightReal(x, z, true); }
 	float Random() override { return gsRNG.NextFloat(); }
+	bool LeavePad(int32_t unit) override { return CarryPads::LetGo(unit); }
 	// Spring.SetUnitCrashing(u, true): a non-landed aircraft starts crashing
 	bool StartCrash(int32_t unit) override {
 		CUnit* u = U(unit);
@@ -427,8 +429,7 @@ public:
 		if (u == nullptr || u->shieldWeapon == nullptr) return;
 		static_cast<CPlasmaRepulser*>(u->shieldWeapon)->SetEnabled(false);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
-	float CrashShield(int32_t unit, const float (&pos)[3], float damage) override { return ShieldsApi::CrashHit(unit, pos, damage); }
-	// MOV-014: a step crossing an enemy bubble surface: the shield takes its share and a SupCom wreck bounces off the surface
+	// MOV-014: a step crossing a bubble's surface: the shield takes its share and a SupCom wreck bounces off the surface
 	float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) override {
 		float surface[3] = {}, normal[3] = {};
 		const float take = ShieldsApi::CrashBounce(unit, prev, pos, damage, surface, normal);

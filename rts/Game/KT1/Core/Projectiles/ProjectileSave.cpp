@@ -32,6 +32,7 @@ void PutFlight(Writer& w, const Flight& f) {
 	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt, &f.turn, &f.accel}) Registry::PutOptional(w, *v);
 	for (const int32_t v : {static_cast<int32_t>(f.leg), f.legPart, f.legEnd}) w.I32(v);
 	for (const float v : {f.glideTurn, f.glideLeft}) w.F32(v);
+	Registry::PutOptional(w, f.top);
 }
 
 bool GetFlight(Reader& r, Flight& f, uint32_t version) {
@@ -46,7 +47,7 @@ bool GetFlight(Reader& r, Flight& f, uint32_t version) {
 	if (version >= 7) f.accel = Registry::GetOptional(r);
 	if (version >= 8) {
 		const int32_t leg = r.I32();
-		if (leg < 0 || leg > static_cast<int32_t>(Leg::Late)) return false;
+		if (leg < 0 || leg > static_cast<int32_t>(Leg::Slow)) return false;
 		f.leg = static_cast<Leg>(leg);
 		f.legPart = r.I32();
 		if (f.legPart < 0) return false;
@@ -54,6 +55,7 @@ bool GetFlight(Reader& r, Flight& f, uint32_t version) {
 		f.glideTurn = r.F32();
 		f.glideLeft = r.F32();
 	}
+	if (version >= 9) f.top = Registry::GetOptional(r);
 	return r.Ok();
 }
 

@@ -1,0 +1,102 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Pickup core: a unit that waits by its factory for the transport that guards it. No engine include.
+//
+// PARITY:faf-re CUnitFerryTask.cpp:717-800, CUnitWaitForFerryTask.cpp:212, 244-266, read for reference: the unit is not given
+// the moves its factory's rally begins with; the transport flies those, to the last one. Until it is set down the unit runs
+// none of the rest. A transport lost before it called the unit leaves it waiting; one lost after that ends the wait, and the
+// unit runs the rest, never the skipped moves.
+// The rest is kept here and not in the unit's queue: the walk to a landed transport, and the engine's set-down, clear a queue.
+
+#ifndef KT1_CORE_PICKUP_FERRY_RIDER_H
+#define KT1_CORE_PICKUP_FERRY_RIDER_H
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Rally/RallyState.h"
+
+namespace KT1::Core::Pickup {
+
+// an order its owner added with Shift: the wait is the order the unit runs, so it stands behind the wait and behind the rest
+struct AddedOrder {
+	int32_t cmd = 0, options = 0;
+	std::vector<float> params;
+	template<class A> void Walk(A& a) { a(cmd, options, params); }
+};
+
+struct FerryRider {   // by unit; saved
+	int32_t factory = -1;
+	bool called = false, aboard = false;
+	bool hasGoal = false;                 // gx, gz: the last of the skipped moves
+	float gx = 0, gz = 0;
+	std::vector<Rally::KeptOrder> rest;   // its orders once it is down
+	std::vector<AddedOrder> added;        // then these
+	template<class A> void Walk(A& a) { a(factory, called, aboard, hasGoal, gx, gz, rest, added); }
+
+	// where its transport sets it down: the last skipped move, else the last point of the rest
+	bool Goal(float& x, float& z) const {
+		if (hasGoal) { x = gx; z = gz; return true; }
+		for (std::size_t i = rest.size(); i-- > 0;) {
+			if (!rest[i].point) continue;
+			x = rest[i].x;
+			z = rest[i].z;
+			return true;
+		}
+		return false;
+	}
+};
+
+inline FerryRider MakeFerryRider(int32_t factory, const std::vector<Rally::KeptOrder>& rally, int32_t moveCmd) {
+	FerryRider r;
+	r.factory = factory;
+	std::size_t n = 0;
+	while (n < rally.size() && rally[n].cmd == moveCmd && rally[n].point) ++n;
+	if (n > 0) { r.hasGoal = true; r.gx = rally[n - 1].x; r.gz = rally[n - 1].z; }
+	r.rest.assign(rally.begin() + static_cast<std::ptrdiff_t>(n), rally.end());
+	return r;
+}
+
+struct RiderFacts {
+	bool carried = false;   // on a transport now
+	bool loading = false;   // a transport still means to pick it up
+	bool factory = false;   // its factory stands and is its owner's
+	bool walking = false;   // it still leaves the pad, or runs an order
+};
+// Looked at once a step. true: its wait is over and it runs the rest
+inline bool RiderReleased(FerryRider& r, const RiderFacts& f) {
+	if (f.carried) { r.aboard = true; return false; }
+	if (r.aboard) return true;                  // set down
+	// the transport died or gave the pickup up; or, before the call, the factory died or changed hands (CUnitWaitForFerryTask.cpp:
+	// 212-213, Sim.cpp:8175: a transfer destroys the old factory). Either way a walk under way is finished first
+	const bool over = r.called ? !f.loading : !f.factory;
+	return over && !f.walking;
+}
+
+// an order of its owner's that replaces its orders ends the wait and what was kept. The orders of the exit do not, nor the
+// stop the engine gives a unit as it is loaded or set down
+inline bool EndsWait(const FerryRider& r, bool carried, bool exitOrder, bool replaces) {
+	return replaces && !exitOrder && !r.aboard && !carried;
+}
+
+using FerryRiders = std::map<int32_t, FerryRider>;
+// an order with Shift to a unit that waits or rides. true: kept. The exit's own orders are not
+inline bool AddBehindWait(FerryRiders& riders, int32_t unit, bool exitOrder, AddedOrder order) {
+	const auto it = riders.find(unit);
+	if (it == riders.end() || exitOrder) return false;
+	it->second.added.push_back(std::move(order));
+	return true;
+}
+// a dead unit's id can be used again: no kept order may still name it
+inline void ForgetFerryTarget(FerryRiders& riders, int32_t unit) {
+	for (auto& [id, r] : riders) {
+		std::erase_if(r.rest, [unit](const Rally::KeptOrder& o) { return !o.point && o.target == unit; });
+		std::erase_if(r.added, [unit](const AddedOrder& o) { return o.params.size() == 1 && static_cast<int32_t>(o.params[0]) == unit; });
+	}
+}
+
+} // namespace KT1::Core::Pickup
+
+#endif

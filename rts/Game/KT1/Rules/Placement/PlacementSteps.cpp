@@ -38,6 +38,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/Log/ILog.h"
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::PlacementImpl {
 namespace {
@@ -147,7 +148,7 @@ P::SiteUnit PlacementRule::Record(const CUnit& u) const {
 	const bool canFly = d != nullptr && d->canFly;
 	r.airborne = canFly && u.pos.y - std::max(CGround::GetHeightReal(u.pos.x, u.pos.z), 0.0f) > config.airborne_height_elmos;
 	r.idle = q.empty();
-	r.moving = u.speed.w > config.moving_speed;
+	r.moving = u.speed.w > Core::Rate::Speed30(config.moving_speed);
 	r.attacking = !q.empty() && q.front().GetID() == CMD_ATTACK
 		&& (u.lastFireWeapon <= 0 || P::AttackHolds(gs->frameNum - u.lastFireWeapon, static_cast<int>(P::ATTACK_REST_S * GAME_SPEED)));
 	r.carried = u.transporter != nullptr;
@@ -549,7 +550,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		if (!Check::MayWrite()) return false;
 		if (taken == nullptr) {
 			LOG("[PLACE] %s site waits for %d unit(s) of other armies, %d own", DefName(def), static_cast<int>(c.b.others.size()), c.b.own);
-		} else if (gs->frameNum - since >= static_cast<int>(GIVEUP_S * GAME_SPEED)) {
+		} else if (P::GivesUp(gs->frameNum, since, static_cast<int>(P::GIVEUP_S * GAME_SPEED))) {
 			LOG("[PLACE] %s site given up: a unit stayed on it", DefName(def));
 			placementState.waiting.erase(builder);
 			drop = true;

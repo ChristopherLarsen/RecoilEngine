@@ -18,7 +18,6 @@ void BurstAt(int32_t projectile, float (&pos)[3]);
 int32_t Ring(const float (&pos)[3], float inner, float radius, float damage, int32_t allyTeam, int32_t owner);
 float Shelter(int32_t blast, int32_t unit, float damage);
 float ShelterAt(int32_t blast, const float (&pos)[3], float damage);   // a wreck or a prop by its position; a blast it does not know: all of it
-float CrashHit(int32_t unit, const float (&pos)[3], float damage);   // a falling unit strikes an enemy bubble: what it took
 // a falling unit whose step crosses an enemy bubble surface (MOV-014): what it took, and the surface point and outward normal there; 0: no crossing
 float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]);
 float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const float (&from)[3], const float (&dir)[3], float len);   // a beam's stop dist, or -1; the shield takes the pulse

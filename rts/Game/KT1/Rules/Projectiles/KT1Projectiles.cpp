@@ -233,7 +233,6 @@ private:
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);
-			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.turnRandom = Rad(ParamNumber(cp, "turn_rate_random", 0)) / rate;                 // PARITY: torpedoes: each shot its own turn rate
@@ -249,6 +248,8 @@ private:
 				s.climb.ratio = drawn("flight_height_factor", "flight_height_factor_range", 1);
 				s.climb.least = drawn("flight_min_height", "flight_min_height_range", mu);
 				s.climb.angle = drawn("flight_boost_angle", "flight_boost_angle_range", Rad(1));
+				s.climb.endTop = ParamNumber(cp, "flight_terminal_speed", 0) * mu / rate;
+				s.climb.endRun = ParamNumber(cp, "flight_terminal_distance", 0) * mu;
 			}
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.fixedSpread = ParamNumber(cp, "fixed_spread_radius", 0);   // elmos, as CCannon reads it for the other arcs

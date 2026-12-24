@@ -37,7 +37,7 @@
 // Upgrade:    GG.EcoUpgrade.tasks[occ] is read as "an upgrade order in the structure's queue" until the eco upgrade is
 //             readable natively
 // State:      PlacementSave keeps in-flight orders, temporary blocking overrides and the game's handoffs (H06).
-// Per step:   watch_s (0.2 s = 6 steps at 30 Hz), moving_speed (0.05 elmos per step)
+// Per step:   watch_s (0.2 s = 6 steps at 30 Hz), moving_speed (0.05 elmos per step of 30 a second)
 // Determinism: units and features in the quad field's order (as Spring.GetUnitsInRectangle gives them, then the core's
 //             id sort); std::map walks in key order
 // Doc:        game-build docs/engine/rules/placement.md
@@ -398,11 +398,10 @@ bool PlacementRule::OnPoint(float x, float z, float hx, float hz, bool fine) con
 	return P::Find(placementState.points, P::Around(sx, sz, P::Half{hx, hz}), placementState.pointCell) >= 0;
 }
 
-bool PlacementRule::OnHydro(float x, float z, float hx, float hz, bool fine) const {
-	const float cell = config.cell_elmos;
-	float sx = 0, sz = 0;
-	P::Snap(x, z, P::Half{hx, hz}, cell, fine, sx, sz);
-	return P::Find(hydroPoints, P::Around(sx, sz, P::Half{hx, hz}), cell) >= 0;
+bool PlacementRule::SkirtOnDeposit(float bx, float bz, float hx, float hz) const {
+	const P::Rect skirt = P::Around(bx, bz, P::Half{hx, hz});
+	return (placementState.havePoints && P::SkirtOver(placementState.points, skirt, placementState.pointCell, P::MASS_SQUARES))
+		|| P::SkirtOver(hydroPoints, skirt, config.cell_elmos, P::HYDRO_SQUARES);
 }
 
 // BLD-001 v12 R7, R10: a hydrocarbon kind snaps as the engine does (SnapKind) before the deposit nests
@@ -429,7 +428,7 @@ P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, 
 			switch (want) {
 				case P::DepositKind::MASS: return OnPoint(ox, oz, hx, hz, fine);
 				case P::DepositKind::HYDROCARBON: return OnHydroSite(kind, ox, oz, facing);
-				default: return (placementState.havePoints && OnPoint(ox, oz, hx, hz, fine)) || OnHydro(ox, oz, hx, hz, fine);
+				default: return SkirtOnDeposit(ox, oz, hx, hz);
 			}
 		}, bx, bz);
 }

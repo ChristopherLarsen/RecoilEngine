@@ -230,3 +230,30 @@ KT1_CASE("FRM-ROWS-SAVE", "MO2b: a wait under way goes through a save; a version
 	oldIn(v8);
 	KT1_CHECK(oldIn.Ok() && oldBytes.AtEnd() && v8.x == 12 && v8.group == 7 && v8.slowest == 50 && !v8.start.Waits());
 }
+
+KT1_CASE("FRM-GUARD-SAVE", "IN2: the guard formations go through a save; a version 9 save has none") {
+	State s;
+	GuardForm& form = s.forms[4];
+	form.guards = {7, 9};
+	form.heading = 1;
+	form.ground = {{7, 1, 2, static_cast<Num>(0.5), 30, 40}};
+	form.air = {{9, 0, 2, 0, 50, 60}};
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	Reader bytes(w.Bytes());
+	WalkIn in(bytes, SAVE_VERSION);
+	State t;
+	in(t);
+	KT1_CHECK(in.Ok() && bytes.AtEnd() && t.forms.size() == 1 && t.forms[4].guards == form.guards && t.forms[4].heading == 1);
+	KT1_CHECK(t.forms[4].ground[0].turn == static_cast<Num>(0.5) && t.forms[4].air[0].unit == 9 && t.forms[4].air[0].z == 60);
+
+	Writer old;
+	WalkOut before(old);
+	s.WalkNoForms(before);
+	Reader oldBytes(old.Bytes());
+	WalkIn oldIn(oldBytes, SAVE_VERSION_NO_FORMS);
+	State v9;
+	v9.WalkNoForms(oldIn);
+	KT1_CHECK(oldIn.Ok() && oldBytes.AtEnd() && v9.forms.empty());
+}

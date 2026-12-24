@@ -9,6 +9,8 @@
 #include "../HudMarks/MarkHeight.h"
 #include "Queue.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -16,19 +18,18 @@ namespace KT1::Core::Input {
 
 namespace F = Formations;
 
+constexpr float GHOST_ALPHA = 0.2f;                                 // PARITY: effects/mesh.fx:3229 UnitPlacePS
+constexpr std::array<float, 3> GHOST_COLOUR{216.0f / 255.0f, 216.0f / 255.0f, 0.0f};   // PARITY:faf-re CWldSession.cpp:11303, 11407: 0xD8D8D800, whatever the army or order
 // Static unit models face +Z at zero yaw. A ghost uses the accepted formation
 // direction, including while the cursor is waiting for the next facing update.
 inline float GhostYaw(float fx, float fz) {
 	return std::atan2(fx, fz) * (180.0f / std::numbers::pi_v<float>);
 }
-// PARITY: over water every unit's ghost stands on the surface, an amphibious walker's too
-inline float GhostHeight(float ground, bool flying) {
-	constexpr float clearance = 1.0f, airLift = 8.0f; // elmos above the placement plane
-	return HudMarks::MarkHeight(ground) + (flying ? airLift : clearance);
-}
+// PARITY:faf-re CWldSession.cpp:11364-11365: the ground or the water over it, plus the unit's height and its elevation: an
+// aircraft's flying height, a submarine's depth below 0. No tilt on a slope (:11392).
+inline float GhostHeight(float ground, float sizeY, float elevation) { return HudMarks::MarkHeight(ground) + sizeY + elevation; }
 inline float GhostOpacity(float iconAlpha, float orderOpacity) {
-	constexpr float opacity = 0.42f;
-	return opacity * std::clamp(1.0f - iconAlpha, 0.0f, 1.0f) * std::clamp(orderOpacity, 0.0f, 1.0f);
+	return GHOST_ALPHA * std::clamp(1.0f - iconAlpha, 0.0f, 1.0f) * std::clamp(orderOpacity, 0.0f, 1.0f);
 }
 
 constexpr int CMD_FORMATION = 39410;      // DESIGN: the formation order's id
@@ -72,6 +73,7 @@ struct FormationValues {
 struct FormationUnit {
 	F::Member member;
 	bool transported = false, mobile = false;
+	std::optional<std::array<float, 2>> queued{};   // x, z of its last queued place, with Shift: the heading starts there
 };
 struct Release {
 	Point press;                          // the destination and the centre of the front rank
@@ -89,6 +91,7 @@ struct FormationOrder {
 struct Decision {
 	std::vector<FormationOrder> orders;   // in the order to give them
 	std::optional<F::Plan> plan;
+	std::optional<F::Plan> lone;          // a held move of one unit: its place and facing for the preview alone
 	bool travel = false;
 	std::vector<int> dropped;             // a lone unit that cannot stand at the point: left out
 };
@@ -108,24 +111,35 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	const auto order = [&](const std::vector<int>& ids, int cmd, const std::vector<float>& params) { if (!ids.empty()) out.orders.push_back({ids, cmd, params}); };
 	// MOV-PAR M-2 (parity plan 3): a plain click with more than one mobile unit spreads them to formation slots round the
 	// point, as Ctrl did (was: every unit to the point); a single unit always gets the plain order (PARITY:faf-re CWldSession.cpp:9608)
+	float fx = 0.0f, fz = 0.0f;
+	if (d.settled && d.release) F::Facing(d.release->x - d.press.x, d.release->z - d.press.z, fx, fz);
+	else {                                // facing from the group's centre towards the point
+		float cx = 0.0f, cz = 0.0f;
+		for (const auto& u: units) if (u.mobile) {
+			cx += u.queued ? (*u.queued)[0] : u.member.x;
+			cz += u.queued ? (*u.queued)[1] : u.member.z;
+		}
+		const auto n = static_cast<float>(std::max<size_t>(mobile.size(), 1));
+		F::Facing(d.press.x - cx / n, d.press.z - cz / n, fx, fz);
+	}
 	if (mobile.size() <= 1) {             // the plain order at the point
 		std::vector<int> ok;
 		for (const auto& u: units) (!u.mobile || canStand(u.member.id, d.press.x, d.press.z) ? ok : out.dropped).push_back(u.member.id);
 		order(ok, d.order, dest);
+		// PARITY:faf-re CWldSession.cpp:11329-11407 has no least number: one unit shows its copy too
+		if (d.settled && !mobile.empty() && std::find(ok.begin(), ok.end(), mobile[0].id) != ok.end()) {
+			out.lone.emplace();
+			out.lone->fx = fx;
+			out.lone->fz = fz;
+			F::Slot s;
+			s.id = mobile[0].id;
+			s.x = d.press.x;
+			s.z = d.press.z;
+			out.lone->slots.push_back(s);
+		}
 		return out;
 	}
-	float fx = 0.0f, fz = 0.0f;
 	out.travel = d.settled;               // the formation move keeps one pace, whatever the drag's length
-	if (d.settled && d.release) F::Facing(d.release->x - d.press.x, d.release->z - d.press.z, fx, fz);
-	else {                                // facing from the group's centre towards the point
-		float cx = 0.0f, cz = 0.0f;
-		for (const auto& m: mobile) {
-			cx += m.x;
-			cz += m.z;
-		}
-		const auto n = static_cast<float>(mobile.size());
-		F::Facing(d.press.x - cx / n, d.press.z - cz / n, fx, fz);
-	}
 	const auto kind = F::Shape(mobile, d.pick);
 	F::Plan plan;
 	const auto rankWidth = [&](int32_t n) { return F::RankWidthTable(values.ranks, n); };

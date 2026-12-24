@@ -6,6 +6,7 @@
 #define KT1_CORE_FRONT_DEMO_H
 
 #include "Launch.h"
+#include "../Common/StampRate.h"
 
 #include <cstdint>
 #include <cstring>
@@ -33,10 +34,10 @@ struct DemoDecision {
 	std::string failed;                      // "", "engine", "game" or "rate": the stamp that did not fit
 };
 // an empty recorded game is unknown and passes, as before; an empty recorded engine, or a recorded rate other
-// than the default 30 (an absent " gs<N>" suffix), is refused even when a mismatch is allowed
+// than this engine's (StampRate), is refused even when a mismatch is allowed: its steps are not ours
 inline DemoDecision Decide(const std::string& recordedEngine, const std::string& recordedGame, const std::string& myEngine, const std::string& myGame, bool allowMismatch) {
 	if (recordedEngine.empty()) return {DemoDecision::Outcome::Refuse, "", "engine"};
-	if (const size_t gs = recordedEngine.find(" gs"); gs != std::string::npos && std::atoi(recordedEngine.c_str() + gs + 3) != 30)
+	if (StampRate(recordedEngine) != StampRate(myEngine))
 		return {DemoDecision::Outcome::Refuse, "", "rate"};
 	const bool engineFits = recordedEngine == myEngine;
 	const bool gameFits = recordedGame.empty() || recordedGame == myGame;

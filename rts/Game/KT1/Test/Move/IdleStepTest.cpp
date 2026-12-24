@@ -22,3 +22,17 @@ KT1_CASE("MOVE-IDLE-STEP", "a standing unit's pre-collision step is left out onl
 	KT1_CHECK(Without([](PreStepFacts& f) { f.currentSpeed = 0.5f; }));
 	KT1_CHECK(Without([](PreStepFacts& f) { f.deltaSpeed = -0.0f; }));        // the step writes plus zero
 }
+
+KT1_RATE_CASE("IDLE-OFF-STEP", "a standing unit is updated at least once in each of the original's ticks, 0.1 s, at any rate") {
+	const int sps = testCase.StepsPerSecond(), n = sps / 10;
+	for (const int unit : {0, 7}) {
+		int updates = 0;
+		for (int tick = 0; tick < 10; ++tick) {
+			int inTick = 0;
+			for (int k = 0; k < n; ++k) inTick += KT1::Core::Move::IdleOffStep(unit, tick * n + k, sps) ? 0 : 1;
+			KT1_CHECK(inTick >= 1);
+			updates += inTick;
+		}
+		KT1_CHECK_EQ(updates, sps == 30 ? 15 : sps);     // KT1 lint: allow frame-literal the rates the case runs at
+	}
+}

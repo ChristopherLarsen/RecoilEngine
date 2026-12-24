@@ -323,6 +323,7 @@ KT1_CASE("CARRY-PAD-COST", "11-046: a pad's own per-aircraft size wins; the stag
 }
 
 KT1_CASE("CARRY-PAD-PATROLTICK", "airpad: the low-fuel return is checked on the patrol task's 0.7 s tick, as the original") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	KT1_CHECK(PatrolCheckDue(100, 100));
 	KT1_CHECK(PatrolCheckDue(121, 100));
 	KT1_CHECK(!PatrolCheckDue(120, 100));

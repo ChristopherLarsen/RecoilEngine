@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
+
 namespace KT1::Core::UnitScript {
 
 constexpr int NO_TARGET = -1;   // a ground point, or none
@@ -60,12 +62,13 @@ struct ShotWorld {
 };
 
 // 06-019: a weapon that must unpack fires only from a unit standing still
-constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
+constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per step of 30 a second below which a unit counts as standing
 inline bool NeedsStill(const ShotDef& d) { return d.unpack && !d.unpacksMoving; }
-inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
+inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > Rate::Speed30(STILL_SPEED); }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
 // ORD-002 R4: hold fire stops a weapon, also on an attack order. DS-000074: a weapon fired by its own order (the command
-// unit's special shot, a launcher's) goes whatever the fire state, as on the other commander scripts
+// unit's special shot, a launcher's) goes whatever the fire state (PARITY:faf-re CFireWeaponTask.cpp:230-232 returns for ManualFire
+// before the fire state's test at :242; the order's own task asks none, CUnitAttackTargetTask.cpp:1380-1381)
 inline bool FireHeld(bool holdFire, bool exempt, bool manual) { return holdFire && !exempt && !manual; }
 
 // A diving boat's surface guns (customParams supcom_surface_guns) are off from the dive order until it is fully up.
@@ -204,8 +207,8 @@ inline int ReloadBase(int frames, float speed) {
 
 // A canceled animation may never get another request to turn off its glow.
 inline bool ChargeExpired(const ShotState& s, int frame) {
-	constexpr int GAP = 15;   // PARITY: aim.lua, frames without an ask after which the charge starts again
-	return s.cseen != UNSET && frame - s.cseen > GAP;
+	constexpr float GAP_S = 0.5f;   // PARITY: aim.lua, seconds without an ask after which the charge starts again
+	return s.cseen != UNSET && frame - s.cseen > Rate::Steps(GAP_S);
 }
 
 // aim.lua BlockShot: what it does before the combat script's. True: blocked, the weapon still unpacks.
@@ -328,8 +331,8 @@ std::vector<int> MountMuzzles(bool ordered, int barrels, int muzzle, More more) 
 // burst rate never goes below a tick, so a salvo with no delay looks spread there. One that leaves at once uses every muzzle.
 // PARITY:SRL0310_unit.bp MuzzleSalvoDelay 0, MuzzleSalvoSize 4, one rack of four muzzles
 inline bool SalvoInTurn(int burst, float delayS, int perShot, int fps) {
-	constexpr float APART = 2;   // DESIGN: frames between two shots that are seen as two
-	return burst > 1 && delayS * static_cast<float>(fps) >= APART && perShot <= 1;
+	constexpr int APART = 2;   // DESIGN: steps of 30 a second between two shots that are seen as two
+	return burst > 1 && delayS * static_cast<float>(fps) >= static_cast<float>(Rate::Of30(APART, fps)) && perShot <= 1;
 }
 
 // DS-000193: the barrels of a two-sided launcher whose salvo leaves shot after shot, in firing order: one whole salvo from

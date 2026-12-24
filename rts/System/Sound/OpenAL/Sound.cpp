@@ -36,6 +36,7 @@
 #include "System/FileSystem/FileHandler.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
+#include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
@@ -842,8 +843,8 @@ void CSound::UpdateThread(int cfgMaxSounds)
 	}
 
 	while (!soundThreadQuit) {
-		// update at roughly 30Hz
-		spring::this_thread::sleep_for(std::chrono::milliseconds(1000 / GAME_SPEED));
+		// update at roughly 30Hz, whatever the sim rate (KT1 SIM-10HZ-PLAN)
+		spring::this_thread::sleep_for(std::chrono::milliseconds(KT1::Core::DISPLAY_BEAT_MS));
 
 		Watchdog::ClearTimer(WDT_AUDIO);
 		Update();
@@ -923,12 +924,11 @@ void CSound::UpdateListenerReal()
 	const float3 myPosInMeters = myPos * ELMOS_TO_METERS;
 	alListener3f(AL_POSITION, myPosInMeters.x, myPosInMeters.y, myPosInMeters.z);
 
-	// reduce the rolloff when the camera is high above the ground (so we still hear something in tab mode or far zoom)
+	// the reverb's room rolloff shrinks with the camera's height (the sources' own loudness is CSoundSource::Gain)
 	// for altitudes up to and including 600 elmos, the rolloff is always clamped to 1
 	const float camHeight = std::max(1.0f, myPos.y - CGround::GetHeightAboveWater(myPos.x, myPos.z));
 	const float rolloffMod = std::min(600.0f / camHeight, 1.0f);
 
-	CSoundSource::SetHeightRolloffModifer(rolloffMod);
 	efx.SetHeightRolloffModifer(rolloffMod);
 
 	// Result were bad with listener related doppler effects.

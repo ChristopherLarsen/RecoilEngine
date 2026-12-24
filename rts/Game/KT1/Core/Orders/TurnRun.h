@@ -84,7 +84,7 @@ public:
 	virtual void FeatureYield(int32_t feature, float& mass, float& energy) = 0;   // what reclaiming it gives now
 	// the reclaimable features of the circle; `out` is cleared
 	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
-	virtual bool Ring(UnitId unit, RingView& out) = 0;     // a group guard's ring place; false: none
+	virtual bool Ring(UnitId unit, RingView& out) = 0;     // the guard's slot in the guarded unit's guard formation; false: none
 	virtual void SetRingSettled(UnitId unit, bool settled) = 0;
 
 	virtual void StartAMove(UnitId unit, uint32_t tag, float x, float y, float z) = 0;
@@ -117,6 +117,7 @@ struct ActScratch {
 	std::vector<UnitId> chain;
 	std::vector<int32_t> features;
 	std::vector<TurnStrip> strips;
+	std::vector<GuardSpot> spots;
 };
 
 struct Actor {

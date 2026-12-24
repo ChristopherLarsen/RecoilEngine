@@ -123,6 +123,7 @@ float3 CTorpedoProjectile::UpdateTargetingDir(const float3& targetObjVel)
 void CTorpedoProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	float3 was = TakeStepStart(); // KT1 mean-move
 	// tracking only works when we are underwater
 	if (!weaponDef->submissile && pos.y > 0.0f) {
 		if (!luaMoveCtrl) {
@@ -138,6 +139,8 @@ void CTorpedoProjectile::Update()
 				if (KT1::ProjectilesApi::Slowing(id)) {
 					// its rule sets the speed until it has a target again
 				} else if (waterSteps >= 0) {
+					if (waterSteps == 0)
+						was = ZeroVector;   // given, not slowed to
 					// the original: velocity 0 at entry, then acceleration 0.5 and 1..6 map units/s^2
 					speed.w = ramp.Next(speed.w, waterSteps, maxSpeed, GAME_SPEED);
 					waterSteps += (waterSteps < (1 << 20));
@@ -170,7 +173,7 @@ void CTorpedoProjectile::Update()
 	}
 
 	if (!luaMoveCtrl)
-		SetPosition(pos + speed);
+		MoveByMean(was);
 
 	if (pos.y < -2.0f) {
 		if ((--nextBubble) == 0) {

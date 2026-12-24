@@ -72,7 +72,7 @@ CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_c
 
 // 13-039: a model piece "missile" rises as its silo builds (model rest pose: fully up). The piece's own height is the
 // memory of the last step, so the cues need no state of their own.
-constexpr int MISSILE_LOOP_FRAMES = 120;   // DESIGN: the length of the strike_charge_loop take (4 s)
+constexpr float MISSILE_LOOP_S = 4.0f;   // DESIGN: the length of the strike_charge_loop take
 constexpr float MISSILE_DOOR_SLIDE = 3.0f;   // DESIGN: elmos each half moves out, past the T4-STRIKE-Z missile's fins
 constexpr float MISSILE_DOOR_SPEED = 3.0f;   // DESIGN: elmos per second
 
@@ -155,7 +155,7 @@ void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& 
 				loopRaisedAt[id] = f;
 			} else if (last == loopRaisedAt.end()) {
 				loopRaisedAt[id] = f;   // building with no record (e.g. after a load): count from now
-			} else if (f - last->second >= MISSILE_LOOP_FRAMES) {
+			} else if (f - last->second >= Core::Rate::Steps(MISSILE_LOOP_S)) {
 				Cues::Raise("strike_build_loop", id);
 				last->second = f;
 			}
@@ -331,7 +331,9 @@ bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched&
 	const float rx = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
 	const float rz = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
 	float x, y, z;
-	AimPoint(*t, rx, rz, x, y, z);
+	const auto from = state.silos.find(id);
+	if (from == state.silos.end()) return false;
+	AimPoint(*t, state.Of(from->second.def), rx, rz, x, y, z);
 	if (!Launch(id, x, y, z, t->id, out)) return false;
 	state.all[state.missiles.back()].aim = SI::Aim{t->id, rx, rz};
 	out.done = true;

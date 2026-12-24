@@ -6,17 +6,19 @@
 #ifndef KT1_CORE_REGISTRY_SAVE_FORMAT_H
 #define KT1_CORE_REGISTRY_SAVE_FORMAT_H
 
+#include "../Common/StampRate.h"
+
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace KT1::Core::Registry {
 
-// DESIGN: 5 = the 1236 fields: the pressed line's goal, a wreck's sea bed, sight at an effect's start, an upgrade's work, guns that share a clock; 4 = a factory's next ask for its pad, an aircraft's kept goal and its turn are saved (RR-13, RR-12, N49); 3 = each unit's idle and sleep run and its formation priority are saved (L21615); 2 = zero-Lua saves (no
+// DESIGN: 7 = what an order became when its target went, and where the target of an attack was last (IN2); 6 = the 1237 fields: the hover lean shares the recoil spring's tilt, which keeps where its tick began; 5 = the 1236 fields: the pressed line's goal, a wreck's sea bed, sight at an effect's start, an upgrade's work, guns that share a clock, whether a gun's target is an order's (kt1OrderTarget); 4 = a factory's next ask for its pad, an aircraft's kept goal and its turn are saved (RR-13, RR-12, N49); 3 = each unit's idle and sleep run and its formation priority are saved (L21615); 2 = zero-Lua saves (no
 // LuaRules synced state); 1 = every save before the stamp existed (no stamp).
 // Bump when the whole-save layout changes in a way old saves cannot load. CREG's own checksum covers members only: bytes that a
 // CR_SERIALIZER adds (CUnit::SerializeSupComState) pass it, so with LoadBadSaves on, this number is what refuses an older save.
-inline constexpr int SAVE_FORMAT_VERSION = 5;
+inline constexpr int SAVE_FORMAT_VERSION = 7;
 inline constexpr char SAVE_FORMAT_TAG[] = " kt1-save-v";
 
 // The RNG serializer and the ground movement post-load callbacks run
@@ -95,6 +97,15 @@ inline std::string SaveFormatRefusal(std::string_view version) {
 			+ ", this version needs " + std::to_string(SAVE_FORMAT_VERSION) + ") and can no longer be loaded.";
 	return "This saved game was made by a newer version of Kardashev Type One (save format " + std::to_string(v)
 		+ ", this version reads " + std::to_string(SAVE_FORMAT_VERSION) + "). Update the game to load it.";
+}
+
+// empty when the save was made at this engine's sim rate; otherwise the message shown to the player. A save holds step numbers and
+// step counts, so one of another rate never loads, LoadBadSaves or not. mine: this engine's sync version
+inline std::string SaveRateRefusal(std::string_view version, std::string_view mine) {
+	const int saved = StampRate(version.substr(0, version.rfind(SAVE_FORMAT_TAG))), ours = StampRate(mine);
+	if (saved == ours) return {};
+	return "This saved game was made by a version of Kardashev Type One that runs " + std::to_string(saved)
+		+ " simulation steps a second. This version runs " + std::to_string(ours) + " and cannot load it.";
 }
 
 } // namespace KT1::Core::Registry

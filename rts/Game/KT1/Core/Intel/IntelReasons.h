@@ -33,12 +33,14 @@ constexpr uint8_t Collect(bool toggledOff, bool upgradeOff, bool stunned, bool h
 // DS-000013: an aircraft in carrier storage (FAF AircraftCarrier DisableIntelOfCargo: DisableUnitIntel('Cargo'))
 constexpr uint8_t Stored(bool stored) { return stored ? WHY_CARGO : WHY_NONE; }
 
+// PARITY:fa-lua defaultcomponents.lua DisableUnitIntel: an empty store ('Energy') leaves a maintenance-free kind on, every other
+// reason still switches it off. The reasons that hold for an omni that needs no upkeep (the commanders and deputies).
+constexpr uint8_t FreeOmni(bool toggledOff, bool stunned, bool stored) {
+	return uint8_t(Collect(toggledOff, false, stunned, false) | Stored(stored));
+}
+
 // does the sensor of this kind work for these reasons; switched: the kind is one the reasons can switch off
 constexpr bool Works(bool switched, uint8_t why) { return !switched || why == WHY_NONE; }
-
-// a command unit's maintenance-free omni ignores the energy reason (the facts pass files it under WHY_UPGRADE) and the recharge
-// wait it causes; the unit's paid sonar (the torpedo upgrade's) obeys both
-constexpr uint8_t OmniWhy(bool freeOmni, uint8_t why) { return freeOmni ? uint8_t(why & ~(WHY_UPGRADE | WHY_HOLD)) : why; }
 
 // 12-063: only ordinary and water vision can operate during construction.
 constexpr bool Available(bool switched, uint8_t why, bool built, bool carried, bool unfinishedVision) {

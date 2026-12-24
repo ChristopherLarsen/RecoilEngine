@@ -41,9 +41,7 @@ struct GuardRulesConfig {
 	float follow_lead_s = 1.0f;          // DESIGN: follow where the guarded unit will be
 	float follow_behind_mu = 4.0f;       // DESIGN: stop this far short of that point
 	float moving_speed_elmo_s = 0.3f;    // DESIGN: faster than this the guarded unit is moving
-	float ring_settle_mu = 1.5f;         // DESIGN: settled within this of the ring place (FRM-005 ring)
-	float ring_push_mu = 3.0f;           // DESIGN: a settled unit walks back when pushed this far
-	float ring_on_way_mu = 0.5f;         // DESIGN: a move this near the place is already the way there
+	float ring_settle_mu = 1.5f;         // DESIGN: in place within this of its slot; the original: in the slot's cell, which our moves end up to a cell or two off
 
 	template<class S> void Describe(S& s) {
 		s.Field("check_s", check_s);
@@ -52,8 +50,6 @@ struct GuardRulesConfig {
 		s.Field("follow_behind_mu", follow_behind_mu);
 		s.Field("moving_speed_elmo_s", moving_speed_elmo_s);
 		s.Field("ring_settle_mu", ring_settle_mu);
-		s.Field("ring_push_mu", ring_push_mu);
-		s.Field("ring_on_way_mu", ring_on_way_mu);
 	}
 };
 

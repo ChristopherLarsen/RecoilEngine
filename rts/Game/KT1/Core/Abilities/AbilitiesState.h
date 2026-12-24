@@ -352,6 +352,9 @@ constexpr bool ClearsQueue(int32_t cmd) {
 	for (const int32_t id : OURS) if (id == cmd) return true;
 	return false;
 }
+// PARITY:lua sim/units/ACUUnit.lua:34-41, sim/Unit.lua:4820-4824 (SetImmobile): a commander at an upgrade or its removal, and any unit
+// that charges a teleport, stands fast: no other unit shoves it. A support commander at an upgrade does not
+constexpr bool HoldsStill(Task kind, bool commander) { return kind == Task::Teleport || commander; }
 inline bool UpgradeHolds(const std::optional<TaskNow>& task, int32_t cmd, bool shift) {
 	return task && static_cast<Task>(task->kind) != Task::Teleport && !shift && ClearsQueue(cmd);
 }

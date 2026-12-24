@@ -67,6 +67,7 @@ public:
 	// s.t. both speed.w and dir need to be updated
 	void SetVelocityAndSpeed(const float3& vel) override {
 		CWorldObject::SetVelocityAndSpeed(vel);
+		moveLag = ZeroVector;
 
 		if (speed.w <= 0.0f)
 			return;
@@ -81,6 +82,14 @@ public:
 		// keep speed-vector in sync with <dir>
 		CWorldObject::SetVelocity(dir * _spd);
 	}
+
+	// KT1 mean-move: a change of velocity in flight, made before the shot's own Update; Core/Projectiles/MeanMove.h.
+	// Its next move ends no higher than the ceiling
+	void StepVelocity(const float3& vel, float ceiling);
+	float3 NextMove() const { return float3(speed) + moveLag; }
+	// the velocity before this step, for MoveByMean once Update has changed it
+	float3 TakeStepStart();
+	void MoveByMean(const float3& was);
 
 	CUnit* owner() const;
 
@@ -126,6 +135,7 @@ public:
 
 	float3 dir = FwdVector;        // set via Init()
 	float3 drawPos;
+	float3 moveLag;                // KT1 mean-move: what the next move adds to <speed>
 
 	float myrange = 0.0f;          // used by WeaponProjectile::TraveledRange
 	float mygravity = 0.0f;

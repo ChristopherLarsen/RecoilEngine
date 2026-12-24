@@ -354,7 +354,7 @@ private:
 		});
 		for (size_t i = 0; i < clients.size(); ++i) {
 			OnClick("cn-drop-" + std::to_string(i + 1), [this, i] {
-				if (i >= clients.size() || !canDrop[i] || feed || HudMatch::Paused() || HudMatch::Spectating()) return;
+				if (i >= clients.size() || !canDrop[i] || feed || HudMatch::Spectating()) return;
 				const auto target = HudMatch::Player(clients[i].id);
 				if (!target || (!target->missing && (!target->active || target->spectator)) || target->ping < S::VoteDelay(HudMatch::ModOption)) return;
 				if (!connection.RequestVote(target->id, HudKit::Now())) return;

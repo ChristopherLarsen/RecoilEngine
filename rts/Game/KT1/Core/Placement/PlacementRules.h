@@ -142,6 +142,13 @@ inline bool AskNow(int frame, int every, int& next) {
 	return true;
 }
 
+// A builder whose site is held keeps its order and asks as above; then the order goes and nothing is started, whoever holds the site.
+// PARITY: G0-BLDOCC v1 [occupied].enemy_unit_giveup_ticks 540, ten a second; faf-re CUnitMobileBuildTask.cpp:593, 611-629: 11 asks,
+// 50 ticks apart (by the source the order goes 55 s after the first; the captured value stands)
+inline constexpr float GIVEUP_S = 54.0f;
+// since: the frame the site was first found held
+inline bool GivesUp(int frame, int since, int giveUp) { return frame - since >= giveUp; }
+
 // ---------------------------------------------------------------- where a mobile builder stands (BLD-005 R7)
 // The original's mobile build task walks its builder, before each structure, to the free spot nearest it in the first square
 // ring round the site centre that holds one, with the builder's box wholly outside the site's skirt grown by `grow` (touching

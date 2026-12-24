@@ -24,10 +24,13 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
+#include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an attack whose target is gone
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h" // KT1 hook: IN2 the ghost of a structure
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061, DS-000183
@@ -96,6 +99,7 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(kt1GroundShots),
 	CR_MEMBER(kt1GroundShotsTag),
 	CR_MEMBER(kt1PickedTarget),
+	CR_MEMBER(kt1PickedTag),
 	CR_MEMBER(inCommand),
 	CR_MEMBER(commandDeathDependences),
 	CR_MEMBER(targetLostTimer),
@@ -912,7 +916,7 @@ void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, b
 	eventHandler.UnitCommand(owner, c, playerNum, fromSynced, fromLua);
 	const bool outer = kt1OrderFromLua;
 	kt1OrderFromLua = fromLua;
-	if (c.GetID() == CMD_ATTACK && c.GetNumParams() == 1 && int(c.GetParam(0)) == kt1PickedTarget) kt1PickedTarget = -1; // KT1 hook IN2
+	if (owner->unitDef->canfly && c.GetID() == CMD_ATTACK && c.GetNumParams() == 1 && int(c.GetParam(0)) == kt1PickedTarget) kt1PickedTarget = -1; // KT1 hook IN2
 	GiveCommandReal(c, fromSynced); // send to the sub-classes
 	if (owner->isSelected) KT1::Core::HudUnitPanel::OrderGiven(); // KT1 item 7 (L20230): draw-side only, the local selection
 	kt1OrderFromLua = outer;
@@ -1591,6 +1595,27 @@ std::vector<Command> CCommandAI::GetOverlapQueued(const Command& c, const CComma
 }
 
 
+bool CCommandAI::KT1TookIt(const Command& c) const
+{
+	return c.GetNumParams() == 1 && KT1::Core::Orders::TookItself(int(c.GetParam(0)), c.GetTag(), kt1PickedTarget, kt1PickedTag, owner->unitDef->canfly);
+}
+
+void CCommandAI::KT1Takes(const Command& attack)
+{
+	kt1PickedTarget = int(attack.GetParam(0));
+	kt1PickedTag = attack.GetTag();
+}
+
+// KT1 hook IN2: a player's order on a jammer's false contact, for a fixed unit as for a mobile one
+bool CCommandAI::KT1OrdersFalse(const CUnit* target) const
+{
+	if (target == nullptr || commandQue.empty() || KT1::IntelCoverageApi::BodyOf(target) == target)
+		return false;
+	const Command& c = commandQue.front();
+	return (c.GetID() == CMD_ATTACK || c.GetID() == CMD_MANUALFIRE) && c.GetNumParams() == 1 && int(c.GetParam(0)) == target->id
+		&& !c.IsInternalOrder() && !KT1TookIt(c) && KT1::IntelCoverageApi::OrderHolds(target);
+}
+
 int CCommandAI::UpdateTargetLostTimer(int targetUnitID)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1600,6 +1625,12 @@ int CCommandAI::UpdateTargetLostTimer(int targetUnitID)
 	if (targetUnit == nullptr)
 		return (targetLostTimer = 0);
 
+	// KT1 hook: IN2, a false contact is of an immobile type, but is there only while its jammer is found, and gone at once without
+	if (KT1::IntelCoverageApi::BodyOf(targetUnit) != targetUnit) {
+		if (KT1FollowsLost(targetUnit) || KT1::IntelCoverageApi::HoldsFalse(owner->allyteam, targetUnit, !owner->unitDef->IsImmobileUnit()))
+			return (targetLostTimer = TARGET_LOST_TIMER);
+		return (targetLostTimer = 0);
+	}
 	if (targetUnitDef->IsImmobileUnit())
 		return (targetLostTimer = TARGET_LOST_TIMER);
 
@@ -1611,6 +1642,84 @@ int CCommandAI::UpdateTargetLostTimer(int targetUnitID)
 }
 
 
+static const KT1::Core::IntelMemory::Record* KT1RecordOf(const CUnit* owner, int unit)
+{
+	const auto* records = KT1::IntelMemoryApi::Records(owner->allyteam);
+	if (records == nullptr)
+		return nullptr;
+	const auto it = records->find(unit);
+	return (it != records->end()) ? &it->second : nullptr;
+}
+
+void CCommandAI::KT1RemoveFront()
+{
+	owner->DropCurrentAttackTarget();
+	ExecuteRemove(Command(CMD_REMOVE, 0, commandQue.front().GetTag()));
+}
+
+// what the unit being deleted was: DependentDied has only its id (CSolidObject::GetDeletingRefID)
+static int kt1GoneDef = -1;
+static float3 kt1GonePos;
+void CCommandAI::KT1SetGone(const CUnit* unit)
+{
+	kt1GoneDef = unit->unitDef->id;
+	kt1GonePos = unit->pos;
+}
+
+bool CCommandAI::KT1OntoGhost(int target, int def, const float3& pos)
+{
+	const auto* r = KT1RecordOf(owner, target);
+	if (!KT1::Core::Orders::GhostStands(r, def, pos.x, pos.z))
+		return false;
+	bool front = false;
+	for (auto it = commandQue.begin(); it != commandQue.end(); ++it) {
+		Command& c = *it;
+		if (c.GetID() != CMD_ATTACK || c.GetNumParams() != 1 || int(c.GetParam(0)) != target || c.IsInternalOrder())
+			continue;
+		if (KT1TookIt(c))   // the unit took it by itself: its own order goes on
+			continue;
+		c.SetParam(0, r->x);   // in place: its tag, options and place in the queue stay
+		c.PushParam(CGround::GetHeightAboveWater(r->x, r->z));
+		c.PushParam(r->z);
+		c.SetKT1After(KT1::Core::Orders::OnGhost(target));
+		front |= (it == commandQue.begin());
+	}
+	if (front) {   // begins again, as an attack on that place
+		inCommand = CMD_STOP;
+		SetOrderTarget(nullptr);
+		targetDied = false;
+	}
+	return front;
+}
+
+bool CCommandAI::KT1EndsAtKill()
+{
+	const Command& c = commandQue.front();
+	if (c.GetID() != CMD_ATTACK || c.GetNumParams() != 1 || c.IsInternalOrder())
+		return false;
+	const CUnit* target = unitHandler.GetUnit(c.GetParam(0));
+	if (target == nullptr || !target->isDead)
+		return false;
+	if (KT1OntoGhost(target->id, target->unitDef->id, target->pos)) {
+		owner->DropCurrentAttackTarget();
+		return true;
+	}
+	KT1DriveOn();
+	KT1RemoveFront();
+	return true;
+}
+
+bool CCommandAI::KT1GhostOver()
+{
+	const Command& c = commandQue.front();
+	const int ghost = KT1::Core::Orders::GhostOf(c.GetKT1After());
+	if (ghost < 0 || KT1::Core::Orders::GhostStands(KT1RecordOf(owner, ghost), c.GetParam(0), c.GetParam(2)))
+		return false;
+	KT1DriveOn();
+	KT1RemoveFront();
+	return true;
+}
+
 void CCommandAI::ExecuteAttack(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1618,6 +1727,8 @@ void CCommandAI::ExecuteAttack(Command& c)
 
 	// KT1 hook: port 17-074, a coordinated attack holds its fire and its place until the linked attacks are reached
 	if (c.GetID() == CMD_ATTACK && inCommand != CMD_ATTACK && !c.IsInternalOrder() && KT1::Orders::AttackWaits(owner->id, c.GetTag()))
+		return;
+	if (KT1GhostOver() || KT1EndsAtKill())   // KT1 hook: IN2
 		return;
 
 	if (inCommand == CMD_ATTACK) {
@@ -1779,6 +1890,11 @@ void CCommandAI::DependentDied(CObject* o)
 
 	if (commandDeathDependences.erase(o) && o != owner) {
 		CFactoryCAI* facCAI = dynamic_cast<CFactoryCAI*>(this);
+		// KT1 hook: IN2, before the orders on it are removed
+		if (const int gone = CSolidObject::GetDeletingRefID(); facCAI == nullptr && !commandQue.empty() && !KT1OntoGhost(gone, kt1GoneDef, kt1GonePos)) {
+			const Command& front = commandQue.front();
+			if (front.GetID() == CMD_ATTACK && front.GetNumParams() == 1 && int(front.GetParam(0)) == gone) KT1DriveOn();
+		}
 		CCommandQueue& dq = facCAI ? facCAI->newUnitCommands : commandQue;
 		int lastTag;
 		int curTag = -1;
@@ -1801,7 +1917,10 @@ void CCommandAI::DependentDied(CObject* o)
 void CCommandAI::FinishCommand()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	assert(!commandQue.empty());
+	// KT1 hook: something reached from inside an order's own step may have removed that order (L21777: a load's attach);
+	// there is then nothing left to finish
+	if (commandQue.empty())
+		return;
 
 	const Command cmd = commandQue.front(); // copy is needed here
 

@@ -38,6 +38,7 @@ namespace netcode
 	class CConnection;
 	class UDPListener;
 }
+namespace KT1::Core::MatchGuard { struct Seat; }
 class CDemoReader;
 class Action;
 class CDemoRecorder;
@@ -47,6 +48,7 @@ class CGameSetup;
 class ChatMessage;
 class GameParticipant;
 class GameSkirmishAI;
+namespace KT1::HostLeaves { struct Door; }
 
 class GameTeam : public TeamBase
 {
@@ -70,6 +72,7 @@ private:
 class CGameServer
 {
 	friend class CCregLoadSaveHandler; // For initializing server state after load
+	friend struct KT1::HostLeaves::Door; // KT1 hook: HostLeaves (a server that takes a running match over)
 public:
 	CGameServer(
 		const std::shared_ptr<const ClientSetup> newClientSetup,
@@ -96,6 +99,7 @@ public:
 
 	void SetGamePausable(const bool arg);
 	void SetReloading(const bool arg) { reloadingServer = arg; }
+	void KT1GiveUp() { quitServer = true; } // KT1 hook: HostLeaves: the host's game is dead (a crash dialog): its thread tells the others and ends
 
 	bool PreSimFrame() const { return (serverFrameNum == -1); }
 	bool HasStarted() const { return gameHasStarted; }
@@ -311,6 +315,12 @@ private:
 	void KT1EjectVote(int voter, const std::string& arg);
 	int KT1StalledPlayer() const;
 	int KT1ReportedPing(const GameParticipant& p, float now);
+	int KT1PingBefore(const GameParticipant& p, int shown) const;
+	KT1::Core::MatchGuard::Seat KT1SeatOf(const GameParticipant& p) const;
+	bool KT1Awaited(const GameParticipant& p) const;
+	std::vector<int> KT1Voters(int target, float now) const;
+	float KT1VoteDelay() const;
+	void KT1VotedOut(int playerNum);
 	void KT1WatchSilence();
 	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;

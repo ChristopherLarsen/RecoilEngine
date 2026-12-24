@@ -215,11 +215,11 @@ TrackBudget BudgetOf(const TrackConfig& c, float scale) {
 	if (scale <= 0.0f) return {};
 	const auto whole = [](float v) { return static_cast<int32_t>(std::floor(v)); };
 	if (scale <= 1.0f)
-		return {whole(b.low_cap * scale), std::max(1, whole(b.low_per_step * scale)), whole(b.low_nearest * scale),
+		return {whole(b.low_cap * scale), std::max(1, whole(Core::Rate::Budget30(b.low_per_step) * scale)), whole(b.low_nearest * scale),
 			b.low_print_life, false, true};
 	const float h = std::min(1.0f, scale - 1.0f);
 	const bool all = scale >= b.all_scale;
-	return {whole(b.low_cap + b.high_cap_add * h), whole(b.low_per_step + b.high_per_step_add * h),
+	return {whole(b.low_cap + b.high_cap_add * h), whole(Core::Rate::Budget30(b.low_per_step + b.high_per_step_add * h)),
 		all ? -1 : whole(b.low_nearest * scale), b.low_print_life + b.high_print_life_add * h, all, !all};
 }
 

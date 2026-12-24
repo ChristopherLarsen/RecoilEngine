@@ -62,6 +62,8 @@ public:
 
 	virtual bool IsValidTarget(const CUnit* enemy, CWeapon* weapon) const;
 	bool KT1FollowsLost(const CUnit* target) const override;
+	bool KT1DriveOn() override;
+	bool KT1Reaches(const float3& spot) const;   // KT1 hook: IN2, one of its weapons that are on has the spot in range
 	bool KT1PatrolTakes(const CUnit* enemy) const;   // KT1 hook: RR-21, near enough to the route, and in reach for a unit that never chases
 	virtual bool CanWeaponAutoTarget(const CWeapon* weapon) const override;
 
@@ -110,6 +112,11 @@ protected:
 	int lastCloseInTry = -1;
 	// KT1 hook: RR-21, a patrolling unit's own return radius
 	bool KT1ChaseOver(const Command& c, bool& onPatrol) const;        // onPatrol: the rule holds for this attack
+	bool KT1OwnPick(const Command& c) const;                          // KT1 hook: IN2, an attack on a target it took by itself
+	bool KT1PastLeash(const float3& guardPoint, const CUnit* target) const;
+	float3 kt1LastSpot;                 // KT1 hook: IN2, where the target of the attack with the tag below was last
+	unsigned int kt1LastSpotTag = 0;    // DESIGN: 0 is no order's tag
+	bool kt1LastSpotFalse = false;      // that target was a jammer's false contact
 	float3 kt1LeftRoute;                                              // where the running attack began
 	bool KT1GroundTriesDone(const Command& c) const;   // KT1 PARITY:MOVE-ATK-1
 	int lastBuggerOffTime = -BUGGER_OFF_TTL;

@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::StillHide {
@@ -29,6 +30,9 @@ struct Config {
 		s.Field("stealth_mu", stealth_mu);
 	}
 };
+
+// DESIGN: a unit moves above 0.01 elmos a step of 30 a second (its velocity squared is given, in elmos a step)
+constexpr bool Moves(float speedSq, int32_t stepsPerSecond) { return speedSq > PerStep::SpeedSq(0.0001f, stepsPerSecond); }
 
 // what the sim says about a unit this step
 struct Input { bool ready; bool moving; bool attacking = false; };   // ready: built, toggle on, not carried; attacking: on an attack order

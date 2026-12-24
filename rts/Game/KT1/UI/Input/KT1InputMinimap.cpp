@@ -5,6 +5,7 @@
 
 #include "InputPanel.h"
 #include "../HudHost/Glue.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Core/Input/Formation.h"
 
@@ -253,11 +254,11 @@ private:
 		if (gs->frameNum <= 0) return;
 		const auto team = U::OfTeam(M::MyTeam());
 		if (team.empty()) {
-			if (gs->frameNum > TEST_WAIT) { LOG("[PL19] 19-060 minimap track FAIL (no unit)"); testStep = -1; }
+			if (gs->frameNum > Core::Rate::Steps(TEST_WAIT_S)) { LOG("[PL19] 19-060 minimap track FAIL (no unit)"); testStep = -1; }
 			return;
 		}
 		if (testStep == 0) { U::Select(L, {team.front()}); tracked = -1; testStep = 1; return; }   // the selection lands a frame later
-		if (testStep == 1 && M::Selection().empty() && ++testWait < 90) return;   // DESIGN: frames to wait for the selection
+		if (testStep == 1 && M::Selection().empty() && ++testWait < 90) return;   // DESIGN: drawn frames to wait for the selection
 		testStep = -1;
 		tracked = team.front();   // the selection API does not land in this test run: follow the unit directly
 		Follow();
@@ -273,7 +274,7 @@ private:
 		SupComMiniMapZoom::Set(size.x * 0.5f, size.z * 0.5f, 1.0f);
 		LOG("[PL19] 19-060 minimap track %s (sel %d tracked %d zoom %.2f cx %.0f cz %.0f unit %d,%.0f,%.0f)", ok ? "ok" : "FAIL", (int)M::Selection().size(), tracked, zoom, cx, cz, (int)unit.valid, unit.x, unit.z);
 	}
-	static constexpr int TEST_WAIT = 900;  // DESIGN: frames to wait for a unit
+	static constexpr float TEST_WAIT_S = 30.0f;  // KT1 lint: allow frame-literal DESIGN: seconds to wait for a unit
 	int tracked = -1, testStep = 0, testWait = 0;
 
 	// R5; arguments: x, z of the live alerts. Coordinates: 0..1 across the map

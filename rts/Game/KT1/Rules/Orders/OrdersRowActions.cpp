@@ -15,6 +15,7 @@
 
 #include "OrdersInternal.h"
 #include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
+#include "Game/KT1/Core/Orders/FerryEdit.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Core/Orders/OrdersSave.h"
@@ -101,23 +102,6 @@ void Countdown(int unit, CO::State& state, Slot slot, CO::Step at) {
 	}
 }
 
-// the marker of a new route, or null at the team's unit limit
-CUnit* MakeMarker(const float3& pos, int team) {
-	const UnitDef* def = unitDefHandler->GetUnitDefByName(FERRY_MARKER);
-	if (def == nullptr || !unitHandler.CanBuildUnit(def, team) || !Check::MayWrite()) return nullptr;
-	UnitLoadParams params;
-	params.unitDef = def;
-	params.builder = nullptr;
-	params.pos = pos;
-	params.speed = ZeroVector;
-	params.unitID = -1;
-	params.teamID = team;
-	params.facing = 0;   // DESIGN: south
-	params.beingBuilt = false;
-	params.flattenGround = true;
-	return unitLoader->LoadUnit(params);   // KT1 lint: allow direct-write MayWrite is asked above
-}
-
 bool LaterAboard(const std::vector<CO::UnitId>& order, int transport, int cargo) {
 	const auto at = std::find(order.begin(), order.end(), cargo);
 	if (at == order.end()) return false;
@@ -199,6 +183,48 @@ void CancelSelfDestruct(int unit) {
 	if (Tracked(unit, state, slot) && state->selfDestruct[slot] != CO::NO_STEP) Countdown(unit, *state, slot, CO::NO_STEP);
 }
 
+// the marker of a new route, or null at the team's unit limit
+CUnit* MakeFerryMarker(const float3& pos, int team) {
+	const UnitDef* def = unitDefHandler->GetUnitDefByName(FERRY_MARKER);
+	if (def == nullptr || !unitHandler.CanBuildUnit(def, team) || !Check::MayWrite()) return nullptr;
+	UnitLoadParams params;
+	params.unitDef = def;
+	params.builder = nullptr;
+	params.pos = pos;
+	params.speed = ZeroVector;
+	params.unitID = -1;
+	params.teamID = team;
+	params.facing = 0;   // DESIGN: south
+	params.beingBuilt = false;
+	params.flattenGround = true;
+	return unitLoader->LoadUnit(params);   // KT1 lint: allow direct-write MayWrite is asked above
+}
+
+void PublishFerry(int marker, int transport) {
+	const CO::State* state = State();
+	CUnit* m = unitHandler.GetUnit(marker);
+	if (state == nullptr || m == nullptr || !Check::MayWrite()) return;
+	const CO::UnitId first = CO::FirstFerry(*state, marker);
+	if (first == CO::NO_UNIT) return;
+	const CO::FerryRoute& r = state->ferry[state->SlotOf(first)];
+	constexpr int ALLIED = LuaRulesParams::RULESPARAMLOS_ALLIED;
+	if (transport >= 0) SetParam(*m, "ferry_transport", static_cast<float>(transport), ALLIED);
+	// MO11: where the beacon's order is; the beacon goes there between two legs
+	const auto move = std::ranges::find(state->ferryMoves, marker, &CO::FerryMove::marker);
+	SetParam(*m, "ferry_bx", move != state->ferryMoves.end() ? move->x : m->pos.x, ALLIED);
+	SetParam(*m, "ferry_bz", move != state->ferryMoves.end() ? move->z : m->pos.z, ALLIED);
+	SetParam(*m, "ferry_single", r.single ? 1.0f : 0.0f, ALLIED);   // the beacon is its only point: ferry_ex, ferry_ez are its place
+	SetParam(*m, "ferry_ex", r.ex, ALLIED);
+	SetParam(*m, "ferry_ez", r.ez, ALLIED);
+	const size_t n = r.via.size() / CO::FERRY_POINT;
+	SetParam(*m, "ferry_n", static_cast<float>(n), ALLIED);
+	for (size_t i = 0; i < n; ++i) {
+		const std::string at = "ferry_" + std::to_string(i + 1);
+		SetParam(*m, (at + "_x").c_str(), r.via[i * CO::FERRY_POINT], ALLIED);
+		SetParam(*m, (at + "_z").c_str(), r.via[i * CO::FERRY_POINT + POINT_Z], ALLIED);
+	}
+}
+
 void SetFerryRoute(int transport, std::span<const float> params, int team, int) {
 	CO::State* state = nullptr;
 	Slot slot{};
@@ -209,7 +235,7 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	const bool editing = marker != nullptr && !marker->isDead && marker->team == team;
 	if (!editing) {
 		EndFerry(transport);
-		marker = MakeMarker(start, team);
+		marker = MakeFerryMarker(start, team);
 	}
 	if (marker == nullptr) return;
 	state->ferry[slot].active = true;
@@ -219,11 +245,7 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	// UI-153 v6 R6: the order is carried out here, so the engine reports no UnitCommand
 	DisplayEvents::Send(CO::OrderAck{transport, CO::CUSTOM_FERRY, params[0], params[1], params[POINT_Z], team});
 	if (!Check::MayWrite()) return;
-	// the route for the order lines (hud_orderribbons.lua); drawing only
-	constexpr int ALLIED = LuaRulesParams::RULESPARAMLOS_ALLIED;
-	SetParam(*marker, "ferry_transport", static_cast<float>(transport), ALLIED);
-	SetParam(*marker, "ferry_ex", params[END_X], ALLIED);
-	SetParam(*marker, "ferry_ez", params[END_Z], ALLIED);
+	PublishFerry(marker->id, transport);
 	if (editing) {   // the boarding queue stays as it is; a trip under way goes on, by way of the old end
 		if (state->ferry[slot].onTrip) ExtendFerryTrip(transport);
 		return;
@@ -250,19 +272,12 @@ bool JoinFerry(int transport, int marker) {
 	return true;
 }
 
-void EndFerry(int transport) {
+void EndFerryHelpers(int transport) {
 	CO::State* state = State();
 	if (state == nullptr) return;
-	const Slot slot = state->SlotOf(transport);
-	state->ferryUnits.Erase(transport);
-	if (slot == Core::DenseIndex::NONE || !state->ferry[slot].active) return;
-	CUnit* marker = unitHandler.GetUnit(state->ferry[slot].marker);
-	const CO::UnitId markerId = state->ferry[slot].marker;
-	const std::vector<CO::UnitId> helpers = CO::HelpersEnded(*state, transport);
-	state->ferry[slot] = CO::FerryRoute{};
 	// MO11 (PARITY:faf-re unit/CUnitCommand.cpp:1539-1541, CUnitFerryTask.cpp:963-969): the beacon goes with the first transport's order,
 	// and a helper ends with the beacon. It flies the leg it is on to its end and keeps what it carries
-	for (const CO::UnitId t : helpers) {
+	for (const CO::UnitId t : CO::HelpersEnded(*state, transport)) {
 		CO::FerryRoute& route = state->ferry[state->SlotOf(t)];
 		const bool onTrip = route.onTrip;
 		route = CO::FerryRoute{};
@@ -277,6 +292,18 @@ void EndFerry(int transport) {
 		Give(t, CMD_MOVE, leg, 0);
 		state->givingFerryOrder = false;
 	}
+}
+
+void EndFerry(int transport) {
+	CO::State* state = State();
+	if (state == nullptr) return;
+	const Slot slot = state->SlotOf(transport);
+	state->ferryUnits.Erase(transport);
+	if (slot == Core::DenseIndex::NONE || !state->ferry[slot].active) return;
+	CUnit* marker = unitHandler.GetUnit(state->ferry[slot].marker);
+	const CO::UnitId markerId = state->ferry[slot].marker;
+	EndFerryHelpers(transport);
+	state->ferry[slot] = CO::FerryRoute{};
 	// port 11-079: when a helper leaves, the beacon stays
 	const CO::UnitId remaining = CO::FirstFerry(*state, markerId);
 	if (remaining != CO::NO_UNIT) {

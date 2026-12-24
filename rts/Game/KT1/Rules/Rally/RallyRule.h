@@ -16,6 +16,12 @@
 
 namespace KT1 {
 
+// while it lives, the orders given are Rally's own, to a unit it sends off (PickupApi::ExitOrders)
+struct SendingOff {
+	SendingOff();
+	~SendingOff();
+};
+
 class Rally : public Rule {
 public:
 	using Kept = Core::Rally::KeptOrder;
@@ -32,6 +38,10 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Rally* Find();   // the running rule, else nullptr
 	static bool Factory(const CUnit& u);
+	static bool Mobile(const CUnit& u);   // SP5a: a mobile factory: its own moves drive it, CUSTOM_FACTORY_RALLY moves its rally
+	static bool HasRally(const CUnit& u) { return Factory(u) || Mobile(u); }
+	bool AllowMobile(const CUnit& u, bool patrol, const std::vector<float>& params, bool shift);
+	bool GiveRally(CUnit& u, int32_t fac, bool queued);
 	static Core::Rally::Kind KindOf(int32_t cmd);
 
 	bool Allow(int32_t fac, int32_t cmd, const std::vector<float>& params, bool shift, bool fromLua);   // false: kept as rally
@@ -41,6 +51,7 @@ public:
 	void MovePoint(int32_t fac, int32_t i, float x, float y, float z);   // audit-waypoint-editing W2: a dragged rally node
 	void RemovePoint(int32_t fac, int32_t i);                             // W3: a rally node dropped off the map
 	void FromFactory(int32_t unit, int32_t fac);
+	void GiveKept(CUnit& u, const std::vector<Kept>& orders);
 	void Frame(int32_t f);
 	void Destroyed(int32_t unit);
 	void Given(int32_t unit);

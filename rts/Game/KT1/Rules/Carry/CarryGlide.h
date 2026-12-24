@@ -12,4 +12,9 @@ namespace KT1::CarryGlide {
 void At(int32_t unit, float3& attach);
 }
 
+namespace KT1::CarryPads {
+// a killed aircraft on a pad, or flying down to a pad or a deck, is let go of and is in the air; false: it was on none
+bool LetGo(int32_t unit);
+}
+
 #endif

@@ -23,7 +23,8 @@
 
 CONFIG(bool, Sound).defaultValue(true).description("Enables (OpenAL) or disables sound.");
 
-CONFIG(bool, UseEFX     ).defaultValue( true).safemodeValue(false);
+// KT1 hook: SoundManager: world sounds without reverb, low-pass or air absorption, as the original (rr-049)
+CONFIG(bool, UseEFX     ).defaultValue(false).safemodeValue(false);
 CONFIG(bool, UseSDLAudio).defaultValue( true).safemodeValue(false).headlessValue(0).description("If enabled, OpenAL-soft only renders audio into a SDL buffer and playback is done by the SDL audio layer, i.e. SDL handles the hardware");
 
 // defined here so spring-headless contains them, too (default & headless should contain the same set of configtags!)
@@ -37,7 +38,7 @@ CONFIG(int, snd_volunitreply).defaultValue(100).minimumValue(0).maximumValue(200
 CONFIG(int, snd_volbattle).defaultValue(100).minimumValue(0).maximumValue(200).description("Volume for \"battle\" sound channel.");
 CONFIG(int, snd_volui).defaultValue(100).minimumValue(0).maximumValue(200).description("Volume for \"ui\" sound channel.");
 CONFIG(int, snd_volmusic).defaultValue(100).minimumValue(0).maximumValue(200).description("Volume for \"music\" sound channel.");
-CONFIG(float, snd_airAbsorption).defaultValue(0.1f);
+CONFIG(float, snd_airAbsorption).defaultValue(0.0f);
 
 CONFIG(std::string, snd_device).defaultValue("").description("Sets the used output device. See \"Available Devices\" section in infolog.txt.");
 

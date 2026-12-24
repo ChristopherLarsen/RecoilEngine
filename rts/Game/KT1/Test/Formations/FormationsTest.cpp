@@ -622,36 +622,74 @@ KT1_CASE("FRM-QUEUED-PLAIN-ORDER", "a plain order queued behind a formation move
 }
 
 KT1_CASE("FRM-CORE-RINGS", "FRM-005 v1 R3 on SF-FRM-5 (cases A, B): ring 1 holds 4 at 2, ring 2 4 at 4; 5 units squeeze into ring 1") {
-	// P = { 1, 4, 1.5, 1 }, footprint 1: step 2. 8 units: 8 < 1.5 * 4 no -> take 4 (0, 90, 180, 270 at 2); 4 < 1.5 * 8 -> take 4 at 4
+	// P = { 1, 4, 1.5, 1 }, footprint 1: step 2. 8 units: 8 < 1.5 * 4 no -> take 4 (90, 180, 270, 360 at 2); 4 < 1.5 * 8 -> take 4 at 4
 	const GuardValues P{1, 4, static_cast<Num>(1.5), 1};
 	std::vector<RingPlace> out;
 	const std::vector<Num> eight(8, 1), five(5, 1);
 	Places(eight, P, out);
 	KT1_CHECK_EQ(out.size(), size_t(8));
-	KT1_CHECK((out[0] == RingPlace{1, 2, 0}) && (out[3] == RingPlace{1, 2, 270}) && (out[4] == RingPlace{2, 4, 0}) && (out[7] == RingPlace{2, 4, 270}));
+	KT1_CHECK((out[0] == RingPlace{1, 2, 90}) && (out[3] == RingPlace{1, 2, 360}) && (out[4] == RingPlace{2, 4, 90}) && (out[7] == RingPlace{2, 4, 360}));
 	Places(five, P, out);   // 5 < 6: all five, 72 degrees apart
-	KT1_CHECK(out.size() == 5 && (out[1] == RingPlace{1, 2, 72}) && (out[4] == RingPlace{1, 2, 288}));
+	KT1_CHECK(out.size() == 5 && (out[0] == RingPlace{1, 2, 72}) && (out[4] == RingPlace{1, 2, 360}));
 	Places(std::vector<Num>(1, 1), P, out);
-	KT1_CHECK(out.empty() && !RingsWanted(1) && RingsWanted(2));
+	KT1_CHECK(out.size() == 1 && (out[0] == RingPlace{1, 2, 360}));   // IN2: a lone guard has one too
 	// base footprint: {1,1,2,2,2,3}: share 2, 1 has 2 -> 1; {3,3,3,1}: share 2, 1 has 1, 3 has 3 -> 3
 	KT1_CHECK_EQ(BaseFootprint(std::vector<Num>{1, 1, 2, 2, 2, 3}), static_cast<Num>(1));
 	KT1_CHECK_EQ(BaseFootprint(std::vector<Num>{3, 3, 3, 1}), static_cast<Num>(3));
 }
 
-KT1_CASE("FRM-CORE-RINGPICK", "frm_guard_rings.lua: in id order each unit takes the nearest free place, the first on a tie") {
-	// places at (16,0), (0,16), (-16,0), (0,-16) around (0,0) (distance 2 * 8). Unit 1 at (-20,0): place 2. Unit 2 at (-20,1):
-	// (0,16) 400 + 225 = 625 beats (0,-16) 689 and (16,0) 1297: place 1. Unit 3 at (0,0): 256 to both left, first: place 0.
-	// Unit 4: place 3. Unit 5: none.
-	const std::vector<RingPlace> places = {{1, 2, 0}, {1, 2, 90}, {1, 2, 180}, {1, 2, 270}};
-	const std::vector<Num> c = {1, 0, -1, 0}, s = {0, 1, 0, -1};
-	const std::vector<GuardUnit> units = {{1, -20, 0}, {2, -20, 1}, {3, 0, 0}, {4, 5, 5}, {5, 0, 0}};
-	std::vector<GuardPlace> out;
-	ChoosePlaces(places, c, s, 0, 0, units, 8, out);
-	KT1_CHECK(out[0].place == 2 && out[0].dx == -16 && out[0].dz == 0);
-	KT1_CHECK(out[1].place == 1 && out[1].dz == 16);
-	KT1_CHECK(out[2].place == 0 && out[2].dx == 16);
-	KT1_CHECK(out[3].place == 3 && out[3].dz == -16);
-	KT1_CHECK(out[4].place == -1);
+static const GuardTrig TRIG{[](Num a) { return std::cos(a); }, [](Num a) { return std::sin(a); }};
+static const GuardValues GUARD_FIXTURE{1, 4, static_cast<Num>(1.5), 1};   // SF-FRM-5
+static bool Close(Num a, Num b) { return std::fabs(a - b) < static_cast<Num>(0.05); }
+static const GuardSlot* SlotOfGuard(const std::vector<GuardSlot>& slots, UnitId unit) {
+	for (const GuardSlot& s: slots) if (s.unit == unit) return &s;
+	return nullptr;
+}
+
+KT1_CASE("FRM-GUARD-ASSIGN", "IN2: guards are placed by slot order, not unit order, by their own shape, and each takes a slot of its kind") {
+	// four slots at 16: right, ahead, left, behind; filled from the rear: behind, left, right, ahead. Guard 1 is by the rear slot, but 2 is nearer
+	const GuardedNow at{1000, 500, 0};
+	const auto units = [](Num x, Num z) {
+		return std::vector<GuardUnit>{{1, x + 4, z - 16, 1}, {2, x, z - 16, 1}, {3, x - 4, z + 16, 1}, {4, x, z + 16, 1}};
+	};
+	for (const Num off: {0, 700}) {   // where the guards stand as a group does not matter, only their shape
+		const std::vector<GuardSlot> s = LayGuards(units(1000 + off, 500), at, 8, GUARD_FIXTURE, TRIG);
+		KT1_CHECK_EQ(s.size(), size_t(4));
+		KT1_CHECK(Close(SlotOfGuard(s, 2)->x, 1000) && Close(SlotOfGuard(s, 2)->z, 484));
+		KT1_CHECK(Close(SlotOfGuard(s, 3)->x, 984) && Close(SlotOfGuard(s, 3)->z, 500));
+		KT1_CHECK(Close(SlotOfGuard(s, 1)->x, 1016) && Close(SlotOfGuard(s, 1)->z, 500));
+		KT1_CHECK(Close(SlotOfGuard(s, 4)->x, 1000) && Close(SlotOfGuard(s, 4)->z, 516));
+	}
+	// a lone guard: its slot is the guarded unit's own place
+	const std::vector<GuardSlot> one = LayGuards(std::vector<GuardUnit>{{7, 900, 900, 1}}, at, 8, GUARD_FIXTURE, TRIG);
+	KT1_CHECK(one.size() == 1 && Close(one[0].x, 1000) && Close(one[0].z, 500));
+	KT1_CHECK(LayGuards({}, at, 8, GUARD_FIXTURE, TRIG).empty());
+}
+
+KT1_CASE("FRM-GUARD-TURN", "IN2: the slots follow the guarded unit and turn with it, the far ones slower; a place moves a tenth of its way an update") {
+	constexpr Num QUARTER = static_cast<Num>(1.5707963);
+	std::vector<GuardUnit> units;
+	for (UnitId id = 1; id <= 8; ++id) units.push_back({id, static_cast<Num>(id), 0, 1});
+	const GuardedNow at{0, 0, 0};
+	std::vector<GuardSlot> s = LayGuards(units, at, 8, GUARD_FIXTURE, TRIG);   // four at 2 map units, four at 4
+	KT1_CHECK_EQ(s.size(), size_t(8));
+	std::vector<GuardSlot> still = s;
+	MoveGuards(still, {80, 0, 0}, 0, 8, TRIG);
+	for (size_t i = 0; i < s.size(); ++i) KT1_CHECK(Close(still[i].x, s[i].x + 8) && Close(still[i].z, s[i].z) && still[i].turn == 0);
+	MoveGuards(s, {0, 0, QUARTER}, 0, 8, TRIG);
+	for (const GuardSlot& g: s) {
+		const bool outer = g.across * g.across + g.behind * g.behind > 9;
+		// near 6% and far 1% of the turn left: 0.01 at the farthest, 0.035 at half that
+		KT1_CHECK(std::fabs(g.turn - QUARTER * static_cast<Num>(outer ? 0.01 : 0.035)) < static_cast<Num>(0.001));
+	}
+	for (int i = 0; i < 1500; ++i) MoveGuards(s, {0, 0, QUARTER}, 0, 8, TRIG);
+	for (const GuardSlot& g: s) {   // the unit faces +x now: what was ahead of it is at +x
+		KT1_CHECK(Close(g.x, -g.behind * 8) && Close(g.z, -g.across * 8));
+	}
+	// the short way round
+	std::vector<GuardSlot> back = LayGuards(units, {0, 0, 3}, 8, GUARD_FIXTURE, TRIG);
+	MoveGuards(back, {0, 0, -3}, 3, 8, TRIG);
+	KT1_CHECK(back[0].turn > 0 && back[0].turn < static_cast<Num>(0.02));
 }
 
 KT1_CASE("FRM-AIR-FP", "FRM-001 v10: bomber 4.16, gunship 3.12, other air 2.08, capped by tech (T1 2.08, T2 3.12, T3 4.16)") {
@@ -749,6 +787,15 @@ KT1_CASE("FRM-TYPE-GROWTH-AIR", "FRM-001 v10 growth (Compact): front row first, 
 	}
 }
 
+// the slot is one of the places with these indices
+static bool OnPlaces(const GuardSlot& g, const std::vector<RingPlace>& places, const std::vector<int32_t>& at) {
+	return std::any_of(at.begin(), at.end(), [&](int32_t i) {
+		const RingPlace& p = places[static_cast<size_t>(i)];
+		const Num a = p.angle * static_cast<Num>(3.14159265358979 / 180);
+		return Close(g.across, p.distance * std::sin(a)) && Close(g.behind, p.distance * std::cos(a));
+	});
+}
+
 KT1_CASE("FRM-TYPE-GUARD", "FRM-005 v1 R4 guard rings: the first ring always takes shields, stepped two apart; shield units take exactly those places") {
 	// ring_places 6, squeeze 1.17: 12 places, ring 1 indices 0-5, ring 2 (squeezed) 6-11. Ring 1 always qualifies for
 	// half (DS-000154): min(3, 3) = 3, stepped every 6/3 = 2 places from index 1: 1, 3, 5; none is left for ring 2.
@@ -763,17 +810,11 @@ KT1_CASE("FRM-TYPE-GUARD", "FRM-005 v1 R4 guard rings: the first ring always tak
 	for (size_t i = 1; i < designated.size(); ++i)
 		if (places[static_cast<size_t>(designated[i])].ring == places[static_cast<size_t>(designated[i - 1])].ring)
 			KT1_CHECK(designated[i] - designated[i - 1] >= 2);
-	const std::vector<Num> c(12, 1), sn(12, 0);   // every place at (distance * mu, 0): ring 1 nearer than ring 2
 	std::vector<GuardUnit> units;
-	for (UnitId id = 1; id <= 12; ++id) units.push_back({id, 0, 0, id >= 10});
-	std::vector<GuardPlace> out;
-	ChoosePlaces(places, c, sn, 0, 0, units, 8, out);
+	for (UnitId id = 1; id <= 12; ++id) units.push_back({id, static_cast<Num>(id), 0, 1, id >= 10});
+	const std::vector<GuardSlot> out = LayGuards(units, {}, 8, G, TRIG);
 	KT1_CHECK_EQ(out.size(), size_t(12));
-	for (const GuardPlace& g: out) {
-		const bool designatedPlace = std::find(designated.begin(), designated.end(), g.place) != designated.end();
-		if (g.unit >= 10) KT1_CHECK(designatedPlace);
-		else KT1_CHECK(!designatedPlace);
-	}
+	for (const GuardSlot& g: out) KT1_CHECK((g.unit >= 10) == OnPlaces(g, places, designated));
 }
 
 KT1_CASE("FRM-DS154-SHIELDS-INNER", "DS-000154: 15 guards with 2 shields on the default rings put both shields on the inner ring") {
@@ -1237,14 +1278,14 @@ KT1_CASE("FRM-LANE-LEAD", "FRM-A2: a follower leaves for its target only once th
 KT1_CASE("FRM-LANE-RESUME", "03-036/041: all travellers can leave and resume, an uncapped click stays uncapped") {
 	HoldRecord m;
 	m.x = 100;
-	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8, 30) == LaneStep::Out);
 	m.slowest = 30;
 	m.capped = true;
-	KT1_CHECK(LaneStepOf(m, true, 0, 0, 1, 0, 8) == LaneStep::Leave);
+	KT1_CHECK(LaneStepOf(m, true, 0, 0, 1, 0, 8, 30) == LaneStep::Leave);
 	m.capped = false;
-	KT1_CHECK(LaneStepOf(m, false, 0, 0, 0, 0, 8) == LaneStep::Out);
-	KT1_CHECK(LaneStepOf(m, false, 100, 0, 1, 0, 8) == LaneStep::Out);
-	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8) == LaneStep::Rejoin);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 0, 0, 8, 30) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 100, 0, 1, 0, 8, 30) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8, 30) == LaneStep::Rejoin);
 }
 
 KT1_CASE("FRM-REPLAN-CENTRE", "03-047: slots paired again around the live centre; units the route swapped across trade slots, a second pass changes nothing") {
@@ -1299,12 +1340,10 @@ KT1_CASE("FRM-GUARD-CONFIG", "03-045: custom shield shares are used when assigni
 	values.shieldHalfShare = 0;
 	std::vector<RingPlace> places;
 	Places(std::vector<Num>(12, 1), values, places);
-	const std::vector<Num> c(12, 1), sn(12, 0);
 	std::vector<GuardUnit> units;
-	for (UnitId id = 1; id <= 12; ++id) units.push_back({id, 0, 0, id == 1});
-	std::vector<GuardPlace> out;
-	ChoosePlaces(places, c, sn, 0, 0, units, 8, out, values);
-	KT1_CHECK(out.size() == 12 && out[0].place == 5);
+	for (UnitId id = 1; id <= 12; ++id) units.push_back({id, static_cast<Num>(id), 0, 1, id == 1});
+	const std::vector<GuardSlot> out = LayGuards(units, {}, 8, values, TRIG);
+	KT1_CHECK(out.size() == 12 && OnPlaces(*SlotOfGuard(out, 1), places, {5}));
 }
 
 KT1_CASE("FRM-CAT-AA-SHIELD", "03-049: anti-air from the weapons (every one air-only), shields from the def; each its own category") {

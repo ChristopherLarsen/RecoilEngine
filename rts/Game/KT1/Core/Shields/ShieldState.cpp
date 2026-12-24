@@ -187,6 +187,38 @@ bool Inside(const ShieldState& state, int32_t unit, float x, float y, float z, S
 	return Centre(state, *s, world, c) && Dist3(c, x, y, z) < state.defs[s->def].radius;
 }
 
+int32_t CrashCrossing(const ShieldState& state, int32_t unit, const float (&prev)[3], const float (&pos)[3], ShieldWorld& world,
+	float (&surface)[3], float (&normal)[3]) {
+	float dir[3];
+	for (int i = 0; i < 3; ++i) dir[i] = pos[i] - prev[i];
+	const float a = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+	if (!(a > 0)) return NONE;
+	int32_t best = NONE;
+	float bestT = 2.0f;
+	for (const Shield& s : state.shields) {
+		const ShieldDef& d = state.defs[s.def];
+		if (s.unit == unit || !s.up || d.kind != Kind::Bubble || !(d.radius > 0)) continue;
+		float c[3];
+		if (!Centre(state, s, world, c)) continue;
+		float f[3];
+		for (int i = 0; i < 3; ++i) f[i] = prev[i] - c[i];
+		const float cc = f[0] * f[0] + f[1] * f[1] + f[2] * f[2] - d.radius * d.radius;
+		const float b = 2.0f * (f[0] * dir[0] + f[1] * dir[1] + f[2] * dir[2]);
+		const float disc = b * b - 4.0f * a * cc;
+		if (disc < 0) continue;
+		// where |prev + t dir - centre| = radius: the way in, or for a step that starts inside the way out
+		const float t = (-b + (cc > 0 ? -1.0f : 1.0f) * std::sqrt(disc)) / (2.0f * a);
+		if (!(t >= 0 && t <= 1) || t >= bestT) continue;
+		best = s.unit;
+		bestT = t;
+		for (int i = 0; i < 3; ++i) {
+			surface[i] = prev[i] + t * dir[i];
+			normal[i] = (surface[i] - c[i]) / d.radius;
+		}
+	}
+	return best;
+}
+
 // GG.Shields.Overlap
 bool Overlap(const ShieldState& state, int32_t a, int32_t b, ShieldWorld& world) {
 	const Shield* sa = state.Find(a);

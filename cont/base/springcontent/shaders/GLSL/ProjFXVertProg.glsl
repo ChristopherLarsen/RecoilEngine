@@ -20,6 +20,7 @@ out float gl_ClipDistance[1];
 uniform vec2 fogParams;
 uniform vec3 camPos;
 uniform vec4 clipPlane = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float surfacePull = 0.0; // KT1: elmos nearer to the eye for the depth test alone
 
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
@@ -62,4 +63,10 @@ void main() {
 	vsPos = gl_ModelViewMatrix * vec4(pos, 1.0);
 	gl_Position = gl_ProjectionMatrix * vsPos;
 	screenUV = SNORM2NORM(gl_Position.xy / gl_Position.w);
+
+	// KT1: a hit lies on the surface it struck: tested where it is, that surface cuts it in half. Place and size stay
+	if (surfacePull > 0.0 && vsPos.z < -2.0 * surfacePull) {
+		vec4 nearer = gl_ProjectionMatrix * vec4(vsPos.xy, vsPos.z + surfacePull, 1.0);
+		gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+	}
 }

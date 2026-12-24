@@ -7,6 +7,8 @@
 #include <cmath>
 #include <vector>
 
+#include "Game/KT1/Core/Common/PerStep.h"
+
 namespace KT1::Core::Formations {
 
 namespace {
@@ -17,7 +19,7 @@ constexpr Num PLACE_DEPTH = 2;                           // DESIGN (FRM-001-H, J
 constexpr Num FAR = 20;                                  // DESIGN (FRM-001 v8 R14): "far" as case O and the pack's waiting_share note give it (over 20 behind); no threshold measured
 constexpr Num TRAIL = 6;                                 // DESIGN (FRM-001 v10 R16): a faster member over this many map units behind trails the front
 constexpr Num ON_SLOT_MU = 1;                            // DESIGN (2026-11-12, ON_SLOT 1.0 * MU)
-constexpr Num STOPPED_SQ = static_cast<Num>(1e-4);       // DESIGN (frm_formations.lua `vx * vx + vz * vz < 1e-4`)
+constexpr Num STOPPED_SQ = static_cast<Num>(1e-4);       // DESIGN (frm_formations.lua `vx * vx + vz * vz < 1e-4`), elmos a step of 30 a second
 constexpr int32_t MAX_RETRIES = 10;                      // DESIGN (frm_formations.lua `< 10`)
 constexpr Num WAYPOINT_MU = 4;                           // DESIGN (frm_formations.lua `off <= 4 * MU`)
 constexpr Num BACK_MU = 3;                               // DESIGN (frm_formations.lua `3 * MU` in front or behind)
@@ -152,7 +154,7 @@ Num OffSlot(const HoldRecord& m, Num ux, Num uz) {
 
 bool OnSlot(Num off, Num mu) { return !(off > ON_SLOT_MU * mu); }
 
-bool Stopped(Num vx, Num vz) { return vx * vx + vz * vz < STOPPED_SQ; }
+bool Stopped(Num vx, Num vz, int32_t fps) { return vx * vx + vz * vz < PerStep::SpeedSq(STOPPED_SQ, fps); }
 
 RestStep AtRest(const HoldRecord& m, bool none, bool stopped, Num off, Num mu, bool hasQueue, bool firstIsOwn) {
 	if (none && stopped && !OnSlot(off, mu) && m.retries < MAX_RETRIES) return RestStep::Retry;
@@ -203,8 +205,8 @@ LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMo
 	return offSlotMoving ? LaneStep::Rejoin : LaneStep::Out;
 }
 
-LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu) {
-	const bool resume = !m.capped && m.slowest > 0 && !Stopped(vx, vz) && !OnSlot(OffSlot(m, x, z), mu);
+LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu, int32_t fps) {
+	const bool resume = !m.capped && m.slowest > 0 && !Stopped(vx, vz, fps) && !OnSlot(OffSlot(m, x, z), mu);
 	return LaneStepOf(m.capped, m.capPending, attacking, resume);
 }
 

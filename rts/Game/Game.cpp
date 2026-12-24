@@ -7,17 +7,20 @@
 #include "Game.h"
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle/peace music
 #include "Game/KT1/Host/Patrol.h"
+#include "Game/KT1/Core/Common/DisplayBeat.h" // KT1 SIM-10HZ-PLAN
 #include "Game/KT1/Core/Move/SpeedChoices.h" // KT1 hook: match-wide path choices
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
+#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #include "Game/KT1/Host/LuaGate.h"
 #include "Game/KT1/Host/LuaGuard.h"
 #include "Game/KT1/Host/LuaRun.h"
 #include "Game/KT1/Host/MockPlayers.h" // KT1 hook: multiplayer stress harness
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
+#include "Game/KT1/Core/DrawHost/StepClock.h" // KT1 hook: drawing between steps
 #include "Game/KT1/Core/MatchObservers/Observers.h" // KT1 hook: who hears a chat line
 #include "SupComLocalView.h"
 #include "Game/KT1/UI/Front/FrontLoading.h"
@@ -178,7 +181,9 @@ CONFIG(int, ShowPlayerInfo).defaultValue(1).headlessValue(0);
 CONFIG(float, GuiOpacity).defaultValue(0.8f).minimumValue(0.0f).maximumValue(1.0f).description("Sets the opacity of the built-in Spring UI. Generally has no effect on LuaUI widgets. Can be set in-game using shift+, to decrease and shift+. to increase.");
 CONFIG(std::string, InputTextGeo).defaultValue("");
 
-CONFIG(int, StepBlend).defaultValue(0).headlessValue(0).minimumValue(0).maximumValue(1).description("KT1: 1 = blend between steps by the measured wall interval between steps, clamped to [0, 1] and never backwards between steps; 0 = engine default");
+// KT1 StepBlend: 0 counts the steps of the last second, one step of error being 3% at 30 steps a second and 10% at 10; so another rate draws by the clock
+CONFIG(int, StepBlend).defaultValue((GAME_SPEED == 30) ? 0 : 2).headlessValue(0).minimumValue(0).maximumValue(2).description("KT1: 2 = blend between steps by a clock at the game's speed, held within the last step as the original does, the default when the sim does not run 30 steps a second; 1 = by the measured wall interval between steps, clamped to [0, 1] and never backwards between steps; 0 = engine default");
+static KT1::Core::DrawHost::StepClock kt1StepClock; // StepBlend 2
 
 // KT1 StepBlend 1 (NEW-ENGINE-PLAN Phase 2 item 4): the blend follows a slipping clock.
 // stepIntervalEmaMs is the recent wall time per step, measured per drawn frame from the steps that arrived in it.
@@ -1277,7 +1282,7 @@ bool CGame::Update()
 		if (clientNet->NeedsReconnect())
 			clientNet->AttemptReconnect(SpringVersion::GetSync(), Platform::GetPlatformStr());
 
-		if (clientNet->CheckTimeout(0, gs->PreSimFrame()))
+		if (KT1::HostLeaves::Client::LineLost()) // KT1 hook: HostLeaves (was: clientNet->CheckTimeout(0, gs->PreSimFrame()))
 			GameEnd({}, true);
 	}
 
@@ -1362,8 +1367,19 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 	globalRendering->lastFrameStart = currentTime;
 	// Update the interpolation coefficient (globalRendering->timeOffset)
-	static const bool kt1StepBlend = (configHandler->GetInt("StepBlend") == 1);
-	if (kt1StepBlend && !gs->paused && !gs->PreSimFrame() && !videoCapturing->AllowRecord()) {
+	static const int kt1StepBlend = configHandler->GetInt("StepBlend");
+	if (kt1StepBlend == 2 && !gs->PreSimFrame() && !videoCapturing->AllowRecord()) {
+		const float stepsPerSecond = GAME_SPEED * gs->speedFactor;
+		globalRendering->weightedSpeedFactor = 0.001f * stepsPerSecond;
+		globalRendering->lastTimeOffset = globalRendering->timeOffset;
+		globalRendering->timeOffset = kt1StepClock.Draw(gs->paused ? 0.0f : deltaDrawFrameTime.toMilliSecsf() * 0.001f, gs->frameNum - lastSimFrame, stepsPerSecond);
+
+		if (gs->paused) {
+			// as below: the pause does not count as a late step
+			lastSimFrameTime = currentTime;
+			lastFrameTime = currentTime;
+		}
+	} else if (kt1StepBlend == 1 && !gs->paused && !gs->PreSimFrame() && !videoCapturing->AllowRecord()) {
 		// Bursts after a hold put several steps in one drawn frame: the interval is shared among them.
 		if (newSimFrame) {
 			const int steps = std::max(1, gs->frameNum - lastSimFrame);
@@ -1501,7 +1517,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 	}
 
-	const bool forceUpdate = (unsyncedUpdateDeltaTime >= INV_GAME_SPEED);
+	const bool forceUpdate = (unsyncedUpdateDeltaTime >= KT1::Core::DISPLAY_BEAT_S); // KT1 SIM-10HZ-PLAN: was INV_GAME_SPEED
 
 	lastSimFrame = gs->frameNum;
 
@@ -2085,6 +2101,7 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 
 
 	KT1::LuaGuard::MatchEnd(); // KT1 hook: LuaGuard
+	KT1::HostLeaves::Client::Decided(); // KT1 hook: HostLeaves
 	KT1::MockPlayers::Ended(winningAllyTeams); // KT1 hook: multiplayer stress harness
 	gameOver = true;
 	eventHandler.GameOver(winningAllyTeams);

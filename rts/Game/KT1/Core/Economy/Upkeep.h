@@ -43,9 +43,6 @@ inline bool EnergyIntelOff(bool upkeepBlocks, bool energyUpkeep, bool depleted) 
 inline float FreeSensorScale(bool freeSensors, float scale) { return freeSensors ? 1.0f : scale; }
 
 // PARITY (URL0001_unit.bp:593, URL0301_unit.bp:505, UEL0301_unit.bp:543 ActiveIntel; the other command units FreeIntel): the
-// omni of a command unit or deputy is maintenance-free: paid abilities off or unpaid, or an empty store, leave it on
-inline bool OmniUpkeepOff(bool freeOmni, bool energyIntelOff) { return energyIntelOff && !freeOmni; }
-
 // PARITY (Unit.lua:4915 OnAttachedToTransport, DisableShield ends maintenance): a transport drops a bubble shield and its upkeep;
 // a shield that stays on when carried keeps paying. defEnergyUpkeep: the def's own, which on a shield unit is the shield's
 inline bool CarriedShieldUpkeepStops(bool carried, bool shieldOffWhenCarried, float defEnergyUpkeep)

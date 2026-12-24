@@ -58,7 +58,6 @@ struct Src {
 	bool trail = false; float tlx = 0, tlz = 0;
 	bool calm = false;
 	bool upOff = false; float scale = 1.0f;
-	bool freeOmni = false;                // of the def; not saved: every answer sets it before the pass reads it
 	float grow = 1.0f;                    // 12-066: share of the vision radius now reached
 	bool defDone = false;                 // 12-067: default switch state applied
 	Sens sens[NSENS];
@@ -88,6 +87,7 @@ struct Cfg {
 	float growMax = 1;                                   // IN8b: highest share (not saved: the rules are handed again after a load)
 	std::vector<uint8_t> grow, defOff, human;            // per def, per def, legacy Lua per ally team
 	std::vector<uint8_t> shoreSonar;                     // IN3: per def, its sonar goes off when it leaves the water (not saved, as grow)
+	std::vector<uint8_t> freeOmni;                       // per def, its omni stays on when the store is empty (not saved, as grow)
 	std::vector<uint8_t> humanTeam;                       // native controller of each owning team, rebuilt on load
 	bool HumanOwner(int team, int allyTeam) const {
 		const auto& flags = humanTeam.empty() ? human : humanTeam;

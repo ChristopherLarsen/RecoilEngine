@@ -45,7 +45,7 @@ using Num = F::Num;
 
 constexpr float MU = 8;                     // DESIGN: elmos a map unit
 constexpr float AIR_AT_POINT = 127;         // DESIGN: elmos; an aircraft's move ends this near its point (AirCAI)
-constexpr float AIR_AHEAD = 8;              // DESIGN: frames ahead that an aircraft's move looks (AirCAI)
+constexpr int32_t AIR_AHEAD = 8;            // DESIGN: steps of 30 a second ahead that an aircraft's move looks (AirCAI)
 constexpr float NO_DISTANCE = 1;            // DESIGN: elmos; nothing to look along
 
 F::Flat At(const CUnit& u) { return {u.pos.x, u.pos.z}; }
@@ -185,7 +185,8 @@ bool Formations::InPlace(const CUnit& u, const F::HoldRecord& m) const {
 	const F::Flat slot = {m.x, m.z};
 	if (F::Dist(At(u), slot) <= near) return true;
 	if (!info.fly) return false;
-	return F::Dist(At(u), slot) < AIR_AT_POINT || F::Dist({u.pos.x + u.speed.x * AIR_AHEAD, u.pos.z + u.speed.z * AIR_AHEAD}, slot) < AIR_AT_POINT;
+	const float ahead = static_cast<float>(Core::Rate::Of30(AIR_AHEAD));
+	return F::Dist(At(u), slot) < AIR_AT_POINT || F::Dist({u.pos.x + u.speed.x * ahead, u.pos.z + u.speed.z * ahead}, slot) < AIR_AT_POINT;
 }
 
 // R10: every member that is still in the formation, and does not fight, is in its place

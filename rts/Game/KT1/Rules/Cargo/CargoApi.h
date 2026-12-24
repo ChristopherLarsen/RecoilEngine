@@ -15,8 +15,11 @@ namespace KT1::Cargo {
 
 // once at game setup (reads gamedata/kt1/cargo.lua and the unit defs)
 void Init();
-// the candidates taken and left, the largest size class first, then the nearest (OR8a)
-void SelectLoad(int32_t transport, std::span<const int32_t> candidates, std::vector<int32_t>& taken, std::vector<int32_t>& left);
+// the candidates taken and left, the heaviest first, then the nearest (OR8a); `reserved`: these have their places before them
+void SelectLoad(int32_t transport, std::span<const int32_t> candidates, std::vector<int32_t>& taken, std::vector<int32_t>& left,
+	std::span<const int32_t> reserved = {});
+// MO10: the figure a pick-up sorts its riders by (gamedata/ord_load_mass; a unit it does not name: its mass)
+float LoadMass(int32_t unitDefId);
 bool Full(int32_t transport);
 // rules params cargo_refused_n and cargo_refused_f (allied); add: joins a note given within NOTE_JOIN steps. Not written
 // in check mode. GG.SpcCargo.notes (read only by the dev cases ord_ferry and dev_ferry_test) is the Lua side's alone.

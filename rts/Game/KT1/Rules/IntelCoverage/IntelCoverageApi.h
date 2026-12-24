@@ -6,6 +6,9 @@
 
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 #include "Game/KT1/Core/IntelCoverage/PointSight.h"
+#include "Game/KT1/Core/Targeting/FalseContact.h"
+
+class CUnit;
 
 namespace KT1::IntelCoverageApi {
 
@@ -23,6 +26,10 @@ const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; n
 bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses
 bool Cloaked(int unit, bool fallback);            // 12-005: actual cloak after upkeep and reactivation
 bool InCloakField(int unit);                     // 12-006: inside a live cloak field of its own army
+// IN2: the unit a gun judges its target by: the jammer of a false contact, else the unit itself (nullptr stays nullptr)
+const CUnit* BodyOf(const CUnit* unit);
+bool HoldsFalse(int allyTeam, const CUnit* target, bool mobile);   // a false contact that a gun of the army may keep (FalseContact.h)
+bool OrderHolds(const CUnit* target);   // may an ordered attack stay on it: false for a false contact whose jammer nobody finds
 
 } // namespace KT1::IntelCoverageApi
 

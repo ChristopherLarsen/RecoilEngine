@@ -5,6 +5,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Intel/IntelRecharge.h"
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
 
@@ -220,6 +221,7 @@ KT1_CASE("INTEL-GROWN", "a growing sight goes from 10 to 200 in 19 s while fed, 
 }
 
 KT1_CASE("INTEL-SHORE-SONAR", "a walker's sonar is off ashore, from its finish on, and works a second after it enters the water") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	using KT1::Core::Intel::UnitWait;
 	const auto hears = [](UnitWait& u, bool wet, int f) { return u.Step(KT1::Core::Intel::Kind::ShoreSonar, true, wet, f, 30); };
 	UnitWait born;

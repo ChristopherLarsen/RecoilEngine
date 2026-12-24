@@ -81,17 +81,19 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	KT1_CHECK_EQ(r.Get<Impact>().owner, 3);
 }
 
-KT1_RATE_CASE("FXEV-HIT-END", "the hit and blast effects are told what the shot struck and why it ended; the puff is not") {
+KT1_RATE_CASE("FXEV-HIT-END", "the hit and blast effects are told what the shot struck and why it ended; a shot that is struck raises no dust") {
 	Rig r;
 	FullWeapon(r);
 	r.Init();
 	OnExplosion(r.Env(7), {1, 3, {100.0f, 20.0f, 200.0f}, false, -1, {Struck::Shot, EndCause::Struck}});
-	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
-	KT1_CHECK(r.out.spawns[0].end.struck == Struck::Shot && r.out.spawns[0].end.cause == EndCause::Struck);
-	KT1_CHECK(r.out.spawns[1].end.struck == Struck::Nothing && r.out.spawns[1].end.cause == EndCause::Unknown);
-	KT1_CHECK(r.out.spawns[2].end.struck == Struck::Shot && r.out.spawns[2].end.cause == EndCause::Struck);
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK_EQ(r.out.spawns[0].effect, 10);
+	KT1_CHECK_EQ(r.out.spawns[1].effect, 12);
+	for (const auto& spawn : r.out.spawns)
+		KT1_CHECK(spawn.end.struck == Struck::Shot && spawn.end.cause == EndCause::Struck);
 	r.out.Clear();
 	OnExplosion(r.Env(8), {1, 3, {100.0f, 20.0f, 200.0f}});   // not told
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(3));
 	KT1_CHECK(r.out.spawns[0].end.struck == Struck::Nothing && r.out.spawns[0].end.cause == EndCause::Unknown);
 }
 
@@ -146,6 +148,28 @@ KT1_RATE_CASE("FXEV-GATE", "a gated mark needs land, no air burst, and its hash 
 	r.world.ground = 0.0f;
 	OnExplosion(r.Env(5), {2, -1, {900.0f, 1.0f, 100.0f}});    // not land
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+}
+
+KT1_RATE_CASE("FXEV-GATE-DUST", "only a shot that meets the ground raises dust; one that strikes a unit or building on land leaves its mark alone") {
+	const auto Hit = [](Struck struck, EndCause cause) {
+		Rig r;
+		r.AllRows();
+		r.defs.weapons.resize(8);
+		GatedScorch& g = r.defs.weapons[2].gated;
+		g.on = g.leaves = true;
+		g.gate = 2.0f;                                   // always open
+		g.size = g.life = 1.0f;
+		g.radius = 40.0f;
+		g.puff = Ref(11);
+		r.Init();
+		ExplosionIn in = {2, -1, {100.0f, 20.0f, 100.0f}};
+		in.end = {struck, cause};
+		OnExplosion(r.Env(1), in);
+		return std::pair<size_t, int>(r.out.spawns.size(), r.Count<Scorch>());
+	};
+	KT1_CHECK((Hit(Struck::Nothing, EndCause::Surface) == std::pair<size_t, int>(1, 1)));
+	KT1_CHECK((Hit(Struck::GroundUnit, EndCause::Struck) == std::pair<size_t, int>(0, 1)));   // film L21721: a tank under fire stood in a cloud
+	KT1_CHECK((Hit(Struck::Feature, EndCause::Struck).first == 0) && (Hit(Struck::Nothing, EndCause::InPlace).first == 0));
 }
 
 KT1_RATE_CASE("FXEV-BEAM", "a beam's blast comes once per cell in its gap; its hit sets once per shooter in theirs") {

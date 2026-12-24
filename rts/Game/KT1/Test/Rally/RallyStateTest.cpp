@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Pickup/PickupState.h"
 #include "Game/KT1/Core/Rally/FactoryGuard.h"
+#include "Game/KT1/Core/Rally/RallyCore.h"
 #include "Game/KT1/Core/Rally/RallyState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -35,6 +36,17 @@ template<class S> bool Same(S& s) {
 	broken(u);
 	return in.Ok() && rd.AtEnd() && again.Bytes() == w.Bytes() && !broken.Ok();
 }
+}
+
+KT1_CASE("RALLY-MOBILE-KINDS", "a mobile factory's rally is a move, a patrol or a guard, never an attack-move (ZXA0002_unit.bp:3, 48-55; SimCallbacks.lua:288-290)") {
+	using KT1::Core::Rally::Kind;
+	using KT1::Core::Rally::MobileRally;
+	using KT1::Core::Rally::RallyTakes;
+	KT1_CHECK(MobileRally(false, 3) == Kind::Move && MobileRally(true, 3) == Kind::Patrol);
+	KT1_CHECK(MobileRally(false, 1) == Kind::Guard && MobileRally(true, 1) == Kind::Other);   // nobody patrols to a unit
+	KT1_CHECK(MobileRally(false, 0) == Kind::Other && MobileRally(true, 0) == Kind::Other);
+	KT1_CHECK(RallyTakes(true, Kind::Move) && RallyTakes(true, Kind::Patrol) && !RallyTakes(true, Kind::Fight) && !RallyTakes(true, Kind::Other));
+	KT1_CHECK(RallyTakes(false, Kind::Fight));                                                // a standing factory's stays as it was
 }
 
 KT1_CASE("FACG-ASSIST-CYCLE", "a factory cannot assist itself or create a guard loop, and old loops terminate") {
@@ -238,6 +250,12 @@ KT1_CASE("PICKUP-SAVE", "the loads and why a cargo left its load come back from 
 	s.jobs[3].seq.push_back({});
 	s.jobOf[4] = 3;
 	s.dropped[5] = "stranded";
+	auto& waits = s.ferryRiders[6];
+	waits.factory = 9;
+	waits.called = waits.hasGoal = true;
+	waits.gx = 70;
+	waits.rest = {{15, -1, true, 1, 2, 3}, {25, 12, false}};
+	waits.added = {{16, 32, {7, 0, 8}}, {25, 32, {12}}};
 	KT1_CHECK(Same(s));
 }
 

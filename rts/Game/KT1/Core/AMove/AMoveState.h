@@ -48,6 +48,7 @@ struct Goal {
 struct Resume {                      // where the unit left the route to fight or halt
 	bool set = false;
 	float x = 0, z = 0;
+	float y = 0;                     // its height there: the leash is measured in 3D
 };
 struct Headway {                     // the best squared distance so far and when it was reached
 	bool set = false;

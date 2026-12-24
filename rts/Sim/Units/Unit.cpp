@@ -6,6 +6,7 @@
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Game/KT1/Rules/Economy/EconomyApi.h" // KT1 hook: storage transfers
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h" // KT1 hook: a kept upgrade
 #include "System/RangesCompat.h"
 #include "UnitDef.h"
 #include "Unit.h"
@@ -1798,6 +1799,8 @@ bool CUnit::ChangeTeam(int newteam, ChangeType type)
 	if (!teamHandler.AlliedTeams(oldteam, newteam))
 		ChangeTeamReset();
 
+	KT1::EcoFrameApi::ArrivesPaused(id); // KT1 hook: ORD-012 R7, before the upgrade's next step asks the new army to pay
+
 	return true;
 }
 
@@ -1833,7 +1836,8 @@ void CUnit::ChangeTeamReset()
 	}
 
 	// clear the commands (newUnitCommands for factories)
-	commandAI->GiveCommand(Command(CMD_STOP));
+	// KT1 hook: ORD-012 R1, R7: a capture keeps the upgrade as a gift does, and only an internal stop leaves it running
+	commandAI->GiveCommand(Command(CMD_STOP, KT1::EcoFrameApi::Upgrading(id) ? INTERNAL_ORDER : 0));
 
 	{
 		// clear the build commands for factories
@@ -3270,6 +3274,7 @@ CR_REG_METADATA(CUnit, (
 
 	CR_MEMBER(stunned),
 	CR_MEMBER(kt1MotionLock),
+	CR_MEMBER(kt1TaskHold),
 	CR_MEMBER(kt1Stored),
 	CR_MEMBER_UN(noGroup),
 

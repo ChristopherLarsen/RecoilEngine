@@ -17,6 +17,7 @@ public:
 	bool ShotPosition(int32_t pro, V3& p) override;
 	bool ShotVelocity(int32_t pro, V3& v) override;
 	void SetShotVelocity(int32_t pro, const V3& v) override;
+	void StepShotVelocity(int32_t pro, const V3& v, float ceiling) override;
 	void SetShotGravity(int32_t pro, float g) override;
 	int32_t ShotTtl(int32_t pro) override;
 	void SetShotTtl(int32_t pro, int32_t steps) override;

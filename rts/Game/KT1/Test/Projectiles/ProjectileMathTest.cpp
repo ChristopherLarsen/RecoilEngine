@@ -44,6 +44,17 @@ KT1_CASE("PRJ-SHORT-SHOT", "PARITY:BAL-MV: closer than the reduce distance the s
 	KT1_CHECK(a.ok && Near(std::sin(2 * a.pitch), 4.9f * 7 / 49, 1e-4f) && a.pitch > 3.14159265f / 4);
 }
 
+KT1_CASE("PRJ-SHELL-LIFE", "a high shell lands within its life, also when the barrel was level at the shot") {
+	// the T1 mortar: 14 a second, reduce distance 28, gravity 4.9 (map units), at each distance it can fire
+	for (float d = 5; d <= 30; d += 1) {
+		const ShellAim a = AimHighShell(T, V3{}, V3{d, 0, 0}, V3{}, 14, 28, 4.9f, 0.1f);
+		KT1_CHECK(a.ok);
+		const float v = ShortShotSpeed(14, d, 28), flight = 2 * v * std::sin(a.pitch) / 4.9f;
+		KT1_CHECK(flight < SHELL_LIFE_S);
+		KT1_CHECK(flight > 2 * d / v);   // the old life from a level barrel was too short
+	}
+}
+
 KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows down near too, and still lands on its point") {
 	// the original's T2 artillery: 27.8 a second, reduce distance 115, gravity 4.9 (map units); stepped as CProjectile::Update does
 	constexpr float V = 27.8f, REDUCE = 115, G = 4.9f, DT = 1.0f / 30;
@@ -56,8 +67,8 @@ KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows
 		KT1_CHECK(pitch && Near(*pitch, 0.5f * std::asin(G * REDUCE / (V * V)), 1e-3f));   // the speed's rule keeps one angle near
 		if (!pitch) continue;
 		const float vx = v * std::cos(*pitch);
-		float x = 0, y = 0, vy = SteppedLaunchVy(v * std::sin(*pitch), -G * DT);
-		do { vy -= G * DT; x += vx * DT; y += vy * DT; } while (y > 0);
+		float x = 0, y = 0, vy = v * std::sin(*pitch);
+		do { const float was = vy; vy -= G * DT; x += vx * DT; y += (was + vy) / 2 * DT; } while (y > 0);
 		KT1_CHECK(Near(x, d, vx * DT + 0.01f));
 	}
 	// full speed at 60 leaves flatter and gets there sooner than the slowed shell
@@ -91,15 +102,13 @@ KT1_CASE("PRJ-LEAD-ARC", "CMB-021 v1: one step of lead by the flight time; a sti
 	KT1_CHECK(!LowArc(T, 1, 0.1f, V3{0, 0, 0}, V3{5000, 0, 0}).ok);
 }
 
-KT1_CASE("PRJ-STEER", "CMB-005 R2, R4, R3-ahead: turn rate cap, zigzag scale, terrain raised ahead") {
+KT1_CASE("PRJ-STEER", "CMB-005 R2, R4: turn rate cap, zigzag scale") {
 	const V3 r = Rotate(T, V3{1, 0, 0}, V3{0, 0, 1}, 0.1f);
 	KT1_CHECK(Near(std::atan2(r.z, r.x), 0.1f, 1e-5f) && r.y == 0);
 	const V3 same = Rotate(T, V3{1, 0, 0}, V3{0.99f, 0, 0.141f}, 0.5f);
 	KT1_CHECK(same.x == 0.99f);
 	KT1_CHECK_EQ(ZigScale(20, 5), 0.25f);
 	KT1_CHECK_EQ(ZigScale(20, 50), 1.0f);
-	const V3 aim = ClearAhead(V3{0, 10, 0}, V3{480, 10, 0}, 480, [](float x, float) { return x > 200 && x < 300 ? 60.0f : 0.0f; });
-	KT1_CHECK(aim.y == 60 && aim.x > 200 && aim.x < 300);
 }
 
 KT1_CASE("PRJ-TURN-EXACT", "PARITY:BAL-TRACK: a guided shot turns by its whole turn rate whatever the angle left, even with its target straight behind") {

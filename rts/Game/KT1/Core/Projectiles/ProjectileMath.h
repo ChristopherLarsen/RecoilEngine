@@ -157,25 +157,17 @@ bool OnCorridor(float ox, float oz, float tx, float tz, float x, float z, float 
 // the pass corridor's collision rule (Refresh): a unit is non-collidable while shots pass it and none is aimed at it
 bool WantCollide(int32_t passes, int32_t pins);
 
-// CMB-005-E clearance ahead: from (x, y, z) towards the aim (px, py, pz), 48 samples over min(hd, look); ground(x, z)
-// gives the height plus the clearance. Returns the (possibly raised) aim point.
-template<class Ground>
-V3 ClearAhead(const V3& at, V3 aim, float look, Ground&& ground) {
-	float tx = aim.x - at.x, ty = aim.y - at.y, tz = aim.z - at.z;
-	float hd = std::sqrt(tx * tx + tz * tz);
-	if (!(hd > 1)) return aim;
-	const float span = std::min(hd, look);
-	for (int k = 1; k <= 48; ++k) {   // DESIGN: the Lua's 48 samples
-		const float d = span * static_cast<float>(k) / 48;
-		const float sx = at.x + tx / hd * d, sz = at.z + tz / hd * d;
-		const float need = ground(sx, sz);
-		if (at.y + ty * d / hd < need && (need - at.y) / d > ty / hd) {
-			aim = V3{sx, need, sz};
-			tx = aim.x - at.x; ty = aim.y - at.y; tz = aim.z - at.z;
-			hd = std::sqrt(tx * tx + tz * tz);
-		}
-	}
-	return aim;
+// PARITY:BAL-ZIGZAG, faf-re projectile/Projectile.cpp:1258-1316: a weaving shot steers at a point `ahead` (one second of its top speed) from it
+// on the line to its aim, moved by its offset, so the weave is as wide far out as near; within `zig` of the aim it narrows with the distance.
+// The offset takes that point no lower than floor(x, z) at its own place (the surface and its clearance), unless the line itself is lower.
+// Without a weave it steers straight at its aim.
+template<class F> V3 WeavePoint(const V3& at, const V3& aim, const V3& off, float zig, float ahead, F floor) {
+	const V3 to{aim.x - at.x, aim.y - at.y, aim.z - at.z};
+	const float away = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+	if (!(zig > 0) || !(away > 0)) return aim;
+	const float k = ahead / away, s = ZigScale(zig, away), line = at.y + to.y * k;
+	const float x = at.x + to.x * k + off.x * s, z = at.z + to.z * k + off.z * s;
+	return {x, std::max(line + off.y * s, std::min(line, floor(x, z))), z};
 }
 
 } // namespace KT1::Core::Projectiles

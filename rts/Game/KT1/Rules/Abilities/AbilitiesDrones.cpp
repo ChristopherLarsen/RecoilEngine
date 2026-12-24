@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Abilities/PodPay.h"
 #include "Game/KT1/Core/Carry/CarryState.h"
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
@@ -21,6 +22,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -40,7 +42,8 @@ namespace AB = Core::Abilities;
 
 namespace {
 constexpr float ORBIT = 40;          // DESIGN (spc_abilities.lua DRONE_ORBIT): elmos from the job the drones keep
-constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, WALKING = 0.01f, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
+constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
+constexpr float WALKING = Core::PerStep::Speed(0.01f, GAME_SPEED);   // DESIGN (spc_abilities.lua): elmos a step of 30 a second above which a target walks
 constexpr float OUT_X = 20, OUT_Y = 30;   // DESIGN (spc_abilities.lua SpawnCmdDrone), elmos. KT1 lint: allow frame-literal a distance
 constexpr float SACRIFICE_S = 1.0f;  // PARITY:faf-re CUnitSacrificeTask.cpp:398, card OR9d
 constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))

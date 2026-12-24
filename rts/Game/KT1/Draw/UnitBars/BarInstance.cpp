@@ -42,6 +42,7 @@
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Log/ILog.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
@@ -53,7 +54,7 @@ namespace CB = Core::UnitBars;
 namespace {
 
 constexpr const char* NAME = "UnitBars";
-constexpr float GAME_FPS = 30.0f;          // KT1 lint: allow frame-literal the widget's SELFD_FPS = Game.gameSpeed (the engine's GAME_SPEED, not the sim rate)
+constexpr float GAME_FPS = ::GAME_SPEED;  // the widget's SELFD_FPS = Game.gameSpeed, steps a second
 constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and the veterancy marks)
 constexpr int GROWTH = 2;                  // DESIGN: the instance room at least doubles when a frame needs more
 constexpr int ALL_TEAMS = -1;              // DESIGN: the engine's all-access team

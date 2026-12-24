@@ -155,7 +155,7 @@ public:
 	unsigned char gameID[16];
 
 	int lastSimFrame = -1;
-	int lastNumQueuedSimFrames = -1;
+	float lastNumQueuedSimFrames = -1.0f; // KT1: smoothed, whole at 30 steps a second (Core/MatchGuard/StepQueue.h)
 
 	// number of Draw() calls per 1000ms
 	unsigned int numDrawFrames = 0;

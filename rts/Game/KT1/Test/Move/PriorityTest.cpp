@@ -242,3 +242,11 @@ KT1_CASE("MOVE-PRIORITY-ORDER", "the original's order: a formation's lead, then 
 	support.moving = true;
 	KT1_CHECK_EQ(ComparePriority(front, support), 1);
 }
+
+KT1_RATE_CASE("MOV-MOVES-RATE", "a unit counts as moving traffic from 3 elmos a second and leaves blocked terrain at 3 or more, at both rates") {
+	const int sps = testCase.StepsPerSecond();
+	const auto moves = [sps](float elmosPerSecond) { return Moves(elmosPerSecond / sps * (elmosPerSecond / sps), sps); };
+	KT1_CHECK(!moves(0) && !moves(2.9f) && moves(3.1f));
+	const float escape = LeastEscape(sps) * sps;
+	KT1_CHECK(escape > 2.999f && escape < 3.001f);
+}

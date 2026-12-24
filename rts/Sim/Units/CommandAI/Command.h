@@ -168,6 +168,7 @@ public:
 
 		SetFlags(c.timeOut, c.tag, c.options);
 		kt1Issue = c.kt1Issue;
+		kt1After = c.kt1After;
 		CopyParams(c);
 		return *this;
 	}
@@ -427,6 +428,9 @@ public:
 	// a queue while a player order is being given takes that order's id (KT1StampIssue, from CCommandQueue)
 	uint64_t GetKT1Issue() const { return kt1Issue; }
 	void KT1StampIssue() { if (kt1Issue == 0) kt1Issue = kt1IssueScope; }
+	// KT1 hook IN2: what is left of a target that is gone (Core/Orders/LostContact.h), 0 = a plain order
+	int GetKT1After() const { return kt1After; }
+	void SetKT1After(int after) { kt1After = after; }
 	static uint64_t kt1IssueScope;   // set only while CSelectedUnitsHandler::GiveCommandNet runs
 
 	void Serialize(creg::ISerializer* s);
@@ -458,6 +462,7 @@ private:
 	unsigned char options = 0;
 
 	uint64_t kt1Issue = 0;   // KT1 hook DS-000029
+	int kt1After = 0;        // KT1 hook IN2
 
 	/// inline command parameters, used if numParams <= MAX_COMMAND_PARAMS
 	float params[MAX_COMMAND_PARAMS];

@@ -297,7 +297,15 @@ KT1_CASE("PLANT-SWAY-UPROOT", "20-002: one brush bends, a push held into the nex
 	KT1_CHECK(PF::Settled(h) && PF::Push(h, 0.0f, 1.0f, 0.052f, dir, 0.07f));
 }
 KT1_CASE("PLANTFALL-MOTOR-RATE", "the fall motor matches the original: accel 0.1, spring 0.5, damp 0.5, uproot 0.1, stepped every third 30 Hz frame (10 Hz)") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	const PF::Values v;
 	KT1_CHECK(v.accel == 0.1f && v.spring == 0.5f && v.damp == 0.5f && v.uproot == 0.1f);
-	KT1_CHECK(PF::FALL_EVERY == 3);
+	KT1_CHECK(KT1::Core::Rate::Every(PF::FALL_STEP_S) == 3);
+}
+
+KT1_RATE_CASE("PLANTFALL-MOTOR-STEPS", "RR-27: the fall motor steps ten times a second, whatever the steps a second") {
+	const int sps = testCase.StepsPerSecond();
+	int steps = 0;
+	for (int f = 1; f <= sps; ++f) steps += f % KT1::Core::Rate::Every(PF::FALL_STEP_S) == 0;
+	KT1_CHECK_EQ(steps, 10);
 }

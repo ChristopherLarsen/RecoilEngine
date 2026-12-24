@@ -33,6 +33,13 @@ bool Running(int unit, std::uint32_t tag) {
 	return r != nullptr && r->state.Running(unit, tag);
 }
 
+bool Fights(int unit, std::uint32_t tag, int target) {
+	const CA::State* s = State();
+	if (s == nullptr || !s->Running(unit, tag)) return false;
+	const auto slot = s->SlotOf(unit);
+	return s->mode[slot] == static_cast<uint8_t>(CA::Mode::Fight) && s->target[slot] == target;
+}
+
 void End(const SimContext& context, int unit) {
 	Runtime* r = Live();
 	if (r == nullptr) return;

@@ -14,7 +14,7 @@ namespace KT1::Core::Silo {
 namespace {
 
 constexpr float PI = 3.14159265f, RAD = PI / 180.0f;   // DESIGN: a half turn in radians
-constexpr float HALF = 0.5f;          // DESIGN: the mean of a step's two speeds
+constexpr float HALF = 0.5f;          // PARITY:faf-re projectile/Projectile.cpp:900-903: a step moves by the mean of its two velocities
 constexpr float LEAST = 1e-4f;        // DESIGN: no division by 0
 constexpr float LEAST_WAY = 0.5f;     // DESIGN: map units; a target on the launcher itself would never be reached
 constexpr float STEPS_A_S = 10.0f;    // PARITY:faf-re: 1 / PATH_STEP_S
