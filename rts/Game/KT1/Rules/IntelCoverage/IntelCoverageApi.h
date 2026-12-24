@@ -29,6 +29,7 @@ bool InCloakField(int unit);                     // 12-006: inside a live cloak 
 // IN2: the unit a gun judges its target by: the jammer of a false contact, else the unit itself (nullptr stays nullptr)
 const CUnit* BodyOf(const CUnit* unit);
 bool HoldsFalse(int allyTeam, const CUnit* target, bool mobile);   // a false contact that a gun of the army may keep (FalseContact.h)
+bool OrderHolds(int allyTeam, const CUnit* target, bool mobile);   // may an attack order stay on it without a contact: false for a false one whose jammer is lost
 
 } // namespace KT1::IntelCoverageApi
 

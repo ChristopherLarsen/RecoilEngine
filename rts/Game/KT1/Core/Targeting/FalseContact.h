@@ -25,6 +25,11 @@ inline bool PicksFalse(const FalseContact& c) { return c.contact; }
 // false; :262-267: an immobile unit lets go of a contact that no sense covers
 inline bool HoldsFalse(const FalseContact& c, bool mobile) { return c.contact || (c.known && c.jammerFound && (mobile || c.sensed)); }
 
+// a player's attack order on it. PARITY:faf-re command dispatch hands the task the contact itself (ai/IAiCommandDispatchImpl.cpp:388-392,
+// unit/tasks/CUnitAttackTargetTask.cpp:662-669), so the order goes where the contact goes. It lasts as an order on a real contact does
+// (Core/Orders/LostContact.h) while there is a contact at all: with the jammer lost it is gone
+inline bool OrderHoldsFalse(const FalseContact& c, bool mobile) { return HoldsFalse(c, mobile) || (mobile && c.jammerFound); }
+
 // how far a unit looks for the jammer of a false contact, elmos. PARITY:faf-re unit/core/Unit.cpp:14944: its longest weapon range,
 // on guard or patrol its guard scan radius. The contact's own place must be in the gun's reach besides
 inline double ScanRadius(bool guards, double guardScan, double maxRange) { return (guards && guardScan > 0.0)? guardScan: maxRange; }

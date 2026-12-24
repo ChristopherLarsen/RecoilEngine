@@ -28,6 +28,7 @@
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061, DS-000183
@@ -1600,7 +1601,11 @@ int CCommandAI::UpdateTargetLostTimer(int targetUnitID)
 	if (targetUnit == nullptr)
 		return (targetLostTimer = 0);
 
-	if (targetUnitDef->IsImmobileUnit())
+	// KT1 hook: IN2, a false contact is of an immobile type, but lasts as its jammer does
+	const bool kt1False = KT1::IntelCoverageApi::BodyOf(targetUnit) != targetUnit;
+	if (targetUnitDef->IsImmobileUnit() && !kt1False)
+		return (targetLostTimer = TARGET_LOST_TIMER);
+	if (kt1False && KT1::IntelCoverageApi::HoldsFalse(owner->allyteam, targetUnit, !owner->unitDef->IsImmobileUnit()))
 		return (targetLostTimer = TARGET_LOST_TIMER);
 
 	// keep tracking so long as target is on radar (or indefinitely if immobile)

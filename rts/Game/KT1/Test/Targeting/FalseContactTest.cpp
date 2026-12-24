@@ -80,6 +80,28 @@ KT1_CASE("FALSE-HOLD", "a gun keeps the one it has when the army comes to know i
 	KT1_CHECK(!HoldsFalse(lost, true));
 }
 
+KT1_CASE("FALSE-ORDER", "a player's attack order stays on the contact: known or not, on radar or not, until its jammer is lost") {
+	const FalseContact taken{true, false, false, false}, known{false, true, true, true};
+	KT1_CHECK(OrderHoldsFalse(taken, true) && OrderHoldsFalse(taken, false));
+	KT1_CHECK(OrderHoldsFalse(known, true) && OrderHoldsFalse(known, false));
+	const FalseContact dark{false, false, true, false};  // off the radar, its jammer still found: as an order on a lost contact
+	KT1_CHECK(OrderHoldsFalse(dark, true) && !OrderHoldsFalse(dark, false));
+	const FalseContact gone{false, true, false, true}, none{};
+	KT1_CHECK(!OrderHoldsFalse(gone, true) && !OrderHoldsFalse(gone, false) && !OrderHoldsFalse(none, true));
+}
+
+KT1_CASE("FALSE-LEAD", "the contact's movement in a step is its jammer's, so a gun leads it by the jammer's speed") {
+	const std::array<float, 2> offset{40, -24};
+	const std::array<float, 3> speed{1.5f, 0, -0.5f};
+	std::array<float, 3> jammer{100, 12, 200}, last = FalsePoint(jammer, offset);
+	for (int step = 0; step < 3; ++step) {
+		for (int i = 0; i < 3; ++i) jammer[i] += speed[i];
+		const auto now = FalsePoint(jammer, offset);
+		for (int i = 0; i < 3; ++i) KT1_CHECK_EQ(now[i] - last[i], speed[i]);
+		last = now;
+	}
+}
+
 KT1_CASE("FALSE-IDLE", "an idle aircraft's own attack goes to the false contact its gun holds") {
 	KT1_CHECK_EQ(AutoAttackPick(true, Best({At(FAKE, 1, false, 10)}), SEEN), FAKE);
 }

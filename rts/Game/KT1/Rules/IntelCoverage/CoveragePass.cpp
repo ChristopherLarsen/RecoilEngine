@@ -25,7 +25,6 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/CommandAI/Command.h"
-#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -91,6 +90,9 @@ void RefreshFake(CUnit& fake, const CUnit& jammer, const std::array<float, 2>& o
 		fake.SetMidAndAimPos(mid, aim, true);  // KT1 lint: allow direct-write the jammer's own points
 	const float3 at = Core::Targeting::FalsePoint(static_cast<float3>(jammer.pos), offset);
 	if (static_cast<float3>(fake.pos) != at) Doors::PlaceAt(fake, at.x, at.y, at.z);
+	// PARITY:IN2 (faf-re ai/CAimManipulator.cpp:1014-1018, entity/Entity.cpp:2723-2730): a gun leads the contact by its own movement,
+	// which is the jammer's, as the offset stays
+	fake.SetVelocityAndSpeed(static_cast<float3>(jammer.speed));  // KT1 lint: allow direct-write the jammer's movement
 }
 
 } // namespace
@@ -273,8 +275,8 @@ void IntelCoverage::Destroyed(int32_t unit) {
 
 // ------------------------------------------------------------------ orders
 
-// a target known from elsewhere gives no aim, but for a structure seen before; an attack on a fake becomes a ground attack on its spot,
-// but for one that the unit's own gun picked (IN2, PARITY:faf-re unit/tasks/CAcquireTargetTask.cpp:858-895)
+// a target known from elsewhere gives no aim, but for a structure seen before. An attack on a false contact is one on the contact and
+// goes with it (IN2, PARITY:faf-re unit/tasks/CUnitAttackTargetTask.cpp:662-669); without a contact, and by hand, on its spot
 bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fromSynced) const {
 	if (!fromSynced && Fakes::Is(&u)) return false;
 	const int32_t cmd = c.GetID();
@@ -282,7 +284,7 @@ bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fr
 	const CUnit* t = Doors::Unit(static_cast<int32_t>(c.GetParam(0)));
 	if (t == nullptr) return true;
 	if (Fakes::Is(t)) {
-		if (cmd == CMD_ATTACK && fromSynced && u.commandAI->kt1PickedTarget == t->id) return true;
+		if (cmd == CMD_ATTACK && t->allyteam != u.allyteam && (fromSynced || (t->losStatus[u.allyteam] & (LOS_INLOS | LOS_INRADAR)) != 0)) return true;
 		if (cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE) Doors::Order(u, cmd, {t->pos.x, t->pos.y, t->pos.z}, c.GetOpts());
 		return false;
 	}

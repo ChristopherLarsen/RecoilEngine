@@ -167,7 +167,6 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s, int32_t f) {
 			if (owned) s.nextAfter = f + 1;   // the gun looks again on its own interval
 			return;
 		}
-		g.commandAI->kt1PickedTarget = next;   // told before it too: AllowOrder of IntelCoverage asks; KT1 lint: allow direct-write the users have no check mode
 		Doors::Order(g, CMD_ATTACK, {static_cast<float>(next)});
 		g.commandAI->kt1PickedTarget = next;   // IN2; KT1 lint: allow direct-write the users have no check mode
 	}

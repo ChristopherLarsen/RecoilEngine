@@ -664,7 +664,7 @@ Core::Targeting::FalseContact IntelCoverage::FalseContactOf(int32_t army, int32_
 	c.contact = it->second.Of(fake) == IC::Seen::Contact;
 	c.known = it->second.known.count(fake) != 0;
 	const CUnit* u = unitHandler.GetUnit(fake);
-	if (c.contact || !c.known || u == nullptr) return c;   // the rest matters for a known one alone
+	if (c.contact || u == nullptr) return c;   // the rest matters for one that is no contact now
 	const FC::Row* at = JammerRow(of->second);
 	c.jammerFound = JammerFound(army, it->second, of->second, at);
 	const float x = u->pos.x, z = u->pos.z;

@@ -398,6 +398,11 @@ bool IntelCoverageApi::HoldsFalse(int allyTeam, const CUnit* target, bool mobile
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr && Core::Targeting::HoldsFalse(r->FalseContactOf(allyTeam, target->id), mobile);
 }
+bool IntelCoverageApi::OrderHolds(int allyTeam, const CUnit* target, bool mobile) {
+	if (target == nullptr || !Fakes::Is(target)) return true;
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr && Core::Targeting::OrderHoldsFalse(r->FalseContactOf(allyTeam, target->id), mobile);
+}
 bool IntelCoverageApi::HasArmy(int allyTeam) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr && r->state.armies.count(allyTeam) != 0;
