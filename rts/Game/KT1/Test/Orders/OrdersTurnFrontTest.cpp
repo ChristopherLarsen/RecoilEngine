@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/QueuePrefix.h"
+#include "Game/KT1/Core/Orders/TrackFactsList.h"
 #include "Game/KT1/Core/Orders/TurnActions.h"
 #include "Game/KT1/Core/Orders/TurnStep.h"
 
@@ -233,4 +234,59 @@ KT1_CASE("ORD-TURN-FRONT-ONLY", "a turn that reads the front order alone where t
 
 KT1_CASE("ORD-TURN-FRONT-CONTROL", "the comparison sees a turn that never reads behind the front order") {
 	KT1_CHECK(Compare(ReadMode::FrontAlways, 71).different > 100);
+}
+
+KT1_CASE("ORD-TURN-RESET", "a turn's record used again is a new one: no order, list or flag of the unit before is left") {
+	Dice dice{77};
+	uint32_t tag = 0;
+	TurnUnit used;
+	for (int n = 0; n < 500; ++n) {
+		const Model m = RandomUnit(dice, tag);
+		used.defId = m.defId;
+		ReadPrefix(used, m.queue, [](const OrderView& v) { return v; });
+		used.queueLenAfter = 3;
+		used.gone = used.walking = used.hasTask = true;
+		used.own = m.own;
+		used.walk = m.walk;
+		used.given = m.given;
+		used.taskTag = tag;
+		used.during.push_back({TurnEventKind::Leave, 4});
+		used.unarmedAttacks = 5;
+		used.Reset(n);
+		const TurnUnit fresh;
+		bool same = used.unit == n && used.defId == 0 && used.queueLen == 0 && used.queueLenAfter == 0 && !used.gone
+		            && used.numQueue == 0 && used.own.kind == OwnKind::None && used.own.tag == 0 && used.own.target == fresh.own.target
+		            && !used.walking && !used.walk.active && used.walk.count == 0 && used.walk.tags == fresh.walk.tags
+		            && used.given.empty() && !used.hasTask && used.taskTag == 0 && used.during.empty() && used.unarmedAttacks == 0;
+		for (size_t i = 0; i < used.queue.size(); ++i)
+			same = same && Same(used.queue[i], fresh.queue[i]);
+		KT1_CHECK(same);
+	}
+}
+
+KT1_CASE("ORD-TRACK-FACTS-LIST", "a tracking pass's facts: each mover and each tracked unit once, ascending; only a tracked unit that is no mover is read") {
+	Dice dice{5};
+	for (int n = 0; n < 300; ++n) {
+		std::vector<TrackFacts> movers;
+		std::vector<UnitId> tracked;
+		std::vector<UnitId> want, wantRead, read;
+		for (UnitId unit = 0; unit < 40; ++unit) {
+			const bool mover = dice.Roll(3) == 0, kept = dice.Roll(3) == 0, alive = unit % 7 != 0;
+			if (mover) movers.emplace_back().unit = unit;
+			if (kept) tracked.push_back(unit);
+			if (kept && !mover) wantRead.push_back(unit);
+			if (mover || (kept && alive)) want.push_back(unit);
+		}
+		std::vector<TrackFacts> out(3);
+		ListFacts(movers, tracked, [&](UnitId unit, TrackFacts& f) {
+			read.push_back(unit);
+			f = {};
+			f.unit = unit;
+			return unit % 7 != 0;
+		}, out);
+		std::vector<UnitId> got;
+		for (const TrackFacts& f : out)
+			got.push_back(f.unit);
+		KT1_CHECK(got == want && read == wantRead);
+	}
 }

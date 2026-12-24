@@ -86,6 +86,20 @@ struct TurnUnit {
 	std::vector<TurnEvent> during;   // the joins and leaves while its turn ran, in the order the call-ins came
 	// bit i: queue[i] is an attack naming one valid unit whose def has no weapon (the Lua's `not reach[def]`)
 	uint8_t unarmedAttacks = 0;
+
+	// a new record for `id` in place: the entries past numQueue are unset already, and the lists keep their memory
+	void Reset(UnitId id) {
+		for (size_t i = 0; i < numQueue && i < queue.size(); ++i) queue[i] = {};
+		unit = id;
+		defId = queueLen = queueLenAfter = 0;
+		gone = walking = hasTask = false;
+		numQueue = unarmedAttacks = 0;
+		own = {};
+		walk = {};
+		given.clear();
+		taskTag = 0;
+		during.clear();
+	}
 };
 // fills queue and numQueue, at most QUEUE_READ entries
 void SetTurnQueue(TurnUnit& unit, std::span<const OrderView> queue);

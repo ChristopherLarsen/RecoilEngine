@@ -264,8 +264,8 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 // ---- queues ---------------------------------------------------------------------------------------------------------
 
 const CCommandQueue& QueueOf(const CUnit& u) {
-	const CFactoryCAI* factory = dynamic_cast<const CFactoryCAI*>(u.commandAI);
-	return (factory == nullptr) ? u.commandAI->commandQue : factory->newUnitCommands;
+	// CUnitLoader::NewCommandAI gives a CFactoryCAI to these defs and no others; asked for every unit each step, so no dynamic_cast
+	return u.unitDef->IsFactoryUnit() ? static_cast<const CFactoryCAI*>(u.commandAI)->newUnitCommands : u.commandAI->commandQue;
 }
 
 } // namespace
@@ -400,6 +400,11 @@ Core::Orders::OrderView ViewOf(const ::Command& command) {
 	v.numParams = static_cast<uint8_t>(std::min<unsigned>(n, UINT8_MAX));
 	for (unsigned i = 0; i < n && i < v.params.size(); ++i) v.params[i] = command.GetParam(i);
 	return v;
+}
+
+const ::Command* FrontOf(const CUnit& unit) {
+	const CCommandQueue& queue = QueueOf(unit);
+	return queue.empty() ? nullptr : &queue.front();
 }
 
 int32_t QueueCount(const CUnit& unit) {

@@ -104,6 +104,7 @@ void ClearOwn(int unit, std::uint32_t tag);
 
 // the unit's queue as the engine holds it (a factory: its orders for new units), at most `max` entries; `out` is cleared
 int32_t QueueCount(const CUnit& unit);
+const ::Command* FrontOf(const CUnit& unit);           // the first order, a factory's for its units; nullptr: none
 void ReadTurnPrefix(const CUnit& unit, Core::Orders::TurnUnit& out);
 // the same for a record just reset, but the front order alone where the turn needs no more (true)
 bool ReadTurnFront(const CUnit& unit, const Core::Orders::DefFacts* def, Core::Orders::TurnUnit& out);

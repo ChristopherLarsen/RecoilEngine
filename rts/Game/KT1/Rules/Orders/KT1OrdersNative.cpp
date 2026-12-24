@@ -105,8 +105,7 @@ public:
 	explicit LiveTurn(const SimContext& context): context(context), actor(ActorAt(context.frame)) {}
 
 	const CO::TurnUnit& Read(CO::UnitId unit) {
-		facts = CO::TurnUnit{};
-		facts.unit = unit;
+		facts.Reset(unit);
 		const bool frontOnly = Turn::ReadLive(facts);
 		const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
 		if (slot != Core::DenseIndex::NONE) {
