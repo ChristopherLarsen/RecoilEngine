@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <cmath>
 #include <vector>
 
 #include "Game/KT1/Core/Move/Arrival.h"
@@ -252,6 +253,21 @@ KT1_CASE("MOVE-SHORT", "OR1A-SHORT: a point in the next cell is driven to, howev
 	KT1_CHECK(ShortMoveRadius(65, 8, true, 8) == 8);    // a longer move ends as before
 	KT1_CHECK(ShortMoveRadius(64, 80, true, 8) == 80);  // a build's reach
 	KT1_CHECK(ShortMoveRadius(64, 1, true, 8) == 1);
+}
+
+KT1_CASE("MOVE-TURNS-TO-GOAL", "OR1A-SHORT: a turn on the spot towards a goal one map unit off is progress, an orbit is not") {
+	float best = 0.0f;   // the goal is at its side
+	int gains = 0;
+	for (int deg = 87; deg >= 0; deg -= 3) {   // 90 degrees a second, 30 steps
+		const float now = std::cos(static_cast<float>(deg) * 3.14159265f / 180.0f);
+		if (!TurnsToGoal(best, now)) continue;
+		best = now;
+		++gains;
+	}
+	KT1_CHECK(gains >= 20 && best > 0.98f);
+	KT1_CHECK(!TurnsToGoal(best, 1.0f) || best < 0.99f);
+	KT1_CHECK(!TurnsToGoal(0.0f, 0.0f) && !TurnsToGoal(0.0f, 0.005f));   // round it, always at its side
+	KT1_CHECK(!TurnsToGoal(0.5f, 0.2f));                                 // away from it
 }
 
 KT1_CASE("MOVE-HOVER-POINT", "03-103: crossing a waypoint reaches it exactly, even between command polls") {

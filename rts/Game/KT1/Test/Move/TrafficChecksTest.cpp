@@ -100,6 +100,26 @@ KT1_CASE("MOVE-OTHER-START", "PTH-002-G: a gap as wide as the unit is found from
 	KT1_CHECK(!TriesOtherStart(false, false, 8000, 8000));    // too far, not shut in
 }
 
+KT1_CASE("MOVE-OTHER-START-STANDER", "MO3a WORKER-ROUND: a way through a standing unit is worth a look from the rows the search stepped over") {
+	using namespace KT1::Core::Move;
+	// L22080: a tank at row 256, an engineer in the gap on row 256, the other gap on row 263. One step is two squares and costs 1
+	const float through = 14.0f + 100.0f, round = 14.0f + 6.0f;
+	KT1_CHECK(ThroughStander(through, 0.01f) && !ThroughStander(round, 0.01f));
+	KT1_CHECK((263 - 256) % 2 != 0 && (263 - OtherStart(245.4f, 256.5f, 0).z) % 2 == 0);
+	KT1_CHECK(WayRoundStander(round, through, 0.01f));
+	KT1_CHECK(!WayRoundStander(through - 1.0f, through, 0.01f));   // the only way: through it from there too
+	KT1_CHECK(WayRoundStander(through, through + 100.0f, 0.01f));  // one in the way instead of two
+	KT1_CHECK(!ThroughStander(500.0f, 1.0f));                      // a class that does not mind them
+}
+
+KT1_CASE("MOVE-NEXT-OBSTACLE", "PTH-004-F: a second standing unit further on is passed on its own side, one of the same crowd on the side already taken") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(NextObstacle(1464.0f - 1416.0f, 1224.0f - 1192.0f, 16.0f, 16.0f));   // L21953: past the first on the right, the second on the left
+	KT1_CHECK(!NextObstacle(0.0f, 0.0f, 16.0f, 16.0f));                            // the same one
+	KT1_CHECK(!NextObstacle(20.0f, 24.0f, 16.0f, 16.0f));                          // 8 between them: no way through
+	KT1_CHECK(NextObstacle(0.0f, -32.0f, 16.0f, 16.0f) && !NextObstacle(0.0f, -31.0f, 16.0f, 16.0f));
+}
+
 KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mouth goes across to the gap's line, not on into the wall") {
 	using namespace KT1::Core::Move;
 	// L21434: walls west of x 1652 but for the gap z 1208..1232; a 16 x 16 tank at (1656, 1207.5) aimed at its goal far behind the wall
