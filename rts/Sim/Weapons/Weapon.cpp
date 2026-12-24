@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/Commander/CommanderApi.h" // KT1 hook: CMD-005
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
 #include "Lua/LuaConfig.h"
@@ -1022,7 +1023,7 @@ void CWeapon::SlowUpdate()
 	RECOIL_DETAILED_TRACY_ZONE;
 	errorVectorAdd = (gsRNG.NextVector() - errorVector) * (1.0f / UNIT_SLOWUPDATE_RATE);
 	predictSpeedMod = 1.0f + (gsRNG.NextFloat() - 0.5f) * 2 * ExperienceErrorScale();
-	kt1AimPiece = KT1::Rules::AimBones::Pick(currentTarget.unit, *weaponDef); // KT1 hook: port 06-072 aim at a random target piece
+	kt1AimPiece = KT1::Rules::AimBones::Pick(KT1::IntelCoverageApi::BodyOf(currentTarget.unit), *weaponDef); // KT1 hook: port 06-072 aim at a random target piece
 
 	UpdateWeaponPieces();
 	UpdateWeaponVectors();
@@ -1131,9 +1132,10 @@ bool CWeapon::TargetUnderWater(const float3& tgtPos, const SWeaponTarget& target
 		case Target_Unit: {
 			// KT1 N1 (parity, faf-re layer caps): a submarine is under water only on the Sub layer; surfaced it is on Water,
 			// where surface weapons hit it, though its hull rides below the waterline
-			if (const auto* sub = dynamic_cast<const CSupComGroundMoveType*>(target.unit->moveType); sub != nullptr && sub->IsSubmarine())
+			const CUnit* body = KT1::IntelCoverageApi::BodyOf(target.unit);   // KT1 hook: IN2
+			if (const auto* sub = dynamic_cast<const CSupComGroundMoveType*>(body->moveType); sub != nullptr && sub->IsSubmarine())
 				return std::string_view(sub->GetLayerName()) == "sub";
-			return target.unit->IsUnderWater();
+			return body->IsUnderWater();
 		}
 		case Target_Pos:  return (tgtPos.y < 0.0f); // consistent with CSolidObject::IsUnderWater (LT)
 		case Target_Intercept: return (target.intercept->pos.y < 0.0f);
@@ -1147,7 +1149,7 @@ bool CWeapon::TargetInWater(const float3& tgtPos, const SWeaponTarget& target)
 	RECOIL_DETAILED_TRACY_ZONE;
 	switch (target.type) {
 		case Target_None: return false;
-		case Target_Unit: return target.unit->IsInWater();
+		case Target_Unit: return KT1::IntelCoverageApi::BodyOf(target.unit)->IsInWater();   // KT1 hook: IN2
 		case Target_Pos:  return (tgtPos.y <= 0.0f); // consistent with CSolidObject::IsInWater (LE)
 		case Target_Intercept: return (target.intercept->pos.y <= 0.0f);
 		default: return false;
@@ -1324,14 +1326,15 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 		case Target_Unit: {
 			if (trg.unit == owner || trg.unit == nullptr)
 				return false;
-			if (trg.unit->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
+			const CUnit* body = KT1::IntelCoverageApi::BodyOf(trg.unit);   // KT1 hook: IN2, a false contact goes by its jammer
+			if (body->unitDef->kt1Untargetable)   // KT1 hook: picked or ordered, never a target
 				return false;
 			if (KT1::GiantsApi::Refuses(*this, trg.unit->id)) // KT1 hook: V19, the Colossus's eye and a claw's prey
 				return false;
-			if ((trg.unit->category & onlyTargetCategory) == 0)
+			if ((body->category & onlyTargetCategory) == 0)
 				return false;
 			// KT1 hook: DS-000198, an anti-air weapon that reaches landed aircraft takes no other unit on the ground
-			if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(trg.unit->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
+			if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(body->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
 				return false;
 			if (trg.unit->isDead && !modInfo.fireAtKilled)
 				return false;
@@ -1340,9 +1343,10 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 			// KT1: a structure seen before stays a target the player chose, where it is remembered (the original's recon blip)
 			if ((trg.unit->losStatus[owner->allyteam] & (LOS_INLOS | LOS_INRADAR)) == 0
 			    && !(trg.isUserTarget && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0)
-			    && !(trg.isUserTarget && owner->commandAI->KT1FollowsLost(trg.unit)))   // IN2: nor does an ordered attack end with the contact
+			    && !(trg.isUserTarget && owner->commandAI->KT1FollowsLost(trg.unit))   // IN2: nor does an ordered attack end with the contact
+			    && !KT1::IntelCoverageApi::HoldsFalse(owner->allyteam, trg.unit, owner->moveDef != nullptr || owner->unitDef->canfly))   // IN2: nor a gun's hold on a false one
 				return false;
-			if (!trg.isUserTarget && trg.unit->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
+			if (!trg.isUserTarget && body->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
 				return false;
 			// don't fire at allied targets
 			if (!trg.isUserTarget && teamHandler.Ally(owner->allyteam, trg.unit->allyteam))
@@ -1412,7 +1416,7 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 
 bool CWeapon::CanTargetLayer(const CUnit* unit) const
 {
-	return KT1::Core::SubDive::LayerAllows(unit->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
+	return KT1::Core::SubDive::LayerAllows(KT1::IntelCoverageApi::BodyOf(unit)->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
 		TargetUnderWater(unit->pos, SWeaponTarget(unit)));
 }
 
@@ -1813,7 +1817,7 @@ float3 CWeapon::GetUnitLeadTargetPos(const CUnit* unit) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 tmpTargetPos = GetUnitPositionWithError(unit) + GetLeadVec(unit)
-		+ KT1::Rules::AimBones::Offset(unit == currentTarget.unit ? unit : nullptr, kt1AimPiece); // KT1 hook: port 06-072
+		+ KT1::Rules::AimBones::Offset(unit == currentTarget.unit ? KT1::IntelCoverageApi::BodyOf(unit) : nullptr, kt1AimPiece); // KT1 hook: port 06-072
 	const float3 tmpTargetDir = (tmpTargetPos - aimFromPos).SafeNormalize();
 
 	float3 aimPos = GetTargetBorderPos(unit, tmpTargetPos, tmpTargetDir);
