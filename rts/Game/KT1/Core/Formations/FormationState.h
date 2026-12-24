@@ -15,6 +15,7 @@
 #include "FormationHold.h"
 #include "FormationLeader.h"
 #include "GuardRings.h"
+#include "UnitMap.h"
 
 namespace KT1::Core::Formations {
 
@@ -66,15 +67,15 @@ struct Guards {                        // one target's guard orders of a frame; 
 	template<class A> void Walk(A& a) { a(frame, units); }
 };
 struct State {
-	std::map<int32_t, HoldRecord> held;   // by unit
+	UnitMap<HoldRecord> held;   // by unit
 	std::map<int32_t, Group> groups;
 	int32_t lastGroup = 0, served = 0;    // served: formation orders answered
 	std::vector<Batch> batches;
 	std::map<int32_t, Guards> guards;     // always empty: its place in the save
-	std::map<int32_t, std::vector<HoldRecord>> next;   // DS-000128: by unit, the holds of its queued formation moves, in order
+	UnitMap<std::vector<HoldRecord>> next;   // DS-000128: by unit, the holds of its queued formation moves, in order
 	template<class A> void WalkNoNext(A& a) { a(held, groups, lastGroup, served, batches, guards); }
 	std::map<int32_t, LeadState> leads;   // FRM-006: by group
-	std::map<int32_t, Follower> follow;   // FRM-006: by unit, held
+	UnitMap<Follower> follow;   // FRM-006: by unit, held
 	template<class A> void WalkNoLead(A& a) { WalkNoNext(a); a(next); }
 	std::map<int32_t, LeadAim> aims;      // FRM-006: by group, while its leader steers
 	template<class A> void WalkNoAim(A& a) { WalkNoLead(a); a(leads, follow); }
@@ -257,6 +258,7 @@ struct State {
 		for (auto it = groups.begin(); it != groups.end();) {
 			bool used = false;
 			for (const int32_t id : it->second.ids) {
+				if (used) break;
 				const auto h = held.find(id);
 				used = used || (h != held.end() && h->second.group == it->first);
 				const auto n = next.find(id);

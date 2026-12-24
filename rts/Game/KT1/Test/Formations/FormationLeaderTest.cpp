@@ -335,3 +335,52 @@ KT1_CASE("FRM-006-AIM-SAVE", "the leader's point is saved with its group; a save
 	s.DropEmptyGroups();
 	KT1_CHECK(s.aims.empty());                   // goes with its group
 }
+
+KT1_CASE("FRM-UNIT-MAP", "the map by unit id answers as a plain map does: finds, new entries, removals, copies and a loaded save") {
+	UnitMap<int32_t> fast;
+	std::map<int32_t, int32_t> plain;
+	const auto same = [&](const UnitMap<int32_t>& m) {
+		bool ok = m.size() == plain.size() && m.empty() == plain.empty();
+		auto p = plain.begin();
+		for (const auto& [id, v] : m) {
+			ok = ok && p != plain.end() && p->first == id && p->second == v;
+			if (p != plain.end()) ++p;
+		}
+		for (int32_t id = -2; id < 70; ++id) {
+			const auto a = m.find(id);
+			const auto b = plain.find(id);
+			ok = ok && (a == m.end()) == (b == plain.end()) && m.contains(id) == plain.contains(id) && (b == plain.end() || a->second == b->second);
+		}
+		return ok;
+	};
+	uint32_t seed = 1;
+	for (int32_t step = 0; step < 2000; ++step) {
+		seed = seed * 1664525u + 1013904223u;
+		const int32_t id = static_cast<int32_t>((seed >> 16) % 64);
+		if ((seed >> 8) % 3 == 0) KT1_CHECK_EQ(fast.erase(id), plain.erase(id));
+		else fast[id] = plain[id] = step;
+		if (step % 100 == 0) KT1_CHECK(same(fast));
+	}
+	const int32_t* kept = &fast[7];
+	plain[7] = fast[7];
+	for (int32_t id = 0; id < 64; ++id) fast[id] = plain[id] = id;
+	KT1_CHECK(kept == &fast[7]);                  // new entries move no old one
+	UnitMap<int32_t> copy = fast;
+	fast.erase(fast.find(3));
+	KT1_CHECK(same(copy));                        // the copy finds its own entries
+	KT1_CHECK(&copy[7] != &fast[7]);
+	KT1::Core::Registry::Writer w, wp;
+	KT1::Core::Registry::WalkOut out(w), outPlain(wp);
+	out(copy);
+	outPlain(plain);
+	KT1_CHECK(std::ranges::equal(w.Bytes(), wp.Bytes()));
+	UnitMap<int32_t> back;
+	back[69] = 1;
+	KT1::Core::Registry::Reader r(w.Bytes());
+	KT1::Core::Registry::WalkIn in(r);
+	in(back);
+	KT1_CHECK(in.Ok() && same(back));
+	back.clear();
+	plain.clear();
+	KT1_CHECK(same(back));
+}
