@@ -90,6 +90,21 @@ KT1_RATE_CASE("FXSINK-ROUNDS", "a ship that dies on water makes four rounds of e
 		if (s.effect == Effect(r, "SU")) KT1_CHECK(s.pos.y < -8.0f);     // the bubbles are made under water
 }
 
+KT1_RATE_CASE("FXSINK-DIVED", "a boat that dies under water bursts and bubbles, and washes nothing up at the surface") {
+	Rig r;
+	r.world.ground = -100.0f;
+	r.world.draw = 0.9f;                       // places high in the hull, less than one unit under the water
+	SinkData(r);
+	r.config.death.selection.push_back({"sub", 0.0f, -1.0f, "W", "", 0.0f});
+	r.Init();
+	r.world.units[7] = Boat(2, -12.0f, 6.8f);   // the T1 Arachnid submarine: 1.5 units down, 0.85 tall
+	OnUnitDestroyed(r.Env(10), {7, r.world.units[7]});
+	Run(r, 11, 12.0f);
+	const auto sunk = Sunk(r);
+	KT1_CHECK(!sunk.empty());
+	for (int32_t e : sunk) KT1_CHECK(e == Effect(r, "SB") || e == Effect(r, "SU"));
+}
+
 KT1_RATE_CASE("FXSINK-ABOVE", "a place of the hull still above the water makes the surface pop") {
 	Rig r;
 	r.world.ground = -100.0f;
