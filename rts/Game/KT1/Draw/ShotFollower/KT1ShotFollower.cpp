@@ -14,6 +14,7 @@
 // Timer:      KT1::ShotFollower
 // Doc:        game-build docs/engine/rules/shotfollower.md
 
+#include "Game/KT1/Draw/ShotFollower/ShotPieces.h"
 #include "Game/KT1/Draw/ShotFollower/ShotSystem.h"
 #include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
@@ -233,6 +234,7 @@ void System::ReadWeapons(const DrawContext& ctx) {
 	KT1::FxDraw::BuildKeys(keys, names);
 	weapons.assign(static_cast<size_t>(defs->Capacity()), {});
 	weaponPointers.assign(weapons.size(), nullptr);
+	pieceKeys.assign(weapons.size(), Core::Fx::NO_KEY);
 	followedWeapons = 0;
 	Mesh::Clear();
 	for (const int id : defs->Ids()) {
@@ -251,6 +253,11 @@ void System::ReadWeapons(const DrawContext& ctx) {
 				commanderKeys[kind][i] = WeaponRecipeKey(keys, copy);
 			}
 		}
+		auto piece = *def;
+		std::snprintf(piece.fxVariant, sizeof(piece.fxVariant), "frag");
+		// the key falls back to the row without a variant: only a ".frag" row is a piece's own
+		if (const auto key = WeaponRecipeKey(keys, piece); key < config.recipes.size() && config.recipes[key].name.ends_with(".frag"))
+			pieceKeys[id] = key;
 		++followedWeapons;
 	}
 	LOG("[KT1] ShotFollower: %d weapons followed, %d recipes", followedWeapons, static_cast<int>(config.recipes.size()));
@@ -396,11 +403,15 @@ void System::Gather(const DrawContext& ctx) {
 		if (shots.size() >= static_cast<size_t>(std::max(config.track.scan_max, 0))) break;
 		const Core::Fx::ShotSample* s = samples->Current(id);
 		if (s == nullptr || s->piece != 0) continue;
+		const bool fresh = samples->Previous(id) == nullptr;
+		const bool piece = KT1::Shots::pieceMarks.Take(id, fresh);
 		const bool drawn = ctx.view.VisibleWeaponProjectile(id);
 		if (!drawn && !anyUnseen) continue;
-		const Core::Fx::RosterKey look = CommanderLook(ctx, *s, drawn);
+		Core::Fx::RosterKey look = CommanderLook(ctx, *s, drawn);
+		if (piece && look == Core::Fx::NO_KEY && s->weaponDef >= 0 && static_cast<size_t>(s->weaponDef) < pieceKeys.size())
+			look = pieceKeys[s->weaponDef];
 		if (!drawn && !EmitsUnseen(look, s->weaponDef)) continue;
-		shots.push_back({id, s, samples->Previous(id) == nullptr, look, drawn});
+		shots.push_back({id, s, fresh, look, drawn});
 	}
 }
 

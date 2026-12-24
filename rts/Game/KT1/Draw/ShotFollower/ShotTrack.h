@@ -275,7 +275,7 @@ struct ShotIn {
 	int32_t projectile = -1;
 	const Core::Fx::ShotSample* sample = nullptr;
 	bool fresh = false;   // no matching serial in the previous sample
-	Core::Fx::RosterKey commanderLook = Core::Fx::NO_KEY;   // resolved from its owner, not shared simulation def
+	Core::Fx::RosterKey commanderLook = Core::Fx::NO_KEY;   // this shot's own row (a commander's by its owner, a burst shell's piece), not its weapon's
 	bool drawn = true;    // the shot itself is in the camera's view and the viewer's sight
 };
 

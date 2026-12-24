@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Damage/DamageSave.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
+#include "Game/KT1/Draw/ShotFollower/ShotPieces.h"
 
 #include <array>
 #include <cmath>
@@ -39,6 +40,8 @@ struct FakeWorld : World {
 	std::vector<Seen> sights;
 	std::vector<std::array<float, 3>> flashes;
 	void SplitEffect(int32_t, const float (&p)[3]) override { flashes.push_back({p[0], p[1], p[2]}); }
+	std::vector<int32_t> pieces;
+	void SplitPiece(int32_t id) override { pieces.push_back(id); }
 
 	int32_t ProjectileTeam(int32_t p) override { const auto it = proTeam.find(p); return it != proTeam.end() ? it->second : NONE; }
 	void LeaveSight(int32_t team, float x, float z, float r, float s) override { sights.push_back({team, x, z, r, s}); }
@@ -243,6 +246,7 @@ KT1_CASE("FRAG-LIGHT-SPLIT", "a light shell splits once below 3 map units: one p
 	KT1_CHECK(w.flashes.size() == 1 && w.flashes[0][0] == 80 && w.flashes[0][1] == 23 && w.flashes[0][2] == 40);   // the flash where it burst
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
 	KT1_CHECK(s.parents.empty());                                 // no piece splits again
+	KT1_CHECK(w.pieces.size() == 5 && w.pieces[0] == w.spawned[0].id && w.pieces[4] == w.spawned[4].id);   // each piece named, for its own look
 	for (const auto& c : std::vector<FakeWorld::Spawn>(w.spawned)) {
 		w.proVel[c.id] = {0, -1, 0};
 		FragmentImpact(s, d, p, c.id, c.pos, w);
@@ -317,4 +321,14 @@ KT1_CASE("CLUSTER-ONCE", "a cluster bomb's first impact spawns its seven visual 
 	KT1_CHECK_EQ(w.aims, 0);
 	ClusterExplosion(s, d, p, CLUSTER, at, 1, 60, w);            // the same projectile again: nothing new
 	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 7);
+}
+
+KT1_CASE("FRAG-PIECE-MARK", "a piece stays marked while it flies; a later shot with its id is none") {
+	KT1::Shots::PieceMarks m;
+	m.Made(9);
+	KT1_CHECK(m.Take(9, true) && m.Take(9, false) && m.Take(9, false));
+	KT1_CHECK(!m.Take(9, true));                                  // the id again, on another shot
+	KT1_CHECK(!m.Take(3, true) && !m.Take(-1, true));
+	m.Made(200);
+	KT1_CHECK(m.Take(200, false));                                // first sight came a step late
 }

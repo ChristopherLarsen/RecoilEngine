@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Damage/DamageSave.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxRuleAdapter.h"
+#include "Game/KT1/Draw/ShotFollower/ShotPieces.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
@@ -302,6 +303,7 @@ public:
 		return a;
 	}
 	// Spring.SpawnProjectile(weaponDef, { pos, speed, owner, team }); team nil: Gaia
+	void SplitPiece(int32_t projectile) override { KT1::Shots::pieceMarks.Made(projectile); }
 	int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&v)[3], int32_t owner, int32_t team) override {
 		ProjectileParams params;
 		params.weaponDef = weaponDefHandler->GetWeaponDefByID(weaponDef);

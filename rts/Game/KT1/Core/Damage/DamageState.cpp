@@ -527,6 +527,7 @@ void SplitAcross(DamageState& state, const WeaponRules& w, const DamageParams& p
 		for (float& c : cvel) c *= scale;
 		const int32_t cid = world.SpawnChild(p.weaponDef, pos, cvel, p.owner, team);
 		if (cid == NONE) continue;
+		world.SplitPiece(cid);
 		world.FlyFree(cid, cvel, SHELL_FALL_MU * muPerS / sps);
 		Erase(state.parents, cid);                                                // ProjectileCreated ran inside the spawn: a piece never splits
 	}

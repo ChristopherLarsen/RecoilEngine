@@ -179,6 +179,8 @@ public:
 	virtual void HitEffect(int32_t weaponDef, const float (&pos)[3], Projectiles::HitEnd end) = 0;   // the second stage's look (GG.Fx.Spawn)
 	// PARITY: TIFFragmentationSensorShell01_script.lua OnImpact: two emitters where the shell bursts (customParams.fx_split); no effect without it
 	virtual void SplitEffect(int32_t, const float (&)[3]) {}
+	// a piece the split made, for its own look; nothing of the rules reads it
+	virtual void SplitPiece(int32_t) {}
 	// split torpedoes
 	virtual bool ProjectilePosition(int32_t projectile, float (&pos)[3]) = 0;     // false: gone
 	virtual void ProjectileVelocity(int32_t projectile, float (&velocity)[3]) = 0;
