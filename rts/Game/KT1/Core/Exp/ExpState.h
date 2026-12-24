@@ -20,6 +20,9 @@ constexpr float LET_OUT_DECK = 2.1f;      // PARITY:UAS0401_script.lua:201-211: 
 constexpr float HOME_SOUTH = 5.0f;        // PARITY:faf-re Unit.cpp:13318-13320, CAiBuilderImpl.cpp:359-397, RUnitBlueprint.cpp:475-476: map units, along the map's z whatever way the maker faces
 constexpr float MOVE_OFF_ASTERN = 12.0f;  // PARITY:UAS0401_script.lua:193-196: 2 x 6 map units; none of its ships is longer than 6
 constexpr float BEAM_MIN_RANGE = 5.0f;    // PARITY:XSL0402_unit.bp MinRadius, SEnergyBallUnit.lua weaponMinRange: map units; nearer units are left alone
+constexpr int32_t BEAM_GROUND_SPREAD = 20;   // PARITY:SEnergyBallUnit.lua:75: without a target it shoots at a spot up to this far either way on x and on z, map units
+// where, along one axis and in map units, for a draw of 0 to 2 * BEAM_GROUND_SPREAD
+constexpr float GroundSpot(uint32_t draw) { return static_cast<float>(static_cast<int32_t>(draw) - BEAM_GROUND_SPREAD); }
 // What a remnant is: a glow, no model (the game's gamedata/fx_eight.lua REMNANT, its effects fx8_remnant_blue_*)
 constexpr float GLOW_HEIGHT = 20.0f;      // DESIGN (fx_eight.lua REMNANT.height): elmos over the ground
 constexpr float GLOW_BODY_S = 0.1f;       // DESIGN (fx_eight.lua REMNANT.body): seconds between two of its body

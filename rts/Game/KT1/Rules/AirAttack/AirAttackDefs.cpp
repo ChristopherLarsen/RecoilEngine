@@ -39,7 +39,7 @@ void AirAttack::BuildDefs() {
 	// PARITY: units.nx2 UEA0203_unit.bp:10-13 (URA0203, UAA0203, XSA0203, XAA0305 :9-12 the same)
 	v.minShare = 0.5f;                     // the circle radius band, share of the weapon range (CirclingRadiusChangeMinRatio, MaxRatio)
 	v.maxShare = 0.7f;
-	v.airShare = 0.66f;                    // x against an aircraft (CirclingRadiusVsAirMult)
+	v.airShare = 0.66f;                    // x against an aircraft (CirclingRadiusVsAirMult); a def's own: air_attack_circle_air_share
 	v.heightShare = 0.25f;                 // the height, up to this share either way (CirclingElevationChangeRatio)
 	v.minExtra = 1e-3f;                    // DESIGN (mov_air_pass MIN_EXTRA)
 	v.period = Core::Rate::Every(1.0f / 15.0f);   // DESIGN (PERIOD): seconds between goals
@@ -53,7 +53,10 @@ void AirAttack::BuildDefs() {
 		const bool transport = DefParams::Is(ud, "air_transport", "1");
 		const auto share = DefParams::Num(ud, "air_attack_circle_share"), fixed = DefParams::Num(ud, "air_attack_circle_radius");
 		// MOV-PAR M-7: the radius is drawn from the range (KT1AirAttack.cpp); the old share and fixed radius only mark a gunship
-		const float range = (share || fixed) && !winged && !transport ? GroundRange(ud) : 0.0f;
+		// PARITY:faf-re unit/CUnitMotion.cpp:3448-3458: whatever has a target circles it, unless it hovers over it; a transport too, by
+		// its own band (its data gives one, and no share)
+		const bool ownBand = DefParams::Num(ud, "air_attack_circle_min_share") && DefParams::Num(ud, "air_attack_circle_max_share");
+		const float range = !winged && (transport ? ownBand : (share || fixed)) ? GroundRange(ud) : 0.0f;
 		const bool builder = ud.IsBuilderUnit() && !winged && !transport;
 		// MOV-016 v10: a builder circles its build or repair focus, and hover-over-attack units never circle
 		if (!DefParams::Is(ud, "supcom_air_hover_over_attack", "1") && (range > 0 || builder)) {

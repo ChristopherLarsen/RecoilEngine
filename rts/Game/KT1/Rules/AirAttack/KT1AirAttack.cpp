@@ -141,7 +141,7 @@ static int32_t GunsPick(const CUnit& g, bool& owned) {
 			}
 		}
 	}
-	return AA::NextTarget(guns);
+	return AA::NextTarget(guns, DefParams::Is(*g.unitDef, "air_transport", "1"));
 }
 
 void AirAttack::TakeNext(CUnit& g, AA::Circle& s, int32_t f) {
@@ -180,7 +180,9 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& cen
 	TurnAt(u, s, d, centre.id, centre.pos.x, centre.pos.z, !Grounded(centre), mode, f);
 }
 void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t id, float tx, float tz, bool air, AA::CircleMode mode, int32_t f) {
-	const AA::Values v = AA::BandOf(d, state.values);
+	AA::Values v = AA::BandOf(d, state.values);
+	// CirclingRadiusVsAirMult of its own (faf-re RUnitBlueprint.cpp:324: 1 where the blueprint has none; CUnitMotion.cpp:3330-3332)
+	v.airShare = DefParams::Num(*u.unitDef, "air_attack_circle_air_share").value_or(v.airShare);
 	const bool attack = mode == AA::CircleMode::Attack;
 	if (attack && !Approach(u, s, d, id, tx, tz, f)) return;
 	const float ux = u.pos.x, uz = u.pos.z;

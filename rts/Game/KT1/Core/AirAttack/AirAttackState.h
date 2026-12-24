@@ -41,15 +41,16 @@ struct GunPick {
 	int32_t target = NONE;
 };
 // DS-000175 (PARITY:faf-re CAiAttackerImpl::FindBestEnemy): the next target is the normal pick of a gun that starts attacks
-// (AutoInitiateAttackCommand), aircraft included, with no sight radius of its own; with no such gun, the first gun's
-inline int32_t NextTarget(const std::vector<GunPick>& guns) {
+// (AutoInitiateAttackCommand), aircraft included, with no sight radius of its own; with no such gun, the first gun's.
+// onlyStarters: a transport takes no next target without such a gun (PARITY:faf-re ai/CAcquireTargetTask.cpp:374-620)
+inline int32_t NextTarget(const std::vector<GunPick>& guns, bool onlyStarters = false) {
 	bool flagged = false;
 	for (const GunPick& g : guns) {
 		if (!g.autoInitiate) continue;
 		flagged = true;
 		if (g.target >= 0) return g.target;
 	}
-	return flagged || guns.empty() || guns[0].target < 0 ? NONE : guns[0].target;
+	return flagged || onlyStarters || guns.empty() || guns[0].target < 0 ? NONE : guns[0].target;
 }
 constexpr int32_t FOCUS = -2;          // DESIGN: the target of a builder's circle round a work that is not a unit (a reclaim of a feature)
 
