@@ -313,7 +313,7 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history
 				KT1_CHECK(head.p1t[0] == start.x + displacement.x * offset
 					&& head.p1t[1] == start.y + displacement.y * offset && head.p1t[2] == start.z + displacement.z * offset);
 				KT1_CHECK(head.p1t[3] == rig.HeadTime(offset) && head.shape[3] == laidLength);
-				KT1_CHECK(Near(history.ahead, Length(displacement) * offset));   // how far its end is behind the tip
+				KT1_CHECK(Near(history.ahead, std::hypot(displacement.x, displacement.y, displacement.z) * offset));   // how far its end is behind the tip
 				KT1_CHECK_EQ(head.shape[0], history.shape[0]);  // changing waver cannot produce a width step at the join
 			}
 			KT1_CHECK_EQ(pool->core.slots[first - 1].ahead, 0.0f);
