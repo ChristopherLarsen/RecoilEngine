@@ -251,6 +251,10 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
 		if (boat != nullptr && US::DiveHeld(true, unit->weapons[weapon]->weaponDef->fireSubmersed, boat->BelowSurface())) return true;
 	}
+	if (definition->deckGunOpenS > 0 && !unit->weapons[weapon]->weaponDef->fireSubmersed) {   // N40
+		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+		if (boat != nullptr && boat->DeckGunShut(definition->deckGunOpenS * GAME_SPEED)) return true;
+	}
 	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
 	if (definition->animated) {
 		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test

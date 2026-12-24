@@ -28,9 +28,8 @@ inline float GhostYaw(float fx, float fz) {
 // PARITY:faf-re CWldSession.cpp:11364-11365: the ground or the water over it, plus the unit's height and its elevation: an
 // aircraft's flying height, a submarine's depth below 0. No tilt on a slope (:11392).
 inline float GhostHeight(float ground, float sizeY, float elevation) { return HudMarks::MarkHeight(ground) + sizeY + elevation; }
-inline float GhostOpacity(float iconAlpha, float orderOpacity) {
-	return GHOST_ALPHA * std::clamp(1.0f - iconAlpha, 0.0f, 1.0f) * std::clamp(orderOpacity, 0.0f, 1.0f);
-}
+// the order opacity option is ours. No fade with the zoom: a copy goes at its model's own cut-off (PARITY:faf-re CWldSession.cpp:11329-11407)
+inline float GhostOpacity(float orderOpacity) { return GHOST_ALPHA * std::clamp(orderOpacity, 0.0f, 1.0f); }
 
 constexpr int CMD_FORMATION = 39410;      // DESIGN: the formation order's id
 // OR10: only time tells a plain move from a formation move. A button let go before this is a plain move, however far the
@@ -179,17 +178,18 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 }
 
 // cmd-form-attack-unit (the original's FormAttack): a right-press on an enemy unit with a group, nothing armed and
-// Attack as the default command starts a formation attack
+// Attack as the default command starts a formation attack. One unit's press shows its copy at the press while held, but
+// its order stays the plain attack (PARITY:faf-re CWldSession.cpp:10149-10150, 11358; CFormation.cpp:251, 312-315)
 // DS-000052: Alt on a ground move is attack-move on the overview map too (REQ UI-141, as the main view)
 inline int GroundMoveCommand(bool alt, int move, int fight) { return alt ? fight : move; }
 inline bool FormAttackPress(size_t selected, bool armed, bool attackDefault, bool unitHit, bool allied) {
-	return selected >= 2 && !armed && attackDefault && unitHit && !allied;
+	return selected >= 1 && !armed && attackDefault && unitHit && !allied;
 }
 // the orders it gives: a settled press is a formation fight to the slots (shift: appended) then the attack, queued after it;
 // a click is the plain attack (shift: appended)
 struct FormAttackPlan { bool fight; bool fightShift; bool attackShift; };
-inline FormAttackPlan PlanFormAttack(bool settled, bool shift) {
-	return settled ? FormAttackPlan{true, shift, true} : FormAttackPlan{false, false, shift};
+inline FormAttackPlan PlanFormAttack(size_t units, bool settled, bool shift) {
+	return settled && units > 1 ? FormAttackPlan{true, shift, true} : FormAttackPlan{false, false, shift};
 }
 
 } // namespace KT1::Core::Input
