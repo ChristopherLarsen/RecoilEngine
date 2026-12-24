@@ -97,9 +97,13 @@ bool IsFerryMarker(const SimContext& context, int unit);
 // port 11-079 (PARITY:faf-re CUnitGuardTask / CUnitFerryTask): `transport` runs the live route on `marker` too (its beacon,
 // end and riders; its own trip). false: no live route on it, or the transport is not tracked
 bool JoinFerry(const SimContext& context, int transport, int marker);
-// ORD-005 v5 R8, R9: `unit` holds a ring place round `guarded` (a group guard, FRM-005); the orders rule walks it there
+// ORD-005 v5 R8, R9: `unit` holds a slot of `guarded`'s guard formation; the orders rule walks it there
 bool HasGuardRing(const SimContext& context, int unit, int guarded);
-// IN2: the guard, with no ring place, is on its way back to its charge and takes no enemy before it is there (Core/Orders/GuardRules.h GuardInPlace)
+// it has a slot and is not alone there: it does not strike back at what attacks its charge (ORD-005 v5 R9)
+bool GuardsInGroup(const SimContext& context, int unit, int guarded);
+// IN2: the engineer keeps a spot of its own beside its charge (Core/Orders/TurnRun.cpp FollowSpot): the engine's guard does not walk it
+bool KeepsGuardSpot(const SimContext& context, int unit);
+// IN2: the guard, with no slot, is on its way back to its charge and takes no enemy before it is there (Core/Orders/GuardRules.h GuardInPlace)
 bool GuardWalksBack(const SimContext& context, int unit, int guarded);
 // UI-GAP-024 v6 R7: `transport`'s route has it at its wait spot beside the marker (within the wait standoff plus the
 // return distance of the marker); false with no route, or while it is still on its way there

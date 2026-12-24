@@ -88,11 +88,9 @@ void RefreshFake(CUnit& fake, const CUnit& jammer, const std::array<float, 2>& o
 	const float3 mid = jammer.relMidPos, aim = jammer.relAimPos;
 	if (mid != static_cast<float3>(fake.relMidPos) || aim != static_cast<float3>(fake.relAimPos))
 		fake.SetMidAndAimPos(mid, aim, true);  // KT1 lint: allow direct-write the jammer's own points
-	const float3 at = Core::Targeting::FalsePoint(static_cast<float3>(jammer.pos), offset);
+	const auto [at, speed] = Core::Targeting::FalseMoves(static_cast<float3>(jammer.pos), static_cast<float3>(jammer.speed), offset);
 	if (static_cast<float3>(fake.pos) != at) Doors::PlaceAt(fake, at.x, at.y, at.z);
-	// PARITY:IN2 (faf-re ai/CAimManipulator.cpp:1014-1018, entity/Entity.cpp:2723-2730): a gun leads the contact by its own movement,
-	// which is the jammer's, as the offset stays
-	fake.SetVelocityAndSpeed(static_cast<float3>(jammer.speed));  // KT1 lint: allow direct-write the jammer's movement
+	fake.SetVelocityAndSpeed(speed);  // KT1 lint: allow direct-write the jammer's movement
 }
 
 } // namespace

@@ -232,6 +232,7 @@ void PutUnit(Writer& w, const State& s, DenseIndex::Slot i) {
 	w.U8(s.frontClass[i]); w.I32(s.nextCheck[i]); Put(w, s.own[i]); w.I32(s.stripped[i]);
 	w.I32(s.guardRepair[i]); w.I32(s.guardShield[i]);
 	w.Bool(s.guardWork[i].seen); w.U32(s.guardWork[i].tag); w.Bool(s.guardWork[i].ends);
+	w.Bool(s.guardWork[i].anchored); w.F32(s.guardWork[i].ax); w.F32(s.guardWork[i].az);
 	Put(w, s.given[i]); Put(w, s.stall[i]); Put(w, s.picks[i]); Put(w, s.pending[i]); Put(w, s.walk[i]);
 	Put(w, s.move[i]); w.I32(s.fresh[i]); Put(w, s.stop[i]); w.I32(s.failedAt[i]);
 	Put(w, s.waypointDue[i]); Put(w, s.waypointStep[i]); Put(w, s.goalCells[i]);
@@ -248,6 +249,7 @@ bool GetUnit(Reader& r, State& s, DenseIndex::Slot i) {
 	s.stripped[i] = r.I32();
 	s.guardRepair[i] = r.I32(); s.guardShield[i] = r.I32();
 	s.guardWork[i].seen = r.Bool(); s.guardWork[i].tag = r.U32(); s.guardWork[i].ends = r.Bool();
+	s.guardWork[i].anchored = r.Bool(); s.guardWork[i].ax = r.F32(); s.guardWork[i].az = r.F32();
 	if (!Get(r, s.given[i]) || !Get(r, s.stall[i]) || !Get(r, s.picks[i]) || !Get(r, s.pending[i]) || !Get(r, s.walk[i]) || !Get(r, s.move[i])) return false;
 	s.fresh[i] = r.I32(); Get(r, s.stop[i]); s.failedAt[i] = r.I32();
 	Get(r, s.waypointDue[i]); Get(r, s.waypointStep[i]);

@@ -71,15 +71,14 @@ private:
 	};
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
 	void Accepted(int32_t unit, const Command& c);
-	void NoteGuard(const Command& c, const CUnit& u);
 	void Serve(int frame);
 	void Lags();
 	void Backup(Core::Formations::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place);
 	void Rest(int32_t id, Core::Formations::HoldRecord& m, int32_t f);
 	void Retry(CUnit& u, Core::Formations::HoldRecord& m, Num off, int32_t f);
 	void Turn(CUnit& u, Core::Formations::HoldRecord& m, int32_t f);
-	void RingFrame(int32_t f);
-	void Rings(const CUnit& target, std::vector<int32_t> units);
+	void GuardFrame();
+	void LayForm(Core::Formations::GuardForm& form, const std::vector<int32_t>& ids, const Core::Formations::GuardedNow& at, const Core::Formations::GuardTrig& trig);
 	void Replan(Core::Formations::Group& g, const std::vector<int32_t>& ids);   // 03-047
 	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
 	void Give(CUnit& u, int32_t cmd, std::initializer_list<float> params, int32_t options = 0);   // a braced list: SupComGiveNoAlloc builds no vector

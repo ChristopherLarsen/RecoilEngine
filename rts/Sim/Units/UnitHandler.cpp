@@ -322,6 +322,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	entt::entity delUnitEntity = delUnit->entityReference;
 
 	CSolidObject::SetDeletingRefID(delUnit->id);
+	CCommandAI::KT1SetGone(delUnit); // KT1 hook: IN2
 	unitMemPool.free(delUnit);
 	CSolidObject::SetDeletingRefID(-1);
 

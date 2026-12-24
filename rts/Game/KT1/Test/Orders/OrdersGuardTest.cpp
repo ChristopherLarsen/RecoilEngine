@@ -155,28 +155,63 @@ KT1_RATE_CASE("ORD-GUARD-FERRY", "a ferry marker's guard walks to the pack stand
 	KT1_CHECK(Near(PlanFerryGuard(f, p).x, 1000.0f) && Near(PlanFerryGuard(f, p).z, 544.0f));
 }
 
-KT1_RATE_CASE("ORD-GUARD-RING", "a ringed guard settles at its place and walks back only when pushed away") {
+KT1_RATE_CASE("ORD-GUARD-RING", "IN2: a guard walks to its slot at any distance and aims anew when the slot is in another cell") {
 	const GuardParams p = MakeGuardParams(OrdersConfig{});
 	FollowFacts f;
 	f.hasRing = true;
+	f.chargeMoves = true;
+	f.guardedSide = 24;
+	f.guardScan = 400;
+	f.separation = 20;
 	f.gx = 100;
 	f.ringDx = 40;
 	f.ux = 145;
-	FollowPlan plan = PlanFollow(f, p);          // within 12 elmos: settled
+	FollowPlan plan = PlanFollow(f, p);          // within 12 elmos: there
 	KT1_CHECK(plan.ringSettled && !plan.move);
-	f.ringSettled = true;
-	f.ux = 160;
-	plan = PlanFollow(f, p);                     // 20 off, settled: allowed up to 24
-	KT1_CHECK(plan.ringSettled && !plan.move);
-	f.ux = 170;
+	f.ux = 160;                                  // far inside side + half the scan radius: it still walks
 	plan = PlanFollow(f, p);
-	KT1_CHECK(!plan.ringSettled && plan.move && plan.x == 140);
+	KT1_CHECK(!plan.ringSettled && plan.move && plan.x == 140 && plan.z == 0);
 	f.frontIsMove = true;
 	f.frontX = 142;
-	KT1_CHECK(!PlanFollow(f, p).move);           // already on its way there
+	KT1_CHECK(!PlanFollow(f, p).move);           // on its way to that cell
+	f.gx = 105;                                  // the slot in the next cell, the charge moving or not
+	KT1_CHECK(PlanFollow(f, p).move && PlanFollow(f, p).x == 145);
 	f.vx = 30 / static_cast<float>(testCase.StepsPerSecond());
+	KT1_CHECK(PlanFollow(f, p).x == 145);        // no lead
+	f.ux = 146;                                  // near enough, but the charge drives on: the walk goes on
+	KT1_CHECK(PlanFollow(f, p).move);
+	f.vx = 0;
+	KT1_CHECK(!PlanFollow(f, p).move);
+	f.ux = 200;
+	f.chargeMoves = false;                       // beside a building: only once its walk is over
+	KT1_CHECK(!PlanFollow(f, p).move);
+	f.frontIsMove = false;
+	KT1_CHECK(PlanFollow(f, p).move);
+	// a lone guard's slot is the charge's own place: it stands beside it, on its own side
+	f.gx = 100;
+	f.ringDx = 0;
+	f.uz = 0;
 	plan = PlanFollow(f, p);
-	KT1_CHECK(plan.move && Near(plan.x, 170));
+	KT1_CHECK(plan.move && plan.x > 120 && plan.x < 130 && plan.z == 0);
+	f.ux = 128;
+	KT1_CHECK(!PlanFollow(f, p).move);
+	// several guards round a building: a slot inside its body keeps its own side, wherever the guard comes from
+	f.separation = 100;
+	f.ringDz = 60;
+	f.ux = 300;
+	plan = PlanFollow(f, p);
+	KT1_CHECK(plan.move && plan.x == 100 && plan.z >= 100 && plan.z < 112);
+}
+
+KT1_CASE("ORD-GUARD-SPOT-RING", "IN2: an engineer's spots: the charge's place, then square rings two footprints apart, nearest first") {
+	std::vector<GuardSpot> out;
+	SpotRing(100, 200, 500, 200, 10, 0, out);
+	KT1_CHECK(out.size() == 1 && out[0].x == 100 && out[0].z == 200);
+	SpotRing(100, 200, 500, 200, 10, 1, out);
+	KT1_CHECK(out.size() == 8 && out[0].x == 120 && out[0].z == 200);
+	SpotRing(100, 200, 500, 200, 10, 2, out);
+	KT1_CHECK(out.size() == 16 && out[0].x == 140 && out[0].z == 200);
+	KT1_CHECK(SameCell(1, 1, 7, 7, 8) && !SameCell(7, 1, 8, 1, 8) && !SameCell(-1, 0, 1, 0, 8));
 }
 
 KT1_CASE("ORD-GUARD-ASSIST", "the assist step a guarding builder should hold") {

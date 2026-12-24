@@ -493,7 +493,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 
 			SetGoal(targetUnit->pos, owner->pos, cancelDistance);
 			SetOrderTarget(targetUnit);
-			if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id; // KT1 hook IN2: its next pass is a plain order
+			if (tempOrder || c.IsInternalOrder()) KT1Takes(c); // KT1 hook IN2: its next pass is a plain order
 			owner->AttackUnit(targetUnit, !c.IsInternalOrder(), false);
 			kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
@@ -573,7 +573,7 @@ void CAirCAI::ExecuteGuard(Command& c)
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts() | INTERNAL_ORDER, guardee->lastAttacker->id));
 		SlowUpdate();
-	} else {
+	} else if (!KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)) {   // KT1 hook: IN2, the orders rule flies it to its slot
 		Command c2(CMD_MOVE, c.GetOpts() | INTERNAL_ORDER);
 		c2.SetTimeOut(gs->frameNum + 60);
 

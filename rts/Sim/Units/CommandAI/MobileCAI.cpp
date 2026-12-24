@@ -207,7 +207,7 @@ bool CMobileCAI::KT1PatrolTakes(const CUnit* enemy) const {
 }
 
 bool CMobileCAI::KT1OwnPick(const Command& c) const {
-	return tempOrder || c.IsInternalOrder() || (c.GetNumParams() == 1 && int(c.GetParam(0)) == kt1PickedTarget);
+	return tempOrder || c.IsInternalOrder() || KT1TookIt(c);
 }
 
 bool CMobileCAI::KT1PastLeash(const float3& guardPoint, const CUnit* target) const {
@@ -241,6 +241,7 @@ CR_REG_METADATA(CMobileCAI, (
 	CR_MEMBER(kt1LeftRoute),
 	CR_MEMBER(kt1LastSpot),
 	CR_MEMBER(kt1LastSpotTag),
+	CR_MEMBER(kt1LastSpotFalse),
 
 	CR_MEMBER(buggerOffRadius),
 	CR_MEMBER(repairBelowHealth),
@@ -911,14 +912,19 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		return;
 	}
 
-	// KT1 hook: ORD-005 v5 R8, R9, a group guard with a ring place stands where the orders rule walks it; the engine's own
+	// KT1 hook: ORD-005 v5 R8, R9, a guard with a slot stands where the orders rule walks it; the engine's own
 	// guard walk set a second goal beside the guarded unit and the guard circled between the two at full speed (trace
-	// L17643), and its retaliation attack drove the guard out of the escort to chase (R9: none leaves to chase; a guard
+	// L17643), and a group guard's retaliation attack drove it out of the escort to chase (R9: none leaves to chase; a guard
 	// still fires at what is in range from its place)
-	if (KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)) {
+	const bool kt1Slot = KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)
+		|| KT1::Orders::KeepsGuardSpot(KT1::Doors::Now(), owner->id);   // an engineer that is at work on a product of its own
+	const auto kt1Stand = [&] {
 		if (guardee->speed.w < INV_GAME_SPEED)
 			StopMove();   // a goal the engine's guard walk set before the place came is dropped
 		NonMoving();
+	};
+	if (kt1Slot && KT1::Orders::GuardsInGroup(KT1::Doors::Now(), owner->id, guardee->id)) {
+		kt1Stand();
 		return;
 	}
 
@@ -933,10 +939,14 @@ void CMobileCAI::ExecuteGuard(Command& c)
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts(), guardee->lastAttacker->id));
-		kt1PickedTarget = guardee->lastAttacker->id;   // KT1 hook: IN2, the guard's own pick
+		KT1Takes(commandQue.front());   // KT1 hook: IN2, the guard's own pick
 
 		StopSlowGuard();
 		SlowUpdate();
+		return;
+	}
+	if (kt1Slot) {
+		kt1Stand();
 		return;
 	}
 
@@ -1246,12 +1256,14 @@ bool CMobileCAI::KT1FollowsLost(const CUnit* target) const
 		return false;
 	const Command& c = commandQue.front();
 	const bool mobile = !owner->unitDef->IsImmobileUnit(), flies = owner->unitDef->canfly;
+	const bool isFalse = KT1::IntelCoverageApi::BodyOf(target) != target;   // a jammer's false contact goes with its jammer
+	const bool held = !isFalse || KT1::IntelCoverageApi::OrderHolds(target);
 	if (c.GetID() == KT1::Core::Orders::CUSTOM_AMOVE)   // no attack order: system AMove holds the target, and its leash
-		return KT1::Core::Orders::FollowsLostContact(mobile, flies, true, KT1::AMove::Fights(owner->id, c.GetTag(), target->id));
+		return held && KT1::Core::Orders::FollowsLostContact(mobile, flies, true, KT1::AMove::Fights(owner->id, c.GetTag(), target->id));
 	if ((c.GetID() != CMD_ATTACK && c.GetID() != CMD_MANUALFIRE) || c.GetNumParams() != 1 || int(c.GetParam(0)) != target->id)
 		return false;
-	if (KT1::IntelCoverageApi::BodyOf(target) != target)   // a jammer's false contact goes with its jammer
-		return !tempOrder && KT1OrdersFalse(target);
+	if (isFalse)
+		return KT1::Core::Orders::FollowsFalse(held, mobile, flies, KT1OwnPick(c));
 	const bool leashed = KT1Errand(commandQue) != nullptr && KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id) >= 0.0f;
 	return KT1::Core::Orders::FollowsLostContact(mobile, flies, KT1OwnPick(c), leashed);
 }
@@ -1266,14 +1278,15 @@ bool CMobileCAI::KT1Reaches(const float3& spot) const
 	return false;
 }
 
-// KT1 hook IN2: the front order is the player's attack on a target that is gone
+// KT1 hook IN2: the front order is the player's attack on a target that is gone, or the unit's own on a false contact that is
 bool CMobileCAI::KT1DriveOn()
 {
 	const Command& c = commandQue.front();
-	if (c.GetID() != CMD_ATTACK || c.IsInternalOrder() || tempOrder || owner->moveState == MOVESTATE_HOLDPOS)
+	const bool wasFalse = kt1LastSpotFalse && c.GetTag() == kt1LastSpotTag;
+	if (c.GetID() != CMD_ATTACK || !KT1::Core::Orders::MayDriveOn(KT1OwnPick(c), wasFalse) || owner->moveState == MOVESTATE_HOLDPOS)
 		return false;
 	const bool ghost = (c.GetKT1After() > 0);
-	if (!ghost && (c.GetNumParams() != 1 || c.GetTag() != kt1LastSpotTag || int(c.GetParam(0)) == kt1PickedTarget))
+	if (!ghost && (c.GetNumParams() != 1 || c.GetTag() != kt1LastSpotTag))
 		return false;
 	const float3 spot = ghost ? c.GetPos(0) : kt1LastSpot;
 	const auto classes = owner->unitDef->customParams.find("target_classes");
@@ -1422,7 +1435,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 				const float kt1Stop = KT1AttackStop(owner, targetUnit, c, tempOrder);
 				SetGoal(tgtErrPos - tgtPosDir * std::max(kt1Stop, CalcTargetRadius(targetUnit, targetUnit->radius, 1.0f)), owner->pos);
 				SetOrderTarget(targetUnit);
-				if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id;   // KT1 hook: IN2, an attack-move's pick is a plain order
+				if (tempOrder || c.IsInternalOrder()) KT1Takes(c);   // KT1 hook: IN2, an attack-move's pick is a plain order
 				owner->AttackUnit(targetUnit, !c.IsInternalOrder(), c.GetID() == CMD_MANUALFIRE);
 				kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
@@ -1444,6 +1457,8 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	// KT1 hook: IN2, where the target is, for when it is gone
 	if (orderTarget != nullptr) {
 		kt1LastSpot = orderTarget->pos;
+		// a false contact stays one for this order: with its jammer dead or silent nothing says so any more
+		kt1LastSpotFalse = (kt1LastSpotFalse && c.GetTag() == kt1LastSpotTag) || KT1::IntelCoverageApi::BodyOf(orderTarget) != orderTarget;
 		kt1LastSpotTag = c.GetTag();
 	}
 	if (KT1EndsAtKill())
@@ -1693,7 +1708,7 @@ void CMobileCAI::FinishCommand()
 		lastUserGoal = owner->pos;
 
 	tempOrder = false;
-	if (!owner->unitDef->canfly) kt1PickedTarget = -1;   // KT1 hook: IN2, only an aircraft attacks its pick again
+	if (KT1::Core::Orders::PickEnds(commandQue[0].GetTag(), kt1PickedTag, owner->unitDef->canfly)) kt1PickedTarget = -1;   // KT1 hook: IN2, only an aircraft attacks its pick again
 	abortedMove = false;   // KT1 hook: AbortNav (03-090) -- the flag belongs to the finished command
 
 	StopSlowGuard();

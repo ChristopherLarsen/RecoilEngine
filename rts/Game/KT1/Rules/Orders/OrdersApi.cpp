@@ -153,6 +153,17 @@ bool HasGuardRing(const SimContext&, int unit, int guarded) {
 	return Internal::RingOf(unit, g, dx, dz) && g == guarded;
 }
 
+bool GuardsInGroup(const SimContext& context, int unit, int guarded) {
+	return HasGuardRing(context, unit, guarded) && Internal::RingShared(unit, guarded);
+}
+
+bool KeepsGuardSpot(const SimContext&, int unit) {
+	const auto& defs = Internal::Defs();
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (Internal::State() == nullptr || u == nullptr || static_cast<size_t>(u->unitDef->id) >= defs.size()) return false;
+	return CO::KeepsSpot(defs[u->unitDef->id]);
+}
+
 bool GuardWalksBack(const SimContext&, int unit, int guarded) {
 	const auto& defs = Internal::Defs();
 	const CUnit* u = unitHandler.GetUnit(unit);
@@ -168,7 +179,6 @@ bool GuardWalksBack(const SimContext&, int unit, int guarded) {
 	f.uz = u->pos.z;
 	f.guardedSide = 2 * std::max(charge.halfX, charge.halfZ);
 	f.guardScan = guard.guardScan;
-	if (guard.Has(CO::DefFlag::Engineer)) f.holdWithin = 2 * guard.buildReach;
 	return !CO::GuardInPlace(f, CO::MakeGuardParams(Internal::Config()));
 }
 
