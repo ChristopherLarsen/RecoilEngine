@@ -94,6 +94,12 @@ inline constexpr bool TriesOtherStart(bool reached, bool startAtGoal, unsigned t
 	return !reached && !startAtGoal && tested < limit;
 }
 
+// MO3a. A square a unit stands on costs 1 / idle steps (idle: the class's speed factor there), far more than any way round within the search's
+// reach. So a way that costs as much leads through a unit: another start is worth a search then too, and its way is taken when it saves at
+// least half of one such square. PARITY: in the original such a cell is closed to the search (CAiPathFinder.cpp:932-939).
+inline constexpr bool ThroughStander(float cost, float idle) { return idle < 1.0f && cost * idle >= 1.0f; }
+inline constexpr bool WayRoundStander(float other, float cost, float idle) { return (cost - other) * idle >= 0.5f; }
+
 // PTH-009-D. Where a unit steers that a structure has just refused a step. A unit moves only where it faces, so one pressed against the corner of a
 // gap's mouth, aimed past that corner, is refused every step and stands there until its order ends. Its aim is kept while the way there is
 // open; else it goes straight across to the gap's line (`gap`, when it is at one), else along the axis that is open and leads on to the aim.

@@ -28,6 +28,8 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveType.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
@@ -78,8 +80,15 @@ static IPath::SearchResult MaxResPath(
 	if (!on || owner == nullptr || first == IPath::Error || !pfDef.allowDefPath)
 		return first;
 
+	// MO3a (WORKER-ROUND, L22080, L22118): the other gap lay on the rows this search steps over, so the way led through the engineer. Asked only
+	// by a unit that plans again round who stands ahead of it (LineHeld), never by every unit of a crowd
+	const float idle = moveDef.speedModMults[MoveDef::SPEEDMOD_MOBILE_IDLE_MULT];
+	const CUnit* unit = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit
+	const bool through = first == IPath::Ok && KT1::Core::Move::ThroughStander(path.pathCost, idle)
+		&& unit->moveType != nullptr && unit->moveType->LineHeld(startPos, pfDef.wsGoalPos);
+
 	unsigned int tested = pf->openBlockBuffer.GetSize();
-	if (!KT1::Core::Move::TriesOtherStart(first == IPath::Ok, pfDef.startInGoalRadius, tested, pf->maxBlocksToBeSearched))
+	if (!KT1::Core::Move::TriesOtherStart(first == IPath::Ok && !through, pfDef.startInGoalRadius, tested, pf->maxBlocksToBeSearched))
 		return first;
 
 	const int thread = ThreadPool::GetThreadNum();
@@ -93,7 +102,7 @@ static IPath::SearchResult MaxResPath(
 		IPath::Path other;
 		const float3 from((sq.x + 0.5f) * SQUARE_SIZE, startPos.y, (sq.z + 0.5f) * SQUARE_SIZE);
 		const IPath::SearchResult result = pf->GetPath(moveDef, pfDef, owner, from, other, maxNodes - tested);
-		if (result == IPath::Ok) {
+		if (result == IPath::Ok && (!through || KT1::Core::Move::WayRoundStander(other.pathCost, path.pathCost, idle))) {
 			if (SupComPathLogOn())
 				LOG("[SupComPath] f=%d unit %d no way from square (%d, %d), a way from (%d, %d)", gs->frameNum, owner->id,
 					int(startPos.x / SQUARE_SIZE), int(startPos.z / SQUARE_SIZE), sq.x, sq.z);
