@@ -63,3 +63,12 @@ KT1_CASE("SND-WEAPON-WATER", "the water variant needs water and the opt-in") {
 	KT1_CHECK(!FiresUnderwater(true, false));
 	KT1_CHECK(FiresUnderwater(true, true));
 }
+
+KT1_CASE("SND-WEAPON-SILENT", "a shot whose weapon is marked silent raises no cue; an unmarked one does") {
+	// PARITY: projectiles CIFNeutronClusterBomb02 has no Audio table: the bomblets are not heard, only the bomb that threw them
+	KT1_CHECK(SilentShot("1"));
+	KT1_CHECK(SilentShot("true"));
+	KT1_CHECK(!SilentShot(""));
+	KT1_CHECK(!SilentShot("0"));
+	KT1_CHECK(!SilentShot("false"));
+}
