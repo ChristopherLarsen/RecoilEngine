@@ -135,6 +135,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scHandoverFrames),
 	CR_MEMBER(scPushLen),
 	CR_MEMBER(scPushBack),
+	CR_MEMBER(scPushStep),
 	CR_MEMBER(scSlideGoal),
 	CR_MEMBER(scSlideSide),
 	CR_MEMBER(scBlockPos),
@@ -2877,6 +2878,13 @@ static void ClipPlayableStep(const CUnit* unit, float3& step)
 	bounds.ClipPush(unit->pos.x, unit->pos.z, std::max(md.xsize, md.zsize) * SQUARE_SIZE, step.x, step.z);
 }
 
+void CSupComGroundMoveType::PushTickEnd()
+{
+	namespace Cap = KT1::Core::Move::PushCap;
+	if (Cap::TickEnds(scPushStep, GAME_SPEED) && Cap::PushOver(scPushBack.Length2D(), maxSpeedDef))
+		scPushStep = -1;
+}
+
 void CSupComGroundMoveType::UpdateUnitPosition()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2909,8 +2917,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	}
 
 	// MOV-007 v3 R2 and R3, MOV-021 v1 R1 and case A (pathing fix 4): on the blocked step the unit stays at its old position with speed 0
-	// (L11389: MOV-007-B moved -0.113 elmos in the blocked step itself); the push back moves it on the next frame, with no step of its
-	// own (it is being pushed), and the restart at v_restart (scRestart, kept) follows on the frame after
+	// (L11389: MOV-007-B moved -0.113 elmos in the blocked step itself); the push back moves it from the next tick on, with no step of
+	// its own (it is being pushed), and the restart at v_restart (scRestart, kept) follows once the push has died away
 	// pathing fix 8 (MOV-007-D, L11575): the push back is for an obstacle that is still there; a structure removed after the blocked step
 	// (or a step that fits again) drops it, so the unit restarts at v_restart on this frame. Switch SupComPushBackRecheck, default 1
 	if (scPushBack.SqLength2D() > 0.0f && PushBackRecheckOn()) {
@@ -2919,24 +2927,24 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		const bool still = (CMoveMath::IsBlockedStructure(*owner->moveDef, int(next.x / SQUARE_SIZE), int(next.z / SQUARE_SIZE), owner, ThreadPool::GetThreadNum()) != 0)
 			|| FootprintOnStructure(next) || FootprintBlocked(next);
 		if (!still)
-			scPushBack = ZeroVector;
+			scPushStep = -1;
 	}
-	// KT1 hook: SIM-10HZ M20, at the original's rate the push is a velocity that dies away
-	constexpr bool dampedPush = KT1::Core::Move::PushCap::Damped(GAME_SPEED);
-	if (dampedPush && KT1::Core::Move::PushCap::PushOver(scPushBack.Length2D(), maxSpeedDef))
+	// KT1 hook: M20P (sim-10hz-sites.tsv), the push is a velocity that dies away: whole ticks of the original, at any rate
+	if (scPushStep < 0) {
 		scPushBack = ZeroVector;
-	if (scPushBack.SqLength2D() > 0.0f) {
+	} else {
+		namespace Cap = KT1::Core::Move::PushCap;
+		++scPushStep;
 		scSpeed = 0.0f;
 		owner->SetVelocityAndSpeed(ZeroVector);
-		if (dampedPush) {
-			const float pushSpeed = scPushBack.Length2D();
-			scPushBack *= KT1::Core::Move::PushCap::DampedPush(pushSpeed, decRate) / pushSpeed;
-		}
-		resultantForces = scPushBack;
+		const float pushSpeed = scPushBack.Length2D();
+		const float left = Cap::PushSpeed(scPushStep, pushSpeed, decRate, GAME_SPEED);
+		if (left != pushSpeed)
+			scPushBack *= left / pushSpeed;
+		resultantForces = Cap::PushStands(scPushStep, GAME_SPEED)? ZeroVector: scPushBack;
 		ClipPlayableStep(owner, resultantForces);
-		if (!dampedPush)
-			scPushBack = ZeroVector;
 		{ static const SupComSimSwitch::Switch on21{"SupComNoDeeperPushBack", true}; if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperPushBack, default 1 // pathing fix 21 (PTH-004-E): the push back obeys the no-deeper rule of fix 20
+		PushTickEnd();
 		UpdateTurnRate();
 		return;
 	}
@@ -3756,8 +3764,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float len = std::sqrt(moveRequest.x * moveRequest.x + moveRequest.z * moveRequest.z);
 				if (len > 0.0f) {
 					const float3 back = float3(-moveRequest.x / len, 0.0f, -moveRequest.z / len) * (SupComPushCap::PushBackFrac() * maxSpeed);
-					if (!FootprintBlocked(owner->pos + back))
+					if (!FootprintBlocked(owner->pos + back)) {
 						scPushBack = back;
+						scPushStep = 0;
+						PushTickEnd();
+					}
 				}
 			}
 			// the step is not taken and the speed is lost

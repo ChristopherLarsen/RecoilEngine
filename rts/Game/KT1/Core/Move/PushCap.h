@@ -31,27 +31,34 @@ inline void CapPush(V& push, const V& step, float limit) {
 	push.z = z * (most / len) - step.z;
 }
 
-// A step refused by a structure, at the original's own 10 steps a second (SIM-10HZ M20, M21). Speeds are a step's.
-// PARITY: faf-re unit/CUnitMotion.cpp: in the refused step the unit stays and its velocity turns back along that step, a hundredth
-// of its top speed a second (:71, 2897-2915); each step after it keeps 0.8 of the velocity (:69), loses at most a step's braking
+// A step refused by a structure (M20P in sim-10hz-sites.tsv). Speeds are a step's, times whole ticks of the original.
+// PARITY: faf-re unit/CUnitMotion.cpp: in the refused tick the unit stays and its velocity turns back along that step, a hundredth
+// of its top speed a second (:71, 2897-2915); each tick after it keeps 0.8 of the velocity (:69), loses at most a tick's braking
 // and moves by the rest (:2779); it drives again once it is slower than a hundredth of the blueprint's top speed a second
-// (ai/CAiSteeringImpl.cpp:1459). A hundredth of a second's way is a tenth of a step's.
-// At any other rate the push is one step of SET_SHARE, as it was: the difference at 30 is a parity row (M20P in sim-10hz-sites.tsv).
+// (ai/CAiSteeringImpl.cpp:1459). A hundredth of a second's way is a tenth of a tick's.
 constexpr int TICKS_A_SECOND = 10;   // PARITY: the original's steps
-constexpr float SET_SHARE = 0.25f;   // PLACEHOLDER: MOV-021 left the size open
 constexpr float TICK_SHARE = 0.1f, TICK_KEEP = 0.8f;
 constexpr float SLACK = 1e-4f;       // DESIGN: a push of just the limit is not under it, whatever the rounding of its direction
 
-constexpr bool Damped(int stepsPerSecond) { return stepsPerSecond == TICKS_A_SECOND; }
-// the push back of a refused step, as a share of a step at top speed
-constexpr float BackShare(int stepsPerSecond) { return Damped(stepsPerSecond) ? TICK_SHARE : SET_SHARE; }
+constexpr int TickSteps(int stepsPerSecond) { return stepsPerSecond > TICKS_A_SECOND ? stepsPerSecond / TICKS_A_SECOND : 1; }
 // the pushed unit drives again
 constexpr bool PushOver(float speed, float topSpeed) { return speed < topSpeed * (TICK_SHARE * (1.0f - SLACK)); }
-// the speed left for this step's push
+// the speed left for this tick's push; brake: what a step's speed loses in a tick
 constexpr float DampedPush(float speed, float brake) {
 	const float kept = speed * TICK_KEEP;
 	return kept > brake ? kept - brake : 0.0f;
 }
+
+// The push goes by whole ticks of the original at any rate. `step` counts from the refused one, 0: the unit stands to the end of
+// that tick, then moves by the push in each step.
+constexpr bool PushStands(int step, int stepsPerSecond) { return step < TickSteps(stepsPerSecond); }
+// the push in this step: it changes in the first step of a tick. brake: the braking a step's speed takes in one step.
+constexpr float PushSpeed(int step, float speed, float brake, int stepsPerSecond) {
+	const int tick = TickSteps(stepsPerSecond);
+	return (step >= tick && step % tick == 0) ? DampedPush(speed, brake * static_cast<float>(tick)) : speed;
+}
+// the last step of a tick: the unit may drive again in the next one
+constexpr bool TickEnds(int step, int stepsPerSecond) { return (step + 1) % TickSteps(stepsPerSecond) == 0; }
 
 } // namespace KT1::Core::Move::PushCap
 

@@ -3,7 +3,6 @@
 #include "SupComPushCap.h"
 
 #include "Game/GameSetup.h"
-#include "Sim/Misc/GlobalConstants.h"
 #include "System/SupComSimSwitch.h"
 #include "System/StringUtil.h"
 
@@ -43,5 +42,5 @@ void SupComPushCap::Clamp(float3& push, const float3& step, float maxSpeed)
 }
 
 float SupComPushCap::PushClearFrac() { static const SupComMatch::Value<float> v{[] { return Opt("supcompushclear", 0.1f); }}; return v; }
-float SupComPushCap::PushBackFrac() { static const SupComMatch::Value<float> v{[] { return Opt("supcompushback", KT1::Core::Move::PushCap::BackShare(GAME_SPEED)); }}; return v; }
+float SupComPushCap::PushBackFrac() { static const SupComMatch::Value<float> v{[] { return Opt("supcompushback", KT1::Core::Move::PushCap::TICK_SHARE); }}; return v; }
 bool SupComPushCap::NoSlide() { static const SupComSimSwitch::Switch on{"SupComNoSlide", true}; return on; }
