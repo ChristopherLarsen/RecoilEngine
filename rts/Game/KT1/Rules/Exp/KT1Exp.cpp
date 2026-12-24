@@ -29,7 +29,6 @@
 #include "Game/KT1/Core/Builders/UnderwaterLock.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
-#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaParser.h"
@@ -136,14 +135,6 @@ bool ExpApi::MobileFactory(int def) {
 }
 void ExpApi::RallyEmptied(int maker) {
 	if (Exp* exp = Exp::Find(); exp != nullptr) exp->RallyEmptied(maker);
-}
-bool ExpApi::Home(int maker, float& x, float& z) {
-	const Exp* exp = Exp::Find();
-	const std::optional<EX::Spot> home = exp != nullptr ? exp->state.Home(maker) : std::nullopt;
-	if (!home) return false;
-	x = home->x;
-	z = home->z;
-	return true;
 }
 bool ExpApi::Product(int builderDef, int command) {
 	if (command >= 0 || !MobileFactory(builderDef)) return false;
@@ -293,15 +284,11 @@ void Exp::RallyEmptied(int32_t id) {
 		state.RallyEmptied(id, maker->unitDef->id, FactoryAt(*maker), maker->frontdir.x, maker->frontdir.z, MU);
 }
 
-// PARITY:faf-re CFactoryBuildTask.cpp:498-500: the factory's rally orders, the player's or the move to its own point. :337-365, :460-498: with a
-// transport that ferries for the factory, the unit is loaded instead and its leading moves are left out; the transport flies them, and what
-// follows them is given aboard (Pickup::FactoryFerries)
+// PARITY:faf-re CFactoryBuildTask.cpp:498-500: the factory's rally orders, the player's or the move to its own point.
+// No transport ferries for it by a guard: a click lands on the vehicle, which is no factory (lua/defaultcomponents.lua:891-902: the attached
+// one hangs on a CARRIER, which the cursor passes over). A rally on a ferry beacon does send its units to that ferry, as any factory's
 void Exp::ToRally(CUnit& u, int32_t carrier, bool queued) {
-	if (PickupApi::Ferried(carrier, u.id)) {
-		PickupApi::FromFactory(u.id, carrier);
-		return;
-	}
-	if (RallyApi::Give(u.id, carrier, queued, false)) return;
+	if (RallyApi::Give(u.id, carrier, queued)) return;
 	if (const std::optional<EX::Spot> home = state.Home(carrier))
 		Doors::Order(u, CMD_MOVE, {home->x, CGround::GetHeightReal(home->x, home->z), home->z}, queued ? SHIFT_KEY : 0);
 }

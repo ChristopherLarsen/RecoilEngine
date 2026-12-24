@@ -15,7 +15,6 @@ bool HandedOver(int32_t transport, int32_t cargo);
 // the other riders of its load that wait there too, in the order of their loads: they rise in the same step
 std::vector<int32_t> BoardWith(int32_t transport, int32_t cargo);
 void FactoryOrders(bool on);
-bool Ferried(int32_t factory, int32_t unit);       // SP5a: a transport that guards this mobile factory can carry the unit
 void FromFactory(int32_t unit, int32_t factory);   // a factory finished `unit` (Q-PORT11D-A: a ferry guarding it may take it)         // set while a factory copies its rally orders to a new unit (port 13-029)
 }
 

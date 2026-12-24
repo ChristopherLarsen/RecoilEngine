@@ -74,14 +74,13 @@ static bool GuardGone(const RA::KeptOrder& o) {
 }
 
 // SP5a: a mobile factory's finished unit takes the player's rally
-bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued, bool ferried) {
+bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued) {
 	const auto it = state.rally.find(facId);
 	const CUnit* fac = Doors::Unit(facId);
 	if (it == state.rally.end() || it->second.empty() || fac == nullptr) return false;
 	std::vector<Kept> list = it->second;
-	if (ferried) list.erase(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(RA::LeadingMoves(list, CMD_MOVE)));
 	std::erase_if(list, GuardGone);
-	if (!ferried && !list.empty() && list.front().cmd == CMD_PATROL) {   // DS-000244: its loop starts at the factory
+	if (!list.empty() && list.front().cmd == CMD_PATROL) {   // DS-000244: its loop starts at the factory
 		Doors::Order(u, CMD_PATROL, {fac->pos.x, fac->pos.y, fac->pos.z}, queued ? SHIFT_KEY : 0);
 		queued = true;
 	}
@@ -91,22 +90,10 @@ bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued, bool ferried) {
 	}
 	return true;
 }
-bool RallyApi::Give(int32_t unit, int32_t factory, bool queued, bool ferried) {
+bool RallyApi::Give(int32_t unit, int32_t factory, bool queued) {
 	Rally* r = Rally::Find();
 	CUnit* u = Doors::Unit(unit);
-	return r != nullptr && u != nullptr && r->GiveRally(*u, factory, queued, ferried);
-}
-bool RallyApi::FerryGoal(int32_t factory, float& x, float& z) {
-	if (const Rally* r = Rally::Find()) {
-		if (const auto it = r->state.rally.find(factory); it != r->state.rally.end() && !it->second.empty()) {
-			const size_t moves = RA::LeadingMoves(it->second, CMD_MOVE);
-			if (moves == 0) return false;
-			x = it->second[moves - 1].x;
-			z = it->second[moves - 1].z;
-			return true;
-		}
-	}
-	return ExpApi::Home(factory, x, z);
+	return r != nullptr && u != nullptr && r->GiveRally(*u, factory, queued);
 }
 
 // the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)

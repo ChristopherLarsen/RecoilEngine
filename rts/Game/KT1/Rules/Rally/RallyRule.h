@@ -35,7 +35,7 @@ public:
 	static bool Mobile(const CUnit& u);   // SP5a: a mobile factory: its own moves drive it, CUSTOM_FACTORY_RALLY moves its rally
 	static bool HasRally(const CUnit& u) { return Factory(u) || Mobile(u); }
 	bool AllowMobile(const CUnit& u, bool patrol, const std::vector<float>& params, bool shift);
-	bool GiveRally(CUnit& u, int32_t fac, bool queued, bool ferried);
+	bool GiveRally(CUnit& u, int32_t fac, bool queued);
 	static Core::Rally::Kind KindOf(int32_t cmd);
 
 	bool Allow(int32_t fac, int32_t cmd, const std::vector<float>& params, bool shift, bool fromLua);   // false: kept as rally

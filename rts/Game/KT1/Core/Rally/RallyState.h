@@ -23,12 +23,6 @@ struct KeptOrder {
 	float x = 0, y = 0, z = 0;
 	template<class A> void Walk(A& a) { a(cmd, target, point, x, y, z); }
 };
-// PARITY:faf-re CFactoryBuildTask.cpp:337-365, :460-498: the moves a unit loaded by its factory's ferry does not get: those at the head of the rally
-inline std::size_t LeadingMoves(const std::vector<KeptOrder>& rally, int32_t moveCmd) {
-	std::size_t n = 0;
-	while (n < rally.size() && rally[n].cmd == moveCmd && rally[n].point) ++n;
-	return n;
-}
 struct Point {   // map units
 	float side = 0, fwd = 0;
 	template<class A> void Walk(A& a) { a(side, fwd); }
