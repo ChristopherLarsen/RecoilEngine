@@ -20,6 +20,7 @@
 #include <limits>
 
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -531,6 +532,7 @@ void Commander::Died(int32_t id) {
 		const float m = def != nullptr ? def->deathScale : 1.0f;
 		float damage = (v.dOut + (inner ? v.dIn : 0.0f)) * m;
 		if (shields) damage = ShieldsApi::Shelter(out, victim, v.dOut * m) + (inner ? ShieldsApi::Shelter(in, victim, v.dIn * m) : 0.0f);
+		const Core::Damage::AreaHit area(victim);
 		Doors::Damage(*t, damage, nullptr, static_cast<int32_t>(v.weapon));
 		hits = hits + 1;
 		Log("[M1J] {\"tag\":\"blast\",\"frame\":%d,\"source\":%d,\"victim\":%d,\"dist_mu\":%.3f,\"damage\":%.3f}", f, id, victim, d / v.elmosPerMu, damage);

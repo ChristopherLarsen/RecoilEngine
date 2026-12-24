@@ -28,6 +28,7 @@ public:
 	uint32_t SaveVersion() const override { return Core::CargoDeath::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	bool Inside(int32_t transport) const;   // it carries its cargo in storage, not in the open
 	static CargoDeath* Find();   // the running rule, else nullptr
 
 	bool NoBlast(int32_t unit, int32_t weaponDef);               // it blasts not (R2, R4, D1)
@@ -52,7 +53,6 @@ public:
 private:
 	std::vector<std::string> insideCodes, outsideCodes;          // the carry list, by unit code
 	void BuildDefs();
-	bool Inside(int32_t transport) const;
 	std::vector<int32_t> Aboard(int32_t transport) const;
 	std::vector<int32_t> Stored(int32_t carrier) const;
 	std::vector<Core::CargoDeath::Place> Offsets(int32_t transport, const std::vector<int32_t>& list) const;

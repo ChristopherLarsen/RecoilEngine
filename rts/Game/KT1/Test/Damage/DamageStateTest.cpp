@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Damage/DamageConfig.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
 
@@ -28,6 +29,7 @@ struct FakeWorld : World {
 	bool truce = false;
 	struct Add { int32_t unit; float amount; int32_t attacker; int32_t wd; };
 	std::vector<Add> adds;
+	std::vector<bool> addArea;                    // each of them: part of an area hit on that unit
 	std::vector<DotTick> ticks;
 	struct Follow { int32_t wd; float pos[3]; float radius, amount; int32_t attacker; };
 	std::vector<Follow> follows;
@@ -71,7 +73,7 @@ struct FakeWorld : World {
 	void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) override {
 		for (auto& [id, u] : units) { const float dx = u.pos[0] - x, dz = u.pos[2] - z; if (dx * dx + dz * dz <= r * r) out.push_back(id); }
 	}
-	void AddDamage(int32_t u, float amount, int32_t attacker, int32_t wd) override { adds.push_back({u, amount, attacker, wd}); }
+	void AddDamage(int32_t u, float amount, int32_t attacker, int32_t wd) override { adds.push_back({u, amount, attacker, wd}); addArea.push_back(AreaHit::On(u)); }
 	void ClearBlocking(int32_t) override {}
 	void Show(const DotTick& t) override { ticks.push_back(t); }
 	void FollowUpShield(int32_t wd, const float (&p)[3], float r, float amount, int32_t attacker) override {
@@ -248,6 +250,30 @@ KT1_CASE("DMG-CMB-006-R3", "08-054: self damage is separate from friendly fire f
 		RunPatternPulses(s, d, 60, w);
 		KT1_CHECK(w.adds.size() == (self ? 7u : 0u));
 	}
+}
+
+KT1_CASE("DMG-AREA-HIT", "MO10b: cargo in the open takes an area hit, not a shot at the transport nor anything in a storage (CDamage.cpp:850-900, Unit.lua:4643-4652)") {
+	KT1_CHECK(CargoTakes(false, true));
+	KT1_CHECK(!CargoTakes(false, false) && !CargoTakes(true, true) && !CargoTakes(true, false));
+	KT1_CHECK(!AreaHit::On(1));
+	{
+		const AreaHit one(1);
+		KT1_CHECK(AreaHit::On(1) && !AreaHit::On(2));
+		{ const AreaHit two(2); KT1_CHECK(AreaHit::On(2) && !AreaHit::On(1)); }   // a death set off another blast
+		KT1_CHECK(AreaHit::On(1));
+		{ const AreaHit point(1, false); KT1_CHECK(!AreaHit::On(1)); }            // or a shot of its own
+		KT1_CHECK(AreaHit::On(1));
+	}
+	KT1_CHECK(!AreaHit::On(1));
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(30);
+	w.units[1] = {}; w.units[1].hp = 1000;
+	const float at[3] = {};
+	KT1_CHECK_EQ(SplashExplosion(s, d, p, BOMB, at, NONE, w), 1);
+	KT1_CHECK(PatternImpact(s, d, p, FIRE, at, NONE, 0));
+	RunPatternPulses(s, d, 60, w);
+	KT1_CHECK(w.addArea.size() > 1);
+	for (const bool area : w.addArea) KT1_CHECK(area);
 }
 
 KT1_CASE("DMG-CMB-006-R5", "a point shot adds its initial damage on the first hit only; an area shot once per unit") {

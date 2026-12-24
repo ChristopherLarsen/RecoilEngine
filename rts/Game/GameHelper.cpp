@@ -7,6 +7,7 @@
 #include "Camera.h"
 #include "GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Damage/BlastArea.h"
 #include "Game/KT1/Core/Damage/FireRate.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"   // KT1 hook: RR-5
@@ -140,6 +141,7 @@ void CGameHelper::DoExplosionDamage(
 		const float3 impulseDir = (volPos - expPos).SafeNormalize();
 		const float3 expImpulse = impulseDir * CalcImpulseScale(damages, expDistanceMod);
 
+		const KT1::Core::Damage::AreaHit area(unit->id, expRadius > KT1::Core::Damage::BLAST_POINT); // KT1 hook: cargo aboard
 		unit->DoDamage(damages * expDistanceMod, expImpulse, owner, weaponDefID, projectileID);
 	});
 }

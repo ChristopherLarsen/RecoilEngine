@@ -8,6 +8,7 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
@@ -509,6 +510,7 @@ struct Arrival {
 	void Unit(int32_t id, float left) const {
 		CUnit* hit = Doors::Living(id);
 		if (hit == nullptr) return;
+		const Core::Damage::AreaHit area(id);
 		Doors::Damage(*hit, left, &by);
 		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", by.id, id, gs->GetLuaSimFrame(), left);
 	}

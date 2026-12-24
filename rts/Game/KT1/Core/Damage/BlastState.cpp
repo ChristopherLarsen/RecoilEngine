@@ -6,6 +6,7 @@
 // shields as "ordinary" (the adapter names it). Every other value is ArmourTable::TypeIndex.
 
 #include "Game/KT1/Core/Damage/BlastState.h"
+#include "Game/KT1/Core/Damage/AreaHit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -89,7 +90,7 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 	// their centre inside: a building or a giant beside the crash is hit (parity row MO8d)
 	world.UnitsInBlast(pos, z.radius, list);
 	for (int32_t v : list) {
-		if (v == u || world.DeadUnit(v) || world.Transported(v)) continue;
+		if (v == u || world.DeadUnit(v)) continue;   // cargo aboard too: the carry rule spares what is stowed
 		if (!z.friendly && world.Allied(team, world.UnitTeam(v))) continue;           // DS-000259: DamageFriendly=false
 		float vp[3];
 		if (!world.Position(v, vp)) continue;                                       // gone in this frame
@@ -102,7 +103,10 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, c
 		auto h = std::find_if(entry.hits.begin(), entry.hits.end(), [v](const BlastVictim& x) { return x.unit == v; });
 		if (h != entry.hits.end()) h->amount += amount;
 		else entry.hits.push_back({v, world.UnitTeam(v), d, amount});
-		if (amount > 0) world.AddDamage(v, amount, NONE, cx.params.weaponDef);         // REQ SPC-014 R5: every army
+		if (amount > 0) {                                                              // REQ SPC-014 R5: every army
+			const AreaHit area(v);
+			world.AddDamage(v, amount, NONE, cx.params.weaponDef);
+		}
 	}
 	// PARITY: wrecks and props take it too, with no armour or side asked (lua/sim/Unit.lua:1892-1896, lua/sim/DamageArea.lua:34-39,
 	// lua/sim/Prop.lua:152, lua/wreckage.lua:23; moho/sim/CDamage.cpp:871-882: no army). The bubbles that shelter units shelter them too, by
