@@ -1703,6 +1703,7 @@ void CBuilderCAI::ExecuteGuard(Command& c)
 
 		const bool pushRepairCommand =
 			(  guardee->health < guardee->maxHealth) &&
+			(  guardee->beingBuilt || KT1::Core::Orders::StandsStill(guardee->speed.x, guardee->speed.z)) &&   // KT1 hook: BP3a, none while it drives
 			(  guardee->soloBuilder == nullptr || guardee->soloBuilder == owner) &&
 			(( guardee->beingBuilt && owner->unitDef->canAssist) ||
 			 (!guardee->beingBuilt && owner->unitDef->canRepair));
