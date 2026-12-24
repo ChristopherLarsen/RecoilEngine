@@ -40,15 +40,40 @@ KT1_CASE("HUD-PLACE-SIZE", "footprint, placement rectangle, skirt and row step, 
 	KT1_CHECK(Skirt(d, 4, 6, 1).w == 48.0f && Pitch(d, 4, 6, 0, 0.0f).w == 48.0f);
 }
 
-KT1_CASE("HUD-PLACE-ROW", "a site every whole step; a row along the drag, a box, at most 60") {
+KT1_CASE("HUD-PLACE-ROW", "a site every whole step; a row along the drag; a box, at most 60") {
 	KT1_CHECK(SiteCount(0.0f, 48.0f) == 1 && SiteCount(40.0f, 48.0f) == 1 && SiteCount(48.0f, 48.0f) == 2 && SiteCount(-96.0f, 48.0f) == 3);
 	const Size p{48.0f, 48.0f};
 	const auto row = Layout({100, 100}, {4, 100}, false, p);
 	KT1_CHECK(row.size() == 3 && row[1].x == 52.0f && row[1].z == 100.0f && row[2].x == 4.0f);
 	const auto box = Layout({0, 0}, {48, 96}, true, p);
 	KT1_CHECK(box.size() == 6 && box[1].x == 48.0f && box[2].x == 0.0f && box[2].z == 48.0f);
-	KT1_CHECK(Layout({0, 0}, {4800, 4800}, true, p).size() == MAX_SITES);
-	KT1_CHECK(Layout({0, 0}, {4800, 0}, false, p).size() == MAX_SITES);
+	KT1_CHECK(Layout({0, 0}, {4800, 4800}, true, p).size() == MAX_BOX_SITES);
+}
+
+KT1_CASE("HUD-PLACE-LONG-ROW", "UI-GAP-003 v9 Q, R, BP1c, BP1d: a drag along the whole of the largest map lays every step of a row and every copy of a template, and each valid site gets its order") {
+	constexpr float MAP = 32768 - 8;   // the largest map, 4096 cells, from its first cell to its last
+	struct Site { int def, facing; float x, z; Verdict verdict = {}; };
+	const auto orders = [](const std::vector<Point>& places, float half) {
+		Reservations kept;
+		std::vector<Site> sites;
+		for (const auto& p: places) {
+			sites.push_back({7, 0, p.x, p.z});
+			const auto at = KT1::Core::Placement::Around(p.x, p.z, {half, half});
+			if (!kept.Keep(at, at)) sites.back().verdict.reason = "overlaps structure";
+		}
+		size_t given = 0, first = 0;
+		IssueSites(sites, {1}, false, [](int, int) { return true; }, [&](const std::vector<int>&, const Site&, bool shift) { ++given; first += shift ? 0 : 1; });
+		return first == 1 ? given : 0;
+	};
+	const auto wall = Layout({4, 4}, {4 + MAP, 4}, false, {8, 8});
+	KT1_CHECK_EQ(wall.size(), size_t(4096));
+	KT1_CHECK(wall[60].x == 484.0f && wall.back().x == 4 + MAP && wall.back().z == 4);
+	KT1_CHECK_EQ(orders(wall, 4), size_t(4096));
+	const auto slant = Layout({4, 4}, {4 + MAP, 4 + MAP}, false, {8, 8});
+	KT1_CHECK(slant.size() == 4096 && slant.back().x == slant.back().z);
+	const auto copies = TemplateCopies({0, 0}, {0, 8000}, {64, 80});
+	KT1_CHECK(copies.size() == 101 && copies.back().z == 8000.0f);
+	KT1_CHECK_EQ(orders(copies, 32), size_t(101));
 }
 
 KT1_CASE("HUD-PLACE-SLANT", "UI-GAP-003 v8 O, P, G, H: a slanting drag gives a slanting row, whole steps only, by the larger side whatever the direction") {
