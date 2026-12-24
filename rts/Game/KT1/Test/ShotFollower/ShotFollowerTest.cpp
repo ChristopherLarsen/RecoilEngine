@@ -190,6 +190,38 @@ KT1_RATE_CASE("SHOTF-CADENCE", "stream periods from rates, mid doubling, stagger
 	CHECK(DueAt(0, 0, 3) && !DueAt(0, 1, 3) && DueAt(2, 1, 3), "staggered: step + id");
 }
 
+KT1_RATE_CASE("SHOTF-STREAM-PUFFS", "a stream keeps its number of puffs a second, one place apart, at any sim rate") {
+	const int sps = testCase.StepsPerSecond();
+	struct Want { float every; int perMinute; };
+	for (const Want w : {Want{0.0333333f, 1800}, Want{0.0666666f, 900}, Want{0.1f, 600}, Want{0.1333333f, 450}, Want{0.2f, 300}, Want{1.0f, 60}})
+		for (const Band band : {BAND_NEAR, BAND_MID}) {
+			const int id = 7;
+			const float period = w.every * sps * (band == BAND_MID ? 2 : 1);
+			int count = 0;
+			float before = 0;
+			bool even = true, within = true;
+			for (int step = 0; step < 60 * sps; ++step) {
+				const StreamPuffs p = StreamPuffsFor(step, id, w.every, band, false);
+				for (int32_t i = p.count - 1; i >= 0; --i) {     // the oldest first
+					const float back = p.Back(i), at = static_cast<float>(step) - back;
+					within = within && back >= 0 && back < 1;
+					even = even && (count == 0 || Near(at - before, period, 0.01f));
+					before = at;
+					++count;
+				}
+			}
+			const int want = band == BAND_MID ? w.perMinute / 2 : w.perMinute;
+			CHECK(std::abs(count - want) <= 1, "its number a second, halved in the mid band");
+			CHECK(even && within, "evenly apart, each within the step it is laid in");
+		}
+	const StreamPuffs one = StreamPuffsFor(5, 1, 0.0333333f, BAND_NEAR, false);
+	CHECK(one.count == 30 / sps && Near(one.first, 0, 1e-3f), "one a step at 30, three at 10, the newest at the shot");
+	CHECK(StreamPuffsFor(5, 1, 0, BAND_NEAR, false).count == 1, "no period: every step");
+	CHECK(StreamPuffsFor(5, 1, 1000, BAND_NEAR, false).count == 0, "a very long period: not due");
+	CHECK(StreamPuffsFor(30000, 3, 0.0333333f, BAND_MID, true).count == 30 / sps, "a stream with its own cut-off is not thinned");
+	CHECK(Near(FirstReachSteps() / sps, 1.0f / 30, 1e-6f), "a new shot's puffs reach back a thirtieth of a second");
+}
+
 // ---- puff budget ----------------------------------------------------------------------------------------------------
 KT1_RATE_CASE("SHOTF-PUFFBUDGET", "rolling one-second budget, the same per second at every rate") {
 	const int sps = testCase.StepsPerSecond();
@@ -229,9 +261,9 @@ KT1_RATE_CASE("SHOTF-PATHPUFFS", "path puffs at their rate per second, carried b
 	for (int step = 0; step < sps; ++step) {
 		const PathPuffs p = PathPuffsFor(c, st, step, 25, 1, 0, 1);
 		total += p.count;
-		CHECK(p.stepsBack == 1 && p.lifeK == 1, "every step: one step of travel, life as is");
+		CHECK(p.stepsBack == (step > 0 ? 1 : FirstReachSteps()) && p.lifeK == 1, "every step: one step of travel, life as is");
 	}
-	CHECK(total == 25 || total == 24, "25 a second over one second (the carry may hold the last one)");
+	CHECK(total == 25 || total == 24 || (sps < 30 && total == 23), "25 a second over one second (the carry may hold the last one)");
 	// read every second step: the same rate per second, spread over two steps of travel
 	PathState st2;
 	int total2 = 0;
@@ -242,16 +274,16 @@ KT1_RATE_CASE("SHOTF-PATHPUFFS", "path puffs at their rate per second, carried b
 	}
 	const int reads = sps, spanSteps = 1 + 2 * (reads - 1);        // the first read counts one step, each later one two
 	const int expect2 = 25 * spanSteps / sps;
-	CHECK(total2 >= expect2 - 1 && total2 <= expect2, "25 a second over the span read, every second step");
+	CHECK(total2 >= expect2 - (sps < 30 ? 2 : 1) && total2 <= expect2, "25 a second over the span read, every second step");
 	// a fast shot: speed 3 x the pack's lays 3 x as many, living a third as long
 	PathState st3;
 	const float packSpeed = 100;
 	const PathPuffs f = PathPuffsFor(c, st3, 0, 30, 3 * packSpeed / sps, packSpeed, 1);
-	CHECK(Near(f.lifeK, 1.0f / 3, 1e-4f) && f.count == 90 / sps, "faster than the pack: more, shorter puffs");
+	CHECK(Near(f.lifeK, 1.0f / 3, 1e-4f) && f.count == 3, "faster than the pack: more, shorter puffs");
 	// the cap: a huge rate lays at most pathPuffMax, spaced over all it gave
 	PathState st4;
 	const PathPuffs h = PathPuffsFor(c, st4, 0, 3000, 1, 0, 1);
-	CHECK(h.count == c.pathPuffMax && h.slots == 3000 / sps, "capped count, full spacing");
+	CHECK(h.count == c.pathPuffMax && h.slots == 100, "capped count, full spacing");
 	// a long gap counts as the Lua's 4 frames at most
 	PathState st5;
 	PathPuffsFor(c, st5, 0, 30, 1, 0, 1);

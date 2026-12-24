@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/Projectiles/ProjectileState.h"
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/FiringSpread.h"
 
 namespace KT1::Core::Projectiles {
@@ -16,7 +17,8 @@ constexpr int32_t SINK_TICKS = 8;  // DESIGN: the Lua's 8 ticks at the sink dept
 constexpr float LOFT_RATIO = 4.4f; // DESIGN: distance over the arc's height (near the original's)
 constexpr float LOFT_MIN = 2.2f;   // DESIGN: the lowest arc, map units
 constexpr float LOFT_STEEP = 1.3f; // DESIGN: the steepest launch, radians
-constexpr float LOFT_OVER = 2;     // DESIGN: steps of travel within which the top counts as reached
+constexpr int32_t LOFT_OVER = 2;   // DESIGN: steps of travel, at 30 a second, within which the top counts as reached
+constexpr int32_t RISE_WAIT = 2;   // DESIGN: the Lua's 2 steps, at 30 a second, before a shell can be back at its launch height
 constexpr float TERM_ZIGMU = 1.08f;          // DESIGN (07-018): above this weave (map units) a guided shot shrinks in its terminal phase
 constexpr float TERM_BOOST = 0.62f;          // DESIGN (07-018): the terminal turn is (1 + TERM_BOOST * zigMu) times the glide turn
 
@@ -381,7 +383,7 @@ void ProjectileState::HighStep(int32_t pro, Flight& f, int32_t step, World& worl
 	if (f.extraG != 0 && world.ShotVelocity(pro, v)) world.SetShotVelocity(pro, V3{v.x, v.y - f.extraG, v.z});
 	if (!world.ShotPosition(pro, p)) return;
 	f.peak = std::max(f.peak.value_or(0), (p.y - f.y0) / values.elmosPerMu);
-	if (!f.backFrame && step > f.created + 2 && p.y < f.y0) {   // DESIGN: the Lua's 2 steps; back at launch height
+	if (!f.backFrame && step > f.created + Rate::Of30(RISE_WAIT, values.stepsPerSecond) && p.y < f.y0) {   // back at launch height
 		f.backFrame = step;
 		f.bx = p.x;
 		f.bz = p.z;
@@ -496,7 +498,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	if (f.apex && aim) {   // port 07-017: it climbs to the top of its arc before it goes for the target
 		const float ax = f.apex->x - at.x, az = f.apex->z - at.z;
 		const bool past = ax * (aim->x - at.x) + az * (aim->z - at.z) <= 0;
-		if (past || std::sqrt(ax * ax + az * az) <= LOFT_OVER * speed) f.apex.reset();
+		if (past || std::sqrt(ax * ax + az * az) <= static_cast<float>(Rate::Of30(LOFT_OVER, values.stepsPerSecond)) * speed) f.apex.reset();
 		else aim = f.apex;
 	}
 	if (torp && aim) {
