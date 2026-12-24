@@ -1234,7 +1234,7 @@ KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (Ma
 }
 
 KT1_CASE("PRJ-WEAVE-POINT", "PARITY:BAL-ZIGZAG: the weave moves a point one second of top speed ahead, not the target; less within the weave of the target; the ground and the water lift it no higher than the line") {
-	constexpr float FLOOR = 4;   // the surface at 0 and half a map unit
+	const auto FLOOR = [](float, float) { return 4.0f; };   // the surface at 0 and half a map unit
 	for (const float away : {480.0f, 960.0f, 2400.0f}) {   // as wide from any distance
 		const V3 far = WeavePoint({0, 400, 0}, {away, 400, 0}, {0, 0, 32}, 32, 240, FLOOR);
 		KT1_CHECK(Near(far.x, 240, 0.01f) && Near(far.y, 400, 0.01f) && Near(far.z, 32, 0.01f));
@@ -1286,6 +1286,25 @@ KT1_CASE("PRJ-WEAVE-FLOOR", "PARITY:BAL-ZIGZAG: the weave takes a level shot no 
 	ProjectileState sub = Make();
 	sub.specs[MISSILE].zig = 40; sub.specs[MISSILE].under = true;
 	KT1_CHECK(Climbs(sub, MISSILE, {0, -4, 0}, {1200, 0, 0}, 1, -200) <= 0.01f);   // drawn 40 up, it runs level at a quarter below the surface
+}
+
+KT1_CASE("PRJ-WEAVE-FLOOR-AHEAD", "PARITY:BAL-ZIGZAG, faf-re projectile/Projectile.cpp:1296-1325: the ground that limits the weave is the one under the point steered at, not under the shot") {
+	struct Bank : Field {
+		bool ahead = true;
+		float Ground(float x, float) override { return (x > 60) == ahead ? 40.0f : 0.0f; }
+	};
+	for (const bool ahead : {true, false}) {   // a bank 40 high under the point 120 ahead, or under the shot
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 40; s.specs[MISSILE].turn = 3;
+		Bank w;
+		w.ahead = ahead;
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {NONE, V3{1200, 50, 0}}};
+		w.draws = {0.5f, 0, 0.5f};   // 40 down
+		s.Created(10, 1, MISSILE, 1, w);
+		s.GameFrame(1, w);
+		const V3 v = w.shots[10].vel;
+		KT1_CHECK(Near(v.y / v.x, (ahead ? -6.0f : -40.0f) / 120, 1e-3f));   // to 44, or all the way to 10
+	}
 }
 
 KT1_CASE("PRJ-WEAVE-TORPEDO", "PARITY:BAL-ZIGZAG: a torpedo under water weaves down as far as up, though its def does not say it stays there") {

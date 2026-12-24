@@ -410,8 +410,11 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	if (held) aim.y = f.unit == NONE ? values.waterLevel : std::min(aim.y, values.waterLevel);   // a ground aim: the surface above it
 	// PARITY:BAL-ZIGZAG: nothing else lifts a guided shot off its line: no clearance over the ground at its aim or on its way
 	const float ahead = (w.top > 0 ? w.top : w.speed) * static_cast<float>(values.stepsPerSecond);
-	const float ground = world.Ground(at.x, at.z);
-	V3 p = WeavePoint(at, aim, f.off, effZig, ahead, (w.under || torp || at.y < 0 ? ground : std::max(ground, 0.0f)) + values.groundClearance);
+	const bool wet = w.under || torp || at.y < 0;
+	V3 p = WeavePoint(at, aim, f.off, effZig, ahead, [&](float x, float z) {
+		const float ground = world.Ground(x, z);
+		return (wet ? ground : std::max(ground, 0.0f)) + values.groundClearance;
+	});
 	if (held) p.y = std::min(p.y, values.waterLevel);
 	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
 	const float tn = Length(t);

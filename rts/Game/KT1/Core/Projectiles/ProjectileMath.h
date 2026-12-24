@@ -159,14 +159,15 @@ bool WantCollide(int32_t passes, int32_t pins);
 
 // PARITY:BAL-ZIGZAG, faf-re projectile/Projectile.cpp:1258-1316: a weaving shot steers at a point `ahead` (one second of its top speed) from it
 // on the line to its aim, moved by its offset, so the weave is as wide far out as near; within `zig` of the aim it narrows with the distance.
-// The offset takes that point no lower than `floor` (the surface under the shot and its clearance), unless the line itself is lower.
+// The offset takes that point no lower than floor(x, z) at its own place (the surface and its clearance), unless the line itself is lower.
 // Without a weave it steers straight at its aim.
-inline V3 WeavePoint(const V3& at, const V3& aim, const V3& off, float zig, float ahead, float floor) {
+template<class F> V3 WeavePoint(const V3& at, const V3& aim, const V3& off, float zig, float ahead, F floor) {
 	const V3 to{aim.x - at.x, aim.y - at.y, aim.z - at.z};
 	const float away = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
 	if (!(zig > 0) || !(away > 0)) return aim;
 	const float k = ahead / away, s = ZigScale(zig, away), line = at.y + to.y * k;
-	return {at.x + to.x * k + off.x * s, std::max(line + off.y * s, std::min(line, floor)), at.z + to.z * k + off.z * s};
+	const float x = at.x + to.x * k + off.x * s, z = at.z + to.z * k + off.z * s;
+	return {x, std::max(line + off.y * s, std::min(line, floor(x, z))), z};
 }
 
 } // namespace KT1::Core::Projectiles
