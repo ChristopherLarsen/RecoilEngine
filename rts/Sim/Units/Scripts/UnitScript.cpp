@@ -27,6 +27,7 @@
 #include "Sim/Projectiles/PieceProjectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/ProjectileMemPool.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, the speed of debris
 #include "Rendering/Env/Particles/Classes/BubbleProjectile.h"
 #include "Rendering/Env/Particles/Classes/HeatCloudProjectile.h"
 #include "Rendering/Env/Particles/Classes/MuzzleFlame.h"
@@ -933,16 +934,19 @@ void CUnitScript::Explode(int piece, int flags)
 	// This means that we are going to do a full fledged piece explosion!
 	float3 baseSpeed = unit->speed;
 	float3 explSpeed;
-	explSpeed.x = (0.5f -  gsRNG.NextFloat()) * 6.0f;
-	explSpeed.y =  1.2f + (gsRNG.NextFloat()  * 5.0f);
-	explSpeed.z = (0.5f -  gsRNG.NextFloat()) * 6.0f;
+	// KT1 hook: SIM-10HZ, ways a step that were set at 30 steps a second
+	namespace PerStep = KT1::Core::PerStep;
+	constexpr float SIDEWAYS = PerStep::Speed(6.0f, GAME_SPEED);
+	explSpeed.x = (0.5f -  gsRNG.NextFloat()) * SIDEWAYS;
+	explSpeed.y =  PerStep::Speed(1.2f, GAME_SPEED) + (gsRNG.NextFloat()  * PerStep::Speed(5.0f, GAME_SPEED));
+	explSpeed.z = (0.5f -  gsRNG.NextFloat()) * SIDEWAYS;
 
 	if (unit->pos.y - CGround::GetApproximateHeight(unit->pos.x, unit->pos.z) > 15)
-		explSpeed.y = (0.5f - gsRNG.NextFloat()) * 6.0f;
+		explSpeed.y = (0.5f - gsRNG.NextFloat()) * SIDEWAYS;
 
-	if (baseSpeed.SqLength() > 9.0f) {
+	if (baseSpeed.SqLength() > PerStep::SpeedSq(9.0f, GAME_SPEED)) {
 		const float l  = baseSpeed.Length();
-		const float l2 = 3.0f + math::sqrt(l - 3.0f);
+		const float l2 = KT1::Core::Projectiles::StockSteps::DebrisCarried(l, GAME_SPEED);
 		baseSpeed *= (l2 / l);
 	}
 

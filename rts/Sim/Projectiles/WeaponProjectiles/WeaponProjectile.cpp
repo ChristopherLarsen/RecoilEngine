@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Lua/SupComTargeting.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
@@ -29,6 +30,11 @@
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Projectiles/EndKind.h"
 #include "Game/KT1/Core/Targeting/Blacklist.h" // KT1 hook: how a shot counts as a miss
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 
 CR_BIND_DERIVED_INTERFACE(CWeaponProjectile, CProjectile)
@@ -203,10 +209,10 @@ void CWeaponProjectile::Explode(
 	float3 impactPos,
 	float3 impactDir
 ) {
-	const DamageArray& damageArray = damages->GetDynamicDamages(startPos, impactPos);
+	const DamageArray& stepDamages = damages->GetDynamicDamages(startPos, impactPos);
 	const KT1::Core::Projectiles::EndCause cause = KT1::Core::Projectiles::ExplosionCause(toldCause,
 		hitUnit != nullptr || hitFeature != nullptr || hitWeapon != nullptr || struckShot != nullptr);
-	const CExplosionParams params = {
+	const auto explode = [&](const DamageArray& damageArray) { helper->Explosion(CExplosionParams{
 		.pos                  = impactPos,
 		.dir                  = impactDir.SafeNormalize(),
 		.damages              = damageArray,
@@ -223,9 +229,13 @@ void CWeaponProjectile::Explode(
 		.ignoreOwner          = weaponDef->noExplode || weaponDef->noSelfDamage,
 		.damageGround         = true,
 		.projectileID         = static_cast<uint32_t>(id)
-	};
+	}); };
 
-	helper->Explosion(params);
+	// a shot that goes on through what it hits does so in every step: the same damage a second
+	if (weaponDef->noExplode && StockSteps::Repeats(GAME_SPEED) > 1)
+		explode(stepDamages * PerStep::Speed(1.0f, GAME_SPEED));
+	else
+		explode(stepDamages);
 
 	if (weaponDef->noExplode && !TraveledRange())
 		return;
@@ -416,7 +426,12 @@ void CWeaponProjectile::UpdateInterception()
 		if (po->weaponDef->customParams.find("depthcharge_lure") != po->weaponDef->customParams.end())
 			return;
 		// FIXME: if (pos.SqDistance(po->pos) < Square(weaponDef->collisionSize)) {
-		if (pos.SqDistance(po->pos) < Square(damages->damageAreaOfEffect)) {
+		float distSq = pos.SqDistance(po->pos);
+		for (int i = 1; i < StockSteps::Repeats(GAME_SPEED); ++i) {   // where both were 1/30 s apart on their way here
+			const float back = StockSteps::Back(i, GAME_SPEED);
+			distSq = std::min(distSq, (pos - speed * back).SqDistance(po->pos - po->speed * back));
+		}
+		if (distSq < Square(damages->damageAreaOfEffect)) {
 			po->CollideShotDown(GetWeapon(po));
 			CollideWithShot(po);
 		}

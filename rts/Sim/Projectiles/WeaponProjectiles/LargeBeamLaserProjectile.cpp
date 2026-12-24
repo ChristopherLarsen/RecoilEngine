@@ -2,6 +2,8 @@
 
 
 #include "LargeBeamLaserProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/ShotFollower/BeamEnds.h"
@@ -21,6 +23,11 @@
 #include <cstring> //memset
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CLargeBeamLaserProjectile, CWeaponProjectile, )
 
@@ -112,7 +119,7 @@ void CLargeBeamLaserProjectile::Update()
 				slot->reloadStatus - gs->frameNum <= normal && u->fireState != FIRESTATE_HOLDFIRE)
 			return;
 		if (!renewed && lost && u->fireState != FIRESTATE_HOLDFIRE) {
-			const int frames = std::clamp(std::atoi(delay->second.c_str()), 0, 10 * GAME_SPEED);
+			const int frames = std::clamp(Rate::Of30(std::atoi(delay->second.c_str()), GAME_SPEED), 0, 10 * GAME_SPEED);
 			if (frames > 0) {
 				ttl = normal + frames;
 				return;
