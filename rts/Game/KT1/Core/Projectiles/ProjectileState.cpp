@@ -114,14 +114,27 @@ void ProjectileState::LeadLow(int32_t pro, const Spec& w, World& world) {
 	world.SetShotVelocity(pro, V3{arc.hx * v * trig.cos(arc.theta), v * trig.sin(arc.theta), arc.hz * v * trig.cos(arc.theta)});
 }
 
+// PARITY:BAL-MV (RUnitBlueprint.cpp:1055-1057): the speed a shot that gains its own leaves with: its weapon's, less at a near target
+float ProjectileState::GainingLaunch(int32_t pro, const Spec& w, World& world) {
+	const ShotTarget t = world.TargetOf(pro);
+	V3 p, at;
+	if (!(w.reduceDist > 0) || !world.ShotPosition(pro, p)) return w.speed;
+	if (t.unit != NONE) { if (!world.UnitValid(t.unit) || !world.UnitMid(t.unit, at)) return w.speed; }
+	else if (t.ground) at = *t.ground;
+	else return w.speed;
+	return ShortShotSpeed(w.speed, Length(V3{at.x - p.x, at.y - p.y, at.z - p.z}), w.reduceDist);
+}
+
 // LeadStraightShot (CMB-021 v1 R1)
-void ProjectileState::LeadStraight(int32_t pro, World& world) {
+void ProjectileState::LeadStraight(int32_t pro, const Spec& w, World& world) {
 	const int32_t t = world.TargetOf(pro).unit;
 	V3 p, pv, at, tv;
 	if (t == NONE || !world.UnitValid(t) || !world.ShotPosition(pro, p) || !world.ShotVelocity(pro, pv)) return;
 	const float v = Length(pv);
 	if (!world.UnitMid(t, at) || v <= 0 || !world.UnitVelocity(t, tv)) return;
-	const V3 a = ShellLead(tv, p.x, p.z, at, [v](float R, float& steps) { steps = R / v; return true; });
+	// PARITY: faf-re ai/CAimManipulator.cpp:1043-1048: the gun leads by the speed the shot leaves with, whatever it gains on its way
+	const float aimed = w.push ? std::min(v, GainingLaunch(pro, w, world)) : v;
+	const V3 a = ShellLead(tv, p.x, p.z, at, [aimed](float R, float& steps) { steps = R / aimed; return true; });
 	if (a.x == at.x && a.z == at.z) return;
 	const V3 d{a.x - p.x, a.y - p.y, a.z - p.z};
 	const float n = Length(d);
@@ -311,7 +324,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 		for (const int32_t u : e.list) { ++passes[u]; Refresh(u, world); }
 	}
 	if (w.low) LeadLow(pro, w, world);
-	if (w.straight) LeadStraight(pro, world);
+	if (w.straight) LeadStraight(pro, w, world);
 	if (!w.flight) return {};
 	Flight f;
 	f.def = weapon;
@@ -332,8 +345,9 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 	if (w.high) log = HighShell(pro, f, w, p, world);
 	else {
 		V3 v;
-		if (w.accel > 0 && world.ShotVelocity(pro, v) && Length(v) > w.speed) {
-			const float k = w.speed / Length(v);
+		const float launch = w.push ? GainingLaunch(pro, w, world) : w.speed;
+		if (w.accel > 0 && world.ShotVelocity(pro, v) && Length(v) > launch) {
+			const float k = launch / Length(v);
 			world.SetShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
 			const int32_t ttl = world.ShotTtl(pro);   // DS-000039: keep it long enough to reach the full range
 			if (ttl >= 0) world.SetShotTtl(pro, SpedUpTtl(ttl, w));

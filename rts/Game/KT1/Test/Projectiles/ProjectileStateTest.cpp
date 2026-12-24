@@ -301,6 +301,26 @@ KT1_CASE("PRJ-PUSH", "an unguided shot with its own acceleration starts at its s
 	KT1_CHECK(std::fabs(w.shots[10].vel.z - 2.2f) < 1e-4f && w.shots[10].vel.x == 0);
 }
 
+KT1_CASE("PRJ-PUSH-NEAR", "a shot that gains its own speed leaves slower at a near target, and the gun leads by the speed it leaves with (DRLK001_unit.bp:229-230)") {
+	ProjectileState s = Make();
+	Spec& m = s.specs[MISSILE];
+	m.steer = false; m.push = m.straight = true; m.zig = 0;
+	m.speed = 2; m.accel = 0.5f; m.top = 5; m.reduceDist = 240;
+	Field w;
+	w.units[2] = {{0, 50, 60}, {}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 5}, {2, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	KT1_CHECK(Near(w.shots[10].vel.z, 1, 1e-4f));   // a quarter of the distance: half the speed
+	w.units[2] = {{0, 50, 300}, {}, 1};
+	w.shots[11] = {{0, 50, 0}, {0, 0, 5}, {2, {}}};
+	s.Created(11, 1, MISSILE, 1, w);
+	KT1_CHECK(Near(w.shots[11].vel.z, 2, 1e-4f));
+	w.units[2] = {{0, 50, 300}, {1, 0, 0}, 1};
+	w.shots[12] = {{0, 50, 0}, {0, 0, 5}, {2, {}}};
+	s.Created(12, 1, MISSILE, 1, w);
+	KT1_CHECK(Near(std::hypot(w.shots[12].vel.x, w.shots[12].vel.z), 2, 1e-4f) && Near(w.shots[12].vel.x, 0.8944f, 1e-3f));   // one step of lead: 150 steps to where it is, 150 across against 300
+}
+
 KT1_CASE("PRJ-MEAN-MOVE", "PARITY:faf-re projectile/Projectile.cpp:900-903: a shot moves by the mean of the velocity it had and the one it has now, whether it gains speed or turns; a velocity it is given counts whole") {
 	const auto start = [](bool steer) {
 		ProjectileState s = Make();
