@@ -52,7 +52,7 @@ struct MissileIn {
 struct InterceptorIn {
 	int32_t id = 0;
 	int32_t targetKey = 0;             // MissileIn::key
-	int32_t allyTeam = -1;
+	int32_t allyTeam = -1, team = 0, owner = 0;
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;
 	uint8_t hasTarget = 0;             // where the simulation has its missile now
 	float mx = 0.0f, mz = 0.0f;

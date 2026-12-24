@@ -23,7 +23,11 @@
 #include "Game/KT1/Host/DrawShots.h"
 #include "Game/KT1/KT1Rule.h"
 
+struct S3DModel;
+
 namespace KT1::FxFields {
+
+struct MissileModel { const S3DModel* model = nullptr; float scale = 1.0f, cutoff = 0.0f; };   // nullptr: none
 
 struct Announcement { Warning warning; std::string kind; int pingCount = 0; MapPing pings[2]; };
 struct BlastSound { std::string variant; Vec3 at; bool onScreen = true; int defId = -1, team = -1; };
@@ -44,6 +48,7 @@ public:
 	// Lua
 	void Commander(const Core::Fx::CommanderBlast& m);
 	bool NoBlast(int unit) const { return removed.contains(unit); }
+	void DrawModels() const;                                     // MissileModels.cpp
 	void Script(const std::string& variant, const Vec3& at, int allyTeam = -1);      // a script tree at an explosion
 	bool reduceMotion = false;
 	std::vector<Announcement> announcements;                      // for the HUD bridge, until taken
@@ -55,6 +60,7 @@ private:
 		FlightPlan plan;
 		std::string tree;
 		const FlightClass* look = nullptr;
+		MissileModel model;
 		TrailLine trail, interceptTrail;
 		bool prep = false, launch = false, trailOn = false, vented = false, plumed = false, exited = false, hasPos = false, hasIntercept = false;
 		int ended = -1;
@@ -66,12 +72,15 @@ private:
 		float startDistance = 1.0f;
 		bool hasTarget = false;
 		float target[2] = {0.0f, 0.0f};   // where the simulation has its missile (x, z), if that flies its own path
+		MissileModel model;
 		TrailLine trail;
-		Vec3 pos;
+		Vec3 pos, before;
 		bool hasPos = false, trailOn = false;
 		int ended = -1;
 	};
 	struct Tactical {
+		MissileModel model;
+		int team = 0;
 		int ally = 0, step = -1, seenStep = -1, ended = -1;
 		float gx = 0.0f, gz = 0.0f, progress = 0.0f, length = 0.0f, owed = 0.0f;
 		bool known = false, trailOn = false, hasVis = false, hasBefore = false;
@@ -138,6 +147,12 @@ private:
 	bool Reduced() const;
 	bool Overview() const;
 	std::string OwnerName(int unit) const;
+	std::string DefName(int defId) const;
+	void LoadModels();
+	void DropModels();
+	MissileModel ModelOf(MissileKind kind, const std::string& launcher) const;
+	bool StrategicPose(const Strategic& m, Vec3& at, Vec3& dir) const;   // this frame's place and way; false: not in flight
+	bool TacticalShown(const Tactical& m) const;
 	GroundAt Ground() const;
 	float Time(int step) const;
 
@@ -160,6 +175,8 @@ private:
 	std::map<int, Strategic> missiles;
 	std::map<int, Interceptor> interceptors;
 	std::map<int, Tactical> tacticals;
+	std::map<int, Core::Fx::TacticalLaunch> tacticalFrom;   // every launch heard, seen or not: who flies it
+	std::map<std::string, const S3DModel*> models;
 	std::unordered_set<int> removed;
 	std::vector<Burst> bursts, tacticalBursts;
 	std::vector<Flash> lifts;

@@ -34,6 +34,11 @@ const FlightClass* LargeLook::ClassOf(const std::string& name) const {
 	return at != classes.end() ? &at->second : nullptr;
 }
 
+const MissileLook* LargeLook::MissileOf(MissileKind kind, const std::string& name) const {
+	const auto at = missiles.find({kind, name});
+	return at != missiles.end() ? &at->second : nullptr;
+}
+
 std::string LargeLook::TreeOf(const std::string& name) const {
 	if (const auto own = trees.find(name); own != trees.end()) return own->second;
 	const char slot = SlotOf(name);

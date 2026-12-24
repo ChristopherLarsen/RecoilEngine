@@ -276,6 +276,7 @@ struct StrategicInterceptor {           // [strat_icpt]
 	int32_t id = 0, missile = 0, defenceAlly = -1;
 	float sx = 0.0f, sz = 0.0f;
 	int32_t launchStep = 0;
+	int32_t team = 0, ownerDef = -1;    // whose, and the launcher's unit type; -1: it is gone
 };
 
 struct StrategicInterceptorPos {        // [strat_ipos]
@@ -300,6 +301,7 @@ struct TacticalLaunch {                 // [tac_launch]
 	int32_t id = 0, allyTeam = 0;
 	float sx = 0.0f, sz = 0.0f, x = 0.0f, z = 0.0f;
 	SeenMask seenLaunch = 0;
+	int32_t team = 0, ownerDef = -1;    // whose, and the launcher's unit type; -1: it is gone
 };
 
 struct TacticalPos {                    // [tac_pos]

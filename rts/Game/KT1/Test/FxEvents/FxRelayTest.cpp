@@ -22,6 +22,8 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	InterceptorIn i;
 	i.id = 4;
 	i.targetKey = 100;
+	i.owner = 9;
+	r.world.units[9].defId = 43;
 	const std::array<MissileIn, 1> ms = {m};
 	std::array<InterceptorIn, 1> is = {i};
 	RelayStrategic(r.state.strategic, r.config.strategic, ms, is, {}, 5, r.query, r.out);
@@ -31,6 +33,7 @@ KT1_CASE("FXREL-STRATEGIC", "a strategic missile and its interceptor: launch, po
 	KT1_CHECK_EQ(r.Get<StrategicLaunch>().id, 1);
 	KT1_CHECK_EQ(r.Get<StrategicLaunch>().ringElmos, 80.0f);
 	KT1_CHECK_EQ(r.Get<StrategicInterceptor>().missile, 1);
+	KT1_CHECK_EQ(r.Get<StrategicInterceptor>().ownerDef, 43);
 	r.out.Clear();
 	std::array<MissileIn, 1> dead = {m};
 	dead[0].end = MissileEnd::ShotDown;
@@ -63,7 +66,11 @@ KT1_CASE("FXREL-TACTICAL", "a tactical missile: progress, a redirection's carrie
 	const auto relay = [&](int step, std::span<const RedirectIn> turns = {}) {
 		RelayStrategic(r.state.strategic, r.config.strategic, ms, {}, turns, step, r.query, r.out);
 	};
+	ms[0].owner = 7;
+	ms[0].team = 2;
+	r.world.units[7].defId = 41;
 	relay(2);
+	KT1_CHECK(r.Get<TacticalLaunch>().ownerDef == 41 && r.Get<TacticalLaunch>().team == 2);   // whose model flies
 	KT1_CHECK((r.Types() == std::vector<int>{Kind<TacticalLaunch>(), Kind<TacticalPos>()}));
 	KT1_CHECK_EQ(r.Get<TacticalPos>().progress, 0.2f);
 	KT1_CHECK_EQ(r.Get<TacticalPos>().pathLength, 100.0f);

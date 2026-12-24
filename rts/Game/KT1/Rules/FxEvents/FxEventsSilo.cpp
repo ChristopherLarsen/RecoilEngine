@@ -74,6 +74,8 @@ Core::Fx::InterceptorIn Read(int32_t id, const SI::Icpt& i, const SI::State& sta
 	in.id = id;
 	in.targetKey = i.target;
 	in.allyTeam = i.ally;
+	in.team = i.team;
+	in.owner = i.by;
 	in.sx = i.sx;
 	in.sz = i.sz;
 	in.x = i.x;

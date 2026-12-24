@@ -76,6 +76,7 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 }
 
 void StrategicRule::OnTacticalLaunch(const Core::Fx::TacticalLaunch& m, int) {
+	tacticalFrom[m.id] = m;
 	if (!SeesPos(m.sx, m.sz, false) || !May(StrategicEffect::Launch)) return;
 	lifts.push_back({m.sx, m.sz, now});
 	TacticalPlume(m.id, m.sx, m.sz);
@@ -123,6 +124,10 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 	Tactical& m = at->second;
 	if (fresh) {
 		m.ally = e.allyTeam;
+		if (const auto from = tacticalFrom.find(e.id); from != tacticalFrom.end()) {
+			m.team = from->second.team;
+			m.model = ModelOf(MissileKind::Tactical, DefName(from->second.ownerDef));
+		}
 		m.trailOn = May(StrategicEffect::Trail);
 	}
 	m.known = true;
@@ -170,6 +175,7 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 }
 
 void StrategicRule::OnTacticalEnd(const Core::Fx::TacticalEnd& e, int step) {
+	tacticalFrom.erase(e.id);
 	if (!SeesPos(e.x, e.z, false)) return;
 	const auto at = tacticals.find(e.id);
 	const bool known = at != tacticals.end();

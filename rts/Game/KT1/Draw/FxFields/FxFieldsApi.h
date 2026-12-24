@@ -21,6 +21,7 @@ struct lua_State;
 namespace KT1::FxFields {
 
 bool Active();
+void DrawMissileModels();   // StrategicFx: the silo rules' missiles, in CProjectileDrawer's model passes
 
 void PushFxFieldsBridge(lua_State* L);   // fills Spring.KT1.FxFields (Rule::PushLua)
 
