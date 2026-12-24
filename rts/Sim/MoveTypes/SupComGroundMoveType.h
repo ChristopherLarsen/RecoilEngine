@@ -155,7 +155,7 @@ protected:
 	// SupComHalfRate::PlanOffTick: also no coast poll, make-way or walk-back pending; a wobble unit (03-064) is
 	// never plan-quiet: its re-roll is gated on the frame number, and the half-rate parity (id + frame odd) would
 	// skip every re-roll tick of an odd-id unit, freezing its wobble while idle
-	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && hoverLeanWobbleFactor == 0.0f && !wpCoast && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
+	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && hoverLeanWobbleFactor == 0.0f && !wpCoast && scPushStep < 0 && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
 	bool HoldLastLeg() override;
 	bool WantBackTurn() const;
 	bool WantReverse(const float3& wpDir, const float3& ffDir) const override;
@@ -335,6 +335,7 @@ private:
 	/// whether an idle unit of this move type may be asked to make way
 	bool CanYield() const;
 	bool HoldsAgainstPush() const override;
+	bool BeingPushed() const override { return scPushStep >= 0; }
 	bool GoalCrowdIsObstacle() const override;
 	/// 03-023: one unit's priority facts (mt supplies the cached role, footprint and live formation, if it is one)
 	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const;
@@ -390,7 +391,7 @@ private:
 	float wpDip = 0.0f;          ///< MOV-020 R3: speed fraction of the top speed on moving on to a new point (0: none)
 	int wpDipFrames = 0;         ///< frames the dip lasts
 	int wpDipUntil = -1;         ///< frame the current dip ends
-	int wpArriveFrame = -1;      ///< SIM-10HZ M27: frame of the last arrival at a point with another queued
+	int wpArriveFrame = -1;      ///< M27P: frame of the last arrival at a point with another queued
 	float3 dbgEndPos;            ///< diagnosis: the position at the end of the last update (not saved)
 	bool wpFromCoast = false;    ///< the current order followed a coast (its dip already taken)
 	bool wpCoast = false;        ///< MOV-020: a soft stop between queued points: coast at the dip speed until the next order
@@ -511,7 +512,13 @@ private:
 	int scStructFrames = 0;      ///< consecutive frames with the wanted step refused by a structure (Q100)
 	int scHandoverFrames = 0;    ///< frames left of the engine's own ground movement after such a block
 	float3 scBlockPos;           ///< where the last step was refused (SupComBlockMemory)
-	float3 scPushBack;           ///< the push back of the last blocked step (MOV-021 R1), applied alone from the next frame on (one frame at 30 steps a second)
+	float3 scPushBack;           ///< the push of the last blocked step (MOV-021 R1) or of an overlap, a step's speed that dies away as the original's (PushCap.h)
+	int scPushStep = -1;         ///< steps since that blocked step, an overlap's being the last of the tick; -1: not pushed
+	bool scPushOverlap = false;  ///< M21P: pushed by another unit, not back from an obstacle
+	float3 scPushNext;           ///< M21P: the overlap push for the end of this tick (overlapPush[1])
+	float scPushNextKeep = 1.0f;
+	void TakeOverlapPush();      ///< M21P: after the collision pass
+	void PushTickEnd();          ///< after a step of the push: at the end of a tick, a slow one is over
 	float3 scSlideGoal;          ///< the goal the slide side below belongs to (pathing fix 15)
 	int scSlideSide = 0;         ///< side of the last slide round a standing unit for that goal: 1, -1, or 0 for none yet
 	float scPushLen = 0.0f;      ///< length of last frame's collision push, after the cap (MOV-021 R4 pushed state)

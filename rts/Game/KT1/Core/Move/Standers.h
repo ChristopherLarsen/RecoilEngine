@@ -60,6 +60,13 @@ inline constexpr int FarthestSeen(int count, const Sees& sees, const Near& near)
 inline constexpr int STUCK_TICKS = 30, TICKS_PER_SECOND = 10;
 inline constexpr bool StuckAtRest(int stillFrames, int framesPerSecond) { return stillFrames * TICKS_PER_SECOND > STUCK_TICKS * framesPerSecond; }
 
+// A unit without headway that is not stuck, one only nudged, plans its path again in each look (a slow update) until the count is
+// full, and after that once in `wait` steps (pfRepathMaxRateInFrames, in steps of the running rate).
+constexpr bool NudgedPlansAgain(bool idling, bool counting, int frame, int lastPlan, int wait)
+{
+	return idling && (counting || frame >= lastPlan + wait);
+}
+
 // DESIGN: the count of refused steps once the unit was looked at for the engine's own movement and keeps ours. 1: refused at this place
 // before, so its one push back off a structure is not given again and it comes to rest; 0: forgotten
 inline constexpr int RefusedAfterLook(bool remembers) { return remembers ? 1 : 0; }

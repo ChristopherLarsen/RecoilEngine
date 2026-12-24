@@ -54,22 +54,35 @@ KT1_CASE("PUSHCAP-LONG-STEP", "a unit already over the limit keeps its own step:
 	KT1_CHECK(Near(push.x, 0.0f) && Near(push.z, 0.0f));
 }
 
-// SIM-10HZ M20, M21: the steps after a refused one, as SupComGroundMoveType plays them: refused in step 0, then pushed, then it drives
-KT1_RATE_CASE("PUSHCAP-REFUSED-STEP", "a refused step pushes the unit back as the original does at 10 steps a second, and as before at 30") {
-	const int sps = testCase.StepsPerSecond();
-	const float top = 60.0f / sps, brake = 40.0f / (sps * sps);   // 60 elmos a second, braking 40 a second squared
-	float push = Cap::BackShare(sps) * top, back = 0;
-	int steps = 0;
-	if (Cap::Damped(sps)) {
-		for (; push > 0 && !Cap::PushOver(push, top); ++steps) back += push = Cap::DampedPush(push, brake);
-		KT1_CHECK(Near(back, 0.08f));                             // 0.6 kept to 0.48, less 0.4
-	} else {
-		back = push;
-		steps = 1;
-		KT1_CHECK(Near(back, 0.25f * top));
+// M20P: the steps after a refused one, as SupComGroundMoveType plays them. Step 0 is refused.
+struct Refused { float back; int standing, steps; };   // the way pushed back, the steps without moving, the first step it drives in
+static Refused AfterRefusal(float topASecond, float brakeASecond, int sps) {
+	const float top = topASecond / sps, brake = brakeASecond / (sps * sps);
+	float speed = Cap::TICK_SHARE * top;
+	Refused r{0, 1, 1};
+	const auto over = [&](int step) { return Cap::TickEnds(step, sps) && Cap::PushOver(speed, top); };
+	for (; r.steps < 10 * sps && !over(r.steps - 1); ++r.steps) {
+		speed = Cap::PushSpeed(r.steps, speed, brake, sps);
+		const float way = Cap::PushStands(r.steps, sps) ? 0.0f : speed;
+		r.back += way;
+		r.standing += (way == 0.0f);
 	}
-	KT1_CHECK_EQ(steps, 1);                                       // it drives in the second step after the refused one
-	KT1_CHECK_EQ(Cap::DampedPush(0.1f, 0.4f), 0.0f);              // a strong brake: it stands for that step, never the other way
-	KT1_CHECK(!Cap::PushOver(0.1f * top * 0.99999f, top));        // the limit itself, rounded, still pushes
-	KT1_CHECK(Cap::PushOver(0.1f * 0.7f * top, top));             // a unit slowed to 0.7 of its top speed drives at once
+	return r;
+}
+
+KT1_RATE_CASE("PUSHCAP-REFUSED-STEP", "a refused step stands for its tick, is pushed back for the next, and the unit then drives, at both rates") {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	// 60 elmos a second, braking 40 a second squared: in a tick 6 and 0.4; the push is 0.6, kept to 0.48, less 0.4
+	const Refused tank = AfterRefusal(60, 40, sps);
+	KT1_CHECK(Near(tank.back, 0.08f));
+	KT1_CHECK_EQ(tank.standing, tick);
+	KT1_CHECK_EQ(tank.steps, 2 * tick);
+	// the original's battleship brakes from top speed in a second: nothing is left of the push, and the tick passes all the same
+	const Refused ship = AfterRefusal(22, 22, sps);
+	KT1_CHECK_EQ(ship.back, 0.0f);
+	KT1_CHECK_EQ(ship.standing, 2 * tick);
+	KT1_CHECK_EQ(ship.steps, 2 * tick);
+	KT1_CHECK_EQ(Cap::DampedPush(0.1f, 0.4f), 0.0f);              // a strong brake: never the other way
+	KT1_CHECK(!Cap::PushOver(0.1f * 0.99999f, 1.0f));             // the limit itself, rounded, still pushes
+	KT1_CHECK(Cap::PushOver(0.1f * 0.7f, 1.0f));                  // a unit slowed to 0.7 of its top speed drives after its tick
 }

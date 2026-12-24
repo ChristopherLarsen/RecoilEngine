@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Move/Standers.h"
 
 #include <cmath>
@@ -126,4 +127,19 @@ KT1_CASE("PTH-002-I-ROUND-BEND", "on a way that bends the way round is judged up
 
 KT1_RATE_CASE("PTH-002-RETURN-DELAY", "a unit that made way waits the original's 30 ticks, three seconds, before it goes back") {
 	KT1_CHECK_EQ(YieldReturnSteps(testCase.StepsPerSecond()), 3 * testCase.StepsPerSecond());
+}
+
+KT1_RATE_CASE("MOVE-NUDGED-REPLAN", "a unit that is only nudged plans again in each look while it is new, then every 5 seconds, at both rates") {
+	const int sps = testCase.StepsPerSecond(), look = sps / 2;                 // a look each half second
+	const int wait = KT1::Core::Rate::Of30(150, sps);                          // pfRepathMaxRateInFrames, as ModInfo.cpp converts it
+	int last = 0, count = 0, early = 0, late = 0;
+	for (int frame = look; frame <= 30 * sps; frame += look) {
+		count = NextStuckCount(count, true, 8);
+		if (!NudgedPlansAgain(true, count < 8, frame, last, wait)) continue;
+		++(frame < 4 * sps ? early : late);
+		last = frame;
+	}
+	KT1_CHECK_EQ(early, 7);                                                    // looks 1 to 7, to 3.5 s
+	KT1_CHECK_EQ(late, 5);                                                     // at 8.5, 13.5, 18.5, 23.5 and 28.5 s
+	KT1_CHECK(!NudgedPlansAgain(false, true, 30 * sps, 0, wait));              // it gets on: the path is kept
 }

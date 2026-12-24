@@ -268,16 +268,22 @@ KT1_CASE("MOVE-BRAKES-AHEAD", "MOV-003 R2: in the goal radius the last stop is t
 	KT1_CHECK(!BrakesAhead(true, 0.533f, stop, -3));         // an order that only needs to come within reach
 }
 
-// SIM-10HZ M27: arrival in step 0; the command AI is asked in the arrival step and in every step of the coast after it; an order
+// M27P: arrival in step 0; the command AI is asked in the arrival step and in every step of the coast after it; an order
 // given in a step moves the unit in the next
-KT1_RATE_CASE("MOVE-NEXT-LEG", "after an arrival a patrol leg starts a tick after a queued move would; at 30 in the same step") {
-	const int sps = testCase.StepsPerSecond();
-	const auto moves = [&](bool patrol) {
-		int frame = 100;
-		while (patrol && PatrolLegWaits(100, frame, sps)) ++frame;
-		return frame + 1 - 100;
+KT1_RATE_CASE("MOVE-NEXT-LEG", "a queued move is under way in the tick after the arrival, a patrol's next leg a tick later, at both rates") {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	// the steps driven on the new leg, at the end of the n-th tick after the arrival
+	const auto driven = [&](bool patrol, int ticks) {
+		int steps = 0;
+		bool ordered = false;
+		for (int frame = 100; frame <= 100 + ticks * tick; ++frame) {
+			steps += ordered;                                             // an order moves the unit from the next step on
+			ordered |= !patrol || !PatrolLegWaits(100, frame, sps);
+		}
+		return steps;
 	};
-	KT1_CHECK_EQ(moves(false), 1);
-	KT1_CHECK_EQ(moves(true), sps == 10 ? 2 : 1);
-	KT1_CHECK(!PatrolLegWaits(-1, 0, sps));   // no arrival yet
+	KT1_CHECK_EQ(driven(false, 1), tick);       // PARITY: a whole tick's way in the first tick
+	KT1_CHECK_EQ(driven(true, 1), 0);
+	KT1_CHECK_EQ(driven(true, 2), tick);
+	KT1_CHECK(!PatrolLegWaits(-1, 0, sps));     // no arrival yet
 }

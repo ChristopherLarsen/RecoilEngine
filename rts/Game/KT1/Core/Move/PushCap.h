@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 namespace KT1::Core::Move::PushCap {
 
@@ -31,26 +33,84 @@ inline void CapPush(V& push, const V& step, float limit) {
 	push.z = z * (most / len) - step.z;
 }
 
-// A step refused by a structure, at the original's own 10 steps a second (SIM-10HZ M20, M21). Speeds are a step's.
-// PARITY: faf-re unit/CUnitMotion.cpp: in the refused step the unit stays and its velocity turns back along that step, a hundredth
-// of its top speed a second (:71, 2897-2915); each step after it keeps 0.8 of the velocity (:69), loses at most a step's braking
+// A step refused by a structure (M20P in sim-10hz-sites.tsv). Speeds are a step's, times whole ticks of the original.
+// PARITY: faf-re unit/CUnitMotion.cpp: in the refused tick the unit stays and its velocity turns back along that step, a hundredth
+// of its top speed a second (:71, 2897-2915); each tick after it keeps 0.8 of the velocity (:69), loses at most a tick's braking
 // and moves by the rest (:2779); it drives again once it is slower than a hundredth of the blueprint's top speed a second
-// (ai/CAiSteeringImpl.cpp:1459). A hundredth of a second's way is a tenth of a step's.
-// At any other rate the push is one step of SET_SHARE, as it was: the difference at 30 is a parity row (M20P in sim-10hz-sites.tsv).
+// (ai/CAiSteeringImpl.cpp:1459). A hundredth of a second's way is a tenth of a tick's.
 constexpr int TICKS_A_SECOND = 10;   // PARITY: the original's steps
-constexpr float SET_SHARE = 0.25f;   // PLACEHOLDER: MOV-021 left the size open
 constexpr float TICK_SHARE = 0.1f, TICK_KEEP = 0.8f;
 constexpr float SLACK = 1e-4f;       // DESIGN: a push of just the limit is not under it, whatever the rounding of its direction
 
-constexpr bool Damped(int stepsPerSecond) { return stepsPerSecond == TICKS_A_SECOND; }
-// the push back of a refused step, as a share of a step at top speed
-constexpr float BackShare(int stepsPerSecond) { return Damped(stepsPerSecond) ? TICK_SHARE : SET_SHARE; }
+constexpr int TickSteps(int stepsPerSecond) { return stepsPerSecond > TICKS_A_SECOND ? stepsPerSecond / TICKS_A_SECOND : 1; }
 // the pushed unit drives again
 constexpr bool PushOver(float speed, float topSpeed) { return speed < topSpeed * (TICK_SHARE * (1.0f - SLACK)); }
-// the speed left for this step's push
+// the speed left for this tick's push; brake: what a step's speed loses in a tick
 constexpr float DampedPush(float speed, float brake) {
 	const float kept = speed * TICK_KEEP;
 	return kept > brake ? kept - brake : 0.0f;
+}
+
+// The push goes by whole ticks of the original at any rate. `step` counts from the refused one, 0: the unit stands to the end of
+// that tick, then moves by the push in each step.
+constexpr bool PushStands(int step, int stepsPerSecond) { return step < TickSteps(stepsPerSecond); }
+// the push in this step: it changes in the first step of a tick. brake: the braking a step's speed takes in one step.
+constexpr float PushSpeed(int step, float speed, float brake, int stepsPerSecond) {
+	const int tick = TickSteps(stepsPerSecond);
+	return (step >= tick && step % tick == 0) ? DampedPush(speed, brake * static_cast<float>(tick)) : speed;
+}
+// the last step of a tick: the unit may drive again in the next one
+constexpr bool TickEnds(int step, int stepsPerSecond) { return (step + 1) % TickSteps(stepsPerSecond) == 0; }
+
+// Two touching units push each other once a tick, and the push is the same velocity as above (M21P in sim-10hz-sites.tsv).
+// PARITY: faf-re unit/CUnitMotion.cpp: a unit looks for contacts at the start of its own tick (:4341) unless it is being pushed
+// (:2356-2358), and what it finds pushes both; the new velocity is the push and half of the whole old one, the unit's own step
+// included (:1423-1504), within the limit; then the unit's tick damps it and moves by it, with no step of its own (:2779-2851).
+// Units take their tick one after another, here in the order of their ids: a unit whose tick is over moves by the push in the next.
+constexpr bool ScanStep(int frame, int stepsPerSecond) { return frame % TickSteps(stepsPerSecond) == 0; }
+
+// The pushes of one scan add up to one: the velocity becomes push + keep x the old one, keep 1 being no push at all.
+template <typename V>
+inline void AddPush(V& push, float& keep, const V& more, float limit) {
+	push.x = more.x + push.x * 0.5f;
+	push.z = more.z + push.z * 0.5f;
+	keep *= 0.5f;
+	CapPush(push, V{}, limit);
+}
+template <typename V>
+inline V Pushed(const V& push, float keep, const V& old, float limit) {
+	V v{};
+	v.x = push.x + old.x * keep;
+	v.z = push.z + old.z * keep;
+	CapPush(v, V{}, limit);
+	return v;
+}
+
+// The push `target` takes if `scanner`, itself or the unit it touches (`other`: the second of the pair), is the one that looks.
+template <typename V>
+struct Found { int scanner, other, target; V push; };
+
+// The units look one after another, by id, and a look pushes both units of every pair it finds. A unit pushed before its turn does not
+// look. pushed(id): it is being pushed, by this scan too; take(id, after, push): after: its own tick was over.
+// (The original's second unit also looks if the first one's push is refused it; the first has moved off by then, so not here.)
+template <typename V, typename IsPushed, typename Take>
+void TakeTurns(std::vector<Found<V>>& found, const IsPushed& pushed, const Take& take) {
+	std::sort(found.begin(), found.end(), [](const Found<V>& a, const Found<V>& b) {
+		if (a.scanner != b.scanner) return a.scanner < b.scanner;
+		if (a.other != b.other) return a.other < b.other;
+		return a.target < b.target;
+	});
+	std::vector<int> looked;   // rising ids
+	for (std::size_t i = 0; i < found.size();) {
+		const int scanner = found[i].scanner;
+		const bool looks = !pushed(scanner);
+		for (; i < found.size() && found[i].scanner == scanner; ++i) {
+			const Found<V>& f = found[i];
+			if (looks && !std::binary_search(looked.begin(), looked.end(), f.target))
+				take(f.target, scanner > f.target, f.push);
+		}
+		if (looks) looked.push_back(scanner);
+	}
 }
 
 } // namespace KT1::Core::Move::PushCap
