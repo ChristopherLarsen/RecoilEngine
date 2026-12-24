@@ -44,6 +44,17 @@ KT1_CASE("PRJ-SHORT-SHOT", "PARITY:BAL-MV: closer than the reduce distance the s
 	KT1_CHECK(a.ok && Near(std::sin(2 * a.pitch), 4.9f * 7 / 49, 1e-4f) && a.pitch > 3.14159265f / 4);
 }
 
+KT1_CASE("PRJ-SHELL-LIFE", "a high shell lands within its life, also when the barrel was level at the shot") {
+	// the T1 mortar: 14 a second, reduce distance 28, gravity 4.9 (map units), at each distance it can fire
+	for (float d = 5; d <= 30; d += 1) {
+		const ShellAim a = AimHighShell(T, V3{}, V3{d, 0, 0}, V3{}, 14, 28, 4.9f, 0.1f);
+		KT1_CHECK(a.ok);
+		const float v = ShortShotSpeed(14, d, 28), flight = 2 * v * std::sin(a.pitch) / 4.9f;
+		KT1_CHECK(flight < SHELL_LIFE_S);
+		KT1_CHECK(flight > 2 * d / v);   // the old life from a level barrel was too short
+	}
+}
+
 KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows down near too, and still lands on its point") {
 	// the original's T2 artillery: 27.8 a second, reduce distance 115, gravity 4.9 (map units); stepped as CProjectile::Update does
 	constexpr float V = 27.8f, REDUCE = 115, G = 4.9f, DT = 1.0f / 30;

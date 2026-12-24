@@ -148,7 +148,11 @@ private:
 
 	// start edge fading of regular CEGs if height difference is less than [0]
 	// fade out groundflashes to 0 as height difference reaches [1]
-	static constexpr float softenThreshold[2] = { 8.0f, 350.0f };
+	// KT1: the first was 8 elmos, a whole map unit, faded to nothing where a sprite meets a surface: a hit on the ground or a hull
+	// lost its middle. The original does not fade (PARITY: effects.nx2 effects/particle.fx, a plain depth test). Now the depth test
+	// takes a sprite surfacePull nearer and the fade ends there, so nothing at or above a surface is dimmed; the seam below it stays soft
+	static constexpr float softenThreshold[2] = { 2.0f, 350.0f };
+	static constexpr float surfacePull = 2.0f;   // DESIGN: elmos
 	static constexpr float softenExponent[2]  = { 0.6f, 8.0f };
 
 	GLuint perlinBlendTex[8];

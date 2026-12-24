@@ -8,6 +8,7 @@
 
 uniform sampler2D depthTex;
 uniform float softenThreshold;
+uniform float surfacePull = 0.0; // KT1: as in the vertex shader
 uniform vec2 softenExponent;
 uniform vec4 alphaCtrl = vec4(0.0, 0.0, 0.0, 1.0); //always pass
 uniform vec3 fogColor;
@@ -59,7 +60,7 @@ void main() {
 	float depthVS = GetViewSpaceDepth(depthZO);
 
 	if (softenThreshold > 0.0) {
-		float edgeSmoothness = smoothstep(0.0, softenThreshold, vsPos.z - depthVS); // soften edges
+		float edgeSmoothness = smoothstep(0.0, softenThreshold, vsPos.z + surfacePull - depthVS); // soften edges
 		fragColor *= pow(edgeSmoothness, softenExponent.x);
 	} else {
 		float edgeSmoothness = smoothstep(softenThreshold, 0.0, vsPos.z - depthVS); // follow the surface up
