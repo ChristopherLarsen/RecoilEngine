@@ -668,7 +668,7 @@ void CMobileCAI::ExecutePatrol(Command& c)
 		LOG_L(L_ERROR, "[MobileCAI::%s][f=%d][id=%d][#c.params=%d min=3]", __func__, gs->frameNum, owner->id, c.GetNumParams());
 		return;
 	}
-	if (owner->moveType->PatrolLegWaits())   // KT1 hook: SIM-10HZ M27
+	if (owner->moveType->PatrolLegWaits())   // KT1 hook: M27P
 		return;
 
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));

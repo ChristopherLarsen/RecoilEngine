@@ -97,7 +97,7 @@ public:
 	virtual bool HoversInPlace() const { return false; }
 	/// supcom: driving to its goal and not yet where it has to brake for it (KT1 hook, MOV-003 R2)
 	virtual bool BrakesAhead() const { return false; }
-	// KT1 hook: SIM-10HZ M27, it reached a patrol point in this step, and the next leg starts one later
+	// KT1 hook: M27P, it reached a patrol point, and the next leg starts a tick of the original later
 	virtual bool PatrolLegWaits() const { return false; }
 
 public:

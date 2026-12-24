@@ -78,14 +78,15 @@ inline constexpr bool BrakesAhead(bool driving, float speed, float stopDistance,
 	return driving && speed > 0.0f && distanceLeft > stopDistance;
 }
 
-// SIM-10HZ M27. PARITY: faf-re ai/IAiCommandDispatchImpl.cpp:1050-1068: a queued move's next order is given one tick after the
+// M27P. PARITY: faf-re ai/IAiCommandDispatchImpl.cpp:1050-1068: a queued move's next order is given one tick after the
 // arrival and moves the unit in that tick; a patrol's next leg is one tick later still. An order given in the step of the
-// arrival here moves the unit in the next one, so at the original's 10 steps a second only the patrol waits, for one step.
-// At 30 nothing waits, as before: a parity row (M27P in sim-10hz-sites.tsv).
+// arrival here moves the unit in the next one, the first step of that tick at any rate; only the patrol waits, for one tick
+// (M27P in sim-10hz-sites.tsv). No arrival yet: arrived is -1.
 inline constexpr bool PatrolLegWaits(int arrived, int frame, int stepsPerSecond)
 {
 	constexpr int TICKS_A_SECOND = 10;
-	return stepsPerSecond == TICKS_A_SECOND && arrived == frame;
+	const int tick = stepsPerSecond > TICKS_A_SECOND ? stepsPerSecond / TICKS_A_SECOND : 1;
+	return arrived >= 0 && frame - arrived < tick;
 }
 
 // 03-103: the command AI can poll less often than flight advances. Keep the

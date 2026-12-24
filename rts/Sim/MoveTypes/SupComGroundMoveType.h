@@ -388,7 +388,7 @@ private:
 	float wpDip = 0.0f;          ///< MOV-020 R3: speed fraction of the top speed on moving on to a new point (0: none)
 	int wpDipFrames = 0;         ///< frames the dip lasts
 	int wpDipUntil = -1;         ///< frame the current dip ends
-	int wpArriveFrame = -1;      ///< SIM-10HZ M27: frame of the last arrival at a point with another queued
+	int wpArriveFrame = -1;      ///< M27P: frame of the last arrival at a point with another queued
 	float3 dbgEndPos;            ///< diagnosis: the position at the end of the last update (not saved)
 	bool wpFromCoast = false;    ///< the current order followed a coast (its dip already taken)
 	bool wpCoast = false;        ///< MOV-020: a soft stop between queued points: coast at the dip speed until the next order
