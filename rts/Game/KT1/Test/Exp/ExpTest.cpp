@@ -49,6 +49,10 @@ KT1_CASE("EXP-REMNANT-GLOW", "a remnant's look comes at its period, two remnants
 	KT1_CHECK(GLOW_BODY_S < GLOW_BEAT_S);
 }
 
+KT1_CASE("EXP-BEING-GROUND", "without a target the energy being shoots at a spot up to 20 map units away on each axis (SEnergyBallUnit.lua:75)") {
+	KT1_CHECK(GroundSpot(0) == -20.0f && GroundSpot(20) == 0.0f && GroundSpot(2 * BEAM_GROUND_SPREAD) == 20.0f);
+}
+
 KT1_CASE("EXP-LIST", "a removed remnant's place is taken by the last; a build's slot count never goes below 0") {
 	State s;
 	for (int32_t u = 1; u <= 3; ++u) { Live r; r.unit = u; s.live.push_back(r); }

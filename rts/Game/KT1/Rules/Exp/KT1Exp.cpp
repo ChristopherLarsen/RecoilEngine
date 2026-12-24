@@ -31,6 +31,7 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
+#include "Game/TraceRay.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the egg pieces are sim geometry
@@ -422,6 +423,29 @@ bool Exp::IsLand(const UnitDef& ud) const {
 	return state.Of(ud.id).egg != 0 || DefParams::Text(ud, "eco_code").find("FAC-LAND") != std::string::npos;
 }
 
+// PARITY:SEnergyBallUnit.lua:71-76: nothing to shoot at: a random spot around it, at its own height. The beam hits the first thing on its way,
+// of any army and any kind (XSL0402_unit.bp:153-157 CollideFriendly, DamageFriendly): a building or a ship too
+void Exp::GroundBeam(EX::Live& r, const CUnit& u) {
+	constexpr uint32_t DRAWS = 2 * EX::BEAM_GROUND_SPREAD + 1;
+	const float dx = EX::GroundSpot(gsRNG.NextInt(DRAWS));   // two statements: the order of the draws is part of the sim
+	const float dz = EX::GroundSpot(gsRNG.NextInt(DRAWS));
+	const float3 from = GlowAt(u), spot = {u.pos.x + dx * MU, u.pos.y, u.pos.z + dz * MU};
+	const float away = from.distance(spot);
+	if (away < 1.0f) return;
+	const float3 dir = (spot - from) / away;
+	CUnit* struck = nullptr;
+	CFeature* feature = nullptr;
+	const float reach = TraceRay::TraceRay(from, dir, away, Collision::NOFEATURES, &u, struck, feature);
+	const float3 to = from + dir * std::clamp(reach, 0.0f, away);
+	Show("fx8_remnant_blue_strike", from, dir);
+	Show("fx8_remnant_blue_hit", to, UpVector);
+	Fx::RemnantBeam(r.unit, from, to);
+	if (struck == nullptr || state.IsRemnant(struck->id)) return;   // PARITY: a being takes no damage (SEnergyBallUnit.lua:39)
+	r.hits++;
+	r.last = struck->id;
+	Doors::Damage(*struck, state.Of(r.def).remnant.damage, Doors::Unit(r.unit));
+}
+
 void Exp::Beam(int32_t f, EX::Live& r, const CUnit& u) {
 	const EX::Remnant& v = state.Of(r.def).remnant;
 	r.nextBeam = f + std::max(1, static_cast<int32_t>(std::floor(static_cast<float>(FPS) / v.rate + 0.5f)));   // DESIGN: rounds as the Lua
@@ -431,7 +455,7 @@ void Exp::Beam(int32_t f, EX::Live& r, const CUnit& u) {
 		if (x == nullptr || t == r.unit || state.IsRemnant(t) || !IsLand(*x->unitDef)) continue;   // any army
 		if (x->pos.distance(u.pos) >= EX::BEAM_MIN_RANGE * MU) cand.push_back(t);
 	}
-	if (cand.empty()) return;
+	if (cand.empty()) return GroundBeam(r, u);
 	std::sort(cand.begin(), cand.end());
 	const int32_t t = cand[static_cast<size_t>(gsRNG.NextInt(static_cast<uint32_t>(cand.size())))];
 	r.hits++;
