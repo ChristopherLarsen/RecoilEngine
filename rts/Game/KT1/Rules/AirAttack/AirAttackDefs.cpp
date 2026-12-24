@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Orders/AttackReach.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -26,7 +27,7 @@ constexpr const char* PASSES = "Air attack passes";
 constexpr int FROM_LUA = 9;            // DESIGN: UnitCommand's argument
 
 float GroundRange(const UnitDef& ud) {
-	float range = 0;
+	float range = Orders::GuidanceReach(ud);
 	for (const UnitDefWeapon& w : ud.weapons)
 		if (w.def != nullptr && !DefParams::Is(*w.def, "no_ground_target", "1")) range = std::max(range, w.def->range);
 	return range;
