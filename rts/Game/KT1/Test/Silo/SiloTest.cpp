@@ -332,7 +332,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 9u);
+	KT1_CHECK_EQ(SAVE_VERSION, 10u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -543,7 +543,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 9u);
+	KT1_CHECK_EQ(SAVE_VERSION, 10u);
 }
 
 KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {
@@ -764,6 +764,24 @@ KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air
 	WalkIn newest(again, SAVE_VERSION);
 	newest(u);
 	KT1_CHECK(newest.Ok() && again.AtEnd() && u.all.at(9).hitFrame == 300);
+}
+
+KT1_CASE("SILO-AIM-SPREAD", "a missile aims within its own weapon's share of the target's size, else within the common one (lua/sim/Projectile.lua:182; AIFMissileTactical01_proj.bp:48 has 0.5); it is saved") {
+	State s;
+	s.values.spread = 0.8f;
+	s.defs.resize(2);
+	s.defs[1].aimSpread = 0.5f;
+	KT1_CHECK_EQ(s.values.SpreadOf(s.defs[0]), 0.8f);
+	KT1_CHECK_EQ(s.values.SpreadOf(s.defs[1]), 0.5f);
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r, SAVE_VERSION);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	KT1_CHECK(!t.defs[0].aimSpread && t.defs[1].aimSpread == 0.5f);
 }
 
 KT1_CASE("SILO-UPGRADE-FITTED", "CMD-008 v6: the last upgrade weapon switched on gives the silo; the nuke after the tactical missile replaces it") {

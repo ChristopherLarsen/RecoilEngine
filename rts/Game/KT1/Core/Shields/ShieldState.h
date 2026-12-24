@@ -208,6 +208,11 @@ void Reannounce(ShieldState& state);
 // the bubble's sphere centre: the unit's position raised by its height
 bool Centre(const ShieldState& state, const Shield& s, ShieldWorld& world, float (&c)[3]);
 bool Inside(const ShieldState& state, int32_t unit, float x, float y, float z, ShieldWorld& world);
+// PARITY: lua/shield.lua OnCollisionCheck (:736-745) asks a falling aircraft's collider before it looks at the armies, so a bubble of any side,
+// the aircraft's own too, is struck. The unit of the first up bubble whose surface the step prev to pos enters, or NONE; surface: the point there,
+// normal: outward. A step that starts inside a bubble does not enter it
+int32_t CrashCrossing(const ShieldState& state, int32_t unit, const float (&prev)[3], const float (&pos)[3], ShieldWorld& world,
+	float (&surface)[3], float (&normal)[3]);
 bool Overlap(const ShieldState& state, int32_t a, int32_t b, ShieldWorld& world);
 
 float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world);

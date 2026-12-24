@@ -16,7 +16,7 @@ namespace KT1::Core::Defence { struct FlareAt; }
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 9;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight)
+constexpr uint32_t SAVE_VERSION = 10;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217; 6: the missile's own flight; 7: how many shoot at it; 8: drawn by a flare; 9: the spreads of a flight; 10: the spread of its aim point)
 constexpr uint32_t MIN_SAVE_VERSION = 5;   // DESIGN: the oldest read, the 1226 and 1227 releases'; its missiles, and those its silos launch, fly the straight line
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
@@ -81,6 +81,7 @@ struct Def {
 	std::optional<float> zigMu;   // 07-018: the missile's weave in map units; none: no weave
 	int32_t weaponDef = -1;   // DS-000217: the weapon its impact is reported as; DESIGN: -1 none, no report
 	FlightDef flight;
+	std::optional<float> aimSpread;   // PARITY: TrackTargetGroundFuzziness: how far from the middle of its target the missile may aim; none: Values.spread
 	int32_t prjCap = 0;   // how many units may shoot at its missile, where the data says so; 0: ShooterCap's rule
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
@@ -88,6 +89,7 @@ struct Def {
 			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef);
 		a.Since(6, flight);   // DESIGN: save version 6
 		a.Since(7, prjCap);   // DESIGN: save version 7
+		a.Since(10, aimSpread);   // DESIGN: save version 10
 	}
 };
 // CMD-008 v6: a command unit's missile upgrade brings a silo while it is installed. byWeapon: per weapon in the unit's
@@ -123,6 +125,7 @@ struct Values {
 	template<class A> void Walk(A& a) {
 		a(tacticalDelay, strategicDelay, tacticalSpeed, strategicSpeed, timeFactor, spread, margin, interceptableAfter, hitRadius, accel, speedMax, turnRate, queuedDelay, strategicLift);
 	}
+	float SpreadOf(const Def& d) const { return d.aimSpread.value_or(spread); }
 };
 struct SiloUnit {
 	float store = 0, prog = 0;

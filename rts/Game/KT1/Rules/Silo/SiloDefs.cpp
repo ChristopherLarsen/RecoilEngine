@@ -150,6 +150,7 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	if (flies != nullptr) {
 		d.prjHealth = Num(*flies, "prj_health").value_or(0);   // 07-026: the launched missile's health; absent = none
 		d.prjCap = static_cast<int32_t>(Num(*flies, "prj_shooter_cap").value_or(0));
+		d.aimSpread = Num(*flies, "ground_point_spread");
 	}
 	d.splitDamage = Num(ud, "spc_split_damage");   // 07-078: no params on the def, no split
 	d.splitRadius = Num(ud, "spc_split_radius");
@@ -197,6 +198,7 @@ SI::Def WeaponSilo(const UnitDef& ud, const WeaponDef& w) {
 	d.prjHealth = Num(w, "prj_health").value_or(0);
 	d.weaponDef = w.id;
 	d.zigMu = Num(w, "zigzag");
+	d.aimSpread = Num(w, "ground_point_spread");
 	ReadFlight(w, "silo_flight_", d);
 	d.work = n("silo_missile_work", 1);
 	d.mass = n("silo_missile_cost_mass", 0);

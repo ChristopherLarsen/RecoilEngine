@@ -427,8 +427,7 @@ public:
 		if (u == nullptr || u->shieldWeapon == nullptr) return;
 		static_cast<CPlasmaRepulser*>(u->shieldWeapon)->SetEnabled(false);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
-	float CrashShield(int32_t unit, const float (&pos)[3], float damage) override { return ShieldsApi::CrashHit(unit, pos, damage); }
-	// MOV-014: a step crossing an enemy bubble surface: the shield takes its share and a SupCom wreck bounces off the surface
+	// MOV-014: a step crossing a bubble's surface: the shield takes its share and a SupCom wreck bounces off the surface
 	float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) override {
 		float surface[3] = {}, normal[3] = {};
 		const float take = ShieldsApi::CrashBounce(unit, prev, pos, damage, surface, normal);

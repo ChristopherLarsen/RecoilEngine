@@ -37,9 +37,11 @@ struct BlastDef {
 	bool present = false;          // the def has a death effect
 	bool crash = false;            // a giant aircraft: the blast where it lands
 	bool air = false;              // an aircraft that is not a giant crash: it falls all the way
+	bool transport = false;        // an aircraft that carries others: its crash blast goes off on the ground too
 	bool fall = false;             // the move type has a fall of its own (supcom_air_fall_gravity above 0)
 	bool shield = false;           // the def has a shield weapon
 	bool hasAlso = false;          // a giant structure's second zone
+	bool bounces = true;           // PARITY: ShieldCollider_script.lua:103-119: a giant or a transport strikes a bubble and falls on
 	bool passesBubbles = false;    // PARITY: a DeathNukeWeapon (XAB1401, XSB2401): bubbles neither take nor stop its damage
 	BlastKind kind = BlastKind::Death;
 	BlastZone zone, also;
@@ -62,6 +64,7 @@ struct BlastDefSource {
 	bool canFly = false;
 	bool aircraft = false;         // customParams.eco_mode is "aircraft"
 	bool shield = false;
+	bool transport = false;        // an aircraft that carries others
 	float fallGravity = 0;         // customParams.supcom_air_fall_gravity
 	float mass = 0;
 	float deathBeat = -1;          // customParams.spc_death_beat (seconds)
@@ -147,9 +150,7 @@ public:
 	// every wreck and prop in the blast takes the damage once; byPosition: those whose position is within the radius, else those
 	// whose body the sphere touches. shelter: as for Shelter, NONE: no bubble spares any
 	virtual void DamageFeaturesInBlast(const float (&/*pos*/)[3], float /*radius*/, float /*damage*/, int32_t /*weaponDef*/, bool /*byPosition*/, int32_t /*shelter*/) {}
-	// a falling aircraft inside an enemy bubble strikes it: what the shield took of its crash damage (PORT08-2026-12-11)
-	virtual float CrashShield(int32_t unit, const float (&pos)[3], float damage) { return 0; }
-	// a falling aircraft crossing an enemy bubble surface between prev and pos strikes it and bounces (MOV-014):
+	// a falling aircraft crossing a bubble's surface between prev and pos, in or out, strikes it and bounces (MOV-014):
 	// what the shield took of its crash damage; 0: no crossing. The adapter bounces the wreck at the surface it finds
 	virtual float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) { return 0; }
 	// DS-000022: as CrashBounce with no bounce (a giant crosses a bubble surface between prev and pos): what the shield took

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Shields core cases (LUA-FREE S22): cmb_shields.lua's rules, numbers worked by hand from the Lua.
 
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -379,6 +380,30 @@ KT1_CASE("SHD-BLAST-WRECKS", "a bubble shelters a wreck or a prop by its positio
 	BlastAbsorb(t, c, 40, w);
 	for (int k = 0; k < 3; ++k) KT1_CHECK_EQ(ShelterAt(t, c, under, 300, w), 0.0f);
 	KT1_CHECK_EQ(t.Find(5)->health, 700.0f);                                    // once, however many are under it
+}
+
+KT1_CASE("SHD-CRASH-ANY-SIDE", "a falling aircraft strikes the first bubble whose surface it crosses, in or out, its own side's too (lua/shield.lua:736-745, before the armies are asked)") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};      // the bubble, radius 100
+	w.units[20] = {0, 300, 0, 0, 0};   // the aircraft, same army
+	w.units[21] = {0, 300, 0, 1, 1};   // one of another
+	s.UnitCreated(5, BUBBLE);
+	const float high[3] = {0, 150, 0}, low[3] = {0, 50, 0}, lower[3] = {0, 20, 0}, under[3] = {0, -150, 0}, aside[3] = {150, 150, 0}, down[3] = {150, 0, 0};
+	for (const int32_t plane : {20, 21}) {
+		float at[3] = {}, n[3] = {};
+		KT1_CHECK_EQ(CrashCrossing(s, plane, high, low, w, at, n), 5);
+		KT1_CHECK(std::fabs(at[1] - 100.0f) < 0.01f && std::fabs(n[1] - 1.0f) < 0.001f);
+		KT1_CHECK_EQ(CrashCrossing(s, plane, low, lower, w, at, n), NONE);        // stays inside
+		KT1_CHECK_EQ(CrashCrossing(s, plane, lower, under, w, at, n), 5);         // out below
+		KT1_CHECK(std::fabs(at[1] + 100.0f) < 0.01f && std::fabs(n[1] + 1.0f) < 0.001f);
+		KT1_CHECK_EQ(CrashCrossing(s, plane, aside, down, w, at, n), NONE);       // past it
+	}
+	Hit(s, 5, 100, "", false, 20, 30, w);                                      // the strike itself asks no side either
+	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+	s.Find(5)->up = false;
+	float at[3] = {}, n[3] = {};
+	KT1_CHECK_EQ(CrashCrossing(s, 20, high, low, w, at, n), NONE);
 }
 
 KT1_CASE("SHD-BLAST-MARGIN", "a bubble still shelters from a blast that begins up to 0.1 map units inside it, and not from one further in (moho/sim/CDamage.cpp:654-661)") {
