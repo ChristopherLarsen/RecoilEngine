@@ -397,6 +397,8 @@ KT1_CASE("SHD-CRASH-ANY-SIDE", "a falling aircraft strikes the first bubble whos
 		KT1_CHECK_EQ(CrashCrossing(s, plane, low, lower, w, at, n), NONE);        // inside from the start
 		KT1_CHECK_EQ(CrashCrossing(s, plane, aside, down, w, at, n), NONE);       // past it
 	}
+	Hit(s, 5, 100, "", false, 20, 30, w);                                      // the strike itself asks no side either
+	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
 	s.Find(5)->up = false;
 	float at[3] = {}, n[3] = {};
 	KT1_CHECK_EQ(CrashCrossing(s, 20, high, low, w, at, n), NONE);

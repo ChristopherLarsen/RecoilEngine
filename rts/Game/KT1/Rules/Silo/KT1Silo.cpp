@@ -329,7 +329,9 @@ bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched&
 	const float rx = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
 	const float rz = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
 	float x, y, z;
-	AimPoint(*t, rx, rz, x, y, z);
+	const auto from = state.silos.find(id);
+	if (from == state.silos.end()) return false;
+	AimPoint(*t, state.Of(from->second.def), rx, rz, x, y, z);
 	if (!Launch(id, x, y, z, t->id, out)) return false;
 	state.all[state.missiles.back()].aim = SI::Aim{t->id, rx, rz};
 	out.done = true;

@@ -98,11 +98,11 @@ void Silo::KillAircraft(int32_t by, int32_t ally, float ax, float az, float bx, 
 }
 
 // the ground point near unit t for the drawn offset (-1 to 1), from its position and facing now (SPC-013 v5 R4)
-void Silo::AimPoint(const CUnit& t, float rx, float rz, float& x, float& y, float& z) const {
-	const float margin = state.values.margin * MU;
+void Silo::AimPoint(const CUnit& t, const SI::Def& missile, float rx, float rz, float& x, float& y, float& z) const {
+	const float margin = state.values.margin * MU, spread = state.values.SpreadOf(missile);
 	const float3& size = t.collisionVolume.GetScales();
 	const float hx = size.x / 2 + margin, hz = size.z / 2 + margin;   // DESIGN: half the size
-	const float ox = rx * hx * state.values.spread, oz = rz * hz * state.values.spread;
+	const float ox = rx * hx * spread, oz = rz * hz * spread;
 	const float a = static_cast<float>(t.heading) / HEADING * math::PI;
 	x = t.pos.x + ox * math::cos(a) + oz * math::sin(a);
 	y = t.pos.y;
@@ -115,7 +115,7 @@ void Silo::PickAim(int32_t f) {
 		if (!m.aim || f < m.launchFrame) continue;
 		const CUnit* t = Unit(m.aim->unit);
 		if (t != nullptr && !t->isDead) {
-			AimPoint(*t, m.aim->rx, m.aim->rz, m.x, m.y, m.z);
+			AimPoint(*t, state.Of(m.def), m.aim->rx, m.aim->rz, m.x, m.y, m.z);
 			m.dist = SI::Dist(m.sx, m.sz, m.x, m.z) / MU;
 			if (!SI::Route(m, state.Of(m.def), EngTrig(), FPS, MU, [] { return gsRNG.NextFloat(); })) m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
 		}

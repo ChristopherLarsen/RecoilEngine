@@ -83,7 +83,7 @@ private:
 
 	// SiloFlight.cpp
 	static Core::Silo::Trig EngTrig();          // the engine's own, for a missile's path
-	void AimPoint(const CUnit& t, float rx, float rz, float& x, float& y, float& z) const;
+	void AimPoint(const CUnit& t, const Core::Silo::Def& missile, float rx, float rz, float& x, float& y, float& z) const;
 	void PickAim(int32_t f);
 	void Engage(int32_t f);
 	void Defend(int32_t f, int32_t unit, int32_t after);
