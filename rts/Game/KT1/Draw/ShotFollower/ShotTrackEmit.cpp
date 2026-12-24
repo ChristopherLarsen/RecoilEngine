@@ -224,15 +224,17 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 }
 
 // the burst where the shot crosses the surface, once each way (PARITY: the original's OnEnterWater and OnExitWater emitters)
-static void SurfaceBurst(Ctx& c, Slot slot, const std::vector<Burst>& bursts, uint16_t crossed, uint16_t done) {
+static void SurfaceBurst(Ctx& c, Slot slot, const std::vector<Burst>& bursts, const std::vector<PoolLayer>& layers, uint16_t crossed, uint16_t done) {
 	ShotTracks& t = c.s.tracks;
 	uint16_t& flags = t.flags[slot];
-	if (bursts.empty() || !c.mode.puffs || t.band[slot] > Plan::BAND_MID || (flags & crossed) == 0 || (flags & done) != 0)
+	if ((bursts.empty() && layers.empty()) || !c.mode.puffs || t.band[slot] > Plan::BAND_MID || (flags & crossed) == 0 || (flags & done) != 0)
 		return;
 	flags |= done;
 	Random random;
 	random.SeedFrom(static_cast<uint32_t>(t.shots.IdOf(slot)), static_cast<uint32_t>(c.in.step), SALT_ENTER);
 	const Vec3 at{t.pos[slot].x, ENTER_HEIGHT, t.pos[slot].z};
+	c.s.stats.pfxWater += EmitLayers(c, layers, at, {0.0f, 1.0f, 0.0f},
+		static_cast<uint32_t>(t.shots.IdOf(slot)) * 31u + SALT_ENTER, "surface");     // DESIGN: seed
 	for (const Burst& b : bursts) {
 		if (b.cutoff > 0.0f && t.depth[slot] > b.cutoff) continue;
 		ParticlePool* pool = PuffPoolOf(c.s, b.pool);
@@ -254,8 +256,8 @@ static void SurfaceBurst(Ctx& c, Slot slot, const std::vector<Burst>& bursts, ui
 }
 
 void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r) {
-	SurfaceBurst(c, slot, r.enter_water, CROSSED, TrackFlag::Entered);
-	SurfaceBurst(c, slot, r.exit_water, SURFACED, TrackFlag::Exited);
+	SurfaceBurst(c, slot, r.enter_water, r.enter_layers, CROSSED, TrackFlag::Entered);
+	SurfaceBurst(c, slot, r.exit_water, r.exit_layers, SURFACED, TrackFlag::Exited);
 }
 
 uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed, const char* stage,

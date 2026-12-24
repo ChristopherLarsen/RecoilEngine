@@ -294,6 +294,31 @@ KT1_RATE_CASE("SHOTF-SURFACE-BURSTS", "a shot bursts once where it comes up out 
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.puffs - before), 3);    // going in: this row names no burst for that
 }
 
+KT1_RATE_CASE("SHOTF-SURFACE-LAYERS", "the textured layers of a crossing are drawn once each way, each from its own list, on the surface") {
+	Rig rig(testCase.StepsPerSecond());
+	PoolLayer up;
+	up.code = "up"; up.file = "a"; up.births = {{0.0f, 2}, {0.1f, 3}};
+	up.life[0] = up.life[1] = up.size0[0] = up.size0[1] = 1.0f;
+	PoolLayer in = up;
+	in.code = "in"; in.births = {{0.0f, 7}};
+	rig.config.recipes[0].exit_layers = {up};
+	rig.config.recipes[0].enter_layers = {in};
+	InitLayerPools(rig.state, rig.config);
+	ShotSample& m = rig.Shot(0);
+	m.pos.y = -5.0f;
+	m.vel = m.preFrameVelocity = {0.0f, 4.0f, 0.0f};
+	const auto run = [&](int steps) {
+		for (int k = 0; k < steps; ++k) { rig.Step(1); rig.samples[0].pos.y += rig.samples[0].vel.y; }
+	};
+	run(1);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.pfxWater), 0);
+	run(4);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.pfxWater), 5);
+	rig.samples[0].vel = rig.samples[0].preFrameVelocity = {0.0f, -4.0f, 0.0f};
+	run(8);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.pfxWater), 12);
+}
+
 KT1_RATE_CASE("SHOTT-TRANSPARENT-PARTS", "authored transparent strips and analytic streams keep their coverage with real pools") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotRecipe recipe = rig.config.recipes[0];
