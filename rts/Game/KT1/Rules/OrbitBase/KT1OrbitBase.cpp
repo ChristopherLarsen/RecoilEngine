@@ -60,6 +60,7 @@ public:
 			const bool insert = c.GetID() == CMD_INSERT && (c.GetOpts() & CONTROL_KEY) &&
 				c.GetNumParams() >= 3 && c.GetParam(1) == -cd;
 			if (!insert && c.GetID() != -cd) return true;
+			if (!insert && (c.GetOpts() & RIGHT_MOUSE_KEY)) return true;   // the player takes a replacement away
 			const bool multiple = !insert && (c.GetOpts() & (SHIFT_KEY | CONTROL_KEY));
 			int ordered = 0;
 			const CFactory* fac = dynamic_cast<const CFactory*>(u);
