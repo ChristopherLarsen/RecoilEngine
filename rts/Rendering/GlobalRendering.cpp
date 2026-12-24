@@ -99,6 +99,8 @@ CONFIG(int, XResolution).defaultValue(0).headlessValue(8).minimumValue(0).descri
 CONFIG(int, YResolution).defaultValue(0).headlessValue(8).minimumValue(0).description("Sets the height of the game screen. If set to 0 Spring will autodetect the current resolution of your desktop.");
 CONFIG(int, XResolutionWindowed).defaultValue(0).headlessValue(8).minimumValue(0).description("See XResolution, just for windowed.");
 CONFIG(int, YResolutionWindowed).defaultValue(0).headlessValue(8).minimumValue(0).description("See YResolution, just for windowed.");
+CONFIG(int, HeadlessViewX).defaultValue(8).minimumValue(8).maximumValue(8192).description("KT1: the width of the view the headless build pretends to have. A check that points at things with the mouse needs a real one: at 8 a pixel is an eighth of the view.");
+CONFIG(int, HeadlessViewY).defaultValue(8).minimumValue(8).maximumValue(8192).description("KT1: its height, see HeadlessViewX.");
 CONFIG(int, WindowPosX).defaultValue(0 ).description("Sets the horizontal position of the game window, if Fullscreen is 0. When WindowBorderless is set, this should usually be 0.");
 CONFIG(int, WindowPosY).defaultValue(32).description("Sets the vertical position of the game window, if Fullscreen is 0. When WindowBorderless is set, this should usually be 0.");
 
@@ -1906,10 +1908,8 @@ void CGlobalRendering::UpdatePixelGeometry()
 void CGlobalRendering::ReadWindowPosAndSize()
 {
 #ifdef HEADLESS
-	screenSizeX = 8;
-	screenSizeY = 8;
-	winSizeX = 8;
-	winSizeY = 8;
+	screenSizeX = winSizeX = configHandler->GetInt("HeadlessViewX"); // KT1 hook: a view a check can point in
+	screenSizeY = winSizeY = configHandler->GetInt("HeadlessViewY");
 	winPosX = 0;
 	winPosY = 0;
 	winBorder = { 0 };
