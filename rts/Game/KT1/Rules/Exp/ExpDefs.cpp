@@ -122,6 +122,8 @@ int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L,
 		if (auto* b = dynamic_cast<CBuilder*>(Doors::Unit(unit)); b != nullptr && b->KT1InsideJob() != nullptr) b->StopBuild();
 		LeaveBays(unit);
 		state.UnitGone(unit);
+		// PARITY:lua/SimUtils.lua:386: an owner change makes a new vehicle, so its factory's rally point is worked out anew
+		if (const CUnit* u = Doors::Unit(unit); u != nullptr && !u->beingBuilt) state.SetHome(unit, def, u->pos.x, u->pos.z, MU);
 	}
 	if (callin == "UnitFinished") {
 		Finished(unit, def, team);
