@@ -902,8 +902,16 @@ void CWeapon::SetAttackTarget(const SWeaponTarget& newTarget)
 	if (newTarget.type == Target_Unit)
 		AddDeathDependence(newTarget.unit, DEPENDENCE_TARGETUNIT);
 
+	KT1PickAimSpot();
 	currentTargetPos = GetLeadTargetPos(newTarget);
 	UpdateWantedDir();
+}
+
+// KT1 hook: port 06-072, CO8. PARITY:faf-re unit/core/UnitWeapon.cpp:3698-3731: a gun picks its spot on the target as it gets the target and keeps it;
+// a retarget_on_miss gun picks again after a miss (unit/tasks/CAcquireTargetTask.cpp:755-802, SupComTargeting::ShotLanded)
+void CWeapon::KT1PickAimSpot()
+{
+	kt1AimPiece = KT1::Rules::AimBones::Pick(KT1::IntelCoverageApi::BodyOf(currentTarget.unit), *weaponDef);
 }
 
 
@@ -1052,7 +1060,6 @@ void CWeapon::SlowUpdate()
 	RECOIL_DETAILED_TRACY_ZONE;
 	errorVectorAdd = (gsRNG.NextVector() - errorVector) * (1.0f / UNIT_SLOWUPDATE_RATE);
 	predictSpeedMod = 1.0f + (gsRNG.NextFloat() - 0.5f) * 2 * ExperienceErrorScale();
-	kt1AimPiece = KT1::Rules::AimBones::Pick(KT1::IntelCoverageApi::BodyOf(currentTarget.unit), *weaponDef); // KT1 hook: port 06-072 aim at a random target piece
 
 	UpdateWeaponPieces();
 	UpdateWeaponVectors();

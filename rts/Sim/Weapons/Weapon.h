@@ -41,6 +41,7 @@ public:
 public:
 	bool Attack(const SWeaponTarget& newTarget);
 	void SetAttackTarget(const SWeaponTarget& newTarget); //< does no validity checks!
+	void KT1PickAimSpot();   // KT1 hook: port 06-072, a new spot on the target it has
 	void DropCurrentTarget();
 	void AimScriptFinished(bool retCode) { angleGood = retCode; }
 
@@ -253,7 +254,7 @@ public:
 	void Kt1HoldBusy(int until);            // KT1: a charge or an unpack holds the unit until that frame
 	int kt1GroundShots = 0;                 // KT1 hook: PARITY:MOVE-ATK-1 shots at the ground point below
 	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
-	int kt1AimPiece;                        // KT1 hook: port 06-072 what this aim cycle aims at (Rules/AimBones: a piece index, -1 stock, <= -2 a point)
+	int kt1AimPiece;                        // KT1 hook: port 06-072 what it aims at on its target (Rules/AimBones: a piece index, -1 stock, <= -2 a point)
 	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
 	bool kt1WorkGated = false;              // KT1 hook: V19 a command unit's fitted weapon: also off while the unit works
 	int kt1OffWhileSlot = 0;                // KT1 hook: V19 customParams off_while_target: off while the gun in this slot (from 1) has a unit

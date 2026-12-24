@@ -36,7 +36,7 @@ inline bool ChoicePos(const CUnit& u, int choice, float3& out) {
 	return true;
 }
 
-// one aim cycle: draw what to aim at on this target, or -1 for the stock aim point. Draws from the synced RNG only
+// draw what to aim at on this target, or -1 for the stock aim point. Draws from the synced RNG only
 // when the target lists entries the model has.
 inline int Pick(const CUnit* target, const WeaponDef& wd) {
 	if (target == nullptr || target->unitDef == nullptr || target->model == nullptr) return -1;

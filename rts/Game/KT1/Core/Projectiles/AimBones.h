@@ -1,8 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Projectiles core: aim points (port 06-072). PARITY: the original's unit blueprints list AI.TargetBones and a
 // weapon aims at one of them picked at random, keeping to bones above or below the water to suit the weapon.
-// Ours: a unit def's customParams.target_pieces (comma-separated piece names) is that list. Each aim cycle (the
-// weapon's slow update) the weapon draws one of the pieces on its side of the water with the synced RNG.
+// Ours: a unit def's customParams.target_pieces (comma-separated piece names) is that list. As it gets a target
+// (and, retarget_on_miss, after a miss) the weapon draws one of the pieces on its side of the water with the synced RNG.
 // Engine-free: names are split here, heights come in from the adapter.
 
 #ifndef KT1_CORE_PROJECTILES_AIMBONES_H
