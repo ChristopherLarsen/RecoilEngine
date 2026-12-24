@@ -185,7 +185,8 @@ extern void log_frontend_cleanup();
 #define _LOG_RECORD(section, level, fmt, ...)   log_frontend_record(LOG_LEVE##level, section, fmt, ##__VA_ARGS__)
 
 /// per level compile-time filter
-#define _LOG_FILTER(section, level, fmt, ...) if (_LOG_IS_ENABLED_LEVEL_STATIC(level)) _LOG_RECORD(section, level, fmt, ##__VA_ARGS__)
+// KT1 hook: LOG as one statement (a bare if here took the else of "if (x) LOG(..); else y;", so y never ran)
+#define _LOG_FILTER(section, level, fmt, ...) if (!(_LOG_IS_ENABLED_LEVEL_STATIC(level))) {} else _LOG_RECORD(section, level, fmt, ##__VA_ARGS__)
 
 /// Registers the section and connects to the filter macro
 #define _LOG_SECTION(section, level, fmt, ...)   _LOG_FILTER(section, level, fmt, ##__VA_ARGS__)
