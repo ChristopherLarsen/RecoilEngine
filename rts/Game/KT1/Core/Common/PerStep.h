@@ -33,6 +33,23 @@ constexpr float Keep(float perStep, int32_t stepsPerSecond) {
 	return keep;
 }
 
+// frames of travel ahead, for a way a step: not rounded, so the distance is the same
+constexpr float Ahead(float frames, int32_t stepsPerSecond) {
+	return frames * (static_cast<float>(stepsPerSecond) / static_cast<float>(SET_AT));
+}
+
+// the frames of 30 a second one step stands for, and the i-th of them, for what is made on certain frames. The rate must divide 30
+constexpr int32_t InStep(int32_t stepsPerSecond) { return SET_AT / stepsPerSecond; }
+constexpr int32_t FrameOf(int32_t step, int32_t i, int32_t stepsPerSecond) { return step * InStep(stepsPerSecond) + i; }
+
+// a value on its way to `dest` by so much a frame, never past it; true: it is there
+constexpr bool Toward(float& value, float dest, float perFrame, int32_t stepsPerSecond) {
+	const float delta = dest - value, step = Speed(perFrame, stepsPerSecond);
+	const bool there = (delta < 0 ? -delta : delta) <= step;
+	value = there ? dest : value + (delta < 0 ? -step : step);
+	return there;
+}
+
 } // namespace KT1::Core::PerStep
 
 #endif

@@ -5,7 +5,8 @@
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
-#include "Game/KT1/Core/Common/Frames30.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: air guard retaliation, guard ends aboard a transport (KT1-NEXT-1317)
 #include "Lua/SupComTargeting.h" // supcom
 #include "Game/KT1/Core/Targeting/TargetPick.h" // KT1 hook: AutoInitiate pick
@@ -268,9 +269,9 @@ bool CAirCAI::AirAutoGenerateTarget(AAirMoveType* myPlane) {
 		const int pick = KT1::Core::Targeting::AutoAttackPick(true, gunTarget, -1);
 		tgt = (pick >= 0)? unitHandler.GetUnit(pick): nullptr;
 	} else if (ownerDef->IsFighterAirUnit()) {
-		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * KT1::Core::Frames30::Ahead(10.0f, GAME_SPEED), searchRadius, owner->allyteam, owner->team);
+		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * KT1::Core::PerStep::Ahead(10.0f, GAME_SPEED), searchRadius, owner->allyteam, owner->team);
 	} else {
-		tgt = CGameHelper::GetClosestValidTarget(owner->pos + owner->speed * KT1::Core::Frames30::Ahead(20.0f, GAME_SPEED), searchRadius, owner->allyteam, this);
+		tgt = CGameHelper::GetClosestValidTarget(owner->pos + owner->speed * KT1::Core::PerStep::Ahead(20.0f, GAME_SPEED), searchRadius, owner->allyteam, this);
 	}
 
 	if (!IsValidTarget(tgt, const_cast<CWeapon*>(wpn)))
@@ -298,7 +299,7 @@ void CAirCAI::ExecuteMove(Command& c)
 	const float sqRadius    = Square(mtRadius);
 
 	// we're either circling or will get to the target in 8 frames
-	if (((owner->pos - cmdPos).SqLength2D() < sqRadius || (owner->pos + owner->speed * KT1::Core::Frames30::Ahead(8.0f, GAME_SPEED) - cmdPos).SqLength2D() < Square(127.0f))
+	if (((owner->pos - cmdPos).SqLength2D() < sqRadius || (owner->pos + owner->speed * KT1::Core::PerStep::Ahead(8.0f, GAME_SPEED) - cmdPos).SqLength2D() < Square(127.0f))
 			&& !KT1::FormationMoves::WaitsForFormation(owner))   // KT1 hook (FRM-006 R10)
 		StopMoveAndFinishCommand();
 }
@@ -357,7 +358,7 @@ void CAirCAI::ExecuteFight(Command& c)
 		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), ownerDef->id) : 0.0f;
 
 		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit()) {
-			const float3 ofs = owner->speed * KT1::Core::Frames30::Ahead(10.0f, GAME_SPEED);
+			const float3 ofs = owner->speed * KT1::Core::PerStep::Ahead(10.0f, GAME_SPEED);
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
 			enemy = CGameHelper::GetClosestEnemyAircraft(nullptr, pos, 1000.0f * owner->moveState, owner->allyteam, owner->team);
@@ -386,7 +387,7 @@ void CAirCAI::ExecuteFight(Command& c)
 		}
 
 		{
-			const float3 ofs = owner->speed * KT1::Core::Frames30::Ahead(20.0f, GAME_SPEED);
+			const float3 ofs = owner->speed * KT1::Core::PerStep::Ahead(20.0f, GAME_SPEED);
 			const float3 pos = kt1Scan > 0.0f ? owner->pos : ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
 			if ((enemy = CGameHelper::GetClosestValidTarget(pos, kt1Scan > 0.0f ? kt1Scan : 500.0f * owner->moveState, owner->allyteam, this, kt1Scan > 0.0f)) != nullptr) {   // KT1 hook: RR-21

@@ -7,7 +7,8 @@
 #include "FeatureMemPool.h"
 #include "FeatureHandler.h"
 #include "Game/GlobalUnsynced.h"
-#include "Game/KT1/Core/Common/Frames30.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: RR-5
 #include "Game/KT1/Core/DrawHost/GoneFeatures.h" // KT1 hook: gone features
@@ -678,12 +679,12 @@ bool CFeature::Update()
 
 	if (smokeTime != 0) {
 		// a puff every 4 frames of 30; its life, speed and growth are set per frame of 30 too
-		constexpr float growth = KT1::Core::Frames30::PerStep(0.4f, GAME_SPEED);
-		constexpr float rise = KT1::Core::Frames30::PerStep(1.0f, GAME_SPEED);
-		const int life = KT1::Core::Rate::Of30(smokeTime * KT1::Core::Frames30::InStep(GAME_SPEED) / 6 + 20, GAME_SPEED);
+		constexpr float growth = KT1::Core::PerStep::Speed(0.4f, GAME_SPEED);
+		constexpr float rise = KT1::Core::PerStep::Speed(1.0f, GAME_SPEED);
+		const int life = KT1::Core::Rate::Of30(smokeTime * KT1::Core::PerStep::InStep(GAME_SPEED) / 6 + 20, GAME_SPEED);
 
-		for (int i = 0; i < KT1::Core::Frames30::InStep(GAME_SPEED); ++i) {
-			if (((KT1::Core::Frames30::FrameOf(gs->frameNum, i, GAME_SPEED) + id) & 3) || projectileHandler.GetParticleSaturation() >= 0.7f)
+		for (int i = 0; i < KT1::Core::PerStep::InStep(GAME_SPEED); ++i) {
+			if (((KT1::Core::PerStep::FrameOf(gs->frameNum, i, GAME_SPEED) + id) & 3) || projectileHandler.GetParticleSaturation() >= 0.7f)
 				continue;
 
 			if (pos.y < 0.0f) {
@@ -761,12 +762,12 @@ void CFeature::EmitGeoSmoke()
 		return;
 
 	// a puff every frame of 30; its life and speed are set per frame of 30 too
-	for (int i = 0; i < KT1::Core::Frames30::InStep(GAME_SPEED); ++i) {
-		if (projectileHandler.GetParticleSaturation() >= (!(KT1::Core::Frames30::FrameOf(gs->frameNum, i, GAME_SPEED) & 3) ? 1.0f : 0.7f))
+	for (int i = 0; i < KT1::Core::PerStep::InStep(GAME_SPEED); ++i) {
+		if (projectileHandler.GetParticleSaturation() >= (!(KT1::Core::PerStep::FrameOf(gs->frameNum, i, GAME_SPEED) & 3) ? 1.0f : 0.7f))
 			continue;
 
 		const float3 pPos = guRNG.NextVector() * 10.0f + (pos - UpVector * 10.0f);
-		const float3 pSpeed = ((guRNG.NextVector() * 0.5f) + (UpVector * 2.0f)) * KT1::Core::Frames30::PerStep(1.0f, GAME_SPEED);
+		const float3 pSpeed = ((guRNG.NextVector() * 0.5f) + (UpVector * 2.0f)) * KT1::Core::PerStep::Speed(1.0f, GAME_SPEED);
 
 		projMemPool.alloc<CGeoThermSmokeProjectile>(pPos, pSpeed, KT1::Core::Rate::Of30(50 + guRNG.NextInt(7), GAME_SPEED), this);
 	}
