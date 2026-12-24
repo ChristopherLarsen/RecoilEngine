@@ -18,6 +18,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaSyncedRead.h"
 #include "Lua/LuaUtils.h"
@@ -120,7 +121,9 @@ public:
 		const auto I = [L, first](size_t i) { return luaL_checkint(L, first + static_cast<int>(i)); };
 		if (pass == SCORE_PASS) {
 			const CUnit* u = unitHandler.GetUnit(I(0));
-			Score(I(1), I(ARG_3), OptInt(L, first + static_cast<int>(ARG_6), -1), u == nullptr ? N(1) : u->buildProgress);
+			if (u != nullptr && !u->countsAsLost) return 0;   // PARITY:MR3 reclaimed, upgraded or taken away: no loss, no kill
+			const int killer = OptInt(L, first + static_cast<int>(ARG_6), -1);
+			Score(I(1), I(ARG_3), u == nullptr ? killer : MatchStatsApi::KillerOf(*u, killer), u == nullptr ? N(1) : u->buildProgress);
 		}
 		else if (callin == "Initialize") Initialize();
 		else if (callin == "UnitCreated") cap.Created(I(0), I(1), I(ARG_3));

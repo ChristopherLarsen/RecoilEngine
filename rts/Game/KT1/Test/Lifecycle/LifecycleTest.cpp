@@ -226,6 +226,12 @@ KT1_CASE("LIFE-QUIET", "a unit that is reclaimed or taken away has no death effe
 	KT1_CHECK(!GoesQuietly(false, lua, factoryKilled));
 }
 
+KT1_CASE("LIFE-LOST", "MR3: a killed unit is lost, one taken away is not; the cargo inside a killed carrier is lost without effects") {
+	KT1_CHECK(CountsAsLost(false, false));
+	KT1_CHECK(!CountsAsLost(true, false));
+	KT1_CHECK(CountsAsLost(true, true));
+}
+
 KT1_CASE("LIFE-WRECK", "02-070 #3: rebuilt only after a death that leaves a wreck") {
 	KT1_CHECK(LeavesWreck(true, -50.0f, 100.0f, 1.0f) && LeavesWreck(true, -100.0f, 100.0f, 1.0f) && LeavesWreck(true, 0.0f, 100.0f, 1.0f));
 	KT1_CHECK(!LeavesWreck(true, -101.0f, 100.0f, 1.0f) && !LeavesWreck(false, -1.0f, 100.0f, 1.0f) && !LeavesWreck(true, -1.0f, 0.0f, 1.0f));

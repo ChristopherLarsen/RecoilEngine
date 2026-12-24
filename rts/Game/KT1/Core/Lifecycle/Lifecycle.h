@@ -44,6 +44,11 @@ inline bool RemovedNotKilled(bool reclaimed, int cause, int spentHealth, int sel
 // it (FactoryUnit.lua KillUnitBeingBuilt), so it keeps them.
 inline bool GoesQuietly(bool removed, int cause, int factoryKilled) { return removed && cause != factoryKilled; }
 
+// Whether the death counts as a loss, and as a kill for an enemy. PARITY:MR3 faf-re unit/core/Unit.cpp Unit::Kill is the only place that
+// adds to either; what is only destroyed (reclaimed, decayed, captured, cancelled, or the old unit of an upgrade: StructureUnit.lua
+// OnStopBuild) adds to neither. `carrierKilled`: it is the cargo of a carrier that is being killed.
+inline bool CountsAsLost(bool quiet, bool carrierKilled) { return !quiet || carrierKilled; }
+
 // a unit code is of a family when it is the family or continues it with '-' (T1-PD-X is of T1-PD)
 inline bool OfFamily(const std::string& code, const std::vector<std::string>& families) {
 	for (const std::string& f : families) {

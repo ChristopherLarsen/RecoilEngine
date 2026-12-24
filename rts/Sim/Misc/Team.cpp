@@ -399,7 +399,7 @@ void CTeam::RemoveUnit(CUnit* unit, RemoveType type)
 
 	switch (type) {
 		case RemoveDied: {
-			GetCurrentStats().unitsDied++;
+			if (unit->countsAsLost) GetCurrentStats().unitsDied++; // KT1 hook: MR3, reclaimed or upgraded is not lost
 		} break;
 		case RemoveGiven: {
 			GetCurrentStats().unitsSent++;

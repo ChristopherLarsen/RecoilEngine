@@ -19,6 +19,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/CargoDeath/CargoKiller.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -96,6 +97,7 @@ bool CargoDeath::NoBlast(int32_t unit, int32_t weaponDef) {
 
 void CargoDeath::FallStarted(int32_t t, int32_t team, int32_t attacker, int32_t attackerTeam) {
 	if (FallBegins(t)) Veterancy::CreditCargo(t, team, attacker, attackerTeam);   // R5, before the cargo goes
+	const CargoKiller::Scope killer(attackerTeam);
 	Fall(t);
 	Flush();
 }
@@ -348,6 +350,7 @@ void CargoDeath::Frame(int32_t f) {
 	if (!state.orphans.empty()) {                          // stored aircraft, refused last frame
 		std::vector<int32_t> list;
 		list.swap(state.orphans);
+		const CargoKiller::Scope killer(Doors::NO_UNIT);     // still lost; whose kill it was is not kept
 		for (const int32_t a : list) if (CUnit* u = Doors::Living(a)) Doors::Kill(*u, false, true);
 	}
 	std::erase_if(state.fate, [f](const auto& e) { return e.second.frame < f - 1; });
