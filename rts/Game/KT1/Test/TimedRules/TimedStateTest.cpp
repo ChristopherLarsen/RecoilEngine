@@ -281,7 +281,7 @@ KT1_RATE_CASE("TMR-ECO-018-R2-R5", "a charged weapon fires only when full; it st
 	ChargeSet(f.state, f.cx, 1, 2, 29.0f, f.world);
 	f.world.requests.clear();
 	RunCharges(f.state, f.cx, 3, f.world);
-	const float want = std::fmin(15.0f / sps, 1.0f);
+	const float want = 10.0f / sps;                                // the last tick, 1.0, over its tenth of a second
 	KT1_CHECK(std::fabs(f.world.requests[0].want - want) < 1e-5f);   // never more than the cost leaves
 	ChargeGrant(f.state, f.cx, 1, 2, f.world.requests[0].want, 1.0f);
 	if (want >= 1.0f) {
@@ -389,6 +389,32 @@ KT1_RATE_CASE("TMR-ECO-018-CROWD", "beside others a charge of two seconds takes 
 		}
 		KT1_CHECK(std::fabs(static_cast<float>(step) / sps - seconds) < 0.05f * seconds);
 		KT1_CHECK(std::fabs(paid - 30.0f) < 0.01f);               // slower, not dearer
+	}
+}
+
+KT1_RATE_CASE("TMR-ECO-018-WHOLE-TICKS", "a charge of 0.87 s is paid in 8 ticks, 13 settles each at 75 % supply, and a late answer after a reset counts nothing") {
+	// PARITY:faf-re CEconomyEvent.cpp:635, 648-653
+	const int sps = testCase.StepsPerSecond();
+	for (const auto& [share, settles] : {std::pair{1.0f, 8}, std::pair{0.75f, 104}}) {
+		Fixture f(sps);
+		f.defs.charges[CHARGED].drain = f.defs.charges[CHARGED].cost / 0.87f;
+		f.Add(1, At(0, 3));
+		ChargeArm(f.state, f.cx, 1, f.world);
+		const auto slot = f.state.units.index.SlotOf(1);
+		float paid = 0;
+		int step = 0, n = 0;
+		while (f.state.charge[slot][1].charging && n < 1000) {
+			RunCharges(f.state, f.cx, step, f.world);
+			if (++step % (sps / 10) != 0) continue;
+			++n;
+			for (const auto& q : f.world.requests) { paid += q.want * share; ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, share); }
+			f.world.requests.clear();
+		}
+		KT1_CHECK_EQ(n, settles);
+		KT1_CHECK(std::fabs(paid - f.defs.charges[CHARGED].cost) < 0.01f);
+		ChargeSet(f.state, f.cx, 1, 2, 0, f.world);
+		ChargeGrant(f.state, f.cx, 1, 2, 1.0f, 1.0f);
+		KT1_CHECK_EQ(f.state.charge[slot][1].drawn, 0.0f);
 	}
 }
 

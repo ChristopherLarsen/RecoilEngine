@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Abilities/TeleportPay.h"
 #include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -464,4 +465,45 @@ KT1_CASE("ABIL-KEPT-BUFFS", "a keepBuffs upgrade's buffs outlast its removal, a 
 	WalkIn in(r);
 	in(t);
 	KT1_CHECK(in.Ok() && r.AtEnd() && t.sets[0][1].keepBuffs && t.units[4].kept == u.kept && u.kept[1] == 2);
+}
+
+namespace {
+// settles until a teleport of `seconds` is paid at a constant `share` of each ask: `fps` steps a second, ten settles. -1: never
+int TeleportSettles(float seconds, int fps, float share, float& paid, float& progress) {
+	TaskNow t;
+	t.time = seconds;
+	paid = 0;
+	for (int n = 1; n <= 40000; ++n) {
+		float asked[3] = {};
+		for (int k = 0; k < fps / 10; ++k) {
+			asked[k] = TeleportAsk(t, static_cast<float>(fps));
+			if (asked[k] > LEAST) t.pend += asked[k];
+		}
+		for (const float dp : asked) {
+			if (!(dp > LEAST)) continue;
+			const float counted = TeleportGrant(t, dp, share);
+			paid += dp * share;
+			t.progress = std::min(1.0f, t.progress + counted);
+		}
+		progress = t.progress;
+		if (t.progress >= 1 - DONE) return n;
+	}
+	return -1;
+}
+}
+
+KT1_CASE("ABIL-TELEPORT-PAY", "a teleport is paid in int(time x 10) ticks: one settle each at full supply, 13 at 75 % and 25 at 50 %, none without supply") {
+	// PARITY:lua sim/Unit.lua:4835 with faf-re CEconomyEvent.cpp:635, 648-653, 714-727, CEconomy.cpp:236-242, 458-459
+	for (const auto [seconds, ticks] : {std::pair{8.37f, 83}, std::pair{30.0f, 300}, std::pair{130.0f, 1300}}) {
+		for (const int fps : {30, 10}) {
+			float paid = 0, progress = 0;
+			for (const auto [share, per] : {std::pair{1.0f, 1}, std::pair{0.75f, 13}, std::pair{0.5f, 25}}) {
+				KT1_CHECK_EQ(TeleportSettles(seconds, fps, share, paid, progress), ticks * per);
+				KT1_CHECK(std::abs(paid - 1) < 1e-3f);
+				KT1_CHECK_EQ(progress, 1.0f);
+			}
+			KT1_CHECK_EQ(TeleportSettles(seconds, fps, 0, paid, progress), -1);
+			KT1_CHECK_EQ(paid, 0.0f);
+		}
+	}
 }
