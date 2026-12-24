@@ -473,8 +473,8 @@ KT1_CASE("BLAST-GIANT-LANDED", "MO8d: a giant aircraft killed on the ground does
 }
 
 KT1_RATE_CASE("BLAST-AIR-LANDED", "an aircraft killed on the ground does not blast; a landed transport does, and so does one taking off (AirUnit.lua:181-183; INFERENCE: every state but landed is the original's air layer)") {
-	enum Way { LANDED, TRANSPORT, TAKING_OFF, LAND_UNIT };
-	for (const Way way : {LANDED, TRANSPORT, TAKING_OFF, LAND_UNIT}) {
+	enum Way { LANDED, TRANSPORT, TAKING_OFF, TOLD_TO_RISE, LAND_UNIT };
+	for (const Way way : {LANDED, TRANSPORT, TAKING_OFF, TOLD_TO_RISE, LAND_UNIT}) {
 		Fixture f(testCase.StepsPerSecond());
 		if (way == TRANSPORT) {
 			BlastDefSource src; src.canFly = src.mobile = src.transport = true; src.deathBlast = "10,1";
@@ -484,12 +484,12 @@ KT1_RATE_CASE("BLAST-AIR-LANDED", "an aircraft killed on the ground does not bla
 		f.Add(1, def, 0, 0);
 		f.Add(2, TANK, 1, 4);
 		f.world.units[1].hp = 0;
-		f.world.units[1].air = way == LAND_UNIT ? AirState::NotAircraft : way == TAKING_OFF ? AirState::Flying : AirState::Landed;
+		f.world.units[1].air = way == LAND_UNIT ? AirState::NotAircraft : way == TAKING_OFF ? AirState::Flying : way == TOLD_TO_RISE ? AirState::Rising : AirState::Landed;
 		BlastUnitDamaged(f.state, f.Cx(), {1, def, 0, 9, 1, false}, 10, f.world);
 		KT1_CHECK(f.state.falling.Empty());                                          // on the ground: no fall
 		BlastUnitDestroyed(f.state, f.Cx(), {1, def, 0, NONE, false, false}, 10, f.world);
 		RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
-		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), way == LANDED ? 0 : 1);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), way == LANDED || way == TOLD_TO_RISE ? 0 : 1);   // told to rise: not off the ground yet (L21991)
 		KT1_CHECK(f.state.beats.empty() && f.state.falls.empty());
 	}
 }

@@ -453,7 +453,10 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 	// PARITY: lua/sim/units/AirUnit.lua:181-183, 240-242: on the ground (layer not Air) an aircraft dies like a tank, and Unit.lua:1627-1642
 	// deals only a weapon labelled DeathWeapon, which none of the original's aircraft has: its DeathImpact is for the crash (AirUnit.lua:104-119).
 	// A transport (TRANSPORTATION) takes the crash's way wherever it dies. Cargo that dies with its carrier is settled above (CargoNoBlast).
-	const bool landed = e->air && world.Air(u) == AirState::Landed && !world.Transported(u);
+	// The engine tells a dying unit to stop before it reports the death, and a landed aircraft then reads as told to go up (L21991): it is on the ground
+	const AirState air = world.Air(u);
+	const bool grounded = air == AirState::Landed || (air == AirState::Rising && !InFlight(cx, u, world));
+	const bool landed = e->air && grounded && !world.Transported(u);
 	if (landed && !e->transport) return;
 	if (!e->crash) {
 		float dir[2];

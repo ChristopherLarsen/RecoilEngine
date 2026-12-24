@@ -386,6 +386,7 @@ public:
 		const AAirMoveType* a = u != nullptr ? dynamic_cast<const AAirMoveType*>(u->moveType) : nullptr;
 		if (a == nullptr) return AirState::NotAircraft;
 		if (a->aircraftState == AAirMoveType::AIRCRAFT_LANDED) return AirState::Landed;
+		if (a->aircraftState == AAirMoveType::AIRCRAFT_TAKEOFF) return AirState::Rising;
 		if (a->aircraftState == AAirMoveType::AIRCRAFT_CRASHING) return AirState::Crashing;
 		return AirState::Flying;
 	}

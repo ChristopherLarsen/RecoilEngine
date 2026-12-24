@@ -110,7 +110,8 @@ int32_t BeatStepsFor(const BlastParams& params, const BlastDef* def);
 // a landed transport's crash: the steps its blast waits, the fall from the def's drop in whole ticks of the original, at least one
 int32_t DropSteps(const BlastParams& params, const BlastDef& def);
 
-enum class AirState : uint8_t { NotAircraft, Landed, Flying, Crashing };
+// Rising: told to go up, and not moved yet: the move type flies from its next step on
+enum class AirState : uint8_t { NotAircraft, Landed, Rising, Flying, Crashing };
 
 struct BlastVictim {
 	int32_t unit = NONE;
