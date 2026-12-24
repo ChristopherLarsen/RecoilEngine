@@ -14,6 +14,7 @@
 #include "System/float3.h"
 #include "Game/KT1/Core/Common/EvenCone.h"
 #include "Game/KT1/Core/Common/Spread.h"
+#include "Game/KT1/Core/Projectiles/GlowNearer.h"
 #include "Game/KT1/Core/Projectiles/ParticleRoom.h"
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "System/Log/ILog.h"
@@ -132,13 +133,18 @@ void CSimpleParticleSystem::Draw()
 		if (math::fabs(p->rotVal) > 0.01f) {
 			float3::rotate<false>(p->rotVal, zdir, bounds);
 		}
+		for (float3& b: bounds) b += pDrawPos;
+		// KT1: a large glow over land or on the water is drawn nearer, so the ground under a tilted camera does not cut it in two
+		if (!directional && pDrawPos.y >= 0.0f && KT1::Core::Projectiles::IsLargeGlow(size, color) && camera->GetCamType() != CCamera::CAMTYPE_SHADOW) {
+			for (float3& b: bounds) b = KT1::Core::Projectiles::Nearer(b, camera->GetPos(), size);
+		}
 
 		AddEffectsQuad<1>(
 			texture->pageNum,
-			{ pDrawPos + bounds[0], texture->xstart, texture->ystart, color },
-			{ pDrawPos + bounds[1], texture->xend,   texture->ystart, color },
-			{ pDrawPos + bounds[2], texture->xend,   texture->yend,   color },
-			{ pDrawPos + bounds[3], texture->xstart, texture->yend,   color }
+			{ bounds[0], texture->xstart, texture->ystart, color },
+			{ bounds[1], texture->xend,   texture->ystart, color },
+			{ bounds[2], texture->xend,   texture->yend,   color },
+			{ bounds[3], texture->xstart, texture->yend,   color }
 		);
 	};
 
