@@ -40,6 +40,29 @@ KT1_CASE("PATHAHEAD-AGAIN", "chosen again at half the way; the stretch looked at
 	KT1_CHECK(std::fabs(LineRoom(-3.0f, 4.0f, false) - 0.56f) < 1e-5f);
 }
 
+KT1_CASE("PATHAHEAD-DRIVEN", "the way looked along is the line driven, then the path from its end on: who stands beside the line is not on it, who stands on it is") {
+	struct P { float x, z; };
+	const auto distSq = [](const P& a, const P& b) { return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z); };
+	// a bent path cut straight to its fourth point
+	std::vector<P> way = {{2, 2}, {4, 4}, {6, 4}, {8, 0}, {10, 0}};
+	DrivenRoute(way, P{8, 0}, distSq);
+	KT1_CHECK(way.size() == 2 && way[0].x == 8 && way[0].z == 0 && way[1].x == 10);
+
+	// the path's end is a square's middle, the target the goal's exact place: nothing is left beyond it
+	way = {{2, 0}, {4, 0}, {6, 0}};
+	DrivenRoute(way, P{6.3f, 0.2f}, distSq);
+	KT1_CHECK(way.size() == 1 && way[0].x == 6.3f && way[0].z == 0.2f);
+
+	// the engine's two points can be the same one: neither is gone back to
+	way = {{4, 0}, {4, 0}, {6, 0}};
+	DrivenRoute(way, P{4, 0}, distSq);
+	KT1_CHECK(way.size() == 2 && way[0].x == 4 && way[1].x == 6);
+
+	way.clear();
+	DrivenRoute(way, P{3, 1}, distSq);
+	KT1_CHECK(way.size() == 1 && way[0].x == 3);
+}
+
 KT1_CASE("PATHAHEAD-SPREAD", "each unit has one step of the original's tick to choose at, at most two steps on, and a tick's steps share the units evenly") {
 	constexpr int TICK = 3;   // 30 steps a second, 10 ticks
 	int at[TICK] = {};

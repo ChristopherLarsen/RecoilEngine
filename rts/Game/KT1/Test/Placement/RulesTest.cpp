@@ -420,6 +420,24 @@ KT1_CASE("BLD-PAD-RETRY", "a taken pad is asked at once, then every 5 s; a new o
 	KT1_CHECK(AskNow(1000 + 4 * every - 1, every, next));
 }
 
+// PARITY: faf-re CUnitMobileBuildTask.cpp:593, 611-629
+KT1_CASE("BLD-001-AGAIN", "an own unit with orders that finds no free spot stays: asked at once and every 5 s, 11 times; the build order goes after 54 s") {
+	const int every = static_cast<int>(STEP_ASIDE_S * 30), giveUp = static_cast<int>(GIVEUP_S * 30);
+	const auto noSpot = [](float, float, const SiteUnit&) { return false; };
+	for (const int first : {0, 1000}) {                // a new site starts the count again
+		int next = 0, frame = first;
+		std::vector<int> asks;
+		for (; !GivesUp(frame, first, giveUp) && frame < first + 10 * giveUp; ++frame) {
+			const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false})}, noSpot);
+			KT1_CHECK(r.waits && r.b.busy == std::vector<int>{0});
+			if (AskNow(frame, every, next)) asks.push_back(frame - first);
+		}
+		KT1_CHECK_EQ(frame - first, 54 * 30);
+		KT1_CHECK_EQ(asks.size(), size_t(11));
+		KT1_CHECK(asks.front() == 0 && asks.back() == 50 * 30);
+	}
+}
+
 KT1_CASE("BLD-P1-F", "the nearest spot is taken (east): the next nearest, (1016, 968), north before the equal south one") {
 	const Result r = Run(Site(1000, 1000), {U(1, 0, 1010, 1000)}, [](float x, float, const SiteUnit&) { return x <= 1020; });
 	KT1_CHECK_EQ(r.plan.size(), size_t(1));

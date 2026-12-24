@@ -150,3 +150,22 @@ KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or
 	KT1_CHECK(PlansRound(0, -13, 1, 3.4f) && !PlansRound(10, 10, 1, 3.4f));
 	KT1_CHECK(PlansRound(24, 0, 6, 2) && !PlansRound(25, 0, 6, 2));   // a wide slow giant: its footprint counts
 }
+
+KT1_CASE("MOVE-STEP-GAP", "a standing unit is met by the search from every start square, between two nodes too (PTH-009-B: a tank on column 179, the engineer on 192)") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(StepLeavesGap(2, 0, 1, 1) && StepLeavesGap(0, -2, 1, 1) && StepLeavesGap(-2, 2, 1, 1));
+	KT1_CHECK(!StepLeavesGap(2, 2, 2, 2) && !StepLeavesGap(-2, 0, 3, 3));   // wider footprints cover the step
+
+	constexpr int stander = 192;
+	for (int start = 179; start <= 182; start++) {
+		int met = 0;
+		for (int x = start; x < start + 20; x += 2) {
+			const int to = x + 2;
+			// each at its own square's distance: the node beyond the engineer is out of the range that is planned round, the engineer is not
+			met += (to == stander && PlansRound(to - start, 0, 1, 3.4f));
+			met += (StepLeavesGap(to - x, 0, 1, 1) && (x + to) / 2 == stander && PlansRound((x + to) / 2 - start, 0, 1, 3.4f));
+		}
+		KT1_CHECK(met == 1);
+	}
+	KT1_CHECK(!PlansRound(193 - 179, 0, 1, 3.4f));
+}

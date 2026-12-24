@@ -66,7 +66,8 @@ public:
 		BLOCK_MOBILE      = 2,
 		BLOCK_MOBILE_BUSY = 4,
 		BLOCK_STRUCTURE   = 8,
-		BLOCK_IMPASSABLE  = 24 // := 16 | BLOCK_STRUCTURE;
+		BLOCK_IMPASSABLE  = 24, // := 16 | BLOCK_STRUCTURE;
+		BLOCK_MOBILE_BETWEEN = 32 // KT1 hook: the path search's own, a standing unit between two nodes (SupComStepGapType)
 	};
 	typedef Bitwise::BitwiseEnum<BlockTypes> BlockType;
 
@@ -144,9 +145,9 @@ public:
 	static float SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz);
 
 	// supcom (PTH-008 v4 R5, case E): the max-res search steps PATH_NODE_SPACING (2) squares and tests only the new node's
-	// footprint, so a footprint narrower than the step leaves the squares between two nodes untested. True when the two
-	// footprints leave a gap and a structure stands on the footprint halfway between them. Switch SupComStepGap (default 1)
-	static bool SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, const MoveTypes::CheckCollisionQuery* origin = nullptr);
+	// footprint, so a footprint narrower than the step leaves the squares between two nodes untested. When the two footprints
+	// leave a gap: what stands on the footprint halfway between them, else nothing. Switch SupComStepGap (default 1)
+	static BlockType SupComStepGapType(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, const MoveTypes::CheckCollisionQuery* origin = nullptr);
 	static bool SupComStepGapOn();
 
 public:

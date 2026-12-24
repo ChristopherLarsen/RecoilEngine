@@ -1742,11 +1742,16 @@ bool CSupComGroundMoveType::LineHeld(const float3& opos, const float3& p) const
 	return CMoveMath::SupComStandingNearLine(owner, opos, opos + (p - opos) * XZVector * (look / len), HalfSize() * 0.75f, 1) > 0;
 }
 
+// MOV-020 R2 (wpc case G): a unit with the waypoint dip (every leg, the first too: 0.5 drift on it, L6191) steers straight at the goal while the straight line to it
+// is clear and open ground, instead of onto the planner's square-centre waypoints (a 7-9 deg kick at each hand-over)
+bool CSupComGroundMoveType::StraightAtGoal(const float3& opos) const
+{
+	return wpDip > 0.0f && wpDipFrames > 0 && goalPos.SqDistance2D(opos) > Square(SQUARE_SIZE) && LineOpen(opos, goalPos, SMOOTH_CLEARANCE) && !LineHeld(opos, goalPos);
+}
+
 float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& opos)
 {
-	// MOV-020 R2 (wpc case G): a unit with the waypoint dip (every leg, the first too: 0.5 drift on it, L6191) steers straight at the goal while the straight line to it
-	// is clear and open ground, instead of onto the planner's square-centre waypoints (a 7-9 deg kick at each hand-over)
-	if (wpDip > 0.0f && wpDipFrames > 0 && goalPos.SqDistance2D(opos) > Square(SQUARE_SIZE) && LineOpen(opos, goalPos, SMOOTH_CLEARANCE))
+	if (StraightAtGoal(opos))
 		return goalPos;
 
 	// a gap being queued for has its own way in, along the path (GapQueueTarget; PTH-002-A)
@@ -5371,8 +5376,15 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	if (standers.empty())
 		return;
 
+	// the way as it is driven: the straight line steered along, then the path from its end on
 	std::vector<float3> route;
 	RouteAhead(route);
+	if (!(RouteFollowOn() && rfActive && rfAimIdx >= 0)) {
+		if (StraightAtGoal(owner->pos))
+			route.assign(1, goalPos);
+		else if (SteersAhead())
+			KT1::Core::Move::DrivenRoute(route, smoothTarget, [](const float3& a, const float3& b) { return a.SqDistance2D(b); });
+	}
 
 	int found = -1;
 	float3 from = owner->pos;
@@ -5399,6 +5411,9 @@ void CSupComGroundMoveType::ReplanRoundStander()
 	standerPlannedFrame = gs->frameNum;
 	if (YieldLog())
 		LOG("[SupComSteer] f=%d unit %d plans again round unit %d on its way", gs->frameNum, owner->id, found);
+	// the point steered at is chosen again: the line to it leads through them
+	smoothFrame = -1;
+	smoothPathID = 0;
 	ReRequestPath(true);
 }
 
