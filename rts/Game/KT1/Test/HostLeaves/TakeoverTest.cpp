@@ -217,10 +217,10 @@ KT1_CASE("HOSTLEAVES-FAST", "after a crash on a local network the others go on w
 }
 
 KT1_CASE("HOSTLEAVES-CHOICE", "the furthest leads; then a player before an observer, then the lowest number") {
-	const Candidate far{5, false, {10, 2}}, near{1, true, {10, 1}}, watcher{1, false, {10, 1}}, later{2, true, {10, 1}};
-	KT1_CHECK(Before(far, near) && !Before(near, far));
+	const Candidate longest{5, false, {10, 2}}, shorter{1, true, {10, 1}}, watcher{1, false, {10, 1}}, later{2, true, {10, 1}};
+	KT1_CHECK(Before(longest, shorter) && !Before(shorter, longest));
 	KT1_CHECK(Before(later, watcher) && !Before(watcher, later));
-	KT1_CHECK(Before(near, later) && !Before(later, near) && !Before(near, near));
+	KT1_CHECK(Before(shorter, later) && !Before(later, shorter) && !Before(shorter, shorter));
 }
 
 KT1_CASE("HOSTLEAVES-HEARD", "nobody takes over while one of them still hears the host") {
