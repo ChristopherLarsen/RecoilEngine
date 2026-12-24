@@ -47,7 +47,7 @@ enum class DeathKind : uint8_t { Mobile, Air, Structure, Command, Sea, Sub };
 enum class MoveKind : uint8_t { Dust, Spray, Wake, Bubbles, Silt, Downwash, Count };
 enum class SizeBucket : uint8_t { S, M, L, X, Count };
 // the script trees of the third-tier bombs, the cluster parent and the interceptor (fx_script_relay.lua TREE_OF_CLASS)
-enum class ScriptTree : uint8_t { None, NukDq, NukDp, NukDz, ClsA, StmDh };
+enum class ScriptTree : uint8_t { None, NukDq, NukDp, NukDz, ClsA, StmDh, LchDz };
 
 } // namespace KT1::Core::Fx
 

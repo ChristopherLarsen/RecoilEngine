@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 
+#include "Game/KT1/Core/FxEvents/FxRuleAdapter.h"
+
 namespace KT1::Core::Fx {
 
 namespace {
@@ -101,6 +103,9 @@ void ResolveScripts(const DeathConfig& c, DeathPlan& plan) {
 		if (row.mark > 0.0f) {
 			mark = static_cast<int32_t>(plan.marks.size());
 			plan.marks.push_back({row.mark, std::max(row.mark_life_s, 0.0f), std::max(row.mark_cut, 0.0f), row.mark_burn});
+		} else if (const ScriptTree blast = ParseScriptTree(row.blast); blast != ScriptTree::None) {
+			mark = static_cast<int32_t>(plan.marks.size());
+			plan.marks.push_back({0.0f, 0.0f, 0.0f, false, blast});
 		}
 		plan.scripts[at].push_back({std::max(row.at_s, 0.0f), std::max(row.every_s, 0.0f), row.box, row.low, row.high, row.scale,
 			SetIndex(plan, row.set), std::max(row.count, 0), row.main, row.depth, mark, row.main_marks});

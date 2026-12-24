@@ -634,6 +634,35 @@ KT1_RATE_CASE("FXEV-DEATH-SCRIPT-MARK", "a death script lays its own crater at i
 	}
 }
 
+KT1_RATE_CASE("FXEV-DEATH-SCRIPT-BLAST", "a death script plays a large look at its time and place, for the dead unit's side, and lays no mark with it") {
+	Rig r;
+	r.AllRows();
+	Units(r);
+	DeathScriptRow lights{"X", "LIGHTS"}, shell{"X", ""}, unknown{"X", ""};
+	shell.at_s = 4.3f;                                       // PARITY: SIFExperimentalStrategicDeath01_script.lua:18-28
+	shell.blast = "lch_dz";
+	unknown.at_s = 4.3f;
+	unknown.blast = "nothing";
+	r.config.death.scripts = {lights, shell, unknown};
+	r.config.death.one_timeline = true;
+	DeathData(r);
+	r.defs.units[2].deathScript = 0;
+	r.Init();
+	UnitNow u = Land(2);
+	u.allyTeam = 3;
+	OnUnitDestroyed(r.Env(10), {7, u});
+	const int at = 10 + Rate::Steps(4.3f);
+	StepFx(r.Env(at - 1));
+	KT1_CHECK_EQ(r.Count<ScriptBlast>(), 0);
+	StepFx(r.Env(at));
+	KT1_CHECK_EQ(r.Count<ScriptBlast>(), 1);
+	const ScriptBlast blast = r.Get<ScriptBlast>();
+	KT1_CHECK(blast.tree == ScriptTree::LchDz && blast.weaponDef == -1 && blast.allyTeam == 3);
+	KT1_CHECK(blast.pos.x == 100.0f && blast.pos.z == 100.0f);
+	KT1_CHECK_EQ(r.Count<Scorch>(), 0);
+	KT1_CHECK(r.state.pending.empty());
+}
+
 KT1_RATE_CASE("FXEV-DEATH-SCRIPT-DEPTH", "a scripted death plays on the sea floor: each step down to its own depth, with no sinking effects") {
 	struct Place { float deep; bool ring, land; };               // map units of water over the unit
 	for (const Place& place : {Place{-1.0f, true, true}, Place{0.5f, true, false}, Place{1.5f, true, false}, Place{2.0f, false, false},

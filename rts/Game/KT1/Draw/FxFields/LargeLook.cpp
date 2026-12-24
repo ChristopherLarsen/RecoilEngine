@@ -247,6 +247,10 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 				Get(d, "color", body.color);
 				Get(d, "k0", body.k0);
 				Get(d, "cutoff", body.cutoff);
+				Get(d, "texture", body.texture);
+				Get(d, "scroll", body.scroll);
+				Get(d, "fade_at", body.fadeAt);
+				Get(d, "fade_s", body.fadeS);
 				if (body.k0 == 0.0f) body.k0 = 1.0f;   // DESIGN: not given, the full r0
 				body.stages = Floats(d.Find("stages"));
 				body.stages.resize(body.stages.size() / 5 * 5);   // DESIGN: whole stages only

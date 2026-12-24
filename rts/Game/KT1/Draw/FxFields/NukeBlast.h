@@ -64,6 +64,9 @@ struct NukeBody {
 	float k0 = 1.0f;
 	std::vector<float> stages;
 	float cutoff = 0.0f;              // elmos of view width at the body past which it is not drawn; <= 0: always drawn
+	std::string texture;              // a see-through shell in this repeating texture; empty: plain
+	float scroll = 0.0f;              // the texture moves over the shell by this share of itself a second
+	float fadeAt = 0.0f, fadeS = 0.0f;   // its own fade: whole from t0 until fadeAt, gone fadeS later; fadeS 0: the bodies' common one
 };
 struct NukeMeshScale { float xz = 1.0f, y = 1.0f, rise = 0.0f; };   // shares of r0, never below 0; rise in elmos
 struct NukeBodySet { std::string name; std::vector<NukeBody> bodies; };
@@ -122,6 +125,7 @@ struct NukePlan {
 struct NukeBodyNow {                  // one body at one age: radius and height already scaled by the plan
 	const NukeBody* body = nullptr;
 	float radius = 0.0f, height = 0.0f, alpha = 0.0f;
+	float shift = 0.0f;               // how far its texture has moved, 0 to 1
 	float vert = 0.0f;                // the vertical half axis: the radius, unless a mesh body's stages stretch it
 };
 using NukeBodyAt = NukeBodyNow;

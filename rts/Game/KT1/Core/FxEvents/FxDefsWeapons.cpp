@@ -40,6 +40,7 @@ ScriptTree TreeOf(std::string_view name) {
 	if (name == "nuk_dz") return ScriptTree::NukDz;
 	if (name == "cls_a") return ScriptTree::ClsA;
 	if (name == "stm_dh") return ScriptTree::StmDh;
+	if (name == "lch_dz") return ScriptTree::LchDz;
 	return ScriptTree::None;
 }
 

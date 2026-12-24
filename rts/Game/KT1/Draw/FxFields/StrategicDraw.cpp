@@ -95,7 +95,11 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 				const float3 place(b.at.x, b.at.y + at.height, b.at.z);
 				if (!BodyShown(own, own && DrawSight::OwnShown(place, true), !own && DrawSight::PosSeen(place.x, place.y, place.z))) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
-				if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
+				if (!body.texture.empty()) {
+					Blend(false);
+					ShellBody(cam, {b.at.x, b.at.y + at.height, b.at.z}, at.radius, at.vert, colour, body.texture, at.shift);
+					Blend(true);
+				} else if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
 					Blend(false);
 					MeshBody({b.at.x, b.at.y + at.height, b.at.z}, at.radius, at.vert, colour, body.shape == "dome");
 					Blend(true);

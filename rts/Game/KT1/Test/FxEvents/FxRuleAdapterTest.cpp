@@ -94,6 +94,7 @@ KT1_CASE("FXRULE-WIRE", "the names of Spring.KT1.Fx and their numbers") {
 	KT1_CHECK(!ParseMoveKind("smoke", m) && !ParseSize("xl", b));
 	KT1_CHECK(ParseScriptTree("nuk_dq") == ScriptTree::NukDq);
 	KT1_CHECK(ParseScriptTree("stm_dh") == ScriptTree::StmDh);
+	KT1_CHECK(ParseScriptTree("lch_dz") == ScriptTree::LchDz);
 	KT1_CHECK(ParseScriptTree("x") == ScriptTree::None);
 	BudgetStats stats;
 	stats.requested = {5, 4, 3, 2, 1, 0};

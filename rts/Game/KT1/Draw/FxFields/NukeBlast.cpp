@@ -182,6 +182,8 @@ std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age) {
 		const float fadeS = b.life * 0.25f;                                              // DESIGN: gone over its last quarter
 		const float fadeOut = fadeS > 0.0f ? std::clamp((b.life - local) / fadeS, 0.0f, 1.0f) : 1.0f;
 		now.alpha = b.color[3] * fadeIn * fadeOut;
+		if (b.fadeS > 0.0f) now.alpha = b.color[3] * std::clamp(1.0f - (local - b.fadeAt) / b.fadeS, 0.0f, 1.0f);
+		now.shift = b.scroll * local - std::floor(b.scroll * local);
 		if (b.shape == "dome" || b.shape == "flash") now.alpha *= plan.flashScale;       // DESIGN: a flash, dimmed under reduce motion
 		out.push_back(now);
 	}
