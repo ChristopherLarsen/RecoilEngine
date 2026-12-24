@@ -43,6 +43,13 @@ static float DisplayRange(const CUnit* live, unsigned index, const WeaponDef& de
 	return Toggles::SlotVisible(live->id, live->activated, slot->kt1Off, slot->kt1Mode) ? slot->range : 0.0f;
 }
 
+// PARITY:UI2b (faf-re UserUnit.cpp:2850-2889 reads every weapon's radius, never whether it is on; seen on a new UEL0001 on
+// 2026-12-24: IndirectFire 256 with a hole of 20): a weapon that is switched off, or not bought yet, still has its ring.
+static float RingRange(const CUnit* live, unsigned index, const WeaponDef& def) {
+	const CWeapon* slot = live != nullptr && index < live->weapons.size() ? live->weapons[index] : nullptr;
+	return slot != nullptr && slot->weaponDef == &def ? slot->range : def.range;
+}
+
 static float MinRangeMu(const WeaponDef& def) {
 	const auto it = def.customParams.find("range_min");
 	return it != def.customParams.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
@@ -119,7 +126,7 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->isShield) continue;
-		const float reach = DisplayRange(live, i, *w);
+		const float reach = RingRange(live, i, *w);
 		if (reach <= 0.0f) continue;
 		const auto p = [&](const char* key) { return text(w->customParams, key); };
 		Core::Input::RangeWeapon r;
@@ -148,8 +155,7 @@ Core::Input::CombinedReach ReachOf(int id, int unit) {
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->isShield) continue;
-		const CWeapon* slot = live && i < live->weapons.size() ? live->weapons[i] : nullptr;
-		out.Add(slot && slot->weaponDef == w ? slot->range : w->range, MinRangeMu(*w));   // a switched-off weapon counts too
+		out.Add(RingRange(live, i, *w), MinRangeMu(*w));
 	}
 	const auto number = [&](const std::string& key) {
 		const auto f = d->customParams.find(key);
