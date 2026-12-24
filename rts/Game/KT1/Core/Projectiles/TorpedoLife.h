@@ -33,6 +33,18 @@ inline float TorpedoSpeed(float speed, bool steered, float accel, float top) {
 	return (steered || accel <= 0.0f || speed >= top) ? speed : std::min(top, speed + accel);
 }
 
+// CO12, PARITY:faf-re unit/core/UnitWeapon.cpp:281-358: an aircraft lets its torpedoes go as any gun fires: the target within the weapon's own range
+// of the aircraft on the ground plan, past its least range, and no further aside of the nose than the heading arc. The way they fall is not counted:
+// that is the bombs' rule (NeedToComputeBombDrop), which no torpedo bomber states. The stock engine added the fall and half the salvo to the range.
+// toX, toZ: aircraft to target; noseX, noseZ: its heading, any length; cosArc: of the heading arc
+inline bool AirTorpedoInReach(float toX, float toZ, float noseX, float noseZ, float rangeMax, float rangeMin, float cosArc) {
+	const float distSq = toX * toX + toZ * toZ, noseSq = noseX * noseX + noseZ * noseZ;
+	if (distSq > rangeMax * rangeMax || distSq <= rangeMin * rangeMin || noseSq <= 0.0f) return false;
+	// dot >= cosArc * |to| * |nose|, without a root
+	const float dot = toX * noseX + toZ * noseZ, edge = cosArc * cosArc * distSq * noseSq;
+	return cosArc >= 0.0f ? (dot >= 0.0f && dot * dot >= edge) : (dot >= 0.0f || dot * dot <= edge);
+}
+
 } // namespace KT1::Core::Projectiles
 
 #endif

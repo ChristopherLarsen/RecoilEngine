@@ -1,7 +1,10 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "BombDropper.h"
+#include <algorithm>
+#include <cstdlib>
 #include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h" // KT1 hook: CO12 AirTorpedoInReach
 #include "Sim/Misc/GlobalConstants.h"
 #include "SupComBombRelease.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h" // supcom: BombAim
@@ -106,28 +109,34 @@ bool CBombDropper::TestRange(const float3& tgtPos, const SWeaponTarget& trg) con
 	if (aimFromPos.y < tgtPos.y)
 		return false;
 
+	// KT1 hook: CO12
+	if (dropTorpedoes) {
+		const auto num = [this](const char* key, float other) {
+			const auto it = weaponDef->customParams.find(key);
+			return (it != weaponDef->customParams.end())? static_cast<float>(std::atof(it->second.c_str())): other;
+		};
+		const float3 to = tgtPos - owner->pos;
+		const float arc = std::clamp(num("heading_arc_range", 180.0f), 0.0f, 180.0f);   // none stated: any side (UAA0310_unit.bp)
+		return KT1::Core::Projectiles::AirTorpedoInReach(to.x, to.z, owner->frontdir.x, owner->frontdir.z,
+			range, num("range_min", 0.0f) * SQUARE_SIZE, math::cos(arc * math::DEG_TO_RAD));
+	}
+
 	const float fallTime = GetPredictedImpactTime(tgtPos);
 	const float dropDist = std::max(1, salvoSize - 1) * salvoDelay * owner->speed.Length2D() * 0.5f;
 
-	// torpedoes especially should not be dropped if the
-	// target position is already behind owner's position
-	const float torpDist = torpMoveRange * (owner->frontdir.dot(tgtPos - aimFromPos) > 0.0f);
-
 	// supcom: a bomber's bomb goes for the place its attack run aims at, ahead of a moving unit
-	const float3 aimPos = dropTorpedoes? tgtPos: CSupComAirMoveType::BombAim(owner, (trg.type == Target_Unit)? trg.unit: nullptr, tgtPos);
+	const float3 aimPos = CSupComAirMoveType::BombAim(owner, (trg.type == Target_Unit)? trg.unit: nullptr, tgtPos);
 
-	if (!dropTorpedoes) {
-		if (const float th = SupComBombRelease::Threshold(weaponDef); th > 0.0f) {
-			const float g = (weaponDef->myGravity == 0) ? -mapInfo->map.gravity : weaponDef->myGravity;
-			return SupComBombRelease::OriginalRelease(owner, aimPos, g, th);
-		}
+	if (const float th = SupComBombRelease::Threshold(weaponDef); th > 0.0f) {
+		const float g = (weaponDef->myGravity == 0) ? -mapInfo->map.gravity : weaponDef->myGravity;
+		return SupComBombRelease::OriginalRelease(owner, aimPos, g, th);
 	}
 
 	// SupCom: release when the predicted impact point reaches the target (customParams supcom_bomb_impact)
-	if (!dropTorpedoes && SupComBombRelease::Enabled(weaponDef))
+	if (SupComBombRelease::Enabled(weaponDef))
 		return SupComBombRelease::InRange(owner, weaponMuzzlePos, aimPos, fallTime, dropDist);
 
-	return (tgtPos.SqDistance2D(aimFromPos + owner->speed * fallTime) < Square(dropDist + torpDist));
+	return (tgtPos.SqDistance2D(aimFromPos + owner->speed * fallTime) < Square(dropDist));
 }
 
 
