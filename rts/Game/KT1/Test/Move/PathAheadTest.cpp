@@ -16,18 +16,31 @@ KT1_CASE("PATHAHEAD-FARTHEST", "the farthest path point in reach is taken, a nea
 	KT1_CHECK(FarthestAhead(200, 200, two, open) == -1);
 	KT1_CHECK(FarthestAhead(-1, 200, two, open) == -1);
 
-	// a wall after point w: the one taken is in reach, and at least about three quarters of the way to the farthest in reach
+	// a wall after point w: the farthest in reach is taken, not one short of it
 	for (int w = 0; w < 200; w++) {
 		asked = 0;
 		const int got = FarthestAhead(0, 200, two, [&](int i) { asked++; return i <= w; });
-		KT1_CHECK(got >= 0 && got <= w);
-		KT1_CHECK(got + 1 >= int(w * AHEAD_THIN));
-		KT1_CHECK(asked <= 24);
+		KT1_CHECK_EQ(got, w);
+		KT1_CHECK(asked <= 30);
 	}
 	KT1_CHECK(FarthestAhead(0, 200, two, [](int) { return false; }) == -1);
 
 	// out of sight for a stretch and in sight again further on: the further one
 	KT1_CHECK(FarthestAhead(0, 50, two, [](int i) { return i < 5 || i > 45; }) == 49);
+}
+
+KT1_CASE("PATHAHEAD-BEHIND", "a point beside or behind the unit is left once the next is no farther and in reach; never past a shut one") {
+	// ten points 2 apart along a line, the unit at x
+	const auto from = [](float x, int shut) {
+		return LeaveBehind(0, 10, [x](int i) { return std::fabs(2.0f * i - x); }, [shut](int i) { return i != shut; });
+	};
+	KT1_CHECK_EQ(from(0.0f, -1), 0);
+	KT1_CHECK_EQ(from(0.9f, -1), 0);
+	KT1_CHECK_EQ(from(1.0f, -1), 1);     // as near: the next one
+	KT1_CHECK_EQ(from(7.5f, -1), 4);
+	KT1_CHECK_EQ(from(7.5f, 3), 2);      // the next is shut: it stays
+	KT1_CHECK_EQ(from(50.0f, -1), 9);
+	KT1_CHECK_EQ(LeaveBehind(-1, 10, [](int) { return 0.0f; }, [](int) { return true; }), -1);
 }
 
 KT1_CASE("PATHAHEAD-AGAIN", "chosen again at half the way; the stretch looked at; the room beside a slanted line") {
