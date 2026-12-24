@@ -303,7 +303,7 @@ KT1_RATE_CASE("SHOTF-SURFACE-LAYERS", "the textured layers of a crossing are dra
 	in.code = "in"; in.births = {{0.0f, 7}};
 	rig.config.recipes[0].exit_layers = {up};
 	rig.config.recipes[0].enter_layers = {in};
-	InitLayerPools(rig.state, rig.config);
+	InitFollower(rig.state, rig.config, 1024);
 	ShotSample& m = rig.Shot(0);
 	m.pos.y = -5.0f;
 	m.vel = m.preFrameVelocity = {0.0f, 4.0f, 0.0f};
