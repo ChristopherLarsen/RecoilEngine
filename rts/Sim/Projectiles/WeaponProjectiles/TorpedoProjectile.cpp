@@ -2,6 +2,8 @@
 
 
 #include "TorpedoProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
@@ -25,6 +27,11 @@
 #include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CTorpedoProjectile, CWeaponProjectile, )
 
@@ -173,17 +180,19 @@ void CTorpedoProjectile::Update()
 		SetPosition(pos + speed);
 
 	if (pos.y < -2.0f) {
-		if ((--nextBubble) == 0) {
+		for (int i = 0; i < StockSteps::Repeats(GAME_SPEED); ++i) {
+			if ((--nextBubble) != 0)
+				continue;
 			nextBubble = 1 + (int) (gsRNG.NextFloat() * 1.5f);
 
 			const float scale = KT1::Core::ShotFollower::TorpedoBubbleScale(KT1::Fx::Active()); // KT1 hook: torpedo wake
 			projMemPool.alloc<CBubbleProjectile>(
 				owner(),
-				pos + guRNG.NextVector(),
-				guRNG.NextVector() * 0.1f + UpVector * 0.2f,
-				guRNG.NextFloat() * GAME_SPEED + 40.0f,
+				pos - speed * StockSteps::Back(i, GAME_SPEED) + guRNG.NextVector(),
+				(guRNG.NextVector() * 0.1f + UpVector * 0.2f) * PerStep::Speed(1.0f, GAME_SPEED),
+				guRNG.NextFloat() * GAME_SPEED + StockSteps::Life(40.0f, GAME_SPEED),
 				(guRNG.NextFloat() * 2.0f + 1.0f) * scale,
-				0.01f * scale,
+				PerStep::Speed(0.01f, GAME_SPEED) * scale,
 				guRNG.NextFloat() * 0.3f + 0.3f
 			);
 		}

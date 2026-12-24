@@ -2,6 +2,8 @@
 
 
 #include "FlameProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -12,6 +14,11 @@
 #include "Sim/Weapons/WeaponDef.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CFlameProjectile, CWeaponProjectile, )
 
@@ -49,7 +56,7 @@ void CFlameProjectile::Collision()
 	SetVelocityAndSpeed(speed - (norm * ns));
 	SetPosition(pos + UpVector * 0.05f);
 
-	curTime += 0.05f;
+	curTime += PerStep::Speed(0.05f, GAME_SPEED);
 }
 
 void CFlameProjectile::Update()
@@ -112,10 +119,10 @@ int CFlameProjectile::ShieldRepulse(const float3& shieldPos, float shieldForce, 
 
 	const float3 rdir = (pos - shieldPos).Normalize();
 
-	if (rdir.dot(speed) >= shieldMaxSpeed)
+	if (rdir.dot(speed) >= PerStep::Speed(shieldMaxSpeed, GAME_SPEED))
 		return 0;
 
-	SetVelocityAndSpeed(speed + (rdir * shieldForce));
+	SetVelocityAndSpeed(speed + (rdir * PerStep::SpeedSq(shieldForce, GAME_SPEED)));
 	return 2;
 }
 

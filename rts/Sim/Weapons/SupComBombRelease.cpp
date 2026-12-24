@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "SupComBombRelease.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
 #include "WeaponDef.h"
 #include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -11,6 +12,11 @@
 
 #include <algorithm>
 #include <cstdlib>
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 bool SupComBombRelease::Enabled(const WeaponDef* def)
 {
@@ -32,7 +38,7 @@ bool SupComBombRelease::InRange(const CUnit* owner, const float3& dropPos, const
 	const float along = rel.dot(fwd);
 	const float cross = (rel - fwd * along).Length2D();
 
-	return (along <= 0.0f && along >= -2.0f * step && cross <= std::max(stockWindow, fallTime));
+	return (StockSteps::InBombWindow(along, step, GAME_SPEED) && cross <= std::max(stockWindow, PerStep::Speed(fallTime, GAME_SPEED)));
 }
 
 float SupComBombRelease::Threshold(const WeaponDef* def)

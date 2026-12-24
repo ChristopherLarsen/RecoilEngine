@@ -2,6 +2,8 @@
 
 
 #include "Game/Camera.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
 #include "MissileProjectile.h"
@@ -21,6 +23,11 @@
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CMissileProjectile, CWeaponProjectile, )
 
@@ -235,7 +242,7 @@ void CMissileProjectile::Update()
 			// only when TTL <= 0 do we (missiles)
 			// get influenced by gravity and drag
 			if (!luaMoveCtrl)
-				SetVelocityAndSpeed((speed * 0.98f) + (UpVector * mygravity));
+				SetVelocityAndSpeed((speed * PerStep::Keep(0.98f, GAME_SPEED)) + (UpVector * mygravity));
 		}
 	}
 
@@ -316,8 +323,9 @@ void CMissileProjectile::UpdateWobble() {
 		return;
 
 	if ((--wobbleTime) <= 0) {
-		wobbleDif = (gsRNG.NextVector() - wobbleDir) * (1.0f / 16);
-		wobbleTime = 16;
+		constexpr int PERIOD = Rate::Of30(16, GAME_SPEED);
+		wobbleDif = (gsRNG.NextVector() - wobbleDir) * (1.0f / PERIOD);
+		wobbleTime = PERIOD;
 	}
 
 	float wobbleFact = weaponDef->wobble;
@@ -337,7 +345,7 @@ void CMissileProjectile::UpdateDance() {
 	if ((--danceTime) <= 0) {
 		danceMove = gsRNG.NextVector() * weaponDef->dance - danceCenter;
 		danceCenter += danceMove;
-		danceTime = 8;
+		danceTime = Rate::Of30(8, GAME_SPEED);
 	}
 
 	SetPosition(pos + danceMove);
@@ -418,7 +426,7 @@ int CMissileProjectile::ShieldRepulse(const float3& shieldPos, float shieldForce
 		// steer away twice as fast as we can steer toward target
 		float3 dif2 = sdir - dir;
 
-		const float tracking = std::max(shieldForce * 0.05f, weaponDef->turnrate * 2);
+		const float tracking = std::max(PerStep::Speed(shieldForce * 0.05f, GAME_SPEED), weaponDef->turnrate * 2);
 
 		if (dif2.SqLength() < Square(tracking)) {
 			dir = sdir;

@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Weapon.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Config/ConfigHandler.h"
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
@@ -55,6 +57,11 @@
 #include "Game/KT1/Core/Targeting/RangeGate.h"
 #include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 #include "Game/KT1/Core/Targeting/TargetPick.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -604,14 +611,14 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 	return true;
 }
 
-// KT1 dev: which gate holds back a weapon that has a target and is reloaded, once in 60 frames. All ones: the script's BlockShot.
+// KT1 dev: which gate holds back a weapon that has a target and is reloaded, once in 2 seconds. All ones: the script's BlockShot.
 CONFIG(bool, KT1WhyNoFire).defaultValue(false).description("KT1 development: log why a reloaded weapon with a target does not fire");
 
 void CWeapon::UpdateFire()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	static const bool why = configHandler->GetBool("KT1WhyNoFire");
-	if (why && HaveTarget() && reloadStatus <= gs->frameNum && gs->frameNum % 60 == 0) {
+	if (why && HaveTarget() && reloadStatus <= gs->frameNum && gs->frameNum % Rate::Of30(60, GAME_SPEED) == 0) {
 		LOG("[KT1WhyNoFire] f=%d unit=%d %s weapon=%d %s angleGood=%d arc=%d canIfAimed=%d try=%d mode=%d salvo=%d/%d res=%d aimedAt=%d drift=%.5f",
 			gs->frameNum, owner->id, owner->unitDef->name.c_str(), weaponNum + 1, weaponDef->name.c_str(), int(angleGood), int(CheckAimingAngle()),
 			int(CanFire(true, false, false)), int(TryTarget(currentTargetPos, currentTarget, true)), int(!Kt1SwitchedOff() && Kt1ModeOn()), salvoLeft, nextSalvo - gs->frameNum,
@@ -954,7 +961,7 @@ bool CWeapon::AllowWeaponAutoTarget() const
 	if (currentTarget.isUserTarget)
 		return false;
 
-	return (gs->frameNum > (lastTargetRetry + 65));
+	return (gs->frameNum > (lastTargetRetry + Rate::Of30(65, GAME_SPEED)));
 }
 
 bool CWeapon::AutoTarget()

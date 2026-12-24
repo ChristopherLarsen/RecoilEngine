@@ -2,6 +2,8 @@
 
 
 #include "EmgProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -11,6 +13,11 @@
 #include "Sim/Weapons/WeaponDef.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CEmgProjectile, CWeaponProjectile, )
 
@@ -51,8 +58,8 @@ void CEmgProjectile::Update()
 	pos += (speed * (1 - luaMoveCtrl));
 
 	if (ttl <= 0) {
-		// fade out over the next 10 frames at most
-		intensity -= 0.1f;
+		// fade out over the next 1/3 s at most
+		intensity -= PerStep::Speed(0.1f, GAME_SPEED);
 		intensity = std::max(intensity, 0.0f);
 	} else {
 		explGenHandler.GenExplosion(
@@ -107,8 +114,8 @@ int CEmgProjectile::ShieldRepulse(const float3& shieldPos, float shieldForce, fl
 
 	const float3 rdir = (pos - shieldPos).Normalize();
 
-	if (rdir.dot(speed) < shieldMaxSpeed) {
-		SetVelocityAndSpeed(speed + (rdir * shieldForce));
+	if (rdir.dot(speed) < PerStep::Speed(shieldMaxSpeed, GAME_SPEED)) {
+		SetVelocityAndSpeed(speed + (rdir * PerStep::SpeedSq(shieldForce, GAME_SPEED)));
 		return 2;
 	}
 

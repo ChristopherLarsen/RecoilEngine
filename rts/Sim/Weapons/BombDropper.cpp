@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "BombDropper.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "SupComBombRelease.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h" // supcom: BombAim
 #include "WeaponDef.h"
@@ -15,6 +17,11 @@
 #include "System/Log/ILog.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 
 CR_BIND_DERIVED(CBombDropper, CWeapon, )
@@ -141,14 +148,14 @@ void CBombDropper::FireImpl(const bool scriptCall)
 
 		// if owner is a hovering aircraft, use a fixed launching speed [?? WTF]
 		if (owner->unitDef->IsHoveringAirUnit()) {
-			launchSpeed = wantedDir * 5.0f;
+			launchSpeed = wantedDir * PerStep::Speed(5.0f, GAME_SPEED);
 		}
 
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
 		params.end = currentTargetPos;
 		params.speed = launchSpeed;
-		params.ttl = (ttl == 0) ? ((range / projectileSpeed) + 15 + predict) : ttl;
+		params.ttl = (ttl == 0) ? ((range / projectileSpeed) + Rate::Of30(15, GAME_SPEED) + predict) : ttl;
 		params.tracking = tracking;
 
 		assert(weaponDef->projectileType == WEAPON_TORPEDO_PROJECTILE);
@@ -171,15 +178,16 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		dif -= (dir * dif.dot(dir));
 		dif /= std::max(0.01f, predict);
 
-		if (dif.SqLength() > 1.0f) {
-			dif /= dif.Length();
+		constexpr float MOST = PerStep::Speed(1.0f, GAME_SPEED);
+		if (dif.SqLength() > MOST * MOST) {
+			dif /= (dif.Length() / MOST);
 		}
 
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
 		params.end = aimPos;
 		params.speed = originalRule? SupComBombRelease::LaunchVelocity(owner, weaponDef, HaveTarget()? &aimPos: nullptr): (owner->speed + dif);
-		params.ttl = 1000;
+		params.ttl = Rate::Of30(1000, GAME_SPEED);
 		params.gravity = (weaponDef->myGravity == 0)? mapInfo->map.gravity: -weaponDef->myGravity;
 
 		assert(weaponDef->projectileType == WEAPON_EXPLOSIVE_PROJECTILE);

@@ -2,6 +2,8 @@
 
 
 #include "FireProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Rendering/GlobalRendering.h"
@@ -18,6 +20,11 @@
 #include "System/creg/STL_Deque.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CFireProjectile, CProjectile, )
 CR_BIND(CFireProjectile::SubParticle, )
@@ -97,7 +104,7 @@ void CFireProjectile::Update()
 			sub.rotSpeed=(guRNG.NextFloat() - 0.5f) * 4;
 			subParticles2.push_front(sub);
 		}
-		if (!(ttl & 31)) {
+		if (ttl % Rate::Of30(32, GAME_SPEED) == 0) {
 			// copy on purpose, since the below can call Lua
 			QuadFieldQuery qfQuery;
 			quadField.GetFeaturesExact(qfQuery, emitPos + envResHandler.GetCurrentWindVec() * 0.7f, emitRadius * 2);
