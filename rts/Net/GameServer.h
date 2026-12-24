@@ -320,6 +320,7 @@ private:
 	bool KT1Awaited(const GameParticipant& p) const;
 	std::vector<int> KT1Voters(int target, float now) const;
 	float KT1VoteDelay() const;
+	void KT1VotedOut(int playerNum);
 	void KT1WatchSilence();
 	void KT1DropSilent(int playerNum, const char* why, int reason);
 	KT1::Core::HudSession::EjectVotes kt1Eject;

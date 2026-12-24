@@ -39,6 +39,7 @@ using Packet = std::shared_ptr<const netcode::RawPacket>;
 // A player's side. Called by Net/Protocol/NetProtocol.cpp, all but the last three.
 struct Client {
 	static void Start(CNetProtocol& net, const std::shared_ptr<ClientSetup>& setup, const std::string& version, const std::string& platform);
+	static void Ruled(int matchS);                       // the match's setup is known, before its loading: the time it gives a silent line, 0 for none
 	static void Stop();                                  // the client of a local server, or the end
 	static Packet Next(netcode::CConnection& line);      // the next message for the game
 	static bool Halted();                                // the match stands still: nothing may be read ahead either

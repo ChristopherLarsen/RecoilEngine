@@ -29,7 +29,6 @@
 #include "Game/KT1/Core/Common/Utf8File.h"
 #include "Game/KT1/Core/HostLeaves/MatchState.h"
 #include "Game/KT1/Core/HudSession/Eject.h"
-#include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Net/GameParticipant.h"
 #include "Net/GameServer.h"
 #include "Net/GameSkirmishAI.h"
@@ -52,7 +51,6 @@ namespace KT1::HostLeaves {
 namespace {
 
 constexpr float TABLE_S = 0.5f;               // DESIGN: how often the host looks whether the table has changed
-constexpr float FOREVER_S = 1e9f;             // DESIGN: a timeout that is switched off
 constexpr uint8_t LOST = 0, WENT = 1, THROWN_OUT = 2;   // REQ: why a player left, as NETMSG_PLAYERLEFT has it
 
 // ---- the player's side
@@ -65,7 +63,8 @@ struct State {
 	Packet gameData;                   // the match's setup, as the first host sent it
 	unsigned received = 0;
 	std::size_t dropped = 0;           // orders that waited too long, as told in the log
-	bool ruled = false, halted = false, failed = false;
+	int matchS = 0;                    // the match's own limit for a silent line; 0: none, or not known yet
+	bool halted = false, failed = false;
 	float Now() const { return (spring_gettime() - since).toSecsf(); }
 };
 std::unique_ptr<State> state;          // none: this player's server is its own, or there is no match
@@ -78,16 +77,13 @@ struct Taken {
 };
 std::optional<Taken> taking;
 
-float Limit(int seconds) { return seconds > 0 ? static_cast<float>(seconds) : FOREVER_S; }
-
-HL::HostLine::Rules RulesOfMatch() {
+HL::HostLine::Rules RulesOfMatch(int matchS) {
 	const auto& options = gameSetup->GetModOptionsCont();
-	const int limit = Core::MatchGuard::PeerTimeout(options);
 	const float vote = Core::HudSession::VoteDelay([&](const std::string& key) {
 		const auto it = options.find(key);
 		return it == options.end() ? std::string{} : it->second;
 	});
-	return {Limit(limit > 0 ? limit : globalConfig.networkTimeout), Limit(globalConfig.initialNetworkTimeout), vote};
+	return HL::HostLine::Rules::Of(matchS, globalConfig.networkTimeout, globalConfig.initialNetworkTimeout, vote);
 }
 
 std::string MemoryFile(std::string name) {
@@ -136,9 +132,15 @@ void Client::Start(CNetProtocol& net, const std::shared_ptr<ClientSetup>& setup,
 	netcode::UDPConnection::letters = &Datagram;
 	OpenMailbox(true);
 	const auto& line = static_cast<const netcode::UDPConnection&>(*net.serverConnPtr);
-	const HL::HostLine::Rules rules{Limit(globalConfig.networkTimeout), Limit(globalConfig.initialNetworkTimeout), Limit(globalConfig.networkTimeout)};
+	const auto rules = HL::HostLine::Rules::Of(0, globalConfig.networkTimeout, globalConfig.initialNetworkTimeout, HL::Limit(globalConfig.networkTimeout));
 	state = std::make_unique<State>(State{HL::HostLine(version, AddressOf(line.GetEndpoint()), rules, 0), setup, version, platform});
 	if (const auto m = Remembered(setup->myPlayerName)) state->line.Remembered(*m);
+}
+
+void Client::Ruled(int matchS) {
+	if (state == nullptr) return;
+	state->matchS = matchS;
+	state->line.Setup(RulesOfMatch(matchS));
 }
 
 void Client::Stop() {
@@ -247,6 +249,7 @@ void Client::Reconnect(CNetProtocol& net, const Packet& first) {
 	net.serverConnPtr = line;
 	line->OwnSocket();
 	line->Unmute();
+	line->SetTimeout(state->matchS);
 	line->SendData(first);
 	line->Flush(true);
 	state->received = 0;
@@ -285,7 +288,6 @@ bool Client::LineLost() {
 	const std::lock_guard<spring::spinlock> guard(clientNet->serverConnMutex);
 	const auto Timeout = [] { return clientNet->serverConnPtr->CheckTimeout(0, gs->PreSimFrame()); };
 	if (state == nullptr) return Timeout();
-	if (!std::exchange(state->ruled, true)) state->line.Setup(RulesOfMatch());
 	Update(*clientNet, true);
 	return state->failed || (!state->line.Handles() && Timeout());
 }

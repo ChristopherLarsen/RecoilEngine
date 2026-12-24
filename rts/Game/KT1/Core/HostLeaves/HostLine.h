@@ -35,12 +35,20 @@ struct Memory {
 std::string Text(const Memory& m);
 std::optional<Memory> MemoryOf(const std::string& text);
 
+constexpr float FOREVER_S = 1e9f;             // DESIGN: a timeout that is switched off
+constexpr float Limit(int seconds) { return seconds > 0 ? static_cast<float>(seconds) : FOREVER_S; }
+
 class HostLine {
 public:
 	struct Rules {
 		float limitS = 0;          // a player silent this long is dropped (MatchGuard/Guard.h DropAfter, or the engine's timeout)
 		float loadingLimitS = 0;   // the same while the match loads
 		float voteS = 0;           // a silent host may be voted out after this (HudSession/Eject.h VoteDelay)
+		// matchS: the time the match's setup gives a silent player (MatchGuard/Guard.h PeerTimeout), before the start as after it
+		// (rr-051); 0: it gives none, and the engine's two hold
+		static Rules Of(int matchS, int engineS, int engineLoadingS, float voteS) {
+			return {Limit(matchS > 0 ? matchS : engineS), Limit(matchS > 0 ? matchS : engineLoadingS), voteS};
+		}
 	};
 	struct Out { Address to; Raw bytes; };
 	enum class Take : uint8_t {

@@ -314,6 +314,49 @@ KT1_CASE("HUD-CONNECTION-ASKED", "24-017: everyone's window names who asked to d
 	KT1_CHECK(!shows(7, "Voted to drop: "));
 }
 
+KT1_CASE("HUD-EJECT-RECOUNT", "24-009: votes given count again when a player who has not voted leaves or falls silent") {
+	// CGameServer's rules: who may vote about the target (KT1Voters), counted twice a second (KT1WatchSilence)
+	struct Server {
+		EjectVotes e;
+		std::set<int> here{1, 2, 3, 4};
+		std::vector<int> Voters(int target, float now) const {
+			std::vector<int> out;
+			for (const int id: here) if (id != target && !e.Silent(id, now)) out.push_back(id);
+			return out;
+		}
+		bool Drops(int target, float now) { return e.Quiet(target, now) >= 10 && e.Count(target, Voters(target, now)).passed; }
+	};
+	const auto quiet = [](Server& s, int id, float now) { s.e.ReportLine(id, 0, now, now); };   // its line died at 0
+	Server silent;
+	quiet(silent, 4, 12);
+	KT1_CHECK(!silent.Drops(4, 12));                                       // nobody has asked
+	const auto first = silent.e.Vote(1, 4, silent.Voters(4, 12));
+	KT1_CHECK(first.counted && !first.passed && first.yes == 1 && first.of == 3 && !silent.Drops(4, 12));
+	silent.e.ReportLine(3, 0, 5, 20);
+	KT1_CHECK(!silent.Drops(4, 20));                                       // one of two
+	silent.e.ReportLine(2, 0, 5, 25);
+	KT1_CHECK(silent.Drops(4, 25));                                        // the one who asked is the only one who still answers
+	KT1_CHECK(!silent.Drops(4, 25.5f));                                    // once
+
+	Server left;
+	quiet(left, 4, 12);
+	left.e.Vote(1, 4, left.Voters(4, 12));
+	for (const int id: {2, 3}) {
+		KT1_CHECK(!left.Drops(4, 13));
+		left.e.Left(id);
+		left.here.erase(id);
+	}
+	KT1_CHECK(left.Drops(4, 14));
+
+	Server gone;   // the vote of a player who has fallen silent does not count, and does again once it answers
+	quiet(gone, 4, 12);
+	gone.e.Vote(1, 4, gone.Voters(4, 12));
+	gone.e.ReportLine(1, 0, 5, 20);
+	KT1_CHECK(!gone.Drops(4, 20) && gone.e.Vote(2, 4, gone.Voters(4, 20)).yes == 1);
+	gone.e.ReportLine(1, 0, 0.1f, 21);
+	KT1_CHECK(gone.Drops(4, 21));
+}
+
 KT1_CASE("HUD-EJECT-WATCHERS", "24-009: with only observers left to answer, the silent player goes when the delay is over; one who plays decides by vote") {
 	KT1_CHECK(!WatchersDrop(29.9f, 30, 0, 1) && WatchersDrop(30, 30, 0, 1));
 	KT1_CHECK(!WatchersDrop(300, 30, 1, 1) && !WatchersDrop(300, 30, 0, 0));

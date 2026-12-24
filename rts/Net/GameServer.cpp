@@ -3152,8 +3152,14 @@ void CGameServer::KT1WatchSilence()
 			KT1DropSilent(p.id, "never connected", 0);
 			continue;
 		}
-		if (!kt1Eject.Silent(p.id, now))
+		if (!KT1Awaited(p) || kt1Eject.Quiet(p.id, now) < KT1VoteDelay())
 			continue;
+
+		// the others who could vote when these votes came may have left since, or be silent too
+		if (kt1Eject.Count(p.id, KT1Voters(p.id, now)).passed) {
+			KT1VotedOut(p.id);
+			continue;
+		}
 
 		int playing = 0, watching = 0; // who else answers; one who still loads may vote soon
 		for (const GameParticipant& o: players) {
@@ -3161,7 +3167,7 @@ void CGameServer::KT1WatchSilence()
 				continue;
 			(o.spectator? watching: playing) += 1;
 		}
-		if (KT1Awaited(p) && KT1::Core::HudSession::WatchersDrop(kt1Eject.Quiet(p.id, now), KT1VoteDelay(), playing, watching))
+		if (KT1::Core::HudSession::WatchersDrop(kt1Eject.Quiet(p.id, now), KT1VoteDelay(), playing, watching))
 			KT1DropSilent(p.id, "timeout, only observers are left", 0);
 	}
 }
@@ -3203,12 +3209,16 @@ void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 
 	Message(spring::format("%s voted to drop %s (%d of %d)", players[voter].name.c_str(), silent.name.c_str(), tally.yes, tally.of));
 
-	if (!tally.passed)
-		return;
-	if (silent.clientLink == nullptr)
-		KT1DropSilent(target, "voted out", 2);
+	if (tally.passed)
+		KT1VotedOut(target);
+}
+
+void CGameServer::KT1VotedOut(int playerNum)
+{
+	if (players[playerNum].clientLink == nullptr)
+		KT1DropSilent(playerNum, "voted out", 2);
 	else
-		KickPlayer(target);
+		KickPlayer(playerNum);
 }
 
 void CGameServer::KickPlayer(int playerNum)

@@ -66,15 +66,22 @@ public:
 	struct Tally { int yes = 0, of = 0; bool passed = false, counted = false; };
 	// voters: the players with a say about this target (it is not one of them)
 	Tally Vote(int voter, int target, const std::vector<int>& voters) {
+		if (std::find(voters.begin(), voters.end(), voter) == voters.end()) return {.of = static_cast<int>(voters.size())};
+		const bool counted = votes[target].insert(voter).second;
+		Tally t = Count(target, voters);
+		t.counted = counted;
+		return t;
+	}
+	// The votes already given, among those who have a say now: who could have voted against may have left since, or fallen silent.
+	// The server counts again as long as the target is silent.
+	Tally Count(int target, const std::vector<int>& voters) {
 		Tally t;
 		t.of = static_cast<int>(voters.size());
-		const auto may = [&voters](int id) { return std::find(voters.begin(), voters.end(), id) != voters.end(); };
-		if (!may(voter)) return t;
-		auto& asked = votes[target];
-		t.counted = asked.insert(voter).second;
-		t.yes = static_cast<int>(std::count_if(asked.begin(), asked.end(), may));
+		const auto it = votes.find(target);
+		if (it == votes.end()) return t;
+		t.yes = static_cast<int>(std::count_if(voters.begin(), voters.end(), [&](int id) { return it->second.count(id) != 0; }));
 		t.passed = t.yes * 2 > t.of;
-		if (t.passed) votes.erase(target);
+		if (t.passed) votes.erase(it);
 		return t;
 	}
 	void Forget(int target) { votes.erase(target); waiting.erase(target); }

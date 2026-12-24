@@ -459,6 +459,25 @@ KT1_CASE("HOSTLEAVES-LOADING", "the host leaves while the match loads: all who s
 	}
 }
 
+KT1_CASE("HOSTLEAVES-LOADING-SILENT", "rr-051: a host that falls silent while the match loads is given the match's disconnect delay, not the engine's 30 s") {
+	const auto Took = [](int matchS) {
+		World w(9, 4, 0.03f, 0.02f);   // the engine's limits, until the setup is read
+		w.tellsClosed = w.orders = false;
+		w.servers[0].begun = false;
+		for (Node& n : w.nodes) n.loaded = n.id != 2;
+		w.For(1);
+		for (Node& n : w.nodes) if (n.line) n.line->Setup(HostLine::Rules::Of(matchS, 120, 30, 10));
+		w.Kill(0);
+		return w.Until([&] { return w.Leaders() > 0; }, 300);
+	};
+	for (const auto& [matchS, least] : {std::pair(0, 28.0), std::pair(90, 88.0), std::pair(180, 178.0)}) {
+		const double took = Took(matchS);
+		KT1_CHECK_MSG(took > least && took < least + 8, std::to_string(matchS) + ": " + std::to_string(took) + " s");
+	}
+	const auto off = HostLine::Rules::Of(0, 0, 0, 10), given = HostLine::Rules::Of(90, 0, 0, 10);
+	KT1_CHECK(off.limitS == FOREVER_S && off.loadingLimitS == FOREVER_S && given.limitS == 90 && given.loadingLimitS == 90 && given.voteS == 10);
+}
+
 KT1_CASE("HOSTLEAVES-STUCK", "the one who should lead says so, but cannot begin: the others go on without it, and it comes in later") {
 	for (uint32_t seed = 1; seed <= 20; ++seed) for (const bool loading : {true, false}) {
 		const std::string where = "seed " + std::to_string(seed) + (loading ? " loading" : " playing");
