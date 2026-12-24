@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/Move/Priority.h"
 #include "Game/KT1/Core/Move/SpeedChoices.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
+#include "Game/KT1/Core/Move/StockRate.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 
 #include <catch_amalgamated.hpp>
@@ -27,6 +28,10 @@ namespace KT1::StepCosts {
 }
 
 namespace {
+
+constexpr int GAME_SPEED = 30;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockRate = KT1::Core::Move::StockRate;
 
 struct ThreadPool { static int GetThreadNum() { return 0; } };
 struct GlobalSynced {
