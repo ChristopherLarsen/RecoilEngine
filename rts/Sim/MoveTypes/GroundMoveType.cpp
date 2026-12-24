@@ -3310,6 +3310,10 @@ void CGroundMoveType::HandleUnitCollisions(
 		pushCollidee = pushCollidee && (alliedCollision || allowPEU || !collidee->blockEnemyPushing);
 		pushCollider = pushCollider && (!collider->beingBuilt && !collider->UsingScriptMoveType() && !collider->moveType->IsPushResistant());
 		pushCollidee = pushCollidee && (!collidee->beingBuilt && !collidee->UsingScriptMoveType() && !collidee->moveType->IsPushResistant());
+		// MO3a, PARITY:faf-re Sim.cpp:26805, 26823-26830: a unit in state Immobile takes no push (a weapon that unpacks and locks its
+		// motion, legs coming out, a commander's upgrade, a teleport). Any other unit at work is shoved by its share of the weight
+		pushCollider = pushCollider && !KT1::Core::Move::StandsFast(collider->kt1MotionLock, collider->kt1TaskHold);
+		pushCollidee = pushCollidee && !KT1::Core::Move::StandsFast(collidee->kt1MotionLock, collidee->kt1TaskHold);
 		// supcom: SupComGoRound (an idle unit is not displaced by a mover). F1 crowding: two idle units that overlap are pushed apart
 		// as ordinary units (KT1::Core::Move::HoldsInPair). Switch SupComIdleSeparate, default 1 (0 = the old rule)
 		static const SupComSimSwitch::Switch idleSeparate{"SupComIdleSeparate", true};

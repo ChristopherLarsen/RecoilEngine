@@ -37,6 +37,9 @@ inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idle
 	return holds && !(idleSeparate && otherHolds && overlapping);
 }
 
+// MO3a: held by its script or by its task: no push moves it, whatever else holds
+inline bool StandsFast(bool motionLock, bool taskHold) { return motionLock || taskHold; }
+
 // PTH-002-J (L21586, seed 3): does a standing unit ahead count as an obstacle, so that a step loses its part into it? Outside the
 // crowd at the goal always. Inside it a unit still driving goes on between the others (fixes 9 to 11: stopping it there broke
 // PTH-004-A and MOV-018-F), but one whose order has ended and that only rolls out stops at the contact: it has nowhere to get to,
