@@ -11,6 +11,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Game/KT1/Core/Common/PerStep.h"
+
 namespace KT1::Core::UnitAnim {
 
 enum WorkStateKind { WK_IDLE, WK_ACTIVE, WK_PAUSED };
@@ -104,11 +106,11 @@ namespace Work {
 	constexpr float ARM_REST_SPEED = 2;     // PARITY: work.lua, back to rest
 	constexpr float ARM_FIX_SPEED = 1;      // PARITY: work.lua, the fixed arm
 	constexpr float ARM_TOP = 0.7f;         // PARITY: work.lua, the arm's pivot at oy + h * 0.7
-	constexpr float WEAVE_RATE = 0.05f;     // PARITY: work.lua sin(frame * 0.05)
+	constexpr float WEAVE_RATE = 0.05f;     // PARITY: work.lua sin(frame * 0.05), radians a step of 30 a second
 	constexpr float WEAVE_DEG = 8, FIX_NEUTRAL_DEG = -45;   // PARITY: work.lua rad(8), rad(-45)
 	constexpr float WCYC_SPEED = 3, WCYC_ACCEL = 4, WCYC_STOP = 3;   // PARITY: work.lua Spin(act, y, 3, 4) / StopSpin(act, y, 3)
 	// anim-open-clips: a unit's own build cycle in seconds (descriptor a_build_s, its build clip's length); 0: the shared rates
-	inline float WeaveRate(float buildS, float fps) { return buildS > 0 ? 2 * ARM_PI / (buildS * fps) : WEAVE_RATE; }   // DESIGN: a full turn
+	inline float WeaveRate(float buildS, float fps) { return buildS > 0 ? 2 * ARM_PI / (buildS * fps) : PerStep::Speed(WEAVE_RATE, static_cast<int32_t>(fps)); }   // DESIGN: a full turn
 	inline float CycleSpeed(float buildS) { return buildS > 0 ? 2 * ARM_PI / buildS : WCYC_SPEED; }                      // DESIGN: a full turn
 } // namespace Work
 

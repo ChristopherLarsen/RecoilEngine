@@ -69,7 +69,7 @@ std::string Look(State& state, int32_t id, const Unit& u, HoldRecord& m, int32_t
 	if (HoldPassed(slot, !q.empty(), !q.empty() && q.front().internal, Positional(front), own)) return did + "passed ";
 	int32_t live = 0;
 	for (size_t i = 0; i < std::min<size_t>(q.size(), 2); ++i) live += q[i].internal ? 0 : 1;
-	if (AtRest(m, live == 0, Stopped(u.vx, u.vz), off, MU, !q.empty(), own) != RestStep::None) did += "rest ";
+	if (AtRest(m, live == 0, Stopped(u.vx, u.vz, 30), off, MU, !q.empty(), own) != RestStep::None) did += "rest ";
 	return did;
 }
 
@@ -147,4 +147,10 @@ KT1_CASE("FRM-UNDERWAY-SAME", "a held unit on its way: the frame's look does not
 
 KT1_CASE("FRM-UNDERWAY-NEEDED", "without any one of its conditions the look would be missed") {
 	for (const Condition c : {ON_SLOT_ORDER, INTERNAL, NEXT, CAP, ROW}) KT1_CHECK_MSG(Search(400000, c).wrong > 0, std::string("condition ") + std::to_string(c));
+}
+
+KT1_RATE_CASE("FRM-STOPPED-RATE", "a member has stopped under 0.3 elmos a second, at both rates") {
+	const int32_t sps = testCase.StepsPerSecond();
+	KT1_CHECK(Stopped(0, 0, sps) && Stopped(static_cast<Num>(0.25) / sps, 0, sps));
+	KT1_CHECK(!Stopped(static_cast<Num>(0.35) / sps, 0, sps) && !Stopped(0, static_cast<Num>(-0.35) / sps, sps));
 }

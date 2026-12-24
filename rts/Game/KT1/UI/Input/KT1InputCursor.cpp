@@ -4,6 +4,7 @@
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
@@ -414,7 +415,7 @@ private:
 	// test only (mod option kt1_portleavestest 17-066): the readout for one of the player's own defs at rate 1 and rate 2 halves the time
 	bool capTestDone = false;
 	void CaptureTest() {
-		if (capTestDone || gs->frameNum < 60) return;   // DESIGN: test frame, units are in
+		if (capTestDone || gs->frameNum < Core::Rate::Steps(2.0)) return;   // DESIGN: seconds, units are in
 		capTestDone = true;
 		const auto v = HudMatch::ModOption("kt1_portleavestest");
 		if (!(v == "1" || v == "17-066")) return;

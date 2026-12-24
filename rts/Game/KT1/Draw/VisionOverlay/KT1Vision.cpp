@@ -26,6 +26,7 @@
 #include "Lua/LuaUtils.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Log/ILog.h"
 #include "Rendering/GL/SubState.h"
 #include "System/Color.h"
@@ -34,7 +35,7 @@ namespace KT1 {
 namespace {
 
 constexpr const char* NAME = "Vision";
-constexpr float GAME_SPEED = 30.0f;   // GAME_SPEED, steps a second (the Lua's Game.gameSpeed)   // KT1 lint: allow frame-literal draw side, the Lua's Game.gameSpeed
+constexpr float STEPS_PER_S = ::GAME_SPEED;   // steps a second (the Lua's Game.gameSpeed)
 
 namespace JR = Core::Vision;
 
@@ -123,7 +124,7 @@ private:
 		}
 		if (rings.empty()) return;
 
-		const float phase = JR::RipplePhase(ctx.facts.Step(), ctx.facts.StepFraction(), GAME_SPEED, look);
+		const float phase = JR::RipplePhase(ctx.facts.Step(), ctx.facts.StepFraction(), STEPS_PER_S, look);
 		using namespace GL::State;
 		// the Lua's world draw state (LuaOpenGL::ResetGLState): blending, no depth test
 		auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_FALSE),

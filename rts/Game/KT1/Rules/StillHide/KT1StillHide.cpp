@@ -71,7 +71,7 @@ public:
 		std::erase_if(state.units, [this](const auto& p) { return !std::binary_search(ids.begin(), ids.end(), p.first); });
 		for (const int id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
-			const SH::Input in{!u->beingBuilt && SwitchOn(*u) && u->GetTransporter() == nullptr, u->speed.SqLength() > 0.0001f, Attacking(*u)};
+			const SH::Input in{!u->beingBuilt && SwitchOn(*u) && u->GetTransporter() == nullptr, SH::Moves(u->speed.SqLength(), GAME_SPEED), Attacking(*u)};
 			switch (state.Step(id, in, f, wait)) {
 				case SH::Action::Hide: Hide(*u, cov); break;
 				case SH::Action::Show: Show(*u, cov); break;

@@ -48,6 +48,7 @@
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
 #include "Game/GameSetup.h"
 #include "Rendering/GL/glExtra.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Color.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
@@ -63,7 +64,7 @@ namespace KT1 {
 namespace {
 
 constexpr const char* NAME = "OrderLines";
-constexpr float GAME_SPEED = 30.0f;   // GAME_SPEED, steps a second (the Lua's sim time base)   // KT1 lint: allow frame-literal draw side, the Lua's Game.gameSpeed
+constexpr float STEPS_PER_S = ::GAME_SPEED;   // steps a second (the Lua's sim time base)
 
 namespace OG = Core::OrderGeom;
 using OG::LuaNumber;
@@ -450,7 +451,7 @@ private:
 		for (auto it = lastKey.begin(); it != lastKey.end(); ) { if (view.Alive(it->first)) ++it; else it = lastKey.erase(it); }
 		for (auto it = risen.begin(); it != risen.end(); ) { if (view.Alive(it->first)) ++it; else it = risen.erase(it); }
 
-		const LuaNumber now = (static_cast<LuaNumber>(ctx.facts.Step()) + ctx.facts.StepFraction()) / GAME_SPEED;   // the Lua's Now()
+		const LuaNumber now = (static_cast<LuaNumber>(ctx.facts.Step()) + ctx.facts.StepFraction()) / STEPS_PER_S;   // the Lua's Now()
 		int drawn = 0;
 		bool stateSet = false;
 		for (const int u : ctx.facts.Selected()) {

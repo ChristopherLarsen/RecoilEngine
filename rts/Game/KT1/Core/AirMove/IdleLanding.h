@@ -3,7 +3,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <limits>
+
+#include "Game/KT1/Core/Common/PerStep.h"
 
 namespace KT1::Core::AirMove {
 
@@ -19,6 +22,17 @@ inline constexpr bool AtIdlePoint(bool winged, bool emptyQueue, float distance, 
 inline constexpr bool HoldsStill(bool idle, bool toSpot, bool emptyQueue, bool ruleGoal)
 {
 	return idle && !toSpot && emptyQueue && !ruleGoal;
+}
+
+// MOV-PAR M-1: the speed (elmos a step) of a winged aircraft lowering onto its idle point `dist` away. It keeps a share of its last
+// speed (about 1.5 s to a near stop) and never covers more of the way than it loses, so it slows onto the point. DS-000210: onto
+// a chosen spot it keeps its speed until the braking brings it there, so it cannot stop short.
+inline constexpr float LandingSpeed(float lastSpeed, float topSpeed, float dist, bool toSpot, int stepsPerSecond)
+{
+	constexpr float KEEP = 0.95f;         // DESIGN: the share of the speed kept in a step of 30 a second
+	constexpr float LEAST_SHARE = 0.1f;   // DESIGN: of the top speed, never stuck at rest
+	const float keep = PerStep::Keep(KEEP, stepsPerSecond);
+	return std::min(toSpot ? std::max(lastSpeed, topSpeed * LEAST_SHARE) : lastSpeed * keep, dist * (1.0f - keep));
 }
 
 // A landing veto also applies to an approach already in progress. DS-000050: a transport hover hold never touches

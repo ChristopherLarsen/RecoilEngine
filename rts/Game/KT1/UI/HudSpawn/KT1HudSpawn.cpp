@@ -10,6 +10,7 @@
 // Lua:        none; the DrawScreen and MousePress call-ins only
 // Doors:      action kt1_spawnmenu toggles the menu; api hudSpawn.Open / hudSpawn.Close for the game menu
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/HudBuild/DevMode.h"
 #include "Game/KT1/Host/DrawView.h"
@@ -40,7 +41,7 @@ using Core::DevMode::SpawnFilter;
 constexpr char NAME[] = "HudSpawn";
 constexpr float ROW = 22.0f, WIDTH = 260.0f, LEFT = 40.0f, TOP_GAP = 90.0f, TEXT = 14.0f, PAD = 8.0f;   // DESIGN: popup layout, pixels
 constexpr size_t PAGE = 12;                                                                              // DESIGN: unit rows a page
-constexpr int TEST_START = 60, TEST_GIVE_WAIT = 100;                                                      // DESIGN: self-test frames: open, then most frames to wait for the unit
+constexpr float TEST_START_S = 2.0f, TEST_GIVE_WAIT_S = 10.0f / 3.0f;                                                      // DESIGN: self-test seconds: open, then the most to wait for the unit
 constexpr int LEFT_BUTTON = 1, RIGHT_BUTTON = 3;                                                         // DESIGN: the call-in's button numbers
 
 class HudSpawn final: public HudKit::Panel {
@@ -208,7 +209,7 @@ private:
 	void Fail(const char* why) { LOG("[HUDSPAWN] test failed: %s", why); step = 99; }
 	void Test() {   // self-test, mod option kt1_hudspawn_test=1: open, pick, place, find the unit, end
 		const int frame = M::Frame();
-		if (step == 0 && frame >= TEST_START) {
+		if (step == 0 && frame >= Core::Rate::Steps(TEST_START_S)) {
 			Show(true);
 			if (!M::Cheating() || names.empty()) return Fail("cheats off or no units");
 			Pick(FIRST_UNIT);
@@ -228,7 +229,7 @@ private:
 				LOG("[HUDSPAWN] spawn ended");
 				LOG("[HUDSPAWN] test ok");
 				step = 2;
-			} else if (frame - placed > TEST_GIVE_WAIT) Fail("unit did not appear");
+			} else if (frame - placed > Core::Rate::Steps(TEST_GIVE_WAIT_S)) Fail("unit did not appear");
 		}
 	}
 	void Pick(size_t i) {

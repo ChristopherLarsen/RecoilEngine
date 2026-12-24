@@ -5,6 +5,7 @@
 #include "SelectedUnitsHandler.h"
 #include "GameHelper.h"
 #include "GlobalUnsynced.h"
+#include "Game/KT1/Core/Common/Rate.h" // KT1 SIM-10HZ-PLAN: what was set at 30 steps a second
 #include "UI/CommandColors.h"
 #include "Rendering/LineDrawer.h"
 #include "Sim/Misc/QuadField.h"
@@ -30,7 +31,7 @@ CWaitCommandsAI waitCommandsAI;
 
 static const int maxNetDelay = 30;  // in seconds
 
-static const int updatePeriod = 3;  // in GAME_SPEED, 100 ms
+static constexpr int updatePeriod = KT1::Core::Rate::Of30(3, GAME_SPEED);  // in GAME_SPEED, 100 ms
 
 
 CR_BIND(CWaitCommandsAI, )

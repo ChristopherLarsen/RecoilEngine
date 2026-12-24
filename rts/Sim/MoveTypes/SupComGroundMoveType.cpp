@@ -1520,7 +1520,7 @@ static bool SupComMover(const CUnit* u, const CUnit* owner)
 	if (u->IsUnderWater() != owner->IsUnderWater())   // PARITY: faf-re CAiSteeringImpl.cpp:866-868, not between layers
 		return false;
 
-	return (u->speed.SqLength2D() >= 0.01f);
+	return KT1::Core::Move::Moves(u->speed.SqLength2D(), GAME_SPEED);
 }
 
 // Avoid an RTTI hierarchy walk only for the exact type. Other move types
@@ -1540,7 +1540,7 @@ static float3 TravelDirOf(const CUnit* u)
 {
 	const float3 facing = (u->frontdir * XZVector).SafeNormalize2D();
 
-	if (u->speed.SqLength2D() < 0.01f)
+	if (!KT1::Core::Move::Moves(u->speed.SqLength2D(), GAME_SPEED))
 		return facing;
 
 	const float3 vel = (u->speed * XZVector).SafeNormalize2D();
@@ -1580,7 +1580,7 @@ KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUni
 		f.waitingTransport = (c.GetID() == CMD_LOAD_ONTO);
 	}
 
-	f.moving = (u->moveType != nullptr && u->moveType->progressState == AMoveType::Active && u->speed.SqLength2D() >= 0.01f);
+	f.moving = (u->moveType != nullptr && u->moveType->progressState == AMoveType::Active && KT1::Core::Move::Moves(u->speed.SqLength2D(), GAME_SPEED));
 	f.x = u->pos.x;
 	f.z = u->pos.z;
 	f.dirX = u->frontdir.x;
@@ -1641,7 +1641,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	const float3 flatFront = (flatFrontDir * XZVector).SafeNormalize2D();
 	const float3 ownVel = (owner->speed * XZVector).SafeNormalize2D();
 	// recheck 03-019: the own line of travel (see TravelDirOf)
-	const float3 front = (owner->speed.SqLength2D() >= 0.01f && ownVel.dot(flatFront) < 0.7f)? ownVel: flatFront;
+	const float3 front = (KT1::Core::Move::Moves(owner->speed.SqLength2D(), GAME_SPEED) && ownVel.dot(flatFront) < 0.7f)? ownVel: flatFront;
 	const float3 right = float3(-front.z, 0.0f, front.x);
 
 	QuadFieldQuery qfQuery;
@@ -3705,7 +3705,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			const int now = BlockedSquares(owner->pos, &cx, &cz);
 			if (now > 0) {
 				float3 away(owner->pos.x - cx, 0.0f, owner->pos.z - cz);
-				away *= std::max(moveRequest.Length2D(), 0.1f) / std::max(away.Length2D(), 1e-3f);
+				away *= std::max(moveRequest.Length2D(), KT1::Core::Move::LeastEscape(GAME_SPEED)) / std::max(away.Length2D(), 1e-3f);
 				// PTH-004-E: the same square count can mean a deeper overlap with the opposite wall.
 				// Keep the ordinary step's depth and area limits while escaping a slope.
 				const float3 escape = owner->pos + away;

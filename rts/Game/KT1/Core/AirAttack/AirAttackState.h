@@ -180,6 +180,7 @@ constexpr float WINGED_ENGAGE_DISTANCE = 50.0f;
 // PARITY: faf-re CUnitAttackTargetTask.cpp:1263-1267, :1320, CUnitMotion.cpp:3450-3457, :4119-4123. A unit once handed over stays
 // so while it is the target; a point on the ground cannot move away, so one out of reach is a new order
 constexpr bool HandedOver(float distance, float runStart, bool circling, bool ground) { return distance <= runStart || (circling && !ground); }
+constexpr float RESUME_WINDOW_S = 1.0f;   // DESIGN (mov_air_pass RESUME_WINDOW): seconds
 // a drop of the attack order is given back for this unit still
 bool GivesBack(const Pass& p, int32_t f, int32_t window);
 
