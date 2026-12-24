@@ -1376,6 +1376,7 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 			if ((trg.unit->losStatus[owner->allyteam] & (LOS_INLOS | LOS_INRADAR)) == 0
 			    && !(trg.isUserTarget && body == trg.unit && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0)
 			    && !owner->commandAI->KT1FollowsLost(trg.unit)   // IN2: nor does an ordered attack, or its own on the way, end with the contact
+			    && !(body == trg.unit && SupComTargeting::GunTarget(this) == trg.unit->id)   // IN2: nor a gun's own hold, which SupComTargeting ends
 			    && !KT1::IntelCoverageApi::HoldsFalse(owner->allyteam, trg.unit, owner->moveDef != nullptr || owner->unitDef->canfly))   // IN2: nor a gun's hold on a false one
 				return false;
 			if (!trg.isUserTarget && body->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
