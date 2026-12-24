@@ -28,7 +28,7 @@ struct Climb {
 
 enum class Leg : int32_t { None, Launch, Boost, Ramp, Glide, End, Late };
 
-constexpr float CLIMB_CLEAR_MU = 0.5f;         // PARITY:faf-re Projectile.cpp UpdateTracking (docs/parity/ballistics.md BAL-ZIGZAG)
+constexpr float CLIMB_CLEAR_MU = 0.5f;         // PARITY:faf-re projectile/Projectile.cpp:1258-1316
 constexpr float CLIMB_END_SHARE = 0.25f;       // PARITY:faf TerminalTimeFactor
 constexpr float CLIMB_END_TURN = 0.6f;         // PARITY:faf: the last part turns 1 + this x weave times as fast
 constexpr float CLIMB_LATE_TURN[] = {40, 30, 20, 10};   // PARITY:faf degrees a second, once it should have hit; KT1 lint: allow frame-literal degrees
@@ -66,6 +66,19 @@ inline float GlideTurn(const Trig& trig, const V3& dir, const V3& to, float spee
 	}
 	steps = arc / std::max(LEAST, mean);
 	return 2 * off / std::max(LEAST, steps);
+}
+
+// PARITY:faf-re projectile/Projectile.cpp:1258-1316: a weaving shot steers at a point one second of its top speed ahead on the line to its aim,
+// moved by its offset, so the weave is as wide far out as near. That point is not under the ground or the water unless the line itself is.
+// Without a weave it steers straight at its aim. `floor(x, z)`: the surface there and the clearance
+template<class F> V3 ScriptWeave(const V3& at, const V3& aim, const V3& off, float zig, float ahead, F floor) {
+	const V3 to{aim.x - at.x, aim.y - at.y, aim.z - at.z};
+	const float away = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+	if (zig <= 0 || !(away > 0)) return aim;
+	const float k = ahead / away, s = std::min(away / zig, 1.0f), line = at.y + to.y * k;
+	V3 p{at.x + to.x * k + off.x * s, line + off.y * s, at.z + to.z * k + off.z * s};
+	p.y = std::max(p.y, std::min(line, floor(p.x, p.z)));
+	return p;
 }
 
 } // namespace KT1::Core::Projectiles

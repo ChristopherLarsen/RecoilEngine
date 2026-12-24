@@ -1261,7 +1261,7 @@ KT1_CASE("PRJ-CLIMB-DRAWN-OFF", "PARITY: defaultantiprojectile.lua:73-78: a flar
 	KT1_CHECK(f.leg == Leg::None && f.turn == 0.07f && f.unit == 7);
 }
 
-KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4): from both its launchers (5 and 9 map units a second) they come down on the ground near the point, and one that misses never climbs away") {
+KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (MaxZigZag 4): from both its launchers (5 and 9 map units a second) every one comes down within its blast of 3 of the point") {
 	uint32_t seed = 7;
 	for (const float launch : {5.0f, 9.0f}) {
 		int32_t down = 0;
@@ -1276,8 +1276,19 @@ KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (Ma
 			for (int32_t k = 0; k < 400; ++k) { seed = seed * 1664525u + 1013904223u; w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f); }
 			const Trip t = FlyScript(s, w, 150);
 			down += t.hit > 0;
-			KT1_CHECK(t.miss < 10 && t.top < 100);   // DESIGN: bounds against one that circles; the original names no figure
+			KT1_CHECK(t.miss < 3);
 		}
-		KT1_CHECK(down >= 95);   // the script's own end covers the rest: "so that we do not fly off indefinitely"
+		KT1_CHECK_EQ(down, 100);
 	}
+}
+
+KT1_CASE("PRJ-CLIMB-WEAVE-POINT", "PARITY: Projectile.cpp:1258-1316: the weave moves a point one second of top speed ahead, not the target; less within the weave of the target; the ground and the water lift it no higher than the line") {
+	const auto flat = [](float, float) { return 4.0f; };   // the surface at 0 and half a map unit
+	const V3 far = ScriptWeave({0, 400, 0}, {2400, 400, 0}, {0, 0, 32}, 32, 240, flat);
+	KT1_CHECK(Near(far.x, 240, 0.01f) && Near(far.y, 400, 0.01f) && Near(far.z, 32, 0.01f));
+	KT1_CHECK(Near(ScriptWeave({0, 400, 0}, {16, 400, 0}, {0, 0, 32}, 32, 240, flat).z, 16, 0.01f));
+	KT1_CHECK(Near(ScriptWeave({0, 10, 0}, {2400, 10, 0}, {0, -32, 0}, 32, 240, flat).y, 4, 0.01f));      // level above the surface: held at the clearance
+	KT1_CHECK(Near(ScriptWeave({0, 80, 0}, {80, 0, 0}, {0, -8, 0}, 32, 240, flat).y, 80 - 240 / std::sqrt(2.0f), 0.01f));   // a dive: no lower than its own line, and not lifted off it
+	const V3 none = ScriptWeave({0, 80, 0}, {80, 0, 0}, {0, 0, 0}, 0, 240, flat);
+	KT1_CHECK(none.x == 80 && none.y == 0);
 }
