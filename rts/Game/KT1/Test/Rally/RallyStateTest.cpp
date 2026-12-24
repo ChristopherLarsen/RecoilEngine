@@ -238,6 +238,11 @@ KT1_CASE("PICKUP-SAVE", "the loads and why a cargo left its load come back from 
 	s.jobs[3].seq.push_back({});
 	s.jobOf[4] = 3;
 	s.dropped[5] = "stranded";
+	auto& waits = s.ferryRiders[6];
+	waits.factory = 9;
+	waits.called = waits.hasGoal = true;
+	waits.gx = 70;
+	waits.rest = {{15, -1, true, 1, 2, 3}, {25, 12, false}};
 	KT1_CHECK(Same(s));
 }
 

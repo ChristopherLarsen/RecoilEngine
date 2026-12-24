@@ -13,10 +13,11 @@
 #include <vector>
 
 #include "Game/KT1/Core/Pickup/FactoryFerry.h"
+#include "Game/KT1/Core/Pickup/FerryRider.h"
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board; 6: ferryRiders)
 
 // The two boarding phases keep the original travel plan in the saved way field.
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
@@ -94,15 +95,18 @@ struct State {
 	std::map<int32_t, std::string> dropped;   // cargo -> why it last left a load
 	std::map<int32_t, FactoryFerry> factoryFerry;               // Q-PORT11D-A: by transport
 	std::map<int32_t, std::vector<int32_t>> factoryRiders;      // Q-PORT11D-A: factory -> the units it made, waiting for a ferry
+	FerryRiders ferryRiders;              // by unit: it waits by its factory for the ferry, or rides it
 	// 13-029: a gift or loss breaks the old factory's claim on the unit, in any of the three roles.
 	void LeaveFactoryFerry(int32_t unit) {
 		std::erase_if(factoryFerry, [unit](const auto& entry) {
 			return entry.first == unit || entry.second.factory == unit;
 		});
 		factoryRiders.erase(unit);
+		ferryRiders.erase(unit);
 		for (auto& [factory, riders] : factoryRiders) std::erase(riders, unit);
 	}
-	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders); }
+	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders, ferryRiders); }
+	template<class A> void WalkV5(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders); }
 };
 
 // D1: the pickup point for a transport at (tx, tz) and the cargo's places; its second: the cargo's way.

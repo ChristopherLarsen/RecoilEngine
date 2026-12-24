@@ -305,6 +305,7 @@ bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 }
 
 void Rally::DriveFrame(int32_t f) {
+	const SendingOff own;
 	std::vector<int32_t> ids;
 	for (const auto& [id, p] : state.driven) ids.push_back(id);
 	for (const int32_t id : ids) {

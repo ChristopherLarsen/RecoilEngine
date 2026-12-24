@@ -16,6 +16,12 @@
 
 namespace KT1 {
 
+// while it lives, the orders given are Rally's own, to a unit it sends off (PickupApi::ExitOrders)
+struct SendingOff {
+	SendingOff();
+	~SendingOff();
+};
+
 class Rally : public Rule {
 public:
 	using Kept = Core::Rally::KeptOrder;
@@ -41,6 +47,7 @@ public:
 	void MovePoint(int32_t fac, int32_t i, float x, float y, float z);   // audit-waypoint-editing W2: a dragged rally node
 	void RemovePoint(int32_t fac, int32_t i);                             // W3: a rally node dropped off the map
 	void FromFactory(int32_t unit, int32_t fac);
+	void GiveKept(CUnit& u, const std::vector<Kept>& orders);
 	void Frame(int32_t f);
 	void Destroyed(int32_t unit);
 	void Given(int32_t unit);
