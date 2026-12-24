@@ -5,15 +5,26 @@
 #include <cmath>
 
 // rr-straight-path (card MO2): a ground unit steers at the farthest point of its path that it can reach in a straight line
-// PARITY: faf-re CAiPathNavigator.cpp:1496-1600 (the farthest point first, back to the nearest), 1839-1852 (chosen again at half
+// PARITY: faf-re CAiPathNavigator.cpp:1496-1600 (the farthest point first, back to the nearest), 1637-1644 (points left behind), 1839-1852 (chosen again at half
 // the way to it), 1651-1690 (the first stretch of the line looked at again each 7th tick)
 namespace KT1::Core::Move {
 
 inline constexpr float AHEAD_AGAIN = 0.5f;          // PARITY: CAiPathNavigator.cpp:1851
 inline constexpr float AHEAD_PROBE = 4.0f;          // PARITY: CAiPathNavigator.cpp:1663-1669
 // DESIGN: the original looks at 10 path nodes, far apart on open ground (its clusters). Ours are 2 squares apart all the way, so
-// they are thinned: each one tried lies at three quarters of the way, along the path, to the one before it
+// they are thinned: each one tried lies at three quarters of the way, along the path, to the one before it. Between the first one in
+// reach and the last one out of it the range is halved until the two are neighbours: the farthest in reach, as the original's
 inline constexpr float AHEAD_THIN = 0.75f;
+
+// the point the way ahead starts from: a point is left behind once the next one is no farther off and in reach
+// PARITY: faf-re CAiPathNavigator.cpp:1637-1644
+template<class Distance, class Reach>
+inline int LeaveBehind(int first, int count, Distance distance, Reach reach)
+{
+	while (first >= 0 && first + 1 < count && distance(first + 1) <= distance(first) && reach(first + 1))
+		first++;
+	return first;
+}
 
 // the last of the points from first to count - 1 that reach(i) allows, or -1; length(i): the way from point i to point i + 1
 template<class Length, class Reach>
@@ -28,10 +39,17 @@ inline int FarthestAhead(int first, int count, Length length, Reach reach)
 		way += length(i);
 
 	float next = way;
+	int shut = count;   // the nearest point tried that is out of reach
 	for (int i = count - 1; i >= first; i--) {
 		if (way <= next || i == first) {
-			if (reach(i))
+			if (reach(i)) {
+				while (shut < count && shut - i > 1) {
+					const int mid = i + (shut - i) / 2;
+					(reach(mid)? i: shut) = mid;
+				}
 				return i;
+			}
+			shut = i;
 			next = way * AHEAD_THIN;
 		}
 		if (i > first)

@@ -1834,10 +1834,16 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 	if (i0 < 0)
 		return cwp;
 
-	const int k = KT1::Core::Move::FarthestAhead(i0 + 1, count,
+	// the engine's waypoint may lie behind the unit already: it never turns back to it
+	const int from = KT1::Core::Move::LeaveBehind(i0, count,
+		[&](int i) { return smoothPts[i].distance2D(opos); },
+		[&](int i) { return reach(smoothPts[i]); });
+	int k = KT1::Core::Move::FarthestAhead(from + 1, count,
 		[&](int i) { return smoothPts[i].distance2D(smoothPts[i + 1]); },
 		[&](int i) { return reach(smoothPts[i]); });
 
+	if (k < 0 && from > i0)
+		k = from;
 	if (k < 0)
 		return cwp;
 
