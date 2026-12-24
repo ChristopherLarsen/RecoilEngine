@@ -255,6 +255,8 @@ struct ReachableFillBuffers {
 	std::vector<std::uint32_t> seenGen;
 	std::vector<std::uint32_t> memoGen;
 	std::vector<std::uint8_t> memoVal;
+	std::vector<std::uint32_t> groundGen;             // as memoGen, for the ground of one square
+	std::vector<std::uint8_t> groundVal;
 	std::vector<int> queue;
 	std::vector<std::pair<std::int64_t, int>> heap;   // best-first: (squared distance to the goal, square index), a min-heap
 	std::uint32_t gen = 0;
@@ -264,6 +266,8 @@ struct ReachableFillBuffers {
 			seenGen.assign(size, 0);
 			memoGen.assign(size, 0);
 			memoVal.assign(size, 0);
+			groundGen.assign(size, 0);
+			groundVal.assign(size, 0);
 			gen = 1;
 		}
 		queue.clear();
@@ -412,6 +416,15 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 	ReachableFillBuffers& fb = reachableFill;
 	const std::uint32_t gen = fb.Next(size_t(W) * H);
 
+	// whether the move class can go on this square's ground, computed once a call: footprints next to each other share most squares
+	const auto passable = [&](int x, int z) {
+		const size_t i = size_t(z) * W + x;
+		if (fb.groundGen[i] != gen) {
+			fb.groundGen[i] = gen;
+			fb.groundVal[i] = std::uint8_t(!(CMoveMath::GetPosSpeedMod(md, x, z) <= 0.0f));
+		}
+		return fb.groundVal[i] != 0;
+	};
 	// a square the unit can stand on: every square of its footprint passable, no structure there
 	const auto standableUncached = [&](int sx, int sz) {
 		if (oriented && (!grid.x.Fits(sx, W, SQUARE_SIZE) || !grid.z.Fits(sz, H, SQUARE_SIZE)))
@@ -425,7 +438,7 @@ static bool FillReach(const CUnit& u, float gx, float gz, int maxSquares, UnitRe
 			for (int x = x0; x < x0 + fx; x++) {
 				if (x < 0 || z < 0 || x >= W || z >= H)
 					return false;
-				if (CMoveMath::GetPosSpeedMod(md, x, z) <= 0.0f)
+				if (!passable(x, z))
 					return false;
 			}
 		}
