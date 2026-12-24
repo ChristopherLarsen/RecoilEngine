@@ -1896,7 +1896,10 @@ void CCommandAI::DependentDied(CObject* o)
 void CCommandAI::FinishCommand()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	assert(!commandQue.empty());
+	// KT1 hook: something reached from inside an order's own step may have removed that order (L21777: a load's attach);
+	// there is then nothing left to finish
+	if (commandQue.empty())
+		return;
 
 	const Command cmd = commandQue.front(); // copy is needed here
 

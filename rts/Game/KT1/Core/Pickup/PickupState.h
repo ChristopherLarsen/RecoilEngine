@@ -33,6 +33,13 @@ struct Kind {   // a transport def's, elmos
 // The transport's own load gate asks the same as the hand-over: a rider that was handed over is lifted from where it waits,
 // however far inside `board` that is. Asked by the reach alone, a load whose front rider waited further out never started.
 constexpr bool MayLift(float distance, float reach, bool handedOver) { return handedOver || reach <= 0 || distance <= reach; }
+// R5: a unit under a job that gets another task leaves the load. One already aboard has left nothing: the Stop that AttachUnit
+// gives a working builder comes before UnitLoaded ends its job, and dropping it there removed the transport's own load order
+// while the engine was still carrying it out (L21777: CCommandAI::FinishCommand on an empty queue)
+constexpr bool LeavesLoad(bool aboard, bool internal, bool keeps, bool shift, bool stopOrRemove) {
+	return !aboard && !internal && !keeps && (!shift || stopOrRemove);
+}
+
 struct Member {
 	int32_t unit = 0, way = NONE, bestAt = 0;
 	bool creep = false, moving = false;   // moving: our move order to (mx, mz)

@@ -180,9 +180,9 @@ int32_t Landing(const BlastContext& cx, int32_t u, float (&out)[3], BlastWorld& 
 	return cx.params.landingBoundSteps;
 }
 
-bool Falls(const BlastContext& cx, int32_t u, BlastWorld& world) {   // the checks both fall starts share
+bool Falls(const BlastContext& cx, int32_t u, bool killed, BlastWorld& world) {   // the checks both fall starts share
 	float hp = 0, mx = 0;
-	if (!world.Health(u, hp, mx) || hp > 0) return false;
+	if (!world.Health(u, hp, mx) || (hp > 0 && !killed)) return false;
 	if (world.BeingBuilt(u) || world.Transported(u)) return false;
 	// PARITY: unit/core/Unit.cpp:16295-16301, unit/CUnitMotion.cpp:1634-1680: a kill lets go of an aircraft on a pad first, and it is in the air
 	// however low the pad is: it falls and blasts where it lands
@@ -193,7 +193,7 @@ bool Falls(const BlastContext& cx, int32_t u, BlastWorld& world) {   // the chec
 
 void AirFall(BlastState& s, const BlastContext& cx, const UnitDamage& d, int32_t step, BlastWorld& world) {
 	const int32_t u = d.unit;
-	if (!Falls(cx, u, world)) return;
+	if (!Falls(cx, u, d.killed, world)) return;
 	world.CargoFall(u, d.team, d.attacker, d.attackerTeam);                          // ORD-014 R2: before the crash drops the cargo
 	if (!world.StartCrash(u)) return;                                                // MOV-014 R1; not taken: it dies here (R5)
 	const DenseIndex::Slot slot = Enter(s, u);
@@ -407,7 +407,7 @@ void BlastUnitDamaged(BlastState& s, const BlastContext& cx, const UnitDamage& d
 	if (e == nullptr) return;
 	if (e->air && !d.paralyzer && CrashingSince(s, d.unit) == NONE) { AirFall(s, cx, d, step, world); return; }
 	if (!(e->present && e->crash) || d.paralyzer || CrashingSince(s, d.unit) != NONE || !e->fall) return;
-	if (!Falls(cx, d.unit, world)) return;
+	if (!Falls(cx, d.unit, d.killed, world)) return;
 	world.CargoFall(d.unit, d.team, d.attacker, d.attackerTeam);                     // ORD-014 R2
 	world.StartCrash(d.unit);                                                        // MOV-014 R1
 	const DenseIndex::Slot slot = Enter(s, d.unit);

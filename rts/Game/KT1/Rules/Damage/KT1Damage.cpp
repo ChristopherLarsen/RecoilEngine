@@ -139,6 +139,18 @@ public:
 	float ShipDeathToWreck() const override { return config.ship_death_to_wreck_s; }
 	float FirstHitAmountOf(int32_t wd, float d) const override { return FirstHitAmount(defs, params, wd, d); }
 	bool SplitShotDown(int32_t projectile, const float (&pos)[3]) override { return ClusterKilled(state, defs, projectile, pos, gs->frameNum, world); }
+	// the hit's way without a hit (DamageApi.h KillInAir); the fall leaves it at no health, as a killing hit does
+	bool FallKilled(int32_t unit) override {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->isDead || u->unitDef == nullptr) return false;
+		if (u->IsCrashing()) return true;                                              // dead already: Unit::Kill does nothing twice
+		UnitDamage d;
+		d.unit = u->id; d.unitDef = u->unitDef->id; d.team = u->team; d.killed = true;
+		Damaged(d);
+		if (!u->IsCrashing()) return false;
+		u->health = std::min(u->health, 0.0f);   // KT1 lint: allow direct-write the caller is in SimContext::Write
+		return true;
+	}
 	void SplitShotStopped(int32_t projectile, const float (&pos)[3]) override { FragmentImpact(state, defs, params, projectile, pos, world); }
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);

@@ -536,6 +536,28 @@ KT1_CASE("BLAST-AIR-PAD", "an aircraft killed on a pad is let go of and falls: n
 	}
 }
 
+KT1_CASE("BLAST-AIR-SELFD", "a self-destruct is a kill: an aircraft in flight or on a pad falls and blasts where it lands, whatever its health; one on the ground does not fall (lua/selfdestruct.lua:13-20; unit/core/Unit.cpp:16295-16301)") {
+	for (const bool pad : {false, true}) {
+		Fixture f(30);
+		f.Add(1, PLANE, 0, 0, pad ? 0.5f : 100.0f); f.world.units[1].air = AirState::Flying;
+		f.Add(2, TANK, 1, 4);
+		if (pad) f.world.pads = {1};
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false, true}, 10, f.world);
+		KT1_CHECK(f.world.units[1].hp > 0 && f.world.pads.empty());
+		KT1_CHECK(f.state.falling.Contains(1));
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK(f.world.adds.empty() && f.state.beats.empty());
+		f.world.units[1].pos[1] = 0;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, true}, 25, f.world);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+		KT1_CHECK(f.state.lastBlast.kind == BlastKind::FallImpact);
+	}
+	Fixture f(30);
+	f.Add(1, PLANE, 0, 0, 0); f.world.units[1].air = AirState::Landed;
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false, true}, 10, f.world);
+	KT1_CHECK(f.state.falling.Empty());
+}
+
 KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant killed inside a bubble strikes it where its fall goes out through the surface, with no bounce, and its blast loses the share; one whose fall ends inside does not strike") {
 	for (const bool out : {false, true}) {
 		Fixture f(30);
