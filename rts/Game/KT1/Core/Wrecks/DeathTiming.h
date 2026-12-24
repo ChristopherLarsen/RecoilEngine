@@ -78,7 +78,11 @@ inline float LandSeconds(float delay, float animS) {
 // then after 0.3 s comes its blast, and only then its wreck (Unit.lua:2008, :2047). A smaller one's wreck comes as its animation ends.
 constexpr float BUILDING_BLAST_SCALE = 1.0f;   // PARITY: StructureUnit.lua:580, the mean of SizeX and SizeZ
 constexpr float BUILDING_BLAST_S = 0.4f;       // PARITY: the 0.3 s of :584, after the first look that finds the animation over (up to 0.1 s)
-inline bool BlastsAfterAnim(bool immobile, float scale) { return immobile && scale >= BUILDING_BLAST_SCALE; }
+// boxX, boxZ: the unit's own size (its hit box, elmos), as the blast itself is timed (Core/FxEvents/FxLogicUnits.cpp), not its footprint:
+// a building on one cell is always narrower than it
+inline bool BlastsAfterAnim(bool immobile, float boxX, float boxZ) {
+	return immobile && (boxX + boxZ) * 0.5f / ELMOS_PER_MU >= BUILDING_BLAST_SCALE;
+}
 inline float BuildingSeconds(float animS, bool blastsAfter) { return (blastsAfter && animS > 0) ? animS + BUILDING_BLAST_S : animS; }
 // PARITY: Unit.lua SeabedWatcher ends a ship's death animation as soon as the hull touches the sea floor. We have no clips, so
 // the unit names when its original touches: `start` seconds plus `perMu` for each map unit of depth (a line through the clip's
