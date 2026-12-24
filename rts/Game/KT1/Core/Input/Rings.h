@@ -43,7 +43,11 @@ inline bool BuildRing(const HudKit::Def& d) {
 // can start. side: the builder's side as its real reach counts it, elmos (Core::Reach BodySide, UnitDef kt1ReachSide).
 // An engineering station's is the reach its def names, measured from its centre; one that works through drones names the range
 // of its help (PARITY:UI2b XEB0104_unit.bp:6 and XEB0204_unit.bp:6, StagingPlatformScanRadius, shown by rangeoverlayparams.lua:129).
+// ring_misc, map units: a unit that builds nothing by itself, or whose blueprint names the radius, shows that one. PARITY:UI2b air
+// pads and carriers AI.StagingPlatformScanRadius 300 (UEB5202_unit.bp:9), used if above 0, else the guard radius (faf-re, read by
+// Windows: misc/RangeExtractor.cpp:182-185, 241-249); their OVERLAYMISC puts them in this profile (rangeoverlayparams.lua:129).
 inline float BuildRingRadius(const HudKit::Def& d, float buildDistance, float side) {
+	if (const float given = d.Number("ring_misc").value_or(0.0f); given > 0.0f) return given * HudKit::ELMOS_PER_MU;
 	if (d.builder && d.Structure())
 		return std::max(0.0f, d.Number("spc_station_reach").value_or(d.Number("spc_assist_range").value_or(0.0f))) * HudKit::ELMOS_PER_MU;
 	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + side + Reach::SQUARE : 0.0f;
@@ -137,6 +141,7 @@ struct CombinedReach {
 	RangeWeapon every;                    // of all its weapons, with a category or not, switched off or not: the largest range and the smallest inner radius
 	float build = 0;                      // elmos; the unit's build range stands for its weapons
 	bool profile = false;                 // one of the four asks it though no weapon of it has the category
+	bool filled = false;                  // a dummy or a death weapon: no reach, but its inner radius of 0 leaves no hole
 	void Add(float maxElmos, float minMapUnits) {
 		if (maxElmos <= 0.0f) return;
 		RangeWeapon w;
@@ -155,6 +160,9 @@ inline RangeWeapon CombinedRing(const Filters& f, const std::vector<RangeWeapon>
 	if (!asked) return out;
 	if (reach.build > 0.0f) out.SetRadii(reach.build, 0.0f);
 	else out = reach.every;
+	// INFERENCE (Windows, from faf-re UserUnit.cpp:2859-2870, Unit.cpp:13272-13280, RUnitBlueprint.cpp:953): the original reads such a
+	// weapon past the end of the synced list, 0 and 0 on a one-weapon launcher (UEB2108); decided: always no hole, no reach.
+	if (reach.filled) out.least = 0.0f;
 	return out;
 }
 
