@@ -1415,6 +1415,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 
 bool CWeapon::CanTargetLayer(const CUnit* unit) const
 {
+	// KT1 hook: shooter-layer cap, as TestTarget: a unit that takes aircraft only while down, in flight has no weapon for one
+	if (owner->unitDef->kt1AirOnlyWhenDown && !KT1::Core::SubDive::ShooterLayerTakesAir(true, owner->category, unit->category, CCategoryHandler::Instance()->GetCategory("air")))
+		return false;
 	return KT1::Core::SubDive::LayerAllows(unit->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
 		TargetUnderWater(unit->pos, SWeaponTarget(unit)));
 }

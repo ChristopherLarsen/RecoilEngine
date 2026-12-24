@@ -360,7 +360,7 @@ void CAirCAI::ExecuteFight(Command& c)
 		// KT1 hook: RR-9 a patrol looks round the aircraft itself, as far as its own scan radius (the original GuardScanRadius)
 		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), ownerDef->id) : 0.0f;
 
-		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit()) {
+		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit() && !ownerDef->kt1AirOnlyWhenDown) {   // KT1 hook: no aircraft from flight
 			const float3 ofs = owner->speed * 10.0f;
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
