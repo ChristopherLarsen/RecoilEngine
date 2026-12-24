@@ -27,7 +27,7 @@ public:
 	bool PlayerMessage(const std::string& msg, int player) override;
 	void PushLua(lua_State* L) override;
 	uint32_t MinLoadVersion() const override { return Core::Commander::SAVE_VERSION; }   // the state alone
-	uint32_t SaveVersion() const override { return Core::Commander::RULE_SAVE_VERSION; }   // the state, controlFrame, then the shooters
+	uint32_t SaveVersion() const override { return Core::Commander::RULE_SAVE_VERSION; }   // the state, controlFrame, the shooters, the drains
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Commander* Find();   // the running rule, else nullptr
@@ -64,6 +64,11 @@ public:
 
 	Core::Commander::State state;
 	Core::Commander::Shooters shooters;   // who fired the special shots in the air
+	Core::Commander::Drains drains;       // landed shells whose energy is not yet paid
+	uint32_t consumer = 0;                // of the economy, for them
+	void PayDrains();                     // each step: asks what is owed
+	void Paid(const Core::Commander::Drain& d);
+	static void Granted(void* self, const SimContext&, int unit, uint32_t tag, float share);
 	// Match clock epoch (plan item 5): the frame every start commander became controllable; NONE while one still arrives.
 	// Published as game param mch_control_frame (-1 while pending); the HUD clock counts from it.
 	int32_t controlFrame = Core::Commander::NONE;

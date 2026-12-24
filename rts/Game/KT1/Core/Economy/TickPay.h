@@ -47,6 +47,10 @@ inline float PayAsk(float& rest, float tick, float pending, float step) {
 	return left <= step * PAY_NEAR ? std::max(left, 0.0f) : step;
 }
 
+// the oldest ask still unanswered, for an owner that keeps only the sum: a settle answers each step's ask on its own, in the order
+// asked, and every ask of a tick but its last is `step`
+inline float PayWant(float pending, float step) { return pending <= step * PAY_NEAR ? pending : step; }
+
 // the economy's answer to `want`; true: the tick is paid in full
 inline bool PayGrant(float& rest, float tick, float& pending, float want, float share) {
 	pending -= want;

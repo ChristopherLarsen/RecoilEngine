@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Abilities/PodPay.h"
 #include "Game/KT1/Core/Abilities/TeleportPay.h"
 #include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -300,8 +303,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 12");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 12");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 13");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 13");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
@@ -504,6 +507,34 @@ KT1_CASE("ABIL-TELEPORT-PAY", "a teleport is paid in int(time x 10) ticks: one s
 			}
 			KT1_CHECK_EQ(TeleportSettles(seconds, fps, 0, paid, progress), -1);
 			KT1_CHECK_EQ(paid, 0.0f);
+		}
+	}
+}
+
+KT1_CASE("ABIL-POD-PAY", "a pod is rebuilt in int(seconds x 10) ticks of the time set when it starts: 200 / 10 s 200, 200 / 42 s 47, 10 s 100; 13 settles a tick at 75 %") {
+	struct Row { float seconds; int32_t ticks; };
+	for (const Row row : {Row{200.0f / 10.0f, 200}, Row{200.0f / 42.0f, 47}, Row{10.0f, 100}}) {
+		for (const int32_t fps : {30, 10}) {
+			for (const auto& [share, settles] : {std::pair{1.0f, row.ticks}, std::pair{0.75f, row.ticks * 13}, std::pair{0.5f, row.ticks * 25}}) {
+				Job j;
+				PodStart(j, row.seconds);
+				PodStart(j, 1.0f);                        // a later rate changes nothing
+				float drawn = 0;
+				int32_t n = 0;
+				std::optional<int> job = 0;
+				while (!DeliverDrone(job, j.progress, [] { return true; }) && n < 100000) {   // a settle: a tenth of a second of asks
+					float asked[3] = {};
+					for (int k = 0; k < fps / 10; ++k) asked[k] = PodAsk(j, static_cast<float>(fps));
+					for (const float dp : asked)
+						if (dp > LEAST) { drawn += dp * share; PodGrant(j, dp, share); }
+					++n;
+				}
+				KT1_CHECK(j.time == row.seconds && n == settles && j.progress == 1.0f && drawn > 0.999f && drawn < 1.001f);
+			}
+			Job dry;
+			PodStart(dry, row.seconds);
+			for (int32_t n = 0; n < 1000; ++n) PodGrant(dry, PodAsk(dry, static_cast<float>(fps)), 0);
+			KT1_CHECK(dry.progress == 0);
 		}
 	}
 }

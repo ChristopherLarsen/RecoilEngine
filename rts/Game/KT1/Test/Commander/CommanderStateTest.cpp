@@ -1,5 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Core tests: command units, as the unit_cmd gadgets have it.
+#include <utility>
+
 #include "Game/KT1/Core/Commander/CommanderState.h"
 
 #include <map>
@@ -107,6 +109,55 @@ KT1_CASE("COMMANDER-ONCE", "a shell is released once") {
 	s.ForgetTarget(99);
 	KT1_CHECK(s.shells[9].ground && s.shells[9].target == CO::NONE);
 	KT1_CHECK_EQ(s.Release(9), 1);
+	KT1_CHECK_EQ(s.inFlight[1], 0);
+}
+KT1_CASE("COMMANDER-DRAIN", "a shell's energy is one 0.1 s tick at 30 steps and at 10: 1 settle at full supply, 13 at 75 %, 25 at 50 %, and all of it drawn") {
+	for (const int32_t fps : {30, 10}) {
+		for (const auto& [share, settles] : {std::pair{1.0f, 1}, std::pair{0.75f, 13}, std::pair{0.5f, 25}}) {
+			CO::Drain d{7, 1, 6000};
+			float drawn = 0;
+			int32_t n = 0;
+			bool paid = false;
+			while (!paid && n < 1000) {   // a settle: a tenth of a second of asks, each answered on its own
+				int asks = 0;
+				for (int k = 0; k < fps / 10; ++k) {
+					const float want = CO::Drains::Ask(d, static_cast<float>(fps));
+					if (want > 0) { drawn += want * share; ++asks; }
+				}
+				for (int k = 0; k < asks; ++k) paid = CO::Drains::Grant(d, share, static_cast<float>(fps)) || paid;
+				++n;
+			}
+			KT1_CHECK(paid && n == settles && drawn > 5999 && drawn < 6001);
+		}
+		CO::Drain dry{7, 1, 6000};
+		for (int32_t n = 0; n < 1000; ++n) { CO::Drains::Ask(dry, static_cast<float>(fps)); KT1_CHECK(!CO::Drains::Grant(dry, 0, static_cast<float>(fps))); }
+		KT1_CHECK(!CO::Drains::Grant(dry, 1, static_cast<float>(fps)));   // nothing asked: nothing counts
+	}
+}
+KT1_CASE("COMMANDER-DRAIN-LOST", "a killed payer pays until it is gone, one with no record always pays, and a target that died is not killed") {
+	CO::Drains owed;
+	owed.Add({7, 1, 500, 0, 0, 12});
+	owed.Add({CO::NONE, 1, 500});
+	KT1_CHECK(owed.Waits(7) && !owed.Waits(8));
+	owed.Lost(7, 100);
+	owed.Lost(7, 400);                                   // the earlier step stays
+	KT1_CHECK(!CO::Drains::Ended(owed.open[1], 99) && CO::Drains::Ended(owed.open[1], 100));
+	KT1_CHECK(!CO::Drains::Ended(owed.open[2], 100000));
+	owed.ForgetTarget(13);
+	KT1_CHECK(owed.open[1].target == 12);
+	owed.ForgetTarget(12);
+	KT1_CHECK(owed.open[1].target == CO::NONE);
+}
+KT1_CASE("COMMANDER-SPLIT-UNPAID", "a second shell that lands before the first is paid still shares the store") {
+	CO::State s;
+	KT1_CHECK(s.Begin(7, 1, CO::NONE) && s.Begin(9, 1, CO::NONE));
+	KT1_CHECK_EQ(s.Claim(7), 2);
+	KT1_CHECK_EQ(s.Claim(7), 0);
+	KT1_CHECK_EQ(s.Claim(9), 2);
+	KT1_CHECK_EQ(s.Release(7), 0);         // the landed shell going away changes nothing
+	KT1_CHECK_EQ(s.inFlight[1], 2);
+	s.Uncount(1);
+	s.Uncount(1);
 	KT1_CHECK_EQ(s.inFlight[1], 0);
 }
 KT1_CASE("COMMANDER-WRAP", "heading differences wrap") {
@@ -282,24 +333,28 @@ KT1_CASE("COMMANDER-SAVE-CUT", "the match clock's start frame and the shooters c
 	fired.Fired(70, 7);
 	fired.Fired(71, 8);
 	fired.Lost(8, 900);
+	CO::Drains owed, paid;
+	owed.Add({7, 1, 500, 500, 250, 12, 3});
 	Registry::Writer w, old, clock;
 	Registry::WalkOut out(w), outOld(old), outClock(clock);
 	out(s);
 	out(control);
 	out(fired);
+	out(owed);
 	outOld(s);
 	outClock(s);
 	outClock(control);
-	const auto load = [&back](const std::string& bytes, uint32_t version, CO::State& t, int32_t& frame) {
+	const auto load = [&back, &paid](const std::string& bytes, uint32_t version, CO::State& t, int32_t& frame) {
 		Registry::Reader r(bytes);
 		Registry::WalkIn in(r);
-		return CO::ReadSaved(in, version, t, frame, back) && r.AtEnd();
+		return CO::ReadSaved(in, version, t, frame, back, paid) && r.AtEnd();
 	};
 	const std::string full = w.Bytes();
 	CO::State t;
 	int32_t frame = 0;
 	KT1_CHECK(load(full, CO::RULE_SAVE_VERSION, t, frame));
 	KT1_CHECK(frame == 153 && t.units.size() == 1 && t.units[7].atStart && t.lastShot[7] == 40);
+	KT1_CHECK(paid.next == 2 && paid.open[1].unit == 7 && paid.open[1].pending == 250 && paid.open[1].target == 12);
 	KT1_CHECK(back.shots.size() == 2 && back.shots[70].unit == 7 && back.shots[70].gone == CO::NONE && back.Counts(71, 899) && !back.Counts(71, 900));
 	for (size_t cut = 0; cut < full.size(); ++cut) {
 		CO::State u;

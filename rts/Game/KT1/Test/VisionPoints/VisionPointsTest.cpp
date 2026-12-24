@@ -2,6 +2,7 @@
 // KT1 VisionPoints core cases (port leaves 12-060, 12-061): lifetime, forever, removal and the saved state.
 
 #include <string>
+#include <utility>
 
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -110,7 +111,7 @@ KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut
 	a.Add(5, 0, 2.0f, 30); a.Add(9, 0, 0.0f, 30);
 	Viewer& v = a.viewers[40];
 	v.Order(12.5f, 30);
-	v.Paid(70, {1, 15, 300});
+	v.Complete(70, {15, 300});
 	v.Order(99, 98);
 	v.paid = 3; v.point = 9; v.px = 12.5f; v.pz = 30; v.drawn = true; v.retryAt = 77;
 	KT1::Core::Registry::Writer w; a.Save(w);
@@ -134,8 +135,8 @@ KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut
 // PARITY:IN8a, lua.nx2 lua/RemoteViewing.lua:76-201 and lua/sim/Unit.lua:491-548. 30 steps: a charge of 1 s; 15: a look at
 // the paid share each 0.5 s; 300: 10 s to come back (units.nx2 XAB3301_unit.bp:105).
 namespace {
-constexpr Times RV{30, 15, 300};
-void Pay(Viewer& v, int32_t f) { for (int i = 0; i < RV.charge; ++i) v.Paid(f + i, RV); }
+constexpr Times RV{15, 300};
+void Pay(Viewer& v, int32_t f) { v.Complete(f, RV); }
 } // namespace
 
 KT1_CASE("VPT-RV-IDLE", "a finished viewer that was told nothing asks for nothing and shows nothing") {
@@ -147,14 +148,58 @@ KT1_CASE("VPT-RV-IDLE", "a finished viewer that was told nothing asks for nothin
 KT1_CASE("VPT-RV-CHARGE", "every place costs a whole charge; during a charge an order only changes the place") {
 	Viewer v;
 	v.Order(10, 20);
-	for (int i = 0; i < 29; ++i) KT1_CHECK(!v.Paid(i, RV));
+	v.Price(30);
+	for (int i = 0; i < 29; ++i) { v.Ask(30); KT1_CHECK(v.Grant(i, 1, 30, RV) && v.charging); }
+	const int32_t paid = v.paid;
 	v.Order(30, 40);
-	KT1_CHECK(!v.show && v.Paid(29, RV));
+	v.Price(99);                                      // the price of the start stands
+	KT1_CHECK(!v.show && v.paid == paid && v.cost == 30);
+	v.Ask(30);
+	KT1_CHECK(v.Grant(29, 1, 30, RV) && !v.Grant(30, 1, 30, RV));   // the charge is paid: nothing more waits
 	KT1_CHECK(v.show && v.drain && v.vx == 30 && v.vz == 40 && !v.charging);
 	v.Order(50, 60);                                  // the second place: the first stays in view until it is paid
 	KT1_CHECK(v.charging && v.paid == 0 && v.show && v.vx == 30);
 	Pay(v, 100);
 	KT1_CHECK(v.show && v.vx == 50 && v.vz == 60);
+}
+
+KT1_CASE("VPT-RV-CHARGE-TICKS", "the charge is 10 ticks of cost / 10 at 30 steps and at 10: a second at full supply, 13 settles a tick at 75 %, 25 at 50 %, never at none, and all of it drawn") {
+	for (const int32_t fps : {30, 10}) {
+		// full supply: one tick each tenth of a second
+		for (const auto& [share, settles] : {std::pair{1.0f, 10}, std::pair{0.75f, 130}, std::pair{0.5f, 250}}) {
+			Viewer v;
+			v.Order(1, 2);
+			v.Price(40);
+			float drawn = 0;
+			int32_t n = 0;
+			while (v.charging && n < 1000) {   // a settle: a tenth of a second of asks, each answered on its own
+				int asks = 0;
+				for (int k = 0; k < fps / 10; ++k) {
+					const float want = v.Ask(static_cast<float>(fps));
+					if (want > 0) { drawn += want * share; ++asks; }
+				}
+				for (int k = 0; k < asks; ++k) KT1_CHECK(v.Grant(n, share, static_cast<float>(fps), RV));
+				++n;
+			}
+			KT1_CHECK(n == settles && drawn > 39.99f && drawn < 40.01f);
+		}
+		Viewer dry;
+		dry.Order(1, 2);
+		dry.Price(40);
+		for (int32_t n = 0; n < 1000; ++n) { dry.Ask(static_cast<float>(fps)); dry.Grant(n, 0, static_cast<float>(fps), RV); }
+		KT1_CHECK(dry.charging && dry.paid == 0 && dry.rest == 4);
+	}
+}
+
+KT1_CASE("VPT-RV-FREE", "a charge that costs nothing takes its second all the same, at 30 steps and at 10") {
+	for (const int32_t fps : {30, 10}) {
+		Viewer v;
+		v.Order(1, 2);
+		for (int32_t n = 0; n < fps - 1; ++n) v.Free(n, static_cast<float>(fps), RV);
+		KT1_CHECK(v.charging);
+		v.Free(fps - 1, static_cast<float>(fps), RV);
+		KT1_CHECK(!v.charging && v.placed);
+	}
 }
 
 KT1_CASE("VPT-RV-SHORT", "anything below its whole upkeep takes the view away within half a second; it tries again after 10 s, still asking") {
@@ -225,6 +270,20 @@ KT1_CASE("VPT-RV-OLD-SAVE", "a version 1 save gives its points; its viewers star
 	KT1::Core::Registry::Reader r(bytes);
 	State s;
 	KT1_CHECK(s.Load(r, OLD_SAVE_VERSION) && r.AtEnd() && s.points.count(9) == 1 && s.viewers.empty());
+}
+
+KT1_CASE("VPT-RV-STEPS-SAVE", "a charge saved in steps starts over in ticks") {
+	State a;
+	a.viewers[40].Order(10, 20);
+	KT1::Core::Registry::Writer w;
+	a.Save(w);
+	std::string bytes = w.Bytes();
+	// a version 4 record is the same without the last three numbers of its one viewer; the two empty lists follow
+	bytes.erase(bytes.size() - 8 - 12, 12);
+	KT1::Core::Registry::Reader r(bytes);
+	State b;
+	KT1_CHECK(b.Load(r, TICK_SAVE_VERSION - 1) && r.AtEnd());
+	KT1_CHECK(b.viewers[40].charging && b.viewers[40].paid == 0 && b.viewers[40].cost == 0 && b.viewers[40].x == 10);
 }
 
 KT1_CASE("VPT-CIVILIANS", "MR1: a civilian unit is seen from half its sight for ten seconds, a blind one from five map units") {

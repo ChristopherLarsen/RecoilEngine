@@ -13,14 +13,16 @@
 #include <string_view>
 #include <vector>
 
+#include "Game/KT1/Core/Economy/TickPay.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 
 namespace KT1::Core::VisionPoints {
 
-constexpr uint32_t SAVE_VERSION = 4;       // DESIGN: bump when what State::Save writes changes (4: State.deaths and State.shrinks, last)
+constexpr uint32_t SAVE_VERSION = 5;       // DESIGN: bump when what State::Save writes changes (5: a viewer's cost, rest and pending)
 constexpr uint32_t OLD_SAVE_VERSION = 1;   // DESIGN: its viewers are another state machine's and start anew; no played unit had one
 constexpr uint32_t STEADY_SAVE_VERSION = 2;   // DESIGN: its points all keep their radius
 constexpr uint32_t LEFT_SAVE_VERSION = 4;     // DESIGN: the first that holds the sights still to be made
+constexpr uint32_t TICK_SAVE_VERSION = 5;     // DESIGN: the first that counts a charge in ticks
 constexpr int32_t FOREVER = -1;        // DESIGN: an end frame that never comes
 constexpr int32_t NEVER = -1;          // DESIGN: a viewer waits for nothing
 
@@ -57,10 +59,14 @@ inline float ShrunkRadius(float from, int32_t age, int32_t fps) {
 
 // a remote viewer (12-049..051): a structure that pays a charge for each place it is told to look at, then upkeep while it looks.
 // PARITY:IN8a (lua.nx2 lua/RemoteViewing.lua:76-201, lua/sim/Unit.lua:491-548)
-struct Times { int32_t charge = 1, check = 1, wait = 0; };   // steps: the charge's length, between two looks at the paid share, to come back
+// PARITY:IN8a lua RemoteViewing.lua:78: the charge is an economy event of 1 s, its price set when it starts
+constexpr float CHARGE_S = 1.0f;
+struct Times { int32_t check = 1, wait = 0; };   // steps: between two looks at the paid share, to come back
 struct Viewer {
 	bool charging = false;
-	int32_t paid = 0;               // steps of the running charge that were paid in full
+	int32_t paid = 0;               // ticks of the running charge that were paid in full
+	float cost = 0;                 // its energy; 0: not priced yet
+	float rest = 0, pending = 0;    // of the running tick (Economy/TickPay.h)
 	float x = 0, z = 0;             // the place the running charge is for
 	bool placed = false;            // it has paid for a place: vx, vz
 	float vx = 0, vz = 0;
@@ -81,15 +87,36 @@ struct Viewer {
 		if (charging) return;
 		charging = true;
 		paid = 0;
+		cost = rest = pending = 0;
 	}
-	// one step of the charge was paid in full. True: that was the last one
-	bool Paid(int32_t f, const Times& t) {
-		if (!charging || ++paid < t.charge) return false;
+	// the running charge's price: the first one said stands
+	void Price(float energy) { if (!(cost > 0)) cost = energy; }
+	// what this step asks of the running charge, `fps` steps a second
+	float Ask(float fps) {
+		const float tick = Tick();
+		const float want = Economy::PayAsk(rest, tick, pending, Economy::PayStep(tick, fps));
+		pending += want;
+		return want;
+	}
+	// the economy's answer to one ask, the oldest waiting. False: nothing was waiting
+	bool Grant(int32_t f, float share, float fps, const Times& t) {
+		if (!charging || !(pending > 0)) return false;
+		const float want = Economy::PayWant(pending, Economy::PayStep(Tick(), fps));
+		if (Economy::PayGrant(rest, Tick(), pending, want, share) && ++paid >= Economy::WholeTicks(CHARGE_S)) Complete(f, t);
+		return true;
+	}
+	// a step of a charge that costs nothing: it takes its second all the same. `rest` counts the tick's steps
+	void Free(int32_t f, float fps, const Times& t) {
+		if (!charging || ++rest < fps / static_cast<float>(Economy::PAY_TICKS)) return;
+		rest = 0;
+		if (++paid >= Economy::WholeTicks(CHARGE_S)) Complete(f, t);
+	}
+	void Complete(int32_t f, const Times& t) {
+		if (!charging) return;
 		charging = false;
 		placed = true;
 		vx = x; vz = z;
 		Reveal(f, t);
-		return true;
 	}
 	// before each step. on: its switch. stored: the army's store has not run empty. share: of its upkeep, last paid
 	void Step(int32_t f, bool on, bool stored, float share, const Times& t) {
@@ -109,6 +136,7 @@ struct Viewer {
 	}
 
 private:
+	float Tick() const { return cost / static_cast<float>(Economy::WholeTicks(CHARGE_S)); }
 	void Reveal(int32_t f, const Times& t) {
 		if (!placed) { drain = false; return; }
 		if (!sensing || backAt != NEVER || retryAt != NEVER) return;
@@ -125,7 +153,7 @@ inline Viewer Handed(const Viewer& was) {
 	return v;
 }
 
-constexpr uint32_t VIEWER_BYTES = 55, OLD_VIEWER_BYTES = 21;   // DESIGN: one saved viewer
+constexpr uint32_t VIEWER_BYTES = 67, STEPS_VIEWER_BYTES = 55, OLD_VIEWER_BYTES = 21;   // DESIGN: one saved viewer
 
 // a sight a dead unit leaves, map units and seconds. Units die after the rule's step, so it is made at the next one: a save between
 // the two holds it
@@ -183,6 +211,7 @@ struct State {
 			w.Bool(v.button); w.Bool(v.sensing); w.Bool(v.drain); w.Bool(v.show);
 			w.I32(v.backAt); w.I32(v.retryAt); w.I32(v.checkAt);
 			w.I32(v.point); w.F32(v.px); w.F32(v.pz); w.Bool(v.drawn);
+			w.F32(v.cost); w.F32(v.rest); w.F32(v.pending);
 		}
 		for (const std::vector<Left>* list : {&deaths, &shrinks}) {
 			w.U32(static_cast<uint32_t>(list->size()));
@@ -203,7 +232,8 @@ struct State {
 		viewers.clear();
 		const uint32_t m = r.U32();
 		const bool old = version == OLD_SAVE_VERSION;
-		if (!r.Ok() || !r.Fits(m, old ? OLD_VIEWER_BYTES : VIEWER_BYTES)) return false;
+		const bool steps = version < TICK_SAVE_VERSION;   // counted in steps: the charge starts over
+		if (!r.Ok() || !r.Fits(m, old ? OLD_VIEWER_BYTES : steps ? STEPS_VIEWER_BYTES : VIEWER_BYTES)) return false;
 		for (uint32_t i = 0; i < m; ++i) {
 			const int32_t id = r.I32();
 			Viewer v;
@@ -217,6 +247,8 @@ struct State {
 			v.button = r.Bool(); v.sensing = r.Bool(); v.drain = r.Bool(); v.show = r.Bool();
 			v.backAt = r.I32(); v.retryAt = r.I32(); v.checkAt = r.I32();
 			v.point = r.I32(); v.px = r.F32(); v.pz = r.F32(); v.drawn = r.Bool();
+			if (steps) v.paid = 0;
+			else { v.cost = r.F32(); v.rest = r.F32(); v.pending = r.F32(); }
 			if (!r.Ok() || viewers.count(id) != 0) return false;
 			viewers[id] = v;
 		}

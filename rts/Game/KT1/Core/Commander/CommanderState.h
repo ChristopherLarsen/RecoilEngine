@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/Economy/TickPay.h"
 #include "Game/KT1/Core/Projectiles/HitBox.h"
 
 namespace KT1::Core::Commander {
@@ -197,7 +198,9 @@ struct State {
 	const Def* DefOf(int32_t def) const;
 	bool IsCommand(int32_t def) const;
 	bool Begin(int32_t projectile, int32_t team, int32_t target);
-	int32_t Release(int32_t projectile);   // prior share count, or 0 if already resolved or unknown
+	int32_t Claim(int32_t projectile);     // marks the shell resolved: its army's share count, or 0 if resolved or unknown
+	void Uncount(int32_t team);            // a resolved shell's energy is paid, or will never be: it leaves the count
+	int32_t Release(int32_t projectile);   // Claim, and out of the count at once
 	void ForgetTarget(int32_t unit);
 };
 // Who fired each special shot in the air (CO19). PARITY (OverchargeProjectile OnImpact): a shot whose shooter is gone when it lands
@@ -232,18 +235,61 @@ inline int32_t ShooterStays(float draw, int32_t stepsPerSecond) {
 	return (STAY + delay) * stepsPerSecond / TICKS_PER_SECOND;
 }
 
-// The rule's saved block: the state, then (from CLOCK_SAVE_VERSION) the frame the match clock starts, then (from RULE_SAVE_VERSION)
-// who fired the shots in the air. A SAVE_VERSION block ends after the state and leaves controlFrame NONE. False: another version, or
+// The energy of a shell that has landed, not yet paid. PARITY:EC4a lua OverchargeProjectile.lua:143-160: an economy event of no
+// time, so one 0.1 s tick (Economy/TickPay.h); the army's count of shells and the kill of a shielded unit wait until it is paid.
+struct Drain {
+	int32_t unit = NONE, team = 0;       // who pays
+	float cost = 0, rest = 0, pending = 0;
+	int32_t target = NONE, weapon = 0;   // the unit that dies once it is paid and its bubble is down; NONE: none
+	int32_t gone = NONE;                 // the step from which the payer no longer pays, as Shooter's; NONE: it lives
+	template<class A> void Walk(A& a) { a(unit, team, cost, rest, pending, target, weapon, gone); }
+};
+struct Drains {
+	std::map<int32_t, Drain> open;       // by number, in the order the shells landed
+	int32_t next = 1;
+	template<class A> void Walk(A& a) { a(open, next); }
+	void Add(const Drain& d) { open[next++] = d; }
+	bool Waits(int32_t unit) const {   // the unit still pays one
+		return std::any_of(open.begin(), open.end(), [unit](const auto& d) { return d.second.unit == unit; });
+	}
+	// a killed payer pays until `step`, as its shell in the air counts until then (CO19); the earlier step stays
+	void Lost(int32_t unit, int32_t step) {
+		for (auto& [n, d] : open)
+			if (d.unit == unit && (d.gone == NONE || step < d.gone)) d.gone = step;
+	}
+	void ForgetTarget(int32_t unit) {   // it died by other means: its id may come again
+		for (auto& [n, d] : open)
+			if (d.target == unit) d.target = NONE;
+	}
+	static bool Ended(const Drain& d, int32_t step) { return d.gone != NONE && step >= d.gone; }
+	// what this step asks for drain `d`, `fps` steps a second
+	static float Ask(Drain& d, float fps) {
+		const float want = Economy::PayAsk(d.rest, d.cost, d.pending, Economy::PayStep(d.cost, fps));
+		d.pending += want;
+		return want;
+	}
+	// the economy's answer to one ask, the oldest waiting. True: paid in full
+	static bool Grant(Drain& d, float share, float fps) {
+		if (!(d.pending > 0)) return false;
+		return Economy::PayGrant(d.rest, d.cost, d.pending, Economy::PayWant(d.pending, Economy::PayStep(d.cost, fps)), share);
+	}
+};
+
+// The rule's saved block: the state, then (from CLOCK_SAVE_VERSION) the frame the match clock starts, then (from SHOOTER_SAVE_VERSION)
+// who fired the shots in the air, then (from RULE_SAVE_VERSION) the energy still to be paid. A SAVE_VERSION block ends after the state and leaves controlFrame NONE. False: another version, or
 // a block cut off anywhere.
 constexpr uint32_t CLOCK_SAVE_VERSION = SAVE_VERSION + 1;
-constexpr uint32_t RULE_SAVE_VERSION = SAVE_VERSION + 2;   // DESIGN: the save's format
-template<class In> bool ReadSaved(In& a, uint32_t version, State& state, int32_t& controlFrame, Shooters& shooters) {
+constexpr uint32_t SHOOTER_SAVE_VERSION = SAVE_VERSION + 2;   // DESIGN: the save's format
+constexpr uint32_t RULE_SAVE_VERSION = SAVE_VERSION + 3;
+template<class In> bool ReadSaved(In& a, uint32_t version, State& state, int32_t& controlFrame, Shooters& shooters, Drains& drains) {
 	if (version < SAVE_VERSION || version > RULE_SAVE_VERSION) return false;
 	controlFrame = NONE;
 	shooters = {};
+	drains = {};
 	a(state);
 	if (version >= CLOCK_SAVE_VERSION) a(controlFrame);
-	if (version >= RULE_SAVE_VERSION) a(shooters);
+	if (version >= SHOOTER_SAVE_VERSION) a(shooters);
+	if (version >= RULE_SAVE_VERSION) a(drains);
 	return a.Ok();
 }
 
