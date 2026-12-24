@@ -180,7 +180,7 @@ TurnFront ClassifyUnit(const TurnUnit& unit, bool assists) {
 	front.orderIndex = at;
 	front.order = queue[at].kind;
 	front.engineWork = EngineWorkAhead(unit, at);
-	const bool mayAssist = front.order != CommandKind::Guard && front.order != CommandKind::Fight
+	const bool mayAssist = front.order != CommandKind::Guard && front.order != CommandKind::GuardGround && front.order != CommandKind::Fight
 	                       && front.order != CommandKind::Patrol;
 	if (front.path == TurnPath::ReadQueue && mayAssist) {
 		const AssistFound found = FindAssistStep(queue, unit.walk, unit.given, unit.own);
@@ -222,6 +222,16 @@ void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params
 			work.guard = GuardAction::Check;
 		} else if (unit.own.kind == OwnKind::Assist) {
 			work.guard = GuardAction::Assist;
+		}
+		return;
+	}
+	if (order == CommandKind::GuardGround && unit.queue[at].numParams >= 3) {   // DESIGN: x, y, z
+		work.orderTag = unit.queue[at].tag;
+		work.spotX = unit.queue[at].params[0];
+		work.spotZ = unit.queue[at].params[2];
+		if (CheckDue(next, now)) {
+			next = now + params.guardCheck;
+			work.guard = GuardAction::Spot;
 		}
 		return;
 	}

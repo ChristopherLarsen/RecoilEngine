@@ -1537,6 +1537,15 @@ KT1_CASE("INPUT-GUARD-DRAG", "C-GUARD: an armed Guard's right-drag on the ground
 	KT1_CHECK(!GuardClickKeepsArmed(g, true));
 }
 
+KT1_CASE("INPUT-GUARD-GROUND", "an armed Guard's left press on no unit guards that spot; on a unit it is left to the unit's guard; point orders keep their own (CWldSession.cpp:9705-9736)") {
+	constexpr int GUARD_ID = 25, SPOT_ID = 39415, MOVE_ID = 10, RECLAIM_ID = 90;   // order ids
+	KT1_CHECK_EQ(ArmedPressOrder(GUARD_ID, false, GUARD_ID, SPOT_ID, false), SPOT_ID);
+	KT1_CHECK_EQ(ArmedPressOrder(GUARD_ID, false, GUARD_ID, SPOT_ID, true), 0);
+	KT1_CHECK_EQ(ArmedPressOrder(MOVE_ID, true, GUARD_ID, SPOT_ID, false), MOVE_ID);
+	KT1_CHECK_EQ(ArmedPressOrder(MOVE_ID, true, GUARD_ID, SPOT_ID, true), MOVE_ID);
+	KT1_CHECK_EQ(ArmedPressOrder(RECLAIM_ID, false, GUARD_ID, SPOT_ID, false), 0);
+}
+
 
 KT1_CASE("MINIMAP-AUDIT-COLOURS", "audit-minimap: camera outline yellow (red unfocused); ping colours are HUD-PING-PARITY") {
 	const auto o = CameraOutlineColour(), u = CameraOutlineColour(false);

@@ -154,6 +154,10 @@ private:
 				for (const int u: units) args.emplace_back(static_cast<float>(u));
 				args.insert(args.end(), {at->x, at->y, at->z, std::monostate{}, (options & Input::SHIFT) != 0});
 				Call("WG.hudQueueEdit.AreaAttack", args);
+			} else if (armed == Input::GUARD) {                                  // as the main view: a guard of the spot
+				std::vector<HudKit::Value> args{at->x, at->y, at->z, static_cast<float>(options)};
+				for (const int u: units) args.emplace_back(static_cast<float>(u));
+				Call("WG.hudFormation.GuardAt", args);
 			} else Input::Give(L, units, armed, {at->x, at->y, at->z}, options);
 			Log("armed " + std::to_string(armed), *at);
 			if ((options & Input::SHIFT) == 0) Input::Disarm();           // REQ UI-139 v2 R2

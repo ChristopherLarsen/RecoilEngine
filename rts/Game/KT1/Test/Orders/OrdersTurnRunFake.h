@@ -121,6 +121,8 @@ public:
 	bool ShieldHasRoom(UnitId) override { return shield; }
 	bool SiteOrUpgrade(UnitId u) override { return u == upgrading; }
 	UnitId upgrading = NO_UNIT;
+	UnitId enhancing = NO_UNIT;
+	bool WorksOnItself(UnitId u) override { return u != NO_UNIT && (u == upgrading || u == enhancing); }
 	bool BuildsStructure(UnitId, int32_t buildId) override { return buildId != notBuildable; }
 	int32_t notBuildable = 0;        // a build order's id no unit here can place
 	std::map<UnitId, RingView> rings;

@@ -69,6 +69,8 @@ std::span<const CO::GoalCellRecord> GoalCells(const CO::State& s, int unit) {
 // Lua gadget:CommandFallback
 Fallback OnFallback(const CUnit* u, const Command& c) {
 	if (c.GetID() == CO::CUSTOM_AMOVE) return Fallback::Keep;
+	if (c.GetID() == CO::CUSTOM_GUARD_GROUND)   // PARITY:faf-re Sim.cpp:3036-3038: only a unit that can move takes it
+		return c.GetNumParams() >= POINT_PARAMS && !u->unitDef->IsImmobileUnit() ? Fallback::Keep : Fallback::Done;
 	if (c.GetID() != CO::CUSTOM_WAYPOINT || c.GetNumParams() < POINT_PARAMS) return Fallback::Pass;
 	CO::State* s = Internal::State();
 	if (s == nullptr) return Fallback::Pass;

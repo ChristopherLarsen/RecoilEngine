@@ -1464,3 +1464,152 @@ KT1_RATE_CASE("ORD-DS51-PATROL-PRIORITY", "DS-000051: patrol and guard engage by
 	CheckPatrol(s, 1);
 	KT1_CHECK_EQ(same.world.log[0], std::string("insert 1 attack 4"));
 }
+
+// a guard of the spot (x, z)
+static OrderView SpotGuard(uint32_t tag, float x, float z) {
+	OrderView v = Order(CommandKind::GuardGround, tag, x);
+	v.numParams = 3;
+	v.params[2] = z;
+	return v;
+}
+
+KT1_CASE("ORD-SPOT-TURN", "a guard of a spot has a turn of its own, also behind its own step, and never leaves the turn as a plain order") {
+	Rate::SetStepsPerSecond(30);
+	State state;
+	OrdersConfig config;
+	state.Init(MAX_UNITS, DEF_BUILDER, 4096, 4096, config);
+	const TurnParams params = MakeTurnParams(config);
+	for (const bool step: {false, true}) {
+		TurnUnit unit;
+		unit.unit = 1;
+		unit.defId = DEF_TANK;
+		std::vector<OrderView> queue = {SpotGuard(7, 600, 300)};
+		if (step) queue.insert(queue.begin(), Order(CommandKind::Attack, 9, 5, true));
+		SetTurnQueue(unit, queue);
+		unit.queueLen = static_cast<int32_t>(queue.size());
+		const TurnWork work = VisitUnit(state, params, 100 + (step ? 50 : 0), unit);
+		KT1_CHECK(work.guard == GuardAction::Spot && !work.plain && work.Acts());
+		KT1_CHECK_EQ(work.orderTag, 7u);
+		KT1_CHECK_EQ(work.spotX, 600.0f);
+		KT1_CHECK_EQ(work.spotZ, 300.0f);
+	}
+}
+
+KT1_RATE_CASE("ORD-SPOT-PLACE", "a guard of a spot walks to its place once, stays where the walk ended, and goes back when pushed off (CUnitGuardTask.cpp:1019-1115)") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.world.queues[1] = {SpotGuard(7, 600, 100)};
+	Actor a = rig.At(0);
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 1 move 600"));
+	CheckGuardSpot(a, 1, 600, 100, 7);                         // on its way
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	rig.world.queues[1].erase(rig.world.queues[1].begin());    // the walk ended, short of a taken place
+	rig.world.units[1].x = 540;
+	for (int i = 0; i < 3; ++i) CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	rig.world.units[1].x = 440;                                // pushed off
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(2));
+	KT1_CHECK_EQ(rig.world.log[1], std::string("insert 1 move 600"));
+	KT1_CHECK_EQ(rig.world.queues[1].back().tag, 7u);          // the order stays
+}
+
+KT1_RATE_CASE("ORD-SPOT-ENEMY", "a guard of a spot takes an enemy in its scan radius, lets it go past its leash, and comes back within half the radius before the next (CUnitGuardTask.cpp:1779-1816, CAcquireTargetTask.cpp:231-256)") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_TANK].guardScan = 200;
+	rig.state.defs[DEF_TANK].guardReturn = 300;
+	rig.Put(1, DEF_TANK, 0, 600, 100);
+	rig.Put(5, DEF_TANK, 1, 750, 100);
+	rig.world.queues[1] = {SpotGuard(7, 600, 100)};
+	Actor a = rig.At(0);
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 attack 5"));
+	rig.world.units[1].x = 880;                                // inside the leash: it goes on
+	rig.world.units[5].x = 1000;
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+	rig.world.units[1].x = 920;                                // past it: back to the spot, the enemy still near
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 move 600"));
+	rig.world.units[1].x = 800;                                // inside the leash, not yet within half the radius
+	rig.world.units[5].x = 850;
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow);
+	rig.world.units[1].x = 690;
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));       // the walk is gone
+	rig.world.units[1].x = 600;                                // on hold fire it takes none
+	rig.world.units[1].holdsFire = true;
+	rig.world.queues[1] = {SpotGuard(8, 600, 100)};
+	rig.world.log.clear();
+	CheckGuardSpot(a, 1, 600, 100, 8);
+	KT1_CHECK(rig.world.log.empty());
+}
+
+KT1_RATE_CASE("ORD-SPOT-REPAIR", "a builder guarding a spot repairs and finishes the nearest standing ally round the spot, and helps what one works on (CUnitGuardTask.cpp:1438-1524)") {
+	const auto pick = [&](auto change) {
+		Rig rig(testCase.StepsPerSecond());
+		rig.state.defs[DEF_BUILDER].guardScan = 200;
+		rig.Put(1, DEF_BUILDER, 0, 600, 100);
+		rig.world.queues[1] = {SpotGuard(7, 600, 100)};
+		change(rig);
+		Actor a = rig.At(0);
+		CheckGuardSpot(a, 1, 600, 100, 7);
+		return rig.world.log.empty() ? std::string() : rig.world.log.back();
+	};
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 700, 100, 50); r.Put(3, DEF_TANK, 0, 660, 100, 50); }), std::string("insert 1 repair 3"));
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 700, 100); r.world.units[2].beingBuilt = true; }), std::string("insert 1 repair 2"));
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 700, 100); }), std::string());                 // whole
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 850, 100, 50); }), std::string());             // outside the radius
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 1, 700, 100, 50); }), std::string());             // an enemy
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 700, 100, 50); r.world.units[2].vx = 1; }), std::string());         // under way
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 700, 100, 50); r.world.units[2].airborne = true; }), std::string());
+	// a builder in the radius: its site, though that lies outside
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_BUILDER, 0, 780, 100); r.Put(4, DEF_FACTORY, 0, 850, 100); r.world.units[4].beingBuilt = true; r.world.building[2] = 4; }),
+		std::string("insert 1 repair 4"));
+	KT1_CHECK_EQ(pick([](Rig& r) { r.Put(2, DEF_TANK, 0, 700, 100); r.world.enhancing = 2; }), std::string("insert 1 guard 2"));
+	KT1_CHECK_EQ(pick([](Rig& r) { r.state.defs[DEF_BUILDER].Set(DefFlag::Repairs, false); r.Put(2, DEF_TANK, 0, 700, 100, 50); }), std::string());
+}
+
+KT1_RATE_CASE("ORD-SPOT-STEPS", "its repair goes on until the target moves off, its help until the upgrade is done; then the guard goes on") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_BUILDER].guardScan = 200;
+	rig.Put(1, DEF_BUILDER, 0, 600, 100);
+	rig.Put(2, DEF_TANK, 0, 700, 100, 50);
+	rig.world.queues[1] = {SpotGuard(7, 600, 100)};
+	Actor a = rig.At(0);
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	rig.world.units[2].vx = 1;
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(1));
+	rig.world.units[2].vx = 0;
+	rig.world.units[2].health = 100;
+	rig.world.enhancing = 2;
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 guard 2"));
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	rig.world.enhancing = NO_UNIT;
+	CheckGuardSpot(a, 1, 600, 100, 7);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.queues[1][0].tag, 7u);
+}
+
+KT1_RATE_CASE("ORD-SPOT-NEXT", "an engineer with nothing to do at the spot goes on to its next order; a tank stays (CUnitGuardTask.cpp:1127-1138)") {
+	for (const int32_t def: {DEF_BUILDER, DEF_TANK}) {
+		Rig rig(testCase.StepsPerSecond());
+		rig.state.defs[DEF_BUILDER].Set(DefFlag::Engineer, true);
+		rig.Put(1, def, 0, 600, 100);
+		rig.world.queues[1] = {SpotGuard(7, 600, 100), Order(CommandKind::Move, 8, 900)};
+		Actor a = rig.At(0);
+		CheckGuardSpot(a, 1, 600, 100, 7);
+		KT1_CHECK_EQ(rig.world.queues[1].front().tag, def == DEF_BUILDER ? 8u : 7u);
+	}
+}

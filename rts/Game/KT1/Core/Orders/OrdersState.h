@@ -115,9 +115,10 @@ struct GivenWork {                   // a repair or reclaim order given to the u
 struct GuardWork {
 	bool seen = false;
 	uint32_t tag = 0;                // the guard order looked at
-	bool ends = false;               // it ends once that structure has nothing left to do
+	// it ends once that structure has nothing left to do; a guard of a spot: it fought, and comes back before it looks for an enemy again
+	bool ends = false;
 	// PARITY:faf-re CUnitGuardTask.cpp:793-824: an engineer's own spot beside the guarded unit, until it is too far off or the engineer turns
-	// to an enemy or a building
+	// to an enemy or a building. A guard of a spot: the spot while it walks there, then where that walk ended
 	bool anchored = false;
 	float ax = 0, az = 0;
 };

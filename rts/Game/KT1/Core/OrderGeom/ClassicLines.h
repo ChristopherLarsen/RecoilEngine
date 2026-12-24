@@ -54,7 +54,7 @@ inline Fam FamilyOf(int id) {
 		case 105: case 39520: return Fam::Special;                                              // MANUALFIRE, sacrifice
 		case 10: case 15: return Fam::Movement;                                                 // MOVE PATROL
 		case 75: case 80: case 76: case 81: case 39402: case 39260: return Fam::Logistics;      // loads, unloads, ferry, teleport
-		case 25: case 90: case 40: case 130: case 110: case 125: case 39500: return Fam::Construction;   // GUARD RECLAIM REPAIR CAPTURE RESTORE RESURRECT dock
+		case 25: case 39415: case 90: case 40: case 130: case 110: case 125: case 39500: return Fam::Construction;   // GUARD RECLAIM REPAIR CAPTURE RESTORE RESURRECT dock
 		default: return id >= 10000 ? Fam::None : Fam::Default;
 	}
 }
@@ -67,7 +67,7 @@ inline MarkKind MarkKindOf(int id) {
 		case 20: return MarkKind::Attack;
 		case 16: case 39404: return MarkKind::AMove;
 		case 15: return MarkKind::Patrol;
-		case 25: return MarkKind::Guard;
+		case 25: case 39415: return MarkKind::Guard;
 		case 40: return MarkKind::Repair;
 		case 130: return MarkKind::Capture;
 		case 75: case 76: return MarkKind::Load;     // LOAD_UNITS, LOAD_ONTO (UI-156 G: the mark on the transport)

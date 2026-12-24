@@ -32,12 +32,13 @@ constexpr int32_t CUSTOM_AUTO_SURFACE = 39411;    // DESIGN (was 39410, the form
 constexpr int32_t CUSTOM_TOGGLE = 39412;          // DESIGN: port 11-021 toggle caps; params [bitIndex, optional working on]
 constexpr int32_t CUSTOM_FACTORY_RALLY = 39413;   // DESIGN: a mobile factory's rally point (SP5a); a point, or a unit to guard; Shift adds one
 constexpr int32_t CUSTOM_FACTORY_PATROL = 39414;  // DESIGN: the same as a patrol: its finished units patrol by way of the point
+constexpr int32_t CUSTOM_GUARD_GROUND = 39415;   // DESIGN: a guard of a spot on the ground: params x, y, z, each unit its own place
 constexpr int32_t CUSTOM_STAY_IN_WATER = 39407;   // DESIGN: stay-in-water toggle (03-120, the Dive toggle ORD-008 pattern)
 
 enum class CommandKind : uint8_t {
 	Other, Stop, Wait, Move, Patrol, Fight, Attack, AreaAttack, ManualFire, Guard, Repair, Reclaim, Capture, Resurrect,
 	LoadUnits, LoadOnto, UnloadUnit, UnloadUnits, FireState, MoveState, IdleMode, SelfDestruct, Insert, Remove, Build,
-	Waypoint, Ferry, Dive, AMove, GameFireState, Pickup, StayInWater, TargetPriority, AutoSurface, Toggle,
+	Waypoint, Ferry, Dive, AMove, GameFireState, Pickup, StayInWater, TargetPriority, AutoSurface, Toggle, GuardGround,
 	Count
 };
 
@@ -48,7 +49,7 @@ constexpr CommandMask MaskOf(CommandKind k) { return CommandMask(1) << static_ca
 // Config names: "move", "patrol", "fight", "attack", "area_attack", "manual_fire", "guard", "repair", "reclaim",
 // "capture", "resurrect", "load_units", "load_onto", "unload_unit", "unload_units", "fire_state", "move_state",
 // "idle_mode", "self_destruct", "insert", "remove", "build", "stop", "wait", "waypoint", "ferry", "dive",
-// "attack_move", "game_fire_state", "pickup", "stay_in_water", "target_priority", "auto_surface". An unknown name: Other.
+// "attack_move", "game_fire_state", "pickup", "stay_in_water", "target_priority", "auto_surface", "toggle", "guard_ground". An unknown name: Other.
 CommandKind ParseCommandKind(std::string_view name);
 // "move, patrol": the mask of the names in a comma list; false when a name is unknown (the mask holds the known ones)
 bool ParseCommandList(std::string_view list, CommandMask& mask);

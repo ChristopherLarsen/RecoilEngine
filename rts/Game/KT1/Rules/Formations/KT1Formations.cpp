@@ -116,7 +116,7 @@ Num Footprint(const UnitDef& def) {
 	return F::AirFootprint(bomber, gunship, tech, excluded, fallback);
 }
 // what a slot can be given
-bool Positional(int32_t cmd) { return cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == Core::Orders::CUSTOM_AMOVE; }
+bool Positional(int32_t cmd) { return cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == Core::Orders::CUSTOM_AMOVE || cmd == Core::Orders::CUSTOM_GUARD_GROUND; }
 // player orders that end a member's hold (state toggles keep it). 11-049: a plain attack keeps it (FormAttack); only
 // an area attack ends it
 bool Ends(int32_t cmd) {

@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/GuardDrag.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Host/HudData.h"
@@ -141,6 +142,7 @@ protected:
 			{"api", "hudFormation.AltFight", "altfight"},
 			{"api", "hudFormation.AtPoint", "atpoint"},
 			{"api", "hudFormation.FightAt", "fightat"},
+			{"api", "hudFormation.GuardAt", "guardat"},
 			{"api", "hudFormation.CycleShape", "shape"},
 			{"api", "hudFormation.Shape", "pick"},
 			{"api", "hudFormation.Dragging", "dragging"},
@@ -214,6 +216,7 @@ protected:
 		else if (name == "hard") ToggleHard();
 		else if (name == "atpoint") AtPoint();
 		else if (name == "fightat") FightAt();
+		else if (name == "guardat") GuardAt();
 		else if (name == "ping") Ping(ArgString(0));
 		return 0;
 	}
@@ -391,6 +394,15 @@ private:
 		Give(hard && !settled && cmd == Input::MOVE ? Plain(units, p) : Decide(units, p, facing, cmd, true, settled, shift), p, shift);
 	}
 
+	// Guard at a spot on the ground: every unit that can move, a group each to its place. PARITY:faf-re CWldSession.cpp:9705-9736
+	void GuardSpot(std::vector<int> units, const I::Point& p, bool shift) {
+		std::erase_if(units, [this](int id) { const auto* d = U::Of(L, id); return d == nullptr || (d->speed <= 0.0f && !d->canFly); });
+		if (!units.empty()) Give(Decide(units, p, std::nullopt, Core::Orders::CUSTOM_GUARD_GROUND, false, false), p, shift);
+	}
+	void GuardAt() {                       // the overview map's: (x, y, z, options, units...)
+		constexpr int OPTIONS = 3, UNITS = 4;               // DESIGN: argument places
+		GuardSpot(Listed(UNITS), {ArgNumber(0), ArgNumber(1), ArgNumber(2)}, (static_cast<int>(ArgNumber(OPTIONS)) & Input::SHIFT) != 0);   // DESIGN: argument places
+	}
 	void FightAt() {                       // the Attack order's ground click for a group: (x, y, z, options, units...)
 		constexpr int OPTIONS = 3, UNITS = 4;               // DESIGN: argument places
 		const I::Point p{ArgNumber(0), ArgNumber(1), ArgNumber(2)};             // DESIGN: argument places
@@ -432,11 +444,14 @@ private:
 		if (drag || stroke || OnMap(x, y) || HudKit::OverHud()) return false;   // the overview map's press is InputMinimap's
 		const auto active = U::ActiveId();
 		const auto units = M::Selection();
-		if (!active || !GroundOrder(*active) || units.empty()) return false;
+		if (!active || units.empty()) return false;
+		const int order = I::ArmedPressOrder(*active, GroundOrder(*active), Input::GUARD, Core::Orders::CUSTOM_GUARD_GROUND, Input::TraceAt(x, y).kind == Input::Hit::Unit);
+		if (order == 0) return false;
 		const auto p = Ground(x, y);
 		if (!p) return false;
 		const auto keys = U::Keys();
-		Give(hard && *active == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, *active, false, false), *p, keys.shift);   // of the keys only Shift counts
+		if (order == Core::Orders::CUSTOM_GUARD_GROUND) GuardSpot(units, *p, keys.shift);
+		else Give(hard && order == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, order, false, false), *p, keys.shift);   // of the keys only Shift counts
 		if (!keys.shift) Input::Disarm();
 		return true;
 	}

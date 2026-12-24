@@ -227,6 +227,11 @@ private:
 			d.hidden = true;
 			Buttons::Add(u, std::move(d));
 		}
+		if (def.canGuard && def.canmove && !def.IsImmobileUnit()) {   // the guard of a spot (hidden: the tile is CMD.GUARD's)
+			SCommandDescription d = Buttons::Make(CO::CUSTOM_GUARD_GROUND, CMDTYPE_ICON_MAP, "Guard", "ord_guard_ground");
+			d.hidden = true;
+			Buttons::Add(u, std::move(d));
+		}
 		if (Custom(def, "supcom_submarine") == "1") {
 			SCommandDescription d = Buttons::Make(DIVE, CMDTYPE_ICON_MODE, "Dive", "dive");
 			d.tooltip = "Dive or surface (ORD-008)";

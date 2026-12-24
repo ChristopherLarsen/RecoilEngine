@@ -90,7 +90,7 @@ inline int ShapeOf(int id) {
 		case 16: case 39404: return 101;                         // FIGHT, attack-move
 		case 20: case 21: case 105: case 39510: return 102;      // ATTACK, AREA_ATTACK, MANUALFIRE, tactical
 		case 15: return 103;                                     // PATROL
-		case 25: return 104;                                     // GUARD
+		case 25: case 39415: return 104;                         // GUARD, of a unit or a spot
 		case 40: case 110: case 125: case 39500: return 105;     // REPAIR, RESTORE, RESURRECT, dock
 		case 90: return 106;                                     // RECLAIM
 		case 130: return 107;                                    // CAPTURE

@@ -137,13 +137,13 @@ private:
 };
 
 namespace QueueDetail {
-constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, STEP = 39401, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours
+constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, STEP = 39401, AMOVE = 39404, GUARD_GROUND = 39415;   // DESIGN: the engine's order ids, and ours
 constexpr size_t PLACE = 3;               // DESIGN: x, y, z
 constexpr float SAME = 4.0f;              // DESIGN: elmos, waypoints closer than this are the same
 // C-MIXED (parity: SplitSelectionByRallyPointCategory runs only for Move, Patrol and CallTransport): a factory in the
 // selection takes these as its rally; any other order (attack-move) leaves the factory out
 inline bool RallyOrder(int id) { return id == MOVE || id == PATROL; }
-inline bool AtPoint(int id) { return id == MOVE || id == FIGHT || id == PATROL || id == AMOVE; }
+inline bool AtPoint(int id) { return id == MOVE || id == FIGHT || id == PATROL || id == AMOVE || id == GUARD_GROUND; }
 enum class Want { None, Enemy, Friend, Any };
 inline Want Target(int id) {
 	switch (id) {
