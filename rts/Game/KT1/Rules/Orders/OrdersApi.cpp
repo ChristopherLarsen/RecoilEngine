@@ -214,6 +214,16 @@ bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued, std:
 	return false;
 }
 
+bool KeepForRide(const SimContext&, int transport, int unit, int command, int options, const std::vector<float>& params) {
+	const CO::FerryRoute* route = Route(transport);
+	if (route == nullptr || !std::binary_search(route->riders.begin(), route->riders.end(), unit)) return false;
+	CO::State* state = nullptr;
+	Core::DenseIndex::Slot slot{};
+	if (!Kept(transport, state, slot)) return false;
+	CO::AddRiderOrder(*state, unit, transport, {command, static_cast<uint8_t>(options), params});
+	return true;
+}
+
 void NoteGoalCell(const SimContext&, int, const Core::Orders::GoalCellRecord&) {}
 std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(int unit) {
 	CO::State* s = nullptr;
