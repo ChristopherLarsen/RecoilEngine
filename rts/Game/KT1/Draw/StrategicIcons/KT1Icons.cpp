@@ -34,6 +34,13 @@ namespace {
 namespace IL = Core::IconLexicon;
 
 constexpr const char* NAME = "Icons";
+// The pointer hits an icon by this set (TraceRay, DS-000020), so an engine without a window keeps it too and only paints nothing.
+// Switched off there, each unit had the stock icon's far larger circle, and a click landed on its neighbour.
+#ifdef HEADLESS
+constexpr bool PAINTS = false;
+#else
+constexpr bool PAINTS = true;
+#endif
 
 class IconsRule : public Rule, public DrawSystem {
 public:
@@ -86,10 +93,11 @@ public:
 
 	void Draw(const DrawContext& ctx) override {
 		Icons::Runtime& r = *runtime;
-		if (r.paused || (r.options.hidden && r.options.iconsHideWithUi) || !InitGL()) return;
+		if (r.paused || (r.options.hidden && r.options.iconsHideWithUi) || (PAINTS && !InitGL())) return;
 		if (camHandler != nullptr && camHandler->GetCurrentController().SupComIconsHidden()) return;   // PARITY (icons I-12)
 		r.SwapEngineIcons();
 		r.Update(ctx);
+		if (!PAINTS) return r.state.dirty.clear();
 		const auto* poses = AsyncView::BeginIcons(r.state, config);
 		painter.Sync(r.state, poses);
 		painter.Draw(ctx.facts, SwitchMode() == Mode::Check);
