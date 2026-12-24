@@ -135,6 +135,14 @@ KT1_CASE("MOVE-GAP-OPPOSED", "PTH-002-B: a unit at a terrain gap waits for a mov
 	KT1_CHECK(!GapOpposed(true, -1.0f, 256.0f, 16.0f, false, 0, 30));    // another gap
 }
 
+KT1_CASE("MOVE-STANDER-WORKS", "a standing unit is in the way of the path search at work as when idle; one under way that is held up is not (faf-re ai/CAiPathFinder.cpp:935-939, sim/COGrid.cpp:1264-1352)") {
+	using KT1::Core::Move::StandsInWay;
+	KT1_CHECK(StandsInWay(true, false));     // idle
+	KT1_CHECK(StandsInWay(false, false));    // an engineer that builds, a tank that shoots
+	KT1_CHECK(!StandsInWay(false, true));    // on its way, stopped for a moment
+	KT1_CHECK(StandsInWay(true, true));      // no orders, only settling: as before
+}
+
 KT1_CASE("MOVE-PLANS-ROUND", "MO2a: only what stands within 4 x the footprint or top speed of the start is planned round (CAiPathNavigator.cpp:1684-1718)") {
 	using KT1::Core::Move::PlansRound;
 	KT1_CHECK(PlansRound(13, 0, 1, 3.4f));      // a T1 tank, top speed 3.4: 13.6 squares
