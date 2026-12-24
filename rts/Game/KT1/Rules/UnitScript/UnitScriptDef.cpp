@@ -271,6 +271,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	const auto gun = cp.find("cmb_fixture_gun");
 	d.holdExempt = gun != cp.end() && gun->second == "1";
 	{ const auto sg = cp.find("supcom_surface_guns"); d.surfaceGuns = sg != cp.end() && sg->second == "1"; }
+	d.deckGunOpenS = std::max(0.0f, Param(cp, "supcom_deck_gun_open_s", 0.0f));
 	{ const auto ac = cp.find("armour_class"); d.commandUnit = ac != cp.end() && ac->second == "command"; }
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
 	d.deathAnimS = std::max(0.0f, Param(cp, "death_anim_s", 0.0f));
