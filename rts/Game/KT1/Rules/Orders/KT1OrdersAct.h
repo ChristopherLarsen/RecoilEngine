@@ -34,6 +34,8 @@ public:
 
 	bool Unit(Core::Orders::UnitId unit, Core::Orders::UnitView& out) override;
 	void InCylinder(float x, float z, float radius, std::vector<Core::Orders::UnitId>& out) override;
+	void GuardTargets(Core::Orders::UnitId guard, const Core::Orders::UnitView& me, float reach, float jammerReach,
+		std::vector<Core::Orders::UnitId>& out) override;
 	bool Seen(int32_t ally, Core::Orders::UnitId enemy) override;
 	bool Blip(int32_t ally, Core::Orders::UnitId enemy) override;
 	int32_t TargetLane(Core::Orders::UnitId unit, Core::Orders::UnitId enemy) override;

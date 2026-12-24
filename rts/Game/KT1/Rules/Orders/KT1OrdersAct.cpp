@@ -15,6 +15,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
@@ -181,7 +182,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 		const char* eco = (it == u->unitDef->customParams.end()) ? nullptr : it->second.c_str();
 		out.reclaimable = KT1::Core::Orders::AutoReclaimable(u->unitDef->reclaimable, eco);
 	}
-	out.neutral = u->IsNeutral();
+	out.neutral = IntelCoverageApi::BodyOf(u)->IsNeutral();   // IN2: a false contact goes by its jammer
 	return true;
 }
 
@@ -193,6 +194,22 @@ void EngineActPort::InCylinder(float x, float z, float radius, std::vector<CO::U
 	quadField.GetUnitsExactMid(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *query.units) {
 		if (!Fakes::Is(u) && u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius) out.push_back(u->id);
+	}
+}
+
+// InCylinder and the false contacts besides (IN2). Blip leaves out those its army knows to be false
+void EngineActPort::GuardTargets(CO::UnitId, const CO::UnitView& me, float reach, float jammerReach, std::vector<CO::UnitId>& out) {
+	out.clear();
+	const float3 at(me.x, 0.0f, me.z);
+	QuadFieldQuery query;
+	quadField.GetUnitsExactMid(query, float3(me.x - reach, 0.0f, me.z - reach), float3(me.x + reach, 0.0f, me.z + reach));
+	for (const CUnit* u : *query.units) {
+		if (u->midPos.SqDistance2D(at) > reach * reach) continue;
+		if (Fakes::Is(u)) {
+			const CUnit* jammer = IntelCoverageApi::BodyOf(u);
+			if (jammer == u || jammer->pos.SqDistance2D(at) > jammerReach * jammerReach) continue;
+		}
+		out.push_back(u->id);
 	}
 }
 
@@ -214,7 +231,7 @@ int32_t EngineActPort::TargetLane(CO::UnitId unit, CO::UnitId enemy) {
 	const CUnit* t = U(enemy);
 	if (u == nullptr || t == nullptr || u->weapons.empty()) return 0;
 	int32_t group = 0, rank = 0;
-	if (!Targeting::BestKey(unit, t->unitDef->id, group, rank)) return -1;
+	if (!Targeting::BestKey(unit, IntelCoverageApi::BodyOf(t)->unitDef->id, group, rank)) return -1;
 	return CO::TargetLaneOf(group, rank);
 }
 

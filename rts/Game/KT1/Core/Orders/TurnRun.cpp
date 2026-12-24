@@ -109,7 +109,9 @@ float GuardScan(const DefFacts& def, const GuardParams& p) {
 UnitId EnemyNearGuard(Actor& a, UnitId self, const UnitView& me, const DefFacts& def) {
 	const PatrolArea area = a.port.WorkArea(self);   // DS-000268: the guard's own circle
 	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
-	a.port.InCylinder(me.x, me.z, GuardScan(def, a.params.guard), a.scratch.near);
+	// IN2, PARITY:faf-re Unit.cpp:15035-15041: a jammer in the scan brings its false contacts, and a guard goes for one. A patrol and an
+	// attack-move never do: a contact has no body to meet their search box (CUnitPatrolTask.cpp:493-500, sim/ReconBlip.cpp:752-762)
+	a.port.GuardTargets(self, me, GuardScan(def, a.params.guard), std::max(def.guardScan, def.reach), a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
 		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e) || !area.Contains(v.x, v.z))

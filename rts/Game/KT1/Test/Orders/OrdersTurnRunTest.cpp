@@ -90,6 +90,25 @@ KT1_RATE_CASE("ORD-ACT-NO-RUSH", "DS-000268: a patrol and a guard pass over enem
 	KT1_CHECK(!guard.world.log.empty() && guard.world.log.back() == "insert 1 attack 4");
 }
 
+KT1_RATE_CASE("ORD-ACT-FALSE-CONTACT", "IN2: a guard goes for a false contact whose jammer is in its scan; a patrol passes it over") {
+	const auto world = [&](CommandKind kind, float jammerAt) {
+		Rig rig(testCase.StepsPerSecond());
+		rig.Put(1, DEF_TANK, 0, 100, 100);
+		rig.Put(2, DEF_TANK, 0, 120, 100);
+		rig.Put(4, DEF_TANK, 1, 200, 100);        // the false contact
+		rig.Put(5, DEF_TANK, 1, jammerAt, 100);   // its jammer, which no weapon here can take
+		rig.world.falseOf[4] = 5;
+		rig.world.lanes[5] = -1;
+		rig.world.queues[1] = {Order(kind, 7, kind == CommandKind::Guard ? 2 : 0)};
+		Actor a = rig.At(0);
+		if (kind == CommandKind::Guard) CheckGuard(a, 1, 2, 7); else CheckPatrol(a, 1);
+		return std::count(rig.world.log.begin(), rig.world.log.end(), std::string("insert 1 attack 4"));
+	};
+	KT1_CHECK_EQ(world(CommandKind::Guard, 260), 1);
+	KT1_CHECK_EQ(world(CommandKind::Guard, 460), 0);   // past the tank's reach of 300
+	KT1_CHECK_EQ(world(CommandKind::Patrol, 260), 0);
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a detour outside the route limit") {
 	Rig rig(testCase.StepsPerSecond());
 	OrdersConfig config;
