@@ -141,6 +141,9 @@ public:
 	static bool SupComCrowdLineOn();
 	// a unit standing for the crowd tests above: blocking, with a move def, not moving and no active move
 	static bool SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner);
+	// a standing unit on the footprint at the square, by where it really stands (KT1::Core::Move::StandsOnSquares). The ground map holds whole
+	// squares, so one that stands across two is found on one of them only
+	static bool SupComStanderOn(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* owner);
 	// squared distance between the segment a-b and the axis-aligned rectangle (cx, cz) +- (hx, hz); 0 when they meet
 	static float SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz);
 

@@ -275,6 +275,7 @@ private:
 	float3 GapQueueTarget(const float3& cwp, const float3& opos, const float3& target) const;
 	/// SupComGapQueue: the way from p to the gap's centre (by the mouth from off its line); negative beyond it
 	float GapDist(const float3& p) const;
+	float GapWayLeft(float along) const;   // what a queued unit makes headway by
 
 	/// distance needed to come to rest from speed v (elmos, v in elmos per frame)
 	float StoppingDistance(float v) const;

@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include <cmath>
+
 namespace KT1::Core::Move {
 
 // DS-000151 (MOV-016 R12): an aircraft, parked or not, never blocks or pushes a ground unit. A landed one has lost its
@@ -75,6 +77,22 @@ inline constexpr bool StepLeavesGap(int dx, int dz, int xsize, int zsize)
 	return (dx < 0 ? -dx : dx) > xsize || (dz < 0 ? -dz : dz) > zsize;
 }
 
+// PTH-008-E3. A unit stands on every square its footprint really covers. The ground map holds whole squares, so a tank in the middle of a gap two
+// squares wide is on one of them only, and the search led the next tank through the other. at: its middle along one axis, half: half its
+// footprint, first..last: the squares asked about, all in squares; less than a tenth of a square over an edge does not count (DESIGN).
+// PARITY: faf-re COGrid.cpp:1264-1352: a cell is closed by any standing unit whose own box, where it really is, meets the cell.
+inline constexpr bool StandsOnSquares(float at, float half, int first, int last)
+{
+	return at + half > first + 0.1f && at - half < last + 0.9f;
+}
+
+// PTH-002-A, B, PTH-004-A, B. The queue at a gap as wide as one unit: the one with less way left goes first, the lower id on a tie, so of any two
+// exactly one waits. By arrival, one that came later but nearer went on, and the first one as well.
+inline constexpr bool NearerInQueue(float theirs, int theirId, float mine, int myId)
+{
+	return theirs < mine || (theirs == mine && theirId < myId);
+}
+
 // PTH-002-G. The max-res search steps two squares at a time, so it only reaches every second row and column, counted from the start. A gap just
 // as wide as the unit can lie on the rows it never tests. OtherStart gives the three starts beside the unit's square that reach the rest: the
 // next row, the next column, both; each on the side the unit is nearer to. x, z: the unit's place in squares.
@@ -132,6 +150,27 @@ template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, AimPoint
 			return c;
 	}
 	return keep;
+}
+
+// PTH-009-B, C. The places `step` apart along the way from `pos` over the points of a route, up to `look` elmos of it, until `at` says yes. True: it did.
+template<typename Point, typename At> bool AlongRoute(int count, AimPoint pos, const Point& point, float step, float look, const At& at)
+{
+	float left = look;   // of the way
+	float next = step;   // to the next place
+	for (int i = 0; i < count && left > 0.0f; i++) {
+		const AimPoint to = point(i);
+		const float dx = to.x - pos.x, dz = to.z - pos.z;
+		const float len = std::sqrt(dx * dx + dz * dz);
+		const float end = (len < left)? len: left;
+		for (; next <= end; next += step) {
+			if (at(AimPoint{pos.x + dx / len * next, pos.z + dz / len * next}))
+				return true;
+		}
+		next -= len;
+		left -= len;
+		pos = to;
+	}
+	return false;
 }
 
 // PTH-002-B. A unit that waits at a gap in the terrain for a mover coming the other way through it is not stuck. `along` is the product of the two

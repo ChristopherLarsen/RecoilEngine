@@ -290,6 +290,13 @@ static bool StepGapStandersOn()
 	return on;
 }
 
+// KT1 hook: PTH-008-E3. Synced mod option SupComStanderAcross (default 1), 0: a standing unit counts on the squares of the ground map alone
+static bool StanderAcrossOn()
+{
+	static const SupComSimSwitch::Switch on{"SupComStanderAcross", true};
+	return on;
+}
+
 void CPathFinder::TestNeighborSquares(
 	const MoveDef& moveDef,
 	const CPathFinderDef& pfDef,
@@ -374,6 +381,16 @@ void CPathFinder::TestNeighborSquares(
 			}
 			// PTH-009-B: a standing unit there makes the step dear, as one on the node does; it counts by its own square's distance
 			if ((between & MMBT::BLOCK_MOBILE) && StepGapStandersOn() && StanderCounts(owner, (squarePos + ngbSquareCoors) / 2, pfDef))
+				sqState.blockMask |= MMBT::BLOCK_MOBILE_BETWEEN;
+		}
+
+		// PTH-008-E3: a standing unit closes every square it really stands on, not only the one the ground map holds it on. Near the start only
+		// (StanderCounts), so few squares are looked at twice
+		if (!(sqState.blockMask & (MMBT::BLOCK_MOBILE | MMBT::BLOCK_MOBILE_BETWEEN)) && owner != nullptr && StanderAcrossOn()) {
+			const int2 mid = (squarePos + ngbSquareCoors) / 2;
+			if (StanderCounts(owner, ngbSquareCoors, pfDef) && (CMoveMath::SupComStanderOn(moveDef, ngbSquareCoors.x, ngbSquareCoors.y, owner)
+					|| (KT1::Core::Move::StepLeavesGap(ngbSquareCoors.x - squarePos.x, ngbSquareCoors.y - squarePos.y, moveDef.xsize, moveDef.zsize)
+						&& CMoveMath::SupComStanderOn(moveDef, mid.x, mid.y, owner))))
 				sqState.blockMask |= MMBT::BLOCK_MOBILE_BETWEEN;
 		}
 

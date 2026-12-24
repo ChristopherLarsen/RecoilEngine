@@ -500,6 +500,7 @@ static constexpr int SGAP_SCAN_EVERY = KT1::Core::Rate::Of30(8, GAME_SPEED);    
 static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far along its way a unit looks for such a gap
 static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
 // SupComGapOpposed (PTH-002-B): a unit waiting at a gap in the terrain for a mover the other way does not count as stuck
+static bool GapNearestOn() { static const SupComSimSwitch::Switch on{"SupComGapNearest", true}; return on; }   // the queue at a gap in terrain goes by the way left
 static bool GapOpposedOn() { static const SupComSimSwitch::Switch on{"SupComGapOpposed", true}; return on; }
 static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at such a gap this long without getting nearer, it may give up (a column of 20 the other way held one up for over 40 s, L17618)
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
@@ -3814,7 +3815,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						if (next.SqDistance2D(u->pos) <= now)
 							away = false;
 					}
-					if (away && overlapped > 0) {
+					// never onto a structure: a tank slid through the wall beside one that stood in its gap (PTH-008-E3, L22138)
+					if (away && overlapped > 0 && !EntersNewObstacle(owner, owner->pos, next)) {
 						resultantMove = moveRequest;
 						blocked = false;
 					}
@@ -5121,23 +5123,24 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					break;
 			}
 			// one that comes from beside the gap: both ways above lead into the wall next to it, so it never lined up, caught the corner and
-			// was driven past in the gap (PTH-009-B and C, L22034). The path itself goes through: its next two points
+			// was driven past in the gap (PTH-009-B and C, L22034). The path itself goes through: along it, as far as the look ahead. Its next
+			// two points alone came too late: the gap was the fourth, and the tank braked only in its mouth, beside the one it let by (L22135)
 			static const SupComSimSwitch::Switch pathPoints{"SupComGapPathPoints", true};
 			if (gqKey < 0 && pathPoints && pathID != 0 && !useRawMovement) {
-				for (const float3 wp: {static_cast<float3>(currWayPoint), static_cast<float3>(nextWayPoint)}) {
-					float3 at;
-					float3 dir;
-					float depth = 0.0f;
+				std::vector<float3> route;
+				RouteAhead(route);
+				KT1::Core::Move::AlongRoute(int(route.size()), KT1::Core::Move::AimPoint{pos.x, pos.z},
+					[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, SGAP_LOOK, [&](KT1::Core::Move::AimPoint p) {
+						float3 at;
+						float3 dir;
+						float depth = 0.0f;
 
-					// a temporary one has y -1, "no path" lies off the map (RouteAhead)
-					if (wp.y == -1.0f || wp.x < 0.0f || wp.z < 0.0f || wp.SqDistance2D(pos) > Square(SGAP_LOOK))
-						continue;
-					if (StructureGapAt(wp, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
+						if (!StructureGapAt(float3(p.x, pos.y, p.z), at, dir, depth) || GapHasStander(at, dir, depth) || !TakeGap(at, dir))
+							return false;
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
-						break;
-					}
-				}
+						return true;
+					});
 			}
 		}
 		if (gqKey < 0)
@@ -5173,12 +5176,13 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			return;
 
 		gqFrame = gs->frameNum;
-		gqBest = s;
+		gqBest = GapWayLeft(s);
 		gqBestFrame = gs->frameNum;
 	}
-	// progress: along the gap's axis, before and after it
-	if (s < gqBest - 0.5f) {
-		gqBest = s;
+	// progress: along the gap's axis, before and after it; at a gap in terrain the whole way left, or one that drives along the wall
+	// to the gap counts as stuck and is passed over
+	if (GapWayLeft(s) < gqBest - 0.5f) {
+		gqBest = GapWayLeft(s);
 		gqBestFrame = gs->frameNum;
 	}
 
@@ -5248,6 +5252,18 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			}
 			if (aheadEqual == nullptr || theirs > GapDist(aheadEqual->owner->pos) ||
 				(theirs == GapDist(aheadEqual->owner->pos) && u->id < aheadEqual->owner->id))
+				aheadEqual = mt;
+			continue;
+		}
+		// by the way left here too (KT1::Core::Move::NearerInQueue): two that drove straight at the gap along either wall each went on, the one
+		// queued first and the one nearer, and wedged each other in its mouth (PTH-002-A, B, PTH-004-A, B; L22137, L22140)
+		if (priority == 0 && GapNearestOn()) {
+			const float theirs = GapDist(u->pos);
+
+			if (!KT1::Core::Move::NearerInQueue(theirs, u->id, GapDist(pos), owner->id) || (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES))
+				continue;
+			// the last of those ahead
+			if (aheadEqual == nullptr || KT1::Core::Move::NearerInQueue(GapDist(aheadEqual->owner->pos), aheadEqual->owner->id, theirs, u->id))
 				aheadEqual = mt;
 			continue;
 		}
@@ -5661,6 +5677,11 @@ float CSupComGroundMoveType::GapDist(const float3& p) const
 		return d;
 
 	return (p.distance2D(gqPos - gqDir * mouth) + mouth);
+}
+
+float CSupComGroundMoveType::GapWayLeft(float along) const
+{
+	return (gqWidth > 0.0f || !GapNearestOn())? along: GapDist(owner->pos);
 }
 
 float3 CSupComGroundMoveType::GapQueueTarget(const float3& cwp, const float3& opos, const float3& target) const
