@@ -103,7 +103,7 @@ public:
 	/// Must be called to send / receive packets
 	void Update();
 
-	/// KT1: from the end of the loading on, a thread keeps the line to a remote server alive whenever the game itself has not
+	/// KT1: from the check of the game's files on, a thread keeps the line to a remote server alive whenever the game itself has not
 	/// for LineKeeper.h's GAME_HANGS_MS, so a game that hangs is waited for and not taken for a dead line
 	void KeepLine();
 	/// KT1: the game is dead (a crash dialog is about to block it): nothing keeps the line alive any more, loading or not, so the
