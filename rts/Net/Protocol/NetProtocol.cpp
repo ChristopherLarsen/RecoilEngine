@@ -105,6 +105,13 @@ bool CNetProtocol::CheckTimeout(int nsecs, bool initial) const {
 	return serverConnPtr->CheckTimeout(nsecs, initial);
 }
 
+void CNetProtocol::SetTimeout(int nsecs)
+{
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	serverConnPtr->SetTimeout(nsecs);
+	KT1::HostLeaves::Client::Ruled(nsecs); // KT1 hook: HostLeaves
+}
+
 bool CNetProtocol::Connected() const
 {
 	return (serverConnPtr->GetDataReceived() > 0);

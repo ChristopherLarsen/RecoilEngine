@@ -107,6 +107,7 @@ public:
 
 	unsigned int GetPacketQueueSize() const override { return msgQueue.size(); }
 
+	void SetTimeout(int seconds) override { matchTimeout = seconds; } // KT1
 	float GetQuietSeconds() const override { return (spring_gettime() - lastPacketRecvTime).toSecsf(); } // KT1
 	std::string Statistics() const override;
 	Counters GetCounters() const override { return {dataSent, dataRecv, sentPackets, recvPackets, resentChunks, droppedChunks}; } // KT1
@@ -192,6 +193,7 @@ private:
 
 	int netLossFactor;
 	int reconnectTime;
+	int matchTimeout = 0; // KT1: SetTimeout
 
 	/// outgoing stuff (pure data without header) waiting to be sent
 	std::deque< std::shared_ptr<const RawPacket> > outgoingData;

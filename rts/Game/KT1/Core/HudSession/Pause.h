@@ -59,7 +59,8 @@ struct Client {
 	bool missing = false;   // rr-051: before the start, not in the game yet: ping counts how long it has not connected, 0 while it loads
 
 	bool Playing() const { return active && !self && !observer; }
-	bool MayGo() const { return votable && !self && (Playing() || missing); }   // others may vote it out
+	bool Droppable() const { return !self && (Playing() || missing); }
+	bool MayGo() const { return votable && Droppable(); }   // the one at this screen may vote it out
 };
 
 constexpr float SLOW_LOAD = 0.75f;    // GameServer::LagProtection target in most-loaded mode
@@ -143,22 +144,25 @@ public:
 		return true;
 	}
 
-	// Only the server's count for our own outstanding vote changes Pending to Voted.
+	// The server's count of a vote, "Ann voted to drop Bob (1 of 2)": the window names who asked. Only the count of our own outstanding
+	// vote changes Pending to Voted. True: the page changes. PARITY: lua.nx2 lua/ui/dialogs/disconnect.lua:172-181 (Ejected by)
 	bool ConfirmVote(std::string_view line, const std::vector<Client>& clients) {
-		if (ballots.empty()) return false;
-		const auto me = std::find_if(clients.begin(), clients.end(), [](const Client& c) { return c.self; });
-		if (me == clients.end() || !line.starts_with(me->name + " voted to drop ")) return false;
-		for (const auto& c: clients) {
-			const auto it = ballots.find(c.id);
-			if (it == ballots.end() || it->second.counted) continue;
-			const auto prefix = me->name + " voted to drop " + c.name + " (";
-			if (!line.starts_with(prefix) || !line.ends_with(')')) continue;
-			const auto tally = line.substr(prefix.size(), line.size() - prefix.size() - 1);
-			const auto of = tally.find(" of ");
-			const auto digits = [](std::string_view s) { return !s.empty() && s.find_first_not_of("0123456789") == std::string_view::npos; };
-			if (of == std::string_view::npos || !digits(tally.substr(0, of)) || !digits(tally.substr(of + 4))) continue;
-			it->second.counted = true;
-			return true;
+		if (!line.ends_with(')')) return false;
+		for (const auto& by: clients) {
+			if (!line.starts_with(by.name + VOTED)) continue;
+			for (const auto& c: clients) {
+				const auto prefix = by.name + VOTED + c.name + " (";
+				if (!line.starts_with(prefix) || !c.Droppable()) continue;
+				const auto tally = line.substr(prefix.size(), line.size() - prefix.size() - 1);
+				const auto of = tally.find(" of ");
+				const auto digits = [](std::string_view s) { return !s.empty() && s.find_first_not_of("0123456789") == std::string_view::npos; };
+				if (of == std::string_view::npos || !digits(tally.substr(0, of)) || !digits(tally.substr(of + 4))) continue;
+				auto& asked = askers[c.id];
+				asked.tally = tally;
+				bool changes = asked.who.insert(by.id).second;
+				if (const auto own = ballots.find(c.id); by.self && own != ballots.end() && !own->second.counted) changes = own->second.counted = true;
+				return changes;
+			}
 		}
 		return false;
 	}
@@ -167,11 +171,13 @@ public:
 	// hostQuiet: seconds since anything came from the host; the others' figures come through it, so then none of them is known
 	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false, bool paused = false, float hostQuiet = 0.0f) {
 		ConnectionPage page;
-		std::erase_if(ballots, [&](const auto& entry) {
+		const auto lapsed = [&](const auto& entry) {   // it answers again, or it is gone
 			return std::none_of(clients.begin(), clients.end(), [&](const Client& c) {
-				return c.id == entry.first && c.MayGo() && c.ping >= grace;
+				return c.id == entry.first && c.Droppable() && c.ping >= grace;
 			});
-		});
+		};
+		std::erase_if(ballots, lapsed);
+		std::erase_if(askers, lapsed);
 		// The HUD can omit a disconnected slot entirely. Time outside the
 		// player list must not count as a sustained slowdown on rejoin.
 		std::erase_if(slowSince, [&](const auto& entry) {
@@ -197,7 +203,7 @@ public:
 			const bool vote = c.MayGo();
 			const auto ballot = ballots.find(c.id);
 			const bool retry = ballot != ballots.end() && ballot->second.Retry(now);
-			const bool drop = vote && !paused && silent && seconds >= grace && (ballot == ballots.end() || retry);
+			const bool drop = vote && silent && seconds >= grace && (ballot == ballots.end() || retry);   // also in a pause: the original's window knows none
 			const char* label = "Vote";
 			const char* tip = "Vote to drop";
 			if (retry) {
@@ -228,13 +234,14 @@ public:
 			page.rml += "<div class=\"cn-row\"><span class=\"cn-name" + highlight + "\">" + HudKit::Esc(c.name)
 				+ (c.dead ? " (defeated)" : c.observer ? " (observer)" : "")
 				+ "</span><span class=\"cn-state\">" + state + "</span>"
-				+ (vote ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\" tip=\"%s\">%s</span>", drop ? "" : " disabled", row, tip, label) : std::string()) + "</div>" + past.Rml();
+				+ (vote ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\" tip=\"%s\">%s</span>", drop ? "" : " disabled", row, tip, label) : std::string()) + "</div>" + Askers(c.id, clients) + past.Rml();
 		}
 		page.rml += "</div>";
 		return page;
 	}
 	void Clear() {
 		ballots.clear();
+		askers.clear();
 		wasActive.clear();
 		goneSince.clear();
 		history.clear();
@@ -242,6 +249,16 @@ public:
 	}
 
 private:
+	static constexpr const char* VOTED = " voted to drop ";   // GameServer.cpp, KT1EjectVote
+
+	std::string Askers(int id, const std::vector<Client>& clients) const {
+		const auto it = askers.find(id);
+		if (it == askers.end()) return {};
+		std::string names;
+		for (const auto& c: clients)
+			if (c.active && it->second.who.count(c.id) != 0) names += (names.empty() ? "" : ", ") + HudKit::Esc(c.name);
+		return names.empty() ? names : "<div class=\"cn-stats\">Voted to drop: " + names + " (" + it->second.tally + ")</div>";
+	}
 	bool Slow(const Client& c, float now, bool behind) {
 		if (!behind || !c.active || c.load < SLOW_LOAD) {
 			slowSince.erase(c.id);
@@ -255,7 +272,9 @@ private:
 		bool counted = false;
 		bool Retry(float now) const { return !counted && now - sent >= VOTE_RETRY_S; }
 	};
+	struct Asked { std::set<int> who; std::string tally; };   // tally: "1 of 2"
 	std::map<int, Ballot> ballots;
+	std::map<int, Asked> askers;      // the player to drop -> who asked, as the server told it
 	std::map<int, PingHistory> history;
 	std::map<int, float> slowSince;   // player -> first seen holding the game back
 	std::set<int> wasActive;          // players seen connected

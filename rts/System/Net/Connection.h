@@ -67,6 +67,7 @@ public:
 	virtual Counters GetCounters() const { return {dataSent, dataRecv}; }
 	unsigned int GetNumQueuedPings() const { return numPings; }
 	virtual unsigned int GetPacketQueueSize() const { return 0; }
+	virtual void SetTimeout(int seconds) {}   // KT1: what CheckTimeout(0) goes by from now on, before and in the match; 0: the configured ones
 	virtual float GetQuietSeconds() const { return 0.0f; }   // KT1: since the last packet of any kind came in; a local connection is never quiet
 
 	virtual std::string Statistics() const = 0;
