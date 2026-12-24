@@ -1277,7 +1277,7 @@ KT1_CASE("PRJ-CLIMB-SLOWS", "PARITY: SIFLaanseTacticalMissile01_script.lua Termi
 		S& t = w.shots[10];
 		for (int32_t f = 1; f <= 300 && t.pos.y > 0; ++f) {
 			s.GameFrame(f, w);
-			t.pos = {t.pos.x + t.vel.x, t.pos.y + t.vel.y, t.pos.z + t.vel.z};
+			w.Move(10);
 			end = std::hypot(t.vel.x, t.vel.y) * TO_MU;
 			fastest = std::max(fastest, end);
 			if (const auto own = s.flights.at(10).top) ++at[static_cast<int32_t>(std::lround(*own * TO_MU * 10))];
