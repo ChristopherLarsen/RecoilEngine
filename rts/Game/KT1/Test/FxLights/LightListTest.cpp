@@ -224,3 +224,12 @@ KT1_CASE("FXL-IMPACT", "a blast big enough lights its surroundings, reaching fur
 	const Flash big = ImpactFlashOf(c, w, STEP);
 	KT1_CHECK(small.on && big.on && big.radius > small.radius && big.radius <= c.radius_max && small.life > 0.0f);
 }
+
+KT1_RATE_CASE("FXL-SHOTS-RATE", "the shots looked at are the same number a second at both rates: a longer step looks at more") {
+	const LightsConfig c;
+	const LightList l = Lists(c);
+	std::vector<PlannedLight> out;
+	const int32_t most = 256 * 30 / testCase.StepsPerSecond();   // KT1 lint: allow frame-literal the rate the data's count was set at
+	KT1_CHECK_EQ(PlanFlashes(c, l, Row(1000, 100.0f), 1000, {}, out), 1000 - most);
+	KT1_CHECK_EQ(out.size(), static_cast<size_t>(most));
+}

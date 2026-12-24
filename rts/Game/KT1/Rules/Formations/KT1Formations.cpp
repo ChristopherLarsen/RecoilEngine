@@ -890,7 +890,7 @@ void Formations::Lags() {
 			const bool ordered = !form || (!q.empty() && q.front().GetID() == CMD_ATTACK && !q.front().IsInternalOrder() && m.order == CMD_MOVE);
 			const bool attacking = !ordered ? Engaged(*u, m) : F::AttackLeavesLane(u->HaveTarget(), id == g.leader, leadUnit != nullptr, leadUnit != nullptr && leadUnit->HaveTarget());
 			if (form && attacking) fighting.push_back(id);
-			const auto step = F::LaneStepOf(m, attacking, u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
+			const auto step = F::LaneStepOf(m, attacking, u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU, GAME_SPEED);
 			if (step == F::LaneStep::Out) continue;
 			if (step == F::LaneStep::Leave) {
 				Uncap(id, m);
@@ -1167,7 +1167,7 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 		EndHold(id);
 		return;
 	}
-	switch (F::AtRest(m, Live(q) == 0, F::Stopped(u->speed.x, u->speed.z), off, MU, !q.empty(), own)) {
+	switch (F::AtRest(m, Live(q) == 0, F::Stopped(u->speed.x, u->speed.z, GAME_SPEED), off, MU, !q.empty(), own)) {
 		case F::RestStep::Retry: Retry(*u, m, off, f); break;
 		case F::RestStep::Turn: Turn(*u, m, f); break;
 		case F::RestStep::OtherOrder: EndHold(id); break;

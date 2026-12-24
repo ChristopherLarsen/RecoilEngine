@@ -195,3 +195,25 @@ KT1_CASE("AIR-DS34-LEGACY-BREAK-OFF", "DS-000034: per-aircraft break-off from th
 	KT1_CHECK_EQ(AM::ResolveBreakOff(14.7f, 80.0f, 19.6f, 8.0f), 14.7f);
 	KT1_CHECK_EQ(AM::ResolveBreakOff(AM::BREAK_OFF_UNSET, AM::BREAK_OFF_UNSET, 9.8f, 8.0f), 9.8f);
 }
+
+KT1_RATE_CASE("AIRMOVE-LANDING-SPEED", "MOV-PAR M-1: a winged aircraft slows onto its idle point in the same time at both rates") {
+	const int sps = testCase.StepsPerSecond();
+	const float perStep = 1.0f / sps;
+	const auto left = [&](float dist, float speed, float top, bool toSpot, float seconds) {   // elmos, elmos a second
+		float step = speed * perStep;
+		for (int i = 0; i < static_cast<int>(seconds * sps + 0.5f); ++i) {
+			step = AM::LandingSpeed(step, top * perStep, dist, toSpot, sps);
+			dist -= step;
+		}
+		return dist;
+	};
+	const auto near = [](float a, float b, float by) { return a - b < by && b - a < by; };
+	// braked by the way left: 0.95 of it stays in each 30th of a second
+	KT1_CHECK(near(left(20, 90, 90, false, 1.0f), 20 * 0.2146388f, 0.001f));
+	KT1_CHECK(near(left(20, 90, 90, true, 2.0f), 20 * 0.0460698f, 0.001f));
+	// far from the point its own speed dies away: 54 to 57 elmos in all
+	const float coasted = 1000 - left(1000, 90, 90, false, 10.0f);
+	KT1_CHECK(coasted > 53.5f && coasted < 57.5f);
+	// onto a chosen spot it is never stuck at rest: a tenth of its top speed
+	KT1_CHECK(near(1000 - left(1000, 0, 90, true, 1.0f), 9, 0.001f));
+}
