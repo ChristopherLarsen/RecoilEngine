@@ -103,6 +103,11 @@ void EngineWorld::Destroy(CB::UnitId unit) {
 	if (CUnit* u = Writable(unit))
 		u->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write Writable asks MayWrite
 }
+// The cause tells the rules that a reclaim took it: Rules/Exp leaves a giant's energy being at once (XSL0401_Script.lua:38-44)
+void EngineWorld::DestroyReclaimed(CB::UnitId unit) {
+	if (CUnit* u = Writable(unit))
+		u->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_RECLAIMED);   // KT1 lint: allow direct-write Writable asks MayWrite
+}
 
 namespace {
 bool Capturable(const CUnit& u) {   // as the walk's DefFacts.capturable and UnitFacts.noCapture

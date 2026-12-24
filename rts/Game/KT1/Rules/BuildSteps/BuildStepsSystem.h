@@ -57,6 +57,7 @@ public:
 	void SetMaxHealth(CB::UnitId unit, float health) override;
 	void SetCapture(CB::UnitId unit, float progress) override;
 	void Destroy(CB::UnitId unit) override;
+	void DestroyReclaimed(CB::UnitId unit) override;
 	CB::UnitId Create(int32_t def, const CB::Place& place, int32_t facing, int32_t team) override;
 	bool MayCreate(int32_t def, int32_t team) override;
 	void DestroyFeature(int32_t feature) override;

@@ -142,6 +142,7 @@ struct Small: World {
 	void BoardCargo(UnitId id, const HeldCargo& h) override {
 		done.push_back("board " + std::to_string(id) + " " + std::to_string(h.aboard.size()) + " " + std::to_string(h.stored.size()));
 	}
+	void DestroyReclaimed(UnitId id) override { done.push_back("reclaimed " + std::to_string(id)); Destroy(id); }
 	void Destroy(UnitId id) override {
 		done.push_back("destroy " + std::to_string(id));
 		units.erase(id);
@@ -842,6 +843,7 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	});
 	// PARITY:faf-re CUnitReclaimTask: the drain pays nothing; the wreck does
 	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Reclaimed, Await::Wrecks}));
+	KT1_CHECK(r.world.Did("reclaimed 3"));   // the rules hear that a reclaim took it (SP4b)
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("order 1 5"));
 	KT1_CHECK(r.world.gained.m == before && r.world.gained.e == beforeE);
 }
@@ -1500,6 +1502,7 @@ KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete cap
 	r.Step(3);
 	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Capture, Await::Captured}));
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7") && r.world.units[7].health == 60.0f);
+	KT1_CHECK(!r.world.Did("reclaimed 3"));   // a captured giant leaves no energy being
 	const auto events = r.walk.Drain();
 	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Captured && events[0].other == 7 && events[0].team == 0);
 }

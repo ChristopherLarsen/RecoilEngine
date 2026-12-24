@@ -130,7 +130,10 @@ int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L,
 		Flush();
 	}
 	if (callin == "UnitDestroyed") {
-		Destroyed(unit, def, team, EcoFrameApi::HasNoBlast(unit), lua_isnumber(L, first + 6) && lua_toint(L, first + 6) == -CSolidObject::DAMAGE_RECLAIMED);   // DESIGN: the call-in's arguments
+		const CUnit* u = Doors::Unit(unit);
+		// captured, recalled or taken by a script: nobody killed it, so it leaves nothing. PARITY: XSL0401_Script.lua:38-44, :140 (OnReclaimed and the death thread only)
+		const bool removed = EcoFrameApi::HasNoBlast(unit) || (u != nullptr && u->removedNotKilled);
+		Destroyed(unit, def, team, removed, lua_isnumber(L, first + 6) && lua_toint(L, first + 6) == -CSolidObject::DAMAGE_RECLAIMED);   // DESIGN: the call-in's arguments
 		Flush();
 	}
 	return 0;

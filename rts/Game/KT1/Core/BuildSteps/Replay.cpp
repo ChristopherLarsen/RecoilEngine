@@ -163,6 +163,11 @@ void Recorder::Destroy(UnitId unit) {
 	Returned(Write::Destroy, unit);
 }
 
+void Recorder::DestroyReclaimed(UnitId unit) {
+	inner.DestroyReclaimed(unit);
+	Returned(Write::Destroy, unit);   // one write in the record: a replay checks that the unit went
+}
+
 UnitId Recorder::Create(int32_t def, const Place& place, int32_t facing, int32_t team) {
 	const Place at = place;      // the call may change what `place` refers to
 	const UnitId made = inner.Create(def, place, facing, team);

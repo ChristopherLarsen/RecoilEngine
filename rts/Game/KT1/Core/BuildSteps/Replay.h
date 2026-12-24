@@ -72,6 +72,7 @@ public:
 	void SetMaxHealth(UnitId unit, float health) override;
 	void SetCapture(UnitId unit, float progress) override;
 	void Destroy(UnitId unit) override;
+	void DestroyReclaimed(UnitId unit) override;
 	UnitId Create(int32_t def, const Place& place, int32_t facing, int32_t team) override;
 	void DestroyFeature(int32_t feature) override;
 	void SetFeature(int32_t feature, Amounts left, float progress, Amounts maxima) override;
