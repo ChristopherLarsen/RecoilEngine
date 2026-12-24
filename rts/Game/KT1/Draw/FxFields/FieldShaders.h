@@ -52,7 +52,7 @@ flat in float vR;
 uniform float now;
 uniform vec3 camPos;
 uniform samplerBuffer hitList;   // a patch each: packed direction from the centre, age 0..1 (a large pulse: 2 more, Shields.h LARGE_PULSE)
-uniform float hitPatch;      // the hit patch radius, as a chord of the unit sphere
+uniform vec4 hitReach;       // by look: how far a hit's light runs from it, as a chord of the unit sphere
 uniform vec4 hitFull;        // by look: a hit's light holds for this share of its time, then fades to nothing
 out vec4 frag;
 
@@ -83,23 +83,16 @@ vec3 direction(float p) {
 // how far a point is from a hit: the chord, on a sphere of radius 1
 float chord(vec3 n, vec3 h) { return length((n - h) * vStretch); }
 
-// ripple light from one hit: a ring running out from the impact and a spot at it, both times its fade, 1 to 0
-vec2 ripple(vec4 h, vec3 n, float fade) {
-	float ang = chord(n, h.xyz);                                // close to the angle, no acos
-	float front = h.w * 1.5;
-	float dr = (ang - front) * 10.0;
-	float ring = exp(-dr * dr) * fade;
-	float ds = ang * 2.63;
-	float spot = exp(-ds * ds) * fade;
-	return vec2(ring, spot);
+// one hit's light, at a distance from it in shares of its reach: a ring that runs out from the hit, slowing, with a weaker glow inside it
+float ring(float d, float age) {
+	float front = age * (2.0 - age);
+	float q = (d - front) * (d < front ? 2.5 : 6.0);
+	return exp(-q * q);
 }
-
-// the broad lit patch facing a hit: flat inside hitPatch, soft edge
-// a large pulse lights the whole half that faces it (the Czar: its mesh spans the hull, CzarSphereSection)
-float patchLight(vec4 h, vec3 n, bool large, float fade) {
-	float ang = chord(n, h.xyz);
-	return (large ? smoothstep(0.0, 0.1, dot(n, h.xyz)) : 1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * fade;
-}
+// PARITY: CzarSphereSection_lod0.scm is 4 times as wide as the patch of a hit at the edge (SphereSection01_lod0.scm)
+const float LARGE_REACH = 4.0;
+// DESIGN: however many hits meet at one place, they light it as two do: a dome under fire stays see-through
+const float HITS_MOST = 2.0;
 
 void main() {
 	vec3 n = normalize(vN);
@@ -198,28 +191,27 @@ void main() {
 	}
 
 	// hits
-	vec2 rp = vec2(0.0);
-	float rr = 0.0, lit = 0.0, hitLight = 0.0;
+	float lit = 0.0, hitLight = 0.0;                            // lit: 1 is the brightest of one hit
 	int first = int(vHits.x + 0.5), count = int(vHits.y + 0.5);
 	for (int i = 0; i < count; i++) {
 		vec2 hit = texelFetch(hitList, first + i).xy;
 		bool large = hit.y > 1.5;
-		vec4 h = vec4(direction(hit.x), large ? hit.y - 2.0 : hit.y);
-		float fade = min((1.0 - h.w) / (1.0 - hitFull[look]), 1.0);
-		rp += ripple(h, n, fade);
-		lit += patchLight(h, n, large, fade);
-		if (look != 2) continue;
-		float ang = chord(n, h.xyz);
-		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * fade; }   // the glass rings: three rings
+		float age = large ? hit.y - 2.0 : hit.y;
+		float d = chord(n, direction(hit.x)) / (hitReach[look] * (large ? LARGE_REACH : 1.0));
+		if (d > 1.6) continue;                                      // its light ends before
+		float fade = min((1.0 - age) / (1.0 - hitFull[look]), 1.0);
+		if (look == 1) lit += (1.0 - smoothstep(0.7, 1.0, d)) * (0.6 + 0.4 * ring(d, age)) * fade;   // the web round the hit, standing
+		else if (look != 2) lit += ring(d, age) * fade;
+		else for (int j = 1; j <= 3; j++) { float q = (d - age * (2.0 - age) * float(j) / 3.0) * 9.0; lit += exp(-q * q) * fade; }   // the glass rings: three rings
 	}
-	// The strengths: one hit of the original adds 0.02 to 0.05 of light over its patch at most (its shader over its own two textures),
-	// so the hits of a whole group stay readable as hits. One hit of ours lies above that, about four times
+	lit = HITS_MOST * tanh(min(lit / HITS_MOST, 9.0));
+	// The strengths: within its reach a hit of the original adds 0.06 of light in the mean at its brightest, 0.03 on an Arachnid shield
+	// (its shader over its own mesh and textures); ours 0.09 and 0.04
 	if (count == 0) {}
-	else if (look == 0) hitLight = rp.x * (0.2 + 0.4 * edge) + rp.y * 0.12;                   // the panels round the hit light up
-	else if (look == 1) hitLight = (rp.x + rp.y) * line * 0.9 + rp.y * 0.08;             // the strands glisten
-	else if (look == 2) hitLight = rr * 0.25 + rp.y * 0.12;
-	else hitLight = rp.y * 0.25 + rp.x * 0.15;                                        // hot air glows brighter
-	hitLight += 0.03 * lit;
+	else if (look == 0) hitLight = lit * (0.12 + 0.4 * edge);                                 // the panels round the hit light up
+	else if (look == 1) hitLight = lit * (0.03 + 0.7 * line);                                  // the strands glisten
+	else if (look == 2) hitLight = lit * 0.2;
+	else hitLight = lit * (0.1 + 0.5 * line);                                          // hot air glows brighter
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3) + flash;

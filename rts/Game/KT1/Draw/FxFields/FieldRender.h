@@ -29,8 +29,8 @@ public:
 	void Kill();
 private:
 	std::unique_ptr<KT1::FxDraw::FxGl> gl;
-	float patch = 0.9f;   // ShieldConfig::hit_patch
 	float hitFull[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // by look: the share of a hit's light time before it fades
+	float hitReach[4] = {1.0f, 1.0f, 1.0f, 1.0f};  // by look: ShieldStyle::hit_reach
 	unsigned hitBuffer = 0, hitTexture = 0;   // the patches of all shields drawn, one texel each
 };
 
