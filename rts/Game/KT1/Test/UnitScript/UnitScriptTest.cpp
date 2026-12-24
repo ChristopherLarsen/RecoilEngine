@@ -348,7 +348,7 @@ KT1_CASE("UNITSCRIPT-CHARGE-BONUS", "parity: a rate bonus shortens the period an
 		const int want = r.steps[i] * 3, charge = Frames(r.muzzle, 30);
 		const float speed = 1.0f / SHARES[i];
 		ChargeGun gun(0, r.muzzle, want, true);
-		gun.reload = static_cast<int>(ReloadBase(ChargedReload(r.period, r.muzzle, SHARES[i], 30), speed) / speed);   // as CWeapon::UpdateFire
+		gun.reload = LiveReload(ReloadBase(ChargedReload(r.period, r.muzzle, SHARES[i], 30), speed, 30), speed, 30);   // as CWeapon::UpdateFire
 		KT1_CHECK(gun.reload == want - charge);
 		KT1_CHECK(gun.Play(charge + 2 * want + 1, {}).Fired({{charge, 7}, {charge + want, 7}, {charge + 2 * want, 7}}));
 	}
@@ -416,22 +416,22 @@ KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pul
 KT1_CASE("UNITSCRIPT-PERIOD", "06-023: scripted clocks round to the same simulation frame on load and after a buff") {
 	for (const int fps : {10, 30}) {
 		for (float seconds : {0.25f, 0.8333333f, 1.25f, 1.0f}) {
-			KT1_CHECK(PeriodFrames(seconds * fps, true) == Frames(seconds, fps));
+			KT1_CHECK(PeriodFrames(seconds * fps, true, fps) == Frames(seconds, fps));
 		}
 	}
-	KT1_CHECK(PeriodFrames(37.5f, true) == 38);
-	KT1_CHECK(PeriodFrames(37.5f, false) == 37);
-	KT1_CHECK(PeriodFrames(0.0f, true) == 1);
+	KT1_CHECK(PeriodFrames(37.5f, true, 30) == 38);
+	KT1_CHECK(PeriodFrames(37.5f, false, 30) == 37);
+	KT1_CHECK(PeriodFrames(0.0f, true, 30) == 1);
 }
 
 KT1_CASE("UNITSCRIPT-RELOAD-CLOCK", "22-007/06-018: the animation clock and HUD follow modified frame deadlines") {
 	float done = -1.0f;
-	KT1_CHECK(ReloadProgress(24, 31, 1.25f, done) && done == 0.0f);
-	KT1_CHECK(ReloadProgress(12, 31, 1.25f, done) && done == 0.5f);
-	KT1_CHECK(ReloadProgress(30, 30, 0.5f, done) && done == 0.5f);
-	KT1_CHECK(ReloadProgress(60, 30, 1.0f, done) && done == 0.0f);
-	KT1_CHECK(!ReloadProgress(0, 30, 1.0f, done));
-	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done));
+	KT1_CHECK(ReloadProgress(24, 31, 1.25f, done, 30) && done == 0.0f);
+	KT1_CHECK(ReloadProgress(12, 31, 1.25f, done, 30) && done == 0.5f);
+	KT1_CHECK(ReloadProgress(30, 30, 0.5f, done, 30) && done == 0.5f);
+	KT1_CHECK(ReloadProgress(60, 30, 1.0f, done, 30) && done == 0.0f);
+	KT1_CHECK(!ReloadProgress(0, 30, 1.0f, done, 30));
+	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done, 30));
 }
 
 KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: a pulse pays once, whatever it turns to; one that cannot pay waits a whole period") {

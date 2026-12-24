@@ -426,5 +426,5 @@ void CModInfo::Init(const std::string& modFileName)
 	quadFieldQuadSizeInElmos                 = std::clamp(quadFieldQuadSizeInElmos                ,    8    , 1024);
 	smoothMeshResDivider                     = std::max  (smoothMeshResDivider                    ,    1          );
 	smoothMeshSmoothRadius                   = std::max  (smoothMeshSmoothRadius                  ,    1          );
-	unitQuadPositionUpdateRate               = std::clamp(unitQuadPositionUpdateRate              ,    1    ,   15);
+	unitQuadPositionUpdateRate               = KT1::Core::Rate::Of30(std::clamp(unitQuadPositionUpdateRate, 1, 15), GAME_SPEED);
 }

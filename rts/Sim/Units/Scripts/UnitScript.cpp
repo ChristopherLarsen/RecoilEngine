@@ -12,6 +12,7 @@
 #ifndef _CONSOLE
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: TurnStep
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
@@ -178,17 +179,9 @@ bool CUnitScript::ScaleToward(float& cur, float dest, float speed)
  */
 bool CUnitScript::DoSpin(float& cur, float dest, float& speed, float accel, int divisor)
 {
-	const float delta = dest - speed;
-
-	// Check if we are not at the final speed and
-	// make sure we do not go past desired speed
-	if (math::fabsf(delta) <= accel) {
-		if ((speed = dest) == 0.0f)
-			return true;
-	} else {
-		// accelerations are defined in speed/frame (at GAME_SPEED fps)
-		speed += (accel * (GAME_SPEED * 1.0f / divisor) * Sign(delta));
-	}
+	// accelerations are defined in speed/frame (at 30 fps)
+	if (KT1::Core::PerStep::Toward(speed, dest, accel, divisor) && speed == 0.0f)
+		return true;
 
 	cur = ClampRad(cur + (speed / divisor));
 	return false;
