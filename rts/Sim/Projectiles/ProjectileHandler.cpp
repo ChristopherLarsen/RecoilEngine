@@ -23,6 +23,7 @@
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
 #include "Game/KT1/Draw/FxCommon/FxRate.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: earliest swept hit (07-042)
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -463,13 +464,9 @@ static HitGates SweptGatesOf(const CProjectile* p)
 	const WeaponDef* wdef = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 	if (wdef == nullptr)
 		return gates;
-	const auto gateOf = [&wdef](const char* key) {
-		const auto it = wdef->customParams.find(key);
-		return it == wdef->customParams.end() || (it->second != "0" && it->second != "false");
-	};
-	gates.collideSurface = gateOf("collide_surface");
-	gates.collideEntity = gateOf("collide_entity");
-	gates.destroyOnWater = gateOf("destroy_on_water");
+	gates.collideSurface = wdef->kt1CollideSurface;
+	gates.collideEntity = wdef->kt1CollideEntity;
+	gates.destroyOnWater = wdef->kt1DestroyOnWater;
 	return gates;
 }
 
@@ -719,18 +716,22 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const float3 epos0{e0.x, e0.y, e0.z};
 		const float3 epos1{e1.x, e1.y, e1.z};
 		const float gather = std::max(p->speed.w, move.Length()) * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
-		quadField.GetUnitsAndFeaturesColVol(p->pos, gather + p->radius, tempUnits, tempFeatures, &tempRepulsers);
+		{
+			const KT1::StepCosts::Slice t(KT1::StepCosts::PHGather);
+			quadField.GetUnitsAndFeaturesColVol(p->pos, gather + p->radius, tempUnits, tempFeatures, &tempRepulsers);
+		}
 
 		// record every hit on the segment, in the incumbent order the original stamps them
 		// (water, terrain, then entities; ties keep the incumbent), across all four checks
 		hits.clear();
-		CheckGroundCollisions (p, ppos0, ppos1, synced, hits);
-		CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1, hits); tempRepulsers.clear();
-		CheckUnitCollisions   (p, tempUnits    , epos0, epos1, hits); tempUnits.clear();
-		CheckFeatureCollisions(p, tempFeatures , epos0, epos1, hits); tempFeatures.clear();
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHGround); CheckGroundCollisions(p, ppos0, ppos1, synced, hits); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHShields); CheckShieldCollisions(p, tempRepulsers, ppos0, ppos1, hits); tempRepulsers.clear(); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHUnits); CheckUnitCollisions(p, tempUnits, epos0, epos1, hits); tempUnits.clear(); }
+		{ const KT1::StepCosts::Slice t(KT1::StepCosts::PHWrecks); CheckFeatureCollisions(p, tempFeatures, epos0, epos1, hits); tempFeatures.clear(); }
 
 		// fire only the earliest hit (07-042); a shield that does not act (vetoed, or too weak to
 		// absorb or repulse) leaves the projectile flying, so the next earliest is considered
+		const KT1::StepCosts::Slice t(KT1::StepCosts::PHStrike, !hits.empty());
 		while (!hits.empty()) {
 			const int win = KT1::Core::Projectiles::EarliestHit(hits);
 			if (win < 0)
