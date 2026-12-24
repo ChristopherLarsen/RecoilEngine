@@ -35,6 +35,8 @@ struct FakeWorld : BlastWorld {
 	std::vector<Add> adds;
 	std::vector<int32_t> neutral, destroyed, credited, logged, scorched, cargoFell;
 	bool crashTakes = true;
+	std::vector<int32_t> pads;                   // the aircraft on a pad: the script move type, so no air state of their own
+	bool LeavePad(int32_t u) override { if (std::erase(pads, u) == 0) return false; units[u].air = AirState::Flying; return true; }
 	float shield = 0;      // what the bubble would take
 	float facing[2] = {0, 1};   // every unit faces +z
 	bool Facing(int32_t u, float (&d)[2]) override { if (!units.count(u)) return false; d[0] = facing[0]; d[1] = facing[1]; return true; }
@@ -489,6 +491,48 @@ KT1_RATE_CASE("BLAST-AIR-LANDED", "an aircraft killed on the ground does not bla
 		RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
 		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), way == LANDED ? 0 : 1);
 		KT1_CHECK(f.state.beats.empty() && f.state.falls.empty());
+	}
+}
+
+KT1_RATE_CASE("BLAST-AIR-DROP", "a landed transport blasts after the fall from its drop height in whole ticks, at least one, whatever the common beat is (ShieldCollider_script.lua; INFERENCE: the ticks)") {
+	const int sps = testCase.StepsPerSecond();
+	for (const auto& [drop, ticks] : {std::pair{0.0f, 1}, std::pair{-0.5f, 1}, std::pair{0.02f, 1}, std::pair{0.03f, 2}, std::pair{0.898f, 7}}) {   // g 4.9 mu/s2
+		Fixture f(sps);
+		f.config.fall_gravity_mu_s2 = 4.9f; f.params = MakeBlastParams(f.config, sps, 77);
+		BlastDefSource src; src.canFly = src.mobile = src.transport = true; src.deathBlast = "10,1"; src.deathDrop = drop;
+		f.blasts.units[PLANE] = MakeBlastDef(src, f.config, f.armour);
+		f.Add(1, PLANE, 0, 0);
+		f.Add(2, TANK, 1, 4);
+		f.world.units[1].hp = 0; f.world.units[1].air = AirState::Landed;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, false}, 10, f.world);
+		const int wait = std::max(1, static_cast<int>(std::floor(ticks * 0.1f * sps + 0.5f)));
+		RunBlasts(f.state, f.Cx(), 10 + wait - 1, f.world);
+		KT1_CHECK(f.world.adds.empty());
+		RunBlasts(f.state, f.Cx(), 10 + wait, f.world);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+	}
+}
+
+KT1_CASE("BLAST-AIR-PAD", "an aircraft killed on a pad is let go of and falls: no blast at the kill, one where it lands, however low the pad; one that lives stays on it (unit/core/Unit.cpp:16295-16301, CUnitMotion.cpp:1634-1680)") {
+	for (const float height : {0.5f, 20.0f}) {
+		Fixture f(30);
+		f.Add(1, PLANE, 0, 0, height);
+		f.Add(2, TANK, 1, 4);
+		f.world.pads = {1};
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 9, f.world);    // hit, not killed
+		KT1_CHECK_EQ(static_cast<int>(f.world.pads.size()), 1);
+		KT1_CHECK(f.state.falling.Empty());
+		f.world.units[1].hp = 0;
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+		KT1_CHECK(f.world.pads.empty());
+		KT1_CHECK(f.state.falling.Contains(1));
+		RunBlasts(f.state, f.Cx(), 11, f.world);
+		KT1_CHECK(f.world.adds.empty() && f.state.beats.empty());
+		f.world.units[1].pos[1] = 0;
+		BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, true}, 25, f.world);   // the engine's crash: ground contact
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+		KT1_CHECK(f.state.lastBlast.kind == BlastKind::FallImpact);
+		KT1_CHECK_EQ(f.state.lastBlast.step, 25);
 	}
 }
 

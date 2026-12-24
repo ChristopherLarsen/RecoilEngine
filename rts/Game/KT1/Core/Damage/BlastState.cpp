@@ -19,6 +19,7 @@ constexpr int32_t NO_TYPE = -2;              // DESIGN: the Lua's nil damage typ
 namespace {
 
 constexpr float ROUND = 0.5f;               // DESIGN: seconds to steps rounds half up (death_blast Beat)
+constexpr float DROP_TICK_S = 0.1f;         // PARITY: the original's tick
 constexpr int AXES = 3;                     // DESIGN: x, y, z
 constexpr size_t TWO_FIELDS = 4, ONE_FIELDS = 2;   // DESIGN: spc_death's patterns: spc_death_blast2, spc_death_blast
 
@@ -153,8 +154,7 @@ void Contact(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int3
 }
 
 void QueueBlast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], BlastKind kind,
-	int32_t step, BlastWorld& world) {
-	const int32_t n = BeatStepsFor(cx.params, cx.blasts.Unit(def));
+	int32_t step, int32_t n, BlastWorld& world) {
 	if (n <= 0) { Blast(s, cx, u, def, team, pos, kind, step, world); return; }
 	QueuedBlast q;
 	q.atStep = step + n; q.unit = u; q.unitDef = def; q.team = team; q.kind = kind;
@@ -183,7 +183,11 @@ int32_t Landing(const BlastContext& cx, int32_t u, float (&out)[3], BlastWorld& 
 bool Falls(const BlastContext& cx, int32_t u, BlastWorld& world) {   // the checks both fall starts share
 	float hp = 0, mx = 0;
 	if (!world.Health(u, hp, mx) || hp > 0) return false;
-	if (world.BeingBuilt(u) || world.Transported(u) || !InFlight(cx, u, world)) return false;
+	if (world.BeingBuilt(u) || world.Transported(u)) return false;
+	// PARITY: unit/core/Unit.cpp:16295-16301, unit/CUnitMotion.cpp:1634-1680: a kill lets go of an aircraft on a pad first, and it is in the air
+	// however low the pad is: it falls and blasts where it lands
+	if (world.LeavePad(u)) return true;
+	if (!InFlight(cx, u, world)) return false;
 	return world.Air(u) != AirState::Crashing;
 }
 
@@ -238,6 +242,7 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 	d.beatS = src.deathBeat;
 	d.delayS = src.deathDelay;
 	d.forward = src.deathForward;
+	d.drop = src.deathDrop * c.elmos_per_mu;
 	d.builtFrom = src.deathBuiltFrom;
 	// PARITY: ShieldCollider_script.lua:103: EXPERIMENTAL + TRANSPORTATION - uea0203, the gunship that can carry (a giant's fall is GiantStep's)
 	d.bounces = !src.transport || src.code == "T2-AIR-GUN-A";
@@ -324,6 +329,13 @@ int32_t BeatStepsFor(const BlastParams& p, const BlastDef* d) {
 	if (d == nullptr || (d->beatS < 0 && d->delayS < 0)) return p.beatSteps;
 	const float delay = d->delayS >= 0 ? d->delayS : p.delayS;
 	return BeatSteps(d->beatS >= 0 ? d->beatS : p.beatS, delay, p.stepsPerSecond);
+}
+
+int32_t DropSteps(const BlastParams& p, const BlastDef& d) {
+	const float g = p.fallGravity * static_cast<float>(p.stepsPerSecond * p.stepsPerSecond);   // elmos/s2
+	const float seconds = (g > 0 && d.drop > 0) ? std::sqrt(2.0f * d.drop / g) : 0.0f;
+	const float ticks = std::max(1.0f, std::ceil(seconds / DROP_TICK_S));
+	return std::max<int32_t>(1, static_cast<int32_t>(std::floor(ticks * DROP_TICK_S * static_cast<float>(p.stepsPerSecond) + ROUND)));
 }
 
 void BlastState::Init(int32_t maxUnits) {
@@ -437,13 +449,15 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 	// PARITY: lua/sim/units/AirUnit.lua:181-183, 240-242: on the ground (layer not Air) an aircraft dies like a tank, and Unit.lua:1627-1642
 	// deals only a weapon labelled DeathWeapon, which none of the original's aircraft has: its DeathImpact is for the crash (AirUnit.lua:104-119).
 	// A transport (TRANSPORTATION) takes the crash's way wherever it dies. Cargo that dies with its carrier is settled above (CargoNoBlast).
-	// OPEN: one shot while it sits on a pad blasts as before; the layer the original gives it there is not known
-	if (e->air && !e->transport && world.Air(u) == AirState::Landed && !world.Transported(u)) return;
+	const bool landed = e->air && world.Air(u) == AirState::Landed && !world.Transported(u);
+	if (landed && !e->transport) return;
 	if (!e->crash) {
 		float dir[2];
 		if (e->forward != 0 && world.Facing(u, dir)) { p[0] += e->forward * dir[0]; p[2] += e->forward * dir[1]; }   // DEATH-FORWARD
 		if (e->kind == BlastKind::Death || (e->kind == BlastKind::Ground && e->beatS >= 0))   // 13-022: a giant waits its own beat
-			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);   // CMB-008 R5
+			// PARITY: AirUnit.lua:216-218, ShieldCollider_script.lua:42-55, 84-95: a landed transport does not fall (CUnitMotion.cpp:3915,
+			// 1866-1882); a projectile let go at its bone 0 does, and its contact is the crash. INFERENCE: the count of ticks, not measured
+			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, landed ? DropSteps(cx.params, *e) : BeatStepsFor(cx.params, e), world);   // CMB-008 R5
 		else Blast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);                                   // SPC-014 R2, R5
 	} else if (fell != NONE || d.aircraftCrashed) {
 		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Crash, step, world, TakeGiantShielded(s, u));      // R3: where it landed; DS-000022

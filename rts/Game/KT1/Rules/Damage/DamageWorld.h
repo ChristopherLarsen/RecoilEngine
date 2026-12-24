@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxRuleAdapter.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Carry/CarryGlide.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -394,6 +395,7 @@ public:
 	}
 	float GroundHeight(float x, float z) override { return CGround::GetHeightReal(x, z, true); }
 	float Random() override { return gsRNG.NextFloat(); }
+	bool LeavePad(int32_t unit) override { return CarryPads::LetGo(unit); }
 	// Spring.SetUnitCrashing(u, true): a non-landed aircraft starts crashing
 	bool StartCrash(int32_t unit) override {
 		CUnit* u = U(unit);
