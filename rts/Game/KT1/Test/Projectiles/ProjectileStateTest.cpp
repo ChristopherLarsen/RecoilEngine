@@ -1220,11 +1220,12 @@ void Serpentine(Spec& m, float mu, float rate, bool spread) {
 }
 struct Trip { float top = 0, topAt = 0; int32_t boost = 0, hit = 0; float miss = 1e9f; };
 // flies one to a point `far` map units away on level ground
-Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL, int32_t created = 0) {
+Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL) {
 	const float rad = 3.14159265f / 180, speed = s.specs[MISSILE].speed;
 	w.groundHeight = 0;
 	w.shots[10] = {{0, 0, 0}, {speed * std::cos(level * rad), speed * std::sin(level * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
-	s.Created(10, 1, MISSILE, created, w);
+	s.Created(10, 1, MISSILE, 0, w);
+	w.Move(10);   // the engine moves it in the step it is fired in: units fire after the rules and before the shots move
 	Trip t;
 	for (int32_t f = 1; f <= 1200 && t.hit == 0; ++f) {
 		s.GameFrame(f, w);
@@ -1257,14 +1258,10 @@ KT1_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch
 		KT1_CHECK(SL::Route(m, d, trig, 30, 8));
 		const float top = *std::max_element(m.up.begin(), m.up.end()) / 8;
 		KT1_CHECK(top > 20);
-		// the first leg is one step shorter than the launcher's path has it: up to 20 map units a second by then
-		KT1_CHECK(Near(t.top, top, 20.0f / 30));
+		// both move by the mean of the old and the new velocity (PARITY:faf-re projectile/Projectile.cpp:900-903). The move of the step it is
+		// fired in has no gain in speed yet, so ours is slower by one step of it all the way up
+		KT1_CHECK(Near(t.top, top, 4.0f / 30));
 		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), 4));
-		// with that step it is the same path: both move by the mean of the old and the new velocity (PARITY:faf-re projectile/Projectile.cpp:900-903)
-		ProjectileState o = Make();
-		Serpentine(o.specs[MISSILE], 8, 30, false);
-		Field v;
-		KT1_CHECK(Near(FlyScript(o, v, far, level, 1).top, top, 0.02f));
 		KT1_CHECK(t.miss < 1);
 	}
 }
