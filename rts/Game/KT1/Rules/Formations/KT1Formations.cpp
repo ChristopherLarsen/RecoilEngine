@@ -836,9 +836,10 @@ void Formations::RunPass(const std::string& name, int frame) {
 		if (hasGuard && frame % Core::Rate::Every(GUARD_STEP_S) == 0) GuardFrame();
 		return;
 	}
-	Serve(frame);
-	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) LeadPass(frame);
-	if (frame % Core::Rate::Every(LAG_S) == 0) Lags();
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::FOServe); Serve(frame); }
+	if (frame % Core::Rate::Every(F::LEAD_STEP_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLead); LeadPass(frame); }
+	if (frame % Core::Rate::Every(LAG_S) == 0) { const KT1::StepCosts::Slice t(KT1::StepCosts::FOLags); Lags(); }
+	const KT1::StepCosts::Slice rest(KT1::StepCosts::FORest);
 	std::vector<int32_t> keys;
 	keys.reserve(state.held.size());   // march speed: one allocation a frame, not a dozen
 	for (const auto& [id, m] : state.held) keys.push_back(id);

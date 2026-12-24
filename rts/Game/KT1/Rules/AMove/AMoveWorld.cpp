@@ -16,6 +16,7 @@
 
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Lua/LuaRulesParams.h"
@@ -138,12 +139,14 @@ int32_t EnginePort::ScanSteps(UnitId unit) {
 }
 
 CA::Engaged EnginePort::Engage(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) {
+	const KT1::StepCosts::Slice slice(noLine ? KT1::StepCosts::AMReach : KT1::StepCosts::AMLine);
 	const CUnit* u = U(unit);   // IN2: the target it fights stays one without a contact; the leash in Fight lets go of it
 	const bool held = u != nullptr && u->commandAI->KT1FollowsLost(U(target));
 	return Of(Targeting::Engage(unit, target, noLine, onlyWeapon, held));
 }
 
 CA::EngagedPair EnginePort::Engage2(UnitId unit, UnitId target) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMPick);
 	const Core::Targeting::Engagement2 e = Targeting::Engage2(unit, target, true);
 	return {Of(e.primary), Of(e.best)};
 }
@@ -155,6 +158,7 @@ bool EnginePort::BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& ra
 
 void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
 	SCOPED_TIMER("KT1::AMove::Seen");
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMSeen);
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (u->allyteam == ally || u->isDead || Fakes::Is(u) || SightBy(*u, ally) == CA::Sight::None) continue;
 		out.push_back({u->id, u->pos.x, u->pos.z});
@@ -201,6 +205,7 @@ CO::PatrolWork WorkOf(const CUnit& u) {
 
 // PARITY:faf-re CUnitPatrolTask.cpp:673-679: a unit still being built counts too, the repair order builds on it
 void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::vector<CA::Friend>& out) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMWork);
 	const CUnit* self = U(builder);
 	asking = builder;   // the reclaim question that may follow is this builder's
 	if (self == nullptr || !WorkOf(*self).repair) return;
@@ -220,6 +225,7 @@ void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::ve
 
 // the wrecks, map objects and standing enemies the stores allow (Core/Orders/PatrolWork.h)
 void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& out) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMWork);
 	const CUnit* self = U(asking);
 	if (self == nullptr) return;
 	const CO::PatrolWork may = WorkOf(*self);
@@ -263,10 +269,12 @@ void EnginePort::Path(UnitId unit, const CA::Goal& goal, std::vector<CA::Point>&
 }
 
 void EnginePort::MoveGoal(UnitId unit, float x, float z, float radius) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMGoal);
 	Orders::Internal::SetMoveGoal(unit, x, CGround::GetHeightReal(x, z, true), z, radius);
 }
 
 void EnginePort::DriveTo(UnitId unit, const CA::Goal& goal) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::AMGoal);
 	Orders::Internal::SetMoveGoal(unit, goal.x, goal.y, goal.z, 0);
 }
 

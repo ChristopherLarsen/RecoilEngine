@@ -33,7 +33,12 @@ namespace KT1::StepCosts {
 		// pass and of the Intel detection run (IDDecide is the serial loop or the parallel compute phase), every call, timing only
 		OPre, OInsert, OAMove, OWalk, ORepeat, OAssist, OReclaim, OSelfD, OTrack, OFerry, OSafety, OTurns, OCaps,
 		ICFacts, ICLists, ICDetect, ICFake, ICMemory, ICSnap,
-		IDPrep, IDWarm, IDDecide, IDCommit, Parts };
+		IDPrep, IDWarm, IDDecide, IDCommit,
+		// Inside OAMove (many calls a step): the seen list, a fight's reach without and with the line of fire, a pick's test of one
+		// enemy, a new move goal, a builder's search. Inside OTrack: the movers' list, their facts, the walk, its fills and what stands ahead
+		AMSeen, AMReach, AMLine, AMPick, AMGoal, AMWork, TRMovers, TRFacts, TRWalk, TRFill, TRAhead,
+		// The formations' pass: orders served, the leaders, the members' lag, each member's hold
+		FOServe, FOLead, FOLags, FORest, Parts };
 	inline constexpr int SubFirst = OPre;
 	inline constexpr int SliceParts = Passes + 1;
 	inline std::array<long long, Parts> times{};
