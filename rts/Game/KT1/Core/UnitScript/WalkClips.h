@@ -44,6 +44,12 @@ struct Set {
 		return true;
 	}
 	bool HasWater() const { return !joints.empty(); }
+	// One loop at top speed takes under FINE_LOOP_S: posed once a 0.1 s tick it gets under four poses, and the legs play a false, slower
+	// step while the feet slide (film L22018: a T1 tank's loop of 4.1 elmos showed as 10.3). Such a clip is posed every sim frame.
+	bool Fine(int which) const {
+		constexpr float FINE_LOOP_S = 0.4f;   // DESIGN: four ticks
+		return rate > 0 && which < COUNT && clips[which].seconds < FINE_LOOP_S * (which == WALK ? rate : TurnPace());
+	}
 	// The clips do not all move the same pieces. What one leaves out has to go back to rest, so the poses are made over all of them.
 	void Join() {
 		joints.clear();
@@ -77,6 +83,12 @@ inline Which Pick(bool moving, bool turning, float turnRate) {
 // the walk follows the distance walked (phase 0..1, one clip a stride); a turn on the spot the clock, at the set's pace
 inline float TimeIn(const Clip& clip, Which which, float phase, float clock, float turnPace = 1.0f) {
 	return which == WALK ? phase * clip.seconds : std::fmod(clock * turnPace, clip.seconds);
+}
+
+// the phase `s` seconds after a tick left it at `phase`, at `rate` strides a second (below 0 backwards)
+inline float PhaseAfter(float phase, float rate, float s) {
+	const float at = phase + rate * s;
+	return at - std::floor(at);
 }
 
 // Where a joint of a set with water clips stands, off its rest: `landTime` in the land clip `which`, `phase` (0..1) of the stride

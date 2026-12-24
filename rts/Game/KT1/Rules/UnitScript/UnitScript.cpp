@@ -148,6 +148,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		const bool striding = definition->burster.active && u.sensed && f > u.lastFrame &&
 			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
 		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
+		else StrideFrame(f);
 		if (definition->hasFoldArm) FoldArmFrame();   // every frame: it folds before the product may leave
 		if (!Upgraded()) {   // their pieces are the clip's
 			if (definition->hasRam) RamFrame(f);
@@ -258,6 +259,25 @@ int CKT1UnitScript::QueryBuildInfo() {
 	return pad >= 0 ? pad : definition->base;
 }
 
+bool CKT1UnitScript::ClipsWait() const {
+	return definition->hasRoleClips && state->clip.role == UA::ClipPlayer::UNPACK && state->clip.time > 0.0f;
+}
+
+// The legs go on from the last tick at its rate. Nothing is stored: the next tick counts the whole way itself.
+void CKT1UnitScript::StrideFrame(int f) {
+	namespace WC = US::WalkClips;
+	const Definition& d = *definition;
+	const UA::UnitState& U = state->unit;
+	if (!d.clips.Active() || d.clips.HasWater() || d.burster.active || !US::HasLandCycle(U.loco)) return;
+	if (!U.sensed || state->lockMotion || !Striding()) return;
+	const WC::Which which = WC::Pick(U.rate != 0 && math::fabs(U.vs) > 0.3f, math::fabs(U.turn) > 0.05f, U.turn);   // DESIGN: UnitScriptPose.h Loco
+	if (which == WC::REST || !d.clips.Fine(which)) return;
+	if (unit->GetTransporter() != nullptr || ClipsWait() || Stowed()) return;
+	const float since = (f - U.lastFrame) / static_cast<float>(GAME_SPEED);
+	Pose pose;
+	pose.ClipPoseAt(U, this, unit, d.clips, which, WC::PhaseAfter(U.phase, U.rate, since), U.t + since, 1.0f / GAME_SPEED);
+}
+
 void CKT1UnitScript::Tick(int f) {
 	const Definition& d = *definition;
 	const KT1::UnitAnimConfig& cfg = Config();
@@ -274,7 +294,7 @@ void CKT1UnitScript::Tick(int f) {
 	pose.wakeBones = &d.wakeBones; pose.kickBones = &d.kickBones;   // airfx-hover-naval-bones
 	{   // the walk clips wait while a weapon stands unpacked, and for a ship's legs to be out
 		namespace LC = UA::LayerClips;
-		pose.clipsOff = d.hasRoleClips && s.clip.role == UA::ClipPlayer::UNPACK && s.clip.time > 0.0f;
+		pose.clipsOff = ClipsWait();
 		if (d.hasLayers && d.layers.Has(LC::TRANSFORM)) {
 			const float at = s.layers.layers.empty() ? 0.0f : s.layers.layers[LC::TRANSFORM].time;
 			pose.clipsOff = LC::LegsOf(at, d.layers.clips[LC::TRANSFORM].seconds) != LC::Legs::STANDING;

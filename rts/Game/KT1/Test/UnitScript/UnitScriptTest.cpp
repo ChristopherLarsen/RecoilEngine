@@ -997,6 +997,23 @@ KT1_CASE("UNITSCRIPT-WALK-CLIPS", "own walk clips only with all three; the walk 
 	KT1_CHECK(WC::TimeIn(set.clips[WC::TURN_LEFT], WC::TURN_LEFT, 0.25f, 5.0f) == 1.0f);
 }
 
+KT1_CASE("UNITSCRIPT-WALK-CLIPS-FINE", "a step shorter than four ticks is posed every frame, from the last tick's phase on; a longer one, or one with no rate, is not") {
+	namespace WC = KT1::Core::UnitScript::WalkClips;
+	WC::Set set;
+	for (WC::Clip& c : set.clips) c.seconds = 1.12f;   // T1-LAND-TANK-X, rate 8: a loop in 0.14 s
+	KT1_CHECK(!set.Fine(WC::WALK));
+	set.rate = 8;
+	KT1_CHECK(set.Fine(WC::WALK));
+	KT1_CHECK(!set.Fine(WC::TURN_LEFT));               // at a quarter of the rate: 0.56 s
+	set.clips[WC::TURN_LEFT].seconds = 0.4f;           // 0.2 s
+	KT1_CHECK(set.Fine(WC::TURN_LEFT));
+	KT1_CHECK(!set.Fine(WC::REST));
+	set.clips[WC::WALK].seconds = 5.6f;                // 0.7 s
+	KT1_CHECK(!set.Fine(WC::WALK));
+	KT1_CHECK(std::fabs(WC::PhaseAfter(0.9f, 6.0f, 1.0f / 30) - 0.1f) < 1e-5f);
+	KT1_CHECK(std::fabs(WC::PhaseAfter(0.1f, -6.0f, 1.0f / 30) - 0.9f) < 1e-5f);
+}
+
 namespace {
 KT1::Core::UnitScript::WalkClips::Set WaterWalker() {
 	namespace WC = KT1::Core::UnitScript::WalkClips;
