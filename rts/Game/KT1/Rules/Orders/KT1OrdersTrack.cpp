@@ -18,6 +18,7 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/KT1Trace.h"
 #include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/ReadMap.h"
@@ -393,12 +394,13 @@ void Run(const SimContext& context) {
 		track.probes.trig = track.run.params.trig;
 		track.ready = true;
 	}
-	ReadMovers(track.fronts, track.movers);
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::TRMovers); ReadMovers(track.fronts, track.movers); }
 	track.in = CO::TrackInput{};
 	track.in.now = context.frame;
 	track.in.movers = track.movers;
-	ReadFacts(track.fronts);
+	{ const KT1::StepCosts::Slice t(KT1::StepCosts::TRFacts); ReadFacts(track.fronts); }
 	EngineTrackPort live(*track.state, track.probes, track.facts, true);
+	const KT1::StepCosts::Slice t(KT1::StepCosts::TRWalk);
 	CO::WalkTracking(*track.state, track.run.params, track.run.settings, context.frame, track.movers, live, track.out);
 }
 

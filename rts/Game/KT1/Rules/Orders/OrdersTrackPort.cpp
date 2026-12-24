@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Lua/LuaPathFinder.h"
 #include "Lua/LuaRulesParams.h"
@@ -134,6 +135,7 @@ bool EngineTrackPort::InsideStructure(const CO::TrackFacts& f) {
 
 // Spring.GetUnitsInCylinder, filtered as QueuedBehind and AheadMoving filter it
 std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, float z, float radius) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::TRAhead);
 	ahead.clear();
 	const CUnit* mover = unitHandler.GetUnit(unit);
 	if (mover == nullptr) return ahead;
@@ -148,6 +150,7 @@ std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, 
 }
 
 CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind) {
+	const KT1::StepCosts::Slice slice(KT1::StepCosts::TRFill);
 	// PTH-003: goal_cell nudges the rest point on approach. When that point
 	// cannot be reached, rank alternatives by the actual order, as the waypoint step does.
 	const auto withArea = [&](CO::FillAnswer a) {
