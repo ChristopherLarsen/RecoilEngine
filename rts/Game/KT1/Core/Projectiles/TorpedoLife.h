@@ -22,10 +22,10 @@ inline TorpedoStep TorpedoStepOf(int32_t ttlLeft) {
 // a bolt or steered missile (LaserProjectile): its last collision check is at 0; live: it has not hit anything yet
 inline bool EndsInPlace(int32_t ttlLeft, bool live, bool noExplode) { return ttlLeft < 0 && live && !noExplode; }
 
-// the life a LaserCannon gives its shot: the stock one covers its range in a straight line; its def's flight time can be longer
-inline int32_t LaserLife(int32_t stock, int32_t flightTime, bool selfExplode) {
-	return (selfExplode || flightTime <= stock) ? stock : flightTime;
-}
+// the life a LaserCannon gives its shot. The stock one ends at the aim point (burnblow, on by default for this type), so a shot
+// that misses it stops in the air there. PARITY:faf-re UnitWeapon.cpp:4018-4027: the lifetime is the blueprint's own, or range over
+// speed; how far the target stands never counts, and a shot that misses flies on.
+inline int32_t LaserLife(int32_t stock, int32_t flightTime) { return std::max(stock, flightTime); }
 
 // PARITY: a torpedo gains its own acceleration up to its top speed (faf-re Projectile.cpp); stock Recoil gave every one 0.2 elmos a
 // step. A steered one gets it from the Projectiles rule, so nothing here.

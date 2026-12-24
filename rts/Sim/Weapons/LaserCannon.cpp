@@ -95,7 +95,7 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 	params.ttl = (weaponDef->supcomRangeHorizontal && weaponDef->selfExplode)
 		? ttlreq
 		: mix(std::max(ttlreq, ttlmax), std::min(ttlreq, ttlmax), weaponDef->selfExplode);
-	params.ttl = KT1::Core::Projectiles::LaserLife(params.ttl, ttl, weaponDef->selfExplode);   // KT1: the original's own lifetime
+	params.ttl = KT1::Core::Projectiles::LaserLife(params.ttl, ttl);   // KT1: the original's own lifetime
 
 	WeaponProjectileFactory::LoadProjectile(params);
 }
