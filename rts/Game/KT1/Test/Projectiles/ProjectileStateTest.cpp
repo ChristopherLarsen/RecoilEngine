@@ -6,6 +6,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,8 @@ public:
 	int32_t Retarget(int32_t) override { ++asks; return replacement; }
 	bool launcherGone = false;
 	bool LauncherGone(int32_t) override { return launcherGone; }
+	std::set<int32_t> spent;       // these have hit and are fading
+	bool ShotSpent(int32_t p) override { return spent.count(p) != 0; }
 	int32_t ttl = -1;              // what ShotTtl gives
 	int32_t ShotTtl(int32_t) override { return ttl; }
 	void SetShotTtl(int32_t, int32_t steps) override { ttl = steps; }
@@ -217,6 +220,21 @@ KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead targe
 	w.shots.erase(10);
 	s.GameFrame(8, w);
 	KT1_CHECK(s.flights.empty());
+}
+
+KT1_CASE("PRJ-SPENT", "a shot that has hit and only fades is steered no more: it stays where it hit") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.GameFrame(1, w);
+	KT1_CHECK(s.flights.size() == 1 && w.shots[10].vel.x > 0);
+	w.spent.insert(10);
+	w.shots[10].vel = {};
+	s.GameFrame(2, w);
+	const V3 v = w.shots[10].vel;
+	KT1_CHECK(s.flights.empty() && v.x == 0 && v.y == 0 && v.z == 0);
 }
 
 KT1_CASE("PRJ-OWN-TURN", "a turn rate set on one shot replaces its weapon's, for that shot only, and survives a save") {

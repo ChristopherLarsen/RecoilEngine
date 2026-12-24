@@ -221,6 +221,7 @@ public:
 	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;   // a velocity it is given: a launch, a stop
 	virtual void StepShotVelocity(int32_t pro, const V3& v, float ceiling = NO_CEILING) = 0;   // a change in flight, once a step at most a cause (MeanMove.h)
 	virtual void SetShotGravity(int32_t pro, float g) = 0;
+	virtual bool ShotSpent(int32_t) { return false; }        // it has hit and is only fading
 	virtual int32_t ShotTtl(int32_t) { return -1; }          // DS-000039; < 0: unknown
 	virtual void SetShotTtl(int32_t, int32_t) {}
 	virtual ShotTarget TargetOf(int32_t pro) = 0;

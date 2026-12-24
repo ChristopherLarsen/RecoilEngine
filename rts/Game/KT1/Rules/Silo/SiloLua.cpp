@@ -8,9 +8,12 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Silo/MissilePath.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "System/SpringMath.h"
 
 namespace KT1 {
@@ -130,6 +133,10 @@ int LMissile(lua_State* L) {
 	if (k == "x") return Push(L, m.x);
 	if (k == "y") return Push(L, m.y);
 	if (k == "z") return Push(L, m.z);
+	if (k == "height") {   // where it flies now; x, y, z stay its target
+		const auto h = SI::HeightAt(m, gs->frameNum, GAME_SPEED);
+		return h ? Push(L, *h) : 0;
+	}
 	if (k == "sx") return Push(L, m.sx);
 	if (k == "sz") return Push(L, m.sz);
 	if (k == "dist") return Push(L, m.dist);

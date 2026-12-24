@@ -48,10 +48,10 @@ KT1_CASE("PRJ-SHOT-ENDS-IN-PLACE", "a bolt or steered missile explodes where it 
 }
 
 KT1_CASE("PRJ-LASER-LIFE", "a laser cannon's shot lives as long as its own flight time when that is longer than its range takes") {
-	KT1_CHECK_EQ(LaserLife(40, 90, false), 90);
-	KT1_CHECK_EQ(LaserLife(40, 10, false), 40);
-	KT1_CHECK_EQ(LaserLife(40, 0, false), 40);    // no flight time of its own
-	KT1_CHECK_EQ(LaserLife(40, 90, true), 40);    // one that bursts at its range still does
+	KT1_CHECK_EQ(LaserLife(40, 90), 90);
+	KT1_CHECK_EQ(LaserLife(40, 10), 40);
+	KT1_CHECK_EQ(LaserLife(40, 0), 40);    // no flight time of its own
+	KT1_CHECK_EQ(LaserLife(4, 90), 90);     // a target close by does not shorten it
 }
 
 KT1_CASE("PRJ-TORPEDO-GAIN", "a torpedo gains its own acceleration up to its top speed; a steered one or one without gains nothing here") {

@@ -157,6 +157,7 @@ void CLaserProjectile::CollisionCommon(const float3& oldPos) {
 		return;
 
 	checkCol = false;
+	ttl = 0;   // KT1: the fade starts now (UpdateIntensity waits for the end of its life), however long it could have flown
 
 	SetPosition(oldPos);
 	SetVelocityAndSpeed(ZeroVector);
