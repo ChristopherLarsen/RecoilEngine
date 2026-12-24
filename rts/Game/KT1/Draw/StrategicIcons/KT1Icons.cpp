@@ -24,6 +24,7 @@
 
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
+#include "Game/GameVersion.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
@@ -36,11 +37,7 @@ namespace IL = Core::IconLexicon;
 constexpr const char* NAME = "Icons";
 // The pointer hits an icon by this set (TraceRay, DS-000020), so an engine without a window keeps it too and only paints nothing.
 // Switched off there, each unit had the stock icon's far larger circle, and a click landed on its neighbour.
-#ifdef HEADLESS
-constexpr bool PAINTS = false;
-#else
-constexpr bool PAINTS = true;
-#endif
+bool Paints() { return !SpringVersion::IsHeadless(); }
 
 class IconsRule : public Rule, public DrawSystem {
 public:
@@ -93,11 +90,11 @@ public:
 
 	void Draw(const DrawContext& ctx) override {
 		Icons::Runtime& r = *runtime;
-		if (r.paused || (r.options.hidden && r.options.iconsHideWithUi) || (PAINTS && !InitGL())) return;
+		if (r.paused || (r.options.hidden && r.options.iconsHideWithUi) || (Paints() && !InitGL())) return;
 		if (camHandler != nullptr && camHandler->GetCurrentController().SupComIconsHidden()) return;   // PARITY (icons I-12)
 		r.SwapEngineIcons();
 		r.Update(ctx);
-		if (!PAINTS) return r.state.dirty.clear();
+		if (!Paints()) return r.state.dirty.clear();
 		const auto* poses = AsyncView::BeginIcons(r.state, config);
 		painter.Sync(r.state, poses);
 		painter.Draw(ctx.facts, SwitchMode() == Mode::Check);
