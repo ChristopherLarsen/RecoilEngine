@@ -93,6 +93,19 @@ KT1_RATE_CASE("FXEV-DEATH-ORDER", "a giant's death raises Death, FogDeath, its b
 	KT1_CHECK_EQ(r.Get<Death>().finished, 1);
 }
 
+// PARITY: lua/defaultexplosions.lua:233-326: an experimental without a script of its own dies by layer and size as any other unit
+KT1_RATE_CASE("FXEV-DEATH-GIANT-ONE", "on one timeline a giant has no blast, core or ring beside its death sets") {
+	Rig r;
+	r.AllRows();
+	Units(r);
+	r.config.death.enabled = false;
+	r.config.death.one_timeline = true;
+	r.Init();
+	OnUnitDestroyed(r.Env(10), {7, Land(1)});
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<Death>(), Kind<FogDeath>(), Kind<CritDeath>()}));
+	KT1_CHECK(r.out.spawns.empty());
+}
+
 KT1_RATE_CASE("FXEV-DS98-DEATH-SIGHT", "a death is seen at the unit's top: a ship above the water, a submarine under it") {
 	for (const float y : {-10.0f, -60.0f}) {
 		Rig r;
