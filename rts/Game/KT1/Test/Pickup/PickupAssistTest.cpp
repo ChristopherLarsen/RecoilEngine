@@ -292,10 +292,83 @@ KT1_CASE("PICKUP-ONE-COMMAND", "MO10: the riders sorted together are those of on
 		KT1_CHECK(join(4) == Riders{4});
 		KT1_CHECK(join(6, T, FRAME + 1) == Riders{6});
 	}
+	{
+		const Orders::OneCommand array;            // several orders to several units, given unit by unit: one load for each transport
+		for (const int32_t u : {11, 12}) for (const int32_t t : {T, OTHER}) join(u, t);
+		KT1_CHECK(join(13) == Riders({11, 12, 13}) && join(13, OTHER) == Riders({11, 12, 13}));
+	}
 	KT1_CHECK_EQ(Orders::OneCommand::Now(), 0u);
 	KT1_CHECK(join(7) == Riders{7});               // orders to one unit each: every one is a command
 	KT1_CHECK(join(8) == Riders{8});
 	KT1_CHECK(b.Of(T, FRAME, 0).empty());          // the plan made again later sorts nobody
+}
+
+KT1_CASE("PICKUP-FRESH-LOAD", "MO10: a load order that is not queued ends the earlier load; its own riders join each other (PARITY: faf-re Sim.cpp:3409-3412, CUnitLoadUnits.cpp:293-325, CAiTransportImpl.cpp:724-730)") {
+	Pickup::Batch b;
+	const auto ends = [&](int32_t unit, bool queued = false, bool route = false) {
+		std::vector<int32_t>& riders = b.Of(9, 300, Orders::OneCommand::Now());
+		const bool out = Pickup::EndsEarlierLoad(queued, route, riders.empty());
+		riders.push_back(unit);
+		return out;
+	};
+	{
+		const Orders::OneCommand one;
+		KT1_CHECK(ends(1) && !ends(2) && !ends(3));
+	}
+	{
+		const Orders::OneCommand two;                  // the same step: the second command ends the first one's load
+		KT1_CHECK(ends(4) && !ends(5));
+	}
+	KT1_CHECK(ends(6) && ends(7));                     // to one unit each: each ends the one before
+	KT1_CHECK(!ends(8, true) && !ends(8, false, true));   // with Shift, or called by its ferry route: it joins
+}
+
+KT1_CASE("PICKUP-QUEUED-LOAD", "MO10: a queued load waits until each of its riders has come to it, then the heaviest fit (PARITY: faf-re CUnitLoadUnits.cpp:535-558, 377-399, 404-435)") {
+	using Riders = std::vector<int32_t>;
+	Pickup::Job job;
+	const auto add = [&job](int32_t unit, int32_t batch) {
+		Pickup::Member m;
+		m.unit = unit;
+		m.waits = batch > 0;
+		m.batch = batch;
+		job.seq.push_back(m);
+	};
+	add(1, 0);                                         // has its place
+	KT1_CHECK_EQ(job.NextBatch(), 1);
+	for (const int32_t u : {2, 3, 4}) add(u, 1);
+	KT1_CHECK_EQ(job.NextBatch(), 2);
+	KT1_CHECK(job.BatchOf({2, 3}) == 1 && job.BatchOf({}) == 2);
+	KT1_CHECK(job.BatchOf({1}) == 2 && job.BatchOf({1, 4}) == 1);   // 1 came by the part of an array of orders that was not queued
+	add(5, 2);
+	KT1_CHECK(job.Placed() == Riders{1} && job.PendingBefore(9) == Riders{1});   // the others hold no place yet
+	Riders there{2, 4, 5};                             // 2 was idle; 3 still has orders of its own
+	const auto ready = [&there](int32_t u) { return std::find(there.begin(), there.end(), u) != there.end(); };
+	KT1_CHECK(job.ReadyLoad(2, ready).empty() && job.ReadyLoad(4, ready).empty());
+	KT1_CHECK(job.ReadyLoad(5, ready) == Riders{5});   // another command's: it asks for its own riders only
+	KT1_CHECK(job.ReadyLoad(1, ready).empty() && job.ReadyLoad(9, ready).empty());
+	KT1_CHECK(!job.Of(2)->OrdersDone(true) && job.Of(2)->waits);   // an empty queue is not its turn
+	Pickup::Job dead = job;
+	there.push_back(3);                                // the heavy one comes last
+	const Riders load = job.ReadyLoad(2, ready);
+	KT1_CHECK(load == Riders({2, 3, 4}));
+	for (const int32_t u : load) job.Of(u)->waits = false;
+	Pickup::HeavyFirst(job.seq, load, [](int32_t u) { return Pickup::Weight{u == 3 ? 42.0f : 1.0f, static_cast<float>(u)}; });
+	KT1_CHECK(job.Placed() == Riders({1, 3, 2, 4}));   // 5 still waits
+	KT1_CHECK(job.ReadyLoad(2, ready).empty());        // once
+	// 3 dies while the others wait: they are not held up
+	there = {2, 4};
+	std::erase_if(dead.seq, [](const Pickup::Member& m) { return m.unit == 3; });
+	KT1_CHECK(dead.ReadyLoad(2, ready) == Riders({2, 4}));
+}
+
+KT1_CASE("PICKUP-ONTO-FRONT", "MO10: a load order at the front of a rider's queue stands until the rider is aboard, the engine runs one that is not in a load (PARITY: faf-re CUnitCallTransport.cpp:217-219)") {
+	using Pickup::AtFront;
+	using Pickup::OntoFront;
+	KT1_CHECK(AtFront({true, false, true, true}) == OntoFront::Stand);
+	KT1_CHECK(AtFront({true, false, true, false}) == OntoFront::Leave);
+	KT1_CHECK(AtFront({true, false, false, false}) == OntoFront::Engine);    // put there by an insert: the engine boards it
+	KT1_CHECK(AtFront({true, true, false, false}) == OntoFront::Engine);     // aboard: the engine ends it
+	KT1_CHECK(AtFront({false, false, false, false}) == OntoFront::Engine);   // no pickup values, another team's, an aircraft
 }
 
 KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {

@@ -94,13 +94,9 @@ bool Boards(const CUnit& u, int t) {
 
 // MO11: what the transport is doing (Core FerryLegOf)
 CO::FerryLeg LegOf(const CO::State& s, const CUnit& t) {
-	using Kind = CO::FerryOrderFact::Kind;
 	std::vector<CO::FerryOrderFact> queue;
-	for (const Command& c : t.commandAI->commandQue) {
-		const int id = c.GetID();
-		const Kind kind = id == CMD_LOAD_UNITS ? Kind::Load : (id == CMD_UNLOAD_UNIT || id == CMD_UNLOAD_UNITS) ? Kind::Drop : Kind::Other;
-		queue.push_back({kind, c.IsInternalOrder(), static_cast<int32_t>(c.GetTag())});
-	}
+	for (const Command& c : t.commandAI->commandQue)
+		queue.push_back({CO::FerryOrderKind(KindOf(c.GetID())), c.IsInternalOrder(), static_cast<int32_t>(c.GetTag())});
 	const auto slot = s.SlotOf(t.id);
 	const bool boarding = slot != Core::DenseIndex::NONE && std::ranges::any_of(s.ferry[slot].riders, [&t](CO::UnitId r) {
 		const CUnit* u = U(r);
@@ -329,24 +325,15 @@ void RunFerries(const SimContext& c) {
 
 namespace {
 
-// a trip's own orders still in the queue
-struct TripQueue {
-	std::vector<float> moves, drop;   // the route points still queued; where the unload goes (empty: none)
-	bool dropping = false;            // the unload is next
-	explicit TripQueue(const CUnit& t) {
-		const CCommandQueue& q = t.commandAI->commandQue;
-		const auto Unloads = [](const Command& c) { return c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS; };
-		dropping = !q.empty() && Unloads(q.front());
-		for (const Command& c : q) {
-			const bool unload = Unloads(c);
-			if (!unload && (c.GetID() != CMD_MOVE || c.IsInternalOrder())) continue;
-			const float3 at = c.GetPos(0);
-			std::vector<float>& into = unload ? drop : moves;
-			into.insert(into.end(), {at.x, at.y, at.z});
-			if (unload) break;
-		}
+CO::FerryTripQueue TripQueue(const CUnit& t) {
+	std::vector<CO::FerryQueued> queue;
+	for (const Command& c : t.commandAI->commandQue) {
+		const CO::CommandKind kind = KindOf(c.GetID());
+		const float3 at = kind == CO::CommandKind::Move || CO::FerryUnloads(kind) ? c.GetPos(0) : ZeroVector;
+		queue.push_back({kind, c.IsInternalOrder(), {at.x, at.y, at.z}});
 	}
-};
+	return CO::ReadFerryTrip(queue);
+}
 
 } // namespace
 
@@ -358,7 +345,7 @@ void ExtendFerryTrip(int transport) {
 	const auto slot = s->SlotOf(transport);
 	if (slot == Core::DenseIndex::NONE || !s->ferry[slot].active) return;
 	const CO::FerryRoute& fr = s->ferry[slot];
-	const TripQueue q(*tr);
+	const CO::FerryTripQueue q = TripQueue(*tr);
 	const float end[] = {fr.ex, fr.ey, fr.ez};
 	const CO::FerryTripEdit edit = CO::EditFerryTrip(fr.onTrip, q.dropping, q.moves, q.drop, end);
 	if (!edit.change) return;
@@ -375,11 +362,11 @@ void RetargetTrip(CO::State& s, int t, std::span<const float> before, const CO::
 	const CUnit* tr = U(t);
 	const CO::FerryRoute& fr = s.ferry[s.SlotOf(t)];
 	if (tr == nullptr || !fr.onTrip) return;
-	const TripQueue q(*tr);
+	const CO::FerryTripQueue q = TripQueue(*tr);
 	if (q.drop.empty()) return;   // no order left: the ferry pass gives the drop
 	const CO::FerryParams p = CO::MakeFerryParams(Config());
 	const size_t carried = tr->transportedUnits.size();
-	if (q.dropping && CO::FerryUnloadBegun(fr, carried, tr->pos.x - q.drop[0], tr->pos.z - q.drop[2], p.returnDistance)) return;
+	if (q.dropping && CO::FerryUnloadBegun(fr, carried, tr->pos.x - q.spot[0], tr->pos.z - q.spot[2], p.returnDistance)) return;
 	std::vector<float> queued = q.moves;
 	queued.insert(queued.end(), q.drop.begin(), q.drop.end());
 	if (const auto now = CO::EditedFerryTrip(queued, before, e)) {

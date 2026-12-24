@@ -375,6 +375,8 @@ void Formations::Start() {
 		// PARITY:categorizeUnits.lua:10-11, 52-75: a commander stands with the third tier, the shield generators have no order
 		if (!i.member.fly && !i.member.water && !i.member.sub && !i.member.shield)
 			i.member.tier = DefParams::Is(*def, "command_unit", "1") ? 3 : std::clamp(TierOf(*def).value_or(1), 1, 4);
+		// PARITY:categorizeUnits.lua:119-149: experimentals, engineers and the remainder are one group each, the other kinds one per tier
+		if (i.member.fly && i.member.airPriority != 1 && i.member.airPriority < 7) i.member.tier = std::clamp(TierOf(*def).value_or(1), 1, 3);
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;

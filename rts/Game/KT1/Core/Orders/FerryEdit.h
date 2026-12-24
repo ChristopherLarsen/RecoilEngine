@@ -91,6 +91,33 @@ inline std::optional<std::vector<float>> EditedFerryTrip(std::span<const float> 
 	return std::nullopt;
 }
 
+// A trip's own orders still in the transport's queue, front first. A set-down of several units pushes an internal unload to the front, at the
+// spot it found: the place of the trip's own order stays the drop, and `spot` is where the transport goes now.
+struct FerryQueued {
+	CommandKind kind = CommandKind::Other;
+	bool internal = false;
+	std::array<float, FERRY_POINT> at{};
+};
+constexpr bool FerryUnloads(CommandKind k) { return k == CommandKind::UnloadUnit || k == CommandKind::UnloadUnits; }
+struct FerryTripQueue {
+	std::vector<float> moves, drop;   // the route points still queued; where the trip's unload goes (empty: none)
+	std::array<float, FERRY_POINT> spot{};
+	bool dropping = false;            // the unload is next
+};
+inline FerryTripQueue ReadFerryTrip(std::span<const FerryQueued> queue) {
+	FerryTripQueue out;
+	out.dropping = !queue.empty() && FerryUnloads(queue.front().kind);
+	if (out.dropping) out.spot = queue.front().at;
+	for (const FerryQueued& o : queue) {
+		if (o.internal) continue;
+		if (o.kind == CommandKind::Move) out.moves.insert(out.moves.end(), o.at.begin(), o.at.end());
+		if (!FerryUnloads(o.kind)) continue;
+		out.drop.assign(o.at.begin(), o.at.end());
+		break;
+	}
+	return out;
+}
+
 // Has the unload begun: a unit of the trip is down, or the transport is at the drop
 inline bool FerryUnloadBegun(const FerryRoute& r, size_t carried, float dx, float dz, float reach) {
 	return carried < r.trip.size() || dx * dx + dz * dz <= reach * reach;
@@ -106,6 +133,11 @@ struct FerryOrderFact {
 	bool internal = false;
 	int32_t tag = 0;
 };
+// The pickup order comes before the engine's load of the same rider: both are the load's leg
+constexpr FerryOrderFact::Kind FerryOrderKind(CommandKind k) {
+	using enum FerryOrderFact::Kind;
+	return k == CommandKind::LoadUnits || k == CommandKind::Pickup ? Load : FerryUnloads(k) ? Drop : Other;
+}
 // boarding: a rider is on its way aboard (DESIGN: read as part of the load; the source names no such state)
 inline int32_t FerryLegOf(std::span<const FerryOrderFact> queue, bool boarding) {
 	for (const FerryOrderFact& o : queue) {
