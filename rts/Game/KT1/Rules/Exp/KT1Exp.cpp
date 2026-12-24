@@ -280,10 +280,16 @@ void Exp::RollOff(int32_t id, int32_t carrier) {
 	const float x = c->pos.x + c->frontdir.x * along;
 	const float z = c->pos.z + c->frontdir.z * along;
 	Doors::PlaceAt(*u, x, c->pos.y, z);
-	Doors::Order(*u, CMD_MOVE, {x, c->pos.y, z});
+	// PARITY:UAS0401_script.lua:193-196: a ship first moves off astern; UEL0401's tank has no such order
+	const float off = astern ? -std::max(reach, EX::MOVE_OFF_ASTERN * MU) : along;
+	Doors::Order(*u, CMD_MOVE, {c->pos.x + c->frontdir.x * off, c->pos.y, c->pos.z + c->frontdir.z * off});
+	// PARITY:faf-re CFactoryBuildTask.cpp:498-500: then the move to the factory's rally point
+	if (const std::optional<EX::Spot> home = state.Home(carrier))
+		Doors::Order(*u, CMD_MOVE, {home->x, CGround::GetHeightReal(home->x, home->z), home->z}, astern ? SHIFT_KEY : 0);
 }
 
 void Exp::Finished(int32_t id, int32_t def, int32_t team) {
+	if (const CUnit* maker = Doors::Unit(id)) state.SetHome(id, def, maker->pos.x, maker->pos.z, MU);
 	LeaveBays(id);
 	if (const std::optional<EX::Finish> done = state.BuildFinished(id); done) {
 		const int32_t c = done->carrier;

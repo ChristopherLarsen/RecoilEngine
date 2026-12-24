@@ -150,6 +150,15 @@ bool State::LettingOut(int32_t maker, int32_t step) const {
 	return it != letsOut.end() && step < it->second;
 }
 
+void State::SetHome(int32_t maker, int32_t def, float x, float z, float elmosPerMU) {
+	if (Of(def).builder) homes[maker] = HomeOf(x, z, elmosPerMU);
+}
+
+std::optional<Spot> State::Home(int32_t maker) const {
+	const auto it = homes.find(maker);
+	return it != homes.end() ? std::optional<Spot>(it->second) : std::nullopt;
+}
+
 float State::FreeAfterBuilds(int32_t carrier, float freePlaces) const {
 	const auto it = building.find(carrier);
 	return std::max(0.0f, freePlaces - static_cast<float>(it != building.end() ? it->second : 0));
@@ -165,6 +174,7 @@ void State::UnitGone(int32_t unit) {
 	BuildFinished(unit);
 	building.erase(unit);
 	letsOut.erase(unit);
+	homes.erase(unit);
 	std::erase_if(underBy, [unit](const auto& entry) { return entry.second == unit; });
 	std::erase_if(external, [unit](const auto& entry) { return entry.second == unit; });
 }

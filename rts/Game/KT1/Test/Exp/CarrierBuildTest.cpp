@@ -108,6 +108,23 @@ KT1_CASE("MOBILE-FACTORY-NEXT", "a done product is let go wherever it stands, an
 	KT1_CHECK(!s.LettingOut(5, 101));   // a recycled id waits for nothing
 }
 
+KT1_CASE("MOBILE-FACTORY-HOME", "finished units gather 5 map units south of where their factory was finished (CAiBuilderImpl.cpp:359-397), not where it is now; anew for a new owner (SimUtils.lua:386)") {
+	EX::State s;
+	s.defs.resize(3);
+	s.defs[1].builder = true;
+	s.SetHome(5, 1, 800.0f, 1600.0f, 8.0f);
+	s.SetHome(6, 2, 800.0f, 1600.0f, 8.0f);   // no mobile factory
+	KT1_CHECK(!s.Home(6) && !s.Home(7));
+	KT1_CHECK(s.Home(5) && s.Home(5)->x == 800.0f && s.Home(5)->z == 1640.0f);
+	s.BuildStarted(21, 5, false);
+	s.BuildFinished(21);
+	KT1_CHECK(s.Home(5) && s.Home(5)->z == 1640.0f);   // its products change nothing
+	s.UnitGone(5);
+	KT1_CHECK(!s.Home(5));                             // a recycled id has none
+	s.SetHome(5, 1, 80.0f, 160.0f, 8.0f);
+	KT1_CHECK(s.Home(5) && s.Home(5)->x == 80.0f && s.Home(5)->z == 200.0f);
+}
+
 KT1_CASE("MOBILE-FACTORY-CANCEL", "stop clears deferred orders and a lost or given factory cannot pull old builds to its successor") {
 	EX::State s;
 	s.held[5] = {1, 0, {}};
