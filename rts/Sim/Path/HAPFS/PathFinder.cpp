@@ -175,6 +175,15 @@ IPath::SearchResult CPathFinder::DoRawSearch(
 	bool haveFullPath = moveDef.DoRawSearch( owner, &moveDef, startPoint, goalPoint, 0
 						 				   , true, true, false, nullptr, nullptr, nullptr, curThread);
 
+	// KT1 hook: MO3a. The straight way asks for structures only, so a plan round a unit that stands on it led through it again until the
+	// mover leaned on that unit and the way was no longer straight (L22080). PARITY: faf-re CAiPathNavigator.cpp:1684-1718
+	if (haveFullPath && owner != nullptr) {
+		const float3 half(SQUARE_SIZE * 0.5f, 0.0f, SQUARE_SIZE * 0.5f);
+		const CUnit* u = static_cast<const CUnit*>(owner);   // a solid object with a move def is a unit
+		if (u->moveType != nullptr && u->moveType->LineHeld(startPoint + half, goalPoint + half))
+			haveFullPath = false;
+	}
+
 	// supcom (PTH-008 v4 R3, R4c; MoveMath SupComStandingNearLine): two or more standing units on the line, within the
 	// owner's half footprint of it, make it a crowd's line: the default search goes round them
 	if (haveFullPath && owner != nullptr && CMoveMath::SupComCrowdLineOn()) {
