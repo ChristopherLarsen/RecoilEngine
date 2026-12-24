@@ -528,7 +528,7 @@ void Abilities::Assist(int32_t id, float reach) {
 		facts.push_back({x->id, dx * dx + dz * dz, x->radius, x->allyteam == u->allyteam, x->speed.w > WALKING,
 			x->buildProgress < 1, x->health < x->maxHealth, false, helped});
 	}
-	if (u->unitDef->canReclaim) {   // the reclaimable features in reach, as Orders' Wrecks scan lists them
+	if (u->unitDef->canReclaim && def.WorksItself()) {   // the reclaimable features in reach, as Orders' Wrecks scan lists them
 		QuadFieldQuery q;
 		quadField.GetFeaturesExact(q, float3(u->pos.x, 0.0f, u->pos.z), reach + SLACK, false);
 		for (const CFeature* f : *q.features) {
@@ -545,14 +545,15 @@ void Abilities::Assist(int32_t id, float reach) {
 
 // 10-004 (SPC-008 v2): a station drone with no order of its own takes the nearest work in reach. A unit under
 // construction or damaged is repaired itself; a finished healthy unit's own work is taken up instead (its build
-// focus, else its front repair/reclaim); a unit already being reclaimed is left alone. With none in reach it reclaims
-// the station's own reclaim pick (SPC-008 v2): one rule and one given map order every station drone.
+// focus, else its front repair/reclaim of a unit); a unit already being reclaimed is left alone. PARITY:faf-re
+// CUnitPodAssist.cpp:475-545: it scans units only, and a neighbour's focus counts only when it is a unit, so a drone never goes for a
+// wreck by itself; only the player's order sends it there. (SPC-008 v2 sent it to the station's nearest wreck, which it kept until
+// that was gone while a site beside it waited.)
 void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 	const auto sit = state.stations.find(id);
 	if (sit == state.stations.end()) return;
 	AB::Station& s = sit->second;
 	const auto Front = [](const CUnit& x) { const CCommandQueue& q = Doors::Queue(x); return q.empty() ? nullptr : &q.front(); };
-	std::optional<AB::Work> reclaim;   // SPC-008 v2: the station's own reclaim pick, for a drone with no ally work
 	const CUnit* station = Doors::Unit(id);
 	if (station == nullptr) return;
 	const bool automatic = !state.assistOff.count(id);
@@ -563,8 +564,6 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 		&& (front->GetID() == CMD_REPAIR || front->GetID() == CMD_RECLAIM))
 		manual = AB::Work{front->GetID(), front->GetParam(0)};
 	else if (automatic && UpgradeRuns(state, id)) manual = AB::Work{CMD_REPAIR, static_cast<float>(id)};   // SPC-008 v3: its own upgrade first, the job nearest to a pod at its tower
-	const auto w = state.assistingWork.find(id);
-	if (w != state.assistingWork.end() && w->second.id == CMD_RECLAIM && station->unitDef->canReclaim) reclaim = w->second;
 	const std::vector<int32_t> list = s.drones;
 	for (const int32_t d : list) {
 		CUnit* x = Doors::Living(d);
@@ -606,17 +605,13 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 				else if (f != nullptr && (f->GetID() == CMD_REPAIR || f->GetID() == CMD_RECLAIM) && f->GetNumParams() == 1) work = AB::Work{f->GetID(), f->GetParam(0)};
 			}
 			if (!work) continue;
-			const CFeature* feature = ReclaimFeature(*work);
-			const CUnit* target = feature == nullptr ? Doors::Living(static_cast<int32_t>(work->target)) : nullptr;
-			if (feature == nullptr && target == nullptr) continue;
+			const CUnit* target = Doors::Living(static_cast<int32_t>(work->target));   // a wreck's id is none
+			if (target == nullptr) continue;
 			if (!skills.CanTake(work->id == CMD_RECLAIM, Building(target))) continue;
 			if (work->id == CMD_REPAIR && (target->allyteam != x->allyteam || reclaiming.count(target->id))) continue;
-			const float distSq = x->pos.SqDistance2D(feature != nullptr ? feature->pos : target->pos);
-			const float radius = feature != nullptr ? feature->radius : target->radius;
-			candidates.push_back(AB::PodCandidate::InReach(distSq, reach, radius, state.Of(station->unitDef->id).exact, *work));
+			candidates.push_back(AB::PodCandidate::InReach(x->pos.SqDistance2D(target->pos), reach, target->radius, state.Of(station->unitDef->id).exact, *work));
 		}
 		std::optional<AB::Work> picked = manual ? manual : AB::NearestPodWork(candidates);
-		if (!picked && automatic) picked = reclaim;
 		if (picked && !skills.CanTake(picked->id == CMD_RECLAIM,
 			picked->id == CMD_REPAIR && Building(Doors::Unit(static_cast<int32_t>(picked->target))))) picked.reset();
 		if (picked) {
@@ -689,7 +684,7 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 	const std::map<int32_t, AB::Work> list = state.assistingWork;
 	for (const auto& [id, work] : list) {
 		const CUnit* u = Doors::Unit(id);
-		if (work.id == CMD_RECLAIM) {   // SPC-008 v2: the drones reclaim on their own
+		if (work.id == CMD_RECLAIM) {   // a wreck: the construction economy's (StationJobs)
 			if (u == nullptr) state.assistingWork.erase(id);
 			continue;
 		}

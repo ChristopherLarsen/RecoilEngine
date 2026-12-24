@@ -3517,9 +3517,12 @@ unsigned CGameServer::BindConnection(
 		if (!newPlayer.spectator) {
 			const unsigned newPlayerTeam = newPlayer.team;
 
+			// KT1 EC14d: every player, not only the first of a team: with two on one army (army_control=common) the second was never
+			// ready and the match never started
+			newPlayer.SetReadyToStart(myGameSetup->startPosType != CGameSetup::StartPos_ChooseInGame);
+
 			if (!teams[newPlayerTeam].IsActive()) {
 				// create new team
-				newPlayer.SetReadyToStart(myGameSetup->startPosType != CGameSetup::StartPos_ChooseInGame);
 				teams[newPlayerTeam].SetActive(true);
 			}
 
