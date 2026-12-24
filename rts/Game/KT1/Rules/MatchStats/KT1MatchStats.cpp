@@ -26,6 +26,7 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/CargoDeath/CargoKiller.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
@@ -323,17 +324,17 @@ private:
 	void Destroyed(const CUnit& u, int32_t attackerTeam) {
 		const int32_t gaia = teamHandler.GaiaTeamID(), team = u.team;
 		if (team == gaia) return;
-		if (attackerTeam < 0) {                            // a crashed giant unit: its killer at the killing hit (SPC-014 R3)
-			Core::Damage::CrashKill k;
-			if (Damage::CrashKillOf(u.id, k)) attackerTeam = k.team;
-		}
+		const bool direct = attackerTeam >= 0;
+		attackerTeam = MatchStatsApi::KillerOf(u, attackerTeam);
 		if (u.buildProgress < 1) return;                   // never counted as built
 		const NS::Class c = ClassOf(u);
-		Bump(team, NS::Lost, u);
+		if (u.countsAsLost) Bump(team, NS::Lost, u);
 		int32_t killer = Doors::NO_UNIT;
 		if (attackerTeam >= 0 && attackerTeam != team && attackerTeam != gaia && !teamHandler.AlliedTeams(team, attackerTeam)) {
 			killer = attackerTeam;
-			Bump(killer, NS::Kills, u);
+			if (u.countsAsLost) Bump(killer, NS::Kills, u);
+			// a fallen aircraft or cargo: CUnit::DoDamage counts only a unit that is dead at the hit
+			if (u.countsAsLost && !direct) teamHandler.Team(killer)->GetCurrentStats().unitsKilled++;   // KT1 lint: allow direct-write the native counter's missing case
 		}
 		// 15-054: preserve the deciding kill across delayed defeat cleanup.
 		// Zero means no enemy credit. Team zero is encoded as one.
@@ -350,7 +351,7 @@ private:
 				Doors::TeamParam(team, "mch_command_death", static_cast<float>(gs->GetLuaSimFrame() + 1));
 			}
 		}
-		if (c != NS::Commander) return;
+		if (c != NS::Commander || !u.countsAsLost) return;
 		state.commandDeaths = state.commandDeaths + 1;
 		Doors::GameParam("st_cmdkill_" + std::to_string(state.commandDeaths),
 			std::to_string(gs->GetLuaSimFrame()) + "," + std::to_string(team) + "," + std::to_string(killer), Doors::PUBLIC);
@@ -363,6 +364,13 @@ private:
 };
 
 } // namespace
+
+int32_t MatchStatsApi::KillerOf(const CUnit& unit, int32_t attackerTeam) {
+	if (attackerTeam >= 0) return attackerTeam;
+	if (CargoKiller::now.active) return CargoKiller::now.team;
+	Core::Damage::CrashKill k;
+	return Damage::CrashKillOf(unit.id, k) ? k.team : Doors::NO_UNIT;
+}
 
 bool MatchStatsApi::FightingAt(int32_t team, int32_t frame, Core::MatchStats::Fighting& out) {
 	const auto* sample = live != nullptr ? live->Counts().At(team, frame) : nullptr;

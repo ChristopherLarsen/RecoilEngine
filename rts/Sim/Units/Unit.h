@@ -536,6 +536,8 @@ public:
 	bool removedNotKilled = false;
 	// KT1 hook: set with it: removed, and with no death effect or sound (Core/Lifecycle GoesQuietly)
 	bool goesQuietly = false;
+	// KT1 hook: set with it: it counts as a loss (Core/Lifecycle CountsAsLost)
+	bool countsAsLost = true;
 
 	bool armoredState = false;
 

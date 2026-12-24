@@ -9,9 +9,11 @@
 
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/CargoDeath/CargoKiller.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Units/Unit.h"
 
 namespace KT1 {
 
@@ -73,14 +75,16 @@ int LSilent(lua_State* L) {
 	const auto it = r->state.fate.find(Int(L, A1));
 	return Yes(L, it != r->state.fate.end() && (it->second.kind == CD::HOLD || it->second.kind == CD::REMOVE));
 }
-int LDamaged(lua_State* L) {   // u, paralyzer
+int32_t KillerTeam(lua_State* L, int i) { return lua_isnumber(L, i) ? Int(L, i) : Doors::NO_UNIT; }
+int LDamaged(lua_State* L) {   // u, paralyzer, the attacker's team or nil
 	CargoDeath* r = Self(L);
 	const int u = Int(L, A1);
 	if (lua_toboolean(L, A2) || !r->Lethal(u)) return 0;
+	const CargoKiller::Scope killer(KillerTeam(L, A3));
 	if (Damage::CrashingSince(u) < 0) r->GroundKill(u);   // falling: FallStarted
 	return 0;
 }
-int LDied(lua_State* L) {
+int LDied(lua_State* L) {   // u, the attacker's team or nil
 	CargoDeath* r = Self(L);
 	const int u = Int(L, A1);
 	if (r->state.deferred.count(u) > 0) {   // R2, R8: the contact
@@ -89,6 +93,8 @@ int LDied(lua_State* L) {
 		r->Contact(u, recorded ? c.step : 0, recorded ? c.pos[0] : 0.0f, recorded ? c.pos[1] : 0.0f, recorded ? c.pos[2] : 0.0f, recorded);
 		r->Flush();
 	}
+	const CUnit* carrier = Doors::Unit(u);
+	const CargoKiller::Scope killer(KillerTeam(L, A2), carrier == nullptr || carrier->countsAsLost);   // one that is taken away kills nothing aboard
 	r->Destroyed(u);
 	return 0;
 }
@@ -113,8 +119,8 @@ int LNotes(lua_State* L) { Self(L)->takes = true; return Doors::PushNotes(L, Sel
 } // namespace
 
 int CargoDeath::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
-	const int n = PassDoors::Answer(L, first, callin, {{"UnitDamaged", LDamaged, {0, 4}}, {"UnitLoaded", LLoaded, {0, 3}}, {"UnitUnloaded", LUnloaded, {0}},   // DESIGN: the call-ins' arguments
-		{"UnitDestroyed", LDied, {0}}, {"UnitCreated", LCreated, {0}}});
+	const int n = PassDoors::Answer(L, first, callin, {{"UnitDamaged", LDamaged, {0, 4, 9}}, {"UnitLoaded", LLoaded, {0, 3}}, {"UnitUnloaded", LUnloaded, {0}},   // DESIGN: the call-ins' arguments
+		{"UnitDestroyed", LDied, {0, 5}}, {"UnitCreated", LCreated, {0}}});
 	Flush();
 	return n;
 }

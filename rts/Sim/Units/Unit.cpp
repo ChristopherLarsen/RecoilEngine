@@ -22,6 +22,7 @@
 #include "UnitTypes/ExtractorBuilding.h"
 #include "UnitTypes/Factory.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/CargoDeath/CargoKiller.h" // KT1 hook: MR3
 #include "Game/KT1/Rules/Carry/CarryGlide.h" // KT1 hook: A13 13-069 boarding glide
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -555,6 +556,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	removedNotKilled = KT1::Core::Lifecycle::RemovedNotKilled(reclaimed, weaponDefID,
 		-CSolidObject::DAMAGE_NEGATIVE_HEALTH, -CSolidObject::DAMAGE_SELFD_EXPIRED); // KT1 hook: DS-000180
 	goesQuietly = KT1::Core::Lifecycle::GoesQuietly(removedNotKilled, weaponDefID, -CSolidObject::DAMAGE_FACTORY_KILLED);
+	countsAsLost = KT1::Core::Lifecycle::CountsAsLost(goesQuietly, KT1::CargoKiller::now.active); // KT1 hook: MR3
 
 	// KT1 hook: ordinary damage and forced kills must settle the same job before STOP clears it.
 	if (auto* fac = dynamic_cast<CFactory*>(this)) {
@@ -3234,6 +3236,7 @@ CR_REG_METADATA(CUnit, (
 	CR_MEMBER(isDead),
 	CR_MEMBER(removedNotKilled),
 	CR_MEMBER(goesQuietly),
+	CR_MEMBER(countsAsLost),
 	CR_MEMBER(fallSpeed),
 
 	CR_MEMBER(flankingBonusMode),
