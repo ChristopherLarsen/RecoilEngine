@@ -2,7 +2,6 @@
 
 #include "Sim/Misc/CategoryHandler.h"
 #include <cstdlib>
-#include <map>
 #include "InputWorld.h"
 #include "ViewerRules.h"
 #include "Game/KT1/Core/Builders/RepairHold.h"
@@ -113,10 +112,6 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	if (d == nullptr) return out;
 	const auto* u = unit >= 0 ? Unit(unit) : nullptr;
 	const CUnit* live = u && ViewerRules::ReadsAsAlly(*u) && u->unitDef == d ? u : nullptr;
-	// 06-093: compare the aggregate for each visible overlay category.
-	const auto dps = [](const WeaponDef* w) {
-		return w->damages.GetDefault() * HudUnits::DisplaySalvo(*w) * w->projectilespershot / std::max(w->reload, 0.01f);
-	};
 	const auto roleOf = [](const WeaponDef* w) {
 		const auto p = [&](const char* key) {
 			const auto f = w->customParams.find(key);
@@ -124,20 +119,12 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 		};
 		return Core::Input::OverlayRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1, w->interceptor > 0);
 	};
-	const unsigned int exemptCats = CCategoryHandler::Instance()->GetCategory("COMMAND") | CCategoryHandler::Instance()->GetCategory("STRATEGIC");
-	const bool exempt = (d->category & exemptCats) != 0;   // PARITY:06-093: commanders and strategic units keep every ring
-	std::map<std::string, float> groupDps;
-	float top = 0.0f;
-	for (unsigned i = 0; i < d->NumWeapons(); ++i)
-		if (const auto* w = d->GetWeapon(i).def; w != nullptr && !w->isShield && DisplayRange(live, i, *w) > 0.0f)
-			top = std::max(top, groupDps[roleOf(w)] += dps(w));
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->isShield) continue;
 		const float reach = DisplayRange(live, i, *w);
 		if (reach <= 0.0f) continue;
 		const auto role = roleOf(w);
-		if (Core::Input::WeakOverlay(groupDps[role], top, exempt, role)) continue;
 		Core::Input::RangeWeapon r;
 		r.SetRadii(reach, MinRangeMu(*w));
 		r.role = role;

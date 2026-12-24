@@ -845,8 +845,6 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(OverlayRole("incoming torpedo", "", "", false, false) == "defence");
 	KT1_CHECK(OverlayRole("", "", "", false, true) == "defence");
 	KT1_CHECK(OverlayRole("air", "", "", false, false) == "antiair");
-	KT1_CHECK(WeakOverlay(19.5f, 100, false, "direct") && !WeakOverlay(20, 100, false, "direct"));
-	KT1_CHECK(!WeakOverlay(1, 100, false, "defence") && !WeakOverlay(1, 100, true, "direct"));
 	KT1_CHECK(FilterOf("direct", true) == "defence" && FilterOf("jam", false) == "counter" && std::string(SectionOf("omni")) == "intel");
 	const Filters f{" direct +mil -hovered "};
 	KT1_CHECK(f.Shown("direct") && !f.Shown("radar") && f.Merged("direct") && !f.Merged("radar") && !f.When("hovered") && f.When("selected") && f.Any());

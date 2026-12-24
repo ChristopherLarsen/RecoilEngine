@@ -85,9 +85,6 @@ inline std::string OverlayRole(const std::string& targets, const std::string& ar
 	if (interceptor || targets.starts_with("incoming ")) return "defence";
 	return WeaponRole(targets, arc, artillery, high);
 }
-inline bool WeakOverlay(float group, float strongest, bool exempt, const std::string& role) {
-	return !exempt && role != "defence" && group < 0.2f * strongest;
-}
 inline std::string FilterOf(const std::string& role, bool interceptor) {
 	if (interceptor) return "defence";
 	return role == "stealth_radar" || role == "stealth_sonar" || role == "cloak_field" || role == "jam" ? "counter" : role;
