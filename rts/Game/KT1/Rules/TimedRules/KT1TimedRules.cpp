@@ -114,6 +114,7 @@ public:
 		const CUnit* x = U(u);
 		const auto* b = dynamic_cast<const CBuilder*>(x);   // V19: the stun pulse is a fitted weapon, off while its unit works
 		return x != nullptr && !x->beingBuilt && !x->IsStunned() && (b == nullptr || b->kt1WorkOff == 0)
+			&& x->fireState > FIRESTATE_HOLDFIRE   // PARITY:faf-re CFireWeaponTask.cpp:242: an ordinary weapon, still on hold fire
 			&& Doors::ParamOf(*x, "cmd_arriving", 0.0f) == 0.0f;
 	}
 	bool DeadUnit(int32_t u) override { const CUnit* x = U(u); return x != nullptr && x->isDead; }
@@ -639,7 +640,9 @@ private:
 		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			const int32_t def = u->unitDef != nullptr ? u->unitDef->id : NONE;
-			if (def >= 0 && def < static_cast<int32_t>(defs.units.size()) && !defs.units[def].deathStun.entries.empty()) {
+			if (def >= 0 && def < static_cast<int32_t>(defs.units.size()) && !defs.units[def].deathStun.entries.empty()
+				// PARITY: XRL0302_script.lua:155-156: a bomb killed in the making stuns nobody. URL0303_Script.lua:26-51 has no such rule
+				&& !(u->beingBuilt && u->unitDef->canKamikaze)) {
 				const float pos[3] = {u->midPos.x, u->midPos.y, u->midPos.z};
 				StunDeath(state, Cx(), def, u->team, pos, gs->frameNum, world);   // port 13-101
 			}

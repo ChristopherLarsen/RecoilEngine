@@ -7,6 +7,7 @@
 namespace KT1::SiloApi {
 bool Active();
 float Store(int unit);   // missiles stored; -1: no silo
+bool Loading(int unit);                            // a missile is being made
 float Progress(int unit);                          // the missile under construction, 0..1
 bool Launching(int unit, float holdS);   // from a launch order until holdS after the missile leaves; holdS 0: the shared hold
 bool Aims(int unit);                               // its missile defence has a silo's missile as its target

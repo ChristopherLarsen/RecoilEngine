@@ -76,7 +76,6 @@ private:
 	static void Refused(int32_t unit, int32_t answer);
 
 	void Build(int32_t f);
-	bool Paused(const CUnit& u) const;
 	bool Target(const std::vector<float>& params, float& x, float& z) const;
 	Core::Silo::FireAt Plan(int32_t u, const std::vector<float>& params, bool& inBand) const;
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);
@@ -110,6 +109,7 @@ private:
 public:
 	void DefsRead();   // after the defs are set
 	bool Launching(int32_t unit, float holdS) const;   // Core/Silo/Hatch.h
+	bool Paused(const CUnit& u) const;
 };
 
 } // namespace KT1

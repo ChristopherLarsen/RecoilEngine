@@ -76,6 +76,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h" // KT1: ClassSlope
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"   // KT1 hook: a dived hull sets off no bomb
 #include "Sim/MoveTypes/MoveTypeFactory.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Units/Scripts/LuaUnitScript.h"
@@ -1367,7 +1368,10 @@ void CUnit::KT1UpdateKamikaze()
 			CGameHelper::GetEnemyUnitsNoLosTest(midPos, range + SQUARE_SIZE, allyteam, near);
 		fire = std::any_of(near.begin(), near.end(), [&](int id) {
 			const CUnit* u = unitHandler.GetUnitUnsafe(id);
-			return !u->IsInAir() && reached(u->midPos);
+			// PARITY: XRL0302_unit.bp:167-170: Land, Water and Seabed, not a dived submarine
+			const auto* hull = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+			const bool dived = hull != nullptr && hull->IsSubmarine() && hull->BelowSurface();
+			return !u->IsInAir() && !dived && reached(u->midPos);
 		});
 	}
 	if (fire)

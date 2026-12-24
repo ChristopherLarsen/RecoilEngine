@@ -329,7 +329,7 @@ bool Abilities::Assists(int32_t b, const CUnit& u) const {
 	// 11-034: drones given the repair of the upgrading unit (its own pods, a station's) help as a guard does; the
 	// engine ends a repair of a healthy unit at once, so the work given counts, not the queue
 	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
-	const bool mends = state.Given(b, {CMD_REPAIR, static_cast<float>(u.id)});
+	const bool mends = state.Given(b, {CMD_REPAIR, static_cast<float>(u.id)}) || StationHelps(b, u.id);
 	// an ally's builder helps too, paying its own part; station pods scan allies, so recheck in case of a transfer
 	if (x->allyteam != u.allyteam) return false;
 	// Factory queues hold rally orders for future units.

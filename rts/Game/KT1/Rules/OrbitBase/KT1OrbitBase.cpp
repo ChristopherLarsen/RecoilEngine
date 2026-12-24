@@ -3,9 +3,9 @@
 //
 // Unit data:  customParams kt1_orbitbase_child = the child's unit def name (a factory def)
 // Switch:     mod option kt1_orbitbase (default on; nothing happens without such a def)
-// A finished base seen for the first time gets a finished child, free, sent off as a factory sends its product.
-// Each step, for each finished base: the unit it is building of its child def becomes its child; with no living child and
-// an empty queue it orders one built (the factory then sends it to its rally point, as any factory does). The base's death
+// A finished base seen for the first time opens its arms, then gets a finished child, free, sent off as a factory sends its product.
+// Each step, for each finished base: the unit it is building of its child def becomes its child; for each finished child it lost,
+// once and with an empty queue, it orders one built (the factory then sends it to its rally point, as any factory does). The base's death
 // kills the child; the base given to another army gives the child too.
 // A child ordered by hand is refused (AllowCommand) while the base has a living child, one in the build or one in its queue.
 // Determinism: bases in id order; synced reads only. Saved game: Persist::Saved, Core/OrbitBase/OrbitBase.h.
@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrbitBase/OrbitBase.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/SimHooks.h"
@@ -59,6 +60,7 @@ public:
 			const bool insert = c.GetID() == CMD_INSERT && (c.GetOpts() & CONTROL_KEY) &&
 				c.GetNumParams() >= 3 && c.GetParam(1) == -cd;
 			if (!insert && c.GetID() != -cd) return true;
+			if (!insert && (c.GetOpts() & RIGHT_MOUSE_KEY)) return true;   // the player takes a replacement away
 			const bool multiple = !insert && (c.GetOpts() & (SHIFT_KEY | CONTROL_KEY));
 			int ordered = 0;
 			const CFactory* fac = dynamic_cast<const CFactory*>(u);
@@ -88,7 +90,7 @@ public:
 		});
 	}
 
-	void GameFrame(int) override {
+	void GameFrame(int f) override {
 		if (!any) return;
 		for (const int32_t c : std::exchange(state.doomed, {})) if (CUnit* u = Doors::Living(c)) Doors::KillAsHit(*u);   // PARITY: XEB2402_Script.lua:136-139; XEA0002_script.lua:17: an AirUnit, it falls
 		for (const auto& [c, team] : std::exchange(state.handed, {})) if (CUnit* u = Doors::Living(c)) Doors::Give(*u, team);
@@ -100,11 +102,17 @@ public:
 			const int cd = childDef[u->unitDef->id];
 			const CFactory* fac = dynamic_cast<const CFactory*>(u);
 			if (state.First(id) && (fac == nullptr || fac->curBuild == nullptr)) {
-				Gift(*u, cd);
+				if (state.Opened(id, f, Core::Rate::Steps(OB::ARMS_S))) Gift(*u, cd, f);
 				continue;
 			}
-			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) state.Adopt(id, fac->curBuild->id);
-			const bool alive = Doors::Living(state.Of(id)) != nullptr;
+			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) state.Adopt(id, fac->curBuild->id, true);
+			CUnit* child = Doors::Living(state.Of(id));
+			const bool alive = child != nullptr;
+			if (alive && !child->beingBuilt) {
+				if (state.Finished(id, f, Core::Rate::Steps(OB::ARMS_S + OB::CAGE_S))) Hold(*child, true);
+				if (state.Leaves(id, f)) Hold(*child, false);
+				else if (state.held.count(id) != 0) Doors::PlaceAt(*child, u->pos.x, u->pos.y, u->pos.z);
+			}
 			const bool idle = (fac == nullptr || fac->curBuild == nullptr) && u->commandAI != nullptr && u->commandAI->commandQue.empty();
 			if (state.Wants(id, alive, idle)) Doors::Order(*u, -cd, {}, INTERNAL_ORDER);
 		}
@@ -117,11 +125,17 @@ public:
 
 private:
 	// the free first child; refused (the unit cap, a stopped match): asked again next step
-	void Gift(CUnit& base, int def) {
+	// it waits with its orders while the base opens
+	static void Hold(CUnit& child, bool on) {
+		if (Doors::Paused(child) != on) Doors::Order(child, CMD_WAIT, {}, INTERNAL_ORDER);
+	}
+	void Gift(CUnit& base, int def, int f) {
 		CUnit* c = Doors::Create(unitDefHandler->GetUnitDefByID(def), base.pos.x, base.pos.y, base.pos.z, base.buildFacing, base.team);
 		if (c == nullptr) return;
 		state.Adopt(base.id, c->id);
 		if (auto* fac = dynamic_cast<CFactory*>(&base)) fac->KT1SendOff(c);
+		state.held[base.id] = f + Core::Rate::Steps(OB::CAGE_S);
+		Hold(*c, true);
 	}
 
 	OB::State state;

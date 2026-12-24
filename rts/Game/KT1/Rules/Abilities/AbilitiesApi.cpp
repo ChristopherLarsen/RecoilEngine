@@ -32,7 +32,28 @@ namespace AbilitiesApi {
 
 bool Mends(int32_t drone, int32_t unit) {
 	const auto* rule = Abilities::Find();
-	return rule != nullptr && rule->state.Given(drone, {CMD_REPAIR, static_cast<float>(unit)});
+	return rule != nullptr && (rule->state.Given(drone, {CMD_REPAIR, static_cast<float>(unit)}) || rule->StationHelps(drone, unit));
+}
+
+int32_t HelpsTo(int32_t builder) {
+	const Abilities* rule = Abilities::Find();
+	if (rule == nullptr) return -1;
+	const auto w = rule->state.assistingWork.find(builder);
+	if (w != rule->state.assistingWork.end()) {
+		const int32_t to = static_cast<int32_t>(w->second.target);
+		return w->second.id == CMD_REPAIR && rule->StationHelps(builder, to) ? to : -1;
+	}
+	const auto owner = rule->state.droneOwner.find(builder);
+	if (owner == rule->state.droneOwner.end()) return -1;
+	const auto station = rule->state.stations.find(owner->second);
+	if (station == rule->state.stations.end()) return -1;
+	const auto given = station->second.given.find(builder);
+	if (given == station->second.given.end() || given->second.id != CMD_REPAIR) return -1;
+	const CUnit* pod = Doors::Living(builder);
+	const CUnit* x = Doors::Living(static_cast<int32_t>(given->second.target));
+	if (pod == nullptr || x == nullptr || x->beingBuilt || x->health < x->maxHealth) return -1;
+	constexpr float HELPERS = 400;   // DESIGN: elmos, as an upgrade's helpers (AbilitiesUpgrades.cpp)
+	return pod->pos.SqDistance2D(x->pos) <= HELPERS * HELPERS ? x->id : -1;
 }
 
 int32_t Payer(uint32_t consumer, uint32_t tag) {

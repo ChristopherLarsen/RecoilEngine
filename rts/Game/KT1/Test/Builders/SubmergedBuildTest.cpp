@@ -15,4 +15,5 @@ KT1_CASE("BLDR-SUBMERGED-BUILD", "a submarine cannot build from the start of des
 	KT1_CHECK(!SubmergedBuildBlocked(true, false));  // submarine fully surfaced
 	KT1_CHECK(!SubmergedBuildBlocked(false, false)); // non-submarine (its layer is never "sub", even below y=0 in the shallows)
 	KT1_CHECK(!SubmergedBuildBlocked(false, true));  // a non-submarine is never blocked
+	KT1_CHECK(!SubmergedBuildBlocked(true, true, true));   // a mobile factory (UES0401) builds below
 }
