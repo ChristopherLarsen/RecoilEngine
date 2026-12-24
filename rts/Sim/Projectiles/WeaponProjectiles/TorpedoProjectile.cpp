@@ -213,6 +213,10 @@ void CTorpedoProjectile::Draw()
 	// do not draw if a 3D model has been defined for us
 	if (model != nullptr)
 		return;
+	// KT1 hook: a definition hides its shot with a size of next to nothing, as for the other weapon types. The stock hull below is 12 by 4
+	// elmos whatever the size, so the Hadean torpedoes, which are only light in the original, flew as black slabs (L22039).
+	if (weaponDef != nullptr && weaponDef->size <= 0.011f)
+		return;
 
 	//UpdateAnimParams();
 

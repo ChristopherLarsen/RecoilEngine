@@ -171,6 +171,7 @@ constexpr float STRIP_RGBA[4] = {0.55f, 0.74f, 1.0f, 1.0f};     // DESIGN: the p
 } // namespace
 
 void LayRemnantBeam(FollowerState& s, const FollowIn& in, const Core::Fx::RemnantBeam& beam) {
+	constexpr float NO_TIP = 1e6f;  // elmos: the tip is out of any taper's reach
 	if (in.setting == Plan::Setting::None || in.scale <= 0.0f) return;
 	KT1::FxDraw::Random random;     // a new place on the bolt each time
 	random.SeedFrom(static_cast<uint32_t>(beam.unit), static_cast<uint32_t>(in.step));
@@ -179,7 +180,7 @@ void LayRemnantBeam(FollowerState& s, const FollowIn& in, const Core::Fx::Remnan
 		if (pool == nullptr) continue;
 		const KT1::FxDraw::RibbonWrite bolt = KT1::FxDraw::AddSegment(pool->core, {beam.from, in.simNow}, {beam.to, in.simNow},
 			{strip.width, strip.width, STRIP_LIFE_S, Parts::ColourOf(STRIP_RGBA)}, random.Unit() * strip.tile);
-		KT1::FxDraw::SetRibbonContinued(pool->core, bolt, true);     // no soft front: it is whole to what it struck
+		KT1::FxDraw::SetRibbonAhead(pool->core, bolt, NO_TIP);     // no soft front: it is whole to what it struck
 	}
 }
 
