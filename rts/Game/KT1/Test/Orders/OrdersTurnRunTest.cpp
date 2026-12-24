@@ -1360,6 +1360,28 @@ KT1_RATE_CASE("ORD-ACT-WORK", "the attack-move starts before the reach work; the
 	KT1_CHECK_EQ(rig.state.stripped[rig.state.SlotOf(1)], 12);
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-ONE-ATTACK", "IN2: a patrolling unit has one attack: the engine's own pick is taken over, or gives way to a better one") {
+	const auto check = [&](Rig& rig, int32_t laneOfFar) {
+		rig.Put(1, DEF_TANK, 0, 100, 100);
+		rig.Put(4, DEF_TANK, 1, 200, 100);
+		rig.Put(5, DEF_TANK, 1, 220, 100);
+		rig.world.lanes[4] = 3;
+		rig.world.lanes[5] = laneOfFar;
+		rig.world.queues[1] = {Order(CommandKind::Attack, 9, 4, true), Order(CommandKind::Patrol, 7, 0)};
+		Actor a = rig.At(0);
+		CheckPatrol(a, 1);
+	};
+	Rig same(testCase.StepsPerSecond());
+	check(same, 3);
+	KT1_CHECK(same.world.log.empty());
+	KT1_CHECK(same.Own(1).kind == OwnKind::Attack && same.Own(1).tag == 9 && same.Own(1).target == 4);
+	Rig better(testCase.StepsPerSecond());
+	check(better, 1);
+	KT1_CHECK_EQ(better.world.log.size(), size_t(2));
+	KT1_CHECK(better.world.log.front() == "remove 1 9" && better.world.log.back() == "insert 1 attack 5");
+	KT1_CHECK_EQ(std::count_if(better.world.queues[1].begin(), better.world.queues[1].end(), [](const OrderView& o) { return o.kind == CommandKind::Attack; }), 1);
+}
+
 KT1_RATE_CASE("ORD-DS51-PATROL-PRIORITY", "DS-000051: patrol and guard engage by the weapon's target-priority lane, then the nearest") {
 	// pure: the lower lane wins at any distance; within a lane the nearest; a lane < 0 is never taken
 	BestEnemy b;
