@@ -7,11 +7,13 @@
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/SunLighting.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Units/SupComModelCutoff.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 
 #include <cstdlib>
 
@@ -73,6 +75,11 @@ Rise RiseOf(int defId) {
 	if (out.sizeY <= 0.0f) out.sizeY = def->collisionVolume.GetScales().y;   // the commanders have no pm_size_y
 	out.elevation = def->canfly ? def->wantedHeight : number("supcom_submarine") > 0.0f ? -number("supcom_dive_depth") : 0.0f;
 	return out;
+}
+
+bool PastCutoff(int unitId, float x, float y, float z) {
+	const auto* unit = unitHandler.GetUnit(unitId);
+	return unit != nullptr && SupComModelCutoff::HideModel(unit, float3(x, y, z));
 }
 
 } // namespace KT1::DrawShape

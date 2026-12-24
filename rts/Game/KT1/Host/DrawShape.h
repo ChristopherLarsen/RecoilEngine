@@ -23,6 +23,8 @@ void SunLit(const std::array<float, 3>& colour, float alpha);
 // submarine's depth.
 struct Rise { float sizeY = 0.0f, elevation = 0.0f; };
 Rise RiseOf(int defId);
+// The view is too wide there for the unit's model to be drawn: its own mesh cut-off, as for the unit itself.
+bool PastCutoff(int unitId, float x, float y, float z);
 
 } // namespace KT1::DrawShape
 

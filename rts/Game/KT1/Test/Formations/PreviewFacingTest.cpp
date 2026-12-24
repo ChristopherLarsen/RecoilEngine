@@ -9,13 +9,13 @@
 
 using namespace KT1::Core::Input;
 
-KT1_CASE("FORMATION-GHOST", "placement models follow accepted facing, clear water and fade at icon zoom") {
+KT1_CASE("FORMATION-GHOST", "placement models follow accepted facing, clear water and do not fade with the zoom") {
 	KT1_CHECK(GhostYaw(0, 1) == 0 && std::fabs(GhostYaw(1, 0) - 90.0f) < 0.01f);
 	KT1_CHECK(std::fabs(GhostYaw(-1, 0) + 90.0f) < 0.01f);
 	KT1_CHECK(GhostHeight(-50, 4, 0) == 4 && GhostHeight(120, 4, 0) == 124);   // PARITY:faf-re CWldSession.cpp:11364-11365
 	KT1_CHECK(GhostHeight(120, 4, 112) == 236 && GhostHeight(-50, 6, -12) == -6);
-	KT1_CHECK(GhostOpacity(1, 1) == 0 && GhostOpacity(0, 0) == 0 && GhostOpacity(0.5f, 1) > 0);
-	KT1_CHECK(GhostOpacity(0, 1) == 0.2f);                                // PARITY: effects/mesh.fx:3229
+	KT1_CHECK(GhostOpacity(0) == 0 && GhostOpacity(0.5f) == 0.1f);
+	KT1_CHECK(GhostOpacity(1) == 0.2f);                                   // PARITY: effects/mesh.fx:3229
 	KT1_CHECK(GHOST_COLOUR[0] == GHOST_COLOUR[1] && GHOST_COLOUR[2] == 0); // yellow for a red army too: no army colour
 }
 

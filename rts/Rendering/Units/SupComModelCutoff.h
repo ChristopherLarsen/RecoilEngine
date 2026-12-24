@@ -7,6 +7,7 @@
 
 class CFeature;
 class CUnit;
+class float3;
 struct S3DModel;
 
 namespace SupComModelCutoff {
@@ -14,6 +15,7 @@ namespace SupComModelCutoff {
 	void Update();                      // per drawn frame: the switches and the view's width row
 	void Reset();                       // CWorldDrawer::Kill: forgets what was read from this match's defs and models
 	bool HideModel(const CUnit* unit);  // the view width at the unit is past its def cutoff
+	bool HideModel(const CUnit* unit, const float3& at);   // the same for a copy of its model drawn at another place
 	// PARITY (20-037, ren_MeshDissolve / ren_MeshDissolveCutoff): the model dissolves out over a band below its cutoff
 	// instead of popping. 1 fully drawn .. 0 gone (HideModel). Springsettings SupComMeshDissolve (0/1),
 	// SupComMeshDissolveBand (map units). Worker-thread safe.
