@@ -150,9 +150,10 @@ void CStarburstProjectile::Update()
 
 	UpdateTargeting();
 
+	const float3 was = TakeStepStart(); // KT1 mean-move
 	if (!luaMoveCtrl) {
 		UpdateTrajectory();
-		SetPosition(pos + speed);
+		MoveByMean(was);
 	}
 
 	if (ttl > 0)

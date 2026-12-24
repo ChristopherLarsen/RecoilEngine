@@ -131,7 +131,7 @@ void CLaserProjectile::UpdatePos(const float4& oldSpeed) {
 	if (luaMoveCtrl)
 		return;
 
-	SetPosition(pos + speed);
+	MoveByMean(TakeStepStart()); // KT1 mean-move: a rule steers it, nothing here changes its speed in flight
 	// note: this can change pos *and* speed
 	UpdateGroundBounce();
 

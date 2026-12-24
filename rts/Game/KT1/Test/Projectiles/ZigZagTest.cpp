@@ -13,7 +13,7 @@ namespace {
 using namespace KT1::Core::Projectiles;
 
 struct U { V3 pos, vel; int32_t ally = 0; bool collides = true; bool dead = false; };
-struct S { V3 pos, vel; ShotTarget target; float gravity = 0; };
+struct S { V3 pos, vel; ShotTarget target; float gravity = 0; V3 lag; };
 
 class Field final : public World {
 public:
@@ -23,7 +23,8 @@ public:
 	size_t drawn = 0;
 	bool ShotPosition(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].pos; return true; }
 	bool ShotVelocity(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].vel; return true; }
-	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; }
+	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; shots[p].lag = {}; }
+	void StepShotVelocity(int32_t p, const V3& v, float ceiling) override { S& s = shots[p]; s.lag = LagOf(StartOf(s.vel, s.lag), v, s.pos.y, ceiling); s.vel = v; }
 	void SetShotGravity(int32_t p, float g) override { shots[p].gravity = g; }
 	ShotTarget TargetOf(int32_t p) override { return shots[p].target; }
 	bool UnitValid(int32_t u) override { return units.count(u) != 0; }

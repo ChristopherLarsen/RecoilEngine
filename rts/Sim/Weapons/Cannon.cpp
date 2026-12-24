@@ -279,10 +279,6 @@ float3 CCannon::CalcWantedDir(const float3& targetVec) const
 				if (root2 >= 0.0f) {
 					Vxz = math::sqrt(root2) / (2.0f * Dsq);
 					Vy = (dxz == 0.0f || Vxz == 0.0f) ? v : (Vxz * dy / dxz - dxz * g / (2.0f * Vxz));
-					// KT1 HIT-GROUND: the shell moves in whole frames; launch it so those steps pass the aim point
-					// (a ground attack lands on the clicked point, PARITY: faf-re CAiTarget::GetTargetPosGun)
-					if (Vxz != 0.0f)
-						Vy = KT1::Core::Projectiles::SteppedLaunchVy(Vy, g);
 				}
 			}
 		}

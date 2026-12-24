@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Game/KT1/Core/Projectiles/SweptHit.h"
 
 namespace KT1::Core::Defence {
@@ -271,6 +272,7 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 			c.lost = true;
 			if (w.tracks && w.lostFall <= 0) world.SetLife(c.projectile, std::max<int32_t>(1, static_cast<int32_t>(std::floor(LOST_LIFE_S * sps + 0.5f))));
 		}
+		const bool dry = !c.entered;
 		if (w.flare) DriftFlare(w, v);
 		else if (w.straight) {}   // PARITY: it was aimed where the missile would be, and does not steer
 		else if (!w.tracks) Drift(c, w, p, v);
@@ -278,7 +280,8 @@ void StepInterceptors(DefenceState& state, int32_t f, float sps, DefenceWorld& w
 		else if (c.lost) DriftLost(w, v);
 		for (int k = 0; k < 3; ++k) c.last[k] = p[k];
 		++c.age;
-		world.SetVelocity(c.projectile, v);
+		if (dry && c.entered) world.SetVelocity(c.projectile, v);   // the water stops it at once
+		else world.StepVelocity(c.projectile, v, c.wet ? -UNDER_SURFACE : PR::NO_CEILING);
 		++i;
 	}
 }

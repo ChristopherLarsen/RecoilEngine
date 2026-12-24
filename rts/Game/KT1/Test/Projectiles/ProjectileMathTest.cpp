@@ -67,8 +67,8 @@ KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows
 		KT1_CHECK(pitch && Near(*pitch, 0.5f * std::asin(G * REDUCE / (V * V)), 1e-3f));   // the speed's rule keeps one angle near
 		if (!pitch) continue;
 		const float vx = v * std::cos(*pitch);
-		float x = 0, y = 0, vy = SteppedLaunchVy(v * std::sin(*pitch), -G * DT);
-		do { vy -= G * DT; x += vx * DT; y += vy * DT; } while (y > 0);
+		float x = 0, y = 0, vy = v * std::sin(*pitch);
+		do { const float was = vy; vy -= G * DT; x += vx * DT; y += (was + vy) / 2 * DT; } while (y > 0);
 		KT1_CHECK(Near(x, d, vx * DT + 0.01f));
 	}
 	// full speed at 60 leaves flatter and gets there sooner than the slowed shell

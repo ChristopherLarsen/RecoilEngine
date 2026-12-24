@@ -46,6 +46,10 @@ void EngineWorld::SetShotVelocity(int32_t pro, const V3& v) {   // Spring.SetPro
 	CProjectile* s = Shot(pro);
 	if (s != nullptr) s->SetVelocityAndSpeed(float3(Clamped(v.x), Clamped(v.y), Clamped(v.z)));
 }
+void EngineWorld::StepShotVelocity(int32_t pro, const V3& v, float ceiling) {
+	CProjectile* s = Shot(pro);
+	if (s != nullptr) s->StepVelocity(float3(Clamped(v.x), Clamped(v.y), Clamped(v.z)), ceiling);
+}
 void EngineWorld::SetShotGravity(int32_t pro, float g) {
 	CProjectile* s = Shot(pro);
 	if (s != nullptr) s->mygravity = g;
