@@ -186,13 +186,27 @@ void StrategicRule::DrawStrategic(const DrawContext& ctx) {
 			const FlightClass& f = *m.look;
 			const float k = f.beamLength;
 			Blend(true);
-			glLineWidth(f.beamWidth);
+			glLineWidth(1.5f);                                                                                               // DESIGN: the least on screen
 			glBegin(GL_LINES);
 			glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], f.a0);
 			glVertex3f(at.x, at.y, at.z);
 			glColor4f(f.rgb1[0], f.rgb1[1], f.rgb1[2], f.a1);
 			glVertex3f(at.x - d.x * k, at.y - d.y * k, at.z - d.z * k);
 			glEnd();
+			// the same strip in the world: beamWidth elmos across, facing the camera, bright along its middle
+			const Vec3 eye{at.x - cam.pos.x, at.y - cam.pos.y, at.z - cam.pos.z};
+			Vec3 s{d.y * eye.z - d.z * eye.y, d.z * eye.x - d.x * eye.z, d.x * eye.y - d.y * eye.x};
+			const float n = std::hypot(s.x, s.y, s.z), r = n > 1e-3f ? f.beamWidth * 0.5f / n : 0.0f;   // DESIGN: seen end on, no strip
+			for (const float side: {-r, r}) {
+				glBegin(GL_TRIANGLES);
+				glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], f.a0);
+				glVertex3f(at.x, at.y, at.z);
+				glColor4f(f.rgb1[0], f.rgb1[1], f.rgb1[2], f.a1);
+				glVertex3f(at.x - d.x * k, at.y - d.y * k, at.z - d.z * k);
+				glColor4f(f.rgb0[0], f.rgb0[1], f.rgb0[2], 0.0f);
+				glVertex3f(at.x + s.x * side, at.y + s.y * side, at.z + s.z * side);
+				glEnd();
+			}
 		}
 		if (flies && glow.head[3] > 0.0f) {
 			Glow(cam, at, 60.0f, tint(glow.head, 1.0f), DISC);                     // DESIGN
