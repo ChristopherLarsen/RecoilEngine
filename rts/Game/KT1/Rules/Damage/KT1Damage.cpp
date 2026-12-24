@@ -148,7 +148,7 @@ public:
 		d.unit = u->id; d.unitDef = u->unitDef->id; d.team = u->team; d.killed = true;
 		Damaged(d);
 		if (!u->IsCrashing()) return false;
-		u->health = std::min(u->health, 0.0f);   // KT1 lint: allow direct-write the caller is in SimContext::Write
+		u->health = std::min(u->health, 0.0f);   // KT1 lint: allow direct-write the callers write (Doors::KillAsHit)
 		return true;
 	}
 	void SplitShotStopped(int32_t projectile, const float (&pos)[3]) override { FragmentImpact(state, defs, params, projectile, pos, world); }

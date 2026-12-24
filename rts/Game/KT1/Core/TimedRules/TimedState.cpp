@@ -386,12 +386,12 @@ bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
 	if (c == nullptr) return true;
 	if (ChargeFull(c, cx, step)) {
-		// PARITY: lua sim/weapons/DefaultBeamWeapon.lua RackSalvoFireReadyState: a beam the economy cannot carry at the shot goes
-		// idle with its charge already spent
+		// PARITY: lua sim/weapons/DefaultBeamWeapon.lua:278-292 asks for the economy as the gun gets ready, before it waits for the charge: one that has
+		// begun (ChargeBegin asked then) ends in a shot, whatever the store holds by then. A free first shot is asked for here. A beam turned down
+		// keeps its shot: FirstShot is cleared by the shot alone (DefaultProjectileWeapon.lua:130, 405, 417, 1151)
 		const ChargeSpec& spec = cx.defs.charges[c->weaponDef];
-		const bool carried = !spec.beam || world.EnergyCarries(world.UnitTeam(unit), spec.cost * c->energy, spec.drain * c->energy * (c->speed > 0 ? c->speed : 1.0f));
+		if (spec.beam && c->speed <= 0 && !world.EnergyCarries(world.UnitTeam(unit), spec.cost * c->energy, spec.drain * c->energy)) return false;
 		c->drawn = c->rest = 0; c->charging = true; c->energy = 1; c->speed = 0;                // R2: the next charge starts
-		if (!carried) return false;
 		ChargeFired ev; ev.unit = unit; ev.weapon = weapon;
 		Tell(state, cx.params, step, ev, world);                                                // look only
 		if (state.keepShots) state.shotLog.push_back({step, unit});

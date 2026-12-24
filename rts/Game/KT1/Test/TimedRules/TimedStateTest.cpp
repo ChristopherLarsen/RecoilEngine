@@ -450,7 +450,9 @@ KT1_CASE("TMR-ECO-018-BEAM", "a beam's charge waits until the store or the incom
 	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 2);
 }
 
-KT1_CASE("TMR-ECO-018-BEAM-SHOT", "a charged beam the economy cannot carry at the shot does not fire, and its charge is spent") {
+// PARITY: lua/sim/weapons/DefaultBeamWeapon.lua:278-292, DefaultProjectileWeapon.lua:130, 405, 417, 1151. It said the charge was asked about again
+// at the shot and lost: a misreading, the question comes before the wait for the charge
+KT1_CASE("TMR-ECO-018-BEAM-SHOT", "a free first beam the economy cannot carry does not fire and stays free; a charge that has begun ends in a shot") {
 	Fixture f(30);
 	f.defs.charges[CHARGED].beam = true;
 	f.Add(1, At(0, 3));
@@ -459,9 +461,21 @@ KT1_CASE("TMR-ECO-018-BEAM-SHOT", "a charged beam the economy cannot carry at th
 	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, 0, f.world));
 	KT1_CHECK(f.world.fired.empty());
 	f.world.carries = true;
-	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, 1, f.world));      // the store went with it: a full charge again
-	ChargeSet(f.state, f.cx, 1, 2, 30.0f, f.world);
-	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, 2, f.world));
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, 1, f.world));       // carried now: the same shot
+	KT1_CHECK_EQ(static_cast<int>(f.world.fired.size()), 1);
+	RunCharges(f.state, f.cx, 2, f.world);                        // the next charge begins while the economy carries it
+	f.world.carries = false;                                      // and empties the store
+	int step = 3;
+	while (f.state.charge[f.state.units.index.SlotOf(1)][1].charging && step < 9000) {
+		for (const auto& q : f.world.requests) ChargeGrant(f.state, f.cx, q.unit, q.weapon, q.want, 1.0f);
+		f.world.requests.clear();
+		RunCharges(f.state, f.cx, step++, f.world);
+	}
+	KT1_CHECK(step < 9000);
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, step, f.world));
+	RunCharges(f.state, f.cx, step + 1, f.world);
+	KT1_CHECK(f.world.requests.empty());                          // no store: the next charge does not begin
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, step + 1, f.world));
 }
 
 KT1_CASE("TMR-ECO-018-CARRIES", "the store or the income carries a beam, each at its exact value; the income is asked only when the store is short") {

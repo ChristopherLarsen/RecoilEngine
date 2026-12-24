@@ -16,7 +16,6 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
-#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
@@ -256,9 +255,7 @@ void RunSelfDestructs(const SimContext& c) {
 	CO::KillDueSelfDestructs(*s, c.frame, [&c](CO::UnitId u) { return c.ids.Contains(u); }, [&c](CO::UnitId u) {
 		CUnit* unit = unitHandler.GetUnit(u);
 		if (unit != nullptr && !unit->isDead)
-			c.Write([unit]() {
-				if (!Damage::KillInAir(unit->id)) unit->ForcedKillUnit(nullptr, true, false, -CSolidObject::DAMAGE_KILLED_LUA);
-			});
+			c.Write([unit]() { Doors::KillAsHit(*unit, true); });
 	});
 }
 

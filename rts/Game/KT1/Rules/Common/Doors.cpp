@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Core/Formations/GiveParams.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
@@ -239,6 +240,9 @@ CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int
 
 void Kill(CUnit& u, bool selfDestruct, bool reclaimed, CUnit* attacker) {
 	u.ForcedKillUnit(attacker, selfDestruct, reclaimed, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the users have no check mode
+}
+void KillAsHit(CUnit& u, bool selfDestruct) {
+	if (!KT1::Damage::KillInAir(u.id)) Kill(u, selfDestruct, false, nullptr);
 }
 void Damage(CUnit& u, float damage, CUnit* attacker, int32_t weapon) {
 	DamageArray d;

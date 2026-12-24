@@ -427,7 +427,7 @@ void Carry::PlatformChanged(int32_t unit) {
 	if (const auto it = state.occupants.find(unit); it != state.occupants.end()) {
 		const auto list = it->second;
 		for (const int32_t a : list) {
-			Leave(a);
+			if (!LetGo(a)) Leave(a);
 			FinishDock(unit, a);
 		}
 		state.occupants.erase(unit);
