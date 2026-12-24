@@ -193,6 +193,13 @@ constexpr bool IsPointOrder(int id) {
 		default: return id < 0;   // a build site
 	}
 }
+// How many points of a point order the player chose. PARITY:faf-re sim/CCommandLuaFunctionRegistrations.cpp:5723-5768: the original
+// orders a ferry point by point and asks each by itself; ours names the pickup and the set-down point in one order.
+constexpr size_t ChosenPoints(int id, size_t params) {
+	constexpr int FERRY = 39402;             // DESIGN: order id
+	constexpr size_t BOTH = 6;               // DESIGN: two points of x, y, z
+	return id == FERRY && params >= BOTH ? 2 : 1;
+}
 // PARITY:faf-re Sim.cpp:26541-26562 (OR UI5a): a player's order on a point outside the playable rectangle is dropped, not
 // pulled in, and the units keep the orders they have. An order put into a queue (CMD_INSERT: place, id, options, then the
 // order's own parameters) is asked by the order it holds. Blocked ground is not asked: the original sends units to it.
@@ -205,7 +212,10 @@ inline bool PlayerOrderInside(const PlayableRect& rect, int id, std::span<const 
 		id = static_cast<int>(params[1]);
 		params = params.subspan(POINT);
 	}
-	return params.size() < POINT || !IsPointOrder(id) || rect.Contains(params[0], params[2]);
+	if (params.size() < POINT || !IsPointOrder(id)) return true;
+	for (size_t i = 0; i < ChosenPoints(id, params.size()); ++i)
+		if (!rect.Contains(params[i * POINT], params[i * POINT + 2])) return false;
+	return true;
 }
 
 // Clip a requested rectangle to the map. Preserve the previous limit on invalid edits.

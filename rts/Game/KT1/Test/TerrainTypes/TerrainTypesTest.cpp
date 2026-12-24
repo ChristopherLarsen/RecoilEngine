@@ -207,6 +207,13 @@ KT1_CASE("TERRAIN-ORDER-OUTSIDE", "a player's order on a point outside the playa
 	KT1_CHECK(!allowed(INSERT, {0.0f, 10.0f, 0.0f, 500.0f, 0.0f, 3296.0f}));
 	KT1_CHECK(allowed(INSERT, {0.0f, 10.0f, 0.0f, 500.0f, 0.0f, 3136.0f}));
 	KT1_CHECK(allowed(INSERT, {0.0f, 20.0f, 0.0f, 5.0f}));
+	// a ferry order names two points, and each is asked (faf-re orders them one by one)
+	constexpr int FERRY = 39402;                            // DESIGN: order id
+	KT1_CHECK(allowed(FERRY, {500.0f, 0.0f, 500.0f, 900.0f, 0.0f, 3136.0f}));
+	KT1_CHECK(!allowed(FERRY, {500.0f, 0.0f, 500.0f, 900.0f, 0.0f, 3296.0f}));
+	KT1_CHECK(!allowed(FERRY, {500.0f, 0.0f, 3296.0f, 900.0f, 0.0f, 500.0f}));
+	KT1_CHECK(!allowed(INSERT, {0.0f, 39402.0f, 0.0f, 500.0f, 0.0f, 500.0f, 900.0f, 0.0f, 3296.0f}));
+	KT1_CHECK(ChosenPoints(FERRY, 3) == 1 && ChosenPoints(CMD_MOVE, 6) == 1);
 }
 
 KT1_CASE("TERRAIN-SCAR-PICK", "an explosion with no scar list picks only the scorch marks, never a dressing image") {

@@ -169,7 +169,11 @@ bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& para
 	Core::MatchStart::NoRush circle;
 	if (state.protectRadius <= 0 || !Circle(team, circle)) return true;
 	const auto inside = [&](float x, float z) { return circle.Contains(x, z); };
-	if (own == Core::MatchStart::OwnTarget::Point) return inside(params[first], params[first + 2]);
+	if (own == Core::MatchStart::OwnTarget::Point) {
+		for (size_t i = 0; i < Core::TerrainTypes::ChosenPoints(cmd, params.size() - first); ++i)   // a ferry's two ends
+			if (!inside(params[first + i * POINT], params[first + i * POINT + 2])) return false;
+		return true;
+	}
 	if (own == Core::MatchStart::OwnTarget::Unit) {
 		const auto* target = Doors::Unit(static_cast<int>(params[first]));
 		return target == nullptr || inside(target->pos.x, target->pos.z);
