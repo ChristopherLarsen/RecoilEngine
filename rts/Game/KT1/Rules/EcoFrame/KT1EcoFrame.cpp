@@ -27,6 +27,8 @@
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
@@ -175,7 +177,13 @@ bool Upgrading(int32_t unit) {
 	const EcoFrame* r = EcoFrame::Find();
 	return r != nullptr && r->Upgrading(unit);
 }
-
+// PARITY:FAF lua/SimUtils.lua:201-231 (also a capture, lua/sim/Unit.lua:1011): the upgrade is started again at no cost to the new owner and
+// paused. OrderRules pauses it too, but only in its next pass, and the upgrade's own step comes before that.
+void ArrivesPaused(int32_t unit) {
+	if (!Upgrading(unit)) return;
+	CUnit* u = Doors::Living(unit);
+	if (u != nullptr && !Doors::Paused(*u)) Doors::Order(*u, CMD_WAIT, {}, INTERNAL_ORDER);
+}
 bool HelpsUpgrade(int32_t builder, int32_t unit) {
 	const EcoFrame* r = EcoFrame::Find();
 	return r != nullptr && r->HelpsUpgrade(builder, unit);
