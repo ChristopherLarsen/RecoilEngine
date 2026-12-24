@@ -731,6 +731,16 @@ struct StateV5 {
 };
 }
 
+KT1_CASE("SILO-CLOSEST", "PARITY (faf-re ai/CAiAttackerImpl.cpp:1645-1651): an interceptor goes to the closest missile in reach, not to the first that came into reach") {
+	Closest pick;
+	KT1_CHECK(pick.id == 0);
+	pick.Offer(3, 80);
+	pick.Offer(5, 40);
+	pick.Offer(7, 60);
+	pick.Offer(8, 40);                                     // as near as 5, offered later
+	KT1_CHECK(pick.id == 5 && pick.dist == 40);
+}
+
 KT1_CASE("SILO-SAVE-V5", "a version 5 record loads whole: its missile in the air flies on along the straight line") {
 	StateV5 old;
 	old.defs.resize(3);

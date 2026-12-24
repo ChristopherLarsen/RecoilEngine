@@ -161,7 +161,7 @@ struct Missile {
 	float health = 0;   // 07-026: the health a defence or interceptor hit takes off; 0 = none, dies on any hit
 	std::optional<Aim> aim;
 	std::optional<Shot> shot;
-	std::map<int32_t, int32_t> engageable;   // defence -> the frame the missile became engageable by it
+	std::map<int32_t, int32_t> engageable;   // DESIGN: no longer read or filled (the closest missile is taken); it stays for the save record
 	float sy = 0;                            // the launcher's height, elmos
 	int32_t cap = 1;                         // the most units that shoot at it at one time
 	std::vector<int32_t> shooters;           // the units that do: a defence from taking it as target, an interceptor silo while its shot flies
@@ -302,6 +302,12 @@ std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6
 float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);
 // SPC-003 v3 R6: a strategic missile a defence may still fire at
 bool Hittable(const Missile& m, int32_t f, int32_t after);
+// the one a defence takes of those it can reach: the closest on the ground plan, of equals the first offered
+struct Closest {
+	int32_t id = 0;   // 0: none
+	float dist = 0;
+	void Offer(int32_t other, float d) { if (id == 0 || d < dist) { id = other; dist = d; } }
+};
 // 07-026 (CMB-015 v1 R4): a defence or interceptor hit subtracts its damage; the missile is destroyed (dead = how) only when its
 // health reaches 0 or below, and the call returns true then. A survivor's defence shot is spent and cleared, so the defence
 // engages it again after its period (the caller releases an interceptor's claim on it the same way)
