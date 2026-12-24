@@ -159,7 +159,7 @@ KT1_CASE("SAVEFMT-SEALED", "a sealed (required-package) save keeps the stamp bef
 }
 
 KT1_CASE("SAVEFMT-NEWER", "a newer format or a malformed stamp is refused, never loaded") {
-	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v11").find("newer version") != std::string::npos);
+	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v12").find("newer version") != std::string::npos);
 	KT1_CHECK_EQ(SaveFormatOf("engine HEAD kt1-save-vX"), 1);
 	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v1").empty());
 }
