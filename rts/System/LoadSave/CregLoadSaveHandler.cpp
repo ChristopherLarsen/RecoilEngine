@@ -516,6 +516,10 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 		LOG_L(L_ERROR, "[LSH::%s] file \"%s\": %s", __func__, path.c_str(), refusal.c_str());
 		throw content_error(refusal);
 	}
+	if (const std::string refusal = KT1::Core::Registry::SaveRateRefusal(saveVersion, SpringVersion::GetSync()); !refusal.empty()) {
+		LOG_L(L_ERROR, "[LSH::%s] file \"%s\": %s", __func__, path.c_str(), refusal.c_str());
+		throw content_error(refusal);
+	}
 
 	const auto layout = KT1::Core::Registry::SaveLayoutOf(saveVersion);
 	fullState = KT1::Core::Registry::LoadFullState(layout, SupComSaveState::FullState());

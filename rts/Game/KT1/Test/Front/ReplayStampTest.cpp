@@ -47,7 +47,14 @@ KT1_CASE("REPLAY-STAMP-RESOLVE", "the installed engine folder of a recorded vers
 	KT1_CHECK((PlanReplay(Decide(mine, "K 1", mine, "K 1", false), std::nullopt, true).kind == K::Here));
 	const auto oldGame = Decide(mine, "K 0", mine, "K 1", false);   // same engine, an older game that is installed
 	KT1_CHECK((PlanReplay(oldGame, std::nullopt, true).kind == K::Here && PlanReplay(oldGame, std::nullopt, false).failed == "game"));
-	KT1_CHECK((PlanReplay(Decide(mine + " gs31", "K 1", mine, "K 1", false), std::string("x"), true).failed == "rate"));
+	// a recording of another rate: its own engine plays it when installed, this one never does
+	for (const auto& [recorded, engine]: {std::pair{s.engine, mine + " gs10"}, std::pair{s.engine + " gs10", mine}}) {
+		const auto otherRate = Decide(recorded, "K 1", engine, "K 1", true);
+		const auto folder = ResolveEngine({recorded, "K 1"}, installed);
+		KT1_CHECK((PlanReplay(otherRate, std::nullopt, true).kind == K::Refuse && PlanReplay(otherRate, std::nullopt, true).failed == "rate"));
+		KT1_CHECK((PlanReplay(otherRate, folder, true).kind == K::Relaunch && PlanReplay(otherRate, folder, true).folder == "recoil-fork-8cb6d67a01"));
+		KT1_CHECK((PlanReplay(otherRate, folder, false).failed == "game"));
+	}
 
 	const auto args = RelaunchArgs("E/spring.exe", "D", "D/springsettings.cfg", "D/replay-relaunch.txt");
 	KT1_CHECK((args.size() == 7 && args[1] == "--isolation" && args[3] == "D" && args[5] == "D/springsettings.cfg" && args[6] == "D/replay-relaunch.txt"));
