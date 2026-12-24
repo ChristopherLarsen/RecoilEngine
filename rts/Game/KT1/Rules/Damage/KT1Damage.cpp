@@ -438,7 +438,8 @@ private:
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
 			PatternImpact(state, defs, params, wdID, burst, attacker, gs->frameNum,      // cmb_impact_patterns (-9)
 				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
-			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);   // takes a cluster_visual parent first
+			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world,   // takes a cluster_visual parent first
+				{p.hitObject.GetStruck(), p.hitObject.GetCause()});
 			FragmentImpact(state, defs, params, static_cast<int32_t>(p.projectileID), burst, world);
 			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();
 			const bool airHit = hitUnit != nullptr && hitUnit->IsInAir();   // 07-061: an air hit spawns no cluster (latch taken)

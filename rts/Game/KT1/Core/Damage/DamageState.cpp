@@ -301,11 +301,14 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 }
 
 void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
-	int32_t attacker, int32_t projectile, World& world) {
+	int32_t attacker, int32_t projectile, World& world, Projectiles::HitEnd end) {
 	const WeaponRules* w = defs.Weapon(weaponDef);
 	if (w == nullptr || w->pattern != Pattern::ClusterVisual || projectile < 0) return;
 	if (Find(state.parents, projectile) == nullptr) return;                    // only the tracked parent, once
 	Erase(state.parents, projectile);                                          // the guard: a second impact spawns nothing
+	// PARITY: lua/sim cybranprojectiles.lua:494-508 (CNeutronClusterBombProjectile): every impact type throws but 'Air', an end of life above
+	// the water with nothing struck; a hit on a flying unit is 'UnitAir' and throws. The first impact counts either way.
+	if (end.struck == Projectiles::Struck::Nothing && end.cause == Projectiles::EndCause::InPlace && pos[1] >= 0) return;
 	if (w->clusterChildWeapon == NONE || w->clusterCount <= 0) return;
 	const int32_t team = (attacker != NONE && world.ValidUnit(attacker)) ? world.UnitTeam(attacker) : NONE;
 	struct Span { float lo, hi; };

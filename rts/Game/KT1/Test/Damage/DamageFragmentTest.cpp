@@ -318,3 +318,32 @@ KT1_CASE("CLUSTER-ONCE", "a cluster bomb's first impact spawns its seven visual 
 	ClusterExplosion(s, d, p, CLUSTER, at, 1, 60, w);            // the same projectile again: nothing new
 	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 7);
 }
+
+KT1_CASE("FRAG-CLUSTER-IMPACT-TYPES", "the visual bomblets come on every impact but one in open air, and the first impact counts") {
+	using KT1::Core::Projectiles::EndCause;
+	using KT1::Core::Projectiles::HitEnd;
+	using KT1::Core::Projectiles::Struck;
+	struct Impact { HitEnd end; float y; size_t thrown; };
+	const Impact impacts[] = {
+		{{Struck::Nothing, EndCause::InPlace}, 10, 0},       // Air
+		{{Struck::Nothing, EndCause::InPlace}, -10, 7},      // Underwater
+		{{Struck::Nothing, EndCause::Surface}, 0, 7},        // Terrain, Water
+		{{Struck::AirUnit, EndCause::Struck}, 80, 7},        // UnitAir
+		{{Struck::GroundUnit, EndCause::Struck}, 10, 7},     // Unit
+		{{Struck::Feature, EndCause::Struck}, 10, 7},        // Prop
+		{{Struck::Shield, EndCause::Struck}, 40, 7},         // Shield
+		{{Struck::Shot, EndCause::Struck}, 40, 7},           // Projectile
+		{{}, 10, 7},                                         // nothing told: not known to be in the air
+	};
+	for (const Impact& c : impacts) {
+		DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+		w.state = &s; w.defs = &d;
+		w.unitTeam[1] = 2;
+		ProjectileCreated(s, d, 60, 1, CLUSTER);
+		const float at[3] = {0, c.y, 0};
+		ClusterExplosion(s, d, Params(), CLUSTER, at, 1, 60, w, c.end);
+		KT1_CHECK_EQ(w.spawned.size(), c.thrown);
+		ClusterExplosion(s, d, Params(), CLUSTER, at, 1, 60, w, {Struck::Nothing, EndCause::Surface});
+		KT1_CHECK_EQ(w.spawned.size(), c.thrown);
+	}
+}

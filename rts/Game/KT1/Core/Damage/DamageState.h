@@ -258,7 +258,7 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 	int32_t attacker, int32_t step, Projectiles::HitEnd end = Projectiles::HitEnd());
 // Explosion, a cluster bomb's first impact: the visual children once (its parent entry is the guard); no SetAim/Delete
 void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
-	int32_t attacker, int32_t projectile, World& world);
+	int32_t attacker, int32_t projectile, World& world, Projectiles::HitEnd end = Projectiles::HitEnd());
 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef);
 // check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would
