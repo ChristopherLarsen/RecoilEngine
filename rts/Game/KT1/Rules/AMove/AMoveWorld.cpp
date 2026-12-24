@@ -3,6 +3,7 @@
 // stands for does. Unit lists leave out intel's fake units, as every Lua read does.
 
 #include "AMoveRuntime.h"
+#include "Game/KT1/Core/Lifecycle/Detonator.h"
 #include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
@@ -109,7 +110,7 @@ int32_t EnginePort::AllyOf(UnitId unit) {
 bool EnginePort::HoldsFire(UnitId unit) {
 	const CUnit* u = U(unit);
 	// without the targeting rule there is nothing to engage with: the unit only drives, as the Lua without GG.Cmb
-	return u != nullptr && (!Targeting::Active() || u->fireState == FIRESTATE_HOLDFIRE);
+	return u != nullptr && (!Targeting::Active() || !Core::Lifecycle::TakesEnemies(u->unitDef->canKamikaze, u->fireState == FIRESTATE_HOLDFIRE));
 }
 
 CA::FrontOrder EnginePort::Front(UnitId unit) {

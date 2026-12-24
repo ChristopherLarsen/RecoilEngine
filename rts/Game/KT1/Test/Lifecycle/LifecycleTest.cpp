@@ -176,6 +176,12 @@ KT1_CASE("LIFE-DETONATOR", "a walking bomb is armed only by an attack order, cap
 	KT1_CHECK(!AtTrigger(40.5f, 0.0f, 40.0f) && !AtTrigger(65.0f, 0.0f, 40.0f));
 }
 
+KT1_CASE("LIFE-DETONATOR-WAY", "a walking bomb takes no enemy of its own on its way or standing, in any fire state (CUnitPatrolTask.cpp:486, 511, CAcquireTargetTask.cpp:396, 576)") {
+	using KT1::Core::Lifecycle::TakesEnemies;
+	KT1_CHECK(!TakesEnemies(true, false) && !TakesEnemies(true, true));
+	KT1_CHECK(TakesEnemies(false, false) && !TakesEnemies(false, true));   // any other unit: unless it holds its fire
+}
+
 KT1_CASE("LIFE-VALUE", "02-069 #6: name:number entries, by family; 0 when not listed") {
 	KT1_CHECK(ValueOf("T2-ABM-B", {"T1-PD:2", "T2-ABM:3.5"}) == 3.5f);
 	KT1_CHECK(ValueOf("T3-X", {"T1-PD:2", "bad"}) == 0.0f);
