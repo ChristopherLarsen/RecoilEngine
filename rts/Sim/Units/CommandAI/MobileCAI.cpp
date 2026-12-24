@@ -1234,7 +1234,9 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		goalStale = (targetGoalDist > targetPosDist);
 	} else {
 		closeGoal = KT1CloseInGoal(owner, orderTarget, targetErrPos, edgeDist, orderTgtInfo.isManualFire);
-		goalStale = (closeGoal.SqDistance2D(owner->moveType->goalPos) > targetPosDist);
+		// KT1 PARITY:faf-re CUnitAttackTargetTask: out of reach the attacker moves again at once; a unit at rest (it stood in reach,
+		// or arrived) does not wait for the target to drift from the old goal (ORD-004-K: it waited 10 MU past its reach)
+		goalStale = owner->moveType->progressState == AMoveType::Done || closeGoal.SqDistance2D(owner->moveType->goalPos) > targetPosDist;
 	}
 
 	if (goalStale) {
