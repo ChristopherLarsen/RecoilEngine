@@ -220,11 +220,16 @@ struct Pose {
 	bool clipsKeep = false;   // standing still they leave the pieces to another clip
 	// the model's own clips on the pieces they name; with none picked the pieces go back to rest
 	void ClipPose(const UnitState& U, CUnitScript* S, const CUnit* u, const Core::UnitScript::WalkClips::Set& set, bool moving, bool turning, float dt) {
+		const auto which = Core::UnitScript::WalkClips::Pick(moving, turning, U.turn);
+		ClipPoseAt(U, S, u, set, which, U.phase, U.t, set.Fine(which) ? 1.0f / GAME_SPEED : dt);   // DESIGN: a fine clip is posed again next frame
+	}
+	// the same at a phase and a clock of its own, reached in dt
+	void ClipPoseAt(const UnitState& U, CUnitScript* S, const CUnit* u, const Core::UnitScript::WalkClips::Set& set,
+			Core::UnitScript::WalkClips::Which which, float phase, float clock, float dt) {
 		namespace WC = Core::UnitScript::WalkClips;
-		const WC::Which which = WC::Pick(moving, turning, U.turn);
 		if (clipsOff || (clipsKeep && which == WC::REST)) return;
 		const WC::Clip& clip = set.clips[which == WC::REST ? WC::WALK : which];
-		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, U.phase, U.t, set.TurnPace());
+		const float time = which == WC::REST ? 0.0f : WC::TimeIn(clip, which, phase, clock, set.TurnPace());
 		const auto put = [&](const auto& tr, float offset) {   // tr: a track or a joint
 			const LocalModelPiece& piece = u->localModel.pieces[tr.piece];
 			if (tr.turn) {
@@ -236,7 +241,7 @@ struct Pose {
 			}
 		};
 		if (set.HasWater()) {
-			for (const WC::Joint& joint : set.joints) put(joint, WC::Offset(set, joint, which, time, U.phase, U.transP));
+			for (const WC::Joint& joint : set.joints) put(joint, WC::Offset(set, joint, which, time, phase, U.transP));
 			return;
 		}
 		for (const WC::Track& tr : clip.tracks) put(tr, which == WC::REST ? 0.0f : Core::UnitAnim::AraCommander::Sample(tr.keys, time));

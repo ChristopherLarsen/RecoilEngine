@@ -261,6 +261,8 @@ private:
 	void Wake();
 	void BuildStarted();
 	void Tick(int frame);
+	void StrideFrame(int frame);   // between two ticks: the pose of a walk or turn too quick for them
+	bool ClipsWait() const;        // the walk clips wait while a weapon stands unpacked
 	void AimPose(int frame);
 	void Crawlers();
 	void Scrollers(int f);
