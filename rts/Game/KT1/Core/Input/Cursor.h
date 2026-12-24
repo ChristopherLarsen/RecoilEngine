@@ -170,6 +170,8 @@ struct ForcedHold {
 
 // PARITY (UI2a): lua.nx2 lua/ui/controls/worldview.lua:378-405: with units selected and no order chosen, Alt shows the attack
 // cursor where the right button would move and where it would give no order at all. The pointer only: the press is AltMove's.
+// The engine answers Stop (0) where a selection that cannot move, e.g. a generator, has nothing to do: the original gives no order there.
+inline bool NoOrder(std::optional<int> byDefault) { return byDefault.value_or(0) == 0; }
 inline bool AltCursor(bool alt, bool ctrl, bool selection, bool noOrder, bool altMove) { return alt && !ctrl && (altMove || (selection && noOrder)); }
 
 struct CursorFacts {
@@ -182,7 +184,7 @@ struct CursorFacts {
 	bool reclaimFar = false, groundAttack = false, alt = false, ctrl = false, altFight = false, hover = false, hostile = false, reclaim = false;
 	bool forceFight = false;              // ForcedFight
 	bool wpPatrol = false;                // 17-060, 17-160: show the order the drag or the click will produce
-	bool move = false;                    // the default order is Move: the plain pointer
+	bool move = false;                    // the default order is Move or Stop: the plain pointer
 };
 // the cursor's name; own kinds as "Sp..." or their kind, the engine's as they are; empty: left to the engine
 inline std::string PickCursor(const CursorFacts& s) {
