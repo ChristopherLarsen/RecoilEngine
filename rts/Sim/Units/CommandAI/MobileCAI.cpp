@@ -669,13 +669,6 @@ void CMobileCAI::ExecuteLoadOnto(Command& c) {
 		return;
 	}
 
-	// KT1 hook MO10: a queued load waits for all its riders, and for a transport that is still full; the pickup rule moves them
-	switch (KT1::PickupApi::OntoAtFront(owner->id, transport->id)) {
-		case KT1::Core::Pickup::OntoFront::Stand: { if (owner->GetTransporter() == nullptr) StopMove(); return; }
-		case KT1::Core::Pickup::OntoFront::Leave: { return; }
-		case KT1::Core::Pickup::OntoFront::Engine: break;
-	}
-
 	// prevent <owner> from chasing after full transports, etc
 	if (!transport->CanTransport(owner)) {
 		StopMoveAndFinishCommand();

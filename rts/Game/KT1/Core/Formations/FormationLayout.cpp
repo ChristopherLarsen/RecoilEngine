@@ -89,6 +89,14 @@ void AirSlot(const Member& m, Num across, Num behind, std::vector<Slot>& out) {
 	out.push_back(s);
 }
 
+// DESIGN: an occupied air point, to a tolerance under any slot spacing
+bool AirTaken(const std::vector<std::pair<Num, Num>>& taken, Num across, Num behind) {
+	constexpr Num TOL = static_cast<Num>(1e-4);
+	for (const auto& p: taken)
+		if (std::fabs(p.first - across) < TOL && std::fabs(p.second - behind) < TOL) return true;
+	return false;
+}
+
 // MO4 (PARITY:categorizeUnits.lua:237-242, 281-299): one formation unit of an air group is its cell, set by the median footprint of
 // all its members; the largest one's is divided out again there
 Num AirStep(const std::vector<Member>& members, const AirValues& A) {
@@ -102,14 +110,18 @@ Num AirStep(const std::vector<Member>& members, const AirValues& A) {
 
 // BlockBuilderAirT3Bombers (Growth only): the leader row of 1, then lines of 2 columns, or 3 past stratWideOver,
 // at stratFactor times the spacing; strat is in id order
-void StratSlots(const std::vector<const Member*>& strat, const AirValues& A, Num spacing, std::vector<Slot>& out) {
+void StratSlots(const std::vector<const Member*>& strat, const AirValues& A, Num spacing, std::vector<Slot>& out,
+                std::vector<std::pair<Num, Num>>& taken) {
 	const int32_t wide = static_cast<int32_t>(strat.size()) > A.stratWideOver ? 3 : 2;
 	const Num sp = spacing * A.stratFactor;
 	int32_t len = 0, col = 1;
 	for (const Member* m: strat) {
 		Num ax = 0, behind = 0;
 		ChevronPoint(1, col, len, A, ax, behind);
-		AirSlot(*m, ax * sp, behind * sp, out);
+		const Num across = ax * sp;
+		const Num be = behind * sp;
+		AirSlot(*m, across, be, out);
+		taken.push_back({across, be});
 		if (len == 0) { len = 1; col = 1; }
 		else if (col >= wide) { ++len; col = 1; }
 		else ++col;
@@ -132,18 +144,20 @@ int32_t CellOf(const Member& m, Num spacing) {
 // The places for large fliers (PARITY:lua/formations.lua:1291-1360 GetLargeAirPositions). The original's quirk, kept on purpose:
 // the size of a place is the NUMBER of the group's units with one footprint, not the footprint's cells (1295 reads the counts twice),
 // so a large flier gets a place only when some footprint occurs as often as it is cells wide; the others go in the chevrons.
-// Two footprints that occur equally often are one size (1294-1297); a footprint that occurs once makes no place.
 // `all`: the whole group, the T3 bombers laid before included (BlockBuilderAirT3Bombers leaves the counts as they are).
-// INFERENCE (lua/formations.lua:1294-1299): the original walks sizeCounts, a table keyed by the count, in no promised order; small
-// whole keys most likely lie in its array part, so here the counts go from the smallest up
+// DESIGN: the original goes through the footprints in its table's order; here from the smallest up
 template<class W> std::vector<LargePlace> LargePlaces(const std::vector<Member>& all, const std::vector<int32_t>& cells, W widthAt, const AirValues& A) {
 	std::map<Num, int32_t> footprints;
 	for (const Member& m: all) ++footprints[RowFootprint(m)];
-	std::map<int32_t, int32_t> sizes;   // size -> places
-	for (const auto& [footprint, count]: footprints)
-		if (count > 1) sizes[count] += count;
+	std::vector<std::pair<int32_t, int32_t>> sizes;   // size, places
+	for (const auto& [footprint, count]: footprints) {
+		if (count <= 1) continue;
+		const auto same = std::find_if(sizes.begin(), sizes.end(), [count](const auto& s) { return s.first == count; });
+		if (same != sizes.end()) same->second += count;
+		else sizes.push_back({count, count});
+	}
 	const auto wanted = [&cells](const auto& s) { return std::find(cells.begin(), cells.end(), s.first) != cells.end(); };
-	while (!sizes.empty() && !wanted(*sizes.rbegin())) sizes.erase(std::prev(sizes.end()));   // nobody takes these, and they come after the rest
+	while (!sizes.empty() && !wanted(sizes.back())) sizes.pop_back();   // nobody takes these, and they come after the rest
 	std::vector<LargePlace> places;
 	const auto blocked = [&places](Num x, Num y, Num radius) {
 		for (size_t i = places.size(); i-- > 0;) {   // the last ones are the nearest
@@ -177,13 +191,11 @@ template<class W> std::vector<LargePlace> LargePlaces(const std::vector<Member>&
 	return places;
 }
 
-// BlockBuilderAir over pool (every member flies): fliers of more than one cell first, on the places of their size (LargePlaces), then
-// the chevrons, homogeneous by airPriority with the Lua's advance rules. Two quirks of the original, kept on purpose:
-// - a place takes one unit of EACH group, a kind of one tier (AA3, AA2, Trans2), so large fliers of different groups share a point
-//   (PARITY:lua/formations.lua:1087-1110: the break at 1102 leaves the walk over the footprints only);
-// - a chevron leaves out no point, also not one a large flier or a T3 bomber has (1112-1177: nothing there asks).
+// BlockBuilderAir over pool (every member flies): fliers of more than one cell first, each on a place of its size
+// (LargePlaces), then the generic chevrons, homogeneous by airPriority with the Lua's advance
+// rules (BlockBuilderAir); a point already taken by a large flier is skipped like a lattice point with no unit for it
 void AirChevronFill(const std::vector<Member>& all, const std::vector<const Member*>& pool, const std::vector<int32_t>& widths, const AirValues& A, Num spacing,
-                    std::vector<Slot>& out) {
+                    std::vector<Slot>& out, const std::vector<std::pair<Num, Num>>& taken) {
 	if (pool.empty() || widths.empty()) return;
 	const int32_t chevronSize = A.chevronSize > 0 ? A.chevronSize : 1;   // DESIGN: a degenerate size still lays out
 	const auto widthAt = [&widths](int32_t row) {
@@ -198,27 +210,25 @@ void AirChevronFill(const std::vector<Member>& all, const std::vector<const Memb
 		units.push_back({m, CellOf(*m, spacing), false});
 		if (units.back().cell > 1) cells.push_back(units.back().cell);
 	}
-	// a kind's tiers from the highest down (302-310). INFERENCE: a group's footprints from the smallest up, its table's order there
+	std::vector<std::pair<Num, Num>> used = taken;
 	const auto first = [](const AirUnit& a, const AirUnit& b) {
-		const Num fa = RowFootprint(*a.m), fb = RowFootprint(*b.m);
-		return std::tie(a.m->airPriority, b.m->tier, fa, a.m->id) < std::tie(b.m->airPriority, a.m->tier, fb, b.m->id);
+		return a.m->airPriority != b.m->airPriority ? a.m->airPriority < b.m->airPriority : a.m->id < b.m->id;
 	};
-	std::sort(units.begin(), units.end(), first);
 	if (!cells.empty()) {
-		for (const LargePlace& p: LargePlaces(all, cells, widthAt, A)) {
-			const Member* last = nullptr;   // the units of a group stand together
-			for (AirUnit& u: units) {
-				if (u.done || u.cell != p.size) continue;
-				if (last != nullptr && last->airPriority == u.m->airPriority && last->tier == u.m->tier) continue;
-				AirSlot(*u.m, p.x * spacing, p.y * spacing, out);
-				u.done = true;
-				last = u.m;
-			}
+		for (const LargePlace& p: LargePlaces(all, cells, widthAt, A)) {   // formations.lua:1087-1110
+			AirUnit* pick = nullptr;
+			for (AirUnit& u: units)
+				if (!u.done && u.cell == p.size && (pick == nullptr || first(u, *pick))) pick = &u;
+			if (pick == nullptr) continue;
+			AirSlot(*pick->m, p.x * spacing, p.y * spacing, out);
+			used.push_back({p.x * spacing, p.y * spacing});
+			pick->done = true;
 		}
 	}
 	std::vector<AirUnit*> rest;
 	for (AirUnit& u: units)
 		if (!u.done) rest.push_back(&u);
+	std::sort(rest.begin(), rest.end(), [&first](const AirUnit* a, const AirUnit* b) { return first(*a, *b); });
 	std::vector<char> takenUnit(rest.size(), 0);
 	int32_t remaining = static_cast<int32_t>(rest.size());
 	int32_t whichRow = 0, whichCol = 1, chevronPos = 1, formationLength = 0;
@@ -244,10 +254,15 @@ void AirChevronFill(const std::vector<Member>& all, const std::vector<const Memb
 		if (pick >= 0) {
 			Num ax = 0, behind = 0;
 			ChevronPoint(chevronPos, whichCol, formationLength, A, ax, behind);
-			if (chevronType < 0) chevronType = rest[static_cast<size_t>(pick)]->m->airPriority;
-			AirSlot(*rest[static_cast<size_t>(pick)]->m, ax * spacing, behind * spacing, out);
-			takenUnit[static_cast<size_t>(pick)] = 1;
-			--remaining;
+			const Num across = ax * spacing;
+			const Num be = behind * spacing;
+			if (!AirTaken(used, across, be)) {
+				if (chevronType < 0) chevronType = rest[static_cast<size_t>(pick)]->m->airPriority;
+				AirSlot(*rest[static_cast<size_t>(pick)]->m, across, be, out);
+				used.push_back({across, be});
+				takenUnit[static_cast<size_t>(pick)] = 1;
+				--remaining;
+			}
 		}
 		++chevronPos;
 	}
@@ -771,13 +786,14 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 			pool.reserve(members.size());
 			for (const Member& m: members) pool.push_back(&m);
 			std::sort(pool.begin(), pool.end(), [](const Member* a, const Member* b) { return a->id < b->id; });
+			std::vector<std::pair<Num, Num>> taken;
 			if (anyStrat) {
 				std::vector<const Member*> strat, rest;
 				for (const Member* m: pool) (m->stratBomber ? strat : rest).push_back(m);
-				StratSlots(strat, F.air, slot, out);
-				if (!rest.empty()) AirChevronFill(members, rest, widths, F.air, slot, out);
+				StratSlots(strat, F.air, slot, out, taken);
+				if (!rest.empty()) AirChevronFill(members, rest, widths, F.air, slot, out, taken);
 			} else {
-				AirChevronFill(members, pool, widths, F.air, slot, out);
+				AirChevronFill(members, pool, widths, F.air, slot, out, taken);
 			}
 			return slot;
 		}

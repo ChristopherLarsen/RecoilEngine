@@ -77,11 +77,8 @@ namespace SupComModelCutoff {
 	static bool lodLoaded = false;
 
 	// the view width that decides this object's LOD mesh, dissolve and cut-off, map units
-	static float WidthOf(const CSolidObject* object) {
-		if (!byDepth) return width;
-		const float3& p = object->drawPos;   // PARITY: the interpolated unit position, not the model's middle
-		return KT1::Core::MeshDissolve::WidthAt(widthRow, p.x, p.y, p.z);
-	}
+	static float WidthAt(const float3& p) { return byDepth ? KT1::Core::MeshDissolve::WidthAt(widthRow, p.x, p.y, p.z) : width; }
+	static float WidthOf(const CSolidObject* object) { return WidthAt(object->drawPos); }   // PARITY: the interpolated unit position, not the model's middle
 
 	// a def's chain from its lod_models and lod_cutoffs; no meshes: the def has none, or one that cannot be used
 	static LodChain ReadLodChain(const SolidObjectDef* def) {
@@ -208,14 +205,17 @@ namespace SupComModelCutoff {
 		numCutoffs = 0;   // also makes SizeCutoffs read the table again
 	}
 
+	static float AlphaAt(const CUnit* unit, const float3& at) {
+		if (unit->unitDef == nullptr || !on) return 1.0f;
+		return KT1::Core::MeshDissolve::Alpha(WidthAt(at), CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
+	}
+
 	bool HideModel(const CUnit* unit) {
 		return DissolveAlpha(unit) <= 0.0f;   // keep the icon handoff in lockstep with the shader
 	}
+	bool HideModel(const CUnit* unit, const float3& at) { return AlphaAt(unit, at) <= 0.0f; }
 
-	float DissolveAlpha(const CUnit* unit) {
-		if (unit->unitDef == nullptr || !on) return 1.0f;
-		return KT1::Core::MeshDissolve::Alpha(WidthOf(unit), CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
-	}
+	float DissolveAlpha(const CUnit* unit) { return AlphaAt(unit, unit->drawPos); }
 
 	void WriteDissolve(const CUnit* unit) {
 		// The rest of v[6] carries the construction front. Clear it on completion and slot reuse.

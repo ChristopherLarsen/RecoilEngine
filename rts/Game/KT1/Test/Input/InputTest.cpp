@@ -1487,18 +1487,21 @@ KT1_CASE("INPUT-STOP-FACTORY-GIFT", "ORD-012-D: the internal stop of an army cha
 	KT1_CHECK(!FactoryStopClearsQueue(true, true));
 }
 
-KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an enemy starts FormAttack; a drag fights to the slots, then attacks") {
+KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a right-press on an enemy; held, a group fights to the slots, then attacks; one unit's order stays the plain attack") {
 	KT1_CHECK(FormAttackPress(3, false, true, true, false));
-	KT1_CHECK(!FormAttackPress(1, false, true, true, false));   // one unit: plain attack
+	KT1_CHECK(FormAttackPress(1, false, true, true, false));    // one unit: taken for its copy
+	KT1_CHECK(!FormAttackPress(0, false, true, true, false));
 	KT1_CHECK(!FormAttackPress(3, true, true, true, false));    // armed order: UI-140 right-click cancel stays
 	KT1_CHECK(!FormAttackPress(3, false, false, true, false));  // default is not Attack
 	KT1_CHECK(!FormAttackPress(3, false, true, false, false));  // ground
 	KT1_CHECK(!FormAttackPress(3, false, true, true, true));    // allied unit
-	const auto drag = PlanFormAttack(true, false), dragShift = PlanFormAttack(true, true);
+	const auto drag = PlanFormAttack(2, true, false), dragShift = PlanFormAttack(2, true, true);
 	KT1_CHECK(drag.fight && !drag.fightShift && drag.attackShift);
 	KT1_CHECK(dragShift.fight && dragShift.fightShift && dragShift.attackShift);
-	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
+	const auto click = PlanFormAttack(2, false, false), clickShift = PlanFormAttack(2, false, true);
 	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
+	const auto one = PlanFormAttack(1, true, false), oneShift = PlanFormAttack(1, true, true);   // PARITY:faf-re CWldSession.cpp:10149-10150
+	KT1_CHECK(!one.fight && !one.attackShift && !oneShift.fight && oneShift.attackShift);
 }
 
 KT1_CASE("INPUT-DS52-MINIMAP-ALT-FIGHT", "DS-000052: Alt on an overview-map ground click or drag is attack-move, as the main view") {
