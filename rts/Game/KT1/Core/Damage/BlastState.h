@@ -37,6 +37,7 @@ struct BlastDef {
 	bool present = false;          // the def has a death effect
 	bool crash = false;            // a giant aircraft: the blast where it lands
 	bool air = false;              // an aircraft that is not a giant crash: it falls all the way
+	bool transport = false;        // an aircraft that carries others: its crash blast goes off on the ground too
 	bool fall = false;             // the move type has a fall of its own (supcom_air_fall_gravity above 0)
 	bool shield = false;           // the def has a shield weapon
 	bool hasAlso = false;          // a giant structure's second zone

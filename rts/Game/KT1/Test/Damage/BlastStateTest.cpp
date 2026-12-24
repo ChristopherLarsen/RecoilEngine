@@ -470,6 +470,29 @@ KT1_CASE("BLAST-GIANT-LANDED", "MO8d: a giant aircraft killed on the ground does
 	KT1_CHECK(f.world.adds.empty() && f.state.falls.empty() && f.state.beats.empty());
 }
 
+KT1_RATE_CASE("BLAST-AIR-LANDED", "an aircraft killed on the ground does not blast; a landed transport, one taking off and one docked do (AirUnit.lua:181-183)") {
+	enum Way { LANDED, TRANSPORT, TAKING_OFF, DOCKED, LAND_UNIT };
+	for (const Way way : {LANDED, TRANSPORT, TAKING_OFF, DOCKED, LAND_UNIT}) {
+		Fixture f(testCase.StepsPerSecond());
+		if (way == TRANSPORT) {
+			BlastDefSource src; src.canFly = src.mobile = src.transport = true; src.deathBlast = "10,1";
+			f.blasts.units[PLANE] = MakeBlastDef(src, f.config, f.armour);
+		}
+		const int32_t def = way == LAND_UNIT ? TANK : PLANE;
+		f.Add(1, def, 0, 0);
+		f.Add(2, TANK, 1, 4);
+		f.world.units[1].hp = 0;
+		f.world.units[1].air = way == LAND_UNIT ? AirState::NotAircraft : way == TAKING_OFF ? AirState::Flying : AirState::Landed;
+		f.world.units[1].transported = way == DOCKED;
+		BlastUnitDamaged(f.state, f.Cx(), {1, def, 0, 9, 1, false}, 10, f.world);
+		KT1_CHECK(f.state.falling.Empty());                                          // on the ground: no fall
+		BlastUnitDestroyed(f.state, f.Cx(), {1, def, 0, NONE, false, false}, 10, f.world);
+		RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
+		KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), way == LANDED ? 0 : 1);
+		KT1_CHECK(f.state.beats.empty() && f.state.falls.empty());
+	}
+}
+
 KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant killed inside a bubble strikes it where its fall goes out through the surface, with no bounce, and its blast loses the share; one whose fall ends inside does not strike") {
 	for (const bool out : {false, true}) {
 		Fixture f(30);
