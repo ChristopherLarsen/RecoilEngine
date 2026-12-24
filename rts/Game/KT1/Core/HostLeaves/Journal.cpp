@@ -34,7 +34,7 @@ bool Listed(uint8_t type) {
 }
 
 Position Position::Next(Bytes message) const {
-	if (message[0] == Type::NEWFRAME) return {step + 1, 0};
+	if (message[0] == Type::NEW_FRAME) return {step + 1, 0};
 	if (message[0] == Type::KEYFRAME && message.size() > sizeof(int32_t)) {
 		int32_t number = 0;
 		std::memcpy(&number, message.data() + 1, sizeof(number));

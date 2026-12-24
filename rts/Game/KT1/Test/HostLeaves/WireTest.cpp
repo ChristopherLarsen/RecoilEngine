@@ -58,7 +58,7 @@ KT1_CASE("HOSTLEAVES-SEAT", "nobody takes the place of a player who is there: no
 }
 
 KT1_CASE("HOSTLEAVES-MISSING", "the new server finds what a player misses, and refuses a place that is not in its list") {
-	const std::vector<Raw> list{{NAME, 4, 0, 0}, {Type::NEWFRAME}, {Type::COMMAND, 4, 0, 1}, {Type::PING, 0}, {Type::COMMAND, 4, 0, 2}, {Type::NEWFRAME}};
+	const std::vector<Raw> list{{NAME, 4, 0, 0}, {Type::NEW_FRAME}, {Type::COMMAND, 4, 0, 1}, {Type::PING, 0}, {Type::COMMAND, 4, 0, 2}, {Type::NEW_FRAME}};
 	const auto From = [&](Position at) {
 		int n = 0;
 		return Missing(list, [](const Raw& b) { return Bytes(b); }, at, [&](const Raw&) { ++n; }) ? n : -1;

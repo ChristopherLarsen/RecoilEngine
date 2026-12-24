@@ -18,7 +18,7 @@ using Bytes = std::span<const uint8_t>;   // one network message; its first byte
 
 // The message types this code names, with the numbers of Net/Protocol/NetMessageTypes.h.
 namespace Type {
-	constexpr uint8_t KEYFRAME = 1, NEWFRAME = 2, QUIT = 3, STARTPLAYING = 4, SETPLAYERNUM = 5, PLAYERNAME = 6, GAMEID = 9, PAUSE = 13,
+	constexpr uint8_t KEYFRAME = 1, NEW_FRAME = 2, QUIT = 3, STARTPLAYING = 4, SETPLAYERNUM = 5, PLAYERNAME = 6, GAMEID = 9, PAUSE = 13,
 		PATH_CHECKSUM = 10, COMMAND = 11, SELECT = 12, AICOMMAND = 14, AICOMMANDS = 15, AISHARE = 16, CPU_USAGE = 21, SYNCRESPONSE = 33,
 		SYSTEMMSG = 35, STARTPOS = 36, PLAYERINFO = 38, LUAMSG = 50, GAMEDATA = 52, CCOMMAND = 54, CLIENTDATA = 61, ATTEMPTCONNECT = 65, REJECT_CONNECT = 66, GAME_FRAME_PROGRESS = 77, PING = 78;
 	constexpr uint8_t HOSTLINE = 79;   // ours (Wire.h); the engine's own end at 78

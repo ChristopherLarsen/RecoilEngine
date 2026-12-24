@@ -66,7 +66,7 @@ struct Match {
 	uint32_t Dice(uint32_t sides) { return random() % sides; }
 
 	void Step() {
-		Message m{Type::NEWFRAME};
+		Message m{Type::NEW_FRAME};
 		if (++step % 16 == 0) {
 			m.assign(1 + sizeof(step), Type::KEYFRAME);
 			std::memcpy(m.data() + 1, &step, sizeof(step));
@@ -166,7 +166,7 @@ struct Match {
 			else KT1_CHECK(mine.size() <= p.given.size() && std::equal(mine.begin(), mine.end(), p.given.begin()));
 		}
 		int32_t steps = -1;
-		for (const Message& m : all) steps += m[0] == Type::NEWFRAME || m[0] == Type::KEYFRAME;
+		for (const Message& m : all) steps += m[0] == Type::NEW_FRAME || m[0] == Type::KEYFRAME;
 		KT1_CHECK_EQ(steps, step);
 	}
 };

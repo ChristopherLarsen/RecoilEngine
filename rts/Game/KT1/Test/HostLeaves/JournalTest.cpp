@@ -35,7 +35,7 @@ KT1_CASE("HOSTLEAVES-PLACE", "a place is the step and the messages after it; wha
 	KT1_CHECK((j.End() == Position{-1, 0}));
 	j.Add(KeyFrame(0));
 	KT1_CHECK((j.End() == Position{0, 0}));
-	j.Add(Message{Type::NEWFRAME});
+	j.Add(Message{Type::NEW_FRAME});
 	j.Add(Order(1, 7));
 	j.Add(Order(1, 8));
 	KT1_CHECK((j.End() == Position{1, 2}));
@@ -53,7 +53,7 @@ KT1_CASE("HOSTLEAVES-REST", "from any place the rest of the list comes back as i
 	std::vector<Message> all;
 	std::vector<Position> places;
 	for (int32_t step = 0; step < 2000; ++step) {
-		std::vector<Message> now{step % 16 == 0 ? KeyFrame(step) : Message{Type::NEWFRAME}};
+		std::vector<Message> now{step % 16 == 0 ? KeyFrame(step) : Message{Type::NEW_FRAME}};
 		if (step % 5 == 0) now.push_back(Order(step % 4, step % 251, 8 + step % 300));
 		if (step == 777) now.push_back(Order(1, 1, 70000));   // longer than a block
 		for (const Message& m : now) {
@@ -78,7 +78,7 @@ KT1_CASE("HOSTLEAVES-REST", "from any place the rest of the list comes back as i
 
 KT1_CASE("HOSTLEAVES-SIZE", "an hour without orders takes well under a megabyte") {
 	Journal j;
-	for (int32_t step = 0; step < 108000; ++step) j.Add(step % 16 == 0 ? KeyFrame(step) : Message{Type::NEWFRAME});
+	for (int32_t step = 0; step < 108000; ++step) j.Add(step % 16 == 0 ? KeyFrame(step) : Message{Type::NEW_FRAME});
 	KT1_CHECK_MSG(j.Size() < 600000, std::to_string(j.Size()));
 }
 

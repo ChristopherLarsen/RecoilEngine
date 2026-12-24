@@ -138,7 +138,7 @@ struct World {
 		}
 		for (; s.begun && now >= s.nextStep; s.nextStep += STEP_S) {
 			if (!std::exchange(s.started, true)) Broadcast(s, START);
-			Raw m{Type::NEWFRAME};
+			Raw m{Type::NEW_FRAME};
 			if (++s.step % 16 == 0) {
 				m.assign(1 + sizeof(s.step), Type::KEYFRAME);
 				std::memcpy(m.data() + 1, &s.step, sizeof(s.step));
