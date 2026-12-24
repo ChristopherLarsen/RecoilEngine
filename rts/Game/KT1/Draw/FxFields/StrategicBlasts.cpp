@@ -224,6 +224,9 @@ void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {
 		case ScriptTree::NukDz: name = "nuk_dz"; break;
 		case ScriptTree::ClsA: name = "cls_a"; break;
 		case ScriptTree::StmDh: name = "stm_dh"; break;
+		case ScriptTree::LchDz:   // a launcher's own end: part of its death, whose sounds play already
+			if (large.nuke.Find("lch_dz") != nullptr) PlayBlast("lch_dz", m.pos, false, {}, -1, -1, m.allyTeam);
+			return;
 		case ScriptTree::None: return;
 	}
 	Script(name, m.pos, m.allyTeam);

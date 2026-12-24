@@ -21,7 +21,7 @@ constexpr std::array<const char*, 7> FAMILY_NAMES = {"cannon", "beam", "missile"
 constexpr std::array<const char*, 3> TELEPORT_NAMES = {"start", "jump", "cancel"};   // DESIGN: fx_events.lua KIND
 constexpr std::array<const char*, static_cast<size_t>(MoveKind::Count)> MOVE_NAMES = {"dust", "spray", "wake", "bubbles", "silt", "downwash"};   // DESIGN: gamedata/fx_move.lua kinds
 constexpr std::array<const char*, static_cast<size_t>(SizeBucket::Count)> SIZE_NAMES = {"s", "m", "l", "x"};   // DESIGN: gamedata/fx_move.lua sizes
-constexpr std::array<const char*, 5> TREE_NAMES = {"nuk_dq", "nuk_dp", "nuk_dz", "cls_a", "stm_dh"};   // DESIGN: fx_script_relay.lua TREE_OF_CLASS
+constexpr std::array<const char*, 6> TREE_NAMES = {"nuk_dq", "nuk_dp", "nuk_dz", "cls_a", "stm_dh", "lch_dz"};   // DESIGN: fx_script_relay.lua TREE_OF_CLASS
 
 // the index of a name; -1: none
 template<size_t N> int32_t IndexOf(const std::array<const char*, N>& names, std::string_view name) {

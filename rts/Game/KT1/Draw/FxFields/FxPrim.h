@@ -5,6 +5,7 @@
 #define KT1_FX_PRIM_H
 
 #include <deque>
+#include <string>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
@@ -31,6 +32,9 @@ void GroundRing(const GroundAt& ground, float x, float z, float radius, float wi
 // a lat-long ellipsoid mesh body (port 21-037, our own primitive): half axes rx across and ry up, its upper half only if `hemi`;
 // brighter where it faces up, fading to its silhouette
 void MeshBody(const Vec3& at, float rx, float ry, const Rgba& colour, bool hemi);
+// a see-through ellipsoid shell in a repeating texture that has moved over it by `shift` (0 to 1): only the side towards the camera,
+// thicker towards its outline; nothing from inside it
+void ShellBody(const CameraFacts& cam, const Vec3& at, float rx, float ry, const Rgba& colour, const std::string& texture, float shift);
 void MiniCircle(float x, float y, float radius, const Rgba& colour);
 // a slim hull with nose and fins, nose along `dir`, and the exhaust behind it
 void MissileBody(const Vec3& at, const Vec3& dir, float length, float width, float exhaust);

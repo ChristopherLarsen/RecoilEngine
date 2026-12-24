@@ -211,7 +211,7 @@ int32_t QueueScript(const FxEnv& env, const UnitGoneIn& in, const std::vector<De
 		if (s.main && main < 0) main = start;
 		latest = std::max(latest, start);
 		if (!land && s.depth >= 0.0f && (s.depth == 0.0f || -p.y / mu >= s.depth)) continue;
-		if (s.mark >= 0) Later(env, env.step + start, MarkAsSet(s.mark), in, p, 0.0f);
+		if (s.mark >= 0) Later(env, env.step + start, MarkAsSet(s.mark), in, p, F(in.now.allyTeam));   // the size number of a mark is its side: a blast's own side sees it in fog
 		for (int32_t i = 0; i < s.count && s.set >= 0; ++i) {
 			const float x = p.x + (Random(env) - HALF) * s.box * sx * mu;
 			const float y = p.y + (s.low + (s.high - s.low) * Random(env)) * sy * mu;
@@ -445,10 +445,19 @@ void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const 
 	env.out.Raise(e);
 }
 
-// a death script's own mark on the ground
-void RaiseGroundMark(const FxEnv& env, int32_t mark, const Vec3& pos) {
-	if (mark >= static_cast<int32_t>(env.defs.death.marks.size()) || !Mapped(env.config, "UnitDestroyed", "Scorch")) return;
+// a death script's own mark on the ground, or its large look (its own row asks for it, so the event map does not)
+void RaiseGroundMark(const FxEnv& env, int32_t mark, const Vec3& pos, int32_t allyTeam) {
+	if (mark >= static_cast<int32_t>(env.defs.death.marks.size())) return;
 	const DeathGroundMark& m = env.defs.death.marks[mark];
+	if (m.blast != ScriptTree::None) {
+		ScriptBlast e;
+		e.tree = m.blast;
+		e.pos = pos;
+		e.allyTeam = allyTeam;
+		env.out.Raise(e);
+		return;
+	}
+	if (!Mapped(env.config, "UnitDestroyed", "Scorch")) return;
 	const float mu = env.config.death.map_unit;
 	Scorch e;
 	e.pos = pos;
@@ -467,7 +476,7 @@ void DueSets(const FxEnv& env) {
 	for (size_t i = 0; i < pending.size(); ++i) {
 		const PendingSet p = pending[i];
 		if (env.step < p.at) pending[kept++] = p;
-		else if (const int32_t mark = MarkOfSet(p.set); mark >= 0) RaiseGroundMark(env, mark, p.pos);
+		else if (const int32_t mark = MarkOfSet(p.set); mark >= 0) RaiseGroundMark(env, mark, p.pos, static_cast<int32_t>(p.scale));
 		else SpawnSet(env, p.set, p.unit, p.defId, p.pos, Priority::Death, p.scale);
 	}
 	pending.resize(kept);

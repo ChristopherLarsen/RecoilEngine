@@ -404,6 +404,39 @@ KT1_CASE("NUKE-MESH-PLAN", "a planned mesh body: absent before its t0, r0 times 
 	KT1_CHECK(Near(BodyEnds(p), 45.2f));
 }
 
+// PARITY: SIFExperimentalStrategicDeath01_script.lua:53-61 (0.3 of its scale a second for 170 ticks, then 0.01) and effects/mesh.fx
+// NukeQuantum (whole for 150 ticks, gone 40 later; its texture moves by 0.006 a tick)
+KT1_CASE("NUKE-SHELL", "a shell grows by its stages, keeps its whole colour until its own fade, and its texture moves") {
+	NukeConfig c;
+	NukeBody shell;
+	shell.name = "shell";
+	shell.shape = "shell";
+	shell.life = 19.0f;
+	shell.r0 = 10.0f;
+	shell.color[3] = 0.5f;
+	shell.stages = {0.0f, 0.3f, 0.3f, 0.0f, 0.0f, 17.0f, 0.01f, 0.01f, 0.0f, 0.0f};
+	shell.texture = "shell.png";
+	shell.scroll = 0.06f;
+	shell.fadeAt = 15.0f;
+	shell.fadeS = 4.0f;
+	c.bodySets.push_back({"lch_dz", {shell}});
+	NukeVariant v;
+	v.name = v.bodies = "lch_dz";
+	c.variants.push_back(v);
+	NukePlan p;
+	PlanNuke(c, "lch_dz", {}, p);
+	KT1_CHECK(p.ok && Near(BodyEnds(p), 19.0f));
+	const auto at = [&](float age) {
+		const std::vector<NukeBodyNow> now = BodiesAt(p, age);
+		return now.empty() ? NukeBodyNow{} : now[0];
+	};
+	KT1_CHECK(Near(at(0.0f).radius, 10.0f) && Near(at(0.0f).alpha, 0.5f) && Near(at(0.0f).shift, 0.0f));
+	KT1_CHECK(Near(at(10.0f).radius, 40.0f) && Near(at(10.0f).vert, 40.0f) && Near(at(10.0f).shift, 0.6f));
+	KT1_CHECK(Near(at(15.0f).alpha, 0.5f) && Near(at(17.0f).alpha, 0.25f) && Near(at(17.0f).radius, 61.0f));
+	KT1_CHECK(Near(at(18.0f).radius, 61.1f) && Near(at(18.0f).shift, 0.08f));
+	KT1_CHECK(BodiesAt(p, 19.0f).empty());
+}
+
 KT1_CASE("NUKE-MESH-PLUME", "a plume starts at its set factor 0.229 and steps its rate at 2.4 s") {
 	const NukeBody plume = MeshSet(1.0f).bodySets[0].bodies[1];
 	KT1_CHECK(Near(MeshScaleAt(plume, 0.0f).xz, 0.229f));
