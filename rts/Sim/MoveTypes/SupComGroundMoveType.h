@@ -232,6 +232,7 @@ private:
 	/// MO3: whether the lower-ranking unit of mt, coming at this one, has room for its wide step aside
 	bool HeadOnRoom(const CSupComGroundMoveType* mt, const float3& udir, const float3& opos) const;
 	/// PTH-009-D: aim, or while a structure refuses the unit's steps the way off its corner (Core/Move/TrafficChecks.h OffWallAim)
+	void ForgetSlideSide();
 	float3 OffWall(const float3& aim, const float3& plain, const float3& opos) const;
 	/// MO2a (serial update): a unit that stands on the path within the look ahead: plan again, with it counted
 	void ReplanRoundStander();
@@ -526,6 +527,8 @@ private:
 	void PushTickEnd();          ///< after a step of the push: at the end of a tick, a slow one is over
 	float3 scSlideGoal;          ///< the goal the slide side below belongs to (pathing fix 15)
 	int scSlideSide = 0;         ///< side of the last slide round a standing unit for that goal: 1, -1, or 0 for none yet
+	float3 scSlideAt;            ///< the standing unit last touched, for ForgetSlideSide
+	float scSlideHalf = 0.0f;    ///< half its footprint; 0: none yet
 	float scPushLen = 0.0f;      ///< length of last frame's collision push, after the cap (MOV-021 R4 pushed state)
 	float3 scHandoverFrom;       ///< where that handover began
 	int scYieldFrames = 0;       ///< consecutive frames in contact with the same idle unit in front

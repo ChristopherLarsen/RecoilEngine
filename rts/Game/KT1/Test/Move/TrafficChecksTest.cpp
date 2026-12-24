@@ -112,6 +112,14 @@ KT1_CASE("MOVE-OTHER-START-STANDER", "MO3a WORKER-ROUND: a way through a standin
 	KT1_CHECK(!ThroughStander(500.0f, 1.0f));                      // a class that does not mind them
 }
 
+KT1_CASE("MOVE-NEXT-OBSTACLE", "PTH-004-F: a second standing unit further on is passed on its own side, one of the same crowd on the side already taken") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(NextObstacle(1464.0f - 1416.0f, 1224.0f - 1192.0f, 16.0f, 16.0f));   // L21953: past the first on the right, the second on the left
+	KT1_CHECK(!NextObstacle(0.0f, 0.0f, 16.0f, 16.0f));                            // the same one
+	KT1_CHECK(!NextObstacle(20.0f, 24.0f, 16.0f, 16.0f));                          // 8 between them: no way through
+	KT1_CHECK(NextObstacle(0.0f, -32.0f, 16.0f, 16.0f) && !NextObstacle(0.0f, -31.0f, 16.0f, 16.0f));
+}
+
 KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mouth goes across to the gap's line, not on into the wall") {
 	using namespace KT1::Core::Move;
 	// L21434: walls west of x 1652 but for the gap z 1208..1232; a 16 x 16 tank at (1656, 1207.5) aimed at its goal far behind the wall

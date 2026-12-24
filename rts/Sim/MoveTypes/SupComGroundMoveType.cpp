@@ -142,6 +142,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scPushNextKeep),
 	CR_MEMBER(scSlideGoal),
 	CR_MEMBER(scSlideSide),
+	CR_MEMBER(scSlideAt),
+	CR_MEMBER(scSlideHalf),
 	CR_MEMBER(scBlockPos),
 	CR_MEMBER(scHandoverFrom),
 	CR_MEMBER(scYieldFrames),
@@ -2289,6 +2291,37 @@ bool CSupComGroundMoveType::LineFits(const float3& a, const float3& b, bool stru
 		});
 }
 
+// PTH-004-F (KT1::Core::Move::NextObstacle): the side a standing unit is passed on is kept for that one, and for those that stand so close to it
+// that no way leads between; the next one on the way has its own
+void CSupComGroundMoveType::ForgetSlideSide()
+{
+	if (owner->moveDef == nullptr)
+		return;
+
+	const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+
+	const CUnit* at = nullptr;
+	for (const CUnit* u: *q.units) {
+		if (!CMoveMath::SupComStandingUnit(u, owner) || u->IsFlying())
+			continue;
+		const float now = owner->pos.SqDistance2D(u->pos);
+		const float best = (at != nullptr)? owner->pos.SqDistance2D(at->pos): now;
+		if (at == nullptr || now < best || (now == best && u->id < at->id))
+			at = u;
+	}
+	if (at == nullptr)
+		return;
+
+	const float atHalf = std::max(at->moveDef->xsize, at->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+	if (scSlideHalf > 0.0f && KT1::Core::Move::NextObstacle(at->pos.x - scSlideAt.x, at->pos.z - scSlideAt.z, scSlideHalf + atHalf, half * 2.0f))
+		scSlideSide = 0;
+	scSlideAt = at->pos;
+	scSlideHalf = atHalf;
+}
+
 float3 CSupComGroundMoveType::OffWall(const float3& aim, const float3& plain, const float3& opos) const
 {
 	// synced mod option SupComOffWall, default 1 (0: the aim is kept)
@@ -3679,6 +3712,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
 				if (into < 0.0f) {
 					const float3 wanted = moveRequest;
+					ForgetSlideSide();
 					moveRequest.x -= n.x * into;
 					moveRequest.z -= n.z * into;
 					moveRequest.x = GridStep(owner->pos.x, moveRequest.x);

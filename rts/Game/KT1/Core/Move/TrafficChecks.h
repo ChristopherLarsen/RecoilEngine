@@ -100,6 +100,16 @@ inline constexpr bool TriesOtherStart(bool reached, bool startAtGoal, unsigned t
 inline constexpr bool ThroughStander(float cost, float idle) { return idle < 1.0f && cost * idle >= 1.0f; }
 inline constexpr bool WayRoundStander(float other, float cost, float idle) { return (cost - other) * idle >= 0.5f; }
 
+// PTH-004-F. Two standing units with room for the mover between them are two obstacles, each passed on its own side (PTH-008 R2 keeps the side for
+// the one it passes). With one side for the whole order, a tank that went right round the first was refused every step left round the second.
+// dx, dz: between their middles; halves: half of each footprint together; width: the mover's. PARITY: the original keeps no side at all, it
+// follows its planned cells (faf-re CAiPathNavigator.cpp:612-677).
+inline constexpr bool NextObstacle(float dx, float dz, float halves, float width)
+{
+	const float x = (dx < 0.0f)? -dx: dx, z = (dz < 0.0f)? -dz: dz;
+	return ((x > z)? x: z) - halves >= width;
+}
+
 // PTH-009-D. Where a unit steers that a structure has just refused a step. A unit moves only where it faces, so one pressed against the corner of a
 // gap's mouth, aimed past that corner, is refused every step and stands there until its order ends. Its aim is kept while the way there is
 // open; else it goes straight across to the gap's line (`gap`, when it is at one), else along the axis that is open and leads on to the aim.
