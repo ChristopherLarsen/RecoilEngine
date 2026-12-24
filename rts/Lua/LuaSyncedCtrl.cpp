@@ -6269,6 +6269,8 @@ int LuaSyncedCtrl::GiveOrderArrayToUnitMap(lua_State* L)
 
 	inGiveOrder++;
 
+	// KT1 hook MO10: one call is one command to all its units, whose orders come unit by unit
+	const KT1::Core::Orders::OneCommand kt1Command;
 	int count = 0;
 	for (CUnit* unit: units) {
 		if (CanControlUnit(L, unit)) {
@@ -6319,6 +6321,8 @@ int LuaSyncedCtrl::GiveOrderArrayToUnitArray(lua_State* L)
 
 	inGiveOrder++;
 
+	// KT1 hook MO10: one call is one command to all its units, whose orders come unit by unit
+	const KT1::Core::Orders::OneCommand kt1Command;
 	int count = 0;
 
 	if (luaL_optboolean(L, 3, false)) {

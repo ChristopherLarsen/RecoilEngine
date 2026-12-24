@@ -77,6 +77,11 @@ KT1_CASE("FERRY-BEACON-LEGS", "MO11: a dragged beacon goes to its place between 
 	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Drop, true, 22}}, false), LEG_DROP);
 	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Load, true, 23}}, true), LEG_LOAD);
 	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Other, true, 24}, {Other, false, 7}}, false), 7);
+	// the pickup order and the load after it are one leg: the beacon does not go from one to the other
+	const auto leg = [](CommandKind k, bool internal, int32_t tag) { return FerryLegOf(std::vector<Order>{{FerryOrderKind(k), internal, tag}}, false); };
+	KT1_CHECK_EQ(leg(CustomKind(CUSTOM_PICKUP), false, 31), LEG_LOAD);
+	KT1_CHECK_EQ(leg(CommandKind::LoadUnits, true, 32), LEG_LOAD);
+	KT1_CHECK(leg(CommandKind::UnloadUnits, false, 33) == LEG_DROP && leg(CommandKind::UnloadUnit, true, 34) == LEG_DROP && leg(CommandKind::Move, false, 35) == 35);
 
 	State s;
 	s.Init(64, 1, 1024.0f, 1024.0f, OrdersConfig{});
@@ -142,6 +147,22 @@ KT1_CASE("FERRY-POINT-UNLOAD", "MO11: once the unload has begun it stays where i
 	KT1_CHECK(!FerryUnloadBegun(r, 2, 300, 0, 32));
 	KT1_CHECK(FerryUnloadBegun(r, 1, 300, 0, 32));   // a unit is down
 	KT1_CHECK(FerryUnloadBegun(r, 2, 0, 32, 32));    // at the drop
+}
+
+KT1_CASE("FERRY-POINT-SPOT", "MO11: the end of a route can be dragged while its transport flies to the spot found for several units (PARITY: faf-re CUnitUnloadUnits.cpp:284)") {
+	constexpr CommandKind FLY = CommandKind::Move, ONE = CommandKind::UnloadUnit, ALL = CommandKind::UnloadUnits;
+	using Queue = std::vector<FerryQueued>;
+	const Points route = FerryPoints(Route());
+	const FerryTripQueue lone = ReadFerryTrip(Queue{{ONE, false, {30, 0, 31}}});
+	KT1_CHECK(lone.dropping && lone.drop == Points({30, 0, 31}) && lone.spot[0] == 30);
+	// the set-down of several has pushed its own unload to the front
+	const FerryTripQueue several = ReadFerryTrip(Queue{{ONE, true, {33, 0, 36}}, {ALL, false, {30, 0, 31}}, {FLY, false, {1, 0, 2}}});
+	KT1_CHECK(several.dropping && several.moves.empty() && several.drop == Points({30, 0, 31}) && several.spot[0] == 33 && several.spot[2] == 36);
+	KT1_CHECK(EditedFerryTrip(several.drop, route, Move(3)) == Points({70, 7, 71}));
+	KT1_CHECK(!EditedFerryTrip(Points({33, 0, 36}), route, Move(3)));   // the spot is no point of the route
+	const FerryTripQueue flying = ReadFerryTrip(Queue{{FLY, true, {4, 0, 4}}, {FLY, false, {20, 0, 21}}, {ALL, false, {30, 0, 31}}});
+	KT1_CHECK(!flying.dropping && flying.moves == Points({20, 0, 21}) && flying.drop == Points({30, 0, 31}));
+	KT1_CHECK(ReadFerryTrip({}).drop.empty() && !ReadFerryTrip({}).dropping);
 }
 
 KT1_CASE("FERRY-POINT-SPOTS", "MO11: a rider keeps the beacon place it set out for (PARITY: faf-re CUnitWaitForFerryTask.cpp:209-228)") {

@@ -292,6 +292,11 @@ KT1_CASE("PICKUP-ONE-COMMAND", "MO10: the riders sorted together are those of on
 		KT1_CHECK(join(4) == Riders{4});
 		KT1_CHECK(join(6, T, FRAME + 1) == Riders{6});
 	}
+	{
+		const Orders::OneCommand array;            // several orders to several units, given unit by unit: one load for each transport
+		for (const int32_t u : {11, 12}) for (const int32_t t : {T, OTHER}) join(u, t);
+		KT1_CHECK(join(13) == Riders({11, 12, 13}) && join(13, OTHER) == Riders({11, 12, 13}));
+	}
 	KT1_CHECK_EQ(Orders::OneCommand::Now(), 0u);
 	KT1_CHECK(join(7) == Riders{7});               // orders to one unit each: every one is a command
 	KT1_CHECK(join(8) == Riders{8});
