@@ -6,6 +6,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Core/Damage/DamageState.h"
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Common/SyncMath.h"
 
 #include <algorithm>
@@ -271,6 +272,7 @@ int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const Damage
 	for (const int32_t v : units) {
 		if (v == attacker && !w->selfDamage) continue;
 		state.inSplash = true;
+		const AreaHit area(v);
 		world.AddDamage(v, full, attacker, weaponDef);
 		state.inSplash = false;
 		hit += 1;
@@ -458,8 +460,10 @@ void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, Worl
 				world.UnitsInBlast(p.pos, w->radius, units);                               // v5 R2: as the first hit, the edge inside
 			}
 			for (const int32_t v : units)
-				if (v != p.attacker || (w != nullptr && w->selfDamage))                  // CMB-006 R3: never the firing unit
+				if (v != p.attacker || (w != nullptr && w->selfDamage)) {                // CMB-006 R3: never the firing unit
+					const AreaHit area(v);
 					world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
+				}
 		} else if (world.ValidUnit(p.unit) && !world.DeadUnit(p.unit) && (p.unit != p.attacker || (w && w->selfDamage))) {            // a single target: stops if gone
 			world.AddDamage(p.unit, p.amount, p.attacker, p.weaponDef);
 		}
@@ -693,8 +697,10 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 		world.UnitsInBlast(p.pos, p.radius, units);   // DS-000036: a 3D area like the first hit (FAF DamageArea is a sphere)
 		const WeaponRules* w = defs.Weapon(p.weaponDef);
 		for (const int32_t v : units)
-			if (v != p.attacker || (w != nullptr && w->selfDamage))
+			if (v != p.attacker || (w != nullptr && w->selfDamage)) {
+				const AreaHit area(v);
 				world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
+			}
 		state.inStage = false;
 		if (w != nullptr && (w->pattern == Pattern::Incendiary || w->pattern == Pattern::TwoStage)) {   // R4: the second stage's area look too
 			DotTick t;

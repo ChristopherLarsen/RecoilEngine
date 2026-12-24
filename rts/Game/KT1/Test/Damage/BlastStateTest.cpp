@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Damage/BlastState.h"
 #include "Game/KT1/Core/Shields/ShieldState.h"
 
@@ -92,7 +93,8 @@ struct FakeWorld : BlastWorld {
 			if (std::sqrt(dx * dx + dy * dy + dz * dz) <= r + body) out.push_back(id);
 		}
 	}
-	void AddDamage(int32_t u, float amount, int32_t, int32_t wd) override { adds.push_back({u, amount, wd}); }
+	bool allArea = true;            // every unit was hit as part of an area
+	void AddDamage(int32_t u, float amount, int32_t, int32_t wd) override { adds.push_back({u, amount, wd}); allArea = allArea && AreaHit::On(u); }
 	void ClearBlocking(int32_t) override {}
 	void Show(const DotTick&) override {}
 	void HitEffect(int32_t, const float (&)[3], KT1::Core::Projectiles::HitEnd) override {}
@@ -274,6 +276,16 @@ KT1_CASE("SPC-014-R6", "a giant structure's two zones go off at once and add; th
 	KT1_CHECK_EQ(f.state.lastBlast.hits[0].amount, 150.0f);
 	KT1_CHECK_EQ(f.state.lastBlast.radius, 32.0f);
 	KT1_CHECK_EQ(static_cast<int>(f.world.logged.size()), 1);
+}
+
+KT1_CASE("BLAST-CARGO", "MO10b: a death blast reaches cargo hanging under a transport as it does the transport (CDamage.cpp:850-900)") {
+	Fixture f(30);
+	f.Add(1, WALLS, 0, 0); f.Add(2, TANK, 1, 10); f.Add(3, TANK, 1, 10);
+	f.world.units[3].transported = true;
+	BlastUnitDestroyed(f.state, f.Cx(), {1, WALLS, 0, NONE, false, false}, 5, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 2);
+	KT1_CHECK_EQ(f.state.lastBlast.hits[1].amount, f.state.lastBlast.hits[0].amount);
+	KT1_CHECK(f.world.allArea);
 }
 
 KT1_CASE("CO16-NUKE-DEATH", "a two-zone structure's death passes through bubbles (DeathNukeWeapon.lua:57-58, NukeDamage.lua:30-31, DamageArea.lua); any other death blast is stopped") {

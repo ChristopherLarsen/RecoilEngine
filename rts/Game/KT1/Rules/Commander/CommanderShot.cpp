@@ -8,6 +8,7 @@
 
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
@@ -185,6 +186,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		if (d != nullptr && d->structure) amount = v.vsStructure;
 		else if (d != nullptr && d->command) amount = v.vsCommand;
 		if (shields) amount = ShieldsApi::Shelter(blast, id, amount);
+		const Core::Damage::AreaHit area(id);
 		Doors::Damage(*u, amount, Doors::Unit(attacker), static_cast<int32_t>(v.weapon));
 		Log("[M1J] {\"tag\":\"shot_hit\",\"frame\":%d,\"victim\":%d,\"amount\":%.3f}", f, id, amount);
 	}

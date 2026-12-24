@@ -12,6 +12,7 @@
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -130,6 +131,7 @@ void Silo::Damage(int32_t owner, int32_t ally, bool friendly, int32_t id, float 
 	if (!(damage > 0) || u == nullptr || u->isDead || !SI::Hits(friendly, u->allyteam == ally)) return;
 	DamageArray d;
 	d.Set(u->armorType, damage);
+	const Core::Damage::AreaHit area(id);
 	u->DoDamage(d, ZeroVector, Unit(owner), -1, -1);   // KT1 lint: allow direct-write,number-label as Spring.AddUnitDamage; no weapon
 }
 

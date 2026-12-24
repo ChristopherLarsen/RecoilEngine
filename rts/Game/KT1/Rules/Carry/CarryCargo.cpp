@@ -11,8 +11,10 @@
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Core/Carry/LaunchPose.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
@@ -490,12 +492,21 @@ bool Carry::AllowLoad(int32_t t, int32_t c) {
 	return false;
 }
 
-// REQ CMB-020 v2 R1: a carried unit takes no damage; a loaded transport about to die on the ground sets its cargo down first (R3) where
+namespace {
+bool Stowed(const CUnit& u) {   // in some carrier's storage, itself or what carries it
+	const CargoDeath* rule = CargoDeath::Find();
+	for (const CUnit* t = u.GetTransporter(); t != nullptr; t = t->GetTransporter())
+		if (rule != nullptr && rule->Inside(t->id)) return true;
+	return false;
+}
+} // namespace
+
+// REQ CMB-020 v2 R1: a hit on the transport is not its cargo's; an area hit that reaches cargo in the open is (Core/Damage/AreaHit.h); a loaded transport about to die on the ground sets its cargo down first (R3) where
 // cargo does not die with it; cargo that dies is ord_cargo_death's
 bool Carry::PreDamaged(int32_t id, float damage) {
 	CUnit* u = Unit(id);
 	if (u == nullptr) return false;
-	if (u->GetTransporter() != nullptr) return true;
+	if (u->GetTransporter() != nullptr && !Core::Damage::CargoTakes(Stowed(*u), Core::Damage::AreaHit::On(id))) return true;
 	if (state.carrierOf.find(id) != state.carrierOf.end()) return true;   // recheck 02-093: a stored aircraft takes no damage
 	if (u->transportedUnits.empty() || damage < u->health || state.cargoDies) return false;
 	if (u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z) > FLIGHT_HEIGHT) return false;

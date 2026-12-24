@@ -76,7 +76,7 @@ public:
 	std::vector<int32_t> Boarding(int32_t t, int32_t c) const;  // the units ordered onto t before c, by either side's order
 	bool LoadRoom(const OrderIn& o);
 	bool Reserve(int32_t t, const std::vector<int32_t>& pending, int32_t c);   // port 13-077: c still fits beside pending   // port 13-077: false: the queued loads already fill the transport
-	bool PreDamaged(int32_t u, float damage);   // true: the unit rides a transport and takes none
+	bool PreDamaged(int32_t u, float damage);   // true: the unit is aboard and this hit does not reach it
 	void CargoFrame(int32_t f);
 	void CargoDestroyed(int32_t u);
 

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Damage/AreaHit.h"
 #include "Game/KT1/Core/Economy/TickPay.h"
 
 namespace KT1::Core::TimedRules {
@@ -584,6 +585,7 @@ static void HurtUnder(int32_t giant, const float (&at)[3], float radius, float a
 		if (victim == giant || !world.ValidUnit(victim) || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
 		if (!Enemy(team, victim, world)) continue;
 		const float damage = amount * world.ArmourMult(world.UnitDef(victim), FOOT_DAMAGE);
+		const KT1::Core::Damage::AreaHit area(victim);
 		if (damage > 0) world.DamageUnit(victim, damage, giant);
 	}
 }
