@@ -2,6 +2,7 @@
 // KT1 ORDERS: see KT1OrdersAct.h. Each question is the engine form of the call ord_orders.lua makes.
 
 #include "KT1OrdersAct.h"
+#include "Game/KT1/Core/Lifecycle/Detonator.h"
 #include "Game/KT1/Core/Orders/AutoReclaim.h"
 
 #include <algorithm>
@@ -170,7 +171,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	out.build = u->buildProgress;
 	out.beingBuilt = u->beingBuilt;
 	out.dead = u->isDead;
-	out.holdsFire = HoldsFire(*u);
+	out.holdsFire = !Core::Lifecycle::TakesEnemies(u->unitDef->canKamikaze, HoldsFire(*u));
 	out.airborne = u->unitDef->canfly && u->IsInAir();
 	{
 		// DS-000041: the per-kind RECLAIMABLE flag (eco_reclaimable), not the engine field that is true on every def

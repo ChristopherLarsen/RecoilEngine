@@ -11,11 +11,13 @@
 
 namespace KT1::Core::Exp {
 
-constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off; v5: open steps; v6: letting out)
+constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off; v5: open steps; v6: letting out; v7: homes)
 constexpr uint32_t MIN_SAVE_VERSION = 4;   // DESIGN: the oldest read, the 1226 and 1227 releases'
 
 constexpr float LET_OUT_BAY = 2.0f;       // PARITY:UEL0401_script.lua:204-229: seconds the finished unit slides out (17 ahead, 3 down, at 10 a second) before the next starts
 constexpr float LET_OUT_DECK = 2.1f;      // PARITY:UAS0401_script.lua:201-211: the same for a ship let go behind its maker (21 ticks)
+constexpr float HOME_SOUTH = 5.0f;        // PARITY:faf-re Unit.cpp:13318-13320, CAiBuilderImpl.cpp:359-397, RUnitBlueprint.cpp:475-476: map units, along the map's z whatever way the maker faces
+constexpr float MOVE_OFF_ASTERN = 12.0f;  // PARITY:UAS0401_script.lua:193-196: 2 x 6 map units; none of its ships is longer than 6
 constexpr float BEAM_MIN_RANGE = 5.0f;    // PARITY:XSL0402_unit.bp MinRadius, SEnergyBallUnit.lua weaponMinRange: map units; nearer units are left alone
 // What a remnant is: a glow, no model (the game's gamedata/fx_eight.lua REMNANT, its effects fx8_remnant_blue_*)
 constexpr float GLOW_HEIGHT = 20.0f;      // DESIGN (fx_eight.lua REMNANT.height): elmos over the ground
@@ -84,6 +86,15 @@ struct Hatch {   // a finished egg sinking away with its hatched unit standing b
 	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); a.Since(5, openSteps); }   // DESIGN: save version 5
 };
 
+struct Spot {
+	float x = 0, z = 0;
+	template<class A> void Walk(A& a) { a(x, z); }
+};
+// Where a mobile factory's finished units gather: fixed on the ground when the maker is finished or changes owner; it does not follow
+// the maker (defaultcomponents.lua:902: the attached factory is made facing 0, and its rally point is worked out once, then).
+// DESIGN: from the maker's middle; the original's from the point its factory hangs on, which our models do not mark
+constexpr Spot HomeOf(float x, float z, float elmosPerMU) { return {x, z + HOME_SOUTH * elmosPerMU}; }
+
 enum class EggCue { None, Open, Sink };   // the sound a hatched egg's next step begins with
 
 struct State {
@@ -96,7 +107,8 @@ struct State {
 	std::map<int32_t, int32_t> underBy;     // aircraft under construction -> its carrier
 	std::map<int32_t, int32_t> external;    // non-flying unit under construction -> its carrier; rolls off, rides nothing
 	std::map<int32_t, int32_t> letsOut;     // mobile factory -> the step its last non-flying product is out
-	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); a.Since(6, letsOut); }   // DESIGN: save version 6
+	std::map<int32_t, Spot> homes;          // mobile factory -> where its finished units gather
+	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); a.Since(6, letsOut); a.Since(7, homes); }   // DESIGN: save versions 6 and 7
 	void LoadedFrom(uint32_t version);   // after a record of an older version was read
 	const Def& Of(int32_t def) const;
 	bool QueueProduct(int32_t builderDef, bool shift, bool mobileProduct) const;
@@ -123,6 +135,8 @@ struct State {
 	bool LostWithJob(int32_t unit, int32_t maker, bool unfinished) const { return unfinished && MakesInside(unit, maker); }
 	void LetsOut(int32_t maker, int32_t step, float seconds, int32_t stepsPerSecond);   // a product done at this step
 	bool LettingOut(int32_t maker, int32_t step) const;           // no next product yet
+	void SetHome(int32_t maker, int32_t def, float x, float z, float elmosPerMU);   // the maker is finished here, or has just changed owner here
+	std::optional<Spot> Home(int32_t maker) const;                // none: a maker from a save before version 7
 	void CancelOrders(int32_t builder);
 	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);

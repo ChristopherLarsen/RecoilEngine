@@ -17,6 +17,10 @@ struct Detonator {
 	bool holdFire = false;
 };
 
+// It looks for no enemy of its own on an attack-move, a patrol or a guard, nor idle: the search reads a list that only a gun that is
+// switched on fills, and its own is off (CUnitPatrolTask.cpp:486, 511; CAcquireTargetTask.cpp:396, 576). As a unit on hold fire.
+inline bool TakesEnemies(bool walkingBomb, bool holdFire) { return !walkingBomb && !holdFire; }
+
 inline bool Armed(const Detonator& d) { return (d.ordered || d.taken) && !d.holdFire; }
 inline bool AtTrigger(float dx, float dz, float range) { return dx * dx + dz * dz <= range * range; }
 

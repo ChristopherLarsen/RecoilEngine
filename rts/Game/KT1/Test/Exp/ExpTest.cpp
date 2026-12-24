@@ -257,6 +257,8 @@ KT1_CASE("EXP-SAVE-V4", "a version 4 record loads whole: its sinking egg goes on
 	KT1_CHECK(t.hatching.size() == 2 && t.hatching[0].unit == 7 && t.hatching[0].spawn == 9 && t.hatching[0].sinkSteps == 2 && t.hatching[1].unit == 8);
 	KT1_CHECK(t.underBy.at(21) == 22 && t.external.at(23) == 24 && t.letsOut.empty());
 	t.LetsOut(24, 100, LET_OUT_BAY, 30);
+	KT1_CHECK(!t.Home(24));   // a maker from before the homes has none
+	t.homes[24] = {10.0f, 20.0f};
 	KT1_CHECK(!t.OpenStep(7, 30));
 	const int32_t before = t.hatching[0].sinkSteps;
 	KT1_CHECK(!t.SinkStep(7, 30) && t.hatching[0].sinkSteps == before + 1);
@@ -269,6 +271,7 @@ KT1_CASE("EXP-SAVE-V4", "a version 4 record loads whole: its sinking egg goes on
 	newest(u);
 	u.LoadedFrom(SAVE_VERSION);
 	KT1_CHECK(newest.Ok() && again.AtEnd() && u.hatching.size() == 2 && !u.OpenStep(7, 30) && u.LettingOut(24, 159));
+	KT1_CHECK(u.Home(24) && u.Home(24)->x == 10.0f && u.Home(24)->z == 20.0f);
 	Reader wrong(w.Bytes());   // the same bytes are no newest record
 	State v;
 	WalkIn misread(wrong, SAVE_VERSION);

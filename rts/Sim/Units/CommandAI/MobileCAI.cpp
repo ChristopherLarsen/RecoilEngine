@@ -4,6 +4,7 @@
 #include "MobileCAI.h"
 #include "Game/KT1/Core/Orders/DefFacts.h" // KT1 hook: RR-21 a patrol chase ends
 #include "Game/KT1/Core/Orders/GroundTries.h"
+#include "Game/KT1/Core/Lifecycle/Detonator.h" // KT1 hook: SP6b a walking bomb takes no enemy of its own
 #include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an ordered attack outlasts the contact
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -813,6 +814,10 @@ bool CMobileCAI::IsValidTarget(const CUnit* enemy, CWeapon* weapon) const {
 		return false;
 
 	if (owner->unitDef->noChaseCategory & enemy->category)
+		return false;
+
+	// KT1 hook: SP6b, a walking bomb takes no enemy of its own: the attack a fight or a guard put in front would arm it
+	if (!KT1::Core::Lifecycle::TakesEnemies(owner->unitDef->canKamikaze, false))
 		return false;
 
 	// don't _auto_ chase neutrals
@@ -1661,7 +1666,7 @@ bool CMobileCAI::GenerateAttackCmd()
 	if (owner->weapons.empty())
 		return false;
 
-	if (owner->fireState == FIRESTATE_HOLDFIRE)
+	if (!KT1::Core::Lifecycle::TakesEnemies(owner->unitDef->canKamikaze, owner->fireState == FIRESTATE_HOLDFIRE))   // KT1 hook: SP6b
 		return false;
 
 	// KT1 hook: port 06-033 hold ground: no idle attack order, so no chase (its weapons still fire in reach)
