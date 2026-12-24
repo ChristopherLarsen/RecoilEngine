@@ -79,7 +79,7 @@ public:
 	// KT1: the quad field's copy of this unit's x, z and radius, or null (everything that is not a unit in the field)
 	void Kt1Mirror() {
 		if (kt1Mirror != nullptr)
-			*kt1Mirror = {pos.x, pos.z, radius};
+			kt1Mirror->x = pos.x, kt1Mirror->z = pos.z, kt1Mirror->r = radius;
 	}
 	KT1::Core::Move::QuadMirror* kt1Mirror = nullptr; // not saved: the field sets it again after a load
 

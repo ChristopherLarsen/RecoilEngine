@@ -86,6 +86,7 @@ void Box(CUnit& u, const CO::HitBox& b) {   // CMD-003 R1: an axis-aligned box i
 	if (resized) quadField.RemoveUnit(&u);
 	u.SetRadiusAndHeight(radius, std::max(1.0f, b.y));
 	if (resized) quadField.MovedUnit(&u);
+	else quadField.VolumeChanged(&u);
 }
 } // namespace
 

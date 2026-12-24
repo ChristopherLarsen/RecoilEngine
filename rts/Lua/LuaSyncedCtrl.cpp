@@ -3994,7 +3994,11 @@ int LuaSyncedCtrl::SetUnitPieceMatrix(lua_State* L)
  */
 int LuaSyncedCtrl::SetUnitCollisionVolumeData(lua_State* L)
 {
-	return (SetSolidObjectCollisionVolumeData(L, ParseUnit(L, __func__, 1)));
+	CUnit* unit = ParseUnit(L, __func__, 1);
+	const int ret = SetSolidObjectCollisionVolumeData(L, unit);
+	if (unit != nullptr)
+		quadField.VolumeChanged(unit); // KT1 hook: shot gather cost
+	return ret;
 }
 
 

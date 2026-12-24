@@ -5,6 +5,7 @@
 
 #include "SupComTargeting.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Common/SortedIdList.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
 #include "Game/KT1/Core/Targeting/Blacklist.h"
@@ -15,7 +16,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
-#include <set>
 #include <string>
 #include <istream>
 #include <ostream>
@@ -103,7 +103,7 @@ std::vector<int> nextVisit;                              // [unit]; -1 none
 std::map<int, std::vector<int>> due;                     // frame -> units
 std::vector<std::vector<int>> shooters;                  // [target] -> shooters (only schedules wakes; order-free)
 std::vector<int> focus;                                  // [unit] -> attack-move focus; -1 none
-std::set<int> focusUnits;
+KT1::Core::SortedIdList focusUnits;
 std::vector<double> inflight;                            // [target] -> damage in flight
 std::vector<int> deadNow;
 std::vector<char> deadFlag;
@@ -728,7 +728,7 @@ void Visit(int uid, int f) {
 }
 
 void Reset() {
-	guns.clear(); snipeRank.clear(); classMask.clear(); nextVisit.clear(); due.clear(); shooters.clear(); focus.clear(); focusUnits.clear(); inflight.clear();
+	guns.clear(); snipeRank.clear(); classMask.clear(); nextVisit.clear(); due.clear(); shooters.clear(); focus.clear(); focusUnits.Clear(); inflight.clear();
 	deadNow.clear(); deadFlag.clear(); todo.clear();
 	stScans = stCand = stHolds = 0;
 	Grow(0);
@@ -815,14 +815,14 @@ void DestroyedImpl(int u, int nf) {
 	nextVisit[u] = -1;
 	guns[u].clear();
 	focus[u] = -1;
-	focusUnits.erase(u);
+	focusUnits.Erase(u);
 	// Match the native focus column: an old focus cannot follow a new
 	// entity with the same ID, or keep scheduling its owner every frame.
-	for (auto it = focusUnits.begin(); it != focusUnits.end();) {
-		if (focus[*it] != u) { ++it; continue; }
-		focus[*it] = -1;
-		it = focusUnits.erase(it);
-	}
+	focusUnits.EraseIf([u](int id) {
+		if (focus[id] != u) return false;
+		focus[id] = -1;
+		return true;
+	});
 	inflight[u] = 0.0;
 }
 
@@ -846,7 +846,7 @@ void FocusImpl(int u, int t) {
 	if (!target || target->isDead) t = -1;
 	Grow(u);
 	focus[u] = t;
-	if (t >= 0) focusUnits.insert(u); else focusUnits.erase(u);
+	if (t >= 0) focusUnits.Insert(u); else focusUnits.Erase(u);
 }
 
 void InflightImpl(int t, double d) {
@@ -1333,8 +1333,8 @@ void SupComTargeting::LoadState(std::istream& is)
 	SIO::GetVec(is, focus);
 	std::vector<int> fu;
 	SIO::GetVec(is, fu);
-	focusUnits.clear();
-	focusUnits.insert(fu.begin(), fu.end());
+	focusUnits.Clear();
+	for (const int id: fu) focusUnits.Insert(id);
 	SIO::GetVec(is, inflight);
 	SIO::GetVec(is, deadNow);
 	SIO::GetVec(is, deadFlag);

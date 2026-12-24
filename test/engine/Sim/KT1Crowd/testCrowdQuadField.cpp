@@ -18,25 +18,51 @@ struct ThreadPool {
 struct GlobalSynced {
 	int tempNum = 1;
 	int GetMtTempNum(int) { return tempNum++; }
+	int GetTempNum() { return tempNum++; }
 };
 GlobalSynced globalSynced;
 GlobalSynced* gs = &globalSynced;
 
-struct CUnit {
+struct CSolidObject;
+struct CollisionVolume {
+	float3 offsets;
+	float bounds = 8.0f;
+	const float3& GetOffsets() const { return offsets; }
+	float GetBoundingRadius() const { return bounds; }
+	float3 GetWorldSpacePos(const CSolidObject* o) const;
+};
+struct CSolidObject {
+	float3 midPos;
+	float cosine = 1.0f, sine = 0.0f;   // the way it faces
+	int tempNum = 0;
+	CollisionVolume collisionVolume;
+	float3 Turned(const float3& v) const { return {v.x * cosine + v.z * sine, v.y, v.z * cosine - v.x * sine}; }
+};
+float3 CollisionVolume::GetWorldSpacePos(const CSolidObject* o) const { return o->midPos + o->Turned(offsets); }
+struct CFeature: CSolidObject {};
+struct CPlasmaRepulser {
+	int tempNum = 0;
+	float3 weaponMuzzlePos;
+	CollisionVolume collisionVolume;
+};
+
+struct CUnit: CSolidObject {
 	int id = 0;
 	int allyteam = 0;
 	float3 pos;
 	float radius = 8.0f;
 	int mtTempNum[1] = {0};
 	std::vector<int> quads;
+	float3 relMidPos;
+	void PlaceMid() { midPos = pos + Turned(relMidPos); }
 	KT1::Core::Move::QuadMirror* kt1Mirror = nullptr;
 	void Kt1Mirror() {
 		if (kt1Mirror != nullptr)
-			*kt1Mirror = {pos.x, pos.z, radius};
+			kt1Mirror->x = pos.x, kt1Mirror->z = pos.z, kt1Mirror->r = radius;
 	}
 };
 
-float UnitQuadReach(const CUnit* unit) { return unit->radius; }
+float UnitQuadReach(const CUnit* unit) { return unit->radius + unit->collisionVolume.bounds; }
 
 #include "CrowdQueryCache.inc"
 
@@ -52,6 +78,8 @@ public:
 		std::vector<CUnit*> units;
 		std::vector<uint16_t> unitIds;
 		std::vector<std::vector<CUnit*>> teamUnits;
+		std::vector<CFeature*> features;
+		std::vector<CPlasmaRepulser*> repulsers;
 	};
 
 	CQuadField(): baseQuads(QUADS * QUADS), unitMirrors(32000), allyTeamCellUnits(numCellsX * numCellsX * ALLY_TEAMS) {
@@ -64,6 +92,9 @@ public:
 	void GetQuads(QuadFieldQuery& qfq, float3 pos, float radius);
 	void GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float radius, bool spherical);
 	void GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius);
+	void GetUnitsAndFeaturesColVol(const float3& pos, const float radius, std::vector<CUnit*>& units,
+		std::vector<CFeature*>& features, std::vector<CPlasmaRepulser*>* repulsers, const float boundsScale);
+	void VolumeChanged(CUnit* unit);
 	void MovedUnit(CUnit* unit);
 	void RemoveUnit(CUnit* unit);
 	bool InsertUnitIf(CUnit* unit, const float3& wpos);
@@ -186,6 +217,76 @@ Tally Run(unsigned seed, bool skipMirror) {
 	return tally;
 }
 
+
+// the shot gather as it was before the copies: every unit of every quad is read
+std::vector<CUnit*> PlainGather(const float3& at, float radius, float scale) {
+	std::vector<CUnit*> out;
+	const int tempNum = gs->GetTempNum();
+	QuadFieldQuery query;
+	quadField.GetQuads(query, at, radius);
+	for (const int qi: *query.quads) {
+		for (CUnit* u: quadField.baseQuads[qi].units) {
+			if (u->tempNum == tempNum)
+				continue;
+			u->tempNum = tempNum;
+			const float reach = radius + u->collisionVolume.bounds * scale;
+			if (at.SqDistance(u->collisionVolume.GetWorldSpacePos(u)) < reach * reach)
+				out.push_back(u);
+		}
+	}
+	return out;
+}
+
+// silent: now and then a volume grows and the field is not told
+Tally Gather(unsigned seed, bool silent) {
+	constexpr int UNITS = 600;
+	quadField = CQuadField();
+	Dice dice(seed);
+	std::vector<CUnit> units(UNITS);
+	Tally tally;
+	const auto shape = [&dice](CUnit& u) {
+		u.collisionVolume.bounds = dice.Roll(10) == 0 ? dice.In(40.0f, 120.0f) : dice.In(4.0f, 20.0f);
+		u.collisionVolume.offsets = dice.Roll(2) == 0 ? float3() : float3(dice.In(-20.0f, 20.0f), dice.In(-20.0f, 20.0f), dice.In(-20.0f, 20.0f));
+	};
+	for (int i = 0; i < UNITS; ++i) {
+		CUnit& u = units[i];
+		u.id = i + 1;
+		u.pos = {dice.In(900.0f, 1700.0f), dice.In(0.0f, 60.0f), dice.In(900.0f, 1700.0f)};
+		u.relMidPos = {dice.In(-30.0f, 30.0f), dice.In(0.0f, 40.0f), dice.In(-30.0f, 30.0f)};
+		shape(u);
+		u.PlaceMid();
+		quadField.MovedUnit(&u);
+	}
+	for (int step = 0; step < 100; ++step) {
+		for (CUnit& u: units) {
+			u.pos = u.pos + float3(dice.In(-8.0f, 8.0f), 0.0f, dice.In(-8.0f, 8.0f));
+			const float turn = dice.In(0.0f, 6.28f);
+			u.cosine = std::cos(turn);
+			u.sine = std::sin(turn);
+			u.PlaceMid();
+			u.Kt1Mirror();
+			if (dice.Roll(3) == 0)
+				quadField.MovedUnit(&u);
+			if (dice.Roll(40) == 0) {
+				shape(u);
+				if (!silent)
+					quadField.VolumeChanged(&u);
+			}
+			const float3 at = u.pos + float3(dice.In(-60.0f, 60.0f), dice.In(-10.0f, 80.0f), dice.In(-60.0f, 60.0f));
+			const float radius = dice.In(0.0f, 60.0f);
+			const float scale = dice.Roll(4) == 0 ? 1.75f : 1.0f;
+			std::vector<CUnit*> got;
+			std::vector<CFeature*> features;
+			quadField.GetUnitsAndFeaturesColVol(at, radius, got, features, nullptr, scale);
+			const std::vector<CUnit*> want = PlainGather(at, radius, scale);
+			++tally.lists;
+			tally.found += want.size();
+			tally.different += got != want;
+		}
+	}
+	return tally;
+}
+
 }
 
 TEST_CASE("KT1 crowd: the query on the copies lists the same units in the same order")
@@ -202,4 +303,18 @@ TEST_CASE("KT1 crowd: the query on the copies lists the same units in the same o
 TEST_CASE("KT1 crowd: the comparison sees a unit whose copy was not told of a move")
 {
 	CHECK(Run(1, true).different > 100);
+}
+
+TEST_CASE("KT1 crowd: the shot gather lists the units it listed before it used the copies, in the same order")
+{
+	for (const unsigned seed: {1u, 2u, 3u}) {
+		const Tally tally = Gather(seed, false);
+		CHECK(tally.different == 0);
+		CHECK(tally.found > tally.lists);
+	}
+}
+
+TEST_CASE("KT1 crowd: the shot gather's comparison sees a volume that grew unannounced")
+{
+	CHECK(Gather(1, true).different > 20);
 }

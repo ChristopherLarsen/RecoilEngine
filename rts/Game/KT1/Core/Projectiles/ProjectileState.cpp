@@ -381,6 +381,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 	}
 	if (w.loft && f.unit != NONE) f.point = TargetPos(f, nullptr, world);
 	flights[pro] = f;
+	Followed(pro, f.unit);
 	return log;
 }
 
@@ -389,11 +390,32 @@ void ProjectileState::Destroyed(int32_t pro, World& world) {
 	flights.erase(pro);
 }
 
+void ProjectileState::Followed(int32_t pro, int32_t unit) {
+	if (unit < 0) return;
+	std::vector<int32_t>& list = followers[unit];
+	if (list.size() == list.capacity()) {   // before it grows: the flights that ended or turned elsewhere
+		std::erase_if(list, [&](int32_t id) {
+			const auto it = flights.find(id);
+			return it == flights.end() || it->second.unit != unit;
+		});
+		if (list.size() * 2 > list.capacity()) list.reserve(std::max<size_t>(8, list.capacity() * 2));
+	}
+	list.push_back(pro);
+}
+
+void ProjectileState::FollowedAll() {
+	followers.clear();
+	for (const auto& [pro, f] : flights) Followed(pro, f.unit);
+}
+
 void ProjectileState::UnitGone(int32_t unit) {
 	if (unit < 0) return;
-	for (auto& [id, f] : flights) {
-		if (f.unit != unit) continue;
-		ReplaceTarget(f, {Flight::DETACHED, {}});
+	if (const auto known = followers.find(unit); known != followers.end()) {
+		for (const int32_t pro : known->second) {
+			const auto it = flights.find(pro);
+			if (it != flights.end() && it->second.unit == unit) ReplaceTarget(it->second, {Flight::DETACHED, {}});
+		}
+		followers.erase(known);
 	}
 	// An old instance ending later must not restore its cached flag on a
 	// replacement unit, or decrement a count belonging to that replacement.
@@ -477,6 +499,7 @@ void ProjectileState::LostTarget(int32_t pro, Flight& f, const Spec& w, int32_t 
 	const int32_t next = world.Retarget(pro);
 	if (next != NONE && next != f.unit && world.UnitValid(next) && !world.UnitDead(next)) {
 		f.unit = next;
+		Followed(pro, next);
 		f.askAt = NONE;
 		return;
 	}

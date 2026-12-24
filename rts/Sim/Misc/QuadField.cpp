@@ -426,6 +426,17 @@ void CQuadField::AttachMirror(CUnit* unit)
 {
 	unit->kt1Mirror = &unitMirrors[unit->id];
 	unit->Kt1Mirror();
+
+	const CollisionVolume& vol = unit->collisionVolume;
+	const float3& offs = vol.GetOffsets();
+	unit->kt1Mirror->hull = std::fabs(offs.x) + std::fabs(offs.y) + std::fabs(offs.z)
+		+ std::fabs(unit->relMidPos.x) + std::fabs(unit->relMidPos.y) + std::fabs(unit->relMidPos.z) + vol.GetBoundingRadius();
+}
+
+void CQuadField::VolumeChanged(CUnit* unit)
+{
+	if (unit->kt1Mirror != nullptr)
+		AttachMirror(unit);
 }
 
 void CQuadField::AddQuadUnit(int quadIdx, CUnit* unit)
@@ -1186,11 +1197,25 @@ void CQuadField::GetUnitsAndFeaturesColVol(
 	QuadFieldQuery qfQuery;
 	GetQuads(qfQuery, pos, radius);
 	// start counting from the previous object-cache sizes
+	static thread_local std::vector<uint32_t> nearUnits; // KT1
 
 	for (const int qi: *qfQuery.quads) {
 		const Quad& quad = baseQuads[qi];
+		const size_t count = quad.units.size();
 
-		for (CUnit* u: quad.units) {
+		if (nearUnits.size() < count)
+			nearUnits.resize(count);
+
+		// KT1: most units of a quad are far from the shot; the copies by id tell without reading the unit
+		size_t found = 0;
+		for (size_t i = 0; i < count; ++i) {
+			nearUnits[found] = uint32_t(i);
+			found += !KT1::Core::Move::HullFar(unitMirrors[quad.unitIds[i]], pos.x, pos.z, radius, boundsScale);
+		}
+
+		for (size_t j = 0; j < found; ++j) {
+			CUnit* u = quad.units[nearUnits[j]];
+
 			// prevent double adding
 			if (u->tempNum == tempNum)
 				continue;

@@ -148,6 +148,11 @@ public:
 		const auto it = state.flights.find(projectile);
 		return it == state.flights.end() ? nullptr : &it->second;
 	}
+	bool Follow(int32_t projectile, int32_t unit) {   // ProjectilesApi.h
+		PR::Flight* f = FlightAt(projectile);
+		if (f != nullptr) state.Follow(projectile, *f, unit);
+		return f != nullptr;
+	}
 	bool Slowing(int32_t projectile) const { return state.Slowing(projectile); }   // ProjectilesApi.h
 	bool Steers(int32_t projectile) const { return state.Steers(projectile); }     // ProjectilesApi.h
 	bool Release(int32_t projectile) { return state.flights.erase(projectile) > 0; }
@@ -351,7 +356,7 @@ private:
 	static int LSetAim(lua_State* L) {
 		PR::Flight* f = FlightOf(L);
 		if (f != nullptr && lua_isnumber(L, 2)) {
-			PR::ReplaceTarget(*f, {lua_toint(L, 2), {}});
+			Self(L)->state.Follow(lua_toint(L, 1), *f, lua_toint(L, 2));
 		} else if (f != nullptr) {
 			const PR::V3 pos{luaL_checkfloat(L, 3), luaL_checkfloat(L, 4), luaL_checkfloat(L, 5)};
 			PR::ReplaceTarget(*f, {NONE, pos});
@@ -471,15 +476,18 @@ private:
 
 namespace ProjectilesApi {
 namespace {
-PR::Flight* Of(int32_t projectile) {
+ProjectilesRule* Rule() {
 	ProjectilesRule* r = static_cast<ProjectilesRule*>(Registry::Get().Find(NAME));
-	return r != nullptr && r->Enabled() ? r->FlightAt(projectile) : nullptr;
+	return r != nullptr && r->Enabled() ? r : nullptr;
+}
+PR::Flight* Of(int32_t projectile) {
+	ProjectilesRule* r = Rule();
+	return r != nullptr ? r->FlightAt(projectile) : nullptr;
 }
 } // namespace
 bool SetAim(int32_t projectile, int32_t unit) {
-	PR::Flight* f = Of(projectile);
-	if (f != nullptr) PR::ReplaceTarget(*f, {unit, {}});
-	return f != nullptr;
+	ProjectilesRule* r = Rule();
+	return r != nullptr && r->Follow(projectile, unit);
 }
 bool SetAimAt(int32_t projectile, const float (&pos)[3]) {
 	PR::Flight* f = Of(projectile);

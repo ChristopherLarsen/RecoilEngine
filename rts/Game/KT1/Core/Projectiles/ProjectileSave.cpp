@@ -92,6 +92,7 @@ bool LoadProjectiles(ProjectileState& state, Reader& r, uint32_t version) {
 	if (!Registry::GetMap(r, restored.origCollide, [&](int32_t id, bool& on) { on = r.Bool(); return id >= 0; })) return false;
 	if (!r.Ok() || !r.AtEnd()) return false;
 	state.flights.swap(restored.flights);
+	state.FollowedAll();
 	state.passList.swap(restored.passList);
 	state.passes.swap(restored.passes);
 	state.pins.swap(restored.pins);

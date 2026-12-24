@@ -10,7 +10,20 @@ namespace KT1::Core::Move {
 
 // where a unit in the quad field stands and how big it is, kept by unit id beside the quad lists, so a distance test need
 // not read the unit. Written wherever the unit's position or radius is (CWorldObject, CSolidObject::Move)
-struct QuadMirror { float x = 0.0f, z = 0.0f, r = 0.0f; };
+struct QuadMirror {
+	float x = 0.0f, z = 0.0f, r = 0.0f;
+	// how far from its position any part of its collision volume can be, whichever way it faces: |mid point| + |offsets| +
+	// the bounding radius. Written by the quad field: when the unit is filed and when its volume alone changes (VolumeChanged)
+	float hull = 0.0f;
+};
+
+// no part of the volume, its bounding radius taken boundsScale times, is within radius of (x, z), whatever the heights.
+// DESIGN: 1e-3 of the reach and 2 elmos more, so rounding never drops a unit the full test keeps
+inline bool HullFar(const QuadMirror& m, float x, float z, float radius, float boundsScale) {
+	const float reach = (radius + m.hull * (boundsScale > 1.0f ? boundsScale : 1.0f)) * 1.001f + 2.0f;
+	const float dx = x - m.x, dz = z - m.z;
+	return dx * dx + dz * dz >= reach * reach;
+}
 
 // counts changes of the terrain a footprint test reads (heights, terrain types); a test remembered under an older count is
 // dropped
