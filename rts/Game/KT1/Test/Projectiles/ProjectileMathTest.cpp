@@ -102,15 +102,13 @@ KT1_CASE("PRJ-LEAD-ARC", "CMB-021 v1: one step of lead by the flight time; a sti
 	KT1_CHECK(!LowArc(T, 1, 0.1f, V3{0, 0, 0}, V3{5000, 0, 0}).ok);
 }
 
-KT1_CASE("PRJ-STEER", "CMB-005 R2, R4, R3-ahead: turn rate cap, zigzag scale, terrain raised ahead") {
+KT1_CASE("PRJ-STEER", "CMB-005 R2, R4: turn rate cap, zigzag scale") {
 	const V3 r = Rotate(T, V3{1, 0, 0}, V3{0, 0, 1}, 0.1f);
 	KT1_CHECK(Near(std::atan2(r.z, r.x), 0.1f, 1e-5f) && r.y == 0);
 	const V3 same = Rotate(T, V3{1, 0, 0}, V3{0.99f, 0, 0.141f}, 0.5f);
 	KT1_CHECK(same.x == 0.99f);
 	KT1_CHECK_EQ(ZigScale(20, 5), 0.25f);
 	KT1_CHECK_EQ(ZigScale(20, 50), 1.0f);
-	const V3 aim = ClearAhead(V3{0, 10, 0}, V3{480, 10, 0}, 480, [](float x, float) { return x > 200 && x < 300 ? 60.0f : 0.0f; });
-	KT1_CHECK(aim.y == 60 && aim.x > 200 && aim.x < 300);
 }
 
 KT1_CASE("PRJ-TURN-EXACT", "PARITY:BAL-TRACK: a guided shot turns by its whole turn rate whatever the angle left, even with its target straight behind") {

@@ -24,12 +24,15 @@ struct Climb {
 	Drawn ratio{5, 0};    // HeightDistanceFactor
 	Drawn least;          // MinHeight, elmos
 	Drawn angle;          // FinalBoostAngle, radians above level
+	float endTop = 0;     // TerminalSpeed, elmos a step: its last part flies at this, slowed down to it before; 0: at its top speed
+	float endRun = 0;     // TerminalDistance, elmos: that part's length; 0: a share of the glide (CLIMB_END_SHARE)
 };
 
-enum class Leg : int32_t { None, Launch, Boost, Ramp, Glide, End, Late };
+enum class Leg : int32_t { None, Launch, Boost, Ramp, Glide, End, Late, Slow };   // the save holds these numbers: a new one goes last
 
-constexpr float CLIMB_CLEAR_MU = 0.5f;         // PARITY:faf-re projectile/Projectile.cpp:1258-1316
 constexpr float CLIMB_END_SHARE = 0.25f;       // PARITY:faf TerminalTimeFactor
+constexpr int32_t CLIMB_SLOW_WAIT = 3;         // PARITY:faf WaitTicks between two steps of the slowing down
+constexpr float CLIMB_SLOW_TICKS = 2;          // PARITY:faf: each step takes off what 0.2 s of the missile's own acceleration would
 constexpr float CLIMB_END_TURN = 0.6f;         // PARITY:faf: the last part turns 1 + this x weave times as fast
 constexpr float CLIMB_LATE_TURN[] = {40, 30, 20, 10};   // PARITY:faf degrees a second, once it should have hit; KT1 lint: allow frame-literal degrees
 constexpr int32_t CLIMB_LATE_WAIT = 6;         // PARITY:faf ticks
@@ -66,19 +69,6 @@ inline float GlideTurn(const Trig& trig, const V3& dir, const V3& to, float spee
 	}
 	steps = arc / std::max(LEAST, mean);
 	return 2 * off / std::max(LEAST, steps);
-}
-
-// PARITY:faf-re projectile/Projectile.cpp:1258-1316: a weaving shot steers at a point one second of its top speed ahead on the line to its aim,
-// moved by its offset, so the weave is as wide far out as near. That point is not under the ground or the water unless the line itself is.
-// Without a weave it steers straight at its aim. `floor(x, z)`: the surface there and the clearance
-template<class F> V3 ScriptWeave(const V3& at, const V3& aim, const V3& off, float zig, float ahead, F floor) {
-	const V3 to{aim.x - at.x, aim.y - at.y, aim.z - at.z};
-	const float away = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
-	if (zig <= 0 || !(away > 0)) return aim;
-	const float k = ahead / away, s = std::min(away / zig, 1.0f), line = at.y + to.y * k;
-	V3 p{at.x + to.x * k + off.x * s, line + off.y * s, at.z + to.z * k + off.z * s};
-	p.y = std::max(p.y, std::min(line, floor(p.x, p.z)));
-	return p;
 }
 
 } // namespace KT1::Core::Projectiles
