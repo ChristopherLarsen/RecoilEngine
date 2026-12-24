@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a group sets off row by row (MO2b)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
+#include "Game/KT1/Core/Placement/PlacementRules.h" // KT1 hook: AtStand (BLD-005 R7)
 #include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
 #include "Game/KT1/Core/Exp/ExpState.h"               // KT1 hook: a mobile factory's next product (SPC-015)
 #include "Game/KT1/Rules/Exp/ExpApi.h"                // KT1 hook: mobile factories (SPC-015)
@@ -1125,22 +1126,26 @@ void CBuilderCAI::ExecuteStop(Command& c)
 // structure, a ground builder whose box touches the site's skirt, or that is out of range, walks once to the free spot
 // nearest it in the first square ring round the site with its box clear of the skirt grown by a square. It never stands
 // where the structure or its skirt goes, so its own buildings never wall it in. True: still walking there
+// A builder that flies does the same (CUnitRepairTask.cpp:436-471, CUnitMobileBuildTask.cpp:470-521, Unit.cpp:15538-15580: PrepareMove
+// takes it for a ground unit), to within a quarter of a map unit (CUnitMotion.cpp:50, 1708); with no free spot it flies over the site
 bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing, float objRadius, bool clear)
 {
 	if (kt1StandState == 2)
 		return false;
 
 	const UnitDef* ud = owner->unitDef;
-	if (!ud->canmove || ud->canfly || owner->moveDef == nullptr || !def->IsImmobileUnit()) {
+	const bool flies = ud->canfly;
+	if (!ud->canmove || (!flies && owner->moveDef == nullptr) || !def->IsImmobileUnit()) {
 		kt1StandState = 2;
 		return false;
 	}
 
 	if (kt1StandState == 1) {
 		const AMoveType* mt = owner->moveType;
-		const bool there = owner->pos.SqDistance2D(kt1Stand) <= Square(SQUARE_SIZE);
+		const float gap = owner->pos.SqDistance2D(kt1Stand);
 		// a walk the move type ended (arrived, failed or stopped), or one a crowd keeps from its spot for 10 s
 		const bool ended = mt->progressState != AMoveType::Active || mt->goalPos.SqDistance2D(kt1Stand) > 1.0f;
+		const bool there = KT1::Core::Placement::AtStand(gap, flies, ended);
 		const bool late = gs->frameNum - kt1StandFrame > 10 * GAME_SPEED;
 		if (!there && !ended && !late)
 			return true;
@@ -1161,8 +1166,10 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 		return false;
 	}
 
-	const float hx = ud->xsize * SQUARE_SIZE * 0.5f;
-	const float hz = ud->zsize * SQUARE_SIZE * 0.5f;
+	const int sizeX = flies ? 1 : ud->xsize;   // PARITY: UEA0001_unit.bp:86-90, XEA3204_unit.bp: the builders that fly take one cell
+	const int sizeZ = flies ? 1 : ud->zsize;
+	const float hx = sizeX * SQUARE_SIZE * 0.5f;
+	const float hz = sizeZ * SQUARE_SIZE * 0.5f;
 	const float3& p = owner->pos;
 	// the original's test: the builder's box touches the skirt (edges included), or the site is out of range; a repair has only the second
 	// (CUnitRepairTask.cpp:449)
@@ -1176,11 +1183,17 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 	const auto onGrid = [](float v, int size) {
 		return ((size & 1) != 0) ? (math::floor(v / SQUARE_SIZE) + 0.5f) * SQUARE_SIZE : math::floor(v / SQUARE_SIZE + 0.5f) * SQUARE_SIZE;
 	};
-	const MoveDef& md = *owner->moveDef;
 	const CUnit* self = owner;
 	const int thread = ThreadPool::GetThreadNum();
 	// the original: the footprint fits, nothing parked there (COORDS_CanMoveAt)
 	const auto isFree = [&](float x, float z) {
+		if (flies) {   // DESIGN: the slope of the spot is not asked
+			if (x < 0.0f || z < 0.0f || x >= mapDims.mapx * SQUARE_SIZE || z >= mapDims.mapy * SQUARE_SIZE || CGround::GetHeightReal(x, z) < 0.0f)
+				return false;
+			const CUnit* u = dynamic_cast<const CUnit*>(groundBlockingObjectMap.GroundBlocked(static_cast<int>(x / SQUARE_SIZE), static_cast<int>(z / SQUARE_SIZE)));
+			return u == nullptr || (!u->immobile && u->beingBuilt);   // COORDS_CanMoveAt, Unit.cpp:129-262
+		}
+		const MoveDef& md = *owner->moveDef;
 		const int sx0 = static_cast<int>(math::floor((x - hx) / SQUARE_SIZE + 0.5f));
 		const int sz0 = static_cast<int>(math::floor((z - hz) / SQUARE_SIZE + 0.5f));
 		for (int sz = sz0; sz < sz0 + ud->zsize; ++sz) {
@@ -1199,15 +1212,19 @@ bool CBuilderCAI::KT1StandWalk(const UnitDef* def, const float3& pos, int facing
 
 	float sx = 0.0f, sz = 0.0f;
 	if (!KT1::Placement::StandSpot(def->id, pos.x, pos.z, facing,
-			onGrid(pos.x, ud->xsize), onGrid(pos.z, ud->zsize), hx, hz, p.x, p.z, isFree, sx, sz)) {
-		kt1StandState = 2;
-		return false;
+			onGrid(pos.x, sizeX), onGrid(pos.z, sizeZ), hx, hz, p.x, p.z, isFree, sx, sz)) {
+		if (!flies) {
+			kt1StandState = 2;
+			return false;
+		}
+		sx = pos.x;
+		sz = pos.z;
 	}
 
 	kt1Stand = float3(sx, CGround::GetHeightReal(sx, sz), sz);
 	kt1StandState = 1;
 	kt1StandFrame = gs->frameNum;
-	SetGoal(kt1Stand, owner->pos, SQUARE_SIZE * 0.5f);
+	SetGoal(kt1Stand, owner->pos, SQUARE_SIZE * (flies ? 0.25f : 0.5f));
 	return true;
 }
 

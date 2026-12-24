@@ -159,6 +159,13 @@ template<class IsFree>
 bool StandSpot(const Rect& skirt, float grow, Half unit, float cx, float cz, float bx, float bz, float step, int maxTests,
 	IsFree&& isFree, float& outX, float& outZ);
 
+// it has reached that spot: a walker within a square; a flier within a quarter of a map unit (PARITY:faf-re CUnitMotion.cpp:50, 1708),
+// or where its flight ended within a square. sqGap: squared, elmos
+inline bool AtStand(float sqGap, bool flies, bool ended) {
+	constexpr float SQUARE = 8.0f, CLOSE = 2.0f;   // elmos
+	return sqGap <= (flies && !ended ? CLOSE * CLOSE : SQUARE * SQUARE);
+}
+
 // ---------------------------------------------------------------- props under a site (BLD-001 R3, R4; MAP-001 R5)
 struct Prop {
 	int id = 0;
