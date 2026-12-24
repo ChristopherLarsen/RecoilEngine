@@ -337,6 +337,7 @@ struct ShotRecipe {
 	std::vector<PuffStream> extra_puffs;   // DATA
 	std::vector<Burst> enter_water;   // DATA
 	std::vector<Burst> exit_water;    // DATA: where the shot comes up out of the water
+	std::vector<PoolLayer> enter_layers, exit_layers;   // DATA: the same two moments as textured layers (a flat ring, a plume)
 	PrimPart prim;
 	MeshPart mesh;
 	BodyPart body;
@@ -384,6 +385,8 @@ struct ShotRecipe {
 		s.List("extra_puffs", extra_puffs, [](auto& o, PuffStream& p) { p.Describe(o); });
 		s.List("enter_water", enter_water, [](auto& o, Burst& b) { b.Describe(o); });
 		s.List("exit_water", exit_water, [](auto& o, Burst& b) { b.Describe(o); });
+		s.List("enter_layers", enter_layers, layer);
+		s.List("exit_layers", exit_layers, layer);
 		s.Object("prim", [&](auto& o) { prim.Describe(o); });
 		s.Object("mesh", [&](auto& o) { mesh.Describe(o); });
 		s.Object("body", [&](auto& o) { body.Describe(o); });
