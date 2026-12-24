@@ -11,7 +11,7 @@ using KT1::Core::StampRate;
 
 KT1_CASE("SAVEFMT-STAMP", "the stamp written now reads back as the current version and loads") {
 	const std::string v = "2025.04.11-kt1 HEAD" + SaveFormatStamp();
-	KT1_CHECK_EQ(SAVE_FORMAT_VERSION, 8);
+	KT1_CHECK_EQ(SAVE_FORMAT_VERSION, 9);
 	KT1_CHECK_EQ(SaveFormatOf(v), SAVE_FORMAT_VERSION);
 	KT1_CHECK(SaveFormatRefusal(v).empty());
 }
@@ -26,9 +26,9 @@ KT1_CASE("SAVEFMT-LAYOUT", "01-036/043: recorded layouts override the local sett
 			KT1_CHECK(LoadFullState(SaveLayoutOf(sealed), configured) == (layout == SaveLayout::Unmarked ? configured : layout == SaveLayout::Full));
 		}
 	}
-	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v8 kt1-state=unknown").empty());
-	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v8 kt1-state=").empty());
-	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v8 kt1-state").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v9 kt1-state=unknown").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v9 kt1-state=").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v9 kt1-state").empty());
 }
 
 KT1_CASE("SAVEFMT-RATE", "SIM-10HZ: a stamp names its sim rate, and a save of another rate is refused with both rates in the message") {
@@ -129,6 +129,16 @@ KT1_CASE("SAVEFMT-V7", "a save of 1237 (format 7) is refused as older, in every 
 	}
 }
 
+KT1_CASE("SAVEFMT-V8", "a save of 1238 (format 8) is refused as older, in every layout and sealed or not") {
+	for (const std::string layout : {"", " kt1-state=full", " kt1-state=stock"}) {
+		for (const std::string seal : {std::string(), std::string(UNIT_CAP_SAVE_SEAL) + "abc:def"}) {
+			const std::string why = SaveFormatRefusal("engine HEAD kt1-save-v8" + layout + seal);
+			KT1_CHECK(why.find("older version") != std::string::npos);
+			KT1_CHECK(why.find("save format 8") != std::string::npos);
+		}
+	}
+}
+
 KT1_CASE("SAVEFMT-SEALED", "a sealed (required-package) save keeps the stamp before its seal and still parses") {
 	const std::string sealed = "engine HEAD" + SaveFormatStamp() + UNIT_CAP_SAVE_SEAL + "abc:def";
 	KT1_CHECK_EQ(SaveFormatOf(sealed), SAVE_FORMAT_VERSION);
@@ -139,7 +149,7 @@ KT1_CASE("SAVEFMT-SEALED", "a sealed (required-package) save keeps the stamp bef
 }
 
 KT1_CASE("SAVEFMT-NEWER", "a newer format or a malformed stamp is refused, never loaded") {
-	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v9").find("newer version") != std::string::npos);
+	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v10").find("newer version") != std::string::npos);
 	KT1_CHECK_EQ(SaveFormatOf("engine HEAD kt1-save-vX"), 1);
 	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v1").empty());
 }
