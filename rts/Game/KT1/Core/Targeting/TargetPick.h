@@ -164,6 +164,17 @@ void LoseTarget(Slot& gun, int f, int every) {
 template<class Slot>
 bool LossUnseen(const Slot& gun, int f, bool muzzleCharge) { return gun.target >= 0 || gun.noticing || (muzzleCharge && gun.nextScan <= f); }
 
+// PARITY:lua DefaultProjectileWeapon.lua:914-933: a gun that stands ready and does not fire drops its target 3 s after a turn of its clock, and its
+// next look picks anew (the turret cannot reach the target, or it is past the range). The count starts as the gun gets a target where it had none, and
+// with every shot; a change of target does not touch it (faf-re UnitWeapon.cpp:3692-3745). since, shotAt, period, wait: frames
+inline bool ReadyTooLong(int f, int since, int shotAt, int period, int wait) {
+	return since >= 0 && f - (since > shotAt ? since : shotAt) >= period + wait;
+}
+
+// PARITY:faf-re CAcquireTargetTask.cpp:494-520: a held target that the gun cannot reach any more (past its range, though still tracked, or inside its
+// minimum range) does not end the search: each look picks again
+inline bool HeldOutOfReach(double dist, double rangeMax, double rangeMin) { return dist > rangeMax || (rangeMin > 0.0 && dist <= rangeMin); }
+
 // The original rechecks an idle AutoInitiate weapon (bombers, interceptors, gunships) every 2 ticks
 constexpr int AUTO_INITIATE_IDLE_TICKS = 2;
 

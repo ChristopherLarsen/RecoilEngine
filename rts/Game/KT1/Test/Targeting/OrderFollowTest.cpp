@@ -104,6 +104,21 @@ namespace {
 struct ScanGun { int reg = -1, target = -1, misses = 0, nextScan = 0; bool noticing = false; };
 } // namespace
 
+KT1_CASE("TGT-READY-DROP", "CO18: a ready gun that does not fire drops its target 3 s after a turn of its clock, counted from the target or the last shot") {
+	KT1_CHECK(!ReadyTooLong(1000, -1, 0, 60, 90));         // no target
+	KT1_CHECK(!ReadyTooLong(349, 200, 0, 60, 90));
+	KT1_CHECK(ReadyTooLong(350, 200, 0, 60, 90));          // 1 / 0.5 + 3 s
+	KT1_CHECK(!ReadyTooLong(350, 200, 260, 60, 90));       // it fired since
+	KT1_CHECK(ReadyTooLong(410, 200, 260, 60, 90));
+}
+
+KT1_CASE("TGT-HELD-REACH", "CO18: a held target past the range or inside the minimum range is searched for again") {
+	KT1_CHECK(!HeldOutOfReach(100.0, 100.0, 0.0));
+	KT1_CHECK(HeldOutOfReach(100.1, 100.0, 0.0));
+	KT1_CHECK(!HeldOutOfReach(0.0, 100.0, 0.0));           // no minimum range
+	KT1_CHECK(HeldOutOfReach(40.0, 100.0, 40.0));
+}
+
 KT1_CASE("TGT-LOSS-UNSEEN", "CO1: a gun's lost target is unseen until its next scheduled scan has found nobody") {
 	for (const bool killed : {false, true}) {
 		std::vector<ScanGun> guns{{4, 4, 0, 90, false}};   // looks at 90 + 48 k (T2-PD-Y, 1.6 s)

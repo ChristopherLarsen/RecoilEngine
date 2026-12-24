@@ -82,7 +82,7 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 	// a launcher that stands at one pitch leaves at it, whatever the lines above chose
 	dir = OnePitchDir(*weaponDef, weaponDir, dir);
 
-	dir += (gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
+	dir = KT1Sprayed(dir) + SalvoErrorExperience();   // KT1 hook: CO3
 	dir.Normalize();
 
 	ProjectileParams params = GetProjectileParams();
