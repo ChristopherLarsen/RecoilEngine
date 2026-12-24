@@ -54,6 +54,10 @@ void EngineWorld::SetShotGravity(int32_t pro, float g) {
 	CProjectile* s = Shot(pro);
 	if (s != nullptr) s->mygravity = g;
 }
+bool EngineWorld::ShotSpent(int32_t pro) {   // CLaserProjectile::CollisionCommon
+	const CProjectile* s = Shot(pro);
+	return s != nullptr && s->weapon && !s->hitscan && !s->checkCol;
+}
 int32_t EngineWorld::ShotTtl(int32_t pro) {   // DS-000039
 	const CProjectile* s = Shot(pro);
 	if (s == nullptr || !s->weapon) return -1;

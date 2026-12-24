@@ -544,7 +544,8 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 	for (auto it = flights.begin(); it != flights.end();) {
 		const int32_t pro = it->first;
 		Flight& f = it->second;
-		if (!world.ShotPosition(pro, p)) { it = flights.erase(it); continue; }   // gone without a call-in
+		// gone without a call-in; or it has hit and stands there fading: steered on, it would fly away from its own explosion
+		if (!world.ShotPosition(pro, p) || world.ShotSpent(pro)) { it = flights.erase(it); continue; }
 		++it;
 		const Spec& w = specs[f.def];
 		if (w.high) HighStep(pro, f, step, world);
