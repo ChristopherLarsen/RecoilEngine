@@ -2,7 +2,6 @@
 
 #include "BaseNetProtocol.h"
 
-#include "Game/KT1/Core/HostLeaves/Journal.h" // KT1 hook: HostLeaves (the number of its message)
 #include "Game/Players/PlayerStatistics.h"
 #include "Sim/Misc/TeamStatistics.h"
 #include "System/Net/RawPacket.h"
@@ -673,7 +672,6 @@ CBaseNetProtocol::CBaseNetProtocol()
 	proto->AddType(NETMSG_AI_STATE_CHANGED, 4);
 	proto->AddType(NETMSG_GAME_FRAME_PROGRESS, 5);
 	proto->AddType(NETMSG_PING, 1 + (1 + 1 + 4));
-	proto->AddType(KT1::Core::HostLeaves::Type::HOSTLINE, -2); // KT1 hook: HostLeaves
 
 #ifdef SYNCDEBUG
 	proto->AddType(NETMSG_SD_CHKREQUEST, 5);

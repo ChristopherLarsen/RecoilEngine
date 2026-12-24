@@ -143,7 +143,6 @@ void UDPListener::Update(int loopSleepTime) {
 		asio::error_code err;
 
 		const size_t bytesReceived = socket->receive_from(asio::buffer(recvBuffer), udpEndPoint, msgFlags, err);
-		if (UDPConnection::letters != nullptr && UDPConnection::letters(udpEndPoint, recvBuffer.data(), bytesReceived, err)) continue; // KT1 hook: HostLeaves
 
 		const auto ci = connMap.find(udpEndPoint);
 

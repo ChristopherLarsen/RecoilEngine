@@ -29,8 +29,6 @@ public:
 	 * @param  ip local IP to bind to, or "" for any
 	 */
 	UDPListener(int port, const std::string& ip = "");
-	/// KT1 hook: HostLeaves: listens on a socket that is open already, that of a player who becomes the host
-	explicit UDPListener(std::shared_ptr<asio::ip::udp::socket> open): acceptNewConnections(true), socket(std::move(open)) { socket->non_blocking(true); }
 
 	/**
 	 * @brief close the socket and DELETE all connections

@@ -23,7 +23,6 @@
 	#include "System/Platform/Threading.h"
 #endif
 #if !defined(DEDICATED) && !defined(HEADLESS)
-	#include "Net/GameServer.h"
 	#include "Net/Protocol/NetProtocol.h"
 	#include "System/Platform/MessageBox.h"
 #endif
@@ -110,8 +109,6 @@ void ErrorMessageBox(const char* msg, const char* caption, unsigned int flags)
 		// KT1: a game in a crash dialog is dead; the others must not wait for its player until somebody closes the dialog
 		if (clientNet != nullptr)
 			clientNet->GiveUpLine();
-		if (gameServer != nullptr)
-			gameServer->KT1GiveUp(); // KT1 hook: HostLeaves
 		Platform::MsgBox(msg, caption, flags);
 	}
 	#endif

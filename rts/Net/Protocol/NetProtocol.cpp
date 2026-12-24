@@ -7,7 +7,6 @@
 #include "NetProtocol.h"
 #include "Game/ClientSetup.h"
 #include "Game/GlobalUnsynced.h"
-#include "Game/KT1/Host/HostLeaves.h" // KT1 hook: HostLeaves
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
 // #include "System/Net/LocalConnection.h"
@@ -44,7 +43,6 @@ CNetProtocol::~CNetProtocol()
 	// client
 	Send(CBaseNetProtocol::Get().SendQuit(__func__));
 	Close(true);
-	KT1::HostLeaves::Client::Stop(); // KT1 hook: HostLeaves
 
 	LOG("[NetProto::%s] %s",__func__, serverConnPtr->Statistics().c_str());
 
@@ -63,7 +61,6 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 	serverConnPtr->Unmute();
 	serverConnPtr->SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, clientVersion, clientPlatform, globalConfig.networkLossFactor));
 	serverConnPtr->Flush(true);
-	KT1::HostLeaves::Client::Start(*this, clientSetup, clientVersion, clientPlatform); // KT1 hook: HostLeaves
 
 	LOG("[NetProto::%s] connecting to IP %s on port %i using name %s", __func__, clientSetup->hostIP.c_str(), clientSetup->hostPort, userName.c_str());
 }
@@ -73,7 +70,6 @@ void CNetProtocol::InitLocalClient()
 	// KT1: in a match (GameEndOnConnectionLoss off) this replaces the connection that KeepLine's thread serves
 	lineKeeper.Stop();
 	remoteServer = false;
-	KT1::HostLeaves::Client::Stop(); // KT1 hook: HostLeaves
 
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
@@ -119,7 +115,6 @@ std::shared_ptr<const netcode::RawPacket> CNetProtocol::Peek(unsigned ahead) con
 {
 	// KT1: KeepLine's thread may add to the queue (at its end, so an index stays good between two calls)
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
-	if (KT1::HostLeaves::Client::Halted()) return {}; // KT1 hook: HostLeaves
 	return serverConnPtr->Peek(ahead);
 }
 
@@ -143,7 +138,7 @@ float CNetProtocol::GetPacketTime(int frameNum) const
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::GetData(int frameNum)
 {
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
-	std::shared_ptr<const netcode::RawPacket> ret = KT1::HostLeaves::Client::Next(*serverConnPtr); // KT1 hook: HostLeaves (was: serverConnPtr->GetData())
+	std::shared_ptr<const netcode::RawPacket> ret = serverConnPtr->GetData();
 
 	if (ret == nullptr)
 		return ret;
@@ -161,7 +156,6 @@ void CNetProtocol::Send(const netcode::RawPacket* pkt) { Send(std::shared_ptr<co
 void CNetProtocol::Send(std::shared_ptr<const netcode::RawPacket> pkt)
 {
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
-	if (!KT1::HostLeaves::Client::Sent(*pkt)) return; // KT1 hook: HostLeaves
 	serverConnPtr->SendData(pkt);
 }
 
@@ -181,7 +175,6 @@ void CNetProtocol::Update()
 {
 	lineKeeper.GameServed(spring_gettime().toMilliSecsi());
 	UpdateLine();
-	KT1::HostLeaves::Client::Served(*this); // KT1 hook: HostLeaves (not for KeepLine's thread: a game that hangs has no part in the choice of a host)
 }
 
 // PARITY:faf-re net/CNetUDPConnector.cpp:162-163 (the lines have a thread of their own), CNetUDPConnection.cpp:1094-1095, 1137-1138 (it

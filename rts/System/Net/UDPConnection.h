@@ -136,14 +136,6 @@ public:
 
 	const asio::ip::udp::endpoint& GetEndpoint() const { return addr; }
 
-	// KT1 hook: HostLeaves (Game/KT1/Host/HostLeaves.h): a new line can go on with the socket of an old one, and letters from
-	// player to player come in on it. A pointer, because this library links no KT1 code; true: the datagram was a letter
-	const std::shared_ptr<asio::ip::udp::socket>& GetSocket() const { return mySocket; }
-	void OwnSocket() { sharedSocket = false; }
-	void Mute() { muted = true; }
-	using Letters = bool (*)(const asio::ip::udp::endpoint& from, const std::uint8_t* data, std::size_t length, const asio::error_code& err);
-	static inline Letters letters = nullptr;
-
 private:
 	void InitConnection(asio::ip::udp::endpoint address,
 			std::shared_ptr<asio::ip::udp::socket> socket);
