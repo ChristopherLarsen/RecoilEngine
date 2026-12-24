@@ -13,7 +13,7 @@ layout (location = 1) in vec4 p0t;         // p0, its time (s)
 layout (location = 2) in vec4 p1t;         // p1, its time
 layout (location = 3) in vec4 shape;       // width at birth, width at the end of life, life (s), u at p0 (elmos)
 layout (location = 4) in vec4 color;
-layout (location = 5) in vec2 extra;       // x: a separate head owns the front taper of this history strip; y: the segment's own least width (reference pixels)
+layout (location = 5) in vec2 extra;       // x: length of the head drawn on from this history segment (elmos); y: the segment's own least width (reference pixels)
 uniform float simFps;
 uniform mat4 viewProj;
 uniform vec3 camPos;
@@ -24,10 +24,11 @@ uniform float minPx;                       // the pool's minimum on-screen width
 uniform float refPixel;                    // elmos per pixel of a 1080-line view at one elmo from the eye
 uniform float cap;                         // > 0: a soft front end (the newest stretch narrows and fades to the shot); 0: a square end
 uniform float simT;                        // the current sim frame's time (s): a segment laid in it is the newest
-uniform float head;                        // 1: a heads pool (each ribbon's stretch from its last point to the shot): only it gets the front cap
+uniform float head;                        // 1: a heads pool (each ribbon's stretch from its last point to the shot): its end is the tip
 out vec2 vUV;
 out vec4 vColor;
 out float vAge;
+out vec2 vTip;                             // distance to the ribbon's tip, length of the front taper (0: none), elmos
 void main() {
 	float life = max(shape.z, 0.001);
 	if (now - p1t.w >= life) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -58,16 +59,10 @@ void main() {
 	// 0.04 elmo) as a solid line at the middle band (P2 sheet); at the old full share they were 2 % bright, i.e. gone
 	vColor = vec4(color.rgb, color.a * max(0.6, w / max(wDraw, 1e-4)));
 	w = max(max(wDraw, wOne * minPx), 0.5 * extra.y * refPixel * length(camPos - p));   // a look's or a part's minimum on-screen size (VFX pilot 2026-11-25): wider, not fainter
-	// A nonempty head owns the cap. At zero span the last segment laid this step still tapers at the shot.
-	// Fit a short head's cap within its own length so it joins the history at full width and opacity.
-	bool headCap = head > 0.5 && len0 > 0.001;
-	bool historyCap = head < 0.5 && extra.x < 0.5 && p1t.w > simT - 0.5 / simFps;
-	if (cap > 0.0 && (headCap || historyCap)) {
-		float extent = headCap ? min(cap * w, len) : cap * w;
-		float k = smoothstep(0.0, max(extent, 1e-5), (1.0 - corner.x) * len);
-		w *= mix(0.3, 1.0, k);
-		vColor.a *= mix(0.15, 1.0, k);
-	}
+	// The front taper goes by the distance to the ribbon's tip and is worked out per fragment, so it is the same point whether the tip is
+	// on the head (the stretch drawn since the last step) or that head is still too short and the taper reaches back into the history.
+	bool newest = p1t.w > simT - 0.5 / simFps;
+	vTip = cap > 0.0 && (head > 0.5 || newest || extra.x > 0.0) ? vec2(extra.x + (1.0 - corner.x) * len, max(cap * w, 1e-5)) : vec2(1.0, 0.0);
 	if (cap > 0.0 && spd > 0.0) {              // the back end likewise: narrow and faint over cap x w before the ribbon's life ends
 		float k = smoothstep(0.0, max(cap * w, 1e-5), (life - (now - t)) * spd);
 		w *= mix(0.3, 1.0, k);
@@ -85,14 +80,18 @@ uniform float fade;                        // the pool's fade over life
 in vec2 vUV;
 in vec4 vColor;
 in float vAge;
+in vec2 vTip;
+float Tip() { return vTip.y > 0.0 ? smoothstep(0.0, vTip.y, vTip.x) : 1.0; }     // 0 at the shot, 1 where the strip is whole
 out vec4 frag;
 void main() {
-	vec2 coord = vec2(fract(vUV.x), vUV.y);
+	float tip = Tip(), across = (vUV.y - 0.5) / mix(0.3, 1.0, tip) + 0.5;
+	if (across < 0.0 || across > 1.0) discard;
+	vec2 coord = vec2(fract(vUV.x), across);
 	vec4 ink = textureLod(tex, strip == 0 ? coord : coord.yx, 0.0);
 	// Additive artwork has opaque black margins. Use its intensity, never the rectangle's alpha.
 	float s = strip == 2 ? max(ink.r, max(ink.g, ink.b)) : ink.a;
-	if (strip != 0) s *= 1.0 - smoothstep(0.55, 1.0, abs(vUV.y * 2.0 - 1.0));
-	float a = s * vColor.a * pow(max(1.0 - vAge, 0.0), fade);
+	if (strip != 0) s *= 1.0 - smoothstep(0.55, 1.0, abs(across * 2.0 - 1.0));
+	float a = s * vColor.a * mix(0.15, 1.0, tip) * pow(max(1.0 - vAge, 0.0), fade);
 	if (a < 0.003) discard;
 	vec3 c = mix(vColor.rgb, vec3(1.0, 0.97, 0.9), s * s * (1.0 - vAge) * (strip == 0 ? 0.6 : 0.18));   // white-hot along the centre line, near the shot
 	frag = vec4(c * a, a);
@@ -104,10 +103,14 @@ uniform sampler2D tex;
 in vec2 vUV;
 in vec4 vColor;
 in float vAge;
+in vec2 vTip;
+float Tip() { return vTip.y > 0.0 ? smoothstep(0.0, vTip.y, vTip.x) : 1.0; }     // 0 at the shot, 1 where the strip is whole
 out vec4 frag;
 void main() {
-	float s = textureLod(tex, vec2(fract(vUV.x - vAge * 0.15), vUV.y), 0.0).a;    // the noise drifts a little as the smoke ages
-	float a = s * vColor.a * pow(1.0 - vAge, 1.2) * min(vAge * 12.0 + 0.15, 1.0);  // thin at the motor, then full, then gone
+	float tip = Tip(), across = (vUV.y - 0.5) / mix(0.3, 1.0, tip) + 0.5;
+	if (across < 0.0 || across > 1.0) discard;
+	float s = textureLod(tex, vec2(fract(vUV.x - vAge * 0.15), across), 0.0).a;    // the noise drifts a little as the smoke ages
+	float a = s * vColor.a * mix(0.15, 1.0, tip) * pow(1.0 - vAge, 1.2) * min(vAge * 12.0 + 0.15, 1.0);  // thin at the motor, then full, then gone
 	if (a < 0.004) discard;
 	frag = vec4(vColor.rgb * (0.8 + 0.35 * s) * (1.0 - 0.2 * vAge), a);
 }

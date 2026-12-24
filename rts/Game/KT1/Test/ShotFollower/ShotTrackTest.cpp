@@ -105,17 +105,17 @@ KT1_CASE("SHOTT-SHAPES", "a full ribbon pool drops the new segment, an ended one
 	KT1_CHECK_EQ(pool.next, 2);
 	KT1_CHECK(pool.slots[0].p0t[0] == 3.0f && pool.slots[1].p0t[0] == 4.0f && pool.slots[2].p0t[0] == 2.0f);
 	KT1_CHECK(Near(pool.lastEnd, 3.0f) && pool.dirtyLo == 0 && pool.dirtyHi == 3);
-	SetRibbonContinued(pool, 1, true);    // this write was overwritten, its successor retains its cap
-	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
-	SetRibbonContinued(pool, 4, true);
-	KT1_CHECK_EQ(pool.slots[0].continued, 1.0f);
+	SetRibbonAhead(pool, 1, 3.0f);    // this write was overwritten, its successor retains its cap
+	KT1_CHECK_EQ(pool.slots[0].ahead, 0.0f);
+	SetRibbonAhead(pool, 4, 3.0f);
+	KT1_CHECK_EQ(pool.slots[0].ahead, 3.0f);
 	ClearRibbons(pool);
 	KT1_CHECK(pool.used == 0 && pool.next == 0 && pool.lastEnd == 0.0f);
 	const RibbonWrite afterClear = AddSegment(pool, {{0, 0, 0}, 2.0f}, {{1, 0, 0}, 3.0f}, {}, 0.0f);
-	SetRibbonContinued(pool, 4, true);
-	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
-	SetRibbonContinued(pool, afterClear, true);
-	KT1_CHECK_EQ(pool.slots[0].continued, 1.0f);
+	SetRibbonAhead(pool, 4, 3.0f);
+	KT1_CHECK_EQ(pool.slots[0].ahead, 0.0f);
+	SetRibbonAhead(pool, afterClear, 3.0f);
+	KT1_CHECK_EQ(pool.slots[0].ahead, 3.0f);
 	InstanceList<BodyInstance> bodies;
 	InitBodies(bodies, 1);
 	KT1_CHECK(AddBody(bodies, {}));
@@ -313,10 +313,10 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history
 				KT1_CHECK(head.p1t[0] == start.x + displacement.x * offset
 					&& head.p1t[1] == start.y + displacement.y * offset && head.p1t[2] == start.z + displacement.z * offset);
 				KT1_CHECK(head.p1t[3] == rig.HeadTime(offset) && head.shape[3] == laidLength);
-				KT1_CHECK_EQ(history.continued, offset > 0.0f ? 1.0f : 0.0f);
+				KT1_CHECK(Near(history.ahead, std::hypot(displacement.x, displacement.y, displacement.z) * offset));   // how far its end is behind the tip
 				KT1_CHECK_EQ(head.shape[0], history.shape[0]);  // changing waver cannot produce a width step at the join
 			}
-			KT1_CHECK_EQ(pool->core.slots[first - 1].continued, 0.0f);
+			KT1_CHECK_EQ(pool->core.slots[first - 1].ahead, 0.0f);
 		}
 		KT1_CHECK(smoke->core.used == smokeSegments && hot->core.used == hotSegments);
 		KT1_CHECK(rig.state.stats.segments == segments && rig.state.puffs[0].added == puffs);
@@ -357,7 +357,7 @@ KT1_RATE_CASE("SHOTT-WAKE-HEAD-FULL", "a wake head the full head pool drops leav
 	int joined = 0;
 	for (int i = 0; i < pool->core.used; ++i) {
 		const auto& s = pool->core.slots[i];
-		if (s.continued == 0.0f) continue;
+		if (s.ahead == 0.0f) continue;
 		++joined;
 		KT1_CHECK(s.p1t[0] == head.p0t[0] && s.p1t[1] == head.p0t[1] && s.p1t[3] == head.p0t[3]);
 	}
@@ -375,9 +375,9 @@ KT1_RATE_CASE("SHOTT-HEAD-RING", "with room for one head the first keeps it and 
 	const int newest = smoke->core.used - 1;
 	rig.Heads(0.5f);
 	KT1_CHECK(smoke->head.used == 1 && smoke->head.slots[0].p0t[2] == 0.0f);   // PARITY: faf-re particles/ParticleRenderBuckets.cpp:1128-1171: the living stay, the new is dropped
-	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 1.0f);
+	KT1_CHECK(smoke->core.slots[newest].ahead == 0.0f && smoke->core.slots[newest - 1].ahead > 0.0f);
 	rig.Heads();
-	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 0.0f);
+	KT1_CHECK(smoke->core.slots[newest].ahead == 0.0f && smoke->core.slots[newest - 1].ahead == 0.0f);
 }
 
 KT1_RATE_CASE("SHOTT-OWN-CUTOFFS", "a layered look has no bands: each part is drawn up to its own cut-off and no further, in the overview too") {
@@ -904,7 +904,7 @@ KT1_RATE_CASE("SHOTT-REMNANT-BEAM", "a remnant's strike is one strip in each of 
 		KT1_CHECK(strip.p0t[0] == 10.0f && strip.p0t[1] == 20.0f && strip.p1t[0] == 110.0f && strip.p1t[2] == 60.0f);
 		KT1_CHECK(Near(strip.p0t[3], rig.In().simNow) && strip.p0t[3] == strip.p1t[3]);
 		KT1_CHECK(strip.shape[0] > 0.0f && strip.shape[2] == 0.2f);
-		KT1_CHECK_EQ(strip.continued, 1.0f);
+		KT1_CHECK(strip.ahead > 1000.0f);   // whole to what it struck
 	}
 	KT1_CHECK(rig.Ribbons("fx8_lightning")->core.slots[0].shape[0] > rig.Ribbons("fx8_lightning2")->core.slots[0].shape[0]);
 	rig.step = 45;

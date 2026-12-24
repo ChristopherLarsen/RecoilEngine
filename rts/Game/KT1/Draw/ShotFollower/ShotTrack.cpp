@@ -554,7 +554,7 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 // Each draw starts the transient head pools again. The last laid point and all emission state stay at the sampled step.
 void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float stepFraction, float now) {
 	for (NamedRibbons& n : s.ribbons) {
-		for (int i = 0; i < n.head.used; ++i) KT1::FxDraw::SetRibbonContinued(n.core, n.continuations[i], false);
+		for (int i = 0; i < n.head.used; ++i) KT1::FxDraw::SetRibbonAhead(n.core, n.continuations[i], 0.0f);
 		KT1::FxDraw::ClearRibbons(n.head);
 	}
 	const ShotTracks& t = s.tracks;
@@ -573,7 +573,11 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 	}
 	// If the head ring wrapped, only the still-drawn heads can take ownership of a history cap.
 	for (NamedRibbons& n : s.ribbons)
-		for (int i = 0; i < n.head.used; ++i) KT1::FxDraw::SetRibbonContinued(n.core, n.continuations[i], true);
+		for (int i = 0; i < n.head.used; ++i) {
+			const KT1::FxDraw::RibbonSegment& h = n.head.slots[i];
+			KT1::FxDraw::SetRibbonAhead(n.core, n.continuations[i],
+				Parts::Length({h.p1t[0] - h.p0t[0], h.p1t[1] - h.p0t[1], h.p1t[2] - h.p0t[2]}));
+		}
 }
 
 void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFraction) {

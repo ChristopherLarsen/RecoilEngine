@@ -56,14 +56,13 @@ RibbonWrite AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPo
 	return ++pool.writes;
 }
 
-void SetRibbonContinued(RibbonPool& pool, RibbonWrite write, bool continued) {
+void SetRibbonAhead(RibbonPool& pool, RibbonWrite write, float ahead) {
 	if (write == 0 || write > pool.writes || pool.writes - write >= static_cast<RibbonWrite>(pool.used)) return;
 	const size_t capacity = pool.slots.size();
 	const size_t age = static_cast<size_t>(pool.writes - write);
 	const int32_t slot = static_cast<int32_t>((static_cast<size_t>(pool.next) + capacity - 1 - age) % capacity);
-	const float flag = continued ? 1.0f : 0.0f;
-	if (pool.slots[slot].continued == flag) return;
-	pool.slots[slot].continued = flag;
+	if (pool.slots[slot].ahead == ahead) return;
+	pool.slots[slot].ahead = ahead;
 	MarkRibbonDirty(pool, slot);
 }
 
