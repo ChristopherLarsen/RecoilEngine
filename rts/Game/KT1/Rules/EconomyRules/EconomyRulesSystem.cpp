@@ -43,7 +43,7 @@ void ChargedReloads(CUnit& u, float share) {
 	if (share > 1) return;
 	for (CWeapon* w : u.weapons)
 		if (const int frames = Rules::UnitScript::ChargedReloadOf(*w->weaponDef, share); frames > 0)
-			w->reloadTime = Core::UnitScript::ReloadBase(frames, u.reloadSpeed);   // KT1 lint: allow direct-write the adjacency reload bonus
+			w->reloadTime = Core::UnitScript::ReloadBase(frames, u.reloadSpeed, GAME_SPEED);   // KT1 lint: allow direct-write the adjacency reload bonus
 }
 
 // the queued moves' targets among the unit's first orders, as Spring.GetUnitCommands gives them (a factory: the orders

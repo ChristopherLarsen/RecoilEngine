@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Projectiles/BeamLength.h" // KT1 hook: collision-beam length (07-007)
 #include "Game/KT1/Core/Targeting/Blacklist.h" // KT1 hook: how a shot counts as a miss
 #include "Game/KT1/Core/Targeting/RangeGate.h"
+#include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: SIM-10HZ, LiveReload
 #include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: beams stop at shields (08-058)
 #include "Game/TraceRay.h"
 #include "Lua/SupComTargeting.h" // KT1 port 07-004: retarget_on_miss beam landing (ShotLanded)
@@ -221,7 +222,7 @@ void CBeamLaser::UpdateSweep()
 	// FIXME:
 	//   reloadStatus is normally only set in UpdateFire and only if CanFire
 	//   (which is not true during sweeping, the integration should be better)
-	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	reloadStatus = gs->frameNum + KT1::Core::UnitScript::LiveReload(reloadTime, owner->reloadSpeed, GAME_SPEED);
 }
 
 void CBeamLaser::KT1StunnedUpdate()

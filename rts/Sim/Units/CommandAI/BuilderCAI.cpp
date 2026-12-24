@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000202 what a pause lets go on
 #include "Game/KT1/Core/Common/Reach.h"       // KT1 hook: how far a builder works (BLD-005 R5)
 #include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: SIM-10HZ, LiveReload
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Input/Cursor.h"    // KT1 hook: right-click capture (DS-000109)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
@@ -2092,7 +2093,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	}
 	bool kt1LegFought = false;
 	for (const CWeapon* w: owner->weapons) {
-		if (w->reloadStatus - int(w->reloadTime / owner->reloadSpeed) >= kt1LegStart)
+		if (w->reloadStatus - KT1::Core::UnitScript::LiveReload(w->reloadTime, owner->reloadSpeed, GAME_SPEED) >= kt1LegStart)
 			kt1LegFought = true;
 	}
 	if (kt1Patrol && c.GetNumParams() < 6 && !kt1LegFought && !owner->HaveTarget()) {

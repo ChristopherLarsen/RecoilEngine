@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Core/Projectiles/WaterGun.h" // MO7b
+#include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: SIM-10HZ, LiveReload
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/Commander/CommanderApi.h" // KT1 hook: CMD-005
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
@@ -648,7 +649,7 @@ void CWeapon::UpdateFire()
 		CTeam* ownerTeam = teamHandler.Team(owner->team);
 		if (!owner->UseResources(shotCost)) {
 			// not enough resource, update pull (needs factor cause called each ::Update() and not at reloadtime!)
-			const int minPeriod = std::max(1, int(reloadTime / owner->reloadSpeed));
+			const int minPeriod = std::max(1, KT1::Core::UnitScript::LiveReload(reloadTime, owner->reloadSpeed, GAME_SPEED));
 			const float averageFactor = 1.0f / minPeriod;
 			ownerTeam->resPull += shotCost * averageFactor;
 			return;
@@ -661,7 +662,7 @@ void CWeapon::UpdateFire()
 		eventHandler.StockpileChanged(owner, this, oldCount);
 	}
 
-	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	reloadStatus = gs->frameNum + KT1::Core::UnitScript::LiveReload(reloadTime, owner->reloadSpeed, GAME_SPEED);
 	if (kt1SharedClock) {   // KT1 hook: V19 (Core/Projectiles/FiringSpread.h)
 		KT1::Core::Projectiles::ShareClock(owner->weapons, reloadStatus);
 		if (kt1Mode == 1)

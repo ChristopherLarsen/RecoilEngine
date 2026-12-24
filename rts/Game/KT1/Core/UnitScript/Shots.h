@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::UnitScript {
@@ -84,31 +85,52 @@ inline float DeployStep(float deploy, bool want, float dt, float unpackS) {
 	return want ? std::min(1.0f, deploy + dt / unpackS) : std::max(0.0f, deploy - dt / unpackS);
 }
 
-inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds half up, as the Lua
+// PARITY: the original's fire clock, 10 / RateOfFire steps, goes to the nearest step, a half to the even one: 12.5 is 12, 2.5 is 2
+// (lua/ui/game/unitviewDetail.lua:625, engine/Core.lua:268-274; CMB-001 v4 R1)
+inline int NearestEven(float steps) {
+	constexpr float HALF = 0.5f, SLACK = 1e-4f;   // DESIGN: a half within float rounding
+	const float whole = std::floor(steps), part = steps - whole;
+	const int down = static_cast<int>(whole);
+	const bool up = std::abs(part - HALF) < SLACK ? down % 2 != 0 : part > HALF;
+	return down + (up ? 1 : 0);
+}
 
-// Use the same nearest-frame rounding for the simulated timer and the
-// script clock. Legacy definitions without a period keep engine truncation.
+// a time in whole frames. At 30 frames a second a half goes up, as the Lua had it; else as the fire clock (SIM-10HZ C1)
+inline int Frames(float seconds, int fps) {
+	if (fps != PerStep::SET_AT) return NearestEven(seconds * fps);
+	return static_cast<int>(std::floor(seconds * fps + 0.5f));   // DESIGN: half up
+}
+
 // A repack timeout of 0 still holds the weapon open through the tick it aimed in, or it would never deploy.
 // The engine aims again only every reaimFrames while it holds a target, so a shorter timeout holds over that gap too:
 // PARITY: the original's WeaponRepackTimeout runs from the loss of the target, not from the last aim.
 inline int RepackFrames(float repackS, float dt, int fps, int reaimFrames = 0) { return std::max(Frames(repackS, fps), reaimFrames + Frames(dt, fps) + 1); }
 
-inline int PeriodFrames(float ticks, bool scripted) {
+// A weapon's period in whole frames, for the simulated timer and the script clock alike. At 30 frames a second as it always was:
+// a half goes up, and a definition without a period keeps the engine's cut (SIM-10HZ C1)
+inline int PeriodFrames(float ticks, bool scripted, int fps) {
+	if (fps != PerStep::SET_AT) return std::max(1, NearestEven(ticks));
 	return std::max(1, static_cast<int>(ticks + (scripted ? 0.5f : 0.0f)));
 }
 
-// The live deadline uses the unit's reload speed and drops fractional frames.
+// the frames from a shot to the next at the unit's reload speed (CWeapon::UpdateFire). At 30 a fraction is cut
+inline int LiveReload(int baseFrames, float speed, int fps) {
+	const float frames = baseFrames / speed;
+	return fps != PerStep::SET_AT ? std::max(1, NearestEven(frames)) : static_cast<int>(frames);
+}
+
+// The live deadline uses the unit's reload speed.
 // Base time alone makes an accelerated clock start partway through its bar.
-inline bool ReloadProgress(int remaining, int baseFrames, float speed, float& done) {
+inline bool ReloadProgress(int remaining, int baseFrames, float speed, float& done, int fps) {
 	if (remaining <= 0 || baseFrames <= 0 || !(speed > 0.0f)) return false;
-	const float duration = std::max(1.0f, std::floor(static_cast<float>(baseFrames) / speed));
+	const float duration = std::max(1.0f, static_cast<float>(LiveReload(baseFrames, speed, fps)));
 	done = std::clamp(1.0f - static_cast<float>(remaining) / duration, 0.0f, 1.0f);
 	return true;
 }
 
 // a time of the weapon's in frames, as its reload runs (CWeapon::UpdateFire)
 inline int ClockFrames(float seconds, int fps, float speed) {
-	return std::max(1, static_cast<int>(PeriodFrames(seconds * fps, true) / (speed > 0 ? speed : 1.0f)));
+	return std::max(1, LiveReload(PeriodFrames(seconds * fps, true, fps), speed > 0 ? speed : 1.0f, fps));
 }
 
 // m3_unit.lua Block after the hold fire and minimum range tests; true: no shot
@@ -197,10 +219,10 @@ inline int ChargedReload(float periodS, float chargeS, float share, int fps) {
 	return std::max(1, Frames(cycle / STEPS, fps) - Frames(chargeS, fps));
 }
 
-// The whole base that the engine's int(base / speed) turns into just these frames; speed is 1 or more, so there is one
-inline int ReloadBase(int frames, float speed) {
+// The whole base that LiveReload turns into just these frames; speed is 1 or more, so there is one
+inline int ReloadBase(int frames, float speed, int fps) {
 	int base = frames;
-	while (static_cast<int>(base / speed) < frames) ++base;
+	while (LiveReload(base, speed, fps) < frames) ++base;
 	return base;
 }
 
