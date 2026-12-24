@@ -1154,13 +1154,13 @@ void Serpentine(Spec& m, float mu, float rate, bool spread) {
 }
 struct Trip { float top = 0, topAt = 0; int32_t boost = 0, hit = 0; float miss = 1e9f; };
 // flies one to a point `far` map units away on level ground
-Trip FlyScript(ProjectileState& s, Field& w, float far, int32_t steps = 1200) {
+Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL) {
 	const float rad = 3.14159265f / 180, speed = s.specs[MISSILE].speed;
 	w.groundHeight = 0;
-	w.shots[10] = {{0, 0, 0}, {speed * std::cos(FROM_LEVEL * rad), speed * std::sin(FROM_LEVEL * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
+	w.shots[10] = {{0, 0, 0}, {speed * std::cos(level * rad), speed * std::sin(level * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
 	s.Created(10, 1, MISSILE, 0, w);
 	Trip t;
-	for (int32_t f = 1; f <= steps && t.hit == 0; ++f) {
+	for (int32_t f = 1; f <= 1200 && t.hit == 0; ++f) {
 		s.GameFrame(f, w);
 		S& shot = w.shots[10];
 		shot.pos = {shot.pos.x + shot.vel.x, shot.pos.y + shot.vel.y, shot.pos.z + shot.vel.z};
@@ -1174,17 +1174,17 @@ Trip FlyScript(ProjectileState& s, Field& w, float far, int32_t steps = 1200) {
 } // namespace
 
 KT1_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch, boost, glide and end: the same height and time as the launcher's path worked out in ticks (MissilePath.cpp)") {
-	for (const float far : {90.0f, 150.0f, 200.0f}) {
+	for (const auto& [far, level] : {std::pair{90.0f, FROM_LEVEL}, {150.0f, FROM_LEVEL}, {200.0f, FROM_LEVEL}, {150.0f, 85.0f}, {150.0f, 75.0f}}) {   // the last two: a longer turn in the climb
 		ProjectileState s = Make();
 		Serpentine(s.specs[MISSILE], 8, 30, false);
 		Field w;
-		const Trip t = FlyScript(s, w, far);
+		const Trip t = FlyScript(s, w, far, level);
 		namespace SL = KT1::Core::Silo;
 		SL::Missile m;
 		SL::Def d;
 		m.kind = 0;
 		m.x = far * 8;
-		d.flight.accel = 2; d.flight.top = 30; d.flight.start = 15; d.flight.angle = FROM_LEVEL;
+		d.flight.accel = 2; d.flight.top = 30; d.flight.start = 15; d.flight.angle = level;
 		d.flight.launchTicks = 26; d.flight.launchTurn = 6; d.flight.heightFactor = 5; d.flight.minHeight = 10; d.flight.boostAngle = 45;
 		const SL::Trig trig{[](float a) { return std::sin(a); }, [](float a) { return std::cos(a); }, [](float a, float b) { return std::atan2(a, b); }};
 		KT1_CHECK(SL::Route(m, d, trig, 30, 8));
