@@ -168,6 +168,16 @@ inline void KeepRiderOrders(State& state, UnitId unit, UnitId transport, std::ve
 	if (!orders.empty()) state.riderOrders.push_back({unit, transport, false, std::move(orders)});
 }
 
+// ordered with Shift once its transport collects it: behind what is kept already. The unit's queue is the pickup's by then, and each unit
+// that joins the load has its walk given anew (L21980: a rider's own move was gone after one step)
+inline void AddRiderOrder(State& state, UnitId unit, UnitId transport, LaterOrder order) {
+	const auto it = std::find_if(state.riderOrders.begin(), state.riderOrders.end(), [&](const RiderOrders& r) { return r.unit == unit && r.transport == transport && !r.down; });
+	if (it != state.riderOrders.end()) { it->orders.push_back(std::move(order)); return; }
+	std::vector<LaterOrder> first;
+	first.push_back(std::move(order));
+	KeepRiderOrders(state, unit, transport, std::move(first));
+}
+
 // set down by its transport: due, with what was queued for it since behind the kept orders
 inline void RiderSetDown(State& state, UnitId unit, UnitId transport, std::vector<LaterOrder> since) {
 	const auto it = std::find_if(state.riderOrders.begin(), state.riderOrders.end(), [&](const RiderOrders& r) { return r.unit == unit && r.transport == transport; });

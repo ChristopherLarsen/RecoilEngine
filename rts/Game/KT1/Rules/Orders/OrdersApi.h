@@ -112,6 +112,8 @@ bool FerryBeside(const SimContext& context, int transport);
 // (`queued`): held behind the ferry order, the route kept; true (the load does not run). Replacing the queue: the route ends.
 // joined: the units the same command has sent aboard before it
 bool FerryLoadHeld(const SimContext& context, int transport, int unit, bool queued, std::span<const int> joined);
+// MO11: an order with Shift to `unit`, a rider `transport` collects for its ferry route: kept, and given once it is down. false: no such rider
+bool KeepForRide(const SimContext& context, int transport, int unit, int command, int options, const std::vector<float>& params);
 // `unit`'s load order onto `transport` waits behind that one's ferry order
 bool FerryHolds(const SimContext& context, int transport, int unit);
 

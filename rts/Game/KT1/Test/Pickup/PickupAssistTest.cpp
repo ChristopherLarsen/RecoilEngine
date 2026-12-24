@@ -392,6 +392,19 @@ KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and 
 	KT1_CHECK(s.riderOrders.empty());
 }
 
+KT1_CASE("FERRY-RIDER-ADDED", "MO11: an order with Shift to a rider that is being collected waits behind what is kept for it") {
+	Orders::State s;
+	Orders::AddRiderOrder(s, 3, 9, {10, 32, {1, 0, 2}});     // sent straight aboard: nothing was kept
+	Orders::KeepRiderOrders(s, 4, 9, {{10, 32, {3, 0, 4}}});
+	Orders::AddRiderOrder(s, 4, 9, {15, 32, {5, 0, 6}});
+	KT1_CHECK_EQ(s.riderOrders.size(), 2u);
+	Orders::RiderSetDown(s, 3, 9, {});
+	Orders::RiderSetDown(s, 4, 9, {});
+	const auto due = Orders::TakeRiderOrders(s, [](int, int) { return false; }, [](int) { return false; });
+	KT1_CHECK(due.size() == 2 && due[0].orders.size() == 1 && due[1].orders.size() == 2);
+	KT1_CHECK(due[0].orders[0].command == 10 && due[1].orders[0].command == 10 && due[1].orders[1].command == 15);
+}
+
 KT1_CASE("QFIELD-LOOSE-PACE", "Q-FIELD (FRM-001 R5): a group travels at one common pace, capped, and forms at the goal") {
 	using namespace KT1::Core::Formations;
 	SpeedValues v;   // SF-FRM-8 values, as FRM-CORE cases K to O

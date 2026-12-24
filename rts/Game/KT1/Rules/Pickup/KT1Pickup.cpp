@@ -931,6 +931,8 @@ bool Pickup::WaitForFerry(int32_t unit, int32_t factory, const std::vector<Core:
 bool Pickup::HoldAdded(int32_t unit, const Command& c, const std::vector<float>& params) {
 	const int32_t cmd = c.GetID();
 	if (giving || c.IsInternalOrder() || (c.GetOpts() & SHIFT_KEY) == 0 || Keeps(cmd) || cmd == CMD_STOP || cmd == CMD_REMOVE || cmd == CMD_INSERT) return false;
+	if (const auto t = state.jobOf.find(unit); t != state.jobOf.end() && cmd != CMD_LOAD_ONTO && !exitOrders
+	    && Orders::KeepForRide(Doors::Now(), t->second, unit, cmd, c.GetOpts(), params)) return true;
 	return PK::AddBehindWait(state.ferryRiders, unit, exitOrders, {cmd, c.GetOpts(), params});
 }
 
