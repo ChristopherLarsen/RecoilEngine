@@ -942,11 +942,9 @@ void CUnitScript::Explode(int piece, int flags)
 	if (unit->pos.y - CGround::GetApproximateHeight(unit->pos.x, unit->pos.z) > 15)
 		explSpeed.y = (0.5f - gsRNG.NextFloat()) * 6.0f;
 
-	constexpr float way = KT1::Fx::Speed(1.0f);   // KT1: the launch speeds here are ways a frame of 1/30 s
-	explSpeed = KT1::Fx::Speed(explSpeed);
-	if (baseSpeed.SqLength() > 9.0f * way * way) {
+	if (baseSpeed.SqLength() > 9.0f) {
 		const float l  = baseSpeed.Length();
-		const float l2 = way * (3.0f + math::sqrt(l / way - 3.0f));
+		const float l2 = 3.0f + math::sqrt(l - 3.0f);
 		baseSpeed *= (l2 / l);
 	}
 
