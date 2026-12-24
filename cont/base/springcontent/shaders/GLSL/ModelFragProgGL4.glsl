@@ -66,6 +66,7 @@ flat in float kt1Wreck; // KT1 hook: wreck look (ModelVertProgGL4.glsl): 0 not a
 in vec4 kt1ModelPlace; // KT1 hook: wreck look
 flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
 in vec2 kt1Build;
+flat in float kt1InWorld; // KT1 hook: underwater tint (ModelVertProgGL4.glsl)
 uniform vec4 nanoColor = vec4(0.0);
 
 bool AlphaDiscard(float a) {
@@ -103,6 +104,18 @@ uniform float kt1ArtEnv = 1.0;
 uniform int kt1ArtShading = 0;
 
 #if (DEFERRED_MODE == 0)
+// KT1 hook: underwater tint (UnderwaterTint.h): PARITY depth darkening and the water's colour, before the fog
+uniform vec4 kt1WaterBase = vec4(0.0); // the map's water baseColor; w: 1 over the abyss depth, 0 without water
+uniform vec4 kt1WaterDeep = vec4(0.0); // its minColor; w: UnderwaterTint::FLOOR_SHADE
+vec3 kt1Underwater(vec3 lit, vec3 emitted) {
+	float s = clamp(-worldPos.y * kt1WaterBase.w, 0.0, 1.0) * kt1InWorld;
+	if (s <= 0.0) return lit + emitted;
+	float down = exp(-2.0 * s), up = exp(-s / max(normalize(worldCameraDir).y, 0.0001));
+	float lost = 1.0 - down * up;
+	vec3 water = mix(kt1WaterBase.rgb, kt1WaterDeep.rgb, lost) * kt1WaterDeep.w;
+	return mix((lit * down + emitted) * up, water, lost);
+}
+
 // cotangent frame from screen derivatives (S3O has no tangents); built on (u, 1 - v) as the bake's tangent space
 vec3 kt1PerturbNormal(vec3 N, vec3 p, vec2 uv, vec3 t) {
 	vec3 dp1 = dFdx(p);
@@ -161,7 +174,7 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	color = mix(color, env * specTint * 2.0 + color * 0.3, clamp(reflectAmount, 0.0, 1.0) * kt1ArtEnv);
 
 	// KT1 hook: unit-emissive-add (UnitEmissive.h): PARITY emissive light is added, not mixed over the lit colour
-	color += albedo * kt1ArtEmissive * clamp(emissive, 0.0, 1.0);
+	color = kt1Underwater(color, albedo * kt1ArtEmissive * clamp(emissive, 0.0, 1.0)); // KT1 hook: underwater tint
 
 	return mix(fogColor.rgb, color, fogFactor);
 }
@@ -325,9 +338,13 @@ void main(void)
 
 		light = mix(sunAmbientModel.rgb, light, shadowMult);
 		light = mix(light, reflColor, texColor2.g); // reflection
-		light += texColor2.rrr; // self-illum
 
-		finalColor = finalColor * light + specular;
+		#if (DEFERRED_MODE == 0)
+			finalColor = kt1Underwater(finalColor * light + specular, finalColor * texColor2.r); // KT1 hook: underwater tint; self-illum apart
+		#else
+			light += texColor2.rrr; // self-illum
+			finalColor = finalColor * light + specular;
+		#endif
 	}
 
 	#if (DEFERRED_MODE == 1)

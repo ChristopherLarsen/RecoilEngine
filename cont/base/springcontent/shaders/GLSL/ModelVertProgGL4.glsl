@@ -128,6 +128,7 @@ flat out vec3 kt1Tint;
 flat out float kt1Wreck; // KT1 hook: wreck look: userDefined[15] > 1.5 marks a unit wreck, 2 + faction; here 1 + faction, 0 not a wreck
 out vec4 kt1ModelPlace; // KT1 hook: wreck look: xyz place in model space, w: y of the model-space normal
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
+flat out float kt1InWorld; // KT1 hook: underwater tint: 0 for previews and build icons, which stand nowhere
 out vec2 kt1Build; // remaining fraction, height above the foundation in model space
 // KT1 hook: D06b uses worldNormal, worldCameraDir and shadowVertexPos from the shared model pass.
 
@@ -380,6 +381,7 @@ void main(void)
 	kt1Wreck = tint.w > 1.5 ? tint.w - 1.0 : 0.0;
 	vec4 layer = staticModel ? vec4(0.0) : kt1Uni[instData.y].v[6];
 	kt1Dissolve = layer.x;
+	kt1InWorld = staticModel ? 0.0 : 1.0;
 	kt1Build = vec2(layer.y, (modelPos.y - layer.z) * layer.w);
 	uint paletteIndex = instData.z & 0x07FFu; // mask 11 bits: 0..254 = team, 256..2047 = custom
 	teamCol = teamColor[paletteIndex];
