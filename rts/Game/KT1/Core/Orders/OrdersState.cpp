@@ -104,6 +104,7 @@ void InitLists(State& s, int32_t maxUnits) {
 	s.failures.clear();
 	s.riderOrders.clear();
 	s.ferrySpots.clear();
+	s.ferryMoves.clear();
 }
 
 } // namespace
@@ -145,6 +146,8 @@ void State::Forget(UnitId unit) {
 	structures.Remove(unit);
 	std::erase_if(riderOrders, [unit](const RiderOrders& r) { return r.unit == unit; });
 	std::erase_if(ferrySpots, [unit](const FerrySpot& k) { return k.unit == unit || k.marker == unit; });
+	std::erase_if(ferryMoves, [unit](const FerryMove& k) { return k.marker == unit; });
+	for (FerryMove& k : ferryMoves) std::erase_if(k.legs, [unit](const FerryLeg& l) { return l.transport == unit; });
 	units.RemoveUnit(unit);
 }
 

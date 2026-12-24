@@ -840,7 +840,10 @@ private:
 		const auto on = [](float x, float z) { return I::Point{x, CGround::GetHeightReal(x, z, false), z}; };
 		const auto at = HudSites::Place(L, u);
 		if (!at) return {};
-		std::vector<I::Point> out{ToPoint(*at)};
+		// PARITY:faf-re CWldSession.cpp:6002-6070: the node is the beacon's order, which moves at the release; the beacon follows later
+		const auto bx = U::Rule(u, "ferry_bx"), bz = U::Rule(u, "ferry_bz");
+		std::vector<I::Point> out{bx && bz ? on(*bx, *bz) : ToPoint(*at)};
+		if (U::Rule(u, "ferry_single").value_or(0.0f) > 0.0f) return out;   // the beacon alone
 		for (int i = 1; i <= static_cast<int>(*n); ++i) {
 			const std::string key = "ferry_" + std::to_string(i);
 			out.push_back(on(U::Rule(u, (key + "_x").c_str()).value_or(0.0f), U::Rule(u, (key + "_z").c_str()).value_or(0.0f)));

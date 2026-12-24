@@ -203,6 +203,7 @@ struct FerryRoute {                  // ferries[t]
 	int32_t loaded = 0;              // cargo count at the last look
 	Step lastLoad = NO_STEP;         // when the cargo count last rose
 	bool helper = false;             // it joined another's route by a guard: the route ends with that one (MO11)
+	bool single = false;             // MO11: the beacon's order is the only one left; ex, ey, ez is its place, and it sets down there
 };
 
 // MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268): what a ferry's rider was ordered to do behind its boarding. Boarding and
@@ -224,6 +225,17 @@ struct FerrySpot {
 	UnitId unit = NO_UNIT;
 	UnitId marker = NO_UNIT;
 	float x = 0, y = 0, z = 0;
+};
+
+// MO11: a dragged beacon. Its order is at the new place at once; the beacon goes there when a transport is between two legs
+struct FerryLeg {
+	UnitId transport = NO_UNIT;
+	int32_t leg = 0;                 // what it was doing at the drag (FerryEdit.h FerryLegOf)
+};
+struct FerryMove {
+	UnitId marker = NO_UNIT;
+	float x = 0, y = 0, z = 0;
+	std::vector<FerryLeg> legs;      // the transports on the route at the drag
 };
 
 struct Failure {                     // GG.Ord.failures (test instruments)
@@ -354,6 +366,7 @@ public:
 	std::vector<Failure> failures;   // dev instrument, never compared
 	std::vector<RiderOrders> riderOrders;   // ferry riders with orders behind their boarding, in the order they were sent aboard
 	std::vector<FerrySpot> ferrySpots;      // riders that wait where their beacon was, in the order the drags left them there
+	std::vector<FerryMove> ferryMoves;      // beacons dragged and not yet moved, in the order of the drags
 };
 
 // PARITY: what an upgraded structure takes from the one it replaces; nullopt: the old unit is not tracked

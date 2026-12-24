@@ -5,7 +5,9 @@
 // command graph, the beacon too. The order is shared, so all its transports follow. A trip under way is bound to the points' own
 // orders (CUnitFerryTask.cpp:736-738, 849-850; CUnitUnloadUnits.cpp:284): a point still ahead moves at once, an unload that has
 // begun and the flight back do not. A deleted point ends no leg. A rider keeps the place it read when it set out
-// (CUnitWaitForFerryTask.cpp:209-228).
+// (CUnitWaitForFerryTask.cpp:209-228). The beacon itself goes to the dragged place only when a ferry task's own step runs, between
+// two legs (CUnitFerryTask.cpp:976-1002). A route whose other points are deleted stays, and what is aboard is set down at the beacon
+// (CUnitFerryTask.cpp:600-601, 727, 772-800).
 
 #ifndef KT1_CORE_ORDERS_FERRY_EDIT_H
 #define KT1_CORE_ORDERS_FERRY_EDIT_H
@@ -30,19 +32,22 @@ struct FerryPointEdit {
 	std::array<float, FERRY_POINT> to{};
 };
 
-// the points after the beacon, the end last
+// the points after the beacon, the end last; empty: the beacon alone
 inline std::vector<float> FerryPoints(const FerryRoute& r) {
+	if (r.single) return {};
 	std::vector<float> points = r.via;
 	points.insert(points.end(), {r.ex, r.ey, r.ez});
 	return points;
 }
-// points: not empty
-inline void SetFerryPoints(FerryRoute& r, std::span<const float> points) {
-	const auto end = points.last(FERRY_POINT);
+// points: empty: the beacon alone, at `beacon`
+inline void SetFerryPoints(FerryRoute& r, std::span<const float> points, const std::array<float, FERRY_POINT>& beacon) {
+	r.single = points.empty();
+	const auto end = r.single ? std::span<const float>(beacon) : points.last(FERRY_POINT);
 	r.ex = end[0];
 	r.ey = end[1];
 	r.ez = end[2];
-	r.via.assign(points.begin(), points.end() - FERRY_POINT);
+	r.via.clear();
+	if (!r.single) r.via.assign(points.begin(), points.end() - FERRY_POINT);
 }
 
 // the points after the beacon with the edit of one of them (place 1 or more) done; nullopt: no such point
@@ -89,6 +94,50 @@ inline std::optional<std::vector<float>> EditedFerryTrip(std::span<const float> 
 // Has the unload begun: a unit of the trip is down, or the transport is at the drop
 inline bool FerryUnloadBegun(const FerryRoute& r, size_t carried, float dx, float dz, float near) {
 	return carried < r.trip.size() || dx * dx + dz * dz <= near * near;
+}
+
+// ---- the dragged beacon ----------------------------------------------------------------------------------------------
+
+// What a ferry transport is doing. A load and a set-down push orders of their own to the front of the queue, for each unit: they are
+// one leg all the same. Flying to a route point, or back, is the leg of that order, by its tag (0 or more).
+constexpr int32_t LEG_NONE = -1, LEG_LOAD = -2, LEG_DROP = -3;   // DESIGN: no tag is negative
+struct FerryOrderFact {
+	enum class Kind : uint8_t { Load, Drop, Other } kind = Kind::Other;
+	bool internal = false;
+	int32_t tag = 0;
+};
+// boarding: a rider is on its way aboard (DESIGN: read as part of the load; the source names no such state)
+inline int32_t FerryLegOf(std::span<const FerryOrderFact> queue, bool boarding) {
+	for (const FerryOrderFact& o : queue) {
+		if (o.kind == FerryOrderFact::Kind::Load) return LEG_LOAD;
+		if (o.kind == FerryOrderFact::Kind::Drop) return LEG_DROP;
+		if (!o.internal) return o.tag;
+	}
+	return boarding ? LEG_LOAD : LEG_NONE;
+}
+inline FerryMove* FerryMoveOf(State& s, UnitId marker) {
+	const auto it = std::find_if(s.ferryMoves.begin(), s.ferryMoves.end(), [marker](const FerryMove& k) { return k.marker == marker; });
+	return it != s.ferryMoves.end() ? &*it : nullptr;
+}
+// May the beacon go now: a transport is on no leg, or on another one than at the drag, or came to the route since
+inline bool FerryMoveDue(const FerryMove& k, std::span<const FerryLeg> now) {
+	return std::any_of(now.begin(), now.end(), [&k](const FerryLeg& l) {
+		const auto was = std::find_if(k.legs.begin(), k.legs.end(), [&l](const FerryLeg& o) { return o.transport == l.transport; });
+		return l.leg == LEG_NONE || was == k.legs.end() || was->leg != l.leg;
+	});
+}
+// the beacon is dragged, or dragged again before it went: the legs of the first drag count
+inline void DragFerryBeacon(State& s, UnitId marker, const std::array<float, FERRY_POINT>& to, std::span<const FerryLeg> now) {
+	FerryMove* k = FerryMoveOf(s, marker);
+	if (k == nullptr) k = &s.ferryMoves.emplace_back(FerryMove{marker, 0, 0, 0, {now.begin(), now.end()}});
+	k->x = to[0];
+	k->y = to[1];
+	k->z = to[2];
+}
+// its orders were given again, to the same leg's new place: it is still on it
+inline void KeepFerryLeg(State& s, UnitId marker, const FerryLeg& now) {
+	if (FerryMove* k = FerryMoveOf(s, marker))
+		for (FerryLeg& l : k->legs) if (l.transport == now.transport) l.leg = now.leg;
 }
 
 // ---- the riders' places ----------------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <array>
 #include <vector>
 
 #include "Game/KT1/Core/Input/Queue.h"
@@ -35,11 +36,65 @@ KT1_CASE("FERRY-POINT-EDIT", "MO11: any point after the beacon moves or goes; th
 	KT1_CHECK(EditedFerryPoints(r, Move(3)) == Points({10, 0, 11, 20, 0, 21, 70, 7, 71}));
 	KT1_CHECK(EditedFerryPoints(r, Remove(2)) == Points({10, 0, 11, 30, 0, 31}));
 	KT1_CHECK(!EditedFerryPoints(r, Move(4)) && !EditedFerryPoints(r, Move(0)) && !EditedFerryPoints(r, Remove(-1)));
-	SetFerryPoints(r, *EditedFerryPoints(r, Remove(3)));
+	const std::array<float, 3> beacon = {5, 0, 6};
+	SetFerryPoints(r, *EditedFerryPoints(r, Remove(3)), beacon);
 	KT1_CHECK(r.ex == 20 && r.ez == 21 && r.via == Points({10, 0, 11}));
-	SetFerryPoints(r, *EditedFerryPoints(r, Remove(1)));
-	KT1_CHECK(r.ex == 20 && r.via.empty());
-	KT1_CHECK(EditedFerryPoints(r, Remove(1)) == Points{});   // the beacon alone: the caller ends the route
+	SetFerryPoints(r, *EditedFerryPoints(r, Remove(1)), beacon);
+	KT1_CHECK(r.ex == 20 && r.via.empty() && !r.single);
+}
+
+KT1_CASE("FERRY-POINT-SINGLE", "MO11: with its other points deleted a route stays, and sets down at the beacon (PARITY: faf-re CUnitFerryTask.cpp:600-601, 727, 772-800)") {
+	FerryRoute r = Route();
+	r.via.clear();
+	SetFerryPoints(r, *EditedFerryPoints(r, Remove(1)), {5, 1, 6});
+	KT1_CHECK(r.active && r.single && r.marker == 42 && r.ex == 5 && r.ey == 1 && r.ez == 6 && r.via.empty());
+	KT1_CHECK(FerryPoints(r).empty() && !EditedFerryPoints(r, Move(1)) && !EditedFerryPoints(r, Remove(1)));
+	// its beacon dragged: what is on its way to be set down there goes along, a trip to a deleted end does not
+	KT1_CHECK(EditedFerryTrip(Points({5, 1, 6}), Points({5, 1, 6}), Move(1)) == Points({70, 7, 71}));
+	KT1_CHECK(!EditedFerryTrip(Points({30, 0, 31}), Points({5, 1, 6}), Move(1)));
+	// a transport that joins it has the same; a further ferry order makes it a route again, with no point where the beacon is
+	State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, OrdersConfig{});
+	s.Track(3, 1);
+	FerryRoute& own = s.ferry[s.SlotOf(3)];
+	JoinRoute(own, r);
+	KT1_CHECK(own.single && own.ex == 5);
+	s.ferryUnits.Insert(3);
+	SetFerryDestination(s, 42, 80, 0, 81, true);
+	KT1_CHECK(!own.single && own.via.empty() && own.ex == 80);
+	SetFerryDestination(s, 42, 90, 0, 91, true);
+	KT1_CHECK(own.via == Points({80, 0, 81}) && own.ex == 90);
+}
+
+KT1_CASE("FERRY-BEACON-LEGS", "MO11: a dragged beacon goes to its place between two legs, not in the middle of one (PARITY: faf-re CUnitFerryTask.cpp:976-1002)") {
+	using Order = FerryOrderFact;
+	using enum FerryOrderFact::Kind;
+	KT1_CHECK_EQ(FerryLegOf({}, false), LEG_NONE);
+	KT1_CHECK_EQ(FerryLegOf({}, true), LEG_LOAD);
+	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Other, false, 7}, {Drop, false, 8}}, false), 7);
+	// the set-down gives itself an order for each unit, with new tags; the engine's own steps are no leg either
+	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Drop, true, 21}, {Drop, false, 8}}, false), LEG_DROP);
+	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Drop, true, 22}}, false), LEG_DROP);
+	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Load, true, 23}}, true), LEG_LOAD);
+	KT1_CHECK_EQ(FerryLegOf(std::vector<Order>{{Other, true, 24}, {Other, false, 7}}, false), 7);
+
+	State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, OrdersConfig{});
+	using Legs = std::vector<FerryLeg>;
+	KT1_CHECK(FerryMoveOf(s, 42) == nullptr);
+	DragFerryBeacon(s, 42, {70, 7, 71}, Legs{{3, 7}});
+	const auto due = [&](const Legs& now) { return FerryMoveDue(*FerryMoveOf(s, 42), now); };
+	KT1_CHECK(!due({{3, 7}}));
+	KT1_CHECK(due({{3, LEG_DROP}}) && due({{3, 9}}) && due({{3, LEG_NONE}}));   // the next leg, or none
+	KT1_CHECK(due({{3, 7}, {4, 5}}));                    // another transport has come to the route
+	DragFerryBeacon(s, 42, {80, 8, 81}, Legs{{3, LEG_DROP}});   // dragged again on the way: the new place, the first drag's leg
+	KT1_CHECK(s.ferryMoves.size() == 1 && FerryMoveOf(s, 42)->x == 80 && FerryMoveOf(s, 42)->z == 81 && due({{3, LEG_DROP}}));
+	KeepFerryLeg(s, 42, {3, 12});                        // the point it flies to was dragged: a new order, the same leg
+	KT1_CHECK(!due({{3, 12}}) && due({{3, 7}}));
+	ForgetFerryUnit(s, 42);                              // the beacon goes
+	KT1_CHECK(s.ferryMoves.empty());
+	DragFerryBeacon(s, 42, {70, 7, 71}, Legs{{3, LEG_NONE}});   // it waits, on no leg: at once
+	KT1_CHECK(due({{3, LEG_NONE}}));
 }
 
 KT1_CASE("FERRY-POINT-TRIP", "MO11: a point still ahead moves in the trip under way, a flown one does not (PARITY: faf-re CUnitFerryTask.cpp:736-738, 849-850)") {

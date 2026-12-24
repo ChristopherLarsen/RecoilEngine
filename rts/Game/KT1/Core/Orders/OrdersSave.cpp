@@ -21,6 +21,8 @@ constexpr size_t VIA_BYTES = 4;      // DESIGN: one route-point coordinate
 constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
 constexpr size_t RIDER_BYTES = 13;   // DESIGN: RiderOrders with no order, as written below
 constexpr size_t SPOT_BYTES = 20;    // DESIGN: a FerrySpot, as written below
+constexpr size_t MOVE_BYTES = 20;    // DESIGN: a FerryMove with no leg, as written below
+constexpr size_t LEG_BYTES = 8;      // DESIGN: a FerryLeg, as written below
 constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -419,6 +421,16 @@ void SaveState(const State& s, Writer& w) {
 	w.I32(s.fillTurn);
 	PutCount(w, s.ferrySpots.size());
 	for (const FerrySpot& k : s.ferrySpots) { w.I32(k.unit); w.I32(k.marker); w.F32(k.x); w.F32(k.y); w.F32(k.z); }
+	std::vector<UnitId> single;
+	for (const UnitId t : s.ferryUnits.Ids())
+		if (const DenseIndex::Slot i = s.SlotOf(t); i != DenseIndex::NONE && s.ferry[i].single) single.push_back(t);
+	Put(w, single);
+	PutCount(w, s.ferryMoves.size());
+	for (const FerryMove& k : s.ferryMoves) {
+		w.I32(k.marker); w.F32(k.x); w.F32(k.y); w.F32(k.z);
+		PutCount(w, k.legs.size());
+		for (const FerryLeg& l : k.legs) { w.I32(l.transport); w.I32(l.leg); }
+	}
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -489,6 +501,23 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 		for (FerrySpot& k : s.ferrySpots) {
 			k.unit = r.I32(); k.marker = r.I32(); k.x = r.F32(); k.y = r.F32(); k.z = r.F32();
 			if (!InUnits(k.unit, maxUnits) || !InUnits(k.marker, maxUnits)) return false;
+		}
+	}
+	if (version >= 16) {                                       // before: every route had an end of its own, and no beacon waited to move
+		std::vector<UnitId> single;
+		if (!Get(r, single)) return false;
+		for (const UnitId t : single) {
+			const DenseIndex::Slot i = InUnits(t, maxUnits) ? s.SlotOf(t) : DenseIndex::NONE;
+			if (i == DenseIndex::NONE || !s.ferry[i].active) return false;
+			s.ferry[i].single = true;
+		}
+		if (!GetCount(r, n, maxUnits, MOVE_BYTES)) return false;
+		s.ferryMoves.assign(n, {});
+		for (FerryMove& k : s.ferryMoves) {
+			k.marker = r.I32(); k.x = r.F32(); k.y = r.F32(); k.z = r.F32();
+			if (!InUnits(k.marker, maxUnits) || !GetCount(r, n, maxUnits, LEG_BYTES)) return false;
+			k.legs.assign(n, {});
+			for (FerryLeg& l : k.legs) { l.transport = r.I32(); l.leg = r.I32(); }
 		}
 	}
 	s.turnThisStep.clear();

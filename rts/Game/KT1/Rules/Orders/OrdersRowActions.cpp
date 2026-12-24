@@ -209,6 +209,11 @@ void PublishFerry(int marker, int transport) {
 	const CO::FerryRoute& r = state->ferry[state->SlotOf(first)];
 	constexpr int ALLIED = LuaRulesParams::RULESPARAMLOS_ALLIED;
 	if (transport >= 0) SetParam(*m, "ferry_transport", static_cast<float>(transport), ALLIED);
+	// MO11: where the beacon's order is; the beacon goes there between two legs
+	const auto move = std::ranges::find(state->ferryMoves, marker, &CO::FerryMove::marker);
+	SetParam(*m, "ferry_bx", move != state->ferryMoves.end() ? move->x : m->pos.x, ALLIED);
+	SetParam(*m, "ferry_bz", move != state->ferryMoves.end() ? move->z : m->pos.z, ALLIED);
+	SetParam(*m, "ferry_single", r.single ? 1.0f : 0.0f, ALLIED);   // the beacon is its only point: ferry_ex, ferry_ez are its place
 	SetParam(*m, "ferry_ex", r.ex, ALLIED);
 	SetParam(*m, "ferry_ez", r.ez, ALLIED);
 	const size_t n = r.via.size() / CO::FERRY_POINT;

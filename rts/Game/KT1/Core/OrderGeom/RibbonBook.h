@@ -41,6 +41,7 @@ struct RFerryFacts {
 	bool hasPos = false;           // Spring.GetUnitPosition answered
 	LuaNumber sx = 0, sz = 0;
 	std::vector<P3> via;           // ferry_1_x, ferry_1_z, ...: the route's points before its end
+	bool single = false;           // ferry_single: the beacon is the route's only point
 };
 
 // what the book reads from the engine (the draw side's DrawView, or a test's fake)
@@ -70,6 +71,7 @@ struct RFerry {
 	std::vector<P3> via;
 	int first = -1, cap = 0, nInst = 0;
 	bool keySel = false;
+	bool single = false;
 };
 
 // A capture-only transcript of the actual work. Token boundaries are stable across the Lua and native books.
@@ -474,10 +476,10 @@ private:
 			if (!(inSet.count(m) != 0 || (f.hasT && inSet.count(f.t) != 0) || (f.hasEm && inSet.count(f.em) != 0) || guarded.count(m) != 0)) continue;
 			live.insert(m);
 			const auto it = ferries.find(m);
-			if (f.hasPos && !(it != ferries.end() && it->second.sx == f.sx && it->second.sz == f.sz && it->second.ex == f.ex && it->second.ez == f.ez
+			if (f.hasPos && !(it != ferries.end() && it->second.sx == f.sx && it->second.sz == f.sz && it->second.ex == f.ex && it->second.ez == f.ez && it->second.single == f.single
 					&& std::equal(f.via.begin(), f.via.end(), it->second.via.begin(), it->second.via.end(), [](const P3& a, const P3& b) { return a.x == b.x && a.z == b.z; }))) {
 				RFerry& fr = ferries[m];
-				fr.sx = f.sx; fr.sz = f.sz; fr.ex = f.ex; fr.ez = f.ez; fr.via = f.via;
+				fr.sx = f.sx; fr.sz = f.sz; fr.ex = f.ex; fr.ez = f.ez; fr.via = f.via; fr.single = f.single;
 				QueueFerry(m);
 			}
 		}
@@ -488,11 +490,16 @@ private:
 		}
 	}
 	// EmitFerry: start beacon to end through the route's points, straight on the ground (the transport flies it), in the ferry
-	// style; a ring at each of them
+	// style; a ring at each of them. A route of the beacon alone (MO11) is its ring
 	void EmitFerry(const RFerry& fr, const RibbonReader& rd) {
 		tmp.clear();
 		auto H = [&rd](LuaNumber x, LuaNumber z) { return rd.Height(x, z); };
 		const std::array<float, 4> col = FerryColour(oldHues);
+		const auto ring = [&](const FPt& p) {
+			Put(tmp, look, p.x, p.y, p.z, 0, p.x, p.y, p.z, 0, col[0], col[1], col[2], 1, beaconR, 1, false, false, 0, MarkerShape(112), 0);
+		};
+		const auto at = [&](const P3& v) { return FPt{v.x, std::max(rd.Height(v.x, v.z), LuaNumber(0)) + look.lift, v.z, 0}; };
+		if (fr.single) return ring(at(P3{fr.sx, 0, fr.sz}));
 		LuaNumber u = 0;
 		std::vector<P3> points{P3{fr.sx, 0, fr.sz}};
 		points.insert(points.end(), fr.via.begin(), fr.via.end());
@@ -501,9 +508,8 @@ private:
 		const LuaNumber fw = LineHalf(ferryHalf, 1, look);       // fr.units is never set: one unit
 		EmitRibbon(tmp, look, f, col, 0, fw, false, 0, false, 1);
 		std::vector<FPt> marks{f.front(), f.back()};
-		for (const P3& v : fr.via) marks.push_back(FPt{v.x, std::max(rd.Height(v.x, v.z), LuaNumber(0)) + look.lift, v.z, 0});
-		for (const FPt& p : marks)
-			Put(tmp, look, p.x, p.y, p.z, 0, p.x, p.y, p.z, 0, col[0], col[1], col[2], 1, beaconR, 1, false, false, 0, MarkerShape(112), 0);
+		for (const P3& v : fr.via) marks.push_back(at(v));
+		for (const FPt& p : marks) ring(p);
 	}
 	void SlotFerry(int m, const RibbonReader& rd) {
 		const auto it = ferries.find(m);

@@ -134,6 +134,10 @@ public:
 		UnitStatus s;
 		out.hasPos = view.Status(m, s);
 		out.sx = s.pos.x; out.sz = s.pos.z;
+		// MO11: the line begins at the beacon's order; a dragged beacon follows it between two legs
+		float bx = 0.0f, bz = 0.0f, single = 0.0f;
+		if (view.UnitRulesParam(m, "ferry_bx", bx) && view.UnitRulesParam(m, "ferry_bz", bz)) { out.sx = bx; out.sz = bz; }
+		out.single = view.UnitRulesParam(m, "ferry_single", single) && single > 0.0f;
 		return true;
 	}
 	void EstimatedPath(int unit, OG::RibbonPath& path) const override {

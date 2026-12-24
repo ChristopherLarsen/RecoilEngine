@@ -292,6 +292,12 @@ KT1_CASE("RIBBON-FERRY", "ORD-007 R5: a shown transport's route from its beacon,
 	KT1_CHECK(b.ferries[9].nInst == 5);                                          // two pieces, three rings
 	KT1_CHECK(b.inst[line][0] == 100 && b.inst[line][4] == 300 && b.inst[line + 1][4] == 600);
 	KT1_CHECK(b.inst[line + 4][0] == 300 && b.inst[line + 4][13] == 1);
+	w.beacons[9].single = true;                                                  // MO11: the beacon alone is left: its ring, no line
+	b.Step(0);
+	b.Frame({5}, false, w);
+	b.Frame({5}, false, w);
+	const int alone = b.ferries[9].first;
+	KT1_CHECK(b.ferries[9].nInst == 1 && b.inst[alone][0] == 100 && b.inst[alone][13] == 1);
 	w.beacons.erase(9);
 	b.Event(9, true);
 	b.Frame({5}, false, w);
