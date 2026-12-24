@@ -177,3 +177,48 @@ KT1_RATE_CASE("PRJ-STOCK-WOBBLE", "a missile's wobble turns to its new direction
 	KT1_CHECK(Near(dir, 1, 1e-5f));
 	KT1_CHECK(Near(Seconds(period, sps), 16 / 30.0f, TICK / 2));
 }
+
+KT1_RATE_CASE("PRJ-STOCK-DEBRIS", "debris leaves its unit as fast at both rates, and takes the same part of the unit's speed along") {
+	const int32_t sps = testCase.StepsPerSecond();
+	KT1_CHECK(Near(PerStep::Speed(6.0f, sps) * sps, 180, 1e-3f));
+	KT1_CHECK(Near(PerStep::Speed(1.2f, sps) * sps, 36, 1e-3f));
+	for (const float speed : {91.0f, 120.0f, 300.0f, 900.0f}) {   // elmos a second; 90 is the limit
+		const float way = speed / sps;
+		KT1_CHECK(way * way > PerStep::SpeedSq(9.0f, sps));
+		KT1_CHECK(Near(StockSteps::DebrisCarried(way, sps) * sps, (3 + std::sqrt(speed / 30 - 3)) * 30, 0.05f));
+	}
+	KT1_CHECK(!(89.0f / sps * (89.0f / sps) > PerStep::SpeedSq(9.0f, sps)));
+	const float limit = std::sqrt(std::nextafter(PerStep::SpeedSq(9.0f, sps), 1e6f));
+	KT1_CHECK(StockSteps::DebrisCarried(limit, sps) >= PerStep::Speed(3.0f, sps));   // no root of less than nothing at the limit
+}
+
+KT1_RATE_CASE("PRJ-STOCK-APEX", "a missile behind the top of its arc eases towards its target by the same share a second") {
+	const int32_t sps = testCase.StepsPerSecond();
+	for (const float ratio : {0.02f, 0.1f, 0.4f}) {
+		float down = 0, up = -0.5f;   // to a target below, and from under a target above
+		for (int32_t n = 0; n < sps / 2; ++n)
+			for (int32_t i = 0; i < StockSteps::Repeats(sps); ++i) {
+				down = StockSteps::EaseBehindApex(down, -0.6f, ratio, false);
+				up = StockSteps::EaseBehindApex(up, 0.3f, ratio, true);
+			}
+		const float left = std::pow(1 - ratio, 15.0f);
+		KT1_CHECK(Near(down, -0.6f + 0.6f * left, 1e-4f));
+		KT1_CHECK(Near(up, 0.3f - 0.8f * left, 1e-4f));
+	}
+}
+
+KT1_CASE("PRJ-STOCK-APEX-30", "the easing behind the apex and the debris are the ones of before at 30, to the last bit") {
+	for (int32_t i = -10; i <= 10; ++i)
+		for (int32_t j = -10; j <= 10; ++j)
+			for (const float ratio : {0.0f, 0.07f, 0.9f, 3.1f})
+				for (const bool under : {false, true}) {
+					const float dirY = i * 0.0977f, targetY = j * 0.0931f;
+					float old = dirY;
+					const float dirDiff = std::fabs(targetY - old);
+					if (((targetY - old) > 0.0f) && under) old += (dirDiff * ratio);
+					else old -= (dirDiff * ratio);
+					KT1_CHECK(StockSteps::EaseBehindApex(dirY, targetY, ratio, under) == old);
+				}
+	for (const float way : {3.001f, 4.7f, 11.3f, 40.0f}) KT1_CHECK(StockSteps::DebrisCarried(way, 30) == 3.0f + std::sqrt(way - 3.0f));
+	for (const float way : {1.2f, 5.0f, 6.0f, 9.0f}) KT1_CHECK(PerStep::Speed(way, 30) == way && PerStep::SpeedSq(way, 30) == way);
+}

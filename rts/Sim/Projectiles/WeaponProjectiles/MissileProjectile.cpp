@@ -173,7 +173,6 @@ void CMissileProjectile::Update()
 					// is too close or height difference too large)
 					const float horDiff = (targetPos - pos).Length2D() + 0.01f;
 					const float verDiff = (targetPos.y - pos.y) + 0.01f;
-					const float dirDiff = math::fabs(targetDir.y - dir.y);
 					const float ratio = math::fabs(verDiff / horDiff);
 
 					// tilt missile up if
@@ -182,11 +181,12 @@ void CMissileProjectile::Update()
 					// This compensates for high wobble zero turnrate missiles aiming at high elevations
 					// Prevents these missiles from quickly turing directly downwards if wobble 
 					// causes them to undershoot their elevated target 
-					if (((targetDir.y - dir.y) > 0.0f) && ((targetPos.y - extraHeight - pos.y) > 0.0f)) {
-						dir.y += (dirDiff * ratio);
-					}
-					else {
-						dir.y -= (dirDiff * ratio);
+					// KT1 hook: SIM-10HZ, a share of the way each 1/30 s
+					for (int i = 0; i < StockSteps::Repeats(GAME_SPEED); ++i) {
+						if (i > 0)
+							dir.Normalize();
+
+						dir.y = StockSteps::EaseBehindApex(dir.y, targetDir.y, ratio, (targetPos.y - extraHeight - pos.y) > 0.0f);
 					}
 
 				} else {

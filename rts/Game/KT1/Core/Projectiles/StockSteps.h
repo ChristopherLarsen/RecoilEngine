@@ -9,6 +9,7 @@
 #define KT1_CORE_PROJECTILES_STOCK_STEPS_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include "Game/KT1/Core/Common/PerStep.h"
@@ -47,6 +48,18 @@ constexpr bool InBombWindow(float along, float step, int32_t stepsPerSecond) {
 
 // a missile's arc is looked at in 8 parts; under 1/30 s a part the straight line does. partSteps: the length of a part in steps
 constexpr bool ArcTooShort(float partSteps, int32_t stepsPerSecond) { return partSteps * PerStep::Speed(1.0f, stepsPerSecond) < 1.0f; }
+
+// debris takes its unit's speed along, but of what is over 3 elmos in 1/30 s only the root. way: the unit's way a step, over that limit
+inline float DebrisCarried(float way, int32_t stepsPerSecond) {
+	return PerStep::Speed(3.0f + std::sqrt(way / PerStep::Speed(1.0f, stepsPerSecond) - 3.0f), stepsPerSecond);
+}
+
+// a missile with a trajectoryHeight, behind the top of its arc: the height of its direction after 1/30 s of easing towards its target's.
+// ratio: how steep the way to the target is; under: it flies lower than its target. Done Repeats times a step
+inline float EaseBehindApex(float dirY, float targetDirY, float ratio, bool under) {
+	const float turn = std::fabs(targetDirY - dirY) * ratio;
+	return ((targetDirY - dirY) > 0.0f && under) ? dirY + turn : dirY - turn;
+}
 
 } // namespace KT1::Core::Projectiles::StockSteps
 
