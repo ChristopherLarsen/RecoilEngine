@@ -53,6 +53,7 @@ uniform float now;
 uniform vec3 camPos;
 uniform samplerBuffer hitList;   // a patch each: packed direction from the centre, age 0..1 (a large pulse: 2 more, Shields.h LARGE_PULSE)
 uniform float hitPatch;      // the hit patch radius, as a chord of the unit sphere
+uniform vec4 hitFull;        // by look: a hit's light holds for this share of its time, then fades to nothing
 out vec4 frag;
 
 float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }   // no sin
@@ -82,24 +83,22 @@ vec3 direction(float p) {
 // how far a point is from a hit: the chord, on a sphere of radius 1
 float chord(vec3 n, vec3 h) { return length((n - h) * vStretch); }
 
-// ripple light from one hit: a ring running out from the impact and a spot at it
-vec2 ripple(vec4 h, vec3 n) {
+// ripple light from one hit: a ring running out from the impact and a spot at it, both times its fade, 1 to 0
+vec2 ripple(vec4 h, vec3 n, float fade) {
 	float ang = chord(n, h.xyz);                                // close to the angle, no acos
-	float a = h.w, fade = 1.0 - a;
-	float front = a * 1.5;
+	float front = h.w * 1.5;
 	float dr = (ang - front) * 10.0;
 	float ring = exp(-dr * dr) * fade;
 	float ds = ang * 2.63;
-	float spot = exp(-ds * ds) * fade * fade;
+	float spot = exp(-ds * ds) * fade;
 	return vec2(ring, spot);
 }
 
-// the broad lit patch facing a hit: flat inside hitPatch, soft edge, full for the first half of its life then fading
+// the broad lit patch facing a hit: flat inside hitPatch, soft edge
 // a large pulse lights the whole half that faces it (the Czar: its mesh spans the hull, CzarSphereSection)
-float patchLight(vec4 h, vec3 n, bool large) {
+float patchLight(vec4 h, vec3 n, bool large, float fade) {
 	float ang = chord(n, h.xyz);
-	float f = 1.0 - smoothstep(0.5, 1.0, h.w);
-	return (large ? smoothstep(0.0, 0.1, dot(n, h.xyz)) : 1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * f;
+	return (large ? smoothstep(0.0, 0.1, dot(n, h.xyz)) : 1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * fade;
 }
 
 void main() {
@@ -206,18 +205,21 @@ void main() {
 		vec2 hit = texelFetch(hitList, first + i).xy;
 		bool large = hit.y > 1.5;
 		vec4 h = vec4(direction(hit.x), large ? hit.y - 2.0 : hit.y);
-		rp += ripple(h, n);
-		lit += patchLight(h, n, large);
+		float fade = min((1.0 - h.w) / (1.0 - hitFull[look]), 1.0);
+		rp += ripple(h, n, fade);
+		lit += patchLight(h, n, large, fade);
 		if (look != 2) continue;
 		float ang = chord(n, h.xyz);
-		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * (1.0 - h.w); }   // the glass rings: three rings
+		for (int j = 1; j <= 3; j++) { float q = (ang - h.w * 1.6 * float(j) / 3.0) * 20.0; rr += exp(-q * q) * fade; }   // the glass rings: three rings
 	}
+	// The strengths: one hit of the original adds 0.02 to 0.05 of light over its patch at most (its shader over its own two textures),
+	// so the hits of a whole group stay readable as hits. One hit of ours lies above that, about four times
 	if (count == 0) {}
-	else if (look == 0) hitLight = rp.x * (0.4 + edge) + rp.y * 1.2;                          // the panels round the hit light up
-	else if (look == 1) hitLight = (rp.x + rp.y) * line * 2.5 + rp.y * 0.3;              // the strands glisten
-	else if (look == 2) hitLight = rr * 0.9 + rp.y * 0.8;
-	else hitLight = rp.y * 1.8 + rp.x * 0.3;                                          // hot air glows brighter
-	hitLight += 0.45 * lit;
+	else if (look == 0) hitLight = rp.x * (0.2 + 0.4 * edge) + rp.y * 0.12;                   // the panels round the hit light up
+	else if (look == 1) hitLight = (rp.x + rp.y) * line * 0.9 + rp.y * 0.08;             // the strands glisten
+	else if (look == 2) hitLight = rr * 0.25 + rp.y * 0.12;
+	else hitLight = rp.y * 0.25 + rp.x * 0.15;                                        // hot air glows brighter
+	hitLight += 0.03 * lit;
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3) + flash;

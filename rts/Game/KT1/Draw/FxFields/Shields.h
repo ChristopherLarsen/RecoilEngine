@@ -48,10 +48,14 @@ struct ShieldStyle {
 	int look = 0;                // DESIGN
 	float color[3] = {0.498f, 0.827f, 1.0f};   // DESIGN
 	float alpha = 0.30f;         // DESIGN
+	// PARITY: effects/mesh.fx ShieldImpact: a hit's light holds for 2 ticks and is gone after 7, long before its entity goes
+	float hit_full_s = 0.2f, hit_gone_s = 0.7f;
 	template<class S> void Describe(S& s) {
 		s.Field("look", look);
 		s.Field("color", color);
 		s.Field("alpha", alpha);
+		s.Field("hit_full_s", hit_full_s);
+		s.Field("hit_gone_s", hit_gone_s);
 	}
 };
 
@@ -60,7 +64,8 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	int rings = 16;              // DESIGN: the mesh
 	int sectors = 32;            // DESIGN
 	float assemble_s = 0.9f;     // DESIGN
-	float ripple_life_s = 2.0f;  // PARITY: lua/shield.lua CreateImpactEffect, 20 ticks; the combat values' look.shield_impact_life wins, a shield's own patchLife over both
+	float ripple_life_s = 2.0f;  // PARITY: lua/shield.lua CreateImpactEffect, 20 ticks: how long a hit counts as live (Thinned), not how long it shows (hit_gone_s);
+	                             // the combat values' look.shield_impact_life wins, a shield's own patchLife over both
 	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
@@ -80,7 +85,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	float transport_radius = 1.1f;     // DESIGN
 	// DESIGN (the style sheets, section 8; Human's colour REQ HUMAN-STYLE s.8), by Core::Fx::Faction
 	ShieldStyle human = {0, {0.498f, 0.827f, 1.0f}, 0.30f};
-	ShieldStyle arachnid = {1, {0.957f, 0.945f, 0.918f}, 0.22f};
+	ShieldStyle arachnid = {1, {0.957f, 0.945f, 0.918f}, 0.22f, 0.6f, 1.27f};   // PARITY: effects/mesh.fx CybranShieldImpact: 6 ticks, gone after 12.7
 	ShieldStyle grey = {2, {0.784f, 0.722f, 1.0f}, 0.24f};
 	ShieldStyle hadean = {3, {0.878f, 0.255f, 0.165f}, 0.20f};
 	template<class S> void Describe(S& s) {
@@ -178,7 +183,8 @@ float ShownGlow(const ShieldConfig& c, const Shield& shield, float now);   // 1 
 float ShieldFlicker(const ShieldConfig& c, float fraction);
 Rgb ShieldTint(const ShieldConfig& c, Core::Fx::Faction faction, float fraction);
 Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team);
-float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now);   // -1: ended
+float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now);   // of its counted life; -1: ended
+float HitAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now);      // of the time its light shows; -1: gone
 float Assemble(const ShieldConfig& c, const Shield& shield, float now);
 float Down(const ShieldConfig& c, const Shield& shield, float now);                      // -1: none
 bool Animating(const ShieldConfig& c, const Shield& shield, float now);
