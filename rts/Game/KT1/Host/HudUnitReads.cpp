@@ -546,6 +546,10 @@ int TeamOf(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit == nullptr ? -1 : unit->team;
 }
+int MadeAt(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit == nullptr ? -1 : unit->creationFrame;
+}
 std::vector<Known> KnownOfTeam(lua_State* L, int team) {
 	std::vector<Known> out;
 	if (!teamHandler.IsValidTeam(team)) return out;

@@ -20,7 +20,9 @@
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace KT1 {
 namespace {
@@ -315,7 +317,9 @@ private:
 	void Save() {
 		auto sel = M::Selection();
 		if (!CanSave(sel)) return;
-		std::sort(sel.begin(), sel.end());
+		// BP1d: in the order they were made, and the first is what the others are placed from (faf-re moho/sim/CWldSession.cpp:8081, 8100-8109).
+		// Unit ids are reused, so they do not tell it; they only settle a tie
+		std::sort(sel.begin(), sel.end(), [](int a, int b) { return std::pair(U::MadeAt(a), a) < std::pair(U::MadeAt(b), b); });
 		T::Template t;
 		t.handle = ++handles;
 		const auto* first = U::Of(L, sel.front());
