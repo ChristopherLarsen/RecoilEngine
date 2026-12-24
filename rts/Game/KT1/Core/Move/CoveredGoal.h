@@ -102,7 +102,7 @@ inline constexpr float COVER_LANE_DIRS[8][2] = {
 	{0.0f, 1.0f}, {-0.38268343f, 0.92387953f}, {-0.70710678f, 0.70710678f}, {-0.92387953f, 0.38268343f},
 };
 
-struct CoverResult { int cls = COVER_NONE; int open = 0; float shift[8] = {}; std::vector<CoverBox> lane, cover; };
+struct CoverResult { int cls = COVER_NONE; bool placeClear = false; int open = 0; float shift[8] = {}; std::vector<CoverBox> lane, cover; };
 
 // standing: the standing units around the goal (any order; the result does not depend on it)
 inline CoverResult ClassifyCover(float gx, float gz, const std::vector<CoverBox>& standing, const CoverParams& p)
@@ -137,7 +137,8 @@ inline CoverResult ClassifyCover(float gx, float gz, const std::vector<CoverBox>
 
 	// PTH-008 v5 R4e (parity: faf-re CAiPathNavigator, COGrid::UnitIsBlocked): a goal whose own place is clear, with a way in
 	// wider than the mover, is reached by that way like any other goal; crossing and stopping are for a goal that is not
-	if (GoalPlaceClear(gx, gz, lane, p.moverHalf)) {
+	r.placeClear = GoalPlaceClear(gx, gz, lane, p.moverHalf);
+	if (r.placeClear) {
 		for (const auto& d: COVER_WAY_DIRS) {
 			if (CoverWayOpen(gx, gz, d[0], d[1], lane, p.moverHalf)) {
 				r.cls = COVER_ARRIVE;
@@ -196,7 +197,8 @@ inline CoverResult ClassifyCover(float gx, float gz, const std::vector<CoverBox>
 // otherwise a mover held short by that crowd never touches it and stands with its move active.
 struct CoverStep { bool recheck = false; bool stop = false; };
 
-inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool recheckDue)
+// ends: false while a mover whose goal is stood on still presses towards it (R4e "not clear"): contact alone does not stop that one
+inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool recheckDue, bool ends = true)
 {
 	CoverStep s;
 	if (!inReach)
@@ -204,7 +206,7 @@ inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool 
 	// KT1-FIX-1343: a STOP goal is looked at again too, so a blocker that leaves before contact releases it (no early
 	// stop at a crowd that no longer covers the goal); a CROSS goal keeps its crossing
 	s.recheck = ((covered == COVER_NONE || covered == COVER_STOP) && recheckDue);
-	s.stop = (covered == COVER_STOP && contact);
+	s.stop = (covered == COVER_STOP && contact && ends);
 	return s;
 }
 

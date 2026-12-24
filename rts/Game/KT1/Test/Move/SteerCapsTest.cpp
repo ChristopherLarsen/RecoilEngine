@@ -246,6 +246,10 @@ KT1_CASE("MOV-DS29-GROUP-ORDER-NO-PUSH", "DS-000029: units whose head commands a
 	// MO3b: a formation order, answered a pass later: one mark for its units, never that of a player's order of the frame
 	KT1_CHECK(BatchIssueId(100, 0) != a && BatchIssueId(100, 0) != b && BatchIssueId(100, 0) != BatchIssueId(100, 1));
 	KT1_CHECK(BatchIssueId(100, 0x7FFE) < BatchIssueId(101, 0) && BatchIssueId(100, 0x7FFE) >> 16 == 100);
+	// PTH-009: a script's order to several units is one command too, apart from the player's and the formations' of the frame
+	KT1_CHECK(SharedHeadOrder(ScriptIssueId(100, 0), 10, ScriptIssueId(100, 0), 10));
+	KT1_CHECK(ScriptIssueId(100, 0) != ScriptIssueId(100, 1) && ScriptIssueId(100, 0) != ScriptIssueId(101, 0));
+	KT1_CHECK(ScriptIssueId(100, 0) > IssueId(100, 0x3FFF) && ScriptIssueId(100, 0x3FFF) < BatchIssueId(100, 0));
 }
 
 KT1_CASE("MOVE-SIDE-GRIP", "a surface unit grips sideways with its own steer force, else with its acceleration") {
