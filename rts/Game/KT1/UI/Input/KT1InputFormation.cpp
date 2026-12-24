@@ -398,9 +398,10 @@ private:
 		Give(Decide(Listed(UNITS), p, std::nullopt, Input::FIGHT, false, false), p, shift);   // C-ATTACK: one formation attack-move
 	}
 
-	// cmd-form-attack-unit: a group's right press on an enemy (Attack the default order, nothing armed) starts a formation attack
+	// cmd-form-attack-unit: a right press on an enemy (Attack the default order, nothing armed) starts a group's formation attack; one
+	// unit's stays a plain attack, with its copy at the press while held
 	static std::optional<int> EnemyUnder(float x, float y, const std::vector<int>& selected) {
-		if (selected.size() < 2 || Input::DefaultCommand().value_or(0) != Input::ATTACK) return std::nullopt;
+		if (selected.empty() || Input::DefaultCommand().value_or(0) != Input::ATTACK) return std::nullopt;
 		const auto t = Input::TraceAt(x, y);
 		const bool unit = t.kind == Input::Hit::Unit;
 		if (!I::FormAttackPress(selected.size(), U::ActiveId().has_value(), true, unit, unit && Input::Allied(t.id))) return std::nullopt;
@@ -410,7 +411,7 @@ private:
 	// formation); ours: a formation attack-move to the slots, then the attack on the unit
 	void AttackUnit(const Drag& d, const std::optional<I::Point>& to, const U::Pressed& keys, bool settled) {
 		const float target = static_cast<float>(d.target);
-		const auto plan = I::PlanFormAttack(settled, keys.shift);
+		const auto plan = I::PlanFormAttack(d.units.size(), settled, keys.shift);
 		if (plan.fight) Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl, settled, keys.shift), d.press, plan.fightShift);
 		Input::Give(L, d.units, Input::ATTACK, {target}, plan.attackShift ? Input::SHIFT : 0);
 	}
@@ -655,7 +656,7 @@ private:
 		ghosts = 0;
 		if (hidden || !preview || !drag) return;
 		const auto& plan = *preview->plan;
-		const float alpha = I::GhostOpacity(ZoomNow().iconAlpha, ProfileNumber("orderopacity", 1.0f));
+		const float alpha = I::GhostOpacity(ProfileNumber("orderopacity", 1.0f));
 		if (alpha <= 0.0f || plan.slots.empty()) return;
 		const auto view = HudKit::ViewSize();
 		const float yaw = I::GhostYaw(plan.fx, plan.fz);
@@ -675,6 +676,7 @@ private:
 			if (!facts.valid || facts.beingBuilt || facts.team != team || facts.def <= 0) continue;
 			const auto rise = DrawShape::RiseOf(facts.def);
 			const float y = I::GhostHeight(U::Height(slot.x, slot.z), rise.sizeY, rise.elevation);
+			if (DrawShape::PastCutoff(slot.id, slot.x, y, slot.z)) continue;
 			const auto screen = HudScene::OnScreen({slot.x, y, slot.z});
 			if (screen.z >= 1.0f || screen.x < 0 || screen.x > view.width || screen.y < 0 || screen.y > view.height) continue;
 			glPushMatrix();

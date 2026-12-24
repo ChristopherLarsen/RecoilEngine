@@ -277,7 +277,8 @@ KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a 
 	s.leads[a].counted = {8};
 	s.follow[8].MovePlace({5, 6});
 	s.follow[8].ownUntil = 900;
-	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 9u && KT1::Core::Formations::SAVE_VERSION_NO_ROWS == 8u
+	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 10u && KT1::Core::Formations::SAVE_VERSION_NO_FORMS == 9u
+	       && KT1::Core::Formations::SAVE_VERSION_NO_ROWS == 8u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_AIM == 7u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_LEAD == 6u
 	       && KT1::Core::Formations::SAVE_VERSION_NO_NEXT == 5u);

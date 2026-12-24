@@ -1144,13 +1144,17 @@ public:
 	}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		if (!gu->spectating)
-			return false;
-
 		bool parseFailure;
 		const int teamId = StringToInt(action.GetArgs(), &parseFailure);
 
-		if (parseFailure || !teamHandler.IsValidTeam(teamId) || SupComLocalView::LockedView())
+		if (parseFailure || !teamHandler.IsValidTeam(teamId))
+			return false;
+
+		// KT1 hook: a player turns the view to an ally's army they command, and back (PARITY:faf-re CWldSession.cpp:7652-7671)
+		if (!gu->spectating)
+			return SupComLocalView::Focus(teamId);
+
+		if (SupComLocalView::LockedView())
 			return false;
 
 		if (gu->myTeam == teamId)
