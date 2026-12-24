@@ -10,6 +10,7 @@
 #include <limits>
 #include <utility>
 
+#include "Game/KT1/Core/Projectiles/Ballistic.h"
 #include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -82,6 +83,25 @@ KT1_CASE("HIT-GROUND-AIM", "HIT-GROUND: a shell aimed at a ground point lands on
 		float at;
 		Fire(range, NONE, at);
 		KT1_CHECK(std::fabs(at) < 0.25f);                 // lands within a quarter elmo of the point
+	}
+}
+
+KT1_CASE("HIT-GROUND-SCAN", "HIT-GROUND: the line of fire test scans the path the shell flies: a ridge that the shell clears does not block the shot") {
+	for (const float range : { 85.0f, 168.0f }) {
+		float vh, vy;
+		Solve(range, -MUZZLE, vh, vy);
+		const ShellPath scan = PathOf(vh, vy, GRAV), low = PathOf(vh, vy + GRAV / 2, GRAV);   // low: as stock scans, for a move by the new velocity
+		float x = 0, y = 0, up = vy;
+		while (x < range - vh) {
+			const V3 was{0, up, 0};
+			up += GRAV;
+			x += vh;
+			y += MeanMove(was, V3{0, up, 0}).y;
+			KT1_CHECK(std::fabs(scan.Height(x) - y) < 2e-3f);
+			const float ridge = (y + low.Height(x)) / 2;       // its top, between the two paths
+			KT1_CHECK(y > ridge && scan.Height(x) > ridge);    // cleared, and the shot is not blocked
+			KT1_CHECK(low.Height(x) < ridge);                  // the low scan called it blocked
+		}
 	}
 }
 
