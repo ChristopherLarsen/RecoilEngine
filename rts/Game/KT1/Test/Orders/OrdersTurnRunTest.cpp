@@ -1071,6 +1071,28 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR-NEAR", "BP3a: a guard of a unit leaves damag
 	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).target == 2);
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-DRIVING", "BP3a: a damaged charge is mended while it stands; under way its guard follows, and lets a mending go") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100, 50);
+	rig.world.units[2].vx = 2;
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind != OwnKind::Repair);
+	rig.world.units[2].vx = 0;                // the opposite case
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).target == 2);
+	rig.world.units[2].vx = 2;                // it drives on
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind != OwnKind::Repair);
+	for (const OrderView& c: rig.world.queues[1]) KT1_CHECK(c.kind != CommandKind::Repair);
+	rig.world.queues[1] = {Order(CommandKind::Repair, 9, 2, true), Order(CommandKind::Guard, 7, 2)};   // the engine's own
+	rig.state.own[rig.state.SlotOf(1)] = OwnStep{};
+	CheckGuard(a, 1, 2, 7);
+	for (const OrderView& c: rig.world.queues[1]) KT1_CHECK(c.kind != CommandKind::Repair);
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-REFUEL", "DS-000167: a repairing guard serves its landed aircraft while the tank is short") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);

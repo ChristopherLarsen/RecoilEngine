@@ -89,7 +89,8 @@ void EconomyStep::ToggleConverters(const World& world) {
 		const float drawn = settlement.ArmyOf(team).drawn.e;           // the last settle's, not the average (component:159)
 		const float room = storage - drawn;                                // what is left above one settle's use
 		const float usage = drawn * values.settlesPerSecond;
-		const float draw = u.upkeep.perSecond.e * u.adjacency.upkeep / values.settlesPerSecond;
+		// PARITY:EC6a the blueprint's use, without a neighbour's discount (component:178-181, 213-216)
+		const float draw = u.def.upkeep.e / values.settlesPerSecond;
 		const bool off = room <= 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
 		const bool on = !off && (stored >= storage * ON_FILL || stored > ON_STORED
 			|| (stored >= room && Income(team, ENERGY, world) - usage >= ON_TREND));

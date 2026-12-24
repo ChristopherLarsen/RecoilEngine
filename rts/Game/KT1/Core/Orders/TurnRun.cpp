@@ -896,8 +896,14 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 			&& !target.dead && target.ally == me.ally && target.beingBuilt;
 		activeSite = activeSite || LeadHasWork(a, unit, guarded, *def);
 	}
+	// PARITY:BP3a faf-re CUnitGuardTask.cpp:1380-1382 no work on a charge under way, CUnitRepairTask.cpp:397-400 which ends a mending under way too
+	const bool standing = StandsStill(g.vx, g.vz);
+	if (!frontOwn && !standing && !g.beingBuilt && AdoptRepair(a, unit, slot, guarded)) {   // the engine's own, put there while it stood
+		RemoveOne(a, unit, front.tag);
+		a.state.own[slot] = OwnStep{};
+	}
 	if (mendingLead) {
-		if (!activeSite)
+		if (!activeSite && (standing || g.beingBuilt))
 			return;
 		RemoveOne(a, unit, front.tag);
 		a.state.own[slot] = OwnStep{};
@@ -937,7 +943,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	}
 	if (def->Has(DefFlag::Repairs)) {   // R4
 		// DS-000167 PARITY:faf-re CUnitGuardTask: a landed aircraft short of fuel is work too
-		if ((g.health < g.maxHealth || (g.fuelShort && !g.airborne)) && !g.beingBuilt) {
+		if ((g.health < g.maxHealth || (g.fuelShort && !g.airborne)) && !g.beingBuilt && standing) {
 			TakeRepair(a, unit, slot, guarded);
 			a.state.guardRepair[slot] = guarded;
 			SetShield(a, unit, slot, NO_UNIT);
