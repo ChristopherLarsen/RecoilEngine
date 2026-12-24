@@ -13,12 +13,13 @@
 namespace KT1::Core::Abilities {
 
 // the running tick, as part of the whole teleport
-inline float TeleportTick(const TaskNow& t) {
-	return Economy::PayTick(1 / (t.time * static_cast<float>(Economy::PAY_TICKS)), 1 - t.progress);
-}
+inline float TeleportTick(const TaskNow& t) { return Economy::PayTick(1.0f, Economy::WholeTicks(t.time), t.progress); }
 
 // what this step asks, `fps` steps a second. The caller adds it to `pend`
-inline float TeleportAsk(TaskNow& t, float fps) { return Economy::PayAsk(t.rest, TeleportTick(t), t.pend, 1 / (t.time * fps)); }
+inline float TeleportAsk(TaskNow& t, float fps) {
+	const float tick = TeleportTick(t);
+	return Economy::PayAsk(t.rest, tick, t.pend, Economy::PayStep(tick, fps));
+}
 
 // the economy's answer to `dp`: the progress it counts, a whole tick or nothing
 inline float TeleportGrant(TaskNow& t, float dp, float share) {
