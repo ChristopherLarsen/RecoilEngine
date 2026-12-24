@@ -6,6 +6,7 @@
 
 #include "OrderRulesAdapter.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/PauseKeep.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Pickup/PickupState.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -33,24 +34,28 @@ namespace Internal = Orders::Internal;
 
 constexpr int CLIENT_ORDER = LUA_HANDLE_ORDER_RULES + 1;   // DESIGN: after the Lua, as KT1OrdersTurn.cpp's client
 
-// the builder's current order is the player's one-target reclaim of this unit
+// the builder's current order is a one-target reclaim of this unit. PARITY:faf-re CUnitReclaimTask.cpp:698-726: a pause does
+// not stop the reclaim of a unit, so the order behind the pause counts
+const ::Command* ReclaimOf(const CUnit& builder, const CUnit& target) {
+	const ::Command* c = Core::Orders::OrderBehindPause(builder.commandAI->commandQue,
+		[](const ::Command& o) { return o.GetID() == CMD_WAIT && o.GetNumParams() == 0; });
+	if (c == nullptr || c->GetID() != CMD_RECLAIM || c->GetNumParams() != 1) return nullptr;
+	return static_cast<int>(c->GetParam(0)) == target.id ? c : nullptr;
+}
+
+// ... and the player's own
 bool DirectReclaim(const CUnit& builder, const CUnit& target) {
-	const auto& queue = builder.commandAI->commandQue;
-	if (queue.empty()) return false;
-	const ::Command& c = queue.front();
-	return c.GetID() == CMD_RECLAIM && c.GetNumParams() == 1 && static_cast<int>(c.GetParam(0)) == target.id
-		&& !c.IsInternalOrder();
+	const ::Command* c = ReclaimOf(builder, target);
+	return c != nullptr && !c->IsInternalOrder();
 }
 
 // ORD-004 v6 R5: a patrolling builder's own reclaim of an enemy unit (system Orders' patrol work, an internal order in
 // front of the patrol)
 bool PatrolEnemyReclaim(const CUnit& builder, const CUnit& target) {
-	const auto& queue = builder.commandAI->commandQue;
-	if (queue.empty() || teamHandler.AlliedTeams(builder.team, target.team)) return false;
-	const ::Command& c = queue.front();
-	if (c.GetID() != CMD_RECLAIM || c.GetNumParams() != 1 || static_cast<int>(c.GetParam(0)) != target.id || !c.IsInternalOrder())
-		return false;
-	for (const ::Command& q : queue) {
+	if (teamHandler.AlliedTeams(builder.team, target.team)) return false;
+	const ::Command* c = ReclaimOf(builder, target);
+	if (c == nullptr || !c->IsInternalOrder()) return false;
+	for (const ::Command& q : builder.commandAI->commandQue) {
 		if (q.GetID() == CMD_PATROL) return true;
 	}
 	return false;

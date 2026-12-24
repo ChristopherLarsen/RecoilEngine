@@ -629,6 +629,19 @@ KT1_CASE("ORD-DS202-PAUSE-MOVES", "DS-000202: a paused builder moves and walks t
 	KT1_CHECK(RunsWhilePaused(false, true, false, true));   // PARITY:faf-re CUnitReclaimTask.cpp:698-726: the reclaim of a unit
 }
 
+// L21897, L21906: the reclaim step asked for the order in front, found the pause and dropped the reclaim
+KT1_CASE("ORD-DS202-PAUSED-ORDER", "a paused queue is still on the order behind its pause") {
+	const auto at = [](const std::vector<int>& queue) {
+		const int* order = KT1::Core::Orders::OrderBehindPause(queue, [](int o) { return o == 5; });
+		return order != nullptr ? *order : -1;
+	};
+	KT1_CHECK_EQ(at({}), -1);
+	KT1_CHECK_EQ(at({90}), 90);
+	KT1_CHECK_EQ(at({5, 90, 15}), 90);
+	KT1_CHECK_EQ(at({5}), -1);
+	KT1_CHECK_EQ(at({90, 5}), 90);       // a pause further back holds nothing yet
+}
+
 KT1_CASE("ORD-DS202-PAUSED-PATROL", "DS-000202: a paused patrolling builder gets no repair or reclaim job from the turn") {
 	auto s = NewState();
 	KT1_CHECK(VisitUnit(*s, FAST, 100, U(1, {E(K::Patrol, 5)}, true)).patrolCheck);
