@@ -190,7 +190,9 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	result.sinks = u.sinks;
 	if (refunded) w.metal = w.dryMetal;   // no water loss either
 	w.y = u.y;
-	w.keepY = build < 1;   // PARITY: a half-built unit's wreck keeps the unit's height, not the ground's
+	// PARITY: lua/sim/Unit.lua CreateWreckageProp: only a finished aircraft or ship is laid on the ground or the sea floor (NAVAL - STRUCTURE). A half-built
+	// unit's wreck keeps the unit's height, and so does a building's: a naval factory's floats. On land a building stands on the ground anyway.
+	w.keepY = build < 1 || (def.structure && u.wet);
 	// PARITY:02-121 keep the resource factor of the original layer. Only axes strictly outside
 	// move five map units inward. Explicit cargo contact points take precedence.
 	if (const auto b = world.ReturnBounds(death.unit)) {

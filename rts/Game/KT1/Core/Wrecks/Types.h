@@ -113,7 +113,7 @@ struct Wreck {
 	float y = 0;                          // the unit's own height, used when keepY
 	float overkill = 0;
 	bool water = false;
-	bool keepY = false;                   // a half-built unit: its wreck stays at the unit's height, as in the original
+	bool keepY = false;                   // a half-built unit, or a building in water: its wreck stays at the unit's height, as in the original
 	int heading = 0, def = NONE, unit = NONE;
 	int at = 0;                           // the step it appears
 };
@@ -151,6 +151,7 @@ struct Creation {
 	int unit = NONE, def = NONE;
 	float x = 0, y = 0, z = 0;
 	int heading = 0;
+	bool afloat = false;                  // over the ground, and to stay there
 };
 
 // what Lua says of one posed wreck (GG.WreckPose, GG.WreckPhysics.Moving)
