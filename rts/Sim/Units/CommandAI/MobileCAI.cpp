@@ -1448,8 +1448,9 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	// KT1 hook: IN2, where the target is, for when it is gone
 	if (orderTarget != nullptr) {
 		kt1LastSpot = orderTarget->pos;
+		// a false contact stays one for this order: with its jammer dead or silent nothing says so any more
+		kt1LastSpotFalse = (kt1LastSpotFalse && c.GetTag() == kt1LastSpotTag) || KT1::IntelCoverageApi::BodyOf(orderTarget) != orderTarget;
 		kt1LastSpotTag = c.GetTag();
-		kt1LastSpotFalse = KT1::IntelCoverageApi::BodyOf(orderTarget) != orderTarget;
 	}
 	if (KT1EndsAtKill())
 		return;
