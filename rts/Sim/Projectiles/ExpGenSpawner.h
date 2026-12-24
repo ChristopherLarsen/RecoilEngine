@@ -18,6 +18,7 @@ public:
 
 	void Init(const CUnit* owner, const float3& offset) override;   // KT1 hook
 	void Update() override;
+	void FramesToSteps() override;   // KT1 hook
 	void SetHitEnd(KT1::Core::Projectiles::HitEnd end) override;   // KT1 hook
 	void SetMadeUnseen() override { madeUnseen = true; }   // KT1 hook
 

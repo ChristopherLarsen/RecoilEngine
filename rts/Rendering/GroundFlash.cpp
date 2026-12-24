@@ -2,6 +2,7 @@
 
 
 #include "GroundFlash.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Map/Ground.h"
 #include "Game/Camera.h"
 #include "Rendering/GlobalRendering.h"
@@ -153,20 +154,15 @@ CStandardGroundFlash::CStandardGroundFlash(
 	const float3& _pos,
 	const GroundFlashInfo& info
 )
-	: CGroundFlash(_pos)
-	, ttl(info.ttl)
-	, flashSize(info.flashSize)
-	, circleSize(info.circleGrowth)
-	, circleGrowth(info.circleGrowth)
-	, circleAlpha(info.circleAlpha)
-	, flashAlpha(info.flashAlpha)
-	, flashAge(0.0f)
-	, flashAgeSpeed(ttl ? 1.0f / ttl : 0.0f)
-	, circleAlphaDec(ttl ? circleAlpha / ttl : 0.0f)
+	// KT1: the effect's values are in frames of 30, the other constructor's are per step
+	: CStandardGroundFlash(_pos, info.circleAlpha, info.flashAlpha, info.flashSize, KT1::Fx::Speed(info.circleGrowth), KT1::Fx::Steps(info.ttl), info.color)
 {
-	InitCommon(_pos, info.color);
-	projectileHandler.AddGroundFlash(this);
 }
+
+// KT1: the life of a flash in steps, and the steps it is kept for. At another rate than 30 the life is no whole number and the last of
+// it is drawn between two steps
+static float FlashLife(float ttl) { return KT1::Fx::STOCK ? static_cast<int>(ttl) : ttl; }
+static int FlashSteps(float ttl) { return KT1::Fx::STOCK ? static_cast<int>(ttl) : static_cast<int>(std::ceil(ttl)) + 1; }
 
 CStandardGroundFlash::CStandardGroundFlash(
 	const float3& _pos,
@@ -178,15 +174,15 @@ CStandardGroundFlash::CStandardGroundFlash(
 	const float3& _color
 )
 	: CGroundFlash(_pos)
-	, ttl((int)_ttl)
+	, ttl(FlashSteps(_ttl))
 	, flashSize(_flashSize)
-	, circleSize(_circleGrowth)
+	, circleSize(_circleGrowth / KT1::Fx::FRAMES)
 	, circleGrowth(_circleGrowth)
 	, circleAlpha(_circleAlpha)
 	, flashAlpha(_flashAlpha)
 	, flashAge(0)
-	, flashAgeSpeed(ttl ? 1.0f / ttl : 0)
-	, circleAlphaDec(ttl ? circleAlpha / ttl : 0)
+	, flashAgeSpeed(FlashLife(_ttl) != 0.0f ? 1.0f / FlashLife(_ttl) : 0)
+	, circleAlphaDec(FlashLife(_ttl) != 0.0f ? circleAlpha / FlashLife(_ttl) : 0)
 {
 	InitCommon(_pos, _color);
 	projectileHandler.AddGroundFlash(this);
@@ -220,10 +216,10 @@ bool CStandardGroundFlash::Update()
 
 void CStandardGroundFlash::Draw()
 {
-	float iAlpha = std::clamp(circleAlpha - (circleAlphaDec * globalRendering->timeOffset), 0.0f, 1.0f);
+	float iAlpha = std::clamp(circleAlpha - (circleAlphaDec * KT1::Fx::Ahead()), 0.0f, 1.0f);
 
-	const float iSize = circleSize + circleGrowth * globalRendering->timeOffset;
-	const float iAge = flashAge + flashAgeSpeed * globalRendering->timeOffset;
+	const float iSize = circleSize + circleGrowth * KT1::Fx::Ahead();
+	const float iAge = flashAge + flashAgeSpeed * KT1::Fx::Ahead();
 
 	if (iAlpha > 0.0f) {
 		const float3 p1 = pos + (-side1 - side2) * iSize;
@@ -307,9 +303,10 @@ void CSimpleGroundFlash::Init(const CUnit* owner, const float3& offset)
 	pos.y = CGround::GetHeightReal(pos.x, pos.z, false) + 1.0f;
 
 	age = ttl ? 0.0f : 1.0f;
-	agerate = ttl ? 1.0f / ttl : 1.0f;
+	agerate = ttl ? KT1::Fx::FRAMES / ttl : 1.0f;   // KT1: ttl stays in frames of 30
 
 	normal = CalcNormal(pos, camera->GetDir() * -1000.0f, size + (sizeGrowth * ttl));
+	sizeGrowth = KT1::Fx::Speed(sizeGrowth);
 	if (onWater && pos.y < waterSurface + 1.0f) {   // KT1 hook
 		pos.y = waterSurface + 1.0f;
 		normal = UpVector;
@@ -325,6 +322,13 @@ void CSimpleGroundFlash::Init(const CUnit* owner, const float3& offset)
 
 void CSimpleGroundFlash::Draw()
 {
+	// KT1: at another rate than 30 it is drawn between its last two steps, and ends inside a step
+	const float age = this->age + agerate * KT1::Fx::Between();
+	const float size = this->size + sizeGrowth * KT1::Fx::Between();
+	if constexpr (!KT1::Fx::STOCK) {
+		if (age >= 1.0f) return;
+	}
+
 	UpdateRotation();
 	UpdateAnimParams();
 
@@ -356,7 +360,7 @@ bool CSimpleGroundFlash::Update()
 	age += agerate;
 	size += sizeGrowth;
 
-	return (age < 1);
+	return ((KT1::Fx::STOCK ? age : age - agerate) < 1);
 }
 
 
@@ -416,6 +420,8 @@ void CSeismicGroundFlash::Serialize(creg::ISerializer* s)
 
 void CSeismicGroundFlash::Draw()
 {
+	const float ttl = this->ttl - KT1::Fx::Between();   // KT1: between the last two steps, at another rate than 30
+	const float size = this->size + sizeGrowth * KT1::Fx::Between();
 	color.a = mix(255, int(255 * (ttl / (1.0f * fade))), (ttl < fade));
 
 	const float3 p1 = pos + (-side1 - side2) * size;
@@ -435,5 +441,5 @@ void CSeismicGroundFlash::Draw()
 bool CSeismicGroundFlash::Update()
 {
 	size += sizeGrowth;
-	return (--ttl > 0);
+	return KT1::Fx::STOCK ? (--ttl > 0) : (--ttl >= 0);
 }

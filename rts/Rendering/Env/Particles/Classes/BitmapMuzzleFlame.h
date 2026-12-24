@@ -20,6 +20,7 @@ public:
 	void Update() override;
 
 	void Init(const CUnit* owner, const float3& offset) override;
+	void FramesToSteps() override;   // KT1 hook
 
 	int GetProjectilesCount() const override;
 	float GetDrawRadius() const override;
@@ -28,6 +29,7 @@ public:
 
 private:
 	float GetSizeScale(float life) const;
+	float GetFrames() const;   // KT1: its age as it is drawn, in frames of 30 at every rate; ttl is in the same
 
 	AtlasedTexture* sideTexture;
 	AtlasedTexture* frontTexture;
@@ -42,6 +44,7 @@ private:
 	float particleSpeedSpread;
 	float airdrag;
 	float3 gravity;
+	float3 firstFall = ZeroVector;   // KT1: the part of the first speed that gravity gives; read by Init only
 	int ttl;
 
 	float invttl;

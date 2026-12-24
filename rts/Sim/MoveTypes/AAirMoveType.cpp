@@ -4,6 +4,7 @@
 
 #include "Components/MoveTypesComponents.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Env/Particles/Classes/SmokeProjectile.h"
@@ -60,7 +61,7 @@ static inline float HAMTGetMaxGroundHeight(float x, float z) { return std::max(s
 static inline float SAMTGetMaxGroundHeight(float x, float z) { return std::max(smoothGround.GetHeight(x, z), CGround::GetHeightAboveWater(x, z)); }
 
 static inline void AAMTEmitEngineTrail(CUnit* owner, unsigned int) {
-	projMemPool.alloc<CSmokeProjectile>(owner, owner->midPos, guRNG.NextVector() * 0.08f, (100.0f + guRNG.NextFloat() * 50.0f), 5.0f, 0.2f, 0.4f);
+	projMemPool.alloc<CSmokeProjectile>(owner, owner->midPos, KT1::Fx::Speed(guRNG.NextVector() * 0.08f), KT1::Fx::Steps(100.0f + guRNG.NextFloat() * 50.0f), 5.0f, KT1::Fx::Speed(0.2f), 0.4f);
 }
 static inline void AAMTEmitCustomTrail(CUnit* owner, unsigned int id) {
 	explGenHandler.GenExplosion(

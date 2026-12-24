@@ -21,6 +21,7 @@ public:
 	);
 
 	void Update() override;
+	void FramesToSteps() override;   // KT1 hook
 	void Draw() override;
 
 	int GetProjectilesCount() const override;
@@ -30,6 +31,7 @@ public:
 private:
 	int ttl;
 	float alpha;
+	float alphaBefore = 0.0f;   // KT1: a step ago, to draw between two steps at another rate than 30
 	float size;
 	float startSize;
 	float sizeExpansion;

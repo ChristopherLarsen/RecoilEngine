@@ -3,6 +3,7 @@
 
 #include "RepulseGfx.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -78,7 +79,10 @@ void CRepulseGfx::Draw()
 	float3 xdirDS;
 	float3 ydirDS;
 
-	pos = (repulsed->pos - zdir * 10.0f) + (repulsed->speed * globalRendering->timeOffset);
+	pos = KT1::Fx::STOCK
+		? (repulsed->pos - zdir * 10.0f) + (repulsed->speed * globalRendering->timeOffset)
+		: repulsed->GetDrawPos(globalRendering->timeOffset) - zdir * 10.0f;   // KT1: where the shot is drawn
+	const float age = (this->age + KT1::Fx::Between()) * KT1::Fx::FRAMES;   // KT1: in frames of 30
 
 	float drawsize = 10.0f;
 	float alpha = std::min(255.0f, age * 10.0f);

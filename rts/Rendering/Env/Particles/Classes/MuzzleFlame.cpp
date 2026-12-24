@@ -4,6 +4,7 @@
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "MuzzleFlame.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -46,7 +47,7 @@ void CMuzzleFlame::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	age++;
-	if (age > (4 + size * 30)) {
+	if (KT1::Fx::Speed(static_cast<float>(age)) > (4 + size * 30)) {   // KT1: a life in frames of 30
 		deleteMe = true;
 	}
 	pos += speed;
@@ -55,6 +56,9 @@ void CMuzzleFlame::Update()
 void CMuzzleFlame::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1: in frames of 30, and at another rate drawn between the last two steps
+	const float age = (this->age + KT1::Fx::Between()) * KT1::Fx::FRAMES;
+	const float3 pos = KT1::Fx::STOCK ? this->pos : drawPos;
 	unsigned char col[4];
 	float alpha = std::max(0.0f, 1 - (age / (4 + size * 30)));
 	float modAge = fastmath::apxsqrt(static_cast<float>(age + 2));

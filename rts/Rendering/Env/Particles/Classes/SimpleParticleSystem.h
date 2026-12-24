@@ -24,6 +24,7 @@ public:
 	void Draw() override;
 	void Update() override;
 	void Init(const CUnit* owner, const float3& offset) override;
+	void FramesToSteps() override;   // KT1 hook
 
 	int GetProjectilesCount() const override;
 	int FitRoom(int room) override;   // KT1 hook
@@ -59,6 +60,7 @@ protected:
 	float sizeMod;
 
 	int numParticles;
+	float3 firstFall = ZeroVector;   // KT1: the part of the first speed that gravity gives (Core EffectRate.h); read by Init only
 
 	struct Particle
 	{
@@ -76,6 +78,8 @@ protected:
 		float sizeGrowth;
 		float sizeMod;
 	};
+
+	Particle Between(const Particle& p) const;   // KT1
 
 protected:
 	 std::vector<Particle> particles;

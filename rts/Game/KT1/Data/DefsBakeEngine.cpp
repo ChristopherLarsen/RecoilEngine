@@ -3,10 +3,12 @@
 // game setup, and the dev-only dump (mod option kt1_defs_dump=1, or env KT1_DEFS_DUMP=<dir>).
 
 #include "DefsBakeEngine.h"
+#include "BakeRate.h"
 #include "DefsBake.h"
 #include "Json.h"
 
 #include "Game/GameSetup.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileQueryFlags.h"
@@ -86,7 +88,7 @@ int LoadBakedRoot(lua_State* L, const std::string& indexFile, const std::string&
 		error = file + ": " + error;
 		return -1;
 	}
-	if (!PushBakedTable(L, root, error)) {
+	if (!BakeRate::Fits(root, BakeRate::Of(parserFile, GAME_SPEED), error) || !PushBakedTable(L, root, error)) {
 		error = file + ": " + error;
 		return -1;
 	}
@@ -119,7 +121,7 @@ void DumpIfAsked(lua_State* L, int index, const std::string& parserFile)
 
 	std::string out;
 	std::string error;
-	if (!DumpBakedTable(L, index, out, error)) {
+	if (!DumpBakedTable(L, index, BakeRate::Of(parserFile, GAME_SPEED), out, error)) {
 		LOG_L(L_ERROR, "[KT1 defs] dump of %s failed: %s", parserFile.c_str(), error.c_str());
 		return;
 	}

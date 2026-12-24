@@ -8,6 +8,7 @@
 //   - numbers are written "%.9g" (LUA_NUMBER is float: the text reads back to the same float); bools and strings as JSON
 //   - a root key "#shared" holds tables written once; an object {"#@": n} anywhere stands for a copy of the n-th (the
 //     loader reads this, the dump does not write it: tools/data/bake_effects.py does)
+//   - a root key "#rate" is the step rate the values are for (BakeRate.h); a root with one is always an object
 //   - keys are sorted (strings by byte order, integer keys by value), so the same table always writes the same bytes
 //   - anything else (functions, userdata, non-integer number keys, NaN, inf) is an error naming its path
 //
@@ -66,8 +67,8 @@ template<typename F> int PickBaked(const std::vector<BakedEntry>& entries, F opt
 // Pushes the table that `root` (an object or list) describes. False with `error` (and nothing pushed) on a bad value.
 bool PushBakedTable(lua_State* L, const Node& root, std::string& error);
 
-// Writes the table at `index` in the bake form. False with `error` naming the first value that cannot be baked.
-bool DumpBakedTable(lua_State* L, int index, std::string& out, std::string& error);
+// Writes the table at `index` in the bake form, for `rate` steps a second (0: no "#rate"). False with `error` naming the first value that cannot be baked.
+bool DumpBakedTable(lua_State* L, int index, int rate, std::string& out, std::string& error);
 
 } // namespace KT1::Data
 

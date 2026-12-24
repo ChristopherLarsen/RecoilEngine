@@ -6,6 +6,7 @@
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -61,6 +62,13 @@ CExploSpikeProjectile::CExploSpikeProjectile(
 	SetRadiusAndHeight(length + lengthGrowth * alpha / alphaDecay, 0.0f);
 }
 
+// KT1 hook
+void CExploSpikeProjectile::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	alphaDecay = KT1::Fx::Speed(alphaDecay);   // Init makes lengthGrowth
+}
+
 void CExploSpikeProjectile::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -68,6 +76,7 @@ void CExploSpikeProjectile::Init(const CUnit* owner, const float3& offset)
 
 	lengthGrowth = dir.Length() * (0.5f + guRNG.NextFloat() * 0.4f);
 	dir /= lengthGrowth;
+	lengthGrowth = KT1::Fx::Speed(lengthGrowth);
 
 	SetRadiusAndHeight(length + lengthGrowth * alpha / alphaDecay, 0.0f);
 }
@@ -77,7 +86,8 @@ void CExploSpikeProjectile::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	pos += speed;
 	length += lengthGrowth;
-	alpha = std::max(0.0f, alpha - alphaDecay);
+	alpha -= alphaDecay;
+	if constexpr (KT1::Fx::STOCK) alpha = std::max(0.0f, alpha);   // KT1: else it is drawn between two steps, and Draw cuts it
 
 	deleteMe |= (alpha <= 0.0f);
 }
@@ -89,13 +99,15 @@ void CExploSpikeProjectile::Draw()
 	const float3 dir2 = (dif.cross(dir)).ANormalize();
 
 	unsigned char col[4];
-	const float a = std::max(0.0f, alpha - alphaDecay * globalRendering->timeOffset) * 255.0f;
+	const float a = std::max(0.0f, alpha - alphaDecay * KT1::Fx::Ahead()) * 255.0f;
 	col[0] = (unsigned char)(a * color.x);
 	col[1] = (unsigned char)(a * color.y);
 	col[2] = (unsigned char)(a * color.z);
 	col[3] = 1;
 
-	const float3 l = (dir * length) + (lengthGrowth * globalRendering->timeOffset);
+	const float3 l = KT1::Fx::STOCK
+		? (dir * length) + (lengthGrowth * globalRendering->timeOffset)
+		: dir * (length + lengthGrowth * KT1::Fx::Ahead());   // KT1: stock adds the growth to every axis; small at 30, not at fewer steps
 	const float3 w = dir2 * width;
 
 	const auto* let = projectileDrawer->laserendtex;

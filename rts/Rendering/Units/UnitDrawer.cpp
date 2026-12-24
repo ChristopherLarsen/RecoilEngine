@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnitDrawer.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "KT1PlainShadow.h" // KT1 hook: plain shadows
 #include "Game/KT1/Host/ModelPassSwitch.h" // KT1 hook: switches of the model passes
 #include "Game/KT1/Draw/IconCull/KT1IconCull.h" // KT1 hook: IconCull
@@ -1441,7 +1442,7 @@ void CUnitDrawerGLSL::DrawUnitModelBeingBuiltOpaque(const CUnit* unit, bool noLu
 	const    CTeam* team = teamHandler.Team(unit->team);
 	const   SColor  color = team->color;
 
-	const float wireColorMult = std::fabs(128.0f - ((gs->frameNum * 4) & 255)) / 255.0f + 0.5f;
+	const float wireColorMult = std::fabs(128.0f - ((gs->frameNum * 4 * KT1::Fx::Rate::FramesAStep(GAME_SPEED)) & 255)) / 255.0f + 0.5f;
 	const float flatColorMult = 1.5f - wireColorMult;
 
 	const float3 frameColors[2] = { unit->unitDef->nanoColor, {color.r / 255.0f, color.g / 255.0f, color.b / 255.0f} };
@@ -2413,7 +2414,7 @@ void CUnitDrawerGL4::DrawUnitModelBeingBuiltOpaque(const CUnit* unit, bool noLua
 	const    CTeam* team = teamHandler.Team(unit->team);
 	const   SColor  color = team->color;
 
-	const float wireColorMult = std::fabs(128.0f - ((gs->frameNum * 4) & 255)) / 255.0f + 0.5f;
+	const float wireColorMult = std::fabs(128.0f - ((gs->frameNum * 4 * KT1::Fx::Rate::FramesAStep(GAME_SPEED)) & 255)) / 255.0f + 0.5f;
 	const float flatColorMult = 1.5f - wireColorMult;
 
 	const float3 frameColors[2] = { unit->unitDef->nanoColor, {color.r / 255.0f, color.g / 255.0f, color.b / 255.0f} };

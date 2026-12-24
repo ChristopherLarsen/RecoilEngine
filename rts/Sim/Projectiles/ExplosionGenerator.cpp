@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Projectiles/EndKind.h"
 #include "Game/KT1/Core/Projectiles/ParticleRoom.h"
 #include "Game/KT1/Core/Projectiles/WaterHit.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Host/DrawSight.h"
 #include "ExpGenSpawner.h" //!!
@@ -1275,6 +1276,7 @@ bool CCustomExplosionGenerator::Explosion(
 				break;
 			CExpGenSpawnable* projectile = CExpGenSpawnable::CreateSpawnable(psi.spawnableID);
 			ExecuteExplosionCode(&psi.code[0], damage, (char*) projectile, c, dir);
+			if constexpr (!KT1::Fx::STOCK) projectile->FramesToSteps();
 			room -= projectile->FitRoom(room);
 			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, layerPos);
 			projectile->SetHitEnd(ChildEnd({struck, cause}));
@@ -1289,7 +1291,7 @@ bool CCustomExplosionGenerator::Explosion(
 		projMemPool.alloc<CStandardGroundFlash>(pos, groundFlash)->kt1DrawnToItsEnd = KT1::Core::Projectiles::DrawnToItsEnd(sightAsked, cegMadeUnseen);
 		if (KT1::FxDraw::LogOn())
 			LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=flash class=groundflash n=1 size0=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",
-				fxTag.c_str(), groundFlash.flashSize, groundFlash.flashSize, groundFlash.ttl / float(GAME_SPEED), groundFlash.ttl / float(GAME_SPEED),
+				fxTag.c_str(), groundFlash.flashSize, groundFlash.flashSize, groundFlash.ttl / float(KT1::Core::PerStep::SET_AT), groundFlash.ttl / float(KT1::Core::PerStep::SET_AT),
 				pos.x, pos.y, pos.z, gs->frameNum / float(GAME_SPEED));
 	}
 

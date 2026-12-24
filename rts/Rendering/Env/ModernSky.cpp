@@ -1,4 +1,5 @@
 #include "ModernSky.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/myGL.h"
@@ -92,7 +93,7 @@ void CModernSky::Draw()
 		static_cast<float>(waterRendering->hasWaterPlane && !globalRendering->drawDebugCubeMap)
 	);
 
-	skyShader->SetUniform("time", (static_cast<float>(gs->frameNum) + globalRendering->timeOffset) * 0.005f);
+	skyShader->SetUniform("time", (static_cast<float>(gs->frameNum) + globalRendering->timeOffset) * KT1::Fx::Speed(0.005f));
 
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 
