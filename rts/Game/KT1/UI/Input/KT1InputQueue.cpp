@@ -106,6 +106,7 @@ protected:
 			{"api", "hudQueueEdit.LoadSelected", "loadselected"},
 			{"api", "hudQueueEdit.DockDamaged", "dockdamaged"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
+			{"api", "hudQueueEdit.Grabs", "grabs", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
 			{"api", "hudQueueEdit.PatrolDrop", "patroldrop", {"hudOrderLines.QueueKey"}},
@@ -194,6 +195,7 @@ protected:
 			return Answer(stop || AutoRing() || Ferry());   // a successful ring replaces the guard that would clear it
 		}
 		if (name == "at") return PushAt();
+		if (name == "grabs") return Answer(GrabbedAt(ArgBool(KEY), ArgNumber(X), ArgNumber(Y)).has_value());
 		if (name == "area") return Area();
 		if (name == "move") Move(ArgNumber(0), ArgNumber(1));
 		else if (name == "release") Release(ArgNumber(0), ArgNumber(1));
@@ -503,11 +505,15 @@ private:
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
 		// OR4b: with Move armed too, the click on a marker is the engine's own order
 		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
-		// R1: without the key no marker can be grabbed
-		auto w = key ? At(x, y) : std::nullopt;
-		if (w && !I::Grabbable(w->target, Input::MaxUnits())) w.reset();
+		const auto w = GrabbedAt(key, x, y);
 		if (w) drag = Drag{*w, std::nullopt};
 		return w.has_value();
+	}
+	// the marker a left press takes. R1: without the key none can be grabbed
+	std::optional<Waypoint> GrabbedAt(bool key, float x, float y) const {
+		auto w = key ? At(x, y) : std::nullopt;
+		if (w && !I::Grabbable(w->target, Input::MaxUnits())) w.reset();
+		return w;
 	}
 	// port 10-013, 10-014, OR2e: the selected engineers of one faction ring the own structure under the pointer, each with all the
 	// orders; the other selected builders assist the first (Core/Input/Ringing.h TeamForRing)
