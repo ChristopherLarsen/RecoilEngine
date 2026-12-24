@@ -304,6 +304,21 @@ KT1_CASE("HOSTLEAVES-KILL", "the host's process is killed, on a line with lag an
 	}
 }
 
+KT1_CASE("HOSTLEAVES-KILL-QUICK", "the host's process is killed on a quick line, and each player finds the closed port in its own time: all play on within two seconds") {
+	for (uint32_t seed = 1; seed <= 60; ++seed) {
+		const std::string where = "seed " + std::to_string(seed);
+		World w(seed, 3 + seed % 5, 0.01f, 0);
+		for (Node& n : w.nodes) n.knocked = -KNOCK_S * w.Chance();   // not all in the same moment
+		w.For(4 + seed % 5);
+		w.Kill(0);
+		const double took = w.Until([&] { return w.Settled(); });
+		KT1_CHECK_MSG(took >= 0 && took < 2, where + ": " + std::to_string(took) + " s");
+		w.For(2);
+		w.Same(testCase, where);
+		if (testCase.Failed()) return;
+	}
+}
+
 KT1_CASE("HOSTLEAVES-WALL", "a firewall hides that the host is gone: it is dropped by the rule for a silent player, or by vote") {
 	World w(7, 4, 0.03f, 0.02f, {20, 30, 8});
 	w.tellsClosed = false;
