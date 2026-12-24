@@ -334,7 +334,7 @@ bool Open(const CUnit* t) {
 // KT1 hook: IN2, how far the unit looks for the jammer of a false contact (FalseContact.h)
 double FalseScanRadius(const CUnit* u) {
 	const CCommandQueue& q = u->commandAI->commandQue;
-	const bool guards = !q.empty() && (q.front().GetID() == CMD_GUARD
+	const bool guards = !q.empty() && (q.front().GetID() == CMD_GUARD || q.front().GetID() == KT1::Core::Orders::CUSTOM_GUARD_GROUND
 		|| std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; }));
 	return KT1::Core::Targeting::ScanRadius(guards, guards? KT1::Orders::GuardScanOf(KT1::Doors::Now(), u->unitDef->id): 0.0f, u->maxRange);
 }

@@ -113,6 +113,7 @@ enum class GuardAction : uint8_t {
 	None,
 	Check,           // CheckGuard: the check is due
 	Assist,          // CheckAssist: assisting units are looked at every step
+	Spot,            // CheckGuardSpot: a guard of a spot, its check is due
 };
 
 // What the caller does for one unit, in this order: start the attack-move, the reach work, then the guard work, or the
@@ -125,6 +126,7 @@ struct TurnWork {
 	ReachAction reach = ReachAction::None;
 	GuardAction guard = GuardAction::None;
 	float guarded = 0;               // order.params[1] of the guard order
+	float spotX = 0, spotZ = 0;      // a guard of a spot: the unit's place there
 	uint32_t orderTag = 0;           // the guard order's tag
 	int32_t stripBelow = 0;          // fight or patrol: test entries 0 .. stripBelow-1 with RemovesEngineWork
 	bool patrolCheck = false;        // CheckPatrol is due

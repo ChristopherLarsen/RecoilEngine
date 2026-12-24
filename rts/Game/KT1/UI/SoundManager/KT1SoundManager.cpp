@@ -48,6 +48,7 @@ constexpr float SHARED_ONE = 0.7f;         // DESIGN (port 23-031): a shared loo
 constexpr float SHARED_FULL = 8.0f;        // DESIGN: the further units that bring it to full
 constexpr float EXPERIMENTAL = 4.0f;       // DESIGN (port 23-024): the experimentals' tier
 constexpr int AMOVE = 39404;               // DESIGN: the game's attack-move
+constexpr int GUARD_GROUND = 39415;        // DESIGN: the game's guard of a spot
 constexpr int PARENTS = 3;                 // DESIGN: a click's element and two above it
 constexpr float LEFT = 12.0f, TOP = 240.0f, LINE = 14.0f, TEXT = 12.0f;   // DESIGN: the debug text, pixels
 
@@ -57,7 +58,7 @@ float NodeNumber(const Data::Node* node, float def) {
 
 // the orders that are answered (CMD.MOVE, ATTACK, PATROL, FIGHT, GUARD, RECLAIM, REPAIR, CAPTURE, RESURRECT)
 bool Answered(int cmd) {
-	constexpr int LIST[] = {10, 20, 15, 16, 25, 90, 40, 130, 125, AMOVE};   // DESIGN: the engine's ids
+	constexpr int LIST[] = {10, 20, 15, 16, 25, 90, 40, 130, 125, AMOVE, GUARD_GROUND};   // DESIGN: the engine's ids
 	return std::find(std::begin(LIST), std::end(LIST), cmd) != std::end(LIST);
 }
 

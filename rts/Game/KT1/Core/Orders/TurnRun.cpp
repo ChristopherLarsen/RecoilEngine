@@ -1003,6 +1003,156 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	Follow(a, unit, guarded, *def);
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:1438-1524: what a guard of a spot repairs or helps: of the allies standing within its scan radius of the
+// spot, one unfinished or damaged, else what such a unit works on, or one that upgrades itself; the nearest to the guard
+static UnitId WorkNearSpot(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def, float x, float z, bool& helps) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	const ReachStall* dropped = a.state.stall[slot].active && a.state.stall[slot].tries >= a.params.reach.tries ? &a.state.stall[slot] : nullptr;
+	const PatrolArea area = a.port.WorkArea(unit);
+	const float scan = def.guardScan > 0 ? def.guardScan : def.vision;
+	UnitId best = NO_UNIT;
+	float bestGap = 0;
+	a.port.InCylinder(x, z, scan, a.scratch.near);
+	for (const UnitId v: a.scratch.near) {
+		UnitView o, t;
+		if (v == unit || !a.port.Unit(v, o) || o.dead || o.airborne || o.ally != me.ally || !StandsStill(o.vx, o.vz) || !area.Contains(o.x, o.z))
+			continue;
+		UnitId target = v;
+		bool help = false;
+		t = o;
+		if (!o.beingBuilt && !(o.health < o.maxHealth)) {
+			const UnitId site = a.port.Building(v);
+			if (site != NO_UNIT && site != unit) {
+				if (!a.port.Unit(site, t) || t.dead || t.ally != me.ally || !(t.beingBuilt || t.health < t.maxHealth))
+					continue;
+				target = site;
+			} else if (a.port.WorksOnItself(v)) {
+				help = true;
+			} else {
+				continue;
+			}
+		}
+		// a target this builder stalled on and dropped (CheckReach) is not taken again while the stall remembers it
+		if (!help && dropped != nullptr && dropped->kind == CommandKind::Repair && dropped->target == static_cast<float>(target))
+			continue;
+		const float gap = Gap3(me, t);
+		if (best != NO_UNIT && gap >= bestGap)
+			continue;
+		best = target;
+		bestGap = gap;
+		helps = help;
+	}
+	return best;
+}
+
+// PARITY:faf-re CUnitGuardTask.cpp:1019-1115: the guard goes to its place at the spot and stays there; pushed off, it goes back.
+// DESIGN: where its walk ended counts as the place, for our walks end up to a cell or two off, and a blocked place has no end
+static void KeepSpot(Actor& a, UnitId unit, GuardWork& work, const UnitView& me, const DefFacts& def, float x, float z) {
+	// DESIGN: an aircraft never stands still: it is in place within half its scan radius
+	const float slack = def.Air() ? std::max(a.params.guard.ringSettle, def.guardScan / 2) : a.params.guard.ringSettle;
+	if (work.anchored) {
+		if (work.ax == x && work.az == z) {   // the walk there is over
+			work.ax = me.x;
+			work.az = me.z;
+			return;
+		}
+		if (DetMath::Dist2(me.x - work.ax, me.z - work.az) <= slack)
+			return;
+	}
+	work.anchored = true;
+	work.ax = me.x;
+	work.az = me.z;
+	if (DetMath::Dist2(me.x - x, me.z - z) <= (def.Air() ? slack : a.params.guard.cell))
+		return;
+	work.ax = x;
+	work.az = z;
+	const float point[3] = {x, a.port.GroundHeight(x, z), z};
+	InsertOwn(a, unit, CommandKind::Move, point, OwnKind::Follow, NO_UNIT);
+}
+
+// PARITY:faf-re CUnitGuardTask.cpp:1690-1861, CWldSession.cpp:9705-9736: a guard of a spot. An enemy in its scan radius first, then
+// repairs and helping for a unit that can, then its place. It never ends by itself, but for an engineer with a further order (:1127-1138)
+void CheckGuardSpot(Actor& a, UnitId unit, float x, float z, uint32_t orderTag) {
+	const DefFacts* def = a.state.DefOf(unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	UnitView me;
+	if (def == nullptr || slot == DenseIndex::NONE || !a.port.Unit(unit, me))
+		return;
+	GuardWork& work = a.state.guardWork[slot];
+	if (!work.seen || work.tag != orderTag)
+		work = {true, orderTag};
+	UnitView spot;
+	spot.x = x;
+	spot.y = a.port.GroundHeight(x, z);
+	spot.z = z;
+	const bool leashed = !BeyondLeash(Gap3(spot, me), def->guardReturn);
+	const auto drop = [&](const OrderView& step) {
+		RemoveOne(a, unit, step.tag);
+		a.state.own[slot] = OwnStep{};
+	};
+	OrderView front;
+	bool walks = false;
+	if (Front(a, unit, front) && front.tag != orderTag) {
+		if (!IsOwnEntry(a.state.own[slot], front))
+			return;   // a step of another rule (a waypoint, a step aside) goes first
+		const OwnStep own = a.state.own[slot];
+		UnitView t;
+		switch (own.kind) {
+			case OwnKind::Attack:   // CAcquireTargetTask.cpp:231-256: too far from the spot it lets the enemy go
+				if (leashed) return;
+				drop(front);
+				break;
+			case OwnKind::Repair:   // CUnitRepairTask.cpp:397-400: a mending ends when its target moves off
+				if (a.port.Unit(own.target, t) && !t.dead && (t.beingBuilt || StandsStill(t.vx, t.vz))) return;
+				drop(front);
+				break;
+			case OwnKind::Assist:
+				if (a.port.Unit(own.target, t) && !t.dead && t.ally == me.ally && a.port.WorksOnItself(own.target)) return;
+				drop(front);
+				break;
+			case OwnKind::Follow: walks = true; break;
+			default: return;
+		}
+	}
+	FollowFacts place;
+	place.gx = x;
+	place.gz = z;
+	place.ux = me.x;
+	place.uz = me.z;
+	place.guardedSide = a.params.guard.cell;   // :955: 1 without a guarded unit
+	place.guardScan = def->guardScan;
+	if (work.ends && GuardInPlace(place, a.params.guard))   // :1779-1785
+		work.ends = false;
+	if (!work.ends) {
+		// DESIGN: none past its leash, which would drop the enemy again at the next check
+		const UnitId e = !me.holdsFire && leashed && GuardReacts(*def, nullptr) ? EnemyNearGuard(a, unit, me, *def) : NO_UNIT;
+		if (e != NO_UNIT) {
+			if (walks) drop(front);
+			work.anchored = false;
+			work.ends = true;
+			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
+			return;
+		}
+		if (def->Has(DefFlag::Repairs)) {
+			bool helps = false;
+			const UnitId w = WorkNearSpot(a, unit, me, *def, x, z, helps);
+			if (w != NO_UNIT) {
+				if (walks) drop(front);
+				work.anchored = false;
+				InsertOnUnit(a, unit, helps ? CommandKind::Guard : CommandKind::Repair, w, helps ? OwnKind::Assist : OwnKind::Repair, w);
+				return;
+			}
+		}
+		if (def->Has(DefFlag::Engineer) && HasFollower(a, unit, orderTag)) {
+			if (walks) drop(front);
+			RemoveOne(a, unit, orderTag);
+			return;
+		}
+	}
+	if (!walks)
+		KeepSpot(a, unit, work, me, *def, x, z);
+}
+
 void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	const DefFacts* def = a.state.DefOf(unit);
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -1095,6 +1245,8 @@ void RunTurnWork(Actor& a, const TurnUnit& unit, const TurnWork& work) {
 		CheckGuard(a, unit.unit, guarded, work.orderTag);
 	else if (work.guard == GuardAction::Assist)
 		CheckAssist(a, unit.unit, guarded);
+	else if (work.guard == GuardAction::Spot)
+		CheckGuardSpot(a, unit.unit, work.spotX, work.spotZ, work.orderTag);
 	if (work.stripBelow > 0)
 		Strip(a, unit, work.stripBelow);
 	if (work.patrolCheck)

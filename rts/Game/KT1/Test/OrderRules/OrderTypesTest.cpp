@@ -34,6 +34,8 @@ KT1_CASE("ORDT-CUSTOM", "the game's own command ids map both ways") {
 	KT1_CHECK(CustomKind(39401) == CommandKind::Waypoint && CustomKind(39406) == CommandKind::Pickup);
 	KT1_CHECK(CustomKind(39400) == CommandKind::Other && CustomKind(10) == CommandKind::Other);
 	KT1_CHECK_EQ(CustomId(CommandKind::AMove), 39404);
+	KT1_CHECK_EQ(CustomId(CommandKind::GuardGround), 39415);
+	KT1_CHECK(CustomKind(39415) == CommandKind::GuardGround);
 	KT1_CHECK_EQ(CustomId(CommandKind::Move), 0);
 	KT1_CHECK_EQ(std::string(FailReasonName(FailReason::BoxedIn)), std::string("boxed in"));
 	KT1_CHECK_EQ(std::string(WorkKindName(WorkKind::None)), std::string(""));

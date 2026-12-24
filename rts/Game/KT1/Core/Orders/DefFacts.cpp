@@ -38,7 +38,8 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word) {
 		case CommandKind::Move: word = AcceptWord::Move; return true;
 		case CommandKind::Attack: word = AcceptWord::Attack; return true;
 		case CommandKind::Patrol: word = AcceptWord::Patrol; return true;
-		case CommandKind::Guard: word = AcceptWord::Guard; return true;
+		case CommandKind::Guard:
+		case CommandKind::GuardGround: word = AcceptWord::Guard; return true;
 		case CommandKind::FireState:
 		case CommandKind::GameFireState: word = AcceptWord::FireState; return true;
 		case CommandKind::Reclaim: word = AcceptWord::Reclaim; return true;

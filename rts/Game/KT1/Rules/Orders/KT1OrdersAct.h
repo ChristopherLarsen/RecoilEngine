@@ -46,6 +46,7 @@ public:
 	bool CanStand(int32_t defId, float x, float y, float z) override;
 	bool ShieldHasRoom(Core::Orders::UnitId unit) override;
 	bool SiteOrUpgrade(Core::Orders::UnitId unit) override;
+	bool WorksOnItself(Core::Orders::UnitId unit) override;
 	bool BuildsStructure(Core::Orders::UnitId unit, int32_t buildId) override;
 	float MassShare(Core::Orders::UnitId unit) override;
 	float EnergyShare(Core::Orders::UnitId unit) override;

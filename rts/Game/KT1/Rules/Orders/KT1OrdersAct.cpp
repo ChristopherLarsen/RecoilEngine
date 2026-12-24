@@ -12,11 +12,13 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Sim/Units/CommandAI/BuilderCAI.h"
@@ -303,6 +305,10 @@ bool EngineActPort::SiteOrUpgrade(CO::UnitId unit) {
 	const auto& cp = u->unitDef->customParams;
 	if (cp.find("shd_max_health") != cp.end() || cp.find("spc_silo_kind") != cp.end()) return false;
 	return u->beingBuilt || (EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit));
+}
+
+bool EngineActPort::WorksOnItself(CO::UnitId unit) {
+	return U(unit) != nullptr && ((EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit)) || AbilitiesApi::Enhancing(unit) || (SiloApi::Active() && SiloApi::Loading(unit)));
 }
 
 bool EngineActPort::BuildsStructure(CO::UnitId unit, int32_t buildId) {

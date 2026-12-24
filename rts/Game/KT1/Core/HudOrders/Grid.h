@@ -132,6 +132,7 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades, const
 		{39300, "Upgrade", "eco_upgrade", "upgrade"}, {39301, "Enhance", "eco_enhance", "enhance"},
 		{FERRY, "Ferry", "ferry", "ferry", FERRY_PLACE}, {DIVE, "Dive", "dive", "dive"},
 		{39411, "Auto-surface", "autosurface", "autosurface"}, {39404, "Attack-move", "ord_attack_move", "fight"},
+		{Orders::CUSTOM_GUARD_GROUND, "Guard", "ord_guard_ground", "guard"},
 		{FIRE_STATE, "Fire state", "firestate", "firestate"}, {DOCK, "Dock", "dock", "dock"},
 		{DISCHARGE, "Discharge shield", "shielddischarge", "discharge"},
 		{39501, "Call transport", "callcarrier", "callcarrier"}, {TACTICAL, "Launch", "missilelaunch", "tactical"},

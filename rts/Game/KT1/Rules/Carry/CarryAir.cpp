@@ -308,7 +308,7 @@ static KT1::Core::Carry::DockFront DockFrontOf(int32_t id) {
 	using KT1::Core::Carry::DockFront;
 	if (id == CMD_PATROL) return DockFront::Patrol;
 	if (id == CMD_FIGHT) return DockFront::Fight;
-	if (id == CMD_GUARD) return DockFront::Guard;
+	if (id == CMD_GUARD || id == Core::Orders::CUSTOM_GUARD_GROUND) return DockFront::Guard;
 	if (id == CMD_MOVE) return DockFront::Move;
 	return DockFront::Other;
 }
@@ -320,7 +320,7 @@ bool Carry::MayBreakOff(const CUnit& u) const {
 	size_t i = 0;
 	while (FrontId(u, i) != 0 && FrontId(u, i) != CMD_PATROL) ++i;
 	// A guard following a moving unit has an internal MOVE ahead of GUARD.
-	return CY::BreaksOffToPad(DockFrontOf(FrontId(u)), FrontId(u, i) != 0, queue.front().IsInternalOrder(), FrontId(u, 1) == CMD_GUARD);
+	return CY::BreaksOffToPad(DockFrontOf(FrontId(u)), FrontId(u, i) != 0, queue.front().IsInternalOrder(), DockFrontOf(FrontId(u, 1)) == CY::DockFront::Guard);
 }
 
 void Carry::LowDock(int32_t a, int32_t pad) {

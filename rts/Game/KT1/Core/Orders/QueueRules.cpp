@@ -51,7 +51,7 @@ TurnPath PathOf(const OrderView& front, const DefFacts& def) {
 	const bool fightOrPatrol = front.kind == CommandKind::Fight || front.kind == CommandKind::Patrol;
 	if (fightOrPatrol && !front.internal)
 		return TurnPath::OwnFightOrPatrol;
-	if (front.kind != CommandKind::Guard && !IsEngineWork(front.kind) && !front.internal && !def.Has(DefFlag::Assists))
+	if (front.kind != CommandKind::Guard && front.kind != CommandKind::GuardGround && !IsEngineWork(front.kind) && !front.internal && !def.Has(DefFlag::Assists))
 		return TurnPath::Plain;
 	return TurnPath::ReadQueue;
 }
@@ -176,7 +176,7 @@ FrontClass ClassifyFront(CommandKind orderKind, TurnPath path, bool assistFound,
 		return FrontClass::None;
 	if (assistFound)
 		return FrontClass::Assist;
-	if (orderKind == CommandKind::Guard)
+	if (orderKind == CommandKind::Guard || orderKind == CommandKind::GuardGround)
 		return FrontClass::Guard;
 	if (engineWorkInFront)
 		return FrontClass::EngineWork;

@@ -355,7 +355,7 @@ inline TaskPlan PlanTask(bool active, bool first, bool paused, bool sameTag, boo
 // of the queue) pass. An upgrade that still waits behind another order protects nothing: no task runs yet.
 constexpr bool ClearsQueue(int32_t cmd) {
 	constexpr int32_t ENGINE[] = {10, 15, 16, 20, 21, 25, 40, 75, 76, 80, 81, 90, 105, 110, 125, 130};   // DESIGN: the engine's order ids, move to capture
-	constexpr int32_t OURS[] = {39260, 39402, 39404, 39406, 39410, 39500, 39501, 39510, 39511, 39520, 39570};   // DESIGN: Core/Orders/OrderTypes.h and the rules' own ids
+	constexpr int32_t OURS[] = {39260, 39402, 39404, 39406, 39410, 39415, 39500, 39501, 39510, 39511, 39520, 39570};   // DESIGN: Core/Orders/OrderTypes.h and the rules' own ids
 	constexpr int32_t UPGRADES = 39200, UPGRADES_END = 39260;   // DESIGN: Abilities::INSTALL up to TELEPORT
 	if (cmd < 0 || (cmd > UPGRADES && cmd < UPGRADES_END)) return true;
 	for (const int32_t id : ENGINE) if (id == cmd) return true;

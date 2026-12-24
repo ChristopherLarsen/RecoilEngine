@@ -138,7 +138,7 @@ inline AckGlyph GlyphOf(int id) {
 		case 10: return AckGlyph::Move;
 		case 16: case 20: case 21: case 39404: return AckGlyph::Attack;        // FIGHT ATTACK AREA_ATTACK attack-move
 		case 15: return AckGlyph::Patrol;
-		case 25: return AckGlyph::Guard;
+		case 25: case 39415: return AckGlyph::Guard;
 		case 40: case 110: case 125: return AckGlyph::Repair;                  // REPAIR RESTORE RESURRECT
 		case 90: return AckGlyph::Reclaim;
 		case 130: return AckGlyph::Capture;

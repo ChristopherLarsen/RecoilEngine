@@ -1348,7 +1348,7 @@ void CCommandAI::ExecuteRemove(const Command& c)
 			[](const Command& order) { return (order.GetOpts() & INTERNAL_ORDER) != 0; },
 			[](const Command& order) {
 				const int id = order.GetID();
-				return id == CMD_GUARD || id == CMD_PATROL || id == CMD_FIGHT;
+				return id == CMD_GUARD || id == CMD_PATROL || id == CMD_FIGHT || id == KT1::Core::Orders::CUSTOM_GUARD_GROUND;
 			});
 		for (std::size_t i = 0; i < owned; ++i) ownedTags.push_back(commandQue[i].GetTag());
 		const auto selectedOrOwned = [&](const Command& order) {

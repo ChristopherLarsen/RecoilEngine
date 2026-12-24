@@ -178,7 +178,7 @@ static bool KT1OnPatrol(const CCommandQueue& queue) {
 static const Command* KT1Errand(const CCommandQueue& queue) {
 	if (queue.size() < 2) return nullptr;
 	const int id = queue[1].GetID();
-	return (id == CMD_FIGHT || id == CMD_PATROL || id == CMD_GUARD) ? &queue[1] : nullptr;
+	return (id == CMD_FIGHT || id == CMD_PATROL || id == CMD_GUARD || id == KT1::Core::Orders::CUSTOM_GUARD_GROUND) ? &queue[1] : nullptr;
 }
 
 // REQ ORD-004 v6 R8: how far the unit is from its patrol route, the closed path through the queue's patrol points;
@@ -230,7 +230,8 @@ bool CMobileCAI::KT1ChaseOver(const Command& c, bool& onPatrol) const {
 		return false;
 	const bool guards = errand != nullptr && errand->GetID() == CMD_GUARD && errand->GetNumParams() == 1;
 	const CUnit* guarded = guards ? unitHandler.GetUnit(errand->GetParam(0)) : nullptr;
-	return KT1PastLeash(guarded != nullptr ? guarded->pos : kt1LeftRoute, orderTarget);
+	const bool guardsSpot = errand != nullptr && errand->GetID() == KT1::Core::Orders::CUSTOM_GUARD_GROUND && errand->GetNumParams() >= 3;
+	return KT1PastLeash(guarded != nullptr ? guarded->pos : guardsSpot ? errand->GetPos(0) : kt1LeftRoute, orderTarget);
 }
 
 CR_BIND_DERIVED(CMobileCAI ,CCommandAI , )

@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/GuardDrag.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Host/HudData.h"
@@ -431,12 +432,16 @@ private:
 	bool PressArmed(float x, float y) {
 		if (drag || stroke || OnMap(x, y) || HudKit::OverHud()) return false;   // the overview map's press is InputMinimap's
 		const auto active = U::ActiveId();
-		const auto units = M::Selection();
-		if (!active || !GroundOrder(*active) || units.empty()) return false;
+		auto units = M::Selection();
+		if (!active || units.empty()) return false;
+		const int order = I::ArmedPressOrder(*active, GroundOrder(*active), Input::GUARD, Core::Orders::CUSTOM_GUARD_GROUND, Input::TraceAt(x, y).kind == Input::Hit::Unit);
+		if (order == 0) return false;
 		const auto p = Ground(x, y);
 		if (!p) return false;
 		const auto keys = U::Keys();
-		Give(hard && *active == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, *active, false, false), *p, keys.shift);   // of the keys only Shift counts
+		if (order == Core::Orders::CUSTOM_GUARD_GROUND) std::erase_if(units, [this](int id) { const auto* d = U::Of(L, id); return d == nullptr || (d->speed <= 0.0f && !d->canFly); });   // PARITY:faf-re CWldSession.cpp:9707-9718
+		if (units.empty()) return false;
+		Give(hard && order == Input::MOVE ? Plain(units, *p) : Decide(units, *p, std::nullopt, order, false, false), *p, keys.shift);   // of the keys only Shift counts
 		if (!keys.shift) Input::Disarm();
 		return true;
 	}

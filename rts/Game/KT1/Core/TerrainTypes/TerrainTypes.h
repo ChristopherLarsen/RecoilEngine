@@ -185,10 +185,10 @@ struct PlayableRect {
 // (Core/Orders/OrderTypes.h, Core/Input/Formation.h, Core/Abilities/TeleportLanding.h, the silo's and the remote view's).
 constexpr bool IsPointOrder(int id) {
 	constexpr int LOAD_UNITS = 75, UNLOAD_UNITS = 80, UNLOAD_UNIT = 81, MANUALFIRE = 105, TELEPORT = 39260, FERRY = 39402,
-		AMOVE = 39404, FORMATION = 39410, TACTICAL = 39510, STRATEGIC = 39511, REMOTE_VIEW = 39570;   // DESIGN: order ids
+		AMOVE = 39404, FORMATION = 39410, TACTICAL = 39510, STRATEGIC = 39511, REMOTE_VIEW = 39570, GUARD_GROUND = 39415;   // DESIGN: order ids
 	switch (id) {
 		case CMD_MOVE: case CMD_PATROL: case CMD_FIGHT: case CMD_ATTACK: case LOAD_UNITS: case UNLOAD_UNITS: case UNLOAD_UNIT:
-		case MANUALFIRE: case TELEPORT: case FERRY: case AMOVE: case FORMATION: case TACTICAL: case STRATEGIC: case REMOTE_VIEW:
+		case MANUALFIRE: case TELEPORT: case FERRY: case AMOVE: case GUARD_GROUND: case FORMATION: case TACTICAL: case STRATEGIC: case REMOTE_VIEW:
 			return true;
 		default: return id < 0;   // a build site
 	}

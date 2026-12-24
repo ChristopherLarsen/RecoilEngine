@@ -79,6 +79,8 @@ public:
 	virtual bool ShieldHasRoom(UnitId unit) = 0;
 	// a structure going up or upgrading whose guards leave when it is done: no factory, shield, silo or mobile unit
 	virtual bool SiteOrUpgrade(UnitId unit) { (void)unit; return false; }
+	// it upgrades, takes an upgrade or makes a missile: a guard of it adds to that
+	virtual bool WorksOnItself(UnitId unit) { (void)unit; return false; }
 	// OR2b: `buildId` (a build order's id) is a structure and on the unit's own build list
 	virtual bool BuildsStructure(UnitId unit, int32_t buildId) { (void)unit; (void)buildId; return true; }
 	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
@@ -139,6 +141,7 @@ void RunTurnWork(Actor& actor, const TurnUnit& unit, const TurnWork& work);
 // the parts, for the tests
 void CheckPatrol(Actor& actor, UnitId unit);
 void CheckGuard(Actor& actor, UnitId unit, UnitId guarded, uint32_t orderTag);
+void CheckGuardSpot(Actor& actor, UnitId unit, float x, float z, uint32_t orderTag);   // the guard of a spot on the ground
 bool CheckAssist(Actor& actor, UnitId unit, UnitId guarded);
 Task GuardTask(Actor& actor, UnitId unit);   // kind None: nothing to do (lead may still be named)
 void CheckReach(Actor& actor, UnitId unit, CommandKind kind, float target);
