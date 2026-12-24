@@ -1924,16 +1924,14 @@ void CGroundMoveType::UpdateControlledDrop()
 	const float3& pos = owner->pos;
 	const float4& spd = owner->speed;
 	const float3  acc = UpVector * std::min(mapInfo->map.gravity * owner->fallSpeed, 0.0f);
-	owner->SetVelocity(spd + acc);
-	owner->SetVelocity(
-		spd +
-		owner->GetDragAccelerationVec(
-			mapInfo->atmosphere.fluidDensity,
-			mapInfo->water.fluidDensity,
-			owner->unitDef->atmosphericDragCoefficient,
-			owner->unitDef->groundFrictionCoefficient * 10
-		)
+	owner->SetVelocityAndSpeed(spd + acc);   // KT1 hook: with the length, which the drag asks for
+	const float3 slowed = spd + owner->GetDragAccelerationVec(
+		mapInfo->atmosphere.fluidDensity,
+		mapInfo->water.fluidDensity,
+		owner->unitDef->atmosphericDragCoefficient,
+		owner->unitDef->groundFrictionCoefficient * 10
 	);
+	owner->SetVelocity(float3(slowed.x, KT1::Core::Carry::FallSpeed(slowed.y, acc.y), slowed.z));   // KT1 hook: it does fall
 	const auto step = KT1::Core::Carry::CargoDrop(pos.y, spd.y, GetGroundHeight(pos + spd));
 	const float3 delta(spd.x, step.dy, spd.z);
 	owner->SetVelocityAndSpeed(step.landed ? delta * XZVector : delta);

@@ -19,6 +19,21 @@ KT1_CASE("CARRY-DROP-TOUCHDOWN", "03-025/026 a drop reaches the new ground exact
 	KT1_CHECK(rise.landed && rise.dy == 2);
 }
 
+KT1_CASE("CARRY-DROP-FROM-REST", "a unit let go by a transport that hangs still falls to the ground, though the drag stops all that is slow") {
+	float y = 12.0f, vy = 0.0f;
+	const float pull = -0.04f;   // gravity 0.144 a step at a fall speed of 0.3
+	int steps = 0;
+	for (; steps < 400; ++steps) {   // 12 elmos at 0.04 a step: 300 steps
+		vy = FallSpeed(0.0f, pull);   // the drag took everything
+		const auto step = CargoDrop(y, vy, 0.0f);
+		y += step.dy;
+		if (step.landed) break;
+	}
+	KT1_CHECK(steps < 400 && y == 0.0f);
+	KT1_CHECK(FallSpeed(-1.0f, pull) == -1.0f);   // a fast fall keeps its speed
+	KT1_CHECK(FallSpeed(0.5f, pull) == pull);     // and nothing falls upwards
+}
+
 KT1_CASE("CARRY-HOVER", "a transport with a hover height hovers while loading or loaded, else it lands") {
 	KT1_CHECK(!HoverInsteadOfLand(33, false, 0));
 	KT1_CHECK(HoverInsteadOfLand(33, false, 2));

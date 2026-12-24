@@ -319,7 +319,7 @@ private:
 	/// the squares along the line hold the unit, as the original walks them
 	bool CellsOpen(const float3& a, const float3& b) const;
 	/// whether the line to p runs into a standing unit near by, once the path was planned round one
-	bool LineHeld(const float3& opos, const float3& p) const;
+	bool LineHeld(const float3& opos, const float3& p) const override;
 	bool StraightAtGoal(const float3& opos) const;
 	/// whether the footprint fits all along the straight line from a to b; ground false: the structures alone
 	bool LineFits(const float3& a, const float3& b, bool structures = false, bool ground = true) const;

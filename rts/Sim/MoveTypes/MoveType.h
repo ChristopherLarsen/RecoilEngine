@@ -62,6 +62,7 @@ public:
 	virtual bool IsPushResistant() const { return false; }
 	/// supcom: the unit is not pushed by colliding units (an idle unit holds its place), without push resistance's blocking
 	virtual bool HoldsAgainstPush() const { return false; }
+	virtual bool LineHeld(const float3& from, const float3& to) const { return false; }   // KT1 hook: MO3a, it plans round who stands on this line
 	/// supcom: elmos the move type deliberately holds its unit above the surface (counted as contact)
 	virtual float GetContactLift() const { return 0.0f; }
 	virtual bool IsPushResitanceBlockActive() const { return false; }

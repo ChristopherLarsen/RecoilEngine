@@ -80,6 +80,7 @@ struct UnitTargets {
 	bool air = false;              // canFly
 	bool moves = false;            // IsMobile (canmove and speed > 0), command units too: a remembered blip of it is dropped
 	bool armed = false;
+	bool guides = false;           // customParams attack_guidance: OrderRefusal
 };
 
 struct TargetingDefs {

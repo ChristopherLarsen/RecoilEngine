@@ -287,6 +287,24 @@ KT1_RATE_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can ta
 	KT1_CHECK(OrderRefusal(c, 3, 12, false, w) == Refusal::None);         // a weapon outside the system decides itself
 }
 
+KT1_RATE_CASE("TGT-ORDER-GUIDANCE", "MO8c: a transport whose guns take aircraft only takes an attack order on the ground by its guidance system") {
+	TargetingDefs d = Defs();
+	d.units.resize(6);
+	d.units[5].weapons[0] = 1;
+	d.weapons[1].reach = LayerReach{};
+	d.weapons[1].reach.air = true;
+	const TargetingParams p = Params();
+	const TargetingContext c{d, p};
+	FakeWorld w = World();
+	KT1_CHECK(OrderRefusal(c, 5, 10, false, w) != Refusal::None);
+	KT1_CHECK(OrderRefusal(c, 5, 12, false, w) == Refusal::None);
+	d.units[5].guides = true;
+	KT1_CHECK(OrderRefusal(c, 5, 10, false, w) == Refusal::None);
+	KT1_CHECK(OrderRefusal(c, 5, 12, false, w) == Refusal::None);   // aircraft: its guns
+	d.weapons[1].reach.air = false;
+	KT1_CHECK(OrderRefusal(c, 5, 12, false, w) != Refusal::None);   // the guidance takes none
+}
+
 KT1_RATE_CASE("TGT-ALLOW-WEAPON", "AllowWeaponTarget: the engine step's choice, a player's attack order, the command gun's") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();

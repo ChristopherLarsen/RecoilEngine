@@ -195,6 +195,10 @@ KT1_CASE("MOVE-CLOSED-IN", "MO14: a unit among standing ones is closed in when n
 	KT1_CHECK(!closed({{8.0f, 8.0f}, {8.0f, -8.0f}}));                                 // both behind it: straight on
 	KT1_CHECK(!closed({{-10.0f, 6.0f}, {-10.0f, -6.0f}, {-12.0f, 0.0f}}));             // a crowd ahead: it can back out
 	KT1_CHECK(!closed({{8.0f, 0.0f}, {6.0f, 0.0f}}));
+	KT1_CHECK(StandsInTheWay(false, false));    // stands
+	KT1_CHECK(StandsInTheWay(true, false));     // pushed at, but it goes nowhere (L22070)
+	KT1_CHECK(StandsInTheWay(false, true));     // on its way, held for now
+	KT1_CHECK(!StandsInTheWay(true, true));     // drives off by itself
 }
 
 KT1_CASE("MOVE-SETTLE-PUSH", "unit jitter (owner 2026-12-19): standing overlapping units settle as in the original, no 1-elmo floor") {

@@ -171,7 +171,22 @@ void TellIconsNow(lua_State* L) {
 // ---- the clicks ----
 
 bool Mine(int unit) { return HudUnits::TeamOf(unit) == gu->myTeam; }
-bool OnPress(int x, int y, int button) {
+// MO11: with the key held a queued order's marker goes before the icon under it, such as a ferry route's own beacon
+// (PARITY:faf-re UiRuntimeTypes.cpp:21189-21196: a command node under the cursor makes the left button drag it, before any unit)
+bool MarkerGrabbed(lua_State* L, int x, int y) {
+	const int top = lua_gettop(L);
+	PushWg(L, "hudQueueEdit", "Grabs");
+	bool grabbed = false;
+	if (lua_isfunction(L, -1)) {
+		lua_pushinteger(L, x);
+		lua_pushinteger(L, y);
+		lua_call(L, 2, 1);                // DESIGN: x and y; one answer
+		grabbed = lua_toboolean(L, -1) != 0;
+	}
+	lua_settop(L, top);
+	return grabbed;
+}
+bool OnPress(lua_State* L, int x, int y, int button) {
 	if (!state->provides || state->paused || button != 1) return false;
 	if (Input::AboveMinimap(static_cast<float>(x), static_cast<float>(y))) return false;   // 18-050: the map owns the whole gesture
 	const auto rects = Icons::Rects();
@@ -181,6 +196,7 @@ bool OnPress(int x, int y, int button) {
 		const auto picked = HudUnits::UnitAt(x + globalRendering->viewPosX, globalRendering->viewSizeY - 1 - y - globalRendering->viewPosY);
 		if (!picked || std::none_of(rects.begin(), rects.end(), [&](const auto& r) { return r.unit == *picked; })) return false;
 	}
+	if (MarkerGrabbed(L, x, y)) return false;
 	state->press = Press{x, y, unit};
 	return true;
 }
@@ -244,7 +260,7 @@ bool OnRelease(lua_State* L, int x, int y) {
 
 int Coordinate(lua_State* L, int i) { return static_cast<int>(lua_tonumber(L, i)); }
 int LPress(lua_State* L) {                // x, y
-	lua_pushboolean(L, OnPress(Coordinate(L, 1), Coordinate(L, 2), 1));   // DESIGN: the arguments' places
+	lua_pushboolean(L, OnPress(L, Coordinate(L, 1), Coordinate(L, 2), 1));   // DESIGN: the arguments' places
 	return 1;
 }
 int LRelease(lua_State* L) {
@@ -420,7 +436,7 @@ int LUpdate(lua_State* L) {
 }
 int LMousePress(lua_State* L) {           // the widget, x, y, button
 	enum { X = 2, Y, BUTTON };            // DESIGN: argument places
-	lua_pushboolean(L, OnPress(Coordinate(L, X), Coordinate(L, Y), Coordinate(L, BUTTON)));
+	lua_pushboolean(L, OnPress(L, Coordinate(L, X), Coordinate(L, Y), Coordinate(L, BUTTON)));
 	return 1;
 }
 int LMouseRelease(lua_State* L) {

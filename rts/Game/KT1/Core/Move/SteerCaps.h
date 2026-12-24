@@ -66,6 +66,10 @@ inline bool KeepsOff(float dx, float dz, float sx, float sz) {
 	return next >= dist - GRID_LOSS;
 }
 
+// MO14 (L22070): a unit a landed commander leans on is pushed at but held by its neighbours. It counts as moving and never gets
+// anywhere, so only one that drives for an order of its own is not standing in the way.
+inline bool StandsInTheWay(bool moving, bool driving) { return !moving || !driving; }
+
 // MO14: a commander that lands by teleport between four standing tanks shares map squares with all of them. No step leads away from
 // every one, so each was refused and it never left. PARITY: in the original a mobile unit never refuses another's step, they only push
 // (ai/CAiSteeringImpl.cpp:906-910, sim/Sim.cpp DoCollisionsFor). at(i): the mover's place seen from the i-th unit, elmos. Closed in: no

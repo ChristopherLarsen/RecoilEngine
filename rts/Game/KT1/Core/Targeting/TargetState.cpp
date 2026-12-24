@@ -480,6 +480,12 @@ bool BestKey(const TargetingContext& c, int32_t unitDef, int32_t targetDef, int3
 Refusal OrderRefusal(const TargetingContext& c, int32_t unitDef, int32_t t, bool manualFire, TargetingWorld& world) {
 	const UnitTargets* ud = UnitOf(c.defs, unitDef);
 	if (ud == nullptr) return Refusal::None;
+	// MO8c, PARITY:UAA0104_unit.bp:428-429: a guidance system fires nothing and counts as a weapon that takes land, water and seabed
+	if (!manualFire && ud->guides) {
+		LayerReach guide;
+		guide.surface = guide.seafloor = true;
+		if (LayerOf(guide, t, c, world) == Refusal::None) return Refusal::None;
+	}
 	Refusal why = Refusal::None;
 	bool any = false;
 	for (int32_t n = 0; n < MAX_UNIT_WEAPONS; ++n) {

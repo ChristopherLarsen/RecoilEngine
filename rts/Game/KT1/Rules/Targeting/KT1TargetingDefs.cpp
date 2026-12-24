@@ -130,6 +130,7 @@ TG::UnitTargets ReadUnit(const UnitDef* ud, const TG::TargetingConfig& cfg) {
 	u.barrier = Text(cp, "eco_code", "").find(cfg.barrier_code_part) != std::string::npos;
 	u.air = ud->canfly;
 	u.armed = !ud->weapons.empty();
+	u.guides = Num(cp, "attack_guidance", 0) > 0;
 	return u;
 }
 
