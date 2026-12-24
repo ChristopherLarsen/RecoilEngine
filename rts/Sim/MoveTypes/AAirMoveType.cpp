@@ -4,6 +4,7 @@
 
 #include "Components/MoveTypesComponents.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Env/Particles/Classes/SmokeProjectile.h"
@@ -104,8 +105,8 @@ AAirMoveType::AAirMoveType(CUnit* unit): AMoveType(unit)
 	oldGoalPos = unit->pos;
 
 	// same as {Ground, HoverAir}MoveType::accRate
-	accRate = std::max(0.01f, ud->maxAcc);
-	decRate = std::max(0.01f, ud->maxDec);
+	accRate = std::max(KT1::Core::Move::StockRate::ACCEL_LEAST, ud->maxAcc);
+	decRate = std::max(KT1::Core::Move::StockRate::ACCEL_LEAST, ud->maxDec);
 	altitudeRate = std::max(0.01f, ud->verticalSpeed);
 	landRadiusSq = Square(BrakingDistance(maxSpeed, decRate));
 

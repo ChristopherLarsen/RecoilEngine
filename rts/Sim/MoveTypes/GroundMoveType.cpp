@@ -580,8 +580,9 @@ CGroundMoveType::CGroundMoveType(CUnit* owner):
 	// turnRate comes from the def for the rate; the share of it gained a step is ours
 	turnAccel = turnRate * mix(PerStep::Speed(0.333f, GAME_SPEED), PerStep::Speed(0.033f, GAME_SPEED), md->speedModClass == MoveDef::Ship);
 
-	accRate = std::max(0.01f, ud->maxAcc);
-	decRate = std::max(0.01f, ud->maxDec);
+	// the unit's own values: the floor is only a guard (stock 0.01, over what ships and the largest units have)
+	accRate = std::max(StockRate::ACCEL_LEAST, ud->maxAcc);
+	decRate = std::max(StockRate::ACCEL_LEAST, ud->maxDec);
 
 	// unit-gravity must always be negative
 	myGravity = mix(-math::fabs(ud->myGravity), mapInfo->map.gravity, ud->myGravity == 0.0f);

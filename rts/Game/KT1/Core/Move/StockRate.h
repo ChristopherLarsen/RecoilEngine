@@ -27,6 +27,10 @@ constexpr float Look(float steps, int32_t stepsPerSecond) {
 // a way a step as a way a 30th, for damage and limits that were set on that number
 constexpr float In30(float perStep, int32_t stepsPerSecond) { return Look(perStep, stepsPerSecond); }
 
+// The least acceleration and braking of a mover, elmos a 30th squared: only a guard against a definition without one. The slowest unit
+// has 0.0053. The stock 0.01 (9 elmos a second squared) lifted 39 units of the design data over their own values.
+constexpr float ACCEL_LEAST = 0.0001f;
+
 // the share of the way to its aim a value goes in a step (x += (aim - x) * share), or loses to friction
 constexpr float Follow(float share, int32_t stepsPerSecond) {
 	return stepsPerSecond == PerStep::SET_AT ? share : 1.0f - PerStep::Keep(1.0f - share, stepsPerSecond);
