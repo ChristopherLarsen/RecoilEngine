@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -65,7 +66,9 @@ UnitNow NowOf(const CUnit& u) {
 	n.box[0] = scales.x;
 	n.box[1] = scales.y;
 	n.box[2] = scales.z;
-	// PARITY: lua/defaultexplosions.lua:216-223: a death goes by SizeX, SizeY, SizeZ, never by the sphere an aircraft flies with
+	// PARITY: lua/defaultexplosions.lua:216-223: a death goes by SizeX, SizeY, SizeZ, never by its shield's bubble (L21916: a T3 assault bot
+	// that died with it up burst as a medium unit) nor by the sphere an aircraft flies with
+	ShieldsApi::HullSize(u.id, n.box);
 	if (u.unitDef->canfly) {
 		const auto land = u.unitDef->customParams.find("hit_land");
 		float mid[3];

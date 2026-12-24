@@ -190,7 +190,9 @@ void QueueSinkSets(const FxEnv& env, const UnitGoneIn& in, DeathLayer layer, flo
 		const Vec3 at3 = {spot.x, y, spot.z};
 		const float depth = -y / mu;                  // map units under the water
 		if (depth < 0.0f) Later(env, at, plan.sinkAbove, in, at3, scale);
-		else if (depth < c.sink_surface_units) Later(env, at, plan.sinkSurface, in, at3, scale);
+		// a boat that died under water washes nothing up: the original asks each bone's height (Unit.lua:1908-1920) and none is this near the
+		// surface on a dived hull (faf-fx-ref 184003, death/sub: no wash in eight stills); ours are random places in its whole box
+		else if (depth < c.sink_surface_units && layer != DeathLayer::Sub) Later(env, at, plan.sinkSurface, in, at3, scale);
 		else {
 			Later(env, at, plan.sinkBurst, in, at3, scale);
 			Later(env, at, plan.sinkBubble, in, at3, scale);
