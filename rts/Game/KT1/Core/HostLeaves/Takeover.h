@@ -23,7 +23,7 @@ constexpr float ANSWER_S = 3;     // DESIGN: how long to wait for a player who d
 constexpr float LEAD_S = 5;       // DESIGN: how long the chosen one has to take over: it may itself wait ANSWER_S, and have begun later
 constexpr float JOIN_S = 5;       // DESIGN: how long the new host waits for those who answered to connect
 constexpr float FRESH_S = 1;      // DESIGN: "I hear the host" counts this long after it was last said
-constexpr float AHEAD_S = 30;     // DESIGN: how long a player tries to get into a match that the others play on
+constexpr float AHEAD_S = 6 * LEAD_S;   // DESIGN: how long a player tries to get into a match that the others play on
 
 struct Member { int32_t id = -1; bool plays = true; };   // plays: false for an observer
 
