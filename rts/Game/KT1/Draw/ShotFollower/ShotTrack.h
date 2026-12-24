@@ -215,6 +215,7 @@ struct ShotTracks {                   // by projectile id
 	Core::Column<Vec3> wake;                // the wake's last point
 	Core::Column<float> wakeTime, wakeU;
 	Core::Column<float> width;              // the core ribbon's width scale: the weapon's own width over the recipe's
+	Core::Column<int32_t> since;            // step it was first followed
 };
 
 struct NamedRibbons {

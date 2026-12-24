@@ -62,7 +62,7 @@ Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
 	t.pos[slot] = PointOf(m);
 	t.prevPos[slot] = m.preFramePos;
 	t.prevTime[slot] = c.in.simNow;
-	t.ribbonStep[slot] = t.checkAt[slot] = c.in.step;
+	t.ribbonStep[slot] = t.checkAt[slot] = t.since[slot] = c.in.step;
 	t.phase[slot] = shot.projectile;
 	t.wakeTime[slot] = -1.0f;
 	return slot;
@@ -98,12 +98,14 @@ Slot Reappear(Ctx& c, const ShotIn& shot, Slot slot) {
 	const Core::Fx::RosterKey key = t.recipe[slot];
 	const float width = t.width[slot];
 	const Plan::PathState path = t.path[slot];
+	const int32_t since = t.since[slot];
 	const uint16_t kept = t.flags[slot] & (TrackFlag::InLos | TrackFlag::OwnerIcon);
 	RemoveTrack(c.s, shot.projectile);
 	slot = Adopt(c, shot, key);
 	if (slot == Core::DenseIndex::NONE) return slot;
 	t.width[slot] = width;
 	t.path[slot] = path;
+	t.since[slot] = since;
 	t.flags[slot] |= kept;
 	return slot;
 }
