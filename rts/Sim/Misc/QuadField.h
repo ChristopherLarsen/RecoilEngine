@@ -118,6 +118,8 @@ public:
 	// KT1: the same units in the same order as GetUnitsExact(qfq, pos, radius, false), testing the distance on the copies
 	// by unit id, so a unit out of reach is not read
 	void GetUnitsExactMirrored(QuadFieldQuery& qfq, const float3& pos, float radius);
+	// KT1: the unit's collision volume or mid point was changed without refiling it (MovedUnit)
+	void VolumeChanged(CUnit* unit);
 	/**
 	 * Returns all units within the rectangle defined by
 	 * mins and maxs, which extends infinitely along the y-axis

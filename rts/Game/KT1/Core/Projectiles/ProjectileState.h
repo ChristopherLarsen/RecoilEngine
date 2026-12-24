@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <map>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -266,6 +267,12 @@ public:
 	ShellLog Created(int32_t pro, int32_t owner, int32_t weapon, int32_t step, World& world);
 	void Destroyed(int32_t pro, World& world);
 	void UnitGone(int32_t unit);
+	// every unit a flight takes as its target goes through here, or UnitGone will not find the flight
+	void Follow(int32_t pro, Flight& f, int32_t unit) {
+		ReplaceTarget(f, {unit, {}});
+		Followed(pro, unit);
+	}
+	void FollowedAll();   // after a load
 	void GameFrame(int32_t step, World& world);
 	bool Slowing(int32_t pro) const {   // it lost its target and slows down: nothing may speed it up
 		const auto it = flights.find(pro);
@@ -277,6 +284,10 @@ public:
 	}
 
 private:
+	void Followed(int32_t pro, int32_t unit);
+	// by unit: the flights that took it as their target, ended ones and ones that turned elsewhere among them, so a unit's
+	// end need not walk every flight. Looked up only, never walked; not saved
+	std::unordered_map<int32_t, std::vector<int32_t>> followers;
 	void Refresh(int32_t unit, World& world);
 	void EndPass(int32_t pro, World& world);
 	std::optional<V3> GroundPoint(const Spec& w, const Flight& f, World& world);

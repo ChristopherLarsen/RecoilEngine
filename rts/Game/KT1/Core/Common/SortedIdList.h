@@ -49,6 +49,10 @@ public:
 		return true;
 	}
 
+	// gone(id) is asked once for each id, ascending
+	template<class Gone>
+	void EraseIf(Gone gone) { ids.erase(std::remove_if(ids.begin(), ids.end(), gone), ids.end()); }
+
 	// ascending
 	std::span<const Id> Ids() const { return {ids.data(), ids.size()}; }
 	auto begin() const { return ids.begin(); }

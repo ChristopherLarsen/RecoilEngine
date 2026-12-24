@@ -421,6 +421,54 @@ KT1_CASE("PRJ-REFERENCE-REUSE", "07-027: losing a unit clears the old reference 
 	KT1_CHECK(f.unit == 3 && !f.lost && w.asks == 1);
 }
 
+KT1_CASE("PRJ-FOLLOWERS", "a unit's end lets go of exactly the flights that follow it, whoever turned them and after a load") {
+	ProjectileState s = Make();
+	Field w;
+	for (int32_t u = 2; u < 8; ++u) w.units[u] = {{400.0f + u, 50, 0}, {}, 1};
+	uint32_t seed = 7;
+	const auto roll = [&seed](uint32_t n) { seed = seed * 1664525u + 1013904223u; return (seed >> 16) % n; };
+	int32_t next = 10, letGo = 0;
+	for (int32_t step = 1; step < 3000; ++step) {
+		const int32_t unit = 2 + roll(6);
+		switch (roll(8)) {
+			case 0: case 1: case 2:
+				w.draws.assign(8, 0.5f);
+				w.drawn = 0;
+				w.shots[next] = {{0, 50, 0}, {0, 0, 4}, {unit, {}}};
+				s.Created(next++, 1, MISSILE, step, w);
+				break;
+			case 3: case 4:   // a lure or a script turns a flight
+				if (!s.flights.empty()) {
+					auto it = s.flights.begin();
+					std::advance(it, roll(s.flights.size()));
+					s.Follow(it->first, it->second, unit);
+				}
+				break;
+			case 5:
+				if (!s.flights.empty()) s.Destroyed(s.flights.begin()->first, w);
+				break;
+			case 6: {
+				std::map<int32_t, int32_t> want;
+				for (const auto& [pro, f] : s.flights) {
+					want[pro] = f.unit == unit ? Flight::DETACHED : f.unit;
+					letGo += f.unit == unit;
+				}
+				s.UnitGone(unit);
+				bool same = want.size() == s.flights.size();
+				for (const auto& [pro, f] : s.flights) same = same && want.at(pro) == f.unit;
+				KT1_CHECK(same);
+			} break;
+			default:
+				if (step % 5 == 0) {
+					ProjectileState restored = Make();
+					KT1_CHECK(Loads(Bytes(s), restored));
+					s = restored;
+				}
+		}
+	}
+	KT1_CHECK(letGo > 300);
+}
+
 KT1_CASE("PRJ-LOST-EXPIRES", "a tracking shot whose target is gone asks its weapon once, a tick later; with no new target it explodes in place 0.5 s after that") {
 	const auto fly = [&testCase](int32_t def, bool save, int32_t last, Field& w) {
 		ProjectileState s = Make();
