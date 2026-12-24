@@ -677,6 +677,13 @@ public:
 		return std::any_of(state.shields.begin(), state.shields.end(), [&](const SH::Shield& s) {
 			return s.unit != unit && s.up && state.defs[s.def].kind == SH::Kind::Bubble && state.defs[s.def].radius > 0 && SH::Inside(state, s.unit, p[0], p[1], p[2], world); });
 	}
+	bool NativeHullSize(int32_t unit, float (&size)[3]) const {
+		const auto it = bubbleOrig.find(unit);
+		if (it == bubbleOrig.end()) return false;
+		const float3& own = it->second.volume.GetScales();
+		for (int i = 0; i < 3; ++i) size[i] = own[i];
+		return true;
+	}
 	float NativeBubbleMax(int32_t unit) const {
 		const SH::Shield* s = state.Find(unit);
 		return s != nullptr && s->up && state.defs[s->def].kind == SH::Kind::Bubble ? state.defs[s->def].max : 0.0f;
@@ -934,6 +941,7 @@ float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const 
 	return Active() ? ShieldsRule::Live()->NativeBeamStop(weaponDef, attacker, collideFriendly, from, dir, len) : -1.0f;
 }
 float BubbleMax(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeBubbleMax(unit) : 0.0f; }
+bool HullSize(int32_t unit, float (&size)[3]) { return Active() && ShieldsRule::Live()->NativeHullSize(unit, size); }
 bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBubbleDown(unit); }
 bool Finishing(int32_t unit) { return Active() && ShieldsRule::Live()->NativeFinishing(unit); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }

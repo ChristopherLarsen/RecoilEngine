@@ -106,6 +106,7 @@ struct CSupComGroundMoveType {
 #include "CrowdLineFits.inc"
 	bool LineHeld(const float3&, const float3&) const { return false; }   // no plan round a standing unit here (rr-013)
 	bool LineOpen(const float3& a, const float3& b, float room) const;
+	bool CellsOpen(const float3& a, const float3& b) const;
 	bool StraightAtGoal(const float3& opos) const;
 	float3 SmoothedWaypoint(const float3& cwp, const float3& opos);
 };

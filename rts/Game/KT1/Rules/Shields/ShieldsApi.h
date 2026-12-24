@@ -29,6 +29,7 @@ void CargoOpen(bool on);                                // V19: a strategic warh
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner);
 bool Sheltered(int32_t unit, const float (&pos)[3]);   // the point is inside a raised bubble of another unit
 float BubbleMax(int32_t unit);                         // 13-092: the max health of the unit's own raised bubble; 0: none
+bool HullSize(int32_t unit, float (&size)[3]);         // its hull's own hit volume while a raised bubble stands in for it; false: the unit has its own now
 bool BubbleDown(int32_t unit);                         // 13-097: the unit has a bubble and it is down
 bool Finishing(int32_t unit);                          // its shield is down and still to rise, so a carried one still pays
 float PersonalHealth(int32_t unit);                    // of a raised shield that is no bubble; 0: none
