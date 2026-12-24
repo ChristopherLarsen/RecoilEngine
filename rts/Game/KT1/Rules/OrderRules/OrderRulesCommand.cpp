@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "OrderRulesAdapter.h"
+#include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -145,6 +146,11 @@ bool GoalCell(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 	}
 	float rx = 0, rz = 0;
 	Rows::RestPoint(x, z, fx, fz, Elmos(values.goal_cell_mu), Elmos(values.rest_short_mu), rx, rz);
+	// a short move to the next cell keeps its point: its rest point can lie in the cell it starts from, where no move is needed
+	if (Core::Move::LeavesCell(fx, fz, x, z, Elmos(1.0f)) && !Core::Move::LeavesCell(fx, fz, rx, rz, Elmos(1.0f))) {
+		rx = x;
+		rz = z;
+	}
 	Core::DenseIndex::Slot slot{};
 	Core::Orders::State* state = Tracked(ask.unit, slot);
 	// Direct moves replace the route. A new click can snap to the same

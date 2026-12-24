@@ -116,4 +116,30 @@ inline constexpr GoalCheck CheckTighterGoal(float distanceSq, float radius, bool
 	return {arrived, skippedPath && !raw && !arrived};
 }
 
+// PARITY: faf-re ai/CAiPathNavigator.cpp:1656-1661, unit/core/Unit.cpp:13534-13555: a ground move has arrived when the unit stands in
+// the goal's cell of one map unit, so there is no shortest move: a point in the next cell is driven to, however near it is.
+inline constexpr int GoalCellOf(float v, float cell)
+{
+	const int n = int(v / cell);
+	return (v < 0.0f && float(n) * cell != v) ? n - 1 : n;
+}
+
+inline constexpr bool LeavesCell(float fromX, float fromZ, float toX, float toZ, float cell)
+{
+	return GoalCellOf(fromX, cell) != GoalCellOf(toX, cell) || GoalCellOf(fromZ, cell) != GoalCellOf(toZ, cell);
+}
+
+// The radius of a plain move that starts within its radius (one cell) of a point in another cell: half a cell, the reach of the
+// original's cell to each side of its middle, and for a point nearer than that a quarter, then an eighth of one, so that it still
+// drives. Any other move keeps its radius.
+inline constexpr float ShortMoveRadius(float distanceSq, float radius, bool leavesCell, float cell)
+{
+	if (!leavesCell || radius > cell || distanceSq > radius * radius)
+		return radius;
+	float reach = 0.5f * cell;
+	while (reach > 0.125f * cell && distanceSq <= reach * reach)
+		reach *= 0.5f;
+	return radius < reach ? radius : reach;
+}
+
 } // namespace KT1::Core::Move
