@@ -250,6 +250,11 @@ KT1_CASE("FXDEFS-MARKS", "the look's decal and gated scorch row, the later look 
 	CHECK(w.gated.radius == 3.0f * f.config.core.gate_radius_unit, "radius in elmos, of the later row");
 	CHECK(f.ids.Name(w.gated.puff.effect) == "sp_hum_own_m_puff", "puff");
 	CHECK(!f.Weapon(Gun("depth", "m")).gated.on, "no radius, no mark");
+	// PARITY:lua Projectile.lua:399: a shot without a damage radius leaves no mark; its puff stays
+	FxWeaponFacts direct = Gun("own", "m");
+	direct.areaOfEffect = 0.0f;
+	const SynWeapon noBlast = f.Weapon(direct);
+	CHECK(noBlast.gated.on && !noBlast.gated.leaves && noBlast.gated.puff.effect == w.gated.puff.effect, "no blast, no mark");
 	CHECK(!f.Weapon(Gun("shell", "m")).decal && !f.Weapon(Gun("shell", "m")).gated.on, "other classes");
 	CHECK(f.Weapon(Gun("own", "m", {{"fx_faction", "gry"}})).gated.puff.effect == NO_EFFECT, "an unknown puff");
 }

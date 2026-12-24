@@ -134,7 +134,7 @@ private:
 	const BlastCoreRow* CoreOf(std::string_view blastClass) const;
 	void Hit(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const;
 	void Blast(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const;
-	void Marks(const FxTextMap& params, SynWeapon& out) const;
+	void Marks(const FxWeaponFacts& weapon, SynWeapon& out) const;
 	void UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const;
 	uint8_t BuildSlotOf(const FxUnitFacts& unit) const;
 
