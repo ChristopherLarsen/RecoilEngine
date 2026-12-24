@@ -61,6 +61,11 @@ inline constexpr bool PlansRound(int dx, int dz, float footprint, float speedPer
 	return static_cast<float>(dx * dx + dz * dz) <= look * look;
 }
 
+// A unit that is not moving stands in the way of the path search, at work or not: one that builds, shoots or waits with orders counts as an
+// idle one. Only one that is under way and held up for a moment (`driving`: its navigator is active) does not.
+// PARITY: faf-re ai/CAiPathFinder.cpp:935-939, CAiPathNavigator.cpp:1539-1554, sim/COGrid.cpp:1264-1352: the test reads no state of work.
+inline constexpr bool StandsInWay(bool idle, bool driving) { return idle || !driving; }
+
 // PTH-002-G. The max-res search steps two squares at a time, so it only reaches every second row and column, counted from the start. A gap just
 // as wide as the unit can lie on the rows it never tests. OtherStart gives the three starts beside the unit's square that reach the rest: the
 // next row, the next column, both; each on the side the unit is nearer to. x, z: the unit's place in squares.

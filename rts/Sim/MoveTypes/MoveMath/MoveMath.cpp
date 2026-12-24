@@ -547,10 +547,9 @@ CMoveMath::BlockType CMoveMath::ObjectBlockType(const CSolidObject* collidee, co
 	if (mt->IsPushResistant())
 		return BLOCK_STRUCTURE;
 
-	// otherwise, unit is idling (no orders) or busy with a command
-	// being-built units never count as idle, but should perhaps be
-	// considered BLOCK_STRUCTURE
-	return ((u->IsIdle())? BLOCK_MOBILE: BLOCK_MOBILE_BUSY);
+	// KT1 hook: WORKER-ROUND, a unit that stands and works is planned round as an idle one, as the look ahead does (SupComStandingUnit);
+	// BUSY is left for one on its way that is held up for a moment. The original engine had every unit with orders, or being built, BUSY
+	return (KT1::Core::Move::StandsInWay(u->IsIdle(), mt->progressState == AMoveType::Active)? BLOCK_MOBILE: BLOCK_MOBILE_BUSY);
 }
 
 CMoveMath::BlockType CMoveMath::SquareIsBlocked(const MoveDef& moveDef, int xSquare, int zSquare, MoveTypes::CheckCollisionQuery* collider)

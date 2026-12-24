@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -46,6 +47,9 @@ bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeDat
 }
 } // namespace
 
+SendingOff::SendingOff() { PickupApi::ExitOrders(true); }
+SendingOff::~SendingOff() { PickupApi::ExitOrders(false); }
+
 void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 	if (k.point) Doors::RallyOrder(u, k.cmd, {k.x, k.y, k.z}, options);   // R16: a queued patrol anchors as the player's
 	else if (Doors::Living(k.target) != nullptr) {
@@ -55,6 +59,16 @@ void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 		Doors::RallyOrder(u, k.cmd, {static_cast<float>(k.target)}, options);
 		PickupApi::FactoryOrders(false);
 	}
+}
+
+void Rally::GiveKept(CUnit& u, const std::vector<Kept>& orders) {
+	const int32_t id = u.id;
+	for (const Kept& k : orders) if (CUnit* now = Doors::Living(id)) Order(*now, k, SHIFT_KEY);
+}
+void RallyApi::GiveKept(int32_t unit, const std::vector<Core::Rally::KeptOrder>& orders) {
+	Rally* r = Rally::Find();
+	CUnit* u = Doors::Living(unit);
+	if (r != nullptr && u != nullptr) r->GiveKept(*u, orders);
 }
 
 // ECO-012 v4 R3 (b): a released land unit stays at rest before it first moves
@@ -142,7 +156,7 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	const auto rally = state.rally.find(assisted != Doors::NO_UNIT ? assisted : fac.id);
 	RA::RallyOrder first;
 	RA::BuildSpinFacts f;
-	if (rally != state.rally.end()) {
+	if (rally != state.rally.end() && !PickupApi::Ferried(fac.id, u.id)) {   // one that will wait for a ferry leaves as with no rally
 		const auto live = std::find_if_not(rally->second.begin(), rally->second.end(), GuardGone);
 		if (live != rally->second.end()) {
 			first = CoreOf(*live);
@@ -163,18 +177,25 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 }
 
 void Rally::FromFactory(int32_t id, int32_t facId) {
+	const SendingOff own;
 	CUnit* u = Doors::Unit(id);
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
 	// REQ FAC-002 v10 R5: a ship leaves by the exit nearest its rally (SeaFactoryUnit.lua:17-72), below, not by the land path
 	const bool land = !u->unitDef->canfly && !Ship(*u) && u->unitDef->minWaterDepth <= 0;
-	const int32_t assisted = state.AssistRoot(facId, Of(facId));
+	int32_t assisted = state.AssistRoot(facId, Of(facId));
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
 	std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
 	// Exclude dead targets before choosing the exit. A missing first guard
 	// leaves the next point in charge, or the default exit if none remain.
 	std::erase_if(list, GuardGone);
+	// a transport guards this factory and can carry the unit: it leaves the pad as one without a rally, and waits there
+	const bool waits = land && EngineOnly(*u, *fac) && PickupApi::WaitForFerry(id, facId, list);
+	if (waits) {
+		list.clear();
+		assisted = Doors::NO_UNIT;
+	}
 	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
 	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)
 	const bool script = !list.empty() && ScriptRally(home);

@@ -136,6 +136,7 @@ int Pickup::PassCallIn(const std::string&, const std::string& callin, lua_State*
 		const Command c = PlacedAsk::ReadCommand(L, first);
 		std::vector<float> params;
 		for (unsigned i = 0; i < c.GetNumParams(); ++i) params.push_back(c.GetParam(i));
+		if (HoldAdded(unit, c, params)) { lua_pushboolean(L, false); return 1; }
 		const bool ferry = c.GetID() == CMD_LOAD_UNITS && Orders::HasFerry(Doors::Now(), unit);
 		lua_pushboolean(L, Allow(unit, luaL_checkint(L, first + TEAM), c.GetID(), params, (c.GetOpts() & SHIFT_KEY) != 0, c.IsInternalOrder(), ferry));
 		return 1;
