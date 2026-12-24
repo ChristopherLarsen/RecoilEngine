@@ -17,6 +17,16 @@ constexpr bool FollowsLostContact(bool mobile, bool flies, bool own, bool onErra
 // next order first drives until one of its weapons reaches the last spot. It does not fire there.
 constexpr bool DrivesOn(bool drives, bool directFire, bool nextOrder, bool reached) { return drives && directFire && !nextOrder && !reached; }
 
+// a jammer's false contact as the target. held: an army of the jammer's enemies still finds the jammer; own: as above.
+// PARITY:faf-re ai/CAiReconDBImpl.cpp:814, 1332-1340, sim/ReconBlip.cpp:1022-1040, ai/CAiTarget.cpp:303-326: with the jammer lost by all, dead or
+// silent the contact is deleted, and the target with it. INFERENCE (no sense test on the target's path, sim/ReconBlip.cpp:978-997; not from a
+// run): while it is held nothing but the leash ends the attack, radar over the contact's own place or not. An aircraft's own target: not read
+constexpr bool FollowsFalse(bool held, bool mobile, bool flies, bool own) { return held && (!own || (mobile && !flies)); }
+
+// may the unit drive on (DrivesOn): on an order, and on its own attack on a false contact (unit/tasks/CAcquireTargetTask.cpp:600-615 makes both
+// the same attack). DESIGN: its own attack on a target that was killed just ends
+constexpr bool MayDriveOn(bool own, bool wasFalse) { return !own || wasFalse; }
+
 // what Command::GetKT1After says an order came from: 0 a plain order
 constexpr int DRIVES_ON = -1;                                       // DESIGN: the drive to a gone target's last spot
 constexpr int OnGhost(int unit) { return unit + 1; }                // the attack on what unit left behind (> 0)
@@ -28,5 +38,15 @@ template<class Record>
 constexpr bool GhostStands(const Record* record) { return record != nullptr && record->dead; }
 template<class Record>
 constexpr bool GhostStands(const Record* record, float x, float z) { return GhostStands(record) && record->x == x && record->z == z; }
+// the record is of the unit that is gone, not of an earlier one under its id
+template<class Record>
+constexpr bool GhostStands(const Record* record, int def, float x, float z) { return GhostStands(record, x, z) && record->def == def; }
+
+// is an attack on `target` the unit's own? The order it took itself is known by its tag; an aircraft's next pass at its pick is a new order
+constexpr bool TookItself(int target, unsigned tag, int pickedTarget, unsigned pickedTag, bool flies) {
+	return target >= 0 && target == pickedTarget && (flies || tag == pickedTag);
+}
+// does the own attack end with the order that finishes?
+constexpr bool PickEnds(unsigned finished, unsigned pickedTag, bool flies) { return !flies && finished == pickedTag; }
 
 } // namespace KT1::Core::Orders

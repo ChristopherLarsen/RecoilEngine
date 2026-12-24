@@ -116,6 +116,7 @@ protected:
 	bool KT1PastLeash(const float3& guardPoint, const CUnit* target) const;
 	float3 kt1LastSpot;                 // KT1 hook: IN2, where the target of the attack with the tag below was last
 	unsigned int kt1LastSpotTag = 0;    // DESIGN: 0 is no order's tag
+	bool kt1LastSpotFalse = false;      // that target was a jammer's false contact
 	float3 kt1LeftRoute;                                              // where the running attack began
 	bool KT1GroundTriesDone(const Command& c) const;   // KT1 PARITY:MOVE-ATK-1
 	int lastBuggerOffTime = -BUGGER_OFF_TTL;

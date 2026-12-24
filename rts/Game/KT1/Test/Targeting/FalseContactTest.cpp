@@ -100,12 +100,12 @@ KT1_CASE("FALSE-ORDER-THIRD", "the contact is one for all enemies of the jammer:
 KT1_CASE("FALSE-LEAD", "the contact's movement in a step is its jammer's, so a gun leads it by the jammer's speed") {
 	const std::array<float, 2> offset{40, -24};
 	const std::array<float, 3> speed{1.5f, 0, -0.5f};
-	std::array<float, 3> jammer{100, 12, 200}, last = FalsePoint(jammer, offset);
+	std::array<float, 3> jammer{100, 12, 200}, last = FalseMoves(jammer, speed, offset).at;
 	for (int step = 0; step < 3; ++step) {
 		for (int i = 0; i < 3; ++i) jammer[i] += speed[i];
-		const auto now = FalsePoint(jammer, offset);
-		for (int i = 0; i < 3; ++i) KT1_CHECK_EQ(now[i] - last[i], speed[i]);
-		last = now;
+		const auto now = FalseMoves(jammer, speed, offset);
+		for (int i = 0; i < 3; ++i) KT1_CHECK(now.at[i] - last[i] == speed[i] && now.speed[i] == speed[i]);   // what a gun leads by
+		last = now.at;
 	}
 }
 

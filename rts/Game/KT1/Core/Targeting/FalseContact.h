@@ -49,6 +49,13 @@ Point FalsePoint(Point p, const Offset& offset) {
 	return p;
 }
 
+// the contact in this step: where its jammer is, moved by the offset, and as fast as the jammer. PARITY:faf-re ai/CAimManipulator.cpp:1014-1018,
+// entity/Entity.cpp:2723-2730: a gun leads it by its own movement, which is the jammer's, as the offset stays
+template<class Point>
+struct FalseMotion { Point at, speed; };
+template<class Point, class Offset>
+FalseMotion<Point> FalseMoves(const Point& jammer, const Point& jammerSpeed, const Offset& offset) { return {FalsePoint(jammer, offset), jammerSpeed}; }
+
 }
 
 #endif

@@ -488,7 +488,7 @@ void CAirCAI::ExecuteAttack(Command& c)
 
 			SetGoal(targetUnit->pos, owner->pos, cancelDistance);
 			SetOrderTarget(targetUnit);
-			if (tempOrder || c.IsInternalOrder()) kt1PickedTarget = targetUnit->id; // KT1 hook IN2: its next pass is a plain order
+			if (tempOrder || c.IsInternalOrder()) KT1Takes(c); // KT1 hook IN2: its next pass is a plain order
 			owner->AttackUnit(targetUnit, !c.IsInternalOrder(), false);
 			kt1LeftRoute = owner->pos;   // KT1 hook: RR-21
 
