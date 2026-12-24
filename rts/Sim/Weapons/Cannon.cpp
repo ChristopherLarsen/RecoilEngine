@@ -138,12 +138,11 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	if (shotSpeed < projectileSpeed && !KT1::Core::Projectiles::ArcReaches(shotSpeed, gravity, xzTargetDist, tgtPos.y - srcPos.y))
 		return false;
 
-	// linear parabolic coefficient is the ratio of vertical velocity to horizontal velocity, with slight adjustment due to acceleration being applied in discrete steps.
+	// linear parabolic coefficient is the ratio of vertical velocity to horizontal velocity, KT1 mean-move: no adjustment for discrete steps, they lie on the parabola
 	// quadratic parabolic coefficient is the ratio of gravity to (horizontal velocity)^2
 	const float projectileSpeedHorizontal = std::max(0.001f, shotSpeed * launchDir.Length2D()); //ensure projectileSpeedHorizontal cannot be zero
 	const float projectileSpeedVertical = shotSpeed * launchDir.y;
-	const float linCoeff = (projectileSpeedVertical + (gravity * 0.5f) ) / projectileSpeedHorizontal; //(gravity * 0.5f) is factor due to discrete acceleration steps
-	const float qdrCoeff = (gravity * 0.5f) / (projectileSpeedHorizontal * projectileSpeedHorizontal);
+	const auto [linCoeff, qdrCoeff] = KT1::Core::Projectiles::PathOf(projectileSpeedHorizontal, projectileSpeedVertical, gravity);
 
 	const float groundColCheckDistance = std::max(10.0f, 0.9375f * xzTargetDist); 
 	// do not check last 1/16 of trajectory for ground collision
