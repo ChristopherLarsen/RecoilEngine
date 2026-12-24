@@ -41,10 +41,44 @@ KT1_CASE("ORDERS-TARGET-GHOST", "an attack on a structure killed unseen goes on 
 	KT1_CHECK(GhostStands(record(7)));                // killed out of sight
 	KT1_CHECK(GhostStands(record(7), 100.0f, 200.0f));
 	KT1_CHECK(!GhostStands(record(7), 100.0f, 208.0f));   // another structure's ghost under the same id
+	KT1_CHECK(GhostStands(record(7), 3, 100.0f, 200.0f));
 	memory.Drop(1, 7);                                // its place is seen
 	KT1_CHECK(!GhostStands(record(7), 100.0f, 200.0f));
 	memory.See(1, 8, 50.0f, 60.0f, 3);
 	memory.Died(1, 8, true);                          // killed in sight: nothing stays
 	KT1_CHECK(!GhostStands(record(8)));
 	KT1_CHECK(GhostOf(OnGhost(0)) == 0 && GhostOf(0) == -1 && GhostOf(DRIVES_ON) == -1);
+}
+
+KT1_CASE("ORDERS-GHOST-REUSED-ID", "a unit under the id of a dead structure dies: the attack on it does not go on at the old structure's place") {
+	KT1::Core::IntelMemory::Memory memory;
+	memory.See(1, 7, 100.0f, 200.0f, 3);
+	memory.Died(1, 7, false);
+	const auto& record = memory.Records(1)->at(7);
+	memory.Died(1, 7, false);                         // the next unit with this id, a tank or a structure never seen: the record stays
+	KT1_CHECK(record.dead && record.x == 100.0f);
+	KT1_CHECK(!GhostStands(&record, 9, 640.0f, 80.0f));
+	KT1_CHECK(!GhostStands(&record, 9, 100.0f, 200.0f));  // another kind on the same spot
+	KT1_CHECK(!GhostStands(&record, 3, 640.0f, 80.0f));   // the same kind elsewhere
+}
+
+KT1_CASE("ORDERS-OWN-PICK", "a target a unit took by itself stays its own until its attack on it ends, whatever order ends ahead of it") {
+	constexpr int T = 40;
+	constexpr unsigned PICK = 7, SPECIAL = 9, PLAYER = 11;
+	KT1_CHECK(TookItself(T, PICK, T, PICK, false));
+	KT1_CHECK(!PickEnds(SPECIAL, PICK, false));       // the commander's special shot, put in ahead of it, is over
+	KT1_CHECK(PickEnds(PICK, PICK, false));
+	KT1_CHECK(!TookItself(T, PLAYER, T, PICK, false));    // the player's order on the same target is the player's
+	KT1_CHECK(!TookItself(41, PICK, T, PICK, false) && !TookItself(-1, 0, -1, 0, false));
+	KT1_CHECK(TookItself(T, PLAYER, T, PICK, true) && !PickEnds(PICK, PICK, true));   // an aircraft's next pass is a new order
+}
+
+KT1_CASE("ORDERS-FALSE-LOST", "a unit's own attack on a false contact lasts while the jammer is found, radar over the contact's place or not; then it ends as an order does") {
+	KT1_CHECK(FollowsFalse(true, true, false, true) && FollowsFalse(true, true, false, false));
+	KT1_CHECK(FollowsFalse(true, false, false, false));   // a fixed unit's order
+	KT1_CHECK(!FollowsFalse(true, false, false, true));   // but not its own gun's pick
+	KT1_CHECK(!FollowsFalse(true, true, true, true));     // an aircraft's own
+	KT1_CHECK(!FollowsFalse(false, true, false, true) && !FollowsFalse(false, true, false, false));   // no army finds the jammer
+	KT1_CHECK(MayDriveOn(false, false) && MayDriveOn(true, true));
+	KT1_CHECK(!MayDriveOn(true, false));                  // its own target, killed
 }
