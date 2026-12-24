@@ -126,7 +126,9 @@ void main() {
 	else if (an.y >= an.z)            { face = n.y > 0.0 ? 2.0 : 3.0; uv = n.xz / an.y; }
 	else                              { face = n.z > 0.0 ? 4.0 : 5.0; uv = n.xy / an.z; }
 	float cells = clamp(vR / 14.0, 2.5, 9.0);
-	vec4 hc = hexCell(uv * cells);
+	// whole cells on each side of a face's edge: the row that meets it lies half on this face and half on the next, as one cell. The
+	// edge between the top and the east and west faces has the pattern turned, and stays a seam
+	vec4 hc = hexCell(uv * vec2(round(cells * 2.0) * 0.5, round(cells / 0.8660254) * 0.8660254));
 	vec3 cellId = vec3(hc.zw, face + seed * 7.0);
 	float cellRnd = hash(cellId);
 	float e = hexEdge(hc.xy);
