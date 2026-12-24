@@ -105,9 +105,10 @@ AAirMoveType::AAirMoveType(CUnit* unit): AMoveType(unit)
 	oldGoalPos = unit->pos;
 
 	// same as {Ground, HoverAir}MoveType::accRate
-	accRate = std::max(KT1::Core::Move::StockRate::ACCEL_LEAST, ud->maxAcc);
-	decRate = std::max(KT1::Core::Move::StockRate::ACCEL_LEAST, ud->maxDec);
-	altitudeRate = std::max(0.01f, ud->verticalSpeed);
+	const float leastAccel = KT1::Core::PerStep::SpeedSq(KT1::Core::Move::StockRate::ACCEL_LEAST, GAME_SPEED);
+	accRate = std::max(leastAccel, ud->maxAcc);
+	decRate = std::max(leastAccel, ud->maxDec);
+	altitudeRate = std::max(KT1::Core::PerStep::Speed(0.01f, GAME_SPEED), ud->verticalSpeed);
 	landRadiusSq = Square(BrakingDistance(maxSpeed, decRate));
 
 	collide = ud->collide;
