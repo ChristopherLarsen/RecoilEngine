@@ -114,7 +114,8 @@ void FxDefsPlan::Blast(const FxWeaponFacts& weapon, const BlastPick& pick, SynWe
 }
 
 // the look's detonation decal and its gated scorch row
-void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
+void FxDefsPlan::Marks(const FxWeaponFacts& weapon, SynWeapon& out) const {
+	const FxTextMap& params = weapon.params;
 	const std::string* fxClass = Find(params, "fx_class");
 	if (fxClass == nullptr) return;
 	const FxLookFacts* gated = nullptr;
@@ -144,7 +145,7 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 	if (gated == nullptr || !(gated->radius > 0)) return;
 	GatedScorch& g = out.gated;
 	g.on = true;
-	g.leaves = gated->leaves;
+	g.leaves = gated->leaves && weapon.areaOfEffect > 0.0f;   // PARITY:lua Projectile.lua:399: a mark only for a shot with a damage radius
 	g.gate = gated->gate;
 	g.size = gated->size;
 	g.sizePlus = gated->sizePlus;
@@ -189,7 +190,7 @@ SynWeapon FxDefsPlan::Weapon(const FxWeaponFacts& weapon) const {
 	SynWeapon out;
 	const BlastPick pick = PickBlast(weapon);
 	Hit(weapon, pick, out);
-	Marks(weapon.params, out);
+	Marks(weapon, out);
 	UnitHits(weapon, out);
 	Blast(weapon, pick, out);
 	// gfx_scorch: the Lua compares damageAreaOfEffect (a radius) with its smallest diameter (kept)
