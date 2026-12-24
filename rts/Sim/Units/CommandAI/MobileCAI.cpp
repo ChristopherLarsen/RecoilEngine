@@ -200,6 +200,7 @@ static float KT1RouteSqDist(const CCommandQueue& queue, const float3& pos, const
 }
 
 bool CMobileCAI::KT1PatrolTakes(const CUnit* enemy) const {
+	if (KT1::IntelCoverageApi::BodyOf(enemy) != enemy) return false;   // IN2, PARITY:faf-re CUnitPatrolTask.cpp:493-500: a false contact has no body to find
 	const float3 at = enemy->GetErrorPos(owner->allyteam, false);
 	const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
 	const bool patrols = KT1OnPatrol(commandQue) && (owner->unitDef->canfly || commandQue.front().IsInternalOrder());   // not a ground unit's fight order ahead of one
@@ -1147,7 +1148,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// loop due to rotates invoked by in-range or out-of-range states
 	if (tryTargetRotate) {
 		const bool canChaseTarget = (!owner->unitDef->stopToAttack) && (owner->moveState != MOVESTATE_HOLDPOS) && !KT1IdleAttack(tempOrder, commandQue);
-		const bool targetBehind = (targetMidPosVec.dot(orderTarget->speed) < 0.0f);
+		// KT1 hook: IN2, PARITY:faf-re CUnitAttackTargetTask.cpp:1339-1343: in reach of a target it took by itself a unit stands
+		const bool targetBehind = (targetMidPosVec.dot(orderTarget->speed) < 0.0f) && (owner->unitDef->canfly || !KT1OwnPick(c));
 
 		// TryTargetHeading has no side effects, so it is only run when its result is used
 		if (canChaseTarget && targetBehind && !owner->unitDef->IsHoveringAirUnit() && rotateWeapon->TryTargetHeading(targetHeading, orderTgtInfo)) {

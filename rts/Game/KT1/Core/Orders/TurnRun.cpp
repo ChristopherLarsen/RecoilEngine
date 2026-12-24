@@ -483,12 +483,28 @@ bool InLeg(const LegBox& b, float x, float z) {
 	return along >= -b.reach && along <= b.len + b.reach && across >= -b.reach && across <= b.reach;
 }
 
+// The engine's own patrol step has often put an attack on the nearest enemy in front by now. A unit has one attack at a time: on the
+// same enemy it is this job's, on another it gives way (DS-000051). Two in the queue began the leash anew at the second (IN2)
+void StartJob(Actor& a, UnitId unit, CommandKind kind, int32_t param, OwnKind own) {
+	OrderView front;
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (kind == CommandKind::Attack && slot != DenseIndex::NONE && Front(a, unit, front) && front.internal
+	    && front.kind == CommandKind::Attack && front.numParams == 1) {
+		if (front.params[0] == static_cast<float>(param)) {
+			a.state.own[slot] = {front.tag, own, param};
+			return;
+		}
+		RemoveOne(a, unit, front.tag);
+	}
+	InsertOnUnit(a, unit, kind, param, own, param);
+}
+
 // PARITY:faf-re CUnitPatrolTask, CUnitReclaimTask (DS-000245): the job a check chose starts one check interval later. A unit
 // that will reclaim stands still until then; any other goes on along its route.
 void ChooseJob(Actor& a, UnitId unit, CommandKind kind, int32_t param, OwnKind own) {
 	const DenseIndex::Slot slot = SlotOf(a, unit);
 	if (a.params.patrolDelay <= 0 || slot == DenseIndex::NONE) {
-		InsertOnUnit(a, unit, kind, param, own, param);
+		StartJob(a, unit, kind, param, own);
 		return;
 	}
 	a.state.pending[slot] = {true, kind, own, param};
@@ -509,7 +525,7 @@ bool StartChosenJob(Actor& a, UnitId unit) {
 	const bool there = job.param >= a.params.maxUnits ? a.port.Feature(job.param - a.params.maxUnits, x, z, radius)
 	                                                  : a.port.Unit(job.param, v) && !v.dead;
 	if (there)
-		InsertOnUnit(a, unit, job.kind, job.param, job.own, job.param);
+		StartJob(a, unit, job.kind, job.param, job.own);
 	return there;
 }
 
