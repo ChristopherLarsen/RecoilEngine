@@ -119,6 +119,16 @@ inline FerryMove* FerryMoveOf(State& s, UnitId marker) {
 	const auto it = std::find_if(s.ferryMoves.begin(), s.ferryMoves.end(), [marker](const FerryMove& k) { return k.marker == marker; });
 	return it != s.ferryMoves.end() ? &*it : nullptr;
 }
+// Whose legs count: any one transport that was given the ferry order moves the beacon, whatever the others do. One that only assists,
+// by a guard of the beacon or of a ferrying transport, never does (PARITY:faf-re CUnitFerryTask.cpp:233-240, 269-295, 972-1002)
+inline std::vector<UnitId> FerryMovers(const State& s, UnitId marker) {
+	std::vector<UnitId> out;
+	for (const UnitId t : s.ferryUnits.Ids()) {
+		const auto slot = s.SlotOf(t);
+		if (slot != DenseIndex::NONE && s.ferry[slot].active && !s.ferry[slot].helper && s.ferry[slot].marker == marker) out.push_back(t);
+	}
+	return out;
+}
 // May the beacon go now: a transport is on no leg, or on another one than at the drag, or came to the route since
 inline bool FerryMoveDue(const FerryMove& k, std::span<const FerryLeg> now) {
 	return std::any_of(now.begin(), now.end(), [&k](const FerryLeg& l) {

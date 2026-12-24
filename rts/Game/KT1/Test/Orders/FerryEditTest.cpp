@@ -95,6 +95,21 @@ KT1_CASE("FERRY-BEACON-LEGS", "MO11: a dragged beacon goes to its place between 
 	KT1_CHECK(s.ferryMoves.empty());
 	DragFerryBeacon(s, 42, {70, 7, 71}, Legs{{3, LEG_NONE}});   // it waits, on no leg: at once
 	KT1_CHECK(due({{3, LEG_NONE}}));
+
+	// any one transport between two legs is enough, another may be loading; one that only assists does not count
+	// (PARITY: faf-re CUnitFerryTask.cpp:233-240, 269-295, 972-1002)
+	s.ferryMoves.clear();
+	DragFerryBeacon(s, 42, {70, 7, 71}, Legs{{3, LEG_LOAD}, {4, 9}});
+	KT1_CHECK(!due({{3, LEG_LOAD}, {4, 9}}) && due({{3, LEG_LOAD}, {4, LEG_NONE}}));
+	for (const int t : {3, 4, 5, 6}) {
+		s.Track(t, 1);
+		s.ferryUnits.Insert(t);
+		s.ferry[s.SlotOf(t)] = FerryRoute{};
+		s.ferry[s.SlotOf(t)].active = true;
+		s.ferry[s.SlotOf(t)].marker = t == 6 ? 7 : 42;
+		s.ferry[s.SlotOf(t)].helper = t == 5;
+	}
+	KT1_CHECK(FerryMovers(s, 42) == std::vector<UnitId>({3, 4}));
 }
 
 KT1_CASE("FERRY-POINT-TRIP", "MO11: a point still ahead moves in the trip under way, a flown one does not (PARITY: faf-re CUnitFerryTask.cpp:736-738, 849-850)") {

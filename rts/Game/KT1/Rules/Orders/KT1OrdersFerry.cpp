@@ -282,7 +282,7 @@ bool MoveBeaconIfDue(CO::State& s, int markerId) {
 	if (marker == nullptr || marker->isDead || !Check::MayWrite()) return false;
 	std::vector<CO::FerryLeg> legs;
 	const std::vector<CO::UnitId> on = TransportsOn(s, markerId);
-	for (const CO::UnitId t : on) if (const CUnit* tr = U(t)) legs.push_back(LegOf(s, *tr));
+	for (const CO::UnitId t : CO::FerryMovers(s, markerId)) if (const CUnit* tr = U(t)) legs.push_back(LegOf(s, *tr));
 	if (!CO::FerryMoveDue(*move, legs)) return false;
 	std::vector<CO::UnitId> walkers;
 	for (const CO::UnitId t : on)
@@ -387,7 +387,7 @@ void RetargetTrip(CO::State& s, int t, std::span<const float> before, const CO::
 // The beacon's order goes to `to` at once, and with it the set-down of a route of the beacon alone; the beacon follows between two legs
 void DragBeacon(CO::State& s, CUnit& marker, const CO::FerryPointEdit& e) {
 	std::vector<CO::FerryLeg> legs;
-	for (const CO::UnitId t : TransportsOn(s, marker.id)) if (const CUnit* tr = U(t)) legs.push_back(LegOf(s, *tr));
+	for (const CO::UnitId t : CO::FerryMovers(s, marker.id)) if (const CUnit* tr = U(t)) legs.push_back(LegOf(s, *tr));
 	CO::DragFerryBeacon(s, marker.id, e.to, legs);
 	for (const CO::UnitId t : TransportsOn(s, marker.id)) {
 		CO::FerryRoute& route = s.ferry[s.SlotOf(t)];
