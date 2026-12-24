@@ -112,23 +112,29 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	if (d == nullptr) return out;
 	const auto* u = unit >= 0 ? Unit(unit) : nullptr;
 	const CUnit* live = u && ViewerRules::ReadsAsAlly(*u) && u->unitDef == d ? u : nullptr;
-	const auto roleOf = [](const WeaponDef* w) {
-		const auto p = [&](const char* key) {
-			const auto f = w->customParams.find(key);
-			return f == w->customParams.end() ? std::string() : f->second;
-		};
-		return Core::Input::OverlayRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1, w->interceptor > 0);
+	const auto text = [](const auto& params, const std::string& key) {
+		const auto f = params.find(key);
+		return f == params.end() ? std::string() : f->second;
 	};
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->isShield) continue;
 		const float reach = DisplayRange(live, i, *w);
 		if (reach <= 0.0f) continue;
-		const auto role = roleOf(w);
+		const auto p = [&](const char* key) { return text(w->customParams, key); };
 		Core::Input::RangeWeapon r;
+		Core::Input::SetRole(r, p("range_category"), Core::Input::OverlayRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1, w->interceptor > 0));
+		if (r.role == "none") continue;
 		r.SetRadii(reach, MinRangeMu(*w));
-		r.role = role;
-		r.interceptor = role == "defence";
+		Core::Input::AddRange(out, r);
+	}
+	// a ring the original draws from a weapon ours does not have, a dummy or a death weapon: map units
+	for (const std::string role: Core::Input::WEAPON_ROLES) {
+		const float reach = std::strtof(text(d->customParams, "ring_" + role).c_str(), nullptr);
+		if (reach <= 0.0f) continue;
+		Core::Input::RangeWeapon r;
+		Core::Input::SetRole(r, role, "");
+		r.SetRadii(reach * Core::HudKit::ELMOS_PER_MU, std::strtof(text(d->customParams, "ring_" + role + "_min").c_str(), nullptr));
 		Core::Input::AddRange(out, r);
 	}
 	return out;

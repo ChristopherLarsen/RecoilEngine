@@ -51,6 +51,7 @@ struct RangeWeapon {
 	float range = 0, least = 0;           // elmos; least 0: no inner ring
 	std::string role;
 	bool interceptor = false;
+	bool given = false;                   // the role is the data's range_category, not worked out here
 	// Native maximum range is in elmos. The KT1 range_min parameter is in map units.
 	void SetRadii(float maxElmos, float minMapUnits) {
 		range = maxElmos;
@@ -62,16 +63,19 @@ struct RangeWeapon {
 		return range > 0.0f && (!fixed || (distance >= least && distance <= range + radius));
 	}
 };
-// PARITY:UI2b (faf-re CountermeasureExtractor.cpp:42-50, 81-87; WeaponExtractor.cpp:21-64; UserUnit.cpp:2848-2886, read by Windows):
-// a unit's countermeasures share one ring: the largest range and, on its own, the smallest inner radius. The other roles keep a
-// ring a weapon: our role is worked out from targets and arc, not the original's RangeCategory, so one ring would hide a gun's
-// behind a missile's.
+// PARITY:UI2b (faf-re WeaponExtractor.cpp:21-64, RangeExtractor.cpp:55-70, CountermeasureExtractor.cpp:42-50, 81-87;
+// UserUnit.cpp:2848-2886, read by Windows): a unit has one ring a category: the largest range and, on its own, the smallest
+// inner radius. A guessed role is not the original's category, and one ring would hide a gun's behind a missile's: guessed
+// weapons keep a ring each, countermeasures excepted.
 inline void AddRange(std::vector<RangeWeapon>& all, const RangeWeapon& w) {
-	const auto same = w.role == "defence" ? std::find_if(all.begin(), all.end(), [&](const RangeWeapon& o) { return o.role == w.role; }) : all.end();
+	const auto same = std::find_if(all.begin(), all.end(), [&](const RangeWeapon& o) {
+		return o.role == w.role && ((o.given && w.given) || w.role == "defence");
+	});
 	if (same == all.end()) return all.push_back(w);
 	same->range = std::max(same->range, w.range);
 	same->least = std::min(same->least, w.least);
 }
+inline constexpr std::array<const char*, 5> WEAPON_ROLES = {"direct", "indirect", "antiair", "antinaval", "defence"};
 inline std::string WeaponRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high) {
 	const auto has = [&](const char* k) { return ("," + targets + ",").find("," + std::string(k) + ",") != std::string::npos; };
 	const bool ground = has("land");
@@ -84,6 +88,13 @@ inline std::string WeaponRole(const std::string& targets, const std::string& arc
 inline std::string OverlayRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high, bool interceptor) {
 	if (interceptor || targets.starts_with("incoming ")) return "defence";
 	return WeaponRole(targets, arc, artillery, high);
+}
+// The role of a weapon: the original's RangeCategory where the data gives it (customParams range_category), else the guess.
+// "none", a weapon without a category, draws no ring (faf-re RUnitBlueprint.h:140; a bomber's bombs).
+inline void SetRole(RangeWeapon& w, const std::string& category, const std::string& guess) {
+	w.given = category == "none" || std::find(WEAPON_ROLES.begin(), WEAPON_ROLES.end(), category) != WEAPON_ROLES.end();
+	w.role = w.given ? category : guess;
+	w.interceptor = w.role == "defence";
 }
 inline std::string FilterOf(const std::string& role, bool interceptor) {
 	if (interceptor) return "defence";

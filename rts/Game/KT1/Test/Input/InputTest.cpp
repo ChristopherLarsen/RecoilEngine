@@ -131,25 +131,36 @@ KT1_CASE("INPUT-RING-UNITS", "18-161: inner range follows the map scale while th
 	KT1_CHECK(ring.range == 300.0f && ring.least == 0.0f);
 }
 
-KT1_CASE("INPUT-RING-PROFILE", "a unit's countermeasures share one ring: the largest range, the smallest inner radius") {
-	const auto weapon = [](const char* role, float range, float least) {
+KT1_CASE("INPUT-RING-PROFILE", "a unit has one ring a range category: the largest range, the smallest inner radius") {
+	// category: the data's range_category, "" where it gives none; guess: the role worked out from targets and arc
+	const auto weapon = [](const char* category, const char* guess, float range, float least) {
 		RangeWeapon w;
 		w.SetRadii(range, least);
-		w.role = role;
-		w.interceptor = w.role == "defence";
+		SetRole(w, category, guess);
 		return w;
 	};
 	std::vector<RangeWeapon> all;
-	AddRange(all, weapon("defence", 240, 10));   // XES0307: the anti-torpedo charge, 30 and 10 map units
-	AddRange(all, weapon("direct", 800, 0));
-	AddRange(all, weapon("defence", 248, 2));    // the Phalanx, 31 and 2
-	AddRange(all, weapon("direct", 360, 0));
-	KT1_CHECK(all.size() == 3 && all[0].range == 248.0f && all[0].least == 16.0f && all[0].interceptor);
-	KT1_CHECK(all[1].range == 800.0f && all[2].range == 360.0f);
+	AddRange(all, weapon("defence", "defence", 240, 10));   // XES0307: the anti-torpedo charge, 30 and 10 map units
+	AddRange(all, weapon("direct", "direct", 800, 0));
+	AddRange(all, weapon("defence", "defence", 248, 2));    // the Phalanx, 31 and 2
+	AddRange(all, weapon("direct", "direct", 360, 0));
+	KT1_CHECK(all.size() == 2 && all[0].range == 248.0f && all[0].least == 16.0f && all[0].interceptor);
+	KT1_CHECK(all[1].range == 800.0f && !all[1].interceptor);
 	all.clear();
-	AddRange(all, weapon("defence", 300, 5));    // each radius on its own, not both from one weapon
-	AddRange(all, weapon("defence", 200, 1));
-	KT1_CHECK(all.size() == 1 && all[0].range == 300.0f && all[0].least == 8.0f);
+	AddRange(all, weapon("indirect", "direct", 300, 5));    // each radius on its own, not both from one weapon
+	AddRange(all, weapon("indirect", "direct", 200, 1));
+	KT1_CHECK(all.size() == 1 && all[0].range == 300.0f && all[0].least == 8.0f && all[0].role == "indirect");
+	all.clear();                                            // T2-NAV-CRUISER-A: the gun and the missile, both guessed "direct"
+	AddRange(all, weapon("", "direct", 480, 0));
+	AddRange(all, weapon("", "direct", 1200, 0));
+	KT1_CHECK(all.size() == 2);                             // no category given: both stay
+	AddRange(all, weapon("direct", "direct", 600, 0));
+	KT1_CHECK(all.size() == 3);                             // a given one does not join a guess
+	AddRange(all, weapon("", "defence", 240, 10));
+	AddRange(all, weapon("", "defence", 248, 2));
+	KT1_CHECK(all.size() == 4 && all[3].range == 248.0f);   // countermeasures are never guessed wrong
+	KT1_CHECK(weapon("antiair", "direct", 1, 0).role == "antiair" && weapon("none", "direct", 1, 0).role == "none");
+	KT1_CHECK(weapon("none", "defence", 1, 0).interceptor == false && weapon("UWRC_x", "direct", 1, 0).role == "direct");
 }
 
 KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space floor, avoid filling tiny brackets") {
