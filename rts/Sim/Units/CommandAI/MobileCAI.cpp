@@ -1594,7 +1594,7 @@ void CMobileCAI::FinishCommand()
 	RECOIL_DETAILED_TRACY_ZONE;
 	SetTransportee(nullptr);
 
-	if (!commandQue[0].IsInternalOrder())
+	if (!commandQue.empty() && !commandQue[0].IsInternalOrder())
 		lastUserGoal = owner->pos;
 
 	tempOrder = false;

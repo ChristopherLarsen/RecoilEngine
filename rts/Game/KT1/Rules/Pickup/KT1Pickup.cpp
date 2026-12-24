@@ -422,7 +422,8 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		return false;
 	}
 	const auto it = state.jobOf.find(id);
-	if (it != state.jobOf.end() && !internal && !Keeps(cmd) && (!shift || cmd == CMD_STOP || cmd == CMD_REMOVE))
+	if (it != state.jobOf.end()
+	    && PK::LeavesLoad(u->GetTransporter() != nullptr, internal, Keeps(cmd), shift, cmd == CMD_STOP || cmd == CMD_REMOVE))
 		Drop(it->second, id, "left", false);   // R5: the cargo got another task
 	return true;
 }

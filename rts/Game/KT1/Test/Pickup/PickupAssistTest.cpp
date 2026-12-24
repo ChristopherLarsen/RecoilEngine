@@ -311,3 +311,13 @@ KT1_CASE("PICKUP-DS178-ONE-PER-TRIP", "DS-000178: a rider ordered aboard again a
 	KT1_CHECK(Pickup::LoadStands({seven, unload, seven}, 7));       // and that one stands once too
 	KT1_CHECK(!Pickup::LoadStands({move}, 0));                      // an order that loads nothing is no pickup of unit 0
 }
+
+KT1_CASE("PICKUP-ABOARD-STOP", "L21777: the Stop of a unit already aboard does not take it out of the load it has just joined") {
+	KT1_CHECK(!Pickup::LeavesLoad(true, false, false, false, true));    // AttachUnit's Stop to a working builder
+	KT1_CHECK(Pickup::LeavesLoad(false, false, false, false, true));    // the same Stop on the ground: it leaves
+	KT1_CHECK(Pickup::LeavesLoad(false, false, false, false, false));   // another order, replacing the queue
+	KT1_CHECK(!Pickup::LeavesLoad(false, false, false, true, false));   // a queued order: it still boards
+	KT1_CHECK(Pickup::LeavesLoad(false, false, false, true, true));     // Stop or Remove counts however given
+	KT1_CHECK(!Pickup::LeavesLoad(false, true, false, false, true));    // the pickup's own walk orders
+	KT1_CHECK(!Pickup::LeavesLoad(false, false, true, false, false));   // a state toggle
+}
