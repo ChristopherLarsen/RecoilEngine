@@ -12,11 +12,13 @@
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the dock pieces are sim geometry
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -209,6 +211,7 @@ void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured st
 }
 
 void Abilities::Destroyed(int32_t id) {
+	state.sacrificing.erase(id);
 	state.stationUnits.erase(id);
 	state.assistOff.erase(id);
 	state.assistingWork.erase(id);
@@ -230,7 +233,8 @@ void Abilities::Rebuild() {
 		const CUnit* u = Doors::Unit(id);
 		if (u == nullptr) continue;
 		const std::optional<AB::Kind>& k = state.Of(u->unitDef->id).kind;
-		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || u->KT1HeldAboard() || Doors::Paused(*u)) continue;
+		if (!k || !AB::StationRebuilds(static_cast<int32_t>(s.drones.size()) < s.want, u->KT1HeldAboard(), Doors::Paused(*u),
+				UpgradeRuns(state, id))) continue;   // a tower upgrading itself builds no pod
 		if (!s.job) s.job = 0.0f;
 		if (AB::DeliverDrone(s.job, *s.job, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnDrone(id); })) continue;
 		const float rate = Economy::Rate(Doors::Now(), id, u->unitDef->buildSpeed);
@@ -419,7 +423,7 @@ void Abilities::RebuildCmd() {
 		const AB::Def& d = state.Of(c.def);
 		const CUnit* u = Doors::Living(id);
 		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c)
-			|| u == nullptr || u->KT1HeldAboard() || Doors::Paused(*u)) continue;
+			|| u == nullptr || u->KT1HeldAboard()) continue;   // PARITY:faf-re Unit.cpp:12890: its event is paid while paused too
 		if (c.job && AB::DeliverDrone(c.job, c.job->progress, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnCmdDrone(id); })) continue;
 		if (!c.job || !(c.job->time > 0)) {   // the time is set when the pod starts
 			float time = d.fixed;
@@ -687,7 +691,25 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 	}
 }
 
+// SPC-007 R1: the engine asks for the order only each SlowUpdate; the reach and the wait are looked at every step. An order that cannot go on
+// is left to the engine's next look, which ends it
+void Abilities::SacrificeFrame() {
+	std::vector<int32_t> list;
+	for (const auto& [id, wait] : state.sacrificing) list.push_back(id);
+	for (const int32_t id : list) {
+		const CUnit* u = Doors::Living(id);
+		const CCommandQueue* q = u != nullptr ? &Doors::Queue(*u) : nullptr;
+		if (q == nullptr || q->empty() || q->front().GetID() != SACRIFICE || q->front().GetNumParams() == 0) {
+			state.sacrificing.erase(id);
+			continue;
+		}
+		bool remove = true;
+		Sacrifice(id, q->front().GetParam(0), false, remove);
+	}
+}
+
 void Abilities::Frame(int32_t f) {
+	SacrificeFrame();
 	if (f % Core::Rate::Every(TICK_S) == 0) {
 		const std::vector<int32_t> list(state.stationUnits.begin(), state.stationUnits.end());
 		for (const int32_t id : list) {
@@ -750,7 +772,7 @@ bool Abilities::Installing(const CUnit* site) const {
 	return q.empty() || q.front().GetID() != CMD_WAIT;
 }
 
-bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, float& after) {
+bool Abilities::Fallback(int32_t id, float target, bool walk, bool& remove, float& before, float& after) {
 	remove = true;
 	CUnit* u = Doors::Unit(id);
 	CUnit* site = Doors::Unit(static_cast<int32_t>(target));
@@ -759,13 +781,18 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	if (!SacrificeOpen(*u) || !SacrificeSite(d, u, site, Installing(site))) return false;   // the upgrade may be gone on arrival
 	if (u->IsStunned() || u->GetTransporter() != nullptr) { remove = false; return false; }
 	const float reach = u->unitDef->buildDistance > 0 ? u->unitDef->buildDistance : REACH_MU * MU;
-	const float r = reach + site->radius;
-	const float dx = u->pos.x - site->pos.x, dz = u->pos.z - site->pos.z;
-	if (!(dx * dx + dz * dz <= r * r)) {
-		Doors::Goal(*u, site->pos.x, site->pos.y, site->pos.z, r * STOP_AT);
+	const float mine = u->unitDef->kt1ReachSide, theirs = site->unitDef->kt1ReachSide;
+	const float r = reach + mine + theirs;
+	if (!Core::Reach::Reaches(u->pos.x - site->pos.x, u->pos.z - site->pos.z, mine, theirs, reach)) {
+		if (walk) Doors::Goal(*u, site->pos.x, site->pos.y, site->pos.z, r * STOP_AT);   // not each step: a goal is a new path
 		remove = false;
 		return false;
 	}
+	AB::SacrificeWait& wait = state.sacrificing[id];
+	const int32_t delay = Core::Rate::Every(AB::SACRIFICE_S);
+	const bool due = AB::SacrificeDue(wait.site, wait.at, wait.seen, target, static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(delay),
+		static_cast<float>(std::max(delay, 2 * UNIT_SLOWUPDATE_RATE) + 1));   // DESIGN: a stun this short does not start it anew
+	if (!due) { remove = false; return false; }
 	const auto& a = u->unitDef->cost;
 	const auto& b = site->unitDef->cost;
 	const float am = a.metal + Doors::ParamOf(*u, "cmd_value_mass", 0), ae = a.energy + Doors::ParamOf(*u, "cmd_value_energy", 0);   // PARITY: port 10-093

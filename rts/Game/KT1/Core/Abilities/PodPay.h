@@ -32,6 +32,9 @@ inline void PodGrant(Job& j, float dp, float share) {
 	if (Economy::PayGrant(j.rest, tick, j.pend, dp, share)) j.progress += tick;
 }
 
+// a station builds its next drone while one is missing and it stands free: not held aboard, paused or upgrading itself
+inline bool StationRebuilds(bool missing, bool held, bool paused, bool upgrading) { return missing && !held && !paused && !upgrading; }
+
 } // namespace KT1::Core::Abilities
 
 #endif

@@ -19,6 +19,10 @@ bool CanAttach(const Entity* parent, const Entity* child) {
 	return true;
 }
 
+// DS-000013 (Unit.lua:4661-4709, AircraftCarrierUnit.lua:42): only a ship or submarine carrier switches off the intel and upkeep
+// of what it stores; a flying one (the original's CZAR) leaves both on
+inline bool StorageDisablesCargo(bool navalCarrier) { return navalCarrier; }
+
 // A transport loads only its own army's units. PARITY: faf-re IAiCommandDispatchImpl.cpp:485-548 (TransportLoadUnits works on the
 // issuer's own commanded units) and the sim's OkayToMessWith check on command units: no path loads an ally's or enemy's unit.
 // Forced transfers (gifts of a loaded transport) do not pass through here.

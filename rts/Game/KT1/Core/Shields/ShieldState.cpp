@@ -539,21 +539,26 @@ void Reannounce(ShieldState& state) {
 
 bool OffWhenCarried(Kind k) { return k != Kind::Personal; }
 
+bool FinishesAboard(const Shield& s, int32_t f, const StepInputs& in) {
+	return in.active && in.carried && !s.up && (s.shortage || (s.upAt != NONE && f < s.upAt));
+}
+
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
-	return in.active && !in.carried && in.upkeepRequested && in.powerFraction > 0 && (s.shortage || s.wantOn);
+	return in.active && (!in.carried || (s.shortage && !s.up)) && in.upkeepRequested && in.powerFraction > 0 && (s.shortage || s.wantOn);
 }
 
 // GameFrame's state walk, for one shield
 uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& in) {
 	uint8_t ev = 0;
 	const ShieldDef& d = state.defs[s.def];
-	if ((!in.active || in.carried) && (s.up || s.upAt != NONE)) {
+	const bool aboard = FinishesAboard(s, f, in);
+	if (!aboard && (!in.active || in.carried) && (s.up || s.upAt != NONE)) {
 		if (s.up) { Down(state, s, f, in.carried ? Reason::Carried : Reason::Off); ev |= static_cast<uint8_t>(StepEvent::Down); }   // R7, R8
 		// A switch or transport cannot bypass a longer collapse cooldown.
 		if (!s.collapsed) s.upAt = NONE;
 		s.wantOn = true;
 	}
-	if (!in.active || in.carried) return ev;
+	if (!in.active || (in.carried && !aboard)) return ev;
 	if (in.upkeepRequested) {
 		const float frac = in.powerFraction;
 		s.frac = frac;
@@ -586,11 +591,11 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 			s.shortage = true;
 		}
 	}
-	if (!s.up && s.wantOn && !s.shortage) {
+	if (!s.up && s.wantOn && !s.shortage && !in.carried) {   // aboard, power back: it goes off, no recharge (shield.lua:358-365, 884)
 		s.wantOn = false;
 		s.upAt = std::max(s.upAt, f + (FirstRaise(s.reason) ? 0 : state.Steps(d.drainRecharge)));   // R2, R4, R7; DS-000053
 	}
-	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage) {
+	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage && !in.carried) {
 		s.up = true;
 		s.opened.clear();   // V19: the cargo is protected again
 		s.reason = Reason::None;

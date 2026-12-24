@@ -88,7 +88,7 @@ Amounts Ledger::Booked(UnitId unit) const {
 	const UnitEconomy& u = At(unit);
 	if (u.def.infinite) return u.productionOff ? Amounts{} : u.dynamicProduction;   // SPC-014: adjacency and extra do not scale it; the cap is the cap
 	// REQ ECO-002 R6: the upkeep share applies to the producer's bonus too, after adjacency.
-	const float fed = !u.def.natural && u.hasUpkeep && u.upkeep.hasShare ? u.upkeep.share : 1.0f;
+	const float fed = u.feed >= 0 ? u.feed : !u.def.natural && u.hasUpkeep && u.upkeep.hasShare ? u.upkeep.share : 1.0f;
 	const Amounts extra = u.hasExtra ? Amounts{u.extra.m * fed, u.extra.e * fed} : Amounts{};
 	return Economy::Booked(u.def.production, u.def.engineMake, {u.adjacency.mass * fed, u.adjacency.energy * fed},
 		extra, u.productionOff);

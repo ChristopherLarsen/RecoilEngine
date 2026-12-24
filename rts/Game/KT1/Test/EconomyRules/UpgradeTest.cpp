@@ -1181,3 +1181,12 @@ KT1_RATE_CASE("UPG-GIVER-ON", "BLD-003 case Q: an upgrading extractor produces a
 	second();
 	KT1_CHECK(bonus == 1.0f && r.up.Count() == 1);
 }
+
+KT1_CASE("ECOR-UP-PARTS", "each army building a thing pays its rate's part of the step, at its own neighbours' factors") {
+	const std::vector<TeamPart> p = PartsByTeam(1, 10, {{2, 5, 0.5f, 0.75f}, {1, 5}}, 0.2f);
+	KT1_CHECK_EQ(static_cast<int>(p.size()), 2);
+	KT1_CHECK(p[0].team == 1 && std::fabs(p[0].part - 0.15f) < 1e-6f && p[0].mass == 1.0f);
+	KT1_CHECK(p[1].team == 2 && std::fabs(p[1].part - 0.05f) < 1e-6f && p[1].mass == 0.5f && p[1].energy == 0.75f);
+	const std::vector<TeamPart> alone = PartsByTeam(1, 0, {}, 0.2f);
+	KT1_CHECK(alone.size() == 1 && alone[0].team == 1 && alone[0].part == 0.2f);
+}

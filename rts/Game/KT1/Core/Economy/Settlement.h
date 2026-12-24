@@ -4,7 +4,7 @@
 //
 // One settle, in this order:
 //   Begin(); SetStore for every army; AddStanding for the paying upkeep units (ascending unit id); AddIncome per producer
-//   (ascending unit id) and then per army for the reclaim gains; AddRequests (the list, in order); Share();
+//   (ascending unit id) and then per army for the reclaim gains; AddRequests (the list, in order); Join per unit that asks both; Share();
 //   per request, in order: share = Draw(i), the grant, Refund(i) if the grant failed;
 //   DrawStanding(); per standing unit still alive: ShareOfStanding(i); Overflow(...); Store(team).
 
@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Economy/EconomyConfig.h"
@@ -40,6 +41,9 @@ public:
 	void AddStanding(UnitId unit, int32_t team, Amounts amount);
 	void AddIncome(int32_t team, Resource res, float amount);          // makes the army active
 	void AddRequests(std::vector<Request>& list);                      // the list is kept until the next Begin
+	// PARITY:faf-re CEconomy.cpp:372-460, Unit.cpp:12755-12763 a unit's build and upkeep are one request there, drawn at the lower
+	// share. Only the draw: whether the upkeep is fed goes by its own resources (intel and cloak follow the energy store)
+	void Join(int32_t team, UnitId unit);
 	void Share();                                                      // available, shares and the rotating remainder
 
 	float Draw(size_t request);                                        // charges it and returns its share
@@ -62,6 +66,7 @@ private:
 		float request;
 		float units;
 		float* granted;
+		float low;                                                     // a joined ask's share; below 0: not joined
 	};
 
 	bool Valid(int32_t team) const { return team >= 0 && team < Teams(); }
@@ -72,6 +77,7 @@ private:
 	std::vector<Standing> standing;
 	std::vector<Request>* requests = nullptr;
 	std::vector<Part> parts;
+	std::vector<std::pair<int32_t, UnitId>> joins;                    // team, unit: this settle's
 	std::vector<uint32_t> turn;                                        // team * RESOURCES + res: the rotation counter
 	std::vector<int32_t> room;
 	float unit = 0;                                                    // the accounting unit

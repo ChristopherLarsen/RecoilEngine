@@ -42,6 +42,28 @@ inline bool EnergyIntelOff(bool upkeepBlocks, bool energyUpkeep, bool depleted) 
 // them at full range while its paid fields (cloak, stealth, jam) go off
 inline float FreeSensorScale(bool freeSensors, float scale) { return freeSensors ? 1.0f : scale; }
 
+// PARITY (URL0001_unit.bp:593, URL0301_unit.bp:505, UEL0301_unit.bp:543 ActiveIntel; the other command units FreeIntel): the
+// PARITY (Unit.lua:4915 OnAttachedToTransport, DisableShield ends maintenance): a transport drops a bubble shield and its upkeep;
+// a shield that stays on when carried keeps paying. defEnergyUpkeep: the def's own, which on a shield unit is the shield's
+inline bool CarriedShieldUpkeepStops(bool carried, bool shieldOffWhenCarried, float defEnergyUpkeep)
+{ return carried && shieldOffWhenCarried && defEnergyUpkeep > 0; }
+
+// PARITY (MassCollectionUnit.lua:67-112 times faf-re Unit.cpp:12751-12795, CEconomy.cpp:372-460): what an upgrading extractor
+// makes of its full output, from the last settle. Its build and upkeep are one request there, so the lower share holds, times the
+// script's energy factor; out of mass the script divides the mass factor out again. `perSecond`: what the unit asks
+inline float UpgradingFeed(bool paused, float upkeepShare, float massShare, float energyShare, Amounts stored, Amounts perSecond,
+	Amounts income, Amounts request) {
+	const auto Frac = [](float held, float asks, float in, float all) {
+		return held < asks && all > 0 ? std::min(1.0f, in / all) : 1.0f;
+	};
+	const float e = Frac(stored.e, perSecond.e, income.e, request.e);
+	if (paused) return e * upkeepShare;
+	const float low = std::min(massShare, energyShare);
+	if (!(stored.m < 1)) return e * low;
+	const float m = Frac(stored.m, perSecond.m, income.m, request.m);
+	return m > 0 ? low / m : 0.0f;
+}
+
 struct Upkeep {
 	Amounts perSecond;             // the def's, plus installed enhancements
 	bool on = true;

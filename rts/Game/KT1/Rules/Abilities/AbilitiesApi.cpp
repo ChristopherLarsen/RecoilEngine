@@ -35,6 +35,14 @@ bool Mends(int32_t drone, int32_t unit) {
 	return rule != nullptr && rule->state.Given(drone, {CMD_REPAIR, static_cast<float>(unit)});
 }
 
+int32_t Payer(uint32_t consumer, uint32_t tag) {
+	const auto* rule = Abilities::Find();
+	if (rule == nullptr || !rule->Asks(consumer)) return -1;
+	const auto it = rule->state.asks.find(static_cast<int32_t>(tag));
+	if (it == rule->state.asks.end() || it->second.kind == static_cast<int32_t>(Core::Abilities::AskKind::Assist)) return -1;
+	return it->second.unit;
+}
+
 bool HelpsInstall(int32_t builder, int32_t unit) {
 	const auto* rule = Abilities::Find();
 	return rule != nullptr && rule->HelpsInstall(builder, unit);

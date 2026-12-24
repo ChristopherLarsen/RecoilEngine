@@ -136,10 +136,10 @@ void Abilities::SpecialButtons(CUnit& u) const {
 	if (const std::string* toggles = DefParams::Find(ud, "spc_toggles")) Doors::Param(u, "spc_toggles", *toggles);
 }
 
-void Abilities::Sacrifice(int32_t unit, float site, bool& remove) {
+void Abilities::Sacrifice(int32_t unit, float site, bool walk, bool& remove) {
 	float before = 0, after = 0;
 	CUnit* u = Doors::Living(unit);
-	if (!Fallback(unit, site, remove, before, after)) return;
+	if (!Fallback(unit, site, walk, remove, before, after)) return;
 	// Finishing the site runs callbacks that may already have removed the donor.
 	if (u == nullptr || Doors::Living(unit) != u) return;
 	Wrecks::NoWreck(Doors::Now(), unit);   // R1
@@ -162,7 +162,9 @@ int Abilities::SpecialCallIn(const std::string& callin, lua_State* L, int first)
 		if (cmd != SACRIFICE) return Yes(L, false);
 		const std::vector<float> params = PassDoors::Numbers(L, first + 4);          // DESIGN: the call-in's arguments
 		bool remove = true;
-		Sacrifice(unit, params.empty() ? -1.0f : params[0], remove);                 // DESIGN: -1 no target
+		state.sacrificing.try_emplace(unit);                                         // from here on looked at every step
+		Sacrifice(unit, params.empty() ? -1.0f : params[0], true, remove);           // DESIGN: -1 no target
+		if (remove) state.sacrificing.erase(unit);
 		return Yes(L, true) + Yes(L, remove);
 	}
 	if (callin == "UnitCreated") {

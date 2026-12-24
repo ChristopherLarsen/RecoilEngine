@@ -484,6 +484,23 @@ static void ChargePulses(TimedState& state, const TimedContext& cx, TimedWorld& 
 	}
 }
 
+void TimedUnitGiven(TimedState& state, const TimedContext& cx, int32_t unit, bool built, TimedWorld& world) {
+	const DenseIndex::Slot s = state.units.index.SlotOf(unit);
+	if (s == DenseIndex::NONE) return;
+	std::array<float, MAX_UNIT_WEAPONS> owed{};
+	for (int32_t i = 0; i < MAX_UNIT_WEAPONS; ++i) owed[i] = state.charge[s][i].pending;
+	state.charge[s] = {};
+	state.charging.Erase(unit);
+	if (built) ChargeArm(state, cx, unit, world);
+	// what the old army was still asked for is answered later: the running tick lacks that much more, so it pays for nothing new
+	for (int32_t i = 0; i < MAX_UNIT_WEAPONS; ++i) {
+		ChargeSlot& c = state.charge[s][i];
+		if (!(owed[i] > 0) || !c.used || !c.charging) continue;
+		c.pending = owed[i];
+		c.rest = ChargeTick(cx, c) + owed[i];
+	}
+}
+
 void RunCharges(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
 	ChargePulses(state, cx, world);
 	std::vector<int32_t> ids(state.charging.begin(), state.charging.end());

@@ -319,6 +319,22 @@ KT1_RATE_CASE("TMR-ECO-018-R5-ARM", "a finished unit's charged weapon charges wh
 	KT1_CHECK(ChargeFire(f.state, f.cx, 3, 1, 4, f.world));
 }
 
+KT1_CASE("TMR-ECO-018-GIVEN", "a gifted or captured unit's weapon charge starts again") {
+	Fixture f(10);
+	f.Add(1, At(0, 3));
+	ChargeArm(f.state, f.cx, 1, f.world);
+	ChargeSet(f.state, f.cx, 1, 2, 30.0f, f.world);
+	TimedUnitGiven(f.state, f.cx, 1, true, f.world);
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, 2, 1, f.world));   // the full charge did not come along
+	f.world.requests.clear();
+	RunCharges(f.state, f.cx, 2, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 1);   // and the new one draws
+	const auto asked = f.world.requests[0];
+	TimedUnitGiven(f.state, f.cx, 1, true, f.world);
+	ChargeGrant(f.state, f.cx, asked.unit, asked.weapon, asked.want, 1.0f);   // the old army's ask, answered late
+	KT1_CHECK_EQ(f.state.charge[f.state.units.index.SlotOf(1)][1].drawn, 0.0f);
+}
+
 KT1_RATE_CASE("TMR-ECO-018-ADJACENCY", "a bonus on weapon energy and rate of fire scales what a charge pays and how fast it fills, as the unit had them when it began") {
 	const int sps = testCase.StepsPerSecond();
 	Fixture f(sps);

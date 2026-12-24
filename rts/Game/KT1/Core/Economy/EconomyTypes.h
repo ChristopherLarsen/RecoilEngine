@@ -51,6 +51,7 @@ struct Standing {
 	Amounts amount;
 	float granted = -1;            // as Request::granted
 	bool alive = true;             // the adapter clears it when the unit goes or its upkeep is replaced during the settle
+	bool joined = false;           // its unit also asks both resources (Settlement::Join): drawn at the lower share; not saved
 };
 
 // one army's settle

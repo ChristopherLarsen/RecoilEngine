@@ -156,6 +156,25 @@ void EconomyStep::OpenUpkeep(Step now, const World& world) {
 	}
 }
 
+void EconomyStep::FeedUpgrades(const World& world) {
+	for (const UnitId unit : ledger.Producers()) {
+		UnitEconomy& u = ledger.At(unit);
+		u.feed = -1;
+		if (u.def.natural || u.def.infinite || !u.hasUpkeep || !u.upkeep.hasShare || !world.Upgrading(unit)) continue;
+		const int32_t team = world.Team(unit);
+		if (team < 0 || team >= Teams()) continue;
+		Amounts per = {0, u.upkeep.perSecond.e * u.adjacency.upkeep};
+		for (const struct Request& r : pending) {
+			if (r.unit != unit || r.team != team) continue;
+			per.m += r.amount.m * values.settlesPerSecond;
+			per.e += r.amount.e * values.settlesPerSecond;
+		}
+		const Army& a = settlement.ArmyOf(team);
+		u.feed = UpgradingFeed(world.Paused(unit), u.upkeep.share, a.share[MASS], a.share[ENERGY], world.Stored(team), per,
+			a.income, a.request);
+	}
+}
+
 // KT1 hot
 void EconomyStep::OpenIncome(const World& world) {
 	for (const UnitId unit : ledger.Producers()) {
@@ -179,6 +198,7 @@ void EconomyStep::OpenIncome(const World& world) {
 
 void EconomyStep::Open(Step now, const World& world) {
 	ToggleConverters(world);   // before Begin: it reads the last settle's draw
+	FeedUpgrades(world);       // and this one its shares
 	settlement.Begin();
 	for (const Grant& g: granted)
 		if (ledger.Valid(g.unit)) ledger.At(g.unit).displayDraw = {};
@@ -192,6 +212,8 @@ void EconomyStep::Open(Step now, const World& world) {
 	current.swap(pending);
 	pending.clear();
 	settlement.AddRequests(current);
+	for (const struct Request& r : current)
+		if (r.amount.m > 0 && r.amount.e > 0) settlement.Join(r.team, world.Payer(r));
 	UpdateInfiniteGenerators(world);
 	OpenIncome(world);
 	settlement.Share();

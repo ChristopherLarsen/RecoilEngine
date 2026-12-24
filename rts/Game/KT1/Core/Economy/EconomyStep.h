@@ -27,6 +27,9 @@ public:
 	virtual bool Human(int32_t) const { return true; }     // only a human player's army manages its converters
 	virtual float IncomeScale(int32_t) const { return 1; } // the army's handicap: times what its producers make
 	virtual Amounts Stored(int32_t team) const = 0;
+	virtual bool Upgrading(UnitId) const { return false; }   // the unit builds its own upgrade
+	virtual bool Paused(UnitId) const { return false; }
+	virtual UnitId Payer(const struct Request& r) const { return r.unit; }   // the unit whose build a request is
 };
 
 // the config's values in the units the step works in (a test fixture may change them at run time)
@@ -117,6 +120,7 @@ private:
 	void ToggleConverters(const World& world);
 	void UpdateInfiniteGenerators(const World& world);
 	void OpenUpkeep(Step now, const World& world);
+	void FeedUpgrades(const World& world);
 	void OpenIncome(const World& world);
 	void CloseStanding(Step now);
 	void CloseArmies(Step now);

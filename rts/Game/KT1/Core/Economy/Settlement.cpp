@@ -15,7 +15,8 @@ constexpr float UNIT_SLACK = 1e-6f;         // DESIGN: a quotient a hair under a
 float& Of(Amounts& a, int res) { return res == MASS ? a.m : a.e; }
 float Of(const Amounts& a, int res) { return res == MASS ? a.m : a.e; }
 
-float ShareFor(const Army& army, Amounts amount) {   // ECO-003 R6: the smaller of the shares it takes part in
+float ShareFor(const Army& army, Amounts amount, bool joined) {   // ECO-003 R6: the smaller of the shares it takes part in
+	if (joined) return std::min(army.share[MASS], army.share[ENERGY]);
 	return std::min(amount.m > 0 ? army.share[MASS] : 1.0f, amount.e > 0 ? army.share[ENERGY] : 1.0f);
 }
 
@@ -56,6 +57,7 @@ void Settlement::Init(int32_t teams, int32_t requestCount, int32_t standingCount
 void Settlement::Begin() {
 	for (Army& a : armies) a = Army{};
 	standing.clear();
+	joins.clear();
 	requests = nullptr;
 }
 
@@ -101,7 +103,21 @@ void Settlement::AddRequests(std::vector<Request>& list) {
 	}
 }
 
+void Settlement::Join(int32_t team, UnitId id) {
+	if (Valid(team) && id != NO_UNIT) joins.emplace_back(team, id);
+}
+
 void Settlement::Share() {
+	if (!joins.empty()) {
+		std::sort(joins.begin(), joins.end());
+		for (Standing& s : standing) {
+			if ((s.amount.m > 0) == (s.amount.e > 0) || !std::binary_search(joins.begin(), joins.end(), std::pair{s.team, s.unit})) continue;
+			s.joined = true;
+			Army& a = armies[static_cast<size_t>(s.team)];
+			a.dual.m = a.dual.m + s.amount.m;
+			a.dual.e = a.dual.e + s.amount.e;
+		}
+	}
 	for (Army& a : armies) {
 		if (a.standingSum.m > 0 || a.standingSum.e > 0) {   // after the transient requests, as the Lua adds the sum
 			a.active = true;
@@ -139,10 +155,10 @@ void Settlement::Rotate(int32_t team, int res) {
 	float fixed = 0;
 	float rounded = 0;
 	float unbound = 0;
-	const auto add = [&](UnitId id, Amounts amount, float& granted) {
+	const auto add = [&](UnitId id, Amounts amount, float& granted, bool joined) {
 		const float asked = Of(amount, res);
 		if (!(asked > 0)) return;
-		const float target = ShareFor(a, amount);
+		const float target = ShareFor(a, amount, joined);
 		if (!(target > 0)) return;
 		// an ask of one resource whose share is less than a unit gets its exact share too: the last of a charge's tick (TickPay.h).
 		// Rounded down it would get nothing on every settle, and alone it has no other's remainder to wait for
@@ -152,15 +168,15 @@ void Settlement::Rotate(int32_t team, int res) {
 			return;
 		}
 		if (granted >= 0) rounded += asked * granted;
-		else unbound += asked * share;
-		parts.push_back({id, static_cast<uint32_t>(parts.size()), asked, 0, &granted});
+		else unbound += asked * (joined ? target : share);
+		parts.push_back({id, static_cast<uint32_t>(parts.size()), asked, 0, &granted, joined ? target : -1.0f});
 	};
 	if (requests != nullptr) {
 		for (Request& r : *requests)
-			if (r.team == team) add(r.unit, r.amount, r.granted);
+			if (r.team == team) add(r.unit, r.amount, r.granted, false);
 	}
 	for (Standing& s : standing)
-		if (s.team == team) add(s.unit, s.amount, s.granted);
+		if (s.team == team) add(s.unit, s.amount, s.granted, s.joined);
 
 	// REQ ECO-003 R6, R9: reserve the actual cost of mixed jobs rounded by the scarcer resource.
 	// When that extra work would overspend this resource, give it its own limit too.
@@ -175,7 +191,7 @@ void Settlement::Rotate(int32_t team, int res) {
 	const float units = std::floor((Of(a.available, res) - fixed) / unit + UNIT_SLACK);
 	float given = 0;
 	for (Part& p : parts) {
-		const float target = *p.granted >= 0 ? other : share;
+		const float target = *p.granted >= 0 ? other : p.low >= 0 ? p.low : share;
 		p.units = std::floor(target * p.request / unit + UNIT_SLACK);
 		given = given + p.units;
 	}
@@ -199,7 +215,7 @@ float Settlement::Draw(size_t request) {
 	const Request& r = (*requests)[request];
 	if (!Valid(r.team)) return 0;
 	Army& a = armies[static_cast<size_t>(r.team)];
-	const float share = r.granted >= 0 ? r.granted : ShareFor(a, r.amount);
+	const float share = r.granted >= 0 ? r.granted : ShareFor(a, r.amount, false);
 	a.drawn.m = a.drawn.m + r.amount.m * share;
 	a.drawn.e = a.drawn.e + r.amount.e * share;
 	return share;
@@ -209,7 +225,7 @@ void Settlement::Refund(size_t request) {
 	const Request& r = (*requests)[request];
 	if (!Valid(r.team)) return;
 	Army& a = armies[static_cast<size_t>(r.team)];
-	const float share = r.granted >= 0 ? r.granted : ShareFor(a, r.amount);
+	const float share = r.granted >= 0 ? r.granted : ShareFor(a, r.amount, false);
 	a.drawn.m = a.drawn.m - r.amount.m * share;
 	a.drawn.e = a.drawn.e - r.amount.e * share;
 }
@@ -228,10 +244,10 @@ float Settlement::ShareOfStanding(size_t index) {
 	const Standing& s = standing[index];
 	Army& a = armies[static_cast<size_t>(s.team)];
 	if (a.standingFull) return 1;
-	const float share = s.granted >= 0 ? s.granted : ShareFor(a, s.amount);
+	const float share = s.granted >= 0 ? s.granted : ShareFor(a, s.amount, s.joined);
 	a.drawn.m = a.drawn.m + s.amount.m * share;
 	a.drawn.e = a.drawn.e + s.amount.e * share;
-	return share;
+	return s.joined ? ShareFor(a, s.amount, false) : share;
 }
 
 // MCH-004 v4 R4: a full store's surplus goes to allies with room; the rest is wasted. Armies are taken in ascending team

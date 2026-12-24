@@ -303,8 +303,8 @@ KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save fro
 		return in.Ok();
 	};
 	using KT1::Core::Registry::RestoreChunk;
-	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 13");
-	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 13");
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 8 through 14");
+	KT1_CHECK(RestoreChunk({{"Abilities", 7, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 7, this engine reads 8 through 14");
 	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
 	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", MIN_SAVE_VERSION, SAVE_VERSION, read).empty());
 	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
@@ -543,4 +543,17 @@ KT1_CASE("ABIL-POD-PAY", "a pod is rebuilt in int(seconds x 10) ticks of the tim
 			KT1_CHECK(dry.progress == 0);
 		}
 	}
+}
+
+KT1_CASE("ABIL-STATION-REBUILD", "a station builds no drone while it is full, held, paused or upgrading itself") {
+	using KT1::Core::Abilities::StationRebuilds;
+	KT1_CHECK(StationRebuilds(true, false, false, false));
+	KT1_CHECK(!StationRebuilds(false, false, false, false) && !StationRebuilds(true, true, false, false));
+	KT1_CHECK(!StationRebuilds(true, false, true, false) && !StationRebuilds(true, false, false, true));
+}
+
+KT1_CASE("ABIL-PAUSED-JOIN", "a guard that starts during a pause does not join an install; one helping before, or repairing, does") {
+	using KT1::Core::Abilities::HelpJoins;
+	KT1_CHECK(HelpJoins(false, true, false) && HelpJoins(true, true, true) && HelpJoins(true, false, false));
+	KT1_CHECK(!HelpJoins(true, true, false));
 }

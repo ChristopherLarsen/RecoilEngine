@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Buffs/BuffLayer.h"
@@ -63,9 +64,10 @@ public:
 	void SetUpgrades(int32_t u, int32_t n);
 	void SetRebuild(int32_t u, bool on);
 	int32_t Allow(int32_t u, int32_t def, int32_t cmd, const std::vector<float>& params);   // 0 yes, 1 no, 2 refuse (the order's reason)
+	bool Asks(Economy::ConsumerId id) const { return id == consumer; }
 	bool HelpsInstall(int32_t builder, int32_t id) const;   // its rate goes into the command unit's running install
 	bool Installing(const CUnit* site) const;                                                // DS-000126
-	bool Fallback(int32_t u, float site, bool& remove, float& before, float& after);         // true: the sacrifice was made
+	bool Fallback(int32_t u, float site, bool walk, bool& remove, float& before, float& after);         // true: the sacrifice was made
 
 	// AbilitiesUpgrades.cpp: unit_cmd_upgrades.lua
 	void UpgradeCreated(int32_t u, int32_t def, int32_t team);
@@ -97,7 +99,8 @@ private:
 	static void DoEffects(CUnit& u, const std::vector<float>& v);
 	void SpecialButtons(CUnit& u) const;
 	bool SacrificeOpen(const CUnit& u) const;                // a def's spc_sacrifice_enhancement: the upgrade that grants the order
-	void Sacrifice(int32_t unit, float site, bool& remove);
+	void Sacrifice(int32_t unit, float site, bool walk, bool& remove);   // walk: may set the goal
+	void SacrificeFrame();
 	int SpecialCallIn(const std::string& callin, lua_State* L, int first);
 	void UpgradeButtons(CUnit& u, int32_t set);
 	const char* UpgradeReason(int32_t cmd) const;
@@ -129,10 +132,12 @@ private:
 	void Cancel(int32_t f, int32_t u, Upgraded& s, const char* reason = "order replaced");
 	void Complete(int32_t u, Upgraded& s);
 	bool Teleport(int32_t u, const TaskNow& t);
-	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed);
+	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed, bool paused);
 	void Progress(int32_t u, int32_t serial, float dp, float factor);
 	bool Assists(int32_t builder, const CUnit& u) const;
-	float AssistRate(int32_t u) const;
+	bool InAssistReach(const CUnit& builder, const CUnit& u) const;
+	std::vector<Core::EconomyRules::Upgrade::TeamRate> Helpers(const CUnit& u, int32_t serial, bool paused) const;
+	bool Joins(const CUnit& builder, int32_t serial, bool paused) const;
 	void Note(const char* kind, std::vector<float> values, std::string text = "") { notes.push_back({kind, std::move(values), std::move(text)}); }
 	float MU = 1, FPS = 1;
 	Economy::ConsumerId consumer = 0;
