@@ -13,7 +13,7 @@ ALIAS_COMPONENT(PathDelayedDelete, int);
 struct RemoveDeadPathsComponent {
 	static constexpr std::size_t page_size = 1;
 
-	int refreshRate = 15;
+	int refreshRate = 15; // for 30 steps a second: Init sets it for the rate
 	int refreshOffset = 1;
 	bool deleteAll = false;
 };

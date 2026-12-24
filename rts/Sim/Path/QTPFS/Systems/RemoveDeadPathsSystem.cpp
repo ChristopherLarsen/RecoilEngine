@@ -2,6 +2,9 @@
 
 #include "RemoveDeadPathsSystem.h"
 
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
+#include "Sim/Misc/GlobalConstants.h"
+
 #include <cassert>
 #include <limits>
 
@@ -36,6 +39,7 @@ void RemoveDeadPathsSystem::Init()
 
     auto& comp = systemGlobals.CreateSystemComponent<RemoveDeadPathsComponent>();
     comp.deleteAll = false;
+    comp.refreshRate = KT1::Core::Rate::Of30(15, GAME_SPEED);
 }
 
 void RemoveDeadPathsSystem::Update()

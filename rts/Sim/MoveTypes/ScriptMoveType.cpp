@@ -4,6 +4,7 @@
 #include "ScriptMoveType.h"
 
 #include "Components/MoveTypesComponents.h"
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Rules/Rally/RallyRule.h" // KT1 hook: driven factory exit
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -116,7 +117,9 @@ bool CScriptMoveType::Update()
 		// NOTE: only gravitational acc. is allowed to build up velocity
 		// NOTE: strong wind plus low gravity can cause substantial drift
 		const float3 gravVec = UpVector * (mapInfo->map.gravity * gravityFactor);
-		const float3 windVec =            (envResHandler.GetCurrentWindVec() * windFactor);
+		// SIM-10HZ: velVec, relVel and rotVel are a way or an angle a step, as every unit's speed: who sets them divides by the rate.
+		// drag and windFactor are plain numbers, set at 30 steps a second
+		const float3 windVec =            (envResHandler.GetCurrentWindVec() * KT1::Core::PerStep::Speed(windFactor, GAME_SPEED));
 		const float3 unitVec = useRelVel?
 			(owner->frontdir *  relVel.z) +
 			(owner->updir    *  relVel.y) +
@@ -129,7 +132,7 @@ bool CScriptMoveType::Update()
 
 		// quadratic drag does not work well here
 		velVec += gravVec;
-		velVec *= (1.0f - drag);
+		velVec *= KT1::Core::PerStep::Keep(1.0f - drag, GAME_SPEED);
 
 		owner->SetVelocityAndSpeed(velVec);
 	}

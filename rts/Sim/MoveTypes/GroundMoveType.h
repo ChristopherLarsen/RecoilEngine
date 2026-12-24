@@ -182,10 +182,10 @@ private:
 	float3 Here() const;
 
 	// Start skidding if the angle between the vel and dir vectors is >arccos(2*sqSkidSpeedMult-1)/2
-	bool StartSkidding(const float3& vel, const float3& dir) const { return ((SignedSquare(vel.dot(dir)) + 0.01f) < (vel.SqLength() * sqSkidSpeedMult)); }
-	bool StopSkidding(const float3& vel, const float3& dir) const { return ((SignedSquare(vel.dot(dir)) + 0.01f) >= (vel.SqLength() * sqSkidSpeedMult)); }
-	bool StartFlying(const float3& vel, const float3& dir) const { return (vel.dot(dir) > 0.2f); }
-	bool StopFlying(const float3& vel, const float3& dir) const { return (vel.dot(dir) <= 0.2f); }
+	bool StartSkidding(const float3& vel, const float3& dir) const;
+	bool StopSkidding(const float3& vel, const float3& dir) const;
+	bool StartFlying(const float3& vel, const float3& dir) const;
+	bool StopFlying(const float3& vel, const float3& dir) const;
 
 	float Distance2D(CSolidObject* object1, CSolidObject* object2, float marginal = 0.0f);
 
