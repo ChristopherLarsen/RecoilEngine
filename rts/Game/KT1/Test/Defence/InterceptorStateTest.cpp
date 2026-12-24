@@ -10,12 +10,13 @@
 #include <vector>
 
 #include "Game/KT1/Core/Defence/DefenceSave.h"
+#include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
 using namespace KT1::Core::Defence;
 
-struct Body { float p[3] = {0, 0, 0}; float v[3] = {0, 0, 0}; };
+struct Body { float p[3] = {0, 0, 0}; float v[3] = {0, 0, 0}; float lag[3] = {0, 0, 0}; };
 
 class World final : public DefenceWorld {
 public:
@@ -25,7 +26,7 @@ public:
 	std::vector<std::pair<int32_t, int32_t>> launched;   // (shot, missile)
 	std::vector<int32_t> bursts, kills, killUnits;
 	std::vector<std::pair<int32_t, int32_t>> lives;      // (projectile, steps)
-	void Fly() { for (auto& [id, b] : bodies) for (int k = 0; k < 3; ++k) b.p[k] += b.v[k]; }
+	void Fly() { for (auto& [id, b] : bodies) for (int k = 0; k < 3; ++k) { b.p[k] += b.v[k] + b.lag[k]; b.lag[k] = 0; } }   // CProjectile::MoveByMean
 	float unitY = 0;
 	bool land = false;
 	bool OnLand(int32_t) override { return land; }
@@ -49,7 +50,14 @@ public:
 		for (int k = 0; k < 3; ++k) { p[k] = it->second.p[k]; v[k] = it->second.v[k]; }
 		return true;
 	}
-	void SetVelocity(int32_t id, const float (&v)[3]) override { for (int k = 0; k < 3; ++k) bodies[id].v[k] = v[k]; }
+	void SetVelocity(int32_t id, const float (&v)[3]) override { for (int k = 0; k < 3; ++k) { bodies[id].v[k] = v[k]; bodies[id].lag[k] = 0; } }
+	void StepVelocity(int32_t id, const float (&v)[3], float ceiling) override {
+		namespace PR = KT1::Core::Projectiles;
+		Body& b = bodies[id];
+		const PR::V3 now{v[0], v[1], v[2]}, was = PR::StartOf({b.v[0], b.v[1], b.v[2]}, {b.lag[0], b.lag[1], b.lag[2]});
+		const PR::V3 lag = PR::LagOf(was, now, b.p[1], ceiling);
+		b = Body{{b.p[0], b.p[1], b.p[2]}, {v[0], v[1], v[2]}, {lag.x, lag.y, lag.z}};
+	}
 	void SetLife(int32_t id, int32_t steps) override { lives.emplace_back(id, steps); }
 	void Burst(int32_t id, int32_t) override { bursts.push_back(id); bodies.erase(id); }
 	int32_t owner = 9;                                   // who launched the missiles

@@ -149,7 +149,8 @@ public:
 	// real interceptors. Velocities in elmos a step. Launch: the interceptor's projectile id; NONE: it did not leave
 	virtual int32_t Launch(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shot, int32_t missile) { return NONE; }
 	virtual bool Motion(int32_t projectile, float (&p)[3], float (&v)[3]) { return false; }
-	virtual void SetVelocity(int32_t projectile, const float (&v)[3]) {}
+	virtual void SetVelocity(int32_t projectile, const float (&v)[3]) {}   // a velocity it is given
+	virtual void StepVelocity(int32_t projectile, const float (&v)[3], float ceiling) {}   // a change in flight (Core/Projectiles/MeanMove.h)
 	virtual void SetLife(int32_t projectile, int32_t steps) {}
 	virtual void Burst(int32_t projectile, int32_t missile) {}                  // an interceptor's own impact on that missile
 	virtual void LureTorpedo(int32_t missile, int32_t charge) {}                // retarget the torpedo onto the charge

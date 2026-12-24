@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Game/KT1/Core/Projectiles/ProjectileMath.h"
 #include "Game/KT1/Core/Projectiles/ScriptClimb.h"
 
@@ -116,8 +117,9 @@ inline int32_t AccelSteps(float dist, float v0, float a, float top) {
 	float covered = 0, v = v0;
 	int32_t n = 0;
 	while (covered < dist && n < 100000) {
+		const float was = v;
 		v = a > 0 ? std::min(top > 0 ? top : v + a, v + a) : v;
-		covered += v;
+		covered += (was + v) / 2;   // MeanMove.h
 		++n;
 	}
 	return n;
@@ -216,7 +218,8 @@ public:
 	virtual ~World() = default;
 	virtual bool ShotPosition(int32_t pro, V3& p) = 0;        // false: gone
 	virtual bool ShotVelocity(int32_t pro, V3& v) = 0;
-	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;
+	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;   // a velocity it is given: a launch, a stop
+	virtual void StepShotVelocity(int32_t pro, const V3& v, float ceiling = NO_CEILING) = 0;   // a change in flight, once a step at most a cause (MeanMove.h)
 	virtual void SetShotGravity(int32_t pro, float g) = 0;
 	virtual int32_t ShotTtl(int32_t) { return -1; }          // DS-000039; < 0: unknown
 	virtual void SetShotTtl(int32_t, int32_t) {}

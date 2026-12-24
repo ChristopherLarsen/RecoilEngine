@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Projectile.h"
+#include "Game/KT1/Core/Projectiles/MeanMove.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Colors.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -44,6 +45,7 @@ CR_REG_METADATA(CProjectile,
 	CR_MEMBER_ENDFLAG(CM_Config),
 
 	CR_MEMBER(drawPos),
+	CR_MEMBER(moveLag),
 
 	CR_MEMBER(myrange),
 	CR_MEMBER(mygravity),
@@ -153,8 +155,33 @@ void CProjectile::Update()
 	if (luaMoveCtrl)
 		return;
 
+	const float3 lag = moveLag; // KT1 mean-move
 	SetVelocityAndSpeed(speed + (UpVector * mygravity));
-	SetPosition(pos + speed);
+	SetPosition(pos + speed + lag);
+}
+
+namespace {
+KT1::Core::Projectiles::V3 ToCore(const float3& v) { return {v.x, v.y, v.z}; }
+float3 ToEngine(const KT1::Core::Projectiles::V3& v) { return float3(v.x, v.y, v.z); }
+}
+
+void CProjectile::StepVelocity(const float3& vel, float ceiling)
+{
+	const float3 was = TakeStepStart();
+	SetVelocityAndSpeed(vel);
+	moveLag = ToEngine(KT1::Core::Projectiles::LagOf(ToCore(was), ToCore(vel), pos.y, ceiling));
+}
+
+float3 CProjectile::TakeStepStart()
+{
+	const float3 was = ToEngine(KT1::Core::Projectiles::StartOf(ToCore(speed), ToCore(moveLag)));
+	moveLag = ZeroVector;
+	return was;
+}
+
+void CProjectile::MoveByMean(const float3& was)
+{
+	SetPosition(pos + ToEngine(KT1::Core::Projectiles::MeanMove(ToCore(was), ToCore(speed))));
 }
 
 

@@ -137,6 +137,7 @@ void CMissileProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CUnit* own = owner();
+	const float3 was = TakeStepStart(); // KT1 mean-move
 
 	if (--ttl > 0) {
 		if (!luaMoveCtrl) {
@@ -240,7 +241,7 @@ void CMissileProjectile::Update()
 	}
 
 	if (!luaMoveCtrl)
-		SetPosition(pos + speed);
+		MoveByMean(was);
 
 	age++;
 	numParts++;
