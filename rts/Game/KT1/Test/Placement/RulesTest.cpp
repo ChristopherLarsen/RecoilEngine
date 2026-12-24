@@ -1160,3 +1160,9 @@ KT1_CASE("STAND-SPOT", "BLD-005 R7: the builder stands in the first free ring ro
 	const auto none = [](float, float) { return false; };
 	KT1_CHECK(!StandSpot(skirt, 8, unit, 100, 100, 100, 100, 8, 60, none, x, z));
 }
+
+KT1_CASE("STAND-REACHED", "a walker has reached its spot within a square, a flier within a quarter of a map unit, or where its flight ended near it (CUnitMotion.cpp:50, 1708)") {
+	KT1_CHECK(AtStand(8 * 8, false, false) && !AtStand(9 * 9, false, true));
+	KT1_CHECK(AtStand(2 * 2, true, false) && !AtStand(3 * 3, true, false));
+	KT1_CHECK(AtStand(8 * 8, true, true) && !AtStand(9 * 9, true, true));
+}
