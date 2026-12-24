@@ -243,6 +243,15 @@ KT1_CASE("PICKUP-PLACES", "MO10: a walker waits at the pickup point plus twice i
 	KT1_CHECK(Pickup::BoardDistance(84, 62, 100, 50, z, m) == 10);             // the same once handed over
 	m.way = Pickup::STAY;
 	KT1_CHECK(Pickup::BoardDistance(103, 54, 100, 50, z, m) == 5);             // one that stays: to the transport
+	// T1-AIR-TRANS-Z, its outermost point: in reach as it is handed over, and still so with the transport half a turn on
+	const Pickup::Kind z1{3.2f, 200, 48};
+	m.way = Pickup::WALK;
+	Pickup::SetAttach(m, 8.5f, 21, z1);
+	const Place at = Pickup::WaitPlace(100, 50, z, m, false);
+	const auto off = [&](Pickup::Facing f) { return Pickup::BoardDistance(at.first, at.second, 100, 50, f, m); };
+	KT1_CHECK(z1.Boards(off(z), true) && !z1.Boards(off({0, -1}), true));
+	m.HandedOver();
+	KT1_CHECK(z1.Boards(off(z), true) && z1.Boards(off({0, -1}), true) && off(z) == off({0, -1}));
 	m.way = Pickup::WALK;
 	Pickup::SetAttach(m, 62, 0, t1);                                           // too far out to be lifted from: the middle
 	KT1_CHECK(Pickup::WaitPlace(100, 50, z, m, false) == Place(100, 50) && Pickup::LiftPlace(100, 50, z, m) == Place(100, 50));

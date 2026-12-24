@@ -47,8 +47,9 @@ std::pair<float, float> LiftPlace(float tx, float tz, Facing own, const Member& 
 }
 
 float BoardDistance(float cx, float cz, float tx, float tz, Facing own, const Member& m) {
-	const auto [x, z] = LiftPlace(tx, tz, own, m);
-	return std::sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z));
+	const auto [x, z] = m.Boarding() ? std::pair(tx, tz) : LiftPlace(tx, tz, own, m);
+	const float d = std::sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z));
+	return m.Boarding() && m.Travel() == WALK ? std::fabs(d - std::sqrt(m.right * m.right + m.front * m.front)) : d;
 }
 
 } // namespace KT1::Core::Pickup

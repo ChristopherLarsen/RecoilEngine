@@ -126,7 +126,8 @@ Facing PickupFacing(float tx, float tz, float px, float pz, Facing own);
 std::pair<float, float> WaitPlace(float px, float pz, Facing pickup, const Member& m, bool onePoint);
 // One that is ready, at (tx, tz) facing `own`: a walker goes to the attach point itself and is lifted there; any other: to the middle
 std::pair<float, float> LiftPlace(float tx, float tz, Facing own, const Member& m);
-// the rider's distance to it
+// The rider's distance to it. One that was handed over counts from the attach point's circle: the engine turns the transport to each rider
+// it lifts, and one that waits at twice the offset would be out of `board` again half a turn on, with nobody to call it nearer
 float BoardDistance(float cx, float cz, float tx, float tz, Facing own, const Member& m);
 
 // The riders of one command set themselves to the slots in the order of their mass figure, equal ones the nearest first
