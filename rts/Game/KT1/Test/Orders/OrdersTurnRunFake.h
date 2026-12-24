@@ -64,9 +64,16 @@ public:
 	void InCylinder(float x, float z, float r, std::vector<UnitId>& out) override {
 		out.clear();
 		for (const auto& [id, v]: units) {
-			if ((v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) <= r * r)
+			if ((v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) <= r * r && falseOf.count(id) == 0)
 				out.push_back(id);
 		}
+	}
+	std::map<UnitId, UnitId> falseOf;   // IN2: a false contact and its jammer; InCylinder leaves it out
+	void GuardTargets(UnitId, const UnitView& me, float reach, float jammerReach, std::vector<UnitId>& out) override {
+		const auto off = [&](UnitId u) { return std::hypot(units[u].x - me.x, units[u].z - me.z); };
+		InCylinder(me.x, me.z, reach, out);
+		for (const auto& [contact, jammer]: falseOf)
+			if (off(contact) <= reach && off(jammer) <= jammerReach) out.push_back(contact);
 	}
 	bool Seen(int32_t, UnitId u) override { return u != radarOnly; }
 	bool Blip(int32_t, UnitId) override { return true; }

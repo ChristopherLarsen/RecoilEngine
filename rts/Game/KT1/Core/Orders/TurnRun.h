@@ -60,6 +60,11 @@ public:
 	virtual bool Unit(UnitId unit, UnitView& out) = 0;     // false: no such unit (Spring.ValidUnitID)
 	// the units of the circle, in the engine's cylinder order; `out` is cleared
 	virtual void InCylinder(float x, float z, float radius, std::vector<UnitId>& out) = 0;
+	// IN2: what a guard may go for within `reach`: the units, and the false contacts whose jammer is within `jammerReach`
+	virtual void GuardTargets(UnitId guard, const UnitView& me, float reach, float jammerReach, std::vector<UnitId>& out) {
+		(void)guard; (void)jammerReach;
+		InCylinder(me.x, me.z, reach, out);
+	}
 	virtual bool Seen(int32_t ally, UnitId enemy) = 0;     // the army's intel sees it
 	virtual bool Blip(int32_t ally, UnitId enemy) = 0;     // seen or on its radar (11-078: guards answer blips)
 	// DS-000051: the unit's target-priority lane for the enemy (BestEnemy): < 0 its weapons cannot take it, 0 no
