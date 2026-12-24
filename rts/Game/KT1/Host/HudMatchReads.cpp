@@ -234,7 +234,8 @@ DefFacts Def(int id) {
 	const auto found = def->customParams.find("command_unit");
 	out.commandUnit = found != def->customParams.end() && found->second == "1";
 	const auto effect = def->customParams.find("presentation");
-	out.presentation = effect != def->customParams.end() && effect->second == "1";
+	// a marker that does not move and has no yard map is no structure: "Construction complete: vision point" came at each split shell
+	out.presentation = (effect != def->customParams.end() && effect->second == "1") || (def->IsImmobileUnit() && !def->IsBuildingUnit());
 	out.fixed = def->IsImmobileUnit() || def->IsBuildingUnit() || def->speed == 0.0f;
 	out.title = def->humanName;
 	return out;

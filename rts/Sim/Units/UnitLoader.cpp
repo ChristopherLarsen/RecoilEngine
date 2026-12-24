@@ -406,7 +406,9 @@ void CUnitLoader::FlattenGround(const CUnit* unit)
 		return;
 	if (unitDef->IsAirUnit())
 		return;
-	if (!unitDef->IsImmobileUnit())
+	// KT1: a structure is one with a yard map, as in CUnit::ForcedMove. Markers that only do not move (a sight point where a shell
+	// split, a jammer's false contact, a drop pod) levelled the ground too (RR14-INTO-HILL, L22041)
+	if (!unitDef->IsBuildingUnit())
 		return;
 	if (unit->FloatOnWater() && unit->IsInWater())
 		return;
@@ -448,7 +450,7 @@ void CUnitLoader::RestoreGround(const CUnit* unit)
 		return;
 	if (unitDef->IsAirUnit())
 		return;
-	if (!unitDef->IsImmobileUnit())
+	if (!unitDef->IsBuildingUnit())
 		return;
 	if (unit->FloatOnWater() && unit->IsInWater())
 		return;
