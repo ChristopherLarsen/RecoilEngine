@@ -5,6 +5,7 @@
 #include "GrassDrawer.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
@@ -358,7 +359,7 @@ void CGrassDrawer::EnableShader(const GrassShaderProgram type) {
 	grassShader->SetFlag("HAVE_SHADOWS", shadowHandler.ShadowsLoaded());
 	grassShader->Enable();
 
-	grassShader->SetUniform("frame", gs->frameNum + globalRendering->timeOffset);
+	grassShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) * KT1::Fx::FRAMES);
 	grassShader->SetUniform3v("windSpeed", &windSpeed.x);
 	grassShader->SetUniform3v("camPos",    &camera->GetPos().x);
 	grassShader->SetUniform3v("camDir",    &camera->GetDir().x);

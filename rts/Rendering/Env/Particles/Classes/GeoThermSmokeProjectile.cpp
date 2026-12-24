@@ -2,6 +2,7 @@
 
 
 #include "GeoThermSmokeProjectile.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -23,7 +24,7 @@ CGeoThermSmokeProjectile::CGeoThermSmokeProjectile(
 	int ttl,
 	const CFeature* geo
 )
-	: CSmokeProjectile(nullptr, pos, spd, ttl, 6, 0.35f, 0.8f)
+	: CSmokeProjectile(nullptr, pos, spd, ttl, 6, KT1::Fx::Speed(0.35f), 0.8f)
 	, geo(geo)
 { }
 
@@ -37,13 +38,19 @@ void CGeoThermSmokeProjectile::Update()
 	//   particles would just keep accelerating even when wind == ZeroVector
 	//   due to UpVector being added each frame --> if |speed| grows LARGER
 	//   than speed.w then newSpeed will be adjusted downward and vice versa
-	CWorldObject::SetVelocity(speed + UpVector);
-	CWorldObject::SetVelocity(speed + XZVector * (envResHandler.GetCurrentWindVec() / GAME_SPEED));
+	// KT1: the up and the wind are a frame's, so the rule is played once for each frame of 30 in the step
+	const float frameSpeed = speed.w / KT1::Fx::FRAMES;
+	float3 v = float3(speed) / KT1::Fx::FRAMES;
+	for (int i = KT1::Fx::Rate::FramesAStep(GAME_SPEED); i > 0; --i) {
+		v += UpVector;
+		v += XZVector * (envResHandler.GetCurrentWindVec() / KT1::Core::PerStep::SET_AT);
 
-	const float curSpeed = fastmath::sqrt_builtin(speed.SqLength());
-	const float newSpeed = speed.w * (speed.w / curSpeed);
+		const float curSpeed = fastmath::sqrt_builtin(v.SqLength());
+		const float newSpeed = frameSpeed * (frameSpeed / curSpeed);
 
-	CWorldObject::SetVelocity((dir = (speed / curSpeed)) * newSpeed);
+		v = (dir = (v / curSpeed)) * newSpeed;
+	}
+	CWorldObject::SetVelocity(v * KT1::Fx::FRAMES);
 	CSmokeProjectile::Update();
 }
 
@@ -69,7 +76,7 @@ void CGeoThermSmokeProjectile::UpdateDir()
 
 	geoVector *= (obj->radius * fastmath::isqrt_nosse(geoVector.SqLength()));
 
-	SetPosition(pos * 0.3f + (obj->pos + geoVector) * 0.7f);
+	SetPosition(pos * KT1::Fx::Keep(0.3f) + (obj->pos + geoVector) * KT1::Fx::Ease(0.7f));
 
 	if (geoVector.y >= (obj->radius * 0.4f))
 		return;

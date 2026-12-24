@@ -7,6 +7,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -51,6 +52,7 @@ CDirtProjectile::CDirtProjectile(
 {
 	checkCol = false;
 	alphaFalloff = 255 / ttl;
+	this->speed.y += KT1::Fx::Rate::FallFirst(mygravity, GAME_SPEED);   // KT1
 	texture = projectileDrawer->randdotstex;
 }
 
@@ -77,13 +79,24 @@ void CDirtProjectile::Serialize(creg::ISerializer* s)
 				: projectileDrawer->textureAtlas->GetTexturePtr(name);
 }
 
+// KT1 hook
+void CDirtProjectile::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	slowdown = KT1::Fx::Keep(slowdown);
+	alphaFalloff = KT1::Fx::Speed(alphaFalloff);
+	sizeExpansion = KT1::Fx::Speed(sizeExpansion);
+	speed.y += KT1::Fx::Rate::FallFirst(mygravity, GAME_SPEED);
+}
+
 void CDirtProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	SetVelocityAndSpeed((speed * slowdown) + (UpVector * mygravity));
 	SetPosition(pos + speed);
 
-	alpha = std::max(alpha - alphaFalloff, 0.0f);
+	alpha -= alphaFalloff;
+	if constexpr (KT1::Fx::STOCK) alpha = std::max(alpha, 0.0f);   // KT1: else it is drawn between two steps, and Draw cuts it
 	size += sizeExpansion;
 
 	deleteMe |= (CGround::GetApproximateHeight(pos.x, pos.z, false) - 40.0f > pos.y);
@@ -96,20 +109,21 @@ void CDirtProjectile::Draw()
 	if (!IsValidTexture(texture))
 		return;
 
-	float partAbove = (pos.y / (size * camera->GetUp().y));
+	float partAbove = ((KT1::Fx::STOCK ? pos.y : drawPos.y) / (size * camera->GetUp().y));
 
 	if (partAbove < -1.0f)
 		return;
 
 	partAbove = std::min(partAbove, 1.0f);
 
+	const float alpha = KT1::Fx::STOCK ? this->alpha : std::max(this->alpha - alphaFalloff * KT1::Fx::Between(), 0.0f);   // KT1
 	unsigned char col[4];
 	col[0] = (unsigned char) (color.x * alpha);
 	col[1] = (unsigned char) (color.y * alpha);
 	col[2] = (unsigned char) (color.z * alpha);
 	col[3] = (unsigned char) (alpha)/*- (globalRendering->timeOffset * alphaFalloff)*/;
 
-	const float interSize = size + globalRendering->timeOffset * sizeExpansion;
+	const float interSize = size + KT1::Fx::Ahead() * sizeExpansion;
 	const float texx = texture->xstart + (texture->xend - texture->xstart) * ((1.0f - partAbove) * 0.5f);
 
 	AddEffectsQuad<0>(

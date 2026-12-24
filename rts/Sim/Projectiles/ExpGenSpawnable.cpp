@@ -3,6 +3,7 @@
 #include "ExpGenSpawnableMemberInfo.h"
 #include "ExpGenSpawner.h"
 #include "ProjectileMemPool.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/GroundFlash.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Env/Particles/Classes/BitmapMuzzleFlame.h"
@@ -73,6 +74,13 @@ CExpGenSpawnable::~CExpGenSpawnable()
 	assert(projMemPool.mapped(this));
 }
 
+// KT1 hook: rotParams are in seconds, and animParams stay in frames (UpdateAnimParamsImpl)
+void CExpGenSpawnable::FramesToSteps()
+{
+	speed *= KT1::Fx::FRAMES;
+	supcomStretch /= KT1::Fx::FRAMES;   // of the speed
+}
+
 void CExpGenSpawnable::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -99,7 +107,7 @@ void CExpGenSpawnable::UpdateAnimParamsImpl(const float3& ap, float& p) const
 		return;
 	}
 
-	const float t = (gs->frameNum - createFrame + globalRendering->timeOffset);
+	const float t = (gs->frameNum - createFrame + globalRendering->timeOffset) * KT1::Fx::FRAMES;
 	const float animSpeed = math::fabs(ap.z);
 	if (ap.z < 0.0f) {
 		#if 0

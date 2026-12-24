@@ -27,6 +27,7 @@ public:
 
 	void Draw() override;
 	void Update() override;
+	void FramesToSteps() override;   // KT1 hook
 
 	int GetProjectilesCount() const override;
 

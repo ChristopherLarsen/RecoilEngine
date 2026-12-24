@@ -27,7 +27,7 @@ Emitter emitter;
 
 namespace {
 	/// How often the idle-emitter sweep runs, in frames.
-	constexpr int PRUNE_INTERVAL_FRAMES = 150;
+	constexpr int PRUNE_INTERVAL_FRAMES = KT1::Core::Rate::Of30(150, GAME_SPEED);
 	/// Burst particles closer to the builder than this are skipped; the direction is meaningless.
 	constexpr float BURST_MIN_LENGTH = 1.0f;
 
@@ -90,7 +90,8 @@ int Emitter::TakeEmitCount(int unitID, float builderBuildSpeed, float buildPower
 		return 0;
 	}
 
-	const float rate = std::max(0.0f, builderBuildSpeed)
+	// KT1: called once a step, and the rate is a frame's of 30
+	const float rate = KT1::Core::PerStep::Speed(1.0f, GAME_SPEED) * std::max(0.0f, builderBuildSpeed)
 		* std::clamp(buildPower, 0.0f, 1.0f)
 		* (cfg.rate / ec.referenceBuildSpeed);
 

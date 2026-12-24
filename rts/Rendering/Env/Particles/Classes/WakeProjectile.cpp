@@ -5,6 +5,7 @@
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -17,6 +18,7 @@ CR_BIND_DERIVED(CWakeProjectile, CProjectile, )
 
 CR_REG_METADATA(CWakeProjectile,(
 	CR_MEMBER(alpha),
+	CR_IGNORED(alphaBefore),
 	CR_MEMBER(alphaFalloff),
 	CR_MEMBER(alphaAdd),
 	CR_MEMBER(alphaAddTime),
@@ -48,7 +50,11 @@ CWakeProjectile::CWakeProjectile(
 	this->pos.y = 0.0f;
 	this->speed.y = 0.0f;
 	rotation = guRNG.NextFloat() * math::TWOPI;
-	rotSpeed = (guRNG.NextFloat() - 0.5f) * math::TWOPI * 0.01f;
+	rotSpeed = (guRNG.NextFloat() - 0.5f) * math::TWOPI * KT1::Fx::Speed(0.01f);
+	if constexpr (!KT1::Fx::STOCK) {   // KT1: at least one whole step to full
+		alphaAddTime = std::max(1, static_cast<int>(fadeupTime + 0.5f));
+		alphaAdd = alpha / alphaAddTime;
+	}
 	checkCol = false;
 	if (IWater::GetWater()->BlockWakeProjectiles()) {
 		this->alpha = 0;
@@ -62,6 +68,7 @@ void CWakeProjectile::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	pos += speed;
 	rotation += rotSpeed;
+	alphaBefore = alpha;
 	alpha -= alphaFalloff;
 	size += sizeExpansion;
 	drawRadius = size;
@@ -86,14 +93,15 @@ void CWakeProjectile::Update()
 void CWakeProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const float alpha = KT1::Fx::STOCK ? this->alpha : std::max(mix(alphaBefore, this->alpha, globalRendering->timeOffset), 0.0f);   // KT1
 	unsigned char col[4];
 	col[0] = (unsigned char) (255 * alpha);
 	col[1] = (unsigned char) (255 * alpha);
 	col[2] = (unsigned char) (255 * alpha);
 	col[3] = (unsigned char) (255 * alpha)/*-alphaFalloff*globalRendering->timeOffset*/;
 
-	float interSize = size + sizeExpansion * globalRendering->timeOffset;
-	float interRot = rotation + rotSpeed * globalRendering->timeOffset;
+	float interSize = size + sizeExpansion * KT1::Fx::Ahead();
+	float interRot = rotation + rotSpeed * KT1::Fx::Ahead();
 
 	const float3 dir1 = float3(std::cos(interRot), 0, std::sin(interRot)) * interSize;
 	const float3 dir2 = dir1.cross(UpVector);

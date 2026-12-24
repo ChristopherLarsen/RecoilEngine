@@ -5,6 +5,7 @@
 
 #include "Game/Camera.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -22,6 +23,7 @@ CR_REG_METADATA(CBubbleProjectile, (
 		CR_MEMBER(startSize),
 		CR_MEMBER(sizeExpansion),
 	CR_MEMBER_ENDFLAG(CM_Config),
+	CR_IGNORED(alphaBefore),
 	CR_MEMBER(size)
 ))
 
@@ -54,23 +56,32 @@ CBubbleProjectile::CBubbleProjectile(
 }
 
 
+// KT1 hook
+void CBubbleProjectile::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	ttl = KT1::Fx::LifeSteps(ttl);
+	sizeExpansion = KT1::Fx::Speed(sizeExpansion);
+}
+
 void CBubbleProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	pos += speed;
 	--ttl;
+	alphaBefore = alpha;
 	size += sizeExpansion;
 	if (size < startSize) {
-		size += (startSize - size) * 0.2f;
+		size += (startSize - size) * KT1::Fx::Ease(0.2f);
 	}
 	drawRadius=size;
 
 	if (pos.y > (-size * 0.7f)) {
 		pos.y = -size * 0.7f;
-		alpha -= 0.03f;
+		alpha -= KT1::Fx::Speed(0.03f);
 	}
 	if (ttl < 0) {
-		alpha -= 0.03f;
+		alpha -= KT1::Fx::Speed(0.03f);
 	}
 	if (alpha < 0) {
 		alpha = 0;
@@ -81,13 +92,14 @@ void CBubbleProjectile::Update()
 void CBubbleProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const float alpha = KT1::Fx::STOCK ? this->alpha : mix(alphaBefore, this->alpha, globalRendering->timeOffset);   // KT1
 	unsigned char col[4];
 	col[0] = (unsigned char)(255 * alpha);
 	col[1] = (unsigned char)(255 * alpha);
 	col[2] = (unsigned char)(255 * alpha);
 	col[3] = (unsigned char)(255 * alpha);
 
-	const float interSize = size + sizeExpansion * globalRendering->timeOffset;
+	const float interSize = size + sizeExpansion * KT1::Fx::Ahead();
 
 	const auto* bt = projectileDrawer->bubbletex;
 	AddEffectsQuad<0>(

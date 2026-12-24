@@ -7,6 +7,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -75,6 +76,14 @@ CSmokeProjectile2::CSmokeProjectile2(
 
 
 
+// KT1 hook
+void CSmokeProjectile2::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	ageSpeed = KT1::Fx::Speed(ageSpeed);
+	sizeExpansion = KT1::Fx::Speed(sizeExpansion);
+}
+
 void CSmokeProjectile2::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -90,18 +99,18 @@ void CSmokeProjectile2::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	wantedPos += speed;
-	wantedPos += (envResHandler.GetCurrentWindVec() * age * 0.05f);
+	wantedPos += (envResHandler.GetCurrentWindVec() * age * KT1::Fx::Speed(0.05f));
 
-	pos.x += (wantedPos.x - pos.x) * 0.07f;
-	pos.y += (wantedPos.y - pos.y) * 0.02f;
-	pos.z += (wantedPos.z - pos.z) * 0.07f;
+	pos.x += (wantedPos.x - pos.x) * KT1::Fx::Ease(0.07f);
+	pos.y += (wantedPos.y - pos.y) * KT1::Fx::Ease(0.02f);
+	pos.z += (wantedPos.z - pos.z) * KT1::Fx::Ease(0.07f);
 
 	age += ageSpeed;
 	size += sizeExpansion;
-	size += ((startSize - size) * 0.2f * (size < startSize));
+	size += ((startSize - size) * KT1::Fx::Ease(0.2f) * (size < startSize));
 
 	SetRadiusAndHeight(size, 0.0f);
-	age = std::min(age, 1.0f);
+	if constexpr (KT1::Fx::STOCK) age = std::min(age, 1.0f);   // KT1: else it is drawn between two steps, and Draw cuts it
 
 	deleteMe |= (age >= 1.0f);
 }
@@ -109,7 +118,7 @@ void CSmokeProjectile2::Update()
 void CSmokeProjectile2::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float interAge = std::min(1.0f, age + ageSpeed * globalRendering->timeOffset);
+	const float interAge = std::min(1.0f, age + ageSpeed * KT1::Fx::Ahead());
 	unsigned char col[4];
 	unsigned char alpha;
 	if (interAge < 0.05f) {
@@ -124,8 +133,8 @@ void CSmokeProjectile2::Draw()
 	col[2] = (unsigned char) std::max(0.f, color * alpha - gglow * 0.5f);
 	col[3] = alpha;
 
-	const float3 interPos = pos + (wantedPos + speed * globalRendering->timeOffset - pos) * 0.1f * globalRendering->timeOffset;
-	const float interSize = size + sizeExpansion * globalRendering->timeOffset;
+	const float3 interPos = !KT1::Fx::STOCK ? drawPos : pos + (wantedPos + speed * globalRendering->timeOffset - pos) * 0.1f * globalRendering->timeOffset;
+	const float interSize = size + sizeExpansion * KT1::Fx::Ahead();
 	const float3 pos1 ((camera->GetRight() - camera->GetUp()) * interSize);
 	const float3 pos2 ((camera->GetRight() + camera->GetUp()) * interSize);
 

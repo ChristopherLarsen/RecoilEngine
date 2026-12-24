@@ -28,6 +28,7 @@ public:
 
 private:
 	float alpha;
+	float alphaBefore = 0.0f;   // KT1: a step ago, to draw between two steps at another rate than 30
 	float alphaFalloff;
 	float alphaAdd;
 

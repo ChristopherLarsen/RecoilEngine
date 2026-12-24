@@ -2,6 +2,8 @@
 
 
 #include "SmokeProjectile.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "WreckProjectile.h"
 #include "Game/Camera.h"
 #include "Map/Ground.h"
@@ -24,24 +26,25 @@ CWreckProjectile::CWreckProjectile(CUnit* owner, float3 pos, float3 speed, float
 {
 	checkCol = false;
 	drawRadius = 2.0f;
+	this->speed.y += KT1::Fx::Rate::FallFirst(mygravity, GAME_SPEED);   // KT1
 }
 
 void CWreckProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	speed.y += mygravity;
-	speed.x *= 0.994f;
-	speed.z *= 0.994f;
+	speed.x *= KT1::Fx::Keep(0.994f);
+	speed.z *= KT1::Fx::Keep(0.994f);
 
 	if (speed.y > 0.0f)
-		speed.y *= 0.998f;
+		speed.y *= KT1::Fx::Keep(0.998f);
 
 	pos += speed;
 
 	{
 		std::scoped_lock<spring::mutex> lock(mut);
-		if (!(gs->frameNum & (projectileHandler.GetParticleSaturation() < 0.5f ? 1 : 3))) {
-			CSmokeProjectile* hp = projMemPool.alloc<CSmokeProjectile>(owner(), pos, ZeroVector, 50, 4, 0.3f, 0.5f);
+		if (gs->frameNum % KT1::Core::Rate::Of30(projectileHandler.GetParticleSaturation() < 0.5f ? 2 : 4, GAME_SPEED) == 0) {
+			CSmokeProjectile* hp = projMemPool.alloc<CSmokeProjectile>(owner(), pos, ZeroVector, KT1::Fx::Steps(50), 4, KT1::Fx::Speed(0.3f), 0.5f);
 			hp->size += 0.1f;
 		}
 	}

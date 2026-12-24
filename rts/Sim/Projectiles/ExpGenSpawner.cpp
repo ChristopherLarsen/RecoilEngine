@@ -6,6 +6,8 @@
 #include "ExplosionGenerator.h"
 
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/RepeatPlan.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -64,6 +66,13 @@ void CExpGenSpawner::SetHitEnd(KT1::Core::Projectiles::HitEnd end)
 {
 	struck = static_cast<unsigned char>(end.struck);
 	cause = static_cast<unsigned char>(end.cause);
+}
+
+void CExpGenSpawner::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	delay = KT1::Fx::Rate::WaitSteps(delay, GAME_SPEED);
+	repeatFrames = KT1::Core::Rate::Of30(repeatFrames, GAME_SPEED);
 }
 
 void CExpGenSpawner::Init(const CUnit* owner, const float3& offset)

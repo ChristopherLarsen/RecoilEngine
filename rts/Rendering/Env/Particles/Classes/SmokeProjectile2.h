@@ -28,6 +28,7 @@ public:
 	void Update() override;
 	void Draw() override;
 	void Init(const CUnit* owner, const float3& offset) override;
+	void FramesToSteps() override;   // KT1 hook
 
 	int GetProjectilesCount() const override;
 
