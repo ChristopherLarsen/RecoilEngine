@@ -7,6 +7,7 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
@@ -33,6 +34,7 @@ namespace {
 constexpr int32_t LOS_LOW_BITS = 7;   // DESIGN (engine fact): sight, radar, seen before (the Lua's raw state % 8)
 
 const CUnit* U(int32_t id) { return (id < 0) ? nullptr : unitHandler.GetUnit(id); }
+const CUnit* Body(int32_t id) { return IntelCoverageApi::BodyOf(U(id)); }   // IN2: a jammer's false contact has its jammer's class and layer
 
 // Spring.GetUnitsInCylinder / GetUnitsInRectangle for a synced gadget: the quad field's order, by mid position; intel's
 // fakes left out as gamedata/fake_units.lua leaves them out of every Lua read
@@ -52,7 +54,7 @@ template<class In> void Query(const float3& mins, const float3& maxs, In inRegio
 bool EngineWorld::ValidUnit(int32_t unit) { return U(unit) != nullptr; }
 // Spring.GetUnitIsDead
 bool EngineWorld::DeadUnit(int32_t unit) { const CUnit* u = U(unit); return u == nullptr || u->isDead; }
-int32_t EngineWorld::UnitDef(int32_t unit) { const CUnit* u = U(unit); return u ? u->unitDef->id : TG::NONE; }
+int32_t EngineWorld::UnitDef(int32_t unit) { const CUnit* u = Body(unit); return u ? u->unitDef->id : TG::NONE; }
 int32_t EngineWorld::UnitTeam(int32_t unit) { const CUnit* u = U(unit); return u ? u->team : TG::NONE; }
 int32_t EngineWorld::AllyTeam(int32_t unit) { const CUnit* u = U(unit); return u ? u->allyteam : TG::NONE; }
 
@@ -123,7 +125,7 @@ float EngineWorld::Radius(int32_t unit) { const CUnit* u = U(unit); return u ? u
 
 // Spring.GetUnitMoveTypeData(t).supcomLayer
 TG::Layer EngineWorld::MovementLayer(int32_t unit) {
-	const CUnit* u = U(unit);
+	const CUnit* u = Body(unit);
 	if (u == nullptr) return TG::Layer::Unknown;
 	const char* name = SupComLayer::Name(*u);
 	if (std::strcmp(name, "air") == 0) return TG::Layer::Unknown; // air has its own target flag
@@ -134,7 +136,7 @@ TG::Layer EngineWorld::MovementLayer(int32_t unit) {
 }
 
 bool EngineWorld::Landed(int32_t unit) {
-	const CUnit* u = U(unit);
+	const CUnit* u = Body(unit);
 	return u != nullptr && u->unitDef->canfly && std::strcmp(SupComLayer::Name(*u), "air") != 0;
 }
 

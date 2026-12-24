@@ -30,6 +30,7 @@
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061, DS-000183
@@ -1593,6 +1594,16 @@ std::vector<Command> CCommandAI::GetOverlapQueued(const Command& c, const CComma
 }
 
 
+// KT1 hook IN2: a player's order on a jammer's false contact, for a fixed unit as for a mobile one
+bool CCommandAI::KT1OrdersFalse(const CUnit* target) const
+{
+	if (target == nullptr || commandQue.empty() || KT1::IntelCoverageApi::BodyOf(target) == target)
+		return false;
+	const Command& c = commandQue.front();
+	return (c.GetID() == CMD_ATTACK || c.GetID() == CMD_MANUALFIRE) && c.GetNumParams() == 1 && int(c.GetParam(0)) == target->id
+		&& !c.IsInternalOrder() && target->id != kt1PickedTarget && KT1::IntelCoverageApi::OrderHolds(target);
+}
+
 int CCommandAI::UpdateTargetLostTimer(int targetUnitID)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1602,6 +1613,12 @@ int CCommandAI::UpdateTargetLostTimer(int targetUnitID)
 	if (targetUnit == nullptr)
 		return (targetLostTimer = 0);
 
+	// KT1 hook: IN2, a false contact is of an immobile type, but is there only while its jammer is found, and gone at once without
+	if (KT1::IntelCoverageApi::BodyOf(targetUnit) != targetUnit) {
+		if (KT1FollowsLost(targetUnit) || KT1::IntelCoverageApi::HoldsFalse(owner->allyteam, targetUnit, !owner->unitDef->IsImmobileUnit()))
+			return (targetLostTimer = TARGET_LOST_TIMER);
+		return (targetLostTimer = 0);
+	}
 	if (targetUnitDef->IsImmobileUnit())
 		return (targetLostTimer = TARGET_LOST_TIMER);
 

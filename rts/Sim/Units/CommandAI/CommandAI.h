@@ -135,8 +135,9 @@ public:
 	int lastSelectedCommandPage;
 	int kt1GroundShots = 0;          // KT1 hook DS-000032: KT1GroundWeapon's salvos at the front ground attack
 	unsigned kt1GroundShotsTag = 0;  // the front order those shots count for
+	bool KT1OrdersFalse(const CUnit* target) const; // KT1 hook IN2: the front order is the player's attack on this false contact, and it lasts
 	int kt1PickedTarget = -1;        // KT1 hook IN2: the target this unit took by itself; a player's order on it clears this
-	virtual bool KT1FollowsLost(const CUnit* target) const { return false; } // KT1 hook IN2: the front order keeps this target with no contact
+	virtual bool KT1FollowsLost(const CUnit* target) const { return KT1OrdersFalse(target); } // KT1 hook IN2: the front order keeps this target with no contact
 	int inCommand;
 	// KT1 hook IN2: the target of an ordered attack is gone (Core/Orders/LostContact.h)
 	bool KT1OntoGhost(int target);     // the orders on it go on at what the army still knows of it; true: the front one did

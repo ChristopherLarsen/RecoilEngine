@@ -19,6 +19,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
 #include "Game/KT1/Rules/Pickup/PickupApi.h" // KT1 hook: MO10 the riders of one load rise together
 #include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: a formation ends its patrol and attack-move legs together (FRM-006 R10)
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h" // KT1 hook: IN2 false contacts
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
 #include "Lua/SupComTargeting.h" // supcom
 #include "ExternalAI/EngineOutHandler.h"
@@ -822,7 +823,8 @@ bool CMobileCAI::IsValidTarget(const CUnit* enemy, CWeapon* weapon) const {
 	if (enemy == owner)
 		return false;
 
-	if (owner->unitDef->noChaseCategory & enemy->category)
+	const CUnit* body = KT1::IntelCoverageApi::BodyOf(enemy);   // KT1 hook: IN2, a false contact goes by its jammer
+	if (owner->unitDef->noChaseCategory & body->category)
 		return false;
 
 	// KT1 hook: SP6b, a walking bomb takes no enemy of its own: the attack a fight or a guard put in front would arm it
@@ -830,7 +832,7 @@ bool CMobileCAI::IsValidTarget(const CUnit* enemy, CWeapon* weapon) const {
 		return false;
 
 	// don't _auto_ chase neutrals
-	if (enemy->IsNeutral())
+	if (body->IsNeutral())
 		return false;
 
 	// test if given weapon belonging to owner can target
@@ -1216,6 +1218,8 @@ bool CMobileCAI::KT1FollowsLost(const CUnit* target) const
 	const Command& c = commandQue.front();
 	if ((c.GetID() != CMD_ATTACK && c.GetID() != CMD_MANUALFIRE) || c.GetNumParams() != 1 || int(c.GetParam(0)) != target->id)
 		return false;
+	if (KT1::IntelCoverageApi::BodyOf(target) != target)   // a jammer's false contact goes with its jammer
+		return !tempOrder && KT1OrdersFalse(target);
 	return KT1::Core::Orders::FollowsLostContact(!owner->unitDef->IsImmobileUnit(), tempOrder || c.IsInternalOrder(), target->id == kt1PickedTarget);
 }
 

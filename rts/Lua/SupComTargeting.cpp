@@ -42,6 +42,9 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"   // KT1 hook: IN2, false contacts
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -118,6 +121,9 @@ void Grow(int u) {
 }
 
 const CUnit* U(int id) { return (id < 0)? nullptr: unitHandler.GetUnit(id); }
+// KT1 hook: IN2, a false contact is judged by its jammer: class, layer, neutral, orders on it. Its place and its contact are its own
+const CUnit* Body(const CUnit* t) { return KT1::IntelCoverageApi::BodyOf(t); }
+bool Mobile(const CUnit* u) { return u->moveDef != nullptr || u->unitDef->canfly; }
 
 void Wake(int u, int frame) {
 	if (u < 0)
@@ -132,7 +138,7 @@ void Wake(int u, int frame) {
 
 int Rank(const Gun& g, const CUnit* t) {
 	const auto& r = g.own.empty()? ranks[g.wd]: g.own;   // port 06-069: a replaced list wins
-	const int ud = t->unitDef->id;
+	const int ud = Body(t)->unitDef->id;
 	int r0 = (ud >= 0 && ud < (int)r.size())? r[ud]: 0;
 	if (g.pref != 0 && r0 != 0) {   // port 17-199: the preferred class goes first; the rest keep their order behind it
 		const unsigned short m = (ud < (int)classMask.size())? classMask[ud]: 0;
@@ -155,7 +161,8 @@ double HDist(const CUnit* a, const CUnit* b) {
 	return std::sqrt(dx * dx + dz * dz);
 }
 
-bool LayerOK(const WDef& w, const CUnit* t) {
+bool LayerOK(const WDef& w, const CUnit* target) {
+	const CUnit* t = Body(target);
 	const std::string_view l = SupComLayer::Name(*t);
 	if (l == "air")   // a landed aircraft is on the land layer (DS-000112)
 		return (!w.below && w.air);
@@ -236,18 +243,22 @@ bool Exempt(const CUnit* u, const CUnit* t) {
 bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& failed) {
 	failed = false;
 	const CUnit* t = U(tid);
-	if (t == nullptr || t->isDead || t->IsNeutral())   // 06-112: also applies to held, inherited and focused ids
+	if (t == nullptr || t->isDead)
+		return false;
+	const CUnit* b = Body(t);
+	if (b->IsNeutral())   // 06-112: also applies to held, inherited and focused ids
 		return false;
 	if (teamHandler.AlliedTeams(u->team, t->team))
 		return false;
-	if (Arriving(t))
+	if (Arriving(b))
 		return false;
-	if (Exempt(u, t))
+	if (Exempt(u, b))
 		return false;
 	// CMB-027 v1: a candidate (and a held target) needs contact for the shooter allyteam: raw LOS status bits & 7
 	// (1 in sight, 2 radar or sonar/omni via int_coverage, 4 seen before: structures only); the 0xF0 mask bits do not count.
 	// No contact is like a gone target (not a failed check): no skip memory, so it is taken as soon as it is detected (CMB-027-G)
-	if ((t->losStatus[u->allyteam] & 7) == 0)
+	// KT1 hook: IN2, but a gun keeps a false contact that its army has come to know (a scan passes it over)
+	if ((t->losStatus[u->allyteam] & 7) == 0 && !KT1::IntelCoverageApi::HoldsFalse(u->allyteam, t, Mobile(u)))
 		return false;
 	failed = true;
 	if (!LayerOK(w, t))
@@ -299,13 +310,24 @@ double WNum(const CWeapon* wp, const char* key, double fallback) {
 // KT1 hook: may a gun choose this unit by itself? A unit under construction in a factory counts as attached to it, as in
 // the original (ours is held there by the factory, not by a transporter).
 bool Open(const CUnit* t) {
-	const CUnit* maker = (t->beingBuilt && t->exitFactoryId >= 0)? unitHandler.GetUnit(t->exitFactoryId): nullptr;
-	const bool attached = t->GetTransporter() != nullptr || (maker != nullptr && maker->unitDef->IsFactoryUnit());
+	const CUnit* b = Body(t);
+	const CUnit* maker = (b->beingBuilt && b->exitFactoryId >= 0)? unitHandler.GetUnit(b->exitFactoryId): nullptr;
+	const bool attached = b->GetTransporter() != nullptr || (maker != nullptr && maker->unitDef->IsFactoryUnit());
 	const auto& play = KT1::Core::TerrainTypes::PathBounds();
 	const bool inside = !play.bounded ||
 		(t->pos.x >= play.x0 && t->pos.x <= play.x1 && t->pos.z >= play.z0 && t->pos.z <= play.z1);
-	return KT1::Core::Targeting::OpenToPick(SupComLayer::PickedAsAir(*t), attached, t->beingBuilt, inside);
+	return KT1::Core::Targeting::OpenToPick(SupComLayer::PickedAsAir(*b), attached, b->beingBuilt, inside);
 }
+
+// KT1 hook: IN2, how far the unit looks for the jammer of a false contact (FalseContact.h)
+double FalseScanRadius(const CUnit* u) {
+	const CCommandQueue& q = u->commandAI->commandQue;
+	const bool guards = !q.empty() && (q.front().GetID() == CMD_GUARD
+		|| std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; }));
+	return KT1::Core::Targeting::ScanRadius(guards, guards? KT1::Orders::GuardScanOf(KT1::Doors::Now(), u->unitDef->id): 0.0f, u->maxRange);
+}
+// known to be false, and held all the same
+bool KnownFalse(const CUnit* u, const CUnit* t) { return Body(t) != t && (t->losStatus[u->allyteam] & 7) == 0; }
 
 int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
 	stScans++;
@@ -324,7 +346,8 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	// PARITY use3DDistance: a turreted or body-slaved weapon ranks by facing, not distance
 	const bool slaved = wp != nullptr && WFlag(wp, "slaved_to_body");
 	const bool facing = wp != nullptr && (slaved || wp->weaponDef->turret);
-	const bool mobile = u->moveDef != nullptr || u->unitDef->canfly;
+	const bool mobile = Mobile(u);
+	double falseRadius = -1.0;   // read at the first false contact
 	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
 	// PARITY TargetSolutionStatusGun: max_height_diff, heading_arc_center / heading_arc_range (degrees; 180: no arc); and
 	// the unit's need_unpack (customParams, the original's AI.NeedUnpack)
@@ -340,9 +363,20 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		if (t->midPos.SqDistance2D(float3(fx, 0.0f, fz)) > radSqr)
 			continue;
 		stCand++;
-		if (t->allyteam == u->allyteam || t->IsNeutral())   // 06-112: a docked drone is neutral, never picked
+		if (t->allyteam == u->allyteam)
 			continue;
-		if (!Open(t) || !noRush.Contains(t->pos.x, t->pos.z) || !TG::WallOpen(SupComTargeting::ClassMaskOf(t->unitDef->id), g.pref))
+		const CUnit* b = Body(t);
+		if (b->IsNeutral())   // 06-112: a docked drone is neutral, never picked
+			continue;
+		if (b != t) {   // KT1 hook: IN2, a false contact: not known to be false, and its jammer in the unit's own scan
+			if (KnownFalse(u, t))
+				continue;
+			if (falseRadius < 0.0)
+				falseRadius = FalseScanRadius(u);
+			if (HDist(u, b) > falseRadius)
+				continue;
+		}
+		if (!Open(t) || !noRush.Contains(t->pos.x, t->pos.z) || !TG::WallOpen(SupComTargeting::ClassMaskOf(b->unitDef->id), g.pref))
 			continue;
 		if (behindOff && (t->pos.x - fx) * u->frontdir.x + (t->pos.z - fz) * u->frontdir.z < 0.0f)
 			continue;   // port 06-109: a moving walker re-picks only ahead
@@ -451,7 +485,7 @@ void AgeOnNewTarget(Gun& g, int& seen) {
 	if (g.target >= 0 && g.target != seen && !g.black.empty())
 		KT1::Core::Targeting::BlacklistAge(g.black, [](int32_t t) {
 			const CUnit* tu = U(t);
-			return tu != nullptr && tu->speed.SqLength() <= STILL_SQ;
+			return tu != nullptr && Body(tu)->speed.SqLength() <= STILL_SQ;
 		});
 	seen = g.target;
 }
@@ -585,7 +619,11 @@ void Visit(int uid, int f) {
 			g.nextBetter = f + w.scan;
 			const CUnit* cur = U(g.target);
 			const int r0 = (cur != nullptr)? KT1::Core::Targeting::PickRank(Rank(g, cur), SeenEver(u, cur)): 0;
-			if (r0 > 1) {
+			if (cur != nullptr && KnownFalse(u, cur)) {   // KT1 hook: IN2, it is off the list, so the look ends the hold
+				g.target = Scan(u, g, w, range, f, -1);
+				if (g.target < 0)
+					KT1::Core::Targeting::LoseTarget(g, f, w.scan);
+			} else if (r0 > 1) {
 				const int cand = Scan(u, g, w, range, f, -1);
 				const CUnit* cu = U(cand);
 				const int rc = (cand != g.target && cu != nullptr)? KT1::Core::Targeting::PickRank(Rank(g, cu), SeenEver(u, cu)): 0;
@@ -1016,7 +1054,7 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	if (target != g->counted) { g->misses = 0; g->counted = target; }
 	if (KT1::Core::Targeting::ClearsMisses(hit, target)) { g->misses = 0; return; }
 	const CUnit* t = U(target);
-	if (t == nullptr || t->unitDef->canfly || u->speed.SqLength() > STILL_SQ || t->speed.SqLength() > STILL_SQ) return;
+	if (t == nullptr || Body(t)->unitDef->canfly || u->speed.SqLength() > STILL_SQ || Body(t)->speed.SqLength() > STILL_SQ) return;
 	if (ordered && !KT1::Core::Targeting::DropsOrdered(n0, u->moveDef != nullptr || u->unitDef->canfly)) return;
 	if (!KT1::Core::Targeting::CountMiss(g->misses)) return;
 	KT1::Core::Targeting::BlacklistAdd(g->black, target);
@@ -1031,7 +1069,7 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 bool SupComTargeting::TargetExempt(int unitID, int targetID) {
 	const CUnit* u = U(unitID);
 	const CUnit* t = U(targetID);
-	return u == nullptr || t == nullptr || t->IsNeutral() || Exempt(u, t);
+	return u == nullptr || t == nullptr || t->IsNeutral() || Exempt(u, t);   // a false contact is neutral here: no attack-move stops for one (IN2)
 }
 
 bool SupComTargeting::OpenToPick(int unitID, int targetID) {

@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -88,6 +89,7 @@ void Commander::ShotCreated(int32_t projectile, int32_t owner) {
 	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectile);
 	if (u == nullptr) return;
 	const auto* target = p != nullptr && p->weapon ? dynamic_cast<const CUnit*>(static_cast<const CWeaponProjectile*>(p)->GetTargetObject()) : nullptr;
+	if (target != nullptr && IntelCoverageApi::BodyOf(target) != target) target = nullptr;   // IN2: a false contact stops no shell, it lands on the ground
 	if (!state.Begin(projectile, u->team, target != nullptr ? target->id : CO::NONE)) return;
 	shooters.Fired(projectile, owner);
 	state.lastShot[owner] = gs->GetLuaSimFrame();
