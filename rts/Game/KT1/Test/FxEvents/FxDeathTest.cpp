@@ -109,7 +109,7 @@ KT1_RATE_CASE("FXDEATH-PARTS", "one draw a death, then the sets by kind, layer a
 	CHECK(Parts(c, p, DeathKind::Sea, DeathLayer::Water, 7.0f, d) == "6 - - -", "no row");
 	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Land, 3.0f, d) == "7 timed LB -", "timed from the threshold");
 	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Land, 1.5f, d) == "7 - LA -", "under it");
-	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Sub, 5.0f, d) == "7 timed - -", "sub-surface: the timed run only");
+	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Sub, 5.0f, d) == "7 timed SA -", "sub-surface: its own row (defaultexplosions.lua:317-326)");
 	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Air, 5.0f, d) == "7 - AK -", "in the air: one hit, no timed run");
 	CHECK(Parts(c, p, DeathKind::Air, DeathLayer::Air, 1.0f, d) == "0 - AK -", "a kill in flight");
 	CHECK(Parts(c, p, DeathKind::Command, DeathLayer::Land, 1.0f, d) == "9 - LA -", "an upper bound under the lower");
