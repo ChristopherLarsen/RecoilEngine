@@ -27,6 +27,7 @@ void Less(std::map<int32_t, int32_t>& m, int32_t u) {
 	if (n > 0) m[u] = n; else m.erase(u);
 }
 float Signed(World& world) { return world.Random() * 2 - 1; }   // DESIGN: the Lua formula's constant, -1 to 1
+float Draw(const Drawn& d, World& world) { return d.range > 0 ? d.value + Signed(world) * d.range : d.value; }
 
 } // namespace
 
@@ -186,6 +187,79 @@ void ProjectileState::Loft(int32_t pro, Flight& f, const V3& p, World& world) {
 	f.apex = top;
 }
 
+// PARITY:faf TacticalMissileComponent.lua MovementThread: the leg a flight script goes on to when its wait is over
+void ProjectileState::NextLeg(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world) {
+	const float rate = static_cast<float>(values.stepsPerSecond), degree = trig.pi / 180;   // DESIGN: degrees to radians
+	const auto wait = [&](float ticks) {
+		f.legEnd = step + WaitSteps(ticks, values.stepsPerTick);
+		const int32_t ttl = world.ShotTtl(pro), need = f.legEnd - step + values.stepsPerSecond;   // DESIGN: it outlives its leg by a second
+		if (f.leg <= Leg::Boost && ttl >= 0 && ttl < need) world.SetShotTtl(pro, need);
+	};
+	const float ticksOf = 1 / static_cast<float>(values.stepsPerTick);
+	const float weave = values.elmosPerMu > 0 ? w.zig / values.elmosPerMu : 0;
+	V3 at, v;
+	const std::optional<V3> aim = TargetPos(f, nullptr, world);
+	if (!aim || !world.ShotPosition(pro, at) || !world.ShotVelocity(pro, v)) { f.leg = Leg::None; return; }
+	const float speed = std::max(Length(v), TINY);
+	const V3 to{aim->x - at.x, aim->y - at.y, aim->z - at.z};
+	const auto glide = [&] {
+		f.leg = Leg::Glide;
+		wait(f.glideLeft * (1 - CLIMB_END_SHARE) * ticksOf);
+	};
+	switch (f.leg) {
+	case Leg::Launch: {
+		const float end = Draw(w.climb.angle, world);
+		const float high = to.y + std::sqrt(to.x * to.x + to.z * to.z) / std::max(TINY, Draw(w.climb.ratio, world));
+		const float rise = std::max(high, Draw(w.climb.least, world));
+		const float now = trig.pi / 2 - trig.acos(std::clamp(v.y / speed, -1.0f, 1.0f));
+		float steps = 0;
+		f.turn = BoostTurn(trig, now, end, rise, w.top > 0 ? w.top : w.speed, steps);
+		f.leg = Leg::Boost;
+		wait(steps * ticksOf + 1);
+		return;
+	}
+	case Leg::Boost: {
+		f.glideTurn = GlideTurn(trig, V3{v.x / speed, v.y / speed, v.z / speed}, to, speed, f.accel.value_or(w.accel), w.top > 0 ? w.top : w.speed, f.glideLeft);
+		const int32_t ttl = static_cast<int32_t>(f.glideLeft) + 3 * values.stepsPerSecond;   // PARITY:faf SetLifetime(glideTime + 3)
+		if (world.ShotTtl(pro) >= 0) world.SetShotTtl(pro, ttl);
+		if (weave > 1) {   // PARITY:faf MaxZigZagThreshold: a weaver does not hold the arc, it turns harder bit by bit
+			f.legPart = 0;
+			for (const Ramp& r : CLIMB_RAMPS) if (f.glideLeft > r.over * rate) { f.leg = Leg::Ramp; wait(static_cast<float>(r.wait)); return; }
+			f.turn = CLIMB_NO_RAMP * degree / rate;
+		} else f.turn = f.glideTurn;
+		glide();
+		return;
+	}
+	case Leg::Ramp: {
+		const Ramp* r = std::find_if(std::begin(CLIMB_RAMPS), std::end(CLIMB_RAMPS), [&](const Ramp& x) { return f.glideLeft > x.over * rate; });
+		if (r == std::end(CLIMB_RAMPS)) { glide(); return; }
+		f.turn = r->turn * static_cast<float>(++f.legPart) * degree / rate;
+		if (f.legPart < r->count) { wait(static_cast<float>(r->wait)); return; }
+		f.glideLeft -= r->over * rate;
+		glide();
+		return;
+	}
+	case Leg::Glide:
+		f.terminal = true;   // the weave's last share, zigzag_terminal_multiplier
+		f.turn = (1 + CLIMB_END_TURN * weave) * f.glideTurn;
+		f.leg = Leg::End;
+		f.legPart = 0;
+		wait((f.glideLeft * CLIMB_END_SHARE + rate) * ticksOf);
+		return;
+	case Leg::End:   // it should have hit: down to the ground below
+		f.unit = NONE;
+		f.aim = f.point = V3{at.x, std::max(world.Ground(at.x, at.z), 0.0f), at.z};
+		f.leg = Leg::Late;
+		[[fallthrough]];
+	case Leg::Late:
+		if (f.legPart >= static_cast<int32_t>(std::size(CLIMB_LATE_TURN))) { f.leg = Leg::None; return; }
+		f.turn = CLIMB_LATE_TURN[f.legPart++] * degree / rate;
+		wait(static_cast<float>(CLIMB_LATE_WAIT));
+		return;
+	case Leg::None: return;
+	}
+}
+
 // each shot its own speed and heading, so a salvo spreads out; the steering brings it back onto the target
 void ProjectileState::Vary(int32_t pro, float share, World& world) {
 	V3 v;
@@ -243,11 +317,21 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 			const int32_t ttl = world.ShotTtl(pro);   // DS-000039: keep it long enough to reach the full range
 			if (ttl >= 0) world.SetShotTtl(pro, SpedUpTtl(ttl, w));
 		}
-		if (w.loft && !w.keepLaunch) Loft(pro, f, p, world);
+		if (w.loft && !w.keepLaunch && !w.climb.on) Loft(pro, f, p, world);
 		if (w.vary > 0) Vary(pro, w.vary, world);
 		// PARITY:engine: drawn once, at launch
 		if (w.turnRandom > 0) f.turn = std::max(w.turn + Signed(world) * w.turnRandom, TINY);
 		if (w.accelRandom > 0) f.accel = std::max(w.accel + Signed(world) * w.accelRandom, 0.0f);
+		if (w.climb.on) {
+			f.leg = Leg::Launch;
+			f.turn = Draw(w.climb.turn, world);
+			float ticks = w.climb.ticks.value;
+			if (w.climb.ticks.range > 0) {   // whole ticks, both ends included
+				const float most = 2 * w.climb.ticks.range;
+				ticks += std::min(most, std::floor(world.Random() * (most + 1))) - w.climb.ticks.range;
+			}
+			f.legEnd = step + WaitSteps(ticks, values.stepsPerTick);
+		}
 	}
 	if (w.selfDestruct > 0) {   // its countdown ends it, not its flight time
 		const int32_t ttl = world.ShotTtl(pro);
@@ -318,7 +402,7 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	// share, so nothing latches (or shrinks) until the apex is passed and the aim is the target again (07-018 review 1)
 	const bool climbing = f.apex.has_value();
 	const bool wasTerminal = f.terminal;
-	if (!f.terminal && !climbing && zigMu > TERM_ZIGMU && w.termFrac > 0 && f.launchDist > 0 && distToAim <= w.termFrac * f.launchDist)
+	if (!w.climb.on && !f.terminal && !climbing && zigMu > TERM_ZIGMU && w.termFrac > 0 && f.launchDist > 0 && distToAim <= w.termFrac * f.launchDist)
 		f.terminal = true;
 	const bool latched = f.terminal && !wasTerminal;
 	const float effZig = f.terminal && !climbing && !f.zig ? zig * w.termMult : zig;
@@ -342,6 +426,10 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	f.lastOff = V3{f.off.x * s / mu, f.off.y * s / mu, f.off.z * s / mu};
 	const float look = speed * 2 * static_cast<float>(values.stepsPerSecond);   // DESIGN: the Lua's two seconds ahead
 	p = ClearAhead(at, p, look, [&](float x, float z) { return world.Ground(x, z) + values.groundClearance; });
+	if (w.climb.on) {
+		p = ScriptWeave(at, aim, f.off, effZig, w.top * static_cast<float>(values.stepsPerSecond), [&](float x, float z) { return std::max(world.Ground(x, z), values.waterLevel) + CLIMB_CLEAR_MU * mu; });
+		f.lastOff = V3{(p.x - aim.x) / mu, (p.y - aim.y) / mu, (p.z - aim.z) / mu};
+	}
 	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
@@ -352,7 +440,7 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 		const V3 c{dir.y * u.z - dir.z * u.y, dir.z * u.x - dir.x * u.z, dir.x * u.y - dir.y * u.x};
 		turn = std::max(turn, 2 * Length(c) * speed / tn);
 	}
-	if (f.terminal && !climbing && zigMu > 0) turn *= 1 + TERM_BOOST * zigMu;   // 07-018: raised so the shrunk weave still hits; frequency unchanged
+	if (!w.climb.on && f.terminal && !climbing && zigMu > 0) turn *= 1 + TERM_BOOST * zigMu;   // 07-018: raised so the shrunk weave still hits; frequency unchanged
 	return Rotate(trig, dir, u, turn);
 }
 
@@ -460,6 +548,7 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 				steering = false;
 			}
 		}
+		if (steering && f.leg != Leg::None && step >= f.legEnd) NextLeg(pro, f, w, step, world);
 		if (steering && w.stageCount > 0) {
 			const Spec now = AtAge(w, step - f.created);
 			// PARITY: the Arachnid anti-air scripts' SetAcceleration(10 + Random() * 8) and its like (projectiles.nx2 CAAMissileNanite01 to 03, CAANanoDart01, 03, 04)

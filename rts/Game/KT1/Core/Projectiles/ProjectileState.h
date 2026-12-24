@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Projectiles/ProjectileMath.h"
+#include "Game/KT1/Core/Projectiles/ScriptClimb.h"
 
 namespace KT1::Core::Projectiles {
 
@@ -38,6 +39,7 @@ struct Spec {
 	bool water = false;            // steers from its water entry
 	bool loft = false;             // port 07-014, 07-017: climbs to a height set by the distance, then dives
 	float loftRandom = 0;          // each lofted shot's height differs by up to this share
+	Climb climb;                   // the original's flight script, in place of loft's arc
 	bool keepLaunch = false;       // a launcher that stands at one pitch: the lofted shot leaves as launched, only its turn is the loft one
 	bool ground = false;           // aims at one ground point
 	bool burst = false;            // port 07-032: bursts at the height above the surface it was aimed at
@@ -180,6 +182,10 @@ struct Flight {
 	int32_t askAt = NONE;          // step; NONE: has its target; ASKED: done
 	int32_t endAt = NONE;          // step; NONE: no such end
 	int32_t lostAt = NONE;         // step a shot that slows lost its target; NONE: it has one
+	// a flight script's place (Climb): the leg, how many parts of it are done, the step it ends on, the glide's turn (radians a step) and steps left
+	Leg leg = Leg::None;
+	int32_t legPart = 0, legEnd = NONE;
+	float glideTurn = 0, glideLeft = 0;
 };
 
 struct Pass {
@@ -201,6 +207,7 @@ inline void ReplaceTarget(Flight& f, const ShotTarget& target) {
 	f.lastAim.reset();
 	f.lastOff = {};
 	f.lost = f.unit < 0 && !f.aim;
+	if (target.unit != Flight::DETACHED) f.leg = Leg::None;   // PARITY:faf defaultantiprojectile.lua:73-78, 239-243: a flare or a redirector ends its script
 	if (target.unit != Flight::DETACHED) f.askAt = f.endAt = f.lostAt = NONE;   // a new aim; a lost unit leaving the game changes nothing
 }
 
@@ -274,6 +281,7 @@ private:
 	void LeadStraight(int32_t pro, World& world);
 	void Vary(int32_t pro, float share, World& world);
 	void Loft(int32_t pro, Flight& f, const V3& p, World& world);
+	void NextLeg(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
 	ShellLog HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world);
 	void HighStep(int32_t pro, Flight& f, int32_t step, World& world);
 	void Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
