@@ -549,8 +549,8 @@ bool Loading(int unit) {
 	const auto it = r->state.silos.find(unit);
 	const CUnit* u = Unit(unit);
 	if (it == r->state.silos.end() || u == nullptr) return false;
-	const Def& d = r->state.Of(it->second.def);
-	return it->second.automatic && it->second.store < d.max && d.rate > 0 && !u->beingBuilt && u->GetTransporter() == nullptr && !Paused(*u);
+	const auto& d = r->state.Of(it->second.def);
+	return it->second.automatic && it->second.store < d.max && d.rate > 0 && !u->beingBuilt && u->GetTransporter() == nullptr && !r->Paused(*u);
 }
 float Progress(int unit) {
 	const Silo* r = Silo::Find();

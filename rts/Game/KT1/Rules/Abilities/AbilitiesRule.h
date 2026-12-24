@@ -64,6 +64,7 @@ public:
 	void SetRebuild(int32_t u, bool on);
 	int32_t Allow(int32_t u, int32_t def, int32_t cmd, const std::vector<float>& params);   // 0 yes, 1 no, 2 refuse (the order's reason)
 	bool HelpsInstall(int32_t builder, int32_t id) const;   // its rate goes into the command unit's running install
+	bool StationHelps(int32_t station, int32_t unit) const;
 	bool Installing(const CUnit* site) const;                                                // DS-000126
 	bool Fallback(int32_t u, float site, bool& remove, float& before, float& after);         // true: the sacrifice was made
 
@@ -114,7 +115,6 @@ private:
 	void FollowOne(int32_t f, int32_t u, Core::Abilities::Carrier& c);
 	void Assist(int32_t u, float reach);
 	void StationDrones(int32_t f, int32_t u, float reach);
-	bool StationHelps(int32_t station, int32_t unit) const;
 	void AssistWork();
 	void DroneLost(int32_t d, bool surviving, bool retiring = false);
 	void CarrierGone(int32_t u);
