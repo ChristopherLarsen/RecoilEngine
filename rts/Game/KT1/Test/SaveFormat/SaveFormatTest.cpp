@@ -119,6 +119,16 @@ KT1_CASE("SAVEFMT-V6", "a save of a 1237 trial (format 6, orders without what is
 	}
 }
 
+KT1_CASE("SAVEFMT-V7", "a save of 1237 (format 7) is refused as older, in every layout and sealed or not") {
+	for (const std::string layout : {"", " kt1-state=full", " kt1-state=stock"}) {
+		for (const std::string seal : {std::string(), std::string(UNIT_CAP_SAVE_SEAL) + "abc:def"}) {
+			const std::string why = SaveFormatRefusal("engine HEAD kt1-save-v7" + layout + seal);
+			KT1_CHECK(why.find("older version") != std::string::npos);
+			KT1_CHECK(why.find("save format 7") != std::string::npos);
+		}
+	}
+}
+
 KT1_CASE("SAVEFMT-SEALED", "a sealed (required-package) save keeps the stamp before its seal and still parses") {
 	const std::string sealed = "engine HEAD" + SaveFormatStamp() + UNIT_CAP_SAVE_SEAL + "abc:def";
 	KT1_CHECK_EQ(SaveFormatOf(sealed), SAVE_FORMAT_VERSION);
@@ -129,7 +139,7 @@ KT1_CASE("SAVEFMT-SEALED", "a sealed (required-package) save keeps the stamp bef
 }
 
 KT1_CASE("SAVEFMT-NEWER", "a newer format or a malformed stamp is refused, never loaded") {
-	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v8").find("newer version") != std::string::npos);
+	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v9").find("newer version") != std::string::npos);
 	KT1_CHECK_EQ(SaveFormatOf("engine HEAD kt1-save-vX"), 1);
 	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v1").empty());
 }
