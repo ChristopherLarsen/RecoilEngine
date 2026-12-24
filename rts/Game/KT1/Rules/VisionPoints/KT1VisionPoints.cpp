@@ -50,6 +50,7 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
@@ -331,7 +332,11 @@ private:
 	}
 
 	static void Drop(int32_t id) {
-		if (CUnit* m = Marker(id)) Doors::Kill(*m, false, true);   // reclaimed: no wreck, no death effects
+		CUnit* m = Marker(id);
+		if (m == nullptr) return;
+		// PARITY:faf-re entity/intel/CIntelPosHandle.cpp:169-175: a marker's sight goes with it. The stock engine keeps a dead unit's for 1.5 s more
+		losHandler->UnitTaken(m, m->team, m->team);
+		Doors::Kill(*m, false, true);   // reclaimed: no wreck, no death effects
 	}
 
 	static VisionPoints* SyncedSelf(lua_State* L) {
