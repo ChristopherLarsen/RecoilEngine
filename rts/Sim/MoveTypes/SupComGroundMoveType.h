@@ -175,6 +175,7 @@ protected:
 	/// backShut: set by a swing that ran out of room behind, cleared once the way is ahead or the front is blocked too
 	void UpdateBackShut();
 	void HeldLegProgress();
+	float HeldLegAlign() const;
 public:
 	/// read-only state for Spring.GetUnitMoveTypeData (keys supcom*)
 	void PushLuaState(struct lua_State* L) const;
@@ -450,6 +451,7 @@ private:
 	int scDetourCheckFrame = 0;
 	int scDetourPastFrame = 0;   // until this frame, path waypoints left behind by a detour are skipped
 	float holdBestDist = -1.0f;      ///< HoldLastLeg: the closest the unit came to holdGoal (elmos; <0: not holding)
+	float holdBestAlign = 1.0f;      ///< HoldLastLeg: the best it faced holdGoal since then (HeldLegAlign)
 	int holdBestFrame = 0;           ///< HoldLastLeg: the frame of that closest approach
 	float3 holdGoal;                 ///< HoldLastLeg: the goal being held
 	float reverseAngle = 0.0f;       ///< customParams supcom_reverse_angle (degrees; 0 = off): MOV-005 R5 with supcom_reverse_dist

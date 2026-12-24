@@ -142,4 +142,10 @@ inline constexpr float ShortMoveRadius(float distanceSq, float radius, bool leav
 	return radius < reach ? radius : reach;
 }
 
+// A unit held on its last leg fails after a second without coming nearer. A turn on the spot towards the goal is progress too, one in
+// orbit round it is not: it keeps its goal at the same side. best, now: the cosine of the angle off the goal.
+inline constexpr float TURN_GAIN = 0.01f;   // DESIGN: well under a frame of the slowest turn, over float noise
+
+inline constexpr bool TurnsToGoal(float best, float now) { return now > best + TURN_GAIN; }
+
 } // namespace KT1::Core::Move

@@ -171,6 +171,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(depthStartFrame),
 	CR_MEMBER(holdBestDist),
 	CR_MEMBER(holdBestFrame),
+	CR_MEMBER(holdBestAlign),
 	CR_MEMBER(holdGoal),
 	CR_MEMBER(rfPts),
 	CR_MEMBER(rfAim),
@@ -971,6 +972,7 @@ bool CSupComGroundMoveType::HoldLastLeg()
 		holdGoal = goalPos;
 		holdBestDist = owner->pos.distance2D(goalPos);
 		holdBestFrame = gs->frameNum;
+		holdBestAlign = HeldLegAlign();
 	}
 
 	earlyNextWayPoint = goalPos;
@@ -2742,6 +2744,13 @@ bool CSupComGroundMoveType::GoalCrowdIsObstacle() const
 	return (coveredGoal == COVERED_STOP);
 }
 
+// how far the unit faces the way it drives to the held goal: 1 straight at it, -1 straight away from it
+float CSupComGroundMoveType::HeldLegAlign() const
+{
+	const float3 to = (goalPos - owner->pos) * XZVector;
+	return to.dot(flatFrontDir) * (reversing? -1.0f: 1.0f) / std::max(to.Length2D(), 0.01f);
+}
+
 void CSupComGroundMoveType::HeldLegProgress()
 {
 	// a unit on a held last leg (HoldLastLeg) that circles the goal without getting closer (a turn circle wider than its goal
@@ -2761,6 +2770,13 @@ void CSupComGroundMoveType::HeldLegProgress()
 	const float dist = owner->pos.distance2D(goalPos);
 	if (dist < holdBestDist - 0.5f) {
 		holdBestDist = dist;
+		holdBestFrame = gs->frameNum;
+		holdBestAlign = HeldLegAlign();
+		return;
+	}
+	// OR1A-SHORT (L22129): a tank sent one map unit to its side turns on the spot for longer than the second below
+	if (const float align = HeldLegAlign(); KT1::Core::Move::TurnsToGoal(holdBestAlign, align)) {
+		holdBestAlign = align;
 		holdBestFrame = gs->frameNum;
 		return;
 	}
@@ -3630,7 +3646,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// MO14 (KT1::Core::Move::ClosedIn): on the same map squares as standing units all round it, a unit drives on; what it touches
 			// pushes. Never into terrain or another structure. Switch SupComClosedIn, default 1
 			static const SupComSimSwitch::Switch closedInOn{"SupComClosedIn", true};
-			const auto closedIn = [&]() {
+			// asked: the whole step it wanted; margin: 0 for footprints that overlap, a square for those that only share map squares, which
+			// the engine refuses as well (L22118: the commander stood 8.1 and 7.9 between four tanks, one of them overlapped)
+			const float3 asked = moveRequest;
+			const auto closedIn = [&](float margin) {
 				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr)
 					return false;
 				QuadFieldQuery q;
@@ -3641,7 +3660,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr
 							|| !KT1::Core::Move::StandsInTheWay(u->IsMoving(), u->moveType->progressState == AMoveType::Active))
 						return false;
-					const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+					const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f + margin;
 					return math::fabs(owner->pos.x - u->pos.x) < reach && math::fabs(owner->pos.z - u->pos.z) < reach;
 				};
 				std::array<float3, 16> places;   // DESIGN: more than fit round one unit
@@ -3651,10 +3670,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						places[count++] = owner->pos - u->pos;
 				}
 				return KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; })
-					&& !EntersNewObstacle(owner, owner->pos, owner->pos + moveRequest);
+					&& !EntersNewObstacle(owner, owner->pos, owner->pos + asked);
 			};
 			// asked only where a step loses something: at a contact here, at a refusal below
-			const bool drivesOut = !blocked && supcomStandingContact.SqLength2D() > 0.0f && closedIn();
+			const bool drivesOut = !blocked && supcomStandingContact.SqLength2D() > 0.0f && closedIn(0.0f);
 			if (!blocked && !drivesOut && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f) {
 				const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
@@ -3721,6 +3740,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					}
 					// The projected step can now point across a wall beside the obstacle.
 					blocked = blocked || entersTerrain(moveRequest);
+					// closed in, what the contact leaves of the step may lead back into the one behind it: the whole step then
+					if (blocked && closedIn(SQUARE_SIZE)) {
+						moveRequest = asked;
+						blocked = false;
+						headOnSlide = false;
+					}
 				}
 			}
 
@@ -3728,8 +3753,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				float3 resultantMove;
 				UpdatePos(owner, moveRequest, resultantMove, ThreadPool::GetThreadNum());
 				blocked = !resultantMove.same(moveRequest);
-				if (blocked && !headOnSlide && closedIn())   // between two beside it there is no contact ahead
+				if (blocked && !headOnSlide && closedIn(SQUARE_SIZE)) {   // between two beside it there is no contact ahead
+					moveRequest = asked;
 					blocked = false;
+				}
 
 				// PTH-008 v2 R3 (L14625 yield log): a mover already inside two standing units (the collision pass let it in) has every
 				// step into a new square refused by UpdatePos (GroundMoveType.cpp isSquareOpen: TestMovePositionForObjects finds their
