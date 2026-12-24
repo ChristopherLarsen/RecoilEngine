@@ -207,7 +207,7 @@ void CCannon::FireImpl(const bool scriptCall)
 	} else if ((weaponDef->groundBounce || weaponDef->waterBounce) && weaponDef->numBounce > 0) {
 		myTtl = (predict * (1 + weaponDef->numBounce * weaponDef->bounceRebound));
 	} else {
-		myTtl = predict * 2;
+		myTtl = std::max(predict * 2, static_cast<int>(KT1::Core::Projectiles::SHELL_LIFE_S * GAME_SPEED));   // KT1
 	}
 
 	ProjectileParams params = GetProjectileParams();

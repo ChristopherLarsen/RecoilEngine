@@ -9,6 +9,7 @@
 
 using KT1::Core::Placement::FirstHitAlong;
 using KT1::Core::Placement::HeightCell;
+using KT1::Core::Placement::SkipAbove;
 
 namespace {
 bool Near(float a, float b, float within = 1e-3f) { return std::abs(a - b) <= within; }
@@ -97,6 +98,23 @@ KT1_CASE("HIT-TERR-LAST-SQUARE", "a ray along one row of squares is tested again
 	KT1_CHECK(along({0.5f, 9, 0.5f}, {2.75f, 1, 0.5f}) == -1);             // ends above the ground
 	int visits = 0;
 	KT1_CHECK(FirstHitAlong(4, 4, [&](int) { ++visits; return -2.0f; }) == -1 && visits == 1);
+}
+
+KT1_CASE("HIT-TERR-ABOVE", "a step that ends above the map's highest ground meets no ground; one that crosses it starts there") {
+	KT1_CHECK(SkipAbove(103.2f, 101.1f, 20) == -1);   // the mortar's pieces of film L21727 burst here
+	KT1_CHECK(SkipAbove(21, 20.001f, 20) == -1 && SkipAbove(50, 50, 20) == -1 && SkipAbove(30, 40, 20) == -1);
+	KT1_CHECK(SkipAbove(20, 10, 20) == 0 && SkipAbove(5, 40, 20) == 0);
+	KT1_CHECK(Near(SkipAbove(25, 15, 20), 0.5f) && SkipAbove(25, 20, 20) == 1);
+	// a piece falls over flat ground at 20: every step but the last is clear, and the last one crosses it
+	float y = 103.2f, vy = -0.8f;
+	int clear = 0;
+	for (;; ++clear) {
+		vy -= 0.0435556f;
+		if (SkipAbove(y, y + vy, 20) >= 0) break;
+		y += vy;
+		KT1_CHECK(y > 20);
+	}
+	KT1_CHECK(clear >= 40 && y + vy <= 20);
 }
 
 KT1_CASE("HIT-TERR-SEAM", "no ray slips between two cells or between a cell's two triangles") {

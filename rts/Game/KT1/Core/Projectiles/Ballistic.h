@@ -26,6 +26,11 @@ inline float ShortShotSpeed(float v, float dist, float reduceDist) {
 	return reduceDist > dist && dist > 0 ? v * std::sqrt(dist / reduceDist) : v;
 }
 
+// a shell whose weapon states no life lives this long, seconds (PARITY: faf-re RProjectileBlueprint.cpp:115, Lifetime 15; Projectile.cpp:441-447).
+// It was twice the flight from the barrel as it points at the shot: a high shell is then sent up its own steep arc, and
+// burst in the air above its gun when the barrel was still low (film L21727: the T1 mortar, 70 frames after each shot)
+constexpr float SHELL_LIFE_S = 15;
+
 // does any arc of speed v under gravity g (negative: down) pass through the point dist away and dy up. A slowed shot can
 // fail this up a steep slope inside its range; the original then has no aim and does not fire (PARITY:BAL-ARC)
 inline bool ArcReaches(float v, float g, float dist, float dy) {

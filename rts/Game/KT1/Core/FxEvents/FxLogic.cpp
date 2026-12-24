@@ -197,7 +197,10 @@ void GatedMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	if (!g.on || !Gate(env, g, in.weaponDef, in.pos)) return;
 	const float ground = env.world.groundHeight(env.world.ctx, in.pos.x, in.pos.z);
 	if (!(ground > 0 && in.pos.y - ground < g.radius + env.config.core.gate_land_slack)) return;   // land, no air burst
-	Spawn(env, g.puff, {in.pos.x, ground, in.pos.z}, UP, Priority::Hit);
+	// PARITY:lua Projectile.lua:520-526, TerrainTypes.lua FXImpact: the ground's dust is for an impact on the ground alone. A unit, a
+	// building, a prop or a shield has none; the mark below is for a unit on land too (:415-418)
+	if (in.end.struck == Projectiles::Struck::Nothing && in.end.cause != Projectiles::EndCause::InPlace)
+		Spawn(env, g.puff, {in.pos.x, ground, in.pos.z}, UP, Priority::Hit);
 	if (!g.leaves) return;
 	const float k = DetMath::Mod(in.pos.x * LEAVE_X + in.pos.z * LEAVE_Z, LEAVE_MOD) / LEAVE_MOD;
 	const float size = (g.size + g.sizePlus * k) * g.radius * env.config.core.gate_size_factor;
