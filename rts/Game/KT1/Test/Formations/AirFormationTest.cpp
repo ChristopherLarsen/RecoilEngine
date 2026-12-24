@@ -104,30 +104,35 @@ KT1_CASE("FRM-AIR-STRAT", "BlockBuilderAirT3Bombers (Compact, strat bombers): le
 	}
 }
 
-KT1_CASE("FRM-AIR-LARGE", "GetLargeAirPositions (Line, 9 footprint-1 + 2 footprint-6 fliers): the large pair mirrored off-centre, no slot shared") {
-	// The two large ones do not widen the step: median footprint 1, so 3.1, and footprint 6 is cell ceil(6/3.1) = 2.
-	// The pair takes the first wide row's off-centre points (pos 1, col 3 / its mirror, len 1): across -/+2.55 * 3.1 = 7.905,
-	// behind 0.87 * 3.1; the small nine fill the chevrons clear of them.
-	std::vector<Member> m;
-	for (UnitId id = 1; id <= 9; ++id) m.push_back(Flyer(id));
-	m.push_back(Flyer(10, 4, 6));
-	m.push_back(Flyer(11, 4, 6));
+KT1_CASE("FRM-AIR-LARGE", "MO4: a place for large fliers is as large as its footprint occurs often, the original's quirk (PARITY: lua/formations.lua:1291-1360; 1295 takes the count for the size)") {
+	// Two fliers of footprint 1 and two of 6: step 3.1, so the large ones are 2 cells wide, and both footprints occur twice: places of
+	// size 2. The first is the middle of row 1; the middle of row 2 is 1.74 from it, under 2, so the next is column 3 there, (-2.55, 0.87)
+	std::vector<Member> m{Flyer(1), Flyer(2), Flyer(3, 4, 6), Flyer(4, 4, 6)};
+	const auto at = [](const std::vector<Slot>& s, UnitId id, double across, double behind) {
+		const Slot* x = Find(s, id);
+		return x != nullptr && Near(x->across, static_cast<Num>(across)) && Near(x->behind, static_cast<Num>(behind));
+	};
 	std::vector<Slot> s;
 	KT1_CHECK_EQ(Slots(m, Kind::Line, AirF(), NoRank, s), static_cast<Num>(3.1));
-	KT1_CHECK_EQ(s.size(), size_t(11));
-	const Slot* a = Find(s, 10);
-	const Slot* b = Find(s, 11);
-	KT1_CHECK(a != nullptr && b != nullptr);
-	KT1_CHECK(Near(a->across, -b->across) && Near(a->behind, b->behind));
-	KT1_CHECK(Near(std::fabs(a->across), static_cast<Num>(7.905)));
-	Plan plan;
-	MakePlan(m, {0, 0, 0, 1, 0, 8}, AirF(), NoRank, plan);
-	const Slot* left = Find(plan.slots, 10);
-	const Slot* right = Find(plan.slots, 11);
-	KT1_CHECK(left && right && Near(left->across, -right->across) && Near(std::fabs(left->across), static_cast<Num>(7.905)));
-	for (size_t i = 0; i < s.size(); ++i)
-		for (size_t j = i + 1; j < s.size(); ++j)
-			KT1_CHECK(!(Near(s[i].across, s[j].across) && Near(s[i].behind, s[j].behind)));
+	KT1_CHECK_EQ(s.size(), size_t(4));
+	KT1_CHECK(at(s, 3, 0, 0) && at(s, 4, -7.905, 2.697));
+	KT1_CHECK(at(s, 1, -1.612, 2.697) && at(s, 2, 1.612, 2.697));
+	// five and three: no footprint occurs twice, so nobody has a place of size 2, and the large ones fly in the chevrons as the small do
+	std::vector<Member> none, small;
+	for (UnitId id = 1; id <= 8; ++id) {
+		none.push_back(Flyer(id, 4, id > 5 ? 6 : 1));
+		small.push_back(Flyer(id));
+	}
+	std::vector<Slot> a, b;
+	KT1_CHECK_EQ(Slots(none, Kind::Line, AirF(), NoRank, a), Slots(small, Kind::Line, AirF(), NoRank, b));
+	KT1_CHECK_EQ(a.size(), size_t(8));
+	for (const Slot& x: a) KT1_CHECK(at(b, x.id, x.across, x.behind));
+	// the T3 bombers, laid before, still count: with one of footprint 6 the other large flier has a place, without it none
+	std::vector<Member> with{Flyer(1), Flyer(2), Flyer(3, 4, 6, true), Flyer(4, 4, 6)}, without{Flyer(1), Flyer(2), Flyer(3, 4, 1, true), Flyer(4, 4, 6)};
+	Slots(with, Kind::Compact, AirF(), NoRank, s);
+	KT1_CHECK(at(s, 4, 0, 0));
+	Slots(without, Kind::Compact, AirF(), NoRank, s);
+	KT1_CHECK(Find(s, 4) != nullptr && !at(s, 4, 0, 0));
 }
 
 KT1_CASE("FRM-AIR-STRAT-ASSIGN", "03-032: a mixed compact group preserves the bomber apex after assignment") {
