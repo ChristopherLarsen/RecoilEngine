@@ -200,7 +200,8 @@ static float KT1RouteSqDist(const CCommandQueue& queue, const float3& pos, const
 bool CMobileCAI::KT1PatrolTakes(const CUnit* enemy) const {
 	const float3 at = enemy->GetErrorPos(owner->allyteam, false);
 	const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
-	if (limit > 0.0f && KT1OnPatrol(commandQue) && KT1RouteSqDist(commandQue, at, commandPos1, commandPos2) > Square(limit)) return false;
+	const bool patrols = KT1OnPatrol(commandQue) && (owner->unitDef->canfly || commandQue.front().IsInternalOrder());   // not a ground unit's fight order ahead of one
+	if (limit > 0.0f && patrols && KT1RouteSqDist(commandQue, at, commandPos1, commandPos2) > Square(limit)) return false;
 	return KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id) != 0.0f
 		|| !KT1::Core::Orders::ChaseOver(0.0f, 0.0f, owner->pos.distance2D(at), owner->maxRange);
 }
