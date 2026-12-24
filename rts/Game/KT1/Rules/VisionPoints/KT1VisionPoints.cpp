@@ -118,7 +118,10 @@ public:
 		for (const VP::Left& p : state.deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
 		state.deaths.clear();
 		for (const VP::Left& p : state.shrinks)
-			if (const int32_t id = Add(p.team, p.x, p.z, VP::ShrunkRadius(p.r, 0, GAME_SPEED), 0, false, f); id >= 0) state.AddShrinking(id, f, p.r, GAME_SPEED);
+			if (const int32_t id = Add(p.team, p.x, p.z, VP::ShrunkRadius(p.r, 0, GAME_SPEED), 0, false, f); id >= 0) {
+				state.AddShrinking(id, f, p.r, GAME_SPEED);
+				OtherSenses(id, p.r);
+			}
 		state.shrinks.clear();
 		for (const int32_t id : state.Expire(f)) Drop(id);
 		Shrink(f);
@@ -194,6 +197,13 @@ private:
 			}
 		}
 		for (const VP::Left& p : seen) Add(p.team, p.x, p.z, p.r, p.s, false, f);
+	}
+
+	// PARITY:IN8b (XRB3301_script.lua:40-56, lua/sim/VizMarker.lua OnCreate): the original's marker names no sense, so it gets water sight,
+	// radar and omni too, at the radius the viewer died with; only its sight shrinks, the others go with the marker
+	static void OtherSenses(int32_t id, float r) {
+		if (IntelCoverage* cov = IntelCoverage::Find())
+			for (const IC::Kind kind : {IC::WATER_VISION, IC::RADAR, IC::OMNI}) cov->SetRadius(id, kind, r);
 	}
 
 	// PARITY:IN8b the circle a killed growing viewer leaves gets smaller each tick
