@@ -327,6 +327,9 @@ void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamagePa
 	}};
 	constexpr float BOOST = 1.01f;                                             // DESIGN: our values, the originals +~1%
 	const float scale = params.elmosPerMu / static_cast<float>(std::max<int32_t>(1, params.stepsPerSecond));
+	// The bomb lies on the surface it struck, where a child would strike it too in its first step (L22122): they start just above.
+	constexpr float CLEAR = 1.0f;                                              // DESIGN: elmos
+	const float from[3] = {pos[0], std::max(pos[1], world.GroundHeight(pos[0], pos[2])) + CLEAR, pos[2]};
 	for (int32_t k = 0; k < w->clusterCount; ++k) {
 		const ChildVel& r = RANGES[static_cast<size_t>(k) % RANGES.size()];
 		const float rx = world.Random(), ry = world.Random(), rz = world.Random();
@@ -335,7 +338,7 @@ void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamagePa
 			(r.y.lo + ry * (r.y.hi - r.y.lo)) * BOOST * scale,
 			(r.z.lo + rz * (r.z.hi - r.z.lo)) * BOOST * scale,
 		};
-		world.SpawnChild(w->clusterChildWeapon, pos, vel, attacker, team);   // no SetAim, no Delete: the engine's impact runs on
+		world.SpawnChild(w->clusterChildWeapon, from, vel, attacker, team);   // no SetAim, no Delete: the engine's impact runs on
 	}
 }
 
