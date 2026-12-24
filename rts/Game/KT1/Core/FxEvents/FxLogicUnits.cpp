@@ -306,7 +306,8 @@ void RingMark(const FxEnv& env, const Vec3& pos) {
 
 // fx_blasts: a finished experimental's death: the largest core, its blast and a ring of marks
 void GiantDeath(const FxEnv& env, const UnitGoneIn& in, const DeathTimes& times) {
-	if (times.scripted) return;   // its script is the whole death
+	// PARITY: lua/defaultexplosions.lua:233-326: an experimental without a script of its own dies by layer and size as any unit, with one mark
+	if (times.scripted || env.config.death.one_timeline) return;   // the sets are the whole death
 	const SynUnitDef* d = UnitDef(env, in.now.defId);
 	if (d == nullptr || !d->giant || in.now.beingBuilt) return;
 	const Vec3& p = in.now.pos;

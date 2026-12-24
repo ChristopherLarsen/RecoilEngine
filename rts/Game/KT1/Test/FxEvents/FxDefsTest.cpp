@@ -223,6 +223,15 @@ KT1_CASE("FXDEFS-BLAST", "the size class, family, faction and core of a weapon's
 	bare.name = "spc_death_blast";
 	CHECK(cls(bare) == giant && f.Weapon(bare).blastFamily == BlastFamily::Cannon && f.Weapon(bare).blastCore.effect == NO_EFFECT,
 		"a death has no core");
+	// PARITY: lua/defaultexplosions.lua:233-326: a death is its sets alone
+	f.config.death.one_timeline = true;
+	bool quiet = true;
+	for (const char* name : {"sp_death_unit", "sp_death_structure", "spc_death_blast"}) {
+		bare.name = name;
+		quiet = quiet && cls(bare) == 0;
+	}
+	CHECK(quiet && cls(Gun("shell", "m")) == tank, "with one timeline the weapon a unit dies with draws nothing, a shot still does");
+	f.config.death.one_timeline = false;
 	const SynWeapon beam = f.Weapon(Gun("beam", "m", {{"fx_faction", "gry"}}));
 	CHECK(beam.beamBlast && beam.blastFamily == BlastFamily::Beam && beam.faction == Faction::Grey, "beam, faction");
 	CHECK(f.Weapon(Gun("odd", "m")).blastFamily == BlastFamily::None, "a family the list does not name");
