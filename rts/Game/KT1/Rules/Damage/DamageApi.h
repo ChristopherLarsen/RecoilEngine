@@ -25,6 +25,10 @@ bool LastKill(int32_t unit, Core::Damage::KillRecord& out);
 void MarkNoBlast(int32_t unit);
 bool NoBlastMarked(int32_t unit);
 
+// a kill with no hit, a self-destruct: an aircraft in the air or on a pad starts its fall, as from a killing hit, or is falling already;
+// false: it does not fall, the caller kills it. PARITY: lua/selfdestruct.lua:13-20 calls Unit::Kill, as a killing hit does
+bool KillInAir(int32_t unit);
+
 // falling aircraft (GG.SpcExp)
 int32_t CrashingSince(int32_t unit);   // the step of the killing hit; -1: not crashing
 bool CrashKillOf(int32_t unit, Core::Damage::CrashKill& out);
@@ -69,6 +73,7 @@ struct Answers {
 	virtual float ShipDeathToWreck() const = 0;                      // ship_death_to_wreck_s
 	virtual float FirstHitAmountOf(int32_t weaponDef, float engineDamage) const = 0;
 	virtual bool SplitShotDown(int32_t projectile, const float (&pos)[3]) = 0;
+	virtual bool FallKilled(int32_t unit) = 0;
 	virtual void SplitShotStopped(int32_t projectile, const float (&pos)[3]) = 0;
 };
 void Provide(Answers* answers);

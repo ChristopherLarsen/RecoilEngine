@@ -234,6 +234,7 @@ struct UnitDamage {
 	int32_t attacker = NONE;
 	int32_t attackerTeam = NONE;
 	bool paralyzer = false;
+	bool killed = false;           // a kill with no hit (a self-destruct): its health does not matter
 };
 
 struct UnitDeath {
