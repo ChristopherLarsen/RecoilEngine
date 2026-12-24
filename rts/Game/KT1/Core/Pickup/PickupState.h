@@ -74,6 +74,12 @@ struct Job {
 		for (const Member& m : seq) last = std::max(last, m.batch);
 		return last + 1;
 	}
+	// the number for one more rider of the command being given, whose earlier riders are `joined`. Some of them may be of a part of it
+	// that was not queued
+	int32_t BatchOf(const std::vector<int32_t>& joined) const {
+		for (const Member& m : seq) if (m.Queued() && std::find(joined.begin(), joined.end(), m.unit) != joined.end()) return m.batch;
+		return NextBatch();
+	}
 	// MO10 (PARITY:faf-re unit/tasks/CUnitLoadUnits.cpp:535-558): a queued load command waits, and its transport with it, until each of its
 	// riders has come to it in its own queue (`ready`); only then is it settled who fits. `cargo`: the rider of the transport's front
 	// pickup. That command's riders, in the order given; empty: one is still busy, or `cargo` came by no queued command

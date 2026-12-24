@@ -337,6 +337,8 @@ KT1_CASE("PICKUP-QUEUED-LOAD", "MO10: a queued load waits until each of its ride
 	KT1_CHECK_EQ(job.NextBatch(), 1);
 	for (const int32_t u : {2, 3, 4}) add(u, 1);
 	KT1_CHECK_EQ(job.NextBatch(), 2);
+	KT1_CHECK(job.BatchOf({2, 3}) == 1 && job.BatchOf({}) == 2);
+	KT1_CHECK(job.BatchOf({1}) == 2 && job.BatchOf({1, 4}) == 1);   // 1 came by the part of an array of orders that was not queued
 	add(5, 2);
 	KT1_CHECK(job.Placed() == Riders{1} && job.PendingBefore(9) == Riders{1});   // the others hold no place yet
 	Riders there{2, 4, 5};                             // 2 was idle; 3 still has orders of its own
@@ -359,12 +361,12 @@ KT1_CASE("PICKUP-QUEUED-LOAD", "MO10: a queued load waits until each of its ride
 	KT1_CHECK(dead.ReadyLoad(2, ready) == Riders({2, 4}));
 }
 
-KT1_CASE("PICKUP-ONTO-FRONT", "MO10: a load order at the front of a rider's queue stands until the rider is aboard, and ends when its load has (PARITY: faf-re CUnitCallTransport.cpp:217-219)") {
+KT1_CASE("PICKUP-ONTO-FRONT", "MO10: a load order at the front of a rider's queue stands until the rider is aboard, the engine runs one that is not in a load (PARITY: faf-re CUnitCallTransport.cpp:217-219)") {
 	using Pickup::AtFront;
 	using Pickup::OntoFront;
 	KT1_CHECK(AtFront({true, false, true, true}) == OntoFront::Stand);
 	KT1_CHECK(AtFront({true, false, true, false}) == OntoFront::Leave);
-	KT1_CHECK(AtFront({true, false, false, false}) == OntoFront::End);
+	KT1_CHECK(AtFront({true, false, false, false}) == OntoFront::Engine);    // put there by an insert: the engine boards it
 	KT1_CHECK(AtFront({true, true, false, false}) == OntoFront::Engine);     // aboard: the engine ends it
 	KT1_CHECK(AtFront({false, false, false, false}) == OntoFront::Engine);   // no pickup values, another team's, an aircraft
 }

@@ -191,14 +191,21 @@ std::string PickupApi::Dropped(int32_t unit) {
 // ------------------------------------------------------------------ a load's units
 void Pickup::Forget(int32_t t, int32_t c, bool stop) {   // attached, left, dropped or dead; stop: it was walking on our order
 	const auto it = state.jobs.find(t);
+	CUnit* u = Doors::Unit(c);
+	bool keeps = false;   // it came by a queued order, which is still in its queue
 	if (it != state.jobs.end()) {
 		const PK::Member* m = it->second.Of(c);
-		CUnit* u = Doors::Unit(c);
+		keeps = m != nullptr && m->batch > 0;
 		if (m != nullptr && stop && u != nullptr) EndWalk(*u, *m);
 		std::erase_if(it->second.seq, [&](const PK::Member& x) { return x.unit == c; });
 	}
 	const auto of = state.jobOf.find(c);
 	if (of != state.jobOf.end() && of->second == t) state.jobOf.erase(of);
+	// MO10 (PARITY:faf-re unit/tasks/CUnitCallTransport.cpp:217-219): out of the load its own order ends, and the next one runs. Aboard, the
+	// engine ends it. Left there, the engine's own boarding would run it
+	if (!keeps || u == nullptr || u->GetTransporter() != nullptr) return;
+	for (const auto& [tag, o] : Look(*u))
+		if (CUnit* now = Doors::Unit(c); now != nullptr && LoadsOnto(o, t)) Give(*now, CMD_REMOVE, {static_cast<float>(tag)});
 }
 
 void Pickup::EndIfEmpty(int32_t t) {
@@ -238,8 +245,7 @@ void Pickup::Strand(int32_t t, int32_t c) {   // D2
 	m->moving = false;
 }
 
-// It walks on our order, or its last bit under the transport on a goal without one. A load order in its queue ends by itself, and the
-// orders after that run (OntoAtFront)
+// It walks on our order, or its last bit under the transport on a goal without one. Its load order goes in Forget
 void Pickup::EndWalk(CUnit& c, const PK::Member& m) {
 	const CCommandQueue& q = Doors::Queue(c);
 	if (OurMoveFront(c, m) && q.size() > 1) Give(c, CMD_REMOVE, {static_cast<float>(q.front().GetTag())});
@@ -302,11 +308,10 @@ bool Pickup::Queue(CUnit& t, const CUnit& rider) {
 	PK::Job& job = state.jobs[t.id];
 	if (job.Of(rider.id) != nullptr) return false;   // it has its place in this load, or waits for one
 	std::vector<int32_t>& joined = Joined(t.id);
-	const PK::Member* other = joined.empty() ? nullptr : job.Of(joined.front());
 	PK::Member m;
 	m.unit = rider.id;
 	m.waits = true;
-	m.batch = other != nullptr ? other->batch : job.NextBatch();
+	m.batch = job.BatchOf(joined);
 	joined.push_back(rider.id);
 	job.seq.push_back(m);
 	Give(t, CMD_PICKUP, {static_cast<float>(rider.id)}, SHIFT_KEY);
@@ -344,12 +349,15 @@ bool Pickup::StartQueued(int32_t id, int32_t cargo) {
 void Pickup::Attach(const CUnit& t, const PK::Kind& kind, PK::Job& job) const {
 	const Carry* carry = Carry::Find();
 	std::vector<int> sizes;
-	for (const PK::Member& m : job.seq) {
+	std::vector<PK::Member*> placed;   // a load that waits for its turn has no attach points yet
+	for (PK::Member& m : job.seq) {
+		if (m.Queued()) continue;
+		placed.push_back(&m);
 		const CUnit* c = Doors::Unit(m.unit);
 		sizes.push_back(carry != nullptr && c != nullptr ? carry->SizeClass(c->unitDef->id) : 0);
 	}
 	const std::vector<float3> at = UnitScripts::AttachPlaces(t, sizes);
-	for (size_t i = 0; i < at.size(); ++i) PK::SetAttach(job.seq[i], at[i].x, at[i].z, kind);
+	for (size_t i = 0; i < at.size(); ++i) PK::SetAttach(*placed[i], at[i].x, at[i].z, kind);
 }
 
 void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, each walker sent to its place there

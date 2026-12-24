@@ -20,12 +20,11 @@ constexpr bool TouchesFerry(const LoadOntoFacts& f) { return f.target && f.sameT
 constexpr bool TakenAsPickup(const LoadOntoFacts& f) { return TouchesFerry(f) && f.pickupKind; }
 
 // MO10: what a load-onto order at the front of the rider's queue does. The pickup rule moves the rider, so the order only stands there
-// until the rider is aboard, with the orders after it; one whose load has ended ends too (PARITY:faf-re unit/tasks/CUnitCallTransport.cpp:217-219)
+// until the rider is aboard, with the orders after it (PARITY:faf-re unit/tasks/CUnitCallTransport.cpp:217-219)
 enum class OntoFront {
-	Engine,   // not the rule's: the engine's own order runs (also for a rider that is aboard: it ends there)
+	Engine,   // not the rule's, an order put into the queue some other way too: the engine's own runs (it ends for a rider that is aboard)
 	Stand,    // it waits where it is: for the other riders of its command, or for the transport to come
 	Leave,    // it walks to its place or is lifted: nothing to do
-	End,
 };
 struct OntoFrontFacts {
 	bool pickup = false;    // TakenAsPickup
@@ -34,8 +33,7 @@ struct OntoFrontFacts {
 	bool stands = false;    // waits for its command's turn, or stays for the transport to fetch it
 };
 constexpr OntoFront AtFront(const OntoFrontFacts& f) {
-	if (!f.pickup || f.aboard) return OntoFront::Engine;
-	if (!f.listed) return OntoFront::End;
+	if (!f.pickup || f.aboard || !f.listed) return OntoFront::Engine;
 	return f.stands ? OntoFront::Stand : OntoFront::Leave;
 }
 

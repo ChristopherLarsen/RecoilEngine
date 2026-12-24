@@ -633,7 +633,6 @@ void CMobileCAI::ExecuteLoadOnto(Command& c) {
 	switch (KT1::PickupApi::OntoAtFront(owner->id, transport->id)) {
 		case KT1::Core::Pickup::OntoFront::Stand: { if (owner->GetTransporter() == nullptr) StopMove(); return; }
 		case KT1::Core::Pickup::OntoFront::Leave: { return; }
-		case KT1::Core::Pickup::OntoFront::End:   { StopMoveAndFinishCommand(); return; }
 		case KT1::Core::Pickup::OntoFront::Engine: break;
 	}
 
