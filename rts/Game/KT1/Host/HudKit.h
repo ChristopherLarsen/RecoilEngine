@@ -70,6 +70,7 @@ std::optional<Rect> PanelRect(const std::string& id);                  // hud.Re
 struct Size { float width, height; };
 Size ViewSize();                                                       // Spring.GetViewGeometry
 bool OverHud();                                                        // RmlUi.IsMouseInteracting
+bool HudAtPointer();                                                   // the same, read at the pointer: true while a button is held
 Rml::Element* Hover();                                                 // hud.ctx.hover_element
 float DpRatio();                                                       // hud.ctx.dp_ratio, 1 without a context
 float Now();                                                           // seconds of wall time (Spring.GetTimer)

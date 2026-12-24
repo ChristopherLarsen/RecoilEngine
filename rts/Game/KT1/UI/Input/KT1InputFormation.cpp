@@ -173,7 +173,7 @@ protected:
 		if (!m.right) return Release(m.x, m.y);                       // the left click below took the mouse: its release ended our hold on it
 		// PARITY:faf-re UiRuntimeTypes.cpp:21445-21446, 21344-21353, 21763-21770: over the HUD the formation is dropped until the next
 		// press; letting go still gives the plain order
-		if (!drag->armed && !drag->left && (OnMap(m.x, m.y) || HudKit::OverHud())) {
+		if (!drag->armed && !drag->left && (OnMap(m.x, m.y) || HudKit::HudAtPointer())) {
 			drag->left = true;
 			ClearPreview();
 		}
