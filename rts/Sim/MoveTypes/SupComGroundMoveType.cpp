@@ -1518,6 +1518,21 @@ bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b, float roo
 	return true;
 }
 
+// the original's look along a line (CellsClear), with the squares of this unit's class
+bool CSupComGroundMoveType::CellsOpen(const float3& a, const float3& b) const
+{
+	using KT1::Core::Move::FootCell;
+	const auto [stepX, stepZ] = TerrainBox(owner->moveDef, footprintX, footprintZ);
+	const float sx = std::max(1.0f, std::round(stepX / SQUARE_SIZE));
+	const float sz = std::max(1.0f, std::round(stepZ / SQUARE_SIZE));
+	const auto cellX = [&](float x) { return FootCell(x / SQUARE_SIZE, sx, FOOTPRINT_SIDE_EPS / SQUARE_SIZE); };
+	const auto cellZ = [&](float z) { return FootCell(z / SQUARE_SIZE, sz, FOOTPRINT_SIDE_EPS / SQUARE_SIZE); };
+
+	return KT1::Core::Move::CellsClear(cellX(a.x), cellZ(a.z), cellX(b.x), cellZ(b.z), [&](int x, int z) {
+		return FootprintFitsAt(float3((x + sx * 0.5f) * SQUARE_SIZE, a.y, (z + sz * 0.5f) * SQUARE_SIZE));
+	});
+}
+
 // PTH-002 v6 R4/R5 (case E; design docs/engine/pth002e-traffic-design.md in the game repo). Every distance is in the
 // unit's own footprints, DESIGN (PTH-002 leaves avoidance free). Only movers with a move under way count, of any army (MO3), so an
 // idle, arrived or blocked-at-rest unit never changes a mover's steering (PTH-006-E, PTH-002-C/G/I).
@@ -1773,8 +1788,7 @@ float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& 
 	}
 
 	const auto reach = [&](const float3& p) {
-		const bool alongGrid = int(opos.x / SQUARE_SIZE) == int(p.x / SQUARE_SIZE) || int(opos.z / SQUARE_SIZE) == int(p.z / SQUARE_SIZE);
-		return !LineHeld(opos, p) && LineOpen(opos, p, KT1::Core::Move::LineRoom(p.x - opos.x, p.z - opos.z, alongGrid) * SQUARE_SIZE);
+		return !LineHeld(opos, p) && LineOpen(opos, p, 0.0f) && CellsOpen(opos, p);
 	};
 
 	// the engine's waypoints beside and behind the unit on its way to the target are passed: the engine moves on, one a frame

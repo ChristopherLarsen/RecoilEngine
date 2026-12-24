@@ -43,14 +43,49 @@ KT1_CASE("PATHAHEAD-BEHIND", "a point beside or behind the unit is left once the
 	KT1_CHECK_EQ(LeaveBehind(-1, 10, [](int) { return 0.0f; }, [](int) { return true; }), -1);
 }
 
-KT1_CASE("PATHAHEAD-AGAIN", "chosen again at half the way; the stretch looked at; the room beside a slanted line") {
+KT1_CASE("PATHAHEAD-AGAIN", "chosen again at half the way; the stretch looked at") {
 	KT1_CHECK(!ChooseAgain(51.0f, 100.0f));
 	KT1_CHECK(ChooseAgain(50.0f, 100.0f));
 	KT1_CHECK(AheadProbe(1.0f, 3.0f) == 12.0f);
 	KT1_CHECK(AheadProbe(5.0f, 1.5f) == 20.0f);
-	KT1_CHECK(LineRoom(0.0f, 9.0f, true) == 0.0f);
-	KT1_CHECK(std::fabs(LineRoom(5.0f, 5.0f, false) - 0.4f * std::sqrt(2.0f)) < 1e-5f);
-	KT1_CHECK(std::fabs(LineRoom(-3.0f, 4.0f, false) - 0.56f) < 1e-5f);
+}
+
+KT1_CASE("PATHAHEAD-CELLS", "a line past a wall: squares that touch the wall are open, both squares a slanted step squeezes between are asked, a wall in the way shuts it") {
+	// a wall from column 10 on, down to row 20; the footprint 2 squares
+	const auto fits = [](int x, int z) { return x + 1 < 10 || z >= 20; };
+	KT1_CHECK(CellsClear(0, 0, 8, 19, fits));        // to the last place beside the wall, slanted
+	KT1_CHECK(CellsClear(8, 0, 8, 20, fits));        // along it
+	KT1_CHECK(CellsClear(8, 20, 15, 20, fits));
+	KT1_CHECK(!CellsClear(0, 0, 9, 19, fits));
+	KT1_CHECK(!CellsClear(0, 0, 15, 20, fits));
+
+	// a step across a corner: shut when either square beside it is, both ways and on both diagonals
+	for (int side = 0; side < 2; side++) {
+		const auto a = [side](int x, int z) { return !(x == 5 + side && z == 6 - side); };
+		KT1_CHECK(!CellsClear(5, 5, 6, 6, a));
+		KT1_CHECK(!CellsClear(6, 6, 5, 5, a));
+		const auto b = [side](int x, int z) { return !(x == 5 + side && z == 5 + side); };
+		KT1_CHECK(!CellsClear(5, 6, 6, 5, b));
+		KT1_CHECK(!CellsClear(6, 5, 5, 6, b));
+	}
+
+	// each square once, in steps of one, from the first to the last, whichever way it runs
+	for (int ex = -7; ex <= 7; ex++) {
+		for (int ez = -7; ez <= 7; ez++) {
+			int n = 0, lx = 0, lz = 0;
+			KT1_CHECK(CellsAlong(0.1f, 0.9f, ex + 0.1f, ez + 0.9f, [&](int x, int z) {
+				const bool next = (n == 0)? (x == 0 && z == 0): (std::abs(x - lx) + std::abs(z - lz) == 1);
+				n++; lx = x; lz = z;
+				return next;
+			}));
+			KT1_CHECK(lx == ex && lz == ez && n == 1 + std::abs(ex) + std::abs(ez));
+		}
+	}
+
+	KT1_CHECK_EQ(FootCell(166.0f, 4.0f, 0.01f), 164);
+	KT1_CHECK_EQ(FootCell(165.995f, 4.0f, 0.01f), 164);   // short of the edge by rounding only
+	KT1_CHECK_EQ(FootCell(165.5f, 4.0f, 0.01f), 163);
+	KT1_CHECK_EQ(FootCell(166.9f, 4.0f, 0.01f), 164);
 }
 
 KT1_CASE("PATHAHEAD-DRIVEN", "the way looked along is the line driven, then the path from its end on: who stands beside the line is not on it, who stands on it is") {

@@ -316,6 +316,8 @@ private:
 	bool SteersAhead() const;
 	/// open ground all along, with room elmos on each side of the footprint
 	bool LineOpen(const float3& a, const float3& b, float room) const;
+	/// the squares along the line hold the unit, as the original walks them
+	bool CellsOpen(const float3& a, const float3& b) const;
 	/// whether the line to p runs into a standing unit near by, once the path was planned round one
 	bool LineHeld(const float3& opos, const float3& p) const;
 	bool StraightAtGoal(const float3& opos) const;
