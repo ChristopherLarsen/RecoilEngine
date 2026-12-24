@@ -31,6 +31,7 @@
 #include "aGui/Gui.h"
 
 #include "Rendering/Fonts/glFont.h"
+#include "Rendering/Textures/Bitmap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -38,6 +39,7 @@
 #include "System/Exceptions.h"
 #include "System/SafeUtil.h"
 #include "System/SpringExitCode.h"
+#include "System/Platform/WindowManagerHelper.h"
 #include "System/TimeProfiler.h"
 #include "System/TdfParser.h"
 #include "System/Input/KeyInput.h"
@@ -292,6 +294,11 @@ void CPreGame::AddModArchivesToVFS(const CGameSetup* setup)
 	vfsHandler->AddArchiveWithDeps(setup->modName, false);
 
 	modFileName = archiveScanner->ArchiveFromName(setup->modName);
+
+	// KT1 hook: AppIcon: the game's own window icon (taskbar, Dock) in place of the engine's, when the game has one
+	CBitmap icon;
+	if (icon.Load("LuaUI/frontend/theme/img/app_icon.png"))
+		WindowManagerHelper::SetIcon(&icon, true);
 }
 
 void CPreGame::StartServer(const std::string& setupscript)
