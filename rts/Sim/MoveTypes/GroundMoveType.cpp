@@ -3338,10 +3338,15 @@ void CGroundMoveType::HandleUnitCollisions(
 			pushCollider = pushCollider && allowed(collider, collidee);
 			pushCollidee = pushCollidee && allowed(collidee, collider);
 		}
-		// MOV-PAR M-12 (parity plan 3): ships never push ships: the collision is met as an obstacle, with a repath (mod option
-		// SupComShipsHold, default 1)
+		// MOV-PAR M-12 (parity plan 3): ships never push ships. Two under way are left to their steering: met as an obstacle, the
+		// one would be shoved off the other (MO3a, KT1::Core::Move::ShipsPass). A standing one is met as an obstacle, with a repath
+		// (mod option SupComShipsHold, default 1)
 		static const SupComSimSwitch::Switch shipsHold{"SupComShipsHold", true};
-		if (shipsHold && colliderMD->speedModClass == MoveDef::Ship && collidee->moveDef != nullptr && collidee->moveDef->speedModClass == MoveDef::Ship) {
+		const bool ship = (colliderMD->speedModClass == MoveDef::Ship);
+		const bool otherShip = (collideeMobile && collideeMD->speedModClass == MoveDef::Ship);
+		if (shipsHold && ship && otherShip) {
+			if (KT1::Core::Move::ShipsPass(ship, otherShip, collidee->IsMoving() || collidee->moveType->progressState == AMoveType::Active))
+				continue;
 			pushCollider = false;
 			pushCollidee = false;
 		}

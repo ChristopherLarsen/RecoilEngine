@@ -40,6 +40,13 @@ inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idle
 // MO3a: held by its script or by its task: no push moves it, whatever else holds
 inline bool StandsFast(bool motionLock, bool taskHold) { return motionLock || taskHold; }
 
+// PARITY: a ship gives and takes no push from a ship (Sim::DoCollisionsFor, sim/Sim.cpp:26673: a naval owner's pass ends at once);
+// only steering keeps two of them apart. So contact of two ships under way moves neither (parity row MO3a). One that stands stays an
+// obstacle to a ship under way, as every idle unit is (SupComGoRound).
+inline constexpr bool ShipsPass(bool ship, bool otherShip, bool otherUnderWay) {
+	return ship && otherShip && otherUnderWay;
+}
+
 // PTH-002-J (L21586, seed 3): does a standing unit ahead count as an obstacle, so that a step loses its part into it? Outside the
 // crowd at the goal always. Inside it a unit still driving goes on between the others (fixes 9 to 11: stopping it there broke
 // PTH-004-A and MOV-018-F), but one whose order has ended and that only rolls out stops at the contact: it has nowhere to get to,

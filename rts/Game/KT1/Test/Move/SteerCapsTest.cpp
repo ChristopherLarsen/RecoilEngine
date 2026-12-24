@@ -154,6 +154,14 @@ KT1_CASE("MOVE-STANDS-FAST", "MO3a: a unit its script or its task holds takes no
 	KT1_CHECK(!StandsFast(false, false));    // an engineer that builds, a tank that shoots
 }
 
+KT1_CASE("MOVE-SHIPS-PASS", "MO3a (Sim.cpp:26673): contact of two ships under way moves neither; a standing ship and any other pair keep their rule") {
+	KT1_CHECK(ShipsPass(true, true, true));
+	KT1_CHECK(!ShipsPass(true, true, false));    // the other one stands: an obstacle
+	KT1_CHECK(!ShipsPass(true, false, true));    // a hover unit
+	KT1_CHECK(!ShipsPass(false, true, true));
+	KT1_CHECK(!ShipsPass(false, false, true));   // two tanks push each other
+}
+
 KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units are pushed apart; an idle unit still holds against a mover") {
 	// before the fix an idle unit always held: both idle and overlapping, neither took a push (0.605 elmos apart for 10 s in KT1)
 	KT1_CHECK(!HoldsInPair(true, true, true, true));
