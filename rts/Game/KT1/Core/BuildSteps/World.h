@@ -266,7 +266,8 @@ public:
 	virtual void SetBuild(UnitId unit, float health, float progress) = 0;    // health first; 1 finishes the unit
 	virtual void SetMaxHealth(UnitId unit, float health) = 0;
 	virtual void SetCapture(UnitId unit, float progress) = 0;
-	virtual void Destroy(UnitId unit) = 0;                                   // reclaimed: no death sequence
+	virtual void Destroy(UnitId unit) = 0;                                   // taken away: no death sequence
+	virtual void DestroyReclaimed(UnitId unit) { Destroy(unit); }            // the same, and others are told it was reclaimed
 	virtual UnitId Create(int32_t def, const Place& place, int32_t facing, int32_t team) = 0;   // NONE: refused
 	virtual bool MayCreate(int32_t /*def*/, int32_t /*team*/) { return true; }   // 02-074: the unit cap, asked before a capture destroys its target
 	virtual void DestroyFeature(int32_t feature) = 0;

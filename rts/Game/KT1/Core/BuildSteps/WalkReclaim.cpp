@@ -235,7 +235,7 @@ void Walk::UnitDestroy(int32_t now, World& world) {
 	const UnitId target = waiting;
 	const UnitId builder = waitingBuilder;
 	const bool finished = waitingFinished;
-	world.Destroy(target);
+	world.DestroyReclaimed(target);
 	Push({EventKind::UnitReclaimed, target, builder, NONE, finished, now});
 	++cursor;
 	stage = Stage::UnitReclaim;
