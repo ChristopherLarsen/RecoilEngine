@@ -48,6 +48,7 @@ inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
 	{"drone_assist", "Toggle automatic assistance. Ctrl-click to select the drones."},
 	{"drone_rebuild", "Replace a lost drone."},
 	{"factory_rally", "Set where finished units gather. Hold Shift to add a point."},
+	{"factory_patrol", "Set where finished units patrol. Hold Shift to add a point."},
 	{"cmd_shot_auto", "Switch automatic special shots on or off."},
 	{"cmd_teleport", "Choose a destination for teleportation."},
 	{"dock", "Send the aircraft to a staging pad."},

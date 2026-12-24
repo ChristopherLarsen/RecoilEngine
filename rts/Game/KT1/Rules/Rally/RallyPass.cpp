@@ -102,6 +102,9 @@ void Rally::Created(CUnit& u, bool guardOnly) {
 		SCommandDescription d = Buttons::Make(Core::Orders::CUSTOM_FACTORY_RALLY, CMDTYPE_ICON_UNIT_OR_MAP, "Rally point", "factory_rally");
 		d.mouseicon = "Move";
 		Buttons::Add(u, std::move(d));
+		SCommandDescription patrol = Buttons::Make(Core::Orders::CUSTOM_FACTORY_PATROL, CMDTYPE_ICON_MAP, "Rally patrol", "factory_patrol");
+		patrol.mouseicon = "Patrol";
+		Buttons::Add(u, std::move(patrol));
 	}
 	if (!Factory(u)) return;
 	if (!guardOnly) {
@@ -126,10 +129,11 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 		const Command c = PlacedAsk::ReadCommand(L, first);
 		CUnit* u = Doors::Unit(unit);
 		const RallyKind kind = KindOf(c.GetID());
-		if (name == RALLY && c.GetID() == Core::Orders::CUSTOM_FACTORY_RALLY) {
+		const bool patrol = c.GetID() == Core::Orders::CUSTOM_FACTORY_PATROL;
+		if (name == RALLY && (patrol || c.GetID() == Core::Orders::CUSTOM_FACTORY_RALLY)) {
 			std::vector<float> at;
 			for (unsigned i = 0; i < c.GetNumParams(); ++i) at.push_back(c.GetParam(i));
-			lua_pushboolean(L, u != nullptr && Mobile(*u) && AllowMobile(*u, at, (c.GetOpts() & SHIFT_KEY) != 0));
+			lua_pushboolean(L, u != nullptr && Mobile(*u) && AllowMobile(*u, patrol, at, (c.GetOpts() & SHIFT_KEY) != 0));
 			return 1;
 		}
 		// A new player destination supersedes the air/ship exit watch, even when
@@ -197,7 +201,7 @@ bool Rally::PlayerMessage(const std::string& msg, int player) {
 	constexpr int FIELDS = 6;   // DESIGN: the message's numbers
 	if (std::sscanf(body.c_str(), "%9d:%9d:%f:%f:%f:%1d%n", &fac, &cmd, &x, &y, &z, &add, &used) != FIELDS || used != static_cast<int>(body.size())) return true;
 	const CUnit* u = ControlledUnit(fac, player);
-	if (u != nullptr && HasRally(*u) && cmd != CMD_GUARD && KindOf(cmd) != RallyKind::Other) Set(fac, cmd, {x, y, z}, add == 1);
+	if (u != nullptr && HasRally(*u) && cmd != CMD_GUARD && Core::Rally::RallyTakes(Mobile(*u), KindOf(cmd))) Set(fac, cmd, {x, y, z}, add == 1);
 	return true;
 }
 

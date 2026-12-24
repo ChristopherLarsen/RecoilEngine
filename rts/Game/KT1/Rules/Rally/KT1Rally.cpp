@@ -183,10 +183,11 @@ bool Rally::Allow(int32_t id, int32_t cmd, const std::vector<float>& p, bool shi
 
 // PARITY: lua/ui/game/orders.lua:713-717, 1416-1431: the original selects the attached factory with a button and orders it as any factory: a
 // click on the ground, or on a unit to guard. Ours is one unit with it, so the order is one of its own; the vehicle's queue stays as it is
-bool Rally::AllowMobile(const CUnit& u, const std::vector<float>& p, bool shift) {
+bool Rally::AllowMobile(const CUnit& u, bool patrol, const std::vector<float>& p, bool shift) {
 	const CUnit* target = p.size() == 1 ? Doors::Living(static_cast<int32_t>(p[0])) : nullptr;
-	if (p.size() >= POINT) Set(u.id, CMD_MOVE, p, shift);
-	else if (target != nullptr && target != &u && !Factory(*target) && teamHandler.AlliedTeams(u.team, target->team)) Set(u.id, CMD_GUARD, p, shift);
+	const RA::Kind kind = RA::MobileRally(patrol, static_cast<int32_t>(p.size()));
+	if (kind == RA::Kind::Move || kind == RA::Kind::Patrol) Set(u.id, kind == RA::Kind::Patrol ? CMD_PATROL : CMD_MOVE, p, shift);
+	else if (kind == RA::Kind::Guard && target != nullptr && target != &u && !Factory(*target) && teamHandler.AlliedTeams(u.team, target->team)) Set(u.id, CMD_GUARD, p, shift);
 	return false;
 }
 
