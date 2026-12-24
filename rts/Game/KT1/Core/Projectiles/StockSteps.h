@@ -37,10 +37,12 @@ constexpr int32_t LifeSteps(float seconds, int32_t stepsPerSecond) {
 	return stepsPerSecond != PerStep::SET_AT && seconds > 0 ? std::max<int32_t>(1, steps) : steps;
 }
 
-// a bomb leaves while its fall ends behind the target by no more than 1/15 s of flight: never less than one step, or it could slip
-// through between two looks. along: how far the target lies ahead of where the bomb would land; step: the carrier's way a step
+// a bomb leaves while its fall ends behind the target by no more than 1/15 s of flight, or a step and a half where that is longer: one
+// step alone lets a target that drives towards the carrier slip through between two looks. It leaves at the first look behind the
+// target, so the room at the back costs no aim. along: how far the target lies ahead of where the bomb would land; step: the
+// carrier's way a step
 constexpr bool InBombWindow(float along, float step, int32_t stepsPerSecond) {
-	return along <= 0.0f && along >= -static_cast<float>(Rate::Of30(2, stepsPerSecond)) * step;
+	return along <= 0.0f && along >= -std::max(Life(2.0f, stepsPerSecond), 1.5f) * step;
 }
 
 // a missile's arc is looked at in 8 parts; under 1/30 s a part the straight line does. partSteps: the length of a part in steps

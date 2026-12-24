@@ -110,21 +110,22 @@ KT1_RATE_CASE("PRJ-STOCK-DAMAGE", "a shot that burns on through its target and a
 	KT1_CHECK(Near(fire, 270, 0.1f));   // 9 hits in 10 s
 }
 
-KT1_RATE_CASE("PRJ-STOCK-BOMB", "a bomb leaves within 1/15 s, or one step, behind the target, and is never missed between two looks") {
+KT1_RATE_CASE("PRJ-STOCK-BOMB", "a bomb leaves at the first look behind the target, and is never missed between two, a target that comes closer included") {
 	const int32_t sps = testCase.StepsPerSecond();
 	for (const float speed : {40.0f, 144.0f, 210.0f}) {   // elmos a second
 		const float step = speed / sps;
-		for (int32_t phase = 0; phase < 16; ++phase) {
-			int32_t looks = 0;
-			float first = 1;
-			for (float along = 100 + step * phase / 16; along > -100; along -= step) {
-				if (!StockSteps::InBombWindow(along, step, sps)) continue;
-				if (looks++ == 0) first = along;
+		for (const float closing : {0.8f, 1.0f, 1.3f, 1.45f})   // of the carrier's way a step
+			for (int32_t phase = 0; phase < 16; ++phase) {
+				int32_t looks = 0;
+				float first = 1;
+				for (float along = 100 + step * phase / 16; along > -100; along -= step * closing) {
+					if (!StockSteps::InBombWindow(along, step, sps)) continue;
+					if (looks++ == 0) first = along;
+				}
+				KT1_CHECK(looks >= 1);
+				KT1_CHECK(first <= 0 && first >= -step * closing - 1e-3f);
 			}
-			KT1_CHECK(looks >= 1);
-			KT1_CHECK(first <= 0 && first >= -step - 1e-3f);
-		}
-		KT1_CHECK(!StockSteps::InBombWindow(-speed * 0.12f, step, sps));   // it was two steps, 0.2 s, at 10
+		KT1_CHECK(!StockSteps::InBombWindow(-speed * 0.16f, step, sps));   // it was two steps, 0.2 s, at 10
 	}
 	// the help sideways: 1 elmo in 1/30 s at most, so over the fall as far as the cross limit allows
 	const float fall = 1.5f * sps;
