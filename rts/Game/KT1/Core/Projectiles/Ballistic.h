@@ -27,6 +27,15 @@ inline bool ArcReaches(float v, float g, float dist, float dy) {
 	return vsq * vsq + 2 * vsq * g * dy - g * g * dist * dist >= 0;
 }
 
+// a shell's path as the line of fire test scans it: its height over the muzzle at `dist` along the ground is
+// linear * dist + quadratic * dist^2. The steps lie on this parabola, as a shell moves by the mean of its old and new velocity
+// (MeanMove.h). flat, up: the launch speed's parts; g: the gravity (negative: down); elmos and steps
+struct ShellPath {
+	float linear = 0, quadratic = 0;
+	float Height(float dist) const { return (linear + quadratic * dist) * dist; }
+};
+inline ShellPath PathOf(float flat, float up, float g) { return {up / flat, 0.5f * g / (flat * flat)}; }
+
 } // namespace KT1::Core::Projectiles
 
 #endif

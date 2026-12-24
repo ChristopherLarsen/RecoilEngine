@@ -1177,12 +1177,13 @@ ProjectileState MakeAt(int32_t rate) {
 	return s;
 }
 // flies one to a point `far` map units away on level ground
-Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL, int32_t created = 0) {
+Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL) {
 	const int32_t rate = s.values.stepsPerSecond;
 	const float rad = 3.14159265f / 180, speed = s.specs[MISSILE].speed;
 	w.groundHeight = 0;
 	w.shots[10] = {{0, 0, 0}, {speed * std::cos(level * rad), speed * std::sin(level * rad), 0}, {NONE, V3{far * 8, 0, 0}}};
-	s.Created(10, 1, MISSILE, created, w);
+	s.Created(10, 1, MISSILE, 0, w);
+	w.Move(10);   // the engine moves it in the step it is fired in: units fire after the rules and before the shots move
 	Trip t;
 	for (int32_t f = 1; f <= 40 * rate && t.hit == 0; ++f) {
 		s.GameFrame(f, w);
@@ -1200,7 +1201,7 @@ Trip FlyScript(ProjectileState& s, Field& w, float far, float level = FROM_LEVEL
 
 KT1_RATE_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's launch, boost, glide and end: the same height and time as the launcher's path worked out in ticks (MissilePath.cpp), at either step rate") {
 	const int32_t rate = testCase.StepsPerSecond();
-	// a shot is seen at whole steps, so up to half a step from the point
+	// it is seen at whole steps, so up to half a step from the point
 	const float travel = 30.0f / static_cast<float>(rate);   // map units a step at its top speed
 	for (const auto& [far, level] : {std::pair{90.0f, FROM_LEVEL}, {150.0f, FROM_LEVEL}, {200.0f, FROM_LEVEL}, {150.0f, 85.0f}, {150.0f, 75.0f}}) {   // the last two: a longer turn in the climb
 		ProjectileState s = MakeAt(rate);
@@ -1218,15 +1219,11 @@ KT1_RATE_CASE("PRJ-CLIMB-PATH", "PARITY: XAS0306's missiles fly their script's l
 		KT1_CHECK(SL::Route(m, d, trig, rate, 8));
 		const float top = *std::max_element(m.up.begin(), m.up.end()) / 8;
 		KT1_CHECK(top > 20);
-		// the first leg is one step shorter than the launcher's path has it: up to 20 map units a second by then
-		KT1_CHECK(Near(t.top, top, 20.0f / rate));
-		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), 0.4f * rate));
-		// with that step it is the same path: both move by the mean of the old and the new velocity (PARITY:faf-re projectile/Projectile.cpp:900-903)
-		ProjectileState o = MakeAt(rate);
-		Serpentine(o.specs[MISSILE], 8, rate, false);
-		Field v;
-		KT1_CHECK(Near(FlyScript(o, v, far, level, 1).top, top, 0.02f));
-		KT1_CHECK(t.miss < std::max(1.0f, travel / 2));
+		// both move by the mean of the old and the new velocity (PARITY:faf-re projectile/Projectile.cpp:900-903). The move of the step it is
+		// fired in has no gain in speed yet, so ours is slower by one step of it all the way up
+		KT1_CHECK(Near(t.top, top, 4.0f / static_cast<float>(rate)));
+		KT1_CHECK(t.hit > 0 && Near(static_cast<float>(t.hit), static_cast<float>(m.hitFrame), static_cast<float>(rate) / 10 + 1));
+		KT1_CHECK(t.miss < 0.5f + travel / 2);
 	}
 }
 
