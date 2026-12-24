@@ -40,6 +40,7 @@ public:
 	bool Blip(int32_t ally, Core::Orders::UnitId enemy) override;
 	int32_t TargetLane(Core::Orders::UnitId unit, Core::Orders::UnitId enemy) override;
 	Core::Orders::UnitId Building(Core::Orders::UnitId builder) override;
+	bool Reclaiming(Core::Orders::UnitId builder, int32_t target, bool feature) override;
 	void Queue(Core::Orders::UnitId unit, int32_t max, std::vector<Core::Orders::OrderView>& out) override;
 	bool Feature(int32_t feature, float& x, float& z, float& radius) override;
 	float GroundHeight(float x, float z) override;
