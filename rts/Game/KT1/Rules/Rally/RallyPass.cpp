@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <tuple>
 
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Common/Buttons.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
@@ -97,6 +98,14 @@ void Rally::RunPass(const std::string& name, int frame) {
 
 // the buttons the engine does not offer to a unit that cannot move
 void Rally::Created(CUnit& u, bool guardOnly) {
+	if (!guardOnly && !Factory(u) && Mobile(u) && Buttons::Find(u, Core::Orders::CUSTOM_FACTORY_RALLY) < 0) {
+		SCommandDescription d = Buttons::Make(Core::Orders::CUSTOM_FACTORY_RALLY, CMDTYPE_ICON_UNIT_OR_MAP, "Rally point", "factory_rally");
+		d.mouseicon = "Move";
+		Buttons::Add(u, std::move(d));
+		SCommandDescription patrol = Buttons::Make(Core::Orders::CUSTOM_FACTORY_PATROL, CMDTYPE_ICON_MAP, "Rally patrol", "factory_patrol");
+		patrol.mouseicon = "Patrol";
+		Buttons::Add(u, std::move(patrol));
+	}
 	if (!Factory(u)) return;
 	if (!guardOnly) {
 		if (CFactory* f = dynamic_cast<CFactory*>(&u)) f->boPerform = false;   // PTH-002 v6 R3
@@ -120,6 +129,13 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 		const Command c = PlacedAsk::ReadCommand(L, first);
 		CUnit* u = Doors::Unit(unit);
 		const RallyKind kind = KindOf(c.GetID());
+		const bool patrol = c.GetID() == Core::Orders::CUSTOM_FACTORY_PATROL;
+		if (name == RALLY && (patrol || c.GetID() == Core::Orders::CUSTOM_FACTORY_RALLY)) {
+			std::vector<float> at;
+			for (unsigned i = 0; i < c.GetNumParams(); ++i) at.push_back(c.GetParam(i));
+			lua_pushboolean(L, u != nullptr && Mobile(*u) && AllowMobile(*u, patrol, at, (c.GetOpts() & SHIFT_KEY) != 0));
+			return 1;
+		}
 		// A new player destination supersedes the air/ship exit watch, even when
 		// the replacement is the same command id as the original rally.
 		const bool fromLua = lua_toboolean(L, first + FROM_LUA) != 0;
@@ -167,7 +183,7 @@ bool Rally::PlayerMessage(const std::string& msg, int player) {
 			? std::sscanf(body.c_str(), "%9d:%9d:%f:%f:%f%n", &fac, &at, &x, &y, &z, &used) == 5 && used == static_cast<int>(body.size())   // DESIGN: the message's numbers
 			: std::sscanf(body.c_str(), "%9d:%9d%n", &fac, &at, &used) == 2 && used == static_cast<int>(body.size());
 		const CUnit* u = ok ? ControlledUnit(fac, player) : nullptr;
-		if (u == nullptr || !Factory(*u)) return true;
+		if (u == nullptr || !HasRally(*u)) return true;
 		if (move) MovePoint(fac, at - 1, x, y, z);
 		else RemovePoint(fac, at - 1);
 		return true;
@@ -185,7 +201,7 @@ bool Rally::PlayerMessage(const std::string& msg, int player) {
 	constexpr int FIELDS = 6;   // DESIGN: the message's numbers
 	if (std::sscanf(body.c_str(), "%9d:%9d:%f:%f:%f:%1d%n", &fac, &cmd, &x, &y, &z, &add, &used) != FIELDS || used != static_cast<int>(body.size())) return true;
 	const CUnit* u = ControlledUnit(fac, player);
-	if (u != nullptr && Factory(*u) && cmd != CMD_GUARD && KindOf(cmd) != RallyKind::Other) Set(fac, cmd, {x, y, z}, add == 1);
+	if (u != nullptr && HasRally(*u) && cmd != CMD_GUARD && Core::Rally::RallyTakes(Mobile(*u), KindOf(cmd))) Set(fac, cmd, {x, y, z}, add == 1);
 	return true;
 }
 

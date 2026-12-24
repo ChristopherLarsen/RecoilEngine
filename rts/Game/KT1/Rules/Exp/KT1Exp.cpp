@@ -29,6 +29,7 @@
 #include "Game/KT1/Core/Builders/UnderwaterLock.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -131,6 +132,9 @@ bool ExpApi::LettingOut(int maker) {
 bool ExpApi::MobileFactory(int def) {
 	const Exp* exp = Exp::Find();
 	return exp != nullptr && exp->state.Of(def).builder;
+}
+void ExpApi::RallyEmptied(int maker) {
+	if (Exp* exp = Exp::Find(); exp != nullptr) exp->RallyEmptied(maker);
 }
 bool ExpApi::Product(int builderDef, int command) {
 	if (command >= 0 || !MobileFactory(builderDef)) return false;
@@ -269,6 +273,26 @@ void Exp::LeaveBays(int32_t id) {
 	}
 }
 
+EX::Spot Exp::FactoryAt(const CUnit& maker) const {
+	return EX::FactorySpot(maker.pos.x, maker.pos.z, maker.frontdir.x, maker.frontdir.z, EX::FactoryAhead(DefParams::Text(*maker.unitDef, "eco_code")), MU);
+}
+void Exp::SetHome(int32_t id, int32_t def) {
+	if (const CUnit* maker = Doors::Unit(id); maker != nullptr) state.SetHome(id, def, FactoryAt(*maker), MU);
+}
+void Exp::RallyEmptied(int32_t id) {
+	if (const CUnit* maker = Doors::Unit(id); maker != nullptr && !maker->beingBuilt)
+		state.RallyEmptied(id, maker->unitDef->id, FactoryAt(*maker), maker->frontdir.x, maker->frontdir.z, MU);
+}
+
+// PARITY:faf-re CFactoryBuildTask.cpp:498-500: the factory's rally orders, the player's or the move to its own point.
+// No transport ferries for it by a guard: a click lands on the vehicle, which is no factory (lua/defaultcomponents.lua:891-902: the attached
+// one hangs on a CARRIER, which the cursor passes over). A rally on a ferry beacon does send its units to that ferry, as any factory's
+void Exp::ToRally(CUnit& u, int32_t carrier, bool queued) {
+	if (RallyApi::Give(u.id, carrier, queued)) return;
+	if (const std::optional<EX::Spot> home = state.Home(carrier))
+		Doors::Order(u, CMD_MOVE, {home->x, CGround::GetHeightReal(home->x, home->z), home->z}, queued ? SHIFT_KEY : 0);
+}
+
 // SPC-015 v11: a non-flying build is never stored or ridden; it leaves beside its carrier at once, as FactoryUnit.lua's roll-off
 void Exp::RollOff(int32_t id, int32_t carrier) {
 	CUnit* u = Doors::Unit(id);
@@ -283,13 +307,11 @@ void Exp::RollOff(int32_t id, int32_t carrier) {
 	// PARITY:UAS0401_script.lua:193-196: a ship first moves off astern; UEL0401's tank has no such order
 	const float off = astern ? -std::max(reach, EX::MOVE_OFF_ASTERN * MU) : along;
 	Doors::Order(*u, CMD_MOVE, {c->pos.x + c->frontdir.x * off, c->pos.y, c->pos.z + c->frontdir.z * off});
-	// PARITY:faf-re CFactoryBuildTask.cpp:498-500: then the move to the factory's rally point
-	if (const std::optional<EX::Spot> home = state.Home(carrier))
-		Doors::Order(*u, CMD_MOVE, {home->x, CGround::GetHeightReal(home->x, home->z), home->z}, astern ? SHIFT_KEY : 0);
+	ToRally(*u, carrier, astern);
 }
 
 void Exp::Finished(int32_t id, int32_t def, int32_t team) {
-	if (const CUnit* maker = Doors::Unit(id)) state.SetHome(id, def, maker->pos.x, maker->pos.z, MU);
+	SetHome(id, def);
 	LeaveBays(id);
 	if (const std::optional<EX::Finish> done = state.BuildFinished(id); done) {
 		const int32_t c = done->carrier;
@@ -305,7 +327,9 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 			const CUnit* cu = Doors::Unit(c);
 			// PARITY:SPC-015-C a full hold holds no build back: the aircraft it finishes stays outside
 			const bool leaves = cu != nullptr && (NoSlot(c) || (AutoDeploys(*cu) && cu->activated));
-			if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
+			const bool stored = carry != nullptr && cu != nullptr && !leaves;
+			if (stored) carry->Store(c, id);
+			if (CUnit* made = Doors::Unit(id); made != nullptr && EX::SentToRally(false, stored)) ToRally(*made, c, false);
 		}
 	}
 	CUnit* u = Doors::Unit(id);

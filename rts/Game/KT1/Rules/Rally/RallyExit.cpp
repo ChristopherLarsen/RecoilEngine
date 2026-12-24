@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
@@ -84,6 +85,29 @@ static bool Ship(const CUnit& u) { return u.moveDef != nullptr && u.moveDef->spe
 
 static bool GuardGone(const RA::KeptOrder& o) {
 	return o.cmd == CMD_GUARD && Doors::Living(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
+}
+
+// SP5a: a mobile factory's finished unit takes the player's rally
+bool Rally::GiveRally(CUnit& u, int32_t facId, bool queued) {
+	const auto it = state.rally.find(facId);
+	const CUnit* fac = Doors::Unit(facId);
+	if (it == state.rally.end() || it->second.empty() || fac == nullptr) return false;
+	std::vector<Kept> list = it->second;
+	std::erase_if(list, GuardGone);
+	if (!list.empty() && list.front().cmd == CMD_PATROL) {   // DS-000244: its loop starts at the factory
+		Doors::Order(u, CMD_PATROL, {fac->pos.x, fac->pos.y, fac->pos.z}, queued ? SHIFT_KEY : 0);
+		queued = true;
+	}
+	for (const Kept& o : list) {
+		Order(u, o, queued ? SHIFT_KEY : 0);
+		queued = true;
+	}
+	return true;
+}
+bool RallyApi::Give(int32_t unit, int32_t factory, bool queued) {
+	Rally* r = Rally::Find();
+	CUnit* u = Doors::Unit(unit);
+	return r != nullptr && u != nullptr && r->GiveRally(*u, factory, queued);
 }
 
 // the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)

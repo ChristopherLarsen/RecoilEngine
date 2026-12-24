@@ -77,7 +77,7 @@ protected:
 private:
 	static int Count(int unit) {
 		const auto* d = U::Find(U::Seen(unit).def);
-		return d == nullptr || !d->factory ? 0 : static_cast<int>(U::Rule(unit, "rally_n").value_or(0.0f));
+		return d == nullptr || (!d->factory && !d->MobileFactory()) ? 0 : static_cast<int>(U::Rule(unit, "rally_n").value_or(0.0f));
 	}
 	static float Part(int unit, int i, const char* part) { return U::Rule(unit, ("rally_" + std::to_string(i) + "_" + part).c_str()).value_or(0.0f); }
 	std::vector<OG::RallyOrder> Orders(int unit) const {

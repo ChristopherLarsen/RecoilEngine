@@ -98,6 +98,15 @@ struct AllowFacts {
 };
 Allow AllowRally(const AllowFacts& f);
 
+// SP5a: what a mobile factory's own rally orders keep. PARITY: its attached factory (units/ZXA0002/ZXA0002_unit.bp:48-55) takes a move, a patrol
+// and a guard, as any factory. Never an attack-move: it is a STRUCTURE (:3), which the order leaves out (lua/SimCallbacks.lua:288-290: "there
+// is no sim command to issue attack move rally points for factories"; lua/ui/game/orders.lua:1343)
+constexpr Kind MobileRally(bool patrol, int32_t numParams) {
+	if (numParams >= 3) return patrol ? Kind::Patrol : Kind::Move;   // DESIGN: a point order has x, y, z
+	return !patrol && numParams == 1 ? Kind::Guard : Kind::Other;
+}
+constexpr bool RallyTakes(bool mobile, Kind kind) { return kind != Kind::Other && !(mobile && kind == Kind::Fight); }
+
 // build facing 0..3 (south, east, north, west): the forward vector (ord_rally.lua FWD)
 void Forward(int32_t facing, Num& fx, Num& fz);
 
