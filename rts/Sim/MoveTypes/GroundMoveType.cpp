@@ -28,6 +28,7 @@
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/Move/SteerCaps.h"
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/Move/Standers.h" // KT1 hook: PTH-002-I stuck count
 #include "Game/KT1/Core/Carry/CarryState.h"
@@ -86,6 +87,10 @@ LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_GMT)
 #endif
 #define LOG_SECTION_CURRENT LOG_SECTION_GMT
 
+
+// KT1 SIM-10HZ step 1d: the stock numbers of a step were set at 30 a second; these keep them the same a second
+namespace PerStep = KT1::Core::PerStep;
+namespace StockRate = KT1::Core::Move::StockRate;
 
 // speeds near (MAX_UNIT_SPEED * 1e1) elmos / frame can be caused by explosion impulses
 // CUnitHandler removes units with speeds > MAX_UNIT_SPEED as soon as they exit the map,
@@ -448,8 +453,8 @@ static float3 CalcSpeedVectorInclGravity(const CUnit* owner, const CGroundMoveTy
 	//   wantedSpeed and deltaSpeed are 0 (needed because we
 	//   do not call GetDragAccelerationVect while a unit is
 	//   moving under its own power)
-	const float dragCoeff = mix(0.99f, 0.9999f, owner->IsInAir());
-	const float slipCoeff = mix(0.95f, 0.9999f, owner->IsInAir());
+	const float dragCoeff = mix(PerStep::Keep(0.99f, GAME_SPEED), PerStep::Keep(0.9999f, GAME_SPEED), owner->IsInAir());
+	const float slipCoeff = mix(PerStep::Keep(0.95f, GAME_SPEED), PerStep::Keep(0.9999f, GAME_SPEED), owner->IsInAir());
 
 	const float3& ownerPos = owner->pos;
 	const float3& ownerSpd = owner->speed;
@@ -572,7 +577,8 @@ CGroundMoveType::CGroundMoveType(CUnit* owner):
 	// SPRING_CIRCLE_DIVS is 65536, but turnRate can be at most
 	// 32767 since it is converted to (signed) shorts in places
 	turnRate = std::clamp(ud->turnRate, 1.0f, SPRING_CIRCLE_DIVS * 0.5f - 1.0f);
-	turnAccel = turnRate * mix(0.333f, 0.033f, md->speedModClass == MoveDef::Ship);
+	// turnRate comes from the def for the rate; the share of it gained a step is ours
+	turnAccel = turnRate * mix(PerStep::Speed(0.333f, GAME_SPEED), PerStep::Speed(0.033f, GAME_SPEED), md->speedModClass == MoveDef::Ship);
 
 	accRate = std::max(0.01f, ud->maxAcc);
 	decRate = std::max(0.01f, ud->maxDec);
@@ -1703,6 +1709,12 @@ void CGroundMoveType::ChangeHeading(short newHeading) {
 }
 
 
+// stock: 0.01 is the square of a way a step, 0.2 a way a step
+bool CGroundMoveType::StartSkidding(const float3& vel, const float3& dir) const { return ((SignedSquare(vel.dot(dir)) + PerStep::SpeedSq(0.01f, GAME_SPEED)) < (vel.SqLength() * sqSkidSpeedMult)); }
+bool CGroundMoveType::StopSkidding(const float3& vel, const float3& dir) const { return ((SignedSquare(vel.dot(dir)) + PerStep::SpeedSq(0.01f, GAME_SPEED)) >= (vel.SqLength() * sqSkidSpeedMult)); }
+bool CGroundMoveType::StartFlying(const float3& vel, const float3& dir) const { return (vel.dot(dir) > PerStep::Speed(0.2f, GAME_SPEED)); }
+bool CGroundMoveType::StopFlying(const float3& vel, const float3& dir) const { return (vel.dot(dir) <= PerStep::Speed(0.2f, GAME_SPEED)); }
+
 bool CGroundMoveType::CanApplyImpulse(const float3& impulse)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1712,7 +1724,7 @@ bool CGroundMoveType::CanApplyImpulse(const float3& impulse)
 	// will be applied to transporter instead
 	if (owner->GetTransporter() != nullptr)
 		return false;
-	if (impulse.SqLength() <= 0.01f)
+	if (impulse.SqLength() <= PerStep::SpeedSq(0.01f, GAME_SPEED))
 		return false;
 
 	UseHeading(false);
@@ -1740,10 +1752,11 @@ bool CGroundMoveType::CanApplyImpulse(const float3& impulse)
 	if (startSkidding)
 		owner->script->StartSkidding(newSpeed);
 
-	if (newSpeed.SqLength2D() >= 0.01f)
+	if (newSpeed.SqLength2D() >= PerStep::SpeedSq(0.01f, GAME_SPEED))
 		skidDir = newSpeed.Normalize2D();
 
 	skidRotVector = skidDir.cross(UpVector) * startSkidding;
+	// the spin (skidRotSpeed, skidRotAccel) counts in 30ths of a second at any rate: CalcSkidRot
 	skidRotAccel = ((gsRNG.NextFloat() - 0.5f) * 0.04f) * startFlying;
 
 	owner->SetPhysicalStateBit(CSolidObject::PSTATE_BIT_SKIDDING * (startSkidding | startFlying));
@@ -1779,7 +1792,8 @@ void CGroundMoveType::UpdateSkid()
 		const float collImpactSpeed = pos.IsInBounds()?
 			-spd.dot(CGround::GetNormal(pos.x, pos.z)):
 			-spd.dot(UpVector);
-		const float impactDamageMul = collImpactSpeed * owner->mass * COLLISION_DAMAGE_MULT;
+		const float impactSpeed30 = StockRate::In30(collImpactSpeed, GAME_SPEED); // damage and minCollisionSpeed: elmos a 30th
+		const float impactDamageMul = impactSpeed30 * owner->mass * COLLISION_DAMAGE_MULT;
 
 		if (negAltitude > 0.0f) {
 			// ground impact, stop flying
@@ -1790,7 +1804,7 @@ void CGroundMoveType::UpdateSkid()
 			// TODO:
 			//   bouncing behaves too much like a rubber-ball,
 			//   most impact energy needs to go into the ground
-			if (modInfo.allowUnitCollisionDamage && collImpactSpeed > minCollSpeed && minCollSpeed >= 0.0f)
+			if (modInfo.allowUnitCollisionDamage && impactSpeed30 > minCollSpeed && minCollSpeed >= 0.0f)
 				owner->DoDamage(DamageArray(impactDamageMul), ZeroVector, nullptr, -CSolidObject::DAMAGE_COLLISION_GROUND, -1);
 
 			skidRotSpeed = 0.0f;
@@ -1820,9 +1834,9 @@ void CGroundMoveType::UpdateSkid()
 		} else {
 			constexpr float speedReduction = 0.35f;
 
-			// number of frames until rotational speed would drop to 0
+			// number of 30ths of a second until rotational speed would drop to 0
 			const float speedScale = owner->SetSpeed(spd);
-			const float rotRemTime = std::max(1.0f, speedScale / speedReduction);
+			const float rotRemTime = std::max(1.0f, StockRate::In30(speedScale, GAME_SPEED) / speedReduction);
 
 			if (onSlope) {
 				const float3& normalVector = CGround::GetNormal(pos.x, pos.z);
@@ -1830,10 +1844,10 @@ void CGroundMoveType::UpdateSkid()
 				const float3 newForce = UpVector * mapInfo->map.gravity - normalForce;
 
 				owner->SetVelocity(spd + newForce);
-				owner->SetVelocity(spd * (1.0f - (0.1f * normalVector.y)));
+				owner->SetVelocity(spd * PerStep::Keep(1.0f - (0.1f * normalVector.y), GAME_SPEED));
 			} else {
 				// RHS is clamped to 0..1
-				owner->SetVelocity(spd * (1.0f - std::min(1.0f, speedReduction / speedScale)));
+				owner->SetVelocity(spd * (1.0f - std::min(1.0f, PerStep::SpeedSq(speedReduction, GAME_SPEED) / speedScale)));
 			}
 
 			skidRotSpd = math::floor(skidRotSpeed + skidRotAccel * (rotRemTime - 1.0f) + 0.5f);
@@ -1863,10 +1877,10 @@ void CGroundMoveType::UpdateSkid()
 
 			if (projSpeed > 0.0f) {
 				// not possible without lateral movement
-				owner->SetVelocity(spd * 0.95f);
+				owner->SetVelocity(spd * PerStep::Keep(0.95f, GAME_SPEED));
 			} else {
-				owner->SetVelocity(spd + (gndNormal * (math::fabs(projSpeed) + 0.1f)));
-				owner->SetVelocity(spd * 0.8f);
+				owner->SetVelocity(spd + (gndNormal * (math::fabs(projSpeed) + PerStep::Speed(0.1f, GAME_SPEED))));
+				owner->SetVelocity(spd * 0.8f); // once for each landing, not for each step
 			}
 		}
 	}
@@ -1963,17 +1977,18 @@ void CGroundMoveType::CheckCollisionSkid()
 
 		if (collideeUD->IsImmobileUnit()) {
 			const float collImpactSpeed = -collider->speed.dot(collSeparationDir);
-			const float impactDamageMul = std::min(collImpactSpeed * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
+			const float impactSpeed30 = StockRate::In30(collImpactSpeed, GAME_SPEED);
+			const float impactDamageMul = std::min(impactSpeed30 * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
 
 			if (collImpactSpeed <= 0.0f)
 				continue;
 
 			// damage the collider, no added impulse
-			if (modInfo.allowUnitCollisionDamage && collImpactSpeed > colliderMinCollSpeed && colliderMinCollSpeed >= 0.0f)
+			if (modInfo.allowUnitCollisionDamage && impactSpeed30 > colliderMinCollSpeed && colliderMinCollSpeed >= 0.0f)
 				collider->DoDamage(DamageArray(impactDamageMul), ZeroVector, collidee, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
 
 			// damage the (static) collidee based on collider's mass, no added impulse
-			if (modInfo.allowUnitCollisionDamage && collImpactSpeed > (collideeMinCollSpeed = collideeUD->minCollisionSpeed) && collideeMinCollSpeed >= 0.0f)
+			if (modInfo.allowUnitCollisionDamage && impactSpeed30 > (collideeMinCollSpeed = collideeUD->minCollisionSpeed) && collideeMinCollSpeed >= 0.0f)
 				collidee->DoDamage(DamageArray(impactDamageMul), ZeroVector, collider, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
 
 			collider->Move(collSeparationDir * collImpactSpeed, true);
@@ -1986,12 +2001,13 @@ void CGroundMoveType::CheckCollisionSkid()
 			// the simulation from blowing up from impulses applied to tight groups of
 			// units
 			const float collImpactSpeed = (collidee->speed - collider->speed).dot(collSeparationDir) * 0.5f;
+			const float impactSpeed30 = StockRate::In30(collImpactSpeed, GAME_SPEED);
 			const float colliderRelMass = (collider->mass / (collider->mass + collidee->mass));
 			const float colliderRelImpactSpeed = collImpactSpeed * (1.0f - colliderRelMass);
 			const float collideeRelImpactSpeed = collImpactSpeed * (       colliderRelMass);
 
-			const float  colliderImpactDmgMult = std::min(colliderRelImpactSpeed * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
-			const float  collideeImpactDmgMult = std::min(collideeRelImpactSpeed * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
+			const float  colliderImpactDmgMult = std::min(StockRate::In30(colliderRelImpactSpeed, GAME_SPEED) * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
+			const float  collideeImpactDmgMult = std::min(StockRate::In30(collideeRelImpactSpeed, GAME_SPEED) * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
 			const float3 colliderImpactImpulse = collSeparationDir * colliderRelImpactSpeed;
 			const float3 collideeImpactImpulse = collSeparationDir * collideeRelImpactSpeed;
 
@@ -1999,12 +2015,12 @@ void CGroundMoveType::CheckCollisionSkid()
 				continue;
 
 			// damage the collider
-			if (modInfo.allowUnitCollisionDamage && collImpactSpeed > colliderMinCollSpeed && colliderMinCollSpeed >= 0.0f)
-				collider->DoDamage(DamageArray(colliderImpactDmgMult), collSeparationDir * colliderImpactDmgMult, collidee, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
+			if (modInfo.allowUnitCollisionDamage && impactSpeed30 > colliderMinCollSpeed && colliderMinCollSpeed >= 0.0f)
+				collider->DoDamage(DamageArray(colliderImpactDmgMult), collSeparationDir * PerStep::Speed(colliderImpactDmgMult, GAME_SPEED), collidee, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
 
 			// damage the collidee
-			if (modInfo.allowUnitCollisionDamage && collImpactSpeed > (collideeMinCollSpeed = collideeUD->minCollisionSpeed) && collideeMinCollSpeed >= 0.0f)
-				collidee->DoDamage(DamageArray(collideeImpactDmgMult), collSeparationDir * -collideeImpactDmgMult, collider, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
+			if (modInfo.allowUnitCollisionDamage && impactSpeed30 > (collideeMinCollSpeed = collideeUD->minCollisionSpeed) && collideeMinCollSpeed >= 0.0f)
+				collidee->DoDamage(DamageArray(collideeImpactDmgMult), collSeparationDir * PerStep::Speed(-collideeImpactDmgMult, GAME_SPEED), collider, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
 
 			collider->Move( colliderImpactImpulse, true);
 			collidee->Move(-collideeImpactImpulse, true);
@@ -2026,7 +2042,8 @@ void CGroundMoveType::CheckCollisionSkid()
 
 		const float3 collSeparationDir = (pos - collidee->pos).SafeNormalize();
 		const float collImpactSpeed = -collider->speed.dot(collSeparationDir);
-		const float impactDamageMul = std::min(collImpactSpeed * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
+		const float impactSpeed30 = StockRate::In30(collImpactSpeed, GAME_SPEED);
+		const float impactDamageMul = std::min(impactSpeed30 * collider->mass * COLLISION_DAMAGE_MULT, MAX_UNIT_SPEED);
 		const float3 impactImpulse = collSeparationDir * collImpactSpeed;
 
 		if (collImpactSpeed <= 0.0f)
@@ -2035,7 +2052,7 @@ void CGroundMoveType::CheckCollisionSkid()
 		// damage the collider, no added impulse (!)
 		// the collidee feature can not be passed along to the collider as attacker
 		// yet, keep symmetry and do not pass collider along to the collidee either
-		if (modInfo.allowUnitCollisionDamage && collImpactSpeed > colliderMinCollSpeed && colliderMinCollSpeed >= 0.0f)
+		if (modInfo.allowUnitCollisionDamage && impactSpeed30 > colliderMinCollSpeed && colliderMinCollSpeed >= 0.0f)
 			collider->DoDamage(DamageArray(impactDamageMul), ZeroVector, nullptr, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
 
 		// damage the collidee feature based on collider's mass
@@ -2054,9 +2071,11 @@ void CGroundMoveType::CheckCollisionSkid()
 void CGroundMoveType::CalcSkidRot()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	skidRotSpeed += skidRotAccel;
-	skidRotSpeed *= 0.999f;
-	skidRotAccel *= 0.95f;
+	for (int n = StockRate::Passes(GAME_SPEED); n > 0; --n) {
+		skidRotSpeed += skidRotAccel;
+		skidRotSpeed *= 0.999f;
+		skidRotAccel *= 0.95f;
+	}
 
 	const float angle = (skidRotSpeed / GAME_SPEED) * math::TWOPI;
 	const float cosp = math::cos(angle);
@@ -2137,13 +2156,13 @@ float3 CGroundMoveType::GetObstacleAvoidanceDir(const float3& desiredDir) {
 
 	static constexpr float AVOIDER_DIR_WEIGHT = 1.0f;
 	static constexpr float DESIRED_DIR_WEIGHT = 0.5f;
-	static constexpr float LAST_DIR_MIX_ALPHA = 0.7f;
+	static constexpr float LAST_DIR_MIX_ALPHA = 0.7f; // a refresh, 0.1 s at any rate (groundUnitCollisionAvoidanceUpdateRate)
 	static const     float MAX_AVOIDEE_COSINE = math::cosf(120.0f * math::DEG_TO_RAD);
 
 	// now we do the obstacle avoidance proper
 	// avoider always uses its never-rotated MoveDef footprint
 	// note: should increase radius for smaller turnAccel values
-	const float avoidanceRadius = std::max(currentSpeed, 1.0f) * (avoider->radius * 2.0f);
+	const float avoidanceRadius = std::max(StockRate::In30(currentSpeed, GAME_SPEED), 1.0f) * (avoider->radius * 2.0f);
 	const float avoiderRadius = avoiderMD->CalcFootPrintMinExteriorRadius();
 
 	MoveTypes::CheckCollisionQuery avoiderInfo(avoider);
@@ -2203,7 +2222,7 @@ float3 CGroundMoveType::GetObstacleAvoidanceDir(const float3& desiredDir) {
 		if (avoider->frontdir.dot(-(avoideeVector / avoideeDist)) < MAX_AVOIDEE_COSINE)
 			continue;
 
-		if (avoideeDistSq >= Square(std::max(currentSpeed, 1.0f) * GAME_SPEED + avoidanceRadiusSum))
+		if (avoideeDistSq >= Square(std::max(currentSpeed, PerStep::Speed(1.0f, GAME_SPEED)) * GAME_SPEED + avoidanceRadiusSum))
 			continue;
 		if (avoideeDistSq >= avoider->pos.SqDistance2D(goalPos))
 			continue;
@@ -3444,8 +3463,7 @@ float3 CGroundMoveType::CalculatePushVector(const float3 &colliderParams, const 
     const float collisionRadiusSum = allowUCO ? (colliderParams.y * colliderRelRadius + collideeParams.y * collideeRelRadius) : (colliderParams.y + collideeParams.y);
 
     const float sepDistance = separationVect.Length() + 0.1f;
-    const float penDistance = std::max(collisionRadiusSum - sepDistance, 1.0f);
-    const float sepResponse = std::min(SQUARE_SIZE * 2.0f, penDistance * 0.5f);
+    const auto [sepResponse, sepSlide] = StockRate::Separate(collisionRadiusSum - sepDistance, GAME_SPEED);
 
     const float3 sepDirection = separationVect / sepDistance;
     const float3 colResponseVec = sepDirection * XZVector * sepResponse;
@@ -3453,8 +3471,8 @@ float3 CGroundMoveType::CalculatePushVector(const float3 &colliderParams, const 
     const float
         m1 = collider->mass,
         m2 = collidee->mass,
-        v1 = std::max(1.0f, colliderParams.x),
-        v2 = std::max(1.0f, collideeParams.x),
+        v1 = std::max(1.0f, StockRate::In30(colliderParams.x, GAME_SPEED)),
+        v2 = std::max(1.0f, StockRate::In30(collideeParams.x, GAME_SPEED)),
         c1 = 1.0f + (1.0f - math::fabs(collider->frontdir.dot(-sepDirection))) * 5.0f,
         c2 = 1.0f + (1.0f - math::fabs(collidee->frontdir.dot(sepDirection))) * 5.0f,
         // weighted momenta
@@ -3478,7 +3496,7 @@ float3 CGroundMoveType::CalculatePushVector(const float3 &colliderParams, const 
     const float colliderSlideSign = Sign(separationVect.dot(collider->rightdir));
 
     const float3 colliderPushVec = colResponseVec * colliderMassScale; // * int(!ignoreCollidee);
-    const float3 colliderSlideVec = collider->rightdir * colliderSlideSign * (1.0f / penDistance) * r2;
+    const float3 colliderSlideVec = collider->rightdir * colliderSlideSign * sepSlide * r2;
     const float3 colliderMoveVec = colliderPushVec + colliderSlideVec;
 
     return colliderMoveVec;
@@ -3546,8 +3564,7 @@ void CGroundMoveType::HandleFeatureCollisions(
 		}
 
 		const float  sepDistance    = separationVect.Length() + 0.1f;
-		const float  penDistance    = std::max((colliderParams.y + collideeParams.y) - sepDistance, 1.0f);
-		const float  sepResponse    = std::min(SQUARE_SIZE * 2.0f, penDistance * 0.5f);
+		const float  sepResponse    = StockRate::Separate((colliderParams.y + collideeParams.y) - sepDistance, GAME_SPEED).push;
 
 		const float3 sepDirection   = separationVect / sepDistance;
 		const float3 colResponseVec = sepDirection * XZVector * sepResponse;
@@ -3558,7 +3575,7 @@ void CGroundMoveType::HandleFeatureCollisions(
 		const float
 			m1 = collider->mass,
 			m2 = collidee->mass * 10000.0f,
-			v1 = std::max(1.0f, colliderParams.x),
+			v1 = std::max(1.0f, StockRate::In30(colliderParams.x, GAME_SPEED)),
 			v2 = 1.0f,
 			c1 = (1.0f - math::fabs( collider->frontdir.dot(-sepDirection))) * 5.0f,
 			c2 = (1.0f - math::fabs(-collider->frontdir.dot( sepDirection))) * 5.0f,
@@ -4149,7 +4166,7 @@ bool CGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir) cons
 		return (currWayPointDist <= maxReverseDist && turnAngleDeg >= minReverseAngle);
 
 	// units start accelerating before finishing the turn, so subtract something
-	const float turnTimeMod      = 5.0f;
+	const float turnTimeMod      = StockRate::Look(5.0f, GAME_SPEED);
 	const float fwdTurnAngleTime = std::max(0.0f, (fwdTurnAngle / turnRate) - turnTimeMod); // in frames
 	const float revTurnAngleTime = std::max(0.0f, (revTurnAngle / turnRate) - turnTimeMod);
 

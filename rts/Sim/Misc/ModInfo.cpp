@@ -3,10 +3,12 @@
 
 #include "ModInfo.h"
 
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "Lua/LuaParser.h"
 #include "Lua/LuaSyncedRead.h"
 #include "Lua/LuaAllocState.h"
 #include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/FileSystem/GameData.h" // KT1 hook
 #include "System/Log/ILog.h"
 #include "System/FileSystem/ArchiveScanner.h"
@@ -414,10 +416,10 @@ void CModInfo::Init(const std::string& modFileName)
 
 	// Soft constraints                                                                               min     max
 	constructionDecaySpeed                   = std::max  (constructionDecaySpeed                  ,    0.01f      );
-	groundUnitCollisionAvoidanceUpdateRate   = std::clamp(groundUnitCollisionAvoidanceUpdateRate  ,    1    ,   15);
+	groundUnitCollisionAvoidanceUpdateRate   = KT1::Core::Rate::Of30(std::clamp(groundUnitCollisionAvoidanceUpdateRate, 1, 15), GAME_SPEED);
 	pfRawMoveSpeedThreshold                  = std::max  (pfRawMoveSpeedThreshold                 ,    0.0f       );
-	pfRepathDelayInFrames                    = std::clamp(pfRepathDelayInFrames                   ,    0    ,  300);
-	pfRepathMaxRateInFrames                  = std::clamp(pfRepathMaxRateInFrames                 ,    0    , 3600);
+	pfRepathDelayInFrames                    = KT1::Core::Rate::Of30(std::clamp(pfRepathDelayInFrames, 0, 300), GAME_SPEED);
+	pfRepathMaxRateInFrames                  = KT1::Core::Rate::Of30(std::clamp(pfRepathMaxRateInFrames, 0, 3600), GAME_SPEED);
 	qtMaxNodesSearched                       = std::max  (qtMaxNodesSearched                      , 1024          );
 	qtMaxNodesSearchedRelativeToMapOpenNodes = std::max  (qtMaxNodesSearchedRelativeToMapOpenNodes,    0.0f       );
 	qtRefreshPathMinDist                     = std::max  (qtRefreshPathMinDist                    ,    0.0f       );
