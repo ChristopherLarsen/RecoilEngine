@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Lifecycle/Detonator.h" // KT1 hook: SP6b a walking bomb takes no enemy of its own
 #include "Game/KT1/Core/Orders/LostContact.h" // KT1 hook: IN2 an ordered attack outlasts the contact
+#include "Game/KT1/Core/Common/Frames30.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Cargo/DropSearch.h"
@@ -797,7 +798,7 @@ void CMobileCAI::ExecuteFight(Command& c)
 	// unit's weapon range (the reference tanks went on 2 to 6 short of the point, the frigates from where they fired)
 	if (c.IsInternalOrder() && KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue) && !KT1::FormationMoves::KeepsLeg(owner)
 			&& owner->lastFireWeapon > 0 && gs->frameNum - owner->lastFireWeapon <= 2 * GAME_SPEED
-			&& owner->speed.SqLength2D() < 0.01f && owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
+			&& owner->speed.SqLength2D() < KT1::Core::Frames30::StandingSq(GAME_SPEED) && owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
 		StopMoveAndFinishCommand();
 		return;
 	}
@@ -884,7 +885,7 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		return;
 	}
 
-	constexpr int retaliationTimeout = 40;
+	constexpr int retaliationTimeout = KT1::Core::Rate::Of30(40, GAME_SPEED);
 	const bool pushAttackCommand =
 		owner->unitDef->canAttack &&
 		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
@@ -1028,7 +1029,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 
 	// MOV-PAR M-14: closing on a still target, a ground unit brakes in time to stop at about max range
 	if (const auto* gmt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType); gmt != nullptr && kt1Ring <= 0.0f && owner->moveState != MOVESTATE_HOLDPOS
-	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < 0.01f && owner->speed.w > 0.01f) {
+	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < KT1::Core::Frames30::StandingSq(GAME_SPEED) && owner->speed.w > KT1::Core::Frames30::PerStep(0.01f, GAME_SPEED)) {
 		const float stopAt = KT1GroundStopAt(owner, orderTarget, KT1_STOP_REACH, orderTgtInfo.isManualFire);
 		// this runs once a slow update: look one update of travel ahead, or the stop falls up to that much inside (L17729)
 		const float nextTravel = owner->speed.w * UNIT_SLOWUPDATE_RATE;
@@ -1091,7 +1092,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		if (canChaseTarget && targetBehind && !owner->unitDef->IsHoveringAirUnit() && rotateWeapon->TryTargetHeading(targetHeading, orderTgtInfo)) {
 			// MOV-PAR M-14: after the target itself, no lead (was 80 frames, about 2.7 s, ahead of it)
 			// (ORD-003 v3 R18: a player's order on the stop ring keeps the stock lead; its ring test re-aims it)
-			SetGoal((kt1Ring > 0.0f)? (owner->pos + (orderTarget->speed * 80)): orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
+			SetGoal((kt1Ring > 0.0f)? (owner->pos + (orderTarget->speed * KT1::Core::Frames30::Ahead(80.0f, GAME_SPEED))): orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
 		} else if (canChaseTarget && kt1Ring <= 0.0f && !owner->unitDef->canfly && owner->moveType->progressState == AMoveType::Active
 		        && KT1CloseInGoal(owner, orderTarget, targetErrPos, 0.0f, orderTgtInfo.isManualFire).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
 		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(0.49f * SQUARE_SIZE)) {
@@ -1701,7 +1702,7 @@ bool CMobileCAI::GenerateAttackCmd()
 			if (eventHandler.AllowWeaponTarget(owner->id, tgt->id, wpn->weaponNum, wpn->weaponDef->id, nullptr))
 				newAttackTargetId = tgt->id;
 	} else {
-		if (newAttackTargetId < 0 && owner->fireState >= FIRESTATE_FIREATWILL && (gs->frameNum >= lastIdleCheck + 10)) {
+		if (newAttackTargetId < 0 && owner->fireState >= FIRESTATE_FIREATWILL && (gs->frameNum >= lastIdleCheck + KT1::Core::Rate::Of30(10, GAME_SPEED))) {
 			// try getting target from weapons
 			bool everyGun = true;
 			for (CWeapon* w: owner->weapons) {
