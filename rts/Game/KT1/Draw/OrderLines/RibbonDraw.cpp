@@ -475,7 +475,7 @@ std::vector<OG::Group> Ribbons::LabelGroups(const DrawView& view, const FrameFac
 	return out;
 }
 void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1, -1}; }   // the proof line prints again after a switch
-void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; impl->previews.ClearFormation(); }
+void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; }
 Previews& Ribbons::Preview() { return impl->previews; }
 bool Ribbons::Ready(bool shadows) { return impl->InitGL(shadows); }
 int Ribbons::Epoch() const { return impl->epoch; }

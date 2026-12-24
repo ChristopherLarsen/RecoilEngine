@@ -234,9 +234,6 @@ KT1_CASE("RIBBON-PREVIEW", "the move preview: the deepest finished unit; simplif
 	KT1_CHECK(mv[1][13] == 2 && Near(mv[1][0], 74) && mv[1][4] == 100 && mv[1][7] == 26 && mv[1][12] == 12);   // the head: base, tip, three times as wide
 	KT1_CHECK(MovePreview({P3{0, 0, 0}}, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW).empty());
 
-	const std::vector<Instance> fm = FormationPreview({{0, 0, 10}}, 0, 0, 0, 100, 3, flat, look, pl, PW);
-	KT1_CHECK_EQ(fm.size(), static_cast<size_t>(2));                                           // two chevron arms, no facing arrow
-	KT1_CHECK(Near(fm[0][0], -6) && Near(fm[0][2], -4.2f) && Near(fm[0][6], 6) && fm[0][4] == 0); // back-left arm to the tip, pointing +z
 }
 
 KT1_CASE("RIBBON-PREVIEW-INPUT", "the versioned HUD input preserves no-command while older widgets read the native command") {
