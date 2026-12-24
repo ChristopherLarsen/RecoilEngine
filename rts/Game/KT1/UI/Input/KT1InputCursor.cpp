@@ -270,8 +270,8 @@ private:
 		s.hover = unit || kind == I::HoverKind::Contact;
 		const bool enemy = s.hover && !M::FullView() && !(unit && Input::Allied(id));
 		const auto smart = Input::DefaultCommand();
-		s.altFight = keys.alt && I::AltCursor(keys.alt, keys.ctrl, !M::Selection().empty(), !smart, AltMove(m.x, m.y));
-		s.move = smart == Input::MOVE;
+		s.altFight = keys.alt && I::AltCursor(keys.alt, keys.ctrl, !M::Selection().empty(), I::NoOrder(smart), AltMove(m.x, m.y));
+		s.move = smart == Input::MOVE || smart == Input::STOP;   // PARITY (UI2a): Stop is no order, never the stop pointer
 		s.hostile = enemy && smart == Input::ATTACK;
 		if (s.hostile) s.valid = Valid(Input::ATTACK, -1, kind, id);
 		s.reclaim = kind == I::HoverKind::Feature && smart == Input::RECLAIM;

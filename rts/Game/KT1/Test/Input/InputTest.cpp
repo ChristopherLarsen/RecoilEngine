@@ -265,6 +265,7 @@ KT1_CASE("CUR-ALT-NO-ORDER", "UI2a: Alt shows the attack cursor also where the r
 	KT1_CHECK(!AltCursor(true, false, false, true, false));  // nothing selected
 	KT1_CHECK(!AltCursor(false, false, true, true, true) && !AltCursor(true, true, true, true, true));
 	KT1_CHECK(!AltCursor(true, false, true, false, false));  // another order there keeps its own cursor
+	KT1_CHECK(NoOrder(std::nullopt) && NoOrder(0) && !NoOrder(10) && !NoOrder(25));   // a generator's default is Stop
 	CursorFacts s;
 	s.alt = true;
 	s.altFight = AltCursor(true, false, true, true, false);
