@@ -72,6 +72,8 @@ vec4 hexCell(vec2 p) {
 }
 float hexEdge(vec2 h) { h = abs(h); return 0.5 - max(dot(h, HS * 0.5), h.x); }
 
+const float HIT_MOST = 0.5;   // DESIGN: the most light all hits together add at a point
+
 // Shields.cpp PackDirection undone
 vec3 direction(float p) {
 	vec2 e = vec2(floor(p / 4096.0), mod(p, 4096.0)) / 4095.0 * 2.0 - 1.0;
@@ -133,7 +135,9 @@ void main() {
 	else if (an.y >= an.z)            { face = n.y > 0.0 ? 2.0 : 3.0; uv = n.xz / an.y; }
 	else                              { face = n.z > 0.0 ? 4.0 : 5.0; uv = n.xy / an.z; }
 	float cells = clamp(vR / 14.0, 2.5, 9.0);
-	vec4 hc = hexCell(uv * cells);
+	// whole cells on each side of a face's edge: the row that meets it lies half on this face and half on the next, as one cell. The
+	// edge between the top and the east and west faces has the pattern turned, and stays a seam
+	vec4 hc = hexCell(uv * vec2(round(cells * 2.0) * 0.5, round(cells / 0.8660254) * 0.8660254));
 	vec3 cellId = vec3(hc.zw, face + seed * 7.0);
 	float cellRnd = hash(cellId);
 	float e = hexEdge(hc.xy);
@@ -220,6 +224,8 @@ void main() {
 	else if (look == 2) hitLight = rr * 0.25 + rp.y * 0.12;
 	else hitLight = rp.y * 0.25 + rp.x * 0.15;                                        // hot air glows brighter
 	hitLight += 0.03 * lit;
+	// many at once level off here, so that a group's fire never hides what stands under the shield (L22071: 31 guns, solid white)
+	hitLight = HIT_MOST * (1.0 - exp(-hitLight / HIT_MOST));
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3) + flash;
