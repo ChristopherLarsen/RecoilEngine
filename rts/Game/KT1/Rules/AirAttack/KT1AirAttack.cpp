@@ -270,9 +270,9 @@ void AirAttack::CircleFrame(int32_t f) {
 		if (const auto* moves = AMove::State(); t == nullptr && centre == AA::AttackCentre::None && moves != nullptr)
 			if (const int32_t enemy = moves->FightTarget(id); enemy != Core::Orders::NO_UNIT) t = Doors::Living(enemy);
 		const int32_t b = Doors::Building(*u);
+		// PARITY:faf-re CUnitRepairTask.cpp:436-471, 549-563: a repair has its focus only once the unit is in place and starts; until then it
+		// flies to the spot the order chose (CBuilderCAI::KT1StandWalk), and a circle would take that goal from it
 		CUnit* focus = b != Doors::NO_UNIT ? Doors::Unit(b) : nullptr;
-		if (focus == nullptr && !q.empty() && q.front().GetID() == CMD_REPAIR && q.front().GetNumParams() == 1)
-			focus = Doors::Unit(static_cast<int32_t>(q.front().GetParam(0)));
 		// MOV-016 v10: a build or repair focus circles too, and wins the centre; the defs have no winged or hover-over-attack unit
 		const AA::CircleMode mode = AA::CircleModeOf(false, t != nullptr, focus != nullptr);
 		if (mode != AA::CircleMode::None) { Turn(*u, it->second, d->second, mode == AA::CircleMode::Work ? *focus : *t, mode, f); continue; }   // MOV-PAR M-7: aircraft targets too
