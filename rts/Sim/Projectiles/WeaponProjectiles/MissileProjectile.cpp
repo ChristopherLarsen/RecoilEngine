@@ -3,6 +3,7 @@
 
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 #include "Map/Ground.h"
 #include "MissileProjectile.h"
 #include "Rendering/GlobalRendering.h"
@@ -141,7 +142,7 @@ void CMissileProjectile::Update()
 
 	if (--ttl > 0) {
 		if (!luaMoveCtrl) {
-			speed.w += (weaponDef->weaponacceleration * (speed.w < maxSpeed));
+			speed.w = KT1::Core::Projectiles::TorpedoSpeed(speed.w, false, weaponDef->weaponacceleration, maxSpeed); // KT1 mean-move: cut at its top speed before it moves
 
 			// FIXME: should go before the targeting update?
 			// const float3 orgTargPos = targetPos;
