@@ -65,6 +65,7 @@ public:
 	bool SonarWorks(int32_t unit) const;                     // 12-053: it has a sonar and that sonar is on, built, carried by none, not stunned
 	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
 	Core::Targeting::FalseContact FalseContactOf(int32_t army, int32_t fake) const;   // IN2
+	bool OrderHoldsOn(int32_t fake) const;   // IN2: an ordered attack on it lasts
 	int ReconAt(int army, float x, float z) const;
 	Core::IntelCoverage::WaterSight WaterSightAt(int army, float x, float z) const;
 	Core::IntelCoverage::Sight VisionAt(int army, float x, float z) const;

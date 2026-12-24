@@ -1201,9 +1201,9 @@ bool CMobileCAI::KT1FollowsLost(const CUnit* target) const
 	const Command& c = commandQue.front();
 	if ((c.GetID() != CMD_ATTACK && c.GetID() != CMD_MANUALFIRE) || c.GetNumParams() != 1 || int(c.GetParam(0)) != target->id)
 		return false;
-	const bool mobile = !owner->unitDef->IsImmobileUnit();
-	return KT1::Core::Orders::FollowsLostContact(mobile, tempOrder || c.IsInternalOrder(), target->id == kt1PickedTarget)
-		&& KT1::IntelCoverageApi::OrderHolds(owner->allyteam, target, mobile);   // a jammer's false contact goes with its jammer
+	if (KT1::IntelCoverageApi::BodyOf(target) != target)   // a jammer's false contact goes with its jammer
+		return !tempOrder && KT1OrdersFalse(target);
+	return KT1::Core::Orders::FollowsLostContact(!owner->unitDef->IsImmobileUnit(), tempOrder || c.IsInternalOrder(), target->id == kt1PickedTarget);
 }
 
 void CMobileCAI::ExecuteGroundAttack(Command& c)

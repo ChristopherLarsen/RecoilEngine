@@ -664,13 +664,24 @@ Core::Targeting::FalseContact IntelCoverage::FalseContactOf(int32_t army, int32_
 	c.contact = it->second.Of(fake) == IC::Seen::Contact;
 	c.known = it->second.known.count(fake) != 0;
 	const CUnit* u = unitHandler.GetUnit(fake);
-	if (c.contact || u == nullptr) return c;   // the rest matters for one that is no contact now
+	if (c.contact || !c.known || u == nullptr) return c;   // the rest matters for a known one alone
 	const FC::Row* at = JammerRow(of->second);
 	c.jammerFound = JammerFound(army, it->second, of->second, at);
 	const float x = u->pos.x, z = u->pos.z;
 	c.sensed = Sees("radar", army, x, z) || Sees("omni", army, x, z) || Sees("vision", army, x, z)
 		|| (at != nullptr && at->wet && Sees("sonar", army, x, z));
 	return c;
+}
+
+bool IntelCoverage::OrderHoldsOn(int32_t fake) const {
+	const auto of = state.fakeOf.find(fake);
+	const CUnit* jammer = of != state.fakeOf.end() ? unitHandler.GetUnit(of->second) : nullptr;
+	if (jammer == nullptr) return false;
+	std::vector<int32_t> foes;
+	for (const auto& [army, viewer] : state.armies)
+		if (static_cast<size_t>(army) < groups.size() && !InGroup(army, jammer->allyteam)) foes.push_back(army);
+	const FC::Row* at = JammerRow(of->second);
+	return Core::Targeting::OrderHoldsFalse(foes, [&](int32_t army) { return JammerFound(army, state.armies.at(army), of->second, at); });
 }
 
 // a fake contact: never seen, a radar contact until this army knows it is fake

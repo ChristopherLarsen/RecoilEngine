@@ -276,7 +276,7 @@ void IntelCoverage::Destroyed(int32_t unit) {
 // ------------------------------------------------------------------ orders
 
 // a target known from elsewhere gives no aim, but for a structure seen before. An attack on a false contact is one on the contact and
-// goes with it (IN2, PARITY:faf-re unit/tasks/CUnitAttackTargetTask.cpp:662-669); without a contact, and by hand, on its spot
+// goes with it (IN2, PARITY:faf-re ai/IAiCommandDispatchImpl.cpp:388-392, 722-729), by hand too; without a contact, on its spot
 bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fromSynced) const {
 	if (!fromSynced && Fakes::Is(&u)) return false;
 	const int32_t cmd = c.GetID();
@@ -284,8 +284,9 @@ bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fr
 	const CUnit* t = Doors::Unit(static_cast<int32_t>(c.GetParam(0)));
 	if (t == nullptr) return true;
 	if (Fakes::Is(t)) {
-		if (cmd == CMD_ATTACK && t->allyteam != u.allyteam && (fromSynced || (t->losStatus[u.allyteam] & (LOS_INLOS | LOS_INRADAR)) != 0)) return true;
-		if (cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE) Doors::Order(u, cmd, {t->pos.x, t->pos.y, t->pos.z}, c.GetOpts());
+		if (cmd != CMD_ATTACK && cmd != CMD_MANUALFIRE) return false;
+		if (!teamHandler.Ally(t->allyteam, u.allyteam) && (fromSynced || (t->losStatus[u.allyteam] & (LOS_INLOS | LOS_INRADAR)) != 0)) return true;
+		Doors::Order(u, cmd, {t->pos.x, t->pos.y, t->pos.z}, c.GetOpts());
 		return false;
 	}
 	if (fromSynced) return true;

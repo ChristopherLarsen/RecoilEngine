@@ -80,14 +80,21 @@ KT1_CASE("FALSE-HOLD", "a gun keeps the one it has when the army comes to know i
 	KT1_CHECK(!HoldsFalse(lost, true));
 }
 
-KT1_CASE("FALSE-ORDER", "a player's attack order stays on the contact: known or not, on radar or not, until its jammer is lost") {
-	const FalseContact taken{true, false, false, false}, known{false, true, true, true};
-	KT1_CHECK(OrderHoldsFalse(taken, true) && OrderHoldsFalse(taken, false));
-	KT1_CHECK(OrderHoldsFalse(known, true) && OrderHoldsFalse(known, false));
-	const FalseContact dark{false, false, true, false};  // off the radar, its jammer still found: as an order on a lost contact
-	KT1_CHECK(OrderHoldsFalse(dark, true) && !OrderHoldsFalse(dark, false));
-	const FalseContact gone{false, true, false, true}, none{};
-	KT1_CHECK(!OrderHoldsFalse(gone, true) && !OrderHoldsFalse(gone, false) && !OrderHoldsFalse(none, true));
+KT1_CASE("FALSE-ORDER", "a player's order stays on the contact while its jammer is found, where a fixed unit's own gun lets go; with it lost the order ends") {
+	const std::array<int, 1> mine{0};
+	const auto order = [&](const FalseContact& c) { return OrderHoldsFalse(mine, [&](int) { return c.jammerFound; }); };
+	const FalseContact known{false, true, true, false}, dark{false, false, true, false};  // no sense covers the spot
+	KT1_CHECK(order(known) && order(dark));
+	KT1_CHECK(!HoldsFalse(known, false) && !HoldsFalse(dark, true));
+	const FalseContact gone{false, true, false, true};
+	KT1_CHECK(!order(gone) && !order(FalseContact{}));
+}
+
+KT1_CASE("FALSE-ORDER-THIRD", "the contact is one for all enemies of the jammer: the order outlasts the own loss of the jammer while a third army finds it") {
+	const std::array<int, 2> foes{0, 2};
+	KT1_CHECK(OrderHoldsFalse(foes, [](int army) { return army == 2; }));
+	KT1_CHECK(!OrderHoldsFalse(foes, [](int) { return false; }));
+	KT1_CHECK(!OrderHoldsFalse(std::array<int, 0>{}, [](int) { return true; }));  // the jammer's own side does not count
 }
 
 KT1_CASE("FALSE-LEAD", "the contact's movement in a step is its jammer's, so a gun leads it by the jammer's speed") {
