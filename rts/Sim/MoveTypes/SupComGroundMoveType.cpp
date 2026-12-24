@@ -3817,6 +3817,11 @@ bool CSupComGroundMoveType::BelowSurface() const
 	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::BelowSurface(subOrdered, IsDiving());
 }
 
+bool CSupComGroundMoveType::DeckGunShut(float openFrames) const
+{
+	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::DeckGunShut(subOrdered, diveFromSub, gs->frameNum - depthStartFrame, depthFrames, openFrames);
+}
+
 float CSupComGroundMoveType::SubSpeedFactor() const
 {
 	return KT1::Core::Move::SubSpeedFactor(BelowSurface(), subSpeedMult);

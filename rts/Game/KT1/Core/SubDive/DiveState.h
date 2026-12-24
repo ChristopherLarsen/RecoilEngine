@@ -57,6 +57,15 @@ inline bool BelowSurface(bool ordered, bool changing) {
 	return ordered || changing;
 }
 
+// N40: a submarine's deck gun behind doors. It is off while the hull is in the submerged layer, and after surfacing until its opening
+// clip has ended; a hull on its way down from the surface keeps it until it is down. `leftSub`: the last move left from the submerged
+// layer, also after a turn back part-way. elapsed, moveFrames: of the last move; a hull that never moved has 0 for its length.
+// PARITY: units/XSS0203/XSS0203_script.lua:29-62, units/XSS0304/XSS0304_script.lua:30-63 (on the layer's change, not the order's)
+inline bool DeckGunShut(bool ordered, bool leftSub, int elapsed, float moveFrames, float openFrames) {
+	const float since = static_cast<float>(elapsed) - moveFrames;   // the move's end
+	return ordered ? (leftSub || since >= 0.0f) : (leftSub && since < openFrames);
+}
+
 // MOV-011 R4: the layer changes on the first frame at the destination depth. Run the height update
 // on that frame too, even if surfacing from shallow water took a fractional number of frames.
 struct DiveTiming { bool changing; bool needsUpdate; };

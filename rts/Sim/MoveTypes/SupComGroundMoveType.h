@@ -146,6 +146,7 @@ public:
 	bool IsDiving() const;
 	bool IsDived() const { return submarine && subOrdered && !IsDiving(); }   ///< fully down, also where a shallow floor ended the dive
 	bool BelowSurface() const;  ///< 03-085/121: includes both dive transitions
+	bool DeckGunShut(float openFrames) const;  ///< KT1 N40: submerged, or surfaced for less than openFrames
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
 
