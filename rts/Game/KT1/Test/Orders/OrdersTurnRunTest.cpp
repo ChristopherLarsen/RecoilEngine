@@ -948,6 +948,25 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REFUEL", "DS-000167: a repairing guard serves its l
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 2"));
 }
 
+KT1_RATE_CASE("ORD-ACT-FERRY-SPOT", "MO11: a rider waits where its beacon was when it set out; ordered anew it walks to where it is (PARITY: faf-re CUnitWaitForFerryTask.cpp:209-228)") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_FACTORY, 0, 900, 100);   // the beacon, dragged here
+	rig.Put(3, DEF_TANK, 0, 900, 300);
+	FerryRoute& route = rig.state.ferry[rig.state.SlotOf(3)];
+	route.active = true;
+	route.marker = 2;
+	rig.state.ferryUnits.Insert(3);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.state.ferrySpots = {{1, 2, 100, 0, 100}};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.empty());
+	rig.state.ferrySpots.clear();
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow);
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-FOLLOWER", "DS-000168: an engineer's guard with nothing to do ends when an order waits behind it") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.state.defs[DEF_BUILDER].Set(DefFlag::Engineer, true);

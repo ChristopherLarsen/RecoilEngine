@@ -106,13 +106,21 @@ void Busy(State& s) {
 	s.fillSquaresUsed = 17;
 	s.refillTurn = 23;
 	s.fillTurn = 21;
+	s.ferrySpots.push_back({5, 20, 1.5f, 2, 3});
 	s.move[a].area = KeepArea(s, {2, 5, 6});
 	s.move[a].shape = 2;
 	s.move[a].offGrid = true;
 }
 
-// the bytes of version 13: without fillTurn, which version 14 writes last
+// the bytes of version 14: without the one ferry spot of Busy, which version 15 writes last
+std::string BeforeVersion15(std::string bytes) {
+	bytes.resize(bytes.size() - 6 * sizeof(int32_t));   // the count, the unit, the beacon, x, y, z
+	return bytes;
+}
+
+// the bytes of version 13: also without fillTurn, which version 14 writes at the end
 std::string BeforeVersion14(std::string bytes) {
+	bytes = BeforeVersion15(std::move(bytes));
 	bytes.resize(bytes.size() - sizeof(int32_t));
 	return bytes;
 }
@@ -179,6 +187,7 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	const MoveTrack& moved = b.move[b.SlotOf(3)];
 	KT1_CHECK(b.areas.size() == 1 && b.areas[0].cells == a.areas[0].cells && moved.area == b.areas[0].id && moved.shape == 2 && moved.offGrid);
 	KT1_CHECK(b.refillTurn == 23 && b.fillTurn == 21 && b.fillSquaresUsed == 17);
+	KT1_CHECK(b.ferrySpots.size() == 1 && b.ferrySpots[0].unit == 5 && b.ferrySpots[0].marker == 20 && b.ferrySpots[0].x == 1.5f && b.ferrySpots[0].z == 3);
 	KT1_CHECK(b.defs[2].escortHalt == a.defs[2].escortHalt && b.defs[2].Has(DefFlag::PointerOnly));
 	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
 	KT1_CHECK_EQ(b.turn.Size(), a.turn.Size());
@@ -225,6 +234,7 @@ KT1_CASE("ORDS-SAVE-V11", "a version 11 block keeps every order; a waypoint step
 	KT1_CHECK_EQ(now.refillTurn, NO_STEP);
 	KT1_CHECK_EQ(now.fillTurn, NO_STEP);
 	KT1_CHECK(now.areas.empty() && now.move[now.SlotOf(3)].area == 0);   // unknown: the next refill is run
+	old.ferrySpots.clear();
 	old.refillTurn = NO_STEP;
 	old.fillTurn = NO_STEP;
 	old.areas.clear();
@@ -265,12 +275,27 @@ KT1_CASE("ORDS-SAVE-V13", "a version 13 block (1232) loads whole; no fill has a 
 	KT1_CHECK_EQ(now.fillTurn, NO_STEP);
 	KT1_CHECK(now.refillTurn == old.refillTurn && now.areas.size() == 1 && now.move[now.SlotOf(3)].area == old.move[old.SlotOf(3)].area);
 	old.fillTurn = NO_STEP;
+	old.ferrySpots.clear();
 	KT1_CHECK(Saved(now) == Saved(old));
 	// read as the present version it is a cut chunk
 	State cut;
 	Fresh(cut);
 	Reader again(bytes);
 	KT1_CHECK(!LoadState(cut, again, 14));
+}
+
+KT1_CASE("ORDS-SAVE-V14", "a version 14 block (1235) loads whole; no rider has an old beacon place") {
+	State old;
+	Busy(old);
+	const std::string bytes = BeforeVersion15(Saved(old));
+	State now;
+	Fresh(now);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(now, r, 14));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(now.fillTurn == 21 && now.ferrySpots.empty());
+	old.ferrySpots.clear();
+	KT1_CHECK(Saved(now) == Saved(old));
 }
 
 KT1_CASE("ORDS-SAVE-V11-CHUNK", "the registry's version gate, with the Orders rule's range, lets a version 11 chunk through to the load and stops version 10") {

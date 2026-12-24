@@ -219,6 +219,13 @@ struct RiderOrders {
 	std::vector<LaterOrder> orders;
 };
 
+// MO11: a rider whose beacon was dragged after it set out goes on to the old place, and waits there
+struct FerrySpot {
+	UnitId unit = NO_UNIT;
+	UnitId marker = NO_UNIT;
+	float x = 0, y = 0, z = 0;
+};
+
 struct Failure {                     // GG.Ord.failures (test instruments)
 	UnitId unit = NO_UNIT;
 	Step step = NO_STEP;
@@ -346,6 +353,7 @@ public:
 
 	std::vector<Failure> failures;   // dev instrument, never compared
 	std::vector<RiderOrders> riderOrders;   // ferry riders with orders behind their boarding, in the order they were sent aboard
+	std::vector<FerrySpot> ferrySpots;      // riders that wait where their beacon was, in the order the drags left them there
 };
 
 // PARITY: what an upgraded structure takes from the one it replaces; nullopt: the old unit is not tracked

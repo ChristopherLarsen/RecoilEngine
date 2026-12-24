@@ -59,6 +59,7 @@ struct Waypoint {
 	int unit = 0;                         // the unit whose marker was grabbed, and the order's place in its queue (Q1-H2)
 	size_t index = 0;
 	bool rally = false;                   // audit-waypoint-editing W2, W3: a factory rally node (index from 0 in its rally list)
+	bool ferry = false;                   // MO11: a point of a ferry route; unit: its beacon, index: 0 the beacon, then the points in order
 	I::Point mark{};                      // a move's marker as drawn: the formation's centre, or pos
 	int after = 0;                        // the moves behind it in that queue with the same marker
 };
@@ -397,7 +398,7 @@ private:
 	// the queued order under a screen point; centres: a formation's shared marker counts too (an edit of one is not offered)
 	std::optional<Waypoint> At(float x, float y, bool centres = false) const {
 		std::optional<Waypoint> best;
-		float nearest = GRAB * Scale();
+		I::NodePick pick{GRAB * Scale()};
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
 			for (size_t i = 0; i < queue.size(); ++i) {
@@ -412,8 +413,7 @@ private:
 					const auto centre = HudSites::OnScreen(mark.x, CGround::GetHeightReal(mark.x, mark.z, false), mark.z);
 					d = std::min(d, std::max(std::abs(centre.x - x), std::abs(centre.y - y)));
 				}
-				if (d > nearest || (best && d >= nearest)) continue;
-				nearest = d;
+				if (!pick.Takes(d)) continue;
 				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
 				if (move) {
 					best->mark = mark;
@@ -428,9 +428,15 @@ private:
 				const I::Point p{U::Rule(u, (at + "x").c_str()).value_or(0.0f), U::Rule(u, (at + "y").c_str()).value_or(0.0f), U::Rule(u, (at + "z").c_str()).value_or(0.0f)};
 				const auto s = HudSites::OnScreen(p.x, p.y, p.z);
 				const float d = std::max(std::abs(s.x - x), std::abs(s.y - y));
-				if (d > nearest || (best && d >= nearest)) continue;
-				nearest = d;
+				if (!pick.Takes(d)) continue;
 				best = Waypoint{p, static_cast<int>(U::Rule(u, (at + "cmd").c_str()).value_or(0.0f)), std::nullopt, u, static_cast<size_t>(i - 1), true};
+			}
+			const auto points = FerryPointsOf(u);
+			for (size_t i = 0; i < points.size(); ++i) {
+				const auto s = HudSites::OnScreen(points[i].x, points[i].y, points[i].z);
+				if (!pick.Takes(std::max(std::abs(s.x - x), std::abs(s.y - y)), true)) continue;
+				best = Waypoint{points[i], I::QueueDetail::FERRY, std::nullopt, u, i};
+				best->ferry = true;
 			}
 		}
 		return best;
@@ -638,7 +644,7 @@ private:
 	}
 	void Release(float x, float y) {
 		if (std::exchange(removing, false)) {
-			if (const auto w = At(x, y); w && U::Keys().shift && U::Keys().ctrl) w->rally ? RemoveRally(*w) : RemoveWaypoint(*w);
+			if (const auto w = At(x, y); w && U::Keys().shift && U::Keys().ctrl) w->ferry ? RemoveFerryPoint(*w) : w->rally ? RemoveRally(*w) : RemoveWaypoint(*w);
 			return;
 		}
 		if (const auto c = std::exchange(convert, std::nullopt)) {
@@ -657,6 +663,7 @@ private:
 		const auto d = std::exchange(drag, std::nullopt);
 		if (!d) return;
 		auto hit = HitAt(x, y);
+		if (d->w.ferry) return DropFerryPoint(d->w, hit, d->to);
 		if (d->w.rally) return DropRally(d->w, hit, d->to);
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
@@ -669,7 +676,7 @@ private:
 	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a clicked move waypoint restarts as a patrol when every live
 	// selected unit (none a POD) has it queued, not last, in a queue of moves only
 	bool CanRestartAsPatrol(const Waypoint& w) const {
-		if (w.target || w.rally || w.cmd != Input::MOVE) return false;
+		if (w.target || w.rally || w.ferry || w.cmd != Input::MOVE) return false;
 		const auto selected = M::Selection();
 		bool live = false;
 		for (const int u: selected) {
@@ -826,6 +833,36 @@ private:
 		for (const auto& h: RallyHolders(w.pos, w.cmd, w.unit)) drop(h);
 		OnHolders(w, [this](int unit, size_t, const I::Order& c) { Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)}); });
 	}
+	// MO11: a beacon's route as KT1OrdersFerry.cpp publishes it: the beacon, the points, the end; empty: no beacon
+	std::vector<I::Point> FerryPointsOf(int u) const {
+		const auto ex = U::Rule(u, "ferry_ex"), ez = U::Rule(u, "ferry_ez"), n = U::Rule(u, "ferry_n");
+		if (!ex || !ez || !n) return {};
+		const auto on = [](float x, float z) { return I::Point{x, CGround::GetHeightReal(x, z, false), z}; };
+		const auto at = HudSites::Place(L, u);
+		if (!at) return {};
+		std::vector<I::Point> out{ToPoint(*at)};
+		for (int i = 1; i <= static_cast<int>(*n); ++i) {
+			const std::string key = "ferry_" + std::to_string(i);
+			out.push_back(on(U::Rule(u, (key + "_x").c_str()).value_or(0.0f), U::Rule(u, (key + "_z").c_str()).value_or(0.0f)));
+		}
+		out.push_back(on(*ex, *ez));
+		return out;
+	}
+	// PARITY:faf-re UiRuntimeTypes.cpp:21189-21200, CWldSession.cpp:6002-6162: a dragged point moves at the release, for every transport
+	// given the same order. Ours have a beacon each: the own ones whose route has this point in the same place
+	template <typename Do> void OnFerries(const Waypoint& w, Do act) const {
+		for (const int u: OwnUnits()) {
+			const auto points = FerryPointsOf(u);
+			if (u == w.unit || (w.index < points.size() && points[w.index].x == w.pos.x && points[w.index].z == w.pos.z)) act(std::to_string(u) + ":" + std::to_string(w.index));
+		}
+	}
+	void DropFerryPoint(const Waypoint& w, const std::optional<I::Drop>& hit, std::optional<I::Point> to) const {
+		std::optional<I::Point> dest = hit && hit->kind == I::Drop::Kind::Ground ? std::optional<I::Point>(hit->at) : to;
+		if (!dest) return;
+		dest = I::Inside(*dest, Playable());
+		OnFerries(w, [&](const std::string& at) { RulesMsg("ferry_move:" + at + ":" + std::to_string(dest->x) + ":" + std::to_string(dest->z)); });
+	}
+	void RemoveFerryPoint(const Waypoint& w) const { OnFerries(w, [](const std::string& at) { RulesMsg("ferry_del:" + at); }); }
 	// a rally order to dest
 	void EditRally(const I::Holder& h, const I::Point& dest) const {
 		const std::string fac = std::to_string(h.unit) + ":" + std::to_string(h.index + 1);

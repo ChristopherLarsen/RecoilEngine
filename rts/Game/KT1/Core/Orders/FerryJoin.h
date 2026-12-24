@@ -142,6 +142,7 @@ inline void ForgetFerryUnit(State& state, UnitId unit) {
 		std::erase_if(route.arrived, [unit](const FerryArrival& arrival) { return arrival.unit == unit; });
 	}
 	for (const UnitId t : ended) state.ferryUnits.Erase(t);
+	std::erase_if(state.ferrySpots, [unit](const FerrySpot& k) { return k.unit == unit || k.marker == unit; });
 }
 
 // MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268, the rider's order ends when it is down and its next one runs; the

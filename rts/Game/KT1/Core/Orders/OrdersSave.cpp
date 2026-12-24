@@ -20,6 +20,7 @@ constexpr size_t ARRIVAL_BYTES = 8;  // DESIGN: FerryArrival as written below
 constexpr size_t VIA_BYTES = 4;      // DESIGN: one route-point coordinate
 constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
 constexpr size_t RIDER_BYTES = 13;   // DESIGN: RiderOrders with no order, as written below
+constexpr size_t SPOT_BYTES = 20;    // DESIGN: a FerrySpot, as written below
 constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -416,6 +417,8 @@ void SaveState(const State& s, Writer& w) {
 		w.I32(m.area); w.U8(m.shape); w.Bool(m.offGrid); w.Bool(m.pocket);
 	}
 	w.I32(s.fillTurn);
+	PutCount(w, s.ferrySpots.size());
+	for (const FerrySpot& k : s.ferrySpots) { w.I32(k.unit); w.I32(k.marker); w.F32(k.x); w.F32(k.y); w.F32(k.z); }
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -480,6 +483,14 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 		}
 	}
 	s.fillTurn = (version >= 14) ? r.I32() : NO_STEP;
+	if (version >= 15) {                                       // before: no beacon was ever dragged
+		if (!GetCount(r, n, maxUnits, SPOT_BYTES)) return false;
+		s.ferrySpots.assign(n, {});
+		for (FerrySpot& k : s.ferrySpots) {
+			k.unit = r.I32(); k.marker = r.I32(); k.x = r.F32(); k.y = r.F32(); k.z = r.F32();
+			if (!InUnits(k.unit, maxUnits) || !InUnits(k.marker, maxUnits)) return false;
+		}
+	}
 	s.turnThisStep.clear();
 	s.issued.clear();
 	s.fallbacks.clear();

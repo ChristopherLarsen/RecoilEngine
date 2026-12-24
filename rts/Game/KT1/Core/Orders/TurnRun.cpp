@@ -12,6 +12,7 @@
 #include "TurnActions.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/FerryEdit.h"
 
 namespace KT1::Core::Orders {
 
@@ -157,6 +158,11 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	}
 	if (ferryMarker) {
 		f.spread = unit & 7;
+		if (const FerrySpot* spot = FerrySpotOf(a.state, unit, guarded)) {   // MO11: the beacon was dragged after this rider set out
+			f.gx = spot->x;
+			f.gy = spot->y;
+			f.gz = spot->z;
+		}
 		f.still = me.vx * me.vx + me.vz * me.vz < a.params.guard.stillSpeed * a.params.guard.stillSpeed;
 	}
 	RingView ring;
