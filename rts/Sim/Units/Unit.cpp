@@ -1367,7 +1367,10 @@ void CUnit::KT1UpdateKamikaze()
 			CGameHelper::GetEnemyUnitsNoLosTest(midPos, range + SQUARE_SIZE, allyteam, near);
 		fire = std::any_of(near.begin(), near.end(), [&](int id) {
 			const CUnit* u = unitHandler.GetUnitUnsafe(id);
-			return !u->IsInAir() && reached(u->midPos);
+			// PARITY: XRL0302_unit.bp:167-170: Land, Water and Seabed, not a dived submarine
+			const auto* hull = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+			const bool dived = hull != nullptr && hull->IsSubmarine() && hull->BelowSurface();
+			return !u->IsInAir() && !dived && reached(u->midPos);
 		});
 	}
 	if (fire)

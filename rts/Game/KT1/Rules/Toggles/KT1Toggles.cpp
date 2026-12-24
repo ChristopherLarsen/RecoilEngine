@@ -338,7 +338,9 @@ private:
 	}
 	bool OnOffOrder(CUnit& u, const Command& c) {
 		const int only = OnlyCap(CapsOf(u.id));
-		if (only == 0) return true;   // not one cap: the engine's own on/off
+		// a carrier's on/off is its auto deploy (Rules/Exp), whatever else it can switch. PARITY: lua/system/blueprints-units.lua:706-729
+		const std::string* deploys = DefParams::Find(*u.unitDef, "spc_auto_deploy");
+		if (only == 0 || (deploys != nullptr && (*deploys == "true" || *deploys == "1"))) return true;   // not one cap: the engine's own on/off
 		const bool has = c.GetNumParams() > 0;
 		ApplyWorking(u, static_cast<Cap>(only), has, has ? c.GetParam(0) : 0.0f);
 		return false;

@@ -466,7 +466,12 @@ float BuildRate(const CUnit& u) {
 std::map<int32_t, float> Assisting(const SI::State& state) {
 	std::map<int32_t, float> sum;
 	for (const CUnit* b : unitHandler.GetActiveUnits()) {
-		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->GetTransporter() != nullptr || b->commandAI->commandQue.empty()) continue;
+		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->GetTransporter() != nullptr) continue;
+		if (const int32_t to = AbilitiesApi::HelpsTo(b->id); to >= 0 && state.silos.count(to) != 0) {   // a station, or its pod
+			if (Unit(to) != nullptr) sum[to] += BuildRate(*b);
+			continue;
+		}
+		if (b->commandAI->commandQue.empty()) continue;
 		const Command& c = b->commandAI->commandQue.front();
 		if (c.GetID() != CMD_GUARD || c.GetNumParams() < 1) continue;
 		const int32_t id = static_cast<int32_t>(c.GetParam(0));
@@ -537,6 +542,15 @@ float Store(int unit) {
 	if (r == nullptr) return -1.0f;   // DESIGN: -1 no silo
 	const auto it = r->state.silos.find(unit);
 	return it != r->state.silos.end() ? it->second.store : -1.0f;   // DESIGN: -1 no silo
+}
+bool Loading(int unit) {
+	const Silo* r = Silo::Find();
+	if (r == nullptr) return false;
+	const auto it = r->state.silos.find(unit);
+	const CUnit* u = Unit(unit);
+	if (it == r->state.silos.end() || u == nullptr) return false;
+	const Def& d = r->state.Of(it->second.def);
+	return it->second.automatic && it->second.store < d.max && d.rate > 0 && !u->beingBuilt && u->GetTransporter() == nullptr && !Paused(*u);
 }
 float Progress(int unit) {
 	const Silo* r = Silo::Find();

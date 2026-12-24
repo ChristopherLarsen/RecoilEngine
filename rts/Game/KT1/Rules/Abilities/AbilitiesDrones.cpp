@@ -15,6 +15,7 @@
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the dock pieces are sim geometry
 #include "Sim/Features/Feature.h"
@@ -124,6 +125,8 @@ bool UpgradeRuns(const AB::State& state, int32_t id) {
 	return (it != state.units.end() && it->second.task && static_cast<AB::Task>(it->second.task->kind) == AB::Task::Install)
 		|| (EcoFrameApi::Active() && EcoFrameApi::Upgrading(id));
 }
+// PARITY:faf-re CUnitPodAssist.cpp:166-172: a whole unit that enhances or loads a missile is helped itself
+bool Works(const AB::State& state, int32_t id) { return UpgradeRuns(state, id) || SiloApi::Loading(id); }
 } // namespace
 
 void Abilities::Created(int32_t id, int32_t def) {
@@ -405,12 +408,13 @@ void Abilities::DroneLost(int32_t d, bool surviving, bool retiring) {
 	}
 }
 
-void Abilities::CarrierGone(int32_t u) {   // its drones are no longer its own
+void Abilities::CarrierGone(int32_t u) {   // PARITY: UEL0001_script.lua:344, UEL0301_script.lua:132, 196: the pods are in its trash, they go with it
 	const auto it = state.carriers.find(u);
 	if (it == state.carriers.end()) return;
 	const std::vector<int32_t> drones = it->second.drones;
-	for (const int32_t d : drones) DroneLost(d, true, true);
+	for (const int32_t d : drones) DroneLost(d, false, true);
 	state.carriers.erase(u);
+	for (const int32_t d : drones) if (CUnit* x = Doors::Living(d)) Doors::Kill(*x, false, false);
 }
 
 // R2, R3: one missing slot at a time per carrier
@@ -514,10 +518,11 @@ void Abilities::Assist(int32_t id, float reach) {
 		if (t == id) continue;
 		const CUnit* x = Doors::Living(t);
 		if (x == nullptr || x->GetTransporter() != nullptr) continue;
-		if (Building(x) ? !canAssist : (!u->unitDef->canRepair || !x->unitDef->repairable)) continue;
+		const bool helped = canAssist && Works(state, t);
+		if (!helped && (Building(x) ? !canAssist : (!u->unitDef->canRepair || !x->unitDef->repairable))) continue;
 		const float dx = x->pos.x - u->pos.x, dz = x->pos.z - u->pos.z;
-		facts.push_back({x->id, dx * dx + dz * dz, x->radius, x->allyteam == u->allyteam, x->unitDef->canfly, x->speed.w > WALKING,
-			x->buildProgress < 1, x->health < x->maxHealth, false});
+		facts.push_back({x->id, dx * dx + dz * dz, x->radius, x->allyteam == u->allyteam, x->speed.w > WALKING,
+			x->buildProgress < 1, x->health < x->maxHealth, false, helped});
 	}
 	if (u->unitDef->canReclaim) {   // the reclaimable features in reach, as Orders' Wrecks scan lists them
 		QuadFieldQuery q;
@@ -526,7 +531,7 @@ void Abilities::Assist(int32_t id, float reach) {
 			if (f->deleteMe || !f->def->reclaimable) continue;
 			const float dx = f->pos.x - u->pos.x, dz = f->pos.z - u->pos.z;
 			const int32_t target = static_cast<int32_t>(unitHandler.MaxUnits()) + static_cast<int32_t>(f->id);
-			facts.push_back({target, dx * dx + dz * dz, f->radius, true, false, false, false, false, true});
+			facts.push_back({target, dx * dx + dz * dz, f->radius, true, false, false, false, true});
 		}
 	}
 	const std::optional<AB::AssistPick> pick = AB::PickAssist(facts, reach, def.exact);
@@ -565,7 +570,7 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 		const auto g = s.given.find(d);
 		const Command* own = Front(*x);
 		const bool busy = own != nullptr || Doors::Building(*x) != Doors::NO_UNIT || (g != s.given.end() && g->second.id == CMD_REPAIR
-			&& UpgradeRuns(state, static_cast<int32_t>(g->second.target)));   // an upgrade it helps leaves it without an order
+			&& Works(state, static_cast<int32_t>(g->second.target)));   // an upgrade it helps leaves it without an order
 		const AB::PodState pod = g == s.given.end() && s.docked.count(d) > 0 && x->neutral ? AB::PodState::Home : AB::PodState::Free;
 		if (!busy && !AB::PodLooks(pod, f, Core::Rate::Every(TICK_S))) continue;
 		if (PlayerControls(*x, g == s.given.end() ? nullptr : &g->second)) {
@@ -588,7 +593,7 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 			const CUnit* y = Doors::Living(t);
 			if (t == d || y == nullptr || y->allyteam != x->allyteam || y->speed.w > WALKING || reclaiming.count(t) > 0) continue;
 			std::optional<AB::Work> work;
-			if (AB::RepairedItself(Building(y), y->health < y->maxHealth, UpgradeRuns(state, t))) {   // 11-034: an upgrade is helped too
+			if (AB::RepairedItself(Building(y), y->health < y->maxHealth, Works(state, t))) {   // 11-034: an upgrade is helped too
 				work = AB::Work{CMD_REPAIR, static_cast<float>(t)};
 			} else {
 				const int32_t focus = Doors::Building(*y);
@@ -613,7 +618,7 @@ void Abilities::StationDrones(int32_t f, int32_t id, float reach) {
 		if (picked) {
 			const bool repair = picked->id == CMD_REPAIR;
 			const CUnit* host = repair ? Doors::Living(static_cast<int32_t>(picked->target)) : nullptr;
-			const bool upgrading = host != nullptr && UpgradeRuns(state, host->id);
+			const bool upgrading = host != nullptr && Works(state, host->id);
 			// a healthy unit's upgrade leaves nothing to repair: the work stands without an order, which would end at once again
 			const bool standing = own != nullptr || (upgrading && !Building(host) && host->health >= host->maxHealth);
 			if (standing && g != s.given.end() && g->second == *picked) continue;
@@ -651,7 +656,7 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 				jobs.push_back({id, feature->id, true});
 		} else if (work.id == CMD_REPAIR) {
 			const CUnit* target = Doors::Living(static_cast<int32_t>(work.target));
-			if (target == nullptr || target == u || target->allyteam != u->allyteam || target->unitDef->canfly
+			if (target == nullptr || target == u || target->allyteam != u->allyteam
 				|| target->speed.w > WALKING || target->GetTransporter() != nullptr || !inReach(*target)) continue;
 			if (Building(target) ? !def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit())
 				: (!u->unitDef->canRepair || !target->unitDef->repairable || target->health >= target->maxHealth)) continue;
@@ -659,6 +664,21 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 		}
 	}
 	return jobs;
+}
+
+// a station that works itself helps this whole unit's upgrade or missile now
+bool Abilities::StationHelps(int32_t station, int32_t unit) const {
+	const auto w = state.assistingWork.find(station);
+	if (w == state.assistingWork.end() || !(w->second == AB::Work{CMD_REPAIR, static_cast<float>(unit)})) return false;
+	const CUnit* u = Doors::Living(station);
+	const CUnit* x = Doors::Living(unit);
+	if (u == nullptr || x == nullptr || u == x || u->beingBuilt || x->beingBuilt || state.assistOff.count(station) || u->GetTransporter() != nullptr
+		|| x->GetTransporter() != nullptr || Doors::Paused(*u) || !Doors::Queue(*u).empty() || Doors::Building(*u) != Doors::NO_UNIT) return false;
+	const AB::Def& def = state.Of(u->unitDef->id);
+	if (!def.reach || !def.WorksItself() || !def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit())) return false;
+	if (x->allyteam != u->allyteam || x->health < x->maxHealth || x->speed.w > WALKING || !Works(state, unit)) return false;
+	const float r = *def.reach + (def.exact ? 0.0f : x->radius);
+	return u->pos.SqDistance2D(x->pos) <= r * r;
 }
 
 void Abilities::AssistWork() {   // compatibility path when the construction economy is still driven by Lua

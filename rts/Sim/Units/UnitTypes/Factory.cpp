@@ -12,6 +12,7 @@
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
+#include "Game/KT1/Rules/Common/DefParams.h"   // KT1 hook: a mobile factory builds below
 #include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Game/GameHelper.h"
 #include "Game/WaitCommandsAI.h"
@@ -75,7 +76,8 @@ namespace {
 bool SubmergedBuildBlockedFor(const CUnit* unit)
 {
 	const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
-	return scmt != nullptr && KT1::Core::Builders::SubmergedBuildBlocked(scmt->IsSubmarine(), scmt->BelowSurface());
+	return scmt != nullptr && KT1::Core::Builders::SubmergedBuildBlocked(scmt->IsSubmarine(), scmt->BelowSurface(),
+		KT1::DefParams::Is(*unit->unitDef, "spc_unit_builder", "1"));
 }
 
 } // namespace

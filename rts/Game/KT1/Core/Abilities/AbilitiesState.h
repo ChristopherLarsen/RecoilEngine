@@ -186,7 +186,8 @@ enum class AssistKind : int32_t { Build = 0, Repair = 1, Reclaim = 2 };   // SPC
 struct Fact {   // SPC-008 v2: one unit or reclaimable feature the scan saw
 	int32_t id = 0;
 	float distSq = 0, radius = 0;
-	bool ally = false, air = false, moving = false, building = false, damaged = false, reclaimable = false;
+	bool ally = false, moving = false, building = false, damaged = false, reclaimable = false;
+	bool helped = false;   // whole, with an upgrade or a missile in the making
 };
 struct AssistPick {
 	AssistKind kind = AssistKind::Build;

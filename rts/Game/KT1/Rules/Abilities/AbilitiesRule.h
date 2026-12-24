@@ -114,6 +114,7 @@ private:
 	void FollowOne(int32_t f, int32_t u, Core::Abilities::Carrier& c);
 	void Assist(int32_t u, float reach);
 	void StationDrones(int32_t f, int32_t u, float reach);
+	bool StationHelps(int32_t station, int32_t unit) const;
 	void AssistWork();
 	void DroneLost(int32_t d, bool surviving, bool retiring = false);
 	void CarrierGone(int32_t u);

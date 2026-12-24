@@ -271,17 +271,17 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 	return e;
 }
 
-// SPC-008 R2: the original guard scan's order in one place. Allies only, at rest and on the ground, inside the reach
-// (the target's radius added unless the reach is exact); the nearest unfinished or damaged unit wins, and a
+// SPC-008 R2: the original guard scan's order in one place. Allies only, at rest, inside the reach
+// (the target's radius added unless the reach is exact); the nearest unfinished, damaged, upgrading or missile-loading unit wins, and a
 // reclaimable feature is taken only when no such unit is in reach.
 std::optional<AssistPick> PickAssist(const std::vector<Fact>& facts, float reach, bool exact) {
 	std::optional<AssistPick> work, reclaim;
 	float workSq = 0, reclaimSq = 0;
 	for (const Fact& f : facts) {
-		if (!f.ally || f.air || f.moving) continue;
+		if (!f.ally || f.moving) continue;   // PARITY:faf-re CUnitPodAssist.cpp:117-155: no word of aircraft
 		const float r = exact ? reach : reach + f.radius;
 		if (f.distSq > r * r) continue;
-		if (f.building || f.damaged) {
+		if (f.building || f.damaged || f.helped) {
 			if (!work || f.distSq < workSq) {
 				workSq = f.distSq;
 				work = AssistPick{f.building ? AssistKind::Build : AssistKind::Repair, f.id};

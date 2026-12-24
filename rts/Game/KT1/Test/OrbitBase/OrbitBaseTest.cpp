@@ -83,3 +83,34 @@ KT1_CASE("ORB-MANUAL", "a satellite ordered by hand is refused while one lives o
 	KT1_CHECK(s.Gone(10) == NONE);
 	KT1_CHECK(!s.RefusesManual(10, false, 0));
 }
+
+KT1_CASE("ORB-CANCEL", "a finished satellite lost is ordered again once; one lost in the build is not (XEA0002_script.lua:24-28, 46-51)") {
+	State s;
+	s.Adopt(10, 20);
+	s.Unlink(20);
+	KT1_CHECK(s.Wants(10, false, true));
+	KT1_CHECK(!s.Wants(10, false, true));        // the player took the order away
+	s.Adopt(10, 21, true);
+	KT1_CHECK(s.RefusesManual(10, true, 1));
+	s.Unlink(21);                                // cancelled in the build
+	KT1_CHECK(!s.Wants(10, false, true) && !s.RefusesManual(10, false, 0));
+	s.Adopt(10, 22, true);                       // ordered by hand, and finished
+	KT1_CHECK(s.Finished(10, 100, 150) && !s.Finished(10, 101, 150));
+	s.Adopt(10, 22);
+	KT1_CHECK(!s.Leaves(10, 249) && s.Leaves(10, 250) && !s.Leaves(10, 251));
+	KT1_CHECK(!s.Wants(10, false, false) && s.Wants(10, false, true));
+}
+
+KT1_CASE("ORB-OPENS", "the first satellite is there when the arms are open, and none is taken by hand meanwhile (XEB2402_Script.lua:33-62, 106-118)") {
+	State s;
+	KT1_CHECK(!s.Opened(10, 1000, 100) && s.First(10) && s.RefusesManual(10, false, 0));
+	KT1_CHECK(!s.Opened(10, 1099, 100) && s.Opened(10, 1100, 100));
+	s.held[11] = 7; s.owed.insert(12); s.making.insert(13); s.child[13] = 5;
+	KT1::Core::Registry::Writer w; s.Save(w);
+	const std::string bytes = w.Bytes();
+	KT1::Core::Registry::Reader r(bytes);
+	State b;
+	KT1_CHECK(b.Load(r) && r.AtEnd() && b.opens == s.opens && b.held == s.held && b.owed == s.owed && b.making == s.making);
+	s.Adopt(10, 20);
+	KT1_CHECK(!s.First(10) && s.opens.empty());
+}

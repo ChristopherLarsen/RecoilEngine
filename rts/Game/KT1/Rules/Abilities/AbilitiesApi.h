@@ -20,6 +20,7 @@ struct StationJob {
 	bool feature;
 };
 bool Mends(int32_t drone, int32_t unit);   // SPC-008 v3: its station (or carrier) has given the drone the repair of this unit
+int32_t HelpsTo(int32_t builder);   // the whole unit a station works on itself, or has given this pod; -1 none
 bool HelpsInstall(int32_t builder, int32_t unit);   // its rate goes into the unit's running install
 bool Enhancing(int32_t unit);                       // V19: an install or a removal is its running task
 bool PauseOnTransfer(int32_t unit);   // 15-037 engineering station or one of its drones
