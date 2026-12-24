@@ -90,7 +90,7 @@ public:
 
 	void GameFrame(int) override {
 		if (!any) return;
-		for (const int32_t c : std::exchange(state.doomed, {})) if (CUnit* u = Doors::Living(c)) Doors::Kill(*u, false, false);
+		for (const int32_t c : std::exchange(state.doomed, {})) if (CUnit* u = Doors::Living(c)) Doors::KillAsHit(*u);   // PARITY: XEB2402_Script.lua:136-139: it falls
 		for (const auto& [c, team] : std::exchange(state.handed, {})) if (CUnit* u = Doors::Living(c)) Doors::Give(*u, team);
 		ids.clear();
 		ForUnitsOfDefs(bases, [this](const CUnit* u) { if (!u->beingBuilt) ids.push_back(u->id); });
