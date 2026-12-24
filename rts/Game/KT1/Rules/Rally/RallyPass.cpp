@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Common/Buttons.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
@@ -171,6 +172,12 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 	return 0;
 }
 
+// PARITY:faf-re CWldSession.cpp:9111-9144 (OR UI5a): a rally set outside the playable rectangle is not sent; the old one stays
+static bool InPlay(float x, float z) {
+	const auto& rect = Core::TerrainTypes::PathBounds();
+	return !rect.bounded || rect.Contains(x, z);
+}
+
 bool Rally::PlayerMessage(const std::string& msg, int player) {
 	// audit-waypoint-editing W2, W3: rally_move:<fac>:<place from 1>:<x>:<y>:<z>, rally_del:<fac>:<place from 1>
 	const bool move = msg.compare(0, MOVE.size(), MOVE) == 0;
@@ -184,6 +191,7 @@ bool Rally::PlayerMessage(const std::string& msg, int player) {
 			: std::sscanf(body.c_str(), "%9d:%9d%n", &fac, &at, &used) == 2 && used == static_cast<int>(body.size());
 		const CUnit* u = ok ? ControlledUnit(fac, player) : nullptr;
 		if (u == nullptr || !HasRally(*u)) return true;
+		if (move && !InPlay(x, z)) return true;
 		if (move) MovePoint(fac, at - 1, x, y, z);
 		else RemovePoint(fac, at - 1);
 		return true;
@@ -201,7 +209,7 @@ bool Rally::PlayerMessage(const std::string& msg, int player) {
 	constexpr int FIELDS = 6;   // DESIGN: the message's numbers
 	if (std::sscanf(body.c_str(), "%9d:%9d:%f:%f:%f:%1d%n", &fac, &cmd, &x, &y, &z, &add, &used) != FIELDS || used != static_cast<int>(body.size())) return true;
 	const CUnit* u = ControlledUnit(fac, player);
-	if (u != nullptr && HasRally(*u) && cmd != CMD_GUARD && Core::Rally::RallyTakes(Mobile(*u), KindOf(cmd))) Set(fac, cmd, {x, y, z}, add == 1);
+	if (u != nullptr && InPlay(x, z) && HasRally(*u) && cmd != CMD_GUARD && Core::Rally::RallyTakes(Mobile(*u), KindOf(cmd))) Set(fac, cmd, {x, y, z}, add == 1);
 	return true;
 }
 

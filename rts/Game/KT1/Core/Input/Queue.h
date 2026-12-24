@@ -93,6 +93,15 @@ LauncherStop StopLauncher(const Orders& orders, bool building) {
 	return out;
 }
 
+// PARITY:faf-re lua/ui/game/orders.lua:337-342 (OR3a), the soft stop: a missile unit, a commander with a silo included, only
+// has its orders cleared; a factory's or a structure's build queue is cut back to the job in progress, and a structure with
+// a queued upgrade is not sent the Stop that would cancel it; everything else gets the real Stop.
+enum class Soft { ClearOrders, ReduceQueue, Stop };
+inline Soft SoftStopOf(bool silo, bool producer, bool upgrading) {
+	if (silo) return Soft::ClearOrders;
+	return (producer || upgrading) ? Soft::ReduceQueue : Soft::Stop;
+}
+
 inline bool NeedsDock(float health, float maxHealth) {
 	return maxHealth > 0.0f && health / maxHealth < 0.9f;
 }

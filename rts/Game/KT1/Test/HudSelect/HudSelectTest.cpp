@@ -372,3 +372,11 @@ KT1_CASE("HUD-SELECT-START-CAMERA", "audit-match-start: the camera goes to the c
 	KT1_CHECK(StartCameraDue(30, 30.0f, false) && StartCameraDue(45, 30.0f, false));
 	KT1_CHECK(!StartCameraDue(30, 30.0f, true) && !StartCameraDue(900, 30.0f, true));
 }
+
+KT1_CASE("HUDSELECT-UNBUILT-LOW", "OR6a: an unfinished Fatboy, Atlantis or Tempest ranks behind the engineers building it") {
+	BandRanks ranks;
+	KT1::Core::HudKit::Def carrier;
+	carrier.params["eco_code"] = "T4-NAV-MEGA-A";
+	KT1_CHECK_EQ(ranks.Rank(carrier, 0.5f), 6);
+	KT1_CHECK_EQ(ranks.Rank(carrier, 1.0f), ranks.Rank(carrier));
+}

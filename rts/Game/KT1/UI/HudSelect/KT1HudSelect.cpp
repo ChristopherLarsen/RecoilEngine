@@ -372,7 +372,7 @@ private:
 			// PARITY:faf-re SelectionDragger.cpp:381-383: an upgrading structure is taken; the original skips only the
 			// unfinished new half, and we have one unit during an upgrade
 			if (shift) return 0;
-			return ranks.Rank(*d);
+			return ranks.Rank(*d, M::Unit(L, u).build);
 		});
 	}
 	Units OfKind(const U::Def* def, int team) const {

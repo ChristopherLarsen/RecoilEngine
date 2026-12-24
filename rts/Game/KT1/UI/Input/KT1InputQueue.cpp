@@ -305,7 +305,20 @@ private:
 		std::vector<int> others;
 		for (const int u: M::Selection()) {
 			const auto* d = U::Of(L, u);
-			if (!d || (!d->factory && !d->MobileFactory())) {
+			if (!d) {
+				others.push_back(u);
+				continue;
+			}
+			const auto queued = U::Orders(L, u);
+			const bool upgrading = d->Structure()
+				&& std::any_of(queued.begin(), queued.end(), [](const auto& o) { return o.id == CMD_UPGRADE; });
+			const auto kind = I::SoftStopOf(d->params.contains("spc_silo_kind"), d->factory || d->MobileFactory(), upgrading);
+			if (kind == I::Soft::ClearOrders) {
+				const auto clear = I::StopLauncher(queued, false);
+				if (!clear.tags.empty()) Input::Give(L, {u}, Input::REMOVE, clear.tags);
+				continue;
+			}
+			if (kind == I::Soft::Stop) {
 				others.push_back(u);
 				continue;
 			}
@@ -314,7 +327,7 @@ private:
 			const auto tags = I::SoftStopTags(orders, job && U::Seen(*job).build > 0.0f);
 			if (!tags.empty()) U::Give(L, {u}, U::CMD_REMOVE_ID, tags, d->factory ? U::CTRL : U::NONE);
 		}
-		Stop(others, false);                  // a launcher's orders go, its missile goes on
+		Stop(others, false);
 	}
 	// 17-107: only damaged aircraft with an available dock command.
 	void DockDamaged() {

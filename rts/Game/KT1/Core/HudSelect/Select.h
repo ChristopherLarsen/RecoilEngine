@@ -83,6 +83,15 @@ struct BandRanks {
 	int combat = 0, scout = 0, transport = 1, builder = 2, structure = 3, drone = 4;
 	std::map<std::string, int> kinds;
 
+	// PARITY:faf-re ui/SelectionDragger.cpp:379-417 (OR6a): a unit being built that has LOWSELECTPRIO ranks behind everything.
+	// Ours of UEL0401, UES0401 and UAS0401, the ones that can be selected while built
+	int Rank(const HudKit::Def& d, float build) const {
+		constexpr int BEHIND_ALL = 6;   // PARITY: the original's priority for it
+		const auto code = d.Param("eco_code");
+		if (build < 1.0f && (code == "T4-LAND-MEGA-X" || code == "T4-NAV-MEGA-A" || code == "T4-NAV-MEGA-Y")) return BEHIND_ALL;
+		return Rank(d);
+	}
+
 	int Rank(const HudKit::Def& d) const {
 		// a def's own rank comes first: a deputy's loadouts share one eco_code but not one rank
 		if (const auto own = d.Number("sel_rank")) return static_cast<int>(*own);
