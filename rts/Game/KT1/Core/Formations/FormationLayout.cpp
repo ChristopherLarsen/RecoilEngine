@@ -97,6 +97,17 @@ bool AirTaken(const std::vector<std::pair<Num, Num>>& taken, Num across, Num beh
 	return false;
 }
 
+// MO4 (PARITY:categorizeUnits.lua:237-242, 281-299): one formation unit of an air group is its cell, set by the median footprint of
+// all its members; the largest one's is divided out again there
+Num AirStep(const std::vector<Member>& members, const AirValues& A) {
+	std::vector<Num> fps;
+	fps.reserve(members.size());
+	for (const Member& m: members) fps.push_back(RowFootprint(m));
+	std::sort(fps.begin(), fps.end());
+	const Num median = fps[(fps.size() + 1) / 2 - 1];
+	return LuaMax(median * A.gridFraction, median + A.gridAbsolute);
+}
+
 // BlockBuilderAirT3Bombers (Growth only): the leader row of 1, then lines of 2 columns, or 3 past stratWideOver,
 // at stratFactor times the spacing; strat is in id order
 void StratSlots(const std::vector<const Member*>& strat, const AirValues& A, Num spacing, std::vector<Slot>& out,
@@ -142,15 +153,9 @@ void AirChevronFill(std::vector<const Member*> pool, const std::vector<int32_t>&
 	std::vector<AirUnit> units;
 	units.reserve(pool.size());
 	for (const Member* m: pool) units.push_back({m, 1, false});
-	std::vector<Num> fps;
-	fps.reserve(units.size());
-	for (const AirUnit& u: units) fps.push_back(RowFootprint(*u.m));
-	std::sort(fps.begin(), fps.end());
-	const Num median = fps[(fps.size() + 1) / 2 - 1];
-	const Num grid = LuaMax(median * A.gridFraction, median + A.gridAbsolute);   // CalculateSizes, Air group
-	if (grid > 0)
+	if (spacing > 0)
 		for (AirUnit& u: units) {
-			const int32_t cell = static_cast<int32_t>(LuaCeil(RowFootprint(*u.m) / grid - CEIL_EPS));
+			const int32_t cell = static_cast<int32_t>(LuaCeil(RowFootprint(*u.m) / spacing - CEIL_EPS));
 			u.cell = cell > 1 ? cell : 1;
 		}
 	std::vector<std::pair<Num, Num>> used = taken;
@@ -782,6 +787,7 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 		if (anyStrat)
 			for (const Member& m: members) hasRest = hasRest || !m.stratBomber;
 		if (allFly && (!widths.empty() || (anyStrat && !hasRest))) {
+			slot = AirStep(members, F.air);
 			for (Member& m: members) m.cat = Category::Front;   // as RowSlots: the slots are all of the front category, so Assign keeps the layout
 			std::vector<const Member*> pool;
 			pool.reserve(members.size());
