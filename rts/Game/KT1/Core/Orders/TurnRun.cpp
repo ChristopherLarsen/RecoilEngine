@@ -836,7 +836,12 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
 	// OR7, PARITY:faf-re CUnitGuardTask.cpp:1651: the patrol's list, so on hold fire no enemy is found
-	if (!me.holdsFire && GuardReacts(*def, leadDef) && GuardInPlace(PlaceFacts(a, unit, guarded, *def, g, me), a.params.guard)) {   // R2
+	// PARITY:faf-re CUnitGuardTask.cpp:894-913: an aircraft goes by its charge, a ring place or not. DESIGN: nor past its leash, which would
+	// drop the enemy again at the next check (a battleship's 15 is far inside half its scan radius)
+	FollowFacts place = PlaceFacts(a, unit, guarded, *def, g, me);
+	if (def->Air()) place.hasRing = false;
+	const bool ready = GuardInPlace(place, a.params.guard) && !BeyondLeash(Gap(g, me), def->guardReturn);
+	if (!me.holdsFire && GuardReacts(*def, leadDef) && ready) {   // R2
 		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)

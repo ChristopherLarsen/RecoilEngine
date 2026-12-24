@@ -697,6 +697,21 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard is back within the charge's f
 		CheckGuard(a, 1, 2, 7);
 		KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 5");
 	}
+	{                                         // a leash shorter than half the scan radius: none past it, so no pick is dropped and retaken
+		Rig rig(testCase.StepsPerSecond());
+		rig.state.defs[DEF_TANK].guardReturn = 120;
+		rig.state.defs[DEF_TANK].guardScan = 1400;
+		rig.Put(1, DEF_TANK, 0, 100, 100);
+		rig.Put(2, DEF_FACTORY, 0, 300, 100);
+		rig.Put(5, DEF_TANK, 1, 160, 100);
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		Actor a = rig.At(0);
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
+		rig.world.units[2].x = 200;
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
+	}
 	FollowFacts f;                            // a group guard goes by its own place
 	f.guardScan = 200;
 	f.ux = 250;
