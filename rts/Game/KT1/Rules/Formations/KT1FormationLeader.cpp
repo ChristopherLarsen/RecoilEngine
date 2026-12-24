@@ -138,10 +138,12 @@ bool Formations::Follows(const CUnit& u, Num x, Num z) const {
 	return m != n->second.end() && follower(m->group, state.LeaderOf(m->group, Living));
 }
 
-// R10: it runs a leg of a formation patrol or attack-move with more to come, and the group is not in its places there yet
+// R10: it runs a leg of a formation move, patrol or attack-move with more to come, and the group is not in its places there yet.
+// PARITY:faf-re CAiFormationInstance.cpp:3776-4034: no member's formation command is over before every ground member is at its
+// place; seen 2026-12-24 with a second formation queued with Shift (card OR10)
 bool Formations::KeepsLeg(const CUnit& u) const {
 	const auto h = state.held.find(u.id);
-	if (h == state.held.end() || h->second.order == CMD_MOVE || !leaderOn) return false;
+	if (h == state.held.end() || !leaderOn) return false;
 	const F::HoldRecord& m = h->second;
 	const F::LeadState* lead = state.FormOf(m.group);
 	if (lead == nullptr || lead->formed) return false;
@@ -273,7 +275,7 @@ void Formations::LeadGroup(int32_t key, const F::Group& g, F::LeadState& lead, i
 		if (lead.arrived || Engaged(*u, m)) f.lag = F::Dist(At(*u), {m.x, m.z}) / MU;   // R6: to its own slot
 		if (!rowWaits) SteerMember(*u, m, f, steering, lead.arrived, pathWait, still, frame);
 	}
-	if (!lead.formed && members.size() > 0 && state.held[members.front()->id].order != CMD_MOVE) lead.formed = LegReady(key, g, lead, frame);
+	if (!lead.formed && members.size() > 0) lead.formed = LegReady(key, g, lead, frame);
 }
 
 // R3 to R5: the aim, the look ahead, and the member's own path where its place is blocked
