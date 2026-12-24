@@ -50,8 +50,7 @@ struct Spec {
 	bool destroyOnWater = true;
 	float zig = 0;                 // elmos
 	int32_t zigEvery = 1;          // steps
-	float termFrac = 0.26f;        // 07-018: share of the launch distance still to go where the terminal shrink starts
-	float termMult = 0.27f;        // 07-018: the terminal shrink's multiplier on zig
+	float termMult = 0.27f;        // a flight script's last part: its weave times this (TerminalZigZagMultiplier)
 	float turn = 0;                // radians a step
 	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
 	float fixedSpread = 0;         // fixed_spread_radius, elmos: a high shell's launch angles spread by the distance instead (FixedSpreadDegrees)
@@ -134,7 +133,7 @@ struct Values {
 	int32_t stepsPerTick = 1;      // the Lua's 3 frames in a reference tick
 	int32_t sweepSteps = 1;        // H.Every(1)
 	float waterLevel = 0;          // elmos: minus the water clearance
-	float groundClearance = 0;     // elmos
+	float groundClearance = 0;     // elmos; how far above the surface the weave's offset leaves the steer point
 	float groundPointMargin = 0, groundPointSpreadUnit = 0, groundPointSpreadGround = 0;
 	float zeroTurn = 0;            // radians a step
 	float shellGravity = 0;        // elmos a step squared
@@ -168,7 +167,7 @@ struct Flight {
 	std::optional<int32_t> zigEvery;
 	std::optional<float> turn;     // set by another rule (a lure, a redirect): radians a step, in place of the def's
 	std::optional<float> accel;    // its own acceleration (accelRandom), in place of the def's
-	float launchDist = 0;          // 07-018: elmos to the aim point at launch
+	float launchDist = 0;          // not used any more; it keeps its place in the save
 	bool terminal = false;         // 07-018: latched terminal shrink (once on, stays on)
 	// the tests read these
 	std::optional<float> peak, minClear, maxDepth;

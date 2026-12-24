@@ -233,7 +233,6 @@ private:
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);
-			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.turnRandom = Rad(ParamNumber(cp, "turn_rate_random", 0)) / rate;                 // PARITY: torpedoes: each shot its own turn rate

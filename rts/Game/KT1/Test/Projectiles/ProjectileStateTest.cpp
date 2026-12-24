@@ -24,7 +24,7 @@ struct U {
 };
 struct S { V3 pos, vel; ShotTarget target; float gravity = 0; };
 
-class Field final : public World {
+class Field : public World {
 public:
 	std::map<int32_t, U> units;
 	std::map<int32_t, S> shots;
@@ -85,7 +85,7 @@ ProjectileState Make() {
 		[](float a) { return std::log(a); }};
 	Values& v = s.values;
 	v.elmosPerMu = 8; v.stepsPerSecond = 30; v.stepsPerTick = 3; v.sweepSteps = 30;
-	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f;
+	v.waterLevel = -4; v.groundClearance = 4; v.zeroTurn = 0.01f; v.shellGravity = 0.1f;
 	v.hasTorpDrop = true; v.entryStopTicks = 2; v.sinkDepth = 1; v.runDepth = 2; v.ramp = {{2, 0}, {6, 4}};
 	s.specs.resize(6);
 	s.specs[DIRECT].direct = true;
@@ -938,75 +938,26 @@ KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut 
 	KT1_CHECK(Loads(bytes, x) && Bytes(x) == bytes);
 }
 
-KT1_CASE("PRJ-TERM", "07-018: above 1.08 mu the terminal phase shrinks the redraws to zig*0.27 and raises the turn; at/below it, nothing changes") {
-	ProjectileState s = Make();
-	s.specs[MISSILE].zig = 33.6f;   // 4.2 mu at 8 elmos a mu; termFrac/termMult keep their 0.26/0.27 defaults
-	Field w;
-	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
-	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
-	w.draws = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-	s.Created(10, 1, MISSILE, 1, w);
-	KT1_CHECK(s.flights[10].launchDist == 400.0f);
-	s.GameFrame(1, w);
-	KT1_CHECK(!s.flights[10].terminal && s.flights[10].off.x == 33.6f);
-	w.shots[10].pos = {320, 50, 0};   // 80 elmos to go: inside the last 0.26 of 400
-	w.shots[10].vel = {0, 0, 4};
-	s.GameFrame(2, w);   // the latch redraws at once, shrunk, though the next redraw was due at step 6
-	const float shrunk = 33.6f * 0.27f;
-	KT1_CHECK(s.flights[10].terminal && s.flights[10].offsets == 2);
-	KT1_CHECK(std::fabs(s.flights[10].off.x - shrunk) < 1e-4f && std::fabs(s.flights[10].off.z - shrunk) < 1e-4f);
-	KT1_CHECK(std::fabs(s.flights[10].lastOff.x - shrunk / 8.0f) < 1e-4f);
-	const float termVelX = w.shots[10].vel.x;
-	KT1_CHECK(termVelX > 0.8f);
-	w.shots[10].pos = {0, 50, 0};   // latched stays latched: the next redraw, far out again, is still shrunk
-	w.shots[10].vel = {0, 0, 4};
-	s.GameFrame(7, w);
-	KT1_CHECK(s.flights[10].terminal && std::fabs(s.flights[10].off.x - shrunk) < 1e-4f);
-
-	ProjectileState c = Make();   // the same geometry near the target, but no terminal phase (launched close)
-	c.specs[MISSILE].zig = 33.6f;
-	Field v;
-	v.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
-	v.shots[10] = {{300, 50, 0}, {0, 0, 4}, {2, {}}};
-	v.draws = {1.0f, 1.0f, 1.0f};
-	c.Created(10, 1, MISSILE, 1, v);
-	KT1_CHECK(c.flights[10].launchDist == 100.0f);
-	v.shots[10].pos = {320, 50, 0};
-	v.shots[10].vel = {0, 0, 4};
-	c.GameFrame(1, v);
-	KT1_CHECK(!c.flights[10].terminal && c.flights[10].off.x == 33.6f);
-	KT1_CHECK(v.shots[10].vel.x > 0.15f && termVelX > 2.5f * v.shots[10].vel.x);   // the boosted turn, same geometry
-
-	ProjectileState b = Make();   // 1.0 mu: at/below the threshold, jitter only, unchanged in the terminal phase
-	b.specs[MISSILE].zig = 8.0f;
-	Field u;
-	u.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
-	u.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
-	u.draws = {1.0f, 1.0f, 1.0f};
-	b.Created(10, 1, MISSILE, 1, u);
-	u.shots[10].pos = {320, 50, 0};
-	u.shots[10].vel = {0, 0, 4};
-	b.GameFrame(1, u);
-	KT1_CHECK(!b.flights[10].terminal && b.flights[10].off.x == 8.0f);
-	KT1_CHECK(u.shots[10].vel.x > 0.2f && u.shots[10].vel.x < 0.45f);
-
-	ProjectileState l = Make();   // review 1: a lofted shot near its apex aims at the apex: nothing latches there
-	l.specs[MISSILE].zig = 33.6f;
-	l.specs[MISSILE].loft = true;
-	Field t;
-	t.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
-	t.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
-	t.draws = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-	l.Created(10, 1, MISSILE, 1, t);
-	KT1_CHECK(l.flights[10].apex.has_value() && l.flights[10].launchDist == 400.0f);   // the apex is half way up, at (200, ~141, 0)
-	t.shots[10].pos = {150, 100, 0};   // ~65 elmos short of the apex: inside 0.26 of the launch distance, mid-climb
-	t.shots[10].vel = {4, 0, 0};
-	l.GameFrame(1, t);
-	KT1_CHECK(l.flights[10].apex.has_value() && !l.flights[10].terminal && l.flights[10].off.x == 33.6f);
-	t.shots[10].pos = {320, 50, 0};   // past the apex and inside the terminal share of the target distance: now it latches
-	t.shots[10].vel = {0, 0, 4};
-	l.GameFrame(2, t);
-	KT1_CHECK(!l.flights[10].apex && l.flights[10].terminal && std::fabs(l.flights[10].off.x - 33.6f * 0.27f) < 1e-4f);
+KT1_CASE("PRJ-TERM", "PARITY:BAL-ZIGZAG: a shot with no flight script keeps its whole weave and its own turn rate to the end; the draws come no sooner near its target") {
+	float turned[2] = {};
+	for (const bool near : {false, true}) {
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 33.6f;   // 4.2 mu
+		Field w;
+		w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+		w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+		w.draws = {1.0f, 0.5f, 0.5f, 1.0f, 0.5f, 0.5f};
+		s.Created(10, 1, MISSILE, 1, w);
+		s.GameFrame(1, w);
+		if (near) w.shots[10].pos = {320, 50, 0};   // a fifth of the way left
+		w.shots[10].vel = {0, 0, 4};
+		s.GameFrame(2, w);
+		turned[near] = w.shots[10].vel.x;
+		KT1_CHECK(!s.flights[10].terminal && s.flights[10].offsets == 1 && s.flights[10].off.x == 33.6f);
+		s.GameFrame(6, w);
+		KT1_CHECK(s.flights[10].offsets == 2 && s.flights[10].off.x == 33.6f);
+	}
+	KT1_CHECK(std::fabs(turned[0] - turned[1]) < 1e-4f && std::fabs(turned[0] - 4 * std::sin(0.1f)) < 1e-4f);
 }
 
 KT1_CASE("PROJ-DS39-ACCEL-TTL", "DS-000039, PARITY:FAF ProjectileLifetime: a shot that starts slow and speeds up still lives long enough to cross its range") {
@@ -1282,13 +1233,120 @@ KT1_CASE("PRJ-CLIMB-WEAVE", "XAS0306's missiles weave 4 map units on the way (Ma
 	}
 }
 
-KT1_CASE("PRJ-CLIMB-WEAVE-POINT", "PARITY: Projectile.cpp:1258-1316: the weave moves a point one second of top speed ahead, not the target; less within the weave of the target; the ground and the water lift it no higher than the line") {
-	const auto flat = [](float, float) { return 4.0f; };   // the surface at 0 and half a map unit
-	const V3 far = ScriptWeave({0, 400, 0}, {2400, 400, 0}, {0, 0, 32}, 32, 240, flat);
-	KT1_CHECK(Near(far.x, 240, 0.01f) && Near(far.y, 400, 0.01f) && Near(far.z, 32, 0.01f));
-	KT1_CHECK(Near(ScriptWeave({0, 400, 0}, {16, 400, 0}, {0, 0, 32}, 32, 240, flat).z, 16, 0.01f));
-	KT1_CHECK(Near(ScriptWeave({0, 10, 0}, {2400, 10, 0}, {0, -32, 0}, 32, 240, flat).y, 4, 0.01f));      // level above the surface: held at the clearance
-	KT1_CHECK(Near(ScriptWeave({0, 80, 0}, {80, 0, 0}, {0, -8, 0}, 32, 240, flat).y, 80 - 240 / std::sqrt(2.0f), 0.01f));   // a dive: no lower than its own line, and not lifted off it
-	const V3 none = ScriptWeave({0, 80, 0}, {80, 0, 0}, {0, 0, 0}, 0, 240, flat);
+KT1_CASE("PRJ-WEAVE-POINT", "PARITY:BAL-ZIGZAG: the weave moves a point one second of top speed ahead, not the target; less within the weave of the target; the ground and the water lift it no higher than the line") {
+	constexpr float FLOOR = 4;   // the surface at 0 and half a map unit
+	for (const float away : {480.0f, 960.0f, 2400.0f}) {   // as wide from any distance
+		const V3 far = WeavePoint({0, 400, 0}, {away, 400, 0}, {0, 0, 32}, 32, 240, FLOOR);
+		KT1_CHECK(Near(far.x, 240, 0.01f) && Near(far.y, 400, 0.01f) && Near(far.z, 32, 0.01f));
+	}
+	KT1_CHECK(Near(WeavePoint({0, 400, 0}, {16, 400, 0}, {0, 0, 32}, 32, 240, FLOOR).z, 16, 0.01f));
+	KT1_CHECK(Near(WeavePoint({0, 10, 0}, {2400, 10, 0}, {0, -32, 0}, 32, 240, FLOOR).y, 4, 0.01f));      // level above the surface: held at the clearance
+	KT1_CHECK(Near(WeavePoint({0, 80, 0}, {80, 0, 0}, {0, -8, 0}, 32, 240, FLOOR).y, 80 - 240 / std::sqrt(2.0f), 0.01f));   // a dive: no lower than its own line, and not lifted off it
+	const V3 none = WeavePoint({0, 80, 0}, {80, 0, 0}, {0, 0, 0}, 0, 240, FLOOR);
 	KT1_CHECK(none.x == 80 && none.y == 0);
+}
+
+namespace {
+// the elevation, in degrees, of one step of a shot at `at` flying level along x to `aim`, free to turn at once, its weave's height drawn at `draw` (0 to 1) of the range
+float Climbs(ProjectileState& s, int32_t def, const V3& at, const V3& aim, float draw, float ground) {
+	s.specs[def].turn = 3;
+	Field w;
+	w.groundHeight = ground;
+	w.shots[10] = {at, {4, 0, 0}, {NONE, aim}};
+	w.draws = {0.5f, draw, 0.5f};
+	s.Created(10, 1, def, 1, w);
+	s.GameFrame(1, w);
+	const V3 v = w.shots[10].vel;
+	return std::atan2(v.y, std::hypot(v.x, v.z)) * 180 / 3.14159265f;
+}
+} // namespace
+
+KT1_CASE("PRJ-WEAVE-FLIGHT", "PARITY:BAL-ZIGZAG: a weaving shot swings as far to the side a long way out as near, by its top speed, or by its one speed where it gains none") {
+	for (const float top : {0.0f, 8.0f}) for (const float away : {300.0f, 1200.0f}) {
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 16; s.specs[MISSILE].top = top; s.specs[MISSILE].accel = top > 0 ? 0.1f : 0;
+		s.specs[MISSILE].turn = 3;
+		Field w;
+		w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {NONE, V3{away, 50, 0}}};
+		w.draws = {0.5f, 0.5f, 1.0f};
+		s.Created(10, 1, MISSILE, 1, w);
+		s.GameFrame(1, w);
+		const V3 v = w.shots[10].vel;
+		KT1_CHECK(Near(v.z / v.x, 16 / (30 * (top > 0 ? top : 4)), 1e-4f));
+	}
+}
+
+KT1_CASE("PRJ-WEAVE-FLOOR", "PARITY:BAL-ZIGZAG: the weave takes a level shot no lower than half a map unit over the ground or the sea; a shot kept under water stays below it") {
+	ProjectileState s = Make();
+	s.specs[MISSILE].zig = 40;
+	KT1_CHECK(Near(Climbs(s, MISSILE, {0, 10, 0}, {1200, 10, 0}, 0, 0), -std::atan2(6.0f, 120.0f) * 180 / 3.14159265f, 0.2f));      // to 4 over the ground
+	ProjectileState sea = Make();
+	sea.specs[MISSILE].zig = 40;
+	KT1_CHECK(Near(Climbs(sea, MISSILE, {0, 10, 0}, {1200, 10, 0}, 0, -200), -std::atan2(6.0f, 120.0f) * 180 / 3.14159265f, 0.2f));      // to 4 over the sea
+	ProjectileState sub = Make();
+	sub.specs[MISSILE].zig = 40; sub.specs[MISSILE].under = true;
+	KT1_CHECK(Climbs(sub, MISSILE, {0, -4, 0}, {1200, 0, 0}, 1, -200) <= 0.01f);   // drawn 40 up, it runs level at a quarter below the surface
+}
+
+KT1_CASE("PRJ-WEAVE-TORPEDO", "PARITY:BAL-ZIGZAG: a torpedo under water weaves down as far as up, though its def does not say it stays there") {
+	ProjectileState up = Make(), down = Make();
+	up.specs[MISSILE].zig = down.specs[MISSILE].zig = 8;
+	const float rises = Climbs(up, MISSILE, {0, -40, 0}, {400, -40, 0}, 1, -200), falls = Climbs(down, MISSILE, {0, -40, 0}, {400, -40, 0}, 0, -200);
+	KT1_CHECK(rises > 3 && Near(rises, -falls, 0.01f));
+}
+
+KT1_CASE("PRJ-NO-LIFT", "PARITY:BAL-ZIGZAG: a shot without a weave flies straight at its aim: at a point on the ground, and at a hill in between, which it hits") {
+	struct Hill : Field { float Ground(float x, float) override { return x > 300 && x < 400 ? 100.0f : 0.0f; } };
+	for (const bool hill : {false, true}) {
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 0; s.specs[MISSILE].turn = 3;
+		Hill over; Field flat;
+		Field& w = hill ? over : flat;
+		w.groundHeight = 0;
+		w.shots[10] = {{0, 60, 0}, {4, 0, 0}, {NONE, V3{600, hill ? 60.0f : 0.0f, 0}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		V3& p = w.shots[10].pos;
+		int32_t f = 0;
+		while (++f < 400 && p.y > w.Ground(p.x, 0)) { s.GameFrame(f, w); const V3 v = w.shots[10].vel; p = {p.x + v.x, p.y + v.y, p.z + v.z}; }
+		KT1_CHECK(hill ? p.x > 300 && p.x < 310 : Near(p.x, 600, 4));
+	}
+}
+
+KT1_CASE("PRJ-WEAVE-LANDS", "the game's weaving shots, each at its own numbers: all of 100 come down on a point on the ground, and all of 100 reach a unit") {
+	struct Shot { const char* name; float speed, top, accel, turn, zig, every, far; bool loft; };
+	// map units, seconds, degrees; as in defs-played.json. A turn of 0 is the rule's own 25 a second
+	const Shot shots[] = {{"t2_air_gun_x", 35, 0, 0, 25, 5, 1, 20, false}, {"t2_air_fb_x", 50, 50, 6, 360, 2, 0.2f, 28, false},
+		{"hum_cmd_tml", 3, 14, 3, 25, 1, 1, 100, true}, {"t2_land_mml_x", 3, 18, 9, 25, 1, 1, 60, true}, {"t2_land_mml_a", 3, 20, 5, 25, 1, 1, 60, true}};
+	uint32_t seed = 11;
+	for (const Shot& g : shots) for (const bool unit : {false, true}) {
+		int32_t down = 0;
+		float worst = 0;
+		for (int32_t n = 0; n < 100; ++n) {
+			ProjectileState s = Make();
+			Spec& m = s.specs[MISSILE];
+			constexpr float MU = 8, SPS = 30, RAD = 3.14159265f / 180;
+			m.speed = g.speed * MU / SPS; m.top = g.top * MU / SPS; m.accel = g.accel * MU / (SPS * SPS); m.turn = g.turn * RAD / SPS;
+			m.zig = g.zig * MU; m.zigEvery = static_cast<int32_t>(g.every * SPS + 0.5f); m.loft = g.loft;
+			Field w;
+			w.groundHeight = 0;
+			w.units[2] = {{g.far * MU, 6, 0}, {}, 1};
+			w.shots[10] = {{0, 8, 0}, {m.speed * (g.loft ? 0.7f : 1), g.loft ? m.speed * 0.7f : 0, 0}, unit ? ShotTarget{2, {}} : ShotTarget{NONE, V3{g.far * MU, 0, 0}}};
+			for (int32_t k = 0; k < 900; ++k) { seed = seed * 1664525u + 1013904223u; w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f); }
+			s.Created(10, 1, MISSILE, 0, w);
+			V3& p = w.shots[10].pos;
+			float miss = 1e9f;
+			bool hit = false;
+			for (int32_t f = 1; f <= 900 && !hit; ++f) {
+				s.GameFrame(f, w);
+				const V3 v = w.shots[10].vel;
+				p = {p.x + v.x, p.y + v.y, p.z + v.z};
+				miss = std::min(miss, std::hypot(p.x - g.far * MU, p.y - (unit ? 6.0f : 0.0f), p.z) / MU);
+				hit = p.y <= 0 || (unit && miss < 1);
+			}
+			down += hit && miss < 2;
+			worst = std::max(worst, miss);
+		}
+		std::printf("%s %s: %d of 100, worst %.2f\n", g.name, unit ? "unit" : "ground", down, static_cast<double>(worst));
+		KT1_CHECK_EQ(down, 100);
+	}
 }

@@ -17,8 +17,6 @@ constexpr float LOFT_RATIO = 4.4f; // DESIGN: distance over the arc's height (ne
 constexpr float LOFT_MIN = 2.2f;   // DESIGN: the lowest arc, map units
 constexpr float LOFT_STEEP = 1.3f; // DESIGN: the steepest launch, radians
 constexpr float LOFT_OVER = 2;     // DESIGN: steps of travel within which the top counts as reached
-constexpr float TERM_ZIGMU = 1.08f;          // DESIGN (07-018): above this weave (map units) a guided shot shrinks in its terminal phase
-constexpr float TERM_BOOST = 0.62f;          // DESIGN (07-018): the terminal turn is (1 + TERM_BOOST * zigMu) times the glide turn
 
 float Length(const V3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 int32_t CountOf(const std::map<int32_t, int32_t>& m, int32_t u) { const auto it = m.find(u); return it == m.end() ? 0 : it->second; }
@@ -344,8 +342,6 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 			if (h > 0) f.burstAt = h;
 		}
 	}
-	if (const std::optional<V3> a = TargetPos(f, nullptr, world))   // 07-018: the terminal phase is a share of this distance
-		f.launchDist = Length(V3{a->x - p.x, a->y - p.y, a->z - p.z});
 	if (w.loft && f.unit != NONE) f.point = TargetPos(f, nullptr, world);
 	flights[pro] = f;
 	return log;
@@ -394,22 +390,12 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	const float zig = f.zig.value_or(w.zig);
 	const int32_t every = f.zigEvery.value_or(w.zigEvery);
 	const float mu = values.elmosPerMu;
-	// 07-018 terminal shrink, spec-driven only: a flight's own weave (SetWeave, a split torpedo's) is its caller's to decay.
-	// At or below TERM_ZIGMU there is jitter only, no shrink and no boost (categorical).
-	const float zigMu = !f.zig && mu > 0 ? w.zig / mu : 0;
 	const float distToAim = Length(V3{aim.x - at.x, aim.y - at.y, aim.z - at.z});
-	// while climbing to the apex Steer aims at the apex, not the target: distances to it say nothing about the terminal
-	// share, so nothing latches (or shrinks) until the apex is passed and the aim is the target again (07-018 review 1)
-	const bool climbing = f.apex.has_value();
-	const bool wasTerminal = f.terminal;
-	if (!w.climb.on && !f.terminal && !climbing && zigMu > TERM_ZIGMU && w.termFrac > 0 && f.launchDist > 0 && distToAim <= w.termFrac * f.launchDist)
-		f.terminal = true;
-	const bool latched = f.terminal && !wasTerminal;
-	const float effZig = f.terminal && !climbing && !f.zig ? zig * w.termMult : zig;
+	const float effZig = f.terminal && !f.zig ? zig * w.termMult : zig;   // only a flight script has a last part with a weave of its own (NextLeg)
 	if (zig <= 0 || every <= 0) {
 		f.nextZig.reset();
 		f.off = {};
-	} else if (!f.nextZig || step >= *f.nextZig || latched) {
+	} else if (!f.nextZig || step >= *f.nextZig) {
 		f.off.x = Signed(world) * effZig;
 		f.off.y = Signed(world) * effZig;
 		f.off.z = Signed(world) * effZig;
@@ -418,18 +404,15 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 		++f.offsets;
 	}
 	const float s = ZigScale(effZig, distToAim);
-	V3 p{aim.x + f.off.x * s, aim.y + f.off.y * s, aim.z + f.off.z * s};
-	const float gy = world.Ground(p.x, p.z);   // R3: clearance at the aim point; the ground rule wins
-	if (w.under && !torp) p.y = f.unit == NONE ? values.waterLevel : std::min(p.y, values.waterLevel);   // a ground aim: the surface above it
-	p.y = std::max(p.y, gy + values.groundClearance);
 	f.lastAim = V3{aim.x / mu, aim.y / mu, aim.z / mu};
 	f.lastOff = V3{f.off.x * s / mu, f.off.y * s / mu, f.off.z * s / mu};
-	const float look = speed * 2 * static_cast<float>(values.stepsPerSecond);   // DESIGN: the Lua's two seconds ahead
-	p = ClearAhead(at, p, look, [&](float x, float z) { return world.Ground(x, z) + values.groundClearance; });
-	if (w.climb.on) {
-		p = ScriptWeave(at, aim, f.off, effZig, w.top * static_cast<float>(values.stepsPerSecond), [&](float x, float z) { return std::max(world.Ground(x, z), values.waterLevel) + CLIMB_CLEAR_MU * mu; });
-		f.lastOff = V3{(p.x - aim.x) / mu, (p.y - aim.y) / mu, (p.z - aim.z) / mu};
-	}
+	const bool held = w.under && !torp;
+	if (held) aim.y = f.unit == NONE ? values.waterLevel : std::min(aim.y, values.waterLevel);   // a ground aim: the surface above it
+	// PARITY:BAL-ZIGZAG: nothing else lifts a guided shot off its line: no clearance over the ground at its aim or on its way
+	const float ahead = (w.top > 0 ? w.top : w.speed) * static_cast<float>(values.stepsPerSecond);
+	const float ground = world.Ground(at.x, at.z);
+	V3 p = WeavePoint(at, aim, f.off, effZig, ahead, (w.under || torp || at.y < 0 ? ground : std::max(ground, 0.0f)) + values.groundClearance);
+	if (held) p.y = std::min(p.y, values.waterLevel);
 	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
@@ -438,9 +421,8 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	float turn = f.turn.value_or(w.turn > 0 ? w.turn : values.zeroTurn);
 	if (w.loft && !f.turn) {   // the turn that lies on the circle through the aim point, so it tightens as the distance closes
 		const V3 c{dir.y * u.z - dir.z * u.y, dir.z * u.x - dir.x * u.z, dir.x * u.y - dir.y * u.x};
-		turn = std::max(turn, 2 * Length(c) * speed / tn);
+		turn = std::max(turn, 2 * Length(c) * speed / std::max(TINY, distToAim));
 	}
-	if (!w.climb.on && f.terminal && !climbing && zigMu > 0) turn *= 1 + TERM_BOOST * zigMu;   // 07-018: raised so the shrunk weave still hits; frequency unchanged
 	return Rotate(trig, dir, u, turn);
 }
 
