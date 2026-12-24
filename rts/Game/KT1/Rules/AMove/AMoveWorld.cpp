@@ -95,6 +95,11 @@ bool EnginePort::Position(UnitId unit, float& x, float& z) {
 	return !u->isDead;
 }
 
+float EnginePort::Height(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr ? u->pos.y : 0;
+}
+
 const CO::DefFacts& EnginePort::Facts(UnitId unit) {
 	static const CO::DefFacts none;
 	const CUnit* u = U(unit);

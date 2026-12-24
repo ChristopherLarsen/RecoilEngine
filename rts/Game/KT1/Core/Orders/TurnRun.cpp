@@ -73,6 +73,7 @@ void SetShield(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId guarded) {
 }
 
 float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.x, a.z - b.z); }
+float Gap3(const UnitView& a, const UnitView& b) { return DetMath::Dist3(a.x - b.x, a.y - b.y, a.z - b.z); }   // the leash's: CAcquireTargetTask.cpp:240-255
 
 bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reach);
 
@@ -796,7 +797,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		work = {true, orderTag, def->Has(DefFlag::Engineer) && a.port.SiteOrUpgrade(guarded)};
 	OwnKind ownKind = a.state.own[slot].kind;
 	// guard-leash: as in the original, a guard that chased too far from its charge drops the target and comes back
-	if (frontOwn && ownKind == OwnKind::Attack && BeyondLeash(Gap(g, me), def->guardReturn)) {
+	if (frontOwn && ownKind == OwnKind::Attack && BeyondLeash(Gap3(g, me), def->guardReturn)) {
 		RemoveOne(a, unit, front.tag);
 		a.state.own[slot] = OwnStep{};
 		frontOwn = false;
@@ -840,7 +841,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// drop the enemy again at the next check (a battleship's 15 is far inside half its scan radius)
 	FollowFacts place = PlaceFacts(a, unit, guarded, *def, g, me);
 	if (def->Air()) place.hasRing = false;
-	const bool ready = GuardInPlace(place, a.params.guard) && !BeyondLeash(Gap(g, me), def->guardReturn);
+	const bool ready = GuardInPlace(place, a.params.guard) && !BeyondLeash(Gap3(g, me), def->guardReturn);
 	if (!me.holdsFire && GuardReacts(*def, leadDef) && ready) {   // R2
 		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {

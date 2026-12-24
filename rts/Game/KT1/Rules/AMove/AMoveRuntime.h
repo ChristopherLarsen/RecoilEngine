@@ -21,6 +21,7 @@ public:
 
 	bool Valid(UnitId unit) override;
 	bool Position(UnitId unit, float& x, float& z) override;
+	float Height(UnitId unit) override;
 	const Core::Orders::DefFacts& Facts(UnitId unit) override;
 	std::int32_t AllyOf(UnitId unit) override;
 	bool HoldsFire(UnitId unit) override;

@@ -211,7 +211,7 @@ bool CMobileCAI::KT1OwnPick(const Command& c) const {
 }
 
 bool CMobileCAI::KT1PastLeash(const float3& guardPoint, const CUnit* target) const {
-	return KT1::Core::Orders::ChaseOver(owner->pos.distance2D(guardPoint), KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id),
+	return KT1::Core::Orders::ChaseOver(owner->pos.distance(guardPoint), KT1::Orders::GuardReturnOf(KT1::Doors::Now(), owner->unitDef->id),
 		owner->pos.distance2D(target->GetErrorPos(owner->allyteam, false)), owner->maxRange);
 }
 

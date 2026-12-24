@@ -569,6 +569,26 @@ KT1_RATE_CASE("AM-MOVPAR-STRIP", "the route's strip is for the pick alone; past 
 	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].x, 420.0f);
 }
 
+KT1_RATE_CASE("AM-MOVPAR-LEASH-3D", "a climb counts in the leash") {
+	Run run(0, true);
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 90, 0, Soldier(), 1);
+	run.world.At(1).y = 40;
+	run.Start(1, 1000, 0);
+	run.Step();
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].y, 40.0f);
+	run.world.At(1).x = 300;                      // 300 along and 240 up: 384, inside 392
+	run.world.At(1).y = 280;
+	run.world.At(2).x = 390;
+	run.Steps(run.params.tick);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].x, 0.0f);
+	run.world.At(1).y = 300;                      // 260 up: 397, so dropped and, the enemy still beside it, taken anew from here
+	run.Steps(run.params.tick + run.params.pickEvery);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].x, 300.0f);
+	KT1_CHECK_EQ(run.state.resume[run.state.SlotOf(1)].y, 300.0f);
+}
+
 KT1_RATE_CASE("AM-MOVPAR-NOCAP", "MOV-PAR M-8: a plain group attack-move keeps each unit's own speed") {
 	Run run(0, true);
 	run.world.Add(1, 0, 0, Soldier(60));

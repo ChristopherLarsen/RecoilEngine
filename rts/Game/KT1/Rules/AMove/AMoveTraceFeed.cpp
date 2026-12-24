@@ -37,6 +37,7 @@ public:
 
 	bool Valid(CA::UnitId u) override { return engine.Valid(u); }
 	bool Position(CA::UnitId u, float& x, float& z) override { return engine.Position(u, x, z); }
+	float Height(CA::UnitId u) override { return engine.Height(u); }
 	const CO::DefFacts& Facts(CA::UnitId u) override { return engine.Facts(u); }
 	int32_t AllyOf(CA::UnitId u) override { return engine.AllyOf(u); }
 	bool HoldsFire(CA::UnitId u) override { return engine.HoldsFire(u); }

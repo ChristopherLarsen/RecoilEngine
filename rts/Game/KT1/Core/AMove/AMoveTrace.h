@@ -71,6 +71,7 @@ public:
 
 	bool Valid(UnitId unit) override;
 	bool Position(UnitId unit, float& x, float& z) override;
+	float Height(UnitId unit) override;
 	const Orders::DefFacts& Facts(UnitId unit) override;
 	int32_t AllyOf(UnitId unit) override;
 	bool HoldsFire(UnitId unit) override;
@@ -115,6 +116,7 @@ public:
 
 	bool Valid(UnitId unit) override;
 	bool Position(UnitId unit, float& x, float& z) override;
+	float Height(UnitId unit) override;
 	const Orders::DefFacts& Facts(UnitId unit) override;
 	int32_t AllyOf(UnitId unit) override;
 	bool HoldsFire(UnitId unit) override;

@@ -30,6 +30,7 @@ struct Body {
 	bool alive = true, seen = true, holds = false, line = true;
 	Sight radar = Sight::None;    // out of sight: what the army has of it
 	bool held = false;            // its script holds it still
+	float y = 0;                  // its height
 	bool below = false;           // submerged or on the sea bed
 	bool wall = false;            // no pick takes it
 	bool primary = true;          // weapon 1 takes it as a target
@@ -116,6 +117,7 @@ public:
 		z = At(u).z;
 		return At(u).alive;   // false: dying, its place still given
 	}
+	float Height(UnitId u) override { return Valid(u) ? At(u).y : 0; }
 	const Ord::DefFacts& Facts(UnitId u) override { return At(u).def; }
 	int32_t AllyOf(UnitId u) override { return At(u).ally; }
 	bool HoldsFire(UnitId u) override { return At(u).holds; }

@@ -727,6 +727,22 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard is back within the charge's f
 	KT1_CHECK(GuardInPlace(f, GuardParams{}));
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-3D", "a guard's leash counts the height between it and its charge") {
+	for (const float up: {200.0f, 240.0f}) {      // 160 along: 256 and 288 away
+		Rig rig(testCase.StepsPerSecond());
+		rig.state.defs[DEF_TANK].guardReturn = 270;
+		rig.state.defs[DEF_TANK].guardScan = 400;
+		rig.Put(1, DEF_TANK, 0, 100, 100);
+		rig.Put(2, DEF_TANK, 0, 260, 100);
+		rig.Put(5, DEF_TANK, 1, 160, 100);
+		rig.world.units[2].y = up;
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		Actor a = rig.At(0);
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK((rig.Own(1).kind == OwnKind::Attack) == (up < 220));
+	}
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-ASIDE", "a guard's attack behind a step aside from a building site stands: no second attack ahead of the step") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_TANK, 0, 100, 100);
