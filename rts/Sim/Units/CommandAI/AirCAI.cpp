@@ -568,7 +568,7 @@ void CAirCAI::ExecuteGuard(Command& c)
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts() | INTERNAL_ORDER, guardee->lastAttacker->id));
 		SlowUpdate();
-	} else {
+	} else if (!KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)) {   // KT1 hook: IN2, the orders rule flies it to its slot
 		Command c2(CMD_MOVE, c.GetOpts() | INTERNAL_ORDER);
 		c2.SetTimeOut(gs->frameNum + 60);
 

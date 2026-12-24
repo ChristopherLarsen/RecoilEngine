@@ -63,8 +63,7 @@ GuardParams MakeGuardParams(const OrdersConfig& config) {
 	p.movingSpeed = config.guard.moving_speed_elmo_s / sps;
 	p.stillSpeed = Rate::Speed30(p.stillSpeed);
 	p.ringSettle = config.guard.ring_settle_mu * mu;
-	p.ringPush = config.guard.ring_push_mu * mu;
-	p.ringOnWay = config.guard.ring_on_way_mu * mu;
+	p.cell = mu;
 	p.ferryNear = config.ferry.guard_standoff_min_mu * mu;
 	p.ferryFar = config.ferry.guard_standoff_max_mu * mu;
 	return p;
@@ -79,31 +78,38 @@ float CoverDistance(const FollowFacts& f, const GuardParams& p) {
 	return std::max(f.separation, ground - p.ringSettle);
 }
 
-// A group guard keeps the assigned ring direction beside the guarded unit (FRM-005 R3).
-FollowPlan FollowRing(const FollowFacts& f, const GuardParams& p, bool moving) {
+// PARITY:faf-re CUnitGuardTask.cpp:1019-1115, 1853: a guard walks to its slot itself and stays there; beside a unit that can move it aims anew
+// whenever the slot is in another cell, beside one that cannot, once its walk is over. No lead: the slot moves with the unit.
+// DESIGN: a slot inside the guarded unit's body stands for the place beside it on the slot's side; a lone guard's, on the unit itself, for
+// the place on the guard's own side
+FollowPlan FollowRing(const FollowFacts& f, const GuardParams& p) {
 	FollowPlan plan;
-	float scale = 1;
-	bool outside = false;
-	if (f.coverRadius > 0) {
-		const float r = DetMath::Dist2(f.ringDx, f.ringDz);
-		const float limit = CoverDistance(f, p);
-		if (r > 0) scale = std::clamp(r, f.separation, limit) / r;
-		outside = Gap2(f.ux, f.uz, f.gx, f.gz) >= Square(limit + p.ringSettle);
+	float dx = f.ringDx, dz = f.ringDz;
+	const float r = DetMath::Dist2(dx, dz);
+	const float away = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
+	const bool ownSide = r < f.separation && r < p.cell / 2;
+	if (r < f.separation) {
+		const float room = f.separation + (f.coverRadius > 0 ? 0 : p.ringSettle / 2);
+		const float bx = ownSide ? f.ux - f.gx : dx, bz = ownSide ? f.uz - f.gz : dz, b = ownSide ? away : r;
+		dx = b > 0 ? bx / b * room : room;
+		dz = b > 0 ? bz / b * room : 0;
+	} else if (f.coverRadius > 0) {
+		const float scale = std::min(r, CoverDistance(f, p)) / r;
+		dx *= scale;
+		dz *= scale;
 	}
-	const float px = f.gx + f.ringDx * scale;
-	const float pz = f.gz + f.ringDz * scale;
-	const float miss2 = Gap2(f.ux, f.uz, px, pz);
-	plan.ringSettled = f.ringSettled || miss2 <= Square(p.ringSettle);
-	const bool onWay = f.frontIsMove && !moving && Gap2(f.frontX, f.frontZ, px, pz) <= Square(p.ringOnWay);
-	if (onWay || !(outside || moving || miss2 > Square(plan.ringSettled ? p.ringPush : p.ringSettle)))
-		return plan;
-	if (miss2 > Square(p.ringPush))
-		plan.ringSettled = false;
+	const float miss = ownSide ? std::max(0.0f, away - f.separation) : DetMath::Dist2(f.ux - f.gx - dx, f.uz - f.gz - dz);
+	const float px = f.gx + dx, pz = f.gz + dz;
+	plan.ringSettled = miss <= p.ringSettle;
+	// near enough stops a walk only once the charge stands: beside a moving one the walk goes on, or the guard would halt at every cell
+	const bool underWay = f.frontIsMove && f.chargeMoves && f.vx * f.vx + f.vz * f.vz > Square(p.movingSpeed);
+	if (plan.ringSettled && !underWay) return plan;
+	if (f.frontIsMove && (!f.chargeMoves || SameCell(f.frontX, f.frontZ, px, pz, p.cell))) return plan;
 	plan.removeOwnFront = true;
 	plan.move = true;
-	plan.x = px + f.vx * p.leadSteps;
+	plan.x = px;
 	plan.y = f.gy;
-	plan.z = pz + f.vz * p.leadSteps;
+	plan.z = pz;
 	return plan;
 }
 
@@ -117,13 +123,30 @@ float NearCharge(const FollowFacts& f, const GuardParams& p) {
 
 bool GuardInPlace(const FollowFacts& f, const GuardParams& p) {
 	if (f.hasRing) return DetMath::Dist2(f.ux - f.gx - f.ringDx, f.uz - f.gz - f.ringDz) <= NearCharge(f, p);
-	return DetMath::Dist2(f.ux - f.gx, f.uz - f.gz) <= std::max(NearCharge(f, p), f.holdWithin);
+	return DetMath::Dist2(f.ux - f.gx, f.uz - f.gz) <= NearCharge(f, p);
+}
+
+bool KeepsSpot(const DefFacts& def) { return def.Has(DefFlag::Engineer) && def.coverRadius <= 0 && !def.Air(); }
+
+bool SameCell(float ax, float az, float bx, float bz, float cell) {
+	return std::floor(ax / cell) == std::floor(bx / cell) && std::floor(az / cell) == std::floor(bz / cell);
+}
+
+void SpotRing(float gx, float gz, float ux, float uz, float guardSide, int32_t ring, std::vector<GuardSpot>& out) {
+	out.clear();
+	for (int32_t i = -ring; i <= ring; ++i) {
+		for (int32_t k = -ring; k <= ring; ++k) {
+			if (std::max(std::abs(i), std::abs(k)) != ring) continue;
+			out.push_back({gx + 2 * guardSide * static_cast<float>(i), gz + 2 * guardSide * static_cast<float>(k)});
+		}
+	}
+	std::stable_sort(out.begin(), out.end(), [ux, uz](const GuardSpot& a, const GuardSpot& b) { return Gap2(a.x, a.z, ux, uz) < Gap2(b.x, b.z, ux, uz); });
 }
 
 FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	const bool moving = f.vx * f.vx + f.vz * f.vz > Square(p.movingSpeed);
 	if (f.hasRing)
-		return FollowRing(f, p, moving);
+		return FollowRing(f, p);
 	FollowPlan plan;
 	plan.ringSettled = f.ringSettled;
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);

@@ -911,14 +911,19 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		return;
 	}
 
-	// KT1 hook: ORD-005 v5 R8, R9, a group guard with a ring place stands where the orders rule walks it; the engine's own
+	// KT1 hook: ORD-005 v5 R8, R9, a guard with a slot stands where the orders rule walks it; the engine's own
 	// guard walk set a second goal beside the guarded unit and the guard circled between the two at full speed (trace
-	// L17643), and its retaliation attack drove the guard out of the escort to chase (R9: none leaves to chase; a guard
+	// L17643), and a group guard's retaliation attack drove it out of the escort to chase (R9: none leaves to chase; a guard
 	// still fires at what is in range from its place)
-	if (KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)) {
+	const bool kt1Slot = KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)
+		|| KT1::Orders::KeepsGuardSpot(KT1::Doors::Now(), owner->id);   // an engineer that is at work on a product of its own
+	const auto kt1Stand = [&] {
 		if (guardee->speed.w < INV_GAME_SPEED)
 			StopMove();   // a goal the engine's guard walk set before the place came is dropped
 		NonMoving();
+	};
+	if (kt1Slot && KT1::Orders::GuardsInGroup(KT1::Doors::Now(), owner->id, guardee->id)) {
+		kt1Stand();
 		return;
 	}
 
@@ -937,6 +942,10 @@ void CMobileCAI::ExecuteGuard(Command& c)
 
 		StopSlowGuard();
 		SlowUpdate();
+		return;
+	}
+	if (kt1Slot) {
+		kt1Stand();
 		return;
 	}
 

@@ -116,6 +116,10 @@ struct GuardWork {
 	bool seen = false;
 	uint32_t tag = 0;                // the guard order looked at
 	bool ends = false;               // it ends once that structure has nothing left to do
+	// PARITY:faf-re CUnitGuardTask.cpp:793-824: an engineer's own spot beside the guarded unit, until it is too far off or the engineer turns
+	// to an enemy or a building
+	bool anchored = false;
+	float ax = 0, az = 0;
 };
 
 // ORD-004 v14 R6 (DS-000120): the map objects a patrolling builder chose on the leg it walks now. A reclaim that is cut

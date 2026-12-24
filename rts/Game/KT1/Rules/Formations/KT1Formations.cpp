@@ -12,7 +12,7 @@
 // A formation move is the order CMD_FORMATION (destination, facing, kind, travel, order) given to every unit of a group in one frame: it
 // becomes one order a unit, to its slot. Layout, roles and the hold's decisions are Core/Formations.
 //
-// Differences from the Lua: a guard's ring place goes to the order turn at once (Orders::Internal::SetRing) and leaves when the guard dies.
+// Differences from the Lua: every guard of a unit has its place in that unit's guard formation (GuardFrame), which goes to the order turn ten times a second (Orders::Internal::SetRing).
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
@@ -33,6 +33,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -53,6 +54,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/MathConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
@@ -75,7 +77,8 @@ constexpr int32_t CMD_FORMATION = 39410;    // DESIGN (frm_layout.lua): its orde
 constexpr float MU = 8;                     // DESIGN: elmos a map unit
 constexpr float LAG_S = 0.2f;               // DESIGN (frm_formations.lua)
 constexpr int32_t NO_RETRY = 10;            // DESIGN (frm_formations.lua): a unit sent to the destination does not try its slot
-constexpr size_t QUEUE_LOOK = 3;            // DESIGN (frm_guard_rings.lua): orders looked at for the guard
+constexpr size_t QUEUE_LOOK = 8;            // DESIGN: orders looked at for the guard, its own steps ahead of it
+constexpr float GUARD_STEP_S = 0.1f;        // PARITY: the original's tick
 constexpr char SPEED_KEY[] = "maxWantedSpeed";   // DESIGN: the move type's member (engine fact)
 
 std::string Custom(const UnitDef& def, const char* key) {
@@ -385,22 +388,25 @@ void Formations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
+	if (version != F::SAVE_VERSION && version != F::SAVE_VERSION_NO_FORMS && version != F::SAVE_VERSION_NO_ROWS && version != F::SAVE_VERSION_NO_AIM && version != F::SAVE_VERSION_NO_LEAD && version != F::SAVE_VERSION_NO_NEXT) return false;
 	Core::Registry::WalkIn a(r, version);
 	state.next.clear();
 	state.leads.clear();
 	state.follow.clear();
 	state.aims.clear();
+	state.forms.clear();
 	if (version == F::SAVE_VERSION_NO_NEXT) state.WalkNoNext(a);
 	else if (version == F::SAVE_VERSION_NO_LEAD) state.WalkNoLead(a);
 	else if (version == F::SAVE_VERSION_NO_AIM) state.WalkNoAim(a);
+	else if (version < F::SAVE_VERSION) state.WalkNoForms(a);
 	else a(state);
+	state.guards.clear();
 	return a.Ok();
 }
 
 void Formations::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitCommand", "UnitGiven", "UnitDestroyed"}});
-	out.push_back({RINGS, RING_LAYER, {"GameFrame", "AllowCommand", "UnitDestroyed"}});
+	out.push_back({RINGS, RING_LAYER, {"GameFrame", "UnitDestroyed"}});
 }
 
 void Formations::UseFixture(const std::string& name) { layout = layouts.count(name) > 0 ? name : std::string(); }
@@ -825,7 +831,7 @@ void Formations::Accepted(int32_t unit, const Command& c) {
 void Formations::RunPass(const std::string& name, int frame) {
 	const ScopedTimer timer(hashString("KT1::Formations"));
 	if (name == RINGS) {
-		RingFrame(frame);
+		if (hasGuard && frame % Core::Rate::Every(GUARD_STEP_S) == 0) GuardFrame();
 		return;
 	}
 	Serve(frame);
@@ -1201,61 +1207,75 @@ void Formations::Turn(CUnit& u, F::HoldRecord& m, int32_t f) {
 	}
 }
 
-// ------------------------------------------------------------------ group guards
+// ------------------------------------------------------------------ guards
 
-void Formations::NoteGuard(const Command& c, const CUnit& u) {
-	if (c.GetID() != CMD_GUARD || c.GetNumParams() != 1) return;
-	const int32_t t = static_cast<int32_t>(c.GetParam(0));
-	if (t == u.id || Doors::Unit(t) == nullptr) return;
-	Orders::Internal::DropRing(u.id);       // a new guard order drops an old place
-	const auto [it, made] = state.guards.try_emplace(t);
-	if (made) it->second.frame = gs->GetLuaSimFrame();
-	auto& units = it->second.units;
-	if (std::find(units.begin(), units.end(), u.id) == units.end()) units.push_back(u.id);
+namespace {
+
+// the unit whose guard `u` is now: the first order that is no step put ahead of it, an attack it took by itself among them; -1: none
+int32_t GuardedBy(const CUnit& u) {
+	size_t looked = 0;
+	for (const Command& c : Doors::Queue(u)) {
+		if (++looked > QUEUE_LOOK) return -1;
+		if (c.GetID() == CMD_GUARD && c.GetNumParams() == 1) return static_cast<int32_t>(c.GetParam(0));
+		const bool ownPick = c.GetID() == CMD_ATTACK && c.GetNumParams() == 1 && static_cast<int32_t>(c.GetParam(0)) == u.commandAI->kt1PickedTarget;
+		if (!c.IsInternalOrder() && !ownPick) return -1;
+	}
+	return -1;
 }
 
-void Formations::RingFrame(int32_t f) {
-	std::vector<int32_t> due;
-	for (const auto& [t, g] : state.guards) if (f > g.frame) due.push_back(t);
-	for (const int32_t t : due) {
-		const std::vector<int32_t> asked = std::move(state.guards[t].units);
-		state.guards.erase(t);
-		std::vector<int32_t> units;
-		for (const int32_t id : asked) {
-			const CUnit* u = Doors::Unit(id);
-			if (u == nullptr) continue;
-			const CCommandQueue& q = Doors::Queue(*u);
-			for (size_t i = 0; i < std::min(q.size(), QUEUE_LOOK); ++i) {
-				if (q.at(i).GetID() != CMD_GUARD || q.at(i).GetNumParams() == 0 || q.at(i).GetParam(0) != static_cast<float>(t)) continue;
-				units.push_back(id);
-				break;
+} // namespace
+
+// PARITY:faf-re unit/core/Unit.cpp:12814-12846, 15055-15068: every guard of a unit, whichever order it came with, is in the unit's one
+// formation, laid anew after a guard joined or left
+void Formations::GuardFrame() {
+	std::map<int32_t, std::vector<int32_t>> guards;
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (u->isDead || u->beingBuilt || u->immobile || !InfoOf(*u).mobile) continue;
+		const int32_t t = GuardedBy(*u);
+		if (t < 0 || t == u->id || Doors::Living(t) == nullptr || Orders::IsFerryMarker(Doors::Now(), t)) continue;
+		guards[t].push_back(u->id);
+	}
+	for (auto it = state.forms.begin(); it != state.forms.end();) {
+		const auto now = guards.find(it->first);
+		if (now != guards.end()) std::sort(now->second.begin(), now->second.end());
+		if (now != guards.end() && now->second == it->second.guards) { ++it; continue; }
+		for (const int32_t id : it->second.guards) Orders::Internal::DropRing(id);
+		it = state.forms.erase(it);
+	}
+	const F::GuardTrig trig{[](Num a) { return static_cast<Num>(math::cos(a)); }, [](Num a) { return static_cast<Num>(math::sin(a)); }};
+	for (auto& [t, ids] : guards) {
+		const CUnit& target = *Doors::Living(t);
+		const F::GuardedNow at{target.pos.x, target.pos.z, static_cast<Num>(math::atan2(target.frontdir.x, target.frontdir.z))};
+		const auto [it, fresh] = state.forms.try_emplace(t);
+		F::GuardForm& form = it->second;
+		if (fresh) {
+			std::sort(ids.begin(), ids.end());
+			LayForm(form, ids, at, trig);
+		} else {
+			const F::GuardedNow turned{at.x, at.z, target.immobile ? form.heading : at.heading};
+			F::MoveGuards(form.ground, turned, form.heading, MU, trig);
+			F::MoveGuards(form.air, turned, form.heading, MU, trig);
+		}
+		for (const auto* slots : {&form.ground, &form.air}) {
+			for (const F::GuardSlot& s : *slots) {
+				// an engineer takes a slot but keeps to a spot of its own (CUnitGuardTask.cpp:793-824; Core/Orders/TurnRun.cpp)
+				if (Orders::Internal::Defs()[Doors::Unit(s.unit)->unitDef->id].Has(Core::Orders::DefFlag::Engineer)) continue;
+				Orders::Internal::SetRing(s.unit, t, s.x - at.x, s.z - at.z);
 			}
 		}
-		const CUnit* target = Doors::Unit(t);
-		if (target != nullptr && F::RingsWanted(static_cast<int32_t>(units.size()))) Rings(*target, std::move(units));
 	}
 }
 
-void Formations::Rings(const CUnit& target, std::vector<int32_t> units) {
-	std::sort(units.begin(), units.end());
-	std::vector<F::GuardUnit> list;
-	std::vector<Num> footprints;
-	for (const int32_t id : units) {
+void Formations::LayForm(F::GuardForm& form, const std::vector<int32_t>& ids, const F::GuardedNow& at, const F::GuardTrig& trig) {
+	form.guards = ids;
+	form.heading = at.heading;
+	std::vector<F::GuardUnit> ground, air;
+	for (const int32_t id : ids) {
 		const CUnit* u = Doors::Unit(id);
-		list.push_back({id, u->pos.x, u->pos.z, InfoOf(*u).member.shield});
-		footprints.push_back(Footprint(*u->unitDef));
+		(InfoOf(*u).fly ? air : ground).push_back({id, u->pos.x, u->pos.z, Footprint(*u->unitDef), InfoOf(*u).member.shield, u->frontdir.x, u->frontdir.z});
 	}
-	std::vector<F::RingPlace> places;
-	F::Places(footprints, guard, places);
-	std::vector<Num> cosA(places.size()), sinA(places.size());
-	for (size_t i = 0; i < places.size(); ++i) {
-		const Num a = places[i].angle * math::DEG_TO_RAD;   // the Lua's math.rad
-		cosA[i] = math::cos(a);
-		sinA[i] = math::sin(a);
-	}
-	std::vector<F::GuardPlace> out;
-	F::ChoosePlaces(places, cosA, sinA, target.pos.x, target.pos.z, list, MU, out, guard);
-	for (const F::GuardPlace& g : out) if (g.place >= 0) Orders::Internal::SetRing(g.unit, target.id, g.dx, g.dz);
+	form.ground = F::LayGuards(ground, at, MU, guard, trig);
+	form.air = F::LayGuards(air, at, MU, guard, trig);
 }
 
 // ORDER: 4700, no phase (its passes run at their layers); DESIGN: a free order after EconomyRules (4640)

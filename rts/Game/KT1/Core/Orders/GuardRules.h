@@ -58,8 +58,7 @@ struct GuardParams {
 	float behind = 0;                // elmos short of that point
 	float movingSpeed = 0;           // elmos per step
 	float ringSettle = 0;            // elmos
-	float ringPush = 0;
-	float ringOnWay = 0;
+	float cell = 0;                  // a map unit, elmos
 	float ferryNear = 0;             // a ferry marker's guard: stopping distance it walks to, elmos (UI-GAP-024 v3 R6)
 	float ferryFar = 0;              // and beyond which it walks back, elmos
 	float stillSpeed = 0.05f;        // DESIGN: elmos per step, given here at 30 a second; slower, a guard of a ferry marker counts as standing
@@ -74,10 +73,12 @@ struct FollowFacts {
 	bool repairs = false;            // the guard is a builder that repairs
 	bool frontIsMove = false;        // the guard's front order is a move
 	float frontX = 0, frontZ = 0;    // that move's point
-	bool hasRing = false;            // a ring place beside this guarded unit
+	bool chargeMoves = false;        // the guarded unit's kind can move
+	bool hasRing = false;            // a slot of the guarded unit's guard formation; ringDx, ringDz: from that unit
 	float ringDx = 0, ringDz = 0;
 	bool ringSettled = false;
-	float coverRadius = 0, coverDeltaY = 0, separation = 0;   // 17-216: mobile bubble and body clearance
+	float coverRadius = 0, coverDeltaY = 0;   // 17-216: mobile bubble
+	float separation = 0;            // body clearance; 0: an aircraft
 	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
 	bool still = false;              // the guard stands (horizontal speed below GuardParams::stillSpeed)
 	float guardedSide = 0;           // the guarded unit's larger footprint side, elmos
@@ -92,9 +93,17 @@ struct FollowPlan {
 };
 FollowPlan PlanFollow(const FollowFacts& facts, const GuardParams& p);
 // PARITY:faf-re CUnitGuardTask.cpp:894-913, 951-974, 1781-1787, 1821-1825: after a fight a guard only walks back, and takes the next enemy
-// once it is within the guarded footprint + half its scan radius of its own place beside the charge. DESIGN: ours gives a place to a group
-// guard alone (its ring); any other guard, an engineer and an aircraft too, goes by the charge itself
+// once it is within the guarded footprint + half its scan radius of its own place: its slot, an engineer's spot (both given here as
+// ringDx, ringDz), or the charge itself for an aircraft
 bool GuardInPlace(const FollowFacts& facts, const GuardParams& p);
+// the spots an engineer guard may keep, nearest first within a ring: the guarded unit's own place, then square rings round it, each
+// two of the guard's footprints out (PARITY:faf-re CUnitGuardTask.cpp:793-824, Unit.cpp:15538-15668). Ring 0 is that place alone.
+struct GuardSpot { float x = 0, z = 0; };
+void SpotRing(float gx, float gz, float ux, float uz, float guardSide, int32_t ring, std::vector<GuardSpot>& out);
+// an engineer that keeps such a spot: no shield bubble to hold over the charge (17-216)
+bool KeepsSpot(const DefFacts& def);
+// two points are in the same map unit cell
+bool SameCell(float ax, float az, float bx, float bz, float cell);
 // a guard of a ferry marker (UI-GAP-024 v3 R6): within ferryFar it stays; farther, it walks to ferryNear on its own side
 FollowPlan PlanFerryGuard(const FollowFacts& facts, const GuardParams& p);
 

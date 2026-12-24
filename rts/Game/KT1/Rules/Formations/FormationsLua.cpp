@@ -133,14 +133,10 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 			Accepted(unit, PlacedAsk::ReadCommand(L, first));
 		return 0;
 	}
-	if (callin != "AllowCommand" || (rings && !hasGuard)) return 0;
+	if (callin != "AllowCommand" || rings) return 0;
 	const CUnit* u = Doors::Unit(unit);
 	if (u == nullptr) return 0;
 	const Command c = PlacedAsk::ReadCommand(L, first);
-	if (rings) {
-		NoteGuard(c, *u);
-		return 0;
-	}
 	lua_pushboolean(L, Allow(c, *u, luaL_checkint(L, first + TEAM), luaL_optint(L, first + PLAYER, -1)));
 	return 1;
 }

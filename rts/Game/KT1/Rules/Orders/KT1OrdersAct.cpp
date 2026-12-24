@@ -108,12 +108,14 @@ int LRingPlace(lua_State* L) {
 
 namespace Internal {
 void SetRing(int unit, int guarded, float dx, float dz) {
-	CO::RingView ring;
+	CO::RingView& ring = Rings()[unit];
+	ring.settled = ring.settled && ring.guarded == guarded;
 	ring.guarded = guarded;
 	ring.dx = dx;
 	ring.dz = dz;
-	ring.settled = false;
-	Rings()[unit] = ring;
+}
+bool RingShared(int unit, int guarded) {
+	return std::any_of(Rings().begin(), Rings().end(), [&](const auto& r) { return r.first != unit && r.second.guarded == guarded; });
 }
 void DropRing(int unit) { Rings().erase(unit); }
 bool RingOf(int unit, int& guarded, float& dx, float& dz) {

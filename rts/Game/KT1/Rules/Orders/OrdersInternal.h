@@ -66,7 +66,8 @@ struct TurnValues {
 };
 bool TakeTurn(const TurnValues& values);
 void StepTurn();                                       // one step's passes (Spring.KT1.Orders.Step)
-void SetRing(int unit, int guarded, float dx, float dz);   // a group guard's place, not yet settled (Formations)
+void SetRing(int unit, int guarded, float dx, float dz);   // a guard's slot, from the guarded unit (Formations)
+bool RingShared(int unit, int guarded);   // another guard has a slot there too
 void DropRing(int unit);
 bool RingOf(int unit, int& guarded, float& dx, float& dz);   // false: none (tests)
 

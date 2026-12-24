@@ -712,7 +712,7 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard is back within the charge's f
 		CheckGuard(a, 1, 2, 7);
 		KT1_CHECK(rig.Own(1).kind == OwnKind::Attack);
 	}
-	FollowFacts f;                            // a group guard goes by its own place
+	FollowFacts f;                            // a guard with a slot goes by it
 	f.guardScan = 200;
 	f.ux = 250;
 	KT1_CHECK(!GuardInPlace(f, GuardParams{}));
@@ -721,10 +721,82 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard is back within the charge's f
 	KT1_CHECK(GuardInPlace(f, GuardParams{}));
 	f.ux = 0;
 	KT1_CHECK(!GuardInPlace(f, GuardParams{}));
-	f.hasRing = false;
-	f.ux = 250;
-	f.holdWithin = 300;                       // an engineer stays put inside twice its build distance
-	KT1_CHECK(GuardInPlace(f, GuardParams{}));
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-SLOT", "IN2: a guard with a slot walks to it, and past the engine's own step beside its charge; an aircraft's hold goes by its charge") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_TANK].guardScan = 200;
+	rig.state.defs[DEF_TANK].Set(DefFlag::CanMove, true);
+	rig.Put(1, DEF_TANK, 0, 160, 100);
+	rig.Put(2, DEF_TANK, 0, 100, 100);
+	rig.world.rings[1] = {2, 0, 80, false};
+	rig.world.queues[1] = {Order(CommandKind::Move, 11, 100, true), Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow && rig.world.queues[1][0].params[0] == 100 && rig.world.queues[1][0].params[2] == 180);
+	const size_t given = rig.world.log.size();
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.size() == given);        // on its way
+	rig.world.rings[1].dx = 16;                      // the slot has moved two cells
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.queues[1][0].params[0] == 116 && rig.world.queues[1].size() == 3);
+
+	// 101 from the charge, 21 from its slot: with half the scan 40 and a side of 0 a tank picks, an aircraft does not
+	for (const bool air: {false, true}) {
+		Rig b(testCase.StepsPerSecond());
+		b.state.defs[DEF_TANK].guardScan = 80;
+		b.state.defs[DEF_TANK].Set(DefFlag::CanFly, air);
+		b.Put(1, DEF_TANK, 0, 201, 100);
+		b.Put(2, DEF_FACTORY, 0, 100, 100);
+		b.Put(5, DEF_TANK, 1, 230, 100);
+		b.world.rings[1] = {2, 80, 0, false};
+		b.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		Actor c = b.At(0);
+		CheckGuard(c, 1, 2, 7);
+		KT1_CHECK((b.Own(1).kind == OwnKind::Attack) == !air);
+	}
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-SPOT", "IN2: an engineer stays within twice its build distance of its charge; farther, it walks to a spot of its own beside it") {
+	Rig rig(testCase.StepsPerSecond());
+	DefFacts& def = rig.state.defs[DEF_BUILDER];      // twice its build distance: 160
+	def.Set(DefFlag::Engineer, true);
+	def.halfX = def.halfZ = 8;
+	rig.state.defs[DEF_FACTORY].halfX = rig.state.defs[DEF_FACTORY].halfZ = 40;
+	rig.Put(1, DEF_BUILDER, 0, 250, 100);
+	rig.Put(2, DEF_FACTORY, 0, 100, 100);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	const auto& work = rig.state.guardWork[rig.state.SlotOf(1)];
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.empty());                // 150 away: no walk
+	rig.world.units[1].x = 270;
+	CheckGuard(a, 1, 2, 7);
+	// rings 32 apart: the first is inside the factory's 48, the second has its spots at 64
+	KT1_CHECK(work.anchored && work.ax == 164 && work.az == 100);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow && rig.world.queues[1][0].params[0] == 164);
+	const size_t given = rig.world.log.size();
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.size() == given);
+
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};   // that spot is taken: the next nearest of the ring
+	rig.state.own[rig.state.SlotOf(1)] = OwnStep{};
+	rig.state.guardWork[rig.state.SlotOf(1)].anchored = false;
+	rig.world.blocked = {{164, 100}};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(work.anchored && work.ax == 164 && (work.az == 68 || work.az == 132));
+
+	// beside a driving charge it goes by its spot: no walk until the charge is that far from the spot
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = OwnStep{};
+	rig.world.units[1].x = 200;
+	rig.world.units[2].x = 10;
+	rig.world.units[2].vx = -2;
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.queues[1].size() == 1);      // 190 from its charge, its spot 157
+	rig.world.units[2].x = 0;
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.queues[1].size() == 2 && work.ax == 64);
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-3D", "a guard's leash counts the height between it and its charge") {
