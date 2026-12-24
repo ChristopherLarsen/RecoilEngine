@@ -165,6 +165,7 @@ KT1_CASE("INTEL-FREE-OMNI", "fa-lua DisableUnitIntel: an empty store leaves a ma
 }
 
 KT1_CASE("INTEL-FREE-OMNI-WAIT", "DS-000229: when the energy returns a paid sonar waits and the free omni never stops") {
+	KT1::Core::Rate::SetStepsPerSecond(30);   // KT1 lint: allow frame-literal its numbers are frames of 30
 	using KT1::Core::Intel::Kind;
 	UnitWait u;
 	KT1_CHECK(u.Step(Kind::Sensors, true, true, 0, 60));
