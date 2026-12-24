@@ -321,6 +321,7 @@ private:
 
 	static void Hide(CUnit& m) {
 		m.engineDrawMask = 0;   // KT1 lint: allow direct-write never drawn. Draw state
+		m.noDraw = true;        // KT1 lint: allow direct-write the passes of our own (building pads, the shape behind a hill) read this one. Draw state
 		m.noMinimap = true;     // KT1 lint: allow direct-write not on the minimap. Draw state
 	}
 
