@@ -58,7 +58,7 @@ HostLine::Take HostLine::Read(Bytes m, float now) {
 	if (hosting) return ours ? Take::EAT : Take::PASS;
 	if (ours) return Ours(ours->first, ours->second, now);
 	if (m[0] == Type::SETPLAYERNUM && m.size() > 1) me = m[1];
-	if (m[0] == Type::PAUSE) pausedAt = now;
+	if (m[0] == Type::PAUSE && m.size() > 2) pausedAt = now;
 	if (list.Add(m)) copies.Came(m);
 	return Take::PASS;
 }
