@@ -722,23 +722,8 @@ public:
 	bool NativeMissileStop(const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t owner, float damage, const float* heights) {
 		return book.MissileStop(state, prev, at, ally, owner, damage, gs->frameNum, world, heights);
 	}
-	// PORT08-2026-12-11: the first enemy bubble the falling unit is inside takes its crash damage, up to a share of its max
-	float NativeCrashHit(int32_t unit, const float (&p)[3], float damage) {
-		for (const SH::Shield& s : state.shields) {
-			const SH::ShieldDef& d = state.defs[s.def];
-			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
-			if (!SH::Inside(state, s.unit, p[0], p[1], p[2], world)) continue;
-			const float take = SH::CrashShieldTake(damage, d.max);   // DS-000022: 20% of max, as FAF
-			const float before = s.health;
-			SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world);
-			const SH::Shield* after = state.Find(s.unit);
-			// the health the shield actually lost (it cannot absorb more than it has): the share the wreck is charged
-			return (after != nullptr) ? std::min(take, std::max(0.0f, before - after->health)) : take;
-		}
-		return 0;
-	}
 	// MOV-014: the first bubble surface, of any side, the falling unit's step (prev to pos) crosses takes the same share; the surface point and
-	// its outward normal are returned for the bounce. Inside is not a crossing: that strike is NativeCrashHit's
+	// its outward normal are returned for the bounce. In or out is the same; a fall that stays inside a bubble does not strike it
 	float NativeCrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 		if (!(damage > 0)) return 0;   // nothing left to transfer: no hit on the shield (Absorb would still reset its regen)
 		const int32_t struck = SH::CrashCrossing(state, unit, prev, pos, world, surface, normal);
@@ -938,7 +923,6 @@ void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amou
 	if (ShieldsRule* r = ShieldsRule::Live()) r->NativeFollowUp(weaponDef, pos, radius, amount, owner);
 }
 bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
-float CrashHit(int32_t unit, const float (&pos)[3], float damage) { return Active() ? ShieldsRule::Live()->NativeCrashHit(unit, pos, damage) : 0.0f; }
 float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 	return Active() ? ShieldsRule::Live()->NativeCrashBounce(unit, prev, pos, damage, surface, normal) : 0.0f;
 }

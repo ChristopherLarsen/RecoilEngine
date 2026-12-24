@@ -349,17 +349,18 @@ void BlastUnitCreated(BlastState& s, int32_t unit) {
 
 // DS-000022: a giant aircraft is exempt from the bubble bounce only, not from its damage (FAF ShieldCollider: "but not
 // damage"). As FAF's collider it strikes one bubble once per fall (ShieldImpacted), and its crash blast loses what the
-// shield took. Here: a bubble it is inside as the fall starts; else the first bubble its fall crosses. `to`, when given,
+// shield took. Here: the first bubble whose surface its fall crosses, in or out. `to`, when given,
 // is the worked-out landing (a dead giant's fall is not stepped): its whole path is tested now. A crashing giant with a
-// fall of its own is stepped in RunBlasts instead. DESIGN: the inside strike is kept from PORT08 (unverified in faf-re).
+// fall of its own is stepped in RunBlasts instead. PARITY: the original's collider is tested by the way it moves in a tick
+// (faf-re projectile/Projectile.cpp:1600-1671), so a fall that starts in a bubble and stays in it does not strike it.
 void GiantShieldStrike(BlastState& s, const BlastDef& e, int32_t u, BlastWorld& world, const float* to) {
 	const DenseIndex::Slot slot = Enter(s, u);
 	float p[3];
 	if (slot == DenseIndex::NONE || !world.Position(u, p)) return;
 	AirFallState& a = s.airFall[slot];
 	for (int i = 0; i < AXES; ++i) a.prevPos[i] = p[i];
-	a.shielded = world.CrashShield(u, p, e.zone.damage);
-	if (a.shielded == 0 && to != nullptr) {
+	a.shielded = 0;
+	if (to != nullptr) {
 		const float end[3] = {to[0], to[1], to[2]};
 		a.shielded = world.CrashCross(u, p, end, e.zone.damage);
 	}
@@ -495,8 +496,6 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 				}
 			}
 			for (int i = 0; i < AXES; ++i) a.prevPos[i] = p[i];
-			if (!a.bounced && a.shielded == 0 && e != nullptr && e->present)      // killed inside a bubble: once per fall, as before
-				a.shielded = world.CrashShield(u, p, e->zone.damage);
 			if (p[1] <= 0 && world.GroundHeight(p[0], p[2]) < 0) {
 				const float at[3] = {p[0], 0.0f, p[2]};
 				Contact(s, cx, u, world.UnitDef(u), s.airFall[slot].team, at, step, world);

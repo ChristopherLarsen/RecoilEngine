@@ -203,11 +203,11 @@ int32_t CrashCrossing(const ShieldState& state, int32_t unit, const float (&prev
 		float f[3];
 		for (int i = 0; i < 3; ++i) f[i] = prev[i] - c[i];
 		const float cc = f[0] * f[0] + f[1] * f[1] + f[2] * f[2] - d.radius * d.radius;
-		if (!(cc > 0)) continue;   // already inside: the inside strike, not a crossing
 		const float b = 2.0f * (f[0] * dir[0] + f[1] * dir[1] + f[2] * dir[2]);
 		const float disc = b * b - 4.0f * a * cc;
 		if (disc < 0) continue;
-		const float t = (-b - std::sqrt(disc)) / (2.0f * a);   // the entry t of |prev + t dir - centre| = radius
+		// where |prev + t dir - centre| = radius: the way in, or for a step that starts inside the way out
+		const float t = (-b + (cc > 0 ? -1.0f : 1.0f) * std::sqrt(disc)) / (2.0f * a);
 		if (!(t >= 0 && t <= 1) || t >= bestT) continue;
 		best = s.unit;
 		bestT = t;

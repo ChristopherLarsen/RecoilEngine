@@ -149,9 +149,7 @@ public:
 	// every wreck and prop in the blast takes the damage once; byPosition: those whose position is within the radius, else those
 	// whose body the sphere touches. shelter: as for Shelter, NONE: no bubble spares any
 	virtual void DamageFeaturesInBlast(const float (&/*pos*/)[3], float /*radius*/, float /*damage*/, int32_t /*weaponDef*/, bool /*byPosition*/, int32_t /*shelter*/) {}
-	// a falling aircraft inside an enemy bubble strikes it: what the shield took of its crash damage (PORT08-2026-12-11)
-	virtual float CrashShield(int32_t unit, const float (&pos)[3], float damage) { return 0; }
-	// a falling aircraft crossing an enemy bubble surface between prev and pos strikes it and bounces (MOV-014):
+	// a falling aircraft crossing a bubble's surface between prev and pos, in or out, strikes it and bounces (MOV-014):
 	// what the shield took of its crash damage; 0: no crossing. The adapter bounces the wreck at the surface it finds
 	virtual float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) { return 0; }
 	// DS-000022: as CrashBounce with no bounce (a giant crosses a bubble surface between prev and pos): what the shield took
