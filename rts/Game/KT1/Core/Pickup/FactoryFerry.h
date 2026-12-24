@@ -10,6 +10,7 @@
 #ifndef KT1_CORE_PICKUP_FACTORY_FERRY_H
 #define KT1_CORE_PICKUP_FACTORY_FERRY_H
 
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -21,6 +22,13 @@ struct FactoryFerry {   // by transport; saved
 	bool onTrip = false;   // carrying riders out, the guard queued behind the unload
 	template<class A> void Walk(A& a) { a(factory, onTrip); }
 };
+
+// an order the rules give for themselves: marked so, or put ahead of the queue by an insert (place, command, options, ...) and marked so in
+// there. The step to a guard's place comes that way; taken for a player's order, it ended the ferry three steps after it began (L21981)
+inline bool OwnStep(bool marked, bool insert, const std::vector<float>& params, int32_t mark) {
+	constexpr std::size_t OPTIONS = 2;   // DESIGN (engine fact): an insert's third parameter
+	return marked || (insert && params.size() > OPTIONS && (static_cast<int32_t>(params[OPTIONS]) & mark) != 0);
+}
 
 enum class FerryStep : int32_t { Wait = 0, Load = 1, Go = 2, Back = 3 };
 

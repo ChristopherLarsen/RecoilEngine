@@ -497,6 +497,7 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	if (giving) return true;
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return true;
+	internal = PK::OwnStep(internal, cmd == CMD_INSERT, p, INTERNAL_ORDER);
 	if (!internal && !Keeps(cmd) && (!shift || cmd == CMD_REMOVE || cmd == CMD_STOP)) {
 		// A replacement issued before the next frame also cancels the pending assist.
 		std::erase_if(assistOrders, [id](const AssistOrder& a) { return a.unit == id; });

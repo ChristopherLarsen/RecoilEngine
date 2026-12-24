@@ -537,6 +537,15 @@ KT1_CASE("FACTORY-FERRY-STEP", "Q-PORT11D-A: a transport guarding a factory load
 	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Back);
 }
 
+KT1_CASE("FACTORY-FERRY-OWN-STEP", "MO11: the step to a guard's place, put ahead of the guard, is no order of the player's") {
+	constexpr int INTERNAL = 8, SHIFT = 32;
+	KT1_CHECK(Pickup::OwnStep(false, true, {0, 10, INTERNAL, 1568, 28, 2048}, INTERNAL));      // L21981
+	KT1_CHECK(Pickup::OwnStep(true, false, {5}, INTERNAL));
+	KT1_CHECK(!Pickup::OwnStep(false, true, {0, 10, SHIFT, 1568, 28, 2048}, INTERNAL));       // a player's insert
+	KT1_CHECK(!Pickup::OwnStep(false, true, {0, 10}, INTERNAL));
+	KT1_CHECK(!Pickup::OwnStep(false, false, {0, 10, INTERNAL}, INTERNAL));                   // a move to a place at x 8
+}
+
 KT1_CASE("FACTORY-FERRY-GOAL", "Q-PORT11D-A/B: the unload goal is the mean of the riders' goals; one nav cell round it") {
 	float x = 0, z = 0;
 	KT1_CHECK(!Pickup::MeanGoal({}, x, z));
