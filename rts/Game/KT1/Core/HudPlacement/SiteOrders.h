@@ -4,9 +4,12 @@
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <set>
+#include <unordered_map>
 #include <vector>
 
 namespace KT1::Core::HudPlacement {
@@ -22,15 +25,43 @@ public:
 	}
 };
 
+// Sites in a grid of cells: a new one is compared only with those in its own cells, so a long row costs no more a site.
+class SiteGrid {
+	static constexpr float CELL = 64;   // DESIGN: elmos; any size gives the same answers
+	struct Pair { Placement::Rect block, place; };
+	std::vector<Pair> sites;
+	std::unordered_map<uint64_t, std::vector<uint32_t>> cells;   // places in `sites`
+	// calls each(cell) for the cells under both rectangles until it gives true
+	template<class Each> static bool AnyCell(const Placement::Rect& a, const Placement::Rect& b, Each each) {
+		const auto cell = [](float v) { return static_cast<int32_t>(std::floor(v / CELL)); };
+		const int32_t x2 = cell(std::max(a.x2, b.x2)), z2 = cell(std::max(a.z2, b.z2));
+		for (int32_t x = cell(std::min(a.x1, b.x1)); x <= x2; ++x)
+			for (int32_t z = cell(std::min(a.z1, b.z1)); z <= z2; ++z)
+				if (each(static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32 | static_cast<uint32_t>(z))) return true;
+		return false;
+	}
+public:
+	void Add(const Placement::Rect& block, const Placement::Rect& place) {
+		AnyCell(block, place, [&](uint64_t cell) { cells[cell].push_back(static_cast<uint32_t>(sites.size())); return false; });
+		sites.push_back({block, place});
+	}
+	bool Clash(const Placement::Rect& block, const Placement::Rect& place) const {
+		return AnyCell(block, place, [&](uint64_t cell) {
+			const auto it = cells.find(cell);
+			return it != cells.end() && std::any_of(it->second.begin(), it->second.end(), [&](uint32_t i) {
+				return Placement::SiteClash(block, place, sites[i].block, sites[i].place);
+			});
+		});
+	}
+};
+
 // UI-GAP-003 R9: a refused site does not reserve space for later parts.
 class Reservations {
-	struct Pair { Placement::Rect block, place; };
-	std::vector<Pair> kept;
+	SiteGrid kept;
 public:
-	bool Keep(Placement::Rect block, Placement::Rect place) {
-		for (const auto& other : kept)
-			if (Placement::SiteClash(block, place, other.block, other.place)) return false;
-		kept.push_back({block, place});
+	bool Keep(const Placement::Rect& block, const Placement::Rect& place) {
+		if (kept.Clash(block, place)) return false;
+		kept.Add(block, place);
 		return true;
 	}
 };

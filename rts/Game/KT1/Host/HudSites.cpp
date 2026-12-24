@@ -39,6 +39,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <set>
+#include <tuple>
 
 namespace KT1::HudSites {
 namespace {
@@ -117,21 +119,22 @@ bool Props(lua_State* L, const C::Rect& r) {
 	return false;
 }
 
-// leaf 17-203: whether a selected builder has a build order whose site clashes with this one
-bool QueuedClash(lua_State* L, const C::Rect& site, const C::Rect& place) {
+// leaf 17-203: the sites of the selected builders' build orders
+P::SiteGrid QueuedSites(lua_State* L) {
 	constexpr size_t FACING = 3;          // DESIGN: x, y, z, then the facing
+	P::SiteGrid out;
+	std::set<std::tuple<int, int, float, float>> seen;   // the builders of a group share their orders
 	for (const int u: HudMatch::Selection()) {
 		const auto* known = HudUnits::Of(L, u);
 		if (known == nullptr || !known->builder || known->factory) continue;
 		for (const auto& o: HudUnits::Orders(L, u)) {
 			if (o.id >= 0 || o.params.size() < FACING || Def(-o.id) == nullptr) continue;
 			const int facing = o.params.size() > FACING ? static_cast<int>(o.params[FACING]) : 0;
-			const auto old = C::Around(o.params[0], o.params[2], HalfOf(Footprint(-o.id, facing)));
-			const auto oldPlace = C::Around(o.params[0], o.params[2], HalfOf(PlaceSize(-o.id, facing)));
-			if (C::SiteClash(site, place, old, oldPlace)) return true;
+			if (!seen.insert({o.id, facing, o.params[0], o.params[2]}).second) continue;
+			out.Add(C::Around(o.params[0], o.params[2], HalfOf(Footprint(-o.id, facing))), C::Around(o.params[0], o.params[2], HalfOf(PlaceSize(-o.id, facing))));
 		}
 	}
-	return false;
+	return out;
 }
 
 } // namespace
@@ -220,15 +223,19 @@ void Reserve(std::vector<Site>& sites) {
 	}
 }
 
-P::Verdict Check(lua_State* L, const Site& s, CheckMode mode) {
+P::Verdict Check(lua_State* L, const Site& s, Selected& selected, CheckMode mode) {
 	const auto* def = Def(s.def);
 	P::Found f;
 	if (def == nullptr) return {};
 	// Already-issued sites may be shown with a different selection. They
 	// must not reject themselves as duplicate orders.
 	if (mode == CheckMode::Preview) {
-		const auto selection = HudMatch::Selection();
-		f.listed = std::any_of(selection.begin(), selection.end(), [&](int u) { return CanBuild(u, s.def); });
+		const auto [at, fresh] = selected.builds.try_emplace(s.def, false);
+		if (fresh) {
+			const auto selection = HudMatch::Selection();
+			at->second = std::any_of(selection.begin(), selection.end(), [&](int u) { return CanBuild(u, s.def); });
+		}
+		f.listed = at->second;
 	}
 	const auto half = HalfOf(Footprint(s.def, s.facing)), wide = HalfOf(PlaceSize(s.def, s.facing));
 	const auto site = C::Around(s.x, s.z, half), place = C::Around(s.x, s.z, wide);
@@ -269,7 +276,10 @@ P::Verdict Check(lua_State* L, const Site& s, CheckMode mode) {
 		|| C::SkirtOver(Deposits().hydrocarbon, place, Cell(), C::HYDRO_SQUARES));
 	auto verdict = P::Judge(f);
 	// leaf 17-203: a site already queued by a selected builder is not free (the ghost shows invalid over it)
-	if (mode == CheckMode::Preview && verdict.reason.empty() && QueuedClash(L, site, place)) verdict.reason = "already queued";
+	if (mode == CheckMode::Preview && verdict.reason.empty()) {
+		if (!selected.queued) selected.queued = QueuedSites(L);
+		if (selected.queued->Clash(site, place)) verdict.reason = "already queued";
+	}
 	return verdict;
 }
 

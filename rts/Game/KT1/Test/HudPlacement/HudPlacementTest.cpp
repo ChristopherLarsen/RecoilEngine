@@ -195,6 +195,30 @@ KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part o
 	KT1_CHECK(!add(24));
 }
 
+KT1_CASE("HUD-PLACE-RESERVE-GRID", "the grid of kept sites gives the answers of a comparison with every one of them: sizes from a wall to one over many cells, on both sides of 0") {
+	using namespace KT1::Core::Placement;
+	struct Pair { Rect block, place; };
+	constexpr float HALVES[] = {4, 8, 24, 40, 200};
+	uint32_t seed = 1;
+	const auto draw = [&](uint32_t n) { seed = seed * 1664525u + 1013904223u; return (seed >> 8) % n; };
+	Reservations grid;
+	SiteGrid others;
+	std::vector<Pair> all, any;
+	size_t refused = 0;
+	for (int i = 0; i < 6000; ++i) {
+		const float half = HALVES[draw(100) == 0 ? 4 : draw(4)], skirt = half + 8 * static_cast<float>(draw(3));
+		const float x = 8 * static_cast<float>(draw(800)) - 3200, z = 8 * static_cast<float>(draw(800)) - 3200;   // edges on the cells' own, too
+		// now and then a place smaller than the footprint
+		const Pair site{Around(x, z, {half, half}), draw(10) == 0 ? Around(x, z, {4, 4}) : Around(x, z, {skirt, half})};
+		const bool free = std::none_of(all.begin(), all.end(), [&](const Pair& o) { return SiteClash(site.block, site.place, o.block, o.place); });
+		KT1_CHECK_EQ(others.Clash(site.block, site.place), std::any_of(any.begin(), any.end(), [&](const Pair& o) { return SiteClash(site.block, site.place, o.block, o.place); }));
+		if (i % 20 == 0) { others.Add(site.block, site.place); any.push_back(site); }   // a queue's sites may overlap each other
+		if (free) all.push_back(site); else ++refused;
+		KT1_CHECK_EQ(grid.Keep(site.block, site.place), free);
+	}
+	KT1_CHECK(all.size() > 500 && refused > 500);
+}
+
 KT1_CASE("HUD-PLACE-RANGE", "stationary builders cannot reach a remote site while a mobile builder can approach") {
 	Verdict anchored, mixed;
 	const Builder station{0, 0, 20, false}, mobile{0, 0, 20, true};
