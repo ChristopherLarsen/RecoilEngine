@@ -7,6 +7,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -71,6 +72,14 @@ CSmokeProjectile::CSmokeProjectile(
 
 
 
+// KT1 hook
+void CSmokeProjectile::FramesToSteps()
+{
+	CProjectile::FramesToSteps();
+	ageSpeed = KT1::Fx::Speed(ageSpeed);
+	sizeExpansion = KT1::Fx::Speed(sizeExpansion);
+}
+
 void CSmokeProjectile::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -86,13 +95,13 @@ void CSmokeProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	pos += speed;
-	pos += (envResHandler.GetCurrentWindVec() * age * 0.05f);
+	pos += (envResHandler.GetCurrentWindVec() * age * KT1::Fx::Speed(0.05f));
 	age += ageSpeed;
 	size += sizeExpansion;
-	size += ((startSize - size) * 0.2f * (size < startSize));
+	size += ((startSize - size) * KT1::Fx::Ease(0.2f) * (size < startSize));
 
 	drawRadius = size;
-	age = std::min(age, 1.0f);
+	if constexpr (KT1::Fx::STOCK) age = std::min(age, 1.0f);   // KT1: else it is drawn between two steps, and Draw cuts it
 
 	deleteMe |= (age >= 1.0f);
 }
@@ -101,7 +110,8 @@ void CSmokeProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	unsigned char col[4];
-	unsigned char alpha = (unsigned char) ((1 - age) * 255);
+	const float shownAge = KT1::Fx::STOCK ? age : std::min(age + ageSpeed * KT1::Fx::Between(), 1.0f);   // KT1
+	unsigned char alpha = (unsigned char) ((1 - shownAge) * 255);
 	col[0] = (unsigned char) (color * alpha);
 	col[1] = (unsigned char) (color * alpha);
 	col[2] = (unsigned char) (color * alpha);
@@ -110,7 +120,7 @@ void CSmokeProjectile::Draw()
 	//float xmod=0.125f+(float(int(frame%6)))/16;
 	//float ymod=(int(frame/6))/16.0f;
 
-	const float interSize = size + (sizeExpansion * globalRendering->timeOffset);
+	const float interSize = size + (sizeExpansion * KT1::Fx::Ahead());
 	const float3 pos1 ((camera->GetRight() - camera->GetUp()) * interSize);
 	const float3 pos2 ((camera->GetRight() + camera->GetUp()) * interSize);
 

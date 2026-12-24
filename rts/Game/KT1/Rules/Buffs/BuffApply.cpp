@@ -85,7 +85,7 @@ void Reload(CWeapon& w, const CB::Sum& s) {
 		return;
 	}
 	const float ticks = CB::ApplyReload(w.weaponDef->reload * GAME_SPEED, s);
-	w.reloadTime = KT1::Core::UnitScript::PeriodFrames(ticks, w.weaponDef->customParams.contains("fire_period"));   // KT1 lint: allow direct-write the buff layer owns reload
+	w.reloadTime = KT1::Core::UnitScript::PeriodFrames(ticks, w.weaponDef->customParams.contains("fire_period"), GAME_SPEED);   // KT1 lint: allow direct-write the buff layer owns reload
 }
 
 // PARITY: lua sim/Buff.lua skips the weapons labelled DeathWeapon and DeathImpact

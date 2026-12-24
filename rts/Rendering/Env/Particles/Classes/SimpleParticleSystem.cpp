@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/Common/EvenCone.h"
 #include "Game/KT1/Core/Common/Spread.h"
 #include "Game/KT1/Core/Projectiles/ParticleRoom.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -46,6 +47,7 @@ CR_REG_METADATA(CSimpleParticleSystem,
 		CR_MEMBER(sizeGrowthSpread),
 		CR_MEMBER(sizeMod),
 	CR_MEMBER_ENDFLAG(CM_Config),
+	CR_IGNORED(firstFall),
 	CR_MEMBER(particles),
 	CR_SERIALIZER(Serialize)
 ))
@@ -143,14 +145,15 @@ void CSimpleParticleSystem::Draw()
 	const bool shadowPass = (camera->GetCamType() == CCamera::CAMTYPE_SHADOW);
 	if (directional && !shadowPass) {
 		for (int i = 0; i < numParticles; i++) {
-			const Particle* p = &particles[i];
+			const Particle between = KT1::Fx::STOCK ? Particle() : Between(particles[i]);   // KT1
+			const Particle* p = KT1::Fx::STOCK ? &particles[i] : &between;
 
 			if (p->life >= 1.0f)
 				continue;
 
 			zdir = (p->pos - camera->GetPos()).SafeANormalize();
 			ydir = zdir.cross(p->speed);
-			if likely(ydir.SqLength() > 0.001f) {
+			if likely(ydir.SqLength() > KT1::Fx::Gravity(0.001f)) {
 				ydir.SafeANormalize();
 				xdir = ydir.cross(zdir);
 			}
@@ -171,7 +174,8 @@ void CSimpleParticleSystem::Draw()
 	ydir = camera->GetUp();
 
 	for (int i = 0; i < numParticles; i++) {
-		const Particle* p = &particles[i];
+		const Particle between = KT1::Fx::STOCK ? Particle() : Between(particles[i]);   // KT1
+		const Particle* p = KT1::Fx::STOCK ? &particles[i] : &between;
 
 		if (p->life >= 1.0f)
 			continue;
@@ -197,7 +201,48 @@ void CSimpleParticleSystem::Update()
 
 			deleteMe = false;
 		}
+		else if constexpr (!KT1::Fx::STOCK) {
+			p.life += p.decayrate;   // KT1: past its end, so that its last step is not drawn again
+		}
 	}
+}
+
+// KT1: at another rate than 30 a particle is drawn between its last two steps (Core EffectRate.h): what it had a step before, with the
+// speed that brought it here, so that Draw's pos + speed * timeOffset ends where it stands
+CSimpleParticleSystem::Particle CSimpleParticleSystem::Between(const Particle& p) const
+{
+	using namespace KT1;
+	Particle b = p;
+	b.speed.x = Fx::Rate::SpeedBefore(p.speed.x, gravity.x, airdrag);
+	b.speed.y = Fx::Rate::SpeedBefore(p.speed.y, gravity.y, airdrag);
+	b.speed.z = Fx::Rate::SpeedBefore(p.speed.z, gravity.z, airdrag);
+	b.pos = p.pos - b.speed;
+	b.rotVal += (p.rotVel - rotParams.y) * Fx::Between();
+	b.life += p.decayrate * Fx::Between();
+	b.size = mix(Fx::Rate::SizeBefore(p.size, p.sizeGrowth, sizeMod), p.size, globalRendering->timeOffset);
+	return b;
+}
+
+// KT1 hook
+void CSimpleParticleSystem::FramesToSteps()
+{
+	using namespace KT1;
+	CProjectile::FramesToSteps();
+
+	const Fx::Rate::Drag drag = Fx::Rate::DragOf(airdrag, GAME_SPEED);
+	airdrag = drag.keep;
+	particleSpeed *= drag.way;
+	particleSpeedSpread *= drag.way;
+	firstFall = gravity * drag.gravityWay;
+	gravity *= drag.gravity;
+
+	const Fx::Rate::Growth grow = Fx::Rate::GrowthOf(sizeMod, GAME_SPEED);
+	sizeMod = grow.mod;
+	sizeGrowth *= grow.growth;
+	sizeGrowthSpread *= grow.growth;
+
+	particleLife = Fx::Steps(particleLife);
+	particleLifeSpread = Fx::Steps(particleLifeSpread);
 }
 
 void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
@@ -230,8 +275,10 @@ void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
 		// authored position. Start particles at the same point used for LOS.
 		p.pos = pos;
 		p.speed = ((up * emitMul.y) * fastmath::cos(ay) - ((right * emitMul.x) * fastmath::cos(az) - (forward * emitMul.z) * fastmath::sin(az)) * fastmath::sin(ay)) * (particleSpeed + (guRNG.NextFloat() * particleSpeedSpread));
+		if constexpr (!KT1::Fx::STOCK) p.speed += firstFall;   // KT1
 		p.rotVal = rotParams.z; //initial rotation value
 		p.rotVel = rotParams.x; //initial rotation velocity
+		if constexpr (!KT1::Fx::STOCK) p.rotVel -= KT1::Fx::Rate::FallFirst(rotParams.y, GAME_SPEED);   // KT1
 		p.life = 0.0f;
 		p.decayrate = 1.0f / (particleLife + (guRNG.NextFloat() * particleLifeSpread));
 		p.size = particleSize + guRNG.NextFloat() * particleSizeSpread;

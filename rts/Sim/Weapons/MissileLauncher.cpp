@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "MissileLauncher.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 
 #include "WeaponDef.h"
 #include "Game/TraceRay.h"
@@ -19,6 +21,11 @@
 #include "Sim/Misc/CollisionVolume.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CMissileLauncher, CWeapon, )
 CR_REG_METADATA(CMissileLauncher, )
@@ -62,7 +69,7 @@ void CMissileLauncher::FireImpl(const bool scriptCall)
 	params.pos = weaponMuzzlePos;
 	params.end = currentTargetPos;
 	params.speed = startSpeed;
-	params.ttl = (ttl == 0) ? math::ceil(std::max(targetDist, range) / projectileSpeed + 25 * weaponDef->selfExplode) : ttl;
+	params.ttl = (ttl == 0) ? math::ceil(std::max(targetDist, range) / projectileSpeed + Rate::Of30(25, GAME_SPEED) * weaponDef->selfExplode) : ttl;
 	params.gravity = -weaponDef->myGravity;
 
 	WeaponProjectileFactory::LoadProjectile(params);
@@ -130,8 +137,8 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 	const float eHT = math::truncf(dist / maxSpeed);
 	const float hstep = eHT / 8.0f;
 
-	// For close targets, impact within 8 frames, just use a TestTrajectoryCone check
-	if (hstep < 1.0f)
+	// For close targets, impact within 8/30 s, just use a TestTrajectoryCone check
+	if (StockSteps::ArcTooShort(hstep, GAME_SPEED))
 		return (CWeapon::HaveFreeLineOfFire(srcPos, tgtPos, trg));
 
 	float drdt = 0.0f;

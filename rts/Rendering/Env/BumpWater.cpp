@@ -5,6 +5,8 @@
  */
 
 #include "BumpWater.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Rendering/GL/SceneTarget.h"
 
 #include "ISky.h"
@@ -835,7 +837,7 @@ void CBumpWater::UpdateDynWaves(const bool initialize)
 	const unsigned char ntiles = tiles * tiles;
 
 	const float tilesize = 1.0f / tiles;
-	const int modFrameNum = (gs->frameNum + 1) % 60;
+	const int modFrameNum = (gs->frameNum + 1) % KT1::Core::Rate::Of30(60, GAME_SPEED);
 
 	if (modFrameNum == 0) {
 		for (unsigned char i = 0; i < ntiles; ++i) {
@@ -850,7 +852,7 @@ void CBumpWater::UpdateDynWaves(const bool initialize)
 	glEnable(GL_TEXTURE_2D);
 	glBindTexture(GL_TEXTURE_2D, normalTexture2);
 	glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
-	glBlendColor(1.0f, 1.0f, 1.0f, (initialize) ? 1.0f : (modFrameNum + 1)/600.0f );
+	glBlendColor(1.0f, 1.0f, 1.0f, (initialize) ? 1.0f : KT1::Fx::Ease((modFrameNum * KT1::Fx::FRAMES + (KT1::Fx::FRAMES + 1.0f) * 0.5f)/600.0f) );   // KT1: the middle one of the step's frames, for all of them
 
 	glEnable(GL_BLEND);
 	glDepthMask(GL_FALSE);
@@ -957,7 +959,7 @@ void CBumpWater::Draw()
 	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
 	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
-	waterShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) / 15000.0f);
+	waterShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) * KT1::Fx::FRAMES / 15000.0f);
 
 	if (shadowHandler.ShadowsLoaded()) {
 		waterShader->SetUniform("waterShadowDensity", sunLighting->groundShadowDensity);
@@ -967,7 +969,7 @@ void CBumpWater::Draw()
 		glActiveTexture(GL_TEXTURE11); glBindTexture(GL_TEXTURE_2D, shadowHandler.GetColorTextureID());
 	}
 
-	const int causticTexNum = (gs->frameNum % caustTextures.size());
+	const int causticTexNum = ((gs->frameNum * KT1::Fx::Rate::FramesAStep(GAME_SPEED) + (KT1::Fx::STOCK ? 0 : static_cast<int>(globalRendering->timeOffset * KT1::Fx::FRAMES))) % caustTextures.size());   // KT1: 30 pictures a second
 	glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, readMap->GetShadingTexture());
 	glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, caustTextures[causticTexNum]);
 	glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, foamTexture);

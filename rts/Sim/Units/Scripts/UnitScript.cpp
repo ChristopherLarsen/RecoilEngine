@@ -12,7 +12,9 @@
 #ifndef _CONSOLE
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: TurnStep
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -27,6 +29,7 @@
 #include "Sim/Projectiles/PieceProjectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/ProjectileMemPool.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, the speed of debris
 #include "Rendering/Env/Particles/Classes/BubbleProjectile.h"
 #include "Rendering/Env/Particles/Classes/HeatCloudProjectile.h"
 #include "Rendering/Env/Particles/Classes/MuzzleFlame.h"
@@ -177,17 +180,9 @@ bool CUnitScript::ScaleToward(float& cur, float dest, float speed)
  */
 bool CUnitScript::DoSpin(float& cur, float dest, float& speed, float accel, int divisor)
 {
-	const float delta = dest - speed;
-
-	// Check if we are not at the final speed and
-	// make sure we do not go past desired speed
-	if (math::fabsf(delta) <= accel) {
-		if ((speed = dest) == 0.0f)
-			return true;
-	} else {
-		// accelerations are defined in speed/frame (at GAME_SPEED fps)
-		speed += (accel * (GAME_SPEED * 1.0f / divisor) * Sign(delta));
-	}
+	// accelerations are defined in speed/frame (at 30 fps)
+	if (KT1::Core::PerStep::Toward(speed, dest, accel, divisor) && speed == 0.0f)
+		return true;
 
 	cur = ClampRad(cur + (speed / divisor));
 	return false;
@@ -667,10 +662,10 @@ bool CUnitScript::EmitAbsSFX(int sfxType, const float3& absPos, const float3& ab
 			projMemPool.alloc<CWakeProjectile>(
 				unit,
 				absPos + guRNG.NextVector() * 2.0f,
-				absDir * -0.4f,
+				KT1::Fx::Speed(absDir * -0.4f),
 				6.0f + guRNG.NextFloat() * 4.0f,
-				0.15f + guRNG.NextFloat() * 0.3f,
-				wakeAlphaStart, wakeAlphaDecay, wakeFadeupTime
+				KT1::Fx::Speed(0.15f + guRNG.NextFloat() * 0.3f),
+				wakeAlphaStart, KT1::Fx::Speed(wakeAlphaDecay), KT1::Fx::Steps(wakeFadeupTime)
 			);
 		} break;
 
@@ -680,10 +675,10 @@ bool CUnitScript::EmitAbsSFX(int sfxType, const float3& absPos, const float3& ab
 			projMemPool.alloc<CWakeProjectile>(
 				unit,
 				absPos + guRNG.NextVector() * 2.0f,
-				absDir * 0.4f,
+				KT1::Fx::Speed(absDir * 0.4f),
 				6.0f + guRNG.NextFloat() * 4.0f,
-				0.15f + guRNG.NextFloat() * 0.3f,
-				wakeAlphaStart, wakeAlphaDecay, wakeFadeupTime
+				KT1::Fx::Speed(0.15f + guRNG.NextFloat() * 0.3f),
+				wakeAlphaStart, KT1::Fx::Speed(wakeAlphaDecay), KT1::Fx::Steps(wakeFadeupTime)
 			);
 		} break;
 
@@ -694,24 +689,25 @@ bool CUnitScript::EmitAbsSFX(int sfxType, const float3& absPos, const float3& ab
 			projMemPool.alloc<CBubbleProjectile>(
 				unit,
 				absPos + guRNG.NextVector() * 2.0f,
-				pspeed + UpVector * 0.2f,
-				40.0f + guRNG.NextFloat() * GAME_SPEED,
+				KT1::Fx::Speed(pspeed + UpVector * 0.2f),
+				KT1::Fx::Steps(40.0f + guRNG.NextFloat() * KT1::Core::PerStep::SET_AT),
 				1.0f + guRNG.NextFloat() * 2.0f,
-				0.01f,
+				KT1::Fx::Speed(0.01f),
 				0.3f + guRNG.NextFloat() * 0.3f
 			);
 		} break;
 
 		// damaged unit smoke
 		case SFX_WHITE_SMOKE: {
-			projMemPool.alloc<CSmokeProjectile>(unit, absPos, guRNG.NextVector() * 0.5f + UpVector * 1.1f, 60, 4, 0.5f, 0.5f);
+			projMemPool.alloc<CSmokeProjectile>(unit, absPos, KT1::Fx::Speed(guRNG.NextVector() * 0.5f + UpVector * 1.1f), KT1::Fx::Steps(60), 4, KT1::Fx::Speed(0.5f), 0.5f);
 		} break;
 		case SFX_BLACK_SMOKE: {
-			projMemPool.alloc<CSmokeProjectile>(unit, absPos, guRNG.NextVector() * 0.5f + UpVector * 1.1f, 60, 4, 0.5f, 0.6f);
+			projMemPool.alloc<CSmokeProjectile>(unit, absPos, KT1::Fx::Speed(guRNG.NextVector() * 0.5f + UpVector * 1.1f), KT1::Fx::Steps(60), 4, KT1::Fx::Speed(0.5f), 0.6f);
 		} break;
 
 		case SFX_VTOL: {
-			const float4 scale = {0.5f, 0.5f, 0.5f, 0.7f};
+			constexpr float push = KT1::Fx::Speed(0.5f);   // KT1: a way a frame; the unit's own speed is a step's already
+			const float4 scale = {push, push, push, 0.7f};
 			const float3 speed =
 				unit->speed    * scale.w +
 				unit->frontdir * scale.z *             relDir.z  +
@@ -722,7 +718,7 @@ bool CUnitScript::EmitAbsSFX(int sfxType, const float3& absPos, const float3& ab
 				unit,
 				absPos,
 				speed,
-				10.0f + guRNG.NextFloat() * 5.0f,
+				KT1::Fx::Steps(10.0f + guRNG.NextFloat() * 5.0f),
 				3.0f + guRNG.NextFloat() * 2.0f
 			);
 
@@ -916,7 +912,7 @@ void CUnitScript::Explode(int piece, int flags)
 
 	// do an explosion at the location first
 	if (!(flags & PF_NoHeatCloud))
-		projMemPool.alloc<CHeatCloudProjectile>(nullptr, absPos, ZeroVector, 30, 30);
+		projMemPool.alloc<CHeatCloudProjectile>(nullptr, absPos, ZeroVector, KT1::Fx::Steps(30), 30);
 
 	// If this is true, no stuff should fly off
 	if (flags & PF_NONE)
@@ -933,16 +929,19 @@ void CUnitScript::Explode(int piece, int flags)
 	// This means that we are going to do a full fledged piece explosion!
 	float3 baseSpeed = unit->speed;
 	float3 explSpeed;
-	explSpeed.x = (0.5f -  gsRNG.NextFloat()) * 6.0f;
-	explSpeed.y =  1.2f + (gsRNG.NextFloat()  * 5.0f);
-	explSpeed.z = (0.5f -  gsRNG.NextFloat()) * 6.0f;
+	// KT1 hook: SIM-10HZ, ways a step that were set at 30 steps a second
+	namespace PerStep = KT1::Core::PerStep;
+	constexpr float SIDEWAYS = PerStep::Speed(6.0f, GAME_SPEED);
+	explSpeed.x = (0.5f -  gsRNG.NextFloat()) * SIDEWAYS;
+	explSpeed.y =  PerStep::Speed(1.2f, GAME_SPEED) + (gsRNG.NextFloat()  * PerStep::Speed(5.0f, GAME_SPEED));
+	explSpeed.z = (0.5f -  gsRNG.NextFloat()) * SIDEWAYS;
 
 	if (unit->pos.y - CGround::GetApproximateHeight(unit->pos.x, unit->pos.z) > 15)
-		explSpeed.y = (0.5f - gsRNG.NextFloat()) * 6.0f;
+		explSpeed.y = (0.5f - gsRNG.NextFloat()) * SIDEWAYS;
 
-	if (baseSpeed.SqLength() > 9.0f) {
+	if (baseSpeed.SqLength() > PerStep::SpeedSq(9.0f, GAME_SPEED)) {
 		const float l  = baseSpeed.Length();
-		const float l2 = 3.0f + math::sqrt(l - 3.0f);
+		const float l2 = KT1::Core::Projectiles::StockSteps::DebrisCarried(l, GAME_SPEED);
 		baseSpeed *= (l2 / l);
 	}
 

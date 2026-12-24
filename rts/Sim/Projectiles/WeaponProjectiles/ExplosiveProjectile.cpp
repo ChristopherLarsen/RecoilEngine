@@ -2,6 +2,8 @@
 
 
 #include "ExplosiveProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -12,6 +14,11 @@
 #include "Sim/Weapons/WeaponDef.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CExplosiveProjectile, CWeaponProjectile, )
 
@@ -145,8 +152,8 @@ int CExplosiveProjectile::ShieldRepulse(const float3& shieldPos, float shieldFor
 
 	const float3 rdir = (pos - shieldPos).Normalize();
 
-	if (rdir.dot(speed) < shieldMaxSpeed) {
-		SetVelocityAndSpeed(speed + (rdir * shieldForce));
+	if (rdir.dot(speed) < PerStep::Speed(shieldMaxSpeed, GAME_SPEED)) {
+		SetVelocityAndSpeed(speed + (rdir * PerStep::SpeedSq(shieldForce, GAME_SPEED)));
 		return 2;
 	}
 

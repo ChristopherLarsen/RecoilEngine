@@ -47,7 +47,7 @@ int CancelReset(lua_State* L) {
 	s.decayPerSecond = NumberField(L, 1, "decay");
 	s.decaySteps = static_cast<float>(Core::Rate::Of30(static_cast<int>(NumberField(L, 1, "decay_frames"))));   // frames of 30 a second
 	s.stepsPerSecond = NumberField(L, 1, "fps");
-	s.confirmSteps = static_cast<int>(NumberField(L, 1, "confirm_frames"));
+	s.confirmSteps = Core::Rate::Of30(static_cast<int>(NumberField(L, 1, "confirm_frames")));   // the same
 	s.takeShift = static_cast<int>(NumberField(L, 1, "shift"));
 	s.takeCtrl = static_cast<int>(NumberField(L, 1, "ctrl"));
 	if (!(s.stepsPerSecond > 0)) luaL_error(L, "Spring.KT1.EconomyRules.CancelReset: fps must be positive");

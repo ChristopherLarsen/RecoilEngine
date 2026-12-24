@@ -211,7 +211,7 @@ void CKT1UnitScript::PollCharges(int f) {
 		US::ShotState& shot = s.shots[i];
 		CWeapon* gun = unit->weapons[i];
 		if (shot.readyAt == US::UNSET || gun->HaveTarget()) continue;
-		const int reload = static_cast<int>(gun->reloadTime / unit->reloadSpeed);   // as CWeapon::UpdateFire
+		const int reload = US::LiveReload(gun->reloadTime, unit->reloadSpeed, GAME_SPEED);   // as CWeapon::UpdateFire
 		const US::ShotDef& d = definition->weapons[i].shot;
 		const int next = US::LoseTarget(d, shot, f, reload, GAME_SPEED, !SupComTargeting::LossUnseen(gun, d.muzzle > 0));
 		if (next != US::UNSET) gun->reloadStatus = std::max(gun->reloadStatus, next);

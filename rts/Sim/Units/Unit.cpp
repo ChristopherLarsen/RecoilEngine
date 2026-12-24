@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Audio/Manager/MusicPlayer.h" // KT1 hook: battle music
+#include "Game/KT1/Core/Common/PerStep.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
 #include "Game/KT1/Core/Move/CrowdOutside.h" // KT1 hook: march cost
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
@@ -705,7 +707,7 @@ void CUnit::UpdatePosErrorParams(bool updateError, bool updateDelta)
 	if ((--nextPosErrorUpdate) > 0)
 		return;
 
-	constexpr float errorScale = 1.0f / 256.0f;
+	constexpr float errorScale = KT1::Core::PerStep::Speed(1.0f / 256.0f, GAME_SPEED);
 	constexpr float errorMults[] = {1.0f, -1.0f};
 
 	float3 newPosError = gsRNG.NextVector();
@@ -714,7 +716,7 @@ void CUnit::UpdatePosErrorParams(bool updateError, bool updateDelta)
 	newPosError *= errorMults[posErrorVector.dot(newPosError) < 0.0f];
 
 	posErrorDelta = (newPosError - posErrorVector) * errorScale;
-	nextPosErrorUpdate = UNIT_SLOWUPDATE_RATE;
+	nextPosErrorUpdate = 15;   // KT1: slow updates, not steps (7.5 s)
 }
 
 void CUnit::Drop(const float3& parentPos, const float3& parentDir, CUnit* parent)
@@ -848,8 +850,8 @@ unsigned int CUnit::UpdateState()
 	if (isDead)
 		return eventBits;
 
-	recentDamage *= 0.9f;
-	flankingBonusMobility += flankingBonusMobilityAdd;
+	recentDamage *= KT1::Core::PerStep::Keep(0.9f, GAME_SPEED);
+	flankingBonusMobility += KT1::Core::PerStep::Speed(flankingBonusMobilityAdd, GAME_SPEED);   // set per frame of 30
 
 	if (IsStunned()) {
 		// KT1 parity (RR-6): a stunned unit's guns go on reloading; only cargo's stand still
@@ -1184,7 +1186,7 @@ void CUnit::SlowUpdateRegen()
 	if (!(health < maxHealth)) return;
 	const auto rate = KT1::Core::Lifecycle::RegenOverride(modParams);
 	health = KT1::Core::Lifecycle::RegenStep(health, maxHealth,
-		unitDef->idleAutoHeal * (restTime > unitDef->idleTime),
+		unitDef->idleAutoHeal * (restTime > KT1::Core::Rate::Of30(unitDef->idleTime, GAME_SPEED)),
 		KT1::Core::Lifecycle::SlowRegen(unitDef->autoHeal, rate, UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED,
 			rate && modParams.find("cmd_arriving") != modParams.end())
 			+ KT1::Core::Lifecycle::UpgradeRegen(modParams) * (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED));
@@ -1694,7 +1696,7 @@ void CUnit::DoSeismicPing(float pingSize)
 		const float3 errVec = rndVec * losHandler->GetAllyTeamRadarErrorSize(gu->myAllyTeam);
 		const float3 pingPos = pos + errVec;
 
-		projMemPool.alloc<CSeismicGroundFlash>(pingPos, 30, 15, 0, pingSize, 1, float3(0.8f, 0.0f, 0.0f));
+		projMemPool.alloc<CSeismicGroundFlash>(pingPos, KT1::Core::Rate::Of30(30, GAME_SPEED), KT1::Core::Rate::Of30(15, GAME_SPEED), 0, KT1::Core::PerStep::Speed(pingSize, GAME_SPEED), 1, float3(0.8f, 0.0f, 0.0f));
 	}
 
 	for (int a = 0; a < teamHandler.ActiveAllyTeams(); ++a) {
@@ -2623,7 +2625,7 @@ void CUnit::IncomingMissile(CMissileProjectile* missile)
 	// always drop a flare for dramatic effect; only the
 	// first <N> missiles have a chance to go after this
 	if (lastFlareDrop < (gs->frameNum - unitDef->flareReloadTime * GAME_SPEED))
-		projMemPool.alloc<CFlareProjectile>(pos, speed, this, int((lastFlareDrop = gs->frameNum) + unitDef->flareDelay * (1 + gsRNG.NextFloat()) * 15));
+		projMemPool.alloc<CFlareProjectile>(pos, speed, this, int((lastFlareDrop = gs->frameNum) + unitDef->flareDelay * (1 + gsRNG.NextFloat()) * (GAME_SPEED / 2)));
 
 	const auto missileIter = std::find(incomingMissiles.begin(), incomingMissiles.end(), nullptr);
 

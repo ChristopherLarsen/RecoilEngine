@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "FeatureHandler.h"
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ, counts and speeds set at 30 steps a second
 #include "SupComFeatureStatic.h"
 #include "Feature.h"
 #include "FeatureDef.h"
@@ -181,7 +182,7 @@ CFeature* CFeatureHandler::CreateWreckage(const FeatureLoadParams& cparams)
 	params.featureDef = fd;
 
 	// for the CreateWreckage call, params.smokeTime acts as a multiplier
-	params.smokeTime = fd->smokeTime * cparams.smokeTime;
+	params.smokeTime = KT1::Core::Rate::Of30(fd->smokeTime, GAME_SPEED) * cparams.smokeTime;   // the def counts frames of 30
 
 	return (LoadFeature(params));
 }
@@ -215,7 +216,7 @@ void CFeatureHandler::Update()
 {
 	SCOPED_TIMER("Sim::Features");
 
-	if ((gs->frameNum & 31) == 0) {
+	if ((gs->frameNum % KT1::Core::Rate::Of30(32, GAME_SPEED)) == 0) {
 		const auto& pred = [this](int id) { return (this->TryFreeFeatureID(id)); };
 		const auto& iter = std::remove_if(deletedFeatureIDs.begin(), deletedFeatureIDs.end(), pred);
 

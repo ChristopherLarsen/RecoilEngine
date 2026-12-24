@@ -4,6 +4,8 @@
 #include "HoverAirMoveType.h"
 #include "SupComAirMoveType.h" // supcom
 #include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "Game/Players/Player.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -21,6 +23,11 @@
 #include "System/SpringHash.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 SIM-10HZ step 1d: the stock numbers of a step were set at 30 a second; these keep them the same a second
+namespace PerStep = KT1::Core::PerStep;
+namespace StockRate = KT1::Core::Move::StockRate;
+static constexpr int COLLISION_LOOK_EVERY = KT1::Core::Rate::Of30(4, GAME_SPEED);
 
 CR_BIND_DERIVED(CHoverAirMoveType, AAirMoveType, (nullptr))
 
@@ -428,10 +435,13 @@ void CHoverAirMoveType::UpdateHovering()
 {
 	const float  curSqGoalDist = goalPos.SqDistance2D(owner->pos);
 	const float  maxSqGoalDist = Square(GetGoalRadius());
-	const float absHoverFactor = math::fabs(owner->unitDef->dlHoverFactor) * 0.5f;
+	const float absHoverFactor = math::fabs(owner->unitDef->dlHoverFactor) * PerStep::Speed(0.5f, GAME_SPEED);
 
-	randomWind.x = (randomWind.x * 0.9f + (gsRNG.NextFloat() - 0.5f) * 0.5f);
-	randomWind.z = (randomWind.z * 0.9f + (gsRNG.NextFloat() - 0.5f) * 0.5f);
+	static constexpr float WIND_KEEP = PerStep::Keep(0.9f, GAME_SPEED);
+	const            float WIND_GUST = 0.5f * StockRate::NoiseGain(0.9f, GAME_SPEED);
+
+	randomWind.x = (randomWind.x * WIND_KEEP + (gsRNG.NextFloat() - 0.5f) * WIND_GUST);
+	randomWind.z = (randomWind.z * WIND_KEEP + (gsRNG.NextFloat() - 0.5f) * WIND_GUST);
 
 	// randomly drift (but not too far from goal-position; a larger
 	// deviation causes a larger wantedSpeed back in its direction)
@@ -720,7 +730,7 @@ void CHoverAirMoveType::UpdateBanking(bool noBanking)
 	}
 
 	wantedPitch *= (aircraftState == AIRCRAFT_FLYING && flyState == FLY_ATTACKING && circlingPos.y != owner->pos.y);
-	currentPitch = mix(currentPitch, wantedPitch, 0.05f);
+	currentPitch = mix(currentPitch, wantedPitch, StockRate::Follow(0.05f, GAME_SPEED));
 
 	if (!noBanking && bankingAllowed)
 		wantedBank = rightDir2D.dot(deltaSpeed) / accRate * 0.5f;
@@ -729,9 +739,9 @@ void CHoverAirMoveType::UpdateBanking(bool noBanking)
 
 	// Adjust our banking to the desired value
 	if (currentBank > wantedBank) {
-		currentBank -= std::min(0.03f, currentBank - wantedBank);
+		currentBank -= std::min(PerStep::Speed(0.03f, GAME_SPEED), currentBank - wantedBank);
 	} else {
-		currentBank += std::min(0.03f, wantedBank - currentBank);
+		currentBank += std::min(PerStep::Speed(0.03f, GAME_SPEED), wantedBank - currentBank);
 	}
 
 
@@ -769,7 +779,7 @@ void CHoverAirMoveType::UpdateVerticalSpeed(const float4& spd, float curRelHeigh
 		const float3 dir = lastCollidee->midPos - owner->midPos;
 		const float3 sdir = lastCollidee->speed - spd;
 
-		if (spd.dot(dir + sdir * 20.0f) < 0.0f) {
+		if (spd.dot(dir + sdir * StockRate::Look(20.0f, GAME_SPEED)) < 0.0f) {
 			wh -= (30.0f * (lastCollidee->midPos.y >  owner->midPos.y));
 			wh += (50.0f * (lastCollidee->midPos.y <= owner->midPos.y));
 		}
@@ -795,7 +805,7 @@ void CHoverAirMoveType::UpdateVerticalSpeed(const float4& spd, float curRelHeigh
 			owner->SetVelocity((spd * XZVector) + (UpVector * std::min(ws, spd.y + accRate * ((curRelHeight < 20.0f)? 2.0f: 0.7f))));
 		}
 	} else {
-		owner->SetVelocity((spd * XZVector) + (UpVector * spd.y * 0.95f));
+		owner->SetVelocity((spd * XZVector) + (UpVector * spd.y * PerStep::Keep(0.95f, GAME_SPEED)));
 	}
 
 	// finally update w-component
@@ -825,7 +835,7 @@ bool CHoverAirMoveType::UpdateAirPhysics()
 	float cpGroundHeight = amtGetGroundHeightFuncs[canSubmerge](     pos.x,      pos.z);
 	float bpGroundHeight = amtGetGroundHeightFuncs[canSubmerge](brakePos.x, brakePos.z);
 
-	if (((gs->frameNum + owner->id) & 3) == 0)
+	if (((gs->frameNum + owner->id) % COLLISION_LOOK_EVERY) == 0)
 		CheckForCollision();
 
 	// cancel out vertical speed, acc and dec are applied in xz-plane
@@ -1133,7 +1143,7 @@ bool CHoverAirMoveType::HandleCollisions(bool checkCollisions)
 
 				if (unit->mass >= CSolidObject::DEFAULT_MASS || unit->immobile) {
 					owner->Move(-dif * (dist - totRad), true);
-					owner->SetVelocity(owner->speed * 0.99f);
+					owner->SetVelocity(owner->speed * PerStep::Keep(0.99f, GAME_SPEED));
 
 					hitBuilding = true;
 				} else {
@@ -1160,15 +1170,15 @@ bool CHoverAirMoveType::HandleCollisions(bool checkCollisions)
 		}
 
 		if (pos.x < 0.0f) {
-			owner->Move( RgtVector * 0.6f, true);
+			owner->Move( RgtVector * PerStep::Speed(0.6f, GAME_SPEED), true);
 		} else if (pos.x > float3::maxxpos) {
-			owner->Move(-RgtVector * 0.6f, true);
+			owner->Move(-RgtVector * PerStep::Speed(0.6f, GAME_SPEED), true);
 		}
 
 		if (pos.z < 0.0f) {
-			owner->Move( FwdVector * 0.6f, true);
+			owner->Move( FwdVector * PerStep::Speed(0.6f, GAME_SPEED), true);
 		} else if (pos.z > float3::maxzpos) {
-			owner->Move(-FwdVector * 0.6f, true);
+			owner->Move(-FwdVector * PerStep::Speed(0.6f, GAME_SPEED), true);
 		}
 
 		return true;

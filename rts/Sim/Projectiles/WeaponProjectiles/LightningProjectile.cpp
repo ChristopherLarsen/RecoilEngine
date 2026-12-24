@@ -2,6 +2,8 @@
 
 
 #include "Game/Camera.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "LightningProjectile.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -11,6 +13,11 @@
 #include "Sim/Weapons/WeaponDef.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CLightningProjectile, CWeaponProjectile, )
 
@@ -59,9 +66,11 @@ void CLightningProjectile::Update()
 		);
 	}
 
-	for (size_t d = 1; d < displacements_size; ++d) {
-		displacements1[d] += (gsRNG.NextFloat() - 0.5f) * 0.3f;
-		displacements2[d] += (gsRNG.NextFloat() - 0.5f) * 0.3f;
+	for (int i = 0; i < StockSteps::Repeats(GAME_SPEED); ++i) {
+		for (size_t d = 1; d < displacements_size; ++d) {
+			displacements1[d] += (gsRNG.NextFloat() - 0.5f) * 0.3f;
+			displacements2[d] += (gsRNG.NextFloat() - 0.5f) * 0.3f;
+		}
 	}
 
 	UpdateInterception();

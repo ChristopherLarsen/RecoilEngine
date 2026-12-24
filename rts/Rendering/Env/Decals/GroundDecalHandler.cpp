@@ -1596,7 +1596,7 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 void CGroundDecalHandler::CompactDecalsVector(int frameNum)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (frameNum % 300 != 0)
+	if (frameNum % KT1::Core::Rate::Of30(300, GAME_SPEED) != 0)
 		return;
 
 	if (decals.empty())

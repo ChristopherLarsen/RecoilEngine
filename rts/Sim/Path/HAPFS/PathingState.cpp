@@ -17,6 +17,7 @@
 #include "PathConstants.h"
 #include "PathFinderDef.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "PathLog.h"
 #include "Sim/Path/HAPFS/PathGlobal.h"
 #include "PathMemPool.h"
@@ -632,14 +633,13 @@ void PathingState::Update()
 	// determine how many blocks we should update
 	int blocksToUpdate = 0;
 	{
-		const int progressiveUpdates = std::ceil(updatedBlocks.size() * (1.f / (BLOCKS_TO_UPDATE<<2)) * modInfo.pfUpdateRateScale);
 		const int MIN_BLOCKS_TO_UPDATE = 1;
 		const int MAX_BLOCKS_TO_UPDATE = std::max<int>(BLOCKS_TO_UPDATE >> 1, MIN_BLOCKS_TO_UPDATE);
 
-		blocksToUpdate = std::clamp(progressiveUpdates, MIN_BLOCKS_TO_UPDATE, MAX_BLOCKS_TO_UPDATE) * numMoveDefs;
+		blocksToUpdate = KT1::Core::Move::StockRate::BlocksDue(updatedBlocks.size(), 1.f / (BLOCKS_TO_UPDATE<<2), modInfo.pfUpdateRateScale, MIN_BLOCKS_TO_UPDATE, MAX_BLOCKS_TO_UPDATE, GAME_SPEED) * numMoveDefs;
 	
-		// LOG("[%d] blocksToUpdate=%d progressiveUpdates=%d [%f]"
-		// 		, BLOCK_SIZE, blocksToUpdate, progressiveUpdates, modInfo.pfUpdateRateScale);
+		// LOG("[%d] blocksToUpdate=%d [%f]"
+		// 		, BLOCK_SIZE, blocksToUpdate, modInfo.pfUpdateRateScale);
 	}
 
 	//LOG("PathingState::Update blocksToUpdate %d", blocksToUpdate);

@@ -22,6 +22,7 @@
 #include "Rendering/Env/Particles/Classes/NanoProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: earliest swept hit (07-042)
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -48,7 +49,7 @@
 // spread of an emission that did not come with a spread radius of its own
 static constexpr float NANO_SPRAY_JITTER = 0.15f;
 // elmos per frame a legacy nano projectile covers
-static constexpr float NANO_PROJECTILE_SPEED = 3.0f;
+static constexpr float NANO_PROJECTILE_SPEED = KT1::Fx::Speed(3.0f);   // KT1: elmos a step
 
 
 CONFIG(int, MaxParticles).defaultValue(10000).headlessValue(0).minimumValue(0);
@@ -872,9 +873,12 @@ void CProjectileHandler::AddNanoParticle(
 		return;
 	}
 
-	dif += (guRNG.NextVector() * NANO_SPRAY_JITTER);
+	// KT1: called once a step, so a step at another rate than 30 makes as many as its frames did, each as far on its way
+	for (int i = 0; i < KT1::Fx::Rate::FramesAStep(GAME_SPEED); ++i) {
+		const float3 along = dif + (guRNG.NextVector() * NANO_SPRAY_JITTER);
 
-	projMemPool.alloc<CNanoProjectile>(startPos, dif, int(l), GetNanoParticleColor(unitDef, teamNum));
+		projMemPool.alloc<CNanoProjectile>(startPos + along * i, KT1::Fx::Speed(along), int(KT1::Fx::Steps(l)), GetNanoParticleColor(unitDef, teamNum));
+	}
 }
 
 bool CProjectileHandler::AllowNanoParticleSpawn(bool highPriority) const
@@ -934,14 +938,17 @@ void CProjectileHandler::AddNanoParticle(
 		return;
 	}
 
-	dif += (guRNG.NextVector() * jitterFraction);
-
 	const SColor color = GetNanoParticleColor(unitDef, teamNum);
 
-	if (!inverse) {
-		projMemPool.alloc<CNanoProjectile>(startPos, dif * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
-	} else {
-		projMemPool.alloc<CNanoProjectile>(startPos + dif * len, -dif * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
+	for (int i = 0; i < KT1::Fx::Rate::FramesAStep(GAME_SPEED); ++i) {   // KT1: as above
+		const float3 along = dif + (guRNG.NextVector() * jitterFraction);
+		const float gone = NANO_PROJECTILE_SPEED * i / KT1::Fx::FRAMES;
+
+		if (!inverse) {
+			projMemPool.alloc<CNanoProjectile>(startPos + along * gone, along * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
+		} else {
+			projMemPool.alloc<CNanoProjectile>(startPos + along * (len - gone), -along * NANO_PROJECTILE_SPEED, int(len / NANO_PROJECTILE_SPEED), color);
+		}
 	}
 }
 

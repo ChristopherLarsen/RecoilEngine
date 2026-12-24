@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "FlareProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
@@ -12,6 +14,11 @@
 #include "Sim/Units/Unit.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CFlareProjectile, CProjectile, )
 
@@ -61,9 +68,9 @@ void CFlareProjectile::Update()
 		if (owner != nullptr) {
 			SetPosition(owner->pos);
 			CWorldObject::SetVelocity(owner->speed);
-			CWorldObject::SetVelocity(speed + (owner->rightdir * ownerDef->flareDropVector.x));
-			CWorldObject::SetVelocity(speed + (owner->updir    * ownerDef->flareDropVector.y));
-			CWorldObject::SetVelocity(speed + (owner->frontdir * ownerDef->flareDropVector.z));
+			CWorldObject::SetVelocity(speed + (owner->rightdir * PerStep::Speed(ownerDef->flareDropVector.x, GAME_SPEED)));
+			CWorldObject::SetVelocity(speed + (owner->updir    * PerStep::Speed(ownerDef->flareDropVector.y, GAME_SPEED)));
+			CWorldObject::SetVelocity(speed + (owner->frontdir * PerStep::Speed(ownerDef->flareDropVector.z, GAME_SPEED)));
 			SetVelocityAndSpeed(speed);
 		} else {
 			deleteMe = true;
@@ -71,16 +78,16 @@ void CFlareProjectile::Update()
 	}
 	if (gs->frameNum >= activateFrame) {
 		SetPosition(pos + speed);
-		SetVelocityAndSpeed((speed * 0.95f) + (UpVector * mygravity));
+		SetVelocityAndSpeed((speed * PerStep::Keep(0.95f, GAME_SPEED)) + (UpVector * mygravity));
 
 		//FIXME: just spawn new flares, if new missiles incoming?
 		if (owner != nullptr && lastSubProj < (gs->frameNum - ownerDef->flareSalvoDelay) && numSubProjs < maxSubProjs) {
 			subProjPos[numSubProjs] = owner->pos;
 			subProjVel[numSubProjs] = owner->speed;
 
-			subProjVel[numSubProjs] += (owner->rightdir * ownerDef->flareDropVector.x);
-			subProjVel[numSubProjs] += (owner->updir    * ownerDef->flareDropVector.y);
-			subProjVel[numSubProjs] += (owner->frontdir * ownerDef->flareDropVector.z);
+			subProjVel[numSubProjs] += (owner->rightdir * PerStep::Speed(ownerDef->flareDropVector.x, GAME_SPEED));
+			subProjVel[numSubProjs] += (owner->updir    * PerStep::Speed(ownerDef->flareDropVector.y, GAME_SPEED));
+			subProjVel[numSubProjs] += (owner->frontdir * PerStep::Speed(ownerDef->flareDropVector.z, GAME_SPEED));
 
 			numSubProjs += 1;
 			lastSubProj = gs->frameNum;
@@ -101,7 +108,7 @@ void CFlareProjectile::Update()
 
 		for (int a = 0; a < numSubProjs; ++a) {
 			subProjPos[a] += subProjVel[a];
-			subProjVel[a] *= 0.95f;
+			subProjVel[a] *= PerStep::Keep(0.95f, GAME_SPEED);
 			subProjVel[a].y += mygravity;
 		}
 	}

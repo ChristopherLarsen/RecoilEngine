@@ -23,7 +23,7 @@ public:
 	int GetProjectilesCount() const override;
 
 private:
-	void EmitSpark();
+	void EmitSpark(int back);
 	void TickSparks();
 
 private:
@@ -35,7 +35,7 @@ private:
 		int ttl = 0;
 	};
 
-	// one spark emitted per (checkCol) Update, each lives N frames
+	// one spark emitted per 1/30 s while checkCol, each lives N/30 s
 	Spark sparks[12];
 
 	unsigned int numSparks = 0;

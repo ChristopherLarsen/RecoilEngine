@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Projectiles/EffectRate.h"
+#include "Sim/Misc/GlobalConstants.h"
+
 namespace NanoParticles {
 
 /*
@@ -19,12 +23,14 @@ namespace NanoParticles {
  * in NanoParticleConfig.cpp and live-reloadable through ConfigNotify. Everything
  * else is a compiled-in default: tuned here, in one place, rather than exposed
  * as content configuration.
+ *
+ * KT1: every "frame" below is a sim step; the numbers were set at 30 a second and are turned where they stand.
  */
 
 /// Knobs that decide how many particles are emitted and how fast they travel.
 struct EmissionConfig {
 	/// Elmos per frame a nano particle covers. Legacy nano projectiles use 3.
-	float particleSpeed = 4.0f;
+	float particleSpeed = KT1::Core::PerStep::Speed(4.0f, GAME_SPEED);
 	/// Per-particle speed spread, +/- this fraction. Also shortens/extends lifetime to match.
 	float speedVariation = 0.14f;
 	/// Emission is proportional to (buildSpeed * buildPower) / this reference buildSpeed.
@@ -41,11 +47,11 @@ struct EmissionConfig {
 	 * gets feedback. The forced emit is debited from the accumulator, so the
 	 * long-run rate stays proportional.
 	 */
-	int feedbackEmitMinGap = 60;
+	int feedbackEmitMinGap = KT1::Core::Rate::Of30(60, GAME_SPEED);
 	/// The gap above is stated at this rate; it is rescaled when NanoParticlesRate differs.
 	float feedbackEmitReferenceRate = 0.32f;
 	/// Emitter bookkeeping for a unit is dropped after this many idle frames.
-	int emitterStateMaxIdleFrames = 300;
+	int emitterStateMaxIdleFrames = KT1::Core::Rate::Of30(300, GAME_SPEED);
 	/*
 	 * Fraction of the particle budget that may be spent before spawns start
 	 * being rejected.
@@ -79,13 +85,13 @@ struct ReclaimBurstConfig {
 	/// Direction jitter for burst particles, as a fraction of their travel length.
 	float directionJitter = 0.10f;
 	/// A builder counts as a contributor if it poured reclaim within this many frames.
-	int contributorMaxAge = 30;
+	int contributorMaxAge = KT1::Core::Rate::Of30(30, GAME_SPEED);
 };
 
 /// Particles curving toward a moving target (unit midpos, or a builder nano piece).
 struct HomingConfig {
 	/// Re-aim every Nth frame. Particles move little between frames, so this is invisible.
-	int runEveryFrames = 4;
+	int runEveryFrames = KT1::Core::Rate::Of30(4, GAME_SPEED);
 	/// Slots in the per-frame target-position cache. Power of two.
 	std::uint32_t targetCacheSlots = 256;
 };
@@ -97,9 +103,9 @@ struct GroundClampConfig {
 	/// Only clamp when the path dips more than this far below the margin.
 	float smartDelta = 4.0f;
 	/// Re-evaluate the route this many frames after a clamp was needed.
-	int recheckFramesHit = 6;
+	int recheckFramesHit = KT1::Core::Rate::Of30(6, GAME_SPEED);
 	/// Re-evaluate the route this many frames after a clamp was not needed.
-	int recheckFramesMiss = 12;
+	int recheckFramesMiss = KT1::Core::Rate::Of30(12, GAME_SPEED);
 	/// Quantisation of the ground-height cache, in elmos. Power of two.
 	float heightCacheCellSize = 16.0f;
 	/// Slots in the ground-height cache. Power of two.
@@ -107,7 +113,7 @@ struct GroundClampConfig {
 	/// Quantisation of the route cache endpoints, in elmos.
 	float routeCacheCellSize = 64.0f;
 	/// Route-cache entries stay valid for this many frames.
-	int routeCacheFrames = 45;
+	int routeCacheFrames = KT1::Core::Rate::Of30(45, GAME_SPEED);
 	/// Slots in the route cache. Power of two.
 	std::uint32_t routeCacheSlots = 1024;
 	/// Horizontal length squared above which the denser sample set is used.
@@ -127,9 +133,9 @@ struct GroundClampConfig {
  */
 struct TargetLostFadeConfig {
 	/// Base fade duration, in frames.
-	float durationFrames = 30.0f;
+	float durationFrames = KT1::Core::Projectiles::EffectRate::Steps(30.0f, GAME_SPEED);
 	/// Check each particle's target every Nth frame, staggered per particle.
-	int checkEveryFrames = 4;
+	int checkEveryFrames = KT1::Core::Rate::Of30(4, GAME_SPEED);
 	/*
 	 * Per-particle fade duration is durationFrames scaled by a random factor in
 	 * [jitterMin, jitterMax), so a stream dissolves unevenly rather than
@@ -144,7 +150,7 @@ struct TargetLostFadeConfig {
 /// Line-of-sight filtering of particles belonging to other allyteams.
 struct VisibilityConfig {
 	/// An LOS answer is reused for this many frames.
-	int losCacheFrames = 7;
+	int losCacheFrames = KT1::Core::Rate::Of30(7, GAME_SPEED);
 	/// Quantisation of the LOS cache, in elmos.
 	float losCacheCellSize = 64.0f;
 	/// Slots in the LOS cache. Power of two.
@@ -154,7 +160,7 @@ struct VisibilityConfig {
 /// Buffer management and culling on the render side.
 struct RenderConfig {
 	/// Rebuild the persistent (own/allied) vertex buffer at most every Nth frame.
-	int bufferSyncIntervalFrames = 4;
+	int bufferSyncIntervalFrames = KT1::Core::Rate::Of30(4, GAME_SPEED);
 	/// Enemy particles are binned into cells of this size for frustum rejection.
 	float enemyCellSize = 128.0f;
 	/// Conservative per-particle radius used for frustum tests, in elmos.
@@ -166,7 +172,7 @@ struct RenderConfig {
 	 * magnified. 0 draws a point per particle instead, which is always at least
 	 * one pixel.
 	 */
-	float minimapStreakFrames = 10.0f;
+	float minimapStreakFrames = KT1::Core::Projectiles::EffectRate::Steps(10.0f, GAME_SPEED);
 	/// Draw a point at the head of each streak so particles stay visible when zoomed out.
 	bool minimapPoints = true;
 	/*
@@ -195,7 +201,7 @@ struct AppearanceConfig {
 	/// Per-particle alpha spread, +/- this fraction.
 	float alphaVariation = 2.5f;
 	/// End-of-life alpha/size ramp, in frames.
-	float fadeFrames = 4.0f;
+	float fadeFrames = KT1::Core::Projectiles::EffectRate::Steps(4.0f, GAME_SPEED);
 	/// Additive halo size, as a multiple of the shape size.
 	float glowScale = 11.0f;
 	/// Additive halo brightness.

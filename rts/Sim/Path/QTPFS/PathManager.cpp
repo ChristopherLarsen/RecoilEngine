@@ -18,6 +18,7 @@
 
 #include "Utils/PathSpeedModInfoSystemUtils.h"
 
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "Game/GameSetup.h"
 #include "Game/LoadScreen.h"
 #include "Map/MapInfo.h"
@@ -391,7 +392,7 @@ void QTPFS::PathManager::Load() {
 	numPathRequests   = 0;
 	int maxAllocedNodes   = 0;
 
-	deadPathsToUpdatePerFrame = 1;
+	deadPathsToUpdatePerFrame = KT1::Core::PerStep::Budget(1, GAME_SPEED);
 	recalcDeadPathUpdateRateOnFrame = 0;
 
 	const int numMoveDefs = moveDefHandler.GetNumMoveDefs();
@@ -845,11 +846,10 @@ void QTPFS::PathManager::Update() {
 			int updatedBlocks = nodeLayersMapDamageTrack.mapChangeTrackers[layerNum].damageQueue.size();
 			{
 				constexpr int BLOCKS_TO_UPDATE = 16;
-				const int progressiveUpdates = std::ceil(updatedBlocks * (1.f / (BLOCKS_TO_UPDATE<<3)) * modInfo.pfUpdateRateScale);
 				constexpr int MIN_BLOCKS_TO_UPDATE = 0;
 				constexpr int MAX_BLOCKS_TO_UPDATE = std::max<int>(BLOCKS_TO_UPDATE, MIN_BLOCKS_TO_UPDATE);
 
-				blocksToUpdate = std::clamp(progressiveUpdates, MIN_BLOCKS_TO_UPDATE, MAX_BLOCKS_TO_UPDATE);
+				blocksToUpdate = KT1::Core::Move::StockRate::BlocksDue(updatedBlocks, 1.f / (BLOCKS_TO_UPDATE<<3), modInfo.pfUpdateRateScale, MIN_BLOCKS_TO_UPDATE, MAX_BLOCKS_TO_UPDATE, GAME_SPEED);
 			
 				// LOG("[%d] blocksToUpdate=%d updatedBlocks=%d [%f]"
 				// 		, layerNum, blocksToUpdate, updatedBlocks, modInfo.pfUpdateRateScale);

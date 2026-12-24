@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "FlameThrower.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 
 #include "WeaponDef.h"
 #include "Map/Ground.h"
@@ -10,6 +12,11 @@
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 CR_BIND_DERIVED(CFlameThrower, CWeapon, )
 
@@ -32,7 +39,7 @@ void CFlameThrower::FireImpl(const bool scriptCall)
 	ProjectileParams params = GetProjectileParams();
 	params.pos = weaponMuzzlePos;
 	params.speed = dir * projectileSpeed;
-	params.spread = spread;
+	params.spread = spread * PerStep::SpeedSq(1.0f, GAME_SPEED); // added to the speed in every step
 	params.ttl = math::ceil(std::max(dist, range) / projectileSpeed * weaponDef->duration);
 
 	WeaponProjectileFactory::LoadProjectile(params);

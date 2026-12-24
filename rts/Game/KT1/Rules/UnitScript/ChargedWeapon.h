@@ -20,7 +20,7 @@ inline int ChargedReloadOf(const ::WeaponDef& def, float share) {
 	const float period = num("fire_period"), charge = num("muzzle_charge_delay");
 	if (period <= 0 || charge <= 0 || num("charge_time") > 0 || def.salvosize != 1 || MatchFacts::Design()) return 0;
 	// a rack reload, or data not on the original's clock: the reload is not the period less the charge
-	if (US::ChargedReload(period, charge, 1, GAME_SPEED) != US::PeriodFrames(def.reload * GAME_SPEED, true)) return 0;
+	if (US::ChargedReload(period, charge, 1, GAME_SPEED) != US::PeriodFrames(def.reload * GAME_SPEED, true, GAME_SPEED)) return 0;
 	return US::ChargedReload(period, charge, share, GAME_SPEED);
 }
 

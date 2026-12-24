@@ -4,6 +4,7 @@
 #include <bit>
 
 #include "DynWater.h"
+#include "Game/KT1/Draw/FxCommon/FxRate.h"
 #include "WaterRendering.h"
 
 #include "Game/Camera.h"
@@ -983,7 +984,7 @@ void CDynWater::DrawDetailNormalTex()
 	float swh = 0.05f; // height of detail normal waves
 	float lwh = 1.0f;  // height of larger ambient waves
 
-	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 9, gs->frameNum, 0, 0, 0);
+	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 9, gs->frameNum * KT1::Fx::FRAMES, 0, 0, 0);
 	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 10, 5, 0, 0, 1.0f/120);			//controls the position and speed of the waves
 	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 11, 14, 0, 0, 1.0f/90);
 	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 12, 29, 0, 0, 1.0f/55);

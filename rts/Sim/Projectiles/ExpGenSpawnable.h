@@ -26,6 +26,7 @@ public:
 
 	~CExpGenSpawnable() override;
 	virtual void Init(const CUnit* owner, const float3& offset);
+	virtual void FramesToSteps();   // KT1 hook: what its effect set is in frames of 30, now per step (Core EffectRate.h); before FitRoom and Init, not called at 30
 	virtual void SetHitEnd(KT1::Core::Projectiles::HitEnd) {}   // KT1 hook: the hit its effect shows; before Init
 	virtual int FitRoom(int) { return 1; }   // KT1 hook: makes it fit this many particles, 1 or more; how many it takes; before Init
 	virtual void SetMadeUnseen() {}   // KT1 hook: a layer that starts others, whose own layers never ask for sight; before Init

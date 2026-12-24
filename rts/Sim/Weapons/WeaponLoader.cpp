@@ -168,7 +168,7 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 	const WeaponDef* weaponDef = defWeapon->def;
 
 	weapon->reloadTime = KT1::Core::UnitScript::PeriodFrames(weaponDef->reload * GAME_SPEED,
-		weaponDef->customParams.contains("fire_period"));
+		weaponDef->customParams.contains("fire_period"), GAME_SPEED);
 	weapon->projectileSpeed = weaponDef->projectilespeed;
 
 	weapon->accuracyError = weaponDef->accuracy;
