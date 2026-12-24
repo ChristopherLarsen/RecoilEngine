@@ -54,7 +54,7 @@ private:
 	void Strand(int32_t transport, int32_t cargo);
 	void Replan(int32_t transport);
 	void Attach(const CUnit& t, const Core::Pickup::Kind& kind, Core::Pickup::Job& job) const;   // MO10: each member's attach point
-	bool TakePlace(const CUnit& t, const CUnit& rider, bool later);   // MO10: false: no room for it
+	bool TakePlace(const CUnit& t, const CUnit& rider, bool later, bool fresh);   // MO10: false: no room for it; fresh: beside those aboard only
 	std::vector<int32_t>& Joined(int32_t transport);   // MO10: the riders the command being given has sent aboard so far
 	void Step(int32_t transport, int32_t f);
 	bool Goal(CUnit& t, Core::Pickup::Job& job, float reach, int32_t f);

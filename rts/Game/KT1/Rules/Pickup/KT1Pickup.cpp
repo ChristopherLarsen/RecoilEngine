@@ -185,7 +185,8 @@ void Pickup::Forget(int32_t t, int32_t c, bool stop) {   // attached, left, drop
 	if (it != state.jobs.end()) {
 		const PK::Member* m = it->second.Of(c);
 		CUnit* u = Doors::Unit(c);
-		if (m != nullptr && stop && u != nullptr && OurMoveFront(*u, *m)) Give(*u, CMD_STOP, {}, INTERNAL_ORDER);
+		// on our order, or on its last bit under the transport, which is a goal without an order
+		if (m != nullptr && stop && u != nullptr && (OurMoveFront(*u, *m) || (m->creep && Doors::Queue(*u).empty()))) Give(*u, CMD_STOP, {}, INTERNAL_ORDER);
 		std::erase_if(it->second.seq, [&](const PK::Member& x) { return x.unit == c; });
 	}
 	const auto of = state.jobOf.find(c);
@@ -234,13 +235,13 @@ std::vector<int32_t>& Pickup::Joined(int32_t t) {
 }
 
 // MO10 (PARITY:faf-re CUnitLoadUnits.cpp:404-435; CUnitCallTransport.cpp:217-218): when the riders of one command do not all fit, the
-// lightest stay where they are. Those of earlier commands keep their places. The command's riders come one by one here
-bool Pickup::TakePlace(const CUnit& t, const CUnit& rider, bool later) {
+// lightest stay where they are. The command's riders come one by one here
+bool Pickup::TakePlace(const CUnit& t, const CUnit& rider, bool later, bool fresh) {
 	Carry* r = Carry::Find();
 	if (r == nullptr) return true;
 	std::vector<int32_t> pending, same;
 	const auto job = state.jobs.find(t.id);
-	if (job != state.jobs.end()) pending = job->second.PendingBefore(rider.id);
+	if (job != state.jobs.end() && !fresh) pending = job->second.PendingBefore(rider.id);
 	for (const int32_t u : Joined(t.id))
 		if (!later && u != rider.id && std::erase(pending, u) > 0) same.push_back(u);
 	if (same.empty() || !Cargo::Ready() || !r->state.Of(t.unitDef->id).hasSlots) {
@@ -476,10 +477,12 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		// port 13-077: the units already ordered aboard hold their places; one past the room is refused, not sent
 		// Let ExecuteLoadOnto start a queued boarding when it reaches the front.
 		const bool later = shift && !Doors::Queue(*u).empty();
-		if (!TakePlace(*other, *u, later)) return false;
+		// DESIGN: a rider there is no place for changes nothing, so an order nobody can follow leaves the earlier load alone
+		const bool fresh = PK::EndsEarlierLoad(shift, Orders::HasFerry(Doors::Now(), other->id), Joined(other->id).empty());
+		if (!TakePlace(*other, *u, later, fresh)) return false;
 		if (later) return true;
 		Joined(other->id).push_back(id);
-		Take(other->id, id, state.jobs.count(other->id) > 0);
+		Take(other->id, id, !fresh && state.jobs.count(other->id) > 0);
 		return false;
 	}
 	const auto it = state.jobOf.find(id);

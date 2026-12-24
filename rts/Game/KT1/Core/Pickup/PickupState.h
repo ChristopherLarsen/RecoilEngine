@@ -144,6 +144,11 @@ struct Batch {
 		return riders[transport];
 	}
 };
+// A load order that is not queued ends the load before it (PARITY:faf-re sim/Sim.cpp:3409-3412 the command clears the transport's queue;
+// unit/tasks/CUnitLoadUnits.cpp:293-325, ai/CAiTransportImpl.cpp:724-730 the riders not yet aboard lose their places and stop;
+// unit/tasks/CUnitCallTransport.cpp:217-219 their own orders end). Its first rider does that, the others of the command join it.
+// `route`: a transport on a ferry route calls its riders itself, a few at a time, and they join
+constexpr bool EndsEarlierLoad(bool queued, bool route, bool firstRider) { return !queued && !route && firstRider; }
 struct Weight { float mass = 0, dist2 = 0; };
 template<class F> void HeavyFirst(std::vector<Member>& seq, const std::vector<int32_t>& joined, F weightOf) {
 	const auto isNew = [&joined](const Member& m) { return std::find(joined.begin(), joined.end(), m.unit) != joined.end(); };

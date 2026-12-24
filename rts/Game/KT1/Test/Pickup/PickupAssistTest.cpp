@@ -298,6 +298,26 @@ KT1_CASE("PICKUP-ONE-COMMAND", "MO10: the riders sorted together are those of on
 	KT1_CHECK(b.Of(T, FRAME, 0).empty());          // the plan made again later sorts nobody
 }
 
+KT1_CASE("PICKUP-FRESH-LOAD", "MO10: a load order that is not queued ends the earlier load; its own riders join each other (PARITY: faf-re Sim.cpp:3409-3412, CUnitLoadUnits.cpp:293-325, CAiTransportImpl.cpp:724-730)") {
+	Pickup::Batch b;
+	const auto ends = [&](int32_t unit, bool queued = false, bool route = false) {
+		std::vector<int32_t>& riders = b.Of(9, 300, Orders::OneCommand::Now());
+		const bool out = Pickup::EndsEarlierLoad(queued, route, riders.empty());
+		riders.push_back(unit);
+		return out;
+	};
+	{
+		const Orders::OneCommand one;
+		KT1_CHECK(ends(1) && !ends(2) && !ends(3));
+	}
+	{
+		const Orders::OneCommand two;                  // the same step: the second command ends the first one's load
+		KT1_CHECK(ends(4) && !ends(5));
+	}
+	KT1_CHECK(ends(6) && ends(7));                     // to one unit each: each ends the one before
+	KT1_CHECK(!ends(8, true) && !ends(8, false, true));   // with Shift, or called by its ferry route: it joins
+}
+
 KT1_CASE("FERRY-RIDER-ORDERS", "MO11: a rider's own orders outlast the ride and are due once it is down; one ordered elsewhere drops them") {
 	Orders::State s;
 	const auto aboard = [](int u, int) { return u != 5; };
