@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include <iostream>
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include <stdexcept>
 #include <cassert>
 #include <cinttypes>
@@ -78,6 +80,11 @@ float CCustomExplosionGenerator::CutScale(float detail, const CCamera* cam) {
 #include "System/StringHash.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 static DynMemPoolT<CCustomExplosionGenerator, CStdExplosionGenerator, IExplosionGenerator> egMemPool;
 
@@ -524,7 +531,7 @@ bool CStdExplosionGenerator::Explosion(
 		assert(Threading::IsMainThread());
 	}
 
-	projMemPool.alloc<CHeatCloudProjectile>(owner, npos, UpVector * 0.3f, 8.0f + sqrtDmg * 0.5f, 7 + damage * 2.8f);
+	projMemPool.alloc<CHeatCloudProjectile>(owner, npos, UpVector * PerStep::Speed(0.3f, GAME_SPEED), StockSteps::Life(8.0f + sqrtDmg * 0.5f, GAME_SPEED), 7 + damage * 2.8f);
 
 	if (projectileHandler.GetParticleSaturation() < 1.0f) {
 		// turn off lots of graphic only particles when we have more particles than we want
@@ -554,13 +561,13 @@ bool CStdExplosionGenerator::Explosion(
 			const float time = 40.0f + smokeDamageSQRT * 15.0f;
 			const float mult = 0.8f + guRNG.NextFloat() * 0.7f;
 
-			projMemPool.alloc<CSmokeProjectile2>(owner, pos, pos + dir, speed, time * mult, smokeDamageSQRT * 4.0f, 0.4f, 0.6f);
+			projMemPool.alloc<CSmokeProjectile2>(owner, pos, pos + dir, speed * PerStep::Speed(1.0f, GAME_SPEED), StockSteps::Life(time * mult, GAME_SPEED), smokeDamageSQRT * 4.0f, PerStep::Speed(0.4f, GAME_SPEED), 0.6f);
 		}
 
 		if (groundExplosion) {
 			constexpr float3 color(0.15f, 0.1f, 0.05f);
 
-			const float explSpeedMod = 0.7f + std::min(30.0f, damage) / GAME_SPEED;
+			const float explSpeedMod = 0.7f + std::min(30.0f, damage) / PerStep::SET_AT;
 
 			for (int a = 0, n = std::min(20.0f, damage * 0.8f); a < n; ++a) {
 				const float3 explSpeed = float3(
@@ -575,7 +582,7 @@ bool CStdExplosionGenerator::Explosion(
 					pos.z - (0.5f - guRNG.NextFloat()) * (radius * 0.6f)
 				);
 
-				projMemPool.alloc<CDirtProjectile>(owner, npos, explSpeed  * explSpeedMod, 90.0f + damage * 2.0f, 2.0f + sqrtDmg * 1.5f, 0.4f, 0.999f, color);
+				projMemPool.alloc<CDirtProjectile>(owner, npos, explSpeed  * PerStep::Speed(explSpeedMod, GAME_SPEED), StockSteps::Life(90.0f + damage * 2.0f, GAME_SPEED), 2.0f + sqrtDmg * 1.5f, PerStep::Speed(0.4f, GAME_SPEED), PerStep::Keep(0.999f, GAME_SPEED), color);
 			}
 		}
 
@@ -597,11 +604,11 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CDirtProjectile>(
 					owner,
 					npos,
-					speed * (0.7f + std::min(30.0f, damage) / GAME_SPEED),
-					90.0f + damage * 2.0f,
+					speed * PerStep::Speed(0.7f + std::min(30.0f, damage) / PerStep::SET_AT, GAME_SPEED),
+					StockSteps::Life(90.0f + damage * 2.0f, GAME_SPEED),
 					2.0f + sqrtDmg * 2.0f,
-					0.3f,
-					0.99f,
+					PerStep::Speed(0.3f, GAME_SPEED),
+					PerStep::Keep(0.99f, GAME_SPEED),
 					color
 				);
 			}
@@ -620,7 +627,7 @@ bool CStdExplosionGenerator::Explosion(
 					pos.z - (0.5f - guRNG.NextFloat()) * (radius * 1)
 				);
 
-				projMemPool.alloc<CWreckProjectile>(owner, npos, explSpeed * explSpeedMod, 90.0f + damage * 2.0f);
+				projMemPool.alloc<CWreckProjectile>(owner, npos, explSpeed * PerStep::Speed(explSpeedMod, GAME_SPEED), StockSteps::Life(90.0f + damage * 2.0f, GAME_SPEED));
 			}
 		}
 		if (uwExplosion) {
@@ -628,10 +635,10 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CBubbleProjectile>(
 					owner,
 					pos + guRNG.NextVector() * radius * 0.5f,
-					guRNG.NextVector() * 0.2f + float3(0.0f, 0.2f, 0.0f),
-					damage * 2.0f + guRNG.NextFloat() * damage,
+					(guRNG.NextVector() * 0.2f + float3(0.0f, 0.2f, 0.0f)) * PerStep::Speed(1.0f, GAME_SPEED),
+					StockSteps::Life(damage * 2.0f + guRNG.NextFloat() * damage, GAME_SPEED),
 					1.0f + guRNG.NextFloat() * 2.0f,
-					0.02f,
+					PerStep::Speed(0.02f, GAME_SPEED),
 					0.5f + guRNG.NextFloat() * 0.3f
 				);
 			}
@@ -641,11 +648,11 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CWakeProjectile>(
 					owner,
 					pos + guRNG.NextVector() * radius * 0.2f,
-					guRNG.NextVector() * radius * 0.003f,
+					guRNG.NextVector() * radius * PerStep::Speed(0.003f, GAME_SPEED),
 					sqrtDmg * 4.0f,
-					damage * 0.03f,
+					PerStep::Speed(damage * 0.03f, GAME_SPEED),
 					0.3f + guRNG.NextFloat() * 0.2f,
-					0.8f / (sqrtDmg * 3 + 50 + guRNG.NextFloat() * 90.0f),
+					PerStep::Speed(0.8f / (sqrtDmg * 3 + 50 + guRNG.NextFloat() * 90.0f), GAME_SPEED),
 					1
 				);
 			}
@@ -662,11 +669,11 @@ bool CStdExplosionGenerator::Explosion(
 				projMemPool.alloc<CExploSpikeProjectile>(
 					owner,
 					pos + explSpeed,
-					explSpeed * (0.9f + guRNG.NextFloat() * 0.4f),
+					explSpeed * PerStep::Speed(0.9f + guRNG.NextFloat() * 0.4f, GAME_SPEED),
 					radius * 0.1f,
 					radius * 0.1f,
 					0.6f,
-					0.8f / (8.0f + sqrtDmg)
+					PerStep::Speed(0.8f / (8.0f + sqrtDmg), GAME_SPEED)
 				);
 			}
 		}
@@ -687,16 +694,16 @@ bool CStdExplosionGenerator::Explosion(
 				circleGrowth = (8.0f + damage * 2.5f) / (9.0f + sqrtDmg * 0.7f) * 0.55f;
 			}
 
-			projMemPool.alloc<CStandardGroundFlash>(pos, circleAlpha, flashAlpha, flashSize, circleGrowth, ttl);
+			projMemPool.alloc<CStandardGroundFlash>(pos, circleAlpha, flashAlpha, flashSize, PerStep::Speed(circleGrowth, GAME_SPEED), StockSteps::Life(ttl, GAME_SPEED));
 		}
 	}
 
 	if (radius > 40.0f && damage > 12.0f) {
 		CSpherePartProjectile::CreateSphere(
 			owner,
-			5.0f + int(sqrtDmg * 0.7f),
+			Rate::Of30(5 + int(sqrtDmg * 0.7f), GAME_SPEED),
 			std::min(0.7f, damage * 0.02f),
-			(8.0f + damage * 2.5f) / (9.0f + sqrtDmg * 0.7f) * 0.5f,
+			PerStep::Speed((8.0f + damage * 2.5f) / (9.0f + sqrtDmg * 0.7f) * 0.5f, GAME_SPEED),
 			pos
 		);
 	}

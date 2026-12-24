@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "WeaponDef.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
 
 #include "Game/TraceRay.h"
 #include "Rendering/Models/IModelParser.h"
@@ -17,6 +18,11 @@
 #include "System/StringUtil.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 
 static DefType WeaponDefs("WeaponDefs");
@@ -143,12 +149,12 @@ WEAPONTAG(float, minIntensity).defaultValue(0.0f).description("BeamLaser only. T
 WEAPONTAG(float, duration).defaultValue(0.05f).description("#LaserCannon only. The visual-only length of the projectile as a fraction of the per-second projectile speed.");
 WEAPONTAG(float, beamtime).defaultValue(1.0f).description("#BeamLaser only. The laser maintains it beam for this many seconds, spreading its damage over that time.");
 WEAPONTAG(bool, beamburst).defaultValue(false).description("#BeamLaser only. Lets a laser use burst mechanics, but sets `beamtime` to the duration of 1 sim frame.");
-WEAPONTAG(int, beamLaserTTL).externalName("beamTTL").defaultValue(0).description("BeamLaser and LightningCannon only. Linger time of the visual sprite, in sim frames.");
+WEAPONTAG(int, beamLaserTTL).externalName("beamTTL").defaultValue(0).description("BeamLaser and LightningCannon only. Linger time of the visual sprite, in 1/30 s.");
 WEAPONTAG(bool, sweepFire).defaultValue(false).description("Makes BeamLasers continue firing while aiming for a new target, 'sweeping' across the terrain.");
 WEAPONTAG(bool, largeBeamLaser).defaultValue(false).description("BeamLaser only. Enables some extra fancy texturing (NOT size). Check other Beamlaser tags for 'large'.");
 
 // FLAMETHROWER
-WEAPONTAG(float, sizeGrowth).defaultValue(0.5f).description("#Flamethrower only. Visual-only radius growth in elmos per sim frame.");
+WEAPONTAG(float, sizeGrowth).defaultValue(0.5f).description("#Flamethrower only. Visual-only radius growth in elmos per 1/30 s.");
 WEAPONDUMMYTAG(float, flameGfxTime).description("#Flamethrower only. Multiplier of the total range for visuals purposes. For example at 1.2, the visual will extend 20% further than max range. Should be >= 1. Exposed back to WeaponDefs as `duration` (same as the unrelated #LaserCannon tag)");
 
 // Eco
@@ -210,7 +216,7 @@ WEAPONTAG(bool, visibleShield).externalName("shield.visible").fallbackName("visi
 WEAPONTAG(bool, visibleShieldRepulse).externalName("shield.visibleRepulse").fallbackName("visibleShieldRepulse")
 	.defaultValue(false).description("Is the (hard-coded) repulse effect rendered or not?");
 WEAPONTAG(int, visibleShieldHitFrames).externalName("shield.visibleHitFrames").fallbackName("visibleShieldHitFrames")
-	.defaultValue(0).description("The number of frames a shield becomes visible for when hit.");
+	.defaultValue(0).description("How long a shield becomes visible for when hit, in 1/30 s.");
 WEAPONTAG(float4, shieldBadColor).externalName("shield.badColor").fallbackName("shieldBadColor")
 	.defaultValue(float4(1.0f, 0.5f, 0.5f, 1.0f)).description("The RGBA colour the shield transitions to as its hit-points are reduced towards 0.");
 WEAPONTAG(float4, shieldGoodColor).externalName("shield.goodColor").fallbackName("shieldGoodColor")
@@ -244,8 +250,8 @@ WEAPONTAG(float3, animParams4, visuals.animParams[3]).fallbackName("animParams")
 // Missile
 WEAPONTAG(bool, smokeTrail, visuals.smokeTrail).defaultValue(false).description("MissileLauncher only. Does it leave a smoke trail ribbon?");
 WEAPONTAG(bool, smokeTrailCastShadow, visuals.smokeTrailCastShadow).defaultValue(true).description("Does the smoke trail cast shadow?");
-WEAPONTAG(int, smokePeriod, visuals.smokePeriod).defaultValue(1).description("Smoke trail update rate - the trail ribbon will make a new vertex this many sim frames. Use for high turn-rate homing missiles to prevent jagged edges. Smaller is smoother but more performance-heavy.");
-WEAPONTAG(int, smokeTime, visuals.smokeTime).defaultValue(2 * GAME_SPEED).description("Smoke trail linger duration, in sim frames");
+WEAPONTAG(int, smokePeriod, visuals.smokePeriod).defaultValue(1).description("Smoke trail update rate - the trail ribbon will make a new vertex every this many 1/30 s. Use for high turn-rate homing missiles to prevent jagged edges. Smaller is smoother but more performance-heavy.");
+WEAPONTAG(int, smokeTime, visuals.smokeTime).defaultValue(2 * PerStep::SET_AT).description("Smoke trail linger duration, in 1/30 s");
 WEAPONTAG(float, smokeSize, visuals.smokeSize).defaultValue(7.0f).description("Smoke trail size multiplier");
 WEAPONTAG(float, smokeColor, visuals.smokeColor).defaultValue(0.65f).description("Smoke trail brightness multiplier");
 WEAPONTAG(bool, castShadow, visuals.castShadow).defaultValue(true).description("Does the projectile itself cast shadow?"); //TODO move out of missile block?
@@ -265,7 +271,7 @@ WEAPONTAG(float, laserFlareSize, visuals.laserflaresize).defaultValue(15.0f).des
 WEAPONTAG(float, tileLength, visuals.tilelength).defaultValue(200.0f).description("'Large' BeamLaser only. Length in elmos of a repeated texture tile for the beam. Regular BeamLaser just has a single stretched tile.");
 WEAPONTAG(float, scrollSpeed, visuals.scrollspeed).defaultValue(5.0f).description("'Large' BeamLaser only. Speed in elmo/s at which the tiled beam texture shifts.");
 WEAPONTAG(float, pulseSpeed, visuals.pulseSpeed).defaultValue(1.0f).description("'Large' BeamLaser only. Frequency of beam pulsation (fade to zero alpha and back) in hertz");
-WEAPONTAG(float, beamDecay, visuals.beamdecay).defaultValue(1.0f).description("BeamLaser only. Controls the fadeout (multiplier for alpha per sim frame)");
+WEAPONTAG(float, beamDecay, visuals.beamdecay).defaultValue(1.0f).description("BeamLaser only. Controls the fadeout (multiplier for alpha per 1/30 s)");
 WEAPONTAG(float, falloffRate).defaultValue(0.5f).description("LaserCannon with `hardStop = false` only. How much, as a fraction, the laser fades per sim frame beyond max range. Capped to be 0.2 or above (ie. will never take more than 5 sim frames to fade completely)");
 WEAPONTAG(bool, laserHardStop).externalName("hardstop").defaultValue(false).description("LaserCannon only. If true, lasers get 'eaten up' at max range. Otherwise they continue on and fade away according to `intensityFalloff` (but can't collide anymore).");
 
@@ -330,6 +336,14 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 		WeaponDefs.Load(this, wdTable);
 		WeaponDefs.ReportUnknownTags(name, wdTable);
 	}
+	{	// KT1 hook: SIM-10HZ, tags given in 1/30 s: from here on they are steps, or the share or way of a step
+		beamLaserTTL = Rate::Of30(beamLaserTTL, GAME_SPEED);
+		visibleShieldHitFrames = Rate::Of30(visibleShieldHitFrames, GAME_SPEED);
+		visuals.smokePeriod = Rate::Of30(visuals.smokePeriod, GAME_SPEED);
+		visuals.smokeTime = Rate::Of30(visuals.smokeTime, GAME_SPEED);
+		visuals.beamdecay = PerStep::Keep(visuals.beamdecay, GAME_SPEED);
+		sizeGrowth = PerStep::Speed(sizeGrowth, GAME_SPEED);
+	}
 
 
 	if (wdTable.KeyExists("cylinderTargetting"))
@@ -341,11 +355,11 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 	if (wdTable.KeyExists("isShield"))
 		LOG_L(L_WARNING, "WeaponDef (%s) The \"isShield\" tag has been removed. Use the weaponType=\"Shield\" tag instead!", name.c_str());
 
-	shieldRechargeDelay = int(wdTable.GetFloat("rechargeDelay", 0) * GAME_SPEED);
+	shieldRechargeDelay = StockSteps::Steps(wdTable.GetFloat("rechargeDelay", 0), GAME_SPEED);
 	shieldArmorType = damageArrayHandler.GetTypeFromName(shieldArmorTypeName);
-	flighttime = int(wdTable.GetFloat("flighttime", 0.0f) * GAME_SPEED);
+	flighttime = StockSteps::LifeSteps(wdTable.GetFloat("flighttime", 0.0f), GAME_SPEED);
 	maxFireAngle = math::cos(wdTable.GetFloat("firetolerance", 3640.0f) * TAANG2RAD);
-	salvoWindup = std::max(0, int(wdTable.GetFloat("windup", 0.0f) * GAME_SPEED));
+	salvoWindup = std::max(0, StockSteps::Steps(wdTable.GetFloat("windup", 0.0f), GAME_SPEED));
 
 	collisionFlags = 0;
 	collisionFlags |= (Collision::NOENEMIES    * (!wdTable.GetBool("collideEnemy",      true)));

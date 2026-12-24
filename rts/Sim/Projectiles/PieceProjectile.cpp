@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/Projectiles/PieceProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
@@ -24,7 +26,13 @@
 
 #include "System/Misc/TracyDefs.h"
 
-static constexpr int   SMOKE_TIME   = 40;
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
+
+static constexpr int   SMOKE_TIME   = KT1::Core::Rate::Of30(40, GAME_SPEED);
+static constexpr int   SMOKE_PERIOD = KT1::Core::Rate::Of30(8, GAME_SPEED);
 static constexpr int   SMOKE_SIZE   = 14;
 static constexpr float SMOKE_COLOR  = 0.5f;
 
@@ -87,7 +95,7 @@ CPieceProjectile::CPieceProjectile(
 		// synced and have LuaSynced{Ctrl, Read} exposure we treat
 		// them that way for consistency
 		spinVec = gsRNG.NextVector();
-		spinSpeed = gsRNG.NextFloat() * 20.0f;
+		spinSpeed = gsRNG.NextFloat() * PerStep::Speed(20.0f, GAME_SPEED);
 		spinAngle = 0.0f;
 
 		oldSmokePos = pos;
@@ -184,7 +192,7 @@ void CPieceProjectile::Collision(CUnit* unit, CFeature* feature)
 				true,
 				SMOKE_SIZE,
 				SMOKE_TIME,
-				NUM_TRAIL_PARTS,
+				SMOKE_PERIOD,
 				SMOKE_COLOR,
 				projectileDrawer->smoketrailtex
 			);
@@ -218,13 +226,13 @@ void CPieceProjectile::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!luaMoveCtrl) {
 		speed.y += mygravity;
-		SetVelocityAndSpeed(speed * 0.997f);
+		SetVelocityAndSpeed(speed * PerStep::Keep(0.997f, GAME_SPEED));
 		SetPosition(pos + speed);
 	}
 
 	spinAngle += spinSpeed;
 	age += 1;
-	checkCol |= (age > 10);
+	checkCol |= (age > Rate::Of30(10, GAME_SPEED));
 
 	if ((explFlags & PF_NoCEGTrail) == 0) {
 		// TODO: pass a more sensible ttl to the CEG (age-related?)
@@ -242,16 +250,18 @@ void CPieceProjectile::Update()
 	}
 
 	if (explFlags & PF_Fire) {
-		for (int a = NUM_TRAIL_PARTS - 2; a >= 0; --a) {
-			fireTrailPoints[a + 1] = fireTrailPoints[a];
+		for (int i = StockSteps::Repeats(GAME_SPEED) - 1; i >= 0; --i) {   // the oldest first
+			for (int a = NUM_TRAIL_PARTS - 2; a >= 0; --a) {
+				fireTrailPoints[a + 1] = fireTrailPoints[a];
+			}
+
+			CMatrix44f m(pos - speed * StockSteps::Back(i, GAME_SPEED));
+			m.Rotate((spinAngle - spinSpeed * StockSteps::Back(i, GAME_SPEED)) * math::DEG_TO_RAD, spinVec);
+			m.Translate(RandomVertexPos());
+
+			fireTrailPoints[0].pos  = m.GetPos();
+			fireTrailPoints[0].size = 1 + guRNG.NextFloat();
 		}
-
-		CMatrix44f m(pos);
-		m.Rotate(spinAngle * math::DEG_TO_RAD, spinVec);
-		m.Translate(RandomVertexPos());
-
-		fireTrailPoints[0].pos  = m.GetPos();
-		fireTrailPoints[0].size = 1 + guRNG.NextFloat();
 	}
 
 	if (explFlags & PF_Smoke) {
@@ -261,16 +271,16 @@ void CPieceProjectile::Update()
 			oldSmokeDir = dir;
 		}
 
-		if ((age % NUM_TRAIL_PARTS) == 0) {
+		if ((age % SMOKE_PERIOD) == 0) {
 			smokeTrail = projMemPool.alloc<CSmokeTrailProjectile>(
 				owner(),
 				pos, oldSmokePos,
 				dir, oldSmokeDir,
-				age == (NUM_TRAIL_PARTS - 1),
+				age == (SMOKE_PERIOD - 1),
 				false,
 				SMOKE_SIZE,
 				SMOKE_TIME,
-				NUM_TRAIL_PARTS,
+				SMOKE_PERIOD,
 				SMOKE_COLOR,
 				projectileDrawer->smoketrailtex
 			);

@@ -123,8 +123,8 @@ protected:
 	int lastIdleCheck = 0;
 	int buggerOffAttempts = 0;
 
-	static constexpr int MAX_CLOSE_IN_RETRY_TICKS = 30;
-	static constexpr int BUGGER_OFF_TTL = 200;
+	static constexpr int MAX_CLOSE_IN_RETRY_TICKS = GAME_SPEED; // 1 s
+	static constexpr int BUGGER_OFF_TTL = (200 * GAME_SPEED) / 30; // 6.7 s (200 frames at 30 Hz)
 
 	static constexpr float MAX_USERGOAL_TOLERANCE_DIST = 100.0f;
 	static constexpr float AIRTRANSPORT_DOCKING_RADIUS = 16.0f;

@@ -3,6 +3,8 @@
 
 #include "StrafeAirMoveType.h"
 #include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND
+#include "Game/KT1/Core/Common/Rate.h" // KT1 hook: SIM-10HZ
+#include "Game/KT1/Core/Move/StockRate.h" // KT1 hook: SIM-10HZ step 1d
 #include "Game/Players/Player.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -20,6 +22,20 @@
 #include "System/SpringHash.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 SIM-10HZ step 1d: the stock numbers of a step were set at 30 a second; these keep them the same a second.
+// Not converted, they follow the rate by themselves: the control angles (a share x the way a step) and their dead bands
+namespace PerStep = KT1::Core::PerStep;
+namespace StockRate = KT1::Core::Move::StockRate;
+static constexpr int COLLISION_LOOK_EVERY = KT1::Core::Rate::Of30(4, GAME_SPEED);
+static constexpr float LOOK_10 = StockRate::Look(10.0f, GAME_SPEED);
+static constexpr float LOOK_20 = StockRate::Look(20.0f, GAME_SPEED);
+static constexpr float LOOK_40 = StockRate::Look(40.0f, GAME_SPEED);
+static constexpr float LOOK_60 = StockRate::Look(60.0f, GAME_SPEED);
+static constexpr float MIN_ROLL_SPEED = PerStep::Speed(0.45f, GAME_SPEED); // attacking, to roll
+static constexpr float MIN_LOOP_SPEED = PerStep::Speed(0.2f, GAME_SPEED);  // to go on with an inverted loop
+static constexpr float MIN_LIFT_SPEED = PerStep::Speed(0.8f, GAME_SPEED);  // to pitch
+static constexpr float MIN_FULL_SPEED = PerStep::Speed(1.5f, GAME_SPEED);  // to steer in full
 
 CR_BIND_DERIVED(CStrafeAirMoveType, AAirMoveType, (nullptr))
 
@@ -100,7 +116,7 @@ extern AAirMoveType::EmitCrashTrailFunc amtEmitCrashTrailFuncs[2];
 
 static float TurnRadius(const float rawRadius, const float rawSpeed) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return (std::min(1000.0f, rawRadius * rawSpeed));
+	return (std::min(1000.0f, rawRadius * StockRate::In30(rawSpeed, GAME_SPEED)));
 }
 
 
@@ -165,10 +181,10 @@ static float GetAileronDeflection(
 	const float maxAileronSpeedf2 = std::max(0.01f, maxAileronSpeedf * 4.0f);
 
 	if (isAttacking) {
-		const float minPredictedHeight = pos.y + spd.y * 60.0f * math::fabs(frontdir.y) + std::min(0.0f, updir.y * 1.0f) * (GAME_SPEED * 5);
-		const float maxPredictedHeight = groundHeight + 60.0f + math::fabs(rightdir.y) * (GAME_SPEED * 5);
+		const float minPredictedHeight = pos.y + spd.y * LOOK_60 * math::fabs(frontdir.y) + std::min(0.0f, updir.y * 1.0f) * 150.0f;
+		const float maxPredictedHeight = groundHeight + 60.0f + math::fabs(rightdir.y) * 150.0f;
 
-		const float minSpeedMult = (spd.w > 0.45f && minPredictedHeight > maxPredictedHeight);
+		const float minSpeedMult = (spd.w > MIN_ROLL_SPEED && minPredictedHeight > maxPredictedHeight);
 		const float  goalBankDif = goalDotRight + rightdir.y * 0.2f;
 
 		aileron += (1.0f * (       minSpeedMult) * (goalBankDif >  maxAileronSpeedf2)                    );
@@ -181,14 +197,14 @@ static float GetAileronDeflection(
 		aileron -= (1.0f * (1.0f - minSpeedMult) *                     (rightdir.y < 0.0f) * (rightdir.y < -maxAileronSpeedf || frontdir.y < -0.7f));
 		aileron += (1.0f * (1.0f - minSpeedMult) * (aileron == 0.0f) * (rightdir.y < 0.0f) * (rightdir.y /  maxAileronSpeedf                      ));
 	} else {
-		const float minPredictedHeight = pos.y + spd.y * 10.0f;
+		const float minPredictedHeight = pos.y + spd.y * LOOK_10;
 		const float maxPredictedHeight = groundHeight + wantedHeight * 0.6f;
 
 		const float  absRightDirY = math::fabs(rightdir.y);
 		const float  goalBankDif  = goalDotRight + rightdir.y * 0.5f;
 
 		const float   relBankMult = (absRightDirY < maxBank && maxAileronSpeedf2 > 0.0f);
-		const float  minSpeedMult = (spd.w > 1.5f && minPredictedHeight > maxPredictedHeight);
+		const float  minSpeedMult = (spd.w > MIN_FULL_SPEED && minPredictedHeight > maxPredictedHeight);
 
 		const float clampedBank = 1.0f;
 		// using this directly does not function well at higher pitch-angles, interplay with GetElevatorDeflection
@@ -233,7 +249,7 @@ static float GetElevatorDeflection(
 	float elevator = 0.0f;
 
 	const float upside = (updir.y >= -0.3f) * 2.0f - 1.0f;
-	const float speedMult = (spd.w >= 1.5f);
+	const float speedMult = (spd.w >= MIN_FULL_SPEED);
 
 	if (collidee == nullptr || !avoidCollision)
 		collidee = owner;
@@ -242,15 +258,15 @@ static float GetElevatorDeflection(
 		elevator += (upside * (1.0f - speedMult) * (frontdir.y < (-maxElevator * spd.w)));
 		elevator -= (upside * (1.0f - speedMult) * (frontdir.y > ( maxElevator * spd.w)));
 
-		const float posHeight = CGround::GetHeightAboveWater(pos.x + spd.x * 40.0f, pos.z + spd.z * 40.0f);
-		const float difHeight = std::max(posHeight, groundHeight) + 60 - pos.y - frontdir.y * spd.w * 20.0f;
+		const float posHeight = CGround::GetHeightAboveWater(pos.x + spd.x * LOOK_40, pos.z + spd.z * LOOK_40);
+		const float difHeight = std::max(posHeight, groundHeight) + 60 - pos.y - frontdir.y * spd.w * LOOK_20;
 		const float  goalDotY = goalDir.dot(updir);
 
 		const float maxElevatorSpeedf  = std::max(0.01f, maxElevator       * spd.w        );
-		const float maxElevatorSpeedf2 = std::max(0.01f, maxElevatorSpeedf * spd.w * 20.0f);
+		const float maxElevatorSpeedf2 = std::max(0.01f, maxElevatorSpeedf * spd.w * LOOK_20);
 
 		// const float ydirMult = (updir.dot(collidee->midPos - owner->midPos) > 0.0f);
-		const float zdirMult = (frontdir.dot(collidee->pos + collidee->speed * 20.0f - pos - spd * 20.0f) < 0.0f);
+		const float zdirMult = (frontdir.dot(collidee->pos + collidee->speed * LOOK_20 - pos - spd * LOOK_20) < 0.0f);
 
 		float minPitch = 0.0f;
 
@@ -265,7 +281,7 @@ static float GetElevatorDeflection(
 		elevator += (1.0f * speedMult *                      (goalDotY >  maxElevatorSpeedf) * (collidee == owner) * (1.0f - zdirMult));
 		elevator += (1.0f * speedMult * (elevator == 0.0f) * (goalDotY /  maxElevatorSpeedf) * (collidee == owner) * (1.0f - zdirMult));
 
-		elevator = mix(elevator, minPitch * upside, (elevator * upside) < minPitch && spd.w >= 1.5f);
+		elevator = mix(elevator, minPitch * upside, (elevator * upside) < minPitch && spd.w >= MIN_FULL_SPEED);
 	} else {
 		#if 0
 		bool colliding = false;
@@ -280,18 +296,18 @@ static float GetElevatorDeflection(
 			// disable it
 			// FIXME? zdirDot < 0 means collidee is behind us
 			const float ydirDot = updir.dot(cvec) * -1.0f;
-			const float zdirDot = frontdir.dot(cvec + svec * 20.0f);
+			const float zdirDot = frontdir.dot(cvec + svec * LOOK_20);
 
-			elevator = Sign(ydirDot) * (spd.w > 0.8f) * (colliding = (zdirDot < 0.0f));
+			elevator = Sign(ydirDot) * (spd.w > MIN_LIFT_SPEED) * (colliding = (zdirDot < 0.0f));
 		}
 
 		if (!colliding) {
 		#endif
 		{
-			const float maxElevatorSpeedf = std::max(0.001f, maxElevator * 20.0f * spd.w * spd.w);
+			const float maxElevatorSpeedf = std::max(0.001f, maxElevator * LOOK_20 * spd.w * spd.w);
 
-			const float posHeight = CGround::GetHeightAboveWater(pos.x + spd.x * 40.0f, pos.z + spd.z * 40.0f);
-			const float difHeight = std::max(groundHeight, posHeight) + wantedHeight - pos.y - (frontdir.y * spd.w * 20.0f);
+			const float posHeight = CGround::GetHeightAboveWater(pos.x + spd.x * LOOK_40, pos.z + spd.z * LOOK_40);
+			const float difHeight = std::max(groundHeight, posHeight) + wantedHeight - pos.y - (frontdir.y * spd.w * LOOK_20);
 
 			const float absFrontDirY = math::fabs(frontdir.y);
 			const float clampedPitch = 1.0f;
@@ -299,14 +315,14 @@ static float GetElevatorDeflection(
 			// const float clampedPitchAbs = math::fabs(std::clamp(absFrontDirY - maxPitch, -1.0f, 1.0f));
 			// const float clampedPitch    = std::max(clampedPitchAbs, 0.3f);
 
-			elevator -= (clampedPitch * (spd.w > 0.8f) * (difHeight < -maxElevatorSpeedf && frontdir.y  > -maxPitch));
-			elevator += (clampedPitch * (spd.w > 0.8f) * (difHeight >  maxElevatorSpeedf && frontdir.y  <  maxPitch));
+			elevator -= (clampedPitch * (spd.w > MIN_LIFT_SPEED) * (difHeight < -maxElevatorSpeedf && frontdir.y  > -maxPitch));
+			elevator += (clampedPitch * (spd.w > MIN_LIFT_SPEED) * (difHeight >  maxElevatorSpeedf && frontdir.y  <  maxPitch));
 
-			elevator += (1.0f * (elevator == 0.0f) * (spd.w > 0.8f) * (difHeight / maxElevatorSpeedf) * (absFrontDirY < maxPitch));
+			elevator += (1.0f * (elevator == 0.0f) * (spd.w > MIN_LIFT_SPEED) * (difHeight / maxElevatorSpeedf) * (absFrontDirY < maxPitch));
 		}
 
-		elevator += (1.0f * (spd.w < 0.8f) * (frontdir.y < -0.10f));
-		elevator -= (1.0f * (spd.w < 0.8f) * (frontdir.y >  0.15f));
+		elevator += (1.0f * (spd.w < MIN_LIFT_SPEED) * (frontdir.y < -0.10f));
+		elevator -= (1.0f * (spd.w < MIN_LIFT_SPEED) * (frontdir.y >  0.15f));
 	}
 
 	return elevator;
@@ -341,7 +357,8 @@ static float3 GetControlSurfaceAngles(
 	ctrlAngles.z = (yprInputLocks.z != 0.0f)? GetAileronDeflection (owner, collidee,  pos, spd,  rightdir, updir, frontdir, goalDir,  groundHeight, wantedHeight,  maxCtrlAngles.z, maxBodyAngles.z,  goalDotRight, goalDotFront,  avoidCollision, isAttacking): 0.0f;
 
 	// let the previous control angles have some authority
-	return (ctrlAngles * 0.6f + prvCtrlAngles[0] * 0.3f + prvCtrlAngles[1] * 0.1f);
+	static constexpr StockRate::ControlMix MEMORY = StockRate::ControlMemory(GAME_SPEED);
+	return (ctrlAngles * MEMORY.now + prvCtrlAngles[0] * MEMORY.last + prvCtrlAngles[1] * MEMORY.before);
 }
 
 
@@ -358,11 +375,11 @@ static int SelectLoopBackManeuver(
 		return CStrafeAirMoveType::MANEUVER_FLY_STRAIGHT;
 
 	if (groundDist > TurnRadius(turnRadius, spd.w)) {
-		if (math::fabs(frontdir.y) <= 0.2f && gsRNG.NextFloat() > 0.3f)
+		if (math::fabs(frontdir.y) <= 0.2f && gsRNG.NextFloat() > PerStep::Keep(0.3f, GAME_SPEED))
 			return CStrafeAirMoveType::MANEUVER_IMMELMAN_INV;
 
 	} else {
-		if (frontdir.y > -0.2f && gsRNG.NextFloat() > 0.7f)
+		if (frontdir.y > -0.2f && gsRNG.NextFloat() > PerStep::Keep(0.7f, GAME_SPEED))
 			return CStrafeAirMoveType::MANEUVER_IMMELMAN;
 
 	}
@@ -387,10 +404,13 @@ CStrafeAirMoveType::CStrafeAirMoveType(CUnit* owner): AAirMoveType(owner)
 	loopbackAttack = owner->unitDef->canLoopbackAttack && isFighter;
 
 	wingAngle = owner->unitDef->wingAngle;
-	crashDrag = 1.0f - owner->unitDef->crashDrag;
+	// no baked def has these: each is a share a step of 30 a second
+	crashDrag = PerStep::Keep(1.0f - owner->unitDef->crashDrag, GAME_SPEED);
+	invDrag = PerStep::Keep(invDrag, GAME_SPEED);
+	wingDrag = StockRate::Follow(wingDrag, GAME_SPEED);
 
-	frontToSpeed = owner->unitDef->frontToSpeed;
-	speedToFront = owner->unitDef->speedToFront;
+	frontToSpeed = StockRate::Follow(owner->unitDef->frontToSpeed, GAME_SPEED);
+	speedToFront = StockRate::Follow(owner->unitDef->speedToFront, GAME_SPEED);
 	myGravity = math::fabs(owner->unitDef->myGravity);
 
 	maxBank = owner->unitDef->maxBank;
@@ -615,10 +635,10 @@ bool CStrafeAirMoveType::HandleCollisions(bool checkCollisions) {
 				const float3 dif = (pos - unit->pos).Normalize();
 
 				if (unit->immobile) {
-					const float damage = ((unit->speed - owner->speed) * 0.1f).SqLength();
+					const float damage = PerStep::Speed(((unit->speed - owner->speed) * StockRate::In30(0.1f, GAME_SPEED)).SqLength(), GAME_SPEED); // each step in contact
 
 					owner->Move(-dif * (dist - totRad), true);
-					owner->SetVelocity(owner->speed * 0.99f);
+					owner->SetVelocity(owner->speed * PerStep::Keep(0.99f, GAME_SPEED));
 
 					if (modInfo.allowUnitCollisionDamage) {
 						owner->DoDamage(DamageArray(damage), ZeroVector, nullptr, -CSolidObject::DAMAGE_COLLISION_OBJECT, -1);
@@ -628,10 +648,10 @@ bool CStrafeAirMoveType::HandleCollisions(bool checkCollisions) {
 					hitBuilding = true;
 				} else {
 					const float part = owner->mass / (owner->mass + unit->mass);
-					const float damage = ((unit->speed - owner->speed) * 0.1f).SqLength();
+					const float damage = PerStep::Speed(((unit->speed - owner->speed) * StockRate::In30(0.1f, GAME_SPEED)).SqLength(), GAME_SPEED); // each step in contact
 
 					owner->Move(-dif * (dist - totRad) * (1 - part), true);
-					owner->SetVelocity(owner->speed * 0.99f);
+					owner->SetVelocity(owner->speed * PerStep::Keep(0.99f, GAME_SPEED));
 
 					if (!unit->UsingScriptMoveType())
 						unit->Move(dif * (dist - totRad) * (part), true);
@@ -656,15 +676,15 @@ bool CStrafeAirMoveType::HandleCollisions(bool checkCollisions) {
 		}
 
 		if (pos.x < 0.0f) {
-			owner->Move( RgtVector * 1.5f, true);
+			owner->Move( RgtVector * PerStep::Speed(1.5f, GAME_SPEED), true);
 		} else if (pos.x > float3::maxxpos) {
-			owner->Move(-RgtVector * 1.5f, true);
+			owner->Move(-RgtVector * PerStep::Speed(1.5f, GAME_SPEED), true);
 		}
 
 		if (pos.z < 0.0f) {
-			owner->Move( FwdVector * 1.5f, true);
+			owner->Move( FwdVector * PerStep::Speed(1.5f, GAME_SPEED), true);
 		} else if (pos.z > float3::maxzpos) {
-			owner->Move(-FwdVector * 1.5f, true);
+			owner->Move(-FwdVector * PerStep::Speed(1.5f, GAME_SPEED), true);
 		}
 
 		return true;
@@ -692,14 +712,14 @@ void CStrafeAirMoveType::UpdateManeuver()
 	switch (maneuverState) {
 		case MANEUVER_IMMELMAN: {
 			float aileron = 0.0f;
-			float elevator = 1.0f * (math::fabs(owner->rightdir.y) < maxAileron * 3.0f * speedf || owner->updir.y < 0.0f);
+			float elevator = 1.0f * (math::fabs(owner->rightdir.y) < maxAileron * StockRate::Look(3.0f, GAME_SPEED) * speedf || owner->updir.y < 0.0f);
 
 			aileron += (1.0f * (owner->updir.y > 0.0f) * (owner->rightdir.y >  maxAileron * speedf));
 			aileron -= (1.0f * (owner->updir.y > 0.0f) * (owner->rightdir.y < -maxAileron * speedf));
 
 			UpdateAirPhysics({0.0f, elevator, aileron, 1.0f}, owner->frontdir);
 
-			if ((owner->updir.y < 0.0f && owner->frontdir.y < 0.0f) || speedf < 0.8f)
+			if ((owner->updir.y < 0.0f && owner->frontdir.y < 0.0f) || speedf < MIN_LIFT_SPEED)
 				maneuverState = MANEUVER_FLY_STRAIGHT;
 
 			// [?] some seem to report that the "unlimited altitude" thing is because of these maneuvers
@@ -723,7 +743,7 @@ void CStrafeAirMoveType::UpdateManeuver()
 
 			UpdateAirPhysics({0.0f, elevator, aileron, 1.0f}, owner->frontdir);
 
-			if ((owner->updir.y > 0.0f && owner->frontdir.y > 0.0f && maneuverSubState == 1) || speedf < 0.2f)
+			if ((owner->updir.y > 0.0f && owner->frontdir.y > 0.0f && maneuverSubState == 1) || speedf < MIN_LOOP_SPEED)
 				maneuverState = MANEUVER_FLY_STRAIGHT;
 
 		} break;
@@ -752,16 +772,16 @@ void CStrafeAirMoveType::UpdateAttack()
 	const SyncedFloat3& frontdir = owner->frontdir;
 	const SyncedFloat3& updir    = owner->updir;
 
-	if (spd.w < 0.01f) {
+	if (spd.w < PerStep::Speed(0.01f, GAME_SPEED)) {
 		UpdateAirPhysics({0.0f, 0.0f, 0.0f, 1.0f}, owner->frontdir);
 		return;
 	}
 
-	if (((gs->frameNum + owner->id) & 3) == 0)
+	if (((gs->frameNum + owner->id) % COLLISION_LOOK_EVERY) == 0)
 		CheckForCollision();
 
 	      float3 rightDir2D = rightdir;
-	const float3 difGoalPos = (goalPos - oldGoalPos) * SQUARE_SIZE;
+	const float3 difGoalPos = (goalPos - oldGoalPos) * StockRate::Look(SQUARE_SIZE, GAME_SPEED);
 
 	oldGoalPos = goalPos;
 	goalPos += difGoalPos;
@@ -830,7 +850,7 @@ bool CStrafeAirMoveType::UpdateFlying(float wantedHeight, float wantedThrottle)
 
 	const float3 rightDir2D = (rightdir * XZVector).Normalize2D();
 
-	if (((gs->frameNum + owner->id) & 3) == 0)
+	if (((gs->frameNum + owner->id) % COLLISION_LOOK_EVERY) == 0)
 		CheckForCollision();
 
 
@@ -893,7 +913,7 @@ bool CStrafeAirMoveType::UpdateFlying(float wantedHeight, float wantedThrottle)
 
 static float GetVTOLAccelerationSign(float curHeight, float wtdHeight, float vertSpeed) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float nxtHeight = curHeight + vertSpeed * 20.0f;
+	const float nxtHeight = curHeight + vertSpeed * LOOK_20;
 	const float tgtHeight = wtdHeight * 1.02f;
 
 	return (Sign<float>(nxtHeight < tgtHeight));
@@ -990,14 +1010,19 @@ void CStrafeAirMoveType::UpdateLanding()
 		return;
 	}
 
-	updir -= ((rightdir * 0.02f) * (rightdir.y < -0.01f));
-	updir += ((rightdir * 0.02f) * (rightdir.y >  0.01f));
+	const auto trim = [](float error, float byPass) { return StockRate::TrimTurn(0.02f, error, byPass, 0.01f, GAME_SPEED); };
 
-	frontdir += ((updir * 0.02f) * (frontdir.y < -0.01f));
-	frontdir -= ((updir * 0.02f) * (frontdir.y >  0.01f));
+	const float rollTrim = trim(rightdir.y, 0.02f);
+	updir -= ((rightdir * rollTrim) * (rightdir.y < -0.01f));
+	updir += ((rightdir * rollTrim) * (rightdir.y >  0.01f));
 
-	frontdir += ((rightdir * 0.02f) * (rightdir.dot(reservedLandingPosDir) >  0.01f));
-	frontdir -= ((rightdir * 0.02f) * (rightdir.dot(reservedLandingPosDir) < -0.01f));
+	const float pitchTrim = trim(frontdir.y, 0.02f);
+	frontdir += ((updir * pitchTrim) * (frontdir.y < -0.01f));
+	frontdir -= ((updir * pitchTrim) * (frontdir.y >  0.01f));
+
+	const float yawTrim = trim(rightdir.dot(reservedLandingPosDir), 0.02f * math::fabs(frontdir.dot(reservedLandingPosDir)));
+	frontdir += ((rightdir * yawTrim) * (rightdir.dot(reservedLandingPosDir) >  0.01f));
+	frontdir -= ((rightdir * yawTrim) * (rightdir.dot(reservedLandingPosDir) < -0.01f));
 
 	{
 		//A Mangled UpdateAirPhysics
@@ -1022,7 +1047,7 @@ void CStrafeAirMoveType::UpdateLanding()
 
 		owner->SetVelocity(spd - UpVector * spd.y);
 
-		if (landPosDistXZ > curSpeedXZ && curSpeedXZ > 0.1f) {
+		if (landPosDistXZ > curSpeedXZ && curSpeedXZ > PerStep::Speed(0.1f, GAME_SPEED)) {
 			owner->SetVelocity(spd + UpVector * std::max(-altitudeRate, landPosDistY * curSpeedXZ / landPosDistXZ));
 		} else {
 			const float localAltitude = pos.y - amtGetGroundHeightFuncs[canSubmerge](pos.x, pos.z);
@@ -1089,7 +1114,7 @@ bool CStrafeAirMoveType::UpdateAirPhysics(const float4& controlInputs, const flo
 	owner->SetVelocity(spd * ((aircraftState == AIRCRAFT_CRASHING)? crashDrag: invDrag));
 
 	if (!owner->IsStunned()) {
-		const float3 speedDir = spd / (linearSpeed + 0.1f);
+		const float3 speedDir = spd / (linearSpeed + PerStep::Speed(0.1f, GAME_SPEED));
 		const float3 wingDir = updir * (1.0f - wingAngle) - frontdir * wingAngle;
 
 		const float3 yprDeltas = {

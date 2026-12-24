@@ -2,6 +2,8 @@
 
 
 #include "StarburstProjectile.h"
+#include "Game/KT1/Core/Projectiles/StockSteps.h" // KT1 hook: SIM-10HZ, numbers set at 30 steps a second
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
@@ -20,6 +22,11 @@
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
+
+// KT1 hook: SIM-10HZ, the numbers below were set at 30 steps a second and keep their time at another rate
+using KT1::Core::Rate;
+namespace PerStep = KT1::Core::PerStep;
+namespace StockSteps = KT1::Core::Projectiles::StockSteps;
 
 
 CR_BIND(CStarburstProjectile::TracerPart, )
@@ -82,7 +89,7 @@ CStarburstProjectile::CStarburstProjectile(const ProjectileParams& params): CWea
 			uptime = weaponDef->uptime * GAME_SPEED;
 
 		if (ttl == 0)
-			ttl = std::min(3000.0f, uptime + myrange / maxSpeed + 100);
+			ttl = std::min(StockSteps::Life(3000.0f, GAME_SPEED), uptime + myrange / maxSpeed + Rate::Of30(100, GAME_SPEED));
 	}
 
 	oldSmokeDir = dir;
@@ -224,7 +231,7 @@ void CStarburstProjectile::UpdateTrajectory()
 			if (weaponDef->turnrate != 0) {
 				dir = (dir + (targetErrorVec * weaponDef->turnrate)).Normalize();
 			} else {
-				dir = (dir + (targetErrorVec * 0.06f)).Normalize();
+				dir = (dir + (targetErrorVec * PerStep::Speed(0.06f, GAME_SPEED))).Normalize();
 			}
 		}
 
@@ -262,7 +269,8 @@ void CStarburstProjectile::UpdateTrajectory()
 
 	// stage "out of fuel"
 	// changes dir and speed.w, must keep speed-vector in sync
-	SetDirectionAndSpeed((dir + (UpVector * mygravity)).Normalize(), speed.w - mygravity);
+	// (a turn a step, so gravity a step squared is brought back to one)
+	SetDirectionAndSpeed((dir + (UpVector * StockSteps::Life(mygravity, GAME_SPEED))).Normalize(), speed.w - mygravity);
 }
 
 
@@ -298,7 +306,7 @@ void CStarburstProjectile::UpdateTracerPart()
 	unsigned int i = 0;
 
 	for (float curStep = 0.0f, maxStep = speed.w + 0.6f; curStep < maxStep && i < MAX_NUM_AGEMODS; curStep += TRACER_PARTS_STEP, ++i) {
-		tracerPart.ageMods[i] = (missileAge < 20) ? 1.0f : (0.6f + (guRNG.NextFloat() * 0.8f));
+		tracerPart.ageMods[i] = (missileAge < Rate::Of30(20, GAME_SPEED)) ? 1.0f : (0.6f + (guRNG.NextFloat() * 0.8f));
 	}
 
 	tracerPart.numAgeMods = i;
@@ -434,7 +442,7 @@ int CStarburstProjectile::ShieldRepulse(const float3& shieldPos, float shieldFor
 	float3 dif2 = rdir - dir;
 
 	// steer away twice as fast as we can steer toward target
-	const float tracking = std::max(shieldForce * 0.05f, weaponDef->turnrate * 2.0f);
+	const float tracking = std::max(PerStep::Speed(shieldForce * 0.05f, GAME_SPEED), weaponDef->turnrate * 2.0f);
 
 	if (dif2.SqLength() < Square(tracking)) {
 		dir = rdir;
