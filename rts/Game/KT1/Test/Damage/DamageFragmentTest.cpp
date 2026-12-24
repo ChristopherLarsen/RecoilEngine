@@ -214,6 +214,27 @@ DamageDefs LightDefs(bool centre) {
 	return d;
 }
 
+KT1_CASE("FRAG-PIECE-MARK", "a piece stays marked while it flies; a later shot with its id is none") {
+	KT1::Shots::PieceMarks m;
+	m.Made(9);
+	KT1_CHECK(m.Take(9, true) && m.Take(9, false) && m.Take(9, false));
+	KT1_CHECK(!m.Take(9, true));                                  // the id again, on another shot
+	KT1_CHECK(!m.Take(3, true) && !m.Take(-1, true));
+	m.Made(200);
+	KT1_CHECK(m.Take(200, false));                                // first sight came a step late
+}
+
+KT1_CASE("FRAG-PIECE-MARK-CLEAR", "a new match forgets the marks: neither a flying piece's id nor one never drawn makes its shot a piece") {
+	KT1::Shots::PieceMarks m;
+	m.Made(9);
+	KT1_CHECK(m.Take(9, true));
+	m.Made(12);                                                   // made as the last match ended: never seen
+	m.Clear();
+	KT1_CHECK(!m.Take(9, false) && !m.Take(12, true));
+	m.Made(12);
+	KT1_CHECK(m.Take(12, true));                                  // and it marks again
+}
+
 KT1_CASE("FRAG-LIGHT-SPLIT", "a light shell splits once below 3 map units: one piece on its way, four round it, all as fast, under full gravity; the split leaves sight to its army") {
 	DamageState s; s.Init(64); const DamageDefs d = LightDefs(true); FakeWorld w;
 	w.state = &s; w.defs = &d;
@@ -321,14 +342,4 @@ KT1_CASE("CLUSTER-ONCE", "a cluster bomb's first impact spawns its seven visual 
 	KT1_CHECK_EQ(w.aims, 0);
 	ClusterExplosion(s, d, p, CLUSTER, at, 1, 60, w);            // the same projectile again: nothing new
 	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 7);
-}
-
-KT1_CASE("FRAG-PIECE-MARK", "a piece stays marked while it flies; a later shot with its id is none") {
-	KT1::Shots::PieceMarks m;
-	m.Made(9);
-	KT1_CHECK(m.Take(9, true) && m.Take(9, false) && m.Take(9, false));
-	KT1_CHECK(!m.Take(9, true));                                  // the id again, on another shot
-	KT1_CHECK(!m.Take(3, true) && !m.Take(-1, true));
-	m.Made(200);
-	KT1_CHECK(m.Take(200, false));                                // first sight came a step late
 }

@@ -24,6 +24,11 @@ public:
 		else if (fresh) live[id] = 0;                 // a reused id
 		return live[id] != 0;
 	}
+	// a new match, whose ids start again: no mark of the last one's shots stays
+	void Clear() {
+		made.clear();
+		live.clear();
+	}
 private:
 	void Grow(int32_t id) {
 		if (static_cast<size_t>(id) < made.size()) return;

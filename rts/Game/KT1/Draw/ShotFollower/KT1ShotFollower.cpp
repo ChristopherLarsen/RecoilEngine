@@ -237,6 +237,7 @@ void System::ReadWeapons(const DrawContext& ctx) {
 	pieceKeys.assign(weapons.size(), Core::Fx::NO_KEY);
 	followedWeapons = 0;
 	Mesh::Clear();
+	KT1::Shots::pieceMarks.Clear();
 	for (const int id : defs->Ids()) {
 		const Core::Fx::WeaponFx* def = defs->Current(id);
 		if (def == nullptr || def->fxClass[0] == 0) continue;
