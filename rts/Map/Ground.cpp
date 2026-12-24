@@ -18,6 +18,7 @@
 
 using KT1::Core::Placement::FirstHitAlong;
 using KT1::Core::Placement::HeightCell;
+using KT1::Core::Placement::SkipAbove;
 
 // the height cell under a point and the point's place in it (0..1 across the cell)
 static inline HeightCell CornerCell(float x, float z, const float* cornerHeightMap, float& fx, float& fz)
@@ -120,21 +121,23 @@ void CGround::CheckColSquare(CProjectile* p, int x, int y)
 inline static bool ClampInMapHeight(float3& from, float3& to)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float heightAboveMapMax = from.y - readMap->GetCurrMaxHeight();
+	const float top = readMap->GetCurrMaxHeight();
+	const float skip = SkipAbove(from.y, to.y, top);
 
-	if (heightAboveMapMax <= 0.0f)
+	if (skip == 0.0f)
 		return false;
 
-	const float3 dir = to - from;
-
-	if (dir.y >= 0.0f) {
+	// KT1: also for a ray that goes down but ends above the map's height. Its start was moved past its end, onto the highest ground,
+	// where rounding could put it under the surface: a falling shell then burst in the air (L21727: 7 of 12 mortar pieces)
+	if (skip < 0.0f) {
 		// both `from` & `to` are above map's height
 		from = -OnesVector;
 		to   = -OnesVector;
 		return true;
 	}
 
-	from += (dir * (-heightAboveMapMax / dir.y));
+	from += ((to - from) * skip);
+	from.y = top;   // KT1: not a rounding error below it
 	return true;
 }
 

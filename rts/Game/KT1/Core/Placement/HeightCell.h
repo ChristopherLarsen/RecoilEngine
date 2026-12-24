@@ -62,6 +62,14 @@ private:
 	}
 };
 
+// The part of a ray's way, from height `fromY` to `toY`, that lies above the map's highest ground `top` and can be skipped; -1: all
+// of it does, so it meets no ground. As the original (faf-re STIMap.cpp CHeightField::DoIntersection): a tile lower than both
+// ends of the way in it is passed over, and nothing beyond the end counts.
+inline float SkipAbove(float fromY, float toY, float top) {
+	if (fromY <= top) return 0.0f;
+	return (toY > top) ? -1.0f : (fromY - top) / (fromY - toY);
+}
+
 // A ray that stays in one row or column of cells: `hit(cell)` for each from `first` to `last`, the one it ends in too, as the
 // original does. The first result that is not negative, else -1.
 template <typename Test>
