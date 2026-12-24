@@ -322,14 +322,14 @@ CKT1AraCommanderScript::GunInput CKT1AraCommanderScript::ReadGun() const
 	const int cmd = queue.empty() ? CMD_STOP : queue.front().GetID();
 	const bool workCommand = cmd < 0 || cmd == CMD_REPAIR || cmd == CMD_RECLAIM ||
 		cmd == CMD_CAPTURE || cmd == CMD_RESURRECT;
-	return {Ara::Working(unit->inBuildStance, moving, workCommand), Submerged(), cmd == CMD_MANUALFIRE,
+	return {Ara::Working(unit->inBuildStance, moving, workCommand), cmd == CMD_MANUALFIRE,
 		Param("cmd_arriving"), unit->fireState == FIRESTATE_HOLDFIRE};
 }
 
 CKT1AraCommanderScript::ShotInput CKT1AraCommanderScript::ReadShot() const
 {
 	return {teamHandler.Team(unit->team)->res.energy, unit->inBuildStance, Param("cmd_upgrading"),
-		Submerged(), Param("cmd_arriving")};
+		unit->weapons[1]->Kt1GunUnderWater(), Param("cmd_arriving")};
 }
 
 void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)

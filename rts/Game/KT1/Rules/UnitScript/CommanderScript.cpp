@@ -12,7 +12,6 @@
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
 #include "Lua/LuaParser.h"
-#include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -295,7 +294,6 @@ void CKT1CommanderScript::Panels(int f) {
 
 // ---- aim and fire
 bool CKT1CommanderScript::Param(const char* name) const { return US::ParamIs1(unit, name); }
-bool CKT1CommanderScript::Submerged() const { return CGround::GetHeightReal(unit->pos) < 0.0f; }   // REQ CMD-004 v3 R6
 
 // REQ CMD-006 v4 R8: a work order at the front of the queue with the unit standing counts as work
 bool CKT1CommanderScript::Working() const {
@@ -304,13 +302,15 @@ bool CKT1CommanderScript::Working() const {
 	return Ara::Working(building, moving, id < 0 || id == CMD_REPAIR || id == CMD_RECLAIM || id == CMD_CAPTURE || id == CMD_RESURRECT);
 }
 
+// Water is no lock: the gun turns to its target and CWeapon::CanFire holds the shot while the muzzle is under water
+// (PARITY:faf-re UnitWeapon.cpp:3099-3110; replaces REQ CMD-004 v3 R6, silent in any water)
 bool CKT1CommanderScript::Locked() const {
 	const Command* c = US::FirstCommand(unit);
-	return Submerged() || (c != nullptr && c->GetID() == CMD_MANUALFIRE) || Param("cmd_arriving");   // CMD-005 v3 R2
+	return (c != nullptr && c->GetID() == CMD_MANUALFIRE) || Param("cmd_arriving");   // CMD-005 v3 R2
 }
 
 CKT1CommanderScript::ShotInput CKT1CommanderScript::ReadShot() const {
-	return {teamHandler.Team(unit->team)->res.energy, building, Param("cmd_upgrading"), Submerged(), Param("cmd_arriving")};
+	return {teamHandler.Team(unit->team)->res.energy, building, Param("cmd_upgrading"), unit->weapons[1]->Kt1GunUnderWater(), Param("cmd_arriving")};
 }
 
 int CKT1CommanderScript::QueryWeapon(int weapon) {

@@ -17,7 +17,6 @@
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
 #include "Lua/SupComTargeting.h"
-#include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -119,7 +118,7 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	ProbeAim(weapon, pitch);
 	State& s = *state;
 	const int f = gs->GetLuaSimFrame();
-	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(), definition->shotMinEnergy, f, KT1::Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
+	if (SpecialShot(*w) && !Ara::AimShot(s.special, ReadShot(weapon), definition->shotMinEnergy, f, KT1::Core::Rate::Steps(REARM_GAP_S))) {   // REQ CMD-005 v4 R4
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
@@ -226,9 +225,9 @@ bool CKT1UnitScript::HoldsFire(const WeaponDef& w) const {
 }
 
 // DS-000074: what the special shot's gate reads, as CommanderScript's ReadShot
-Ara::ShotInput CKT1UnitScript::ReadShot() const {
+Ara::ShotInput CKT1UnitScript::ReadShot(int weapon) const {
 	return {teamHandler.Team(unit->team)->res.energy, state->building, ParamIs1(unit, "cmd_upgrading"),
-		CGround::GetHeightReal(unit->pos) < 0.0f, ParamIs1(unit, "cmd_arriving")};
+		unit->weapons[weapon]->Kt1GunUnderWater(), ParamIs1(unit, "cmd_arriving")};
 }
 
 // 13-096, REQ CMD-006 v4 R8: a command unit on the plain script holds its gun while it builds, or stands on a work order
@@ -255,7 +254,7 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		const auto* boat = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
 		if (boat != nullptr && boat->DeckGunShut(definition->deckGunOpenS * GAME_SPEED)) return true;
 	}
-	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
+	if (SpecialShot(*w) && Ara::BlockShot(state->special, ReadShot(weapon), definition->shotMinEnergy, f, definition->shotLaunchDelay)) return true;
 	if (definition->animated) {
 		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test
 		if (US::BlockAim(w->shot, s, id, f)) return true;

@@ -87,7 +87,7 @@ KT1_CASE("ANM-ARA-02", "gun tracks work but blocks shots, verifies horizontal ra
 	in.holdFire = true;
 	KT1_CHECK(Ara::AimGun(in) == Ara::GunAim::Aim);
 	KT1_CHECK(Ara::BlockGun(in, false, 0, 0, 8, 40));
-	for (bool Ara::GunInput::* gate : {&Ara::GunInput::submerged, &Ara::GunInput::manualFire, &Ara::GunInput::arriving}) {
+	for (bool Ara::GunInput::* gate : {&Ara::GunInput::manualFire, &Ara::GunInput::arriving}) {
 		in = {};
 		in.*gate = true;
 		KT1_CHECK(Ara::AimGun(in) == Ara::GunAim::Reject);

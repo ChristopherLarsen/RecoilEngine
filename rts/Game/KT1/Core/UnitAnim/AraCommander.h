@@ -92,9 +92,9 @@ inline Pose StepGait(Gait& s, bool moving, float speed, int heading, int fps, fl
 	return {s.walkPhase, s.walkWeight, false};
 }
 
+// Water is not asked here: the gun aims in it, and CWeapon::CanFire holds the shot while its muzzle is under (PARITY:faf-re UnitWeapon.cpp:3099-3110)
 struct GunInput {
 	bool working = false;
-	bool submerged = false;
 	bool manualFire = false;
 	bool arriving = false;
 	bool holdFire = false;
@@ -110,7 +110,7 @@ inline bool Working(bool building, bool moving, bool workCommand)
 inline GunAim AimGun(GunInput in)
 {
 	if (in.working) return GunAim::TrackWork;
-	if (in.submerged || in.manualFire || in.arriving) return GunAim::Reject;
+	if (in.manualFire || in.arriving) return GunAim::Reject;
 	return GunAim::Aim;
 }
 
