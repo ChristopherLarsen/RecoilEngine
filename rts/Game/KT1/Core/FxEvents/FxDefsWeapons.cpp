@@ -174,7 +174,9 @@ void FxDefsPlan::UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const {
 	if (const std::optional<float> every = Number(Find(params, "fx_contact_every")))
 		out.contactSteps = Rate::Steps(*every / CONTACT_STEPS_PER_S);
 	if (weapon.type == "BeamLaser" && out.contactSteps == 0) out.unitSetSteps = Rate::Steps(config.core.confirm_gap_s);
-	if (fxClass != nullptr && *fxClass == "depth") {
+	// the design look under water (Draw/FxFields/Depth). PARITY:lua EffectTemplates.lua AQuasarAntiTorpedoHit and the like: with
+	// the original's data a weapon shows its own hit, muzzle and splash alone (film L21994: two hits on one spot)
+	if (mods.designData && fxClass != nullptr && *fxClass == "depth") {
 		out.depthTier = static_cast<uint8_t>(TierOf(scale) + 1);
 		out.depthLaunch = true;
 	}
