@@ -240,6 +240,20 @@ KT1_CASE("MOVE-EXACT-START", "03-091: starting inside a discarded radius asks fo
 	KT1_CHECK(onRadius.arrived && !onRadius.requestPath);
 }
 
+KT1_CASE("MOVE-SHORT", "OR1A-SHORT: a point in the next cell is driven to, however near; one in the unit's own cell is not") {
+	KT1_CHECK(LeavesCell(1028, 1028, 1036, 1028, 8) && LeavesCell(1031, 1028, 1032, 1028, 8) && LeavesCell(1028, 1032, 1028, 1031, 8));
+	KT1_CHECK(!LeavesCell(1024, 1024, 1031, 1031, 8));
+	KT1_CHECK(LeavesCell(1, 1, -1, 1, 8) && GoalCellOf(-8, 8) == -1 && GoalCellOf(-9, 8) == -2);
+	KT1_CHECK(ShortMoveRadius(64, 8, true, 8) == 4);    // one map unit
+	KT1_CHECK(!CheckTighterGoal(64, ShortMoveRadius(64, 8, true, 8), true, false).arrived);
+	KT1_CHECK(ShortMoveRadius(16, 8, true, 8) == 2);
+	KT1_CHECK(ShortMoveRadius(1, 8, true, 8) == 1);
+	KT1_CHECK(ShortMoveRadius(16, 8, false, 8) == 8);   // its own cell
+	KT1_CHECK(ShortMoveRadius(65, 8, true, 8) == 8);    // a longer move ends as before
+	KT1_CHECK(ShortMoveRadius(64, 80, true, 8) == 80);  // a build's reach
+	KT1_CHECK(ShortMoveRadius(64, 1, true, 8) == 1);
+}
+
 KT1_CASE("MOVE-HOVER-POINT", "03-103: crossing a waypoint reaches it exactly, even between command polls") {
 	float remaining = 13;
 	const float speed = 10;

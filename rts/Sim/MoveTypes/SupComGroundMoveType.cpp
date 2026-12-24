@@ -755,10 +755,14 @@ void CSupComGroundMoveType::ExactGoalRadius()
 	// supcom_goal_radius: a plain move order (the command AI's default radius, one square or less) to ground the footprint fits
 	// on ends within this radius of the ordered point (no footprint widening); orders with a wider radius (build range, guard) keep theirs
 	const bool customRadius = goalRadiusParam >= 0.0f && goalRadius <= SQUARE_SIZE;
-	if (!customRadius && !(ExactGoalOn() && extraRadius > 0.0f)) return;
+	// a point within the radius already, but in the next cell, is driven to (ShortMoveRadius); not for a step aside or a formation place
+	static const SupComSimSwitch::Switch shortMoves{"SupComShortMove", true};
+	const float shortRadius = (shortMoves && !yieldInternal && !useRawMovement)? KT1::Core::Move::ShortMoveRadius(goalPos.SqDistance2D(owner->pos), goalRadius,
+		KT1::Core::Move::LeavesCell(owner->pos.x, owner->pos.z, goalPos.x, goalPos.z, SQUARE_SIZE), SQUARE_SIZE): goalRadius;
+	if (!customRadius && shortRadius == goalRadius && !(ExactGoalOn() && extraRadius > 0.0f)) return;
 	if (!FootprintFitsAt(goalPos)) return;
 
-	if (customRadius) goalRadius = goalRadiusParam;
+	goalRadius = customRadius? goalRadiusParam: shortRadius;
 	extraRadius = 0.0f;
 	const auto check = KT1::Core::Move::CheckTighterGoal(goalPos.SqDistance2D(owner->pos), goalRadius, atGoal, useRawMovement);
 	atGoal = check.arrived;
@@ -3401,7 +3405,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		stopDist = goalPos.distance2D(owner->pos) - stopRadius;
 
 		// at rest well short of the stopping point (pushed away, or the path bent): go again
-		if (scBraking && scSpeed <= 0.0f && stopDist > ((goalRadiusParam >= 0.0f)? std::max(goalRadius, 0.5f): std::max(goalRadius, float(SQUARE_SIZE))))
+		if (scBraking && scSpeed <= 0.0f && stopDist > ((goalRadiusParam >= 0.0f || goalRadius < SQUARE_SIZE)? std::max(goalRadius, 0.5f): std::max(goalRadius, float(SQUARE_SIZE))))
 			scBraking = false;
 	}
 
