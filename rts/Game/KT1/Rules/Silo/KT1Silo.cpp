@@ -469,10 +469,15 @@ float BuildRate(const CUnit& u) {
 using Helpers = std::vector<Core::EconomyRules::Upgrade::TeamRate>;
 std::map<int32_t, Helpers> Assisting(const SI::State& state) {
 	std::map<int32_t, Helpers> out;
+	const auto Join = [&out](int32_t silo, const CUnit& b) {
+		Core::EconomyRules::Upgrade::TeamRate h{b.team, AbilitiesApi::BuildRate(b.id, BuildRate(b))};
+		Economy::DiscountBuild(b.id, h.mass, h.energy);
+		out[silo].push_back(h);
+	};
 	for (const CUnit* b : unitHandler.GetActiveUnits()) {
 		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->GetTransporter() != nullptr) continue;
 		if (const int32_t to = AbilitiesApi::HelpsTo(b->id); to >= 0 && state.silos.count(to) != 0) {   // a station, or its pod
-			if (Unit(to) != nullptr) sum[to] += BuildRate(*b);
+			if (Unit(to) != nullptr) Join(to, *b);
 			continue;
 		}
 		if (b->commandAI->commandQue.empty()) continue;
@@ -483,9 +488,7 @@ std::map<int32_t, Helpers> Assisting(const SI::State& state) {
 		if (u == nullptr || !teamHandler.Ally(b->allyteam, u->allyteam)) continue;
 		if (!Core::Reach::Helps(b->pos.x - u->pos.x, b->pos.z - u->pos.z, b->unitDef->kt1ReachSide, u->unitDef->kt1ReachSide,
 				b->unitDef->buildDistance, u->immobile ? u->buildeeRadius : u->buildeeRadius * 0.8f)) continue;   // as ExecuteGuard
-		Core::EconomyRules::Upgrade::TeamRate h{b->team, AbilitiesApi::BuildRate(b->id, BuildRate(*b))};
-		Economy::DiscountBuild(b->id, h.mass, h.energy);
-		out[id].push_back(h);
+		Join(id, *b);
 	}
 	return out;
 }
