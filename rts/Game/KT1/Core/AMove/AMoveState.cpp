@@ -127,6 +127,7 @@ void State::Init(int32_t maxUnits, int32_t allyTeams, const Params& p) {
 	units.Own(tag);
 	units.Own(target, Orders::NO_UNIT);
 	units.Own(resume);
+	units.Own(chase);
 	units.Own(due, Orders::NO_STEP);
 	units.Own(pickDue, Orders::NO_STEP);
 	units.Own(flags);
@@ -263,6 +264,12 @@ Step NextPick(uint8_t& flags, UnitId unit, Step now, Step tick) { return Phased(
 FightPlan PlanFight(bool canEngage, bool nearRoute, float distSq, float reach) {
 	if (!canEngage || !nearRoute) return FightPlan::Drop;
 	return distSq <= reach * reach ? FightPlan::TryLine : FightPlan::Close;
+}
+
+bool ChaseAgain(const Resume& sent, float x, float y, float z, bool driving) {
+	if (!sent.set || !driving) return true;
+	const float dx = x - sent.x, dy = y - sent.y, dz = z - sent.z;
+	return dx * dx + dy * dy + dz * dz > CHASE_AGAIN_ELMO * CHASE_AGAIN_ELMO;
 }
 
 float CloseRadius(float reach, const Params& p) {

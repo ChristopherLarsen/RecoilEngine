@@ -48,6 +48,7 @@ public:
 	void RemoveOrder(UnitId unit, std::uint32_t tag) override;
 	bool WaitsForFormation(UnitId unit) override;
 	bool HeldByScript(UnitId unit) override;
+	bool Driving(UnitId unit) override;
 	bool InFormation(UnitId unit) override;
 	void DropOwnStep(UnitId unit) override;
 	void InsertStep(UnitId unit, Core::Orders::OwnKind kind, std::int32_t target) override;

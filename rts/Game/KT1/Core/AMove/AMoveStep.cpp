@@ -67,10 +67,15 @@ namespace {
 			if ((w.state.flags[slot] & HELD) == 0) {   // stop at the weapon's reach
 				w.port.MoveGoal(unit, x, z, w.params.holdGoal);
 				w.state.flags[slot] |= HELD;
+				w.state.chase[slot] = {};
 			}
 		} else {
 			w.state.flags[slot] &= static_cast<uint8_t>(~HELD);
-			w.port.MoveGoal(unit, tx, tz, CloseRadius(reach.reach, w.params));
+			const float ty = w.port.Height(target);
+			if (ChaseAgain(w.state.chase[slot], tx, ty, tz, w.port.Driving(unit))) {
+				w.state.chase[slot] = {true, tx, tz, ty};
+				w.port.MoveGoal(unit, tx, tz, CloseRadius(reach.reach, w.params));
+			}
 		}
 		return true;
 	}
@@ -131,6 +136,7 @@ namespace {
 		if (choice.target != Orders::NO_UNIT && depth < 1) {
 			if (ModeOf(w, slot) != Mode::Back) w.state.resume[slot] = {true, x, z, w.port.Height(unit)};   // where it left the route
 			w.state.flags[slot] &= static_cast<uint8_t>(~(HELD | PRIMARY));
+			w.state.chase[slot] = {};
 			if (choice.primary) w.state.flags[slot] |= PRIMARY;
 			Show(w, unit, Mode::Fight, choice.target);
 			Tick(w, unit, 1);
