@@ -17,7 +17,7 @@
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board; 6: ferryRiders; 7: Member.right, front, batch)
+constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board; 6: ferryRiders; 7: Member.right, front)
 
 // The two boarding phases keep the original travel plan in the saved way field.
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
@@ -46,14 +46,12 @@ struct Member {
 	float best = 0, mx = 0, mz = 0;
 	bool waits = false;                   // DS-000091: a Shift load: it runs its own earlier orders first
 	float right = 0, front = 0;           // MO10: its attach point, from the transport's middle
-	int32_t batch = 0;                    // MO10: its queued load command's number in the job (Job::ReadyLoad); 0: it came by no queued command
-	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits, right, front, batch); }
+	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits, right, front); }
 	// a queued load leaves the unit's orders alone; the walk we gave it ourselves is not one of them
 	static bool KeepsOrders(bool queued, bool hasOrders, bool ourWalk) { return queued && hasOrders && !ourWalk; }
-	bool Queued() const { return waits && batch > 0; }
 	// its own orders have run: true once, when it may start for the transport
 	bool OrdersDone(bool queueEmpty) {
-		if (!waits || batch > 0 || !queueEmpty) return false;
+		if (!waits || !queueEmpty) return false;
 		waits = false;
 		return true;
 	}
@@ -77,41 +75,10 @@ struct Job {
 		for (Member& m : seq) if (m.unit == c) return &m;
 		return nullptr;
 	}
-	int32_t NextBatch() const {
-		int32_t last = 0;
-		for (const Member& m : seq) last = std::max(last, m.batch);
-		return last + 1;
-	}
-	// the number for one more rider of the command being given, whose earlier riders are `joined`. Some of them may be of a part of it
-	// that was not queued
-	int32_t BatchOf(const std::vector<int32_t>& joined) const {
-		for (const Member& m : seq) if (m.Queued() && std::find(joined.begin(), joined.end(), m.unit) != joined.end()) return m.batch;
-		return NextBatch();
-	}
-	// MO10 (PARITY:faf-re unit/tasks/CUnitLoadUnits.cpp:535-558): a queued load command waits, and its transport with it, until each of its
-	// riders has come to it in its own queue (`ready`); only then is it settled who fits. `cargo`: the rider of the transport's front
-	// pickup. That command's riders, in the order given; empty: one is still busy, or `cargo` came by no queued command
-	template<class F> std::vector<int32_t> ReadyLoad(int32_t cargo, F ready) const {
-		std::vector<int32_t> out;
-		const auto front = std::find_if(seq.begin(), seq.end(), [cargo](const Member& m) { return m.unit == cargo && m.Queued(); });
-		if (front == seq.end()) return out;
-		for (const Member& m : seq) {
-			if (!m.Queued() || m.batch != front->batch) continue;
-			if (!ready(m.unit)) return {};
-			out.push_back(m.unit);
-		}
-		return out;
-	}
-	// the riders that have their places: all but those that still wait for their command's turn
-	std::vector<int32_t> Placed() const {
-		std::vector<int32_t> out;
-		for (const Member& m : seq) if (!m.Queued()) out.push_back(m.unit);
-		return out;
-	}
 	// UI-GAP-024 R7: a rider walking straight to a waiting ferry comes after all earlier reservations.
 	std::vector<int32_t> PendingBefore(int32_t cargo) const {
 		std::vector<int32_t> pending;
-		for (const Member& m : seq) if (m.unit != cargo && !m.Queued()) pending.push_back(m.unit);
+		for (const Member& m : seq) if (m.unit != cargo) pending.push_back(m.unit);
 		return pending;
 	}
 };
@@ -174,8 +141,8 @@ std::pair<float, float> LiftPlace(float tx, float tz, Facing own, const Member& 
 float BoardDistance(float cx, float cz, float tx, float tz, Facing own, const Member& m);
 
 // The riders of one command set themselves to the slots in the order of their mass figure, equal ones the nearest first
-// (IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:74-125, 377-399, 404-435), also when two commands come in the same step of the
-// game; those that have a place already keep it, before them (CAiTransportImpl.cpp:1394-1404).
+// (IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:74-125, 377-399, 404-435); those of earlier commands keep theirs, before them
+// (CAiTransportImpl.cpp:1394-1404), also when both come in the same step of the game.
 struct Batch {
 	int32_t frame = -1;
 	uint32_t command = 0;   // OneCommand::Now(): 0 is an order to one unit, always a batch of its own
@@ -187,11 +154,6 @@ struct Batch {
 		return riders[transport];
 	}
 };
-// A load order that is not queued ends the load before it (PARITY:faf-re sim/Sim.cpp:3409-3412 the command clears the transport's queue;
-// unit/tasks/CUnitLoadUnits.cpp:293-325, ai/CAiTransportImpl.cpp:724-730 the riders not yet aboard lose their places and stop;
-// unit/tasks/CUnitCallTransport.cpp:217-219 their own orders end). Its first rider does that, the others of the command join it.
-// `route`: a transport on a ferry route calls its riders itself, a few at a time, and they join
-constexpr bool EndsEarlierLoad(bool queued, bool route, bool firstRider) { return !queued && !route && firstRider; }
 struct Weight { float mass = 0, dist2 = 0; };
 template<class F> void HeavyFirst(std::vector<Member>& seq, const std::vector<int32_t>& joined, F weightOf) {
 	const auto isNew = [&joined](const Member& m) { return std::find(joined.begin(), joined.end(), m.unit) != joined.end(); };

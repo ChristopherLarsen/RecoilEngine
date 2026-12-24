@@ -937,7 +937,6 @@ void CGame::ClientReadNet()
 
 					// apply the "AI" commands (which actually originate from LuaUnsyncedCtrl)
 					if (pairwise) {
-						const KT1::Core::Orders::OneCommand kt1Command;   // KT1 hook MO10
 						for (int16_t x = 0; x < std::min(unitCount, commandCount); ++x) {
 							selectedUnitsHandler.AINetOrder(unitIDs[x], aiInstID, playerID, commands[x]);
 						}

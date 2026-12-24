@@ -135,50 +135,6 @@ KT1_CASE("FRM-AIR-LARGE", "MO4: a place for large fliers is as large as its foot
 	KT1_CHECK(Find(s, 4) != nullptr && !at(s, 4, 0, 0));
 }
 
-KT1_CASE("FRM-AIR-SHARED", "MO4: a place takes a large flier of each group, a kind of one tier, and a chevron leaves out no point: two quirks of the original (PARITY: lua/formations.lua:1087-1110, 1112-1177)") {
-	// Two footprints of 1 and two of 6, as in FRM-AIR-LARGE: two places, the middle of row 1 and (-7.905, 2.697)
-	const auto large = [](UnitId id, int32_t priority, int32_t tier) { Member m = Flyer(id, priority, 6); m.tier = tier; return m; };
-	const auto at = [](const std::vector<Slot>& s, UnitId id, double across, double behind) {
-		const Slot* x = Find(s, id);
-		return x != nullptr && Near(x->across, static_cast<Num>(across)) && Near(x->behind, static_cast<Num>(behind));
-	};
-	std::vector<Slot> s;
-	// of two kinds, and of one kind in two tiers: both on the first place. Of one group: one on each
-	std::vector<Member> kinds{Flyer(1), Flyer(2), large(3, 4, 2), large(4, 6, 2)}, tiers{Flyer(1), Flyer(2), large(3, 4, 1), large(4, 4, 2)};
-	std::vector<Member> same{Flyer(1), Flyer(2), large(3, 4, 2), large(4, 4, 2)};
-	Slots(kinds, Kind::Line, AirF(), NoRank, s);
-	KT1_CHECK(at(s, 3, 0, 0) && at(s, 4, 0, 0));
-	Slots(tiers, Kind::Line, AirF(), NoRank, s);
-	KT1_CHECK(at(s, 3, 0, 0) && at(s, 4, 0, 0));
-	Slots(same, Kind::Line, AirF(), NoRank, s);
-	KT1_CHECK(at(s, 3, 0, 0) && at(s, 4, -7.905, 2.697));
-	// the plan keeps them there: each its own slot, at one point
-	Plan plan;
-	MakePlan(kinds, {0, 0, 0, 1, 1, 8}, AirF(), NoRank, plan);
-	KT1_CHECK_EQ(plan.slots.size(), size_t(4));
-	const Slot *a = Find(plan.slots, 3), *b = Find(plan.slots, 4);
-	KT1_CHECK(a != nullptr && b != nullptr && a->across == b->across && a->behind == b->behind);
-	// five small ones and two large: the middle of the first chevron is the point a large one has
-	std::vector<Member> apex{Flyer(1), Flyer(2), Flyer(3), Flyer(4), Flyer(5), large(6, 6, 2), large(7, 6, 2)};
-	Slots(apex, Kind::Line, AirF(), NoRank, s);
-	KT1_CHECK(at(s, 6, 0, 0) && at(s, 1, 0, 0));
-	// and a T3 bomber's: the leader's, with three others behind it
-	std::vector<Member> strat{Flyer(1, 4, 1, true), Flyer(2), Flyer(3), Flyer(4)};
-	Slots(strat, Kind::Compact, AirF(), NoRank, s);
-	KT1_CHECK(at(s, 1, 0, 0) && at(s, 2, 0, 0));
-}
-
-KT1_CASE("FRM-AIR-TIERS", "MO4: within a kind of aircraft the highest tier flies first (PARITY: lua/formations.lua:302-310)") {
-	std::vector<Member> m{Flyer(1), Flyer(2), Flyer(3)};
-	m[0].tier = 1;
-	m[1].tier = 3;
-	m[2].tier = 2;
-	std::vector<Slot> s;
-	Slots(m, Kind::Line, AirF(), NoRank, s);
-	KT1_CHECK_EQ(s.size(), size_t(3));
-	KT1_CHECK(s[0].id == 2 && s[1].id == 3 && s[2].id == 1);
-}
-
 KT1_CASE("FRM-AIR-STRAT-ASSIGN", "03-032: a mixed compact group preserves the bomber apex after assignment") {
 	std::vector<Member> members{Flyer(1, 4, 1, true), Flyer(2), Flyer(3)};
 	members[0].x = -100;

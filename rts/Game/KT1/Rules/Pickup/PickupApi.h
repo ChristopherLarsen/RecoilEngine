@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "Game/KT1/Core/Pickup/LoadOnto.h"
 #include "Game/KT1/Core/Rally/RallyState.h"
 
 namespace KT1::PickupApi {
@@ -17,8 +16,6 @@ std::string Dropped(int32_t unit);   // why its load order was dropped, for a lo
 bool HandedOver(int32_t transport, int32_t cargo);
 // the other riders of its load that wait there too, in the order of their loads: they rise in the same step
 std::vector<int32_t> BoardWith(int32_t transport, int32_t cargo);
-// MO10: `rider`'s load order onto `transport` is at the front of its queue
-Core::Pickup::OntoFront OntoAtFront(int32_t rider, int32_t transport);
 void FactoryOrders(bool on);                       // set while a factory copies its rally orders to a new unit (port 13-029)
 void FromFactory(int32_t unit, int32_t factory);   // a factory finished `unit` (Q-PORT11D-A: a ferry guarding it may take it)
 bool Ferried(int32_t factory, int32_t unit);       // a transport that guards the factory can carry the unit

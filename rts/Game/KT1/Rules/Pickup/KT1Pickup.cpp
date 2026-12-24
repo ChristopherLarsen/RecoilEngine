@@ -93,15 +93,6 @@ bool OurMoveFront(const CUnit& c, const PK::Member& m) {
 	return o.GetID() == CMD_MOVE && o.GetNumParams() >= 3 && std::fabs(o.GetParam(0) - m.mx) < SAME   // DESIGN: x, y, z
 		&& std::fabs(o.GetParam(2) - m.mz) < SAME;   // DESIGN: z
 }
-bool LoadsOnto(const Command& o, int32_t t) { return o.GetID() == CMD_LOAD_ONTO && o.GetNumParams() == 1 && static_cast<int32_t>(o.GetParam(0)) == t; }
-bool HasLoadOnto(const CUnit& c, int32_t t) {
-	const CCommandQueue& q = Doors::Queue(c);
-	return std::any_of(q.begin(), q.end(), [t](const Command& o) { return LoadsOnto(o, t); });
-}
-PK::Weight WeightOf(const CUnit& transport, int32_t id) {
-	const CUnit* c = Doors::Unit(id);
-	return c != nullptr ? PK::Weight{Cargo::LoadMass(c->unitDef->id), c->pos.SqDistance2D(transport.pos)} : PK::Weight{};
-}
 bool LoadOf(const Command& o, int32_t& cargo) {   // a pickup or a load of one unit
 	if ((o.GetID() != CMD_PICKUP && o.GetID() != CMD_LOAD_UNITS) || o.GetNumParams() != 1) return false;
 	cargo = static_cast<int32_t>(o.GetParam(0));
@@ -193,21 +184,14 @@ std::string PickupApi::Dropped(int32_t unit) {
 // ------------------------------------------------------------------ a load's units
 void Pickup::Forget(int32_t t, int32_t c, bool stop) {   // attached, left, dropped or dead; stop: it was walking on our order
 	const auto it = state.jobs.find(t);
-	CUnit* u = Doors::Unit(c);
-	bool keeps = false;   // it came by a queued order, which is still in its queue
 	if (it != state.jobs.end()) {
 		const PK::Member* m = it->second.Of(c);
-		keeps = m != nullptr && m->batch > 0;
-		if (m != nullptr && stop && u != nullptr) EndWalk(*u, *m);
+		CUnit* u = Doors::Unit(c);
+		if (m != nullptr && stop && u != nullptr && OurMoveFront(*u, *m)) Give(*u, CMD_STOP, {}, INTERNAL_ORDER);
 		std::erase_if(it->second.seq, [&](const PK::Member& x) { return x.unit == c; });
 	}
 	const auto of = state.jobOf.find(c);
 	if (of != state.jobOf.end() && of->second == t) state.jobOf.erase(of);
-	// MO10 (PARITY:faf-re unit/tasks/CUnitCallTransport.cpp:217-219): out of the load its own order ends, and the next one runs. Aboard, the
-	// engine ends it. Left there, the engine's own boarding would run it
-	if (!keeps || u == nullptr || u->GetTransporter() != nullptr) return;
-	for (const auto& [tag, o] : Look(*u))
-		if (CUnit* now = Doors::Unit(c); now != nullptr && LoadsOnto(o, t)) Give(*now, CMD_REMOVE, {static_cast<float>(tag)});
 }
 
 void Pickup::EndIfEmpty(int32_t t) {
@@ -242,31 +226,9 @@ void Pickup::Strand(int32_t t, int32_t c) {   // D2
 		Drop(t, c, "unreachable", true);
 		return;
 	}
-	EndWalk(*u, *m);
+	if (OurMoveFront(*u, *m)) Give(*u, CMD_STOP, {}, INTERNAL_ORDER);
 	m->way = PK::STAY;
 	m->moving = false;
-}
-
-// It walks on our order, or its last bit under the transport on a goal without one. Its load order goes in Forget
-void Pickup::EndWalk(CUnit& c, const PK::Member& m) {
-	const CCommandQueue& q = Doors::Queue(c);
-	if (OurMoveFront(c, m) && q.size() > 1) Give(c, CMD_REMOVE, {static_cast<float>(q.front().GetTag())});
-	else if (OurMoveFront(c, m) || (m.creep && q.empty())) Give(c, CMD_STOP, {}, INTERNAL_ORDER);
-}
-// A rider that came by a queued order keeps that until it is aboard, and what comes after it: our move goes before it
-void Pickup::Send(CUnit& c, PK::Member& m, int32_t t, float x, float z) {
-	const bool keeps = m.batch > 0 && HasLoadOnto(c, t);
-	const float before = keeps && OurMoveFront(c, m) ? static_cast<float>(Doors::Queue(c).front().GetTag()) : -1.0f;   // DESIGN: -1 none
-	m.moving = true;
-	m.mx = x;
-	m.mz = z;
-	const float y = CGround::GetHeightReal(x, z);
-	if (!keeps) {
-		Give(c, CMD_MOVE, {x, y, z}, INTERNAL_ORDER);
-		return;
-	}
-	if (before >= 0) Give(c, CMD_REMOVE, {before});
-	Give(c, CMD_INSERT, {0.0f, static_cast<float>(CMD_MOVE), static_cast<float>(INTERNAL_ORDER), x, y, z}, ALT_KEY);
 }
 
 std::vector<int32_t>& Pickup::Joined(int32_t t) {
@@ -274,15 +236,15 @@ std::vector<int32_t>& Pickup::Joined(int32_t t) {
 }
 
 // MO10 (PARITY:faf-re CUnitLoadUnits.cpp:404-435; CUnitCallTransport.cpp:217-218): when the riders of one command do not all fit, the
-// lightest stay where they are. The command's riders come one by one here
-bool Pickup::TakePlace(const CUnit& t, const CUnit& rider, bool fresh) {
+// lightest stay where they are. Those of earlier commands keep their places. The command's riders come one by one here
+bool Pickup::TakePlace(const CUnit& t, const CUnit& rider, bool later) {
 	Carry* r = Carry::Find();
 	if (r == nullptr) return true;
 	std::vector<int32_t> pending, same;
 	const auto job = state.jobs.find(t.id);
-	if (job != state.jobs.end() && !fresh) pending = job->second.PendingBefore(rider.id);
+	if (job != state.jobs.end()) pending = job->second.PendingBefore(rider.id);
 	for (const int32_t u : Joined(t.id))
-		if (u != rider.id && std::erase(pending, u) > 0) same.push_back(u);
+		if (!later && u != rider.id && std::erase(pending, u) > 0) same.push_back(u);
 	if (same.empty() || !Cargo::Ready() || !r->state.Of(t.unitDef->id).hasSlots) {
 		pending.insert(pending.end(), same.begin(), same.end());
 		return r->Reserve(t.id, pending, rider.id);
@@ -299,74 +261,25 @@ bool Pickup::TakePlace(const CUnit& t, const CUnit& rider, bool fresh) {
 	return std::find(left.begin(), left.end(), id) == left.end();
 }
 
-// MO10: a load order with Shift. The rider keeps it in its queue and the transport gets its pickup, behind what each has to do. Who fits
-// is settled when the command's turn comes (StartQueued), so nobody is refused for want of room here: an unload may come first
-bool Pickup::Queue(CUnit& t, const CUnit& rider) {
-	Carry* r = Carry::Find();
-	if (r != nullptr && r->CommandBarred(t, rider)) {
-		r->NoteRefused(t.id, 1, true);   // DESIGN: one refused unit
-		return false;
-	}
-	PK::Job& job = state.jobs[t.id];
-	if (job.Of(rider.id) != nullptr) return false;   // it has its place in this load, or waits for one
-	std::vector<int32_t>& joined = Joined(t.id);
-	PK::Member m;
-	m.unit = rider.id;
-	m.waits = true;
-	m.batch = job.BatchOf(joined);
-	joined.push_back(rider.id);
-	job.seq.push_back(m);
-	Give(t, CMD_PICKUP, {static_cast<float>(rider.id)}, SHIFT_KEY);
-	return true;
-}
-
-// Its turn: the heaviest that fit are taken, as those of a command that is not queued; the others' orders end
-bool Pickup::StartQueued(int32_t id, int32_t cargo) {
-	const CUnit* t = Doors::Unit(id);
-	const auto it = state.jobs.find(id);
-	if (t == nullptr || it == state.jobs.end()) return false;
-	const std::vector<int32_t> riders = it->second.ReadyLoad(cargo, [id](int32_t u) {
-		const CUnit* c = Doors::Unit(u);
-		return c != nullptr && c->GetTransporter() == nullptr && !Doors::Queue(*c).empty() && LoadsOnto(Doors::Queue(*c).front(), id);
-	});
-	if (riders.empty()) return false;
-	std::vector<int32_t> taken, left;
-	Carry* r = Carry::Find();
-	if (r != nullptr && Cargo::Ready() && r->state.Of(t->unitDef->id).hasSlots) Cargo::SelectLoad(id, riders, taken, left, it->second.Placed());
-	if (taken.empty() && left.empty()) taken = riders;
-	for (const int32_t u : taken) {
-		if (const auto of = state.jobOf.find(u); of != state.jobOf.end() && of->second != id) Drop(of->second, u, "moved", false);
-		it->second.Of(u)->waits = false;
-		state.jobOf[u] = id;
-	}
-	PK::HeavyFirst(it->second.seq, taken, [t](int32_t u) { return WeightOf(*t, u); });
-	for (const int32_t u : left) {
-		r->NoteRefused(id, 1, true);   // DESIGN: one refused unit
-		Drop(id, u, "full", false);
-	}
-	Replan(id);
-	return true;
-}
-
 void Pickup::Attach(const CUnit& t, const PK::Kind& kind, PK::Job& job) const {
 	const Carry* carry = Carry::Find();
 	std::vector<int> sizes;
-	std::vector<PK::Member*> placed;   // a load that waits for its turn has no attach points yet
-	for (PK::Member& m : job.seq) {
-		if (m.Queued()) continue;
-		placed.push_back(&m);
+	for (const PK::Member& m : job.seq) {
 		const CUnit* c = Doors::Unit(m.unit);
 		sizes.push_back(carry != nullptr && c != nullptr ? carry->SizeClass(c->unitDef->id) : 0);
 	}
 	const std::vector<float3> at = UnitScripts::AttachPlaces(t, sizes);
-	for (size_t i = 0; i < at.size(); ++i) PK::SetAttach(*placed[i], at[i].x, at[i].z, kind);
+	for (size_t i = 0; i < at.size(); ++i) PK::SetAttach(job.seq[i], at[i].x, at[i].z, kind);
 }
 
 void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, each walker sent to its place there
 	const CUnit* transport = Doors::Unit(t);
 	const PK::Kind* kind = KindOf(transport);
 	if (kind == nullptr || state.jobs.count(t) == 0) return;
-	PK::HeavyFirst(state.jobs[t].seq, Joined(t), [transport](int32_t id) { return WeightOf(*transport, id); });
+	PK::HeavyFirst(state.jobs[t].seq, Joined(t), [transport](int32_t id) {
+		const CUnit* c = Doors::Unit(id);
+		return c != nullptr ? PK::Weight{Cargo::LoadMass(c->unitDef->id), c->pos.SqDistance2D(transport->pos)} : PK::Weight{};
+	});
 	std::vector<std::pair<float, float>> at;
 	for (const PK::Member& m : state.jobs[t].seq) {
 		if (m.waits) continue;   // DS-000091: still busy elsewhere; it joins the plan when its orders are done
@@ -399,7 +312,10 @@ void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, each walke
 		if (Unreachable(*c, x, z)) {
 			Strand(t, m.unit);
 		} else {
-			Send(*c, m, t, x, z);
+			m.moving = true;
+			m.mx = x;
+			m.mz = z;
+			Give(*c, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z}, INTERNAL_ORDER);
 		}
 	}
 }
@@ -567,14 +483,12 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 			return c == nullptr || c->Reserve(other->id, c->Boarding(other->id, id), id);
 		}
 		// port 13-077: the units already ordered aboard hold their places; one past the room is refused, not sent
-		const bool route = Orders::HasFerry(Doors::Now(), other->id);
-		if (shift && !route) return Queue(*const_cast<CUnit*>(other), *u);
-		if (shift && !Doors::Queue(*u).empty()) return false;   // one of the route's own riders: the route calls it when it has come
-		// DESIGN: a rider there is no place for changes nothing, so an order nobody can follow leaves the earlier load alone
-		const bool fresh = PK::EndsEarlierLoad(shift, route, Joined(other->id).empty());
-		if (!TakePlace(*other, *u, fresh)) return false;
+		// Let ExecuteLoadOnto start a queued boarding when it reaches the front.
+		const bool later = shift && !Doors::Queue(*u).empty();
+		if (!TakePlace(*other, *u, later)) return false;
+		if (later) return true;
 		Joined(other->id).push_back(id);
-		Take(other->id, id, !fresh && state.jobs.count(other->id) > 0);
+		Take(other->id, id, state.jobs.count(other->id) > 0);
 		return false;
 	}
 	const auto it = state.jobOf.find(id);
@@ -587,24 +501,6 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 bool Pickup::Loading(int32_t t, int32_t c) {
 	const auto it = state.jobs.find(t);
 	return it != state.jobs.end() && it->second.Of(c) != nullptr;
-}
-
-PK::OntoFront PickupApi::OntoAtFront(int32_t c, int32_t t) {
-	const Pickup* r = Pickup::Find();
-	const CUnit* u = Doors::Unit(c);
-	const CUnit* transport = Doors::Unit(t);
-	if (r == nullptr || u == nullptr) return PK::OntoFront::Engine;
-	PK::OntoFrontFacts f;
-	f.pickup = PK::TakenAsPickup({transport != nullptr, transport != nullptr && transport->team == u->team, u->unitDef->canfly, r->KindOf(transport) != nullptr});
-	f.aboard = transport != nullptr && u->GetTransporter() == transport;
-	const auto it = r->state.jobs.find(t);
-	if (it != r->state.jobs.end())
-		for (const PK::Member& m : it->second.seq) {
-			if (m.unit != c) continue;
-			f.listed = true;
-			f.stands = m.waits || m.Travel() == PK::STAY;
-		}
-	return PK::AtFront(f);
 }
 
 bool PickupApi::HandedOver(int32_t t, int32_t c) {
@@ -711,14 +607,6 @@ void Pickup::Step(int32_t id, int32_t f) {
 	bool retried = false;
 	for (size_t i = seq.size(); i-- > 0;) {                     // the player removed it, or the queue was replaced
 		const CUnit* c = Doors::Living(seq[i]);
-		const auto mine = state.jobs.find(id);
-		if (const PK::Member* m = mine != state.jobs.end() ? mine->second.Of(seq[i]) : nullptr; m != nullptr && m->Queued()) {
-			// MO10: it waits for its command's turn. Dead, given away or ordered elsewhere it is no longer waited for
-			const bool stays = c != nullptr && c->team == t->team && HasLoadOnto(*c, id);
-			if (!stays) Drop(id, seq[i], c == nullptr ? "destroyed" : "left", false);
-			else if (std::find(queued.begin(), queued.end(), seq[i]) == queued.end()) Forget(id, seq[i], false);
-			continue;
-		}
 		if (c == nullptr) Forget(id, seq[i], true);
 		else if (c->GetTransporter() != nullptr && c->GetTransporter() != t) Drop(id, seq[i], "taken", false);
 		else if (std::find(queued.begin(), queued.end(), seq[i]) == queued.end()) {
@@ -742,7 +630,6 @@ void Pickup::Step(int32_t id, int32_t f) {
 		Replan(id);
 		return;   // its order may have changed the job
 	}
-	if (!q.empty() && q.front().second.GetID() == CMD_PICKUP && StartQueued(id, front)) return;
 	if (q.empty() || q.front().second.GetID() != CMD_PICKUP) {   // a handed-over load runs in the engine
 		if (q.empty() || !Orders::HasFerry(Doors::Now(), id)) return;
 		// case H: while a ferry loads, the riders still walking keep coming in

@@ -87,8 +87,6 @@ KT1_CASE("SAVE-MATCH-RELATIONS", "Relations, Pickup: mid-match chunks") {
 	m.best = INFINITY;
 	m.right = 8;
 	m.front = -6;
-	m.waits = true;
-	m.batch = 2;
 	job.seq = {m, Pickup::Member{}};
 	p.jobs[9] = job;
 	p.jobOf = {{5, 9}};
