@@ -4,6 +4,8 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include "DrivenExit.h"
+#include "RallyCore.h"
+#include "Game/KT1/Core/Move/MusterGate.h"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +119,20 @@ DrivePlan MakePlan(const DriveFacts& f, int32_t startFrame) {
 		p.dwell = std::max(0, f.slowFrames - static_cast<int32_t>(std::floor(natural + 0.5f)));
 	}
 	return p;
+}
+
+DrivePlan BridgeExit(int32_t facing, float x, float z, int32_t heading, DriveMotion motion, int32_t startFrame, int32_t wait) {
+	DriveFacts f;
+	f.fx = f.ux = x;
+	f.fz = f.uz = z;
+	f.heading = f.axisHeading = heading;
+	Forward(facing, f.sideX, f.sideZ);
+	f.corner = false;
+	f.restX = f.sideX * MusterGate::Hadean::CLEAR;
+	f.restZ = f.sideZ * MusterGate::Hadean::CLEAR;
+	f.firstMove = wait;
+	f.motion = motion;
+	return MakePlan(f, startFrame);
 }
 
 int32_t PlanFrames(const DrivePlan& p) {

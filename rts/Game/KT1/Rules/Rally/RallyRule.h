@@ -50,7 +50,7 @@ public:
 	void Clear(int32_t fac);
 	void MovePoint(int32_t fac, int32_t i, float x, float y, float z);   // audit-waypoint-editing W2: a dragged rally node
 	void RemovePoint(int32_t fac, int32_t i);                             // W3: a rally node dropped off the map
-	void FromFactory(int32_t unit, int32_t fac);
+	void FromFactory(int32_t unit, int32_t fac, bool assigned = false);
 	void GiveKept(CUnit& u, const std::vector<Kept>& orders);
 	void Frame(int32_t f);
 	void Destroyed(int32_t unit);
@@ -67,6 +67,8 @@ private:
 	void GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list);
 	void Hold(CUnit& u);
 	bool Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally);   // RallyDrive.cpp: FAC-002 v8/v9 driven exit
+	void DriveBridge(CUnit& u, const CUnit& fac, int32_t rallyFac, bool assigned);
+	void BeginDrive(CUnit& u, const Core::Rally::DrivePlan& plan, int32_t rallyFac, bool assigned);
 	bool EngineOnly(const CUnit& u, const CUnit& fac) const;    // the queue holds only the engine's factory steps
 	bool ScriptRally(int32_t fac) const;                          // FAC-002 v9 R8e: the factory's rally was set by script
 	void RallyAfter(CUnit& u, int32_t fac, bool skipFirst);       // R8e: the rally's later orders after the drive

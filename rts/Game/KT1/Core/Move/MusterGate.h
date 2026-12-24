@@ -1,5 +1,5 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
-// KT1: T3-GATE-A R3. All dimensions in elmos in the gate's unrotated (+Z exit) frame.
+// KT1: T3-GATE-A R3 and T3-GATE-Z R4. All dimensions in elmos in the gate's unrotated (+Z exit) frame.
 #pragma once
 
 #include <algorithm>
@@ -45,5 +45,50 @@ inline Contact Support(float z) {
 	const float lift = (std::abs(z - CREST) < R) ? HEIGHT + slope * (CREST - z) : (back + front) * 0.5f;
 	return {lift, slope};
 }
+
+namespace Hadean {
+
+// DESIGN (2026-12-24): Ancient Gate R4, S3O abeedb794240. The traversable
+// strip uses the narrowest width of the deck, excluding the flared shoulders.
+inline constexpr float HEIGHT = 13.88f, CREST = 8.9f, TOE = 39.85f, EXIT = 41.3f;
+inline constexpr float W = 7.36f;
+inline constexpr float QUADS[] = {
+	-W, -TOE, 0, W, -TOE, 0, -W, -CREST, HEIGHT, W, -CREST, HEIGHT,
+	-W, -CREST, HEIGHT, W, -CREST, HEIGHT, -W, CREST, HEIGHT, W, CREST, HEIGHT,
+	-W, CREST, HEIGHT, W, CREST, HEIGHT, -W, TOE, 0, W, TOE, 0,
+};
+
+// DESIGN: the deputy's 9.6 x 9.6 collision box sweeps 6.79 elmos.
+// Let the heels and the whole box clear the toe before any turn.
+inline constexpr float CLEAR = TOE + 6.8f;
+
+inline bool Markers(float padY, float exitZ) {
+	return std::abs(padY - HEIGHT) < 0.001f && std::abs(exitZ - EXIT) < 0.001f;
+}
+
+// DESIGN: projected sole support for a straight descent with deputy S3O
+// 5fce8c66a19a. Keep the full radius for arbitrary headings on a free move.
+inline constexpr float HEEL = 3.46f, TIP = 2.25f;
+inline Contact Support(float z, bool driven) {
+	const float d = std::abs(z);
+	if (d <= CREST) return {HEIGHT, 0};
+	const float back = driven ? HEEL : SOLE_RADIUS;
+	const float front = driven ? TIP : SOLE_RADIUS;
+	if (d >= TOE + back) return {0, 0};
+	constexpr float grade = HEIGHT / (TOE - CREST);
+	const float sign = z < 0 ? -1.0f : 1.0f;
+	if (d > TOE - front) {
+		// The heel still rests on the incline while the toe is on the ground.
+		const float slope = grade * (TOE + back - d) / (back + front);
+		return {front * slope, sign * slope};
+	}
+	// Rotate about the crest only once the centre reaches it. Tilting sooner
+	// lifts the deputy above the bridge. Ease into the grade over half a foot.
+	const float t = std::min(1.0f, (d - CREST) / 2.4f);
+	const float slope = grade * t * (2.0f - t);
+	return {HEIGHT - slope * (d - CREST), sign * slope};
+}
+
+} // namespace Hadean
 
 } // namespace KT1::Core::MusterGate

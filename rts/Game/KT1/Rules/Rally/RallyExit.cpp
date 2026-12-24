@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
+#include "Game/KT1/Rules/Common/MusterGate.h"
 #include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Rally/RallyApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
@@ -110,6 +111,10 @@ bool RallyApi::Give(int32_t unit, int32_t factory, bool queued) {
 	return r != nullptr && u != nullptr && r->GiveRally(*u, factory, queued);
 }
 
+bool RallyApi::DrivesBridge(const CUnit* factory, const CUnit* product) {
+	return MusterGate::OnBridge(factory, product) && Rally::Find() != nullptr;
+}
+
 // the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)
 // the unit's queue holds only the engine's own factory steps (no AI's or other gadget's order)
 bool Rally::EngineOnly(const CUnit& u, const CUnit& fac) const {
@@ -172,6 +177,10 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 // chosen once, as the build starts, and kept for it (SupComFactoryPad::BuildSpin reads it): the exit point GroundExit or
 // SidePoint will pick with the rally as it is now
 void Rally::Spin(const CUnit& u, CUnit& fac) {
+	if (MusterGate::OnBridge(&fac, &u)) {
+		Doors::Param(fac, "supcom_build_spin", 0.0f);
+		return;
+	}
 	const auto codeOf = [](const CUnit& of) {
 		const auto it = of.unitDef->customParams.find("eco_code");
 		return it != of.unitDef->customParams.end() ? it->second : std::string();
@@ -200,11 +209,17 @@ void Rally::Spin(const CUnit& u, CUnit& fac) {
 	Doors::Param(fac, "supcom_build_spin", static_cast<float>(RA::BuildSpin(f)));
 }
 
-void Rally::FromFactory(int32_t id, int32_t facId) {
+void Rally::FromFactory(int32_t id, int32_t facId, bool assigned) {
 	const SendingOff own;
 	CUnit* u = Doors::Unit(id);
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
+	const bool bridge = MusterGate::OnBridge(fac, u);
+	if (assigned) {
+		// Keep preassigned tasks in the queue until the deputy reaches ground.
+		if (bridge) DriveBridge(*u, *fac, Doors::NO_UNIT, true);
+		return;
+	}
 	// REQ FAC-002 v10 R5: a ship leaves by the exit nearest its rally (SeaFactoryUnit.lua:17-72), below, not by the land path
 	const bool land = !u->unitDef->canfly && !Ship(*u) && u->unitDef->minWaterDepth <= 0;
 	int32_t assisted = state.AssistRoot(facId, Of(facId));
@@ -219,6 +234,10 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	if (waits) {
 		list.clear();
 		assisted = Doors::NO_UNIT;
+	}
+	if (bridge) {
+		DriveBridge(*u, *fac, list.empty() ? Doors::NO_UNIT : home, !Doors::Queue(*u).empty());
+		return;
 	}
 	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
 	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)

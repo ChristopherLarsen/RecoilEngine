@@ -75,6 +75,9 @@ struct DrivePose {
 	bool done = false;             // at rest at the rest point
 };
 
+// DESIGN: Ancient Gate R4. No inherited destination is part of this plan.
+DrivePlan BridgeExit(int32_t facing, float x, float z, int32_t heading, DriveMotion motion, int32_t startFrame, int32_t wait);
+
 DrivePlan MakePlan(const DriveFacts& f, int32_t startFrame);
 // frames from the release until the unit rests
 int32_t PlanFrames(const DrivePlan& p);

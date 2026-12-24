@@ -4570,7 +4570,9 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 		hMax = std::max(hMax, c.y);
 	}
 
-	if (factory != nullptr && !supported)
+	// KT1 hook: the R4 rear sole can still be on the slope after the sampled corners leave it.
+	const bool bridge = deck.quads.data() == KT1::Core::MusterGate::Hadean::QUADS;
+	if (factory != nullptr && !supported && !bridge)
 		return; // the scripted pose already follows terrain beyond the ramp
 
 	float height = hMean;
@@ -4586,7 +4588,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 
 	// KT1 hook: fit the rigid soles to the gate before applying the normal ground contact step.
 	float3 gateNormal;
-	const bool onGate = deck.quads.data() == KT1::Core::MusterGate::QUADS && KT1::MusterGate::Surface(*deck.owner, pos, centreGround, height, gateNormal);
+	const bool onGate = (bridge || deck.quads.data() == KT1::Core::MusterGate::QUADS) && KT1::MusterGate::Surface(*deck.owner, pos, centreGround, factory != nullptr, height, gateNormal);
 	owner->Move(UpVector * (height - pos.y), true);
 
 	// the hover height and the footprint's height above the surface under the centre are contact, not flight: an

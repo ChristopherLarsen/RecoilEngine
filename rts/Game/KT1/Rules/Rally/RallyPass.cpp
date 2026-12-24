@@ -163,7 +163,7 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 	} else if (callin == "UnitFromFactory") {
 		// Factory.cpp records this before adding any launch steps. Preserve a
 		// preassigned task, including a nearby move indistinguishable by distance.
-		if (!lua_toboolean(L, first + USER_ORDERS)) FromFactory(unit, luaL_checkint(L, first + FACTORY));
+		FromFactory(unit, luaL_checkint(L, first + FACTORY), lua_toboolean(L, first + USER_ORDERS) != 0);
 	} else if (callin == "UnitDestroyed") {
 		if (name == RALLY) Destroyed(unit);
 	} else if (callin == "UnitGiven") {

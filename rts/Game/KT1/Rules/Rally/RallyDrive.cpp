@@ -11,6 +11,7 @@
 // under normal movement to the rest point, or the nearest spot round it no unit stands on; it goes round. Only where
 // structures leave no way out of the factory does it stop inside them, its order ended (DS-000102). A wreck does not
 // end the drive (features are not looked at). An order given to the unit while it is driven ends the drive and is carried out.
+// DESIGN: T3-GATE-Z R4 holds the centreline for every rally. Blockers pause the drive and queued destinations wait for level ground.
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
@@ -103,7 +104,8 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 	// while the unit is driven, or lift a unit after its factory was destroyed.
 	if (auto* ground = dynamic_cast<CSupComGroundMoveType*>(u.prevMoveType)) {
 		const CUnit* fac = Doors::Living(u.exitFactoryId);
-		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && FactoryDeck(fac, &u).platen > 0.0f;
+		const FactoryDeck deck(fac, &u);
+		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && (deck.platen > 0.0f || deck.quads.data() == Core::MusterGate::Hadean::QUADS);
 		ground->SnapToFactoryDeck(onDeck ? fac : nullptr);
 	}
 	u.SetVelocityAndSpeed(u.pos - old);
@@ -180,7 +182,21 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 		Doors::Order(u, CMD_STOP, {});
 		return true;
 	}
-	Doors::Order(u, CMD_STOP, {});
+	BeginDrive(u, p, to != nullptr ? fac.id : Doors::NO_UNIT, false);
+	return true;
+}
+
+void Rally::DriveBridge(CUnit& u, const CUnit& fac, int32_t rallyFac, bool assigned) {
+	float dx, dz;
+	RA::Forward(fac.buildFacing, dx, dz);
+	const RA::DriveMotion motion{u.moveType->GetMaxSpeed(), u.unitDef->maxAcc, u.unitDef->maxDec, u.unitDef->turnRate};
+	const auto p = RA::BridgeExit(fac.buildFacing, fac.pos.x, fac.pos.z, GetHeadingFromVector(dx, dz),
+	                              motion, gs->GetLuaSimFrame(), Frames(FIRST_MOVE_TICKS));
+	BeginDrive(u, p, rallyFac, assigned);
+}
+
+void Rally::BeginDrive(CUnit& u, const RA::DrivePlan& p, int32_t rallyFac, bool assigned) {
+	if (!assigned) Doors::Order(u, CMD_STOP, {});
 	// the ground move type keeps no path while driven: a load clears a disconnected move type's path ids, so a live run must too
 	u.moveType->StopMoving(false, true, true);
 	u.EnableScriptMoveType();
@@ -189,9 +205,8 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 		smt->trackGround = false;
 	}
 	state.driven[u.id] = p;
-	if (to != nullptr) state.drivenRally[u.id] = fac.id;
+	if (rallyFac >= 0) state.drivenRally[u.id] = rallyFac;
 	Pose(u, RA::PoseAt(p, 0));
-	return true;
 }
 
 // nothing but the unit itself, its factory and units being built stands on the next LOOK_AHEAD elmos of its path
@@ -252,6 +267,18 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 			if (it != state.rally.end())
 				for (size_t i = 0; i < it->second.size(); ++i) Order(u, it->second[i], SHIFT_KEY);
 		}
+		return;
+	}
+	// The bridge drive consumed no rally orders. Issue the entire inherited
+	// queue here, including its first move, patrol or guard, only after landing.
+	if (MusterGate::OnBridge(Doors::Living(u.exitFactoryId), &u)) {
+		if (rallyFac >= 0 && GiveRally(u, rallyFac, false)) return;
+		// DESIGN: leave room for the next deputy. Do the free-spot search only
+		// after the whole collision box is past the end of the ramp.
+		const float ahead = 2.0f * SQUARE_SIZE;
+		float x = p.rx + p.ax * ahead, z = p.rz + p.az * ahead;
+		if (FreeSpot(u, x, z))
+			Doors::Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z});
 		return;
 	}
 	if (toRest) {
@@ -317,13 +344,24 @@ void Rally::DriveFrame(int32_t f) {
 		if (plan == state.driven.end()) continue; // stopped during another unit's callback
 		const RA::DrivePlan p = plan->second;
 		const int32_t n = f - p.start;
-		if (n >= 0 && !Doors::Queue(*u).empty()) { EndDrive(*u, false); continue; }   // ordered while driven; on the pad the order waits
+		const bool bridge = MusterGate::OnBridge(Doors::Living(u->exitFactoryId), u);
+		if (!bridge && n >= 0 && !Doors::Queue(*u).empty()) { EndDrive(*u, false); continue; }   // ordered while driven; on the pad the order waits
 		if (!u->UsingScriptMoveType()) u->EnableScriptMoveType();         // after a load
 		if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u->moveType)) { smt->extrapolate = false; smt->trackGround = false; }
 		if (n < 0) continue;   // the factory's clip still clears the way
 		bool fixed = false;
 		// FAC-002-U, R14: round a unit or a wall standing on the path; walled in: the unit stops there and its order ends
-		if (!Clear(*u, p, n, &fixed)) { EndDrive(*u, !(fixed && NoWayOut(*u, p))); continue; }
+		if (!Clear(*u, p, n, &fixed)) {
+			if (bridge) {
+				// Never sidestep off the span. Pause the existing plan without
+				// advancing its pose or losing orders while the lane is occupied.
+				++plan->second.start;
+				u->SetVelocityAndSpeed(ZeroVector);
+			} else {
+				EndDrive(*u, !(fixed && NoWayOut(*u, p)));
+			}
+			continue;
+		}
 		const RA::DrivePose pose = RA::PoseAt(p, n);
 		Pose(*u, pose);
 		if (pose.done) EndDrive(*u, false);

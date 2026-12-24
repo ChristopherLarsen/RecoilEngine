@@ -546,14 +546,18 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 		return KT1::Core::Rally::ProductInherits(guard, guard ? static_cast<int>(c.GetParam(0)) : -1, kt1AssistOf);
 	};
 
+	// KT1 hook: the Hadean bridge drive replaces the generic launch waypoint.
+	// Replaying it after the descent would turn the deputy back onto the ramp.
+	const bool bridge = KT1::RallyApi::DrivesBridge(this, unit);
 	if (std::none_of(factoryCmdQue.begin(), factoryCmdQue.end(), kt1Inherits) && unitCmdQue.empty()) {
-		SendToEmptySpot(unit);
+		if (!bridge) SendToEmptySpot(unit);
 		return;
 	}
 
 	Command c(CMD_MOVE);
 
-	if (!unit->unitDef->canfly && modInfo.insertBuiltUnitMoveCommand) {
+	const bool insertMove = modInfo.insertBuiltUnitMoveCommand && !bridge;
+	if (!unit->unitDef->canfly && insertMove) {
 		// HACK: when a factory has a rallypoint set far enough away
 		// to trigger the non-admissible path estimators, we want to
 		// avoid units getting stuck inside by issuing them an extra
@@ -582,7 +586,7 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 	}
 
 	if (unitCmdQue.empty()) {
-		if (modInfo.insertBuiltUnitMoveCommand) {
+		if (insertMove) {
 			unitCAI->GiveCommand(c);
 		}
 
@@ -609,7 +613,7 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 			unitCAI->GiveCommand(c);
 			KT1::PickupApi::FactoryOrders(false);
 		}
-	} else if (modInfo.insertBuiltUnitMoveCommand) {
+	} else if (insertMove) {
 		unitCmdQue.push_front(c);
 	}
 }
