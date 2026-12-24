@@ -92,8 +92,8 @@ inline std::optional<std::vector<float>> EditedFerryTrip(std::span<const float> 
 }
 
 // Has the unload begun: a unit of the trip is down, or the transport is at the drop
-inline bool FerryUnloadBegun(const FerryRoute& r, size_t carried, float dx, float dz, float near) {
-	return carried < r.trip.size() || dx * dx + dz * dz <= near * near;
+inline bool FerryUnloadBegun(const FerryRoute& r, size_t carried, float dx, float dz, float reach) {
+	return carried < r.trip.size() || dx * dx + dz * dz <= reach * reach;
 }
 
 // ---- the dragged beacon ----------------------------------------------------------------------------------------------
