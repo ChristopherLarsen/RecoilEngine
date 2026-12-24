@@ -677,19 +677,39 @@ KT1_RATE_CASE("ORD-ACT-GUARD-LEASH", "a guard chasing past its return radius dro
 	KT1_CHECK(BeyondLeash(51, 50) && !BeyondLeash(50, 50) && !BeyondLeash(1000, 0));
 }
 
-KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard past its leash takes no enemy beside it until it is back inside") {
-	Rig rig(testCase.StepsPerSecond());
-	rig.state.defs[DEF_TANK].guardReturn = 300;
-	rig.Put(1, DEF_TANK, 0, 100, 100);
-	rig.Put(2, DEF_TANK, 0, 500, 100);    // 400 away: past the leash
-	rig.Put(5, DEF_TANK, 1, 160, 100);
-	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
-	Actor a = rig.At(0);
-	CheckGuard(a, 1, 2, 7);
-	KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
-	rig.world.units[2].x = 300;           // 200 away
-	CheckGuard(a, 1, 2, 7);
-	KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 5");
+KT1_RATE_CASE("ORD-ACT-GUARD-LEASH-BACK", "a guard is back within the charge's footprint and half its scan radius before it takes the next enemy") {
+	for (const int32_t charge: {DEF_TANK, DEF_FACTORY, DEF_BUILDER}) {
+		Rig rig(testCase.StepsPerSecond());
+		rig.state.defs[DEF_TANK].guardReturn = 300;
+		rig.state.defs[DEF_TANK].guardScan = 200;   // in place within 100 and the charge's side, 20
+		rig.state.defs[charge].halfX = rig.state.defs[charge].halfZ = 10;
+		rig.Put(1, DEF_TANK, 0, 100, 100);
+		rig.Put(2, charge, 0, 500, 100);      // 400 away: past the leash
+		rig.Put(5, DEF_TANK, 1, 160, 100);
+		rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+		Actor a = rig.At(0);
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
+		rig.world.units[2].x = 300;           // 200 away: inside the leash, not in place
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
+		rig.world.units[2].x = 215;           // 115 away
+		CheckGuard(a, 1, 2, 7);
+		KT1_CHECK(!rig.world.log.empty() && rig.world.log.back() == "insert 1 attack 5");
+	}
+	FollowFacts f;                            // a group guard goes by its own place
+	f.guardScan = 200;
+	f.ux = 250;
+	KT1_CHECK(!GuardInPlace(f, GuardParams{}));
+	f.hasRing = true;
+	f.ringDx = 160;
+	KT1_CHECK(GuardInPlace(f, GuardParams{}));
+	f.ux = 0;
+	KT1_CHECK(!GuardInPlace(f, GuardParams{}));
+	f.hasRing = false;
+	f.ux = 250;
+	f.holdWithin = 300;                       // an engineer stays put inside twice its build distance
+	KT1_CHECK(GuardInPlace(f, GuardParams{}));
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-ASIDE", "a guard's attack behind a step aside from a building site stands: no second attack ahead of the step") {
@@ -1109,8 +1129,8 @@ KT1_RATE_CASE("ORD-ACT-GUARD-ROUND-ITSELF", "OR2a: a guard takes an enemy near i
 	rig.state.defs[DEF_TANK].guardScan = 152;   // 19 map units
 	rig.state.defs[DEF_TANK].reach = 144;       // 18
 	rig.Put(1, DEF_TANK, 0, 1000, 1000);
-	rig.Put(2, DEF_TANK, 0, 1080, 1000);
-	rig.Put(4, DEF_TANK, 1, 1176, 1000);        // 22 from the guard, 12 from the charge
+	rig.Put(2, DEF_TANK, 0, 1070, 1000);        // 9 off: the guard is in place
+	rig.Put(4, DEF_TANK, 1, 1176, 1000);        // 22 from the guard, 13 from the charge
 	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
 	Actor a = rig.At(0);
 	const auto attacks = [&] { return std::count(rig.world.log.begin(), rig.world.log.end(), std::string("insert 1 attack 4")); };
@@ -1121,7 +1141,7 @@ KT1_RATE_CASE("ORD-ACT-GUARD-ROUND-ITSELF", "OR2a: a guard takes an enemy near i
 	rig.state.own[rig.state.SlotOf(1)] = {};
 	CheckGuard(a, 1, 2, 7);
 	KT1_CHECK_EQ(attacks(), 0);
-	rig.world.units[4].x = 880;                 // 15 from the guard, 25 from the charge
+	rig.world.units[4].x = 880;                 // 15 from the guard, 24 from the charge
 	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
 	rig.state.own[rig.state.SlotOf(1)] = {};
 	CheckGuard(a, 1, 2, 7);

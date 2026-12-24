@@ -117,6 +117,27 @@ UnitId EnemyNearGuard(Actor& a, UnitId self, const UnitView& me, const DefFacts&
 	return best.id;
 }
 
+// where the guard stands beside its charge
+FollowFacts PlaceFacts(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def, const UnitView& g, const UnitView& me) {
+	FollowFacts f;
+	f.gx = g.x;
+	f.gy = g.y;
+	f.gz = g.z;
+	f.ux = me.x;
+	f.uz = me.z;
+	if (const auto* guardedDef = a.state.Def(g.defId)) f.guardedSide = 2 * std::max(guardedDef->halfX, guardedDef->halfZ);
+	f.guardScan = def.guardScan;
+	if (def.Has(DefFlag::Engineer)) f.holdWithin = 2 * def.buildReach;   // PARITY:faf-re CUnitGuardTask
+	RingView ring;
+	if (a.port.Ring(unit, ring) && ring.guarded == guarded) {
+		f.hasRing = true;
+		f.ringDx = ring.dx;
+		f.ringDz = ring.dz;
+		f.ringSettled = ring.settled;
+	}
+	return f;
+}
+
 // R5: follow the guarded unit, or keep to the group guard's ring place
 void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -125,18 +146,10 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	UnitView g, me;
 	if (!a.port.Unit(guarded, g) || !a.port.Unit(unit, me))
 		return;
-	FollowFacts f;
-	f.gx = g.x;
-	f.gy = g.y;
-	f.gz = g.z;
+	FollowFacts f = PlaceFacts(a, unit, guarded, def, g, me);
 	f.vx = g.vx;
 	f.vz = g.vz;
-	f.ux = me.x;
-	f.uz = me.z;
 	f.repairs = def.Has(DefFlag::Repairs);
-	if (const auto* guardedDef = a.state.Def(g.defId)) f.guardedSide = 2 * std::max(guardedDef->halfX, guardedDef->halfZ);
-	f.guardScan = def.guardScan;
-	if (def.Has(DefFlag::Engineer)) f.holdWithin = 2 * def.buildReach;   // PARITY:faf-re CUnitGuardTask
 	if (def.coverRadius > 0) {
 		const auto* target = a.state.Def(g.defId);
 		const float escort = std::max({me.radius, def.halfX, def.halfZ});
@@ -158,13 +171,7 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	if (ferryMarker) {
 		f.spread = unit & 7;
 		f.still = me.vx * me.vx + me.vz * me.vz < a.params.guard.stillSpeed * a.params.guard.stillSpeed;
-	}
-	RingView ring;
-	if (!ferryMarker && a.port.Ring(unit, ring) && ring.guarded == guarded) {
-		f.hasRing = true;
-		f.ringDx = ring.dx;
-		f.ringDz = ring.dz;
-		f.ringSettled = ring.settled;
+		f.hasRing = f.ringSettled = false;
 	}
 	const FollowPlan plan = ferryMarker ? PlanFerryGuard(f, a.params.guard) : PlanFollow(f, a.params.guard);
 	if (f.hasRing)
@@ -829,8 +836,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
 	// OR7, PARITY:faf-re CUnitGuardTask.cpp:1651: the patrol's list, so on hold fire no enemy is found
-	// PARITY:faf-re CAcquireTargetTask.cpp:231-256: past its leash every target is exempt, so it takes no new one on the way back
-	if (!me.holdsFire && GuardReacts(*def, a.state.Def(g.defId)) && !BeyondLeash(Gap(g, me), def->guardReturn)) {   // R2
+	if (!me.holdsFire && GuardReacts(*def, leadDef) && GuardInPlace(PlaceFacts(a, unit, guarded, *def, g, me), a.params.guard)) {   // R2
 		const UnitId e = EnemyNearGuard(a, unit, me, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)

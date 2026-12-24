@@ -928,7 +928,8 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
 		(guardee->lastAttackFrame + retaliationTimeout > gs->frameNum) &&
 		IsValidTarget(guardee->lastAttacker, nullptr) &&
-		(owner->unitDef->canfly || !KT1PastLeash(guardee->pos, guardee->lastAttacker));   // KT1 hook: IN2, past its leash it takes none
+		(owner->unitDef->canfly || !(KT1PastLeash(owner->pos, guardee->lastAttacker)   // KT1 hook: IN2, one that never chases takes none out of reach
+			|| KT1::Orders::GuardWalksBack(KT1::Doors::Now(), owner->id, guardee->id)));
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts(), guardee->lastAttacker->id));

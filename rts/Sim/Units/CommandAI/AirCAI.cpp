@@ -562,7 +562,8 @@ void CAirCAI::ExecuteGuard(Command& c)
 		owner->unitDef->canAttack &&
 		owner->fireState > FIRESTATE_HOLDFIRE &&   // KT1 hook: OR7, on hold fire a guard takes no enemy
 		KT1::Core::Orders::RecentAttack(guardee->lastAttackFrame, gs->frameNum, 40) &&   // KT1 hook: was reversed
-		IsValidTarget(guardee->lastAttacker, nullptr);
+		IsValidTarget(guardee->lastAttacker, nullptr) &&
+		!KT1::Orders::GuardWalksBack(KT1::Doors::Now(), owner->id, guardee->id);   // KT1 hook: IN2, back beside its charge first
 
 	if (pushAttackCommand) {
 		commandQue.push_front(Command(CMD_ATTACK, c.GetOpts() | INTERNAL_ORDER, guardee->lastAttacker->id));
