@@ -70,6 +70,10 @@ inline bool KeepsOff(float dx, float dz, float sx, float sz) {
 // every one, so each was refused and it never left. PARITY: in the original a mobile unit never refuses another's step, they only push
 // (ai/CAiSteeringImpl.cpp:906-910, sim/Sim.cpp DoCollisionsFor). at(i): the mover's place seen from the i-th unit, elmos. Closed in: no
 // direction gains on all of them, that is, the places do not fit in one open half-plane.
+// L22070: a tank the commander leans on is pushed at but held by its neighbours. It counts as moving and never gets anywhere, so only one
+// that drives for an order of its own is not standing here.
+inline bool StandsInTheWay(bool moving, bool driving) { return !moving || !driving; }
+
 template <typename At>
 inline bool ClosedIn(int count, const At& at) {
 	if (count < 2)

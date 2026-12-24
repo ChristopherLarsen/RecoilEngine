@@ -3625,7 +3625,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
 				const auto shares = [&](const CUnit* u) {
-					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr || u->IsMoving())
+					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr
+							|| !KT1::Core::Move::StandsInTheWay(u->IsMoving(), u->moveType->progressState == AMoveType::Active))
 						return false;
 					const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f;
 					return math::fabs(owner->pos.x - u->pos.x) < reach && math::fabs(owner->pos.z - u->pos.z) < reach;
