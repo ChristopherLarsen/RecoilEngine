@@ -171,6 +171,11 @@ float RippleAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark
 	return (a < 0.0f || a >= 1.0f) ? -1.0f : a;
 }
 
+float HitAge(const ShieldConfig& c, const Shield& shield, const ShieldHitMark& hit, float now) {
+	const float a = (now - hit.time) / std::max(StyleOf(c, shield.faction).hit_gone_s, TINY);
+	return (a < 0.0f || a >= 1.0f || RippleAge(c, shield, hit, now) < 0.0f) ? -1.0f : a;
+}
+
 float Assemble(const ShieldConfig& c, const Shield& shield, float now) {
 	return shield.up ? std::clamp((now - shield.upSince) / c.assemble_s, 0.0f, 1.0f) : 1.0f;
 }
@@ -184,7 +189,7 @@ float Down(const ShieldConfig& c, const Shield& shield, float now) {
 bool Animating(const ShieldConfig& c, const Shield& shield, float now) {
 	if ((shield.up && Assemble(c, shield, now) < 1.0f) || Down(c, shield, now) >= 0.0f) return true;
 	if (ShownGlow(c, shield, now) > 0.0f) return true;
-	return std::any_of(shield.hits.begin(), shield.hits.end(), [&](const ShieldHitMark& h) { return RippleAge(c, shield, h, now) >= 0.0f; });
+	return std::any_of(shield.hits.begin(), shield.hits.end(), [&](const ShieldHitMark& h) { return HitAge(c, shield, h, now) >= 0.0f; });
 }
 
 bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool detail) {
@@ -247,7 +252,7 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 void PackHits(const ShieldConfig& c, const Shield& sh, float now, std::vector<HitTexel>& list, ShieldInstance& o) {
 	const size_t first = list.size();
 	for (const ShieldHitMark& h : sh.hits) {
-		const float a = RippleAge(c, sh, h, now);
+		const float a = HitAge(c, sh, h, now);
 		if (a < 0.0f) continue;
 		for (int32_t i = 0; i < h.ripples && list.size() < HIT_TEXELS; ++i) list.push_back({PackDirection(h.dir), h.large ? a + LARGE_PULSE : a});
 	}

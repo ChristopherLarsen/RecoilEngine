@@ -45,7 +45,7 @@ KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off
 	KT1_CHECK_EQ(s.units.Size(), 0);
 }
 
-KT1_CASE("FXF-HIT", "a patch lives 2 s; a dome's stays above the ground; a hit makes the fall a collapse") {
+KT1_CASE("FXF-HIT", "a hit counts for 2 s; a dome's stays above the ground; a hit makes the fall a collapse") {
 	ShieldConfig c;
 	ShieldState s;
 	InitShields(s, c, 16);
@@ -96,7 +96,7 @@ KT1_CASE("FXF-HIT-CZAR", "PARITY lua/shield.lua CzarShield CreateImpactEffect: p
 	KT1_CHECK(Near(sh.hits[2].dir.x, 0.7943f) && Near(sh.hits[2].dir.y, 0.1191f));
 	std::vector<HitTexel> list;
 	ShieldInstance o{};
-	PackHits(c, sh, 2.0f, list, o);                      // half way: the two large pulses are marked for the shader
+	PackHits(c, sh, 1.35f, list, o);                     // half of its light's time: the two large pulses are marked for the shader
 	KT1_CHECK(list.size() == 3u && Near(list[0].age, 2.5f) && Near(list[1].age, 2.5f) && Near(list[2].age, 0.5f));
 	Shield worn = sh;
 	worn.kind = Fx::ShieldKind::Personal;
@@ -106,6 +106,29 @@ KT1_CASE("FXF-HIT-CZAR", "PARITY lua/shield.lua CzarShield CreateImpactEffect: p
 	OnShieldState(s, c, e, 0.0f);
 	AddPatch(s, c, 6, {30, 40, 0}, {0, 0, 0}, 1.0f);
 	KT1_CHECK(Near(s.shields[s.units.SlotOf(6)].hits[0].dir.x, 0.6f));
+}
+
+KT1_CASE("FXF-HIT-SHOWN", "PARITY effects/mesh.fx ShieldImpact: a hit's light is gone after 0.7 s, 1.27 s on an Arachnid shield, and the hit counts on for its 2 s") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	for (const Fx::Faction f : {Fx::Faction::Human, Fx::Faction::Arachnid, Fx::Faction::Grey, Fx::Faction::Hadean}) {
+		Fx::ShieldState e = State(1, 1.0f);
+		e.unit = 10 + static_cast<int>(f);
+		e.faction = f;
+		OnShieldState(s, c, e, 0.0f);
+		AddPatch(s, c, e.unit, {100, 50, 0}, {0, 0, 0}, 20.0f);   // the dome's own show is long over
+		const Shield& sh = s.shields[s.units.SlotOf(e.unit)];
+		const float gone = f == Fx::Faction::Arachnid ? 1.27f : 0.7f;
+		KT1_CHECK(Near(HitAge(c, sh, sh.hits[0], 20.0f + gone * 0.5f), 0.5f) && Animating(c, sh, 20.0f + gone * 0.9f));
+		KT1_CHECK(HitAge(c, sh, sh.hits[0], 20.01f + gone) < 0.0f && !Animating(c, sh, 20.01f + gone));
+		KT1_CHECK(RippleAge(c, sh, sh.hits[0], 21.9f) > 0.9f && RippleAge(c, sh, sh.hits[0], 22.1f) < 0.0f);
+		std::vector<HitTexel> list;
+		ShieldInstance o{};
+		PackHits(c, sh, 20.01f + gone, list, o);
+		KT1_CHECK(list.empty() && o.hits[1] == 0.0f);
+	}
+	KT1_CHECK(Near(c.human.hit_full_s, 0.2f) && Near(c.arachnid.hit_full_s, 0.6f));
 }
 
 KT1_CASE("FXF-HIT-THIN", "PARITY lua/shield.lua ApplyDamage: above ten live patches a hit makes none when 0.2 size <= roll < live") {
@@ -167,12 +190,12 @@ KT1_CASE("FXF-HIT-LIST", "the drawn shields' live patches stand one after the ot
 	AddPatch(s, c, 5, {100, 50, 0}, {0, 0, 0}, 1.0f);
 	AddPatch(s, c, 5, {0, 100, 0}, {0, 0, 0}, 2.5f, 2);
 	AddPatch(s, c, 5, {0, 100, 0}, {0, 0, 0}, 2.5f, 0);      // the budget let none through
-	AddPatch(s, c, 6, {0, 50, 100}, {0, 0, 0}, 2.0f);
+	AddPatch(s, c, 6, {0, 50, 100}, {0, 0, 0}, 2.325f);
 	KT1_CHECK_EQ(a.hits.size(), 2u);
 	std::vector<HitTexel> list;
 	ShieldInstance oa{}, ob{};
-	PackHits(c, a, 3.5f, list, oa);              // the first has ended
-	PackHits(c, b, 3.5f, list, ob);
+	PackHits(c, a, 2.85f, list, oa);             // the first shows no more
+	PackHits(c, b, 2.85f, list, ob);
 	KT1_CHECK(list.size() == 3u && oa.hits[0] == 0.0f && oa.hits[1] == 2.0f && ob.hits[0] == 2.0f && ob.hits[1] == 1.0f);
 	KT1_CHECK(Near(list[0].age, 0.5f) && Near(list[1].age, 0.5f) && Near(list[2].age, 0.75f));
 	KT1_CHECK(list[0].direction == PackDirection({0, 1, 0}));

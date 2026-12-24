@@ -60,6 +60,8 @@ ShieldRenderer::~ShieldRenderer() = default;
 bool ShieldRenderer::Init(const ShieldConfig& c) {
 	Kill();
 	patch = c.hit_patch;
+	for (const ShieldStyle* st : {&c.human, &c.arachnid, &c.grey, &c.hadean})
+		if (st->look >= 0 && st->look < static_cast<int>(std::size(hitFull)) && st->hit_gone_s > 0.0f) hitFull[st->look] = std::clamp(st->hit_full_s / st->hit_gone_s, 0.0f, 0.99f);   // DESIGN: never no fade
 	gl = KT1::FxDraw::MakeFxGl("FxFields.shields", SHIELD_VS, SHIELD_FS, c.max, sizeof(ShieldInstance), Sphere(c.rings, c.sectors), COMPONENTS);
 	if (gl == nullptr) return false;
 	const HitTexel none;
@@ -90,6 +92,7 @@ void ShieldRenderer::Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list,
 	gl->shader->Enable();
 	Common(*gl->shader, facts.Camera(), now);
 	gl->shader->SetUniform("hitPatch", patch);
+	gl->shader->SetUniform("hitFull", hitFull[0], hitFull[1], hitFull[2], hitFull[3]);
 	gl->shader->SetUniform("hitList", 0);
 	KT1::FxDraw::DrawFx(*gl, n);
 	gl->shader->Disable();
