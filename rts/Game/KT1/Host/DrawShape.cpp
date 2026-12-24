@@ -4,11 +4,16 @@
 #include "Game/KT1/Host/DrawShape.h"
 
 #include "Rendering/Common/ModelDrawer.h"
+#include "Rendering/Env/ISky.h"
+#include "Rendering/Env/SunLighting.h"
+#include "Rendering/GL/myGL.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+
+#include <cstdlib>
 
 namespace KT1::DrawShape {
 
@@ -26,6 +31,48 @@ bool UnitDef(int defId, int team, bool rawState, bool opaque) {
 
 bool FeatureDef(int defId, int team, bool rawState, bool opaque) {
 	return featureDefHandler != nullptr && Draw(featureDefHandler->GetFeatureDefByID(defId), team, rawState, opaque);
+}
+
+void SunLit(const std::array<float, 3>& colour, float alpha) {
+	glColor4f(colour[0], colour[1], colour[2], alpha);             // without a sun: flat
+	const auto* sky = ISky::GetSky().get();
+	if (sky == nullptr || sky->GetLight() == nullptr) return;
+	const float4& dir = sky->GetLight()->GetLightDir();
+	const float4& ambient = sunLighting->modelAmbientColor;
+	const float4& diffuse = sunLighting->modelDiffuseColor;
+	const float at[4] = {dir.x, dir.y, dir.z, 0.0f};              // 0: a direction, not a place
+	const float amb[4] = {ambient.x, ambient.y, ambient.z, 1.0f}, dif[4] = {diffuse.x, diffuse.y, diffuse.z, 1.0f};
+	const float none[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+	const float paint[4] = {colour[0], colour[1], colour[2], alpha};
+	for (int i = 1; i < 8; ++i) glDisable(GL_LIGHT0 + i);          // 8: GL's own lights
+	glDisable(GL_COLOR_MATERIAL);
+	glEnable(GL_LIGHTING);
+	glEnable(GL_LIGHT0);
+	glEnable(GL_NORMALIZE);
+	glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);
+	glLightModelfv(GL_LIGHT_MODEL_AMBIENT, none);
+	glLightfv(GL_LIGHT0, GL_POSITION, at);
+	glLightfv(GL_LIGHT0, GL_AMBIENT, amb);
+	glLightfv(GL_LIGHT0, GL_DIFFUSE, dif);
+	glLightfv(GL_LIGHT0, GL_SPECULAR, none);
+	glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, paint);
+	glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, none);
+	glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, none);
+}
+
+Rise RiseOf(int defId) {
+	const auto* def = unitDefHandler != nullptr ? unitDefHandler->GetUnitDefByID(defId) : nullptr;
+	if (def == nullptr) return {};
+	const auto number = [def](const char* key) {
+		const auto found = def->customParams.find(key);
+		return found == def->customParams.end() ? 0.0f : std::strtof(found->second.c_str(), nullptr);
+	};
+	constexpr float ELMOS = 8.0f;                                  // DESIGN: a map unit
+	Rise out;
+	out.sizeY = number("pm_size_y") * ELMOS;
+	if (out.sizeY <= 0.0f) out.sizeY = def->collisionVolume.GetScales().y;   // the commanders have no pm_size_y
+	out.elevation = def->canfly ? def->wantedHeight : number("supcom_submarine") > 0.0f ? -number("supcom_dive_depth") : 0.0f;
+	return out;
 }
 
 } // namespace KT1::DrawShape
