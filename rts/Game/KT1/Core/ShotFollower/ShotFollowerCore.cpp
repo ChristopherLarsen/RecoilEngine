@@ -292,6 +292,34 @@ int32_t EveryFromRate(float perSecond)
 	return Rate::Every(static_cast<float>(1) / perSecond);
 }
 
+float FirstReachSteps() { return 1.0f / Rate::Speed30(1.0f); }
+
+namespace {
+constexpr float WHOLE_STEP = 0.05f;             // DESIGN: a period this near a whole number of steps is that many
+constexpr int64_t STEP_PARTS = 1000000;         // DESIGN: a step in whole parts, so that no float drifts over a long game
+
+int64_t FloorDiv(int64_t a, int64_t b) { return a >= 0 ? a / b : -((b - 1 - a) / b); }
+} // namespace
+
+StreamPuffs StreamPuffsFor(int32_t step, int32_t id, float everySeconds, Band band, bool layerCutoff)
+{
+	StreamPuffs out;
+	const int32_t thin = StreamEverySteps(1, band, layerCutoff);
+	const float period = everySeconds * Rate::StepsPerSecond() * thin;
+	const float whole = std::round(period);
+	if (everySeconds <= 0 || (whole >= 1 && std::fabs(period - whole) <= WHOLE_STEP)) {
+		out.count = DueAt(step, id, StreamEverySteps(Rate::Every(everySeconds), band, layerCutoff)) ? 1 : 0;
+		return out;
+	}
+	const int64_t every = std::max<int64_t>(STEP_PARTS / Rate::StepsPerSecond(), std::llround(period * STEP_PARTS));
+	const int64_t now = (static_cast<int64_t>(step) + id) * STEP_PARTS;
+	const int64_t last = FloorDiv(now, every);
+	out.count = static_cast<int32_t>(last - FloorDiv(now - STEP_PARTS, every));
+	out.first = static_cast<float>(now - last * every) / STEP_PARTS;
+	out.spacing = static_cast<float>(every) / STEP_PARTS;
+	return out;
+}
+
 // ---------------------------------------------------------------- puff budget
 
 void PuffBudget::Init(const ShotFollowerConfig& c, int32_t perSecond)
@@ -333,7 +361,7 @@ PathPuffs PathPuffsFor(const ShotFollowerConfig& c, PathState& s, int32_t step, 
 {
 	PathPuffs out;
 	const int32_t maxGap = std::max(Rate::Every(c.pathPuffMaxGapS), readEverySteps);   // a long absence counts as maxGapS
-	const int32_t gap = s.lastStep < 0 ? 1 : std::clamp<int32_t>(step - s.lastStep, 1, maxGap);
+	const float gap = s.lastStep < 0 ? FirstReachSteps() : static_cast<float>(std::clamp<int32_t>(step - s.lastStep, 1, maxGap));
 	s.lastStep = step;
 	const float speed = speedElmosPerStep * Rate::StepsPerSecond();                  // elmos per second
 	const float k = (packSpeedElmosPerS > 0 && speed > packSpeedElmosPerS) ? speed / packSpeedElmosPerS : 1;
@@ -342,7 +370,7 @@ PathPuffs PathPuffsFor(const ShotFollowerConfig& c, PathState& s, int32_t step, 
 	s.carry = acc - whole;
 	out.slots = static_cast<int32_t>(whole);
 	out.count = std::min<int32_t>(out.slots, c.pathPuffMax);
-	out.stepsBack = static_cast<float>(gap);
+	out.stepsBack = gap;
 	out.lifeK = 1 / k;
 	return out;
 }

@@ -129,13 +129,14 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	rig.Shot(1);
 	rig.Step();
 	const float lifeFactor = r.puffs.pack_speed / 300.0f;
-	const int oneStep = static_cast<int>(r.puffs.rate * Rate::StepSeconds() / lifeFactor);
+	const float reach = Plan::FirstReachSteps();     // a new shot's first step lays no more than a thirtieth of a second's puffs
+	const int oneStep = static_cast<int>(reach * r.puffs.rate * Rate::StepSeconds() / lifeFactor);
 	const auto* stream = rig.Layers("TRL-1");
 	KT1_CHECK(rig.state.stats.pfxTrail == 2u * oneStep);
 	KT1_CHECK(stream->slots[0].velLife[3] < r.puffs.life && stream->slots[0].velLife[3] > 0.0f);
-	KT1_CHECK(Near(stream->slots[0].posBirth[0] - stream->slots[1].posBirth[0], rig.samples[0].vel.x / oneStep));
+	KT1_CHECK(Near(stream->slots[0].posBirth[0] - stream->slots[1].posBirth[0], reach * rig.samples[0].vel.x / oneStep, 0.02f));
 	rig.Step();
-	const int twoSteps = static_cast<int>(2.0f * r.puffs.rate * Rate::StepSeconds() / lifeFactor);
+	const int twoSteps = static_cast<int>((1.0f + reach) * r.puffs.rate * Rate::StepSeconds() / lifeFactor);
 	KT1_CHECK(rig.state.stats.pfxMuzzle == 2 && rig.state.stats.pfxTrail == 2u * twoSteps);
 	rig.End(1);
 	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 0 && rig.state.stats.pfxFrag == 0);

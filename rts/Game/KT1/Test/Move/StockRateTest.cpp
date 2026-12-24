@@ -43,6 +43,25 @@ float SecondsToClear(int32_t queued, int32_t inPart, int32_t least, int32_t most
 }
 } // namespace
 
+KT1_CASE("MOVE-STOCK-ACCEL-FLOOR", "ships and the largest units keep the acceleration of their data; only a unit without one gets the floor") {
+	// the data's own, elmos a 30th squared: a battleship of the design data and one of the original's (2.75 a second squared, 8 elmos each)
+	for (const float own : {0.0053333f, 0.008f, 2.75f * 8 / (AT * AT)})
+		KT1_CHECK(std::max(SR::ACCEL_LEAST, own) == own && own > 50 * SR::ACCEL_LEAST);
+	KT1_CHECK(std::max(SR::ACCEL_LEAST, 0.0f) > 0);
+}
+
+KT1_RATE_CASE("MOVE-STOCK-ACCEL", "a battleship and the slowest unit speed up alike at both rates, and so does a unit held to the floor") {
+	const int32_t sps = testCase.StepsPerSecond();
+	const float least = PerStep::SpeedSq(SR::ACCEL_LEAST, sps);
+	// a second squared: the original's battleship, the design data's, its slowest unit, and a definition without one
+	for (const float own : {2.75f * 8, 7.2f, 4.8f, 0.0f}) {
+		const float rate = std::max(least, own / (sps * sps));   // the definition for the rate
+		float speed = 0;
+		for (int32_t n = 0; n < sps; ++n) speed += rate;
+		KT1_CHECK(Close(speed * sps, own > 0 ? own : 0.09f, 0.001f));   // elmos a second after a second
+	}
+}
+
 KT1_CASE("MOVE-STOCK-RATE-30", "at 30 steps a second each rule is the stock one, to the last bit") {
 	for (const float v : {0.0f, 0.0001f, 0.033f, 0.05f, 0.1f, 0.35f, 0.5f, 1.0f, 5.0f, 20.0f, 60.0f, -3.3f}) {
 		KT1_CHECK(SR::Look(v, AT) == v && SR::In30(v, AT) == v && SR::Follow(v, AT) == v);

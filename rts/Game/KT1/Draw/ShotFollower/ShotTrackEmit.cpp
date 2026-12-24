@@ -46,10 +46,16 @@ bool Due(const Ctx& c, Slot slot, float everySeconds) {
 	return everySeconds > 0.0f && Plan::DueAt(c.in.step, c.s.tracks.shots.IdOf(slot), Core::Rate::Every(everySeconds));
 }
 
-// a stream's period in steps in this band
-int32_t Period(const PuffStream& p, Plan::Band band) {
-	const int32_t base = p.every_s > 0.0f ? Core::Rate::Every(p.every_s) : Plan::EveryFromRate(p.rate);
-	return Plan::StreamEverySteps(base, band, p.layer_cutoff);
+// a stream of one puff every so often: where the shot is, and where it was at the puffs due between two steps
+void TimedPuffs(Ctx& c, Slot slot, const PuffStream& p, Plan::Band band, Random& random) {
+	const ShotTracks& t = c.s.tracks;
+	const Plan::StreamPuffs due = Plan::StreamPuffsFor(c.in.step, t.shots.IdOf(slot), p.every_s, band, p.layer_cutoff);
+	const bool made = c.in.step == t.since[slot];     // a new shot has flown no step yet
+	for (int32_t i = 0; i < due.count; ++i) {
+		const float back = due.Back(i);
+		if (made && back >= Plan::FirstReachSteps()) break;
+		Puff(c, p, back > 0.0f ? Sub(t.pos[slot], Mul(t.vel[slot], back)) : t.pos[slot], t.vel[slot], 1.0f, random, back);
+	}
 }
 
 // a trail laid along the path at its emission rate: this period's share, spread evenly over the stretch flown
@@ -157,7 +163,7 @@ void Arc(Ctx& c, Slot slot, const ArcPart& arc) {
 } // namespace
 
 // KT1 hot
-void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, Random& random) {
+void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, Random& random, float stepsAgo) {
 	const bool pooled = !p.pfx.empty();
 	ParticlePool* pool = pooled ? LayerPoolOf(c.s, p.pfx.front().code) : PuffPoolOf(c.s, p.pool);
 	if (pool == nullptr || pool->slots.empty()) return;
@@ -174,7 +180,8 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 	const float life = lifeK * (p.life_jitter > 0.0f
 		? p.life * (1.0f - p.life_jitter / 2.0f + p.life_jitter * random.Unit()) : Jittered(p.life, random));     // DESIGN: half
 	const float gain = pooled ? p.pfx.front().gain : 0.0f;
-	ParticleAdd add = Particle(pos, {vx, vy, vz}, c.in.simNow, life, p.s0, p.s1, p.rgba);
+	const float birth = c.in.simNow - stepsAgo * Core::Rate::StepSeconds();
+	ParticleAdd add = Particle(pos, {vx, vy, vz}, birth, life, p.s0, p.s1, p.rgba);
 	if (pooled) add.color = {gain, gain, gain, 1.0f};     // a textured pool: its ramp gives the colour
 	add.gravity = p.gravity;
 	add.drag = PUFF_DRAG;
@@ -202,17 +209,17 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 	const PuffStream& p = r.puffs;
 	if ((!p.pool.empty() || !p.pfx.empty()) && (!unseen || p.made_unseen)
 		&& Plan::StreamIn(p.layer_cutoff, p.cutoff, t.depth[slot], band, p.body, r.tiers)) {
-		const int32_t every = Period(p, band);
-		if (Plan::DueAt(c.in.step, id, every)) {
-			if (p.rate > 0.0f)
-				PathPuffs(c, slot, p, every, random);
-			else if (p.medium != "under" || t.pos[slot].y < c.in.config.track.under_depth)
-				Puff(c, p, t.pos[slot], t.vel[slot], 1.0f, random);
+		if (p.rate > 0.0f) {
+			const int32_t base = p.every_s > 0.0f ? Core::Rate::Every(p.every_s) : Plan::EveryFromRate(p.rate);
+			const int32_t every = Plan::StreamEverySteps(base, band, p.layer_cutoff);
+			if (Plan::DueAt(c.in.step, id, every)) PathPuffs(c, slot, p, every, random);
+		} else if (p.medium != "under" || t.pos[slot].y < c.in.config.track.under_depth) {
+			TimedPuffs(c, slot, p, band, random);
 		}
 	}
 	for (const PuffStream& q : r.extra_puffs) {     // further streams: their own cut-off, else near and mid
-		if ((!unseen || q.made_unseen) && Plan::ExtraStreamIn(q.layer_cutoff, q.cutoff, t.depth[slot], band) && Due(c, slot, q.every_s))
-			Puff(c, q, t.pos[slot], t.vel[slot], 1.0f, random);
+		if ((!unseen || q.made_unseen) && Plan::ExtraStreamIn(q.layer_cutoff, q.cutoff, t.depth[slot], band) && q.every_s > 0.0f)
+			TimedPuffs(c, slot, q, Plan::BAND_NEAR, random);     // no thinning in the mid band
 	}
 }
 

@@ -1133,6 +1133,46 @@ KT1_CASE("PRJ-LOFT-DRAW", "PARITY: HeightDistanceFactorRange: each lofted shot c
 	KT1_CHECK(Near(top(0.1f, 0), usual * 0.9f, 1e-2f) && Near(top(0.1f, 1), usual * 1.1f, 1e-2f) && Near(top(0.1f, 0.5f), usual, 1e-2f));
 }
 
+KT1_RATE_CASE("PRJ-LOFT-TOP", "a lofted shot makes for its target within a tenth of a second of its arc's top, at any sim rate") {
+	const int sps = testCase.StepsPerSecond();
+	ProjectileState s = Make();
+	s.values.stepsPerSecond = sps;
+	Spec& m = s.specs[MISSILE];
+	m.zig = 0; m.loft = true; m.speed = 120.0f / sps; m.turn = 3.0f / sps;
+	Field w;
+	w.units[2] = {{880, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {m.speed, 0, 0}, {2, {}}};
+	s.Created(10, 1, MISSILE, 0, w);
+	const std::optional<V3> top = s.flights.at(10).apex;
+	KT1_CHECK(top.has_value());
+	V3& p = w.shots[10].pos;
+	float left = 1e9f;     // the way to go to the top, level, as the shot turns to its target
+	for (int32_t step = 1; step <= 10 * sps && left > 1e8f; ++step) {
+		s.GameFrame(step, w);
+		if (!s.flights.at(10).apex) left = top->x - p.x;
+		const V3 v = w.shots[10].vel;
+		p = {p.x + v.x, p.y + v.y, p.z + v.z};
+	}
+	KT1_CHECK(left <= 12.01f && left > -12.01f);     // 120 elmos a second
+}
+
+KT1_RATE_CASE("PRJ-SHELL-BACK", "a high shell is not back at its launch height in its first two thirtieths of a second") {
+	const int sps = testCase.StepsPerSecond();
+	ProjectileState s = Make();
+	s.values.stepsPerSecond = sps;
+	Field w;
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+	s.Created(10, 1, SHELL, 0, w);
+	w.shots[10].pos.y = 40;
+	int32_t back = 0;
+	for (int32_t step = 1; step <= 5 && back == 0; ++step) {
+		s.GameFrame(step, w);
+		back = s.flights.at(10).backFrame.value_or(0);
+	}
+	KT1_CHECK_EQ(back, sps == 30 ? 3 : 2);
+}
+
 KT1_CASE("PRJ-OWN-ACCEL-SAVE", "a shot's own acceleration survives a save and it flies on as the unbroken one") {
 	ProjectileState s = Make();
 	Field w;

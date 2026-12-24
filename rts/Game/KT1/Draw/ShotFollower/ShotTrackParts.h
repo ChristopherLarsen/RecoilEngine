@@ -74,8 +74,9 @@ KT1::FxDraw::ParticlePool* LayerPoolOf(FollowerState& s, std::string_view code);
 NamedRibbons* RibbonsOf(FollowerState& s, std::string_view look);
 
 // ShotTrackEmit.cpp
-// one puff of a stream at `pos`; `vel` is the shot's, elmos per step; lifeK scales its life
-void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, KT1::FxDraw::Random& random);
+// one puff of a stream at `pos`, made `stepsAgo` steps before this one; `vel` is the shot's, elmos per step; lifeK scales its life
+void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, KT1::FxDraw::Random& random,
+	float stepsAgo = 0.0f);
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r);
 void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r);
 // a pooled look's muzzle or impact layers, along `dir`
@@ -93,7 +94,7 @@ template<class F> void ForEachColumn(ShotTracks& t, F f) {
 	f(t.weaponDef); f(t.owner); f(t.recipe); f(t.flags); f(t.pos); f(t.vel);
 	f(t.drawFrom); f(t.drawTo); f(t.prim); f(t.orient); f(t.history); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
 	f(t.checkAt); f(t.depth); f(t.d2); f(t.band); f(t.life); f(t.ribbonStep); f(t.path); f(t.wake); f(t.wakeTime); f(t.wakeU);
-	f(t.width);
+	f(t.width); f(t.since);
 }
 
 // ShotTrack.cpp

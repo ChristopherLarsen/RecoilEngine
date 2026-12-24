@@ -168,6 +168,17 @@ int32_t StreamEverySteps(int32_t baseEverySteps, Band band, bool layerCutoff);
 bool DueAt(int32_t step, int32_t id, int32_t everySteps);
 // a stream's base period from its emission rate (per second): one puff every 1 / rate s, at least every step
 int32_t EveryFromRate(float perSecond);
+// the way (steps of travel) a new shot's puffs may reach behind where it was made: a step at 30 a second, the same way at a
+// slower rate, so that no smoke lies behind the muzzle
+float FirstReachSteps();
+// The puffs of a stream of one puff every `everySeconds` in this step. A period of whole steps lays one at the shot when it is
+// due. Any other period keeps its number a second: as many as fall within the step, each where the shot was at its time.
+struct StreamPuffs {
+	int32_t count = 0;
+	float first = 0, spacing = 0;      // puff i (0..count-1), the newest first, lies first + i x spacing steps of travel back
+	float Back(int32_t i) const { return first + spacing * static_cast<float>(i); }
+};
+StreamPuffs StreamPuffsFor(int32_t step, int32_t id, float everySeconds, Band band, bool layerCutoff);
 
 // ---------------------------------------------------------------- puff budget (a rolling window, rate-agnostic)
 

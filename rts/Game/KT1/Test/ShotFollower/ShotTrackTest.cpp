@@ -242,6 +242,31 @@ KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, p
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 }
 
+KT1_RATE_CASE("SHOTT-PUFF-PLACES", "a stream of 30 puffs a second lays them evenly along the flight at any sim rate, none behind the muzzle") {
+	Rig rig(testCase.StepsPerSecond());
+	PuffStream& own = rig.config.recipes[0].puffs;
+	own.every_s = 0.0333333f;
+	own.life = 5.0f;
+	PuffStream extra = own;
+	extra.pool = "glow";
+	rig.config.recipes[0].extra_puffs = {extra};
+	rig.Shot(0);
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	const float start = -rig.samples[0].vel.x;     // one velocity behind the first sample
+	for (const int index : {0, 1}) {     // DESIGN: smoke, glow
+		const auto& pool = rig.state.puffs[index];
+		KT1_CHECK(pool.used >= 28 && pool.used <= 30);
+		std::vector<std::pair<float, float>> laid;     // place, birth
+		for (int i = 0; i < pool.used; ++i) laid.push_back({pool.slots[i].posBirth[0], pool.slots[i].posBirth[3]});
+		std::sort(laid.begin(), laid.end());
+		KT1_CHECK(laid.front().first >= start - 0.01f);
+		for (size_t i = 1; i < laid.size(); ++i) {
+			KT1_CHECK(Near(laid[i].first - laid[i - 1].first, 10.0f, 0.05f));     // 300 elmos a second
+			KT1_CHECK(Near(laid[i].second - laid[i - 1].second, 1.0f / 30, 0.001f));
+		}
+	}
+}
+
 KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history, transfers the taper, and leaves step emission alone") {
 	Rig rig(testCase.StepsPerSecond());
 	for (RibbonPart* part : {&rig.config.recipes[0].dash, &rig.config.recipes[0].thread}) {
