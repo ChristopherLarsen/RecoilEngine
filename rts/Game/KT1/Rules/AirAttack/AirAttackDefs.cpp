@@ -43,7 +43,7 @@ void AirAttack::BuildDefs() {
 	v.heightShare = 0.25f;                 // the height, up to this share either way (CirclingElevationChangeRatio)
 	v.minExtra = 1e-3f;                    // DESIGN (mov_air_pass MIN_EXTRA)
 	v.period = Core::Rate::Every(1.0f / 15.0f);   // DESIGN (PERIOD): seconds between goals
-	v.window = 30;                         // DESIGN (RESUME_WINDOW)   KT1 lint: allow frame-literal the gadget's count of steps
+	v.window = Core::Rate::Steps(AA::RESUME_WINDOW_S);
 	v.idleEvery = Core::Rate::Every(0.1f); // DESIGN: the idle look
 	// MOV-PAR M-5, M-6: with the move type's combat states on, winged attackers break off by them, not by this rule's passes
 	const bool combatStates = SupComSimSwitch::Get("SupComAirCombat", true);
