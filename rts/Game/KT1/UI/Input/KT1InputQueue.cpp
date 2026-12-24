@@ -588,9 +588,10 @@ private:
 		auto spots = I::RingSpots(shape, {base->halfX, base->halfZ}, {best->halfX, best->halfZ});
 		if (team.nearest) I::NearestFirst(spots, team.nearest->first, team.nearest->second);
 		std::vector<HudSites::Site> sites;
+		HudSites::Selected known;
 		for (const auto& [dx, dz]: spots) {
 			auto& site = sites.emplace_back(HudSites::Snap(best->def, base->at.x + dx, base->at.z + dz, 0));
-			site.verdict = HudSites::Check(L, site);
+			site.verdict = HudSites::Check(L, site, known);
 		}
 		if (!HudSites::P::IssueSites(sites, team.build, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
 			Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);

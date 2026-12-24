@@ -1030,6 +1030,44 @@ KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floo
 	KT1_CHECK(v.mapX == 2048 && v.cell == 16);
 }
 
+// PARITY: faf-re resource/CSimResources.cpp 220 to 244, 304 to 331; sim/STIMap.cpp 3693 to 3720
+KT1_CASE("EC2-DEPOSIT-OVERLAP", "an extractor's footprint and the deposit lie one inside the other, a partial overlap is not enough; any overlap of another structure's skirt with the grown deposit refuses it, touching it does not") {
+	constexpr float CELL = 16, SQ = 8;
+	const Deposit mass[] = {{204, 204, 1, 1}}, hydro[] = {{204, 204, 2, 2}};
+	const auto footprint = [](float off, int n) { return Around(204 + off, 204, FootprintHalf(n, n, 0)); };
+	KT1_CHECK(Find(mass, footprint(0, 1), CELL) == 0 && Find(hydro, footprint(0, 3), CELL) == 0);
+	KT1_CHECK(Find(mass, footprint(0, 3), CELL) == 0);                   // the deposit inside the footprint
+	KT1_CHECK(Find(mass, footprint(SQ, 1), CELL) < 0 && Find(mass, footprint(SQ, 2), CELL) < 0);
+	for (const float off: {-3 * SQ, -2 * SQ, -SQ, SQ, 2 * SQ, 3 * SQ}) KT1_CHECK(Find(hydro, footprint(off, 3), CELL) < 0);
+	// a skirt of 2 and one of 8 squares: the last site that overlaps by half a square, then the one that touches
+	const auto over = [&](std::span<const Deposit> all, int squares, float halfSkirt, float off) {
+		return SkirtOver(all, Around(204 + off, 204, {halfSkirt, halfSkirt}), CELL, squares) && SkirtOver(all, Around(204, 204 - off, {halfSkirt, halfSkirt}), CELL, squares);
+	};
+	for (const float half: {SQ, 4 * SQ}) {
+		KT1_CHECK(over(mass, MASS_SQUARES, half, 0) && over(mass, MASS_SQUARES, half, half + SQ / 2) && !over(mass, MASS_SQUARES, half, half + SQ));
+		KT1_CHECK(over(hydro, HYDRO_SQUARES, half, 0) && over(hydro, HYDRO_SQUARES, half, half + 2.5f * SQ) && !over(hydro, HYDRO_SQUARES, half, half + 3 * SQ));
+	}
+	// through the whole check: a fine 5 by 5 kind with a skirt of 8, judged where it is built and not where its skirt would snap
+	Kind k;
+	k.structure = k.fine = true;
+	k.layers.land = true;
+	k.variation = 32;
+	k.xsize = k.zsize = 5;
+	k.skirtX = k.skirtZ = 64;
+	SiteValues v;
+	v.mapX = v.mapZ = 1024;
+	const auto check = [&](float x) {
+		float bx = 0, bz = 0;
+		return CheckSite(k, x, 204, 0, true, v, [](float, float) { return 10.0f; }, [](float, float) { return false; },
+			[&](DepositKind, float px, float pz, float hx, float hz, bool) { return SkirtOver(mass, Around(px, pz, {hx, hz}), CELL, MASS_SQUARES); }, bx, bz);
+	};
+	KT1_CHECK(check(204 + 4 * SQ) == Reason::ON_DEPOSIT && check(204 - 4 * SQ) == Reason::ON_DEPOSIT);
+	KT1_CHECK(check(204 + 5 * SQ) == Reason::NONE && check(204 - 5 * SQ) == Reason::NONE);
+	k.skirtX = k.skirtZ = 0;                 // a naval factory: its skirt is only the placement rectangle
+	k.placeX = k.placeZ = 64;
+	KT1_CHECK(check(204 + 4 * SQ) == Reason::ON_DEPOSIT && check(204 + 5 * SQ) == Reason::NONE);
+}
+
 KT1_CASE("BLD-001-R7-DEPOSITS", "a deposit kind needs its own type: hydrocarbon spots for a hydrocarbon kind, mass points for an extractor") {
 	PlacementConfig c;
 	DefFacts d;
@@ -1044,13 +1082,15 @@ KT1_CASE("BLD-001-R7-DEPOSITS", "a deposit kind needs its own type: hydrocarbon 
 	const std::vector<Deposit> hydro{{200, 200}};   // one 16-elmo cell: 192 to 208
 	const std::vector<Deposit> mass{{408, 200}};
 	const auto spot = [&](DepositKind want, float x, float z, float hx, float hz, bool fine) {
+		if (want == DepositKind::NONE)
+			return SkirtOver(mass, Around(x, z, Half{hx, hz}), 16, MASS_SQUARES) || SkirtOver(hydro, Around(x, z, Half{hx, hz}), 16, HYDRO_SQUARES);
 		float sx = 0, sz = 0;
 		Snap(x, z, Half{hx, hz}, 16, fine, sx, sz);
 		const Rect r = Around(sx, sz, Half{hx, hz});
 		const bool onHydro = Find(hydro, r, 16) >= 0;
 		if (want == DepositKind::HYDROCARBON) return onHydro;
 		const bool onMass = Find(mass, r, 16) >= 0;
-		return want == DepositKind::MASS ? onMass : onMass || onHydro;
+		return onMass;
 	};
 	const auto flat = [](float, float) { return 10.0f; };
 	const auto ramp = [](float x, float) { return 4 * x; };

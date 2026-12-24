@@ -50,6 +50,9 @@ inline constexpr int HYDRO_SQUARES = 3;   // PARITY: a hydrocarbon plant's footp
 Deposit OnSquareCentre(const Deposit& deposit, float cell, int squares);
 // the first deposit (list order) nested with the footprint rectangle; -1: none
 int Find(std::span<const Deposit> deposits, const Rect& rect, float cell);
+// EC2: any overlap of another structure's skirt with a deposit grown on each side by half its own size (`squares`) refuses the site;
+// touching edges do not. PARITY: 0.5 for mass, 1.5 for hydrocarbon (faf-re resource/CSimResources.cpp 304 to 331; sim/STIMap.cpp 3712 to 3720)
+bool SkirtOver(std::span<const Deposit> deposits, const Rect& skirt, float cell, int squares);
 // the deposit whose rectangle holds (x, z), within `slack` elmos; the nearer centre wins, then list order; -1: none
 int OnCell(std::span<const Deposit> deposits, float x, float z, float cell, float slack = 0);
 

@@ -125,7 +125,7 @@ private:
 	const CUnit* StructureIn(const P::Rect& r, int except, int knower, int assistDef) const;
 	const CUnit* Occupant(int def, float x, float z, int facing, int knower, int queuedTeam = -1, const CUnit** assist = nullptr) const;
 	bool OnPoint(float x, float z, float hx, float hz, bool fine) const;
-	bool OnHydro(float x, float z, float hx, float hz, bool fine) const;
+	bool SkirtOnDeposit(float bx, float bz, float hx, float hz) const;   // EC2: any deposit under the skirt round a snapped position
 	bool OnHydroSite(const P::Kind& kind, float x, float z, int facing) const;   // DS-000247: by the kind's skirt snap
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h

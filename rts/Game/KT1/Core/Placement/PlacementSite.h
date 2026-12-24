@@ -83,8 +83,8 @@ Reason CheckGround(const Kind& k, float x, float z, int facing, const SiteValues
 }
 
 // heightAt(x, z) -> float; occupied(bx, bz) -> bool (a structure clashes with the snapped site, place_rules SiteClash);
-// onPoint(want, x, z, hx, hz, fine) -> bool: a deposit of `want` (NONE: any kind) under the footprint at the ORDERED
-// position, as the Lua. listed: the builder may build it (true when there is no builder). Returns the reason; bx, bz: the
+// onPoint(want, x, z, hx, hz, fine) -> bool: a deposit of `want` under the footprint at the ORDERED position, as the Lua;
+// NONE: any deposit under the skirt, round the snapped position. listed: the builder may build it (true when there is no builder). Returns the reason; bx, bz: the
 // snapped build position (set once the order is inside).
 template<class HeightAt, class Occupied, class OnPoint>
 Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const SiteValues& v, HeightAt&& heightAt,
@@ -101,10 +101,12 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 	float dhx = (r.x2 - r.x1) / 2, dhz = (r.z2 - r.z1) / 2;
 	if (k.deposit == DepositKind::NONE) {
 		const bool turned = (facing & 1) != 0;
-		dhx = std::max(dhx, 0.5f * (turned ? k.skirtZ : k.skirtX));
-		dhz = std::max(dhz, 0.5f * (turned ? k.skirtX : k.skirtZ));
+		const float sx = std::max(k.skirtX, k.placeX), sz = std::max(k.skirtZ, k.placeZ);   // a naval factory gives its skirt as place_x, place_z only
+		dhx = std::max(dhx, 0.5f * (turned ? sz : sx));
+		dhz = std::max(dhz, 0.5f * (turned ? sx : sz));
 	}
-	const bool onDeposit = onPoint(k.deposit, x, z, dhx, dhz, k.fine);
+	const bool any = k.deposit == DepositKind::NONE;
+	const bool onDeposit = onPoint(k.deposit, any ? bx : x, any ? bz : z, dhx, dhz, k.fine);
 	if (k.deposit != DepositKind::NONE) return onDeposit ? Reason::NONE : Reason::NO_DEPOSIT;   // R7, last
 	if (onDeposit) return Reason::ON_DEPOSIT;                                  // other kinds may not sit on one
 	return Reason::NONE;
