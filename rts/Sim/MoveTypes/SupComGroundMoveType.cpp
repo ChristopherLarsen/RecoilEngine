@@ -5121,23 +5121,24 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					break;
 			}
 			// one that comes from beside the gap: both ways above lead into the wall next to it, so it never lined up, caught the corner and
-			// was driven past in the gap (PTH-009-B and C, L22034). The path itself goes through: its next two points
+			// was driven past in the gap (PTH-009-B and C, L22034). The path itself goes through: along it, as far as the look ahead. Its next
+			// two points alone came too late: the gap was the fourth, and the tank braked only in its mouth, beside the one it let by (L22135)
 			static const SupComSimSwitch::Switch pathPoints{"SupComGapPathPoints", true};
 			if (gqKey < 0 && pathPoints && pathID != 0 && !useRawMovement) {
-				for (const float3 wp: {static_cast<float3>(currWayPoint), static_cast<float3>(nextWayPoint)}) {
-					float3 at;
-					float3 dir;
-					float depth = 0.0f;
+				std::vector<float3> route;
+				RouteAhead(route);
+				KT1::Core::Move::AlongRoute(int(route.size()), KT1::Core::Move::AimPoint{pos.x, pos.z},
+					[&](int i) { return KT1::Core::Move::AimPoint{route[i].x, route[i].z}; }, SQUARE_SIZE, SGAP_LOOK, [&](KT1::Core::Move::AimPoint p) {
+						float3 at;
+						float3 dir;
+						float depth = 0.0f;
 
-					// a temporary one has y -1, "no path" lies off the map (RouteAhead)
-					if (wp.y == -1.0f || wp.x < 0.0f || wp.z < 0.0f || wp.SqDistance2D(pos) > Square(SGAP_LOOK))
-						continue;
-					if (StructureGapAt(wp, at, dir, depth) && !GapHasStander(at, dir, depth) && TakeGap(at, dir)) {
+						if (!StructureGapAt(float3(p.x, pos.y, p.z), at, dir, depth) || GapHasStander(at, dir, depth) || !TakeGap(at, dir))
+							return false;
 						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
-						break;
-					}
-				}
+						return true;
+					});
 			}
 		}
 		if (gqKey < 0)

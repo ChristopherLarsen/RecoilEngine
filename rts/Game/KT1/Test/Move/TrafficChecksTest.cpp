@@ -120,6 +120,23 @@ KT1_CASE("MOVE-NEXT-OBSTACLE", "PTH-004-F: a second standing unit further on is 
 	KT1_CHECK(NextObstacle(0.0f, -32.0f, 16.0f, 16.0f) && !NextObstacle(0.0f, -31.0f, 16.0f, 16.0f));
 }
 
+KT1_CASE("MOVE-ALONG-ROUTE", "PTH-009-B, C: a tank from beside a gap finds it along its path, further on than its next two points") {
+	using namespace KT1::Core::Move;
+	// L22135: unit 13931 at (1566, 1243); the gap's passage starts at x 1640, z 1208 to 1232
+	const AimPoint route[] = {{1608.0f, 1232.0f}, {1608.0f, 1216.0f}, {1624.0f, 1216.0f}, {1640.0f, 1216.0f}, {1656.0f, 1216.0f}, {2000.0f, 1216.0f}};
+	const auto Point = [&](int i) { return route[i]; };
+	const auto InGap = [](AimPoint p) { return p.x >= 1640.0f && p.x <= 1664.0f && p.z > 1208.0f && p.z < 1232.0f; };
+	const AimPoint pos{1566.0f, 1243.0f};
+	KT1_CHECK(AlongRoute(6, pos, Point, 8.0f, 120.0f, InGap));
+	KT1_CHECK(!AlongRoute(2, pos, Point, 8.0f, 120.0f, InGap));   // its next two points alone
+	KT1_CHECK(!AlongRoute(6, pos, Point, 8.0f, 60.0f, InGap));    // too far ahead
+	KT1_CHECK(!AlongRoute(0, pos, Point, 8.0f, 120.0f, InGap));
+	int places = 0;
+	const AimPoint doubled[] = {{0.0f, 0.0f}, {0.0f, 0.0f}, {12.0f, 0.0f}, {12.0f, 100.0f}};
+	AlongRoute(4, AimPoint{0.0f, 0.0f}, [&](int i) { return doubled[i]; }, 8.0f, 40.0f, [&](AimPoint) { places++; return false; });
+	KT1_CHECK(places == 5);                                       // every 8 of 40, round the corner too, points on top of one another passed
+}
+
 KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mouth goes across to the gap's line, not on into the wall") {
 	using namespace KT1::Core::Move;
 	// L21434: walls west of x 1652 but for the gap z 1208..1232; a 16 x 16 tank at (1656, 1207.5) aimed at its goal far behind the wall

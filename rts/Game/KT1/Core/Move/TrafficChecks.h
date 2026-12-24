@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include <cmath>
+
 namespace KT1::Core::Move {
 
 // DS-000151 (MOV-016 R12): an aircraft, parked or not, never blocks or pushes a ground unit. A landed one has lost its
@@ -132,6 +134,27 @@ template<typename Fits> AimPoint OffWallAim(AimPoint pos, AimPoint aim, AimPoint
 			return c;
 	}
 	return keep;
+}
+
+// PTH-009-B, C. The places `step` apart along the way from `pos` over the points of a route, up to `look` elmos of it, until `at` says yes. True: it did.
+template<typename Point, typename At> bool AlongRoute(int count, AimPoint pos, const Point& point, float step, float look, const At& at)
+{
+	float left = look;   // of the way
+	float next = step;   // to the next place
+	for (int i = 0; i < count && left > 0.0f; i++) {
+		const AimPoint to = point(i);
+		const float dx = to.x - pos.x, dz = to.z - pos.z;
+		const float len = std::sqrt(dx * dx + dz * dz);
+		const float end = (len < left)? len: left;
+		for (; next <= end; next += step) {
+			if (at(AimPoint{pos.x + dx / len * next, pos.z + dz / len * next}))
+				return true;
+		}
+		next -= len;
+		left -= len;
+		pos = to;
+	}
+	return false;
 }
 
 // PTH-002-B. A unit that waits at a gap in the terrain for a mover coming the other way through it is not stuck. `along` is the product of the two
