@@ -35,9 +35,9 @@ struct Clip {
 };
 
 // UNPACK: a weapon that unpacks before it fires, packed at the first pose and ready at the last
-// DEATH, DEATH2 and DEATH3 (the original's other death animations), DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
-enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, UNPACK, DEATH2, DEATH3, N_ROLE };   // saved: a new role goes last
-constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand", "Unpack", "Death2", "Death3"};
+// DEATH, DEATH2 to DEATH5 (the original's other death animations), DEATH_LAND (a naval unit killed ashore): the death rule starts them (Core/UnitAnim/DeathClip.h); a living unit never does
+enum Role : int32_t { NONE = -1, BUILD_OPEN, BUILD_LOOP, BUILD_PROGRESS, DEATH, DEATH_LAND, UNPACK, DEATH2, DEATH3, DEATH4, DEATH5, N_ROLE };   // saved: a new role goes last
+constexpr const char* NAMES[N_ROLE] = {"BuildOpen", "BuildLoop", "BuildProgress", "Death", "DeathLand", "Unpack", "Death2", "Death3", "Death4", "Death5"};
 
 struct Set {
 	std::array<Clip, N_ROLE> clips;

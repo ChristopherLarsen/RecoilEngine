@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitAnim core: the rules of a model's own death clip (roles Death, Death2, Death3 and DeathLand of Core/UnitAnim/ClipPlayer.h, which reads and
+// KT1 UnitAnim core: the rules of a model's own death clip (roles Death, Death2 to Death5 and DeathLand of Core/UnitAnim/ClipPlayer.h, which reads and
 // steps it): when it plays, how fast, and how far a sinking hull is lowered under it.
 // The adapter is Rules/UnitScript/UnitScriptClips.cpp. No engine include.
 //
@@ -26,20 +26,30 @@ struct Facts {
 	bool airborne = false;
 	float built = 1.0f;
 	float minBuilt = MIN_BUILT;
-	int clip = 1;             // which death this is (Core/Wrecks/DeathVariants.h): 1 Death, 2 Death2, 3 Death3
+	int clip = 1;             // which death this is (Core/Wrecks/DeathVariants.h): 1 Death, 2 Death2, to 5 Death5
 };
 inline bool Whole(const Facts& f) { return f.built >= 1.0f || f.built > f.minBuilt; }
 
+// the role of a drawn death's number
+inline ClipPlayer::Role RoleOf(int clip) {
+	switch (clip) {
+		case 2: return ClipPlayer::DEATH2;
+		case 3: return ClipPlayer::DEATH3;
+		case 4: return ClipPlayer::DEATH4;
+		case 5: return ClipPlayer::DEATH5;
+		default: return ClipPlayer::DEATH;
+	}
+}
 // the clip this death plays; NONE: the built-in motion
 inline ClipPlayer::Role Pick(const ClipPlayer::Set& set, const Facts& f) {
 	if (f.airborne || !Whole(f)) return ClipPlayer::NONE;
 	if (f.naval && !f.overWater) return set.Has(ClipPlayer::DEATH_LAND) ? ClipPlayer::DEATH_LAND : ClipPlayer::NONE;
-	const ClipPlayer::Role role = f.clip == 2 ? ClipPlayer::DEATH2 : (f.clip == 3 ? ClipPlayer::DEATH3 : ClipPlayer::DEATH);
+	const ClipPlayer::Role role = RoleOf(f.clip);
 	if (set.Has(role)) return role;
 	return set.Has(ClipPlayer::DEATH) ? ClipPlayer::DEATH : ClipPlayer::NONE;   // DESIGN: a model without that clip dies by its first
 }
 inline bool Is(int role) {
-	return role == ClipPlayer::DEATH || role == ClipPlayer::DEATH_LAND || role == ClipPlayer::DEATH2 || role == ClipPlayer::DEATH3;
+	return role == ClipPlayer::DEATH || role == ClipPlayer::DEATH_LAND || (role >= ClipPlayer::DEATH2 && role <= ClipPlayer::DEATH5);
 }
 // clip seconds a second: the clip lasts as long as the death drawn does. `seconds` 0: no variants, as authored
 inline float Pace(const ClipPlayer::Clip& clip, int role, float seconds) {
