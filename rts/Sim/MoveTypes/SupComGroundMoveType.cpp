@@ -24,6 +24,7 @@
 #include "Lua/LuaUtils.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -3610,7 +3611,34 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// part of the step into a standing unit in contact is taken off (MOV-007 R1 occupied space); sliding along it is kept, and a step
 			// with nothing left is refused
 			bool headOnSlide = false;
-			if (!blocked && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f) {
+			// MO14 (KT1::Core::Move::ClosedIn): on the same map squares as standing units all round it, a unit drives on; what it touches
+			// pushes. Never into terrain or another structure. Switch SupComClosedIn, default 1
+			static const SupComSimSwitch::Switch closedInOn{"SupComClosedIn", true};
+			const auto closedIn = [&]() {
+				if (!closedInOn || stop || progressState != Active || owner->moveDef == nullptr)
+					return false;
+				QuadFieldQuery q;
+				q.threadOwner = ThreadPool::GetThreadNum();
+				const float half = std::max(owner->moveDef->xsize, owner->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+				quadField.GetUnitsExact(q, owner->pos, half * 2.0f + 2.0f * SQUARE_SIZE, false);
+				const auto shares = [&](const CUnit* u) {
+					if (u == owner || u->moveDef == nullptr || u->IsFlying() || u->GetTransporter() != nullptr || u->IsMoving())
+						return false;
+					const float reach = half + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+					return math::fabs(owner->pos.x - u->pos.x) < reach && math::fabs(owner->pos.z - u->pos.z) < reach;
+				};
+				std::array<float3, 16> places;   // DESIGN: more than fit round one unit
+				int count = 0;
+				for (const CUnit* u: *q.units) {
+					if (count < static_cast<int>(places.size()) && shares(u))
+						places[count++] = owner->pos - u->pos;
+				}
+				return KT1::Core::Move::ClosedIn(count, [&](int i) { return places[i]; })
+					&& !EntersNewObstacle(owner, owner->pos, owner->pos + moveRequest);
+			};
+			// asked only where a step loses something: at a contact here, at a refusal below
+			const bool drivesOut = !blocked && supcomStandingContact.SqLength2D() > 0.0f && closedIn();
+			if (!blocked && !drivesOut && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f) {
 				const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
 				if (into < 0.0f) {
@@ -3679,10 +3707,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				}
 			}
 
-			if (!blocked) {
+			if (!blocked && !drivesOut) {
 				float3 resultantMove;
 				UpdatePos(owner, moveRequest, resultantMove, ThreadPool::GetThreadNum());
 				blocked = !resultantMove.same(moveRequest);
+				if (blocked && !headOnSlide && closedIn())   // between two beside it there is no contact ahead
+					blocked = false;
 
 				// PTH-008 v2 R3 (L14625 yield log): a mover already inside two standing units (the collision pass let it in) has every
 				// step into a new square refused by UpdatePos (GroundMoveType.cpp isSquareOpen: TestMovePositionForObjects finds their

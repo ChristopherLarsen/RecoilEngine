@@ -4,6 +4,7 @@
 #include "../KT1Test.h"
 
 #include <cmath>
+#include <vector>
 
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/Reverse.h"
@@ -181,6 +182,19 @@ KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units
 	KT1_CHECK(KeepsOff(-10.6f, 5.9f, -0.03f, -0.06f));   // along the engineer's side, rounded to the grid
 	KT1_CHECK(!KeepsOff(-12.0f, 0.7f, 0.9f, 0.0f));      // into it
 	KT1_CHECK(!KeepsOff(-10.6f, 5.9f, 0.4f, -0.8f));     // past its corner, but closer
+}
+
+KT1_CASE("MOVE-CLOSED-IN", "MO14: a unit among standing ones is closed in when no step leads away from all of them") {
+	struct Place { float x, z; };
+	const auto closed = [](std::vector<Place> p) { return ClosedIn(static_cast<int>(p.size()), [&](int i) { return p[i]; }); };
+	KT1_CHECK(closed({{7.0f, 8.1f}, {7.0f, -7.9f}, {-9.0f, 8.1f}, {-9.0f, -7.9f}}));   // L21976: the commander at (1807, 1608.1)
+	KT1_CHECK(closed({{0.0f, 8.0f}, {0.0f, -8.0f}}));                                  // right between two
+	KT1_CHECK(closed({{8.0f, 0.0f}, {-4.0f, 7.0f}, {-4.0f, -7.0f}}));
+	KT1_CHECK(!closed({}));
+	KT1_CHECK(!closed({{8.0f, 0.0f}}));
+	KT1_CHECK(!closed({{8.0f, 8.0f}, {8.0f, -8.0f}}));                                 // both behind it: straight on
+	KT1_CHECK(!closed({{-10.0f, 6.0f}, {-10.0f, -6.0f}, {-12.0f, 0.0f}}));             // a crowd ahead: it can back out
+	KT1_CHECK(!closed({{8.0f, 0.0f}, {6.0f, 0.0f}}));
 }
 
 KT1_CASE("MOVE-SETTLE-PUSH", "unit jitter (owner 2026-12-19): standing overlapping units settle as in the original, no 1-elmo floor") {
