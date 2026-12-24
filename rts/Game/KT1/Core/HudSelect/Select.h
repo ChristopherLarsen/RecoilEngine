@@ -263,6 +263,11 @@ public:
 		if (!groups.empty()) named = false;
 		for (const int n: groups) sets[n].insert(u);
 	}
+	// A finished upgrade takes the old unit's groups only when that one was selected as it went: the original hands the
+	// selection and the groups over in one step, and else neither (PARITY:faf-re UserUnit.cpp:1976-1993; seen in 3840, 2026-12-23).
+	void Upgraded(int unit, const Units& groups, bool wasSelected) {
+		if (wasSelected) Join(unit, groups);
+	}
 	// REQ UI-HANDOFF v7 UI-111. Inheritance copies all memberships without stealing from the factory.
 	void Produced(int unit, int factory, bool own, bool inherit) {
 		if (own && inherit) Join(unit, Of(factory));

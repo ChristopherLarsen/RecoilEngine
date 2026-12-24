@@ -595,14 +595,14 @@ private:
 		return image.empty() ? Core::HudKit::Esc(U::Find(def)->title) : image;
 	}
 
-	// UI-111: an upgraded structure's replacement takes over its groups, and its place in the selection when it had one
+	// UI-111: an upgraded structure's replacement takes over its place in the selection and its groups, when it was selected
 	// (PARITY:faf-re UserUnit.cpp:1979-1993, OR9c)
 	void Tick() {
 		for (const int u: fresh) {
 			const auto from = U::Rule(u, "upgraded_from");
 			const auto found = from ? lost.find(static_cast<int>(*from)) : lost.end();
 			if (found == lost.end()) continue;
-			groups.Join(u, found->second.groups);
+			groups.Upgraded(u, found->second.groups, found->second.selected);
 			if (found->second.selected) U::Select(L, {u}, true);
 			lost.erase(found);
 		}
