@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 // rr-straight-path (card MO2): a ground unit steers at the farthest point of its path that it can reach in a straight line
 // PARITY: faf-re CAiPathNavigator.cpp:1496-1600 (the farthest point first, back to the nearest), 1637-1644 (points left behind), 1839-1852 (chosen again at half
@@ -90,12 +91,49 @@ inline bool ChooseAgain(float left, float whenChosen) { return left <= whenChose
 // how far along its line a unit looks again: footprint in squares, speed in squares a second
 inline float AheadProbe(float footprint, float speed) { return std::max(footprint, speed) * AHEAD_PROBE; }
 
-// the room a line needs on each side of the footprint, in squares. PARITY: CAiPathNavigator.cpp:622-650: a line along the grid is
-// walked once, down the middle; any other twice, 0.4 of a cell off the middle on both axes, to either side
-inline float LineRoom(float dx, float dz, bool alongGrid)
+// The square a footprint of size squares, its middle at pos (in squares), counts as standing on: the first one under it. slack lets one that
+// lines up with a square's edge but for rounding count as on it. PARITY: the original's cell of a place (place less half the footprint, cut down)
+inline int FootCell(float pos, float size, float slack) { return int(std::floor(pos - size * 0.5f + slack)); }
+
+// Every square the line from (x0, z0) to (x1, z1) runs through, in order, both ends too; false at the first that fits(x, z) refuses
+template<class Fits>
+inline bool CellsAlong(float x0, float z0, float x1, float z1, Fits fits)
 {
-	const float len = std::sqrt(dx * dx + dz * dz);
-	return (alongGrid || len <= 0.0f)? 0.0f: 0.4f * (std::fabs(dx) + std::fabs(dz)) / len;
+	int x = int(std::floor(x0)), z = int(std::floor(z0));
+	const int ex = int(std::floor(x1)), ez = int(std::floor(z1));
+	const int sx = (ex > x)? 1: -1, sz = (ez > z)? 1: -1;
+	const float dx = std::fabs(x1 - x0), dz = std::fabs(z1 - z0);
+	// the way to the next edge on each axis, both multiplied by dx * dz: compared without a division
+	float nx = ((sx > 0)? x + 1 - x0: x0 - x) * dz;
+	float nz = ((sz > 0)? z + 1 - z0: z0 - z) * dx;
+
+	for (int left = std::abs(ex - x) + std::abs(ez - z); ; left--) {
+		if (!fits(x, z))
+			return false;
+		if (left <= 0)
+			return true;
+		if (z == ez || (x != ex && nx <= nz)) {
+			x += sx;
+			nx += dz;
+		} else {
+			z += sz;
+			nz += dx;
+		}
+	}
+}
+
+// Whether a footprint can go straight from one square to another: along the grid the line is walked once, down the middle; any other twice,
+// 0.4 of a square off the middle on both axes, to either side. A square that touches a wall is as good as any other.
+// PARITY: faf-re CAiPathNavigator.cpp:553-650
+template<class Fits>
+inline bool CellsClear(int x0, int z0, int x1, int z1, Fits fits)
+{
+	const auto walk = [&](float ox, float oz) { return CellsAlong(x0 + ox, z0 + oz, x1 + ox, z1 + oz, fits); };
+	if (x0 == x1 || z0 == z1)
+		return walk(0.5f, 0.5f);
+	if ((x1 > x0) == (z1 > z0))
+		return walk(0.1f, 0.9f) && walk(0.9f, 0.1f);
+	return walk(0.1f, 0.1f) && walk(0.9f, 0.9f);
 }
 
 } // namespace KT1::Core::Move
