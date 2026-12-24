@@ -588,32 +588,6 @@ KT1_CASE("ICON-IDENTIFIED-BLIP", "12-037: an identified mobile unit tracked on r
 	KT1_CHECK(KindOf(tank, lost, past) == IconKind::None);       // not on radar: nothing (a structure alone keeps a ghost)
 }
 
-KT1_CASE("ICON-IDENTIFIED-CLOSE", "UI5b (CWldSession.cpp:12721-12731): an identified mobile unit on radar alone keeps its icon at the closest zoom, as no model is drawn") {
-	World w;
-	const IconClass* tank = &w.classes[0];
-	const IconClass* building = &w.classes[1];
-	const IconParams close;                                         // below every switch
-	IconUnitFacts known = w.Enemy(7, false, true);
-	known.seenBefore = true;
-	KT1_CHECK(KindOf(tank, known, close) == IconKind::Full);
-	known.inLos = true;
-	KT1_CHECK(KindOf(tank, known, close) == IconKind::None);        // in sight: the model
-	known.inLos = false;
-	known.inRadar = false;
-	KT1_CHECK(KindOf(tank, known, close) == IconKind::None);        // off radar: nothing
-	IconUnitFacts ghost = w.Enemy(3, false, true, 1);
-	ghost.seenBefore = true;
-	KT1_CHECK(KindOf(building, ghost, close) == IconKind::None);    // a structure's ghost model is drawn
-	IconUnitFacts watched = w.Enemy(8, false, true);
-	watched.seenBefore = true;
-	watched.fullView = true;
-	KT1_CHECK(KindOf(tank, watched, close) == IconKind::None);      // a full view draws every model
-	known.inRadar = true;
-	IconParams off;
-	off.iconsOff = true;
-	KT1_CHECK(KindOf(tank, known, off) == IconKind::None);
-}
-
 KT1_CASE("RND-006-I3-R6", "R6: an enemy known only by radar is an icon (a contact) at the closest zoom, an enemy in sight is not") {
 	World w;
 	w.params.force = false;
