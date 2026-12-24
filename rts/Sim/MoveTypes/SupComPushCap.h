@@ -13,6 +13,8 @@ namespace SupComPushCap {
 	using KT1::Core::Move::PushCap::CapPush;         // the limit itself, free of options
 	using KT1::Core::Move::PushCap::TOTAL_FRACTION;
 	// push: this frame collision push (applied after the step); step: this frame own step; maxSpeed: top speed, elmos per frame
+	/// the length a push alone may have
+	float Limit(float maxSpeed);
 	void Clamp(float3& push, const float3& step, float maxSpeed);
 	// mod option supcompushcap (default 1): 0 leaves the push as the engine computes it
 	bool On();

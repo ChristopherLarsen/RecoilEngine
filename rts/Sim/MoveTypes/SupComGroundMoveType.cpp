@@ -136,6 +136,9 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scPushLen),
 	CR_MEMBER(scPushBack),
 	CR_MEMBER(scPushStep),
+	CR_MEMBER(scPushOverlap),
+	CR_MEMBER(scPushNext),
+	CR_MEMBER(scPushNextKeep),
 	CR_MEMBER(scSlideGoal),
 	CR_MEMBER(scSlideSide),
 	CR_MEMBER(scBlockPos),
@@ -2881,8 +2884,36 @@ static void ClipPlayableStep(const CUnit* unit, float3& step)
 void CSupComGroundMoveType::PushTickEnd()
 {
 	namespace Cap = KT1::Core::Move::PushCap;
-	if (Cap::TickEnds(scPushStep, GAME_SPEED) && Cap::PushOver(scPushBack.Length2D(), maxSpeedDef))
+	if (!Cap::TickEnds(scPushStep, GAME_SPEED))
+		return;
+	if (scPushNextKeep < 1.0f) {
+		scPushBack = Cap::Pushed(scPushNext, scPushNextKeep, scPushBack, SupComPushCap::Limit(maxSpeed));
+		scPushNextKeep = 1.0f;
+		scPushOverlap = true;
+	}
+	if (Cap::PushOver(scPushBack.Length2D(), maxSpeedDef)) {
+		// PARITY: faf-re ai/CAiPathSpline.cpp:1321-1327, what is left of it is the speed the unit drives on with
 		scPushStep = -1;
+		scSpeed = std::max(0.0f, scPushBack.dot(flatFrontDir) * scDir);
+	}
+}
+
+void CSupComGroundMoveType::TakeOverlapPush()
+{
+	namespace Cap = KT1::Core::Move::PushCap;
+	if (overlapKeep[0] < 1.0f) {
+		// scPushBack: still pushed, or until the end of this step
+		const float3 old = (scPushStep >= 0 || scPushBack.SqLength2D() > 0.0f)? scPushBack: float3(owner->speed) * XZVector;
+		scPushBack = Cap::Pushed(overlapPush[0], overlapKeep[0], old, SupComPushCap::Limit(maxSpeed));
+		scPushStep = Cap::TickSteps(GAME_SPEED) - 1;
+		scPushOverlap = true;
+		scPushNextKeep = 1.0f;
+	}
+	if (overlapKeep[1] < 1.0f) {
+		scPushNext = overlapPush[1];
+		scPushNextKeep = overlapKeep[1];
+	}
+	overlapKeep[0] = overlapKeep[1] = 1.0f;
 }
 
 void CSupComGroundMoveType::UpdateUnitPosition()
@@ -2891,6 +2922,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
+		scPushStep = -1;   // no push moves it
 		ClipPlayableStep(owner, resultantForces);
 		scSpeed = 0.0f;
 		scPhase = PHASE_DRIVE;
@@ -2908,6 +2940,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	RouteFollowAsk();
 
 	if (owner->UnderFirstPersonControl()) {
+		scPushStep = -1;   // no push moves it
 		CGroundMoveType::UpdateUnitPosition();
 		ClipPlayableStep(owner, resultantForces);
 
@@ -2921,7 +2954,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// its own (it is being pushed), and the restart at v_restart (scRestart, kept) follows once the push has died away
 	// pathing fix 8 (MOV-007-D, L11575): the push back is for an obstacle that is still there; a structure removed after the blocked step
 	// (or a step that fits again) drops it, so the unit restarts at v_restart on this frame. Switch SupComPushBackRecheck, default 1
-	if (scPushBack.SqLength2D() > 0.0f && PushBackRecheckOn()) {
+	if (scPushBack.SqLength2D() > 0.0f && !scPushOverlap && PushBackRecheckOn()) {
 		const float3 dir = scPushBack * (-1.0f / scPushBack.Length2D());
 		const float3 next = owner->pos + dir * std::max(maxSpeed, 1.0f);
 		const bool still = (CMoveMath::IsBlockedStructure(*owner->moveDef, int(next.x / SQUARE_SIZE), int(next.z / SQUARE_SIZE), owner, ThreadPool::GetThreadNum()) != 0)
@@ -2930,18 +2963,28 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			scPushStep = -1;
 	}
 	// KT1 hook: M20P (sim-10hz-sites.tsv), the push is a velocity that dies away: whole ticks of the original, at any rate
-	if (scPushStep < 0) {
+	if (scPushStep < 0 || owner->IsSkidding() || owner->GetTransporter() != nullptr) {
+		scPushStep = -1;
 		scPushBack = ZeroVector;
+		scPushNextKeep = 1.0f;
 	} else {
 		namespace Cap = KT1::Core::Move::PushCap;
 		++scPushStep;
 		scSpeed = 0.0f;
+		scPhase = PHASE_DRIVE;
 		owner->SetVelocityAndSpeed(ZeroVector);
 		const float pushSpeed = scPushBack.Length2D();
 		const float left = Cap::PushSpeed(scPushStep, pushSpeed, decRate, GAME_SPEED);
 		if (left != pushSpeed)
 			scPushBack *= left / pushSpeed;
 		resultantForces = Cap::PushStands(scPushStep, GAME_SPEED)? ZeroVector: scPushBack;
+		if (scPushOverlap) {
+			// the rules the collision pass holds its own pushes to
+			ClipStanding(resultantForces);
+			float3 open;
+			UpdatePos(owner, resultantForces, open, ThreadPool::GetThreadNum());
+			resultantForces = open;
+		}
 		ClipPlayableStep(owner, resultantForces);
 		{ static const SupComSimSwitch::Switch on21{"SupComNoDeeperPushBack", true}; if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperPushBack, default 1 // pathing fix 21 (PTH-004-E): the push back obeys the no-deeper rule of fix 20
 		PushTickEnd();
@@ -3767,6 +3810,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					if (!FootprintBlocked(owner->pos + back)) {
 						scPushBack = back;
 						scPushStep = 0;
+						scPushOverlap = false;
 						PushTickEnd();
 					}
 				}
@@ -4514,6 +4558,7 @@ bool CSupComGroundMoveType::Update()
 
 	// pathing fix (game PATHING-ROOT-CAUSE causes 3, 4): this frame's collision push (resultantForces, computed after the step was
 	// applied) is limited so the step and the push together stay within the original's multiple of top speed (SupComPushCap)
+	TakeOverlapPush();   // KT1 hook: M21P
 	const float3 originalPush = resultantForces;
 	SupComPushCap::Clamp(resultantForces, owner->speed, maxSpeed);
 	ClipPlayableStep(owner, resultantForces);

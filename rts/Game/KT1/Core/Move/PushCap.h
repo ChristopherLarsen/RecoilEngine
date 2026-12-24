@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 namespace KT1::Core::Move::PushCap {
 
@@ -59,6 +61,57 @@ constexpr float PushSpeed(int step, float speed, float brake, int stepsPerSecond
 }
 // the last step of a tick: the unit may drive again in the next one
 constexpr bool TickEnds(int step, int stepsPerSecond) { return (step + 1) % TickSteps(stepsPerSecond) == 0; }
+
+// Two touching units push each other once a tick, and the push is the same velocity as above (M21P in sim-10hz-sites.tsv).
+// PARITY: faf-re unit/CUnitMotion.cpp: a unit looks for contacts at the start of its own tick (:4341) unless it is being pushed
+// (:2356-2358), and what it finds pushes both; the new velocity is the push and half of the whole old one, the unit's own step
+// included (:1423-1504), within the limit; then the unit's tick damps it and moves by it, with no step of its own (:2779-2851).
+// Units take their tick one after another, here in the order of their ids: a unit whose tick is over moves by the push in the next.
+constexpr bool ScanStep(int frame, int stepsPerSecond) { return frame % TickSteps(stepsPerSecond) == 0; }
+
+// The pushes of one scan add up to one: the velocity becomes push + keep x the old one, keep 1 being no push at all.
+template <typename V>
+inline void AddPush(V& push, float& keep, const V& more, float limit) {
+	push.x = more.x + push.x * 0.5f;
+	push.z = more.z + push.z * 0.5f;
+	keep *= 0.5f;
+	CapPush(push, V{}, limit);
+}
+template <typename V>
+inline V Pushed(const V& push, float keep, const V& old, float limit) {
+	V v{};
+	v.x = push.x + old.x * keep;
+	v.z = push.z + old.z * keep;
+	CapPush(v, V{}, limit);
+	return v;
+}
+
+// The push `target` takes if `scanner`, itself or the unit it touches (`other`: the second of the pair), is the one that looks.
+template <typename V>
+struct Found { int scanner, other, target; V push; };
+
+// The units look one after another, by id, and a look pushes both units of every pair it finds. A unit pushed before its turn does not
+// look. pushed(id): it is being pushed, by this scan too; take(id, after, push): after: its own tick was over.
+// (The original's second unit also looks if the first one's push is refused it; the first has moved off by then, so not here.)
+template <typename V, typename IsPushed, typename Take>
+void TakeTurns(std::vector<Found<V>>& found, const IsPushed& pushed, const Take& take) {
+	std::sort(found.begin(), found.end(), [](const Found<V>& a, const Found<V>& b) {
+		if (a.scanner != b.scanner) return a.scanner < b.scanner;
+		if (a.other != b.other) return a.other < b.other;
+		return a.target < b.target;
+	});
+	std::vector<int> looked;   // rising ids
+	for (std::size_t i = 0; i < found.size();) {
+		const int scanner = found[i].scanner;
+		const bool looks = !pushed(scanner);
+		for (; i < found.size() && found[i].scanner == scanner; ++i) {
+			const Found<V>& f = found[i];
+			if (looks && !std::binary_search(looked.begin(), looked.end(), f.target))
+				take(f.target, scanner > f.target, f.push);
+		}
+		if (looks) looked.push_back(scanner);
+	}
+}
 
 } // namespace KT1::Core::Move::PushCap
 

@@ -238,6 +238,7 @@ void GroundMoveSystem::Update() {
             if (SupComHalfRate::Asleep(unit)) return; // supcom: SupComMoveSleep, a moving unit's test still finds it (SupComHalfRate.h)
             moveType->UpdateCollisionDetections();
         });
+        CGroundMoveType::TakeOverlapTurns(); // KT1 hook: M21P
     }
 	{
         KT1::StepCosts::Mark(KT1::StepCosts::Collision);

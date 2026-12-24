@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <string>
 
 namespace {
@@ -31,6 +32,11 @@ bool SupComPushCap::On()
 {
 	static const SupComSimSwitch::Switch on{"SupComPushCap", true};
 	return on;
+}
+
+float SupComPushCap::Limit(float maxSpeed)
+{
+	return On()? TotalFrac() * maxSpeed: std::numeric_limits<float>::max();
 }
 
 void SupComPushCap::Clamp(float3& push, const float3& step, float maxSpeed)

@@ -65,6 +65,7 @@ public:
 	// responding to the collision as the collision state, not post collision state.
 	// This is should be MT safe.
 	void UpdateCollisionDetections();
+	static void TakeOverlapTurns(); // KT1 hook: M21P, serial, after the collision pass: who pushes whom (PushCap::TakeTurns)
 
 
 	void UpdateObstacleAvoidance();
@@ -175,6 +176,7 @@ private:
 	virtual bool HoldLastLeg() { return false; } // supcom: no next waypoint while on the last leg to the goal is not a failed path
 	/// supcom: true while something else owns the unit's heading (ChangeHeading then does nothing)
 	virtual bool HeadingLocked() const { return false; }
+	void ClipStanding(float3& force) const; // supcom: no push towards a standing unit in contact (MOV-007 R1)
 	virtual void ClipCollisionForce(float3& force) const {} // supcom: a move type may drop a collision push (PTH-004-E)
 	virtual bool GoalCrowdIsObstacle() const { return false; } // supcom: the standing units at the goal count as contact (PTH-008 R4b)
 
@@ -307,6 +309,9 @@ private:
 	float3 forceFromStaticCollidees;
 	float3 supcomStandingContact; // supcom: sum of directions away from standing units in contact, last collision pass (MOV-007 R1, SupComGroundMoveType)
 	float3 supcomPushFromMovers; // supcom: the part of forceFromMovingCollidees from collidees that are moving (MOV-021 R4, per frame)
+	// KT1 hook: M21P, the overlap pushes of the last scan, for PushCap::Pushed: [0] before this unit's tick, [1] after it
+	float3 overlapPush[2];
+	float overlapKeep[2] = {1.0f, 1.0f};    // 1: no push
 	float3 resultantForces;
 
 	unsigned int pathID = 0;

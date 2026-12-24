@@ -3,6 +3,9 @@
 // #undef NDEBUG
 
 #include "GroundMoveType.h"
+#include <algorithm>
+#include <array>
+#include <vector>
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "SupComHalfRate.h"
@@ -23,6 +26,8 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Game/KT1/Core/Move/BoxContact.h" // DS-000253
+#include "Game/KT1/Core/Move/PushCap.h" // M21P
+#include "SupComPushCap.h"
 #include "Game/KT1/Core/Move/IdleStep.h"
 #include "Game/KT1/Core/Move/RideHeight.h" // KT1 hook: naval-floor
 #include "Game/KT1/Core/Move/PropPath.h"
@@ -197,6 +202,8 @@ CR_REG_METADATA(CGroundMoveType, (
 	// supcom: the last collision pass's contacts, read by the next move (h06_targeting save/load split, train 27)
 	CR_MEMBER(supcomStandingContact),
 	CR_MEMBER(supcomPushFromMovers),
+	CR_MEMBER(overlapPush),
+	CR_MEMBER(overlapKeep),
 	CR_MEMBER(deletePathId),
 
 	CR_MEMBER(numIdlingUpdates),
@@ -2768,6 +2775,40 @@ void CGroundMoveType::Fail(bool callScript)
 
 
 
+// this scan's contacts, by thread: the order they come in does not matter
+static std::array<std::vector<KT1::Core::Move::PushCap::Found<float3>>, ThreadPool::MAX_THREADS> overlapsFound;
+
+void CGroundMoveType::TakeOverlapTurns()
+{
+	namespace Cap = KT1::Core::Move::PushCap;
+	auto& found = overlapsFound[0];
+	for (size_t i = 1; i < overlapsFound.size(); ++i) {
+		found.insert(found.end(), overlapsFound[i].begin(), overlapsFound[i].end());
+		overlapsFound[i].clear();
+	}
+	const auto moveType = [](int id) { return static_cast<CGroundMoveType*>(unitHandler.GetUnit(id)->moveType); };
+	Cap::TakeTurns(found,
+		[&](int id) { const CGroundMoveType* mt = moveType(id); return mt->BeingPushed() || mt->overlapKeep[0] < 1.0f; },
+		[&](int id, bool after, const float3& push) {
+			CGroundMoveType* mt = moveType(id);
+			Cap::AddPush(mt->overlapPush[after], mt->overlapKeep[after], push, SupComPushCap::Limit(mt->maxSpeed));
+		});
+	found.clear();
+}
+
+void CGroundMoveType::ClipStanding(float3& force) const
+{
+	static const SupComSimSwitch::Switch clipOn{"SupComStandingClipPush", true};
+	if (!clipOn || supcomStandingContact.SqLength2D() <= 0.0f)
+		return;
+	const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
+	const float into = force.x * n.x + force.z * n.z;
+	if (into < 0.0f) {
+		force.x -= n.x * into;
+		force.z -= n.z * into;
+	}
+}
+
 void CGroundMoveType::HandleObjectCollisions()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2775,6 +2816,8 @@ void CGroundMoveType::HandleObjectCollisions()
 	auto curThread = ThreadPool::GetThreadNum();
 
 	resultantForces = ZeroVector;
+	overlapPush[0] = overlapPush[1] = ZeroVector;
+	overlapKeep[0] = overlapKeep[1] = 1.0f;
 
 	// handle collisions for even-numbered objects on even-numbered frames and vv.
 	// (temporal resolution is still high enough to not compromise accuracy much?)
@@ -2821,15 +2864,7 @@ void CGroundMoveType::HandleObjectCollisions()
 	float3 tryForce = forceFromStaticCollidees + forceFromMovingCollidees;
 	// supcom: pathing fix 8 (L11603 PTH-002-D: the collision pass carried a mover through a standing enemy in a one-cell gap): no
 	// collision push towards a standing unit in contact (MOV-007 R1 occupied space). Switch SupComStandingClipPush, default 1
-	static const SupComSimSwitch::Switch clipOn{"SupComStandingClipPush", true};
-	if (clipOn && supcomStandingContact.SqLength2D() > 0.0f) {
-		const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
-		const float into = tryForce.x * n.x + tryForce.z * n.z;
-		if (into < 0.0f) {
-			tryForce.x -= n.x * into;
-			tryForce.z -= n.z * into;
-		}
-	}
+	ClipStanding(tryForce);
 	float maxPushForceSq = maxSpeed*maxSpeed*modInfo.maxCollisionPushMultiplier;
 	if (tryForce.SqLength() > maxPushForceSq)
 		(tryForce.Normalize()) *= maxSpeed;
@@ -3375,7 +3410,11 @@ void CGroundMoveType::HandleUnitCollisions(
 		}
 
 		const bool moveCollider = ((pushCollider || !pushCollidee) && colliderMobile);
-		const bool standingPair = colliderStanding && collideeMobile && !collidee->IsMoving() && collidee->moveType->progressState != AMoveType::Active;
+		// KT1 hook: M21P. Not with a unit that holds its place (SupComGoRound): a mover gives way to it step by step and goes on driving.
+		// The two units of a pair have to agree on it.
+		const bool pushLasts = isCollision && boxPair && !colliderHolds && !collideeHolds;
+		const bool drifts = pushLasts && (BeingPushed() || collidee->moveType->BeingPushed());   // no unit at rest
+		const bool standingPair = !drifts && colliderStanding && collideeMobile && !collidee->IsMoving() && collidee->moveType->progressState != AMoveType::Active;
 		if (moveCollider && standingPair) {
 			if (isCollision) {
 				const float3 sep = static_cast<float3>(separationVect) * XZVector;
@@ -3392,7 +3431,19 @@ void CGroundMoveType::HandleUnitCollisions(
 				}
 			}
 		} else if (moveCollider) {
-			if (isCollision) {
+			if (pushLasts) {
+				// both ways the original can meet the pair, from either unit; TakeOverlapTurns says which it is
+				if (KT1::Core::Move::PushCap::ScanStep(gs->frameNum, GAME_SPEED)) {
+					float3 dir;
+					KT1::Core::Move::PushDirection(separationVect.x, separationVect.z, collider->id > collidee->id, dir.x, dir.z);
+					const auto lookFrom = [&](const CUnit* scanner, const CUnit* other, const float3& half) {
+						overlapsFound[curThread].push_back({scanner->id, other->id, collider->id, dir * KT1::Core::Move::BoxPushStep(boxOverlap,
+							2.0f * std::max(half.x, half.z), scanner->speed.w, scanner->moveType->GetMaxSpeed(), PushWeight(collider), PushWeight(collidee), GAME_SPEED * 0.1f)});
+					};
+					lookFrom(collider, collidee, *colliderHalf);
+					lookFrom(collidee, collider, *collideeHalf);
+				}
+			} else if (isCollision) {
 				float3 push;
 				if (boxPair) {
 					// the original meets each pair once, from the unit its pass reaches first; here the lower id is that owner

@@ -3,7 +3,11 @@
 
 #include "../KT1Test.h"
 
+#include <array>
+#include <vector>
+
 #include "Game/KT1/Core/Move/BoxContact.h"
+#include "Game/KT1/Core/Move/PushCap.h"
 
 using namespace KT1::Core::Move;
 
@@ -78,4 +82,140 @@ KT1_CASE("MOVE-DS253-PUSH", "the push is split by mass and runs along the line b
 	KT1_CHECK(Near(heavy, 1.5f * 0.25f) && Near(light, 1.5f * 0.75f));
 	KT1_CHECK_EQ(BoxPushStep(0.0005f, 8.8f, 1.0f, 1.0f, 10.0f, 10.0f, 3.0f), 0.0f);
 	KT1_CHECK_EQ(BoxPushStep(-1.0f, 8.8f, 1.0f, 1.0f, 10.0f, 10.0f, 3.0f), 0.0f);
+}
+
+// M21P: units on a line in elmos, driven as GroundMoveType's collision pass and SupComGroundMoveType do it: each step a unit
+// drives or is pushed, then the scan of a tick's last step finds the pairs that touch.
+namespace {
+struct Way { float x, z; };
+struct Mover {
+	float x, drive, top, brake, mass;   // drive: its own speed, + or - (a second)
+	bool refuses = false;               // too heavy for the others: no push reaches it
+	int step = -1, pushes = 0, pushed = 0;   // step: of the push; pushes taken; steps being pushed
+	float v = 0, next = 0, nextKeep = 1;     // a step's speed
+};
+
+template <size_t N>
+void Drive(std::array<Mover, N>& all, int steps, int sps) {
+	const float square = static_cast<float>(sps) * static_cast<float>(sps);
+	const auto limit = [&](const Mover& m) { return PushCap::TOTAL_FRACTION * m.top / sps; };
+	for (int frame = 1; frame <= steps; ++frame) {
+		for (Mover& m : all) {
+			if (m.step < 0) {
+				m.v = m.drive / sps;
+			} else {
+				++m.step;
+				++m.pushed;
+				m.v = std::copysign(PushCap::PushSpeed(m.step, std::fabs(m.v), m.brake / square, sps), m.v);
+			}
+			m.x += m.v;
+			if (m.step < 0 || !PushCap::TickEnds(m.step, sps)) continue;
+			if (m.nextKeep < 1) m.v = PushCap::Pushed(Way{m.next, 0}, m.nextKeep, Way{m.v, 0}, limit(m)).x;
+			m.nextKeep = 1;
+			if (PushCap::PushOver(std::fabs(m.v), m.top / sps)) m.step = -1;
+		}
+		if (!PushCap::ScanStep(frame, sps)) continue;
+		std::vector<PushCap::Found<Way>> found;
+		for (int i = 0; i < int(N); ++i) {
+			for (int k = 0; k < int(N) && !all[i].refuses; ++k) {
+				const float pen = 8.8f - std::fabs(all[i].x - all[k].x);
+				if (k == i || pen < BOX_CONTACT_MIN_PEN) continue;
+				for (const int scanner : {i, k}) {
+					const Mover& first = all[scanner];
+					const float len = BoxPushStep(pen, 8.8f, first.step < 0 ? std::fabs(first.v) : 0, first.top / sps, all[i].mass, all[k].mass, sps * 0.1f);
+					found.push_back({scanner, i + k - scanner, i, Way{all[i].x > all[k].x ? len : -len, 0}});
+				}
+			}
+		}
+		std::array<Way, N> push[2] = {};
+		std::array<float, N> keep[2];
+		keep[0].fill(1), keep[1].fill(1);
+		PushCap::TakeTurns(found, [&](int id) { return all[id].step >= 0 || keep[0][id] < 1; }, [&](int id, bool after, const Way& more) {
+			PushCap::AddPush(push[after][id], keep[after][id], more, limit(all[id]));
+			++all[id].pushes;
+		});
+		for (int i = 0; i < int(N); ++i) {
+			if (keep[0][i] < 1) {
+				all[i].v = PushCap::Pushed(push[0][i], keep[0][i], Way{all[i].v, 0}, limit(all[i])).x;
+				all[i].step = PushCap::TickSteps(sps) - 1;
+			}
+			if (keep[1][i] < 1) all[i].next = push[1][i].x, all[i].nextKeep = keep[1][i];
+		}
+	}
+}
+}
+
+KT1_RATE_CASE("MOVE-PUSH-LASTS", "a push is a velocity that dies away over the next ticks, and two pushed units do not push each other again, at both rates") {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	// head on at 60 elmos a second, braking 40; after the first tick they are 8 apart and touch. In a tick: the push is
+	// (4.4 + 6) / 2 = 5.2, less half the step of 6 = 2.2; kept to 0.8, less 0.4: 1.36, then 0.688, then 0.1504, under 0.6
+	std::array<Mover, 2> pair{{{0, 60, 60, 40, 100}, {20, -60, 60, 40, 100}}};
+	Drive(pair, tick, sps);
+	KT1_CHECK(Near(pair[0].x, 6) && Near(pair[1].x, 14));
+	Drive(pair, tick, sps);
+	KT1_CHECK(Near(pair[0].x, 6 - 1.36f) && Near(pair[1].x, 14 + 1.36f));
+	Drive(pair, tick, sps);
+	KT1_CHECK(Near(pair[0].x, 6 - 1.36f - 0.688f));
+	Drive(pair, tick, sps);
+	KT1_CHECK(Near(pair[0].x, 6 - 1.36f - 0.688f - 0.1504f));
+	KT1_CHECK_EQ(pair[0].pushed, 3 * tick);
+	KT1_CHECK_EQ(pair[0].pushes, 1);
+	KT1_CHECK_EQ(pair[1].pushes, 1);
+	KT1_CHECK_EQ(pair[0].step, -1);                 // it drives again
+}
+
+KT1_RATE_CASE("MOVE-PUSH-NO-LOOK", "a unit being pushed does not look for contacts: two that are pushed deep into each other stay so until one is free") {
+	const int sps = testCase.StepsPerSecond();
+	std::array<Mover, 2> pair{{{0, 0, 60, 40, 100}, {2, 0, 60, 40, 100}}};
+	pair[0].step = pair[1].step = sps / 10 - 1;
+	pair[0].v = 30.0f / sps, pair[1].v = 30.0f / sps;
+	Drive(pair, sps / 10, sps);                     // both still pushed after a tick, 2 apart
+	KT1_CHECK_EQ(pair[0].pushes + pair[1].pushes, 0);
+	KT1_CHECK(Near(pair[1].x - pair[0].x, 2));
+}
+
+KT1_RATE_CASE("MOVE-PUSH-HEAVY", "a heavy unit no push reaches goes on driving and pushes in every tick; one whose tick is over moves a tick later, at both rates") {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	// the heavy one at 20 elmos a second: a push of nine tenths of 4.4 + 2 in a tick, 5.76
+	const auto damped = [](float v) { return v * 0.8f - 0.4f; };
+	const float push = 5.76f, first = damped(push), second = damped(push + first / 2);   // the damped velocity is what is halved
+	std::array<Mover, 2> before{{{0, 20, 20, 40, 900, true}, {8, 0, 60, 40, 100}}};      // the heavy one has its tick first
+	Drive(before, tick, sps);
+	KT1_CHECK(Near(before[1].x, 8));
+	Drive(before, tick, sps);
+	KT1_CHECK(Near(before[0].x, 4) && Near(before[1].x, 8 + first));
+	Drive(before, tick, sps);
+	KT1_CHECK(Near(before[1].x, 8 + first + second));
+	KT1_CHECK_EQ(before[0].pushes, 0);
+	KT1_CHECK_EQ(before[1].pushes, 2);
+
+	std::array<Mover, 2> after{{{8, 0, 60, 40, 100}, {0, 20, 20, 40, 900, true}}};        // the light one first, pushed already
+	after[0].step = tick - 1, after[0].v = 30.0f / sps;
+	const float one = damped(3), two = damped(one), three = damped(push + two / 2);
+	Drive(after, tick, sps);
+	KT1_CHECK(Near(after[0].x, 8 + one));
+	KT1_CHECK_EQ(after[0].pushes, 1);
+	Drive(after, tick, sps);                        // the heavy one looks after the light one's tick: no push in this one yet
+	KT1_CHECK(Near(after[0].x, 8 + one + two));
+	Drive(after, tick, sps);
+	KT1_CHECK(Near(after[0].x, 8 + one + two + three));
+}
+
+KT1_RATE_CASE("MOVE-PUSH-TURNS", "units look one after another: a unit pushed before its turn does not look, at both rates") {
+	const int sps = testCase.StepsPerSecond(), tick = sps / 10;
+	// all three touch: the first one's look pushes the other two, and those do not push each other
+	std::array<Mover, 3> knot{{{0, 0, 60, 40, 100}, {3, 0, 60, 40, 100}, {6, 0, 60, 40, 100}}};
+	Drive(knot, tick, sps);
+	KT1_CHECK_EQ(knot[0].pushes, 2);
+	KT1_CHECK_EQ(knot[1].pushes, 1);
+	KT1_CHECK_EQ(knot[2].pushes, 1);
+	// a row, the ends apart: the first pushes the second, and the third, free, looks last and pushes the second again, a tick later
+	std::array<Mover, 3> row{{{0, 0, 60, 40, 100}, {8, 0, 60, 40, 100}, {16, 0, 60, 40, 100}}};
+	Drive(row, tick, sps);
+	KT1_CHECK_EQ(row[0].pushes, 1);
+	KT1_CHECK_EQ(row[1].pushes, 2);
+	KT1_CHECK_EQ(row[2].pushes, 1);
+	const float way = 2.2f * 0.8f - 0.4f;           // half of 4.4 each
+	Drive(row, tick, sps);
+	KT1_CHECK(Near(row[0].x, -way) && Near(row[1].x, 8 + way) && Near(row[2].x, 16 + way));
 }
