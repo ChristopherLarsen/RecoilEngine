@@ -15,6 +15,7 @@
 
 #include <cstdlib>
 
+#include "Game/KT1/Core/Abilities/PodPay.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Data/Config.h"
@@ -106,8 +107,7 @@ void Abilities::Apply(const AB::Ask& a, float share) {
 			const auto it = state.carriers.find(a.unit);
 			if (it == state.carriers.end() || it->second.serial != a.serial || !it->second.job || it->second.job->serial != a.job) return;
 			AB::Job& j = *it->second.job;
-			j.pend = j.pend - a.part;
-			j.progress = j.progress + a.part * share;
+			AB::PodGrant(j, a.part, share);
 			AB::DeliverDrone(it->second.job, j.progress, [&] { return SpawnCmdDrone(a.unit); });
 			return;
 		}

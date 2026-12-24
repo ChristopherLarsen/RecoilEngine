@@ -11,6 +11,8 @@
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -104,9 +106,10 @@ void Commander::ShotGone(int32_t projectile) {
 
 void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker, int32_t weapon) {
 	// 13-041: claim settlement before any resource writes or nested callbacks.
-	const int32_t split = state.Release(projectile);
+	const int32_t split = state.Claim(projectile);
 	if (split == 0) return;
 	if (!shooters.Counts(projectile, gs->GetLuaSimFrame())) {   // CO19: its shooter is gone: no damage, and the store keeps its energy
+		state.Uncount(state.shells.at(projectile).team);
 		Log("[M1J] {\"tag\":\"shot_no_shooter\",\"frame\":%d,\"projectile\":%d}", gs->GetLuaSimFrame(), projectile);
 		return;
 	}
@@ -162,10 +165,9 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		}
 	}
 	const CO::Hit hit = CO::HitOf(v, energy, static_cast<float>(split), wanted, ground);
-	if (teamHandler.IsValidTeam(team)) {
-		CTeam* t = teamHandler.Team(team);
-		t->res.energy = std::min(t->resStorage.energy, std::max(0.0f, energy - hit.cost));
-	}
+	const auto fired = shooters.shots.find(projectile);
+	const int32_t payer = fired != shooters.shots.end() ? fired->second.unit : attacker;
+	const int32_t gone = fired != shooters.shots.end() ? fired->second.gone : CO::NONE;
 	const int32_t f = gs->GetLuaSimFrame();
 	// 13-092: the blast meets the bubbles first; what each unit takes is what its shelter lets through
 	const int32_t ally = teamHandler.IsValidTeam(team) ? teamHandler.AllyTeam(team) : Doors::NO_UNIT;
@@ -188,14 +190,59 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 	}
 	// Damage callbacks can remove a unit or change its ownership.
 	const auto active = state.shells.find(projectile);
-	aimed = dies && active != state.shells.end() && active->second.target == s.target ? Doors::Living(s.target) : nullptr;
-	if (aimed != nullptr && !teamHandler.AlliedTeams(aimed->team, team) && ShieldsApi::BubbleDown(s.target)) {
-		Log("[M1J] {\"tag\":\"shot_shield_kill\",\"frame\":%d,\"unit\":%d}", f, aimed->id);
-		aimed->ForcedKillUnit(Doors::Unit(attacker), false, true, static_cast<int32_t>(v.weapon));   // no wreck
+	const int32_t dying = dies && active != state.shells.end() && active->second.target == s.target ? s.target : CO::NONE;
+	// PARITY:EC4a: the energy is an economy event, and the shield's kill comes when it is paid
+	const CO::Drain owed{payer, team, hit.cost, 0, 0, dying, static_cast<int32_t>(v.weapon), gone};
+	if (owed.cost > 0 && Economy::Active() && teamHandler.IsValidTeam(team)) {
+		drains.Add(owed);
+	} else {
+		if (teamHandler.IsValidTeam(team)) {
+			CTeam* t = teamHandler.Team(team);
+			t->res.energy = std::max(0.0f, t->res.energy - hit.cost);
+		}
+		Paid(owed);
 	}
 	notes.push_back({"impact", {static_cast<float>(f), energy, static_cast<float>(split), hit.wanted, hit.damage, hit.cost, ground ? 1.0f : 0.0f}, ""});
 	Log("[M1J] {\"tag\":\"shot_impact\",\"frame\":%d,\"E\":%.3f,\"split\":%d,\"wanted\":%.3f,\"damage\":%.3f,\"cost\":%.3f,\"ground\":%s}",
 		f, energy, split, hit.wanted, hit.damage, hit.cost, ground ? "true" : "false");
+}
+
+// the army's count lets the shell go, and a shielded unit whose bubble it broke dies
+void Commander::Paid(const CO::Drain& d) {
+	state.Uncount(d.team);
+	CUnit* aimed = d.target != CO::NONE ? Doors::Living(d.target) : nullptr;
+	if (aimed == nullptr || teamHandler.AlliedTeams(aimed->team, d.team) || !ShieldsApi::BubbleDown(d.target)) return;
+	Log("[M1J] {\"tag\":\"shot_shield_kill\",\"frame\":%d,\"unit\":%d}", gs->GetLuaSimFrame(), aimed->id);
+	aimed->ForcedKillUnit(Doors::Unit(d.unit), false, true, d.weapon);   // no wreck
+}
+
+// PARITY:EC4a: what a landed shell owes is asked of the economy until it is paid; with its shooter gone (as CO19 counts it) it ends
+// unpaid. The original's count of shells then never comes down, which ours does not copy.
+void Commander::PayDrains() {
+	for (auto it = drains.open.begin(); it != drains.open.end();) {
+		CO::Drain& d = it->second;
+		if (CO::Drains::Ended(d, gs->GetLuaSimFrame()) || !Economy::Active()) {
+			state.Uncount(d.team);
+			it = drains.open.erase(it);
+			continue;
+		}
+		const float want = CO::Drains::Ask(d, static_cast<float>(Core::Rate::StepsPerSecond()));
+		if (want > 0) Economy::Request(Doors::Now(), d.team, {0, want}, consumer, -1, static_cast<uint32_t>(it->first));
+		++it;
+	}
+}
+
+void Commander::Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
+	Commander& r = *static_cast<Commander*>(self);
+	const auto it = r.drains.open.find(static_cast<int32_t>(tag));
+	if (it == r.drains.open.end()) {
+		Economy::Running()->Done(false);
+		return;
+	}
+	if (!CO::Drains::Grant(it->second, share, static_cast<float>(Core::Rate::StepsPerSecond()))) return;
+	const CO::Drain d = it->second;
+	r.drains.open.erase(it);
+	r.Paid(d);
 }
 
 // the nearest enemy in sight within the shot's range that a manual-fire order may take (ties: the lower id)
@@ -243,6 +290,7 @@ void Commander::GameFrame(int frame) {
 
 void Commander::ShotFrame(int32_t f) {
 	if (MatchFreezeApi::Frozen()) return;
+	PayDrains();
 	if (f % static_cast<int32_t>(state.values.arrival.tick) != 0) return;
 	std::vector<int32_t> keys;
 	for (const auto& [id, c] : state.units) keys.push_back(id);
@@ -301,13 +349,21 @@ void Commander::ShotFrame(int32_t f) {
 	}
 }
 
-void Commander::ShooterGone(int32_t id) { shooters.Lost(id, gs->GetLuaSimFrame()); }
+void Commander::ShooterGone(int32_t id) {
+	shooters.Lost(id, gs->GetLuaSimFrame());
+	drains.Lost(id, gs->GetLuaSimFrame());
+}
 
 void Commander::ShotForget(int32_t id) {
 	state.ForgetTarget(id);
-	if (shooters.Waits(id)) {   // a draw only when it matters
+	drains.ForgetTarget(id);
+	if (shooters.Waits(id) || drains.Waits(id)) {   // a draw only when it matters
 		if (EcoFrameApi::HasNoBlast(id)) ShooterGone(id);
-		else shooters.Lost(id, gs->GetLuaSimFrame() + CO::ShooterStays(gsRNG.NextFloat(), Core::Rate::StepsPerSecond()));
+		else {
+			const int32_t step = gs->GetLuaSimFrame() + CO::ShooterStays(gsRNG.NextFloat(), Core::Rate::StepsPerSecond());
+			shooters.Lost(id, step);
+			drains.Lost(id, step);
+		}
 	}
 	state.automatic.erase(id);
 	state.lastShot.erase(id);

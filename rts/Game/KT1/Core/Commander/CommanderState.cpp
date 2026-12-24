@@ -30,14 +30,21 @@ void State::ForgetTarget(int32_t unit) {
 		s.ground = true;
 	}
 }
-int32_t State::Release(int32_t projectile) {
+int32_t State::Claim(int32_t projectile) {
 	const auto it = shells.find(projectile);
 	if (it == shells.end() || it->second.paid) return 0;
 	it->second.paid = true;
 	const auto n = inFlight.find(it->second.team);
-	const int32_t had = n != inFlight.end() ? n->second : 1;
-	inFlight[it->second.team] = std::max(0, had - 1);
-	return std::max(1, had);
+	return std::max(1, n != inFlight.end() ? n->second : 1);
+}
+void State::Uncount(int32_t team) {
+	const auto n = inFlight.find(team);
+	inFlight[team] = std::max(0, (n != inFlight.end() ? n->second : 1) - 1);
+}
+int32_t State::Release(int32_t projectile) {
+	const int32_t had = Claim(projectile);
+	if (had > 0) Uncount(shells.at(projectile).team);
+	return had;
 }
 
 bool LargestWanted(const std::vector<Wanted>& list, float& best) {
