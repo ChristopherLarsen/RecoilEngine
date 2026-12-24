@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/SubDive/AutoSurface.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -280,17 +281,22 @@ void EndFerryHelpers(int transport) {
 	for (const CO::UnitId t : CO::HelpersEnded(*state, transport)) {
 		CO::FerryRoute& route = state->ferry[state->SlotOf(t)];
 		const bool onTrip = route.onTrip;
+		const std::vector<CO::FerryHeld> held = std::move(route.held);
 		route = CO::FerryRoute{};
 		state->ferryUnits.Erase(t);
 		const CUnit* h = unitHandler.GetUnit(t);
-		if (!onTrip || h == nullptr || h->isDead || h->commandAI->commandQue.size() < 2 || !Check::MayWrite()) continue;
-		const Command front = h->commandAI->commandQue.front();
-		if (front.GetID() != CMD_MOVE || front.IsInternalOrder()) continue;
-		const float3 to = front.GetPos(0);
-		const float leg[] = {to.x, to.y, to.z};
-		state->givingFerryOrder = true;
-		Give(t, CMD_MOVE, leg, 0);
-		state->givingFerryOrder = false;
+		if (h == nullptr || h->isDead || !Check::MayWrite()) continue;
+		if (onTrip && h->commandAI->commandQue.size() >= 2) {
+			const Command front = h->commandAI->commandQue.front();
+			if (front.GetID() == CMD_MOVE && !front.IsInternalOrder()) {
+				const float3 to = front.GetPos(0);
+				const float leg[] = {to.x, to.y, to.z};
+				state->givingFerryOrder = true;
+				Give(t, CMD_MOVE, leg, 0);
+				state->givingFerryOrder = false;
+			}
+		}
+		PickupApi::HeldLoads(t, held, true);   // UI-GAP-024 v6 R8: its ferry order has ended, so what waited behind it is next
 	}
 }
 
@@ -303,7 +309,9 @@ void EndFerry(int transport) {
 	CUnit* marker = unitHandler.GetUnit(state->ferry[slot].marker);
 	const CO::UnitId markerId = state->ferry[slot].marker;
 	EndFerryHelpers(transport);
+	const std::vector<CO::FerryHeld> held = std::move(state->ferry[slot].held);
 	state->ferry[slot] = CO::FerryRoute{};
+	if (!held.empty() && Check::MayWrite()) PickupApi::HeldLoads(transport, held, false);   // UI-GAP-024 v6 R8: the new order replaced them too
 	// port 11-079: when a helper leaves, the beacon stays
 	const CO::UnitId remaining = CO::FirstFerry(*state, markerId);
 	if (remaining != CO::NO_UNIT) {

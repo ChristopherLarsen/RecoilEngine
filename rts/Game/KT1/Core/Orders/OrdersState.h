@@ -191,6 +191,12 @@ struct FerryArrival {
 	Step step = NO_STEP;
 };
 
+// UI-GAP-024 v6 R8: a unit ordered aboard with Shift while the transport has its ferry order: the load waits behind that one
+struct FerryHeld {
+	UnitId unit = NO_UNIT;
+	int32_t load = 0;                // the units of one command have the same number
+};
+
 struct FerryRoute {                  // ferries[t]
 	bool active = false;
 	UnitId marker = NO_UNIT;
@@ -208,6 +214,7 @@ struct FerryRoute {                  // ferries[t]
 	Step lastLoad = NO_STEP;         // when the cargo count last rose
 	bool helper = false;             // it joined another's route by a guard: the route ends with that one (MO11)
 	bool single = false;             // MO11: the beacon's order is the only one left; ex, ey, ez is its place, and it sets down there
+	std::vector<FerryHeld> held;     // loads behind the ferry order, in the order given; they run when the route's last point is deleted
 };
 
 // MO11 (PARITY:faf-re CUnitWaitForFerryTask.cpp:264-268): what a ferry's rider was ordered to do behind its boarding. Boarding and

@@ -12,6 +12,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Game/KT1/Core/Orders/FerryEdit.h"
+#include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
 namespace KT1::Orders {
@@ -194,11 +195,21 @@ bool FerryBeside(const SimContext&, int transport) {
 	return dx * dx + dz * dz <= reach * reach;
 }
 
-bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued) {
+bool FerryHolds(const SimContext&, int transport, int unit) {
+	const CO::FerryRoute* route = Route(transport);
+	return route != nullptr && CO::HoldsFerryLoad(*route, unit);
+}
+
+bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued, std::span<const int> joined) {
 	const CO::FerryRoute* route = Route(transport);
 	if (route == nullptr) return false;
 	if (std::binary_search(route->riders.begin(), route->riders.end(), unit)) return false;
-	if (queued) return true;
+	if (queued) {
+		CO::State* state = nullptr;
+		Core::DenseIndex::Slot slot{};
+		if (Kept(transport, state, slot)) CO::HoldFerryLoad(state->ferry[slot], unit, joined);
+		return true;
+	}
 	Internal::EndFerry(transport);
 	return false;
 }

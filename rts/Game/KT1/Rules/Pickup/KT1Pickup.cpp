@@ -320,6 +320,27 @@ bool Pickup::Queue(CUnit& t, const CUnit& rider) {
 	return true;
 }
 
+void PickupApi::HeldLoads(int32_t transport, const std::vector<Core::Orders::FerryHeld>& held, bool run) {
+	if (Pickup* r = Pickup::Find(); r != nullptr) r->HeldLoads(transport, held, run);
+}
+void Pickup::HeldLoads(int32_t t, const std::vector<Core::Orders::FerryHeld>& held, bool run) {
+	for (size_t i = 0; i < held.size();) {
+		const int32_t load = held[i].load;
+		const CO::OneCommand one;   // MO10: the units of one command are one load
+		for (; i < held.size() && held[i].load == load; ++i) {
+			const CUnit* c = Doors::Unit(held[i].unit);
+			CUnit* transport = Doors::Unit(t);
+			if (c == nullptr || !HasLoadOnto(*c, t)) continue;   // it has had another order since
+			const bool runs = run && transport != nullptr && transport->team == c->team;
+			if (runs && KindOf(transport) == nullptr) continue;   // DS-000121: the engine's own order boards the unit
+			if (runs && Queue(*transport, *c)) continue;
+			std::vector<float> tags;
+			for (const Command& o : Doors::Queue(*c)) if (LoadsOnto(o, t)) tags.push_back(static_cast<float>(o.GetTag()));
+			for (const float tag : tags) if (CUnit* now = Doors::Unit(held[i].unit); now != nullptr) Give(*now, CMD_REMOVE, {tag});
+		}
+	}
+}
+
 // Its turn: the heaviest that fit are taken, as those of a command that is not queued; the others' orders end
 bool Pickup::StartQueued(int32_t id, int32_t cargo) {
 	const CUnit* t = Doors::Unit(id);
@@ -558,9 +579,17 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		const PK::LoadOntoFacts lf{other != nullptr, other != nullptr && other->team == team, u->unitDef->canfly, KindOf(other) != nullptr};
 		if (!PK::TouchesFerry(lf)) return true;
 		// Reserve also rejects a full hold. Falling through to the stock order here sent the rider walking anyway.
-		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
-		// that replaces the queue ends the route (R10)
-		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift)) return false;
+		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order (R8): the unit keeps the order and
+		// stands at it (OntoAtFront). A load that replaces the queue ends the route (R10)
+		if (shift && Orders::FerryHolds(Doors::Now(), other->id, id) && HasLoadOnto(*u, other->id)) return false;   // it waits there already
+		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift, Joined(other->id))) {
+			if (Carry* c = Carry::Find(); c != nullptr && c->CommandBarred(*other, *u)) {
+				c->NoteRefused(other->id, 1, true);   // DESIGN: one refused unit
+				return false;
+			}
+			Joined(other->id).push_back(id);
+			return true;
+		}
 		if (!PK::TakenAsPickup(lf)) {   // DS-000121: the route is settled; the engine's own order boards the unit
 			// DS-000257: with or without pickup values the transport keeps a place for each unit ordered aboard
 			Carry* c = Carry::Find();
@@ -594,6 +623,7 @@ PK::OntoFront PickupApi::OntoAtFront(int32_t c, int32_t t) {
 	const CUnit* u = Doors::Unit(c);
 	const CUnit* transport = Doors::Unit(t);
 	if (r == nullptr || u == nullptr) return PK::OntoFront::Engine;
+	if (u->GetTransporter() == nullptr && Orders::FerryHolds(Doors::Now(), t, c)) return PK::OntoFront::Stand;   // UI-GAP-024 v6 R8
 	PK::OntoFrontFacts f;
 	f.pickup = PK::TakenAsPickup({transport != nullptr, transport != nullptr && transport->team == u->team, u->unitDef->canfly, r->KindOf(transport) != nullptr});
 	f.aboard = transport != nullptr && u->GetTransporter() == transport;

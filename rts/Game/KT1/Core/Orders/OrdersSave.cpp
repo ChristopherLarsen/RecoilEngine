@@ -23,6 +23,7 @@ constexpr size_t RIDER_BYTES = 13;   // DESIGN: RiderOrders with no order, as wr
 constexpr size_t SPOT_BYTES = 20;    // DESIGN: a FerrySpot, as written below
 constexpr size_t MOVE_BYTES = 20;    // DESIGN: a FerryMove with no leg, as written below
 constexpr size_t LEG_BYTES = 8;      // DESIGN: a FerryLeg, as written below
+constexpr size_t HELD_BYTES = 12;    // DESIGN: a transport, a FerryHeld, as written below
 constexpr size_t LATER_BYTES = 9;    // DESIGN: LaterOrder with no parameter, as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -433,6 +434,13 @@ void SaveState(const State& s, Writer& w) {
 		PutCount(w, k.legs.size());
 		for (const FerryLeg& l : k.legs) { w.I32(l.transport); w.I32(l.leg); }
 	}
+	size_t held = 0;
+	for (const UnitId t : s.ferryUnits.Ids())
+		if (const DenseIndex::Slot i = s.SlotOf(t); i != DenseIndex::NONE) held += s.ferry[i].held.size();
+	PutCount(w, held);
+	for (const UnitId t : s.ferryUnits.Ids())
+		if (const DenseIndex::Slot i = s.SlotOf(t); i != DenseIndex::NONE)
+			for (const FerryHeld& h : s.ferry[i].held) { w.I32(t); w.I32(h.unit); w.I32(h.load); }
 }
 
 bool LoadState(State& s, Reader& r, uint32_t version) {
@@ -520,6 +528,18 @@ bool LoadState(State& s, Reader& r, uint32_t version) {
 			if (!InUnits(k.marker, maxUnits) || !GetCount(r, n, maxUnits, LEG_BYTES)) return false;
 			k.legs.assign(n, {});
 			for (FerryLeg& l : k.legs) { l.transport = r.I32(); l.leg = r.I32(); }
+		}
+	}
+	if (version >= 17) {                                       // before: a load behind a ferry order was not kept
+		if (!GetCount(r, n, maxUnits, HELD_BYTES)) return false;
+		for (size_t k = 0; k < n; ++k) {
+			const int32_t t = r.I32();
+			FerryHeld h;
+			h.unit = r.I32();
+			h.load = r.I32();
+			const DenseIndex::Slot i = InUnits(t, maxUnits) ? s.SlotOf(t) : DenseIndex::NONE;
+			if (i == DenseIndex::NONE || !s.ferry[i].active || !InUnits(h.unit, maxUnits)) return false;
+			s.ferry[i].held.push_back(h);
 		}
 	}
 	s.turnThisStep.clear();

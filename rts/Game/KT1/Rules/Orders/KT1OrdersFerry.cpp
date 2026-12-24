@@ -18,6 +18,7 @@
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
 
 #include "Game/KT1/Core/Orders/FerryEdit.h"
@@ -408,6 +409,7 @@ void RemoveBeacon(CO::State& s, CUnit& marker) {
 	for (const CO::UnitId t : on) DropBoarding(s, t);
 	CO::FerryRoute& route = s.ferry[s.SlotOf(first)];
 	const std::vector<float> points = CO::FerryPoints(route);
+	std::vector<CO::FerryHeld> held = std::move(route.held);   // the loads behind the route: they stay with it, or are next (UI-GAP-024 v6 R8)
 	// the beacon alone: with it goes the last order. One point left: the new beacon is there, and the route stays (CUnitFerryTask.cpp:233-259)
 	CUnit* next = !points.empty() ? MakeFerryMarker({points[0], CGround::GetHeightReal(points[0], points[2], true), points[2]}, marker.team) : nullptr;
 	if (next == nullptr) {
@@ -417,12 +419,14 @@ void RemoveBeacon(CO::State& s, CUnit& marker) {
 		CO::FerryRoute r;
 		r.active = true;
 		r.marker = next->id;
+		r.held = std::move(held);
 		CO::SetFerryPoints(r, std::span<const float>(points).subspan(CO::FERRY_POINT), {next->pos.x, next->pos.y, next->pos.z});
 		route = std::move(r);   // before the old beacon goes: its loss ends the routes on it
 		marker.ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the caller asks MayWrite
 		PublishFerry(next->id, first);
 	}
 	FerryOrder(s, first, CMD_STOP, {}, 0);
+	if (next == nullptr) PickupApi::HeldLoads(first, held, true);
 }
 
 void EditFerry(CO::State& s, CUnit& marker, const CO::FerryPointEdit& e) {

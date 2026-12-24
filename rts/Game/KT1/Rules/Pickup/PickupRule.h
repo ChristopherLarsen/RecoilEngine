@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Orders/OrdersState.h"
 #include "Game/KT1/Core/Pickup/PickupState.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -32,6 +33,7 @@ public:
 	// false: taken as a pickup. ferry: the transport runs one (GG.Ord.ferries)
 	bool Allow(int32_t unit, int32_t team, int32_t cmd, const std::vector<float>& params, bool shift, bool internal, bool ferry);
 	void Take(int32_t transport, int32_t cargo, bool shift, bool keepOrders = false);   // keepOrders: the cargo's own orders run first
+	void HeldLoads(int32_t transport, const std::vector<Core::Orders::FerryHeld>& held, bool run);   // PickupApi.h
 	bool Loading(int32_t transport, int32_t cargo);   // its pickup order still runs
 	bool Loaded(int32_t cargo, int32_t transport);    // false: not one of a load
 	void Destroyed(int32_t unit, bool given = false);

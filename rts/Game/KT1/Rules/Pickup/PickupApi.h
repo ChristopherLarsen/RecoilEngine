@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Orders/OrdersState.h"
 #include "Game/KT1/Core/Pickup/LoadOnto.h"
 #include "Game/KT1/Core/Rally/RallyState.h"
 
@@ -19,6 +20,9 @@ bool HandedOver(int32_t transport, int32_t cargo);
 std::vector<int32_t> BoardWith(int32_t transport, int32_t cargo);
 // MO10: `rider`'s load order onto `transport` is at the front of its queue
 Core::Pickup::OntoFront OntoAtFront(int32_t rider, int32_t transport);
+// UI-GAP-024 v6 R8: the loads that waited behind `transport`'s ferry order, its route gone. run: that order ended and the loads are its
+// next ones; else a new order took the place of all of them, and the units' load orders end too
+void HeldLoads(int32_t transport, const std::vector<Core::Orders::FerryHeld>& held, bool run);
 void FactoryOrders(bool on);                       // set while a factory copies its rally orders to a new unit (port 13-029)
 void FromFactory(int32_t unit, int32_t factory);   // a factory finished `unit` (Q-PORT11D-A: a ferry guarding it may take it)
 bool Ferried(int32_t factory, int32_t unit);       // a transport that guards the factory can carry the unit
