@@ -24,10 +24,10 @@ using FxTextMap = std::map<std::string, std::string, std::less<>>;   // a def's 
 
 // ---------------------------------------------------------------- the facts of gamedata/kt1/fxfacts.lua
 
-struct FxLookFacts {                     // one look class with a gated scorch row or a detonation decal
+struct FxLookFacts {                     // one look class with a gated puff row or a detonation decal
 	std::string fxClass;
-	bool hasGated = false, leaves = false;
-	float gate = 0.0f, size = 0.0f, sizePlus = 0.0f, life = 0.0f, lifePlus = 0.0f;
+	bool hasGated = false;
+	float gate = 0.0f;
 	float radius = 0.0f;                 // map units; 0: the row marks nothing
 	bool hasDecal = false;
 	float decalSize = 0.0f, decalLife = 0.0f, decalCut = 0.0f;
@@ -134,7 +134,7 @@ private:
 	const BlastCoreRow* CoreOf(std::string_view blastClass) const;
 	void Hit(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const;
 	void Blast(const FxWeaponFacts& weapon, const BlastPick& pick, SynWeapon& out) const;
-	void Marks(const FxWeaponFacts& weapon, SynWeapon& out) const;
+	void Marks(const FxTextMap& params, SynWeapon& out) const;
 	void UnitHits(const FxWeaponFacts& weapon, SynWeapon& out) const;
 	uint8_t BuildSlotOf(const FxUnitFacts& unit) const;
 

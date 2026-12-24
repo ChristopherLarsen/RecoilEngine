@@ -110,7 +110,7 @@ struct ScorchConfig {
 	float impact_life_a = 8.0f;           // PARITY:G0-DRAWZOOM-v4 impact_scorch.lifetime_formula_s
 	float impact_draw = 0.1f;             // PARITY:G0-DRAWZOOM-v4 impact_scorch.made_when (a one-in-ten draw)
 	float elmos_per_mu = 8.0f;            // REQ CAM-001 v5 Units (map units x 8 = elmos)
-	float parity_size_min = 8.0f;     // DESIGN: a look's own mark
+	float parity_size_min = 1.0f;     // DESIGN: a look's own mark; the original's smallest is 4 (a beam 1 map unit wide)
 	float parity_alpha = 1.0f;        // PARITY: as weapon_alpha, full
 	int scan_max = 600;               // DESIGN: marks looked at per expiry pass
 	float expire_every_s = 1.0f;      // DESIGN

@@ -113,9 +113,8 @@ void FxDefsPlan::Blast(const FxWeaponFacts& weapon, const BlastPick& pick, SynWe
 	out.blastCore = catalog.Ref(criteriaOwnsHits ? core->effect + config.blast.noflash_suffix : core->effect);
 }
 
-// the look's detonation decal and its gated scorch row
-void FxDefsPlan::Marks(const FxWeaponFacts& weapon, SynWeapon& out) const {
-	const FxTextMap& params = weapon.params;
+// the look's detonation decal and its gated ground puff
+void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 	const std::string* fxClass = Find(params, "fx_class");
 	if (fxClass == nullptr) return;
 	const FxLookFacts* gated = nullptr;
@@ -143,14 +142,9 @@ void FxDefsPlan::Marks(const FxWeaponFacts& weapon, SynWeapon& out) const {
 		b.lifeS = beam->beamLifeTicks * 0.1f;   // the pack's ticks of 0.1 s (G0-WVFXBEAM [scorch])
 	}
 	if (gated == nullptr || !(gated->radius > 0)) return;
-	GatedScorch& g = out.gated;
+	GatedPuff& g = out.gated;
 	g.on = true;
-	g.leaves = gated->leaves && weapon.areaOfEffect > 0.0f;   // PARITY:lua Projectile.lua:399: a mark only for a shot with a damage radius
 	g.gate = gated->gate;
-	g.size = gated->size;
-	g.sizePlus = gated->sizePlus;
-	g.life = gated->life;
-	g.lifePlus = gated->lifePlus;
 	g.radius = gated->radius * config.core.gate_radius_unit;
 	if (const std::string* faction = Find(params, "fx_faction"))
 		g.puff = catalog.Ref(LibraryName(*faction, *fxClass, Value(params, "fx_scale", "s"), "puff"));
@@ -190,11 +184,11 @@ SynWeapon FxDefsPlan::Weapon(const FxWeaponFacts& weapon) const {
 	SynWeapon out;
 	const BlastPick pick = PickBlast(weapon);
 	Hit(weapon, pick, out);
-	Marks(weapon, out);
+	Marks(weapon.params, out);
 	UnitHits(weapon, out);
 	Blast(weapon, pick, out);
-	// gfx_scorch: the Lua compares damageAreaOfEffect (a radius) with its smallest diameter (kept)
-	out.scorchWatched = weapon.areaOfEffect >= config.relay.scorch_min_area && weapon.type != "BeamLaser";
+	// PARITY:lua Projectile.lua:399: a mark for every shot with a damage radius, none without; its size by the weapon (Draw/Decals)
+	out.scorchWatched = weapon.areaOfEffect > config.relay.scorch_min_area && weapon.type != "BeamLaser";
 	if (!mods.designData) out.script = TreeOf(Value(facts.treeOfClass, Value(weapon.params, "fx_class")));
 	out.push = PushWeaponOf(config.wreck, weapon.damage, weapon.areaOfEffect);
 	return out;
