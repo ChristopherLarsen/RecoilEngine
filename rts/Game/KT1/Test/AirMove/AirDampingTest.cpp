@@ -5,9 +5,13 @@
 #include "Game/KT1/Core/AirMove/HoverBank.h"
 #include "Game/KT1/Core/AirMove/IdleLanding.h"
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h"
+#include "Game/KT1/Core/AirMove/WingedApproach.h"
 #include "Game/KT1/Core/AirMove/PassThrough.h"
 #include "Game/KT1/Core/AirMove/BreakOff.h"
 #include "Game/KT1/Test/KT1Test.h"
+
+#include <algorithm>
+#include <cmath>
 
 namespace AM = KT1::Core::AirMove;
 
@@ -216,4 +220,50 @@ KT1_RATE_CASE("AIRMOVE-LANDING-SPEED", "MOV-PAR M-1: a winged aircraft slows ont
 	KT1_CHECK(coasted > 53.5f && coasted < 57.5f);
 	// onto a chosen spot it is never stuck at rest: a tenth of its top speed
 	KT1_CHECK(near(1000 - left(1000, 0, 90, true, 1.0f), 9, 0.001f));
+}
+
+KT1_CASE("AIRMOVE-WINGED-APPROACH", "MO3, MO8d: a winged aircraft wants no more than the way left a second, less with its nose off, and is flown straight onto the point at the end") {
+	// UEA0101: 19 map units a second, StartTurnDistance 5; 8 elmos a map unit, 30 steps a second
+	const auto aim = [](float dist, float align, bool through) { return AM::ApproachPoint(dist, 152.0f / 30, align, through, 40.0f, 1, 1, false, 30); };
+	const auto near = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+	KT1_CHECK(near(aim(400, 1, false).speed * 30, 152));
+	KT1_CHECK(near(aim(100, 1, false).speed * 30, 100));    // the way left
+	KT1_CHECK(near(aim(100, 0.8f, false).speed * 30, 80));  // times how well the nose points there
+	KT1_CHECK(near(aim(100, -1, false).speed * 30, 50));    // a half at least
+	KT1_CHECK(!aim(41, -1, false).straight);
+	KT1_CHECK(aim(39, -1, false).straight && near(aim(39, -1, false).speed * 30, 39));
+	KT1_CHECK(!aim(10, 1, true).straight && near(aim(10, 1, true).speed * 30, 152));   // a further point follows: no slowing
+}
+
+KT1_RATE_CASE("AIRMOVE-WINGED-SETTLES", "MO3, MO8d: a winged aircraft comes to rest on a point inside its turning circle, from any side, at both rates") {
+	const int sps = testCase.StepsPerSecond();
+	// top speed and turn (elmos, radians a second), start-turn distance, damping cap: UEA0101, UEA0103, UEA0304, XSA0402
+	const float craft[][4] = {{152, 0.8f, 40, 1}, {80, 1.5f, 11.2f, 2}, {136, 1.2f, 40, 2}, {144, 0.9f, 8, 2}};
+	for (const auto& c : craft) {
+		for (int side = 0; side < 8; ++side) {
+			// it passes abeam of the point at top speed, the point well inside its turning circle
+			float x = 60 * std::cos(side * 0.785398f), z = 60 * std::sin(side * 0.785398f), nose = 0, speed = c[0] / sps, vx = 0, vz = speed;
+			const float rise = std::log(10.0f) / 3.8f / sps;
+			for (int i = 0; i < 30 * sps; ++i) {
+				const float dist = std::hypot(x, z), wx = -x / dist, wz = -z / dist;
+				const auto a = AM::ApproachPoint(dist, c[0] / sps, std::sin(nose) * wx + std::cos(nose) * wz, false, c[2], 1, c[3], false, sps);
+				if (a.straight) {
+					const float keep = std::exp(-a.rate);
+					vx = wx * a.speed + (vx - wx * a.speed) * keep;
+					vz = wz * a.speed + (vz - wz * a.speed) * keep;
+					speed = std::hypot(vx, vz);
+				} else {
+					const float off = std::remainder(std::atan2(wx, wz) - nose, 6.2831853f), most = c[1] / sps;
+					nose += std::clamp(off, -most, most);
+					speed = a.speed - (a.speed - speed) * std::exp(-(speed < a.speed ? rise : a.rate));
+					vx = std::sin(nose) * speed;
+					vz = std::cos(nose) * speed;
+				}
+				x += vx;
+				z += vz;
+			}
+			KT1_CHECK(std::hypot(x, z) < c[2]);
+			KT1_CHECK(speed * sps < 8);
+		}
+	}
 }

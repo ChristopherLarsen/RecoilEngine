@@ -161,6 +161,7 @@ private:
 	bool BomberActive() const;
 	bool InTransportOrder() const;
 	bool InAttackOrder() const;
+	bool InTravelOrder() const;     ///< the front order travels to a point: no attack, no guard, no break-off leg
 	bool InInternalMove() const;
 
 	/// a horizontal step rounded towards zero onto the float grid around position p
