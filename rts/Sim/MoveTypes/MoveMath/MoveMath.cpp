@@ -749,6 +749,32 @@ bool CMoveMath::SupComStandingUnit(const CSolidObject* o, const CSolidObject* ow
 	return (!u->IsMoving() && u->moveType != nullptr && u->moveType->progressState != AMoveType::Active);
 }
 
+bool CMoveMath::SupComStanderOn(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* owner)
+{
+	const int x0 = xSquare - moveDef.xsizeh, x1 = xSquare + moveDef.xsizeHi;
+	const int z0 = zSquare - moveDef.zsizeh, z1 = zSquare + moveDef.zsizeHi;
+
+	MoveTypes::CheckCollisionQuery query = (owner != nullptr)? MoveTypes::CheckCollisionQuery(owner): MoveTypes::CheckCollisionQuery(&moveDef);
+	query.UpdateElevationForPos(int2(xSquare, zSquare));
+
+	// what stands across an edge is on the ground map at most a square off
+	for (int z = std::max(z0 - 1, 0); z <= std::min(z1 + 1, mapDims.mapy - 1); z++) {
+		for (int x = std::max(x0 - 1, 0); x <= std::min(x1 + 1, mapDims.mapx - 1); x++) {
+			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+
+			for (size_t i = 0, n = cell.size(); i < n; i++) {
+				const CSolidObject* o = cell[i];
+
+				if (SupComStandingUnit(o, owner) && (ObjectBlockType(o, &query) & BLOCK_MOBILE) != 0
+						&& KT1::Core::Move::StandsOnSquares(o->pos.x / SQUARE_SIZE, o->moveDef->xsize * 0.5f, x0, x1)
+						&& KT1::Core::Move::StandsOnSquares(o->pos.z / SQUARE_SIZE, o->moveDef->zsize * 0.5f, z0, z1))
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
 // squared distance between the segment a-b and the axis-aligned rectangle (cx, cz) +- (hx, hz); 0 when they meet
 float CMoveMath::SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz)
 {

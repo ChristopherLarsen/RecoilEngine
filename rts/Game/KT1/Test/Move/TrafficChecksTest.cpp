@@ -137,6 +137,29 @@ KT1_CASE("MOVE-ALONG-ROUTE", "PTH-009-B, C: a tank from beside a gap finds it al
 	KT1_CHECK(places == 5);                                       // every 8 of 40, round the corner too, points on top of one another passed
 }
 
+KT1_CASE("MOVE-STANDS-ON-SQUARES", "PTH-008-E3: a unit across two squares closes both, one in the middle of a square only that one") {
+	using namespace KT1::Core::Move;
+	// L22138: the gap is rows 254 and 255, the tank stands at 255.0, one square wide
+	KT1_CHECK(StandsOnSquares(255.0f, 0.5f, 254, 254));
+	KT1_CHECK(StandsOnSquares(255.0f, 0.5f, 255, 255));
+	KT1_CHECK(!StandsOnSquares(255.0f, 0.5f, 253, 253));
+	KT1_CHECK(!StandsOnSquares(255.0f, 0.5f, 256, 256));
+	KT1_CHECK(!StandsOnSquares(254.5f, 0.5f, 255, 255));   // in the middle of a square: the next is free
+	KT1_CHECK(!StandsOnSquares(254.5f, 0.5f, 253, 253));
+	KT1_CHECK(StandsOnSquares(254.5f, 0.5f, 254, 254));
+	KT1_CHECK(StandsOnSquares(255.0f, 0.5f, 252, 254));    // a wider mover beside it
+}
+
+KT1_CASE("MOVE-NEARER-IN-QUEUE", "PTH-002-A, PTH-004-A: of two at a gap one unit wide exactly one waits") {
+	using namespace KT1::Core::Move;
+	// L22140: units 7270 at (1490, 1173) and 20070 at (1483, 1208), the gap at (1496, 1192): each went on
+	const float a = 19.9f, b = 20.6f;
+	KT1_CHECK(NearerInQueue(a, 7270, b, 20070));
+	KT1_CHECK(!NearerInQueue(b, 20070, a, 7270));
+	KT1_CHECK(NearerInQueue(a, 7270, a, 20070));
+	KT1_CHECK(!NearerInQueue(a, 20070, a, 7270));
+}
+
 KT1_CASE("MOVE-OFF-WALL", "PTH-009-D: a tank refused at the corner of a gap's mouth goes across to the gap's line, not on into the wall") {
 	using namespace KT1::Core::Move;
 	// L21434: walls west of x 1652 but for the gap z 1208..1232; a 16 x 16 tank at (1656, 1207.5) aimed at its goal far behind the wall

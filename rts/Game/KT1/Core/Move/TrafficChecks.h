@@ -77,6 +77,22 @@ inline constexpr bool StepLeavesGap(int dx, int dz, int xsize, int zsize)
 	return (dx < 0 ? -dx : dx) > xsize || (dz < 0 ? -dz : dz) > zsize;
 }
 
+// PTH-008-E3. A unit stands on every square its footprint really covers. The ground map holds whole squares, so a tank in the middle of a gap two
+// squares wide is on one of them only, and the search led the next tank through the other. at: its middle along one axis, half: half its
+// footprint, first..last: the squares asked about, all in squares; less than a tenth of a square over an edge does not count (DESIGN).
+// PARITY: faf-re COGrid.cpp:1264-1352: a cell is closed by any standing unit whose own box, where it really is, meets the cell.
+inline constexpr bool StandsOnSquares(float at, float half, int first, int last)
+{
+	return at + half > first + 0.1f && at - half < last + 0.9f;
+}
+
+// PTH-002-A, B, PTH-004-A, B. The queue at a gap as wide as one unit: the one with less way left goes first, the lower id on a tie, so of any two
+// exactly one waits. By arrival, one that came later but nearer went on, and the first one as well.
+inline constexpr bool NearerInQueue(float theirs, int theirId, float mine, int myId)
+{
+	return theirs < mine || (theirs == mine && theirId < myId);
+}
+
 // PTH-002-G. The max-res search steps two squares at a time, so it only reaches every second row and column, counted from the start. A gap just
 // as wide as the unit can lie on the rows it never tests. OtherStart gives the three starts beside the unit's square that reach the rest: the
 // next row, the next column, both; each on the side the unit is nearer to. x, z: the unit's place in squares.
