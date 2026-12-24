@@ -180,10 +180,11 @@ void CCannon::FireImpl(const bool scriptCall)
 
 	// KT1 port 06-110: customParams.fixed_spread_radius (elmos) scales the spray with target
 	// distance so shells land within that ground radius at any range.
-	float spray = SprayAngleExperience();
 	if (const float r = weaponDef->kt1FixedSpreadRadius; r > 0.0f)
-		spray = r / std::max(targetVec.Length2D(), 1.0f);
-	launchDir += (gsRNG.NextVector() * spray + SalvoErrorExperience());
+		launchDir += gsRNG.NextVector() * (r / std::max(targetVec.Length2D(), 1.0f));
+	else
+		launchDir = KT1Sprayed(launchDir);   // CO3
+	launchDir += SalvoErrorExperience();
 	launchDir.SafeNormalize();
 
 	// KT1 BAL-MV: the original's launch reads the straight distance here, its aim the horizontal one

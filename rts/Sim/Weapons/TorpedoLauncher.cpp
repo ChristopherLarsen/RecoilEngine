@@ -75,7 +75,7 @@ void CTorpedoLauncher::FireImpl(const bool scriptCall)
 	}
 
 	ProjectileParams params = GetProjectileParams();
-	params.speed = vel;
+	params.speed = KT1Sprayed(vel);   // KT1 hook: CO3, the tubes with FiringRandomness (UAS0201, XSS0201)
 	params.pos = weaponMuzzlePos;
 	params.end = currentTargetPos;
 	params.ttl = (ttl == 0)? math::ceil(std::max(dist, range) / projectileSpeed + Rate::Of30(25, GAME_SPEED)): ttl;

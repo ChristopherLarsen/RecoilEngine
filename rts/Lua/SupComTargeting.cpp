@@ -52,6 +52,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Game/KT1/Core/Targeting/TargetPick.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"   // KT1 hook: CO18, LiveReload
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"   // KT1 hook: the playable rectangle
 
 namespace {
@@ -81,6 +82,7 @@ struct Gun {
 	int skipEnd = 0;
 	bool noticing = false;   // a target was seen; the next scan takes it
 	int misses = 0;          // port 06-063: shots in a row that missed a still target from a still unit
+	int since = -1;          // CO18: the frame it got a target where it had none; -1: it has none
 	int counted = -1;        // pr-combat-03: the target they missed, the gun's own or the ordered one
 	int snipe = 0;           // port 06-061: 0 the default priorities; 1 the snipe list without commanders; 2 with them
 	int pref = 0;            // port 17-199: the preferred class (KT1::Targeting::PreferredClass), 0 none
@@ -505,6 +507,18 @@ bool ReachesOrder(const CUnit* u, CWeapon& wp, const WDef& w, const CUnit* order
 		return true;
 	return dist > w.rangeMin && dist <= wp.range + ordered->radius && wp.TryTarget(SWeaponTarget(ordered, true));
 }
+// CO18. Left out: a bomb's gun (NeedToComputeBombDrop), one fired by hand or from a store, and one that waits for its energy or is in a salvo
+bool ReadyTooLong(const CWeapon* wp, const Gun& g, int f) {
+	const auto& cp = wp->weaponDef->customParams;
+	const auto arc = cp.find("arc");
+	if ((arc != cp.end() && arc->second == "drop") || wp->weaponDef->manualfire || wp->weaponDef->stockpile || wp->salvoLeft > 0 || WNum(wp, "shot_cost_energy", 0.0) > 0.0)
+		return false;
+	namespace US = KT1::Core::UnitScript;
+	const int period = US::Frames(float(WNum(wp, "fire_period", wp->reloadTime / double(GAME_SPEED)) + WNum(wp, "charge_time", 0.0) + WNum(wp, "muzzle_charge_delay", 0.0)), GAME_SPEED);
+	const int shotAt = wp->reloadStatus - US::LiveReload(wp->reloadTime, wp->owner->reloadSpeed, GAME_SPEED);
+	constexpr int WAIT = 3 * GAME_SPEED;   // PARITY:lua DefaultProjectileWeapon.lua:932
+	return KT1::Core::Targeting::ReadyTooLong(f, g.since, shotAt, period, WAIT);
+}
 constexpr int MODE_RECHECK = 15;   // DESIGN: maximum interval between visits to an inactive mode
 
 void Visit(int uid, int f) {
@@ -541,6 +555,8 @@ void Visit(int uid, int f) {
 		}
 		const WDef& w = wdefs[g.wd];
 		int seen = g.target;   // port 06-066
+		if (g.target < 0) g.since = -1;
+		else if (g.since < 0) g.since = f;
 		if (!g.black.empty())   // pr-combat-03
 			KT1::Core::Targeting::BlacklistLift(g.black, u->speed.SqLength() <= STILL_SQ);
 		bool failed;
@@ -613,6 +629,21 @@ void Visit(int uid, int f) {
 				}
 				KT1::Core::Targeting::LoseTarget(g, f, w.scan);   // PARITY E4: waits for its interval
 			}
+		}
+		// CO18: what an order, an attack-move or an aircraft's own attack holds is given back by the original's next look, so it is left alone here
+		const bool ownPick = g.target >= 0 && !over && g.target != fo && !WFlag(wp, "auto_initiate");
+		if (ownPick && f >= g.nextScan && KT1::Core::Targeting::HeldOutOfReach(HDist(u, U(g.target)), range, w.rangeMin)) {
+			const int c = Scan(u, g, w, range, f, -1);
+			if (c >= 0)
+				g.target = c;
+			g.nextScan = f + w.scan;
+			if (c < 0 && HDist(u, U(g.target)) <= w.rangeMin)   // the original's search does not take it back, unless the hull can turn to it
+				if (!Mobile(u) || !WFlag(wp, "slaved_to_body"))
+					g.target = -1;
+		}
+		if (ownPick && g.target >= 0 && ReadyTooLong(wp, g, f)) {
+			KT1::Core::Targeting::LoseTarget(g, f, w.scan);
+			if (apply) wp->DropCurrentTarget();
 		}
 		// overkill: at each scan a gun whose target is already doomed takes another one if there is one
 		// port 06-015: a weapon flagged disable_while_reloading keeps its target until its reload ends
@@ -1198,16 +1229,16 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 9;   // 9: Gun.counted, pr-combat-03; 8: WDef.arc, HIT-LOF; 7: Gun.black, 06-066
+constexpr std::uint32_t TARGETING_STATE_VERSION = 10;   // 10: Gun.since, CO18; 9: Gun.counted, pr-combat-03; 8: WDef.arc, HIT-LOF; 7: Gun.black, 06-066
 constexpr std::uint32_t TARGETING_STATE_VERSION_MIN = 8;   // DESIGN: the oldest read: a save of batch 1235, without Gun.counted
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
-	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.counted); SIO::Put(os, g.snipe); SIO::Put(os, g.pref); SIO::PutVec(os, g.own); SIO::PutVec(os, g.black);
+	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.counted); SIO::Put(os, g.since); SIO::Put(os, g.snipe); SIO::Put(os, g.pref); SIO::PutVec(os, g.own); SIO::PutVec(os, g.black);
 }
 void GetGun(std::istream& is, Gun& g, std::uint32_t version) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); if (version >= 9) SIO::Get(is, g.counted); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own); SIO::GetVec(is, g.black);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); if (version >= 9) SIO::Get(is, g.counted); if (version >= 10) SIO::Get(is, g.since); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own); SIO::GetVec(is, g.black);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
 	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin); SIO::Put(os, w.arc);

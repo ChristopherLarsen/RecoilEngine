@@ -102,6 +102,7 @@ public:
 	float MoveErrorExperience() const;
 	float AccuracyExperience() const { return (accuracyError * ExperienceErrorScale()); }
 	float SprayAngleExperience() const { return (sprayAngle * ExperienceErrorScale()); }
+	float3 KT1Sprayed(const float3& launch) const;   // KT1 hook: CO3, a launch direction or velocity turned by the shot's own spread
 	float3 SalvoErrorExperience() const { return (salvoError * ExperienceErrorScale()); }
 
 	bool StopAttackingTargetIf(const std::function<bool(const SWeaponTarget&)>& pred);

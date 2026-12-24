@@ -16,6 +16,11 @@ namespace KT1::Core::Projectiles {
 // DESIGN: ball radius per unit of normal per-axis spread (sqrt 5), so the shot cone's spread matches
 constexpr float kSpreadBallPerSigma = 2.2360680f;
 
+// CO3, PARITY:faf-re unit/core/UnitWeapon.cpp:3960-3975: a gun and a ship's torpedo tube turn their shot by one normal draw each of pitch and heading,
+// as the high shells do (ProjectileMath.h JitterLaunch), so one shot in three goes further off than the stated angle. The ball above is the
+// carrier of the value alone: this gives the standard deviation back, radians
+inline float SigmaFromSpray(float spray) { return spray / kSpreadBallPerSigma; }
+
 // whether a weapon's "spread" turns into an angular spray: high-arc shells use it as a ground scatter
 // (ProjectileState), a fixed_spread_radius weapon has its own rule (06-110), and a stock sprayAngle wins
 inline bool SpreadIsAngular(float spreadDeg, bool highArc, float fixedSpreadRadius, float stockSpray) {

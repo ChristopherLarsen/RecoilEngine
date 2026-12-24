@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
+#include "Game/KT1/Core/Projectiles/ProjectileMath.h" // KT1 hook: CO3 JitterLaunch
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Core/Projectiles/WaterGun.h" // MO7b
 #include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: SIM-10HZ, LiveReload
@@ -705,6 +706,26 @@ void CWeapon::UpdateFire()
 	owner->lastMuzzleFlameSize = muzzleFlareSize;
 	owner->lastMuzzleFlameDir = wantedDir;
 	owner->script->FireWeapon(weaponNum);
+}
+
+
+// KT1 hook: CO3 (Core/Projectiles/FiringSpread.h SigmaFromSpray). A definition with the engine's own sprayAngle keeps the engine's even draw
+float3 CWeapon::KT1Sprayed(const float3& launch) const
+{
+	const float spray = SprayAngleExperience();
+	if (spray <= 0.0f)
+		return launch;
+	if (weaponDef->sprayAngle > 0.0f)
+		return launch + gsRNG.NextVector() * spray * launch.Length();
+	namespace PR = KT1::Core::Projectiles;
+	PR::Trig trig;
+	trig.sin = [](float a) { return float(math::sin(a)); };
+	trig.cos = [](float a) { return float(math::cos(a)); };
+	trig.log = [](float a) { return float(math::log(a)); };
+	const PR::NormalPair n = PR::DrawNormals(trig, [] { return gsRNG.NextFloat(); });
+	const float sigma = PR::SigmaFromSpray(spray);
+	const PR::V3 v = PR::JitterLaunch(trig, PR::V3{launch.x, launch.y, launch.z}, n.first * sigma, n.second * sigma);
+	return float3(v.x, v.y, v.z);
 }
 
 
