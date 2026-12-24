@@ -11,7 +11,9 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Shields/ShieldState.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Map/Ground.h"
@@ -289,7 +291,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 	s.store = s.store - 1;
 	Publish(unit);
-	s.readyAt = f + SI::Frames(d.firePeriod, FPS);
+	s.readyAt = f + Core::UnitScript::Frames(d.firePeriod, Core::Rate::StepsPerSecond());   // as a gun's fire period (SIM-10HZ C1)
 	SI::Icpt i;
 	i.hx = mx - u->pos.x;
 	i.hz = mz - u->pos.z;
