@@ -185,8 +185,7 @@ DeathParts PartsOfDeath(const DeathConfig& c, const DeathPlan& plan, DeathKind k
 		return parts;
 	}
 	parts.timed = kind == DeathKind::Structure && legacy >= c.timed_threshold;
-	if (layer == DeathLayer::Sub)
-		return parts;
+	// PARITY: lua/defaultexplosions.lua:233-326: under water there are no emitters by size, but the light every death has: a "sub" row
 	const float bound = c.bound_xz_factor * (sx + sz);
 	for (const DeathSelect& row: plan.selection) {   // a bound on a class edge takes the larger class
 		if (row.layer == layer && bound >= row.lo && (row.hi < 0.0f || bound < row.hi)) {
