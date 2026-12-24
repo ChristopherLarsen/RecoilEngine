@@ -338,14 +338,14 @@ private:
 	bool Ring(const U::Spot& p, float r, const Look& look, const std::string& role, const std::string& name, bool interceptor = false,
 			float least = 0.0f, float leastWidth = 0.0f) {
 		const auto filter = I::FilterOf(role, interceptor);
-		if (!filters.Shown(filter)) return false;
+		if (!placing && !filters.Shown(filter)) return false;
 		I::RangeRing g{p.x, p.z, r, look.alpha, role, name, filter};
 		const float weight = looks[role].width;
 		g.inner = least;
 		g.colour = look.colour;
 		g.width = look.width * weight;
 		g.innerWidth = leastWidth * weight;
-		g.layer = filters.Merged(filter) ? -1 : layer;      // a combined section is drawn once, by Merged
+		g.layer = !placing && filters.Merged(filter) ? -1 : layer;      // a combined section is drawn once, by Merged
 		g.alone = alone;
 		drawn.push_back(std::move(g));
 		return true;
@@ -403,7 +403,7 @@ private:
 			if (!filters.Has(std::string("+") + section)) continue;
 			std::vector<const I::RangeRing*> rings;
 			float alpha = 0.0f;
-			for (const auto& g: drawn) if (std::string(I::SectionOf(g.filter)) == section) {
+			for (const auto& g: drawn) if (g.layer < 0 && std::string(I::SectionOf(g.filter)) == section) {
 				rings.push_back(&g);
 				alpha = std::max(alpha, g.alpha);
 			}
@@ -432,6 +432,8 @@ private:
 			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor, w.least, I::RangeWidth(width, false, true))) continue;
 			++weapons;
 		}
+		if (const float shield = I::ShieldRingRadius(d); shield > 0.0f
+			&& Ring(p, shield, {looks["defence"].colour, WEAPON * alpha, width}, "defence", d.title)) ++weapons;
 	}
 	static float BuildReach(const U::Def& d) {
 		return I::BuildRingRadius(d, Input::BuildDistance(d.id), Input::ReachSide(d.id));
@@ -543,8 +545,13 @@ private:
 		if (!p) return;
 		layer = 0;
 		alone = false;
+		placing = true;                    // PARITY (faf-re RangeRenderer.cpp:568-623): every ring it has, each on its own, whatever the filters say
 		Weapons(*d, *p, focus, width);
+		// PARITY:UI2b an engineering station's reach too: the same profiles over the placed structure (faf-re RangeRenderer.cpp:1550-1551)
+		if (const float reach = d->builder ? BuildReach(*d) : 0.0f; reach > 0.0f)
+			Ring(*p, reach, {looks["build"].colour, focus, I::RingWidth(BUILD_WIDTH, ZoomNow().iconAlpha)}, "build", d->title);
 		Sources(*d, *p, INTEL_BRIGHT * focus, width);
+		placing = false;
 	}
 	void Label() {                         // UI-GAP-017 R4
 		if (hidden || drawn.empty()) return;
@@ -570,6 +577,7 @@ private:
 	static constexpr int SELECTED = 1, OTHERS = 2;   // the merged layers: the selection, and every other unit's (the all-units options)
 	int layer = 0;                         // the layer Ring puts the next rings in
 	bool alone = false;
+	bool placing = false;                  // the next rings are the structure's at the cursor
 	I::Filters filters;
 	int weapons = 0, intel = 0;
 };
