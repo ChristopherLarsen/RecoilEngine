@@ -281,7 +281,8 @@ private:
 	std::optional<V3> GroundPoint(const Spec& w, const Flight& f, World& world);
 	std::optional<V3> TargetPos(const Flight& f, const V3* from, World& world);
 	void LeadLow(int32_t pro, const Spec& w, World& world);
-	void LeadStraight(int32_t pro, World& world);
+	float GainingLaunch(int32_t pro, const Spec& w, World& world);
+	void LeadStraight(int32_t pro, const Spec& w, World& world);
 	void Vary(int32_t pro, float share, World& world);
 	void Loft(int32_t pro, Flight& f, const V3& p, World& world);
 	void NextLeg(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
