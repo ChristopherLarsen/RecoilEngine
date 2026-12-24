@@ -322,6 +322,26 @@ KT1_CASE("FACTORY-FERRY-WAIT-ENDS", "its owner's order ends the wait; the orders
 	KT1_CHECK(s.ferryRiders.count(4) == 0 && s.ferryRiders.count(5) == 1 && s.factoryRiders[11] == std::vector<int32_t>{5});
 }
 
+KT1_CASE("FACTORY-FERRY-SHIFT", "an order added with Shift stands behind the wait and the rest; one that replaces them drops it") {
+	constexpr int32_t SHIFT = 32, FIGHT = 16;
+	Pickup::State s;
+	s.ferryRiders[4] = Pickup::MakeFerryRider(11, {At(MOVE, 1, 2), At(PATROL, 5, 6)}, MOVE);
+	KT1_CHECK(Pickup::AddBehindWait(s.ferryRiders, 4, false, {FIGHT, SHIFT, {7, 0, 8}}));
+	KT1_CHECK(Pickup::AddBehindWait(s.ferryRiders, 4, false, {GUARD, SHIFT, {40}}));
+	KT1_CHECK(!Pickup::AddBehindWait(s.ferryRiders, 4, true, {MOVE, SHIFT, {1, 0, 1}}));    // the exit's own
+	KT1_CHECK(!Pickup::AddBehindWait(s.ferryRiders, 5, false, {MOVE, SHIFT, {1, 0, 1}}));   // no rider
+	auto& r = s.ferryRiders[4];
+	float x = 0, z = 0;
+	KT1_CHECK(r.Goal(x, z) && x == 1.0f && z == 2.0f);                                      // the ride stays as it was
+	KT1_CHECK(!Pickup::RiderReleased(r, {false, false, true}) && r.rest.size() == 1 && r.added.size() == 2);
+	KT1_CHECK(!Pickup::RiderReleased(r, {true, false, true}));
+	KT1_CHECK(Pickup::AddBehindWait(s.ferryRiders, 4, false, {MOVE, SHIFT, {9, 0, 9}}));    // aboard as well
+	KT1_CHECK(Pickup::RiderReleased(r, {false, false, true}));
+	KT1_CHECK(r.added.size() == 3 && r.added[0].cmd == FIGHT && r.added[2].params[0] == 9.0f);
+	Pickup::ForgetFerryTarget(s.ferryRiders, 40);
+	KT1_CHECK(r.added.size() == 2 && r.added[1].cmd == MOVE);
+}
+
 KT1_CASE("FACTORY-FERRY-STEP", "Q-PORT11D-A: a transport guarding a factory loads its output, waits while it builds, then goes") {
 	using Pickup::FerryStep;
 	Pickup::FerryFacts f;

@@ -20,13 +20,21 @@
 
 namespace KT1::Core::Pickup {
 
+// an order its owner added with Shift: the wait is the order the unit runs, so it stands behind the wait and behind the rest
+struct AddedOrder {
+	int32_t cmd = 0, options = 0;
+	std::vector<float> params;
+	template<class A> void Walk(A& a) { a(cmd, options, params); }
+};
+
 struct FerryRider {   // by unit; saved
 	int32_t factory = -1;
 	bool called = false, aboard = false;
 	bool hasGoal = false;                 // gx, gz: the last of the skipped moves
 	float gx = 0, gz = 0;
 	std::vector<Rally::KeptOrder> rest;   // its orders once it is down
-	template<class A> void Walk(A& a) { a(factory, called, aboard, hasGoal, gx, gz, rest); }
+	std::vector<AddedOrder> added;        // then these
+	template<class A> void Walk(A& a) { a(factory, called, aboard, hasGoal, gx, gz, rest, added); }
 
 	// where its transport sets it down: the last skipped move, else the last point of the rest
 	bool Goal(float& x, float& z) const {
@@ -74,9 +82,19 @@ inline bool EndsWait(const FerryRider& r, bool carried, bool exitOrder, bool rep
 }
 
 using FerryRiders = std::map<int32_t, FerryRider>;
+// an order with Shift to a unit that waits or rides. true: kept. The exit's own orders are not
+inline bool AddBehindWait(FerryRiders& riders, int32_t unit, bool exitOrder, AddedOrder order) {
+	const auto it = riders.find(unit);
+	if (it == riders.end() || exitOrder) return false;
+	it->second.added.push_back(std::move(order));
+	return true;
+}
 // a dead unit's id can be used again: no kept order may still name it
 inline void ForgetFerryTarget(FerryRiders& riders, int32_t unit) {
-	for (auto& [id, r] : riders) std::erase_if(r.rest, [unit](const Rally::KeptOrder& o) { return !o.point && o.target == unit; });
+	for (auto& [id, r] : riders) {
+		std::erase_if(r.rest, [unit](const Rally::KeptOrder& o) { return !o.point && o.target == unit; });
+		std::erase_if(r.added, [unit](const AddedOrder& o) { return o.params.size() == 1 && static_cast<int32_t>(o.params[0]) == unit; });
+	}
 }
 
 } // namespace KT1::Core::Pickup

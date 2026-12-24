@@ -42,6 +42,7 @@ public:
 
 	bool Ferried(int32_t factory, const CUnit& cargo) const;
 	bool WaitForFerry(int32_t unit, int32_t factory, const std::vector<Core::Rally::KeptOrder>& rally);
+	bool HoldAdded(int32_t unit, const ::Command& c, const std::vector<float>& params);   // true: kept behind the unit's wait for the ferry
 	void FerryRidersStep();   // the riders whose wait or ride is over get the rest of their orders
 
 	Core::Pickup::State state;

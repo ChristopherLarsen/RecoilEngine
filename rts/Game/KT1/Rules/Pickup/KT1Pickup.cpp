@@ -721,8 +721,14 @@ bool Pickup::WaitForFerry(int32_t unit, int32_t factory, const std::vector<Core:
 	return true;
 }
 
+bool Pickup::HoldAdded(int32_t unit, const Command& c, const std::vector<float>& params) {
+	const int32_t cmd = c.GetID();
+	if (giving || c.IsInternalOrder() || (c.GetOpts() & SHIFT_KEY) == 0 || Keeps(cmd) || cmd == CMD_STOP || cmd == CMD_REMOVE || cmd == CMD_INSERT) return false;
+	return PK::AddBehindWait(state.ferryRiders, unit, exitOrders, {cmd, c.GetOpts(), params});
+}
+
 void Pickup::FerryRidersStep() {
-	std::vector<std::pair<int32_t, std::vector<Core::Rally::KeptOrder>>> due;
+	std::vector<std::pair<int32_t, PK::FerryRider>> due;
 	for (auto it = state.ferryRiders.begin(); it != state.ferryRiders.end();) {
 		const CUnit* u = Doors::Living(it->first);
 		PK::RiderFacts facts;
@@ -732,10 +738,14 @@ void Pickup::FerryRidersStep() {
 		facts.factory = u != nullptr && fac != nullptr && fac->team == u->team;
 		facts.walking = u != nullptr && (u->UsingScriptMoveType() || !Doors::Queue(*u).empty());
 		if (u != nullptr && !PK::RiderReleased(it->second, facts)) { ++it; continue; }
-		if (u != nullptr) due.emplace_back(it->first, std::move(it->second.rest));
+		if (u != nullptr) due.emplace_back(it->first, std::move(it->second));
 		it = state.ferryRiders.erase(it);
 	}
-	for (const auto& [unit, rest] : due) RallyApi::GiveKept(unit, rest);   // last: a guard may join a ferry here
+	for (const auto& [unit, r] : due) {   // last: a guard may join a ferry here
+		RallyApi::GiveKept(unit, r.rest);
+		for (const PK::AddedOrder& o : r.added)
+			if (CUnit* u = Doors::Living(unit)) Doors::RallyOrder(*u, o.cmd, o.params, o.options);   // as the player whose order it is
+	}
 }
 
 namespace {
