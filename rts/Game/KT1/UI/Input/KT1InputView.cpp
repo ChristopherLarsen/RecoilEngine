@@ -432,6 +432,8 @@ private:
 			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor, w.least, I::RangeWidth(width, false, true))) continue;
 			++weapons;
 		}
+		if (const float shield = I::ShieldRingRadius(d); shield > 0.0f
+			&& Ring(p, shield, {looks["defence"].colour, WEAPON * alpha, width}, "defence", d.title)) ++weapons;
 	}
 	static float BuildReach(const U::Def& d) {
 		return I::BuildRingRadius(d, Input::BuildDistance(d.id), Input::ReachSide(d.id));

@@ -858,6 +858,12 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	builder.params.clear();
 	builder.params["spc_assist_range"] = "25";                    // one that works through drones: the range of its help
 	KT1_CHECK_EQ(BuildRingRadius(builder, 64.0f, 16.0f), 200.0f);
+	KT1::Core::HudKit::Def dome;
+	KT1_CHECK_EQ(ShieldRingRadius(dome), 0.0f);
+	dome.params = {{"shd_kind", "bubble"}, {"shd_radius", "13"}};   // UEB4202_unit.bp:51: ShieldSize 26
+	KT1_CHECK_EQ(ShieldRingRadius(dome), 104.0f);
+	dome.params["shd_by_upgrade"] = "1";                          // a commander's, from an upgrade
+	KT1_CHECK_EQ(ShieldRingRadius(dome), 0.0f);
 	std::vector<RangeRing> rings(3);
 	rings[0].r = rings[1].r = 100;
 	rings[1].x = 100;

@@ -49,6 +49,14 @@ inline float BuildRingRadius(const HudKit::Def& d, float buildDistance, float si
 	return BuildRing(d) && buildDistance > 0.0f ? buildDistance + side + Reach::SQUARE : 0.0f;
 }
 
+// The radius of the shield's ring, elmos; 0: none. PARITY:UI2b (blueprints-units.lua:553-561): every unit whose blueprint has a
+// shield is OVERLAYDEFENSE, and a shield structure has no weapon to give the ring (UEB4202_unit.bp:22, 51), so it is the shield's
+// size. An upgrade's shield is not the blueprint's.
+inline float ShieldRingRadius(const HudKit::Def& d) {
+	if (d.Param("shd_kind").empty() || d.Param("shd_by_upgrade") == "1") return 0.0f;
+	return std::max(0.0f, d.Number("shd_radius").value_or(0.0f)) * HudKit::ELMOS_PER_MU;
+}
+
 struct RangeWeapon {
 	float range = 0, least = 0;           // elmos; least 0: no inner ring
 	std::string role;
