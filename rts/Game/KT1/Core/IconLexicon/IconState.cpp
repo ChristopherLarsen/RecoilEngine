@@ -197,7 +197,10 @@ IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParam
 	const bool contact = unseenEnemy && !ghost;
 	if (contact) return (unit.inRadar && !params.iconsOff) ? IconKind::Contact : IconKind::None;
 	if (cls == nullptr || unit.beingBuilt || unit.carried) return IconKind::None;
-	if (!params.iconsOff && PastSwitch(cls, params)) return IconKind::Full;
+	// PARITY:UI5b (faf-re CWldSession.cpp:12721-12731): the icon gives way to the model only for a structure or a unit in sight; a
+	// mobile unit known by radar alone has no model drawn, so its icon stays at every zoom
+	const bool noModel = unseenEnemy && cls->canMove;
+	if (!params.iconsOff && (noModel || PastSwitch(cls, params))) return IconKind::Full;
 	return (unit.paused && Friendly(unit)) ? IconKind::Badge : IconKind::None;
 }
 
