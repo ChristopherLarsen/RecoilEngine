@@ -472,6 +472,7 @@ void CPreGame::UpdateClientNet()
 				// server first sends this to let us know about teams, allyteams
 				// etc. (not if we are joining mid-game as an extra player), see
 				// NETMSG_SETPLAYERNUM
+				clientNet->KeepLine(); // KT1 hook: nothing else serves the line while the files are checked, so the others would see a silent player (rr-163)
 				pendingTask = std::async(std::launch::async,
 					&CPreGame::GameDataReceived, this,
 					packet
