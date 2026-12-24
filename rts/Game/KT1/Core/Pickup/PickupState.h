@@ -16,7 +16,7 @@
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board; 6: Member.right, front)
+constexpr uint32_t SAVE_VERSION = 7;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits; 5: Kind.board; 6: Member.right, front; 7: Member.batch)
 
 // The two boarding phases keep the original travel plan in the saved way field.
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
@@ -38,12 +38,14 @@ struct Member {
 	float best = 0, mx = 0, mz = 0;
 	bool waits = false;                   // DS-000091: a Shift load: it runs its own earlier orders first
 	float right = 0, front = 0;           // MO10: its attach point, from the transport's middle
-	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits, right, front); }
+	int32_t batch = 0;                    // MO10: its queued load command's number in the job (Job::ReadyLoad); 0: it came by no queued command
+	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits, right, front, batch); }
 	// a queued load leaves the unit's orders alone; the walk we gave it ourselves is not one of them
 	static bool KeepsOrders(bool queued, bool hasOrders, bool ourWalk) { return queued && hasOrders && !ourWalk; }
+	bool Queued() const { return waits && batch > 0; }
 	// its own orders have run: true once, when it may start for the transport
 	bool OrdersDone(bool queueEmpty) {
-		if (!waits || !queueEmpty) return false;
+		if (!waits || batch > 0 || !queueEmpty) return false;
 		waits = false;
 		return true;
 	}
@@ -67,10 +69,35 @@ struct Job {
 		for (Member& m : seq) if (m.unit == c) return &m;
 		return nullptr;
 	}
+	int32_t NextBatch() const {
+		int32_t last = 0;
+		for (const Member& m : seq) last = std::max(last, m.batch);
+		return last + 1;
+	}
+	// MO10 (PARITY:faf-re unit/tasks/CUnitLoadUnits.cpp:535-558): a queued load command waits, and its transport with it, until each of its
+	// riders has come to it in its own queue (`ready`); only then is it settled who fits. `cargo`: the rider of the transport's front
+	// pickup. That command's riders, in the order given; empty: one is still busy, or `cargo` came by no queued command
+	template<class F> std::vector<int32_t> ReadyLoad(int32_t cargo, F ready) const {
+		std::vector<int32_t> out;
+		const auto front = std::find_if(seq.begin(), seq.end(), [cargo](const Member& m) { return m.unit == cargo && m.Queued(); });
+		if (front == seq.end()) return out;
+		for (const Member& m : seq) {
+			if (!m.Queued() || m.batch != front->batch) continue;
+			if (!ready(m.unit)) return {};
+			out.push_back(m.unit);
+		}
+		return out;
+	}
+	// the riders that have their places: all but those that still wait for their command's turn
+	std::vector<int32_t> Placed() const {
+		std::vector<int32_t> out;
+		for (const Member& m : seq) if (!m.Queued()) out.push_back(m.unit);
+		return out;
+	}
 	// UI-GAP-024 R7: a rider walking straight to a waiting ferry comes after all earlier reservations.
 	std::vector<int32_t> PendingBefore(int32_t cargo) const {
 		std::vector<int32_t> pending;
-		for (const Member& m : seq) if (m.unit != cargo) pending.push_back(m.unit);
+		for (const Member& m : seq) if (m.unit != cargo && !m.Queued()) pending.push_back(m.unit);
 		return pending;
 	}
 };
@@ -131,8 +158,8 @@ std::pair<float, float> LiftPlace(float tx, float tz, Facing own, const Member& 
 float BoardDistance(float cx, float cz, float tx, float tz, Facing own, const Member& m);
 
 // The riders of one command set themselves to the slots in the order of their mass figure, equal ones the nearest first
-// (IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:74-125, 377-399, 404-435); those of earlier commands keep theirs, before them
-// (CAiTransportImpl.cpp:1394-1404), also when both come in the same step of the game.
+// (IAiCommandDispatchImpl.cpp:522-550, CUnitLoadUnits.cpp:74-125, 377-399, 404-435), also when two commands come in the same step of the
+// game; those that have a place already keep it, before them (CAiTransportImpl.cpp:1394-1404).
 struct Batch {
 	int32_t frame = -1;
 	uint32_t command = 0;   // OneCommand::Now(): 0 is an order to one unit, always a batch of its own
