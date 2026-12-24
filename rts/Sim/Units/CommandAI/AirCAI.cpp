@@ -13,6 +13,7 @@
 #include "Game/SelectedUnitsHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
@@ -274,6 +275,10 @@ bool CAirCAI::AirAutoGenerateTarget(AAirMoveType* myPlane) {
 
 	if (!IsValidTarget(tgt, const_cast<CWeapon*>(wpn)))
 		return false;
+	// KT1 hook: shooter-layer cap: no attack order on an aircraft in flight, which would lift a unit that takes it only while
+	// down; its gun fires from where it stands
+	if (ownerDef->kt1AirOnlyWhenDown && (tgt->category & CCategoryHandler::Instance()->GetCategory("air")) != 0)
+		return false;
 	if (!eventHandler.AllowWeaponTarget(owner->id, tgt->id, wpn->weaponNum, wpn->weaponDef->id, nullptr))
 		return false;
 
@@ -355,7 +360,7 @@ void CAirCAI::ExecuteFight(Command& c)
 		// KT1 hook: RR-9 a patrol looks round the aircraft itself, as far as its own scan radius (the original GuardScanRadius)
 		const float kt1Scan = KT1OnPatrol(commandQue) ? KT1::Orders::GuardScanOf(KT1::Doors::Now(), ownerDef->id) : 0.0f;
 
-		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit()) {
+		if (kt1Scan <= 0.0f && ownerDef->IsFighterAirUnit() && !ownerDef->kt1AirOnlyWhenDown) {   // KT1 hook: no aircraft from flight
 			const float3 ofs = owner->speed * 10.0f;
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 

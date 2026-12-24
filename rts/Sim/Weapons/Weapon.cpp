@@ -1333,6 +1333,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 				return false;
 			if ((body->category & onlyTargetCategory) == 0)
 				return false;
+			// KT1 hook: shooter-layer cap, the guided-missile aircraft takes aircraft only while it is down
+			if (owner->unitDef->kt1AirOnlyWhenDown && !KT1::Core::SubDive::ShooterLayerTakesAir(true, owner->category, body->category, CCategoryHandler::Instance()->GetCategory("air")))
+				return false;
 			// KT1 hook: DS-000198, an anti-air weapon that reaches landed aircraft takes no other unit on the ground
 			if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(body->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
 				return false;
@@ -1416,6 +1419,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 
 bool CWeapon::CanTargetLayer(const CUnit* unit) const
 {
+	// KT1 hook: shooter-layer cap, as TestTarget: a unit that takes aircraft only while down, in flight has no weapon for one
+	if (owner->unitDef->kt1AirOnlyWhenDown && !KT1::Core::SubDive::ShooterLayerTakesAir(true, owner->category, KT1::IntelCoverageApi::BodyOf(unit)->category, CCategoryHandler::Instance()->GetCategory("air")))
+		return false;
 	return KT1::Core::SubDive::LayerAllows(KT1::IntelCoverageApi::BodyOf(unit)->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
 		TargetUnderWater(unit->pos, SWeaponTarget(unit)));
 }

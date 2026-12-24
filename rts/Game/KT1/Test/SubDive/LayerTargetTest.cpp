@@ -99,3 +99,13 @@ KT1_CASE("SUBDIVE-NO-GROUND-WEAPON", "DS-000198: a no-ground anti-air gun that r
 	KT1_CHECK(AircraftOnlyAllows(SURF | MOBILE, antiAir.only, AIR, false));
 	KT1_CHECK(AircraftOnlyAllows(SURF | MOBILE, SURF | UNDER, AIR, true));   // a torpedo keeps its ships
 }
+
+KT1_CASE("SUBDIVE-AIR-WHEN-DOWN", "DAA0206: the guided-missile aircraft takes an aircraft in flight only while it is down") {
+	constexpr unsigned int AIR = 1, SURF = 2, MOBILE = 4;
+	const unsigned int flying = MOBILE | AIR, down = MOBILE | SURF;
+	KT1_CHECK(ShooterLayerTakesAir(true, down, flying, AIR));     // landed or afloat: the aircraft
+	KT1_CHECK(!ShooterLayerTakesAir(true, flying, flying, AIR));  // in flight: not
+	KT1_CHECK(ShooterLayerTakesAir(true, flying, down, AIR));     // in flight: the ground, a landed aircraft too
+	KT1_CHECK(ShooterLayerTakesAir(false, flying, flying, AIR));  // every other unit
+}
+

@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
 #include "Game/KT1/Core/Targeting/Blacklist.h"
 #include "Game/KT1/Core/Targeting/TerrainBlock.h"   // KT1 hook: HIT-LOF
+#include "Game/KT1/Core/SubDive/LayerTarget.h"     // KT1 hook: shooter-layer cap
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "System/SpringMath.h"
 #include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -179,6 +181,12 @@ bool LayerOK(const WDef& w, const CUnit* target) {
 	return (!w.below && w.surface);
 }
 
+// KT1 hook: shooter-layer cap (kt1_air_only_when_down): in flight such a unit's gun passes over aircraft in flight
+bool ShooterTakes(const CUnit* u, const CUnit* t) {
+	return !u->unitDef->kt1AirOnlyWhenDown
+		|| KT1::Core::SubDive::ShooterLayerTakesAir(true, u->category, t->category, CCategoryHandler::Instance()->GetCategory("air"));
+}
+
 // KT1 hook: HIT-LOF. The original's terrain line of fire (Game/KT1/Core/Targeting/TerrainBlock.h): from the shooter's
 // position raised by its SizeZ x 2 (customParams.lof_rise, elmos, from the game's HIT-VOL data; without it DESIGN: twice
 // the def's collision volume depth) to the target's position raised by a quarter map unit, straight or along the weapon's
@@ -262,7 +270,7 @@ bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& faile
 	    && !u->commandAI->KT1FollowsLost(t))   // IN2: nor does the target of the unit's attack end with the contact
 		return false;
 	failed = true;
-	if (!LayerOK(w, t))
+	if (!LayerOK(w, t) || !ShooterTakes(u, t))
 		return false;
 	if (noLine || LineClear(u, t, w)) {   // KT1 hook: HIT-LOF, every weapon by its arc (was: direct weapons only)
 		failed = false;
@@ -582,7 +590,7 @@ void Visit(int uid, int f) {
 		if (orderGround)
 			canTake = KT1::Core::Targeting::CanTakeGroundOrder(w.surface, w.noGround);
 		else if (const CUnit* ou = U(orderUnit))
-			canTake = Rank(g, ou) != 0 && LayerOK(w, ou) && ReachesOrder(u, *wp, w, ou);
+			canTake = Rank(g, ou) != 0 && LayerOK(w, ou) && ShooterTakes(u, ou) && ReachesOrder(u, *wp, w, ou);
 		const KT1::Core::Targeting::OrderRole role = KT1::Core::Targeting::WeaponOrderRole(hold, uOver && !hold, canTake);
 		const bool over = role != KT1::Core::Targeting::OrderRole::Free;
 		const bool attack = uAttack && role == KT1::Core::Targeting::OrderRole::Follow;
