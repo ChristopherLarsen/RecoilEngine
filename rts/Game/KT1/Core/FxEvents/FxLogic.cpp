@@ -252,7 +252,11 @@ void BlastPart(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		ForwardBlast(env, w.blastClass, w.blastFamily, w.faction, in.pos, in.weaponDef);
 }
 
+// PARITY:lua Projectile.lua:415-419: a mark for an impact on the terrain or on a unit standing on land. A shield, an air unit, a prop or a
+// shot that is struck leaves none, however near the ground (L22067: burns under a low Czar's shield)
 void ScorchAsk(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
+	using Projectiles::Struck;
+	if (in.end.struck != Struck::Nothing && in.end.struck != Struck::GroundUnit) return;
 	if (!w.scorchWatched || !Take(env, env.state.scorchUsed, env.config.relay.scorch_a_step)) return;
 	if (!Mapped(env.config, "Explosion", "Scorch")) return;
 	Scorch e;
