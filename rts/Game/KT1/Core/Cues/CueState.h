@@ -213,6 +213,9 @@ std::string_view DeathWaterCue(const DeathFacts& facts);
 std::string_view LaneChangeCue(uint8_t laneBit, bool on);
 // the capture target's own cue from the capture rule (being_captured_start, _stop, _fail), else empty
 std::string_view TargetCaptureCue(CaptureCue cue, float progress);
+// a shot whose weapon is marked silent (custom param snd_silent) raises no launch and no impact cue, as a projectile blueprint without
+// sounds in the original (CIFNeutronClusterBomb02); mark: the param's value, empty without one
+constexpr bool SilentShot(std::string_view mark) { return mark == "1" || mark == "true"; }
 // the variant of a shot fired underwater by a weapon that opts in: the base with the water suffix, else the base
 // a shot sounds its water fire: only a shooter in the water layer whose weapon opts in (DS-000105)
 constexpr bool FiresUnderwater(bool waterLayer, bool optIn) { return waterLayer && optIn; }
