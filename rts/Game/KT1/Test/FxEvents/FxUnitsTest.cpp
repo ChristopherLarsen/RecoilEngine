@@ -461,6 +461,29 @@ KT1_RATE_CASE("FXEV-BUILD", "build sets are made in unit id order at the slot's 
 	KT1_CHECK_EQ(r.state.building.Size(), 0);
 }
 
+KT1_RATE_CASE("FXEV-BUILD-SIZE", "a build set takes its size from the unit: the pool's stand in a ring on the ground, the others grow with the work") {
+	Rig r;
+	Units(r);
+	r.config.build.pool_shrink_progress = 0.8f;
+	r.defs.buildSlots[2] = {{Ref(40)}, 6, true, 0.3f, 0.0f};
+	r.Init();
+	UnitNow u = Land(1);
+	u.build = 0.5f;
+	const float unit = r.config.death.map_unit;
+	u.box[0] = u.box[2] = 2.0f * unit;
+	r.world.units[3] = u;
+	OnUnitCreated(r.Env(1), 3, 1, 0.0f);
+	StepFx(r.Env(12));
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(1));
+	const auto& ring = r.out.spawns[0];
+	KT1_CHECK(std::fabs(ring.length - 1.2f) < 1e-4f);                                              // 0.3 of 2 + 2
+	KT1_CHECK(std::fabs(std::hypot(ring.pos.x - u.pos.x, ring.pos.z - u.pos.z) - 1.2f * unit) < 0.1f);
+	KT1_CHECK(ring.pos.y <= u.pos.y + 0.3f * unit);
+	r.defs.buildSlots[2] = {{Ref(40)}, 6, false, 0.0f, 0.75f};
+	StepFx(r.Env(18));
+	KT1_CHECK(std::fabs(r.out.spawns[1].length - 1.75f) < 1e-4f);                                  // 1 + 0.75 of 2, half done
+}
+
 KT1_RATE_CASE("FXEV-STEP-ORDER", "a step: the Scale event, then build sets, due death sets and damage states") {
 	Rig r;
 	Units(r);

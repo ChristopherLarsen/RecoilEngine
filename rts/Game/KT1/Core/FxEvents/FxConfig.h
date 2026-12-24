@@ -108,11 +108,16 @@ struct BuildSlotRow {
 	std::string effects;              // DATA: the on-target set effects, "name+name"
 	float period_s = 0.2f;            // DATA: the slot's update period (default: a slot the roster gives none)
 	bool pool = false;                // DATA: made only until the pool starts to shrink (slot 2)
+	// The set's size, `d` in its effect; both 0: none, and the sets stand anywhere on the built part
+	float size_per_extent = 0.0f;     // DATA: times the unit's width and length together, in map units; the sets stand in a ring of that size on the ground
+	float size_growth = 0.0f;         // DATA: 1 + this times the unit's length in map units times its progress
 	template<class S> void Describe(S& s) {
 		s.Field("slot", slot);
 		s.Field("effects", effects);
 		s.Field("period_s", period_s);
 		s.Field("pool", pool);
+		s.Field("size_per_extent", size_per_extent);
+		s.Field("size_growth", size_growth);
 	}
 };
 

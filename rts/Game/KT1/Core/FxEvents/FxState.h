@@ -98,6 +98,7 @@ struct BuildSlot {                                   // BuildSlotRow resolved
 	std::vector<EffectRef> effects;
 	int32_t period = 0;                              // steps
 	bool pool = false;
+	float sizePerExtent = 0.0f, sizeGrowth = 0.0f;
 };
 
 struct FxDefs {

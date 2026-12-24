@@ -119,6 +119,8 @@ bool FxDefsPlan::Sets(FxDefs& defs) const {
 		SlotEffects(catalog, row.effects, slot);
 		slot.period = Rate::Every(row.period_s);
 		slot.pool = row.pool;
+		slot.sizePerExtent = row.size_per_extent;
+		slot.sizeGrowth = row.size_growth;
 	}
 	defs.wreck = MakeWreckParams(config.wreck);
 	defs.giantCore = catalog.Ref(config.blast.giant_core);
