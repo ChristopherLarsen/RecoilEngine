@@ -66,6 +66,7 @@ struct BlastDefSource {
 	bool aircraft = false;         // customParams.eco_mode is "aircraft"
 	bool shield = false;
 	bool transport = false;        // an aircraft that carries others
+	bool builds = false;           // it builds or repairs
 	float fallGravity = 0;         // customParams.supcom_air_fall_gravity
 	float mass = 0;
 	float deathBeat = -1;          // customParams.spc_death_beat (seconds)

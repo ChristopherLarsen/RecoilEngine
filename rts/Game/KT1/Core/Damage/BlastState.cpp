@@ -249,6 +249,10 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 	const float mu = c.elmos_per_mu;
 	if (src.command) { d.air = d.air && !d.crash; return d; }
 	const bool giant = src.tier == c.giant_tier;
+	// PARITY: a flying builder (a station's drone, a commander's pod) is a ConstructionUnit, no AirUnit (XEA3204_script.lua:14, TConstructionPodUnit.lua:10,
+	// lua/sim/units/ConstructionUnit.lua:26): it dies where it is, and the crash with its DeathImpact is AirUnit.lua:104-119, 174 alone.
+	// The giant that builds aircraft is an AirUnit
+	if (src.canFly && src.builds && !giant) { d.air = false; return d; }
 	std::vector<std::string> f;
 	std::string rest;
 	float n[4];

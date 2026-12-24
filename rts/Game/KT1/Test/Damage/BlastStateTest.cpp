@@ -558,6 +558,27 @@ KT1_CASE("BLAST-AIR-SELFD", "a self-destruct is a kill: an aircraft in flight or
 	KT1_CHECK(f.state.falling.Empty());
 }
 
+KT1_CASE("BLAST-AIR-POD", "a flying builder is no AirUnit: shot down or killed it dies where it is, with no fall and no crash blast; the giant that builds aircraft falls (lua/sim/units/ConstructionUnit.lua:26, AirUnit.lua:104-119, 174)") {
+	for (const bool builds : {false, true}) {
+		for (const bool killed : {false, true}) {
+			Fixture f(30);
+			BlastDefSource src; src.canFly = src.aircraft = src.mobile = true; src.deathBlast = "10,1"; src.builds = builds;
+			f.blasts.units[PLANE] = MakeBlastDef(src, f.config, f.armour);
+			f.Add(1, PLANE, 0, 0, 100); f.world.units[1].air = AirState::Flying;
+			if (!killed) f.world.units[1].hp = 0;
+			BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, NONE, NONE, false, killed}, 10, f.world);
+			KT1_CHECK_EQ(f.state.falling.Contains(1), !builds);
+			if (!builds) continue;
+			BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, false}, 10, f.world);
+			RunBlasts(f.state, f.Cx(), 1000, f.world);
+			KT1_CHECK(f.world.adds.empty() && f.state.beats.empty() && f.state.falls.empty());
+		}
+	}
+	Fixture f(30);
+	BlastDefSource giant; giant.canFly = giant.aircraft = giant.mobile = giant.builds = true; giant.tier = 4; giant.deathBlast = "10,1"; giant.deathCrash = true;
+	KT1_CHECK(MakeBlastDef(giant, f.config, f.armour).crash);
+}
+
 KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant killed inside a bubble strikes it where its fall goes out through the surface, with no bounce, and its blast loses the share; one whose fall ends inside does not strike") {
 	for (const bool out : {false, true}) {
 		Fixture f(30);

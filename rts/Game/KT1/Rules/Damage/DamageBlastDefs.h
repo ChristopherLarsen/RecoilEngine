@@ -124,6 +124,7 @@ inline BlastDefSource BlastSource(const UnitDef& ud, const std::string* code) {
 	s.mobile = ud.canmove;
 	s.canFly = ud.canfly;
 	s.transport = ud.canfly && ud.transportCapacity > 0;
+	s.builds = ud.IsBuilderUnit();
 	s.aircraft = mode != nullptr && *mode == "aircraft";
 	s.shield = ud.shieldWeaponDef != nullptr;
 	s.fallGravity = Number(cp, "supcom_air_fall_gravity", 0);

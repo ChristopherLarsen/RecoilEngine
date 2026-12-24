@@ -216,7 +216,7 @@ void Abilities::Destroyed(int32_t id) {
 	state.stations.erase(s);
 	for (const int32_t d : list) {
 		state.droneOwner.erase(d);
-		if (CUnit* u = Doors::Unit(d)) Doors::KillAsHit(*u);   // PARITY: TPodTowerUnit.lua:96-106 kills them, and they fall as any aircraft (XEA3204_unit.bp, DeathImpact)
+		if (CUnit* u = Doors::Unit(d)) Doors::KillAsHit(*u);   // PARITY: TPodTowerUnit.lua:96-106 kills them; they die where they are
 	}
 }
 
@@ -349,7 +349,7 @@ void Abilities::SetUpgrades(int32_t id, int32_t n) {
 		state.cmdDroneOwner.erase(d);
 		c.given.erase(d);
 		c.docked.erase(d);
-		if (CUnit* u = Doors::Unit(d)) Doors::KillAsHit(*u);   // PARITY: UEL0001_script.lua:351-356 kills them, and they fall as any aircraft (UEA0001_unit.bp, DeathImpact)
+		if (CUnit* u = Doors::Unit(d)) Doors::KillAsHit(*u);   // PARITY: UEL0001_script.lua:351-356 kills them; they die where they are
 	}
 	if (static_cast<int32_t>(c.drones.size()) >= want) c.job.reset();
 	if (want > old) c.toggle = true;                         // R2: a new drone starts with the toggle on
