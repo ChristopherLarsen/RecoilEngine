@@ -108,7 +108,7 @@ KT1_CASE("FXF-HIT-CZAR", "PARITY lua/shield.lua CzarShield CreateImpactEffect: p
 	KT1_CHECK(Near(s.shields[s.units.SlotOf(6)].hits[0].dir.x, 0.6f));
 }
 
-KT1_CASE("FXF-HIT-SHOWN", "PARITY effects/mesh.fx ShieldImpact: a hit's light is gone after 0.7 s, 1.27 s on an Arachnid shield, and the hit counts on for its 2 s") {
+KT1_CASE("FXF-HIT-SHOWN", "PARITY effects/mesh.fx ShieldImpact: a hit's light is gone after 0.7 s, 1.27 s on an Arachnid shield, it lights under 1 % of the bubble, and the hit counts on for its 2 s") {
 	ShieldConfig c;
 	ShieldState s;
 	InitShields(s, c, 16);
@@ -129,6 +129,9 @@ KT1_CASE("FXF-HIT-SHOWN", "PARITY effects/mesh.fx ShieldImpact: a hit's light is
 		KT1_CHECK(list.empty() && o.hits[1] == 0.0f);
 	}
 	KT1_CHECK(Near(c.human.hit_full_s, 0.2f) && Near(c.arachnid.hit_full_s, 0.6f));
+	// a hit's light keeps to its own place: a cap of chord r covers r * r / 4 of the sphere, so six hits side by side light under 4 % of it
+	for (const ShieldStyle* st : {&c.human, &c.grey, &c.hadean}) KT1_CHECK(st->hit_reach > 0.0f && 6.0f * st->hit_reach * st->hit_reach / 4.0f < 0.04f);
+	KT1_CHECK(Near(c.arachnid.hit_reach, 0.28f));
 }
 
 KT1_CASE("FXF-HIT-THIN", "PARITY lua/shield.lua ApplyDamage: above ten live patches a hit makes none when 0.2 size <= roll < live") {

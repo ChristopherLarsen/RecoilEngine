@@ -23,7 +23,7 @@ using KT1::FxDraw::Rgb;
 // one hit patch, a texel of the shader's list
 struct HitTexel {
 	float direction = 0.0f;      // from the centre (PackDirection)
-	float age = 0.0f;            // 0 .. 1; LARGE_PULSE more: the pulse lights the whole half that faces it
+	float age = 0.0f;            // 0 .. 1; LARGE_PULSE more: the pulse's light reaches four times as far
 };
 static_assert(sizeof(HitTexel) == 8);
 constexpr float LARGE_PULSE = 2.0f;      // DESIGN: the shader parts it from an age at 1.5
@@ -50,12 +50,16 @@ struct ShieldStyle {
 	float alpha = 0.30f;         // DESIGN
 	// PARITY: effects/mesh.fx ShieldImpact: a hit's light holds for 2 ticks and is gone after 7, long before its entity goes
 	float hit_full_s = 0.2f, hit_gone_s = 0.7f;
+	// PARITY: SphereSection01_lod0.scm, 22 degrees from the hit to its edge, under the scrolled ring of ShieldSection01_Albedo.dds: the light
+	// starts at the hit and ends this far from it, as a chord of the unit sphere: under 1 % of a bubble, so that hits side by side stay apart
+	float hit_reach = 0.16f;
 	template<class S> void Describe(S& s) {
 		s.Field("look", look);
 		s.Field("color", color);
 		s.Field("alpha", alpha);
 		s.Field("hit_full_s", hit_full_s);
 		s.Field("hit_gone_s", hit_gone_s);
+		s.Field("hit_reach", hit_reach);
 	}
 };
 
@@ -69,7 +73,6 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
-	float hit_patch = 0.9f;      // PLACEHOLDER (SHIELD-VFX-GAP R3, pending capture): the hit patch radius, as a chord of the unit sphere
 	float collapse_life_s = 0.7f;      // DESIGN
 	float power_down_life_s = 0.45f;   // DESIGN
 	float flicker_from = 0.5f;   // DESIGN
@@ -85,7 +88,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	float transport_radius = 1.1f;     // DESIGN
 	// DESIGN (the style sheets, section 8; Human's colour REQ HUMAN-STYLE s.8), by Core::Fx::Faction
 	ShieldStyle human = {0, {0.498f, 0.827f, 1.0f}, 0.30f};
-	ShieldStyle arachnid = {1, {0.957f, 0.945f, 0.918f}, 0.22f, 0.6f, 1.27f};   // PARITY: effects/mesh.fx CybranShieldImpact: 6 ticks, gone after 12.7
+	ShieldStyle arachnid = {1, {0.957f, 0.945f, 0.918f}, 0.22f, 0.6f, 1.27f, 0.28f};   // PARITY: effects/mesh.fx CybranShieldImpact: 6 ticks, gone after 12.7; its web, ShieldSection01b, stands out to 16 degrees
 	ShieldStyle grey = {2, {0.784f, 0.722f, 1.0f}, 0.24f};
 	ShieldStyle hadean = {3, {0.878f, 0.255f, 0.165f}, 0.20f};
 	template<class S> void Describe(S& s) {
@@ -97,7 +100,6 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 		s.Field("idle_opacity", idle_opacity);
 		s.Field("shown_full_s", shown_full_s);
 		s.Field("shown_fade_s", shown_fade_s);
-		s.Field("hit_patch", hit_patch);
 		s.Field("collapse_life_s", collapse_life_s);
 		s.Field("power_down_life_s", power_down_life_s);
 		s.Field("flicker_from", flicker_from);
