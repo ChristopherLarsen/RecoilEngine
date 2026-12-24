@@ -1696,7 +1696,7 @@ private:
 			// the cranes: MiscTick
 		} else if (M.armfix) {
 			if (M.armYaw >= 0) {
-				const float weave = (state == Core::UnitAnim::WK_ACTIVE) ? Rad(Core::UnitAnim::Work::WEAVE_DEG) * math::sin(float(f) * Core::UnitAnim::Work::WEAVE_RATE) : 0.0f;
+				const float weave = (state == Core::UnitAnim::WK_ACTIVE) ? Rad(Core::UnitAnim::Work::WEAVE_DEG) * math::sin(float(f) * Core::UnitAnim::Work::WeaveRate(0, float(GAME_SPEED))) : 0.0f;
 				S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_FIX_SPEED, Rad(Core::UnitAnim::Work::FIX_NEUTRAL_DEG) + weave);
 			}
 		} else if (M.armYaw >= 0 && tgt != nullptr && state != Core::UnitAnim::WK_IDLE) {

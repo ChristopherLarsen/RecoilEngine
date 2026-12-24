@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Common/PerStep.h"
 #include "Game/KT1/Core/Economy/TickPay.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
@@ -52,7 +53,7 @@ namespace KT1 {
 namespace AB = Core::Abilities;
 
 namespace {
-constexpr float STILL = 0.01f;       // DESIGN (unit_cmd_upgrades.lua): stationary
+constexpr float STILL = Core::PerStep::Speed(0.01f, GAME_SPEED);   // DESIGN (unit_cmd_upgrades.lua): stationary, elmos a step of 30 a second
 constexpr float HELPERS = 400;       // DESIGN (unit_cmd_upgrades.lua): elmos assisting builders are looked for in
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 constexpr const char* SLOT_PARAMS[] = {"cmd_slot_left", "cmd_slot_right", "cmd_slot_back"};

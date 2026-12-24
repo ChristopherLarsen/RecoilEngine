@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <limits>
 
+#include "Game/KT1/Core/Common/PerStep.h"
+
 namespace KT1::Core::Move {
 
 // 03-023: the original's "both in-line dots <= 0: no decision" gate (DESIGN: replaces the exact 0)
@@ -20,6 +22,11 @@ inline constexpr float ALIGN_EPS = 0.02f;
 // the original's formation priority order; a unit without a formation uses its role (front 0 < artillery 1 <
 // support 2 < other 3), as the layout derives it
 enum class Role : std::uint8_t { Front = 0, Artillery = 1, Support = 2, Other = 3 };
+
+// a unit counts as moving traffic from 0.1 elmos a step of 30 a second (its flat velocity squared is given, in elmos a step). DESIGN
+constexpr bool Moves(float speedSq, int stepsPerSecond) { return speedSq >= PerStep::SpeedSq(0.01f, stepsPerSecond); }
+// the least way (elmos) of one step out of blocked terrain. DESIGN
+constexpr float LeastEscape(int stepsPerSecond) { return PerStep::Speed(0.1f, stepsPerSecond); }
 
 // one unit's inputs to the comparison (engine facts, filled by the move type)
 struct PriorityFacts {
@@ -37,7 +44,7 @@ struct PriorityFacts {
 	int order = 0;                 // the unit's index in the group (its slot order)
 	float distance = 0.0f;         // the unit's distance metric to the lead (nearer is smaller)
 	Role role = Role::Other;
-	bool moving = false;           // Active with speed.SqLength2D() >= 0.01f
+	bool moving = false;           // Active and Moves()
 	float x = 0.0f, z = 0.0f;      // position
 	float dirX = 0.0f, dirZ = 0.0f; // flat forward
 };

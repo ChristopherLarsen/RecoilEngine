@@ -38,3 +38,24 @@ KT1_CASE("PATH-CONTINUATION", "only unfinished routes use queue slots and scratc
 	KT1_CHECK(NextSegment(true, 1, false, true, false) == Refinement::Immediate);
 	KT1_CHECK(NextSegment(true, 0, false, false, true) == Refinement::Immediate);
 }
+
+KT1_RATE_CASE("PATH-CAP-RATE", "a burst of one army is planned in the same time at both rates, and a small order in one step") {
+	const int sps = testCase.StepsPerSecond();
+	const int cap = CapPerStep(20, sps);
+	KT1_CHECK_EQ(cap * sps, 600);
+	KT1_CHECK_EQ(CapPerStep(0, sps), 0);   // no limit stays no limit
+	const auto stepsFor = [cap](int units) {
+		std::vector<int> waiting;
+		for (int id = 0; id < units; ++id) waiting.push_back(id);
+		int counts[1] = {}, steps = 0;
+		for (; !waiting.empty(); ++steps) {
+			std::vector<int> work = waiting;
+			Select(work, counts, cap, [](int) { return 0; }, [](int id) { return id; });
+			waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(work.size()));
+		}
+		return steps;
+	};
+	KT1_CHECK_EQ(stepsFor(10), 1);
+	const float burst = static_cast<float>(stepsFor(500)) / sps;   // 500 at 600 a second, in whole steps
+	KT1_CHECK(burst > 0.83f && burst < 0.91f);
+}

@@ -8,6 +8,8 @@
 #include <string_view>
 #include <vector>
 
+#include "Game/KT1/Core/Common/PerStep.h"
+
 namespace KT1::Core::PathQueue {
 
 // A malformed mod option must not lift the limit. Only an explicit zero does that.
@@ -18,6 +20,9 @@ inline int ParseCap(std::string_view text, int fallback) {
 	const auto parsed = std::from_chars(text.data(), end, n);
 	return parsed.ec == std::errc{} && parsed.ptr == end && n >= 0 ? n : fallback;
 }
+
+// The cap counts requests in a step of 30 a second: at another rate the same number a second. 0 (no limit) stays 0.
+constexpr int CapPerStep(int cap, int stepsPerSecond) { return PerStep::Budget(cap, stepsPerSecond); }
 
 // Keep the original processing order when nobody exhausts their allowance.
 // A burst from one army never consumes another army's allowance.

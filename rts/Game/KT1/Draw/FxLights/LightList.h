@@ -58,7 +58,7 @@ struct LightsConfig {                 // game/data/kt1/fxlights.json
 	float merge = 24.0f;              // DESIGN: elmos: closer flashes of one step become one, brighter
 	float merge_bright = 0.5f;        // DESIGN: each merged shot adds this
 	float bright_max = 2.0f;          // DESIGN
-	int shots_max = 256;              // DESIGN: shots of one step looked at
+	int shots_max = 256;              // DESIGN: shots looked at in a step of 30 a second
 	int glow_budget = 48;             // DESIGN: ground glows started per step
 	int glows_alive = 1024;           // DESIGN: glows alive
 	float at_owner = 48.0f;           // DESIGN: elmos beyond the owner's radius and one step of flight that count as just fired

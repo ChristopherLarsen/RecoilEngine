@@ -13,11 +13,15 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Game/KT1/Core/Common/PerStep.h"
+
 namespace KT1::Core::Projectiles {
 
 constexpr int32_t MAX_REPEATS = 200;           // DESIGN: of one spawner
-constexpr int32_t REPEATS_PER_FRAME = 16;      // DESIGN: of all spawners together; the rest wait
-constexpr int32_t REPEAT_GRACE_FRAMES = 2 * (MAX_REPEATS / REPEATS_PER_FRAME);   // DESIGN: see RepeatOver
+constexpr int32_t REPEATS_PER_FRAME = 16;      // DESIGN: of all spawners together, in a step of 30 a second; the rest wait
+// the same number a second at any rate, and the steps a late spawner is given (DESIGN: see RepeatOver)
+constexpr int32_t RepeatsPerStep(int32_t stepsPerSecond) { return PerStep::Budget(REPEATS_PER_FRAME, stepsPerSecond); }
+constexpr int32_t RepeatGrace(int32_t stepsPerSecond) { return 2 * (MAX_REPEATS / RepeatsPerStep(stepsPerSecond)); }
 
 struct RepeatPlan {
 	int32_t count = 1;       // copies; 1 or less: an ordinary spawner
@@ -62,8 +66,8 @@ constexpr int32_t RepeatsDue(const RepeatPlan& p, int32_t made, int32_t age) {
 }
 
 // all made; or so late, because the frames were full, that the blast is long past
-constexpr bool RepeatOver(const RepeatPlan& p, int32_t made, int32_t age) {
-	return made >= RepeatCount(p.count) || age > 2 * std::max<int32_t>(p.frames, 0) + REPEAT_GRACE_FRAMES;
+constexpr bool RepeatOver(const RepeatPlan& p, int32_t made, int32_t age, int32_t stepsPerSecond) {
+	return made >= RepeatCount(p.count) || age > 2 * std::max<int32_t>(p.frames, 0) + RepeatGrace(stepsPerSecond);
 }
 
 inline RepeatCopy RepeatCopyOf(const RepeatPlan& p, int32_t i) {
@@ -88,12 +92,12 @@ struct RepeatBudget {
 	int32_t frame = -1;
 	int32_t used = 0;
 
-	constexpr int32_t Take(int32_t now, int32_t wanted) {
+	constexpr int32_t Take(int32_t now, int32_t wanted, int32_t stepsPerSecond) {
 		if (now != frame) {
 			frame = now;
 			used = 0;
 		}
-		const int32_t given = std::clamp<int32_t>(wanted, 0, REPEATS_PER_FRAME - used);
+		const int32_t given = std::clamp<int32_t>(wanted, 0, RepeatsPerStep(stepsPerSecond) - used);
 		used += given;
 		return given;
 	}
