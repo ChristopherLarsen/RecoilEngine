@@ -612,7 +612,7 @@ KT1_CASE("ECOS-UPGRADING-EXTRACTOR", "an upgrading extractor's output takes the 
 	KT1_CHECK_EQ(UpgradingFeed(true, 0.5f, 0, 1, {0, 0}, per, in, asked), 0.25f);    // paused: no mass asked
 }
 
-KT1_CASE("ECOS-BUILD-UPKEEP-ONE", "a unit that builds pays its upkeep at the lower share, another's upkeep does not") {
+KT1_CASE("ECOS-BUILD-UPKEEP-ONE", "a unit that builds has its upkeep drawn at the lower share and still counts as fed; another's draws at its own") {
 	Settlement s;
 	s.Init(1, 4, 4);
 	std::vector<Request> asks = {{0, {10, 10}, 7}};
@@ -629,9 +629,14 @@ KT1_CASE("ECOS-BUILD-UPKEEP-ONE", "a unit that builds pays its upkeep at the low
 		s.Draw(0);
 		s.DrawStanding();
 	};
+	const auto Drawn = [&](size_t i) {
+		const float before = s.ArmyOf(0).drawn.e;
+		KT1_CHECK_EQ(s.ShareOfStanding(i), 1.0f);
+		return s.ArmyOf(0).drawn.e - before;
+	};
 	Settle(false);
-	KT1_CHECK_EQ(s.ShareOfStanding(0), 1.0f);
+	KT1_CHECK_EQ(Drawn(0), 10.0f);
 	Settle(true);
-	KT1_CHECK_EQ(s.ShareOfStanding(0), 0.5f);
-	KT1_CHECK_EQ(s.ShareOfStanding(1), 1.0f);
+	KT1_CHECK_EQ(Drawn(0), 5.0f);
+	KT1_CHECK_EQ(Drawn(1), 10.0f);
 }

@@ -40,8 +40,7 @@ int32_t Payer(uint32_t consumer, uint32_t tag) {
 	if (rule == nullptr || !rule->Asks(consumer)) return -1;
 	const auto it = rule->state.asks.find(static_cast<int32_t>(tag));
 	if (it == rule->state.asks.end() || it->second.kind == static_cast<int32_t>(Core::Abilities::AskKind::Assist)) return -1;
-	const CUnit* u = Doors::Unit(it->second.unit);
-	return u != nullptr && !Doors::Paused(*u) ? it->second.unit : -1;   // paused, the asks are its helpers'
+	return it->second.unit;
 }
 
 bool HelpsInstall(int32_t builder, int32_t unit) {

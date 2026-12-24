@@ -591,7 +591,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 			s.shortage = true;
 		}
 	}
-	if (!s.up && s.wantOn && !s.shortage) {
+	if (!s.up && s.wantOn && !s.shortage && !in.carried) {   // aboard, power back: it goes off, no recharge (shield.lua:358-365, 884)
 		s.wantOn = false;
 		s.upAt = std::max(s.upAt, f + (FirstRaise(s.reason) ? 0 : state.Steps(d.drainRecharge)));   // R2, R4, R7; DS-000053
 	}

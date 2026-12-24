@@ -120,7 +120,8 @@ bool EngineWorld::Paused(int32_t unit) const {
 
 int32_t EngineWorld::Payer(const CE::Request& r) const {
 	const int32_t unit = AbilitiesApi::Payer(r.consumer, r.tag);
-	return unit == CE::NO_UNIT ? r.unit : unit;
+	const int32_t payer = unit == CE::NO_UNIT ? r.unit : unit;
+	return payer == CE::NO_UNIT || Paused(payer) ? CE::NO_UNIT : payer;   // paused, an ask in its name is a helper's
 }
 
 bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }

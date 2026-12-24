@@ -851,4 +851,10 @@ KT1_CASE("SHD-CARRIED-RECHARGE", "a shield picked up while it recharges finishes
 	KT1_CHECK(sh.up);
 	in.carried = true;
 	KT1_CHECK(!FinishesAboard(sh, rises + 2, in));
+	sh.up = false;   // drained, then picked up: pays until the power is back, then off with no recharge
+	sh.upAt = KT1::Core::Shields::NONE;
+	sh.shortage = sh.wantOn = true;
+	KT1_CHECK(FinishesAboard(sh, rises + 3, in));
+	StepShield(s, sh, rises + 3, in);
+	KT1_CHECK(!sh.shortage && sh.upAt == KT1::Core::Shields::NONE && !FinishesAboard(sh, rises + 4, in));
 }

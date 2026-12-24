@@ -41,7 +41,8 @@ public:
 	void AddStanding(UnitId unit, int32_t team, Amounts amount);
 	void AddIncome(int32_t team, Resource res, float amount);          // makes the army active
 	void AddRequests(std::vector<Request>& list);                      // the list is kept until the next Begin
-	// PARITY:faf-re CEconomy.cpp:372-460 a unit's build and upkeep are one request there: its one-resource asks take the lower share
+	// PARITY:faf-re CEconomy.cpp:372-460, Unit.cpp:12755-12763 a unit's build and upkeep are one request there, drawn at the lower
+	// share. Only the draw: whether the upkeep is fed goes by its own resources (intel and cloak follow the energy store)
 	void Join(int32_t team, UnitId unit);
 	void Share();                                                      // available, shares and the rotating remainder
 
