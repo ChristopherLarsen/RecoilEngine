@@ -387,6 +387,27 @@ KT1_CASE("WRECK-HALF-BUILT-HEIGHT", "a half-built unit's wreck stays at the unit
 	KT1_CHECK(half == 1 && whole == 1);
 }
 
+// PARITY: lua/sim/Unit.lua CreateWreckageProp (categories.NAVAL - categories.STRUCTURE); film of the original 2026-12-24, death/t2_sfac_nav_z
+KT1_CASE("WRECK-BUILDING-AFLOAT", "a building's wreck in water stays at the building's height; a ship's goes to the sea floor") {
+	Game g;
+	g.world.ground = -48;
+	g.Spawn(LAND, 1, 0);
+	const Result building = g.Kill(LAND, STRUCTURE, 1);
+	KT1_CHECK(building.wreck.keepY && building.wreck.y == 0 && building.wreck.water);
+	g.Spawn(LAND + 1, 1, 0);
+	KT1_CHECK(!g.Kill(LAND + 1, T1, 2).wreck.keepY);
+	for (int f = 1; f < 1200; ++f) g.Step(f);
+	int afloat = 0, sunk = 0;
+	for (const auto& [id, feature] : g.world.features) {
+		if (feature.y == 0) ++afloat;
+		else if (feature.y == -48) ++sunk;
+	}
+	KT1_CHECK(afloat == 1 && sunk == 1);
+	g.world.ground = 0;   // on land it lies on the ground, as before
+	g.Spawn(LAND + 2, 1, 0);
+	KT1_CHECK(!g.Kill(LAND + 2, STRUCTURE, 1300).wreck.keepY);
+}
+
 KT1_CASE("WRECK-AIR-LAYER", "an aircraft above deep water keeps its dry resources and settles on the seabed") {
 	Game g;
 	g.world.ground = -48;

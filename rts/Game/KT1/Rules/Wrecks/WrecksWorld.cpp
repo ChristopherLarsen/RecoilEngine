@@ -189,7 +189,11 @@ int EngineWorld::Make(const CW::Creation& c) {
 	params.facing = GetFacingFromHeading(params.heading);
 	params.wreckLevels = 0;
 	params.smokeTime = 0;
-	const CFeature* made = featureHandler.LoadFeature(params);      // KT1 lint: allow direct-write the mode is tested above
+	CFeature* made = featureHandler.LoadFeature(params);            // KT1 lint: allow direct-write the mode is tested above
+	if (made != nullptr && c.afloat) {   // PARITY: a prop of the original does not fall or sink; the engine's feature physics would take it down
+		made->moveCtrl.enabled = true;
+		featureHandler.SetFeatureUpdateable(made);
+	}
 	return made != nullptr ? made->id : CW::NONE;
 }
 
