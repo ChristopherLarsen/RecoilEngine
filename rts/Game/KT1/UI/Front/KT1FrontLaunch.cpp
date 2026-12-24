@@ -136,6 +136,8 @@ public:
 	// The loading screen ends when this machine has loaded and the start cover holds three seconds at most; after them the
 	// original shows one small dialog over the world until everybody is in, with no player list (gamemain.lua:521-535).
 	void Wait() {
+		const auto* own = playerHandler.IsValidPlayer(M::MyPlayer()) ? playerHandler.Player(M::MyPlayer()) : nullptr;
+		if (own == nullptr || !own->active) return;   // the frame before the server's first messages: everybody still counts as missing
 		for (int i = 0; i < playerHandler.ActivePlayers() && !waiting; ++i) {
 			const auto* p = playerHandler.Player(i);
 			if (i == M::MyPlayer() || p->IsFromDemo()) continue;
