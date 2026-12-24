@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Projectiles core: how far a shot moves in a step in which its velocity changes. Engine-free: CProjectile applies it.
-// PARITY:faf-re projectile/Projectile.cpp:900-903: a shot moves by the mean of the velocity it had and the one it has now, whatever
+// PARITY:faf-re projectile/Projectile.cpp:900-903 (:831 the old velocity, taken before it tracks or falls; :881-882 the new one is cut
+// at the top speed first; :816-818 a bounce comes before both): a shot moves by the mean of the velocity it had and the one it has now, whatever
 // changed it: its own acceleration, a turn, gravity. A velocity it is given (a launch, a deflection) is not such a change: no mean.
 // A rule changes the velocity before the engine moves the shot, so what the new velocity alone would get wrong waits as a lag.
 
