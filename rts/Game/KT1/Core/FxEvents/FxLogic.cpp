@@ -172,7 +172,7 @@ void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size
 }
 
 // WVFX-*-001 R11: a hash of step and position; true also for the first mark and for one far from the last
-bool Gate(const FxEnv& env, const GatedScorch& g, int32_t weaponDef, const Vec3& pos) {
+bool Gate(const FxEnv& env, const GatedPuff& g, int32_t weaponDef, const Vec3& pos) {
 	const float sum = F(env.step) * F(GATE_F) + std::floor(pos.x) * F(GATE_X) + std::floor(pos.z) * F(GATE_Z);
 	const float h = DetMath::Mod(sum, F(GATE_MOD)) / F(GATE_MOD);
 	const bool known = weaponDef < static_cast<int32_t>(env.state.hasGated.size());
@@ -191,20 +191,16 @@ bool Gate(const FxEnv& env, const GatedScorch& g, int32_t weaponDef, const Vec3&
 	return true;
 }
 
-// fx_core: the ground puff and the pack's mark of a gated impact on land
-void GatedMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
-	const GatedScorch& g = w.gated;
+// fx_core: the ground puff of a gated impact on land. Its scorch is the weapon's own (ScorchAsk)
+void GroundPuff(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
+	const GatedPuff& g = w.gated;
 	if (!g.on || !Gate(env, g, in.weaponDef, in.pos)) return;
 	const float ground = env.world.groundHeight(env.world.ctx, in.pos.x, in.pos.z);
 	if (!(ground > 0 && in.pos.y - ground < g.radius + env.config.core.gate_land_slack)) return;   // land, no air burst
 	// PARITY:lua Projectile.lua:520-526, TerrainTypes.lua FXImpact: the ground's dust is for an impact on the ground alone. A unit, a
-	// building, a prop or a shield has none; the mark below is for a unit on land too (:415-418)
+	// building, a prop or a shield has none
 	if (in.end.struck == Projectiles::Struck::Nothing && in.end.cause != Projectiles::EndCause::InPlace)
 		Spawn(env, g.puff, {in.pos.x, ground, in.pos.z}, UP, Priority::Hit);
-	if (!g.leaves) return;
-	const float k = DetMath::Mod(in.pos.x * LEAVE_X + in.pos.z * LEAVE_Z, LEAVE_MOD) / LEAVE_MOD;
-	const float size = (g.size + g.sizePlus * k) * g.radius * env.config.core.gate_size_factor;
-	ParityMark(env, in.weaponDef, in.pos, size, g.life + g.lifePlus * k);
 }
 
 // WVFX-BEAM-001 R7: a beam end on land leaves a mark at the class's interval, and only when the end has moved the class's distance since the last
@@ -224,7 +220,8 @@ void BeamScorchMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in)
 	}
 	if (!Mapped(env.config, "Explosion", "Scorch")) return;
 	const float k = DetMath::Mod(in.pos.x * LEAVE_X + in.pos.z * LEAVE_Z + F(env.step), LEAVE_MOD) / LEAVE_MOD;
-	ParityMark(env, in.weaponDef, in.pos, b.size + b.sizePlus * k, b.lifeS);
+	// PARITY:lua MicrowaveLaserCollisionBeam01.lua:44-52, faf-re EffectLuaStartupRegistrations.cpp:226: the size is the whole width
+	ParityMark(env, in.weaponDef, in.pos, (b.size + b.sizePlus * k) * 0.5f, b.lifeS);
 	if (found) *at = {key, env.step, in.pos.x, in.pos.z};
 	else last.insert(at, {key, env.step, in.pos.x, in.pos.z});
 }
@@ -405,7 +402,7 @@ void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
 		const SynWeapon& w = env.defs.weapons[in.weaponDef];
 		HitSet(env, w, in);
 		if (w.decal) ParityMark(env, in.weaponDef, in.pos, w.decalSize, w.decalLife, w.decalCut);
-		GatedMark(env, w, in);
+		GroundPuff(env, w, in);
 		BeamScorchMark(env, w, in);
 		DepthMark(env, w, in);
 		BlastPart(env, w, in);

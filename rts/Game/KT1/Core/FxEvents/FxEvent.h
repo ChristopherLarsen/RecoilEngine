@@ -96,7 +96,7 @@ struct Scorch {                         // COMBAT raises this one too (death_bla
 	static constexpr int32_t TYPE = EVENT_BASE + 8;
 	int32_t weaponDef = -1;
 	Vec3 pos;
-	float size = 0.0f;                  // diameter, elmos; Explosion and Death: 0 (from the weapon)
+	float size = 0.0f;                  // half its width, elmos; Explosion and Death: 0 (from the weapon)
 	float lifeS = 0.0f;                 // seconds; 0: the reader's default; negative: it stays for good
 	float cutoff = 0.0f;                // Script: camera distance at which it is no longer drawn, elmos; 0: the reader's default
 	ScorchSource source = ScorchSource::Explosion;

@@ -64,9 +64,7 @@ FxFacts Facts() {
 	FxLookFacts own;
 	own.fxClass = "own";
 	own.hasGated = true;
-	own.leaves = true;
 	own.gate = 0.25f;
-	own.size = 2.0f;
 	own.radius = 9.0f;
 	FxLookFacts again = own;
 	again.radius = 3.0f;
@@ -242,19 +240,14 @@ KT1_CASE("FXDEFS-BLAST", "the size class, family, faction and core of a weapon's
 	CHECK(f.Weapon(Gun("shell", "m", {{"fx_hit_owner", "strategic"}})).blastClass == BlastClass::None, "owned elsewhere");
 }
 
-KT1_CASE("FXDEFS-MARKS", "the look's decal and gated scorch row, the later look of a class winning") {
+KT1_CASE("FXDEFS-MARKS", "the look's decal and gated puff row, the later look of a class winning") {
 	Fixture f;
 	const SynWeapon w = f.Weapon(Gun("own", "m"));
 	CHECK(w.decal && w.decalSize == 88.0f && w.decalLife == 120.0f && w.decalCut == 2000.0f, "decal");
-	CHECK(w.gated.on && w.gated.leaves && w.gated.gate == 0.25f && w.gated.size == 2.0f, "row");
+	CHECK(w.gated.on && w.gated.gate == 0.25f, "row");
 	CHECK(w.gated.radius == 3.0f * f.config.core.gate_radius_unit, "radius in elmos, of the later row");
 	CHECK(f.ids.Name(w.gated.puff.effect) == "sp_hum_own_m_puff", "puff");
-	CHECK(!f.Weapon(Gun("depth", "m")).gated.on, "no radius, no mark");
-	// PARITY:lua Projectile.lua:399: a shot without a damage radius leaves no mark; its puff stays
-	FxWeaponFacts direct = Gun("own", "m");
-	direct.areaOfEffect = 0.0f;
-	const SynWeapon noBlast = f.Weapon(direct);
-	CHECK(noBlast.gated.on && !noBlast.gated.leaves && noBlast.gated.puff.effect == w.gated.puff.effect, "no blast, no mark");
+	CHECK(!f.Weapon(Gun("depth", "m")).gated.on, "no radius, no puff");
 	CHECK(!f.Weapon(Gun("shell", "m")).decal && !f.Weapon(Gun("shell", "m")).gated.on, "other classes");
 	CHECK(f.Weapon(Gun("own", "m", {{"fx_faction", "gry"}})).gated.puff.effect == NO_EFFECT, "an unknown puff");
 }
@@ -273,13 +266,13 @@ KT1_RATE_CASE("FXDEFS-UNITHIT", "confirmations, the unit set, a beam's gap, dept
 	CHECK(depth.depthTier == 4 && depth.depthLaunch, "depth");
 	CHECK(f.Weapon(Gun("depth", "?")).depthTier == 1, "an unknown scale is the smallest");
 	FxWeaponFacts watched = Gun("shell", "s");
-	watched.areaOfEffect = f.config.relay.scorch_min_area;
-	CHECK(f.Weapon(watched).scorchWatched, "large enough");
+	watched.areaOfEffect = 2.0f;                                                 // PARITY:lua Projectile.lua:399: any damage radius marks
+	CHECK(f.Weapon(watched).scorchWatched, "a small blast");
 	watched.type = "BeamLaser";
 	CHECK(!f.Weapon(watched).scorchWatched, "no beam");
 	watched.type = "Cannon";
-	watched.areaOfEffect = f.config.relay.scorch_min_area - 1.0f;
-	CHECK(!f.Weapon(watched).scorchWatched, "too small");
+	watched.areaOfEffect = 0.0f;
+	CHECK(!f.Weapon(watched).scorchWatched, "a direct hit has none");
 	CHECK(f.Weapon(Gun("bmb_e", "l")).script == ScriptTree::NukDq && f.Weapon(Gun("stm_l", "l")).script == ScriptTree::StmDh, "trees");
 	CHECK(f.Weapon(Gun("bmb_e", "l"), {false, true, false}).script == ScriptTree::None, "design data has no trees");
 	FxWeaponFacts big = Gun("shell", "l");

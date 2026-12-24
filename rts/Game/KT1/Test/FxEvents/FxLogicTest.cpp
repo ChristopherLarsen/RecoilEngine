@@ -26,12 +26,7 @@ void FullWeapon(Rig& r) {
 	w.decalLife = 9.0f;
 	w.decalCut = 2000.0f;
 	w.gated.on = true;
-	w.gated.leaves = true;
 	w.gated.gate = 2.0f;                 // always
-	w.gated.size = 1.0f;
-	w.gated.sizePlus = 1.0f;
-	w.gated.life = 5.0f;
-	w.gated.lifePlus = 10.0f;
 	w.gated.radius = 40.0f;
 	w.gated.puff = Ref(11);
 	w.depthTier = 3;
@@ -57,18 +52,14 @@ KT1_RATE_CASE("FXEV-EXPLOSION-ORDER", "an explosion's spawns and events come in 
 	KT1_CHECK_EQ(r.out.spawns[1].effect, 11);
 	KT1_CHECK_EQ(r.out.spawns[1].pos.y, 10.0f);          // the puff lies on the ground
 	KT1_CHECK_EQ(r.out.spawns[2].effect, 12);
-	KT1_CHECK((r.Types() == std::vector<int>{Kind<Scorch>(), Kind<Scorch>(), Kind<DepthHit>(), Kind<Blast>(), Kind<Scorch>(),
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<Scorch>(), Kind<DepthHit>(), Kind<Blast>(), Kind<Scorch>(),
 		Kind<ScriptBlast>(), Kind<Impact>()}));
-	const Scorch decal = r.Get<Scorch>(0), gated = r.Get<Scorch>(1), mark = r.Get<Scorch>(2);
+	const Scorch decal = r.Get<Scorch>(0), mark = r.Get<Scorch>(1);
 	KT1_CHECK_EQ(decal.size, 30.0f);
 	KT1_CHECK_EQ(decal.lifeS, 9.0f);
 	KT1_CHECK_EQ(decal.cutoff, 2000.0f);
-	KT1_CHECK_EQ(gated.cutoff, 0.0f);
 	KT1_CHECK_EQ(decal.pos.y, 0.0f);
 	KT1_CHECK(decal.source == ScorchSource::Parity);
-	const float extra = 68.0f / 101.0f;                  // (100 * 7 + 200 * 13) % 101 = 3300 % 101 = 68
-	KT1_CHECK_EQ(gated.size, (1.0f + 1.0f * extra) * 40.0f * 2.0f);
-	KT1_CHECK_EQ(gated.lifeS, 5.0f + 10.0f * extra);
 	KT1_CHECK(mark.source == ScorchSource::Explosion);
 	KT1_CHECK_EQ(mark.pos.y, 20.0f);
 	KT1_CHECK_EQ(mark.size, 0.0f);
@@ -128,11 +119,11 @@ KT1_RATE_CASE("FXEV-MAP", "without a row a sim event raises nothing, and the spa
 	KT1_CHECK(r.out.events.empty());
 }
 
-KT1_RATE_CASE("FXEV-GATE", "a gated mark needs land, no air burst, and its hash or distance gate") {
+KT1_RATE_CASE("FXEV-GATE", "a gated puff needs land, no air burst, and its hash or distance gate") {
 	Rig r;
 	r.AllRows();
 	r.defs.weapons.resize(8);
-	GatedScorch& g = r.defs.weapons[2].gated;
+	GatedPuff& g = r.defs.weapons[2].gated;
 	g.on = true;
 	g.gate = -1.0f;                                      // the hash never opens it
 	g.radius = 40.0f;
@@ -150,15 +141,15 @@ KT1_RATE_CASE("FXEV-GATE", "a gated mark needs land, no air burst, and its hash 
 	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
 }
 
-KT1_RATE_CASE("FXEV-GATE-DUST", "only a shot that meets the ground raises dust; one that strikes a unit or building on land leaves its mark alone") {
+KT1_RATE_CASE("FXEV-GATE-DUST", "only a shot that meets the ground raises dust; one that strikes a unit or building on land only asks for its mark") {
 	const auto Hit = [](Struck struck, EndCause cause) {
 		Rig r;
 		r.AllRows();
 		r.defs.weapons.resize(8);
-		GatedScorch& g = r.defs.weapons[2].gated;
-		g.on = g.leaves = true;
+		r.defs.weapons[2].scorchWatched = true;
+		GatedPuff& g = r.defs.weapons[2].gated;
+		g.on = true;
 		g.gate = 2.0f;                                   // always open
-		g.size = g.life = 1.0f;
 		g.radius = 40.0f;
 		g.puff = Ref(11);
 		r.Init();
@@ -653,7 +644,7 @@ KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and dist
 	OnExplosion(r.Env(10), {2, 3, {100.0f, 10.0f, 200.0f}});
 	KT1_CHECK_EQ(Count(), 1);                                    // the first mark
 	KT1_CHECK(r.Get<Scorch>(0).source == ScorchSource::Parity && r.Get<Scorch>(0).lifeS == 20.0f);
-	KT1_CHECK(r.Get<Scorch>(0).size >= 12.0f && r.Get<Scorch>(0).size <= 24.0f);
+	KT1_CHECK(r.Get<Scorch>(0).size >= 6.0f && r.Get<Scorch>(0).size <= 12.0f);     // PARITY:lua MicrowaveLaserCollisionBeam01.lua:44: the row is the whole width
 	OnExplosion(r.Env(12), {2, 3, {110.0f, 10.0f, 200.0f}});
 	KT1_CHECK_EQ(Count(), 1);                                    // moved, but inside the interval
 	OnExplosion(r.Env(19), {2, 3, {100.5f, 10.0f, 200.0f}});

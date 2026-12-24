@@ -44,9 +44,9 @@ struct FxOutput {                                    // of this step, in the ord
 
 // ---------------------------------------------------------------- per def, built at Start
 
-struct GatedScorch {                                 // a look's scorch row (WVFX-*-001 R11)
-	bool on = false, leaves = false;
-	float gate = 0.0f, size = 0.0f, sizePlus = 0.0f, life = 0.0f, lifePlus = 0.0f, radius = 0.0f;   // radius: elmos
+struct GatedPuff {                                   // a look's ground dust and how often it comes (WVFX-*-001 R11)
+	bool on = false;
+	float gate = 0.0f, radius = 0.0f;                // radius: elmos
 	EffectRef puff;
 };
 
@@ -66,7 +66,7 @@ struct SynWeapon {
 	bool throws = false;                             // fx_hit_throw 1: its hits are spawned along ThrowDir; else upright, as ever
 	int32_t contactSteps = 0;                        // fx_contact_every: a beam's hit sets per shooter
 	uint8_t depthTier = 0;                           // 1 .. 4: the depth look class; 0: no
-	GatedScorch gated;
+	GatedPuff gated;
 	BeamScorch beamScorch;
 	bool decal = false;                              // a detonation's own mark, every time
 	float decalSize = 0.0f, decalLife = 0.0f, decalCut = 0.0f;   // decalCut: elmos; 0: by its size
@@ -136,7 +136,7 @@ struct FxState {
 
 	// fx_core
 	std::vector<int32_t> lastConfirm;                // by unit id: the step of the last confirmation; -1: none
-	std::vector<Vec3> lastGated;                     // by weapon def: the last gated mark's place
+	std::vector<Vec3> lastGated;                     // by weapon def: the last gated puff's place
 	std::vector<uint8_t> hasGated;
 	std::vector<KeyStep> contact;                    // beam hit sets: attacker * 4096 + weapon
 	std::vector<KeyStep> beamBlast;                  // beam blasts: weapon and ground cell

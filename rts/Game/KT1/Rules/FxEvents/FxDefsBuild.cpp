@@ -47,12 +47,7 @@ CoreFx::FxLookFacts ReadLook(const LuaTable& row) {
 	const LuaTable gated = row.SubTable("gated");
 	if (gated.IsValid()) {
 		look.hasGated = true;
-		look.leaves = gated.GetBool("leaves", false);
 		look.gate = gated.GetFloat("gate", 0.0f);
-		look.size = gated.GetFloat("size", 0.0f);
-		look.sizePlus = gated.GetFloat("size_plus", 0.0f);
-		look.life = gated.GetFloat("life", 0.0f);
-		look.lifePlus = gated.GetFloat("life_plus", 0.0f);
 		look.radius = gated.GetFloat("radius", 0.0f);
 	}
 	const LuaTable decal = row.SubTable("decal");

@@ -37,9 +37,8 @@ struct FxCoreConfig {
 	float confirm_radius[3] = {16.0f, 32.0f, 56.0f};   // PLACEHOLDER: unit radius up to these is tier S, M, L; else XL
 	float confirm_surface = 0.8f;     // DESIGN: the confirmation sits this share of the radius towards the attacker
 	float confirm_dir_y = 0.3f;       // DESIGN: its direction's upward part
-	float gate_radius_unit = 8.0f;    // DESIGN: a gated scorch row's radius is in map units, elmos each
+	float gate_radius_unit = 8.0f;    // DESIGN: a gated puff row's radius is in map units, elmos each
 	float gate_land_slack = 16.0f;    // DESIGN: an explosion higher than radius + this above the ground is an air burst
-	float gate_size_factor = 2.0f;    // DESIGN: a gated mark's size is the row's value x the radius x this
 	bool criteria_owns_hits = true;   // DESIGN: the criteria flash owns every hit's flash (mod option crit_fx_off "1": false)
 	template<class S> void Describe(S& s) {
 		s.Field("scale", scale);
@@ -51,7 +50,6 @@ struct FxCoreConfig {
 		s.Field("confirm_dir_y", confirm_dir_y);
 		s.Field("gate_radius_unit", gate_radius_unit);
 		s.Field("gate_land_slack", gate_land_slack);
-		s.Field("gate_size_factor", gate_size_factor);
 		s.Field("criteria_owns_hits", criteria_owns_hits);
 	}
 };
@@ -60,7 +58,7 @@ struct FxRelayConfig {
 	int ability_events_a_step = 32;   // DESIGN: teleport, crash, remnant and sacrifice relays; the rest are dropped
 	int script_blasts_a_step = 16;    // DESIGN
 	int scorch_a_step = 24;           // DESIGN: explosion scorch requests
-	float scorch_min_area = 8.0f;     // DESIGN: explosion diameter below which no mark is asked for, elmos (beams: never)
+	float scorch_min_area = 0.0f;     // a mark is asked for above this damage radius, elmos (beams: never)
 	int blasts_a_step = 64;           // DESIGN: classified blasts
 	template<class S> void Describe(S& s) {
 		s.Field("ability_events_a_step", ability_events_a_step);
