@@ -1063,6 +1063,9 @@ KT1_CASE("EC2-DEPOSIT-OVERLAP", "an extractor's footprint and the deposit lie on
 	};
 	KT1_CHECK(check(204 + 4 * SQ) == Reason::ON_DEPOSIT && check(204 - 4 * SQ) == Reason::ON_DEPOSIT);
 	KT1_CHECK(check(204 + 5 * SQ) == Reason::NONE && check(204 - 5 * SQ) == Reason::NONE);
+	k.skirtX = k.skirtZ = 0;                 // a naval factory: its skirt is only the placement rectangle
+	k.placeX = k.placeZ = 64;
+	KT1_CHECK(check(204 + 4 * SQ) == Reason::ON_DEPOSIT && check(204 + 5 * SQ) == Reason::NONE);
 }
 
 KT1_CASE("BLD-001-R7-DEPOSITS", "a deposit kind needs its own type: hydrocarbon spots for a hydrocarbon kind, mass points for an extractor") {
