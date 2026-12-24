@@ -66,6 +66,9 @@ KT1_CASE("AIRATTACK-CIRCLE-BAND", "N38: a def with a share band of its own circl
 	wide.maxShare = 0.9f;
 	KT1_CHECK(AA::CircleRadius(100, 0, false, AA::BandOf(wide, v)) == 40 && AA::CircleRadius(100, 1, false, AA::BandOf(wide, v)) == 90);
 	KT1_CHECK(AA::CircleRadius(100, 0, false, AA::BandOf(plain, v)) == 50 && AA::CircleRadius(100, 1, false, AA::BandOf(plain, v)) == 70);
+	AA::Values own = AA::BandOf(plain, v);   // UEA0305 has no CirclingRadiusVsAirMult: 1, as far from an aircraft as from a tank
+	own.airShare = 1.0f;
+	KT1_CHECK(AA::CircleRadius(100, 1, true, own) == AA::CircleRadius(100, 1, false, own));
 }
 KT1_CASE("AIRATTACK-CIRCLE-DIRGATE", "MOV-016 v10: a def that keeps its direction never flips it on a re-roll") {
 	KT1_CHECK(AA::NextDir(1, 0.1f, false) == 1);
@@ -162,6 +165,8 @@ KT1_CASE("AIRATTACK-NEXT-TARGET", "DS-000175: the next target is a gun's own nor
 	KT1_CHECK(AA::NextTarget({{false, 5}, {false, 6}}) == 5);    // none marked: the first gun
 	KT1_CHECK(AA::NextTarget({{false, -2}, {false, 6}}) == AA::NONE);
 	KT1_CHECK(AA::NextTarget({{true, 0}}) == 0);                 // unit 0 is a unit
+	KT1_CHECK(AA::NextTarget({{false, 5}, {false, 6}}, true) == AA::NONE);   // a transport: only a gun that starts attacks (URA0104 has none)
+	KT1_CHECK(AA::NextTarget({{true, 5}, {false, 6}}, true) == 5);           // UEA0104: its riot guns do
 }
 KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 to 4 still load: no share band, before 4 no orbit band, and a save-2 circle is round an attack target") {
 	AA::State s;
