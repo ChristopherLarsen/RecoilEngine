@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Projectiles/FiringSpread.h"
+#include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/Rules/Cues/CueSim.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/StillHide/StillHideApi.h"
@@ -235,7 +236,7 @@ bool CKT1UnitScript::CommandWorking() const {
 	const Command* c = KT1::UnitScripts::FirstCommand(unit);
 	const int id = c != nullptr ? c->GetID() : CMD_STOP;
 	const bool work = id < 0 || id == CMD_REPAIR || id == CMD_RECLAIM || id == CMD_CAPTURE || id == CMD_RESURRECT;
-	return KT1::Core::UnitAnim::AraCommander::Working(state->building, unit->speed.SqLength() > 0.0001f, work);
+	return KT1::Core::UnitAnim::AraCommander::Working(state->building, KT1::Core::StillHide::Moves(unit->speed.SqLength(), GAME_SPEED), work);
 }
 
 bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
