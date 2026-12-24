@@ -540,7 +540,7 @@ private:
 	I::CapTaps capTaps;
 	bool AutoRing() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
-		if (Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD || !ProfileIs("autoring", true)) {
+		if (Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD || ProfileIs("autoring", false)) {   // unset is the default, on (hud_options autoring)
 			capTaps = {};
 			return false;
 		}
